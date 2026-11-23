@@ -762,7 +762,7 @@ deferred function in §5 and a test naming the wave that owns it.
 ## 6. Traps
 
 - **`mattacku` has no distance gate today.** Verified: `mattacku`
-  (`core/mhitu.py:447`) loops over `NATTK`, skips
+  (`core/mhitu.py:531`) loops over `NATTK`, skips
   `distance_atk_type(aatyp)` (SPIT / BREA / MAGC / GAZE) and `AT_EXPL` /
   `AT_ENGL`, and runs *everything else* through the melee hit test.
   `AT_WEAP` is not a distance type, so a distant monster with `AT_WEAP`
@@ -771,7 +771,7 @@ deferred function in §5 and a test naming the wave that owns it.
   `range2` guard **before** the first ranged call site (§4 G1), and give
   the guard its own test.
 - **The pinned seed is the real risk of this wave.** `PM_GOBLIN` has
-  `AT_WEAP` (`monst_data.py:298`) and goblins are one of the demo's
+  `AT_WEAP` (`monst_data.py:2858`) and goblins are one of the demo's
   three monster kinds. The moment `_monster_turn` calls `mattacku` from
   range, every distant goblin takes a turn it did not take before. The
   demo's monsters carry no items, so `thrwmu`'s early return must draw
@@ -833,17 +833,6 @@ deferred function in §5 and a test naming the wave that owns it.
   is the `W_WEP` bit and `wield.setuwep` its single writer, so the
   dangling-id class of bug is unrepresentable and the gate is
   satisfied.
-- **`_item_by_letter` drifts.** The console maps `a` + *index into the
-  pack* — throw item 2 and item 3's letter changes under the player's
-  fingers. It is invisible in a 6-item demo and fatal in a combat turn
-  ("throw the dagger, throw the dagger" throws two different items).
-  PLAN-INVENT A's `invlet` is the fix and the throwing wave is the
-  first command that cares.
-- **`t` collides with take-off** (§2.7). Change the keymap in the same
-  commit as the command, update `main.py`, `README.md` and
-  `tests/test_console.py`, and keep the case-sensitivity change
-  PLAN-DROP decision 4 makes — `w`/`W`, `t`/`T`, `d`/`D`, `f`/`F` all
-  depend on it.
 - **Direction has no `dz`.** The demo prompt returns a `Direction`; a
   throw needs `u.dx/u.dy/u.dz`. Passing a `Direction` and treating "no
   monster" as "land at the wall" silently turns "throw up" into "throw
