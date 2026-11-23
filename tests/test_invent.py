@@ -33,6 +33,7 @@ from core.invent import (
     invletter_value,
     let_to_name,
     money_cnt,
+    mshot_xname,
     obj_to_let,
     reorder_invent,
     useup,
@@ -562,6 +563,23 @@ def test_doname_marks_the_gear_in_use():
     assert doname(w.hero, ring) == "ring of protection (on left hand)"
     assert doname(w.hero, sword) == "short sword (wielded)"
     assert doname(w.hero, cloak) == "leather cloak"
+
+
+def test_mshot_xname_is_the_volley_name():
+    """C: mshot_xname (objnam.c 1088-1102) -- xname with the "the 2nd
+    arrow" prefix while a multishot volley is in progress; the plain
+    name otherwise.  The ordinal is C's `ordin`."""
+    w = make_world()
+    arrow = addinv(
+        w, "player", thing(id="t_0", name="arrow", oclass=ObjClass.WEAPON.value)
+    )
+    assert mshot_xname(arrow) == "arrow"  # no volley
+    assert mshot_xname(arrow, shot=1, shots=1) == "arrow"  # a volley of one
+    assert mshot_xname(arrow, shot=2, shots=3) == "the 2nd arrow"
+    assert mshot_xname(arrow, shot=3, shots=3) == "the 3rd arrow"
+    assert mshot_xname(arrow, shot=11, shots=12) == "the 11th arrow"
+    # a stack's own count is doname's business, not this function's
+    assert mshot_xname(arrow, shot=1, shots=4) == "the 1st arrow"
 
 
 def test_xprname_is_the_c_letter_line():

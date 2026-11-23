@@ -10,7 +10,8 @@ Baseline when this folder was made: **1370 tests pass**, `mypy` clean
 over 103 files, `flake8` clean.  (After the ring + erosion test suites
 below: **1412 tests**, mypy over 105.  After the "genesis residue"
 session: **1463 tests**, mypy over 106.  After the drop / wield wave:
-**1523 tests**, mypy over 110.)
+**1523 tests**, mypy over 110.  After PLAN-THROW phases 0 and A:
+**1555 tests**, mypy over 113.)
 
 | plan | landed as | tests |
 |---|---|---|
@@ -43,7 +44,7 @@ occupation port).
 | **PLAN-HUNGER.md** | the eat.c core is in (`core/hunger.py`: ticker, `uhs` machine, faint, choke, the multi-turn meal via `core/occupation.py`) | the `ATEMP` base/temp ability split (WEAK's −1 STR), the **encumbrance** decrement in `gethungry` + the "concentration falters" cast gate, tins, corpses / eggs, polyself nutrition, potion / fountain nutrition, the purple-worm swallow |
 | **PLAN-RING.md** | phases 1, 2, 3 (regen + teleport) and 5 landed; discovery is real; phase 6's spec is in the tree as `tests/test_rings.py` (26 tests) | the active effects (levitation, stealth, invisibility / see-invisible, warning, the hunger drain, polymorph, conflict, accuracy / damage), ring **generation** in `mksobj`, the `ring_name` UI wiring |
 | **PLAN-PICKUP.md** | only the 38-line `pickobj` subset (`core/pickup.py`: the top item on the tile, merging into the pack) | `pickup(ONE\|ALL)` + `g`/`,`, `lift_object` / `carry_count` / `encumber_msg`, the containers (`container_at`, `in_container`, `out_container`, `use_container`, `doloot`), `look_here` + the `:` command, autopickup, the menu selection (needs INVENT G), the hazard list as documented skips |
-| **PLAN-THROW.md** | **not started** (its prerequisites are all in: `splitobj` / `unsplitobj`, the merge rules, `stackobj`, the monster ammo kits, and — with the drop / wield wave — the PLAN-DROP C/D weapon slots `setuwep` / `W_WEP` / `welded`, `setuqwep` / `W_QUIVER` / `doquiver_core`) | no `core/throw.py`, `core/bhit.py`, `core/mthrowu.py`; still needs `occupation.stop_occupation`; the open rest of its §7 needs table is PLAN-INVENT C/D/E (naming, weight, gold) |
+| **PLAN-THROW.md** | **phases 0 and A landed** (`core/bhit.py`, the reduced `bhit`; `weapon.throwing_weapon`; `invent.mshot_xname`; `hero.mdata = MONS[PM_HUMAN]`; the `owt` stamp in `worldgen`; `conftest.equip`; the `weapon_check` constants renumbered to C's values) | phases B–H: no `core/throw.py`, no `core/mthrowu.py`; the open rest of its §7 needs table is PLAN-INVENT C/D/E (naming, weight, gold) |
 | **PLAN-BREATH.md** | **not started** | `core/zap.py` has the reduced `zap`, not `dobuzz` / `zap_hit` / `zhitm` / `zap_over_floor`; `mhitu` has no `AT_BREA` case |
 | **PLAN-SPLEV.md** | **not started** | no `core/des.py`, `core/selection.py`, `core/mapfrag.py`, `core/splev.py`; no `dat/*.lua` level program ported |
 
@@ -65,12 +66,12 @@ occupation port).
    monster groups (PLAN-MAKEMON F), the rust / rot / corrode erosion
    predicates (PLAN-MKOBJ), the muse.c item pickers.
 3. **PLAN-THROW** (`dothrow.c` + `mthrowu.c` + `bhit`) — first in the
-   queue: every item primitive it needs (`splitobj`, `freeinv`,
-   `place_object`, `stackobj`, `mergable` / `merged`) is in, and its
-   last external prerequisites — PLAN-DROP C/D — landed with the
-   drop / wield wave (item 4).  Its phase 0 also lands
-   `occupation.stop_occupation`, which PLAN-BREATH's `dobuzz` waits
-   for; the open rest of its needs table is PLAN-INVENT C/D/E.
+   queue, and **its phases 0 and A have landed** (`core/bhit.py` is the
+   flight walker; the helper set — `weapon.throwing_weapon`,
+   `invent.mshot_xname`, `hero.mdata = MONS[PM_HUMAN]`, the `owt` stamp,
+   `conftest.equip` — is in and tested).  What is left is the two
+   command modules: phase B (`core/throw.py`, the hero's `t`), then
+   C–H.  The open rest of its needs table is PLAN-INVENT C/D/E.
 4. **Wave 6: the pack** (PLAN-INVENT B's last item → C→E, then
    PLAN-PICKUP — PLAN-DROP, the pack's floor / hand half, landed with
    the drop / wield wave). Encumbrance (D) is what PLAN-HUNGER's

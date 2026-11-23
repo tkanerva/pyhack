@@ -19,8 +19,9 @@ Included:
 - the obj.h weapon predicates as functions over a duck-typed object
   (ObjLike): weapon_type, is_ammo, is_launcher, is_weptool, is_blade,
   is_sword, is_axe, is_pick, is_spear, is_pole, is_missile, is_multigen,
-  is_blunt_weapon, is_wet_towel, is_graystone, is_poisonable, bimanual,
-  matching_launcher, ammo_and_launcher, greatest_erosion;
+  is_blunt_weapon, is_wet_towel, is_graystone, throwing_weapon,
+  is_poisonable, bimanual, matching_launcher, ammo_and_launcher,
+  greatest_erosion;
 - hitval() and dmgval().  Written per the architecture decision: C's
   15-case extra-damage switch is two auditable otyp tables
   (_DMG_EXTRA_LARGE / _DMG_EXTRA_SMALL with a roll spec), and the
@@ -101,6 +102,7 @@ from .objects import (
     OBJECTS,
     ObjType,
     P_NUM_SKILLS,
+    PIERCE,
     Skill,
     WHACK,
 )
@@ -484,6 +486,35 @@ def is_graystone(otmp: ObjLike) -> bool:
         O.LOADSTONE.value,
         O.FLINT.value,
         O.TOUCHSTONE.value,
+    )
+
+
+# the otypes C's throwing_weapon names as its "special cases"
+# (dothrow.c 1436-1437; C's comment: "might want to add AXE")
+_THROWING_WEAPONS: FrozenSet[int] = frozenset({O.WAR_HAMMER.value, O.AKLYS.value})
+
+
+def throwing_weapon(otmp: ObjLike) -> bool:
+    """C: throwing_weapon (src/dothrow.c 1429-1438) -- is this a weapon
+    *meant* to be thrown?  Excludes ammo (that is `is_ammo`, the
+    launcher's business).
+
+    The four C arms, verbatim: any hand missile (dart, shuriken,
+    boomerang -- `is_missile`), any spear, a blade that is not a sword
+    *and* whose `oc_dir` has the PIERCE bit (the daggers and the knife;
+    the scalpel is excluded because it does not pierce), and the two
+    special cases in `_THROWING_WEAPONS` (war hammer, aklys).
+
+    `throwit`'s slip roll reads it (dothrow.c 1535: only a greased or
+    throwable weapon slips), and so does `thitmonst`'s to-hit: a weapon
+    meant to be thrown gets +2, a non-throwable one -2 (dothrow.c
+    2240-2245)."""
+    o = OBJECTS[int(otmp.otyp)]
+    return bool(
+        is_missile(otmp)
+        or is_spear(otmp)
+        or (is_blade(otmp) and not is_sword(otmp) and (o.dir & PIERCE) != 0)
+        or int(otmp.otyp) in _THROWING_WEAPONS
     )
 
 
@@ -1326,14 +1357,18 @@ def weapon_descr(otmp: ObjLike, martial: bool = False) -> str:
 # misc_worn_check, LOS) exists.
 # ------------------------------------------------------------
 
-# weapon_check states (C: monst.h) -- consumed by the mon.c port
-NEED_WEAPON = 0
-NEED_HTH_WEAPON = 1
+# weapon_check states (C: monst.h 29-35, the enum's own order and
+# values -- NO_WEAPON_WANTED is 0 and NEED_WEAPON is 1) -- consumed by
+# the mon.c port.  `thrwmu` (mthrowu.c 1184) and `mattacku` (mhitu.c
+# 894) read `weapon_check == NEED_WEAPON`, and `mon_wield_item` sets
+# NO_WEAPON_WANTED when it gives up on a monster's kit.
+NO_WEAPON_WANTED = 0
+NEED_WEAPON = 1
 NEED_RANGED_WEAPON = 2
-NEED_PICK_AXE = 3
-NEED_AXE = 4
-NEED_PICK_OR_AXE = 5
-NO_WEAPON_WANTED = 6
+NEED_HTH_WEAPON = 3
+NEED_PICK_AXE = 4
+NEED_AXE = 5
+NEED_PICK_OR_AXE = 6
 
 # "weapons" a monster knows how to throw, in order of preference
 # (C: rwep[]); the gray stones are GEM_CLASS in the 5.0 table
@@ -1634,6 +1669,7 @@ __all__ = [
     "bimanual",
     "is_wet_towel",
     "is_graystone",
+    "throwing_weapon",
     "is_poisonable",
     "matching_launcher",
     "ammo_and_launcher",

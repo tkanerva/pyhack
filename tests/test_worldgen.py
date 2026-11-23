@@ -3,7 +3,9 @@
 import random
 
 from core.items import wielded_of
-from core.monst import MONS, PM_BAT, PM_GOBLIN, PM_HILL_ORC
+from core.mkobj import weight
+from core.monst import MONS, PM_BAT, PM_GOBLIN, PM_HILL_ORC, PM_HUMAN
+from core.monst_defs import AT_NONE
 from core.objects import ObjClass, ObjType, W_ARM, W_WEP
 from core.weapon import P_SKILLED, Skill
 from core.worn import uac, which_armor
@@ -66,6 +68,40 @@ def test_demo_monsters_carry_their_permonst_types():
         "Orc",
         "Bat",
     }
+
+
+def test_hero_carries_the_human_permonst_type():
+    """The hero's type is `MONS[PM_HUMAN]` (C: gy.youmonst.data) -- the
+    row `dmgval(otmp, &gy.youmonst)`, `bigmonst(&youmonst)` and
+    `passiveum` read.  The demo's flat `ac` / `damage` overrides stay.
+
+    The human row's only non-weapon attack slot is NO_ATK (0 dice), so
+    a monster's hit draws nothing extra through passiveum; the seeded
+    game is pinned by test_step.py::test_same_seed_same_game."""
+    w = new_world(random.Random(42))
+    hero = w.hero
+    assert hero.mdata is MONS[PM_HUMAN]
+    assert hero.ac == HERO_BASE_AC and hero.damage == 2
+    # PM_HUMAN is a real mons[] row, not the sparse table's None hole
+    assert hero.mdata.pmnames[2] == "human"
+    assert hero.mdata.ac == 10  # C: mons[PM_HUMAN].ac, our AC 10 base
+    # the passive scan finds NO_ATK: no dice, no damage type it handles
+    slot = next(a for a in hero.mdata.mattk if a.aatyp == AT_NONE)
+    assert (slot.damn, slot.damd) == (0, 0)
+
+
+def test_every_demo_item_carries_its_weight():
+    """C: mksobj stamps `obj->owt = weight(obj)`; the demo's hand-built
+    items get the same stamp in the genesis.  `throwit`'s range reads
+    it, so an unstamped 0 would be an infinite range (PLAN-THROW §6)."""
+    w = new_world(random.Random(42))
+    assert w.items, "the demo kit is not empty"
+    for item in w.items.values():
+        assert item.owt == weight(w, item), item.id
+        assert item.owt > 0, item.id
+    # the demo's dagger is a 10-unit weapon, whatever its `quan`
+    dagger = next(it for it in w.items.values() if it.name == "dagger")
+    assert dagger.owt == 10
 
 
 def test_hero_starts_with_a_wielded_short_sword():

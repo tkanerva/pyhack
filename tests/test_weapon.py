@@ -21,9 +21,9 @@ from core.monst import (
 )
 from core.objects import (
     ObjClass,
-    ObjType as O,
+    ObjType as O,  # noqa: E741 -- the module's own short alias
     OBJECTS,
-    PIERCE,  # noqa: E741
+    PIERCE,
     Skill,
     WHACK,
 )
@@ -65,6 +65,7 @@ from core.weapon import (
     peaked_skill,
     practice_needed_to_advance,
     skill_init,
+    throwing_weapon,
     use_skill,
     weapon_hit_bonus,
     weapon_dam_bonus,
@@ -176,6 +177,33 @@ def test_strike_mode_and_material_predicates():
     assert is_wet_towel(obj("TOWEL", spe=3)) and not is_wet_towel(obj("TOWEL"))
     assert is_graystone(obj("FLINT")) and is_graystone(obj("TOUCHSTONE"))
     assert not is_graystone(obj("ROCK")) and not is_graystone(obj("DIAMOND"))
+
+
+def test_throwing_weapon():
+    """dothrow.c 1429-1438: hand missiles, spears, the piercing
+    non-sword blades and the two special cases -- and NOT ammo (that is
+    the launcher's business) and not a sword."""
+    # is_missile: dart, shuriken, boomerang
+    assert throwing_weapon(obj("DART")) and throwing_weapon(obj("SHURIKEN"))
+    assert throwing_weapon(obj("BOOMERANG"))
+    # is_spear
+    assert throwing_weapon(obj("SPEAR")) and throwing_weapon(obj("JAVELIN"))
+    # a piercing blade that is not a sword: the daggers and the knife
+    assert throwing_weapon(obj("DAGGER")) and throwing_weapon(obj("KNIFE"))
+    assert throwing_weapon(obj("ORCISH_DAGGER"))
+    # the special cases
+    assert throwing_weapon(obj("WAR_HAMMER")) and throwing_weapon(obj("AKLYS"))
+    # ammo is excluded -- a thrown arrow is not a "throwing weapon"
+    assert not throwing_weapon(obj("ARROW"))
+    assert not throwing_weapon(obj("CROSSBOW_BOLT"))
+    # a sword is excluded (is_blade but also is_sword)
+    assert not throwing_weapon(obj("LONG_SWORD"))
+    assert not throwing_weapon(obj("SHORT_SWORD"))
+    # a non-piercing blade: the scalpel is a dagger skill but SLASH
+    assert not throwing_weapon(obj("SCALPEL"))
+    # a blunt non-special weapon and a non-weapon
+    assert not throwing_weapon(obj("MACE"))
+    assert not throwing_weapon(obj("ROCK"))
 
 
 # ------------------------------------------------------------

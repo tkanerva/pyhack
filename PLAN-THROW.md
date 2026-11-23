@@ -1,10 +1,24 @@
 # Plan: Wave 7 — throwing and shooting (`dothrow.c` + `mthrowu.c`)
 
-**Status: proposed, nothing implemented — but its external prerequisites have since landed** (the drop / wield wave: PLAN-DROP C/D, the weapon slots `setuwep` / `W_WEP` / `welded`, `setuqwep` / `W_QUIVER` / `doquiver_core`; the "genesis residue" session: `splitobj` / the merge rules, the monster ammo kits). The open rest of the §7 needs table is PLAN-INVENT C/D/E (naming, weight, gold). The hero cannot throw
-anything and no monster can throw anything at the hero. `INDEX.md` rows:
+**Status: phases ✅ 0 and ✅ A landed; B–H open.**  Phase 0 (the
+substrate audit and its helpers) and phase A (`core/bhit.py`, the
+flight walker) are in the tree and tested — `tests/test_bhit.py` (20
+cases), `tests/test_throw.py`, plus the cases in `test_weapon.py` /
+`test_invent.py` / `test_worldgen.py`.  Everything else in here was
+proposed, and the audit that gated it has been re-run against the code:
+its seven stale claims are corrected below (§2, §3.10, §4 phase 0, §6,
+§7).  Its external prerequisites have all landed (the drop / wield
+wave: PLAN-DROP C/D, the weapon slots `setuwep` / `W_WEP` / `welded`,
+`setuqwep` / `W_QUIVER` / `doquiver_core`; the "genesis residue"
+session: `splitobj` / the merge rules, the monster ammo kits).  The
+open rest of the §7 needs table is PLAN-INVENT C/D/E (naming, weight,
+gold).  The hero cannot throw anything yet and no monster can throw
+anything at the hero. `INDEX.md` rows:
 `src/dothrow.c` 2,793 lines / 27k tokens / 39 functions / pyhack state
 `none` (0%); `src/mthrowu.c` 1,561 lines / 15k tokens / 28 functions /
-state `none` (0%). Baseline: 521 tests green, mypy clean.
+state `none` (0%) — the shared walker they call is landed, neither
+file is.  Baseline when phase 0 landed: 1555 tests green, mypy clean
+over 113 files.
 
 **Goal:** the two halves of one mechanic. **The hero** throws (`t`) and
 shoots a launcher (`f`): a stack splits, a volley leaves the pack, the
@@ -130,7 +144,7 @@ Hence `core/bhit.py` (§3.1) — one reduced walker, two callers.
 | `apply_poison` / `put_to_sleep` / `apply_blind` | `core/rules.py` | poisoned ammo, blinding venom |
 | `W_WEP` / `W_QUIVER` / `W_SWAPWEP` + `worn.which_armor(world, mon, mask)` | `core/objects_defs.py` 303-321, `core/worn.py:243` | "which weapon is this monster wielding" (`MON_WEP`) |
 | `distmin` / `dist2` / `sgn` / `online2` | `core/hacklib.py` 172-195 | range, `arw->range`, `linedup` |
-| `occupation.start_occupation` / `run_occupation` | `core/occupation.py` | `stop_occupation` is **missing** (§2.6) |
+| `occupation.start_occupation` / `run_occupation` / `stop_occupation` | `core/occupation.py` 116/122/158 | `m_throw`'s "your meal is interrupted" (§2.6 — ✅ landed) |
 | `_ask_direction` | `ui/console.py:40` | the direction prompt |
 
 ---
@@ -139,26 +153,40 @@ Hence `core/bhit.py` (§3.1) — one reduced walker, two callers.
 
 ### 2.1 Nothing throws
 
-`Command` has twelve members and none of them is a throw;
+`Command` has twenty-three members and none of them is a throw;
 `step` has no branch that could reach one; `core/` has no module that
-mentions a trajectory. The demo carries exactly one throwable weapon
+mentions a trajectory (only `core/bhit.py`, phase A's walker, which
+nothing calls yet). The demo carries exactly one throwable weapon
 (`weapon_0`, a dagger on the floor at (18,10)) and one wielded weapon
 (`sword_0`), and neither can leave the pack.
 
-### 2.2 An item cannot leave a stack, because there are no stacks
+### 2.2 An item CAN leave a stack (and come back onto the floor) — ✅ landed
 
-`types.Item` has `charges`, `spe` and no weight, and **no `quan`** (it
-is PLAN-MKOBJ phase A / PLAN-INVENT phase A work, not yet landed). C's
-`throw_obj` splits *one* object off the stack (`splitobj(obj, 1L)`) and
-throws the copy; a port that throws "the item" without a stack model can
-never shoot two arrows, and `should_mulch_missile`'s whole point
-("ammo must stay around on average") is about stacks.
+*Corrected: this section claimed `types.Item` had no `quan` and no
+weight.  PLAN-MKOBJ A / PLAN-INVENT A landed, and so did the stacking
+group (PLAN-INVENT B) and `mkobj.splitobj` / `unsplitobj` (the "genesis
+residue" session).*
 
-### 2.3 Nothing can put an item back on the floor
+`types.Item` has `quan`, `owt`, `invlet` and `carrier`, and the split
+half C's `throw_obj` opens with (`splitobj(obj, 1L)`, one object off
+the stack) is `core/mkobj.splitobj` — it hands back a *free* child with
+`quan == num`, `owornmask == 0`, a fresh id from `World.new_id()` and
+its `invlet` cleared, and it stamps both halves' `owt`
+(`tests/test_stacking.py` pins all of it).  `should_mulch_missile`'s
+"ammo must stay around on average" therefore has stacks to talk about.
 
-The only writer of `Item.pos` today is `worldgen` at construction; a
-thrown object has no legal way home. `invent.place_object` is
-PLAN-INVENT phase A; the throw path is its second caller after drop.
+### 2.3 An item CAN go back onto the floor — ✅ landed
+
+*Corrected: this section claimed nothing wrote `Item.pos` outside
+`worldgen`, and that `invent.place_object` was PLAN-INVENT A's.  The
+writer is `core.mkobj.place_object` (there is no
+`invent.place_object`), and `core.drop.dropz` is already its caller.*
+
+`core.mkobj.place_object(world, item, pos, lev)` sets `pos`, `carrier =
+None` and `lev` and nothing else; the drop family calls it
+(`core/drop.py:325`, `dropz`) and follows it with
+`invent.stackobj` (`drop.py:326`) — the merge into the floor pile.  The
+throw path is the *next* caller of that same chain, not the first.
 
 ### 2.4 The hero's weapon is a raw id string
 
@@ -172,44 +200,73 @@ unrepresentable. PLAN-DROP phase C owned that refactor — **landed**
 by the `setu*` writers of `core/wield.py`; a dangling wielded weapon
 is unrepresentable.
 
-### 2.5 Monsters have no weapons and no ammo
+### 2.5 Monsters carry no gear in the demo
 
 `Monster.inventory` exists and `worn.which_armor` already scans it for
-every actor, but nothing ever fills a monster's pack: `demo_monster`
-leaves it empty, and there is no `makemon` (PLAN-MAKEMON) with
-`m_initweap` / `m_initthrow`. So `thrwmu` can be written today and will
-have nothing to throw until PLAN-MAKEMON phase E. That is acceptable —
-but it means phase G needs a test that *fills* a pack by hand, and the
-demo's own monsters stay unarmed (which is also what keeps the pinned
-seed honest, §6.2).
+every actor, and PLAN-MAKEMON phase E's species kits (`initweap` /
+`initthrow` / `initinv`, `mongets`) can fill a pack — but
+`demo_monster` leaves it empty, and the demo's three kinds get no kit.
+So `thrwmu` can be written today and will have nothing to throw in the
+demo until the demo arms a monster. That is acceptable — but it means
+phase G needs a test that *fills* a pack by hand (`conftest.equip`,
+phase 0), and the demo's own monsters stay unarmed (which is also what
+keeps the pinned seed honest, §6.2).
 
-### 2.6 `occupation` has no `stop_occupation`, and `m_throw` needs it
+### 2.6 `occupation.stop_occupation` exists — ✅ landed
 
-`core/occupation.py` (currently a placeholder reconstruction) has
-`start_occupation` and `run_occupation` but **not** `stop_occupation`
-(C `allmain.c#stop_occupation` 691-703). Every C path that interrupts a
-long task calls it — including `m_throw` (mthrowu.c:786, "your meal is
-interrupted by an incoming dart") and `thrwmu` (mthrowu.c:1239/1263,
-`nomul(0)`). One more thing the missing `stop_occupation` costs: the
-placeholder's `run_occupation` *discards* the events the interrupted
-generator returns (`gen.throw(OccupationStopped())` inside
-`except StopIteration: pass`), so C's "You stop eating." line and any
-reset dialogue are currently lost. Phase 0 lands the ten-line helper;
-the throwing wave is its first caller.
+*Corrected: this section claimed `stop_occupation` was missing and that
+`run_occupation` dropped the interrupted generator's events.  Both are
+false — it landed with the hunger/occupation work; phase 0 lost one of
+its three helpers.*
 
-### 2.7 The key `t` is take-off, and `f` is unbound
+`core/occupation.py:158` has `stop_occupation(world) -> List[Event]`
+(C `allmain.c#stop_occupation` 691-703): it throws `OccupationStopped`
+into the generator at its suspension point, returns the generator's
+cleanup events **plus** the "You stop <text>." line, clears
+`world.occupation`, and closes a generator that wrongly yields instead
+of returning.  `run_occupation`'s own interruption path (the
+`monster_nearby` check after the tick) goes through it, so nothing
+drops a return value.  `tests/test_occupation.py` pins the meal case.
 
-`ui/console.py:96` binds `t<letter>` to `TakeOffCommand`; PLAN-DROP
-decision 4 keeps lowercase `t` as a take-off alias. C's `t` is *throw*.
-One of the two has to give and it should be the alias (§3.8).
+`m_throw` (mthrowu.c:786) and `thrwmu`'s `nomul(0)` (mthrowu.c
+1239/1263) are its next callers, so the throwing wave is the second
+user, not the first — which is exactly what phase G's "a monster's
+throw interrupts a running meal" test asserts.
 
-### 2.8 The projectile needs a `PerMonst` for the hero, and there isn't one
+### 2.7 The key `t` is take-off *and* talk, and `f` is unbound
+
+*Corrected: the line number moved with the keymap wave, and there are
+TWO colliding bindings, not one.*
+
+`ui/console.py:270` binds `t<letter>` / `T<letter>` to
+`TakeOffCommand` (C's own key for that is `T`), and `console.py:223`
+binds a lone `t` to `TalkCommand` (C: `dotal`).  C's `t` is *throw*, and
+`f` is unbound.  So taking `t` for throwing takes the take-off *alias*
+**and** the talk key: the house move is C's own — talk becomes an
+extended command (`#talk`, like `#pray` / `#offer`), which lands in the
+same commit as the keymap change (§3.8, phase B).  `README.md`,
+`main.py`'s help and the talk tests move with it.
+
+### 2.8 The hero has a `PerMonst` — ✅ landed
+
+*Corrected: this section claimed `MONS[PM_HUMAN]` was `None` and the
+hero's row was never filled.  It is a real row — `core/monst_data.py:8690`
+(`PM_HUMAN = 260`, `S_HUMAN`, AC 10, `AT_WEAP/AD_PHYS 1d6` first,
+`M1_HUMANOID | M1_OMNIVORE`, `MZ_HUMAN`), written by the
+`monsters.h` converter like the other 383.  Phase 0 set
+`hero.mdata = MONS[PM_HUMAN]` in both hero constructors.*
 
 `m_throw`'s damage is `dmgval(singleobj, &gy.youmonst)`; pyhack's
-`weapon.dmgval` takes a `PerMonst`, and `MONS[PM_HUMAN]` is `None` — the
-monster table is a sparse subset (`monst_data.py:218` allocates `None`s,
-only some rows are filled) and the hero's row was never one of them
-(`worldgen._make_hero` hard-codes `ac` and `damage` instead). §3.9.
+`weapon.dmgval` takes a `PerMonst`, so the hero needs the row.
+`worldgen._make_hero` and `conftest.make_hero` both pass
+`mdata=MONS[PM_HUMAN]` now (the plan named only the first — the test
+heroes are the ones the phase-G suites throw at).  The demo's flat `ac`
+/ `damage` overrides stay on top.  Consequences, all benign for the
+pinned seed: `passiveum`'s scan finds `NO_ATK` (`damn == damd == 0`, no
+roll, no branch) so a monster's hit still draws exactly what it drew;
+`uhitm.hmonas` becomes live but no generated monster is a human
+(`G_NOGEN`); `could_seduce` becomes live (a nymph *can* seduce the
+hero now) and has no production caller.  §3.9.
 
 ---
 
@@ -231,7 +288,11 @@ only some rows are filled) and the hero's row was never one of them
    (`BhitType.THROWN_WEAPON`, `BhitType.THROWN_TETHERED_WEAPON`) and
    drops the `fhitm`/`fhito` callbacks entirely — pyhack has one
    object-in-flight at a time, and the caller knows what it threw. It
-   returns a `Flight` value (§3.4), never mutates.
+   returns a `Flight` value (§3.4), never mutates.  **✅ landed**: the
+   six C `bhit_call_types` names are the enum, the other four raise
+   `NotImplementedError` naming the wave that owns them, and the
+   walker takes no rng at all (C's two thrown-path draws are the rock
+   skip and the web, and neither terrain exists).
 3. **The projectile is one `Item` with `quan == 1`, split off the
    stack.** `mkobj.splitobj` / `unsplitobj` (spans `mkobj.c#splitobj`
    456-503, `#unsplitobj` 555-622) were deferred by PLAN-MKOBJ §3.6 to
@@ -247,7 +308,10 @@ only some rows are filled) and the hero's row was never one of them
    globals, so the object travels as a parameter and the walker returns
    a frozen `Flight(pos, target, blocked, destroyed, returned)` — the
    `ZapSpec` pattern. `throwit_return(TRUE/FALSE)` (C's "which exit am I
-   on") disappears: the return *value* is the exit.
+   on") disappears: the return *value* is the exit.  The walker fills
+   the first three (its own answer); `destroyed` / `returned` are the
+   caller's half (phase F's breakage, phase H's tether) and travel in
+   the same value.
 5. **Two mutation channels, and the split is C's own.** Item movement
    (`freeinv`, `place_object`, `useup`, `splitobj`) goes through
    `core/invent.py` + `core/mkobj.py` directly — the "single writer"
@@ -276,25 +340,42 @@ only some rows are filled) and the hero's row was never one of them
    `read_command` case-sensitive and moves take-off to `T`; this plan
    takes the lowercase `t` *alias* away (its stated reason was "so the
    existing console tests keep passing" — those tests are updated in the
-   same commit). Up/down at the direction prompt: `u` / `d` keys, and
-   `>` / `<` stay stairs.
+   same commit).  **`t` is bound twice today** (`ui/console.py:270`
+   take-off with a letter, `:223` a lone `t` for talk), so the commit
+   also moves talk to C's own extended command `#talk` (the
+   `#pray` / `#offer` shape) — `README.md`, `main.py`'s help and the
+   talk tests move with it.  Up/down at the direction prompt: `u` / `d`
+   keys, and `>` / `<` stay stairs.
 9. **The hero gets a `PerMonst` (`MONS[PM_HUMAN]`) so `dmgval` can be
-   called with `&gy.youmonst`.** One `_mon(...)` row copied from
-   `monst.c`, `hero.mdata = MONS[PM_HUMAN]` in `worldgen._make_hero`
-   (keeping `ac` / `damage` overrides). This does *not* reroute combat:
+   called with `&gy.youmonst`.** ✅ **landed in phase 0** — and the row
+   already existed (`core/monst_data.py:8690`, from the `monsters.h`
+   converter), so this was one line in `worldgen._make_hero` **and**
+   one in `conftest.make_hero` (the plan named only the first; the
+   phase-G suites build heroes with the conftest constructor).  Keeping
+   `ac` / `damage` overrides. This does *not* reroute combat:
    `step`'s gates read the **attacker's** `mdata` for monster→hero and
    the **defender's** for hero→monster, and the hero is never a
    defender in the second test. It does light up `uhitm.hmonas` (hero
-   vs. same type — no `PM_HUMAN` monster exists in the subset) and
+   vs. same type — no `PM_HUMAN` monster exists in the subset),
+   `passiveum` (which finds `NO_ATK`: 0 dice, no branch, no draw) and
+   `could_seduce` (no production caller), and
    `bigmonst(&youmonst)` in `thitu`, which is the point. A regression
    test pins `test_same_seed_same_game`.
 10. **`select_rwep` and `mon_wield_item` are this plan's, not `mon.c`'s.**
-    Both are `NotImplementedError` STUBs in `core/weapon.py:1281-1308`,
-    and `thrwmu`'s first two statements call them. They need the
-    *monster's* weapon slot, which is `worn.which_armor(mon, W_WEP)`
-    after PLAN-DROP C — no new state, plus one small enum
-    `Monster.weapon_check` (`NEED_WEAPON` / `NEED_HTH_WEAPON` /
-    `NEED_RANGED_WEAPON` / `NEED_NOTHING`, C `monst.h`). `possibly_unwield`,
+    Both are `NotImplementedError` STUBs in `core/weapon.py:1505`
+    (`select_rwep`) and `:1528` (`mon_wield_item`) — not at
+    1281-1308 — and `thrwmu`'s first two statements call them. They need
+    the *monster's* weapon slot, which is
+    `worn.which_armor(mon, W_WEP)` after PLAN-DROP C — no new state,
+    plus one small enum `Monster.weapon_check`.  **All seven C members
+    already exist** as module constants (`core/weapon.py:1360-1371`),
+    but with an invented order's values (`NEED_WEAPON = 0` …
+    `NO_WEAPON_WANTED = 6`); C's order is `NO_WEAPON_WANTED = 0`,
+    `NEED_WEAPON = 1`, `NEED_RANGED_WEAPON = 2`, `NEED_HTH_WEAPON = 3`,
+    `NEED_PICK_AXE = 4`, `NEED_AXE = 5`, `NEED_PICK_OR_AXE = 6`
+    (`monst.h` 29-35), and there is no `NEED_NOTHING` in C.  Phase 0
+    renumbered them to C's values and added the comment naming the
+    readers (`mthrowu.c` 1184, `mhitu.c` 894).  `possibly_unwield`,
     `mwepgone` and `setmnotwielded` stay stubs; nothing in the throwing
     path needs them once m_wepgone is a mask clear.
 11. **The monster's ranged attack is gated by `range2` before it is
@@ -338,58 +419,81 @@ dependency is PLAN-INVENT A — do not start before `core/invent.py`
 exists, or phase B will invent a second location writer and the plan
 after this one will have to unpick it.
 
-### Phase 0 — the substrate audit and three missing helpers (~0.5 session)
+### Phase 0 — the substrate audit and the missing helpers — ✅ landed
 
-1. Verify (by grep, not by memory) that PLAN-INVENT A/B/C, PLAN-DROP
-   C/D and PLAN-MKOBJ A have landed: `Item.quan`/`owt`/`invlet`/
-   `carrier`, `invent.{addinv,freeinv,useup,useupall,delobj,place_object}`,
-   `objnam.xname/doname/an/the/singular`, `wield.setuwep`/`setuqwep`,
-   `W_QUIVER` actually set somewhere. Record the answer at the top of
-   `core/throw.py`'s docstring as the "needs" list.  (The drop / wield
-   wave satisfied the PLAN-DROP C/D part — `wield.setuwep` / `setuqwep`
-   are in and `W_QUIVER` is set by `doquiver_core` — and the PLAN-MKOBJ
-   A part; the PLAN-INVENT C part, `objnam`, is not: the reduced
-   `core.invent.doname` serves until it lands, as it does for the drop
-   lines.)
-2. Land the three helpers nothing else owns:
-   `occupation.stop_occupation(world) -> List[Event]`
-   (`allmain.c` 691-703: the `maybe_finished_meal` check, "You stop
-   <text>.", clear `world.occupation`, keep the generator's reset
-   events); `weapon.throwing_weapon(otmp)` (`dothrow.c` 1429-1438, a
-   `_THROWING_WEAPONS` frozenset); `objnam.mshot_xname(obj)` (the
-   "3 arrows" / "an arrow" form `thitu` and `drop_throw` build names
-   with — a thin wrapper over `xname` + `doname` that PLAN-INVENT C
-   should have; if it has it, skip).
-3. `MONS[PM_HUMAN]` + `hero.mdata` (§3.9), with the seeded-game
-   regression test.
-4. `conftest.equip(mon, item)` — the test-only "put this in the pack
-   and wield/quiver it" helper, so phase G's tests do not each
-   re-implement `world.items[id] = it; mon.inventory.append(it)` (the
-   fourth location writer PLAN-INVENT §6 is trying to kill).
+1. ✅ Verified (by grep, not by memory) that PLAN-INVENT A/B/C, PLAN-DROP
+   C/D and PLAN-MKOBJ A have landed — with three corrections to the
+   list this item asked for: the floor writer is
+   `core.mkobj.place_object` (not `invent.place_object`), there is no
+   `core/objnam.py` (PLAN-INVENT C is open; the reduced
+   `core.invent.doname` serves, as it does for the drop lines), and
+   `occupation.stop_occupation` exists already.  The audit lives in
+   §2's corrected entries; `core/throw.py`'s docstring carries the
+   needs list when phase B creates it.
+2. ✅ Two helpers, not three — `stop_occupation` was already there
+   (§2.6):
+   - `weapon.throwing_weapon(otmp)` (`dothrow.c` 1429-1438) with the
+     `_THROWING_WEAPONS` frozenset (war hammer, aklys);
+   - `invent.mshot_xname(item, shot, shots)` (`objnam.c` 1088-1102) —
+     "the 2nd arrow", placed next to `invent.doname` because that is
+     where the reduced naming lives.  It takes the volley numbers as
+     parameters: C reads them out of the `gm.m_shot` global, the port
+     passes a value (§5.12).
+3. ✅ `hero.mdata = MONS[PM_HUMAN]` in **both** constructors
+   (`worldgen._make_hero` and `conftest.make_hero`), with the
+   seeded-game regression test.  The row needed no work — it is a real
+   `mons[]` entry (§2.8).
+4. ✅ `conftest.equip(world, mon, item, wield=…, quiver=…)` — the
+   test-only "put this in the pack and give it a slot bit" helper, so
+   phase G's tests do not each re-implement
+   `world.items[id] = it; mon.inventory.append(it)` (the fourth
+   location writer PLAN-INVENT §6 is trying to kill).
+5. ✅ Two decisions this plan left open, both taken here:
+   - **`owt` is initialised at build time**, not special-cased in the
+     range formula: `worldgen._stamp_weights` gives every hand-built
+     demo item the `obj->owt = weight(obj)` mksobj would have given it
+     (`_new_world_demo` and `_new_world_generated`), so
+     `range = urange - owt / 40` reads a real weight.  No draws; the
+     demo is byte-identical.
+   - **the `weapon_check` constants were renumbered to C's values**
+     (§3.10).
 
-**Exit:** the three helpers have tests; `pytest` still 521+ green; the
-hero has a `PerMonst` and the demo game is byte-identical.
+**Exit:** ✅ the helpers have tests (`tests/test_bhit.py`,
+`tests/test_throw.py`, `test_weapon.py`, `test_invent.py`,
+`test_worldgen.py`); `pytest` 1523 → 1555 green; the hero has a
+`PerMonst` and the demo game is byte-identical.
 
-### Phase A — the walker (`core/bhit.py`, ~1 session)
+### Phase A — the walker (`core/bhit.py`) — ✅ landed
 
-1. `BhitType` (`THROWN_WEAPON`, `THROWN_TETHERED_WEAPON`; the other
-   four C values named in the docstring), `Flight`.
-2. `bhit(world, start, (dx, dy), range, kind) -> Flight`:
-   the C loop reduced to what a thrown object needs — the map edge
-   (restore the last legal square), `blocking_terrain` (wall, closed
-   door), the first living monster (`world.monster_at`), the web and
-   sink stops (named, empty, §5.10), and the "range exhausted" exit.
-   No animation, no `tmp_at`, no `fhitm`/`fhito`.
-3. `mthrowu.blocking_terrain` lives in `mthrowu.py` (§1.2) but
-   `bhit` needs it: put the predicate in `core/bhit.py` and have
-   `mthrowu` import it (one predicate, one home — C has it twice).
-4. Tests: the edge stop, the wall stop, the closed-door stop, the
-   first-monster stop (with a second monster behind it), and "range 0
-   lands on the thrower's own square".
+1. ✅ `BhitType` — all six C `bhit_call_types` names in C's order
+   (`hack.h` 119-126); the four the throw path does not use raise
+   `NotImplementedError` naming the wave that owns each.  `Flight`
+   with `pos` / `target` / `blocked` / `destroyed` / `returned`.
+2. ✅ `bhit(world, start, delta, range, kind) -> Flight`: the C loop
+   reduced to what a thrown object needs — the map edge (restore the
+   last legal square), the water wall and the lava wall (stop ON the
+   square, no restore), the first living monster
+   (`world.monster_at`), the sink, `is_obstructed` / a closed door
+   (restore, stop in front), and the "range exhausted" exit.  No
+   animation, no `tmp_at`, no `fhitm`/`fhito`, and **no rng**: the two
+   draws C's thrown path can make (the rock skipping across a pool,
+   the web) need terrain the port never generates, so both branches
+   are named and empty.
+3. ✅ `blocking_terrain` / `closed_door` live in `core/bhit.py`;
+   `core.mthrowu` imports them (one predicate, one home — C has it
+   twice).  `closed_door` uses C's mask (`D_CLOSED | D_LOCKED`), not
+   `Tile.is_door_open` (which also treats `D_TRAPPED` as shut).
+4. ✅ Tests (`tests/test_bhit.py`, 20 cases): the edge stop, the wall
+   stop, the closed-door stop (and the open door that does not stop),
+   the first-monster stop with a second monster behind it, "range 0
+   lands on the thrower's own square", the diagonal walk, the two
+   stops that do not back up (sink, water wall), the pool that is not
+   a stop at all, and the four unported call types.
 
-**Exit:** `bhit` returns the right square for a table of hand-built
-maps, and `zap.find_target_in_line` still passes its tests untouched
-(migrating the beams onto `bhit` is phase I, and optional).
+**Exit:** ✅ `bhit` returns the right square for a table of hand-built
+maps, and `rules.find_target_in_line` still passes its tests untouched
+(it is in `core/rules.py`, not `zap.py`; migrating the beams onto
+`bhit` is phase I, and optional).
 
 ### Phase B — the hero throws, once, straight ahead (~1.5 sessions)
 
@@ -398,13 +502,27 @@ maps, and `zap.find_target_in_line` still passes its tests untouched
    1), `throwit` (`dz == 0`), `throwit_mon_hit`, `thitmonst` (the
    weapon / ammo / `HEAVY_IRON_BALL` / `BOULDER` branches),
    `tmiss`, `omon_adj`, `breaktest`-less landing (`place_object`).
+   **`thitmonst` has no `hmon` to call**: `core/uhitm.py` has the
+   C-port producer (`uhitm`, which emits `DamageEvent`s;
+   `uhitm._weapon_attack` is the table-driven half) and `hmon_hitmon`
+   only as a raising STUB.  So `thitmonst` **emits** its
+   `DamageEvent` / `MessageEvent`s (the `uhitm` / `mhitu` producer
+   pattern) and `step` runs them through `rules.process_events` —
+   never "call hmon".
 2. The refusals in C order: `notake` / `nohands` (skip — the hero is a
    human), `canletgo`, the welded weapon, "It's too heavy" (boulder
    without `throws_rocks`), "You cannot throw an object at yourself.",
-   `welded`/`weldmsg`, `dry_a_towel`.
+   `welded`/`weldmsg`, `dry_a_towel`.  **`ok_to_throw`'s
+   `check_capacity()` is a NAMED skip** (§5.14): the encumbrance
+   machinery (`near_capacity` / `calc_capacity` / `weight_cap`) is
+   PLAN-INVENT D's and does not exist, so the "you are carrying too
+   much to throw" refusal cannot fire yet — the C call site gets a
+   comment and its C span, in the same style as `drop.py`'s
+   divergences, and PLAN-INVENT D deletes the note.
 3. `ThrowCommand` + the console: `t<letter>` then the direction prompt
    (`u`/`d` accepted for `dz`), the case-sensitive keymap change of
-   §3.8, `main.py` help text.
+   §3.8 **and the `t` → `#talk` move** (talk's lone `t` is the second
+   binding on that key), `main.py` help text, `README.md`.
 4. `step` wiring: one new branch in the hero phase.
 5. Tests: throw the demo dagger east → the dagger is on the floor at
    the wall, out of the pack, `world.turn` +1, "You throw the dagger.";
@@ -439,7 +557,9 @@ id across a throw (§6.5).
 4. ✅ `mergable`/`merged` (PLAN-INVENT B) on landing so a second arrow
    stacks with the first -- landed; the landing's writer is
    `invent.stackobj` (C's `drop_throw` calls `place_object` then
-   `stackobj`), which nothing calls yet.
+   `stackobj`), and it already has a caller: `core.drop.dropz`
+   (`drop.py:325-326`).  This phase adds the second caller, not the
+   first.
 5. Tests: 5 arrows + a bow → between 1 and 5 leave the pack in one
    turn and the leftovers keep their letter; two arrows land and
    merge into one floor stack of 2; `limit` (`3t`) throws at most 3.
@@ -625,6 +745,17 @@ deferred function in §5 and a test naming the wave that owns it.
     passes a `Volley` value.
 13. **Monsters have no remembered hero position** (§3.12) and no
     `mavenge`/`mux`; `linedup` and `range2` read the live position.
+14. **No encumbrance refusal.** `ok_to_throw` (dothrow.c 310) calls
+    `check_capacity()`, and `throwit` drops the hero's stamina by the
+    weight thrown; `near_capacity` / `calc_capacity` / `weight_cap`
+    are PLAN-INVENT D's and do not exist, so the "carrying too much to
+    throw" refusal and the stamina drop are named skips (not silent
+    gaps) until that phase lands.  Nothing else in the throw path
+    reads capacity.
+15. **`mshot_xname` takes the volley number instead of a global.**
+    C reads `gm.m_shot.i` / `.n` (`objnam.c` 1095); the port's helper
+    takes `shot` / `shots` parameters — the same `Volley`-as-a-value
+    rule as §5.12.
 
 ---
 
@@ -647,14 +778,15 @@ deferred function in §5 and a test naming the wave that owns it.
   **nothing** — `mon_wield_item` with an empty pack, then `select_rwep`
   → `None`. Prove it with a `SeqRng` that would raise on exhaustion and
   a `test_same_seed_same_game` that must not move.
-- **`owt == 0` means infinite range.** `range = urange - owt / 40`; the
-  demo's hand-built items have `owt = 0` (there is no `weight()` yet),
-  so every dagger flies its full `ACURRSTR / 2`. Either `owt` is
-  initialised in phase 0 (`weight(item)`, PLAN-MKOBJ) or the range
-  function special-cases `owt == 0` to the table weight — silently
-  giving the hero a 6-tile dagger throw and then changing it later is
-  the kind of drift the plan exists to prevent. Assert the range in a
-  test with an explicit `owt`.
+- **`owt == 0` means infinite range — resolved in phase 0.**
+  `range = urange - owt / 40`; the demo's hand-built items had
+  `owt = 0`, so every dagger would have flown its full `ACURRSTR / 2`.
+  The range function does NOT special-case 0: `worldgen._stamp_weights`
+  gives every hand-built item the `obj->owt = weight(obj)` mksobj would
+  have given it (`_new_world_demo` / `_new_world_generated`, no draws),
+  so the formula reads a real table weight from the start.
+  `tests/test_throw.py` asserts both arms (the stamped boulder flies
+  1 square, an unstamped one 6) so a regression fails there.
 - **`consume_item` will eat the stack.** `items.consume_item` pops from
   `world.items` unconditionally; a thrown item goes through
   `invent.freeinv` (pack → loose) and `useup` (one at a time), and a
@@ -674,13 +806,24 @@ deferred function in §5 and a test naming the wave that owns it.
   thrower's stale `lev` on a level change is a cross-level ghost
   (PLAN-STAIRS decision 3). The throw path never changes level, so it
   copies `lev` from the thrower — one line, one test.
-- **Clear `owornmask` on the flying copy.** C does
+- **Clear `owornmask` on the flying copy — already true.** C does
   `singleobj->owornmask = 0L` right after the split (mthrowu.c:618,
-  "threw one of multiple weapons in hand?"). If the split child keeps
-  `W_QUIVER` / `W_WEP`, it lands on the floor still "worn" by the
-  thrower: `worn.which_armor` will find it, `uac` will count it, and
-  `which_armor(..., W_WEAPON)` will hand `uhitm` a floor item as the
-  wielded weapon.
+  "threw one of multiple weapons in hand?"); `core.mkobj.splitobj`
+  sets `owornmask=0` and clears `invlet` in the same
+  `dataclasses.replace` (`mkobj.py:779-780`), so there is nothing for
+  the throw path to clear.  *What still matters*: the item the hero
+  throws may be the WIELDED one (`throw_obj` reads `obj == uwep`), and
+  THAT slot is the caller's to clear (`setuwep(0)` before `freeinv`) —
+  the split child's mask is a different question from the parent's.
+- **`_item_by_letter` does not drift — already fixed.** It reads
+  `Item.invlet` (`ui/console.py:84-97`), not an index into the pack, so
+  the "item 2's letter changes under the player's fingers" defect
+  PLAN-INVENT A fixed is not a throw-wave risk.
+- **`t` collides with take-off AND with talk** (§2.7). Change the
+  keymap in the same commit as the command, move talk to `#talk`,
+  update `main.py`, `README.md` and `tests/test_console.py`, and keep
+  the case-sensitivity change PLAN-DROP decision 4 makes — `w`/`W`,
+  `t`/`T`, `d`/`D`, `f`/`F` all depend on it.
 - **Throwing the wielded weapon.** `throw_obj` reads `obj == uwep` for
   the `W_WEP` mask (the throw-and-return path needs it back) and clears
   the slot with `setuwep(0)` before `freeinv`. Without PLAN-DROP C this
@@ -725,9 +868,11 @@ deferred function in §5 and a test naming the wave that owns it.
   `thrwmu` while they are still `NotImplementedError`, the demo becomes
   a traceback the first time a goblin has a stick. They are phase G3,
   *before* the wiring in G2.
-- **`stop_occupation` discards its events** (§2.6). Write it so the
-  generator's `StopIteration` value is returned; `m_throw`'s "your meal
-  is interrupted" and the meal's own reset line both ride on it.
+- **`stop_occupation` keeps its events** (§2.6). It exists and returns
+  the generator's `StopIteration` value plus the "You stop …" line
+  (`core/occupation.py:158`), so `m_throw`'s "your meal is interrupted"
+  and the meal's own reset line both ride on IT — the phase-G test is
+  what proves the path, not the helper.
 - **Spit creates an object from nothing.** `spitmm` does
   `mksobj(BLINDING_VENOM, TRUE, FALSE)`; that object needs an id
   (`World.new_ident`), a `quan`, and a `world.items` entry, and it is
@@ -745,21 +890,22 @@ deferred function in §5 and a test naming the wave that owns it.
 | the hero's first ranged attack | melee only (bump to attack) |
 | monsters that can hurt the hero from more than one tile | `distmin == 1` |
 | `splitobj` / `unsplitobj` | ✅ landed early (the "genesis residue") |
-| `place_object`'s second caller (after drop) | nothing put an item back |
+| `stackobj`'s second caller, `place_object`'s next one | `dropz` is already both (`drop.py:325-326`) |
 | `select_rwep` / `mon_wield_item` / `weapon_check` | three STUBs |
 | a real second user of the weapon tables (RWERP/ARWEP/BOLT_LIM) | data with no consumer |
-| `stop_occupation` | absent; the meal never "stops" |
-| a reduced `bhit` for the beams to migrate onto later | `find_target_in_line` |
+| `stop_occupation` as a second caller | ✅ exists (`occupation.py:158`); the meal already stops |
+| a reduced `bhit` (✅ landed: `core/bhit.py`) for the beams to migrate onto later | `rules.find_target_in_line` (a straight line, no landing square) |
 | quiver / launcher semantics (`f`, `W_QUIVER`) | state with no behaviour |
-| `dmgval` against the hero (`&gy.youmonst`) | `MONS[PM_HUMAN] is None` |
+| `dmgval` against the hero (`&gy.youmonst`) | ✅ landed: `hero.mdata = MONS[PM_HUMAN]` |
 | shop theft by throwing, monster-vs-monster throws | listed, owned elsewhere |
 
 | needs | from |
 |---|---|
-| `Item.quan` / `owt` / `invlet`, `invent.{freeinv,useup,useupall,delobj,place_object}`, `carrier` | PLAN-INVENT A (**hard**) |
-| `mergable` / `merged` (landing stacks) | PLAN-INVENT B ✅ landed |
-| `xname` / `doname` / `an` / `the` / `singular` (every line) | PLAN-INVENT C |
-| `weight_cap` / `calc_capacity` (the stamina drop, encumbrance refusal) | PLAN-INVENT D |
+| `Item.quan` / `owt` / `invlet`, `invent.{freeinv,useup,useupall,delobj}`, `carrier` | PLAN-INVENT A ✅ landed |
+| `mkobj.place_object` (the floor writer — not `invent.place_object`) | PLAN-INVENT A ✅ landed |
+| `mergable` / `merged` / `stackobj` (landing stacks) | PLAN-INVENT B ✅ landed |
+| `xname` / `doname` / `an` / `the` / `singular` (every line) | PLAN-INVENT C — the reduced `invent.doname` / `mshot_xname` serve until then |
+| `near_capacity` / `calc_capacity` / `weight_cap` (the stamina drop, the encumbrance refusal) | PLAN-INVENT D — a NAMED skip (§5.14) until then |
 | `hero_gold` (throwing coins) | PLAN-INVENT E |
 | `World.new_ident` (split children, venom objects) | PLAN-MAKEMON B ✅ in substance (`splitobj`'s child uses `world.new_id`) |
 | `setuwep` / `W_WEP` / `welded` (throwing the wielded weapon) | PLAN-DROP C ✅ landed (**hard**) |
@@ -773,16 +919,17 @@ deferred function in §5 and a test naming the wave that owns it.
 
 ## 8. Definition of done
 
-- [ ] `core/throw.py`, `core/mthrowu.py`, `core/bhit.py` exist with the
-      C spans in their docstrings and the eleven deferrals named
+- [x] `core/bhit.py` exists with the C spans in its docstring and the
+      deferrals named (phase A ✅); `core/throw.py` / `core/mthrowu.py`
+      are phases B / G's
 - [ ] `t<letter>` + direction throws; `f` fires from the quiver; the
       console keymap is case-sensitive and has a table test
 - [ ] a stack splits, one object flies, it lands / merges / is
       destroyed — all three exits tested
 - [ ] `multishot` is one turn for N missiles, with the role / skill /
       launcher / race rules, and `shotlimit` respected
-- [ ] `bhit` returns the landing square for the edge / wall / closed
-      door / first-monster / range-exhausted cases
+- [x] `bhit` returns the landing square for the edge / wall / closed
+      door / first-monster / range-exhausted cases (`tests/test_bhit.py`)
 - [ ] `breaktest` / `breakobj` / `breakmsg` / `should_mulch_missile` /
       `harmless_missile` ported, with a `BREAK_EFFECTS` registry whose
       unported entries name their C
@@ -793,8 +940,9 @@ deferred function in §5 and a test naming the wave that owns it.
       one without draws nothing
 - [ ] `select_rwep` / `mon_wield_item` no longer raise;
       `Monster.weapon_check` exists
-- [ ] `occupation.stop_occupation` exists and interrupts a meal
-- [ ] `hero.mdata == MONS[PM_HUMAN]`; `test_same_seed_same_game`
+- [x] `occupation.stop_occupation` exists and interrupts a meal
+      (already true before phase 0 — §2.6)
+- [x] `hero.mdata == MONS[PM_HUMAN]`; `test_same_seed_same_game`
       unchanged; the unarmed demo draws exactly what it drew before
 - [ ] `mypy` clean, `flake8` clean, the suite green
 - [ ] `ARCHITECTURE.md` gains the `dothrow.c` / `mthrowu.c` / `bhit`

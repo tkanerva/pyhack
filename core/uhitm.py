@@ -195,9 +195,13 @@ def backstabbable(mon: Monster) -> bool:
 
 def hmonas(mon: Monster, hero: Monster) -> bool:
     """True if the hero, as a monster, is the same type as ``mon``
-    (C: hmonas).  In the current runtime the hero has no ``PerMonst``
-    type (no polymorph), so this is always False; it becomes live once
-    the hero can be polymorphed.
+    (C: hmonas).
+
+    The hero's type is `MONS[PM_HUMAN]` (worldgen._make_hero), so this
+    is True only for a monster that is itself a human -- and the human
+    row is G_NOGEN, so no generated monster ever is one.  It becomes
+    interesting the day the hero can be polymorphed into something a
+    monster already is.
     """
     return (
         hero.mdata is not None

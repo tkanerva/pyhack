@@ -5,6 +5,87 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## The throw substrate: one walker, and the hero is a monster
+
+**Why:** the queue moved to PLAN-THROW (the previous HANDOFF's item
+1), and the plan's phase 0 asks for the substrate audit *first* — the
+claim "everything the throwing wave needs is already here" had to be
+checked by grep, not memory, before two 39- and 28-function modules
+were written on top of it.  The audit found the substrate sound and
+seven of the plan's own claims stale (they are corrected in place in
+PLAN-THROW.md §2/§3.10/§4/§6/§7); this commit is the audit, its
+corrections, the two helpers nothing owned, and the flight walker.
+
+**What landed:**
+
+1. **`core/bhit.py` (PLAN-THROW phase A) — the reduced `bhit`**
+   (zap.c 3840-4153).  The one piece of the throwing machinery that
+   lives in neither `dothrow.c` nor `mthrowu.c`: `throwit` (the hero)
+   and `m_throw` (the monsters) both ask it where the missile ends up.
+   `BhitType` carries all six C `bhit_call_types` names in C's order;
+   the four the throw path does not use raise `NotImplementedError`
+   naming the wave that owns each.  `bhit(world, start, delta, range,
+   kind) -> Flight` walks the line and answers C's `gb.bhitpos` + its
+   return value as one frozen value (`pos` / `target` / `blocked`, with
+   `destroyed` / `returned` reserved for phases F / H): the map edge
+   and the blocking terrain back up one square, a sink and a wall of
+   water are the landing square, a pool is not a stop at all, and the
+   first living monster stops the flight.  It takes **no rng**: C's two
+   thrown-path draws (the rock skipping across a pool, the web at
+   `!rn2(3)`) need terrain no generator makes yet, so both branches are
+   named and empty instead of silently rolling.  `blocking_terrain` /
+   `closed_door` live here too (`core.mthrowu` will import them — C has
+   the predicate twice); `closed_door` uses C's mask, not
+   `Tile.is_door_open`, which also treats `D_TRAPPED` as shut.
+2. **`weapon.throwing_weapon` + `_THROWING_WEAPONS`** (dothrow.c
+   1429-1438): missiles, spears, the piercing non-sword blades, and
+   the war hammer / aklys special cases — ammo excluded.  It is
+   `throwit`'s slip roll and `thitmonst`'s ±2 to-hit.
+3. **`invent.mshot_xname`** (objnam.c 1088-1102): "the 2nd arrow", the
+   volley's name.  C reads `gm.m_shot` out of a global; the port takes
+   `shot` / `shots` parameters (decision 12's `Volley`-as-a-value).  It
+   sits next to `invent.doname` because that is where the reduced
+   objnam.c slice lives — there is no `core/objnam.py` yet.
+4. **`hero.mdata = MONS[PM_HUMAN]`** in **both** hero constructors
+   (`worldgen._make_hero`, `conftest.make_hero`) — C's
+   `gy.youmonst.data`, what `dmgval(otmp, &gy.youmonst)` reads.  The
+   row needed no work: `PM_HUMAN` is a real `mons[]` entry
+   (`core/monst_data.py:8690`), not the None hole the plan remembered.
+   No combat path moves (step dispatches monster→hero on the
+   ATTACKER's type and hero→monster on the DEFENDER's); the side
+   effects are `passiveum` finding `NO_ATK` (0 dice — no draw),
+   `hmonas` (no generated monster is a human) and `could_seduce`
+   becoming live with no production caller (its test now asserts the
+   human hero *is* seducible).
+5. **The `owt` stamp** (`worldgen._stamp_weights`): every hand-built
+   demo item gets the `obj->owt = weight(obj)` mksobj would have given
+   it, in both world constructors.  This is the `owt == 0` trap
+   resolved where it belongs — `throwit`'s range is
+   `urange - owt / 40`, and an unstamped 0 would have been an infinite
+   range that no draw would ever reveal.  No draws; the demo is
+   byte-identical.
+6. **`conftest.equip(world, mon, item, wield=, quiver=)`** — the
+   test-only pack+slot writer phase G's suites need, so each of them
+   does not re-invent a fourth location writer.
+7. **The `weapon_check` constants renumbered to C's values**
+   (`NO_WEAPON_WANTED = 0` first, `NEED_WEAPON = 1`; monst.h 29-35).
+   All seven existed; they carried an invented order's numbers, which
+   nothing read yet — the throw wave is the first reader
+   (`mthrowu.c` 1184, `mhitu.c` 894).  The plan's `NEED_NOTHING` does
+   not exist in C.
+8. **Tests:** `tests/test_bhit.py` (20 cases: the five exits, the two
+   stops that do not back up, the pool that is not a stop, the four
+   unported call types) and `tests/test_throw.py` (the substrate tied
+   together: `dmgval` against the hero's row, the range arithmetic
+   against real table weights, `conftest.equip`, the volley name), plus
+   cases in `test_weapon.py` / `test_invent.py` / `test_worldgen.py`.
+   **1523 → 1555 tests green**, mypy clean over 113 files.
+
+**Not done:** every throwing behaviour — no `core/throw.py`, no
+`core/mthrowu.py`, no `t` / `f` command.  The `t` key still takes off
+(with a letter) and talks (bare), and the two collisions move together
+in phase B.
+
 ## The drop / wield wave: items leave the pack, the hands are the mask
 
 **Why:** the queue moved on the user's reorder — PLAN-DROP first,

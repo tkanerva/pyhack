@@ -32,8 +32,10 @@ is PLAN-INVENT.md §1):
   prefix split this stack); ``addinv`` merges on the way in, exactly as
   C's addinv / add_to_minv do;
 - the display group (the non-menu half, phase F): ``doname`` /
-  ``worn_suffix`` (the reduced objnam.c naming -- phase C replaces
-  them), ``xprname``, ``display_inventory`` (the `i` list and its
+  ``worn_suffix`` / ``mshot_xname`` (the reduced objnam.c naming --
+  phase C replaces the first two; ``mshot_xname`` is the volley's "the
+  2nd arrow", here because there is no ``core/objnam.py`` yet),
+  ``xprname``, ``display_inventory`` (the `i` list and its
   per-class subsets), ``is_inuse`` / ``display_in_use`` (the `*`
   list), ``money_cnt`` / ``currency`` / ``doprgold`` (the `$` line).
   All of them are pure readings of the pack: a listing is a RENDER and
@@ -64,6 +66,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
+from .hacklib import ordin
 from .hacklib_inflection import makeplural
 from .mondata import is_reviver
 from .monst import LOW_PM, MONS, NUMMONS
@@ -699,6 +702,29 @@ def worn_suffix(mon: Monster, item: Item) -> str:
     return ""
 
 
+def mshot_xname(item: Item, shot: int = 0, shots: int = 0) -> str:
+    """C: mshot_xname (src/objnam.c 1088-1102) -- ``xname`` augmented for
+    the multishot feedback: "the 2nd arrow".
+
+    C reads its own volley state (``gm.m_shot.i`` / ``.n`` / ``.o``: which
+    shot of how many, and of which otyp) out of a global; pyhack has no
+    globals, so the caller passes the two numbers in -- PLAN-THROW.md
+    decision 12's ``Volley`` value, reduced to the pair the name needs
+    (``shot`` 0 / ``shots`` <= 1 means "no volley": the plain name).
+
+    The result is the bare name fragment C's callers wrap with an() /
+    The() (mthrowu.c 806/813, dothrow.c's tmiss): the adjective and the
+    article are the caller's, the ordinal prefix is this function's.
+    The missile in flight is one object (the split child has
+    ``quan == 1``), so the count in the name is never its ``quan`` --
+    a stack's own count is ``doname``'s job (mthrowu.c 91 picks between
+    the two exactly that way).
+    """
+    if shots > 1 and shot > 0:
+        return f"the {shot}{ordin(shot)} {item.name}"
+    return item.name
+
+
 def doname(mon: Monster, item: Item, quan: int = 0) -> str:
     """C: doname (src/objnam.c) -- the item's name as one line shows
     it: the stack count when there is one (C: "3 arrows"), then the
@@ -860,6 +886,7 @@ __all__ = [
     "mergable",
     "merged",
     "money_cnt",
+    "mshot_xname",
     "obj_to_let",
     "reorder_invent",
     "splittable",

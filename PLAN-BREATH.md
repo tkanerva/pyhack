@@ -269,26 +269,23 @@ plan must not write a second one.
 **If PLAN-THROW is not yet in the tree, phase E cannot start** — that is
 a hard external dependency, stated again in §7.
 
-### 2.7 `stop_occupation` still does not exist
+### 2.7 `stop_occupation` — ✅ landed (it exists, with the events)
 
-`core/occupation.py` is the placeholder reconstruction (per the session
-notes: the real source was lost). It has `start_occupation` and
-`run_occupation` but **no `stop_occupation`** (`allmain.c` 691-703), and
-`run_occupation`'s interruption path is
+*Corrected: this section claimed `core/occupation.py` had no
+`stop_occupation` and that `run_occupation` dropped the interrupted
+generator's return value.  Both are false as of the hunger/occupation
+work; PLAN-THROW phase 0 therefore inherited the helper instead of
+landing it.*
 
-```python
-try:
-    occ.gen.throw(OccupationStopped())
-except StopIteration:
-    pass          # <-- the generator's return value is DROPPED
-```
-
-so an interrupted meal loses "You stop eating." today. `dobuzz` calls
-`stop_occupation()` (zap.c 5004) on every square where the hero is hit,
-and `breamm` calls `nomul(0)`; breath is therefore a *second* caller.
-PLAN-THROW phase 0 lands it first; **if that has not happened, this plan
-lands it instead, and fixes the dropped return value in the same
-commit** — it is ten lines and it is a live bug either way.
+`core/occupation.py:158` has `stop_occupation(world)`, which throws
+`OccupationStopped` into the generator at its suspension point, RETURNS
+the generator's cleanup events plus the "You stop <text>." line, clears
+`world.occupation`, and closes a generator that wrongly yields.  The
+interruption path of `run_occupation` is that same call, so nothing is
+dropped and an interrupted meal says "You stop eating." today
+(`tests/test_occupation.py`).  `dobuzz` calls `stop_occupation()`
+(zap.c 5004) on every square where the hero is hit and `breamm` calls
+`nomul(0)`; breath is a *further* caller, and phase E can rely on it.
 
 ### 2.8 Only two monsters in the subset can breathe, and nothing can place them
 
@@ -485,8 +482,8 @@ PLAN-THROW phase 0 (`stop_occupation`; land it here if missing).
    (sets the doormask, `recalc_block_point`, returns the message) and
    `traps.t_at(world, pos)` + `traps.delfloortrap(world, trap)`.
 6. `occupation.stop_occupation(world) -> List[Event]` **and** the
-   `run_occupation` fix (return the interrupted generator's events), if
-   PLAN-THROW phase 0 has not already.
+   `run_occupation` fix — ✅ **already landed** (§2.7); phase 0 only
+   verifies it (`tests/test_occupation.py`) and moves on.
 
 **Exit:** the suite is 521+ green, the demo game is unchanged, and four
 new tests exist: a fire elemental resists fire *because it is one*, a
@@ -814,8 +811,8 @@ dangerous thing in the dungeon.
 |---|---|
 | `m_lined_up` / `linedup` / `blocking_terrain` (**hard**, phase E) | PLAN-THROW phase G2 |
 | the `range2` gate in `mattacku` (**hard**, phase E) | PLAN-THROW phase G1 |
-| `stop_occupation` (+ the `run_occupation` event-drop fix) | PLAN-THROW phase 0, else land it here |
-| `conftest.equip`-style helpers for a typed monster in a room | PLAN-THROW phase 0 |
+| `stop_occupation` (+ the `run_occupation` event-drop fix) | ✅ already in `core/occupation.py:158` |
+| `conftest.equip`-style helpers for a typed monster in a room | ✅ `conftest.equip` landed with PLAN-THROW phase 0 |
 | a breather that can be *placed* (playability, not writability) | PLAN-MAKEMON A (table) + C (selection) + D (placement) |
 | `explode.c` for a real fireball, `destroy_items` for item loss | their waves |
 | `polyself.c` for a hero that breathes | the polymorph wave |

@@ -38,9 +38,9 @@ from .energy import init_energy
 from .experience import init_experience
 from .invent import addinv
 from .mklev import blank_map, fill_ordinary_room, mklev
-from .mkobj import place_object
+from .mkobj import place_object, weight
 from .mkmap import mkmap
-from .monst import MONS, PM_BAT, PM_GOBLIN, PM_HILL_ORC
+from .monst import MONS, PM_BAT, PM_GOBLIN, PM_HILL_ORC, PM_HUMAN
 from .objects import ObjClass, ObjType, W_ARM
 from .stairs import rebuild_stairs
 from .types import (
@@ -353,7 +353,17 @@ def demo_floor_items() -> List[Tuple[Item, Pos]]:
 def _make_hero(pos: Pos = HERO_POS) -> Monster:
     """The demo hero: Wizard role attributes (INT 15, WIS 12 from
     role.c) feeding the spell and energy formulas, base AC 10 (C:
-    mons[PM_HUMAN].ac -- the human row is not in the monst subset)."""
+    mons[PM_HUMAN].ac).
+
+    ``mdata`` is `MONS[PM_HUMAN]` -- C's `gy.youmonst.data`, the row
+    every "the hero, as a monster" call reads: `dmgval(otmp,
+    &gy.youmonst)` in `throwit` (dothrow.c), `bigmonst(&youmonst)` in
+    `thitu` (mthrowu.c) and the passive-attack scan of `passiveum`
+    (mhitu.c).  It changes no combat path: step's dispatch reads the
+    ATTACKER's type for monster->hero and the DEFENDER's for
+    hero->monster, so the hero is never the one that flips a fight
+    onto the C-port path.  `ac` / `damage` stay the demo overrides.
+    """
     return Monster(
         id="player",
         name="Hero",
@@ -363,6 +373,7 @@ def _make_hero(pos: Pos = HERO_POS) -> Monster:
         ac=HERO_BASE_AC,
         damage=2,
         is_hero=True,
+        mdata=MONS[PM_HUMAN],
         ulevel=1,
         ustr=12,
         udex=12,
@@ -370,6 +381,22 @@ def _make_hero(pos: Pos = HERO_POS) -> Monster:
         uint=15,
         skills=_hero_skills(),
     )
+
+
+def _stamp_weights(world: World) -> None:
+    """Give every hand-built demo item the ``owt`` mksobj would have
+    given it (C: mkobj.c's ``obj->owt = weight(obj)`` in mksobj, which
+    the generated levels get for free through core.mkobj.mksobj).
+
+    The demo kit and the starting kit are literal ``Item(...)``s, so
+    their weight is 0 until this pass.  ``throwit``'s range formula
+    reads it (C: ``range = urange - (int) (obj->owt / 40)``, dothrow.c
+    1627) and an unstamped 0 would mean an infinite range
+    (PLAN-THROW.md §6), which is why the stamp lands in the genesis
+    rather than in the throw path.  Draws nothing: weight() is a pure
+    function of the object tables (and of a container's contents)."""
+    for item in world.items.values():
+        item.owt = weight(world, item)
 
 
 def _starting_kit(world: World) -> None:
@@ -494,6 +521,10 @@ def _new_world_demo(rng, width: int, height: int, levels: int, midnight: bool) -
             potion_type=ptype,
         )
         place_object(world, it, pos, world.lev)
+
+    # C: mksobj stamped every object's owt as it built it; the demo's
+    # kit is hand-built, so the stamp lands here (no draws)
+    _stamp_weights(world)
 
     floor = [p for p in m.floor_tiles() if p != HERO_POS]
 
@@ -691,6 +722,7 @@ def _new_world_generated(rng, generator: str, levels: int, midnight: bool) -> Wo
     init_experience(world)
     _starting_kit(world)
     _scatter_floor_items(world, rng)
+    _stamp_weights(world)  # C: mksobj's obj->owt = weight(obj), no draws
     vision_init(world)
     vision_reset(world)
     vision_recalc(world)

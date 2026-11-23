@@ -244,13 +244,17 @@ def test_explmu_blinds_and_self_damages():
 def test_could_seduce():
     nymph = _typed(PM_WOOD_NYMPH)
     goblin = _typed(PM_GOBLIN)
-    hero = make_hero()  # the runtime hero has no mdata -> not seducible yet
+    hero = make_hero()  # the hero is MONS[PM_HUMAN] -- a seducible human
     sed = Attack(AT_CLAW, AD_SEDU, 0, 0)
-    assert could_seduce(nymph, hero, sed) == 0
+    assert could_seduce(nymph, hero, sed) == 1
     assert could_seduce(goblin, hero, sed) == 0
     victim = _typed(PM_GOBLIN)  # a typed victim exercises the positive branch
     assert could_seduce(nymph, victim, sed) == 1
     assert could_seduce(goblin, victim, sed) == 0
+    # an UNTYPED defender is never seducible (C: a monst with no data
+    # cannot be) -- the None guard of could_seduce
+    plain = Monster(id="bare", name="bare", pos=(0, 0), hp=1, max_hp=1, ac=0)
+    assert could_seduce(nymph, plain, sed) == 0
 
 
 # ------------------------------------------------------------

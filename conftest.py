@@ -5,7 +5,18 @@ Kept at the repo root so that `pytest` puts the root on sys.path
 `from conftest import ...`.
 """
 
-from core.types import Map, Monster, Tile, TerrainType, Trap, TrapType, World
+from core.monst import MONS, PM_HUMAN
+from core.objects import W_QUIVER, W_WEP
+from core.types import (
+    Item,
+    Map,
+    Monster,
+    Tile,
+    TerrainType,
+    Trap,
+    TrapType,
+    World,
+)
 
 MONSTER_STATS = {
     "goblin": dict(name="Goblin", hp=8, max_hp=8, ac=7, damage=2),
@@ -23,6 +34,12 @@ def make_map(width=12, height=8, walls=()):
 
 
 def make_hero(pos=(6, 4), hp=25, **kw):
+    """A hero with a `PerMonst` type, like the demo's (C:
+    gy.youmonst.data is mons[PM_HUMAN]; worldgen._make_hero sets the
+    same row).  `mdata` is what `dmgval(otmp, &gy.youmonst)`,
+    `bigmonst(&youmonst)` and `passiveum`'s scan read, so a hero
+    without it cannot be the target of the ported projectile code.
+    The flat `ac` / `damage` overrides stay, as in the demo."""
     defaults = dict(
         id="player",
         name="Hero",
@@ -32,6 +49,7 @@ def make_hero(pos=(6, 4), hp=25, **kw):
         ac=5,
         damage=2,
         is_hero=True,
+        mdata=MONS[PM_HUMAN],
     )
     defaults.update(kw)
     return Monster(**defaults)
@@ -61,6 +79,33 @@ def make_world(map=None, hero=None, monsters=(), traps=(), items=()):
 
 def make_trap(trap_type: TrapType, pos=(6, 4), id="trap_0"):
     return Trap(id=id, trap_type=trap_type, pos=pos)
+
+
+def equip(
+    world: World, mon: Monster, item: Item, wield: bool = False, quiver: bool = False
+) -> Item:
+    """Carry `item` in `mon`'s pack, optionally wielded / quivered.
+
+    The test-only fourth writer the throwing suites need (PLAN-THROW.md
+    phase 0 item 4): a monster's kit is otherwise made by
+    core.makemon's `mongets` / `initweap` species kits, which the demo
+    monsters do not get.  Both the ``W_*`` bits and ``carrier`` are set
+    here, so ``assert_item_locations`` keeps holding -- and the bits go
+    on the ITEM (``Item.owornmask``), the one mechanism since
+    PLAN-DROP.md phase C deleted ``Monster.wielded``.
+
+    ``wield`` / ``quiver`` are the two slots the throw path reads
+    (``W_WEP`` / ``W_QUIVER``); a monster's hands have no alternate
+    weapon in the subset, so there is no ``twoweap`` flag.
+    """
+    item.carrier = mon.id
+    mon.inventory.append(item)
+    world.items[item.id] = item
+    if wield:
+        item.owornmask |= W_WEP
+    if quiver:
+        item.owornmask |= W_QUIVER
+    return item
 
 
 def assert_item_locations(world: World) -> None:

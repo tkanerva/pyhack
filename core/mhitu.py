@@ -17,7 +17,10 @@ Design notes (per the porting guidelines + architecture):
   (the flat-stat demo monsters) do NOT use this module; they keep the
   simple ``rules.melee_attack`` path.  ``step`` routes a monster->hero
   hit here only when ``mon.mdata is not None``.
-- The hero is ``world.hero`` (a ``Monster`` with ``is_hero=True``).
+- The hero is ``world.hero`` (a ``Monster`` with ``is_hero=True``)
+  whose type is ``MONS[PM_HUMAN]`` -- C's ``gy.youmonst.data``, read
+  here by ``passiveum`` (whose ``NO_ATK`` slot gives the human hero no
+  passive attack) and by ``could_seduce``'s eligibility test.
 - Status questions go through the ``core.hacklib`` query functions
   (``is_blind`` / ``is_confused`` / ``can_see`` / ``is_stuck``) -- no raw
   flag reads.
@@ -471,10 +474,13 @@ def passiveum(
     """The hero's passive counterattack, if it is a monster with one
     (C: passiveum).
 
-    In the current runtime the hero has no ``mdata`` (no polymorph), so
-    there is no passive attack and this returns [].  The structure is in
-    place for the acid / stone / disenchant passive cases that become
-    live once the hero can be polymorphed into such a monster.
+    The hero's type is `MONS[PM_HUMAN]`, whose only non-weapon attack
+    slot is `NO_ATK` (`Attack(NONE, PHYS, 0, 0)`): the scan below finds
+    it, ``damn`` and ``damd`` are both 0 so no dice are rolled, and the
+    PHYS damage type matches none of the branches -- a human hero has
+    no passive attack, and the function draws nothing.  The structure
+    is in place for the acid / stone / disenchant passive cases that
+    become live once the hero can be polymorphed into such a monster.
     """
     olduasmon = hero.mdata
     if olduasmon is None:
