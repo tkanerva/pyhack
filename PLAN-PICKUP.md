@@ -169,8 +169,9 @@ why the port order below puts the gates after the mechanics.
     icebox` are all §5. They are listed in the module docstring with
     their spans so the next reader knows they were a decision.
 11. **`u_handsy` / gloves.** C checks a free hand (wielded weapon,
-    shield, cursed gloves). pyhack has `wielded` (PLAN-DROP moves it to
-    `W_WEP`) and `is_shield`; the check is three lines and is *in*, so
+    shield, cursed gloves). pyhack has the `W_WEP` slot (`worn.which_armor` —
+    PLAN-DROP landed, the `Monster.wielded` id is gone) and `is_shield`;
+    the check is three lines and is *in*, so
     "you can't put things in a sack while holding a shield" works from
     the first delivery. The weapons-are-cursed-glued and
     `Gloves_off`-occupation halves are not.
@@ -369,7 +370,7 @@ adds it to the wallet with the C message, and nothing else is grabbed.
 | "You see here a scroll." / the `:` command | absent |
 | autopickup for gold | PLAN-MKOBJ's `mkgold` would be unreachable |
 | the shop's "take from the shelf" | PLAN-SPECIAL-ROOMS 4a, blocked on containers + capacity |
-| `flooreffects` (what happens when an item lands) | PLAN-DROP; needs `able_to_loot`'s terrain predicates |
+| `flooreffects` (what happens when an item lands) | ✅ landed (PLAN-DROP's `FLOOR_EFFECTS` registry in `core/drop.py`, empty — the entries are the terrain waves'; this plan's `able_to_loot` provides the terrain predicates) |
 
 | needs | from |
 |---|---|

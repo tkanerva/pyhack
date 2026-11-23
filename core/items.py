@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import List, Optional
 
 from .events import Event, MessageEvent
+from .objects import W_WEP
 from .types import Item, Monster, World
 
 
@@ -42,14 +43,16 @@ def cancel_items(world: World, monster: Monster) -> List[Event]:
 def wielded_of(world: World, monster_id: str) -> Optional[Item]:
     """The item a monster is wielding (C: uwep for the hero), or None.
 
-    Reads ``monster.wielded`` (an item id) and returns the item only if
-    it is actually in the monster's inventory; a dangling id (the item
-    was consumed / dropped) counts as bare hands.
+    PLAN-DROP.md phase C: the wielded state IS the item's ``W_WEP`` bit,
+    found by the inventory scan (core.worn.which_armor) -- the old
+    ``Monster.wielded`` id field is deleted, so a dangling id (the item
+    consumed / dropped / merged away) is unrepresentable: the slot is
+    empty when the scan finds nothing.  core.wield.setuwep is the only
+    writer of the bit.
     """
+    from .worn import which_armor  # local import: worn imports this module
+
     mon = world.actors.get(monster_id)
-    if mon is None or mon.wielded is None:
+    if mon is None:
         return None
-    for item in mon.inventory:
-        if item.id == mon.wielded:
-            return item
-    return None
+    return which_armor(world, mon, W_WEP)

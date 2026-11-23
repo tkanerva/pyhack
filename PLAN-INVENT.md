@@ -536,7 +536,7 @@ the identification port), `dounpaid` / `find_unpaid` / `count_unpaid`
 | the `i` / `)` / `[` / `"` / `=` / `(` commands | only the one-line `🎒` summary |
 | encumbrance on the status line; the `hunger.py` burdened-food rule | "no `near_capacity` decrement" |
 | PLAN-PICKUP.md (all of it) | blocked on `addinv`/`owt`/`mergable` |
-| PLAN-DROP.md (all of it) | blocked on `freeinv`/`useup`/letters |
+| PLAN-DROP.md (all of it) ✅ landed (the drop / wield wave) | was blocked on `freeinv`/`useup`/letters |
 | PLAN-SPECIAL-ROOMS' bill | needs `unpaid` + `money_cnt` |
 | the identify scroll's target menu | needs `select` |
 

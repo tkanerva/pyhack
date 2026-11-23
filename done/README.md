@@ -9,13 +9,15 @@ A plan with an unreached phase, an unpromised test or a stub in its own
 Baseline when this folder was made: **1370 tests pass**, `mypy` clean
 over 103 files, `flake8` clean.  (After the ring + erosion test suites
 below: **1412 tests**, mypy over 105.  After the "genesis residue"
-session: **1463 tests**, mypy over 106.)
+session: **1463 tests**, mypy over 106.  After the drop / wield wave:
+**1523 tests**, mypy over 110.)
 
 | plan | landed as | tests |
 |---|---|---|
 | `PLAN-MKLEV.md` | `core/mklev.py`, `core/mkroom.py`, `core/mkmap.py`, `core/doors.py`, `new_world(generator=…)` | `test_mklev.py`, `test_mkroom.py`, `test_mkmap.py`, `test_worldgen_generators.py` |
 | `PLAN-SPECIAL-ROOMS.md` | phases 0-5: `core/priest.py`, `core/engrave.py`, `core/shk.py`, `core/shknam_data.py`, `core.mkroom` (temple / zoo / swamp / shop pick / vault), `core.mklev` (vault + `makevtele`) | `test_priest.py`, `test_zoo.py`, `test_swamp.py`, `test_engrave.py`, `test_shop.py`, `test_vault.py` |
 | `PLAN-EXPERIENCE.md` | `core/experience.py` + the `Monster` XP fields + the `apply_damage` kill hook + the status line | `test_experience.py` |
+| `PLAN-DROP.md` | `core/drop.py` (the drop family, phases A+B) + `core/wield.py` (the weapon slots, phases C+D+E) + the `W_WEP` refactor (`Monster.wielded` deleted; `items.wielded_of`, the `worldgen` kit, the enchant-weapon destroy, `invent`'s `delobj` / `worn_suffix` / `is_inuse`, `setworn`'s silent twoweap clear) + the `'A'` take-off-all in `core/worn.py` (phase F) + the empty `FLOOR_EFFECTS` registry (phase G) + the case-sensitive keymap (decision 4) | `test_drop.py` (18), `test_wield.py` (29), `test_worn.py` (the phase F suite), `test_console.py` (the keymap table) |
 
 Named skips that are **not** residue: the `src/vault.c` guard and
 `mk_knox_portal` (PLAN-SPECIAL-ROOMS.md), the themed-room Lua hook
@@ -24,7 +26,7 @@ Named skips that are **not** residue: the `src/vault.c` guard and
 
 ---
 
-# What is still open (the 11 plans left in the repo root)
+# What is still open (the 10 plans left in the repo root)
 
 Ordered by "how much of it is already there". Each row names the concrete
 residue, verified against the code, not just against the plan headers
@@ -41,8 +43,7 @@ occupation port).
 | **PLAN-HUNGER.md** | the eat.c core is in (`core/hunger.py`: ticker, `uhs` machine, faint, choke, the multi-turn meal via `core/occupation.py`) | the `ATEMP` base/temp ability split (WEAK's −1 STR), the **encumbrance** decrement in `gethungry` + the "concentration falters" cast gate, tins, corpses / eggs, polyself nutrition, potion / fountain nutrition, the purple-worm swallow |
 | **PLAN-RING.md** | phases 1, 2, 3 (regen + teleport) and 5 landed; discovery is real; phase 6's spec is in the tree as `tests/test_rings.py` (26 tests) | the active effects (levitation, stealth, invisibility / see-invisible, warning, the hunger drain, polymorph, conflict, accuracy / damage), ring **generation** in `mksobj`, the `ring_name` UI wiring |
 | **PLAN-PICKUP.md** | only the 38-line `pickobj` subset (`core/pickup.py`: the top item on the tile, merging into the pack) | `pickup(ONE\|ALL)` + `g`/`,`, `lift_object` / `carry_count` / `encumber_msg`, the containers (`container_at`, `in_container`, `out_container`, `use_container`, `doloot`), `look_here` + the `:` command, autopickup, the menu selection (needs INVENT G), the hazard list as documented skips |
-| **PLAN-DROP.md** | **not started** | no `DropCommand` / `WieldCommand` in `core/commands.py`; no `core/drop.py`, no `core/wield.py`; `Monster.wielded` is still a bare item id; `worn.count_worn_stuff` / `doddoremarm` (the `'A'` key) still raise |
-| **PLAN-THROW.md** | **not started** (its prerequisites are all in: `splitobj` / `unsplitobj`, the merge rules, `stackobj`, the monster ammo kits) | no `core/throw.py`, `core/bhit.py`, `core/mthrowu.py`; still needs `occupation.stop_occupation` |
+| **PLAN-THROW.md** | **not started** (its prerequisites are all in: `splitobj` / `unsplitobj`, the merge rules, `stackobj`, the monster ammo kits, and — with the drop / wield wave — the PLAN-DROP C/D weapon slots `setuwep` / `W_WEP` / `welded`, `setuqwep` / `W_QUIVER` / `doquiver_core`) | no `core/throw.py`, `core/bhit.py`, `core/mthrowu.py`; still needs `occupation.stop_occupation`; the open rest of its §7 needs table is PLAN-INVENT C/D/E (naming, weight, gold) |
 | **PLAN-BREATH.md** | **not started** | `core/zap.py` has the reduced `zap`, not `dobuzz` / `zap_hit` / `zhitm` / `zap_over_floor`; `mhitu` has no `AT_BREA` case |
 | **PLAN-SPLEV.md** | **not started** | no `core/des.py`, `core/selection.py`, `core/mapfrag.py`, `core/splev.py`; no `dat/*.lua` level program ported |
 
@@ -63,15 +64,19 @@ occupation port).
    Leftovers, all owned by other rows: `m_dowear` (PLAN-ARMOR §5),
    monster groups (PLAN-MAKEMON F), the rust / rot / corrode erosion
    predicates (PLAN-MKOBJ), the muse.c item pickers.
-3. **PLAN-THROW** (`dothrow.c` + `mthrowu.c` + `bhit`) — now first:
-   every item primitive it needs (`splitobj`, `freeinv`,
+3. **PLAN-THROW** (`dothrow.c` + `mthrowu.c` + `bhit`) — first in the
+   queue: every item primitive it needs (`splitobj`, `freeinv`,
    `place_object`, `stackobj`, `mergable` / `merged`) is in, and its
-   phase 0 also lands `occupation.stop_occupation`, which
-   PLAN-BREATH's `dobuzz` waits for.
+   last external prerequisites — PLAN-DROP C/D — landed with the
+   drop / wield wave (item 4).  Its phase 0 also lands
+   `occupation.stop_occupation`, which PLAN-BREATH's `dobuzz` waits
+   for; the open rest of its needs table is PLAN-INVENT C/D/E.
 4. **Wave 6: the pack** (PLAN-INVENT B's last item → C→E, then
-   PLAN-PICKUP, then PLAN-DROP). Encumbrance (D) is what PLAN-HUNGER's
+   PLAN-PICKUP — PLAN-DROP, the pack's floor / hand half, landed with
+   the drop / wield wave). Encumbrance (D) is what PLAN-HUNGER's
    ticker is waiting for; `objnam` (C) is what the pickup / drop / shop
-   messages are waiting for.
+   messages are waiting for (the drop lines today read the reduced
+   `core.invent.doname`).
 5. **PLAN-BREATH** (`dobuzz`), which is the same beam engine the ray
    wands want.
 6. **The scroll STUBs** (17 of `read.c`'s `seffects()` still raise) and

@@ -153,12 +153,11 @@ def some_armor(world: World, mon: Monster, rng) -> Optional[Item]:
 
 
 def _destroy_wielded(world: World, mon: Monster, weapon: Item) -> None:
-    """C: useupall(uwep) -- the weapon disappears; the wielded slot
-    (C: uwep) empties with it (the explicit clear stays until
-    PLAN-DROP phase C replaces the field with wield.setuwep)."""
+    """C: useupall(uwep) -- the weapon disappears; the W_WEP slot
+    empties with it: useup -> useupall -> delobj runs setnotworn over
+    the worn mask (PLAN-DROP phase C: the old Monster.wielded field
+    and its hand-written clear are gone -- the bit is the slot)."""
     useup(world, mon.id, weapon)
-    if mon.wielded == weapon.id:
-        mon.wielded = None
 
 
 # ------------------------------------------------------------

@@ -4,136 +4,183 @@
 Port NetHack (C, cloned at `../NetHack`) to pyhack, following the
 PLAN-*.md specs and ARCHITECTURE.md's "Suggested next steps" queue.
 
-This session executed the queue's **item 2 — the genesis residue**:
-the three pieces the earlier waves named and left open, which between
-them unblock four plans.  Nothing in PLAN-INVENT.md phase B's or
-PLAN-MAKEMON.md phase E's *deferred* lists was touched.
+This session executed the queue with the user's reorder: **PLAN-DROP
+first, before PLAN-THROW** — wave 6c, the pack's floor / hand half
+(`src/do.c`'s drop family + `src/wield.c`): items leave the pack
+(`d` / `D`), the hands become the C mechanism (`w` / `x` / `Q` /
+`X`, the `W_WEP` bit in place of `Monster.wielded`), and `'A'` takes
+everything off in one turn.  Nothing in PLAN-THROW.md's or
+PLAN-PICKUP.md's own scope was touched; their dependency rows were
+updated (they read PLAN-DROP's phases as not-yet-landed).
 
 ## 2. Status
 **Done (this session):**
 
-- **The stacking group, `core/invent.py`** (PLAN-INVENT.md phase B):
-  `mergable` (C 4429-4551, the whole rule table minus the halves whose
-  systems do not exist), `merge_choice` (771-810, including the "punt"
-  on a scroll of scare monster), `merged` (812-948: the quantity sum,
-  the `owt` recompute, the quantity-weighted age, the worn-slot
-  preference, the compare-to-learn `known`, and `delobj` for the
-  loser), `stackobj` (4415-4427) and `splittable` (1662-1668).
-  `addinv` now merges on the way in (the C `merged(&otmp, &obj)` walk
-  down the chain), so a second dagger is `quan == 2`, not a second
-  item.
-- **The split pair, `core/mkobj.py`** (PLAN-MKOBJ §3.6, deferred there
-  to PLAN-THROW): `splitobj` / `unsplitobj` (mkobj.c 456-503,
-  555-622), with the `(parent, child)` record on `World.split_parent` /
-  `split_child` (C's one-slot `svc.context.objsplit`).
-  `add_to_container` is now the second merge point (a chest's two
-  identical daggers are one stack) and returns the survivor.
-- **The species kits, `core/makemon.py`** (PLAN-MAKEMON.md phase E):
-  `initweap` (C's 413-line `switch (ptr->mlet)`, 160-572, draw for
-  draw), `initthrow` (`rn1(oquan, 3)` in one stack) and `initinv`
-  (588-833: the mercenary AC ladder, the shopkeeper / priest / monk /
-  nymph / giant / leprechaun / gnome / lich / nazgul / quantmech kits
-  and the two tails).  A BARRACKS squad now carries swords and armour
-  and a leprechaun carries gold — phase E's exit check.
-- **Three defects the change surfaced, all fixed:** `mongets` answered
-  the id of an object the merge could delete (it answers the stack
-  now); `pickup` messaged and **billed** the floor object after
-  `addinv` had possibly merged it away (it bills the survivor); and
-  `add_to_container` answered None.
-- **`tests/test_stacking.py` — 50 cases**, the suite the two systems
-  had none of: every row of the merge table on its own field, the coin
-  shortcut, `oc_merge`, the revivable corpse, the candle window, the
-  `merge_choice` punt, `merged`'s quan / weight / age / worn slot /
-  discovery, `stackobj`, `splittable`, the split round trip and its
-  four refusals, and both merge points.  Plus the pickup-merges case
-  in `test_pickup.py`.
-- **Baseline: 1412 → 1463 tests green**, `mypy` clean over 106 files,
-  `flake8` clean, `black` clean.
-- Docs in the same commit: this HANDOFF, CHANGES.md ("The genesis
-  residue"), PLAN-INVENT.md (phase B ✅ + the DoD box), PLAN-MKOBJ.md
-  (§3.6 / §6 / the function table / the status header), PLAN-MAKEMON.md
-  (phase E ✅ + the status header), PLAN-THROW.md (the splitobj rows),
-  PLAN-PICKUP.md / PLAN-DROP.md (the dependency rows), ARCHITECTURE.md
-  (the queue and the two "still open" bullet lists).
+- **`core/drop.py`** (PLAN-DROP.md phases A+B+G): `canletgo` (the
+  three ported refusals — the worn `W_ARMOR | W_ACCESSORY` trap, the
+  welded wielded weapon, the cursed loadstone), `drop` (the count
+  prefix split via `splitobj`, the slot pre-clear in C's order), the
+  `dropx` / `dropy` / `dropz` chain in the §6 order (`freeinv` → the
+  slot clears → `flooreffects` → `place_object` → `stackobj`),
+  `doddrop` (the snapshot batch, one turn, a refusal reports and the
+  rest drops), the corpse-paranoia prompt as a pure question + the
+  force-gated refusal, and `flooreffects` as the `FLOOR_EFFECTS`
+  registry — empty, every C branch named with its span and the wave
+  that owns it.
+- **`core/wield.py`** (phases C+D+E): the `setu*` writers (`setuwep`
+  the single writer of `W_WEP`), the `*gone` emptyers, the weld
+  family, the gates (`wield_ok` / `ready_ok` / the bimanual-shield
+  conflict / `can_twoweapon` with the cursed-alternate drop),
+  `ready_weapon`, and the commands `dowield` / `doswapweapon` /
+  `doquiver_core` / `dotwoweapon` / `drop_uswapwep`.
+  `clear_slot_offpack` is the one direct mask write in the module
+  besides `setworn`'s own (the out-of-pack form of the `dropz`
+  clears, which run after `freeinv`, when the writers' inventory
+  scan cannot find the item).
+- **The `W_WEP` refactor** (phase C): `Monster.wielded` is GONE —
+  the wielded state is `Item.owornmask & W_WEP`, read by
+  `which_armor` (one mechanism for hero and monsters) and written
+  only by the `setu*` writers.  `wielded_of`, the `worldgen` kit, the
+  enchant-weapon destroy, `invent`'s `delobj` / `worn_suffix` /
+  `is_inuse`, `setworn` (a displaced weapon ends two-weapon combat
+  SILENTLY — C worn.c 90-91; the message is the caller's) and the
+  uhitm / worldgen / rings / invent suites all moved off the field in
+  the same commit.  A dangling wielded weapon is unrepresentable now:
+  the slot is empty when the scan finds nothing.
+- **The `'A'` command** (phase F, `core/worn.py`): `TAKEOFF_ORDER`,
+  `count_worn_stuff`, `inaccessible_equipment` (answers False — the
+  swallow machinery is unported, so the 'A' path never hits a
+  NotImplementedError), `doddoremarm` (one turn over C's order; the
+  weapon slots on C's do_takeoff branches; a cursed item REPORTS and
+  the loop CONTINUES — the §6 trap).
+- **The keymap** (decision 4): case-sensitive in the first letter —
+  WASD retired (`w` wields, `d` drops), `w` / `W` / `T` / `A` / `d` /
+  `D` / `x` / `X` / `Q<letter>` / `c<n/s/e/w>` / `Z<letter>` bound,
+  `c` closes (C's own key), `Z` casts, capital `Q` still quits.  The
+  table test (`tests/test_console.py::test_read_command_keymap_table`)
+  pins every binding.
+- **`tests/test_drop.py` (18 cases) + `tests/test_wield.py` (29
+  cases)** — the suites the two systems had none of; `test_worn.py`
+  gains the phase F suite, `test_console.py` the keymap table.
+- **Baseline: 1463 → 1523 tests green**, `mypy` clean over 110 files,
+  `flake8` / `black` clean on the touched files.  The pinned demo
+  (`generator="demo"`) is untouched: the kit's sword carries the
+  `W_WEP` bit instead of the id.
+- Docs in the same commit: this HANDOFF, CHANGES.md ("The drop /
+  wield wave"), PLAN-DROP.md (status header, the phase ✅ marks, the
+  DoD box, the §7 landed row — and **archived to `done/`**, its scope
+  fully in the tree), done/README.md (the landed table row, the
+  "10 plans" list, the order), ARCHITECTURE.md (queue items, the
+  inventory bullet + the new drop / wield bullet), PLAN-THROW.md
+  (the dependency rows), PLAN-PICKUP.md (the `wielded` row, the
+  `flooreffects` row), PLAN-INVENT.md (the blocked-on row), README.md
+  (the key list) and main.py's help.
 
-**Not done:** `m_initgrp` / `m_initsgrp` / `m_initlgrp` (monster
-groups) are PLAN-MAKEMON phase F; `m_dowear` — the monster putting its
-armour on — is PLAN-ARMOR §5's, so a monster's kit does not yet change
-its AC; the muse.c item pickers (`rnd_offensive_item` /
-`rnd_defensive_item` / `rnd_misc_item`) are unported, and their rolls
-are taken with the branch named (the draw-order rule).  Nothing calls
-`stackobj` or `unsplitobj` yet: the drop and the throw landing
-(PLAN-DROP / PLAN-THROW) are their callers.
+**Not done:** the `FLOOR_EFFECTS` entries (pool / lava / altar /
+sink / grave / trap — the terrain waves; each is named with its span
+in `core/drop.py`'s docstring); the shop's drop-theft hook
+(`ship_object` / `sellobj_state`); the interactive `D` menu + the
+getobj split / unsplit branches (PLAN-INVENT G's `select_many`); the
+`t` key is still the take-off alias — PLAN-THROW decision 8 takes it
+(C's `t` is throw); `uhitm` swings one weapon (the second attack is
+the combat wave's, decision 10); `worn.welded` / `stop_donning` / the
+per-type `<Type>_on/_off` remain named STUBs (the first is dead —
+`core.wield.welded` is the real one; the rest the prop system's,
+PLAN-ARMOR §5).
 
 ## 3. Files to read first
-1. `done/README.md` — the remaining-work table and the
-   dependency-correct order; the row for the plan you pick is the
-   summary of what is actually left.
-2. `tests/test_stacking.py` — the conventions this session pinned: the
-   hand-built item over a REAL `OBJECTS` row (`_item`), why mksobj is
-   *not* used for a rule test, and `assert_item_locations` after every
-   mutation.
-3. `core/invent.py`'s stacking block (line ~394-640) and
-   `core/mkobj.py`'s split block (line ~725-830) — the two docstrings
-   carry the whole C mapping and the three documented divergences.
-4. `core/makemon.py`'s `initweap` / `initinv` (line ~1150-1900) — the
-   kit port, its `_KIT_SPECIES` / `_SCHOLAR_GUARDIANS` tables (which
-   resolve every species name at import, so a typo fails the import
-   rather than a generated level) and the named skips.
-5. `ARCHITECTURE.md`'s "Suggested next steps" — item 3 is the queue
-   now (PLAN-THROW / PLAN-BREATH), item 2 is done.
+1. `core/drop.py`'s and `core/wield.py`'s docstrings — the whole C
+   mapping, the decisions and the deliberate divergences (the §5
+   lists) live there, span by span.
+2. `tests/test_drop.py` and `tests/test_wield.py` — the conventions:
+   the hand-built item over a REAL `OBJECTS` row (`_item`),
+   `assert_item_locations` after every mutation (the location
+   invariant is the drop path's heart), the refusal-continues trap as
+   its own test, the turn count asserted for the batch.
+3. `core/worn.py`'s `TAKEOFF_ORDER` + `doddoremarm` (line ~530 and
+   ~1200) — the 'A' loop, its trap comment and the C branch
+   citations.
+4. `ui/console.py`'s `read_command` +
+   `tests/test_console.py::test_read_command_keymap_table` — the
+   keymap is one table; if you bind a key, the table test is where
+   the binding lives.
+5. `ARCHITECTURE.md`'s "Suggested next steps" — item 3 (Wave 6) now
+   names the drop / wield landing, and **item 7 / the done/README
+   order put PLAN-THROW next** (its PLAN-DROP prerequisites landed);
+   the rest of Wave 6 is PLAN-INVENT C→E → PLAN-PICKUP.
 
 ## 4. Key discoveries
-- **A merge deleted the second writer's idea of "the item".** Two call
-  sites (`makemon.mongets`, `pickup`) used the object they had just
-  handed to `addinv` *after* the call; once `addinv` merges, that
-  object can be gone.  Whenever a function starts merging, grep its
-  callers for use-after-add: C leaks the same dangling pointer in
-  `mongets`, so "C does it too" is not a defence — the port answers the
-  survivor.
-- **`add_to_container` already had the merge hook's shape** (a
-  `for child in contents` loop that could call `merged`), which is why
-  the container half of phase E cost three lines.  The C `add_to_minv`
-  / `add_to_container` pair is one behaviour in two places; pyhack has
-  it in `addinv` and `add_to_container` and nowhere else.
-- **The generated levels change when monsters get kits, and four
-  suites pinned generated content.** The fix was never a new seed: the
-  zoo / leprehall / court / morgue tests were reading
-  `World.items` and a monster's kit lives there too (`lev` is the
-  monster's level), so they now read *floor* items
-  (`pos is not None`); the jewellery-shop test had declared C's
-  `rn2(2)` charging scroll unconditional; the morgue's chest roll now
-  spans three seeds.  Each edit says which.
-- **`is_reviver` in this port is `is_rider || S_TROLL`** (C's macro),
-  so a troll corpse is the test case for "a revivable corpse never
-  merges" — a zombie is not.
-- **The pytest tool's `paths` still resolve to a container mount that
-  does not see the files**; run the full suite with no `paths` and use
-  `keyword` for a slice.
-- **`black` was not run over the previous session's `core/makemon.py`**;
-  it reformatted on the first run this session (`tests/test_stacking.py`
-  the same).  Run black on every touched file before committing.
+- **The §6 trap is the drop path's heart, and it fired on the way
+  in.** The `dropz` order — clear the weapon slots, THEN
+  `flooreffects`, THEN `place_object`, THEN `stackobj` — is the one
+  that survives the floor pile eating the item: `stackobj` merges
+  into the floor stack and the item's id may be gone when `dropz`
+  returns, so nothing after it may touch the item.  The in-pack
+  pre-clear in `drop` (C's order, before the message and `freeinv`)
+  and the out-of-pack `clear_slot_offpack` (after `freeinv, where the
+  writers' scan cannot find the item) are two different operations —
+  C's `dropz` runs on the slot pointers for exactly this reason, and
+  the port keeps both halves.
+- **A merge can delete the second writer's idea of "the item" —
+  again.** The drop wave hit the same defect class the stacking wave
+  did (the previous HANDOFF's §4): `doddrop` takes a SNAPSHOT of
+  (item id, count) pairs resolved before the loop, so a `stackobj`
+  merge or a useup cannot invalidate the entries behind it; the
+  console builds the snapshot too (`_drop_items`), and the
+  corpse-paranoia answer rides `DropCommand.force` (a "no" makes the
+  whole command a wait — C's getobj aborts).
+- **The keymap reassignment is one commit or it is a minefield.**
+  `w`/`W`, `t`/`T`, `d`/`D` all depend on the case-sensitivity;
+  `c` (close) and `Z` (cast) took C's own keys only because the old
+  `c` (cast) / `x` (close) bindings gave theirs up.  The table test
+  exists so a regression in any one of the moved bindings fails ONE
+  test, not a scattered set.
+- **The `D` batch's "one turn" is the house rule made true by the
+  snapshot.** C spends ECMD_TIME once for the whole command; pyhack's
+  `step` advances the turn once per command, so the batch is one
+  `step` call — the snapshot + the single `step` are what make "one
+  turn for every item" true, and `test_drop.py` asserts the turn
+  count.
+- **`inaccessible_equipment` answers False instead of raising** —
+  the swallow machinery is unported, so the equipment is always
+  accessible.  The DoD's "no NotImplementedError reachable from
+  worn.py" is the reason the named predicate exists at all: the 'A'
+  loop calls it, and a raise there would be a crash, not a refusal.
+- **The flake8 tool of this environment ignores
+  E131/E302/F401/E501/E741/E203/W503** (`.local/libexec/mypy_check.py`),
+  and the commit tool runs flake8 ONLY on the files it is given.
+  `core/weapon.py:146-148` carries three pre-existing E704s
+  (one-line `def`s) that predate this wave — left alone on purpose
+  (weapon.py is not part of this commit; a fix is two lines + a test
+  when it is next touched).
+- **Run `black` on every touched file before committing** (23 files
+  this session, all clean on the first run).
 
 ## 5. Next steps
-1. **The queue moves to item 3 — PLAN-THROW** (`dothrow.c` +
-   `mthrowu.c` + `core/bhit.py`).  `splitobj` / `unsplitobj`,
-   `mergable` / `merged` and `stackobj` all landed for it: the volley
-   loop (`splitobj` → `freeinv` → `throwit`) and `drop_throw`'s
-   landing (`place_object` → `stackobj`) now have every primitive they
-   need.  Phase 0 also lands `occupation.stop_occupation`, which
-   PLAN-BREATH's `dobuzz` waits for.
-2. **Then Wave 6, the pack** (PLAN-INVENT B→E → PLAN-PICKUP →
-   PLAN-DROP): phase B's own remaining items are the **quantity wording**
-   in the messages ("You pick up 3 arrows") which needs phase C's
-   `core/objnam.py`, and phase C is what every pickup / drop / shop
-   message waits for; encumbrance (D) is what PLAN-HUNGER's ticker
-   waits for.
-3. **Then PLAN-BREATH** (`dobuzz`), which is also the first real user
-   of the ray code.
-4. Small items that can interleave: the 17 remaining `read.c`
-   `seffects()` STUBs, the full `mmove()` (monsters still cannot open
-   doors), PLAN-MAKEMON phase F's monster groups, `m_dowear` (which
-   would make a soldier's mail mean something), and ARCHITECTURE queue
-   item 4's stale "wire `QuaffCommand`" entry (already done).
+1. **The queue moves to PLAN-THROW** (`dothrow.c` + `mthrowu.c` +
+   `core/bhit.py`).  Its last external prerequisites landed this
+   session (PLAN-DROP C/D: `setuwep` / `W_WEP` / `welded`,
+   `setuqwep` / `W_QUIVER` / `doquiver_core`); the open rest of its
+   §7 needs table is PLAN-INVENT C/D/E (naming, weight, gold — the
+   reduced `core.invent.doname` serves until C lands, as it does for
+   the drop lines).  Its phase 0 also lands
+   `occupation.stop_occupation` (PLAN-BREATH's `dobuzz` waits for
+   it), the `t`-key reassignment (decision 8 — the take-off alias
+   goes, the keymap table test moves with it) and `MONS[PM_HUMAN]`.
+   Note for phase 0's substrate audit: `World.new_ident` (its needs
+   row) is `world.new_id` in the port — `splitobj`'s child uses it.
+2. **Then Wave 6's rest** (PLAN-INVENT C→E → PLAN-PICKUP): `objnam`
+   (C) is what the pickup / drop / shop messages are waiting for;
+   encumbrance (D) is what PLAN-HUNGER's ticker waits for.
+3. **Then PLAN-BREATH** (`dobuzz`) — the first real user of the ray
+   code, and of `stop_occupation`.
+4. Small items that can interleave: the 17 `read.c` `seffects()`
+   STUBs, the full `mmove()` (monsters still cannot open doors),
+   PLAN-MAKEMON phase F's monster groups, `m_dowear` (a monster's kit
+   is carried, not worn), and the three pre-existing E704s in
+   `core/weapon.py` (a two-line fix with a test, when weapon.py is
+   next touched).
 5. Keep this file updated per the 5 sections; keep every PLAN status
-   header and `done/README.md`'s table in sync in the same commit.
+   header and `done/README.md`'s tables in sync in the same commit.
+   A plan whose scope is fully in the tree moves to `done/` (PLAN-DROP.md
+   did this session).

@@ -10,7 +10,15 @@ import pytest
 
 from core import ReadCommand, step
 from core.events import MessageEvent
-from core.objects import ObjClass, ObjType, W_ARMC, W_ARM, W_ARMH, object_type
+from core.objects import (
+    ObjClass,
+    ObjType,
+    W_ARMC,
+    W_ARM,
+    W_ARMH,
+    W_WEP,
+    object_type,
+)
 from core.scrolls import read_scroll
 from core.types import Item, ObjectType, ScrollType
 from core.worn import which_armor
@@ -154,9 +162,9 @@ def test_read_line_precedes_the_effect():
 def _weapon_world(spe=0, cursed=False):
     w = make_world()
     sw = sword(spe=spe, cursed=cursed)
+    sw.owornmask = W_WEP  # PLAN-DROP phase C: the bit is the wield
     w.items[sw.id] = sw
     w.hero.inventory.append(sw)
-    w.hero.wielded = sw.id
     return w, sw
 
 
@@ -226,7 +234,7 @@ def test_enchant_weapon_evaporates_past_the_limit():
     ev = read(w, scr, SeqRng(2))  # rn2(3) != 0 -> evaporate
     assert w.items.get(sw.id) is None
     assert sw not in w.hero.inventory
-    assert w.hero.wielded is None
+    assert which_armor(w, w.hero, W_WEP) is None
     assert any(
         "violently glows for a while and then evaporates." in t for t in texts(ev)
     )

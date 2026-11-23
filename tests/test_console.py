@@ -15,11 +15,47 @@ import random
 from typing import List
 
 from core import invent
-from core.commands import ListCommand, QuaffCommand, WaitCommand
-from core.objects import ObjClass
+from core.commands import (
+    CastCommand,
+    CloseCommand,
+    DropCommand,
+    EatCommand,
+    ListCommand,
+    MoveCommand,
+    OfferCommand,
+    PayCommand,
+    PickupCommand,
+    PrayCommand,
+    QuaffCommand,
+    QuiverCommand,
+    ReadCommand,
+    StairsCommand,
+    SwapCommand,
+    TakeOffAllCommand,
+    TakeOffCommand,
+    TalkCommand,
+    TwoWeaponCommand,
+    WaitCommand,
+    WearCommand,
+    WieldCommand,
+    ZapCommand,
+)
+from core.objects import ObjClass, ObjType
 from core.pickup import pickup
 from core.rnd import Rng
-from core.types import DoorMask, Item, ObjectType, PotionType, TerrainType, Tile, World
+from core.types import (
+    DoorMask,
+    Direction,
+    Item,
+    ObjectType,
+    PotionType,
+    ScrollType,
+    SpellType,
+    TerrainType,
+    Tile,
+    WandType,
+    World,
+)
 from core.vision import can_see
 from core.worldgen import MKLEV, new_world
 from conftest import make_hero, make_world
@@ -43,7 +79,8 @@ GLYPHS = {
 def _map_rows(out: str, height: int) -> List[str]:
     """The map rows of the rendered screen: line 0 is the title,
     lines 1-2 the legend, line 3 blank, then the map."""
-    return out.splitlines()[4 : 4 + height]
+    end = 4 + height
+    return out.splitlines()[4:end]
 
 
 def _covered(world: World, pos) -> bool:
@@ -295,3 +332,165 @@ def test_inventory_lines_maps_each_key_to_the_formatter():
     assert inventory_lines(w, "[") == invent.display_inventory(w.hero, "[")
     assert inventory_lines(w, "*") == invent.display_in_use(w.hero)
     assert inventory_lines(w, "$") == [invent.doprgold(w.hero)]
+
+
+def test_read_command_keymap_table(monkeypatch):
+    """PLAN-DROP.md decision 4: the keymap is C's, CASE-SENSITIVE in
+    the first letter, and this table pins every binding in one place
+    (the trap of §6: the x / c / Z reassignment moves in one commit,
+    so a regression in any one of them fails here).
+
+    Movement is the arrow keys -- WASD is retired (`w` wields, `d`
+    drops, and a two-key WASD is a trap).  The second letter (the
+    item's inventory letter) stays case-insensitive, like every
+    selection letter.
+    """
+    w = make_world()
+    hero = w.hero
+    # one item per class, letters a..g (the console's _item_by_letter
+    # lookup reads Item.invlet)
+    kit = [
+        Item(
+            id="potion_0",
+            otype=ObjectType.POTION,
+            name="healing potion",
+            oclass=ObjClass.POTION.value,
+            potion_type=PotionType.HEALING,
+            invlet="a",
+            carrier="player",
+        ),
+        Item(
+            id="book_0",
+            otype=ObjectType.BOOK,
+            name="book of healing",
+            oclass=ObjClass.SPBOOK.value,
+            spell_type=SpellType.HEALING,
+            invlet="b",
+            carrier="player",
+        ),
+        Item(
+            id="wand_0",
+            otype=ObjectType.WAND,
+            name="wand of cold",
+            oclass=ObjClass.WAND.value,
+            wand_type=WandType.COLD,
+            spe=3,
+            invlet="c",
+            carrier="player",
+        ),
+        Item(
+            id="scroll_0",
+            otype=ObjectType.SCROLL,
+            name="blank paper",
+            oclass=ObjClass.SCROLL.value,
+            scroll_type=ScrollType.BLANK_PAPER,
+            invlet="d",
+            carrier="player",
+        ),
+        Item(
+            id="weapon_0",
+            otype=ObjectType.WEAPON,
+            name="dagger",
+            otyp=ObjType.DAGGER.value,
+            oclass=ObjClass.WEAPON.value,
+            invlet="e",
+            carrier="player",
+        ),
+        Item(
+            id="cloak_0",
+            otype=ObjectType.ARMOR,
+            name="leather cloak",
+            otyp=ObjType.LEATHER_CLOAK.value,
+            oclass=ObjClass.ARMOR.value,
+            invlet="f",
+            carrier="player",
+        ),
+        Item(
+            id="food_0",
+            otype=ObjectType.FOOD,
+            name="apple",
+            otyp=ObjType.APPLE.value,
+            oclass=ObjClass.FOOD.value,
+            invlet="g",
+            carrier="player",
+        ),
+    ]
+    for it in kit:
+        w.items[it.id] = it
+        hero.inventory.append(it)
+
+    def press(*keys):
+        """Script the keyboard: `keys` are the successive input() answers
+        (a command with a direction prompt needs two)."""
+        script = list(keys)
+
+        def _input(prompt: str = "") -> str:
+            assert script, f"unexpected input prompt: {prompt!r}"
+            return script.pop(0)
+
+        monkeypatch.setattr("builtins.input", _input)
+        return read_command(w)
+
+    # movement: the arrow keys only (WASD is retired)
+    assert press("\x1b[a") == MoveCommand(0, -1)
+    assert press("\x1b[b") == MoveCommand(0, 1)
+    assert press("\x1b[c") == MoveCommand(1, 0)
+    assert press("\x1b[d") == MoveCommand(-1, 0)
+    # the retired WASD letters are their C commands (or waits), not moves
+    assert press("w") == WieldCommand(None)  # lone w: the unwield
+    assert press("d") == WaitCommand()  # d needs a letter
+    assert press("a") == WaitCommand()
+    assert press("s") == WaitCommand()
+    # quit / quaff / quiver (C: capital Q quits, Q+letter readies)
+    assert press("Q") is None
+    assert press("qa") == QuaffCommand("potion_0")
+    assert press("Qa") == QuiverCommand("potion_0")
+    # wield / wear / take off (C: w / W / T, lowercase t the alias,
+    # lone t talks)
+    assert press("we") == WieldCommand("weapon_0")
+    assert press("Wf") == WearCommand("cloak_0")
+    assert press("Tf") == TakeOffCommand("cloak_0")
+    assert press("tf") == TakeOffCommand("cloak_0")
+    assert press("t") == TalkCommand()
+    # take off everything / two-weapon / swap (C: A / #twoweapon / x)
+    assert press("A") == TakeOffAllCommand()
+    assert press("X") == TwoWeaponCommand()
+    assert press("x") == SwapCommand()
+    # drop (C: d / D): one token, a count prefix, a batch, the comma
+    assert press("de") == DropCommand(items=(("weapon_0", 0),))
+    # the count prefix is C's getobj shape on the SELECTION (after the
+    # command letter): d3e drops 3 of the stack e
+    assert press("d3e") == DropCommand(items=(("weapon_0", 3),))
+    assert press("De") == DropCommand(items=(("weapon_0", 0),))
+    assert press("D3eg") == DropCommand(items=(("weapon_0", 3), ("food_0", 0)))
+    assert press("D,") == DropCommand(
+        items=tuple((it.id, 0) for it in kit)
+    )  # the C comma
+    assert press("D") == WaitCommand()  # D needs an argument
+    # close moved to C's own key; cast moved to Z; z still zaps
+    assert press("cn") == CloseCommand(0, -1)
+    assert press("cs") == CloseCommand(0, 1)
+    assert press("ce") == CloseCommand(1, 0)
+    assert press("cw") == CloseCommand(-1, 0)
+    assert press("Zb") == CastCommand("book_0", None)  # self spell: no prompt
+    assert press("zc", "e") == ZapCommand(WandType.COLD, Direction.E)
+    # the rest of the letter commands
+    assert press("g") == PickupCommand()
+    assert press("rd") == ReadCommand("scroll_0")
+    assert press("eg") == EatCommand("food_0")
+    # listings / stairs / pay / the shrine commands
+    assert press("i") == ListCommand("i")
+    assert press("I") == ListCommand("i")
+    assert press(">") == StairsCommand(up=False)
+    assert press("<") == StairsCommand(up=True)
+    assert press("p") == PayCommand()
+    assert press("#pray") == PrayCommand()
+    assert press("#offer") == OfferCommand()
+    # everything else is a wait (empty input included)
+    assert press("") == WaitCommand()
+    assert press("k") == WaitCommand()
+    assert press("xe") == WaitCommand()  # x+letter is unbound (x swaps)
+    assert press("c") == WaitCommand()  # c needs a direction
+    assert press("W") == WaitCommand()  # W needs a letter
+    # a letter the hero does not carry is a wait
+    assert press("dh") == WaitCommand()

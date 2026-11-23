@@ -127,9 +127,12 @@ Already in pyhack that the plan builds on:
    `Object.oprop`). The AC computation already anticipates it:
    `uac()` takes `ublessed`/`spellprot` as zero until the priest/spell
    ports land. All `<Type>_on()`/`<Type>_off()` side effects are STUBs.
-8. **Wielding stays on `Monster.wielded`.** Migrating the wielded weapon to
-   `owornmask`'s `W_WEP` bit is a cross-cutting refactor (items.py,
-   worldgen, tests) with no defence benefit — deferred, noted.
+8. ~~**Wielding stays on `Monster.wielded`.**~~ SUPERSEDED by
+   PLAN-DROP.md phase C (the drop / wield wave): the cross-cutting
+   refactor (items.py, worldgen, tests) landed in one commit --
+   `Monster.wielded` is deleted and the wielded state is
+   `owornmask`'s `W_WEP` bit, read by `worn.which_armor`, written only
+   by the `setu*` writers of `core/wield.py`.
 9. **Monster armour is out of scope.**  (Monsters now DO carry items --
    PLAN-MAKEMON.md phase E landed `minvent` with the species kits -- but
    nothing wears them: `m_dowear` is still unported, so a soldier's mail

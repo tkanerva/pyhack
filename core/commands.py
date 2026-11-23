@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Optional, Union
+from dataclasses import dataclass, field
+from typing import Optional, Tuple, Union
 
 from .types import Direction, WandType
 
@@ -155,6 +155,79 @@ class TalkCommand:
     """
 
 
+@dataclass(frozen=True)
+class WieldCommand:
+    """Wield a weapon (C: 'w' -> dowield, src/wield.c; PLAN-DROP.md
+    phase C).  ``item_id`` None is the hands entry: unwield ("You are
+    bare handed.").  A turn is spent, as in C (the ECMD_TIME of
+    ready_weapon); the house rule spends it on the refusals too.
+    """
+
+    item_id: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class DropCommand:
+    """Drop items (C: 'd' / 'D' -> dodrop / doddrop, src/do.c;
+    PLAN-DROP.md phase A + B).  ``items`` is a SNAPSHOT of
+    (item id, count) pairs -- the count 0 drops the whole stack, a
+    count prefix splits the stack first (C: the getobj count, the
+    split is core.mkobj.splitobj) -- and one command is one turn
+    whether it carries one item or ten (C: the ECMD_TIME of drop(),
+    spent once for the whole D batch, decision 3).  The tuple-of-
+    -tuples shape (not a live list of Items) is the trap of
+    PLAN-DROP.md §6: a useup / merge inside drop() must not
+    invalidate the loop.  ``force`` is the corpse-paranoia answer
+    (C: the better_not_try_to_drop_that ynq): the console asks the
+    player and fills it in; a refusal without it is the core's
+    message, so the path is testable without a prompt.
+    """
+
+    items: Tuple[Tuple[str, int], ...] = field(default_factory=tuple)
+    force: bool = False
+
+
+@dataclass(frozen=True)
+class SwapCommand:
+    """Swap the wielded and the alternate weapon (C: 'x' ->
+    doswapweapon, src/wield.c; PLAN-DROP.md phase D).  A turn is
+    spent, as in C.
+    """
+
+
+@dataclass(frozen=True)
+class QuiverCommand:
+    """Ready ammunition for firing (C: 'Q' -> dowieldquiver ->
+    doquiver_core, src/wield.c; PLAN-DROP.md phase D).  ``item_id``
+    None is the hands entry: empty the quiver ("You now have no
+    ammunition readied.").  A turn is spent (the house rule; C's
+    quiver is ordinarily ECMD_OK, except when it unwields the primary
+    weapon or ends two-weapon combat).
+    """
+
+    item_id: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class TwoWeaponCommand:
+    """Toggle two-weapon combat (C: '#twoweapon' -> dotwoweapon,
+    src/wield.c; PLAN-DROP.md phase E -- the console's 'X' key, there
+    being no extended commands in the port).  A turn is spent (the
+    house rule; C's off path is ECMD_OK).  core.uhitm keeps swinging
+    one weapon -- the second attack is the combat wave's (decision
+    10).
+    """
+
+
+@dataclass(frozen=True)
+class TakeOffAllCommand:
+    """Take off everything worn (C: 'A' -> doddoremarm, src/do_wear.c;
+    PLAN-DROP.md phase F).  One turn for the whole loop (C charges
+    one turn for the command; decision 11).  A cursed item reports
+    and the loop continues -- C's doddoremarm order does not abort.
+    """
+
+
 Command = Union[
     MoveCommand,
     WaitCommand,
@@ -173,4 +246,10 @@ Command = Union[
     OfferCommand,
     PayCommand,
     TalkCommand,
+    WieldCommand,
+    DropCommand,
+    SwapCommand,
+    QuiverCommand,
+    TwoWeaponCommand,
+    TakeOffAllCommand,
 ]

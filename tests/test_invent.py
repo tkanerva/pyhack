@@ -40,7 +40,8 @@ from core.invent import (
     xprname,
 )
 from core.mkobj import add_to_container, place_object, weight
-from core.objects import MAXOCLASSES, ObjClass, W_ARM, W_RINGL
+from core.objects import MAXOCLASSES, ObjClass, W_ARM, W_RINGL, W_WEP
+from core.worn import which_armor
 from core.pickup import pickup
 from core.types import Item, ObjectType
 from conftest import SeqRng, assert_item_locations, make_world
@@ -425,17 +426,20 @@ def test_delobj_clears_the_worn_slot():
     assert which_armor(w, w.hero, W_ARM) is None
 
 
-def test_delobj_leaves_the_wielded_field_alone():
-    """Documented divergence: ``Monster.wielded`` is not cleared here
-    (core.items.wielded_of reads a dangling id as bare hands) --
-    PLAN-DROP phase C replaces the field with wield.setuwep."""
+def test_delobj_clears_the_wielded_slot():
+    """PLAN-DROP phase C: the W_WEP bit is the wield, so a destroyed
+    wielded weapon empties the hands by construction -- delobj's
+    setnotworn clears the mask before the item leaves the world, and
+    there is no dangling id left to validate (the old
+    Monster.wielded field is gone)."""
     w = make_world()
     sword = addinv(
         w, "player", thing(id="t_0", name="short sword", otype=ObjectType.WEAPON)
     )
-    w.hero.wielded = sword.id
+    sword.owornmask = W_WEP
     delobj(w, sword.id)
-    assert w.hero.wielded == sword.id
+    assert sword.owornmask == 0
+    assert which_armor(w, w.hero, W_WEP) is None
 
 
 # ------------------------------------------------------------
@@ -527,8 +531,8 @@ def test_doname_counts_a_stack():
 
 def test_doname_marks_the_gear_in_use():
     """C: xname's tail -- (being worn) / (on left hand) / (wielded).
-    The wielded weapon is still the bare `Monster.wielded` id
-    (PLAN-DROP.md phase C moves it to W_WEP), so both are read."""
+    PLAN-DROP phase C: the wielded state is read from the W_WEP bit
+    (the old Monster.wielded id is gone)."""
     w = make_world()
     mail = addinv(
         w, "player", thing(id="t_0", name="chain mail", oclass=ObjClass.ARMOR.value)
@@ -550,7 +554,7 @@ def test_doname_marks_the_gear_in_use():
             oclass=ObjClass.WEAPON.value,
         ),
     )
-    w.hero.wielded = sword.id
+    sword.owornmask = W_WEP
     cloak = addinv(
         w, "player", thing(id="t_3", name="leather cloak", oclass=ObjClass.ARMOR.value)
     )

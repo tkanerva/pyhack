@@ -9,7 +9,7 @@ AND on the resulting world state after processing / stepping.
 from core import MoveCommand, step
 from core.events import DamageEvent, MessageEvent
 from core.monst import MONS, PM_BAT, PM_GOBLIN, PM_OGRE, PM_ZRUTY
-from core.objects import ObjClass, ObjType
+from core.objects import ObjClass, ObjType, W_WEP
 from core.rules import process_events
 from core.types import DamageType, Item, Monster, ObjectType
 from core.uhitm import backstabbable, hmonas, known_hitum, uhitm
@@ -150,8 +150,8 @@ def _hero_with_sword(**kw):
     skills.max_skill[int(Skill.P_SHORT_SWORD)] = P_SKILLED
     hero.skills = skills
     sword = _sword()
+    sword.owornmask = W_WEP  # PLAN-DROP phase C: the bit is the wield
     hero.inventory.append(sword)
-    hero.wielded = sword.id
     return hero, sword
 
 

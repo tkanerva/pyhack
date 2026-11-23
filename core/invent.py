@@ -340,9 +340,9 @@ def delobj(world: World, item_id: str, force: bool = False) -> Optional[Item]:
     carrier's inventory (C: useupall's setnotworn then freeinv order).
     A contained item leaves its parent's ``contents`` (C:
     obj_extract_self) and the parent's weight is recomputed.
-    ``Monster.wielded`` is deliberately left alone -- a dangling id
-    reads as bare hands (core.items.wielded_of) until PLAN-DROP
-    phase C replaces the field with wield.setuwep.
+    The W_WEP / W_SWAPWEP / W_QUIVER bits go with the mask (PLAN-DROP
+    phase C: the old ``Monster.wielded`` field is deleted, so a
+    destroyed wielded weapon empties the hands by construction).
 
     Returns the deleted item, or None if the id was not in the world.
     """
@@ -677,9 +677,13 @@ def worn_suffix(mon: Monster, item: Item) -> str:
     ``(being worn)`` / ``(on left hand)`` / ``(wielded)`` wording of
     src/objnam.c (the reduced slice; phase C owns the full set).
 
-    The hero's wielded weapon is still the bare ``Monster.wielded`` id
-    rather than the ``W_WEP`` bit (PLAN-DROP.md phase C moves it), so
-    both are read: an item is wielded when either says so.
+    PLAN-DROP.md phase C: the wielded state is read from the ``W_*``
+    bits alone (``W_WEAPONS`` covers W_WEP / W_SWAPWEP / W_QUIVER --
+    the old ``Monster.wielded`` id is gone).  C's per-slot wording
+    ("(weapon in right hand)" / "(alternate weapon; not wielded)" /
+    "(at the ready)") collapses to the handedness-free "(wielded)" --
+    the plan's simplification (there is no left/right hand in the
+    subset).
     """
     mask = item.owornmask
     if mask & W_ARMOR:
@@ -690,10 +694,7 @@ def worn_suffix(mon: Monster, item: Item) -> str:
         return " (on left hand)"
     if mask & W_RINGR:
         return " (on right hand)"
-    if (mask & W_WEAPONS) or mon.wielded == item.id:
-        # C: "(weapon in right hand)" / "(alternate weapon; not wielded)";
-        # the handedness-free "(wielded)" is the plan's simplification
-        # (there is no left/right hand in the subset)
+    if mask & W_WEAPONS:
         return " (wielded)"
     return ""
 
@@ -744,12 +745,10 @@ def xprname(
 
 def is_inuse(mon: Monster, item: Item) -> bool:
     """C: is_inuse (src/invent.c 2166-2170): a carried item the hero
-    is wearing or wielding.  C also counts an active lamp / leash
-    (``tool_being_used``), which needs the tool port."""
-    return (
-        bool(item.owornmask & (W_ARMOR | W_ACCESSORY | W_WEAPONS))
-        or mon.wielded == item.id
-    )
+    is wearing or wielding (PLAN-DROP phase C: the worn mask alone --
+    W_WEAPONS covers the three weapon slots).  C also counts an active
+    lamp / leash (``tool_being_used``), which needs the tool port."""
+    return bool(item.owornmask & (W_ARMOR | W_ACCESSORY | W_WEAPONS))
 
 
 def _class_rank(oclass: int) -> int:

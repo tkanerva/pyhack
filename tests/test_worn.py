@@ -8,6 +8,7 @@ the predicates and the ARM_BONUS math are checked against the C values
 
 import itertools
 
+from core import TakeOffAllCommand, step
 from core.objects import (
     OBJECTS,
     ObjClass,
@@ -20,20 +21,27 @@ from core.objects import (
     W_ARMH,
     W_ARMS,
     W_ARMU,
+    W_QUIVER,
     W_RING,
     W_RINGL,
     W_RINGR,
+    W_SWAPWEP,
+    W_WEP,
 )
 from core.types import Item, Monster, ObjectType
 from core.worn import (
     AC_MAX,
+    TAKEOFF_ORDER,
     ac_bonus,
     ac_value,
     arm_bonus,
     armor_slot,
     can_wear,
+    count_worn_stuff,
+    doddoremarm,
     dotakeoff,
     dowear,
+    inaccessible_equipment,
     is_armor,
     is_boots,
     is_cloak,
@@ -63,7 +71,7 @@ _COARSE = {
 
 
 def _item(
-    otyp: ObjType, name: str | None = None, spe=0, cursed=False, owornmask=0
+    otyp: ObjType, name: str | None = None, spe=0, quan=1, cursed=False, owornmask=0
 ) -> Item:
     """A runtime Item with the fine identity of table row `otyp`."""
     o = OBJECTS[otyp.value]
@@ -75,6 +83,7 @@ def _item(
         otyp=otyp.value,
         oclass=oclass,
         spe=spe,
+        quan=quan,
         cursed=cursed,
         owornmask=owornmask,
     )
@@ -424,7 +433,7 @@ def test_can_wear_shield_vs_two_handed_weapon():
     w = make_world()
     hero = w.hero
     twoh = _add(w, hero, _item(ObjType.TWO_HANDED_SWORD))
-    hero.wielded = twoh.id
+    setworn(hero, twoh, W_WEP)  # PLAN-DROP phase C: the bit is the wield
     assert (
         can_wear(w, hero, _item(ObjType.SMALL_SHIELD))
         == "You cannot wear a shield while wielding a two-handed weapon."
@@ -432,7 +441,7 @@ def test_can_wear_shield_vs_two_handed_weapon():
     # a one-handed weapon does not block the shield
     w2 = make_world()
     one = _add(w2, w2.hero, _item(ObjType.SHORT_SWORD))
-    w2.hero.wielded = one.id
+    setworn(w2.hero, one, W_WEP)
     assert can_wear(w2, w2.hero, _item(ObjType.SMALL_SHIELD)) is None
 
 
@@ -575,3 +584,156 @@ def test_dotakeoff_not_worn_or_not_carried():
     w.items[floor.id] = floor
     ev = dotakeoff(w, "player", floor.id, SeqRng())
     assert [e.text for e in ev] == ["You don't have that."]
+
+
+# ------------------------------------------------------------
+# Phase F of PLAN-DROP.md -- the 'A' take-off-all command
+# ------------------------------------------------------------
+
+
+def test_takeoff_order_is_c_s_order_minus_the_blindfold():
+    """C: do_wear.c 17-21 -- the cloak before the suit, the suit
+    before the shirt, so the layering refusals never fire in the loop."""
+    assert TAKEOFF_ORDER == (
+        W_WEP,
+        W_ARMS,
+        W_ARMG,
+        W_RINGL,
+        W_RINGR,
+        W_ARMC,
+        W_ARMH,
+        W_AMUL,
+        W_ARM,
+        W_ARMU,
+        W_ARMF,
+        W_SWAPWEP,
+        W_QUIVER,
+    )
+    assert TAKEOFF_ORDER.index(W_ARMC) < TAKEOFF_ORDER.index(W_ARM)
+    assert TAKEOFF_ORDER.index(W_ARM) < TAKEOFF_ORDER.index(W_ARMU)
+
+
+def test_count_worn_stuff_counts_the_occupied_slots():
+    w = make_world()
+    hero = w.hero
+    assert count_worn_stuff(hero) == 0
+    _add(w, hero, _item(ObjType.CHAIN_MAIL, owornmask=W_ARM))
+    _add(w, hero, _item(ObjType.RIN_PROTECTION, owornmask=W_RINGL))
+    _add(w, hero, _item(ObjType.AMULET_OF_GUARDING, owornmask=W_AMUL))
+    _add(w, hero, _item(ObjType.SHORT_SWORD, owornmask=W_WEP))
+    assert count_worn_stuff(hero) == 4
+
+
+def test_inaccessible_equipment_is_always_false():
+    """PLAN-DROP.md phase F item 2: the swallow machinery is not
+    ported, so the named predicate answers False instead of raising
+    (the 'A' command never hits a NotImplementedError)."""
+    w = make_world()
+    assert inaccessible_equipment(w.hero) is False
+
+
+def test_doddoremarm_takes_off_four_in_one_turn():
+    """PLAN-DROP.md phase F test 1: wear four pieces, 'A' takes off
+    four, one turn."""
+    w = make_world(hero=make_hero(ac=10))
+    hero = w.hero
+    mail = _add(w, hero, _item(ObjType.CHAIN_MAIL, owornmask=W_ARM))
+    cloak = _add(w, hero, _item(ObjType.LEATHER_CLOAK, owornmask=W_ARMC))
+    helm = _add(w, hero, _item(ObjType.HELMET, owornmask=W_ARMH))
+    boots = _add(w, hero, _item(ObjType.LOW_BOOTS, owornmask=W_ARMF))
+    turn0 = w.turn
+    ev = step(w, TakeOffAllCommand(), SeqRng())
+    assert w.turn == turn0 + 1  # one turn for the whole loop
+    for it in (mail, cloak, helm, boots):
+        assert it.owornmask == 0, it.name
+    assert uac(w, hero) == 10
+    # the C off lines, in TAKEOFF_ORDER (gloves -> ... -> boots)
+    texts = [e.text for e in ev if hasattr(e, "text")]
+    assert "You were wearing the leather cloak." in texts
+    assert "You were wearing the helmet." in texts
+    assert "You were wearing the chain mail." in texts
+    assert "You were wearing the low boots." in texts
+    assert count_worn_stuff(hero) == 0
+
+
+def test_doddoremarm_a_cursed_item_reports_and_the_loop_continues():
+    """PLAN-DROP.md phase F test 4 + the §6 trap: a cursed cloak stops
+    at that item WITH its refusal line, and the rest still comes off
+    (C's doddoremarm order does not abort -- an early return leaves
+    the boots on with no message)."""
+    w = make_world()
+    hero = w.hero
+    cloak = _add(w, hero, _item(ObjType.LEATHER_CLOAK, owornmask=W_ARMC, cursed=True))
+    helm = _add(w, hero, _item(ObjType.HELMET, owornmask=W_ARMH))
+    boots = _add(w, hero, _item(ObjType.LOW_BOOTS, owornmask=W_ARMF))
+    ev = doddoremarm(w, "player", SeqRng())
+    texts = [e.text for e in ev if hasattr(e, "text")]
+    assert "You can't. It is cursed." in texts  # the cloak's report
+    assert cloak.owornmask == W_ARMC  # the cursed item stays on
+    assert helm.owornmask == 0 and boots.owornmask == 0  # the rest came off
+    # a suit UNDER the cursed cloak is layered: C's select_off refuses
+    # it ("cannot remove your cloak to take off the suit"), so it stays
+    # too -- with the layering line, not a silent skip
+    w2 = make_world()
+    mail = _add(w2, w2.hero, _item(ObjType.CHAIN_MAIL, owornmask=W_ARM))
+    cloak2 = _add(
+        w2, w2.hero, _item(ObjType.LEATHER_CLOAK, owornmask=W_ARMC, cursed=True)
+    )
+    boots2 = _add(w2, w2.hero, _item(ObjType.LOW_BOOTS, owornmask=W_ARMF))
+    ev = doddoremarm(w2, "player", SeqRng())
+    texts = [e.text for e in ev if hasattr(e, "text")]
+    assert mail.owornmask == W_ARM  # still under the cursed cloak
+    assert cloak2.owornmask == W_ARMC
+    assert boots2.owornmask == 0  # the unlayered rest came off
+    assert (
+        "You can't take that off without taking off your leather cloak first." in texts
+    )
+
+
+def test_doddoremarm_the_weapon_slots_take_c_s_branches():
+    """C: the do_takeoff weapon branches (2831-2846) -- the unwield
+    line, the alternate-weapon line, the quiver line; a Cursed
+    primary stays on SILENTLY."""
+    w = make_world()
+    hero = w.hero
+    sword = _add(w, hero, _item(ObjType.SHORT_SWORD, owornmask=W_WEP))
+    dagger = _add(w, hero, _item(ObjType.DAGGER, owornmask=W_SWAPWEP))
+    arrows = _add(w, hero, _item(ObjType.ARROW, quan=3, owornmask=W_QUIVER))
+    ev = doddoremarm(w, "player", SeqRng())
+    texts = [e.text for e in ev if hasattr(e, "text")]
+    assert "You are bare handed." in texts
+    assert "You no longer have a second weapon readied." in texts
+    assert "You no longer have ammunition readied." in texts
+    assert sword.owornmask == 0 and dagger.owornmask == 0 and arrows.owornmask == 0
+    # the cursed primary: silent refusal (C reports nothing there)
+    w2 = make_world()
+    cursed = _add(w2, w2.hero, _item(ObjType.SHORT_SWORD, cursed=True, owornmask=W_WEP))
+    boots2 = _add(w2, w2.hero, _item(ObjType.LOW_BOOTS, owornmask=W_ARMF))
+    ev = doddoremarm(w2, "player", SeqRng())
+    texts = [e.text for e in ev if hasattr(e, "text")]
+    assert cursed.owornmask == W_WEP  # still on
+    assert boots2.owornmask == 0  # the rest came off
+    assert "You are bare handed." not in texts  # no unwield happened
+
+
+def test_doddoremarm_wearing_nothing():
+    w = make_world()
+    ev = doddoremarm(w, "player", SeqRng())
+    assert [e.text for e in ev if hasattr(e, "text")] == [
+        "You are not wearing anything."
+    ]
+
+
+def test_doddoremarm_ends_twoweap_combat():
+    """The twoweap half of C's do_takeoff: taking off the alternate
+    (or the primary) ends two-weapon combat with C's line."""
+    w = make_world()
+    hero = w.hero
+    _add(w, hero, _item(ObjType.SHORT_SWORD, owornmask=W_WEP))
+    _add(w, hero, _item(ObjType.DAGGER, owornmask=W_SWAPWEP))
+    hero.twoweap = True
+    ev = doddoremarm(w, "player", SeqRng())
+    texts = [e.text for e in ev if hasattr(e, "text")]
+    assert hero.twoweap is False
+    assert "You are no longer wielding either weapon." in texts  # the primary
+    assert "You are no longer wielding two weapons at once." in texts  # the alternate

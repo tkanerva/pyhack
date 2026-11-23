@@ -1,6 +1,6 @@
 # Plan: Wave 7 — throwing and shooting (`dothrow.c` + `mthrowu.c`)
 
-**Status: proposed, nothing implemented.** The hero cannot throw
+**Status: proposed, nothing implemented — but its external prerequisites have since landed** (the drop / wield wave: PLAN-DROP C/D, the weapon slots `setuwep` / `W_WEP` / `welded`, `setuqwep` / `W_QUIVER` / `doquiver_core`; the "genesis residue" session: `splitobj` / the merge rules, the monster ammo kits). The open rest of the §7 needs table is PLAN-INVENT C/D/E (naming, weight, gold). The hero cannot throw
 anything and no monster can throw anything at the hero. `INDEX.md` rows:
 `src/dothrow.c` 2,793 lines / 27k tokens / 39 functions / pyhack state
 `none` (0%); `src/mthrowu.c` 1,561 lines / 15k tokens / 28 functions /
@@ -166,7 +166,11 @@ PLAN-INVENT phase A; the throw path is its second caller after drop.
 by hand. Throwing the wielded weapon must clear that slot **once**
 (C `setuwep(0)`); a throw path that leaves `hero.wielded` pointing at a
 floor item is the exact bug PLAN-DROP decision 2 exists to make
-unrepresentable. PLAN-DROP phase C owns that refactor.
+unrepresentable. PLAN-DROP phase C owned that refactor — **landed**
+(the drop / wield wave): the field is gone, the wielded state is
+`Item.owornmask & W_WEP`, read by `worn.which_armor` and written only
+by the `setu*` writers of `core/wield.py`; a dangling wielded weapon
+is unrepresentable.
 
 ### 2.5 Monsters have no weapons and no ammo
 
@@ -341,7 +345,12 @@ after this one will have to unpick it.
    `carrier`, `invent.{addinv,freeinv,useup,useupall,delobj,place_object}`,
    `objnam.xname/doname/an/the/singular`, `wield.setuwep`/`setuqwep`,
    `W_QUIVER` actually set somewhere. Record the answer at the top of
-   `core/throw.py`'s docstring as the "needs" list.
+   `core/throw.py`'s docstring as the "needs" list.  (The drop / wield
+   wave satisfied the PLAN-DROP C/D part — `wield.setuwep` / `setuqwep`
+   are in and `W_QUIVER` is set by `doquiver_core` — and the PLAN-MKOBJ
+   A part; the PLAN-INVENT C part, `objnam`, is not: the reduced
+   `core.invent.doname` serves until it lands, as it does for the drop
+   lines.)
 2. Land the three helpers nothing else owns:
    `occupation.stop_occupation(world) -> List[Event]`
    (`allmain.c` 691-703: the `maybe_finished_meal` check, "You stop
@@ -440,7 +449,7 @@ conserved (a `sum(quan)` invariant test over the pack + the floor).
 
 ### Phase D — fire, launcher, quiver (~1 session)
 
-*Needs PLAN-DROP D (`W_QUIVER`, `setuqwep`, `Q`).*
+*Needs PLAN-DROP D (`W_QUIVER`, `setuqwep`, `Q`) — ✅ landed (the drop / wield wave).*
 
 1. `find_launcher`, `autoquiver`, `dofire` (without the command queue,
    §3.14), `endmultishot`'s message.
@@ -504,10 +513,10 @@ of §6.5 covers the destroyed case too).
 
 ### Phase G — monsters that throw (`mthrowu.c`, ~2 sessions)
 
-*Needs PLAN-DROP C (`W_WEP` on `Monster`) and, for anything to be
-*observable*, PLAN-MAKEMON E (a monster with ammo). The phase is
-writable and testable before E lands: the tests fill the pack with
-`conftest.equip`.*
+*Needs PLAN-DROP C ✅ landed (the `W_WEP` bit — on the item, read by
+`which_armor`) and, for anything to be *observable*, PLAN-MAKEMON E ✅
+landed (the species kits). The phase is writable and testable before E
+lands: the tests fill the pack with `conftest.equip`.*
 
 1. **`mattacku`'s `range2` gate** (§3.11): compute `range2 = not
    adjacent`, `if range2: continue` on every melee `aatyp`, and route
@@ -677,7 +686,10 @@ deferred function in §5 and a test naming the wave that owns it.
   the slot with `setuwep(0)` before `freeinv`. Without PLAN-DROP C this
   cannot be written correctly — `hero.wielded` would dangle at a floor
   item, and `items.wielded_of`'s "validate the id" fallback would hide
-  it. Do not start phase B before phase C of PLAN-DROP.
+  it. **Landed** (the drop / wield wave): the field is gone — the slot
+  is the `W_WEP` bit and `wield.setuwep` its single writer, so the
+  dangling-id class of bug is unrepresentable and the gate is
+  satisfied.
 - **`_item_by_letter` drifts.** The console maps `a` + *index into the
   pack* — throw item 2 and item 3's letter changes under the player's
   fingers. It is invisible in a 6-item demo and fatal in a combat turn
@@ -749,9 +761,9 @@ deferred function in §5 and a test naming the wave that owns it.
 | `xname` / `doname` / `an` / `the` / `singular` (every line) | PLAN-INVENT C |
 | `weight_cap` / `calc_capacity` (the stamina drop, encumbrance refusal) | PLAN-INVENT D |
 | `hero_gold` (throwing coins) | PLAN-INVENT E |
-| `World.new_ident` (split children, venom objects) | PLAN-MAKEMON B |
-| `setuwep` / `W_WEP` / `welded` (throwing the wielded weapon) | PLAN-DROP C (**hard**) |
-| `setuqwep` / `W_QUIVER` / `doquiver_core` (`f`) | PLAN-DROP D |
+| `World.new_ident` (split children, venom objects) | PLAN-MAKEMON B ✅ in substance (`splitobj`'s child uses `world.new_id`) |
+| `setuwep` / `W_WEP` / `welded` (throwing the wielded weapon) | PLAN-DROP C ✅ landed (**hard**) |
+| `setuqwep` / `W_QUIVER` / `doquiver_core` (`f`) | PLAN-DROP D ✅ landed |
 | `mksobj` (venom, and ammo for monsters to carry) | PLAN-MKOBJ B |
 | `m_initweap` / `m_initthrow` / `mongets` (monsters with ammo) | PLAN-MAKEMON E ✅ landed |
 | `potionhit` (a broken potion's contents) | a potion-throwing wave |

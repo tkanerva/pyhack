@@ -62,6 +62,7 @@ from .types import (
     World,
 )
 from .vision import vision_init, vision_recalc, vision_reset
+from .wield import setuwep
 from .weapon import P_SKILLED, Skill, Skills
 
 # The generator names new_world() / generate_level() accept (WAVE3.md
@@ -389,7 +390,7 @@ def _starting_kit(world: World) -> None:
         spe=0,
     )
     addinv(world, "player", sword)
-    hero.wielded = sword.id
+    setuwep(world, hero, sword)  # C: u_init's uwep -- the W_WEP bit (PLAN-DROP phase C)
 
     mail = Item(
         id="mail_0",

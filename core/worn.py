@@ -59,10 +59,14 @@ a call site -- the C API surface stays visible):
   Ring) -- intrinsic-property work, the prop-system port (PLAN-ARMOR.md
   decision 7); the don/doff paths call the ``_type_on`` / ``_type_off``
   hooks, which are no-ops until then;
-- ``welded`` / ``stop_donning`` -- the welded-weapon and multi-turn
-  don/doff machinery (no welding / occupations in the subset);
-- ``inaccessible_equipment`` / ``count_worn_stuff`` / ``doddoremarm`` --
-  the 'A' take-off-all command (PLAN-ARMOR.md phase 5).
+- ``stop_donning`` -- the multi-turn don/doff occupation
+  (PLAN-ARMOR.md phase 5).  The welded-weapon machinery left with
+  PLAN-DROP phase C in core.wield (welded / weldmsg), and the 'A'
+  take-off-all command (takeoff_order / count_worn_stuff /
+  doddoremarm / inaccessible_equipment) landed with PLAN-DROP phase F:
+  a one-turn loop over C's takeoff_order, each step a dotakeoff (or
+  the C weapon-slot branch), and a cursed item reports and the loop
+  continues -- C's doddoremarm does not abort.
 
 Simplifications (documented, not bugs):
 
@@ -128,10 +132,13 @@ from .objects import (
     W_ACCESSORY,
     W_ARMS,
     W_ARMU,
+    W_QUIVER,
+    W_SWAPWEP,
     W_WEAPONS,
     W_RING,
     W_RINGL,
     W_RINGR,
+    W_WEP,
 )
 from .rings import ring_on, ring_off
 from .rules import process_events
@@ -242,14 +249,19 @@ def setworn(mon: Monster, item, mask: int) -> None:
 
     Clears the slot bits of ``mask`` on whatever item in
     ``mon.inventory`` currently wears them (the displaced item), then
-    sets them on ``item`` (pass ``None`` to empty the slot).  The
-    ``u.uprops[]`` extrinsic / blocked / artifact side effects of C
-    setworn() are STUBs (the prop-system port).
+    sets them on ``item`` (pass ``None`` to empty the slot).  A
+    displaced weapon also ends two-weapon combat, SILENTLY (C: the
+    ``u.twoweap`` clear of worn.c 90-91 / 158-159 -- the message, when
+    one is due, is the caller's: core.wield.ready_weapon /
+    untwoweapon).  The ``u.uprops[]`` extrinsic / blocked / artifact
+    side effects of C setworn() are STUBs (the prop-system port).
     """
     if not mask:
         return
     for it in mon.inventory:
         if it.owornmask & mask:
+            if mon.twoweap and (it.owornmask & (W_WEP | W_SWAPWEP)):
+                mon.twoweap = False  # C: set_twoweap(FALSE), silent
             it.owornmask &= ~mask
     if item is not None:
         item.owornmask |= mask
@@ -514,6 +526,27 @@ def dowear(world: World, mon_id: str, item_id: str, rng) -> List[Event]:
     # apply_discovery) so the object-identity mutation happens in the
     # core, not here (the DamageEvent / StatusEvent pattern).
     return process_events(world, events, rng)
+
+
+# C: do_wear.c 17-21 -- the 'A' takeoff order.  The leading
+# WORN_BLINDF is dropped (the port has no blindfold slot; PLAN-DROP.md
+# decision 11), and the weapon slots are the W_* bits of core.objects
+# (C's WORN_SHIELD / WORN_GLOVES / ... spell the same bits).
+TAKEOFF_ORDER = (
+    W_WEP,
+    W_ARMS,  # shield
+    W_ARMG,  # gloves
+    W_RINGL,
+    W_RINGR,
+    W_ARMC,  # cloak
+    W_ARMH,  # helmet
+    W_AMUL,  # amulet
+    W_ARM,  # suit
+    W_ARMU,  # shirt
+    W_ARMF,  # boots
+    W_SWAPWEP,
+    W_QUIVER,
+)
 
 
 def dotakeoff(world: World, mon_id: str, item_id: str, rng) -> List[Event]:
@@ -1143,22 +1176,102 @@ def stop_donning(world: World, mon: Monster) -> List[Event]:
 
 
 def inaccessible_equipment(mon: Monster) -> bool:
-    """STUB (C: inaccessible_equipment): whether the hero's equipment
-    is inaccessible (swallowed / in a container the hero cannot
-    reach).  Needs the swallow machinery."""
-    raise NotImplementedError(
-        "inaccessible_equipment: the swallow machinery is not ported yet"
-    )
+    """C: inaccessible_equipment (src/do_wear.c): whether the hero's
+    equipment is out of reach (swallowed, or in a container the hero
+    cannot open).  The swallow machinery is not ported (PLAN-DROP.md
+    phase F item 2), so the equipment is always accessible: the named
+    predicate answers False instead of raising, and the 'A' command
+    never hits a NotImplementedError."""
+    return False
 
 
 def count_worn_stuff(mon: Monster, verbose: bool = False) -> int:
-    """STUB (C: count_worn_stuff, do_wear.c): count the worn pieces
-    for the 'A' take-off-all command.  PLAN-ARMOR.md phase 5."""
-    raise NotImplementedError("count_worn_stuff: the 'A' command is not ported yet")
+    """C: count_worn_stuff (src/do_wear.c 1733-1766), reduced: the
+    number of OCCUPIED worn slots -- the seven armor, the two ring
+    fingers, the amulet and the three weapon slots (PLAN-DROP.md
+    phase F; the 'A' command's "You are not wearing anything." test).
+    C's cloak / suit / shirt outermost-only counting serves the
+    single-item default of the 'T' menu, which the console answers by
+    letter instead; the C WORN_BLINDF slot is dropped."""
+    n = 0
+    for mask in (
+        W_ARM,
+        W_ARMC,
+        W_ARMH,
+        W_ARMS,
+        W_ARMG,
+        W_ARMF,
+        W_ARMU,
+        W_RINGL,
+        W_RINGR,
+        W_AMUL,
+        W_WEP,
+        W_SWAPWEP,
+        W_QUIVER,
+    ):
+        if which_armor(None, mon, mask) is not None:
+            n += 1
+    return n
 
 
 def doddoremarm(world: World, mon_id: str, rng) -> List[Event]:
-    """STUB (C: doddoremarm, do_wear.c): the 'A' command -- take off
-    all armor and accessories in takeoff_order.  PLAN-ARMOR.md
-    phase 5."""
-    raise NotImplementedError("doddoremarm: the 'A' command is not ported yet")
+    """C: doddoremarm (src/do_wear.c 3022-3057) + the take_off() loop
+    (2900-2987): the 'A' command -- take off everything, in
+    TAKEOFF_ORDER, in ONE turn (PLAN-DROP.md decision 11: C charges
+    one turn for the command and loops; the oc_delay occupation is the
+    house rule's one turn).
+
+    The weapon slots take C's do_takeoff branches (2831-2846): a
+    cursed primary weapon stays on SILENTLY (C reports nothing there);
+    the armor / accessory slots go through dotakeoff, whose refusals
+    (the cursed "You can't. It is cursed.", the layering lines) are
+    REPORTED and the loop CONTINUES -- C's doddoremarm order does not
+    abort on a cursed item (the PLAN-DROP.md §6 trap: an early return
+    leaves the boots on with no message).  The take_off order puts
+    the cloak before the suit and the suit before the shirt, so the
+    layering refusals never fire in the loop.
+    """
+    from . import wield  # local import: wield imports this module
+
+    mon = world.actors.get(mon_id)
+    if mon is None:
+        return []
+    if count_worn_stuff(mon) == 0:
+        return [MessageEvent("You are not wearing anything.")]
+    events: List[Event] = []
+    was_twoweap = mon.twoweap
+    for mask in TAKEOFF_ORDER:
+        item = which_armor(world, mon, mask)
+        if item is None:
+            continue
+        if mask == W_WEP:
+            # C: do_takeoff's W_WEP branch (2831-2838)
+            if not item.cursed:
+                wield.setuwep(world, mon, None)
+                if was_twoweap:
+                    events.append(
+                        MessageEvent("You are no longer wielding either weapon.")
+                    )
+                else:
+                    events.append(
+                        MessageEvent(f"You are {wield.empty_handed(world, mon)}.")
+                    )
+        elif mask == W_SWAPWEP:
+            # C: the W_SWAPWEP branch (2839-2843); setworn cleared
+            # twoweap silently if it was on (worn.c 90-91)
+            wield.setuswapwep(world, mon, None)
+            if was_twoweap:
+                events.append(
+                    MessageEvent("You are no longer wielding two weapons at once.")
+                )
+            else:
+                events.append(
+                    MessageEvent("You no longer have a second weapon readied.")
+                )
+        elif mask == W_QUIVER:
+            # C: the W_QUIVER branch (2844-2846)
+            wield.setuqwep(world, mon, None)
+            events.append(MessageEvent("You no longer have ammunition readied."))
+        else:
+            events += dotakeoff(world, mon_id, item.id, rng)
+    return events

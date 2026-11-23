@@ -1,9 +1,6 @@
 # Plan: Wave 6c — pack ↔ floor and pack ↔ hands (`do.c` drop, `wield.c`)
 
-**Status: proposed, nothing implemented.** Third of the three Wave 6
-documents. Needs PLAN-INVENT.md phase A (the `core/invent.py` location
-functions, letters, `spe`) and nothing else to *start*; the later
-phases need PLAN-INVENT D (weight) and G (`select_many`).
+**Status: LANDED (the drop / wield wave) — phases A–G in the tree, §8 met, archived here.** Third of the three Wave 6 documents. Needs PLAN-INVENT.md phase A (the `core/invent.py` location functions, letters, `spe`) and nothing else to *start*; the later phases need PLAN-INVENT D (weight) and G (`select_many`).  Baseline at landing: 1463 → 1523 tests green, `mypy` clean over 110 files.  What the plan still names as open belongs to other waves: the `FLOOR_EFFECTS` entries (the terrain waves), the shop's drop-theft hook, PLAN-INVENT G's `select_many` (the interactive `D` menu, the getobj split branches), PLAN-INVENT C/D (the count-prefix naming, encumbrance), the `t`-key reassignment (PLAN-THROW decision 8) and the second attack (the combat wave, decision 10).
 
 **Goal:** the two directions the pack is missing. **Down:** `d` / `D`
 — drop one, drop several, "You cannot drop something you are wearing",
@@ -185,7 +182,7 @@ correctly* without it — that is the trigger.
 
 ## 4. Phases
 
-### Phase A — the drop core (~1 session)
+### Phase A — the drop core ✅ LANDED
 
 *Needs PLAN-INVENT A, and **phase C's `setuwep`** — `dropz` clears the
 three weapon masks, which is `setuwep(None)` / `setuqwep(None)` /
@@ -209,7 +206,7 @@ letters below are the C call order, not the commit order.*
 **Exit:** `d` works, the location invariant holds after every branch,
 and dropping the wielded weapon cannot leave a dangling id.
 
-### Phase B — drop several (~1 session)
+### Phase B — drop several ✅ LANDED
 
 *Needs PLAN-INVENT G (`select_many`).*
 
@@ -224,7 +221,7 @@ and dropping the wielded weapon cannot leave a dangling id.
 **Exit:** `D` drops a batch in a single turn, and `world.turn`
 advances by exactly one.
 
-### Phase C — wielding (~1.5 sessions)
+### Phase C — wielding ✅ LANDED
 
 *Needs PLAN-INVENT A only; this is the `W_WEP` refactor. Implement it
 before phase A (see that phase's note).*
@@ -248,7 +245,7 @@ before phase A (see that phase's note).*
 `wield.setuwep`; every existing weapon test passes with only the
 accessor changed.
 
-### Phase D — quiver and swap (~1 session)
+### Phase D — quiver and swap ✅ LANDED
 
 1. `doquiver_core` / `dowieldquiver`: the ammo-first preference, the
    `Q<letter>` key, "You now have 15 arrows in your quiver."
@@ -262,7 +259,7 @@ accessor changed.
 **Exit:** the three weapon masks (`W_WEP`, `W_SWAPWEP`, `W_QUIVER`) are
 mutually consistent and each has one writer.
 
-### Phase E — two-weapon state (~0.5 session)
+### Phase E — two-weapon state ✅ LANDED
 
 1. `Monster.twoweap: bool` (C `u.twoweap`), `can_twoweapon`,
    `set_twoweap`, `dotwoweapon`, `untwoweapon`, and
@@ -275,7 +272,7 @@ mutually consistent and each has one writer.
 **Exit:** the state machine toggles and nothing in `uhitm` changed
 (§5.6 — the off-hand attack is deliberately not here).
 
-### Phase F — `'A'` take-off-all (~1 session)
+### Phase F — `'A'` take-off-all ✅ LANDED
 
 1. `worn.takeoff_order` (the C constant), `count_worn_stuff`,
    `doddoremarm` — the two `NotImplementedError` STUBs become real.
@@ -291,7 +288,7 @@ mutually consistent and each has one writer.
 **Exit:** no `NotImplementedError` reachable from a keypress in
 `worn.py`; `'A'` documented in `main.py`'s help.
 
-### Phase G — the floor-effect hook (~0.5 session)
+### Phase G — the floor-effect hook ✅ LANDED (the registry, empty)
 
 1. `drop.flooreffects` with the `FLOOR_EFFECTS` registry (decision 7):
    the dispatcher, the "obj not free" precondition, and the named
@@ -399,7 +396,7 @@ wave can fill it without editing `drop.py`.
 
 | needs | from |
 |---|---|
-| `freeinv` / `place_object` / `useup` / `invlet` | PLAN-INVENT A |
+| `freeinv` / `place_object` / `useup` / `invlet` | PLAN-INVENT A ✅ landed |
 | `xname` / `doname` / `the` / `singular` | PLAN-INVENT C (every drop message) |
 | `splittable` ✅ / `adjust_split` (drop half a stack) | PLAN-INVENT B (landed) / G |
 | `select_many` | PLAN-INVENT G |
@@ -413,25 +410,25 @@ wave can fill it without editing `drop.py`.
 
 ## 8. Definition of done
 
-- [ ] `core/drop.py` and `core/wield.py` exist with C spans in the
+- [x] `core/drop.py` and `core/wield.py` exist with C spans in the
       docstrings
-- [ ] `Monster.wielded` is gone; `W_WEP` is the wielded state and
+- [x] `Monster.wielded` is gone; `W_WEP` is the wielded state and
       `setuwep` its only writer
-- [ ] `d` drops one, `D` drops a batch in one turn; `canletgo`'s
+- [x] `d` drops one, `D` drops a batch in one turn; `canletgo`'s
       refusals are ported and tested
-- [ ] dropping the wielded / quivered / swapped item clears its mask
-- [ ] `w` / `W` / `T` / `Q` / `x` are bound to C's commands; the
+- [x] dropping the wielded / quivered / swapped item clears its mask
+- [x] `w` / `W` / `T` / `Q` / `x` are bound to C's commands; the
       console keymap is case-sensitive and has a table test
-- [ ] `wield_ok` / `ready_weapon` / `ready_ok` / `dowield` /
+- [x] `wield_ok` / `ready_weapon` / `ready_ok` / `dowield` /
       `doswapweapon` / `doquiver_core` ported
-- [ ] `can_twoweapon` / `dotwoweapon` toggle `Monster.twoweap`;
+- [x] `can_twoweapon` / `dotwoweapon` toggle `Monster.twoweap`;
       `uhitm` unchanged
-- [ ] `count_worn_stuff` / `doddoremarm` / `'A'` implemented; no
+- [x] `count_worn_stuff` / `doddoremarm` / `'A'` implemented; no
       `NotImplementedError` reachable from `worn.py`
-- [ ] `flooreffects` registry in place, empty, with every branch named
+- [x] `flooreffects` registry in place, empty, with every branch named
       and spanned
-- [ ] the location invariant and the "one writer per mask" invariant
+- [x] the location invariant and the "one writer per mask" invariant
       are asserted in the suites that touch them
-- [ ] `mypy` clean, `flake8` clean, the suite green
-- [ ] `main.py`'s help text, `README.md`'s key list, `ARCHITECTURE.md`'s
+- [x] `mypy` clean, `flake8` clean, the suite green
+- [x] `main.py`'s help text, `README.md`'s key list, `ARCHITECTURE.md`'s
       `do.c`/`wield.c` rows and `CHANGES.md` updated in the same wave

@@ -40,11 +40,18 @@ python main.py --mklev    # a generated level: rooms, corridors, doors
 python main.py --cavern   # a generated cavern
 ```
 
-WASD / arrow keys to move, bump a monster to attack it, `g` to pick
-up, then `w` / `t` / `r` / `z` / `c` / `e` + an inventory letter to
-wear, take off, read a scroll, zap a wand, cast a book or eat a food
-(letters are the inventory letters on the screen; beam actions ask
-for a direction), `q` to quit.  `>` goes down the stairs, `<` climbs
+Arrow keys to move (WASD is retired: `w` wields, `d` drops), bump a
+monster to attack it, `g` to pick up, then `w<letter>` wield a weapon
+(lone `w` unwields), `W<letter>` wear armour, `T<letter>` /
+`t<letter>` take off, `A` take off EVERYTHING in one turn,
+`d<letter>` drop one (a `3d<letter>` count prefix splits the stack),
+`D` drop several in one turn (`D,` drops everything you carry),
+`x` swap the weapons, `X` toggle two-weapon combat, `Q<letter>` ready
+the quiver, `q<letter>` quaff a potion, `r<letter>` read a scroll,
+`z<letter>` zap a wand, `Z<letter>` cast a book, `c<n/s/e/w>` close
+the door one step away, `e<letter>` eat a food (letters are the
+inventory letters on the screen; beam actions ask for a direction),
+capital `Q` to quit.  `>` goes down the stairs, `<` climbs
 back up: the dungeon has 3 levels, level 2+ generates on first visit
 and stays intact when you come back, and reaching the bottom level
 wins.  Kills grant experience: the level and XP are on the status
@@ -86,12 +93,13 @@ pip install -r requirements-dev.txt
 mypy              # run from the repo root
 ```
 
-The config is in `pyproject.toml` under `[tool.mypy]`: it pins what a
-bare `mypy` checks (`core`, `ui`, `tests`, `main.py`, `conftest.py`)
-and disables the two error codes the C-style tables structurally
-produce (`has-type`, `attr-defined`); everything else is reported,
-and the strict flags are switched on one at a time as the error count
-reaches zero.
+The config is in `mypy.ini` at the repo root: it pins what a bare
+`mypy` checks (`core`, `ui`, `tests`, `main.py`, `conftest.py`); no
+error code is suppressed and no stricter flag is on — they are listed
+in the file, and the strict flags are switched on one at a time as the
+error count reaches zero.  The C-table split (`*_defs` / `*_data` /
+the API module, and `core/objects_enum.py`'s literal `ObjType` enum)
+is what keeps the checkable set honest — see the file's comments.
 
 The C tables -- `core/objects*.py` and `core/monst*.py` -- are split
 by role: the declarations (`*_defs.py`: the enums, the constants, the

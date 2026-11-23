@@ -15,7 +15,7 @@ import random
 from core import MoveCommand, WaitCommand, step
 from core.events import DamageEvent, DeathEvent, GameOverEvent, MessageEvent
 from core.monst import MONS, PM_BAT, PM_GOBLIN, PM_HILL_ORC
-from core.objects import ObjClass, ObjType
+from core.objects import ObjClass, ObjType, W_WEP
 from core.types import Item, Monster, ObjectType
 from core.weapon import P_SKILLED, Skill, Skills
 from core.worldgen import new_world
@@ -54,9 +54,9 @@ def _hero_with_sword(**kw):
         name="short sword",
         otyp=ObjType.SHORT_SWORD.value,
         oclass=ObjClass.WEAPON.value,
+        owornmask=W_WEP,  # PLAN-DROP phase C: the bit is the wield
     )
     hero.inventory.append(sword)
-    hero.wielded = sword.id
     return hero, sword
 
 
@@ -126,8 +126,8 @@ def test_new_world_wires_the_demo_combat():
     for mid, pm in (("goblin_0", PM_GOBLIN), ("orc_0", PM_HILL_ORC), ("bat_0", PM_BAT)):
         assert w.actors[mid].mdata is MONS[pm]
     hero = w.hero
-    assert hero.wielded == "sword_0"
     sword = w.items["sword_0"]
+    assert sword.owornmask & W_WEP  # PLAN-DROP phase C: the bit is the wield
     assert sword.otyp == ObjType.SHORT_SWORD.value
     assert sword.oclass == ObjClass.WEAPON.value
     assert hero.skills.skill[int(Skill.P_SHORT_SWORD)] == P_SKILLED

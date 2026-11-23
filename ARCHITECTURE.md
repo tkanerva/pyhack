@@ -333,6 +333,38 @@ details live in the PLAN-*.md files and the module docstrings):**
   (phase H).  Phase B (stacking: `mergable` / `merge_choice` /
   `merged` / `stackobj` / `splittable`) landed with the "genesis
   residue" session.
+- The drop and wield system (PLAN-DROP.md, core/drop.py +
+  core/wield.py, LANDED — archived to `done/`): the pack's floor /
+  hand half of Wave 6.  Dropping is C's chain in C's order —
+  `freeinv` (the item is on the floor at the hero's feet the moment
+  it leaves the chain) → the weapon-slot clears (the `setu*`
+  writers, the only writers) → `flooreffects` (the `FLOOR_EFFECTS`
+  terrain registry, empty with every branch named and spanned — the
+  pool / lava / altar / sink / grave / trap entries are the terrain
+  waves') → `place_object` → `stackobj` (the floor pile may eat the
+  item — the survivor is the pile, and the item's id may be gone
+  when the drop returns).  `d` drops one (the `3d<letter>` count
+  prefix splits via `splitobj`), `D` drops a batch in one turn (a
+  SNAPSHOT of (item id, count) pairs — a merge or a useup inside the
+  loop cannot invalidate the entries behind it; a refusal reports
+  and the rest still drops).  The wielded state is the C mechanism,
+  not a field: `Item.owornmask & W_WEP` (and `W_SWAPWEP` /
+  `W_QUIVER`), the occupant found by the inventory scan
+  (`worn.which_armor`) — the old `Monster.wielded` id is deleted, so
+  a dangling wielded weapon is unrepresentable, and `setworn` ends
+  two-weapon combat SILENTLY when a weapon slot is displaced (C
+  worn.c 90-91; the message is the caller's).  `w` / `x` / `Q` / `X`
+  are C's wield / swap / quiver / two-weapon commands, the
+  `canletgo` refusals are the worn `W_ARMOR | W_ACCESSORY` (the
+  amulet — checking only `W_ARMOR` is the plan's trap), the welded
+  wielded weapon and the cursed loadstone, the corpse-paranoia prompt
+  is a UI question the core's `force` flag carries, and `'A'`
+  (`worn.doddoremarm`) takes everything off in one turn over C's
+  takeoff_order — a cursed item reports and the loop continues (C's
+  order does not abort).  The console keymap is C's, case-sensitive
+  in the first letter (WASD is retired: `w` wields, `d` drops; `c`
+  closes, `Z` casts, `Q` readies, `X` two-weapons, `x` swaps, capital
+  `Q` still quits) — one table test pins every binding.
 - The level generators (WAVE3.md / PLAN-MKLEV.md, core/mklev.py,
   core/mkroom.py, core/mkmap.py, core/doors.py): `new_world(rng,
   generator="demo"|"mklev"|"cavern")` behind a switch that defaults to
@@ -501,14 +533,19 @@ temple itself has landed with it, queue item 1):
    in (`core/invent.py`: the pack, the letters, the single writer), so
    is phase B (stacking) and phase F's display half
    (`display_inventory` / `xprname` / the reduced `doname`; the
-   console's `i` family, which costs no turn);
-   the rest of the plan's staging — naming (C), weight / encumbrance
-   (D), gold (E), selection (G) —
+   console's `i` family, which costs no turn), and so is PLAN-DROP.md,
+   the pack's floor / hand half (the drop family + the weapon slots
+   + the `'A'` command + the case-sensitive keymap — the bullet
+   above; the plan is archived to `done/`).  The rest of the plan's
+   staging — naming (C), weight / encumbrance (D), gold (E),
+   selection (G) —
    is what turns the pack into NetHack's.  **PLAN-THROW is next in the
    queue** (item 7): it now has every primitive it needs — `splitobj`,
-   `freeinv`, `place_object`, `stackobj` and the merge rules.
-4. **The small UI debt**: wire `QuaffCommand` (zap / cast / eat are
-   wired; `q` quits, so the quaff key is to choose).
+   `freeinv`, `place_object`, `stackobj`, the merge rules and the
+   PLAN-DROP C/D weapon slots.
+4. ~~**The small UI debt**: wire `QuaffCommand`~~ — DONE (the drop /
+   wield wave's keymap: lowercase `q<letter>` quaffs, capital `Q`
+   still quits; the keymap table test pins both).
 5. **Scrolls**: fill in the STUBs of `core/scrolls.py` as their
    machinery lands (the C provenance of each is in the module
    docstring); next candidates on existing machinery:

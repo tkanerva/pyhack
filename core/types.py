@@ -1098,10 +1098,13 @@ class Monster:
     is_nonliving: bool = False
     is_flying: bool = False
     inventory: List[Item] = field(default_factory=list)
-    # hero combat state (the demo's weapon subset; see core.uhitm and
-    # core.weapon): the hero wields a starting weapon, and its fixed
-    # abilities feed the to-hit / damage bonuses
-    wielded: Optional[str] = None  # id of the wielded item (C: uwep)
+    # two-weapon combat mode (C: u.twoweap): the hero attacks with the
+    # alternate weapon as well.  Written by core.wield (set_twoweap /
+    # dotwoweapon) and silently cleared by core.worn.setworn when the
+    # primary or the alternate weapon leaves its slot (C: worn.c);
+    # core.uhitm still swings one weapon -- the second attack is the
+    # combat wave's (PLAN-DROP.md decision 10).
+    twoweap: bool = False
     ulevel: int = 1  # hero level (C: u.ulevel; the XP
     # system levels it up / losexp() drains it)
     uexp: int = 0  # XP toward the next level (C: u.uexp)

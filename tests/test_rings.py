@@ -47,6 +47,7 @@ from core.objects import (
     W_RING,
     W_RINGL,
     W_RINGR,
+    W_WEP,
 )
 from core.props import has_property, worn_properties
 from core.rings import (
@@ -193,9 +194,9 @@ def _hero_with_sword(**kw):
         name="short sword",
         otyp=ObjType.SHORT_SWORD.value,
         oclass=int(ObjClass.WEAPON),
+        owornmask=W_WEP,  # PLAN-DROP phase C: the bit is the wield
     )
     hero.inventory.append(sword)
-    hero.wielded = sword.id
     return hero, sword
 
 

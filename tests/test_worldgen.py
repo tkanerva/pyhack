@@ -4,7 +4,7 @@ import random
 
 from core.items import wielded_of
 from core.monst import MONS, PM_BAT, PM_GOBLIN, PM_HILL_ORC
-from core.objects import ObjClass, ObjType, W_ARM
+from core.objects import ObjClass, ObjType, W_ARM, W_WEP
 from core.weapon import P_SKILLED, Skill
 from core.worn import uac, which_armor
 from core.types import HungerState
@@ -71,8 +71,8 @@ def test_demo_monsters_carry_their_permonst_types():
 def test_hero_starts_with_a_wielded_short_sword():
     w = new_world(random.Random(42))
     hero = w.hero
-    assert hero.wielded == "sword_0"
     sword = w.items["sword_0"]
+    assert sword.owornmask & W_WEP  # PLAN-DROP phase C: the bit is the wield
     assert sword.carrier == "player"
     assert sword in hero.inventory
     assert sword.name == "short sword"

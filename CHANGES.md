@@ -5,6 +5,127 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## The drop / wield wave: items leave the pack, the hands are the mask
+
+**Why:** the queue moved on the user's reorder — PLAN-DROP first,
+before PLAN-THROW (the previous HANDOFF's item 1).  Wave 6c, the
+pack's floor / hand half, is what turns "you carry items" into "you
+can put them down, hold them, swap them, and take everything off in
+one turn" — and it refactors the wielded weapon from a bare id on the
+monster to the C mechanism (the `W_WEP` bit on the item), which is
+the one state PLAN-THROW's throwing-the-wielded-weapon path needs to
+be unrepresentable-wrong.
+
+**What landed:**
+
+1. **`core/drop.py` — the drop family (src/do.c), phases A+B+G.**
+   `canletgo` (664-711) with the three ported refusals (the worn
+   `W_ARMOR | W_ACCESSORY` — the plan's §6 trap: checking only
+   `W_ARMOR` lets the amulet hit the floor while it still counts
+   toward `uac` — the welded wielded weapon, the cursed loadstone;
+   the leash / saddle halves do not exist), `drop` (713-780) with the
+   count prefix split via `splitobj` (C's getobj did it in the prompt;
+   the child flies, the parent keeps its letter and the rest) and the
+   weapon-slot pre-clear in C's order (before the message and
+   `freeinv`), the `dropx` / `dropy` / `dropz` chain (785-843) in the
+   §6 order (`freeinv` → the slot clears → `flooreffects` →
+   `place_object` → `stackobj` — the floor pile may eat the item; the
+   survivor is the pile, and the item's id may be gone when
+   `dropz` returns), `doddrop` + the menudrop loop (923-944,
+   980-1107) as the `D` batch — a SNAPSHOT of (item id, count) pairs
+   resolved before the loop, one turn, a refusal reports and the rest
+   still drops — and the corpse-paranoia prompt (946-962) as a pure
+   question (`corpse_drop_question`) plus the force-gated refusal:
+   the console asks the player, the core's `force` flag carries the
+   answer, so the path is testable without a prompt.  `flooreffects`
+   (161-359) is the `FLOOR_EFFECTS` registry (decision 7): the
+   dispatcher + every C branch named with its span and the wave that
+   owns it — the registry is empty today, so a drop on plain floor
+   lands and nothing else happens.
+2. **`core/wield.py` — the weapon slots (src/wield.c), phases C+D+E.**
+   The `setuwep` / `setuqwep` / `setuswapwep` writers (one per slot;
+   `setuwep` the single writer of `W_WEP`, C wield.c 99-135), the
+   emptyers (`uwepgone` / `uswapwepgone` / `uqwepgone`,
+   `untwoweapon`, `set_twoweap`), the welding (`welded` / `weldmsg`
+   / the `will_weld` macro), the gates (`twoweap_ok`, the
+   bimanual-shield conflict as one home for the two C call sites,
+   `wield_ok`, `ready_ok`'s 1/0 rank kept for PLAN-INVENT G's menu,
+   `can_twoweapon` with the cursed-alternate drop), the shared
+   `ready_weapon` unwield → wield path, and the commands
+   `dowield` / `doswapweapon` / `doquiver_core` / `dotwoweapon` /
+   `drop_uswapwep`.  `clear_slot_offpack` is the one direct mask
+   write in the module besides `setworn`'s own: the out-of-pack form
+   of the weapon-slot clearing that `dropz` runs after `freeinv`,
+   when the writers' inventory scan cannot find the item (C's
+   dropz 809-814 runs on the slot pointers for exactly this reason).
+3. **The `W_WEP` refactor (phase C).**  `Monster.wielded` is DELETED;
+   the wielded state is `Item.owornmask & W_WEP`, read by
+   `worn.which_armor` (one mechanism for hero and monsters, as
+   PLAN-ARMOR decided for the armor slots) and written only by the
+   `setu*` writers.  `items.wielded_of` reads the mask, the
+   `worldgen` kit, the enchant-weapon scroll's destroy, `invent`'s
+   `delobj` / `worn_suffix` / `is_inuse`, `setworn` (a displaced
+   weapon also ends two-weapon combat SILENTLY — C worn.c 90-91; the
+   message, when one is due, is the caller's) and the uhitm /
+   worldgen / rings / invent suites all moved off the field in the
+   same commit.  A dangling wielded weapon — consumed, dropped or
+   merged away — is unrepresentable now: the slot is empty when the
+   scan finds nothing.
+4. **The `'A'` command (phase F, `core/worn.py`).**  `TAKEOFF_ORDER`
+   (C do_wear.c 17-21, minus the blindfold — the port has no
+   blindfold slot), `count_worn_stuff` (1733-1766, the occupied-slot
+   count), `inaccessible_equipment` (the swallow machinery is
+   unported, so the named predicate answers False instead of raising —
+   the 'A' path never hits a NotImplementedError) and `doddoremarm`
+   (3022-3057 + the take_off loop 2900-2987): one turn over C's
+   order, the weapon slots on C's do_takeoff branches (a cursed
+   primary stays on SILENTLY — C reports nothing there), the armor /
+   accessory slots through `dotakeoff` — whose refusals (the cursed
+   "You can't. It is cursed.", the layering lines) are REPORTED and
+   the loop CONTINUES (the §6 trap: an early return leaves the boots
+   on with no message; the take_off order puts the cloak before the
+   suit and the suit before the shirt, so the layering refusals never
+   fire in the loop).
+5. **The keymap (decision 4).**  The console is CASE-SENSITIVE in the
+   first letter: WASD is retired (`w` wields, `d` drops), `w` /
+   `W` / `T` (lowercase `t` the kept alias, lone `t` talks) / `A` /
+   `d` (the `3d<letter>` count prefix) / `D` (the `D,` C comma —
+   everything carried) / `x` (swap) / `X` (two-weapon) /
+   `Q<letter>` (ready) / `c<n/s/e/w>` (close — C's own key now that
+   casting moved) / `Z<letter>` (cast — C's `#cast`) are bound,
+   capital `Q` still quits.  One table test
+   (`tests/test_console.py::test_read_command_keymap_table`) pins
+   every binding, because the reassignment moves in one commit (the
+   §6 trap) and a regression in any one of the moved bindings should
+   fail one test, not a scattered set.
+6. **Tests:** `tests/test_drop.py` (18: the gate, the drop and the
+   mask clears, the snapshot batch and its refusal-continues,
+   `flooreffects`' free precondition, the floor-pile merge, the
+   location invariant after every mutation) and `tests/test_wield.py`
+   (29: the writers and displacement, the unrepresentable dangling
+   wield, the weld family, the command refusal tables, quiver / swap
+   / two-weapon through `step`, the `ready_ok` rank, the
+   `can_twoweapon` gate table, the cursed-alternate drop, the silent
+   `setworn` twoweap clear) are new; `test_worn.py` gains the phase F
+   suite (the order, the count, the one-turn loop, the
+   report-and-continue trap, the weapon branches) and `test_console.py`
+   the keymap table.
+7. **Baseline:** 1463 -> 1523 tests green, `mypy` clean over 110
+   files, `flake8` / `black` clean on the touched files.  The pinned
+   demo (`generator="demo"`) is untouched: the kit's sword carries
+   the `W_WEP` bit instead of the id, and the demo's monsters do not
+   wield.
+
+**Not done:** the `FLOOR_EFFECTS` entries are the terrain waves'
+(pool / lava / altar / sink / grave / trap — each named with its
+span in `core/drop.py`'s docstring); the shop's drop-theft hook
+(`ship_object` / `sellobj_state`) is the shop wave's; the interactive
+`D` menu and the getobj split / unsplit branches come with
+PLAN-INVENT G's `select_many` (the console builds the snapshot from a
+letter list); the `t` key stays the take-off alias until PLAN-THROW
+decision 8 takes it (C's `t` is throw); `uhitm` still swings one
+weapon — the second attack is the combat wave's (decision 10).
+
 ## The genesis residue: stacking, splitting, and the monster kits
 
 **Why:** queue item 2 (ARCHITECTURE.md "Suggested next steps",

@@ -15,6 +15,7 @@ from .commands import (
     CastCommand,
     CloseCommand,
     Command,
+    DropCommand,
     EatCommand,
     ListCommand,
     MoveCommand,
@@ -23,14 +24,20 @@ from .commands import (
     PickupCommand,
     PrayCommand,
     QuaffCommand,
+    QuiverCommand,
     ReadCommand,
     StairsCommand,
+    SwapCommand,
+    TakeOffAllCommand,
     TakeOffCommand,
     TalkCommand,
+    TwoWeaponCommand,
     WearCommand,
+    WieldCommand,
     ZapCommand,
 )
 from .doors import close_door, open_door
+from .drop import doddrop
 from .energy import tick_energy
 from .events import Event, GameOverEvent, MessageEvent
 from .hacklib import distmin, is_asleep, is_fainted, is_stuck
@@ -50,7 +57,8 @@ from .spells import cast_spell
 from .traps import check_traps
 from .types import DamageType, Monster, Pos, RoomType, World, is_door
 from .vision import m_can_see_u, vision_recalc
-from .worn import dotakeoff, dowear
+from .wield import dotwoweapon, dowield, doquiver_core, doswapweapon
+from .worn import doddoremarm, dotakeoff, dowear
 from .zap import use_wand
 
 
@@ -120,6 +128,29 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             events += dotakeoff(world, "player", cmd.item_id, rng)
         elif isinstance(cmd, PickupCommand):
             events += pickup(world, "player", rng)
+        elif isinstance(cmd, WieldCommand):
+            # C: 'w' -> dowield (src/wield.c; PLAN-DROP.md phase C) --
+            # item_id None is the hands entry (unwield)
+            events += dowield(world, "player", cmd.item_id, rng)
+        elif isinstance(cmd, DropCommand):
+            # C: 'd' / 'D' -> dodrop / doddrop (src/do.c; PLAN-DROP.md
+            # phases A + B) -- one turn for the whole batch
+            events += doddrop(world, "player", cmd.items, rng, cmd.force)
+        elif isinstance(cmd, SwapCommand):
+            # C: 'x' -> doswapweapon (src/wield.c; PLAN-DROP.md phase D)
+            events += doswapweapon(world, "player", rng)
+        elif isinstance(cmd, QuiverCommand):
+            # C: 'Q' -> dowieldquiver -> doquiver_core (src/wield.c;
+            # PLAN-DROP.md phase D) -- item_id None empties the quiver
+            events += doquiver_core(world, "player", cmd.item_id, rng)
+        elif isinstance(cmd, TwoWeaponCommand):
+            # C: '#twoweapon' -> dotwoweapon (src/wield.c; PLAN-DROP.md
+            # phase E) -- the console's 'X' key
+            events += dotwoweapon(world, "player", rng)
+        elif isinstance(cmd, TakeOffAllCommand):
+            # C: 'A' -> doddoremarm (src/do_wear.c; PLAN-DROP.md
+            # phase F) -- one turn for the whole loop
+            events += doddoremarm(world, "player", rng)
         elif isinstance(cmd, StairsCommand):
             events += go_stairs(world, cmd.up, rng)
         elif isinstance(cmd, CloseCommand):
