@@ -34,6 +34,7 @@ from core.commands import (
     TakeOffAllCommand,
     TakeOffCommand,
     TalkCommand,
+    ThrowCommand,
     TwoWeaponCommand,
     WaitCommand,
     WearCommand,
@@ -338,7 +339,10 @@ def test_read_command_keymap_table(monkeypatch):
     """PLAN-DROP.md decision 4: the keymap is C's, CASE-SENSITIVE in
     the first letter, and this table pins every binding in one place
     (the trap of §6: the x / c / Z reassignment moves in one commit,
-    so a regression in any one of them fails here).
+    so a regression in any one of them fails here).  The PLAN-THROW.md
+    phase B commit moved `t` to C's own throw key and talk to
+    `#talk` (the §3.8 keymap commit) -- both bindings are pinned here,
+    so the collision cannot come back.
 
     Movement is the arrow keys -- WASD is retired (`w` wields, `d`
     drops, and a two-key WASD is a trap).  The second letter (the
@@ -445,13 +449,22 @@ def test_read_command_keymap_table(monkeypatch):
     assert press("Q") is None
     assert press("qa") == QuaffCommand("potion_0")
     assert press("Qa") == QuiverCommand("potion_0")
-    # wield / wear / take off (C: w / W / T, lowercase t the alias,
-    # lone t talks)
+    # wield / wear / take off (C: w / W / T -- the lowercase t alias
+    # is C's own throw key now, PLAN-THROW.md phase B)
     assert press("we") == WieldCommand("weapon_0")
     assert press("Wf") == WearCommand("cloak_0")
     assert press("Tf") == TakeOffCommand("cloak_0")
-    assert press("tf") == TakeOffCommand("cloak_0")
-    assert press("t") == TalkCommand()
+    # throw (C: 't' -> dothrow): the item letter, then the direction
+    # prompt (u / d for the third axis, > / < stay the stairs)
+    assert press("te", "e") == ThrowCommand("weapon_0", 1, 0, 0)
+    assert press("te", "u") == ThrowCommand("weapon_0", 0, 0, -1)
+    assert press("te", "d") == ThrowCommand("weapon_0", 0, 0, 1)
+    assert press("te", "x") == ThrowCommand("weapon_0", 1, 0, 0)  # east default
+    # the bare t asks which item first, then the direction
+    assert press("t", "e", "e") == ThrowCommand("weapon_0", 1, 0, 0)
+    assert isinstance(press("t", "q"), WaitCommand)  # q cancels: a wait
+    # talk moved to C's own extended command (the #pray / #offer shape)
+    assert press("#talk") == TalkCommand()
     # take off everything / two-weapon / swap (C: A / #twoweapon / x)
     assert press("A") == TakeOffAllCommand()
     assert press("X") == TwoWeaponCommand()

@@ -156,6 +156,30 @@ class TalkCommand:
 
 
 @dataclass(frozen=True)
+class ThrowCommand:
+    """Throw a carried object (C: 't' -> dothrow, src/dothrow.c;
+    PLAN-THROW.md phase B).
+
+    ``item_id`` is the console's getobj answer (C's getobj("throw",
+    throw_ok) half): the bare `t` prompt resolves it in the console,
+    and a stale / missing id is the core's refusal line.  ``(dx, dy,
+    dz)`` is the direction the prompt answered (C: u.dx / u.dy / u.
+    dz -- the third axis is the throw's up / down, which the 8-way
+    Direction has no room for, §3.7): dz 0 is the bhit line, dz < 0
+    up at the ceiling and dz > 0 down at your feet (phase E's
+    toss_up / hitfloor; phase B lands both on the thrower's own
+    square).  A turn is spent, as in C (the ECMD_TIME of throw_obj);
+    the house rule spends it on the refusals too (the PLAN-DROP
+    decision-11 line).
+    """
+
+    item_id: Optional[str] = None
+    dx: int = 1
+    dy: int = 0
+    dz: int = 0
+
+
+@dataclass(frozen=True)
 class WieldCommand:
     """Wield a weapon (C: 'w' -> dowield, src/wield.c; PLAN-DROP.md
     phase C).  ``item_id`` None is the hands entry: unwield ("You are
@@ -246,6 +270,7 @@ Command = Union[
     OfferCommand,
     PayCommand,
     TalkCommand,
+    ThrowCommand,
     WieldCommand,
     DropCommand,
     SwapCommand,

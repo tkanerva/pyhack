@@ -41,9 +41,11 @@ python main.py --cavern   # a generated cavern
 ```
 
 Arrow keys to move (WASD is retired: `w` wields, `d` drops), bump a
-monster to attack it, `g` to pick up, then `w<letter>` wield a weapon
-(lone `w` unwields), `W<letter>` wear armour, `T<letter>` /
-`t<letter>` take off, `A` take off EVERYTHING in one turn,
+monster to attack it, `g` to pick up, `t<letter>` throw (a lone `t`
+asks which item first; the direction prompt takes `u` / `d` for up /
+down at your feet or the ceiling), `w<letter>` wield a weapon (lone
+`w` unwields), `W<letter>` wear armour, `T<letter>` take off, `A` take
+off EVERYTHING in one turn, `#talk` talk to the shopkeeper,
 `d<letter>` drop one (a `3d<letter>` count prefix splits the stack),
 `D` drop several in one turn (`D,` drops everything you carry),
 `x` swap the weapons, `X` toggle two-weapon combat, `Q<letter>` ready

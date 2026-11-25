@@ -31,6 +31,7 @@ from .commands import (
     TakeOffAllCommand,
     TakeOffCommand,
     TalkCommand,
+    ThrowCommand,
     TwoWeaponCommand,
     WearCommand,
     WieldCommand,
@@ -51,6 +52,7 @@ from .rings import tick_rings
 from .scrolls import read_scroll
 from .shk import block_door, do_pay, paybill, shk_target, talk, track_shop
 from .stairs import go_stairs
+from .throw import dothrow
 from .uhitm import uhitm
 from .rules import apply_damage, melee_attack, process_events, tick_actor
 from .spells import cast_spell
@@ -164,8 +166,21 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
         elif isinstance(cmd, PayCommand):
             events += do_pay(world, rng)
         elif isinstance(cmd, TalkCommand):
-            # C: 't' -> dotal, the shopkeeper half (core.shk.talk)
+            # C: '#talk' -> dotal, the shopkeeper half (core.shk.talk)
+            # -- the lone `t` is C's own throw key now (PLAN-THROW.md
+            # phase B; the move is the keymap commit of §3.8)
             events += talk(world, rng)
+        elif isinstance(cmd, ThrowCommand):
+            # C: 't' -> dothrow (src/dothrow.c; PLAN-THROW.md phase B)
+            # -- the producer emits its DamageEvents / StatusEvents,
+            # the choke point applies them (the uhitm / mhitu pattern)
+            events += process_events(
+                world,
+                dothrow(
+                    world, "player", cmd.item_id, cmd.dx, cmd.dy, cmd.dz, rng
+                ),
+                rng,
+            )
         # WaitCommand: a deliberate pass (no trap re-roll, unlike the old demo)
 
     # --- monster turns ---

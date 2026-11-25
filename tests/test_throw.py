@@ -1,31 +1,51 @@
-"""Tests for the substrate the throwing wave (PLAN-THROW.md) stands on.
+"""Tests for the throwing wave (PLAN-THROW.md): the substrate (phase 0)
+and the hero's `t` (phase B, core/throw.py).
 
-Phase 0 is the audit plus the pieces nothing else owned, and this file
-is where they are pinned together:
+Phase 0 pinned the pieces nothing else owned:
 
 - `weapon.throwing_weapon` / `invent.mshot_xname` keep their own cases
   in `test_weapon.py` / `test_invent.py` (their home modules);
 - `MONS[PM_HUMAN]` is the hero's type, so `dmgval(otmp, &gy.youmonst)`
   and `thitu`'s `bigmonst(&youmonst)` have something to read --
   `test_worldgen.py` pins the field, this file pins the *use*;
-- `conftest.equip` is the test-only kit writer phase G's suites need.
+- `conftest.equip` is the test-only kit writer phase G's suites need;
+- the range arithmetic C's `throwit` runs (`range = urange - owt / 40`,
+  dothrow.c 1624-1635) against the demo's own items -- the `owt == 0`
+  trap.
 
-The throw commands themselves land in phase B (`core/throw.py`); until
-then this file also holds the range arithmetic C's `throwit` will run
-(`range = urange - owt / 40`, dothrow.c 1624-1635) against the demo's
-own items, which is what the `owt == 0` trap was about.
+Phase B is the single-shot path the plan names: the demo dagger east to
+the wall (out of the pack, `world.turn` +1, "You throw the dagger."),
+the SeqRng-forced hit (the table's wsdam as a DamageEvent) and the miss
+("The dagger misses the Goblin.", the missile lands on the target),
+throwing the wielded weapon (the hands empty), the wall adjacent (the
+own square), the refusals in C's order, the split / merge landing exits,
+the by-hand arrow, the dz landings and the wake.
 """
 
 import itertools
 import random
 
+from core.commands import ThrowCommand
+from core.events import DamageEvent, MessageEvent, StatusEvent
 from core.invent import mshot_xname
 from core.mkobj import weight
+from core.mondata import nohands, notake
 from core.monst import MONS, PM_GOBLIN, PM_HUMAN
-from core.objects import OBJECTS, ObjClass, ObjType, W_QUIVER, W_WEP
-from core.types import Item, ObjectType
-from core.weapon import dmgval, throwing_weapon
-from conftest import assert_item_locations, equip, make_monster, make_world
+from core.objects import OBJECTS, ObjClass, ObjType, Skill, W_ARMC, W_QUIVER, W_WEP
+from core.step import step
+from core.throw import dothrow, ok_to_throw, omon_adj, throw_ok
+from core.types import DamageType, Item, ObjectType
+from core.weapon import P_BASIC, Skills, dmgval, throwing_weapon
+from core.worn import which_armor
+from conftest import (
+    SeqRng,
+    assert_item_locations,
+    equip,
+    make_hero,
+    make_map,
+    make_monster,
+    make_world,
+)
 
 _ids = itertools.count()
 
@@ -33,6 +53,8 @@ _COARSE = {
     int(ObjClass.WEAPON): ObjectType.WEAPON,
     int(ObjClass.GEM): ObjectType.GEM,
     int(ObjClass.ROCK): ObjectType.BOULDER,
+    int(ObjClass.ARMOR): ObjectType.ARMOR,
+    int(ObjClass.BALL): ObjectType.BOULDER,
 }
 
 
@@ -191,3 +213,352 @@ def test_the_volley_name_carries_the_ordinal():
     arrow = _item(ObjType.ARROW)
     assert mshot_xname(arrow) == "arrow"
     assert mshot_xname(arrow, shot=2, shots=3) == "the 2nd arrow"
+
+
+# ------------------------------------------------------------
+# Phase B -- the hero's `t` (core/throw.py)
+# ------------------------------------------------------------
+
+
+def _texts(events) -> list:
+    """The MessageEvent texts of a step / dothrow answer."""
+    return [e.text for e in events if isinstance(e, MessageEvent)]
+
+
+def _basic_skill(hero, skill: Skill) -> None:
+    """Give the hero the C fresh-hero skill (P_BASIC) in one weapon.
+
+    C's u_init starts the role's weapon at P_BASIC; the port's
+    ``Skills()`` default is P_ISRESTRICTED, whose -4 (weapon_hit_bonus
+    `_WPN_HIT_BY_LEVEL`) the to-hit tests must not silently inherit."""
+    skills = Skills()
+    skills.skill[int(skill)] = P_BASIC
+    hero.skills = skills
+
+
+def test_the_demo_dagger_flies_east_to_the_wall():
+    """PLAN-THROW.md phase B exit (item 5): throw the demo dagger east
+    -> the dagger is on the floor at the wall, out of the pack, `world.
+    turn` +1, "You throw the dagger."  The whole path is draw-free, so
+    an empty SeqRng is the tripwire for a draw sneaking in."""
+    w = make_world(map=make_map(walls=((10, 4),)))
+    dagger = equip(w, w.hero, _item(ObjType.DAGGER))
+    turn0 = w.turn
+    ev = step(w, ThrowCommand(dagger.id, 1, 0, 0), SeqRng())
+    assert w.turn == turn0 + 1  # one command = one turn, as in C
+    assert dagger.pos == (9, 4) and dagger.carrier is None
+    assert dagger not in w.hero.inventory
+    assert "You throw the dagger." in _texts(ev)
+    assert_item_locations(w)
+
+
+def test_a_forced_hit_emits_the_tables_wsdam():
+    """PLAN-THROW.md phase B item 5, the hit half: the SeqRng-forced hit
+    emits the DamageEvent the choke point will apply -- the amount is
+    the preset damage die (3, the table's wsdam is 4) plus the +0
+    enchantment.  The to-hit die (1) is below the hero's to-hit (3):
+    -1 + level 1, the dex 12 ladder adds nothing, the distance (1)
+    adds +2, the small target -1, the dagger's table hit bonus +2
+    (omon_adj's +3), the not-meant-to-be-thrown penalty -2 (C 2244),
+    the P_BASIC skill 0 (the C fresh-hero state, _basic_skill).  The
+    target sleeps (its +2 is the omon_adj term above) and a hit does
+    not wake it (apply_damage does not), so the monster phase draws
+    nothing.
+
+    The landing is the target's own square: bhit stops the missile
+    THERE (the plan's "beyond it" wording is the drift; the C and the
+    walker both say the target's square)."""
+    w = make_world(
+        map=make_map(walls=((10, 4),)),
+        monsters=(make_monster(pos=(7, 4), mdata=MONS[PM_GOBLIN], sleeping=5),),
+    )
+    _basic_skill(w.hero, Skill.P_DAGGER)
+    dagger = equip(w, w.hero, _item(ObjType.DAGGER))
+    ev = dothrow(w, "player", dagger.id, 1, 0, 0, SeqRng(1, 3))
+    dmg = [e for e in ev if isinstance(e, DamageEvent)]
+    assert len(dmg) == 1
+    assert dmg[0] == DamageEvent(
+        target="goblin_0",
+        amount=3,
+        damage_type=DamageType.MELEE,
+        source="player",
+    )
+    assert "The dagger hits the Goblin for 3 damage." in _texts(ev)
+    assert dagger.pos == (7, 4)  # the missile stops on the target
+    assert_item_locations(w)
+
+
+def test_the_hit_applies_through_the_choke_point():
+    """The step wiring: the producer emits, rules.process_events applies
+    (the uhitm / mhitu pattern) -- the goblin's hp is what the table
+    said, and the final list carries the applied DamageEvent (the
+    choke point re-emits it; one, not two).  The sleeping target takes
+    the hit and stays asleep, so the monster phase draws nothing (the
+    empty tail of the SeqRng is the tripwire)."""
+    w = make_world(
+        map=make_map(walls=((10, 4),)),
+        monsters=(make_monster(pos=(7, 4), mdata=MONS[PM_GOBLIN], sleeping=5),),
+    )
+    goblin = w.actors["goblin_0"]
+    _basic_skill(w.hero, Skill.P_DAGGER)
+    dagger = equip(w, w.hero, _item(ObjType.DAGGER))
+    ev = step(w, ThrowCommand(dagger.id, 1, 0, 0), SeqRng(1, 3))
+    assert goblin.hp == 8 - 3
+    assert "The dagger hits the Goblin for 3 damage." in _texts(ev)
+    applied = [e for e in ev if isinstance(e, DamageEvent)]
+    assert len(applied) == 1 and applied[0].amount == 3
+    assert_item_locations(w)
+
+
+def test_a_miss_lands_on_the_target_and_wakes_it():
+    """PLAN-THROW.md phase B item 5, the miss half: "The dagger misses
+    the Goblin." (C's tmiss shape), the 1/3 wake as a StatusEvent
+    intent (C: `!rn2(3)` -> wakeup) and the landing on the target's
+    square.  The sleeping target also takes omon_adj's +2, which is
+    why the to-hit is 4 here and the die 20 still misses."""
+    w = make_world(
+        map=make_map(walls=((10, 4),)),
+        monsters=(make_monster(mdata=MONS[PM_GOBLIN], sleeping=5),),
+    )
+    _basic_skill(w.hero, Skill.P_DAGGER)
+    dagger = equip(w, w.hero, _item(ObjType.DAGGER))
+    ev = dothrow(w, "player", dagger.id, 1, 0, 0, SeqRng(20, 0))
+    assert "The dagger misses the Goblin." in _texts(ev)
+    wake = [e for e in ev if isinstance(e, StatusEvent) and e.effect == "wake"]
+    assert wake == [StatusEvent(target="goblin_0", effect="wake", duration=0)]
+    assert dagger.pos == (8, 4)  # the missile stops on the target
+    assert_item_locations(w)
+
+
+def test_the_wake_clears_the_sleep():
+    """The choke point half of the miss: the "wake" StatusEvent clears
+    the sleep counter (C's wakeup; the anger / mavenge bookkeeping is
+    the named skip)."""
+    w = make_world(
+        map=make_map(walls=((10, 4),)),
+        monsters=(make_monster(mdata=MONS[PM_GOBLIN], sleeping=5),),
+    )
+    goblin = w.actors["goblin_0"]
+    _basic_skill(w.hero, Skill.P_DAGGER)
+    dagger = equip(w, w.hero, _item(ObjType.DAGGER))
+    # the wake leaves the goblin awake for the monster phase: the chase
+    # choice is the third draw (SeqRng.choice returns the preset, so it
+    # must be the option tuple itself)
+    step(w, ThrowCommand(dagger.id, 1, 0, 0), SeqRng(20, 0, (-1, -1)))
+    assert goblin.sleeping == 0
+    assert_item_locations(w)
+
+
+def test_throwing_the_wielded_weapon_empties_the_hand():
+    """PLAN-THROW.md phase B item 5: throwing the wielded weapon clears
+    the W_WEP slot (setuwep, the only writer) -- the hand is empty,
+    the item is on the floor, and the message has no "(wielded)" tail
+    (the slot is cleared before the line is built)."""
+    w = make_world(map=make_map(walls=((10, 4),)))
+    hero = w.hero
+    dagger = equip(w, hero, _item(ObjType.DAGGER), wield=True)
+    ev = dothrow(w, "player", dagger.id, 1, 0, 0, SeqRng())
+    assert which_armor(w, hero, W_WEP) is None
+    assert dagger.pos == (9, 4)
+    assert "You throw the dagger." in _texts(ev)
+    assert_item_locations(w)
+
+
+def test_a_wall_adjacent_stops_at_the_own_square():
+    """PLAN-THROW.md phase B item 5: a wall one square away backs the
+    missile off onto the thrower's own square (the C asymmetry: a wall
+    stops IN FRONT, a sink / water wall stops ON)."""
+    w = make_world(map=make_map(walls=((7, 4),)))
+    dagger = equip(w, w.hero, _item(ObjType.DAGGER))
+    dothrow(w, "player", dagger.id, 1, 0, 0, SeqRng())
+    assert dagger.pos == (6, 4)  # backed off one square: the own square
+    assert_item_locations(w)
+
+
+def test_the_refusals_run_in_c_order_and_leave_the_pack_undisturbed():
+    """PLAN-THROW.md phase B item 2: the refusals in C's order --
+    canletgo (the worn item, the welded wielded weapon), "It's too
+    heavy" (the boulder without throws_rocks -- the human row has no
+    M2_ROCKTHROW), "You cannot throw an object at yourself."  A
+    refusal spends no split: the item stays in the pack."""
+    w = make_world(map=make_map(walls=((10, 4),)))
+    hero = w.hero
+    cloak = equip(w, hero, _item(ObjType.LEATHER_CLOAK))
+    cloak.owornmask = W_ARMC  # worn: canletgo's first arm
+    assert _texts(dothrow(w, "player", cloak.id, 1, 0, 0, SeqRng())) == [
+        "You cannot throw something you are wearing."
+    ]
+    dagger = _item(ObjType.DAGGER)
+    dagger.cursed = True  # a cursed weapon welds on a wield
+    equip(w, hero, dagger, wield=True)
+    assert _texts(dothrow(w, "player", dagger.id, 1, 0, 0, SeqRng())) == [
+        "You cannot throw something welded to your hand."
+    ]
+    boulder = equip(w, hero, _item(ObjType.BOULDER))
+    assert _texts(dothrow(w, "player", boulder.id, 1, 0, 0, SeqRng())) == [
+        "It's too heavy."
+    ]
+    # the too-heavy check sits BEFORE the self check, as in C (127 < 133)
+    assert _texts(dothrow(w, "player", boulder.id, 0, 0, 0, SeqRng())) == [
+        "It's too heavy."
+    ]
+    rock = equip(w, hero, _item(ObjType.ROCK))
+    assert _texts(dothrow(w, "player", rock.id, 0, 0, 0, SeqRng())) == [
+        "You cannot throw an object at yourself."
+    ]
+    # a stale id is the core's own line (the console resolves letters)
+    assert _texts(dothrow(w, "player", "nope", 1, 0, 0, SeqRng())) == [
+        "You don't have that."
+    ]
+    # nothing moved: every refusal left the pack whole
+    assert cloak.carrier == "player" and dagger.carrier == "player"
+    assert boulder.carrier == "player" and rock.carrier == "player"
+    assert cloak.pos is None and dagger.pos is None
+    assert_item_locations(w)
+
+
+def test_a_stack_splits_and_one_flies():
+    """PLAN-THROW.md phase B exit / §6 the split exit: one off the stack
+    flies (the free split child); the parent keeps the rest -- and its
+    letter and its slot -- in the pack."""
+    w = make_world(map=make_map(walls=((10, 4),)))
+    hero = w.hero
+    stack = equip(w, hero, _item(ObjType.DAGGER, quan=5))
+    stack.invlet = "a"
+    dothrow(w, "player", stack.id, 1, 0, 0, SeqRng())
+    assert stack.quan == 4 and stack.invlet == "a" and stack.carrier == "player"
+    floor = w.items_at((9, 4))
+    assert len(floor) == 1
+    assert floor[0] is not stack and floor[0].quan == 1
+    assert_item_locations(w)
+
+
+def test_the_landing_merges_into_a_floor_pile():
+    """PLAN-THROW.md phase B exit / §6 the merge exit: a floor pile at
+    the landing square absorbs the missile (stackobj's second caller
+    after dropz keeps the just-placed object; the pile's id goes)."""
+    w = make_world(map=make_map(walls=((10, 4),)))
+    pile = _item(ObjType.DAGGER)
+    pile.pos = (9, 4)
+    w.items[pile.id] = pile
+    dagger = equip(w, w.hero, _item(ObjType.DAGGER))
+    dothrow(w, "player", dagger.id, 1, 0, 0, SeqRng())
+    assert w.items.get(pile.id) is None  # the pile was absorbed
+    assert dagger.quan == 2 and dagger.pos == (9, 4) and dagger.carrier is None
+    assert_item_locations(w)
+
+
+def test_the_by_hand_arrow_halves_the_range_and_says_so():
+    """PLAN-THROW.md phase D's preview line (C 1643-1649): ammo without
+    its launcher halves the range and announces it.  urange 12/2 = 6,
+    the arrow's 1 unit of weight costs nothing, the halving leaves 3 --
+    so the arrow lands at (9, 4), not (11, 4)."""
+    w = make_world(map=make_map(walls=((10, 4),)))
+    arrow = equip(w, w.hero, _item(ObjType.ARROW))
+    ev = dothrow(w, "player", arrow.id, 1, 0, 0, SeqRng())
+    assert (
+        "You aren't wielding a bow, so you throw your arrow by hand."
+        in _texts(ev)
+    )
+    assert arrow.pos == (9, 4)
+    assert_item_locations(w)
+
+
+def test_the_dz_landings_are_the_throwers_own_square():
+    """The phase B minimal dz landings (the module docstring): the
+    missile lands on the thrower's own square with C's own line, no
+    draw, no damage -- until phase E's toss_up / hitfloor replace
+    them."""
+    w = make_world()
+    hero = w.hero
+    dagger = equip(w, hero, _item(ObjType.DAGGER))
+    down = dothrow(w, "player", dagger.id, 0, 0, 1, SeqRng())
+    assert "The dagger hits the floor." in _texts(down)
+    assert dagger.pos == (6, 4) and dagger.carrier is None
+    rock = equip(w, hero, _item(ObjType.ROCK))
+    up = dothrow(w, "player", rock.id, 0, 0, -1, SeqRng())
+    assert (
+        "The rock hits the ceiling, then falls back on top of your head."
+        in _texts(up)
+    )
+    assert rock.pos == (6, 4) and rock.carrier is None
+    assert_item_locations(w)
+
+
+def test_omon_adj_reads_the_target_and_the_object():
+    """C: omon_adj (dothrow.c 1968-2003) -- the size, the sleep, the
+    immobilization (with the 1/10 un-freeze under the noticing guards)
+    and the object's own to-hit, in (bonus, events)."""
+    w = make_world()
+    goblin = make_monster(mdata=MONS[PM_GOBLIN])
+    w.actors[goblin.id] = goblin
+    dagger = _item(ObjType.DAGGER)
+    ball = _item(ObjType.HEAVY_IRON_BALL)
+    boulder = _item(ObjType.BOULDER)
+    # size -1 (small vs MEDIUM) + the dagger's table hit bonus +2
+    assert omon_adj(w, goblin, dagger, False, SeqRng()) == (1, [])
+    # a sleeping target is +2 more
+    goblin.sleeping = 5
+    assert omon_adj(w, goblin, dagger, False, SeqRng()) == (3, [])
+    goblin.sleeping = 0
+    # an immobilized target is +4; a noticing thrower draws the 1/10
+    # un-freeze -- the preset 1 misses it (the counter stays, no event)
+    goblin.stuck = 5
+    assert omon_adj(w, goblin, dagger, True, SeqRng(1)) == (5, [])
+    # ...and the preset 0 rides the StatusEvent (the choke point
+    # clears the counter, as in the wake)
+    adj, ev = omon_adj(w, goblin, dagger, True, SeqRng(0))
+    assert adj == 5
+    assert ev == [StatusEvent(target="goblin_0", effect="unstick", duration=0)]
+    goblin.stuck = 0
+    # the object arms: the ball +2 (C: obj != uball -- no ball in the
+    # port), the boulder +6, neither reading hitval
+    assert omon_adj(w, goblin, ball, False, SeqRng())[0] == -1 + 2
+    assert omon_adj(w, goblin, boulder, False, SeqRng())[0] == -1 + 6
+
+
+def test_throw_ok_ranks_the_ladder():
+    """C: throw_ok (dothrow.c 316-348) -- the getobj filter as a pure
+    verdict.  The port's arms, in C's order: the welded downplay (the
+    bknown half is the belief bookkeeping, out), the throw-and-return
+    suggest (the boomerang; the wielded aklys -- the Mjollnir arm is
+    out), the single wielded weapon downplay, coins / weapons / gems
+    (while slinging) / rock-thrower boulders suggest, everything else
+    downplay.  The human hero is not a rock-thrower, so its boulder
+    downplays."""
+    w = make_world()
+    hero = w.hero
+    wielded = equip(w, hero, _item(ObjType.DAGGER), wield=True)
+    assert throw_ok(w, hero, wielded) == "downplay"
+    spare = equip(w, hero, _item(ObjType.DAGGER))
+    assert throw_ok(w, hero, spare) == "suggest"  # a weapon, not slinging
+    coin = Item(
+        id="coin_0",
+        otype=0,
+        name="gold piece",
+        oclass=int(ObjClass.COIN),
+        quan=50,
+    )
+    equip(w, hero, coin)
+    assert throw_ok(w, hero, coin) == "suggest"
+    boulder = equip(w, hero, _item(ObjType.BOULDER))
+    assert throw_ok(w, hero, boulder) == "downplay"  # no M2_ROCKTHROW
+
+
+def test_ok_to_throw_reads_the_heros_type():
+    """C: ok_to_throw (dothrow.c 296-313) -- the hero is a human
+    (MONS[PM_HUMAN], phase 0), so neither flag arm fires: the function
+    reads the row and answers None.  The check_capacity refusal is the
+    named skip (§5.14) -- it cannot fire until PLAN-INVENT D."""
+    w = make_world()
+    assert ok_to_throw(w.hero) is None
+    # the arms exist: any nohands row in the table refuses (the flag is
+    # read off the row, as C reads gy.youmonst.data); a notake row
+    # would refuse first (C's order)
+    barehanded = next(
+        row for row in MONS if row is not None and nohands(row) and not notake(row)
+    )
+    assert (
+        ok_to_throw(make_hero(mdata=barehanded))
+        == "You cannot throw or shoot without hands."
+    )

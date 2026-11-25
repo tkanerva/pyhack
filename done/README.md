@@ -11,7 +11,8 @@ over 103 files, `flake8` clean.  (After the ring + erosion test suites
 below: **1412 tests**, mypy over 105.  After the "genesis residue"
 session: **1463 tests**, mypy over 106.  After the drop / wield wave:
 **1523 tests**, mypy over 110.  After PLAN-THROW phases 0 and A:
-**1555 tests**, mypy over 113.)
+**1555 tests**, mypy over 113.  After PLAN-THROW phase B:
+**1570 tests**, mypy over 114.)
 
 | plan | landed as | tests |
 |---|---|---|
@@ -44,7 +45,7 @@ occupation port).
 | **PLAN-HUNGER.md** | the eat.c core is in (`core/hunger.py`: ticker, `uhs` machine, faint, choke, the multi-turn meal via `core/occupation.py`) | the `ATEMP` base/temp ability split (WEAK's −1 STR), the **encumbrance** decrement in `gethungry` + the "concentration falters" cast gate, tins, corpses / eggs, polyself nutrition, potion / fountain nutrition, the purple-worm swallow |
 | **PLAN-RING.md** | phases 1, 2, 3 (regen + teleport) and 5 landed; discovery is real; phase 6's spec is in the tree as `tests/test_rings.py` (26 tests) | the active effects (levitation, stealth, invisibility / see-invisible, warning, the hunger drain, polymorph, conflict, accuracy / damage), ring **generation** in `mksobj`, the `ring_name` UI wiring |
 | **PLAN-PICKUP.md** | only the 38-line `pickobj` subset (`core/pickup.py`: the top item on the tile, merging into the pack) | `pickup(ONE\|ALL)` + `g`/`,`, `lift_object` / `carry_count` / `encumber_msg`, the containers (`container_at`, `in_container`, `out_container`, `use_container`, `doloot`), `look_here` + the `:` command, autopickup, the menu selection (needs INVENT G), the hazard list as documented skips |
-| **PLAN-THROW.md** | **phases 0 and A landed** (`core/bhit.py`, the reduced `bhit`; `weapon.throwing_weapon`; `invent.mshot_xname`; `hero.mdata = MONS[PM_HUMAN]`; the `owt` stamp in `worldgen`; `conftest.equip`; the `weapon_check` constants renumbered to C's values) | phases B–H: no `core/throw.py`, no `core/mthrowu.py`; the open rest of its §7 needs table is PLAN-INVENT C/D/E (naming, weight, gold) |
+| **PLAN-THROW.md** | **phases 0, A and B landed** (`core/bhit.py`, the reduced `bhit`; `core/throw.py`, the hero's `t` — the single-shot path of `dothrow.c`, the `ThrowCommand` + the `t` → `#talk` keymap commit; `weapon.throwing_weapon`; `invent.mshot_xname`; `hero.mdata = MONS[PM_HUMAN]`; the `owt` stamp in `worldgen`; `conftest.equip`; the `weapon_check` constants renumbered to C's values; the `wake` / `unstick` status effects in `rules`) | phases C–H: no `core/mthrowu.py`, the volley / `f` + quiver, up-down, breakage, monsters that throw, spit / gold / tether; the open rest of its §7 needs table is PLAN-INVENT C/D/E (naming, weight, gold) |
 | **PLAN-BREATH.md** | **not started** | `core/zap.py` has the reduced `zap`, not `dobuzz` / `zap_hit` / `zhitm` / `zap_over_floor`; `mhitu` has no `AT_BREA` case |
 | **PLAN-SPLEV.md** | **not started** | no `core/des.py`, `core/selection.py`, `core/mapfrag.py`, `core/splev.py`; no `dat/*.lua` level program ported |
 
@@ -66,12 +67,15 @@ occupation port).
    monster groups (PLAN-MAKEMON F), the rust / rot / corrode erosion
    predicates (PLAN-MKOBJ), the muse.c item pickers.
 3. **PLAN-THROW** (`dothrow.c` + `mthrowu.c` + `bhit`) — first in the
-   queue, and **its phases 0 and A have landed** (`core/bhit.py` is the
-   flight walker; the helper set — `weapon.throwing_weapon`,
+   queue, and **its phases 0, A and B have landed** (`core/bhit.py` is
+   the flight walker; `core/throw.py` is the hero's `t` — the
+   single-shot path of `dothrow.c`, with the keymap commit of §3.8 —
+   and the helper set — `weapon.throwing_weapon`,
    `invent.mshot_xname`, `hero.mdata = MONS[PM_HUMAN]`, the `owt` stamp,
-   `conftest.equip` — is in and tested).  What is left is the two
-   command modules: phase B (`core/throw.py`, the hero's `t`), then
-   C–H.  The open rest of its needs table is PLAN-INVENT C/D/E.
+   `conftest.equip` — is in and tested).  What is left is phases
+   C–H (the volley, `f` + quiver, up-down, breakage,
+   `core/mthrowu.py`, spit / gold / tether).  The open rest of its
+   needs table is PLAN-INVENT C/D/E.
 4. **Wave 6: the pack** (PLAN-INVENT B's last item → C→E, then
    PLAN-PICKUP — PLAN-DROP, the pack's floor / hand half, landed with
    the drop / wield wave). Encumbrance (D) is what PLAN-HUNGER's

@@ -1,24 +1,32 @@
 # Plan: Wave 7 — throwing and shooting (`dothrow.c` + `mthrowu.c`)
 
-**Status: phases ✅ 0 and ✅ A landed; B–H open.**  Phase 0 (the
-substrate audit and its helpers) and phase A (`core/bhit.py`, the
-flight walker) are in the tree and tested — `tests/test_bhit.py` (20
-cases), `tests/test_throw.py`, plus the cases in `test_weapon.py` /
-`test_invent.py` / `test_worldgen.py`.  Everything else in here was
+**Status: phases ✅ 0, ✅ A and ✅ B landed; C–H open.**  Phase 0 (the
+substrate audit and its helpers), phase A (`core/bhit.py`, the flight
+walker) and phase B (`core/throw.py`, the hero's `t`) are in the tree
+and tested — `tests/test_bhit.py` (20 cases), `tests/test_throw.py`
+(substrate + the phase B section), plus the cases in `test_weapon.py`
+/ `test_invent.py` / `test_worldgen.py`.  The hero can now throw
+(single-shot, straight ahead; the keymap commit of §3.8 landed with
+it: `t` is C's throw key, talk is `#talk`); the volley (C), the
+`f` / quiver half (D), up-down (E), breakage (F), monsters that throw
+(G) and spit / gold / tether (H) are not in the tree yet, and no
+monster can throw anything at the hero.  Everything in C–H was
 proposed, and the audit that gated it has been re-run against the code:
 its seven stale claims are corrected below (§2, §3.10, §4 phase 0, §6,
-§7).  Its external prerequisites have all landed (the drop / wield
+§7), and phase B's landing corrected one more (item 5's "beyond it",
+below).  Its external prerequisites have all landed (the drop / wield
 wave: PLAN-DROP C/D, the weapon slots `setuwep` / `W_WEP` / `welded`,
 `setuqwep` / `W_QUIVER` / `doquiver_core`; the "genesis residue"
 session: `splitobj` / the merge rules, the monster ammo kits).  The
 open rest of the §7 needs table is PLAN-INVENT C/D/E (naming, weight,
-gold).  The hero cannot throw anything yet and no monster can throw
-anything at the hero. `INDEX.md` rows:
+gold), plus §5.14's `check_capacity` skip. `INDEX.md` rows:
 `src/dothrow.c` 2,793 lines / 27k tokens / 39 functions / pyhack state
-`none` (0%); `src/mthrowu.c` 1,561 lines / 15k tokens / 28 functions /
-state `none` (0%) — the shared walker they call is landed, neither
-file is.  Baseline when phase 0 landed: 1555 tests green, mypy clean
-over 113 files.
+`partial` (the phase B single-shot path — 9 of the 39 functions,
+`core/throw.py`; the rest are named per §1.1); `src/mthrowu.c`
+1,561 lines / 15k tokens / 28 functions / state `none` (0%) — the
+shared walker and the hero's file are in, the monster's file is not.
+Baseline when phase B landed: 1570 tests green, mypy clean over
+114 files.
 
 **Goal:** the two halves of one mechanic. **The hero** throws (`t`) and
 shoots a launcher (`f`): a stack splits, a volley leaves the pack, the
@@ -495,46 +503,82 @@ maps, and `rules.find_target_in_line` still passes its tests untouched
 (it is in `core/rules.py`, not `zap.py`; migrating the beams onto
 `bhit` is phase I, and optional).
 
-### Phase B — the hero throws, once, straight ahead (~1.5 sessions)
+### Phase B — the hero throws, once, straight ahead (~1.5 sessions) — ✅ landed
 
-1. `throw.dothrow` / `ok_to_throw` / `throw_ok` / `throw_obj` (the
-   single-shot path: `shotlimit` parsed, the multishot count fixed at
-   1), `throwit` (`dz == 0`), `throwit_mon_hit`, `thitmonst` (the
-   weapon / ammo / `HEAVY_IRON_BALL` / `BOULDER` branches),
-   `tmiss`, `omon_adj`, `breaktest`-less landing (`place_object`).
-   **`thitmonst` has no `hmon` to call**: `core/uhitm.py` has the
+1. ✅ `throw.dothrow` / `ok_to_throw` / `throw_ok` / `throw_obj` (the
+   single-shot path: `shotlimit` received as a value (decision 12 /
+   §5.15), the multishot count fixed at 1), `throwit` (`dz == 0`,
+   plus the minimal `dz != 0` landings — the item on the thrower's own
+   square with C's own line, no draw, no damage — until phase E's
+   `toss_up` / `hitfloor` replace them), `throwit_mon_hit`,
+   `thitmonst` (the weapon / ammo / `HEAVY_IRON_BALL` / `BOULDER`
+   branches; the egg / pie / venom / potion / befriend arms take C's
+   final else until phases E/F), `tmiss`, `omon_adj`, `breaktest`-less
+   landing (`flooreffects` → `place_object` → `stackobj` —
+   `stackobj`'s second caller after `dropz`).  **`thitmonst` has no
+   `hmon` to call**: `core/uhitm.py` has the
    C-port producer (`uhitm`, which emits `DamageEvent`s;
    `uhitm._weapon_attack` is the table-driven half) and `hmon_hitmon`
    only as a raising STUB.  So `thitmonst` **emits** its
    `DamageEvent` / `MessageEvent`s (the `uhitm` / `mhitu` producer
    pattern) and `step` runs them through `rules.process_events` —
-   never "call hmon".
-2. The refusals in C order: `notake` / `nohands` (skip — the hero is a
-   human), `canletgo`, the welded weapon, "It's too heavy" (boulder
-   without `throws_rocks`), "You cannot throw an object at yourself.",
-   `welded`/`weldmsg`, `dry_a_towel`.  **`ok_to_throw`'s
+   never "call hmon".  The phase-0 needs list and the named skips
+   (each with its C span) are in `core/throw.py`'s docstring.
+2. ✅ The refusals in C order: `notake` / `nohands` (the hero is a
+   human, so neither arm fires — the row is read anyway), `canletgo`
+   (the drop wave's gate — it already carries the welded refusal, C's
+   `welded` / `weldmsg` arm), "It's too heavy" (boulder without
+   `throws_rocks`), "You cannot throw an object at yourself.",
+   `dry_a_towel`.  The welded check lives in `canletgo` (before
+   too-heavy / self); C's own `welded` arm (150-154) sits later in
+   C's order — the observable order (worn / welded / loadstone →
+   too-heavy → self) is what the test pins.  **`ok_to_throw`'s
    `check_capacity()` is a NAMED skip** (§5.14): the encumbrance
    machinery (`near_capacity` / `calc_capacity` / `weight_cap`) is
    PLAN-INVENT D's and does not exist, so the "you are carrying too
    much to throw" refusal cannot fire yet — the C call site gets a
    comment and its C span, in the same style as `drop.py`'s
    divergences, and PLAN-INVENT D deletes the note.
-3. `ThrowCommand` + the console: `t<letter>` then the direction prompt
-   (`u`/`d` accepted for `dz`), the case-sensitive keymap change of
-   §3.8 **and the `t` → `#talk` move** (talk's lone `t` is the second
-   binding on that key), `main.py` help text, `README.md`.
-4. `step` wiring: one new branch in the hero phase.
-5. Tests: throw the demo dagger east → the dagger is on the floor at
-   the wall, out of the pack, `world.turn` +1, "You throw the dagger.";
-   throw at a goblin 3 tiles away with a `SeqRng`-forced hit → a
-   `DamageEvent` of the table's `wsdam` (±`spe`); the same with a miss →
-   "The dagger misses the Goblin." and the dagger lands beyond it;
-   throwing the wielded sword empties the hands (`W_WEP` clear);
-   throwing with a wall adjacent stops at the wall.
+3. ✅ `ThrowCommand(item_id, dx, dy, dz)` + the console: `t<letter>`
+   then the direction prompt (`u`/`d` accepted for `dz`; `>` / `<`
+   stay the stairs; an unknown answer is the east default), a bare
+   `t` asks which item first (C's getobj half), a cancelled prompt is
+   a wait (C: ECMD_CANCEL), the case-sensitive keymap change of §3.8
+   **and the `t` → `#talk` move** (talk's lone `t` is the second
+   binding on that key), `main.py` help text, `README.md` — both
+   bindings pinned in the keymap table test.
+4. ✅ `step` wiring: one new branch in the hero phase (through
+   `process_events`, the uhitm / mhitu shape), plus the two status
+   effects the hit resolution rides on (`rules._apply_status_event`:
+   `"wake"` for tmiss's wake, `"unstick"` for omon_adj's 1/10
+   un-freeze).
+5. ✅ Tests: throw the demo dagger east → the dagger is on the floor at
+   the wall, out of the pack, `world.turn` +1, "You throw the dagger.",
+   draw-free (an empty `SeqRng` is the tripwire); a `SeqRng`-forced hit
+   at a goblin 1 tile away → a `DamageEvent` of the table's `wsdam`
+   (±`spe`); the same with a miss → "The dagger misses the Goblin." and
+   the dagger lands **on the target's square** (*corrected: the plan
+   said "beyond it" — it does not; C's `bhit` stops the missile ON the
+   monster's square and the landing uses `gb.bhitpos`, the C and the
+   walker both say the target's square*).  The to-hit arithmetic the
+   test spells out carries the two terms this plan's own numbers
+   forgot: C 2244's -2 for a not-meant-to-be-thrown weapon (a dagger
+   is not in `throwing_weapon`'s set), and the `Skills()` default of
+   P_ISRESTRICTED, whose `weapon_hit_bonus` is -4 — the test sets the
+   hero's weapon skill to P_BASIC (the C fresh-hero state, C's u_init
+   starts the role's weapon there) so the arithmetic is C's; throwing
+   the wielded weapon empties the hands (`W_WEP` clear, no
+   "(wielded)" tail); throwing with a wall adjacent stops at the wall
+   (the own square); the refusals in C's order (too-heavy before self,
+   C 127 < 133); the split / merge landing exits (the §6 two); the
+   by-hand arrow (halved range + the C line); the `dz` landings; the
+   `omon_adj` arms; the `throw_ok` ladder; `ok_to_throw` reading the
+   hero's row.
 
-**Exit:** `t` is playable end to end, the item leaves the pack and
+**Exit:** ✅ `t` is playable end to end, the item leaves the pack and
 comes back onto the floor, and no test in the suite holds a stale item
-id across a throw (§6.5).
+id across a throw (§6.5 — the split / merge tests look the floor up
+by position).
 
 ### Phase C — stacks and the volley (~1.5 sessions)
 
@@ -909,10 +953,12 @@ deferred function in §5 and a test naming the wave that owns it.
 ## 8. Definition of done
 
 - [x] `core/bhit.py` exists with the C spans in its docstring and the
-      deferrals named (phase A ✅); `core/throw.py` / `core/mthrowu.py`
-      are phases B / G's
-- [ ] `t<letter>` + direction throws; `f` fires from the quiver; the
-      console keymap is case-sensitive and has a table test
+      deferrals named (phase A ✅); `core/throw.py` exists with the
+      phase-0 needs list and the named skips (phase B ✅);
+      `core/mthrowu.py` is phase G's
+- [ ] `t<letter>` + direction throws (✅ phase B — the keymap is
+      case-sensitive and its table test pins the `t` / `#talk` move);
+      `f` fires from the quiver (phase D)
 - [ ] a stack splits, one object flies, it lands / merges / is
       destroyed — all three exits tested
 - [ ] `multishot` is one turn for N missiles, with the role / skill /

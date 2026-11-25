@@ -5,6 +5,92 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 7a (PLAN-THROW phase B): the hero throws, once, straight ahead
+
+**Why:** phases 0 and A put the substrate in (the walker, the
+helpers, the hero's type, the `owt` stamp); phase B is the spine the
+rest of the wave builds on — the single-shot path of `dothrow.c`, the
+`ThrowCommand`, and the keymap commit the plan names (§3.8): `t`
+becomes C's own throw key, and talk moves to `#talk` (the `#pray` /
+`#offer` shape) in the same commit, with `README.md`, `main.py` and
+the keymap table test moving with it.
+
+**What landed:**
+
+1. **`core/throw.py` (PLAN-THROW phase B) — the single-shot path of
+   `src/dothrow.c`.**  `dothrow` (351-376) → `ok_to_throw` (296-313,
+   the notake / nohands refusals; `check_capacity` a NAMED skip,
+   §5.14) → `throw_ok` (316-348, the getobj filter as a pure verdict:
+   "suggest" / "downplay" — the console's letter entry never needs it,
+   C's getobj menu will) → `throw_obj` (86-293, the single-shot
+   half: the refusals in C's order — canletgo (the drop wave's gate,
+   which already carries the welded refusal), "It's too heavy" (the
+   boulder without `throws_rocks`), "You cannot throw an object at
+   yourself.", the wet towel — the multishot block (171-260) is
+   phase C's, the count is fixed at 1; the slot clear runs in C's
+   order, in-pack, before the line and the `freeinv`, and only on the
+   unsplit item — the split child's `owornmask` is already 0) →
+   `throwit` (1510-1905, the `dz == 0` flight: the range from
+   strength and weight, `bhit`, the monster hand-off, the landing —
+   `flooreffects` → `place_object` → `stackobj`, the drop chain's
+   shape, `stackobj`'s second caller) plus the minimal `dz != 0`
+   landings (the item lands on the thrower's own square with C's own
+   line, no draw, no damage, until phase E's `toss_up` / `hitfloor`
+   replace them) → `throwit_mon_hit` (1482-1507) → `thitmonst`
+   (2066-2362, the weapon / ammo / `HEAVY_IRON_BALL` / `BOULDER`
+   branches — the egg / pie / venom / potion arms are phases E/F's
+   and take C's final else until then) → `tmiss` (2006-2023, the miss
+   line + the 1/3 wake) → `omon_adj` (1968-2003, the size / sleep /
+   immobilized / object arms, the 1/10 un-freeze under C's guards).
+   **`thitmonst` has no `hmon` to call** (`core.uhitm` has the
+   C-port producer, `hmon_hitmon` only as a raising stub), so it
+   EMITS its `DamageEvent` / `MessageEvent` intents and `step` runs
+   them through `rules.process_events` — the uhitm / mhitu producer
+   pattern, never a direct hp write.  The phase-0 needs list and the
+   named skips (each with its C span) are in the module docstring.
+2. **`ThrowCommand(item_id, dx, dy, dz)`** + one `step` branch (the
+   hero phase, through `process_events`).  The third axis is a raw
+   delta triple, as C's `u.dx/u.dy/u.dz` (decision 7: `Direction`
+   is 8-way with no up/down).  The console: `t<letter>` then the
+   direction prompt (`u` / `d` for the third axis; `>` / `<` stay the
+   stairs; an unknown answer is the east default), a bare `t` asks
+   which item first (the getobj half), and a cancelled prompt is a
+   wait (C: ECMD_CANCEL).  The `t` → `#talk` move of §3.8 landed in
+   the same commit (`ui/console.py`, `main.py`'s help, `README.md`,
+   the keymap table test — both bindings pinned there).
+3. **The two status effects** the hit resolution rides on:
+   `rules._apply_status_event` gains `"wake"` (tmiss's wake: the sleep
+   counter clears; C's anger / mavenge bookkeeping is a named skip)
+   and `"unstick"` (omon_adj's 1/10 un-freeze: the stuck counter
+   clears).
+4. **Tests:** the phase B section of `tests/test_throw.py` — the demo
+   dagger east to the wall (out of the pack, `world.turn` +1,
+   "You throw the dagger.", draw-free, an empty `SeqRng` is the
+   tripwire), the SeqRng-forced hit (the table's `wsdam` as a
+   `DamageEvent`, the to-hit arithmetic spelled out in the docstring,
+   including the two terms the plan's own numbers forgot: C 2244's
+   -2 for a not-meant-to-be-thrown weapon and the `Skills()` default's
+   -4, which is why the tests set the hero's weapon skill to
+   P_BASIC, the C fresh-hero state), the hit applied through the
+   choke point, the miss ("The dagger misses the Goblin.", the
+   landing on the target's square — the plan's "beyond it" wording
+   was the drift; bhit stops the missile THERE — and the 1/3 wake as
+   a `StatusEvent` intent and its choke-point apply), throwing the
+   wielded weapon (the hand empty, no "(wielded)" tail), the wall
+   adjacent (the own square), the refusals in C's order (too-heavy
+   before self, as in C 127 < 133), the split / merge landing exits,
+   the by-hand arrow (halved range + the C line), the `dz` landings,
+   the `omon_adj` arms (including the un-freeze under the noticing
+   guards), the `throw_ok` ladder and `ok_to_throw` reading the hero's
+   row.  **1555 → 1570 tests green**, mypy clean over 114 files,
+   flake8 / black clean on the touched files.
+
+**Not done:** phases C–H — the volley / `f` + quiver, up-down
+(toss_up / hitfloor), breakage, monsters that throw (`mthrowu.c`),
+spit + gold + tether.  The `f` key is still unbound; `ok_to_throw`'s
+`check_capacity()` stays a named skip until PLAN-INVENT D; the four
+unported `bhit` call types stay unported until the beam work.
+
 ## The throw substrate: one walker, and the hero is a monster
 
 **Why:** the queue moved to PLAN-THROW (the previous HANDOFF's item

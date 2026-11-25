@@ -30,6 +30,7 @@ from core.commands import (
     TakeOffAllCommand,
     TakeOffCommand,
     TalkCommand,
+    ThrowCommand,
     TwoWeaponCommand,
     WaitCommand,
     WearCommand,
@@ -79,6 +80,32 @@ LIST_KEYS = 'i)["=(*$'
 def _ask_direction() -> Direction:
     key = input("Direction (n/s/e/w/ne/nw/se/sw): ").strip().lower()
     return DIRECTIONS.get(key, Direction.E)
+
+
+# The throw direction prompt (C: getdir for 't' plus the third axis --
+# u.dz < 0 up at the ceiling, u.dz > 0 down at your feet; the 8-way
+# horizontal plus u / d.  > / < stay the stairs, C's own keys)
+THROW_DIRECTIONS = {
+    "n": (0, -1, 0),
+    "s": (0, 1, 0),
+    "e": (1, 0, 0),
+    "w": (-1, 0, 0),
+    "ne": (1, -1, 0),
+    "nw": (-1, -1, 0),
+    "se": (1, 1, 0),
+    "sw": (-1, 1, 0),
+    "u": (0, 0, -1),  # C: u.dz < 0 -- the ceiling
+    "d": (0, 0, 1),  # C: u.dz > 0 -- the floor at your feet
+}
+
+
+def _ask_throw_direction() -> Tuple[int, int, int]:
+    """The throw's direction (C: u.dx / u.dy / u.dz, PLAN-THROW.md
+    §3.7): the 8-way horizontal plus `u` / `d` for the third axis.
+    An empty or unknown answer defaults to east, as _ask_direction
+    does."""
+    key = input("Direction (n/s/e/w/ne/nw/se/sw/u/d): ").strip().lower()
+    return THROW_DIRECTIONS.get(key, (1, 0, 0))
 
 
 def _item_by_letter(world: World, letter: str) -> Optional[str]:
@@ -158,9 +185,12 @@ def read_command(world: World, prompt: str = "Move: ") -> Optional[Command]:
     arrows to move (WASD is retired: `w` wields, `d` drops), `Q` quits
     (C: capital only; `Q<letter>` readies the quiver, `q<letter>`
     quaffs), `g` picks up, `w` unwields / `w<letter>` wields (C: dowield),
-    `W<letter>` wears (C: 'W'), `T<letter>` / `t<letter>` takes off
-    (C: 'T'; lowercase `t` is the kept alias, and a lone `t` talks --
-    C: dotal), `A` takes off everything (C: doddoremarm), `d<letter>`
+    `W<letter>` wears (C: 'W'), `T<letter>` takes off (C: 'T'),
+    `t<letter>` throws (C: 't' -- the direction prompt takes `u` / `d`
+    for up / down; a lone `t` asks which item first), `#talk` talks
+    (C: dotal -- the lone `t` is C's own throw key, the #pray /
+    #offer shape), `A` takes off everything (C: doddoremarm),
+    `d<letter>`
     drops one (a `3d<letter>` count prefix splits the stack) and `D`
     drops several in one turn (C: doddrop; `D,` is the C comma --
     everything carried), `x` swaps the weapons (C: doswapweapon),
@@ -214,14 +244,26 @@ def read_command(world: World, prompt: str = "Move: ") -> Optional[Command]:
         return PrayCommand()
     if raw == "#offer":
         return OfferCommand()
+    if raw == "#talk":
+        # C: dotal -- the talk moved here with the keymap commit of
+        # PLAN-THROW.md phase B (the lone `t` is C's throw key now)
+        return TalkCommand()
     # the pay command (C: 'p' -> dopay, src/shk.c): pay the bill of the
     # shop you stand in (PLAN-SPECIAL-ROOMS.md phase 4b)
     if not rest and first == "p":
         return PayCommand()
-    # the talk command (C: 't' -> dotal): the lone `t` (t/T+letter is
-    # the take-off below, like every other letter command)
+    # the throw command (C: 't' -> dothrow, PLAN-THROW.md phase B): the
+    # lone `t` asks which item first (C's getobj("throw") half), then
+    # the direction prompt (u / d for the third axis); a cancelled
+    # prompt is a wait (C: the ECMD_CANCEL of a refused getdir / getobj)
     if not rest and first == "t":
-        return TalkCommand()
+        letter = input("What do you want to throw? (letter/q): ").strip().lower()
+        if not letter or letter == "q":
+            return WaitCommand()
+        item_id = _item_by_letter(world, letter)
+        if item_id is None:
+            return WaitCommand()
+        return ThrowCommand(item_id, *_ask_throw_direction())
     # the take-off-all command (C: 'A' -> doddoremarm, do_wear.c;
     # PLAN-DROP.md phase F)
     if not rest and first == "A":
@@ -267,7 +309,12 @@ def read_command(world: World, prompt: str = "Move: ") -> Optional[Command]:
                 return WieldCommand(item_id)
             if first == "W":
                 return WearCommand(item_id)
-            if first in ("t", "T"):
+            if first == "t":
+                # C: 't' -> dothrow (PLAN-THROW.md phase B): the item
+                # is selected, the direction prompt takes u / d for
+                # the third axis
+                return ThrowCommand(item_id, *_ask_throw_direction())
+            if first == "T":
                 return TakeOffCommand(item_id)
             if first == "r":
                 return ReadCommand(item_id)

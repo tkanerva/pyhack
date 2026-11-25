@@ -481,6 +481,21 @@ def _apply_status_event(world: World, e: StatusEvent, rng) -> List[Event]:
         return apply_hallucination(world, e.target, e.duration)
     if e.effect == "teleport":
         return teleport_to_floor(world, e.target, rng)
+    if e.effect == "wake":
+        # the throw wave's tmiss wake (C: wakeup(mon) in dothrow.c
+        # 2021): the sleep counter clears; C's anger / mavenge
+        # bookkeeping is a named skip (PLAN-THROW.md phase B)
+        target = world.actors.get(e.target)
+        if target is not None:
+            target.sleeping = 0
+        return []
+    if e.effect == "unstick":
+        # omon_adj's 1/10 un-freeze (C: mcanmove = 1, mfrozen = 0,
+        # dothrow.c 1982-1984): the stuck counter clears
+        target = world.actors.get(e.target)
+        if target is not None:
+            target.stuck = 0
+        return []
     return [e]  # unknown effect: pass through untouched
 
 
