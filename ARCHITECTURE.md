@@ -542,14 +542,16 @@ temple itself has landed with it, queue item 1):
    is what turns the pack into NetHack's.  **PLAN-THROW is next in the
    queue** (item 7): it now has every primitive it needs — `splitobj`,
    `freeinv`, `place_object`, `stackobj`, the merge rules and the
-   PLAN-DROP C/D weapon slots.  **Its phases 0 and A have landed**
-   (the throw substrate session): the audit re-run, `core/bhit.py`
-   (the reduced `bhit` both throw halves walk with),
-   `weapon.throwing_weapon`, `invent.mshot_xname`,
+   PLAN-DROP C/D weapon slots.  **Its phases 0, A and B have landed**
+   (the throw substrate session + the phase B wave): the audit
+   re-run, `core/bhit.py` (the reduced `bhit` both throw halves walk
+   with), `core/throw.py` (the hero's `t` -- the single-shot path of
+   dothrow.c, the `ThrowCommand`, and the `t` -> `#talk` keymap
+   commit), `weapon.throwing_weapon`, `invent.mshot_xname`,
    `hero.mdata = MONS[PM_HUMAN]` (C's
    `gy.youmonst.data` -- the hero is now a monster `dmgval` can be
    asked about), the `owt` stamp in `worldgen` and `conftest.equip`.
-   Phase B (the hero's `t`) is next.
+   Phase C (the volley) is next.
 4. ~~**The small UI debt**: wire `QuaffCommand`~~ — DONE (the drop /
    wield wave's keymap: lowercase `q<letter>` quaffs, capital `Q`
    still quits; the keymap table test pins both).
@@ -563,11 +565,13 @@ temple itself has landed with it, queue item 1):
    fleeing, remembered positions, M2_WANDER (the greedy single-step
    chase is in).
 7. **Wave 7 / 8, then the special levels**: throwing (PLAN-THROW.md,
-   dothrow.c + mthrowu.c — the shared walker `core/bhit.py` and the
-   substrate are in, the two command modules are not), breath weapons
-   (PLAN-BREATH.md, the zap.c dobuzz beam engine), then PLAN-SPLEV.md's
-   `des` API + the lua level programs (the most parallelisable piece
-   left).
+   dothrow.c + mthrowu.c — the shared walker `core/bhit.py`, the
+   substrate and the hero's `core/throw.py` (the `t`, single-shot)
+   are in; the volley (C), the `f` / quiver (D), up-down (E),
+   breakage (F), the monsters' `core/mthrowu.py` (G) and spit /
+   gold / tether (H) are not), breath weapons (PLAN-BREATH.md, the
+   zap.c dobuzz beam engine), then PLAN-SPLEV.md's `des` API + the
+   lua level programs (the most parallelisable piece left).
 8. If the system/entity matrix grows, evolve into a lightweight ECS
     — the events-out design stays the same.
 
