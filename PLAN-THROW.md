@@ -528,7 +528,10 @@ maps, and `rules.find_target_in_line` still passes its tests untouched
 2. ✅ The refusals in C order: `notake` / `nohands` (the hero is a
    human, so neither arm fires — the row is read anyway), `canletgo`
    (the drop wave's gate — it already carries the welded refusal, C's
-   `welded` / `weldmsg` arm), "It's too heavy" (boulder without
+   `welded` arm at do.c 672-684, whose message the port reproduces;
+   C's later `welded` / `weldmsg` arm (dothrow.c 150-154) is
+   unreachable once `canletgo` has refused, and C's own comment there
+   says "no weldmsg()"), "It's too heavy" (boulder without
    `throws_rocks`), "You cannot throw an object at yourself.",
    `dry_a_towel`.  The welded check lives in `canletgo` (before
    too-heavy / self); C's own `welded` arm (150-154) sits later in

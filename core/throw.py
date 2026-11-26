@@ -481,8 +481,13 @@ def _throwit_dz(world: World, mon: Monster, item: Item, dz: int) -> List[Event]:
     with C's own line for what the hero sees --
 
     - ``dz > 0`` (C: hitfloor, verbosely): "The X hits the floor."
-      (C's surface() answer for the floor; the IS_SOFT arm -- the pool
-      under the hero -- lands with no line, as C's dropy half);
+      (C's surface() answer for the floor; the IS_SOFT arm lands with
+      no line, as C's dropy half).  The port tests ``is_pool`` for it,
+      which is the only IS_SOFT terrain the demo / generators make on
+      a walkable square today (ROOM is soft too, but that IS the floor
+      line); ice / cloud / air / corridor squares would print the line
+      C suppresses until phase E's real hitfloor -- a named, not a
+      silent, gap;
     - ``dz < 0`` (C: toss_up, the hitsroof && !breaktest arm): "The X
       hits the ceiling, then falls back on top of your head." (C's
       line for the non-breaking object; the breakage / damage / potion

@@ -180,6 +180,14 @@ and `freeinv` are all in the tree, and `dothrow` already receives the
   `find_mac` survived a green suite.  The fix is the boundary pair
   (17 hits / 18 misses) plus the armour-shifted pair (15 / 16): they
   fail if any term moves.
+- **The welded refusal message is C's — the "weldmsg" note was a false
+  alarm.**  C's throw path refuses a welded weapon inside `canletgo`
+  (do.c 672-684: "You cannot %s %s welded to your %s.") — the exact
+  line the port prints — and C's comment there says "no weldmsg()".
+  `throw_obj`'s later `welded` / `weldmsg` arm (dothrow.c 150-154) is
+  unreachable once `canletgo` has refused.  Nothing to fix; do not
+  "correct" the message to weldmsg's "Your weapon is welded to your
+  hand!" — that is a DIFFERENT call site.
 - **The miss lands ON the target's square, not "beyond it."**  The
   plan's phase B item 5 said the missile lands beyond the target;
   C's `bhit` and the walker both stop the missile ON the monster's
