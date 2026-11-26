@@ -28,6 +28,7 @@ from core.objects import (
     W_SWAPWEP,
     W_WEP,
 )
+from core.monst import MONS, PM_GOBLIN
 from core.types import Item, Monster, ObjectType
 from core.worn import (
     AC_MAX,
@@ -41,6 +42,7 @@ from core.worn import (
     doddoremarm,
     dotakeoff,
     dowear,
+    find_mac,
     inaccessible_equipment,
     is_armor,
     is_boots,
@@ -57,7 +59,7 @@ from core.worn import (
     wearing_armor,
     which_armor,
 )
-from conftest import SeqRng, make_hero, make_world
+from conftest import SeqRng, make_hero, make_monster, make_world
 
 _ids = itertools.count()
 
@@ -257,6 +259,42 @@ def test_uac_full_set_and_clamp():
     assert uac(w2, w2.hero) == AC_MAX
     w3 = make_world(hero=make_hero(ac=-200))
     assert uac(w3, w3.hero) == -AC_MAX
+
+
+# ------------------------------------------------------------
+# find_mac (C worn.c -- the monster-side AC)
+# ------------------------------------------------------------
+
+
+def test_find_mac_reads_the_row_and_the_worn_armour():
+    """C: find_mac (src/worn.c 717-736) -- the AC an attack has to beat
+    on a monster: the PerMonst ROW's base ac (C's ``mon->data->ac``,
+    not the instance field), minus the ARM_BONUS of what it wears and
+    the amulet of guarding's fixed 2, clamped to +/-AC_MAX.
+
+    Nothing dresses a monster yet (``m_dowear`` is a stub), so a bare
+    monster answers its row today -- but the gear half is already the
+    real one, so the day monsters wear their kits (PLAN-ARMOR.md §5)
+    the to-hit follows without a second edit."""
+    w = make_world()
+    # the row, not the instance field: a flat `ac` on a monster with a
+    # PerMonst type is the demo's melee shortcut, not its body AC
+    goblin = make_monster(mdata=MONS[PM_GOBLIN], ac=0)
+    assert MONS[PM_GOBLIN].ac == 10
+    assert find_mac(w, goblin) == 10
+    # worn armour raises the AC the attacker has to beat
+    _add(w, goblin, _item(ObjType.LEATHER_ARMOR, owornmask=W_ARM))
+    assert arm_bonus(_item(ObjType.LEATHER_ARMOR)) == 2
+    assert find_mac(w, goblin) == 10 - 2
+    # the amulet of guarding's -2 (C's fixed amount, not ARM_BONUS)
+    _add(w, goblin, _item(ObjType.AMULET_OF_GUARDING, owornmask=W_AMUL))
+    assert find_mac(w, goblin) == 10 - 2 - 2
+    # a monster with no PerMonst row (the flat-stat demo kind) answers
+    # its own base ac -- and the clamp is the hero half's
+    w2 = make_world()
+    assert find_mac(w2, make_monster()) == 7  # the flat goblin
+    assert find_mac(w2, make_monster(ac=200)) == AC_MAX
+    assert find_mac(w2, make_monster(ac=-200)) == -AC_MAX
 
 
 def test_ac_value_positive_is_identity_without_draw():

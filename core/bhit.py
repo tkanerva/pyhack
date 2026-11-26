@@ -48,7 +48,10 @@ Deliberate divergences (PLAN-THROW.md §5):
   skips across a pool (3870-3873, 3955-3984) needs a rock thrown at a
   pool; the shade's miss and the mimic pretending to be an object
   (3997-4006) need `shade_miss` / `M_AP_*`, both unported; the heavy
-  iron ball's boulder / drag test (4110-4133) needs `ball.c`'s chain.
+  iron ball's boulder / drag test (4110-4133) needs `ball.c`'s chain;
+  and the shopkeeper's catch (3899-3904 -- `is_pick(obj) &&
+  inside_shop(x, y) && shkcatch(...)`, which would make a thrown pick
+  land in the shopkeeper's hand) has no shop (§5.3).
   None of them is reachable today, and the two that DRAW (the rock skip
   and the web, one `rn2(3)` each) draw only when their terrain exists
   -- which is why this walker takes no rng at all.  When one of them

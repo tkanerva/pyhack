@@ -105,14 +105,15 @@ PLAN-THROW.md §5):
   breaktest / breakobj landing (1836-1849; phase F), the splash lines
   (1850-1859), the shopkeeper-snatch / check_shop_obj / ship_object
   halves (1865-1878; §5.3), container_impact_dmg (1884-1888),
-  drop_ball / newsym (1895-1900); thitmonst's Luck / find_mac /
-  u.uhitinc / polyd base terms (2092-2093; no luck property, no
-  monster armor, no hit-inc rings, no polymorph), the orc-vs-elf
-  (2131-2133), the guaranteed_hit swallow (2134-2136), the gem-to-
-  unicorn (2143-2155; §5.5), the special_obj_hits_leader (2157-2206;
-  no quest), the exercise() calls (no skill exercise), the artifact
-  spec_abon (2223-2237), should_mulch_missile (2278-2283; phase F),
-  passive_obj (2284; no passive objects).
+  drop_ball / newsym (1895-1900); thitmonst's Luck / u.uhitinc /
+  polyd base terms (2092-2093; no luck property, no hit-inc rings, no
+  polymorph -- ``find_mac`` IS read, through ``worn.find_mac``),
+  check_caitiff (2210; no alignment / caitiff bookkeeping), the
+  orc-vs-elf (2131-2133), the guaranteed_hit swallow (2134-2136), the
+  gem-to-unicorn (2143-2155; §5.5), the special_obj_hits_leader
+  (2157-2206; no quest), the exercise() calls (no skill exercise),
+  the artifact spec_abon (2223-2237), should_mulch_missile (2278-2283;
+  phase F), passive_obj (2284; no passive objects).
 """
 
 from __future__ import annotations
@@ -129,7 +130,7 @@ from .monst_defs import MZ_MEDIUM
 from .objects import ObjClass, ObjType, Skill
 from .rules import current_ability
 from .types import DamageType, Item, Monster, World, is_pool
-from .worn import W_ARMG, W_QUIVER, W_SWAPWEP, W_WEP, which_armor
+from .worn import W_ARMG, W_QUIVER, W_SWAPWEP, W_WEP, find_mac, which_armor
 
 O = ObjType  # noqa: E741 -- short alias for table lookups
 
@@ -560,9 +561,14 @@ def thitmonst(
 
     The to-hit, in C's order, with the named skips:
 
-    - the base (2092-2093): ``-1 + ulevel`` -- the Luck / find_mac /
-      u.uhitinc / polyd terms are out (no luck property, no monster
-      armor, no hit-inc rings, no polymorph);
+    - the base (2092-2093): ``-1 + find_mac(mon) + ulevel`` -- the
+      Luck / u.uhitinc / polyd terms are out (no luck property, no
+      hit-inc rings, no polymorph), but ``find_mac`` is the C
+      function (src/worn.c 717-736) through ``worn.find_mac``: the
+      target's PerMonst row ``ac`` minus the armour it wears.  It is
+      worth a lot -- a bare goblin's row is 10 -- and it is the same
+      quantity ``uhitm._weapon_attack`` reads for melee
+      (``mon.mdata.ac``), so a thrown and a swung dagger now agree;
     - the dex ladder (2094-2101): ``current_ability(mon, "dex")``
       (base + the worn ability rings);
     - the distance (2107-2110): ``3 - distmin``, clamped at -4;
@@ -572,8 +578,10 @@ def thitmonst(
     - ``omon_adj`` (2130): the size / sleep / immobilized / object
       arms;
     - the orc-vs-elf (2131-2133), the guaranteed_hit swallow
-      (2134-2136), the gem-to-unicorn (2143-2155; §5.5) and the
-      special_obj_hits_leader (2157-2206; no quest) arms are out.
+      (2134-2136), the gem-to-unicorn (2143-2155; §5.5), the
+      special_obj_hits_leader (2157-2206; no quest) and
+      ``check_caitiff`` (2210; no alignment / caitiff record) arms are
+      out.
 
     The die: C's ``dieroll = rnd(20)`` (2208), the hit is
     ``tmp >= dieroll``.  The damage is ``dmgval(item, target.mdata)``
@@ -585,7 +593,7 @@ def thitmonst(
         "thitmonst: the target has no PerMonst row (production monsters "
         "always do -- tests pass make_monster(mdata=MONS[...]))"
     )
-    tmp = -1 + mon.ulevel
+    tmp = -1 + mon.ulevel + find_mac(world, target)
     dex = current_ability(mon, "dex")
     if dex < 4:
         tmp -= 3
@@ -650,7 +658,7 @@ def thitmonst(
         if tmp >= dieroll:
             events += _hit_line(mon, target, item, rng)
         else:
-            events += tmiss(world, item, target, True, rng)
+            events += tmiss(item, target, True, rng)
         return events, False
     if item.otyp == int(O.HEAVY_IRON_BALL) or item.otyp == int(O.BOULDER):
         # C 2291-2312: the ball and the boulder (the exercise(A_STR)
@@ -658,12 +666,12 @@ def thitmonst(
         if tmp >= dieroll:
             events += _hit_line(mon, target, item, rng)
         else:
-            events += tmiss(world, item, target, True, rng)
+            events += tmiss(item, target, True, rng)
         return events, False
     # C 2314-2359: the egg / cream pie / venom / potion / befriend /
     # guaranteed_hit arms -- phases E/F (the breakage and the effect
     # systems); the port's answer is C's final else
-    events += tmiss(world, item, target, True, rng)
+    events += tmiss(item, target, True, rng)
     return events, False
 
 
@@ -695,7 +703,6 @@ def _hit_line(
 
 
 def tmiss(
-    world: World,
     item: Item,
     target: Monster,
     maybe_wakeup: bool,

@@ -26,7 +26,8 @@ gold), plus §5.14's `check_capacity` skip. `INDEX.md` rows:
 1,561 lines / 15k tokens / 28 functions / state `none` (0%) — the
 shared walker and the hero's file are in, the monster's file is not.
 Baseline when phase B landed: 1570 tests green, mypy clean over
-114 files.
+114 files; after the round-3 review fixes (find_mac in the to-hit, the
+to-hit boundary pinned): 1573 green.
 
 **Goal:** the two halves of one mechanic. **The hero** throws (`t`) and
 shoots a launcher (`f`): a stack splits, a volley leaves the pack, the
@@ -560,13 +561,25 @@ maps, and `rules.find_target_in_line` still passes its tests untouched
    the dagger lands **on the target's square** (*corrected: the plan
    said "beyond it" — it does not; C's `bhit` stops the missile ON the
    monster's square and the landing uses `gb.bhitpos`, the C and the
-   walker both say the target's square*).  The to-hit arithmetic the
-   test spells out carries the two terms this plan's own numbers
-   forgot: C 2244's -2 for a not-meant-to-be-thrown weapon (a dagger
-   is not in `throwing_weapon`'s set), and the `Skills()` default of
-   P_ISRESTRICTED, whose `weapon_hit_bonus` is -4 — the test sets the
-   hero's weapon skill to P_BASIC (the C fresh-hero state, C's u_init
-   starts the role's weapon there) so the arithmetic is C's; throwing
+   walker both say the target's square*).  The to-hit die is pinned at
+   its boundary, not just "a hit": a goblin one square away is hit by a
+   17 and missed by an 18 (and by a 15 / 16 once it wears leather
+   armour) — that pair is what makes the arithmetic a test instead of a
+   tautology (a `SeqRng(1, …)` cannot tell 3 from 7 from 17).  The
+   arithmetic is C's, including the two terms this plan's own numbers
+   got wrong: C 2242's **+2** for a throwing weapon (a dagger DOES
+   pierce, so `weapon.throwing_weapon` is true — the plan said the
+   dagger took C 2244's −2, which it does not; `-2` is the arm for a
+   weapon not meant to be thrown), and `find_mac(mon)` (C 2092 →
+   `worn.find_mac`), the target's row `ac` worth +10 for a bare goblin
+   — it was listed as a named skip, but its base is the `PerMonst` row
+   every ported monster has, so leaving it out made a thrown dagger a
+   third as likely to hit as C's (and disagree with the port's own
+   melee, which reads `mdata.ac`).  The `Skills()` default of
+   P_ISRESTRICTED (whose `weapon_hit_bonus` is −4) is the term the plan
+   did get right — the test sets the hero's weapon skill to P_BASIC
+   (the C fresh-hero state, C's u_init starts the role's weapon there)
+   so the arithmetic is C's; throwing
    the wielded weapon empties the hands (`W_WEP` clear, no
    "(wielded)" tail); throwing with a wall adjacent stops at the wall
    (the own square); the refusals in C's order (too-heavy before self,

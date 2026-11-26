@@ -5,6 +5,44 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 7a-fix: the throw review (find_mac, and a test that can fail)
+
+**Why:** the review of the phase B commit (`b3f94bc`) found one real
+behavioural defect and one place where the tests asserted an outcome
+instead of an arithmetic.  Both matter because they hide each other:
+the defect was invisible precisely because no test could see the
+to-hit number.
+
+1. **`thitmonst` was missing C's `find_mac(mon)`** (dothrow.c 2092).
+   It had been filed as a named skip ("no monster armor"), but
+   `find_mac`'s base is the PerMonst ROW's `ac` (src/worn.c 717-736)
+   — which every ported monster has — and only its gear adjustment
+   needs worn armour.  Worth +10 against a bare goblin (row ac 10):
+   a thrown dagger hit ~35 % of the time where C gives ~85 %, and it
+   disagreed with the port's own melee (`uhitm._weapon_attack` reads
+   `mdata.ac`).  The fix is `worn.find_mac(world, mon)`, the
+   monster-side twin of `uac` (C find_ac): the row's `ac` minus the
+   `ac_bonus` gear sum, clamped to `±AC_MAX`.  Nothing dresses a
+   monster yet (`m_dowear` is a stub), so it is the row today; the
+   gear half is real for the day it is not.  `PLAN-BREATH`'s
+   `zap_hit(find_mac(mon), …)` gets the same function.
+2. **The to-hit arithmetic is now pinned at its die boundary.**
+   `SeqRng.randint` returns presets verbatim, so `SeqRng(1, 3)` made
+   the to-hit die 1, and every positive to-hit hits a 1 — 3, 7 and 17
+   were indistinguishable.  The new cases use the boundary (17 hits,
+   18 misses) and the armour-shifted boundary (leather armour on the
+   target: 15 / 16), so any term that moves fails the suite.  The
+   docstring that spelled the arithmetic out as "−2 for a dagger, not
+   meant to be thrown" is corrected: a dagger pierces, so C 2242's
+   +2 applies (C 2244's −2 is the arm for a weapon that is *not* a
+   throwing weapon).  `tests/test_worn.py` pins `find_mac` itself.
+3. **Named skips completed**: `check_caitiff` (dothrow.c 2210) and
+   `bhit`'s shopkeeper catch (zap.c 3899-3904) now name their C span
+   and the subsystem that owes them; `tmiss` lost the `world`
+   parameter it never read.
+
+**1570 → 1573 tests green**, mypy clean over 114 files.
+
 ## Wave 7a (PLAN-THROW phase B): the hero throws, once, straight ahead
 
 **Why:** phases 0 and A put the substrate in (the walker, the

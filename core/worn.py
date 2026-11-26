@@ -29,8 +29,9 @@ Included (implemented and tested):
   (C invent.c);
 - ``arm_bonus`` (C hack.h ARM_BONUS), ``ac_bonus`` (the find_ac gear
   sum), ``uac`` (C find_ac minus the AC_VALUE randomisation),
-  ``ac_value`` (C hack.h AC_VALUE -- the single auditable draw for
-  negative AC);
+  ``find_mac`` (C worn.c find_mac -- the monster-side AC a thrown
+  object or a beam has to beat), ``ac_value`` (C hack.h AC_VALUE --
+  the single auditable draw for negative AC);
 - donning / doffing (Phase 2 of PLAN-ARMOR.md): ``can_wear`` (C
   canwearobj + the accessory checks of accessory_or_armor_on),
   ``dowear`` (C dowear/doputon -> accessory_or_armor_on),
@@ -359,6 +360,32 @@ def uac(world: World, mon: Monster, ublessed: int = 0, uspellprot: int = 0) -> i
     if abs(ac) > AC_MAX:
         ac = AC_MAX if ac > 0 else -AC_MAX
     return ac
+
+
+def find_mac(world: World, mon: Monster) -> int:
+    """C: find_mac (src/worn.c 717-736): the armor class an attack has
+    to beat -- the monster TYPE's base ``ac`` (C: ``mon->data->ac``)
+    minus the ARM_BONUS of the armour it wears, minus the 2 of a worn
+    amulet of guarding, clamped to +/-AC_MAX.
+
+    The monster-side twin of ``uac`` (the hero's C find_ac): the same
+    gear sum (``ac_bonus``), a different base -- C reads the PerMonst
+    row here and ``mons[u.umonnum].ac`` there, and monsters wear no
+    rings / Protection.  Nothing dresses a monster yet (``m_dowear``
+    is a stub, PLAN-ARMOR.md §5), so the gear half is 0 in the tree
+    today and this is the row value.  ``throw.thitmonst``'s to-hit is
+    its caller (PLAN-THROW.md; the plan's formula spells find_mac
+    out); ``zap_hit`` (PLAN-BREATH) is the next one.  The XP half of
+    C ``experience()`` reads the hero-side ``uac`` for the same
+    quantity -- the two agree whenever the instance base IS the row,
+    which is every generated monster (``makemon`` and
+    ``worldgen.demo_monster`` copy ``ac`` from the row).
+    """
+    base = mon.mdata.ac if mon.mdata is not None else mon.ac
+    mac = base - ac_bonus(world, mon)
+    if abs(mac) > AC_MAX:
+        mac = AC_MAX if mac > 0 else -AC_MAX
+    return mac
 
 
 def ac_value(ac: int, rng) -> int:

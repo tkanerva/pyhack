@@ -12,7 +12,9 @@ below: **1412 tests**, mypy over 105.  After the "genesis residue"
 session: **1463 tests**, mypy over 106.  After the drop / wield wave:
 **1523 tests**, mypy over 110.  After PLAN-THROW phases 0 and A:
 **1555 tests**, mypy over 113.  After PLAN-THROW phase B:
-**1570 tests**, mypy over 114.)
+**1570 tests**, mypy over 114.  After the round-3 throw review
+(`worn.find_mac` in the to-hit, the arithmetic pinned at its die
+boundary): **1573 tests**.)
 
 | plan | landed as | tests |
 |---|---|---|

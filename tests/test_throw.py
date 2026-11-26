@@ -31,7 +31,16 @@ from core.invent import mshot_xname
 from core.mkobj import weight
 from core.mondata import nohands, notake
 from core.monst import MONS, PM_GOBLIN, PM_HUMAN
-from core.objects import OBJECTS, ObjClass, ObjType, Skill, W_ARMC, W_QUIVER, W_WEP
+from core.objects import (
+    OBJECTS,
+    ObjClass,
+    ObjType,
+    Skill,
+    W_ARM,
+    W_ARMC,
+    W_QUIVER,
+    W_WEP,
+)
 from core.step import step
 from core.throw import dothrow, ok_to_throw, omon_adj, throw_ok
 from core.types import DamageType, Item, ObjectType
@@ -256,12 +265,21 @@ def test_a_forced_hit_emits_the_tables_wsdam():
     """PLAN-THROW.md phase B item 5, the hit half: the SeqRng-forced hit
     emits the DamageEvent the choke point will apply -- the amount is
     the preset damage die (3, the table's wsdam is 4) plus the +0
-    enchantment.  The to-hit die (1) is below the hero's to-hit (3):
-    -1 + level 1, the dex 12 ladder adds nothing, the distance (1)
-    adds +2, the small target -1, the dagger's table hit bonus +2
-    (omon_adj's +3), the not-meant-to-be-thrown penalty -2 (C 2244),
-    the P_BASIC skill 0 (the C fresh-hero state, _basic_skill).  The
-    target sleeps (its +2 is the omon_adj term above) and a hit does
+    enchantment.  The to-hit is 17, the die 1 is far below it:
+
+    -1 (C's thrown base) + level 1 + the goblin's find_mac 10 (its
+    PerMonst row's ac, C 2092 via worn.find_mac) = 10; the dex 12
+    ladder adds nothing; the distance 3 - 1 adds +2; omon_adj adds +3
+    (the small target -1, the sleep +2, the dagger's table hit bonus
+    +2); the dagger is a throwing weapon, so C 2242 adds +2 (C 2244's
+    -2 is the arm for a weapon NOT meant to be thrown -- a dagger
+    pierces, so throwing_weapon() is true, pinned by
+    test_the_demo_dagger_is_a_throwing_weapon); and the P_BASIC skill
+    contributes 0 (the C fresh-hero state, _basic_skill).
+    test_the_to_hit_die_boundary_pins_that_arithmetic is the case that
+    can FAIL if any term moves; this one only needs a hit.
+
+    The target sleeps (its +2 is the omon_adj term above) and a hit does
     not wake it (apply_damage does not), so the monster phase draws
     nothing.
 
@@ -286,6 +304,67 @@ def test_a_forced_hit_emits_the_tables_wsdam():
     assert "The dagger hits the Goblin for 3 damage." in _texts(ev)
     assert dagger.pos == (7, 4)  # the missile stops on the target
     assert_item_locations(w)
+
+
+def _sleeping_goblin_fixture():
+    """The hit-test fixture: a P_BASIC dagger-skill hero at (6, 4), one
+    square from a sleeping goblin at (7, 4), the wall at (10, 4).
+
+    The goblin's armor class in the to-hit is its PerMonst row (``ac``
+    10), as in C ``find_mac``; the flat-stat ``ac`` field on the
+    Monster (7 here) is the demo's melee shortcut and is not read."""
+    w = make_world(
+        map=make_map(walls=((10, 4),)),
+        monsters=(make_monster(pos=(7, 4), mdata=MONS[PM_GOBLIN], sleeping=5),),
+    )
+    _basic_skill(w.hero, Skill.P_DAGGER)
+    dagger = equip(w, w.hero, _item(ObjType.DAGGER))
+    return w, dagger
+
+
+def test_the_to_hit_die_boundary_pins_the_arithmetic():
+    """The to-hit arithmetic, pinned where it can actually fail.
+
+    For the `_sleeping_goblin_fixture` the total is 17, so a die of 17
+    hits and a die of 18 misses.  A `SeqRng(1, 3)` cannot tell 3 from 7
+    from 17 (any positive to-hit hits); this pair can, which is what
+    makes it a test of the formula rather than of "a hit happened".
+
+    The terms in C's order (dothrow.c 2092-2248): -1 base + level 1 +
+    find_mac 10 (the row's ac -- worth a LOT: without it the total was
+    7 and a die of 8 missed) = 10, dex 12 -> +0, the distance 3 - 1 ->
+    +2, omon_adj's +3 (size -1, sleep +2, hitval +2), the +2 for a
+    throwing weapon, the P_BASIC skill's 0."""
+    w, dagger = _sleeping_goblin_fixture()
+    hit = dothrow(w, "player", dagger.id, 1, 0, 0, SeqRng(17, 3))
+    assert "The dagger hits the Goblin for 3 damage." in _texts(hit)
+
+    w2, dagger2 = _sleeping_goblin_fixture()
+    miss = dothrow(w2, "player", dagger2.id, 1, 0, 0, SeqRng(18, 0))
+    assert "The dagger misses the Goblin." in _texts(miss)
+
+
+def test_the_targets_armour_moves_the_to_hit_boundary():
+    """find_mac's gear half is live in the to-hit, not just its row
+    half: dress the sleeping goblin in leather armour (ARM_BONUS 2,
+    worn.find_mac) and the die that hit at 17 now misses -- 15 is the
+    new boundary.  C: the armour a target wears changes what a thrown
+    object has to beat (dothrow.c 2092 -> worn.c 717-736)."""
+    w, dagger = _sleeping_goblin_fixture()
+    goblin = w.actors["goblin_0"]
+    armour = _item(ObjType.LEATHER_ARMOR)
+    armour.owornmask = W_ARM  # worn: find_mac subtracts its ARM_BONUS
+    equip(w, goblin, armour)
+    miss = dothrow(w, "player", dagger.id, 1, 0, 0, SeqRng(16, 0))
+    assert "The dagger misses the Goblin." in _texts(miss)
+
+    w2, dagger2 = _sleeping_goblin_fixture()
+    goblin2 = w2.actors["goblin_0"]
+    armour2 = _item(ObjType.LEATHER_ARMOR)
+    armour2.owornmask = W_ARM
+    equip(w2, goblin2, armour2)
+    hit = dothrow(w2, "player", dagger2.id, 1, 0, 0, SeqRng(15, 3))
+    assert "The dagger hits the Goblin for 3 damage." in _texts(hit)
 
 
 def test_the_hit_applies_through_the_choke_point():
@@ -314,8 +393,9 @@ def test_a_miss_lands_on_the_target_and_wakes_it():
     """PLAN-THROW.md phase B item 5, the miss half: "The dagger misses
     the Goblin." (C's tmiss shape), the 1/3 wake as a StatusEvent
     intent (C: `!rn2(3)` -> wakeup) and the landing on the target's
-    square.  The sleeping target also takes omon_adj's +2, which is
-    why the to-hit is 4 here and the die 20 still misses."""
+    square.  The sleeping target also takes omon_adj's +2 (the to-hit
+    is 17 here, see test_the_to_hit_die_boundary_pins_the_arithmetic),
+    so the die must be 20 to miss."""
     w = make_world(
         map=make_map(walls=((10, 4),)),
         monsters=(make_monster(mdata=MONS[PM_GOBLIN], sleeping=5),),

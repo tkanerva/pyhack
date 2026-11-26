@@ -13,8 +13,46 @@ disk and green but uncommitted (and `PLAN-THROW.md`'s header already
 claimed it landed), so this session verified it (pytest / mypy /
 flake8), committed it, and synced the docs.
 
+**This session (the round-3 review fixes):** the review of `b3f94bc`
+found one real behavioural defect in the new code and one place where
+the *tests* asserted only "a hit happened".  Both are fixed here:
+`thitmonst`'s to-hit was missing C's `find_mac(mon)` term (worth +10
+against a bare goblin — a thrown dagger hit about a third as often as
+C's), and the to-hit arithmetic is now pinned at its die boundary so
+no term can drift unnoticed.  See §2 and §4.
+
 ## 2. Status
-**Done (this session — commit b3f94bc):**
+**Done (this session — the round-3 review fixes):**
+
+- **`thitmonst` reads `find_mac(mon)`** (C 2092, `src/worn.c` 717-736).
+  New `worn.find_mac(world, mon)` — the monster-side twin of `uac`
+  (C find_ac): the PerMonst ROW's `ac` minus the `ac_bonus` gear sum
+  (worn armour's `ARM_BONUS` + the amulet of guarding's 2), clamped to
+  `±AC_MAX`.  Monsters wear nothing until `m_dowear` lands, so today
+  it is the row value; the gear half is real for the day it does.
+  `core.throw` uses it in the to-hit base, matching the port's melee
+  (`uhitm._weapon_attack` reads `mdata.ac`).  The skip list in
+  `core/throw.py` is corrected: `find_mac` is no longer a named skip,
+  `check_caitiff` (2210) is.
+- **The to-hit arithmetic is pinned at the die boundary.**
+  `tests/test_throw.py::test_the_to_hit_die_boundary_pins_the_arithmetic`
+  — the sleeping-goblin fixture's to-hit is 17, so a die of 17 hits
+  and an 18 misses (any positive to-hit hits, which is why the old
+  `SeqRng(1, …)` could not see the bug).
+  `::test_the_targets_armour_moves_the_to_hit_boundary` puts leather
+  armour on the target (find_mac 8) and the boundary moves to 15 / 16
+  — that is find_mac's gear half pinned too.
+  `tests/test_worn.py::test_find_mac_reads_the_row_and_the_worn_armour`
+  covers the function itself (row base, armour, amulet, the flat-stat
+  fallback, the clamp).
+- **Doc corrections:** the phase B spec and the handoff claimed the
+  dagger took C 2244's −2 "not meant to be thrown" penalty; a dagger
+  pierces, so `throwing_weapon()` is true and C 2242's +2 applies (the
+  code always did this — only the prose was wrong, and the old test
+  could not tell).  `PLAN-THROW.md` §4 phase B item 5 and §4 of this
+  file are corrected, and the plan's header records the new baseline.
+
+**Done (the previous session — commit b3f94bc):**
 
 - **`core/throw.py` (phase B):** `dothrow` (351-376) → `ok_to_throw`
   (296-313, the notake / nohands refusals — the hero is a human so
@@ -118,14 +156,30 @@ and `freeinv` are all in the tree, and `dothrow` already receives the
   not the docs — here the docs were ahead of the git state.  (A
   `tests/_debug_throw.py.bak` from the dead session is still on disk,
   untracked; `rm` it — it trips neither pytest nor mypy.)
-- **The plan's own to-hit arithmetic forgot two terms.**  The phase B
-  spec's numbers would not hit on the demo dagger: C 2244's −2 for a
-  weapon not meant to be thrown (a dagger is not in
-  `weapon.throwing_weapon`'s set) and the `Skills()` default of
-  `P_ISRESTRICTED`, whose `weapon_hit_bonus` is −4.  The tests set
-  the hero's weapon skill to `P_BASIC` (the C fresh-hero state — C's
-  u_init starts the role's weapon there) and spell both terms out in
-  the docstring so the arithmetic is C's.
+- **The plan's own to-hit arithmetic was wrong about one term — and
+  the missing `find_mac` term was the real bug.**  The phase B spec
+  said a dagger took C 2244's −2 ("not meant to be thrown: a dagger is
+  not in `weapon.throwing_weapon`'s set").  That is false —
+  `throwing_weapon()` is C's `is_blade && !is_sword && PIERCE`, and a
+  dagger pierces (the same file's own
+  `test_the_demo_dagger_is_a_throwing_weapon` asserted it all along),
+  so the code's +2 (C 2242) was right and only the prose was wrong.
+  What the code *did* lack was `find_mac(mon)`, filed as a named skip
+  ("no monster armor") because the reviewer of record read it as
+  dependent on worn armour.  Its base is `mon->data->ac` — the
+  PerMonst row every ported monster has — so it was readable all
+  along and worth +10 against a bare goblin (row ac 10).  A thrown
+  dagger hit ~35 % of the time instead of C's ~85 %, and disagreed
+  with the port's own melee.  The `Skills()` default of
+  `P_ISRESTRICTED` (−4) was the genuine second term; the tests set
+  `P_BASIC` (the C fresh-hero state) so the arithmetic is C's.
+- **A test that only asserts "a hit" tests nothing about the
+  arithmetic.**  `SeqRng.randint` returns presets verbatim, so
+  `SeqRng(1, 3)` made the die 1 — and every positive to-hit hits a 1.
+  3, 7 and 17 were indistinguishable, which is exactly how the missing
+  `find_mac` survived a green suite.  The fix is the boundary pair
+  (17 hits / 18 misses) plus the armour-shifted pair (15 / 16): they
+  fail if any term moves.
 - **The miss lands ON the target's square, not "beyond it."**  The
   plan's phase B item 5 said the missile lands beyond the target;
   C's `bhit` and the walker both stop the missile ON the monster's
@@ -162,11 +216,14 @@ and `freeinv` are all in the tree, and `dothrow` already receives the
    and it is what deletes the `mshot_xname` note; encumbrance (D) is
    what PLAN-HUNGER's ticker and PLAN-THROW §5.14 wait for.
 4. **Then PLAN-BREATH** (`dobuzz`) — its `stop_occupation` and
-   `conftest.equip` prerequisites are in, and `core/bhit.py` is the
-   walker its beams will migrate onto (PLAN-THROW phase I).
+   `conftest.equip` prerequisites are in, `core/bhit.py` is the walker
+   its beams will migrate onto (PLAN-THROW phase I), and its
+   `zap_hit(find_mac(mon), …)` gate is already ported as
+   `worn.find_mac`.
 5. Small items that can interleave: the 17 `read.c` `seffects()`
    STUBs, the full `mmove()` (monsters still cannot open doors),
-   PLAN-MAKEMON phase F's monster groups, `m_dowear`, and the three
+   PLAN-MAKEMON phase F's monster groups, `m_dowear` (which is also
+   what makes `worn.find_mac`'s gear half live), and the three
    pre-existing E704s in `core/weapon.py`.
 6. Keep this file updated per the 5 sections; keep every PLAN status
    header and `done/README.md`'s tables in sync in the same commit.
