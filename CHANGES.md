@@ -5,6 +5,53 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 7a-fix2: `obj_no_longer_held` (the crysknife the port never reverted)
+
+**Why:** the round-4 review asked whether C's `obj_no_longer_held`
+(`src/do.c` 890-920) works in pyhack.  It did not exist at all: no
+function, no call site, no test -- and `done/PLAN-DROP.md`'s `do.c`
+table claimed the row was covered by `wield.uwepgone`, which is a
+different function (`wield.c` 877-890, "empty the `W_WEP` slot").  So a
+thrown, dropped or stowed crysknife kept its edge where C turns it back
+into a worm tooth, and a container that left the pack took its contents'
+reversion with it.  Latent, not player-visible (both knife rows have
+`prob = 0`, so no generator makes one, and the scroll of enchant
+weapon's worm-tooth <-> crysknife arm is a named skip) -- which is
+exactly why nothing was red.
+
+1. **`mkobj.obj_no_longer_held(world, item, rng=None)`** -- the C
+   function: recurse into a container's contents, then the one switch
+   arm (`CRYSKNIFE` -> `WORM_TOOTH`, a fixed one only on a die of 0,
+   `oerodeproof` cleared).  The retype moves `otyp` *and* `name`
+   (`invent.mergable` compares names -- a tooth that still called
+   itself a crysknife would never stack again) and re-stamps `owt`; the
+   coarse `otype` stays WEAPON.  `costly_alteration(obj, COST_DEGRD)`
+   is a named skip (the port has no `costly_alteration`).
+2. **Called from C's own places**: `mkobj.place_object` (its first act,
+   mkobj.c 2345 -- the single floor writer, so the drop, the throw
+   landing and every generator get it for free) and
+   `mkobj.add_to_container` under C's guard (only when the container is
+   not in a pack, mkobj.c 2697).  `place_object` / `add_to_container` /
+   `dropx` / `dropy` / `dropz` / `can_twoweapon` / `drop_uswapwep`
+   gained the `rng` the roll needs, and every shipping caller passes
+   it; the rng only draws for a proofed knife (`rn2(10)`), so an empty
+   `SeqRng` is the tripwire the new suites use.
+3. **Tests** (`tests/test_mkobj.py`, the new section): the four review
+   probes -- throw / drop / floor container / drop-a-carried-sack (the
+   recursion) -- driven through the real `dothrow` / `drop` commands,
+   the guard in both directions (a carried sack keeps its contents
+   held; a bag inside a backpack is not a pack, C compares `where`),
+   the proofed boundary pair (a die of 0 reverts, 1 holds), one die for
+   a proofed stack, the retype-before-`stackobj` order (the reverted
+   knife merges into a worm tooth pile), and "everything else is left
+   alone".  Each was mutation-checked against the code it pins.
+4. **Docs corrected**: `done/PLAN-DROP.md`'s `obj_no_longer_held` row,
+   `PLAN-THROW.md` §2.3 (place_object "sets … and nothing else" is no
+   longer true) and its baseline line, and HANDOFF §4.
+
+**1573 → 1583 tests green**, mypy clean over 114 files, flake8 / black
+clean on the touched files.
+
 ## Wave 7a-fix: the throw review (find_mac, and a test that can fail)
 
 **Why:** the review of the phase B commit (`b3f94bc`) found one real

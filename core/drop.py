@@ -33,6 +33,12 @@ is PLAN-DROP.md §1.1):
   branches -- the registry is empty today, so a drop on plain floor
   lands and nothing else happens.
 
+``obj_no_longer_held`` (do.c 890-920, the crysknife reversion and the
+recursion into a container's contents) lives in ``core.mkobj``: its
+two ported callers are ``place_object`` and ``add_to_container``, and
+importing this module from there would close a cycle.  The drop path
+reaches it the way C does -- through ``place_object``.
+
 Deliberate divergences (PLAN-DROP.md §5):
 
 - No ``hitfloor``, no levitation (§5.1): the ``can_reach_floor``
@@ -280,11 +286,11 @@ def drop(
     if item.owornmask & W_QUIVER:
         wield.setuqwep(world, mon, None)
     events: List[Event] = [MessageEvent(f"You drop the {invent.doname(mon, item)}.")]
-    events += dropx(world, mon, item)
+    events += dropx(world, mon, item, rng)
     return events
 
 
-def dropx(world: World, mon: Monster, item: Item) -> List[Event]:
+def dropx(world: World, mon: Monster, item: Item, rng=None) -> List[Event]:
     """C: dropx (src/do.c 785-796): take the dropped item out of the
     inventory and put it at its destination.  C's ``ship_object``
     (the shop theft, deferred -- §5.2) and the altar's ``doaltarobj``
@@ -292,17 +298,17 @@ def dropx(world: World, mon: Monster, item: Item) -> List[Event]:
     port skips between the freeinv and the dropy; the chain below is
     C's order otherwise."""
     invent.freeinv(world, mon.id, item)
-    return dropy(world, mon, item)
+    return dropy(world, mon, item, rng)
 
 
-def dropy(world: World, mon: Monster, item: Item) -> List[Event]:
+def dropy(world: World, mon: Monster, item: Item, rng=None) -> List[Event]:
     """C: dropy (src/do.c 799-803): put the dropped object at its
     destination -- ``dropz`` with the no-impact flag (C's
     with_impact is the throw wave's container damage)."""
-    return dropz(world, mon, item)
+    return dropz(world, mon, item, rng)
 
 
-def dropz(world: World, mon: Monster, item: Item) -> List[Event]:
+def dropz(world: World, mon: Monster, item: Item, rng=None) -> List[Event]:
     """C: dropz (src/do.c 806-843): really put the dropped object at
     its destination.  The order is the PLAN-DROP.md §6 trap, spelled
     out: clear the weapon slots (C empties them before the floor so a
@@ -317,12 +323,18 @@ def dropz(world: World, mon: Monster, item: Item) -> List[Event]:
     order) for the `d` / `D` paths; this line covers the callers that
     reach dropz directly (drop_uswapwep, the throw wave).  The
     swallow / drop_ball / sellobj / newsym / encumber_msg halves are
-    out (divergences above)."""
+    out (divergences above).
+
+    ``rng`` is passed straight to ``place_object``, whose
+    ``obj_no_longer_held`` is the crysknife reversion: a dropped (or
+    spilled) crysknife becomes a worm tooth as it lands, C's do.c
+    892-920 -- and no draw is spent unless the knife is oerodeproof.
+    """
     wield.clear_slot_offpack(mon, item)
     x, y = mon.pos
     if flooreffects(world, item, x, y, "drop"):
         return []  # C: `if (flooreffects(...)) return;` -- the item is gone
-    mkobj.place_object(world, item, (x, y), mon.lev)
+    mkobj.place_object(world, item, (x, y), mon.lev, rng)
     invent.stackobj(world, item)  # C: the floor pile merge (the id may go)
     return []
 

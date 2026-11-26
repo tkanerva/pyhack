@@ -27,7 +27,9 @@ gold), plus §5.14's `check_capacity` skip. `INDEX.md` rows:
 shared walker and the hero's file are in, the monster's file is not.
 Baseline when phase B landed: 1570 tests green, mypy clean over
 114 files; after the round-3 review fixes (find_mac in the to-hit, the
-to-hit boundary pinned): 1573 green.
+to-hit boundary pinned): 1573 green; after the round-4 review fixes
+(`mkobj.obj_no_longer_held` -- the crysknife reversion this wave's
+landing path was silently skipping, §2.3): 1583 green.
 
 **Goal:** the two halves of one mechanic. **The hero** throws (`t`) and
 shoots a launcher (`f`): a stack splits, a volley leaves the pack, the
@@ -192,9 +194,11 @@ writer is `core.mkobj.place_object` (there is no
 `invent.place_object`), and `core.drop.dropz` is already its caller.*
 
 `core.mkobj.place_object(world, item, pos, lev)` sets `pos`, `carrier =
-None` and `lev` and nothing else; the drop family calls it
-(`core/drop.py:325`, `dropz`) and follows it with
-`invent.stackobj` (`drop.py:326`) — the merge into the floor pile.  The
+None` and `lev`, and calls `obj_no_longer_held` first (C's own first act,
+mkobj.c 2345 -- landed with this wave's review; the rng it takes is for
+that function's proofed-crysknife roll).  The drop family calls it
+(`core/drop.py:331`, `dropz`) and follows it with
+`invent.stackobj` (`drop.py:332`) — the merge into the floor pile.  The
 throw path is the *next* caller of that same chain, not the first.
 
 ### 2.4 The hero's weapon is a raw id string

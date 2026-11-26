@@ -1723,11 +1723,11 @@ def mkgrave(
         gold = mksobj(world, rng, int(ObjType.GOLD_PIECE))
         gold.quan = rng.rnd(20) + rules.level_difficulty(world) * rng.rnd(5)
         gold.owt = weight(world, gold)
-        place_object(world, gold, pos, lev)
+        place_object(world, gold, pos, lev, rng)
     for _ in range(rng.rn2(5)):
         item = mkobj(world, rng, RANDOM_CLASS, True)
         curse(item)
-        place_object(world, item, pos, lev)
+        place_object(world, item, pos, lev, rng)
     if dobell:
         mksobj_at(world, rng, int(ObjType.BELL), pos, lev)
 

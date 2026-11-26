@@ -25,6 +25,10 @@ C provenance (all src/mkobj.c unless noted):
   place_object()                 place_object()
   add_to_container() / delete_contents()
                                  the same names
+  obj_no_longer_held()           obj_no_longer_held() (src/do.c 890-920:
+                                 the crysknife -> worm tooth reversion;
+                                 place_object / add_to_container are its
+                                 two ported callers)
   rndmonnum() / rndmonnum_adj()  the same names (a corpse / statue's
                                  subject is a makemon.rndmonst_adj draw,
                                  so genocide is honoured)
@@ -79,6 +83,11 @@ STUBs / simplifications (documented, not bugs):
   - `mkbox_cnts` builds each item and hands it to `add_to_container`,
     which is where C merges the compatible stacks (`merged()`), so a
     chest's two identical potions are one stack.
+  - `obj_no_longer_held`'s shop billing (`costly_alteration(obj,
+    COST_DEGRD)`, mkobj.c 750-826) is a named skip: the port has no
+    `costly_alteration` (its `bill_dummy_object` / `stolen_value`
+    halves are PLAN-SPECIAL-ROOMS phase 4c).  The reversion itself is
+    ported whole.
 """
 
 from __future__ import annotations
@@ -599,7 +608,7 @@ def mksobj_init(world: World, rng, item: Item, artif: bool) -> None:
                 not _verysmall(item.corpsenm)
                 and rng.rn2(rules.level_difficulty(world) // 2 + 10) > 10
             ):
-                add_to_container(world, item, mkobj(world, rng, SPBOOK_no_NOVEL))
+                add_to_container(world, item, mkobj(world, rng, SPBOOK_no_NOVEL), rng)
         # C: the boulder case is handled in the "regardless of !init"
         # tail -- there is nothing to set until boulders can be thrown
     elif oclass == int(ObjClass.COIN):
@@ -682,11 +691,78 @@ def set_corpsenm(world: World, item: Item, mndx: int) -> None:
 
 
 # ------------------------------------------------------------
+# obj_no_longer_held (C: do.c 890-920)
+# ------------------------------------------------------------
+
+
+def _rn2(rng, n: int) -> int:
+    """C ``rn2(n)``: a roll in 0..n-1 through the one primitive every
+    rng duck-type here has (``randint``; ``random.Random`` has no C
+    rolls) -- the same adapter core.throw / core.mhitu / core.worn use.
+    """
+    return rng.randint(0, n - 1)
+
+
+def obj_no_longer_held(world: World, item: Optional[Item], rng=None) -> None:
+    """Things that must change when an object is no longer held (C:
+    do.c#obj_no_longer_held 890-920).  C calls it "for both player and
+    monsters", from `place_object`, `add_to_container`, throwit's
+    landing, `extract_from_minvent`, the `#force` yank and bones; the
+    port's two writers of a where-state (`place_object`,
+    `add_to_container`) are the calls that exist.
+
+    A container recurses into its contents first (C's `Has_contents`
+    arm is the `else if`, so the walk happens before the switch): an
+    object inside a container that stops being held is not held either.
+
+    The one switch arm C has is the crysknife.  A normal one reverts to
+    a worm tooth the moment it is not held; a fixed (`oerodeproof`) one
+    has only a 1-in-10 chance (C's `!obj->oerodeproof || !rn2(10)` --
+    the short-circuit is why a normal knife costs NO draw).  A stack
+    rolls once for the whole stack: C's own comment says it cannot
+    split the stack up to give each knife its own chance.
+
+    The retype moves the fine identity (``otyp``) *and* ``name``:
+    ``invent.mergable`` compares the name, so a knife-turned-tooth that
+    kept its old one would refuse to stack with the next worm tooth.
+    The coarse ``otype`` stays WEAPON, `spe` (the enchantment) and
+    ``quan`` are untouched, and ``owt`` is re-stamped so the "owt is
+    weight(obj)" invariant the throw range reads keeps holding (both
+    rows weigh 20, so C's unchanged owt and the re-stamp agree).
+
+    NAMED SKIP: C then bills the customer for the degradation
+    (`costly_alteration(obj, COST_DEGRD)`, mkobj.c 750-826) unless a
+    monster is moving or the game is over.  The port has no
+    `costly_alteration` -- its `bill_dummy_object` / `stolen_value`
+    halves are PLAN-SPECIAL-ROOMS phase 4c -- so a knife that reverts
+    inside a shop is not billed yet.
+
+    ``rng`` is the die of the `oerodeproof` half only.  Every shipping
+    caller passes its own (the generators, `drop`'s chain, `throwit`'s
+    landing); the default is for the hand-built test kits, and a
+    proofed knife pushed through without one raises rather than
+    silently picking C's 9-in-10 arm.
+    """
+    if item is None:
+        return
+    for child_id in item.contents:
+        obj_no_longer_held(world, world.items.get(child_id), rng)
+    if item.otyp != int(O.CRYSKNIFE):
+        return
+    if item.oerodeproof and _rn2(rng, 10):
+        return
+    item.otyp = int(O.WORM_TOOTH)
+    item.name = OBJECTS[item.otyp].name or item.name
+    item.oerodeproof = False
+    item.owt = weight(world, item)
+
+
+# ------------------------------------------------------------
 # Containers (C: mkobj.c mkbox_cnts / add_to_container / delete_contents)
 # ------------------------------------------------------------
 
 
-def add_to_container(world: World, container: Item, item: Item) -> Item:
+def add_to_container(world: World, container: Item, item: Item, rng=None) -> Item:
     """Put `item` inside `container` (C: mkobj.c#add_to_container).
 
     A contained item has no position and no carrier -- the parent's id in
@@ -697,7 +773,19 @@ def add_to_container(world: World, container: Item, item: Item) -> Item:
     `merged(&otmp, &obj)` walk over `container->cobj`), so the caller
     gets back the item that actually holds the object: the new one, or
     the stack it merged into.
+
+    C's first statement runs ``obj_no_longer_held(obj)`` for every
+    container that is *not in somebody's pack* (`where` is neither
+    OBJ_INVENT nor OBJ_MINVENT -- a free, a floor or a contained
+    container), because then the object stops being held: a crysknife
+    reverts as it goes in.  A carried container keeps its contents held
+    and skips the check.  pyhack's "in a pack" is ``carrier`` (the only
+    where-state a held item has), and the call stays before the merge
+    walk, as in C: what merges is decided on the object's
+    post-reversion identity.
     """
+    if container.carrier is None:
+        obj_no_longer_held(world, item, rng)
     for child_id in container.contents:
         child = world.items.get(child_id)
         if child is not None and invent.merged(world, child, item):
@@ -882,7 +970,7 @@ def mkbox_cnts(world: World, rng, box: Item) -> None:
                                 world, rng, int(O.WAN_LIGHT), int(O.WAN_LIGHTNING)
                             ),
                         )
-        add_to_container(world, box, otmp)
+        add_to_container(world, box, otmp, rng)
     box.owt = weight(world, box)
 
 
@@ -960,7 +1048,7 @@ def mkobj_at(
     """A random object of `oclass`, placed on the map (C:
     mkobj.c#mkobj_at)."""
     item = mkobj(world, rng, oclass, artif)
-    place_object(world, item, pos, lev)
+    place_object(world, item, pos, lev, rng)
     return item
 
 
@@ -976,17 +1064,31 @@ def mksobj_at(
     """A specific object type, placed on the map (C:
     mkobj.c#mksobj_at)."""
     item = mksobj(world, rng, otyp, init, artif)
-    place_object(world, item, pos, lev)
+    place_object(world, item, pos, lev, rng)
     return item
 
 
-def place_object(world: World, item: Item, pos: Pos, lev: int) -> None:
+def place_object(world: World, item: Item, pos: Pos, lev: int, rng=None) -> None:
     """Put an object on the map (C: mkobj.c#place_object).
 
     C links the object into the level's `objects[x][y]` chain; here the
     position and the level are set and the object is registered in
     World.items (the "floor item" state of the three).
+
+    C's FIRST act is ``obj_no_longer_held(otmp)`` (2345), before the
+    boulder / vision / chain work, and this is the port's single floor
+    writer (the generators, `drop.dropz` and both of `throwit`'s
+    landings come through here): calling it here is what makes the
+    crysknife reversion impossible for a new caller to forget.  C's
+    throwit also calls it a second time at its own landing (dothrow.c
+    1864, before a monster can snatch the missile); the reversion is
+    idempotent -- a worm tooth is not a CRYSKNIFE -- so the port's one
+    call gives C's answer.
+
+    ``rng`` is for that one roll (`obj_no_longer_held`); every shipping
+    caller passes its own.
     """
+    obj_no_longer_held(world, item, rng)
     item.pos = pos
     item.carrier = None
     item.lev = lev
@@ -1033,7 +1135,7 @@ def mkgold(world: World, rng, amount: int, pos: Pos, lev: int) -> Item:
     else:
         gold = mksobj(world, rng, int(O.GOLD_PIECE))
         gold.quan = amount
-        place_object(world, gold, pos, lev)
+        place_object(world, gold, pos, lev, rng)
     gold.owt = weight(world, gold)
     return gold
 
@@ -1101,7 +1203,7 @@ def _rloco(world: World, rng, item: Item, lev: int) -> None:
     map_ = world.map
     floor = map_.floor_tiles()
     if floor:
-        place_object(world, item, floor[rng.rn2(len(floor))], lev)
+        place_object(world, item, floor[rng.rn2(len(floor))], lev, rng)
         return
     hero = world.hero_or_none
     if hero is None:
@@ -1110,7 +1212,7 @@ def _rloco(world: World, rng, item: Item, lev: int) -> None:
         # put it either
         world.items[item.id] = item
         return
-    place_object(world, item, hero.pos, lev)
+    place_object(world, item, hero.pos, lev, rng)
 
 
 def rndmonnum(world: World, rng) -> int:
@@ -1179,6 +1281,7 @@ __all__ = [
     "mksobj",
     "mksobj_at",
     "mksobj_init",
+    "obj_no_longer_held",
     "place_object",
     "rnd_class",
     "rndmonnum",

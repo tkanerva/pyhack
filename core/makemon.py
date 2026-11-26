@@ -1821,7 +1821,7 @@ def initinv(world: World, rng, mon: Monster) -> None:
             cat = mksobj(world, rng, int(O.CORPSE), True, False)
             box.spe = 1  # the flag for a special Schroedinger's box
             set_corpsenm(world, cat, _pm("housecat"))
-            add_to_container(world, box, cat)
+            add_to_container(world, box, cat, rng)
             box.owt = weight(world, box)
             addinv(world, mon.id, box)
     elif ptr.mlet == S_LEPRECHAUN:

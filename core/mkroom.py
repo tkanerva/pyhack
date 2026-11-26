@@ -680,7 +680,7 @@ def fill_zoo(
                     statue = mksobj_at(world, rng, int(O.STATUE), pos, lev, init=False)
                     for _ in range(rng.rn2(5)):
                         add_to_container(
-                            world, statue, mkobj(world, rng, RANDOM_CLASS, False)
+                            world, statue, mkobj(world, rng, RANDOM_CLASS, False), rng
                         )
                     statue.owt = weight(world, statue)
             elif typ == RoomType.ANTHOLE:
@@ -696,7 +696,7 @@ def fill_zoo(
             gold.owt = weight(world, gold)
             # the royal coffers
             chest = mksobj_at(world, rng, int(O.CHEST), mm, lev)
-            add_to_container(world, chest, gold)
+            add_to_container(world, chest, gold, rng)
             chest.owt = weight(world, chest)
             chest.spe = 2  # so it can be found later
         map_.flags.has_court = True

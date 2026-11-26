@@ -407,7 +407,12 @@ def throwit(
       (the registry may eat the item) -> place_object -> stackobj (the
       floor pile absorbs it -- the item's id may be gone when this
       returns).  C's breaktest / breakobj sits before the
-      flooreffects (1836-1849) and is phase F's.
+      flooreffects (1836-1849) and is phase F's.  C also calls
+      obj_no_longer_held right here (1864, before a shopkeeper or a
+      monster can snatch the missile); the port's place_object makes
+      that call itself (mkobj.c 2345), and since the reversion is
+      idempotent the one call gives C's answer -- a thrown crysknife
+      lands as a worm tooth.
 
     The in-flight object is a parameter, never a global (decision 4):
     the walker returns the Flight, the caller keeps the item.
@@ -415,7 +420,7 @@ def throwit(
     if dz != 0:
         # C 1581-1601: the dz branches -- phase B's minimal landings
         # until phase E's toss_up / hitfloor replace them
-        return _throwit_dz(world, mon, item, dz)
+        return _throwit_dz(world, mon, item, dz, rng)
     wep = which_armor(world, mon, W_WEP)
     # C 1615-1618: the range from strength (crossbows are independent)
     crossbowing = (
@@ -464,12 +469,12 @@ def throwit(
     x, y = flight.pos
     if flooreffects(world, item, x, y, "fall"):
         return events  # the item is gone (C: throwit_return(TRUE))
-    mkobj.place_object(world, item, (x, y), mon.lev)
+    mkobj.place_object(world, item, (x, y), mon.lev, rng)
     invent.stackobj(world, item)  # the floor pile may eat it (the id may go)
     return events
 
 
-def _throwit_dz(world: World, mon: Monster, item: Item, dz: int) -> List[Event]:
+def _throwit_dz(world: World, mon: Monster, item: Item, dz: int, rng) -> List[Event]:
     """The ``dz != 0`` halves, PHASE B's minimal landings.
 
     C's real halves are phase E's: ``toss_up`` (1256-1426: the
@@ -493,8 +498,10 @@ def _throwit_dz(world: World, mon: Monster, item: Item, dz: int) -> List[Event]:
       line for the non-breaking object; the breakage / damage / potion
       arms are phase E/F's).
 
-    No rng draw (C's ``rn2(5)`` hitsroof roll arrives with toss_up),
-    no damage (the falling-object damage is toss_up's, phase E).
+    No rng draw of its own (C's ``rn2(5)`` hitsroof roll arrives with
+    toss_up), no damage (the falling-object damage is toss_up's, phase
+    E); the ``rng`` is only handed on to ``place_object``'s
+    ``obj_no_longer_held`` (a proofed crysknife's 1-in-10).
     """
     pos = mon.pos
     if dz > 0:
@@ -510,7 +517,7 @@ def _throwit_dz(world: World, mon: Monster, item: Item, dz: int) -> List[Event]:
         ]
     if flooreffects(world, item, pos[0], pos[1], "fall"):
         return events
-    mkobj.place_object(world, item, pos, mon.lev)
+    mkobj.place_object(world, item, pos, mon.lev, rng)
     invent.stackobj(world, item)
     return events
 

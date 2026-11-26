@@ -13,6 +13,18 @@ disk and green but uncommitted (and `PLAN-THROW.md`'s header already
 claimed it landed), so this session verified it (pytest / mypy /
 flake8), committed it, and synced the docs.
 
+**This session (the round-4 review fix — `obj_no_longer_held`):** the
+round-3 session was asked whether C's `obj_no_longer_held` (`src/do.c`
+890-920) works in pyhack and answered "no — it does not exist, in any
+call path".  This session implemented it and the tests that had been
+proposed: the function in `core/mkobj.py`, its two C call sites
+(`place_object`, `add_to_container`), the `rng` plumbing the proofed
+knife's roll needs, ten new cases in `tests/test_mkobj.py` (the four
+probes driven through the real `dothrow` / `drop` commands, the guard
+in both directions, the proofed boundary pair, the
+retype-before-`stackobj` order) and the doc corrections.  See §2 and
+§4.
+
 **This session (the round-3 review fixes):** the review of `b3f94bc`
 found one real behavioural defect in the new code and one place where
 the *tests* asserted only "a hit happened".  Both are fixed here:
@@ -22,7 +34,42 @@ C's), and the to-hit arithmetic is now pinned at its die boundary so
 no term can drift unnoticed.  See §2 and §4.
 
 ## 2. Status
-**Done (this session — the round-3 review fixes):**
+**Done (this session — `obj_no_longer_held`):**
+
+- **`core.mkobj.obj_no_longer_held(world, item, rng=None)`** — the C
+  function whole except its billing: recurse into a container's
+  contents, then the one switch arm (a `CRYSKNIFE` becomes a
+  `WORM_TOOTH`; an `oerodeproof` one only on a die of 0, and the flag
+  clears).  The retype moves `otyp` **and** `name` (the name is what
+  `invent.mergable` compares), re-stamps `owt`, keeps the coarse
+  `otype` and `spe`.  `costly_alteration(obj, COST_DEGRD)` is a named
+  skip.  C's call from `throwit`'s landing (dothrow.c 1864) is
+  covered by the port's single `place_object` call — the retype is
+  idempotent, so one call gives C's answer.
+- **The two ported call sites**, in C's order: `place_object` (its
+  first act, mkobj.c 2345 — so the drop, the throw landing and every
+  generator path get it structurally) and `add_to_container` under
+  C's guard `container.carrier is None` (mkobj.c 2697: a container in
+  a pack keeps its contents held).
+- **The `rng` plumbing**: `place_object` / `add_to_container` /
+  `dropx` / `dropy` / `dropz` / `can_twoweapon` / `drop_uswapwep` /
+  `_throwit_dz` gained it (defaults keep the hand-built test kits
+  compiling; every shipping caller passes its own).  Only a proofed
+  knife draws (`randint`, the runtime duck-type — `random.Random` has
+  no `rn2`), so `SeqRng()` empty stays a tripwire.
+- **Tests** — `tests/test_mkobj.py`, the new section: throw, drop,
+  floor container, the recursion (drop a carried sack), the guard both
+  ways, a bag-inside-a-backpack (C compares `where`, not "is it in a
+  pack"), the proofed 0/1 boundary pair with `oerodeproof` cleared,
+  one die for a proofed stack, the retype-before-`stackobj` merge, and
+  "everything else untouched".  Every case was mutation-checked (the
+  call commented out, the guard inverted, the roll inverted, the
+  recursion removed) and each fails the case that pins it.
+- **Docs**: `done/PLAN-DROP.md`'s row (it claimed `wield.uwepgone`
+  covered this function; a different function), `PLAN-THROW.md` §2.3 +
+  the baseline line, `CHANGES.md`.
+
+**Done (the round-3 review fixes, previous session):**
 
 - **`thitmonst` reads `find_mac(mon)`** (C 2092, `src/worn.c` 717-736).
   New `worn.find_mac(world, mon)` — the monster-side twin of `uac`
@@ -147,6 +194,31 @@ and `freeinv` are all in the tree, and `dothrow` already receives the
   phase C adds the `sum(quan)` conservation invariant (pack + floor).
 
 ## 4. Key discoveries
+- **`obj_no_longer_held` did not exist, and a plan row said it did.**
+  `done/PLAN-DROP.md:36` mapped `do.c` 892-920 to "`wield.uwepgone` &
+  co." — a different function (`wield.c` 877-890, emptying `W_WEP`).
+  The real one is the crysknife reversion plus a recursion into a
+  container's contents.  It was unreachable from a keypress (both
+  knife rows have `prob = 0`; the scroll's worm-tooth <-> crysknife
+  arm is a named skip), which is why a green suite hid it.  Docs are
+  not evidence — grep the tree.
+- **A latent-fidelity fix needs a test that fails without it.**  Each
+  new case was mutation-checked: commenting out the `place_object`
+  call failed 6 of the 10, inverting the guard failed 3, inverting the
+  roll and deleting the recursion failed 3 more.  A test written after
+  the code that never saw a failure proves nothing (`SeqRng(1, 3)`
+  from the round-3 lesson).
+- **Only a *proofed* knife draws, so the four probes must run on an
+  empty `SeqRng`.**  C's `!obj->oerodeproof || !rn2(10)` short-circuits:
+  a normal crysknife costs no draw, which is why an empty `SeqRng` is
+  the right tripwire for the throw / drop paths and `SeqRng(0)` /
+  `SeqRng(1)` is the right pair for the proofed one.
+- **The retype must land before `stackobj`.**  `invent.mergable`
+  compares `Item.name`, so a knife that kept the name "crysknife"
+  would refuse to join a worm tooth pile; C gets the order right
+  because its `obj_no_longer_held` (1864) precedes its `stackobj`
+  (1894), and the port gets it right because the call is inside
+  `place_object`.  That merge is the observable proof of the ordering.
 - **The previous session wrote all of phase B and then died before
   committing** — the work was on disk (untracked `core/throw.py`,
   modified step / console / rules / commands / tests / docs), green
@@ -214,6 +286,9 @@ and `freeinv` are all in the tree, and `dothrow` already receives the
    `freeinv`, `throwit`, the projected-hp abort through
    `endmultishot`.  Exit per the plan: one command, N projectiles,
    one turn; a `sum(quan)` invariant over pack + floor.
+   `place_object` / `add_to_container` now take an optional `rng` (the
+   proofed-knife roll); a new floor writer must pass one, exactly like
+   a new `setu*` writer must go through `wield`.
 2. **Then D–H** (`f` + quiver / up-down / breakage / monsters /
    spit + gold + tether).  G is the risky one: `mattacku`'s `range2`
    gate lands *before* the first ranged call site, and the pinned

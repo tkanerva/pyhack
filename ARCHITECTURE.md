@@ -415,8 +415,11 @@ details live in the PLAN-*.md files and the module docstrings):**
   `add_to_container()` then set its where-state.  Still STUBs inside
   them, each named in the module docstrings: monster groups,
   mimics, shapechangers, the timers (corpse rot / eggs / oil / ice),
-  artifacts and `m_dowear` (a monster's kit is carried, not worn --
-  PLAN-ARMOR.md §5).  The monster table is
+  artifacts, `m_dowear` (a monster's kit is carried, not worn --
+  PLAN-ARMOR.md §5) and `obj_no_longer_held`'s shop half
+  (`costly_alteration`; the crysknife reversion it exists for is
+  ported, and `place_object` / `add_to_container` are its two C call
+  sites).  The monster table is
   C's, whole: `tools/convert_monsters.py` parses
   `include/monsters.h` and rewrites `core/monst_data.py` in C order
   (383 rows, one per `MON(...)`, so nothing renumbers), which is what

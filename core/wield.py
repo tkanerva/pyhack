@@ -339,7 +339,7 @@ def ready_ok(world: World, mon: Monster, item: Optional[Item]) -> int:
     return 0
 
 
-def can_twoweapon(world: World, mon: Monster) -> List[Event]:
+def can_twoweapon(world: World, mon: Monster, rng=None) -> List[Event]:
     """C: can_twoweapon (src/wield.c 765-809): may the hero two-weapon?
     Returns ``[]`` when yes, and the refusal -- plus the side effects,
     a cursed alternate weapon is DROPPED (C 802-805) -- when no.
@@ -349,6 +349,10 @@ def can_twoweapon(world: World, mon: Monster) -> List[Event]:
     hero (decision 10): ``Skill.P_TWO_WEAPON_COMBAT`` must not be
     restricted.  The Upolyd / Glib / artifact / corpse halves are dead
     in the subset (divergence above).
+
+    ``rng`` only matters on the cursed-alternate branch, where the off
+    hand drops the weapon (``drop_uswapwep`` -> ``dropx`` ->
+    ``place_object`` -> ``obj_no_longer_held``).
     """
     wep = which_armor(world, mon, W_WEP)
     swap = which_armor(world, mon, W_SWAPWEP)
@@ -380,7 +384,7 @@ def can_twoweapon(world: World, mon: Monster) -> List[Event]:
         return [MessageEvent("You can't use two weapons while wearing a shield.")]
     if swap.cursed:
         # C: the Glib || uswapwep->cursed branch -- drop it
-        return drop_uswapwep(world, mon)
+        return drop_uswapwep(world, mon, rng)
     return []
 
 
@@ -525,7 +529,7 @@ def doswapweapon(world: World, mon_id: str, rng) -> List[Event]:
             events.append(MessageEvent("You have no secondary weapon readied."))
     if mon.twoweap:
         # C: `if (u.twoweap && !can_twoweapon()) untwoweapon();`
-        refusal = can_twoweapon(world, mon)
+        refusal = can_twoweapon(world, mon, rng)
         if refusal:
             events += refusal
             events += untwoweapon(world, mon)
@@ -630,21 +634,26 @@ def dotwoweapon(world: World, mon_id: str, rng) -> List[Event]:
     if mon.twoweap:
         set_twoweap(world, mon, False)
         return [MessageEvent("You switch to your primary weapon.")]
-    refusal = can_twoweapon(world, mon)
+    refusal = can_twoweapon(world, mon, rng)
     if refusal:
         return refusal
     set_twoweap(world, mon, True)
     return [MessageEvent("You begin two-weapon combat.")]
 
 
-def drop_uswapwep(world: World, mon: Monster) -> List[Event]:
+def drop_uswapwep(world: World, mon: Monster, rng=None) -> List[Event]:
     """C: drop_uswapwep (src/wield.c 813-836): the cursed alternate
     weapon leaves the hand -- the message, then ``dropx`` (the drop
     wave's C function, called here as in C).  The Glib half (the
     non-cursed "slips from your left hand") is dead (no slippery
     fingers); the cursed half is live through can_twoweapon.  The
     hand is the LEFT one (C's comment: the alternate is one-handed
-    by construction, hence the off hand)."""
+    by construction, hence the off hand).
+
+    ``rng`` goes to ``dropx`` -> ``place_object``, whose
+    ``obj_no_longer_held`` is the crysknife reversion (a cursed
+    crysknife in the off hand comes off the hand, not out of a pack).
+    """
     obj = which_armor(world, mon, W_SWAPWEP)
     if obj is None:
         return []
@@ -668,5 +677,5 @@ def drop_uswapwep(world: World, mon: Monster) -> List[Event]:
         ]
     from . import drop  # local import: drop imports this module
 
-    events += drop.dropx(world, mon, obj)
+    events += drop.dropx(world, mon, obj, rng)
     return events

@@ -33,7 +33,7 @@ lines, 10k tokens, 26 functions; pyhack coverage 4%, all of it
 | `doddrop` | 923-944 | `#droptype` / `D`: `ggetobj("drop", drop, …)` or `menu_drop` — **many items in one turn** | `drop.doddrop` |
 | `better_not_try_to_drop_that` | 946-962 | the "Drop the cockatrice corpse without gloves on?" paranoia prompt | `drop.better_not_try_to_drop_that` |
 | `menudrop_split` / `menu_drop` | 963-977 / 980-1107 | the multi-select loop | `drop.menu_drop` (via `invent.select_many`) |
-| `obj_no_longer_held` | 892-920 | the bookkeeping when the wielded / quivered / swapped weapon leaves the pack | `wield.uwepgone` & co. (§1.2) |
+| `obj_no_longer_held` | 890-920 | things that must change when an object stops being held: recurse into a container's contents, then the one switch arm -- a **crysknife** becomes a worm tooth (a fixed one 1 time in 10) and the shop is billed for it | `mkobj.obj_no_longer_held`, called from `mkobj.place_object` and `mkobj.add_to_container` (**landed late**, with PLAN-THROW: this row used to claim `wield.uwepgone` covered it, which was wrong -- `uwepgone` is a different function, §1.2; the `costly_alteration` half is a named skip) |
 | `flooreffects(obj, x, y, verb)` | 161-359 | **what happens when an item lands**: pool (sink / fill), lava (destroy), altar (`doaltarobj`), sink, grave (`make_grave`), a trapdoor (`obj falls through`), a monster's feet | `drop.flooreffects` — hook only (§5.4) |
 | `doaltarobj` | 362-390 | an item on an altar: `priest/profaned` / `bknown` | deferred (no altar terrain) |
 | `dosinkring` | 497-661 | a ring dropped on a sink: the 12-effect ring-on-sink table | deferred (needs rings' full effects) |

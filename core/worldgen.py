@@ -507,7 +507,7 @@ def _new_world_demo(rng, width: int, height: int, levels: int, midnight: bool) -
     # the demo floor kit at its fixed positions (see FLOOR_* above);
     # place_object is the floor half of the item's where-state
     for it, pos in demo_floor_items():
-        place_object(world, it, pos, world.lev)
+        place_object(world, it, pos, world.lev, rng)
 
     # the demo floor potion (fixed position, see FLOOR_POTIONS above):
     # fine identity (ObjLike) + effect tag for quaff dispatch
@@ -520,7 +520,7 @@ def _new_world_demo(rng, width: int, height: int, levels: int, midnight: bool) -
             oclass=ObjClass.POTION.value,
             potion_type=ptype,
         )
-        place_object(world, it, pos, world.lev)
+        place_object(world, it, pos, world.lev, rng)
 
     # C: mksobj stamped every object's owt as it built it; the demo's
     # kit is hand-built, so the stamp lands here (no draws)
@@ -600,7 +600,7 @@ def _scatter_floor_items(world: World, rng) -> None:
             pos = somexyspace(world.map, traps, room, rng)
             if pos is None or pos in taken:
                 continue
-            place_object(world, item, pos, world.lev)
+            place_object(world, item, pos, world.lev, rng)
             taken.add(pos)
             break
 
