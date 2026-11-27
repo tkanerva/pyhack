@@ -43,6 +43,11 @@ turn. The core has **no I/O, no global state, and no broadcast bus**:
                                         level_difficulty, process_events)
 ```
 
+`ui/web/` is the second front-end: the same `step()` behind a small
+stdlib HTTP server, whose frames are NetHack's own tiles on an HTML5
+canvas (`python -m ui.web`) -- see the tiled-web-port bullet in
+"Behaviour decisions".
+
 Events are frozen dataclasses. The UI renders `MessageEvent`s; tests
 assert on the whole event list *and* the resulting world state.
 
@@ -390,6 +395,51 @@ details live in the PLAN-*.md files and the module docstrings):**
   `worldgen.require_c_rng()` refuses the wrong one at the entrance to
   the generators instead of letting it fail in the middle of
   `makelevel`.
+- The tiled web port (`ui/web/`, the win/X11 window in place of the tty
+  one, `python -m ui.web`): the display layer already splits "what is at
+  a square" (`Tile.glyph`, the hero's memory) from "how a port draws
+  it", so this is the same seam the console is with NetHack 5.0's own
+  tile art on the far side.  `ui/web/tiles.py` is `glyphmap[].tileidx`
+  -- the second half of C's `map_glyphinfo()` -- and
+  `tools/convert_tiles.py` *counts* the art files (`win/share/
+  monsters.txt`, `objects.txt`, `other.txt`: the three block sizes and
+  the rows whose art kept a retired name, `tile_data.py`) so no atlas
+  index is hand-transcribed; the rest of the layout (two tiles per
+  `mons[]` row, one generic tile per object class, one per cmap symbol
+  plus the altar's spare four) is stated in code against the C headers
+  it comes from.  A frame is the map as a grid of atlas indices -- what
+  the console's grid of characters is, already through `docrt()` -- and
+  `game.js` blits each one with `drawImage`, which is `XCopyArea` in
+  win/X11/winmap.c; the source rectangle is winmap.c 1570's
+  `tile % TILES_PER_ROW` / `tile / TILES_PER_ROW` arithmetic.  The
+  server (`ui/web/server.py`) is a deliberately small stdlib
+  `http.server`: one World, one rng, one log, built the way main.py
+  builds them, `GET /api/state` for the frame and `POST /api/command`
+  for a key.  Monsters are drawn with their own species tiles here
+  (C: `mon_to_glyph`) because `Monster.mdata` names a `mons[]` row -- the
+  console's single 'M' is the tty port's stand-in, not the glyph space's
+  limit.  The **atlas is NetHack's build's** (`dat/nhtiles.bmp` from
+  `util/tile2bmp`; the build commands are in server.py's docstring).
+  The keys are the console's -- movement (arrows and C's vi keys), `g`,
+  `>` / `<`, `.`, the listings (which cost no turn), and the
+  prompt-driven commands, which are C's two prompts over HTTP:
+  `ui/web/prompts.py` is the getobj /
+  getdir half (C's `obj_ok` callbacks and prompt text, the suggested
+  letters as clickable choices -- the whole pack's when C would print
+  "[*]" -- and C's refusal lines), and `Game.apply` is
+  `read_command`'s ladder with the `input()` calls turned into round
+  trips: the first key opens the question, the frame carries it, the
+  next key answers it.  The answers are C's: ESC is a quitchar ("Never
+  mind."), a letter the pack does not hold asks again ("You don't have
+  that object."), a non-wand at the zap prompt is "That is a silly
+  thing to zap.", a key that is not a direction is "What a strange
+  direction!", and the wield / quiver prompts offer getobj's `-`
+  (hands), which is what the console's lone `w` / `Q` were.  A
+  direction answers with a *movement* keystroke (getdir reads
+  `dirchars`, the vi set; the throw's third axis is C's `<` / `>`), so
+  no prompt needs two keystrokes in one POST.  The count prefix
+  (`3a`), the `?` / `*` menus and the `#pray` / `#offer` / `#talk`
+  extended commands stay the console's.
 
 **Intentional simplifications (documented, not bugs):**
 - The monster and object genesis (WAVE 4a/4b, core/makemon.py,

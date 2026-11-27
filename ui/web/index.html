@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<!--
+  The page PyHack's tiled window port is served on (ui/web/server.py).
+
+  There is no map here on purpose: game.js creates the canvas itself,
+  so the drawing code is the one thing a reader has to look at, and the
+  DOM is only the frame around it (status line, log, pack).
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PyHack — tiled map</title>
+    <link rel="stylesheet" href="/style.css">
+  </head>
+  <body>
+    <header>
+      <h1>PyHack <span class="sub">tiles of NetHack 5.0</span></h1>
+      <p id="status">loading…</p>
+    </header>
+
+    <main>
+      <!-- the board: the canvas, the question under it, the notice -->
+      <div class="board">
+        <div id="screen"></div>
+        <div id="prompt" hidden></div>
+        <p id="notice"></p>
+      </div>
+
+      <aside>
+        <h2>Log</h2>
+        <ul id="log"></ul>
+
+        <h2>Pack</h2>
+        <ul id="pack"></ul>
+
+        <div id="listing"></div>
+      </aside>
+    </main>
+
+    <footer>
+      arrows / <kbd>hjklyubn</kbd> move ·
+      <kbd>g</kbd> pick up ·
+      <kbd>&gt;</kbd> <kbd>&lt;</kbd> the stairs ·
+      <kbd>.</kbd> waits ·
+      <kbd>i</kbd> and the class glyphs list the pack ·
+      <kbd>W</kbd> wear, <kbd>T</kbd> take off, <kbd>w</kbd> wield,
+      <kbd>z</kbd> zap, <kbd>t</kbd> throw, <kbd>d</kbd> drop,
+      <kbd>q</kbd> quaff, <kbd>r</kbd> read, <kbd>e</kbd> eat,
+      <kbd>Z</kbd> cast, <kbd>Q</kbd> ready -- each asks which item
+      (and the beam ones the direction) with the buttons under the map
+    </footer>
+
+    <script src="/game.js"></script>
+  </body>
+</html>

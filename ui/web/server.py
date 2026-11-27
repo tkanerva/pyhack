@@ -1,0 +1,588 @@
+"""A tiled window port: an HTML5 canvas over a throwaway HTTP server.
+
+C's window ports all split the drawing the same way: ``display.c``
+decides *what* is at a square (``levl[x][y].glyph``, the hero's
+memory), the port's ``print_glyph()`` stores that per cell and its
+``map_update()`` draws it.  ``ui/console.py`` is pyhack's tty port --
+it prints the defsym.h character a glyph stands for.  This module is
+the *tiled* port: it blits a 16x16 square out of NetHack 5.0's own
+tileset, exactly as ``win/X11/winmap.c`` does, and hands the frame to a
+browser instead of an X server.
+
+    GET  /              the page (index.html, which creates the canvas)
+    GET  /game.js       the client: the canvas, the atlas, the keys
+    GET  /style.css     the page's few rules
+    GET  /nhtiles.bmp   the atlas itself (NetHack's dat/nhtiles.bmp)
+    GET  /api/state     the frame, as JSON
+    POST /api/command   {"key": "l"} -> step() -> the next frame
+
+The whole thing is a *testing* front-end, so it is deliberately small
+and single-session: one ``World``, one rng and one message log, made at
+startup exactly the way ``main.py`` makes them (same generator switch,
+same seed), served by one single-threaded ``http.server`` (a pure-stdlib
+"small and stupid" server; there is no session state to protect because
+there is nobody else).
+
+## The atlas
+
+``/nhtiles.bmp`` is NetHack's tile bitmap, not something pyhack ships:
+``util/tile2bmp`` packs ``win/share/monsters.txt``, ``objects.txt`` and
+``other.txt`` into it (16x16 tiles, 40 to the row -- ``include/
+tile2x11.h``).  Build it once in the NetHack checkout:
+
+    cd NetHack
+    (cd sys/unix && sh setup.sh)   # the makefiles + include/config.h
+    make nhtiles.bmp               # -> dat/nhtiles.bmp
+
+``make nhtiles.bmp`` is the build's own rule (sys/unix/Makefile.top
+205): it links ``util/tile2bmp`` against the compiled ``src/`` objects --
+so the game gets built first -- and then runs it from ``dat/``, where
+``tile2bmp`` finds its input at ``../win/share/*.txt`` (running it from
+``util/`` is the usage error it prints).  The server looks for
+``../NetHack/dat/nhtiles.bmp`` next to this checkout and takes
+``--tiles PATH`` (or ``$PYHACK_TILES``) for any other location; when the
+file is missing the page says so and the build commands are printed at
+startup.
+
+## What the client is told
+
+One frame is the map as a grid of *atlas tile indices*, which is what
+the tty port's grid of characters is: every square has already been
+through ``core.display.docrt()`` + ``glyph_to_tile()`` here, so the
+browser only has to blit (``drawImage`` is ``XCopyArea``).  Monsters
+are overlaid live, like the console's 'M' -- but with their own species
+tiles, the way C draws them (``mon_to_glyph``); they are never part of
+the remembered glyph.  A frame also carries the *question* in flight,
+if any (see below), so the page can draw it.
+
+## The keys (C's two prompts over HTTP)
+
+One keystroke is one POST -- a browser needs no Enter between keys,
+which is why C's vi movement keys work here.  A command whose C form
+asks a question cannot be one keystroke, though: ``W<letter>`` is
+getobj(), and ``z<letter>`` is getobj() *and* getdir().  So the first
+key opens the question, the frame carries it, the page draws its
+answers as buttons (and still takes the letter from the keyboard), and
+the next POST is the answer.
+
+``ui/web/prompts.py`` is the question half of that -- which objects
+C's callbacks would suggest and the text C prints -- and ``Game.apply``
+is the ladder ``ui.console.read_command`` is, with its ``input()``
+calls replaced by the round trip.  The one-stroke commands are still
+``command_for_key``'s table: C is the same split (cmd.c's keymap calls
+into invent.c's getobj / cmd.c's getdir).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from typing import Dict, List, Optional, Sequence, Tuple, Type
+from urllib.parse import urlparse
+
+from core import GameOverEvent, MessageEvent, display, invent, step
+from core.calendar import getnow, midnight
+from core.commands import (
+    Command,
+    ListCommand,
+    MoveCommand,
+    PayCommand,
+    PickupCommand,
+    StairsCommand,
+    SwapCommand,
+    TakeOffAllCommand,
+    TwoWeaponCommand,
+    WaitCommand,
+)
+from core.hunger import HU_STAT
+from core.items import wielded_of
+from core.types import HungerState, Monster, Pos, World
+from core.worldgen import CAVERN, DEMO, MKLEV, new_world
+from core.worn import uac
+
+from ..console import LIST_KEYS, inventory_lines
+from . import prompts, tiles
+
+# the static files next to this module
+ASSETS = Path(__file__).resolve().parent
+
+# where NetHack's tile bitmap is if nobody says otherwise: the NetHack
+# checkout the pyhack one sits next to (the tools/convert_* convention)
+DEFAULT_ATLAS = ASSETS.parents[2] / "NetHack" / "dat" / "nhtiles.bmp"
+
+# the environment override for that path
+ATLAS_ENV = "PYHACK_TILES"
+
+# the build recipe printed when there is no atlas (the module docstring
+# has the long form)
+ATLAS_HELP = """\
+no tile atlas at {path}
+build NetHack's tile bitmap once and point the server at it:
+
+    cd NetHack
+    (cd sys/unix && sh setup.sh)
+    make nhtiles.bmp
+
+then run:  python -m ui.web --tiles NetHack/dat/nhtiles.bmp
+"""
+
+# The keys this port understands without asking anything.  C's movement
+# keys are the arrows and the vi keys `hjklyubn`; ui.console binds only
+# the arrows because it reads a *line* (a keystroke per Enter), which a
+# browser does not have to do.
+#
+# The commands that need a second keystroke are not here: `W<letter>`,
+# `z<letter>` and friends open C's getobj / getdir question instead
+# (ui/web/prompts.py), so the letter is clicked or typed at a prompt
+# rather than glued onto the command key.
+MOVEMENT: Dict[str, Tuple[int, int]] = {
+    "h": (-1, 0),
+    "j": (0, 1),
+    "k": (0, -1),
+    "l": (1, 0),
+    "y": (-1, -1),
+    "u": (1, -1),
+    "b": (-1, 1),
+    "n": (1, 1),
+    "ArrowLeft": (-1, 0),
+    "ArrowRight": (1, 0),
+    "ArrowUp": (0, -1),
+    "ArrowDown": (0, 1),
+}
+
+
+# ============================================================
+# A key press -> a Command
+# ============================================================
+
+
+def command_for_key(key: str) -> Optional[Command]:
+    """The command a key press stands for on its own, or None for a key
+    that is not one.
+
+    The keys that need a second keystroke are ``prompts.ask``'s, not
+    this table's: `W`, `z`, `t` and the rest open C's question, and the
+    answer builds the command (see the module docstring).
+
+    None is not a wait: the caller redraws the same frame without
+    stepping, so a mistyped key costs no turn (the console's
+    ``read_command`` answers unbound keys with a wait because it has
+    already asked for input; a key handler does not need to).
+    """
+    if key in MOVEMENT:
+        dx, dy = MOVEMENT[key]
+        return MoveCommand(dx, dy)
+    # the inventory listings (C: ddoinv / dotypeinv / doprinuse /
+    # doprgold) -- a render, not a turn, as in the console
+    if len(key) == 1 and key in LIST_KEYS:
+        return ListCommand(key)
+    # '.' is not a C binding (NetHack has no wait key; pyhack's console
+    # waits on Enter) but a browser needs one: '.' and Enter wait
+    if key in (".", "Enter"):
+        return WaitCommand()
+    if key == "g":
+        return PickupCommand()
+    if key == ">":
+        return StairsCommand(up=False)
+    if key == "<":
+        return StairsCommand(up=True)
+    # the rest of the console's one-key commands (ui/console.read_command
+    # binds the same letters; the prompt-driven ones are prompts.ask's)
+    if key == "p":
+        # C: 'p' -> dopay, src/shk.c
+        return PayCommand()
+    if key == "A":
+        # C: 'A' -> doddoremarm, src/do_wear.c
+        return TakeOffAllCommand()
+    if key == "X":
+        # C: '#twoweapon' -> dotwoweapon (a key here: no extended
+        # commands in the port; lowercase x is the swap)
+        return TwoWeaponCommand()
+    if key == "x":
+        # C: 'x' -> doswapweapon, src/wield.c
+        return SwapCommand()
+    return None
+
+
+# ============================================================
+# The frame
+# ============================================================
+
+
+def map_tiles(world: World) -> List[List[int]]:
+    """The map half of a frame: one atlas tile per square.
+
+    The order of the passes is ``ui.console.render``'s, which is C's:
+    refresh the hero's memory (``display.docrt`` -- the window port
+    calls it before a redraw), then paint ``Tile.glyph``, then float the
+    visible monsters above the map (they are never remembered, C:
+    ``see_monsters``).  The hero is drawn last of all, since it stands
+    on the square it is on.
+
+    The tty port's 'X' for a trap that just went off has no counterpart
+    here, and does not need one: the trap's own tile is in the memory
+    (core.display.map_trap), which is what C draws.
+    """
+    display.docrt(world)
+    hero = world.hero
+    visible: Dict[Pos, Monster] = {}
+    for mon in world.actors.values():
+        if mon.is_hero or not display.mon_visible(world, mon):
+            continue
+        visible[mon.pos] = mon
+    rows: List[List[int]] = []
+    for y in range(world.map.height):
+        row: List[int] = []
+        for x in range(world.map.width):
+            pos = (x, y)
+            here = visible.get(pos)
+            if pos == hero.pos:
+                row.append(tiles.mon_to_tile(hero))
+            elif here is not None:
+                row.append(tiles.mon_to_tile(here))
+            else:
+                row.append(tiles.glyph_to_tile(world.map.tile_at(pos).glyph))
+        rows.append(row)
+    return rows
+
+
+def epilogue(world: World) -> str:
+    """The last line of the game (main.py's, word for word: the web page
+    shows the same two endings)."""
+    if world.over and not world.hero.alive:
+        return "💀 HERO DEAD — Thanks for playing the NetHack demo!"
+    if world.over:
+        return "🎉 ALL MONSTERS CLEARED! You survive the cave."
+    return ""
+
+
+def view(
+    world: World,
+    log: Sequence[str],
+    listing: Sequence[str] = (),
+    question: Optional[prompts.Question] = None,
+) -> Dict[str, object]:
+    """The frame as JSON: the tiles, the status line, the pack, the
+    log and the question in flight -- everything
+    ``ui.console.render`` puts on the screen (plus the prompt, which the
+    console reads from the keyboard instead)."""
+    hero = world.hero
+    weapon = wielded_of(world, hero.id)
+    return {
+        "tile_size": tiles.TILE_SIZE,
+        "tiles_per_row": tiles.TILES_PER_ROW,
+        "width": world.map.width,
+        "height": world.map.height,
+        "tiles": map_tiles(world),
+        # the question C's getobj / getdir is asking, as buttons; None
+        # when no command is halfway through
+        "prompt": (
+            prompts.prompt_for(world, question).as_json()
+            if question is not None
+            else None
+        ),
+        "level": world.lev,
+        "max_level": world.max_lev,
+        "turn": world.turn,
+        "hero": {
+            "hp": hero.hp,
+            "max_hp": hero.max_hp,
+            "level": hero.ulevel,
+            "xp": hero.uexp,
+            "pw": hero.uen,
+            "max_pw": hero.uenmax,
+            "ac": uac(world, hero),
+            "weapon": weapon.name if weapon is not None else "bare hands",
+            # the hunger text is the hu_stat[] row, blank while not
+            # hungry (C: botl.c prints it only when uhs != NOT_HUNGRY)
+            "hunger": (
+                ""
+                if hero.uhs == HungerState.NOT_HUNGRY
+                else HU_STAT[int(hero.uhs)].strip()
+            ),
+            # the running occupation (C: the go.occtxt bottom line)
+            "occupation": (
+                world.occupation.text if world.occupation is not None else ""
+            ),
+        },
+        "inventory": invent.display_inventory(hero, ""),
+        "listing": list(listing),
+        "messages": list(log[-10:]),
+        "over": world.over,
+        "epilogue": epilogue(world),
+    }
+
+
+# ============================================================
+# The game behind the server
+# ============================================================
+
+
+class Game:
+    """One game: the World, its rng and the message log.
+
+    The same three things ``main.main()`` keeps, plus the two things a
+    round trip needs that a console loop does not: the listing of the
+    last inventory key (the console prints it and carries on; here it
+    goes back in the next frame) and the question in flight (the
+    console's ``input()`` prompts).
+    """
+
+    def __init__(self, generator: str = DEMO) -> None:
+        # the rng is the generator's choice, and main.make_rng is where
+        # that decision lives (the demo cave draws through random.Random,
+        # a generated level through the ported C rng).  Imported here,
+        # not at module scope: ui must not sit above the shell in the
+        # dependency order, and this is the one call it borrows.
+        from main import make_rng
+
+        self.rng = make_rng(generator)
+        self.world = new_world(self.rng, midnight=midnight(), generator=generator)
+        self.world.birth = getnow()
+        self.log: List[str] = []
+        self.listing: List[str] = []
+        # the command that is halfway through (C: the getobj / getdir
+        # prompt on the bottom line, which read_command answers with
+        # input()); None when the next key is a fresh command
+        self.question: Optional[prompts.Question] = None
+
+    def state(self) -> Dict[str, object]:
+        """The current frame (GET /api/state)."""
+        return view(self.world, self.log, self.listing, self.question)
+
+    def apply(self, key: str) -> Dict[str, object]:
+        """Apply one key press and return the resulting frame.
+
+        A key is one of four things: the answer to the question on
+        screen, the start of one (C: a getobj / getdir prompt), a
+        command of its own, or nothing at all.  A listing key is
+        answered from the world and costs no turn (C: ECMD_OK), exactly
+        as ``main.main()`` does it; an unbound key changes nothing, and
+        neither does anything sent after the game ended (the console's
+        loop stops there, and step() has no "the hero is dead" case to
+        run).
+        """
+        if self.world.over:
+            return self.state()
+        if self.world.occupation is not None:
+            # C: while an occupation runs the bottom line shows the
+            # occupation text and key input is queued (the occupation
+            # consumes the turn) -- any key is a wait, as in the console
+            self.question = None
+            return self.run(WaitCommand())
+        if self.question is not None:
+            return self.reply(key)
+        self.listing = []
+        question = prompts.ask(key)
+        if question is not None:
+            return self.open_question(question)
+        command = command_for_key(key)
+        if command is None:
+            return self.state()
+        if isinstance(command, ListCommand):
+            self.listing = inventory_lines(self.world, command.what)
+            return self.state()
+        return self.run(command)
+
+    def open_question(self, question: prompts.Question) -> Dict[str, object]:
+        """Put a question on screen (C: getobj / getdir printing its
+        prompt and waiting for a key).
+
+        An empty pack answers an item question first: C's ``*`` menu has
+        nothing to list (display_pickinv's "Not carrying anything."), so
+        there is no letter to offer and no turn is spent.  A direction
+        question (the door) does not care what the hero carries.
+        """
+        if question.want == prompts.ITEM and not self.world.hero.inventory:
+            self.log.append("Not carrying anything.")
+            return self.state()
+        self.question = question
+        return self.state()
+
+    def reply(self, key: str) -> Dict[str, object]:
+        """Answer the question on screen: the next question, the
+        command the answers add up to, or C's refusal line."""
+        question = self.question
+        assert question is not None
+        outcome = prompts.answer(self.world, question, key)
+        if outcome is None:
+            # C: ESC at getobj / getdir -- Never_mind, and no turn
+            self.question = None
+            self.log.append("Never mind.")
+            return self.state()
+        if isinstance(outcome, prompts.Refusal):
+            self.log.append(outcome.text)
+            if not outcome.again:
+                self.question = None
+            return self.state()
+        if isinstance(outcome, prompts.Question):
+            self.question = outcome
+            return self.state()
+        self.question = None
+        return self.run(outcome)
+
+    def run(self, command: Command) -> Dict[str, object]:
+        """Step the world once (the console loop's body)."""
+        for event in step(self.world, command, self.rng):
+            if isinstance(event, MessageEvent):
+                self.log.append(event.text)
+            elif isinstance(event, GameOverEvent):
+                self.log.append(event.reason)
+        if self.world.over:
+            # the console's loop ends here, so no question outlives it
+            self.question = None
+        return self.state()
+
+
+# ============================================================
+# The HTTP bits
+# ============================================================
+
+# the page's files, by URL (all of them live next to this module)
+STATIC: Dict[str, str] = {
+    "/": "index.html",
+    "/index.html": "index.html",
+    "/game.js": "game.js",
+    "/style.css": "style.css",
+}
+
+MIME = {
+    ".bmp": "image/bmp",
+    ".css": "text/css; charset=utf-8",
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+}
+
+
+def make_handler(game: Game, atlas: Optional[Path]) -> Type[BaseHTTPRequestHandler]:
+    """The request handler, closed over the game and the atlas path
+    (one server, one game)."""
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "pyhack"
+        protocol_version = "HTTP/1.0"
+
+        def _send(self, body: bytes, mime: str, status: int = 200) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", mime)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, payload: object, status: int = 200) -> None:
+            self._send(json.dumps(payload).encode("utf-8"), "application/json", status)
+
+        def _text(self, status: int, text: str) -> None:
+            self._send(text.encode("utf-8"), "text/plain; charset=utf-8", status)
+
+        def _file(self, path: Path) -> None:
+            self._send(
+                path.read_bytes(), MIME.get(path.suffix, "application/octet-stream")
+            )
+
+        def do_GET(self) -> None:  # noqa: N802 (BaseHTTPRequestHandler API)
+            path = urlparse(self.path).path
+            if path == "/api/state":
+                self._json(game.state())
+                return
+            if path == "/nhtiles.bmp":
+                if atlas is None or not atlas.is_file():
+                    self._text(404, ATLAS_HELP.format(path=atlas or DEFAULT_ATLAS))
+                    return
+                self._file(atlas)
+                return
+            name = STATIC.get(path)
+            if name is None:
+                self._text(404, f"no such page: {path}\n")
+                return
+            self._file(ASSETS / name)
+
+        def do_POST(self) -> None:  # noqa: N802 (BaseHTTPRequestHandler API)
+            if urlparse(self.path).path != "/api/command":
+                self._text(404, "no such endpoint\n")
+                return
+            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                payload = json.loads(self.rfile.read(length) or b"{}")
+                key = payload["key"]
+            except (ValueError, KeyError, TypeError):
+                self._json({"error": "want a JSON body of the form {key: ...}"}, 400)
+                return
+            if not isinstance(key, str):
+                self._json({"error": "key must be a string"}, 400)
+                return
+            self._json(game.apply(key))
+
+    return Handler
+
+
+# ============================================================
+# The entry point
+# ============================================================
+
+
+def parse_args(argv: Sequence[str]) -> Tuple[str, int, Optional[Path]]:
+    """(generator, port, atlas) from the command line.
+
+    The generator flags are main.py's (``--mklev`` / ``--cavern``, the
+    default the pinned demo cave); ``--port N`` picks the port and
+    ``--tiles PATH`` the atlas.
+    """
+    generator = MKLEV if "--mklev" in argv else (CAVERN if "--cavern" in argv else DEMO)
+    port = 8000
+    if "--port" in argv:
+        position = list(argv).index("--port")
+        try:
+            port = int(argv[position + 1])
+        except (IndexError, ValueError):
+            raise SystemExit("--port wants a number")
+    tiles_path: Optional[Path] = None
+    if "--tiles" in argv:
+        position = list(argv).index("--tiles")
+        try:
+            tiles_path = Path(argv[position + 1])
+        except IndexError:
+            raise SystemExit("--tiles wants a path")
+    elif os.environ.get(ATLAS_ENV):
+        tiles_path = Path(os.environ[ATLAS_ENV])
+    else:
+        tiles_path = DEFAULT_ATLAS
+    return generator, port, tiles_path
+
+
+def serve(
+    generator: str = DEMO, port: int = 8000, atlas: Optional[Path] = None
+) -> None:
+    """Run the server until interrupted."""
+    game = Game(generator)
+    if atlas is None or not atlas.is_file():
+        sys.stderr.write(ATLAS_HELP.format(path=atlas or DEFAULT_ATLAS))
+    else:
+        print(f"   tiles: {atlas}")
+    handler = make_handler(game, atlas)
+    httpd = HTTPServer(("127.0.0.1", port), handler)
+    print(f"🎮 PyHack web UI on http://127.0.0.1:{port}/ (generator: {generator})")
+    print("   arrows / hjklyubn to move, g pick up, > < the stairs,")
+    print("   . or Enter waits, i lists the pack; Ctrl-C stops")
+    print("   W wear, T take off, w wield, q quaff, r read, e eat, z zap,")
+    print("   Z cast, Q ready, t throw, d drop -- each asks which item")
+    print("   (and z / Z / t the direction) with clickable buttons;")
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\n   bye")
+    finally:
+        httpd.server_close()
+
+
+def main(argv: Optional[Sequence[str]] = None) -> None:
+    """``python -m ui.web`` -- the entry point."""
+    serve(*parse_args(sys.argv[1:] if argv is None else argv))
+
+
+if __name__ == "__main__":
+    main()

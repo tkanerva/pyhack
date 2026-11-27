@@ -1,0 +1,148 @@
+/*
+ * The web port's page: a dark, terminal-ish frame around the canvas that
+ * game.js creates (ui/web/game.js draws with NetHack's own tile art, so
+ * there is nothing here to colour beyond the page itself).
+ */
+
+:root {
+  --bg: #101014;
+  --fg: #d7d7d7;
+  --dim: #8a8a94;
+  --accent: #d9b44a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 1rem 1.5rem 2rem;
+  background: var(--bg);
+  color: var(--fg);
+  font: 14px/1.45 ui-monospace, "DejaVu Sans Mono", monospace;
+}
+
+header h1 {
+  margin: 0 0 0.25rem;
+  font-size: 1.25rem;
+  letter-spacing: 0.04em;
+}
+
+header .sub {
+  color: var(--dim);
+  font-size: 0.8rem;
+  font-weight: normal;
+}
+
+#status {
+  margin: 0 0 0.75rem;
+  color: var(--accent);
+}
+
+main {
+  display: flex;
+  gap: 1.5rem;
+  align-items: flex-start;
+}
+
+/* the canvas, the question C's getobj / getdir would ask, and the
+   notice line, stacked (ui/web/game.js draws into #screen and #prompt) */
+.board {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+#screen canvas {
+  display: block;
+  border: 1px solid #2c2c34;
+  background: #000;
+  /* 16x16 art zoomed 2x: keep it crisp */
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+#notice {
+  margin: 0.5rem 0 0;
+  color: #e06c75;
+  white-space: pre-wrap;
+  max-width: 40rem;
+}
+
+/* the question C's getobj / getdir would print on the bottom line:
+   its text, then one button per answer (ui/web/game.js renderPrompt) */
+#prompt {
+  margin: 0.75rem 0 0;
+  max-width: 40rem;
+}
+
+#prompt .text {
+  margin: 0 0 0.4rem;
+  color: var(--accent);
+}
+
+#prompt .choices {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+#prompt button {
+  padding: 0.2rem 0.6rem;
+  border: 1px solid #2c2c34;
+  border-radius: 3px;
+  background: #191921;
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+#prompt button:hover {
+  border-color: var(--accent);
+}
+
+#prompt button.cancel {
+  color: var(--dim);
+}
+
+aside {
+  min-width: 18rem;
+  max-width: 26rem;
+}
+
+aside h2 {
+  margin: 0 0 0.25rem;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+}
+
+aside ul {
+  margin: 0 0 1rem;
+  padding-left: 1.1rem;
+}
+
+aside li {
+  white-space: pre;
+}
+
+footer {
+  margin-top: 1rem;
+  color: var(--dim);
+  font-size: 0.8rem;
+}
+
+kbd {
+  padding: 0 0.25em;
+  border: 1px solid #2c2c34;
+  border-radius: 3px;
+  background: #191921;
+}
+
+body.over footer,
+body.over #status {
+  color: var(--dim);
+}

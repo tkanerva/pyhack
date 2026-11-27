@@ -5,6 +5,136 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 10: the web port's questions (C's getobj / getdir over HTTP)
+
+**Why:** the tiled port could only move.  `W<letter>` (wear) and
+`z<letter>` (zap) are one line of typing in the console, and the web
+port had no second keystroke at all, so every prompt-driven command was
+unreachable -- the biggest hole in "a front-end for testing the game".
+C already models this exactly: the command function calls `getobj()`
+for the object and `getdir()` for the direction (`do_wear.c`'s dowear,
+`zap.c`'s dozap), so the fix is to port the two prompts to the wire
+rather than to invent a browser-only shortcut.
+
+1. **`ui/web/prompts.py` is the question half.**  It ports the C
+   callbacks that decide the suggested letters (`wear_ok` /
+   `takeoff_ok` are `equip_ok`'s two shapes, `wield_ok`, `read_ok`,
+   `drink_ok`, `eat_ok`, `zap_ok`, plus the reduced any-object ones for
+   throw / ready / drop), the prompt text C prints ("What do you want
+   to %s? [%s or ?*]", invent.c 1919-1935; "In what direction?",
+   cmd.c 3996) and the answers, as a `Prompt` of clickable `Choice`s.
+   `Question` is the command in flight; `Refusal` is an answer the game
+   will not take, with C's own line and C's own "ask again" flag.
+2. **A direction answers with a movement key.**  getdir reads
+   `gc.Cmd.dirchars` (the vi set), so the port's own movement keys aim
+   a beam, the arrows come free, and no answer is ever two keystrokes
+   in one POST.  The console's compass words are not offered (`n` / `s`
+   collide with the vi set); the throw's third axis is C's `<` / `>`
+   (cmd.c 4213) instead of the console's `u` / `d`.
+3. **`Game.apply` is `read_command`'s ladder over round trips:** the
+   question in flight is answered first, then `prompts.ask` opens one,
+   then `command_for_key`'s table (which now also carries `p`, `A`,
+   `X`, `x`).  The frame grows a `prompt` field; `ui/web/game.js` draws
+   its text and its buttons under the canvas and sends the choice as a
+   key, so clicking and typing are the same POST.  Esc (or the cancel
+   button) is a quitchar.
+4. **The behaviours are C's, including the refusals:** "Never mind."
+   (ESC), "You don't have that object." (a letter the pack does not
+   hold -> the question stays open), "That is a silly thing to zap."
+   (a non-wand via the fallback list), "What a strange direction!"
+   (getdir gives up), and the `-` hands entry -- which is where the
+   console's lone `w` (unwield) and lone `Q` (empty the quiver) went.
+   Where C prints "[*]" and shows the pack in a menu (nothing is
+   suggested), the pack's letters go in the brackets, so a question is
+   never a dead end.  An empty pack answers an item question with "Not
+   carrying anything." and costs no turn; while an occupation runs any
+   key is a wait, as in the console.
+5. **Not ported** (named in the module docstring): the count prefix
+   (`3a`), the `?` / `*` menus, `D`'s multi-item batch (one object per
+   question), and the `#pray` / `#offer` / `#talk` extended commands
+   (they need a text field, not a question).
+6. **Tests** (`tests/test_web.py`): the keymap of who asks what, the
+   wear question's item filter and its round trip, the zap two-question
+   chain (the charge is spent, the turn comes last), the fallback list,
+   the hands entry, the self-spell skip, the throw's third axis, the
+   door's four ways, every refusal line, "a question costs no turn",
+   and a socket round trip that opens and answers one.  Running the
+   suite (the Waves 9 session could not: the pytest tool was down) also
+   turned up one stale expectation to fix: the "unexplored square"
+   atlas test assumed a map corner the hero had never seen, and the
+   ported vision layer does mark a border square in sight -- it now
+   asks `can_see()` for a square instead of assuming one.
+
+## Wave 9: the tiled web port (a canvas next to the console)
+
+**Why:** the only front-end was the TTY one, and the thing the port has
+never been able to show is NetHack's *tiles*: `core/display.py` decides
+what is at a square and `ui/console.py` prints a character for it.  C
+splits the same work in two, and the second half is the window port
+(`print_glyph()` stores a glyph, `map_update()` blits a 16x16 square out
+of the tileset -- win/X11/winmap.c).  A browser canvas is that port with
+a different blitter, and it makes the game far easier to poke at (the
+whole dungeon on screen, no Enter per keystroke).
+
+1. **The mapping is C's, not a new one.**  `ui/web/tiles.py` is
+   `glyphmap[].tileidx`: `glyph_to_tile()` is the second half of
+   `map_glyphinfo()`, `mon_to_tile()` is `mon_to_glyph()`
+   (`monsndx(mtmp->data)` plus `mtmp->female`), `obj_to_tile()` is the
+   per-class object glyph.  The atlas geometry is the C headers
+   (`TILE_SIZE` 16 from win/share/tile.h, `TILES_PER_ROW` 40 from
+   include/tile2x11.h), and the block offsets come from the art files
+   themselves, which is what `util/tile2bmp` packs them in.
+2. **Nothing is hand-counted.**  `tools/convert_tiles.py` reads
+   `win/share/{monsters,objects,other}.txt` plus tilemap.c's
+   `conditionals[]` and writes `ui/web/tile_data.py`: the three block
+   sizes, the `mons[]` rows whose art kept a retired name (Cerberus
+   after the hell hound, the beholder after the shocking sphere, Shaman
+   Karnov twice, ...), and the three terrain tiles that are found by
+   name (the *neutral* altar -- `cmap_to_glyph(S_altar)` -- and the
+   unexplored / nothing markers).  It validates the packing before
+   writing: contiguous art files, the monster block's exact length,
+   every row's pair named after the row, the generic class block, and a
+   table of terrain anchors.  So the reason the monster block is 789
+   tiles and not 766 is in the data, not in a comment.
+3. **The port.**  `ui/web/server.py` is a ~300-line stdlib
+   `http.server`, single-threaded and single-session: one World, one
+   rng, one log, built the way `main.py` builds them (`--mklev` /
+   `--cavern` included), `GET /api/state` for a frame and
+   `POST /api/command` {"key": "l"} for a key.  A frame is the map as a
+   grid of atlas indices -- what the console's grid of characters is,
+   after the same `docrt()` -- plus the status fields, the pack
+   (`invent.display_inventory`), the log and the epilogue.  A listing
+   key is a render, not a turn, exactly as in `main.main()`.
+4. **The client.**  `ui/web/game.js` creates the canvas, blits the
+   frame out of `/nhtiles.bmp` with
+   `srcX = tile % TILES_PER_ROW * 16` (winmap.c 1570) and posts keys
+   back; `index.html` / `style.css` are the frame around it.  No game
+   logic in JavaScript.
+5. **The atlas is NetHack's build's** (`util/tile2bmp` ->
+   `dat/nhtiles.bmp`), not something pyhack ships: the server finds it
+   next to the checkout, or takes `--tiles` / `$PYHACK_TILES`, and when
+   it is missing the page and the startup message say the three
+   commands (`setup.sh`, `make all`, `make nhtiles.bmp` in `dat/`,
+   which is where `tile2bmp` must run from because it reads
+   `../win/share/`).
+6. **Tests** (`tests/test_web.py`): the atlas layout against the art's
+   own indices (goblin 144/145, bat 256/257, human 532/533, the neutral
+   altar, grave 38, the trapped chest 77, unexplored 197), the two
+   nothing markers, the invisible tile closing the monster block, the
+   glyph -> tile round trip through `docrt()` (a seen floor is the room
+   tile, an unseen border square is the unexplored one), the key map,
+   "an unbound key costs no turn", "a listing is not a turn", and a
+   real socket round trip (state, command, 400 on a bad body, the
+   assets, the missing atlas).
+
+**Not ported here** (named in `ui/web/tiles.py` and server.py): the
+pet / detected / ridden glyph variants, the role tile for the hero
+(PM_HUMAN, not the Wizard's row), per-object-type tiles (pyhack's glyph
+space is per class), and the prompt-driven commands -- the web keys are
+movement, pickup, stairs, wait and the listings.
+
+mypy clean over 120 files, flake8 / black clean on the new files.
+
 ## Wave 7a-fix2: `obj_no_longer_held` (the crysknife the port never reverted)
 
 **Why:** the round-4 review asked whether C's `obj_no_longer_held`

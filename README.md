@@ -28,8 +28,12 @@ core/            pure simulation (no I/O)
   isaac64.py  rnd.py  hacklib*.py
                the RNG core + the hacklib helpers
 ui/              console rendering + key input (the only I/O)
+  web/             the tiled port: tiles.py (glyph -> atlas index),
+                   server.py (stdlib HTTP), prompts.py (C's getobj /
+                   getdir questions), game.js (HTML5 canvas)
 main.py          ~40-line game loop gluing core to ui
 tests/           pytest suite
+tools/           the converters behind the checked-in generated tables
 ```
 
 ## Run
@@ -38,6 +42,9 @@ tests/           pytest suite
 python main.py            # the pinned demo cave
 python main.py --mklev    # a generated level: rooms, corridors, doors
 python main.py --cavern   # a generated cavern
+
+python -m ui.web          # the same game in a browser, drawn with
+                          # NetHack 5.0's tile art (see "Web UI")
 ```
 
 Arrow keys to move (WASD is retired: `w` wields, `d` drops), bump a
@@ -74,6 +81,41 @@ floor kit: the demo scrolls (enchant weapon/armor, remove curse,
 teleportation, blank paper), the wands (striking, cold) and the books
 (magic missile, cone of cold, healing); the cursed floor cloak only
 comes off after a remove curse scroll.
+
+## Web UI
+
+`python -m ui.web` serves the same `step()` to a browser: an HTML5
+canvas drawn with NetHack 5.0's own tiles, the map as a grid of tile
+indices (`ui/web/tiles.py` is C's `glyphmap[].tileidx`).  Flags are
+main.py's (`--mklev`, `--cavern`), plus `--port N` and `--tiles PATH`.
+Keys: arrows or `hjklyubn`, `g`, `>`, `<`, `.`, `x` / `X` / `A`, `p`,
+and `i` (plus the class glyphs) for the pack.
+
+The two-keystroke commands ask a question instead of gluing the keys
+together: `W` wear, `T` take off, `w` wield, `q` quaff, `r` read, `e`
+eat, `z` zap, `Z` cast, `Q` ready, `t` throw, `d` drop -- and `c` for
+a closed door's direction.  The frame carries the question (C's getobj
+prompt, "What do you want to wear? [c d e or ?*]") and the page draws
+its answers as buttons under the map; the keyboard still works, since
+a key press is the same POST.  `z` / `Z` (beam spells) / `t` then ask
+the direction the way C's getdir does -- the movement keys, plus `<` /
+`>` for a throw's up / down -- and Esc cancels (`"Never mind."`).  The
+wield and quiver questions offer C's `-` entry, which is how a browser
+unwields (`w`, `-`) or empties the quiver (`Q`, `-`).
+
+The tiles are NetHack's, so the atlas has to be built once in the
+NetHack checkout (`util/tile2bmp` packs `win/share/*.txt`):
+
+```
+cd NetHack
+(cd sys/unix && sh setup.sh)   # the makefiles + include/config.h
+make nhtiles.bmp               # -> dat/nhtiles.bmp
+```
+
+That is the NetHack build's own rule: it links `util/tile2bmp` against
+the compiled `src/` objects and runs it from `dat/`, where it finds its
+input at `../win/share/`.  Without the bitmap the page still loads and
+says what is missing.
 
 ## Test
 
