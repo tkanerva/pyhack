@@ -33,8 +33,52 @@ against a bare goblin — a thrown dagger hit about a third as often as
 C's), and the to-hit arithmetic is now pinned at its die boundary so
 no term can drift unnoticed.  See §2 and §4.
 
+**This session (one question module for both front-ends):** Wave 10
+put C's two prompts (`getobj()` / `getdir()`) in `ui/web/prompts.py` so
+the browser could reach `W<letter>` / `z<letter>`; the console kept a
+second, older keymap for the same two C functions (compass words, an
+"east" default, a silent wait per refusal).  The module moved to
+`ui/prompts.py`, grew the ladder itself (`reply` / `interview` /
+`nothing_to_ask` and one set of C's lines), and `ui/console.py` runs it
+through a `Host` -- so the console's two-keystroke commands are C's
+questions too, and a refusal is written once.  The session opened by
+recovering the interrupted one (the work was on disk, uncommitted, with
+`tests/test_main.py` still calling the old `read_command` signature).
+See §2 and CHANGES.md "Wave 11".
+
 ## 2. Status
-**Done (this session — `obj_no_longer_held`):**
+**Done (this session -- the shared question ladder):**
+
+- **`ui/web/prompts.py` -> `ui/prompts.py`** (a pure module, and
+  `ui.web` imports the console, so keeping it there would have been a
+  cycle).  `ui/web/prompts.py` remains as the one-line bridge
+  (`from ..prompts import *`), `ui/__init__.py` imports `prompts`
+  explicitly, and `tests/test_prompts.py` is its own suite now.
+- **The ladder is data, not a loop per front-end:** `reply()` is one key
+  at the open question (the question still open / closed, the command,
+  and C's lines), `interview()` loops it for a front-end that can block
+  (`Host`: `ask` -> one key, `tell` -> one line), `nothing_to_ask()` is
+  the empty-pack rule, and `NEVER_MIND` / `NOTHING_CARRIED` /
+  `NO_SUCH_OBJECT` / `STRANGE_DIRECTION` / `silly_thing()` are the only
+  copies of C's lines.  `ui/web/server.py`'s `Game.reply` is now
+  `prompts.reply` plus the log, and `ui/console.py` supplies
+  `_Console` (the `Host`): `input()`, `print`, the message log, and the
+  terminal's wire format (an arrow's escape sequence becomes the getdir
+  key it means; an empty line is ESC).
+- **`read_command(world, prompt, log)`** -- the new `log` is where the
+  console keeps those refusal lines, so `render()` shows them instead of
+  the next screen clear wiping them (`main.py` passes its log).
+- **The console's keymap is C's:** a direction is a getdir keystroke
+  (`h j k l y u b n`, arrows included; `n` is south-east), the throw's
+  third axis is `<` / `>`, `c` opens getdir (so `ck` closes to the
+  north and the old `c<n/s/e/w>` is gone), a non-direction is C's
+  "What a strange direction!" instead of the east default, and `q<letter>`
+  on a non-potion is a `QuaffCommand` the core refuses.  What stays the
+  console's: the lone `w` / `Q`, and the drop family's `d3<letter>` /
+  `D,` grammar (a count cannot be clicked, so the web has the question
+  only) -- both routes now ask the corpse paranoia.
+
+**Done (the previous session — `obj_no_longer_held`):**
 
 - **`core.mkobj.obj_no_longer_held(world, item, rng=None)`** — the C
   function whole except its billing: recurse into a container's

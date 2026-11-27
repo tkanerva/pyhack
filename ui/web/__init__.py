@@ -24,8 +24,7 @@ their own (a browser has no Enter between keys, a terminal has no
 buttons).
 """
 
-from .. import prompts  # noqa: F401
-from . import tile_data, tiles  # noqa: F401
+from . import prompts, tile_data, tiles  # noqa: F401
 from .server import Game, main, serve  # noqa: F401
 
 __all__ = ["Game", "main", "prompts", "serve", "tile_data", "tiles"]

@@ -21,8 +21,11 @@ refusal, a retry) is written once.
 1. **`ui/web/prompts.py` -> `ui/prompts.py`.**  It was never a web
    module -- it is pure (core in, data out) -- and `ui/console.py`
    importing `ui.web.prompts` would have been a cycle (`ui.web` imports
-   the console).  `ui/web/__init__.py` still re-exports it, so
-   `from ui.web import prompts` keeps working.
+   the console).  `ui/web/prompts.py` stays as the one-line bridge
+   (`from ..prompts import *`), so `from ui.web import prompts` and
+   `ui.web.prompts.ask` keep working; `ui/__init__.py` now imports
+   `prompts` explicitly instead of relying on the side effect of
+   importing the console.
 2. **The ladder as data.**  `reply(world, question, key)` is one key at
    the open question: the question still open (a retry) or closed, the
    command, and the lines C prints (`Reply`).  `interview(world,
