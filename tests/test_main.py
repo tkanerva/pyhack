@@ -34,7 +34,7 @@ def play(monkeypatch):
     def run(argv, commands):
         keys = list(commands)
 
-        def read_command(world):
+        def read_command(world, prompt="Move: ", log=None):
             return keys.pop(0) if keys else None
 
         monkeypatch.setattr(shell, "read_command", read_command)

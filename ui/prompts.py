@@ -1,18 +1,26 @@
-"""The port's questions: C's getobj() and getdir(), asked over HTTP.
+"""The port's questions: C's getobj() and getdir(), for both front-ends.
 
-``ui/console.py`` answers C's two prompts with ``input()`` *inside*
-``read_command``: ``W<letter>`` is one line of typing, and ``z<letter>``
-asks a second question (the direction) before it can return a command.
-A browser has no line to read -- one keystroke is one POST -- so a
-command whose C form asks twice becomes two round trips: the server
-answers the first key with a *question*, the page draws it as buttons,
-and the next key is the answer.
+A command C cannot run from one keystroke asks a question first: the
+object comes from ``getobj()`` (src/invent.c 1751-2089, "What do you
+want to wear? [c d e or ?*]") and the direction from ``getdir()``
+(src/cmd.c 3965, "In what direction?").  Both front-ends ask *these*
+two questions; only the answering differs:
 
-This module is the question half only: which objects C's ``getobj()``
-would suggest and the prompt text it prints.  The keymap half -- which
-key opens which question, and what the answers turn into -- stays in
-``ui/web/server.py``, next to ``read_command``, which is the same ladder
-with ``input()`` in it.
+  - ``ui/console.py`` reads a *line* per answer (``input()`` inside
+    ``read_command``): ``Wc`` is C's ``W`` and then ``c`` at the prompt,
+    and a bare ``W`` asks for the letter;
+  - ``ui/web/server.py`` has no line to read -- one keystroke is one
+    POST -- so the question travels to the page: the frame carries its
+    text and its answers as buttons, and the next POST is the answer
+    (``Game.reply``).
+
+This module is the question half only: which objects C's ``obj_ok``
+callbacks would suggest, the prompt text C prints, and what an answer
+turns into.  The keymap half -- which key opens which question, and
+what a *bare* key means -- stays in the two front-ends, because they
+differ: the console's lone ``w`` unwields and lone ``Q`` quits, its
+``d<args>`` / ``D<args>`` carry C's count prefix and batch comma, and it
+is one line per prompt where a browser is one key per POST.
 
 The two C shapes being ported:
 
@@ -40,18 +48,30 @@ Deliberate simplifications (documented, not bugs):
     (unwield) and lone ``Q`` (empty the quiver) went.
   - a direction prompt answers with a *movement* keystroke, because that
     is what C's getdir() reads (``gc.Cmd.dirchars`` is the vi set,
-    ``sdir[]`` at cmd.c 3354) and the port already walks with those
-    keys.  The console's compass words (``ne`` / ``sw``,
-    ui/console._ask_direction) are two keystrokes and collide with the
-    vi set on ``n`` / ``s``, so they are not offered; the throw's third
-    axis is C's own ``<`` / ``>`` (the last two entries of ``sdir[]``,
-    cmd.c 4213), the same keys as the stairs.
+    ``sdir[]`` at cmd.c 3354): ``h j k l y u b n``, and the arrows (free
+    in the browser; the console translates the terminal's escape
+    sequences, ui.console._answer_key).  The console's old compass words
+    (``ne`` / ``sw``) are gone from both ports: they collide with the vi
+    set on ``n`` / ``s``.  The throw's third axis is C's own ``<`` / ``>``
+    (the last two entries of ``sdir[]``, cmd.c 4213) for the same reason
+    -- the console's old ``u`` / ``d`` are the vi keys for north-east and
+    nothing.
+  - ESC cancels (``Never_mind``, the quitchar of both prompts); an
+    empty line at the console's prompt means the same thing.
+
+The two front-ends differ in *how* they ask, never in what they ask:
+the ladder itself -- the retry loop, the refusals, "Never mind." --
+is ``reply`` (one key at the open question, as data) and ``interview``
+(that step in a loop, for a front-end that can block).  The console
+hands ``interview`` a ``Host`` with ``input()`` behind it; the web port
+calls ``reply`` once per POST and keeps the lines for the next frame.
+So a new front-end -- or a new refusal -- is written once.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional, Tuple, Union
+from typing import Callable, Dict, List, Optional, Protocol, Tuple, Union
 
 from core import invent
 from core.commands import (
@@ -85,17 +105,37 @@ DIRECTION = "direction"
 THROW = "throw"
 
 # C's HANDS_SYM: the "no object" entry of getobj() (invent.c getobj's
-# hands_obj), and the key the page sends for it
+# hands_obj), and the key both front-ends send for it (`-` typed, or a
+# click on the page's first button)
 HANDS_SYM = "-"
 
-# the cancel key (C: ESC, the quitchar of both prompts)
+# the cancel key (C: ESC, the quitchar of both prompts).  A browser
+# sends the DOM key name, a terminal the bare byte, and an empty line
+# at the console's prompt is the console's third spelling of it.
 CANCEL = "Escape"
+CANCEL_KEYS = frozenset({CANCEL, "\x1b"})
+
+# C's lines for the ladder below, in one place so the two front-ends
+# cannot drift apart: Never_mind (the quitchar of both prompts),
+# display_pickinv's empty pack, getobj's retry loop (invent.c
+# 2058-2062) and getdir's give-up line (cmd.c 4116).
+NEVER_MIND = "Never mind."
+NOTHING_CARRIED = "Not carrying anything."
+NO_SUCH_OBJECT = "You don't have that object."
+STRANGE_DIRECTION = "What a strange direction!"
+
+
+def silly_thing(word: str) -> str:
+    """C: invent.c 2094's silly_thing() -- what getobj prints when the
+    command's obj_ok callback refuses the object it was handed."""
+    return f"That is a silly thing to {word}."
 
 
 @dataclass(frozen=True)
 class Choice:
-    """One answer the page offers as a button: the key to send back, and
-    what that key picks (C: one line of the inventory menu)."""
+    """One answer: the key to send back, and what that key picks (C:
+    one line of the inventory menu).  The page draws one button each;
+    the console's prompt lists the keys."""
 
     key: str
     label: str
@@ -107,8 +147,9 @@ class Question:
     prompt sitting at the bottom of the screen).
 
     ``key`` is the command letter that opened it, so the ladder that
-    builds the command can stay in one place (ui/web/server.py) while
-    the prompt itself is built here.
+    builds the command can stay in one place (``ui/web/server.py``'s
+    ``Game.apply``, ``ui/console.read_command``) while the prompt itself
+    is built here.
     """
 
     key: str  # the command letter that asked: "W", "z", "c", ...
@@ -133,7 +174,9 @@ class Refusal:
 
 @dataclass(frozen=True)
 class Prompt:
-    """A rendered question -- what ``/api/state`` hands the page."""
+    """A rendered question: C's prompt text and the letters it will
+    hear -- what ``/api/state`` hands the page, and what the console
+    prints before ``input()``."""
 
     kind: str  # ITEM / DIRECTION / THROW
     text: str
@@ -364,8 +407,8 @@ def ask(key: str) -> Optional[Question]:
 
 
 def prompt_for(world: World, question: Question) -> Prompt:
-    """The question as the page draws it (C: the prompt string plus the
-    letters it is willing to hear)."""
+    """The question as a front-end draws it (C: the prompt string plus
+    the letters it is willing to hear)."""
     if question.want == ITEM:
         return _item_prompt(world, question)
     return _direction_prompt(question)
@@ -431,7 +474,7 @@ def answer(world: World, question: Question, key: str) -> Answer:
     """One key at an open question: the next question, the finished
     command, a refusal -- or None for "never mind" (C: ESC at either
     prompt prints Never_mind and cancels)."""
-    if key == CANCEL:
+    if key in CANCEL_KEYS:
         return None
     if question.want == ITEM:
         return _item_answer(world, question, key)
@@ -463,11 +506,11 @@ def _item_answer(world: World, question: Question, key: str) -> Answer:
     if key == HANDS_SYM:
         if not spec.hands:
             # C: the callback rejects it, silly_thing() says why
-            return Refusal(f"That is a silly thing to {question.word}.")
+            return Refusal(silly_thing(question.word))
     else:
         item = item_by_letter(world, key)
         if item is None:
-            return Refusal("You don't have that object.", again=True)
+            return Refusal(NO_SUCH_OBJECT, again=True)
     return _after_item(question, item)
 
 
@@ -486,14 +529,14 @@ def _after_item(question: Question, item: Optional[Item]) -> Answer:
         # C: dozap -- getobj("zap", zap_ok) and then getdir (zap.c
         # 2652-2667); a wand is the only thing with a beam to aim
         if item.wand_type is None:
-            return Refusal(f"That is a silly thing to {question.word}.")
+            return Refusal(silly_thing(question.word))
         return Question(question.key, DIRECTION, question.word, item.id)
     if question.key == "Z":
         # C: docast -> getspell -> spelleffects, which asks a direction
         # only for the beam spells; the self spells (healing,
         # teleportation, cancellation) need none
         if item.spell_type is None:
-            return Refusal(f"That is a silly thing to {question.word}.")
+            return Refusal(silly_thing(question.word))
         if item.spell_type not in SPELL_ZAPS:
             return CastCommand(item.id)
         return Question(question.key, DIRECTION, question.word, item.id)
@@ -513,7 +556,7 @@ def _direction_answer(world: World, question: Question, key: str) -> Answer:
     direction = DIRECTION_KEYS.get(key)
     if direction is None:
         # C: getdir gives up on a key it cannot use (cmd.c 4116)
-        return Refusal("What a strange direction!")
+        return Refusal(STRANGE_DIRECTION)
     dx, dy = direction.delta
     if question.key == "c":
         return CloseCommand(dx, dy)
@@ -522,7 +565,91 @@ def _direction_answer(world: World, question: Question, key: str) -> Answer:
     if question.key == "z":
         item = world.items.get(question.item_id)
         if item is None or item.wand_type is None:
-            return Refusal("That is a silly thing to zap.")
+            return Refusal(silly_thing(question.word))
         return ZapCommand(item.wand_type, direction)
     # 'Z': a beam spell (the self spells never reach a direction prompt)
     return CastCommand(question.item_id, direction)
+
+
+# ============================================================
+# The ladder both front-ends run
+# ============================================================
+
+
+@dataclass(frozen=True)
+class Reply:
+    """What one key at an open question did (C: one pass of the getobj /
+    getdir loop), as data: either the question is still open, or a
+    command came out, or the question gave up -- plus the lines C prints
+    on the way (a refusal, or "Never mind.")."""
+
+    question: Optional[Question] = None
+    command: Optional[Command] = None
+    lines: Tuple[str, ...] = ()
+
+
+def reply(world: World, question: Question, key: str) -> Reply:
+    """One key at an open question, as data.
+
+    This is the half the two front-ends share: the web port calls it once
+    per POST and puts ``lines`` in its message log, the console loops on
+    it through ``interview``.  C splits the same way -- the want-an-object
+    / want-a-direction loop belongs to the command function, the
+    keystroke to the window port.
+    """
+    outcome = answer(world, question, key)
+    if outcome is None:
+        return Reply(lines=(NEVER_MIND,))
+    if isinstance(outcome, Refusal):
+        return Reply(
+            question=question if outcome.again else None, lines=(outcome.text,)
+        )
+    if isinstance(outcome, Question):
+        return Reply(question=outcome)
+    return Reply(command=outcome)
+
+
+class Host(Protocol):
+    """A front-end that can hold the whole conversation in one call.
+
+    ``ui/console.py`` is one: ``input()`` is the keyboard and the screen
+    is where C's lines go.  A round-trip front-end cannot be -- one
+    keystroke is one request -- so ``ui/web/server.py`` calls ``reply``
+    itself and keeps the lines for the next frame.
+
+    The key it returns is a key of *C's* vocabulary (a getdir movement
+    keystroke, an inventory letter, ESC): translating the front-end's own
+    wire format into that is the host's job (the terminal's arrow-key
+    escape sequences, the browser's DOM key names).
+    """
+
+    def ask(self, prompt: Prompt) -> str:
+        """Show a question and return the one key that answers it."""
+
+    def tell(self, text: str) -> None:
+        """Show one of C's lines (a refusal, or "Never mind.")."""
+
+
+def interview(world: World, question: Question, host: Host) -> Optional[Command]:
+    """Ask `question` out and return the command the answers add up to.
+
+    None is C's ECMD_CANCEL: "Never mind." at either prompt, or a
+    question that gave up (getdir's "What a strange direction!").
+    """
+    while True:
+        outcome = reply(world, question, host.ask(prompt_for(world, question)))
+        for line in outcome.lines:
+            host.tell(line)
+        if outcome.command is not None:
+            return outcome.command
+        if outcome.question is None:
+            return None
+        question = outcome.question
+
+
+def nothing_to_ask(world: World, question: Question) -> bool:
+    """C: an item question over an empty pack is not asked at all --
+    getobj's ``*`` menu has nothing to list, and display_pickinv says
+    ``Not carrying anything.`` instead.  A direction question (the door)
+    does not care what the hero carries."""
+    return question.want == ITEM and not world.hero.inventory

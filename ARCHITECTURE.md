@@ -316,7 +316,7 @@ details live in the PLAN-*.md files and the module docstrings):**
   item, every id resolves) is the tripwire for a new one.  Letters are
   **assigned once** (C: `assigninvlet` walking a..z A..Z from
   `World.lastinvnr`, the C `gl.lastinvnr`), so `Item.invlet` -- not an
-  index into the pack -- is what `ui/console._item_by_letter` looks
+  index into the pack -- is what `ui.prompts.item_by_letter` looks
   up: dropping or picking up an item no longer re-letters the rest of
   the pack (the letter-drift defect).  `Item.charges` is retired in
   favour of C's `spe` (the wand / book / tool charge field), and
@@ -423,13 +423,28 @@ details live in the PLAN-*.md files and the module docstrings):**
   The keys are the console's -- movement (arrows and C's vi keys), `g`,
   `>` / `<`, `.`, the listings (which cost no turn), and the
   prompt-driven commands, which are C's two prompts over HTTP:
-  `ui/web/prompts.py` is the getobj /
+  `ui/prompts.py` (shared with the console, not a web module) is the getobj /
   getdir half (C's `obj_ok` callbacks and prompt text, the suggested
   letters as clickable choices -- the whole pack's when C would print
   "[*]" -- and C's refusal lines), and `Game.apply` is
   `read_command`'s ladder with the `input()` calls turned into round
   trips: the first key opens the question, the frame carries it, the
-  next key answers it.  The answers are C's: ESC is a quitchar ("Never
+  next key answers it.
+
+  **The same module answers the console.**  `ui/prompts.py` owns the
+  whole ladder, not only the strings: `reply()` is one key at the open
+  question as data (the question still open, or the command, plus the
+  lines C prints), `interview()` loops it for a front-end that can
+  block, and `nothing_to_ask()` is the empty-pack rule.  The console
+  supplies a `Host` (`ui/console._Console`: `input()` for `ask`, the
+  screen and the message log for `tell`, plus the terminal's wire
+  format -- an arrow arrives as an escape sequence, an empty line is
+  ESC); the web port calls `reply()` once per POST.  So the console's
+  two-keystroke commands are C's questions too -- `Wc` is C's `W` and
+  then `c` at the prompt, a bare `W` asks, and the prompt text, the
+  retry loop and every refusal line come from the one module.
+
+  The answers are C's: ESC is a quitchar ("Never
   mind."), a letter the pack does not hold asks again ("You don't have
   that object."), a non-wand at the zap prompt is "That is a silly
   thing to zap.", a key that is not a direction is "What a strange

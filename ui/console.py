@@ -3,6 +3,13 @@
 render() turns World + log lines into text; read_command() turns a key
 press into a Command.  Nothing in core/ imports anything from ui/ --
 the dependency points one way only.
+
+The two questions C asks before a command can run -- ``getobj()`` for
+the object and ``getdir()`` for the direction -- are ``ui/prompts.py``,
+the same module the web port draws its buttons from.  This file only
+decides where the prompt goes (``input()``) and what a typed line means;
+the console's own grammar in front of it is the ahead-typed answer
+(``Wc``), the lone ``w`` / ``Q`` and the drop family's count prefix.
 """
 
 from __future__ import annotations
@@ -11,39 +18,30 @@ from typing import List, Optional, Tuple
 
 from core import display, drop, invent
 from core.commands import (
-    CastCommand,
-    CloseCommand,
     Command,
     DropCommand,
-    EatCommand,
     ListCommand,
     MoveCommand,
     OfferCommand,
     PayCommand,
     PickupCommand,
     PrayCommand,
-    QuaffCommand,
-    QuiverCommand,
-    ReadCommand,
     StairsCommand,
     SwapCommand,
     TakeOffAllCommand,
-    TakeOffCommand,
     TalkCommand,
-    ThrowCommand,
     TwoWeaponCommand,
     WaitCommand,
-    WearCommand,
     WieldCommand,
-    ZapCommand,
 )
 from core.hunger import HU_STAT
 from core.items import wielded_of
 from core.objects import DEF_OC_SYMS, ObjClass
-from core.spells import SPELL_ZAPS
-from core.types import Direction, HungerState, ObjectType, World
+from core.types import HungerState, World
 from core.vision import can_see
 from core.worn import W_ACCESSORY, W_ARMOR, uac
+
+from . import prompts
 
 # Movement is the arrow keys.  The old WASD half is retired with
 # PLAN-DROP decision 4: `w` is C's wield and `d` C's drop, and a
@@ -58,16 +56,17 @@ ARROWS = {
     "\x1b[c": (1, 0),
 }
 
-# The zap direction prompt (C: getdir for the ray wands / spells)
-DIRECTIONS = {
-    "n": Direction.N,
-    "s": Direction.S,
-    "e": Direction.E,
-    "w": Direction.W,
-    "ne": Direction.NE,
-    "nw": Direction.NW,
-    "se": Direction.SE,
-    "sw": Direction.SW,
+# C: getdir() reads a movement keystroke -- gc.Cmd.dirchars is the vi set
+# (`sdir[]` = "hykulnjb><", cmd.c 3354) -- so a direction prompt is
+# answered with ui.prompts.DIRECTION_KEYS, exactly as the web port's is.
+# A terminal sends the four orthogonal arrows as an escape sequence
+# where a browser sends "ArrowLeft", so they are translated into the vi
+# letter they mean (a diagonal has no arrow key, in C either).
+ARROW_DIRECTIONS = {
+    "\x1b[a": "k",  # up
+    "\x1b[b": "j",  # down
+    "\x1b[c": "l",  # right
+    "\x1b[d": "h",  # left
 }
 
 # The inventory-listing keys (C: the general commands of src/cmd.c):
@@ -77,51 +76,98 @@ DIRECTIONS = {
 LIST_KEYS = 'i)["=(*$'
 
 
-def _ask_direction() -> Direction:
-    key = input("Direction (n/s/e/w/ne/nw/se/sw): ").strip().lower()
-    return DIRECTIONS.get(key, Direction.E)
+def _answer_key(line: str) -> str:
+    """One typed answer as a key the shared questions understand (C:
+    the keystroke getobj / getdir would have read).
 
-
-# The throw direction prompt (C: getdir for 't' plus the third axis --
-# u.dz < 0 up at the ceiling, u.dz > 0 down at your feet; the 8-way
-# horizontal plus u / d.  > / < stay the stairs, C's own keys)
-THROW_DIRECTIONS = {
-    "n": (0, -1, 0),
-    "s": (0, 1, 0),
-    "e": (1, 0, 0),
-    "w": (-1, 0, 0),
-    "ne": (1, -1, 0),
-    "nw": (-1, -1, 0),
-    "se": (1, 1, 0),
-    "sw": (-1, 1, 0),
-    "u": (0, 0, -1),  # C: u.dz < 0 -- the ceiling
-    "d": (0, 0, 1),  # C: u.dz > 0 -- the floor at your feet
-}
-
-
-def _ask_throw_direction() -> Tuple[int, int, int]:
-    """The throw's direction (C: u.dx / u.dy / u.dz, PLAN-THROW.md
-    §3.7): the 8-way horizontal plus `u` / `d` for the third axis.
-    An empty or unknown answer defaults to east, as _ask_direction
-    does."""
-    key = input("Direction (n/s/e/w/ne/nw/se/sw/u/d): ").strip().lower()
-    return THROW_DIRECTIONS.get(key, (1, 0, 0))
-
-
-def _item_by_letter(world: World, letter: str) -> Optional[str]:
-    """The inventory item of the hero carrying `letter`, or None
-    (C: the obj_to_let() lookup getobj() does).
-
-    The letter is the item's own ``Item.invlet`` -- assigned once by
-    core.invent.assigninvlet and kept while the item is held (C:
-    flags.invlet_constant) -- not an index into the inventory list, so
-    dropping or picking up an item never re-letters anything else
-    (PLAN-INVENT.md §2.2 defect 1).
+    An empty line or ESC is C's ``Never_mind`` -- the console's spelling
+    of the web's Escape key -- and an arrow's escape sequence is the
+    getdir movement key it stands for.  Everything else is the key the
+    player typed.
     """
-    for it in world.hero.inventory:
-        if it.invlet == letter:
-            return it.id
-    return None
+    text = line.strip()
+    if not text or text == "\x1b" or text.lower() in ("esc", "escape"):
+        return prompts.CANCEL
+    # a getdir key is typed in either case, as every selection letter is
+    # (the arrow sequences are lower case, so this does not disturb them)
+    return ARROW_DIRECTIONS.get(text.lower(), text.lower())
+
+
+def _say(log: Optional[List[str]], text: str) -> None:
+    """C's message line: a refusal is shown at the prompt (so it is not
+    lost when the question asks again) and kept in the log ``render()``
+    draws under the map.  ``log`` is optional because read_command is
+    also called by tests that only want the command back."""
+    print(f"   {text}")
+    if log is not None:
+        log.append(text)
+
+
+def _ask(
+    world: World,
+    question: prompts.Question,
+    typed: str = "",
+    log: Optional[List[str]] = None,
+) -> Optional[Command]:
+    """C's getobj() / getdir(), answered one line at a time.
+
+    The loop, the retry rule, the refusals and the cancellation are all
+    ``ui.prompts``' -- the same ``interview`` the web port's round trips
+    step through, one key per POST -- so this front-end only supplies the
+    two things that are a console's: where a question is printed
+    (``input()``) and how a typed line becomes a key.
+
+    ``typed`` is what the player already put on the line after the
+    command key -- the console's own two-keystroke spelling (`Wc`), and
+    the very same thing as C's ``W`` followed by ``c`` at the prompt --
+    so a console player never has to press Enter twice for one answer.
+
+    None means no command: C's ECMD_CANCEL, which the caller answers with
+    a wait (the port has no "nothing happened" command, so a cancelled
+    question costs a turn, as it always has).
+    """
+    return prompts.interview(world, question, _Console(typed, log))
+
+
+class _Console:
+    """The console's end of C's conversation (a ``ui.prompts.Host``):
+    ``input()`` is the keyboard, the screen is where C's lines go, and the
+    log ``render()`` draws keeps them too.
+
+    It also owns the console's *wire format* translation, which the shared
+    ladder must not know about: the terminal sends an arrow as an escape
+    sequence, and a player spells ESC ``esc`` or just presses Enter.
+    """
+
+    def __init__(self, typed: str = "", log: Optional[List[str]] = None) -> None:
+        self.typed = typed
+        self.log = log
+
+    def ask(self, prompt: prompts.Prompt) -> str:
+        if self.typed:
+            line, self.typed = self.typed, ""
+        else:
+            line = input(prompt.text + " ")
+        return _answer_key(line)
+
+    def tell(self, text: str) -> None:
+        _say(self.log, text)
+
+
+def _or_wait(command: Optional[Command]) -> Command:
+    """A cancelled or refused question is a wait (C: the ECMD_CANCEL of
+    a getobj / getdir that returned nothing)."""
+    return WaitCommand() if command is None else command
+
+
+def _nothing_to_drop(world: World) -> str:
+    """C's line for a drop answer the pack cannot honour: getobj's "Not
+    carrying anything." on an empty pack, else its retry line."""
+    return (
+        "Not carrying anything."
+        if not world.hero.inventory
+        else "You don't have that object."
+    )
 
 
 def _drop_tokens(rest: str) -> Optional[List[Tuple[str, int]]]:
@@ -129,7 +175,12 @@ def _drop_tokens(rest: str) -> Optional[List[Tuple[str, int]]]:
     (C: the getobj count prefix, e.g. `3a`) and/or the C comma (",
     every carried item).  Returns None for anything that is not a
     well-formed argument (the caller waits, like every unbound key).
-    A bare letter is count 0 (the whole stack)."""
+    A bare letter is count 0 (the whole stack).
+
+    This grammar is the console's own: a prompt answer is one key, so the
+    web port's drop question carries no count and no batch (C prints the
+    same "[*]" there and shows the pack in a menu).
+    """
     tokens: List[Tuple[str, int]] = []
     i = 0
     while i < len(rest):
@@ -151,60 +202,85 @@ def _drop_tokens(rest: str) -> Optional[List[Tuple[str, int]]]:
 
 def _drop_items(
     world: World, tokens: List[Tuple[str, int]]
-) -> Tuple[Tuple[Tuple[str, int], ...], bool]:
+) -> Tuple[Tuple[str, int], ...]:
     """Resolve a token list to the DropCommand's snapshot: (item id,
-    count) pairs (the C comma expands to every carried item, count 0),
-    plus the corpse-paranoia answer (C: better_not_try_to_drop_that --
-    the console asks the player, the core's force flag carries the
-    answer; a no makes the whole command a wait)."""
+    count) pairs (the C comma expands to every carried item, count 0).
+    An empty tuple means a token named something the pack does not
+    hold."""
     items: List[Tuple[str, int]] = []
-    force = False
     for letter, count in tokens:
         if letter == ",":
             items.extend((it.id, 0) for it in world.hero.inventory)
             continue
-        item_id = _item_by_letter(world, letter)
-        if item_id is None:
-            return (), False
-        items.append((item_id, count))
+        item = prompts.item_by_letter(world, letter)
+        if item is None:
+            return ()
+        items.append((item.id, count))
+    return tuple(items)
+
+
+def _drop_command(
+    world: World, items: Tuple[Tuple[str, int], ...], log: Optional[List[str]] = None
+) -> Optional[DropCommand]:
+    """The DropCommand for a resolved item list, with C's corpse
+    paranoia asked first (C: better_not_try_to_drop_that, core's
+    ``corpse_drop_question`` -- the console asks the player, the
+    command's ``force`` flag carries the answer, and a no makes the
+    whole command a wait).
+
+    Both ways of choosing the object end here: the ahead-typed
+    ``d<args>`` and C's own drop question.
+    """
+    force = False
     for item_id, _count in items:
         question = drop.corpse_drop_question(world, world.hero, world.items[item_id])
         if question is not None:
             answer = input(question + " [y/n]: ").strip().lower()
             if answer not in ("y", "yes"):
-                return (), False
+                return None
             force = True
-    return tuple(items), force
+    return DropCommand(items=items, force=force)
 
 
-def read_command(world: World, prompt: str = "Move: ") -> Optional[Command]:
+def read_command(
+    world: World, prompt: str = "Move: ", log: Optional[List[str]] = None
+) -> Optional[Command]:
     """Returns None to quit.
 
     The keymap is C's, case-sensitive in the first letter (PLAN-DROP.md
     decision 4 -- the old .lower() made C's w/W and d/D pairs collide):
     arrows to move (WASD is retired: `w` wields, `d` drops), `Q` quits
     (C: capital only; `Q<letter>` readies the quiver, `q<letter>`
-    quaffs), `g` picks up, `w` unwields / `w<letter>` wields (C: dowield),
-    `W<letter>` wears (C: 'W'), `T<letter>` takes off (C: 'T'),
-    `t<letter>` throws (C: 't' -- the direction prompt takes `u` / `d`
-    for up / down; a lone `t` asks which item first), `#talk` talks
-    (C: dotal -- the lone `t` is C's own throw key, the #pray /
-    #offer shape), `A` takes off everything (C: doddoremarm),
-    `d<letter>`
-    drops one (a `3d<letter>` count prefix splits the stack) and `D`
-    drops several in one turn (C: doddrop; `D,` is the C comma --
-    everything carried), `x` swaps the weapons (C: doswapweapon),
-    `c<n/s/e/w>` closes the door one step away (C: doclose -- 'c' is C's
-    own close key now that casting moved), `Z<letter>` casts a spell
-    (C: '#cast'; the direction prompt only for the beam spells),
-    `z<letter>` zaps a wand (+ the direction prompt), `r<letter>` reads
-    a scroll, `e<letter>` eats a food, `X` toggles two-weapon combat
-    (C: #twoweapon -- no extended commands in the port), `i` lists the
-    inventory (+ `)` `[` `"` `=` `(` for one class, `*` for what is
-    worn / wielded, `$` for the wallet -- listings, so they cost no
-    turn), `>` / `<` are the stairs, `p` pays the shop bill (C: dopay),
+    quaffs), `g` picks up, `w<letter>` wields / a lone `w` unwields (C:
+    dowield; the question offers getobj's `-` too), `W<letter>` wears
+    (C: 'W'), `T<letter>` takes off (C: 'T'), `t<letter>` throws (C: 't'
+    -- a lone `t` asks which item first), `#talk` talks (C: dotal),
+    `A` takes off everything (C: doddoremarm), `d<letter>` drops one (a
+    `3d<letter>` count prefix splits the stack) and `D` drops several in
+    one turn (C: doddrop; `D,` is the C comma -- everything carried),
+    `x` swaps the weapons (C: doswapweapon), `c` closes the door one step
+    away along a direction (C: doclose), `Z<letter>` casts a spell (C:
+    '#cast'), `z<letter>` zaps a wand, `r<letter>` reads a scroll,
+    `e<letter>` eats a food, `X` toggles two-weapon combat (C:
+    #twoweapon -- no extended commands in the port), `i` lists the
+    inventory (+ `)` `[` `"` `=` `(` for one class, `*` for what is worn
+    / wielded, `$` for the wallet -- listings, so they cost no turn),
+    `>` / `<` are the stairs, `p` pays the shop bill (C: dopay),
     `#pray` / `#offer` are the shrine commands (C: do_extcmd); anything
     else is a wait.
+
+    Every command that needs a second keystroke asks C's question
+    instead of gluing the keys together (``ui/prompts.py``: the same
+    ``getobj()`` / ``getdir()`` the web port draws as clickable
+    buttons).  What is left on the line after the command key is the
+    first answer -- ``Wc`` is C's ``W`` and then ``c`` at the prompt --
+    and a bare command key asks for one.  A direction answers with a
+    movement key, the vi set ``h j k l y u b n`` (or an arrow), because
+    that is what getdir() reads, and a throw's third axis is C's own
+    ``<`` / ``>``.  ESC (or an empty answer) is "Never mind.", a letter
+    the pack does not hold asks again, a non-wand is "That is a silly
+    thing to zap.", and a key that is not a direction is "What a strange
+    direction!" -- all of them C's own lines, kept in ``log``.
     """
     if world.occupation is not None:
         # C: while an occupation runs the bottom line shows the
@@ -215,7 +291,8 @@ def read_command(world: World, prompt: str = "Move: ") -> Optional[Command]:
     raw = input(prompt).strip()
     if not raw:
         return WaitCommand()
-    # C: 'Q' (capital) quits; lowercase 'q' is the quaff command
+    # C: 'Q' (capital) quits; lowercase 'q' is the quaff command (and
+    # `Q<letter>` is the quiver, below)
     if raw == "Q":
         return None
     if raw in ARROWS:
@@ -252,18 +329,6 @@ def read_command(world: World, prompt: str = "Move: ") -> Optional[Command]:
     # shop you stand in (PLAN-SPECIAL-ROOMS.md phase 4b)
     if not rest and first == "p":
         return PayCommand()
-    # the throw command (C: 't' -> dothrow, PLAN-THROW.md phase B): the
-    # lone `t` asks which item first (C's getobj("throw") half), then
-    # the direction prompt (u / d for the third axis); a cancelled
-    # prompt is a wait (C: the ECMD_CANCEL of a refused getdir / getobj)
-    if not rest and first == "t":
-        letter = input("What do you want to throw? (letter/q): ").strip().lower()
-        if not letter or letter == "q":
-            return WaitCommand()
-        item_id = _item_by_letter(world, letter)
-        if item_id is None:
-            return WaitCommand()
-        return ThrowCommand(item_id, *_ask_throw_direction())
     # the take-off-all command (C: 'A' -> doddoremarm, do_wear.c;
     # PLAN-DROP.md phase F)
     if not rest and first == "A":
@@ -278,78 +343,40 @@ def read_command(world: World, prompt: str = "Move: ") -> Optional[Command]:
     # (closing moved to c, C's own key)
     if not rest and first == "x":
         return SwapCommand()
-    # the close command (C: 'c' -> doclose, lock.c): 'c' + an axis
-    # letter; the other c+letter forms are unbound (casting is Z)
-    if len(rest) == 1 and first == "c" and rest in "nsew":
-        dx, dy = {"n": (0, -1), "s": (0, 1), "e": (1, 0), "w": (-1, 0)}[rest]
-        return CloseCommand(dx, dy)
     # the drop family (C: 'd' / 'D' -> dodrop / doddrop, do.c;
-    # PLAN-DROP.md phases A + B): one [count]letter token for `d`, a
-    # token list (or the C comma) for `D` -- one turn for the batch.
-    # The corpse-paranoia prompt (drop.corpse_drop_question) is asked
-    # here; the answer rides DropCommand.force.
+    # PLAN-DROP.md phases A + B): the console's own argument grammar --
+    # one [count]letter token for `d`, a token list (or the C comma) for
+    # `D`, one turn for the batch -- typed ahead of the answer, so it is
+    # read before C's question (a bare `d` / `D` opens it)
     if first in ("d", "D") and rest:
         tokens = _drop_tokens(rest)
         if tokens is None or (first == "d" and len(tokens) > 1):
             return WaitCommand()
-        items, force = _drop_items(world, tokens)
+        items = _drop_items(world, tokens)
         if not items:
+            _say(log, _nothing_to_drop(world))
             return WaitCommand()
-        return DropCommand(items=items, force=force)
-    # the single-letter commands (C's getobj shape: command letter +
-    # the item's inventory letter; a lone letter is a wait, like the
-    # old demo's lone q / x)
-    if len(rest) == 1 and rest.isalpha():
-        letter = rest.lower()
-        item_id = _item_by_letter(world, letter)
-        if item_id is not None:
-            if first == "w":
-                # C: 'w' -> dowield (PLAN-DROP.md phase C) -- a lone w
-                # (no letter) is the unwield, handled below
-                return WieldCommand(item_id)
-            if first == "W":
-                return WearCommand(item_id)
-            if first == "t":
-                # C: 't' -> dothrow (PLAN-THROW.md phase B): the item
-                # is selected, the direction prompt takes u / d for
-                # the third axis
-                return ThrowCommand(item_id, *_ask_throw_direction())
-            if first == "T":
-                return TakeOffCommand(item_id)
-            if first == "r":
-                return ReadCommand(item_id)
-            if first == "z":
-                item = world.items[item_id]
-                if item.otype == ObjectType.WAND and item.wand_type is not None:
-                    return ZapCommand(item.wand_type, _ask_direction())
-                return WaitCommand()
-            if first == "Z":
-                # C: casting moved to capital Z (PLAN-DROP.md
-                # decision 4 -- 'c' is C's close key now)
-                item = world.items[item_id]
-                if item.otype == ObjectType.BOOK and item.spell_type is not None:
-                    direction = (
-                        _ask_direction() if item.spell_type in SPELL_ZAPS else None
-                    )
-                    return CastCommand(item_id, direction)
-                return WaitCommand()
-            if first == "e":
-                return EatCommand(item_id)
-            if first == "q":
-                item = world.items[item_id]
-                if item.otype == ObjectType.POTION and item.potion_type is not None:
-                    return QuaffCommand(item_id)
-                return WaitCommand()
-            if first == "Q":
-                # C: 'Q' -> dowieldquiver -> doquiver_core (PLAN-DROP.md
-                # phase D); a lone Q quits (above), Q+letter readies
-                return QuiverCommand(item_id)
-        return WaitCommand()
-    # the lone-`w` unwield (C: dowield's hands entry; PLAN-DROP.md
-    # phase C item 3)
+        return _or_wait(_drop_command(world, items, log))
+    # the lone-`w` unwield (C: dowield's hands entry, which the question
+    # offers as getobj's `-`; PLAN-DROP.md phase C item 3)
     if not rest and first == "w":
         return WieldCommand()
-    return WaitCommand()
+    # everything else that needs an object or a direction is C's two
+    # prompts (ui/prompts.py): the letter typed after the command key is
+    # the first answer, and an empty answer is C's ESC
+    question = prompts.ask(first)
+    if question is None:
+        return WaitCommand()
+    # C: getobj on an empty pack says so and the command is over
+    if prompts.nothing_to_ask(world, question):
+        _say(log, prompts.NOTHING_CARRIED)
+        return WaitCommand()
+    chosen = _ask(world, question, rest, log)
+    if isinstance(chosen, DropCommand):
+        # C's corpse paranoia belongs to the drop, whichever way the
+        # object was chosen
+        return _or_wait(_drop_command(world, chosen.items, log))
+    return _or_wait(chosen)
 
 
 def inventory_lines(world: World, what: str) -> List[str]:

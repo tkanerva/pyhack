@@ -28,9 +28,11 @@ core/            pure simulation (no I/O)
   isaac64.py  rnd.py  hacklib*.py
                the RNG core + the hacklib helpers
 ui/              console rendering + key input (the only I/O)
+  prompts.py       C's getobj / getdir questions -- the prompt text,
+                   the suggested letters and the retry loop, shared
+                   by the console and the web port
   web/             the tiled port: tiles.py (glyph -> atlas index),
-                   server.py (stdlib HTTP), prompts.py (C's getobj /
-                   getdir questions), game.js (HTML5 canvas)
+                   server.py (stdlib HTTP), game.js (HTML5 canvas)
 main.py          ~40-line game loop gluing core to ui
 tests/           pytest suite
 tools/           the converters behind the checked-in generated tables
@@ -49,18 +51,23 @@ python -m ui.web          # the same game in a browser, drawn with
 
 Arrow keys to move (WASD is retired: `w` wields, `d` drops), bump a
 monster to attack it, `g` to pick up, `t<letter>` throw (a lone `t`
-asks which item first; the direction prompt takes `u` / `d` for up /
-down at your feet or the ceiling), `w<letter>` wield a weapon (lone
+asks which item first), `w<letter>` wield a weapon (lone
 `w` unwields), `W<letter>` wear armour, `T<letter>` take off, `A` take
 off EVERYTHING in one turn, `#talk` talk to the shopkeeper,
 `d<letter>` drop one (a `3d<letter>` count prefix splits the stack),
 `D` drop several in one turn (`D,` drops everything you carry),
 `x` swap the weapons, `X` toggle two-weapon combat, `Q<letter>` ready
 the quiver, `q<letter>` quaff a potion, `r<letter>` read a scroll,
-`z<letter>` zap a wand, `Z<letter>` cast a book, `c<n/s/e/w>` close
-the door one step away, `e<letter>` eat a food (letters are the
-inventory letters on the screen; beam actions ask for a direction),
-capital `Q` to quit.  `>` goes down the stairs, `<` climbs
+`z<letter>` zap a wand, `Z<letter>` cast a book, `c` close the door one
+step away (it asks the direction), `e<letter>` eat a food (letters are
+the inventory letters on the screen), capital `Q` to quit.  Every
+command that needs a second keystroke asks C's own question
+(`ui/prompts.py`, the module the web port draws its buttons from): `W`
+then the inventory letter, and a zap / beam spell / throw / `c` ask the
+direction the way `getdir()` does -- the movement keys `h j k l y u b n`
+(an arrow works too), plus `<` / `>` for a throw up or down at your
+feet; a bare command key asks, and Enter or Esc is `"Never mind."`.
+`>` goes down the stairs, `<` climbs
 back up: the dungeon has 3 levels, level 2+ generates on first visit
 and stays intact when you come back, and reaching the bottom level
 wins.  Kills grant experience: the level and XP are on the status
@@ -91,17 +98,21 @@ main.py's (`--mklev`, `--cavern`), plus `--port N` and `--tiles PATH`.
 Keys: arrows or `hjklyubn`, `g`, `>`, `<`, `.`, `x` / `X` / `A`, `p`,
 and `i` (plus the class glyphs) for the pack.
 
-The two-keystroke commands ask a question instead of gluing the keys
-together: `W` wear, `T` take off, `w` wield, `q` quaff, `r` read, `e`
-eat, `z` zap, `Z` cast, `Q` ready, `t` throw, `d` drop -- and `c` for
-a closed door's direction.  The frame carries the question (C's getobj
-prompt, "What do you want to wear? [c d e or ?*]") and the page draws
-its answers as buttons under the map; the keyboard still works, since
-a key press is the same POST.  `z` / `Z` (beam spells) / `t` then ask
-the direction the way C's getdir does -- the movement keys, plus `<` /
-`>` for a throw's up / down -- and Esc cancels (`"Never mind."`).  The
-wield and quiver questions offer C's `-` entry, which is how a browser
-unwields (`w`, `-`) or empties the quiver (`Q`, `-`).
+A command that needs a second keystroke asks C's question instead of
+gluing the keys together -- and both front-ends ask it through the same
+module, `ui/prompts.py`: `W` wear, `T` take off, `w` wield, `q` quaff,
+`r` read, `e` eat, `z` zap, `Z` cast, `Q` ready, `t` throw, `d` drop,
+and `c` for a closed door's direction.  The prompt text, the letters it
+suggests and the refusal lines are C's (`getobj` / `getdir`).  In the
+browser the frame carries the question ("What do you want to wear?
+[c d e or ?*]") and the page draws its answers as buttons under the
+map; in the console the same text is printed and answered with a typed
+line (`Wc` is C's `W` and then `c` at the prompt, and a bare `W` asks).
+`z` / `Z` (beam spells) / `t` then ask the direction the way C's getdir
+does -- the movement keys, plus `<` / `>` for a throw's up / down --
+and Esc cancels (`"Never mind."`).  The wield and quiver questions
+offer C's `-` entry, which is how a browser unwields (`w`, `-`) or
+empties the quiver (`Q`, `-`).
 
 The tiles are NetHack's, so the atlas has to be built once in the
 NetHack checkout (`util/tile2bmp` packs `win/share/*.txt`):

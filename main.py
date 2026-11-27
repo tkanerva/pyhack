@@ -69,13 +69,18 @@ def main() -> None:
     print("   you come back.  Reaching the bottom level wins!")
     print("   w<letter> wield a weapon (lone w unwields) | W<letter> wear armour")
     print("   T<letter> take off | A take off EVERYTHING in one turn")
-    print("   t<letter> throw (lone t asks which item first; the direction")
-    print("   prompt takes u / d for up / down) | #talk talk to the shopkeeper")
-    print("   d<letter> drop one (d3<letter> drops 3 of a stack) | D drops several")
-    print("   in one turn (D, drops everything you carry)")
+    print("   t<letter> throw (lone t asks which item first) | #talk talk to")
+    print("   the shopkeeper | d<letter> drop one (d3<letter> drops 3 of a stack)")
+    print("   D drops several in one turn (D, drops everything you carry)")
     print("   x swap the weapons | X toggle two-weapon combat | Q<letter> ready")
-    print("   ammunition (the quiver) | c<n/s/e/w> close the door one step away")
+    print("   ammunition (the quiver) | c<direction> close the door one step away")
     print("   r<letter> read a scroll | z<letter> zap a wand | Z<letter> cast a spell")
+    print("   A command that needs an object asks which one -- C's own prompt,")
+    print("   'What do you want to wear? [c d e or ?*]' -- and a bare command")
+    print("   key asks for the letter (Enter or Esc is 'Never mind.').  A zap,")
+    print("   a beam spell, a throw and c ask the direction the way C's getdir")
+    print("   does: the movement keys h j k l y u b n (arrows work too), plus")
+    print("   < / > for a throw up or down at your feet.")
     print("   The floor carries a healing potion: pick it up (g) and")
     print("   drink it with q<letter>.  Capital Q still quits.")
     print("   i lists everything you carry (C: ddoinv); a class glyph")
@@ -91,7 +96,7 @@ def main() -> None:
     print("   foods are a multi-turn meal (a food ration: 5 turns, first bite")
     print("   instant): a monster that comes near interrupts it, and eating")
     print("   the same item again resumes where you left off.")
-    print("   (zaps and beam spells ask for the direction: n/s/e/w/ne/nw/se/sw)")
+    print("   (zaps and beam spells ask for the direction, as above)")
     print(
         "   The floor scrolls (enchant weapon/armor, remove curse, "
         "teleportation, blank paper) are read with r<letter> -- the "
@@ -126,7 +131,7 @@ def main() -> None:
     while not world.over:
         os.system("cls" if os.name == "nt" else "clear")
         print(render(world, log))
-        cmd = read_command(world)
+        cmd = read_command(world, log=log)
         if cmd is None:
             break
         if isinstance(cmd, ListCommand):

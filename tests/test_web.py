@@ -16,8 +16,8 @@ The constants that can only be read off the C headers (``TILE_SIZE`` =
 include/tile2x11.h) are pinned the same way.
 
 The second half drives the server itself -- the frame JSON, the key map,
-the questions (C's getobj / getdir, ui/web/prompts.py) and one round
-trip over a real socket -- because the web port is an "imperative
+the questions (C's getobj / getdir, the shared ui/prompts.py) and one
+round trip over a real socket -- because the web port is an "imperative
 shell" just as the console is: the whole path worldgen -> step ->
 events -> frame has to run, not only its pieces.
 """
@@ -59,7 +59,8 @@ from core.worldgen import DEMO, MKLEV, new_world
 from core.vision import can_see
 from core.worn import W_ARMOR
 from conftest import equip, make_hero, make_map, make_monster, make_world
-from ui.web import prompts, server, tile_data, tiles
+from ui import prompts
+from ui.web import server, tile_data, tiles
 
 
 def _demo_world():
@@ -328,7 +329,7 @@ def test_an_unbound_key_is_not_a_turn():
 
 
 # ============================================================
-# The questions (C: getobj / getdir, ui/web/prompts.py)
+# The questions (C: getobj / getdir, ui/prompts.py)
 # ============================================================
 
 
@@ -605,9 +606,9 @@ def test_a_throw_asks_the_third_axis():
 
 
 def test_a_question_over_a_closed_door_is_four_ways():
-    """C: doclose reads the orthogonal steps (the console's
-    c<n/s/e/w>), so a door question offers no diagonal -- and it is
-    asked even with an empty pack (a direction needs no inventory)."""
+    """C: doclose reads the orthogonal steps (getdir's k / h / l / j), so
+    a door question offers no diagonal -- and it is asked even with an
+    empty pack (a direction needs no inventory)."""
     game = _game_with([])
     frame = game.apply("c")
     assert frame["prompt"]["kind"] == prompts.DIRECTION

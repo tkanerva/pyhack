@@ -11,17 +11,21 @@ The three pieces of the port:
     window port     this package: ``tiles.py`` turns a glyph into an
                     atlas index (C: ``glyphmap[].tileidx``), and
                     ``game.js`` blits it onto an HTML5 canvas
-    input           ``prompts.py`` is the two questions C asks before a
-                    command can run (``getobj()`` for the object,
-                    ``getdir()`` for the direction), which a browser
-                    answers over two POSTs instead of one typed line
+    input           ``../prompts.py`` is the two questions C asks before
+                    a command can run (``getobj()`` for the object,
+                    ``getdir()`` for the direction) -- shared with the
+                    console, which reads a typed line where the page
+                    answers with two POSTs
 
-Nothing in ``core/`` knows this exists, and ``ui/console.py`` is
-untouched by it: the two front-ends share the display layer, the
-inventory formatters and the command set, nothing else.
+Nothing in ``core/`` knows this exists.  ``ui/console.py`` and this
+package share the display layer, the inventory formatters, the command
+set and ``ui/prompts.py``'s questions; the rest of their keymaps is
+their own (a browser has no Enter between keys, a terminal has no
+buttons).
 """
 
-from . import prompts, tile_data, tiles  # noqa: F401
+from .. import prompts  # noqa: F401
+from . import tile_data, tiles  # noqa: F401
 from .server import Game, main, serve  # noqa: F401
 
 __all__ = ["Game", "main", "prompts", "serve", "tile_data", "tiles"]

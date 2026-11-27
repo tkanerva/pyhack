@@ -156,7 +156,7 @@ Hence `core/bhit.py` (§3.1) — one reduced walker, two callers.
 | `W_WEP` / `W_QUIVER` / `W_SWAPWEP` + `worn.which_armor(world, mon, mask)` | `core/objects_defs.py` 303-321, `core/worn.py:243` | "which weapon is this monster wielding" (`MON_WEP`) |
 | `distmin` / `dist2` / `sgn` / `online2` | `core/hacklib.py` 172-195 | range, `arw->range`, `linedup` |
 | `occupation.start_occupation` / `run_occupation` / `stop_occupation` | `core/occupation.py` 116/122/158 | `m_throw`'s "your meal is interrupted" (§2.6 — ✅ landed) |
-| `_ask_direction` | `ui/console.py:40` | the direction prompt |
+| `ask` / `prompt_for` / `answer` / `interview` (C: `getobj` / `getdir`) | `ui/prompts.py` | the object and direction prompts of both front-ends |
 
 ---
 

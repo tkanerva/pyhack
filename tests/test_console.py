@@ -172,10 +172,16 @@ def test_inventory_line_uses_the_stored_letters():
 
 
 def test_read_command_quaff_key(monkeypatch):
-    """C's key pair: lowercase q<letter> quaffs a carried potion,
-    capital Q quits, a lone q (like a lone z/c) is a wait, and
-    q<letter> on a non-potion is a wait.  The letter is the item's own
-    ``Item.invlet`` (C: obj_to_let), not its index in the pack."""
+    """C's key pair: lowercase q<letter> quaffs a carried potion, capital
+    Q quits, and a bare `q` asks which one (C's getobj) -- an empty
+    answer is Never_mind.  The letter is the item's own ``Item.invlet``
+    (C: obj_to_let), not its index in the pack.
+
+    A letter of another class is not refused by the keymap: C's obj_ok
+    only decides which letters getobj *suggests*, so any carried letter
+    is an answer and the core refuses it ("You don't have such a
+    potion.") -- the same split ui/prompts.py gives the web port.
+    """
     w = make_world()
     pot = Item(
         id="p_0",
@@ -199,13 +205,22 @@ def test_read_command_quaff_key(monkeypatch):
     w.items[scroll.id] = scroll
     w.hero.inventory.append(scroll)
 
-    def press(key: str):
-        monkeypatch.setattr("builtins.input", lambda prompt: key)
+    def press(*keys: str):
+        """Script the keyboard: `keys` are the successive input() answers
+        (a bare command key asks C's question, so it takes two)."""
+        script = list(keys)
+
+        def _input(prompt: str = "") -> str:
+            assert script, f"unexpected input prompt: {prompt!r}"
+            return script.pop(0)
+
+        monkeypatch.setattr("builtins.input", _input)
         return read_command(w)
 
     assert press("qa") == QuaffCommand("p_0")
-    assert isinstance(press("qb"), WaitCommand)  # a scroll is no potion
-    assert isinstance(press("q"), WaitCommand)  # lone q: a wait
+    assert press("qb") == QuaffCommand("s_0")  # the core refuses it
+    assert isinstance(press("q", ""), WaitCommand)  # ESC: Never mind
+    assert press("q", "a") == QuaffCommand("p_0")  # a bare q asks first
     assert press("Q") is None  # capital Q quits
 
 
@@ -348,11 +363,19 @@ def test_read_command_keymap_table(monkeypatch):
     drops, and a two-key WASD is a trap).  The second letter (the
     item's inventory letter) stays case-insensitive, like every
     selection letter.
+
+    Every two-keystroke command is C's question (``ui/prompts.py``, the
+    module the web port draws its buttons from): what is typed on the
+    line after the command key is the first answer, and a bare command
+    key asks for one -- so the assertions below script *that* second
+    key, and a script that runs out means "the question was never
+    asked".  A direction answers with C's getdir keys (the vi set, so
+    ``n`` is south-east) and a throw's third axis is ``<`` / ``>``.
     """
     w = make_world()
     hero = w.hero
-    # one item per class, letters a..g (the console's _item_by_letter
-    # lookup reads Item.invlet)
+    # one item per class, letters a..g (the letter lookup is
+    # prompts.item_by_letter, C: obj_to_let)
     kit = [
         Item(
             id="potion_0",
@@ -442,7 +465,8 @@ def test_read_command_keymap_table(monkeypatch):
     assert press("\x1b[d") == MoveCommand(-1, 0)
     # the retired WASD letters are their C commands (or waits), not moves
     assert press("w") == WieldCommand(None)  # lone w: the unwield
-    assert press("d") == WaitCommand()  # d needs a letter
+    assert press("d", "") == WaitCommand()  # bare d asks; ESC cancels
+    assert press("d", "e") == DropCommand(items=(("weapon_0", 0),))
     assert press("a") == WaitCommand()
     assert press("s") == WaitCommand()
     # quit / quaff / quiver (C: capital Q quits, Q+letter readies)
@@ -454,15 +478,22 @@ def test_read_command_keymap_table(monkeypatch):
     assert press("we") == WieldCommand("weapon_0")
     assert press("Wf") == WearCommand("cloak_0")
     assert press("Tf") == TakeOffCommand("cloak_0")
-    # throw (C: 't' -> dothrow): the item letter, then the direction
-    # prompt (u / d for the third axis, > / < stay the stairs)
-    assert press("te", "e") == ThrowCommand("weapon_0", 1, 0, 0)
-    assert press("te", "u") == ThrowCommand("weapon_0", 0, 0, -1)
-    assert press("te", "d") == ThrowCommand("weapon_0", 0, 0, 1)
-    assert press("te", "x") == ThrowCommand("weapon_0", 1, 0, 0)  # east default
-    # the bare t asks which item first, then the direction
-    assert press("t", "e", "e") == ThrowCommand("weapon_0", 1, 0, 0)
-    assert isinstance(press("t", "q"), WaitCommand)  # q cancels: a wait
+    # throw (C: 't' -> dothrow): the item letter, then getdir -- the
+    # vi keys, plus '<' / '>' for the third axis (> / < stay the stairs
+    # outside a prompt)
+    assert press("te", "l") == ThrowCommand("weapon_0", 1, 0, 0)
+    assert press("te", "h") == ThrowCommand("weapon_0", -1, 0, 0)
+    assert press("te", "n") == ThrowCommand("weapon_0", 1, 1, 0)  # vi n = SE
+    assert press("te", "<") == ThrowCommand("weapon_0", 0, 0, -1)
+    assert press("te", ">") == ThrowCommand("weapon_0", 0, 0, 1)
+    # an arrow is the getdir key it means, and a key that is not a
+    # direction is C's refusal (the old console's east default is gone)
+    assert press("te", "\x1b[c") == ThrowCommand("weapon_0", 1, 0, 0)
+    assert isinstance(press("te", "x"), WaitCommand)  # "What a strange..."
+    # the bare t asks which item first (C's getobj half), then the
+    # direction; ESC at either prompt is Never_mind, a wait
+    assert press("t", "e", "l") == ThrowCommand("weapon_0", 1, 0, 0)
+    assert isinstance(press("t", ""), WaitCommand)
     # talk moved to C's own extended command (the #pray / #offer shape)
     assert press("#talk") == TalkCommand()
     # take off everything / two-weapon / swap (C: A / #twoweapon / x)
@@ -479,14 +510,17 @@ def test_read_command_keymap_table(monkeypatch):
     assert press("D,") == DropCommand(
         items=tuple((it.id, 0) for it in kit)
     )  # the C comma
-    assert press("D") == WaitCommand()  # D needs an argument
-    # close moved to C's own key; cast moved to Z; z still zaps
-    assert press("cn") == CloseCommand(0, -1)
-    assert press("cs") == CloseCommand(0, 1)
-    assert press("ce") == CloseCommand(1, 0)
-    assert press("cw") == CloseCommand(-1, 0)
+    assert press("D", "") == WaitCommand()  # bare D asks; ESC cancels
+    # close moved to C's own key; cast moved to Z; z still zaps.  'c'
+    # opens C's getdir (no getobj in front of it, lock.c 974), so the
+    # direction is a getdir key: k north, j south, l east, h west
+    assert press("ck") == CloseCommand(0, -1)
+    assert press("cj") == CloseCommand(0, 1)
+    assert press("cl") == CloseCommand(1, 0)
+    assert press("ch") == CloseCommand(-1, 0)
+    assert press("c", "k") == CloseCommand(0, -1)  # bare c asks, then answers
     assert press("Zb") == CastCommand("book_0", None)  # self spell: no prompt
-    assert press("zc", "e") == ZapCommand(WandType.COLD, Direction.E)
+    assert press("zc", "l") == ZapCommand(WandType.COLD, Direction.E)
     # the rest of the letter commands
     assert press("g") == PickupCommand()
     assert press("rd") == ReadCommand("scroll_0")
@@ -503,7 +537,221 @@ def test_read_command_keymap_table(monkeypatch):
     assert press("") == WaitCommand()
     assert press("k") == WaitCommand()
     assert press("xe") == WaitCommand()  # x+letter is unbound (x swaps)
-    assert press("c") == WaitCommand()  # c needs a direction
-    assert press("W") == WaitCommand()  # W needs a letter
-    # a letter the hero does not carry is a wait
+    assert press("c", "") == WaitCommand()  # c needs a direction
+    assert press("W", "") == WaitCommand()  # W needs a letter
+    # a letter the hero does not carry is a wait (and C's line)
     assert press("dh") == WaitCommand()
+
+
+# ============================================================
+# The questions (C: getobj / getdir, ui/prompts.py)
+# ============================================================
+#
+# The console is the second front-end on ui/prompts.py -- the module the
+# web port draws its buttons from -- so a two-keystroke command is C's
+# question here too: the console prints getobj's / getdir's prompt text
+# and reads a line per answer.  The cases below pin the text, the retry
+# loop, the cancellation and the refusal lines *through read_command*,
+# so a prompt that stops being C's fails here.
+
+
+def _carried(item_id: str, letter: str, name: str, otype, oclass, **extra) -> Item:
+    """A carried item with its own inventory letter (the letter is
+    ``Item.invlet``, C: flags.invlet_constant -- never the position in
+    the pack)."""
+    return Item(
+        id=item_id,
+        otype=otype,
+        name=name,
+        oclass=oclass,
+        invlet=letter,
+        carrier="player",
+        **extra,
+    )
+
+
+def _wear_kit() -> List[Item]:
+    """A cloak (a) and a dagger (b): one thing C's wear_ok suggests and
+    one it does not."""
+    return [
+        _carried(
+            "cloak_0",
+            "a",
+            "leather cloak",
+            ObjectType.ARMOR,
+            ObjClass.ARMOR.value,
+            otyp=ObjType.LEATHER_CLOAK.value,
+        ),
+        _carried(
+            "weapon_0",
+            "b",
+            "dagger",
+            ObjectType.WEAPON,
+            ObjClass.WEAPON.value,
+            otyp=ObjType.DAGGER.value,
+        ),
+    ]
+
+
+def _zap_kit() -> List[Item]:
+    """The wear kit plus a wand of cold (c), so a zap can reach getdir."""
+    return _wear_kit() + [
+        _carried(
+            "wand_0",
+            "c",
+            "wand of cold",
+            ObjectType.WAND,
+            ObjClass.WAND.value,
+            wand_type=WandType.COLD,
+            spe=3,
+        )
+    ]
+
+
+def _ready(monkeypatch, items):
+    """A world carrying `items` and a press() that scripts the keyboard,
+    records every prompt the console printed and collects the log."""
+    w = make_world()
+    for item in items:
+        w.items[item.id] = item
+        w.hero.inventory.append(item)
+    seen: List[str] = []
+    log: List[str] = []
+
+    def press(*keys: str):
+        script = list(keys)
+        opening = True
+
+        def _input(prompt: str = "") -> str:
+            nonlocal opening
+            assert script, f"unexpected input prompt: {prompt!r}"
+            if opening:
+                # the command prompt ("Move: ") is not a question
+                opening = False
+            else:
+                seen.append(prompt)
+            return script.pop(0)
+
+        monkeypatch.setattr("builtins.input", _input)
+        return read_command(w, log=log)
+
+    return press, seen, log
+
+
+def test_the_console_prints_c_getobj_prompt(monkeypatch):
+    """C: what do you want to wear? [%s or ?*] (invent.c 1919-1935) --
+    the very string the web port's frame carries -- with the letters
+    wear_ok suggests: the cloak, not the dagger."""
+    press, seen, _log = _ready(monkeypatch, _wear_kit())
+    assert press("W", "a") == WearCommand("cloak_0")
+    assert seen == ["What do you want to wear? [a or ?*] "]
+
+
+def test_a_letter_the_pack_does_not_hold_asks_again(monkeypatch):
+    """C: getobj's "You don't have that object." loop (invent.c
+    2058-2062) -- the question is printed again, and the answer that
+    works still makes the command.  The line is kept in the log, which
+    render() draws under the map."""
+    press, seen, log = _ready(monkeypatch, _wear_kit())
+    assert press("W", "z", "a") == WearCommand("cloak_0")
+    assert log == ["You don't have that object."]
+    assert len(seen) == 2, "getobj asked again"
+
+
+def test_nothing_carried_is_c_line(monkeypatch):
+    """C: getobj on an empty pack says "Not carrying anything." and the
+    command is over -- no question to answer."""
+    press, seen, log = _ready(monkeypatch, [])
+    assert isinstance(press("W"), WaitCommand)
+    assert seen == []
+    assert log == ["Not carrying anything."]
+
+
+def test_escape_is_never_mind(monkeypatch):
+    """C: ESC is the quitchar of both prompts (Never_mind).  The console
+    spells it with an empty line or the ESC byte, and either way the
+    command is a wait -- at getobj and at the getdir behind it."""
+    press, _seen, log = _ready(monkeypatch, _zap_kit())
+    assert isinstance(press("W", ""), WaitCommand)
+    assert isinstance(press("W", "\x1b"), WaitCommand)
+    assert isinstance(press("zc", "esc"), WaitCommand)
+    assert log == ["Never mind."] * 3
+
+
+def test_the_hands_entry_is_getobj_s_dash(monkeypatch):
+    """getobj's HANDS_SYM ('-') is what the wield / quiver questions
+    offer first, and answering it is the console's lone `w` (unwield) /
+    `Q` (empty the quiver)."""
+    press, seen, _log = _ready(monkeypatch, _wear_kit())
+    assert press("w-") == WieldCommand(None)
+    assert press("Q-") == QuiverCommand(None)
+    # the brackets list the hands entry before the weapons
+    assert press("wz", "-") == WieldCommand(None)
+    assert seen[-1] == "What do you want to wield? [- b or ?*] "
+
+
+def test_the_direction_prompt_is_the_vi_set(monkeypatch):
+    """C: getdir reads a movement keystroke (gc.Cmd.dirchars, sdir[] at
+    cmd.c 3354), so a direction is h j k l y u b n -- not the old
+    console's compass words, where `e` was east and `u` was up (to
+    getdir `u` is north-east and `e` is nothing at all).  An arrow
+    arrives as the escape sequence a terminal sends and is translated to
+    the key it means; a throw's third axis is C's `>` / `<`."""
+    press, seen, _log = _ready(monkeypatch, _zap_kit())
+    assert press("zc", "l") == ZapCommand(WandType.COLD, Direction.E)
+    assert press("zc", "h") == ZapCommand(WandType.COLD, Direction.W)
+    assert press("zc", "y") == ZapCommand(WandType.COLD, Direction.NW)
+    assert press("zc", "\x1b[a") == ZapCommand(WandType.COLD, Direction.N)
+    # a typed answer is case-insensitive, like every selection letter
+    assert press("zc", "L") == ZapCommand(WandType.COLD, Direction.E)
+    assert press("tb", "u") == ThrowCommand("weapon_0", 1, -1, 0)
+    assert press("tb", ">") == ThrowCommand("weapon_0", 0, 0, 1)
+    assert press("tb", "<") == ThrowCommand("weapon_0", 0, 0, -1)
+    assert seen[0] == "In what direction? [y k u h l b j n] "
+
+
+def test_a_strange_direction_is_c_refusal(monkeypatch):
+    """C: getdir gives up on a key it cannot use (cmd.c 4116) -- `e`
+    (east to the old console) is no direction at all -- and the command
+    does not run."""
+    press, _seen, log = _ready(monkeypatch, _wear_kit())
+    assert isinstance(press("tb", "e"), WaitCommand)
+    assert isinstance(press("tb", "Q"), WaitCommand)  # a command key, not a way
+    assert log == ["What a strange direction!"] * 2
+
+
+def test_zapping_something_that_is_not_a_wand(monkeypatch):
+    """C: dozap's getobj takes any carried letter, and the callback's
+    refusal is the silly_thing line -- no direction question, no
+    command.  With no wand to suggest the brackets carry the whole pack
+    (C prints "[*]" and shows a menu; the port lists the letters)."""
+    press, seen, log = _ready(monkeypatch, _wear_kit())
+    assert isinstance(press("zb"), WaitCommand)  # the letter typed ahead
+    assert isinstance(press("z", "b"), WaitCommand)  # or asked for
+    assert seen == ["What do you want to zap? [a b or ?*] "]
+    assert log == ["That is a silly thing to zap."] * 2
+
+
+def test_a_close_question_is_getdir_alone(monkeypatch):
+    """C: doclose calls getdir with no getobj in front of it (lock.c
+    974), so `c` asks and offers the four orthogonal steps only -- and
+    it asks on an empty pack, since a direction needs no inventory."""
+    press, seen, _log = _ready(monkeypatch, [])
+    assert press("c", "k") == CloseCommand(0, -1)
+    assert press("c", "j") == CloseCommand(0, 1)
+    assert seen == ["In what direction? [k h l j] "] * 2
+
+
+def test_the_drop_question_and_the_count_prefix(monkeypatch):
+    """`d` bare is C's getobj("drop"), and the console's own grammar --
+    the [count]letter token of `d3b`, the comma of `D,` -- is still typed
+    ahead of the answer (a count cannot be clicked, so the web port does
+    not have it)."""
+    press, seen, log = _ready(monkeypatch, _wear_kit())
+    assert press("d", "b") == DropCommand(items=(("weapon_0", 0),))
+    assert seen == ["What do you want to drop? [a b or ?*] "]
+    assert press("d3b") == DropCommand(items=(("weapon_0", 3),))
+    assert press("D,") == DropCommand(items=(("cloak_0", 0), ("weapon_0", 0)))
+    # a letter the pack does not hold: C's line, and no command
+    assert isinstance(press("dh"), WaitCommand)
+    assert log == ["You don't have that object."]

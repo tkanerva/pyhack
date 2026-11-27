@@ -65,12 +65,16 @@ key opens the question, the frame carries it, the page draws its
 answers as buttons (and still takes the letter from the keyboard), and
 the next POST is the answer.
 
-``ui/web/prompts.py`` is the question half of that -- which objects
-C's callbacks would suggest and the text C prints -- and ``Game.apply``
-is the ladder ``ui.console.read_command`` is, with its ``input()``
-calls replaced by the round trip.  The one-stroke commands are still
-``command_for_key``'s table: C is the same split (cmd.c's keymap calls
-into invent.c's getobj / cmd.c's getdir).
+``ui/prompts.py`` is the question half of that, and it is not this
+package's module: it ports which objects C's callbacks would suggest and
+the text C prints, and it owns the answer ladder -- ``reply`` is one
+key at the open question and ``interview`` is that step in a loop, which
+is what ``ui.console.read_command`` runs behind ``input()``.  So
+``Game.apply`` and ``Game.reply`` are the same ladder with the round trip
+in place of the loop: one key per POST, and the lines C prints go in the
+frame's log instead of at the bottom of the screen.  The one-stroke
+commands are still ``command_for_key``'s table: C is the same split
+(cmd.c's keymap calls into invent.c's getobj / cmd.c's getdir).
 """
 
 from __future__ import annotations
@@ -103,8 +107,9 @@ from core.types import HungerState, Monster, Pos, World
 from core.worldgen import CAVERN, DEMO, MKLEV, new_world
 from core.worn import uac
 
+from .. import prompts
 from ..console import LIST_KEYS, inventory_lines
-from . import prompts, tiles
+from . import tiles
 
 # the static files next to this module
 ASSETS = Path(__file__).resolve().parent
@@ -136,7 +141,7 @@ then run:  python -m ui.web --tiles NetHack/dat/nhtiles.bmp
 #
 # The commands that need a second keystroke are not here: `W<letter>`,
 # `z<letter>` and friends open C's getobj / getdir question instead
-# (ui/web/prompts.py), so the letter is clicked or typed at a prompt
+# (ui/prompts.py), so the letter is clicked or typed at a prompt
 # rather than glued onto the command key.
 MOVEMENT: Dict[str, Tuple[int, int]] = {
     "h": (-1, 0),
@@ -391,38 +396,37 @@ class Game:
         """Put a question on screen (C: getobj / getdir printing its
         prompt and waiting for a key).
 
-        An empty pack answers an item question first: C's ``*`` menu has
-        nothing to list (display_pickinv's "Not carrying anything."), so
-        there is no letter to offer and no turn is spent.  A direction
-        question (the door) does not care what the hero carries.
+        An empty pack is answered before the question is drawn: C's ``*``
+        menu has nothing to list (display_pickinv's "Not carrying
+        anything."), so there is no letter to offer and no turn is spent.
+        A direction question (the door) does not care what the hero
+        carries.
         """
-        if question.want == prompts.ITEM and not self.world.hero.inventory:
-            self.log.append("Not carrying anything.")
+        if prompts.nothing_to_ask(self.world, question):
+            self.log.append(prompts.NOTHING_CARRIED)
             return self.state()
         self.question = question
         return self.state()
 
     def reply(self, key: str) -> Dict[str, object]:
-        """Answer the question on screen: the next question, the
-        command the answers add up to, or C's refusal line."""
+        """Answer the question on screen: the next question, the command
+        the answers add up to, or C's refusal line.
+
+        One key is one step of the ladder (``prompts.reply``) -- the very
+        same step the console's ``prompts.interview`` loops over, so the
+        retry rules and the refusal lines cannot drift between the two
+        front-ends.  The lines C prints are this front-end's messages:
+        there is no prompt line at the bottom of a page, so they go in the
+        log box.
+        """
         question = self.question
         assert question is not None
-        outcome = prompts.answer(self.world, question, key)
-        if outcome is None:
-            # C: ESC at getobj / getdir -- Never_mind, and no turn
-            self.question = None
-            self.log.append("Never mind.")
+        outcome = prompts.reply(self.world, question, key)
+        self.question = outcome.question
+        self.log.extend(outcome.lines)
+        if outcome.command is None:
             return self.state()
-        if isinstance(outcome, prompts.Refusal):
-            self.log.append(outcome.text)
-            if not outcome.again:
-                self.question = None
-            return self.state()
-        if isinstance(outcome, prompts.Question):
-            self.question = outcome
-            return self.state()
-        self.question = None
-        return self.run(outcome)
+        return self.run(outcome.command)
 
     def run(self, command: Command) -> Dict[str, object]:
         """Step the world once (the console loop's body)."""
@@ -569,8 +573,8 @@ def serve(
     print("   arrows / hjklyubn to move, g pick up, > < the stairs,")
     print("   . or Enter waits, i lists the pack; Ctrl-C stops")
     print("   W wear, T take off, w wield, q quaff, r read, e eat, z zap,")
-    print("   Z cast, Q ready, t throw, d drop -- each asks which item")
-    print("   (and z / Z / t the direction) with clickable buttons;")
+    print("   Z cast, Q ready, t throw, d drop, c close -- each asks which")
+    print("   item (and z / Z / t / c the direction) with clickable buttons;")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

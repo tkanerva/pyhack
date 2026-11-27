@@ -5,6 +5,83 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 11: the console asks C's questions too (getobj / getdir)
+
+**Why:** Wave 10 ported C's two prompts to the wire so the web port
+could reach `W<letter>` and `z<letter>` at all -- but it left them in
+`ui/web/prompts.py`, and the console kept a second, older set: its own
+`_ask_direction` (the compass words `n` / `s` / `ne` / ...), its own
+`_ask_throw_direction` (`u` / `d` for up / down), a hand-written
+question per command, and a silent wait for every refusal.  Two
+front-ends, two keymaps for the same two C functions, and only one of
+them faithful to C.  So the module moved out of `ui/web/` and now owns
+the whole ladder: both front-ends ask C's questions, and a question (a
+refusal, a retry) is written once.
+
+1. **`ui/web/prompts.py` -> `ui/prompts.py`.**  It was never a web
+   module -- it is pure (core in, data out) -- and `ui/console.py`
+   importing `ui.web.prompts` would have been a cycle (`ui.web` imports
+   the console).  `ui/web/__init__.py` still re-exports it, so
+   `from ui.web import prompts` keeps working.
+2. **The ladder as data.**  `reply(world, question, key)` is one key at
+   the open question: the question still open (a retry) or closed, the
+   command, and the lines C prints (`Reply`).  `interview(world,
+   question, host)` loops it for a front-end that can block;
+   `Host` is the two things such a front-end must provide (`ask` a
+   `Prompt` -> one key, `tell` a line).  `nothing_to_ask` is the
+   empty-pack rule.  C's lines live in one place
+   (`NEVER_MIND` / `NOTHING_CARRIED` / `NO_SUCH_OBJECT` /
+   `STRANGE_DIRECTION` / `silly_thing`), so the two ports cannot drift.
+   `ui/web/server.py` now calls `reply` (its own ladder body is gone) and
+   `ui/console.py` supplies a `Host`.
+3. **The console's `Host`** (`ui/console._Console`): `input()` for the
+   prompt, `print` for the line, and -- new -- the *message log*, so
+   "You don't have that object." / "What a strange direction!" /
+   "Never mind." stay on the screen instead of being wiped by the next
+   clear (`read_command(world, prompt, log)`; `main.py` passes its log).
+   It also translates the terminal's wire format: an arrow arrives as an
+   escape sequence (translated to the getdir key it means) and an empty
+   line is ESC.  The console's old spelling is kept: the letter typed
+   after the command key is the first answer, so `Wc` is still one line.
+4. **The console's keymap is C's again.**  A direction is a getdir
+   keystroke -- the vi set `h j k l y u b n`, arrows included -- not a
+   compass word: `n` is south-east, `e` is nothing, and the throw's
+   third axis is C's `<` / `>` (the console's `u` / `d` are north-east
+   and nothing).  The compass words cannot be kept as aliases because
+   `n` / `s` collide.  A key that is not a direction is now C's
+   give-up line instead of the old east default, `c` opens getdir like
+   doclose does (`ck` closes to the north; the old `c<n/s/e/w>` is
+   gone), and answering the prompt costs no extra Enter.
+5. **What stays the console's:** the lone `w` (unwield) and lone `Q`
+   (quit -- the quiver is `Q<letter>`, and `Q-` / `w-` are getobj's
+   hands entry), and the drop family's argument grammar: `d3<letter>`,
+   `D<a><b>`, `D,`.  A count cannot be clicked, so the web port has the
+   question only; the console reads the arguments ahead of the answer.
+   A bare `d` / `D` is C's question now, and both routes through it ask
+   the corpse paranoia (`_drop_command`) -- previously the token path
+   asked and the question path did not exist.
+6. **obj_ok is a suggestion filter, as in C.**  `q<letter>` on a scroll
+   used to be a silent wait; it is now a `QuaffCommand` the *core*
+   refuses ("You don't have such a potion."), because C's callback only
+   decides which letters getobj offers.  The web port already worked
+   that way; the console agrees with it now.
+7. **Tests.**  `tests/test_prompts.py` is new: the shared ladder is
+   `ui/prompts.py`'s, so it gets its own suite -- which keys open which
+   question, the two prompt texts, the suggested letters (the hands
+   entry first, the whole pack when nothing is suggested, the four door
+   steps), `reply`'s four shapes (command, retry, give-up, ESC), the
+   two-question chain, `interview` over a scripted `Host` and the
+   empty-pack rule -- and the web suite keeps the round trips, since
+   what is *its* own is the frame, not the question (the two ladder
+   cases it carried move there).  Ten new console cases
+   (`tests/test_console.py`: the prompt text printed, the retry loop,
+   the empty pack, ESC, the hands entry, the vi/arrow direction keys,
+   the strange-direction and non-wand refusals, `c` alone, the drop
+   question beside the count prefix).  The keymap table test moves with
+   the keymap: `press("te", "l")` for the throw, `press("ck")` for the
+   door, and `press("te", "x")` is C's refusal where it used to expect
+   the east default.
+
 ## Wave 10: the web port's questions (C's getobj / getdir over HTTP)
 
 **Why:** the tiled port could only move.  `W<letter>` (wear) and
