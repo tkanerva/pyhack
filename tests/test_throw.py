@@ -536,10 +536,7 @@ def test_the_by_hand_arrow_halves_the_range_and_says_so():
     w = make_world(map=make_map(walls=((10, 4),)))
     arrow = equip(w, w.hero, _item(ObjType.ARROW))
     ev = dothrow(w, "player", arrow.id, 1, 0, 0, SeqRng())
-    assert (
-        "You aren't wielding a bow, so you throw your arrow by hand."
-        in _texts(ev)
-    )
+    assert "You aren't wielding a bow, so you throw your arrow by hand." in _texts(ev)
     assert arrow.pos == (9, 4)
     assert_item_locations(w)
 
@@ -557,9 +554,8 @@ def test_the_dz_landings_are_the_throwers_own_square():
     assert dagger.pos == (6, 4) and dagger.carrier is None
     rock = equip(w, hero, _item(ObjType.ROCK))
     up = dothrow(w, "player", rock.id, 0, 0, -1, SeqRng())
-    assert (
-        "The rock hits the ceiling, then falls back on top of your head."
-        in _texts(up)
+    assert "The rock hits the ceiling, then falls back on top of your head." in _texts(
+        up
     )
     assert rock.pos == (6, 4) and rock.carrier is None
     assert_item_locations(w)
