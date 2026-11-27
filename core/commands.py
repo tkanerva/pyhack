@@ -120,6 +120,20 @@ class CloseCommand:
 
 
 @dataclass(frozen=True)
+class SearchCommand:
+    """Search the eight squares around the hero (C: 's' -> dosearch,
+    src/detect.c; core.detect).
+
+    A secret door or secret corridor in the ring may be found ("You
+    find a hidden door." / "You find a hidden passage."), and so may an
+    unseen trap.  C asks nothing before searching -- dosearch takes no
+    getobj / getdir -- so both front-ends bind the key directly.  A turn
+    is spent (C: the ECMD_TIME of dosearch), which is the risk of
+    feeling along a wall with monsters awake.
+    """
+
+
+@dataclass(frozen=True)
 class PrayCommand:
     """Pray at the shrine (C: '#pray' -> dopray, src/pray.c).  The
     prayer system is not ported (PLAN-SPECIAL-ROOMS.md §2.6), so
@@ -266,6 +280,7 @@ Command = Union[
     ListCommand,
     StairsCommand,
     CloseCommand,
+    SearchCommand,
     PrayCommand,
     OfferCommand,
     PayCommand,

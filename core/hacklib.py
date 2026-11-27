@@ -23,7 +23,8 @@ NetHack C (see ``hacklib_inflection.py``).
 - C ``makeplural`` /
    ``makesingular`` /
    ``s_suffix`` /
-   ``ing_suffix``    -> direct port of the NetHack C in
+   ``ing_suffix`` /
+   ``an``            -> direct port of the NetHack C in
    ``hacklib_inflection`` (no inflection library)
 
 What remains in this module are the pieces that are genuinely
@@ -41,6 +42,7 @@ from math import isqrt  # noqa: F401  (stdlib replacement for C isqrt)
 from typing import Optional, Tuple
 
 from .hacklib_inflection import (  # noqa: F401  (re-export; see the docstring)
+    an,
     ing_suffix,
     makesingular,
     makeplural,
@@ -154,8 +156,8 @@ def fuzzymatch(s1: str, s2: str, ignore_chars: str, caseblind: bool = False) -> 
 # Word transformations
 # ------------------------------------------------------------
 #
-# makeplural / makesingular / s_suffix / ing_suffix are imported from
-# core.hacklib_inflection (a direct port of the original NetHack C:
+# makeplural / makesingular / s_suffix / ing_suffix / an are imported
+# from core.hacklib_inflection (a direct port of the original NetHack C:
 # objnam.c + hacklib.c) and re-exported here so callers keep using
 # core.hacklib exactly as before.
 

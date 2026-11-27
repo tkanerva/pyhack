@@ -5,6 +5,65 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 12: search (PLAN-SEARCH.md) and a dungeon worth searching
+
+**Why:** the mklev generator has been playable-but-not-traversable
+since WAVE3: `maybe_sdoor` punches secret doors into room walls from
+depth 3 on and `dig_corridor` leaves SCORR steps where a corridor
+"ends suddenly", and the port had no `s` key -- so a room whose only
+door came out secret, or a corridor that stopped in the rock, was a
+dead end.  And the dungeon was three levels deep, which is one level
+above the first depth that *can* hide anything, so none of it could
+ever be seen.
+
+1. **`core/detect.py`** -- the `detect.c` port: `dosearch()` (the
+   command), `dosearch0(aflag)` (the 3x3 ring walk, in C's x-outer /
+   y-inner draw order), `find_trap()`.  SDOOR -> DOOR (through the
+   existing `mklev.cvt_sdoor_to_door`, so a found door keeps its trap
+   and its lock) and SCORR -> CORR, each at 1 chance in `7 - fund`
+   per square, plus the trap half at 1 in 8.  `fund` is the lens bonus
+   (+2, and only while not blind); C's artifact half is a named STUB
+   (pyhack has no artifacts).  Named STUBs, in the module docstring:
+   `mfind0()` (no `mundetected` / mimic / invisible-monster state to
+   uncover), `u.uswallow`, `feel_location()` (pyhack repaints
+   `Tile.glyph` from the terrain once per frame), `exercise(A_WIS)`,
+   `nomul(0)` and `cmd_safety_prevention()`.
+2. **The message's two helpers, where C keeps them:**
+   `core.traps.trapname()` + its `TRAP_NAMES` table (C: trap.c, the
+   defsym.h `explanation` column -- asserted to cover every
+   `TrapType`) and `core.hacklib_inflection.an()` (C: objnam.c, the
+   whole `just_an` article pick, re-exported through `core.hacklib`).
+3. **`SearchCommand`** + one `step` branch, and the key in both
+   front-ends: `s` in `ui/console.read_command` and in
+   `ui/web.server.command_for_key`.  C asks nothing before a search,
+   so the command is one keystroke and never touches
+   `ui/prompts.py`'s ladder; it costs a turn (C's ECMD_TIME), which is
+   the risk of feeling along a wall with monsters awake.
+4. **The dungeon is 20 levels deep by default**
+   (`core.worldgen.DEFAULT_DEPTH`, `new_world(levels=...)`), and both
+   front-ends take `--depth N` through one parser
+   (`main.depth_arg`, which `ui.web.server.parse_args` calls).  Level
+   1 is byte-for-byte unchanged (no generator reads another level's
+   depth), so every pinned demo expectation still holds; the depth
+   only decides how many levels are below it -- and it is what makes
+   the ported generators' depth rules (secret doors from 3, shops
+   under `max_lev - 5`, the trap and monster tables) observable at
+   all.
+5. **Tests:** the new `tests/test_detect.py` (29 cases: `an()` /
+   `trapname()`, the found / missed door and corridor, the locked and
+   trapped conversions, the trap half and its "seen costs no draw"
+   tripwire, the hero's own square, the map edge, "nothing found is
+   silence", the divisor for a plain / bespectacled / blind hero and
+   the cap, C's x-outer ring order (a door and a trap found in one
+   turn), the turn cost, a sealed room actually
+   entered through a found door, and a depth-5 mklev level that hides
+   something to find); the keymap rows in `tests/test_console.py` and
+   `tests/test_web.py`; the `--depth` parser, and a
+   generate-every-level guard over all three generators in
+   `tests/test_worldgen_generators.py`.  **1679 -> 1713 tests green**,
+   mypy clean (125 files), flake8 / black clean on every touched file.
+
+
 ## Wave 11: the console asks C's questions too (getobj / getdir)
 
 **Why:** Wave 10 ported C's two prompts to the wire so the web port

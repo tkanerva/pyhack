@@ -37,6 +37,7 @@ from core.commands import (
     MoveCommand,
     PayCommand,
     PickupCommand,
+    SearchCommand,
     StairsCommand,
     SwapCommand,
     TakeOffAllCommand,
@@ -55,7 +56,7 @@ from core.types import (
     SpellType,
     WandType,
 )
-from core.worldgen import DEMO, MKLEV, new_world
+from core.worldgen import DEFAULT_DEPTH, DEMO, MKLEV, new_world
 from core.vision import can_see
 from core.worn import W_ARMOR
 from conftest import equip, make_hero, make_map, make_monster, make_world
@@ -302,6 +303,7 @@ def test_the_log_keeps_the_last_ten_lines():
         ("ArrowLeft", MoveCommand(-1, 0)),
         ("ArrowDown", MoveCommand(0, 1)),
         ("g", PickupCommand()),
+        ("s", SearchCommand()),
         (">", StairsCommand(up=False)),
         ("<", StairsCommand(up=True)),
         (".", WaitCommand()),
@@ -660,11 +662,19 @@ def test_a_listing_is_a_render_not_a_turn():
 
 
 def test_the_flags_pick_the_generator_and_the_port():
-    generator, port, atlas = server.parse_args(["--mklev", "--port", "1234"])
+    generator, port, atlas, depth = server.parse_args(["--mklev", "--port", "1234"])
     assert generator == MKLEV
     assert port == 1234
     assert atlas is not None
+    assert depth == DEFAULT_DEPTH
     assert server.parse_args([])[0] == DEMO
+
+
+def test_the_depth_flag_picks_the_dungeon_depth():
+    """--depth N is the same flag main.py takes (main.depth_arg), so the
+    two front-ends cannot disagree about how deep the dungeon is."""
+    assert server.parse_args(["--depth", "7"])[3] == 7
+    assert server.parse_args([])[3] == DEFAULT_DEPTH
 
 
 # ============================================================

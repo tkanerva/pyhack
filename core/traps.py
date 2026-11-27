@@ -151,6 +151,40 @@ def _boulder_effect(world: World, trap: Trap, actor_id: str, rng) -> List[Event]
     return events
 
 
+# C: trap.c#trapname -- the game's name for a trap type, taken from the
+# `explanation` column of its S_* defsym.h row (the S_pit "pit", the
+# S_arrow_trap "arrow trap", ...).  C's Hallucination branch (a random
+# fake trap name out of halu_trapnames[]) is a STUB: the port has no
+# halu_trapnames and no display-name shuffling, so every call site gets
+# the true name.
+TRAP_NAMES: "dict[TrapType, str]" = {
+    TrapType.PIT: "pit",
+    TrapType.SPIKED_PIT: "spiked pit",
+    TrapType.TRAPDOOR: "trap door",
+    TrapType.ARROW_TRAP: "arrow trap",
+    TrapType.DART_TRAP: "dart trap",
+    TrapType.FIRE_TRAP: "fire trap",
+    TrapType.SLEEPING_GAS: "sleeping gas trap",
+    TrapType.TELEPORTATION: "teleportation trap",
+    TrapType.ANTI_MAGIC: "anti magic trap",
+    TrapType.WEB: "web",
+    TrapType.ROLLING_BOULDER: "rolling boulder trap",
+    TrapType.MAGIC_PORTAL: "magic portal",
+    TrapType.LEVEL_TELEPORTER: "level teleporter",
+}
+
+
+def trapname(trap_type: TrapType) -> str:
+    """C: trap.c#trapname -- the game's name for a trap type.
+
+    C's `trapname(ttyp, override)` also takes an override flag for the
+    Hallucination branch; there is nothing to override here (see
+    TRAP_NAMES), so the flag has no port.  The fallback is C's for a
+    TRAPNUM out of range, which cannot happen through the enum.
+    """
+    return TRAP_NAMES.get(trap_type, "trap")
+
+
 TRAP_EFFECTS: "dict[TrapType, TrapEffect]" = {
     TrapType.PIT: _pit_effect,
     TrapType.SPIKED_PIT: _spiked_pit_effect,

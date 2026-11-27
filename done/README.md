@@ -15,7 +15,9 @@ session: **1463 tests**, mypy over 106.  After the drop / wield wave:
 **1570 tests**, mypy over 114.  After the round-3 throw review
 (`worn.find_mac` in the to-hit, the arithmetic pinned at its die
 boundary): **1573 tests**.  After the round-4 review
-(`mkobj.obj_no_longer_held`, the crysknife reversion): **1583 tests**.)
+(`mkobj.obj_no_longer_held`, the crysknife reversion): **1583 tests**.
+After the shared question ladder (Wave 11): **1679 tests**.  After the
+search wave (Wave 12): **1713 tests**, mypy over 125 files.)
 
 | plan | landed as | tests |
 |---|---|---|
@@ -31,7 +33,7 @@ Named skips that are **not** residue: the `src/vault.c` guard and
 
 ---
 
-# What is still open (the 10 plans left in the repo root)
+# What is still open (the 11 plans left in the repo root)
 
 Ordered by "how much of it is already there". Each row names the concrete
 residue, verified against the code, not just against the plan headers
@@ -48,6 +50,7 @@ occupation port).
 | **PLAN-HUNGER.md** | the eat.c core is in (`core/hunger.py`: ticker, `uhs` machine, faint, choke, the multi-turn meal via `core/occupation.py`) | the `ATEMP` base/temp ability split (WEAK's −1 STR), the **encumbrance** decrement in `gethungry` + the "concentration falters" cast gate, tins, corpses / eggs, polyself nutrition, potion / fountain nutrition, the purple-worm swallow |
 | **PLAN-RING.md** | phases 1, 2, 3 (regen + teleport) and 5 landed; discovery is real; phase 6's spec is in the tree as `tests/test_rings.py` (26 tests) | the active effects (levitation, stealth, invisibility / see-invisible, warning, the hunger drain, polymorph, conflict, accuracy / damage), ring **generation** in `mksobj`, the `ring_name` UI wiring |
 | **PLAN-PICKUP.md** | only the 38-line `pickobj` subset (`core/pickup.py`: the top item on the tile, merging into the pack) | `pickup(ONE\|ALL)` + `g`/`,`, `lift_object` / `carry_count` / `encumber_msg`, the containers (`container_at`, `in_container`, `out_container`, `use_container`, `doloot`), `look_here` + the `:` command, autopickup, the menu selection (needs INVENT G), the hazard list as documented skips |
+| **PLAN-SEARCH.md** | the command is in (`core/detect.py`: `dosearch` / `dosearch0` / `find_trap`, the `SearchCommand`, the `s` key in both front-ends, the depth bump to `DEFAULT_DEPTH` 20 + `--depth N`, `tests/test_detect.py`'s 29 cases) | `detect.c`'s **other** search function: `findit()` + `mfind0()` (the wand of secret door detection / `^E` "You reveal a secret door and a trap.", and the hidden-monster scan — both need hidden / invisible monsters first), the **autosearch** intrinsic (`RIN_SEARCHING`, and C's `aflag` parameter with it — it gates only the two monster branches); the *prevention* half of the dead ends is `lock.c`'s `dokick` / `use_key`, because `cvt_sdoor_to_door` keeps `D_LOCKED` (a `lock.c` wave) |
 | **PLAN-THROW.md** | **phases 0, A and B landed** (`core/bhit.py`, the reduced `bhit`; `core/throw.py`, the hero's `t` — the single-shot path of `dothrow.c`, the `ThrowCommand` + the `t` → `#talk` keymap commit; `weapon.throwing_weapon`; `invent.mshot_xname`; `hero.mdata = MONS[PM_HUMAN]`; the `owt` stamp in `worldgen`; `conftest.equip`; the `weapon_check` constants renumbered to C's values; the `wake` / `unstick` status effects in `rules`) | phases C–H: no `core/mthrowu.py`, the volley / `f` + quiver, up-down, breakage, monsters that throw, spit / gold / tether; the open rest of its §7 needs table is PLAN-INVENT C/D/E (naming, weight, gold) |
 | **PLAN-BREATH.md** | **not started** | `core/zap.py` has the reduced `zap`, not `dobuzz` / `zap_hit` / `zhitm` / `zap_over_floor`; `mhitu` has no `AT_BREA` case |
 | **PLAN-SPLEV.md** | **not started** | no `core/des.py`, `core/selection.py`, `core/mapfrag.py`, `core/splev.py`; no `dat/*.lua` level program ported |

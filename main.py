@@ -15,7 +15,7 @@ from typing import List, Union
 from core import GameOverEvent, ListCommand, MessageEvent, step
 from core.calendar import getnow, midnight
 from core.rnd import Rng
-from core.worldgen import CAVERN, DEMO, MKLEV, new_world
+from core.worldgen import CAVERN, DEFAULT_DEPTH, DEMO, MKLEV, new_world
 from ui import inventory_lines, read_command, render
 
 # The seed of the game (the old demo's 42).
@@ -44,17 +44,37 @@ def make_rng(generator: str) -> Union[random.Random, Rng]:
     return Rng(b"pyhack:%d" % SEED)
 
 
+def depth_arg(argv) -> int:
+    """`--depth N`: how many levels the dungeon has (C: num_dunlevs).
+
+    The default is ``worldgen.DEFAULT_DEPTH``; the web port parses the
+    same flag the same way (ui.web.server.parse_args), so the two
+    front-ends cannot drift on what a game is.
+    """
+    if "--depth" in argv:
+        position = list(argv).index("--depth")
+        try:
+            depth = int(argv[position + 1])
+        except (IndexError, ValueError):
+            raise SystemExit("--depth wants a number")
+        if depth < 1:
+            raise SystemExit("--depth wants at least 1 level")
+        return depth
+    return DEFAULT_DEPTH
+
+
 def main() -> None:
     # the level generator (WAVE3.md): --mklev / --cavern, the default
     # is the pinned demo cave; the rng follows the generator
     generator = (
         MKLEV if "--mklev" in sys.argv else (CAVERN if "--cavern" in sys.argv else DEMO)
     )
+    depth = depth_arg(sys.argv)
     rng = make_rng(generator)
     # the wall clock enters the game exactly here (C: midnight() /
     # ubirthday); World.midnight and World.birth stay fixed for the
     # whole game (deterministic step)
-    world = new_world(rng, midnight=midnight(), generator=generator)
+    world = new_world(rng, midnight=midnight(), generator=generator, levels=depth)
     world.birth = getnow()
     log: List[str] = []
 
@@ -64,9 +84,13 @@ def main() -> None:
     print(
         "   Arrows to move (WASD is retired: w wields, d drops) | g pick up | Q to quit"
     )
-    print("   > go down the stairs | < climb back up: the dungeon has 3")
-    print("   levels; level 2+ generates on first visit and stays intact when")
-    print("   you come back.  Reaching the bottom level wins!")
+    print("   > go down the stairs | < climb back up: the dungeon has", depth)
+    print("   levels (--depth N picks another depth); level 2+ generates on")
+    print("   first visit and stays intact when you come back.  Reaching the")
+    print("   bottom level wins!")
+    print("   s searches the eight squares around you (C: 's' -> dosearch):")
+    print("   a secret door in a wall, a corridor that ends suddenly, an")
+    print("   unseen trap.  Walk into a found door to open it.")
     print("   w<letter> wield a weapon (lone w unwields) | W<letter> wear armour")
     print("   T<letter> take off | A take off EVERYTHING in one turn")
     print("   t<letter> throw (lone t asks which item first) | #talk talk to")

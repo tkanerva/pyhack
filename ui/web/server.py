@@ -95,6 +95,7 @@ from core.commands import (
     MoveCommand,
     PayCommand,
     PickupCommand,
+    SearchCommand,
     StairsCommand,
     SwapCommand,
     TakeOffAllCommand,
@@ -104,7 +105,7 @@ from core.commands import (
 from core.hunger import HU_STAT
 from core.items import wielded_of
 from core.types import HungerState, Monster, Pos, World
-from core.worldgen import CAVERN, DEMO, MKLEV, new_world
+from core.worldgen import CAVERN, DEFAULT_DEPTH, DEMO, MKLEV, new_world
 from core.worn import uac
 
 from .. import prompts
@@ -190,6 +191,9 @@ def command_for_key(key: str) -> Optional[Command]:
         return WaitCommand()
     if key == "g":
         return PickupCommand()
+    if key == "s":
+        # C: 's' -> dosearch, src/detect.c -- the 3x3 ring search
+        return SearchCommand()
     if key == ">":
         return StairsCommand(up=False)
     if key == "<":
@@ -336,7 +340,7 @@ class Game:
     console's ``input()`` prompts).
     """
 
-    def __init__(self, generator: str = DEMO) -> None:
+    def __init__(self, generator: str = DEMO, depth: int = DEFAULT_DEPTH) -> None:
         # the rng is the generator's choice, and main.make_rng is where
         # that decision lives (the demo cave draws through random.Random,
         # a generated level through the ported C rng).  Imported here,
@@ -345,7 +349,9 @@ class Game:
         from main import make_rng
 
         self.rng = make_rng(generator)
-        self.world = new_world(self.rng, midnight=midnight(), generator=generator)
+        self.world = new_world(
+            self.rng, midnight=midnight(), generator=generator, levels=depth
+        )
         self.world.birth = getnow()
         self.log: List[str] = []
         self.listing: List[str] = []
@@ -529,14 +535,18 @@ def make_handler(game: Game, atlas: Optional[Path]) -> Type[BaseHTTPRequestHandl
 # ============================================================
 
 
-def parse_args(argv: Sequence[str]) -> Tuple[str, int, Optional[Path]]:
-    """(generator, port, atlas) from the command line.
+def parse_args(argv: Sequence[str]) -> Tuple[str, int, Optional[Path], int]:
+    """(generator, port, atlas, depth) from the command line.
 
     The generator flags are main.py's (``--mklev`` / ``--cavern``, the
-    default the pinned demo cave); ``--port N`` picks the port and
-    ``--tiles PATH`` the atlas.
+    default the pinned demo cave); ``--port N`` picks the port,
+    ``--tiles PATH`` the atlas and ``--depth N`` the dungeon depth
+    (main.depth_arg parses that one, so the two front-ends agree).
     """
+    from main import depth_arg
+
     generator = MKLEV if "--mklev" in argv else (CAVERN if "--cavern" in argv else DEMO)
+    depth = depth_arg(argv)
     port = 8000
     if "--port" in argv:
         position = list(argv).index("--port")
@@ -555,14 +565,17 @@ def parse_args(argv: Sequence[str]) -> Tuple[str, int, Optional[Path]]:
         tiles_path = Path(os.environ[ATLAS_ENV])
     else:
         tiles_path = DEFAULT_ATLAS
-    return generator, port, tiles_path
+    return generator, port, tiles_path, depth
 
 
 def serve(
-    generator: str = DEMO, port: int = 8000, atlas: Optional[Path] = None
+    generator: str = DEMO,
+    port: int = 8000,
+    atlas: Optional[Path] = None,
+    depth: int = DEFAULT_DEPTH,
 ) -> None:
     """Run the server until interrupted."""
-    game = Game(generator)
+    game = Game(generator, depth)
     if atlas is None or not atlas.is_file():
         sys.stderr.write(ATLAS_HELP.format(path=atlas or DEFAULT_ATLAS))
     else:
@@ -570,8 +583,9 @@ def serve(
     handler = make_handler(game, atlas)
     httpd = HTTPServer(("127.0.0.1", port), handler)
     print(f"🎮 PyHack web UI on http://127.0.0.1:{port}/ (generator: {generator})")
-    print("   arrows / hjklyubn to move, g pick up, > < the stairs,")
-    print("   . or Enter waits, i lists the pack; Ctrl-C stops")
+    print(f"   {depth} levels, --depth N for another dungeon; Ctrl-C stops")
+    print("   arrows / hjklyubn to move, g pick up, s search the ring,")
+    print("   > < the stairs, . or Enter waits, i lists the pack")
     print("   W wear, T take off, w wield, q quaff, r read, e eat, z zap,")
     print("   Z cast, Q ready, t throw, d drop, c close -- each asks which")
     print("   item (and z / Z / t / c the direction) with clickable buttons;")

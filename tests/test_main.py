@@ -21,6 +21,7 @@ import pytest
 
 import main as shell
 from core.commands import ListCommand, MoveCommand, StairsCommand, WaitCommand
+from core.worldgen import DEFAULT_DEPTH
 
 
 @pytest.fixture()
@@ -55,7 +56,7 @@ def test_main_plays_the_first_turns_on_every_generator(play, capsys, argv):
     )
     out = capsys.readouterr().out
     assert "🎮 PyHack" in out
-    assert "Level 1 of 3" in out, "the level renders"
+    assert f"Level 1 of {DEFAULT_DEPTH}" in out, "the level renders"
     assert "@" in out, "the hero is on the screen"
 
 
@@ -64,7 +65,9 @@ def test_main_draws_the_last_frame_when_the_input_ends(play, capsys):
     the final frame plus the epilogue, as the demo always has."""
     play([], [])
     out = capsys.readouterr().out
-    assert out.count("Level 1 of 3") >= 2, "the world screen and the exit"
+    assert (
+        out.count(f"Level 1 of {DEFAULT_DEPTH}") >= 2
+    ), "the world screen and the exit"
     assert "You survive the cave" in out or "Thanks for playing" in out
 
 
@@ -81,4 +84,4 @@ def test_main_shows_an_inventory_listing_without_stepping(play, capsys, monkeypa
     assert "b - chain mail (being worn)" in out
     # the world was not stepped for the listing: the screen renders after
     # it, on the same turn
-    assert "Level 1 of 3" in out
+    assert f"Level 1 of {DEFAULT_DEPTH}" in out

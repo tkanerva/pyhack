@@ -4,8 +4,20 @@
 Port NetHack (C, cloned at `../NetHack`) to pyhack, following the
 PLAN-*.md specs and ARCHITECTURE.md's "Suggested next steps" queue.
 
-This session landed **PLAN-THROW phase B** (the previous handoff's
-next step): `core/throw.py`, the hero's `t` — the single-shot path of
+This session landed **the search command** (`PLAN-SEARCH.md`, the
+`src/detect.c` port) and **the dungeon depth** that makes it matter.
+The question that opened it was "how would one implement Search?":
+some mklev caves could not be completed, because the ported level
+generator hides doors (`mklev.maybe_sdoor` from depth 3 on) and
+corridor steps (`dig_corridor`'s SCORR) and the port had no `s` key.
+The second half of the question -- "max_depth 3 is too little to
+experiment with" -- was the same bug seen from the other side: three
+levels is one deeper than the first depth that can hide anything, so
+the generator's depth rules could never fire at all.
+
+**The previous session** landed PLAN-THROW phase B (the handoff
+before that one's next step): `core/throw.py`, the hero's `t` — the
+single-shot path of
 `src/dothrow.c` — plus the keymap commit the plan names (§3.8): `t`
 is C's throw key, talk moves to `#talk`.  The session opened by
 recovering an interrupted one: the phase B work was fully written on
@@ -47,7 +59,46 @@ recovering the interrupted one (the work was on disk, uncommitted, with
 See §2 and CHANGES.md "Wave 11".
 
 ## 2. Status
-**Done (this session -- the shared question ladder):**
+**Done (this session -- search + depth):**
+
+- **`core/detect.py`** -- C's search: `dosearch()` (the command, `s`),
+  `dosearch0(aflag)` (the 3x3 ring in C's x-outer / y-inner draw
+  order) and `find_trap()`.  `SDOOR` -> `DOOR` through the existing
+  `mklev.cvt_sdoor_to_door` (so a found door keeps `D_TRAPPED` and
+  `D_LOCKED`), `SCORR` -> `CORR`, each at 1 chance in `7 - fund` per
+  square, and the trap half at 1 in 8.  `fund` is the lens bonus (+2,
+  not while blind), capped at 5; the artifact half is a named STUB.
+  Every other STUB is named in the module docstring with its reason
+  (`mfind0`, `u.uswallow`, `feel_location`, `exercise(A_WIS)`,
+  `nomul(0)`, `cmd_safety_prevention`, the statue trap).
+- **`core.traps.trapname()` + `TRAP_NAMES`** (C: trap.c, the defsym.h
+  `explanation` column; a test asserts the table covers every
+  `TrapType`) and **`core.hacklib_inflection.an()`** (C: objnam.c's
+  `just_an` article pick, re-exported through `core.hacklib`) -- the
+  two pieces C's `You("find %s.", an(trapname(...)))` is built from,
+  in the modules that own them in C.
+- **`SearchCommand`** + one `step` branch + the `s` key in
+  `ui/console.read_command` and `ui/web.server.command_for_key`.  It
+  asks nothing first (C's dosearch reads no getobj / getdir), so it
+  never touches `ui/prompts.py`; it costs a turn (C's ECMD_TIME).
+- **A 20-level dungeon**: `core.worldgen.DEFAULT_DEPTH`,
+  `new_world(levels=DEFAULT_DEPTH)`, and `--depth N` in both
+  front-ends through one parser (`main.depth_arg`, which
+  `ui.web.server.parse_args` calls).  Level 1 is untouched -- no
+  generator reads a level's depth except when building it -- so every
+  pinned demo expectation still holds.
+- **Tests:** the new `tests/test_detect.py` (29 cases, §4 lists what
+  they pin), the two keymap tables, the `--depth` parser, and a
+  generate-every-level guard over all three generators.
+  **1679 -> 1713 tests green**, mypy clean (125 files), flake8 / black
+  clean on every touched file.
+- **Docs:** `CHANGES.md` (Wave 12), `PLAN-SEARCH.md` (the new plan /
+  design record), `README.md` (the `s` key, `--depth`, the layout),
+  `ARCHITECTURE.md` (the `step()` map, the detect.c row, the search
+  bullet, queue item 9 = the locked-door follow-up), `main.py`'s help
+  and the web port's banner.
+
+**Done (the previous session -- the shared question ladder):**
 
 - **`ui/web/prompts.py` -> `ui/prompts.py`** (a pure module, and
   `ui.web` imports the console, so keeping it there would have been a
@@ -211,7 +262,20 @@ Phase C is writable today — `splitobj`, the merge rules, `stackobj`
 and `freeinv` are all in the tree, and `dothrow` already receives the
 `shotlimit` value (the console's `3t` prefix is what phase C wires).
 
-## 3. Files to read first (for phase C)
+## 3. Files to read first (for the locked-door wave)
+1. `core/detect.py` + `PLAN-SEARCH.md` — what the search does and
+   leaves undone (the `D_LOCKED` answer).
+2. `core/doors.py` — `open_door` / `close_door`; C's `dokick`
+   (`src/dokick.c`) is the sibling of the two, and its `b_trapped`
+   call is the module's existing STUB.
+3. `core/door`-side data: `DoorMask` in `core/types.py`
+   (`CLOSED` / `LOCKED` / `TRAPPED` / `BROKEN`) and
+   `mklev.dosdoor`'s lottery, which decides what a generated door is.
+4. `ui/prompts.py` — `#kick` needs a `getdir`, so it is the first new
+   command in a while that goes through the shared ladder (`ask()`
+   returns a `Question`, the front-ends only bind the key).
+
+## 3b. Files to read first (for phase C)
 1. `core/throw.py` — `throw_obj` is where the multishot block (C
   171-260) lands in place of the fixed count of 1, with the
   `shotlimit` clamp and the "You shoot N X." line; `throwit`'s
@@ -238,6 +302,50 @@ and `freeinv` are all in the tree, and `dothrow` already receives the
   phase C adds the `sum(quan)` conservation invariant (pack + floor).
 
 ## 4. Key discoveries
+- **C's `rnl()` cannot be called on the demo cave's rng.**  Every
+  search draws (`rnl(7 - fund)` per secret square, `rnl(8)` per trap),
+  and the pinned demo world runs on `random.Random` -- which has no
+  `rnl`, no `rn2`, nothing of C's family.  `core.doors.open_door` gets
+  away with `rng.rnl(20, 0)` because a door only exists on a generated
+  level, whose rng is `core.rnd.Rng`; the search does not (the demo
+  cave has ten traps to find).  `_detect._rnl()` therefore draws
+  through the duck-typed vocabulary -- `rng.randint(0, n - 1)`, which
+  for `Rng` *is* `rn2(n)`, so a generated level's draws are C's.  Any
+  new command that can run on the demo map has the same constraint.
+- **`an()` is a real function, not a prefix.**  C's `just_an()`
+  (objnam.c 2138) has the no-article names (`"the ..."`, `"molten
+  lava"`, `"iron bars"`, `"ice"`), the single-letter branch, the
+  "sounds like a consonant" exceptions (`a one-eyed`, `a unicorn`,
+  `a useful`) and the `x` rule.  Porting it whole cost 20 lines and
+  settled "a pit" / "an arrow trap" / "a trap door" in one place
+  instead of a hand-written table; it also turned up a C quirk worth
+  not "fixing": the `x` rule looks only at the next letter, so C
+  prints **"an xylophone"**.  No trap name starts with an `x`, and
+  the port matches C.
+- **Search on the demo cave reveals that `findit()` is the noisy
+  one.**  `dosearch0` prints *nothing* when the ring holds nothing;
+  "You don't find anything." belongs to `findit()` (the wand of
+  secret door detection / `^E` path, detect.c 1791-1898), which is a
+  different function and still unported.  So a quiet `s` is correct,
+  not a missing message.
+- **A raised depth default is a one-line change with a wide blast
+  radius, and it survived because level 1 is depth-independent.**  No
+  generator reads a level's depth except the one it is building, so
+  `new_world()` at depth 3 and at depth 20 produce the *same* level 1
+  -- the only test fallout was two "Level 1 of 3" strings.  What
+  *does* move is anything reading `max_lev`: the shop roll's
+  `depth < max_lev - 5` cap (dead at 3, live at 20) and the staircase
+  placement.  `tests/test_worldgen_generators.py` now generates every
+  level of the default dungeon for all three generators, which is the
+  guard that keeps the special rooms / staircases honest at depth.
+- **A locked secret door is the remaining dead end.**  `dosdoor`
+  makes 1 SDOOR in 5 `D_LOCKED` (and every shop's door locked), and
+  `cvt_sdoor_to_door` keeps the lock (C: `if (!(newmask & D_LOCKED))
+  newmask |= D_CLOSED;`).  `core.doors.open_door` answers "This door
+  is locked." and the port has no kick and no keys, so a found-but-
+  locked door still seals the room.  Filed as ARCHITECTURE.md queue
+  item 9 / PLAN-SEARCH.md §5 -- it is a `lock.c` wave, not a
+  `detect.c` one.
 - **`obj_no_longer_held` did not exist, and a plan row said it did.**
   `done/PLAN-DROP.md:36` mapped `do.c` 892-920 to "`wield.uwepgone` &
   co." — a different function (`wield.c` 877-890, emptying `W_WEP`).
@@ -322,6 +430,15 @@ and `freeinv` are all in the tree, and `dothrow` already receives the
   parse and the clamp.
 
 ## 5. Next steps
+0. **`lock.c`'s kick and keys** (`dokick` / `use_key` / `pick_lock`) —
+   now the shortest path to a generated level that cannot dead-end
+   (queue item 9, PLAN-SEARCH.md §5).  `cvt_sdoor_to_door` keeps
+   `D_LOCKED`; `open_door` refuses it.  `#kick` is the one C command
+   that needs no new substrate (a dex roll, a door, and the door's own
+   `b_trapped` STUB from core/doors.py).  The other half of the search
+   story is `detect.c`'s `findit()` + `mfind0()` (the wand of secret
+   door detection and the hidden-monster scan), and the autosearch
+   intrinsic (`dosearch0(1)` — the `aflag` parameter is already there).
 1. **PLAN-THROW phase C** (the volley, still in `core/throw.py`):
    `multishot_class_bonus` (dothrow.c 38-83), the skill / role / race
    / crossbow-strength rules, the `rnd(multishot)` draw, the

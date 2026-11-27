@@ -26,6 +26,7 @@ from core.commands import (
     PayCommand,
     PickupCommand,
     PrayCommand,
+    SearchCommand,
     StairsCommand,
     SwapCommand,
     TakeOffAllCommand,
@@ -266,6 +267,8 @@ def read_command(
     inventory (+ `)` `[` `"` `=` `(` for one class, `*` for what is worn
     / wielded, `$` for the wallet -- listings, so they cost no turn),
     `>` / `<` are the stairs, `p` pays the shop bill (C: dopay),
+    `s` searches the eight squares around the hero (C: 's' -> dosearch,
+    detect.c: a secret door, a secret corridor, an unseen trap),
     `#pray` / `#offer` are the shrine commands (C: do_extcmd); anything
     else is a wait.
 
@@ -303,6 +306,10 @@ def read_command(
     # the pickup command (C: 'g' -> pickobj, pickup.c)
     if not rest and first == "g":
         return PickupCommand()
+    # the search command (C: 's' -> dosearch, detect.c; core.detect):
+    # the 3x3 ring -- secret doors, secret corridors, unseen traps
+    if not rest and first == "s":
+        return SearchCommand()
     # the inventory listings (C: ddoinv / dotypeinv / doprinuse /
     # doprgold).  Capital 'I' (C: inventtype) folds onto 'i'; the class
     # glyphs are single keys of their own (case-insensitive, as every

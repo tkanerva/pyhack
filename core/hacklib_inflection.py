@@ -36,7 +36,7 @@ strings, which is all the callers need.
 
 from __future__ import annotations
 
-__all__ = ("ing_suffix", "makesingular", "makeplural", "s_suffix")
+__all__ = ("an", "ing_suffix", "makesingular", "makeplural", "s_suffix")
 
 # vowels[] (decl.c) is "aeiouAEIOU"; every use site lowercases first.
 _VOWELS = "aeiou"
@@ -670,3 +670,42 @@ def ing_suffix(s: str) -> str:
     elif s.endswith("e"):
         s = s[:-1]  # grease -> greas + ing
     return s + "ing" + onoff
+
+
+def an(s: str) -> str:
+    """C an() (objnam.c): `s` with its indefinite article -- "a pit",
+    "an arrow trap", "a one-eyed monster", "the stairs" (no article).
+
+    This is C's just_an() article pick joined with the string: the
+    single-letter branch ("an x", "a b"), the three names that take no
+    article ("the ...", "molten lava", "iron bars", "ice"), the
+    vowel test, and the exceptions that keep a vowel-initial word on
+    "a" because it sounds like a consonant ("a one", "a eucalyptus",
+    "a ukulele", "a unicorn", "a uranium", "a useful") plus C's
+    x- rule ("an x-ray": C looks only at whether the next letter is a
+    vowel, so a word like "xylophone" comes out "an xylophone" -- no
+    trap name starts with an x).  C's An() (the capitalized twin) has
+    no caller yet.
+    """
+    if not s:
+        return "an []"  # C's impossible() fallback
+    c0 = s[0].lower()
+    if len(s) == 1 or s[1] == " ":
+        # C: "single letter; might be a named fruit or a musical note"
+        return ("an " if c0 in "aefhilmnosx" else "a ") + s
+    low = s.lower()
+    if low.startswith("the ") or low in ("molten lava", "iron bars", "ice"):
+        return s  # C: no article
+    if c0 == "x":
+        # C: 'x' takes "an" before a consonant ("an x-ray"), "a" before
+        # a vowel ("a xylophone")
+        return ("an " if s[1].lower() not in _VOWELS else "a ") + s
+    # C's "sounds like a consonant" exceptions: "a one", "a one-eyed",
+    # "a eucalyptus", "a uk", "a unicorn", "a uranium", "a useful"
+    one_like = low.startswith("one") and (len(s) == 3 or s[3] in "-_ ")
+    consonant_sound = one_like or low.startswith(
+        ("eu", "uke", "ukulele", "unicorn", "uranium", "useful")
+    )
+    if c0 in _VOWELS and not consonant_sound:
+        return "an " + s
+    return "a " + s

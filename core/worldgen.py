@@ -72,6 +72,15 @@ MKLEV = "mklev"
 CAVERN = "cavern"
 GENERATORS = (DEMO, MKLEV, CAVERN)
 
+# How many levels a game has (C: num_dunlevs, the main dungeon's depth).
+# The demo started at 3 -- enough for the pinned cave and the stairs
+# wave, and far too little to experiment with: the ported generators
+# only put secret doors from depth 3 on (mklev.maybe_sdoor), the shops
+# need `depth < max_lev - 5`, and the trap / monster tables want the
+# depth.  20 is deep enough for all of that and still a short game
+# (`--depth N` overrides it in both front-ends).
+DEFAULT_DEPTH = 20
+
 HERO_POS: Pos = (20, 10)
 HERO_HP = 25
 
@@ -738,7 +747,7 @@ def new_world(
     rng,
     width: int = 40,
     height: int = 20,
-    levels: int = 3,
+    levels: int = DEFAULT_DEPTH,
     midnight: bool = False,
     generator: str = DEMO,
 ) -> World:
@@ -750,6 +759,13 @@ def new_world(
     levels are the demo's 40x20 grid).  The name is stored on
     ``World.generator`` because levels 2..N generate lazily in
     generate_level, long after this returns.
+
+    ``levels`` is the dungeon's depth (``World.max_lev``): the default is
+    ``DEFAULT_DEPTH``, and ``--depth N`` in either front-end overrides
+    it.  It changes nothing about level 1 (no generator reads the depth
+    of a level it is not building), so a pinned demo layout is the same
+    map at depth 3 and at depth 20 -- only the number of levels below it
+    changes.
 
     `rng` is the caller's (the core takes no ambient state): the demo
     cave draws through ``randint`` / ``choice`` / ``shuffle``, so a

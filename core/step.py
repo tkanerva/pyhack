@@ -26,6 +26,7 @@ from .commands import (
     QuaffCommand,
     QuiverCommand,
     ReadCommand,
+    SearchCommand,
     StairsCommand,
     SwapCommand,
     TakeOffAllCommand,
@@ -37,6 +38,7 @@ from .commands import (
     WieldCommand,
     ZapCommand,
 )
+from .detect import dosearch
 from .doors import close_door, open_door
 from .drop import doddrop
 from .energy import tick_energy
@@ -159,6 +161,10 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             events += close_door(
                 world, (world.hero.pos[0] + cmd.dx, world.hero.pos[1] + cmd.dy), rng
             )
+        elif isinstance(cmd, SearchCommand):
+            # C: 's' -> dosearch (src/detect.c; core.detect) -- the 3x3
+            # ring: secret doors, secret corridors, unseen traps
+            events += dosearch(world, rng)
         elif isinstance(cmd, PrayCommand):
             events += do_pray(world)
         elif isinstance(cmd, OfferCommand):
@@ -176,9 +182,7 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             # the choke point applies them (the uhitm / mhitu pattern)
             events += process_events(
                 world,
-                dothrow(
-                    world, "player", cmd.item_id, cmd.dx, cmd.dy, cmd.dz, rng
-                ),
+                dothrow(world, "player", cmd.item_id, cmd.dx, cmd.dy, cmd.dz, rng),
                 rng,
             )
         # WaitCommand: a deliberate pass (no trap re-roll, unlike the old demo)

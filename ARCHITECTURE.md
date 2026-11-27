@@ -30,6 +30,8 @@ turn. The core has **no I/O, no global state, and no broadcast bus**:
         |                          the single writer of where an item
         |                          is; PLAN-INVENT.md)
         +-- stairs                 (stairs.py: the do.c / dungeon.c subset)
+        +-- search                 (detect.py: the detect.c dosearch /
+        |                          find_trap / cvt_sdoor_to_door subset)
         +-- doors                  (doors.py: the lock.c doopen / doclose subset)
         +-- vision                 (vision.py: the vision.c port)
         +-- display                (display.py: what the hero remembers
@@ -81,6 +83,7 @@ bus — and a recorded `(Command, [Event])` sequence *is* a replay.
 | `spell.py`    | `core/spells.py` |
 | `priest.py`, `pray.py` | the broken sketches were dropped, never ported; `src/priest.c` is now ported as the subset in `core/priest.py` (priestini / intemple / the shrine queries, PLAN-SPECIAL-ROOMS.md phase 1); `src/pray.c` is still unported (the #pray / #offer refusals name it) |
 | `game.py`'s monster spawns | `core/makemon.py` (the `src/makemon.c` port) + `core/place.py` for `goodpos` / `enexto` (`src/teleport.c`); the object kit -> `core/mkobj.py` (`src/mkobj.c`) |
+| `src/detect.c` | the search half in `core/detect.py` (`dosearch` / `dosearch0` / `find_trap`); `cvt_sdoor_to_door` lives in `core/mklev.py` next to `dosdoor`, where the shop's door fix-up wanted it; `findit()` (the wand of secret door detection) is still unported |
 
 ## Behaviour decisions
 
@@ -456,6 +459,23 @@ details live in the PLAN-*.md files and the module docstrings):**
   (`3a`), the `?` / `*` menus and the `#pray` / `#offer` / `#talk`
   extended commands stay the console's.
 
+  **Search is the one command that asks nothing.**  `s` ->
+  `core/detect.py`'s `dosearch` (C: `src/detect.c`), the 3x3 ring walk:
+  a secret door (`SDOOR` -> `DOOR`, through `mklev.cvt_sdoor_to_door`,
+  so a found door keeps its lock and its trap), a secret corridor
+  (`SCORR` -> `CORR`), and an unseen trap -- at C's odds (1 in
+  `7 - fund` per square, 1 in 8 for the trap).  It costs a turn.  The
+  front-ends bind the key directly because there is no question in
+  front of it, which is the split C makes too (`dosearch` reads
+  nothing; it is not one of `getobj`'s or `getdir`'s callers).  The
+  reason the command exists at all is `core/mklev`: the ported
+  generator hides doors and corridor steps from depth 3 on, so without
+  a search a generated level can be sealed -- and the dungeon's depth
+  (`core.worldgen.DEFAULT_DEPTH` = 20, `--depth N` in both front-ends)
+  is what lets those depth rules fire.  The monster half of the ring
+  (`mfind0`) is a named STUB: pyhack has no `mundetected`, mimic or
+  invisible-monster state to uncover.
+
 **Intentional simplifications (documented, not bugs):**
 - The monster and object genesis (WAVE 4a/4b, core/makemon.py,
   core/mkobj.py, core/place.py): `makemon()` is C's funnel -- position,
@@ -642,6 +662,12 @@ temple itself has landed with it, queue item 1):
    lua level programs (the most parallelisable piece left).
 8. If the system/entity matrix grows, evolve into a lightweight ECS
     — the events-out design stays the same.
+9. **`lock.c`'s kick and keys** (`dokick` / `use_key` / `pick_lock`):
+    `cvt_sdoor_to_door` keeps `D_LOCKED` (1 secret door in 5, and every
+    shop's), and `core.doors.open_door` answers "This door is locked."
+    with no way past it.  It is the one progression risk left on a
+    generated level once the search has found the door (PLAN-SEARCH.md
+    §5); the door port's `b_trapped` STUB is its other half.
 
 Also due: rerun `nethack_index/tools/generate_index.py` — INDEX.md
 was generated before Wave 4a/4b landed and still lists makemon.c /

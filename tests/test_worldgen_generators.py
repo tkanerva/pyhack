@@ -197,6 +197,25 @@ def test_deeper_levels_use_the_same_generator():
     assert any(t.typ == TerrainType.ROOM for row in m2.tiles for t in row)
 
 
+@pytest.mark.parametrize("generator", GENERATORS)
+def test_the_default_dungeon_generates_every_level(generator):
+    """The default depth (DEFAULT_DEPTH, 20) is not cosmetic: every
+    level of it has to generate.  It is the regression guard for the
+    depth-3 demo, which could not show the ported generators' depth
+    rules at all -- secret doors start at depth 3 (mklev.maybe_sdoor),
+    shops need `depth < max_lev - 5`, and the trap / monster tables read
+    the depth."""
+    from core.worldgen import DEFAULT_DEPTH, generate_level
+
+    w = new_world(_rng(9), generator=generator)
+    assert w.max_lev == DEFAULT_DEPTH
+    assert DEFAULT_DEPTH >= 20, "the testing dungeon is deep enough"
+    for lev in range(2, DEFAULT_DEPTH + 1):
+        m = generate_level(w, lev, _rng(lev))
+        assert m.tiles, f"level {lev} generated"
+        assert m.floor_tiles(), f"level {lev} has floor"
+
+
 def test_a_mklev_game_descends_to_level_two():
     """The whole loop works: a generated level 1, a descent, and a
     generated level 2 that keeps its rooms when the hero comes back."""

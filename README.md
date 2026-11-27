@@ -18,9 +18,10 @@ core/            pure simulation (no I/O)
   step.py          step(world, cmd, rng) -> [Event]   <- the heart
   rules.py         dice, resistances, apply_damage, status tickers,
                    process_events (the event-apply choke point)
-  worldgen.py      the 3-level demo dungeon (lazy level generation)
-  traps.py  zap.py  potions.py  scrolls.py  spells.py  hunger.py
-  worn.py  rings.py  pickup.py  stairs.py  occupation.py
+  worldgen.py      the dungeon (20 levels, generated lazily)
+  traps.py  detect.py  zap.py  potions.py  scrolls.py  spells.py
+  hunger.py
+  worn.py  rings.py  pickup.py  stairs.py  doors.py  occupation.py
   uhitm.py  mhitu.py  weapon.py  vision.py  energy.py  props.py
   display.py  glyph.py   what the hero remembers of the map
   objects*.py  monst*.py  mondata*.py  o_init.py  items.py
@@ -44,6 +45,7 @@ tools/           the converters behind the checked-in generated tables
 python main.py            # the pinned demo cave
 python main.py --mklev    # a generated level: rooms, corridors, doors
 python main.py --cavern   # a generated cavern
+python main.py --depth 5  # any of the above, in a 5-level dungeon
 
 python -m ui.web          # the same game in a browser, drawn with
                           # NetHack 5.0's tile art (see "Web UI")
@@ -68,9 +70,15 @@ direction the way `getdir()` does -- the movement keys `h j k l y u b n`
 (an arrow works too), plus `<` / `>` for a throw up or down at your
 feet; a bare command key asks, and Enter or Esc is `"Never mind."`.
 `>` goes down the stairs, `<` climbs
-back up: the dungeon has 3 levels, level 2+ generates on first visit
-and stays intact when you come back, and reaching the bottom level
-wins.  Kills grant experience: the level and XP are on the status
+back up: the dungeon is 20 levels deep (`--depth N` for another),
+level 2+ generates on first visit and stays intact when you come back,
+and reaching the bottom level wins.  `s` searches the eight squares
+around you (C: `#search`, `src/detect.c`): a **secret door** in a room
+wall, a corridor that **ends suddenly** (a secret corridor), or an
+unseen trap -- each found with C's own odds, and a found door is
+opened by walking into it.  Without it a generated level can be a dead
+end, since the room generator hides doors from depth 3 on.
+Kills grant experience: the level and XP are on the status
 line, and a level-up gives +2 HP plus a spell-power bump.  The status
 line shows the computed effective `AC` (base 10 minus the worn gear --
 go get the floor armour), the spell `Pw` (a level-N book costs 5*N Pw,
@@ -94,9 +102,10 @@ comes off after a remove curse scroll.
 `python -m ui.web` serves the same `step()` to a browser: an HTML5
 canvas drawn with NetHack 5.0's own tiles, the map as a grid of tile
 indices (`ui/web/tiles.py` is C's `glyphmap[].tileidx`).  Flags are
-main.py's (`--mklev`, `--cavern`), plus `--port N` and `--tiles PATH`.
-Keys: arrows or `hjklyubn`, `g`, `>`, `<`, `.`, `x` / `X` / `A`, `p`,
-and `i` (plus the class glyphs) for the pack.
+main.py's (`--mklev`, `--cavern`, `--depth N`), plus `--port N` and
+`--tiles PATH`.
+Keys: arrows or `hjklyubn`, `g`, `s`, `>`, `<`, `.`, `x` / `X` / `A`,
+`p`, and `i` (plus the class glyphs) for the pack.
 
 A command that needs a second keystroke asks C's question instead of
 gluing the keys together -- and both front-ends ask it through the same

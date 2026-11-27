@@ -29,6 +29,7 @@ from core.commands import (
     QuaffCommand,
     QuiverCommand,
     ReadCommand,
+    SearchCommand,
     StairsCommand,
     SwapCommand,
     TakeOffAllCommand,
@@ -468,7 +469,8 @@ def test_read_command_keymap_table(monkeypatch):
     assert press("d", "") == WaitCommand()  # bare d asks; ESC cancels
     assert press("d", "e") == DropCommand(items=(("weapon_0", 0),))
     assert press("a") == WaitCommand()
-    assert press("s") == WaitCommand()
+    # the search command (C: 's' -> dosearch, detect.c)
+    assert press("s") == SearchCommand()
     # quit / quaff / quiver (C: capital Q quits, Q+letter readies)
     assert press("Q") is None
     assert press("qa") == QuaffCommand("potion_0")
