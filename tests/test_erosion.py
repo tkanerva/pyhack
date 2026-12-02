@@ -17,8 +17,10 @@ What is under test, in C's order:
   completely), the grease protection with its 1/2 wear-off, the blessed
   1/4 resistance, ``oerodeproof``, and the ``EF_DESTROY`` destruction
   (the worn slot is cleared and the item leaves the world);
-- the two live call sites: ``burnarmor`` (trap.c, the fire trap) and
-  ``erode_armor`` (uhitm.c, the acid passive attack);
+- the two live call sites: ``burnarmor`` (trap.c, the fire trap and
+  every other fire hit) and ``erode_armor`` (uhitm.c, the AD_RUST /
+  AD_CORRODE / AD_ROT handlers -- its second argument is the ERODE_*
+  type, not a damage amount);
 - the destroy-armour scroll's two entry points ``disintegrate_arm`` /
   ``destroy_arm`` (do_wear.c).
 
@@ -109,6 +111,12 @@ def _messages(events):
 
 
 def test_material_predicates_against_real_rows():
+    """objclass.h 200-212 + mkobj.c 2285/2304: rust is IRON-only,
+    corrosion IRON or COPPER, cracking GLASS *armour*, and flammable /
+    rottable are "material <= WOOD and not LIQUID" (flammable also takes
+    PLASTIC and exempts candles, FIRE_RES gear and WAN_FIRE; rottable
+    also takes DRAGON_HIDE).  is_damageable is their disjunction.
+    """
     leather = _item(ObjType.LEATHER_ARMOR)
     assert is_flammable(leather) and is_rottable(leather)
     assert not is_rustprone(leather)
@@ -135,6 +143,12 @@ def test_material_predicates_against_real_rows():
 
 
 def test_erosion_matters_only_for_weapon_and_armor():
+    """objnam.c 1195: ARMOR, WEAPON, BALL and CHAIN always matter; a
+    TOOL only when it is a weptool (`is_weptool`, i.e. a pick / axe like
+    the dwarvish mattock); every other class -- potions, scrolls, food
+    -- never erodes at all, which is what keeps erode_obj silent for
+    them (its `!erosion_matters(otmp)` arm comes before every message).
+    """
     assert erosion_matters(_item(ObjType.LEATHER_ARMOR))
     assert erosion_matters(_item(ObjType.SHORT_SWORD))
     # a potion / a scroll / food never erodes (C: objnam.c erosion_matters)
@@ -143,6 +157,10 @@ def test_erosion_matters_only_for_weapon_and_armor():
 
 
 def test_obj_erode_type_priority():
+    """do_wear.c 3260: burn, rust, crack, rot, corrode -- in that order,
+    first match wins (so a wooden item is BURN, never ROT), and
+    ERODE_NONE when nothing matches.  destroy_arm and the passive acid
+    attack both feed this answer straight into erode_obj."""
     # C's do_wear.c priority order is burn, rust, crack, rot, corrode
     assert obj_erode_type(_item(ObjType.LEATHER_ARMOR)) == ERODE_BURN
     assert obj_erode_type(_item(ObjType.CHAIN_MAIL)) == ERODE_RUST
@@ -155,6 +173,15 @@ def test_obj_erode_type_priority():
 
 
 def test_erode_obj_counts_and_messages():
+    """trap.c 203-353, the whole erode_obj ladder in C's order: the
+    `type` switch only picks `vulnerable` / the counter / the wording
+    arrays (action / msg / bythe); then grease, `erosion_matters`, the
+    proof+resistance gates, and only then the three-way damage roll --
+    `erosion < MAX_ERODE` (the adverb is "" / " further" / " completely"
+    off the counter, and the counter ticks before the return), the
+    EF_DESTROY arm at MAX_ERODE, and the silent "already completely
+    rusted" arm behind EF_VERBOSE.
+    """
     w = make_world()
     hero = w.hero
     mail = _add(w, hero, _item(ObjType.CHAIN_MAIL, owornmask=W_ARM))
@@ -193,6 +220,10 @@ def test_erode_obj_secondary_counter():
     assert code == ER_DAMAGED
     assert _messages(ev) == ["Your chain mail corrodes!"]
     assert (mail.oeroded, mail.oeroded2) == (0, 1)  # the SECOND counter
+    # C: ARM_BONUS subtracts greatest_erosion(), the MAX of the two
+    # counters (hack.h 1543, obj.h 126), so corrosion costs AC exactly
+    # like rust does
+    assert arm_bonus(mail) == 4
     # rot is secondary too
     robe = _add(w, hero, _item(ObjType.ROBE, owornmask=W_ARMC))
     ev, code = erode_obj(w, robe, None, ERODE_ROT, EF_VERBOSE, SeqRng())
@@ -201,6 +232,13 @@ def test_erode_obj_secondary_counter():
 
 
 def test_erode_obj_destroys_at_max():
+    """The EF_DESTROY arm (trap.c 301-341): it only fires at
+    `erosion == MAX_ERODE`, says `<action> away!` (or "shatters!" for
+    the crackers / ERODE_CRACK case), unwears the item
+    (`remove_worn_item`, so the slot empties) and `delobj`s it.  With
+    EF_DESTROY absent the same item falls into the
+    "looks completely ..." arm instead and survives.
+    """
     w = make_world()
     hero = w.hero
     mail = _add(w, hero, _item(ObjType.CHAIN_MAIL, owornmask=W_ARM))
@@ -226,14 +264,16 @@ def test_erode_obj_grease_protection():
     w = make_world()
     hero = w.hero
     mail = _add(w, hero, _item(ObjType.CHAIN_MAIL, owornmask=W_ARM, greased=True))
-    # the grease protects; the 1/2 wear-off roll says "keep it" (0, 1, 2 -> rn2 = 1)
-    ev, code = erode_obj(w, mail, None, ERODE_RUST, EF_GREASE, SeqRng(2))
+    # the grease protects (C: grease_protect, trap.c 360) and its 1/2
+    # wear-off roll `if (!rn2(2))` carries it away: rn2(2) == 1 keeps it.
+    ev, code = erode_obj(w, mail, None, ERODE_RUST, EF_GREASE, SeqRng(1))
     assert code == ER_GREASED
     assert _messages(ev) == ["Your chain mail is protected by the layer of grease!"]
     assert mail.greased is True
     assert mail.oeroded == 0
-    # ...and this time it dissolves (rn2(2) == 0)
-    ev, code = erode_obj(w, mail, None, ERODE_RUST, EF_GREASE, SeqRng(1))
+    # ...and this time rn2(2) == 0, so the grease dissolves (ER_GREASED
+    # either way -- the caller only learns that the grease helped)
+    ev, code = erode_obj(w, mail, None, ERODE_RUST, EF_GREASE, SeqRng(0))
     assert code == ER_GREASED
     assert _messages(ev) == [
         "Your chain mail is protected by the layer of grease!",
@@ -243,23 +283,37 @@ def test_erode_obj_grease_protection():
 
 
 def test_erode_obj_blessed_resistance():
-    # C: the blessed 1/4 resistance (`!rnl(4)` at zero luck) -> one draw
+    # C: the blessed 1/4 resistance (`otmp->blessed && !rnl(4)`, trap.c
+    # 257; rnl is plain rn2 at zero Luck) -> exactly one draw, and only
+    # for an object that is blessed
     w = make_world()
     hero = w.hero
     mail = _add(w, hero, _item(ObjType.CHAIN_MAIL, owornmask=W_ARM, blessed=True))
-    ev, code = erode_obj(w, mail, None, ERODE_RUST, EF_VERBOSE, SeqRng(1))
+    ev, code = erode_obj(w, mail, None, ERODE_RUST, EF_VERBOSE, SeqRng(0))
     assert code == ER_NOTHING
     assert _messages(ev) == [
         "Somehow, your chain mail is not affected by the oxidation."
     ]
     assert mail.oeroded == 0
     # a non-resisting roll erodes as usual
-    ev, code = erode_obj(w, mail, None, ERODE_RUST, EF_VERBOSE, SeqRng(2))
+    ev, code = erode_obj(w, mail, None, ERODE_RUST, EF_VERBOSE, SeqRng(1))
     assert code == ER_DAMAGED
     assert mail.oeroded == 1
 
 
 def test_erode_obj_oerodeproof_and_non_erodeable():
+    """A proof suit resists its erosion, and the two "not affected" lines.
+
+    C has TWO of them (trap.c 251-276).  The plain
+    ``... is not affected by oxidation.`` branch needs ``!vulnerable ||
+    (oerodeproof && rknown)`` and prints only with EF_VERBOSE; an item
+    that is merely oerodeproof, whose rustproofing the hero has not yet
+    learned, takes the hedged ``Somehow, ... is not affected by the
+    oxidation.`` branch and sets ``rknown``.  ``rknown`` (obj.h 114) is
+    not one of the port's Item fields, so the proof column is treated
+    as already known: the plain line on the first hit, and the
+    EF_VERBOSE half of the gate keeps later hits quiet.
+    """
     w = make_world()
     hero = w.hero
     proof = _add(w, hero, _item(ObjType.CHAIN_MAIL, owornmask=W_ARM, oerodeproof=True))
@@ -267,7 +321,7 @@ def test_erode_obj_oerodeproof_and_non_erodeable():
     assert code == ER_NOTHING
     assert proof.oeroded == 0
     assert _messages(ev) == ["Your chain mail is not affected by oxidation."]
-    # silent without EF_VERBOSE (C: the print_ gate)
+    # silent without EF_VERBOSE (C: the `print` half of the gate)
     assert erode_obj(w, proof, None, ERODE_RUST, EF_NONE, SeqRng()) == (
         [],
         ER_NOTHING,
@@ -286,6 +340,9 @@ def test_erode_obj_oerodeproof_and_non_erodeable():
 
 
 def test_erode_obj_invalid_type_raises():
+    """C's `default:` arm calls impossible("Invalid erosion type in
+    erode_obj") and returns ER_NOTHING (trap.c 234-236); the port's
+    impossible() is a raise, so an unknown type cannot be swallowed."""
     w = make_world()
     mail = _add(w, w.hero, _item(ObjType.CHAIN_MAIL, owornmask=W_ARM))
     try:
@@ -297,19 +354,33 @@ def test_erode_obj_invalid_type_raises():
 
 
 def test_mkobj_erosions_generates_the_proof_flag():
-    """C: mkobj_erosions -- the erodeproof roll (rn2(100) == 0) sets
-    Item.oerodeproof and SKIPS the erosion / grease rolls."""
+    """C: mkobj_erosions (mkobj.c 196) -- the erodeproof roll
+    (rn2(100) == 0) sets Item.oerodeproof and skips the two EROSION
+    rolls, but not the greasing roll, which sits outside the if/else:
+    a proof item can still generate greased.  Draws, in C's order:
+    rn2(100), [rn2(80) + the `do ... while (oeroded < 3 && !rn2(9))`
+    loop], rn2(80), rn2(1000).
+
+    may_generate_eroded (mkobj.c 177) is the gate in front of all of
+    that: it also refuses the hero's initial kit (`svm.moves <= 1 &&
+    !gi.in_mklev`), a WORM_TOOTH / UNICORN_HORN and an artifact, none of
+    which the port models.
+    """
     w = make_world()
     mail = _add(w, w.hero, _item(ObjType.CHAIN_MAIL))
     assert may_generate_eroded(mail)
-    mkobj_erosions(w, SeqRng(0), mail)
+    # rn2(100) == 0 -> proof; then the grease roll (1 in 1000) says no
+    mkobj_erosions(w, SeqRng(0, 7), mail)
     assert mail.oerodeproof is True
     assert mail.oeroded == 0 and mail.greased is False
 
-    # the ordinary path: two flammability hits, then no grease
+    # the ordinary path: rn2(100) 50 -> no proof; rn2(80) 0 -> the
+    # flammability roll fires; the loop's rn2(9) 0 keeps it going and
+    # the next rn2(9) 1 stops it at two; the second rn2(80) 20 is not a
+    # rot/corrode hit; the grease roll 7 is not a hit either
     w2 = make_world()
     leather = _add(w2, w2.hero, _item(ObjType.LEATHER_ARMOR))
-    mkobj_erosions(w2, SeqRng(50, 80, 9, 1, 500), leather)
+    mkobj_erosions(w2, SeqRng(50, 80, 9, 1, 500, 7), leather)
     assert leather.oerodeproof is False
     assert leather.oeroded == 2
     assert leather.greased is False
@@ -327,24 +398,43 @@ def test_mkobj_erosions_generates_the_proof_flag():
 
 
 def test_erode_armor_picks_a_worn_piece():
+    """C: erode_armor(mdef, hurt) (uhitm.c 126) -- `hurt` IS the ERODE_*
+    type the attack handler passes (AD_RUST -> ERODE_RUST, AD_CORRODE ->
+    ERODE_CORRODE, AD_ROT -> ERODE_ROT), not an amount of damage.  The
+    `switch (rn2(5))` picks the slot: 0 helmet,
+    1 cloak/suit/shirt (the torso tier, tried in that order), 2 shield,
+    3 gloves, 4 boots.  Cases 0/2/3/4 `continue` when the slot is empty
+    or the erode came back ER_NOTHING, so the attack keeps hunting; the
+    torso case always breaks and always erodes with EF_VERBOSE.
+    """
     w = make_world()
     hero = w.hero
     mail = _add(w, hero, _item(ObjType.CHAIN_MAIL, owornmask=W_ARM))
-    # case = 1 (the torso tier): cloak, else suit, else shirt -> the suit
-    ev = erode_armor(w, hero, ERODE_RUST, SeqRng(2))
+    # rn2(5) == 1 (the torso tier): no cloak, no shirt -> the suit
+    ev = erode_armor(w, hero, ERODE_RUST, SeqRng(1))
     assert _messages(ev) == ["Your chain mail rusts!"]
     assert mail.oeroded == 1
 
-    # a carrier with nothing worn gets no events at all
+    # a carrier with nothing worn gets no events at all (C would spin
+    # in its `while (1)`: every branch continues)
     bare = make_world()
     assert erode_armor(bare, bare.hero, ERODE_RUST, SeqRng()) == []
 
 
 def test_burnarmor_picks_a_worn_piece():
+    """C: burnarmor(victim) (trap.c 88) -- a wet towel dries first
+    (rn2(spe + 1)), then the `switch (rn2(5))` picks the slot: 0
+    helmet, 1 cloak/suit/shirt, 2 shield, 3 gloves, 4 boots.  Every
+    pick is `erode_obj(piece, ostr, ERODE_BURN, EF_GREASE)` with a
+    fixed alternate name ("wooden shield", "gloves", "boots",
+    "<material> <helm/hat>", the cloak/suit simple name).  The torso
+    tier is the one that returns TRUE; the other four `continue` while
+    the erode came back FALSE (ER_NOTHING).
+    """
     w = make_world()
     hero = w.hero
     leather = _add(w, hero, _item(ObjType.LEATHER_ARMOR, owornmask=W_ARM))
-    ev = burnarmor(w, hero, SeqRng(2))  # case = 1 -> the torso tier
+    ev = burnarmor(w, hero, SeqRng(1))  # rn2(5) == 1 -> the torso tier
     assert _messages(ev) == ["Your leather armor smoulders!"]
     assert leather.oeroded == 1
 
@@ -356,19 +446,25 @@ def test_fire_trap_erodes_the_worn_armour():
     w = make_world()
     hero = w.hero
     leather = _add(w, hero, _item(ObjType.LEATHER_ARMOR, owornmask=W_ARM))
-    # the trap effect directly: 1d6 damage, then the burnarmor 5-way pick
-    ev = TRAP_EFFECTS[TrapType.FIRE_TRAP](w, _fire_trap(), "player", SeqRng(3, 2, 2))
+    # the trap effect directly: C's dofiretrap (trap.c 4241) burns the
+    # hero for d(2, 4) and then runs `burnarmor(&gy.youmonst) ||
+    # rn2(3)` (4309), so the armour is scorched on every firing.  The
+    # presets are the damage draw and then 1s, i.e. rn2(5) == 1 = the
+    # torso tier (conftest's SeqRng is 0-based); the spare 1s are only
+    # there so the pick cannot run off the end of the list.
+    ev = TRAP_EFFECTS[TrapType.FIRE_TRAP](w, _fire_trap(), "player", SeqRng(3, 1, 1, 1))
     assert any("fire trap" in text for text in _messages(ev))
     assert any("smoulders" in text for text in _messages(ev))
     assert leather.oeroded == 1
 
-    # ...and through the whole trigger path (the 30% roll first)
+    # ...and through the whole trigger path (the port's lead-in roll,
+    # then the damage and the 1s of the torso tier, as above)
     w2 = make_world()
     hero2 = w2.hero
     cloak = _add(w2, hero2, _item(ObjType.LEATHER_CLOAK, owornmask=W_ARMC))
     trap = _fire_trap()
     w2.traps[trap.id] = trap
-    ev = check_traps(w2, "player", SeqRng(30, 4, 2, 2, 2))
+    ev = check_traps(w2, "player", SeqRng(30, 4, 1, 1, 1, 1))
     assert any("smoulders" in text for text in _messages(ev))
     assert cloak.oeroded == 1
 
@@ -383,6 +479,23 @@ def _fire_trap() -> Trap:
 
 
 def test_disintegrate_arm_takes_the_first_piece_in_c_order():
+    """C: disintegrate_arm(atmp) (do_wear.c 3201) -- the destroy-armour
+    scroll's arm.  The candidates are tried in one fixed order (cloak,
+    suit, shirt, helmet, gloves, boots, shield) and only the first live
+    one goes; the chain is guarded by `resistedc` / `resistedsuit`, so a
+    resisting cloak also saves the suit and shirt under it, and the
+    return is 1 on a hit or 0 when nothing was worn.
+
+    Each candidate first passes `maybe_destroy_armor`'s
+    `obj_resists(armor, 0, 90)` (zap.c 1472): ordinary objects never
+    resist (`chance < ochance` with ochance 0 is impossible), only
+    artifacts do, at 90%.  pyhack has no artifacts, so the port takes no
+    draw at all -- hence the empty SeqRng here.
+
+    The wording is the port's item name; C uses cloak_simple_name /
+    suit_simple_name in these two lines ("Your cloak ...", "Your mail
+    ...", objnam.c 5505/5526), a naming helper, not a rule.
+    """
     w = make_world()
     hero = w.hero
     cloak = _add(w, hero, _item(ObjType.LEATHER_CLOAK, owornmask=W_ARMC))
@@ -404,22 +517,34 @@ def test_disintegrate_arm_takes_the_first_piece_in_c_order():
 
 
 def test_destroy_arm_erodes_and_stops_at_destruction():
+    """C: destroy_arm() (do_wear.c 3278) gathers the worn armour into a
+    pool in a fixed order -- suit, cloak, helmet, shield, gloves, boots,
+    shirt -- and hits it `rn2(4) + 1` times, each hit picking
+    `armors[rn2(idx)]`.  A piece is eroded only when `erosion_matters &&
+    is_damageable && !oerodeproof` and `obj_erode_type` finds a type
+    (so a non-erodeable piece just soaks up a hit), the call is
+    `erode_obj(piece, xname(piece), erosion, EF_PAY|EF_DESTROY)`, and a
+    destroyed piece ends the loop early.
+    """
     w = make_world()
     hero = w.hero
     mail = _add(w, hero, _item(ObjType.CHAIN_MAIL, owornmask=W_ARM))
     mail.oeroded = MAX_ERODE  # one more rust destroys it
-    # hits = _rn2(4) + 1 = 4 ; the only worn piece is picked every time
-    ev = destroy_arm(w, "player", SeqRng(4, 1))
+    # hits = rn2(4) + 1 = 4, and the one-piece pool is always index 0 --
+    # the first hit destroys the suit, so the loop breaks there
+    ev = destroy_arm(w, "player", SeqRng(3, 0))
     assert _messages(ev) == ["Your chain mail rusts away!"]
     assert mail.id not in w.items
 
-    # nothing worn -> no events
+    # nothing worn -> no events.  (C draws the `hits = rn2(4) + 1` in
+    # its declaration before the `if (!idx) return 0`, so the spare
+    # value is there in case the port keeps that order.)
     bare = make_world()
-    assert destroy_arm(bare, "player", SeqRng()) == []
-    # a helmet-only hero still takes a hit on a non-erodeable... no:
-    # every armour row erodes, so the hit lands on the helmet.
+    assert destroy_arm(bare, "player", SeqRng(0)) == []
+    # a helmet-only hero takes a hit on the helmet: iron, so the type is
+    # ERODE_RUST, one hit (rn2(4) == 0) and nothing is destroyed yet
     w2 = make_world(hero=make_hero())
     helm = _add(w2, w2.hero, _item(ObjType.HELMET, owornmask=W_ARMH))
-    ev = destroy_arm(w2, "player", SeqRng(1, 1))
+    ev = destroy_arm(w2, "player", SeqRng(0, 0))
     assert _messages(ev) == ["Your helmet rusts!"]
     assert helm.oeroded == 1

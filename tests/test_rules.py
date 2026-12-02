@@ -1,4 +1,37 @@
-"""Unit tests for the pure rules in core.rules."""
+"""Unit tests for the pure rules in core.rules.
+
+This is the turn-engine's helper layer, not a port of one C file.  Each
+function's C ancestor is listed here; where pyhack deliberately
+simplifies, the docstring says so and names what it dropped.
+
+| port symbol         | C ground truth                                    |
+|---------------------|---------------------------------------------------|
+| `roll(rng, x, n)`   | `d(n, x)`               rnd.c 174-188              |
+| `hit_chance`        | no C function -- see the note below               |
+| `melee_attack`      | the flat-stat stand-in for `hitum`/`mattacku`     |
+| `resists`           | `resists_*` == `Resists_Elem`  mondata.c 128-197  |
+| `apply_damage`      | `mdef->mhp -= dmg`      mhitm.c 1073-1074         |
+| `heal`              | `healup(nhp, nxtra=0, ...)` potion.c 1427-1458    |
+| `tick_actor`        | `nh_timeout()`          timeout.c 587-948         |
+| `teleport_to_floor` | `safe_teleds`           teleport.c 716-770        |
+
+Two things a reader must not take away from this file:
+
+1. **C's to-hit test is strict.**  `hitum` rolls `dieroll = rnd(20)` and
+   hits when `tmp > dieroll` (uhitm.c 780-781); `mattacku` rolls
+   `rnd(20 + i)` for attack number i and hits when `tmp > j`
+   (mhitu.c 806, 912).  The port's flat melee tests `d20 <=
+   hit_chance`, i.e. *inclusive*, so port threshold T is the same
+   probability as C threshold T + 1.
+2. **"20 - AC" is neither of C's formulas.**  Hero vs monster is
+   `1 + abon + find_mac(defender) + uhitinc + sgn(Luck)*((abs(Luck)+2)/3)
+   + ulevel` plus the weapon bonuses (uhitm.c 376-378, 418-424), and
+   monster vs hero is `AC_VALUE(u.uac) + 10 + m_lev` (mhitu.c 708-718,
+   `AC_VALUE` = hack.h 1555).  "20 - ac" matches the second only at
+   ac == 5, and it *falls* where C's *rises*: the port's `Monster.ac`
+   reads as an ascending defence score here, while core.worn's
+   find_mac/find_ac read the same field in C's descending convention.
+"""
 
 import random
 
@@ -19,24 +52,114 @@ from conftest import SeqRng, make_hero, make_monster, make_world
 
 
 def test_roll_sums_dice():
-    assert roll(SeqRng(3, 5), 6, 2) == 8
-    assert roll(SeqRng(6), 6) == 6
+    """C: `d(n, x)` is `tmp = n; while (n--) tmp += RND(x);` with
+    `RND(x)` == `Rand() % x` (rnd.c 79, 174-188).  The die is 0-BASED,
+    which is exactly why the base n sits inside the sum: the answer lies
+    in n..n*x, and n == 0 costs no draws at all (d(0, x) == 0).
+
+    The port spells the same thing `roll(rng, x, n=1)` -- sides first,
+    count second -- drawing one `randint(1, x)` per die, so each call
+    consumes exactly n presets.  `randint(1, x)` is distributionally
+    C's `RND(x) + 1`: 2d6 with the presets 3 and 5 is 8, the same 8 C's
+    d(2, 6) gives for rn2(6) draws of 2 and 4 (2 + 2 + 4)."""
+    rng = SeqRng(3, 5)
+    assert roll(rng, 6, 2) == 8
+    assert rng._values == []  # exactly one draw per die, no more
+    rng = SeqRng(6)
+    assert roll(rng, 6) == 6  # the count defaults to a single die
+    assert rng._values == []
 
 
-def test_hit_chance_is_twenty_minus_ac():
-    hero = make_hero()
-    assert hit_chance(make_monster(), hero) == 15
-    assert hit_chance(make_monster(), make_hero(ac=25)) == -5  # always misses
+def test_hit_chance_port_model_is_twenty_minus_ac():
+    """The *port's* flat-melee threshold, `20 - defender.ac`.  C has no
+    such function: `hit_chance` is the simplified stand-in for the two
+    real to-hit formulas (see the module docstring), and "20 - ac" is
+    not either of them.
+
+    The 15 below is also C's number for this case by coincidence: a
+    goblin's `m_lev` is 0 (monsters.h 728 `LVL(0, ...)`) and the
+    mattacku threshold is `AC_VALUE(u.uac) + 10 + m_lev` (mhitu.c
+    709-710), i.e. uac 5 -> 15, the one AC where `10 + ac` and
+    `20 - ac` agree.  With the port's inclusive test that is 15 of 20
+    rolls, C's strict `rnd(20) < 15` is 14 of 20."""
+    hero = make_hero()  # ac 5
+    assert hit_chance(make_monster(), hero) == 15  # 20 - 5
+    # the ATTACKER's own AC is in neither formula: C reads the
+    # defender's find_mac() (uhitm.c 376) or the hero's u.uac
+    # (mhitu.c 709), never `mon->data->ac` of the attacker.
+    assert hit_chance(make_monster(ac=0), hero) == 15
+    assert hit_chance(make_monster(ac=9), hero) == 15
+    # ac 25 -> -5, below every possible d20 (1..20): "always misses".
+    # C floors a non-positive threshold at 1 (mhitu.c 717-718) and
+    # `rnd(20) < 1` is never true either -- but C's uac 25 is tmp 35,
+    # i.e. always HIT, so the slope is the port's, not C's.
+    assert hit_chance(make_monster(), make_hero(ac=25)) == -5
 
 
 def test_melee_miss_then_hit():
-    hero = make_hero(ac=19)  # hit chance 1
+    """C: `mattacku`/`hitmu` roll `d(mattk->damn, mattk->damd)` for the
+    damage only *after* the hit roll has landed (mhitu.c 1187), so a
+    miss spends one random number and a hit two.  The scripts below pin
+    that: one preset on the miss, two on the hit.
+
+    The port's flat-stat path models only threshold / d20 / one damage
+    die.  C also widens the roll to `rnd(20 + i)` for attack i of the
+    round (later attacks are easier, mhitu.c 806/912), doubles an
+    undead attacker's damage at midnight (1188-1189), and lets a
+    negative hero AC *soak* damage instead of blocking the hit
+    (`mhm.damage -= rnd(-u.uac)`, floored at 1, 1208-1212)."""
+    hero = make_hero(ac=19)  # the port's threshold: 20 - 19 = 1
     mon = make_monster(damage=2)
+    # one preset only: a miss must not roll a damage die
     assert melee_attack(SeqRng(2), mon, hero) == 0  # d20 = 2 > 1
     assert melee_attack(SeqRng(1, 2), mon, hero) == 2  # d20 = 1, 1d2 = 2
 
 
 def test_resistance_flags():
+    """C: resistances are per-ROW table data, not species predicates.
+    The `resists_*` macros are `Resists_Elem(mon, FIRE_RES)` etc.
+    (monst.h 286-293), whose first test is
+    `mon_resistancebits(mon)` ==
+    `data->mresists | mextrinsics | mintrinsics` (monst.h 284-285)
+    against that property's MR_* bit (monflag.h 62-69, `res_to_mr`
+    prop.h 25-26).  Every MON() row spells its own `mresists` argument.
+
+    The flat `is_undead` / `is_demon` / `is_golem` flags are the port's
+    stand-in for that table, so each pin below is the *rule of thumb*
+    of the C rows -- and every one has an exception worth knowing:
+
+    * COLD: every M2_UNDEAD row carries MR_COLD except the vampires
+      (vampire monsters.h 2285, vampire lord 2295, Vlad 2317 -- all
+      `MR_SLEEP | MR_POISON` only).  That is why this suite may not
+      claim "undead resist cold" as a C rule.
+    * DEATH: C has no `resists_death`; the death-magic paths refuse
+      `nonliving(ptr) || is_demon(ptr)` (zap.c 4322 for monsters, 2901
+      and 4507 for the hero), and `nonliving(ptr)` is
+      `is_undead || PM_MANES || is_golem || mlet == S_VORTEX`
+      (mondata.h 218-220) -- so undead and golems are death-immune for
+      the same reason.
+    * FIRE: all 23 rows with M2_DEMON carry MR_FIRE; the imps are not
+      M2_DEMON at all (the imp row's mresists is 0, monsters.h 563).
+      No golem row has MR_FIRE *except* the flesh golem (2558) and the
+      iron golem (2591), so `is_golem => not fire resistant` is the
+      majority case, not the C rule.
+    * SLEEP: every S_GOLEM row carries MR_SLEEP, and the sleep-gas trap
+      asks for `!breathless()` as well (trap.c 1585, 2832), which the
+      M1_BREATHLESS golems satisfy twice over.
+    * physical damage has no resistance bit at all: MR_* is the eight
+      elements fire..stone (monflag.h 62-69), so DamageType.MELEE is
+      resisted by nobody (not asserted here -- apply_damage's MELEE
+      cases in test_apply_damage_* already prove it lands).
+
+    Two C follow-ups the port does not model: a resisted element still
+    runs `golemeffects` (fire HEALS an iron golem, mon.c 5765-5766, and
+    slows a flesh golem, 5760-5761) and the attacker's items still burn
+    (`destroy_items`/`ignite_items` sit outside the resist branch,
+    uhitm.c 2552-2560); and resistance is also a *vulnerability* --
+    `if (resists_cold(mon)) tmp += 7` on a fire zap and
+    `if (resists_fire(mon)) tmp += d(nd, 3)` on a cold one
+    (zap.c 4283-4284, 4301-4302)."""
+    # a plain goblin has no resistances at all (monsters.h 731: `0, 0`)
     assert not resists(make_monster(), DamageType.FIRE)
     assert resists(make_monster(is_undead=True), DamageType.COLD)
     assert resists(make_monster(is_undead=True), DamageType.DEATH)
@@ -46,32 +169,87 @@ def test_resistance_flags():
 
 
 def test_apply_damage_single_path_and_death():
-    w = make_world(monsters=[make_monster(pos=(8, 4))])
+    """C: the damage lands as `mdef->mhp -= mhm.damage; if (mdef->mhp <
+    1) ...` (mhitm.c 1073-1080; `DEADMONSTER(mon)` is `mhp < 1`), and a
+    resisted element zeroes `mhm.damage` *before* that line, so the
+    early-out at 1070-1071 returns without touching hp.  C spreads the
+    same statement over a dozen functions (hmon_hitmon, mdamageu,
+    zhitm, ...); pyhack funnels all of them through apply_damage, which
+    is why one call is one DamageEvent, plus the DeathEvent once the
+    target is at 0 or below."""
+    w = make_world(monsters=[make_monster(pos=(8, 4))])  # 8 hp
     ev = apply_damage(w, "goblin_0", 3, DamageType.MELEE, "player")
     assert w.actors["goblin_0"].hp == 5
     assert isinstance(ev[0], DamageEvent)
 
+    # 5 -> 0, i.e. the `mhp < 1` boundary: 1 hp left would still be alive
     ev2 = apply_damage(w, "goblin_0", 5, DamageType.MELEE, "player")
     assert not w.actors["goblin_0"].alive
     assert any(isinstance(e, DeathEvent) for e in ev2)
 
 
 def test_resisted_damage_deals_nothing():
+    """C: a resisted element zeroes the damage before it is applied, so
+    the target's hp does not move:
+
+        if (resists_cold(mdef) || defended(mdef, AD_COLD)) {
+            shieldeff(...);
+            pline_The("frost doesn't chill %s!", mon_nam(mdef));
+            golemeffects(mdef, AD_COLD, mhm->damage);
+            mhm->damage = 0;
+        }
+
+    (uhitm.c 2640-2645; the fire twin is 2552-2558.)  Note the
+    follow-ups C keeps: `golemeffects` (an iron golem is *healed* by the
+    fire it resists, mon.c 5765-5766) and, for fire,
+    `destroy_items`/`ignite_items`, which run even on a resist
+    (uhitm.c 2559-2560).  Neither is ported."""
     w = make_world(monsters=[make_monster(is_undead=True, pos=(8, 4))])
     apply_damage(w, "goblin_0", 4, DamageType.COLD, "zap:cold")
     assert w.actors["goblin_0"].hp == 8
 
 
-def test_heal_caps_at_max_hp():
-    w = make_world()
+def test_heal_without_max_gain_caps_at_max_hp():
+    """C: `healup(nhp, nxtra, ...)` is
+
+        u.uhp += nhp;
+        if (u.uhp > u.uhpmax) {
+            u.uhp = (u.uhpmax += nxtra);
+            ...
+        }
+
+    (potion.c 1436-1441).  With nxtra == 0 -- the port's `heal()`, which
+    has no nxtra argument -- the overflow is discarded, so this *looks*
+    like a plain cap.  It is not one: the healing potion passes
+    nxtra > 0 and permanently RAISES the maximum instead, which is the
+    whole "quaff at full health for more hp" mechanic (see
+    test_potions.py).  A port that hard-capped here would delete it."""
+    w = make_world()  # hero: 25 hp of 25
     w.hero.hp = 20
-    heal(w, "player", 12)
+    heal(w, "player", 12)  # 32 > 25 -> 25, max unchanged
     assert w.hero.hp == 25
-    heal(w, "player", 12)
+    assert w.hero.max_hp == 25
+    heal(w, "player", 12)  # already full: nothing to do
     assert w.hero.hp == 25
+    assert w.hero.max_hp == 25
 
 
 def test_teleport_lands_on_a_floor_tile():
+    """C: the hero's random teleport is `safe_teleds()`
+    (teleport.c 716-770): 40 tries of `nux = rnd(COLNO - 1);
+    nuy = rn2(ROWNO)` accepted by `teleok(nux, nuy, FALSE)`, then a
+    shuffled candidate list drawn in rings around the hero, and only if
+    nothing else is free a trap square (761-767).
+
+    `teleok` (419-444) is: not a trap (the vibrating square, and a pit
+    or hole while levitating/flying, are the exceptions) AND
+    `goodpos(x, y, &gy.youmonst, 0)` -- which rejects the hero's own
+    square because GP_ALLOW_U is not set -- AND tele_jump_ok() AND
+    in_out_region().  So both assertions are C rules: the destination
+    is never the square the hero already occupies, and it is always a
+    square he could stand on.  The trap half is what this test does not
+    check (and `teleds` is what prints "You materialize in a different
+    location!", 545-547)."""
     w = make_world()
     old = w.hero.pos
     teleport_to_floor(w, "player", random.Random(1))
@@ -80,6 +258,20 @@ def test_teleport_lands_on_a_floor_tile():
 
 
 def test_tick_actor_poison_deals_one_damage():
+    """The pyhack MODEL, not C.
+
+    C's poison has no per-turn countdown at all: attrib.c `poisoned()`
+    (316-408) rolls `i = !fatal ? 1 : rn2(fatal + ...)` ONCE and then
+    either kills outright (i == 0: `loss = 6 + d(4, 6)`), takes
+    `rn1(10, 6)` = 6..15 hp (i > 5) or drains an attribute -- leaving
+    nothing behind to tick.  pyhack keeps a `poisoned` counter and bills
+    1 hp per turn from core.rules.tick_actor instead, which is the same
+    model test_mhitu.py's StatusEvent pins.
+
+    Regeneration is the other half C runs in the same turn and pyhack
+    does not: `if (u.uhp < u.uhpmax) regen_hp(...)` (allmain.c 291-296)
+    draws one `rn2(100)` on every hurt turn (665-669).  That is why the
+    hp here is exactly 24 and the value-less SeqRng() survives."""
     w = make_world()
     w.hero.poisoned = 2
     events = tick_actor(w, "player", SeqRng())
@@ -92,8 +284,23 @@ def test_tick_actor_poison_deals_one_damage():
 
 
 def test_tick_actor_blindness_and_hallucination_decrement():
-    """C: both are timed properties -- nh_timeout() runs once per
-    round in the main loop, so both decrement every turn."""
+    """C: both are timed `u.uprops[]` properties, and both are driven by
+    the *same* loop.  `nh_timeout()` runs once per turn -- it sits in
+    moveloop_core's "once-per-turn things go here" block (allmain.c
+    266-274) -- and its
+
+        if ((upp->intrinsic & TIMEOUT) && !(--upp->intrinsic & TIMEOUT))
+
+    (timeout.c 670-671) takes exactly 1 off every timed property, so
+    BLINDED and HALLUC cannot drift out of step.  Reaching 0 runs
+    BLINDED's `make_blinded(0L, TRUE)` (743-751) or HALLUC's
+    `make_hallucinated(0L, TRUE, 0L)` (778-783), each of which also
+    calls `stop_occupation()` -- a multi-turn occupation is interrupted
+    by recovering.  The port has no occupation on this path.
+
+    Blindness has a second, separate clock in C: `u.ucreamed` (cream
+    pie) is decremented outside the property loop (649-650) and the
+    `Blind` macro reads both; pyhack folds them into Monster.blind."""
     w = make_world()
     w.hero.blind = 2
     w.hero.hallucinating = 2

@@ -6,12 +6,23 @@ core/hunger.py, in C order), and every test asserts world state
 *and* the event list.
 
 C provenance (NetHack 5.0, local clone at ../NetHack): src/eat.c
-(gethungry, newuhs, unfaint, lesshungry, morehungry, choke, doeat,
-fprefx, hu_stat), src/botl.c (the bottom-line text), src/spell.c
-(spelleffects_check's "too hungry" gate), include/hack.h (the
-hunger_state_types enum values).  The C rn2(n) draws (0..n-1) are the
-1-based SeqRng values shifted: a `!rn2(n)` site fires on 1, a
-`rn2(n) == k` site fires on k + 1.
+(gethungry 3168-3282, newuhs 3367-3518, unfaint 3341-3349, is_fainted
+3352-3355, lesshungry 3294-3338, morehungry 3286-3290, choke 245-288,
+doeat 2822-3089, start_eating 2027-2079, eatfood 524-546, done_eating
+548-578, fprefx 2104-2222, rottenfood 1818-1856, init_uhunger 126-135,
+hu_stat 70-73), src/botl.c (the bottom-line text), src/spell.c
+(spelleffects_check 1271-1278 and its casting hunger 1321-1368),
+include/hack.h 564-572 (the hunger_state_types enum) and
+include/objects.h (the FOOD() nutrition / delay columns).
+
+SeqRng is 0-BASED (conftest): `SeqRng(v)` makes `rn2(n)` answer
+`v % n`, so a `!rn2(n)` site fires on 0, a `rn2(n) == k` site on k and
+C's `rn2(n) >= k` on any of k..n-1.  Every preset below is therefore
+the value the C draw itself returns: gethungry's `accessorytime` 4
+(the even ring turn) is `SeqRng(4)`, not `SeqRng(5)`.  Earlier
+revisions of this file were written for a 1-based preset convention
+and were off by one on most presses; they have been re-derived from
+eat.c.
 """
 
 import pytest
@@ -167,7 +178,9 @@ def test_hu_stat_is_the_c_table():
 
 
 def test_monster_defaults_are_the_c_start():
-    """C: init_uhunger -- start 900 / NOT_HUNGRY (u_init.c)."""
+    """C: init_uhunger (eat.c 126-135) -- u.uhunger = 900, u.uhs =
+    NOT_HUNGRY; src/u_init.c calls it for the hero, and life saving /
+    the prayer results call it again."""
     w = make_world()
     assert w.hero.uhunger == 900
     assert w.hero.uhs == NOT_HUNGRY
@@ -195,6 +208,10 @@ def test_monster_defaults_are_the_c_start():
     ],
 )
 def test_hunger_state_thresholds(h, expected):
+    """C: newuhs' newhs ladder (eat.c 3374-3377): `h > 1000` SATIATED,
+    `h > 150` NOT_HUNGRY, `h > 50` HUNGRY, `h > 0` WEAK, else
+    FAINTING.  Every boundary is strict, so 1000 / 150 / 50 / 0 fall to
+    the LOWer band."""
     assert hunger_state(h) == expected
 
 
@@ -204,7 +221,11 @@ def test_hunger_state_thresholds(h, expected):
 
 
 def test_init_uhunger_restores_the_gauge():
-    """C: init_uhunger (hero init, life-saving, prayer results)."""
+    """C: init_uhunger (eat.c 126-135): 900 / NOT_HUNGRY plus a status
+    refresh, and it also zeroes ATEMP(A_STR) if the hunger penalty left
+    it negative.  It does NOT touch the faint timer -- that is the
+    separate nomul()/gm.multi pair -- so only the gauge and the state
+    are pinned here."""
     w = make_world()
     set_hunger(w, -50, uhs=FAINTED, fainted=10)
     init_uhunger(w, "player")
@@ -218,6 +239,10 @@ def test_init_uhunger_restores_the_gauge():
 
 
 def test_newuhs_hungry_messages():
+    """C: the HUNGRY arm of newuhs' switch (eat.c 3474-3486):
+    `You("%s.")` with "are beginning to feel hungry" at h >= 145 and
+    "feel hungry" below it, while the rising case (incr FALSE) always
+    says "only feel hungry now".  No dice on this path."""
     w = make_world()
     # entering HUNGRY while the gauge falls (incr=True):
     set_hunger(w, 145, uhs=NOT_HUNGRY)
@@ -234,6 +259,11 @@ def test_newuhs_hungry_messages():
 
 
 def test_newuhs_weak_messages():
+    """C: the WEAK arm (eat.c 3487-3505): "are beginning to feel weak"
+    at h >= 45, "feel weak" below it, "are still weak" when the gauge
+    rises.  C checks the role FIRST -- a Wizard, Elf or Valkyrie hero
+    gets "Wizard needs food, badly!" instead (3491-3496); pyhack's hero
+    carries no role, so the generic branch is the only one."""
     w = make_world()
     set_hunger(w, 50, uhs=HUNGRY)
     assert texts(newuhs(w, "player", True, SeqRng())) == [
@@ -247,6 +277,9 @@ def test_newuhs_weak_messages():
 
 
 def test_newuhs_no_message_without_state_change():
+    """C: only the HUNGRY and WEAK arms of the switch speak (eat.c
+    3473-3506), so a move inside one band (160 -> still NOT_HUNGRY)
+    and the jump across 1000 (-> SATIATED) are silent."""
     w = make_world()
     set_hunger(w, 160, uhs=NOT_HUNGRY)
     assert newuhs(w, "player", True, SeqRng()) == []
@@ -264,8 +297,11 @@ def test_newuhs_no_message_without_state_change():
 
 
 def test_newuhs_first_faint_needs_no_roll():
-    """C: `u.uhs <= WEAK` -> the faint fires without the roll;
-    duration 10 - div, div 0 at h 0.  No dice at all."""
+    """C: `if (u.uhs <= WEAK || rn2(20 - div) >= 19)` (eat.c 3421) --
+    the left half fires the faint with no draw at all; div =
+    sgn(h)*((abs(h)+5)/10) is 0 at h 0, so the duration is the full
+    10 turns.  The faint block itself is gated on `!is_fainted() &&
+    gm.multi >= 0`."""
     w = make_world()
     set_hunger(w, 0, uhs=WEAK)
     ev = newuhs(w, "player", True, SeqRng())
@@ -275,8 +311,9 @@ def test_newuhs_first_faint_needs_no_roll():
 
 
 def test_newuhs_faint_duration_grows_with_the_deficit():
-    """C: div = sgn(h) * ((abs(h) + 5) / 10) -- negative for h < 0,
-    so the deeper the deficit the LONGER the faint."""
+    """C: div = sgn(h) * ((abs(h) + 5) / 10) (eat.c 3417) -- negative
+    for h < 0, so the deeper the deficit the LONGER the faint
+    (duration = 10 - div, nomul(-duration))."""
     w = make_world()
     set_hunger(w, -50, uhs=WEAK)  # div = -5 -> 10 - (-5) = 15
     newuhs(w, "player", True, SeqRng())
@@ -285,12 +322,13 @@ def test_newuhs_faint_duration_grows_with_the_deficit():
 
 
 def test_newuhs_faint_roll_path():
-    """C: `rn2(20 - div) >= 19` -- the 0-based draw is 19 1 in 20 at
-    div 0 (here div -2, 1 in 22), the 1-based draw fires on its top
-    value."""
+    """C: `rn2(20 - div) >= 19` (eat.c 3421).  div -2 widens the roll
+    to rn2(22), whose 19/20/21 all faint -- 3 chances in 22, not 1.
+    SeqRng(19) is rn2(22) == 19; anything below 19 falls through to the
+    starvation elif, which does not fire at h -20."""
     w = make_world()
     set_hunger(w, -20, uhs=FAINTING)  # div -2 -> rn2(22)
-    newuhs(w, "player", True, SeqRng(22))
+    newuhs(w, "player", True, SeqRng(19))
     assert w.hero.uhs == FAINTED
     assert w.hero.fainted == 12  # 10 - (-2)
     set_hunger(w, -20, uhs=FAINTING)
@@ -300,19 +338,23 @@ def test_newuhs_faint_roll_path():
 
 
 def test_newuhs_fainted_stays_fainted():
-    """C: is_fainted() -> newhs = FAINTED; a successful re-roll
-    neither re-messages nor extends the counter."""
+    """C: is_fainted() forces newhs = FAINTED (eat.c 3419-3420) and the
+    faint block below is then skipped by its own `!is_fainted()` guard,
+    so even a SUCCEEDING roll (SeqRng(19) is rn2(22) == 19) neither
+    re-messages nor extends the counter."""
     w = make_world()
     set_hunger(w, -20, uhs=FAINTED, fainted=7)
-    assert newuhs(w, "player", True, SeqRng(22)) == []
+    assert newuhs(w, "player", True, SeqRng(19)) == []
     assert w.hero.uhs == FAINTED
     assert w.hero.fainted == 7
 
 
 def test_newuhs_starvation():
-    """C: `u.uhunger < -(100 + 10 * ACURR(A_CON))` -> the starvation
-    death (done(STARVING), killer "starvation").  CON 12 -> floor
-    -220; the faint roll must fail first (it is the C elif)."""
+    """C: `else if (u.uhunger < -(100 + 10 * ACURR(A_CON)))` -- the
+    ELIF of the faint condition (eat.c 3442-3452): u.uhs = STARVED,
+    "You die from starvation.", done(STARVING) with killer
+    "starvation".  CON 12 -> floor -220 (strict <), so -221 dies -- but
+    only after the faint roll failed (rn2(42) == 1 here)."""
     w = make_world()
     set_hunger(w, -221, uhs=FAINTING)  # div -22 -> rn2(42)
     ev = newuhs(w, "player", True, SeqRng(1))
@@ -336,9 +378,10 @@ def test_newuhs_starvation_floor_reads_the_current_con():
 
 
 def test_newuhs_exhaustion_guard():
-    """C: after a state change, `if (u.uhp < 1)` -> "You die from
-    hunger and exhaustion." (the port reaches it on a dead-but-still-
-    -living hero; normally apply_damage has already killed)."""
+    """C: after a state change, `if ((Upolyd ? u.mh : u.uhp) < 1)` ->
+    "You die from hunger and exhaustion.", killer "exhaustion",
+    done(STARVING) (eat.c 3510-3516).  The hero only reaches it here on
+    an inconsistent hp 0; the port records the death as STARVED."""
     w = make_world()
     set_hunger(w, 44, uhs=HUNGRY)
     w.hero.hp = 0  # inconsistent state, for the guard
@@ -353,6 +396,12 @@ def test_newuhs_exhaustion_guard():
 
 
 def test_tick_actor_faint_countdown():
+    """The faint countdown (C: nomul(-duration) plus gn.nomovemsg =
+    "You regain consciousness." and ga.afternmv = unfaint, eat.c
+    3428-3434): when the counter runs out the line is printed and
+    unfaint() runs `if (u.uhs > FAINTING) u.uhs = FAINTING` -- a
+    deep-deficit FAINTED hero drops only to FAINTING, and the next
+    newuhs re-faints him if the rolls say so."""
     w = make_world()
     set_hunger(w, 0, uhs=FAINTED, fainted=2)
     assert tick_actor(w, "player", SeqRng()) == []
@@ -368,8 +417,11 @@ def test_tick_actor_faint_countdown():
 def test_step_fainted_hero_takes_no_action():
     w = make_world()
     set_hunger(w, 0, uhs=FAINTED, fainted=5)
-    # the metabolism draw (9: no slow-metabolism decrement), then the
-    # faint roll (1: fail -- h 0 is nowhere near the starvation floor)
+    # the fainted metabolism draw (rn2(10) = 9: nonzero, so the
+    # slow-metabolism decrement is skipped), then newuhs' faint roll
+    # (rn2(20) = 1: below 19, so no re-faint).  No accessorytime draw:
+    # the bare hero has nothing that could burn (a port decision -- C
+    # rolls rn2(20) unconditionally, eat.c 3196).
     ev = step(w, MoveCommand(1, 0), SeqRng(9, 1))
     assert w.hero.pos == (6, 4)
     assert w.hero.fainted == 4  # the tick, not the action, moved it
@@ -403,7 +455,10 @@ def test_step_fainted_hero_recovers_and_acts():
 def test_tick_hunger_bare_hero_costs_one_and_no_draws():
     """The house zero-draw path (PLAN-HUNGER.md decision 4): no
     intrinsics, no worn ring / amulet, no carried real Amulet -> the
-    accessory draw is skipped; the bare SeqRng proves it."""
+    accessory draw is skipped; the bare SeqRng proves it.  C's
+    gethungry rolls `accessorytime = rn2(20)` unconditionally
+    (eat.c 3196) and then finds nothing to burn; the port draws only
+    when something can burn."""
     w = make_world()
     set_hunger(w, 900)
     assert tick_hunger(w, "player", SeqRng()) == []
@@ -411,6 +466,10 @@ def test_tick_hunger_bare_hero_costs_one_and_no_draws():
 
 
 def test_tick_hunger_dead_hero_is_skipped():
+    """C's own early-outs are `u.uinvulnerable || iflags.debug_hunger`
+    (eat.c 3172); a dead hero never reaches gethungry because the main
+    loop has already ended the game.  The alive check is the port's
+    equivalent guard."""
     w = make_world()
     set_hunger(w, 900)
     w.hero.alive = False
@@ -419,11 +478,12 @@ def test_tick_hunger_dead_hero_is_skipped():
 
 
 def test_tick_hunger_fainted_slow_metabolism():
-    """C: `(!Unaware || !rn2(10))` -- fainted, the decrement happens
-    1 in 10 (the 0-based draw is zero, the 1-based fires on 1)."""
+    """C: `(!Unaware || !rn2(10))` (eat.c 3179) -- Unaware needs
+    gm.multi < 0, so the rn2(10) is drawn only while fainted/asleep,
+    and only a ZERO draw lets the decrement through (1 turn in 10)."""
     w = make_world()
     set_hunger(w, 900, fainted=5)
-    tick_hunger(w, "player", SeqRng(1))
+    tick_hunger(w, "player", SeqRng(0))
     assert w.hero.uhunger == 899
     set_hunger(w, 900, fainted=5)
     tick_hunger(w, "player", SeqRng(9))
@@ -436,111 +496,131 @@ def test_tick_hunger_fainted_slow_metabolism():
 
 
 def test_tick_hunger_odd_regeneration():
-    """C: the odd accessorytime burns the REGENERATION property (the
-    draw is randint-1, so the even 1-based values are C's odd)."""
+    """C: accessorytime = rn2(20) and the ODD half burns the
+    REGENERATION property (eat.c 3197-3203); the even half does not
+    look at it at all."""
     w = make_world()
     w.hero.intrinsics = {Prop.REGENERATION}
     set_hunger(w, 900)
-    tick_hunger(w, "player", SeqRng(2))  # C accessorytime 1 (odd)
+    tick_hunger(w, "player", SeqRng(1))  # accessorytime 1 (odd)
     assert w.hero.uhunger == 898
     set_hunger(w, 900)
-    tick_hunger(w, "player", SeqRng(5))  # C accessorytime 4 (even)
+    tick_hunger(w, "player", SeqRng(4))  # accessorytime 4 (even)
     assert w.hero.uhunger == 899
 
 
 def test_tick_hunger_even_hunger_property():
-    """C: the even accessorytime burns the Hunger property (dragon
-    skins) -- the ported intrinsics-only read (PLAN-HUNGER.md 5.2)."""
+    """C: the even half burns the Hunger property (dragon skins,
+    eat.c 3205-3206) -- the ported intrinsics-only read
+    (PLAN-HUNGER.md 5.2)."""
     w = make_world()
     w.hero.intrinsics = {Prop.HUNGER}
     set_hunger(w, 900)
-    tick_hunger(w, "player", SeqRng(5))  # C accessorytime 4 (even)
+    tick_hunger(w, "player", SeqRng(4))  # accessorytime 4 (even)
     assert w.hero.uhunger == 898
     set_hunger(w, 900)
-    tick_hunger(w, "player", SeqRng(2))  # C accessorytime 1 (odd)
+    tick_hunger(w, "player", SeqRng(1))  # accessorytime 1 (odd)
     assert w.hero.uhunger == 899
 
 
 def test_tick_hunger_even_conflict_property():
+    """C: Conflict burns in the even half BEFORE the case switch
+    (eat.c 3207-3209), so any even accessorytime costs a point -- 6
+    lands on the switch's `default:` arm, which does nothing."""
     w = make_world()
     w.hero.intrinsics = {Prop.CONFLICT}
     set_hunger(w, 900)
-    tick_hunger(w, "player", SeqRng(7))  # C accessorytime 6 (even)
+    tick_hunger(w, "player", SeqRng(6))  # accessorytime 6 (even)
     assert w.hero.uhunger == 898
 
 
 def test_tick_hunger_case0_slow_digestion_armor():
-    """C case 0: slow digestion from worn armor (not a ring of slow
-    digestion) burns the turn."""
+    """C case 0 (eat.c 3229-3241): slow digestion that does NOT come
+    from a ring of slow digestion (worn white dragon scales / mail)
+    burns the turn.  Slow_digestion also suppresses the ORDINARY
+    decrement (eat.c 3183), so the intrinsic case loses exactly one
+    point (the armor-case burn) and not two."""
     w = make_world()
     w.hero.intrinsics = {Prop.SLOW_DIGESTION}
     set_hunger(w, 900)
-    tick_hunger(w, "player", SeqRng(1))  # C accessorytime 0
-    assert w.hero.uhunger == 898
-    # a ring of slow digestion suppresses the armor case (C: the
-    # uleft / uright RIN_SLOW_DIGESTION check)
+    tick_hunger(w, "player", SeqRng(0))  # accessorytime 0
+    assert w.hero.uhunger == 899
+    # the ring of slow digestion suppresses the armor case AND the
+    # ordinary decrement (C: the uleft / uright RIN_SLOW_DIGESTION
+    # check at 3238-3239 and Slow_digestion at 3183), so nothing at all
+    # is burnt this turn
     w.hero.intrinsics = set()
     wear(w, make_ring(O.RIN_SLOW_DIGESTION, mask=W_RINGL))
     set_hunger(w, 900)
-    tick_hunger(w, "player", SeqRng(1))
-    assert w.hero.uhunger == 899
+    tick_hunger(w, "player", SeqRng(0))
+    assert w.hero.uhunger == 900
 
 
 def test_tick_hunger_case4_left_ring():
-    """C case 4: the worn left ring burns if spe != 0 or its type is
-    not oc_charged, MEAT_RING excepted (the EProtection +0 special
-    case is dropped, PLAN-HUNGER.md 4)."""
+    """C case 4 (eat.c 3242-3260): the worn left ring burns if its spe
+    is nonzero, or its type is not oc_charged, or it is the hero's only
+    source of protection; MEAT_RING is excepted.
+
+    The last clause is a port simplification (PLAN-HUNGER.md 4): C also
+    charges a lone +0 RIN_PROTECTION (`(EProtection & ~W_RINGL) == 0`),
+    which a hero with no other protection source always satisfies."""
     w = make_world()
     wear(w, make_ring(O.RIN_PROTECTION, spe=1, mask=W_RINGL))
     set_hunger(w, 900)
-    tick_hunger(w, "player", SeqRng(5))  # C accessorytime 4
+    tick_hunger(w, "player", SeqRng(4))  # accessorytime 4
     assert w.hero.uhunger == 898
-    # a +0 charged ring does nothing (the ported condition)
+    # a +0 charged ring does nothing (the ported condition; C would
+    # charge it as the only protection source)
     w = make_world()
     wear(w, make_ring(O.RIN_PROTECTION, spe=0, mask=W_RINGL))
     set_hunger(w, 900)
-    tick_hunger(w, "player", SeqRng(5))
+    tick_hunger(w, "player", SeqRng(4))
     assert w.hero.uhunger == 899
     # a worn meat ring never burns (5.0: no hunger penalty)
     w = make_world()
     wear(w, make_ring(O.MEAT_RING, mask=W_RINGL))
     set_hunger(w, 900)
-    tick_hunger(w, "player", SeqRng(5))
+    tick_hunger(w, "player", SeqRng(4))
     assert w.hero.uhunger == 899
 
 
 def test_tick_hunger_case8_worn_amulet():
-    """C case 8: the worn amulet burns, a FAKE amulet never (5.0)."""
+    """C case 8 (eat.c 3261-3264): the worn amulet burns, a FAKE amulet
+    never (5.0: a worn cheap plastic imitation is free)."""
     w = make_world()
     wear(w, make_amulet(O.AMULET_OF_YENDOR, mask=W_AMUL))
     set_hunger(w, 900)
-    tick_hunger(w, "player", SeqRng(9))  # C accessorytime 8
+    tick_hunger(w, "player", SeqRng(8))  # accessorytime 8
     assert w.hero.uhunger == 898
     w = make_world()
     wear(w, make_amulet(O.FAKE_AMULET_OF_YENDOR, mask=W_AMUL))
     set_hunger(w, 900)
-    tick_hunger(w, "player", SeqRng(9))
+    tick_hunger(w, "player", SeqRng(8))
     assert w.hero.uhunger == 899
 
 
 def test_tick_hunger_case12_right_ring():
+    """C case 12 (eat.c 3265-3272): the right hand's mirror of case 4
+    (MEAT_RING excepted, the lone +0 RIN_PROTECTION clause dropped like
+    the left hand's)."""
     w = make_world()
     wear(w, make_ring(O.RIN_PROTECTION, spe=1, mask=W_RINGR))
     set_hunger(w, 900)
-    tick_hunger(w, "player", SeqRng(13))  # C accessorytime 12
+    tick_hunger(w, "player", SeqRng(12))  # accessorytime 12
     assert w.hero.uhunger == 898
 
 
 def test_tick_hunger_case16_carried_real_amulet():
-    """C case 16: possessing (carrying) the real Amulet is a separate
-    penalty from wearing it (u.uhave.amulet)."""
+    """C case 16 (eat.c 3273-3276): `u.uhave.amulet` -- POSSESSING the
+    real Amulet burns on top of wearing one (case 8), which is why C's
+    comment speaks of a double penalty."""
     w = make_world()
     am = make_amulet(O.AMULET_OF_YENDOR, mask=0)
     am.carrier = "player"
     w.items[am.id] = am
     w.hero.inventory.append(am)
     set_hunger(w, 900)
-    tick_hunger(w, "player", SeqRng(17))  # C accessorytime 16
+    tick_hunger(w, "player", SeqRng(16))  # accessorytime 16
     assert w.hero.uhunger == 898
 
 
@@ -550,6 +630,9 @@ def test_tick_hunger_case16_carried_real_amulet():
 
 
 def test_lesshungry_rises_the_gauge():
+    """C: lesshungry(num) (eat.c 3294-3338) adds num, then chokes at
+    2000 or warns at 1500 else; the newuhs(FALSE) at the end reports a
+    whole-meal verdict, and NOT_HUNGRY is silent."""
     w = make_world()
     set_hunger(w, 150, uhs=HUNGRY)
     ev = lesshungry(w, "player", 100, SeqRng())
@@ -559,7 +642,11 @@ def test_lesshungry_rises_the_gauge():
 
 
 def test_lesshungry_fullwarn_line():
-    """C: the >=1500 line, once, suppressed by the Hunger property."""
+    """C: the `u.uhunger >= 1500 && !Hunger` line (eat.c 3315-3335),
+    once per meal (victual.fullwarn); it also sets gn.nomovemsg =
+    "You're finally finished." and, when the hero is not mid-meal,
+    gm.multi = -2 -- so a 1500-line stops the character for a round.
+    The Hunger property suppresses it entirely."""
     w = make_world()
     set_hunger(w, 1400)
     ev = lesshungry(w, "player", 300, SeqRng())
@@ -572,10 +659,13 @@ def test_lesshungry_fullwarn_line():
 
 def test_lesshungry_choke_survives_one_in_twenty():
     """C: >=2000 chokes when the pre-meal state was SATIATED; the
-    `!rn2(20)` survive roll is 1 in 20 -- vomit + morehungry(1000)."""
+    `!rn2(20)` survive roll is 1 in 20 (a ZERO draw) -- vomit +
+    morehungry(1000).  With the Hunger property C skips the roll
+    altogether and drops the gauge to 60 instead (morehungry(Hunger ?
+    u.uhunger - 60 : 1000))."""
     w = make_world()
     set_hunger(w, 1950, uhs=SATIATED)
-    ev = lesshungry(w, "player", 50, SeqRng(1))
+    ev = lesshungry(w, "player", 50, SeqRng(0))
     assert texts(ev) == ["You stuff yourself and then vomit voluminously."]
     assert w.hero.uhunger == 1000  # 2000 - 1000
     assert w.hero.uhs == NOT_HUNGRY  # 1000 is not > 1000
@@ -583,7 +673,9 @@ def test_lesshungry_choke_survives_one_in_twenty():
 
 
 def test_lesshungry_choke_dies_nineteen_in_twenty():
-    """C: the else branch -- choking is in C nearly always fatal."""
+    """C: the else branch (eat.c 267-287) -- any NONZERO rn2(20) chokes,
+    so choking is fatal 19 times in 20 unless the hero is Breathless or
+    has the Hunger property."""
     w = make_world()
     set_hunger(w, 1950, uhs=SATIATED)
     ev = lesshungry(w, "player", 50, SeqRng(2))
@@ -594,8 +686,10 @@ def test_lesshungry_choke_dies_nineteen_in_twenty():
 
 
 def test_choke_needs_the_satiated_pre_meal_state():
-    """C: the `u.uhs != SATIATED` early-return (the canchoke gate) --
-    a NOT_HUNGRY hero at 2000 is merely satiated, not choking."""
+    """C: two gates.  lesshungry only calls choke() when the meal began
+    SATIATED (`victual.canchoke`, eat.c 3082/3302), and choke() itself
+    returns early on `u.uhs != SATIATED` (eat.c 248-250) -- a
+    NOT_HUNGRY hero at 2000 is merely satiated, not choking."""
     w = make_world()
     set_hunger(w, 1950, uhs=NOT_HUNGRY)
     ev = lesshungry(w, "player", 50, SeqRng())
@@ -623,6 +717,10 @@ def test_morehungry_drops_the_gauge():
 
 
 def test_eat_food_not_carried():
+    """The command names the item, like ReadCommand, so a missing id is
+    simply refused.  (C has no such message: doeat -> floorfood() either
+    offers the floor and pack items through getobj or says "You don't
+    have anything to eat.", so the wording here is the port's.)"""
     w = make_world()
     ev = eat_food(w, "player", "nope", SeqRng())
     assert texts(ev) == ["You don't have such food."]
@@ -655,9 +753,12 @@ def test_eat_nonfood_refused():
 
 
 def test_eat_worn_item_refused():
-    """C: the worn-food refusal (owornmask & (W_ARMOR | W_TOOL |
-    W_AMUL)); rings are let through in C (the demo has no edible
-    rings, so any mask on a food is the refusal)."""
+    """C: the worn-food refusal, `(otmp->owornmask & (W_ARMOR | W_TOOL |
+    W_AMUL | W_SADDLE)) != 0` -> "You can't eat something you're
+    wearing." (eat.c 2872-2876).  C checks is_edible() FIRST, so only an
+    edible worn thing gets this line; rings (W_RING) are deliberately
+    let through -- pyhack has no saddles, so W_SADDLE is the one bit the
+    port drops."""
     w = make_world()
     ap = make_food(O.APPLE, owornmask=W_TOOL)
     add_food(w, ap)
@@ -668,8 +769,14 @@ def test_eat_worn_item_refused():
 
 
 def test_eat_apple_delicious():
-    """C: the give_feedback default -- the whole item, full nutrition
-    (50), one turn (the one-turn meal, PLAN-HUNGER.md decision 5)."""
+    """C: the give_feedback default (eat.c 2209-2217) -- the whole item,
+    full nutrition (apple 50, oc_delay 1), one turn (the one-turn meal,
+    PLAN-HUNGER.md decision 5).
+
+    Note that the UNIX build of C never reaches give_feedback for a
+    plain apple or pear: `#ifdef UNIX` prints the "Core dumped." easter
+    egg first (eat.c 2192-2207).  The port keeps the rule-relevant
+    give_feedback line instead."""
     w = make_world()
     ap = add_food(w, make_food(O.APPLE))
     ev = eat_food(w, "player", ap.id, SeqRng())
@@ -681,7 +788,16 @@ def test_eat_apple_delicious():
 
 
 def test_eat_cursed_food_terrible():
-    """C: the cursed half of give_feedback."""
+    """C: the cursed half of give_feedback ("This %s is terrible!").
+
+    Doeat never lets a cursed food get there, though: `otmp->cursed ||`
+    is the first half of the rotten-food test (eat.c 3032-3041), so a
+    cursed apple is eaten as ROTTEN food -- "Blecch!  Rotten food!",
+    three reaction rolls (rn2(4) dizziness / rn2(4) blindness / rn2(3)
+    unconsciousness), oeaten halved by consume_oeaten, and no meal
+    starts that turn.  Only a cursed FORTUNE_COOKIE skips the rotten
+    path and reaches this line.  pyhack does not model rotten food, so
+    it takes give_feedback directly, at the full nutrition."""
     w = make_world()
     ap = add_food(w, make_food(O.APPLE, cursed=True))
     ev = eat_food(w, "player", ap.id, SeqRng())
@@ -712,11 +828,17 @@ def test_eat_bland_rations():
 
 
 def test_eat_food_ration_tiers():
-    """C: the FOOD_RATION cases of fprefx (nutrition 800): the
-    <=200 / <700 / else split, on the pre-meal gauge.  The meal is
-    the C occupation: the first bite is 160 on the command turn, the
-    rest one per round -- the fullwarning line (>= 1500) is crossed
-    only by the LAST bite of the 800-start meal."""
+    """C: the FOOD_RATION cases of fprefx (nutrition 800, eat.c
+    2124-2135): the <= 200 / < 700 / else split, on the pre-meal
+    gauge.  The meal is the C occupation: reqtime = oc_delay 5,
+    nmod = -800/5, so the first bite is 160 on the command turn and
+    the rest one per round -- the fullwarning line (>= 1500) is
+    crossed only by the LAST bite of the 800-start meal.
+
+    C spends one more round than this test does: eatfood()'s last bite
+    (`usedtime <= reqtime`) only returns "still busy", and the
+    "You finish eating ..." line comes on the round after
+    (eat.c 538-545).  The port finishes on the final bite."""
     from core.occupation import run_occupation
 
     w = make_world()
@@ -751,10 +873,13 @@ def test_eat_food_ration_tiers():
 
 
 def test_eat_tripe_ration():
-    """C: the human (non-carnivorous, humanoid) branch of fprefx; the
-    tripe ration (delay 2, nutrition 200) is the first multi-bite
-    piece of the demo kit: first bite 100 on the command turn, the
-    rest runs as the occupation."""
+    """C: the human (non-carnivorous, humanoid) branch of fprefx
+    (eat.c 2142-2151) -- "Yak - dog food!", a free more_experienced(1,
+    0), and then `if (rn2(2) && !CANNIBAL_ALLOWED())` a bout of
+    vomiting.  The tripe ration (delay 2, nutrition 200) is the first
+    multi-bite piece of the demo kit: first bite 100 on the command
+    turn, the rest as the occupation.  The port draws nothing here, so
+    the vomiting roll is not modelled."""
     from core.occupation import run_occupation
 
     w = make_world()
@@ -829,6 +954,13 @@ def test_cast_too_hungry_refused():
 
 
 def test_cast_at_11_hunger_is_allowed():
+    """The gate is C's `u.uhunger <= 10` (spell.c 1271), so 11 casts.
+
+    C then CHARGES the cast: `hungr = energy * 2`, halved for a Wizard
+    with INT 15, floored at `u.uhunger - 3`, and spent through
+    morehungry() (spell.c 1321-1368) -- 11 would become 6 here.  The
+    port does not model the casting hunger yet, which is why the gauge
+    is asserted unchanged (a known gap, not a rule)."""
     w, book = _book_world()
     w.hero.uhunger = 11
     ev = cast_spell(w, "player", book.id, None, SeqRng(1))  # success
@@ -872,16 +1004,17 @@ def test_step_ticks_hunger_every_turn():
 def test_step_fainted_hero_starves_if_not_fed():
     """The faint deepens while fainted (the ticker runs under the
     gate): the CON 12 floor is -220 (the C strict <), the metabolism
-    rolls all succeed (1), the faint rolls all fail (1)."""
+    rolls succeed (a ZERO draw each round), the faint rolls fail (1)."""
     w = make_world()
     set_hunger(w, -219, uhs=FAINTED, fainted=100)
-    # metabolism (1: decrement) + the faint roll (1: fail); -220 is
-    # not < -220
-    ev = step(w, MoveCommand(1, 0), SeqRng(1, 1))
+    # metabolism (rn2(10) = 0: decrement) + the faint roll (1: fail);
+    # -220 is not < -220, so the hero survives this round
+    ev = step(w, MoveCommand(1, 0), SeqRng(0, 1))
     assert w.hero.alive
     assert w.hero.uhunger == -220
     assert texts(ev) == []
-    ev = step(w, MoveCommand(1, 0), SeqRng(1, 1))
+    # one point deeper: -221 < -220, the starvation elif fires
+    ev = step(w, MoveCommand(1, 0), SeqRng(0, 1))
     assert texts(ev) == ["You die from starvation.", "💀 You are dead!"]
     assert not w.hero.alive
     assert w.hero.uhs == STARVED
@@ -893,13 +1026,17 @@ def test_step_fainted_hero_starves_if_not_fed():
 
 
 def test_choke_direct_survive_and_die():
-    """C choke() with the food: the gate, the 1/20 survive roll
-    (morehungry(1000) -- the meal's own nutrition is not part of
-    choke()), the death."""
+    """C choke() with the food (eat.c 245-288): the `u.uhs != SATIATED`
+    gate, the 1/20 survive roll (`!rn2(20)`, a ZERO draw) which calls
+    morehungry(1000) -- the meal's own nutrition is not part of
+    choke() -- and the death otherwise, whose killer is the food's
+    killer_xname ("Choked on <the apple>") and whose message is
+    "You choke over your food." (foodword() is the flat class word for
+    every FOOD_CLASS item)."""
     w = make_world()
     set_hunger(w, 1950, uhs=SATIATED)
     ap = make_food(O.APPLE)
-    ev = choke(w, "player", ap, SeqRng(1))
+    ev = choke(w, "player", ap, SeqRng(0))
     assert texts(ev) == ["You stuff yourself and then vomit voluminously."]
     assert w.hero.uhunger == 950  # 1950 - 1000
     assert w.hero.uhs == NOT_HUNGRY

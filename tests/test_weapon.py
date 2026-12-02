@@ -182,7 +182,12 @@ def test_strike_mode_and_material_predicates():
 def test_throwing_weapon():
     """dothrow.c 1429-1438: hand missiles, spears, the piercing
     non-sword blades and the two special cases -- and NOT ammo (that is
-    the launcher's business) and not a sword."""
+    the launcher's business) and not a sword.
+
+    is_missile()'s skill window is -P_BOOMERANG..-P_DART (obj.h 245-248),
+    which does not overlap the ammo window -P_CROSSBOW..-P_BOW, so a
+    thrown arrow is not a "throwing weapon" even though it is a missile
+    in the plain-English sense."""
     # is_missile: dart, shuriken, boomerang
     assert throwing_weapon(obj("DART")) and throwing_weapon(obj("SHURIKEN"))
     assert throwing_weapon(obj("BOOMERANG"))
@@ -199,7 +204,9 @@ def test_throwing_weapon():
     # a sword is excluded (is_blade but also is_sword)
     assert not throwing_weapon(obj("LONG_SWORD"))
     assert not throwing_weapon(obj("SHORT_SWORD"))
-    # a non-piercing blade: the scalpel is a dagger skill but SLASH
+    # a non-piercing blade: the scalpel has KNIFE skill (like the knife,
+    # which passes) but oc_dir == SLASH, so the PIERCE test rejects it
+    # (this is exactly what dothrow.c's "excludes scalpel" comment means)
     assert not throwing_weapon(obj("SCALPEL"))
     # a blunt non-special weapon and a non-weapon
     assert not throwing_weapon(obj("MACE"))
@@ -231,21 +238,34 @@ def test_hitval_kebab_spears():
 
 
 def test_hitval_trident_vs_swimmers():
+    # PORT MODEL: C tests is_pool(mon->mx, mon->my) (weapon.c 172); the
+    # port takes the answer as a flag instead of reading the map.
     assert hitval(obj("TRIDENT"), garter_snake, in_pool=True) == 4
     assert hitval(obj("TRIDENT"), garter_snake) == 2  # S_SNAKE out of water
     assert hitval(obj("TRIDENT"), goblin) == 0
 
 
 def test_hitval_pick_vs_wallwalkers():
+    # C: is_pick(otmp) && passes_walls(ptr) && thick_skinned(ptr), i.e.
+    # BOTH flags (weapon.c 178-180, "xorns and earth elementals"; a real
+    # xorn carries M1_WALLWALK|M1_THICK_HIDE).  The fixture is synthetic
+    # -- a ghost wearing M1_THICK_HIDE -- so the test pins the two-flag
+    # predicate rather than one species.
     pm = replace(MONS[PM_GHOST], mflags1=MONS[PM_GHOST].mflags1 | M1_THICK_HIDE)
-    # 4 = WHACK in the weptool's oc_hitbon slot (5.0) + 2 pick bonus
+    # 4 = WHACK in the weptool's oc_hitbon slot (5.0 WEPTOOL passes the
+    # strike mode to BOTH oc_dir and the OBJECT oc1 argument, objects.h
+    # 892-897) + 2 pick bonus
     assert hitval(obj("PICK_AXE"), pm) == 4 + 2
 
 
 def test_weptool_hitbon_is_strike_mode_in_5_0():
-    # 5.0 WEPTOOL puts the strike mode in the oc_hitbon slot
+    # 5.0 WEPTOOL feeds its 11th argument (the strike mode) to BITS()'s
+    # `dir` AND to OBJECT()'s `oc1`, so for a weptool oc_hitbon is WHACK/
+    # PIERCE/SLASH rather than a real "to hit" number (objects.h 892-897)
+    # -- which is why hitval() hands a unicorn horn a +1 (weapon.c 159).
     assert OBJECTS[int(O.PICK_AXE)].oc1 == WHACK
     assert OBJECTS[int(O.UNICORN_HORN)].oc1 == PIERCE
+    # 0 spe + 1 oc_hitbon (PIERCE); no monster-type bonus applies
     assert hitval(obj("UNICORN_HORN"), goblin) == 1
 
 
@@ -278,9 +298,20 @@ def test_dmgval_extra_damage_tables():
 
 
 def test_dmgval_thick_skinned_nullifies_flimsy_weapons():
-    # towel (CLOTH <= LEATHER): 0 base damage, no dice at all
+    """weapon.c 304-306 zeroes the damage of an object whose
+    `oc_material <= LEATHER` against a thick-skinned monster.  Every real
+    weapon is IRON/WOOD/BONE/METAL/SILVER (> LEATHER), so the clause's
+    live case is the spitted missile rather than a wielded weapon:
+    ACID_VENOM is LIQUID with a 6/6 damage row (objects.h 1640-1643) and
+    is nullified by stone golems and friends.  It IS a no-op for the
+    towel below, whose own damage row is 0/0.  What this test really pins
+    is: a wielded towel draws no dice at all (it is not a weptool, so
+    `spe` is not even added) and a metal weapon keeps its full table
+    damage."""
+    # towel (CLOTH, oc_wsdam == oc_wldam == 0): 0, no dice at all
     assert dmgval(obj("TOWEL", spe=7), stone_golem, ScriptedRng()) == 0
-    # dagger (IRON > LEATHER) is not nullified
+    # dagger (IRON > LEATHER) is not nullified; stone golem is MZ_LARGE,
+    # so the die is the dagger's oc_wldam 3 (preset 5 -> 1 + 5%3 == 3)
     assert dmgval(obj("DAGGER"), stone_golem, ScriptedRng(5)) == 3
 
 
@@ -297,10 +328,14 @@ def test_dmgval_additive_bonuses_keep_rng_order():
         dmgval(obj("SILVER_DAGGER", blessed=True), vampire, ScriptedRng(1, 3, 9))
         == 2 + 4 + 10
     )
-    # axe vs a wooden creature: rnd(6) base + rnd(4) axe
+    # axe vs a wooden creature: the target is MZ_LARGE, so the base die
+    # is oc_wldam (rnd(4) for the axe), then the rnd(4) wooden bonus.
+    # C's is_wooden() is a pointer compare against &mons[PM_WOOD_GOLEM]
+    # (mondata.h 68), so the port's equivalent is the pmidx.
     wood_golem = replace(MONS[PM_STONE_GOLEM], pmidx=PM_NAMES.index("wood golem"))
     assert hates_silver(wood_golem) is False
-    assert dmgval(obj("AXE"), wood_golem, ScriptedRng(3, 9)) == 4 + 2
+    # 5 -> rnd(4) == 2 (rnd(6) would have been 6) + 9 -> rnd(4) == 2
+    assert dmgval(obj("AXE"), wood_golem, ScriptedRng(5, 9)) == 2 + 2
     # goblin hates nothing: no bonus rolls, no dice after the base
     assert dmgval(obj("SILVER_DAGGER", blessed=True), goblin, ScriptedRng(3)) == 4
 
@@ -383,15 +418,19 @@ def test_skill_init_role_flow():
     assert s.advance[Skill.P_BOW] == 0
     # high-potential hands (max > expert) start basic
     assert s.skill[Skill.P_BARE_HANDED_COMBAT] == P_BASIC
-    # the P_NONE slot is unrestrictable (C calls unrestrict_weapon_skill
-    # with P_NONE via the special-spell default)
+    # P_NONE is slot 0 in 5.0 (skills.h 15) -- a real, always-restricted
+    # slot -- so C's unrestrict_weapon_skill(P_NONE) (weapon.c 1807 with
+    # spell_skilltype()'s P_NONE answer) makes it an ordinary unskilled
+    # skill.  With role="" the port passes P_NONE there on purpose.
     assert s.skill[Skill.P_NONE] == P_UNSKILLED
 
 
 def test_skill_init_role_magic():
     s = Skills()
-    # the wizard table must cover both spell skills (the role branch
-    # sets both to P_BASIC, C: the WIZARD_SKILLS rows)
+    # the wizard fixture must cover both spell skills: skill_init's
+    # Role_if(PM_WIZARD) branch sets BOTH to P_BASIC (weapon.c 1768-1771),
+    # before the role table (Skill_W, u_init.c 548-572, which lists both
+    # at expert/skilled) can only raise the maximums
     skill_init(
         s,
         (
@@ -411,6 +450,15 @@ def test_skill_init_role_magic():
 
 
 def test_use_skill_threshold_message():
+    """practice_needed_to_advance(l) == l*l*20 (skills.h 106), so
+    unskilled (1) needs 20 and basic (2) needs 80.  use_skill() itself
+    only adds practice; the message comes from give_may_advance_msg()
+    and is emitted on the call that first makes can_advance() true
+    (weapon.c 1428-1433) -- "weapon " because the skill is a weapon one
+    (weapon.c 78-82).  NB: can_advance() also wants a free slot, so
+    these assertions lean on the port starting the hero with one; C
+    starts at 0 and hands out `newlevel - oldlevel` slots per level-up
+    (attrib.c 1068-1070)."""
     s = Skills()
     skill_init(s, (DefSkill(Skill.P_DAGGER, P_EXPERT),))
     assert s.skill[Skill.P_DAGGER] == P_UNSKILLED
@@ -437,6 +485,8 @@ def test_slots_and_advance_cost():
     s = Skills()
     skill_init(s, (DefSkill(Skill.P_DAGGER, P_EXPERT),), held=(int(O.DAGGER),))
     assert s.skill[Skill.P_DAGGER] == P_BASIC
+    # the 1 is the port's starting credit; skill_init() in C never touches
+    # u.weapon_slots (it is 0 in a fresh game, +1 per level-up)
     assert s.weapon_slots == 1
     use_skill(s, Skill.P_DAGGER, 80)
     assert not can_advance(s, Skill.P_DAGGER)  # practiced, but 2 slots needed
@@ -454,6 +504,8 @@ def test_slots_and_advance_cost():
     assert can_advance(s, Skill.P_DAGGER)
     advance_skill(s, Skill.P_DAGGER)
     assert s.skill[Skill.P_DAGGER] == P_EXPERT
+    # skilled->expert costs slots_required(P_SKILLED) == 3 (weapon.c
+    # 1141-1142 returns the CURRENT level for a weapon skill)
     assert s.weapon_slots == 0
 
 
@@ -490,7 +542,12 @@ def test_drain_weapon_skill():
     assert s.skill[Skill.P_BOW] == P_BASIC and s.skill[Skill.P_DAGGER] == P_SKILLED
     assert msgs == ["You forget some of your training in bow."]
     assert s.skill_record == [Skill.P_DAGGER] and s.skills_advanced == 1
+    # weapon.c 1500 refunds at the NEW level: slots_required(basic) == 2,
+    # and the two advances above had emptied the 4 credits.
+    assert s.weapon_slots == 2
     # practice is rolled back into the new level's range: 20 + rn2(60)
+    # (weapon.c 1502-1505: prevadv + rn2(curradv - prevadv), the two being
+    # practice_needed_to_advance(basic) == 80 and (unskilled) == 20)
     assert s.advance[Skill.P_BOW] == 20 + 30
 
 

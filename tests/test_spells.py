@@ -1,4 +1,58 @@
-"""Tests for the spell system."""
+"""Tests for the spell system (core.spells.cast_spell).
+
+C ground truth, in call order:
+
+  docast (spell.c 818-829) picks a *memorised* spell out of
+  svs.spl_book[] and calls spelleffects(spell_otyp, FALSE, FALSE)
+  (1384-1603).
+
+  spelleffects_check (1219-1380) is the gatekeeper:
+
+    * `*energy = SPELL_LEV_PW(spellev(spell))` == 5 * the spellbook's
+      oc_level (spell.h 36; the SPELL() macro stores `level` in oc_level,
+      objects.h 1277-1281), so the ladder really is 5/10/15/20/30/35 Pw
+      for a level 1/2/3/4/6/7 spell;
+    * "too hungry to cast that spell" (u.uhunger <= 10), "lack the
+      strength", check_capacity, the amulet of Yendor's drain, and then
+      "You don't have enough energy to cast that spell[ yet| anymore]."
+      (1305-1319) -- a refusal that spends no turn (res = ECMD_OK);
+    * percent_success(spell) (2173-2283) and "You fail to cast the spell
+      correctly.", which costs HALF the energy (1371-1378).
+
+  Only the energy gate is exercised here: the port's success chance is a
+  single hundred-sided draw (the presets in this file read 86 - 4 *
+  spell level: 82 / 78 / 74 / 62 / 58 for level 1 / 2 / 3 / 6 / 7),
+  while C's percent_success is a role + casting-stat + level + armour +
+  spell-skill formula.
+
+  spelleffects then pays for the spell (`u.uen -= energy`, 1397), builds
+  a throw-away `pseudo` spellbook object with quan = 20 "... so useup
+  cannot get it" (1401-1403) and dispatches on the row's oc_dir:
+
+    * RAY, for the five contiguous rows SPE_MAGIC_MISSILE ..
+      SPE_FINGER_OF_DEATH (magic missile, fireball, cone of cold, sleep,
+      finger of death -- "must be in this order; see buzz()", objects.h
+      1296-1307) -> weffects -> ubuzz -> dobuzz (zap.c 4793-5051) with
+      nd = u.ulevel/2 + 1 (3475-3476).  dobuzz walks the line and, per
+      square, rolls zap_hit() to hit (rn2(20), 4718-4734) and zhitm()
+      (4251-4412) for the damage;
+    * IMMEDIATE (fire bolt, polymorph, cancellation, teleport away,
+      healing, ...) -> weffects -> bhit(rn1(8,6), ZAPPED_WAND, bhitm)
+      (3462), the SAME walker a thrown missile uses: it stops on the
+      first monster it affects and one square in front of a wall
+      (4008-4093).
+
+Which ported spell is which matters when reading the tests below.  In C
+only magic missile, fireball, cone of cold, sleep and finger of death are
+RAY spells; polymorph, cancellation, teleport away and healing are
+IMMEDIATE (objects.h 1293-1408).  The port gives every spell the bhit()
+shape -- one line, stop at the first monster, stop at the wall -- which
+matches C for the IMMEDIATE rows and simplifies the RAY ones.
+
+The flat numbers pinned here (1d6 for a level-1 caster, a 25-turn sleep,
+a +12 heal, the book-as-battery API) are the PORT's; each one is flagged
+at the test that pins it, with C's dice spelled out beside it.
+"""
 
 from core import Direction
 from core.spells import cast_spell
@@ -8,6 +62,13 @@ from conftest import SeqRng, make_monster, make_world
 
 
 def world_with_book(spell_type, monsters=(), uen=10):
+    """A hero holding one spellbook, with `uen` Pw (and uenmax == uen).
+
+    The port's cast_spell() is handed the BOOK and reads Item.spe as its
+    charge counter -- see test_port_book_charge_model_consumes_the_book.
+    C's docast() has neither: it casts out of the memorised spell list
+    and never consults the book (spell.c 818-829).
+    """
     w = make_world(monsters=monsters)
     w.hero.uen = w.hero.uenmax = uen
     book = Item(
@@ -23,9 +84,24 @@ def world_with_book(spell_type, monsters=(), uen=10):
     return w
 
 
-def test_beam_hits_first_monster_only():
-    """NetHack beams stop at the first hit monster; the monster behind
-    is untouched (the old spell.py beam hit everything in range)."""
+def test_port_beam_stops_at_the_first_monster():
+    """PORT model: this beam stops on the first monster it meets, so the
+    orc behind the goblin keeps every hit point.
+
+    C's dobuzz() (zap.c 4878-4970) does NOT stop -- a hit only costs the
+    beam two squares of its range (`range -= 2`, 4965) and the loop walks
+    on, so one magic missile hits every monster in the line until the
+    range (rn1(7,7) = 7..13, 4837) runs out.  A whole corridor of
+    monsters dies to one wand of death for exactly that reason.  The one
+    spell that DOES break at the first monster is the fireball, because
+    it explodes there (4879-4880, then `explode(sx, sy, type, d(12,6),
+    0, EXPL_FIERY)`, 5041).
+
+    Damage: weffects hands ubuzz nd = u.ulevel/2 + 1 dice (zap.c
+    3475-3476), so a level-1 caster's magic missile is 1d6 + the
+    spell_damage_bonus, and the bonus is 0 for Int 15 below level 5
+    (3506-3507).  8 - 5 = 3.
+    """
     w = world_with_book(
         SpellType.MAGIC_MISSILE,
         monsters=[
@@ -33,60 +109,138 @@ def test_beam_hits_first_monster_only():
             make_monster(kind="orc", pos=(9, 4)),
         ],
     )
-    # draws: the failure check (2 <= 78), the beam range (3), the damage
-    # (1d6 = 5: the level-1 caster's spell power is ulevel/2 + 1 = 1 die)
+    # The port's three draws: the failure check (2 <= 78, this being a
+    # level-2 spell), the beam range (3) and the damage die (5).  C rolls
+    # in another order -- the range first (rn1(7,7)), then a zap_hit
+    # rn2(20) for each monster, then d(nd,6).
     cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 3, 5))
     assert w.actors["goblin_0"].hp == 3
     assert w.actors["orc_0"].hp == 15
 
 
-def test_wall_stops_beam():
+def test_port_beam_stops_at_stone():
+    """PORT model: stone stops the bolt, so the goblin two squares beyond
+    it is untouched.
+
+    C stops nothing there: `levl[sx][sy].typ == STONE` is tested before
+    the monster lookup and jumps to make_bounce (zap.c 4848-4849), which
+    spends one more point of range and calls bounce_dir (4677-4715).  A
+    bolt with a zero delta on either axis -- any straight N/S/E/W zap --
+    simply reverses with NO draw (`!*ddx || !*ddy`, 4682) and flies back
+    at the caster, where `u_at(sx, sy) && range >= 0` lets it hit the
+    hero himself (4971-5006).  A diagonal bolt reverses only 1 time in
+    `bchance` (10 for stone or off-map, 20 for a mines wall, else 75,
+    5017-5019).  So C draws nothing here and the monster behind the wall
+    survives either way, which is what this assertion pins.
+    """
     w = world_with_book(SpellType.MAGIC_MISSILE, monsters=[make_monster(pos=(10, 4))])
-    # wall at (x=8, y=4): replace the tile and refresh the sight rows
+    # a STONE tile at (x=8, y=4), the hero's east line: replace the tile
+    # and refresh the sight rows
     set_tile(w, (8, 4), Tile(typ=TerrainType.STONE))
-    # draws: the failure check (2 <= 78), the beam range (3) -- the beam
-    # stops at the wall before reaching the monster
+    # draws: the failure check (2 <= 78) and the range (3) -- the port
+    # stops the bolt on the stone before it reaches the monster
     cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 3))
     assert w.actors["goblin_0"].hp == 8
 
 
 def test_sleep_spell():
-    # SLEEP is level 3 -> cost 15 Pw
+    """SLEEP is a level-3 spellbook (objects.h 1304-1305) -> 15 Pw, which
+    is exactly what this hero has: the refusal test is `*energy >
+    u.uen` (spell.c 1305), so "equal" is already enough.
+
+    The pinned 25 is the PORT's flat duration.  C's ZT_SLEEP arm is
+        sleep_monst(mon, d(nd, 25),
+                    type == ZT_WAND(ZT_SLEEP) ? WAND_CLASS : '\\0');
+    (zap.c 4306-4312) -- one d(1,25) = 1..25 roll at level 1, so 25 is the
+    die's maximum, not its value.  sleep_monst (mhitm.c 1222-1246) checks
+    resists_sleep()/defended(AD_SLEE) first, ADDS the amount to mfrozen (a
+    *frozen* counter, not msleeping), caps it at 127 and returns 0 for a
+    resistant monster; dobuzz then skips the wakeup for ZT_SLEEP
+    (4961-4962).
+    """
     w = world_with_book(SpellType.SLEEP, monsters=[make_monster(pos=(8, 4))], uen=15)
-    # draws: the failure check (2 <= 74), the beam range (3) -- the sleep
-    # ray itself draws nothing (the flat 25 turns)
+    # draws: the failure check (2 <= 74) and the range (3) -- the port's
+    # sleep duration itself draws nothing
     cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 3))
     assert w.actors["goblin_0"].sleeping == 25
 
 
 def test_healing_spell():
+    """SPE_HEALING is a level-1 IMMEDIATE spellbook (objects.h 1313-1315)
+    -> 5 Pw.
+
+    C heals whatever the bolt reaches, not the caster: spelleffects asks
+    for a direction even for an IMMEDIATE row and hands the pseudo object
+    to weffects (1479-1512), whose bhitm heals the monster it hits.  Only
+    the self direction (`.` -> u.dx = u.dy = u.dz = 0) reaches
+    zapyourself's arm
+        healup(d(6, 4), 0, FALSE,
+               obj->blessed || otyp == SPE_EXTRA_HEALING)
+    (zap.c 2922-2927): 6d4 = 6..24 hp with nxtra 0, so healup's overflow
+    arm (potion.c 1428-1441) can only clamp hp at the unchanged maximum.
+    Note this is d(6,4), NOT the potion's 8 + d(4 + 2*bcsign, 4).
+
+    The port heals the caster for a flat 12 -- a legal 6d4 roll -- and
+    draws no dice: 10 + 12 = 22, still under the 25 maximum.
+    """
     w = world_with_book(SpellType.HEALING)
     w.hero.hp = 10
     w.hero.uen = 20
-    # draw: only the failure check (2 <= 82) -- the flat healing draws
-    # nothing
+    # draw: only the failure check (2 <= 82, the port's chance for a
+    # level-1 spell)
     cast_spell(w, "player", "book_0", Direction.E, SeqRng(2))
     assert w.hero.hp == 22
 
 
 def test_death_spell_ignored_by_undead():
-    # DEATH (finger of death) is level 7 -> cost 35 Pw
+    """FINGER OF DEATH is a level-7 spellbook (objects.h 1306-1307) -> 35 Pw.
+
+    C's ZT_DEATH arm kills a living target outright -- `tmp = mon->mhp +
+    1`, no saving throw (zap.c 4328, 4354) -- unless
+        nonliving(mon->data) || is_demon(mon->data)
+        || is_vampshifter(mon) || resists_magm(mon)
+    (4322-4323), in which case all that happens is the shield-effect
+    flash.  nonliving() is `is_undead || PM_MANES || is_golem ||
+    S_VORTEX` (mondata.h 218-220), so being undead is the first of FIVE
+    ways to shrug the ray off; the port models that one
+    (Monster.is_undead).
+
+    Two neighbouring arms are worth knowing: a Rider is not in that list
+    at all (death "disintegrates" and reintegrates it, dobuzz 4901-4915)
+    and Death itself is HEALED by the ray (zhitm 4315-4321).
+    """
     w = world_with_book(
         SpellType.DEATH, monsters=[make_monster(is_undead=True, pos=(8, 4))], uen=35
     )
-    # draws: the failure check (2 <= 58), the beam range (3) -- the
-    # resistance check comes before the damage roll, so a resisted zap
-    # draws no dice
+    # draws: the failure check (2 <= 58) and the range (3) -- no damage
+    # dice, exactly as in C, where a resisted zhitm rolls none (it does
+    # roll the per-monster zap_hit rn2(20) first, which the port omits)
     cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 3))
     assert w.actors["goblin_0"].hp == 8
 
 
-def test_book_consumed_after_last_charge():
+def test_port_book_charge_model_consumes_the_book():
+    """PORT ONLY: the port's cast_spell() spends one charge of the book it
+    is handed (Item.spe) and deletes the book with the last charge.
+
+    C has no such rule.  Casting never touches a spellbook: docast()
+    casts from the memorised list, and spelleffects() makes a throw-away
+    `pseudo` object with quan = 20 precisely so `useup` cannot consume it
+    (spell.c 1401-1403).  What C destroys is the book the hero READS
+    (study_book, 468-641): a cursed or too-hard book can crumble -- "The
+    spellbook crumbles to dust!", `gone || !rn2(3)`, 605-619 -- and
+    re-reading a known spell more than MAX_SPELL_STUDY == 3 times fades
+    it to blank paper beside "This spellbook is too faint to be read any
+    more." (400-411, spell.h 12).  The counter C keeps is
+    obj->spestudied, an overload of usecount (obj.h 169) -- it is not
+    obj->spe.
+    """
     w = world_with_book(SpellType.MAGIC_MISSILE, monsters=[make_monster(pos=(8, 4))])
-    # draws: the failure check (2 <= 78), the beam range (3), the damage
+    # draws: the failure check (2 <= 78), the range (3), the damage
     # (1d6 = 5)
     cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 3, 5))
     assert w.items == {}
+    assert w.hero.inventory == []  # C: useup -> useupall -> freeinv + obfree
 
 
 # ------------------------------------------------------------
@@ -95,28 +249,55 @@ def test_book_consumed_after_last_charge():
 
 
 def test_cast_spell_drains_energy():
-    """Casting a spell drains the appropriate Pw from the caster."""
-    # MAGIC_MISSILE is level 2 -> cost 10
+    """The price is SPELL_LEV_PW(spellev) = 5 * oc_level (spell.h 36,
+    objects.h 1277-1281), and spelleffects pays it only once the check
+    has passed (`u.uen -= energy`, spell.c 1397).  Magic missile is
+    level 2 -> 10 Pw: 15 - 10 = 5.
+
+    The port stops at the Pw bookkeeping.  C also spends `*energy * 2`
+    hunger on a successful cast (1321-1368) and exercises wisdom (1399).
+    """
     w = world_with_book(SpellType.MAGIC_MISSILE, uen=15)
-    # draws: the failure check (2 <= 78), the beam range (3) -- no monster
-    # in the line, the beam goes astray and draws no dice
+    # draws: the failure check (2 <= 78) and the range (3) -- no monster
+    # in the line.  C's bolt would not simply die out here: the east edge
+    # fails isok() and bounces back off it (zap.c 4848, 5017-5020) and
+    # can then hit the caster himself.
     cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 3))
     assert w.hero.uen == 5  # 15 - 10 = 5
 
 
 def test_cast_high_level_spell_drains_more():
-    """Higher level spells cost more Pw."""
-    # POLYMORPH is level 6 -> cost 30
+    """Higher level spells cost more Pw: POLYMORPH is a level-6 spellbook
+    (objects.h 1388-1390), so 5 * 6 = 30 and 35 - 30 = 5.
+
+    C's SPE_POLYMORPH is IMMEDIATE, so its bolt is the bhit() one
+    (weffects 3462: range rn1(8,6) = 8..13) that stops on the first
+    monster it affects -- the shape the port's line walker also has.
+    """
     w = world_with_book(SpellType.POLYMORPH, uen=35)
-    # draws: the failure check (2 <= 62), the beam range (3) -- no monster
-    # in the line, the beam goes astray
+    # draws: the failure check (2 <= 62) and the range (3) -- no monster
+    # in the line
     cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 3))
     assert w.hero.uen == 5  # 35 - 30 = 5
 
 
 def test_cast_fails_without_enough_energy():
-    """Casting fails with a message if the caster lacks Pw."""
-    # FIREBALL is level 4 -> cost 20
+    """FIREBALL is a level-4 spellbook (objects.h 1300-1301) -> 20 Pw, so
+    a hero holding 19 is refused by
+        if (*energy > u.uen) {
+            You("don't have enough energy to cast that spell%s.", ...);
+            return TRUE;
+        }
+    (spell.c 1305-1319).  res stays ECMD_OK, so the refusal spends no
+    turn, and `u.uen -= energy` (1397) is never reached: "energy
+    unchanged" is a C rule, not a port choice.
+
+    The %s is C's suffix -- "" while u.uen < u.uenmax, " yet" when the
+    spell was never affordable (*energy > u.uenpeak), " anymore" when it
+    once was (1315-1318).  Here uen == uenmax, so C prints a suffix ("
+    yet" for a hero whose peak is 19); the assertion pins the stem both
+    spellings share.
+    """
     w = world_with_book(SpellType.FIREBALL, uen=19)  # not enough
     ev = cast_spell(w, "player", "book_0", Direction.E, SeqRng())
     assert len(ev) == 1
@@ -125,7 +306,10 @@ def test_cast_fails_without_enough_energy():
 
 
 def test_cast_fails_when_energy_at_zero():
-    """A caster with zero energy cannot cast spells."""
+    """Zero Pw cannot pay any price -- the cheapest spellbooks (level 1:
+    light, detect monsters, healing, knock, force bolt, objects.h
+    1308-1321) still cost 5 -- so even magic missile (10) is refused by
+    the same `*energy > u.uen` gate, and no turn passes."""
     w = world_with_book(SpellType.MAGIC_MISSILE, uen=0)
     ev = cast_spell(w, "player", "book_0", Direction.E, SeqRng())
     assert len(ev) == 1

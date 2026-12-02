@@ -72,10 +72,12 @@ _DIRS = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
 
 
 def _reachable(map_: Map, start: Tuple[int, int]) -> Set[Tuple[int, int]]:
-    """Flood over the squares the hero can walk to, diagonals included
-    (NetHack heroes move in eight directions, and both the room-based
-    and the cavern generator do connect floor diagonally -- the C
-    flood_fill_rm() recurses through diagonals too)."""
+    """Flood over the squares the hero can walk to, diagonals included.
+
+    NetHack heroes move in eight directions, and C's flood_fill_rm()
+    (mkmap.c 152-242) reaches diagonal neighbours too: it walks the row
+    above/below and, wherever the column straight up/down does not
+    match, recurses into ``i - 1`` / ``i + 1``."""
     seen = {start}
     frontier = [start]
     while frontier:
@@ -96,6 +98,9 @@ def _reachable(map_: Map, start: Tuple[int, int]) -> Set[Tuple[int, int]]:
 
 
 def test_blank_map_is_all_stone():
+    """C: clear_level_structures() (mklev.c 849-927) memsets every levl
+    square with ``zerorm``, whose ``typ`` is 0 -- STONE (rm.h 56) -- and
+    empties the room / door bookkeeping before the generator runs."""
     m = blank_map(10, 6)
     assert m.width == 10 and m.height == 6
     assert all(t.typ == TerrainType.STONE for row in m.tiles for t in row)
@@ -136,6 +141,12 @@ def test_add_room_special_only_records_geometry():
 
 
 def test_topologize_stamps_roomno_and_edges():
+    """topologize (mklev.c 1599-1660): the interior loop stamps
+    `roomno` on lx..hx / ly..hy first, then the two edge loops (the
+    lowy-1 / hiy+1 rows over lowx-1..hix+1, and the lowx-1 / hix+1
+    columns over ly..hy) set `edge` and either claim the square or turn
+    an already-claimed one into SHARED.  C runs it from
+    level_finalize_topology(), i.e. after every room has been filled."""
     m = blank_map(W, H)
     room = add_room(m, 5, 4, 10, 8, False, RoomType.OROOM, False)
     topologize(m, room)
@@ -163,6 +174,11 @@ def test_topologize_marks_a_shared_boundary():
 
 
 def test_sort_rooms_orders_left_to_right_and_renumbers():
+    """sort_rooms (mklev.c 209-228) qsorts svr.rooms by `lx` alone
+    (mkroom_cmp, 59-69) and then rewrites every stamped roomno through
+    the room's remembered `roomnoidx`, so the map follows the new array
+    order.  makecorridors() relies on that: by default it joins rooms
+    N and N+1."""
     m = blank_map(W, H)
     far = add_room(m, 20, 4, 25, 8, False, RoomType.OROOM, False)
     near = add_room(m, 4, 4, 9, 8, False, RoomType.OROOM, False)
@@ -176,12 +192,24 @@ def test_sort_rooms_orders_left_to_right_and_renumbers():
 
 
 def test_check_room_refuses_a_taken_spot():
+    """check_room (sp_lev.c 1406-1479) answers FALSE twice over for a spot
+    a room already occupies: a non-STONE square in the search band gives
+    `!rn2(3)` -> FALSE, and when the roll does not fire C shrinks the
+    candidate (lowx/hix or lowy/hiy jump past the offender) and retries
+    at `chk`, so the box is eaten away until `hix <= *lowx` returns
+    FALSE.  Either way the answer is FALSE."""
     m = blank_map(W, H)
     add_room(m, 5, 4, 10, 8, False, RoomType.OROOM, False)
     assert check_room(m, 6, 5, 4, 3, _rng()) is None
 
 
 def test_check_room_accepts_free_rock():
+    """Nothing but STONE in the search band, so check_room (sp_lev.c
+    1406-1479) returns TRUE with the box untouched.  C passes
+    (lowx, ddx, lowy, ddy, vault) and answers a boolean, rewriting the
+    two deltas in place; the port hands back the resulting
+    (lowx, lowy, ddx, ddy) as a tuple, which is why the requested 4/3
+    come back unchanged."""
     m = blank_map(W, H)
     out = check_room(m, 12, 6, 4, 3, _rng())
     assert out is not None
@@ -190,13 +218,22 @@ def test_check_room_accepts_free_rock():
 
 
 def test_dig_corridor_connects_two_points():
+    """C: dig_corridor (sp_lev.c 2549-2664).  It steps one square at a
+    time (4-adjacent, never diagonally), converting every square whose
+    typ is `btyp` to `ftyp` -- or to SCORR when maybe_sdoor(100) fires,
+    which needs depth > 2 -- and counts each conversion in *npoints.
+    The path aims at the farther axis and switches axis on
+    `!rn2(dix - diy + 1)` (and when the next square is already dug), so
+    it wanders rather than drawing a clean L."""
     m = blank_map(W, H)
+    # the `3` is the dungeon depth the caller passes down to maybe_sdoor()
     ok, npoints = dig_corridor(
         m, _rng(), 3, (3, 3), (12, 8), False, TerrainType.CORR, TerrainType.STONE
     )
     assert ok and npoints > 0
-    # the corridor is a connected run of dug squares from org to dest
-    # (C digs an L and turns whenever the two axis distances balance)
+    # the corridor is a connected (4-adjacent) run of dug squares from
+    # org to dest; npoints counts every square it converted, so it can
+    # never be smaller than the flood's set minus the untouched start.
     seen = {(3, 3)}
     frontier = [(3, 3)]
     while frontier:
@@ -232,6 +269,12 @@ def test_rect_manager_splits_a_room_out_of_the_level():
 
 @pytest.mark.parametrize("seed", [1, 2, 3, 42, 1337])
 def test_makelevel_builds_rooms_and_corridors(seed):
+    """The rooms+corridors generator only (C's alternative makemaz() /
+    makeroguerooms() branches of makelevel are out of scope here, hence
+    `is_cavernous_lev` False).  Port scope note: C's makelevel also calls
+    do_mkroom() to turn one room into a shop/zoo/temple/..., while
+    core.mkroom.do_mkroom is still a stub, which is why only OROOM and
+    VAULT rooms appear in this suite."""
     world, m = _gen(seed)
     assert m.rooms, "the generator must make rooms"
     assert m.flags.is_cavernous_lev is False
@@ -239,12 +282,16 @@ def test_makelevel_builds_rooms_and_corridors(seed):
     # the one non-ordinary room: PLAN-SPECIAL-ROOMS.md phase 5)
     for room in m.rooms:
         assert room.rtype in (RoomType.OROOM, RoomType.VAULT)
-        # the corner is ROOM floor -- or one of the furniture kinds
-        # fill_ordinary_room() places, because find_okay_roompos() draws
-        # somexyspace() over the whole room rectangle, corners included
-        # (C: rnd_loc); a wall there would be a bug, a fountain is not
+        # the corner is ROOM floor -- or whatever the room fillers put
+        # there.  Every one of them draws its square from somexyspace()
+        # -> somexy() -> somex()/somey(), i.e. rn1 over the whole room
+        # rectangle with the corners included (mkroom.c 675-766); on a
+        # fresh level that is STAIRS (generate_stairs, mklev.c 2253) or
+        # one of fill_ordinary_room's furniture kinds (mkfount / mksink
+        # / mkaltar / mkgrave).  A wall there would be a bug.
         assert m.tile_at((room.lx, room.ly)).typ in (
             TerrainType.ROOM,
+            TerrainType.STAIRS,
             TerrainType.FOUNTAIN,
             TerrainType.SINK,
             TerrainType.ALTAR,
@@ -275,8 +322,11 @@ def test_every_room_is_reachable_from_the_hero_side(seed):
     reach = _reachable(m, stairs[0])
     for room in m.rooms:
         if room.rtype == RoomType.VAULT:
-            # C: the sealed vault -- "not connected to the rest", the
-            # way in is the teleport niche (phase 5), not a corridor
+            # C: the sealed vault -- it is created *after* makecorridors
+            # (mklev.c 1319-1345), so it is "not connected to the rest";
+            # the way in is the hero's own digging/teleport, the
+            # TELEP_TRAP niche makevtele() carves 1 time in 3, or the
+            # Knox portal, never a corridor
             continue
         inside = [
             (x, y)
@@ -292,10 +342,10 @@ def test_every_room_is_reachable_from_the_hero_side(seed):
 def test_every_room_is_entered_through_a_door(seed):
     """Rooms connect through doors, not through holes in the wall.
 
-    The vault is the exception on both counts: C's vault has no door
-    at all (nothing is dug into it -- the entrance is the vtele
-    niche), so the level-wide door count is short by one when a
-    vault is present.
+    The vault is the exception on both counts: C's vault is added after
+    makecorridors() has run, so nothing is ever dug into it and its
+    doorct stays 0 (make_niches only looks at ordinary rooms), which
+    makes the level-wide door count short by one per vault.
     """
     world, m = _gen(seed)
     for room in m.rooms:
@@ -312,6 +362,15 @@ def test_every_room_is_entered_through_a_door(seed):
 
 @pytest.mark.parametrize("seed", [1, 2, 3, 42, 1337])
 def test_doors_carry_a_valid_state(seed):
+    """dosdoor (mklev.c 614-676) is the only door writer.  A DOOR gets
+    D_NODOOR 2 times in 3 (the outer `!rn2(3)` gate fails; D_ISOPEN
+    instead when the door is in a shop), and inside the remaining 1/3 it
+    is D_ISOPEN (1/5), else D_LOCKED (1/6 of what is left), else
+    D_CLOSED; a non-open, non-shop door on difficulty >= 5 may then also
+    pick up D_TRAPPED (1/25).  A rogue level forces D_NODOOR.  An SDOOR
+    is D_LOCKED (always in a shop area, else 1/5) or D_CLOSED, with the
+    same optional D_TRAPPED at 1/20 and difficulty >= 4.  D_BROKEN never
+    appears, and D_TRAPPED never stands alone."""
     world, m = _gen(seed)
     for y in range(m.height):
         for x in range(m.width):
@@ -368,6 +427,11 @@ def test_level_has_a_down_stair_and_an_up_stair():
 
 
 def test_stairs_stand_on_free_room_floor():
+    """generate_stairs (mklev.c 2253) puts both stairs through
+    somexyspace(), which only answers a free ROOM/CORR/ICE square of
+    that room, and mkstairs() then turns it into STAIRS + LA_UP/LA_DOWN
+    (2162-2201).  topologize runs later, so the stair square keeps the
+    roomno of the room it stands in."""
     world, m = _gen(42, lev=3, max_lev=5)
     for y in range(m.height):
         for x in range(m.width):
@@ -400,13 +464,21 @@ def test_the_generator_stocks_the_level():
     """fill_ordinary_room(): monsters and the demo trap kit land on the
     level (gold / chests / fountains wait for the object port).
 
-    C puts a sleeping monster in two rooms out of three and runs the
-    trap loop after that, so a *single* level can legitimately come out
-    empty -- and the demo's 40x20 grid only holds 2..6 rooms, because
-    the free-rectangle margins (XLIM 4 / YLIM 3) are NetHack's and a
+    C puts a monster in one room in three -- the gate is
+    `(u.uhave.amulet || !rn2(3)) && somexyspace(croom, &pos)` (mklev.c
+    974) -- and then runs the trap loop `while (!rn2(8 - level/6))`,
+    so a *single* level can legitimately come out empty of either -- and
+    the demo's 40x20 grid only holds 2..6 rooms, because the
+    free-rectangle margins (XLIM 4 / YLIM 3) are NetHack's and a
     NetHack-sized map makes twice as many (80x21 gives 8 rooms).  The
     check therefore spans a handful of seeds and asserts the invariants
     of whatever was placed instead of pinning one lucky level.
+
+    The monster is created with `makemon(NULL, x, y, MM_NOGRP)` -- MM_NOGRP
+    only, *no* MM_ASLEEP (the "put a sleeping monster inside" comment
+    above that line is stale), so it starts awake unless its species says
+    otherwise (leprechaun; wumpus / long worm / giant eel / demons at
+    4 in 5 while the hero has no Amulet; jabberwock / nymph at 4 in 5).
     """
     monsters = traps = 0
     for seed in range(1, 11):
@@ -416,9 +488,10 @@ def test_the_generator_stocks_the_level():
                 continue
             monsters += 1
             assert mon.lev == 2
+            # somexyspace() only answers a ROOM/CORR/ICE square that is
+            # inside croom, so the monster stands on room floor
             assert m.is_walkable(mon.pos)
             assert m.room_at(mon.pos) is not None, "C: inside a room"
-            assert mon.sleeping, "C: a placed monster sleeps (MM_ASLEEP)"
         for trap in world.traps.values():
             traps += 1
             assert trap.lev == 2
@@ -472,7 +545,12 @@ def test_mkshop_records_the_room_type_and_needfill():
     core.shk.stock_room -- tests/test_shop.py.  (The temple, the zoo
     family and the swamp are in too: core.mkroom.mktemple / fill_zoo +
     fill_special_room / mkswamp -- tests/test_priest.py,
-    tests/test_zoo.py, tests/test_swamp.py.)"""
+    tests/test_zoo.py, tests/test_swamp.py.)
+
+    C's walk (mkroom.c 158-179) also skips an OROOM that holds a stair
+    (`has_dnstairs() || has_upstairs()`) and one whose door has no second
+    square for the shopkeeper to stand on (invalid_shop_shape), and it
+    lights the room when it is not lit yet (180-187)."""
     from core import mkroom
 
     m = blank_map(W, H)

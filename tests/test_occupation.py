@@ -2,20 +2,38 @@
 occupation (core/hunger.py: eat_food / _meal, the C eatfood port).
 
 House conventions: table-driven over the C branches, SeqRng presets
-the exact dice (the only meal draws are the choke survive rolls in
-core/hunger.choke), and every test asserts world state *and* the
-event list.
+the exact dice -- 0-based, see conftest.SeqRng -- and every test
+asserts world state *and* the event list.  A meal makes only one kind
+of draw, choke()'s `!rn2(20)` survive roll (eat.c 258), plus the
+fainted hero's per-turn hunger roll (eat.c 3179).
 
 C provenance (NetHack 5.0, local clone at ../NetHack): the
-occupation mechanism -- src/cmd.c (set_occupation /
-reset_occupations, cmd.c:195-215), src/allmain.c (the moveloop
+occupation mechanism -- src/cmd.c (reset_occupations, cmd.c:195-200;
+set_occupation, cmd.c:206-216), src/allmain.c (the moveloop
 `if (gm.multi >= 0 && go.occupation)` block, allmain.c:486-512;
-stop_occupation, allmain.c:690-703), src/hack.c (unmul's
-gn.nomovemsg print, hack.c:4177-4208), src/eat.c (eatfood
-eat.c:524-546, bite eat.c:3138-3164, the doeat reqtime / nmod math
-eat.c:3054-3082, start_eating's first bite eat.c:2029-2079,
-done_eating eat.c:548-578, reset_eat eat.c:307-320); PLAN-
+stop_occupation, allmain.c:691-703), src/hack.c (unmul's
+gn.nomovemsg print, hack.c:4177-4208; monster_nearby, hack.c:4106-4127;
+rounddiv, hack.c:4551-4572), src/eat.c (eatfood eat.c:524-546, bite
+eat.c:3138-3164, the doeat reqtime / nmod math eat.c:3054-3082,
+start_eating's first bite eat.c:2029-2079, done_eating eat.c:549-578,
+reset_eat eat.c:309-319, consume_oeaten eat.c:3813-3877); PLAN-
 OCCUPATION.md has the full survey of the C candidate tasks.
+
+Two port conventions this file pins, both of which C answers
+differently (the individual tests say where):
+
+* **`oeaten` counts the nutrition EATEN, not the nutrition left.**
+  C stores the remainder (`oeaten = obj_nutrition(otmp)` on the first
+  touch, then consume_oeaten() subtracting from it) and the piece is
+  used up from the "one bite left" value 1; the port grows oeaten
+  from 0 to `nutrition`, so 0 is untouched and `oeaten == nutrition`
+  stands in for C's `oeaten == 1`.
+* **The port's meal ends on the round of the last bite.**  C's
+  eatfood spends one more round (`++usedtime <= reqtime` bites, ELSE
+  done_eating, eat.c 538-545): the round that prints "You finish
+  eating ..." and `useup`s the piece, as consume_oeaten's long
+  comment spells out (eat.c 3841-3857).  A C food ration therefore
+  costs 6 turns, the port's 5.
 """
 
 from core import EatCommand, MoveCommand, WaitCommand, step
@@ -70,7 +88,10 @@ def set_hunger(w, h, uhs):
 
 
 def test_rounddiv_is_the_c_formula():
-    """C: rounddiv -- half-up rounding, the C sign handling."""
+    """C: rounddiv (hack.c 4551-4572) -- absolute values first, then
+    `2 * m >= y` rounds up, then the sign of x * y is re-applied.  A
+    zero divisor is `panic("division by zero in rounddiv")` in C and a
+    ZeroDivisionError in the port."""
     assert rounddiv(800, 5) == 160
     assert rounddiv(50, 1) == 50
     assert rounddiv(5, 3) == 2  # 1.67 -> 2
@@ -124,7 +145,10 @@ def test_framework_run_and_complete():
 
 def test_framework_stop_throws_into_the_generator():
     """The cleanup runs (the except clause), and the framework
-    appends the C stop_occupation line "You stop <occtxt>."."""
+    appends the C stop_occupation line "You stop <occtxt>."
+    (allmain.c 693-696).  C suppresses that line only through
+    maybe_finished_meal(), i.e. for a meal with no bites left, which
+    finishes instead of stopping (eat.c 3881-3894)."""
     w = make_world()
     cleanup = []
     start_occupation(w, counter(10, cleanup), "testing")
@@ -156,8 +180,13 @@ def test_framework_prime_is_degenerate_when_the_generator_returns():
 
 
 def test_apple_is_one_turn_unchanged():
-    """The delay 1 apple: the fprefx was the whole feedback, the piece
-    is gone, no occupation (the pre-occupation behaviour)."""
+    """The delay-1 apple (nutrition 50, objects.h 1080): fprefx is the
+    whole feedback (doeat calls it before start_eating, eat.c 3043),
+    and the single bite is the whole piece -- reqtime collapses to
+    rounddiv(1 * 50, 50) = 1, so `++usedtime >= reqtime` finishes it
+    inside start_eating.  done_eating(FALSE) means no "You finish"
+    line for a one-bite meal that was not already partly eaten
+    (eat.c 2070-2074), and no occupation is ever set."""
     w = make_world()
     ap = add_food(w, make_food(OT.APPLE))
     ev = eat_food(w, "player", ap.id, SeqRng())
@@ -173,10 +202,18 @@ def test_apple_is_one_turn_unchanged():
 
 
 def test_ration_meal_timeline():
-    """C: the food ration (nutrition 800, oc_delay 5): the first bite
-    (160) on the command turn (C: start_eating), then one bite per
-    round (C: eatfood + bite), the piece consumed on the last bite
-    (C: done_eating's useup + finish line)."""
+    """C: the food ration (nutrition 800, oc_delay 5, objects.h 1110):
+    nmod = -800/5, so the first bite (160) lands on the command turn
+    (start_eating's bite, eat.c 2054) and one bite per round follows
+    (eatfood -> bite), 5 bites and 800 nutrition in all.
+
+    C then spends one more round on done_eating -- the last eatfood
+    only answers "still busy" (eat.c 538-545, consume_oeaten
+    3841-3857) -- while the port prints "You finish eating ..." on
+    the round of the fifth bite.  Until it is used up the piece's
+    `oeaten` is the PORT's eaten-so-far counter (C keeps the
+    remainder there), hence 160 after the first bite and 800 at the
+    end."""
     from core.hunger import hunger_state
 
     w = make_world()
@@ -201,11 +238,17 @@ def test_ration_meal_timeline():
 
 
 def test_ration_interrupted_by_nearby_monster():
-    """C: the moveloop's monster_nearby() check AFTER the tick: the
-    round's bite still lands, then stop_occupation ("You stop
-    eating ...").  The piece keeps its oeaten bookkeeping (C:
-    reset_eat) and the resume (C: the already_partly_eaten path)
-    runs for the reduced duration (rounddiv recompute)."""
+    """C: the moveloop's monster_nearby() check runs AFTER the tick
+    (allmain.c 499-509), so the round's bite still lands; then
+    stop_occupation ("You stop eating ...", allmain.c 695) and
+    reset_eat (allmain.c 508).  monster_nearby() (hack.c 4106-4127)
+    scans the 3x3 ring around the hero and needs a spot-able, hostile,
+    non-helpless monster, which is why the goblin only interrupts once
+    it has stepped adjacent.  reset_eat only flags `doreset` -- the
+    piece keeps its oeaten bookkeeping until do_reset_eat runs
+    touchfood (eat.c 309-319, 427-452) -- and the resume takes C's
+    already_partly_eaten path (eat.c 3047-3051) for the reduced
+    duration (the rounddiv recompute)."""
     from core.hunger import hunger_state
 
     w = make_world()
@@ -237,7 +280,12 @@ def test_ration_interrupted_by_nearby_monster():
 
 
 def test_resume_plan_is_the_c_rounddiv_recompute():
-    """C: the doeat reqtime / nmod math (eat.c:3054-3082)."""
+    """C: the doeat reqtime / nmod math (eat.c 3054-3082) --
+    `reqtime = rounddiv(oc_delay * oeaten, obj_nutrition)` and
+    `nmod = -oeaten / reqtime` (C's oeaten is what is LEFT, so its nmod
+    is negative; the port hands back the bite as a positive number).
+    The port's `oeaten` is what was already EATEN, so 480 of 800 eaten
+    leaves 320, and rounddiv(5 * 320, 800) = 2 turns of 160."""
     from core.hunger import _meal_plan
 
     r = make_food(OT.FOOD_RATION)  # nutrition 800, delay 5
@@ -251,8 +299,12 @@ def test_resume_plan_is_the_c_rounddiv_recompute():
 
 
 def test_busy_refuses_a_second_meal():
-    """C: unreachable (the input is queued while an occupation runs);
-    the direct-call guard."""
+    """A port-only guard.  C cannot reach this state -- while an
+    occupation runs the moveloop returns before rhack() (allmain.c
+    511), so a second #eat is never issued -- and C's doeat has no
+    busy check and no such message (no "already busy" line exists in
+    the tree); a direct second call would just clobber
+    svc.context.victual.  The port refuses instead."""
     from core.hunger import hunger_state
 
     w = make_world()
@@ -267,7 +319,19 @@ def test_busy_refuses_a_second_meal():
 
 
 def test_fully_eaten_item_is_the_c_used_up_branch():
-    """C: the doeat used-up branch (the zero_victual reset)."""
+    """The port's "nothing left" guard: with `oeaten` counting the
+    nutrition already eaten, `oeaten == nutrition` has no bites left,
+    so the meal plan answers None and eat_food consumes the piece
+    silently (C: the zero_victual reset of done_eating, eat.c 577).
+
+    C never holds such a piece in the pack: its "no bites left"
+    marker is `oeaten == 1`, set by consume_oeaten (eat.c 3872-3876)
+    and only ever transiently.  Feeding one to C's doeat would print
+    "You begin eating ..." (already_partly_eaten TRUE, eat.c
+    3047-3051), collapse reqtime to rounddiv(5 * 1, 800) = 0 with nmod
+    0 -- no nutrition at all -- and then finish + useup on the same
+    turn (eat.c 2070-2074).  So this is the port's message list, not
+    C's."""
     from core.hunger import hunger_state
 
     w = make_world()
@@ -285,15 +349,18 @@ def test_fully_eaten_item_is_the_c_used_up_branch():
 
 
 def test_choke_vomit_ends_the_meal_and_keeps_the_piece():
-    """C: the pre-meal SATIATED gauge crossing 2000: the survived
-    choke (1/20, the SeqRng 1) vomits and the meal ENDS (C's bite()
-    returns 1) -- the piece stays for a later resume."""
+    """C: the gauge crossing 2000 during a meal that began SATIATED
+    (`canchoke`, eat.c 3082/3302): the survived choke -- `Breathless ||
+    Hunger || !rn2(20)`, i.e. a ZERO draw (eat.c 258) -- vomits and
+    ends the meal, because bite() returns 1 and start_eating only
+    resumes with the leftover-bites check (eat.c 2054-2068).  The
+    piece stays for a later resume."""
     from core.hunger import hunger_state
 
     w = make_world()
     r = add_food(w, make_food(OT.FOOD_RATION))
-    set_hunger(w, 1950, hunger_state(1950))  # SATIATED
-    ev = eat_food(w, "player", r.id, SeqRng(1))
+    set_hunger(w, 1950, hunger_state(1950))  # SATIATED -> canchoke
+    ev = eat_food(w, "player", r.id, SeqRng(0))  # rn2(20) == 0: survive
     assert texts(ev) == ["You stuff yourself and then vomit voluminously."]
     assert w.hero.uhunger == 1110  # 1950 + 160 - 1000
     assert w.occupation is None  # the meal ended
@@ -302,15 +369,30 @@ def test_choke_vomit_ends_the_meal_and_keeps_the_piece():
 
 
 def test_choke_death_during_a_meal_tick():
-    """C: the 19/20 choke death on a meal tick (the SeqRng 13); the
-    piece stays."""
+    """C: the 19/20 choke death on a meal tick (any NONZERO rn2(20),
+    here 13 -- eat.c 258-287).  The piece stays, partly eaten.
+
+    The meal has to BEGAN satiated: `victual.canchoke` snapshots
+    `u.uhs == SATIATED` once, in doeat (eat.c 3082), and lesshungry
+    only reaches choke() when it is set (eat.c 3301-3305) -- a hero who
+    starts at 200 can never choke, whatever his state becomes
+    mid-meal.  So the gauge starts at 1800 (SATIATED, canchoke TRUE):
+    the first bite (1960) only crosses the 1500 full-warning line
+    (eat.c 3315-3319), the next one crosses 2000 and choke() kills.
+
+    C also puts its "Continue eating?" prompt on that first bite
+    (`canchoke && reqtime - usedtime > 1`, eat.c 3325-3333, and
+    paranoid_query asks even with the option off); the port prints the
+    warning only, i.e. it answers yes."""
     from core.hunger import hunger_state
 
     w = make_world()
     r = add_food(w, make_food(OT.FOOD_RATION))
-    set_hunger(w, 200, hunger_state(200))
-    eat_food(w, "player", r.id, SeqRng())  # first bite, no choke
-    set_hunger(w, 1900, hunger_state(1900))  # SATIATED
+    set_hunger(w, 1800, hunger_state(1800))
+    assert w.hero.uhs == SATIATED  # the canchoke snapshot, eat.c 3082
+    eat_food(w, "player", r.id, SeqRng())
+    assert w.hero.uhunger == 1960  # 1800 + 160: no choke yet
+    assert w.occupation is not None
     ev = run_occupation(w, SeqRng(13))
     assert "You choke over your food." in texts(ev)
     assert not w.hero.alive
@@ -325,7 +407,9 @@ def test_choke_death_during_a_meal_tick():
 
 def test_step_full_ration_meal():
     """The whole meal through step(): the hunger tick lands before
-    each bite (the C per-hero-time order), 200 - 5 + 800 = 995."""
+    each bite (gethungry sits in the pre-occupation block, allmain.c
+    355 vs 486), 200 - 5 + 800 = 995.  Five turns here against C's
+    six: the port's finishing round is the one with the last bite."""
     from core.hunger import hunger_state
 
     w = make_world()
@@ -347,8 +431,10 @@ def test_step_full_ration_meal():
 
 
 def test_step_ignores_commands_during_the_meal():
-    """C: the moveloop's occupation block consumes the turn -- the
-    command is dropped (the hero neither moves nor acts)."""
+    """C: the moveloop's occupation block consumes the turn and
+    `return`s before rhack() (allmain.c 486-511), so the command is
+    not merely ignored, it is never read (the hero neither moves nor
+    acts)."""
     from core.hunger import hunger_state
 
     w = make_world()
@@ -368,9 +454,13 @@ def test_step_ignores_commands_during_the_meal():
 
 
 def test_step_fainted_hero_suspends_the_meal():
-    """C: the gm.multi >= 0 half of the guard -- an unconscious hero
-    does not advance the occupation (the hunger still ticks; the
-    metabolism roll is the SeqRng 1)."""
+    """C: the `gm.multi >= 0` half of the moveloop guard (allmain.c
+    486) -- a fainted hero (gm.multi == -duration) neither advances
+    nor stops the occupation.  The hunger tick still runs (gethungry
+    is in the "actual time passed" block above it, allmain.c 355),
+    but a fainted hero is `Unaware` (youprop.h 399), so the
+    `(!Unaware || !rn2(10))` gate (eat.c 3179) needs a ZERO draw to
+    cost a point: the nonzero SeqRng 1 blocks the decrement."""
     from core.hunger import hunger_state
 
     w = make_world()
@@ -383,5 +473,5 @@ def test_step_fainted_hero_suspends_the_meal():
     assert texts(ev) == []
     assert w.occupation is not None  # suspended, not stopped
     assert r.oeaten == 160  # no bite while fainted
-    assert w.hero.uhunger == 359  # 360 - the metabolism tick
+    assert w.hero.uhunger == 360  # unaware: no metabolism point
     assert w.hero.fainted == 4

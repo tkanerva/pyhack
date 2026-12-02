@@ -8,6 +8,17 @@ addinv_core0 (1151-1155, 1055-1148), freeinv (1402-1409), useup
 (1320-1333), useupall (1311-1317), delobj / delobj_core (1429-1462),
 consume_obj_charge (1336-1346), carry_obj_effects (1186-1196).
 
+The display group at the end RENDERS the pack; its C provenance is
+invent.c -- display_pickinv (3097-3470), display_inventory (3473-3499),
+dispinv_with_action (3004-3043), xprname (2935-2995), doprgold
+(4553-4598), dotypeinv (3872-4078), doprinuse (4791-4809),
+is_inuse (2163-2170), inuse_classify (67-142) -- plus objnam.c's
+doname/xname tail (1384-1632) and mshot_xname (1089-1102), and
+options.c's def_inv_order (118-122).  Where the port renders differently
+from C's exact wording (the wield suffix, the ring enchantment, the
+`*` list's headings) the test keeps the port's rendering and the C
+text is stated in place, in the "Divergences" block of that section.
+
 House conventions: every test asserts world state *and*, where the
 function returns one, the value; the `assert_item_locations` invariant
 runs after every mutation the pack half makes.
@@ -91,8 +102,13 @@ def test_invletter_value_ranks(letter, value):
 
 
 def test_first_letter_is_a():
-    """C: the walk starts at lastinvnr + 1, and reset_globals leaves
-    lastinvnr at -1 -- so the first letter is 'a'."""
+    """C: assigninvlet walks from gl.lastinvnr + 1 and wraps
+    (i == invlet_basic -> i = -1, 721-725), so 'a' comes out either
+    way: u_init_inventory_attrs parks lastinvnr at 51 (u_init.c 1375,
+    the comment says "next inv letter to try to use will be 'a'") and
+    51+1 == 52 wraps to -1 then 0, while the port's World.lastinvnr
+    starts at -1 and -1+1 == 0 lands on the same slot.  0 is what the
+    assignment records too (731), so the next walk starts at 'b'."""
     w = make_world()
     it = addinv(w, "player", thing())
     assert it.invlet == "a"
@@ -109,7 +125,9 @@ def test_letters_are_allocated_in_order():
 
 def test_a_full_pack_gets_noinvsym():
     """C: every one of the 52 letters taken -> NOINVSYM ('#'), and the
-    walk cannot loop (the C `inuse[i] ? NOINVSYM` answer)."""
+    walk cannot loop: it stops when i comes back round to lastinvnr
+    (721) with inuse[i] still set, and 729-730 answers `inuse[i] ?
+    NOINVSYM : ('a' + i / 'A' + i - 26)` -- lastinvnr stays put."""
     w = make_world()
     items = [addinv(w, "player", thing(id=f"t{i}")) for i in range(52)]
     assert items[-1].invlet == "Z"  # a..z, then A..Z
@@ -163,8 +181,11 @@ def test_a_kept_letter_survives_a_re_pickup():
 
 
 def test_a_colliding_letter_is_cleared_first():
-    """C: the collision branch -- a letter held by ANOTHER item is
-    dropped before the walk (the re-created item case)."""
+    """C: the collision branch (708-717) -- the scan of gi.invent marks
+    inuse[] AND clears otmp->invlet the moment another object holds
+    that same letter; 718-720 then early-returns only for a *free*
+    a..z/A..Z letter, so a collided item always falls through to the
+    walk (here 'b', the first free slot after lastinvnr 0)."""
     w = make_world()
     holder = addinv(w, "player", thing(id="t_0"))
     assert holder.invlet == "a"
@@ -177,7 +198,9 @@ def test_a_colliding_letter_is_cleared_first():
 
 def test_lastinvnr_walks_forward_and_wraps():
     """C: the walk starts just after gl.lastinvnr, so a freed letter
-    EARLY in the alphabet is not reused while later ones are free."""
+    EARLY in the alphabet is not reused while later ones are free.
+    (The 52-slot wrap -- `if (i == invlet_basic) { i = -1; continue; }`
+    -- is the full-pack test's business, not this one's.)"""
     w = make_world()
     a = addinv(w, "player", thing(id="t_0"))
     b = addinv(w, "player", thing(id="t_1"))
@@ -189,8 +212,11 @@ def test_lastinvnr_walks_forward_and_wraps():
 
 
 def test_a_monster_pack_carries_no_letters():
-    """C: assigninvlet runs on gi.invent, the HERO's pack -- a
-    monster's minvent has no letters (addinv skips the letter half)."""
+    """C: assigninvlet reads and writes gi.invent, the HERO's pack, and
+    is reached only through addinv / hold_another_object; a monster's
+    minvent is built with obj_extract_self + list splicing (mongets,
+    initweap), which never touch invlet -- so the letter stays 0
+    there."""
     from conftest import make_monster
 
     w = make_world(monsters=[make_monster()])
@@ -248,8 +274,14 @@ def test_let_to_name_is_the_c_table():
 
 
 def test_let_to_name_the_pseudo_letters():
-    """C: oth_symbols / oth_names -- CONTAINED_SYM is "Bagged/Boxed
-    items", and the catchall is ILLOBJ_CLASS's name."""
+    """C: oth_symbols / oth_names (4846-4847) -- CONTAINED_SYM ('>') is
+    "Bagged/Boxed items", and anything that is neither a class id 1..17
+    nor in oth_symbols ('!', say) falls to names[ILLOBJ_CLASS] =
+    "Illegal objects" (4861-4866).  Careful: C's let_to_name(0) is
+    actually a bug -- strchr(oth_symbols, 0) matches the TERMINATOR and
+    answers oth_names[1], one past a 1-element array -- so the 0 case
+    here is the port's sane reading of 3.6.x's `let == 0` intent, never
+    a C call site."""
     assert let_to_name(ord(CONTAINED_SYM)) == "Bagged/Boxed items"
     assert let_to_name(0) == "Illegal objects"
     assert let_to_name(ord("!")) == "Illegal objects"
@@ -291,9 +323,11 @@ def test_addinv_registers_and_marks_the_carrier():
 
 
 def test_addinv_extracts_the_item_from_the_floor():
-    """C: the pickup path calls obj_extract_self() before addinv's
-    `obj->where != OBJ_FREE` panic; here clearing `pos` IS the
-    extract, so pickup works through addinv unchanged."""
+    """C: addinv panics on `obj->where != OBJ_FREE` (1064-1065), so the
+    pickup path has to obj_extract_self() first (obj_extract_self's
+    OBJ_FLOOR case, mkobj.c 2579-2581, is remove_object).  Here
+    clearing `pos` IS the extract, so pickup works through addinv
+    unchanged."""
     w = make_world()
     it = floor(w, thing())
     assert it.pos == HERO_POS
@@ -306,6 +340,7 @@ def test_addinv_extracts_the_item_from_the_floor():
 def test_addinv_refuses_an_item_that_is_already_carried():
     w = make_world()
     it = addinv(w, "player", thing())
+    # C: panic("addinv: obj not free") -- the port's ValueError
     with pytest.raises(ValueError, match="already carried"):
         addinv(w, "player", it)
 
@@ -317,6 +352,9 @@ def test_addinv_refuses_an_item_inside_a_container():
     w.items[box.id] = box
     w.items[chest_item.id] = chest_item
     add_to_container(w, box, chest_item)
+    # C: the same panic -- a contained object is where == OBJ_CONTAINED,
+    # and adding it needs obj_extract_self (which also re-weighs the
+    # container, mkobj.c 2582-2586) first
     with pytest.raises(ValueError, match="is inside"):
         addinv(w, "player", chest_item)
 
@@ -327,6 +365,16 @@ def test_addinv_refuses_an_item_inside_a_container():
 
 
 def test_freeinv_puts_the_item_on_the_carrier_s_square():
+    """C's freeinv (1401-1409) only unlinks: extract_nobj(obj,
+    &gi.invent) + freeinv_core + update_inventory, leaving the object
+    OBJ_FREE -- putting it on the floor is the *caller's* place_object
+    (the drop path).  The port folds that in because its one-place
+    invariant has no "free" state (conftest.assert_item_locations);
+    the worn mask is untouched, exactly as in C.  freeinv_core's own
+    side effects are not all ported: a LOADSTONE is cursed on the way
+    out (1386-1387), and the luckstone / figurine-timer bookkeeping
+    has no counterpart yet.
+    """
     w = make_world()
     it = addinv(w, "player", thing())
     freeinv(w, "player", it)
@@ -344,7 +392,11 @@ def test_freeinv_puts_the_item_on_the_carrier_s_square():
 
 
 def test_useup_takes_one_from_a_stack():
-    """C: useup -- quan-- and a fresh weight; the item stays."""
+    """C: useup (1319-1333) -- `obj->in_use = FALSE`, quan--, a fresh
+    `obj->owt = weight(obj)` and update_inventory; the item stays.
+    weight() is quan * oc_weight, or `(quan + 1) >> 1` when oc_weight
+    is 0 (mkobj.c 1990) -- a hand-built item has weight 0 there, so 3
+    -> 2 changes the total too."""
     w = make_world()
     it = addinv(w, "player", thing(quan=3, owt=30))
     useup(w, "player", it)
@@ -376,8 +428,12 @@ def test_useupall_deletes_the_whole_stack():
 
 
 def test_delobj_finds_the_item_wherever_it_is():
-    """C: delobj is the "from anywhere" delete -- floor, pack or
-    container."""
+    """C: delobj is the "from anywhere" delete -- delobj_core's
+    obj_extract_self handles floor, pack, container and monster pack
+    alike (mkobj.c 2574-2606), an unknown id is the port's stand-in
+    for "no such object".  Not ported: the `obj_resists(obj, 0, 0)`
+    guard at 1446-1454, which saves the Amulet, the invocation tools
+    and Rider corpses from destruction."""
     w = make_world()
     carried = addinv(w, "player", thing(id="t_0"))
     on_floor = floor(w, thing(id="t_1"), pos=(3, 3))
@@ -416,7 +472,14 @@ def test_delobj_takes_the_contents_with_it():
 
 def test_delobj_clears_the_worn_slot():
     """The single clearing point: a destroyed worn item cannot leave a
-    slot bit the which_armor scan would answer for."""
+    slot bit the which_armor scan would answer for.
+
+    In C the clearing is the *caller's*: useupall does `setnotworn(obj);
+    freeinv(obj); obfree(obj, 0)` (1310-1317), and obfree repeats it
+    only inside an `impossible("obfree: deleting worn obj")` safety net
+    (shk.c 1279-1286).  delobj itself never calls setnotworn, so a
+    port-side delete has to be the clearing point.
+    """
     from core.worn import which_armor
 
     w = make_world()
@@ -429,10 +492,11 @@ def test_delobj_clears_the_worn_slot():
 
 def test_delobj_clears_the_wielded_slot():
     """PLAN-DROP phase C: the W_WEP bit is the wield, so a destroyed
-    wielded weapon empties the hands by construction -- delobj's
-    setnotworn clears the mask before the item leaves the world, and
-    there is no dangling id left to validate (the old
-    Monster.wielded field is gone)."""
+    wielded weapon empties the hands by construction -- the delete path
+    clears the mask before the item leaves the world, and there is no
+    dangling id left to validate (the old Monster.wielded field is
+    gone).  C reaches the same state through uwep: setnotworn zeroes
+    the slot globals (uwep = 0) as well as obj->owornmask."""
     w = make_world()
     sword = addinv(
         w, "player", thing(id="t_0", name="short sword", otype=ObjectType.WEAPON)
@@ -516,11 +580,45 @@ def test_pickup_and_useup_keep_the_invariant():
 # A listing is a RENDER: the pack order, the letters and the worn masks
 # are read, never written (PLAN-INVENT.md phase F / §6 "rendering
 # allocates no state").
+#
+# Divergences -- where the port's rendering is not C's exact wording.
+# The C text is recorded here so a later pass can adopt it; the
+# assertions below pin what the port answers.
+#
+# * The wield suffix.  objnam.c 1571-1621: " (wielded)" is C's text for
+#   a STACK (quan != 1), for wielded ammo/missiles, and for a wielded
+#   non-weapon; a lone non-ammo weapon gets " (weapon in right hand)"
+#   (" (wielded in left hand)" while two-weaponing, " (tethered to
+#   hands)" for an aklys).  The test items are hand-built (otyp 0), so
+#   C's is_ammo / is_missile / bimanual / twoweap reads have no otyp row
+#   to look at; the port derives the suffix from the W_* bits alone and
+#   answers "(wielded)".
+# * The enchantment.  C renders it as a PREFIX -- xname's
+#   Sprintf(eos(prefix), "%+d ", obj->spe) for WEAPON/ARMOR (1424-1426)
+#   and for a `known && oc_charged` RING (1502-1504) -- so a known ring
+#   of protection +1 reads "+1 ring of protection".  The port prints the
+#   bonus as a trailing " (+1)".
+# * The `*` list (doprinuse).  C sorts by inuse_classify's rating
+#   DESCENDING (sortloot_cmp 413-427) under inuse_headers -- "Inventory
+#   in use", then Accessories (4), Wielded/Readied Weapons (3), Worn
+#   Armor (2), Miscellaneous (1) (invent.c 62-65, 1490-1505).  The port
+#   keeps the i-list's class headings in inv_order instead.
+# * `lets`.  C's display_pickinv filters on INVLET characters (3315) and
+#   compares class glyphs only in display_inventory's canned-key path
+#   (3482-3486); the by-class listing is a different command, dotypeinv
+#   -> query_objlist (pickup.c 1104-1130 header = let_to_name(*pack)).
+#   The port folds the class listing into display_inventory, so there
+#   `lets` is the class glyph and the empty-class answer is dotypeinv's
+#   "You have no such objects." (4046-4050 with before = "such ").
 
 
 def test_doname_counts_a_stack():
-    """C: doname -- the count comes from `quan` and the name is
-    pluralised (C: makeplural): "3 arrows", never "3 arrow"."""
+    """C: doname -- the count is `quan` and the name is pluralised (C:
+    makeplural): "3 arrows", never "3 arrow".  The quan override is C's
+    prinv trick (2915-2930): prinv stuffs the wanted quantity into
+    obj->quan, calls xprname/doname and restores it, and xprname does
+    the same save/restore for its own `quan` argument (2952-2955,
+    2991-2992)."""
     w = make_world()
     arrows = addinv(
         w, "player", thing(id="t_0", name="arrow", quan=3, oclass=ObjClass.WEAPON.value)
@@ -531,9 +629,13 @@ def test_doname_counts_a_stack():
 
 
 def test_doname_marks_the_gear_in_use():
-    """C: xname's tail -- (being worn) / (on left hand) / (wielded).
-    PLAN-DROP phase C: the wielded state is read from the W_WEP bit
-    (the old Monster.wielded id is gone)."""
+    """C: xname's tail (objnam.c 1384-1632) -- " (being worn)" for a
+    worn AMULET/ARMOR/TOOL piece, " (on left hand)" / " (on right
+    hand)" for a ring (1494-1501) and the wield suffix for W_WEP.
+    PLAN-DROP phase C: the wielded state is read from the W_WEP bit (the
+    old Monster.wielded id is gone); see the Divergences block above for
+    why a lone short sword reads "(wielded)" here where C would say
+    "(weapon in right hand)"."""
     w = make_world()
     mail = addinv(
         w, "player", thing(id="t_0", name="chain mail", oclass=ObjClass.ARMOR.value)
@@ -566,9 +668,11 @@ def test_doname_marks_the_gear_in_use():
 
 
 def test_mshot_xname_is_the_volley_name():
-    """C: mshot_xname (objnam.c 1088-1102) -- xname with the "the 2nd
-    arrow" prefix while a multishot volley is in progress; the plain
-    name otherwise.  The ordinal is C's `ordin`."""
+    """C: mshot_xname (objnam.c 1089-1102) -- xname with the "the %d%s "
+    prefix (ordin's suffix) while a multishot volley is in progress;
+    the plain name otherwise.  The C gate is `gm.m_shot.n > 1 &&
+    gm.m_shot.o == obj->otyp` -- a volley of ONE takes no prefix, and
+    the prefix is "the 2nd arrow", not "2nd arrow"."""
     w = make_world()
     arrow = addinv(
         w, "player", thing(id="t_0", name="arrow", oclass=ObjClass.WEAPON.value)
@@ -583,8 +687,13 @@ def test_mshot_xname_is_the_volley_name():
 
 
 def test_xprname_is_the_c_letter_line():
-    """C: xprname (src/invent.c 2936-2995): `<let> - <name>` plus the
-    period `prinv` asks for."""
+    """C: xprname (src/invent.c 2935-2995): `<let> - <name>` plus the
+    period `prinv` asks for.  Note 2948-2949 + 2982-2983: with
+    `flags.invlet_constant` (the default) and a real object, the `let`
+    argument is IGNORED -- xprname prints obj->invlet -- which is why
+    passing "a" and the sword's own letter agree here.  A NULL obj
+    with `txt` is C's hands/fingers case, whose let is HANDS_SYM '-'
+    (``- - bare hands.``); the port takes the obj plus a txt override."""
     w = make_world()
     sword = addinv(w, "player", thing(id="t_0", name="short sword"))
     assert xprname(w.hero, sword, "a") == "a - short sword"
@@ -613,10 +722,13 @@ def test_display_inventory_lists_the_demo_pack():
 
 
 def test_display_inventory_lists_one_class():
-    """`lets` is a string of CLASS GLYPHS (C: display_inventory's "list
-    all objects with object classes that match the order in lets"): the
-    `[` list is the carried armor, the `)` list the weapons, and a class
-    the hero carries nothing of answers with C's dotypeinv line."""
+    """`lets` is a string of CLASS GLYPHS (C's display_inventory's
+    canned-key path compares lets against def_oc_syms[oclass].sym,
+    3482-3486): the `[` list is the carried armor, the `)` list the
+    weapons.  A class the hero carries nothing of answers with
+    dotypeinv's line -- `You("have no %sobjects%s.", "such ", "")`
+    (4046-4050) -- which is *not* display_pickinv's "Not carrying
+    anything" (3181-3184): that one is for an empty `lets`."""
     import random
     from core.worldgen import new_world
 
@@ -641,8 +753,13 @@ def test_display_inventory_of_an_empty_pack():
 
 
 def test_display_in_use_is_only_the_worn_and_wielded():
-    """C: doprinuse (the `*` command) -- the sword is wielded and the
-    mail is worn; the cloak, the gloves and the ring are only carried."""
+    """C: doprinuse (4791-4809, the `*` command) lists what passes
+    is_inuse() -- `carried(obj) && (is_worn(obj) ||
+    tool_being_used(obj))` (2163-2170), i.e. any non-zero owornmask
+    (worn, wielded, swapped or quivered) plus an active lamp / attached
+    leash.  Here the sword is wielded and the mail is worn; the cloak,
+    the gloves and the ring are only carried.  C's headings are the
+    inuse_headers, not the class names -- see the Divergences block."""
     import random
     from core.worldgen import new_world
 
@@ -660,8 +777,10 @@ def test_display_in_use_is_only_the_worn_and_wielded():
 
 def test_a_gold_pile_shows_its_count_under_coins():
     """Gold is a COIN-class stack (one Item, `quan` = the amount), so it
-    heads the list -- C: def_inv_order puts coins first -- and its count
-    is pluralised."""
+    heads the list -- def_inv_order puts COIN_CLASS first (options.c
+    118-122) -- and its count is pluralised (doname: "5 gold
+    pieces").  money_cnt answers the first COIN_CLASS stack's quan
+    (hack.c 4509-4522)."""
     w = make_world()
     addinv(
         w,
@@ -679,8 +798,12 @@ def test_a_gold_pile_shows_its_count_under_coins():
 
 
 def test_the_wallet_line():
-    """C: doprgold -- "Your wallet contains N zorkmids." / "Your wallet
-    is empty." (the verbose branch; the shop report is not ported)."""
+    """C: doprgold (4553-4598) -- "Your wallet contains N zorkmids." /
+    "Your wallet is empty." (the flags.verbose branch, pline("%s."));
+    the "stashed away in your pack" tail is hidden_gold() and the shop
+    report (shopper_financial_report) is not ported.  currency() is
+    "zorkmid" singular / makeplural otherwise (1545-1554), with the
+    hallucinatory currency list -- unported, no Hallucination here."""
     w = make_world()
     assert doprgold(w.hero) == "Your wallet is empty."
     addinv(

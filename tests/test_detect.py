@@ -327,7 +327,10 @@ def test_lenses_do_not_help_a_blind_hero():
 
 
 def test_fund_is_capped_at_five():
-    """C: `if (fund > 5) fund = 5;` -- the cap on the divisor's bonus."""
+    """C: `if (fund > 5) fund = 5;` (detect.c 2031-2032) -- `fund` is
+    SUBTRACTED from the secret-door/passage divisor (`rnl(7 - fund)`), so
+    capping it at 5 caps how much better than 1-in-7 a search can get.
+    The trap roll `!rnl(8)` does NOT read fund at all."""
     assert _search_fund(make_world()) == 0
     assert MAX_FUND == 5
 
@@ -350,9 +353,11 @@ def test_the_ring_runs_in_cs_order_and_finds_both_in_one_turn():
     secret door *and* a trap can be found in the same turn (each find
     has its own `continue`, none of them returns early).
 
-    C's `aflag` (autosearch vs explicit) gates none of this -- it is
-    `mfind0()` and `unmap_invisible()` only, both STUBs here, which is
-    why `dosearch0` carries no flag.
+    C's `aflag` (autosearch vs explicit) gates none of this -- it gates
+    only `feel_location()` (blind/visible-region case, 2040), `mfind0()`
+    (2064), `unmap_invisible()` (2076) and the uswallow message (2023),
+    all of which are the feel/display or monster half (STUBs here), which
+    is why `dosearch0` carries no flag in the port.
     """
     w = make_world(map=make_map(), hero=make_hero(pos=(6, 4)))
     # west of the hero: a secret door.  East of it: an unseen trap.
@@ -390,7 +395,12 @@ def test_a_sealed_room_can_be_entered_after_searching():
     in; after it, it walks through.
 
     C: the found door is D_CLOSED, so the first step into it is the
-    push-open of core.doors.open_door (the strength roll preset low).
+    push-open -- C's doopen_indir (lock.c
+    ``rnl(20) < (ACURRSTR + ACURR(A_DEX) + ACURR(A_CON)) / 3``); with the
+    demo hero's 12/12/12 that is ``rnl(20) < 12``, so the preset roll of
+    1 opens it.  The hero does NOT enter the doorway that turn
+    (doopen_indir returns ECMD_TIME), which is why the push and the walk
+    are two steps here.
     """
     w = make_world(map=make_map(walls=((7, 4),)), hero=make_hero(pos=(6, 4)))
     w.map.tiles[4][7] = Tile(typ=TerrainType.SDOOR, door_mask=DoorMask.CLOSED)

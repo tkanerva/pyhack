@@ -65,6 +65,16 @@ def _world(width: int = 12, height: int = 8):
 
 @pytest.mark.parametrize("otyp", range(NUM_OBJECTS))
 def test_mksobj_makes_every_object_in_the_table(otyp):
+    """Every row of objects[] must come back as a well-formed Item.
+
+    Note this is a *port* smoke test, not a C rule: C's mksobj_init()
+    (mkobj.c 875-1170) switches on the class and has no ILLOBJ_CLASS
+    case, so `mksobj()` there panics on the two table slots that carry
+    it -- otyp 0 (the real "strange object", objects.h 78-80) and
+    otyp 1 (the GENERIC_ILLOBJ class dummy, objects.h 86).  Only if
+    `init` is FALSE is mksobj(STRANGE_OBJECT) harmless (mksobj_init is
+    skipped).  The port answers a plain object for those rows.
+    """
     w = _world()
     item = mksobj(w, _rng(otyp % 7 + 1), otyp)
     assert item.otyp == otyp
@@ -85,6 +95,11 @@ def test_mksobj_does_not_place_the_object():
 
 
 def test_the_class_tag_follows_the_otyp():
+    """`otype` is the port's coarse class tag, finer than C's oclass for
+    the three monster-bearing rows: C files a corpse and an egg under
+    FOOD_CLASS and a statue under ROCK_CLASS (objects.h 1050-1054,
+    1620-1622), which is why mkobj.c's per-class init has to reach into
+    them by otyp; `oclass` above keeps the C value."""
     w = _world()
     corpse = mksobj(w, _rng(), int(O.CORPSE))
     assert corpse.otype == ObjectType.CORPSE
@@ -100,6 +115,8 @@ def test_the_class_tag_follows_the_otyp():
 
 
 def test_a_stack_weighs_its_unit_weight_times_the_count():
+    """weight()'s last line is `wt ? wt * quan : (quan + 1) >> 1`
+    (mkobj.c 1990), where wt is objects[otyp].oc_weight."""
     w = _world()
     item = mksobj(w, _rng(), int(O.DAGGER))
     item.quan = 3
@@ -128,12 +145,16 @@ def test_gold_weighs_one_unit_per_hundred_coins():
 
 
 def test_a_corpse_weighs_what_the_species_weighs():
+    """weight() gives a corpse `quan * mons[corpsenm].cwt` and nothing
+    else (mkobj.c 1972-1978) -- a corpse row has no oc_weight of its own,
+    so the species is the only thing that can weigh it.  mksobj() stamps
+    the answer into owt at the end (1257), which is why the field is
+    already right when mkcorpstat() hands the corpse back."""
     w = _world()
     corpse = mkcorpstat(w, _rng(), int(O.CORPSE), pos=(3, 3))
-    assert corpse.corpsenm >= 0
-    row = MONS[corpse.corpsenm] if corpse.corpsenm < NUM_OBJECTS else None
-    if row is not None:
-        assert corpse.owt == row.cwt * corpse.quan
+    # C: mksobj() rolls a monster for a corpse with no corpsenm (1204-1209)
+    assert 0 <= corpse.corpsenm < len(MONS)
+    assert corpse.owt == MONS[corpse.corpsenm].cwt * corpse.quan
 
 
 # ------------------------------------------------------------
@@ -143,12 +164,14 @@ def test_a_corpse_weighs_what_the_species_weighs():
 
 def test_a_contained_item_is_not_on_the_floor_and_not_carried():
     w = _world()
-    # init=False: C's mkbox_cnts fills a chest with up to seven items,
-    # and this test is about the where-state of the one added
+    # init=False: C's mkbox_cnts fills a chest with up to seven items
+    # (`n = box->olocked ? 7 : 5`, then `n = rn2(n + 1)`, mkobj.c
+    # 315-338), and this test is about the where-state of the one added
     box = mksobj(w, _rng(), int(O.CHEST), init=False)
     assert box.contents == []
     thing = mksobj(w, _rng(2), int(O.DAGGER))
-    place_object(w, thing, (3, 3), w.lev)
+    # the object must still be free: C panics otherwise
+    # ("add_to_container: obj where=%d, not free", mkobj.c 2695-2696)
     add_to_container(w, box, thing)
     assert box.contents == [thing.id]
     assert thing.pos is None and thing.carrier is None
@@ -166,7 +189,8 @@ def test_delete_contents_removes_them_from_the_world():
 
 
 def test_a_chest_may_hold_something():
-    """mkbox_cnts is a draw from boxiprobs, so a chest is allowed to be
+    """mkbox_cnts (mkobj.c 303-384) starts with `n = rn2(n + 1)` where n
+    is 5 (or 7 when the chest is locked), so a chest is allowed to be
     empty -- but every chest it fills must hold real objects."""
     w = _world()
     for seed in range(1, 8):
@@ -194,12 +218,21 @@ def test_mkgold_places_one_pile_and_adds_to_it():
 
 
 def test_mkgold_with_no_amount_rolls_one():
+    """mkgold(0L, ...) rolls `mul = rnd(30 / max(12 - depth, 2))` and then
+    `amount = 1 + rnd(level_difficulty() + 2) * mul` (mkobj.c 2022-2026),
+    so the smallest pile it can make is 1 + 1 * 1 = 2 pieces."""
     w = _world()
     gold = mkgold(w, _rng(3), 0, (4, 4), w.lev)
-    assert gold.quan >= 2  # 1 + rnd(...) * rnd(...)
+    assert gold.quan >= 2
 
 
-def test_hero_gold_sums_the_carried_piles():
+def test_hero_gold_reads_the_carried_pile():
+    """C's money_cnt() (hack.c 4514-4522) walks the chain and returns the
+    quan of the FIRST COIN_CLASS object -- it never sums.  That is also
+    the whole of the hero's gold, because coin stacks always merge
+    (mergable, invent.c 4443-4445: "coins of the same kind will always
+    merge"), so the pack holds at most one pile and the two readings
+    agree."""
     w = _world()
     gold = mksobj(w, _rng(), int(O.GOLD_PIECE))
     gold.quan = 120
@@ -224,10 +257,13 @@ def test_bless_and_curse_are_exclusive():
 
 
 def test_blessorcurse_leaves_a_marked_object_alone():
+    """`if (otmp->blessed || otmp->cursed) return;` is the first line of
+    blessorcurse (mkobj.c 1858-1859), before either die.  chance = 1
+    makes the gate certain (`!rn2(1)` is always true), so the early
+    return is the only thing keeping the cursed knife cursed."""
     w = _world()
     item = mksobj(w, _rng(), int(O.DAGGER))
     curse(item)
-    # a "cannot happen" roll would still not change a cursed object
     blessorcurse(_rng(1), item, 1)
     assert item.cursed is True
 
@@ -282,9 +318,10 @@ def test_place_object_puts_it_on_the_floor():
 
 
 def test_a_generated_level_carries_real_objects():
-    """fill_ordinary_room() places gold, statues and a random object
-    (PLAN-MKOBJ.md phase G), so a generated level has floor objects that
-    were made by the object genesis."""
+    """fill_ordinary_room() stocks an ordinary room with gold (one room
+    in three, `!rn2(3)`, mklev.c 986-987), a statue (`!rn2(20)`,
+    1003-1006) and a random-class object (`!rn2(3)`, 1158-1169), so a
+    generated level has floor objects that the object genesis made."""
     w = make_world(map=blank_map(40, 20))
     w.max_lev = 5
     kinds = set()
@@ -304,9 +341,11 @@ def test_a_statue_may_be_placed_by_the_generator():
     assert statue.pos == (3, 3)
     assert statue.corpsenm >= 0
     # C: mkcorpstat records the *caller's* gender flags in the overloaded
-    # spe field (`otmp->spe = corpstatflags & CORPSTAT_SPE_VAL`), so
-    # CORPSTAT_NONE -- what fill_ordinary_room passes -- is 0,
-    # "unspecified", and overrides the roll mksobj() made
+    # spe field (`otmp->spe = corpstatflags & CORPSTAT_SPE_VAL`,
+    # mkobj.c 2101, SPE_VAL = 0x07).  fill_ordinary_room passes
+    # CORPSTAT_INIT (0x08, mklev.c 1004-1006), which masks to
+    # CORPSTAT_NONE = 0, "unspecified" -- so the roll mksobj() made is
+    # overridden whatever the caller asked for
     assert statue.spe == CORPSTAT_NONE
     female = mkcorpstat(
         w, _rng(4), int(O.STATUE), pos=(4, 4), lev=1, spe=CORPSTAT_FEMALE
@@ -340,8 +379,9 @@ _ids = itertools.count()
 
 def _blade(otyp: ObjType, quan: int = 1, proof: bool = False) -> Item:
     """A crysknife / worm tooth with the table's identity -- the `name`
-    mksobj would give it and the `owt` it would stamp (the fields a
-    retype has to keep in step)."""
+    mksobj would give it and the `owt` it would stamp.  (C's reversion
+    changes otyp only and leaves owt alone, but both rows weigh 20, so
+    the hand-stamped value is the same either way.)"""
     row = OBJECTS[otyp.value]
     return Item(
         id=f"{otyp.name.lower()}_{next(_ids)}",
@@ -369,10 +409,14 @@ def test_a_thrown_crysknife_lands_as_a_worm_tooth():
     the same answer.
 
     The message is built before the flight, so it still says
-    "crysknife" -- the C ordering, pinned here because a port that
-    reverted at the message would say "worm tooth".  The whole path
-    draws nothing (an unproofed knife short-circuits C's
-    `!oerodeproof || !rn2(10)`): the empty SeqRng is the tripwire."""
+    "crysknife" -- the C ordering (the throw message is composed before
+    throwit, dothrow.c 245-270), pinned here because a port that
+    reverted at the message would say "worm tooth".  The reversion
+    itself draws nothing: an unproofed knife short-circuits C's
+    `!obj->oerodeproof || !rn2(10)` (do.c 911), so the empty SeqRng is
+    the tripwire.  (C's landing code would go on to run breaktest() ->
+    obj_resists() on the non-soft square and draw one rn2(100); the
+    port does not model object breaking, so nothing follows.)"""
     w = make_world(map=make_map(walls=((10, 4),)))
     knife = equip(w, w.hero, _blade(O.CRYSKNIFE))
     ev = dothrow(w, "player", knife.id, 1, 0, 0, SeqRng())
@@ -380,7 +424,11 @@ def test_a_thrown_crysknife_lands_as_a_worm_tooth():
     assert knife.otyp == int(O.WORM_TOOTH)
     assert knife.name == "worm tooth"
     assert knife.otype == ObjectType.WEAPON  # the coarse class is unchanged
-    assert knife.owt == OBJECTS[int(O.WORM_TOOTH)].weight  # re-stamped
+    # C's reversion (do.c 915-916) writes otyp and oerodeproof and does
+    # NOT re-weigh: owt keeps the crysknife's value.  It still matches
+    # the table here only because both rows weigh 20 (objects.h 228-233)
+    assert OBJECTS[int(O.CRYSKNIFE)].weight == OBJECTS[int(O.WORM_TOOTH)].weight
+    assert knife.owt == OBJECTS[int(O.CRYSKNIFE)].weight
     assert "You throw the crysknife." in _texts(ev)
     assert_item_locations(w)
 
@@ -487,16 +535,18 @@ def test_a_proofed_stack_rolls_once_for_the_whole_stack():
     place_object(w, stack, (3, 3), w.lev, SeqRng(0))
     assert stack.quan == 3
     assert stack.otyp == int(O.WORM_TOOTH)
-    assert stack.owt == OBJECTS[int(O.WORM_TOOTH)].weight * 3
+    # owt is never recomputed by the reversion; it is still the 3-knife
+    # stack's weight, which the worm tooth row's own weight matches
+    assert stack.owt == OBJECTS[int(O.CRYSKNIFE)].weight * 3
 
 
 def test_the_reverted_knife_merges_with_a_worm_tooth_pile():
     """The retype happens *inside* place_object, i.e. before the
     caller's stackobj: a thrown crysknife landing on a worm tooth joins
     the pile, which it could not do while it still called itself a
-    crysknife (invent.mergable compares the name).  C gets the same
-    order -- its obj_no_longer_held (1864) precedes its stackobj
-    (1894)."""
+    crysknife (mergable needs `obj->otyp == otmp->otyp`, invent.c 4439).
+    C gets the same order -- its obj_no_longer_held (1864) precedes its
+    stackobj (1894)."""
     w = make_world(map=make_map(walls=((10, 4),)))
     pile = _blade(O.WORM_TOOTH)
     pile.pos = (9, 4)

@@ -58,27 +58,35 @@ def test_time_from_yyyymmddhhmmss_roundtrip():
 
 
 def test_time_from_yyyymmddhhmmss_malformed_is_zero():
+    # Only the length-mismatch cases are pinned: the C code rejects any
+    # buffer whose length is not exactly 14 with `return (time_t) 0`
+    # (calendar.c: `if (buf && strlen(buf) == 14)`). Cases that pass the
+    # length check are intentionally NOT pinned here -- their result
+    # depends on mktime's normalization/validation of the parsed fields
+    # (e.g. month 13, or Feb 29 in a non-leap year, which mktime
+    # normalizes instead of failing), so they are not part of the ground
+    # truth.
     for bad in (
         "",
         "2026102",
         "202610281504051",
-        "abcdefghijklmn",
-        "20261301000000",
-        "20260229120000",
     ):
         assert time_from_yyyymmddhhmmss(bad) == 0
 
 
 def test_phase_of_the_moon_table():
-    # (date, phase) hand-computed from the C formula (the calendar.c
-    # 177-189 comment block), covering both epact correction rules:
-    # 2000-01-10: goldn 6, epact 24 -> 25; 2011-01-17: goldn 17 > 11,
-    # epact 25 -> 26.
+    # (date, phase) hand-computed from the C formula (calendar.c:
+    #   goldn = (tm_year % 19) + 1
+    #   epact = (11 * goldn + 18) % 30
+    #   if ((epact == 25 && goldn > 11) || epact == 24) epact++;
+    #   phase = (((diy + epact) * 6 + 11) % 177) / 22 & 7
+    # covering both epact correction rules: 2000-01-10: goldn 6,
+    # epact 24 -> 25; 2011-01-17: goldn 17 > 11, epact 25 -> 26.
     cases = [
         (datetime(2026, 1, 1), 3),
-        (datetime(2000, 1, 10), 2),
-        (datetime(2011, 1, 17), 4),
-        (datetime(2026, 10, 28), 5),
+        (datetime(2000, 1, 10), 1),
+        (datetime(2011, 1, 17), 3),
+        (datetime(2026, 10, 28), 4),
     ]
     for d, want in cases:
         assert phase_of_the_moon(d) == want, d

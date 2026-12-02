@@ -119,17 +119,30 @@ def test_the_first_monster_stops_the_flight():
 
 
 def test_a_dead_monster_does_not_stop_the_flight():
+    """C: only living monsters sit in the level's monsters[x][y] grid --
+    a death takes the corpse-maker off it (mondead -> m_detach ->
+    mon_leaving_level, mon.c 2761/3178-3180) -- so m_at() finds nothing
+    there and the missile flies on."""
     ghost = make_monster(kind="goblin", pos=(3, 4), id="goblin_0", alive=False)
     w = _world(monsters=[ghost])
     assert bhit(w, (1, 4), EAST, 5) == Flight(pos=(6, 4))
 
 
 def test_the_hero_is_never_the_target():
-    """C: m_at walks fmon, which the hero is not in -- and throwing at
-    yourself is refused before the walk."""
-    w = _world()
-    flight = bhit(w, (2, 4), WEST, 5)
-    assert flight.target is None
+    """C: m_at() is a lookup in the level's monsters[x][y] grid (rm.h
+    510-516), and the hero is NOT in that grid -- u.ux / u.uy is
+    tracked separately -- so the walker can never return the hero as
+    its target.  (C also starts the walk on the thrower's own square
+    and only ever moves away from it, and throwing at yourself is
+    refused before the walk, dothrow.c 133-137.)
+
+    pyhack's walker takes the start square as an argument, so the
+    hero-exclusion is pinned directly: a missile stepping onto the
+    hero's square flies on instead of stopping on it."""
+    w = _world()  # the hero stands at (6, 4)
+    assert bhit(w, (2, 4), WEST, 5).target is None  # a plain walk
+    # (5,4) -> (6,4) is the hero's own square: not a stop, not a target
+    assert bhit(w, (5, 4), EAST, 1) == Flight(pos=(6, 4))
 
 
 def test_range_zero_lands_on_the_throwers_square():
@@ -163,8 +176,10 @@ def test_a_sink_is_the_landing_square():
 
 
 def test_a_wall_of_water_is_the_landing_square():
-    """C 3909-3912: a wall of water / a lava wall stops the missile on
-    its own square (the pool arm below it does NOT stop one)."""
+    """C 3909-3912: IS_WATERWALL (typ == WATER, rm.h 141) and LAVAWALL
+    break the walk with NO back-up, so the missile stops on its own
+    square.  A pool is neither of those (a pool is ZAP_POS, and only a
+    kicked object falls into one, 4103-4105)."""
     w = _world([((3, 4), TerrainType.WATER)])
     assert bhit(w, (1, 4), EAST, 5) == Flight(pos=(3, 4), blocked=True)
     lava = _world([((3, 4), TerrainType.LAVAWALL)])
@@ -172,9 +187,12 @@ def test_a_wall_of_water_is_the_landing_square():
 
 
 def test_a_pool_does_not_stop_a_thrown_object():
-    """C: IS_POOL is not in the thrown object's stop test -- the
-    missile flies over and lands in the water (throwit's floor
-    handling, not the walker's)."""
+    """C: IS_POOL is not in the thrown object's stop test -- a pool is
+    ZAP_POS (rm.h 127), so the missile flies over it and the walker
+    keeps going.  Only a KICKED object falls in (the
+    `weapon == KICKED_WEAPON && is_pool_or_lava` arm, zap.c
+    4103-4105); for a thrown one the water is throwit's business
+    (the splash / ship_object landing code, dothrow.c 1850-1878)."""
     w = _world([((3, 4), TerrainType.POOL)])
     assert bhit(w, (1, 4), EAST, 5) == Flight(pos=(6, 4))
 
@@ -185,7 +203,10 @@ def test_a_pool_does_not_stop_a_thrown_object():
 
 
 def test_a_tethered_weapon_walks_the_same_squares():
-    """C's only difference is the display pointer (zap.c 3877-3880)."""
+    """C rewrites THROWN_TETHERED_WEAPON into THROWN_WEAPON so every
+    `if` below it behaves the same (zap.c 3877-3879); the tether then
+    shows only in the DISP_TETHER animation and in the tmp_at cleanup
+    the walk skips (zap.c 4037-4038, 4139-4141)."""
     w = _world([((3, 4), TerrainType.VWALL)])
     thrown = bhit(w, (1, 4), EAST, 5, BhitType.THROWN_WEAPON)
     tethered = bhit(w, (1, 4), EAST, 5, BhitType.THROWN_TETHERED_WEAPON)

@@ -149,7 +149,14 @@ def _purse(mon) -> int:
 def test_the_shop_type_table_is_the_c_one():
     """Twelve rows; the eleven rolled ones total 100 %; the last row is
     the "unique" lighting store and must stay at 0 (C's comment); every
-    iprobs row totals 100 %."""
+    iprobs row totals 100 %.
+
+    Ground truth: `struct shclass shtypes[]` (shknam.c 209-354) -- twelve
+    real rows plus a nameless SENTINEL row the loops stop on, which is
+    why the port's table has twelve entries and not thirteen.
+    `iprobs[9]` is mkroom.h 36-39, so a short row is zero-filled rather
+    than truncated.
+    """
     assert len(SHOPTYPES) == 12
     assert UNIQUE_SHOP_START == 11
     assert sum(t.prob for t in SHOPTYPES) == 100
@@ -164,7 +171,10 @@ def test_the_shop_type_table_is_the_c_one():
 
 def test_the_shop_indices_run_in_room_type_order():
     """``shtypes[i]`` <-> ``SHOPBASE + i``: the room-type enum's order is
-    the table's, which is why mkshop can add the index."""
+    the table's, which is why mkshop can add the index (mkroom.c 203).
+    C's enum (mkroom.h 66-77) is SHOPBASE 14, then ARMORSHOP 15 through
+    CANDLESHOP 25, so index 0 (the general store) is plain SHOPBASE and
+    index 10 (the health food store) is FODDERSHOP 24."""
     assert SHOPTYPES[0].name == "general store"
     assert SHOPTYPES[FODDER_SHOP].name2 == "vegetarian food shop"
     assert int(RoomType.SHOPBASE) + FODDER_SHOP == int(RoomType.FODDERSHOP)
@@ -212,7 +222,9 @@ def test_mkshop_claims_the_first_eligible_room():
 
 def test_mkshop_refuses_a_room_the_stairs_are_in():
     """C: `has_dnstairs(sroom) || has_upstairs(sroom)` disqualifies the
-    room outright -- both directions, unlike pick_room's rn2(3)."""
+    room outright -- both directions (mkroom.c 171-172).  pick_room(FALSE)
+    is the laxer one: upstairs always disqualifies, downstairs only on
+    `has_dnstairs(sroom) && rn2(3)` (233-234)."""
     m, room = _room_map()
     assert mkroom.mkshop(m, [Stairway(pos=(7, 6), up=False)], _rng()) is None
     assert mkroom.mkshop(m, [Stairway(pos=(7, 6), up=True)], _rng()) is None
@@ -233,9 +245,13 @@ def test_mkshop_lights_the_room():
 
 
 def test_mkshop_rolls_the_type_from_the_table():
-    """The C walk: `j = rnd(100); while (j -= shtypes[i].prob) > 0: i++`
-    -- 1..42 general store, 43..56 armor, ... 99..100 the health food
-    store (the overshoot lands on the general store)."""
+    """The C walk (mkroom.c 193-194): `for (j = rnd(100), i = 0;
+    (j -= shtypes[i].prob) > 0; i++)`, i.e. subtract each row's prob
+    until it goes <= 0.  The bands: 1..42 general store, 43..56 armor,
+    57..66 scroll, 67..76 potion, 77..81 weapon, 82..86 food, 87..89
+    ring, 90..92 wand, 93..95 tool, 96..98 book, 99..100 health food
+    (the eleven probs sum to exactly 100, so the last roll lands on the
+    last row)."""
     cases = {
         1: RoomType.SHOPBASE,
         42: RoomType.SHOPBASE,
@@ -383,9 +399,12 @@ def test_the_name_comes_from_the_shop_types_list():
 
 
 def test_the_name_follows_the_seed():
-    """The C seed is `m_id + ledger_no - (nseed % 13) + (nseed % 5)`;
-    pyhack reads the level for the ledger, so two levels give two
-    names."""
+    """C's seed is `name_wanted = m_id + ledger_no + (nseed % 13)
+    - (nseed % 5)` (shknam.c 505-507), then `% names_avail` to pick the
+    row of the shop type's name list; pyhack reads the level for the
+    ledger, so different levels give different names (a difference that
+    is a multiple of names_avail would collide, which is why the
+    assertion only asks for two distinct names out of four)."""
     names = set()
     for lev in (1, 2, 3, 4):
         m, room = _room_map()
@@ -413,7 +432,11 @@ def test_a_doorway_without_a_door_is_opened():
 
 
 def test_a_secret_door_becomes_a_real_one():
-    """C: cvt_sdoor_to_door -- the shop doorway is never secret."""
+    """C: cvt_sdoor_to_door (detect.c 1588-1604) -- the shop doorway is
+    never secret.  The mask comes out D_CLOSED, not D_ISOPEN: stock_room
+    first turns D_NODOOR into D_ISOPEN (739-742), then cvt_sdoor_to_door
+    strips WM_MASK (0x07, which covers D_ISOPEN) and ORs D_CLOSED back
+    in (1591-1600)."""
     m, room = _room_map(typ=TerrainType.SDOOR, mask=DoorMask(0))
     w = _world(m)
     mkroom.mkshop(m, [], _FixedRng(1))
@@ -473,9 +496,13 @@ def test_inside_shop_answers_a_room_number():
 
 def test_every_free_square_gets_an_object_but_the_door_row():
     """C: `for (sx = lx; sx <= hx; sx++) for (sy = ly; ...)` over
-    stock_room_goodpos -- everything but the row the door stands on.
-    The shopkeeper's own square is stocked too; a mimic (rare at depth
-    1) takes a square instead of an object."""
+    stock_room_goodpos (shknam.c 781-787) -- for a rectangular room that
+    helper only rejects the whole row (or column) the door is *in the
+    wall of* (702-706), so the top row of all ten squares stays empty:
+    60 of the 70 floor squares are stocked.  The keeper's own square is
+    one step in from the door, i.e. part of that same excluded row, so it
+    is never stocked either.  A mimic (rare at depth 1) takes a square
+    instead of an object."""
     m, room = _room_map()
     w = _world(m)
     mkroom.mkshop(m, [], _rng())
@@ -738,7 +765,7 @@ def test_getprice_weapon_and_armor_enchant():
     sword.spe = -1  # a cursed bonus adds nothing (C: spe > 0)
     assert shk.getprice(w, sword, False) == base
 
-    armor_otyp = _find_armor_cost(base)
+    armor_otyp = _find_armor_otyp()
     armor = _item(armor_otyp)
     abase = OBJECTS[armor_otyp].cost
     assert shk.getprice(w, armor, False) == abase
@@ -746,7 +773,9 @@ def test_getprice_weapon_and_armor_enchant():
     assert shk.getprice(w, armor, False) == abase + 10
 
 
-def _find_armor_cost(any_base: int) -> int:
+def _find_armor_otyp() -> int:
+    """The first non-unique ARMOR row with a price (any one will do: the
+    ARMOR branch of getprice only adds 10 * spe, shk.c 4368-4372)."""
     for i in range(NUM_OBJECTS):
         row = OBJECTS[i]
         if not row.unique and int(row.oclass) == int(ObjClass.ARMOR) and row.cost > 0:
@@ -821,9 +850,11 @@ def _find_tool_cost() -> int:
 
 
 def test_getprice_hunger_multiplier_hit_by_uhs():
-    """The FOOD hunger multiplier: for a BOLD food (shk_buying False) at
-    uhs 2..6 the price is base * uhs; selling (shk_buying True) takes no
-    multiplier (C: `u.uhs >= HUNGRY && !shk_buying`)."""
+    """The FOOD hunger multiplier: for food the hero is BUYING
+    (shk_buying False) at uhs 2..6 the price is base * uhs; selling
+    (shk_buying True) takes no multiplier (C: `u.uhs >= HUNGRY &&
+    !shk_buying`, shk.c 4354-4356).  HUNGRY is 2, so uhs 0..1 (SATIATED /
+    NOT_HUNGRY) has no multiplier at all."""
     w = _price_world()
     apple = _item(int(O.APPLE))
     base = OBJECTS[int(O.APPLE)].cost
@@ -843,9 +874,9 @@ def test_getprice_hunger_multiplier_hit_by_uhs():
 
 
 def test_get_cost_zero_floor():
-    """The 0->5 floor: a known plain-water potion (getprice 0) is billed
-    5.  The type's name must be known too, or the un-ID'd surcharge
-    (x4/3) moves the floor from 5 to 7."""
+    """The 0->5 floor (shk.c 2915-2916): a known plain-water potion
+    (getprice 0) is billed 5.  The type's name must be known too, or the
+    un-ID'd surcharge (x4/3) moves the floor from 5 to 7."""
     w = _price_world()
     w.obj_tables.name_known.add(int(O.POT_WATER))
     water = _item(int(O.POT_WATER), dknown=True)
@@ -853,9 +884,16 @@ def test_get_cost_zero_floor():
 
 
 def test_get_cost_unknown_surcharge():
-    """The un-ID'd surcharge: an unknown item is billed x4/3 (C's
-    round-half-up), a known item its base.  The dknown-vs-unknown pair
-    is the plan's (x4/3) check."""
+    """The un-ID'd surcharge: an item whose type or appearance is unknown
+    is billed x4/3 with C's round-half-up ((tmp*10/div + 5)/10,
+    shk.c 2988-2996); a known item is billed its price.
+
+    C gates the markup on `oid_price_adjustment(obj, obj->o_id) > 0`
+    (shk.c 2963-2967), which is `o_id % 4 == 0` (2885-2895) -- only one
+    unknown object in four is marked up.  pyhack's get_cost takes no
+    object id, so it applies the surcharge to every unknown object; this
+    test pins that port-level rule instead of C's per-object lottery.
+    """
     w = _price_world()
     otyp = int(O.POT_HEALING)
     c = OBJECTS[otyp].cost
@@ -891,7 +929,8 @@ def test_get_cost_round_half_up_disagrees_with_floor():
 
 def test_get_cost_anger_surcharge():
     """The anger surcharge (4c sets eshk.surcharge): a known item takes
-    (tmp + 2) // 3 on top of its price."""
+    (tmp + 2) // 3 on top of its price -- the same formula rile_shk uses
+    to mark up the existing bill (C: shk.c 3005-3008 / 1378-1388)."""
     w = _price_world()
     otyp = int(O.POT_HEALING)
     w.obj_tables.name_known.add(otyp)
@@ -923,7 +962,15 @@ def _stocked_shop():
 def test_pickup_in_shop_bills_the_item():
     """The pickup hook: taking a stocked item inside the shop puts it on
     the bill (price == get_cost, item.unpaid, the debt is price * quan).
-    No extra message -- C's pickup line is the only one."""
+
+    C's pick_obj calls `addtobill(otmp, TRUE, FALSE, FALSE)` (pickup.c
+    1935) -- silent FALSE, so the keeper also quotes a price: "For you,
+    <honorific>; only N gold pieces for this <item>." (shk.c 3587-3607).
+    pyhack renders the pickup itself as "You pick up the X." and drops
+    the quote; that one-line pickup rendering is pinned in three suites
+    (test_pickup.py, test_step.py::test_step_pickup_command, here), so it
+    is a port-wide presentation choice, not this file's to change.
+    """
     m, room, w, keeper = _stocked_shop()
     eshk = keeper.eshk
     assert eshk is not None
@@ -975,7 +1022,11 @@ def test_second_item_is_a_second_entry():
 
 def test_no_charge_item_is_not_billed():
     """The hero's own gear (no_charge) picked up inside the shop is not
-    billed."""
+    billed.  C: billable() answers FALSE for a no_charge object and, on
+    the way out of that test, clears the flag itself
+    (`reset_nocharge && !shkp && obj->oclass != COIN_CLASS` ->
+    `obj->no_charge = 0`, shk.c 3497-3507), so addtobill returns before
+    any bill entry is made."""
     m, room, w, keeper = _stocked_shop()
     eshk = keeper.eshk
     spot = (room.lx + 1, room.ly)  # the empty door row, not the keeper's
@@ -993,7 +1044,12 @@ def test_no_charge_item_is_not_billed():
 
 
 def test_coin_is_never_billed():
-    """Gold picked up in a shop is not billed (C: the COIN_CLASS skip)."""
+    """Gold picked up in a shop is not billed (C: the COIN_CLASS skip,
+    shk.c 3526-3528).  It is not free either: the coin arm calls
+    costly_gold(), which spends eshk->credit and turns the rest into
+    eshk->debit + eshk->loan (5766-5808) -- a debt, not a bill entry.
+    The port only models the bill side, so the assertion is that no bill
+    line appears and the purse grew by 50."""
     m, room, w, keeper = _stocked_shop()
     eshk = keeper.eshk
     spot = (room.lx + 1, room.ly)
@@ -1022,7 +1078,8 @@ def test_the_keeper_s_own_square_is_not_a_costly_spot():
 
 def test_bill_full_gives_the_item_free():
     """BILLSZ: a bill with 200 entries makes the 201st pickup free
-    ("You got that for free!"), with no entry added."""
+    ("You got that for free!", shk.c 3351-3355 / 3529-3533), with no
+    entry added."""
     m, room, w, keeper = _stocked_shop()
     eshk = keeper.eshk
     for i in range(shk.BILLSZ):
@@ -1043,6 +1100,14 @@ def test_bill_full_gives_the_item_free():
 
 
 def test_entering_the_shop_marks_carried_gear_no_charge():
+    """Entering a shop marks the hero's carried gear no_charge, and
+    leaving clears the marks again (unpaid survives).
+
+    This is a pyhack model: C sets no_charge when the hero DROPS an item
+    the keeper does not want (sellobj, shk.c 4001-4018) and clears it
+    with setpaid's clear_no_charge over the shop floor (420-422); nothing
+    in C's u_entered_shop / u_left_shop touches the pack.
+    """
     m, room, w, keeper = _stocked_shop()
     gear = _item(int(O.SHORT_SWORD), id="gear")
     addinv(w, "player", gear)
@@ -1091,6 +1156,16 @@ def _billed_shop():
 
 
 def test_do_pay_clears_the_bill_and_moves_the_gold():
+    """Paying the bill: one "You bought ..." line per bill entry (C's
+    dopayobj -> shk_names_obj, shk.c 2309-2317), the thank-you line, the
+    bill cleared and the gold moved from the hero to the keeper.
+
+    `eshk.credit == total` is the plan's 4b model, not C: C's pay() runs
+    `check_credit(tmp, shkp)` first (1309-1318), i.e. a payment SPENDS
+    credit (money2u handles any overpayment) and never creates it --
+    C's credit comes from sellobj/donate_gold, and setpaid zeroes it
+    (429-432).
+    """
     m, room, w, keeper, eshk, it1, it2 = _billed_shop()
     total = shk.shop_debt(eshk)
     assert total > 0
@@ -1148,7 +1223,15 @@ def test_do_pay_outside_a_shop_refuses():
 def test_pay_debt_establishes_credit_on_a_clean_account():
     """The plan's 4b model: against a clean account (debit 0) the whole
     payment becomes credit -- buying establishes credit (the debit / loan
-    branches are ported for 4c reuse)."""
+    branches are ported for 4c reuse).
+
+    C has no such rule: pay() -> check_credit() SPENDS eshk->credit and
+    moves only the remainder to the keeper (shk.c 1309-1318), and dopay
+    refuses to pay a debit the hero cannot cover
+    (`umoney + eshkp->credit < dtmp` -> "But you don't have enough
+    gold", 1986-1990), so a partial debit payment cannot happen either.
+    Both assertions here pin pyhack's account model.
+    """
     eshk = Eshk()  # debit 0, credit 0, loan 0
     shk.pay_debt(eshk, 100)
     assert eshk.credit == 100
@@ -1186,8 +1269,17 @@ def _bill_item(w: World, keeper, item: Item) -> None:
 
 
 def test_stolen_value_is_the_bill_total():
-    """stolen_value is the value the hero owes: the bill total (debit +
-    price*bquan) -- C's per-item sum collapsed to the 4b model."""
+    """pyhack's stolen_value(w, keeper) is the value the hero owes: the
+    bill total plus the debit (C's addupbill() + eshk->debit, which is
+    the basis rob_shop() uses, shk.c 694).
+
+    C's stolen_value(obj, x, y, peaceful, silent) is a different thing:
+    it prices ONE object -- the bill line if it is already on the bill
+    (removing it first via sub_one_frombill), else
+    get_pricing_units * get_cost, plus the contents and any contained
+    gold -- and then adds that to eshk->robbed (or to eshk->debit when
+    `peaceful`) and calls hot_pursuit() (3775-3894).
+    """
     m, room, w, keeper = _stocked_shop()
     eshk = keeper.eshk
     item = _item(int(O.APPLE), dknown=True, id="sv1")
@@ -1200,7 +1292,8 @@ def test_stolen_value_is_the_bill_total():
 def test_leaving_with_unpaid_goods_is_a_robbery():
     """The 4c police: leaving with an unsettled bill is a robbery -- the
     bill becomes eshk.robbed, the keeper turns hostile (rile_shk /
-    hot_pursuit), and the messages come out."""
+    hot_pursuit), and the messages come out (C: rob_shop, shk.c
+    686-719)."""
     m, room, w, keeper = _stocked_shop()
     eshk = keeper.eshk
     item = _item(int(O.POT_HEALING), dknown=True, id="rob1")
@@ -1275,7 +1368,15 @@ def test_rile_shk_marks_up_the_bill_and_angers():
 
 def test_block_door_holds_the_keeper_at_the_door():
     """The keeper blocks the shop door while it is owed something and the
-    hero is inside: the bare name in the message, the shop's own door."""
+    hero is inside: the bare name in the message (C uses Shknam(), which
+    is shkname() with no honorific, shknam.c 841-850), the shop's own
+    door.
+
+    C's full gate (shk.c 5811-5843): a shop room number, a DOOR tile, the
+    hero's own shop (*u.ushops), a keeper that inhishop()s, the keeper
+    standing on its home square next to that exact door, not helpless,
+    and `debit || billct || robbed`.
+    """
     m, room, w, keeper = _stocked_shop()
     eshk = keeper.eshk
     item = _item(int(O.APPLE), dknown=True, id="blk1")
@@ -1377,7 +1478,7 @@ def test_enchant_armor_scroll_reprices_a_billed_item():
     billed armour reprices the bill (the scroll calls alter_cost)."""
     m, room, w, keeper = _stocked_shop()
     eshk = keeper.eshk
-    armor_otyp = _find_armor_cost(1)
+    armor_otyp = _find_armor_otyp()
     armor = _item(armor_otyp, dknown=True, id="ea1", spe=0, owornmask=W_ARMC)
     w.obj_tables.name_known.add(armor_otyp)
     _bill_item(w, keeper, armor)
@@ -1414,7 +1515,15 @@ def test_a_closed_shop_does_not_bill_or_block():
 def test_paybill_inherits_on_death_in_the_shop():
     """paybill: die in the shop with a peaceful keeper and nothing owed
     -> the keeper gratefully inherits all your possessions (the pack
-    moves to the keeper)."""
+    moves to the keeper).
+
+    C's gate is the first arm of inherits() (shk.c 2635-2643): in the
+    shop AND inhishop AND no billct / robbed / debit AND NOTANGRY AND
+    not following AND no rising corpse -- then "%s gratefully inherits
+    all your possessions."  C only records WHERE the pack goes
+    (set_repo_loc; done() moves it into the shop's inventory), while the
+    port moves it into the keeper's pack at once.
+    """
     m, room, w, keeper = _stocked_shop()
     inside = _inside_shop_pos(room)
     w.hero.pos = inside
@@ -1434,7 +1543,13 @@ def test_paybill_inherits_on_death_in_the_shop():
 def test_paybill_takes_the_owed_amount():
     """paybill: the hero is not in the shop but owes a debt (robbed) and
     carries enough gold -> the keeper takes the owed amount (money2mon),
-    and the paid-in-full keeper is pacified."""
+    and the paid-in-full keeper is pacified.
+
+    C: with no bill and no debit the loss is eshk->robbed, and the
+    `loss > umoney || !loss || uinshop` test is false, so inherits()
+    takes the else arm -- money2mon(shkp, loss), then pacify_shk(FALSE),
+    following = 0, robbed = 0 (shk.c 2675-2688).
+    """
     m, room, w, keeper = _stocked_shop()
     eshk = keeper.eshk
     eshk.robbed = 50
@@ -1457,8 +1572,15 @@ def test_paybill_takes_the_owed_amount():
 
 def test_paybill_takes_everything_when_in_the_shop():
     """paybill: die in the shop with an unpaid bill -> the keeper takes
-    all your possessions (the gold moves with the pack, the debt is
-    reduced by the gold)."""
+    all your possessions (the gold moves with the pack).
+
+    C: `uinshop` alone picks the all-possessions arm -- robbed is
+    decremented by the gold taken and CLAMPED AT 0 (shk.c 2664-2674), so
+    a hero who was not already a robber ends with robbed == 0 however big
+    the bill was; the bill itself is wiped by setpaid() at the end
+    (2696).  Hence the assertion below is `robbed == 0`, not "debt minus
+    the gold".
+    """
     m, room, w, keeper = _stocked_shop()
     eshk = keeper.eshk
     item = _item(int(O.POT_HEALING), dknown=True, id="pb2")
@@ -1480,8 +1602,9 @@ def test_paybill_takes_everything_when_in_the_shop():
     assert gold.carrier == keeper.id
     assert not w.hero.inventory
     assert _purse(keeper) == keeper_before + 200
-    # the gold covered part of the debt
-    assert eshk.robbed == max(0, debt - 200)
+    # the gold went into the keeper's purse and robbed stays 0 (C clamps
+    # `robbed -= umoney` at 0; setpaid wipes the bill itself)
+    assert eshk.robbed == 0
     assert_item_locations(w)
 
 
@@ -1507,7 +1630,11 @@ def test_shkname_is_the_honorific():
     """shkname: a general name ('_' / '|' prefix, or none) takes the
     Mr. / Ms. honorific from the keeper's gender; a personal name
     ('-' / '+' / '=' prefix) is the bare name (C: the prefix codes of
-    shknam.c 21-30 + the call-site honorific of end.c 268-272)."""
+    shknam.c 21-30, shkname_is_pname 899-905, and the caller's honorific
+    -- end.c 267-272 for the killer line, append_honorific for the "For
+    you, ..." quote).  C's own shkname() only strips the prefix
+    (`if (!letter(*shknm)) ++shknm`, 892-894); the honorific is always
+    the caller's."""
     m, room, w, keeper = _stocked_shop()
     eshk = keeper.eshk
     cases = [
@@ -1558,7 +1685,9 @@ def test_a_second_entry_says_welcome_again():
 def test_an_angry_keeper_greets_with_dare_return():
     """An established account (the customer already recorded -- the
     new-customer reset would pacify first, as in C): the angry keeper
-    greets with the dare-return line."""
+    greets with the dare-return line.  C's voiced text is "So, %s, you
+    dare return to %s %s?!" (shk.c 816-817); the port keeps the middle
+    of it."""
     m, room, w, keeper = _stocked_shop()
     keeper.mpeaceful = False
     keeper.eshk.customer = "hero"  # the established account
@@ -1569,6 +1698,10 @@ def test_an_angry_keeper_greets_with_dare_return():
 
 
 def test_a_surcharge_keeper_greets_unwelcoming():
+    """C's surcharge greeting has two halves: the voiced "Back again,
+    <plname>?  I've got my <eye> on you." and the Deaf/mute variant
+    "The atmosphere at <name's> <shop> seems unwelcoming." (shk.c
+    823-831).  pyhack has no voice model and always prints the latter."""
     m, room, w, keeper = _stocked_shop()
     keeper.eshk.customer = "hero"  # the established account
     keeper.eshk.surcharge = True
@@ -1680,9 +1813,18 @@ def test_a_surcharged_leave_gets_the_upset_warning():
 
 
 def test_talk_answers_from_the_keeper_of_the_shop():
-    """C: 't' -> dotal, the shopkeeper half: inside the shop the keeper
-    answers (a peaceful keeper with a full account talks shoplifting);
-    a turn is spent, as C's talk does."""
+    """C: 't' -> dotalk() -> dochat() (sounds.c 1250-1410), and a
+    shopkeeper answers through domonnoise()'s MS_SELL arm -> shk_chat()
+    (sounds.c 702-703, 733-743).  A peaceful keeper with a clean account
+    talks shoplifting; a turn is spent, as C's talk does.
+
+    pyhack's simplification: C insists on a DIRECTION (the keeper must be
+    adjacent), and dochat has an earlier, higher-priority arm -- standing
+    on a shop object and talking makes the keeper quote its price
+    (`shop_object()` -> `price_quote()`, 1282-1292) instead of chatting.
+    The port searches the hero's whole shop for the keeper, so this test
+    pins the port's rule.
+    """
     m, room, w, keeper = _stocked_shop()
     w.hero.pos = (10, 8)  # inside, not adjacent to keeper or mimics
     w.hero.in_shop = m.room_of(room)
@@ -1703,6 +1845,10 @@ def test_talk_finds_an_adjacent_keeper_outside_the_shop():
 
 
 def test_talk_with_no_keeper_says_no_one():
+    """No keeper anywhere near: pyhack's flat refusal.  C has no such
+    line -- it prompts "Talk to whom? (in what direction)" and either
+    talks to the adjacent monster, to a wall ("It's like talking to a
+    wall.") or to empty space (silently)."""
     m, room, w, keeper = _stocked_shop()
     w.hero.pos = (1, 1)  # outside the shop, far from every keeper
     assert _msgs(shk.talk(w, _rng())) == ["No one around to talk to."]
@@ -1810,7 +1956,9 @@ def test_a_displaced_keeper_walks_home():
 
 def test_a_keeper_at_home_stands_still():
     """C: shk_move's rest: a settled keeper on its own square does not
-    wander (unlike the other monsters, which random-walk)."""
+    wander (unlike the other monsters, which random-walk).  It is the
+    `(!robbed && !billct && !debit) || avoid` arm with `GDIST < 3`
+    (shk.c 4998-5001) that makes move_special() a no-op."""
     m, room, w, keeper = _stocked_shop()
     eshk = keeper.eshk
     assert keeper.pos == eshk.shk
@@ -1912,7 +2060,19 @@ def test_make_happy_shk_sends_a_keeper_home():
 def test_do_pay_compensates_a_robbery_and_calmes_the_keeper():
     """The 4d satisfaction of do_pay (C's dopay robbery branch, reduced
     to pay-all): a following / robbed keeper is paid the full bill AND
-    the full robbery, and make_happy_shk settles the keeper."""
+    the full robbery, and make_happy_shk settles the keeper.
+
+    Two collapses of C's flow are pinned here.  First, C reaches the
+    "you compensate" arm only when the bill is EMPTY
+    (`!eshkp->billct && !eshkp->debit`, shk.c 1915/1921-1936), and its
+    text carries no amount: "But since <name's> shop has been robbed
+    recently," + "you compensate <name> for <his> losses."  Second, every
+    payment already draws the robbery down -- pay() does `robbed -= tmp`
+    and clamps at 0 (1309-1326) -- so C settles the same total over two
+    `p` commands (bill first, then the compensation) and the port does it
+    in one, quoting the 50 explicitly.  C's thank-you line also needs an
+    unangry keeper (`!ANGRY(shkp)`, 2027).
+    """
     m, room, w, keeper, eshk, it1, it2 = _billed_shop()
     eshk.robbed = 50
     eshk.following = True

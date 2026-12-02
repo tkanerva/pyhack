@@ -1,35 +1,100 @@
-"""Tests for core.props: intrinsic / extrinsic property queries.
+"""Tests for core.props: the intrinsic / extrinsic property model.
 
-The prop-system port (PLAN-ARMOR.md: the ``u.uprops[]`` work that
-unlocks the ``<Type>_on()`` / ``<Type>_off()`` stubs in core.worn) is
-not in yet, so this module SKIPS until core/props.py exists (a plain
-import would otherwise break collection of the whole suite).  It pins
-the API the port should expose:
+C has no ``has_property()`` function.  A property query is one of the
+per-property macros in ``include/youprop.h``, and the two-source shape
+is the same for every one of them
 
-- ``has_property(world, mon, prop)`` -- True when ``mon`` has the
-  intrinsic ``prop`` (``mon.intrinsics``) or wears an item whose
-  table row conveys it (the ``OBJECTS`` ``oprop`` over the worn gear,
-  C's extrinsic bookkeeping).
-- The intrinsic properties live on ``mon.intrinsics`` (a set of
-  ``core.objects.Prop``; C's ``u.uprops[]`` bitmask, Pythonic).
-  ``Monster`` gains the field with the port; until then the tests set
-  it directly (plain dataclasses take the attribute).
+    #define HFire_resistance u.uprops[FIRE_RES].intrinsic
+    #define EFire_resistance u.uprops[FIRE_RES].extrinsic
+    #define Fire_resistance (HFire_resistance || EFire_resistance)
+                            /* youprop.h 25-28 */
 
-The item builders use the real core.objects table (fine identity), the
-test_worn.py pattern: coarse ``Item.otype`` from the fine oclass,
-``Item.otyp`` / ``Item.oclass`` from the row, the worn state the
-``Item.owornmask`` bitmask.
+i.e. "has the intrinsic, or wears something that conveys it".  The
+port keeps the same two halves behind one query,
+``has_property(world, mon, prop)``:
+
+- the intrinsic half is ``mon.intrinsics``, a set of
+  ``core.objects.Prop`` (C packs the same bit into
+  ``u.uprops[].intrinsic`` together with the FROMEXPER / FROMRACE /
+  FROMOUTSIDE bits and the TIMEOUT counter, prop.h 133-140; the set
+  only needs "yes", *where* an intrinsic came from is other suites'
+  business);
+- the extrinsic half is the worn gear, read at query time off
+  ``Item.owornmask`` (C ``obj->owornmask``) plus the table row's single
+  ``oprop`` (C ``oc_oprop``, objclass.h 88).
+
+The C bookkeeping for the extrinsic half is
+``setworn`` / ``setnotworn`` (src/worn.c 73-184), which walks the
+``worn[]`` slot table (W_ARM .. W_ARMU, W_RINGL / W_RINGR, W_WEP,
+W_SWAPWEP, W_QUIVER, W_AMUL, W_TOOL, W_BALL, W_CHAIN; worn.c 18-35)
+and does, per slot,
+
+    p = objects[obj->otyp].oc_oprop;
+    u.uprops[p].extrinsic |= wp->w_mask;      /* wear,   worn.c 123-125 */
+    u.uprops[p].extrinsic &= ~wp->w_mask;     /* remove, worn.c 168-169 */
+
+Five consequences, each pinned by a test below:
+
+1. **one property per item.**  ``oc_oprop`` is a single ``uchar``, so a
+   row names one property or none -- the elven cloak's STEALTH is its
+   whole contribution.  The one documented exception is the alchemy
+   smock, whose apron confers poison *and* acid resistance although the
+   row can only say POISON_RES (``altprop``, worn.c 566-575;
+   mondata.c 188-193).
+2. **the bit recorded is the SLOT, not the property.**  That is how two
+   rings granting the same resistance coexist, and why taking one off
+   leaves the other's bit standing.
+3. **property #0 means "none"** (prop.h 11: "Property #0 is not
+   used").  A row with ``oc_oprop`` 0 -- orcish cloak, mummy wrapping --
+   only ever touches ``u.uprops[0].extrinsic``, which nothing queries.
+4. **not every slot grants.**  The whole block is skipped for
+   ``W_SWAPWEP`` and ``W_QUIVER``, and ``W_WEP`` grants only when the
+   wielded object is ``WEAPON_CLASS`` or a weapon-tool ("Prevent
+   getting/blocking intrinsics from wielding potions, through the
+   quiver, etc.", worn.c 115-128).  Both states are reachable:
+   ``wield_ok`` / ``ready_ok`` merely *downplay* a non-weapon instead of
+   excluding it (wield.c 336-348, 299-332).
+5. **the hero's elemental resistances are re-checked against the pack
+   at query time.**  ``Resists_Elem`` (mondata.c 128-197) falls back to
+   a scan of ``gi.invent`` for ``(owornmask & (W_ARMOR | W_ACCESSORY
+   | W_WEP-if-a-weapon | W_SWAPWEP-if-twoweap))`` with a matching
+   ``oc_oprop``, plus the worn alchemy smock, plus
+   ``defends_when_carried`` artifacts.  So the port's scan-the-pack
+   model is C's own fallback path, not an invention -- and it is why a
+   merely *carried* ordinary item conveys nothing while a carried
+   artifact can (``set_artifact_intrinsic``, artifact.c 711-745, also
+   sets extrinsic bits under the W_ART mask).
+
+Deliberately out of scope here (a port cut, not C):
+
+- C's ``blocked`` half.  ``w_blocks`` (worn.c 37-44) lets three worn
+  things *take a property away*: a mummy wrapping blocks INVIS, a
+  cornuthaum blocks CLAIRVOYANT for a non-wizard (its own CLAIRVOYANT
+  row is a wizard-only gift), and the Eyes of the Overworld block
+  BLINDED.  The queries that care are ``(...) && !B<prop>``
+  (youprop.h 92, 182, 198, 210).
+- monsters get a much cruder model in C: ``mintrinsics`` /
+  ``mextrinsics`` are 16-bit masks whose low 8 bits mirror
+  ``mons[].mresists`` and are tested through ``mon_resistancebits()``
+  (monst.h 124-125, 284-285), so only the elemental properties are even
+  representable (``res_to_mr``, prop.h 25-26); ``update_mon_extrinsics``
+  (worn.c 578-684) special-cases INVIS and FAST and ignores
+  CLAIRVOYANT / STEALTH / TELEPAT entirely.  ``has_property`` is one
+  rule for hero and monster.
+
+``core.props`` is optional: ``pytest.importorskip`` keeps the rest of
+the suite collectible while the module is absent.
 """
 
 import pytest
 
-# the module under test: skip (not fail) until the prop-system port
+# the module under test: skip (not fail) when core/props.py is absent
 pytest.importorskip(
     "core.props", reason="the prop-system port is not in yet " "(PLAN-ARMOR.md)"
 )
 
 from core.objects import OBJECTS, ObjClass, ObjType, Prop  # noqa: E402
-from core.objects import W_ARMC, W_RINGL  # noqa: E402
+from core.objects import W_ARMC, W_QUIVER, W_RINGL, W_RINGR, W_WEP  # noqa: E402
 from core.props import has_property  # noqa: E402
 from core.types import Item, ObjectType  # noqa: E402
 from conftest import make_world  # noqa: E402
@@ -41,18 +106,23 @@ _COARSE = {
 }
 
 
-def _item(otyp: ObjType, owornmask: int = 0) -> Item:
+def _item(otyp: ObjType, owornmask: int = 0, id: str = "") -> Item:
     """A runtime Item with the fine identity of table row ``otyp``."""
     o = OBJECTS[otyp.value]
     oclass = int(o.oclass)
     return Item(
-        id=f"it_{otyp.name.lower()}",
+        id=id or f"it_{otyp.name.lower()}",
         otype=_COARSE[oclass],
         name=o.name,
         otyp=otyp.value,
         oclass=oclass,
         owornmask=owornmask,
     )
+
+
+def _prop(otyp: ObjType) -> Prop:
+    """The single property the table row conveys (C: ``oc_oprop``)."""
+    return Prop(OBJECTS[otyp.value].oprop)
 
 
 def _add(w, mon, item) -> Item:
@@ -64,13 +134,26 @@ def _add(w, mon, item) -> Item:
 
 
 def test_carried_but_not_worn_gives_nothing():
+    """Merely carrying an ordinary object conveys nothing: no slot bit is
+    set, and C's inventory fallback scans only ``owornmask & (W_ARMOR |
+    W_ACCESSORY | ...)`` (mondata.c 178-195).  A carried *artifact* is the
+    exception -- ``defends_when_carried`` there, and W_ART in
+    ``set_artifact_intrinsic`` (artifact.c 711-745).
+    """
     w = make_world()
     hero = w.hero
-    _add(w, hero, _item(ObjType.RIN_FIRE_RESISTANCE))
+    # the row really does convey FIRE_RES, so the assertion below is not
+    # vacuous (objects.h 792-794: RING("fire resistance", ..., FIRE_RES))
+    assert _prop(ObjType.RIN_FIRE_RESISTANCE) == Prop.FIRE_RES
+    ring = _add(w, hero, _item(ObjType.RIN_FIRE_RESISTANCE))
+    assert ring.owornmask == 0
     assert not has_property(w, hero, Prop.FIRE_RES)
 
 
 def test_worn_ring_gives_extrinsic_and_removal_takes_it_away():
+    """Wearing ORs the slot bit in, taking off clears exactly that bit
+    (worn.c 123-125 / 168-169).  W_RINGL is 0x00020000 (prop.h 118).
+    """
     w = make_world()
     hero = w.hero
     ring = _add(w, hero, _item(ObjType.RIN_FIRE_RESISTANCE))
@@ -80,18 +163,98 @@ def test_worn_ring_gives_extrinsic_and_removal_takes_it_away():
     assert not has_property(w, hero, Prop.FIRE_RES)
 
 
-def test_worn_cloak_gives_its_own_property_only():
+def test_two_rings_of_one_property_are_tracked_per_slot():
+    """The extrinsic word stores the SLOT, not the property, so two rings
+    of fire resistance are independent: clearing W_RINGL leaves W_RINGR's
+    contribution standing (worn.c 96-98, 168-169).
+    """
     w = make_world()
     hero = w.hero
+    left = _add(w, hero, _item(ObjType.RIN_FIRE_RESISTANCE, W_RINGL, "it_fire_l"))
+    right = _add(w, hero, _item(ObjType.RIN_FIRE_RESISTANCE, W_RINGR, "it_fire_r"))
+    assert has_property(w, hero, Prop.FIRE_RES)
+    left.owornmask = 0
+    assert has_property(w, hero, Prop.FIRE_RES)  # the right ring still answers
+    right.owornmask = 0
+    assert not has_property(w, hero, Prop.FIRE_RES)
+
+
+def test_worn_cloak_gives_its_own_property_only():
+    """``CLOAK("elven cloak", "faded pall", 0, 1, STEALTH, ...)``
+    (objects.h 615-616): the row's power is STEALTH, and ``oc_oprop`` is
+    one ``uchar``, so STEALTH is all the cloak can ever convey.
+    """
+    w = make_world()
+    hero = w.hero
+    assert _prop(ObjType.ELVEN_CLOAK) == Prop.STEALTH
     _add(w, hero, _item(ObjType.ELVEN_CLOAK, owornmask=W_ARMC))
     assert has_property(w, hero, Prop.STEALTH)
+    assert not has_property(w, hero, Prop.FIRE_RES)
+    assert not has_property(w, hero, Prop.COLD_RES)
+
+
+def test_worn_row_without_a_property_conveys_nothing():
+    """Property #0 is "not used" (prop.h 11).  The orcish cloak's row is
+    ``CLOAK("orcish cloak", ..., 0, ...)`` (objects.h 617-619), so wearing
+    it only ever touches ``u.uprops[0].extrinsic`` -- it must not answer
+    for some real property by accident.
+    """
+    w = make_world()
+    hero = w.hero
+    assert OBJECTS[ObjType.ORCISH_CLOAK.value].oprop == 0
+    _add(w, hero, _item(ObjType.ORCISH_CLOAK, owornmask=W_ARMC))
+    assert not has_property(w, hero, Prop.FIRE_RES)
+    assert not has_property(w, hero, Prop.STEALTH)
+
+
+def test_wielded_or_quivered_item_conveys_nothing():
+    """worn.c 115-128: the extrinsic block is skipped for ``W_SWAPWEP`` and
+    ``W_QUIVER``, and for ``W_WEP`` unless the object is a weapon or a
+    weapon-tool.  Both are reachable states for a ring -- wield_ok and
+    ready_ok only downplay a non-weapon (wield.c 336-348, 299-332).
+    """
+    for mask in (W_WEP, W_QUIVER):
+        w = make_world()
+        hero = w.hero
+        _add(w, hero, _item(ObjType.RIN_FIRE_RESISTANCE, mask))
+        assert not has_property(w, hero, Prop.FIRE_RES), mask
+    # control: the very same row in a ring slot does answer True
+    w2 = make_world()
+    _add(w2, w2.hero, _item(ObjType.RIN_FIRE_RESISTANCE, W_RINGL))
+    assert has_property(w2, w2.hero, Prop.FIRE_RES)
+
+
+def test_worn_apron_gives_both_of_its_resistances():
+    """The one row that conveys two properties: an alchemy smock's
+    ``oc_oprop`` can only say POISON_RES (objects.h 630-632), but a worn
+    apron confers acid resistance as well -- ``altprop`` in worn.c
+    566-575 and the explicit W_ARMC test in mondata.c 188-193.
+    """
+    w = make_world()
+    hero = w.hero
+    assert OBJECTS[ObjType.ALCHEMY_SMOCK.value].oprop == 6  # POISON_RES
+    _add(w, hero, _item(ObjType.ALCHEMY_SMOCK, owornmask=W_ARMC))
+    assert has_property(w, hero, Prop.POISON_RES)
+    assert has_property(w, hero, Prop.ACID_RES)
     assert not has_property(w, hero, Prop.FIRE_RES)
 
 
 def test_intrinsic_needs_no_item():
+    """The query is an OR of the two halves (youprop.h 28), so an
+    intrinsic alone answers True and keeps answering after the extrinsic
+    item goes away.  ``Monster.intrinsics`` is a plain Prop set
+    (core/types.py; C keeps the same bit in ``u.uprops[].intrinsic``
+    with the FROM* / TIMEOUT bits alongside).
+    """
     w = make_world()
     hero = w.hero
-    hero.intrinsics = set()  # Monster gains the field with the port
+    assert hero.intrinsics == set()  # a fresh hero has none
     assert not has_property(w, hero, Prop.COLD_RES)
-    hero.intrinsics.add(Prop.COLD_RES)
+    hero.intrinsics = {Prop.COLD_RES}
+    assert has_property(w, hero, Prop.COLD_RES)
+    # + an extrinsic from gear and back: the intrinsic never blinks
+    ring = _add(w, hero, _item(ObjType.RIN_FIRE_RESISTANCE, W_RINGL))
+    assert has_property(w, hero, Prop.FIRE_RES)
+    ring.owornmask = 0
+    assert not has_property(w, hero, Prop.FIRE_RES)
     assert has_property(w, hero, Prop.COLD_RES)

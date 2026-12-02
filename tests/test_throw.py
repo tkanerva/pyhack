@@ -6,7 +6,9 @@ Phase 0 pinned the pieces nothing else owned:
 - `weapon.throwing_weapon` / `invent.mshot_xname` keep their own cases
   in `test_weapon.py` / `test_invent.py` (their home modules);
 - `MONS[PM_HUMAN]` is the hero's type, so `dmgval(otmp, &gy.youmonst)`
-  and `thitu`'s `bigmonst(&youmonst)` have something to read --
+  (mthrowu.c 722) and `m_throw`'s `bigmonst(gy.youmonst.data)` bonus
+  (mthrowu.c 735, one more point of the pseudo-level that `thitu`'s
+  `rnd(20)` compares against, 106) have something to read --
   `test_worldgen.py` pins the field, this file pins the *use*;
 - `conftest.equip` is the test-only kit writer phase G's suites need;
 - the range arithmetic C's `throwit` runs (`range = urange - owt / 40`,
@@ -14,12 +16,28 @@ Phase 0 pinned the pieces nothing else owned:
   trap.
 
 Phase B is the single-shot path the plan names: the demo dagger east to
-the wall (out of the pack, `world.turn` +1, "You throw the dagger."),
-the SeqRng-forced hit (the table's wsdam as a DamageEvent) and the miss
-("The dagger misses the Goblin.", the missile lands on the target),
-throwing the wielded weapon (the hands empty), the wall adjacent (the
-own square), the refusals in C's order, the split / merge landing exits,
-the by-hand arrow, the dz landings and the wake.
+the wall (out of the pack, `world.turn` +1), the SeqRng-forced hit (the
+table's wsdam as a DamageEvent) and the miss ("The dagger misses the
+Goblin.", the missile lands on the target), throwing the wielded weapon
+(the hands empty), the wall adjacent (the own square), the refusals in
+C's order, the split / merge landing exits, the by-hand arrow, the dz
+landings and the wake.
+
+Two of the strings this file pins are the PORT's, not C's -- do not
+"fix" either of them here alone, the repo renders both this way:
+
+- "You throw the dagger."  A SINGLE throw is SILENT in C: the only
+  count line is `You("%s %d %s.", ...)` (dothrow.c 243-248) and it is
+  gated on `multishot > 1 || shotlimit > 0`, so it voices a volley or
+  a count prefix, never one object from the pack.  The port voices the
+  single throw the way C voices the volley.
+- "The dagger hits the Goblin for 3 damage."  C's line is
+  `hit(mshot_xname(obj), mon, exclam(dmg))` -> "The dagger hits the
+  goblin" plus exclam's punctuation, "." for dmg <= 4 and "!" above
+  (uhitm.c 1646-1647, zap.c 3560-3567): no number at all, because the
+  amount is a status-line delta (`showdamage`).  Same rendering as
+  `test_mhitu.py` / `test_uhitm.py`.  C's `mon_nam` is lower case;
+  "Goblin" is this suite's fixture name.
 """
 
 import itertools
@@ -119,8 +137,11 @@ def test_dmgval_reads_the_heros_permonst_type():
     hero_data = MONS[PM_HUMAN]
     dagger = _item(ObjType.DAGGER)
     assert dmgval(dagger, hero_data, ScriptedRng(3, 3)) >= 1
-    # the same call against a goblin's row uses the same table arms --
-    # what changes is the size bonus, not the function
+    # a goblin's row takes the same arm: `bigmonst` is msize >= MZ_LARGE
+    # (mondata.h 12) and BOTH rows sit below it -- the human is MZ_HUMAN
+    # == MZ_MEDIUM, the goblin MZ_SMALL (monflag.h 179-180, monsters.h
+    # 727-733) -- so both read the dagger's oc_wsdam 4 at weapon.c
+    # 264-265.  Only a LARGE defender switches to oc_wldam.
     assert dmgval(dagger, MONS[PM_GOBLIN], ScriptedRng(3, 3)) >= 1
 
 
@@ -139,21 +160,36 @@ def test_the_demo_dagger_is_a_throwing_weapon():
 
 
 def test_the_range_shrinks_with_the_objects_weight():
-    """C: range = urange - owt / 40 (the heavy iron ball divides by
-    100).  A dagger at 10 units costs nothing, a 60 lb boulder costs
-    the whole range, and the result never falls below 1."""
+    """C: range = urange - owt / 40, with the heavy iron ball dividing
+    by 100 instead (dothrow.c 1624-1627), then `if (range < 1) range =
+    1` (1634-1635).  A dagger at 10 units costs nothing, 400 units eat
+    a range of 1 whole, and the clamp is what keeps the answer
+    positive.
+
+    The boulder number is one C computes and then THROWS AWAY: a
+    boulder's 6000 units would cancel a strength range of 6 twice over,
+    but `throwit` overrides it -- `if (obj->otyp == BOULDER) range =
+    20;` (1662-1663, "you must be giant") -- and only a rock-thrower
+    gets that far at all (throw_obj 127-132).  This helper stops before
+    those arms, so it pins the subtraction, not the boulder's real
+    range."""
     assert throwit_range(10, 6) == 6  # a dagger (10 units): 6 - 0
     assert throwit_range(6000, 6) == 1  # a boulder (60 lb): 6 - 150 -> 1
     assert throwit_range(400, 1) == 1  # never below 1
-    # the heavy iron ball's divisor is 100, and its owt is a heap weight
-    assert throwit_range(200, 6) == 1
-    assert throwit_range(200, 6, heavy_iron_ball=True) == 4
+    # the ball's divisor is 100 and its table weight is 480 (objects.h
+    # 1624-1627), so 480/100 = 4: range 6 - 4 = 2.  Under the /40 arm
+    # the same ball would cost 12 and clamp to 1.
+    assert throwit_range(480, 6, heavy_iron_ball=True) == 2
+    assert throwit_range(480, 6) == 1
 
 
-def test_an_unstamped_weight_would_be_an_infinite_range():
-    """The §6 trap, pinned: `owt == 0` gives the hero the whole strength
-    range for a boulder.  Both arms are asserted so a change that drops
-    the genesis stamp fails HERE, not in a playtest."""
+def test_an_unstamped_weight_would_give_the_full_strength_range():
+    """The §6 trap, pinned: `owt == 0` costs a boulder nothing, so the
+    thrower keeps the whole strength range.  (Not "infinite" -- the
+    subtraction is all the weight does, so the answer is just `urange`,
+    6 here, before C's boulder override `range = 20` that this helper
+    does not model.)  Both arms are asserted so a change that drops the
+    genesis stamp fails HERE, not in a playtest."""
     boulder = _item(ObjType.BOULDER)
     assert boulder.owt == 6000  # 60 lb, the table weight, stamped at build
     assert throwit_range(boulder.owt, 6) == 1
@@ -215,10 +251,14 @@ def test_equip_without_a_slot_leaves_the_item_bare():
 
 
 def test_the_volley_name_carries_the_ordinal():
-    """C: mshot_xname (objnam.c 1088-1102) -- "the 2nd arrow" while a
-    multishot volley is in progress, the bare name otherwise.  C's
-    callers wrap it with The(); there is no an() / The() in the port
-    yet (PLAN-INVENT.md phase C), so this is the fragment they will get."""
+    """C: mshot_xname (objnam.c 1089-1102; see test_invent.py)
+    prefixes "the %d%s " when `m_shot.n > 1 && m_shot.o == obj->otyp`
+    -- a volley AND the same object type -- with the ordinal of the
+    current shot (`ordin`), so the 2nd arrow of a three-arrow volley is
+    "the 2nd arrow"; the bare xname() comes back otherwise (1095-1100).
+    C's callers wrap the result with The()/an(), both of which leave a
+    leading "the " alone; the port has neither yet (PLAN-INVENT.md phase
+    C), so this is the fragment they will get."""
     arrow = _item(ObjType.ARROW)
     assert mshot_xname(arrow) == "arrow"
     assert mshot_xname(arrow, shot=2, shots=3) == "the 2nd arrow"
@@ -237,9 +277,12 @@ def _texts(events) -> list:
 def _basic_skill(hero, skill: Skill) -> None:
     """Give the hero the C fresh-hero skill (P_BASIC) in one weapon.
 
-    C's u_init starts the role's weapon at P_BASIC; the port's
-    ``Skills()`` default is P_ISRESTRICTED, whose -4 (weapon_hit_bonus
-    `_WPN_HIT_BY_LEVEL`) the to-hit tests must not silently inherit."""
+    C's u_init skill tables hand out P_BASIC for a dagger (the
+    archeologist's Skill_A opens `{ P_DAGGER, P_BASIC }`, u_init.c
+    257-258).  P_BASIC sits in the middle of weapon_hit_bonus's ladder
+    and scores 0, while P_UNSKILLED *and* P_ISRESTRICTED both score -4
+    (weapon.c 1564-1570) -- and the port's ``Skills()`` default is
+    P_ISRESTRICTED, which the to-hit tests must not silently inherit."""
     skills = Skills()
     skills.skill[int(skill)] = P_BASIC
     hero.skills = skills
@@ -265,7 +308,11 @@ def test_a_forced_hit_emits_the_tables_wsdam():
     """PLAN-THROW.md phase B item 5, the hit half: the SeqRng-forced hit
     emits the DamageEvent the choke point will apply -- the amount is
     the preset damage die (3, the table's wsdam is 4) plus the +0
-    enchantment.  The to-hit is 17, the die 1 is far below it:
+    enchantment.  C's die is `rnd(objects[otyp].oc_wsdam)` (weapon.c
+    264-265, `tmp += otmp->spe` at 297-302), i.e. rnd(4) for a dagger
+    against anything below MZ_LARGE -- so 1..4, never 0, and a LARGE
+    defender would read oc_wldam 3 instead.  The to-hit is 17, the die 1
+    is far below it:
 
     -1 (C's thrown base) + level 1 + the goblin's find_mac 10 (its
     PerMonst row's ac, C 2092 via worn.find_mac) = 10; the dex 12
@@ -280,12 +327,19 @@ def test_a_forced_hit_emits_the_tables_wsdam():
     can FAIL if any term moves; this one only needs a hit.
 
     The target sleeps (its +2 is the omon_adj term above) and a hit does
-    not wake it (apply_damage does not), so the monster phase draws
-    nothing.
+    not wake it -- C's `hmon_hitmon` clears `msleeping` only for the
+    special objects (CREAM_PIE / BLINDING_VENOM, uhitm.c 1265-1267),
+    not for an ordinary weapon -- so the monster phase draws nothing.
+    C's miss path, by contrast, calls `tmiss(obj, mon, TRUE)` and rolls
+    `!rn2(3)` for the wake (dothrow.c 2020-2021, 2286).
 
     The landing is the target's own square: bhit stops the missile
     THERE (the plan's "beyond it" wording is the drift; the C and the
-    walker both say the target's square)."""
+    walker both say the target's square).
+
+    The "for 3 damage" tail of the asserted line is the port's (see the
+    module docstring); C says "The dagger hits the goblin." with
+    `exclam`'s '.' because the damage is 4 or less."""
     w = make_world(
         map=make_map(walls=((10, 4),)),
         monsters=(make_monster(pos=(7, 4), mdata=MONS[PM_GOBLIN], sleeping=5),),
@@ -391,11 +445,17 @@ def test_the_hit_applies_through_the_choke_point():
 
 def test_a_miss_lands_on_the_target_and_wakes_it():
     """PLAN-THROW.md phase B item 5, the miss half: "The dagger misses
-    the Goblin." (C's tmiss shape), the 1/3 wake as a StatusEvent
-    intent (C: `!rn2(3)` -> wakeup) and the landing on the target's
-    square.  The sleeping target also takes omon_adj's +2 (the to-hit
-    is 17 here, see test_the_to_hit_die_boundary_pins_the_arithmetic),
-    so the die must be 20 to miss."""
+    the Goblin." (C's tmiss shape) and the 1/3 wake as a StatusEvent
+    intent (C: `tmiss`'s `maybe_wakeup && !rn2(3)` -> `wakeup(mon,
+    TRUE)`, dothrow.c 2007-2022), plus the landing on the target's
+    square.  The sleeping target also takes omon_adj's +3, but this
+    goblin stands at (8, 4) -- TWO squares away, not the fixture's one
+    -- so the distance term is `3 - 2` and the total is 16, not the 17
+    of test_the_to_hit_die_boundary_pins_the_arithmetic; a die of 20
+    misses either way.
+
+    C's miss line is `miss(missile, mon)` -> "The dagger misses the
+    goblin." (zap.c 3584-3590)."""
     w = make_world(
         map=make_map(walls=((10, 4),)),
         monsters=(make_monster(mdata=MONS[PM_GOBLIN], sleeping=5),),
@@ -457,10 +517,18 @@ def test_a_wall_adjacent_stops_at_the_own_square():
 
 def test_the_refusals_run_in_c_order_and_leave_the_pack_undisturbed():
     """PLAN-THROW.md phase B item 2: the refusals in C's order --
-    canletgo (the worn item, the welded wielded weapon), "It's too
-    heavy" (the boulder without throws_rocks -- the human row has no
-    M2_ROCKTHROW), "You cannot throw an object at yourself."  A
-    refusal spends no split: the item stays in the pack."""
+    canletgo (the worn item 667-671, the welded wielded weapon 672-684,
+    both "You cannot throw something ...", do.c), "It's too heavy."
+    (the boulder without throws_rocks -- the human row has no
+    M2_ROCKTHROW, throw_obj 127-132), "You cannot throw an object at
+    yourself." (133-137) -- and a refusal spends no split: the item
+    stays in the pack.
+
+    Which of them costs a turn is worth knowing even though `dothrow`
+    is called directly here: canletgo and the self check set `res =
+    ECMD_OK` (119, 135) while the too-heavy arm sets `res = ECMD_TIME`
+    (130), so C charges a turn for failing to lift a boulder and none
+    for the other two."""
     w = make_world(map=make_map(walls=((10, 4),)))
     hero = w.hero
     cloak = equip(w, hero, _item(ObjType.LEATHER_CLOAK))
@@ -500,7 +568,16 @@ def test_the_refusals_run_in_c_order_and_leave_the_pack_undisturbed():
 def test_a_stack_splits_and_one_flies():
     """PLAN-THROW.md phase B exit / §6 the split exit: one off the stack
     flies (the free split child); the parent keeps the rest -- and its
-    letter and its slot -- in the pack."""
+    letter and its slot -- in the pack.  C: `if (obj->quan > 1L) otmp =
+    splitobj(obj, 1L); ... freeinv(otmp); throwit(otmp, ...)` and the
+    `unsplit_stack` tail skips the parent (throw_obj 258-291).
+
+    A stack throw is NOT draw-free in C even when the volley comes out
+    one: `quan > 1` opens the multishot block, and `multishot =
+    rnd(multishot)` (163-235) spends a number on rnd(1) because rnd()
+    and rn2() reach RND() unconditionally in this tree (rnd.c 60-64,
+    155-165).  The port's single-shot model has no such block, which is
+    why the empty SeqRng below is a PORT fact."""
     w = make_world(map=make_map(walls=((10, 4),)))
     hero = w.hero
     stack = equip(w, hero, _item(ObjType.DAGGER, quan=5))
@@ -514,9 +591,12 @@ def test_a_stack_splits_and_one_flies():
 
 
 def test_the_landing_merges_into_a_floor_pile():
-    """PLAN-THROW.md phase B exit / §6 the merge exit: a floor pile at
-    the landing square absorbs the missile (stackobj's second caller
-    after dropz keeps the just-placed object; the pile's id goes)."""
+    """PLAN-THROW.md phase B exit / §6 the merge exit: throwing onto a
+    floor pile, the MISSILE is what survives.  `throwit` ends with
+    `place_object(obj, bhitpos); ... stackobj(obj);` (dothrow.c 1880,
+    1894) and `stackobj` passes the newcomer FIRST, so `merged()` keeps
+    it and frees the pile (invent.c 4422-4425).  The pile's o_id goes;
+    the thrown object's stays and its `quan` grows."""
     w = make_world(map=make_map(walls=((10, 4),)))
     pile = _item(ObjType.DAGGER)
     pile.pos = (9, 4)
@@ -529,11 +609,23 @@ def test_the_landing_merges_into_a_floor_pile():
 
 
 def test_the_by_hand_arrow_halves_the_range_and_says_so():
-    """PLAN-THROW.md phase D's preview line (C 1643-1649): ammo without
-    its launcher halves the range and announces it.  urange 12/2 = 6,
-    the arrow's 1 unit of weight costs nothing, the halving leaves 3 --
-    so the arrow lands at (9, 4), not (11, 4)."""
-    w = make_world(map=make_map(walls=((10, 4),)))
+    """PLAN-THROW.md phase D's preview line (dothrow.c 1637-1649): ammo
+    thrown without its launcher halves the range and announces it.
+    urange 12/2 = 6, the arrow's 1 unit of weight costs nothing, and
+    the `range /= 2` at 1644 leaves 3 -- so the arrow lands on (9, 4),
+    three squares east, and NOT on (12, 4), where an unhalved six-square
+    flight would put it.
+
+    The wall sits at x = 13 on purpose.  Any closer and bhit's
+    `!ZAP_POS(typ)` back-off (zap.c 4090-4093) stops the missile at the
+    same square for BOTH ranges, so the assertion could not tell a
+    halved flight from a full one.
+
+    The line is C's own: `an(skill_name(weapon_type(obj)))` is "a bow"
+    (an arrow's oc_skill is -P_BOW, weapon.c 1517-1529),
+    `weapon_descr(arrow)` is "arrow" (weapon.c 121-124) and
+    `body_part(HAND)` is "hand"."""
+    w = make_world(map=make_map(width=16, walls=((13, 4),)))
     arrow = equip(w, w.hero, _item(ObjType.ARROW))
     ev = dothrow(w, "player", arrow.id, 1, 0, 0, SeqRng())
     assert "You aren't wielding a bow, so you throw your arrow by hand." in _texts(ev)
@@ -543,9 +635,19 @@ def test_the_by_hand_arrow_halves_the_range_and_says_so():
 
 def test_the_dz_landings_are_the_throwers_own_square():
     """The phase B minimal dz landings (the module docstring): the
-    missile lands on the thrower's own square with C's own line, no
-    draw, no damage -- until phase E's toss_up / hitfloor replace
-    them."""
+    missile lands on the thrower's own square, carrying C's line for
+    each direction.  Both are the port's stand-ins and they are not
+    equally faithful:
+
+    - down IS C: `hitfloor(obj, TRUE)` (dothrow.c 1598) prints
+      "%s %s the %s." -> "The dagger hits the floor." on a ROOM square
+      (606-647) and draws nothing for an object that fails `breaktest`;
+    - up is C's TEXT without C's roll.  `toss_up` prints "%s %s the %s,
+      then falls back on top of your %s." (1284-1285) and reaches
+      "hits" only when `rn2(5) && !Underwater` came out true (1591); it
+      then does `dmgval` damage to the hero and `hitfloor`s the object.
+      The port skips that draw and the self-damage, which is why the
+      empty SeqRng below is a PORT fact and not a C one."""
     w = make_world()
     hero = w.hero
     dagger = equip(w, hero, _item(ObjType.DAGGER))
@@ -562,9 +664,17 @@ def test_the_dz_landings_are_the_throwers_own_square():
 
 
 def test_omon_adj_reads_the_target_and_the_object():
-    """C: omon_adj (dothrow.c 1968-2003) -- the size, the sleep, the
+    """C: omon_adj (dothrow.c 1967-2003) -- the size, the sleep, the
     immobilization (with the 1/10 un-freeze under the noticing guards)
-    and the object's own to-hit, in (bonus, events)."""
+    and the object's own to-hit, in (bonus, events).
+
+    C's immobilization test is `!mon->mcanmove || !mon->data->mmove`
+    (1980), i.e. a paralysed monster OR a species that cannot move at
+    all -- and the un-freeze needs BOTH halves of `mon_notices &&
+    mon->data->mmove && !rn2(10)` before clearing `mcanmove` and
+    `mfrozen` (1982-1985).  The port's single `Monster.stuck` counter
+    stands in for that pair of fields, so the events below are the
+    port's spelling of the same rule."""
     w = make_world()
     goblin = make_monster(mdata=MONS[PM_GOBLIN])
     w.actors[goblin.id] = goblin
@@ -634,7 +744,13 @@ def test_ok_to_throw_reads_the_heros_type():
     barehanded = next(
         row for row in MONS if row is not None and nohands(row) and not notake(row)
     )
+    # C's text is `You_cant("throw or shoot without hands.")` (dothrow.c
+    # 305-307) and You_cant is literally "You can't " (pline.c 402-411)
+    # -- the very "can't" test_stairs.py pins for `You_cant("go up
+    # here.")`.  The notake arm above it is a plain `You(...)`: "You
+    # are physically incapable of throwing or shooting anything."
+    # (302-304), which this test does not exercise.
     assert (
         ok_to_throw(make_hero(mdata=barehanded))
-        == "You cannot throw or shoot without hands."
+        == "You can't throw or shoot without hands."
     )

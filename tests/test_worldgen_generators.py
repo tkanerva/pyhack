@@ -7,6 +7,14 @@ behind: "demo" is the pinned cave every earlier session's tests pin
 demo expectations live in the other test modules; here the question is
 that the seam exists, that each generator produces a *playable* world,
 and that a game never mixes generators.
+
+Two halves, two kinds of ground truth.  The DEMO half is the port's own
+scene: the cave, its ten traps and its floor kit are port constants
+(labelled as such in test_worldgen.py), so here they are checked for
+consistency, not against C.  The door half is C's: `doopen_indir()` /
+`doclose()` / `obstructed()` (src/lock.c 780-923, 925-1051),
+`closed_door()` / `accessible()` (src/monmove.c 2182-2196) and
+`does_block()` (src/vision.c 153-202).
 """
 
 import random
@@ -113,10 +121,12 @@ def test_generated_world_is_playable(generator):
     staircases, the level knows where its rooms are, and whatever the
     room filler put on it stands on legal squares.
 
-    C's filler gives a monster to one room in three
-    (`if (!rn2(3)) makemon((struct permonst *) 0, ...)` in
-    fill_ordinary_room), so a small level legitimately comes out empty
-    -- test_generated_worlds_hold_monsters is the population half.
+    C's filler gives a monster to one room in three --
+    `if ((u.uhave.amulet || !rn2(3)) && somexyspace(croom, &pos))` and
+    then `makemon((struct permonst *) 0, pos.x, pos.y, MM_NOGRP)`
+    (fill_ordinary_room, mklev.c 974-975); the amulet makes it
+    unconditional -- so a small level legitimately comes out empty.
+    test_generated_worlds_hold_monsters is the population half.
     """
     w = new_world(_rng(7), generator=generator)
     assert w.generator == generator
@@ -136,7 +146,7 @@ def test_generated_worlds_hold_monsters(generator):
     """The generated levels are populated by core.makemon, not by the
     old three hand-tuned demo kinds: counted over six seeds, a generated
     level 1 holds monsters.  (One seed is not enough -- with C's
-    one-room-in-three roll an empty level is normal.)"""
+    one-room-in-three roll, mklev.c 974, an empty level is normal.)"""
     placed = 0
     for seed in range(1, 7):
         w = new_world(_rng(seed), generator=generator)
@@ -150,9 +160,11 @@ def test_generated_world_carries_the_demo_kit(generator):
     squares (the wand / scroll / potion demo needs it), and everything on
     the floor stands somewhere legal.
 
-    Since Wave 4a/4b the room filler also places its own objects -- gold,
-    a statue, a final random object through core.mkobj -- so the count is
-    a floor now, not a pin: the kit's 22 items are all there and the
+    Since Wave 4a/4b the room filler also places its own objects, as C's
+    fill_ordinary_room does: gold (`!rn2(3)`, mklev.c 986-987), a statue
+    (`!rn2(20)`, 1002-1006) and a last random-class object (`!rn2(3)`,
+    repeated while `!rn2(5)`, 1158-1170, through core.mkobj) -- so the
+    count is a floor now, not a pin: the kit's 22 items are all there and
     genesis may have added more.
     """
     w = new_world(_rng(7), generator=generator)
@@ -202,9 +214,20 @@ def test_the_default_dungeon_generates_every_level(generator):
     """The default depth (DEFAULT_DEPTH, 20) is not cosmetic: every
     level of it has to generate.  It is the regression guard for the
     depth-3 demo, which could not show the ported generators' depth
-    rules at all -- secret doors start at depth 3 (mklev.maybe_sdoor),
-    shops need `depth < max_lev - 5`, and the trap / monster tables read
-    the depth."""
+    rules at all.
+
+    Those rules, from C: a secret door needs `depth(&u.uz) > 2`
+    (maybe_sdoor, mklev.c 1796-1800); the one random special room is
+    chosen by depth -- a shop only when `u_depth > 1 && u_depth <
+    depth(&medusa_level) && svn.nroom >= room_threshold &&
+    rn2(u_depth) < 3`, then court > 4, leprechaun hall > 5, zoo > 6,
+    temple > 8, beehive > 9, morgue > 11, anthole > 12, barracks > 14,
+    swamp > 15, cockatrice nest > 16 (mklev.c 1347-1378); the filler's
+    trap count is `x = 8 - level_difficulty() / 6` with a floor of 2
+    (981-985); and makemon's monster table reads the depth as well
+    (rndmonst).  The depth itself is the port's (`world.max_lev`), not a
+    C constant: 20 is simply deep enough to reach all of the above.
+    """
     from core.worldgen import DEFAULT_DEPTH, generate_level
 
     w = new_world(_rng(9), generator=generator)
@@ -275,6 +298,13 @@ def _door_world(mask: DoorMask, closed_hero=(5, 5)) -> World:
 
 
 def test_walking_into_a_closed_door_opens_it():
+    """C: with autoopen on, walking into a closed door calls
+    doopen_indir() (hack.c 1074-1111) and then leaves
+    `svc.context.move = (ux != u.ux || uy != u.uy)` FALSE when the door
+    is still closed -- opening a door is not walking into it.  The
+    success roll is `rnl(20) < (ACURRSTR + ACURR(A_DEX) + ACURR(A_CON))
+    / 3` (lock.c 904) and the message is pline_The("door opens.") (906).
+    """
     w = _door_world(DoorMask.CLOSED)
     events = step(w, MoveCommand(1, 0), _rng())
     text = [e.text for e in events if hasattr(e, "text")]
@@ -284,6 +314,11 @@ def test_walking_into_a_closed_door_opens_it():
 
 
 def test_walking_into_a_locked_door_refuses():
+    """A locked door is still `closed_door()` -- C's function is
+    `IS_DOOR(typ) && (doormask & (D_LOCKED | D_CLOSED))` (monmove.c
+    2182-2187) -- so the walk does try to open it, and doopen_indir's
+    switch answers " is locked" (lock.c 869-875); nothing changes.
+    """
     w = _door_world(DoorMask.LOCKED)
     events = step(w, MoveCommand(1, 0), _rng())
     text = [e.text for e in events if hasattr(e, "text")]
@@ -293,12 +328,17 @@ def test_walking_into_a_locked_door_refuses():
 
 
 def test_an_open_door_is_walked_through():
+    """D_ISOPEN is not `closed_door()`, so `accessible()`
+    (monmove.c 2189-2196) lets the hero step straight in."""
     w = _door_world(DoorMask.ISOPEN)
     step(w, MoveCommand(1, 0), _rng())
     assert w.hero.pos == (6, 5)
 
 
 def test_a_bare_doorway_is_walked_through():
+    """D_NODOOR (doormask 0) is still a DOOR square, i.e. ACCESSIBLE
+    (`(typ) >= DOOR`, rm.h 125), and the empty mask is not
+    `closed_door()` -- a doorway is walkable."""
     w = _door_world(DoorMask(0))
     step(w, MoveCommand(1, 0), _rng())
     assert w.hero.pos == (6, 5)
@@ -306,7 +346,11 @@ def test_a_bare_doorway_is_walked_through():
 
 def test_open_door_messages_cover_the_four_refusals():
     """C: doopen_indir's case list -- no door / broken / bare doorway /
-    already open / locked."""
+    already open / locked.  lock.c 841-896: the "no door there" reply is
+    851 (`Blind ? "feel" : "see"`), the switch over `doormask` is
+    859-875 with mesg " is broken" / "way has no door" / " is already
+    open" / " is locked" spliced into pline("This door%s.", mesg).
+    """
     w = _door_world(DoorMask.BROKEN)
     assert open_door(w, (6, 5), _rng())[0].text == "This door is broken."
     w = _door_world(DoorMask(0))
@@ -320,6 +364,16 @@ def test_open_door_messages_cover_the_four_refusals():
 
 
 def test_opening_a_trapped_door_destroys_it():
+    """C: on the success branch a trapped door blows up --
+    `if (door->doormask & D_TRAPPED) { b_trapped("door", FINGER);
+    door->doormask = D_NODOOR; ... }` (lock.c 907-911, plus
+    `add_damage` in a shop).  b_trapped (trap.c 6695-6710) prints
+    "KABOOM!!  The door was booby-trapped!", does
+    `rnd(5 + (lvl < 5 ? lvl : 2 + lvl / 2))` damage, wakes the
+    neighbours and stuns the hero.  The port stands in
+    with the shorter second line and no damage (PORT MODEL); the state
+    is the state C leaves either way: D_NODOOR, i.e. DoorMask(0).
+    """
     w = _door_world(DoorMask.CLOSED | DoorMask.TRAPPED)
     events = open_door(w, (6, 5), _rng())
     assert [e.text for e in events] == [
@@ -330,8 +384,13 @@ def test_opening_a_trapped_door_destroys_it():
 
 
 def test_door_strength_roll_can_fail():
-    """C: rnl(20) < (STR + DEX + CON) / 3, and a resisting door also
-    costs the turn."""
+    """C: `rnl(20) < (ACURRSTR + ACURR(A_DEX) + ACURR(A_CON)) / 3`
+    (lock.c 904); the losing branch exercises A_STR and prints
+    pline_The("door resists!") (916-919), and either branch returns
+    ECMD_TIME (922) -- a resisting door still costs the turn.  (The demo
+    hero is a flat 12/12/12, so the threshold is 12 and a roll of 19
+    always fails.)
+    """
 
     class Weak:
         def rnl(self, x, luck=0):
@@ -343,6 +402,10 @@ def test_door_strength_roll_can_fail():
 
 
 def test_closing_an_open_door():
+    """C: doclose() rolls a *different* die from the open --
+    `rn2(25) < (ACURRSTR + ACURR(A_DEX) + ACURR(A_CON)) / 3` -- and on
+    success prints pline_The("door closes.") and sets D_CLOSED
+    (lock.c 1033-1043)."""
     w = _door_world(DoorMask.ISOPEN)
     events = close_door(w, (6, 5), _rng())
     assert [e.text for e in events] == ["The door closes."]
@@ -350,6 +413,12 @@ def test_closing_an_open_door():
 
 
 def test_close_refuses_for_the_c_reasons():
+    """doclose()'s checks in C's order (lock.c 1020-1031): D_NODOOR ->
+    "This doorway has no door.", then obstructed(), then D_BROKEN, then
+    `D_CLOSED | D_LOCKED` -> "This door is already closed." -- a locked
+    door counts as closed here even though the open command says
+    otherwise.
+    """
     w = _door_world(DoorMask.CLOSED)
     assert close_door(w, (6, 5), _rng())[0].text == "This door is already closed."
     w = _door_world(DoorMask.LOCKED)
@@ -361,6 +430,14 @@ def test_close_refuses_for_the_c_reasons():
 
 
 def test_a_monster_in_the_doorway_blocks_closing():
+    """obstructed() (lock.c 925-953) is answered before the broken /
+    already-closed replies, and its line is `pline("%s blocks the
+    way!", Some_Monnam(mtmp))`.  C would say "The goblin blocks the
+    way!" (Some_Monnam is x_monnam with ARTICLE_THE, capitalised,
+    do_name.c 1073-1080 / 1109-1116); the demo monster is literally
+    named "Goblin", so the port renders that name instead -- PORT
+    MODEL for the name, C for the refusal.
+    """
     w = _door_world(DoorMask.ISOPEN)
     from conftest import make_monster
 
@@ -370,8 +447,17 @@ def test_a_monster_in_the_doorway_blocks_closing():
 
 
 def test_closed_door_blocks_sight_and_walkability():
-    """The closed door is opaque (vision) and impassable until opened --
-    that is what makes a door worth having."""
+    """A closed door is opaque and impassable until it is opened -- that
+    is what makes a door worth having.
+
+    C: `does_block()` blocks a DOOR while
+    `doormask & (D_CLOSED | D_LOCKED | D_TRAPPED)` (vision.c 165-169;
+    D_ISOPEN matches none of them, so an opened door is see-through) and
+    `accessible()` is `ACCESSIBLE(typ) && !closed_door(x, y)`
+    (monmove.c 2189-2196, closed_door 2182-2187).  The full mask table
+    is pinned in test_vision.py; here it is the one state this file's
+    own fixture uses.
+    """
     from core.vision import does_block
 
     w = _door_world(DoorMask.CLOSED)
@@ -389,9 +475,19 @@ def test_close_command_goes_through_step():
     assert w.map.tile_at((6, 5)).door_mask == DoorMask.CLOSED
 
 
-def test_closed_door_helper_is_the_c_macro():
-    """C: closed_door() is D_CLOSED only -- a locked door is *not*
-    "closed" as far as the open command is concerned."""
+def test_port_closed_door_answers_d_closed_only():
+    """PORT MODEL -- this is *not* C's `closed_door()`.
+
+    C's is `IS_DOOR(typ) && (doormask & (D_LOCKED | D_CLOSED))`
+    (monmove.c 2182-2187), so in C a locked door IS closed; that is the
+    test the movement code opens a door with (hack.c 1075).  The port's
+    doors.closed_door answers the narrower question doopen_indir asks
+    first, `if (!(door->doormask & D_CLOSED))` (lock.c 855) -- which is
+    exactly what makes a locked door come out as "This door is locked."
+    instead of being opened.  Nothing outside the open command may read
+    it as C's function: `Map.is_walkable` uses `Tile.is_door_open()`
+    (types.py), which does include D_LOCKED.
+    """
     w = _door_world(DoorMask.CLOSED)
     assert doors.closed_door(w, (6, 5)) is True
     w = _door_world(DoorMask.LOCKED)

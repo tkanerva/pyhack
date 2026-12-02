@@ -1,5 +1,44 @@
 """Tests for core.rings -- PLAN-RING.md phase 6 (the ring spec).
 
+C ground truth: this tree has NO rings.c -- the ring code lives in
+src/do_wear.c (NetHack folded the old rings.c into it):
+
+- ``Ring_on`` (do_wear.c 1241-1344) is the per-ring ``switch``.  Its
+  caller ``accessory_or_armor_on`` runs ``setworn(obj, mask)`` ->
+  ``Ring_on`` -> ``on_msg(obj)`` (2408-2415), so a ring's effect (and
+  any effect message, e.g. ``self_invis_message()`` for
+  RIN_INVISIBILITY) happens BEFORE the inventory line.  ``Ring_on``
+  opens by unwielding the ring if it happened to be the wielded /
+  alternate / quivered weapon (1247-1254) -- a ring is a legal weapon.
+- ``Ring_off_or_gone`` (1346-1446) is the takeoff switch; its caller
+  ``armor_or_accessory_off`` calls ``off_msg(obj)`` FIRST for a ring
+  (1809-1817: "you were wearing a moonstone ring (on right hand)" --
+  the hand is still named because the mask has not been cleared yet),
+  then ``Ring_off`` (1448-1452).
+- ``learnring`` (1192-1220) is the ONE discovery rule.  ``observed`` +
+  type unknown + ``ring->dknown`` -> ``makeknown()`` ( =
+  ``discover_object(otyp, TRUE, TRUE, TRUE)``, hack.h 1547); observed
+  + type already known -> ``observe_object()`` (o_init.c 440-451); and
+  then, whenever ``ring->dknown && oc_name_known``, a row with
+  ``oc_charged`` sets ``ring->known = 1`` -- the enchantment is
+  revealed flat, "might be +0" (1213-1219).  Because that second half
+  re-reads ``oc_name_known``, ONE learnring call can both discover the
+  type and reveal its enchantment.
+- ``adjust_attrib`` (1222-1239) is the ABON half of the three ability
+  rings and prints NOTHING (only ``disp.botl``).  The "You feel
+  strong!" wording the port reuses is ``adjattrib``'s
+  (attrib.c 194-195, with the plusattr[] / minusattr[] tables at
+  10-15), which the ring code never calls.
+- the 28 ring rows are objects.h 741-827, all built by the ``RING()``
+  macro (736-740), which puts the row's property in ``oc_oprop`` and
+  the row's ``spec`` in the ``BITS`` chrg slot (oc_charged).  C has no
+  FIRST_RING / LAST_RING marker (objects.h only marks the generics,
+  amulets, spells and gems), so the port's RING_FIRST / RING_LAST are
+  derived from the object-number run.  ``MEAT_RING`` is FOOD_CLASS
+  (objects.h 1064), which is why C's "is this a ring?" test is
+  ``obj->oclass == RING_CLASS || obj->otyp == MEAT_RING``
+  (do_wear.c 2219, 2408).
+
 The architecture under test:
 
 - ``ring_on`` / ``ring_off`` are *producers*: they return events and
@@ -27,6 +66,29 @@ generation (the mksobj RING branch), the *active* effect of the feel-it
 rings (levitation / stealth / invisibility / see-invisible), per-turn
 hunger and polymorph, conflict routing, and the UI wiring of
 ``ring_name`` (the console still shows ``Item.name``).
+
+The port renderings this file pins, and where they part company with
+C (all of them port-wide, so none is this suite's to change alone):
+
+- **message order.**  C goes setworn -> Ring_on -> on_msg; the port
+  emits the inventory line first and the effect message after
+  (test_dowear_applies_discovery).
+- **the ability-ring feedback.**  C's ring path is silent (see above);
+  the port prints the adjattrib wording, "very " whenever |spe| > 1
+  (test_attribute_messages).
+- **the enchantment.**  C renders it as a PREFIX -- xname's
+  ``Sprintf(eos(prefix), "%+d ", obj->spe)`` for a
+  ``known && oc_charged`` RING (objnam.c 1502-1504) -- so C says
+  "+1 ring of protection".  The port prints a trailing " (+1)" (the
+  same convention test_invent.py documents at its 596-600).
+- **an unidentified ring's name.**  C: ``!dknown`` -> the bare "ring"
+  (objnam.c 905-906), otherwise ``nn`` -> "ring of <name>", ``un`` ->
+  "ring called <user name>", else ``Sprintf(buf, "%s ring", dn)`` --
+  the STONE description (911-912), so a seen but unidentified ring
+  reads "wooden ring" / "iron ring".  The port answers "ring".
+- **the per-turn upkeep.**  ``tick_rings`` draws nothing unless a
+  wearing needs a roll (the determinism house rule); C's regen_hp
+  draws ``rn2(100)`` every turn the hero is hurt (allmain.c 665-671).
 """
 
 from __future__ import annotations
@@ -206,7 +268,17 @@ def _hero_with_sword(**kw):
 
 
 def test_ring_on_is_a_pure_producer():
-    """The KEY architectural test: ring_on DECIDES, the core APPLIES."""
+    """The KEY architectural test: ring_on DECIDES, the core APPLIES.
+
+    The ring is a +1 ring of protection: C's Ring_on (do_wear.c 1334-1342)
+    takes ``observable = (obj->spe != 0)`` -> learnring(obj, TRUE), whose
+    first half makeknown()s the type and whose second half then sees the
+    freshly-set oc_name_known and sets ring->known -- so ``reveal_spe``
+    and ``mark_known`` come out of the SAME learnring call (1213-1219).
+    do_wear.c 1247-1254 also unwields the ring first when it was the
+    wielded / alternate / quivered weapon; ring_on here is a pure
+    producer, so that half belongs to the caller (setworn).
+    """
     w = make_world()
     hero = w.hero
     ring = _add(w, hero, _ring(ObjType.RIN_PROTECTION, spe=1))
@@ -236,7 +308,15 @@ def test_ring_on_is_a_pure_producer():
 
 
 def test_wearing_marks_seen():
-    """Any ring, after dowear (which applies the event), is seen."""
+    """Any ring, after dowear (which applies the event), is seen.
+
+    C's Ring_on has nothing to say about a resistance ring -- it is one
+    of the bare ``break`` cases (do_wear.c 1267-1276) -- so no discovery
+    fires there.  "Seen" is the port's model of obj->dknown +
+    oc_encountered: an unseen RING_CLASS object starts with dknown 0
+    (clear_dknown, mkobj.c 828-848) and observe_object() (o_init.c
+    440-451) is what turns it on.
+    """
     w = make_world()
     ring = _add(w, w.hero, _ring(ObjType.RIN_FIRE_RESISTANCE))
     dowear(w, "player", ring.id, SeqRng())
@@ -246,7 +326,25 @@ def test_wearing_marks_seen():
 
 
 def test_learnring_branches():
-    """C's learnring branches, as emitted flags AND post-apply state."""
+    """C's learnring branches, as emitted flags AND post-apply state.
+
+    learnring (do_wear.c 1192-1220) has exactly two halves:
+
+    1. ``if (observed)``: type already known -> observe_object(ring)
+       (dknown = 1, oc_encountered, NO makeknown); type unknown but the
+       ring is dknown -> makeknown(otyp) (known + encountered + the
+       wisdom exercise).  The ``#if 0`` arm means an unobserved ring is
+       never discovered here.
+    2. ``if (ring->dknown && oc_name_known)``: a charged row sets
+       ring->known = 1.
+
+    So case 2 keeps mark_known True only as an idempotent request: C's
+    observe_object passes mark_as_known = FALSE (o_init.c 449), which is
+    a no-op anyway because the type is already known.  Case 3's
+    mark_encountered is the port's "worn is seen" convention -- C's
+    learnring does nothing at all for an unobserved ring whose type is
+    unknown.
+    """
     # observed + type unknown -> the type is discovered
     w = make_world()
     ring = _add(w, w.hero, _ring(ObjType.RIN_PROTECTION, spe=1))
@@ -281,6 +379,18 @@ def test_learnring_branches():
 
 
 def test_enchantment_revealed_only_for_charged_known():
+    """learnring's second half (do_wear.c 1213-1219): the enchantment of
+    a CHARGED ring is revealed once the ring is dknown and its type
+    known -- and the comment there stresses "might be +0", so the test
+    is about oc_charged, never about spe != 0.
+
+    ``oc_charged`` is the RING macro's chrg slot (objects.h 736-740),
+    i.e. the row's ``spec``: exactly six rows have it (adornment, gain
+    strength, gain constitution, increase accuracy, increase damage,
+    protection).  Only four of those ever reach learnring -- C's
+    Ring_on gives the two increase rings no learnring call at all
+    (1325-1330), so their enchantment is never revealed.
+    """
     # a charged ring (protection) seen + type known -> Item.known
     w = make_world()
     ring = _add(w, w.hero, _ring(ObjType.RIN_PROTECTION, spe=2))
@@ -312,6 +422,14 @@ def test_enchantment_revealed_only_for_charged_known():
 
 
 def test_apply_discovery_is_idempotent():
+    """A second identical DiscoveryEvent inserts nothing.
+
+    discover_object (o_init.c 453-494) is gated on
+    ``(!oc_name_known && mark_as_known) || (!oc_encountered &&
+    mark_as_encountered) || (Samurai && Japanese_item_name())``, so once
+    the type is known AND encountered the whole block -- the disco[]
+    insert included -- is skipped.
+    """
     w = make_world()
     ring = _add(w, w.hero, _ring(ObjType.RIN_GAIN_STRENGTH, spe=1))
     ev = learnring(w, w.hero, ring, observed=True)
@@ -332,7 +450,13 @@ def test_apply_discovery_is_idempotent():
 
 def test_apply_discovery_looks_item_up_by_id():
     """An event naming an item that is not in the world still updates the
-    table and touches no item (C's makeknown is type-level)."""
+    table and touches no item (C's makeknown is type-level).
+
+    makeknown(x) is ``discover_object(x, TRUE, TRUE, TRUE)`` (hack.h
+    1547) -- it takes the object TYPE index, not the object.  (The one
+    object-level half is observe_object, which also sets obj->dknown and
+    skips generic objects and a hallucinating hero, o_init.c 447.)
+    """
     w = make_world()
     e = DiscoveryEvent(
         otyp=ObjType.RIN_WARNING.value,
@@ -352,6 +476,18 @@ def test_apply_discovery_looks_item_up_by_id():
 
 
 def test_current_ability_is_computed():
+    """The ability a worn ring changes is recomputed from the worn mask.
+
+    C's counterpart is adjust_attrib (do_wear.c 1222-1239) /
+    Ring_off_or_gone (1415-1423): ``ABON(which) += val`` on the way on and
+    ``ABON(which) -= obj->spe`` on the way off, i.e. the bonus lives in
+    ABON and ACURR reads base + bonus at query time -- two worn rings of
+    gain strength really do add (there is one ABON per attribute, not one
+    per hand).  C also clamps the total (ACURR's STR18(100) cap and
+    attrib.c's ATTRMAX) and skips learnring when the value is stuck at a
+    limit (``extremeattr``); the port has no cap, which no assertion here
+    reaches (base 12 + spe).
+    """
     w = make_world()
     hero = w.hero
     assert current_ability(hero, "str") == 12
@@ -391,7 +527,26 @@ def test_current_ability_is_computed():
 
 
 def test_attribute_messages():
-    """The C adjattrib feedback, with "very " for |spe| > 1."""
+    """The don/doff feedback wording C uses for an attribute change.
+
+    The text is C's, but from the OTHER function: adjattrib prints
+    ``You_feel("%s%s!", (incr > 1 || incr < -1) ? "very " : "",
+    attrstr)`` (attrib.c 194-195) with attrstr from plusattr[] /
+    minusattr[] (attrib.c 10-15: strong/weak, smart/stupid, wise/foolish,
+    agile/clumsy, tough/fragile, charismatic/repulsive).  So "very " is
+    for |incr| > 1, i.e. |spe| >= 2.
+
+    The ring path itself never prints this: do_wear.c's ``adjust_attrib``
+    (1222-1239) only bumps ABON and sets disp.botl, and Ring_off's
+    ability cases (1415-1423) call it with ``-obj->spe``.  The port's
+    ring_on/ring_off emit the adjattrib line, which is a port rendering.
+
+    A NEGATIVE spe is a legal object, not a test fiction: mksobj gives a
+    charged ring ``rn2(2) ? rne(3) : -rne(3)`` and curses it 4 times in
+    5 (mkobj.c 1128-1142), so ``spe = -1`` is a real cursed ring of gain
+    strength -- and Ring_on's ``adjust_attrib(obj, A_STR, obj->spe)``
+    makes it weaken you while worn.
+    """
     rows = [
         (ObjType.RIN_GAIN_STRENGTH, 1, "You feel strong!", "You feel weak!"),
         (ObjType.RIN_GAIN_STRENGTH, 2, "You feel very strong!", "You feel very weak!"),
@@ -413,6 +568,9 @@ def test_attribute_messages():
         assert off == [off_msg], (otyp, spe)
 
     # spe 0 moves nothing -> no message at all, and the ring is seen only
+    # (C: Ring_on's non-protection ability cases go through adjust_attrib,
+    # whose observable is FALSE when ACURR does not move, so learnring is
+    # called with observed = FALSE and discovers nothing)
     w = make_world()
     flat = _add(w, w.hero, _ring(ObjType.RIN_GAIN_STRENGTH, spe=0))
     ev = ring_on(w, w.hero, flat)
@@ -425,8 +583,21 @@ def test_attribute_messages():
 
 def test_str_ring_feeds_to_hit():
     """The core.uhitm integration point: a worn ring of gain strength
-    feeds abon() through current_ability (STR 12 -> 17 crosses the
-    bonus threshold, so a roll of 14 hits only WITH the ring)."""
+    feeds abon() (weapon.c 949-989) through current_ability.
+
+    C's to-hit target is find_roll_to_hit (uhitm.c 364-427):
+    ``1 + abon() + find_mac(mtmp) + u.uhitinc + luck/3 + u.ulevel +
+    hitval(weapon) + weapon_hit_bonus(weapon)``, and hitum() hits when
+    ``rnd(20) < tmp`` (781).  abon's strength breakpoint is **17**
+    (str < 17 -> sbon 0, 17..18/49 -> 1, 18/50..18/99 -> 2, weapon.c
+    962-973), plus the ``u.ulevel < 3`` kludge (977), so with DEX 12 and
+    ulevel 1 abon goes 1 -> 2 when the +5 ring takes STR 12 -> 17.  The
+    short sword at P_SKILLED adds weapon_hit_bonus +2 (1571-1573) and
+    hitval +0 (spe 0, oc_hitbon 0; weapon.c 148-187).  The port models
+    the roll as ``dieroll <= 20 - AC + bonuses`` (see test_uhitm.py's
+    bare-handed 20 - 10 == 10), which is its own framing; what this test
+    is about is the +1 the worn ring contributes.
+    """
     # without the ring: threshold = 20 - 10 + 3 = 13 -> a 14 misses
     hero, sword = _hero_with_sword()
     w = make_world(hero=hero)
@@ -454,6 +625,15 @@ def test_str_ring_feeds_to_hit():
 
 
 def test_protection_ring_moves_ac():
+    """A ring of protection's spe comes off AC through find_ac
+    (do_wear.c 2492-2495: ``if (uleft && uleft->otyp == RIN_PROTECTION)
+    uac -= uleft->spe;`` and the same for uright).
+
+    That is a RECOMPUTATION from the two ring slots, never a cached
+    total, and Ring_on's RIN_PROTECTION arm calls find_ac only when
+    ``obj->spe != 0`` (1338-1341) -- which is why the port reads the AC
+    off the worn mask on every query and why a +0 ring changes nothing.
+    """
     w = make_world(hero=make_hero(ac=10))
     hero = w.hero
     left = _add(w, hero, _ring(ObjType.RIN_PROTECTION, spe=2))
@@ -483,6 +663,16 @@ def test_protection_ring_moves_ac():
 
 
 def test_two_protection_rings_stack():
+    """Two rings of protection each subtract their own spe (find_ac
+    2492-2495 walks uleft and uright separately), so 2 + 1 comes off a
+    base 10 -> 7.
+
+    The row's oc_oprop is PROTECTION, whose other half is the +1 MC
+    (objects.h 758-761: wearing a second ring, or one ring plus a cloak
+    of protection, does not give a second MC boost) -- the AC stacks,
+    the magic cancellation does not.  Only the AC is asserted here (the
+    port has no MC model).
+    """
     w = make_world(hero=make_hero(ac=10))
     hero = w.hero
     left = _add(w, hero, _ring(ObjType.RIN_PROTECTION, spe=2, owornmask=W_RINGL))
@@ -506,21 +696,44 @@ def test_two_protection_rings_stack():
 
 
 def test_regen_tick():
+    """A worn ring of regeneration heals every turn.
+
+    C's regen_hp (allmain.c 631-686) for a non-polymorphed hero:
+    ``if (u.uhp < u.uhpmax && (encumbrance_ok || U_CAN_REGEN())) {
+    heal = (u.ulevel + ACURR(A_CON)) > rn2(100);  if (U_CAN_REGEN())
+    heal += 1; ...}``, with ``U_CAN_REGEN()`` =
+    ``Regeneration || (Sleepy && u.usleep)`` (628).  So C's ring is a
+    GUARANTEED +1 plus the ordinary chance-based point, i.e. 1 or 2 hp per
+    turn, and it always draws rn2(100) while hurt.  (The ordinary roll is
+    not the ring's: an unencumbered hero draws it with no ring at all.)
+    The port's tick_rings is the deterministic simplification: exactly +1
+    and no draw -- the house rule of this module.
+    """
     w = make_world(hero=make_hero(hp=10))
     hero = w.hero
     hero.hp = 5
     _add(w, hero, _ring(ObjType.RIN_REGENERATION, owornmask=W_RINGL))
-    # silent (C: the botl update) and no draw at all
+    # the port: +1, silent (C would also set disp.botl) and no draw
     ev = tick_rings(w, "player", SeqRng())
     assert hero.hp == 6
     assert ev == []
-    # at full hp: nothing happens, no draw
+    # at full hp C does not even enter the block (665) -> nothing, no draw
     hero.hp = hero.max_hp
     assert tick_rings(w, "player", SeqRng()) == []
     assert hero.hp == hero.max_hp
 
 
 def test_teleport_tick():
+    """The ring of teleportation's per-turn 1-in-85 (allmain.c 309:
+    ``if (Teleportation && !rn2(85)) tele();``, inside the
+    ``!u.uinvulnerable`` block).
+
+    The port rolls a 1-BASED ``randint(1, 85)``-style chance, not rn2: the
+    preset that fires is 1 and the preset that misses is 85 (SeqRng.rn2
+    would map 85 to 0, i.e. the opposite).  C's message is not
+    "teleport": teleds() prints ``You("materialize in %s location!",
+    ...)`` (teleport.c 545-547), so the text asserted here is the port's.
+    """
     w = make_world()
     hero = w.hero
     _add(w, hero, _ring(ObjType.RIN_TELEPORTATION, owornmask=W_RINGL))
@@ -528,7 +741,7 @@ def test_teleport_tick():
     assert hero.pos == (9, 6)
     assert any(isinstance(e, StatusEvent) and e.effect == "teleport" for e in ev)
     assert any(isinstance(e, MessageEvent) and "teleported" in e.text for e in ev)
-    # a miss (C: !rn2(85)) -> no move, no event
+    # a miss (C: !rn2(85) failing) -> no move, no event
     w2 = make_world()
     h2 = w2.hero
     _add(w2, h2, _ring(ObjType.RIN_TELEPORTATION, owornmask=W_RINGL))
@@ -538,6 +751,16 @@ def test_teleport_tick():
 
 
 def test_tick_rings_draws_only_when_needed():
+    """The determinism house rule: tick_rings draws only for a wearing
+    that needs a roll.
+
+    C's moveloop draws ``rn2(85)`` per turn for the teleport ring (never
+    when the hero lacks Teleportation -- the ``&&`` short-circuits,
+    allmain.c 309) but also draws ``rn2(100)`` from regen_hp whenever the
+    hero is hurt (665-671); the port keeps the first and drops the
+    second, so 0 draws for a ring-less hero and exactly 1 for a teleport
+    ring on a miss.
+    """
     # a ring-less hero: zero draws (the ring-less demo path)
     w = make_world()
     rng = CountingRng()
@@ -552,7 +775,15 @@ def test_tick_rings_draws_only_when_needed():
 
 def test_hunger_and_polymorph_are_stubs():
     """The deferred systems: tick_rings does nothing (and draws nothing)
-    for them, while the worn mask still conveys the property."""
+    for them, while the worn mask still conveys the property.
+
+    C spreads the two over other files: RIN_HUNGER's HUNGER property is
+    read by gethungry (eat.c 3166-3240 -- the ``rn2(20)`` accessorytime,
+    HUNGER costs a point on the even half, and the same block bills a
+    worn RING OF REGENERATION too, 3199-3201), RIN_POLYMORPH's POLYMORPH
+    into ``if (Polymorph && !rn2(100)) mvl_change = 1;`` (allmain.c 326)
+    and the polyself below it.  Neither is in the port, so no draw.
+    """
     for otyp in (ObjType.RIN_HUNGER, ObjType.RIN_POLYMORPH):
         w = make_world()
         hero = w.hero
@@ -592,6 +823,15 @@ _PASSIVE_RINGS = (
 
 
 def test_passive_ring_conveys_its_prop():
+    """The 15 "feel-it" / resistance rows convey their oc_oprop while worn.
+
+    C: ``setworn`` ORs the row's oc_oprop with the W_RINGL / W_RINGR slot
+    bit into ``u.uprops[prop].extrinsic`` (worn.c 71-184), and every
+    youprop.h query is ``Wearing || intrinsic`` (the Fire_resistance
+    shape), so carried != worn and the two hands are independent slots.
+    The property is the RING macro's ``power`` argument (objects.h
+    741-827), which is what the port's OBJECTS[] row carries as oprop.
+    """
     for otyp in _PASSIVE_RINGS:
         prop = OBJECTS[otyp.value].oprop
         assert prop, otyp  # every row in the list conveys something
@@ -606,6 +846,26 @@ def test_passive_ring_conveys_its_prop():
 
 
 def test_feelit_rings_discover_on_wear():
+    """The four "you can feel it" rings are discovered by wearing them.
+
+    C: each Ring_on arm calls learnring(obj, TRUE), but ONLY when the
+    effect is actually observable -- and the guards differ per ring
+    (do_wear.c 1282-1314):
+      * RIN_STEALTH -> toggle_stealth(), which learns only if there was
+        no other stealth source (``!oldprop && !HStealth && !BStealth``,
+        115-119);
+      * RIN_INVISIBILITY -> ``!oldprop && !HInvis && !BInvis && !Blind``
+        (a hero who is already invisible learns nothing new);
+      * RIN_SEE_INVISIBLE -> ``Invis && !oldprop && !HSee_invisible &&
+        !Blind`` -- it is the *transparency* that is observable, so a
+        VISIBLE hero wearing one discovers nothing;
+      * RIN_LEVITATION -> ``!oldprop && !HLevitation &&
+        !(BLevitation & FROMOUTSIDE)``.
+    The port discovers unconditionally, and emits one message (the
+    inventory line) where C also prints the effect line ("You move very
+    quietly.", self_invis_message(), float_up()); the ACTIVE state itself
+    is a stub here, so ``hero.intrinsics`` stays empty.
+    """
     for otyp in (
         ObjType.RIN_LEVITATION,
         ObjType.RIN_STEALTH,
@@ -616,7 +876,8 @@ def test_feelit_rings_discover_on_wear():
         hero = w.hero
         ring = _add(w, hero, _ring(otyp))
         ev = dowear(w, "player", ring.id, SeqRng())
-        # the discovery is real (C: learnring(obj, TRUE))
+        # the discovery is real (C: learnring(obj, TRUE), subject to the
+        # per-ring guard in the docstring)
         assert ring.dknown is True, otyp
         assert ring.otyp in w.obj_tables.name_known, otyp
         # ...but no ACTIVE state is toggled (the effect is a STUB)
@@ -626,6 +887,18 @@ def test_feelit_rings_discover_on_wear():
 
 
 def test_ring_range():
+    """The port's ring range vs C's class test.
+
+    C has no FIRST_RING / LAST_RING: it asks
+    ``obj->oclass == RING_CLASS || obj->otyp == MEAT_RING``
+    (do_wear.c 2219, 2408).  So RING_FIRST / RING_LAST are port constants
+    (the RIN_ADORNMENT..RIN_PROTECTION_FROM_SHAPE_CHAN run, objects.h
+    741-827 -- 28 rows), and the three negative cases are port-internal
+    too: _ring() builds a coarse RING-class item with a foreign or zero
+    otyp, which C (class-based) would call a ring but the port (row-based)
+    rejects.  C's one exception is the meat ring, a FOOD_CLASS row
+    (objects.h 1064) that C still accepts as a ring.
+    """
     assert is_ring(_ring(ObjType.RIN_ADORNMENT))
     assert is_ring(_ring(ObjType.RIN_PROTECTION))
     assert is_ring(_ring(ObjType.RIN_PROTECTION_FROM_SHAPE_CHAN))
@@ -645,6 +918,10 @@ def test_ring_range():
 
 
 def test_ring_name_unknown():
+    """An UNSEEN ring is the bare "ring" (objnam.c 904-906:
+    ``if (!dknown) Strcpy(buf, "ring");``).  See test_ring_name_reads_the_table
+    for the seen-but-unidentified case, which C names differently.
+    """
     w = make_world()
     ring = _add(w, w.hero, _ring(ObjType.RIN_PROTECTION, spe=1))
     assert ring_name(w, ring) == "ring"
@@ -652,6 +929,11 @@ def test_ring_name_unknown():
 
 
 def test_ring_name_type_known():
+    """The type known -> ``Sprintf(buf, "ring of %s", actualn)``
+    (objnam.c 907-908); ``actualn`` is OBJ_NAME's name, i.e. the
+    objects.h name column ("protection").  Nothing of the enchantment
+    appears while obj->known is clear.
+    """
     w = make_world()
     ring = _add(w, w.hero, _ring(ObjType.RIN_PROTECTION, spe=1))
     _discover(w, ObjType.RIN_PROTECTION, ring.id)
@@ -659,6 +941,16 @@ def test_ring_name_type_known():
 
 
 def test_ring_name_reveals_enchantment():
+    """A known CHARGED ring shows its spe (objnam.c 1502-1504:
+    ``if (known && objects[obj->otyp].oc_charged)
+    Sprintf(eos(prefix), "%+d ", obj->spe);`` -- the %+d also renders a
+    negative spe as "-2", and a +0 ring as "+0").
+
+    C puts that token in the PREFIX buffer, so C's string is
+    "+1 ring of protection"; the port appends " (+1)" instead, the
+    convention test_invent.py documents at 596-600.  A non-charged row
+    never gets the token however well known it is (oc_charged is 0).
+    """
     w = make_world()
     ring = _add(w, w.hero, _ring(ObjType.RIN_PROTECTION, spe=1))
     _discover(w, ObjType.RIN_PROTECTION, ring.id)
@@ -675,9 +967,20 @@ def test_ring_name_reveals_enchantment():
 
 
 def test_ring_name_reads_the_table():
-    """The name comes from the per-game table: the type's identity is
-    hidden behind the shuffled description until it is discovered (and
-    the description is never leaked as a name -- C's bare "ring")."""
+    """The name comes from the per-game table, and the description is a
+    SEPARATE column (C: OBJ_DESCR / obj_descr[], objclass.h 190-191).
+
+    C's four arms for RING_CLASS (objnam.c 904-913) are ``!dknown`` ->
+    "ring", ``oc_name_known`` -> "ring of <name>", ``oc_uname`` ->
+    "ring called <name>", else ``Sprintf(buf, "%s ring", dn)`` -- the
+    stone description, so a ring that HAS been seen but not identified
+    reads "wooden ring" / "iron ring" (a fresh RING_CLASS object is
+    created with dknown 0 by clear_dknown, mkobj.c 828-848, and xname
+    turns it on via observe_object when not blind, objnam.c 627-628).
+    The port collapses both unidentified cases to the bare "ring"; the
+    description itself is available (typename() reads it), which is what
+    the first half of this test pins.
+    """
     w = make_world()
     ring = _add(w, w.hero, _ring(ObjType.RIN_PROTECTION))
     descr = typename(w.obj_tables, ring.otyp)
@@ -696,6 +999,18 @@ def test_ring_name_reads_the_table():
 
 
 def test_type_on_off_dispatch_rings():
+    """The per-class on/off hooks: rings go to the ring pair, everything
+    else to the (stub) armor / amulet / eyewear ones.
+
+    C dispatches in accessory_or_armor_on (do_wear.c 2358-2425): armor
+    sets ga.afternmv to Armor_on / Helmet_on / Gloves_on / Boots_on /
+    Shield_on / Cloak_on / Shirt_on and runs it after the oc_delay
+    (2395-2403), a ring is ``setworn(obj, mask); Ring_on(obj);``
+    (2408-2411), amulets and eyewear have Amulet_on / Blindf_on do their
+    own setworn.  Rings carry oc_delay 0 (the RING macro's dly slot,
+    objects.h 736-740), so they are always instant.  The port's armor
+    hooks are no-op STUBs here.
+    """
     w = make_world()
     hero = w.hero
     ring = _add(w, hero, _ring(ObjType.RIN_GAIN_STRENGTH, spe=1))
@@ -708,6 +1023,20 @@ def test_type_on_off_dispatch_rings():
 
 
 def test_dowear_applies_discovery():
+    """A +2 ring of gain strength, worn: type discovered, spe revealed,
+    STR up.
+
+    C: accessory_or_armor_on -> setworn -> Ring_on (adjust_attrib:
+    ABON(A_STR) += 2, observable -> learnring(obj, TRUE), which makeknown()s
+    the type and then sees oc_charged -> ring->known = 1) -> on_msg (the
+    inventory line).  C prints NOTHING from adjust_attrib -- the STR
+    change is the status line -- so the only C line here is
+    "a - ring of gain strength (on left hand)".
+
+    The port emits both, inventory line first; the "You feel very
+    strong!" wording is adjattrib's (attrib.c 194-195), which the ring
+    path never calls, and C's on_msg (prinv) would prefix the invlet.
+    """
     w = make_world()
     hero = w.hero
     ring = _add(w, hero, _ring(ObjType.RIN_GAIN_STRENGTH, spe=2))
@@ -727,7 +1056,15 @@ def test_dowear_applies_discovery():
 def test_dowear_dotakeoff_round_trip():
     """Wear then doff a protection ring through step() (WearCommand /
     TakeOffCommand): the AC goes down then back and the discovery state
-    is consistent."""
+    is consistent.
+
+    The doff line is C's: armor_or_accessory_off calls off_msg(obj)
+    BEFORE Ring_off (1809-1817), and off_msg is
+    ``You("were wearing %s.", doname(otmp))`` (67-72) -- the C comment
+    there spells the intent out as "you were wearing a moonstone ring
+    (on right hand)", i.e. the hand is still named.  do_name's doname
+    carries no article in C; the port's "the" is its own rendering.
+    """
     w = make_world(hero=make_hero(ac=10))
     ring = _add(w, w.hero, _ring(ObjType.RIN_PROTECTION, spe=1))
     assert uac(w, w.hero) == 10
@@ -758,7 +1095,15 @@ def test_dowear_dotakeoff_round_trip():
 
 def test_an_unworn_ring_costs_no_draws():
     """A ring in the pack that is not on a finger changes nothing -- not
-    the state and not one rng draw (the seeded-suite guard)."""
+    the state and not one rng draw (the seeded-suite guard).
+
+    C agrees on the property half: only uleft / uright are read by
+    find_ac (2492-2495) and setworn only touches the handed slots, so a
+    carried ring conveys nothing.  The draw count is the port's
+    determinism rule (see test_tick_rings_draws_only_when_needed); a full
+    hit-point hero makes even C's regen_hp roll unnecessary (allmain.c
+    291-296 only calls it while hurt).
+    """
     w1 = make_world()
     w2 = make_world()
     _add(w2, w2.hero, _ring(ObjType.RIN_TELEPORTATION))  # carried, NOT worn

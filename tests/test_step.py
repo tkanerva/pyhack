@@ -1,4 +1,51 @@
-"""Tests for step(): one command in, world + events out."""
+"""Tests for step(): one command in, world + events out.
+
+The C ground truth for this suite is the turn engine, in three pieces:
+
+* the hero's own action -- ``domove()`` -> ``domove_core()`` (hack.c
+  2695-2991) with ``test_move()`` (hack.c 991-1290) as its obstacle test,
+  and ``do_attack()`` -> ``hmon()`` (uhitm.c 819) for a bump;
+* the monsters' half of the turn -- ``movemon()`` (mon.c 1329-1355) ->
+  ``dochug()`` (monmove.c 689) -> ``m_move()`` (monmove.c 1717-2077),
+  with ``distfleeck()`` (monmove.c 532-567) and ``mfndpos()``
+  (mon.c 2145-2385) as the "may I hit it / where may I step" pair;
+* the wear / pickup / listing commands -- ``dowear()`` (do_wear.c
+  2432-2450) -> ``canwearobj()`` / ``accessory_or_armor_on()``
+  (2030-2428), ``dotakeoff()`` / ``armor_or_accessory_off()``
+  (1771-1829, 1832-1855), ``find_ac()`` (2473-2524) and ``ddoinv()``
+  (invent.c 3047 -> ``dispinv_with_action`` 3005-3043).
+
+Three C facts this file has to work around, because pyhack models the
+same thing differently.  They are *port models*, not C rules, and every
+test that leans on one says so:
+
+* **a C monster acts only when its movement budget is full.**
+  ``movemon_singlemon`` skips a monster whose ``movement`` is below
+  NORMAL_SPEED = 12 (mon.c 1256-1259), and the budget is re-issued by
+  ``mcalcmove()``, which *rounds* a sub-12 speed: a speed-6 goblin
+  (``LVL(0, 6, 10, 0, -3)``, monsters.h 728) gets 12 only when
+  ``rn2(NORMAL_SPEED) < mmove_adj`` (mon.c 1162-1165).  A C goblin
+  therefore acts in roughly half the turns and never on the turn it is
+  created (the allotment runs at the *end* of a turn, allmain.c
+  231-235).  pyhack gives every monster an action every turn, so each
+  monster test below is a one-port-turn observation.
+* **C's monster "sight" of the hero is not a line-of-sight test.**
+  ``set_apparxy()`` (monmove.c 2199-2267) degrades the hero's position
+  only for blindness / invisibility / displacement; ``appr`` in
+  ``m_move`` (monmove.c 1859-1891) keys off the ``mcansee`` *flag*.
+  A sighted monster with a wall or a closed door in between still heads
+  straight for the hero's real square, and a hand-ed monster opens the
+  door (``postmov``, monmove.c 1576-1592).  Two tests here pin pyhack's
+  simpler "no line of sight -> wander" model and are named ``port_*``.
+* **the C messages in this area do not carry the numbers the port's
+  do.**  A monster-vs-hero hit is announced by ``hitmsg()`` ("The
+  goblin hits!", mhitu.c 27-81) and the amount only reaches the status
+  line (``showdamage``, mhitu.c 1912/1920); the port says "hits you for
+  2 damage".  "You pick up the X." is likewise the port-wide pick-up
+  rendering (C ends the pick-up in ``prinv`` -> ``xprname``, see
+  ``test_pickup.py``).  Both are pinned by several suites, so they are
+  documented here and not "fixed".
+"""
 
 import random
 
@@ -20,6 +67,21 @@ from conftest import SeqRng, make_hero, make_map, make_monster, make_world
 
 
 def test_cannot_move_into_wall():
+    """C: ``test_move`` refuses an ``IS_OBSTRUCTED`` target (hack.c
+    1011, 1048-1072) -- and with ``flags.mention_walls`` OFF, which is
+    its default (optlist.h 440-441), it prints **nothing**.  Every
+    message in that branch is conditional: a raised drawbridge
+    (1050-1051), the Sokoban wall-resistance line (1052-1055), and
+    ``pline_dir(dir, "It's %s.", "solid stone")`` under mention_walls
+    (1056-1069); the only unconditional one, "There is an obstacle
+    there.", is the Underwater arm (1016-1023).  The refusal also
+    leaves ``svc.context.move`` 0
+    (hack.c 2844-2847), so no time passes at all -- unlike the
+    "Ouch!  You bump into a door." arm, which deliberately sets it TRUE
+    (1119-1127).
+
+    The port's "can't go" line is its own rendering; what this test
+    pins is that the hero stayed put and was told why."""
     w = make_world(map=make_map(walls=((7, 4),)))
     ev = step(w, MoveCommand(1, 0), SeqRng())
     assert w.hero.pos == (6, 4)
@@ -27,6 +89,16 @@ def test_cannot_move_into_wall():
 
 
 def test_bump_attacks_the_monster():
+    """C: ``domove_core`` hands the bump to ``domove_attackmon_at`` ->
+    ``do_attack`` -> ``hmon`` and returns TRUE, i.e. the hero's move is
+    spent on the attack (hack.c 2787-2800, uhitm.c 819) -- the hero
+    never steps into the monster's square, dead or alive.
+
+    The port's ``1d2`` is C's bare-handed base ``rnd(2)`` (uhitm.c 847,
+    before the strength and weapon-skill bonuses); the goblin's hp 8
+    comes from conftest, not from monsters.h.  The goblin then gets its
+    own action in the same turn (the state machine runs ``movemon()``
+    after the hero's command, allmain.c 212-216) and misses."""
     w = make_world(monsters=[make_monster(pos=(7, 4))])
     # hero hits for 2 (d20=1, 1d2=2); goblin's counterattack misses (d20=20)
     step(w, MoveCommand(1, 0), SeqRng(1, 2, 20))
@@ -36,14 +108,27 @@ def test_bump_attacks_the_monster():
 
 
 def test_bump_miss():
+    """The hero's to-hit is C's ``mhit = (tmp > dieroll)`` with
+    ``dieroll = rnd(20)`` (uhitm.c 804-805), so a roll of 20 is the
+    always-miss case the port's inclusive ``d20 <= t`` renders as 20.
+
+    The 3 points the goblin hits back for are legal: a goblin's single
+    attack is ``ATTK(AT_WEAP, AD_PHYS, 1, 4)`` (monsters.h 729), so a
+    bare-handed goblin's ``d(1, 4)`` spans 1..4."""
     w = make_world(monsters=[make_monster(pos=(7, 4))])
-    # hero misses (d20=20); goblin hits back for 3 (d20=1, 1d2=3)
+    # hero misses (d20=20); goblin hits back for 3 (d20=1, 1d4=3)
     step(w, MoveCommand(1, 0), SeqRng(20, 1, 3))
     assert w.actors["goblin_0"].hp == 8
     assert w.hero.hp == 22
 
 
 def test_adjacent_monster_attacks_hero():
+    """C: an adjacent hero is ``nearby`` -- ``distfleeck`` sets it from
+    ``*inrange && monnear()`` (monmove.c 540-542), and the ``m_move``
+    call in ``dochug`` is guarded by ``!nearby`` (882-887) -- so the
+    goblin attacks instead of walking.  "hits you for 2 damage" is the
+    port's wording (C: ``hitmsg`` prints "The goblin hits!",
+    mhitu.c 70-77, and the number goes to the status line)."""
     w = make_world(monsters=[make_monster(pos=(7, 4))])
     ev = step(w, WaitCommand(), SeqRng(1, 2))  # goblin hits for 2
     assert w.hero.hp == 23
@@ -52,8 +137,11 @@ def test_adjacent_monster_attacks_hero():
 
 
 def test_diagonally_adjacent_monster_attacks():
-    """Monsters act on the 8-adjacent ring (C: distmin == 1), so a
-    diagonal neighbour attacks too."""
+    """Monsters act on the 8-adjacent ring: C's adjacency test is
+    ``monnear()`` = ``dist2() < 3`` (mon.c 2481-2487, hacklib.c 673),
+    and ``dist2`` is squared Euclidean distance, so all four diagonals
+    are 2 and count -- only ``NODIAG()`` monsters lose the diagonals
+    (mon.c 2485-2486).  (This is not ``distmin == 1``.)"""
     w = make_world(monsters=[make_monster(pos=(7, 5))])
     ev = step(w, WaitCommand(), SeqRng(1, 2))  # goblin hits for 2
     assert w.hero.hp == 23
@@ -62,29 +150,47 @@ def test_diagonally_adjacent_monster_attacks():
 
 
 # ------------------------------------------------------------
-# monster vision: pursuit (C: the m_canseeu() check in monmove.c)
+# monster movement: the appr block of m_move (monmove.c 1859-1891)
 # ------------------------------------------------------------
 
 
 def test_monster_pursues_visible_hero():
-    """The goblin 4 tiles east of the hero can see it: it steps one
-    tile closer (the pursuit direction is preset with SeqRng)."""
+    """C: a sighted, hostile, non-confused goblin gets ``appr = 1``
+    (monmove.c 1859, 1867-1874) and steps to the first *strictly*
+    nearer candidate in ``mfndpos`` order -- the selection loop keeps a
+    square only while ``dist2`` improves (1969-1982), so pursuit costs
+    **no** random draw.  ``mfndpos`` enumerates the 3x3 box column-major
+    (``for nx`` outside ``for ny``, mon.c 2212-2213), so C's own first
+    nearer square from (8,4) toward a hero due west is the diagonal
+    (7,3) (dist2 26 < 36); the port instead asks the rng for the
+    direction, which is why this test presets one."""
     w = make_world(monsters=[make_monster(pos=(10, 4))])
     step(w, WaitCommand(), SeqRng((-1, 0)))
     assert w.actors["goblin_0"].pos == (9, 4)
 
 
 def test_monster_pursuit_can_be_diagonal():
-    """C: monsters may move diagonally (the hero cannot)."""
+    """Monsters may move diagonally: ``mfndpos`` only drops a diagonal
+    for ``NODIAG()`` species, an intact doorway on either square, or a
+    long-worm squeeze (mon.c 2250-2260).  The hero may move diagonally
+    too -- hack.c refuses a diagonal only *into* an intact doorway
+    (1140-1150) and through a tight squeeze (1153-1171) -- so this is
+    not a hero/monster difference."""
     w = make_world(monsters=[make_monster(pos=(10, 4))])
     step(w, WaitCommand(), SeqRng((-1, -1)))
     assert w.actors["goblin_0"].pos == (9, 3)
 
 
 def test_blind_monster_wanders_instead_of_pursuing():
-    """A blind goblin next-to-sight distance cannot see the hero: it
-    random-walks (one orthogonal step), it does not pursue (pursuit
-    could step diagonally)."""
+    """C-faithful: ``!mtmp->mcansee`` is the first clause that forces
+    ``appr = 0`` (monmove.c 1867), i.e. "wander" -- and ``Monster.blind``
+    is C's ``mblinded`` countdown (``Bitfield(mblinded, 7)``, monst.h
+    151), whose expiry restores ``mcansee`` (mon.c 1200-1202).
+
+    The orthogonal-only assertion is the *port's* random walk: C's
+    ``appr == 0`` arm is a reservoir sample over every ``mfndpos``
+    candidate, ``!rn2(++chcnt)`` (monmove.c 1972), diagonals included,
+    so a real C goblin would step N, NE, E, SE, S or SW here."""
     w = make_world(monsters=[make_monster(pos=(8, 4), blind=3)])
     step(w, WaitCommand(), random.Random(1))
     m = w.actors["goblin_0"]
@@ -92,9 +198,19 @@ def test_blind_monster_wanders_instead_of_pursuing():
     assert w.map.is_walkable(m.pos)
 
 
-def test_monster_wanders_when_it_cannot_see_the_hero():
-    """A wall between goblin and hero: no line of sight, no pursuit --
-    the old random-walk behaviour remains."""
+def test_port_a_wall_between_monster_and_hero_means_wander():
+    """PORT MODEL, not a C rule.  pyhack treats a wall between the
+    monster and the hero as "cannot see the hero" and falls back to the
+    random walk.  In C there is no such gate on the pursue decision:
+    ``set_apparxy`` (monmove.c 2199-2267) only degrades the hero's
+    position for blindness / invisibility / displacement, so
+    ``mtmp->mux/muy`` stay on the hero's real square, ``appr`` is still
+    1, and the goblin walks *around* the wall -- from (8,4) its first
+    strictly-nearer ``mfndpos`` candidate is (7,3), dist2 2 < 4.  The
+    only line-of-sight test in the whole pursuit path is the
+    ``!m_canseeu(mtmp)`` early-out inside ``m_balks_at_approaching``
+    (monmove.c 1195), which returns ``appr`` unchanged for a monster
+    with no ranged attack."""
     w = make_world(map=make_map(walls=((7, 4),)), monsters=[make_monster(pos=(8, 4))])
     step(w, WaitCommand(), random.Random(1))
     m = w.actors["goblin_0"]
@@ -102,6 +218,11 @@ def test_monster_wanders_when_it_cannot_see_the_hero():
 
 
 def test_monster_pursues_hero_through_open_door():
+    """An open door is an ordinary walkable square: ``accessible()`` is
+    ``ACCESSIBLE(typ) && !closed_door()`` (monmove.c 2189-2196) and
+    ``closed_door()`` is exactly ``IS_DOOR && (D_LOCKED | D_CLOSED)``
+    (2183-2187), so ``D_ISOPEN`` passes.  The doorway still forbids
+    *diagonal* passage (mon.c 2250-2254)."""
     walls = [(5, y) for y in range(8) if y != 4]
     w = make_world(
         map=make_map(walls=walls),
@@ -113,7 +234,19 @@ def test_monster_pursues_hero_through_open_door():
     assert w.actors["goblin_0"].pos == (7, 4)
 
 
-def test_monster_cannot_see_hero_behind_closed_door():
+def test_port_closed_door_blocks_pursuit():
+    """PORT MODEL, not a C rule.  pyhack hides the hero behind a closed
+    door and the goblin falls back to the random walk.
+
+    C: a closed door is a *movement* obstacle, never a sight one.  The
+    apparition position is set with no line-of-sight test (monmove.c
+    2199-2267), so the goblin still heads for (2,4); and since
+    ``can_open = !(nohands(ptr) || verysmall(ptr))`` (m_move, monmove.c
+    1767) is true for a hand-ed goblin, ``mon_allowflags`` ORs in
+    ``OPENDOOR`` (mon.c 2105-2106), ``mfndpos`` admits the
+    ``D_CLOSED`` square (mon.c 2240-2242) and ``postmov`` opens it --
+    "The goblin opens a door." (monmove.c 1576-1592).  So the C goblin
+    walks to (6,4) and then opens the door."""
     walls = [(5, y) for y in range(8) if y != 4]
     w = make_world(
         map=make_map(walls=walls),
@@ -123,17 +256,33 @@ def test_monster_cannot_see_hero_behind_closed_door():
     set_tile(w, (5, 4), Tile(typ=TerrainType.DOOR, door_mask=DoorMask.CLOSED))
     step(w, WaitCommand(), random.Random(1))
     m = w.actors["goblin_0"]
-    # no pursuit: one orthogonal random-walk step
+    # the port's fallback: one orthogonal random-walk step
     assert abs(m.pos[0] - 8) + abs(m.pos[1] - 4) == 1
 
 
 def test_monster_does_not_walk_onto_occupied_tile():
-    # bat at (7,3): all free neighbours walled off except (7,4),
-    # which is occupied by a goblin; the hero is out of the bat's
-    # sight (the wall at (6,3) blocks the diagonal), so no pursuit
-    # -> the bat must stay put
+    """C: a square holding another monster is dropped from ``mfndpos``'s
+    candidate list unless the mover may attack it (``mm_aggression``,
+    mon.c 2304-2314) or displace it (``mm_displacement``, 2315-2321);
+    an ordinary bat next to a goblin has neither, and with no candidate
+    left ``m_move`` answers MMOVE_NOMOVES without moving (monmove.c
+    1927-1932).
+
+    The bat is therefore walled in on seven sides with a goblin on the
+    eighth: whatever direction its wander roll picks, there is nowhere
+    legal to go."""
     w = make_world(
-        map=make_map(walls=((6, 3), (8, 3), (7, 2))),
+        map=make_map(
+            walls=(
+                (6, 2),
+                (7, 2),
+                (8, 2),
+                (6, 3),
+                (8, 3),
+                (6, 4),
+                (8, 4),
+            )
+        ),
         hero=make_hero(pos=(4, 4)),
         monsters=[
             make_monster(kind="bat", pos=(7, 3)),
@@ -142,17 +291,48 @@ def test_monster_does_not_walk_onto_occupied_tile():
     )
     step(w, WaitCommand(), random.Random(1))
     assert w.actors["bat_0"].pos == (7, 3)
+    # and they never swap: the goblin cannot end up on the bat's square
+    assert w.actors["goblin_0"].pos != (7, 3)
 
 
 def test_sleeping_monster_loses_turns():
+    """C-faithful in the rule, port-specific in the mechanism.  A
+    sleeping monster is skipped: ``dochug`` returns 0 at once unless
+    ``disturb()`` wakes it (monmove.c 727-731), and ``disturb`` rolls
+    ``!rn2(7)`` for an ordinary nearby monster (monmove.c 341-355).
+
+    C's ``msleeping`` is a single BIT -- ``Bitfield(msleeping, 1); /*
+    asleep until woken */`` (monst.h 149) -- so there is no countdown to
+    decrement: the monster stays asleep until a wake roll succeeds, an
+    attacker hits it, or ``wake_msg`` fires.  ``Monster.sleeping`` as a
+    per-turn counter is pyhack's model; the observable half (it loses
+    its turns while asleep) is what is asserted here."""
     w = make_world(monsters=[make_monster(pos=(8, 4), sleeping=2)])
     step(w, WaitCommand(), random.Random(1))
     assert w.actors["goblin_0"].sleeping == 1
+    assert w.actors["goblin_0"].pos == (8, 4)
     step(w, WaitCommand(), random.Random(2))
     assert w.actors["goblin_0"].sleeping == 0
 
 
+# ------------------------------------------------------------
+# the turn engine itself
+# ------------------------------------------------------------
+
+
 def test_asleep_hero_ignores_command():
+    """C: a helpless hero never even *reads* the command.  ``moveloop``
+    only reaches ``rhack()`` from the ``gm.multi == 0`` branch
+    (allmain.c 516-538); while ``gm.multi < 0`` the turn ticks without a
+    command (381-389), so an attempted move is dropped silently.
+    Sleeping is ``fall_asleep()``: ``nomul(how_long)``,
+    ``gm.multi_reason = "sleeping"``, ``u.usleep = svm.moves`` and
+    ``nomovemsg = "You wake up."`` (timeout.c 950-974); the "You fall
+    asleep." announcement belongs to the caller (timeout.c 788,
+    potion.c 907, eat.c 2595, zap.c 2876).
+
+    The port's "asleep" message is therefore its own wording for a
+    state C announces elsewhere."""
     w = make_world(hero=make_hero(sleeping=1))
     ev = step(w, MoveCommand(1, 0), SeqRng())
     assert w.hero.pos == (6, 4)
@@ -160,6 +340,10 @@ def test_asleep_hero_ignores_command():
 
 
 def test_hero_death_ends_game():
+    """C: ``mdamageu`` calls ``done_in_by(mtmp, DIED)`` once
+    ``u.uhp < 1`` (mhitu.c 1919-1925) and ``done()`` ends the game --
+    the three C endings are ASCENDED / ESCAPED / DIED (end.c), and
+    DIED is the non-victory one."""
     w = make_world(monsters=[make_monster(pos=(7, 4), damage=25)])
     ev = step(w, WaitCommand(), SeqRng(1, 25))  # goblin hits for 25
     assert not w.hero.alive
@@ -167,7 +351,12 @@ def test_hero_death_ends_game():
     assert any(isinstance(e, GameOverEvent) and not e.victory for e in ev)
 
 
-def test_victory_when_all_monsters_dead():
+def test_port_victory_when_all_monsters_dead():
+    """PORT MODEL.  C has no "you killed everything" ending: a game
+    ends only by ``done(ASCENDED)`` (the Amulet out of the dungeon),
+    ``done(ESCAPED)`` or ``done(DIED)`` (end.c) -- killing the last
+    monster just leaves an empty level.  pyhack treats an empty monster
+    list as a win, which this test pins."""
     w = make_world(monsters=[make_monster(pos=(7, 4), hp=1, max_hp=1)])
     ev = step(w, MoveCommand(1, 0), SeqRng(1, 1))  # hero hits for 1
     assert w.over
@@ -175,13 +364,19 @@ def test_victory_when_all_monsters_dead():
 
 
 def test_no_steps_after_game_over():
+    """``done()`` does not return to the turn loop in C -- it builds the
+    tombstone and exits (end.c), which is why the port's ``over`` flag
+    simply refuses further commands."""
     w = make_world(monsters=[make_monster(pos=(7, 4), hp=1, max_hp=1)])
     step(w, MoveCommand(1, 0), SeqRng(1, 1))
     assert step(w, MoveCommand(1, 0), SeqRng()) == []
 
 
 def test_same_seed_same_game():
-    """Full determinism: same seed + same commands => same game."""
+    """Same seed + same commands => same game.  C gets the same property
+    from one seeded CORE rng stream (``rnglist[CORE]``, rnd.c 24-29,
+    seeded by ``init_random``, options.c 7182-7183); nothing in the turn
+    engine may read an unseeded source."""
     from core.worldgen import new_world
 
     def play(seed):
@@ -227,6 +422,23 @@ def _kit_item(i: int, otyp: ObjType, name: str, **kw) -> Item:
 
 
 def test_step_wear_command_wears_and_drops_ac():
+    """C: ``find_ac`` starts from the hero's *form's* AC --
+    ``uac = mons[u.umonnum].ac``, 10 for a human -- and subtracts
+    ``ARM_BONUS`` of every worn piece (do_wear.c 2471-2510), where
+    ``ARM_BONUS = a_ac + spe - erosion`` (hack.h 1543).  Chain mail's
+    ``a_ac`` is 5 (``ARMOR("chain mail", ..., ac=5, ...)``,
+    objects.h 577-579), so 10 -> 5.  ``uac()`` is that descending value,
+    C's ``u.ac``.
+
+    One port simplification: C's ``oc_delay`` for chain mail is 5, so
+    ``accessory_or_armor_on`` calls ``nomul(-5)`` ("You finish your
+    dressing maneuver.", do_wear.c 2395-2399) and the "You are now
+    wearing" line comes from ``Armor_on`` only after that.  The port
+    finishes the wear in the single ``step()``.
+
+    The message itself is C's ``on_msg``: ``You("are now wearing %s%s.")``
+    (do_wear.c 87-98, ``flags.verbose``-gated); the port's "the"
+    article is its rendering."""
     mail = _kit_item(0, ObjType.CHAIN_MAIL, "chain mail")
     w = make_world(hero=make_hero(ac=10), items=[mail])
     assert uac(w, w.hero) == 10
@@ -240,6 +452,17 @@ def test_step_wear_command_wears_and_drops_ac():
 
 
 def test_step_takeoff_command():
+    """C: ``armoroff`` refuses a cursed piece first (``cursed()``,
+    do_wear.c 1891-1917: "You can't.  It is cursed."), then
+    ``nomul(-oc_delay)`` -- again 5 turns for chain mail, "You finish
+    taking off your mail." (1923-1972, ``suit_simple_name`` says "mail"
+    for any name ending in " mail") -- and the removal runs through
+    ``Armor_off`` -> ``off_msg``, ``You("were wearing %s.")``
+    (do_wear.c 67-72).  ``off_msg`` deliberately runs *after* the item
+    is unworn, so the name does not gain "(being worn)" (2002-2004).
+
+    The AC goes back to the bare 10 because ``find_ac`` now subtracts
+    nothing."""
     mail = _kit_item(0, ObjType.CHAIN_MAIL, "chain mail", owornmask=W_ARM)
     w = make_world(hero=make_hero(ac=10), items=[mail])
     assert uac(w, w.hero) == 5
@@ -253,18 +476,37 @@ def test_step_takeoff_command():
 
 
 def test_step_wear_refusal_consumes_no_state():
+    """C: "already wearing" is a free refusal.  ``canwearobj`` answers
+    0 after ``already_wearing(c_that_)`` (do_wear.c 2057-2060) and the
+    accessory arms do the same (2319-2347), each returning ``ECMD_OK``
+    -- so no turn is spent and nothing is worn twice.
+
+    C's line is ``You("are already wearing %s%c", ...)`` with '!' for
+    ``c_that_`` (do_wear.c 2010-2014): "You are already wearing that!".
+    The port drops the bang; that ending is pinned here as the port's
+    rendering."""
     mail = _kit_item(0, ObjType.CHAIN_MAIL, "chain mail", owornmask=W_ARM)
     w = make_world(hero=make_hero(ac=10), items=[mail])
+    before = (w.turn, uac(w, w.hero))
     # wearing the already-worn mail refuses
     ev = step(w, WearCommand(mail.id), SeqRng())
     assert any(
         isinstance(e, MessageEvent) and e.text == "You are already wearing that."
         for e in ev
     )
-    assert uac(w, w.hero) == 5
+    assert (w.turn, uac(w, w.hero)) == before
 
 
 def test_step_pickup_command():
+    """C: the pick-up ends in ``pick_obj`` -> ``addinv`` (pickup.c
+    1901-1938) and is reported with ``prinv``/``xprname``, never with
+    "You pick up the X." (see ``test_pickup.py``) -- the port's line is
+    a repo-wide rendering, so it is documented, not changed.
+
+    The helm is ``HELM("elven leather helm", "leather hat", ..., ac=9,
+    can=0, ...)`` (objects.h 445-447), so ``a_ac = 10 - 9 = 1`` and
+    ``ARM_BONUS`` is 1: 10 (bare) -> 5 (chain mail in the earlier test's
+    terms) -> 4 here.  ``W_ARMH`` is 4 (prop.h 103)."""
     helm = _kit_item(1, ObjType.ELVEN_LEATHER_HELM, "elven leather helm", pos=(6, 4))
     helm.carrier = None  # on the floor, not carried
     w = make_world(items=[helm])
@@ -287,10 +529,18 @@ def test_step_pickup_command():
 
 
 def test_an_inventory_listing_costs_no_turn():
-    """C: ddoinv / dotypeinv / doprinuse / doprgold return ECMD_OK -- a
-    listing is a render.  step() answers a ListCommand with no events,
-    no draws from the rng (SeqRng is empty) and no state change: the
-    clock, the hunger gauge and the adjacent monster all stay put."""
+    """C: every listing command answers ``ECMD_OK``, so no time passes
+    and the monsters get no turn -- ``ddoinv`` -> ``dispinv_with_action``,
+    which is documented as "always returns 'ok'" (invent.c 3000-3043),
+    ``dotypeinv`` (4074-4078), ``doprinuse`` (4792-4809) and
+    ``doprgold`` (4555-4598) likewise.  That is the whole point of the
+    test: the clock, the hunger gauge, the hero and the adjacent goblin
+    must all be untouched, with no draw from the rng.
+
+    pyhack answers a ``ListCommand`` with no events at all; C's listing
+    does print (an empty pack gets "Not carrying anything." from
+    ``display_pickinv``), but the rendering belongs to the console
+    front-end, not to the turn engine."""
     w = make_world(monsters=[make_monster(pos=(7, 4))])
     before = (w.turn, w.hero.uhunger, w.hero.hp)
     assert step(w, ListCommand("i"), SeqRng()) == []

@@ -73,15 +73,25 @@ def _door(m, pos: Pos, room: Room) -> None:
 
 
 def test_isbig_is_the_c_area_test():
+    """C (mkroom.c 41-48): `area = (hx-lx+1) * (hy-ly+1); return area >
+    20` -- the *floor* rectangle, and a STRICT `>` (20 is not big).
+    isbig() is the general-store gate of mkshop (mkroom.c 196-201): a
+    room this size that rolled a wand or spellbook shop is made
+    shoptype 0 instead."""
     m = blank_map(W, H)
-    small = add_room(m, 2, 2, 7, 6, False)  # 6x5 = 30 > 20
-    big = add_room(m, 14, 2, 30, 12, False)  # 17x11
-    tiny = add_room(m, 2, 10, 5, 13, False)  # 4x4 = 16
+    small = add_room(m, 2, 2, 7, 6, False, RoomType.OROOM, False)  # 6x5 = 30
+    big = add_room(m, 14, 2, 30, 12, False, RoomType.OROOM, False)  # 17x11
+    tiny = add_room(m, 2, 10, 5, 13, False, RoomType.OROOM, False)  # 4x4 = 16
+    exactly = add_room(m, 32, 2, 36, 5, False, RoomType.OROOM, False)  # 5x4 = 20
     assert not isbig(tiny)
     assert isbig(small) and isbig(big)
+    assert not isbig(exactly)  # `> 20`, not `>= 20`
 
 
 def test_somex_somey_stay_inside_the_room():
+    """C (mkroom.c 675-685): `rn1(hx - lx + 1, lx)` -- an inclusive draw
+    over the floor rectangle, so lx..hx / ly..hy and never the wall
+    ring."""
     m, room = _room_map()
     rng = _rng()
     for _ in range(50):
@@ -92,9 +102,11 @@ def test_somex_somey_stay_inside_the_room():
 
 
 def test_inside_room_includes_the_wall_ring():
-    """C: inside_room for a rectangular room is the lx-1 .. hx+1 test --
-    a staircase on the room's doorway square still counts as "in the
-    room" for the stair generator."""
+    """C (mkroom.c 686-697): for a rectangular room inside_room is the
+    lx-1 .. hx+1 / ly-1 .. hy+1 test -- a staircase on the room's
+    doorway square still counts as "in the room" for the stair
+    generator.  An irregular room instead answers `!edge && roomno ==
+    (croom - svr.rooms) + ROOMOFFSET`, i.e. its inside only."""
     m, room = _room_map()
     assert inside_room(m, room, (7, 6))
     assert inside_room(m, room, (4, 3))  # a corner of the wall ring
@@ -103,6 +115,10 @@ def test_inside_room_includes_the_wall_ring():
 
 
 def test_somexy_returns_a_square_in_the_room():
+    """C (mkroom.c 727-731): a room with no subrooms answers
+    `somex`/`somey` straight away and does NOT look at the terrain, so
+    the answer is the floor rectangle (C's own comment at 699-702 warns
+    it can be a non-accessible square in a themed room)."""
     m, room = _room_map()
     rng = _rng()
     for _ in range(20):
@@ -113,6 +129,10 @@ def test_somexy_returns_a_square_in_the_room():
 
 
 def test_somexy_skips_subrooms():
+    """C (mkroom.c 733-749): with subrooms the draw is retried (up to
+    100 times) while the square is a WALL or `inside_room(subroom)` --
+    and inside_room of a rectangular subroom includes its wall ring
+    (lx-1..hx+1), not just its floor."""
     m, room = _room_map(2, 2, 20, 12)
     sub = add_subroom(m, room, 6, 5, 12, 9, False)
     rng = _rng()
@@ -122,11 +142,18 @@ def test_somexy_skips_subrooms():
         assert not (
             sub.lx - 1 <= pos[0] <= sub.hx + 1 and sub.ly - 1 <= pos[1] <= sub.hy + 1
         )
+        # the other half of the same loop: a wall square is rejected too
+        assert m.tile_at(pos).typ == TerrainType.ROOM
 
 
 def test_somexy_for_an_irregular_room_uses_the_room_number():
-    """C: irregular rooms are found through levl[].roomno + edge, not
-    through a rectangle."""
+    """C (mkroom.c 709-725): an irregular room is searched through
+    levl[].roomno + edge, not through the rectangle -- up to 100 tries
+    for a `!edge && roomno == (croom - svr.rooms) + ROOMOFFSET` square,
+    then an exhaustive scan of the bounding box, and FALSE only when the
+    box holds no such square at all.  Every floor square here is marked
+    `edge` except (7, 6), so (7, 6) is the only possible answer and the
+    exhaustive scan is the arm that has to find it."""
     m = blank_map(W, H)
     room = add_room(m, 5, 4, 10, 8, False, RoomType.OROOM, True)
     room.irregular = True
@@ -135,17 +162,22 @@ def test_somexy_for_an_irregular_room_uses_the_room_number():
         for y in range(4, 9):
             m.tiles[y][x].typ = TerrainType.ROOM
             m.tiles[y][x].roomno = roomno
-    m.tiles[4][5].edge = True  # one edge square must never be picked
+            m.tiles[y][x].edge = (x, y) != (7, 6)
     rng = _rng()
-    for _ in range(50):
+    for _ in range(10):
         pos = somexy(m, room, rng)
-        assert pos is not None
-        assert pos != (5, 4)
+        assert pos == (7, 6)
         assert m.tile_at(pos).roomno == roomno
+    # ... and with every square an edge square C runs out of answers
+    m.tiles[6][7].edge = True
+    assert somexy(m, room, rng) is None
 
 
 def test_somexyspace_avoids_occupied_squares():
-    """C: somexyspace = somexy filtered by !occupied and ROOM/CORR/ICE."""
+    """C (mkroom.c 753-766): `somexy() && isok() && !occupied() && typ in
+    {ROOM, CORR, ICE}`, retried `while (trycnt++ < 100 && !okay)` -- i.e.
+    up to 101 draws, then the caller has to cope with a FALSE.  It never
+    gives up early, so a single free square is enough."""
     m, room = _room_map(5, 4, 7, 6)  # a 3x3 room, one free square left
     traps: List[Trap] = []
     for i, pos in enumerate(
@@ -158,24 +190,42 @@ def test_somexyspace_avoids_occupied_squares():
 
 
 def test_occupied_checks_traps_and_furniture_but_not_monsters():
-    """C: occupied() is traps + furniture + lava/pool (+ the unported
-    invocation position); monsters and items are the caller's job."""
+    """C (mklev.c 1809-1815): `t_at(x, y) || IS_FURNITURE(typ) ||
+    is_lava(x, y) || is_pool(x, y) || invocation_pos(x, y)`.  Monsters
+    and floor objects are NOT part of it -- mkswamp (mkroom.c 552) adds
+    `!OBJ_AT && !MON_AT` itself; occupied() is not the caller's."""
     m, room = _room_map()
     traps = [Trap(id="t0", trap_type=TrapType.PIT, pos=(6, 5))]
     assert occupied(m, traps, (6, 5))
     assert not occupied(m, traps, (7, 5))
     m.tiles[5][7] = Tile(typ=TerrainType.FOUNTAIN)
     assert occupied(m, [], (7, 5))
+    # a pool and a lava pool are separate clauses (IS_POOL stops at
+    # DRAWBRIDGE_UP, rm.h; LAVAPOOL is only lava)
+    m.tiles[5][8] = Tile(typ=TerrainType.POOL)
+    assert occupied(m, [], (8, 5))
+    m.tiles[5][9] = Tile(typ=TerrainType.LAVAPOOL)
+    assert occupied(m, [], (9, 5))
 
 
-def test_nexttodoor_looks_at_the_eight_neighbours():
+def test_nexttodoor_looks_at_the_whole_3x3_box():
+    """C (mkroom.c 632-647): the loop is dx,dy = -1..1, so it is the
+    nine squares around (sx, sy) -- the square ITSELF included -- and
+    both a DOOR and a SDOOR count (mkswamp relies on the SDOOR half to
+    keep pools away from secret doors)."""
     m, room = _room_map()
     m.tiles[4][6] = Tile(typ=TerrainType.DOOR, door_mask=DoorMask.CLOSED)
-    assert nexttodoor(m, 5, 5)
+    assert nexttodoor(m, 5, 5)  # the door is a NE neighbour
     assert not nexttodoor(m, 8, 8)
+    assert nexttodoor(m, 6, 4)  # dx = dy = 0: the door square itself
+    m.tiles[4][9] = Tile(typ=TerrainType.SDOOR)
+    assert nexttodoor(m, 10, 5)
 
 
 def test_has_stairs_asks_the_stairway_list():
+    """C (mkroom.c 649-673): both questions walk `gs.stairs` and ask
+    `inside_room(sroom, stway->sx, stway->sy)`; the direction comes from
+    the stairway record (`stway->up`), never from the terrain."""
     m, room = _room_map()
     down = Stairway(pos=(7, 6), up=False)
     up = Stairway(pos=(9, 7), up=True)
@@ -192,6 +242,11 @@ def test_has_stairs_asks_the_stairway_list():
 
 
 def test_pick_room_prefers_an_unused_ordinary_room():
+    """C (mkroom.c 219-241): a random start in rooms[] walked for nroom
+    steps (wrapping), skipping `rtype != OROOM`, the stair rooms and --
+    for the mkzoo(FALSE) call -- a down-stair room 2 times in 3; a room
+    with `doorct == 1` is then taken without another draw.  The ZOO room
+    is never a candidate."""
     m = blank_map(W, H)
     room = add_room(m, 5, 4, 10, 8, False, RoomType.OROOM, False)
     topologize(m, room)
@@ -202,8 +257,11 @@ def test_pick_room_prefers_an_unused_ordinary_room():
 
 
 def test_pick_room_will_take_a_multi_door_room_occasionally():
-    """C: `doorct == 1 || !rn2(5)` -- 1 in 5 multi-door rooms is
-    accepted anyway, and a room with no door at all never is."""
+    """C: `if (sroom->doorct == 1 || !rn2(5) || wizard) return sroom;`
+    -- the single-door room is the common case but 1 draw in 5 accepts
+    any other door count, a room with NO door included (doorct 0 fails
+    `== 1` and falls through to the same `!rn2(5)`), and the walk ends
+    in NULL when no candidate is taken."""
     m = blank_map(W, H)
     room = add_room(m, 5, 4, 10, 8, False, RoomType.OROOM, False)
     topologize(m, room)
@@ -214,9 +272,10 @@ def test_pick_room_will_take_a_multi_door_room_occasionally():
 
 
 def test_pick_room_refuses_the_room_the_stairs_are_in():
-    """C: an up staircase disqualifies a room outright; a down one only
-    2 times in 3 (`has_dnstairs(sroom) && rn2(3)`), so a shop can still
-    land on the down-staircase room now and then."""
+    """C: `strict` (mktemple's call, mkroom.c 614) refuses a room with
+    EITHER stair; `!strict` (mkzoo's, 248) refuses an up staircase
+    outright and a down one only `has_dnstairs(sroom) && rn2(3)` -- 2
+    times in 3 -- so a zoo can still land on the down-staircase room."""
     m = blank_map(W, H)
     room = add_room(m, 5, 4, 10, 8, False, RoomType.OROOM, False)
     topologize(m, room)
@@ -231,6 +290,12 @@ def test_pick_room_refuses_the_room_the_stairs_are_in():
 
 
 def test_search_special_finds_by_type_and_by_the_two_wildcards():
+    """C (mkroom.c 774-790): the walk is `svr.rooms[]` (then
+    `gs.subrooms[]`) in order, first hit wins, and a hit is
+    `(type == ANY_TYPE && rtype != OROOM) || (type == ANY_SHOP && rtype
+    >= SHOPBASE) || rtype == type`.  ANY_TYPE (-1) and ANY_SHOP (-2) are
+    the two negative wildcards of mkroom.h; because the real types are
+    `rtype == type` too, an ordinary search for OROOM works."""
     m = blank_map(W, H)
     ordinary = add_room(m, 5, 4, 10, 8, False, RoomType.OROOM, False)
     zoo = add_room(m, 14, 4, 20, 8, False, RoomType.ZOO, False)
@@ -243,6 +308,11 @@ def test_search_special_finds_by_type_and_by_the_two_wildcards():
 
 
 def test_room_of_stair_resolves_through_the_room_number():
+    """C has no stair -> room lookup: `pos_to_room` (mklev.c 1679-1691)
+    is the primitive -- walk `svr.rooms[]` in order and answer the first
+    `inside_room(curr, x, y)`, NULL when the square is in no room.  A
+    stairway's own square comes from the `gs.stairs` record; the
+    `roomno` stamp is the irregular-room half of inside_room."""
     m, room = _room_map()
     stairs = [Stairway(pos=(7, 6), up=False)]
     assert mkroom.room_of_stair(m, stairs, False) is room
@@ -255,14 +325,21 @@ def test_room_of_stair_resolves_through_the_room_number():
 
 
 def test_shrine_pos_is_the_room_center_when_it_is_free():
+    """C (mkroom.c 576-605): `buf.x = lx + (hx-lx)/2`, `buf.y = ly +
+    (hy-ly)/2`, and the extra `if ((delta % 2) && rn2(2)) buf++` only
+    fires when that delta is ODD.  Here delta_x = 11-5 = 6 and delta_y =
+    8-4 = 4 are both even, so the centre is the exact middle of a 7x5
+    room -- (8, 6) -- and the function draws nothing at all."""
     m, room = _room_map(5, 4, 11, 8)  # 7x5 -> odd, exact center 8,6
     pos = shrine_pos(m, [], room, _rng())
     assert pos == (8, 6)
 
 
 def test_shrine_pos_falls_back_to_a_free_square():
-    """A blocked center (the square is not the room's, or is not ROOM)
-    means a random free square instead."""
+    """A blocked center means a random free square instead.  The test is
+    `roomno != (this room) || typ` not in {ROOM, ICE, CLOUD}; a fountain
+    fails both halves (its tile was replaced, so its roomno is also
+    NO_ROOM), and somexyspace() can never answer it back."""
     m, room = _room_map(5, 4, 11, 8)
     m.tiles[6][8] = Tile(typ=TerrainType.FOUNTAIN)
     pos = shrine_pos(m, [], room, _rng())
@@ -270,16 +347,20 @@ def test_shrine_pos_falls_back_to_a_free_square():
 
 
 def test_invalid_shop_shape_rejects_the_dead_end_square():
-    """The shopkeeper must have somewhere to stand inside the door: a
-    room whose only square next to the door leads to one other square
-    cannot be a shop (C: the themed-room shape
+    """C (mkroom.c 1042-1106): a themed room can generate a door whose
+    inside square touches only ONE other ROOM square, and then the
+    shopkeeper could stand in the doorway forever:
 
-        ---
-        +..
-        ---
+           ---
+        ---..
+        +....
+        ---..
+           ---
 
-    where the door opens onto a single square with one square past
-    it)."""
+    So count the ROOM squares in the 3x3 around the room's FIRST door,
+    intersected with the room box; `insidect > 1` is fine, `insidect ==
+    1` rescans the 3x3 around that single square (skipping it) and is a
+    dead end when exactly one ROOM neighbour is left."""
     m = blank_map(W, H)
     # a 2x1 room, door on the west wall: one square inside the door,
     # one square beyond it -- the dead-end shape
@@ -287,8 +368,8 @@ def test_invalid_shop_shape_rejects_the_dead_end_square():
     topologize(m, room)
     _door(m, (5, 4), room)
     assert invalid_shop_shape(m, room) is True
-    # a 2x3 room: three squares sit inside the door, so the keeper can
-    # step around a customer
+    # a 5x3 room: the whole west column (three squares) touches the
+    # door, so the keeper can step around a customer
     room2 = add_room(m, 10, 4, 14, 6, False, RoomType.OROOM, False)
     topologize(m, room2)
     _door(m, (9, 5), room2)
@@ -296,6 +377,11 @@ def test_invalid_shop_shape_rejects_the_dead_end_square():
 
 
 def test_invalid_shop_shape_needs_a_door():
+    """C never asks this question of a doorless room: mkshop calls
+    invalid_shop_shape only for `doorct == 1` (or a wizard's `doorct !=
+    0`, mkroom.c 173-175), and the shape it judges is read out of
+    `svd.doors[sroom->fdoor]`.  So the False here is the port's standing
+    answer for a shape with no door to be a dead end at."""
     m, room = _room_map()
     assert invalid_shop_shape(m, room) is False
 
@@ -306,11 +392,17 @@ def test_invalid_shop_shape_needs_a_door():
 
 
 def test_do_mkroom_routes_the_zoo_family_and_refuses_the_rest():
-    """The zoo family claims the room only (rtype + needfill, the
-    stocking is the end-of-level fill_special_room --
-    tests/test_zoo.py); an unknown room type raises ValueError.  (The
-    shop is covered in tests/test_shop.py, the swamp in
-    tests/test_swamp.py.)"""
+    """C (mkroom.c 51-92): `roomtype >= SHOPBASE` -> mkshop(); COURT /
+    ZOO / BEEHIVE / MORGUE / BARRACKS / LEPREHALL / COCKNEST / ANTHOLE ->
+    mkzoo(type); SWAMP -> mkswamp(); TEMPLE -> mktemple(); anything else
+    (THEMEROOM, VAULT, DELPHI ...) -> `impossible()`, which the port
+    raises as ValueError.
+
+    The zoo family claims the room only: mkzoo (243-254) is
+    `pick_room(FALSE)` + `rtype = type` + `needfill = FILL_NORMAL`, and
+    the stocking is the end-of-level fill_special_room (tests/
+    test_zoo.py).  (The shop is covered in tests/test_shop.py, the swamp
+    in tests/test_swamp.py.)"""
     m = blank_map(W, H)
     room = add_room(m, 5, 4, 10, 8, False, RoomType.OROOM, False)
     topologize(m, room)

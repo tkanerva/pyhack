@@ -2,17 +2,19 @@
 core.mkroom.fill_special_room) -- PLAN-SPECIAL-ROOMS.md phase 2.
 
 What must hold: each zoo room type is stocked in C's shape -- one
-monster per stocked square (the court's throne square holds the
-monarch), the court's THRONE + a hostile asleep monarch with a mace
-+ the royal coffers, the ZOO / LEPREHALL gold within the per-square
-budget (goldlim = 500 * depth; per square i = the squared dist2 to
-the door, i = 5 * depth once i >= goldlim, mkgold(rn1(i, 10)),
-goldlim -= i), the morgue's corpses / chests / graves, the beehive's
-one queen at the centre, the anthole's single species, the barracks'
-squad, the cockatrice nest's statues and their loot, every monster
-asleep, the C level flags set (the C switch has no case for the
-anthole / cocknest / leprehall), and the room's floor stays
-walkable.
+monster per stocked square (the court's monarch is placed BEFORE the
+counting loop, and makemon() without MM_ADJACENTOK refuses an
+occupied square, so that square gains nothing from the loop), the
+court's THRONE + a hostile asleep monarch with a mace + the royal
+coffers, the ZOO / LEPREHALL gold within the per-square budget
+(goldlim = 500 * depth; per square i = sq(dist2(...)) to the door,
+i = 5 * depth once i >= goldlim, mkgold(rn1(i, 10)), goldlim -= i;
+rn1(i, 10) is rn2(i) + 10 in this tree, so a pile is in [10, i+9]),
+the morgue's corpses / chests / graves, the beehive's one queen at
+the centre, the anthole's single species, the barracks' squad, the
+cockatrice nest's statues and their loot, every monster asleep, the
+C level flags set (the C switch has no case for the anthole /
+cocknest / leprehall), and the room's floor stays walkable.
 """
 
 from typing import Tuple
@@ -134,12 +136,12 @@ def _floor_items(w: World, lev: int):
     return [it for it in w.items.values() if it.lev == lev and it.pos is not None]
 
 
-def _stocked_square(m: Map, room: Room, sh, sx: int, sy: int) -> bool:
-    """The rectangular-room skip of fill_zoo (C: the !SPACE_POS or
-    door-adjacent continue)."""
-    if not space_pos(m.tile_at((sx, sy)).typ):
-        return False
-    if (
+def _door_skip(room: Room, sh, sx: int, sy: int) -> bool:
+    """C's door-adjacent continue (mkroom.c 332-339): the whole wall
+    row / column just inside the room's first door is left unstocked.
+    Kept apart from _stocked_square because it is also what decides
+    whether the court's pre-placed monarch sits on a stocked square."""
+    return bool(
         room.doorct
         and sh is not None
         and (
@@ -148,9 +150,15 @@ def _stocked_square(m: Map, room: Room, sh, sx: int, sy: int) -> bool:
             or (sy == room.ly and sh[1] == sy - 1)
             or (sy == room.hy and sh[1] == sy + 1)
         )
-    ):
+    )
+
+
+def _stocked_square(m: Map, room: Room, sh, sx: int, sy: int) -> bool:
+    """The rectangular-room skip of fill_zoo (C: the !SPACE_POS or
+    door-adjacent continue)."""
+    if not space_pos(m.tile_at((sx, sy)).typ):
         return False
-    return True
+    return not _door_skip(room, sh, sx, sy)
 
 
 def _gold_budget(m: Map, room: Room, sh, ld: int):
@@ -183,11 +191,13 @@ def _gold_budget(m: Map, room: Room, sh, ld: int):
 
 
 def test_court_monarch_sits_asleep_on_the_throne_with_a_mace():
-    """PLAN-SPECIAL-ROOMS.md phase 2: one THRONE (written at the
-    monarch's square after the stocking loop -- the loop's occupied
-    square is why the throne holds exactly one monster), a monarch of
-    the four rulers, asleep and hostile, carrying the mace ("Give him
-    a sceptre to pound in judgment")."""
+    """PLAN-SPECIAL-ROOMS.md phase 2: one THRONE, written at the
+    monarch's square AFTER the stocking loop (mkroom.c 420-433), the
+    depth's ruler, asleep and hostile, carrying the mace
+    ("Give him a sceptre to pound in judgment", 264-272).  At depth 5
+    `i = rnd(level_difficulty())` is 1..5, so only the gnome ruler
+    (i <= 2) and the dwarf ruler (i <= 5) are reachable -- the elven
+    monarch needs i > 5 and the ogre tyrant i > 9."""
     m, room = _room_map()
     w = _claim_and_fill(m, room, RoomType.COURT, 5)
     thrones = [
@@ -198,16 +208,14 @@ def test_court_monarch_sits_asleep_on_the_throne_with_a_mace():
     ]
     assert len(thrones) == 1
     tx, ty = thrones[0]
-    assert LX <= tx <= HX and LY < ty <= HY  # a stocked square
+    # somexyspace() answers any free ROOM square of the rectangle -- it
+    # may be in the row under the door that the stocking loop skips
+    # (mkroom.c 332-339), so only the rectangle is guaranteed.
+    assert LX <= tx <= HX and LY <= ty <= HY
     king = w.monster_at_lev(5, (tx, ty))
     assert king is not None
     assert king.mdata is not None
-    assert king.mdata.pmnames[2] in (
-        "gnome ruler",
-        "dwarf ruler",
-        "elven monarch",
-        "ogre tyrant",
-    )
+    assert king.mdata.pmnames[2] in ("gnome ruler", "dwarf ruler")
     assert king.sleeping == 1
     assert not king.mpeaceful
     maces = [it for it in king.inventory if it.otyp == int(O.MACE)]
@@ -222,7 +230,21 @@ def test_court_stocks_one_asleep_hostile_monster_per_square():
     m, room = _room_map()
     w = _claim_and_fill(m, room, RoomType.COURT, 5)
     mons = _monsters(w, 5)
-    assert len(mons) == STOCKED  # the throne square's is the monarch
+    # The monarch is placed first (mk_zoo_thronemon, 296-303) and the
+    # loop's own makemon() at that square returns 0 ("Does monster
+    # already exist at the position?", makemon.c 1193-1200, and
+    # MM_ASLEEP | MM_NOGRP carries no MM_ADJACENTOK).  So the count is
+    # the 60 stocked squares plus the monarch when somexyspace() landed
+    # it outside them (the door-adjacent row).
+    thrones = [
+        (x, y)
+        for y in range(H)
+        for x in range(W)
+        if m.tile_at((x, y)).typ == TerrainType.THRONE
+    ]
+    assert len(thrones) == 1
+    skipped = _door_skip(room, room.doors[0], thrones[0][0], thrones[0][1])
+    assert len(mons) == STOCKED + (1 if skipped else 0)
     assert all(mn.sleeping == 1 for mn in mons)
     assert all(not mn.mpeaceful for mn in mons)
     assert all(mn.mdata is not None for mn in mons)
@@ -230,11 +252,12 @@ def test_court_stocks_one_asleep_hostile_monster_per_square():
 
 def test_court_gets_the_royal_coffers():
     """C: a chest with spe = 2 ("so it can be found later") carrying
-    rn1(50 * depth, 10) gold, on a free square in the room.  The chest
-    itself is mksobj_at(..., init=TRUE), so it may already hold the
-    random box loot -- and since a box's loot may itself be a coin pile
-    (BOXIPROBS' COIN row), the royal gold MERGES into it rather than
-    being appended: add_to_container is the merge point."""
+    rn1(50 * depth, 10) gold, on a free square in the room (mkroom.c
+    421-433).  The chest itself is mksobj_at(..., init=TRUE), so it may
+    already hold the random box loot -- and since a box's loot may
+    itself be a coin pile (boxiprobs[]' COIN_CLASS row, mkobj.c 48-56),
+    the royal gold MERGES into it rather than being appended:
+    add_to_container is the merge point (mkobj.c 2700-2703)."""
     m, room = _room_map()
     w = _claim_and_fill(m, room, RoomType.COURT, 5)
     chests = [
@@ -251,7 +274,11 @@ def test_court_gets_the_royal_coffers():
         if w.items[child_id].otyp == int(O.GOLD_PIECE)
     ]
     assert len(coins) == 1  # the royal gold, merged with any box coins
-    assert 10 <= coins[0].quan <= 50 * 5 + 9
+    # rn1(50 * 5, 10) is rn2(250) + 10, i.e. 10..259 -- but a merged
+    # pile can also carry the chest's OWN coin row (quan = rnd(ld + 2) *
+    # rnd(75) = up to 7 * 75 here, mkobj.c 360-363), so 259 is only the
+    # bound when the box loot had no coins.
+    assert 10 <= coins[0].quan <= 259 + 7 * 75
     assert_item_locations(w)
 
 
@@ -316,6 +343,9 @@ def test_leprehall_gets_leprechauns_and_the_zoo_gold():
     for pos, cap in caps.items():
         assert 10 <= gold[pos].quan <= cap + 9
     assert all(mn.sleeping == 1 for mn in mons)
+    # LEPREHALL shares ZOO's gold budget but has no case in either flag
+    # switch (mkroom.c 420-451, sp_lev.c 2779-2804).
+    assert not m.flags.has_zoo
     assert_item_locations(w)
 
 
@@ -373,8 +403,10 @@ def test_morgue_gets_corpses_chests_graves_and_undead():
 
 def test_beehive_has_exactly_one_queen_at_the_centre():
     """C: the queen square is the room's centre (tx = lx +
-    (hx - lx + 1) / 2, ty = ly + (hy - ly + 1) / 2), a killer bee on
-    every other stocked square, royal jelly 1 in 3."""
+    (hx - lx + 1) / 2, ty = ly + (hy - ly + 1) / 2, mkroom.c 305-316), a
+    killer bee on every other stocked square, royal jelly 1 in 3 on the
+    FLOOR (mksobj_at(LUMP_OF_ROYAL_JELLY, sx, sy, TRUE, FALSE), 392-396
+    -- a carried jelly would be a kit item, not this roll)."""
     m, room = _room_map()
     w = _claim_and_fill(m, room, RoomType.BEEHIVE, 5)
     mons = _monsters(w, 5)
@@ -387,7 +419,7 @@ def test_beehive_has_exactly_one_queen_at_the_centre():
     killers = [mn for mn in mons if mn is not queen]
     assert all(mn.mdata is not None for mn in killers)
     assert all(mn.mdata.pmnames[2] == "killer bee" for mn in killers)
-    assert any(it.otyp == int(O.LUMP_OF_ROYAL_JELLY) for it in _items(w, 5))
+    assert any(it.otyp == int(O.LUMP_OF_ROYAL_JELLY) for it in _floor_items(w, 5))
     assert m.flags.has_beehive
     assert_item_locations(w)
 
@@ -399,9 +431,11 @@ def test_beehive_has_exactly_one_queen_at_the_centre():
 
 def test_anthole_is_single_species_with_food():
     """PLAN-SPECIAL-ROOMS.md phase 2: the ant species is the level's
-    (birth % 3 + depth, draw-free -- the roll-side pre-check and the
-    per-square calls agree for free), food 1 in 3, and C sets no
-    level flag for the anthole (the flag switch has no case)."""
+    (antholemon: indx = ubirthday % 3 + depth, then (indx + trycnt) % 3
+    switches 0 -> soldier ant, 1 -> fire ant, default -> giant ant,
+    mkroom.c 501-527; draw-free, so the per-square calls agree), food 1
+    in 3 on the FLOOR (mkobj_at(FOOD_CLASS, ...), 414-417), and C sets
+    no level flag for the anthole (the flag switch has no case)."""
     m, room = _room_map()
     w = _claim_and_fill(m, room, RoomType.ANTHOLE, 5)
     mons = _monsters(w, 5)
@@ -410,7 +444,7 @@ def test_anthole_is_single_species_with_food():
     assert all(mn.mdata is not None for mn in mons)
     assert all(mn.mdata.pmnames[2] == "giant ant" for mn in mons)
     assert all(mn.sleeping == 1 for mn in mons)
-    assert any(it.oclass == int(ObjClass.FOOD) for it in _items(w, 5))
+    assert any(it.oclass == int(ObjClass.FOOD) for it in _floor_items(w, 5))
     assert not m.flags.has_zoo
     assert_item_locations(w)
 
@@ -436,35 +470,49 @@ def test_antholemon_rotates_past_genocided_species():
 
 def test_barracks_gets_the_squad_and_the_payroll():
     """C: squadmon() per square over the squadprob[] table (soldier
-    80 / sergeant 15 / lieutenant 4 / captain 1), a chest or large
-    box 1 in 20 ("the payroll and some loot"), flags.has_barracks."""
+    80 / sergeant 15 / lieutenant 4 / captain 1, mkroom.c 817-846) --
+    but the draw is sel_prob = rnd(80 + level_difficulty()) and the pick
+    is the first cumulative cpro > sel_prob, so at depth 5 (sel_prob
+    1..85) only the soldier (cpro 80) and the sergeant (cpro 95) are
+    reachable -- plus a chest or large box 1 in 20 on the FLOOR ("the
+    payroll and some loot", 397-401), flags.has_barracks."""
     m, room = _room_map()
     w = _claim_and_fill(m, room, RoomType.BARRACKS, 5)
     mons = _monsters(w, 5)
     assert len(mons) == STOCKED
     assert all(mn.mdata is not None for mn in mons)
-    squad = {"soldier", "sergeant", "lieutenant", "captain"}
-    assert all(mn.mdata.pmnames[2] in squad for mn in mons)
+    assert all(mn.mdata.pmnames[2] in ("soldier", "sergeant") for mn in mons)
     assert all(mn.sleeping == 1 for mn in mons)
-    assert any(it.otyp in (int(O.CHEST), int(O.LARGE_BOX)) for it in _items(w, 5))
+    assert any(it.otyp in (int(O.CHEST), int(O.LARGE_BOX)) for it in _floor_items(w, 5))
     assert m.flags.has_barracks
     assert_item_locations(w)
 
 
 def test_cocknest_gets_statues_with_loot():
-    """C: a cockatrice per square; a statue 1 in 3, each stuffed with
-    rn2(5) random objects (mkobj RANDOM_CLASS through
-    add_to_container, the owt recount)."""
+    """C: a cockatrice per square; a statue 1 in 3 on the FLOOR, each
+    stuffed with rn2(5) random objects (mk_tt_object + mkobj
+    RANDOM_CLASS through add_to_container, which MERGES, plus the owt
+    recount, mkroom.c 402-413), and no level flag at all."""
     m, room = _room_map()
     w = _claim_and_fill(m, room, RoomType.COCKNEST, 5)
     mons = _monsters(w, 5)
     assert len(mons) == STOCKED
     assert all(mn.mdata is not None for mn in mons)
     assert all(mn.mdata.pmnames[2] == "cockatrice" for mn in mons)
-    statues = [it for it in _items(w, 5) if it.otyp == int(O.STATUE)]
+    statues = [it for it in _floor_items(w, 5) if it.otyp == int(O.STATUE)]
     assert statues
     assert any(it.contents for it in statues)  # at least one is stuffed
     assert all(mn.sleeping == 1 for mn in mons)
+    # C's fill_zoo flag switch (mkroom.c 420-451) and fill_special_room's
+    # (sp_lev.c 2779-2804) have no COCKNEST case.
+    assert not (
+        m.flags.has_zoo
+        or m.flags.has_court
+        or m.flags.has_morgue
+        or m.flags.has_beehive
+        or m.flags.has_barracks
+        or m.flags.has_vault
+    )
     assert_item_locations(w)
 
 
@@ -475,7 +523,11 @@ def test_cocknest_gets_statues_with_loot():
 
 def test_fill_special_room_refuses_ordinary_and_unclaimed_rooms():
     """C: OROOM / THEMEROOM and needfill == FILL_NONE return before
-    the stocking AND before the flag switch (no monsters, no flags)."""
+    the stocking AND before the flag switch (no monsters, no flags,
+    sp_lev.c 2746-2748).  (C's third value, FILL_LVFLAGS = 2, skips
+    the stocking but STILL runs the flag switch -- mkroom.h 94-101,
+    sp_lev.c 2750-2804; core.types carries only FILL_NONE /
+    FILL_NORMAL, so that arm has no port spelling.)"""
     m, room = _room_map()
     w = _world(m, 5)
     mkroom.fill_special_room(w, _rng(), m, [], room, 5)  # the OROOM
@@ -530,10 +582,20 @@ def test_mkundead_raises_a_swarm_and_sets_the_graveyard():
 
 
 def test_mkundead_with_revive_skips_a_corpsed_square():
-    """The unported revive() half (the docstring's named skip): a
-    corpse on the target square counts as revived, so a corpse on
-    every neighbour square means no new undead -- but the graveyard
-    flag is still set (C sets it after the loop, unconditionally)."""
+    """PORT MODEL of the revive() half.  C's per-attempt guard is
+    `!revive_corpses || !(otmp = sobj_at(CORPSE, cc.x, cc.y)) ||
+    !revive(otmp, FALSE)` (mkroom.c 466-473), and revive() CONSUMES
+    the corpse and puts a monster of its corpsenm on the square
+    (zap.c 1011-1035), so C ends with undead present either way -- only
+    the maker differs (revive(), not makemon()).  The port stops at
+    "counts as revived" and spawns nothing, so a corpse on every
+    neighbour square leaves the level with no new undead.
+
+    What is C either way: the graveyard flag is set after the loop,
+    unconditionally (mkroom.c 474), and enexto() never answers <mm>
+    itself (it tries that square only under GP_ALLOW_XY, which
+    NO_MM_FLAGS lacks, teleport.c 242-275), so every candidate is one
+    of the eight neighbours."""
     m, room = _room_map()
     w = _world(m, 5)
     for dx in (-1, 0, 1):
@@ -558,14 +620,26 @@ def test_mkundead_with_revive_skips_a_corpsed_square():
 
 
 def test_courtmon_ladder_tracks_depth():
-    """C: i = rn2(60) + rn2(3 * depth).  At depth 5 (i <= 73) only
-    the five low rungs are reachable, and every one of them is in the
-    level's band (the orc / bugbear / hobgoblin / gnome / kobold rows
-    are all difficulty <= 3, the band [0, 3]) -- the centaur and
-    deeper rungs are above i's reach.  At depth 24 the band reaches
-    the baby dragons (difficulty 12), so the dragon rung comes out
-    (the low rungs' rows fall out of the band [4, 12] and answer
-    None -- C's anymon fallback)."""
+    """C: i = rn2(60) + rn2(3 * depth), then a ladder of `i >`
+    thresholds that answer mkclass(S_DRAGON/GIANT/TROLL/CENTAUR/ORC),
+    the fixed PM_BUGBEAR / PM_HOBGOBLIN rows, or mkclass(S_GNOME /
+    S_KOBOLD) (mkroom.c 792-815).  At depth 5 i is 0..73, so the
+    centaur (76+), troll (86+), giant (96+) and dragon (101+) rungs
+    are out of i's reach and the answers are mkclass(S_ORC) (61+),
+    PM_BUGBEAR (46..60), PM_HOBGOBLIN (31..45), mkclass(S_GNOME)
+    (16..30) and mkclass(S_KOBOLD) (0..15).  Four mlets come out of
+    that, because this tree's hobgoblin row is S_ORC (monsters.h 734)
+    and the bugbear's is S_HUMANOID (494).  At depth 24 i is 0..130,
+    so every rung is live and the dragon rung (about 1 draw in 9) does
+    come out.
+
+    mkclass() can answer NULL when a class has no genocidable member
+    left; C's court then goes through `makemon(NULL, ...)` = a random
+    anymon (makemon.c 1212-1230), and the port models that as a None
+    answer -- hence the None guard below.  That is a PORT MODEL: C's
+    mkclass() has no lower difficulty bound (only maxmlev = depth / 2
+    for the montoostrong break, makemon.c 1944-1947), so a low rung
+    never answers NULL just for being weak."""
     w5 = _world(blank_map(W, H), 5)
     seen5 = set()
     for s in range(300):
@@ -594,8 +668,10 @@ def test_courtmon_ladder_tracks_depth():
 
 def test_squadmon_answers_the_squad_and_none_when_gone():
     """C: the walk over squadprob[] (the cumulative cpro > sel_prob
-    test), and the G_GONE test answers NULL.  With all four squad
-    types genocided that is the only answer."""
+    test, sel_prob = rnd(80 + depth)), and the G_GONE test answers
+    NULL (mkroom.c 826-847).  At depth 5 the draw is rnd(85), so only
+    soldier / sergeant are reachable; with all four squad types
+    genocided, NULL is the only answer."""
     m = blank_map(W, H)
     w = _world(m, 5)
     names = set()
@@ -603,7 +679,7 @@ def test_squadmon_answers_the_squad_and_none_when_gone():
         pm = mkroom.squadmon(w, _rng(s))
         assert pm is not None
         names.add(pm.pmnames[2])
-    assert names <= {"soldier", "sergeant", "lieutenant", "captain"}
+    assert names <= {"soldier", "sergeant"}
     for mndx in (PM_SOLDIER, PM_SERGEANT, PM_LIEUTENANT, PM_CAPTAIN):
         w.mon_state.mvitals[mndx].mvflags |= G_GONE
     for s in range(50):

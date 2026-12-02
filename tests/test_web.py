@@ -20,6 +20,16 @@ the questions (C's getobj / getdir, the shared ui/prompts.py) and one
 round trip over a real socket -- because the web port is an "imperative
 shell" just as the console is: the whole path worldgen -> step ->
 events -> frame has to run, not only its pieces.
+
+SCOPE: the first half is arithmetic over NetHack's own art files and
+headers, so every number in it can be settled from `../NetHack`.  The
+second half is the port's own shell; C's only contribution to it is
+invent.c's getobj (1919-2073: the "What do you want to <verb>?"
+question, its " [%s or ?*]" hint and its "[*]", "You don't have that
+object.", silly_thing(), Never_mind, HANDS_SYM) and cmd.c's getdir
+(3966-4118: "In what direction?"), plus the command table's keys.
+Frame JSON, the HTML / JS / CSS, the atlas image and the HTTP surface
+have no C counterpart and are pinned here as port behaviour, not as C.
 """
 
 import json
@@ -98,7 +108,9 @@ def test_the_blocks_are_in_tile2bmp_packing_order():
 
 
 def test_a_tile_is_read_back_the_way_winmap_blits_it():
-    """The source rectangle of a tile (winmap.c 1570-1571)."""
+    """The source rectangle of a tile: src_x = (tile % TILES_PER_ROW) *
+    tile_width and src_y = (tile / TILES_PER_ROW) * tile_height
+    (win/X11/winmap.c 1570-1571)."""
     assert tiles.tile_rect(0) == (0, 0)
     assert tiles.tile_rect(39) == (39, 0)
     assert tiles.tile_rect(40) == (0, 1)
@@ -133,13 +145,17 @@ def test_the_terrain_tiles_follow_the_cmap_order():
     assert tiles.CMAP_TILES[Cmap.S_grave] == base + 38
     assert tiles.CMAP_TILES[Cmap.S_pit] == base + 63
     assert tiles.CMAP_TILES[Cmap.S_trapped_chest] == base + 77
-    assert len(tiles.CMAP_TILES) == 74  # core.glyph MAXPCHARS
+    # 74 is the port's Cmap enum, S_stone..S_trapped_chest: defsym.h's
+    # cmap A (0..32) + the one altar symbol + cmap B (34..73).  C's
+    # MAXPCHARS is 88 -- the four beams (74..77) and cmap C (78..87,
+    # S_digbeam..S_goodpos) follow, and the port gives them no glyph.
+    assert len(tiles.CMAP_TILES) == 74
 
 
 def test_the_nothing_markers_are_the_last_terrain_tiles():
     """C fills a fresh screen with GLYPH_UNEXPLORED and GLYPH_NOTHING
-    (map_all_unexplored, winmap.c 1176), which are other.txt's own
-    'unexplored' (197) and 'nothing' (198) tiles."""
+    (map_all_unexplored, win/X11/winmap.c 1172-1205), which are
+    other.txt's own 'unexplored' (197) and 'nothing' (198) tiles."""
     assert tiles.UNEXPLORED_TILE == tiles.OTHER_BASE + 197
     assert tiles.NOTHING_TILE == tiles.OTHER_BASE + 198
     assert tiles.glyph_to_tile(GLYPH_UNEXPLORED) == tiles.UNEXPLORED_TILE
@@ -147,9 +163,13 @@ def test_the_nothing_markers_are_the_last_terrain_tiles():
 
 
 def test_a_monster_pair_follows_its_mons_row():
-    """Two art tiles per mons[] row, shifted by the rows whose art kept
-    an obsolete name (Cerberus after the hell hound, the beholder after
-    the shocking sphere, ...).  The values are the art's own indices."""
+    """Two art tiles per mons[] row, shifted by the pairs the art kept
+    for monsters this build does not compile in: Cerberus
+    (include/monsters.h 311-321, inside `#ifdef CHARON`, and CHARON is
+    defined nowhere in the tree) after the hell hound, the beholder
+    (monsters.h 367-377, inside `#if 0 /* not yet implemented */`) after
+    the shocking sphere.  A spare pair pushes every later row two tiles
+    along.  The values are the art's own indices."""
     assert tiles.monster_tiles(PM_GOBLIN) == (144, 145)  # 'goblin,male'
     assert tiles.monster_tiles(PM_BAT) == (256, 257)  # 'bat,male'
     assert tiles.monster_tiles(PM_HUMAN) == (532, 533)  # 'human,male'
@@ -157,19 +177,24 @@ def test_a_monster_pair_follows_its_mons_row():
     # spare one, so the next row starts two tiles later
     assert tiles.monster_tiles(26) == (52, 53)  # the hell hound
     assert tiles.monster_tiles(27) == (56, 57)  # past its 'Cerberus' pair
-    # an index that is not a row draws the invisible tile
+    # PORT MODEL: an index that is not a row has no art.  C is never
+    # asked -- glyph_to_mon() answers the NUMMONS fencepost row
+    # (display.h 775-793); the port keeps the block's last tile instead.
     assert tiles.monster_tiles(-1)[0] == tile_data.INVISIBLE_TILE
     assert tiles.monster_tiles(tile_data.NUMMONS)[0] == tile_data.INVISIBLE_TILE
 
 
 def test_the_invisible_tile_closes_the_monster_block():
-    """The art spends one last single tile on PM_INVISIBLE (the last
-    entry of monsters.txt), so the block is the rows' pairs plus the
-    spare pairs plus that one."""
+    """The art spends one last single tile on PM_INVISIBLE (tile 788,
+    'invisible monster, nogender' -- the last entry of monsters.txt), so
+    the block is the rows' pairs plus the spare pairs plus that one."""
     assert tile_data.INVISIBLE_TILE == tile_data.MONSTER_TILES - 1
     assert tile_data.INVISIBLE_TILE == (
         2 * tile_data.NUMMONS + 2 * len(tile_data.MON_EXTRA_PAIRS)
     )
+    # the art's own count: 789 tiles = 394 pairs + the one nogender
+    # tile, so 394 - 383 rows leaves exactly 11 spare pairs
+    assert len(tile_data.MON_EXTRA_PAIRS) == 11
 
 
 def test_a_monster_draws_its_species_tile():
@@ -185,16 +210,22 @@ def test_a_monster_draws_its_species_tile():
 
 
 def test_a_flat_stat_monster_falls_back_to_the_invisible_tile():
-    """The defensive branch: a monster with no PerMonst row has no art
-    to draw (the demo cave's monsters all have one)."""
+    """PORT MODEL: a monster with no PerMonst row has no art to draw.
+    C has no such state to draw -- mon_to_glyph() needs mon->data
+    (display.h 554-556) and glyph_to_mon() answers the NUMMONS
+    fencepost row (display.h 775-793), which owns no art either."""
     mon = make_monster("goblin")
     mon.mdata = None
     assert tiles.mon_to_tile(mon) == tile_data.INVISIBLE_TILE
 
 
 def test_an_object_draws_its_class_tile():
-    """One glyph -- and one tile -- per object class: the item's oclass
-    is the finest identity the core's glyph space carries."""
+    """PORT MODEL: one glyph -- and one tile -- per object class, which
+    is as far as the port's glyph space goes.  C goes further:
+    obj_to_glyph() (display.h 963-968) gives each otyp its own art tile,
+    with statue / corpse / generic-class special cases, and the class's
+    generic tile (objects.txt 0..17) is what obj_is_generic() falls back
+    to."""
     scroll = Item(id="s", otype=None, name="scroll", oclass=ObjClass.SCROLL)
     assert tiles.obj_to_tile(scroll) == tiles.OBJECT_BASE + ObjClass.SCROLL
     # a hand-built item with no class draws the "strange object" tile,
@@ -321,11 +352,21 @@ def test_the_log_keeps_the_last_ten_lines():
     ],
 )
 def test_the_key_map(key, expected):
+    """The port's key map.  Only the letters C itself binds are C's: 'p'
+    pay (cmd.c 1801), 'i' inventory (1746), 's' search (1852), '>' / '<'
+    down / up stairs (1709 / 1923), '.' wait (1936), 'A' takeoffall
+    (1894), 'X' twoweapon (1919), 'x' swap (1890).  'g' is not pickup in
+    C -- ',' is (1805), 'g' is the "rush" prefix (1845) -- and the arrow
+    keys are the front-end's; those rows are the port's own choice, and a
+    player who rebinds C's keys moves all of them anyway."""
     assert server.command_for_key(key) == expected
 
 
 def test_an_unbound_key_is_not_a_turn():
-    """None, not a wait: a mistyped key redraws the same frame."""
+    """None, not a wait: a mistyped key redraws the same frame.  '#pray'
+    is not a typo though -- '#' is C's extended-command prefix
+    (doextcmd(), cmd.c 455/1675) and this front-end wires none of those
+    up yet."""
     for key in ("Y", "zz", "", "F5", "Escape", "#pray"):
         assert server.command_for_key(key) is None
 
@@ -422,10 +463,10 @@ def _kit_game() -> server.Game:
 
 
 def test_the_question_keys_are_the_console_s_item_commands():
-    """Every `command letter + item` of ui/console.read_command's ladder
-    opens C's getobj question here, and 'c' (doclose) opens getdir with
-    no getobj in front of it -- lock.c 974, even though 'c' is the cast
-    key there."""
+    """Every `command letter + item` of the console's command ladder
+    opens C's getobj question here, and 'c' (C's close, cmd.c 1701) opens
+    getdir with no getobj in front of it -- lock.c 974.  C's cast key is
+    'Z' (cmd.c 1695), not 'c'."""
     for key in "wWtTdqrezZQ":
         assert prompts.ask(key) is not None, key
     assert prompts.ask("c") == prompts.Question(key="c", want=prompts.DIRECTION)
@@ -435,9 +476,11 @@ def test_the_question_keys_are_the_console_s_item_commands():
 
 
 def test_the_wear_key_asks_which_item():
-    """C: 'W' -> dowear -> getobj("wear", wear_ok): the question lists
-    the wearable objects only (the cloak -- equip_ok excludes the other
-    classes), and asking it costs no turn."""
+    """C: 'W' -> dowear -> getobj("wear", wear_ok): the question is
+    built as "What do you want to wear?" (invent.c 1919) plus
+    " [%s or ?*]" over the letters the filter allows (1931-1934), so it
+    lists the wearable objects only (the cloak -- equip_ok excludes the
+    other classes), and asking it costs no turn."""
     game = _kit_game()
     frame = game.apply("W")
     prompt = frame["prompt"]
@@ -518,8 +561,9 @@ def test_a_direction_answers_with_a_movement_key():
 
 def test_zapping_something_that_is_not_a_wand_is_c_house_refusal():
     """A carried letter that was not suggested is still an answer (C:
-    getobj takes any letter); the callback then refuses it with the
-    silly_thing line, and nothing is spent."""
+    getobj takes any letter); obj_ok() then refuses it -- silly_thing()
+    (invent.c 2071-2073) prints "That is a silly thing to %s."
+    (decl.c 43) -- and nothing is spent."""
     game = _kit_game()
     game.apply("z")
     frame = game.apply("e")  # the dagger
@@ -552,9 +596,10 @@ def test_escape_cancels_the_question():
 
 
 def test_a_strange_direction_is_c_refusal():
-    """C: getdir gives up on a key that is not a direction (cmd.c
-    4116) -- which is also what keeps the command keys from leaking into
-    a question ('Q' here is the quiver key, not a direction)."""
+    """C: getdir gives up on a key that is not a direction -- "What a
+    strange direction!" and return 0 (cmd.c 4116-4119) -- which is also
+    what keeps the command keys from leaking into a question ('Q' here
+    is the quiver key, not a direction)."""
     game = _kit_game()
     game.apply("z")
     game.apply("b")
@@ -567,7 +612,10 @@ def test_a_strange_direction_is_c_refusal():
 def test_the_hands_entry_is_how_the_lone_w_unwields():
     """The console's lone `w` (unwield) and lone `Q` (empty the quiver)
     are C's HANDS_SYM entry of getobj, which the question offers first:
-    the same commands the console's unglued key gave."""
+    HANDS_SYM is '-' (hack.h 577), and dowield / ready_weapon pass
+    GETOBJ_PROMPT | GETOBJ_ALLOWCNT (wield.c 378, 537) exactly so that
+    '-' comes back as &hands_obj (invent.c 1955-1958) -- wielding nothing
+    and emptying the quiver are positive acts in C, not mimes."""
     game = _kit_game()
     frame = game.apply("w")
     assert frame["prompt"]["choices"][0] == {
@@ -593,8 +641,9 @@ def test_a_self_spell_asks_no_direction():
 
 def test_a_throw_asks_the_third_axis():
     """C: dothrow's getdir also has up and down -- '<' / '>' here, C's
-    own two keys (cmd.c 4213), not the console's u / d (which are the vi
-    keys for north-east and ... nothing)."""
+    own two keys (the pair getdir's prefix handling catches at cmd.c
+    4213-4217: "You can't throw upward."), not the console's u / d
+    (which are the vi keys for north-east and ... nothing)."""
     game = _kit_game()
     game.apply("t")
     frame = game.apply("e")  # the dagger
@@ -608,9 +657,12 @@ def test_a_throw_asks_the_third_axis():
 
 
 def test_a_question_over_a_closed_door_is_four_ways():
-    """C: doclose reads the orthogonal steps (getdir's k / h / l / j), so
-    a door question offers no diagonal -- and it is asked even with an
-    empty pack (a direction needs no inventory)."""
+    """PORT MODEL of C's door step: doclose asks getdir (lock.c 974), and
+    getdir takes all eight directions (plus up and down); a square with
+    no door then answers "You see no door there." (lock.c 1014-1015).
+    Narrowing the question to the four orthogonal keys is the port's, so
+    a diagonal is never even offered.  The question is asked with an
+    empty pack too -- in C as here, a direction needs no inventory."""
     game = _game_with([])
     frame = game.apply("c")
     assert frame["prompt"]["kind"] == prompts.DIRECTION

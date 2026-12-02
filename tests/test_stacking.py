@@ -15,6 +15,17 @@ three writers of `quan` (`merged` here, `mkobj.splitobj`, `useup`'s
 decrement) have to agree, and `assert_item_locations` is the tripwire
 that they still leave every object in exactly one place.
 
+A dozen of C's equality tests have no `Item` field to run on, so no
+test below can cover them: `nomerge` and `how_lost` (both in the very
+first `if` of mergable, invent.c 4439-4441 and 4450-4454), `lamplit`,
+`bknown` / `rknown` (the `Blind || Hallucination` halves of 4477-4487
+and 4547), `orotten`, the oextra extras (`oname` as its own field,
+`omailcmd`, `omonst`, `omid`), the `o_id % 2` parity of a stamped mail
+scroll (4534-4541) and `same_price` (4510).  Two more are C-only
+shapes: `globby`, which short circuits TRUE at 4462-4463 *before* every
+rule below it, and the pudding exception in merged (841-842).  Where a
+rule is half-missing like that, the test says which half it pins.
+
 House convention: the items are hand-built over the REAL `OBJECTS` rows
 (`_item`) rather than made with `mksobj`, because mksobj's own
 randomisation (BUC, `spe`, quantity, erosion) would decide the answer
@@ -105,9 +116,18 @@ def test_mergable_needs_the_same_otyp():
 
 def test_mergable_follows_oc_merge():
     """A row that is not stackable at all is refused whatever the fields
-    say: a container never merges (its contents are the identity), and
-    neither does a demo-kit object (`otyp` 0, the C STRANGE_OBJECT row,
-    whose `oc_merge` is false)."""
+    say: a container never merges, and neither does a demo-kit object.
+
+    C: `!objects[obj->otyp].oc_merge` (invent.c 4439-4441).  The
+    CONTAINER macro passes 0 for `mrg` (objects.h 884-887), so every
+    sack, chest and bag of holding is unstackable because of storage,
+    not because "the contents are the identity".  Row 0 is the dummy
+    "strange object" (objects.h 77-80, `BITS(1, 0, ...)`), which is what
+    the port's default `otyp` 0 points at.  The third escape in the same
+    `if`, `obj->nomerge || otmp->nomerge` (the flag `addinv_nomerge`
+    sets, and the one the Mines / Sokoban prizes carry until they are
+    picked up), has no `Item` field.
+    """
     assert not mergable(_item(int(O.SACK), "a"), _item(int(O.SACK), "b"))
     plain = Item(id="x", otype=ObjectType.TOOL, name="thing")
     other = Item(id="y", otype=ObjectType.TOOL, name="thing")
@@ -141,18 +161,38 @@ def test_coins_always_merge():
     ],
 )
 def test_mergable_refuses_one_differing_field(field, value):
-    """Each of C's equality tests, one field at a time: two daggers that
-    disagree on any of them stay two daggers (a +0 and a +1 blade, a
-    blessed and an unblessed one, a rusty and a clean one, ...)."""
+    """One field, one C equality test: two daggers that disagree on any of
+    them stay two daggers (a +0 and a +1 blade, a blessed and an
+    unblessed one, a rusty and a clean one, ...).
+
+    The twelve fields here are the ones `struct obj` and `Item` have in
+    common: blessed / cursed (invent.c 4447), unpaid / spe / no_charge /
+    obroken / otrapped (4468-4471), dknown / oeroded / oeroded2 /
+    greased (4477-4481) and oartifact (4544).  `lamplit`, `bknown` and
+    `known` are compared in C too, but the last two only under Blind or
+    Hallucination (4477-4479, 4547-4548) -- and `known` must NOT block a
+    sighted merge, which is what
+    test_merged_teaches_the_survivor_that_its_enchantment_is_known
+    pins.  See the module docstring for the rest of C's list.
+    """
     assert not mergable(
         _item(int(O.DAGGER), "a"), _item(int(O.DAGGER), "b", **{field: value})
     )
 
 
 def test_mergable_compares_erodeproof_only_when_erosion_matters():
-    """C: `erosion_matters(obj) && obj->oerodeproof != otmp->oerodeproof`.
-    A dagger erodes, so a rustproof one never joins a plain one; a potion
-    does not erode, so its flag is never read."""
+    """C: `erosion_matters(obj) && (obj->oerodeproof != otmp->oerodeproof
+    || (obj->rknown != otmp->rknown && (Blind || Hallucination)))`
+    (invent.c 4484-4487).  A dagger erodes, so a rustproof one never
+    joins a plain one; a potion does not erode, so its flag is never
+    read.
+
+    `erosion_matters` (objnam.c 1195-1211) is class based: WEAPON,
+    ARMOR, BALL and CHAIN always matter, a TOOL only when it is a
+    weptool, and every other class (POTION, GEM, FOOD, ...) never does.
+    The `rknown` half is the Blind/Hallucination one and has no `Item`
+    field.
+    """
     assert not mergable(
         _item(int(O.DAGGER), "a"), _item(int(O.DAGGER), "b", oerodeproof=True)
     )
@@ -165,7 +205,9 @@ def test_mergable_compares_erodeproof_only_when_erosion_matters():
 def test_mergable_reads_oeaten_only_on_food():
     """C compares `oeaten` (how much of the meal is eaten) inside the
     FOOD_CLASS branch only -- a half-eaten ration does not join a whole
-    one, but the same field on a non-food object means nothing."""
+    one, but the same field on a non-food object means nothing
+    (invent.c 4473-4475, where `orotten` is compared in the same arm;
+    `Item` has no `orotten`)."""
     assert not mergable(
         _item(int(O.FOOD_RATION), "a"), _item(int(O.FOOD_RATION), "b", oeaten=10)
     )
@@ -174,7 +216,10 @@ def test_mergable_reads_oeaten_only_on_food():
 
 def test_mergable_needs_the_same_corpse_subject():
     """C: a CORPSE / EGG / TIN carries a monster type, and two different
-    monsters are two different objects."""
+    monsters are two different objects (invent.c 4489-4492).  All three
+    rows are stackable (`oc_merge` 1, the `mrg` argument of the FOOD
+    macro, objects.h 1033-1037), so the corpsenm test is exactly what
+    keeps them apart; this suite pins the CORPSE row."""
     assert not mergable(
         _item(int(O.CORPSE), "a", corpsenm=PM_KOBOLD),
         _item(int(O.CORPSE), "b", corpsenm=PM_GOBLIN),
@@ -186,8 +231,15 @@ def test_mergable_needs_the_same_corpse_subject():
 
 
 def test_a_revivable_corpse_never_merges():
-    """C: "ditto for revivable corpses" -- a troll may get up again, so
-    its corpse keeps its own identity even against an identical one."""
+    """C: "hatching eggs don't merge; ditto for revivable corpses"
+    (invent.c 4494-4498) -- a troll may get up again, so its corpse
+    keeps its own identity even against an identical one.
+
+    `is_reviver` is `is_rider(ptr) || ptr->mlet == S_TROLL`
+    (mondata.h 170), so the three Riders are in the same boat; the
+    hatching half of that C line is `obj->timed`, a live timer `Item`
+    does not model.
+    """
     assert not mergable(
         _item(int(O.CORPSE), "a", corpsenm=PM_TROLL),
         _item(int(O.CORPSE), "b", corpsenm=PM_TROLL),
@@ -195,9 +247,18 @@ def test_a_revivable_corpse_never_merges():
 
 
 def test_mergable_allows_candles_only_in_the_same_25_turn_window():
-    """C's magic 25 (see begin_burn): two candles burn at the same rate,
-    so their ages must round to the same window -- otherwise the older
-    one would silently inherit the younger one's fuel."""
+    """C: `Is_candle(obj) && obj->age / 25 != otmp->age / 25` -- the two
+    ages must fall in the same 25-turn bucket (invent.c 4500-4503).
+
+    `Is_candle` is TALLOW_CANDLE or WAX_CANDLE (obj.h 382-383) and a
+    candle's `age` is its remaining burn time: a full candle is
+    `20 * oc_cost` turns (objnam.c 1461) and `burn_object()` drains
+    `age` by the turns actually elapsed (timeout.c 1394-1421).  The C
+    comment points at begin_burn() for the magic 25, but begin_burn's
+    candle arm actually buckets at 75 and 15 (timeout.c 1749-1760) --
+    the 25 is a stacking heuristic, not a burn rate.  Integer division,
+    so 0 merges with 24 and not with 25.
+    """
     assert mergable(
         _item(int(O.TALLOW_CANDLE), "a", age=0),
         _item(int(O.TALLOW_CANDLE), "b", age=24),
@@ -208,18 +269,39 @@ def test_mergable_allows_candles_only_in_the_same_25_turn_window():
     )
 
 
-def test_mergable_refuses_a_different_name():
-    """`Item.name` is the type name for everything mksobj builds, so this
-    is C's `oname` comparison standing in: a named object does not join
-    an otherwise identical unnamed one."""
+def test_mergable_refuses_two_differently_named_objects():
+    """Two named objects merge only when the names are IDENTICAL.
+
+    C compares the two o_names with strncmp, so "Sting" and "Orcrist"
+    stay two stacks while two "Sting"s merge (invent.c 4519-4527).
+    `Item.name` is the only name field there is (for an mksobj object it
+    holds the row's type name), so a differing name is as close as this
+    port gets to C's `oname` comparison.
+
+    C's *asymmetric* case is the one to be careful with: a named object
+    and an unnamed one DO merge, and `merged` then hands the name to the
+    survivor (`if (!has_oname(otmp) && has_oname(obj)) oname(...)`,
+    invent.c 843-844).  Only a CORPSE refuses on the length mismatch
+    alone (4521-4522).  So "a named object does not join an otherwise
+    identical unnamed one", which this test used to claim, is the
+    opposite of C.
+    """
+    assert mergable(
+        _item(int(O.DAGGER), "a", name="Sting"),
+        _item(int(O.DAGGER), "b", name="Sting"),
+    )
     assert not mergable(
-        _item(int(O.DAGGER), "a"), _item(int(O.DAGGER), "b", name="Sting")
+        _item(int(O.DAGGER), "c", name="Sting"),
+        _item(int(O.DAGGER), "d", name="Orcrist"),
     )
 
 
 def test_mergable_is_a_pure_reading():
     """The rule table mutates nothing: asking the question twice costs
-    nothing and changes nothing."""
+    nothing and changes nothing.  (merge_choice is the exception: it
+    saves `obj->no_charge`, clears it to judge a shop-floor item as the
+    carried item it will become, and restores it on the way out --
+    invent.c 787-808.)"""
     a = _item(int(O.DAGGER), "a", quan=2)
     b = _item(int(O.DAGGER), "b", quan=3)
     before = (a.quan, a.owt, b.quan, b.owt)
@@ -234,8 +316,16 @@ def test_mergable_is_a_pure_reading():
 
 
 def test_merge_choice_answers_the_first_stack_that_takes_it():
-    """C's walk down the chain: the first compatible stack wins (order
-    is the pack's, not "the best match"), and no match is None."""
+    """C's walk down the chain: the first compatible stack wins (order is
+    the pack's, not "the best match"), and no match is None
+    (invent.c 802-809: `if (mergable(objlist, obj)) break;`).
+
+    Note the argument ORDER -- C asks `mergable(into, combine)`, so the
+    chain entry is the potential 'into' stack.  The two shop guards
+    above the loop (788-801), which reject a billable floor item in a
+    tended shop instead of judging it by its pre-pickup attributes, are
+    not modelled here.
+    """
     pack = [_item(int(O.DAGGER), "a"), _item(int(O.DAGGER), "b")]
     new = _item(int(O.DAGGER), "c")
     assert merge_choice(pack, new) is pack[0]
@@ -266,7 +356,15 @@ def test_merge_choice_punts_on_a_scare_monster_scroll():
 def test_merged_sums_the_quantity_the_weight_and_the_age():
     """`quan` is the sum, `owt` follows it (weight() is the one formula),
     and the age is C's quantity-weighted average -- the whole reason a
-    corpse stack keeps a sensible rot age."""
+    corpse stack keeps a sensible rot age.
+
+    C's order matters: the age is averaged from the two PRE-merge
+    quantities (invent.c 831-833) and only then summed (835-836), and
+    the averaging is skipped for a lit object or a glob.  `owt` is
+    re-stamped for coins as well (and `bknown` reset with it) but NOT
+    for a pudding (`else if (!Is_pudding(otmp))`, 838-842) -- globs and
+    puddings are the two C shapes this suite cannot build.
+    """
     a = _item(int(O.DAGGER), "a", quan=1, age=100)
     b = _item(int(O.DAGGER), "b", quan=3, age=200)
     w = _world(a, b)
@@ -293,9 +391,15 @@ def test_merged_deletes_the_loser_and_keeps_the_survivor_in_place():
 def test_merged_teaches_the_survivor_that_its_enchantment_is_known():
     """C: "objects can be identified by comparing them" -- when one
     stack's enchantment was known and the other's was not, the survivor's
-    is now known.  (mergable only refuses that pair when the hero is
-    Blind, which the port's sighted branch skips; C also prints the
-    comparison message, which this path has no message layer for.)"""
+    is now known (invent.c 862-865; `rknown` and `bknown` get the same
+    treatment at 866-875).
+
+    mergable only refuses that pair when the hero is Blind or
+    Hallucinating (4547-4548), which the port's sighted branch skips.
+    The message -- "You learn more about your items by comparing them.",
+    938-942 -- also wants `otmp` in the pack and neither object
+    LOST_THROWN, and this path has no message layer for it.
+    """
     a = _item(int(O.DAGGER), "a", known=False)
     b = _item(int(O.DAGGER), "b", known=True)
     w = _world(a, b)
@@ -304,6 +408,8 @@ def test_merged_teaches_the_survivor_that_its_enchantment_is_known():
 
 
 def test_merged_refuses_and_changes_nothing_when_not_mergable():
+    """`if (mergable(otmp, obj))` is the whole gate: a refusal returns 0
+    with both objects still where they were (invent.c 819, 947)."""
     a = _item(int(O.DAGGER), "a")
     b = _item(int(O.DAGGER), "b", spe=1)
     w = _world(a, b)
@@ -314,9 +420,14 @@ def test_merged_refuses_and_changes_nothing_when_not_mergable():
 
 
 def test_merged_keeps_the_primary_weapon_slot():
-    """C's "fixup for #adjust merging wielded darts, daggers, &c":
-    primary weapon beats alternate weapon beats quiver, and the loser is
-    unworn before it goes."""
+    """C's "fixup for `#adjust` merging wielded darts, daggers, &c"
+    (invent.c 877-902): it runs only when the loser is worn and the
+    survivor is carried, then the union of the two masks is narrowed --
+    primary weapon first, else alternate weapon, else quiver -- and the
+    loser is unworn before it goes.  (Merging two unworn daggers takes
+    none of this path.  A mask that is neither of the three is an
+    `impossible()`, 895-898.)
+    """
     a = _item(int(O.DAGGER), "a")
     b = _item(int(O.DAGGER), "b")
     w = _world(a, b)
@@ -329,8 +440,16 @@ def test_merged_keeps_the_primary_weapon_slot():
 
 
 def test_a_merge_costs_no_new_id():
-    """Merging creates nothing, so the id allocator does not move (the
-    counterpart of splitobj, which must)."""
+    """Merging creates nothing, so the id allocator does not move -- the
+    counterpart of splitobj, which always allocates (`newobj()` then a
+    `nextoid()` that may skip ids to keep the shop price adjustment,
+    mkobj.c 466-476 and 536-551).
+
+    The one C call inside merged that looks like an allocation is
+    `otmp = *potmp = oname(otmp, ONAME(obj), ...)` (843-844): in 5.0
+    oname() attaches an oextra name to the object it was handed (it can
+    promote the type to an artifact) and allocates no o_id.
+    """
     a = _item(int(O.DAGGER), "a")
     b = _item(int(O.DAGGER), "b")
     w = _world(a, b)
@@ -345,9 +464,13 @@ def test_a_merge_costs_no_new_id():
 
 
 def test_stackobj_merges_a_landed_object_into_the_floor_pile():
-    """C's `merged(&obj, &otmp)`: the object that just landed absorbs the
-    pile that was already there, so `stackobj` answers the newcomer and
-    the square ends up with one stack."""
+    """C's `merged(&obj, &otmp)` -- note the order, the NEWCOMER is the
+    'into' stack (invent.c 4422-4425): the object that just landed
+    absorbs the pile that was already there, so `stackobj` answers `obj`
+    and the square ends up with one stack.  The walk is `nexthere`
+    order, so the first compatible pile entry wins, and one call merges
+    once (`break`).
+    """
     w = _world()
     first = _item(int(O.DAGGER), "a", quan=2)
     place_object(w, first, POS, w.lev)
@@ -389,8 +512,18 @@ def test_splittable_refuses_a_cursed_loadstone():
 
 
 def test_splittable_refuses_a_cursed_wielded_weapon():
-    """C reads `welded(uwep)`; there is no wield module yet, so the port
-    stands in with "cursed and in the primary weapon slot"."""
+    """C: `obj == uwep && welded(uwep)` (invent.c 1666-1667), and
+    `welded()` is `obj == uwep && will_weld(obj)`, where `will_weld` is
+    "cursed AND weldable" -- a WEAPON, a weptool, the heavy iron ball,
+    the iron chain or a tin opener (wield.c 63-69, 1055-1063).  The port
+    stands in with "cursed and in the primary weapon slot", so the
+    weldable-class half is not modelled (a cursed wielded potion is
+    refused here and allowed by C).
+
+    Two C behaviours ride along: `welded()` marks the curse known
+    (`set_bknown(obj, 1)`), and an item that is not `uwep` is never
+    welded however cursed -- which the last assertion pins.
+    """
     hero = make_hero()
     wielded = _item(int(O.DAGGER), "a", cursed=True, quan=3, owornmask=W_WEP)
     assert not splittable(wielded, hero)
@@ -435,7 +568,16 @@ def test_splitobj_keeps_the_parents_letter_and_records_the_pair():
     """The plan's rule (PLAN-THROW phase C.1): the parent keeps its
     letter, the child is a new id from the World's allocator, and the
     (parent, child) pair is remembered for unsplitobj -- C's
-    svc.context.objsplit, which holds exactly one pair."""
+    svc.context.objsplit, which holds exactly one pair (mkobj.c
+    480-481).
+
+    C's `*otmp = *obj` does copy the parent's invlet onto the child; the
+    "" asserted here is the value after `assigninvlet()`, which zeroes a
+    letter that collides with an existing stack and then allocates a
+    fresh one (invent.c 708-717).  So "the child has no letter" is a
+    statement about the child once it is in a pack, not about the
+    instant splitobj() returns.
+    """
     w = _world()
     parent = _item(int(O.ARROW), "a", quan=4)
     _carry(w, parent)
@@ -449,8 +591,14 @@ def test_splitobj_keeps_the_parents_letter_and_records_the_pair():
 
 def test_splitobj_copies_every_identity_field():
     """C's `*otmp = *obj` struct copy: the child is the same object in
-    every respect except the id, the quantity, the weight and the worn
-    slot -- including an enchantment, a BUC state, erosion and the age."""
+    every respect except the o_id `nextoid()` picks, the quantity, the
+    weight, the worn slot (all zeroed, mkobj.c 469-476) and the two
+    timer fields (`otmp->timed = 0`, `otmp->lamplit = 0`, 470-471; the
+    timers are then re-attached to the child by `obj_split_timers`,
+    498-499) -- plus `pickup_prev`, `lua_ref_cnt` and the oextra copy.
+    An enchantment, a BUC state, erosion and the age all come across
+    unchanged.
+    """
     w = _world()
     parent = _item(int(O.DAGGER), "a", quan=6, spe=2, blessed=True, oeroded=1, age=42)
     w.items[parent.id] = parent
@@ -466,9 +614,12 @@ def test_splitobj_copies_every_identity_field():
 
 
 def test_splitobj_refuses_what_c_panics_on():
-    """C panics on a container (contents are the identity), on a
-    non-positive count, and on a split that would empty the stack (the
-    caller must use useup / delobj for that)."""
+    """C panics on `obj->cobj` (any contents at all, not only a
+    container row), on `num <= 0`, and on `obj->quan <= num` -- a split
+    that would empty the stack, which the caller has to do with
+    useup / delobj instead (mkobj.c 461-464).  The port raises
+    ValueError for the same three; C's panic message names the reason.
+    """
     w = _world()
     box = _item(int(O.CHEST), "box")
     place_object(w, box, POS, w.lev)
@@ -518,7 +669,10 @@ def test_unsplitobj_puts_a_split_stack_back_together():
 def test_unsplitobj_answers_none_for_a_floor_or_free_object():
     """C follows `o->nobj`, which only a carried or contained object has:
     a floor object (its chain is the square, not a pack) and a free
-    object are both refused."""
+    object are both refused.  The same switch refuses OBJ_ONBILL,
+    OBJ_MIGRATING and OBJ_BURIED (mkobj.c 569-586) -- states this port
+    does not have.
+    """
     w = _world()
     on_floor = _item(int(O.DAGGER), "a", quan=2)
     place_object(w, on_floor, POS, w.lev)
@@ -542,6 +696,10 @@ def test_unsplitobj_refuses_halves_that_are_not_in_the_same_list():
 
 
 def test_unsplitobj_answers_none_once_the_child_is_gone():
+    """C remembers only the two o_ids: the second half of the pair is then
+    looked up in the list, and with the child deleted (useup / delobj)
+    the scan finds nothing and the parent keeps its reduced count
+    (mkobj.c 604-618)."""
     w = _world()
     arrows = _item(int(O.ARROW), "a", quan=10)
     _carry(w, arrows)
@@ -566,6 +724,9 @@ def test_unsplitobj_ignores_an_item_that_is_not_half_of_the_split():
 
 
 def test_unsplitobj_answers_none_before_any_split():
+    """No split has happened, so both remembered o_ids are 0
+    (`clear_splitobjs`, mkobj.c 625-629) and neither branch of the
+    child/parent test can match a real object."""
     w = _world()
     item = _item(int(O.ARROW), "a", quan=10)
     _carry(w, item)
@@ -580,7 +741,14 @@ def test_unsplitobj_answers_none_before_any_split():
 def test_addinv_merges_into_the_pack_and_costs_no_letter():
     """C's addinv walks the chain with merged(&otmp, &obj): the newcomer
     joins the compatible stack, the survivor keeps its letter, the pack
-    does not grow and no letter is spent."""
+    does not grow and no letter is spent -- `assigninvlet` is only
+    reached when nothing merged (invent.c 1108-1116).
+
+    Two C details above that loop: `uquiver` is tried FIRST (1101-1106,
+    "adding extra to quivered stack is more useful than to wielded
+    one"), and the newcomer's `no_charge` is cleared before any compare
+    (1071), so a just-bought shop item can still merge.
+    """
     w = _world()
     first = addinv(w, w.hero.id, _item(int(O.ARROW), "a", quan=2))
     letter, lastinvnr = first.invlet, w.lastinvnr
@@ -607,9 +775,16 @@ def test_addinv_keeps_two_stacks_that_may_not_merge():
 
 
 def test_add_to_container_merges_compatible_stacks():
-    """C's add_to_container walks `container->cobj` with merged(), so a
-    chest's two identical daggers are one stack and the container's
-    weight follows."""
+    """C's add_to_container walks `container->cobj` with merged() and
+    returns the stack that absorbed the object (mkobj.c 2700-2703), so a
+    chest's two identical daggers are one stack.
+
+    "The container's weight follows" is port bookkeeping: C keeps no
+    container weight to update -- `weight(container)` adds the contents
+    up on every call (mkobj.c 1926-1948) and only a merged stack gets a
+    fresh `owt` (invent.c 842).  C's precondition is worth knowing too:
+    the object must be OBJ_FREE (a panic otherwise, 2695-2696).
+    """
     w = _world()
     box = _item(int(O.CHEST), "box")
     place_object(w, box, POS, w.lev)
@@ -625,6 +800,11 @@ def test_add_to_container_merges_compatible_stacks():
 
 
 def test_add_to_container_keeps_incompatible_items_apart():
+    """Nothing to merge: C PREPENDS to `container->cobj` (`obj->nobj =
+    container->cobj; container->cobj = obj`, mkobj.c 2705-2708), so a
+    C chest lists its newest object first.  The port appends, hence the
+    insertion order asserted below.
+    """
     w = _world()
     box = _item(int(O.CHEST), "box")
     place_object(w, box, POS, w.lev)

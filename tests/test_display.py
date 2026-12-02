@@ -35,8 +35,14 @@ from conftest import make_hero, make_map, make_monster, make_world
 
 def test_the_cmap_chars_are_the_defsym_table():
     """The characters are defsym.h's `ch` column: the walls are '|' and
-    '-', a corridor is '#', a room floor '.', a door '+' closed and
-    '|'/'-' open, and every trap but the web is '^'."""
+    '-', a corridor is '#', a room floor '.', both closed doors '+'
+    (S_vcdoor / S_hcdoor), the open ones S_vodoor '-' and S_hodoor '|',
+    the stairs '<' up and '>' down, the altar '_', the fountain '{'
+    and the pit '^'.
+
+    Nearly every symbol in defsym.h's `begin traps .. end traps` block
+    is '^'; the two exceptions are the web S_web ('"') and the
+    vibrating square S_vibrating_square ('~')."""
     assert len(CMAP_CHARS) == len(Cmap)
     for cmap, char in (
         (Cmap.S_stone, " "),
@@ -64,9 +70,21 @@ def test_the_cmap_chars_are_the_defsym_table():
 
 
 def test_the_glyph_space_separates_cmaps_objects_and_unexplored():
-    """C: display.h's glyph_is_* predicates: a cmap glyph, an object
-    glyph and the two "nothing here" markers are distinct, and only the
-    last two draw blank."""
+    """C: display.h's glyph_is_* predicates -- a cmap glyph, an object
+    glyph and the two "nothing here" markers live in distinct ranges
+    (`glyph_is_cmap` takes GLYPH_CMAP_STONE_OFF..S_goodpos,
+    `glyph_is_object` the GLYPH_OBJ_OFF clusters, and
+    `glyph_is_unexplored(glyph)` is `glyph == GLYPH_UNEXPLORED`
+    (display.h 978)).
+
+    Both markers draw blank: defsym.h's SYM_NOTHING and SYM_UNEXPLORED
+    take hack.h's DEF_NOTHING (' ') as their default in symbols.c's
+    get_othersym(), and display.c's nul_gbuf/nul_glyphinfo spell the
+    same ttychar out.  An out-of-range object class is a port-only
+    question (C spells a generic class glyph GLYPH_OBJ_OFF + oclass and
+    never clamps): it is folded into RANDOM_CLASS, whose entry in
+    drawing.c's def_oc_syms is the `{ '\\0', "", "" }` placeholder --
+    so that glyph is blank too."""
     assert glyph_is_cmap(cmap_to_glyph(Cmap.S_corr))
     assert not glyph_is_cmap(GLYPH_UNEXPLORED)
     assert not glyph_is_cmap(GLYPH_NOTHING)
@@ -148,7 +166,13 @@ def test_a_wall_is_a_wall_only_once_it_has_been_seen():
 
 def test_a_seen_corridor_stays_in_the_memory_after_the_hero_leaves():
     """The remembered half: walking away does not erase what the hero
-    saw (C: what is out of sight shows levl[].glyph)."""
+    saw (C: what is out of sight shows levl[].glyph, the `show_mem` arm
+    of newsym).
+
+    The corridor square is unlit, and pyhack has no light sources yet
+    (can_see() is could_see(), tests/test_vision.py), so the hero sees
+    it anyway; back_to_glyph's CORR case then picks S_corr because
+    `waslit` is false -- and S_corr and S_litcorr are both '#'."""
     w = _walled_world()
     w.map.tiles[4][3] = Tile(typ=TerrainType.CORR)
     display.docrt(w)
@@ -172,7 +196,10 @@ def test_a_floor_glyph_follows_the_lit_flag():
 
 
 def test_a_staircase_shows_its_direction():
-    """C: back_to_glyph's STAIRS case: '>' down, '<' up."""
+    """C: back_to_glyph's STAIRS case, `(ptr->ladder & LA_DOWN) ?
+    S_dnstair : S_upstair` -- '>' down, '<' up.  (The known_branch_stairs
+    half of that case has no meaning here: pyhack has one dungeon and
+    no branch stairs.)"""
     from core.types import STAIR_DOWN, STAIR_UP
 
     w = _walled_world()
@@ -212,8 +239,10 @@ def test_an_object_is_remembered_until_it_is_taken():
 
 
 def test_a_known_trap_is_part_of_the_memory():
-    """C: map_trap() -- a trap the hero has found shows as '^' (and
-    stays remembered out of sight); an unfound one shows nothing."""
+    """C: map_trap() -- a trap the hero has found (`trap->tseen`, the
+    gate _map_location puts on it) shows as '^' (S_pit) and stays
+    remembered out of sight; an unfound one shows only the background
+    (map_background falls through)."""
     w = _walled_world()
     known = Trap(id="t_0", trap_type=TrapType.PIT, pos=(3, 4), seen=True)
     unknown = Trap(id="t_1", trap_type=TrapType.PIT, pos=(4, 4))
@@ -228,7 +257,14 @@ def test_a_known_trap_is_part_of_the_memory():
 def test_a_monster_is_visible_only_while_the_hero_can_see_it():
     """C: monsters float above the memory and are never stored in
     levl[].glyph" -- so a monster that steps out of sight vanishes,
-    while the terrain it stood on stays."""
+    while the terrain it stood on stays.
+
+    Note the port's `mon_visible(w, mon)` is C's canseemon(mon), not
+    C's mon_visible(mon): `_mon_visible` (display.h 92) is only the
+    invisibility/undetected test, while `_canseemon` (display.h 117)
+    adds `cansee(mon->mx, mon->my) || see_with_infrared(mon)` -- hence
+    the world argument, and hence the false answer once the goblin
+    stands behind the wall."""
     w = _walled_world()
     goblin = make_monster(pos=(3, 4))
     w.actors[goblin.id] = goblin
@@ -243,7 +279,9 @@ def test_a_monster_is_visible_only_while_the_hero_can_see_it():
 
 
 def test_a_monster_on_another_level_never_ghosts_onto_this_map():
-    """The level filter (a monster on a parked level is frozen)."""
+    """The level filter (a monster on a parked level is frozen).  C gets
+    this for free: m_at(x, y) is svl.level.monsters[x][y], and a
+    monster on another level is not in this level's grid at all."""
     w = _walled_world()
     goblin = make_monster(pos=(3, 4), lev=2)
     w.actors[goblin.id] = goblin

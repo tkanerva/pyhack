@@ -9,6 +9,13 @@ it; this one pins the ladder they share -- ``reply`` (one key, as data),
 ``interview`` (the same step in a loop over a ``Host``), the empty-pack
 rule, and C's own lines -- so a refusal or a retry rule cannot be changed
 in one front-end and not the other.
+
+Two things there are *port* decisions rather than C ones and are marked
+as such where they are pinned: the port has no GETOBJ_* classification
+(the GETOBJ_SUGGEST / DOWNPLAY / EXCLUDE / EXCLUDE_INACCESS / PROMPT
+flags of invent.c 1832-1915) and no per-command empty-pack line, so a
+question with nothing suggested lists the whole pack instead of
+refusing, and an ITEM question over an empty pack is never asked.
 """
 
 from typing import List
@@ -105,10 +112,24 @@ class Scripted:
 
 
 def test_the_item_commands_each_ask_getobj():
-    """C: the command function's first act is getobj(word, obj_ok) -- one
-    question per key, and its word is the one C passes ("wear", "take
-    off", "ready", ...)."""
-    for key in "wWtTdqrezZQD":
+    """C: each of these commands asks its one object question with
+    getobj(word, obj_ok), so the answer is a single key.  The call
+    sites: w/wield (wield.c 378, "wield"), W/wear (do_wear.c 2448,
+    "wear"), t/throw (dothrow.c 371, "throw"), T/take off
+    (do_wear.c 1850, "take off"), d/drop (do.c 35, "drop"), q/quaff
+    (potion.c 571, "drink" -- not "quaff"), r/read (read.c 359,
+    "read"), e/eat (eat.c 3717, "eat"), z/zap (zap.c 2652, "zap"),
+    Q/quiver (wield.c 537, "ready", or "fire" from #fire).  Each
+    command may do its own pre-checks first (dozap's nohands /
+    check_capacity, doquiver_core's empty-pack refusal), but the object
+    choice itself is always this one question.
+
+    Two capitals that look like the same kind of command are not: Z is
+    #cast, which picks a *spell* out of the spell list
+    (spell.c 820-829 -> getspell), and D is #droptype, which walks the
+    pack in the ggetobj/askchain menu (do.c 936).  Neither calls getobj,
+    so neither belongs in this loop."""
+    for key in "wWtTdqrezQ":
         question = prompts.ask(key)
         assert question is not None, key
         assert question.want == prompts.ITEM, key
@@ -119,9 +140,13 @@ def test_the_item_commands_each_ask_getobj():
 
 
 def test_the_door_asks_getdir_alone():
-    """C: doclose calls getdir with no getobj in front of it (lock.c 974).
-    Every other key asks nothing -- it is a command of its own or
-    unbound."""
+    """C: doclose calls getdir with no getobj in front of it (lock.c 974),
+    so `c` is the direction question alone.  Every other key here asks
+    neither question: h/l are movement, >/< are the stairs, i is the
+    inventory, p is #pay, A is #takeoffall and X is #twoweapon, g is the
+    #rush prefix, x is #swap and Y is bound to nothing.  `#` does prompt
+    -- but for the *name* of an extended command (doextcmd), which is
+    neither getobj nor getdir, so this ladder answers None for it."""
     assert prompts.ask("c") == prompts.Question(key="c", want=prompts.DIRECTION)
     for key in ("h", "l", "g", ">", "<", "i", "p", "A", "X", "x", "Y", "#"):
         assert prompts.ask(key) is None, key
@@ -143,9 +168,18 @@ def test_the_item_prompt_is_c_getobj_line():
 
 
 def test_nothing_suggested_falls_back_to_the_whole_pack():
-    """C prints "[*]" and shows the pack in a menu when nothing is
-    suggested (1931-1934); with no menu here the pack's own letters go in
-    the brackets, so the question is never a dead end."""
+    """A *port* fallback, not a C one.  C never reaches the prompt here:
+    with nothing suggested, no downplayed letter, no hands entry and no
+    GETOBJ_PROMPT, getobj gives up at invent.c 1912-1914 with
+    You("don't have anything %sto %s.", ...) = "You don't have anything
+    to wear." (a lone dagger is GETOBJ_EXCLUDE for wear_ok, do_wear.c
+    3417-3424, and '-' is EXCLUDE too).  C's bracket forms are
+    " [%s or ?*]" for suggested letters and bare " [*]" when the prompt
+    is still reached with an empty letter list (1931-1934).  The port has
+    no such early refusal: it lists the pack's own letters instead, so the
+    question is never a dead end.  That rendering is port-wide (see
+    tests/test_web.py:480 and test_console.py:727-733, where the same
+    fallback carries the whole pack for a naked `z`)."""
     world = _world(_dagger())
     prompt = prompts.prompt_for(world, prompts.ask("W"))
     assert prompt.text == "What do you want to wear? [b or ?*]"
@@ -153,25 +187,47 @@ def test_nothing_suggested_falls_back_to_the_whole_pack():
 
 
 def test_the_hands_entry_comes_first_for_wield_and_quiver():
-    """C: getobj's HANDS_SYM (``-``, the hands_obj entry) is suggested by
-    wield_ok and ready_ok only -- it is how either front-end unwields or
-    empties the quiver -- and it is never offered by a command that needs
-    a real object."""
+    """C: getobj's HANDS_SYM (``-``, hack.h 577, returned as &hands_obj) is
+    what the callbacks answer for a NULL object: wield_ok gives
+    GETOBJ_SUGGEST (wield.c 338-339), ready_ok GETOBJ_SUGGEST only when
+    something is already readied and GETOBJ_DOWNPLAY when nothing is
+    (wield.c 301-302), and every other callback answers GETOBJ_EXCLUDE
+    (wear_ok via equip_ok, do_wear.c 3409-3410; throw_ok, dothrow.c
+    319-320; zap_ok; drink_ok), which makes '-' a "mime" no-op rather
+    than an answer (invent.c 1955-1958).  Because getobj puts a SUGGEST
+    hands entry at the head of the letter buffer (1832-1837), it is the
+    first thing in the brackets.  C's label for it is getobj_hands_txt
+    (1719-1736): "your bare hands (wielded)" for wield ("gloved" with
+    gloves), "empty quiver" / "empty quiver (nothing readied)" for
+    ready, and "your hands" elsewhere; "- - (bare hands)" is the port's
+    wording."""
     world = _world(_cloak(), _dagger())
     wield = prompts.prompt_for(world, prompts.ask("w"))
     assert wield.choices[0] == prompts.Choice(prompts.HANDS_SYM, "- - (bare hands)")
     assert "[- b or ?*]" in wield.text
     quiver = prompts.prompt_for(world, prompts.ask("Q"))
+    # C hides it from the brackets while nothing is readied (DOWNPLAY puts
+    # it in altlets, 1885-1892) but still accepts it, because DOWNPLAY also
+    # sets allownone; the port's choice list keeps it visible either way.
     assert quiver.choices[0].key == prompts.HANDS_SYM
     wear = prompts.prompt_for(world, prompts.ask("W"))
     assert prompts.HANDS_SYM not in [choice.key for choice in wear.choices]
 
 
 def test_a_direction_prompt_is_the_vi_set_in_compass_order():
-    """C: getdir reads a movement keystroke (gc.Cmd.dirchars, the vi set,
-    sdir[] at cmd.c 3354) -- so the answer is h j k l y u b n, offered in
-    compass order, and the throw adds C's ``<`` / ``>`` for u.dz (the last
-    two entries of sdir[])."""
+    """C: getdir reads a movement keystroke from gc.Cmd.dirchars, which
+    reset_commands() fills from `sdir[] = "hykulnjb><"` (cmd.c 3354,
+    bound at 3471-3478), so the eight horizontal answers are h j k l y u
+    b n and the vertical pair are sdir's last two letters: '>' is
+    DIR_DOWN and '<' is DIR_UP (3977-3978, `cmdq->dirz > 0 ? DIR_DOWN :
+    DIR_UP`).  C's prompt itself carries no letter list -- it is
+    yn_function("In what direction?", NULL, ...) (3996-3997), and
+    '?'/cmdassist draws the compass grid instead (help_dir) -- and the
+    vertical keys are not a throw speciality: any caller of getdir can
+    answer '>' / '<' ('.' and 's' mean "here", '_' is the fake mouse).
+    The port inlines the keys in *screen* order (nw n ne, w e, sw s se)
+    rather than sdir's declaration order, and lists the two vertical keys
+    "< up", "> down" -- up first, the reverse of sdir."""
     world = _world()
     zap = prompts.Question("z", prompts.DIRECTION, "zap", item_id="wand")
     prompt = prompts.prompt_for(world, zap)
@@ -194,8 +250,12 @@ def test_a_direction_prompt_is_the_vi_set_in_compass_order():
 
 
 def test_a_door_prompt_offers_the_four_orthogonal_steps():
-    """C: doclose reads the four non-diagonal steps -- a door is closed
-    along an axis."""
+    """A port narrowing, not a C rule.  doclose calls plain
+    getdir((char *) 0) (lock.c 974), so C accepts any direction key; it
+    then looks at the single square u.ux + u.dx, u.uy + u.dy for a door
+    (977-985), so a diagonal simply finds nothing there.  The port offers
+    only the four axis steps (N W E S -- test_console.py:744 pins the
+    same four) since a door is closed along an axis."""
     prompt = prompts.prompt_for(_world(), prompts.ask("c"))
     assert [choice.key for choice in prompt.choices] == ["k", "h", "l", "j"]
 
@@ -225,9 +285,15 @@ def test_reply_keeps_the_question_open_on_a_letter_the_pack_lacks():
 
 
 def test_reply_ends_the_question_on_a_refusal_that_does_not_ask_again():
-    """C: getdir gives up on a key that is not a direction (cmd.c 4116),
-    and a callback's silly_thing line ends the question too -- only
-    getobj's retry line asks again."""
+    """C: getdir gives up on a key that is no direction -- it prints
+    "What a strange direction!" and returns 0 (cmd.c 4103-4119; only a
+    *quit* key, `quitchars[] = " \\r\\n\\033"` (decl.c 96), is silent) --
+    and a callback's silly_thing line ends the question too: getobj checks
+    the chosen object *once*, after its retry loop, and
+    `if (obj_ok(otmp) == GETOBJ_EXCLUDE) { silly_thing(word, otmp);
+    return NULL; }` (invent.c 2071-2074).  Only getobj's two retry lines
+    ("You don't have that object." 2058-2062, "You don't have that
+    many!" 2063-2068) come back with the same question."""
     world = _world(_dagger())
     strange = prompts.reply(world, prompts.Question("c", prompts.DIRECTION), "e")
     assert strange == prompts.Reply(lines=(prompts.STRANGE_DIRECTION,))
@@ -236,8 +302,12 @@ def test_reply_ends_the_question_on_a_refusal_that_does_not_ask_again():
 
 
 def test_reply_hands_back_the_second_question():
-    """C: dozap is getobj then getdir -- the object answer produces the
-    next question, not a command."""
+    """C: dozap is getobj("zap", zap_ok, GETOBJ_NOFLAGS) (zap.c 2652) and
+    then, for a wand whose oc_dir is not NODIR, getdir (2667) -- the
+    object answer produces the next question, not a command.  Note the
+    gate: a wand of light or of nothing (NODIR) never asks a direction at
+    all, and a cancelled direction is not a cancel for dozap -- it prints
+    "%s glows and fades." and still spends the turn (2667-2669, 2696)."""
     world = _world(_wand())
     outcome = prompts.reply(world, prompts.ask("z"), "d")
     assert outcome.question == prompts.Question(
@@ -247,8 +317,13 @@ def test_reply_hands_back_the_second_question():
 
 
 def test_reply_cancels_on_esc():
-    """C: ESC is the quitchar of both prompts -- Never_mind, no command,
-    no question left open (getdir returns 0)."""
+    """C: ESC is one of the quit keys of both prompts -- `quitchars[]` is
+    " \\r\\n\\033" (decl.c 96), so space and a bare return quit too.  At
+    getobj that prints Never_mind and returns NULL (invent.c 1950-1953);
+    getdir returns 0 *silently* (cmd.c 4103-4119) and the caller decides
+    what to say (dozap's "glows and fades", get_adjacent_loc's
+    pline1(Never_mind), lock.c's plain ECMD_CANCEL).  The port answers
+    Never_mind at both questions and leaves nothing open."""
     world = _world(_cloak())
     cancel = prompts.reply(world, prompts.ask("W"), prompts.CANCEL)
     assert cancel == prompts.Reply(lines=(prompts.NEVER_MIND,))
@@ -259,7 +334,10 @@ def test_reply_cancels_on_esc():
 
 def test_reply_reads_the_direction_keys():
     """The direction answer is getdir's: a movement key of the vi set, and
-    ``<`` / ``>`` for the throw's third axis."""
+    ``<`` / ``>`` for the vertical pair (sdir's last two entries, where
+    '>' is DIR_DOWN).  A throw can go down: throw_obj rejects only the
+    "here" answer (`.`, u.dx == u.dy == u.dz == 0 -> "You cannot throw an
+    object at yourself.", dothrow.c 133-137)."""
     world = _world(_wand(), _dagger())
     zap = prompts.Question("z", prompts.DIRECTION, "zap", item_id="wand")
     assert prompts.reply(world, zap, "l").command == ZapCommand(
@@ -299,8 +377,16 @@ def test_interview_walks_the_two_question_chain():
 
 
 def test_interview_returns_none_on_esc_and_on_a_giving_up_question():
-    """None is C's ECMD_CANCEL: "Never mind." at the prompt, or a question
-    that gave up -- either way the front-end has no command to run."""
+    """None is the front-end's "there is no command to run", which is
+    C's ECMD_CANCEL only sometimes.  At the object question a quit key
+    gives it (invent.c 1950-1953, and dozap returns ECMD_CANCEL for a
+    NULL object, zap.c 2653-2654).  At a *direction* question C's answer
+    belongs to the caller: doclose and throw_obj cancel (lock.c 975,
+    dothrow.c 98-102), but dozap's `need_dir && !getdir()` arm prints
+    "%s glows and fades." and falls through to `return ECMD_TIME`
+    (zap.c 2667-2669, 2696) -- the turn *is* spent.  The ladder has no
+    command either way, so it answers None and the port loses that
+    distinction."""
     world = _world(_cloak())
     cancel = Scripted(prompts.CANCEL)
     assert prompts.interview(world, prompts.ask("W"), cancel) is None
@@ -312,24 +398,45 @@ def test_interview_returns_none_on_esc_and_on_a_giving_up_question():
 
 
 def test_interview_answers_the_hands_entry():
-    """getobj's ``-`` is suggested by wield and quiver, and answering it
-    gives the command with no object at all (the unwield)."""
+    """getobj's ``-`` is the hands_obj answer of wield and quiver, and
+    answering it gives the command with no object at all (the unwield).
+    The quiver question needs a non-empty pack: doquiver_core refuses
+    before getobj when there is nothing to ready
+    ("You have nothing to ready for firing.", wield.c 527-532), and the
+    hands answer itself is "You now have no ammunition readied." -- or
+    "You already have no ammunition readied!" when the quiver was
+    already empty -- for ECMD_OK, i.e. no turn (542-551); only ``w``'s
+    hands answer is the bare unwield (dowield -> setuwep(NULL))."""
     assert (
-        prompts.interview(_world(), prompts.ask("Q"), Scripted("-")) == QuiverCommand()
+        prompts.interview(_world(_dagger()), prompts.ask("Q"), Scripted("-"))
+        == QuiverCommand()
     )
     world = _world(_dagger())
     assert prompts.interview(world, prompts.ask("w"), Scripted("-")) == WieldCommand()
 
 
 # ============================================================
-# nothing_to_ask(): C's empty pack
+# nothing_to_ask(): the port's empty-pack rule (C's varies)
 # ============================================================
 
 
 def test_an_item_question_over_an_empty_pack_is_not_asked():
-    """C: getobj's ``*`` menu has nothing to list, so display_pickinv's
-    "Not carrying anything." is the whole answer.  A direction question
-    (the door) is asked whatever the hero carries."""
+    """C's answer to an empty pack depends on the command, and the port
+    folds the two into one.  For a callback that excludes the hands entry
+    there is no suggestion, so getobj refuses *before* prompting with
+    You("don't have anything %sto %s.", ...) -- "You don't have anything
+    to wear." (invent.c 1912-1914); "Not carrying anything." is
+    display_pickinv's line for the ``?``/``*`` menu answer
+    (test_invent.py:750), not this one.  A command that passes
+    GETOBJ_PROMPT ("drop", "throw", "read": do.c 35, dothrow.c 371,
+    read.c 359) or whose callback offers the hands entry ("wield", and
+    "quiver" once something is readied) still asks, with the bare
+    " [*]" bracket at 1931-1932.  The port has a single empty-pack
+    answer for the whole ladder -- not asked, the line being
+    "Not carrying anything." (pinned for the console in
+    test_console.py:663-669) -- so this pins that convention rather than
+    `d`'s C prompt.  A direction question (the door) needs no inventory
+    and is asked whatever the hero carries."""
     empty = _world()
     assert prompts.nothing_to_ask(empty, prompts.ask("W"))
     assert prompts.nothing_to_ask(empty, prompts.ask("d"))
@@ -339,8 +446,18 @@ def test_an_item_question_over_an_empty_pack_is_not_asked():
 
 def test_each_command_suggests_only_its_own_class():
     """The obj_ok callbacks are per command (C: wear_ok, wield_ok,
-    read_ok, ...), so the same pack offers different letters -- which is
-    why the prompt, not the keymap, decides what is reachable."""
+    read_ok, ...) and only their GETOBJ_SUGGEST rows go into the brackets,
+    so the same pack offers different letters -- which is why the prompt,
+    not the keymap, decides what is reachable.  drink_ok (potion.c
+    517-520) allows POTION_CLASS alone, wear_ok excludes every class but
+    armor/ring/amulet (do_wear.c 3417-3424).
+
+    The last line is a port convention on top of that: in C any carried
+    letter *is* an answer, but the callback still has the last word inside
+    getobj -- `if (obj_ok(otmp) == GETOBJ_EXCLUDE) { silly_thing(word,
+    otmp); return NULL; }` (invent.c 2071-2074) -- so quaffing a cloak
+    never yields an object at all, only "That is a silly thing to drink."
+    The port hands the command to the core, which owns that refusal."""
     world = _world(_potion(), _cloak())
     drink = [c.key for c in prompts.prompt_for(world, prompts.ask("q")).choices]
     wear = [c.key for c in prompts.prompt_for(world, prompts.ask("W")).choices]

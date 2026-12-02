@@ -1,5 +1,39 @@
 """Tests for the trap system, including regression tests for bugs that
-the old broadcast architecture caused."""
+the old broadcast architecture caused.
+
+Ground truth is ``src/trap.c``.  C has TWO entry points into ONE effect
+table, and this suite's two actors pin one each:
+
+* the hero walks onto the square -> ``dotrap`` (trap.c 2998-3063);
+* a monster walks onto it -> ``mintrap`` (trap.c 3736-3843);
+* both then go through ``trapeffect_selector`` (2940-2996) to the
+  per-type ``trapeffect_*``, which branches on ``mtmp == &gy.youmonst``.
+
+Inside those effects C's hero numbers are DICE, not constants:
+``trapeffect_pit`` does ``set_utrap(rn1(6, 2), TT_PIT)`` -> 2..7 turns
+(1923) and ``losehp(Maybe_Half_Phys(rnd(adj_pit ? 3 : 6)), "fell into a
+pit")`` (1953); the web time is an eight-arm strength ladder of
+``rn1``/``rnd`` (2184-2205); sleeping gas is
+``fall_asleep(-rnd(25), TRUE)`` (1578).  So the port's constants
+(``stuck == 10``, ``sleeping == 25``) are port models; each test says so
+where it pins one.
+
+What C does NOT have is a general "spent" bit: ``struct trap`` carries
+only ``ttyp`` / ``tseen`` / ``once`` / ``madeby_u`` (trap.h 24-27), the
+one-shot ``once`` belongs to the shooting traps alone (trap.c 1202,
+1231), and a pit hits the hero again every time he falls into it.  The
+port's ``Trap.triggered`` one-shot flag -- and its ``Trap.disarmed``
+flag, where C's #untrap deletes the trap outright -- are the port's own
+book-keeping.
+
+Neither does the port's lead-in roll (the FIRST preset value in nearly
+every test here) have a C counterpart: C runs the effect on the first
+step onto an unseen trap, and only lets the hero escape a trap he has
+already SEEN, at 1 in 5 (``already_seen && !Fumbling && ...
+&& !rn2(5)``, 3038-3046).  ``SeqRng``'s first value is the port's
+"spotted it in time" roll -- the same "port's lead-in roll" that
+``tests/test_erosion.py`` documents for the fire trap.
+"""
 
 from core.events import DamageEvent, TrapSeenEvent
 from core.traps import check_traps, disarm_trap
@@ -11,12 +45,26 @@ def world_on_trap(trap_type):
     return make_world(traps=[make_trap(trap_type, pos=(6, 4))])
 
 
-def test_pit_deals_exactly_one_damage():
+def test_pit_applies_its_damage_once():
     """Regression: the old architecture applied trap damage twice
     (TrapActor._apply_trap_effect subtracted HP, then
-    check_and_trigger_traps called react_to_damage with the same roll)."""
+    check_and_trigger_traps called react_to_damage with the same roll).
+
+    "Once" counts the damage APPLICATIONS, not the size: C's ordinary
+    pit costs ``rnd(6)`` = 1..6 hp (trap.c 1953; ``rnd(3)`` when
+    ``adj_nonconjoined_pit`` and no damage at all when stepping out of
+    the conjoined twin, which the ``!conj_pit`` guard at 1951 drops),
+    so the preset roll of 4 is that die and 21 hp is 25 - 4.  A spiked
+    pit instead costs ``rnd(10)`` (1928) unless iron shoes make the
+    spikes irrelevant (1904-1906).  ``feeltrap(trap)`` at 1855 is how
+    C's ``tseen`` gets set on the way in.
+
+    ``stuck == 10`` is a port constant: C sets
+    ``set_utrap(rn1(6, 2), TT_PIT)`` -- 2..7 turns of ``u.utrap`` -- at
+    trap.c 1923, before the damage.
+    """
     w = world_on_trap(TrapType.PIT)
-    ev = check_traps(w, "player", SeqRng(5, 4))  # trigger roll 5, pit roll 4
+    ev = check_traps(w, "player", SeqRng(5, 4))  # lead-in roll 5, pit roll 4
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
     assert len(dmg) == 1 and dmg[0].amount == 4
     assert w.hero.hp == 21
@@ -25,6 +73,18 @@ def test_pit_deals_exactly_one_damage():
 
 
 def test_untriggered_trap_is_marked_seen():
+    """The port's lead-in roll came up 75, so the hero spots the pit in
+    time, keeps all 25 hp, and the trap is only marked ``seen``.
+
+    C has no such roll.  ``dotrap`` runs the effect on the first step
+    onto an unseen trap (and a levitating/flying hero skips any
+    ``floor_trigger`` trap entirely, 3029-3037), and the only way past
+    a pit is the already-seen arm ``already_seen && ... && !rn2(5)`` ->
+    "You escape the pit." (trap.c 3038-3046) -- which is 1 in 5, and
+    which leaves ``tseen`` exactly as it already was.  Read ``seen`` as
+    "the hero knows about this square", not as C's post-effect ``tseen``
+    (a hero who has fallen in also has it set).
+    """
     w = world_on_trap(TrapType.PIT)
     ev = check_traps(w, "player", SeqRng(75))
     assert not w.traps["trap_0"].triggered
@@ -34,6 +94,18 @@ def test_untriggered_trap_is_marked_seen():
 
 
 def test_triggered_trap_is_inert():
+    """PORT MODEL, not a C rule: C keeps the trap where it is, so
+    falling into the same pit again costs another ``rnd(6)`` (trap.c
+    1923/1953).  The only "already fired" bit in C is ``trap->once``
+    (trap.h 26), and it belongs to the shooting traps: a LATER firing
+    of an arrow or dart trap has a 1-in-15 chance of a "loud click" and
+    ``deltrap`` (trap.c 1202-1208 / 1231-1239); a pit's ``once`` is used
+    only by the Ranger quest's bottomless pit (1897-1901).
+
+    So the single application (hp still 21, not 17) pins the port's
+    one-shot ``Trap.triggered`` flag, which is what makes the old
+    double-damage regression impossible to reintroduce.
+    """
     w = world_on_trap(TrapType.PIT)
     check_traps(w, "player", SeqRng(5, 4))
     check_traps(w, "player", SeqRng(5, 4))
@@ -41,8 +113,28 @@ def test_triggered_trap_is_inert():
 
 
 def test_arrow_trap_hit_and_miss():
-    w = world_on_trap(TrapType.ARROW_TRAP)  # hero ac 5 -> hit chance 15
-    ev = check_traps(w, "player", SeqRng(5, 10, 3))  # trigger, d20=10, 3 dmg
+    """C: "An arrow shoots out at you!" (trap.c 1211), then
+    ``t_missile(ARROW, trap)`` makes a REAL arrow object and
+    ``dam = dmgval(otmp, &gy.youmonst)`` -- for an arrow that is
+    ``rnd(oc_wsdam)`` = 1..6 against a small hero (objects.h 141-143
+    gives the row 6/6), plus ``otmp->spe`` (floored at 0) and minus any
+    erosion (weapon.c 215-302, 344-353).
+
+    The to-hit is ``thitu(8, Maybe_Half_Phys(dam), &otmp, "arrow")``,
+    i.e. a MISS iff ``u.uac + tlev <= rnd(20)`` (mthrowu.c 106) -- so
+    with the hero's AC 5 and the trap's pseudo-level 8 the roll must be
+    14..20 to hit: 7 in 20, and the comparison is STRICT at the top of
+    the miss range.  A hit frees the arrow (``obfree``); a miss drops it
+    on the floor with ``place_object`` + ``stackobj`` (trap.c
+    1216-1224).
+
+    The numbers here are the PORT's: a flat ``20 - ac`` = 15 threshold
+    (the same divergence test_rules.py and test_uhitm.py own for melee),
+    so d20 = 10 hits and d20 = 16 misses, and the third preset is the
+    3 hp the port books.  Neither 15 nor the flat-d20 form is C's.
+    """
+    w = world_on_trap(TrapType.ARROW_TRAP)  # hero ac 5 -> port threshold 15
+    ev = check_traps(w, "player", SeqRng(5, 10, 3))  # lead-in, d20=10, 3 dmg
     assert [e.amount for e in ev if isinstance(e, DamageEvent)] == [3]
 
     w2 = world_on_trap(TrapType.ARROW_TRAP)
@@ -51,12 +143,35 @@ def test_arrow_trap_hit_and_miss():
 
 
 def test_web_sticks_actor():
+    """C's web time is a strength ladder whose first six arms are dice
+    (trap.c 2184-2205): STR <= 3 ``rn1(6,6)`` = 6..11, < 6 ``rn1(6,4)``
+    = 4..9, < 9 ``rn1(4,4)`` = 4..7, < 12 ``rn1(4,2)`` = 2..5, < 15
+    ``rn1(2,2)`` = 2..3, < 18 ``rnd(2)`` = 1..2, < 69 a flat 1, and
+    STR >= 69 tears through in 0 turns with the trap deleted (2198-2203).
+    ``set_utrap(1, TT_WEB)`` is planted first "because time will be
+    adjusted below" (2151), and a ``webmaker`` (a spider) walks on its
+    own web untouched (2129-2134).
+
+    ``stuck == 10`` is therefore a port constant: 10 is reachable only
+    in the STR <= 3 arm, so no ordinary hero can be stuck that long in
+    C.  The port's ``stuck`` is C's ``u.utrap``.
+    """
     w = world_on_trap(TrapType.WEB)
     check_traps(w, "player", SeqRng(5))
     assert w.hero.stuck == 10
 
 
 def test_sleeping_gas_puts_to_sleep():
+    """ "A cloud of gas puts you to sleep!" then
+    ``fall_asleep(-rnd(25), TRUE)`` (trap.c 1577-1578) -- a die, 1..25
+    turns, so 25 is that die's MAXIMUM and the port's flat 25 is a port
+    model, not a C duration.  A hero with ``Sleep_resistance`` or
+    ``breathless()`` sees only "You are enveloped in a cloud of gas!"
+    (1573-1575) and keeps moving; the monster arm gates on
+    ``!resists_sleep && !breathless && !helpless`` and uses
+    ``sleep_monst(mtmp, rnd(25), -1)``, which sets ``mfrozen`` (not
+    ``msleeping``) (1585-1592).
+    """
     w = world_on_trap(TrapType.SLEEPING_GAS)
     check_traps(w, "player", SeqRng(5))
     assert w.hero.sleeping == 25
@@ -64,7 +179,19 @@ def test_sleeping_gas_puts_to_sleep():
 
 def test_teleport_trap_stays_in_bounds():
     """The old trap.py teleported to a hard-coded 80x22 area while the
-    demo map is 40x20 -- teleports could land off the map."""
+    demo map is 40x20 -- teleports could land off the map.
+
+    C's order is ``seetrap(trap)`` then ``tele_trap(trap)`` (trap.c
+    2078-2080), and ``tele_trap`` ends in ``tele()``, whose destination
+    is a ``goodpos`` square anywhere on the level (teleport.c
+    1531-1532); a trap carrying a fixed ``teledest`` uses ``teleds``
+    instead (1512-1530), and one with ``once`` armed is a
+    ``vault_tele`` (1508-1511).  The level is always
+    ``COLNO x ROWNO`` -- never a literal -- so "the destination is on
+    this map and walkable" is exactly the C-side invariant this
+    regression pins.  TELEP_TRAP is not a ``floor_trigger`` trap
+    (trap.c 1063-1081), so even a levitating hero triggers it.
+    """
     w = world_on_trap(TrapType.TELEPORTATION)
     check_traps(w, "player", SeqRng(5, (2, 2)))
     assert w.hero.pos == (2, 2)
@@ -72,6 +199,22 @@ def test_teleport_trap_stays_in_bounds():
 
 
 def test_monster_can_trigger_traps_too():
+    """The monster path is ``mintrap`` (trap.c 3736), which reaches the
+    same ``trapeffect_selector`` and lands in ``trapeffect_pit``'s
+    ``else`` arm: ``thitm(0, mtmp, (struct obj *) 0,
+    rnd(relevant_spikes ? 10 : 6), FALSE)`` (2005-2006), i.e. 1..10 hp
+    from a spiked pit (``relevant_spikes`` starts TRUE for SPIKED_PIT,
+    1836, and ``wearing_iron_shoes`` clears it, 2004) -- the goblin's
+    8 hp minus the preset 7 leaves 1.  C also sets ``mtrapped = 1``
+    unless the monster ``passes_walls`` (1992-1993).
+
+    Two C gates this fresh goblin does not meet, worth naming because
+    "a monster always triggers a trap" is false: a monster that has
+    already SEEN such a trap escapes it 3 times in 4
+    (``already_seen && rn2(4)``, 3815-3816), and a flying/levitating
+    monster skips any ``floor_trigger`` trap outright (3812-3813) --
+    SPIKED_PIT is one (1075).
+    """
     w = make_world(
         monsters=[make_monster(pos=(6, 4))],
         traps=[make_trap(TrapType.SPIKED_PIT, pos=(6, 4))],
@@ -82,6 +225,29 @@ def test_monster_can_trigger_traps_too():
 
 
 def test_disarmed_trap_is_inert():
+    """C has no ``disarmed`` bit -- a successful #untrap DESTROYS the
+    trap.  For an arrow trap the success arm is
+    ``disarm_shooting_trap(ttmp, ARROW)``: ``You("disarm %s trap.")``
+    then ``cnv_trap_obj(ARROW, 50 - rnl(50), ttmp, FALSE)``, which
+    places that many arrows on the square and calls ``deltrap``
+    (trap.c 5666-5676 / 5344-5374).  A pit cannot be disarmed at all
+    ("You cannot disable this trap." / "Try filling the pit instead.",
+    5980-5990), and an unsqueaked board or a bear trap is repaired or
+    converted the same way.
+
+    The attempt itself is a skill roll -- ``untrap_prob`` returns
+    ``rn2(chance)`` with chance starting at 3 and moving with
+    Confusion/Blind/Stunned/Fumbling/``madeby_u``/role (5291-5340) --
+    and a failure sets the trap off instead ("Whoops...",
+    ``dotrap(ttmp, FAILEDUNTRAP)``, 5483-5520).  Only a trap the hero
+    has already seen can even be worked on
+    (``if (ttmp && !ttmp->tseen) ttmp = 0;``, 5895-5896).
+
+    So the port's ``Trap.disarmed`` -- the trap stays in the world, it
+    just skips its effect -- and its roll-free ``disarm_trap`` (no rng
+    parameter) are port models.  This pins that the flag really does
+    stop the effect, which is the only thing the port needs it for.
+    """
     w = world_on_trap(TrapType.ARROW_TRAP)
     disarm_trap(w, "trap_0", "player")
     assert w.traps["trap_0"].disarmed

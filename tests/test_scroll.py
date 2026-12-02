@@ -1,9 +1,51 @@
 """Tests for the scroll system (core/scrolls.py, the read.c port).
 
-House conventions: table-driven over the C branches, SeqRng presets
-the exact dice (the draws are the commented C rn2 / rnd sites in
-core/scrolls.py, in C order), and every test asserts world state
-*and* the event list.
+C ground truth: ``doread`` (read.c 330-648) is the whole command.  It
+gets an object through ``getobj("read", read_ok, GETOBJ_PROMPT)``
+(read_ok SUGGESTS SCROLL_CLASS / SPBOOK_CLASS and DOWNPLAYs the rest,
+read.c 315-325), handles the non-scroll oddballs (fortune cookie,
+T-shirt, credit card, coin, ...), and then for a real scroll:
+
+* ``nodisappear`` is true for SCR_FIRE and for a CURSED
+  SCR_REMOVE_CURSE, so those print "You read the scroll." where every
+  other scroll prints "As you read the scroll, it disappears."
+  (618-627).  That line comes BEFORE the effect.
+* ``if (!seffects(scroll))`` -- seffects answers 0 whenever the effect
+  left the scroll alive -- then doread does the discovery bookkeeping
+  and ``if (otyp != SCR_BLANK_PAPER) useup(scroll)`` (636-646).  So the
+  scroll is consumed AFTER its effect, and blank paper never is.
+* ``seffects`` (2194-2292) is one ``switch (otyp)`` over the SCR_* rows
+  (the mail scroll is ``#ifdef MAIL_STRUCTURES``).  It also serves the
+  SPE_* spells that share an effect, and its ``default`` is
+  ``impossible("What weird effect is this?")``.  The five effects this
+  port implements are ``seffect_blank_paper`` (2005-2013),
+  ``seffect_enchant_weapon`` (1627-1677, whose body is ``chwepon``,
+  wield.c 922-1053), ``seffect_enchant_armor`` (1115-1291),
+  ``seffect_remove_curse`` (1489-1606) and ``seffect_teleportation``
+  (2015-2033).  C has 21 magic scroll rows (objects.h 1187-1228) plus
+  mail and blank paper, so of the port's 22 ScrollType rows the other
+  17 (17 magic, since blank paper is one of the five) raise
+  NotImplementedError.
+
+House conventions: table-driven over the C branches, SeqRng presets the
+exact dice (0-BASED, ``SeqRng(k).rn2(n) == k % n``: ``SeqRng(4)`` is
+``rn2(4) == 0``), and every test asserts world state *and* the event
+list.
+
+Port renderings this file pins (each docstring quotes C's own text, so
+a future fix has a target):
+
+* C's feedback lines carry ``hcolor()``'s colour word ("Your chain mail
+  glows silver for a while."; hcolor is the plain colour name unless
+  the hero is hallucinating, do_name.c 1478-1484).  The port's messages
+  drop it.
+* a random teleport prints ``You("materialize in %s location!")``
+  (teleds, teleport.c 545-547); the port's line says "teleported".
+* getobj's flat refusal is "You don't have anything to read."
+  (invent.c 1912-1914); the port has two narrower ones -- "You don't
+  have such a scroll." for an object that is not carried, and "You
+  have nothing to read." for a scroll item the port has no effect tag
+  for (a state C cannot reach: otyp is always a table row).
 """
 
 import pytest
@@ -99,7 +141,13 @@ def texts(ev):
 
 
 def test_blank_paper_not_consumed():
-    """C: doread skips useup for SCR_BLANK_PAPER."""
+    """C: doread skips useup for SCR_BLANK_PAPER.
+
+    read.c 613 skips the whole "you read" block for blank paper (so the
+    only line is the effect's own) and 644-645 is
+    ``if (otyp != SCR_BLANK_PAPER) useup(scroll)``.  seffect_blank_paper
+    (2005-2013) says ``pline("This scroll seems to be blank.")``.
+    """
     w = make_world()
     scr = add_scroll(w, make_scroll(ScrollType.BLANK_PAPER))
     ev = read(w, scr, SeqRng())
@@ -109,13 +157,22 @@ def test_blank_paper_not_consumed():
 
 
 def test_no_scroll_rejected():
+    """C: getobj refuses with "You don't have anything to read."
+    (invent.c 1912-1914, the ``suggested == 0`` flat refusal) -- the
+    port words it "You don't have such a scroll."."""
     w = make_world()
     ev = read_scroll(w, "player", "nope", SeqRng())
     assert texts(ev) == ["You don't have such a scroll."]
 
 
 def test_floor_scroll_rejected():
-    """A scroll lying on the floor (not carried) is not readable."""
+    """A scroll lying on the floor (not carried) is not readable.
+
+    C's getobj only ever offers ``gi.invent`` entries, so a floor object
+    cannot be picked at all -- the same refusal as above, not "That is a
+    silly thing to read." (that is ``silly_thing_to`` for a carried
+    non-scroll, read.c 558-561).
+    """
     w = make_world()
     scr = make_scroll(ScrollType.BLANK_PAPER)
     scr.carrier = None
@@ -127,7 +184,13 @@ def test_floor_scroll_rejected():
 
 
 def test_untyped_scroll_rejected():
-    """A scroll item without an effect tag has nothing to read."""
+    """A scroll item with no effect tag has nothing to read.
+
+    A port-only state: in C every object has an ``otyp`` and
+    ``seffects``'s switch would answer for it (an unhandled one reaching
+    the ``impossible("What weird effect is this?")`` default,
+    2283-2284).  The port's own refusal is "You have nothing to read."
+    """
     w = make_world()
     scr = Item(id="scr_0", otype=ObjectType.SCROLL, name="scroll", carrier="player")
     add_scroll(w, scr)
@@ -146,6 +209,8 @@ def test_unported_scroll_is_a_stub():
 
 
 def test_read_line_precedes_the_effect():
+    """C: doread prints the read line (626-627) BEFORE seffects runs,
+    and the ``useup`` is in the caller afterwards (644-645)."""
     w = make_world()
     wear(w.hero, armor(O.CHAIN_MAIL))
     scr = add_scroll(w, make_scroll(ScrollType.ENCHANT_ARMOR))
@@ -169,23 +234,44 @@ def _weapon_world(spe=0, cursed=False):
 
 
 def test_enchant_weapon_no_weapon():
-    """C: chwepon -> strange_feeling + useup (no weapon to enchant)."""
+    """C: seffect_enchant_weapon with no ``uwep`` sets ``s = 1``
+    (1668-1672), and chwepon's "nothing to enchant" arm then builds
+    "Your hands twitch." for a non-negative amount (wield.c 944-948)
+    and calls ``strange_feeling``, which plines it and ``useup``s the
+    scroll (potion.c 1460-1476) -- that is why the port's caller also
+    sees the scroll leave the pack.
+    """
     w = make_world()
     scr = add_scroll(w, make_scroll(ScrollType.ENCHANT_WEAPON))
     ev = read(w, scr, SeqRng())
-    assert texts(ev) == ["As you read the scroll, it disappears.", "Your hands itch."]
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your hands twitch.",
+    ]
     assert scr not in w.hero.inventory
 
 
-def test_enchant_weapon_no_weapon_cursed_twitches():
+def test_enchant_weapon_no_weapon_cursed_itches():
+    """C: a CURSED scroll makes ``s = -1`` (1668), and chwepon's
+    ``(amount >= 0) ? "twitch" : "itch"`` (wield.c 945-946) therefore
+    says "Your hands itch." -- the verb follows the amount's SIGN, so a
+    cursed scroll never "twitches"."""
     w = make_world()
     scr = add_scroll(w, make_scroll(ScrollType.ENCHANT_WEAPON, cursed=True))
     ev = read(w, scr, SeqRng())
-    assert "Your hands twitch." in texts(ev)
+    assert "Your hands itch." in texts(ev)
+    assert not any("twitch" in t for t in texts(ev))
+    assert scr not in w.hero.inventory
 
 
 def test_enchant_weapon_uncursed():
-    """The flat +1: no dice at all (no C branch draws)."""
+    """The flat +1: no dice at all.
+
+    ``s = 1`` for an uncursed scroll (1672) and chwepon(1) draws
+    nothing: the soft-limit gate needs ``spe > 5`` (1004) and the
+    vibration gate needs ``spe > 5`` (1048).  C's line is "Your short
+    sword glows blue for a moment." (blue = hcolor(NH_BLUE)).
+    """
     w, sw = _weapon_world()
     scr = add_scroll(w, make_scroll(ScrollType.ENCHANT_WEAPON))
     ev = read(w, scr, SeqRng())
@@ -195,7 +281,9 @@ def test_enchant_weapon_uncursed():
 
 
 def test_enchant_weapon_blessed():
-    """C: rnd(3 - spe/3) for a blessed scroll (spe 0 -> rnd(3))."""
+    """C: ``rnd(3 - uwep->spe / 3)`` for a blessed scroll (1671); spe 0
+    gives rnd(3), and ``amount * amount == 1`` is false for 3, so the
+    glow lasts "a while" (1017)."""
     w, sw = _weapon_world()
     scr = add_scroll(w, make_scroll(ScrollType.ENCHANT_WEAPON, blessed=True))
     ev = read(w, scr, SeqRng(3))
@@ -205,7 +293,13 @@ def test_enchant_weapon_blessed():
 
 def test_enchant_weapon_cursed_disenchants():
     """C: s = -1 for a cursed scroll; chwepon does NOT curse the
-    weapon (unlike the armor scroll's BUC transfer)."""
+    weapon (unlike the armor scroll's BUC transfer) -- the only BUC arm
+    there is ``if (amount > 0) { if (uwep->cursed) uncurse(uwep); }``
+    (1028-1030).
+
+    The message is still the plain glow line, in black
+    (``hcolor((amount < 0) ? NH_BLACK : NH_BLUE)``, wield.c 925).
+    """
     w, sw = _weapon_world()
     scr = add_scroll(w, make_scroll(ScrollType.ENCHANT_WEAPON, cursed=True))
     ev = read(w, scr, SeqRng())
@@ -215,20 +309,29 @@ def test_enchant_weapon_cursed_disenchants():
 
 
 def test_enchant_weapon_high_spe_violently():
-    """C: spe >= 9 -> s = (rn2(spe) == 0), here 0 -> the violent
-    no-change glow; the soft-limit and vibration draws are audited
-    (no evaporate: rn2(3) == 0; no vibration: rn2(7) == 0)."""
+    """C: spe >= 9 -> s = (rn2(spe) == 0), "usually 0, maybe 1" (1670).
+
+    Here rn2(9) != 0, so s = 0 and chwepon(0) prints the VIOLENT no-change
+    glow (``amount == 0 ? "violently glow" : "glow"``, 1019).  The two
+    gates that follow are both draws, so the preset list is exactly three
+    long: the soft limit ``(spe > 5 && amount >= 0) && rn2(3)`` (1004)
+    must see rn2(3) == 0 to survive, and ``spe > 5 && (... || !rn2(7))``
+    (1048) must see rn2(7) != 0 to stay silent -- rn2(7) == 0 is what
+    PRINTS the vibration, so a 0 there would be the wrong "quiet" preset.
+    """
     w, sw = _weapon_world(spe=9)
     scr = add_scroll(w, make_scroll(ScrollType.ENCHANT_WEAPON))
-    ev = read(w, scr, SeqRng(1, 1, 1))
+    ev = read(w, scr, SeqRng(1, 0, 1))  # rn2(9)=1 -> s 0; rn2(3)=0 -> keep
     assert sw.spe == 9
     assert any("violently glows for a while." in t for t in texts(ev))
     assert not any("vibrate" in t for t in texts(ev))
 
 
 def test_enchant_weapon_evaporates_past_the_limit():
-    """C: chwepon's soft limit -- a +6 weapon enchanted again
-    (rn2(3) != 0, 2/3) evaporates; the wielded slot empties."""
+    """C: chwepon's soft limit -- ``(uwep->spe > 5 && amount >= 0) &&
+    rn2(3)`` (1004-1015) destroys the weapon 2 times out of 3 with
+    ``useupall``; a +6 weapon with an uncursed scroll is exactly that
+    case, and the wielded slot empties with it."""
     w, sw = _weapon_world(spe=6)
     scr = add_scroll(w, make_scroll(ScrollType.ENCHANT_WEAPON))
     ev = read(w, scr, SeqRng(2))  # rn2(3) != 0 -> evaporate
@@ -255,7 +358,9 @@ def _armor_world(otyp, spe=0, cursed=False, mask=W_ARM, blessed=False):
 
 
 def test_enchant_armor_no_armor():
-    """C: some_armor finds nothing -> strange_feeling + useup."""
+    """C: ``some_armor`` finds nothing -> ``strange_feeling(sobj, "Your
+    skin glows then fades.")`` (1128-1136), which plines it and consumes
+    the scroll."""
     w = make_world()
     scr = add_scroll(w, make_scroll(ScrollType.ENCHANT_ARMOR))
     ev = read(w, scr, SeqRng())
@@ -267,8 +372,14 @@ def test_enchant_armor_no_armor():
 
 
 def test_enchant_armor_chain_mail():
-    """Base power (4-0)/2 = 2, +1 nonmagical (chain mail is not
-    oc_magic) = rnd(3)."""
+    """Base power (4-0)/2 = 2, +1 nonmagical (chain mail's ARMOR row has
+    mgc 0, objects.h 577-579) = rnd(3).
+
+    some_armor draws nothing here: the chain mail is the suit, there is
+    no cloak and no shirt, and the helm/gloves/boots/shield arms are all
+    skipped because nothing of that kind is worn (do_wear.c 2640-2651).
+    The trailing vibration gate needs ``spe > 3``, and +2 is not.
+    """
     w, a = _armor_world(O.CHAIN_MAIL)
     scr = add_scroll(w, make_scroll(ScrollType.ENCHANT_ARMOR))
     ev = read(w, scr, SeqRng(2))
@@ -277,8 +388,13 @@ def test_enchant_armor_chain_mail():
 
 
 def test_enchant_armor_blessed():
-    """Base 2 + nonmagical 1 + blessed 1 = rnd(4); the armor gets
-    the scroll's blessing (C's BUC transfer)."""
+    """Base 2 + nonmagical 1 + blessed 1 = rnd(4); the armor then gets
+    the scroll's blessing (C's BUC transfer, 1265-1270: ``else if
+    (sblessed && !otmp->blessed) bless(otmp)``).
+
+    +4 is past the vibration threshold, so a second draw happens:
+    ``!rn2(7)`` (1287-1290) -- a nonzero preset keeps it quiet.
+    """
     w, a = _armor_world(O.CHAIN_MAIL)
     scr = add_scroll(w, make_scroll(ScrollType.ENCHANT_ARMOR, blessed=True))
     read(w, scr, SeqRng(4, 1))
@@ -288,8 +404,15 @@ def test_enchant_armor_blessed():
 
 
 def test_enchant_armor_cursed_disenchants_and_curses():
-    """C: the sign flips (s = rnd(3 + 1) for chain at spe 3, here 2
-    -> -2), and the cursed scroll curses the armor."""
+    """C: the sign is taken off first (``s = scursed ? -otmp->spe :
+    otmp->spe``, 1179), the base power is computed from that (4-(-3))/2 =
+    3, +1 nonmagical = rnd(4) here 2, and then the sign flips back
+    (1223-1224) so spe goes 3 -> 1.  ``if (scursed && !otmp->cursed)
+    curse(otmp)`` (1265-1266) is the armor scroll's BUC transfer.
+
+    +1 is not past the vibration threshold, so the rnd(4) is the only
+    draw.
+    """
     w, a = _armor_world(O.CHAIN_MAIL, spe=3)
     scr = add_scroll(w, make_scroll(ScrollType.ENCHANT_ARMOR, cursed=True))
     ev = read(w, scr, SeqRng(2))
@@ -299,8 +422,14 @@ def test_enchant_armor_cursed_disenchants_and_curses():
 
 
 def test_enchant_armor_elven_evaporates():
-    """C: elven armor past the limit (elven 5) with rn2(s) != 0
-    evaporates; the slot clears and the armor is consumed."""
+    """C: elven armor past the limit (``s > (special_armor ? 5 : 3)``)
+    evaporates unless ``rn2(s)`` comes up 0 (1180-1191, 1/s chance to
+    survive); a +7 elven mithril-coat with preset 2 therefore goes.  The
+    slot clears via ``remove_worn_item`` and ``useup``.
+
+    The message is "Your elven mithril-coat violently glows silver for a
+    while, then evaporates." (silver = hcolor(NH_SILVER)).
+    """
     w, a = _armor_world(ELVEN_SUIT, spe=7)
     scr = add_scroll(w, make_scroll(ScrollType.ENCHANT_ARMOR))
     ev = read(w, scr, SeqRng(2))
@@ -311,24 +440,59 @@ def test_enchant_armor_elven_evaporates():
     assert scr not in w.hero.inventory
 
 
-def test_enchant_armor_elven_high_spe_violently():
-    """C: elven mithril coat at spe 8: (4-8)/2 = -2 + elven 1 +
-    nonmagical 1 (C 5.0's row is not oc_magic) = 0 -> the rare
-    +1 draw (rn2(8) == 0, here no) -> the violent no-change glow,
-    and the elven trailing vibration clue (short-circuits the draw)."""
+def test_enchant_armor_elven_high_spe_violently_glows():
+    """C: elven mithril-coat at +8 -- the FIRST rn2(8) is the
+    evaporate gate (1180), so preset 0 is what keeps the armor alive;
+    then (4-8)/2 = -2, +1 elven (is_elven_armor, obj.h 299-302), +1
+    nonmagical (the row's mgc is 0) = 0, and the "rare +1" roll
+    ``if (otmp->spe > 0 && !rn2(otmp->spe))`` (1215) -- the SECOND
+    rn2(8), here nonzero -- leaves s = 0, the violent NO-CHANGE glow.
+
+    s == 0 picks "violently " and ``s * s > 1`` is false, so the line
+    ends "for a moment", not "for a while".  The trailing clue is the
+    elven one: ``(spe > 5) && (special_armor || !rn2(7))``
+    (1287-1290) -- special_armor short-circuits, so no third draw.
+    """
     w, a = _armor_world(ELVEN_SUIT, spe=8)
     scr = add_scroll(w, make_scroll(ScrollType.ENCHANT_ARMOR))
-    ev = read(w, scr, SeqRng(1, 1))
+    ev = read(w, scr, SeqRng(0, 1))  # rn2(8)=0 -> survive; rn2(8)=1 -> no +1
     assert a.spe == 8
-    assert any("violently glows for a while." in t for t in texts(ev))
+    assert any("violently glows for a moment." in t for t in texts(ev))
     assert any("suddenly vibrates unexpectedly." in t for t in texts(ev))
 
 
-def test_enchant_armor_prefers_helmet_by_roll():
-    """C: some_armor -- the suit is picked, then a worn helmet takes
-    over 3/4 of the time (here it does).  The elven leather helm is
-    both special and nonmagical (C 5.0: not oc_magic): (4-0)/2 = 2
-    + 1 + 1 = rnd(4)."""
+def test_enchant_armor_cloak_beats_the_suit():
+    """C: some_armor's base is the CLOAK, else the suit, else the shirt
+    (do_wear.c 2634-2638), so with a leather cloak over chain mail the
+    cloak is enchanted and the suit is never touched.
+
+    Nothing else is worn, so the helm/gloves/boots/shield arms draw
+    nothing; (4-0)/2 = 2 +1 nonmagical (leather cloak mgc 0,
+    objects.h 633-635) = rnd(3).
+    """
+    w = make_world()
+    cloak = armor(O.LEATHER_CLOAK, mask=W_ARMC, id="arm_0")
+    suit = armor(O.CHAIN_MAIL, mask=W_ARM, id="arm_1")
+    for it in (cloak, suit):
+        w.items[it.id] = it
+        wear(w.hero, it)
+    scr = add_scroll(w, make_scroll(ScrollType.ENCHANT_ARMOR))
+    ev = read(w, scr, SeqRng(2))
+    assert cloak.spe == 2
+    assert suit.spe == 0
+    assert "Your leather cloak glows for a while." in texts(ev)
+
+
+def test_enchant_armor_helm_takes_over_one_time_in_four():
+    """C: ``otmp = uarmh; if (otmp && (!otmph || !rn2(4))) otmph = otmp;``
+    (do_wear.c 2640-2642) -- the helm replaces the base ONE time in four
+    (``!rn2(4)`` is rn2(4) == 0), and the same 1-in-4 applies to the
+    gloves, the boots and the shield in that order.
+
+    Here the roll wins (preset 4 -> rn2(4) == 0), so the elven leather
+    helm is enchanted by the elven formula: (4-0)/2 = 2, +1 elven, +1
+    non-oc_magic (HELM's mgc argument is 0, objects.h 445-447) = rnd(4).
+    """
     w = make_world()
     chain = armor(O.CHAIN_MAIL, id="arm_0")
     helm = armor(ELVEN_HELM, mask=W_ARMH, id="arm_1")
@@ -336,9 +500,42 @@ def test_enchant_armor_prefers_helmet_by_roll():
         w.items[it.id] = it
         wear(w.hero, it)
     scr = add_scroll(w, make_scroll(ScrollType.ENCHANT_ARMOR))
-    ev = read(w, scr, SeqRng(3, 4))
+    ev = read(w, scr, SeqRng(4, 4))
     assert helm.spe == 4
     assert chain.spe == 0
+    assert any("elven leather helm glows for a while" in t for t in texts(ev))
+
+
+def test_enchant_armor_helm_loses_the_roll():
+    """The other three times in four: a nonzero rn2(4) keeps the suit.
+
+    Chain mail: (4-0)/2 = 2, +1 nonmagical = rnd(3); the helm keeps
+    spe 0.  (Together with the test above this pins the 1-in-4 gate in
+    both directions -- a port that read ``!rn2(4)`` as 3/4 would swap
+    the two outcomes.)
+    """
+    w = make_world()
+    chain = armor(O.CHAIN_MAIL, id="arm_0")
+    helm = armor(ELVEN_HELM, mask=W_ARMH, id="arm_1")
+    for it in (chain, helm):
+        w.items[it.id] = it
+        wear(w.hero, it)
+    scr = add_scroll(w, make_scroll(ScrollType.ENCHANT_ARMOR))
+    ev = read(w, scr, SeqRng(3, 2))
+    assert chain.spe == 2
+    assert helm.spe == 0
+    assert any("chain mail glows for a while" in t for t in texts(ev))
+
+
+def test_enchant_armor_lone_helm_needs_no_roll():
+    """C: with no base garment ``otmph`` is NULL, and
+    ``(!otmph || !rn2(4))`` short-circuits -- the helm is taken WITHOUT
+    a draw (do_wear.c 2641).  So the only draw is the enchant itself:
+    2 + 1 elven + 1 nonmagical = rnd(4)."""
+    w, a = _armor_world(ELVEN_HELM, mask=W_ARMH)
+    scr = add_scroll(w, make_scroll(ScrollType.ENCHANT_ARMOR))
+    ev = read(w, scr, SeqRng(2))
+    assert a.spe == 2
     assert any("elven leather helm glows for a while" in t for t in texts(ev))
 
 
@@ -348,8 +545,13 @@ def test_enchant_armor_prefers_helmet_by_roll():
 
 
 def test_remove_curse_ancurses_worn_gear():
-    """C: the wornmask condition -- the worn cursed cloak is
-    uncursed (silently, as C's uncurse() does)."""
+    """C: the wornmask condition -- the worn cursed cloak is uncursed
+    (silently: ``uncurse`` prints nothing, mkobj.c 1837-1852).
+
+    The feel line comes first and is unconditional (read.c 1500-1504);
+    the walk's gate is ``sblessed || wornmask || LOADSTONE || an in-use
+    LEASH`` (1550-1553) with W_BALL/W_ART/W_ARTI masked out.
+    """
     w, cloak = _armor_world(O.LEATHER_CLOAK, cursed=True, mask=W_ARMC)
     scr = add_scroll(w, make_scroll(ScrollType.REMOVE_CURSE))
     ev = read(w, scr, SeqRng())
@@ -363,7 +565,7 @@ def test_remove_curse_ancurses_worn_gear():
 
 def test_remove_curse_uncursed_ignores_carried_gear():
     """C-faithful detail: an uncursed scroll only touches WORN items
-    (a blessed one touches the whole pack)."""
+    (a blessed one reaches the whole pack, read.c 1550)."""
     w = make_world()
     ring = armor(O.RIN_PROTECTION, spe=1, cursed=True, mask=0)
     ring.otype = ObjectType.RING
@@ -376,6 +578,9 @@ def test_remove_curse_uncursed_ignores_carried_gear():
 
 
 def test_remove_curse_blessed_ancurses_carried_gear():
+    """C: ``sblessed || ...`` short-circuits the wornmask test, so a
+    blessed scroll uncurses everything non-coin in the pack (1518-1519
+    skips COIN_CLASS, 1522-1523 skips the scroll itself)."""
     w = make_world()
     ring = armor(O.RIN_PROTECTION, spe=1, cursed=True, mask=0)
     ring.otype = ObjectType.RING
@@ -388,8 +593,15 @@ def test_remove_curse_blessed_ancurses_carried_gear():
 
 
 def test_remove_curse_cursed_scroll_disintegrates():
-    """C: a cursed remove curse only disintegrates (the nodisappear
-    "you read the scroll" line, no uncurse at all)."""
+    """C: a cursed remove curse only disintegrates -- the whole uncurse
+    walk is in the ``else`` of ``if (scursed)`` (1506-1508), and
+    ``nodisappear`` is true for exactly this case (618-619), so the read
+    line is "You read the scroll." rather than "As you read the scroll,
+    it disappears.".
+
+    The feel line is printed BEFORE the disintegration line (1500 comes
+    before 1507), and the scroll is still ``useup``-ed by doread.
+    """
     w, cloak = _armor_world(O.LEATHER_CLOAK, cursed=True, mask=W_ARMC)
     scr = add_scroll(w, make_scroll(ScrollType.REMOVE_CURSE, cursed=True))
     ev = read(w, scr, SeqRng())
@@ -408,9 +620,16 @@ def test_remove_curse_cursed_scroll_disintegrates():
 
 
 def test_teleportation_moves_the_hero():
-    """The demo's single-level teleport: a random walkable floor tile
-    (rules.teleport_to_floor -- the same dungeon tile check the demo
-    trap / monster placement uses)."""
+    """An uncursed, unconfused scroll goes to ``scrolltele`` ->
+    ``safe_teleds(TELEDS_TELEPORT)`` (teleport.c 848-915, 716-770): a
+    random ``teleok`` square (goodpos for the hero's own species and no
+    trap), never the square he is standing on.
+
+    C's message is teleds' ``You("materialize in a different
+    location!")`` (545-547); the port's line says "teleported".  The
+    port picks the destination with one ``choice`` over the walkable
+    floor, so the preset is the coordinate pair.
+    """
     w = make_world()  # 12x8 all-floor, hero (6,4)
     scr = add_scroll(w, make_scroll(ScrollType.TELEPORTATION))
     ev = read(w, scr, SeqRng((3, 2)))
@@ -425,6 +644,9 @@ def test_teleportation_moves_the_hero():
 
 
 def test_step_wires_read_command():
+    """doread returns ECMD_TIME in every arm that got as far as reading
+    (647), so the command costs a turn; the scroll is gone from the
+    world registry once ``useup`` has run."""
     w = make_world()
     scr = add_scroll(w, make_scroll(ScrollType.TELEPORTATION))
     ev = step(w, ReadCommand(scr.id), SeqRng((3, 2)))

@@ -4,6 +4,40 @@ PLAN-ARMOR.md) and the donning / doffing half (Phase 2).
 The item builder uses the real core.objects table (fine identity), so
 the predicates and the ARM_BONUS math are checked against the C values
 (a_ac = the table's oc1 = 10 - the macro's ac argument).
+
+Ground truth: `src/do_wear.c` -- `dowear` 2432-2450, `canwearobj`
+2029-2206, `accessory_or_armor_on` 2208-2428, `already_wearing`
+2010-2020, `on_msg` 75-99, `off_msg` 67-72, `cursed` 1891-1917,
+`armor_or_accessory_off` 1771-1829, `dotakeoff` 1831-1855,
+`select_off` 2696-2821, `do_takeoff` 2823-2896, `armoroff` 1919-2008,
+`take_off` 2899-2987, `doddoremarm` 3020-3057, `find_ac` 2471-2525,
+`count_worn_stuff` 1732-1766, `inaccessible_equipment` 3338-3400;
+`src/worn.c` -- `setworn` 73-145, `setnotworn` 149-184, `which_armor`
+1005-1036, `find_mac` 716-736; `include/hack.h` `ARM_BONUS` 1543-1545
+and `AC_VALUE` 1555; `include/you.h` `AC_MAX` 99 (472); `include/prop.h`
+the `W_*` bits (101-122) and `include/obj.h` `is_suit`..`is_shield`
+280-298 against `enum obj_armor_types` (objclass.h 37-45).
+
+THREE PORT-WIDE RENDERINGS are pinned here instead of being "fixed"
+(fixing any one of them in this file alone would contradict the
+sibling suites):
+  * the port dons / doffs in ONE step with "You are now wearing the
+    <name>." / "You were wearing the <name>." where C runs an
+    `oc_delay` occupation -- `nomul(-oc_delay)` + "You finish your
+    dressing maneuver." (do_wear.c 2395-2399) on the way on and "You
+    finish taking off your <simple name>." (1923-1972, chain mail's
+    delay is 5) on the way off, printing the "were wearing" line only
+    in the no-delay arm (1973-2005);
+  * C names the piece through a naming helper -- `an(xname())` in
+    `on_msg` (96-97), `doname()` in `off_msg` (71), and
+    `cloak_simple_name` / `suit_simple_name` / `helm_simple_name` in
+    the refusals (objnam.c 5505-5562: "cloak", never "leather cloak";
+    "mail" for any name ending in " mail") -- so C says "a chain
+    mail", "a leather cloak", "your cloak and mail"; the port prints
+    the item's `name`;
+  * `You_cant()` is literally "You can't " (pline.c 403-411) and
+    `cursed()` writes a DOUBLE space ("You can't.  It is cursed.",
+    1912); the port renders both with "You cannot " and one space.
 """
 
 import itertools
@@ -162,6 +196,13 @@ def test_armor_slot_maps_armcat_to_mask():
 
 
 def test_arm_bonus():
+    """C: ``ARM_BONUS(obj)`` = ``a_ac + spe - min(greatest_erosion(obj),
+    a_ac)`` (hack.h 1543-1545); ``greatest_erosion`` is the MAX of
+    ``oeroded`` and ``oeroded2`` (obj.h 126), so rust and corrosion cost
+    the same AC and the penalty can never exceed ``a_ac``.
+
+    The rows (objects.h 422-427: ``a_ac = 10 - ac``): leather armor 2,
+    chain mail 5, plate mail 7 (objects.h 577-599)."""
     # a_ac (the table's oc1 = 10 - ac): leather 2 / chain 5 / plate 7
     assert arm_bonus(_item(ObjType.LEATHER_ARMOR)) == 2
     assert arm_bonus(_item(ObjType.CHAIN_MAIL)) == 5
@@ -177,7 +218,8 @@ def test_arm_bonus():
     it2 = _item(ObjType.CHAIN_MAIL)
     it2.oeroded = 9  # min(greatest_erosion, a_ac)
     assert arm_bonus(it2) == 0
-    # non-armor is 0
+    # a non-armor row keeps a_ac in the SAME union slot as the weapon
+    # hit bonus, which is 0 for a short sword (objects.h 114-119, 244-246)
     assert arm_bonus(_item(ObjType.SHORT_SWORD)) == 0
 
 
@@ -187,6 +229,12 @@ def test_arm_bonus():
 
 
 def test_ac_bonus_sums_the_seven_slots():
+    """C: ``find_ac`` subtracts one ``ARM_BONUS`` per worn slot -- in its
+    own order arm, cloak, helm, boots, shield, gloves, shirt (do_wear.c
+    2478-2491); the sum is order-independent, so the loop below is the
+    same number.  The a_ac of each row: chain mail 5, elven cloak 1,
+    helmet 1 (ac 9), small shield 1, leather gloves 1, low boots 1 and
+    the Hawaiian shirt 0 (objects.h 444-701)."""
     w = make_world()
     hero = w.hero
     slots = [
@@ -237,6 +285,15 @@ def test_ac_bonus_amulet_of_guarding():
 
 
 def test_uac_full_set_and_clamp():
+    """C: ``find_ac`` (do_wear.c 2471-2525) starts from the hero's FORM,
+    ``mons[u.umonnum].ac`` (2475), not from ``u.uac`` (which it writes),
+    subtracts ``u.ublessed`` only while ``HProtection & INTRINSIC``
+    (2500-2501) and ``u.uspellprot`` unconditionally (2502), then caps
+    ``abs(uac)`` at ``AC_MAX`` = 99 (2472, you.h 472).
+
+    The fixture's flat ``ac`` is the port's stand-in for that base (a
+    PM_HUMAN row is 10, so the two agree at 10); the clamp cases below
+    only exist because the port reads the flat field."""
     w = make_world(hero=make_hero(ac=10))
     hero = w.hero
     full = [
@@ -272,10 +329,15 @@ def test_find_mac_reads_the_row_and_the_worn_armour():
     not the instance field), minus the ARM_BONUS of what it wears and
     the amulet of guarding's fixed 2, clamped to +/-AC_MAX.
 
-    Nothing dresses a monster yet (``m_dowear`` is a stub), so a bare
-    monster answers its row today -- but the gear half is already the
-    real one, so the day monsters wear their kits (PLAN-ARMOR.md §5)
-    the to-hit follows without a second edit."""
+    C walks the monster's ``minvent`` and takes only the objects whose
+    ``owornmask`` intersects ``mon->misc_worn_check`` (721-724); rings
+    and eyewear are not used by monsters (738-740), so in C the only
+    extras are the armor slots plus the amulet of guarding.
+
+    Nothing dresses a monster yet (``m_dowear`` is a stub in the port),
+    so a bare monster answers its row today -- but the gear half is
+    already the real one, so the day monsters wear their kits
+    (PLAN-ARMOR.md §5) the to-hit follows without a second edit."""
     w = make_world()
     # the row, not the instance field: a flat `ac` on a monster with a
     # PerMonst type is the demo's melee shortcut, not its body AC
@@ -343,11 +405,17 @@ def test_setworn_which_armor_wearing_armor():
     assert which_armor(w, hero, W_ARM) is None
     assert not wearing_armor(hero)
 
-    # rings / amulets are accessories, not armor
+    # rings / amulets are accessories, not armor: `wearing_armor` is the
+    # 7 armor slots only (invent.c 2148-2153) while `is_worn` is
+    # W_ARMOR|W_ACCESSORY|W_SADDLE|W_WEAPONS (2155-2161 -- so C calls a
+    # wielded weapon "worn" too)
     ring = _add(w, hero, _item(ObjType.RIN_PROTECTION))
     amul = _add(w, hero, _item(ObjType.AMULET_OF_GUARDING))
     setworn(hero, ring, W_RINGL)
     setworn(hero, amul, W_AMUL)
+    # PORT MODEL: the hero branch of C's which_armor() answers only the 7
+    # armor slots and calls impossible() for anything else (worn.c
+    # 1008-1027); the port reuses the minvent scan of its monster branch
     assert which_armor(w, hero, W_RING) is ring
     assert which_armor(w, hero, W_AMUL) is amul
     assert not wearing_armor(hero)
@@ -360,8 +428,13 @@ def test_setworn_which_armor_wearing_armor():
 
 
 def test_worn_scan_reuses_for_monsters():
-    """The same scan works for a non-hero carrier (future monster
-    armour -- PLAN-ARMOR.md decision 1)."""
+    """PORT MODEL: the same scan works for a non-hero carrier (future
+    monster armour -- PLAN-ARMOR.md decision 1).
+
+    In C a monster has no ``uac`` at all: its AC is ``find_mac()``
+    (``mon->data->ac`` minus the worn ``ARM_BONUS``, worn.c 716-736) and
+    ``find_ac``/``u.uac`` belong to the hero.  The flat ``ac`` read here
+    is the demo monster's, which C simply does not have."""
     w = make_world()
     mon = Monster(id="m1", name="Orc", pos=(7, 4), hp=10, max_hp=10, ac=5)
     w.actors["m1"] = mon
@@ -377,6 +450,17 @@ def test_worn_scan_reuses_for_monsters():
 
 
 def test_can_wear_table():
+    """C: `canwearobj` (do_wear.c 2029-2206) plus the accessory half of
+    `accessory_or_armor_on` (2214-2353).  Per-category refusals, in C's
+    order: helmet 2070-2083 (`already_wearing(an(helm_simple_name(uarmh)))`),
+    shield 2084-2101, boots 2102-2137, gloves 2138-2156, shirt 2157-2170,
+    cloak 2171-2177, suit 2178-2188; the ring's "no more ring-fingers" is
+    2258-2262 and the amulet's is 2318-2322.
+
+    Two nouns are C's naming helpers, not the item's name: a worn HELMET
+    is reported through `helm_simple_name`, which says "helm" for
+    anything hard (objnam.c 5545-5562), and a worn suit is just "some
+    armor" (2185)."""
     w = make_world()
     hero = w.hero
     # bare hero: everything is fine
@@ -405,9 +489,12 @@ def test_can_wear_table():
     _add(w, hero, _item(ObjType.RIN_ADORNMENT, owornmask=W_RINGR))
     _add(w, hero, _item(ObjType.AMULET_OF_GUARDING, owornmask=W_AMUL))
 
+    # C tests uarmc BEFORE uarm for a suit (do_wear.c 2178-2188), so with
+    # a leather cloak on the answer is the "armor over a cloak" line and
+    # the "some armor" arm is unreachable (see the last block)
     assert (
         can_wear(w, hero, _item(ObjType.LEATHER_ARMOR))
-        == "You are already wearing some armor."
+        == "You cannot wear armor over a leather cloak."
     )
     assert (
         can_wear(w, hero, _item(ObjType.LEATHER_CLOAK))
@@ -441,11 +528,28 @@ def test_can_wear_table():
     )
     # non-wearable
     assert can_wear(w, hero, _item(ObjType.SHORT_SWORD)) == "You cannot wear that!"
-    # an item that is already worn itself
+    # an item that is already worn itself -- C's already_wearing(c_that_)
+    # ends with '!' (do_wear.c 2010-2014); the port always uses '.'
     assert can_wear(w, hero, cloak) == "You are already wearing that."
+
+    # the suit-vs-suit arm (do_wear.c 2183-2185) needs a free cloak slot
+    w2 = make_world()
+    _add(w2, w2.hero, _item(ObjType.CHAIN_MAIL, owornmask=W_ARM))
+    assert (
+        can_wear(w2, w2.hero, _item(ObjType.LEATHER_ARMOR))
+        == "You are already wearing some armor."
+    )
 
 
 def test_can_wear_layering():
+    """C: canwearobj's suit branch says ``You("cannot wear armor over a
+    %s.", cloak_simple_name(uarmc))`` (2181) and the shirt branch
+    ``You_cant("wear that over your %s.", (uarm && !uarmc) ? c_armor :
+    cloak_simple_name(uarmc))`` (2164-2166) -- note ``c_armor`` is the
+    bare word "armor" and ``cloak_simple_name`` answers "cloak" for a
+    leather cloak (objnam.c 5526-5543), so C's two lines read "...over a
+    cloak." / "...over your armor." / "...over your cloak."; the port
+    prints the item's name instead (a naming helper, not a rule)."""
     w = make_world()
     hero = w.hero
     # a suit over a cloak
@@ -489,6 +593,14 @@ def test_can_wear_shield_vs_two_handed_weapon():
 
 
 def test_dowear_suit():
+    """PORT MODEL, one step and one line: C's `accessory_or_armor_on`
+    wears the suit immediately but then runs `nomul(-oc_delay)` -- 5 turns
+    for chain mail (objects.h 577-579) -- so the player sees "You finish
+    your dressing maneuver." (do_wear.c 2395-2399) instead of the
+    `on_msg` line, which is `You("are now wearing %s", an(xname(obj)))`
+    ("a chain mail", 96-97) and only fires for zero-delay armor.
+
+    The AC is C's: 10 - ARM_BONUS(chain mail) = 5 (find_ac 2478-2479)."""
     w = make_world(hero=make_hero(ac=10))
     hero = w.hero
     mail = _add(w, hero, _item(ObjType.CHAIN_MAIL))
@@ -519,6 +631,21 @@ def test_dowear_rejects_without_mutating():
 
 
 def test_dowear_rings_fill_left_then_right():
+    """PORT MODEL, the choice of hand: C only picks a hand for you when
+    one is already full -- `if (uleft) mask = RIGHT_RING; else if (uright)
+    mask = LEFT_RING; else` ask "Which ring-finger, Right or Left?"
+    (do_wear.c 2264-2288).  Left-first is the port's answer to that
+    prompt.
+
+    The AC is C's: `find_ac` subtracts `uleft->spe` and `uright->spe`
+    separately for RIN_PROTECTION (2492-2495), so two +1 rings give
+    10 - 1 - 1 = 8.  The printed name is the fixture's own (the port's
+    `(+1)` spelling); C prefixes the enchantment, "+1 ring of
+    protection", and appends the worn-hand suffix " (on left hand)"
+    (objnam.c 1496-1504).
+
+    The full-hand refusal is C's verbatim: `There("are no more %s%s to
+    fill.", "ring-", "fingers")` (2258-2262)."""
     w = make_world(hero=make_hero(ac=10))
     hero = w.hero
     r1 = _add(
@@ -555,6 +682,15 @@ def test_dowear_amulet():
 
 
 def test_dotakeoff_suit():
+    """PORT MODEL, one step and one line: chain mail's `oc_delay` is 5, so
+    C's `armoroff` takes the delayed arm -- `nomul(-oc_delay)` and "You
+    finish taking off your mail." (`suit_simple_name`, do_wear.c
+    1923-1972) -- and never reaches `off_msg`'s "You were wearing %s."
+    (67-72, 1973-2005), which is the zero-delay line and says "a chain
+    mail" (`doname`).
+
+    The AC is C's: nothing is worn any more, so `find_ac` is the bare
+    10."""
     w = make_world(hero=make_hero(ac=10))
     hero = w.hero
     mail = _add(w, hero, _item(ObjType.CHAIN_MAIL, owornmask=W_ARM))
@@ -566,6 +702,12 @@ def test_dotakeoff_suit():
 
 
 def test_dotakeoff_layering():
+    """C: `armor_or_accessory_off` refuses a suit while a cloak is on and a
+    shirt while a cloak or a suit is on (do_wear.c 1777-1798), building
+    the list from `cloak_simple_name(uarmc)` and `suit_simple_name(uarm)`
+    -- so C's line is "...taking off your cloak first." / "...your cloak
+    and mail first." ("mail" for any name ending in " mail", objnam.c
+    5505-5523).  The port print the item names; same rule, other noun."""
     w = make_world(hero=make_hero(ac=10))
     hero = w.hero
     mail = _add(w, hero, _item(ObjType.CHAIN_MAIL, owornmask=W_ARM))
@@ -602,6 +744,12 @@ def test_dotakeoff_layering():
 
 
 def test_dotakeoff_cursed_armor_refuses():
+    """C: `select_off`'s basic curse check calls `cursed(otmp)` (do_wear.c
+    2780-2786 -> 1891-1917), which reports `You("can't.  %s cursed.",
+    ...)` -- note the DOUBLE space, and "They are cursed." for boots,
+    gloves, lenses and stacks (1901-1912) -- and leaves the takeoff mask
+    empty, so `armor_or_accessory_off` answers ECMD_OK without a turn
+    (1800-1803).  The port renders it with one space."""
     w = make_world()
     hero = w.hero
     cloak = _add(w, hero, _item(ObjType.LEATHER_CLOAK, owornmask=W_ARMC, cursed=True))
@@ -630,8 +778,16 @@ def test_dotakeoff_not_worn_or_not_carried():
 
 
 def test_takeoff_order_is_c_s_order_minus_the_blindfold():
-    """C: do_wear.c 17-21 -- the cloak before the suit, the suit
-    before the shirt, so the layering refusals never fire in the loop."""
+    """C: `takeoff_order[]` (do_wear.c 17-21) is WORN_BLINDF, W_WEP,
+    WORN_SHIELD, WORN_GLOVES, LEFT_RING, RIGHT_RING, WORN_CLOAK,
+    WORN_HELMET, WORN_AMUL, WORN_ARMOR, WORN_SHIRT, WORN_BOOTS,
+    W_SWAPWEP, W_QUIVER, 0 -- and WORN_BLINDF is `W_TOOL` (prop.h 159),
+    the one bit the port's tuple drops because `ublindf` is not modelled.
+
+    The order is NOT the W_* bit order: it is the disrobing order, outer
+    layer first (cloak, then suit, then shirt) so a four-item 'A' can
+    proceed without ever covering a piece it has not removed yet; `take_off`
+    picks the first set bit of this array each turn (2917-2921)."""
     assert TAKEOFF_ORDER == (
         W_WEP,
         W_ARMS,
@@ -652,6 +808,13 @@ def test_takeoff_order_is_c_s_order_minus_the_blindfold():
 
 
 def test_count_worn_stuff_counts_the_occupied_slots():
+    """PORT MODEL: C's `count_worn_stuff` (do_wear.c 1732-1766) is a void
+    function that fills two counters -- `Narmorpieces` = helmet, shield,
+    gloves, boots plus ONE of cloak/suit/shirt (the outermost, 1747-1754)
+    and `Naccessories` = left ring, right ring, amulet, blindfold -- and
+    it never counts `uwep` / `uswapwep` / `uquiver`.  The port's single
+    "occupied slot" total, which includes the wielded sword, is its own
+    shape (the same name does not carry the same contract)."""
     w = make_world()
     hero = w.hero
     assert count_worn_stuff(hero) == 0
@@ -663,16 +826,33 @@ def test_count_worn_stuff_counts_the_occupied_slots():
 
 
 def test_inaccessible_equipment_is_always_false():
-    """PLAN-DROP.md phase F item 2: the swallow machinery is not
-    ported, so the named predicate answers False instead of raising
-    (the 'A' command never hits a NotImplementedError)."""
+    """PORT STUB: C's `inaccessible_equipment(obj, verb,
+    only_if_known_cursed)` (do_wear.c 3338-3400) is the COVERING check
+    used by dip / grease / `takeoff_ok` -- a suit under a cloak, a shirt
+    under a suit and/or cloak, a ring under gloves, each gated by
+    `BLOCKSACCESS` (always, unless `only_if_known_cursed`) and each
+    printing "You need to take off your X to Y your Z."  It has nothing
+    to do with swallowing; the port has no covering check yet, so its
+    hero-only stand-in answers False (PLAN-DROP.md phase F item 2 keeps
+    the 'A' command from raising)."""
     w = make_world()
     assert inaccessible_equipment(w.hero) is False
 
 
 def test_doddoremarm_takes_off_four_in_one_turn():
-    """PLAN-DROP.md phase F test 1: wear four pieces, 'A' takes off
-    four, one turn."""
+    """PORT MODEL, one turn: C's 'A' (`doddoremarm`, do_wear.c 3020-3057)
+    charges NO turn for the command itself -- it returns ECMD_OK with the
+    comment "the time ... is already completely accounted for in
+    take_off()" (3052-3056) -- because `take_off` is a multi-turn
+    occupation that unwears ONE item per pass (2906-2921) and adds
+    `objects[otyp].oc_delay` for each (2975-2976: chain mail 5, low boots
+    2, helmet 1, leather cloak 0) plus the cloak-swap kludge when a suit
+    comes off under a cloak (2941-2942).  Four pieces are therefore many
+    turns in C, and the loop ends with "You finish disrobing." (2927).
+
+    Each `off_msg` line is C's (`take_off` calls it after every item,
+    2911-2912), with C's article "a" instead of the port's "the" (67-72).
+    """
     w = make_world(hero=make_hero(ac=10))
     hero = w.hero
     mail = _add(w, hero, _item(ObjType.CHAIN_MAIL, owornmask=W_ARM))
@@ -681,24 +861,39 @@ def test_doddoremarm_takes_off_four_in_one_turn():
     boots = _add(w, hero, _item(ObjType.LOW_BOOTS, owornmask=W_ARMF))
     turn0 = w.turn
     ev = step(w, TakeOffAllCommand(), SeqRng())
-    assert w.turn == turn0 + 1  # one turn for the whole loop
+    # PORT MODEL: C charges the oc_delay occupation, not this one command
+    assert w.turn == turn0 + 1
     for it in (mail, cloak, helm, boots):
         assert it.owornmask == 0, it.name
     assert uac(w, hero) == 10
-    # the C off lines, in TAKEOFF_ORDER (gloves -> ... -> boots)
+    # C's off_msg lines (`take_off` calls it after every item, 2911-2912)
     texts = [e.text for e in ev if hasattr(e, "text")]
     assert "You were wearing the leather cloak." in texts
     assert "You were wearing the helmet." in texts
     assert "You were wearing the chain mail." in texts
     assert "You were wearing the low boots." in texts
+    # ...and in takeoff_order: cloak, helmet, armor, boots (do_wear.c 17-21)
+    assert (
+        texts.index("You were wearing the leather cloak.")
+        < texts.index("You were wearing the helmet.")
+        < texts.index("You were wearing the chain mail.")
+        < texts.index("You were wearing the low boots.")
+    )
     assert count_worn_stuff(hero) == 0
 
 
 def test_doddoremarm_a_cursed_item_reports_and_the_loop_continues():
     """PLAN-DROP.md phase F test 4 + the §6 trap: a cursed cloak stops
     at that item WITH its refusal line, and the rest still comes off
-    (C's doddoremarm order does not abort -- an early return leaves
-    the boots on with no message)."""
+    (nothing aborts -- an early return would leave the boots on with no
+    message).
+
+    C reaches that outcome at SELECTION time: `menu_remarm` lists every
+    is_worn item and runs `select_off` on each pick (do_wear.c
+    3126-3133), so the cursed cloak is refused by `cursed()` with "You
+    can't.  It is cursed." (2780-2786, 1891-1917) and never joins the
+    takeoff mask, while the other picks do.
+    """
     w = make_world()
     hero = w.hero
     cloak = _add(w, hero, _item(ObjType.LEATHER_CLOAK, owornmask=W_ARMC, cursed=True))
@@ -709,9 +904,12 @@ def test_doddoremarm_a_cursed_item_reports_and_the_loop_continues():
     assert "You can't. It is cursed." in texts  # the cloak's report
     assert cloak.owornmask == W_ARMC  # the cursed item stays on
     assert helm.owornmask == 0 and boots.owornmask == 0  # the rest came off
-    # a suit UNDER the cursed cloak is layered: C's select_off refuses
-    # it ("cannot remove your cloak to take off the suit"), so it stays
-    # too -- with the layering line, not a silent skip
+    # a suit UNDER the cursed cloak stays too, and C does report it --
+    # but with select_off's own line, not armor_or_accessory_off's
+    # layering line (that one belongs to the 'T' command alone):
+    # `You("cannot %s to take off %s.", "remove your cloak", the(xname))
+    # -> "You cannot remove your cloak to take off the chain mail."
+    # (do_wear.c 2758-2777; the layering wording is 1777-1798)
     w2 = make_world()
     mail = _add(w2, w2.hero, _item(ObjType.CHAIN_MAIL, owornmask=W_ARM))
     cloak2 = _add(
@@ -723,15 +921,23 @@ def test_doddoremarm_a_cursed_item_reports_and_the_loop_continues():
     assert mail.owornmask == W_ARM  # still under the cursed cloak
     assert cloak2.owornmask == W_ARMC
     assert boots2.owornmask == 0  # the unlayered rest came off
+    # the port's rendering of select_off's refusal above
     assert (
         "You can't take that off without taking off your leather cloak first." in texts
     )
 
 
 def test_doddoremarm_the_weapon_slots_take_c_s_branches():
-    """C: the do_takeoff weapon branches (2831-2846) -- the unwield
-    line, the alternate-weapon line, the quiver line; a Cursed
-    primary stays on SILENTLY."""
+    """C: the do_takeoff weapon branches (do_wear.c 2831-2846) -- the
+    unwield line (`You("are %s.", empty_handed())`, "You are bare
+    handed." for a gloveless humanoid, wield.c 158-166), the
+    alternate-weapon line and the quiver line.
+
+    A cursed primary stays on, but NOT silently: `select_off` runs the
+    same `cursed()` check as for armor, so the hero is told "You can't.
+    It is cursed." (2780-2786 -> 1891-1917, where a wielded weapon is
+    tested with `welded()`), and `do_takeoff`'s own `if (!cursed(uwep))`
+    (2832) is only the belt-and-braces re-check."""
     w = make_world()
     hero = w.hero
     sword = _add(w, hero, _item(ObjType.SHORT_SWORD, owornmask=W_WEP))
@@ -743,7 +949,8 @@ def test_doddoremarm_the_weapon_slots_take_c_s_branches():
     assert "You no longer have a second weapon readied." in texts
     assert "You no longer have ammunition readied." in texts
     assert sword.owornmask == 0 and dagger.owornmask == 0 and arrows.owornmask == 0
-    # the cursed primary: silent refusal (C reports nothing there)
+    # the cursed primary: no unwield and no "bare handed" line (C's
+    # refusal message is the select_off one above)
     w2 = make_world()
     cursed = _add(w2, w2.hero, _item(ObjType.SHORT_SWORD, cursed=True, owornmask=W_WEP))
     boots2 = _add(w2, w2.hero, _item(ObjType.LOW_BOOTS, owornmask=W_ARMF))
@@ -763,8 +970,18 @@ def test_doddoremarm_wearing_nothing():
 
 
 def test_doddoremarm_ends_twoweap_combat():
-    """The twoweap half of C's do_takeoff: taking off the alternate
-    (or the primary) ends two-weapon combat with C's line."""
+    """The twoweap half of C's do_takeoff (do_wear.c 2827-2843):
+    `setuwep()` clears `u.twoweap` through `setworn` (worn.c 90-91) and
+    the branch reports either "You are no longer wielding either
+    weapon." or (with the alternate) "You ... no longer wielding two
+    weapons at once.", both keyed off `was_twoweap`.
+
+    PORT MODEL, the second line: C's `was_twoweap` is a LOCAL of
+    `do_takeoff` (2827), and `take_off` handles one item per pass
+    (2906-2921), so by the W_SWAPWEP pass `u.twoweap` is already FALSE
+    and C says "You no longer have a second weapon readied." (2841-2843).
+    The port takes `was_twoweap` once for the whole 'A' loop, which is
+    why both of the two-weapon lines appear."""
     w = make_world()
     hero = w.hero
     _add(w, hero, _item(ObjType.SHORT_SWORD, owornmask=W_WEP))
