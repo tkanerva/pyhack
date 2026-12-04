@@ -235,16 +235,12 @@ def test_obj_shuffle_ranges():
         state.bases[ObjClass.VENOM + 1] - 1,
     )
     # SCROLL is "everything up to the first non-magic or unique row"
-    # (294-303).  In C that first non-magic scroll is SCR_MAIL
-    # (objects.h 1263, inside #ifdef MAIL_STRUCTURES), so the range ends
-    # with the last of the 20 extra labels, SC20.  The port's table has
-    # no mail row -- tests/test_objects.py pins SCR_BLANK_PAPER == 364,
-    # the index C gives the mail scroll -- so blank paper is its first
-    # non-magic scroll and the range is the same 21 real scrolls + 20
-    # extra labels = 42 rows either way.
+    # (294-303).  SCR_MAIL is that row (objects.h 1262-1265, inside
+    # #ifdef MAIL_STRUCTURES, which global.h 438 defines unconditionally),
+    # so the range ends with the last of the 20 extra labels, SC20.
     assert obj_shuffle_range(state, O.SCR_IDENTIFY) == (
         state.bases[ObjClass.SCROLL],
-        O.SCR_BLANK_PAPER.value - 1,
+        O.SCR_MAIL.value - 1,
     )
     # SPBOOK likewise stops at the first non-magic book, blank paper
     # (objects.h 1425); the novel and the Book of the Dead come after it

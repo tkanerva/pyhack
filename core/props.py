@@ -20,6 +20,20 @@ cached -- the uac() style of core.worn, PLAN-ARMOR.md decision 2):
   (core.worn).  Donning / doffing needs no property bookkeeping: the
   worn mask changes and the next query agrees.
 
+The derivation follows C's setworn (worn.c 93-128) exactly:
+
+- the extrinsic block is skipped for the ``W_SWAPWEP`` and ``W_QUIVER``
+  slots -- a wielded or quivered item grants nothing, whatever its row;
+- the ``W_WEP`` slot grants only when the wielded object is a weapon or
+  a weapon-tool (``obj->oclass == WEAPON_CLASS || is_weptool(obj)``) --
+  so a potion in the hand conveys nothing;
+- every other slot (suit, cloak, helmet, shield, gloves, boots, shirt,
+  both ring slots, amulet, eyewear) grants unconditionally;
+- the one row that conveys a pair: a worn alchemy smock confers
+  poison *and* acid resistance (the altprop rule, worn.c 566-575; the
+  apron check in mondata.c's Resists_Elem fallback, 188-193), even
+  though its ``oc_oprop`` can only say POISON_RES.
+
 Included (implemented and tested, tests/test_props.py):
 
 - ``has_property(world, mon, prop)`` -- C hasprop(): the prop is in
@@ -50,14 +64,28 @@ Simplifications (documented, not bugs):
 - a worn item with no fine identity (Item.otyp == 0, the coarse-only
   demo items) conveys no prop -- the oprop comes from the OBJECTS
   row, which needs the fine identity (the test_worn.py _item()
-  pattern).
+  pattern);
+- C records the worn slot bit in u.uprops[p].extrinsic (``wp->w_mask``)
+  so two rings of one property coexist; the port asks the same
+  question per item, which is equivalent for a single-slot item and
+  all the queries that want only "does this prop hold".
 """
 
 from __future__ import annotations
 
 from typing import Set
 
-from .objects import OBJECTS, Prop
+from .objects import (
+    OBJECTS,
+    ObjClass,
+    ObjType,
+    Prop,
+    W_ARMC,
+    W_QUIVER,
+    W_SWAPWEP,
+    W_WEP,
+)
+from .weapon import is_weptool
 from .types import Monster, World
 
 
@@ -69,16 +97,39 @@ def worn_properties(mon: Monster) -> Set[Prop]:
     the which_armor() mechanism (core.worn): armor, accessories and
     the wielded weapon alike.  An item with a fine identity
     (Item.otyp) contributes its OBJECTS row oprop (0 = conveys
-    nothing).  One carrier, one mechanism -- hero and future
-    monsters alike (PLAN-ARMOR.md decision 1).
+    nothing) -- but only through the slots C gives for it: the
+    ``W_WEP`` slot needs a weapon or weapon-tool, and the
+    ``W_SWAPWEP`` / ``W_QUIVER`` slots never give anything.
     """
     props: Set[Prop] = set()
     for it in mon.inventory:
         if not it.owornmask or not it.otyp:
             continue
+        mask = it.owornmask
+        # C (worn.c 93-128): a slot mask with only W_SWAPWEP / W_QUIVER
+        # bits is skipped whole -- the item is only in a never-granting
+        # slot.
+        mask &= ~(W_SWAPWEP | W_QUIVER)
+        if not mask:
+            continue
+        if mask & W_WEP and not (
+            int(it.oclass) == int(ObjClass.WEAPON) or is_weptool(it)
+        ):
+            # C: "Prevent getting/blocking intrinsics from wielding
+            # potions" -- a wielded non-weapon conveys nothing (the
+            # weapon-tool exception is is_weptool's job).
+            mask &= ~W_WEP
+            if not mask:
+                continue
         p = OBJECTS[it.otyp].oprop
         if p:
             props.add(Prop(p))
+        # the alchemy smock: a worn apron confers poison AND acid
+        # resistance (worn.c's altprop 566-575 / mondata.c's apron
+        # check 188-193) even though oc_oprop can only say POISON_RES
+        if it.otyp == int(ObjType.ALCHEMY_SMOCK) and it.owornmask & W_ARMC:
+            props.add(Prop.POISON_RES)
+            props.add(Prop.ACID_RES)
     return props
 
 

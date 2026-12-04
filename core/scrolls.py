@@ -14,7 +14,7 @@ their C provenance:
                       (EF_PAY) reprice of a billed item (4c)
 - SCR_ENCHANT_ARMOR   seffect_enchant_armor (src/read.c) + some_armor
                       (src/do_wear.c): the cloak/suit/shirt ->
-                      helmet/gloves/boots/shield 3/4-swap pick, the
+                      helmet/gloves/boots/shield 1/4-swap pick, the
                       elven vibration/evaporate warning, the (4-s)/2
                       base power + elven/nonmagical/blessed bonuses,
                       the BUC transfer, the cap, and the alter_cost
@@ -63,10 +63,13 @@ Simplifications (documented, not bugs):
 - the `some_armor` / `chwepon` monster-facing C generality is kept
   (functions over `Monster`), so the mon.c port reuses them
 
-Draw-order discipline: every rng draw is an inline randint (C rn2 /
-rnd sites, commented), so SeqRng tests audit the C branches one for
-one.  No draw happens for a scroll that produces no effect branch
-(plain +1 enchants, remove curse, blank paper).
+Draw-order discipline: every rng draw is an inline `_rn2()` / the
+`rules.roll` rnd() site, in C order, so SeqRng tests audit the C
+branches one for one.  No draw happens for a scroll that produces no
+effect branch (plain +1 enchants, remove curse, blank paper).
+`_rn2()` is the C rn2() — the demo (random.Random) has no rn2, so the
+helper falls back to a 0-based `randint`; generated levels and SeqRng call
+rn2 directly.
 """
 
 from __future__ import annotations
@@ -95,6 +98,15 @@ from . import worn
 
 # C: objclass.h -- the enchantment clamp
 SPE_LIM = 99
+
+
+def _rn2(rng, n: int) -> int:
+    """C rn2(n): a roll in 0..n-1.
+
+    SeqRng / Rng provide rn2 directly; the demo's random.Random does
+    not, so the fallback is the 0-based duck-typed randint the port
+    already uses everywhere (core.hunger / core.worn / core.mkobj)."""
+    return rng.rn2(n) if hasattr(rng, "rn2") else rng.randint(0, n - 1)
 
 
 def _find_scroll(world: World, monster_id: str, item_id: str) -> Optional[Item]:
@@ -131,8 +143,8 @@ def _is_elven(item: Item) -> bool:
 def some_armor(world: World, mon: Monster, rng) -> Optional[Item]:
     """C: some_armor (src/do_wear.c) -- the armor an enchant-armor
     scroll targets: the cloak, else the suit, else the shirt; a worn
-    helmet, gloves, boots or shield then takes over 3/4 of the time,
-    in that order (each C `!rn2(4)` is a 3/4 draw).  None when the
+    helmet, gloves, boots or shield then takes over 1/4 of the time,
+    in that order (each C `!rn2(4)` is a 1/4 draw).  None when the
     actor wears no armor at all.
 
     Draw note: a slot only draws when an earlier slot was already
@@ -146,8 +158,8 @@ def some_armor(world: World, mon: Monster, rng) -> Optional[Item]:
     )
     for mask in (W_ARMH, W_ARMG, W_ARMF, W_ARMS):
         otmp = worn.which_armor(world, mon, mask)
-        if otmp and (otmph is None or rng.randint(1, 4) > 1):
-            # C: !rn2(4) -- 3/4 chance the new slot takes over
+        if otmp and (otmph is None or _rn2(rng, 4) == 0):
+            # C: !rn2(4) -- 1/4 chance the new slot takes over
             otmph = otmp
     return otmph
 
@@ -189,16 +201,17 @@ def _seffect_enchant_weapon(
     weapon = wielded_of(world, mon.id)
     if weapon is None:
         # C: chwepon -> strange_feeling("Your hands twitch." /
-        # "itch.") + useup
+        # "itch.") + useup -- the verb follows s's sign: a non-cursed
+        # scroll gives amount 1 (twitch), a cursed one -1 (itch)
         return [
-            MessageEvent("Your hands twitch." if scroll.cursed else "Your hands itch.")
+            MessageEvent("Your hands itch." if scroll.cursed else "Your hands twitch.")
         ]
 
     if scroll.cursed:
         s = -1
     elif weapon.spe >= 9:
         # C: (rn2(uwep->spe) == 0) -- usually 0, maybe 1
-        s = 1 if rng.randint(1, weapon.spe) > 1 else 0
+        s = 1 if _rn2(rng, weapon.spe) == 0 else 0
     elif scroll.blessed:
         # C: rnd(3 - uwep->spe / 3); int() truncates toward zero, as
         # C's integer division does
@@ -216,9 +229,9 @@ def _chwepon(world: World, mon: Monster, weapon: Item, s: int, rng) -> List[Even
     branch is handled by the caller, as in C's structure)."""
     # C: the soft limit -- a weapon pushed past +5 (or under -5) by
     # the sign of the enchantment evaporates, 2/3 of the time
-    if ((weapon.spe > 5 and s >= 0) or (weapon.spe < -5 and s < 0)) and rng.randint(
-        1, 3
-    ) > 1:
+    if ((weapon.spe > 5 and s >= 0) or (weapon.spe < -5 and s < 0)) and _rn2(
+        rng, 3
+    ) != 0:
         # C: rn2(3) != 0 -> useupall(uwep)
         name = _yname(mon, weapon)
         _destroy_wielded(world, mon, weapon)
@@ -244,7 +257,7 @@ def _chwepon(world: World, mon: Monster, weapon: Item, s: int, rng) -> List[Even
 
     # C: the elven / high-spe vibration clue (elven short-circuits the
     # draw, as C's is_elven_weapon test does)
-    if weapon.spe > 5 and (_is_elven(weapon) or rng.randint(1, 7) > 1):
+    if weapon.spe > 5 and (_is_elven(weapon) or _rn2(rng, 7) == 0):
         # C: !rn2(7) -- 1/7 for the non-elven case
         events.append(MessageEvent(f"{name} suddenly vibrates " f"unexpectedly."))
     return events
@@ -268,7 +281,7 @@ def _seffect_enchant_armor(
     # (elven 5, else 3) -- checked against the raw spe, signed by the
     # scroll, and it evaporates when the roll says so (C: rn2(s) != 0)
     s = -armor.spe if scursed else armor.spe
-    if s > (5 if elven else 3) and rng.randint(1, s) > 1:
+    if s > (5 if elven else 3) and _rn2(rng, s) != 0:
         name = _yname(mon, armor)
         worn.setnotworn(mon, armor)  # C: remove_worn_item
         useup(world, mon.id, armor)  # C: useup(otmp)
@@ -289,7 +302,7 @@ def _seffect_enchant_armor(
         s += 1
     if s <= 0:
         s = 0
-        if armor.spe > 0 and rng.randint(1, armor.spe) > 1:
+        if armor.spe > 0 and _rn2(rng, armor.spe) == 0:
             # C: !rn2(otmp->spe) -- the rare +1 (draw only when spe > 0)
             s = 1
     else:
@@ -300,7 +313,7 @@ def _seffect_enchant_armor(
         s = -s
 
     # C: the glow line, then the BUC transfer, then spe += s
-    xtime = "moment" if s * s == 1 else "while"
+    xtime = "moment" if s * s <= 1 else "while"
     verb = "violently glows" if s == 0 else "glows"
     name = _yname(mon, armor)
     events: List[Event] = [MessageEvent(f"{name} {verb} for a {xtime}.")]
@@ -320,7 +333,7 @@ def _seffect_enchant_armor(
 
     # C: the trailing "suddenly vibrate unexpectedly." clue (elven
     # short-circuits the draw, as C does)
-    if armor.spe > (5 if elven else 3) and (elven or rng.randint(1, 7) > 1):
+    if armor.spe > (5 if elven else 3) and (elven or _rn2(rng, 7) == 0):
         events.append(MessageEvent(f"{name} suddenly vibrates " f"unexpectedly."))
     return events
 

@@ -62,7 +62,7 @@ from .traps import check_traps
 from .types import DamageType, Monster, Pos, RoomType, World, is_door
 from .vision import m_can_see_u, vision_recalc
 from .wield import dotwoweapon, dowield, doquiver_core, doswapweapon
-from .worn import doddoremarm, dotakeoff, dowear
+from .worn import can_wear, doddoremarm, dotakeoff, dowear
 from .zap import use_wand
 
 
@@ -78,6 +78,20 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
         # any front-end, and so a test can assert it (PLAN-INVENT.md §6:
         # a plain `i` must not tick the world).
         return []
+
+    # C: a wear refusal is ECMD_OK -- canwearobj answers 0 and the command
+    # returns before anything moves (do_wear.c 2225-2226): no per-turn
+    # upkeep, no monster turn, no clock.  The check up front (the same
+    # can_wear() dowear gates on) so a refused wear leaves the world
+    # exactly as it was but for the message.
+    if isinstance(cmd, WearCommand):
+        mon = world.hero
+        refused = None
+        item = world.items.get(cmd.item_id)
+        if item is not None and item.carrier == mon.id:
+            refused = can_wear(world, mon, item)
+        if refused is not None:
+            return [MessageEvent(refused)]
 
     hero = world.hero
     # the unconsciousness gate (C: gm.multi / Sleeping): an asleep or

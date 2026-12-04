@@ -430,7 +430,7 @@ _OBJTYPE_NAMES = (
     "POT_ACID",
     "POT_OIL",
     "POT_WATER",
-    # scrolls (SCR_MAIL compiled out, as in non-MAIL builds)
+    # scrolls
     "SCR_ENCHANT_ARMOR",
     "SCR_DESTROY_ARMOR",
     "SCR_CONFUSE_MONSTER",
@@ -472,6 +472,7 @@ _OBJTYPE_NAMES = (
     "SC18",
     "SC19",
     "SC20",
+    "SCR_MAIL",
     "SCR_BLANK_PAPER",
     # spellbooks
     "SPE_DIG",
@@ -3470,7 +3471,8 @@ OBJECTS: "list[Object]" = [
     _scroll(None, "VAS CORP BET MANI", 1, 0, 100),
     _scroll(None, "XOR OTA", 1, 0, 100),
     _scroll(None, "STRC PRST SKRZ KRK", 1, 0, 100),
-    # fixed descriptions (SCR_MAIL compiled out)
+    # fixed descriptions (the mail scroll and blank paper)
+    _scroll("mail", "stamped", 0, 0, 0),
     _scroll("blank paper", "unlabeled", 0, 28, 60),
     # spellbooks (SPELL(name, desc, sub, prob, delay, level, mgc, dir,
     #                     color[, material]))
@@ -3487,7 +3489,16 @@ OBJECTS: "list[Object]" = [
         mat=Material.LEATHER,
     ),
     _spell(
-        "magic missile", "vellum", Skill.P_ATTACK_SPELL, 45, 2, 2, 1, RAY, HI_LEATHER
+        "magic missile",
+        "vellum",
+        Skill.P_ATTACK_SPELL,
+        45,
+        2,
+        2,
+        1,
+        RAY,
+        HI_LEATHER,
+        mat=Material.LEATHER,
     ),
     _spell("fireball", "ragged", Skill.P_ATTACK_SPELL, 20, 4, 4, 1, RAY, HI_PAPER),
     _spell(

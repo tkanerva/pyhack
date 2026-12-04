@@ -127,7 +127,8 @@ class ScrollType(Enum):
     core.scrolls docstring (blank paper, enchant weapon, enchant
     armor, remove curse, teleportation) -- the rest are STUBs that
     raise NotImplementedError until their machinery is ported.
-    SCR_MAIL is compiled out, as in core.objects."""
+    core.objects's table includes the mail scroll (SCR_MAIL, 364);
+    the mail path is unported, so it has no ScrollType member."""
 
     ENCHANT_ARMOR = auto()
     DESTROY_ARMOR = auto()

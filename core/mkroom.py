@@ -176,6 +176,7 @@ from .types import (
     World,
     is_door,
     is_furniture,
+    is_lava,
     is_pool,
     is_sdoor,
     is_throne,
@@ -205,7 +206,7 @@ def occupied(map_: Map, traps: Iterable, pos: Pos) -> bool:
     invocation level), so the test stops after the pools.
     """
     tile = map_.tile_at(pos)
-    if is_furniture(tile.typ) or is_pool(tile.typ):
+    if is_furniture(tile.typ) or is_pool(tile.typ) or is_lava(tile.typ):
         return True
     return any(t.pos == pos and not t.disarmed for t in traps)
 

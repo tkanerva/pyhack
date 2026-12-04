@@ -15,7 +15,7 @@ the rows are built from the declarations -- so it is four modules:
                    `_OBJTYPE_NAMES` (the OBJECTS_ENUM names, in C
                    order) and `OBJECTS` (the rows);
 - `objects_enum` -- the OBJECTS_ENUM itself: the `ObjType` enum with
-                   its 480 members and the C enum markers derived
+                   its 481 members and the C enum markers derived
                    from it (FIRST_OBJECT, LAST_SPELL, ...).  It is a
                    literal class body, not a table-driven functional
                    `IntEnum(...)`, so a type checker can see the
@@ -48,7 +48,6 @@ Adaptations (documented, not bugs):
   weapons.  Both constant sets are defined; interpret per class.
 - Runtime-only fields of struct objclass (oc_uname, discovery counters)
   are not part of the table; instances keep their own copies.
-- SCR_MAIL is compiled out here, as in non-MAIL builds of NetHack.
 """
 
 from .objects_enum import (
@@ -164,7 +163,7 @@ from .objects_data import OBJECTS, _OBJTYPE_NAMES
 # ------------------------------------------------------------
 # The object type enum (objects.h, OBJECTS_ENUM)
 # ------------------------------------------------------------
-# `ObjType` is the enum of the 480 object types, C numbering preserved:
+# `ObjType` is the enum of the 481 object types, C numbering preserved:
 # slot 0 is the real strange object, slots 1..17 are the generic class
 # placeholders, and row i of OBJECTS belongs to the member with value
 # i.  It lives in objects_enum.py as a literal class body -- the only
@@ -183,13 +182,11 @@ from .objects_data import OBJECTS, _OBJTYPE_NAMES
 # OBJECTS, so a class's rows run bases[oclass] .. bases[oclass+1]-1;
 # bases[MAXOCLASSES] is the fencepost NUM_OBJECTS.
 #
-# Documented deviation from C: the gap-fill (C applies it to every
-# class without rows) is skipped for ILLOBJ, whose base stays at the
-# strange object (0).  C's fill-forward would overwrite it with
-# bases[WEAPON] (18) because the generic placeholders [1..17] are
-# excluded from the scan; the strange object IS the only real
-# ILLOBJ-class object, so 0 is the truthful base (bases[RANDOM]
-# follows it).
+# The walk starts at FIRST_OBJECT and never visits the strange object
+# or the 17 generic slots, so bases[ILLOBJ] starts out at 0 and the
+# downward gap-fill loop copies bases[WEAPON] (FIRST_OBJECT) into it --
+# the ILLOBJ range is empty (18..17), which is what C produces (o_init.c
+# 168-208).
 # ------------------------------------------------------------
 
 
@@ -208,10 +205,9 @@ def _compute_bases() -> "list[int]":
         first = last
         prevoclass = oclass
     bases[MAXOCLASSES] = NUM_OBJECTS
-    # guarantee no gaps (C: fill forward from the end); the ILLOBJ
-    # gap is the documented deviation above
+    # guarantee no gaps (C: fill forward from the end)
     for last in range(MAXOCLASSES - 1, -1, -1):
-        if not bases[last] and last != int(ObjClass.ILLOBJ):
+        if not bases[last]:
             bases[last] = bases[last + 1]
     return bases
 
@@ -245,10 +241,11 @@ def _validate() -> None:
         assert int(o.material) <= int(
             Material.MINERAL
         ), f"row {i} bad material {o.material}"
-    # slots [1..17] must be the generic placeholders
+    # slots [1..17] must be the generic placeholders (nowish, not unique)
     for i in range(1, MAXOCLASSES):
         assert OBJECTS[i].oclass == i, f"generic slot {i} wrong class"
-        assert OBJECTS[i].unique, f"generic slot {i} not unique"
+        assert OBJECTS[i].nowish, f"generic slot {i} not nowish"
+        assert not OBJECTS[i].unique, f"generic slot {i} unique"
     # ammo/launcher pairing: negative skill of ammo = positive of launcher
     for name in ("ARROW", "CROSSBOW_BOLT", "DART", "SHURIKEN", "BOOMERANG"):
         t = ObjType[name]
@@ -259,9 +256,10 @@ def _validate() -> None:
         OBJECTS[LAST_AMULET - 1].name
         == "cheap plastic imitation of the Amulet of Yendor"
     )
-    # BASES: first row of every real class, fencepost at the end
+    # BASES: first row of every real class, fencepost at the end; the
+    # empty ILLOBJ range is the one exception (it fills with bases[WEAPON])
     assert BASES[MAXOCLASSES] == NUM_OBJECTS
-    for cls in range(1, MAXOCLASSES):
+    for cls in range(int(ObjClass.WEAPON), MAXOCLASSES):
         assert (
             int(OBJECTS[BASES[cls]].oclass) == cls
         ), f"BASES[{cls}] points at the wrong class"

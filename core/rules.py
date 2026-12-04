@@ -179,15 +179,27 @@ def apply_damage(
 
 
 def heal(
-    world: World, target_id: str, amount: int, message: bool = True
+    world: World, target_id: str, amount: int, message: bool = True, nxtra: int = 0
 ) -> List[Event]:
     """The ONLY way an actor regains hit points (the mirror of
     apply_damage).  ``message=False`` heals silently -- the per-turn
     RIN_REGENERATION tick (core.rings.tick_rings) uses it, matching C's
-    silent regen_hp() botl update."""
+    silent regen_hp() botl update.
+
+    ``nxtra`` is C's healup nxtra (potion.c 1427-1458): a heal that
+    overflows the current maximum permanently RAISES it by nxtra and
+    sets hp to the new maximum -- the "drink a healing potion at full
+    health" mechanic -- never capping at the old maximum.  With the
+    default nxtra=0 the overflow is discarded (a plain cap, the shape
+    rings / spells / the port's own tests pin).  The port tracks no
+    uhppeak, so only the maximum moves on overflow."""
     target = world.actors[target_id]
-    healed = min(amount, target.max_hp - target.hp)
-    if healed <= 0:
+    before = target.hp
+    target.hp += amount
+    if target.hp > target.max_hp:
+        target.max_hp += nxtra
+        target.hp = target.max_hp
+    if target.hp == before:
         if message:
             text = (
                 "You feel healthy."
@@ -196,7 +208,7 @@ def heal(
             )
             return [MessageEvent(text)]
         return []
-    target.hp += healed
+    healed = target.hp - before
     if message:
         text = (
             "You feel better."

@@ -190,11 +190,9 @@ def ok_to_throw(mon: Monster) -> Optional[str]:
     """
     if mon.mdata is not None:
         if notake(mon.mdata):
-            return (
-                "You are physically incapable of throwing or shooting anything."
-            )
+            return "You are physically incapable of throwing or shooting anything."
         if nohands(mon.mdata):
-            return "You cannot throw or shoot without hands."
+            return "You can't throw or shoot without hands."
     return None
 
 
@@ -687,9 +685,7 @@ def thitmonst(
     return events, False
 
 
-def _hit_line(
-    mon: Monster, target: Monster, item: Item, rng
-) -> List[Event]:
+def _hit_line(mon: Monster, target: Monster, item: Item, rng) -> List[Event]:
     """The hit: C's hmon (mon.c) reduced to its value -- the damage
     and the line.  ``dmgval`` is the table's wsdam with the ±spe of
     the enchantment (the hero is the PerMonst it is asked against, the
@@ -775,9 +771,7 @@ def omon_adj(
     if is_stuck(target) or mdata.mmove == 0:
         tmp += 4
         if mon_notices and mdata.mmove > 0 and _rn2(rng, 10) == 0:
-            events.append(
-                StatusEvent(target=target.id, effect="unstick", duration=0)
-            )
+            events.append(StatusEvent(target=target.id, effect="unstick", duration=0))
     if item.otyp == int(O.HEAVY_IRON_BALL):
         tmp += 2  # C: obj != uball -- no ball in the port
     elif item.otyp == int(O.BOULDER):

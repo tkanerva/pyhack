@@ -62,17 +62,20 @@ def _lt(now: Optional[datetime] = None) -> time.struct_time:
     """
     if now is None:
         now = datetime.now()
-    t = now.timetuple()
+    # day of year, 0-based — computed from the datetime itself, not
+    # timetuple()'s tm_yday (the struct_time convention C's arithmetic
+    # expects is 0-based)
+    yday = (now - datetime(now.year, 1, 1)).days
     return time.struct_time(
         (
-            t.tm_year,
+            now.year,
             now.month - 1,  # C: January = 0
             now.day,
-            t.tm_hour,
-            t.tm_min,
-            t.tm_sec,
+            now.hour,
+            now.minute,
+            now.second,
             (now.weekday() + 1) % 7,  # C: Sunday = 0
-            t.tm_yday,
+            yday,
             -1,
         )
     )

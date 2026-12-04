@@ -10,7 +10,7 @@ as well:
   rows it names;
 - this module -- the enum itself, spelled out in the C order.
 
-Why the member list is written out here.  `ObjType` has 480 members.
+Why the member list is written out here.  `ObjType` has 481 members.
 Built with the functional `IntEnum("ObjType", {...})` API from a table
 of names, the members exist only at run time: a type checker sees a
 bare `type[ObjType]` with no attributes, so every `ObjType.SHORT_SWORD`
@@ -38,7 +38,7 @@ strange object, slots 1..17 are the generic class placeholders, and
 row i of OBJECTS belongs to the member with value i.  Only
 STRANGE_OBJECT needs an explicit value; everything else is `auto()`
 (the C enum's implicit "previous + 1"), so adding a row means adding
-one name in one place instead of renumbering 480 integers by hand.
+one name in one place instead of renumbering 481 integers by hand.
 
 The table order now exists twice -- here and in `_OBJTYPE_NAMES` -- the
 same way it exists twice in C.  core.objects._validate() asserts the
@@ -400,7 +400,7 @@ class ObjType(IntEnum):
     POT_OIL = auto()
     POT_WATER = auto()
 
-    # scrolls (SCR_MAIL compiled out, as in non-MAIL builds)
+    # scrolls
     SCR_ENCHANT_ARMOR = auto()
     SCR_DESTROY_ARMOR = auto()
     SCR_CONFUSE_MONSTER = auto()
@@ -442,6 +442,7 @@ class ObjType(IntEnum):
     SC18 = auto()
     SC19 = auto()
     SC20 = auto()
+    SCR_MAIL = auto()
     SCR_BLANK_PAPER = auto()
 
     # spellbooks

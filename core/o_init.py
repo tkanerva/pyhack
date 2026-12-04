@@ -108,7 +108,8 @@ def setgemprobs(state: ObjTables, ledger_level: int = 0) -> None:
         state.prob[idx] = (171 + idx - first) // (LAST_REAL_GEM + 1 - first)
     # recompute GEM_CLASS total (including rocks/stones)
     lo, hi = _oclass_range(state, int(ObjClass.GEM))
-    state.prob_totals[int(ObjClass.GEM)] = sum(state.prob[lo : hi + 1])
+    end = hi + 1
+    state.prob_totals[int(ObjClass.GEM)] = sum(state.prob[lo:end])
 
 
 def randomize_gem_colors(state: ObjTables, rng) -> None:
@@ -229,7 +230,8 @@ def shuffle_all(state: ObjTables, rng) -> None:
 def init_oclass_probs(state: ObjTables) -> None:
     for oclass in range(MAXOCLASSES):
         lo, hi = _oclass_range(state, oclass)
-        total = sum(state.prob[lo : hi + 1])
+        end = hi + 1
+        total = sum(state.prob[lo:end])
         if (
             total <= 0
             and oclass != int(ObjClass.ILLOBJ)
@@ -304,12 +306,12 @@ def discover_object(
     if otyp < FIRST_OBJECT:  # don't discover generic objects
         return False
 
-    changed = False
-    if otyp not in state.encountered and mark_as_encountered:
-        state.encountered.add(otyp)
-        changed = True
-    if otyp not in state.name_known and mark_as_known:
-        state.name_known.add(otyp)
+    # C (o_init.c 463-493): the disco[] block is entered when EITHER the
+    # name half or the encountered half is new -- only the name half
+    # sets oc_name_known
+    if (otyp not in state.name_known and mark_as_known) or (
+        otyp not in state.encountered and mark_as_encountered
+    ):
         # find the target slot (which may have been discovered earlier)
         # or the next open one within the class range
         ocls = int(OBJECTS[otyp].oclass)
@@ -317,8 +319,12 @@ def discover_object(
         while state.disco[dindx] is not None and state.disco[dindx] != otyp:
             dindx += 1
         state.disco[dindx] = otyp
-        changed = True
-    return changed
+        if mark_as_encountered:
+            state.encountered.add(otyp)
+        if mark_as_known:
+            state.name_known.add(otyp)
+        return True
+    return False
 
 
 def observe_object(state: ObjTables, otyp: "ObjType | int") -> bool:

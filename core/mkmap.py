@@ -40,10 +40,11 @@ Simplifications (documented, not bugs):
   - flood_fill_rm() recurses in C; here it runs on an explicit stack.
     The fill, the roomno/edge marking and the tracked extents are the
     same -- only the recursion is gone (no Python recursion limit).
-  - join_map_cleanup() is a deliberate no-op: C throws the temporary
-    rooms it just used to dig the corridors away, which leaves a
-    cavern with no room records; pyhack keeps them (they are what
-    somexyspace / room_at / the special rooms read).
+  - join_map_cleanup() throws the temporary rooms away again and wipes
+    their roomno back to NO_ROOM (C: mkmap.c 246-255), leaving a cavern
+    with no room records: the cavern's only rooms are the temporary
+    scaffolding used to dig the corridors, and nothing stocks one by
+    room afterwards.
   - join_map() retries a failed corridor with a plain L.  C leaves the
     cavern split when dig_corridor() gives up, and a demo level must
     stay walkable.
@@ -135,7 +136,6 @@ def init_map(map_: Map, bg_typ: TerrainType) -> None:
             tile.roomno = NO_ROOM
             tile.typ = bg_typ
             tile.lit = False
-            tile.edge = False
 
 
 def init_fill(map_: Map, rng, bg_typ: TerrainType, fg_typ: TerrainType) -> None:
@@ -345,16 +345,17 @@ def join_map_cleanup(map_: Map) -> None:
     """C: mkmap.c#join_map_cleanup -- the end of join_map().
 
     C uses its rooms as *temporary* scaffolding and then throws them
-    away (`svn.nroom = gn.nsubroom = 0` plus a roomno wipe), which
-    leaves a cavern level with no room records at all.  pyhack keeps
-    them: the room records are what somexyspace(), Map.room_at() and
-    the special-room work read, and the numbers the flood fill stamped
-    are exactly the indices the rooms ended up with -- so there is
-    nothing to recompute and this function deliberately only exists to
-    keep the C call graph readable.
+    away: every square's ``roomno`` goes back to NO_ROOM and the room
+    records themselves are dropped (C: ``svn.nroom = gn.nsubroom = 0``),
+    which leaves a cavern level with no room records at all.  pyhack
+    does the same -- a cavern has no rooms, so nothing stocks it
+    room by room (the mines filler places its monsters and traps with
+    des.monster / des.trap).
     """
-    # (no-op on purpose -- see the docstring)
-    del map_
+    for x in range(1, map_.width):
+        for y in range(map_.height):
+            map_.tiles[y][x].roomno = NO_ROOM
+    map_.rooms.clear()
 
 
 def _dig_direct(

@@ -226,7 +226,7 @@ def _rnd(rng, n: int) -> int:
 
 def _rn2(rng, n: int) -> int:
     """C ``rn2(n)``: a roll in 0..n-1."""
-    return rng.randint(1, n) - 1
+    return rng.randint(0, n - 1)
 
 
 def _dice(rng, n: int, x: int) -> int:

@@ -117,9 +117,17 @@ from .objects import (
     W_TOOL,
     object_type,
 )
+from .props import has_property
 from .rules import apply_damage, current_ability
 from .types import DamageType, HungerState, Item, Monster, World
 from .worn import which_armor
+
+
+def _rn2(rng, n: int) -> int:
+    """C rn2(n): a roll in 0..n-1 (the house rng duck-type exposes randint
+    only -- the same adapter core.worn / core.mkobj use)."""
+    return rng.randint(0, n - 1)
+
 
 # C: the hard-coded gauge thresholds of eat.c
 HUNGER_CAP = 2000  # `u.uhunger >= 2000` -- the choke
@@ -186,9 +194,8 @@ def newuhs(world: World, actor_id: str, incr: bool, rng) -> List[Event]:
             newhs = HungerState.FAINTED
         if (
             int(mon.uhs) <= int(HungerState.WEAK)
-            # C: rn2(20 - div) >= 19 -- the C value is 0-based, so
-            # the 1-based draw fires on its TOP value (1/20 at div 0)
-            or rng.randint(1, 20 - div) >= 20
+            # C: rn2(20 - div) >= 19 -- 0-based, fires on its TOP values
+            or _rn2(rng, 20 - div) >= 19
         ):
             if mon.fainted == 0:
                 # C: !is_fainted() && gm.multi >= 0
@@ -261,11 +268,14 @@ def _accessory_can_burn(world: World, mon: Monster) -> bool:
     rn2(20) draw is made only in that case, so the bare hero is a
     zero-draw path (C draws unconditionally; the draw changes state
     only when a branch can burn)."""
-    if (
-        Prop.REGENERATION in mon.intrinsics
-        or Prop.HUNGER in mon.intrinsics
-        or Prop.CONFLICT in mon.intrinsics
-        or Prop.SLOW_DIGESTION in mon.intrinsics
+    if any(
+        has_property(world, mon, p)
+        for p in (
+            Prop.REGENERATION,
+            Prop.HUNGER,
+            Prop.CONFLICT,
+            Prop.SLOW_DIGESTION,
+        )
     ):
         return True
     for mask in (W_RINGL, W_RINGR, W_AMUL):
@@ -295,40 +305,40 @@ def tick_hunger(world: World, actor_id: str, rng) -> List[Event]:
     mon = world.actors[actor_id]
     if not mon.alive:
         return []
-    # C: the main decrement -- the demo hero is a fixed human
-    # (carnivorous, never Slow_digestion), so it always applies except
-    # for the fainted slowdown:
-    #   `(!Unaware || !rn2(10))` -- Unaware is fainted / unconscious
+    # C: (!Unaware || !rn2(10)) -- the ordinary decrement, suppressed by
+    # Slow_digestion (an intrinsic OR a worn ring) and the fainted slowdown.
+    # Unaware is fainted / unconscious, so the roll (and the draw) is made
+    # only while fainted.
     if mon.fainted > 0:
-        # C: !rn2(10) -- the 0-based draw is zero 1 in 10, the slow
-        # metabolism (the 1-based draw fires on its BOTTOM value)
-        if rng.randint(1, 10) == 1:
-            mon.uhunger -= 1
+        # C: !rn2(10) -- a zero draw is the slow metabolism (1 turn in 10)
+        metabolism = _rn2(rng, 10) == 0
     else:
+        metabolism = True
+    if metabolism and not has_property(world, mon, Prop.SLOW_DIGESTION):
         mon.uhunger -= 1  # C: ordinary food consumption
 
     if _accessory_can_burn(world, mon):
-        # C: accessorytime = rn2(20) -- 0..19, the 1-based draw
-        # shifted back down (case 0 is the slow-digestion armor turn)
-        accessorytime = rng.randint(1, 20) - 1
+        # C: accessorytime = rn2(20) -- 0..19 (case 0 is the slow-digestion
+        # armor turn)
+        accessorytime = _rn2(rng, 20)
         left = which_armor(world, mon, W_RINGL)
         right = which_armor(world, mon, W_RINGR)
         if accessorytime % 2:  # odd
-            if Prop.REGENERATION in mon.intrinsics:
+            if has_property(world, mon, Prop.REGENERATION):
                 # C: (HRegeneration & ~FROMFORM) || (ERegeneration & ~...)
                 mon.uhunger -= 1
             # C: near_capacity() > SLT_ENCUMBER -- no encumbrance
             # system (PLAN-HUNGER.md 5.3)
         else:  # even
-            if Prop.HUNGER in mon.intrinsics:
+            if has_property(world, mon, Prop.HUNGER):
                 mon.uhunger -= 1  # C: Hunger
-            if Prop.CONFLICT in mon.intrinsics:
+            if has_property(world, mon, Prop.CONFLICT):
                 mon.uhunger -= 1  # C: HConflict || (EConflict & ~W_ARTI)
             if accessorytime == 0:
                 # C: the armor slow-digestion burns nutrition (it is
                 # not a ring, so the ring turns do not cover it)
                 if (
-                    Prop.SLOW_DIGESTION in mon.intrinsics
+                    has_property(world, mon, Prop.SLOW_DIGESTION)
                     and (left is None or left.otyp != O.RIN_SLOW_DIGESTION)
                     and (right is None or right.otyp != O.RIN_SLOW_DIGESTION)
                 ):
@@ -366,7 +376,7 @@ def choke(world: World, actor_id: str, item: Optional[Item], rng) -> List[Event]
     if mon.uhs != HungerState.SATIATED:
         return []
     events: List[Event] = []
-    if rng.randint(1, 20) == 1:  # C: !rn2(20) -- survives 1 in 20
+    if _rn2(rng, 20) == 0:  # C: !rn2(20) -- survives 1 in 20
         events.append(MessageEvent("You stuff yourself and then vomit voluminously."))
         # C: morehungry(Hunger ? (u.uhunger - 60) : 1000) -- the demo
         # hero has no dragon-skin Hunger property, so the flat 1000
@@ -400,7 +410,7 @@ def lesshungry(
     if mon.uhunger >= HUNGER_CAP:
         events += choke(world, actor_id, item, rng)
     elif mon.uhunger >= FULL_WARN:
-        if Prop.HUNGER not in mon.intrinsics:  # C: !Hunger
+        if not has_property(world, mon, Prop.HUNGER):  # C: !Hunger
             events.append(
                 MessageEvent("You're having a hard time getting all of it down.")
             )

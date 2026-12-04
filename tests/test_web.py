@@ -522,10 +522,12 @@ def test_a_prompt_with_nothing_suggested_lists_the_whole_pack():
     frame = game.apply("W")
     assert frame["prompt"]["text"] == "What do you want to wear? [e or ?*]"
     assert frame["prompt"]["choices"] == [{"key": "e", "label": "e - dagger"}]
-    # and the answer is C's refusal, not a crash
+    # and the answer is C's refusal, not a crash -- and C's wear
+    # refusal is ECMD_OK: no turn is spent (do_wear.c 2225-2226)
     frame = game.apply("e")
     assert frame["prompt"] is None
-    assert game.world.turn == 1  # the core's "You cannot wear that!" turn
+    assert game.world.turn == 0
+    assert "You cannot wear that!" in game.log
 
 
 def test_zap_asks_the_item_and_then_the_direction():

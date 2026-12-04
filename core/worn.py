@@ -454,23 +454,32 @@ def can_wear(world: World, mon: Monster, item) -> Optional[str]:
 
     mask = armor_slot(item)
     if mask:
-        if which_armor(world, mon, mask) is not None:
-            return f"You are already wearing {_SLOT_NAME[mask]}."
-        if mask == W_ARMS:
-            wep = wielded_of(world, mon.id)
-            if wep is not None and bimanual(wep):
-                return "You cannot wear a shield while wielding a " "two-handed weapon."
         if mask == W_ARM:
+            # C's suit branch (do_wear.c 2178-2188) tests the cloak
+            # first, then the already-worn suit -- with a cloak on, the
+            # "armor over a cloak" line is the answer.
             cloak = which_armor(world, mon, W_ARMC)
             if cloak is not None:
                 return f"You cannot wear armor over a {cloak.name}."
-        if mask == W_ARMU:
-            cloak = which_armor(world, mon, W_ARMC)
-            if cloak is not None:
-                return f"You can't wear that over your {cloak.name}."
-            suit = which_armor(world, mon, W_ARM)
-            if suit is not None:
-                return f"You can't wear that over your {suit.name}."
+            if which_armor(world, mon, W_ARM) is not None:
+                return "You are already wearing some armor."
+        else:
+            if which_armor(world, mon, mask) is not None:
+                return f"You are already wearing {_SLOT_NAME[mask]}."
+            if mask == W_ARMS:
+                wep = wielded_of(world, mon.id)
+                if wep is not None and bimanual(wep):
+                    return (
+                        "You cannot wear a shield while wielding a "
+                        "two-handed weapon."
+                    )
+            if mask == W_ARMU:
+                cloak = which_armor(world, mon, W_ARMC)
+                if cloak is not None:
+                    return f"You can't wear that over your {cloak.name}."
+                suit = which_armor(world, mon, W_ARM)
+                if suit is not None:
+                    return f"You can't wear that over your {suit.name}."
         return None
 
     o = _otyp(item)
@@ -672,8 +681,8 @@ _ERODE_BYTHE = ("heat", "oxidation", "decay", "corrosion", "impact")
 
 def _rn2(rng, n: int) -> int:
     """C rn2(n): a roll in 0..n-1 (the house rng duck-type exposes
-    randint only -- the same adapter core.mhitu uses)."""
-    return rng.randint(1, n) - 1
+    randint only -- the same adapter core.throw / core.mkobj use)."""
+    return rng.randint(0, n - 1)
 
 
 def _row(item):

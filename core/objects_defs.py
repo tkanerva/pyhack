@@ -447,9 +447,10 @@ def _hardgem(mohs: int) -> bool:
 
 
 def _generic(descr: str, cls: int) -> Object:
-    # GENERIC(): unique, no prob/weight/cost/damage, gray
+    # GENERIC(): BITS(0,0,0,0,0,0,0,1,...) -- not unique, nowish, no
+    # prob/weight/cost/damage, gray (objects.h 72-75)
     return Object(
-        name=f"generic {descr}", descr=descr, unique=True, oclass=cls, color=CLR_GRAY
+        name=f"generic {descr}", descr=descr, nowish=True, oclass=cls, color=CLR_GRAY
     )
 
 
