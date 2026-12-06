@@ -23,18 +23,14 @@ that stays true. The doc debt this round owed went with it: CHANGES.md
 now carries the test-fixing session's entry (Wave 13 and the session's
 own) and done/README.md's baseline is current.
 
-**Verification status:** mypy is **clean** (no issues in 124 source
+**Verification: complete.** mypy **clean** (no issues in 124 source
 files, the edited test file included -- and the three `ui/web/tiles.py`
 attr-defined errors §4 used to record did NOT reproduce, so that note
-is dropped) and flake8 is **clean** on `tests/test_worldgen_generators.py`.
-**pytest is still owed:** the sandbox's container service died mid-session
-(`XPC connection error` on every invocation), so the suite has not run --
-expected: the four cavern failures gone, the new pin passing, 1729 green,
-0 failures (§5 item 0's exit). The four touched files are **committed as
-0c7e69c**; the next session must run the full suite and reconcile the
-1729 figure (a doc-only follow-up commit if it differs). The arithmetic
-in the new docstrings / baselines (1729) is a prediction, not a count --
-trust the run, not the docs.
+is dropped), flake8 **clean** on `tests/test_worldgen_generators.py`,
+and the full suite **1729 passed, 0 failures** -- the predicted count
+(exactly 1724 + the four re-grounded cavern tests + the one new pin)
+confirmed by the run, §5 item 0's exit met. The wave is **committed as
+0c7e69c** (this record-keeping follow-up lands on top).
 
 **The session before that** landed **the test-fixing session**: with the
 test suite verified against C (fixed against `../NetHack` in
@@ -111,12 +107,12 @@ is written once. See CHANGES.md "Wave 11".
   entry, with the C spans), done/README.md (the baseline line -- the
   1724 the test-fixing session never recorded, and the expected 1729 --
   and the PLAN-MKLEV / worldgen row).
-- **Verification: mypy clean** (124 files; the §4 `ui/web/tiles.py`
-  quirk did not reproduce -- that note is dropped) **and flake8 clean**
-  on the touched test file.  **pytest still owed:** the sandbox container
-  service died mid-session (every invocation returns `XPC connection
-  error`), so the suite has not run; §5 item 0's exit ("0 failures") is
-  pending that run.  The four files are committed as **0c7e69c**.
+- **Verification: complete -- the suite is green.** mypy clean
+  (124 files; the §4 `ui/web/tiles.py` quirk did not reproduce -- that
+  note is dropped), flake8 clean on the touched test file, and **pytest:
+  1729 passed, 0 failures** -- the four cavern failures are gone and
+  the new pin passes, §5 item 0's exit met.  The four files are
+  committed as **0c7e69c**.
 
 **Done (the test-fixing session -- the session before this one):**
 
@@ -654,17 +650,14 @@ commit.
   parse and the clamp.
 
 ## 5. Next steps
-0. ~~**The worldgen wave**~~ -- **DONE on disk** (this session; §2):
-   the four cavern tests are re-grounded, the emptiness is pinned
-   (`test_a_bare_cavern_holds_no_room_records`), the CHANGES.md entry
-   (Wave 13 + the test-fixing session's) and done/README.md's baseline
-   and worldgen row are updated, and no generator / test was deleted.
-   **The tail is owed: run pytest (exit: 0 failures; expected 1729
-   green) and reconcile the 1729 figure** (a doc-only follow-up commit
-   if it differs).  mypy (124 files) and flake8 are clean as of this
-   session; pytest could not run because the sandbox container service
-   died mid-session (`XPC connection error`).  The wave itself is
-   committed as **0c7e69c**.
+0. ~~**The worldgen wave**~~ -- **DONE, verified and committed**
+   (this session; §2): the four cavern tests are re-grounded, the
+   emptiness is pinned (`test_a_bare_cavern_holds_no_room_records`),
+   the CHANGES.md entry (Wave 13 + the test-fixing session's) and
+   done/README.md's baseline and worldgen row are updated, and no
+   generator / test was deleted.  Verification: mypy clean (124
+   files), flake8 clean, **pytest 1729 passed / 0 failures** (the exit
+   condition).  Committed as **0c7e69c**.
 1. **`lock.c`'s kick and keys** (`dokick` / `use_key` / `pick_lock`)
    -- the shortest path to a generated level that cannot dead-end
    (queue item 9, PLAN-SEARCH.md §5).  `cvt_sdoor_to_door` keeps
