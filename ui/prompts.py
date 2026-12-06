@@ -80,6 +80,7 @@ from core.commands import (
     Command,
     DropCommand,
     EatCommand,
+    KickCommand,
     QuaffCommand,
     QuiverCommand,
     ReadCommand,
@@ -560,6 +561,10 @@ def _direction_answer(world: World, question: Question, key: str) -> Answer:
     dx, dy = direction.delta
     if question.key == "c":
         return CloseCommand(dx, dy)
+    if question.key == "#kick":
+        # C: dokick -- getdir and then the kick at that square
+        # (src/dokick.c; PLAN-KICK.md phase A)
+        return KickCommand(dx, dy)
     if question.key == "t":
         return ThrowCommand(question.item_id, dx, dy, 0)
     if question.key == "z":

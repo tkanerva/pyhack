@@ -7,7 +7,36 @@ PLAN-*.md specs and ARCHITECTURE.md's "Suggested next steps" queue.
 where C and a pinned test disagree, C wins and the test is re-grounded
 (ever documented, never silently).**
 
-This session landed **the worldgen wave** (§5 item 0, the first step):
+This session landed **the kick wave, phase A** (`#kick`, C's
+`src/dokick.c`; PLAN-KICK.md): the locked-door dead end (ARCHITECTURE
+queue item 9 / PLAN-SEARCH §5.2) is closed.  `core/kick.py` is C's
+`dokick` in C's branch order -- the door half whole (the `rnl(35) <
+(STR+DEX+CON)/3` roll, the D_BROKEN crash-open, the trapped door --
+the doors.py `b_trapped` PORT MODEL's second caller -- the STR > 18
+shatter, "Thwack!!" / "Whammm!!"), `kick_nondoor`'s SDOOR / SCORR arms
+(the uncover, with C's locked / trapped wording and the lock kept),
+the reduced monster half (the **unconditional** rn2(4) block draw -- C's
+leftmost `&&` term -- the block line, `kickdmg` as a DamageEvent
+intent; the evasion half named: the port's monsters do not move on a
+kick) and the reduced object half (the pit refusal with `find_trap`,
+the boulder ouch, "Thump!" + the hurt foot, the one-off `splitobj`,
+the `bhit(KICKED_WEAPON)` flight -- the walker's reserved call type --
+the `thitmonst` hand-off, the throw landing chain, the sum(quan)
+conserved).  `KickCommand` + one `step` branch through
+`process_events`; the console binds `#kick` (C's own extended-command
+spelling, the direction typed ahead `#kickl` or asked through
+`ui/prompts`' DIRECTION question); the web port stays unbound (the
+#pray / #talk precedent -- no extended-command syntax, and `k` is its
+north key).  Every named skip is in the module docstring with its C
+span; the draws are duck-typed (the demo cave's rng) and stay at C's
+call sites even where the outcome is a named skip.  **1757 tests
+green** (28 new + the keymap rows + the bhit walk test), mypy clean
+(126 files), flake8 / black clean.  Phase B (`use_key` / `pick_lock` --
+the key ring, the credit card, the PickLock skill) and phase C
+(`findit()` / `mfind0()` / the autosearch intrinsic -- PLAN-SEARCH §5's
+remainder, detect.c machinery) are not started.
+
+**The session before that** landed **the worldgen wave** (§5 item 0, the first step):
 the four failing cavern tests were re-grounded against the C-faithful
 `join_map_cleanup` under the fidelity rule. The rooms / monsters /
 demo-kit assertions in `tests/test_worldgen_generators.py` became
@@ -32,7 +61,7 @@ and the full suite **1729 passed, 0 failures** -- the predicted count
 confirmed by the run, §5 item 0's exit met. The wave is **committed as
 0c7e69c** (this record-keeping follow-up lands on top).
 
-**The session before that** landed **the test-fixing session**: with the
+**Two sessions back** landed **the test-fixing session**: with the
 test suite verified against C (fixed against `../NetHack` in
 fafe462/564d1ad) as ground truth, the failing tests were treated as
 `core/*.py` defects and fixed one module at a time. 54 failing tests
@@ -81,7 +110,41 @@ is written once. See CHANGES.md "Wave 11".
 
 ## 2. Status
 
-**Done (this session -- the worldgen wave):**
+**Done (this session -- the kick wave, PLAN-KICK.md phase A):**
+
+- **`core/kick.py`** -- C's `dokick` (src/dokick.c), a producer: the
+  damage out as DamageEvent intents, step through
+  `rules.process_events` (the dothrow pattern).  The door half is
+  whole; `kick_nondoor` covers the SDOOR / SCORR arms (the wave's
+  point: a locked secret door is UNCOVERED, then kicked again as a
+  DOOR square), the altar / fountain arms, iron bars, the staircase /
+  stone-wall arms and kick_dumb (the throne / grave / tree / sink arms
+  are named skips resolving as kick_ouch -- their C outcomes need
+  unported systems); the monster and object halves are reduced with
+  every skip named in the module docstring with its C span.  Two house
+  rules of the wave: the draws are duck-typed (`_rnl` / `_rnd`
+  through `randint`, as `core.detect._rnl` -- the demo cave can kick),
+  and a named skip's draw stays at C's call site (kick_ouch's
+  wounded-legs roll is drawn; the wound is not ported).
+- **`KickCommand(dx, dy)`** + one `step` branch; `#kick` in the
+  console (C's own spelling; `#kickl` types the direction ahead, a
+  bare `#kick` asks the DIRECTION question -- the `#kick` key in
+  `ui/prompts._direction_answer`); `main.py`'s help and the README.
+  The web port is unbound by design (the #pray / #offer / #talk
+  precedent).
+- **`bhit(KICKED_WEAPON)`** -- the walker's reserved call type is
+  ported (the walk is the thrown weapon's; C's per-square difference
+  is the fhito / fhitm callbacks, which the port does not have).
+- **Tests:** `tests/test_kick.py` (28), the `#kick` keymap rows,
+  the bhit walk test (the unported-list parametrize loses
+  KICKED_WEAPON).  **1729 -> 1757 green**, mypy clean (126 files),
+  flake8 / black clean.
+- **Docs:** PLAN-KICK.md (the spec: phase A landed, phases B/C
+  scoped), CHANGES.md (Wave 14), ARCHITECTURE.md queue item 9 (the
+  kick half closed; the keys half remains), done/README.md's baseline
+  line, README.md's keymap.
+
+**Done (the session before that -- the worldgen wave):**
 
 - **The re-grounding** (`tests/test_worldgen_generators.py`, the only
   code file touched): the four failing tests
@@ -453,7 +516,17 @@ Record the re-grounding in CHANGES.md with the C spans, and update
 `done/README.md`'s baseline line and the worldgen row in the same
 commit.
 
-## 3b. Files to read first (for the locked-door wave)
+## 3b. Files to read first (for the locked-door wave -- phase A LANDED;
+   what remains is phase B, the keys)
+
+**Phase A has landed** (§2): `#kick` / `core/kick.py` closes the
+locked-door dead end.  What remains of the wave is **phase B**
+(`use_key` / `pick_lock`, PLAN-KICK.md §3): the key ring, the credit
+card and the PickLock skill first -- lock.c's inventory, which the
+shop's locked door motivates.  The notes below still read true of the
+tree, and `core/kick.py` now stands where `core/doors.py`'s `b_trapped`
+STUB wanted a second caller.
+
 1. `core/detect.py` + `PLAN-SEARCH.md` — what the search does and
    leaves undone (the `D_LOCKED` answer).
 2. `core/doors.py` — `open_door` / `close_door`; C's `dokick`
@@ -658,16 +731,17 @@ commit.
    generator / test was deleted.  Verification: mypy clean (124
    files), flake8 clean, **pytest 1729 passed / 0 failures** (the exit
    condition).  Committed as **0c7e69c**.
-1. **`lock.c`'s kick and keys** (`dokick` / `use_key` / `pick_lock`)
-   -- the shortest path to a generated level that cannot dead-end
-   (queue item 9, PLAN-SEARCH.md §5).  `cvt_sdoor_to_door` keeps
-   `D_LOCKED`; `open_door` refuses it.  `#kick` is the one C command
-   that needs no new substrate (a dex roll, a door, and the door's own
-   `b_trapped` STUB from core/doors.py).  The other half of the search
-   story is `detect.c`'s `findit()` + `mfind0()` (the wand of secret
-   door detection and the hidden-monster scan), and the autosearch
-   intrinsic (`dosearch0(1)` -- the `aflag` parameter is already
-   there).
+1. ~~**`lock.c`'s kick and keys**~~ -- **phase A landed** (this
+   session; PLAN-KICK.md, §2): `#kick` / `core/kick.py` closes the
+   locked-door dead end (queue item 9, PLAN-SEARCH.md §5.2).  What
+   remains of the item is **phase B** (PLAN-KICK.md §3):
+   `use_key` / `pick_lock` -- the key ring, the credit card and the
+   PickLock skill first (lock.c's inventory; the shop's locked door is
+   the motivation).  **Phase C** (PLAN-KICK.md §4) is the detect.c
+   remainder PLAN-SEARCH §5 lists with it -- `findit()`, `mfind0()`
+   and the autosearch intrinsic (`dosearch0(1)`; the `aflag` parameter
+   is already there, gated on `mfind0` per PLAN-SEARCH.md D1) -- which
+   belongs to the detect follow-on wave, not to dokick.
 2. **PLAN-THROW phase C** (the volley, still in `core/throw.py`):
    `multishot_class_bonus` (dothrow.c 38-83), the skill / role / race
    / crossbow-strength rules, the `rnd(multishot)` draw, the

@@ -213,11 +213,21 @@ def test_a_tethered_weapon_walks_the_same_squares():
     assert thrown == tethered
 
 
+def test_a_kicked_weapon_walks_the_same_squares():
+    """PLAN-KICK.md phase A: dokick's KICKED_WEAPON is ported -- C's
+    per-square difference is the fhito / fhitm callbacks, which the
+    port does not have (the caller resolves a hit with thitmonst,
+    exactly as throwit does), so the walk is the thrown weapon's."""
+    w = _world([((3, 4), TerrainType.VWALL)])
+    thrown = bhit(w, (1, 4), EAST, 5, BhitType.THROWN_WEAPON)
+    kicked = bhit(w, (1, 4), EAST, 5, BhitType.KICKED_WEAPON)
+    assert thrown == kicked
+
+
 @pytest.mark.parametrize(
     "kind",
     [
         BhitType.ZAPPED_WAND,
-        BhitType.KICKED_WEAPON,
         BhitType.FLASHED_LIGHT,
         BhitType.INVIS_BEAM,
     ],

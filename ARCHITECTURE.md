@@ -662,12 +662,15 @@ temple itself has landed with it, queue item 1):
    lua level programs (the most parallelisable piece left).
 8. If the system/entity matrix grows, evolve into a lightweight ECS
     — the events-out design stays the same.
-9. **`lock.c`'s kick and keys** (`dokick` / `use_key` / `pick_lock`):
-    `cvt_sdoor_to_door` keeps `D_LOCKED` (1 secret door in 5, and every
-    shop's), and `core.doors.open_door` answers "This door is locked."
-    with no way past it.  It is the one progression risk left on a
-    generated level once the search has found the door (PLAN-SEARCH.md
-    §5); the door port's `b_trapped` STUB is its other half.
+9. **`lock.c`'s keys** (`use_key` / `pick_lock`) -- the kick half
+    landed as PLAN-KICK.md phase A (`#kick`, `core/kick.py`: the
+    locked door is kicked down, the secret door uncovered, the door
+    port's `b_trapped` STUB has its second caller): the one
+    progression risk on a generated level (PLAN-SEARCH.md §5) is
+    closed -- a found-but-locked door now answers to the foot.  What
+    remains of the item is the key / lockpick half: `use_key` /
+    `pick_lock` with lock.c's inventory (the key ring, the credit
+    card, the PickLock skill), which the shop's locked door motivates.
 
 Also due: rerun `nethack_index/tools/generate_index.py` — INDEX.md
 was generated before Wave 4a/4b landed and still lists makemon.c /

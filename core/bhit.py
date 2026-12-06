@@ -96,7 +96,11 @@ class BhitType(Enum):
     ZAPPED_WAND = auto()  # C: 0 -- dobuzz's beam; the zap wave
     THROWN_WEAPON = auto()  # C: 1 -- throwit's missile
     THROWN_TETHERED_WEAPON = auto()  # C: 2 -- the aklys; same walk
-    KICKED_WEAPON = auto()  # C: 3 -- dokick; no kick command in the port
+    # C: 3 -- dokick's kicked object (PLAN-KICK.md phase A): the walk
+    # is the same as a thrown weapon's -- C's per-square difference is
+    # the fhito / fhitm callbacks, which the port does not have (the
+    # caller resolves a hit with thitmonst, exactly as throwit does)
+    KICKED_WEAPON = auto()
     FLASHED_LIGHT = auto()  # C: 4 -- a camera / a light flash
     INVIS_BEAM = auto()  # C: 5 -- the invisibility beam
 
@@ -196,11 +200,12 @@ def bhit(
     if kind not in (
         BhitType.THROWN_WEAPON,
         BhitType.THROWN_TETHERED_WEAPON,
+        BhitType.KICKED_WEAPON,
     ):
         raise NotImplementedError(
             f"bhit: {kind.name} is not ported (PLAN-THROW.md phase I: "
-            "the beams, the flash and the kick walk these squares with "
-            "a different per-square step)"
+            "the beams and the flash walk these squares with a "
+            "different per-square step)"
         )
     dx, dy = delta
     pos = start

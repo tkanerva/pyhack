@@ -20,6 +20,7 @@ from core.commands import (
     CloseCommand,
     DropCommand,
     EatCommand,
+    KickCommand,
     ListCommand,
     MoveCommand,
     OfferCommand,
@@ -498,6 +499,12 @@ def test_read_command_keymap_table(monkeypatch):
     assert isinstance(press("t", ""), WaitCommand)
     # talk moved to C's own extended command (the #pray / #offer shape)
     assert press("#talk") == TalkCommand()
+    # the kick (C: '#kick' -> dokick, src/dokick.c; PLAN-KICK.md phase
+    # A): C's extended-command spelling, then getdir -- typed ahead or
+    # asked, like every other two-keystroke command
+    assert press("#kickl") == KickCommand(1, 0)
+    assert press("#kick", "j") == KickCommand(0, 1)
+    assert isinstance(press("#kick", ""), WaitCommand)  # ESC cancels
     # take off everything / two-weapon / swap (C: A / #twoweapon / x)
     assert press("A") == TakeOffAllCommand()
     assert press("X") == TwoWeaponCommand()

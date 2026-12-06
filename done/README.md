@@ -21,7 +21,9 @@ search wave (Wave 12): **1713 tests**, mypy over 125 files.  After the
 test-fixing session (sixteen core fixes, the ledger in CHANGES.md):
 **1724 tests** plus the four known cavern worldgen failures.  After the
 worldgen wave (Wave 13, the cavern re-grounded against C -- mkmap.c
-246-255, the emptiness pinned rather than accidental): **1729 tests**.)
+246-255, the emptiness pinned rather than accidental): **1729 tests**.
+After the kick wave (Wave 14, PLAN-KICK.md phase A -- `#kick`, the
+locked-door dead end closed): **1757 tests**.)
 
 | plan | landed as | tests |
 |---|---|---|

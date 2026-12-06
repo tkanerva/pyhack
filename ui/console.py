@@ -269,8 +269,9 @@ def read_command(
     `>` / `<` are the stairs, `p` pays the shop bill (C: dopay),
     `s` searches the eight squares around the hero (C: 's' -> dosearch,
     detect.c: a secret door, a secret corridor, an unseen trap),
-    `#pray` / `#offer` are the shrine commands (C: do_extcmd); anything
-    else is a wait.
+    `#pray` / `#offer` are the shrine commands (C: do_extcmd),
+    `#kick` is C's kick (dokick, src/dokick.c -- the direction is a
+    getdir answer, typed ahead or asked); anything else is a wait.
 
     Every command that needs a second keystroke asks C's question
     instead of gluing the keys together (``ui/prompts.py``: the same
@@ -332,6 +333,14 @@ def read_command(
         # C: dotal -- the talk moved here with the keymap commit of
         # PLAN-THROW.md phase B (the lone `t` is C's throw key now)
         return TalkCommand()
+    # the kick (C: '#kick' -> dokick, src/dokick.c; PLAN-KICK.md phase
+    # A): C's own extended-command spelling, and the direction is typed
+    # ahead of the prompt exactly like every other two-keystroke
+    # command (`#kickl` is C's '#kick' and then 'l' at getdir)
+    if raw[:5] == "#kick":
+        kick_question = prompts.Question(key="#kick", want=prompts.DIRECTION)
+        chosen = _ask(world, kick_question, raw[5:], log)
+        return _or_wait(chosen)
     # the pay command (C: 'p' -> dopay, src/shk.c): pay the bill of the
     # shop you stand in (PLAN-SPECIAL-ROOMS.md phase 4b)
     if not rest and first == "p":

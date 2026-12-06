@@ -5,6 +5,55 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 14: the kick -- `#kick` (PLAN-KICK.md phase A)
+
+**Why:** the search wave left the one progression risk on a generated
+level: `dosdoor` makes 1 secret door in 5 `D_LOCKED` (and every shop's
+door locked), `cvt_sdoor_to_door` keeps the lock, and
+`core.doors.open_door` answers "This door is locked." with no way past
+it (ARCHITECTURE queue item 9 / PLAN-SEARCH.md §5).  C's answer is the
+kick (`src/dokick.c`), and this wave ports it.
+
+1. **`core/kick.py`** -- C's `dokick` in C's branch order (monsters,
+   out-of-bounds, water, objects, doors, terrain), a producer (the
+   damage out as DamageEvent intents; step runs them through
+   `rules.process_events`, the dothrow pattern): the door half whole
+   (the `rnl(35) < (STR+DEX+CON)/3` roll, the D_BROKEN crash-open, the
+   trapped door -- the doors.py `b_trapped` PORT MODEL's second caller
+   -- the STR > 18 shatter, "Thwack!!" / "Whammm!!"); `kick_nondoor`
+   (the SDOOR uncover with C's locked / trapped wording and the lock
+   kept, SCORR, the altar / fountain arms, iron bars, the staircase /
+   stone-wall arms, kick_dumb; the throne / grave / tree / sink arms
+   named, resolving as kick_ouch); the reduced monster half (the
+   unconditional rn2(4) block draw -- C's leftmost `&&` term -- the
+   block line, `rnd((STR+DEX+CON)/15)` damage; the evasion half named:
+   the port's monsters do not move on a kick); and the reduced object
+   half (the pit refusal with `find_trap`, the boulder ouch, the
+   range, "Thump!" + the hurt foot, the one-off `splitobj`, the
+   `bhit(KICKED_WEAPON)` flight, the `thitmonst` hand-off, the throw
+   landing chain -- the sum(quan) conserved).  Every named skip is in
+   the module docstring with its C span; the draws are duck-typed (the
+   demo cave's rng has no C family) and stay at C's call sites even
+   where the outcome is a named skip.
+2. **`KickCommand(dx, dy)`** + one `step` branch, and `#kick` in the
+   console -- C's own extended-command spelling, the direction typed
+   ahead (`#kickl`) or asked through `ui/prompts`' DIRECTION question
+   (the `#kick` key).  The web port stays unbound (no extended-command
+   syntax, and `k` is its north key -- the #pray / #offer / #talk
+   precedent).  `main.py`'s help and the README carry the key.
+3. **`bhit(KICKED_WEAPON)`** -- the walker's reserved call type is
+   ported (the walk is the thrown weapon's; C's per-square difference
+   is the fhito / fhitm callbacks, which the port does not have -- the
+   caller resolves a hit with `thitmonst`, as `throwit` does).
+4. **Tests:** `tests/test_kick.py` (28), the `#kick` rows in the
+   keymap table, the bhit walk test (the unported-list parametrize
+   loses KICKED_WEAPON).  **1729 -> 1757 tests green**, mypy clean
+   (126 files), flake8 / black clean.
+5. **Not done (PLAN-KICK.md phases B/C):** `use_key` / `pick_lock`
+   (the key ring, the credit card, the PickLock skill), and the
+   detect.c remainder PLAN-SEARCH §5 lists with the kick
+   (`findit()` / `mfind0()` / the autosearch intrinsic).
+
 ## Wave 13: the worldgen wave -- the cavern is re-grounded against C
 
 **Why:** the test-fixing session (below) made `join_map_cleanup()` C's

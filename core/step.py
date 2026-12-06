@@ -17,6 +17,7 @@ from .commands import (
     Command,
     DropCommand,
     EatCommand,
+    KickCommand,
     ListCommand,
     MoveCommand,
     OfferCommand,
@@ -45,6 +46,7 @@ from .energy import tick_energy
 from .events import Event, GameOverEvent, MessageEvent
 from .hacklib import distmin, is_asleep, is_fainted, is_stuck
 from .hunger import eat_food, tick_hunger
+from .kick import dokick
 from .mhitu import mattacku
 from .occupation import run_occupation
 from .pickup import pickup
@@ -179,6 +181,14 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             # C: 's' -> dosearch (src/detect.c; core.detect) -- the 3x3
             # ring: secret doors, secret corridors, unseen traps
             events += dosearch(world, rng)
+        elif isinstance(cmd, KickCommand):
+            # C: '#kick' -> dokick (src/dokick.c; PLAN-KICK.md phase A)
+            # -- the producer emits its DamageEvent intents (the
+            # kickdmg / kick_ouch damage, the thitmonst hand-off), the
+            # choke point applies them (the dothrow pattern)
+            events += process_events(
+                world, dokick(world, "player", cmd.dx, cmd.dy, rng), rng
+            )
         elif isinstance(cmd, PrayCommand):
             events += do_pray(world)
         elif isinstance(cmd, OfferCommand):

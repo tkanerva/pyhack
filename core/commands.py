@@ -120,6 +120,25 @@ class CloseCommand:
 
 
 @dataclass(frozen=True)
+class KickCommand:
+    """Kick the square one step in the given direction (C: '#kick' ->
+    dokick, src/dokick.c; PLAN-KICK.md phase A).
+
+    C asks nothing but the direction (no getobj), so the front-ends
+    bind the command to C's own extended-command spelling with a
+    DIRECTION question behind it (``ui/prompts.py``).  The kick breaks
+    a locked or closed door (D_BROKEN), springs a trapped one, uncovers
+    a secret door or corridor, kicks monsters and floor objects, and
+    hurts the hero's foot against anything else.  A turn is spent, as
+    in C (the ECMD_TIME of dokick; the house rule spends it on the
+    refusals too, which are unreachable for the human hero).
+    """
+
+    dx: int
+    dy: int
+
+
+@dataclass(frozen=True)
 class SearchCommand:
     """Search the eight squares around the hero (C: 's' -> dosearch,
     src/detect.c; core.detect).
@@ -281,6 +300,7 @@ Command = Union[
     StairsCommand,
     CloseCommand,
     SearchCommand,
+    KickCommand,
     PrayCommand,
     OfferCommand,
     PayCommand,
