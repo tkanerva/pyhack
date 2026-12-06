@@ -30,10 +30,11 @@ is dropped) and flake8 is **clean** on `tests/test_worldgen_generators.py`.
 **pytest is still owed:** the sandbox's container service died mid-session
 (`XPC connection error` on every invocation), so the suite has not run --
 expected: the four cavern failures gone, the new pin passing, 1729 green,
-0 failures (§5 item 0's exit). The next session must run the full suite
-and commit the four touched files (test + CHANGES.md + done/README.md +
-this file). The arithmetic in the new docstrings / baselines (1729) is a
-prediction, not a count -- trust the run, not the docs.
+0 failures (§5 item 0's exit). The four touched files are **committed as
+0c7e69c**; the next session must run the full suite and reconcile the
+1729 figure (a doc-only follow-up commit if it differs). The arithmetic
+in the new docstrings / baselines (1729) is a prediction, not a count --
+trust the run, not the docs.
 
 **The session before that** landed **the test-fixing session**: with the
 test suite verified against C (fixed against `../NetHack` in
@@ -114,8 +115,8 @@ is written once. See CHANGES.md "Wave 11".
   quirk did not reproduce -- that note is dropped) **and flake8 clean**
   on the touched test file.  **pytest still owed:** the sandbox container
   service died mid-session (every invocation returns `XPC connection
-  error`), so the suite has not run and nothing is committed; §5 item 0's
-  exit ("0 failures") is pending that run.
+  error`), so the suite has not run; §5 item 0's exit ("0 failures") is
+  pending that run.  The four files are committed as **0c7e69c**.
 
 **Done (the test-fixing session -- the session before this one):**
 
@@ -659,9 +660,11 @@ commit.
    (Wave 13 + the test-fixing session's) and done/README.md's baseline
    and worldgen row are updated, and no generator / test was deleted.
    **The tail is owed: run pytest (exit: 0 failures; expected 1729
-   green) and commit the four touched files** -- mypy (124 files) and
-   flake8 are clean as of this session; pytest could not run because the
-   sandbox container service died mid-session (`XPC connection error`).
+   green) and reconcile the 1729 figure** (a doc-only follow-up commit
+   if it differs).  mypy (124 files) and flake8 are clean as of this
+   session; pytest could not run because the sandbox container service
+   died mid-session (`XPC connection error`).  The wave itself is
+   committed as **0c7e69c**.
 1. **`lock.c`'s kick and keys** (`dokick` / `use_key` / `pick_lock`)
    -- the shortest path to a generated level that cannot dead-end
    (queue item 9, PLAN-SEARCH.md §5).  `cvt_sdoor_to_door` keeps
