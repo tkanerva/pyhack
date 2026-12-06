@@ -31,7 +31,9 @@ north key).  Every named skip is in the module docstring with its C
 span; the draws are duck-typed (the demo cave's rng) and stay at C's
 call sites even where the outcome is a named skip.  **1757 tests
 green** (28 new + the keymap rows + the bhit walk test), mypy clean
-(126 files), flake8 / black clean.  Phase B (`use_key` / `pick_lock` --
+(126 files), flake8 / black clean; the wave is **committed as
+9053694** (this record-keeping follow-up lands on top).  Phase B
+(`use_key` / `pick_lock` --
 the key ring, the credit card, the PickLock skill) and phase C
 (`findit()` / `mfind0()` / the autosearch intrinsic -- PLAN-SEARCH §5's
 remainder, detect.c machinery) are not started.
@@ -138,7 +140,7 @@ is written once. See CHANGES.md "Wave 11".
 - **Tests:** `tests/test_kick.py` (28), the `#kick` keymap rows,
   the bhit walk test (the unported-list parametrize loses
   KICKED_WEAPON).  **1729 -> 1757 green**, mypy clean (126 files),
-  flake8 / black clean.
+  flake8 / black clean.  Committed as **9053694**.
 - **Docs:** PLAN-KICK.md (the spec: phase A landed, phases B/C
   scoped), CHANGES.md (Wave 14), ARCHITECTURE.md queue item 9 (the
   kick half closed; the keys half remains), done/README.md's baseline
