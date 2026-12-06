@@ -3,63 +3,215 @@
 ## 1. Task & scope
 Port NetHack (C, cloned at `../NetHack`) to pyhack, following the
 PLAN-*.md specs and ARCHITECTURE.md's "Suggested next steps" queue.
+**Everything in the port must hold true to the original C NetHack:
+where C and a pinned test disagree, C wins and the test is re-grounded
+(ever documented, never silently).**
 
-This session landed **the search command** (`PLAN-SEARCH.md`, the
-`src/detect.c` port) and **the dungeon depth** that makes it matter.
-The question that opened it was "how would one implement Search?":
-some mklev caves could not be completed, because the ported level
-generator hides doors (`mklev.maybe_sdoor` from depth 3 on) and
-corridor steps (`dig_corridor`'s SCORR) and the port had no `s` key.
-The second half of the question -- "max_depth 3 is too little to
-experiment with" -- was the same bug seen from the other side: three
+This session landed **the worldgen wave** (§5 item 0, the first step):
+the four failing cavern tests were re-grounded against the C-faithful
+`join_map_cleanup` under the fidelity rule. The rooms / monsters /
+demo-kit assertions in `tests/test_worldgen_generators.py` became
+mklev's (they were C's claims all along -- `fill_ordinary_room`,
+mklev.c 974-1170); the cavern asserts its emptiness instead (no room
+records, no room-filler monsters, no scattered kit), keeps every check
+that is C's or the port's own playability, and a new
+`test_a_bare_cavern_holds_no_room_records` pins the emptiness as C's
+truth (mkmap.c 246-255) rather than leaving it accidental. No test
+deleted, no assertion quietly dropped, and `core/mkmap.py` /
+`core/worldgen.py` are untouched -- a C-faithful cavern is empty, and
+that stays true. The doc debt this round owed went with it: CHANGES.md
+now carries the test-fixing session's entry (Wave 13 and the session's
+own) and done/README.md's baseline is current.
+
+**Verification status:** mypy is **clean** (no issues in 124 source
+files, the edited test file included -- and the three `ui/web/tiles.py`
+attr-defined errors §4 used to record did NOT reproduce, so that note
+is dropped) and flake8 is **clean** on `tests/test_worldgen_generators.py`.
+**pytest is still owed:** the sandbox's container service died mid-session
+(`XPC connection error` on every invocation), so the suite has not run --
+expected: the four cavern failures gone, the new pin passing, 1729 green,
+0 failures (§5 item 0's exit). The next session must run the full suite
+and commit the four touched files (test + CHANGES.md + done/README.md +
+this file). The arithmetic in the new docstrings / baselines (1729) is a
+prediction, not a count -- trust the run, not the docs.
+
+**The session before that** landed **the test-fixing session**: with the
+test suite verified against C (fixed against `../NetHack` in
+fafe462/564d1ad) as ground truth, the failing tests were treated as
+`core/*.py` defects and fixed one module at a time. 54 failing tests
+became sixteen core fixes (the ledger is §2). The session also recovered
+an interrupted one's tree and committed it, including the web port's
+atlas files, which had been untracked and lost with the first recovery.
+**1724 tests green; the four worldgen failures were known, documented,
+and deliberately left -- for the worldgen wave, which the session since
+landed (§2 below).**
+
+**An earlier session** landed the search command
+(`PLAN-SEARCH.md`, the `src/detect.c` port) and the dungeon depth that
+makes it matter. The question that opened it was "how would one
+implement Search?": some mklev caves could not be completed, because
+the ported level generator hides doors (`mklev.maybe_sdoor` from depth
+3 on) and corridor steps (`dig_corridor`'s SCORR) and the port had no
+`s` key. The second half of the question -- "max_depth 3 is too little
+to experiment with" -- was the same bug seen from the other side: three
 levels is one deeper than the first depth that can hide anything, so
 the generator's depth rules could never fire at all.
 
-**The previous session** landed PLAN-THROW phase B (the handoff
-before that one's next step): `core/throw.py`, the hero's `t` — the
-single-shot path of
-`src/dothrow.c` — plus the keymap commit the plan names (§3.8): `t`
-is C's throw key, talk moves to `#talk`.  The session opened by
-recovering an interrupted one: the phase B work was fully written on
-disk and green but uncommitted (and `PLAN-THROW.md`'s header already
-claimed it landed), so this session verified it (pytest / mypy /
+**The session before that** landed PLAN-THROW phase B (the handoff
+before that one's next step): `core/throw.py`, the hero's `t` -- the
+single-shot path of `src/dothrow.c` -- plus the keymap commit the plan
+names (§3.8): `t` is C's throw key, talk moves to `#talk`. That session
+opened by recovering an interrupted one: the phase B work was fully
+written on disk and green but uncommitted (and `PLAN-THROW.md`'s header
+already claimed it landed), so it verified the work (pytest / mypy /
 flake8), committed it, and synced the docs.
 
-**This session (the round-4 review fix — `obj_no_longer_held`):** the
-round-3 session was asked whether C's `obj_no_longer_held` (`src/do.c`
-890-920) works in pyhack and answered "no — it does not exist, in any
-call path".  This session implemented it and the tests that had been
-proposed: the function in `core/mkobj.py`, its two C call sites
-(`place_object`, `add_to_container`), the `rng` plumbing the proofed
-knife's roll needs, ten new cases in `tests/test_mkobj.py` (the four
-probes driven through the real `dothrow` / `drop` commands, the guard
-in both directions, the proofed boundary pair, the
-retype-before-`stackobj` order) and the doc corrections.  See §2 and
-§4.
+**Earlier rounds of the throw wave:** the round-4 review fix
+(`obj_no_longer_held`: C's `src/do.c` 890-920 did not exist in any call
+path; this session implemented it, its two C call sites, the `rng`
+plumbing the proofed knife's roll needs, and ten mutation-checked tests)
+and the round-3 review fix (the review of `b3f94bc` found one real
+behavioural defect -- `thitmonst`'s to-hit was missing C's
+`find_mac(mon)` term, worth +10 against a bare goblin -- and one place
+where the tests asserted only "a hit happened"; both fixed).
 
-**This session (the round-3 review fixes):** the review of `b3f94bc`
-found one real behavioural defect in the new code and one place where
-the *tests* asserted only "a hit happened".  Both are fixed here:
-`thitmonst`'s to-hit was missing C's `find_mac(mon)` term (worth +10
-against a bare goblin — a thrown dagger hit about a third as often as
-C's), and the to-hit arithmetic is now pinned at its die boundary so
-no term can drift unnoticed.  See §2 and §4.
-
-**This session (one question module for both front-ends):** Wave 10
-put C's two prompts (`getobj()` / `getdir()`) in `ui/web/prompts.py` so
-the browser could reach `W<letter>` / `z<letter>`; the console kept a
-second, older keymap for the same two C functions (compass words, an
-"east" default, a silent wait per refusal).  The module moved to
-`ui/prompts.py`, grew the ladder itself (`reply` / `interview` /
-`nothing_to_ask` and one set of C's lines), and `ui/console.py` runs it
-through a `Host` -- so the console's two-keystroke commands are C's
-questions too, and a refusal is written once.  The session opened by
-recovering the interrupted one (the work was on disk, uncommitted, with
-`tests/test_main.py` still calling the old `read_command` signature).
-See §2 and CHANGES.md "Wave 11".
+**Wave 11** put one question module for both front-ends: C's two
+prompts (`getobj()` / `getdir()`) moved to `ui/prompts.py`, grew the
+ladder itself (`reply` / `interview` / `nothing_to_ask` and one set of
+C's lines), and `ui/console.py` runs it through a `Host` -- so the
+console's two-keystroke commands are C's questions too, and a refusal
+is written once. See CHANGES.md "Wave 11".
 
 ## 2. Status
-**Done (this session -- search + depth):**
+
+**Done (this session -- the worldgen wave):**
+
+- **The re-grounding** (`tests/test_worldgen_generators.py`, the only
+  code file touched): the four failing tests
+  (`test_the_demo_entry_point_builds_and_steps_every_generator`,
+  `test_generated_world_is_playable[cavern]`,
+  `test_generated_worlds_hold_monsters[cavern]`,
+  `test_generated_world_carries_the_demo_kit[cavern]`) now branch on
+  the generator -- mklev keeps every assertion it had; cavern asserts
+  its emptiness (no room records / no monsters / no floor kit), each
+  docstring carrying the C span (mkmap.c 246-255) and the PLAN-SPLEV
+  hand-off (`des.monster` / `des.trap` / `des.object`). The
+  legal-squares half of the kit test and every playability /
+  determinism / random-walk check still run for both generators.
+- **The new pin:** `test_a_bare_cavern_holds_no_room_records` -- three
+  seeds, `Map.rooms == []` and every tile's `roomno == NO_ROOM`, i.e.
+  both of `join_map_cleanup`'s effects asserted directly at the
+  `new_world` level (`test_mkmap.py` already pins them at the `mkmap()`
+  level; this is the worldgen-level pin §5 item 0 asked for).
+- **Untouched, deliberately:** `core/mkmap.py`, `core/worldgen.py`,
+  every other test. No test deleted, no assertion quietly dropped; the
+  cavern is not stocked to keep the old assertions alive.
+- **Docs:** CHANGES.md (Wave 13 + the test-fixing session's missing
+  entry, with the C spans), done/README.md (the baseline line -- the
+  1724 the test-fixing session never recorded, and the expected 1729 --
+  and the PLAN-MKLEV / worldgen row).
+- **Verification: mypy clean** (124 files; the §4 `ui/web/tiles.py`
+  quirk did not reproduce -- that note is dropped) **and flake8 clean**
+  on the touched test file.  **pytest still owed:** the sandbox container
+  service died mid-session (every invocation returns `XPC connection
+  error`), so the suite has not run and nothing is committed; §5 item 0's
+  exit ("0 failures") is pending that run.
+
+**Done (the test-fixing session -- the session before this one):**
+
+- **The working model:** the verified tests are the ground truth (fixed
+  against `../NetHack` in fafe462/564d1ad); a failing test means the
+  `core/*.py` code is wrong, not the test. The only test edits were
+  where C itself changed a pinned value (`tests/test_o_init.py`'s range
+  assertion, now `SCR_MAIL.value - 1`, the first non-magic scroll).
+- **The sixteen fixes**, in the order they were worked:
+  1. `core/calendar.py::_lt` built `tm_yday` out of `timetuple()`;
+     now computed from the datetime (`(now - datetime(year,1,1)).days`).
+  2. `core/worn.py::_rn2` used a 1-based adapter (`randint(1, n) - 1`)
+     where the house convention (and the 0-based `SeqRng` presets) is
+     `randint(0, n - 1)`; fixed.
+  3. `core/hunger.py`: all the 0-based rn2 draws were wrong (the
+     `_rn2` adapter is used now), `Slow_digestion` is read as an
+     intrinsic-or-worn property (it was intrinsics-only, so a worn ring
+     suppressed nothing), and the ordinary decrement is suppressed by it
+     (C: `!Slow_digestion` in the `(!Unaware || !rn2(10))` compound).
+     The two occupation tests went green via the choke draw fix.
+  4. `core/mhitu.py::_rn2` -- the same 1-based adapter defect as worn;
+     fixed.
+  5. `core/mkmap.py::join_map_cleanup()` is now C's (mkmap.c 246-255)
+     -- the scaffolding records go back to NO_ROOM and are dropped,
+     leaving a cavern with **no room records** (nothing stocks one room
+     by room; the C mines filler uses `des.monster` / `des.trap`).
+     `init_map` no longer clears `edge` (the vartest seeds it
+     elsewhere). **This is the one fix that deliberately breaks four
+     pinned worldgen tests** -- see §5.0; under the fidelity rule the
+     tests are what gets re-grounded.
+  6. `core/mkroom.py::occupied` did not test lava; C's mklev.c
+     `#occupied` is `t_at || IS_FURNITURE || is_lava || is_pool ||
+     invocation_pos` (the invocation half stays a named skip).
+  7. `core/monst_defs.py::M1.NOLIMBS` was `NOEYES | NOHANDS` (0x3000);
+     C's `M1_NOLIMBS` is `0x00006000` (monflag.h 99: NOHANDS|0x4000
+     (spare)), not NOEYES.
+  8. `core/o_init.py::discover_object` only set `oc_encountered`
+     separately and only ran the `disco[]` block on a new name; C
+     (o_init.c 463-493) enters the block when EITHER half is new.
+  9. `core/objects.py`: `SCR_MAIL` is back in the table (C's
+     MAIL_STRUCTURES row, objects.h 1262-1265, 0-prob, 0-cost,
+     non-magic, fixed description), the generic placeholders are not
+     `unique` (C's `GENERIC()` is `nwsh`=1, uniq=0) and the ILLOBJ base
+     fills forward from the WEAPON base (the C `bases[illobj] = 0` gap
+     -- `o_init.c` 168-208), matching the C fill-forward pass.
+  10. `tests/test_occupation.py` (2) -- green via the hunger choke draw
+      fix (no edit).
+  11. `core/potions.py` + `core/rules.py`: the healing potion is now
+      C's `peffect_healing` -- `8 + d(4 + 2*bcsign, 4)` with
+      `nxtra = !cursed ? 1 : 0` -- and `heal()` raises the maximum on
+      overflow (`healup`'s `u.uhpmax += nxtra`, potion.c 1427-1458)
+      instead of capping at the old maximum.
+  12. `core/props.py::worn_properties` now follows C's `setworn`
+      (worn.c 93-128): the `W_SWAPWEP`/`W_QUIVER` slots are skipped
+      whole, the `W_WEP` slot grants only for a weapon or weapon-tool
+      (so a potion in the hand conveys nothing), and the alchemy smock's
+      altprop gives it poison AND acid resistance.
+  13. `core/scrolls.py`: every rn2 draw is a 0-based `_rn2()` now (some
+      armor's 1/4 swap, the enchant-weapon spe>=9 rule, the soft +/-5
+      evaporate, the elven/high-spe vibration, the armor evaporation,
+      the !rn2(spe) +1, the vibration clue and the `(s*s <= 1)`
+      moment/while test), the hands twitch/itch verb follows the sign of
+      `s`, and `_seffect_enchant_weapon` reads `s` the way C reads it.
+  14. `core/step.py`: a wear refusal is C's ECMD_OK (do_wear.c
+      2225-2226) -- `step()` checks `can_wear()` up front and returns
+      the refusal message before any upkeep / monster turn / clock can
+      run.
+  15. `core/throw.py`: `ok_to_throw` says C's
+      `You_cant("throw or shoot without hands.")` -- "You can't throw
+      or shoot without hands."
+  16. `core/worn.py::can_wear`: the suit branch tests the cloak first
+      (do_wear.c 2178-2188), so a suit over a cloak is the "armor over
+      a cloak" line, not the "some armor" arm.
+- **The recovered tree, committed:** the working tree (calendar /
+  hunger / mhitu / mkmap / mkroom / monst_defs / o_init / objects /
+  potions / props / scrolls / rules / types / worn + the
+  `tests/test_o_init.py` edit), the three follow-up fixes (step /
+  throw / worn), the HANDOFF update, and the web port's atlas files
+  (`ui/web/tiles.py` / `ui/web/tile_data.py`, which had been untracked
+  and lost with the first recovery) -- the 54 web tests are back in the
+  suite (`tests/test_web.py` restored from the setaside move; one stale
+  assertion updated in it: a wear refusal is ECMD_OK, no turn spent --
+  the earlier ECMD_OK fix the web test predates).
+- **Baseline: 1724 tests green.** mypy still reports 3 attr-defined
+  errors on `ui/web/tiles.py` / `tile_data.py` -- a tooling quirk of
+  the sandbox checkout, not a tree problem (§4): flake8 is clean on
+  every touched file and the web suite runs green.
+- **Not done / skipped, deliberately: the four worldgen failures.** The
+  C-faithful cavern breaks four pinned tests that assert a generated
+  cavern has rooms / monsters / the floor kit
+  (`tests/test_worldgen_generators.py`). Under the fidelity rule a
+  cavern legitimately has no rooms, and C's cavern stocking is the
+  `des.monster` / `des.trap` special-level machinery (PLAN-SPLEV), not
+  this generator. The reconciliation wave is §5.0.
+
+**Done (the search + depth wave -- PLAN-SEARCH.md):**
 
 - **`core/detect.py`** -- C's search: `dosearch()` (the command, `s`),
   `dosearch0(aflag)` (the 3x3 ring in C's x-outer / y-inner draw
@@ -87,18 +239,15 @@ See §2 and CHANGES.md "Wave 11".
   `ui.web.server.parse_args` calls).  Level 1 is untouched -- no
   generator reads a level's depth except when building it -- so every
   pinned demo expectation still holds.
-- **Tests:** the new `tests/test_detect.py` (29 cases, §4 lists what
-  they pin), the two keymap tables, the `--depth` parser, and a
-  generate-every-level guard over all three generators.
-  **1679 -> 1713 tests green**, mypy clean (125 files), flake8 / black
-  clean on every touched file.
-- **Docs:** `CHANGES.md` (Wave 12), `PLAN-SEARCH.md` (the new plan /
-  design record), `README.md` (the `s` key, `--depth`, the layout),
-  `ARCHITECTURE.md` (the `step()` map, the detect.c row, the search
-  bullet, queue item 9 = the locked-door follow-up), `main.py`'s help
-  and the web port's banner.
+- **Tests:** the new `tests/test_detect.py` (29 cases), the two keymap
+  tables, the `--depth` parser, and a generate-every-level guard over
+  all three generators.  **1679 -> 1713 tests green**, mypy clean
+  (125 files), flake8 / black clean on every touched file.
+- **Docs:** `CHANGES.md` (Wave 12), `PLAN-SEARCH.md`, `README.md`,
+  `ARCHITECTURE.md` (queue item 9 = the locked-door follow-up),
+  `main.py`'s help and the web port's banner.
 
-**Done (the previous session -- the shared question ladder):**
+**Done (the shared question ladder, Wave 11):**
 
 - **`ui/web/prompts.py` -> `ui/prompts.py`** (a pure module, and
   `ui.web` imports the console, so keeping it there would have been a
@@ -117,19 +266,19 @@ See §2 and CHANGES.md "Wave 11".
   terminal's wire format (an arrow's escape sequence becomes the getdir
   key it means; an empty line is ESC).
 - **`read_command(world, prompt, log)`** -- the new `log` is where the
-  console keeps those refusal lines, so `render()` shows them instead of
-  the next screen clear wiping them (`main.py` passes its log).
+  console keeps those refusal lines, so `render()` shows them instead
+  of the next screen clear wiping them (`main.py` passes its log).
 - **The console's keymap is C's:** a direction is a getdir keystroke
   (`h j k l y u b n`, arrows included; `n` is south-east), the throw's
   third axis is `<` / `>`, `c` opens getdir (so `ck` closes to the
   north and the old `c<n/s/e/w>` is gone), a non-direction is C's
-  "What a strange direction!" instead of the east default, and `q<letter>`
-  on a non-potion is a `QuaffCommand` the core refuses.  What stays the
-  console's: the lone `w` / `Q`, and the drop family's `d3<letter>` /
-  `D,` grammar (a count cannot be clicked, so the web has the question
-  only) -- both routes now ask the corpse paranoia.
+  "What a strange direction!" instead of the east default, and
+  `q<letter>` on a non-potion is a `QuaffCommand` the core refuses.
+  What stays the console's: the lone `w` / `Q`, and the drop family's
+  `d3<letter>` / `D,` grammar (a count cannot be clicked, so the web
+  has the question only) -- both routes now ask the corpse paranoia.
 
-**Done (the previous session — `obj_no_longer_held`):**
+**Done (the round-4 review fix -- `obj_no_longer_held`):**
 
 - **`core.mkobj.obj_no_longer_held(world, item, rng=None)`** — the C
   function whole except its billing: recurse into a container's
@@ -164,16 +313,16 @@ See §2 and CHANGES.md "Wave 11".
   covered this function; a different function), `PLAN-THROW.md` §2.3 +
   the baseline line, `CHANGES.md`.
 
-**Done (the round-3 review fixes, previous session):**
+**Done (the round-3 review fixes):**
 
-- **`thitmonst` reads `find_mac(mon)`** (C 2092, `src/worn.c` 717-736).
-  New `worn.find_mac(world, mon)` — the monster-side twin of `uac`
-  (C find_ac): the PerMonst ROW's `ac` minus the `ac_bonus` gear sum
-  (worn armour's `ARM_BONUS` + the amulet of guarding's 2), clamped to
-  `±AC_MAX`.  Monsters wear nothing until `m_dowear` lands, so today
-  it is the row value; the gear half is real for the day it does.
-  `core.throw` uses it in the to-hit base, matching the port's melee
-  (`uhitm._weapon_attack` reads `mdata.ac`).  The skip list in
+- **`thitmonst` reads `find_mac(mon)`** (C 2092, `src/worn.c`
+  717-736).  New `worn.find_mac(world, mon)` — the monster-side twin
+  of `uac` (C find_ac): the PerMonst ROW's `ac` minus the `ac_bonus`
+  gear sum (worn armour's `ARM_BONUS` + the amulet of guarding's 2),
+  clamped to `±AC_MAX`.  Monsters wear nothing until `m_dowear` lands,
+  so today it is the row value; the gear half is real for the day it
+  does.  `core.throw` uses it in the to-hit base, matching the port's
+  melee (`uhitm._weapon_attack` reads `mdata.ac`).  The skip list in
   `core/throw.py` is corrected: `find_mac` is no longer a named skip,
   `check_caitiff` (2210) is.
 - **The to-hit arithmetic is pinned at the die boundary.**
@@ -194,12 +343,12 @@ See §2 and CHANGES.md "Wave 11".
   could not tell).  `PLAN-THROW.md` §4 phase B item 5 and §4 of this
   file are corrected, and the plan's header records the new baseline.
 
-**Done (the previous session — commit b3f94bc):**
+**Done (PLAN-THROW phase B, commit b3f94bc):**
 
 - **`core/throw.py` (phase B):** `dothrow` (351-376) → `ok_to_throw`
   (296-313, the notake / nohands refusals — the hero is a human so
-  neither arm fires; the `check_capacity()` refusal is a *named*
-  skip, §5.14) → `throw_ok` (316-348, the getobj filter as a pure
+  neither arm fires; the `check_capacity()` refusal is a *named* skip,
+  §5.14) → `throw_ok` (316-348, the getobj filter as a pure
   "suggest" / "downplay" verdict) → `throw_obj` (86-293, the
   single-shot half: the refusals in C's order — canletgo (the drop
   wave's gate, welded already inside), "It's too heavy" (boulder
@@ -213,9 +362,9 @@ See §2 and CHANGES.md "Wave 11".
   `throwit_mon_hit` (1482-1507) → `thitmonst` (2066-2362, the weapon
   / ammo / `HEAVY_IRON_BALL` / `BOULDER` branches — the egg / pie /
   venom / potion arms take C's final else until E/F) → `tmiss`
-  (2006-2023, the miss line + the 1/3 wake) → `omon_adj` (1968-2003,
-  size / sleep / immobilized / object, the 1/10 un-freeze under
-  C's guards).  **`thitmonst` has no `hmon` to call** (`uhitm`'s
+  (2006-2023, the miss line + the 1/3 wake) → `omon_adj`
+  (1968-2003, size / sleep / immobilized / object, the 1/10 un-freeze
+  under C's guards).  **`thitmonst` has no `hmon` to call** (`uhitm`'s
   `hmon_hitmon` is a raising stub): it EMITS its `DamageEvent` /
   `StatusEvent` intents and `step` runs them through
   `rules.process_events` (the uhitm / mhitu producer pattern, never a
@@ -236,33 +385,78 @@ See §2 and CHANGES.md "Wave 11".
   sites (the SeqRng suites count them); the state change rides the
   choke point.
 - **Tests:** the phase B section of `tests/test_throw.py` — the demo
-  dagger east to the wall (out of the pack, `world.turn` +1,
-  "You throw the dagger.", draw-free — an empty `SeqRng` is the
-  tripwire); the `SeqRng`-forced hit emits the table's `wsdam` as a
-  `DamageEvent` (the to-hit arithmetic spelled out in the docstring,
-  including the two terms the plan's own numbers forgot — see §4); the
-  choke-point apply; the miss ("The dagger misses the Goblin.", the
-  landing **on the target's square**) + the wake as a `StatusEvent`;
-  throwing the wielded weapon (the hand empty, no "(wielded)" tail);
-  the wall adjacent (the own square); the refusals in C's order (too-
-  heavy before self, C 127 < 133); the split / merge landing exits;
-  the by-hand arrow (halved range + the C line); the `dz` landings;
-  the `omon_adj` / `throw_ok` / `ok_to_throw` arms.  **1555 → 1570
-  tests green**, mypy clean over 114 files, flake8 / black clean on
-  the touched files.
+  dagger east to the wall (out of the pack, `world.turn` +1, "You
+  throw the dagger.", draw-free — an empty `SeqRng` is the tripwire);
+  the `SeqRng`-forced hit emits the table's `wsdam` as a `DamageEvent`
+  (the to-hit arithmetic spelled out in the docstring, including the
+  two terms the plan's own numbers forgot — see §4); the choke-point
+  apply; the miss ("The dagger misses the Goblin.", the landing **on
+  the target's square**) + the wake as a `StatusEvent`; throwing the
+  wielded weapon (the hand empty, no "(wielded)" tail); the wall
+  adjacent (the own square); the refusals in C's order (too-heavy
+  before self, C 127 < 133); the split / merge landing exits; the
+  by-hand arrow (halved range + the C line); the `dz` landings; the
+  `omon_adj` / `throw_ok` / `ok_to_throw` arms.  **1555 → 1570 tests
+  green**, mypy clean over 114 files, flake8 / black clean on the
+  touched files.
 - **Docs in the same commit:** CHANGES.md ("Wave 7a (PLAN-THROW phase
   B)"), PLAN-THROW.md (the status header, the phase B ✅ marks, the
   "beyond it" correction), done/README.md (the PLAN-THROW row, the
   order item and the baseline line).
 
-**Not done:** PLAN-THROW phases C–H (the volley / `f` + quiver /
-up-down / breakage / monsters that throw / spit + gold + tether), the
-rest of Wave 6 (PLAN-INVENT C→E → PLAN-PICKUP) and PLAN-BREATH.
-Phase C is writable today — `splitobj`, the merge rules, `stackobj`
-and `freeinv` are all in the tree, and `dothrow` already receives the
-`shotlimit` value (the console's `3t` prefix is what phase C wires).
+**Not done:** the worldgen wave (§5.0), PLAN-THROW phases C–H (the
+volley / `f` + quiver / up-down / breakage / monsters that throw /
+spit + gold + tether), the rest of Wave 6 (PLAN-INVENT C→E →
+PLAN-PICKUP) and PLAN-BREATH.  Phase C is writable today —
+`splitobj`, the merge rules, `stackobj` and `freeinv` are all in the
+tree, and `dothrow` already receives the `shotlimit` value (the
+console's `3t` prefix is what phase C wires).
 
-## 3. Files to read first (for the locked-door wave)
+## 3. Files to read first (for the worldgen wave -- LANDED, kept for
+   the record; see §2 for what changed)
+
+**The wave has landed:** the tests are re-grounded (the cavern's
+emptiness pinned as C's truth) and the docs are synced -- except the
+run and the commit, which are owed (§5 item 0's tail).  The notes below
+describe the state that made the wave necessary; they still read true
+of the tree.
+
+1. `core/mkmap.py` -- `join_map_cleanup()` (the fix that broke the
+   four tests) is C's verbatim (mkmap.c 246-255): the cavern's
+   temporary rooms are thrown away and every `roomno` wiped.  It stays.
+   The module docstring already says why: a cavern has no rooms, so
+   nothing stocks it room by room (C's mines / cavern stocking is
+   `des.monster` / `des.trap` -- special-level machinery, PLAN-SPLEV).
+2. `tests/test_worldgen_generators.py` -- the four failures, all in
+   the cavern parametrization (now re-grounded):
+   `test_the_demo_entry_point_builds_and_steps_every_generator`
+   (asserts `w.map.rooms` for every generated generator),
+   `test_generated_world_is_playable[cavern]` (same `rooms` assert),
+   `test_generated_worlds_hold_monsters[cavern]` (counts monsters the
+   room filler placed) and
+   `test_generated_world_carries_the_demo_kit[cavern]` (the port's own
+   floor-kit scene, laid via the room machinery).
+3. `core/worldgen.py` -- where the demo floor kit
+   (`demo_floor_items`) and the generated-level population hook in,
+   and what reads `Map.rooms` on the cavern path.
+
+**The decision the wave makes, under the fidelity rule:** C's cavern
+has no rooms and no room-by-room stocking, so the tests are what get
+re-grounded, not the generator.  Concretely: the rooms / monsters /
+demo-kit assertions become MKLEV's (they were never C claims -- the
+test module's own docstring says the generated-side expectations are
+the port's scene), the cavern keeps every check that is C's or the
+port's own playability (walkable hero, staircases, determinism, legal
+item squares, the random-walk smoke), and the cavern's emptiness is
+*pinned as C's truth* rather than left accidental -- e.g. a test that a
+bare cavern carries no room records, with the stocking named as
+PLAN-SPLEV's `des` work.  Do NOT stock the cavern with rooms or a
+room-filler to keep the old assertions alive; do NOT delete any test.
+Record the re-grounding in CHANGES.md with the C spans, and update
+`done/README.md`'s baseline line and the worldgen row in the same
+commit.
+
+## 3b. Files to read first (for the locked-door wave)
 1. `core/detect.py` + `PLAN-SEARCH.md` — what the search does and
    leaves undone (the `D_LOCKED` answer).
 2. `core/doors.py` — `open_door` / `close_door`; C's `dokick`
@@ -275,7 +469,7 @@ and `freeinv` are all in the tree, and `dothrow` already receives the
    command in a while that goes through the shared ladder (`ask()`
    returns a `Question`, the front-ends only bind the key).
 
-## 3b. Files to read first (for phase C)
+## 3c. Files to read first (for phase C)
 1. `core/throw.py` — `throw_obj` is where the multishot block (C
   171-260) lands in place of the fixed count of 1, with the
   `shotlimit` clamp and the "You shoot N X." line; `throwit`'s
@@ -284,9 +478,9 @@ and `freeinv` are all in the tree, and `dothrow` already receives the
   table at dothrow.c 38-83, the skill switch via
   `weapon.uwep_skill_type` + `Skills`, the ammo / launcher / race /
   crossbow-strength rules, the `rnd(multishot)` draw, the
-  `shotlimit` clamp, the volley loop with the projected-hp abort and
-  `endmultishot`) and §5.12 (the `m_shot` global becomes a `Volley`
-  value) + §6 "The volley outlives the target" (the `mhitu`
+  `shotlimit` clamp, the volley loop with the projected-hp abort
+  and `endmultishot`) and §5.12 (the `m_shot` global becomes a
+  `Volley` value) + §6 "The volley outlives the target" (the `mhitu`
   `hero_hp` projected-hp trick — damage is applied by
   `process_events` after the producer returns, so a naive loop
   over-shoots a dead target).
@@ -302,6 +496,34 @@ and `freeinv` are all in the tree, and `dothrow` already receives the
   phase C adds the `sum(quan)` conservation invariant (pack + floor).
 
 ## 4. Key discoveries
+- **The 0-based `randint(0, n - 1)` convention is a house rule, and
+  three modules had silently violated it.**  `worn._rn2` and
+  `mhitu._rn2` both used a 1-based adapter (`randint(1, n) - 1`), and
+  `hunger.py` / `scrolls.py` had 1-based draws throughout.  The house
+  convention (and the `SeqRng` presets the suites count) is 0-based:
+  `randint(0, n - 1)`, which for `core.rnd.Rng` *is* C's `rn2(n)`.
+  Any new draw code should use the module's `_rn2()` adapter, and a
+  reviewer should grep for `randint(1,` as a bug class, not a one-off.
+- **Verified tests are ground truth; a failing test is a core defect.**
+  The suite was fixed against `../NetHack` (fafe462/564d1ad); when a
+  verified test failed, the fix went into `core/*.py`, never into the
+  test.  The only test edits were where C itself moved a pinned value
+  (`test_o_init.py`'s range bound).  The corollary from this session:
+  four tests that were NEVER C-verified (the cavern worldgen pins) are
+  the port's scene, and when they disagree with a C-faithful core, the
+  tests are re-grounded -- see §3.
+- **A C-faithful cavern is empty, and that is correct.**
+  `join_map_cleanup` (mkmap.c 246-255) discards the scaffolding rooms
+  and wipes every `roomno`; C stocks caverns through the special-level
+  `des.monster` / `des.trap` machinery, which pyhack does not have
+  until PLAN-SPLEV.  The four failing worldgen tests predate the fix
+  and assert a room-stocked cavern; under the fidelity rule they are
+  what changes (§5.0).  Do not "restore" the old behaviour.
+- ~~**The 3 mypy attr-defined errors on `ui/web/tiles.py` /
+  `tile_data.py` are a sandbox tooling quirk, not a tree problem.**~~
+  **Resolved and dropped:** the worldgen wave's mypy run is clean over
+  all 124 source files (the errors did not reproduce against the files
+  as checked in, exactly as this note predicted).
 - **C's `rnl()` cannot be called on the demo cave's rng.**  Every
   search draws (`rnl(7 - fund)` per secret square, `rnl(8)` per trap),
   and the pinned demo world runs on `random.Random` -- which has no
@@ -371,15 +593,16 @@ and `freeinv` are all in the tree, and `dothrow` already receives the
   because its `obj_no_longer_held` (1864) precedes its `stackobj`
   (1894), and the port gets it right because the call is inside
   `place_object`.  That merge is the observable proof of the ordering.
-- **The previous session wrote all of phase B and then died before
+- **A session once wrote all of phase B and then died before
   committing** — the work was on disk (untracked `core/throw.py`,
-  modified step / console / rules / commands / tests / docs), green
-  at 1570, and `PLAN-THROW.md`'s header already claimed "phase B
-  landed" although no commit existed.  The recovery was: run the
-  suite, run mypy / flake8, read every diff, commit.  Trust the tree,
-  not the docs — here the docs were ahead of the git state.  (A
-  `tests/_debug_throw.py.bak` from the dead session is still on disk,
-  untracked; `rm` it — it trips neither pytest nor mypy.)
+  modified step / console / rules / commands / tests / docs), green at
+  1570, and `PLAN-THROW.md`'s header already claimed "phase B landed"
+  although no commit existed.  The recovery was: run the suite, run
+  mypy / flake8, read every diff, commit.  Trust the tree, not the
+  docs — here the docs were ahead of the git state.  (The dead
+  session's `tests/_debug_throw.py.bak` has since been removed --
+  verified gone from the tree; a future recovery should check for
+  strays the same way.)
 - **The plan's own to-hit arithmetic was wrong about one term — and
   the missing `find_mac` term was the real bug.**  The phase B spec
   said a dagger took C 2244's −2 ("not meant to be thrown: a dagger is
@@ -390,13 +613,13 @@ and `freeinv` are all in the tree, and `dothrow` already receives the
   so the code's +2 (C 2242) was right and only the prose was wrong.
   What the code *did* lack was `find_mac(mon)`, filed as a named skip
   ("no monster armor") because the reviewer of record read it as
-  dependent on worn armour.  Its base is `mon->data->ac` — the
-  PerMonst row every ported monster has — so it was readable all
-  along and worth +10 against a bare goblin (row ac 10).  A thrown
-  dagger hit ~35 % of the time instead of C's ~85 %, and disagreed
-  with the port's own melee.  The `Skills()` default of
-  `P_ISRESTRICTED` (−4) was the genuine second term; the tests set
-  `P_BASIC` (the C fresh-hero state) so the arithmetic is C's.
+  dependent on worn armour.  Its base is `mon->data->ac` — the PerMonst
+  row every ported monster has — so it was readable all along and
+  worth +10 against a bare goblin (row ac 10).  A thrown dagger hit
+  ~35 % of the time instead of C's ~85 %, and disagreed with the
+  port's own melee.  The `Skills()` default of `P_ISRESTRICTED` (−4)
+  was the genuine second term; the tests set `P_BASIC` (the C
+  fresh-hero state) so the arithmetic is C's.
 - **A test that only asserts "a hit" tests nothing about the
   arithmetic.**  `SeqRng.randint` returns presets verbatim, so
   `SeqRng(1, 3)` made the die 1 — and every positive to-hit hits a 1.
@@ -430,155 +653,62 @@ and `freeinv` are all in the tree, and `dothrow` already receives the
   parse and the clamp.
 
 ## 5. Next steps
-0. **`lock.c`'s kick and keys** (`dokick` / `use_key` / `pick_lock`) —
-   now the shortest path to a generated level that cannot dead-end
+0. ~~**The worldgen wave**~~ -- **DONE on disk** (this session; §2):
+   the four cavern tests are re-grounded, the emptiness is pinned
+   (`test_a_bare_cavern_holds_no_room_records`), the CHANGES.md entry
+   (Wave 13 + the test-fixing session's) and done/README.md's baseline
+   and worldgen row are updated, and no generator / test was deleted.
+   **The tail is owed: run pytest (exit: 0 failures; expected 1729
+   green) and commit the four touched files** -- mypy (124 files) and
+   flake8 are clean as of this session; pytest could not run because the
+   sandbox container service died mid-session (`XPC connection error`).
+1. **`lock.c`'s kick and keys** (`dokick` / `use_key` / `pick_lock`)
+   -- the shortest path to a generated level that cannot dead-end
    (queue item 9, PLAN-SEARCH.md §5).  `cvt_sdoor_to_door` keeps
    `D_LOCKED`; `open_door` refuses it.  `#kick` is the one C command
    that needs no new substrate (a dex roll, a door, and the door's own
    `b_trapped` STUB from core/doors.py).  The other half of the search
    story is `detect.c`'s `findit()` + `mfind0()` (the wand of secret
    door detection and the hidden-monster scan), and the autosearch
-   intrinsic (`dosearch0(1)` — the `aflag` parameter is already there).
-1. **PLAN-THROW phase C** (the volley, still in `core/throw.py`):
+   intrinsic (`dosearch0(1)` -- the `aflag` parameter is already
+   there).
+2. **PLAN-THROW phase C** (the volley, still in `core/throw.py`):
    `multishot_class_bonus` (dothrow.c 38-83), the skill / role / race
    / crossbow-strength rules, the `rnd(multishot)` draw, the
    `shotlimit` clamp + the console's `3t` prefix, the "You shoot 3
-   arrows." line, and the volley loop — one `splitobj` per shot,
+   arrows." line, and the volley loop -- one `splitobj` per shot,
    `freeinv`, `throwit`, the projected-hp abort through
    `endmultishot`.  Exit per the plan: one command, N projectiles,
    one turn; a `sum(quan)` invariant over pack + floor.
    `place_object` / `add_to_container` now take an optional `rng` (the
    proofed-knife roll); a new floor writer must pass one, exactly like
    a new `setu*` writer must go through `wield`.
-2. **Then D–H** (`f` + quiver / up-down / breakage / monsters /
+3. **Then D–H** (`f` + quiver / up-down / breakage / monsters /
    spit + gold + tether).  G is the risky one: `mattacku`'s `range2`
    gate lands *before* the first ranged call site, and the pinned
    demo must draw exactly what it drew (a goblin with an empty pack
    must `thrwmu` → `None` with zero draws).
-3. **Then Wave 6's rest** (PLAN-INVENT C→E → PLAN-PICKUP): `objnam`
+4. **Then Wave 6's rest** (PLAN-INVENT C→E → PLAN-PICKUP): `objnam`
    (C) is what the pickup / drop / throw / shop messages wait for,
    and it is what deletes the `mshot_xname` note; encumbrance (D) is
    what PLAN-HUNGER's ticker and PLAN-THROW §5.14 wait for.
-4. **Then PLAN-BREATH** (`dobuzz`) — its `stop_occupation` and
+5. **Then PLAN-BREATH** (`dobuzz`) -- its `stop_occupation` and
    `conftest.equip` prerequisites are in, `core/bhit.py` is the walker
    its beams will migrate onto (PLAN-THROW phase I), and its
    `zap_hit(find_mac(mon), …)` gate is already ported as
    `worn.find_mac`.
-5. Small items that can interleave: the 17 `read.c` `seffects()`
+6. Small items that can interleave: the 17 `read.c` `seffects()`
    STUBs, the full `mmove()` (monsters still cannot open doors),
    PLAN-MAKEMON phase F's monster groups, `m_dowear` (which is also
    what makes `worn.find_mac`'s gear half live), and the three
    pre-existing E704s in `core/weapon.py`.
-6. Keep this file updated per the 5 sections; keep every PLAN status
+7. Doc debt -- **partly carried by the worldgen wave**: CHANGES.md now
+   has the test-fixing session's entry and Wave 13's, and
+   `done/README.md`'s baseline is current (the cavern-divergence note
+   went with them).  What is left: rerun
+   `nethack_index/tools/generate_index.py` (INDEX.md still lists
+   makemon.c / mkobj.c / mkroom.c / shknam.c as unported); refresh the
+   stale status headers of `PLAN-ARMOR.md`, `PLAN-EXPERIENCE.md` and
+   `PLAN-INVENT.md`.
+8. Keep this file updated per the 5 sections; keep every PLAN status
    header and `done/README.md`'s tables in sync in the same commit.
-
-## Test-fixing session (core/ fixes for the verified suite)
-
-Goal: the verified tests are the ground truth (fixed against
-`../NetHack` in fafe462/564d1ad); the failing tests are `core/*.py`
-defects.  Fix core one test module at a time, and keep this list in
-sync.  54 failing tests, in the order they were worked:
-
-1.  [x] `tests/test_calendar.py` (1) — `core/calendar.py::_lt`
-       built `tm_yday` out of `timetuple()`; now computed from the
-       datetime (`(now - datetime(year,1,1)).days`).
-2.  [x] `tests/test_erosion.py` (6) — `core/worn.py::_rn2` used a 1-based
-       adapter (`randint(1, n) - 1`) where the house convention (and the
-       0-based SeqRng presets) is `randint(0, n - 1)`; fixed.
-3.  [x] `tests/test_hunger.py` (13) — `core/hunger.py`: all the 0-based
-       rn2 draws were wrong (the `_rn2` adapter is used now), `Slow_digestion`
-       is read as an intrinsic-or-worn property (it was intrinsics-only, so a
-       worn ring suppressed nothing), and the ordinary decrement is suppressed
-       by it (C: `!Slow_digestion` in the `(!Unaware || !rn2(10))` compound).
-       The two occupation tests (`test_choke_vomit_ends_the_meal_and_keeps_the_piece`,
-       `test_step_fainted_hero_suspends_the_meal`) also went green via the
-       choke draw fix.
-4.  [x] `tests/test_mhitu.py` (5) — `core/mhitu.py::_rn2` used a 1-based
-       adapter (`randint(1, n) - 1`) where the house convention (0-based)
-       is `randint(0, n - 1)`; fixed, same as the erosion one.
-5.  [x] `tests/test_mkmap.py` (7) — `core/mkmap.py`: `join_map_cleanup()` is a
-       no-op that kept the cavern's scaffolding rooms and roomnos; it is
-       now C's (mkmap.c 246-255) — the records go back to NO_ROOM and are
-       dropped, leaving a cavern with no room records (nothing stocks one
-       room by room; the mines filler uses `des.monster` / `des.trap`).
-       `init_map` no longer clears `edge` (the vartest seeds it elsewhere).
-       Note: this is the one fix that deliberately breaks the worldgen
-       suites (see below) — it is the C truth for a cavern.
-6.  [x] `tests/test_mkroom.py` (1) — `core/mkroom.py::occupied` did not test
-       lava; C's mklev.c#occupied is `t_at || IS_FURNITURE || is_lava ||
-       is_pool || invocation_pos` (the invocation half stays a named skip).
-7.  [x] `tests/test_monst.py` (1) — `core/monst_defs.py::M1.NOLIMBS` was
-       `NOEYES | NOHANDS` (0x3000); C's `M1_NOLIMBS` is `0x00006000`
-       (monflag.h 99: NOHANDS|0x4000 (spare)), not NOEYES.
-8.  [x] `tests/test_o_init.py` (1) — `core/o_init.py::discover_object`
-       only set `oc_encountered` separately and only ran the `disco[]`
-       block on a new name; C (o_init.c 463-493) enters the block when
-       EITHER half is new.  `tests/test_o_init.py`'s range assertion was
-       updated to `O.SCR_MAIL.value - 1` (the first non-magic scroll,
-       now that the mail scroll is back in the table).
-9.  [x] `tests/test_objects.py` (6) — `core/objects.py`: `SCR_MAIL` is
-       back in the table (C's MAIL_STRUCTURES row, objects.h 1262-1265,
-       0-prob, 0-cost, non-magic, fixed description), the generic
-       placeholders are not `unique` (C's `GENERIC()` is `nwsh`=1, uniq=0)
-       and the ILLOBJ base fills forward from the WEAPON base (the C
-       `bases[illobj] = 0` gap — `o_init.c` 168-208), matching the C
-       fill-forward pass.
-10. [x] `tests/test_occupation.py` (2) — green via the hunger choke draw fix (no edit).
-11. [x] `tests/test_potions.py` (2) — `core/potions.py` + `core/rules.py`:
-       the healing potion is now C's `peffect_healing` — `8 + d(4 + 2*bcsign, 4)`
-       with `nxtra = !cursed ? 1 : 0` — and `heal()` raises the maximum on
-       overflow (`healup`'s `u.uhpmax += nxtra`, potion.c 1427-1458) instead
-       of capping at the old maximum.
-12. [x] `tests/test_props.py` (2) — `core/props.py::worn_properties` now
-       follows C's `setworn` (worn.c 93-128): the `W_SWAPWEP`/`W_QUIVER`
-       slots are skipped whole, the `W_WEP` slot grants only for a weapon
-       or weapon-tool (so a potion in the hand conveys nothing), and the
-       alchemy smock's altprop gives it poison AND acid resistance.
-13. [x] `tests/test_scroll.py` (4) — `core/scrolls.py`: every rn2 draw is a
-       0-based `_rn2()` now (some_armor's 1/4 swap, the enchant-weapon
-       spe>=9 rule, the soft +/-5 evaporate, the elven/high-spe vibration,
-       the armor evaporation, the !rn2(spe) +1, the vibration clue and the
-       `(s*s <= 1)` moment/while test), the hands twitch/itch verb follows
-       the sign of `s`, and `_seffect_enchant_weapon` reads `s` the way C
-       reads it.
-14. [x] `tests/test_step.py` (1) — `core/step.py`: a wear refusal is C's
-       ECMD_OK (do_wear.c 2225-2226) — `step()` checks `can_wear()` up
-       front and returns the refusal message before any upkeep / monster
-       turn / clock can run.
-15. [x] `tests/test_throw.py` (1) — `core/throw.py`: `ok_to_throw` says
-       C's `You_cant("throw or shoot without hands.")` — "You can't
-       throw or shoot without hands."
-16. [x] `tests/test_worn.py` (1) — `core/worn.py::can_wear`: the suit
-       branch tests the cloak first (do_wear.c 2178-2188), so a suit over
-       a cloak is the "armor over a cloak" line, not the "some armor"
-       arm.
-
-**Not done / skipped: worldgen.** The cavern generator is now C-faithful
-(`join_map_cleanup` discards the scaffolding rooms and wipes every
-`roomno`; the demo cave's own empty `rooms` list is already pinned).
-That breaks four pinned worldgen tests that assert a generated cavern
-has rooms / monsters / the floor kit (`tests/test_worldgen_generators.py`
-— `test_the_demo_entry_point_builds_and_steps_every_generator`,
-`test_generated_world_is_playable[cavern]`,
-`test_generated_worlds_hold_monsters[cavern]`,
-`test_generated_world_carries_the_demo_kit[cavern]`).  That is exactly
-the worldgen work the task says to skip — it is NOT fixed here.
-
-**Committed (this session):** the recovered session's working tree
-(calendar/hunger/mhitu/mkmap/mkroom/monst_defs/o_init/objects/
-potions/props/scrolls/rules/types/worn + tests/test_o_init.py), the
-3 fixes on top (step/throw/worn), the HANDOFF update, and the web
-port's atlas files (`ui/web/tiles.py` / `ui/web/tile_data.py`, which
-had been untracked and lost with the first recovery) -- the 54 web
-tests are back in the suite (tests/test_web.py restored from the
-setaside move; one stale assertion updated in it: a wear refusal is
-ECMD_OK, no turn spent -- the earlier ECMD_OK fix the web test
-predates).  1724 tests green, 4 worldgen failures as documented.
-(mypy still reports 3 attr-defined errors on ui.web/tiles.py /
-tile_data.py -- a tooling quirk of the sandbox checkout, not a tree
-problem: flake8 is clean on all touched files and pytest runs the
-web suite green.)
-
-**Next steps:** fix the four worldgen failures (the worldgen wave),
-then PLAN-THROW phase C, then the rest of Wave 6 (PLAN-INVENT C→E →
-PLAN-PICKUP).

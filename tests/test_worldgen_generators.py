@@ -15,6 +15,16 @@ consistency, not against C.  The door half is C's: `doopen_indir()` /
 `doclose()` / `obstructed()` (src/lock.c 780-923, 925-1051),
 `closed_door()` / `accessible()` (src/monmove.c 2182-2196) and
 `does_block()` (src/vision.c 153-202).
+
+The generated half carries a third ground truth, settled by the
+worldgen wave: a mklev level has rooms and is stocked room by room
+(C: fill_ordinary_room, mklev.c 974-1170), and a cavern has NONE --
+C's join_map_cleanup() throws the cavern's temporary rooms away and
+wipes every roomno (mkmap.c 246-255), and the stocking of a cavern is
+the special-level des.monster / des.trap machinery (PLAN-SPLEV), not
+this generator's.  So the rooms / monsters / demo-kit assertions are
+mklev's, the cavern's emptiness is pinned as C's truth, and the cavern
+keeps every check that is C's or the port's own playability.
 """
 
 import random
@@ -26,7 +36,7 @@ from core.commands import CloseCommand, MoveCommand
 from core.doors import close_door, open_door
 from core.rnd import Rng
 from core.step import step
-from core.types import DoorMask, TerrainType, Tile, World
+from core.types import NO_ROOM, DoorMask, TerrainType, Tile, World
 from core.worldgen import (
     CAVERN,
     DEMO,
@@ -96,7 +106,14 @@ def test_the_demo_entry_point_builds_and_steps_every_generator():
             assert w.hero.pos == HERO_POS, "the pinned cave's hero square"
             assert w.map.rooms == []
         else:
-            assert w.map.rooms, "a generated level has rooms"
+            if generator == MKLEV:
+                assert w.map.rooms, "a generated level has rooms"
+            else:
+                # C: join_map_cleanup() throws the cavern's temporary
+                # rooms away (mkmap.c 246-255); stocking a cavern is the
+                # special-level des.monster / des.trap machinery
+                # (PLAN-SPLEV), not this generator's.
+                assert w.map.rooms == [], "a cavern has no room records"
             assert w.stairs, "a generated level has staircases"
         assert w.map.is_walkable(w.hero.pos)
         for dx, dy in _MOVES:
@@ -121,6 +138,12 @@ def test_generated_world_is_playable(generator):
     staircases, the level knows where its rooms are, and whatever the
     room filler put on it stands on legal squares.
 
+    The rooms assert is mklev's, and C's: its filler needs rooms.  The
+    cavern's is the opposite -- C's join_map_cleanup() leaves a cavern
+    with no room records at all (mkmap.c 246-255), so the cavern keeps
+    the checks that are C's or the port's own playability (walkable
+    hero, staircases, monsters on legal squares) and nothing else.
+
     C's filler gives a monster to one room in three --
     `if ((u.uhave.amulet || !rn2(3)) && somexyspace(croom, &pos))` and
     then `makemon((struct permonst *) 0, pos.x, pos.y, MM_NOGRP)`
@@ -130,7 +153,13 @@ def test_generated_world_is_playable(generator):
     """
     w = new_world(_rng(7), generator=generator)
     assert w.generator == generator
-    assert w.map.rooms, "a generated level has rooms"
+    if generator == MKLEV:
+        assert w.map.rooms, "a generated level has rooms"
+    else:
+        assert w.map.rooms == [], (
+            "a cavern holds no room records (C: join_map_cleanup, "
+            "mkmap.c 246-255)"
+        )
     assert w.map.is_walkable(w.hero.pos)
     assert w.stairs, "a generated level has staircases"
     for stair in w.stairs:
@@ -143,20 +172,35 @@ def test_generated_world_is_playable(generator):
 
 @pytest.mark.parametrize("generator", [MKLEV, CAVERN])
 def test_generated_worlds_hold_monsters(generator):
-    """The generated levels are populated by core.makemon, not by the
+    """The mklev levels are populated by core.makemon, not by the
     old three hand-tuned demo kinds: counted over six seeds, a generated
     level 1 holds monsters.  (One seed is not enough -- with C's
-    one-room-in-three roll, mklev.c 974, an empty level is normal.)"""
+    one-room-in-three roll, mklev.c 974, an empty level is normal.)
+
+    The cavern is the opposite, and that is C's truth, pinned: C's
+    join_map() uses its rooms as temporary scaffolding and throws them
+    away (mkmap.c 246-255), so nothing stocks a cavern room by room --
+    C's mines filler places its monsters and traps through the
+    special-level des.monster / des.trap machinery (PLAN-SPLEV), which
+    pyhack does not have yet.  A bare cavern holds no monsters, and the
+    zero is asserted rather than left accidental.
+    """
     placed = 0
     for seed in range(1, 7):
         w = new_world(_rng(seed), generator=generator)
         placed += len([a for a in w.actors.values() if not a.is_hero])
-    assert placed >= 3, "a generated level has monsters"
+    if generator == MKLEV:
+        assert placed >= 3, "a generated level has monsters"
+    else:
+        assert placed == 0, (
+            "a bare cavern has no monsters -- stocking is PLAN-SPLEV's "
+            "des.monster / des.trap work, not the generator's"
+        )
 
 
 @pytest.mark.parametrize("generator", [MKLEV, CAVERN])
 def test_generated_world_carries_the_demo_kit(generator):
-    """The demo floor kit is still laid out on the generated level's free
+    """The demo floor kit is still laid out on the mklev level's free
     squares (the wand / scroll / potion demo needs it), and everything on
     the floor stands somewhere legal.
 
@@ -166,18 +210,59 @@ def test_generated_world_carries_the_demo_kit(generator):
     repeated while `!rn2(5)`, 1158-1170, through core.mkobj) -- so the
     count is a floor now, not a pin: the kit's 22 items are all there and
     genesis may have added more.
+
+    The cavern carries no kit, and that is C's truth too: the scatter
+    needs rooms to place into, and join_map_cleanup() leaves a cavern
+    with none (mkmap.c 246-255).  The cavern's stocking is PLAN-SPLEV's
+    des.object work; its emptiness is pinned, not assumed.
     """
     w = new_world(_rng(7), generator=generator)
     floor_items = [
         it for it in w.items.values() if it.pos is not None and it.carrier is None
     ]
-    # 6 armour + 5 scrolls + 2 weapons + 2 wands + 3 books + 4 foods
-    kit = {it.id for it, _ in demo_floor_items()}
-    assert kit <= {it.id for it in floor_items}
-    assert len(floor_items) >= 22
+    if generator == MKLEV:
+        # 6 armour + 5 scrolls + 2 weapons + 2 wands + 3 books + 4 foods
+        kit = {it.id for it, _ in demo_floor_items()}
+        assert kit <= {it.id for it in floor_items}
+        assert len(floor_items) >= 22
+    else:
+        assert floor_items == [], (
+            "a bare cavern carries no floor kit -- the scatter needs "
+            "rooms (C: join_map_cleanup, mkmap.c 246-255); stocking a "
+            "cavern is PLAN-SPLEV's des.object work"
+        )
+    # the legal-squares half holds for both generators
     for item in floor_items:
         assert w.map.is_walkable(item.pos)
         assert item.pos != w.hero.pos
+
+
+def test_a_bare_cavern_holds_no_room_records():
+    """C's truth, pinned directly: a cavern level has no rooms.
+
+    C's join_map() flood-fills the cavern into irregular rooms only to
+    dig corridors between them, then join_map_cleanup() throws them all
+    away: every square's roomno goes back to NO_ROOM and the room
+    records themselves are dropped (`svn.nroom = gn.nsubroom = 0`,
+    mkmap.c 246-255).  Nothing stocks a cavern room by room afterwards:
+    C's mines and cavern levels place their monsters and traps through
+    the special-level des.monster / des.trap machinery (PLAN-SPLEV),
+    which pyhack does not have yet.
+
+    The worldgen tests that used to assert a room-stocked cavern
+    predate the C-faithful join_map_cleanup and were re-grounded against
+    it in the worldgen wave (their rooms / monsters / demo-kit
+    assertions became mklev's -- see CHANGES.md, Wave 13).  This test is
+    the pin that keeps the cavern's emptiness deliberate rather than
+    accidental: both of join_map_cleanup's effects, asserted directly,
+    over three seeds.
+    """
+    for seed in (1, 7, 11):
+        w = new_world(_rng(seed), generator=CAVERN)
+        assert w.map.rooms == [], f"cavern seed {seed} kept room records"
+        assert all(
+            tile.roomno == NO_ROOM for row in w.map.tiles for tile in row
+        ), f"cavern seed {seed} kept a roomno on a tile"
 
 
 @pytest.mark.parametrize("generator", [MKLEV, CAVERN])

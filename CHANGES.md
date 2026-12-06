@@ -5,6 +5,68 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 13: the worldgen wave -- the cavern is re-grounded against C
+
+**Why:** the test-fixing session (below) made `join_map_cleanup()` C's
+verbatim -- mkmap.c 246-255: the cavern's temporary rooms are thrown
+away and every `roomno` wiped back to NO_ROOM -- which broke four
+pinned tests that assert a room-stocked cavern
+(`tests/test_worldgen_generators.py`).  Under the fidelity rule the
+verified tests are ground truth, but these four were never C-verified:
+the module's own docstring says the generated-side expectations are the
+port's scene.  Where they disagree with a C-faithful core, the tests
+are what gets re-grounded.
+
+1. **The re-grounding** (the only code file touched:
+   `tests/test_worldgen_generators.py`): the rooms / monsters /
+   demo-kit assertions in the four failing tests now branch on the
+   generator.  mklev keeps every assertion it had -- they were C's
+   claims all along (`fill_ordinary_room`'s one-room-in-three monster
+   roll, mklev.c 974-975, and its gold / statue / object drops,
+   986-1006, 1158-1170); cavern asserts its emptiness instead -- no
+   room records, no room-filler monsters, no scattered kit -- because C
+   stocks caverns through the special-level `des.monster` /
+   `des.trap` machinery (PLAN-SPLEV), which pyhack does not have yet.
+   The cavern keeps every check that is C's or the port's own
+   playability: walkable hero, staircases, determinism, legal item
+   squares, the random-walk smoke.
+2. **The new pin:** `test_a_bare_cavern_holds_no_room_records` -- over
+   three seeds, `Map.rooms == []` and every tile's `roomno == NO_ROOM`,
+   i.e. both of join_map_cleanup's effects asserted directly at the
+   `new_world` level (`test_mkmap.py` already pins them at the
+   `mkmap()` level), so the cavern's emptiness is deliberate rather
+   than accidental.  No test was deleted, no assertion quietly dropped,
+   and the generator was not touched: `core/mkmap.py` and
+   `core/worldgen.py` are unchanged -- a C-faithful cavern is empty,
+   and that stays true.
+3. **Docs:** done/README.md's baseline line (stale since the
+   test-fixing session) and its PLAN-MKLEV / worldgen row.
+
+## The test-fixing session: 54 failing tests, sixteen core fixes
+
+**Why:** with the suite fixed against `../NetHack` (fafe462 / 564d1ad)
+as ground truth, the working model was: a failing test means the
+`core/*.py` code is wrong, not the test.  54 failing tests became
+sixteen core fixes: the 0-based `randint(0, n - 1)` house convention
+(`worn` / `mhitu`'s 1-based `_rn2` adapters, and the 1-based draws in
+`hunger` / `scrolls`), the calendar's `tm_yday` (computed from the
+datetime, not `timetuple()`), hunger's `Slow_digestion` as an
+intrinsic-or-worn property that also suppresses the ordinary decrement
+(C's `(!Unaware || !rn2(10))` compound), C's `join_map_cleanup`
+(mkmap.c 246-255) and mkroom's `#occupied` (t_at / IS_FURNITURE /
+is_lava / is_pool), the `M1_NOLIMBS` flag (`0x6000`, monflag.h 99 --
+NOHANDS + a spare, not NOEYES), `discover_object`'s either-half-new
+block (o_init.c 463-493), the MAIL row and the ILLOBJ fill-forward
+(objects.h 1262-1265, o_init.c 168-208), `peffect_healing` and
+`healup`'s maximum-raise on overflow (potion.c 1427-1458), `setworn`'s
+slot rules -- W_SWAPWEP / W_QUIVER skipped, W_WEP grants only for a
+weapon (worn.c 93-128), the wear refusal's ECMD_OK (do_wear.c
+2225-2226) and the suit-over-cloak arm (2178-2188), `ok_to_throw`'s
+no-hands line, and the recovered tree's commit (the web port's atlas
+files, back in the suite via the restored `tests/test_web.py`).  **1724
+tests green**; the four worldgen failures this set up were known and
+deliberate -- Wave 13 re-grounded them.
+
 ## Wave 12: search (PLAN-SEARCH.md) and a dungeon worth searching
 
 **Why:** the mklev generator has been playable-but-not-traversable

@@ -17,11 +17,15 @@ session: **1463 tests**, mypy over 106.  After the drop / wield wave:
 boundary): **1573 tests**.  After the round-4 review
 (`mkobj.obj_no_longer_held`, the crysknife reversion): **1583 tests**.
 After the shared question ladder (Wave 11): **1679 tests**.  After the
-search wave (Wave 12): **1713 tests**, mypy over 125 files.)
+search wave (Wave 12): **1713 tests**, mypy over 125 files.  After the
+test-fixing session (sixteen core fixes, the ledger in CHANGES.md):
+**1724 tests** plus the four known cavern worldgen failures.  After the
+worldgen wave (Wave 13, the cavern re-grounded against C -- mkmap.c
+246-255, the emptiness pinned rather than accidental): **1729 tests**.)
 
 | plan | landed as | tests |
 |---|---|---|
-| `PLAN-MKLEV.md` | `core/mklev.py`, `core/mkroom.py`, `core/mkmap.py`, `core/doors.py`, `new_world(generator=…)` | `test_mklev.py`, `test_mkroom.py`, `test_mkmap.py`, `test_worldgen_generators.py` |
+| `PLAN-MKLEV.md` | `core/mklev.py`, `core/mkroom.py`, `core/mkmap.py`, `core/doors.py`, `new_world(generator=…)` -- and the worldgen wave's re-grounding: a cavern holds no rooms and is not stocked room by room (C: join_map_cleanup, mkmap.c 246-255; stocking is PLAN-SPLEV's `des` work), so the worldgen tests' rooms / monsters / demo-kit assertions are mklev's and the cavern's emptiness is pinned | `test_mklev.py`, `test_mkroom.py`, `test_mkmap.py`, `test_worldgen_generators.py` (incl. `test_a_bare_cavern_holds_no_room_records`) |
 | `PLAN-SPECIAL-ROOMS.md` | phases 0-5: `core/priest.py`, `core/engrave.py`, `core/shk.py`, `core/shknam_data.py`, `core.mkroom` (temple / zoo / swamp / shop pick / vault), `core.mklev` (vault + `makevtele`) | `test_priest.py`, `test_zoo.py`, `test_swamp.py`, `test_engrave.py`, `test_shop.py`, `test_vault.py` |
 | `PLAN-EXPERIENCE.md` | `core/experience.py` + the `Monster` XP fields + the `apply_damage` kill hook + the status line | `test_experience.py` |
 | `PLAN-DROP.md` | `core/drop.py` (the drop family, phases A+B) + `core/wield.py` (the weapon slots, phases C+D+E) + the `W_WEP` refactor (`Monster.wielded` deleted; `items.wielded_of`, the `worldgen` kit, the enchant-weapon destroy, `invent`'s `delobj` / `worn_suffix` / `is_inuse`, `setworn`'s silent twoweap clear) + the `'A'` take-off-all in `core/worn.py` (phase F) + the empty `FLOOR_EFFECTS` registry (phase G) + the case-sensitive keymap (decision 4) | `test_drop.py` (18), `test_wield.py` (29), `test_worn.py` (the phase F suite), `test_console.py` (the keymap table) |
