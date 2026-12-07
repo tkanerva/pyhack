@@ -33,6 +33,9 @@ turn. The core has **no I/O, no global state, and no broadcast bus**:
         +-- search                 (detect.py: the detect.c dosearch /
         |                          find_trap / cvt_sdoor_to_door subset)
         +-- doors                  (doors.py: the lock.c doopen / doclose subset)
+        +-- keys                   (lock.py: the lock.c pick_lock / picklock
+        |                          subset -- the doapply `a` lock tools;
+        |                          kick.py is the dokick half, PLAN-KICK.md)
         +-- vision                 (vision.py: the vision.c port)
         +-- display                (display.py: what the hero remembers
         |                          of the map, the display.c port; the
@@ -662,15 +665,20 @@ temple itself has landed with it, queue item 1):
    lua level programs (the most parallelisable piece left).
 8. If the system/entity matrix grows, evolve into a lightweight ECS
     — the events-out design stays the same.
-9. **`lock.c`'s keys** (`use_key` / `pick_lock`) -- the kick half
-    landed as PLAN-KICK.md phase A (`#kick`, `core/kick.py`: the
-    locked door is kicked down, the secret door uncovered, the door
-    port's `b_trapped` STUB has its second caller): the one
-    progression risk on a generated level (PLAN-SEARCH.md §5) is
-    closed -- a found-but-locked door now answers to the foot.  What
-    remains of the item is the key / lockpick half: `use_key` /
-    `pick_lock` with lock.c's inventory (the key ring, the credit
-    card, the PickLock skill), which the shop's locked door motivates.
+9. **`lock.c`'s keys** (`use_key` / `pick_lock`) -- **both halves
+    landed**: the kick half as PLAN-KICK.md phase A (`#kick`,
+    `core/kick.py`: the locked door is kicked down, the secret door
+    uncovered, the door port's `b_trapped` STUB has its second
+    caller), and the key / lockpick half as phase B (Wave 15,
+    `core/lock.py` + `ApplyCommand` + the console's `a`: C 5.0 has no
+    `use_key` -- the key path IS `pick_lock` -- the door and the chest
+    branches, the picklock occupation, the key ring already in the
+    tree via the shopkeeper's makemon kit).  The one progression risk
+    on a generated level (PLAN-SEARCH.md §5) is closed twice over:
+    a found-but-locked door answers to the foot AND to the key.  What
+    remains of the item is PLAN-KICK.md phase C only (the detect.c
+    remainder: `findit()` / `mfind0()` / the autosearch intrinsic --
+    the detect follow-on wave, not lock.c).
 
 Also due: rerun `nethack_index/tools/generate_index.py` — INDEX.md
 was generated before Wave 4a/4b landed and still lists makemon.c /

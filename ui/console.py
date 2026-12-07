@@ -16,8 +16,9 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
-from core import display, drop, invent
+from core import display, drop, invent, lock
 from core.commands import (
+    ApplyCommand,
     Command,
     DropCommand,
     ListCommand,
@@ -161,6 +162,28 @@ def _or_wait(command: Optional[Command]) -> Command:
     return WaitCommand() if command is None else command
 
 
+def _apply_confirm(
+    world: World, cmd: ApplyCommand
+) -> Optional[ApplyCommand]:
+    """C's ynq at pick_lock (src/lock.c 470-474 / 540-545), asked the
+    way the console asks every question it owns: C's qbuf text (from
+    core.lock.apply_question -- None when C would not ask, so the
+    command runs as-is and the core's refusal line answers), then C's
+    own three answers: 'y' confirms, 'n' is the core's silent no-op
+    (C's DID_NOTHING -- the house rule spends the turn on it), and
+    anything else (C's 'q', ESC) is Never mind -- a wait.
+    """
+    question = lock.apply_question(world, cmd.item_id, cmd.dx, cmd.dy)
+    if question is None:
+        return cmd
+    answer = input(question + " [y/n]: ").strip().lower()
+    if answer in ("y", "yes"):
+        return ApplyCommand(cmd.item_id, cmd.dx, cmd.dy, True)
+    if answer in ("n", "no"):
+        return ApplyCommand(cmd.item_id, cmd.dx, cmd.dy, False)
+    return None
+
+
 def _nothing_to_drop(world: World) -> str:
     """C's line for a drop answer the pack cannot honour: getobj's "Not
     carrying anything." on an empty pack, else its retry line."""
@@ -271,7 +294,11 @@ def read_command(
     detect.c: a secret door, a secret corridor, an unseen trap),
     `#pray` / `#offer` are the shrine commands (C: do_extcmd),
     `#kick` is C's kick (dokick, src/dokick.c -- the direction is a
-    getdir answer, typed ahead or asked); anything else is a wait.
+    getdir answer, typed ahead or asked), `a<letter>` applies a tool
+    (C: 'a' -> doapply -> pick_lock, src/lock.c -- the skeleton key,
+    the lock pick and the credit card; the direction is a getdir
+    answer, '.' the self -- the box under the feet -- and C's "Unlock
+    it?" ynq is asked here); anything else is a wait.
 
     Every command that needs a second keystroke asks C's question
     instead of gluing the keys together (``ui/prompts.py``: the same
@@ -392,6 +419,11 @@ def read_command(
         # C's corpse paranoia belongs to the drop, whichever way the
         # object was chosen
         return _or_wait(_drop_command(world, chosen.items, log))
+    if isinstance(chosen, ApplyCommand):
+        # C's ynq before pick_lock ("Unlock it?" / "Lock it?" / "There
+        # is a chest here; unlock its lock?" -- C's qbuf, lock.c
+        # 470-474 / 540-545), whichever way the tool was chosen
+        return _or_wait(_apply_confirm(world, chosen))
     return _or_wait(chosen)
 
 

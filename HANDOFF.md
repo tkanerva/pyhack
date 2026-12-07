@@ -7,7 +7,46 @@ PLAN-*.md specs and ARCHITECTURE.md's "Suggested next steps" queue.
 where C and a pinned test disagree, C wins and the test is re-grounded
 (ever documented, never silently).**
 
-This session landed **the kick wave, phase A** (`#kick`, C's
+This session landed **the keys wave, phase B** (`a` / `pick_lock`, C's
+`src/lock.c`; PLAN-KICK.md §3): the locked door's QUIET way past --
+ARCHITECTURE queue item 9's keys half.  **`core/lock.py`** is C's
+`pick_lock` in C's order (C 5.0 has no `use_key` -- the key path IS
+`pick_lock`, reached through doapply's lock-tool branch, apply.c
+4286-4290), with the attempt as C's occupation (`picklock()`, the
+`_meal` generator pattern): the door branch whole (the monster-in-the-
+doorway refusal, the NODOOR / ISOPEN / BROKEN refusals, the credit
+card's unlock-only refusal, the ynq, the chance table card 2*DEX /
+pick 3*DEX / key 70+DEX), the container branch (the box under the
+feet -- C's u_at arm via getdir's self, NHKF_GETDIR_SELF -- the verb
+table, the broken / card refusals, card DEX / pick 4*DEX / key 75+DEX
+with the cursed halving), `lock_action()` whole (C's "unlocking"+2 ==
+"locking" as the [2:] slice), and the picklock occupation (the
+moved-away / moved-box aborts, the per-tick doormask switch WITH its
+lines, the 50-tick give-up, the `rn2(100) >= chance` "still busy"
+draw, and the success: the trapped door springs -- the doors.py
+`b_trapped` PORT MODEL's THIRD caller -- a locked door unlocks to
+D_CLOSED, an unlocked one LOCKS (C locks as well as unlocks), a box
+toggles `olocked`).  The key ring the plan asked for first was
+already in the tree (C's shopkeeper carries a SKELETON_KEY,
+makemon.c 703; the port's makemon gives it), and the PickLock skill /
+strength rolls the plan named do not exist in this C either (the 5.0
+tables read `ACURR(A_DEX)` + `Role_if(PM_ROGUE)` only -- a named skip).
+**`ApplyCommand(item_id, dx, dy, confirm)`** + one `step` branch; the
+console binds C's own `a` (`a<letter>`, or a bare `a` -> C's getobj
+"use or apply", then the direction where `.` is C's getdir-self, then
+C's ynq -- the console asks it, the DropCommand.force precedent; the
+web port picks `a` up through the shared ladder but auto-answers the
+ynq -- a documented front-end gap).  A non-lock tool is refused by the
+ladder with C's own apply.c 4209 line.  Every named skip is in the
+module docstring with its C span; the draws are duck-typed.  **Tests:**
+`tests/test_lock.py` (30), the `a` rows in the keymap table (the kit
+gains a skeleton key), the web key-table row.  **THE RUN AND THE
+COMMIT ARE OWED** -- this session had no shell to run pytest / mypy /
+flake8 with; the expected baseline is **1757 + 30 = 1787 green**, and
+the next session's first act is the verification run, then the commit
+(the §5 item 0 tail pattern, exactly).
+
+**The session before that** landed **the kick wave, phase A** (`#kick`, C's
 `src/dokick.c`; PLAN-KICK.md): the locked-door dead end (ARCHITECTURE
 queue item 9 / PLAN-SEARCH §5.2) is closed.  `core/kick.py` is C's
 `dokick` in C's branch order -- the door half whole (the `rnl(35) <
@@ -38,7 +77,7 @@ the key ring, the credit card, the PickLock skill) and phase C
 (`findit()` / `mfind0()` / the autosearch intrinsic -- PLAN-SEARCH §5's
 remainder, detect.c machinery) are not started.
 
-**The session before that** landed **the worldgen wave** (§5 item 0, the first step):
+**Two sessions before that** landed **the worldgen wave** (§5 item 0, the first step):
 the four failing cavern tests were re-grounded against the C-faithful
 `join_map_cleanup` under the fidelity rule. The rooms / monsters /
 demo-kit assertions in `tests/test_worldgen_generators.py` became
@@ -63,7 +102,7 @@ and the full suite **1729 passed, 0 failures** -- the predicted count
 confirmed by the run, §5 item 0's exit met. The wave is **committed as
 0c7e69c** (this record-keeping follow-up lands on top).
 
-**Two sessions back** landed **the test-fixing session**: with the
+**Three sessions back** landed **the test-fixing session**: with the
 test suite verified against C (fixed against `../NetHack` in
 fafe462/564d1ad) as ground truth, the failing tests were treated as
 `core/*.py` defects and fixed one module at a time. 54 failing tests
@@ -112,7 +151,46 @@ is written once. See CHANGES.md "Wave 11".
 
 ## 2. Status
 
-**Done (this session -- the kick wave, PLAN-KICK.md phase A):**
+**Done (this session -- the keys wave, PLAN-KICK.md phase B; the run
+and the commit are owed, §5 item 1):**
+
+- **`core/lock.py`** -- C's `pick_lock` (src/lock.c) in C's order, the
+  attempt as C's occupation (`picklock()` as a generator, the `_meal`
+  pattern): the door branch whole, the container branch (C's u_at arm
+  via getdir's self), `lock_action()` whole (the "+2" trick as the
+  [2:] slice), the 50-tick give-up, the `rn2(100) >= chance` draw, and
+  the success state changes (the trapped door springs -- the
+  `b_trapped` PORT MODEL's third caller; locked -> D_CLOSED; unlocked
+  -> D_LOCKED; a box toggles `olocked`).  The named skips (the resume
+  branch, the magic-key arms, the autounlock machinery + `autokey()`,
+  doapply()'s other branches, the swallow / pit / mimic / lava / blind
+  arms, `lknown` / `tknown`, `chest_trap`, the shop billing,
+  `exercise()`, the Role_if(PM_ROGUE) bonuses) are all in the module
+  docstring with their C spans.
+- **`ApplyCommand(item_id, dx, dy, confirm)`** + one `step` branch;
+  `a` in the console (C's own apply key: `a<letter>`, a bare `a` asks
+  C's getobj "use or apply", the direction follows -- `.` is C's
+  getdir-self -- and C's ynq is asked by the console through
+  `core.lock.apply_question`, the DropCommand.force precedent).  The
+  web port picks `a` up through the shared ladder (the questions are
+  C's) but has no yes/no prompt, so it auto-answers the ynq --
+  documented.  `main.py`'s help and the README carry the key.
+- **Tests:** `tests/test_lock.py` (30), the `a` rows in the keymap
+  table test (the kit gains a skeleton key; the lone-`a`-is-a-wait row
+  is C's apply now), the web key-table row (`a` joined the ladder).
+  **Expected 1757 -> 1787 green -- NOT YET RUN** (no shell this
+  session): the next session runs pytest / mypy / flake8 and commits
+  (the files: `core/lock.py`, `core/commands.py`, `core/step.py`,
+  `ui/prompts.py`, `ui/console.py`, `main.py`, `tests/test_lock.py`,
+  `tests/test_console.py`, `tests/test_web.py`, `PLAN-KICK.md`,
+  `CHANGES.md`, `ARCHITECTURE.md`, `done/README.md`, `README.md`,
+  `HANDOFF.md`).
+- **Docs:** PLAN-KICK.md (phase B landed, the status header),
+  CHANGES.md (Wave 15), ARCHITECTURE.md queue item 9 (both halves
+  closed; phase C is the detect wave's), done/README.md's baseline
+  line, README.md's keymap + the locked-door paragraph.
+
+**Done (the session before that -- the kick wave, PLAN-KICK.md phase A):**
 
 - **`core/kick.py`** -- C's `dokick` (src/dokick.c), a producer: the
   damage out as DamageEvent intents, step through
@@ -733,16 +811,26 @@ STUB wanted a second caller.
    generator / test was deleted.  Verification: mypy clean (124
    files), flake8 clean, **pytest 1729 passed / 0 failures** (the exit
    condition).  Committed as **0c7e69c**.
-1. ~~**`lock.c`'s kick and keys**~~ -- **phase A landed** (this
-   session; PLAN-KICK.md, §2): `#kick` / `core/kick.py` closes the
-   locked-door dead end (queue item 9, PLAN-SEARCH.md §5.2).  What
-   remains of the item is **phase B** (PLAN-KICK.md §3):
-   `use_key` / `pick_lock` -- the key ring, the credit card and the
-   PickLock skill first (lock.c's inventory; the shop's locked door is
-   the motivation).  **Phase C** (PLAN-KICK.md §4) is the detect.c
-   remainder PLAN-SEARCH §5 lists with it -- `findit()`, `mfind0()`
-   and the autosearch intrinsic (`dosearch0(1)`; the `aflag` parameter
-   is already there, gated on `mfind0` per PLAN-SEARCH.md D1) -- which
+0b. **THE VERIFICATION RUN + COMMIT of the keys wave** -- **THE FIRST
+   ACT OF THE NEXT SESSION** (this session had no shell): the phase B
+   work is fully written on disk and UNCOMMITTED (the file list is §2's
+   keys-wave entry).  Run pytest (expected **1787 green** = 1757 + the
+   30 in `tests/test_lock.py`), mypy (clean, 127 files expected) and
+   flake8 / black on the touched files; fix anything red; then commit
+   (the §5 item 0 tail pattern -- and the interrupted-session lesson
+   of §4: trust the tree, not the docs; check for strays the same way).
+1. ~~**`lock.c`'s kick and keys**~~ -- **phases A and B landed**
+   (PLAN-KICK.md): `#kick` / `core/kick.py` (phase A, wave 14) closes
+   the locked-door dead end (queue item 9, PLAN-SEARCH.md §5.2), and
+   `a` / `core/lock.py` (phase B, wave 15 -- this session, run owed per
+   item 0b) is the quiet way past: C 5.0 has no `use_key`, the key path
+   IS `pick_lock` (doapply's lock-tool branch), the door and chest
+   branches with the picklock occupation, and the key ring was already
+   in the tree (the shopkeeper's makemon kit).  What remains of the
+   item is **phase C** (PLAN-KICK.md §4) only -- the detect.c remainder
+   PLAN-SEARCH §5 lists with it: `findit()`, `mfind0()` and the
+   autosearch intrinsic (`dosearch0(1)`; the `aflag` parameter is
+   already there, gated on `mfind0` per PLAN-SEARCH.md D1) -- which
    belongs to the detect follow-on wave, not to dokick.
 2. **PLAN-THROW phase C** (the volley, still in `core/throw.py`):
    `multishot_class_bonus` (dothrow.c 38-83), the skill / role / race

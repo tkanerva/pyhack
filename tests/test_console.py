@@ -16,6 +16,7 @@ from typing import List
 
 from core import invent
 from core.commands import (
+    ApplyCommand,
     CastCommand,
     CloseCommand,
     DropCommand,
@@ -443,6 +444,15 @@ def test_read_command_keymap_table(monkeypatch):
             invlet="g",
             carrier="player",
         ),
+        Item(
+            id="key_0",
+            otype=ObjectType.TOOL,
+            name="skeleton key",
+            otyp=ObjType.SKELETON_KEY.value,
+            oclass=ObjClass.TOOL.value,
+            invlet="h",
+            carrier="player",
+        ),
     ]
     for it in kit:
         w.items[it.id] = it
@@ -469,7 +479,8 @@ def test_read_command_keymap_table(monkeypatch):
     assert press("w") == WieldCommand(None)  # lone w: the unwield
     assert press("d", "") == WaitCommand()  # bare d asks; ESC cancels
     assert press("d", "e") == DropCommand(items=(("weapon_0", 0),))
-    assert press("a") == WaitCommand()
+    # (the lone `a` is C's apply now, PLAN-KICK.md phase B -- its rows
+    # are with the other question commands below)
     # the search command (C: 's' -> dosearch, detect.c)
     assert press("s") == SearchCommand()
     # quit / quaff / quiver (C: capital Q quits, Q+letter readies)
@@ -511,6 +522,18 @@ def test_read_command_keymap_table(monkeypatch):
     assert press("x") == SwapCommand()
     # drop (C: d / D): one token, a count prefix, a batch, the comma
     assert press("de") == DropCommand(items=(("weapon_0", 0),))
+    # apply (C: 'a' -> doapply -> pick_lock, src/lock.c; PLAN-KICK.md
+    # phase B): the tool letter, then getdir -- '.' is C's getdir-self
+    # (NHKF_GETDIR_SELF, cmd.c 4029-4031), the box under the feet;
+    # the keymap world's target squares hold no door or box, so C's
+    # ynq is never asked (core.lock.apply_question answers None) and
+    # the command comes straight out
+    assert press("ah", "l") == ApplyCommand("key_0", 1, 0)
+    assert press("ah", ".") == ApplyCommand("key_0", 0, 0)
+    assert isinstance(press("a", ""), WaitCommand)  # ESC cancels getobj
+    # a non-lock tool is C's apply.c 4209 refusal, and the question
+    # closes (the wait, not a retry)
+    assert isinstance(press("ae"), WaitCommand)
     # the count prefix is C's getobj shape on the SELECTION (after the
     # command letter): d3e drops 3 of the stack e
     assert press("d3e") == DropCommand(items=(("weapon_0", 3),))
@@ -548,8 +571,9 @@ def test_read_command_keymap_table(monkeypatch):
     assert press("xe") == WaitCommand()  # x+letter is unbound (x swaps)
     assert press("c", "") == WaitCommand()  # c needs a direction
     assert press("W", "") == WaitCommand()  # W needs a letter
-    # a letter the hero does not carry is a wait (and C's line)
-    assert press("dh") == WaitCommand()
+    # a letter the hero does not carry is a wait (and C's line) --
+    # 'z', because 'h' is the skeleton key now (PLAN-KICK.md phase B)
+    assert press("dz") == WaitCommand()
 
 
 # ============================================================

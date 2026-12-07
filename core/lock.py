@@ -1,0 +1,491 @@
+"""Keys and lockpicking (C: src/lock.c, PLAN-KICK.md phase B).
+
+C's other way past a locked door: the skeleton key, the lock pick and
+the credit card, applied through doapply() (`a`, src/apply.c 4286-4290
+-- `case LOCK_PICK / CREDIT_CARD / SKELETON_KEY: pick_lock(obj, 0, 0,
+NULL)`).  The shop's locked door is the motivation (every shop's door
+is locked; C's shopkeeper carries a SKELETON_KEY -- makemon.c 703,
+which the port's makemon already gives), and `#kick` (phase A) is the
+loud way past; this is the quiet one.
+
+C provenance:
+
+  src/lock.c  pick_lock()      the command half (reduced, below)
+  src/lock.c  picklock()       the occupation (whole, as a generator)
+  src/lock.c  lock_action()    the activity string (whole)
+  src/lock.c  reset_pick()     the context clear (the generator frame
+                               IS the context here -- see below)
+  src/apply.c doapply() 4286-4290
+                               the caller: the lock-tool branch of `a`
+
+Included (in C's order):
+
+  - the getobj-side refusals a hero can meet: the wrong tool (C's
+    `impossible()` -- the front-end ladder refuses it first with C's
+    own apply.c 4209 line, "Sorry, I don't know how to use that."),
+    "You can't hold <the> -- you have no hands!" (unreachable for the
+    human hero, kept so a polymorphed one would answer C's line);
+  - the door branch whole: the monster-in-the-doorway refusal ("I
+    don't think <the> would appreciate that."), "You see no door
+    there.", the NODOOR / ISOPEN / BROKEN refusals, the credit card's
+    unlock-only refusal ("You can't lock a door with a credit card."),
+    the ynq ("Unlock it?" / "Lock it?" -- the console asks, the
+    command carries the answer as `confirm`), and the chance table
+    (card 2*DEX, pick 3*DEX, key 70+DEX);
+  - the container branch: the box on the hero's square (C's u_at arm,
+    reached through getdir's self -- C's NHKF_GETDIR_SELF, cmd.c
+    4029-4031), "There doesn't seem to be any sort of lock here.",
+    the verb table (fix / lock it / unlock it / pick its lock), the
+    broken-lock and credit-card refusals, and the chance table (card
+    DEX, pick 4*DEX, key 75+DEX, halved for a cursed box);
+  - the picklock occupation, whole: the moved-away / moved-box aborts
+    (C's per-tick checks), the 50-tick give-up ("You give up your
+    attempt at <action>."), the `rn2(100) >= chance` "still busy"
+    draw, and the success line ("You succeed in <action>.") with the
+    state change: a trapped door goes off (the doors.py b_trapped
+    PORT MODEL's third caller, D_NODOOR + unblock_point), a locked
+    door unlocks to D_CLOSED, an unlocked one LOCKS (D_LOCKED -- C
+    locks as well as unlocks), a box toggles `olocked`;
+  - `lock_action()` whole, including C's pointer-arithmetic spelling
+    ("unlocking"+2 == "locking", ported as the [2:] slice).
+
+STUBs / named skips (each with its C span; none is silent):
+
+  - the resume branch (lock.c 405-425, `gx.xlock.usedtime &&
+    picktyp == gx.xlock.picktyp`): C's lock-picking context is a
+    GLOBAL (gx.xlock) that survives an interruption, so a second `a`
+    on the same tool resumes it ("You resume your attempt at ...").
+    The port's context is the occupation generator's frame and dies
+    with the occupation (the _meal pattern), so there is nothing to
+    resume -- an interrupted attempt simply ends (C's reset_pick,
+    which the OccupationStopped handler IS).
+  - the magic-key arms (lock.c 118-146 and 466): is_magic_key() is
+    the Master Key of Thievery / Orcus, and the port has no artifact
+    system (Item.oartifact is accepted and always 0).
+  - the autounlock machinery (the `flags.autounlock` arms, doopen's
+    follow-up and do_loot_cont's callers, the `rx / container`
+    parameters): no autounlock option exists in the port, so pick_lock
+    is only ever reached the doapply way (rx == 0, container == None).
+  - `autokey()` (lock.c 282-336): its only caller is doopen's
+    autounlock arm (named above).
+  - doapply()'s other branches (the wand / book / coin / blindfold /
+    pie / whip / grapple / container / grease / axe / tinning / leash
+    / saddle / whistle arms, apply.c 4235-4310): this wave is the
+    lock-tool branch; the rest of `a` lands with its own plan.
+  - the dummies, the swallow refusals (u.uswallow -- nothing swallows
+    the hero), the `can_reach_floor` / lava / water / up-at-the-
+    ceiling arms of the container branch (the hero is never levitating
+    or flying), the pit refusal of the door branch (the port's `stuck`
+    counter does not record WHICH trap held him), the door-mimic arms
+    (no mimics), the `feel_location` / drawbridge / blind arms, the
+    touch_artifact checks (no artifacts), the `lknown` / `tknown`
+    knowledge flags (the port has no box-knowledge state), the
+    `chest_trap` of the box success (trap.c's box-trap machinery, the
+    door's b_trapped sibling), the shop billing (add_damage /
+    stolen_value -- the shop goods keep their bill, the same named
+    skip as the kick wave's), the `exercise()` calls (no attribute
+    exercise -- PLAN-EXPERIENCE), the `Role_if(PM_ROGUE)` bonuses in
+    both chance tables (no role system; the demo hero is human, so
+    the bonus is 0), and the newsym / recalc_block_point of the
+    locked / unlocked transitions (a locked door blocks exactly as a
+    closed one did -- only the trapped door's destruction changes the
+    vision, and that keeps its unblock_point).
+
+Simplifications (documented, not bugs):
+
+  - **the rng is duck-typed** (`_rn2` draws through `randint`, exactly
+    as `core.kick._rnl` does): the pinned demo cave runs on
+    `random.Random`, which has no C rng family, and `a` can run on the
+    demo map.  For `core.rnd.Rng` the draws ARE C's.
+  - the ynq is the front-end's (the DropCommand.force precedent): the
+    core exposes `apply_question()` -- C's qbuf text, or None when C
+    would not ask -- and the console asks and fills `confirm`.  C's
+    'n' (continue to the next box / give up) is the core's silent
+    `confirm=False` no-op; the house rule spends the turn on it.
+  - C walks the floor pile and asks about EACH box in turn ('n' ->
+    next box); the port asks about one -- the top (the most recently
+    placed, the same "top" rule `core.kick` uses) -- because a single
+    `confirm` flag cannot answer a loop.  With no box under the hero
+    the refusal is C's own line.
+  - the per-tick "you moved" check compares the hero's position: C
+    compares the door against `levl[u.ux + u.dx][u.uy + u.dy]` (the
+    facing from the last move), so ANY hero move ends the attempt --
+    the port reads the same answer off the position pair.
+"""
+
+from __future__ import annotations
+
+from typing import Generator, List, Optional
+
+from .events import Event, MessageEvent
+from .hacklib_inflection import an
+from .mondata import nohands
+from .objects import ObjType
+from .occupation import OccupationStopped, start_occupation
+from .types import DoorMask, Item, Monster, Pos, World, is_door
+from .vision import unblock_point
+
+__all__ = ["LOCK_TOOL_OTYPS", "apply_question", "lock_action", "pick_lock"]
+
+# C: the three tools doapply() hands to pick_lock (apply.c 4286-4288)
+LOCK_TOOL_OTYPS = frozenset(
+    {
+        ObjType.SKELETON_KEY.value,
+        ObjType.LOCK_PICK.value,
+        ObjType.CREDIT_CARD.value,
+    }
+)
+
+# C: lock.c#lock_action()'s actions[] table.  The "+2" of C's
+# pointer arithmetic ("unlocking"+2 == "locking") is the [2:] slice.
+_ACTIONS = (
+    "unlocking the door",  # [0]
+    "unlocking the chest",  # [1]
+    "unlocking the box",  # [2]
+    "picking the lock",  # [3]
+)
+
+
+def _rn2(rng, n: int) -> int:
+    """C: rn2(n) -- the duck-typed draw of `core.kick._rnl` (the demo
+    cave's rng has no C family; ``Rng.randint(0, n - 1)`` IS ``rn2(n)``)."""
+    return rng.randint(0, n - 1)
+
+
+def lock_action(
+    locked: Optional[bool], box: Optional[Item], picktyp: Optional[int]
+) -> str:
+    """C: lock.c#lock_action() -- the activity string, in C's order:
+    an unlocked door / box is being LOCKED now (the actions[0/1/2]
+    "+2"), a pick or a card is always "picking the lock", and a key
+    unlocks (or locks) the door / box by name.  ``locked`` is the
+    door's D_LOCKED test (None: no door in context); ``box`` is the
+    container (None: no box in context)."""
+    # C: if (gx.xlock.door && !(gx.xlock.door->doormask & D_LOCKED))
+    if locked is not None and not locked:
+        return _ACTIONS[0][2:]  # "locking the door"
+    if box is not None and not box.olocked:
+        base = _ACTIONS[1] if box.otyp == ObjType.CHEST.value else _ACTIONS[2]
+        return base[2:]  # "locking the chest" / "locking the box"
+    # C: else if (gx.xlock.picktyp == LOCK_PICK) / CREDIT_CARD
+    if picktyp in (ObjType.LOCK_PICK.value, ObjType.CREDIT_CARD.value):
+        return _ACTIONS[3]
+    if locked is not None:
+        return _ACTIONS[0]  # "unlocking the door"
+    if box is not None:
+        return _ACTIONS[1] if box.otyp == ObjType.CHEST.value else _ACTIONS[2]
+    return _ACTIONS[3]
+
+
+def _top_box(world: World, pos: Pos) -> Optional[Item]:
+    """C: the Is_box() scan of ``svl.level.objects[x][y]`` -- C walks
+    the chain head-first (the most recent first), and the port's pile
+    is the dict's insertion order, so the top is the LAST box placed
+    (the same "top" rule `core.kick._floor_item_at` uses).
+
+    C: obj.h 338 -- ``Is_box(o)`` is LARGE_BOX or CHEST (the ICE_BOX
+    and the bags are NOT lockable boxes in 5.0)."""
+    box: Optional[Item] = None
+    for item in world.items_at(pos):
+        if item.otyp in (ObjType.LARGE_BOX.value, ObjType.CHEST.value):
+            box = item
+    return box
+
+
+def _door_chance(hero: Monster, picktyp: int) -> int:
+    """C: pick_lock's door table (lock.c 520-529): card 2*DEX, pick
+    3*DEX, key 70+DEX, each ``+ 20/30 * Role_if(PM_ROGUE)`` (a named
+    skip -- no role system; the demo hero is human)."""
+    if picktyp == ObjType.CREDIT_CARD.value:
+        return 2 * hero.udex
+    if picktyp == ObjType.LOCK_PICK.value:
+        return 3 * hero.udex
+    return 70 + hero.udex
+
+
+def _box_chance(hero: Monster, picktyp: int) -> int:
+    """C: pick_lock's container table (lock.c 296-306): card DEX,
+    pick 4*DEX, key 75+DEX, each ``+ 20/25 * Role_if(PM_ROGUE)``
+    (named skip, as above).  The cursed halving (``otmp->cursed``)
+    is applied by the caller, as in C."""
+    if picktyp == ObjType.CREDIT_CARD.value:
+        return hero.udex
+    if picktyp == ObjType.LOCK_PICK.value:
+        return 4 * hero.udex
+    return 75 + hero.udex
+
+
+def _picklock(
+    world: World,
+    hero_id: str,
+    action: str,
+    chance: int,
+    door_pos: Optional[Pos],
+    box_id: Optional[str],
+    hero_pos: Pos,
+) -> Generator[List[Event], None, List[Event]]:
+    """C: lock.c#picklock() -- the occupation, as a generator (the
+    _meal pattern): one round per send, the task state (the door or
+    the box, the chance, the action, the usedtime) in this frame --
+    C's gx.xlock struct.
+
+    The per-tick checks are C's: the hero moved (the door is no
+    longer ahead) or the box moved, the doormask switch (NODOOR /
+    ISOPEN / BROKEN abort WITH their lines), the 50-tick give-up, and
+    the ``rn2(100) >= chance`` "still busy" draw.  The success line
+    and the state change follow C's order; the magic-key disarm arm is
+    a named skip (no artifacts)."""
+    usedtime = 0
+    ev: List[Event] = []
+    try:
+        while True:
+            rng = yield ev  # sent: this round's rng; yielded: events
+            ev = []
+            hero = world.actors[hero_id]
+            if door_pos is not None:
+                # C: gx.xlock.door != &levl[u.ux + u.dx][u.uy + u.dy]
+                # -- the hero moved, so the door is not ahead anymore
+                if hero.pos != hero_pos:
+                    return ev  # C: usedtime = 0, silently
+                tile = world.map.tile_at(door_pos)
+                mask = tile.door_mask
+                if mask == DoorMask(0):
+                    ev.append(MessageEvent("This doorway has no door."))
+                    return ev
+                if mask == DoorMask.ISOPEN:
+                    ev.append(MessageEvent("You cannot lock an open door."))
+                    return ev
+                if mask == DoorMask.BROKEN:
+                    ev.append(MessageEvent("This door is broken."))
+                    return ev
+            else:
+                box = world.items.get(box_id or "")
+                # C: box->where != OBJ_FLOOR || ox != u.ux || oy != u.uy
+                if box is None or box.carrier is not None or box.pos != hero.pos:
+                    return ev  # C: you or it moved, silently
+            # C: if (gx.xlock.usedtime++ >= 50 || nohands(...))
+            mdata = hero.mdata
+            if usedtime >= 50 or (mdata is not None and nohands(mdata)):
+                # exercise(A_DEX, TRUE): named skip (no attribute
+                # exercise) -- C exercises "even if you don't succeed"
+                ev.append(MessageEvent(f"You give up your attempt at {action}."))
+                return ev
+            usedtime += 1
+            if _rn2(rng, 100) >= chance:
+                continue  # C: return 1 -- still busy
+            # C: the magic-key trap-finding arm (lock.c 118-146):
+            # named skip (no artifacts, is_magic_key is always false)
+            ev.append(MessageEvent(f"You succeed in {action}."))
+            if door_pos is not None:
+                tile = world.map.tile_at(door_pos)
+                mask = tile.door_mask
+                if mask & DoorMask.TRAPPED:
+                    # C: b_trapped("door", FINGER) -- the port's door
+                    # -trap line (doors.open_door / dokick's caller)
+                    ev.append(MessageEvent("A trap on the door goes off!"))
+                    tile.door_mask = DoorMask(0)  # D_NODOOR: sprung
+                    unblock_point(world, door_pos)
+                    # C: add_damage(SHOP_DOOR_COST): named skip
+                elif mask & DoorMask.LOCKED:
+                    tile.door_mask = DoorMask.CLOSED  # unlocked
+                else:
+                    tile.door_mask = DoorMask.LOCKED  # C: locks too!
+            else:
+                box = world.items.get(box_id or "")
+                if box is not None:
+                    box.olocked = not box.olocked
+                    # C: lknown = 1: named skip (no knowledge flags);
+                    # chest_trap(box, FINGER, FALSE) if otrapped:
+                    # named skip (trap.c's box-trap machinery)
+            # exercise(A_DEX, TRUE): named skip
+            return ev  # C: usedtime = 0; return 0 -- the attempt ends
+    except OccupationStopped:
+        # C: reset_pick() -- the context (this frame) is cleared; the
+        # framework appends the "You stop <action>." line
+        return []
+
+
+def apply_question(world: World, item_id: str, dx: int, dy: int) -> Optional[str]:
+    """C's ynq before the attempt (lock.c 470-474 / 540-545), as the
+    console asks it (the DropCommand.force precedent): C's qbuf text,
+    or None when C would not ask (the core's refusal lines answer
+    instead -- no door, a monster in the doorway, the no-lock-here
+    refusal, the credit card's unlock-only refusal)."""
+    item = world.items.get(item_id)
+    if item is None or item.otyp not in LOCK_TOOL_OTYPS:
+        return None
+    hero = world.hero
+    picktyp = item.otyp
+    if dx == 0 and dy == 0:
+        # C: the container branch's safe_qbuf ("There is <box> here;
+        # <verb> <it|its lock>?")
+        box = _top_box(world, hero.pos)
+        if box is None:
+            return None
+        if box.broken:
+            verb, it = "fix", False
+        elif not box.olocked:
+            verb, it = "lock", True
+        elif picktyp != ObjType.LOCK_PICK.value:
+            verb, it = "unlock", True
+        else:
+            verb, it = "pick", False
+        return f"There is {an(box.name)} here; {verb} {'it' if it else 'its lock'}?"
+    pos: Pos = (hero.pos[0] + dx, hero.pos[1] + dy)
+    if not world.map.in_bounds(pos):
+        return None
+    tile = world.map.tile_at(pos)
+    if not is_door(tile.typ):
+        return None
+    if world.monster_at(pos) is not None:
+        return None
+    mask = tile.door_mask
+    if mask == DoorMask(0) or mask == DoorMask.ISOPEN or mask == DoorMask.BROKEN:
+        return None
+    locked = bool(mask & DoorMask.LOCKED)
+    if picktyp == ObjType.CREDIT_CARD.value and not locked:
+        return None
+    # C: Sprintf(qbuf, "%s it%s%s?", (locked) ? "Unlock" : "Lock", ...)
+    return "Unlock it?" if locked else "Lock it?"
+
+
+def pick_lock(
+    world: World,
+    hero_id: str,
+    item_id: str,
+    dx: int,
+    dy: int,
+    rng,
+    confirm: bool = True,
+) -> List[Event]:
+    """C: lock.c#pick_lock -- the command half, in C's order (the
+    doapply way: rx == 0, container == None; the autounlock callers
+    are named skips in the module docstring).
+
+    A producer like `core.kick.dokick` but without the damage: the
+    state changes (the door mask, the box's olocked) are applied
+    here, as `core.doors` does, and the multi-round attempt is the
+    occupation (start_occupation / run_occupation, the eat pattern) --
+    the command turn starts it, the next turns tick it.  ``confirm``
+    is C's ynq answer (the console asks; False is C's 'n' -- the
+    silent no-op, the house rule spends the turn)."""
+    hero = world.actors[hero_id]
+    item = world.items.get(item_id)
+    if item is None or item.carrier != hero_id:
+        # C: getobj only ever answers with a carried object
+        return []
+    picktyp = item.otyp
+    if picktyp not in LOCK_TOOL_OTYPS:
+        # C: impossible("picking lock with object %d?") -- a wizard-
+        # mode panic, not a player line; the ladder refuses the wrong
+        # tool first with C's own apply.c 4209 line
+        return []
+    # C: the resume branch (lock.c 405-425): named skip -- the port's
+    # context is the occupation frame and dies with it
+    mdata = hero.mdata
+    if mdata is not None and nohands(mdata):
+        # C: You_cant("hold %s -- you have no hands!", doname(pick))
+        return [MessageEvent(f"You can't hold the {item.name} -- you have no hands!")]
+    if not confirm:
+        # C: the 'n' at the ynq -- DID_NOTHING, no message, no turn
+        # (the house rule spends the turn on it)
+        return []
+    if dx == 0 and dy == 0:
+        return _pick_box(world, hero, item)
+    # the rng flows through the occupation's send(), not this turn
+    return _pick_door(world, hero, item, dx, dy)
+
+
+def _pick_door(
+    world: World, hero: Monster, item: Item, dx: int, dy: int
+) -> List[Event]:
+    """C: pick_lock's door branch (lock.c 428-545), in C's order: the
+    monster in the doorway, the no-door / NODOOR / ISOPEN / BROKEN
+    refusals, the credit card's unlock-only refusal, the ynq (the
+    caller's `confirm`), the chance table, and the occupation."""
+    pos: Pos = (hero.pos[0] + dx, hero.pos[1] + dy)
+    if not world.map.in_bounds(pos):
+        # C: get_adjacent_loc's isok failure
+        return [MessageEvent("Invalid location!")]
+    target = world.monster_at(pos)
+    if target is not None and not target.is_hero:
+        # C: mtmp && canseemon(mtmp) && M_AP_TYPE checks -- the
+        # shopkeeper / oracle verbalize arm and the door-mimic arm are
+        # named skips (no mimics, no SetVoice)
+        return [MessageEvent(f"I don't think the {target.name} would appreciate that.")]
+    tile = world.map.tile_at(pos)
+    if not is_door(tile.typ):
+        # C: feel_location / the drawbridge arms / the blind arms:
+        # named skips
+        return [MessageEvent("You see no door there.")]
+    mask = tile.door_mask
+    if mask == DoorMask(0):
+        return [MessageEvent("This doorway has no door.")]
+    if mask == DoorMask.ISOPEN:
+        return [MessageEvent("You cannot lock an open door.")]
+    if mask == DoorMask.BROKEN:
+        return [MessageEvent("This door is broken.")]
+    # C: the autounlock trap-check arm: named skip (no autounlock)
+    locked = bool(mask & DoorMask.LOCKED)
+    picktyp = item.otyp
+    # C: credit cards are only good for unlocking
+    if picktyp == ObjType.CREDIT_CARD.value and not locked:
+        return [MessageEvent("You can't lock a door with a credit card.")]
+    # C: ynq("Unlock it?" / "Lock it?") -- the console asked; False
+    # never reaches here (pick_lock returned above)
+    chance = _door_chance(hero, picktyp)
+    action = lock_action(locked, None, picktyp)
+    start_occupation(
+        world,
+        _picklock(
+            world,
+            hero.id,
+            action,
+            chance,
+            door_pos=pos,
+            box_id=None,
+            hero_pos=hero.pos,
+        ),
+        action,
+    )
+    return []
+
+
+def _pick_box(world: World, hero: Monster, item: Item) -> List[Event]:
+    """C: pick_lock's container branch (lock.c 428-478), reduced as
+    the module docstring says (one box -- the top; the per-box loop
+    and the autounlock arms are named)."""
+    # C: the u.dz / lava / water / can_reach_floor arms: named skips
+    box = _top_box(world, hero.pos)
+    if box is None:
+        # C: There("doesn't seem to be any sort of lock here.")
+        return [MessageEvent("There doesn't seem to be any sort of lock here.")]
+    picktyp = item.otyp
+    # C: the broken / card refusals come AFTER the ynq ('y'); the
+    # console asked (confirm), and pick_lock already returned on 'n'
+    if box.broken:
+        # C: You_cant("fix its broken lock with %s.", ansimpleoname(pick))
+        # (ansimpleoname = "the" for uniques, an() otherwise; a lock tool
+        # is never unique, so the port's an() is the faithful equivalent)
+        return [MessageEvent(f"You can't fix its broken lock with {an(item.name)}.")]
+    if picktyp == ObjType.CREDIT_CARD.value and not box.olocked:
+        # C: You_cant("do that with %s.", an(simple_typename(picktyp)))
+        return [MessageEvent("You can't do that with a credit card.")]
+    chance = _box_chance(hero, picktyp)
+    if box.cursed:
+        chance //= 2  # C: if (otmp->cursed) ch /= 2
+    action = lock_action(None, box, picktyp)
+    start_occupation(
+        world,
+        _picklock(
+            world,
+            hero.id,
+            action,
+            chance,
+            door_pos=None,
+            box_id=box.id,
+            hero_pos=hero.pos,
+        ),
+        action,
+    )
+    return []

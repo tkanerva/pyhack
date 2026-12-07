@@ -1,7 +1,10 @@
 # PLAN-KICK.md — the kick (`#kick`, C: src/dokick.c) and the locked door
 
-Status: **phase A landed** (Wave 14; baseline 1757 tests, mypy clean
-over 126 files).  Phases B and C below are not started.
+Status: **phases A and B landed** (Wave 14: phase A, `#kick` --
+baseline 1757 tests, mypy clean over 126 files.  Wave 15: phase B,
+`a` / pick_lock -- `core/lock.py`, the key ring's quiet way past a
+locked door; the run and the commit are owed, see HANDOFF).  Phase C
+below is not started.
 
 ## 1. Why
 
@@ -98,13 +101,74 @@ point and the question ladder), the `#kick` rows in the keymap table
 test, and the bhit walk test (the unported-list parametrize loses
 KICKED_WEAPON).
 
-## 3. Phase B — keys and lockpicking (not started)
+## 3. Phase B — keys and lockpicking (landed, Wave 15)
 
-C's other way past a locked door: `use_key` / `pick_lock` (src/lock.c).
-Needs first: the key ring (keys drop / are made), the credit card, the
-PickLock skill (thieving), and the unlocking strength / skill rolls.
-The shop is the motivation (every shop's door is locked; C's shopkeeper
-opens them for customers — the port's shop has no door key yet).
+C's other way past a locked door: `pick_lock` (src/lock.c), reached
+through doapply()'s lock-tool branch (`a`, apply.c 4286-4290).  C 5.0
+has no `use_key` function — the key path IS `pick_lock` — so the plan
+header's name collapses onto the one C has.
+
+**`core/lock.py`** — C's `pick_lock` in C's order, with the attempt as
+C's occupation (`picklock()`, the `_meal` generator pattern): the door
+branch whole (the monster-in-the-doorway refusal, the no-door / NODOOR /
+ISOPEN / BROKEN refusals, the credit card's unlock-only refusal, the
+ynq — "Unlock it?" / "Lock it?" — and the chance table: card 2*DEX,
+pick 3*DEX, key 70+DEX), the container branch (the box under the
+hero's feet — C's u_at arm, reached through getdir's self, C's
+NHKF_GETDIR_SELF — the verb table, the broken / card refusals, the
+chance table card DEX / pick 4*DEX / key 75+DEX with the cursed
+halving), `lock_action()` whole (including C's "unlocking"+2 ==
+"locking" pointer arithmetic, as the [2:] slice), and the picklock
+occupation: the moved-away / moved-box aborts, the per-tick doormask
+switch WITH its lines, the 50-tick give-up, the `rn2(100) >= chance`
+"still busy" draw, and the success state change — a trapped door goes
+off (the doors.py `b_trapped` PORT MODEL's third caller), a locked
+door unlocks to D_CLOSED, an unlocked one LOCKS (D_LOCKED — C locks as
+well as unlocks), a box toggles `olocked`.
+
+The key ring the plan asked for first is already in the tree: C's
+shopkeeper carries a SKELETON_KEY (makemon.c 703), and the port's
+`makemon.m_initinv` gives it (makemon.py's PM_SHOPKEEPER arm; the
+shop suite pins it).  The PickLock skill and the strength rolls the
+plan named do not exist in this C either — the 5.0 chance tables read
+`ACURR(A_DEX)` and `Role_if(PM_ROGUE)` only (the role bonus is a named
+skip; the demo hero is human) — so there was nothing to port there.
+
+**`ApplyCommand(item_id, dx, dy, confirm)`** + one `step` branch.  The
+console binds C's own `a`: `a<letter>` (or a bare `a` -> C's getobj
+"use or apply"), then the direction (get_adjacent_loc -> getdir),
+where `.` is C's getdir-self (the container branch), and then C's ynq
+(the console asks; the DropCommand.force precedent — `confirm` carries
+the answer, and the core exposes `apply_question()` as C's qbuf text).
+The web port picks `a` up through the shared ladder (the question is
+C's) but has no yes/no prompt, so it auto-answers the ynq — a
+documented front-end gap, the same class as its unbound extended
+commands.  A non-lock tool is refused by the ladder with C's own
+apply.c 4209 line ("Sorry, I don't know how to use that.").
+
+**Named skips** (all in the module docstring with their C spans): the
+resume branch (C's gx.xlock is a global that survives an interruption;
+the port's context is the occupation frame and dies with it), the
+magic-key arms (no artifacts), the autounlock machinery + `autokey()`
+(no autounlock option), doapply()'s other branches (the rest of `a`
+lands with its own plan), the swallow / pit / mimic / lava / blind /
+feel_location arms, the `lknown` / `tknown` knowledge flags, the
+`chest_trap` of the box success, the shop billing, the `exercise()`
+calls, and the Role_if(PM_ROGUE) bonuses.
+
+**Tests:** `tests/test_lock.py` (30 — the door refusals in C's order,
+the chance tables at their die boundaries (key 81/82, pick 35/36, card
+23/24, chest 86/87, the cursed 42/43), the occupation's give-up at
+tick 51 and its aborts, the trapped-door spring, the box branch's
+question texts and refusals, the step choke point, and the question
+ladder), the `a` rows in the keymap table test (the kit gains a
+skeleton key; the lone-`a`-is-a-wait row is C's apply now), and the
+web key-table row (`a` joined the ladder).
+
+**The run and the commit are owed** (the landing session had no shell
+to run pytest / mypy / flake8 with): the expected baseline is
+**1757 + 30 = 1787 tests green**, and the next session's first act is
+the verification run, then the commit.
 
 ## 4. Phase C — the other half of the search story (not started)
 

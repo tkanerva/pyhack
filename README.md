@@ -56,7 +56,9 @@ monster to attack it, `g` to pick up, `t<letter>` throw (a lone `t`
 asks which item first), `w<letter>` wield a weapon (lone
 `w` unwields), `W<letter>` wear armour, `T<letter>` take off, `A` take
 off EVERYTHING in one turn, `#talk` talk to the shopkeeper,
-`#kick` kick (it asks the direction),
+`#kick` kick (it asks the direction), `a<letter>` apply a tool (C: 'a'
+-> doapply -- the skeleton key / lock pick / credit card; it asks the
+direction, `.` the box under your feet, and C's "Unlock it?"),
 `d<letter>` drop one (a `3d<letter>` count prefix splits the stack),
 `D` drop several in one turn (`D,` drops everything you carry),
 `x` swap the weapons, `X` toggle two-weapon combat, `Q<letter>` ready
@@ -82,7 +84,11 @@ end, since the room generator hides doors from depth 3 on -- and
 `#kick` (C: `#kick`, `src/dokick.c`) is the way past a **locked** one:
 kicking crashes the door open (or springs it, if trapped), uncovers
 secret doors and corridors, kicks monsters and floor objects, and hurts
-your foot against walls.
+your foot against walls.  The quiet way past is C's other one
+(`src/lock.c`, PLAN-KICK.md phase B): apply a **skeleton key** (the
+shopkeeper carries one), a **lock pick** or a **credit card** with
+`a<letter>` -- the attempt takes turns (a nearby monster interrupts
+it), and a key unlocks *and* locks, a pick or card picks the lock.
 Kills grant experience: the level and XP are on the status
 line, and a level-up gives +2 HP plus a spell-power bump.  The status
 line shows the computed effective `AC` (base 10 minus the worn gear --

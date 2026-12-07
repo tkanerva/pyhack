@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import List, Optional, Tuple
 
 from .commands import (
+    ApplyCommand,
     CastCommand,
     CloseCommand,
     Command,
@@ -47,6 +48,7 @@ from .events import Event, GameOverEvent, MessageEvent
 from .hacklib import distmin, is_asleep, is_fainted, is_stuck
 from .hunger import eat_food, tick_hunger
 from .kick import dokick
+from .lock import pick_lock
 from .mhitu import mattacku
 from .occupation import run_occupation
 from .pickup import pickup
@@ -188,6 +190,15 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             # choke point applies them (the dothrow pattern)
             events += process_events(
                 world, dokick(world, "player", cmd.dx, cmd.dy, rng), rng
+            )
+        elif isinstance(cmd, ApplyCommand):
+            # C: 'a' -> doapply -> pick_lock (src/lock.c; PLAN-KICK.md
+            # phase B) -- the lock-tool branch: the command turn starts
+            # the picklock occupation (the eat pattern) and the state
+            # changes are applied by core.lock / the occupation, as
+            # core.doors does (there is no damage event here)
+            events += pick_lock(
+                world, "player", cmd.item_id, cmd.dx, cmd.dy, rng, cmd.confirm
             )
         elif isinstance(cmd, PrayCommand):
             events += do_pray(world)

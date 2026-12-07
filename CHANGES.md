@@ -5,6 +5,57 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 15: the keys -- `a` / pick_lock (PLAN-KICK.md phase B)
+
+**Why:** phase A's `#kick` is the LOUD way past a locked door; C's
+other one is the quiet -- the skeleton key, the lock pick and the
+credit card, applied through doapply() (`a`, src/apply.c 4286-4290 ->
+`pick_lock`, src/lock.c).  The shop's locked door is the motivation
+(every shop's door is locked, and C's shopkeeper carries a
+SKELETON_KEY -- makemon.c 703 -- which the port's makemon already
+gives).  C 5.0 has no `use_key` function; the plan's name collapses
+onto `pick_lock`.
+
+1. **`core/lock.py`** -- C's `pick_lock` in C's order, the attempt as
+   C's occupation (`picklock()`, the `_meal` generator pattern): the
+   door branch whole (the monster-in-the-doorway refusal, the no-door /
+   NODOOR / ISOPEN / BROKEN refusals, the card's unlock-only refusal,
+   the ynq, the chance table card 2*DEX / pick 3*DEX / key 70+DEX),
+   the container branch (the box under the feet -- C's u_at arm,
+   reached through getdir's self, NHKF_GETDIR_SELF -- the verb table,
+   the broken / card refusals, card DEX / pick 4*DEX / key 75+DEX with
+   the cursed halving), `lock_action()` whole (C's "unlocking"+2 ==
+   "locking" pointer arithmetic as the [2:] slice), and the picklock
+   occupation: the moved-away / moved-box aborts, the per-tick doormask
+   switch WITH its lines, the 50-tick give-up, the `rn2(100) >=
+   chance` "still busy" draw, and the success state change -- a trapped
+   door goes off (the doors.py `b_trapped` PORT MODEL's third caller),
+   a locked door unlocks to D_CLOSED, an unlocked one LOCKS (C locks
+   as well as unlocks), a box toggles `olocked`.  Every named skip is
+   in the module docstring with its C span (the resume branch -- C's
+   gx.xlock is a global, the port's context is the occupation frame --
+   the magic-key arms, the autounlock machinery + `autokey()`,
+   doapply()'s other branches, the swallow / pit / mimic / lava / blind
+   arms, the `lknown` / `tknown` flags, the `chest_trap`, the shop
+   billing, the `exercise()` calls, the Role_if(PM_ROGUE) bonuses).
+2. **`ApplyCommand(item_id, dx, dy, confirm)`** + one `step` branch.
+   The console binds C's own `a`: `a<letter>` (or a bare `a` -> C's
+   getobj "use or apply"), then the direction (get_adjacent_loc ->
+   getdir) where `.` is C's getdir-self (the container branch), and
+   then C's ynq -- the console asks it (the DropCommand.force
+   precedent; the core exposes `apply_question()` as C's qbuf text,
+   or None when C would not ask).  The web port picks `a` up through
+   the shared ladder but has no yes/no prompt, so it auto-answers the
+   ynq -- a documented front-end gap.  A non-lock tool is refused by
+   the ladder with C's own apply.c 4209 line ("Sorry, I don't know how
+   to use that.").  `main.py`'s help and the README carry the key.
+3. **Tests:** `tests/test_lock.py` (30), the `a` rows in the keymap
+   table (the kit gains a skeleton key; the lone-`a`-is-a-wait row is
+   C's apply now), the web key-table row (`a` joined the ladder).
+   **Expected 1757 -> 1787 tests green** -- the run and the commit
+   are OWED (the landing session had no shell): the next session's
+   first act is pytest / mypy / flake8, then the commit.
+
 ## Wave 14: the kick -- `#kick` (PLAN-KICK.md phase A)
 
 **Why:** the search wave left the one progression risk on a generated

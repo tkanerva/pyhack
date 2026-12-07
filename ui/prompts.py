@@ -75,6 +75,7 @@ from typing import Callable, Dict, List, Optional, Protocol, Tuple, Union
 
 from core import invent
 from core.commands import (
+    ApplyCommand,
     CastCommand,
     CloseCommand,
     Command,
@@ -90,6 +91,7 @@ from core.commands import (
     WieldCommand,
     ZapCommand,
 )
+from core.lock import LOCK_TOOL_OTYPS
 from core.objects import ObjClass
 from core.spells import SPELL_ZAPS
 from core.types import Direction, Item, World
@@ -297,6 +299,16 @@ class ItemCommand:
     hands: bool = False  # C: the callback SUGGESTS HANDS_SYM ('-')
 
 
+def apply_ok(item: Item) -> bool:
+    """C: apply.c#apply_ok -- the getobj callback for `a`.  C suggests
+    every tool, wand and spellbook (the doapply branches this port has
+    not ported); the port suggests only the three lock tools its `a`
+    answers (PLAN-KICK.md phase B), and a letter outside them is C's
+    EXCLUDE_SELECTABLE refusal ("Sorry, I don't know how to use
+    that.", apply.c 4209-4210) -- ``_after_item`` carries that line."""
+    return item.otyp in LOCK_TOOL_OTYPS
+
+
 # The console's ``W<letter>`` family, with C's own getobj words -- so the
 # prompt text is the game's.  'd' / 'D' are C's dodrop / doddrop (one
 # object each there: the D batch menu and the count prefix are the
@@ -315,6 +327,10 @@ ITEM_COMMANDS: Dict[str, ItemCommand] = {
     "z": ItemCommand("zap", zap_ok),
     "Z": ItemCommand("cast", cast_ok),
     "Q": ItemCommand("ready", ready_ok, hands=True),
+    # C: 'a' -> doapply, getobj("use or apply", apply_ok) (apply.c
+    # 4227); the port's `a` answers only the lock tools (PLAN-KICK.md
+    # phase B -- the other apply branches are named skips)
+    "a": ItemCommand("use or apply", apply_ok),
 }
 
 # the item commands that need no direction: one Command from the
@@ -461,6 +477,13 @@ def _direction_prompt(question: Question) -> Prompt:
         choices.append(Choice(THROW_UP, f"{THROW_UP} up"))
         choices.append(Choice(THROW_DOWN, f"{THROW_DOWN} down"))
         text = f"In what direction? [{keys}, {THROW_UP} up, {THROW_DOWN} down]"
+    elif question.key == "a":
+        # C's getdir has a SELF answer (NHKF_GETDIR_SELF, cmd.c
+        # 4029-4031 -- u.dx = u.dy = 0), and it is how pick_lock's
+        # container branch is reached (the box under the hero's feet);
+        # C's key for it is '.', kept here
+        choices.append(Choice(".", ". here"))
+        text = f"In what direction? [{keys}, . here]"
     else:
         text = f"In what direction? [{keys}]"
     return Prompt(question.want, text, tuple(choices))
@@ -541,6 +564,14 @@ def _after_item(question: Question, item: Optional[Item]) -> Answer:
         if item.spell_type not in SPELL_ZAPS:
             return CastCommand(item.id)
         return Question(question.key, DIRECTION, question.word, item.id)
+    if question.key == "a":
+        # C: doapply -> pick_lock, which asks get_adjacent_loc ->
+        # getdir (lock.c 431-434); the port's `a` answers only the
+        # lock tools, and C's apply_ok excludes the rest with its own
+        # line (apply.c 4209-4210, the EXCLUDE_SELECTABLE answer)
+        if item.otyp not in LOCK_TOOL_OTYPS:
+            return Refusal("Sorry, I don't know how to use that.")
+        return Question(question.key, DIRECTION, question.word, item.id)
     # C: dothrow -- getobj("throw", throw_ok) then getdir, where the
     # third axis is up / down (dothrow.c 371)
     return Question(question.key, THROW, question.word, item.id)
@@ -554,6 +585,12 @@ def _direction_answer(world: World, question: Question, key: str) -> Answer:
             return ThrowCommand(question.item_id, 0, 0, UP)
         if key == THROW_DOWN:
             return ThrowCommand(question.item_id, 0, 0, DOWN)
+    if question.key == "a" and key == ".":
+        # C: getdir's SELF answer (NHKF_GETDIR_SELF, cmd.c 4029-4031 --
+        # u.dx = u.dy = 0), checked BEFORE the movement keys: '.' is no
+        # direction, and it is how pick_lock's container branch is
+        # reached (the box under the hero's feet; PLAN-KICK.md phase B)
+        return ApplyCommand(question.item_id, 0, 0)
     direction = DIRECTION_KEYS.get(key)
     if direction is None:
         # C: getdir gives up on a key it cannot use (cmd.c 4116)
@@ -567,6 +604,12 @@ def _direction_answer(world: World, question: Question, key: str) -> Answer:
         return KickCommand(dx, dy)
     if question.key == "t":
         return ThrowCommand(question.item_id, dx, dy, 0)
+    if question.key == "a":
+        # C: doapply -> pick_lock (src/lock.c; PLAN-KICK.md phase B)
+        # -- get_adjacent_loc answered getdir, so the command carries
+        # the direction's delta ('.' never reaches here: it returned
+        # above as the self)
+        return ApplyCommand(question.item_id, dx, dy)
     if question.key == "z":
         item = world.items.get(question.item_id)
         if item is None or item.wand_type is None:

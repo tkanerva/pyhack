@@ -467,7 +467,9 @@ def test_the_question_keys_are_the_console_s_item_commands():
     opens C's getobj question here, and 'c' (C's close, cmd.c 1701) opens
     getdir with no getobj in front of it -- lock.c 974.  C's cast key is
     'Z' (cmd.c 1695), not 'c'."""
-    for key in "wWtTdqrezZQ":
+    # 'a' joined the ladder with PLAN-KICK.md phase B (C's apply,
+    # doapply -> pick_lock, src/lock.c -- the lock tools only)
+    for key in "wWtTdqrezZQa":
         assert prompts.ask(key) is not None, key
     assert prompts.ask("c") == prompts.Question(key="c", want=prompts.DIRECTION)
     # the keys that are commands of their own ask nothing

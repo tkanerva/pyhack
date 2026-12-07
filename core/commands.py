@@ -139,6 +139,35 @@ class KickCommand:
 
 
 @dataclass(frozen=True)
+class ApplyCommand:
+    """Apply a carried tool (C: 'a' -> doapply -> pick_lock, src/lock.c;
+    PLAN-KICK.md phase B) -- the lock-tool branch: the skeleton key,
+    the lock pick and the credit card (C's other apply branches -- the
+    wand / book / coin / blindfold / container / grease / axe / tinning
+    / leash / saddle / whistle arms, apply.c 4235-4310 -- are named
+    skips in core.lock's docstring).
+
+    ``item_id`` is the console's getobj answer (C's getobj("use or
+    apply", apply_ok) half); a non-lock tool never gets here (the
+    ladder refuses it with C's apply.c 4209 line, and the core's own
+    guard is C's ``impossible()``).  ``(dx, dy)`` is the target square
+    (C: get_adjacent_loc -> getdir); (0, 0) is getdir's SELF -- C's
+    NHKF_GETDIR_SELF, cmd.c 4029-4031 -- which reaches pick_lock's
+    container branch (the box under the hero's feet).  ``confirm`` is
+    the ynq answer ("Unlock it?" / "There is a chest here; unlock its
+    lock?" -- the console asks, C's qbuf text from
+    core.lock.apply_question): False is C's 'n', the core's silent
+    no-op.  A turn is spent, as in C (the ECMD_TIME of doapply; the
+    house rule spends it on the refusals too).
+    """
+
+    item_id: str
+    dx: int = 0
+    dy: int = 0
+    confirm: bool = True
+
+
+@dataclass(frozen=True)
 class SearchCommand:
     """Search the eight squares around the hero (C: 's' -> dosearch,
     src/detect.c; core.detect).
@@ -301,6 +330,7 @@ Command = Union[
     CloseCommand,
     SearchCommand,
     KickCommand,
+    ApplyCommand,
     PrayCommand,
     OfferCommand,
     PayCommand,

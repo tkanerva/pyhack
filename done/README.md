@@ -23,7 +23,11 @@ test-fixing session (sixteen core fixes, the ledger in CHANGES.md):
 worldgen wave (Wave 13, the cavern re-grounded against C -- mkmap.c
 246-255, the emptiness pinned rather than accidental): **1729 tests**.
 After the kick wave (Wave 14, PLAN-KICK.md phase A -- `#kick`, the
-locked-door dead end closed): **1757 tests**.)
+locked-door dead end closed): **1757 tests**.  After the keys wave
+(Wave 15, PLAN-KICK.md phase B -- `a` / pick_lock, `core/lock.py`,
+the locked door's quiet way past): expected **1787 tests** (1757 +
+the 30 in `tests/test_lock.py`) -- the run and the commit are owed,
+the landing session had no shell (HANDOFF §5 item 1).)
 
 | plan | landed as | tests |
 |---|---|---|
