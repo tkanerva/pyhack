@@ -41,10 +41,15 @@ ladder with C's own apply.c 4209 line.  Every named skip is in the
 module docstring with its C span; the draws are duck-typed.  **Tests:**
 `tests/test_lock.py` (30), the `a` rows in the keymap table (the kit
 gains a skeleton key), the web key-table row.  **THE RUN AND THE
-COMMIT ARE OWED** -- this session had no shell to run pytest / mypy /
-flake8 with; the expected baseline is **1757 + 30 = 1787 green**, and
-the next session's first act is the verification run, then the commit
-(the §5 item 0 tail pattern, exactly).
+COMMIT LANDED** in the session after (the landing session had no
+shell): the verification run is **1787 green** (1757 + 30, exactly the
+predicted count), mypy clean over 128 files, flake8 / black clean --
+with the one fidelity fix the run turned up: the broken-box refusal
+printed the tool's bare name, but C (`ansimpleoname`, lock.c 507-508)
+carries the article and the pinning test was right all along, so
+`core/lock.py` now reads the port's `an(item.name)`: "You can't fix
+its broken lock with a skeleton key."  Committed as **c61a394** (this
+record-keeping follow-up lands on top).
 
 **The session before that** landed **the kick wave, phase A** (`#kick`, C's
 `src/dokick.c`; PLAN-KICK.md): the locked-door dead end (ARCHITECTURE
@@ -152,7 +157,7 @@ is written once. See CHANGES.md "Wave 11".
 ## 2. Status
 
 **Done (this session -- the keys wave, PLAN-KICK.md phase B; the run
-and the commit are owed, §5 item 1):**
+and the commit landed in the session after, c61a394):**
 
 - **`core/lock.py`** -- C's `pick_lock` (src/lock.c) in C's order, the
   attempt as C's occupation (`picklock()` as a generator, the `_meal`
@@ -178,13 +183,11 @@ and the commit are owed, §5 item 1):**
 - **Tests:** `tests/test_lock.py` (30), the `a` rows in the keymap
   table test (the kit gains a skeleton key; the lone-`a`-is-a-wait row
   is C's apply now), the web key-table row (`a` joined the ladder).
-  **Expected 1757 -> 1787 green -- NOT YET RUN** (no shell this
-  session): the next session runs pytest / mypy / flake8 and commits
-  (the files: `core/lock.py`, `core/commands.py`, `core/step.py`,
-  `ui/prompts.py`, `ui/console.py`, `main.py`, `tests/test_lock.py`,
-  `tests/test_console.py`, `tests/test_web.py`, `PLAN-KICK.md`,
-  `CHANGES.md`, `ARCHITECTURE.md`, `done/README.md`, `README.md`,
-  `HANDOFF.md`).
+  **1757 -> 1787 green -- VERIFIED and COMMITTED as c61a394**: pytest
+  1787 passed / 0 failures, mypy clean (128 files), flake8 / black
+  clean; the one fix the run turned up is the broken-box refusal's
+  article (C's `ansimpleoname`, lock.c 507-508 -- the port's
+  `an(item.name)`), in `core/lock.py`.
 - **Docs:** PLAN-KICK.md (phase B landed, the status header),
   CHANGES.md (Wave 15), ARCHITECTURE.md queue item 9 (both halves
   closed; phase C is the detect wave's), done/README.md's baseline
@@ -811,14 +814,19 @@ STUB wanted a second caller.
    generator / test was deleted.  Verification: mypy clean (124
    files), flake8 clean, **pytest 1729 passed / 0 failures** (the exit
    condition).  Committed as **0c7e69c**.
-0b. **THE VERIFICATION RUN + COMMIT of the keys wave** -- **THE FIRST
-   ACT OF THE NEXT SESSION** (this session had no shell): the phase B
-   work is fully written on disk and UNCOMMITTED (the file list is §2's
-   keys-wave entry).  Run pytest (expected **1787 green** = 1757 + the
-   30 in `tests/test_lock.py`), mypy (clean, 127 files expected) and
-   flake8 / black on the touched files; fix anything red; then commit
-   (the §5 item 0 tail pattern -- and the interrupted-session lesson
-   of §4: trust the tree, not the docs; check for strays the same way).
+0b. ~~**The verification run + commit of the keys wave**~~ -- **DONE**
+   (the session after the landing session): pytest **1787 passed /
+   0 failures** (the predicted count, exactly), mypy clean over **128
+   files** (one more than the 127 estimate -- `core/lock.py` and
+   `tests/test_lock.py` both landed), flake8 / black clean.  The one
+   red the run found was a real fidelity defect in `core/lock.py` --
+   the broken-box refusal printed the tool's bare name; C
+   (`ansimpleoname`, lock.c 507-508) carries the article, and the
+   pinning test was right all along -- fixed with the port's `an()`,
+   under the fidelity rule (C wins; the test was already grounded).
+   Committed as **c61a394** (the §5 item 0 tail pattern; the strays
+   check per §4 found one untracked note file, `ADDITIONAL_INFO.md`,
+   deliberately left out of the wave commit).
 1. ~~**`lock.c`'s kick and keys**~~ -- **phases A and B landed**
    (PLAN-KICK.md): `#kick` / `core/kick.py` (phase A, wave 14) closes
    the locked-door dead end (queue item 9, PLAN-SEARCH.md §5.2), and

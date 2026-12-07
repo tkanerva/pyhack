@@ -25,9 +25,12 @@ worldgen wave (Wave 13, the cavern re-grounded against C -- mkmap.c
 After the kick wave (Wave 14, PLAN-KICK.md phase A -- `#kick`, the
 locked-door dead end closed): **1757 tests**.  After the keys wave
 (Wave 15, PLAN-KICK.md phase B -- `a` / pick_lock, `core/lock.py`,
-the locked door's quiet way past): expected **1787 tests** (1757 +
-the 30 in `tests/test_lock.py`) -- the run and the commit are owed,
-the landing session had no shell (HANDOFF §5 item 1).)
+the locked door's quiet way past): **1787 tests** (1757 + the 30 in
+`tests/test_lock.py`), mypy clean over 128 files -- verified and
+committed as c61a394 (the landing session had no shell; the
+verification run and the one fidelity fix it found -- the broken-box
+refusal's article, C's `ansimpleoname`, lock.c 507-508 -- landed in
+the session after).)
 
 | plan | landed as | tests |
 |---|---|---|
