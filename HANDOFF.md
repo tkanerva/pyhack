@@ -13,21 +13,21 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (verified against git, Dec 9, follow-up round):**
-the working tree is **clean** except two untracked strays
-(`ADDITIONAL_INFO.md`, a known stray; `ui/web/__main__.py`), and the
-latest commit is still **40383d7** — but PLAN-THROW phase C (the volley:
-`core/throw.py`'s `_multishot` / `endmultishot`, the `3t` prefix, the 9
-phase C tests, CHANGES.md's Wave 16 entry) is **present and committed**
-(no diff against HEAD; the previous session's claim that it was
-uncommitted working-tree code was wrong — trust the tree, not the
-docs, in both directions).  **The §5 item 1 verification run is now
-DONE:** pytest **1794 passed / 0 failures** (the documented count,
-exactly), mypy clean over **128 files**, black clean on the phase C
-files, flake8 clean apart from 7 pre-existing E203s (black-vs-flake8
-conflict, outside phase C — see §4's tooling note).  There is nothing
-to commit for phase C; the next act of the next session is **§5 item
-2: PLAN-THROW phase D**.
+**Current tree state (verified against git, Dec 9, recovery round):**
+**Wave 16 / PLAN-THROW phase C is committed** — **7e36dbb** (10 files:
+`core/throw.py`, `core/commands.py`, `core/step.py`, `ui/console.py`,
+`main.py`, `tests/test_throw.py`, `tests/test_console.py`, CHANGES.md,
+PLAN-THROW.md, done/README.md).  This round found the previous round's
+claim wrong: phase C was **not** committed — the working tree held the
+full phase C change uncommitted (an interrupted session had written and
+verified the code but died before committing; `ADDITIONAL_INFO.md`'s
+tooling note dates from that death).  Recovery per the §4 pattern:
+re-verified everything against the tree as-is — pytest **1794 passed /
+0 failures**, mypy clean over **128 files**, black unchanged on all 7
+touched code files, flake8 clean on them — and committed.  The working
+tree is now clean except the two known untracked strays
+(`ADDITIONAL_INFO.md`, `ui/web/__main__.py`).  The next act of the next
+session is **§5 item 2: PLAN-THROW phase D**.
 
 **Landed waves (detail in CHANGES.md and each PLAN file):** Wave 16 /
 PLAN-THROW phase C (the volley: C's dothrow.c 171-260 multishot block,
@@ -92,7 +92,9 @@ the tree.
 - **A session can die after writing code but before committing.**
   Recovery pattern: run pytest / mypy / flake8, read every diff, commit.
   Trust the tree, not the docs — a plan header once claimed "landed"
-  with no commit.  Check for stray files (`.bak`, note files) before a
+  with no commit, and a verification round once claimed "clean tree /
+  already committed" while 10 files sat uncommitted (recovered as
+  7e36dbb).  Check for stray files (`.bak`, note files) before a
   recovery commit; `ADDITIONAL_INFO.md` is a known untracked stray.
 - **Docs are not evidence — grep the tree.**  A plan row once mapped a
   C function to a same-named port function that didn't exist
@@ -127,15 +129,17 @@ the tree.
 
 ## 5. Next steps
 1. ~~**Verify + commit PLAN-THROW phase C**~~ — **DONE** (Dec 9,
-   follow-up round): pytest **1794 passed / 0 failures** (the
-   documented count, exactly), mypy clean over **128 files**, black
-   clean on the phase C files, flake8 clean apart from the 7
-   pre-existing E203s (§4's tooling note).  No stray files
-   (`**/*.bak` scan clean; the known untracked strays are
-   `ADDITIONAL_INFO.md` and `ui/web/__main__.py`).  Nothing to commit:
-   phase C turned out to be **already committed** inside 40383d7 or
-   earlier (the working tree is clean; the previous session's
-   "uncommitted working-tree code" claim was wrong).
+   recovery round; commit **7e36dbb**).  The earlier round's
+   "nothing to commit / already committed in 40383d7" verdict was
+   **wrong**: the tree held phase C's full diff uncommitted (an
+   interrupted session's work).  This round re-ran the checks against
+   the tree — pytest **1794 passed / 0 failures**, mypy clean over
+   **128 files**, black clean (7 files unchanged), flake8 clean on the
+   touched files (the 7 pre-existing E203s are outside them, §4),
+   `**/*.bak` scan clean — and committed all 10 files with a recovery
+   commit message.  Docs (`CHANGES.md` Wave 16, PLAN-THROW.md's status
+   header and ticked phase C, `done/README.md`) were part of the
+   interrupted session's diff and rode along in the same commit.
 2. **PLAN-THROW phase D** (§3): `f` + launcher + quiver.  Then E–H.
    G is the risky one: `mattacku`'s `range2` gate lands *before* the
    first ranged call site, and the pinned demo must draw exactly what
