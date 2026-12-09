@@ -1,4 +1,4 @@
-"""The hero's throw: src/dothrow.c (PLAN-THROW.md phases B, C and D).
+"""The hero's throw: src/dothrow.c (PLAN-THROW.md phases B, C, D and E).
 
 The `t` command: the item leaves the pack (a stack splits, one object
 flies), the projectile walks the line (core.bhit, the shared walker of
@@ -38,9 +38,34 @@ their phase in PLAN-THROW.md §1.1):
 - ``throwit`` (1510-1905): the dz == 0 flight -- the range from
   strength and weight, bhit, the monster hand-off, the landing
   (place_object + stackobj, the drop chain's shape);
-- ``_throwit_dz``: phase B's MINIMAL dz != 0 landings (the missile
-  lands on the thrower's own square with C's own line) until phase E's
-  toss_up / hitfloor replace them;
+- ``throwit``'s dz dispatch (1581-1601): the ``u.dz != 0`` branch --
+  the returning missile (phase H, named), ``toss_up(obj, rn2(5) &&
+  !Underwater)`` for ``dz < 0`` (the hitsroof draw is C's: 4/5 of
+  the time the object hits the roof and falls back), the steed-potion
+  arm (no steed, named) and ``hitfloor(obj, TRUE)`` for ``dz > 0``;
+- ``hitfloor`` (605-647): throw at your own feet -- the IS_SOFT / uinwater
+  arm (``dropy``, no line), the altar arm (``doaltarobj``, phase H /
+  PLAN-SPECIAL-ROOMS, named), the verbose ``surface()`` line with the
+  seen-trap adjust (TRAPDOOR / pit; C's HOLE arm is named -- the port's
+  TrapType has no HOLE member), ``hero_breaks`` (phase F, named:
+  nothing breaks on the floor yet) and ``dropz`` (the drop chain);
+- ``toss_up`` (1255-1426): the object hits the ceiling and falls back
+  on top of the hero's head -- the potion arm (``potionhit``, §5.6, a
+  named skip: the potion lands intact), the breaktest arm (``breakobj``
+  / ``breakmsg``, phase F, named skip: the object lands intact), the
+  ``harmless_missile`` arm ("It doesn't hurt."), and the damage arm
+  (``dmgval`` / the weight-based fallback, the ``hard_helmet``
+  cap, ``hitfloor`` then ``losehp`` in C's order).  The petrifier /
+  artifact / silver-sears / Maybe_Half_Phys / shade / blessed arms are
+  named skips (no petrification, no artifacts, no half-phys);
+- ``ceiling`` (dungeon.c 1724-1758) and ``surface`` (dungeon.c
+  1760-1799), reduced: the port's terrain set answers the air / pool /
+  ice / lava / stairs / altar / fountain / grave / room arms; the
+  water / fire / quest / vault / temple / shop / earth / drawbridge
+  levels do not exist (named per arm);
+- ``harmless_missile`` (1219-1248): "this object cannot hurt anything
+  when it lands" -- the food list, the hose / tricks bag ``spe`` rule,
+  the empty containers, the scroll class, the CLOTH material;
 - ``throwit_mon_hit`` (1482-1507): the walk-to-hit hand-off;
 - ``thitmonst`` (2066-2362): the to-hit, the damage, the miss line --
   the weapon / ammo / HEAVY_IRON_BALL / BOULDER branches (the egg /
@@ -118,9 +143,13 @@ PLAN-THROW.md §5):
   decision 11 / the WieldCommand docstring): C's ECMD_OK / ECMD_TIME
   / ECMD_CANCEL split does not exist in step -- one command is one
   turn, the listing commands excepted.
-- **The dz != 0 halves are minimal landings** until phase E (see
-  _throwit_dz): the item lands on the thrower's own square with C's
-  own line, no draw, no damage.
+- **The dz != 0 halves are C's** (phase E): the up-line spends C's
+  ``rn2(5)`` hitsroof draw at C's call site (the SeqRng suites count
+  it), the falling-object damage rides a DamageEvent against the hero
+  (the producer→event pattern), and the potion / breaktest arms are
+  NAMED skips until phase F's ``breakobj`` -- a potion thrown up lands
+  intact where C would consume it (``potionhit``, §5.6), an egg lands
+  intact where C would splatter it (phase F).
 - **The named skips inside the ported spans** (each with its C span):
   ok_to_throw's check_capacity (310; §5.14, PLAN-INVENT D); throw_obj's
   throw_gold (107-115; phase H -- a coin stack splits like any other
@@ -160,7 +189,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Tuple
 
-from . import invent, mkobj, weapon, wield
+from . import drop, invent, mkobj, weapon, wield
 from .bhit import BhitType, bhit
 from .drop import canletgo, flooreffects
 from .events import DamageEvent, Event, MessageEvent, StatusEvent
@@ -168,11 +197,32 @@ from .hacklib import distmin, is_confused, is_stuck, ordin
 from .hacklib_inflection import makeplural
 from .mondata import nohands, notake, throws_rocks
 from .monst_defs import MZ_MEDIUM
-from .objects import OBJECTS, ObjClass, ObjType, Skill
+from .objects import OBJECTS, Material, ObjClass, ObjType, Skill
 from .rules import current_ability
-from .types import DamageType, Item, Monster, World, is_pool
+from .types import (
+    DamageType,
+    Item,
+    Monster,
+    TerrainType,
+    TrapType,
+    World,
+    is_door,
+    is_lava,
+    is_pool,
+    is_room,
+    is_wall,
+)
 from .weapon import P_EXPERT, P_SKILLED, Skills
-from .worn import W_ARMG, W_QUIVER, W_SWAPWEP, W_WEP, find_mac, which_armor
+from .worn import (
+    W_ARMG,
+    W_ARMH,
+    W_QUIVER,
+    W_SWAPWEP,
+    W_WEP,
+    find_mac,
+    hard_helmet,
+    which_armor,
+)
 
 O = ObjType  # noqa: E741 -- short alias for table lookups
 
@@ -691,9 +741,10 @@ def throwit(
 ) -> List[Event]:
     """C: throwit (dothrow.c 1510-1905): the flight.  Phase B is the
     ``dz == 0`` half (the range from strength and weight, bhit, the
-    monster hand-off, the landing) plus the minimal dz landings (see
-    _throwit_dz).  The named skips inside the span are in the module
-    docstring; the ones worth repeating at the call site:
+    monster hand-off, the landing); phase E replaced the minimal dz
+    landings with C's dispatch (1581-1601: ``toss_up`` / ``hitfloor``).
+    The named skips inside the span are in the module docstring; the
+    ones worth repeating at the call site:
 
     - the cursed / greased slip (1528-1549) and the stamina drop
       (1551-1562) are phase H / §5.14 -- until then the direction is
@@ -720,8 +771,7 @@ def throwit(
     plain name.
     """
     if dz != 0:
-        # C 1581-1601: the dz branches -- phase B's minimal landings
-        # until phase E's toss_up / hitfloor replace them
+        # C 1581-1601: the dz dispatch (phase E; no bhit on this axis)
         return _throwit_dz(world, mon, item, dz, rng)
     wep = which_armor(world, mon, W_WEP)
     # C 1615-1618: the range from strength (crossbows are independent)
@@ -779,51 +829,349 @@ def throwit(
 
 
 def _throwit_dz(world: World, mon: Monster, item: Item, dz: int, rng) -> List[Event]:
-    """The ``dz != 0`` halves, PHASE B's minimal landings.
+    """C 1581-1601: the ``u.dz`` dispatch of throwit (phase E).
 
-    C's real halves are phase E's: ``toss_up`` (1256-1426: the
-    ceiling, the ``rn2(5)`` hitsroof draw, the egg / potion / boomerang
-    specials, the damage to the hero, monster_yields) and ``hitfloor``
-    (606-647: the IS_SOFT / altar / surface() line, hero_breaks).
-    Until then both axes do the least C-faithful thing that consumes
-    the turn honestly: the missile lands on the thrower's own square,
-    with C's own line for what the hero sees --
+    C's arms, in C's order:
 
-    - ``dz > 0`` (C: hitfloor, verbosely): "The X hits the floor."
-      (C's surface() answer for the floor; the IS_SOFT arm lands with
-      no line, as C's dropy half).  The port tests ``is_pool`` for it,
-      which is the only IS_SOFT terrain the demo / generators make on
-      a walkable square today (ROOM is soft too, but that IS the floor
-      line); ice / cloud / air / corridor squares would print the line
-      C suppresses until phase E's real hitfloor -- a named, not a
-      silent, gap;
-    - ``dz < 0`` (C: toss_up, the hitsroof && !breaktest arm): "The X
-      hits the ceiling, then falls back on top of your head." (C's
-      line for the non-breaking object; the breakage / damage / potion
-      arms are phase E/F's).
+    - ``dz < 0`` with a returning missile (the boomerang, a wielded
+      aklys -- C's ``iflags.returning_missile && !impaired``):
+      "hits the ceiling and returns to your hand" -- phase H's tether
+      (NAMED SKIP; the boomerang thrown up takes the toss_up arm
+      until then, exactly as C's own ``else if (u.dz < 0)`` does for
+      an impaired hero);
+    - ``dz < 0``: ``toss_up(obj, rn2(5) && !Underwater)`` -- the
+      hitsroof draw is C's and is SPENT at this call site (the
+      SeqRng suites count it; 4 of 5 times the object hits the roof
+      and falls back on the hero's head).  The ``Underwater`` term
+      needs no underwater state to read (NAMED SKIP: the port is never
+      underwater);
+    - ``dz > 0`` with a steed and a potion: ``potionhit`` on the
+      steed (the holy-water-vs-cursed-saddle arm, 1592-1596) -- NAMED
+      SKIP, no steed exists, so it falls through to C's own else;
+    - else: ``hitfloor(obj, TRUE)`` (1598).
 
-    No rng draw of its own (C's ``rn2(5)`` hitsroof roll arrives with
-    toss_up), no damage (the falling-object damage is toss_up's, phase
-    E); the ``rng`` is only handed on to ``place_object``'s
-    ``obj_no_longer_held`` (a proofed crysknife's 1-in-10).
+    ``throwit_return(TRUE)`` (1600) is folded into the return (the
+    plan's decision 4: the value IS the exit).
+    """
+    if dz < 0:
+        hitsroof = _rn2(rng, 5) != 0  # C: rn2(5) && !Underwater
+        return toss_up(world, mon, item, hitsroof, rng)
+    return hitfloor(world, mon, item, True, rng)
+
+
+# ------------------------------------------------------------
+# Up and down (C: toss_up / hitfloor / harmless_missile /
+# breaktest / ceiling / surface, dothrow.c 1255-1426 / 605-647 /
+# 1219-1248 / 2639-2667, dungeon.c 1724-1799; phase E)
+# ------------------------------------------------------------
+
+
+def _doname2(mon: Monster, item: Item) -> str:
+    """C: ``Doname2(obj)`` -- doname wrapped in ``The()`` (objnam.c
+    2263-2269 -> the() 2210-2213): the article is capitalised and a
+    leading "the " is not doubled.  The port's ``doname`` carries no
+    article yet (PLAN-INVENT phase C is open), so the "The " is the
+    port's spelling of C's article -- the same rendering ``tmiss`` /
+    ``_hit_line`` already pin."""
+    name = invent.doname(mon, item)
+    if name.startswith("the "):
+        return "The " + name[4:]
+    return f"The {name}"
+
+
+def hitfloor(
+    world: World, mon: Monster, item: Item, verbosely: bool, rng
+) -> List[Event]:
+    """C: hitfloor (dothrow.c 605-647): the object hits the floor at
+    the hero's feet -- the landing half of ``dz > 0`` (and of the
+    falls-back arms of ``toss_up``, which call it with
+    ``verbosely == False``).
+
+    C's arms, in C's order:
+
+    - ``IS_SOFT`` (AIR / CLOUD / IS_POOL) or in water or swallowed:
+      ``dropy(obj)`` with NO line (C 610-613).  The port reads the
+      tile's terrain for the IS_SOFT half; ``u.uinwater`` / ``u.uswallow``
+      are NAMED skips (no underwater, no swallow);
+    - ``IS_ALTAR``: ``doaltarobj(obj)`` (614-615) -- NAMED skip
+      (PLAN-SPECIAL-ROOMS: no altar offerings); C falls through to the
+      drop below either way, so the port simply skips the call;
+    - ``verbosely``: the "%s %s the %s." line (616-640) --
+      ``Doname2(obj)`` + ``otense(obj, verb)`` + ``surface(ux, uy)`.
+      The port's flyer is always ``quan == 1`` (C's own note at 1263),
+      so ``otense`` is always singular ("hits" / "strikes" for a
+      wand of striking, C 617) and is spelled out, not ported; the
+      seen-trap adjust (623-638) reads ``Trap.seen`` (C's ``tseen``):
+      TRAPDOOR -> "trap door", PIT / SPIKED_PIT -> "edge of the pit";
+      C's HOLE arm ("edge of the hole") is NAMED -- the port's
+      ``TrapType`` has no HOLE member;
+    - ``hero_breaks`` (642-643): NAMED skip -- phase F's breakage
+      (nothing breaks on the floor yet);
+    - ``ship_object`` (644-645): NAMED skip (§5.3, no shops);
+    - ``dropz(obj, TRUE)`` (646): the landing -- ``core.drop.dropz``
+      already IS C's chain (clear the slots offpack, flooreffects,
+      place_object, stackobj).
     """
     pos = mon.pos
-    if dz > 0:
-        events: List[Event] = []
-        if not is_pool(world.map.tile_at(pos).typ):
-            events.append(MessageEvent(f"The {item.name} hits the floor."))
-    else:
-        events = [
-            MessageEvent(
-                f"The {item.name} hits the ceiling, then falls back "
-                "on top of your head."
+    typ = world.map.tile_at(pos).typ
+    # C 610-613: IS_SOFT -- the object lands silently (dropy)
+    if typ == TerrainType.AIR or typ == TerrainType.CLOUD or is_pool(typ):
+        return drop.dropy(world, mon, item, rng)
+    events: List[Event] = []
+    if typ == TerrainType.ALTAR:
+        pass  # C: doaltarobj(obj) -- NAMED skip (PLAN-SPECIAL-ROOMS)
+    elif verbosely:
+        # C 616-640: the verbose line; otense is singular (quan == 1)
+        verb = "strikes" if item.otyp == int(O.WAN_STRIKING) else "hits"
+        surf = surface(typ)
+        # C 623-638: the seen-trap adjust (HOLE named -- no member)
+        for trap in world.traps.values():
+            if trap.pos == pos and trap.lev == mon.lev and trap.seen:
+                if trap.trap_type == TrapType.TRAPDOOR:
+                    surf = "trap door"
+                elif trap.trap_type in (TrapType.PIT, TrapType.SPIKED_PIT):
+                    surf = "edge of the pit"
+                break
+        events.append(MessageEvent(f"{_doname2(mon, item)} {verb} the {surf}."))
+    # C 642-645: hero_breaks (phase F) and ship_object (§5.3) -- named
+    return events + drop.dropz(world, mon, item, rng)
+
+
+def toss_up(world: World, mon: Monster, item: Item, hitsroof: bool, rng) -> List[Event]:
+    """C: toss_up (dothrow.c 1255-1426): the hero tosses the object
+    upwards; ``hitsroof`` is C's ``rn2(5) && !Underwater`` argument
+    (the caller spent the draw -- 4 times in 5 the object hits the
+    roof and falls back on the hero's head).
+
+    C's ``has_ceiling(&u.uz)`` gate (1265) needs a per-level ceiling
+    concept the port does not have (every level answers "has one" --
+    a documented divergence), so the action is C's "hits" / "almost
+    hits" and never "flies up into".
+
+    The main line (1284-1285) is C's: "%s %s the %s, then falls back
+    on top of your %s." (``body_part(HEAD)`` is "head").  C's
+    hitsroof+breaktest branch BEFORE the main line (1268-1279: "X
+    hits the ceiling." + ``breakmsg`` + ``breakobj``) is a NAMED skip
+    until phase F -- the object does not break, the main line carries
+    the turn and the arms below land it intact, so an egg thrown up
+    lands whole where C would splatter it (documented divergence).
+
+    The arms after the line, in C's order:
+
+    - POTION_CLASS: ``potionhit`` (1289-1290) -- NAMED skip (§5.6: no
+      potion effects yet); the potion lands intact via
+      ``hitfloor(obj, False)`` where C consumes it;
+    - ``breaktest`` (1291-1336): the blindinc / ``breakmsg`` /
+      ``breakobj`` / "You've got it all over your face!" arms --
+      NAMED skip (phase F); the object lands intact;
+    - ``harmless_missile`` (1337-1340): "It doesn't hurt." then
+      ``hitfloor(obj, False)`` -- ported whole (it is pure);
+    - the damage arm (1341-1424): ``dmgval`` against the hero's
+      ``PerMonst`` row, the weight-based fallback for a non-weapon
+      (``(owt + WT_TO_DMG - 1) / WT_TO_DMG``, clamped, ``rnd``,
+      cap 6), the ``hard_helmet`` cap and its "Fortunately" line,
+      then ``hitfloor(obj, TRUE)`` and ``losehp`` IN C'S ORDER
+      (1420 before 1423).  The artifact (1351-1354), PM_SHADE
+      (1367-1368), blessed (1369-1370) and silver-sears (1371-1372,
+      1415-1416) arms are NAMED skips (no artifacts, no shade, the
+      hero is human -- ``hates_blessings`` / ``hates_silver`` never
+      fire); ``udaminc`` (1376-1379) and ``Maybe_Half_Phys`` (1380)
+      are named too (no increase-damage rings, no half-phys); the
+      petrifier arm (1401-1414) is named (no petrification); the
+      ``stone_missile && passes_rocks`` "harmless" arm (1346-1347,
+      1384-1392, 1417-1418) is named (no rock-passing hero), so the
+      helmet verdict reduces to C's ``less_damage`` branch.  C's
+      ``helm_simple_name`` reads the worn item's name here.
+
+    The ``losehp`` rides a ``DamageEvent`` (the producer pattern);
+    death rides ``apply_damage``'s DeathEvent.  C's
+    ``monster_yields`` is NOT in this span (it belongs to the
+    boomerang path's ``boomhit``, phase H).
+    """
+    assert mon.mdata is not None, "toss_up: the hero has no PerMonst row"
+    action = "hits" if hitsroof else "almost hits"
+    name = _doname2(mon, item)
+    ceil = ceiling(world.map.tile_at(mon.pos).typ)
+    events: List[Event] = [
+        MessageEvent(
+            f"{name} {action} the {ceil}, then falls back on top of " "your head."
+        )
+    ]
+    if item.oclass == int(ObjClass.POTION):
+        # C 1289-1290: potionhit(&gy.youmonst, obj, POTHIT_HERO_THROW)
+        # -- NAMED skip (§5.6); the potion lands intact
+        return events + hitfloor(world, mon, item, False, rng)
+    if breaktest(item):
+        # C 1291-1336: blindinc / breakmsg / breakobj / the egg-pie-
+        # venom lines -- NAMED skip (phase F); lands intact
+        return events + hitfloor(world, mon, item, False, rng)
+    if harmless_missile(item):
+        events.append(MessageEvent("It doesn't hurt."))
+        return events + hitfloor(world, mon, item, False, rng)
+    # C 1341-1424: the damage arm
+    dmg = weapon.dmgval(item, mon.mdata, _RngLike(rng))
+    if dmg == 0:
+        # C 1356-1373: probably not a weapon -- base on weight
+        # (WT_TO_DMG is 100, weight.h); the shade / blessed / silver
+        # arms inside are named skips
+        dmg = (item.owt + 99) // 100
+        dmg = 1 if dmg <= 1 else _rnd(rng, dmg)
+        if dmg > 6:
+            dmg = 6
+    uarmh = which_armor(world, mon, W_ARMH)
+    # C 1344-1345: the is_silver / Hate_silver term is named (the hero
+    # is human -- no silver-hatred reads here)
+    less_damage = hard_helmet(uarmh)
+    if dmg > 1 and less_damage:
+        dmg = 1
+    # C 1376-1380: u.udaminc and Maybe_Half_Phys -- named skips
+    if uarmh is not None:
+        # C 1382-1397: the helmet verdict (the petrifier arm named --
+        # no petrification; the "harmless" stone-missile arm named --
+        # no rock-passing hero; helm_simple_name reads the name)
+        if less_damage and dmg < mon.hp:
+            events.append(MessageEvent("Fortunately, you are wearing a hard helmet."))
+        else:
+            events.append(MessageEvent(f"Your {uarmh.name} does not protect you."))
+    # C 1420-1423: hitfloor FIRST, then losehp -- C's own order
+    events += hitfloor(world, mon, item, True, rng)
+    if dmg > 0:
+        events.append(
+            DamageEvent(
+                target=mon.id,
+                amount=dmg,
+                damage_type=DamageType.MELEE,
+                source="falling object",
             )
-        ]
-    if flooreffects(world, item, pos[0], pos[1], "fall"):
-        return events
-    mkobj.place_object(world, item, pos, mon.lev, rng)
-    invent.stackobj(world, item)
+        )
     return events
+
+
+#: C: harmless_missile's food / tool list (dothrow.c 1225-1239)
+_HARMLESS_OTYPS = frozenset(
+    {
+        int(O.SLING),
+        int(O.EUCALYPTUS_LEAF),
+        int(O.KELP_FROND),
+        int(O.SPRIG_OF_WOLFSBANE),
+        int(O.FORTUNE_COOKIE),
+        int(O.PANCAKE),
+        int(O.RUBBER_HOSE),
+        int(O.BAG_OF_TRICKS),
+        int(O.SACK),
+        int(O.OILSKIN_SACK),
+        int(O.BAG_OF_HOLDING),
+    }
+)
+
+
+def harmless_missile(item: Item) -> bool:
+    """C: harmless_missile (dothrow.c 1219-1248): "this object cannot
+    hurt anything when it lands" -- toss_up's no-damage arm.
+
+    The arms, in C's order: the arbitrary food / tool list (the sling,
+    the eucalyptus leaf, the kelp frond, the wolfsbane sprig, the
+    fortune cookie, the pancake -- always True); the rubber hose and
+    the bag of tricks (``spe < 1``); the sack, the oilskin sack and
+    the bag of holding (``!Has_contents`` -- the port reads
+    ``Item.contents``); then the scroll class and the CLOTH material
+    (1241-1244).  Everything else is False.
+    """
+    otyp = int(item.otyp)
+    if otyp in _HARMLESS_OTYPS:
+        if otyp in (int(O.RUBBER_HOSE), int(O.BAG_OF_TRICKS)):
+            return item.spe < 1
+        if otyp in (int(O.SACK), int(O.OILSKIN_SACK), int(O.BAG_OF_HOLDING)):
+            return not item.contents
+        return True
+    if item.oclass == int(ObjClass.SCROLL):
+        return True
+    return OBJECTS[otyp].material == Material.CLOTH
+
+
+def breaktest(item: Item) -> bool:
+    """C: breaktest (dothrow.c 2639-2667): will this object break when
+    it hits hard something at speed?  The gate ``toss_up`` reads today;
+    phase F builds ``breakobj`` / ``breakmsg`` / the
+    ``BREAK_EFFECTS`` registry around it (PLAN-THROW.md §4 phase F).
+
+    C's first two checks reduce: ``obj_resists`` is the artifact
+    escape (no artifacts -- NAMED skip), and the glass-armour
+    ``nonbreakchance`` term only feeds it.  What is left is C's own:
+    glass material outside the gem class (2652-2654), and the otyp
+    switch -- every potion (C's ``POT_WATER`` stand-in for
+    POTION_CLASS), the camera, the egg, the cream pie, the melon and
+    both venoms (2655-2663).
+    """
+    otyp = int(item.otyp)
+    if OBJECTS[otyp].material == Material.GLASS and item.oclass != int(ObjClass.GEM):
+        return True
+    if item.oclass == int(ObjClass.POTION):
+        otyp = int(O.POT_WATER)  # C: "really, all potions"
+    return otyp in (
+        int(O.EXPENSIVE_CAMERA),
+        int(O.POT_WATER),
+        int(O.EGG),
+        int(O.CREAM_PIE),
+        int(O.MELON),
+        int(O.ACID_VENOM),
+        int(O.BLINDING_VENOM),
+    )
+
+
+def ceiling(typ: TerrainType) -> str:
+    """C: ceiling (src/dungeon.c 1724-1758), reduced to the port's
+    terrain set: AIR -> "sky"; a room square, a wall, a door or a
+    secret door -> "ceiling"; everything else (corridors, pools, ice,
+    lava, furniture) -> "rock cavern".
+
+    The vault / temple / shop / water / fire / quest level arms and
+    the ``Underwater`` arm are NAMED skips -- the port has no special
+    levels and is never underwater.
+    """
+    if typ == TerrainType.AIR:
+        return "sky"
+    if is_room(typ) or is_wall(typ) or is_door(typ) or typ == TerrainType.SDOOR:
+        return "ceiling"
+    return "rock cavern"
+
+
+def surface(typ: TerrainType) -> str:
+    """C: surface (src/dungeon.c 1760-1799), reduced: hitfloor's
+    verbose line reads it.  The arms, in C's order: air / cloud
+    (1771-1773 -- the water-level "air bubble" arm named), pool ->
+    "water" (the ``Underwater`` "bottom" arm named), ice, lava,
+    the lowered drawbridge ("bridge"), altar, grave ("headstone"),
+    fountain, stairs (C's ``On_stairs``), wall / secret door,
+    door ("doorway"), room ("floor"), and "ground" for the rest
+    (corridors -- the earth-level arm is named, no earth levels).
+    The swallowed-monster arm (1766-1770) is named (no swallow).
+    """
+    if typ in (TerrainType.AIR, TerrainType.CLOUD):
+        return "cloud" if typ == TerrainType.CLOUD else "air"
+    if is_pool(typ):
+        return "water"
+    if typ == TerrainType.ICE:
+        return "ice"
+    if is_lava(typ):
+        return "lava"
+    if typ == TerrainType.DRAWBRIDGE_DOWN:
+        return "bridge"
+    if typ == TerrainType.ALTAR:
+        return "altar"
+    if typ == TerrainType.GRAVE:
+        return "headstone"
+    if typ == TerrainType.FOUNTAIN:
+        return "fountain"
+    if typ == TerrainType.STAIRS:
+        return "stairs"
+    if is_wall(typ) or typ == TerrainType.SDOOR:
+        return "wall"
+    if is_door(typ):
+        return "doorway"
+    if is_room(typ):
+        return "floor"
+    return "ground"
 
 
 # ------------------------------------------------------------
@@ -1116,18 +1464,24 @@ def omon_adj(
 
 __all__ = [
     "autoquiver",
+    "breaktest",
+    "ceiling",
     "dofire",
     "dothrow",
     "endmultishot",
     "find_launcher",
+    "harmless_missile",
+    "hitfloor",
     "ok_to_throw",
     "omon_adj",
+    "surface",
     "throw_obj",
     "throw_ok",
     "throwit",
     "throwit_mon_hit",
     "thitmonst",
     "tmiss",
+    "toss_up",
 ]
 
 

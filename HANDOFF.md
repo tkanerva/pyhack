@@ -13,24 +13,34 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (verified against git, Dec 9, the phase D round):**
-**Wave 17 / PLAN-THROW phase D landed and committed this round** — `f`
-+ launcher + quiver: `core/throw.py` gained `find_launcher` (C 446-465),
-`autoquiver` (C 380-442, the four candidates and the pick order) and
-`dofire` (C 468-586, the fireassist arms out with the command queue —
-§3.14); `FireCommand(item_id, dx, dy, dz, shotlimit)` + the console's
-`f` / `f<letter>` / `3f` spellings + the shared `f` question in
-`ui/prompts.py` + the `step` wiring; 9 phase D tests + the keymap rows;
-the docs (CHANGES.md Wave 17, PLAN-THROW.md's status header and ticked
-phase D, done/README.md, README.md, main.py's help).  Verified before
-committing: pytest **1803 passed / 0 failures**, mypy clean over **128
-files**, black / flake8 clean on every touched file.  The working tree
-was clean at the start of the round (no interrupted work to recover;
-`ADDITIONAL_INFO.md` and `ui/web/__main__.py` remain the two known
-untracked strays).  The next act of the next session is **§5 item 2:
-PLAN-THROW phase E** (up and down).
+**Current tree state (verified against git, Dec 9, the phase E
+recovery round):**
+**Wave 18 / PLAN-THROW phase E landed and committed this round** —
+up and down.  The round BEFORE this one died mid-implementation:
+it left `core/throw.py` with a phase-E docstring / import block but
+NO functions (and the `flooreffects` import deleted while
+`throwit`'s landing still used it — a broken tree), plus
+`worn.is_metallic` / `hard_helmet` complete.  This round recovered
+it: the `dz` dispatch (`_throwit_dz` = C 1581-1601, the `rn2(5)`
+hitsroof draw spent at C's call site), `hitfloor` (605-647: IS_SOFT /
+altar / `surface()` + seen-trap / `dropz`), `toss_up` (1255-1426:
+the potion + breaktest arms NAMED until phase F — the object lands
+INTACT; `harmless_missile` whole; the damage arm with the
+`hard_helmet` cap and C's hitfloor-then-losehp order), `harmless_missile`
+(1219-1248), `breaktest` (2639-2667), `ceiling` / `surface`
+(dungeon.c 1724-1799), `_doname2`; the 8 phase E tests + the phase B
+landing test re-grounded (C spends two draws on the up-throw); the
+docs (CHANGES.md Wave 18, PLAN-THROW.md's status header / §1.1
+monster_yields correction / ticked phase E, done/README.md).  Verified
+before committing: pytest **1811 passed / 0 failures**, mypy clean
+over **128 files**, black / flake8 clean on every touched file.  The
+next act of the next session is **§5 item 2: PLAN-THROW phase F**
+(breakage and the object-hit half).
 
-**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 17 /
+**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 18 /
+PLAN-THROW phase E (up and down: `toss_up` / `hitfloor` /
+`harmless_missile` / `breaktest` / `ceiling` / `surface`, the hitsroof
+draw, the falling-object damage, 1811 green); Wave 17 /
 PLAN-THROW phase D (`f` + launcher + quiver: `autoquiver` / `find_launcher`
 / `dofire`, the `FireCommand` + the `f` / `f<letter>` / `3f` spellings,
 1803 green); Wave 16 /
@@ -49,34 +59,36 @@ dungeon); Wave 11 (`ui/prompts.py`, the shared question ladder); waves
 incl. `W_QUIVER`/`doquiver_core`, the round-3/4 review fixes, the
 test-fixing session, the test verification round 564d1ad / fafe462).
 
-**Not done:** PLAN-THROW phases E–H, the rest of Wave 6
+**Not done:** PLAN-THROW phases F–H, the rest of Wave 6
 (PLAN-INVENT C→E → PLAN-PICKUP), PLAN-BREATH, PLAN-KICK phase C
 (`findit()` / `mfind0()` / the autosearch intrinsic; `dosearch0(1)`'s
-`aflag` parameter exists, gated on `mfind0`).  Phase E is writable
-today — it builds on phase B's minimal `dz` landings (`_throwit_dz`)
-and phase F's breakage will replace the potion-shatter special.
+`aflag` parameter exists, gated on `mfind0`).  Phase F is writable
+today — `throw.breaktest` already landed with phase E (the gate
+phase F builds `breakobj` / `breakmsg` / the `BREAK_EFFECTS`
+registry around), and the potion / egg arms of `toss_up` are named
+skips waiting for it (the phase E test
+`test_the_potion_and_the_egg_land_intact_until_phase_f` is the
+tripwire that notices when it lands).
 
-## 3. Files to read first (for PLAN-THROW phase E)
-1. `PLAN-THROW.md` §4 phase E — `toss_up` (`dz < 0`: the ceiling
-   line, the boomerang / egg / potion specials reduced to what exists,
-   `monster_yields`), `hitfloor` (`dz > 0`: `IS_SOFT` / altar /
-   `surface()` / `hero_breaks` / `dropz`), the range-1 / range-0
-   interactions (`u.dz` non-zero skips `bhit`), and the phase E test
-   list.  Note the phase E/F interplay: E1's "an egg that hits the
-   ceiling breaks" needs phase F's `breakobj` — reduce to the
-   non-breaking specials first, as the plan's own item 1 says.
-2. `core/throw.py` — `_throwit_dz` (phase B's minimal `dz != 0`
-   landings) is what phase E replaces; `throwit`'s range block and
-   the named-skip list in the module docstring are the contract.
-3. `core/weapon.py` — `harmless_missile`'s inputs (the sling / leaf /
-   scroll / cloth / bag classes) are phase F's, but `toss_up`'s
-   egg / potion specials read the same object table.
-4. `tests/test_throw.py` — `test_the_dz_landings_are_the_throwers_own_square`
-   pins the CURRENT minimal behaviour and must be re-grounded (with
-   its C span documented) when phase E replaces it; the phase D
-   section is the newest pattern for a `f`-path test.
-5. `../NetHack/src/dothrow.c` 1255-1426 (`toss_up`) and 605-647
-   (`hitfloor`) — never read either `src/` file whole.
+## 3. Files to read first (for PLAN-THROW phase F)
+1. `PLAN-THROW.md` §4 phase F — `breaktest` / `breakobj` /
+   `breakmsg` / `hero_breaks` / `breaks`, `should_mulch_missile`,
+   the `BREAK_EFFECTS` registry (the `FLOOR_EFFECTS` pattern), the
+   crackable-armour arm (already-portable machinery:
+   `worn.erode_obj(ERODE_CRACK)`), and the phase F test list (the
+   potion-shatter-at-a-wall case).
+2. `core/throw.py` — the phase E section (`hitfloor` / `toss_up` /
+   `breaktest`): `hero_breaks` is the named skip inside `hitfloor`
+   (C 642-643), the potion / breaktest arms of `toss_up` (C 1289-1336)
+   are named skips, and `should_mulch_missile` is the named skip
+   inside `thitmonst` / `throwit_mon_hit`'s `gone` flag.
+3. `../NetHack/src/dothrow.c` 2474-2512 (`hero_breaks` / `breaks`),
+   2537-2632 (`breakobj`), 2669-2711 (`breakmsg`), 2031-2058
+   (`should_mulch_missile`) — never read the `src/` file whole.
+4. `tests/test_throw.py` — the phase E section is the newest pattern;
+   `test_the_potion_and_the_egg_land_intact_until_phase_f` must be
+   RE-GROUNDED (with its C span documented) when the potion / egg
+   arms stop landing intact.
 
 ## 4. Key discoveries (lessons that still bind)
 - **The 0-based `randint(0, n - 1)` convention is a house rule.**  For
@@ -105,6 +117,15 @@ and phase F's breakage will replace the potion-shatter special.
   already committed" while 10 files sat uncommitted (recovered as
   7e36dbb).  Check for stray files (`.bak`, note files) before a
   recovery commit; `ADDITIONAL_INFO.md` is a known untracked stray.
+  The phase E round died in the WORSE state: docstrings and imports
+  written, functions not (and an import deleted that live code still
+  used) — when a dirty tree shows phase-N docs, grep for the phase-N
+  FUNCTIONS before assuming they exist; `python -c "import core.throw"`
+  (or a quick pytest run) finds the broken import immediately.
+- **An empty grep result is a fact; never re-issue the same query.**
+  One round burned ~100 tool calls re-running an identical search that
+  had already answered "no matches" ("`def vtense` is not ported").
+  Record the empty result and move on.
 - **Docs are not evidence — grep the tree.**  A plan row once mapped a
   C function to a same-named port function that didn't exist
   (`obj_no_longer_held`).
@@ -137,32 +158,18 @@ and phase F's breakage will replace the potion-shatter special.
   `git show <sha>` on the exact sha) over the log tool.
 
 ## 5. Next steps
-1. ~~**Verify + commit PLAN-THROW phase C**~~ — **DONE** (Dec 9,
-   recovery round; commit **7e36dbb**).  The earlier round's
-   "nothing to commit / already committed in 40383d7" verdict was
-   **wrong**: the tree held phase C's full diff uncommitted (an
-   interrupted session's work).  This round re-ran the checks against
-   the tree — pytest **1794 passed / 0 failures**, mypy clean over
-   **128 files**, black clean (7 files unchanged), flake8 clean on the
-   touched files (the 7 pre-existing E203s are outside them, §4),
-   `**/*.bak` scan clean — and committed all 10 files with a recovery
-   commit message.  Docs (`CHANGES.md` Wave 16, PLAN-THROW.md's status
-   header and ticked phase C, `done/README.md`) were part of the
-   interrupted session's diff and rode along in the same commit.
-2. ~~**PLAN-THROW phase D**~~ — **DONE** (this round, Wave 17):
-   `f` + launcher + quiver landed and committed; the reading list that
-   follows is phase E's now.  Then E–H.  G is the risky one:
+1. ~~**PLAN-THROW phase D**~~ — **DONE** (Wave 17).
+2. ~~**PLAN-THROW phase E**~~ — **DONE** (this round, Wave 18: a
+   recovery round — the previous round left a broken half-implementation
+   in the tree; see §2 and §4).  Then F–H.  G is the risky one:
    `mattacku`'s `range2` gate lands *before* the first ranged call
    site, and the pinned demo must draw exactly what it drew (a goblin
    with an empty pack must `thrwmu` → `None` with zero draws).
-   **Phase E's reading list** (PLAN-THROW.md §4 phase E + §3.6): the
-   `toss_up` / `hitfloor` spans (dothrow.c 1255-1426 / 605-647) that
-   replace `core/throw._throwit_dz`'s minimal landings, the `dz`-skips-
-   `bhit` range rules, and the phase B/F interplay (the potion that
-   breaks on the ceiling is phase E's test but phase F's `breakobj` —
-   plan §4 E1 says "an egg that hits the ceiling breaks", which needs
-   the break machinery; read §4 phase E's item list against what
-   exists before writing).
+   **Phase F's reading list** is §3 (the `breakobj` / `breakmsg` /
+   `hero_breaks` / `should_mulch_missile` spans, the `BREAK_EFFECTS`
+   registry pattern, and the re-grounding of the potion / egg intact-
+   landing test).  F is small and mostly mechanical: the gate
+   (`breaktest`) already exists in the tree.
 3. **Then Wave 6's rest** (PLAN-INVENT C→E → PLAN-PICKUP), **then
    PLAN-BREATH** (`dobuzz`; `core/bhit.py` is the walker its beams
    migrate onto), **then PLAN-KICK phase C** (`findit()` / `mfind0()` /

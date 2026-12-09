@@ -42,6 +42,7 @@ Included (implemented and tested):
   (obj.h), the material predicates (``is_flammable`` / ``is_rottable``
   / ``is_rustprone`` / ``is_crackable`` / ``is_corrodeable`` /
   ``is_damageable``, obj.h + mkobj.c), ``erosion_matters`` (objnam.c),
+  ``is_metallic`` / ``hard_helmet`` (objclass.h / do_wear.c),
   ``obj_erode_type`` (do_wear.c), ``erode_obj`` (the hero-facing
   subset of trap.c: grease protection, the blessed 1/4 resistance,
   the oeroded / oeroded2 counters, destruction at MAX_ERODE with slot
@@ -740,6 +741,24 @@ def is_crackable(item) -> bool:
         and row.material == Material.GLASS
         and int(row.oclass) == int(ObjClass.ARMOR)
     )
+
+
+def is_metallic(item) -> bool:
+    """C: is_metallic (include/objclass.h 194-196): material IRON..MITHRIL
+    (iron through steel / copper / silver / gold / platinum to
+    mithril)."""
+    row = _row(item)
+    return row is not None and Material.IRON <= row.material <= Material.MITHRIL
+
+
+def hard_helmet(item) -> bool:
+    """C: hard_helmet (src/do_wear.c 566-573): a helmet that is
+    metallic or crackable -- "hard helms provide better protection
+    against falling rocks" (toss_up's less_damage arm, dothrow.c
+    1344-1345 / 1374-1391)."""
+    if item is None or not is_helmet(item):
+        return False
+    return is_metallic(item) or is_crackable(item)
 
 
 def is_corrodeable(item) -> bool:

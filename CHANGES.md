@@ -5,6 +5,56 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 18: up and down -- PLAN-THROW.md phase E
+
+**Why:** phases B/C gave the hero `t` on the `dz == 0` axis only;
+C's other two directions are `toss_up` (up at the ceiling) and
+`hitfloor` (down at your own feet) in src/dothrow.c.  This wave
+replaced phase B's minimal `_throwit_dz` landings with C's dispatch
+(1581-1601) and its two halves.
+
+1. **`core/throw.py`**: the `dz` dispatch (`_throwit_dz` is now C's
+   1581-1601: the returning missile and the steed-potion arms named,
+   `toss_up(obj, rn2(5) && !Underwater)` for up with the hitsroof draw
+   SPENT at C's call site, `hitfloor(obj, TRUE)` for down);
+   `hitfloor` (605-647: the IS_SOFT `dropy` arm with no line, the
+   altar arm named, the verbose `surface()` line with the seen-trap
+   adjust -- TRAPDOOR / pit, C's HOLE arm named, no `TrapType`
+   member -- `hero_breaks` / `ship_object` named, then `drop.dropz`,
+   which already IS C's chain); `toss_up` (1255-1426: C's
+   "hits / almost hits the ceiling, then falls back on top of your
+   head" line; the potion (`potionhit`, §5.6) and breaktest
+   (`breakobj` / `breakmsg`, phase F) arms are NAMED skips -- the
+   object lands INTACT where C would consume or splatter it, the
+   documented E/F divergence; `harmless_missile` whole;
+   the damage arm -- `dmgval` against the hero's `PerMonst` row, the
+   weight-based fallback for a non-weapon (`(owt + 99) / 100`,
+   clamp, cap 6), the `hard_helmet` cap and its "Fortunately" line,
+   `hitfloor` THEN `losehp` in C's order 1420/1423, the damage riding
+   a `DamageEvent` with source "falling object"; the artifact / shade
+   / blessed / silver / petrifier / half-phys arms named);
+   `harmless_missile` (1219-1248) and `breaktest` (2639-2667) ported
+   whole (pure); `ceiling` / `surface` (dungeon.c 1724-1799) reduced
+   to the port's terrain set; `_doname2` (C's `Doname2` -- the
+   "The " article spelling `tmiss` already pins, the article itself
+   is PLAN-INVENT phase C's).
+2. **`core/worn.py`**: `is_metallic` (objclass.h 194-196: IRON..
+   MITHRIL) and `hard_helmet` (do_wear.c 566-573: a metallic or
+   crackable helmet -- toss_up's less_damage arm).
+3. **Tests:** `tests/test_throw.py`'s phase E section (8 cases --
+   the hitsroof boundary 0 vs 1..4, the potion / egg intact landing
+   (the E/F tripwire), "It doesn't hurt.", the damage arm in C's
+   order, the weight fallback's no-draw clamp, the hard helmet's cap
+   and the fedora's other verdict, the `hitfloor` surface arms (pool
+   silent / ice line / seen-vs-unseen trapdoor), and the four pure
+   table helpers); the phase B test
+   `test_the_dz_landings_are_the_throwers_own_square` RE-GROUNDED
+   (its empty `SeqRng` pinned the port's draw-free up-line; C spends
+   the hitsroof draw and the rock's `rnd(3)` damage die -- the rock's
+   table wsdam is 3, so `dmgval` is NOT 0 and the weight fallback does
+   not fire for it).  **1803 -> 1811 tests green**, mypy clean over
+   128 files, black / flake8 clean.
+
 ## Wave 17: the quiver -- PLAN-THROW.md phase D (`f`)
 
 **Why:** phase B/C gave the hero `t` (throw from the pack); C's other

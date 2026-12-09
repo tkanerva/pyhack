@@ -1,21 +1,25 @@
 # Plan: Wave 7 — throwing and shooting (`dothrow.c` + `mthrowu.c`)
 
-**Status: phases ✅ 0, ✅ A, ✅ B, ✅ C and ✅ D landed; E–H open.**  Phase 0
+**Status: phases ✅ 0, ✅ A, ✅ B, ✅ C, ✅ D and ✅ E landed; F–H open.**  Phase 0
 (the substrate audit and its helpers), phase A (`core/bhit.py`, the
 flight walker), phase B (`core/throw.py`, the hero's `t`), phase C
 (the volley: the multishot block, the count line, the volley loop with
-the projected-hp abort, the `3t` count prefix) and phase D (`f`, the
+the projected-hp abort, the `3t` count prefix), phase D (`f`, the
 quiver: `autoquiver` / `find_launcher` / `dofire`, the
-`FireCommand` + the console's `f` / `f<letter>` / `3f` spellings) are
+`FireCommand` + the console's `f` / `f<letter>` / `3f` spellings) and
+phase E (up and down: `toss_up` / `hitfloor` / `harmless_missile` /
+`breaktest` / `ceiling` / `surface`, the `rn2(5)` hitsroof draw, the
+falling-object damage) are
 in the tree and tested — `tests/test_bhit.py` (20 cases),
-`tests/test_throw.py` (substrate + the phase B, C and D sections),
+`tests/test_throw.py` (substrate + the phase B, C, D and E sections),
 plus the cases in `test_weapon.py` / `test_invent.py` /
 `test_worldgen.py`.  The hero can now throw (a stack volleys; the
 keymap commit of §3.8 landed with phase B: `t` is C's throw key, talk
-is `#talk`; phase C added the `3t` prefix) and can fire (phase D: the
-quiver, refilled by C's autoquiver when empty); up-down (E), breakage
+is `#talk`; phase C added the `3t` prefix), can fire (phase D: the
+quiver, refilled by C's autoquiver when empty) and can throw up or
+down at its own square (phase E); breakage
 (F), monsters that throw (G) and spit / gold / tether (H) are not in
-the tree yet, and no monster can throw anything at the hero.  Everything in E–H was
+the tree yet, and no monster can throw anything at the hero.  Everything in F–H was
 proposed, and the audit that gated it has been re-run against the code:
 its seven stale claims are corrected below (§2, §3.10, §4 phase 0, §6,
 §7), and phase B's landing corrected one more (item 5's "beyond it",
@@ -37,6 +41,7 @@ to-hit boundary pinned): 1573 green; after the round-4 review fixes
 landing path was silently skipping, §2.3): 1583 green.  After phase C
 (the volley): 1794 green, mypy clean over 128 files.  After phase D
 (`f` + launcher + quiver): 1803 green, mypy clean over 128 files.
+After phase E (up and down): 1811 green, mypy clean over 128 files.
 
 **Goal:** the two halves of one mechanic. **The hero** throws (`t`) and
 shoots a launcher (`f`): a stack splits, a volley leaves the pack, the
@@ -82,7 +87,7 @@ in `zap.c`, not in `dothrow.c`, and that is the reason
 | `throwit_return` | 1460-1466 | the `gt.thrownobj` cleanup at every `throwit` exit | folded into `throw.throwit`'s return (§3.4) |
 | `return_throw_to_inv` | 1910-1965 | a throw-and-return missile arriving in the pack (re-wield, re-quiver) | `throw.return_throw_to_inv` |
 | `sho_obj_return_to_u` | 1442-1458 | the display-only return flight | no-op (`ui` has no animation) |
-| `toss_up` | 1255-1426 | `dz < 0`: the ceiling, the egg / potion / boomerang specials, `monster_yields` | `throw.toss_up` |
+| `toss_up` | 1255-1426 | `dz < 0`: the ceiling, the egg / potion / boomerang specials (`monster_yields` is NOT in this span — it belongs to the boomerang path's `boomhit`, phase H) | `throw.toss_up` |
 | `hitfloor` | 605-647 | `dz > 0`: throw at your own feet (altar / sink / `hero_breaks` / `dropz`) | `throw.hitfloor` |
 | `breakobj` | 2537-2632 | **the break**: first the *crackable* armour (`is_crackable` → `erode_obj(…, ERODE_CRACK)`, i.e. the already-ported `worn.erode_obj`), then mirrors (Luck −2), all potions (oil explodes, otherwise `potionbreathe`), eggs (Luck, pyrolysk explodes), boulders / statues (shop only); everything else is `delobj` | `throw.breakobj` (+ a `BREAK_EFFECTS` registry) |
 | `breaktest` | 2639-2667 | will it break at all: glass material, potions, egg, cream pie, melon, both venoms, camera | `throw.breaktest` |
@@ -716,21 +721,47 @@ conserved (a `sum(quan)` invariant test over the pack + the floor).
 source of the item and the launcher bonus), and the quiver has one
 writer (`wield.setuqwep`; the throw path's slot clears go through it).
 
-### Phase E — up and down (~1 session)
+### Phase E — up and down (~1 session) — ✅ landed
 
-1. `toss_up` (`dz < 0`): the ceiling line, the boomerang / egg /
-   potion-on-the-ceiling specials reduced to the ones whose machinery
-   exists (an egg that hits the ceiling breaks), `monster_yields`.
-2. `hitfloor` (`dz > 0`): `IS_SOFT` / altar / the `surface()` line /
-   `hero_breaks` / `dropz`.
-3. Range-1 and range-0 interactions (`u.dz` non-zero skips `bhit`).
-4. Tests: throw a potion up → it breaks, `breakmsg`, no item left;
-   throw a dagger down → it is on the hero's own square ("You hit the
-   floor."); a lit potion of oil thrown up is not a special case yet
-   (§5.6).
+1. ✅ `toss_up` (`dz < 0`): the ceiling line (C's "%s %s the %s, then
+   falls back on top of your %s."), the hitsroof argument's `rn2(5)`
+   draw SPENT at C's call site (1591), the potion arm (`potionhit`,
+   §5.6 — NAMED skip: the potion lands intact) and the breaktest arm
+   (`breakobj` / `breakmsg`, phase F — NAMED skip: the object lands
+   intact), the `harmless_missile` arm ("It doesn't hurt.") and the
+   damage arm (`dmgval` / the weight-based fallback, the
+   `hard_helmet` cap and its "Fortunately" line, `hitfloor` then
+   `losehp` in C's order 1420/1423).  The plan's own item-1 parenthetical
+   ("an egg that hits the ceiling breaks") needs phase F's
+   `breakobj` and is a documented divergence until then; the plan's
+   `monster_yields` mention was wrong — it is not in this span (it
+   belongs to `boomhit`, phase H; §1.1 corrected).
+2. ✅ `hitfloor` (`dz > 0`): `IS_SOFT` (AIR / CLOUD / IS_POOL →
+   `dropy`, no line) / altar (`doaltarobj`, named) / the `surface()`
+   line with the seen-trap adjust (TRAPDOOR / pit; C's HOLE arm named
+   — the port's `TrapType` has no HOLE member) / `hero_breaks`
+   (phase F, named) / `dropz` (`core.drop.dropz` is C's chain).
+   `ceiling()` and `surface()` ported from dungeon.c 1724-1799,
+   reduced to the port's terrain set; `harmless_missile` and
+   `breaktest` ported whole (pure); `worn.hard_helmet` / `is_metallic`
+   (do_wear.c 566-573).
+3. ✅ Range-1 / range-0: `u.dz != 0` skips `bhit` entirely (the
+   dispatch is before the walk, C's own structure).
+4. ✅ Tests (`tests/test_throw.py`'s phase E section, 8 cases): the
+   hitsroof boundary (the 0 vs 1..4 die), the potion / egg intact
+   landing (the E/F tripwire), the harmless arm, the damage arm in
+   C's order, the weight fallback (no draw), the hard helmet (capped
+   + the soft hat's other verdict), the `hitfloor` surface arms
+   (pool / ice / trapdoor seen vs unseen), and the pure table reads
+   (`ceiling` / `surface` / `harmless_missile` / `breaktest`).  The
+   phase B test `test_the_dz_landings_are_the_throwers_own_square`
+   was RE-GROUNDED with the wave (its empty `SeqRng` pinned the port's
+   draw-free up-line; C spends the hitsroof draw and the damage die).
+   A lit potion of oil thrown up is still not a special case (§5.6).
 
-**Exit:** all three `dz` branches are exercised, and `u.dz == 0` is
-byte-identical to phase B.
+**Exit:** ✅ all three `dz` branches are exercised, and `u.dz == 0` is
+byte-identical to phase B (the phase B/C/D tests are unchanged apart
+from the one re-grounded landing test).
 
 ### Phase F — breakage and the object-hit half (~1.5 sessions)
 

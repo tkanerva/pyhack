@@ -32,6 +32,14 @@ miss line's volley ordinal ("the 2nd arrow"), the projected-hp abort
 with C's `endmultishot` line, and the crossbow-strength rule's extra
 draw.
 
+Phase E is up and down: the `dz` dispatch's hitsroof draw (C's
+`rn2(5)`, spent at C's call site), `toss_up`'s ceiling line and its
+potion / breaktest / harmless / damage arms (the first two are named
+skips until phase F's `breakobj` -- a potion or an egg thrown up lands
+INTACT where C would consume or splatter it), `hitfloor`'s IS_SOFT /
+altar / `surface()` arms and its seen-trap adjust, and the
+`hard_helmet` cap on the falling-object damage.
+
 Two of the strings this file pins are the PORT's, not C's -- do not
 "fix" either of them here alone, the repo renders both this way:
 
@@ -64,6 +72,7 @@ from core.objects import (
     ObjType,
     Skill,
     W_ARM,
+    W_ARMH,
     W_ARMC,
     W_QUIVER,
     W_WEP,
@@ -80,7 +89,20 @@ from core.throw import (
     omon_adj,
     throw_ok,
 )
-from core.types import DamageType, Item, ObjectType
+from core.throw import (
+    breaktest,
+    ceiling,
+    harmless_missile,
+    surface,
+)
+from core.types import (
+    DamageType,
+    Item,
+    ObjectType,
+    TerrainType,
+    Tile,
+    TrapType,
+)
 from core.weapon import P_BASIC, P_EXPERT, P_SKILLED, Skills, dmgval, throwing_weapon
 from core.worn import which_armor
 from conftest import (
@@ -90,6 +112,7 @@ from conftest import (
     make_hero,
     make_map,
     make_monster,
+    make_trap,
     make_world,
 )
 
@@ -101,6 +124,12 @@ _COARSE = {
     int(ObjClass.ROCK): ObjectType.BOULDER,
     int(ObjClass.ARMOR): ObjectType.ARMOR,
     int(ObjClass.BALL): ObjectType.BOULDER,
+    # phase E's items reach past the weapon / armor classes (the
+    # harmless list is food and tools, the potion arm is potions)
+    int(ObjClass.FOOD): ObjectType.FOOD,
+    int(ObjClass.TOOL): ObjectType.TOOL,
+    int(ObjClass.POTION): ObjectType.POTION,
+    int(ObjClass.SCROLL): ObjectType.SCROLL,
 }
 
 
@@ -655,20 +684,27 @@ def test_the_by_hand_arrow_halves_the_range_and_says_so():
 
 
 def test_the_dz_landings_are_the_throwers_own_square():
-    """The phase B minimal dz landings (the module docstring): the
-    missile lands on the thrower's own square, carrying C's line for
-    each direction.  Both are the port's stand-ins and they are not
-    equally faithful:
+    """The `dz` landings land on the thrower's own square.  This test
+    was RE-GROUNDED with phase E (PLAN-THROW.md's fidelity rule):
 
-    - down IS C: `hitfloor(obj, TRUE)` (dothrow.c 1598) prints
+    - down was always C: `hitfloor(obj, TRUE)` (dothrow.c 1598) prints
       "%s %s the %s." -> "The dagger hits the floor." on a ROOM square
-      (606-647) and draws nothing for an object that fails `breaktest`;
-    - up is C's TEXT without C's roll.  `toss_up` prints "%s %s the %s,
-      then falls back on top of your %s." (1284-1285) and reaches
-      "hits" only when `rn2(5) && !Underwater` came out true (1591); it
-      then does `dmgval` damage to the hero and `hitfloor`s the object.
-      The port skips that draw and the self-damage, which is why the
-      empty SeqRng below is a PORT fact and not a C one."""
+      (605-647), draw-free for an object that fails `breaktest`;
+    - up is C's TEXT *with* C's rolls since phase E: the dispatch
+      (1581-1601) spends `rn2(5)` for the hitsroof argument of
+      `toss_up` (1591), and the object then takes its own arm.  A rock
+      fails `breaktest` (MINERAL, gem class) and `harmless_missile`
+      (not on the list, not a scroll, not CLOTH), so it reads the
+      DAMAGE arm -- and `dmgval` is NOT 0 for it: the table's small
+      damage die is 3 (objects.h's ROCK row), so C spends `rnd(3)`
+      too (the weight-based fallback at 1356-1373 only fires when
+      dmgval answers 0, i.e. for a true non-weapon).  The two presets
+      below are C's two draws: 0 = the 0-based `randint(0, 4)`
+      "almost hits" (C's `rn2(5)` is false ONLY on 0 -- 1..4 are the
+      4/5 "hits"), 3 = the damage die.  The phase B docstring's "the
+      port skips that draw and the self-damage" was the PORT's old
+      minimal model; the empty SeqRng this test used to pin could not
+      see either."""
     w = make_world()
     hero = w.hero
     dagger = equip(w, hero, _item(ObjType.DAGGER))
@@ -676,10 +712,15 @@ def test_the_dz_landings_are_the_throwers_own_square():
     assert "The dagger hits the floor." in _texts(down)
     assert dagger.pos == (6, 4) and dagger.carrier is None
     rock = equip(w, hero, _item(ObjType.ROCK))
-    up = dothrow(w, "player", rock.id, 0, 0, -1, SeqRng())
-    assert "The rock hits the ceiling, then falls back on top of your head." in _texts(
-        up
-    )
+    # the hitsroof draw (rn2(5)): 0 = "almost hits" (C's `rn2(5) &&
+    # !Underwater` is false only on 0); the damage die (rnd(3)): 3
+    up = dothrow(w, "player", rock.id, 0, 0, -1, SeqRng(0, 3))
+    texts = _texts(up)
+    assert (
+        "The rock almost hits the ceiling, then falls back on top of " "your head."
+    ) in texts
+    dmg = [e for e in up if isinstance(e, DamageEvent)]
+    assert len(dmg) == 1 and dmg[0].amount == 3
     assert rock.pos == (6, 4) and rock.carrier is None
     assert_item_locations(w)
 
@@ -1300,3 +1341,227 @@ def test_fire_is_one_command_one_turn_over_the_choke_point():
     # goblin since; hp is the evidence, not the position)
     assert w.actors["goblin_0"].hp < w.actors["goblin_0"].max_hp
     assert_item_locations(w)
+
+
+# ------------------------------------------------------------
+# Phase E -- up and down (C: toss_up / hitfloor / harmless_missile /
+# breaktest / ceiling / surface, dothrow.c 1255-1426 / 605-647 /
+# 1219-1248 / 2639-2667, dungeon.c 1724-1799)
+# ------------------------------------------------------------
+
+
+def test_the_hitsroof_draw_is_c_rn2_5():
+    """C 1591: ``toss_up(obj, rn2(5) && !Underwater)`` -- the draw is
+    SPENT at the dispatch (the up-throw is no longer draw-free), and
+    it is C's: `rn2(5)` is 0 one time in five, so "almost hits" fires
+    ONLY on the 0 (1..4 are the 4/5 "hits").  Both boundaries are
+    pinned here, the die and the line together."""
+    w = make_world()
+    rock = equip(w, w.hero, _item(ObjType.ROCK))
+    miss = dothrow(w, "player", rock.id, 0, 0, -1, SeqRng(0, 3))
+    assert (
+        "The rock almost hits the ceiling, then falls back on top of " "your head."
+    ) in _texts(miss)
+    w = make_world()
+    rock = equip(w, w.hero, _item(ObjType.ROCK))
+    hit = dothrow(w, "player", rock.id, 0, 0, -1, SeqRng(1, 3))
+    assert (
+        "The rock hits the ceiling, then falls back on top of your " "head."
+    ) in _texts(hit)
+
+
+def test_the_potion_and_the_egg_land_intact_until_phase_f():
+    """The E/F interplay, pinned as the PORT's documented divergence:
+    C's toss_up potion arm (1289-1290, `potionhit`) consumes the
+    potion and its breaktest arm (1291-1336, `breakmsg` / `breakobj`)
+    splatters the egg -- both are NAMED skips until phase F's
+    breakage, so the object lands INTACT on the hero's square with no
+    second hitfloor line (verbosely False, C 1274/1335/1339).  The
+    plan's own §4 E1 ("an egg that hits the ceiling breaks") cannot be
+    honest yet; this test is the tripwire that notices when phase F
+    lands and the landing stops being intact."""
+    w = make_world()
+    potion = equip(w, w.hero, _item(ObjType.POT_HEALING))
+    ev = dothrow(w, "player", potion.id, 0, 0, -1, SeqRng(1))
+    # C's Doname2 reads the table row's name ("healing"); the
+    # "potion of" article is PLAN-INVENT phase C's naming work
+    assert (
+        "The healing hits the ceiling, then falls back on top of your " "head."
+    ) in _texts(ev)
+    assert potion.pos == (6, 4) and potion.carrier is None
+    assert not any(isinstance(e, DamageEvent) for e in ev)
+    # the egg: same arms, same landing
+    w = make_world()
+    egg = equip(w, w.hero, _item(ObjType.EGG))
+    ev = dothrow(w, "player", egg.id, 0, 0, -1, SeqRng(1))
+    assert egg.pos == (6, 4) and egg.carrier is None
+    assert_item_locations(w)
+
+
+def test_the_harmless_missile_says_it_doesnt_hurt():
+    """C 1337-1340: the harmless arm -- "It doesn't hurt." and the
+    object lands (hitfloor with verbosely False, so no second line and
+    NO damage).  A pancake is on C's list (1231); the whole up-throw
+    costs one draw (the hitsroof), the empty tail is the tripwire."""
+    w = make_world()
+    pancake = equip(w, w.hero, _item(ObjType.PANCAKE))
+    ev = dothrow(w, "player", pancake.id, 0, 0, -1, SeqRng(1))
+    texts = _texts(ev)
+    assert "It doesn't hurt." in texts
+    assert not any(isinstance(e, DamageEvent) for e in ev)
+    assert pancake.pos == (6, 4) and pancake.carrier is None
+    assert_item_locations(w)
+
+
+def test_the_falling_dagger_costs_hit_points_in_c_order():
+    """The damage arm (C 1341-1424): the dagger's dmgval against the
+    hero's PerMonst row (the table's wsdam 4, `rnd(4)` -- the preset
+    3 is the die), then C's own ORDER at the tail: `hitfloor(obj,
+    TRUE)` (1420) BEFORE `losehp` (1423) -- the "hits the floor" line
+    precedes the damage, and the hero's hp is what the DamageEvent
+    said.  The producer emits; the choke point applies (the pattern
+    every hit rides)."""
+    w = make_world()
+    dagger = equip(w, w.hero, _item(ObjType.DAGGER))
+    ev = dothrow(w, "player", dagger.id, 0, 0, -1, SeqRng(1, 3))
+    texts = _texts(ev)
+    assert texts == [
+        "You throw the dagger.",
+        "The dagger hits the ceiling, then falls back on top of your " "head.",
+        "The dagger hits the floor.",
+    ]
+    dmg = [e for e in ev if isinstance(e, DamageEvent)]
+    assert len(dmg) == 1
+    assert dmg[0] == DamageEvent(
+        target="player",
+        amount=3,
+        damage_type=DamageType.MELEE,
+        source="falling object",
+    )
+    assert dagger.pos == (6, 4) and dagger.carrier is None
+    assert_item_locations(w)
+
+
+def test_the_weight_fallback_carries_a_non_weapon():
+    """C 1356-1373: when dmgval answers 0 (probably not a weapon), the
+    damage is weight-based -- ``(owt + 99) / 100``, ``dmg <= 1 ? 1 :
+    rnd(dmg)``, cap 6.  A leather cloak (owt 15): (15 + 99) // 100 =
+    1, so dmg is 1 with NO rnd draw (the clamp answers first) -- the
+    up-throw costs only the hitsroof draw.  (The cloak is LEATHER,
+    not CLOTH, so harmless_missile is False and it reaches this arm.)"""
+    w = make_world()
+    cloak = equip(w, w.hero, _item(ObjType.LEATHER_CLOAK))
+    ev = dothrow(w, "player", cloak.id, 0, 0, -1, SeqRng(1))
+    dmg = [e for e in ev if isinstance(e, DamageEvent)]
+    assert len(dmg) == 1 and dmg[0].amount == 1
+    assert cloak.pos == (6, 4) and cloak.carrier is None
+
+
+def test_the_hard_helmet_caps_the_falling_damage():
+    """C 1344/1374-1391: `hard_helmet(uarmh)` (a metallic or
+    crackable helm -- do_wear.c 566-573) caps the damage at 1 and the
+    verdict line is C's "Fortunately, you are wearing a hard helmet."
+    The dented pot is IRON (is_metallic), so it IS a hard helm; the
+    die presets 4 (> 1) so the cap is what answers.  A fedora (CLOTH,
+    neither metallic nor crackable) is NOT hard: the same die reads
+    C's other verdict line ("Your fedora does not protect you.") and
+    the damage stays uncapped."""
+    w = make_world()
+    pot = equip(w, w.hero, _item(ObjType.DENTED_POT))
+    pot.owornmask |= W_ARMH
+    dagger = equip(w, w.hero, _item(ObjType.DAGGER))
+    ev = dothrow(w, "player", dagger.id, 0, 0, -1, SeqRng(1, 4))
+    texts = _texts(ev)
+    assert "Fortunately, you are wearing a hard helmet." in texts
+    dmg = [e for e in ev if isinstance(e, DamageEvent)]
+    assert len(dmg) == 1 and dmg[0].amount == 1  # capped, not 4
+    # the soft hat: no cap, the other verdict line
+    w = make_world()
+    fedora = equip(w, w.hero, _item(ObjType.FEDORA))
+    fedora.owornmask |= W_ARMH
+    dagger = equip(w, w.hero, _item(ObjType.DAGGER))
+    ev = dothrow(w, "player", dagger.id, 0, 0, -1, SeqRng(1, 4))
+    assert "Your fedora does not protect you." in _texts(ev)
+    dmg = [e for e in ev if isinstance(e, DamageEvent)]
+    assert len(dmg) == 1 and dmg[0].amount == 4
+    assert_item_locations(w)
+
+
+def test_hitfloor_reads_the_surface_and_the_soft_arms():
+    """C 605-647: `hitfloor`'s arms.  On a POOL square (IS_SOFT, 610)
+    the object lands SILENTLY (dropy, no line at all); on ICE the
+    verbose line reads `surface()` -- "The dagger hits the ice."
+    (dungeon.c 1777); on a ROOM square it is C's "hits the floor"
+    (the IS_ROOM arm, 1795); and a SEEN trapdoor under the hero's feet
+    rewrites the surface to "trap door" (623-638) -- an UNSEEN one
+    does not (C's `t->tseen` gate)."""
+
+    def _world_at(typ, trap_seen=False):
+        w = make_world()
+        w.map.tiles[4][6] = Tile(typ=typ)
+        if trap_seen:
+            w.traps["trap_0"] = make_trap(TrapType.TRAPDOOR)
+            w.traps["trap_0"].seen = True
+        return w
+
+    w = _world_at(TerrainType.POOL)
+    dagger = equip(w, w.hero, _item(ObjType.DAGGER))
+    ev = dothrow(w, "player", dagger.id, 0, 0, 1, SeqRng())
+    assert "hits" not in " ".join(_texts(ev)).replace("You throw", "")
+    assert dagger.pos == (6, 4) and dagger.carrier is None
+    # the ice: the surface() line
+    w = _world_at(TerrainType.ICE)
+    dagger = equip(w, w.hero, _item(ObjType.DAGGER))
+    ev = dothrow(w, "player", dagger.id, 0, 0, 1, SeqRng())
+    assert "The dagger hits the ice." in _texts(ev)
+    # the seen trapdoor rewrites the surface
+    w = _world_at(TerrainType.ROOM, trap_seen=True)
+    dagger = equip(w, w.hero, _item(ObjType.DAGGER))
+    ev = dothrow(w, "player", dagger.id, 0, 0, 1, SeqRng())
+    assert "The dagger hits the trap door." in _texts(ev)
+    # the unseen trapdoor does not (C's tseen gate)
+    w = _world_at(TerrainType.ROOM, trap_seen=False)
+    dagger = equip(w, w.hero, _item(ObjType.DAGGER))
+    ev = dothrow(w, "player", dagger.id, 0, 0, 1, SeqRng())
+    assert "The dagger hits the floor." in _texts(ev)
+    assert_item_locations(w)
+
+
+def test_the_terrain_helpers_answer_c_arms():
+    """`ceiling` (dungeon.c 1724-1758) and `surface` (1760-1799),
+    `harmless_missile` (dothrow.c 1219-1248) and `breaktest` (2639-
+    2667) as pure table reads -- the arms the port's terrain set has,
+    one assertion per arm."""
+    assert ceiling(TerrainType.ROOM) == "ceiling"
+    assert ceiling(TerrainType.AIR) == "sky"
+    assert ceiling(TerrainType.CORR) == "rock cavern"
+    assert surface(TerrainType.ROOM) == "floor"
+    assert surface(TerrainType.CORR) == "ground"
+    assert surface(TerrainType.POOL) == "water"
+    assert surface(TerrainType.ICE) == "ice"
+    assert surface(TerrainType.LAVAPOOL) == "lava"
+    assert surface(TerrainType.ALTAR) == "altar"
+    assert surface(TerrainType.STAIRS) == "stairs"
+    assert surface(TerrainType.DOOR) == "doorway"
+    # harmless_missile: the list, the spe rule, the containers, the
+    # class and the material arms
+    assert harmless_missile(_item(ObjType.PANCAKE))
+    assert harmless_missile(_item(ObjType.KELP_FROND))
+    assert harmless_missile(_item(ObjType.SCR_TELEPORTATION))  # the class
+    assert harmless_missile(_item(ObjType.TOWEL))  # CLOTH material
+    assert not harmless_missile(_item(ObjType.DAGGER))
+    hose = _item(ObjType.RUBBER_HOSE)
+    assert harmless_missile(hose)  # spe 0 < 1
+    hose.spe = 1
+    assert not harmless_missile(hose)
+    sack = _item(ObjType.SACK)
+    assert harmless_missile(sack)  # empty
+    sack.contents = ["something"]
+    assert not harmless_missile(sack)
+    # breaktest: the glass material, every potion, the otyp switch
+    assert breaktest(_item(ObjType.POT_HEALING))
+    assert breaktest(_item(ObjType.EGG))
+    assert breaktest(_item(ObjType.CREAM_PIE))
+    assert breaktest(_item(ObjType.HELM_OF_BRILLIANCE))  # GLASS armor
+    assert not breaktest(_item(ObjType.DAGGER))
+    assert not breaktest(_item(ObjType.ROCK))  # gem class, mineral
