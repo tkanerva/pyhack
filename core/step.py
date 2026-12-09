@@ -18,6 +18,7 @@ from .commands import (
     Command,
     DropCommand,
     EatCommand,
+    FireCommand,
     KickCommand,
     ListCommand,
     MoveCommand,
@@ -58,7 +59,7 @@ from .rings import tick_rings
 from .scrolls import read_scroll
 from .shk import block_door, do_pay, paybill, shk_target, talk, track_shop
 from .stairs import go_stairs
-from .throw import dothrow
+from .throw import dofire, dothrow
 from .uhitm import uhitm
 from .rules import apply_damage, melee_attack, process_events, tick_actor
 from .spells import cast_spell
@@ -218,6 +219,25 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             events += process_events(
                 world,
                 dothrow(
+                    world,
+                    "player",
+                    cmd.item_id,
+                    cmd.dx,
+                    cmd.dy,
+                    cmd.dz,
+                    rng,
+                    cmd.shotlimit,
+                ),
+                rng,
+            )
+        elif isinstance(cmd, FireCommand):
+            # C: 'f' -> dofire (src/dothrow.c 468-586; PLAN-THROW.md
+            # phase D) -- the quiver, the autoquiver refill, then the
+            # same throw_obj the `t` path runs; the producer emits its
+            # DamageEvents, the choke point applies them
+            events += process_events(
+                world,
+                dofire(
                     world,
                     "player",
                     cmd.item_id,

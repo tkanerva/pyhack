@@ -53,7 +53,10 @@ python -m ui.web          # the same game in a browser, drawn with
 
 Arrow keys to move (WASD is retired: `w` wields, `d` drops), bump a
 monster to attack it, `g` to pick up, `t<letter>` throw (a lone `t`
-asks which item first), `w<letter>` wield a weapon (lone
+asks which item first), `f` fire the quiver (an empty quiver is
+refilled by C's own `autoquiver`; `f<letter>` readies that item
+first, and a `3f` prefix limits the volley like `3t`), `w<letter>`
+wield a weapon (lone
 `w` unwields), `W<letter>` wear armour, `T<letter>` take off, `A` take
 off EVERYTHING in one turn, `#talk` talk to the shopkeeper,
 `#kick` kick (it asks the direction), `a<letter>` apply a tool (C: 'a'

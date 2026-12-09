@@ -5,6 +5,56 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 17: the quiver -- PLAN-THROW.md phase D (`f`)
+
+**Why:** phase B/C gave the hero `t` (throw from the pack); C's other
+half is `f` (dofire, src/dothrow.c 468-586) -- fire the QUIVER, which
+C refills itself with `autoquiver` (380-442) when it is empty.  The
+quiver state (`W_QUIVER` / `setuqwep` / `doquiver_core`) landed with
+the drop / wield wave; this wave gave it behaviour, C-faithful.
+
+1. **`core/throw.py`**: `find_launcher` (446-465 -- C's `bknown`
+   arms reduce to the curse field: the first non-cursed match wins);
+   `autoquiver` (380-442 -- C's four candidates `oammo` / `omissile` /
+   `altammo` / `omisc`, its pick order 432-439, the occupied quiver's
+   early return 385-386; the `dknown` / artifact / `uslinging` rock
+   ladder / `AKLYS` arms are named skips with their C spans);
+   `dofire` (468-586 -- `ok_to_throw` -> the quiver -> the autoquiver
+   refill with C's "You ready:" feedback, the prinv's clear-and-restore
+   of the `W_QUIVER` bit around the name (534-536) reproduced through
+   `setuqwep` -> C's refusal line 538 -> `throw_obj` 582).  C's
+   fireassist arms (557-580) are out with the command queue and the
+   polearm (§3.14: quivered ammo without its wielded launcher takes
+   `throw_obj`'s own by-hand path); C's throw-and-return opening
+   (506-509) is phase H's.  The quiver slot is NOT pre-cleared before
+   the throw -- C's volley loop clears it through the whole-object arm
+   (275-279), in C's own order.
+2. **`FireCommand(item_id, dx, dy, dz, shotlimit)`** + the console's
+   three spellings: a bare `f` asks the throw's getdir (the shared
+   `f` question in `ui/prompts.py` -- the THROW want, no getobj);
+   `f<letter>` carries the letter through the command (C's
+   doquiver_core fallback 543-555: the core readies it through
+   `doquiver_core` and throws in one command; a stale id is C's
+   refusal); the `3f` count prefix rides in like `3t` (C's dofire
+   reads `gc.command_count` in its `ok_to_throw`, 498).  `step` runs
+   `dofire` through `process_events` (the dothrow / uhitm producer
+   pattern).
+3. **Tests:** `tests/test_throw.py`'s phase D section (9 cases -- the
+   quiver volley with the count line and the whole-stack slot clear,
+   the autoquiver refill-and-fire, the autoquiver scan / pick (the
+   occupied quiver untouched, oammo over the rest, altammo over omisc,
+   the rock arm, the empty pack), the by-hand fire through `f`, the
+   nothing-to-fire refusal, the `f<letter>` fallback + the stale id,
+   the emptied quiver's `W_QUIVER` bit, `find_launcher`, and the
+   one-command / one-turn choke-point exit with the to-hit boundary
+   pinned at its die (the ammo arm's arithmetic, C 2217-2238)); the
+   keymap table's `f` / `3f` / `f<letter>` / ESC rows.  The `_skilled`
+   test helper now keeps the rest of the ladder at P_BASIC (the C
+   fresh-hero state) instead of the port `Skills()` default
+   P_ISRESTRICTED, which scored -4 and silently moved every to-hit.
+   **1794 -> 1803 tests green**, mypy clean over 128 files, flake8 /
+   black clean.
+
 ## Wave 16: the volley -- PLAN-THROW.md phase C
 
 **Why:** phase B's `t` throws ONE object; C's `throw_obj` volleys --

@@ -1,4 +1,4 @@
-"""The hero's throw: src/dothrow.c (PLAN-THROW.md phases B and C).
+"""The hero's throw: src/dothrow.c (PLAN-THROW.md phases B, C and D).
 
 The `t` command: the item leaves the pack (a stack splits, one object
 flies), the projectile walks the line (core.bhit, the shared walker of
@@ -53,7 +53,21 @@ their phase in PLAN-THROW.md §1.1):
 - ``throwit_return`` (1460-1466): folded into the returns (decision 4
   -- the value IS the exit);
 - ``endmultishot`` (589-601): the "you stop throwing" early-cancel
-  line, emitted by the volley loop's projected-hp abort.
+  line, emitted by the volley loop's projected-hp abort;
+- ``autoquiver`` (380-442): the `f` refill -- with an empty quiver,
+  ready the best ammo / missile / throwable the pack holds (C's four
+  candidates and its pick order; the dknown / artifact / sling /
+  aklys arms are named skips); phase D;
+- ``find_launcher`` (446-465): a launcher for ammo in the pack,
+  avoiding cursed items (C's bknown arms reduce to the curse field);
+  phase D.  Ported for the plan's record; C's only caller is
+  dofire's fireassist re-queue (571), which the command queue would
+  consume -- §3.14's "reports, does not re-queue";
+- ``dofire`` (468-586): the `f` command -- the quiver, the
+  autoquiver refill with its "You ready the X." feedback, the
+  doquiver_core fallback behind the console's ``f<letter>``, and
+  then throw_obj (582); the fireassist arms are out with the command
+  queue (§3.14); phase D.
 
 The two mutation channels (PLAN-THROW.md decision 5), exactly as
 drop / pickup / uhitm use them: item movement (splitobj / freeinv /
@@ -195,6 +209,223 @@ class _RngLike:
 
     def d(self, n: int, x: int) -> int:
         return sum(self._r.randint(1, x) for _ in range(n))
+
+
+# ------------------------------------------------------------
+# The fire command (C: autoquiver / find_launcher / dofire,
+# dothrow.c 380-586; phase D)
+# ------------------------------------------------------------
+
+
+def find_launcher(mon: Monster, ammo: Optional[Item]) -> Optional[Item]:
+    """C: find_launcher (dothrow.c 446-465): a launcher for ``ammo``
+    in the pack, avoiding known cursed items; None when there is no
+    match.
+
+    C's ``bknown`` (belief) arms collapse to the port's one curse
+    field: C skips an item known to be cursed and prefers a known-
+    blessed match over an unknown one; the port skips a ``cursed``
+    item outright and has no blessed bookkeeping, so the first
+    non-cursed match wins (C's ``oX`` fallback).  ``ammo`` None is
+    C's NULL guard.
+    """
+    if ammo is None:
+        return None
+    for otmp in mon.inventory:
+        if otmp.cursed:
+            continue
+        if weapon.ammo_and_launcher(ammo, otmp):
+            return otmp
+    return None
+
+
+def autoquiver(world: World, mon: Monster) -> None:
+    """C: autoquiver (dothrow.c 380-442): the `f` refill -- with an
+    empty quiver, ready the best throwable the pack holds.  An
+    occupied quiver returns untouched (C 385-386), and a pack with
+    nothing appropriate leaves it empty too (the caller's refusal).
+
+    The scan keeps C's four candidates -- ``oammo`` (ammo matched with
+    the wielded launcher), ``omissile`` (a hand missile), ``altammo``
+    (ammo matched with the ALTERNATE weapon) and ``omisc`` (a
+    mismatched ammo / throwable) -- and the pick order is C's too
+    (432-439: oammo > omissile > altammo > omisc).
+
+    The named skips inside the scan, each with its C span:
+
+    - the ``!otmp->dknown`` gate (390): C skips unseen objects --
+      the port's ``Item.dknown`` exists but hand-built items carry
+      it False, and the discovery system owns it (PLAN-INVENT), so
+      the scan reads everything carried;
+    - the ``!otmp->oartifact`` gate (390): no artifacts;
+    - the rock / flint / glass-gem ``uslinging()`` arms (392-404):
+      the port has no sling, so the rock ladder reduces to ``omisc``
+      (C's own else-of-slinging), and the known-name gates ride with
+      the dknown skip above;
+    - the ``AKLYS`` continue (424-425): a throw-and-return weapon is
+      not an autoquiver candidate until phase H's tether; C's own
+      comment says the boomerang arm above already took it.
+    """
+    if which_armor(world, mon, W_QUIVER) is not None:
+        return  # C: `if (uquiver) return;`
+    wep = which_armor(world, mon, W_WEP)
+    swap = which_armor(world, mon, W_SWAPWEP)
+    oammo: Optional[Item] = None
+    omissile: Optional[Item] = None
+    altammo: Optional[Item] = None
+    omisc: Optional[Item] = None
+    for otmp in mon.inventory:
+        if otmp.owornmask:
+            continue  # C: skip worn / artifact / unseen (named above)
+        if otmp.otyp == int(O.ROCK):
+            # C's rock / flint / glass-gem ladder, the sling arms out:
+            # a rock is C's omisc (the else of `uslinging()`)
+            if not omisc:
+                omisc = otmp
+        elif otmp.oclass == int(ObjClass.GEM):
+            # C: skip non-rock gems -- ammo, but the player selects
+            # them explicitly
+            continue
+        elif weapon.is_ammo(otmp):
+            if weapon.ammo_and_launcher(otmp, wep):
+                oammo = otmp
+            elif weapon.ammo_and_launcher(otmp, swap):
+                altammo = otmp
+            else:
+                # C: mismatched ammo (no better than an ordinary weapon)
+                if not omisc:
+                    omisc = otmp
+        elif weapon.is_missile(otmp):
+            omissile = otmp
+        elif otmp.oclass == int(ObjClass.WEAPON) and weapon.throwing_weapon(otmp):
+            # C: an ordinary throwable weapon; the P_DAGGER arm's
+            # `!omissile` guard is dead (the is_missile arm above
+            # already fills omissile for a dart), so it reduces to
+            # C's own arms
+            if otmp.otyp == int(O.AKLYS):
+                continue  # phase H: the throw-and-return weapon
+            elif not omisc:
+                omisc = otmp
+    # C's pick order (432-439)
+    choice = oammo or omissile or altammo or omisc
+    if choice is not None:
+        wield.setuqwep(world, mon, choice)
+
+
+def dofire(
+    world: World,
+    mon_id: str,
+    item_id: Optional[str],
+    dx: int,
+    dy: int,
+    dz: int,
+    rng,
+    shotlimit: int = 0,
+) -> List[Event]:
+    """C: dofire (dothrow.c 468-586): the `f` command -- fire the
+    quiver, not the pack.  The shape is C's:
+
+    - ``ok_to_throw`` first (498; the port's shotlimit / multi reset
+      is the command value, phase C's rule);
+    - ``obj = uquiver`` (501).  C's throw-and-return opening
+      (506-509, the wielded aklys / Mjollnir over ammo) is phase H's
+      and is named, not ported;
+    - no quiver: ``autoquiver`` fills it and the "You ready: X."
+      feedback line (529-540); C's ``flags.autoquiver`` off branch
+      (511-528 -- the polearm / bullwhip apply, the fireassist swap
+      re-queue) is out: the port has no option system, no polearm and
+      no command queue (PLAN-THROW.md §3.14 -- a fireassist that
+      cannot re-queue REPORTS, it does not do), so the empty-quiver
+      branch always runs the autoquiver;
+    - still nothing: the console's ``f<letter>`` spelling answers
+      C's doquiver_core fallback (543-555 -- the console resolves the
+      item, readying it through ``doquiver_core``, and the throw
+      follows in the same command); a bare ``f`` with nothing to
+      autoquiver gets C's refusal line (538) and no prompt, which is
+      C's own behaviour with ``flags.autoquiver`` on;
+    - ``throw_obj(obj, shotlimit)`` (582), with C's ECMD_OK/ECMD_TIME
+      split gone into the house rule (one command, one turn).  C's
+      fireassist arms (557-580: the auto-wield / auto-swap re-queue
+      for quivered ammo, the ``use_pole`` of a wielded polearm) are
+      out with the command queue and the polearm (PLAN-THROW.md
+      §3.14 -- the port reports, it does not re-queue): quivered ammo
+      whose launcher is not wielded takes ``throw_obj``'s own by-hand
+      path (the halved range and the "by hand" line, C 1637-1650).
+      The quiver slot is NOT pre-cleared here: C's ``throw_obj``
+      clears it through the volley loop's whole-object arm (275-279)
+      once the last missile splits off, in C's own order.
+
+    ``item_id`` is the console's ``f<letter>`` answer: C's quiver
+    first (501), the getobj answer only as the doquiver_core fallback
+    -- so a letter that names the quivered item is simply C's
+    already-readied case.
+    """
+    mon = world.actors.get(mon_id)
+    if mon is None:
+        return []
+    refusal = ok_to_throw(mon)
+    if refusal is not None:
+        return [MessageEvent(refusal)]
+    obj = which_armor(world, mon, W_QUIVER)
+    if obj is None:
+        # C 529-540: the autoquiver fills the quiver
+        autoquiver(world, mon)
+        obj = which_armor(world, mon, W_QUIVER)
+        if obj is not None:
+            # C's prinv feedback (535), "less verbose": C clears the
+            # W_QUIVER bit around the name so doname's worn tail
+            # ("(wielded)" in the port) drops out (534-536), through
+            # the slot's single writer both ways -- no draw, no
+            # message, the bit is back before the throw
+            wield.setuqwep(world, mon, None)
+            name = invent.doname(mon, obj)
+            wield.setuqwep(world, mon, obj)
+            return [MessageEvent(f"You ready the {name}.")] + throw_obj(
+                world, mon, obj, shotlimit, dx, dy, dz, rng
+            )
+        # C 538: "You have nothing appropriate for your quiver." --
+        # C prints it and falls through to the doquiver_core prompt
+        # (543-555); the port's bare `f` stops at the refusal, and the
+        # `f<letter>` spelling IS the prompt's answer, asked below
+        if item_id is None:
+            return [MessageEvent("You have nothing appropriate for your quiver.")]
+        return _dofire_prompt(world, mon, item_id, dx, dy, dz, rng, shotlimit)
+    if item_id is not None:
+        # C's doquiver_core fallback never runs with a quiver filled
+        # (544's `if (!obj)`); the console's letter is then C's
+        # already-readied item -- the throw goes from the quiver
+        pass
+    return throw_obj(world, mon, obj, shotlimit, dx, dy, dz, rng)
+
+
+def _dofire_prompt(
+    world: World,
+    mon: Monster,
+    item_id: str,
+    dx: int,
+    dy: int,
+    dz: int,
+    rng,
+    shotlimit: int,
+) -> List[Event]:
+    """C 543-555, the dofire half of the console's ``f<letter>``:
+    ``doquiver_core("fire")`` -- the console already ran the getobj
+    half and carries the letter's item, so this is C's ready-the-
+    chosen-missile step (its own feedback line and slot moves ride
+    ``doquiver_core``), then the throw from the freshly readied
+    quiver.  A stale / missing id is C's getobj refusal; a failed
+    ready (C's ECMD_REFUSE) is C's 551 early return."""
+    from .wield import doquiver_core  # local import: wield owns the slot writers
+
+    item = world.items.get(item_id)
+    if item is None or item.carrier != mon.id:
+        return [MessageEvent("You don't have that.")]
+    events = doquiver_core(world, mon.id, item_id, rng)
+    quiver = which_armor(world, mon, W_QUIVER)
+    if quiver is None:
+        # C: res != ECMD_OK && res != ECMD_TIME -- the ready failed
+        return events
+    return events + throw_obj(world, mon, quiver, shotlimit, dx, dy, dz, rng)
 
 
 # ------------------------------------------------------------
@@ -884,8 +1115,11 @@ def omon_adj(
 
 
 __all__ = [
+    "autoquiver",
+    "dofire",
     "dothrow",
     "endmultishot",
+    "find_launcher",
     "ok_to_throw",
     "omon_adj",
     "throw_obj",

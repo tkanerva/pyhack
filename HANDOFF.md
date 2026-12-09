@@ -13,23 +13,27 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (verified against git, Dec 9, recovery round):**
-**Wave 16 / PLAN-THROW phase C is committed** — **7e36dbb** (10 files:
-`core/throw.py`, `core/commands.py`, `core/step.py`, `ui/console.py`,
-`main.py`, `tests/test_throw.py`, `tests/test_console.py`, CHANGES.md,
-PLAN-THROW.md, done/README.md).  This round found the previous round's
-claim wrong: phase C was **not** committed — the working tree held the
-full phase C change uncommitted (an interrupted session had written and
-verified the code but died before committing; `ADDITIONAL_INFO.md`'s
-tooling note dates from that death).  Recovery per the §4 pattern:
-re-verified everything against the tree as-is — pytest **1794 passed /
-0 failures**, mypy clean over **128 files**, black unchanged on all 7
-touched code files, flake8 clean on them — and committed.  The working
-tree is now clean except the two known untracked strays
-(`ADDITIONAL_INFO.md`, `ui/web/__main__.py`).  The next act of the next
-session is **§5 item 2: PLAN-THROW phase D**.
+**Current tree state (verified against git, Dec 9, the phase D round):**
+**Wave 17 / PLAN-THROW phase D landed and committed this round** — `f`
++ launcher + quiver: `core/throw.py` gained `find_launcher` (C 446-465),
+`autoquiver` (C 380-442, the four candidates and the pick order) and
+`dofire` (C 468-586, the fireassist arms out with the command queue —
+§3.14); `FireCommand(item_id, dx, dy, dz, shotlimit)` + the console's
+`f` / `f<letter>` / `3f` spellings + the shared `f` question in
+`ui/prompts.py` + the `step` wiring; 9 phase D tests + the keymap rows;
+the docs (CHANGES.md Wave 17, PLAN-THROW.md's status header and ticked
+phase D, done/README.md, README.md, main.py's help).  Verified before
+committing: pytest **1803 passed / 0 failures**, mypy clean over **128
+files**, black / flake8 clean on every touched file.  The working tree
+was clean at the start of the round (no interrupted work to recover;
+`ADDITIONAL_INFO.md` and `ui/web/__main__.py` remain the two known
+untracked strays).  The next act of the next session is **§5 item 2:
+PLAN-THROW phase E** (up and down).
 
-**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 16 /
+**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 17 /
+PLAN-THROW phase D (`f` + launcher + quiver: `autoquiver` / `find_launcher`
+/ `dofire`, the `FireCommand` + the `f` / `f<letter>` / `3f` spellings,
+1803 green); Wave 16 /
 PLAN-THROW phase C (the volley: C's dothrow.c 171-260 multishot block,
 `endmultishot` 589-601, the `shot`/`shots` pair threaded through
 `throwit`/`throwit_mon_hit`/`thitmonst`/`tmiss`, the miss ordinal —
@@ -45,29 +49,34 @@ dungeon); Wave 11 (`ui/prompts.py`, the shared question ladder); waves
 incl. `W_QUIVER`/`doquiver_core`, the round-3/4 review fixes, the
 test-fixing session, the test verification round 564d1ad / fafe462).
 
-**Not done:** PLAN-THROW phases D–H, the rest of Wave 6
+**Not done:** PLAN-THROW phases E–H, the rest of Wave 6
 (PLAN-INVENT C→E → PLAN-PICKUP), PLAN-BREATH, PLAN-KICK phase C
 (`findit()` / `mfind0()` / the autosearch intrinsic; `dosearch0(1)`'s
-`aflag` parameter exists, gated on `mfind0`).  Phase D is writable today
-— its prerequisites (`W_QUIVER` / `setuqwep` / `doquiver_core`) are in
-the tree.
+`aflag` parameter exists, gated on `mfind0`).  Phase E is writable
+today — it builds on phase B's minimal `dz` landings (`_throwit_dz`)
+and phase F's breakage will replace the potion-shatter special.
 
-## 3. Files to read first (for PLAN-THROW phase D)
-1. `PLAN-THROW.md` §4 phase D — `find_launcher`, `autoquiver`,
-   `dofire` (without the command queue, §3.14), `FireCommand` +
-   `f<letter|none>`, the `ammo_and_launcher` to-hit bonus, the by-hand
-   line.  Also §5.14 (`check_capacity`, waits on encumbrance /
-   PLAN-INVENT D).
-2. `core/throw.py` — phase C's `_multishot` already reads
-   `ammo_and_launcher`; the fire path reuses the volley loop and the
-   landing chain.
-3. `core/drop.py`'s `D` batch loop — the snapshot pattern (item id +
-   count pairs; a split/merge inside the loop cannot invalidate later
-   entries).
-4. `core/weapon.py` — `Skills` / `P_SKILL` / `weapon_type` /
-   `uwep_skill_type` are the inputs the quiver path also needs.
-5. `tests/test_stacking.py` + `tests/test_throw.py` — the split/merge
-   landing exits and the `sum(quan)` conservation invariant are pinned.
+## 3. Files to read first (for PLAN-THROW phase E)
+1. `PLAN-THROW.md` §4 phase E — `toss_up` (`dz < 0`: the ceiling
+   line, the boomerang / egg / potion specials reduced to what exists,
+   `monster_yields`), `hitfloor` (`dz > 0`: `IS_SOFT` / altar /
+   `surface()` / `hero_breaks` / `dropz`), the range-1 / range-0
+   interactions (`u.dz` non-zero skips `bhit`), and the phase E test
+   list.  Note the phase E/F interplay: E1's "an egg that hits the
+   ceiling breaks" needs phase F's `breakobj` — reduce to the
+   non-breaking specials first, as the plan's own item 1 says.
+2. `core/throw.py` — `_throwit_dz` (phase B's minimal `dz != 0`
+   landings) is what phase E replaces; `throwit`'s range block and
+   the named-skip list in the module docstring are the contract.
+3. `core/weapon.py` — `harmless_missile`'s inputs (the sling / leaf /
+   scroll / cloth / bag classes) are phase F's, but `toss_up`'s
+   egg / potion specials read the same object table.
+4. `tests/test_throw.py` — `test_the_dz_landings_are_the_throwers_own_square`
+   pins the CURRENT minimal behaviour and must be re-grounded (with
+   its C span documented) when phase E replaces it; the phase D
+   section is the newest pattern for a `f`-path test.
+5. `../NetHack/src/dothrow.c` 1255-1426 (`toss_up`) and 605-647
+   (`hitfloor`) — never read either `src/` file whole.
 
 ## 4. Key discoveries (lessons that still bind)
 - **The 0-based `randint(0, n - 1)` convention is a house rule.**  For
@@ -140,11 +149,20 @@ the tree.
    commit message.  Docs (`CHANGES.md` Wave 16, PLAN-THROW.md's status
    header and ticked phase C, `done/README.md`) were part of the
    interrupted session's diff and rode along in the same commit.
-2. **PLAN-THROW phase D** (§3): `f` + launcher + quiver.  Then E–H.
-   G is the risky one: `mattacku`'s `range2` gate lands *before* the
-   first ranged call site, and the pinned demo must draw exactly what
-   it drew (a goblin with an empty pack must `thrwmu` → `None` with
-   zero draws).
+2. ~~**PLAN-THROW phase D**~~ — **DONE** (this round, Wave 17):
+   `f` + launcher + quiver landed and committed; the reading list that
+   follows is phase E's now.  Then E–H.  G is the risky one:
+   `mattacku`'s `range2` gate lands *before* the first ranged call
+   site, and the pinned demo must draw exactly what it drew (a goblin
+   with an empty pack must `thrwmu` → `None` with zero draws).
+   **Phase E's reading list** (PLAN-THROW.md §4 phase E + §3.6): the
+   `toss_up` / `hitfloor` spans (dothrow.c 1255-1426 / 605-647) that
+   replace `core/throw._throwit_dz`'s minimal landings, the `dz`-skips-
+   `bhit` range rules, and the phase B/F interplay (the potion that
+   breaks on the ceiling is phase E's test but phase F's `breakobj` —
+   plan §4 E1 says "an egg that hits the ceiling breaks", which needs
+   the break machinery; read §4 phase E's item list against what
+   exists before writing).
 3. **Then Wave 6's rest** (PLAN-INVENT C→E → PLAN-PICKUP), **then
    PLAN-BREATH** (`dobuzz`; `core/bhit.py` is the walker its beams
    migrate onto), **then PLAN-KICK phase C** (`findit()` / `mfind0()` /

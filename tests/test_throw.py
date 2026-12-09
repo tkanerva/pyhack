@@ -52,7 +52,7 @@ Two of the strings this file pins are the PORT's, not C's -- do not
 import itertools
 import random
 
-from core.commands import ThrowCommand
+from core.commands import FireCommand, ThrowCommand
 from core.events import DamageEvent, MessageEvent, StatusEvent
 from core.invent import mshot_xname
 from core.mkobj import weight
@@ -69,7 +69,17 @@ from core.objects import (
     W_WEP,
 )
 from core.step import step
-from core.throw import dothrow, endmultishot, ok_to_throw, omon_adj, throw_ok
+from core.wield import setuqwep
+from core.throw import (
+    autoquiver,
+    dofire,
+    dothrow,
+    endmultishot,
+    find_launcher,
+    ok_to_throw,
+    omon_adj,
+    throw_ok,
+)
 from core.types import DamageType, Item, ObjectType
 from core.weapon import P_BASIC, P_EXPERT, P_SKILLED, Skills, dmgval, throwing_weapon
 from core.worn import which_armor
@@ -750,8 +760,16 @@ def test_throw_ok_ranks_the_ladder():
 def _skilled(hero, skill: Skill, level: int) -> None:
     """Set one weapon skill level (P_BASIC / P_SKILLED / P_EXPERT) on
     a fresh Skills, the _basic_skill shape with the level the multishot
-    ladder reads (dothrow.c 180-192: P_SKILL(weapon_type(obj)))."""
+    ladder reads (dothrow.c 180-192: P_SKILL(weapon_type(obj))).
+
+    The rest of the ladder keeps the P_BASIC the C fresh hero carries
+    (u_init.c's starting state) instead of the port Skills() default
+    P_ISRESTRICTED -- a restricted row scores -4 in weapon_hit_bonus
+    (weapon.c 1564-1570), which would silently move every to-hit the
+    skill is supposed to pin."""
     skills = Skills()
+    for i in range(len(skills.skill)):
+        skills.skill[i] = P_BASIC
     skills.skill[int(skill)] = level
     hero.skills = skills
 
@@ -1006,3 +1024,279 @@ def test_ok_to_throw_reads_the_heros_type():
         ok_to_throw(make_hero(mdata=barehanded))
         == "You can't throw or shoot without hands."
     )
+
+
+# ------------------------------------------------------------
+# Phase D -- fire, launcher, quiver (C: autoquiver / find_launcher /
+# dofire, dothrow.c 380-586)
+# ------------------------------------------------------------
+
+
+def test_f_fires_the_quiver_with_the_bow_wielded():
+    """PLAN-THROW.md phase D's exit, the first arm: `f` with a bow
+    wielded and 3 arrows quivered fires THREE arrows -- C's dofire
+    takes uquiver (501) straight into throw_obj (582), so the quiver
+    stack volleys through phase C's multishot block.  The count line
+    is C's "You shoot 3 arrows." (243-268, the `ammo_and_launcher`
+    verb), and the arrows' flight reads the wielded bow: the +1 of
+    1646-1649 (not the by-hand halving), so the arrows land 3+1+1
+    squares out at (10, 4) with the wall at 13 not in the way.
+
+    The draw is C's: the P_SKILLED ladder-2 volley spends the final
+    rnd(2) (234), and the preset 3 below is clamped to quan -- the
+    WHOLE stack flies (3), so the whole-object arm (275-279) runs
+    and clears the quiver slot while the item is still in the pack.
+    The landing is the wall's: the launcher range is 6 + 1 (1646),
+    the wall at x = 13 stops the flight one square in front (bhit's
+    restore), at (12, 4)."""
+    w = make_world(map=make_map(width=16, walls=((13, 4),)))
+    equip(w, w.hero, _item(ObjType.BOW), wield=True)
+    arrows = equip(w, w.hero, _item(ObjType.ARROW, quan=3))
+    arrows.owornmask |= W_QUIVER  # the quiver slot, on the whole stack
+    _skilled(w.hero, Skill.P_BOW, P_SKILLED)  # ladder 2 -> rnd(2), clamped
+    ev = dofire(w, "player", None, 1, 0, 0, SeqRng(3))
+    assert "You shoot 3 arrows." in _texts(ev)
+    assert arrows.carrier is None  # the whole stack left the pack
+    assert arrows.quan == 3
+    assert arrows.pos == (12, 4)  # the launcher range stopped at the wall
+    assert arrows.owornmask & W_QUIVER == 0  # the slot clear (C 275-279)
+    assert which_armor(None, w.hero, W_QUIVER) is None
+    assert_item_locations(w)
+
+
+def test_f_with_an_empty_quiver_autoquivers():
+    """Phase D item 2: `f` with arrows in the pack but NO quiver
+    slot -- C 529-540 -- runs autoquiver (380-442), which readsies the
+    best candidate (here the matched ammo, oammo) and prints the
+    "You ready:" feedback (the port renders it as "You ready the X."
+    through doname), then fires in the same command.  The quiver bit
+    rides the stack through the volley exactly as the wielded case."""
+    w = make_world(map=make_map(width=16, walls=((13, 4),)))
+    equip(w, w.hero, _item(ObjType.BOW), wield=True)
+    arrows = equip(w, w.hero, _item(ObjType.ARROW, quan=3))
+    ev = dofire(w, "player", None, 1, 0, 0, SeqRng(3))
+    texts = _texts(ev)
+    assert texts[0] == "You ready the 3 arrows."
+    assert "You shoot 3 arrows." in texts
+    assert arrows.quan == 0 or arrows.carrier is None
+    assert arrows.owornmask & W_QUIVER == 0
+    assert_item_locations(w)
+
+
+def test_autoquiver_picks_c_order_and_leaves_an_occupied_quiver():
+    """C: autoquiver (dothrow.c 380-442), the scan and the pick half.
+
+    The occupied quiver returns untouched (385-386); otherwise the
+    four candidates are kept and C's pick order answers (432-439:
+    oammo > omissile > altammo > omisc).  The pack below holds ALL
+    four kinds at once (matched ammo, a dart missile, mismatched
+    ammo, a throwable weapon), and the wielded bow decides which arm
+    of the ammo pair is oammo -- unwield it and the same arrows
+    demote to omisc while the dart (omissile) wins instead."""
+    w = make_world()
+    hero = w.hero
+    equip(w, hero, _item(ObjType.BOW), wield=True)
+    matched = equip(w, hero, _item(ObjType.ARROW, quan=2))
+    dart = equip(w, hero, _item(ObjType.DART))
+    equip(w, hero, _item(ObjType.CROSSBOW_BOLT))
+    equip(w, hero, _item(ObjType.DAGGER))
+    # all four candidates present: oammo (the matched arrows) wins
+    autoquiver(w, hero)
+    assert which_armor(None, hero, W_QUIVER) is matched
+    # the occupied quiver is left alone (C 385-386): ready the dart by
+    # hand and re-scan -- a fresh scan would pick the arrows (oammo,
+    # the bow still wielded), so the dart surviving the scan IS the
+    # early return
+    setuqwep(None, hero, dart)
+    autoquiver(w, hero)
+    assert which_armor(None, hero, W_QUIVER) is dart
+    # no bow wielded but a crossbow: the arrows demote to omisc (C
+    # 414-416), the bolt becomes altammo (412-413), and C's pick order
+    # (432-439: oammo > omissile > ALTAMMO > omisc) puts the altammo
+    # bolt over the omisc arrows and the dagger -- with no missile in
+    # the pack (a dart would be omissile and win over both)
+    w = make_world()
+    hero = w.hero
+    equip(w, hero, _item(ObjType.BOW))  # carried, NOT wielded
+    equip(w, hero, _item(ObjType.CROSSBOW), wield=True)
+    equip(w, hero, _item(ObjType.ARROW, quan=2))
+    bolt = equip(w, hero, _item(ObjType.CROSSBOW_BOLT))
+    equip(w, hero, _item(ObjType.DAGGER))
+    autoquiver(w, hero)
+    assert which_armor(None, hero, W_QUIVER) is bolt
+    # a pack with nothing appropriate leaves the quiver EMPTY (the
+    # caller's refusal, dofire C 538)
+    w = make_world()
+    equip(w, w.hero, _item(ObjType.BOW))  # a launcher is not a candidate
+    equip(w, w.hero, _item(ObjType.LEATHER_CLOAK))
+    autoquiver(w, w.hero)
+    assert which_armor(None, w.hero, W_QUIVER) is None
+    # the rock arm (C 392-404, the else of uslinging): a rock is omisc
+    w = make_world()
+    rock = equip(w, w.hero, _item(ObjType.ROCK))
+    autoquiver(w, w.hero)
+    assert which_armor(None, w.hero, W_QUIVER) is rock
+
+
+def test_f_with_arrows_but_no_bow_is_the_by_hand_throw():
+    """Phase D item 2's refusal-adjacent arm: `f` with arrows in the
+    pack and NO bow wielded -- autoquiver still readies them (C's
+    omisc arm: "mismatched ammo, no better than an ordinary weapon",
+    414-416), and the fire follows through throwit's by-hand half
+    (1637-1650): C's line and the HALVED range.  urange 12/2 = 6, the
+    arrow's weight costs nothing, the halving leaves 3: the arrow
+    lands on (9, 4) -- the same arithmetic the phase B by-hand test
+    pins for `t`, reached through `f` this time."""
+    w = make_world(map=make_map(width=16, walls=((13, 4),)))
+    arrows = equip(w, w.hero, _item(ObjType.ARROW))
+    ev = dofire(w, "player", None, 1, 0, 0, SeqRng())
+    texts = _texts(ev)
+    assert texts[0] == "You ready the arrow."
+    assert "You aren't wielding a bow, so you throw your arrow by hand." in texts
+    assert arrows.pos == (9, 4)
+    assert_item_locations(w)
+
+
+def test_f_with_nothing_to_fire_is_c_refusal():
+    """C 538: a bare `f` whose autoquiver finds nothing appropriate
+    prints "You have nothing appropriate for your quiver." and
+    nothing else -- no prompt in the port's spelling (C's own
+    flags.autoquiver-on behaviour), and no turn spent on the world:
+    the pack and the slots are undisturbed."""
+    w = make_world(map=make_map(walls=((10, 4),)))
+    equip(w, w.hero, _item(ObjType.BOW))
+    cloak = equip(w, w.hero, _item(ObjType.LEATHER_CLOAK))
+    turn0 = w.turn
+    ev = step(w, FireCommand(), SeqRng())  # nothing drawn: the refusal
+    assert _texts(ev) == ["You have nothing appropriate for your quiver."]
+    assert cloak.carrier == "player"
+    assert which_armor(None, w.hero, W_QUIVER) is None
+    assert w.turn == turn0 + 1  # the house rule: one command, one turn
+
+
+def test_f_letter_is_the_doquiver_core_fallback():
+    """Phase D item 2's fallback: `f<letter>` is C's doquiver_core
+    prompt answered (543-555) -- the console carries the item id,
+    the core readies it (doquiver_core's own line and slot moves)
+    and throws from the freshly filled quiver in the SAME command.
+    A stale / missing id is C's getobj refusal ("You don't have
+    that.", the console's letter-resolution line)."""
+    w = make_world(map=make_map(width=16, walls=((13, 4),)))
+    equip(w, w.hero, _item(ObjType.BOW), wield=True)
+    arrows = equip(w, w.hero, _item(ObjType.ARROW, quan=2))
+    arrows.invlet = "a"
+    ev = dofire(w, "player", arrows.id, 1, 0, 0, SeqRng(2))
+    texts = _texts(ev)
+    # the autoquiver already filled the quiver, so C's doquiver_core
+    # fallback (543-555) never runs (its `if (!obj)` guard, 544) and
+    # the console's letter is the already-readied case: the volley is
+    # the only line (the P_BASIC ladder-1 rnd(2) clamped to the quan)
+    assert "You shoot 2 arrows." in texts
+    assert arrows.carrier is None and arrows.quan == 2
+    assert_item_locations(w)
+    # the stale id with an EMPTY quiver and nothing to autoquiver: C's
+    # dofire never reaches the fallback with the quiver unfilled, so
+    # the port's answer is the doquiver_core item refusal (551's
+    # non-OK/ non-TIME early return -- "You don't have that.", the
+    # console's letter-resolution line), quiver untouched
+    w = make_world(map=make_map(width=16, walls=((13, 4),)))
+    equip(w, w.hero, _item(ObjType.BOW), wield=True)
+    equip(w, w.hero, _item(ObjType.LEATHER_CLOAK))
+    ev = dofire(w, "player", "no_such_item", 1, 0, 0, SeqRng())
+    assert _texts(ev) == ["You don't have that."]
+    assert which_armor(None, w.hero, W_QUIVER) is None
+
+
+def test_firing_the_last_quiver_missile_empties_the_slot():
+    """Phase D item 4: the quiver emptied -> the W_QUIVER bit gone.
+    A single quivered arrow (no volley: quan 1, the multishot gate
+    closes) fires whole -- the volley loop's whole-object arm
+    (C 275-279) clears the slot BEFORE the freeinv, so the flying
+    child carries no mask and the pack holds no quivered item after
+    the shot (the slot is empty because the item LEFT the pack)."""
+    w = make_world(map=make_map(width=16, walls=((13, 4),)))
+    equip(w, w.hero, _item(ObjType.BOW), wield=True)
+    arrow = equip(w, w.hero, _item(ObjType.ARROW))
+    arrow.owornmask |= W_QUIVER
+    dofire(w, "player", None, 1, 0, 0, SeqRng())
+    assert arrow.carrier is None and arrow.pos == (12, 4)  # at the wall
+    assert arrow.owornmask & W_QUIVER == 0
+    assert which_armor(None, w.hero, W_QUIVER) is None
+    assert_item_locations(w)
+
+
+def test_find_launcher_avoids_the_cursed_and_answers_the_match():
+    """C: find_launcher (dothrow.c 446-465): the launcher for ammo in
+    the pack, skipping known-cursed items (C's bknown arm reduces to
+    the port's curse field -- no belief bookkeeping), None for a NULL
+    ammo or no match."""
+    w = make_world()
+    hero = w.hero
+    arrow = _item(ObjType.ARROW)
+    bow = equip(w, hero, _item(ObjType.BOW))
+    crossbow = equip(w, hero, _item(ObjType.CROSSBOW))
+    assert find_launcher(hero, arrow) is bow
+    assert find_launcher(hero, _item(ObjType.CROSSBOW_BOLT)) is crossbow
+    assert find_launcher(hero, None) is None  # C's NULL guard
+    assert find_launcher(hero, _item(ObjType.DAGGER)) is None  # not ammo
+    # the cursed match is skipped (C: `otmp->cursed && otmp->bknown`;
+    # the port has no blessed preference, so the first non-cursed
+    # match wins)
+    w = make_world()
+    hero = w.hero
+    cursed_bow = equip(w, hero, _item(ObjType.BOW))
+    cursed_bow.cursed = True
+    assert find_launcher(hero, _item(ObjType.ARROW)) is None
+    plain_bow = equip(w, hero, _item(ObjType.BOW))
+    assert find_launcher(hero, _item(ObjType.ARROW)) is plain_bow
+
+
+def test_fire_is_one_command_one_turn_over_the_choke_point():
+    """The phase D exit through step(): `f` is a real command -- one
+    turn, the DamageEvents applied by the choke point (the uhitm /
+    mhitu / dothrow pattern), and the quiver path reaches the same
+    thitmonst the `t` path does: a forced hit at an adjacent goblin
+    emits the table's wsdam as a DamageEvent, and goblin.hp moves
+    only when process_events runs it."""
+    w = make_world(
+        map=make_map(walls=((9, 4),)),
+        monsters=(make_monster(pos=(7, 4), mdata=MONS[PM_GOBLIN], sleeping=5),),
+    )
+    # the wielded bow AND the quivered arrow -- C's own state after
+    # setuqwep: the quiver is a SECOND slot, the bow stays in uwep
+    # (wield.c 280-287 clears only the QUIVER slot; dofire fires
+    # uquiver while uwep is the launcher, which is exactly the
+    # ammo_and_launcher pair thitmonst's +spe arm reads, C 2229).
+    # The earlier fixture (the arrow quivered INSTEAD of the bow)
+    # was the by-hand -4 case, pinned by the phase D by-hand test.
+    equip(w, w.hero, _item(ObjType.BOW), wield=True)
+    arrow = equip(w, w.hero, _item(ObjType.ARROW))
+    arrow.owornmask |= W_QUIVER
+    # the P_BASIC bow skill is C's fresh-hero state (u_init.c); the
+    # port Skills() default P_ISRESTRICTED would score -4
+    _basic_skill(w.hero, Skill.P_BOW)
+    # distance 1 -> the bhit stops ON the goblin (7, 4) and disttmp =
+    # 3 - 1 = 2.  The ammo to-hit (the C 2217-2238 arm): -1 + level 1
+    # + find_mac 10 + 2 (distance) + omon_adj's +3 (size -1, sleep +2,
+    # hitval +2) + the launcher's spe 0 + the P_BASIC bow skill's 0
+    # (thitmonst reads the LAUNCHER's skill, C 2231; the arrow's table
+    # hitbon is 0, objects.h's PROJECTILE) = 13, so a die of 13 hits
+    # and a 14 misses.  The goblin sleeps (sleeping=5): an awake one
+    # may act in the monster phase and spend draws the script does not
+    # carry.
+    # The goblin is EAST of the hero at (7, 4), so the command fires
+    # EAST (dx +1) -- the wall at (9, 4) is one square BEYOND it and
+    # the flight stops on the goblin's own square
+    turn0 = w.turn
+    # keyword fields: FireCommand's first positional is item_id (C's
+    # dofire has no getobj), the direction triple follows it
+    ev = step(w, FireCommand(dx=1, dy=0, dz=0), SeqRng(13, 3))
+    assert w.turn == turn0 + 1
+    assert "The arrow hits the Goblin for 3 damage." in _texts(ev)
+    dmg = [e for e in ev if isinstance(e, DamageEvent)]
+    assert len(dmg) == 1
+    assert dmg[0].target == "goblin_0" and dmg[0].amount == 3
+    # the choke point applied it (the monster phase may have moved the
+    # goblin since; hp is the evidence, not the position)
+    assert w.actors["goblin_0"].hp < w.actors["goblin_0"].max_hp
+    assert_item_locations(w)

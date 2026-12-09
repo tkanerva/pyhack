@@ -81,6 +81,7 @@ from core.commands import (
     Command,
     DropCommand,
     EatCommand,
+    FireCommand,
     KickCommand,
     QuaffCommand,
     QuiverCommand,
@@ -102,7 +103,9 @@ from core.worn import W_ACCESSORY, W_ARMOR
 # ============================================================
 
 # what a command can be asked for: an object (getobj), a direction
-# (getdir), or the direction *with its third axis* (the throw, C: u.dz)
+# (getdir), or the direction *with its third axis* (the throw, C: u.dz;
+# the `f` fire prompt is the same shape -- C's dofire throws through
+# the same getdir, dothrow.c 371 / the shared throwit)
 ITEM = "item"
 DIRECTION = "direction"
 THROW = "throw"
@@ -420,6 +423,16 @@ def ask(key: str) -> Optional[Question]:
     if key == "c":
         # C: doclose -> getdir (lock.c 974), with no getobj in front
         return Question(key=key, want=DIRECTION)
+    if key == "f":
+        # C: dofire (dothrow.c 468-586) -- NO getobj (it fires the
+        # quiver, refilled by autoquiver), but the throw's own getdir
+        # (the direction half, with the third axis: the port's `f`
+        # asks it here because the console's bare-`f` spelling does not
+        # go through the ladder -- see ui/console.read_command -- and
+        # the web port's frame asks through this question).  THROW is
+        # the same want the `t` prompt answers, and `_direction_answer`
+        # builds a FireCommand for it (PLAN-THROW.md phase D).
+        return Question(key=key, want=THROW)
     return None
 
 
@@ -581,9 +594,17 @@ def _direction_answer(world: World, question: Question, key: str) -> Answer:
     """C: the answer to getdir() -- a movement keystroke, plus the
     throw's ``<`` / ``>`` for the third axis."""
     if question.want == THROW:
-        if key == THROW_UP:
+        if question.key == "f":
+            # C: dofire -- the same getdir / getdir_up_down the throw
+            # answers; the command is a FireCommand (no item: the
+            # quiver IS the item, dothrow.c 501)
+            if key == THROW_UP:
+                return FireCommand(None, 0, 0, UP)
+            if key == THROW_DOWN:
+                return FireCommand(None, 0, 0, DOWN)
+        elif key == THROW_UP:
             return ThrowCommand(question.item_id, 0, 0, UP)
-        if key == THROW_DOWN:
+        elif key == THROW_DOWN:
             return ThrowCommand(question.item_id, 0, 0, DOWN)
     if question.key == "a" and key == ".":
         # C: getdir's SELF answer (NHKF_GETDIR_SELF, cmd.c 4029-4031 --
@@ -604,6 +625,9 @@ def _direction_answer(world: World, question: Question, key: str) -> Answer:
         return KickCommand(dx, dy)
     if question.key == "t":
         return ThrowCommand(question.item_id, dx, dy, 0)
+    if question.key == "f":
+        # C: dofire's getdir -- a FireCommand, the quiver as the item
+        return FireCommand(None, dx, dy, 0)
     if question.key == "a":
         # C: doapply -> pick_lock (src/lock.c; PLAN-KICK.md phase B)
         # -- get_adjacent_loc answered getdir, so the command carries

@@ -1,18 +1,21 @@
 # Plan: Wave 7 — throwing and shooting (`dothrow.c` + `mthrowu.c`)
 
-**Status: phases ✅ 0, ✅ A, ✅ B and ✅ C landed; D–H open.**  Phase 0
+**Status: phases ✅ 0, ✅ A, ✅ B, ✅ C and ✅ D landed; E–H open.**  Phase 0
 (the substrate audit and its helpers), phase A (`core/bhit.py`, the
-flight walker), phase B (`core/throw.py`, the hero's `t`) and phase C
+flight walker), phase B (`core/throw.py`, the hero's `t`), phase C
 (the volley: the multishot block, the count line, the volley loop with
-the projected-hp abort, the `3t` count prefix) are in the tree and
-tested — `tests/test_bhit.py` (20 cases), `tests/test_throw.py`
-(substrate + the phase B and C sections), plus the cases in
-`test_weapon.py` / `test_invent.py` / `test_worldgen.py`.  The hero
-can now throw (a stack volleys; the keymap commit of §3.8 landed with
-phase B: `t` is C's throw key, talk is `#talk`; phase C added the
-`3t` prefix); the `f` / quiver half (D), up-down (E), breakage (F),
-monsters that throw (G) and spit / gold / tether (H) are not in the
-tree yet, and no monster can throw anything at the hero.  Everything in C–H was
+the projected-hp abort, the `3t` count prefix) and phase D (`f`, the
+quiver: `autoquiver` / `find_launcher` / `dofire`, the
+`FireCommand` + the console's `f` / `f<letter>` / `3f` spellings) are
+in the tree and tested — `tests/test_bhit.py` (20 cases),
+`tests/test_throw.py` (substrate + the phase B, C and D sections),
+plus the cases in `test_weapon.py` / `test_invent.py` /
+`test_worldgen.py`.  The hero can now throw (a stack volleys; the
+keymap commit of §3.8 landed with phase B: `t` is C's throw key, talk
+is `#talk`; phase C added the `3t` prefix) and can fire (phase D: the
+quiver, refilled by C's autoquiver when empty); up-down (E), breakage
+(F), monsters that throw (G) and spit / gold / tether (H) are not in
+the tree yet, and no monster can throw anything at the hero.  Everything in E–H was
 proposed, and the audit that gated it has been re-run against the code:
 its seven stale claims are corrected below (§2, §3.10, §4 phase 0, §6,
 §7), and phase B's landing corrected one more (item 5's "beyond it",
@@ -32,7 +35,8 @@ Baseline when phase B landed: 1570 tests green, mypy clean over
 to-hit boundary pinned): 1573 green; after the round-4 review fixes
 (`mkobj.obj_no_longer_held` -- the crysknife reversion this wave's
 landing path was silently skipping, §2.3): 1583 green.  After phase C
-(the volley): 1794 green, mypy clean over 128 files.
+(the volley): 1794 green, mypy clean over 128 files.  After phase D
+(`f` + launcher + quiver): 1803 green, mypy clean over 128 files.
 
 **Goal:** the two halves of one mechanic. **The hero** throws (`t`) and
 shoots a launcher (`f`): a stack splits, a volley leaves the pack, the
@@ -661,25 +665,56 @@ by position).
 **Exit:** ✅ one command, N projectiles, one turn; `quan` arithmetic is
 conserved (a `sum(quan)` invariant test over the pack + the floor).
 
-### Phase D — fire, launcher, quiver (~1 session)
+### Phase D — fire, launcher, quiver (~1 session) — ✅ landed
 
 *Needs PLAN-DROP D (`W_QUIVER`, `setuqwep`, `Q`) — ✅ landed (the drop / wield wave).*
 
-1. `find_launcher`, `autoquiver`, `dofire` (without the command queue,
-   §3.14), `endmultishot`'s message.
-2. `FireCommand` + `f<letter|none>`: with a quiver, `f` fires without
-   asking; with none, `autoquiver` fills it or prints C's refusal.
-3. The `ammo_and_launcher` to-hit bonus in `thitmonst`
-   (`uwep->spe - greatest_erosion(uwep)` + `weapon_hit_bonus`), and
-   "You aren't wielding a bow, so you throw your arrow by hand." with
-   the halved range.
-4. Tests: `f` with a bow wielded and 3 arrows quivered → 3 arrows; `f`
-   with no quiver → autoquiver readies the arrows; `f` with arrows but
-   no bow → the by-hand line and half range; the quiver emptied → the
-   `W_QUIVER` bit gone.
+1. ✅ `find_launcher` (446-465; C's `bknown` arms reduce to the
+   curse field — no belief bookkeeping, so the first non-cursed match
+   wins), `autoquiver` (380-442: C's four candidates `oammo` /
+   `omissile` / `altammo` / `omisc` and its pick order 432-439, the
+   occupied quiver's early return; the `dknown` / artifact /
+   `uslinging` rock ladder / `AKLYS` arms are named skips with their
+   C spans), `dofire` (468-586: `ok_to_throw` → the quiver → the
+   autoquiver refill with C's "You ready:" feedback (the port's prinv
+   clears-and-restores the `W_QUIVER` bit around the name, C
+   534-536) → C's refusal line (538) → `throw_obj` (582)).
+   `endmultishot`'s message landed with phase C.  The fireassist arms
+   (557-580: the auto-wield / auto-swap re-queue, the `use_pole`)
+   are out with the command queue and the polearm (§3.14 — quivered
+   ammo without its wielded launcher takes `throw_obj`'s own by-hand
+   path); C's throw-and-return opening (506-509) is phase H's.
+2. ✅ `FireCommand(item_id, dx, dy, dz, shotlimit)` + the console's
+   three spellings: a bare `f` asks the throw's getdir (the shared
+   `f` question, `ui/prompts.ask`); `f<letter>` carries the letter
+   through the command (C's doquiver_core fallback, 543-555 — the
+   core readies it through `doquiver_core` and throws in one command);
+   the `3f` count prefix rides in like `3t` (C's dofire reads
+   `gc.command_count` in its `ok_to_throw`, 498).  `step` runs
+   `dofire` through `process_events` (the dothrow pattern).
+3. ✅ The `ammo_and_launcher` to-hit bonus in `thitmonst` landed with
+   phase B (C 2217-2238: `wep.spe - greatest_erosion(wep)` +
+   `weapon_hit_bonus`, the −4 by-hand arm), and so did "You aren't
+   wielding a bow, so you throw your arrow by hand." with the halved
+   range (1637-1650) — phase D's tests pin both through `f`.
+4. ✅ Tests (`tests/test_throw.py`'s phase D section, 9 cases): `f`
+   with a bow wielded and the quiver full → the volley (the count
+   line, the whole-stack slot clear, the wall landing); `f` with no
+   quiver → autoquiver readies the arrows and fires in the same
+   command; the autoquiver's scan and pick (the occupied quiver
+   untouched, oammo over the rest, altammo over omisc, the rock arm,
+   the empty pack); `f` with arrows but no bow → the by-hand line and
+   half range; the nothing-to-fire refusal (one turn, the world
+   undisturbed); `f<letter>` the doquiver_core fallback (+ the stale
+   id's refusal); the quiver emptied → the `W_QUIVER` bit gone;
+   `find_launcher` (the match, the cursed skip, the NULL guard);
+   the one-command / one-turn choke-point exit through `step` (the
+   to-hit boundary pinned at its die, the ammo arm's arithmetic).
+   The keymap table pins `f` / `3f` / `f<letter>` / ESC.
 
-**Exit:** `f` and `t` differ exactly where C says they do (the source
-of the item and the launcher bonus), and the quiver has one writer.
+**Exit:** ✅ `f` and `t` differ exactly where C says they do (the
+source of the item and the launcher bonus), and the quiver has one
+writer (`wield.setuqwep`; the throw path's slot clears go through it).
 
 ### Phase E — up and down (~1 session)
 
@@ -1006,9 +1041,10 @@ deferred function in §5 and a test naming the wave that owns it.
       deferrals named (phase A ✅); `core/throw.py` exists with the
       phase-0 needs list and the named skips (phase B ✅);
       `core/mthrowu.py` is phase G's
-- [ ] `t<letter>` + direction throws (✅ phase B — the keymap is
+- [x] `t<letter>` + direction throws (✅ phase B — the keymap is
       case-sensitive and its table test pins the `t` / `#talk` move);
-      `f` fires from the quiver (phase D)
+      `f` fires from the quiver (✅ phase D — the `f` / `f<letter>` /
+      `3f` spellings, the autoquiver refill, the quiver's one writer)
 - [ ] a stack splits, one object flies, it lands / merges / is
       destroyed — all three exits tested
 - [x] `multishot` is one turn for N missiles, with the skill /

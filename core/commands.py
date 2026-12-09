@@ -246,6 +246,33 @@ class ThrowCommand:
 
 
 @dataclass(frozen=True)
+class FireCommand:
+    """Fire the quivered ammunition (C: 'f' -> dofire, src/dothrow.c
+    468-586; PLAN-THROW.md phase D).
+
+    C's dofire does NOT ask for an object: it fires ``uquiver``,
+    filling the quiver with ``autoquiver`` (C 380-442) when it is
+    empty, and the console's ``f<letter>`` spelling is the doquiver_core
+    fallback (C 543-555) for the day the autoquiver finds nothing.
+    ``item_id`` is that fallback's answer (C's doquiver_core item:
+    the console resolves the letter, and the core readies it and
+    throws in the same command); None is C's bare ``f``.  The port's
+    `f` asks only the direction (the throw's third axis included, the
+    §3.7 triple); ``(dx, dy, dz)`` is the same shape as ThrowCommand's
+    (C's u.dx / u.dy / u.dz) and ``shotlimit`` is the same `3f` count
+    prefix (C's gc.command_count, phase C's value rule).  A turn is
+    spent, as in C (the ECMD_TIME of the throw; the house rule spends
+    it on the refusals too).
+    """
+
+    item_id: Optional[str] = None
+    dx: int = 1
+    dy: int = 0
+    dz: int = 0
+    shotlimit: int = 0
+
+
+@dataclass(frozen=True)
 class WieldCommand:
     """Wield a weapon (C: 'w' -> dowield, src/wield.c; PLAN-DROP.md
     phase C).  ``item_id`` None is the hands entry: unwield ("You are
@@ -340,6 +367,7 @@ Command = Union[
     PayCommand,
     TalkCommand,
     ThrowCommand,
+    FireCommand,
     WieldCommand,
     DropCommand,
     SwapCommand,

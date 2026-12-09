@@ -21,6 +21,7 @@ from core.commands import (
     ApplyCommand,
     Command,
     DropCommand,
+    FireCommand,
     ListCommand,
     MoveCommand,
     OfferCommand,
@@ -279,7 +280,10 @@ def read_command(
     (C: 'W'), `T<letter>` takes off (C: 'T'), `t<letter>` throws (C: 't'
     -- a lone `t` asks which item first; a `3t<letter>` count prefix is
     C's gc.command_count, the volley limit, PLAN-THROW.md phase C),
-    `#talk` talks (C: dotal),
+    `f` fires the quiver (C: 'f' -> dofire, src/dothrow.c -- an empty
+    quiver is refilled by C's own autoquiver; `f<letter>` is C's
+    doquiver_core fallback, and a `3f` count prefix is the volley
+    limit like `3t`), `#talk` talks (C: dotal),
     `A` takes off everything (C: doddoremarm), `d<letter>` drops one (a
     `3d<letter>` count prefix splits the stack) and `D` drops several in
     one turn (C: doddrop; `D,` is the C comma -- everything carried),
@@ -343,16 +347,22 @@ def read_command(
         digits = 0
         while digits < len(raw) and raw[digits].isdigit():
             digits += 1
-        if digits < len(raw) and raw[digits] == "t" and digits + 1 < len(raw):
-            if raw[digits + 1 :].isalpha():  # noqa: E203 -- C's slice
+        if digits < len(raw) and raw[digits] in ("t", "f"):
+            if digits + 1 >= len(raw) or raw[digits + 1].isalpha():
+                # noqa: E203 -- C's slice.  The bare `3t` / `3f`
+                # (no letter after the key) is a prefix with no
+                # object: `t` still asks (its getobj prompt), `f`
+                # carries none (C's dofire has no getobj)
                 shotlimit = int(raw[:digits])
-                first = "t"
+                first = raw[digits]
                 rest = raw[digits + 1 :]  # noqa: E203 -- C's slice
     # ...or the digits typed AHEAD of the command key's answer, the
-    # `3t<letter>` spelling (`3te`: C's `3t` and then 'e' at the
-    # getobj prompt) -- the same grammar as the drop family's
-    # `3d<letter>` above
-    if first == "t" and rest:
+    # `3t<letter>` / `3f` spelling (`3te`: C's `3t` and then 'e' at
+    # the getobj prompt) -- the same grammar as the drop family's
+    # `3d<letter>` above.  `f` carries the prefix too (C's dofire
+    # reads gc.command_count in its ok_to_throw, 498, exactly like
+    # dothrow; PLAN-THROW.md phase D)
+    if first in ("t", "f") and rest:
         digits = 0
         while digits < len(rest) and rest[digits].isdigit():
             digits += 1
@@ -432,6 +442,32 @@ def read_command(
     # offers as getobj's `-`; PLAN-DROP.md phase C item 3)
     if not rest and first == "w":
         return WieldCommand()
+    # the fire command (C: 'f' -> dofire, src/dothrow.c 468-586;
+    # PLAN-THROW.md phase D): C's dofire does NOT ask for an object --
+    # it fires the quiver (refilled by autoquiver when empty), and
+    # asks only the direction.  The port's spelling keeps C's own
+    # fallbacks: a bare `f` asks the direction (the `f` question below
+    # -- the shared ladder builds the FireCommand); `f<letter>` answers
+    # dofire's doquiver_core prompt (543-555) -- the console carries
+    # the letter through the command's item field, and C's own
+    # direction getdir still follows; a bare `f` whose autoquiver
+    # finds nothing is the core's refusal line (538), no prompt.  The
+    # `3f` count prefix rides in like `3t` (the grammar above).
+    if first == "f":
+        item_id: Optional[str] = None
+        if rest:
+            item = prompts.item_by_letter(world, rest)
+            if item is None:
+                _say(log, prompts.NO_SUCH_OBJECT)
+                return WaitCommand()
+            item_id = item.id
+        # C: dofire's getdir -- the shared `f` question (the THROW
+        # want, no getobj), typed ahead or asked
+        fire_question = prompts.Question(key="f", want=prompts.THROW)
+        chosen = _ask(world, fire_question, "", log)
+        if not isinstance(chosen, FireCommand):
+            return _or_wait(chosen)
+        return FireCommand(item_id, chosen.dx, chosen.dy, chosen.dz, shotlimit)
     # everything else that needs an object or a direction is C's two
     # prompts (ui/prompts.py): the letter typed after the command key is
     # the first answer, and an empty answer is C's ESC

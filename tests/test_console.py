@@ -21,6 +21,7 @@ from core.commands import (
     CloseCommand,
     DropCommand,
     EatCommand,
+    FireCommand,
     KickCommand,
     ListCommand,
     MoveCommand,
@@ -520,6 +521,22 @@ def test_read_command_keymap_table(monkeypatch):
     # over a letter the pack does not hold is the ladder's own
     # "You don't have that object." retry (pinned by test_prompts.py)
     assert isinstance(press("3te", ""), WaitCommand)
+    # fire (C: 'f' -> dofire, src/dothrow.c; PLAN-THROW.md phase D):
+    # NO getobj (the quiver IS the item), only the throw's getdir --
+    # the same '<' / '>' third axis, and the `3f` count prefix rides
+    # in like `3t`
+    assert press("f", "l") == FireCommand(None, 1, 0, 0)
+    assert press("f", "h") == FireCommand(None, -1, 0, 0)
+    assert press("f", "<") == FireCommand(None, 0, 0, -1)
+    assert press("f", ">") == FireCommand(None, 0, 0, 1)
+    assert isinstance(press("f", ""), WaitCommand)  # ESC cancels
+    assert press("3f", "l") == FireCommand(None, 1, 0, 0, 3)
+    # `f<letter>` is C's doquiver_core fallback (543-555): the letter
+    # is the console's answer (no prompt for it), the direction still
+    # follows; a letter the pack does not hold is the console's own
+    # refusal line and a wait
+    assert press("fa", "l") == FireCommand("potion_0", 1, 0, 0)
+    assert isinstance(press("fz", "l"), WaitCommand)
     # talk moved to C's own extended command (the #pray / #offer shape)
     assert press("#talk") == TalkCommand()
     # the kick (C: '#kick' -> dokick, src/dokick.c; PLAN-KICK.md phase
