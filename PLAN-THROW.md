@@ -1,16 +1,18 @@
 # Plan: Wave 7 — throwing and shooting (`dothrow.c` + `mthrowu.c`)
 
-**Status: phases ✅ 0, ✅ A and ✅ B landed; C–H open.**  Phase 0 (the
-substrate audit and its helpers), phase A (`core/bhit.py`, the flight
-walker) and phase B (`core/throw.py`, the hero's `t`) are in the tree
-and tested — `tests/test_bhit.py` (20 cases), `tests/test_throw.py`
-(substrate + the phase B section), plus the cases in `test_weapon.py`
-/ `test_invent.py` / `test_worldgen.py`.  The hero can now throw
-(single-shot, straight ahead; the keymap commit of §3.8 landed with
-it: `t` is C's throw key, talk is `#talk`); the volley (C), the
-`f` / quiver half (D), up-down (E), breakage (F), monsters that throw
-(G) and spit / gold / tether (H) are not in the tree yet, and no
-monster can throw anything at the hero.  Everything in C–H was
+**Status: phases ✅ 0, ✅ A, ✅ B and ✅ C landed; D–H open.**  Phase 0
+(the substrate audit and its helpers), phase A (`core/bhit.py`, the
+flight walker), phase B (`core/throw.py`, the hero's `t`) and phase C
+(the volley: the multishot block, the count line, the volley loop with
+the projected-hp abort, the `3t` count prefix) are in the tree and
+tested — `tests/test_bhit.py` (20 cases), `tests/test_throw.py`
+(substrate + the phase B and C sections), plus the cases in
+`test_weapon.py` / `test_invent.py` / `test_worldgen.py`.  The hero
+can now throw (a stack volleys; the keymap commit of §3.8 landed with
+phase B: `t` is C's throw key, talk is `#talk`; phase C added the
+`3t` prefix); the `f` / quiver half (D), up-down (E), breakage (F),
+monsters that throw (G) and spit / gold / tether (H) are not in the
+tree yet, and no monster can throw anything at the hero.  Everything in C–H was
 proposed, and the audit that gated it has been re-run against the code:
 its seven stale claims are corrected below (§2, §3.10, §4 phase 0, §6,
 §7), and phase B's landing corrected one more (item 5's "beyond it",
@@ -29,7 +31,8 @@ Baseline when phase B landed: 1570 tests green, mypy clean over
 114 files; after the round-3 review fixes (find_mac in the to-hit, the
 to-hit boundary pinned): 1573 green; after the round-4 review fixes
 (`mkobj.obj_no_longer_held` -- the crysknife reversion this wave's
-landing path was silently skipping, §2.3): 1583 green.
+landing path was silently skipping, §2.3): 1583 green.  After phase C
+(the volley): 1794 green, mypy clean over 128 files.
 
 **Goal:** the two halves of one mechanic. **The hero** throws (`t`) and
 shoots a launcher (`f`): a stack splits, a volley leaves the pack, the
@@ -600,7 +603,7 @@ comes back onto the floor, and no test in the suite holds a stale item
 id across a throw (§6.5 — the split / merge tests look the floor up
 by position).
 
-### Phase C — stacks and the volley (~1.5 sessions)
+### Phase C — stacks and the volley (~1.5 sessions) — ✅ landed
 
 1. ✅ **Already landed** (the "genesis residue" session, ahead of this
    phase): `mkobj.splitobj` / `unsplitobj` (spans above), with the
@@ -611,24 +614,51 @@ by position).
    `split_child`).  Two divergences this phase must live with: the
    child comes back **free** (the caller places it -- C links it into
    the parent's chain), and its `invlet` is cleared.
-2. `throw_obj`'s multishot block: `multishot_class_bonus` (the role
-   table), the skill switch (`P_SKILL(weapon_type(obj))` via
-   `weapon.uwep_skill_type` + `Skills`), the ammo/launcher rule, the
-   race rule, the crossbow strength rule, `rnd(multishot)`, the
-   `shotlimit` clamp, and the "You shoot 3 arrows." line.
-3. The volley loop: one `splitobj` per shot, `freeinv`, `throwit`,
-   the projected-hp abort, `endmultishot`.
+2. ✅ `throw_obj`'s multishot block (`core.throw._multishot`, C
+   171-260 in C's order): the entry gate (`quan > 1` + the
+   ammo-with-launcher / WEAPON_CLASS rule, the Confusion half read,
+   the Stunned / Fumbling terms named skips -- no such property),
+   the skill ladder (`P_SKILL(weapon_type(obj))`: expert +1 falling
+   through to skilled's +1, weakmultishot = `ACURR(A_DEX) <= 6` --
+   the Role_if wizard / cleric / healer / tourist terms are named
+   skips, no role selection), `multishot_class_bonus` (NAMED SKIP --
+   the port has no role selection, C's default arm answers: no
+   bonus), the race bow / quest-artifact arms (named skips), the
+   crossbow-strength rule (C's human 18; the gnome 16 named; the arm
+   spends C's own extra `rnd(multishot)` draw so the stream stays
+   C's), the final `rnd(multishot)`, the `quan` and `shotlimit`
+   clamps, and the "You shoot 3 arrows." line (C 243-268, the
+   `multishot > 1 || shotlimit > 0` gate -- a prefixed throw of one
+   is voiced, an unprefixed single keeps the port's line, the
+   documented divergence).
+3. ✅ The volley loop (C 271-284): one `splitobj` per shot, the slot
+   clear on the whole-object arm (C's order, the setu* writers),
+   `freeinv`, `throwit` (the shot / shots pair rides through to the
+   miss line -- §5.12's value, not C's `gm.m_shot` global), and the
+   projected-hp abort through `endmultishot` (C 589-601: "You stop
+   throwing after the 1st toss."; the port's abort is decision 13 --
+   C's loop keeps throwing past a dead target).
 4. ✅ `mergable`/`merged` (PLAN-INVENT B) on landing so a second arrow
    stacks with the first -- landed; the landing's writer is
    `invent.stackobj` (C's `drop_throw` calls `place_object` then
    `stackobj`), and it already has a caller: `core.drop.dropz`
    (`drop.py:325-326`).  This phase adds the second caller, not the
    first.
-5. Tests: 5 arrows + a bow → between 1 and 5 leave the pack in one
-   turn and the leftovers keep their letter; two arrows land and
-   merge into one floor stack of 2; `limit` (`3t`) throws at most 3.
+5. ✅ Tests (`tests/test_throw.py`'s phase C section, 9 cases): the
+   count ladder and both clamps (the `rnd(1)` draw pinned -- a stack
+   throw is NOT draw-free in C), the ammo-with-launcher gate ("You
+   shoot 3 arrows." vs the by-hand arm), the crossbow double draw,
+   the one-turn / `sum(quan)` conservation exit, the miss line's
+   volley ordinal ("The 2nd dagger" -- C's `The()` strips the
+   ordinal's own article), the projected-hp abort with C's stop line,
+   and `endmultishot`'s last-shot silence; the console's `3t` prefix
+   in the keymap table (`ThrowCommand.shotlimit`).  The phase B test
+   `test_a_stack_splits_and_one_flies` was re-grounded with the wave:
+   its empty `SeqRng` pinned the PORT's old single-shot model; C
+   spends `rnd(1)` on every stack throw (rnd.c 60-64), which the
+   docstring itself said -- the preset 1 is C's draw now.
 
-**Exit:** one command, N projectiles, one turn; `quan` arithmetic is
+**Exit:** ✅ one command, N projectiles, one turn; `quan` arithmetic is
 conserved (a `sum(quan)` invariant test over the pack + the floor).
 
 ### Phase D — fire, launcher, quiver (~1 session)
@@ -981,8 +1011,10 @@ deferred function in §5 and a test naming the wave that owns it.
       `f` fires from the quiver (phase D)
 - [ ] a stack splits, one object flies, it lands / merges / is
       destroyed — all three exits tested
-- [ ] `multishot` is one turn for N missiles, with the role / skill /
-      launcher / race rules, and `shotlimit` respected
+- [x] `multishot` is one turn for N missiles, with the skill /
+      launcher rules and `shotlimit` respected (phase C ✅; the role /
+      race rules are named skips -- the port has no role selection and
+      no race)
 - [x] `bhit` returns the landing square for the edge / wall / closed
       door / first-monster / range-exhausted cases (`tests/test_bhit.py`)
 - [ ] `breaktest` / `breakobj` / `breakmsg` / `should_mulch_missile` /

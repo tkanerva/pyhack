@@ -217,7 +217,16 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             # the choke point applies them (the uhitm / mhitu pattern)
             events += process_events(
                 world,
-                dothrow(world, "player", cmd.item_id, cmd.dx, cmd.dy, cmd.dz, rng),
+                dothrow(
+                    world,
+                    "player",
+                    cmd.item_id,
+                    cmd.dx,
+                    cmd.dy,
+                    cmd.dz,
+                    rng,
+                    cmd.shotlimit,
+                ),
                 rng,
             )
         # WaitCommand: a deliberate pass (no trap re-roll, unlike the old demo)

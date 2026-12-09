@@ -32,6 +32,7 @@ from core.commands import (
     SwapCommand,
     TakeOffAllCommand,
     TalkCommand,
+    ThrowCommand,
     TwoWeaponCommand,
     WaitCommand,
     WieldCommand,
@@ -162,9 +163,7 @@ def _or_wait(command: Optional[Command]) -> Command:
     return WaitCommand() if command is None else command
 
 
-def _apply_confirm(
-    world: World, cmd: ApplyCommand
-) -> Optional[ApplyCommand]:
+def _apply_confirm(world: World, cmd: ApplyCommand) -> Optional[ApplyCommand]:
     """C's ynq at pick_lock (src/lock.c 470-474 / 540-545), asked the
     way the console asks every question it owns: C's qbuf text (from
     core.lock.apply_question -- None when C would not ask, so the
@@ -278,7 +277,9 @@ def read_command(
     quaffs), `g` picks up, `w<letter>` wields / a lone `w` unwields (C:
     dowield; the question offers getobj's `-` too), `W<letter>` wears
     (C: 'W'), `T<letter>` takes off (C: 'T'), `t<letter>` throws (C: 't'
-    -- a lone `t` asks which item first), `#talk` talks (C: dotal),
+    -- a lone `t` asks which item first; a `3t<letter>` count prefix is
+    C's gc.command_count, the volley limit, PLAN-THROW.md phase C),
+    `#talk` talks (C: dotal),
     `A` takes off everything (C: doddoremarm), `d<letter>` drops one (a
     `3d<letter>` count prefix splits the stack) and `D` drops several in
     one turn (C: doddrop; `D,` is the C comma -- everything carried),
@@ -331,6 +332,33 @@ def read_command(
         return MoveCommand(dx, dy)
     first = raw[0]
     rest = raw[1:]
+    # the throw's count prefix (C: gc.command_count -- `3te` is C's
+    # `3t` and then 'e' at the getobj prompt, dothrow.c 351-376;
+    # PLAN-THROW.md phase C): C reads the count out of the COMMAND
+    # KEYSTROKE (getobj's GETOBJ_ALLOWCNT), and the port's spelling of
+    # that keystroke is the digit BEFORE the key -- `3te`, exactly the
+    # drop family's `3d<letter>` shape.  A bare `t` carries none.
+    shotlimit = 0
+    if first.isdigit():
+        digits = 0
+        while digits < len(raw) and raw[digits].isdigit():
+            digits += 1
+        if digits < len(raw) and raw[digits] == "t" and digits + 1 < len(raw):
+            if raw[digits + 1 :].isalpha():  # noqa: E203 -- C's slice
+                shotlimit = int(raw[:digits])
+                first = "t"
+                rest = raw[digits + 1 :]  # noqa: E203 -- C's slice
+    # ...or the digits typed AHEAD of the command key's answer, the
+    # `3t<letter>` spelling (`3te`: C's `3t` and then 'e' at the
+    # getobj prompt) -- the same grammar as the drop family's
+    # `3d<letter>` above
+    if first == "t" and rest:
+        digits = 0
+        while digits < len(rest) and rest[digits].isdigit():
+            digits += 1
+        if 0 < digits < len(rest) and rest[digits].isalpha():
+            shotlimit = int(rest[:digits])
+            rest = rest[digits:]  # noqa: E203 -- C's slice
     # the pickup command (C: 'g' -> pickobj, pickup.c)
     if not rest and first == "g":
         return PickupCommand()
@@ -415,6 +443,8 @@ def read_command(
         _say(log, prompts.NOTHING_CARRIED)
         return WaitCommand()
     chosen = _ask(world, question, rest, log)
+    if shotlimit and isinstance(chosen, ThrowCommand):
+        return ThrowCommand(chosen.item_id, chosen.dx, chosen.dy, chosen.dz, shotlimit)
     if isinstance(chosen, DropCommand):
         # C's corpse paranoia belongs to the drop, whichever way the
         # object was chosen

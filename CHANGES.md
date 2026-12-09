@@ -5,6 +5,49 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 16: the volley -- PLAN-THROW.md phase C
+
+**Why:** phase B's `t` throws ONE object; C's `throw_obj` volleys --
+the multishot block (dothrow.c 171-260) turns a stack into a burst
+("You shoot 3 arrows."), and the `3t` count prefix (gc.command_count)
+limits it.  The wave finished the interrupted session's half-written
+`core/throw.py` (the volley loop called `_multishot` / `endmultishot`
+before either existed) and landed the rest, C-faithful.
+
+1. **`core/throw.py`**: `_multishot` (C 171-260 in C's order -- the
+   entry gate `quan > 1` + the ammo-with-launcher / WEAPON_CLASS rule
+   with the Confusion half read, the skill ladder expert+1 / skilled
+   +1 with weakmultishot = `ACURR(A_DEX) <= 6`, the crossbow-strength
+   rule at C's human 18 spending C's own extra `rnd(multishot)` draw,
+   the final `rnd(multishot)` -- which even `rnd(1)` spends, rnd.c
+   60-64 -- and the `quan` / `shotlimit` clamps); `endmultishot`
+   (C 589-601, the projected-hp abort's line, silent on the last
+   shot); the volley loop's shot counter rides through `throwit` /
+   `throwit_mon_hit` / `thitmonst` / `tmiss` as the `shot` / `shots`
+   pair (§5.12: C's `gm.m_shot` global becomes a value), so the miss
+   line carries the ordinal ("The 2nd dagger" -- C's `The()` strips
+   the ordinal's own article, objnam.c 2210-2213).  The named skips
+   are in the module docstring: `multishot_class_bonus`'s role table
+   and the weakmultishot Role_if terms (no role selection), the race
+   bow arms and the gnome crossbow threshold (no race), the Fumbling /
+   Stunned terms (no such property), the quest-artifact launcher
+   bonus (no artifacts).
+2. **`ThrowCommand.shotlimit`** + the console's `3t` prefix (C's
+   getobj GETOBJ_ALLOWCNT: the digits ride in front of the command
+   key's answer, the drop family's `3d` grammar); `step` passes the
+   value through.  The web port stays unprefixed (a click has no
+   digits -- the prompts module's documented simplification).
+3. **Tests:** `tests/test_throw.py`'s phase C section (9 cases -- the
+   ladder + both clamps, the ammo gate, the crossbow double draw, the
+   one-turn / `sum(quan)` conservation exit, the miss ordinal, the
+   projected-hp abort, `endmultishot`'s silence) + the keymap table's
+   `3te` rows.  The phase B test `test_a_stack_splits_and_one_flies`
+   was re-grounded WITH the wave (fidelity rule): its empty `SeqRng`
+   pinned the PORT's old single-shot model, and its own docstring said
+   C spends `rnd(1)` on every stack throw -- the preset 1 is C's draw
+   now.  **1787 -> 1794 tests green**, mypy clean over 128 files,
+   flake8 / black clean.
+
 ## Wave 15: the keys -- `a` / pick_lock (PLAN-KICK.md phase B)
 
 **Why:** phase A's `#kick` is the LOUD way past a locked door; C's

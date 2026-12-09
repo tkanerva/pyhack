@@ -23,6 +23,15 @@ Goblin.", the missile lands on the target), throwing the wielded weapon
 C's order, the split / merge landing exits, the by-hand arrow, the dz
 landings and the wake.
 
+Phase C is the volley: the multishot block (the skill ladder, the
+weakmultishot dexterity rule, the `rnd(multishot)` draw -- which even
+`rnd(1)` spends in this tree -- the `quan` and `shotlimit` clamps),
+the count line ("You shoot 3 arrows."), the volley loop (one command,
+N projectiles, one turn; `sum(quan)` conserved over pack + floor), the
+miss line's volley ordinal ("the 2nd arrow"), the projected-hp abort
+with C's `endmultishot` line, and the crossbow-strength rule's extra
+draw.
+
 Two of the strings this file pins are the PORT's, not C's -- do not
 "fix" either of them here alone, the repo renders both this way:
 
@@ -60,9 +69,9 @@ from core.objects import (
     W_WEP,
 )
 from core.step import step
-from core.throw import dothrow, ok_to_throw, omon_adj, throw_ok
+from core.throw import dothrow, endmultishot, ok_to_throw, omon_adj, throw_ok
 from core.types import DamageType, Item, ObjectType
-from core.weapon import P_BASIC, Skills, dmgval, throwing_weapon
+from core.weapon import P_BASIC, P_EXPERT, P_SKILLED, Skills, dmgval, throwing_weapon
 from core.worn import which_armor
 from conftest import (
     SeqRng,
@@ -576,13 +585,15 @@ def test_a_stack_splits_and_one_flies():
     one: `quan > 1` opens the multishot block, and `multishot =
     rnd(multishot)` (163-235) spends a number on rnd(1) because rnd()
     and rn2() reach RND() unconditionally in this tree (rnd.c 60-64,
-    155-165).  The port's single-shot model has no such block, which is
-    why the empty SeqRng below is a PORT fact."""
+    155-165).  Phase C landed the block (PLAN-THROW.md §4), so the
+    preset 1 below is C's draw -- the empty SeqRng this test used to
+    pin was the PORT's old single-shot model, and the docstring said
+    so at the time."""
     w = make_world(map=make_map(walls=((10, 4),)))
     hero = w.hero
     stack = equip(w, hero, _item(ObjType.DAGGER, quan=5))
     stack.invlet = "a"
-    dothrow(w, "player", stack.id, 1, 0, 0, SeqRng())
+    dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(1))
     assert stack.quan == 4 and stack.invlet == "a" and stack.carrier == "player"
     floor = w.items_at((9, 4))
     assert len(floor) == 1
@@ -729,6 +740,247 @@ def test_throw_ok_ranks_the_ladder():
     assert throw_ok(w, hero, coin) == "suggest"
     boulder = equip(w, hero, _item(ObjType.BOULDER))
     assert throw_ok(w, hero, boulder) == "downplay"  # no M2_ROCKTHROW
+
+
+# ------------------------------------------------------------
+# Phase C -- the volley (the multishot block, C 171-260)
+# ------------------------------------------------------------
+
+
+def _skilled(hero, skill: Skill, level: int) -> None:
+    """Set one weapon skill level (P_BASIC / P_SKILLED / P_EXPERT) on
+    a fresh Skills, the _basic_skill shape with the level the multishot
+    ladder reads (dothrow.c 180-192: P_SKILL(weapon_type(obj)))."""
+    skills = Skills()
+    skills.skill[int(skill)] = level
+    hero.skills = skills
+
+
+def test_the_volley_count_ladder_and_the_clamps():
+    """C: the multishot block (dothrow.c 171-260), the count half.
+
+    The entry gate needs `quan > 1` AND (ammo with its launcher wielded
+    / any stackable WEAPON_CLASS object): a single object never volleys
+    and ammo without its launcher never does.  The skill ladder adds +1
+    per level above basic (expert is +1 falling through to skilled's
+    +1), weakmultishot (`ACURR(A_DEX) <= 6`, C 158) suppresses it, and
+    the final `rnd(multishot)` (234) picks the count -- with the
+    `quan` clamp (235-236) and the `shotlimit` clamp (237-238) after.
+
+    The draws are C's: even a volley of one spends an `rnd(1)`, because
+    RND() in this tree has no shortcut for x == 1 (rnd.c 60-64) -- the
+    preset 1 below is that draw, not a free pass."""
+    # quan 1: the gate closes before any draw (the empty SeqRng is the
+    # tripwire -- C's `obj->quan > 1L` is the leftmost && term)
+    w = make_world(map=make_map(walls=((10, 4),)))
+    lone = equip(w, w.hero, _item(ObjType.DAGGER))
+    dothrow(w, "player", lone.id, 1, 0, 0, SeqRng())
+    # quan 5, P_BASIC: ladder 1, rnd(1) = 1 -> one dagger flies, and
+    # the C count line voices it only because... it does not: a plain
+    # single throw keeps the PORT's line (the module docstring)
+    w = make_world(map=make_map(walls=((10, 4),)))
+    _basic_skill(w.hero, Skill.P_DAGGER)
+    stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
+    dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(1))
+    assert stack.quan == 4
+    assert len(w.items_at((9, 4))) == 1
+    # quan 5, P_SKILLED: ladder 2, rnd(2) = 2 -> two fly, "You throw
+    # 2 daggers." (C 243-248: the plural xname).  Both missiles land
+    # on the same square and the landing stackobj MERGES them (the
+    # missile survives, the pile is absorbed -- test_the_landing_
+    # merges_into_a_floor_pile), so the floor holds ONE stack of 2.
+    w = make_world(map=make_map(walls=((10, 4),)))
+    _skilled(w.hero, Skill.P_DAGGER, P_SKILLED)
+    stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
+    ev = dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(2))
+    assert "You throw 2 daggers." in _texts(ev)
+    assert stack.quan == 3
+    floor = w.items_at((9, 4))
+    assert sum(it.quan for it in floor) == 2
+    # quan 2, P_EXPERT: ladder 3, the quan clamp keeps 2 -- the whole
+    # stack leaves the pack: both missiles fly, the second lands on the
+    # first's square and the landing stackobj merges them (the missile
+    # survives, quan 2), so the stack is gone from the pack and its id
+    # is the floor pile's
+    w = make_world(map=make_map(walls=((10, 4),)))
+    _skilled(w.hero, Skill.P_DAGGER, P_EXPERT)
+    stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=2))
+    ev = dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(3))
+    assert "You throw 2 daggers." in _texts(ev)
+    assert stack.carrier is None and stack.pos == (9, 4) and stack.quan == 2
+    # the shotlimit clamp: `3t` throws at most 3 of the ladder-2 volley
+    w = make_world(map=make_map(walls=((10, 4),)))
+    _skilled(w.hero, Skill.P_DAGGER, P_SKILLED)
+    stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
+    ev = dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(2), shotlimit=3)
+    assert "You throw 2 daggers." in _texts(ev)  # rnd said 2; limit does not raise
+    # ...and a ladder-3 volley clamps to the limit
+    w = make_world(map=make_map(walls=((10, 4),)))
+    _skilled(w.hero, Skill.P_DAGGER, P_EXPERT)
+    stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
+    ev = dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(3), shotlimit=2)
+    assert "You throw 2 daggers." in _texts(ev)
+    assert stack.quan == 3
+    # weakmultishot (ACURR(A_DEX) <= 6): the +1 is suppressed, ladder
+    # stays 1 even at P_EXPERT -- and with no count prefix C prints
+    # NOTHING for the volley of one (243-248's gate), so the line the
+    # run carries is the PORT's single-throw line, not a C count line
+    w = make_world(map=make_map(walls=((10, 4),)))
+    _skilled(w.hero, Skill.P_DAGGER, P_EXPERT)
+    w.hero.udex = 6
+    stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
+    ev = dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(1))
+    assert _texts(ev) == ["You throw the dagger."]
+    assert stack.quan == 4
+    # a confused hero does not volley (C 178: the Confusion term)
+    w = make_world(map=make_map(walls=((10, 4),)))
+    _skilled(w.hero, Skill.P_DAGGER, P_EXPERT)
+    w.hero.confused = 3
+    stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
+    dothrow(w, "player", stack.id, 1, 0, 0, SeqRng())  # no draw: the gate
+    assert stack.quan == 4
+
+
+def test_ammo_volleys_with_its_launcher_and_not_without():
+    """C 174-177: ammo needs `matching_launcher(obj, uwep)` -- the
+    arrow volley says "You shoot 3 arrows." (C's `gm.m_shot.s` verb,
+    243-248) -- and the same stack without the bow wielded never
+    enters the block (the gate's ammo arm), keeping the port's
+    single-throw line."""
+    w = make_world(map=make_map(width=16, walls=((13, 4),)))
+    equip(w, w.hero, _item(ObjType.BOW), wield=True)
+    arrows = equip(w, w.hero, _item(ObjType.ARROW, quan=5))
+    _skilled(w.hero, Skill.P_BOW, P_SKILLED)
+    ev = dothrow(w, "player", arrows.id, 1, 0, 0, SeqRng(3))
+    assert "You shoot 3 arrows." in _texts(ev)
+    assert arrows.quan == 2
+    # the same stack, the bow unwielded: no volley, no draw
+    w = make_world(map=make_map(width=16, walls=((13, 4),)))
+    equip(w, w.hero, _item(ObjType.BOW))
+    arrows = equip(w, w.hero, _item(ObjType.ARROW, quan=5))
+    ev = dothrow(w, "player", arrows.id, 1, 0, 0, SeqRng())
+    assert arrows.quan == 4
+    assert "You shoot" not in " ".join(_texts(ev))
+
+
+def test_the_crossbow_strength_rule_spends_its_extra_draw():
+    """C 223-232: a crossbow volley at ``ACURRSTR < 18`` spends one
+    `rnd(multishot)` BEFORE the final one (C's own double draw for
+    that arm -- kept so the stream stays C's).  STR 12 (< 18): the
+    ladder-3 volley draws twice; STR 18 draws once.  The gnome 16
+    threshold is the named skip (no race)."""
+    w = make_world(map=make_map(width=16, walls=((13, 4),)))
+    equip(w, w.hero, _item(ObjType.CROSSBOW), wield=True)
+    bolts = equip(w, w.hero, _item(ObjType.CROSSBOW_BOLT, quan=5))
+    _skilled(w.hero, Skill.P_CROSSBOW, P_EXPERT)
+    w.hero.ustr = 12
+    ev = dothrow(w, "player", bolts.id, 1, 0, 0, SeqRng(3, 2))
+    assert "You shoot 2 crossbow bolts." in _texts(ev)  # the second rnd chose
+    # STR 18: no crossbow draw -- the single rnd(3) is the count
+    w = make_world(map=make_map(width=16, walls=((13, 4),)))
+    equip(w, w.hero, _item(ObjType.CROSSBOW), wield=True)
+    bolts = equip(w, w.hero, _item(ObjType.CROSSBOW_BOLT, quan=5))
+    _skilled(w.hero, Skill.P_CROSSBOW, P_EXPERT)
+    w.hero.ustr = 18
+    ev = dothrow(w, "player", bolts.id, 1, 0, 0, SeqRng(3))
+    assert "You shoot 3 crossbow bolts." in _texts(ev)
+
+
+def test_the_volley_is_one_turn_and_conserves_quan():
+    """The phase C exit: one command, N projectiles, one turn -- and
+    the `sum(quan)` invariant over pack + floor: what leaves the stack
+    is exactly what is on the floor (nothing merges here, the floor is
+    empty), the parent keeps its letter."""
+    w = make_world(map=make_map(width=16, walls=((13, 4),)))
+    _skilled(w.hero, Skill.P_DAGGER, P_SKILLED)
+    stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
+    stack.invlet = "a"
+    turn0 = w.turn
+    ev = step(w, ThrowCommand(stack.id, 1, 0, 0), SeqRng(2, 20))
+    assert w.turn == turn0 + 1  # one command = one turn
+    floor = [it for it in w.items.values() if it.pos is not None]
+    assert sum(it.quan for it in floor) == 2
+    assert stack.quan == 3 and stack.invlet == "a"
+    assert stack.carrier == "player"
+    assert_item_locations(w)
+    assert "You throw 2 daggers." in _texts(ev)
+
+
+def test_the_volley_miss_line_carries_the_ordinal():
+    """C's tmiss reads the volley state through mshot_xname ("the 2nd
+    arrow", objnam.c 1088-1102); §5.12 makes C's `gm.m_shot` global a
+    value, so the ordinal rides the loop's shot counter.  Two daggers
+    at a distant goblin, both miss: the second line says "the 2nd
+    dagger".  The wake draw (rn2(3)) is per miss, the presets 0/0
+    below wake the target on both -- the second miss line is still the
+    ordinal one (C's m_shot.n > 1 gate is the volley itself)."""
+    w = make_world(
+        map=make_map(width=16, walls=((13, 4),)),
+        monsters=(make_monster(pos=(12, 4), mdata=MONS[PM_GOBLIN]),),
+    )
+    _skilled(w.hero, Skill.P_DAGGER, P_SKILLED)
+    stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
+    # to-hit is 16 at distance 2 (the miss fixture's arithmetic); a die
+    # of 20 misses, twice -- then the two wake rolls (0/0 wake, but the
+    # lines are what this pins).  C's The() strips the ordinal's own
+    # "the " (objnam.c 2210-2213), so BOTH lines read "The Nth dagger"
+    # (a volley of two names every missile -- C's m_shot.n > 1 gate),
+    # not "The the 2nd dagger".  The draw order per shot: the to-hit
+    # die, then the miss wake roll (no damage die: both miss).
+    ev = dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(2, 20, 0, 20, 0))
+    texts = _texts(ev)
+    assert "The 1st dagger misses the Goblin." in texts
+    assert "The 2nd dagger misses the Goblin." in texts
+
+
+def test_the_projected_hp_abort_stops_the_volley():
+    """Decision 13, the port's abort: C's loop keeps throwing past a
+    dead target; the port tracks projected hp and stops the moment the
+    target is provably dead, through endmultishot's line (C 589-601:
+    "You stop throwing after the 1st toss.").  A P_EXPERT ladder-3
+    volley at a sleeping goblin (hp 8, the fixture's): shot 1 hits for
+    3 (projected 5), shot 2 hits for 5 (projected 0 -- dead), and the
+    THIRD shot never flies: the stop line names the 2nd toss, two
+    DamageEvents went out (the producer never applies them --
+    goblin.hp is still 8 until process_events runs), and quan is
+    conserved (2 flew, 3 stayed)."""
+    w = make_world(
+        map=make_map(walls=((10, 4),)),
+        monsters=(make_monster(pos=(7, 4), mdata=MONS[PM_GOBLIN], sleeping=5),),
+    )
+    goblin = w.actors["goblin_0"]
+    _skilled(w.hero, Skill.P_DAGGER, P_EXPERT)
+    stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
+    # the draw order per shot: the to-hit die (1, far below the 17),
+    # then the damage die (3, then 5 -- the presets are verbatim),
+    # then the miss wake roll (never drawn: both shots hit)
+    ev = dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(3, 1, 3, 1, 5))
+    texts = _texts(ev)
+    assert "You throw 3 daggers." in texts
+    assert "You stop throwing after the 2nd toss." in texts
+    assert goblin.hp == 8  # the producer emits; process_events applies
+    dmg = [e for e in ev if isinstance(e, DamageEvent)]
+    assert len(dmg) == 2
+    assert [d.amount for d in dmg] == [3, 5]
+    assert all(d.target == "goblin_0" for d in dmg)
+    # two flew, three stayed: quan conserved
+    assert stack.quan == 3
+    assert_item_locations(w)
+
+
+def test_endmultishot_is_c_last_shot_silent():
+    """C: endmultishot (dothrow.c 589-601) prints nothing when the
+    cancel lands on the LAST shot (`gm.m_shot.i < gm.m_shot.n` is
+    false), and the shooting verb is C's own ("firing" / "shot" for
+    ammo with its launcher, "throwing" / "toss" otherwise)."""
+    assert endmultishot(3, 3, False) == []
+    assert endmultishot(3, 3, True) == []
+    assert [e.text for e in endmultishot(1, 3, False)] == [
+        "You stop throwing after the 1st toss."
+    ]
+    assert [e.text for e in endmultishot(2, 3, True)] == [
+        "You stop firing after the 2nd shot."
+    ]
 
 
 def test_ok_to_throw_reads_the_heros_type():

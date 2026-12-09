@@ -230,15 +230,19 @@ class ThrowCommand:
     Direction has no room for, §3.7): dz 0 is the bhit line, dz < 0
     up at the ceiling and dz > 0 down at your feet (phase E's
     toss_up / hitfloor; phase B lands both on the thrower's own
-    square).  A turn is spent, as in C (the ECMD_TIME of throw_obj);
-    the house rule spends it on the refusals too (the PLAN-DROP
-    decision-11 line).
+    square).  ``shotlimit`` is C's gc.command_count (the `3t` count
+    prefix, PLAN-THROW.md phase C): 0 means "no prefix", and the
+    value clamps the volley (dothrow.c 237-238) and voices C's count
+    line even for a single missile (243-248).  A turn is spent, as in
+    C (the ECMD_TIME of throw_obj); the house rule spends it on the
+    refusals too (the PLAN-DROP decision-11 line).
     """
 
     item_id: Optional[str] = None
     dx: int = 1
     dy: int = 0
     dz: int = 0
+    shotlimit: int = 0
 
 
 @dataclass(frozen=True)

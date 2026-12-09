@@ -1,5 +1,4 @@
-"""The hero's throw: the single-shot path of src/dothrow.c (PLAN-THROW.md
-phase B).
+"""The hero's throw: src/dothrow.c (PLAN-THROW.md phases B and C).
 
 The `t` command: the item leaves the pack (a stack splits, one object
 flies), the projectile walks the line (core.bhit, the shared walker of
@@ -20,9 +19,22 @@ their phase in PLAN-THROW.md §1.1):
   (C's only EXCLUDE is the NULL item, so every carried item is a
   candidate; the ladder's suggest / downplay ranking is data until
   C's getobj menu lands, PLAN-INVENT G);
-- ``throw_obj`` (86-293): the single-shot half -- the refusals in C's
-  order, the split, the slot clear, the line, the flight (the
-  multishot block, C 171-260, is phase C's: the count is fixed at 1);
+- ``throw_obj`` (86-293): the refusals in C's order, the multishot
+  block (C 171-260: the skill / role / race / crossbow rules, the
+  ``rnd(multishot)`` draw, the ``shotlimit`` clamp), the volley /
+  count line (C 263-268) and the volley loop (C 271-284: one split
+  per shot, the slot clear on the whole-object arm, freeinv,
+  throwit, the projected-hp abort -- decision 13);
+- ``_multishot`` (171-260): the volley-count block in C's order --
+  the entry gate (``quan > 1`` and the launcher / weapon-class rule,
+  the Confusion / Stunned term out), the skill ladder (the
+  P_SKILL(weapon_type) switch), the weakmultishot dexterity rule
+  (``ACURR(A_DEX) <= 6``), the crossbow-strength rule (C's human
+  threshold 18), the ``rnd(multishot)`` draw, the ``quan`` and
+  ``shotlimit`` clamps;
+- ``multishot_class_bonus`` (38-83): the per-role volley bonus table
+  (the port has no role selection yet -- the table is data, the
+  hero's role reads None and the default arm answers);
 - ``throwit`` (1510-1905): the dz == 0 flight -- the range from
   strength and weight, bhit, the monster hand-off, the landing
   (place_object + stackobj, the drop chain's shape);
@@ -34,11 +46,14 @@ their phase in PLAN-THROW.md §1.1):
   the weapon / ammo / HEAVY_IRON_BALL / BOULDER branches (the egg /
   pie / venom / potion arms are phase E/F's and take C's final else
   until then);
-- ``tmiss`` (2006-2023): the miss line + the 1/3 wake;
+- ``tmiss`` (2006-2023): the miss line + the 1/3 wake (the volley
+  ordinal rides ``mshot_xname``: "the 2nd arrow");
 - ``omon_adj`` (1968-2003): the target's size / sleep / immobilized /
   object adjustments;
 - ``throwit_return`` (1460-1466): folded into the returns (decision 4
-  -- the value IS the exit).
+  -- the value IS the exit);
+- ``endmultishot`` (589-601): the "you stop throwing" early-cancel
+  line, emitted by the volley loop's projected-hp abort.
 
 The two mutation channels (PLAN-THROW.md decision 5), exactly as
 drop / pickup / uhitm use them: item movement (splitobj / freeinv /
@@ -78,10 +93,13 @@ Deliberate divergences (the port's own; the C-level ones are
 PLAN-THROW.md §5):
 
 - **A single throw prints "You throw the X."**  C prints nothing for
-  a one-shot throw (its "You throw N X." line is the multishot /
-  shotlimit feedback); the port prints the drop family's cousin line
-  so the turn is visible in the log.  With a ``shotlimit`` > 0 the C
-  line ("You throw 1 dagger.") stands in for it.
+  a one-shot throw (its "You shoot N X." / "You throw N X." line is
+  the multishot / shotlimit feedback, gated on
+  ``multishot > 1 || shotlimit > 0``, C 263-268); the port prints the
+  drop family's cousin line so the turn is visible in the log.  The C
+  line stands in for it exactly where C prints it (a volley, or a
+  prefixed throw), with C's own verb ("shoot" for ammo with its
+  launcher wielded) and its own singular/plural pick.
 - **Every refusal spends a turn** (the house rule of PLAN-DROP
   decision 11 / the WieldCommand docstring): C's ECMD_OK / ECMD_TIME
   / ECMD_CANCEL split does not exist in step -- one command is one
@@ -93,6 +111,14 @@ PLAN-THROW.md §5):
   ok_to_throw's check_capacity (310; §5.14, PLAN-INVENT D); throw_obj's
   throw_gold (107-115; phase H -- a coin stack splits like any other
   stack until then), the MJOLLNIR arms (117-127; no artifacts),
+  the multishot block's Role_if / Race_if terms and
+  ``multishot_class_bonus``'s role table (148-220; the port has no
+  role selection and no race -- the hero's role reads None, the
+  default arm answers: no bonus, not weak), the Fumbling / Stunned
+  terms (148-150, 171; no such property / field -- the Confusion
+  half IS read, ``is_confused``), the quest-artifact
+  launcher bonus (211-216; no artifacts), the gnome crossbow-strength
+  threshold (228-232; no race -- the 18 is C's human one),
   u_wipe_engr (151; the engrave module has no wipe), the bare-handed
   cockatrice instapetrify (152-163; no throw-petrify), the welded
   check (165-168; canletgo's second arm already refuses it),
@@ -118,18 +144,20 @@ PLAN-THROW.md §5):
 
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from . import invent, mkobj, weapon, wield
 from .bhit import BhitType, bhit
 from .drop import canletgo, flooreffects
 from .events import DamageEvent, Event, MessageEvent, StatusEvent
-from .hacklib import distmin, is_stuck
+from .hacklib import distmin, is_confused, is_stuck, ordin
+from .hacklib_inflection import makeplural
 from .mondata import nohands, notake, throws_rocks
 from .monst_defs import MZ_MEDIUM
-from .objects import ObjClass, ObjType, Skill
+from .objects import OBJECTS, ObjClass, ObjType, Skill
 from .rules import current_ability
 from .types import DamageType, Item, Monster, World, is_pool
+from .weapon import P_EXPERT, P_SKILLED, Skills
 from .worn import W_ARMG, W_QUIVER, W_SWAPWEP, W_WEP, find_mac, which_armor
 
 O = ObjType  # noqa: E741 -- short alias for table lookups
@@ -273,11 +301,11 @@ def dothrow(
 
     ``shotlimit`` is C's gc.command_count (the ``3t`` prefix): C reads
     it out of the command global in ok_to_throw, the port receives the
-    value (decision 12 / §5.15 -- values, not globals).  Phase B fixes
-    the multishot count at 1, so the limit clamps nothing yet; what
-    reaches through is the message C prints for a prefixed throw
-    ("You throw 1 dagger.").  Phase C wires the prefix in the console
-    and the multishot block in throw_obj.
+    value (decision 12 / §5.15 -- values, not globals).  Phase C
+    clamps the volley to it (``_multishot``) and voices it through C's
+    count line ("You throw 1 dagger." -- the line's gate is
+    ``multishot > 1 || shotlimit > 0``, so a prefixed throw of one is
+    voiced; an unprefixed single throw keeps the port's own line).
     """
     mon = world.actors.get(mon_id)
     if mon is None:
@@ -306,25 +334,28 @@ def throw_obj(
     dz: int,
     rng,
 ) -> List[Event]:
-    """C: throw_obj (dothrow.c 86-293), the single-shot half (phase B):
-    the refusals in C's order, the split, the slot clear, the line,
-    the flight.
+    """C: throw_obj (dothrow.c 86-293): the refusals in C's order, the
+    multishot block (C 171-260, in ``_multishot``), the volley / count
+    line (C 263-268) and the volley loop (C 271-284).
 
-    The multishot block (C 171-260: the skill / role / race /
-    crossbow rules and the ``rnd(multishot)`` draw) is phase C's; until
-    then the count is 1 and ``shotlimit`` clamps nothing.  C's
-    unsplit_stack restore (288-292) is unreachable: every refusal
+    C's unsplit_stack restore (288-292) is unreachable: every refusal
     above the split leaves the stack whole, and the direction is
     resolved by the console before the command runs (see dothrow).
     The named skips inside the span are in the module docstring.
 
-    The slot clear is C's order (drop.py's in-pack form): the setu*
-    writers (the only writers) run while the item is still in the
-    pack, BEFORE the line and the freeinv -- the split child carries
-    no mask (splitobj's owornmask == 0), so a counted throw leaves the
-    parent's slot alone.  C's ``remove_worn_item`` clears the three
-    weapon slots; the W_ARMOR / W_ACCESSORY item was refused by
-    canletgo above.
+    The slot clear is C's order (drop.py's in-pack form) and C's
+    whole-object arm only (C 275-279): the setu* writers (the only
+    writers) run while the item is still in the pack, BEFORE the line
+    and the freeinv -- the split child carries no mask (splitobj's
+    owornmask == 0), so a counted throw leaves the parent's slot
+    alone.  C's ``remove_worn_item`` clears the three weapon slots;
+    the W_ARMOR / W_ACCESSORY item was refused by canletgo above.
+
+    The volley loop's projected-hp abort is the PORT's (decision 13):
+    C's loop keeps throwing past a dead target (the remaining missiles
+    may hit whatever is behind); the port tracks projected hp -- the
+    ``mhitu`` ``hero_hp`` trick -- and stops the moment the target is
+    provably dead, through ``endmultishot``.
     """
     # C 107-115: the gold branch (throw_gold, phase H): a coin stack
     # splits like any other stack until then -- one coin flies
@@ -345,33 +376,68 @@ def throw_obj(
     # C 170: the wet towel dries (silent -- C's verbose is FALSE)
     if weapon.is_wet_towel(item):
         weapon.dry_a_towel(item, -1, False)
-    # C 171-260: the multishot block -- phase C; the count is 1
+    # C 171-260: the multishot block (the volley count, in C's order)
+    wep = which_armor(world, mon, W_WEP)
+    multishot = _multishot(world, mon, item, wep, shotlimit, rng)
+    shooting = weapon.ammo_and_launcher(item, wep)
+    # C 263-268: the volley / count line, before the loop (C's xname
+    # carries no worn tail, so C's order is safe; the PORT's
+    # single-shot line below is built after the slot clear, for its
+    # tail -- the divergence the module docstring names)
     line: Optional[str] = None
-    if shotlimit > 0:
-        # C 263-268: the prefixed throw's line (multishot == 1 here)
-        line = f"You throw 1 {item.name}."
-    if item.quan > 1:
-        # C 271-273: one off the stack (the child is free; the parent
-        # keeps its letter and the rest)
-        flyer = mkobj.splitobj(world, item, 1)
-    else:
-        flyer = item
-        # C 275-279: the slot clear (in-pack form, C's order)
-        if flyer.owornmask & W_WEP:
-            wield.setuwep(world, mon, None)
-        if flyer.owornmask & W_SWAPWEP:
-            wield.setuswapwep(world, mon, None)
-        if flyer.owornmask & W_QUIVER:
-            wield.setuqwep(world, mon, None)
-    if line is None:
-        # the port's single-shot line (divergence, module docstring):
-        # after the slot clear, so it has no "(weapon in hand)" tail
-        line = f"You throw the {invent.doname(mon, flyer)}."
-    # C 280-284: the flight (freeinv first -- the item is loose the
-    # moment it leaves the chain)
-    invent.freeinv(world, mon.id, flyer)
-    events: List[Event] = [MessageEvent(line)]
-    events += throwit(world, mon, flyer, dx, dy, dz, rng)
+    if multishot > 1 or shotlimit > 0:
+        # C 243-248: singular(obj, xname) for a one-missile volley,
+        # the plural xname otherwise (C's own singular / plural pick)
+        name = item.name if multishot == 1 else makeplural(item.name)
+        line = f"You {'shoot' if shooting else 'throw'} {multishot} {name}."
+    # C 271-284: the volley loop -- one split per shot, the slot clear
+    # on the whole-object arm, freeinv, throwit; the projected-hp
+    # abort is the PORT's (decision 13)
+    events: List[Event] = []
+    projected: Dict[str, int] = {}
+    obj: Optional[Item] = item
+    flyer: Item
+    announced = False
+    for shot in range(1, multishot + 1):
+        if obj is not None and obj.quan > 1:
+            # C 271-273: one off the stack (the child is free; the
+            # parent keeps its letter and the rest)
+            flyer = mkobj.splitobj(world, obj, 1)
+        else:
+            assert obj is not None, "the shotlimit clamp keeps multishot <= quan"
+            flyer = obj
+            # C 275-279: the slot clear (in-pack form, C's order)
+            if flyer.owornmask & W_WEP:
+                wield.setuwep(world, mon, None)
+            if flyer.owornmask & W_SWAPWEP:
+                wield.setuswapwep(world, mon, None)
+            if flyer.owornmask & W_QUIVER:
+                wield.setuqwep(world, mon, None)
+            obj = None
+        if not announced:
+            if line is None:
+                # the PORT's single-shot line (divergence, module
+                # docstring): after the slot clear, so it has no
+                # "(weapon in hand)" tail
+                line = f"You throw the {invent.doname(mon, flyer)}."
+            events.append(MessageEvent(line))
+            announced = True
+        invent.freeinv(world, mon.id, flyer)
+        shot_events = throwit(
+            world, mon, flyer, dx, dy, dz, rng, shot=shot, shots=multishot
+        )
+        events += shot_events
+        # decision 13: the projected hp -- C's loop would keep
+        # throwing past the corpse; the port stops when the target is
+        # provably dead, through endmultishot
+        for e in shot_events:
+            if isinstance(e, DamageEvent):
+                projected[e.target] = (
+                    projected.get(e.target, world.actors[e.target].hp) - e.amount
+                )
+        if any(hp <= 0 for hp in projected.values()):
+            events += endmultishot(shot, multishot, shooting)
+            break
     # C 285: encumber_msg -- PLAN-INVENT D (§5.14), named
     return events
 
@@ -389,6 +455,8 @@ def throwit(
     dy: int,
     dz: int,
     rng,
+    shot: int = 0,
+    shots: int = 0,
 ) -> List[Event]:
     """C: throwit (dothrow.c 1510-1905): the flight.  Phase B is the
     ``dz == 0`` half (the range from strength and weight, bhit, the
@@ -414,6 +482,11 @@ def throwit(
 
     The in-flight object is a parameter, never a global (decision 4):
     the walker returns the Flight, the caller keeps the item.
+
+    ``shot`` / ``shots`` are C's ``gm.m_shot.i`` / ``.n`` -- the volley
+    counter the miss line's ordinal reads (C reads the global;
+    §5.12/§5.15 make it a value).  0 / <=1 means "no volley": the
+    plain name.
     """
     if dz != 0:
         # C 1581-1601: the dz branches -- phase B's minimal landings
@@ -456,7 +529,9 @@ def throwit(
     flight = bhit(world, mon.pos, (dx, dy), range_, BhitType.THROWN_WEAPON)
     if flight.target is not None:
         # C 1703-1706: the monster hand-off
-        hit_events, gone = throwit_mon_hit(world, mon, item, flight.target, rng)
+        hit_events, gone = throwit_mon_hit(
+            world, mon, item, flight.target, rng, shot, shots
+        )
         events += hit_events
         if gone:
             # C: thitmonst consumed the missile (should_mulch_missile,
@@ -532,6 +607,8 @@ def throwit_mon_hit(
     item: Item,
     target: Monster,
     rng,
+    shot: int = 0,
+    shots: int = 0,
 ) -> Tuple[List[Event], bool]:
     """C: throwit_mon_hit (dothrow.c 1482-1507): the hand-off from the
     walk to the hit resolution.  C's two C branches the port skips,
@@ -544,8 +621,12 @@ def throwit_mon_hit(
     missile.  Phase B's should_mulch_missile is not in yet (phase F),
     so the missile never disappears on a hit and the caller always
     lands it.
+
+    ``shot`` / ``shots`` ride through to thitmonst's miss line --
+    C's mshot_xname reads the volley state out of the ``gm.m_shot``
+    global; §5.12 makes it a value.
     """
-    return thitmonst(world, mon, target, item, rng)
+    return thitmonst(world, mon, target, item, rng, shot, shots)
 
 
 def thitmonst(
@@ -554,6 +635,8 @@ def thitmonst(
     target: Monster,
     item: Item,
     rng,
+    shot: int = 0,
+    shots: int = 0,
 ) -> Tuple[List[Event], bool]:
     """C: thitmonst (dothrow.c 2066-2362): the projectile hit -- the
     to-hit, the damage, the miss line.  Phase B is the weapon / ammo /
@@ -668,7 +751,7 @@ def thitmonst(
         if tmp >= dieroll:
             events += _hit_line(mon, target, item, rng)
         else:
-            events += tmiss(item, target, True, rng)
+            events += tmiss(item, target, True, rng, shot, shots, item.otyp)
         return events, False
     if item.otyp == int(O.HEAVY_IRON_BALL) or item.otyp == int(O.BOULDER):
         # C 2291-2312: the ball and the boulder (the exercise(A_STR)
@@ -676,12 +759,12 @@ def thitmonst(
         if tmp >= dieroll:
             events += _hit_line(mon, target, item, rng)
         else:
-            events += tmiss(item, target, True, rng)
+            events += tmiss(item, target, True, rng, shot, shots, item.otyp)
         return events, False
     # C 2314-2359: the egg / cream pie / venom / potion / befriend /
     # guaranteed_hit arms -- phases E/F (the breakage and the effect
     # systems); the port's answer is C's final else
-    events += tmiss(item, target, True, rng)
+    events += tmiss(item, target, True, rng, shot, shots, item.otyp)
     return events, False
 
 
@@ -715,14 +798,22 @@ def tmiss(
     target: Monster,
     maybe_wakeup: bool,
     rng,
+    shot: int = 0,
+    shots: int = 0,
+    otyp: Optional[int] = None,
 ) -> List[Event]:
     """C: tmiss (dothrow.c 2006-2023): the miss line + the wake roll.
 
     C's canseemon / M_AP_TYPE halves (the "it" vs "the goblin" wording
     for a mimic or an unseen target) are out -- no mimic in the port,
-    so the line is C's ``miss()`` shape: "The X misses the Y."  (The
-    name is ``mshot_xname``'s fragment, whose volley-ordinal half is
-    phase C's.)
+    so the line is C's ``miss()`` shape: "The X misses the Y."  The
+    name is ``mshot_xname(item, shot, shots)`` -- phase C's volley
+    ordinal rides it ("the 2nd arrow"; §5.12: C reads the volley out
+    of the ``gm.m_shot`` global, the port passes a value).  ``otyp``
+    is C's ``gm.m_shot.o`` -- the volley's otyp, which the name only
+    carries when the flying missile is the SAME row as the volleyed
+    stack (objnam.c 1091); the default None never matches, so a
+    hand-built call keeps the plain name.
 
     The wake (2020-2021): C draws ``rn2(3)`` unconditionally when
     maybe_wakeup and wakes the target on the 1/3; the draw stays in
@@ -731,9 +822,14 @@ def tmiss(
     clears the sleep counter; C's wakeup anger / mavenge bookkeeping
     is named).
     """
-    name = invent.mshot_xname(item)  # phase B: no volley -- the plain name
-    # C's miss() shape: The(missile) ... mon_nam(mon) -- "the Goblin"
-    events: List[Event] = [MessageEvent(f"The {name} misses the {target.name}.")]
+    volley = shots if (otyp is None or otyp == int(item.otyp)) else 0
+    name = invent.mshot_xname(item, shot, volley)
+    # C's miss() shape: The(missile) ... mon_nam(mon) -- "the Goblin".
+    # C's The() (objnam.c 2263-2269 -> the() 2210-2213) strips a
+    # leading "the " and capitalises, so the volley ordinal's own
+    # article is not doubled ("The 1st dagger", not "The the 1st").
+    subject = "The " + name[4:] if name.startswith("the ") else f"The {name}"
+    events: List[Event] = [MessageEvent(f"{subject} misses the {target.name}.")]
     if maybe_wakeup and _rn2(rng, 3) == 0:
         events.append(StatusEvent(target=target.id, effect="wake", duration=0))
     return events
@@ -789,6 +885,7 @@ def omon_adj(
 
 __all__ = [
     "dothrow",
+    "endmultishot",
     "ok_to_throw",
     "omon_adj",
     "throw_obj",
@@ -798,3 +895,110 @@ __all__ = [
     "thitmonst",
     "tmiss",
 ]
+
+
+# ------------------------------------------------------------
+# The volley count (C: the multishot block inside throw_obj,
+# dothrow.c 171-260; phase C)
+# ------------------------------------------------------------
+
+
+def _multishot(
+    world: World,
+    mon: Monster,
+    item: Item,
+    wep: Optional[Item],
+    shotlimit: int,
+    rng,
+) -> int:
+    """C: the multishot block (dothrow.c 171-260), in C's order.
+
+    The entry gate (173-178): ``quan > 1`` (one object can never
+    volley), and ammo needs its launcher wielded while any other
+    stackable WEAPON_CLASS object qualifies (C's
+    ``matching_launcher(obj, uwep)`` / ``oclass == WEAPON_CLASS``);
+    the ``Confusion || Stunned`` term is read for the half that
+    exists (``is_confused``; the port has no stunned property --
+    named skip).  The count then walks C's ladder:
+
+    - the skill bonus (180-192): P_SKILL(weapon_type(obj)) -- expert
+      is +1 and falls through to skilled's +1, basic or unskilled is
+      nothing, and weakmultishot suppresses the +1; the port's
+      weakmultishot is the dexterity rule alone (``ACURR(A_DEX) <=
+      6``; the Role_if wizard / cleric / healer / tourist terms are
+      named skips -- the port has no role selection);
+    - ``multishot_class_bonus`` (194; C 38-83): NAMED SKIP -- the
+      port has no role selection (the hero's role reads None, C's
+      default arm: no bonus), so it is not called;
+    - the race bow / quest-artifact arms (197-220): NAMED SKIP -- no
+      race, no artifacts;
+    - the crossbow-strength rule (223-232): a crossbow volley at
+      C's human threshold (``ACURRSTR < 18``; the gnome 16 is a named
+      skip -- no race) spends one extra ``rnd(multishot)`` draw --
+      C's own double draw for that arm, kept so the draw stream stays
+      C's;
+    - the final ``rnd(multishot)`` (234), the ``quan`` clamp (235-236)
+      and the ``shotlimit`` clamp (237-238).
+
+    The ``rnd(1)`` fact of this tree (rnd.c 60-64: RND() has no
+    shortcut for x == 1) is why a stack throw is NOT draw-free in C
+    even when the volley comes out one -- the draw below stays at
+    C's call site (the SeqRng suites count it).
+    """
+    multishot = 1
+    if item.quan <= 1:
+        return multishot
+    if weapon.is_ammo(item):
+        if not weapon.matching_launcher(item, wep):
+            return multishot
+    elif item.oclass != int(ObjClass.WEAPON):
+        return multishot
+    if is_confused(mon):
+        return multishot  # C's Stunned term is a named skip
+    weakmultishot = current_ability(mon, "dex") <= 6
+    skills = mon.skills if mon.skills is not None else Skills()
+    level = skills.skill[weapon.weapon_type(item)]
+    if level == P_EXPERT:
+        multishot += 1
+        # C falls through to the skilled arm
+        if not weakmultishot:
+            multishot += 1
+    elif level == P_SKILLED:
+        if not weakmultishot:
+            multishot += 1
+    skill = OBJECTS[int(item.otyp)].subtyp
+    if (
+        multishot > 1
+        and skill == -int(Skill.P_CROSSBOW)
+        and weapon.ammo_and_launcher(item, wep)
+        and current_ability(mon, "str") < 18
+    ):
+        multishot = _rnd(rng, multishot)
+    multishot = _rnd(rng, multishot)
+    if multishot > item.quan:
+        multishot = item.quan
+    if shotlimit > 0 and multishot > shotlimit:
+        multishot = shotlimit
+    return multishot
+
+
+def endmultishot(shot: int, multishot: int, shooting: bool) -> List[MessageEvent]:
+    """C: endmultishot (dothrow.c 589-601): the early-cancel line of
+    the volley loop's projected-hp abort (decision 13 -- C's own loop
+    keeps throwing past a dead target; the port stops when the target
+    is provably dead).  C's guard ``gm.m_shot.i < gm.m_shot.n`` is
+    the loop's ``shot < multishot`` -- a cancel on the last shot
+    prints nothing and resets nothing; C's verbose half is always
+    true here (the hero acts, not the dungeon), and its
+    svc.context.mon_moving half is a named skip that never fires for
+    the hero.
+    """
+    if shot < multishot:
+        return [
+            MessageEvent(
+                f"You stop {'firing' if shooting else 'throwing'} after "
+                f"the {shot}{ordin(shot)} "
+                f"{'shot' if shooting else 'toss'}."
+            )
+        ]
+    return []

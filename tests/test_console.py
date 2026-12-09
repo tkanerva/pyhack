@@ -508,6 +508,18 @@ def test_read_command_keymap_table(monkeypatch):
     # direction; ESC at either prompt is Never_mind, a wait
     assert press("t", "e", "l") == ThrowCommand("weapon_0", 1, 0, 0)
     assert isinstance(press("t", ""), WaitCommand)
+    # the count prefix (C: 't' with gc.command_count -- `3te` is C's
+    # `3t` and then 'e' at the getobj prompt, dothrow.c 351-376;
+    # PLAN-THROW.md phase C): C reads the count out of the COMMAND
+    # KEYSTROKE, so the digits ride in front of the line exactly like
+    # the drop family's `3d`, and the answer that follows is the item
+    # letter as usual; the direction answer after it is unchanged
+    assert press("3te", "l") == ThrowCommand("weapon_0", 1, 0, 0, 3)
+    assert press("3te", ">") == ThrowCommand("weapon_0", 0, 0, 1, 3)
+    # ESC at the direction prompt is Never_mind, a wait; the prefix
+    # over a letter the pack does not hold is the ladder's own
+    # "You don't have that object." retry (pinned by test_prompts.py)
+    assert isinstance(press("3te", ""), WaitCommand)
     # talk moved to C's own extended command (the #pray / #offer shape)
     assert press("#talk") == TalkCommand()
     # the kick (C: '#kick' -> dokick, src/dokick.c; PLAN-KICK.md phase
