@@ -119,7 +119,11 @@ the tree.
   scan for strays at any depth.  And the workspace's flake8 tool has no
   project_root parameter; pass paths relative to the workspace root
   (`pyhack/...`), and a nonexistent path (e.g. `pyhack/rules`) aborts
-  the run with E902.
+  the run with E902.  `simplegit__run_git_log` can go STALE: right
+  after a successful commit it kept showing the pre-commit log (HEAD
+  40383d7) while the repo's `.git/refs/heads/main` held the new sha
+  (c1574fe) — when the two disagree, trust `.git/refs/heads/main` (or
+  `git show <sha>` on the exact sha) over the log tool.
 
 ## 5. Next steps
 1. ~~**Verify + commit PLAN-THROW phase C**~~ — **DONE** (Dec 9,
