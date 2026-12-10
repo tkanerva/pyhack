@@ -13,7 +13,57 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Dec 10, the phase C naming round):**
+**Current tree state (Dec 10, third round — the phase C item 4 map corrected):**
+**No code landed this round; the tree is clean** (7 commits ahead of
+`origin/main`, only the four `.bak` strays).  The round BEFORE this one
+reconnoitred phase C item 4 and died at the tool-call limit with the tree
+untouched, leaving a prepared HANDOFF update that this round **verified and
+found materially wrong**, so it was not applied.  Two corrections the next
+round must carry (both verified against the C and the tree):
+
+1. **The "every pinned test stays pinned" claim is false.**  The dead
+   round assumed the routed fixtures were `otyp == 0` demo items, so
+   `doname`'s `_demo_doname` fallback would keep them pinned.  They are
+   not: pickup's `_dagger`, worn's `_item`, hunger's `make_food`, and the
+   demo starting kit all carry **real otyps**.  `doname`'s `_doname` arm
+   adds the article + BUC / erosion / `+N` prefix for a real-otyp item,
+   so routing would turn "You pick up the dagger." into "You pick up a
+   uncursed dagger.", "This apple is delicious!" into "This uncursed
+   apple is delicious!", "You are now wearing the chain mail." into
+   "You are now wearing an uncursed chain mail." — **breaking the pins**.
+   Routing is therefore a genuine re-grounding wave (≈20 assertions across
+   test_pickup / test_hunger / test_occupation / test_worn / test_rings /
+   test_step / test_web / test_console), not a no-op.
+2. **C does not use `doname` at most of these sites.**  Verified C
+   spans: pickup feedback is `prinv` → `xprname` (pickup.c 1948-1976,
+   called at 1887; **`xname`, not `doname`** — invent.c 2916-2995); the
+   eat "delicious" line is `give_feedback`'s `singular(otmp, xname)`
+   (eat.c 2806-2815); "finish eating" is `done_eating`'s `food_xname`
+   (eat.c 561-564; `food_xname` 217-235, the `the`-prefixed singular);
+   `on_msg` is `an(xname)` for armor / `prinv` for rings+amulets
+   (do_wear.c 75-99).  **Only two sites use `doname` in C:** `off_msg`
+   (`You("were wearing %s.", doname(otmp))`, do_wear.c 71) and `doeat`'s
+   resume line (`You("%s %s.", …, doname(otmp))`, eat.c 3048-3050).
+   Route **per site, matching C's actual naming function** — do NOT blanket
+   `doname`.  `scrolls._yname` stays OUT (its C is `Yname2` / `yobjnam2`,
+   needs the unported `vtense` / `otense`); `zap.py`'s wand lines name a
+   `WandType` enum, not an `Item` (out of scope).
+
+   **The fidelity rule resolves the pickup-line question:** C's real
+   pickup success line IS the inventory form (`prinv`/`xprname` →
+   "a - a dagger"), so the port's "You pick up the dagger." sentence is
+   ALREADY a divergence (test_pickup.py's header documents it).  Re-routing
+   the name rendering through `xname` (not `doname`) keeps the port's
+   sentence shape while making the *name* C-faithful; whether to also
+   switch to the inventory form is a play-from-the-player's-eye decision
+   for the implementer, not a silent one.
+
+   `_fprefx(mon, item)` needs a `world` parameter added (its call site
+   `eat_food` has one) IF the "delicious" line is routed through a
+   world-aware naming call; `singular(world, item)` already takes a
+   `world`.
+
+**Previous round (the phase C naming round):**
 **Wave 24 / PLAN-INVENT phase C (the naming slice) landed this
 round** — `core/objnam.py` is the port of the naming subset of
 objnam.c (PLAN-INVENT decision 9): `xname` (the xname_flags class
@@ -432,6 +482,25 @@ here has no delete.
   per-shot test's stack is greased, not cursed; and a GREASED
   cloak / throwable DOES slip (C 1535's `obj->greased ||` arm — the
   `slipok = FALSE` arm is the cursed-only case).
+- **Tooling notes (Dec 10, the phase C item 4 map-correction round):**
+  (1) **A dead round's prepared handoff is a hypothesis, not a fact.**
+  This round's predecessor left a complete HANDOFF update claiming the
+  routing was a no-op ("every pinned test stays pinned"); verifying it
+  against the C and the fixtures showed the claim FALSE (the fixtures are
+  real-otyp, and C uses `xname`/`singular`/`food_xname` at most sites,
+  not `doname`).  Always re-derive a dead round's central claim before
+  committing to it.  (2) **Never search C with multiline regex** (a `\n`
+  in the `simplegrep__grep` pattern) — every such call returns empty or an
+  E-format error while burning the call budget (the predecessor spent
+  ~200 calls on the pickup line and died).  Use single-line patterns and
+  `rust__read_source_lines` spans (the symbol spans live in
+  `nethack_index/symbols/*.json`).  (3) `filesystem__read_file` cannot
+  take `head` AND `tail` together (error); use `rust__read_source_lines`
+  with `context_before`/`context_after` for a span.  (4) There is no
+  general Python-probe tool — `python -c` is unavailable, so the only way
+  to confirm a `doname`/`xname` rendering is to write a throwaway pytest
+  and run it (or read the C and the landed `test_objnam.py` table, which
+  already pins "a +0 short sword", "an uncursed chain mail", etc.).
 
 ## 5. Next steps
 1. ~~**PLAN-THROW phase D**~~ — **DONE** (Wave 17).
@@ -454,11 +523,18 @@ here has no delete.
    differ, so the port does too; 1855 green, both sides
    mutation-checked).  Phase H's only remainder is **gold** (item 2,
    blocked on PLAN-INVENT E).
-3. **Next: Wave 6's rest** (PLAN-INVENT C→E → PLAN-PICKUP — the next
-   writable wave; PLAN-INVENT E unblocks phase H's gold), **then
-   PLAN-BREATH** (`dobuzz`; `core/bhit.py` is the walker its beams
-   migrate onto), **then PLAN-KICK phase C** (`findit()` / `mfind0()` /
-   the autosearch intrinsic).
+3. **Next: PLAN-INVENT phase C item 4 — the message routing** (the
+   next writable act; the CORRECTED per-site map is in §2's current-state
+   block: route each site through the naming function C actually uses
+   there — `xname` for pickup / `on_msg`, `singular(xname)` for the
+   "delicious" line, `food_xname` for "finish eating", `doname` ONLY for
+   `off_msg` and the `doeat` resume line — and re-ground the ≈20 pinned
+   assertions the routing changes; do NOT blanket `doname`).  Then
+   PLAN-INVENT D → E (weight / `encumber_msg`, gold; E unblocks phase H's
+   gold and PLAN-PICKUP), **then PLAN-BREATH** (`dobuzz`;
+   `core/bhit.py` is the walker its beams migrate onto), **then
+   PLAN-KICK phase C** (`findit()` / `mfind0()` / the autosearch
+   intrinsic).
 4. Interleavable small items: the 17 `read.c` `seffects()` STUBs, the
    full `mmove()` (monsters cannot open doors), PLAN-MAKEMON phase F's
    monster groups, `m_dowear`, the three pre-existing E704s in
