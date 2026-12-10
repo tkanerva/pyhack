@@ -806,3 +806,70 @@ def test_an_unwielded_aklys_is_thrown_and_stays_thrown():
     assert aklys.pos == (6, 4)  # the flight's end: the hero's square
     assert aklys.carrier is None
     assert_item_locations(w)
+
+
+# ------------------------------------------------------------
+# Phase H item 4 -- the cursed / greased slip
+# (C: m_throw 622-637 -- the rn2(7) grip roll, the verbose line,
+# the rn2(3) - 1 re-aim and the (0, 0) pair's drop_throw)
+# ------------------------------------------------------------
+
+
+def test_a_cursed_dagger_slips_and_flys_sideways():
+    """C 622-637: a cursed dagger rolls ``!rn2(7)`` on the zero -- the
+    verbose line "The dagger slips as Goblin throws it!" (C's
+    ``Tobjnam(obj, "slip")`` + ``mon_nam``, the port's spelling of
+    both), then re-aims ``rn2(3) - 1``: the presets (0, 1) give (0,
+    -1) -- due NORTH -- so the missile flies up from (10, 4) and lands
+    on the hero's row (the hero walks INTO the flight's line at (4, 4),
+    the range_ = 6 step the north walk reaches): the re-aim is proved
+    by the landing square, not by a miss line (the flight is otherwise
+    the ordinary one -- dmgval's die, thitu's rnd(20) = 16, the miss
+    band: tlev 8 + 8 vs the computed AC 5)."""
+    w = make_world(hero=make_hero(pos=(6, 4), hp=100))
+    g = _goblin(pos=(10, 4))
+    w.actors[g.id] = g
+    dagger = equip(w, g, _item(ObjType.DAGGER))
+    dagger.cursed = True
+    ev = m_throw(w, g, 10, 4, -1, 0, 6, dagger, rng=SeqRng(0, 0, 1, 3, 16))
+    assert "The dagger slips as Goblin throws it!" in texts(ev)
+    assert any("misses you" in t for t in texts(ev))
+    assert dagger.pos == (4, 4)  # the hero's row, not the goblin's throw
+    assert dagger.carrier is None
+    assert_item_locations(w)
+
+
+def test_the_monsters_slip_roll_is_spent_only_when_it_can_fail():
+    """C's ``&&`` order short-circuits: a clean dagger spends NOTHING
+    (the empty-SeqRng tripwire on the whole flight), and a cursed
+    dagger thrown with no horizontal component (dy only) spends
+    nothing either -- C's ``!rn2(7)`` never runs, the flight proceeds
+    straight up (dmgval's die, thitu's rnd(20))."""
+    w = make_world(hero=make_hero(pos=(6, 4), hp=100))
+    g = _goblin(pos=(10, 4))
+    w.actors[g.id] = g
+    dagger = equip(w, g, _item(ObjType.DAGGER))
+    m_throw(w, g, 10, 4, 0, -1, 6, dagger, rng=SeqRng(3, 20))  # clean
+    dagger.cursed = True
+    m_throw(w, g, 10, 4, 0, -1, 6, dagger, rng=SeqRng(3, 20))  # vertical
+    assert_item_locations(w)
+
+
+def test_the_monsters_slipped_zero_pair_drops_it_at_its_feet():
+    """C 633-635: the ``rn2(3) - 1`` pair lands on (0, 0) -- the
+    monster's own ``drop_throw(singleobj, 0, gb.bhitpos.x, gb.bhitpos.y)``
+    drops the missile at the thrower's feet and m_throw RETURNS (the
+    flight never walks).  A dagger fails breaktest, so it lands intact
+    on the goblin's square (10, 4), and no thitu draw is spent (the
+    hero was never thrown at)."""
+    w = make_world(hero=make_hero(pos=(6, 4), hp=100))
+    g = _goblin(pos=(10, 4))
+    w.actors[g.id] = g
+    dagger = equip(w, g, _item(ObjType.DAGGER))
+    dagger.cursed = True
+    ev = m_throw(w, g, 10, 4, -1, 0, 6, dagger, rng=SeqRng(0, 1, 1))
+    assert "The dagger slips as Goblin throws it!" in texts(ev)
+    assert dagger.pos == (10, 4)  # the goblin's own square
+    assert dagger.carrier is None
+    assert not any(isinstance(e, DamageEvent) for e in ev)
+    assert_item_locations(w)

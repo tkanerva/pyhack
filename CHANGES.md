@@ -5,6 +5,60 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 23: the cursed / greased slip -- PLAN-THROW.md phase H item 4
+
+**Why:** phase H item 3 (the aklys tether) left the slip roll as the
+plan's last writable item (gold needs PLAN-INVENT E): a cursed or
+greased object can slip from the grip -- C rolls it in `throwit`
+(dothrow.c 1528-1549) AND in `m_throw` (mthrowu.c 622-637), the same
+`rn2(7)` shape twice.  Both spans are now ported -- NOT a shared
+helper, because C's two rolls are not one (the hero's mutates
+`u.dx/dy/dz` and sets `impaired`; the monster's re-aims and may land
+at once).
+
+1. **`core/throw.py`**: the slip block at the top of `throwit`, C's
+   own position -- so a cursed / greased stack volleys with a roll
+   PER SHOT (the volley loop calls `throwit` once per missile).  The
+   `rn2(7)` is spent only when the item is cursed or greased AND the
+   throw has a horizontal component (C's `&&` order short-circuits --
+   a vertical throw never rolls); the misfire line for ammo with its
+   launcher (C 1531-1532), C's "The X slips as you throw it!" for a
+   greased OR throwing-weapon item (1534-1538, `_tobjnam` -- the new
+   `Tobjnam` spelling helper next to `_doname2`), the cursed-but-not-
+   throwable arm that spends the die and keeps the direction
+   (1539-1540), the `rn2(3) - 1` re-aim with the (0, 0) pair's
+   `dz = 1` (1543-1546), and the `impaired = TRUE` (1547) the return
+   branch and the ceiling arm read.  The stamina drop right after it
+   (1551-1562) stays §5.14's named skip (no capacity machinery).
+2. **`core/mthrowu.py`**: `m_throw`'s 622-637 half after the pack
+   removal / split: the same `rn2(7)` gate, C's verbose slip line
+   spoken unconditionally (the module's no-vision-gating rule --
+   `monshoot`'s own line has no gate either; C's misfire verb arm
+   named: the monster's ammo is never cursed / greased in the port's
+   kit data), the `rn2(3) - 1` re-aim, and the (0, 0) pair's
+   `drop_throw` at the thrower's feet with an immediate return
+   (C 633-635).
+3. **Tests** (8 cases, 1847 -> 1855): 5 hero cases
+   (`test_throw.py`: the cursed dagger's sideways slip and re-aim,
+   the short-circuit gate -- clean and vertical throws spend NOTHING,
+   the empty-SeqRng tripwire, the (0, 0) pair's straight-down drop,
+   the cursed cloak that rolls but never slips -- C's `slipok = FALSE`
+   arm, and the per-shot volley roll with C's draw order -- the
+   multishot `rnd(2)` first, then per shot the slip roll and its
+   re-aim pair) and 3 monster cases (`test_mthrowu.py`: the goblin's
+   cursed dagger's re-aim, the same short-circuit gate, the (0, 0)
+   pair's drop at the goblin's feet).  Both sides mutation-checked:
+   neutering each slip gate turned exactly its slip tests red and
+   left the gate / tripwire tests green.  Two C facts the round
+   pinned: a GREASED cloak WOULD slip (C 1535's `obj->greased ||` arm
+   -- the `slipok = FALSE` arm is the CURSED-only case), and a cursed
+   WIELDIED weapon never reaches the roll at all (C's own weld rule:
+   `canletgo` refuses it first -- the volley test's stack is greased,
+   not cursed, for exactly that reason).
+
+**Verified:** pytest 1855 passed / 0 failures, mypy clean over 130
+files, flake8 and black clean on every touched file.
+
 ## Wave 22: the aklys tether -- PLAN-THROW.md phase H item 3
 
 **Why:** phase H item 1 (the spit) left the throw-and-return weapon

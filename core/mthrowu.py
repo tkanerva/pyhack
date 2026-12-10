@@ -18,7 +18,8 @@ functions of PLAN-THROW.md §1.2 name their owning waves):
 - ``monshoot`` (261-314): the "The Goblin throws a dagger!" line and
   the volley loop;
 - ``m_throw`` (571-845): the flight -- the pack removal / split, the
-  per-tile monster skip, the hero branch, ``thitu``, ``drop_throw``;
+  cursed / greased slip (622-637, phase H item 4), the per-tile
+  monster skip, the hero branch, ``thitu``, ``drop_throw``;
 - ``m_useup`` / ``m_useupall`` (1161-1170 / 1153-1158): the pack
   consumption;
 - ``m_carrying`` (1404-1414): does this monster carry that otyp?;
@@ -76,10 +77,17 @@ Deliberate divergences (PLAN-THROW.md §5 + phase G's own):
   ARWEP weapon is thrown and stays thrown (C's own ``tethered_weapon``
   gate: ``obj == MON_WEP(mon)``).  The tether's display flight
   (``tmp_at(DISP_TETHER, …)`` / BACKTRACK, 650-671) is §5.1's no-op.
-- **No slip** (the cursed / greased ``rn2(7)`` of 622-637 is phase H
-  item 4's shared roll -- the hero's ``throwit`` has the same shape at
-  dothrow.c 1528-1549; check both spans before duplicating), so the
-  direction never fails here.
+- **The slip landed** (622-637, phase H item 4): a cursed or greased
+  missile rolls ``rn2(7)`` once per ``m_throw`` call -- the verbose
+  slip line (C gates it on ``canseemon`` AND ``flags.verbose``; the
+  port speaks it unconditionally, the module's no-vision-gating rule
+  -- ``monshoot``'s own line has no gate either), the ``rn2(3) - 1``
+  pair, and the (0, 0) pair landing at the monster's feet via
+  ``drop_throw``.  The hero's ``throwit`` has the same roll at
+  dothrow.c 1528-1549 (the two spans differ: the hero's mutates
+  ``u.dx/dy/dz`` and sets ``impaired``; the monster's re-aims and
+  may land at once -- neither is a shared helper in C, so neither
+  is one here).
 - **No vision gating on the lines** (C's ``canseemon`` / ``cansee`` /
   ``mesg_given`` display state): the monster is assumed to see the
   hero when ``lined_up`` says the line is clear -- the runtime has no
@@ -596,12 +604,13 @@ def m_throw(
     stop below.
 
     ``shot`` / ``shots`` ride to the miss line (C's ``gm.m_shot``
-    global, §5.12's value).  The cursed / greased slip (622-637), the
-    ``stop_occupation`` of the hero branch (786 -- the meal keeps
-    running in the port; C's interruption needs the occupation to be
-    the hero's own meal, which no demo path starts today) and the
-    ``tmp_at`` animation are the named skips above.  The tether
-    (584-587, 787-833, phase H item 3): a WIELDED aklys sets
+    global, §5.12's value).  The cursed / greased slip (622-637)
+    landed with phase H item 4 (the module docstring's divergence
+    entry); the ``stop_occupation`` of the hero branch (786 -- the
+    meal keeps running in the port; C's interruption needs the
+    occupation to be the hero's own meal, which no demo path starts
+    today) and the ``tmp_at`` animation are the named skips above.
+    The tether (584-587, 787-833, phase H item 3): a WIELDED aklys sets
     ``return_flightpath`` instead of landing (hit or end-of-path), and
     the tail (829-830) flies it home through ``return_from_mtoss``;
     an untethered ARWEP weapon lands like any missile (C's own
@@ -622,6 +631,35 @@ def m_throw(
         flyer = obj
     else:
         flyer = mkobj.splitobj(world, obj, 1)
+    # C 622-637 (phase H item 4): the cursed / greased slip.  One
+    # ``rn2(7)`` per m_throw call (i.e. per shot of a volley), the die
+    # spent only when the missile is cursed or greased AND the throw
+    # has a horizontal component (C's ``&&`` order short-circuits).
+    # The verbose line: C gates it on canseemon AND flags.verbose --
+    # the port speaks it unconditionally (the module's no-vision-
+    # gating rule; monshoot's own line has no gate either).  C's
+    # Misfire-vs-slip verb choice reduces to the slip (the ammo arm's
+    # message is "X misfires!" -- the message names a misfire, the
+    # direction re-rolls the same as the slip arm's, and the
+    # monster's ammo is never cursed or greased in the port's kit
+    # data, so the misfire line stays named -- the tests pin the slip
+    # half only).
+    if (flyer.cursed or flyer.greased) and (dx or dy):
+        if not _rn2(rng, 7):
+            from .throw import _tobjnam
+
+            events.append(
+                MessageEvent(f"{_tobjnam(mon, flyer)} slips as {mon.name} throws it!")
+            )
+            dx, dy = _rn2(rng, 3) - 1, _rn2(rng, 3) - 1
+            if not dx and not dy:
+                # C 633-635: the (0, 0) pair -- the missile drops at
+                # the thrower's feet (drop_throw with bhitpos = start)
+                land_events, _broken = drop_throw(
+                    world, mon, flyer, False, start[0], start[1], rng
+                )
+                events += land_events
+                return events
     pos = start
     remaining = range_
     while True:

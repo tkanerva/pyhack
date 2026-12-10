@@ -47,6 +47,14 @@ their phase in PLAN-THROW.md §1.1):
 - ``return_throw_to_inv`` (1910-1965): the returning missile into the
   pack -- the split-undo half, the slot re-equip from ``wep_mask``,
   the two-weapon reinstatement; phase H item 3;
+- the cursed / greased slip (1528-1549, at the top of ``throwit``,
+  phase H item 4): the ``rn2(7)`` grip roll -- the misfire line for
+  ammo with its launcher, C's "slips as you throw it!" for a greased
+  or throwable item, the ``rn2(3) - 1`` pair that aims the missile at
+  a random direction (or straight down on the (0, 0) pair), and the
+  ``impaired = TRUE`` the return branch and the ceiling arm read;
+  the stamina drop right after it (1551-1562) stays §5.14's named
+  skip (no capacity machinery);
 - ``sho_obj_return_to_u`` (1442-1458): the display-only return flight
   -- the plan's no-op (§5.1, no animation);
 - ``throwit``'s dz dispatch (1581-1601): the ``u.dz != 0`` branch --
@@ -181,8 +189,8 @@ PLAN-THROW.md §5):
   u_wipe_engr (151; the engrave module has no wipe), the bare-handed
   cockatrice instapetrify (152-163; no throw-petrify), the welded
   check (165-168; canletgo's second arm already refuses it),
-  encumber_msg (285; §5.14); throwit's cursed / greased slip
-  (1528-1549; phase H item 4), the stamina drop (1551-1562; §5.14),
+  encumber_msg (285; §5.14); throwit's stamina drop (1551-1562;
+  §5.14),
   the swallow / boomerang branches (1571-1613; §5.4 -- the boomerang's
   flight is ``boomhit``, not ported, so ``auto_return``'s boomerang
   arm goes with it), the uball caps (1628-1633 / 1670-1671; no ball),
@@ -802,9 +810,11 @@ def throwit(
     cap (1666-1669).  The named skips inside the span are in the
     module docstring; the ones worth repeating at the call site:
 
-    - the cursed / greased slip (1528-1549) and the stamina drop
-      (1551-1562) are phase H item 4 / §5.14 -- until then the
-      direction is the command's and the grip never fails;
+    - the stamina drop (1551-1562) is §5.14's named skip (PLAN-INVENT
+      D) -- until then the grip never fails from weight.  The cursed /
+      greased slip (1528-1549) landed with phase H item 4, at C's own
+      position -- the top of ``throwit``, so a cursed stack volleys
+      with a slip roll PER SHOT, as C rolls it;
     - the boomerang branch (1603-1613) is NAMED: its flight is
       ``boomhit``, which is not ported (the AutoReturn macro's
       boomerang arm goes with it -- ``auto_return`` covers the wielded
@@ -841,13 +851,52 @@ def throwit(
     # named (no such field -- the module docstring's skip list).
     # C 1524 + 1566: the AutoReturn question and the tethered flag.
     impaired = is_confused(mon) or is_blind(mon) or is_hallucinating(mon)
+    # C 1528-1549 (phase H item 4): the cursed / greased slip.  At
+    # C's own position -- the top of throwit, i.e. PER SHOT of a
+    # volley (throw_obj's loop calls throwit once per missile) -- and
+    # BEFORE the dz dispatch, so a slipped vertical throw (the
+    # ``(u.dx || u.dy)`` gate fails) never rolls.  The die is spent
+    # only when the item is cursed or greased AND the throw has a
+    # horizontal component (C's ``&&`` order short-circuits).  C's
+    # u.dx / u.dy / u.dz become the port's locals; the mutated values
+    # ride into the range / bhit / dispatch below.
+    slip_events: List[Event] = []
+    if (item.cursed or item.greased) and (dx or dy):
+        if not _rn2(rng, 7):
+            wep = which_armor(world, mon, W_WEP)
+            slipok = True
+            if weapon.ammo_and_launcher(item, wep):
+                # C 1531-1532: the misfire arm
+                slip_events.append(MessageEvent(f"{_tobjnam(mon, item)} misfires!"))
+            elif item.greased or weapon.throwing_weapon(item):
+                # C 1534-1538: the slip arm (C's BUG comment about the
+                # plural name rides verbatim -- a greased pair of
+                # gloves says "slip" for a plural subject in C too)
+                slip_events.append(
+                    MessageEvent(f"{_tobjnam(mon, item)} slips as you throw it!")
+                )
+            else:
+                # C 1539-1540: cursed but not meant to be thrown --
+                # the roll was spent, the throw keeps its direction
+                slipok = False
+            if slipok:
+                dx = _rn2(rng, 3) - 1
+                dy = _rn2(rng, 3) - 1
+                if not dx and not dy:
+                    dz = 1  # C 1545-1546: straight down, at your feet
+                # C 1547: the slip impairs the grip -- the flag the
+                # return branch (1721+) and the ceiling arm (1582-1589)
+                # read below
+                impaired = True
     arw = weapon.autoreturn_weapon(item)
     returning = auto_return(item, wep_mask)
     tethered = bool(arw is not None and arw.tethered and (wep_mask & W_WEP) != 0)
     tether_released = False  # C's tether_released_msg dedup (1525)
     if dz != 0:
-        # C 1581-1601: the dz dispatch (phase E; no bhit on this axis)
-        return _throwit_dz(
+        # C 1581-1601: the dz dispatch (phase E; no bhit on this axis).
+        # The slip's own lines precede it (a slipped (0,0) pair just
+        # set dz = 1, so the dispatch sees the new value, as C's does)
+        return slip_events + _throwit_dz(
             world,
             mon,
             item,
@@ -872,7 +921,8 @@ def throwit(
     # §6, pinned in tests/test_throw.py)
     divisor = 100 if item.otyp == int(O.HEAVY_IRON_BALL) else 40
     range_ = max(urange - item.owt // divisor, 1)
-    events: List[Event] = []
+    events: List[Event] = list(slip_events)  # C 1532 / 1538: the slip's
+    # own line prints before the flight resolves
     if weapon.is_ammo(item):
         # C 1637-1650: the launcher half
         if weapon.ammo_and_launcher(item, wep):
@@ -1182,6 +1232,21 @@ def _doname2(mon: Monster, item: Item) -> str:
     article yet (PLAN-INVENT phase C is open), so the "The " is the
     port's spelling of C's article -- the same rendering ``tmiss`` /
     ``_hit_line`` already pin."""
+    name = invent.doname(mon, item)
+    if name.startswith("the "):
+        return "The " + name[4:]
+    return f"The {name}"
+
+
+def _tobjnam(mon: Monster, item: Item) -> str:
+    """C: ``Tobjnam(obj, verb)`` (objnam.c) -- ``xname`` with the
+    article capitalised (C's ``The()`` over the name), the subject of
+    the slip / misfire lines (dothrow.c 1532 / 1538, mthrowu.c
+    627-628).  Same rendering rule as ``_doname2``: the port's
+    ``doname`` carries no article yet (PLAN-INVENT phase C is open),
+    so the "The " is the port's spelling of C's article.  The verb
+    itself is the caller's -- the two C sites carry it in their own
+    line template."""
     name = invent.doname(mon, item)
     if name.startswith("the "):
         return "The " + name[4:]

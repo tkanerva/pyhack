@@ -1,8 +1,9 @@
 # Plan: Wave 7 — throwing and shooting (`dothrow.c` + `mthrowu.c`)
 
 **Status: phases ✅ 0, ✅ A, ✅ B, ✅ C, ✅ D, ✅ E, ✅ F, ✅ G,
-✅ H-item-1 (spit) and ✅ H-item-3 (the aklys tether) landed; H's
-rest (gold / slip) open.**
+✅ H-item-1 (spit), ✅ H-item-3 (the aklys tether) and ✅ H-item-4
+(the cursed / greased slip) landed; H's rest is gold only (needs
+PLAN-INVENT E).**
 Phase 0
 (the substrate audit and its helpers), phase A (`core/bhit.py`, the
 flight walker), phase B (`core/throw.py`, the hero's `t`), phase C
@@ -28,8 +29,12 @@ the `rnd(25)` blindinc, the acid venom's damage arm, and
 `mattacku`'s `AT_SPIT` at-range2 route) and phase H item 3 (the aklys
 tether: `throw.auto_return` / `return_throw_to_inv`, `throwit`'s
 return branch and the tethered range cap, the ceiling-return arm,
-`mthrowu.return_from_mtoss` with `m_throw`'s tethered arms) are
-in the tree and tested — `tests/test_bhit.py` (20 cases),
+`mthrowu.return_from_mtoss` with `m_throw`'s tethered arms), phase H
+item 4 (the cursed / greased slip: `throwit`'s `rn2(7)` grip roll at
+C's own position -- the misfire / slip lines, the `rn2(3) - 1`
+re-aim, the (0, 0) pair's straight-down drop and the `impaired =
+TRUE` -- and `m_throw`'s 622-637 half with its (0, 0) pair's
+`drop_throw`) are in the tree and tested — `tests/test_bhit.py` (20 cases),
 `tests/test_throw.py` (substrate + the phase B, C, D, E, F and the
 phase H tether sections), `tests/test_mthrowu.py` (22 cases, the
 phase G + the phase H spit and tether sections),
@@ -42,9 +47,10 @@ down at its own square (phase E), breakables shatter (phase F;
 the potion / camera / pyrolisk contents arms stay named for their
 owning waves) and a monster armed with a throwable now fights back
 from range (phase G), a wielded aklys returns to the hand -- hero
-and monster, catch / miss-return / fail included (phase H item 3);
-spit / gold / tether (H) -- gold and the slip roll -- are not in
-the tree yet.  Everything in F–H was
+and monster, catch / miss-return / fail included (phase H item 3),
+and a cursed or greased object slips from the grip -- hero AND
+monster (phase H item 4); gold (H item 2) is not in the tree yet
+(needs PLAN-INVENT E).  Everything in F–H was
 proposed, and the audit that gated it has been re-run against the code:
 its seven stale claims are corrected below (§2, §3.10, §4 phase 0, §6,
 §7), and phase B's landing corrected one more (item 5's "beyond it",
@@ -70,7 +76,9 @@ After phase E (up and down): 1811 green, mypy clean over 128 files.
 After phase F (breakage + the object-hit half): 1818 green, mypy
 clean over 128 files.  After phase G (monsters that throw):
 1832 green, mypy clean over 130 files.  After phase H item 1
-(the spit): 1836 green, mypy clean over 130 files.
+(the spit): 1836 green, mypy clean over 130 files.  After phase H
+item 4 (the cursed / greased slip): 1855 green, mypy clean over 130
+files.
 
 **Goal:** the two halves of one mechanic. **The hero** throws (`t`) and
 shoots a launcher (`f`): a stack splits, a volley leaves the pack, the
@@ -936,19 +944,36 @@ test that wants the throw in the same turn pre-wields with
    notcaught floor chain) with `m_throw`'s tethered arms (584-587,
    787-833).  The boomerang branch (1603-1613) stays named: its
    flight is `boomhit`, not ported.
-4. The cursed / greased slip (`rn2(7)` → a random direction) and the
-   stamina drop (`calc_capacity` + the hp/weight rule) — both are small
-   and both are in `throwit`, so they land once.
+4. ✅ The cursed / greased slip (`rn2(7)` → a random direction):
+   **landed (Wave 23)** -- `throwit`'s 1528-1549 half at C's own
+   position (the top of `throwit`, so a cursed / greased stack
+   volleys with a roll PER SHOT): the `rn2(7)` spent only when the
+   item is cursed or greased AND the throw has a horizontal
+   component, the misfire line (ammo with its launcher), C's "slips
+   as you throw it!" (greased OR a throwing weapon), the
+   `rn2(3) - 1` re-aim with the (0, 0) pair's `dz = 1`, and the
+   `impaired = TRUE` the return / ceiling arms read; `m_throw`'s
+   622-637 half with its own (0, 0) pair's `drop_throw` at the
+   thrower's feet (the verbose line spoken unconditionally -- the
+   module's no-vision-gating rule; C's misfire verb arm named: the
+   monster's ammo is never cursed / greased in the port's kit data).
+   The stamina drop (`calc_capacity` + the hp/weight rule, C
+   1551-1562) stays §5.14's named skip (PLAN-INVENT D).
 5. Tests: spit venom at the hero from 3 tiles (blinded, 0 damage);
    throw 50 gold → the pile lands, `hero_gold` drops by 50; a cursed
-   dagger sometimes goes sideways; the aklys comes back to the hand
-   (✅ the aklys half: 7 hero cases in `test_throw.py` + 4 monster
-   cases in `test_mthrowu.py`, both mutation-checked).
+   dagger sometimes goes sideways (✅ the slip half: 5 hero cases +
+   3 monster cases, both sides mutation-checked -- the gate tests
+   stay green under the mutation, the slip tests turn red); the
+   aklys comes back to the hand (✅ the aklys half: 7 hero cases in
+   `test_throw.py` + 4 monster cases in `test_mthrowu.py`, both
+   mutation-checked).
 
 **Exit:** `dothrow.c` is 28/39 and `mthrowu.c` 20/28 (`spitmu` +
 `spitmm` landed with item 1, `return_from_mtoss` with item 3), with
 every deferred function in §5 and a test naming the wave that owns
-it.
+it.  The slip roll (item 4) is in `throwit` / `m_throw` (both spans
+ported, NOT a shared helper -- C has the roll twice, so the port
+does too); only gold (item 2) waits for PLAN-INVENT E.
 
 ### Phase I — deferred, listed so nobody re-decides
 

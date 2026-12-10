@@ -1934,3 +1934,119 @@ def test_the_unwielded_aklys_never_returns():
     assert aklys.carrier is None
     assert not any("return" in t.lower() for t in _texts(ev))
     assert_item_locations(w)
+
+
+# ------------------------------------------------------------
+# Phase H item 4 -- the cursed / greased slip (C: throwit's grip
+# roll, dothrow.c 1528-1549; the die is spent ONLY when the item is
+# cursed or greased AND the throw has a horizontal component)
+# ------------------------------------------------------------
+
+
+def test_a_cursed_dagger_slips_and_flys_sideways():
+    """C 1528-1549: the cursed dagger (a throwing weapon -- a dagger
+    pierces, C 2242's arm) rolls ``!rn2(7)`` on the zero, says C's
+    "The dagger slips as you throw it!" (1536-1538, Tobjnam's
+    capitalised article), then aims at a random ``rn2(3) - 1`` pair:
+    the presets (2, 0) give (1, -1) -- NORTH-EAST -- so the missile
+    flies to the map edge and lands on (10, 0), nowhere near the
+    command's east line.  The slip line precedes the flight (C 1538
+    prints inside throwit, before the walk)."""
+    w = make_world()
+    dagger = equip(w, w.hero, _item(ObjType.DAGGER))
+    dagger.cursed = True
+    ev = dothrow(w, "player", dagger.id, 1, 0, 0, SeqRng(0, 2, 0))
+    assert "The dagger slips as you throw it!" in _texts(ev)
+    assert dagger.pos == (10, 0)  # the re-aimed flight, to the edge
+    assert dagger.carrier is None
+    assert_item_locations(w)
+
+
+def test_the_slip_roll_is_spent_only_when_the_grip_can_fail():
+    """C's ``&&`` order short-circuits: the ``rn2(7)`` is spent only
+    for a cursed or greased item WITH a horizontal component.  A clean
+    dagger draws nothing (the empty-SeqRng tripwire); a cursed dagger
+    thrown straight DOWN (dx == dy == 0, the gate fails) draws nothing
+    either -- C's own ``!rn2(7)`` never runs on a vertical throw, and
+    the object lands at the hero's feet through hitfloor's own
+    (draw-free) chain."""
+    w = make_world(map=make_map(walls=((10, 4),)))
+    dagger = equip(w, w.hero, _item(ObjType.DAGGER))
+    dothrow(w, "player", dagger.id, 1, 0, 0, SeqRng())  # clean: no draw
+    assert dagger.pos == (9, 4)
+    dagger.cursed = True
+    dagger.pos = None  # back in the hand for the second throw
+    dagger.carrier = "player"
+    w.hero.inventory.append(dagger)
+    dothrow(w, "player", dagger.id, 0, 0, 1, SeqRng())  # vertical: no draw
+    assert dagger.pos == (6, 4) and dagger.carrier is None
+    assert_item_locations(w)
+
+
+def test_the_slipped_zero_pair_drops_it_straight_down():
+    """C 1543-1546: the ``rn2(3) - 1`` pair lands on (0, 0) one time
+    in nine -- ``u.dz = 1``, the object drops at the hero's feet
+    (C's own hitfloor line "The dagger hits the floor."), and the
+    hero stays impaired (1547 -- its only readers are the return and
+    ceiling arms, unreachable for a dagger; the flag's own docstring
+    names it).  The presets: the slip roll 0, then dx 1 -> 0, dy 1 ->
+    0 -- the (0, 0) pair."""
+    w = make_world()
+    dagger = equip(w, w.hero, _item(ObjType.DAGGER))
+    dagger.cursed = True
+    ev = dothrow(w, "player", dagger.id, 1, 0, 0, SeqRng(0, 1, 1))
+    assert "The dagger slips as you throw it!" in _texts(ev)
+    assert "The dagger hits the floor." in _texts(ev)
+    assert dagger.pos == (6, 4) and dagger.carrier is None
+    assert_item_locations(w)
+
+
+def test_a_cursed_cloak_rolls_but_never_slips():
+    """C 1534-1540: the cursed cloak is neither ammo-with-launcher nor
+    a ``throwing_weapon`` (a cloak pierces nothing) -- and a GREASED
+    cloak WOULD slip (C 1535's ``obj->greased ||`` arm, the grease's
+    own failure), so the test's item is cursed, not greased: ``slipok``
+    stays FALSE, the ``rn2(7)`` is SPENT (preset 0) but no line and no
+    re-aim -- the cloak flies the command's direction and lands at the
+    wall, exactly as a clean item would."""
+    w = make_world(map=make_map(walls=((10, 4),)))
+    cloak = equip(w, w.hero, _item(ObjType.ELVEN_CLOAK))
+    # NOT worn: a worn item is refused by canletgo's W_ARMOR arm (C's
+    # own do.c 672-684) before the throw ever starts
+    cloak.cursed = True
+    ev = dothrow(w, "player", cloak.id, 1, 0, 0, SeqRng(0))
+    assert _texts(ev) == ["You throw the elven cloak."]
+    assert cloak.pos == (9, 4) and cloak.carrier is None
+    assert_item_locations(w)
+
+
+def test_the_slip_roll_is_per_shot_of_a_volley():
+    """C rolls the slip in ``throwit``, which the volley loop calls
+    once per missile -- so a stack of two rolls TWICE, once per shot:
+    the first slip die 0 (the shot slips, then dx 2 / dy 0 -> due
+    NORTH-EAST -- the range_ = 6 walk runs it to the map edge, (10,
+    0)), the second 6 (no slip, the command's east, landing on
+    (9, 4)).  The count line voices the volley (the port's
+    multishot == 2 line), and quan is conserved (two flew, none
+    stayed).  The stack is wielded and GREASED, not cursed: C's own
+    rule (a cursed wielded weapon welds, and canletgo refuses the
+    throw -- do.c 672-684) would stop the command before throwit ever
+    rolls -- grease does not weld, and C 1535's ``obj->greased ||``
+    arm slips a greased dagger just the same.  The slip roll reads
+    each flyer's own flags -- the split child inherits the grease
+    (splitobj copies the item), so shot one slips and shot two does
+    not (the second die is 6).  The draw order is C's: the multishot
+    ``rnd(2)`` FIRST (throw_obj's block, before the loop), then per
+    shot the slip roll and its re-aim pair."""
+    w = make_world(map=make_map(walls=((10, 4),)))
+    _skilled(w.hero, Skill.P_DAGGER, P_SKILLED)
+    stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=2), wield=True)
+    stack.greased = True
+    ev = dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(2, 0, 2, 0, 6))
+    texts = _texts(ev)
+    assert "You throw 2 daggers." in texts
+    assert "The dagger slips as you throw it!" in texts
+    assert len(w.items_at((10, 0))) == 1  # the slipped shot, north-east
+    assert len(w.items_at((9, 4))) == 1  # the straight shot, east
+    assert stack.carrier is None
+    assert_item_locations(w)
