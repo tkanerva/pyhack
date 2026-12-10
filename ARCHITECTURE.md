@@ -29,6 +29,9 @@ turn. The core has **no I/O, no global state, and no broadcast bus**:
         +-- inventory              (invent.py: the pack + its letters,
         |                          the single writer of where an item
         |                          is; PLAN-INVENT.md)
+        +-- objnam                 (objnam.py: the naming slice of
+        |                          objnam.c -- xname / doname / the
+        |                          articles; PLAN-INVENT phase C)
         +-- stairs                 (stairs.py: the do.c / dungeon.c subset)
         +-- search                 (detect.py: the detect.c dosearch /
         |                          find_trap / cvt_sdoor_to_door subset)
@@ -622,14 +625,16 @@ temple itself has landed with it, queue item 1):
 3. **Wave 6: the inventory core** (PLAN-INVENT.md / PLAN-PICKUP.md /
    PLAN-DROP.md — invent.c / pickup.c / do.c + wield.c): phase A is
    in (`core/invent.py`: the pack, the letters, the single writer), so
-   is phase B (stacking) and phase F's display half
+   is phase B (stacking), phase F's display half
    (`display_inventory` / `xprname` / the reduced `doname`; the
-   console's `i` family, which costs no turn), and so is PLAN-DROP.md,
-   the pack's floor / hand half (the drop family + the weapon slots
-   + the `'A'` command + the case-sensitive keymap — the bullet
-   above; the plan is archived to `done/`).  The rest of the plan's
-   staging — naming (C), weight / encumbrance (D), gold (E),
-   selection (G) —
+   console's `i` family, which costs no turn), phase C's naming
+   module (`core/objnam.py` — `xname` / `doname` / the articles; the
+   message re-routing through it is the phase's named remainder),
+   and so is PLAN-DROP.md, the pack's floor / hand half (the drop
+   family + the weapon slots + the `'A'` command + the
+   case-sensitive keymap — the bullet above; the plan is archived to
+   `done/`).  The rest of the plan's staging — weight /
+   encumbrance (D), gold (E), selection (G) —
    is what turns the pack into NetHack's.  **PLAN-THROW is next in the
    queue** (item 7): it now has every primitive it needs — `splitobj`,
    `freeinv`, `place_object`, `stackobj`, the merge rules and the

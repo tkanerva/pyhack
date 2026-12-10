@@ -13,9 +13,40 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Dec 10, the phase H slip round):**
+**Current tree state (Dec 10, the phase C naming round):**
+**Wave 24 / PLAN-INVENT phase C (the naming slice) landed this
+round** — `core/objnam.py` is the port of the naming subset of
+objnam.c (PLAN-INVENT decision 9): `xname` (the xname_flags class
+switch, C 580-1029 — the knowledge state, the plural, the worn /
+wielded suffix), `doname` (doname_base C 1223-1761 — the count, the
+article, the BUC / "greased" / erosion / `+N` prefix, the corpse
+arm's adjective fold), `obj_typename` / `simple_typename` (C
+200-330), `just_an` / `An` / `the` / `The` (C 2137-2269),
+`the_unique_obj` / `the_unique_pm` (C 1105-1140), `obj_pmname`
+(do_name.c 1338-1377), `corpse_xname` / `cxname` (C 1847-1958),
+`singular` (C 2119-2134), `add_erosion_words` (C 1142-1191),
+`currency` (invent.c 1545-1554; `invent.currency` now re-exports
+it).  The demo bargain (decision 8): `otyp == 0` items keep their
+stored `Item.name`, so every pinned message test stayed pinned —
+the whole suite (1855 → **1874 green**, 19 new in
+`tests/test_objnam.py`), mypy clean over **132 files**, flake8 /
+black clean.  Three C facts the round pinned: an undiscovered
+potion / scroll reads the BARE class word (the "`<descr>` potion"
+arm is the dknown-but-unknown-type case); an ARMOR / RING takes
+"uncursed" EVEN when identified (C 1341-1343); and a corpse folds
+its BUC words into the monster name as corpse_xname's ADJECTIVE
+(C's header comment's "an uncursed greased partly eaten guardian
+naga hatchling [corpse]").  **Phase C's remainder is item 4** —
+routing the existing messages (`pickup`, `hunger`, `scrolls`,
+`worn._on_msg`, the console's `_inventory_line`, `zap`) through
+`objnam.doname`, and the full 30-otyp exit table; `invent.doname`
+(the reduced phase-F stand-in) and `throw.py`'s `_doname2` /
+`_tobjnam` (which need the unported `vtense` / `otense`) stay
+until then.
+
+**Previous round (the phase H slip):**
 **Wave 23 / PLAN-THROW phase H item 4 (the cursed / greased slip)
-landed this round** — a cursed or greased object slips from the
+landed** — a cursed or greased object slips from the
 grip, hero AND monster.  `core/throw.py` gained the slip block at
 the top of `throwit` (C 1528-1549, C's own position — so a cursed /
 greased stack volleys with a roll PER SHOT): the `rn2(7)` spent only
@@ -45,7 +76,7 @@ exactly its slip tests red, the gate / tripwire tests stayed green).
 The next act of the next session is **PLAN-INVENT C→E** (phase H's
 only remainder, gold, is blocked on PLAN-INVENT E).
 
-**Previous round (the phase H tether):**
+**Two rounds before (the phase H tether):**
 **Wave 22 / PLAN-THROW phase H item 3 (the aklys tether) landed** —
 a wielded aklys returns to the hand, hero AND monster.
 `core/throw.py` gained `auto_return` (the AutoReturn macro, C 30-34,
@@ -158,7 +189,12 @@ and two F841s.  The 8 phase F tests, the re-grounded E/F tripwire
 before committing: pytest **1818 passed / 0 failures**, mypy clean
 over **128 files**, black / flake8 clean on every touched file.
 
-**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 23 /
+**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 24 /
+PLAN-INVENT phase C (the naming slice: `core/objnam.py` — `xname` /
+`doname` / `obj_typename` / `simple_typename` / `just_an` / `the` /
+`corpse_xname` / `cxname` / `singular` / `add_erosion_words` /
+`currency`, 19 tests, 1874 green; the message re-routing is the
+named remainder); Wave 23 /
 PLAN-THROW phase H item 4 (the cursed / greased slip: `throwit`'s
 1528-1549 grip roll + `m_throw`'s 622-637 half, both spans ported
 separately, 1855 green); Wave 22 /
@@ -198,29 +234,33 @@ dungeon); Wave 11 (`ui/prompts.py`, the shared question ladder); waves
 incl. `W_QUIVER`/`doquiver_core`, the round-3/4 review fixes, the
 test-fixing session, the test verification round 564d1ad / fafe462).
 
-**Not done:** PLAN-THROW phase H's rest is **gold only** (item 2 —
-`throw_gold`, dothrow.c 2713-2789; blocked on PLAN-INVENT E's gold
-machinery; item 4 landed this round), the rest of Wave 6
-(PLAN-INVENT C→E → PLAN-PICKUP — **this is the next writable wave**;
-PLAN-INVENT E unblocks phase H item 2), PLAN-BREATH, PLAN-KICK phase
-C (`findit()` / `mfind0()` / the autosearch intrinsic;
+**Not done:** PLAN-INVENT **phase C item 4** (the message re-routing
+— **this is the next writable act**, then phase D and E), PLAN-THROW
+phase H's rest is **gold only** (item 2 — `throw_gold`,
+dothrow.c 2713-2789; blocked on PLAN-INVENT E's gold machinery),
+then PLAN-PICKUP (PLAN-INVENT E unblocks it), PLAN-BREATH, PLAN-KICK
+phase C (`findit()` / `mfind0()` / the autosearch intrinsic;
 `dosearch0(1)`'s `aflag` parameter exists, gated on `mfind0`).  Four
 stray `tests/test_dbg*.py.bak` files (the phase F, phase G, phase H
 tether and phase H slip rounds' debug scripts, renamed out of pytest
 discovery) sit untracked; they are safe to delete, but the tooling
 here has no delete.
 
-## 3. Files to read first (for the next wave: PLAN-INVENT C→E)
-1. `PLAN-INVENT.md` — the C→E phases (naming `core/objnam.py`,
-   weight / `encumber_msg`, gold).  Gold (PLAN-INVENT E) unblocks
-   PLAN-THROW phase H item 2 (`throw_gold`, dothrow.c 2713-2789) —
-   the only remainder of the throwing plan.
-2. `core/throw.py`'s module docstring — the named-skip list still
-   carries `throw_obj`'s gold branch (C 107-115) and the stamina
-   drop (§5.14, PLAN-INVENT D); `core/invent.py`'s `doname` docstring
-   names PLAN-INVENT phase C as the article / BUC-prefix owner (the
-   `_doname2` / `_tobjnam` helpers in throw.py are the port's
-   spelling of C's `The()` until then).
+## 3. Files to read first (for the next wave: PLAN-INVENT C item 4 → D → E)
+1. `PLAN-INVENT.md` — phase C item 4 is the remainder (route
+   `pickup` / `hunger` / `scrolls` / `worn._on_msg` /
+   `ui/console._inventory_line` / `zap` through `objnam.doname`;
+   demo items keep `Item.name` so the pinned tests stay pinned),
+   then the C→E phases (weight / `encumber_msg`, gold).  Gold
+   (PLAN-INVENT E) unblocks PLAN-THROW phase H item 2 (`throw_gold`,
+   dothrow.c 2713-2789) — the only remainder of the throwing plan.
+2. `core/objnam.py`'s module docstring — the landed slice and the
+   named not-ported list (vtense / otense / is_plural, the fruits,
+   the artifacts, the price columns).  `core/throw.py`'s module
+   docstring still carries `throw_obj`'s gold branch (C 107-115) and
+   the stamina drop (§5.14, PLAN-INVENT D) as named skips; the
+   `_doname2` / `_tobjnam` helpers there are the port's spelling of
+   C's `The()` until vtense lands.
 3. `../NetHack/src` — never read a C file whole; the symbol spans are
    in `nethack_index/symbols/*.json`.
 4. The mutation-check discipline (§4's house rule) applies to every
@@ -356,6 +396,27 @@ here has no delete.
   and fail an assert whose message carries them.  There is no file
   delete tool: to retire a stray, `filesystem__move_file` it to a
   `*.bak` name (out of pytest's `test_*.py` discovery).
+- **Tooling notes (Dec 10, phase C naming round):** the round's cost
+  was re-grounding expectations against the C, not the module — four
+  lessons.  (1) The first draft's test table was written from the C
+  TEXT; several "obvious" renderings were wrong against the real C
+  (`Strcat(buf, "potion"); if (!dknown) break;` — an undiscovered
+  potion is the BARE word, not "<descr> potion"; the ARMOR / RING
+  "uncursed" arm fires EVEN when identified; a known weapon's `+0`
+  rides in the prefix — "a +0 short sword", never "a short sword").
+  When a naming expectation is in dispute, re-read the C switch arm
+  line by line before writing the assertion.  (2) `PM_CLERIC` is NOT
+  re-exported by `core.monst` (the anchor set stops short of it);
+  the index comes from `core.monst_data.PM_NAMES.index("cleric")` —
+  the recorded C ordering is the lookup table.  (3) The pytest tool's
+  `keyword=` filter is the reliable selection (the `paths` parameter
+  failed again — recorded in the phase F recovery notes; it lost the
+  brand-new `tests/test_objnam.py` both times).  (4) A monster's
+  `corpsenm`-bearing object needs `dknown` set in the fixture for the
+  statue / figurine arms to render at all (C 801's `omndx != NON_PM`
+  test is inside the `dknown`-gated statue arm in real NetHack play;
+  the port reads it ungated, matching C's code — the fixture is what
+  differs).
 - **Tooling notes (Dec 10, phase H slip round):** the round's cost
   was test-fixture arithmetic, not core code — three lessons.  (1)
   `SeqRng.randint(a, b)` returns the preset VERBATIM, so a

@@ -310,33 +310,42 @@ and a 10k-draw property test finds no pair that merges and then fails
 the `quan == sum` invariant.  The property test is not written; the
 rule table is covered field by field instead (`test_stacking.py`).
 
-### Phase C — naming (`core/objnam.py`) (~2 sessions)
+### Phase C — naming (`core/objnam.py`) (~2 sessions) — **the module LANDED**
 
 This is the phase that makes every other message correct: pickup,
 drop, eat, read, "your X glows", the inventory list.
 
-1. `obj_typename` / `simple_typename` (`o_init.typename` is the body;
-   `objnam` adds the "strange object" and unknown-class cases).
-2. `xname_flags`: the class switch (`"ring of X"`, `"potion of X"`,
+1. [x] `obj_typename` / `simple_typename` (`o_init.typename` is the
+   body; `objnam` adds the "strange object" and unknown-class cases).
+2. [x] `xname_flags`: the class switch (`"ring of X"`, `"potion of X"`,
    `"scroll labeled X"` when `descr` is unknown, `"corpse of X"`,
    `"<N> arrows"`), the BUC prefix, `"uncursed"` only when `known`,
    `+N`/`-N` where `spe` is visible, `add_erosion_words`, and the
    worn/wielded suffix (`(being worn)`, `(on left hand)`,
    `(wielded in right claw)` → `(wielded)`).
-3. `doname` (xname + quantity + `an`/`the`), `singular`, `an`/`An`/
+3. [x] `doname` (xname + quantity + `an`/`the`), `singular`, `an`/`An`/
    `the`/`The`/`just_an` (the vowel test C uses, not `in "aeiou"`),
-   `aobjnam`/`yobjnam`/`yobjnam2`/`Tobjnam` (the verb agreement the
-   erosion code wants), `ysimple_name`/`Ysimple_name2`,
-   `doname_vague_quan` ("some" for a big stack), `currency`
-   ("zorkmid"/"zorkmids").
-4. Route the existing messages through it: `pickup`, `hunger`,
+   `currency` ("zorkmid"/"zorkmids"; `invent.currency` re-exports it).
+   **Deferred, named in the module docstring:** the `aobjnam` /
+   `yobjnam` / `yobjnam2` / `Tobjnam` verb-agreement family and
+   `ysimple_name` / `Ysimple_name2` need `vtense` / `otense` /
+   `is_plural`, which are not ported (the HANDOFF's recorded empty
+   grep); `throw.py`'s `_doname2` / `_tobjnam` keep their hand-written
+   "The " spelling until then.  `doname_vague_quan` ("some") waits
+   for farlook.
+4. [ ] Route the existing messages through it: `pickup`, `hunger`,
    `scrolls`, `worn._on_msg`, `ui/console._inventory_line`,
    `zap`. Demo items keep `Item.name` (decision 8), so the pinned
-   message tests stay pinned.
+   message tests stay pinned.  **This is the phase's remainder** —
+   the module and its 19-test suite (`tests/test_objnam.py`) are
+   landed; the message re-routing is the next act.
 
 **Exit:** a table test over 30 `otyp`s × (BUC × `spe` × erosion ×
 `quan`) renders exactly the C strings; the existing exact-message tests
-pass unchanged; `mypy` clean.
+pass unchanged; `mypy` clean.  **Landed state:** the suite covers the
+class switch, the BUC / `+N` / erosion / grease / corpse / statue /
+currency prefix arms and the demo bargain (19 tests); the full 30-otyp
+table and the message routing (item 4) are the remainder.
 
 ### Phase D — weight and encumbrance (~1 session)
 
@@ -572,6 +581,12 @@ the identification port), `dounpaid` / `find_unpaid` / `count_unpaid`
       (plus `stackobj` / `splittable`; `tests/test_stacking.py`)
 - [ ] `core/objnam.py` renders `xname` / `doname` / `an` / `the` /
       `singular` / `currency`; the demo items keep their stored names
+      — **the module is landed** (`xname` / `doname` /
+      `obj_typename` / `simple_typename` / `singular` / `just_an` /
+      `the` / `The` / `corpse_xname` / `cxname` /
+      `add_erosion_words` / `currency`, 19 tests); the message
+      re-routing (phase C item 4) is the remainder that closes this
+      box
 - [ ] `weight_cap` / `inv_weight` / `near_capacity` / `ENC_STAT`; the
       status line shows the burden; two documented "no encumbrance"
       simplifications are closed

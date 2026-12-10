@@ -5,6 +5,55 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 24: the naming slice -- PLAN-INVENT.md phase C (the module)
+
+**Why:** phase H's only remainder (gold) is blocked on PLAN-INVENT
+E, and the HANDOFF's next writable wave is PLAN-INVENT C→E; phase C
+is the naming slice (`core/objnam.py`, PLAN-INVENT decision 9's
+15-function subset of objnam.c) that makes every other message
+correct.  The module is landed; the message re-routing (phase C
+item 4) is the named remainder.
+
+1. **`core/objnam.py`** (new): `xname` (the xname_flags class switch,
+   C 580-1029 -- the knowledge state, the plural, the worn / wielded
+   suffix; the amulet / tool / weapon / venom / food / armor / coin /
+   chain / rock / ball / potion / scroll / wand / spellbook / ring /
+   gem arms, the figurine and statue-of-<monster> detail arms),
+   `doname` (doname_base C 1223-1761 -- the count, the article, the
+   BUC / "greased" / erosion / `+N` prefix, the corpse arm's
+   adjective fold), `obj_typename` / `simple_typename` (C 200-330),
+   `just_an` / `An` / `the` / `The` (C 2137-2269; `the`'s CapitalMon
+   stand-in documented), `the_unique_obj` / `the_unique_pm`
+   (C 1105-1140), `obj_pmname` (do_name.c 1338-1377),
+   `corpse_xname` / `cxname` (C 1847-1958), `singular` (C
+   2119-2134), `add_erosion_words` (C 1142-1191), `currency`
+   (invent.c 1545-1554).  The demo bargain (decision 8): `otyp == 0`
+   items keep their stored `Item.name`, so every pinned message test
+   stays pinned.  The not-ported list (fruits, artifacts, vtense /
+   otense, the price columns, ...) is named in the module docstring.
+2. **`core/invent.py`**: `currency` is now a re-export of
+   `objnam.currency` (the C name's owner); the `doprgold` / shop call
+   sites keep their import.  `invent.doname` (the reduced phase-F
+   stand-in) stays until the message re-routing wave.
+3. **Tests** (19 cases, 1855 -> 1874, `tests/test_objnam.py`): the
+   article / `the` rules, the identified and unknown class renderings,
+   the plural, the `pair of` armor arms, the worn / wielded suffix,
+   the BUC / `+N` / erosion / grease / corpse / statue-of-unique
+   prefix arms, `obj_typename` / `simple_typename`, the demo bargain
+   and `currency`.  Three C facts the round pinned against the first
+   draft: an undiscovered potion / scroll reads the BARE class word
+   (`Strcat(buf, "potion"); if (!dknown) break;` -- the "<descr>
+   potion" arm is the dknown-but-unknown-type case); an ARMOR / RING
+   takes "uncursed" EVEN when identified (C 1341-1343's class arm --
+   "an uncursed chain mail" is NetHack's own line); and a corpse
+   folds its BUC words into the monster name as corpse_xname's
+   ADJECTIVE (C's header comment's "an uncursed greased partly eaten
+   guardian naga hatchling [corpse]"), with the article riding
+   corpse_xname's own `an()` (C 1945).
+
+**Verified:** pytest 1874 passed / 0 failures, mypy clean over 132
+files, flake8 and black clean on every touched file.
+
 ## Wave 23: the cursed / greased slip -- PLAN-THROW.md phase H item 4
 
 **Why:** phase H item 3 (the aklys tether) left the slip roll as the

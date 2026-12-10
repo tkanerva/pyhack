@@ -60,7 +60,13 @@ cap + the ceiling-return arm, `mthrowu.return_from_mtoss` with
 files.  After the cursed / greased slip (Wave 23, PLAN-THROW.md
 phase H item 4 -- `throwit`'s 1528-1549 grip roll and `m_throw`'s
 622-637 half, both spans ported, not a shared helper): **1855
-tests**, mypy clean over 130 files.)
+tests**, mypy clean over 130 files.  After the naming slice (Wave
+24, PLAN-INVENT.md phase C -- `core/objnam.py`: `xname` / `doname` /
+`obj_typename` / `simple_typename` / `just_an` / `the` /
+`corpse_xname` / `cxname` / `singular` / `add_erosion_words` /
+`currency`, the demo bargain's `otyp == 0` arm,
+`tests/test_objnam.py`'s 19 cases; the message re-routing is the
+named remainder): **1874 tests**, mypy clean over 132 files.)
 
 | plan | landed as | tests |
 |---|---|---|
@@ -86,7 +92,7 @@ occupation port).
 
 | plan | state | what is actually left |
 |---|---|---|
-| **PLAN-INVENT.md** | phases A and B landed (the pack's single writer, stable letters, the stacking group) + phase F's display half (`core/invent.py`) | **B**'s last item is the **quantity in the messages** ("You pick up 3 arrows"), which is **C** naming (`core/objnam.py` — it replaces the reduced `invent.doname`), **D** weight / encumbrance (`weight_cap` / `inv_weight` / `near_capacity` / `ENC_STAT`; the pack is unbounded today), **E** gold (`findgold`, the leprechaun), **F** the menu half + `prinv`, **G** `getobj` / `select_many`, **H** `#adjust` |
+| **PLAN-INVENT.md** | phases A and B landed (the pack's single writer, stable letters, the stacking group), phase F's display half (`core/invent.py`) and **phase C's module** (`core/objnam.py` — `xname` / `doname` / `obj_typename` / `just_an` / `the` / `corpse_xname` / `singular` / `add_erosion_words` / `currency`, `tests/test_objnam.py`; the message re-routing through it is phase C item 4, the named remainder) | **B**'s last item is the **quantity in the messages** ("You pick up 3 arrows"), which is **C**'s item-4 re-routing (`objnam.doname` replaces the reduced `invent.doname`), **D** weight / encumbrance (`weight_cap` / `inv_weight` / `near_capacity` / `ENC_STAT`; the pack is unbounded today), **E** gold (`findgold`, the leprechaun), **F** the menu half + `prinv`, **G** `getobj` / `select_many`, **H** `#adjust` |
 | **PLAN-MKOBJ.md** | phases A-E in substance (`core/mkobj.py`), plus `splitobj` / `unsplitobj` and the container merge rules; the fire-trap regression test is `tests/test_erosion.py::test_fire_trap_erodes_the_worn_armour` | `mkobj_erosions`' rust / rot / corrode predicates, phase G's residue (the bonus item, the chest `!rn2(nroom*5/2)`, the graffiti — `make_engr_at` now exists) |
 | **PLAN-MAKEMON.md** | phases A-E landed (383-row table, the funnel, `mkclass`, `newmonhp`, `peace_minded`, `mongets`, and the `initweap` / `initthrow` / `initinv` species kits) | **E**'s `m_dowear` (a monster's kit is carried, not worn — PLAN-ARMOR §5), **F** groups / `grow_up` / `clone_mon` / `create_critters`, `set_mimic_sym`, **G**'s trap-type table + `mktrap_victim` + the special-room fillers |
 | **PLAN-ARMOR.md** | phases 1-4 landed and tested — phase 4's suite is `tests/test_erosion.py` (16 tests), which also caught the missing `Item.oerodeproof` | the per-type `<Type>_on()` / `<Type>_off()` side effects, still `NotImplementedError` in `core/worn.py` — `core/props.py` is the *query* half only |

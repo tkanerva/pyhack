@@ -669,10 +669,13 @@ INV_ORDER = (
 
 
 def currency(amount: int) -> str:
-    """C: currency (src/objnam.c 4204-4206): the money noun.  It
-    belongs to the objnam slice (phase C); it lives here while
-    ``doprgold`` is its only caller."""
-    return "zorkmid" if amount == 1 else "zorkmids"
+    """C: currency (src/invent.c 1545-1554): the money noun.  The C
+    name lives in the objnam slice (PLAN-INVENT phase C owns it);
+    ``core.objnam.currency`` is the port, re-exported here so the
+    ``doprgold`` / shop call sites keep their import."""
+    from .objnam import currency as _currency  # local: phase C owner
+
+    return _currency(amount)
 
 
 def worn_suffix(mon: Monster, item: Item) -> str:
