@@ -5,6 +5,79 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 28: the breath substrate -- PLAN-BREATH.md phase 0
+
+**Why:** PLAN-BREATH's phase 0 is the no-behaviour-change substrate the
+beam engine (`dobuzz`) will stand on: the three breath-only monster
+fields, the typed resistance queries over `PerMonst.mresists` (the
+four-boolean fiction at `rules.resists` was the port's first real
+resistance consumer gap), and the two terrain mutators
+`zap_over_floor` needs (the door destruction table, the burning web).
+No demo behaviour moves: all three demo kinds carry `mresists == 0`.
+
+1. **`core/types.py`**: `Monster.mspec_used` and
+   `Monster.seen_resistance` (C: monst.h 126-127).  `Monster.mcan`
+   ALREADY EXISTED -- PLAN-BREATH §1.5 wrongly listed it as missing;
+   the plan row is corrected in place.
+2. **`core/step.py`**: the `mspec_used` decrement in the monster loop
+   (C: monmove.c 311-312 -- `mon_regen` runs through
+   `mcalcdistress` for EVERY monster every turn, acting or not;
+   a sleeping monster's cooldown still runs down).  The rest of
+   `mon_regen` (the 20-turn `healmon`, the meal digest) has its own
+   owners (energy / hunger) and is not duplicated.
+3. **`core/mondata.py`**: the eight typed queries -- `resists_fire`
+   / `cold` / `sleep` / `disint` / `elec` / `poison` / `acid` over
+   `PerMonst.mresists` (C: Resists_Elem's monster bit test, mondata.c
+   128-197; the port has no mextrinsics/mintrinsics, so the table row
+   IS the monster's answer; the worn-gear / artifact arms are named
+   skips) -- and `resists_magm`, which is NOT a bit test: C's 213-244
+   is `dmgtype(ptr, AD_MAGM) || baby gray dragon || dmgtype(ptr,
+   AD_RBRE)` (the new `PM_BABY_GRAY_DRAGON` anchor in mondata_data).
+   The seen-resistance writers: `m_seenres` / `m_setseenres` /
+   `m_clearseenres` (C: monst.h 96-98), `monstseesu` / `monstunseesu`
+   (C: mondata.c 1556-1582 -- every live, seeing monster through
+   `vision.m_can_see_u`; C's `u.uswallow` early-out is a named skip).
+   The module docstring's deferral line is corrected (Resists_Elem
+   landed for the monster side).
+4. **`core/rules.py`**: `resists(monster, dmg_type, world=None)` --
+   an actor with `mdata` reads the typed queries (the hero reads
+   `props.has_property` through the C propindx map, which is why the
+   new optional `world` parameter exists; `apply_damage` and the three
+   `zap.py` pre-checks pass it).  The four flat booleans
+   (`is_undead` / `is_demon` / `is_golem` / `is_nonliving`) become the
+   `mdata is None` fallback -- `test_rules.py`'s boolean tests use
+   `make_monster()` with no row and stay green unchanged.
+5. **`core/doors.py`**: `destroy_door(world, pos, damgtype)` (C:
+   zap.c 5426-5501 -- fire / cold / disintegration-breath take the
+   door to `D_NODOOR`, lightning to `D_BROKEN`, anything else the door
+   "absorbs the blast" and keeps standing; C's see texts verbatim,
+   the shop billing / exploding-wand / hear-sense arms named skips;
+   the ray-vs-breath `ZT_DEATH` split is the caller's, so the DEATH
+   arm here IS the breath).  `recalc_block_point` after the mask
+   change, as C's 5488.
+6. **`core/traps.py`**: `t_at` (C: trap.c 6505-6515), `delfloortrap`
+   (6671-6693 -- C's trap-type whitelist is vacuous over the port's
+   enum) and `burn_web` (zap.c 5177-5186, the burning-web arm).
+7. **`core/zap.py`**: the phase-0 "needs" list audited into the
+   module docstring (everything PLAN-THROW owed is landed; the audit
+   is marked verified, do-not-redo).
+8. **Tests**: 7 new in `tests/test_breath0.py` (the fire elemental
+   resists fire *because it is one*, `resists_magm`'s attack-type arm,
+   the `mspec_used` countdown for a monster that does not act + the
+   zero floor, `monstseesu` / `monstunseesu`'s round trip, the door
+   destruction table + the absorb arm, the burning web).  The plan's
+   fourth exit test ("You stop eating.") already existed
+   (`test_occupation.py`) and was verified, not re-added.  Suite
+   1894 -> **1901 green**, mypy clean over **134 files**, flake8 /
+   black clean; the `resists` mdata gate mutation-checked (neutering
+   it turned exactly the fire-elemental test red, restored,
+   re-verified green).
+
+**Not done (named):** PLAN-BREATH phases A-F (the encoding, `dobuzz`,
+`zhitu`, the terrain table, the breath itself); the hero-side
+`resists` props map is untested beyond the choke point (the hero half
+lands with phase C's `zhitu`).
+
 ## Wave 27: the gold reads -- PLAN-INVENT.md phase E
 
 **Why:** `$` could only report the loose coins in the pack; C's wallet

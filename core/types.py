@@ -1170,6 +1170,19 @@ class Monster:
     mavenge: bool = False
     # C: mtmp->mcan -- cancelled (blocks most special attacks)
     mcan: bool = False
+    # C: mtmp->seen_resistance (monst.h 126) -- the M_SEEN_* mask of
+    # hero resistances this monster has SEEN the hero shrug off; a
+    # breather that has watched the hero resist fire does not waste the
+    # breath (breamm, mthrowu.c 1113-1115).  Written by
+    # core.mondata.m_setseenres / m_clearseenres through monstseesu /
+    # monstunseesu.
+    seen_resistance: int = 0
+    # C: mtmp->mspec_used (monst.h 127) -- the monster's special-ability
+    # attack timeout: breamm sets it to 8 + rn2(18) after a breath
+    # (mthrowu.c 1132) and mon_regen decrements it once per turn for
+    # EVERY monster, acting or not (monmove.c 311-312, via
+    # mcalcdistress -- core.step's monster loop is the port's home).
+    mspec_used: int = 0
     # C: mtmp->mstrategy -- the STRAT_WAITFORU / STRAT_CLOSE /
     # STRAT_APPEARMSG bits of the M3_* flags
     mstrategy: int = 0

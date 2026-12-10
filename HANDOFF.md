@@ -13,7 +13,76 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Dec 10, the phase E gold round):
+**Current tree state (Dec 10, the phase-0 breath round):
+Wave 28 / PLAN-BREATH phase 0 (the substrate) landed.**
+The round started from a clean tree (only the five known `.bak`
+strays; the previous round made NO changes — its audit survived as a
+prepared handoff and every claim in it was re-derived against the C
+before writing code; all held, except the `PM_GIANT` anchor note —
+`PM_BABY_GRAY_DRAGON` did NOT exist and was added to
+`mondata_data.py`).  What landed:
+
+1. **`core/types.py`**: `Monster.mspec_used` +
+   `Monster.seen_resistance` (C: monst.h 126-127).  `Monster.mcan`
+   ALREADY EXISTED — PLAN-BREATH §1.5 wrongly said it was missing;
+   the plan row is corrected in place.
+2. **`core/step.py`**: the `mspec_used` decrement in the monster loop
+   (C: monmove.c 311-312 — `mon_regen` through `mcalcdistress`, for
+   EVERY monster every turn, acting or not; the rest of `mon_regen`
+   has its own owners, energy / hunger).
+3. **`core/mondata.py`**: the eight typed queries
+   `resists_fire`/`cold`/`sleep`/`disint`/`elec`/`poison`/`acid`
+   (C: Resists_Elem's monster bit test, mondata.c 128-197 — the table
+   row IS the monster's answer, no mextrinsics) and `resists_magm`
+   (C 213-244: NOT a bit test — `dmgtype(ptr, AD_MAGM) || baby gray
+   dragon || dmgtype(ptr, AD_RBRE)`; the new `PM_BABY_GRAY_DRAGON`
+   anchor in `mondata_data.py`); the seen-resistance writers
+   `m_seenres`/`m_setseenres`/`m_clearseenres` (monst.h 96-98) and
+   `monstseesu`/`monstunseesu` (mondata.c 1556-1582, every live
+   seeing monster through `vision.m_can_see_u`; the `u.uswallow`
+   early-out is a named skip).  `MR` added to the monst import set;
+   the module docstring's deferral line corrected.
+4. **`core/rules.py`**: `resists(monster, dmg_type, world=None)` —
+   the `mdata is not None` arm reads the typed queries (the hero reads
+   `props.has_property` through the C propindx map — the new optional
+   `world` parameter exists for that half; `apply_damage` + the three
+   `zap.py` pre-checks pass it); the four flat booleans are the
+   `mdata is None` fallback (`test_rules.py`'s boolean tests stay
+   green unchanged — `make_monster()` has no row).
+5. **`core/doors.py`**: `destroy_door(world, pos, damgtype)` (C:
+   zap.c 5426-5501 — fire/cold/disint-breath → `D_NODOOR`,
+   lightning → `D_BROKEN`, else "The door absorbs the blast!"; C's
+   see texts verbatim; the ray-vs-breath `ZT_DEATH` split is the
+   phase-B caller's, so the DEATH arm here IS the breath; shop
+   billing / exploding-wand / hear-sense arms named skips).
+6. **`core/traps.py`**: `t_at` (trap.c 6505-6515), `delfloortrap`
+   (6671-6693 — C's whitelist is vacuous over the port's enum),
+   `burn_web` (zap.c 5177-5186, "A web bursts into flames!").
+7. **`core/zap.py`**: the phase-0 "needs" list audited into the
+   module docstring (marked verified, do-not-redo).
+8. **Tests**: 7 new in `tests/test_breath0.py` — the four exit tests
+   the plan names (the fire elemental resists fire *because it is
+   one*; the goblin resists nothing; `mspec_used` counts down for a
+   monster that does not act, with an empty-SeqRng tripwire; the
+   interrupted-meal line already existed in `test_occupation.py` and
+   was verified, not re-added) plus `resists_magm`'s attack-type arm,
+   the zero floor, the `monstseesu`/`monstunseesu` round trip, the
+   door table + absorb arm and the burning web.  Suite 1894 →
+   **1901 green**, mypy clean over **134 files**, flake8 / black
+   clean; the `resists` mdata gate mutation-checked (neutering it
+   turned exactly the fire-elemental test red, restored, re-verified
+   green).
+
+**The next writable act is PLAN-BREATH phase A** (the encoding and
+the names: `ZT_*` / `BZ_*` / `bz_ofs_ad` / `zaptype`, the three name
+tables `FLASH_TYPES` / `HALLU_BLASTS` / `BREATH_NAMES`,
+`rnd_hallublast` / `flash_str` / `breath_name`, `ZapEffect` +=
+ACID / POISON_GAS / DISINTEGRATE — ~0.5 session, no engine change),
+**or PLAN-PICKUP** (unblocked by phase E: `pickup(ONE|ALL)` + `g`/`,`,
+`lift_object` / `carry_count` / `encumber_msg`, the containers — which
+also need the `cknown` writers — `look_here` + `:`, autopickup).
+
+**Previous round (the phase E gold round):
 Wave 27 / PLAN-INVENT phase E (the gold reads) landed.**
 The round started from a clean tree (only the five known `.bak`
 strays untracked; the previous round made NO changes at all — its
@@ -352,7 +421,14 @@ and two F841s.  The 8 phase F tests, the re-grounded E/F tripwire
 before committing: pytest **1818 passed / 0 failures**, mypy clean
 over **128 files**, black / flake8 clean on every touched file.
 
-**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 27 /
+**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 28 /
+PLAN-BREATH phase 0 (the substrate: `Monster.mspec_used` /
+`seen_resistance` + the step decrement, the eight `mondata.resists_*`
+queries + the seen-resistance writers, `rules.resists` reading
+`PerMonst.mresists` with the four booleans as the `mdata is None`
+fallback, `doors.destroy_door`, `traps.t_at` / `delfloortrap` /
+`burn_web`, the needs list audited into `zap.py`, 1901 green);
+Wave 27 /
 PLAN-INVENT phase E (the gold reads: `findgold` /
 `contained_gold` / `hidden_gold` + `Item.cknown`, the `doprgold`
 stashed-away tail, `gold_wt`; the two STUBs stay named skips with
@@ -409,7 +485,8 @@ dungeon); Wave 11 (`ui/prompts.py`, the shared question ladder); waves
 incl. `W_QUIVER`/`doquiver_core`, the round-3/4 review fixes, the
 test-fixing session, the test verification round 564d1ad / fafe462).
 
-**Not done:** PLAN-BREATH (**the next writable act** — `dobuzz`),
+**Not done:** PLAN-BREATH phases A–F (**the next writable act is
+phase A**, the encoding and the names; `dobuzz` is phase B),
 PLAN-PICKUP (unblocked by phase E; `carry_count` reads
 `invent.gold_wt`, `encumber_msg` reads `invent.near_capacity`; its
 containers need the `cknown` writers), PLAN-INVENT phase E's named
@@ -426,15 +503,17 @@ phase G, phase H tether, phase H slip and phase D rounds' debug
 scripts, renamed out of pytest discovery) sit untracked; they are
 safe to delete, but the tooling here has no delete.
 
-## 3. Files to read first (for the next wave: PLAN-BREATH or PLAN-PICKUP)
+## 3. Files to read first (for the next wave: PLAN-BREATH phase A or PLAN-PICKUP)
 1. `PLAN-BREATH.md` / `PLAN-PICKUP.md` — the two candidates.
-   PLAN-PICKUP's pieces are unblocked now: `pickup(ONE|ALL)` + `g`/`,`,
+   **PLAN-BREATH phase 0 is DONE (Wave 28)** — its "needs" list is
+   audited into `core/zap.py`'s docstring (verified, do-not-redo);
+   phase A is the encoding + the three name tables (zap.c spans are
+   in the plan §1.2 / §4); phase B is `dobuzz` itself.  PLAN-PICKUP's
+   pieces are unblocked: `pickup(ONE|ALL)` + `g`/`,`,
    `lift_object` / `carry_count` (reads `invent.gold_wt`, Wave 27) /
    `encumber_msg` (reads `invent.near_capacity`), the containers (they
    also need the `cknown` WRITERS — `Item.cknown` exists with no
-   writer, Wave 27), `look_here` + `:`, autopickup.  PLAN-BREATH
-   needs `dobuzz` / `zap_hit` / `zhitm` / `zap_over_floor` and the
-   `AT_BREA` case in `mhitu`; `core/bhit.py` is the walker.
+   writer, Wave 27), `look_here` + `:`, autopickup.
 2. `core/invent.py`'s gold group (Wave 27 — `findgold` /
    `contained_gold` / `hidden_gold` / `gold_wt`; the module docstring's
    phase-E bullet names the corrected STUB rows) and the weight /
@@ -693,6 +772,27 @@ safe to delete, but the tooling here has no delete.
    handoff worth verifying — this round re-derived every C span and
    every plan claim before writing code (the previous round's findings
    all held; the `../NetHack` path claim did not).
+- **Tooling notes (Dec 10, the phase-0 breath round):** (1) The
+   prepared handoff's audit was almost entirely correct, but one
+   anchor it implied did not exist: **`PM_BABY_GRAY_DRAGON` was not
+   in `mondata_data.py`** (the `resists_magm` baby-gray-dragon arm
+   needed it) — grep the anchor table before assuming a PM_ constant
+   is importable, the same discipline as the `PM_CLERIC` lesson.  (2)
+   The `MR` IntFlag is exported by `core.monst` but was NOT in
+   `mondata.py`'s import block — add it there when porting the
+   `resists_*` queries (the import list is long; edit, don't guess).
+   (3) `props.has_property` takes `(world, mon, prop)` — a
+   choke-point helper that needs the hero's props must thread `world`
+   through; `rules.resists`' new third parameter is the established
+   shape (optional, defaulted None, passed by the choke points that
+   can hit the hero).  (4) `conftest.make_monster` requires hp /
+   max_hp / ac for a kind with no MONSTER_STATS row (the fire
+   elemental fixture passes them explicitly).  (5) The mutation-check
+   discipline paid off again: neutering the `resists` mdata gate with
+   `if False and ...` turned exactly the fire-elemental test red and
+   nothing else — the four-boolean fallback tests are genuinely
+   `mdata is None` fixtures, so the two halves are independently
+   pinned.
 
 ## 5. Next steps
 1. ~~**PLAN-THROW phase D**~~ — **DONE** (Wave 17).
@@ -716,7 +816,15 @@ safe to delete, but the tooling here has no delete.
    mutation-checked).  Phase H's only remainder is **gold** (item 2 —
    unblocked since Wave 27; `throw_gold` reads `mkobj.mkgold` /
    `invent.money_cnt` / `gold_wt`).
-3. **Next: PLAN-BREATH or PLAN-PICKUP** (both unblocked; see §3).
+3. **Next: PLAN-BREATH phase A or PLAN-PICKUP** (both unblocked;
+   see §3).  ~~PLAN-BREATH phase 0 (the substrate)~~ — **DONE** (this
+   round, Wave 28: the `mspec_used` / `seen_resistance` fields + the
+   step decrement, the eight `mondata.resists_*` queries +
+   `monstseesu` / `monstunseesu`, `rules.resists` reading
+   `PerMonst.mresists`, `doors.destroy_door`, `traps.t_at` /
+   `delfloortrap` / `burn_web`, the needs list audited into `zap.py`,
+   7 new tests in `test_breath0.py`, one mutation check, 1901
+   green).
    ~~PLAN-INVENT phase E (the gold reads)~~ — **DONE** (this round,
    Wave 27: `findgold` / `contained_gold` / `hidden_gold` +
    `Item.cknown`, the `doprgold` stashed-away tail, `gold_wt`, the

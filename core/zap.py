@@ -37,6 +37,27 @@ The ported subset (the ZAP_EFFECTS table); the remaining C zaps
 land with the machinery they need (doors, monster speed,
 invisibility, ...).
 
+Phase-0 "needs" list for PLAN-BREATH (audited by grep, Dec 10 --
+verified, do not redo):
+
+- `occupation.stop_occupation` -- LANDED (core/occupation.py:158;
+  pinned by tests/test_occupation.py's interrupted-meal test).
+- `m_lined_up` -- LANDED (core/mthrowu.py, C mthrowu.c 1375-1401).
+- `core.bhit.bhit` -- LANDED (core/bhit.py:172).
+- `conftest.equip` -- LANDED (conftest.py:87).
+- `Monster.mcan` -- EXISTED already (core/types.py; PLAN-BREATH.md
+  §1.5 wrongly listed it as missing).
+- `Monster.mspec_used` / `Monster.seen_resistance` + the `step`
+  decrement -- LANDED with the phase-0 substrate.
+- `mondata`'s eight `resists_<type>` queries + `m_seenres` /
+  `m_setseenres` / `m_clearseenres` / `monstseesu` / `monstunseesu`
+  -- LANDED (C mondata.c 128-244, 1556-1582; monst.h 96-98).
+- `doors.destroy_door` / `traps.t_at` / `traps.delfloortrap` /
+  `traps.burn_web` -- LANDED (C zap.c 5426-5501, trap.c 6505-6515,
+  6671-6693, 5177-5186).
+- `get_atkdam_type` -- existed (mondata.py; the exact C function).
+- `vision.m_can_see_u` / `recalc_block_point` -- existed.
+
 Simplifications (documented, not bugs):
 
 - no AC-based zap_hit() miss (C 5.0's dobuzz hit roll): the beam
@@ -131,7 +152,7 @@ def _zap_damage(
     """C: the zhitm() damage cases (d(nd, 6) + the spell bonus).  The
     resists() pre-check comes BEFORE the roll, as in C (resistance is
     tested before d(nd,6) is drawn) -- a resisted zap draws no dice."""
-    if resists(target, dmg_type):
+    if resists(target, dmg_type, world):
         return [MessageEvent(f"{target.name} is unaffected.")]
     dmg = roll(rng, 6, spec.power) + spec.damage_bonus
     # source = the caster id (PLAN-EXPERIENCE.md decision 4): a zap kill
@@ -186,7 +207,7 @@ def _zap_striking(
     force bolt / striking bolt, a fixed d(2,12) for BOTH the wand and
     the spell (C: `dmg = d(2, 12)`; the spell adds its bonus, which
     the spec carries)."""
-    if resists(target, DamageType.MAGIC_MISSILE):
+    if resists(target, DamageType.MAGIC_MISSILE, world):
         return [MessageEvent(f"{target.name} is unaffected.")]
     dmg = roll(rng, 12, 2) + spec.damage_bonus
     return apply_damage(
@@ -199,7 +220,7 @@ def _zap_sleep(
 ) -> List[Event]:
     """C: zhitm ZT_SLEEP -> sleep_monst (WAN_SLEEP + SPE_SLEEP).  The
     demo's flat 25-turn sleep (C: d(nd, 25)) is kept."""
-    if resists(target, DamageType.SLEEP):
+    if resists(target, DamageType.SLEEP, world):
         return [MessageEvent(f"{target.name} resists sleep!")]
     return put_to_sleep(world, target.id, 25)
 

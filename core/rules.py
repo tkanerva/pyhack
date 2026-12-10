@@ -9,7 +9,7 @@ depends on the global RNG.
 
 from __future__ import annotations
 
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from . import o_init
 from .events import (
@@ -83,7 +83,76 @@ def melee_attack(rng, attacker: Monster, defender: Monster) -> int:
 # ------------------------------------------------------------
 
 
-def resists(monster: Monster, dmg_type: DamageType) -> bool:
+# C: mondata.c 128-197 (Resists_Elem) -- the damage-type -> property /
+# mresists-bit map for the two halves of the port.  The port's
+# DamageType has no MELEE counterpart in C's table (plain physical
+# damage is resisted by nobody), and DEATH is C's DISINT_RES column
+# for the monster half -- C's zhitm maps ZT_DEATH to resists_disint
+# (zap.c 4346-4358, the disintegration branch), and the death RAY's
+# undead / demon / golem "unaffected" set is the mdata-is-None
+# fallback's job (the zap.py docstring's recorded mapping).
+_MON_RESISTS: Dict[DamageType, str] = {
+    DamageType.FIRE: "resists_fire",
+    DamageType.COLD: "resists_cold",
+    DamageType.SLEEP: "resists_sleep",
+    DamageType.DEATH: "resists_disint",
+    DamageType.LIGHTNING: "resists_elec",
+    DamageType.POISON: "resists_poison",
+    DamageType.ACID: "resists_acid",
+    DamageType.MAGIC_MISSILE: "resists_magm",
+}
+
+# C: Resists_Elem's propindx switch -- the hero's half reads the same
+# properties through core.props.has_property (the worn / intrinsics
+# machinery; the extrinsic half of C 171-195).
+_HERO_PROPS: Dict[DamageType, int] = {
+    DamageType.FIRE: 1,  # FIRE_RES
+    DamageType.COLD: 2,  # COLD_RES
+    DamageType.SLEEP: 3,  # SLEEP_RES
+    DamageType.DEATH: 4,  # DISINT_RES
+    DamageType.LIGHTNING: 5,  # SHOCK_RES
+    DamageType.POISON: 6,  # POISON_RES
+    DamageType.ACID: 7,  # ACID_RES
+    DamageType.MAGIC_MISSILE: 12,  # ANTIMAGIC (C: Resists_Elem -> resists_magm)
+}
+
+
+def resists(
+    monster: Monster, dmg_type: DamageType, world: Optional[World] = None
+) -> bool:
+    """C: Resists_Elem / resists_* (mondata.c 128-244) at the port's
+    choke point.  An actor that carries its table row (mdata) reads the
+    typed mondata queries over mons[].mresists (PLAN-BREATH.md
+    decision 9: the real resistance -- a fire elemental resists fire
+    because it IS one); the HERO reads props.has_property (the
+    computed-never-cached worn / intrinsics mechanism), which needs
+    `world` -- the choke points that can hit the hero pass it.
+
+    The four flat booleans (is_undead / is_demon / is_golem /
+    is_nonliving) are the `mdata is None` fallback for the flat-stat
+    demo monsters -- nothing in production sets them, and the demo
+    kinds all carry mresists == 0, so nothing observable moves.
+
+    Named skips: C's worn-gear / artifact arms of Resists_Elem on the
+    MONSTER side (no artifact defends(); monsters wear nothing in the
+    subset) and the monster's mintrinsics (no mextrinsics -- the mdata
+    bit test IS the monster's answer).
+    """
+    if monster.mdata is not None:
+        if monster.is_hero:
+            from .objects_defs import Prop
+            from .props import has_property
+
+            idx = _HERO_PROPS.get(dmg_type)
+            if idx is None or world is None:
+                return False
+            return has_property(world, monster, Prop(idx))
+        from . import mondata
+
+        name = _MON_RESISTS.get(dmg_type)
+        if name is None:
+            return False
+        return bool(getattr(mondata, name)(monster.mdata))
     if monster.is_undead:
         return dmg_type in (
             DamageType.COLD,
@@ -137,7 +206,7 @@ def apply_damage(
     target = world.actors[target_id]
     if not target.alive or amount <= 0:
         return []
-    if resists(target, dmg_type):
+    if resists(target, dmg_type, world):
         if message:
             text = (
                 "You resist the damage!"

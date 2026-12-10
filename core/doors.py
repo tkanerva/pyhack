@@ -53,7 +53,15 @@ from __future__ import annotations
 from typing import List, Optional
 
 from .events import Event, MessageEvent
-from .types import DoorMask, Monster, Pos, TerrainType, World, is_door
+from .types import (
+    DoorMask,
+    DamageType,
+    Monster,
+    Pos,
+    TerrainType,
+    World,
+    is_door,
+)
 from .vision import recalc_block_point
 
 
@@ -136,6 +144,54 @@ def close_door(world: World, pos: Pos, rng) -> List[Event]:
     return [MessageEvent("This door cannot be closed.")]
 
 
+def destroy_door(world: World, pos: Pos, damgtype: int) -> List[Event]:
+    """C: zap.c#zap_over_floor's closed-door destruction table
+    (5426-5501) -- a beam that reaches a CLOSED door either destroys
+    it or is absorbed, and either way the door stops the beam
+    (C's rangemod = -1000; the walk owns that, not this function).
+
+    ``damgtype`` is the port's ``DamageType`` -- the breath
+    disintegration arm arrives as ``DamageType.DEATH`` and the caller
+    (phase-B ``zap_over_floor``) splits C's `abs(type) !=
+    ZT_BREATH(ZT_DEATH)` ray-vs-breath test at ITS side, so the DEATH
+    arm here IS the breath.  Any other type is the absorb case.
+
+    The shop damage billing (C 5480-5486, PLAN-SPECIAL-ROOMS), the
+    exploding-wand arm (5457-5464) and the sense / hear texts (no
+    Deaf-gated You_hear in the port) are named skips; the see texts
+    are C's verbatim.
+    """
+    if not world.map.in_bounds(pos):
+        return []
+    tile = world.map.tile_at(pos)
+    if not (is_door(tile.typ) and tile.door_mask & DoorMask.CLOSED):
+        return []
+    # C: the switch at 5431-5478 -- damgtype -> (new doormask, text)
+    new_mask: Optional[DoorMask] = None
+    text = ""
+    if damgtype == DamageType.FIRE:
+        new_mask = DoorMask(0)  # D_NODOOR
+        text = "The door is consumed in flames!"
+    elif damgtype == DamageType.COLD:
+        new_mask = DoorMask(0)  # D_NODOOR
+        text = "The door freezes and shatters!"
+    elif damgtype == DamageType.DEATH:
+        # C: the ZT_DEATH arm only fires for the BREATH (5442-5449);
+        # the death ray hits def_case -- the caller routes that here
+        # as a non-DEATH type (the absorb arm below).
+        new_mask = DoorMask(0)  # D_NODOOR
+        text = "The door disintegrates!"
+    elif damgtype == DamageType.LIGHTNING:
+        new_mask = DoorMask.BROKEN  # D_BROKEN
+        text = "The door splinters!"
+    if new_mask is None:
+        # the absorb case (C 5466-5474): the door stops the blast
+        return [MessageEvent("The door absorbs the blast!")]
+    tile.door_mask = new_mask
+    recalc_block_point(world, pos)
+    return [MessageEvent(text)]  # every arm above sets it
+
+
 def _monster_at(world: World, pos: Pos) -> Optional[Monster]:
     """The live non-hero monster standing in a doorway (C: m_at)."""
     for mon in world.actors.values():
@@ -150,4 +206,10 @@ def is_doorway(world: World, pos: Pos) -> bool:
     return world.map.in_bounds(pos) and world.map.tile_at(pos).typ == TerrainType.DOOR
 
 
-__all__ = ["close_door", "closed_door", "is_doorway", "open_door"]
+__all__ = [
+    "close_door",
+    "closed_door",
+    "destroy_door",
+    "is_doorway",
+    "open_door",
+]

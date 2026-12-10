@@ -9,7 +9,7 @@ if/elif in TrapActor._apply_trap_effect.
 
 from __future__ import annotations
 
-from typing import Callable, List
+from typing import Callable, List, Optional
 
 from .events import Event, MessageEvent, TrapSeenEvent, TrapTriggeredEvent
 from .items import cancel_items
@@ -61,7 +61,7 @@ def _spiked_pit_effect(world: World, trap: Trap, actor_id: str, rng) -> List[Eve
 
 def _fire_trap_effect(world: World, trap: Trap, actor_id: str, rng) -> List[Event]:
     a = world.actors[actor_id]
-    if resists(a, DamageType.FIRE):
+    if resists(a, DamageType.FIRE, world):
         text = (
             "You resist the fire trap."
             if a.is_hero
@@ -233,6 +233,43 @@ def check_traps(world: World, actor_id: str, rng) -> List[Event]:
                     MessageEvent(f"👣 {actor.name} feels something underfoot.")
                 )
     return events
+
+
+def t_at(world: World, pos) -> Optional[Trap]:
+    """C: trap.c#t_at (6505-6515) -- the trap at a location on the
+    current level, or None."""
+    for trap in world.traps.values():
+        if trap.lev == world.lev and trap.pos == pos:
+            return trap
+    return None
+
+
+def delfloortrap(world: World, trap: Optional[Trap]) -> bool:
+    """C: trap.c#delfloortrap (6671-6693) -- remove a trap the terrain
+    machinery destroys (a burning web, a filled hole).
+
+    C's trap-type whitelist (SQKY_BOARD / BEAR_TRAP / LANDMINE /
+    FIRE_TRAP / pits / holes / TELEP_TRAP / LEVEL_TELEP / WEB /
+    MAGIC_TRAP / ANTI_MAGIC) covers every trap type the port has, so
+    the list is vacuous; the `u_at` / `m_at` un-stuck / un-trap
+    bookkeeping is the caller's (the port's statuses are counters on
+    the actor, cleared where the effect lands).
+    """
+    if trap is None:
+        return False
+    world.traps.pop(trap.id, None)
+    return True
+
+
+def burn_web(world: World, pos) -> List[Event]:
+    """C: zap_over_floor's burning-web arm (zap.c 5177-5186) -- a web
+    caught by a ZT_FIRE beam bursts into flames and is removed.  The
+    see_it gate drops out (no display; the port voices the line)."""
+    trap = t_at(world, pos)
+    if trap is not None and trap.trap_type == TrapType.WEB:
+        delfloortrap(world, trap)
+        return [MessageEvent("A web bursts into flames!")]
+    return []
 
 
 def disarm_trap(world: World, trap_id: str, source_id: str) -> List[Event]:

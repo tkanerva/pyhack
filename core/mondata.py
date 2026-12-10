@@ -18,8 +18,11 @@ Dropped / deferred (documented, not bugs):
 - name_to_mon / name_to_monplus / name_to_monclass: need the title
   system and the completed monster table; ported with cmd.c.
 - same_race: needs big_to_little / little_to_big growth tables (mon.c).
-- defended / Resists_Elem / resists_* / can_blnd / max_passive_dmg:
-  need the object/equipment machinery (objects' oc_oprop, artifacts).
+- defended / can_blnd / max_passive_dmg: need the object/equipment
+  machinery (artifacts' defends()).  Resists_Elem / resists_* landed
+  for the MONSTER side in the PLAN-BREATH phase 0 (the mresists bit
+  test; the worn-gear / artifact arms and the hero's props half stay
+  named -- rules.resists reads the hero through its own fallback).
 - can_blow / can_chant / can_be_strangled: need hero state (Strangled);
   the type-level halves are trivial and come with those systems.
 - mstrength: developer-only (makedefs / #mondifficulty).
@@ -178,6 +181,7 @@ from .monst import (  # noqa: F401 -- the header's constant set, kept
     AD_RBRE,
     AD_SAMU,
     AD_CURS,
+    MR,
     M1_FLY,
     M1_SWIM,
     M1_AMORPHOUS,
@@ -363,7 +367,12 @@ from .mondata_data import (  # noqa: E402,F401 -- the PM_ anchor set
     PM_VAMPIRE,
     PM_VAMPIRE_LEADER,
     PM_COCKATRICE,
+    PM_BABY_GRAY_DRAGON,
 )
+
+# resists_magm's baby-gray-dragon arm needs its own anchor (C:
+# mondata.c 223, `ptr == &mons[PM_BABY_GRAY_DRAGON]`) -- the table
+# above stops short of it.
 
 
 def _pm(name: str) -> int:
@@ -591,6 +600,56 @@ def bigmonst(ptr: PerMonst) -> bool:
 
 def pm_resistance(ptr: PerMonst, typ: int) -> bool:
     return bool(ptr.mresists & typ)
+
+
+# C: mondata.c 128-197 (Resists_Elem), 213-244 (resists_magm).  The
+# monster half of the elemental bit test -- `mon_resistancebits(mon) &
+# (1 << (prop-1))`, which for a bare monster IS mons[].mresists (the
+# port has no mextrinsics/mintrinsics: a monster reads its table row
+# only, PLAN-BREATH.md decision 9).  The worn-gear / artifact arms of
+# Resists_Elem are named skips (no artifact defends()); the HERO half
+# reads core.props.has_property at the rules.resists choke point.
+
+
+def resists_fire(ptr: PerMonst) -> bool:
+    return bool(ptr.mresists & MR.FIRE)
+
+
+def resists_cold(ptr: PerMonst) -> bool:
+    return bool(ptr.mresists & MR.COLD)
+
+
+def resists_sleep(ptr: PerMonst) -> bool:
+    return bool(ptr.mresists & MR.SLEEP)
+
+
+def resists_disint(ptr: PerMonst) -> bool:
+    return bool(ptr.mresists & MR.DISINT)
+
+
+def resists_elec(ptr: PerMonst) -> bool:
+    return bool(ptr.mresists & MR.ELEC)
+
+
+def resists_poison(ptr: PerMonst) -> bool:
+    return bool(ptr.mresists & MR.POISON)
+
+
+def resists_acid(ptr: PerMonst) -> bool:
+    return bool(ptr.mresists & MR.ACID)
+
+
+def resists_magm(ptr: PerMonst) -> bool:
+    """C: resists_magm (mondata.c 213-244) -- NOT a bit test: magic
+    resistance is the attack-type test (a monster that breathes or hits
+    with AD_MAGM / AD_RBRE), the baby gray dragon, or the ANTIMAGIC
+    prop (the hero's half reads props at the rules.resists choke
+    point; no artifact defends() in the port)."""
+    return (
+        dmgtype(ptr, AD_MAGM)
+        or ptr.pmidx == PM_BABY_GRAY_DRAGON
+        or dmgtype(ptr, AD_RBRE)
+    )
 
 
 def is_flyer(ptr: PerMonst) -> bool:
@@ -1385,6 +1444,56 @@ def get_atkdam_type(adtyp: int, rng) -> int:
 
 
 # ------------------------------------------------------------
+# seen-resistance writers (C: monst.h 96-98, mondata.c 1556-1582)
+# ------------------------------------------------------------
+
+
+def m_seenres(mon, mask: int) -> bool:
+    """C: the m_seenres macro (monst.h 96) -- does the monster already
+    know the hero resists `mask`?"""
+    return bool(mon.seen_resistance & mask)
+
+
+def m_setseenres(mon, mask: int) -> None:
+    """C: the m_setseenres macro (monst.h 97)."""
+    mon.seen_resistance |= mask
+
+
+def m_clearseenres(mon, mask: int) -> None:
+    """C: the m_clearseenres macro (monst.h 98)."""
+    mon.seen_resistance &= ~mask
+
+
+def monstseesu(world, seenres: int) -> None:
+    """C: monstseesu (mondata.c 1556-1568) -- every live monster that
+    can see the hero learns the hero's resistance `seenres`.  C's
+    `u.uswallow` early-out is a named skip (no swallowing in the port)."""
+    if seenres == M_SEEN_NOTHING:
+        return
+    from .vision import m_can_see_u
+
+    for mon in world.actors.values():
+        if mon.is_hero or not mon.alive or mon.lev != world.lev:
+            continue
+        if m_can_see_u(world, mon):
+            m_setseenres(mon, seenres)
+
+
+def monstunseesu(world, seenres: int) -> None:
+    """C: monstunseesu (mondata.c 1570-1582) -- the mirror: every
+    seeing monster FORGETS the hero's resistance to `seenres`."""
+    if seenres == M_SEEN_NOTHING:
+        return
+    from .vision import m_can_see_u
+
+    for mon in world.actors.values():
+        if mon.is_hero or not mon.alive or mon.lev != world.lev:
+            continue
+        if m_can_see_u(world, mon):
+            m_clearseenres(mon, seenres)
+
+
+# ------------------------------------------------------------
 # poly_when_stoned (C: poly_when_stoned)
 # ------------------------------------------------------------
 
@@ -1417,6 +1526,14 @@ __all__ = [
     "verysmall",
     "bigmonst",
     "pm_resistance",
+    "resists_fire",
+    "resists_cold",
+    "resists_sleep",
+    "resists_disint",
+    "resists_elec",
+    "resists_poison",
+    "resists_acid",
+    "resists_magm",
     "is_flyer",
     "is_floater",
     "is_clinger",
@@ -1559,6 +1676,11 @@ __all__ = [
     "M_SEEN_REFL",
     "cvt_adtyp_to_mseenres",
     "cvt_prop_to_mseenres",
+    "m_seenres",
+    "m_setseenres",
+    "m_clearseenres",
+    "monstseesu",
+    "monstunseesu",
     "NO_TRAP",
     "ALL_TRAPS",
     "mon_knows_traps",

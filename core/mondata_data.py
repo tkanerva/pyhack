@@ -112,3 +112,5 @@ PM_VAMPIRE_LEADER = _pm("vampire leader")
 # defined further down in core.mondata (used by touch_petrifies /
 # flesh_petrifies)
 PM_COCKATRICE = _pm("cockatrice")
+# resists_magm's baby-gray-dragon arm (C: mondata.c 223)
+PM_BABY_GRAY_DRAGON = _pm("baby gray dragon")

@@ -1,6 +1,13 @@
 # Plan: Wave 8 — breath weapons (`mthrowu.c` + the `zap.c` beam engine)
 
-**Status: proposed, nothing implemented.** No monster can breathe at the
+**Status: phase 0 LANDED (Wave 28).** The substrate is in: `Monster.mspec_used`
+/ `seen_resistance` + the `step` decrement, the eight `mondata.resists_*`
+queries and the seen-resistance writers, `rules.resists` reading
+`PerMonst.mresists` (the four booleans are the `mdata is None`
+fallback), `doors.destroy_door`, `traps.t_at` / `delfloortrap` /
+`burn_web`, and the phase-0 "needs" list audited into `zap.py`'s
+docstring (1901 green, mypy clean over 134 files).  Phases A–F are
+still proposed, nothing implemented.  No monster can breathe at the
 hero. `INDEX.md` rows: `src/mthrowu.c` 1,561 lines / 15k tokens / 28
 functions / pyhack state `none` (0%); `src/zap.c` 6,461 lines / 62.5k
 tokens / 85 functions / `partial-subset`, 20% by name / 1% exact.
@@ -136,7 +143,7 @@ whole reason `mattacku` needs a distance gate that pyhack does not have
 
 | C | where | port |
 |---|---|---|
-| `mtmp->mcan` — "cancelled": a cancelled breather *coughs* instead (1100-1108) | `monst.h` | new `Monster.mcan` (phase 0) |
+| `mtmp->mcan` — "cancelled": a cancelled breather *coughs* instead (1100-1108) | `monst.h` | **exists** — `Monster.mcan` (core/types.py; this table wrongly listed it as missing until the phase-0 audit corrected it) |
 | `mtmp->mspec_used` — the cooldown: gate at 1117, set to `8 + rn2(18)` at 1132, `+ rnd(20)` for sleep breath at 1133-1134 | set mthrowu.c 1132; **decremented once per turn per monster** in `mon_regen` (monmove.c 305-312), which `mcalcdistress` (mon.c 1179-1193) runs for **every** monster, moving or not | new `Monster.mspec_used` + the decrement in `step`'s monster loop |
 | `mon->seen_resistance` / `m_seenres(mon, mask)` — "this monster has watched the hero shrug off fire, don't waste the breath" (1113-1115) | `monst.h:96`, written by `monstseesu()`/`monstunseesu()` (mondata.c 1556-1581) for every monster that can see the hero | new `Monster.seen_resistance` + `mondata.monstseesu` (phase 0) |
 | `mtmp->mtame && !mtmp->isminion` → `EDOG(mtmp)->hungrytime -= 10` (1138-1144) | dogs | deferred (no pets) |
@@ -462,7 +469,7 @@ that changes what a monster does**, and it is last. The two external
 dependencies are PLAN-THROW phase G2 (`m_lined_up`, hard for E) and
 PLAN-THROW phase 0 (`stop_occupation`; land it here if missing).
 
-### Phase 0 — the substrate (~1 session, no behaviour change)
+### Phase 0 — the substrate (~1 session, no behaviour change) — **DONE (Wave 28)**
 
 1. Audit by grep, not memory, and paste the answer into `zap.py`'s
    docstring as a "needs" list: `occupation.stop_occupation`,

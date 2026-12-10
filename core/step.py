@@ -270,6 +270,14 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             continue
         if not world.hero.alive:
             break
+        # C: mon_regen's special-ability cooldown (monmove.c 311-312,
+        # run for EVERY monster every turn through mcalcdistress --
+        # a sleeping or off-screen monster's cooldown still runs down;
+        # PLAN-BREATH.md decision 12).  The rest of mon_regen (the
+        # 20-turn healmon and the meal digest) has its own owners
+        # (energy / hunger) and is not duplicated here.
+        if mon.mspec_used:
+            mon.mspec_used -= 1
         events += tick_actor(world, mon_id, rng)
         if not mon.alive:
             continue
