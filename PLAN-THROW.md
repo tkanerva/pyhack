@@ -1,24 +1,32 @@
 # Plan: Wave 7 — throwing and shooting (`dothrow.c` + `mthrowu.c`)
 
-**Status: phases ✅ 0, ✅ A, ✅ B, ✅ C, ✅ D and ✅ E landed; F–H open.**  Phase 0
+**Status: phases ✅ 0, ✅ A, ✅ B, ✅ C, ✅ D, ✅ E and ✅ F landed;
+G–H open.**  Phase 0
 (the substrate audit and its helpers), phase A (`core/bhit.py`, the
 flight walker), phase B (`core/throw.py`, the hero's `t`), phase C
 (the volley: the multishot block, the count line, the volley loop with
 the projected-hp abort, the `3t` count prefix), phase D (`f`, the
 quiver: `autoquiver` / `find_launcher` / `dofire`, the
-`FireCommand` + the console's `f` / `f<letter>` / `3f` spellings) and
+`FireCommand` + the console's `f` / `f<letter>` / `3f` spellings),
 phase E (up and down: `toss_up` / `hitfloor` / `harmless_missile` /
 `breaktest` / `ceiling` / `surface`, the `rn2(5)` hitsroof draw, the
-falling-object damage) are
+falling-object damage) and phase F (breakage and the object-hit half:
+`breakobj` / `breakmsg` / `hero_breaks` / `breaks`,
+`should_mulch_missile`, the `BREAK_EFFECTS` / `BREAK_MESSAGES`
+registries, the landing / roof / hit-floor breakage arms, the
+egg / pie / venom / potion consume arms of `thitmonst`) are
 in the tree and tested — `tests/test_bhit.py` (20 cases),
-`tests/test_throw.py` (substrate + the phase B, C, D and E sections),
+`tests/test_throw.py` (substrate + the phase B, C, D, E and F
+sections),
 plus the cases in `test_weapon.py` / `test_invent.py` /
 `test_worldgen.py`.  The hero can now throw (a stack volleys; the
 keymap commit of §3.8 landed with phase B: `t` is C's throw key, talk
 is `#talk`; phase C added the `3t` prefix), can fire (phase D: the
-quiver, refilled by C's autoquiver when empty) and can throw up or
-down at its own square (phase E); breakage
-(F), monsters that throw (G) and spit / gold / tether (H) are not in
+quiver, refilled by C's autoquiver when empty), can throw up or
+down at its own square (phase E) and breakables shatter (phase F;
+the potion / camera / pyrolisk contents arms stay named for their
+owning waves); monsters that throw
+(G) and spit / gold / tether (H) are not in
 the tree yet, and no monster can throw anything at the hero.  Everything in F–H was
 proposed, and the audit that gated it has been re-run against the code:
 its seven stale claims are corrected below (§2, §3.10, §4 phase 0, §6,
@@ -42,6 +50,8 @@ landing path was silently skipping, §2.3): 1583 green.  After phase C
 (the volley): 1794 green, mypy clean over 128 files.  After phase D
 (`f` + launcher + quiver): 1803 green, mypy clean over 128 files.
 After phase E (up and down): 1811 green, mypy clean over 128 files.
+After phase F (breakage + the object-hit half): 1818 green, mypy
+clean over 128 files.
 
 **Goal:** the two halves of one mechanic. **The hero** throws (`t`) and
 shoots a launcher (`f`): a stack splits, a volley leaves the pack, the
@@ -726,21 +736,23 @@ writer (`wield.setuqwep`; the throw path's slot clears go through it).
 1. ✅ `toss_up` (`dz < 0`): the ceiling line (C's "%s %s the %s, then
    falls back on top of your %s."), the hitsroof argument's `rn2(5)`
    draw SPENT at C's call site (1591), the potion arm (`potionhit`,
-   §5.6 — NAMED skip: the potion lands intact) and the breaktest arm
-   (`breakobj` / `breakmsg`, phase F — NAMED skip: the object lands
-   intact), the `harmless_missile` arm ("It doesn't hurt.") and the
+   §5.6 — NAMED skip; since phase F the hitfloor tail's
+   `hero_breaks` shatters and destroys the bottle) and the breaktest
+   arm (`breakobj` / `breakmsg` — landed with phase F: the object
+   shatters on the roof), the `harmless_missile` arm ("It doesn't
+   hurt.") and the
    damage arm (`dmgval` / the weight-based fallback, the
    `hard_helmet` cap and its "Fortunately" line, `hitfloor` then
    `losehp` in C's order 1420/1423).  The plan's own item-1 parenthetical
-   ("an egg that hits the ceiling breaks") needs phase F's
-   `breakobj` and is a documented divergence until then; the plan's
+   ("an egg that hits the ceiling breaks") is phase F's `breakobj`
+   and landed with it; the plan's
    `monster_yields` mention was wrong — it is not in this span (it
    belongs to `boomhit`, phase H; §1.1 corrected).
 2. ✅ `hitfloor` (`dz > 0`): `IS_SOFT` (AIR / CLOUD / IS_POOL →
    `dropy`, no line) / altar (`doaltarobj`, named) / the `surface()`
    line with the seen-trap adjust (TRAPDOOR / pit; C's HOLE arm named
    — the port's `TrapType` has no HOLE member) / `hero_breaks`
-   (phase F, named) / `dropz` (`core.drop.dropz` is C's chain).
+   (landed with phase F) / `dropz` (`core.drop.dropz` is C's chain).
    `ceiling()` and `surface()` ported from dungeon.c 1724-1799,
    reduced to the port's terrain set; `harmless_missile` and
    `breaktest` ported whole (pure); `worn.hard_helmet` / `is_metallic`
@@ -763,7 +775,7 @@ writer (`wield.setuqwep`; the throw path's slot clears go through it).
 byte-identical to phase B (the phase B/C/D tests are unchanged apart
 from the one re-grounded landing test).
 
-### Phase F — breakage and the object-hit half (~1.5 sessions)
+### Phase F — breakage and the object-hit half (~1.5 sessions) ✅ LANDED (Wave 19)
 
 1. `throw.breaktest` / `breakobj` / `breakmsg` / `hero_breaks` /
    `breaks`, `should_mulch_missile`, `harmless_missile`, and a

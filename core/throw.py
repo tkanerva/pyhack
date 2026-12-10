@@ -47,13 +47,16 @@ their phase in PLAN-THROW.md §1.1):
   arm (``dropy``, no line), the altar arm (``doaltarobj``, phase H /
   PLAN-SPECIAL-ROOMS, named), the verbose ``surface()`` line with the
   seen-trap adjust (TRAPDOOR / pit; C's HOLE arm is named -- the port's
-  TrapType has no HOLE member), ``hero_breaks`` (phase F, named:
-  nothing breaks on the floor yet) and ``dropz`` (the drop chain);
+  TrapType has no HOLE member), ``hero_breaks`` (642-643: BRK_FROM_INV,
+  the breaktest / breakmsg / breakobj breakage) and ``dropz`` (the
+  drop chain -- C returns WITHOUT it when the object broke);
 - ``toss_up`` (1255-1426): the object hits the ceiling and falls back
   on top of the hero's head -- the potion arm (``potionhit``, §5.6, a
-  named skip: the potion lands intact), the breaktest arm (``breakobj``
-  / ``breakmsg``, phase F, named skip: the object lands intact), the
-  ``harmless_missile`` arm ("It doesn't hurt."), and the damage arm
+  named skip; the hitfloor tail's ``hero_breaks`` shatters and destroys
+  the bottle), the breaktest arm (``breakmsg`` / ``breakobj`` + the
+  egg / pie / venom "all over your face" line, the blindinc riding the
+  StatusEvent; the petrifier arm named), the ``harmless_missile`` arm
+  ("It doesn't hurt."), and the damage arm
   (``dmgval`` / the weight-based fallback, the ``hard_helmet``
   cap, ``hitfloor`` then ``losehp`` in C's order).  The petrifier /
   artifact / silver-sears / Maybe_Half_Phys / shade / blessed arms are
@@ -147,9 +150,9 @@ PLAN-THROW.md §5):
   ``rn2(5)`` hitsroof draw at C's call site (the SeqRng suites count
   it), the falling-object damage rides a DamageEvent against the hero
   (the producer→event pattern), and the potion / breaktest arms are
-  NAMED skips until phase F's ``breakobj`` -- a potion thrown up lands
-  intact where C would consume it (``potionhit``, §5.6), an egg lands
-  intact where C would splatter it (phase F).
+  phase F's ``breakmsg`` / ``breakobj`` (a potion thrown up shatters on
+  the roof, an egg splatters; ``potionhit``'s contents are still §5.6's
+  named skip).
 - **The named skips inside the ported spans** (each with its C span):
   ok_to_throw's check_capacity (310; §5.14, PLAN-INVENT D); throw_obj's
   throw_gold (107-115; phase H -- a coin stack splits like any other
@@ -181,13 +184,14 @@ PLAN-THROW.md §5):
   orc-vs-elf (2131-2133), the guaranteed_hit swallow (2134-2136), the
   gem-to-unicorn (2143-2155; §5.5), the special_obj_hits_leader
   (2157-2206; no quest), the exercise() calls (no skill exercise),
-  the artifact spec_abon (2223-2237), should_mulch_missile (2278-2283;
-  phase F), passive_obj (2284; no passive objects).
+  the artifact spec_abon (2223-2237), passive_obj (2284; no passive
+  objects).  should_mulch_missile (2278-2283) IS phase F's (the port
+  reads C's 2046-2055, the mon_moving / shop halves named).
 """
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from . import drop, invent, mkobj, weapon, wield
 from .bhit import BhitType, bhit
@@ -214,13 +218,20 @@ from .types import (
 )
 from .weapon import P_EXPERT, P_SKILLED, Skills
 from .worn import (
+    ERODE_CRACK,
+    EF_DESTROY,
+    EF_VERBOSE,
+    ER_DESTROYED,
     W_ARMG,
     W_ARMH,
     W_QUIVER,
     W_SWAPWEP,
     W_WEP,
+    erode_obj,
     find_mac,
     hard_helmet,
+    is_crackable,
+    is_flammable,
     which_armor,
 )
 
@@ -755,7 +766,8 @@ def throwit(
       (the registry may eat the item) -> place_object -> stackobj (the
       floor pile absorbs it -- the item's id may be gone when this
       returns).  C's breaktest / breakobj sits before the
-      flooreffects (1836-1849) and is phase F's.  C also calls
+      flooreffects (1836-1849) and is phase F's (breaktest / breakmsg
+      / breakobj landed).  C also calls
       obj_no_longer_held right here (1864, before a shopkeeper or a
       monster can snatch the missile); the port's place_object makes
       that call itself (mkobj.c 2345), and since the reversion is
@@ -815,12 +827,31 @@ def throwit(
         )
         events += hit_events
         if gone:
-            # C: thitmonst consumed the missile (should_mulch_missile,
-            # phase F) -- throwit_return(TRUE), no landing
+            # C: thitmonst consumed the missile (should_mulch_missile
+            # or hmon's own otyp arms) -- throwit_return(TRUE), no
+            # landing.  C's `gt.thrownobj = 0` (1879) is the port's
+            # delobj inside thitmonst: the id is already out of
+            # world.items, so the landing chain must NOT run (its
+            # flooreffects panics on a carried / freed item)
             return events
-    # C 1836-1901: the landing (phase F's breakage sits before the
-    # flooreffects; the registry is the shared home)
+    # C 1836-1849: the landing breakage -- a hard square (!IS_SOFT)
+    # that passes breaktest, or any VENOM_CLASS object (C's comment:
+    # "venom fails breaktest() but we want to force breakage even when
+    # location IS_SOFT()").  C's IS_SOFT is exactly AIR / CLOUD /
+    # IS_POOL (rm.h 140); the port's `hitfloor` already pins that set
+    # (its own IS_SOFT arm), so the same three reads it.  The tmp_at
+    # flash is the no-animation divergence (§5.1); C's cansee in
+    # breakmsg is the port's True (no vision model).
     x, y = flight.pos
+    typ = world.map.tile_at((x, y)).typ
+    soft = typ == TerrainType.AIR or typ == TerrainType.CLOUD or is_pool(typ)
+    if (not soft and breaktest(item)) or item.oclass == int(ObjClass.VENOM):
+        breakmsg(mon, item, True)
+        if breakobj(world, mon, item, True, True, rng):
+            return events  # C: throwit_return(TRUE)
+    # C 1850-1859: the water / lava splash lines
+    events += _splash_lines(world, item, x, y)
+    # C 1860-1901: the landing (the drop chain's shape)
     if flooreffects(world, item, x, y, "fall"):
         return events  # the item is gone (C: throwit_return(TRUE))
     mkobj.place_object(world, item, (x, y), mon.lev, rng)
@@ -905,8 +936,8 @@ def hitfloor(
       TRAPDOOR -> "trap door", PIT / SPIKED_PIT -> "edge of the pit";
       C's HOLE arm ("edge of the hole") is NAMED -- the port's
       ``TrapType`` has no HOLE member;
-    - ``hero_breaks`` (642-643): NAMED skip -- phase F's breakage
-      (nothing breaks on the floor yet);
+    - ``hero_breaks`` (642-643): phase F -- the breaktest / breakmsg /
+      breakobj breakage (C returns WITHOUT the dropz when it broke);
     - ``ship_object`` (644-645): NAMED skip (§5.3, no shops);
     - ``dropz(obj, TRUE)`` (646): the landing -- ``core.drop.dropz``
       already IS C's chain (clear the slots offpack, flooreffects,
@@ -933,7 +964,12 @@ def hitfloor(
                     surf = "edge of the pit"
                 break
         events.append(MessageEvent(f"{_doname2(mon, item)} {verb} the {surf}."))
-    # C 642-645: hero_breaks (phase F) and ship_object (§5.3) -- named
+    # C 642-645: hero_breaks (642-643, phase F: BRK_FROM_INV, so the
+    # shatter line is the in-view one and the item may be destroyed --
+    # C returns WITHOUT the dropz when it broke), then ship_object
+    # (644-645, §5.3 named: no shops)
+    if hero_breaks(world, mon, item, pos[0], pos[1], True, rng):
+        return events
     return events + drop.dropz(world, mon, item, rng)
 
 
@@ -948,22 +984,33 @@ def toss_up(world: World, mon: Monster, item: Item, hitsroof: bool, rng) -> List
     a documented divergence), so the action is C's "hits" / "almost
     hits" and never "flies up into".
 
+    The hitsroof+breaktest branch BEFORE the main line (1268-1279:
+    "X hits the ceiling." + ``breakmsg`` + ``breakobj``) is C's: the
+    object breaks on the roof (phase F) and is gone -- C returns FALSE
+    and the caller's throwit_return cleans up.  C's comment (1271-1272)
+    is the crackable armour's: breaktest says yes, breakobj usually
+    says no (the erosion counter), so the FALSE branch lands it intact
+    with hitfloor(False) -- ported.
+
     The main line (1284-1285) is C's: "%s %s the %s, then falls back
-    on top of your %s." (``body_part(HEAD)`` is "head").  C's
-    hitsroof+breaktest branch BEFORE the main line (1268-1279: "X
-    hits the ceiling." + ``breakmsg`` + ``breakobj``) is a NAMED skip
-    until phase F -- the object does not break, the main line carries
-    the turn and the arms below land it intact, so an egg thrown up
-    lands whole where C would splatter it (documented divergence).
+    on top of your %s." (``body_part(HEAD)`` is "head").
 
     The arms after the line, in C's order:
 
     - POTION_CLASS: ``potionhit`` (1289-1290) -- NAMED skip (§5.6: no
       potion effects yet); the potion lands intact via
-      ``hitfloor(obj, False)`` where C consumes it;
-    - ``breaktest`` (1291-1336): the blindinc / ``breakmsg`` /
-      ``breakobj`` / "You've got it all over your face!" arms --
-      NAMED skip (phase F); the object lands intact;
+      ``hitfloor(obj, False)`` where C consumes it (the hitfloor tail's
+      ``hero_breaks`` -- BRK_FROM_INV -- shatters and destroys it, C
+      642-643);
+    - ``breaktest`` (1291-1336): ``breakmsg`` + ``breakobj`` (phase F)
+      then C's otyp switch -- the EGG / CREAM_PIE / BLINDING_VENOM
+      "You've got it all over your face!" line; the pie / venom blindinc
+      (1294-1299: ``can_blnd`` -> ``rnd(25)`` -> ``make_blinded``)
+      rides the StatusEvent ("blind", the choke point's effect); the
+      petrifier egg arm (1306-1314) is NAMED (no petrification, no
+      corpsenm eggs); when the object is gone (C 1332-1333) the
+      function returns without the landing, else ``hitfloor(obj,
+      False)`` (1335);
     - ``harmless_missile`` (1337-1340): "It doesn't hurt." then
       ``hitfloor(obj, False)`` -- ported whole (it is pure);
     - the damage arm (1341-1424): ``dmgval`` against the hero's
@@ -992,6 +1039,22 @@ def toss_up(world: World, mon: Monster, item: Item, hitsroof: bool, rng) -> List
     action = "hits" if hitsroof else "almost hits"
     name = _doname2(mon, item)
     ceil = ceiling(world.map.tile_at(mon.pos).typ)
+    # C 1267-1279: the hitsroof + breaktest branch -- the object breaks
+    # on the roof and is gone; the crackable armour usually survives
+    # the crack (breakobj's erosion counter), so hitfloor(False) lands
+    # it (C's own FALSE branch, 1273-1277)
+    if hitsroof and breaktest(item):
+        roof: List[Event] = [MessageEvent(f"{name} hits the {ceil}.")]
+        roof += breakmsg(mon, item, True)
+        if breakobj(world, mon, item, True, True, rng):
+            return roof  # C 1278: return FALSE -- the object is gone
+        # C 1273-1277: the crackable armour usually survives -- land
+        # it.  C's own hitfloor tail would run hero_breaks AGAIN on
+        # the same object (a second crack); C lives with it (the
+        # comment at 1271-1272 is exactly about this), so the port
+        # does too -- the FALSE branch calls hitfloor, whose tail is
+        # hero_breaks(BRK_FROM_INV).
+        return roof + hitfloor(world, mon, item, False, rng)
     events: List[Event] = [
         MessageEvent(
             f"{name} {action} the {ceil}, then falls back on top of " "your head."
@@ -999,11 +1062,38 @@ def toss_up(world: World, mon: Monster, item: Item, hitsroof: bool, rng) -> List
     ]
     if item.oclass == int(ObjClass.POTION):
         # C 1289-1290: potionhit(&gy.youmonst, obj, POTHIT_HERO_THROW)
-        # -- NAMED skip (§5.6); the potion lands intact
+        # -- NAMED skip (§5.6); the hitfloor tail's hero_breaks
+        # (BRK_FROM_INV, C 642-643) shatters and destroys the potion
         return events + hitfloor(world, mon, item, False, rng)
     if breaktest(item):
-        # C 1291-1336: blindinc / breakmsg / breakobj / the egg-pie-
-        # venom lines -- NAMED skip (phase F); lands intact
+        # C 1291-1336: breakmsg + breakobj, then C's otyp switch -- the
+        # "all over your face" line for the egg / pie / blinding venom;
+        # the blindinc draw (1294-1299) is spent BEFORE the break (C's
+        # comment: "need to check for blindness result prior to
+        # destroying obj") and rides the StatusEvent; the petrifier egg
+        # arm (1306-1314) is named (no petrification, no corpsenm)
+        events += breakmsg(mon, item, True)
+        blindinc = 0
+        if item.otyp in (int(O.CREAM_PIE), int(O.BLINDING_VENOM)):
+            # C's can_blnd(&youmonst, &youmonst, AT_WEAP, obj) reduces
+            # to the hero's row (no resistance read yet: can_blnd's
+            # half that reads props / the resistances is the props
+            # wave's); the rnd(25) draw stays at C's call site
+            blindinc = _rnd(rng, 25)
+        gone = not breakobj(world, mon, item, True, True, rng)
+        otyp = item.otyp
+        if otyp in (int(O.EGG), int(O.CREAM_PIE), int(O.BLINDING_VENOM)):
+            events.append(MessageEvent("You've got it all over your face!"))
+            if blindinc:
+                # C 1320-1327: the venom's own line + make_blinded
+                if otyp == int(O.BLINDING_VENOM):
+                    events.append(MessageEvent("It blinds you!"))
+                events.append(
+                    StatusEvent(target=mon.id, effect="blind", duration=blindinc)
+                )
+        if gone:
+            # C 1332-1333: the object is gone, no landing
+            return events
         return events + hitfloor(world, mon, item, False, rng)
     if harmless_missile(item):
         events.append(MessageEvent("It doesn't hurt."))
@@ -1087,6 +1177,313 @@ def harmless_missile(item: Item) -> bool:
     if item.oclass == int(ObjClass.SCROLL):
         return True
     return OBJECTS[otyp].material == Material.CLOTH
+
+
+# ------------------------------------------------------------
+# Breakage (C: breakobj / breakmsg / hero_breaks / breaks /
+# should_mulch_missile, dothrow.c 2537-2711 / 2474-2512 /
+# 2031-2058; phase F)
+# ------------------------------------------------------------
+
+
+# The C break-effect helpers return (events, gone): `gone` is C's
+# "the object is consumed HERE" (the potion's fatal potionhit); False
+# means breakobj's own delobj does the destroying.
+BreakEffect = Callable[[World, Monster, Item], Tuple[List[Event], bool]]
+
+
+def _break_effect_key(item: Item) -> int:
+    """C's registry key: ``obj->oclass == POTION_CLASS ? POT_WATER :
+    obj->otyp`` (breakobj 2551, breaktest 2655, breakmsg 2678)."""
+    if item.oclass == int(ObjClass.POTION):
+        return int(O.POT_WATER)
+    return int(item.otyp)
+
+
+def _break_mirror(world: World, mon: Monster, item: Item) -> Tuple[List[Event], bool]:
+    """C 2552-2555: breaking the mirror is bad luck when the hero
+    caused it -- NAMED SKIP: the port has no luck property (the
+    change_luck(-2) call has no state to write; cf. §5 and the luck
+    skip in thitmonst's to-hit)."""
+    return [], False
+
+
+def _break_potion(world: World, mon: Monster, item: Item) -> Tuple[List[Event], bool]:
+    """C 2556-2579: every potion -- C marks the obj in_use, explodes a
+    LIT oil (2558-2559: explode_oil, the explode.c wave -- the Item has
+    no lamplit field, so the arm is unreachable), and otherwise
+    breathes the contents when the square is next to the hero
+    (2560-2577: the peculiar-odor line, then potionbreathe).
+
+    The port applies no contents (PLAN-THROW.md §5.6 -- `potionhit` /
+    `potionbreathe` belong to the potion wave), so the effect is a
+    NAMED skip and the object is simply destroyed by the caller's
+    delobj.  The lit-oil branch is NAMED with its C span above."""
+    return [], False
+
+
+def _break_camera(
+    world: World, mon: Monster, item: Item
+) -> Tuple[List[Event], bool]:  # pragma: no cover - never reached
+    """C 2580-2581: release_camera_demon -- apply.c's wave (§5.6)."""
+    raise NotImplementedError("phase F: the camera demon is apply.c's")
+
+
+def _break_egg(world: World, mon: Monster, item: Item) -> Tuple[List[Event], bool]:
+    """C 2583-2589: the egg -- C's bad-luck line for breaking a
+    monster egg (``change_luck(-min(quan, 5))``) is a NAMED skip (no
+    luck property), and the PM_PYROLISK explosion arm (2587-2588) is
+    the explode.c wave -- the port's eggs carry no corpsenm, so the
+    arm cannot fire."""
+    return [], False
+
+
+def _break_boulder_statue(
+    world: World, mon: Monster, item: Item
+) -> Tuple[List[Event], bool]:
+    """C 2590-2595: the boulder / statue -- "caller will handle object
+    disposition; we're just doing the shop theft handling" (C 2592:
+    fracture = TRUE, so no delobj here; the shop arm, 2600-2626, is
+    §5.3)."""
+    return [], False
+
+
+#: C: breakobj's effect switch (2551-2598), as a registry -- the
+#: FLOOR_EFFECTS pattern (PLAN-DROP decision 7).  The key is C's
+#: ``obj->oclass == POTION_CLASS ? POT_WATER : obj->otyp``; an entry is
+#: ``(handler, fracture)``, and C's ``delobj`` runs for every entry
+#: whose ``fracture`` is False (C 2627-2628).  The handler's ``gone``
+#: is C's early ``return 1`` (the fatal ``potionhit``).
+BREAK_EFFECTS: Dict[int, Tuple[BreakEffect, bool]] = {
+    int(O.MIRROR): (_break_mirror, False),
+    int(O.POT_WATER): (_break_potion, False),  # really, all potions
+    int(O.EXPENSIVE_CAMERA): (_break_camera, False),
+    int(O.EGG): (_break_egg, False),
+    int(O.BOULDER): (_break_boulder_statue, True),
+    int(O.STATUE): (_break_boulder_statue, True),
+    # NAMED entries for the arms that need machinery the port does not
+    # have (each names its C and its owning wave):
+    #   POT_OIL lit (2558-2559): explode_oil -- the explode.c wave
+    #     (§5.2); the Item has no lamplit field yet, so the arm is
+    #     unreachable as well as unported.
+    #   PM_PYROLISK egg (2587-2588): explode(x, y, -11, d(3,6), ...) --
+    #     the explode.c wave.
+    #   the camera's release_camera_demon (2580-2581): apply.c (§5.6).
+}
+
+#: C: breakmsg's switch (2669-2711), same registry pattern: the line
+#: template for the "shatter" arms (the ``None`` entries are C's
+#: whole-line arms -- "Splat!" / "Splash!" / the in-view-only pie).
+#: C's default arm is the "glass or crystal wand" line ("into a
+#: thousand pieces"); C's ``impossible()`` for a non-wand default is
+#: named -- the port's breakable set never reaches it.
+BREAK_MESSAGES: Dict[int, Optional[str]] = {
+    int(O.LENSES): " into a thousand pieces",
+    int(O.MIRROR): " into a thousand pieces",
+    int(O.CRYSTAL_BALL): " into a thousand pieces",
+    int(O.EXPENSIVE_CAMERA): " into a thousand pieces",
+    int(O.POT_WATER): "",  # really, all potions
+    int(O.EGG): None,  # "Splat!"
+    int(O.MELON): None,  # "Splat!"
+    int(O.CREAM_PIE): "__PIE__",  # "What a mess!" (in-view only)
+    int(O.ACID_VENOM): None,  # "Splash!"
+    int(O.BLINDING_VENOM): None,  # "Splash!"
+}
+
+
+def breakmsg(mon: Monster, item: Item, in_view: bool) -> List[MessageEvent]:
+    """C: breakmsg (dothrow.c 2669-2711): the break line.
+
+    The crackable armour returns silently (2674-2675: breakobj's
+    erode_obj delivers its own message).  Otherwise the registry:
+    the "into a thousand pieces" arms (the lenses / mirror / crystal
+    ball / camera), the potions ("shatter(s)" -- C's
+    ``(obj->quan == 1L) ? "s" : ""``), the egg / melon "Splat!", the
+    cream pie's "What a mess!" (in-view only, 2702-2704) and the two
+    venoms' "Splash!".
+
+    The unseen half (2692-2693) is C's "You_hear(\"%s shatter!\",
+    something)" -- NAMED SKIP: the port has no vision model to gate
+    `in_view` on (callers pass True, C's ``!Blind``).  C's
+    ``Doname2`` is ``_doname2``; C's default ``impossible()`` for a
+    non-wand is named (the port's breakable set never reaches it)."""
+    if is_crackable(item):
+        return []
+    key = _break_effect_key(item)
+    entry = BREAK_MESSAGES.get(key)
+    if entry is None and key not in BREAK_MESSAGES:
+        return []  # C's default: no line (the impossible arm is named)
+    if entry == "__PIE__":
+        return [MessageEvent("What a mess!")] if in_view else []
+    if entry is None:
+        # EGG / MELON -> "Splat!", the venoms -> "Splash!"
+        line = "Splat!" if key in (int(O.EGG), int(O.MELON)) else "Splash!"
+        return [MessageEvent(line)]
+    if key == int(O.POT_WATER):
+        # C 2691-2697: the shatter line -- Doname2, quan's plural "s",
+        # and no "pieces" tail for the potions
+        plural = "" if item.quan == 1 else "s"
+        return [MessageEvent(f"{_doname2(mon, item)} shatter{plural}!")]
+    return [MessageEvent(f"{_doname2(mon, item)} shatter{entry}!")]
+
+
+def breakobj(
+    world: World,
+    mon: Monster,
+    item: Item,
+    hero_caused: bool,
+    from_invent: bool,
+    rng=None,
+) -> bool:
+    """C: breakobj (dothrow.c 2537-2632): the break itself.  The
+    return is C's int: True when the object went away (delobj ran, or
+    a handler consumed it on the spot), False when it survived (the
+    crackable armour below the MAX_ERODE crack).
+
+    C's arms, in C's order:
+
+    - the crackable armour (2547-2549): ``erode_obj(ERODE_CRACK,
+      EF_DESTROY | EF_VERBOSE)`` -- the already-ported machinery
+      (crystal plate mail and the helm of brilliance crack up to
+      MAX_ERODE times before they shatter); the return is C's
+      ``== ER_DESTROYED``.  C passes ``armor_simple_name`` as the
+      message name; the port passes None and erode_obj reads
+      ``item.name``;
+    - the registry (2551-2598): ``BREAK_EFFECTS`` -- the mirror (the
+      luck arm named: no luck property), every potion (the
+      lit-oil / potionbreathe arms named, §5.6), the camera
+      (apply.c), the egg (the pyrolisk explode named), the boulder /
+      statue (fracture: no delobj -- the caller handles
+      disposition);
+    - the shop arm (2600-2626): NAMED skip (§5.3, no shops);
+    - ``delobj`` for every non-fracture entry (2627-2628) --
+      ``invent.delobj``, the single deletion point;
+    - the pyrolisk ``explode`` (2629-2630): the explode.c wave.
+
+    C's ``in_use`` marker (2557) has no pyhack counterpart (no
+    longjmp out of a fatal potion effect).  C's ``from_invent`` /
+    ``hero_caused`` parameters ride for the registry's luck arms (the
+    named skips); nothing else reads them today.
+    """
+    # C 2547-2549: the crackable armour -- erode_obj says so (and
+    # delivers its own messages under EF_VERBOSE)
+    if is_crackable(item):
+        # C 2548-2549: the return is `== ER_DESTROYED`; erode_obj
+        # delivers the crack / shatter messages itself (EF_VERBOSE),
+        # and C passes armor_simple_name -- the port reads item.name
+        # through erode_obj's None.  C's blessed-resistance draw inside
+        # erode_obj (its ``!rnl(4)``) needs a C-shaped rng; the port's
+        # call sites hand over the randint stream, so it rides the
+        # _RngLike adapter (the module's own; the demo's
+        # random.Random has no rnl/rn2 methods -- cf. detect._rnl).
+        events, code = erode_obj(
+            world, item, None, ERODE_CRACK, EF_DESTROY | EF_VERBOSE, _RngLike(rng)
+        )
+        return code == ER_DESTROYED
+    entry = BREAK_EFFECTS.get(_break_effect_key(item))
+    if entry is None:
+        return True  # C: no switch arm -- delobj below still runs
+    handler, fracture = entry
+    _events, gone = handler(world, mon, item)
+    if gone:
+        return True  # C's early `return 1` (the fatal potion arm)
+    if not fracture:
+        invent.delobj(world, item.id)  # C 2628: delobj(obj)
+    return True
+
+
+def hero_breaks(
+    world: World,
+    mon: Monster,
+    item: Item,
+    x: int,
+    y: int,
+    from_invent: bool,
+    rng=None,
+) -> bool:
+    """C: hero_breaks (dothrow.c 2474-2494): break the object at
+    (x, y) if it is going to break; True when it broke.
+
+    C's ``BRK_KNOWN_OUTCOME`` / ``BRK_FROM_INV`` flags reduce to the
+    port's two call shapes (the callers here already ran ``breaktest``
+    where C's flag would have): the ``!brk`` default IS
+    ``breaktest``, so the flagless callers agree.  C's ``in_view``
+    half (``Blind ? FALSE : (from_invent || cansee(x, y))``) reduces
+    to C's ``from_invent`` term -- the port has no Blind / cansee
+    model (NAMED skip, as in ``breakmsg``).
+    """
+    if not breaktest(item):
+        return False
+    breakmsg(mon, item, from_invent)
+    breakobj(world, mon, item, True, from_invent, rng)
+    return True
+
+
+def breaks(world: World, mon: Monster, item: Item, x: int, y: int, rng=None) -> bool:
+    """C: breaks (dothrow.c 2501-2512): the caller-side wrapper -- the
+    object breaks for a reason other than the hero doing something to
+    it (C's ``hero_caused`` FALSE, ``from_invent`` FALSE).
+
+    C's ``in_view = Blind ? FALSE : cansee(x, y)`` is NAMED (no
+    vision model): the port passes ``from_invent == False`` through
+    ``hero_breaks``' reduced in_view, so the shatter line is the
+    in-view one -- same rendering as the other ``in_view`` named
+    skips."""
+    return hero_breaks(world, mon, item, x, y, False, rng)
+
+
+def should_mulch_missile(world: World, item: Optional[Item], rng) -> bool:
+    """C: should_mulch_missile (dothrow.c 2031-2058): whether a HIT
+    missile is used up (thitmonst's 2278-2283: obfree, then return 1
+    so the caller does not place it).
+
+    Only ammo (excluding magic stones) or hand missiles break; the
+    boomerang and every ``oc_magic`` row never do (C 2038-2041).
+    The chance is C's: ``3 + greatest_erosion(obj) - obj->spe``,
+    ``rn2(chance)`` above 1 else ``!rn2(4)`` (2046-2047).
+
+    The blessed rescue (2048-2049) is C's ``svc.context.mon_moving``
+    half named -- the port's hero never throws while the dungeon
+    moves, so the draw is ``rnl(4)`` at the port's luckless hero: one
+    ``rn2(4)`` through the ``randint`` adapter (the demo's
+    ``random.Random`` has no ``rnl``; cf. ``detect._rnl``).
+
+    The flint / hard-gem rescue (2051-2055) spends C's ``rn2(2)`` at
+    its own call site (the SeqRng suites count it).
+    """
+    if item is None:
+        return False
+    if not (weapon.is_ammo(item) or weapon.is_missile(item)):
+        return False
+    if item.otyp == int(O.BOOMERANG) or OBJECTS[int(item.otyp)].magic:
+        return False
+    chance = 3 + weapon.greatest_erosion(item) - item.spe
+    broken = _rn2(rng, chance) != 0 if chance > 1 else _rn2(rng, 4) == 0
+    if item.blessed and _rn2(rng, 4) == 0:
+        broken = False
+    row = OBJECTS[int(item.otyp)]
+    if (int(item.oclass) == int(ObjClass.GEM) and row.tough) or int(item.otyp) == int(
+        O.FLINT
+    ):
+        if _rn2(rng, 2) == 0:
+            broken = False
+    return broken
+
+
+def _splash_lines(world: World, item: Item, x: int, y: int) -> List[MessageEvent]:
+    """C 1850-1859 (throwit's landing tail): the water / lava splash.
+    The ``!Deaf && !Underwater`` gate is NAMED (no deafness, never
+    underwater); the flammable half reads ``worn.is_flammable`` (C's
+    ``is_flammable(obj)``).
+
+    C's threshold is ``weight(obj) > WT_SPLASH_THRESHOLD`` and
+    ``WT_SPLASH_THRESHOLD = 9`` (weight.h 11) -- the weight is in
+    TENTHS of a pound, so the port reads ``item.owt > 9`` (the stamped
+    owt of phase 0 is C's ``obj->owt = weight(obj)``)."""
+    typ = world.map.tile_at((x, y)).typ
+    if is_pool(typ) or (is_lava(typ) and not is_flammable(item)):
+        return [MessageEvent("Splash!" if item.owt > 9 else "Plop!")]
+    return []
 
 
 def breaktest(item: Item) -> bool:
@@ -1197,13 +1594,18 @@ def throwit_mon_hit(
     (1491) is named (no candle snuffing).
 
     Returns (events, gone): gone is True when thitmonst consumed the
-    missile.  Phase B's should_mulch_missile is not in yet (phase F),
-    so the missile never disappears on a hit and the caller always
-    lands it.
+    missile -- phase F's should_mulch_missile (C 2278-2283: obfree, no
+    landing) or the otyp consume arms (the egg / pie / venom /
+    potion, C 2314-2323).
 
     ``shot`` / ``shots`` ride through to thitmonst's miss line --
     C's mshot_xname reads the volley state out of the ``gm.m_shot``
     global; §5.12 makes it a value.
+
+    The consume (C 2278-2283: ``obfree``) is ``invent.delobj`` (C's
+    own deletion point, invent.c 1429-1462): it pops ``world.items``
+    AND clears the carrier's pack half in one step -- C's obfree needs
+    no pack removal because freeinv already ran before the flight.
     """
     return thitmonst(world, mon, target, item, rng, shot, shots)
 
@@ -1258,8 +1660,8 @@ def thitmonst(
     The die: C's ``dieroll = rnd(20)`` (2208), the hit is
     ``tmp >= dieroll``.  The damage is ``dmgval(item, target.mdata)``
     -- the table's wsdam with the ±spe of the enchantment, C's hmon
-    half reduced to its value (the per-attack specials and the
-    should_mulch_missile consume -- the latter phase F -- are named).
+    half reduced to its value (the per-attack specials are named; the
+    should_mulch_missile consume landed with phase F, C 2278-2283).
     """
     assert target.mdata is not None, (
         "thitmonst: the target has no PerMonst row (production monsters "
@@ -1329,6 +1731,13 @@ def thitmonst(
             )
         if tmp >= dieroll:
             events += _hit_line(mon, target, item, rng)
+            # C 2275-2283: the projectile sometimes disappears on a
+            # hit (should_mulch_missile); obfree, then return 1 so the
+            # caller does not place it (C's check_shop_obj half is
+            # §5.3's)
+            if should_mulch_missile(world, item, rng):
+                invent.delobj(world, item.id)
+                return events, True
         else:
             events += tmiss(item, target, True, rng, shot, shots, item.otyp)
         return events, False
@@ -1340,9 +1749,45 @@ def thitmonst(
         else:
             events += tmiss(item, target, True, rng, shot, shots, item.otyp)
         return events, False
-    # C 2314-2359: the egg / cream pie / venom / potion / befriend /
-    # guaranteed_hit arms -- phases E/F (the breakage and the effect
-    # systems); the port's answer is C's final else
+    # C 2314-2318: the egg / cream pie / venom arms -- the dex gate
+    # (C's guaranteed_hit is the swallow's, §5.4 named) then hmon and
+    # `return 1`: hmon used it up -- C's hmon consumes these otypes
+    # itself (uhitm.c 1186-1192: the EGG arm's "always either used up
+    # or transformed"), so there is no landing and no should_mulch
+    # arm.  The port's _hit_line is C's hmon value (the per-otyp
+    # damage arms are the uhitm wave's); the CONSUME is C's contract
+    # of the `return 1`, so the delobj rides here -- otherwise the
+    # caller would land an object C's hmon just used up (the §6.5
+    # no-item-leak invariant covers the consumed case too)
+    if item.otyp in (
+        int(O.EGG),
+        int(O.CREAM_PIE),
+        int(O.BLINDING_VENOM),
+        int(O.ACID_VENOM),
+    ):
+        if current_ability(mon, "dex") > _rnd(rng, 25):
+            events += _hit_line(mon, target, item, rng)
+            invent.delobj(world, item.id)
+            return events, True
+    elif item.oclass == int(ObjClass.POTION):
+        # C 2320-2323: potionhit(&mon, obj, POTHIT_HERO_THROW) -- the
+        # object is ALWAYS used up (potion.c 1623's contract); the
+        # contents are NOT applied (§5.6, the potion wave), so the
+        # port destroys the bottle with C's line: C's own reads
+        # bottlename() + "crashes on <mon_nam> and breaks into
+        # shards"; the port reads item.name (PLAN-INVENT C's naming)
+        # and the target's fixture name
+        if current_ability(mon, "dex") > _rnd(rng, 25):
+            events.append(
+                MessageEvent(
+                    f"The {item.name} crashes on the {target.name} "
+                    "and breaks into shards."
+                )
+            )
+            invent.delobj(world, item.id)
+            return events, True
+    # C 2325-2359: the befriend / guaranteed_hit arms -- no tame dog,
+    # no swallow (§5.4); the port's answer is C's final else
     events += tmiss(item, target, True, rng, shot, shots, item.otyp)
     return events, False
 
@@ -1352,8 +1797,9 @@ def _hit_line(mon: Monster, target: Monster, item: Item, rng) -> List[Event]:
     and the line.  ``dmgval`` is the table's wsdam with the ±spe of
     the enchantment (the hero is the PerMonst it is asked against, the
     phase-0 ``hero.mdata`` row).  C's per-attack specials (the silver
-    sears, the erosion line, the worm cut) and the should_mulch_missile
-    consume (phase F) are named in thitmonst's docstring.
+    sears, the erosion line, the worm cut) are named in thitmonst's
+    docstring; the should_mulch_missile consume is phase F's (C
+    2278-2283).
     """
     assert target.mdata is not None  # thitmonst asserted it
     dmg = weapon.dmgval(item, target.mdata, _RngLike(rng))
@@ -1463,7 +1909,12 @@ def omon_adj(
 
 
 __all__ = [
+    "BREAK_EFFECTS",
+    "BREAK_MESSAGES",
     "autoquiver",
+    "breakmsg",
+    "breakobj",
+    "breaks",
     "breaktest",
     "ceiling",
     "dofire",
@@ -1471,9 +1922,11 @@ __all__ = [
     "endmultishot",
     "find_launcher",
     "harmless_missile",
+    "hero_breaks",
     "hitfloor",
     "ok_to_throw",
     "omon_adj",
+    "should_mulch_missile",
     "surface",
     "throw_obj",
     "throw_ok",

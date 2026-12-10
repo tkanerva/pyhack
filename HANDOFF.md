@@ -13,31 +13,49 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (verified against git, Dec 9, the phase E
+**Current tree state (verified against git, Dec 10, the phase F
 recovery round):**
-**Wave 18 / PLAN-THROW phase E landed and committed this round** —
-up and down.  The round BEFORE this one died mid-implementation:
-it left `core/throw.py` with a phase-E docstring / import block but
-NO functions (and the `flooreffects` import deleted while
-`throwit`'s landing still used it — a broken tree), plus
-`worn.is_metallic` / `hard_helmet` complete.  This round recovered
-it: the `dz` dispatch (`_throwit_dz` = C 1581-1601, the `rn2(5)`
-hitsroof draw spent at C's call site), `hitfloor` (605-647: IS_SOFT /
-altar / `surface()` + seen-trap / `dropz`), `toss_up` (1255-1426:
-the potion + breaktest arms NAMED until phase F — the object lands
-INTACT; `harmless_missile` whole; the damage arm with the
-`hard_helmet` cap and C's hitfloor-then-losehp order), `harmless_missile`
-(1219-1248), `breaktest` (2639-2667), `ceiling` / `surface`
-(dungeon.c 1724-1799), `_doname2`; the 8 phase E tests + the phase B
-landing test re-grounded (C spends two draws on the up-throw); the
-docs (CHANGES.md Wave 18, PLAN-THROW.md's status header / §1.1
-monster_yields correction / ticked phase E, done/README.md).  Verified
-before committing: pytest **1811 passed / 0 failures**, mypy clean
+**Wave 19 / PLAN-THROW phase F landed and committed this round** —
+breakage and the object-hit half.  The round BEFORE this one died
+mid-implementation again, but in the BETTER failure mode: the phase F
+functions, tests and a temporary debug file all existed in the tree,
+uncommitted, with two broken spots.  This round recovered it:
+`breakobj` (2537-2632: the crackable-armour arm via
+`worn.erode_obj(ERODE_CRACK)`, the `BREAK_EFFECTS` registry with the
+luck / potionbreathe / lit-oil / pyrolisk / camera-demon arms NAMED,
+`delobj` for the non-fracture entries), `breakmsg` (2669-2711, the
+`BREAK_MESSAGES` registry), `hero_breaks` (2474-2494) / `breaks`
+(2501-2512), `should_mulch_missile` (2031-2058), the `throwit`
+landing breakage (1836-1849) + `_splash_lines` (1850-1859),
+`hitfloor`'s `hero_breaks` tail (642-643), `toss_up`'s
+hitsroof+breaktest branch (1267-1279) and breaktest arm (1291-1336,
+the blindinc `StatusEvent`), `thitmonst`'s mulch consume (2278-2283)
+and the egg / pie / venom / potion hit arms (2314-2323).  The
+recovery round's own fixes: the dead round's **inverted mulch
+semantics in comments and one test preset** (C 2047 `broken =
+rn2(chance)` breaks on the NONZERO; the code was right, the comments
+said "breaks on the 0" and the broken-arrow test's preset 0 actually
+meant "survives" — fixed: the break test presets 1, the land test
+0), the arrow-consume test re-grounded through the REAL `dothrow`
+chain (a direct `throwit` on a carried arrow only pops
+`world.items` — clearing the pack half is `freeinv` / `delobj`'s job,
+which `throw_obj` runs before the flight), a mypy variance error in
+`toss_up`'s early branch (`List[MessageEvent]` vs `List[Event]`),
+and two F841s.  The 8 phase F tests, the re-grounded E/F tripwire
+(`test_the_potion_and_the_egg_break_on_the_roof_phase_f`), the docs
+(CHANGES.md Wave 19, PLAN-THROW.md's status header / ticked phase F /
+§4 phase E corrections, done/README.md's row + baseline).  Verified
+before committing: pytest **1818 passed / 0 failures**, mypy clean
 over **128 files**, black / flake8 clean on every touched file.  The
-next act of the next session is **§5 item 2: PLAN-THROW phase F**
-(breakage and the object-hit half).
+next act of the next session is **§5 item 2: PLAN-THROW phase G**
+(monsters that throw, `mthrowu.c`).
 
-**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 18 /
+**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 19 /
+PLAN-THROW phase F (breakage + the object-hit half: `breakobj` /
+`breakmsg` / `hero_breaks` / `breaks`, `should_mulch_missile`, the
+`BREAK_EFFECTS` / `BREAK_MESSAGES` registries, the landing / roof /
+hit-floor breakage arms, the `thitmonst` consume arms, 1818 green);
+Wave 18 /
 PLAN-THROW phase E (up and down: `toss_up` / `hitfloor` /
 `harmless_missile` / `breaktest` / `ceiling` / `surface`, the hitsroof
 draw, the falling-object damage, 1811 green); Wave 17 /
@@ -59,36 +77,34 @@ dungeon); Wave 11 (`ui/prompts.py`, the shared question ladder); waves
 incl. `W_QUIVER`/`doquiver_core`, the round-3/4 review fixes, the
 test-fixing session, the test verification round 564d1ad / fafe462).
 
-**Not done:** PLAN-THROW phases F–H, the rest of Wave 6
+**Not done:** PLAN-THROW phases G–H, the rest of Wave 6
 (PLAN-INVENT C→E → PLAN-PICKUP), PLAN-BREATH, PLAN-KICK phase C
 (`findit()` / `mfind0()` / the autosearch intrinsic; `dosearch0(1)`'s
-`aflag` parameter exists, gated on `mfind0`).  Phase F is writable
-today — `throw.breaktest` already landed with phase E (the gate
-phase F builds `breakobj` / `breakmsg` / the `BREAK_EFFECTS`
-registry around), and the potion / egg arms of `toss_up` are named
-skips waiting for it (the phase E test
-`test_the_potion_and_the_egg_land_intact_until_phase_f` is the
-tripwire that notices when it lands).
+`aflag` parameter exists, gated on `mfind0`).  Phase G is writable
+today — both prerequisites are in (PLAN-DROP C's `W_WEP` bit and
+PLAN-MAKEMON E's species kits).  Two stray `tests/test_dbg*.py.bak`
+files (the dead round's and this round's debug scripts, renamed out
+of pytest discovery) sit untracked; they are safe to delete, but the
+tooling here has no delete.
 
-## 3. Files to read first (for PLAN-THROW phase F)
-1. `PLAN-THROW.md` §4 phase F — `breaktest` / `breakobj` /
-   `breakmsg` / `hero_breaks` / `breaks`, `should_mulch_missile`,
-   the `BREAK_EFFECTS` registry (the `FLOOR_EFFECTS` pattern), the
-   crackable-armour arm (already-portable machinery:
-   `worn.erode_obj(ERODE_CRACK)`), and the phase F test list (the
-   potion-shatter-at-a-wall case).
-2. `core/throw.py` — the phase E section (`hitfloor` / `toss_up` /
-   `breaktest`): `hero_breaks` is the named skip inside `hitfloor`
-   (C 642-643), the potion / breaktest arms of `toss_up` (C 1289-1336)
-   are named skips, and `should_mulch_missile` is the named skip
-   inside `thitmonst` / `throwit_mon_hit`'s `gone` flag.
-3. `../NetHack/src/dothrow.c` 2474-2512 (`hero_breaks` / `breaks`),
-   2537-2632 (`breakobj`), 2669-2711 (`breakmsg`), 2031-2058
-   (`should_mulch_missile`) — never read the `src/` file whole.
-4. `tests/test_throw.py` — the phase E section is the newest pattern;
-   `test_the_potion_and_the_egg_land_intact_until_phase_f` must be
-   RE-GROUNDED (with its C span documented) when the potion / egg
-   arms stop landing intact.
+## 3. Files to read first (for PLAN-THROW phase G)
+1. `PLAN-THROW.md` §4 phase G — `mattacku`'s `range2` gate (§3.11),
+   `m_carrying` / `m_useup` / `m_useupall` /
+   `m_has_launcher_and_ammo` / `linedup` / `monmulti` / `monshoot` /
+   `thrwmu`, `select_rwep` + `mon_wield_item` + `weapon_check`,
+   `m_throw` / `drop_throw`, `thitu`, and the phase G test list (the
+   zero-draw goblin tripwire, §6.2).
+2. `../NetHack/src/mthrowu.c` — never read it whole; the symbol spans
+   are in `nethack_index/symbols/mthrowu.json` (28 functions, 1561
+   lines).  `mattacku` itself is in `src/monmove.c` / `mattack.c`.
+3. `core/throw.py` — the hero's flight (`throwit` / `bhit`) is what
+   `m_throw` mirrors; `thitmonst` is the shape `thitu` inverts.
+   `core/bhit.py` is the shared walker (its `BhitType` members for
+   monsters already exist).
+4. `core/step.py` — `_monster_turn` is where PHASE FOUR's "a monster
+   that can see the hero and has a ranged attack may attack after
+   moving" lands; the demo's seeded game must stay byte-identical for
+   unarmed monsters (§4 phase G exit).
 
 ## 4. Key discoveries (lessons that still bind)
 - **The 0-based `randint(0, n - 1)` convention is a house rule.**  For
@@ -122,6 +138,18 @@ tripwire that notices when it lands).
   used) — when a dirty tree shows phase-N docs, grep for the phase-N
   FUNCTIONS before assuming they exist; `python -c "import core.throw"`
   (or a quick pytest run) finds the broken import immediately.
+  The phase F round died in the BETTER state: everything written,
+  nothing committed, two tests red — the recovery is then verify,
+  fix-forward, delete the debug strays, commit.  Two recovery
+  lessons from it: (1) **C's `broken = rn2(chance)` breaks on the
+  NONZERO** — the dead round's comments inverted it and one test
+  preset followed the inversion; when a dirty tree's comments claim a
+  semantic, re-read the C line, do not trust the comment.  (2) A
+  consume test must go through the REAL command chain (`dothrow`):
+  a direct `throwit` on a carried item only pops `world.items`, the
+  pack half needs `freeinv` (`throw_obj` runs it before the flight),
+  and the arrow's wsdam 1d6 spends a draw between the dieroll and
+  the mulch roll — the SeqRng must carry ALL of C's draws.
 - **An empty grep result is a fact; never re-issue the same query.**
   One round burned ~100 tool calls re-running an identical search that
   had already answered "no matches" ("`def vtense` is not ported").
@@ -156,20 +184,28 @@ tripwire that notices when it lands).
   40383d7) while the repo's `.git/refs/heads/main` held the new sha
   (c1574fe) — when the two disagree, trust `.git/refs/heads/main` (or
   `git show <sha>` on the exact sha) over the log tool.
+- **Tooling notes (Dec 10, phase F recovery round):**
+  `mypy_check__run_pytest`'s `paths` parameter is unreliable — with
+  `project_root=pyhack`, both `tests/test_throw.py` (resolved against
+  the workspace root, one level too high) and `pyhack/tests/
+  test_throw.py` (reported not-found despite existing) failed; the
+  reliable invocations are NO paths (full discovery, ~15 s) or
+  `keyword=` to select one test.  The tool also does not surface the
+  tests' stdout — for a debug script, collect the facts into a list
+  and fail an assert whose message carries them.  There is no file
+  delete tool: to retire a stray, `filesystem__move_file` it to a
+  `*.bak` name (out of pytest's `test_*.py` discovery).
 
 ## 5. Next steps
 1. ~~**PLAN-THROW phase D**~~ — **DONE** (Wave 17).
-2. ~~**PLAN-THROW phase E**~~ — **DONE** (this round, Wave 18: a
-   recovery round — the previous round left a broken half-implementation
-   in the tree; see §2 and §4).  Then F–H.  G is the risky one:
-   `mattacku`'s `range2` gate lands *before* the first ranged call
-   site, and the pinned demo must draw exactly what it drew (a goblin
-   with an empty pack must `thrwmu` → `None` with zero draws).
-   **Phase F's reading list** is §3 (the `breakobj` / `breakmsg` /
-   `hero_breaks` / `should_mulch_missile` spans, the `BREAK_EFFECTS`
-   registry pattern, and the re-grounding of the potion / egg intact-
-   landing test).  F is small and mostly mechanical: the gate
-   (`breaktest`) already exists in the tree.
+2. ~~**PLAN-THROW phase E**~~ — **DONE** (Wave 18).  ~~**PLAN-THROW
+   phase F**~~ — **DONE** (this round, Wave 19: a recovery round —
+   the previous round left the complete implementation uncommitted
+   with two red tests; see §2 and §4).  Then G–H.  G is the risky
+   one: `mattacku`'s `range2` gate lands *before* the first ranged
+   call site, and the pinned demo must draw exactly what it drew (a
+   goblin with an empty pack must `thrwmu` → `None` with zero draws).
+   **Phase G's reading list** is §3.
 3. **Then Wave 6's rest** (PLAN-INVENT C→E → PLAN-PICKUP), **then
    PLAN-BREATH** (`dobuzz`; `core/bhit.py` is the walker its beams
    migrate onto), **then PLAN-KICK phase C** (`findit()` / `mfind0()` /

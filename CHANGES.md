@@ -5,6 +5,73 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 19: breakage and the object-hit half -- PLAN-THROW.md phase F
+
+**Why:** phase E left the potion / breaktest arms of `toss_up` and
+the landing breakage of `throwit` as named skips, so nothing in the
+throw path ever destroyed an item -- C's `breakobj` / `breakmsg` /
+`hero_breaks` / `should_mulch_missile` (src/dothrow.c 2537-2711 /
+2474-2512 / 2031-2058) are the missing half.  This wave landed them
+AND recovered the round that died mid-implementation (the tree held
+the phase F functions, tests and a temporary debug file, uncommitted;
+the recovery round re-verified everything, fixed the two broken
+spots and committed).
+
+1. **`core/throw.py`**: `breakobj` (2537-2632: the crackable-armour
+   arm via `worn.erode_obj(ERODE_CRACK, EF_DESTROY | EF_VERBOSE)` --
+   the helm of brilliance cracks twice per up-throw, C's own
+   double-crack and all; the `BREAK_EFFECTS` registry -- the mirror /
+   potion / camera / egg / boulder / statue entries, the luck /
+   `potionbreathe` / lit-oil / pyrolisk / camera-demon arms NAMED
+   with their C spans and owning waves; the shop arm §5.3; `delobj`
+   for every non-fracture entry), `breakmsg` (2669-2711: the
+   `BREAK_MESSAGES` registry -- the "into a thousand pieces" arms,
+   the potion "shatter(s)", "Splat!" / "Splash!", the in-view-only
+   pie; the unseen `You_hear` half named, no vision model),
+   `hero_breaks` (2474-2494: `BRK_FROM_INV` at the two call sites,
+   `in_view` reduced to `from_invent`) and `breaks` (2501-2512);
+   `should_mulch_missile` (2031-2058: chance `3 + greatest_erosion
+   - spe`, C 2047 `broken = rn2(chance)` -- breaks on the NONZERO,
+   the chance-1 arm `!rn2(4)` breaks on the ZERO; the blessed rescue
+   `rn2(4)` and the flint / hard-gem rescue `rn2(2)` at C's call
+   sites, the `mon_moving` half named); the `throwit` landing
+   breakage (1836-1849: the hard-square `!IS_SOFT` gate -- C's IS_SOFT
+   is exactly AIR / CLOUD / IS_POOL -- or any VENOM_CLASS object,
+   `breakmsg` then `breakobj`, no landing when gone) and the splash
+   lines (1850-1859, `_splash_lines`, the `owt > WT_SPLASH_THRESHOLD`
+   weight rule); `hitfloor`'s tail `hero_breaks` (642-643: the
+   shatter-and-return-without-`dropz` arm); `toss_up`'s
+   hitsroof+breaktest branch (1267-1279: "X hits the ceiling." +
+   `breakmsg` + `breakobj`, the crackable armour's FALSE branch
+   landing the survivor through `hitfloor(False)`) and its breaktest
+   arm (1291-1336: `breakmsg` + `breakobj`, the egg / pie / venom
+   "all over your face!" line, the blindinc `rnd(25)` drawn BEFORE
+   the break and riding a `StatusEvent("blind")`, the gone return
+   without landing, the petrifier arm named); `thitmonst`'s
+   `should_mulch_missile` consume (2278-2283: `delobj`, return gone,
+   no landing) and the egg / pie / venom / potion hit arms
+   (2314-2323: the dex gate `rnd(25)` then hmon's own consume -- the
+   port's `delobj` keeps C's "hmon used it up" contract, the potion
+   crashing with C's "breaks into shards" line, contents §5.6).
+2. **Tests:** `tests/test_throw.py`'s phase F section (8 cases: the
+   pool-soft landing silence, the dagger-at-a-wall intact landing,
+   the crystal helm's double crack to EF_DESTROY, the pure half of
+   `should_mulch_missile` with every draw boundary pinned, the hit
+   arrow consumed on the goblin through the REAL `dothrow` chain,
+   the potion crashing on a monster, the egg used up by hmon);
+   `test_the_potion_and_the_egg_land_intact_until_phase_f`
+   RE-GROUNDED as `test_the_potion_and_the_egg_break_on_the_roof_
+   phase_f` (the tripwire fired, as designed: both objects shatter
+   on the roof, C spans documented); the phase D choke-point test's
+   third preset re-documented (preset 0 = the arrow SURVIVES the
+   mulch roll and lands -- C breaks on the nonzero).  The recovery
+   round found and fixed the dead round's inverted mulch comments
+   (C 2047 `broken = rn2(chance)` breaks on nonzero, NOT on zero --
+   the CODE was right, the comments and one test preset were wrong)
+   and a mypy `List[MessageEvent]` vs `List[Event]` variance error in
+   `toss_up`'s early branch.  **1811 -> 1818 tests green**, mypy
+   clean over 128 files, black / flake8 clean.
+
 ## Wave 18: up and down -- PLAN-THROW.md phase E
 
 **Why:** phases B/C gave the hero `t` on the `dz == 0` axis only;

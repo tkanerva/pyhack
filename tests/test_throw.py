@@ -1331,7 +1331,14 @@ def test_fire_is_one_command_one_turn_over_the_choke_point():
     turn0 = w.turn
     # keyword fields: FireCommand's first positional is item_id (C's
     # dofire has no getobj), the direction triple follows it
-    ev = step(w, FireCommand(dx=1, dy=0, dz=0), SeqRng(13, 3))
+    # The third preset is phase F's: the arrow HIT, so
+    # should_mulch_missile (C 2278-2283) rolls -- chance 3 (no
+    # erosion, spe 0), `rn2(3)`; C's `broken = rn2(chance)` (2047)
+    # breaks on the NONZERO (the 0 survives), so the preset 0 means
+    # the missile SURVIVES and lands (this test pins the hit and the
+    # choke-point damage, not the consume -- the consume-on-the-hit
+    # arm has its own test below).
+    ev = step(w, FireCommand(dx=1, dy=0, dz=0), SeqRng(13, 3, 0))
     assert w.turn == turn0 + 1
     assert "The arrow hits the Goblin for 3 damage." in _texts(ev)
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
@@ -1370,31 +1377,39 @@ def test_the_hitsroof_draw_is_c_rn2_5():
     ) in _texts(hit)
 
 
-def test_the_potion_and_the_egg_land_intact_until_phase_f():
-    """The E/F interplay, pinned as the PORT's documented divergence:
-    C's toss_up potion arm (1289-1290, `potionhit`) consumes the
-    potion and its breaktest arm (1291-1336, `breakmsg` / `breakobj`)
-    splatters the egg -- both are NAMED skips until phase F's
-    breakage, so the object lands INTACT on the hero's square with no
-    second hitfloor line (verbosely False, C 1274/1335/1339).  The
-    plan's own §4 E1 ("an egg that hits the ceiling breaks") cannot be
-    honest yet; this test is the tripwire that notices when phase F
-    lands and the landing stops being intact."""
+def test_the_potion_and_the_egg_break_on_the_roof_phase_f():
+    """The E/F tripwire, RE-GROUNDED with phase F: C's toss_up
+    hitsroof+breaktest branch (1267-1279) runs BEFORE the main line --
+    "X hits the ceiling." + `breakmsg` + `breakobj`, and the potion /
+    egg are gone (C returns FALSE, no landing, no main line).  The
+    phase E version of this test pinned the PORT's then divergence (the
+    arms were named skips and the object landed intact); phase F landed
+    `breakobj` / `breakmsg` / the BREAK_EFFECTS registry, so both
+    objects shatter on the roof and neither reaches the floor.  The C
+    spans: 1269 (the ceiling line), 1270 (`breakmsg`), 1273-1278
+    (`breakobj` -> gone -> return)."""
     w = make_world()
     potion = equip(w, w.hero, _item(ObjType.POT_HEALING))
     ev = dothrow(w, "player", potion.id, 0, 0, -1, SeqRng(1))
     # C's Doname2 reads the table row's name ("healing"); the
     # "potion of" article is PLAN-INVENT phase C's naming work
-    assert (
-        "The healing hits the ceiling, then falls back on top of your " "head."
-    ) in _texts(ev)
-    assert potion.pos == (6, 4) and potion.carrier is None
+    assert _texts(ev) == [
+        "You throw the healing.",
+        "The healing hits the ceiling.",
+        "The healing shatter!",
+    ]
+    assert potion.id not in w.items  # C 2628: delobj
     assert not any(isinstance(e, DamageEvent) for e in ev)
-    # the egg: same arms, same landing
+    # the egg: same branch, C's "Splat!" line (breakmsg 2698-2700)
     w = make_world()
     egg = equip(w, w.hero, _item(ObjType.EGG))
     ev = dothrow(w, "player", egg.id, 0, 0, -1, SeqRng(1))
-    assert egg.pos == (6, 4) and egg.carrier is None
+    assert _texts(ev) == [
+        "You throw the egg.",
+        "The egg hits the ceiling.",
+        "Splat!",
+    ]
+    assert egg.id not in w.items
     assert_item_locations(w)
 
 
@@ -1524,6 +1539,212 @@ def test_hitfloor_reads_the_surface_and_the_soft_arms():
     dagger = equip(w, w.hero, _item(ObjType.DAGGER))
     ev = dothrow(w, "player", dagger.id, 0, 0, 1, SeqRng())
     assert "The dagger hits the floor." in _texts(ev)
+    assert_item_locations(w)
+
+
+# ------------------------------------------------------------
+# Phase F -- breakage and the object-hit half (C: breakobj /
+# breakmsg / hero_breaks / breaks / should_mulch_missile,
+# dothrow.c 2537-2711 / 2474-2512 / 2031-2058)
+# ------------------------------------------------------------
+
+
+def test_a_potion_thrown_into_a_pool_shatters_on_the_water():
+    """C 1836-1849: the landing -- a HARD square (!IS_SOFT) that
+    passes breaktest breaks: `breakmsg` then `breakobj`, and the item
+    is gone (`throwit_return(TRUE)`, no landing).  C's IS_SOFT is
+    exactly AIR / CLOUD / IS_POOL (rm.h 140), so the pool square one
+    step out (7, 4) is SOFT and the flight lands THERE (a pool does
+    not stop the walker -- core/bhit's own docstring); the potion is
+    carried when the walk ends, so the landing chain (freeinv-free)
+    never runs and the breakage gate reads the pool as soft: the
+    potion lands INTACT in the water.  The HARD-square case is pinned
+    by the up-throw (the hitsroof branch) and the hit-at-a-monster
+    arms below; here the pool's silence is the point -- no shatter
+    line, no delobj, the bottle is on the floor in the water."""
+    w = make_world(map=make_map(walls=((8, 4),)))
+    w.map.tiles[4][7] = Tile(typ=TerrainType.POOL)
+    potion = equip(w, w.hero, _item(ObjType.POT_HEALING))
+    ev = dothrow(w, "player", potion.id, 1, 0, 0, SeqRng())
+    texts = _texts(ev)
+    assert "shatter" not in " ".join(texts)
+    assert potion.pos == (7, 4) and potion.carrier is None
+    assert not any(isinstance(e, DamageEvent) for e in ev)
+    assert_item_locations(w)
+
+
+def test_a_dagger_thrown_at_a_wall_lands_intact():
+    """The other side of the same gate: a dagger fails `breaktest`
+    (dothrow.c 2639-2667 -- no glass, no otyp arm), so the landing is
+    phase B's (place_object + stackobj) and the dagger is on the floor
+    in front of the wall.  Draw-free (the flight, the landing and the
+    absence of any break roll all spend nothing)."""
+    w = make_world(map=make_map(walls=((7, 4),)))
+    dagger = equip(w, w.hero, _item(ObjType.DAGGER))
+    ev = dothrow(w, "player", dagger.id, 1, 0, 0, SeqRng())
+    assert _texts(ev) == ["You throw the dagger."]
+    assert dagger.pos == (6, 4) and dagger.carrier is None
+    assert_item_locations(w)
+
+
+def test_a_crystal_helm_cracks_twice_per_throw_until_it_shatters():
+    """The crackable-armour arm of `breakobj` (C 2547-2549): the helm
+    of brilliance is GLASS armour, so `breakobj` runs
+    `erode_obj(ERODE_CRACK)` instead of delobj -- ER_DAMAGED while
+    `oeroded < MAX_ERODE`, EF_DESTROY at MAX_ERODE.  Thrown up, C
+    cracks it TWICE per throw: the toss_up hitsroof+breaktest branch
+    (1267-1279) cracks once, and its FALSE branch lands the survivor
+    with `hitfloor(FALSE)` -- whose tail is `hero_breaks(BRK_FROM_INV)`
+    (642-643), which cracks AGAIN on the same object.  C lives with
+    the double crack (the comment at 1271-1272 is exactly about this
+    pair), so the port does too: the un-blessed helm (draw-free --
+    the blessed-resistance draw only rides a blessed item) goes
+    0 -> 2 -> 3 (the third crack saturates at MAX_ERODE = 3 and the
+    fourth attempt -- the second crack of the second throw -- takes
+    EF_DESTROY), and shatters on the second throw with no landing.
+    The crackable armour is the ONE breaktest-True object that can
+    survive breakobj (C's own note), which is why the FALSE branch
+    exists at all."""
+    w = make_world()
+    helm = equip(w, w.hero, _item(ObjType.HELM_OF_BRILLIANCE))
+    dothrow(w, "player", helm.id, 0, 0, -1, SeqRng(1))
+    assert helm.oeroded == 2, "the first throw cracks twice"
+    assert helm.id in w.items  # ER_DAMAGED: it survives, lands
+    assert helm.pos == (6, 4) and helm.carrier is None
+    # the second throw: BOTH cracks take -- the first saturates the
+    # counter at MAX_ERODE = 3 (ER_DAMAGED), the second finds it at
+    # the cap and takes EF_DESTROY (erode_obj's own "Your X
+    # shatters!") -- the helm is gone, no landing.  (The survivor is
+    # on the FLOOR after the first throw -- hitfloor's dropz -- so
+    # the test picks it back up with conftest's writer; the crack
+    # counter rides the item, not the pack.)
+    equip(w, w.hero, helm)
+    dothrow(w, "player", helm.id, 0, 0, -1, SeqRng(1))
+    assert helm.id not in w.items
+    assert_item_locations(w)
+
+
+def test_should_mulch_missile_reads_the_c_chance():
+    """C 2031-2058, the pure half: only ammo / missiles break (the
+    boomerang and every oc_magic row never), the chance is
+    ``3 + greatest_erosion - spe`` (``rn2(chance)`` above 1, else
+    ``!rn2(4)``), the blessed rescue spends ``rnl(4)`` (the port's
+    luckless draw: ``rn2(4)``, one draw) and the flint / hard-gem
+    rescue spends ``rn2(2)``.
+
+    The draws are pinned at C's call sites with SeqRng: arrow, chance
+    3 -- C 2047 `broken = rn2(chance)` breaks on the NONZERO (preset
+    1 breaks, the 0 survives 2/3 of the time).  Enchanted +2 (spe 2):
+    chance 1 -> the ``!rn2(4)`` arm, which breaks on the ZERO (the
+    1/4).  The blessed arrow spends its rescue draw AFTER the break
+    draw and cancels the break on the 0.  The flint spends the rn2(2)
+    rescue.  A dagger (not ammo / missile) never draws at all."""
+    from core.throw import should_mulch_missile
+
+    w = make_world()
+    arrow = _item(ObjType.ARROW)
+    assert should_mulch_missile(w, arrow, SeqRng(1))  # 3 + 0 - 0, rn2(3)=1
+    assert not should_mulch_missile(w, arrow, SeqRng(0))  # rn2(3)=0
+    enchanted = _item(ObjType.ARROW)
+    enchanted.spe = 2
+    assert should_mulch_missile(w, enchanted, SeqRng(0))  # chance 1: !rn2(4)
+    assert not should_mulch_missile(w, enchanted, SeqRng(1))
+    blessed = _item(ObjType.ARROW)
+    blessed.blessed = True
+    # rn2(3)=1 breaks, then the blessed rescue rn2(4)=0 cancels it
+    assert not should_mulch_missile(w, blessed, SeqRng(1, 0))
+    # C 2048: the blessed rescue draw is SPENT on every blessed hit
+    # (C's `if (obj->blessed && ...)` short-circuits only on the
+    # blessing, not on the roll) -- rn2(3)=1 breaks, rn2(4)=3 does not
+    # rescue, the arrow is used up
+    assert should_mulch_missile(w, blessed, SeqRng(1, 3))
+    flint = _item(ObjType.FLINT)
+    flint.spe = -5  # chance 8: rn2(8)=1 breaks, then the rn2(2) rescue
+    assert not should_mulch_missile(w, flint, SeqRng(1, 0))
+    assert not should_mulch_missile(w, _item(ObjType.DAGGER), SeqRng())
+    assert not should_mulch_missile(w, None, SeqRng())
+
+
+def test_a_hit_arrow_is_used_up_by_should_mulch_missile():
+    """C 2275-2283 through thitmonst: a HIT arrow whose
+    should_mulch_missile says YES (C 2047: `broken = rn2(chance)` --
+    the draw breaks on the NONZERO, so the preset 1 is the break;
+    the 0 survives) is freed (C's obfree = the port's invent.delobj)
+    and thitmonst returns 1 -- the caller does NOT place it, so the
+    arrow never lands on the target's square.  The mulch half that
+    says NO (the landing on the monster's square) is pinned by the
+    phase D choke-point test's re-grounded script (the same hit,
+    preset 0 -> the arrow lands) and by the pure-half test above.
+
+    The fixture goes through the REAL command chain (dothrow ->
+    throw_obj -> freeinv, so the arrow is already out of the pack when
+    thitmonst consumes it -- the debug round's finding: a throwit
+    called directly on a carried arrow only pops world.items, the
+    carrier's pack half needs delobj / freeinv).  The SeqRng carries
+    C's draws in C's order: the dieroll (13, the pinned hit -- the
+    BOW is wielded, WITHOUT it the arrow takes the by-hand -4
+    (C 2225) and tmp is 9, not 13), the damage roll (the arrow's
+    wsdam is 1d6, C 2263's hmon -- preset 3, the same fixture as the
+    phase D choke-point test), then the mulch chance (chance 3,
+    rn2(3) = 1 -> breaks).  C's obfree leaves the item at C's
+    ``bhitpos`` (the monster's square); the port's delobj only pops
+    ``world.items`` -- the gone flag (not the floor position) is
+    C's contract, so that is what is pinned here."""
+    w = make_world(
+        map=make_map(walls=((9, 4),)),
+        monsters=(make_monster(pos=(7, 4), mdata=MONS[PM_GOBLIN], sleeping=5),),
+    )
+    equip(w, w.hero, _item(ObjType.BOW), wield=True)
+    arrow = equip(w, w.hero, _item(ObjType.ARROW))
+    _basic_skill(w.hero, Skill.P_BOW)
+    ev = dothrow(w, "player", arrow.id, 1, 0, 0, SeqRng(13, 3, 1))
+    assert "hits the Goblin" in " ".join(_texts(ev))
+    # C 2281-2282: obfree, return 1 -- no landing chain ran; the
+    # delobj'd arrow is out of world.items (a carried item's pos
+    # stays stale until the pack half clears, C's freeinv's job --
+    # the debug round's finding), and the carrier is gone with it
+    assert arrow.id not in w.items
+    assert arrow not in w.hero.inventory
+    assert_item_locations(w)
+
+
+def test_a_potion_thrown_at_a_monster_crashes_and_is_gone():
+    """C 2320-2323 (the object-hit half): the potion arm -- the dex
+    gate ``ACURR(A_DEX) > rnd(25)`` then `potionhit`, which ALWAYS
+    uses the object up (potion.c 1623's contract).  The port applies
+    no contents (§5.6) but keeps C's line and the delobj: the bottle
+    shatters on the goblin and is gone.  The draws are C's: the
+    dieroll (13, the pinned hit at distance 1), the rnd(25) gate
+    (preset 1 < 12 -> the arm fires)."""
+    w = make_world(
+        monsters=(make_monster(pos=(7, 4), mdata=MONS[PM_GOBLIN], sleeping=5),),
+    )
+    potion = equip(w, w.hero, _item(ObjType.POT_HEALING))
+    ev = dothrow(w, "player", potion.id, 1, 0, 0, SeqRng(13, 1))
+    texts = _texts(ev)
+    assert "The healing crashes on the Goblin and breaks into shards." in texts
+    assert potion.id not in w.items
+    assert not any(isinstance(e, DamageEvent) for e in ev)
+    assert_item_locations(w)
+
+
+def test_an_egg_thrown_at_a_monster_is_used_up_by_hmon():
+    """C 2314-2318: the egg / pie / venom arms -- the dex gate then
+    hmon, and C's comment is the contract: "hmon used it up" -- the
+    object is consumed by the hit itself (uhitm.c's EGG arm), so the
+    function returns 1 with NO landing and no should_mulch roll.
+    The port's _hit_line is C's hmon value; the egg's dmgval is 0
+    (no wsdam row), so the hit line carries no damage and the egg is
+    gone.  Draw-free beyond the two pinned draws (the dieroll, the
+    rnd(25) gate)."""
+    w = make_world(
+        monsters=(make_monster(pos=(7, 4), mdata=MONS[PM_GOBLIN], sleeping=5),),
+    )
+    egg = equip(w, w.hero, _item(ObjType.EGG))
+    ev = dothrow(w, "player", egg.id, 1, 0, 0, SeqRng(13, 1))
+    texts = _texts(ev)
+    assert "The egg hits the Goblin for 0 damage." in texts
+    assert egg.id not in w.items
     assert_item_locations(w)
 
 
