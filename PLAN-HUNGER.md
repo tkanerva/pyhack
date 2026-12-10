@@ -145,9 +145,10 @@ Already in pyhack that the port builds on:
   (`EProtection & ~W_RINGL`), which is the STUB'd intrinsic/extrinsic
   system (PLAN-ARMOR.md decision 7); the ported test is `spe != 0 or
   not charged` (the C `oc_charged` half of the same condition).
-- **No encumbrance** (C's odd-branch `near_capacity() > SLT_ENCUMBER`
-  decrement; pyhack has no capacity system — the `oc_big` / weight
-  data stays in the table).
+- ~~**No encumbrance**~~ — **CLOSED** (PLAN-INVENT D, Wave 26):
+  the odd-branch `near_capacity() > SLT_ENCUMBER` decrement is in
+  `tick_hunger` (eat.c 3202-3203), and `_accessory_can_burn` reads
+  the same gate so the overloaded hero is no longer a zero-draw path.
 - **No multi-turn eating** (decision 5) — and with it: no interruption,
   no "resume", no `oeaten` weight bookkeeping, no the-tin case
   (`consume_tin` / `start_tin`), no floor-food prompt (the command
@@ -187,9 +188,10 @@ Already in pyhack that the port builds on:
    `mon.intrinsics` only — the demo hero has none, so this is
    behaviourally identical) and the `EProtection`-based +0-ring case.
 3. **Encumbrance (`near_capacity` / `check_capacity`)** — the odd-
-   branch decrement, the "Your concentration falters while carrying
-   so much stuff." cast refusal (spell.c, next to the hunger gate),
-   and the encumber_msg() of `init_uhunger`.
+   branch decrement LANDED (PLAN-INVENT D, Wave 26); still open here:
+   the "Your concentration falters while carrying so much stuff."
+   cast refusal (spell.c, next to the hunger gate) and the
+   encumber_msg() of `init_uhunger`.
 4. **Multi-turn eating (the occupation system)** — `reqtime` /
    `usedtime` / `nmod`, `bite()`, `reset_eat` / `do_reset_eat`,
    "You resume your meal.", the `oeaten` weight bookkeeping

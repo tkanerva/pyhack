@@ -339,12 +339,14 @@ details live in the PLAN-*.md files and the module docstrings):**
   `Item.name`, the stack count and the `(being worn)` / `(wielded)`
   tail.  The console turns those keys into a `ListCommand`, answers it
   itself (`ui.console.inventory_lines`) and `core.step` returns nothing
-  for it: **a listing is a render, not a turn** (C: ECMD_OK).  Still
-  open from the plan: the naming slice (`core/objnam.py`, phase C -- it
-  replaces `doname`, and with it the count in the pickup line), weight /
-  encumbrance (phase D), gold (phase E), the menu half of the display
-  and `prinv` (phase F), `getobj` / selection (phase G) and `#adjust`
-  (phase H).  Phase B (stacking: `mergable` / `merge_choice` /
+  for it: **a listing is a render, not a turn** (C: ECMD_OK).  The
+  naming slice (`core/objnam.py`, phase C -- Wave 24, and the message
+  re-routing, Wave 25) and weight / encumbrance (phase D -- Wave 26:
+  `weight_cap` / `inv_weight` / `calc_capacity` / `near_capacity` /
+  `max_capacity`, `ENC_STAT`, the status line's burden word) have
+  landed.  Still open from the plan: gold (phase E), the menu half of
+  the display and `prinv` (phase F), `getobj` / selection (phase G)
+  and `#adjust` (phase H).  Phase B (stacking: `mergable` / `merge_choice` /
   `merged` / `stackobj` / `splittable`) landed with the "genesis
   residue" session.
 - The drop and wield system (PLAN-DROP.md, core/drop.py +
@@ -634,8 +636,8 @@ temple itself has landed with it, queue item 1):
    and so is PLAN-DROP.md, the pack's floor / hand half (the drop
    family + the weapon slots + the `'A'` command + the
    case-sensitive keymap — the bullet above; the plan is archived to
-   `done/`).  The rest of the plan's staging — weight /
-   encumbrance (D), gold (E), selection (G) —
+   `done/`).  Weight / encumbrance (D) landed with Wave 26; the rest
+   of the plan's staging — gold (E), selection (G) —
    is what turns the pack into NetHack's.  **PLAN-THROW is next in the
    queue** (item 7): it now has every primitive it needs — `splitobj`,
    `freeinv`, `place_object`, `stackobj`, the merge rules and the

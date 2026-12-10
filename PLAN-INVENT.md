@@ -4,7 +4,9 @@
 stacking group); phase F's display half landed (the `i` / class / `*`
 / `$` listings and the reduced `doname`); phase C fully landed (the
 `core/objnam.py` module, Wave 24, and the message re-routing, Wave
-25); phases D, E, G-H proposed.**
+25); phase D landed (Wave 26 -- the weight / encumbrance group,
+`ENC_STAT`, the status-line burden word, hunger's encumbered burn);
+phases E, G-H proposed.**
 Written against the tree that has 521 tests green and mypy clean, with
 Wave 3 (mklev / mkroom / mkmap + doors) landed and PLAN-MAKEMON /
 PLAN-MKOBJ / PLAN-SPECIAL-ROOMS / PLAN-SPLEV proposed.  This is the
@@ -85,8 +87,10 @@ letter groups: 14 of the 121), `Item.invlet` / `World.lastinvnr` are
 there, `charges` is gone, and defects 1 and 3 of §2.2 are fixed (a
 letter is assigned once; `useup` / `delobj` cannot orphan contents).
 Defect 2 ("four writers") is closed -- one writer per half now -- and
-defect 4 ("nothing can fail") is still open: the pack is unbounded
-until phase D's `near_capacity`.
+defect 4 ("nothing can fail") is closed by phase D (Wave 26):
+`near_capacity` / `calc_capacity` exist and the pack's weight is real
+(`Item.owt` read by `inv_weight`); the refusal itself is PLAN-PICKUP
+phase B's.
 
 **Measured:** of `invent.c`'s 121 functions, exactly **two** exist in
 pyhack — `wearing_armor` and `is_worn`, both in `core/worn.py`. Every
@@ -369,22 +373,39 @@ routing (item 4) landed with Wave 25; the full 30-otyp exit table is
 the phase's only named remainder (the suite already exercises the
 class arms; the table is a coverage nicety, not a gate).
 
-### Phase D — weight and encumbrance (~1 session)
+### Phase D — weight and encumbrance (~1 session) — **LANDED (Wave 26)**
 
-1. `weight_cap` / `max_capacity` / `inv_weight` / `calc_capacity` /
-   `near_capacity`, `ENC_STAT`, the `WT_*` constants.
-2. Status line: `Burdened` … `Overloaded` appended (the `botl.c` slot
-   the AC/hunger already use).
-3. Turn on the two documented simplifications that were waiting for
-   this: `hunger.py:287`'s "food is less filling when burdened", and
-   `mhitu`/`trap`'s `near_capacity() > SLT_ENCUMBER` "you cannot carry
-   that" paths (each gated on a `# TODO` that names this plan).
-4. `carrying` / `carrying_stoning_corpse` / `o_on` / `g_at` /
-   `obj_here` / `is_inuse` / `sobj_at` / `nxtobj` — the small
-   predicates, tested directly.
+1. ✅ `weight_cap` / `max_capacity` / `inv_weight` / `calc_capacity` /
+   `near_capacity`, `ENC_STAT`, the `WT_*` constants — in
+   `core/invent.py` (the encumbrance half of hack.c 4295-4396;
+   include/weight.h, include/hack.h 456-464).  The Upolyd /
+   wounded-leg / steed / boots-sequencing arms of `weight_cap` are
+   named skips (no polymorph / wounded-leg state / steed / `Boots_on`
+   machinery); the Levitation arm IS read.  C's `gw.wc` global cache
+   is dropped — the port recomputes `weight_cap` per call (decision
+   6's never-cached style).
+2. ✅ Status line: `Burdened` … `Overloaded` appended —
+   `ui/console.py` prints `🏋️ <ENC_STAT[near_capacity]>` from
+   SLT_ENCUMBER up, hidden while UNENCUMBERED (the botl BL_CAP slot,
+   botl.c 2902-2906).
+3. ✅ (first of two) `hunger.py`'s odd-branch encumbered burn closed
+   (eat.c 3202-3203 — a SEPARATE decrement from the regeneration one;
+   `_accessory_can_burn` gained the same gate so the overloaded hero
+   is no longer a zero-draw path).  The plan's `mhitu`/`trap`
+   "you cannot carry that" paths **do not exist in the tree** (the
+   grep for `near_capacity` in mhitu / traps is empty — the row was
+   written against an earlier reading; nothing to turn on).
+4. ⏳ the small predicates (`carrying` / `carrying_stoning_corpse` /
+   `o_on` / `g_at` / `obj_here` / `sobj_at` / `nxtobj`): `is_inuse`,
+   `sobj_at` and the `g_at` reading (`mkobj.gold_at`) already exist
+   elsewhere; the rest are one-liners a caller will pull in (PLAN-
+   PICKUP needs `o_on` / `carrying`).
 
-**Exit:** `near_capacity` is 0 for the starting kit and 1..5 as the
-floor is hoovered; `pickup` in PLAN-PICKUP phase B can now fail.
+**Exit:** ✅ `near_capacity` is 0 for the starting kit and 1..5 as the
+floor is hoovered (`tests/test_encumbrance.py`, 14 tests); `pickup`
+in PLAN-PICKUP phase B can now fail — the burden prefix
+(pickup.c 1959-1973) and the refusal are phase B's, gated on this
+`near_capacity` / `calc_capacity` pair.
 
 ### Phase E — gold (~1 session)
 
@@ -609,9 +630,12 @@ the identification port), `dounpaid` / `find_unpaid` / `count_unpaid`
       `add_erosion_words` / `currency`, 19 tests); **the message
       re-routing landed with Wave 25** (per site, per the C's own
       naming function — item 4), which closes this box
-- [ ] `weight_cap` / `inv_weight` / `near_capacity` / `ENC_STAT`; the
-      status line shows the burden; two documented "no encumbrance"
-      simplifications are closed
+- [x] `weight_cap` / `inv_weight` / `near_capacity` / `ENC_STAT`
+      (Wave 26, phase D); the status line shows the burden; hunger's
+      "no encumbrance" simplification is closed (pickup's burden
+      prefix stays with PLAN-PICKUP phase B — it needs the pickup
+      refusal path; the plan's `mhitu`/`trap` paths do not exist in
+      the tree)
 - [ ] `money_cnt` / `findgold` / `doprgold`; the leprechaun and gold
       detection STUBs are filled (`money_cnt` and `doprgold` are in with
       phase F; `findgold` and the two STUBs are phase E)

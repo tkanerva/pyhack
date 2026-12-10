@@ -13,11 +13,63 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Dec 10, the phase C item 4 routing round):
+**Current tree state (Dec 10, the phase D encumbrance round):
+Wave 26 / PLAN-INVENT phase D (weight / encumbrance) landed.**
+The round started from a clean tree (only the four known `.bak`
+strays untracked) and executed HANDOFF's first step in full:
+
+1. **`core/invent.py`**: the weight / encumbrance group —
+   `weight_cap` (hack.c 4295-4346: `25 × (STR + CON) + 50`, the
+   `MAX_CARR_CAP` clamp, the Levitation arm read; the Upolyd /
+   wounded-leg / steed / boots-sequencing arms are NAMED skips — no
+   polymorph, no wounded-leg state, no steed, no `Boots_on`
+   machinery), `inv_weight` (4351-4365: the pack sum, the coin
+   `(quan + 50) / 100` special, the rock-thrower boulder exemption;
+   C's `gw.wc` global-cache dropped — recomputed per call, never
+   cached), `calc_capacity` (4372-4382, the `xtra_wt` projection),
+   `near_capacity` / `max_capacity` (4384-4396), the `WT_*` /
+   `MAX_CARR_CAP` constants, the `UNENCUMBERED`..`OVERLOADED` levels
+   (hack.h 456-464), `ENC_STAT` (botl.c 11-13).  Three inlined
+   helpers (`_current_ability` / `_has_levitation` / `_throws_rocks`)
+   stand in for rules / props / mondata reads that would form an
+   import cycle — same tables, same pure readings.
+2. **`ui/console.py`**: the status line's burden segment —
+   `🏋️ <ENC_STAT[near_capacity]>` from SLT_ENCUMBER up, hidden while
+   UNENCUMBERED (the botl BL_CAP slot, botl.c 2902-2906).
+3. **`core/hunger.py`**: the odd-branch encumbered burn closed
+   (eat.c 3202-3203 — a SEPARATE decrement from the regeneration
+   one); `_accessory_can_burn` gained the same gate, so the
+   overloaded hero is no longer a zero-draw path (the draw-order
+   discipline's stated exception).
+4. **Tests**: `tests/test_encumbrance.py` (14 — the capacity
+   arithmetic, the coin / boulder specials, the levitation clamp
+   lift, the worn-strength-ring free raise, the 1..5 ladder, the
+   status line) + `test_tick_hunger_odd_encumbrance_burn`.  Suite
+   1874 → **1889 green**, mypy clean over **133 files**, flake8 /
+   black clean; both new gates mutation-checked (neutering the
+   hunger burn and the status-line read each turned exactly their
+   test red, restored, re-verified green).
+
+**The next writable act is PLAN-INVENT phase E (gold):**
+`money_cnt` / `findgold` / `hidden_gold` / `doprgold` (the wallet
+line landed with phase F; `findgold` + the leprechaun-gold and
+gold-detection STUBs are phase E), `mkgold` merging into a CARRIED
+pile (the `GOLD_WT` arithmetic — now readable through
+`invent.weight_cap` / `inv_weight`).  Phase E unblocks PLAN-THROW
+phase H's gold (item 2, `throw_gold`, dothrow.c 2713-2789) and
+PLAN-PICKUP.  Phase D's only named remainder is the small predicates
+(`carrying` / `o_on` / `carrying_stoning_corpse` / `obj_here` /
+`nxtobj` — a caller pulls each in; PLAN-PICKUP needs `o_on` /
+`carrying`); the plan's item-3 `mhitu`/`trap` "you cannot carry
+that" paths DO NOT EXIST in the tree (grep verified — the plan row
+was stale), and pickup's burden prefix (pickup.c 1959-1973) stays
+with PLAN-PICKUP phase B (it needs the pickup refusal path).
+
+**Previous round (the phase C item 4 routing round):
 Wave 25 / PLAN-INVENT phase C item 4 (the message routing) landed.**
 The round that implemented it died with the full implementation, the
 test re-grounding and the plan/doc edits for the NEXT wave all
-uncommitted; this round found the dirty tree, verified it
+uncommitted; that round found the dirty tree, verified it
 (1874 green, mypy clean over 132 files, flake8 / black clean, the
 `_off_msg` mutation check turned exactly its four pins red), synced
 the docs and committed.  What landed (the per-site map, matching the
@@ -67,14 +119,6 @@ fixtures set `dknown` + the TYPE's table state (the `apply_discovery`
 bookkeeping) and test_rings' discovery tests pass `known=False`.
 `scrolls._yname` and `zap.py`'s wand lines stay OUT (named in
 PLAN-INVENT.md's item-4 box).
-
-**The next writable act is PLAN-INVENT phase D (weight / encumbrance):**
-`weight_cap` / `max_capacity` / `inv_weight` / `calc_capacity` /
-`near_capacity`, `ENC_STAT`, the status-line burden word, the two
-named "no encumbrance" simplifications closed (`pickup.py`'s header
-names C's pickup_prinv burden prefix as phase D), and `hunger.py`'s
-burdened-food decrement.  Then phase E (gold — unblocks PLAN-THROW H
-item 2 and PLAN-PICKUP).
 
 **Previous round (the phase C item 4 map correction):**
 **Wave 24 / PLAN-INVENT phase C (the naming slice) landed** —
@@ -252,7 +296,11 @@ and two F841s.  The 8 phase F tests, the re-grounded E/F tripwire
 before committing: pytest **1818 passed / 0 failures**, mypy clean
 over **128 files**, black / flake8 clean on every touched file.
 
-**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 25 /
+**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 26 /
+PLAN-INVENT phase D (the weight / encumbrance: `weight_cap` /
+`inv_weight` / `calc_capacity` / `near_capacity` / `max_capacity` +
+`ENC_STAT` + the `WT_*` constants in `core/invent.py`, the status
+line's burden word, hunger's encumbered burn, 1889 green); Wave 25 /
 PLAN-INVENT phase C item 4 (the message routing: per-site — `xname`
 for pickup / `on_msg`, `singular` for "delicious", `food_xname` for
 "finish eating", the FULL `doname` for `off_msg` + the console's
@@ -301,39 +349,51 @@ dungeon); Wave 11 (`ui/prompts.py`, the shared question ladder); waves
 incl. `W_QUIVER`/`doquiver_core`, the round-3/4 review fixes, the
 test-fixing session, the test verification round 564d1ad / fafe462).
 
-**Not done:** PLAN-INVENT **phase D** (weight / encumbrance — **this
-is the next writable act**, then phase E; phase C's only named
-remainder is the full 30-otyp exit table, a coverage nicety), PLAN-THROW
+**Not done:** PLAN-INVENT **phase E** (gold — **this is the next
+writable act**; phase D's only named remainder is the small
+predicates, a caller pulls each in; phase C's only named remainder
+is the full 30-otyp exit table, a coverage nicety), PLAN-THROW
 phase H's rest is **gold only** (item 2 — `throw_gold`,
 dothrow.c 2713-2789; blocked on PLAN-INVENT E's gold machinery),
-then PLAN-PICKUP (PLAN-INVENT E unblocks it), PLAN-BREATH, PLAN-KICK
-phase C (`findit()` / `mfind0()` / the autosearch intrinsic;
-`dosearch0(1)`'s `aflag` parameter exists, gated on `mfind0`).  Four
-stray `tests/test_dbg*.py.bak` files (the phase F, phase G, phase H
-tether and phase H slip rounds' debug scripts, renamed out of pytest
-discovery) sit untracked; they are safe to delete, but the tooling
-here has no delete.
+then PLAN-PICKUP (PLAN-INVENT E unblocks it; its `encumber_msg` /
+burden prefix can now read `invent.near_capacity`), PLAN-BREATH,
+PLAN-KICK phase C (`findit()` / `mfind0()` / the autosearch
+intrinsic; `dosearch0(1)`'s `aflag` parameter exists, gated on
+`mfind0`).  Five stray `tests/test_dbg*.py.bak` files (the phase F,
+phase G, phase H tether, phase H slip and phase D rounds' debug
+scripts, renamed out of pytest discovery) sit untracked; they are
+safe to delete, but the tooling here has no delete.
 
-## 3. Files to read first (for the next wave: PLAN-INVENT D → E)
-1. `PLAN-INVENT.md` — phase D (weight / encumbrance) and phase E
-   (gold).  Gold (E) unblocks PLAN-THROW phase H item 2 (`throw_gold`,
-   dothrow.c 2713-2789) — the only remainder of the throwing plan —
-   and PLAN-PICKUP.  Phase D's exit: `near_capacity` is 0 for the
-   starting kit; the two documented "no encumbrance" simplifications
-   (`core/pickup.py`'s header, `hunger.py`'s burdened-food rule) are
-   named gates to turn on.
-2. `core/objnam.py`'s module docstring — the landed slice and the
-   named not-ported list (vtense / otense / is_plural, the fruits,
-   the artifacts, the price columns).  `core/invent.py`'s reduced
-   `doname` keeps its drop / shop message readers (PLAN-DROP residue).
-   `core/throw.py`'s module docstring still carries `throw_obj`'s gold
-   branch (C 107-115) and the stamina drop (§5.14, PLAN-INVENT D) as
-   named skips; the `_doname2` / `_tobjnam` helpers there are the
-   port's spelling of C's `The()` until vtense lands.
+## 3. Files to read first (for the next wave: PLAN-INVENT E — gold)
+1. `PLAN-INVENT.md` — phase E (gold).  Gold (E) unblocks
+   PLAN-THROW phase H item 2 (`throw_gold`, dothrow.c 2713-2789) —
+   the only remainder of the throwing plan — and PLAN-PICKUP.
+   Phase E's pieces: `findgold` / `hidden_gold` (invent.c's `g_at`
+   plus the container walk; `money_cnt` / `doprgold` already landed
+   with phase F), the `mkgold` merge into a CARRIED pile (the
+   `GOLD_WT` arithmetic, pickup.c 60-62 — shared constant; the
+   capacity side now reads `invent.inv_weight`), and the two STUBs
+   (`uhitm.steal_it`'s leprechaun gold, the gold-detection scroll).
+   Note PLAN-MKOBJ phase D planned the same gold read under the name
+   `hero_gold(world)` — `mkobj.hero_gold` already re-exports
+   `invent.money_cnt`; the C name wins.
+2. `core/invent.py`'s weight / encumbrance group (Wave 26) — the
+   `near_capacity` / `calc_capacity` pair PLAN-PICKUP's refusal and
+   burden prefix read; the module docstring's phase-D bullet names
+   the inlined helpers and the dropped `gw.wc` cache.
+   `core/objnam.py`'s module docstring — the landed slice and the
+   named not-ported list.  `core/invent.py`'s reduced `doname` keeps
+   its drop / shop message readers (PLAN-DROP residue).
+   `core/throw.py`'s module docstring still carries `throw_obj`'s
+   gold branch (C 107-115) and the stamina drop (§5.14) as named
+   skips; the `_doname2` / `_tobjnam` helpers there are the port's
+   spelling of C's `The()` until vtense lands.
 3. `../NetHack/src` — never read a C file whole; the symbol spans are
-   in `nethack_index/symbols/*.json`.  For phase D the spans are in
-   `hack.c` (4295-4392: weight_cap / inv_weight / calc_capacity /
-   near_capacity / max_capacity) and `botl.c` 11-13 (`enc_stat[]`).
+   in `nethack_index/symbols/*.json`.  For phase E the spans are in
+   `invent.c` (g_at 1612-1623, the container walk) and `uhitm.c`'s
+   steal_it.  (Phase D's spans — `hack.c` 4295-4396, `botl.c` 11-13,
+   `eat.c` 3196-3203 — are landed and documented in CHANGES.md
+   Wave 26.)
 4. The mutation-check discipline (§4's house rule) applies to every
    new gate: neuter it, run the keyword, restore, re-run.
 
@@ -537,6 +597,25 @@ here has no delete.
   to confirm a `doname`/`xname` rendering is to write a throwaway pytest
   and run it (or read the C and the landed `test_objnam.py` table, which
   already pins "a +0 short sword", "an uncursed chain mail", etc.).
+- **Tooling notes (Dec 10, the phase D encumbrance round):** (1) The
+  pytest tool's `paths=` parameter failed AGAIN (the new
+  `tests/test_encumbrance.py` reported "file or directory not found"
+  under both `pyhack/tests/...` and a bare path) — `keyword=` remains
+  the only reliable selection; a brand-new test file is only
+  discoverable through the full run or its name's keyword.  (2) The
+  `mypy_check__run_pytest` failure output shows the FULL repr of a
+  large object in the assertion message (the Monster/World dump) —
+  keep the collected-facts list small and scalar so the diagnostic is
+  readable.  (3) **A plan's "turn on the gated TODO" item can name
+  code that does not exist**: PLAN-INVENT D item 3's `mhitu`/`trap`
+  "you cannot carry that" paths were never in the tree (grep for
+  `near_capacity` in mhitu / traps: empty).  Verify a plan's claimed
+  gate with a grep BEFORE hunting for the TODO.  (4) When a new gate
+  feeds an existing draw-order discipline (hunger's
+  `_accessory_can_burn` zero-draw rule), the gate must be added to
+  BOTH the draw predicate and the branch — the first cut added only
+  the branch and the overloaded hero still never drew (caught by the
+  new test, fixed in the same round).
 
 ## 5. Next steps
 1. ~~**PLAN-THROW phase D**~~ — **DONE** (Wave 17).
@@ -559,19 +638,19 @@ here has no delete.
    differ, so the port does too; 1855 green, both sides
    mutation-checked).  Phase H's only remainder is **gold** (item 2,
    blocked on PLAN-INVENT E).
-3. **Next: PLAN-INVENT phase D — weight / encumbrance** (the next
-   writable act: `weight_cap` / `max_capacity` / `inv_weight` /
-   `calc_capacity` / `near_capacity` / `ENC_STAT` — the C spans are
-   hack.c 4295-4392 and botl.c 11-13; the status line shows the
-   burden word; the two named "no encumbrance" simplifications close —
-   `core/pickup.py`'s header names C's pickup_prinv burden prefix, and
-   `hunger.py`'s burdened-food rule).  ~~PLAN-INVENT phase C item 4
-   (the message routing)~~ — **DONE** (this round, Wave 25: per-site
-   routing per the corrected map, ≈20 pins re-grounded, 1874 green).
-   Then phase E (gold; E unblocks phase H's gold and PLAN-PICKUP),
-   **then PLAN-BREATH** (`dobuzz`; `core/bhit.py` is the walker its
-   beams migrate onto), **then PLAN-KICK phase C** (`findit()` /
-   `mfind0()` / the autosearch intrinsic).
+3. **Next: PLAN-INVENT phase E — gold** (the next writable act:
+   `findgold` / `hidden_gold` / the carried-pile `mkgold` merge / the
+   two STUBs; `money_cnt` / `doprgold` already landed with phase F).
+   E unblocks phase H's gold and PLAN-PICKUP.  ~~PLAN-INVENT phase D
+   (weight / encumbrance)~~ — **DONE** (this round, Wave 26: the
+   encumbrance group in `core/invent.py`, the status line's burden
+   word, hunger's encumbered burn, 1889 green, two mutation checks).
+   ~~PLAN-INVENT phase C item 4 (the message routing)~~ — **DONE**
+   (Wave 25: per-site routing per the corrected map, ≈20 pins
+   re-grounded, 1874 green).  **Then PLAN-BREATH** (`dobuzz`;
+   `core/bhit.py` is the walker its beams migrate onto), **then
+   PLAN-KICK phase C** (`findit()` / `mfind0()` / the autosearch
+   intrinsic).
 4. Interleavable small items: the 17 `read.c` `seffects()` STUBs, the
    full `mmove()` (monsters cannot open doors), PLAN-MAKEMON phase F's
    monster groups, `m_dowear`, the three pre-existing E704s in

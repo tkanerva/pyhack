@@ -5,6 +5,63 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 26: weight and encumbrance -- PLAN-INVENT.md phase D
+
+**Why:** the pack had been unbounded since phase A (PLAN-INVENT §2's
+defect 4 -- "nothing can fail"): `Item.owt` had no reader and
+`near_capacity` did not exist.  This wave ports the encumbrance half
+of `src/hack.c` (4295-4396) into `core/invent.py`, puts the burden
+word on the status line (botl.c 11-13), and closes the first of the
+two named "no encumbrance" simplifications (hunger's odd-branch
+burn).  The plan's exit condition holds: `near_capacity` is 0 for the
+starting kit and climbs 1..5 as the floor is hoovered.
+
+1. **`core/invent.py`**: the weight / encumbrance group --
+   `weight_cap` (hack.c 4295-4346: `WT_WEIGHTCAP_STRCON * (STR + CON)
+   + WT_WEIGHTCAP_SPARE`, the MAX_CARR_CAP clamp, the Levitation arm
+   read through the worn-oprop / intrinsic scan; the Upolyd /
+   wounded-leg / steed / boots-sequencing arms are NAMED skips -- no
+   polymorph, no wounded-leg state, no steed), `inv_weight`
+   (4351-4365: the pack sum with the coin `(quan + 50) / 100` and the
+   rock-thrower boulder exemption; C's `gw.wc` global-cache is
+   dropped -- the port recomputes, never caches), `calc_capacity`
+   (4372-4382, the `xtra_wt` projection the pickup / throw checks
+   will read), `near_capacity` / `max_capacity` (4384-4396), the
+   `WT_*` / `MAX_CARR_CAP` constants (include/weight.h), the
+   `UNENCUMBERED`..`OVERLOADED` levels (hack.h 456-464) and
+   `ENC_STAT` (botl.c 11-13).  Three inlined helpers (`_current_ability`
+   / `_has_levitation` / `_throws_rocks`) stand in for
+   rules / props / mondata reads that would form an import cycle --
+   same tables, same pure readings (PLAN-INVENT decision 6).
+2. **`ui/console.py`**: the status line gains the burden segment --
+   `🏋️ <ENC_STAT[near_capacity]>`, printed from SLT_ENCUMBER up and
+   hidden while UNENCUMBERED (C: the botl BL_CAP slot, botl.c
+   2902-2906, prints enc_stat[] the same way).
+3. **`core/hunger.py`**: the odd-branch encumbered burn closed
+   (eat.c 3202-3203, `near_capacity() > SLT_ENCUMBER` -- a SEPARATE
+   decrement from the regeneration one); `_accessory_can_burn` gained
+   the same gate so the overloaded hero is no longer a zero-draw path
+   (the draw-order discipline's stated exception: the C draw resumes
+   the moment a branch can burn).
+4. **Tests**: `tests/test_encumbrance.py` (14 new -- the capacity
+   arithmetic, the coin / boulder specials, the levitation clamp lift,
+   the worn-strength-ring free raise, the 1..5 ladder, the status
+   line) + `test_tick_hunger_odd_encumbrance_burn` in test_hunger.py.
+   Suite 1874 -> **1889 green**, mypy clean over **133 files**,
+   flake8 / black clean.  Both new gates mutation-checked (neutering
+   the hunger burn and the status-line read each turned exactly their
+   test red, restored, re-verified green).
+
+**Not done (named):** the second simplification -- pickup's burden
+prefix (pickup.c 1959-1973) -- stays out with the rest of PLAN-PICKUP
+phase B (it needs the pickup refusal path, which phase D's exit hands
+to PLAN-PICKUP); `mhitu` / `trap`'s "you cannot carry that" paths the
+plan's item 3 names do not exist in the tree (the grep for
+`near_capacity` in mhitu / traps is empty -- the plan's row was
+written against an earlier reading); the movement-cost switch
+(allmain.c 132-137) and the climb / kick refusals read the level but
+are not wired (no moveamt system yet).
+
 ## Wave 25: the message routing -- PLAN-INVENT.md phase C item 4
 
 **Why:** the naming module (`core/objnam.py`, Wave 24) was landed but

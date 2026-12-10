@@ -509,6 +509,34 @@ def test_tick_hunger_odd_regeneration():
     assert w.hero.uhunger == 899
 
 
+def test_tick_hunger_odd_encumbrance_burn():
+    """C: the odd half ALSO burns when the hero is burdened --
+    `near_capacity() > SLT_ENCUMBER` (eat.c 3202-3203), a SEPARATE
+    decrement from the regeneration one (PLAN-INVENT D closed the
+    "no encumbrance" simplification).  Overloaded (level 5) on an odd
+    accessorytime: the ordinary decrement plus the encumbered burn."""
+    w = make_world()
+    w.hero.inventory.append(
+        Item(
+            id="lump",
+            otype=ObjectType.FOOD,
+            name="lump",
+            owt=100000,
+            carrier="player",
+        )
+    )
+    w.items["lump"] = w.hero.inventory[-1]
+    from core.invent import near_capacity
+
+    assert near_capacity(w.hero) > 1  # the fixture is overloaded
+    set_hunger(w, 900)
+    tick_hunger(w, "player", SeqRng(1))  # accessorytime 1 (odd)
+    assert w.hero.uhunger == 898  # ordinary -1, encumbered -1
+    set_hunger(w, 900)
+    tick_hunger(w, "player", SeqRng(4))  # accessorytime 4 (even): no burn
+    assert w.hero.uhunger == 899
+
+
 def test_tick_hunger_even_hunger_property():
     """C: the even half burns the Hunger property (dragon skins,
     eat.c 3205-3206) -- the ported intrinsics-only read

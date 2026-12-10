@@ -76,8 +76,7 @@ Simplifications (documented, not bugs):
   messaged
 - no EProtection extrinsics in the ring cases (the +0-ring-of-
   protection "only source" clause is dropped; the ported test is
-  `spe != 0 or not oc_charged`), no encumbrance (the odd-branch
-  near_capacity decrement), no deafness (the faint's HDeaf half),
+  `spe != 0 or not oc_charged`), no deafness (the faint's HDeaf half),
   no debug_hunger option, no conduct / livelog / exercise
 - vomit() is the message only (no nomul -2, no acid breath, no
   altar wrath); the tripe ration's +1 XP and 1/2 vomiting are
@@ -104,7 +103,7 @@ from typing import Generator, List, Optional
 
 from .events import Event, MessageEvent
 from .hacklib import rounddiv, sgn
-from .invent import useup
+from .invent import SLT_ENCUMBER, near_capacity, useup
 from .occupation import OccupationStopped, start_occupation
 from .objnam import food_xname, singular, xname
 from .objects import (
@@ -269,6 +268,11 @@ def _accessory_can_burn(world: World, mon: Monster) -> bool:
     rn2(20) draw is made only in that case, so the bare hero is a
     zero-draw path (C draws unconditionally; the draw changes state
     only when a branch can burn)."""
+    # C's odd-half encumbered burn (eat.c 3202-3203, near_capacity() >
+    # SLT_ENCUMBER): an overloaded actor can burn on ANY odd turn, so
+    # the draw is made for him too (PLAN-INVENT D)
+    if near_capacity(mon) > SLT_ENCUMBER:
+        return True
     if any(
         has_property(world, mon, p)
         for p in (
@@ -328,8 +332,10 @@ def tick_hunger(world: World, actor_id: str, rng) -> List[Event]:
             if has_property(world, mon, Prop.REGENERATION):
                 # C: (HRegeneration & ~FROMFORM) || (ERegeneration & ~...)
                 mon.uhunger -= 1
-            # C: near_capacity() > SLT_ENCUMBER -- no encumbrance
-            # system (PLAN-HUNGER.md 5.3)
+            if near_capacity(mon) > SLT_ENCUMBER:
+                # C: the encumbered burn (eat.c 3202-3203) -- a separate
+                # decrement, NOT gated on regeneration (PLAN-INVENT D)
+                mon.uhunger -= 1
         else:  # even
             if has_property(world, mon, Prop.HUNGER):
                 mon.uhunger -= 1  # C: Hunger

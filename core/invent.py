@@ -31,6 +31,12 @@ is PLAN-INVENT.md §1):
   dropped / thrown object lands in) and ``splittable`` (may a count
   prefix split this stack); ``addinv`` merges on the way in, exactly as
   C's addinv / add_to_minv do;
+- the weight / encumbrance group (phase D, Wave 26): ``weight_cap`` /
+  ``inv_weight`` / ``calc_capacity`` / ``near_capacity`` /
+  ``max_capacity`` (the encumbrance half of hack.c 4295-4396),
+  ``ENC_STAT`` (botl.c 11-13), the ``WT_*`` / ``MAX_CARR_CAP``
+  constants and the ``UNENCUMBERED``..``OVERLOADED`` levels
+  (hack.h 456-464);
 - the display group (the non-menu half, phase F): ``doname`` /
   ``worn_suffix`` / ``mshot_xname`` (the reduced objnam.c naming --
   phase C replaces the first two; ``mshot_xname`` is the volley's "the
@@ -70,16 +76,19 @@ from .hacklib import ordin
 from .hacklib_inflection import makeplural
 from .mondata import is_reviver
 from .monst import LOW_PM, MONS, NUMMONS
+from .monst_defs import M2_ROCKTHROW
 from .objects import (
     DEF_OC_SYMS,
     MAXOCLASSES,
     OBJECTS,
     ObjClass,
     ObjType,
+    Prop,
     W_ACCESSORY,
     W_AMUL,
     W_ARMOR,
     W_QUIVER,
+    W_RING,
     W_RINGL,
     W_RINGR,
     W_SWAPWEP,
@@ -87,6 +96,27 @@ from .objects import (
     W_WEP,
 )
 from .types import Item, Monster, World
+
+# C: include/weight.h (the carrying-capacity constants; WT_HUMAN and the
+# monster body weights live in core.monst_defs -- same header)
+WT_WEIGHTCAP_STRCON = 25  # (STR + CON) multiplied by this -> capacity
+WT_WEIGHTCAP_SPARE = 50  # the spare the weight_cap calc adds
+WT_WOUNDEDLEG_REDUCT = 100  # a wounded leg reduces capacity by this
+WT_HUMAN = 1450  # the human body weight (cwt divisor of weight_cap)
+MAX_CARR_CAP = 1000  # the cap ceiling, so boulders can be heavier
+
+# C: include/hack.h 456-464 -- the symbolic encumbrance levels
+UNENCUMBERED = 0
+SLT_ENCUMBER = 1  # Burdened
+MOD_ENCUMBER = 2  # Stressed
+HVY_ENCUMBER = 3  # Strained
+EXT_ENCUMBER = 4  # Overtaxed
+OVERLOADED = 5  # Overloaded
+
+# C: botl.c 11-13 enc_stat[] -- the status-line burden words, indexed
+# by the encumbrance level (the BL_CAP slot prints it from
+# SLT_ENCUMBER up; UNENCUMBERED prints nothing)
+ENC_STAT = ("", "Burdened", "Stressed", "Strained", "Overtaxed", "Overloaded")
 
 # C: hack.h -- the invlet space (the defsym.h GOLD_SYM lives in
 # core.objects_defs; the rest are hack.h)
@@ -627,6 +657,164 @@ def splittable(item: Item, mon: Optional[Monster] = None) -> bool:
 
 
 # ------------------------------------------------------------
+# The weight / encumbrance group (the encumbrance half of src/hack.c
+# 4295-4396 -- PLAN-INVENT.md phase D; the constants are
+# include/weight.h and include/hack.h)
+# ------------------------------------------------------------
+
+
+def weight_cap(mon: Monster) -> int:
+    """C: weight_cap() (src/hack.c 4295-4346) -- how much weight the
+    actor can carry before the encumbrance levels bite.
+
+    ``(WT_WEIGHTCAP_STRCON * (ACURRSTR + ACURR(A_CON))) +
+    WT_WEIGHTCAP_SPARE``, computed on every query (PLAN-INVENT.md
+    decision 6's never-cached style; the STR / CON read is
+    ``rules.current_ability`` so a worn ability ring matters for free).
+
+    Documented divergences from the C span (all named simplifications
+    of unported systems -- every one only RAISES or LOWERS the cap in a
+    case the demo cannot reach):
+
+    - the ``Upolyd`` arms (the nymph / cwt / size scaling, 4313-4323):
+      the port has no polymorph (the hero is always ``PM_HUMAN``), so
+      the branch is skipped.
+    - the ``Levitation || Is_airlevel || strong steed`` arm (4325-4327):
+      the air-level and steed tests need unported systems and are
+      skipped; the Levitation half IS read (``props.has_property``),
+      so a levitating actor does get ``MAX_CARR_CAP``.
+    - the wounded-leg reduction (4331-4336) is skipped: ``set_wounded_legs``
+      is a named skip (PLAN-KICK.md), the hero never carries the state,
+      so ``Flying``-gating it is moot.
+    - the boots-of-levitation sequencing save/restore (4297-4306, 4339-4343)
+      is skipped with the ``Boots_on`` side-effect machinery (worn.py
+      STUB).
+    - the cap is floored at 1 (``max(carrcap, 1)``, C's "never return 0")
+      and capped at ``MAX_CARR_CAP`` like C's 4329-4330.
+    """
+    carrcap = (
+        WT_WEIGHTCAP_STRCON
+        * (_current_ability(mon, "str") + _current_ability(mon, "con"))
+        + WT_WEIGHTCAP_SPARE
+    )
+    if not _has_levitation(mon):
+        if carrcap > MAX_CARR_CAP:
+            carrcap = MAX_CARR_CAP
+    return max(carrcap, 1)
+
+
+def inv_weight(mon: Monster) -> int:
+    """C: inv_weight() (src/hack.c 4351-4365) -- how far beyond the
+    normal capacity the actor is currently loaded; NEGATIVE when below
+    capacity.  The pack weight with C's two specials: a coin stack
+    counts ``(quan + 50) / 100`` (the gold weight), and a BOULDER weighs
+    nothing for an actor that ``throws_rocks`` (a rock-thrower's
+    ammunition is free, the C 4359-4360 arm).
+
+    Divergence: the C also writes ``gw.wc = weight_cap()`` into the
+    global game-state struct here and ``calc_capacity`` reads it back
+    (a C global-as-cache); pyhack computes ``weight_cap`` per call
+    (never cached, PLAN-INVENT.md decision 6), so there is no ``gw.wc``
+    to fill.
+    """
+    wt = 0
+    for it in mon.inventory:
+        if it.oclass == int(ObjClass.COIN):
+            wt += (it.quan + 50) // 100
+        elif it.otyp != int(ObjType.BOULDER) or not _throws_rocks(mon):
+            wt += it.owt
+    return wt - weight_cap(mon)
+
+
+def calc_capacity(mon: Monster, xtra_wt: int = 0) -> int:
+    """C: calc_capacity(xtra_wt) (src/hack.c 4372-4382) -- 0 when below
+    capacity, else the number of "capacity units" over it the actor is
+    loaded (``UNENCUMBERED``..``OVERLOADED``, hack.h 456-464).  Max 5.
+
+    ``xtra_wt`` is C's projection: the weight that WOULD be added (the
+    pickup / throw capacity checks call ``calc_capacity(otmp->owt)`` to
+    see where a new object lands).  The C reads ``gw.wc`` (the global
+    ``weight_cap`` cache ``inv_weight`` just filled); pyhack recomputes
+    ``weight_cap`` here -- same number, no global (the never-cached
+    style).
+    """
+    wt = inv_weight(mon) + xtra_wt
+    if wt <= 0:
+        return UNENCUMBERED
+    wc = weight_cap(mon)
+    if wc <= 1:
+        return OVERLOADED
+    cap = (wt * 2 // wc) + 1
+    return min(cap, OVERLOADED)
+
+
+def near_capacity(mon: Monster) -> int:
+    """C: near_capacity() (src/hack.c 4384-4388) -- ``calc_capacity(0)``,
+    the actor's current encumbrance level, 0 (unencumbered) .. 5
+    (overloaded).  The status line prints ``ENC_STAT[near_capacity]``;
+    the movement / climb / kick refusals read it against the
+    ``SLT_ENCUMBER``..``EXT_ENCUMBER`` thresholds.
+    """
+    return calc_capacity(mon)
+
+
+def max_capacity(mon: Monster) -> int:
+    """C: max_capacity() (src/hack.c 4390-4396) -- how far past DOUBLE
+    the normal capacity the actor is (``inv_weight() - 2 * weight_cap``);
+    negative when well within.  The iron-ball / boulder drag tests read
+    it; nothing in the port does yet (no iron ball), so it lands here as
+    the C's tail of the encumbrance group.
+    """
+    wt = inv_weight(mon)
+    return wt - (2 * weight_cap(mon))
+
+
+# -- the two helpers the encumbrance group reads that would otherwise
+# form an import cycle: rules (for current_ability) and props (for
+# has_property) both sit above invent in the layering, so the reads are
+# inlined here against the same tables they use.  rules.current_ability
+# is the base ability + the worn ability-ring spe; props.has_property is
+# the intrinsic set + the worn-gear oprop.  Both are pure.
+def _current_ability(mon: Monster, which: str) -> int:
+    """rules.current_ability, inlined (the import-cycle guard): the base
+    ability plus the ``spe`` of every worn ability ring of this kind."""
+    base = {"str": mon.ustr, "con": mon.ucon}[which]
+    ring = {
+        "str": int(ObjType.RIN_GAIN_STRENGTH),
+        "con": int(ObjType.RIN_GAIN_CONSTITUTION),
+    }
+    value = base
+    for it in mon.inventory:
+        # rules.current_ability's scan: a WORN ability ring (the W_RING
+        # slot bits) of this kind adds its spe
+        if it.owornmask & W_RING and it.otyp == ring[which]:
+            value += it.spe
+    return value
+
+
+def _has_levitation(mon: Monster) -> bool:
+    """props.has_property(Prop.LEVITATION), inlined (the import-cycle
+    guard): the actor is levitating if the LEVITATION property is in the
+    intrinsic set or conveyed by worn gear.  Only the weight_cap cap arm
+    reads it; the full property machinery stays in core.props."""
+    if Prop.LEVITATION in mon.intrinsics:
+        return True
+    for it in mon.inventory:
+        if it.owornmask and int(OBJECTS[it.otyp].oprop) == int(Prop.LEVITATION):
+            return True
+    return False
+
+
+def _throws_rocks(mon: Monster) -> bool:
+    """mondata.throws_rocks (M2_ROCKTHROW): does this actor's form throw
+    rocks?  The inv_weight boulder exemption (C 4359) reads it; the demo
+    hero is human (never a rock-thrower), so this is the free-boulder arm
+    for a polymorphed / monster pack."""
+    mdata = mon.mdata
+    return mdata is not None and bool(int(mdata.mflags2) & M2_ROCKTHROW)
+
+
+# ------------------------------------------------------------
 # The display group (C: the non-menu half of src/invent.c's display
 # functions -- PLAN-INVENT.md phase F)
 # ------------------------------------------------------------
@@ -866,12 +1054,29 @@ def doprgold(mon: Monster) -> str:
 
 __all__ = [
     "CONTAINED_SYM",
+    "ENC_STAT",
+    "EXT_ENCUMBER",
     "GOLD_SYM",
     "HANDS_SYM",
+    "HVY_ENCUMBER",
     "INV_ORDER",
+    "MAX_CARR_CAP",
+    "MOD_ENCUMBER",
     "NOINVSYM",
+    "OVERLOADED",
+    "SLT_ENCUMBER",
+    "UNENCUMBERED",
+    "WT_HUMAN",
+    "WT_WEIGHTCAP_SPARE",
+    "WT_WEIGHTCAP_STRCON",
+    "WT_WOUNDEDLEG_REDUCT",
     "addinv",
     "assigninvlet",
+    "calc_capacity",
+    "inv_weight",
+    "max_capacity",
+    "near_capacity",
+    "weight_cap",
     "carry_obj_effects",
     "consume_obj_charge",
     "currency",

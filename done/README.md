@@ -75,7 +75,14 @@ line, `food_xname` for "finish eating", the FULL `doname` ONLY for
 `doname`; the starting kit marked seen; ≈20 pins re-grounded through
 the implicit-uncursed prefix arms): **1874 tests** (the suite count is
 unchanged -- the routing re-grounded pins, it added none), mypy clean
-over 132 files.)
+over 132 files.  After weight / encumbrance (Wave 26,
+PLAN-INVENT.md phase D -- the encumbrance half of `src/hack.c`
+4295-4396 in `core/invent.py`: `weight_cap` / `inv_weight` /
+`calc_capacity` / `near_capacity` / `max_capacity`, `ENC_STAT`, the
+`WT_*` / `MAX_CARR_CAP` constants and the `UNENCUMBERED`..`OVERLOADED`
+levels; the status line's burden word; hunger's odd-branch encumbered
+burn closed; `tests/test_encumbrance.py`'s 14 cases + the hunger
+burn test): **1889 tests**, mypy clean over 133 files.)
 
 | plan | landed as | tests |
 |---|---|---|
@@ -101,11 +108,11 @@ occupation port).
 
 | plan | state | what is actually left |
 |---|---|---|
-| **PLAN-INVENT.md** | phases A and B landed (the pack's single writer, stable letters, the stacking group), phase F's display half (`core/invent.py`), and **phase C in full** — the module (`core/objnam.py` — `xname` / `doname` / `obj_typename` / `just_an` / `the` / `corpse_xname` / `singular` / `add_erosion_words` / `currency`, `tests/test_objnam.py`) and the message re-routing (Wave 25: pickup / hunger / worn / the console's inventory line read the naming function C uses at each site; `scrolls._yname` and `zap`'s wand lines stay out, named) | **C**'s only remainder is the full 30-otyp exit table (a coverage nicety); then **D** weight / encumbrance (`weight_cap` / `inv_weight` / `near_capacity` / `ENC_STAT`; the pack is unbounded today), **E** gold (`findgold`, the leprechaun), **F** the menu half + `prinv`, **G** `getobj` / `select_many`, **H** `#adjust` |
+| **PLAN-INVENT.md** | phases A and B landed (the pack's single writer, stable letters, the stacking group), phase F's display half (`core/invent.py`), **phase C in full** — the module (`core/objnam.py` — `xname` / `doname` / `obj_typename` / `just_an` / `the` / `corpse_xname` / `singular` / `add_erosion_words` / `currency`, `tests/test_objnam.py`) and the message re-routing (Wave 25: pickup / hunger / worn / the console's inventory line read the naming function C uses at each site; `scrolls._yname` and `zap`'s wand lines stay out, named) — and **phase D** (Wave 26: `core/invent.py`'s weight / encumbrance group, the status line's burden word, hunger's encumbered burn, `tests/test_encumbrance.py`) | **C**'s only remainder is the full 30-otyp exit table (a coverage nicety); **D**'s only remainder is the small predicates (`carrying` / `o_on` / … — a caller pulls each in; PLAN-PICKUP needs `o_on` / `carrying`); then **E** gold (`findgold`, the leprechaun), **F** the menu half + `prinv`, **G** `getobj` / `select_many`, **H** `#adjust` |
 | **PLAN-MKOBJ.md** | phases A-E in substance (`core/mkobj.py`), plus `splitobj` / `unsplitobj` and the container merge rules; the fire-trap regression test is `tests/test_erosion.py::test_fire_trap_erodes_the_worn_armour` | `mkobj_erosions`' rust / rot / corrode predicates, phase G's residue (the bonus item, the chest `!rn2(nroom*5/2)`, the graffiti — `make_engr_at` now exists) |
 | **PLAN-MAKEMON.md** | phases A-E landed (383-row table, the funnel, `mkclass`, `newmonhp`, `peace_minded`, `mongets`, and the `initweap` / `initthrow` / `initinv` species kits) | **E**'s `m_dowear` (a monster's kit is carried, not worn — PLAN-ARMOR §5), **F** groups / `grow_up` / `clone_mon` / `create_critters`, `set_mimic_sym`, **G**'s trap-type table + `mktrap_victim` + the special-room fillers |
 | **PLAN-ARMOR.md** | phases 1-4 landed and tested — phase 4's suite is `tests/test_erosion.py` (16 tests), which also caught the missing `Item.oerodeproof` | the per-type `<Type>_on()` / `<Type>_off()` side effects, still `NotImplementedError` in `core/worn.py` — `core/props.py` is the *query* half only |
-| **PLAN-HUNGER.md** | the eat.c core is in (`core/hunger.py`: ticker, `uhs` machine, faint, choke, the multi-turn meal via `core/occupation.py`) | the `ATEMP` base/temp ability split (WEAK's −1 STR), the **encumbrance** decrement in `gethungry` + the "concentration falters" cast gate, tins, corpses / eggs, polyself nutrition, potion / fountain nutrition, the purple-worm swallow |
+| **PLAN-HUNGER.md** | the eat.c core is in (`core/hunger.py`: ticker, `uhs` machine, faint, choke, the multi-turn meal via `core/occupation.py`); the **encumbrance** decrement in `gethungry` landed with PLAN-INVENT D (Wave 26 — eat.c 3202-3203, the odd-branch burn) | the `ATEMP` base/temp ability split (WEAK's −1 STR), the "concentration falters" cast gate, tins, corpses / eggs, polyself nutrition, potion / fountain nutrition, the purple-worm swallow |
 | **PLAN-RING.md** | phases 1, 2, 3 (regen + teleport) and 5 landed; discovery is real; phase 6's spec is in the tree as `tests/test_rings.py` (26 tests) | the active effects (levitation, stealth, invisibility / see-invisible, warning, the hunger drain, polymorph, conflict, accuracy / damage), ring **generation** in `mksobj`, the `ring_name` UI wiring |
 | **PLAN-PICKUP.md** | only the 38-line `pickobj` subset (`core/pickup.py`: the top item on the tile, merging into the pack) | `pickup(ONE\|ALL)` + `g`/`,`, `lift_object` / `carry_count` / `encumber_msg`, the containers (`container_at`, `in_container`, `out_container`, `use_container`, `doloot`), `look_here` + the `:` command, autopickup, the menu selection (needs INVENT G), the hazard list as documented skips |
 | **PLAN-SEARCH.md** | the command is in (`core/detect.py`: `dosearch` / `dosearch0` / `find_trap`, the `SearchCommand`, the `s` key in both front-ends, the depth bump to `DEFAULT_DEPTH` 20 + `--depth N`, `tests/test_detect.py`'s 29 cases) | `detect.c`'s **other** search function: `findit()` + `mfind0()` (the wand of secret door detection / `^E` "You reveal a secret door and a trap.", and the hidden-monster scan — both need hidden / invisible monsters first), the **autosearch** intrinsic (`RIN_SEARCHING`, and C's `aflag` parameter with it — it gates only the two monster branches); the *prevention* half of the dead ends is `lock.c`'s `dokick` / `use_key`, because `cvt_sdoor_to_door` keeps `D_LOCKED` (a `lock.c` wave) |
@@ -143,8 +150,10 @@ occupation port).
 4. **Wave 6: the pack** (PLAN-INVENT C→E, then
    PLAN-PICKUP — PLAN-DROP, the pack's floor / hand half, landed with
    the drop / wield wave). **C is done** (the module, Wave 24, and
-   the message routing, Wave 25). Encumbrance (D) is what PLAN-HUNGER's
-   ticker is waiting for; the drop lines still read the reduced
+   the message routing, Wave 25) and **D is done** (Wave 26 — the
+   encumbrance group; PLAN-HUNGER's ticker got its encumbered burn).
+   **E (gold) is the next writable act** — it unblocks PLAN-THROW H's
+   gold and PLAN-PICKUP.  The drop lines still read the reduced
    `core.invent.doname` (PLAN-DROP's residue — the shop / drop messages
    are the remaining `invent.doname` readers).
 5. **PLAN-BREATH** (`dobuzz`), which is the same beam engine the ray

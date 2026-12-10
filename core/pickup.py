@@ -14,9 +14,11 @@ Simplifications (documented, not bugs):
 
 - No inventory cap (C INV_MAX), no leashes / containers / food
   checks, no encumbrance refusal (C's hold_another_object
-  near_capacity branch -- PLAN-INVENT.md phase D), and no encumbrance
-  prefix on the line (C's pickup_prinv "slightly / moderately
-  burdened" prefix, pickup.c 1959-1973 -- phase D).
+  near_capacity branch) and no encumbrance prefix on the line (C's
+  pickup_prinv "slightly / moderately burdened" prefix, pickup.c
+  1959-1973) -- both PLAN-PICKUP phase B's: the capacity machinery
+  they read (`invent.near_capacity` / `calc_capacity`) landed with
+  PLAN-INVENT phase D (Wave 26).
 - The line is "You pick up the X." -- the port's sentence shape,
   C-faithful in its NAME (PLAN-INVENT.md phase C item 4): C prints
   the inventory form (pickup_prinv -> prinv -> xprname, pickup.c

@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import List, Optional, Tuple
 
 from core import display, drop, invent, lock, objnam
+from core.invent import UNENCUMBERED, ENC_STAT, near_capacity
 from core.commands import (
     ApplyCommand,
     Command,
@@ -630,12 +631,18 @@ def render(world: World, log: List[str]) -> str:
     )
     # the running occupation text (C: the go.occtxt bottom line)
     occ = " | 🍽️ " + world.occupation.text if world.occupation is not None else ""
+    # the burden word (C: the botl BL_CAP slot prints enc_stat[],
+    # botl.c 11-13, from SLT_ENCUMBER up -- UNENCUMBERED prints nothing,
+    # so the segment stays hidden until the pack weighs in; PLAN-INVENT
+    # phase D)
+    enc = near_capacity(hero)
+    burden = f" | 🏋️ {ENC_STAT[enc]}" if enc > UNENCUMBERED else ""
     # the effective AC is the computed core.worn.uac (base - worn gear);
     # the experience level + XP (C: the botl u.uexp / the level in the
     # hero name field -- the demo shows both, always on, like the rest of
     # the status line; PLAN-EXPERIENCE.md decision 8)
     lines.append(
-        f"🩸 HP: {hero.hp}/{hero.max_hp} | ⭐ Lvl: {hero.ulevel} | 📈 XP: {hero.uexp} | ⚡ Pw: {hero.uen}/{hero.uenmax} | 🛡️ AC: {uac(world, hero)} | ⚔️ {weapon_name} | 💥 Damage Taken: {hero.max_hp - hero.hp}{hu}{occ}"
+        f"🩸 HP: {hero.hp}/{hero.max_hp} | ⭐ Lvl: {hero.ulevel} | 📈 XP: {hero.uexp} | ⚡ Pw: {hero.uen}/{hero.uenmax} | 🛡️ AC: {uac(world, hero)} | ⚔️ {weapon_name} | 💥 Damage Taken: {hero.max_hp - hero.hp}{hu}{burden}{occ}"
     )
     lines.append(_inventory_line(world))
     lines.append("")
