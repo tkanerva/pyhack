@@ -148,6 +148,7 @@ from .monst import (
     AT_HUGS,
     AT_KICK,
     AT_NONE,
+    AT_SPIT,
     AT_STNG,
     AT_TENT,
     AT_TUCH,
@@ -583,9 +584,28 @@ def mattacku(world: World, mon_id: str, rng) -> List[Event]:
         if aatyp in (AT_NONE, AT_BOOM):
             continue
         if distance_atk_type(aatyp):
-            # spit / breath / magic / gaze are not ported yet (STUBs).
-            # C 878-881: AT_SPIT at range2 routes to spitmu (spitmm,
-            # phase H -- named, not silent); AT_BREA is PLAN-BREATH's.
+            if aatyp == AT_SPIT and range2:
+                # C 878-881: the monster spits at range -- spitmu
+                # (spitmm, the mthrowu.c port, phase H item 1).  C's
+                # "spitmu takes care of displacement" is nomul(0), a
+                # named skip (no movement multipliers).
+                from .mthrowu import spitmu  # local import: the mhitu
+
+                # <-> mthrowu edge stays one-way at import time
+
+                spit = spitmu(world, mon, mattk, rng)
+                prev[i] = M_ATTK_HIT  # C: sum[i] = spitmu(...) returns
+                # M_ATTK_HIT when the venom flew, M_ATTK_MISS on the
+                # gate -- the port's spitmu returns events, so the
+                # outcome rides the events (the blinding arm only fires
+                # on a real hit); the substitution bookkeeping (getmattk
+                # disease/hunger) never reads SPIT, so HIT is the
+                # conservative default C's loop itself does not
+                # distinguish here.
+                events += spit
+                continue
+            # breath / magic / gaze are not ported yet (STUBs);
+            # AT_BREA is PLAN-BREATH's (C 873-877).
             continue
         if aatyp in (AT_CLAW, AT_KICK, AT_BITE, AT_STNG, AT_TUCH, AT_BUTT, AT_TENT):
             if range2:

@@ -48,6 +48,10 @@ PLAN-THROW.md phase G -- `core/mthrowu.py`: `thitu` / `drop_throw` /
 `monmulti` / `monshoot` / `m_throw` / `thrwmu` / `select_rwep` /
 `mon_wield_item` / `linedup` / the pack helpers, `Monster.weapon_check`,
 `mattacku`'s `range2` gate and step's PHASE FOUR call site): **1832
+tests**, mypy clean over 130 files.  After the spit (Wave 21,
+PLAN-THROW.md phase H item 1 -- `spitmu` / `spitmm`'s hero-target
+half, `m_throw`'s blinding-venom + acid arms, `thitu`'s
+`damage_type` parameter, `mattacku`'s `AT_SPIT` route): **1836
 tests**, mypy clean over 130 files.)
 
 | plan | landed as | tests |

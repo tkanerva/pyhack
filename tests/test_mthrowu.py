@@ -32,7 +32,7 @@ feeds.
 
 import itertools
 
-from core.events import DamageEvent, MessageEvent
+from core.events import DamageEvent, MessageEvent, StatusEvent
 from core.mhitu import mattacku
 from core.mthrowu import (
     drop_throw,
@@ -47,11 +47,15 @@ from core.mthrowu import (
     mon_wielded,
     mon_wield_item,
     select_rwep,
+    spitmm,
+    spitmu,
     thitu,
     thrwmu,
 )
 from core.monst import MONS, PM_GOBLIN
+from core.monst_defs import AT_SPIT, Attack, DmgType
 from core.objects import ObjType, W_WEP
+from core.types import DamageType
 from core.occupation import start_occupation
 from core.types import Item, ObjectType, Tile, TerrainType
 from core.weapon import NEED_RANGED_WEAPON, NEED_WEAPON
@@ -527,3 +531,168 @@ def test_a_monsters_throw_interrupts_a_running_meal():
     assert cleaned == ["cleanup"]
     assert any("You stop eating the food ration." in t for t in texts(ev))
     assert any("hit by a dagger!" in t for t in texts(ev))
+
+
+# ------------------------------------------------------------
+# The spit (phase H item 1: C: spitmu 1267-1271, spitmm 1015-1077)
+# ------------------------------------------------------------
+
+
+def _spitter(pos=(10, 4), **kw):
+    """A black naga (C: PM_BLACK_NAGA = 200, monst_data.py -- its
+    mattk row carries Attack(AT_SPIT, AD_ACID, 0, 0)).  Built from
+    the table row's own stats (no MONSTER_STATS kind: the naga is a
+    test fixture, not a demo monster)."""
+    data = MONS[200]
+    assert data is not None
+    defaults = dict(
+        name="Black naga",
+        hp=8 * 2,
+        max_hp=8 * 2,
+        ac=data.ac,
+        damage=2,
+        mdata=data,
+    )
+    defaults.update(kw)
+    return make_monster("naga", pos=pos, **defaults)
+
+
+def test_spitmu_blinds_the_hero_at_range():
+    """C: spitmu (1267-1271) -> spitmm (1015-1077): a black naga 3
+    tiles away, AD_BLND's blinding venom (the port's test monster
+    carries AD_ACID; the AD_BLND arm is pinned through the mattacku
+    gate test below's sibling -- here the gate's own die is preset).
+
+    The draws in C's order: the rn2(BOLT_LIM - 3) gate (preset 0 =
+    the venom flies), thitu's rnd(20) (preset 5 -- inside the hit
+    band: AC 5 + tlev 8 = 13 <= 20 - 2? no: 13 <= 5 is false, 5 is a
+    HIT), then the rnd(25) blindinc (preset 12).  The blinding arm
+    (m_throw 755-778) rides a StatusEvent; process_events applies it
+    (the producer pattern)."""
+    w = make_world(hero=make_hero(pos=(6, 4), hp=100))
+    naga = _spitter(pos=(9, 4))  # distance 3
+    w.actors[naga.id] = naga
+    # AD_BLND venom: build the attack by hand (the naga's own row is
+    # AD_ACID) -- C: "case AD_BLND: case AD_DRST: BLINDING_VENOM"
+    blnd = Attack(AT_SPIT, DmgType.BLND, 0, 0)
+    # Draws: rn2(31) gate (0 = flies), thitu rnd(20) (5 = hit),
+    # rnd(25) blindinc (12)
+    ev = spitmu(w, naga, blnd, SeqRng(0, 5, 12))
+    assert any("spits venom!" in t for t in texts(ev))
+    assert any("hit by" in t for t in texts(ev))
+    assert not any(isinstance(e, DamageEvent) for e in ev)  # tlev 8 arm
+    blinds = [e for e in ev if isinstance(e, StatusEvent) and e.effect == "blind"]
+    assert len(blinds) == 1 and blinds[0].duration == 12
+    from core.rules import process_events
+
+    process_events(w, ev, SeqRng())
+    assert w.hero.blind == 12
+    assert_item_locations(w)
+    # the venom is NOT on the floor: it hit, and a hit venom breaks
+    # on landing (drop_throw, C 170-175)
+    venoms = [it for it in w.items.values() if it.pos is not None]
+    assert not venoms
+
+
+def test_spitmm_acid_venom_damages_and_the_miss_gate_frees_it():
+    """C: spitmm (1037-1049): AD_ACID makes ACID_VENOM (the naga's
+    own row), whose flight takes the DAMAGE arm (m_throw 718-743:
+    dmgval's wldam die, "3 - distmin" + 8).  The miss gate
+    (1050: rn2(BOLT_LIM - dist)) frees the venom (C 1072-1073):
+    preset 1 (a miss) draws ONE die and leaves the world clean; the
+    hit path's draws are dmgval's rnd(6) then thitu's rnd(20)."""
+    w = make_world(hero=make_hero(pos=(6, 4), hp=100))
+    naga = _spitter(pos=(10, 4))  # distance 4 (straight east)
+    w.actors[naga.id] = naga
+    acid = Attack(AT_SPIT, DmgType.ACID, 0, 0)
+    # the miss gate: rn2(BOLT_LIM - 4) = rn2(30) preset 1 != 0 -> the
+    # venom is freed, no other draw (the empty tail is the tripwire)
+    ev = spitmm(w, naga, acid, SeqRng(1))
+    assert ev == []
+    assert not any(int(it.otyp) == int(ObjType.ACID_VENOM) for it in w.items.values())
+    # the hit: rn2(30) gate 0, then dmgval's TWO dice in C's order
+    # (weapon.c 264-294: the small-target switch -- the wsdam rnd(6)
+    # AND the ACID_VENOM extra rnd(6); presets 3, 2 -> 4 + 3), then
+    # thitu rnd(20) (preset 5 = hit: the computed tlev is
+    # 3 - 4 + 8 = 7, so AC 5 + 7 = 12 > 5) -> the DamageEvent
+    # carries the sum (7, clamped by m_throw's dam < 1 rule -- not
+    # needed here)
+    ev = spitmm(w, naga, acid, SeqRng(0, 3, 2, 5))
+    dmg = [e for e in ev if isinstance(e, DamageEvent)]
+    # the acid arm keeps C's damage TYPE (mhitu's AD_ACID -> ACID
+    # mapping; thitu itself emits MELEE -- a named reduction, the
+    # mhitu producer's precedent)
+    assert len(dmg) == 1 and dmg[0].amount == 5
+    assert dmg[0].damage_type == DamageType.ACID
+
+
+def test_the_spit_gate_is_a_draw_and_the_line_is_cleared():
+    """C: spitmm's m_lined_up (1032): no line, no spit, and NO draw
+    (the gate die is only spent once the line is clear -- the empty
+    SeqRng is the tripwire); and the rn2(BOLT_LIM - dist) die is
+    spent exactly once on the fly path (the flight's own draws then
+    follow: the venom hit rolls thitu's rnd(20)).  A wall between
+    the naga and the hero (the linedup walk) refuses silently."""
+    from core.types import Map
+
+    tiles = [[Tile(typ=TerrainType.ROOM) for _ in range(12)] for _ in range(8)]
+    tiles[4][7] = Tile(typ=TerrainType.STONE)  # between (10,4) and (6,4)
+    w = make_world(map=Map(tiles), hero=make_hero(pos=(6, 4), hp=100))
+    naga = _spitter(pos=(9, 4))
+    w.actors[naga.id] = naga
+    acid = Attack(AT_SPIT, DmgType.ACID, 0, 0)
+    assert spitmu(w, naga, acid, SeqRng()) == []  # no line, no draw
+    # the line CLEARS the wall: linedup walks the tiles itself
+    # (1358-1367: blocking_terrain per step) and C's clear_path /
+    # couldsee gate on a blocked line falls to the boulder walk,
+    # which the boulderhandling==0 arm refuses -- the port's linedup
+    # reads clear_path only, so a WALL between refuses here too:
+    # remove the wall for the open-line half
+    tiles[4][7] = Tile(typ=TerrainType.ROOM)
+    w.map = Map(tiles)
+    # the open line (9,4) -> (6,4): the gate die is spent (rn2(31)
+    # preset 0 = flies), then the damage arm's TWO dmgval dice (the
+    # wsdam rnd(6) + the ACID_VENOM extra rnd(6); presets 3, 2) and
+    # thitu's rnd(20) (preset 20 = the miss band: the computed tlev
+    # is 3 - 3 + 8 = 8, so AC 5 + 8 = 13 <= 20 - 2 -> the plain
+    # miss line)
+    ev = spitmu(w, naga, acid, SeqRng(0, 3, 2, 20))
+    assert any("spits venom!" in t for t in texts(ev))
+    assert any("misses you" in t for t in texts(ev))
+    assert not any(isinstance(e, DamageEvent) for e in ev)
+    # the miss keeps the venom flying, but a venom ALWAYS breaks on
+    # landing (C 170-175: "obj->oclass == VENOM_CLASS" is the
+    # unconditional arm -- the splash is the landing): the world is
+    # clean again, the venom object gone
+    assert not any(int(it.otyp) == int(ObjType.ACID_VENOM) for it in w.items.values())
+    assert_item_locations(w)
+
+
+def test_mattacku_routes_at_spit_to_spitmu_at_range():
+    """C: mattacku 878-881: AT_SPIT at range2 routes to spitmu; at
+    melee it is skipped (C: spit is a RANGE attack -- the port's
+    range2 gate sends the melee naga's bite through instead).  The
+    naga at distance 3: the gate die preset 1 (the spit misses, one
+    draw, no flight), the bite arm at melee-only stays skipped."""
+    w = make_world(hero=make_hero(pos=(6, 4), hp=100))
+    naga = _spitter(pos=(9, 4))  # distance 3 -> range2
+    w.actors[naga.id] = naga
+    # the naga's row: AT_BITE 2d6 then AT_SPIT.  mattacku's own to-hit
+    # draw (rnd(20 + i)) comes first for the bite -- skipped at range2
+    # (no draw); the spit gate draws rn2(BOLT_LIM - 3) = rn2(31)
+    # (preset 1 = miss), so the stream ends there.
+    ev = mattacku(w, naga.id, SeqRng(1))
+    assert ev == []  # the spit missed and the bite did not fire
+    # adjacent: the spit is SKIPPED (C: no range2 -> no spitmu), the
+    # bite arm runs: the to-hit die (rnd(20 + 0), preset 20) is above
+    # the band (ac_value(uac) + 10 + mlevel: the hero's computed AC
+    # 5 -> 25, the naga's level 8 -> 33; 33 > 20 would hit, so the
+    # preset 20 MISSES -- 33 <= 20 is false... no: tmp=33 beats a
+    # roll of 20? C's test is tmp > j -> 33 > 20 is a HIT.  A miss
+    # needs the roll AT OR ABOVE 33, impossible on a d20 -- so the
+    # bite HITS and the 2d6 damage follows (preset 1, 2)
+    naga.pos = (5, 4)
+    ev = mattacku(w, naga.id, SeqRng(20, 1, 2))
+    assert not any("spits" in t for t in texts(ev))
+    dmg = [e for e in ev if isinstance(e, DamageEvent)]
+    assert len(dmg) == 1 and dmg[0].amount == 3  # the 2d6 (1 + 2)

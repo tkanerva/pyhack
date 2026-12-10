@@ -23,6 +23,10 @@ functions of PLAN-THROW.md §1.2 name their owning waves):
   consumption;
 - ``m_carrying`` (1404-1414): does this monster carry that otyp?;
 - ``m_has_launcher_and_ammo`` (57-70);
+- ``spitmu`` (1267-1271) / ``spitmm`` (1015-1077), phase H item 1:
+  the hero-target half of the spit -- the venom build, the
+  ``rn2(BOLT_LIM - dist)`` gate and ``m_throw``; the
+  monster-target half (``gm.mtarget``) rides ``ohitmon``'s wave;
 - ``linedup`` (1329-1373) and ``m_lined_up`` / ``lined_up``
   (1375-1401); the ``blocking_terrain`` predicate (1281-1288) lives in
   ``core.bhit`` -- the one home (phase A item 3, C has it twice);
@@ -36,9 +40,9 @@ functions of PLAN-THROW.md §1.2 name their owning waves):
 
 Deferred, named (PLAN-THROW.md §1.2 / §5): ``ohitmon`` / ``thrwmm``
 (monster-vs-monster, the mhitm.c wave), ``return_from_mtoss`` (the
-aklys tether, phase H), ``ucatchgem`` / ``u_catch_thrown_obj`` (the
-hero cannot catch, §5.9), ``spitmu`` / ``spitmm`` (phase H),
-``hit_bars`` / ``hits_bars`` (no IRONBARS terrain, §5.10), ``breamm``
+aklys tether, §5.8 -- phase H item 3), ``ucatchgem`` /
+``u_catch_thrown_obj`` (the hero cannot catch, §5.9), ``hit_bars`` /
+``hits_bars`` (no IRONBARS terrain, §5.10), ``breamm``
 / ``breamu`` (breath, PLAN-BREATH), ``select_hwep`` / ``mwepgone`` /
 ``setmnotwielded`` / ``possibly_unwield`` (the mon.c wave -- the
 ``weapon_check`` states that need them raise there).
@@ -83,8 +87,11 @@ Deliberate divergences (PLAN-THROW.md §5 + phase G's own):
   silver-sears lines (no resistances yet -- the damage itself still
   applies), the ``potionhit`` arm (no potion contents; a potion thrown
   at the hero lands intact), the stone-egg petrification (no
-  stoning), the poison and blinding-venom arms (``Item`` has no
-  ``opoisoned``; spit is phase H) -- all named, never silent.
+  stoning), the poison arm (``Item`` has no ``opoisoned``) -- all
+  named, never silent.  The blinding-venom arm (m_throw 755-778:
+  the ``rnd(25)`` blindinc + the StatusEvent) landed with phase H
+  (spit); the can_blnd visor / blindfold reads reduce to the hero
+  (the props wave).
 - **``passive_obj`` / ``ship_object`` / ``Maybe_Half_Phys``** are
   named skips (no passive-object effects, no shop, no half-damage
   rounding); C's ``stone_missile`` rock-passes arm keeps C's shape
@@ -98,7 +105,7 @@ from typing import List, Optional, Tuple
 
 from . import invent, mkobj, wield, weapon
 from .bhit import blocking_terrain  # C has it twice; one home (bhit.py)
-from .events import DamageEvent, Event, MessageEvent
+from .events import DamageEvent, Event, MessageEvent, StatusEvent
 from .hacklib import dist2, distmin, sgn
 from .hacklib_inflection import an, makeplural
 from .mondata import (
@@ -152,6 +159,22 @@ class _RngLike:
 
     def d(self, n: int, x: int) -> int:
         return sum(self._r.randint(1, x) for _ in range(n))
+
+
+class _NoDrawRng:
+    """C: mksobj(otyp, TRUE, FALSE) rolls nothing (init=False; the
+    venom rows are VENOM_CLASS with no init arm), so the build takes a
+    stand-in that ASSERTS the no-draw rule: any draw here means a C
+    divergence nobody documented."""
+
+    def rn1(self, x: int, y: int) -> int:
+        raise AssertionError("the venom build must not draw")
+
+    def rn2(self, x: int) -> int:
+        raise AssertionError("the venom build must not draw")
+
+    def rnd(self, x: int) -> int:
+        raise AssertionError("the venom build must not draw")
 
 
 def mon_wielded(world: World, mon: Monster) -> Optional[Item]:
@@ -257,6 +280,72 @@ def m_lined_up(world: World, mon: Monster) -> bool:
 
 
 # ------------------------------------------------------------
+# The spit (C: spitmu / spitmm, mthrowu.c 1267-1271 / 1015-1077,
+# PLAN-THROW.md phase H item 1 -- the hero-target half only)
+# ------------------------------------------------------------
+
+
+def spitmu(world: World, mon: Monster, mattk, rng) -> List[Event]:
+    """C: spitmu (mthrowu.c 1267-1271): ``spitmm(mtmp, mattk,
+    &youmonst)`` -- the whole body is this one call, the hero-target
+    shape.  ``mattk`` is C's ``struct attack`` (the port's ``Attack``
+    from core.monst_defs): its ``adtyp`` picks the venom."""
+    return spitmm(world, mon, mattk, rng)
+
+
+def spitmm(world: World, mon: Monster, mattk, rng) -> List[Event]:
+    """C: spitmm (mthrowu.c 1015-1077): the monster spits venom at the
+    hero (the port's hero-target half only -- ``mtarg ==
+    &youmonst`` always; the monster-target ``gm.mtarget`` arm is
+    deferred with ``ohitmon``, §5.7).
+
+    The order is C's: the cancelled-attack dry rattle (1020-1031 --
+    NAMED skip: pyhack monsters have no ``mcan`` cancellation state
+    and no sound effects), the ``m_lined_up`` gate (1032 -- the
+    module's divergence: the clear line IS the sight), the venom build
+    (1037-1049: AD_BLND / AD_DRST make BLINDING_VENOM, AD_ACID makes
+    ACID_VENOM; C's ``impossible`` default falls through to the acid
+    arm, which the port reproduces), C's ``rn2(BOLT_LIM - dist)``
+    miss gate (1050 -- SPENT here, at C's call site: a miss costs one
+    draw and frees the venom, C 1072-1073), the "X spits venom!"
+    line (1052, the module's vision divergence: always spoken), the
+    ``m_throw`` (1055-1056: C's ``sgn(gt.tbx/tby)`` is the
+    ``sgn(hero - mon)`` one-liner of the ``thrwmu`` call site) and
+    C's ``nomul(0)`` / the pet-hunger arm (1058-1068 -- NAMED skips:
+    no movement multipliers, no pets in the demo)."""
+    hero = world.hero
+    if not m_lined_up(world, mon):
+        return []
+    # C 1037-1049: the adtyp picks the venom; C's default arm (the
+    # "bad attack type" impossible) falls through to the acid one
+    from .monst_defs import AD_BLND, AD_DRST
+
+    if mattk.adtyp in (AD_BLND, AD_DRST):
+        otmp = mkobj.mksobj(world, _NoDrawRng(), int(O.BLINDING_VENOM), init=False)
+    else:
+        otmp = mkobj.mksobj(world, _NoDrawRng(), int(O.ACID_VENOM), init=False)
+    dist = distmin(mon.pos, hero.pos)
+    if not _rn2(rng, weapon.BOLT_LIM - dist):
+        events: List[Event] = [MessageEvent(f"The {mon.name} spits venom!")]
+        events += m_throw(
+            world,
+            mon,
+            mon.pos[0],
+            mon.pos[1],
+            sgn(hero.pos[0] - mon.pos[0]),
+            sgn(hero.pos[1] - mon.pos[1]),
+            dist,
+            otmp,
+            rng=rng,
+        )
+        return events
+    # C 1071-1074: the miss -- the venom is freed (it was never in a
+    # pack: mksobj registered it, delobj unregisters it)
+    invent.delobj(world, otmp.id)
+    return []
+
+
+# ------------------------------------------------------------
 # The hero is hit (C: thitu, mthrowu.c 74-155)
 # ------------------------------------------------------------
 
@@ -268,6 +357,7 @@ def thitu(
     dam: int,
     obj: Item,
     rng,
+    damage_type: DamageType = DamageType.MELEE,
 ) -> Tuple[List[Event], bool]:
     """C: thitu (mthrowu.c 74-155): the hero is hit by a missile.
 
@@ -299,14 +389,18 @@ def thitu(
         else:
             events = [MessageEvent(f"You are almost hit by {onm}.")]
         return events, False
-    # C 118-121 + 150: the hit -- "You are hit by X!" then losehp
+    # C 118-121 + 150: the hit -- "You are hit by X!" then losehp.
+    # ``damage_type`` is the caller's reduction of C's kill-type
+    # bookkeeping (the acid venom's losehp is acid damage in C;
+    # thitu itself does not branch on the otyp -- m_throw's venom arm
+    # passes ACID, the mhitu AD_ACID -> ACID mapping's precedent)
     events = [MessageEvent(f"You are hit by {onm}!")]
     if dam > 0:
         events.append(
             DamageEvent(
                 target=hero.id,
                 amount=dam,
-                damage_type=DamageType.MELEE,
+                damage_type=damage_type,
                 source=mon.id,
             )
         )
@@ -470,7 +564,9 @@ def m_throw(
     The venom objects (phase H's ``spitmm``) are not in any pack:
     C's "VENOM is not in minvent" comment (600-602) is the rule --
     the lone branch's removal is a no-op for them and ``drop_throw``
-    frees them.
+    frees them.  The venom's blinding arm (755-778) and the
+    acid-resistance reduction of the thitu docstring are phase H's;
+    the flight itself is shared with every other missile.
 
     The walk (673-826): per square, a monster other than the thrower
     is SKIPPED (the missile passes -- §5.7's no-ohitmon consequence;
@@ -526,9 +622,9 @@ def m_throw(
         if occupant is not None and occupant.is_hero:
             # C 687-795: the hero branch
             otyp = int(flyer.otyp)
-            if otyp == int(O.EGG) or otyp == int(O.CREAM_PIE):
-                # C 704-717: the egg / pie (and phase H's venom) arm
-                # -- tlev 8, no damage
+            if otyp in (int(O.EGG), int(O.CREAM_PIE), int(O.BLINDING_VENOM)):
+                # C 704-717: the egg / pie / blinding-venom arm --
+                # tlev 8, no damage (phase H added the venom otyp)
                 hit_events, hitu = thitu(world, mon, 8, 0, flyer, rng)
             else:
                 # C 718-743: the damage arm
@@ -555,8 +651,35 @@ def m_throw(
                 hitv += 8 + flyer.spe
                 if dam < 1:
                     dam = 1
-                hit_events, hitu = thitu(world, mon, hitv, dam, flyer, rng)
+                # C 740-741: Maybe_Half_Phys is skipped (the acid
+                # venom's damage already is the wldam die); C's
+                # losehp kill-type for the acid venom is acid damage
+                hit_events, hitu = thitu(
+                    world,
+                    mon,
+                    hitv,
+                    dam,
+                    flyer,
+                    rng,
+                    damage_type=(
+                        DamageType.ACID
+                        if otyp == int(O.ACID_VENOM)
+                        else DamageType.MELEE
+                    ),
+                )
             events += hit_events
+            # C 755-778: the blinding venoms blind on a hit --
+            # can_blnd(NULL, you, AT_SPIT, obj) reduces to the hero
+            # (no visor / blindfold / resistance read: the props wave),
+            # the rnd(25) blindinc draw stays at C's call site and
+            # rides the StatusEvent (the throw.py toss_up pattern)
+            if hitu and int(flyer.otyp) == int(O.BLINDING_VENOM):
+                blindinc = _rnd(rng, 25)
+                if blindinc:
+                    events.append(MessageEvent("The venom blinds you."))
+                    events.append(
+                        StatusEvent(target=hero.id, effect="blind", duration=blindinc)
+                    )
             # C 786: stop_occupation() -- the missile interrupts the
             # hero's running meal (the helper's events ride out with
             # the rest; the choke point applies what they carry)
@@ -902,6 +1025,8 @@ def mon_wield_item(world: World, mon: Monster) -> bool:
 
 __all__ = [
     "thitu",
+    "spitmu",
+    "spitmm",
     "drop_throw",
     "monmulti",
     "monshoot",

@@ -13,9 +13,30 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (verified against git, Dec 10, the phase G
-recovery round; tree clean at b863c98):**
-**Wave 20 / PLAN-THROW phase G landed and committed this round** —
+**Current tree state (Dec 10, the phase H spit round):**
+**Wave 21 / PLAN-THROW phase H item 1 (the spit) landed this round** —
+`spitmu` / `spitmm` (the hero-target half: the venom build with a
+no-draw stand-in, C's `rn2(BOLT_LIM - dist)` gate spent at its call
+site, the miss-gate free), `m_throw`'s two venom arms (the 704-717
+otyp switch's BLINDING_VENOM entry; the 755-778 blinding arm with the
+`rnd(25)` blindinc and the "blind" StatusEvent through
+`process_events`), `thitu`'s new `damage_type` parameter (the acid
+venom's C kill-type), and `mattacku`'s `AT_SPIT` at-range2 route
+(C 878-881).  4 new tests (1832 → **1836 green**), mypy clean over
+**130 files**, flake8 / black clean on every touched file;
+`conftest.make_monster` now tolerates a kind with no MONSTER_STATS
+row (the naga fixture is built from `MONS[200]`).  mthrowu is
+**19/28** ported.  Two C facts the round found the hard way: the
+acid venom's `dmgval` draws TWO d6 (the wsdam row AND the
+`_DMG_EXTRA_SMALL`/`_LARGE` ACID_VENOM rnd(6) — weapon.c 264-294),
+and a venom ALWAYS breaks on landing (C 170-175's unconditional
+VENOM_CLASS arm — even on a miss).  A throwaway diagnostic
+(`tests/test_dbg_spit.py`) found both; it is retired as
+`test_dbg_spit.py.bak` (the no-delete tooling rule — three `.bak`
+strays now sit untracked in `tests/`).
+
+**Previous round (the phase G recovery):**
+**Wave 20 / PLAN-THROW phase G landed and committed (b863c98)** —
 monsters that throw.  The round BEFORE this one died in the cleanest
 failure mode yet: the FULL implementation (core/mthrowu.py, the 14
 case test suite, the mhitu range2 gate, step's PHASE FOUR, the
@@ -78,7 +99,10 @@ and two F841s.  The 8 phase F tests, the re-grounded E/F tripwire
 before committing: pytest **1818 passed / 0 failures**, mypy clean
 over **128 files**, black / flake8 clean on every touched file.
 
-**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 20 /
+**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 21 /
+PLAN-THROW phase H item 1 (the spit: `spitmu` / `spitmm` 19/28,
+`m_throw`'s venom arms, `thitu`'s `damage_type`, `mattacku`'s
+`AT_SPIT` route, 1836 green); Wave 20 /
 PLAN-THROW phase G (monsters that throw: `core/mthrowu.py` 17/28,
 `mattacku`'s `range2` gate, step's PHASE FOUR, `Monster.weapon_check`,
 1832 green, b863c98); Wave 19 /
@@ -108,37 +132,43 @@ dungeon); Wave 11 (`ui/prompts.py`, the shared question ladder); waves
 incl. `W_QUIVER`/`doquiver_core`, the round-3/4 review fixes, the
 test-fixing session, the test verification round 564d1ad / fafe462).
 
-**Not done:** PLAN-THROW phase H, the rest of Wave 6
+**Not done:** PLAN-THROW phase H's rest (item 2 gold — needs
+PLAN-INVENT E; item 3 the aklys tether `return_from_mtoss` +
+`throwit`'s return arms; item 4 the cursed / greased `rn2(7)` slip
+roll — get the C span of the hero's `throwit` (dothrow.c
+1528-1549) AND mthrowu's 622-637 before duplicating), the rest of
+Wave 6
 (PLAN-INVENT C→E → PLAN-PICKUP), PLAN-BREATH, PLAN-KICK phase C
 (`findit()` / `mfind0()` / the autosearch intrinsic; `dosearch0(1)`'s
-`aflag` parameter exists, gated on `mfind0`).  Phase H is writable
-today.  Two stray `tests/test_dbg*.py.bak` files (the phase F and
-phase G dead rounds' debug scripts, renamed out of pytest discovery)
-sit untracked; they are safe to delete, but the tooling here has no
+`aflag` parameter exists, gated on `mfind0`).  Phase H's rest is
+writable today (item 3 / item 4 need no new external machinery;
+item 2 waits for PLAN-INVENT E).  Three stray
+`tests/test_dbg*.py.bak` files (the phase F, phase G and phase H
+rounds' debug scripts, renamed out of pytest discovery) sit
+untracked; they are safe to delete, but the tooling here has no
 delete.  `ADDITIONAL_INFO.md` was a stray in an earlier round and is
-now gone; the current untracked surface after b863c98 is just the two
-`.bak` files.
+now gone; the current untracked surface is the three `.bak` files.
 
-## 3. Files to read first (for PLAN-THROW phase H)
-1. `PLAN-THROW.md` §4 phase H — spit (`spitmu` / `spitmm`, `AT_SPIT`'s
-   `mattacku` arm that phase G left a named skip), gold (the
-   `m_throw` gold branch / `dmg_zap`-free coin damage), the tether
-   (the aklys `return_from_mtoss` — the RANGE gate of `thrwmu`
-   1241-1246 is already ported; the return flight is not), and the
-   cursed / greased slip roll (C mthrowu.c 622-637, `rn2(7)` — phase G
-   named it as phase H's item 4; the hero's `throwit` in `core/throw.py`
-   shares the roll, check whether C shares it there too before
-   duplicating).
+## 3. Files to read first (for PLAN-THROW phase H's rest)
+1. `PLAN-THROW.md` §4 phase H items 2-4 — gold (`throw_gold`,
+   dothrow.c 2713-2789; needs PLAN-INVENT E's gold machinery), the
+   tether (the aklys `return_from_mtoss`, mthrowu.c 849-965 — the
+   RANGE gate of `thrwmu` 1241-1246 is ported; the return flight is
+   not; `throwit`'s `return_throw_to_inv` / `impaired` branches and
+   `sho_obj_return_to_u` as a no-op), and the cursed / greased slip
+   roll (C mthrowu.c 622-637, `rn2(7)` — the hero's `throwit` has the
+   same shape at dothrow.c 1528-1549; check both spans before
+   duplicating; the stamina drop is §5.14's, PLAN-INVENT D's).
 2. `core/mthrowu.py`'s module docstring — the "Deliberate divergences"
-   list is the phase H checklist: it names every skip phase G left and
-   which of them phase H owns (`spitmu` / `spitmm`, the tether return,
-   the slip roll).
+   list still names the tether (§5.8) and the slip roll as the open
+   phase-H items; the spit entries are now landed.
 3. `../NetHack/src/mthrowu.c` — never read it whole; the symbol spans
-   are in `nethack_index/symbols/mthrowu.json`.  `spitmu` / `spitmm`
-   are in `src/mhitu.c` / `spitem.c`.
+   are in `nethack_index/symbols/mthrowu.json`.  (Correction to the
+   old reading list: `spitmu` / `spitmm` live in `mthrowu.c`
+   1267-1271 / 1015-1077, NOT in mhitu.c / spitem.c.)
 4. `core/step.py` — PHASE FOUR (landed with phase G) is where the
-   `AT_SPIT` shot will hang off the sight check; keep the demo's
-   seeded game byte-identical for non-spitters.
+   `AT_WEAP` shot hangs off the sight check; the demo's seeded game
+   stays byte-identical (no demo monster spits or throws).
 
 ## 4. Key discoveries (lessons that still bind)
 - **The 0-based `randint(0, n - 1)` convention is a house rule.**  For
@@ -226,6 +256,24 @@ now gone; the current untracked surface after b863c98 is just the two
   dead round's numbers may be exact — verify before "correcting"
   anything (the phase G round's "1832 green / 130 files" held to the
   digit; no fixes were needed).
+- **Tooling notes (Dec 10, phase H spit round):** the workspace's
+  `mypy_check__run_pytest` `keyword=` filter matches SUBSTRINGS across
+  the whole suite — `keyword=spit` also ran the throwaway diagnostic
+  file (its name contained "spit"); rename diagnostics out of
+  discovery BEFORE the final verification run.  The pytest tool's
+  failure output truncates at the first failing assert per test, so
+  a diagnostic that must report SEVERAL facts has to collect them
+  into one list and fail a single assert carrying it (the existing
+  lesson, re-confirmed).  `filesystem__edit_file` applies edits in
+  order and reports the FIRST failure without applying ANY — a
+  malformed edit (this round: a stray `""` fragment in an oldText)
+  costs one round-trip but nothing else; copy oldText from the
+  tool's own "closest text" echo when it misses.  And a C fact worth
+  pinning: **`dmgval` can draw twice for one object** — the base die
+  (wsdam/wldam) PLUS the otyp's `_DMG_EXTRA` entry (ACID_VENOM is
+  rnd(6) on BOTH arms, weapon.c 245-249 / 292-294); a SeqRng preset
+  list for any venom / flail / battle-axe path must carry both dice
+  in C's order.
 - **Tooling notes (Dec 10, phase F recovery round):**
   `mypy_check__run_pytest`'s `paths` parameter is unreliable — with
   `project_root=pyhack`, both `tests/test_throw.py` (resolved against
@@ -242,14 +290,16 @@ now gone; the current untracked surface after b863c98 is just the two
 1. ~~**PLAN-THROW phase D**~~ — **DONE** (Wave 17).
 2. ~~**PLAN-THROW phase E**~~ — **DONE** (Wave 18).  ~~**PLAN-THROW
    phase F**~~ — **DONE** (Wave 19, recovery round).  ~~**PLAN-THROW
-   phase G**~~ — **DONE** (this round, Wave 20: the cleanest recovery
-   yet — full implementation + plan header uncommitted, docs and
-   commit missing; verified as-is, docs synced, committed as b863c98).
-   **Then phase H** (spit / gold / tether).  H's risk is the shared
-   cursed / greased slip roll: C rolls it in `m_throw` (622-637) and
-   the hero's `throwit` must be checked for the SAME roll before
-   pyhack duplicates or shares it — get the C span first.  **Phase H's
-   reading list** is §3.
+   phase G**~~ — **DONE** (Wave 20, the cleanest recovery yet — full
+   implementation + plan header uncommitted, docs and commit missing;
+   verified as-is, docs synced, committed as b863c98).  ~~**PLAN-THROW
+   phase H item 1 (the spit)**~~ — **DONE** (this round, Wave 21:
+   `spitmu` / `spitmm`, `m_throw`'s venom arms, `thitu`'s
+   `damage_type`, `mattacku`'s `AT_SPIT` route; 1836 green).
+   **Then phase H's rest** (gold / tether / slip).  The slip roll's
+   risk stands: C rolls it in `m_throw` (622-637) AND the hero's
+   `throwit` (dothrow.c 1528-1549) — check both spans before
+   pyhack duplicates or shares it.  **Phase H's reading list** is §3.
 3. **Then Wave 6's rest** (PLAN-INVENT C→E → PLAN-PICKUP), **then
    PLAN-BREATH** (`dobuzz`; `core/bhit.py` is the walker its beams
    migrate onto), **then PLAN-KICK phase C** (`findit()` / `mfind0()` /

@@ -5,6 +5,61 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 21: the spit -- PLAN-THROW.md phase H item 1
+
+**Why:** phase G left `AT_SPIT` as a named skip in `mattacku`'s
+distance-type branch ("spit / breath / magic / gaze are not ported
+yet"), so the dungeon's spitters (nagas, cobalts, nagas' kin) could
+not fight back from range at all.  This wave ported the spit: the
+first half of PLAN-THROW phase H.  The rest of H (gold -- needs
+PLAN-INVENT E; the aklys tether; the cursed / greased slip roll) stays
+open and named.
+
+1. **`core/mthrowu.py`**: `spitmu` (1267-1271) and `spitmm`
+   (1015-1077), the hero-target half only -- the `m_lined_up` gate,
+   the venom build (`AD_BLND` / `AD_DRST` -> BLINDING_VENOM, else
+   ACID_VENOM, C's `impossible` fall-through reproduced; the build
+   takes a `_NoDrawRng` stand-in that ASSERTS C's init=FALSE no-draw
+   rule), C's `rn2(BOLT_LIM - dist)` miss gate SPENT at C's call
+   site (a miss frees the venom through `invent.delobj` -- C's
+   `obj_extract_self` + `obfree`, 1072-1073), the "The X spits
+   venom!" line (the module's vision divergence: always spoken) and
+   `m_throw` (C's `sgn(gt.tbx/tby)` is the `sgn(hero - mon)``
+   one-liner).  The dry-rattle (no `mcan`), `nomul` and pet-hunger
+   arms are named skips.  `m_throw` gained the two venom arms C
+   has: the 704-717 otyp switch now carries BLINDING_VENOM (tlev 8,
+   no damage) and the 755-778 blinding arm (the `rnd(25)` blindinc
+   drawn at C's call site, the "blind" StatusEvent -- `apply_blind`
+   is the choke point's; the `resists` / visor / blindfold reads are
+   named skips, the props wave).  `thitu` gained a `damage_type`
+   parameter (default MELEE): C's `losehp` kill-type for the acid
+   venom is acid damage, and `m_throw`'s damage arm passes
+   `DamageType.ACID` for it -- the mhitu AD_ACID -> ACID mapping's
+   precedent.  The module docstring's deferral list and divergence
+   list moved with it (19/28 ported).
+2. **`core/mhitu.py`**: `mattacku`'s distance-type branch now routes
+   `AT_SPIT` at range2 to `spitmu` (C 878-881; local import, the
+   mhitu <-> mthrowu edge stays one-way).  At melee the spit is
+   skipped (C: no range2 -> no spitmu) and the melee forms run.
+3. **`conftest.py`**: `make_monster` tolerates a kind with no
+   `MONSTER_STATS` row (the phase H tests build a black naga from
+   its `MONS[200]` table row; the id still derives from the kind).
+4. **Tests** (`tests/test_mthrowu.py`, 4 cases -- 1832 -> 1836):
+   the blinding hit (the gate / thitu / blindinc draws in C's order,
+   the StatusEvent applied through `process_events`, the venom
+   broken on the hit landing), the acid venom's damage (the TWO
+   dmgval dice in C's order -- the wsdam die AND the ACID_VENOM
+   `_DMG_EXTRA` rnd(6), weapon.c 264-294) and the miss-gate free
+   (one draw, the world clean), the no-line no-draw tripwire + the
+   wall refusal (a venom ALWAYS breaks on landing -- C 170-175's
+   unconditional VENOM_CLASS arm), and the `mattacku` route (spit at
+   range, bite at melee).  A throwaway diagnostic file
+   (`test_dbg_spit.py`) found the double-d6 fact; it is retired as
+   `tests/test_dbg_spit.py.bak` (the no-delete tooling rule).
+
+**Verified before committing:** pytest **1836 passed**, mypy clean
+over **130 files**, flake8 and black clean on every touched file.
+
 ## Wave 20: monsters that throw -- PLAN-THROW.md phase G
 
 **Why:** phases B-F gave the hero the whole throwing mechanic, but no

@@ -56,7 +56,10 @@ def make_hero(pos=(6, 4), hp=25, **kw):
 
 
 def make_monster(kind="goblin", pos=(8, 4), **kw):
-    stats = dict(MONSTER_STATS[kind])
+    # the kind may be a fixture without a MONSTER_STATS row (the
+    # phase H spit tests build a black naga from its table row);
+    # the id still derives from the kind
+    stats = dict(MONSTER_STATS.get(kind, dict(name=kind.capitalize())))
     stats["id"] = f"{kind}_0"
     stats["pos"] = pos
     stats.update(kw)

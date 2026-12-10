@@ -1,7 +1,8 @@
 # Plan: Wave 7 — throwing and shooting (`dothrow.c` + `mthrowu.c`)
 
-**Status: phases ✅ 0, ✅ A, ✅ B, ✅ C, ✅ D, ✅ E, ✅ F and ✅ G
-landed; H open.**  Phase 0
+**Status: phases ✅ 0, ✅ A, ✅ B, ✅ C, ✅ D, ✅ E, ✅ F, ✅ G and
+✅ H-item-1 (spit) landed; H's rest (gold / tether / slip) open.**
+Phase 0
 (the substrate audit and its helpers), phase A (`core/bhit.py`, the
 flight walker), phase B (`core/throw.py`, the hero's `t`), phase C
 (the volley: the multishot block, the count line, the volley loop with
@@ -19,10 +20,15 @@ egg / pie / venom / potion consume arms of `thitmonst`), phase G
 `m_throw` / `thitu` / `drop_throw` / `m_useup` / `m_carrying` /
 `linedup`, the `select_rwep` + `mon_wield_item` fill-ins,
 `Monster.weapon_check`, and `mattacku`'s `range2` gate with the
-PHASE FOUR call site in `step._monster_turn`) are
+PHASE FOUR call site in `step._monster_turn`), and phase H item 1
+(the spit: `spitmu` / `spitmm`'s hero-target half -- the venom build,
+the `rn2(BOLT_LIM - dist)` gate, `m_throw`'s blinding-venom arm with
+the `rnd(25)` blindinc, the acid venom's damage arm, and
+`mattacku`'s `AT_SPIT` at-range2 route) are
 in the tree and tested — `tests/test_bhit.py` (20 cases),
 `tests/test_throw.py` (substrate + the phase B, C, D, E and F
-sections), `tests/test_mthrowu.py` (14 cases, the phase G section),
+sections), `tests/test_mthrowu.py` (18 cases, the phase G + the
+phase H spit section),
 plus the cases in `test_weapon.py` / `test_invent.py` /
 `test_worldgen.py`.  The hero can now throw (a stack volleys; the
 keymap commit of §3.8 landed with phase B: `t` is C's throw key, talk
@@ -57,7 +63,8 @@ landing path was silently skipping, §2.3): 1583 green.  After phase C
 After phase E (up and down): 1811 green, mypy clean over 128 files.
 After phase F (breakage + the object-hit half): 1818 green, mypy
 clean over 128 files.  After phase G (monsters that throw):
-1832 green, mypy clean over 130 files.
+1832 green, mypy clean over 130 files.  After phase H item 1
+(the spit): 1836 green, mypy clean over 130 files.
 
 **Goal:** the two halves of one mechanic. **The hero** throws (`t`) and
 shoots a launcher (`f`): a stack splits, a volley leaves the pack, the
@@ -885,9 +892,23 @@ test that wants the throw in the same turn pre-wields with
 
 ### Phase H — spit, gold, and the throw-and-return (~1 session)
 
-1. `spitmm` (hero-target half) + `spitmu`: the `mksobj(BLINDING_VENOM)`
-   / `ACID_VENOM`, the `rn2(BOLT_LIM - dist)` gate, the blinding and
-   acid effects via `apply_blind` / `resists`.
+1. ✅ `spitmm` (hero-target half) + `spitmu`: the
+   `mksobj(BLINDING_VENOM)` / `ACID_VENOM` (a no-draw `_NoDrawRng`
+   stand-in pins C's init=FALSE), the `rn2(BOLT_LIM - dist)` gate
+   (spent at C's call site; a miss frees the venom), the blinding
+   effect through `m_throw`'s 755-778 arm (the `rnd(25)` blindinc +
+   the "blind" StatusEvent -- `apply_blind` is the choke point's;
+   the `resists` / visor / blindfold reads are named skips, the props
+   wave) and the acid venom's damage arm (`thitu`'s new
+   `damage_type` parameter carries C's acid kill-type).  The
+   monster-target half (`gm.mtarget`) rides `ohitmon`'s wave; the
+   dry-rattle (no `mcan`), `nomul` and pet-hunger arms are named
+   skips.  `mattacku`'s `AT_SPIT` arm now routes at range2 (C
+   878-881).  Tests: the blinding hit (the StatusEvent applied
+   through `process_events`, the venom broken on the hit landing),
+   the acid damage + the miss-gate free, the no-line no-draw
+   tripwire + the wall refusal, and the `mattacku` route (spit at
+   range, bite at melee).
 2. `throw_gold` (`dz == 0`): the whole pile, the quiver coin, the
    leprechaun-bribe message; needs PLAN-INVENT E.
 3. The throw-and-return weapon (aklys): `ARWEP` is already data;
@@ -901,8 +922,9 @@ test that wants the throw in the same turn pre-wields with
    throw 50 gold → the pile lands, `hero_gold` drops by 50; a cursed
    dagger sometimes goes sideways; the aklys comes back to the hand.
 
-**Exit:** `dothrow.c` is 28/39 and `mthrowu.c` 17/28, with every
-deferred function in §5 and a test naming the wave that owns it.
+**Exit:** `dothrow.c` is 28/39 and `mthrowu.c` 19/28 (`spitmu` +
+`spitmm` landed with item 1), with every deferred function in §5 and
+a test naming the wave that owns it.
 
 ### Phase I — deferred, listed so nobody re-decides
 
