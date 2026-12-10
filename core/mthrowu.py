@@ -1,0 +1,921 @@
+"""Monsters that throw (port of src/mthrowu.c; PLAN-THROW.md phase G).
+
+The monster half of the throwing wave: `thrwmu` decides, `monshoot`
+announces and loops, `monmulti` counts the volley, `m_throw` flies the
+missile square by square, `thitu` resolves the hit on the hero and
+`drop_throw` lands the missile.
+
+Function map (the C spans are mthrowu.c's; the eleven deferred
+functions of PLAN-THROW.md §1.2 name their owning waves):
+
+- ``thitu`` (74-155): the hero is hit -- ``u.uac + tlev <= rnd(20)``
+  the differential, the miss / "almost hit" / hit lines, ``losehp`` as
+  a DamageEvent;
+- ``drop_throw`` (161-196): the landing -- the pie / venom / hit-egg /
+  mulch breakage, flooreffects, place_object, stackobj;
+- ``monmulti`` (200-258): the volley count (lord / prince / mplayer,
+  elven gear, the launcher spe, ``rnd(multishot)``);
+- ``monshoot`` (261-314): the "The Goblin throws a dagger!" line and
+  the volley loop;
+- ``m_throw`` (571-845): the flight -- the pack removal / split, the
+  per-tile monster skip, the hero branch, ``thitu``, ``drop_throw``;
+- ``m_useup`` / ``m_useupall`` (1161-1170 / 1153-1158): the pack
+  consumption;
+- ``m_carrying`` (1404-1414): does this monster carry that otyp?;
+- ``m_has_launcher_and_ammo`` (57-70);
+- ``linedup`` (1329-1373) and ``m_lined_up`` / ``lined_up``
+  (1375-1401); the ``blocking_terrain`` predicate (1281-1288) lives in
+  ``core.bhit`` -- the one home (phase A item 3, C has it twice);
+- ``thrwmu`` (1173-1264): the decision -- wield if needed,
+  ``select_rwep``, the polearm thrust, the throw-and-return range,
+  ``lined_up``, ``monshoot``;
+- ``select_rwep`` (weapon.c 533-676) and ``mon_wield_item``
+  (weapon.c 801-934): the two fill-ins of core.weapon's stubs, here
+  because their only callers are in this file (PLAN-THROW.md §3.10);
+  ``Monster.weapon_check`` is the C field they read and write.
+
+Deferred, named (PLAN-THROW.md §1.2 / §5): ``ohitmon`` / ``thrwmm``
+(monster-vs-monster, the mhitm.c wave), ``return_from_mtoss`` (the
+aklys tether, phase H), ``ucatchgem`` / ``u_catch_thrown_obj`` (the
+hero cannot catch, §5.9), ``spitmu`` / ``spitmm`` (phase H),
+``hit_bars`` / ``hits_bars`` (no IRONBARS terrain, §5.10), ``breamm``
+/ ``breamu`` (breath, PLAN-BREATH), ``select_hwep`` / ``mwepgone`` /
+``setmnotwielded`` / ``possibly_unwield`` (the mon.c wave -- the
+``weapon_check`` states that need them raise there).
+
+The two mutation channels (PLAN-THROW.md decision 5), exactly as
+core.throw uses them: item movement (splitobj / freeinv / useup /
+place_object / stackobj) through core.invent + core.mkobj, the single
+writers; hit-points and statuses out as DamageEvent / StatusEvent
+intents, applied by rules.process_events (step routes the monster turn
+through it -- the mhitu producer pattern).
+
+Deliberate divergences (PLAN-THROW.md §5 + phase G's own):
+
+- **The flight walks here, not on ``core.bhit``.**  C's ``m_throw`` is
+  its own loop (673-826): the per-tile monster branch calls ``ohitmon``
+  (deferred -- the port SKIPS, the missile passes a monster, §5.7),
+  the hero branch resolves in place, and the stop test is C's
+  ``MT_FLIGHTCHECK`` macro (552-569: edge / wall / closed door /
+  bars / sink), not ``bhit``'s ZAP_POS walk.  The two walkers agree on
+  the wall / door / edge stops and differ on monsters and sinks by
+  design.
+- **No monster-vs-monster.**  A monster's missile flies past other
+  monsters (C stops at them through ``ohitmon``); only the hero branch
+  is live.
+- **No tether** (§5.8): a monster's aklys is thrown and stays thrown;
+  the throw-and-return RANGE gate of thrwmu (1241-1246) is ported, the
+  return flight is not.
+- **No slip** (the cursed / greased ``rn2(7)`` of 622-637 is phase H's
+  shared roll -- §4 phase H item 4), so the direction never fails here.
+- **No vision gating on the lines** (C's ``canseemon`` / ``cansee`` /
+  ``mesg_given`` display state): the monster is assumed to see the
+  hero when ``lined_up`` says the line is clear -- the runtime has no
+  per-monster sight beyond ``m_can_see_u``.  ``monshoot``'s line is
+  therefore always spoken (C gates it on ``canseemon``).
+- **No ``nomul``** (C 1263): pyhack has no movement multipliers.
+- **The remembered hero position is the live one** (§3.12 / §5.13):
+  ``mux`` / ``muy`` are ``hero.pos``; the ``URETREATING`` roll (C
+  1255-1259, needs ``u.ux0``) and ``m_lined_up``'s Upolyd-concealment
+  arm (1385-1388, needs polymorph) are named skips -- a lined-up
+  monster always throws.
+- **``thitu``'s specials reduce**: the acid-resistance and
+  silver-sears lines (no resistances yet -- the damage itself still
+  applies), the ``potionhit`` arm (no potion contents; a potion thrown
+  at the hero lands intact), the stone-egg petrification (no
+  stoning), the poison and blinding-venom arms (``Item`` has no
+  ``opoisoned``; spit is phase H) -- all named, never silent.
+- **``passive_obj`` / ``ship_object`` / ``Maybe_Half_Phys``** are
+  named skips (no passive-object effects, no shop, no half-damage
+  rounding); C's ``stone_missile`` rock-passes arm keeps C's shape
+  with the port's ``passes_rocks`` question answered False (no rock
+  throwers in the demo).
+"""
+
+from __future__ import annotations
+
+from typing import List, Optional, Tuple
+
+from . import invent, mkobj, wield, weapon
+from .bhit import blocking_terrain  # C has it twice; one home (bhit.py)
+from .events import DamageEvent, Event, MessageEvent
+from .hacklib import dist2, distmin, sgn
+from .hacklib_inflection import an, makeplural
+from .mondata import (
+    bigmonst,
+    is_animal,
+    is_elf,
+    is_lord,
+    is_mplayer,
+    is_prince,
+    mindless,
+    strongmonst,
+    throws_rocks,
+)
+from .monst_defs import S_KOP, PerMonst
+from .objects import OBJECTS, ObjClass, ObjType, Skill, W_WEP
+from .types import DamageType, Item, Monster, Pos, TerrainType, World, is_obstructed
+from .vision import clear_path
+from .worn import which_armor, uac
+
+O = ObjType  # noqa: E741 -- short alias for table lookups
+
+
+# ------------------------------------------------------------
+# The C roll shapes (the throw.py adapter pattern)
+# ------------------------------------------------------------
+
+
+def _rnd(rng, n: int) -> int:
+    """C ``rnd(n)``: a roll in 1..n."""
+    return rng.randint(1, n)
+
+
+def _rn2(rng, n: int) -> int:
+    """C ``rn2(n)``: a roll in 0..n-1."""
+    return rng.randint(0, n - 1)
+
+
+class _RngLike:
+    """Adapt the runtime ``randint`` rng to ``core.weapon``'s RngLike
+    (dmgval's base die) -- every draw falls through to the same stream
+    the module already rolls."""
+
+    def __init__(self, rng):
+        self._r = rng
+
+    def rnd(self, n: int) -> int:
+        return self._r.randint(1, n)
+
+    def rn2(self, n: int) -> int:
+        return self._r.randint(0, n - 1)
+
+    def d(self, n: int, x: int) -> int:
+        return sum(self._r.randint(1, x) for _ in range(n))
+
+
+def mon_wielded(world: World, mon: Monster) -> Optional[Item]:
+    """C: MON_WEP(mtmp) -- the wielded weapon: the ``W_WEP`` inventory
+    scan (PLAN-DROP.md decision 2 -- one mechanism for hero and
+    monsters; ``which_armor`` IS C's MON_WEP over the pack)."""
+    return which_armor(world, mon, W_WEP)
+
+
+def mwelded(world: World, mon: Monster, item: Item) -> bool:
+    """C: mwelded -- the wielded weapon is welded to the hand;
+    ``wield.welded`` is the port's one home for the predicate."""
+    return wield.welded(world, mon, item)
+
+
+def setmnotwielded(world: World, mon: Monster, item: Item) -> None:
+    """C: setmnotwielded -- the monster stops wielding ``item`` (its
+    ``W_WEP`` bit clears; the slot empties by construction)."""
+    if item is not None and item.owornmask & W_WEP:
+        wield.setuwep(world, mon, None)
+
+
+# ------------------------------------------------------------
+# The pack helpers (C: mthrowu.c 1153-1170, 1404-1414)
+# ------------------------------------------------------------
+
+
+def m_carrying(mon: Monster, otyp: int) -> Optional[Item]:
+    """C: m_carrying (mthrowu.c 1404-1414): the first item of type
+    ``otyp`` in the pack, or None."""
+    for it in mon.inventory:
+        if int(it.otyp) == otyp:
+            return it
+    return None
+
+
+def m_useup(world: World, mon: Monster, obj: Item) -> None:
+    """C: m_useup (mthrowu.c 1161-1170): one instance off the pack --
+    a stack loses one (and its weight), a lone item goes whole."""
+    if obj.quan > 1:
+        obj.quan -= 1
+        obj.owt = mkobj.weight(world, obj)
+    else:
+        m_useupall(world, mon, obj)
+
+
+def m_useupall(world: World, mon: Monster, obj: Item) -> None:
+    """C: m_useupall (mthrowu.c 1153-1158): remove from the pack and
+    free -- pyhack's ``invent.delobj`` carries both halves (the
+    setnotworn + freeinv + obfree chain, PLAN-INVENT A)."""
+    invent.delobj(world, obj.id)
+
+
+def m_has_launcher_and_ammo(world: World, mon: Monster) -> bool:
+    """C: m_has_launcher_and_ammo (mthrowu.c 57-70): the wielded
+    weapon is a launcher AND the pack holds matching ammo."""
+    mwep = mon_wielded(world, mon)
+    if mwep is not None and weapon.is_launcher(mwep):
+        for it in mon.inventory:
+            if weapon.ammo_and_launcher(it, mwep):
+                return True
+    return False
+
+
+# ------------------------------------------------------------
+# The line test (C: mthrowu.c 1329-1401)
+# ------------------------------------------------------------
+
+
+def linedup(world: World, from_pos: Pos, to_pos: Pos) -> bool:
+    """C: linedup (mthrowu.c 1329-1373), the hero-target shape: is
+    ``to_pos`` on a straight / diagonal line from ``from_pos`` within
+    BOLT_LIM, with a clear line of sight (the ``u_at(ax, ay) ?
+    couldsee(bx, by)`` arm -- C's couldsee of the TARGET square; the
+    runtime's raw line-of-sight query is ``clear_path``).
+
+    The boulder-handling arms (1354-1370) are named skips: no boulders
+    lie on the generated floor, and the ``rn2(2 + boulderspots)`` draw
+    they would spend never fires.  ``blocking_terrain`` is C's own
+    (1281-1288) and ``core.bhit`` owns its one home."""
+    tbx = to_pos[0] - from_pos[0]
+    tby = to_pos[1] - from_pos[1]
+    if not tbx and not tby:
+        # C 1345-1346: a monster "thinks" the hero is on its own
+        # square -- no throw
+        return False
+    # C 1349-1350: straight line, orthogonal or diagonal, within
+    # BOLT_LIM (C's distmin of the delta vs the origin)
+    if (not tbx or not tby or abs(tbx) == abs(tby)) and distmin(
+        (tbx, tby), (0, 0)
+    ) < weapon.BOLT_LIM:
+        return clear_path(world, from_pos, to_pos)
+    return False
+
+
+def m_lined_up(world: World, mon: Monster) -> bool:
+    """C: m_lined_up / lined_up (mthrowu.c 1375-1401): is this monster
+    in position to use a ranged attack on the hero?  C's Upolyd-
+    concealment arm (1385-1388) and the boulder-ignoring arms are
+    named skips; the ``mux`` / ``muy`` read is the LIVE hero position
+    (§5.13)."""
+    return linedup(world, mon.pos, world.hero.pos)
+
+
+# ------------------------------------------------------------
+# The hero is hit (C: thitu, mthrowu.c 74-155)
+# ------------------------------------------------------------
+
+
+def thitu(
+    world: World,
+    mon: Monster,
+    tlev: int,
+    dam: int,
+    obj: Item,
+    rng,
+) -> Tuple[List[Event], bool]:
+    """C: thitu (mthrowu.c 74-155): the hero is hit by a missile.
+
+    The differential is C's 106: ``u.uac + tlev <= rnd(20)`` is the
+    MISS band -- the effective AC is the computed ``worn.uac`` (the
+    PLAN-THROW.md §6 trap: not the raw ``hero.ac``), and ``tlev``
+    carries the distance and the launcher terms the caller computed.
+    The miss lines have C's three shapes (108-115: "It misses." when
+    blind -- dead, no blind gating; "X misses you." on a 2+-point
+    differential; "You are almost hit by X." on 1-2), the hit line
+    (118-121) is C's "You are hit by X!".  ``losehp`` (150) goes out
+    as a DamageEvent (the producer pattern -- the choke point applies
+    it).
+
+    Returns ``(events, hitu)``: ``hitu`` is C's return value -- the
+    caller reads it to decide whether the missile lands at the hero's
+    square (789) or keeps flying.  The named skips are in the module
+    docstring (the acid / silver / potion / stoning / poison /
+    blinding arms)."""
+    hero = world.hero
+    onm = an(obj.name)
+    subject = onm[0].upper() + onm[1:]
+    ac = uac(world, hero)
+    dieroll = _rnd(rng, 20)
+    if ac + tlev <= dieroll:
+        # C 108-115: the miss band
+        if ac + tlev <= dieroll - 2:
+            events: List[Event] = [MessageEvent(f"{subject} misses you.")]
+        else:
+            events = [MessageEvent(f"You are almost hit by {onm}.")]
+        return events, False
+    # C 118-121 + 150: the hit -- "You are hit by X!" then losehp
+    events = [MessageEvent(f"You are hit by {onm}!")]
+    if dam > 0:
+        events.append(
+            DamageEvent(
+                target=hero.id,
+                amount=dam,
+                damage_type=DamageType.MELEE,
+                source=mon.id,
+            )
+        )
+    return events, True
+
+
+# ------------------------------------------------------------
+# The landing (C: drop_throw, mthrowu.c 161-196)
+# ------------------------------------------------------------
+
+
+def drop_throw(
+    world: World, mon: Monster, obj: Item, ohit: bool, x: int, y: int, rng
+) -> Tuple[List[Event], bool]:
+    """C: drop_throw (mthrowu.c 161-196): the missile lands.
+
+    The breakage first (170-175): a cream pie, any venom, or an egg
+    that HIT always breaks; otherwise the mulch roll
+    (``should_mulch_missile`` -- the hero's own phase F function, the
+    same rule).  A broken missile is deleted (C 178: ``delobj``).  A
+    landed one goes through the floor chain (184-190): flooreffects
+    (the registry may eat it), ``place_object`` (the floor writer,
+    with the thrower's level), then ``stackobj`` -- the hero's
+    ``throwit`` landing shape.  C's ``passive_obj`` (189) and the
+    ``ship_object`` down-gate (180-181) are named skips.
+
+    Returns ``(events, broken)``: ``broken`` is C's return -- the
+    missile is gone and the caller must not touch it again."""
+    from .drop import flooreffects
+    from .throw import should_mulch_missile
+
+    otyp = int(obj.otyp)
+    if (
+        otyp == int(O.CREAM_PIE)
+        or obj.oclass == int(ObjClass.VENOM)
+        or (ohit and otyp == int(O.EGG))
+    ):
+        broken = True
+    else:
+        broken = ohit and should_mulch_missile(world, obj, rng)
+    if broken:
+        invent.delobj(world, obj.id)
+        return [], True
+    if flooreffects(world, obj, x, y, "fall"):
+        return [], True
+    mkobj.place_object(world, obj, (x, y), mon.lev, rng)
+    invent.stackobj(world, obj)
+    return [], False
+
+
+# ------------------------------------------------------------
+# The volley count (C: monmulti, mthrowu.c 200-258)
+# ------------------------------------------------------------
+
+
+def monmulti(world: World, mon: Monster, otmp: Item, mwep: Optional[Item], rng) -> int:
+    """C: monmulti (mthrowu.c 200-258): the monster's volley count.
+
+    The entry gate (207-213) is C's: a stack, and (ammo with its
+    matching launcher wielded, or any weapon-class stack), and not
+    confused.  The bonuses (214-250) are C's order: prince +2 / lord
+    +1 / mplayer +1, the elven-arrow and elven-bow +1s, the launcher
+    ``spe`` third (C's ``rounddiv(spe, 3)``), then C's
+    ``rnd(multishot)`` draw -- SPENT here, at C's call site, so the
+    SeqRng suites count it -- and the clamps (253-256).
+    ``multishot_class_bonus`` (241) and the racial bows are the
+    named skips / live arms as in throw.py: the port has no role
+    selection (the default arm answers no bonus); the elf / orc /
+    gnome arms ARE live (the species exist) but need the matching
+    ammo + launcher pair, which the entry gate already required for
+    ammo -- the elven-arrow arm (226-227) and the elven-bow arm
+    (231-233) are ported, the racial +1 (244-250) is a named skip
+    (its condition duplicates the elven arms' and C's own comment
+    notes the overlap)."""
+    multishot = 1
+    if (
+        otmp.quan > 1
+        and (
+            weapon.matching_launcher(otmp, mwep)
+            if weapon.is_ammo(otmp)
+            else int(otmp.oclass) == int(ObjClass.WEAPON)
+        )
+        and not (mon.confused > 0)
+    ):
+        if mon.mdata is not None:
+            if is_prince(mon.mdata):
+                multishot += 2
+            elif is_lord(mon.mdata):
+                multishot += 1
+            elif is_mplayer(mon.mdata):
+                multishot += 1
+        if int(otmp.otyp) == int(O.ELVEN_ARROW) and not otmp.cursed:
+            multishot += 1
+        if (
+            mwep is not None
+            and int(mwep.otyp) == int(O.ELVEN_BOW)
+            and weapon.ammo_and_launcher(otmp, mwep)
+            and not mwep.cursed
+        ):
+            multishot += 1
+        if mwep is not None and weapon.ammo_and_launcher(otmp, mwep) and mwep.spe > 1:
+            # C 236: rounddiv(spe, 3) -- the spe third, rounded to
+            # nearest ((2*spe + 3) // 6 is C's integer form)
+            multishot += (mwep.spe * 2 + 3) // 6
+        multishot = _rnd(rng, multishot)
+    if otmp.quan < multishot:
+        multishot = otmp.quan
+    if multishot < 1:
+        multishot = 1
+    return multishot
+
+
+# ------------------------------------------------------------
+# The flight (C: m_throw, mthrowu.c 571-845)
+# ------------------------------------------------------------
+
+
+def _flight_blocked(world: World, pos: Pos, dx: int, dy: int) -> bool:
+    """C: MT_FLIGHTCHECK (mthrowu.c 552-569), the per-step stop test
+    on the NEXT square: the map edge, an obstructed square
+    (``IS_OBSTRUCTED``), a closed door, or the iron bars (named skip,
+    §5.10: no generator makes IRONBARS).  C's ``pre`` arm (the sink
+    under the missile, 568) is the port's ``core.bhit.blocking_
+    terrain``-adjacent sink test in the WALK below -- a sink stops the
+    flight ON the square it is on (C's ``bhitpos`` never enters it)."""
+    nx, ny = pos[0] + dx, pos[1] + dy
+    if not world.map.in_bounds((nx, ny)):
+        return True
+    typ = world.map.tile_at((nx, ny)).typ
+    if is_obstructed(typ) or blocking_terrain(world, (nx, ny)):
+        return True
+    return False
+
+
+def m_throw(
+    world: World,
+    mon: Monster,
+    x: int,
+    y: int,
+    dx: int,
+    dy: int,
+    range_: int,
+    obj: Item,
+    shot: int = 0,
+    shots: int = 0,
+    rng=None,
+) -> List[Event]:
+    """C: m_throw (mthrowu.c 571-845): the flight of a monster's
+    missile, walked here (the module docstring's divergence: C's loop
+    is NOT ``bhit`` -- the per-tile monster branch skips, the hero
+    branch resolves in place).
+
+    The pack half comes first (593-616): a lone missile leaves the
+    pack (C's ``obj_extract_self`` -- the infamous 2^32-1 dagger bug
+    guard; ``invent.freeinv`` composes it with the where-state write,
+    and the wielded slot clears with the pack scan -- a wielded weapon
+    IS the pack item, so freeing it empties the hands by construction;
+    C's explicit ``setmnotwielded`` at 606-607 is the same operation),
+    a stack splits (``mkobj.splitobj``; the child is free and maskless
+    -- the owornmask trap of PLAN-THROW.md §6 is already satisfied).
+    The venom objects (phase H's ``spitmm``) are not in any pack:
+    C's "VENOM is not in minvent" comment (600-602) is the rule --
+    the lone branch's removal is a no-op for them and ``drop_throw``
+    frees them.
+
+    The walk (673-826): per square, a monster other than the thrower
+    is SKIPPED (the missile passes -- §5.7's no-ohitmon consequence;
+    C would resolve ``ohitmon``), the hero's square resolves through
+    ``thitu`` -- the egg / pie / venom arm's ``tlev`` 8 (704-717), or
+    the damage arm's ``3 - distmin`` clamped at -4 with the elven /
+    bigmonst / ``8 + spe`` bonuses (718-743) -- and the flight ends at
+    the hero per ``thitu``'s verdict (787-795: a hit lands the missile
+    at the hero's square, a miss keeps it flying).  C's
+    ``stop_occupation()`` (786, after the hit resolution and before
+    the landing) is the port's ``occupation.stop_occupation`` -- the
+    missile interrupts the hero's running meal (§2.6: m_throw is one
+    of its next callers; the phase G test pins the path, and the
+    helper keeps the generator's cleanup events).  The end of the
+    path (799-823)
+    drops the missile where it stands -- the volley-2+ miss line
+    ("The 2nd arrow misses.", 808-813) is C's, with the port's plain
+    name for a single throw.  C's sink line (804-807) rides the sink
+    stop below.
+
+    ``shot`` / ``shots`` ride to the miss line (C's ``gm.m_shot``
+    global, §5.12's value).  The cursed / greased slip (622-637), the
+    tether return (829-830), the ``blindinc`` (836-841), the
+    ``stop_occupation`` of the hero branch (786 -- the meal keeps
+    running in the port; C's interruption needs the occupation to be
+    the hero's own meal, which no demo path starts today) and the
+    ``tmp_at`` animation are the named skips above."""
+    events: List[Event] = []
+    start = (x, y)
+    hero = world.hero
+    if obj.quan == 1:
+        # C 593-610: remove the lone missile from the pack now
+        if obj.carrier == mon.id:
+            if obj.owornmask & W_WEP:
+                setmnotwielded(world, mon, obj)
+            invent.freeinv(world, mon.id, obj)
+        flyer = obj
+    else:
+        flyer = mkobj.splitobj(world, obj, 1)
+    pos = start
+    remaining = range_
+    while True:
+        # C 673-675: one step (the loop is always exited by break)
+        pos = (pos[0] + dx, pos[1] + dy)
+        remaining -= 1
+        if not world.map.in_bounds(pos):
+            break
+        occupant = world.monster_at(pos)
+        if occupant is not None and not occupant.is_hero:
+            # C 679-686: ohitmon -- deferred (§5.7): the missile
+            # passes a monster (C would stop at it)
+            continue
+        if occupant is not None and occupant.is_hero:
+            # C 687-795: the hero branch
+            otyp = int(flyer.otyp)
+            if otyp == int(O.EGG) or otyp == int(O.CREAM_PIE):
+                # C 704-717: the egg / pie (and phase H's venom) arm
+                # -- tlev 8, no damage
+                hit_events, hitu = thitu(world, mon, 8, 0, flyer, rng)
+            else:
+                # C 718-743: the damage arm
+                assert hero.mdata is not None, (
+                    "m_throw: the hero has no PerMonst row (conftest."
+                    "make_hero / worldgen._make_hero both set it)"
+                )
+                dam = weapon.dmgval(flyer, hero.mdata, _RngLike(rng))
+                hitv = 3 - distmin(hero.pos, mon.pos)
+                if hitv < -4:
+                    hitv = -4
+                # C 726-734: the elven shooting bonus
+                if mon.mdata is not None and is_elf(mon.mdata):
+                    if OBJECTS[otyp].subtyp == -int(Skill.P_BOW):
+                        hitv += 1
+                        mwep = mon_wielded(world, mon)
+                        if mwep is not None and int(mwep.otyp) == int(O.ELVEN_BOW):
+                            hitv += 1
+                        if otyp == int(O.ELVEN_ARROW):
+                            dam += 1
+                # C 735-736: a big hero is a harder target to miss
+                if hero.mdata is not None and bigmonst(hero.mdata):
+                    hitv += 1
+                hitv += 8 + flyer.spe
+                if dam < 1:
+                    dam = 1
+                hit_events, hitu = thitu(world, mon, hitv, dam, flyer, rng)
+            events += hit_events
+            # C 786: stop_occupation() -- the missile interrupts the
+            # hero's running meal (the helper's events ride out with
+            # the rest; the choke point applies what they carry)
+            if world.occupation is not None:
+                from .occupation import stop_occupation
+
+                events += stop_occupation(world)
+            if hitu:
+                # C 787-795: the missile lands at the hero's square
+                land_events, _broken = drop_throw(
+                    world, mon, flyer, True, hero.pos[0], hero.pos[1], rng
+                )
+                events += land_events
+                break
+            # a miss keeps the missile flying (C's loop continues)
+        typ = world.map.tile_at(pos).typ
+        if typ == TerrainType.SINK:
+            # C 568 / 804-807: a thrown object "sinks" -- it stops ON
+            # the sink square (the sink line is C's, with the port's
+            # plain name)
+            from .throw import _doname2
+
+            events.append(MessageEvent(f"{_doname2(mon, flyer)} drops onto the sink."))
+            land_events, _broken = drop_throw(
+                world, mon, flyer, False, pos[0], pos[1], rng
+            )
+            events += land_events
+            break
+        if remaining <= 0 or _flight_blocked(world, pos, dx, dy):
+            # C 799-823: the end of the path or a blocked square --
+            # the missile lands where it stands (C's bhitpos is the
+            # square BEFORE the blocked one: the macro tests the NEXT
+            # square, so the landing is the current one)
+            if shots > 1 and shot > 0:
+                name = invent.mshot_xname(flyer, shot, shots)
+                subject = (
+                    "The " + name[4:] if name.startswith("the ") else f"The {name}"
+                )
+                events.append(MessageEvent(f"{subject} misses."))
+            land_events, _broken = drop_throw(
+                world, mon, flyer, False, pos[0], pos[1], rng
+            )
+            events += land_events
+            break
+    return events
+
+
+# ------------------------------------------------------------
+# The volley (C: monshoot, mthrowu.c 261-314)
+# ------------------------------------------------------------
+
+
+def monshoot(
+    world: World,
+    mon: Monster,
+    otmp: Item,
+    mwep: Optional[Item],
+    dx: int,
+    dy: int,
+    rng,
+) -> List[Event]:
+    """C: monshoot (mthrowu.c 261-314): the announcement line and the
+    volley loop.
+
+    The line (274-294) is C's: "The Goblin throws a dagger!" /
+    "shoots" when the launcher is wielded, the volley count in the
+    name for a multishot (C's ``xname`` plural form; the port reads
+    ``Item.name``).  C's ``canseemon`` gate (274) and the
+    ``set_msg_xy`` / ``m_shot`` bookkeeping are the module's named
+    vision / global divergences.  The loop (299-309) throws
+    ``multishot`` missiles, one ``m_throw`` each, and C's own abort
+    (305-308: the thrower dies mid-volley -- its inventory may be
+    gone) is kept: after a shot the stack may have shrunk to nothing
+    (the whole-object arm), so the loop re-reads the pack."""
+    multishot = monmulti(world, mon, otmp, mwep, rng)
+    dist = distmin(mon.pos, world.hero.pos)
+    shooting = weapon.ammo_and_launcher(otmp, mwep)
+    if multishot > 1:
+        # C 278-282: "N arrows" -- multishot > 1 implies quan > 1,
+        # so the count sits on the plural form already
+        onm = f"{multishot} {makeplural(otmp.name)}"
+    else:
+        onm = an(otmp.name)
+    verb = "shoots" if shooting else "throws"
+    events: List[Event] = [MessageEvent(f"The {mon.name} {verb} {onm} at you!")]
+    # C 299-309: the volley loop
+    for shot in range(1, multishot + 1):
+        if otmp not in mon.inventory:
+            # C 305-308: the pack went away mid-volley (the thrower
+            # died, or the stack was consumed whole by the last shot)
+            break
+        events += m_throw(
+            world,
+            mon,
+            mon.pos[0],
+            mon.pos[1],
+            dx,
+            dy,
+            dist,
+            otmp,
+            shot=shot,
+            shots=multishot,
+            rng=rng,
+        )
+        if not mon.alive and shot < multishot:
+            break
+    return events
+
+
+# ------------------------------------------------------------
+# The decision (C: thrwmu, mthrowu.c 1173-1264)
+# ------------------------------------------------------------
+
+
+def thrwmu(world: World, mon: Monster, rng) -> List[Event]:
+    """C: thrwmu (mthrowu.c 1173-1264): the monster's ranged-attack
+    decision.
+
+    The order is C's: wield if needed (1184-1189 -- the
+    ``weapon_check`` state machine; ``mon_wield_item`` resets it),
+    ``select_rwep`` (1192-1194: no weapon, no throw -- the ZERO-DRAW
+    path the demo's unarmed goblins take, §6.2's tripwire), the
+    polearm thrust (1196-1240: the MON_POLE_DIST gate -- C's
+    ``dist2 <= 5``, the knight's-move range -- the wielded-only rule,
+    the ``dmgval`` / ``thitu`` with C's own to-hit), the
+    throw-and-return range gate (1241-1246: the aklys; the tether
+    itself is phase H, §5.8), ``lined_up`` (1255-1259 -- the
+    URETREATING roll needs the remembered position (§5.13), so a
+    lined-up monster always throws), and ``monshoot`` (1262).
+
+    ``mswings_verb``'s "thrusts / swings / bashes" wording reduces to
+    C's line shape with the port's name; C's ``couldsee`` gate on the
+    monster's own square is the module's named vision divergence
+    (``lined_up``'s clear_path already answers the line)."""
+    mwep = mon_wielded(world, mon)
+    if mon.weapon_check == weapon.NEED_WEAPON or mwep is None:
+        mon.weapon_check = weapon.NEED_RANGED_WEAPON
+        took_time = mon_wield_item(world, mon)
+        if took_time:
+            # C 1187-1188: the monster spent its action wielding
+            return []
+    otmp = select_rwep(world, mon)
+    if otmp is None:
+        return []
+    hero = world.hero
+    if weapon.is_pole(otmp):
+        # C 1196-1240: the polearm thrust
+        if otmp is not mwep:
+            return []  # C 1199-1200: a polearm must be wielded
+        rang = dist2(mon.pos, hero.pos)
+        if rang > 5:
+            return []  # C 1216-1218: MON_POLE_DIST
+        events: List[Event] = [
+            MessageEvent(f"The {mon.name} thrusts {an(otmp.name)} at you!")
+        ]
+        assert hero.mdata is not None, "m_throw: the hero has a PerMonst row"
+        dam = weapon.dmgval(otmp, hero.mdata, _RngLike(rng))
+        hitv = 3 - distmin(hero.pos, mon.pos)
+        if hitv < -4:
+            hitv = -4
+        if hero.mdata is not None and bigmonst(hero.mdata):
+            hitv += 1
+        hitv += 8 + otmp.spe
+        if dam < 1:
+            dam = 1
+        hit_events, _hitu = thitu(world, mon, hitv, dam, otmp, rng)
+        events += hit_events
+        return events
+    arw = weapon.autoreturn_weapon(otmp)
+    if arw is not None:
+        # C 1241-1246: the throw-and-return range gate (dist2 units);
+        # the return flight itself is phase H (§5.8)
+        if dist2(mon.pos, hero.pos) > arw.range:
+            return []
+    if not m_lined_up(world, mon):
+        return []
+    mwep = mon_wielded(world, mon)  # C 1261: re-read (the wield may
+    # have changed hands above)
+    return monshoot(
+        world,
+        mon,
+        otmp,
+        mwep,
+        sgn(hero.pos[0] - mon.pos[0]),
+        sgn(hero.pos[1] - mon.pos[1]),
+        rng,
+    )
+
+
+# ------------------------------------------------------------
+# The weapon selection (C: weapon.c select_rwep / mon_wield_item,
+# the fill-ins of core.weapon's stubs -- PLAN-THROW.md §3.10 / §4 G3)
+# ------------------------------------------------------------
+
+
+def _oselect(mon: Monster, otyp: int) -> Optional[Item]:
+    """C: oselect(mtmp, otyp) -- the first pack item of type ``otyp``
+    (C's Oselect macro over the minvent chain)."""
+    return m_carrying(mon, otyp)
+
+
+def select_rwep(world: World, mon: Monster) -> Optional[Item]:
+    """C: select_rwep (weapon.c 533-676): pick the monster's ranged
+    weapon -- the kop's pie and the giant's boulder first, then the
+    polearms (within dist2 13 and a clear line), then the
+    throw-and-return weapons, then the RWERP table in order with the
+    launcher (propellor) rule for the ammo rows.  Returns the item;
+    None when the monster has nothing to throw.  Pure: NO path draws.
+
+    The named skips (no artifacts, no W_ARMS state, no silver-hating
+    monsters): the Snickersnee arm, the ``mweponly`` weld guard (C's
+    ``mwelded(mwep) && weapon_check == NO_WEAPON_WANTED`` -- the port
+    reads the same bit through ``mwelded`` and simply does not
+    re-select a welded weapon-in-hand), the ``mon_hates_silver`` arms,
+    and the propellor bookkeeping itself (C's ``gp.propellor`` global
+    -- §5.12's value rule: the port returns the AMMO, and the caller
+    reads the wielded launcher).  C's gem-sling arm (617-625) is
+    subsumed: the gem rows of RWERP carry the negative P_SLING skill,
+    so the launcher rule below covers them (the ``likes_gems`` guard
+    is a named skip -- every stone in RWERP is sling ammo anyway)."""
+    mdata: Optional[PerMonst] = mon.mdata
+    hero = world.hero
+    # C 543-547: the cockatrice egg's Oselect (543) is a propellor
+    # preset only -- no selection arm -- so nothing to do; the kop's
+    # pie comes first, then the giant's boulder
+    if mdata is not None and mdata.mlet == S_KOP:
+        otmp = _oselect(mon, int(O.CREAM_PIE))
+        if otmp is not None:
+            return otmp
+    if mdata is not None and throws_rocks(mdata):
+        otmp = _oselect(mon, int(O.BOULDER))
+        if otmp is not None:
+            return otmp
+    # C 549-584: the polearms first, within the polearm range and a
+    # clear line (C's couldsee of the monster's own square -- the
+    # module's named vision divergence; the line test stands in)
+    if dist2(mon.pos, hero.pos) <= 13 and clear_path(world, mon.pos, hero.pos):
+        for pwep_otyp in weapon.PWERP:
+            if not (
+                (mdata is not None and strongmonst(mdata)) or not OBJECTS[pwep_otyp].big
+            ):
+                continue
+            otmp = _oselect(mon, pwep_otyp)
+            if otmp is not None:
+                return otmp
+    # C 585-606: the throw-and-return weapons (the aklys), within
+    # their range and a clear line
+    for arw in weapon.ARWEP:
+        if (
+            mdata is not None
+            and not mindless(mdata)
+            and not is_animal(mdata)
+            and dist2(mon.pos, hero.pos) <= arw.range
+            and clear_path(world, mon.pos, hero.pos)
+        ):
+            otmp = _oselect(mon, arw.otyp)
+            if otmp is not None:
+                return otmp
+    # C 608-672: the RWERP table in order; the negative-skills rows
+    # (the ammo) need their launcher carried (C's propellor oselect)
+    mwep = mon_wielded(world, mon)
+    for rwep_otyp in weapon.RWERP:
+        otmp = _oselect(mon, rwep_otyp)
+        if otmp is None:
+            continue
+        prop = OBJECTS[rwep_otyp].subtyp
+        if prop < 0 and _launcher_for(mon, prop) is None:
+            # C 656: a propellor was needed and the monster has none
+            continue
+        # C 661-665: a cursed weapon-in-hand is not thrown (the
+        # artifact arm is dead -- no artifacts)
+        if otmp.cursed and otmp is mwep:
+            continue
+        return otmp
+    return None
+
+
+def _launcher_for(mon: Monster, skill: int) -> Optional[Item]:
+    """C's propellor oselect chain for an ammo row (weapon.c 631-647):
+    the bows in C's order (yumi, elven, plain, orcish) for P_BOW, the
+    sling for P_SLING, the crossbow for P_CROSSBOW."""
+    if skill == -int(Skill.P_BOW):
+        for bow in (O.YUMI, O.ELVEN_BOW, O.BOW, O.ORCISH_BOW):
+            otmp = _oselect(mon, int(bow.value))
+            if otmp is not None:
+                return otmp
+        return None
+    if skill == -int(Skill.P_SLING):
+        return _oselect(mon, int(O.SLING.value))
+    if skill == -int(Skill.P_CROSSBOW):
+        return _oselect(mon, int(O.CROSSBOW.value))
+    return None
+
+
+def mon_wield_item(world: World, mon: Monster) -> bool:
+    """C: mon_wield_item (weapon.c 801-934): wield the weapon the
+    ``weapon_check`` state asks for; returns C's 1 ("the monster took
+    time to wield -- its attack slot is spent").
+
+    The NEED_RANGED_WEAPON case is C's (813-815): run ``select_rwep``
+    and wield its answer (C's propellor).  The already-wielded check
+    (851-855: same otyp -- C compares ``mw_tmp->otyp == obj->otyp``)
+    resets ``weapon_check`` to NEED_WEAPON and returns 0.  The
+    welded-current-weapon arm (861-884) gives up (NO_WEAPON_WANTED,
+    C's 1).  The wield itself (885-930) is ``mon->mw = obj`` -- the
+    ``W_WEP`` slot, ``wield.setuwep`` the single writer (the old
+    weapon loses its bit through ``setworn``'s displacement, C's
+    ``setmnotwielded``).  C's "<monster> wields the X!" line (892)
+    is NOT emitted: C gates it on ``canseemon``, the module's named
+    vision divergence -- the wield is observable through the slot.
+    The artifact-light and ``bknown`` halves are dead (no artifacts,
+    no belief bookkeeping).
+
+    The other ``weapon_check`` states raise: the NEED_WEAPON /
+    NEED_HTH / pick / axe cases need ``select_hwep`` (the mon.c wave
+    -- the stub stays visible there, not silently wrong here)."""
+    if mon.weapon_check == weapon.NO_WEAPON_WANTED:
+        # C 807-808: already tried and failed
+        return False
+    if mon.weapon_check == weapon.NEED_RANGED_WEAPON:
+        obj = select_rwep(world, mon)
+    else:
+        raise NotImplementedError(
+            "mon_wield_item: the NEED_WEAPON / NEED_HTH / pick / axe "
+            "weapon_check states need select_hwep (the mon.c wave)"
+        )
+    if obj is None:
+        mon.weapon_check = weapon.NEED_WEAPON
+        return False
+    mw_tmp = mon_wielded(world, mon)
+    if mw_tmp is not None and int(mw_tmp.otyp) == int(obj.otyp):
+        # C 851-855: already wielding it
+        mon.weapon_check = weapon.NEED_WEAPON
+        return False
+    if mw_tmp is not None and mwelded(world, mon, mw_tmp):
+        # C 861-884: the current weapon is welded -- give up
+        mon.weapon_check = weapon.NO_WEAPON_WANTED
+        return True
+    wield.setuwep(world, mon, obj)
+    mon.weapon_check = weapon.NEED_WEAPON
+    return True
+
+
+__all__ = [
+    "thitu",
+    "drop_throw",
+    "monmulti",
+    "monshoot",
+    "m_throw",
+    "thrwmu",
+    "m_carrying",
+    "m_useup",
+    "m_useupall",
+    "m_has_launcher_and_ammo",
+    "linedup",
+    "m_lined_up",
+    "select_rwep",
+    "mon_wield_item",
+    "mon_wielded",
+    "mwelded",
+    "setmnotwielded",
+]

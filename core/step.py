@@ -51,6 +51,7 @@ from .hunger import eat_food, tick_hunger
 from .kick import dokick
 from .lock import pick_lock
 from .mhitu import mattacku
+from .monst import AT_WEAP
 from .occupation import run_occupation
 from .pickup import pickup
 from .potions import quaff
@@ -416,6 +417,23 @@ def _monster_turn(world: World, mon_id: str, rng) -> List[Event]:
                 return check_traps(world, mon_id, rng)
         return []  # at home (or blocked): stand still
     if hero.alive and m_can_see_u(world, mon):
+        # C: monmove.c's PHASE FOUR (962-973): a monster that can see
+        # the hero and has a ranged attack may attack AFTER moving --
+        # the AT_WEAP half of mattacku's range2 gate (PLAN-THROW.md
+        # phase G item 1).  Only the AT_WEAP species take the shot
+        # (the port's mattacku skips the other distance types --
+        # spit / breath / magic / gaze are named STUBs), and a
+        # monster with no thrower's kit draws NOTHING (thrwmu's
+        # select_rwep returns None with an empty pack: §6.2's
+        # tripwire keeps the pinned demo byte-identical).
+        if mon.mdata is not None and any(a.aatyp == AT_WEAP for a in mon.mdata.mattk):
+            from .mthrowu import thrwmu  # local import: the step ->
+
+            # mthrowu edge (mhitu reaches it the same way)
+
+            shot = thrwmu(world, mon, rng)
+            if shot:
+                return process_events(world, shot, rng)
         # The monster can see the hero: it steps one tile closer (C:
         # the chase in monmove.c).  STUB: this is the greedy single
         # step -- the full mmove() port (opening doors, fleeing,

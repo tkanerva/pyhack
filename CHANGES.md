@@ -5,6 +5,79 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 20: monsters that throw -- PLAN-THROW.md phase G
+
+**Why:** phases B-F gave the hero the whole throwing mechanic, but no
+monster could fight back from range -- `mattacku` had no `range2` gate
+(a distant goblin clawed the hero through the room) and `mthrowu.c`
+was entirely absent.  This wave ported the monster half.  **The round
+that wrote it died after the implementation but before any docs or the
+commit**; the recovery round verified the tree (pytest / mypy / flake8
+/ black all green as left -- the plan header's "1832 green, mypy clean
+over 130 files" claim held exactly), synced the docs (this entry,
+PLAN-THROW's status header / phase G ticked, done/README.md's baseline
++ PLAN-THROW row) and committed.
+
+1. **`core/mthrowu.py`** (new): `thitu` (74-155: the
+   `u.uac + tlev <= rnd(20)` differential against the computed
+   `worn.uac`, "X misses you." / "You are almost hit by X." /
+   "You are hit by X!", `losehp` as a DamageEvent, `stop_occupation`;
+   the acid / silver / potion / stoning / poison specials named skips),
+   `drop_throw` (161-196: the pie / venom / hit-egg / mulch landing),
+   `monmulti` (200-258: the volley count -- lord / prince / mplayer,
+   the elven gear, the launcher `spe`, `rnd(multishot)`),
+   `monshoot` (261-314: the "The Goblin throws a dagger!" line and the
+   volley loop), `m_throw` (571-845: the flight -- the pack removal /
+   split, the per-tile monster branch a NAMED skip (`ohitmon`, the
+   mhitm.c wave -- the missile passes a monster), the hero branch, the
+   `MT_FLIGHTCHECK` macro (552-569) as `_flight_blocked`; the flight
+   walks here, NOT on `core.bhit` -- C's loop is its own, documented
+   divergence), `thrwmu` (1173-1264: the decision -- wield if needed,
+   `select_rwep`, the polearm thrust, the throw-and-return RANGE gate
+   ported with the return flight itself deferred to phase H, `lined_up`,
+   `monshoot`; the `URETREATING` roll named -- the remembered position
+   is the live one, §5.13), `select_rwep` (weapon.c 533-676) and
+   `mon_wield_item` (weapon.c 801-934) here because their only callers
+   are in this file (the `core.weapon` raising stubs stay, the
+   stub-surface test green), the pack helpers (`m_carrying`, `m_useup` / `m_useupall`,
+   `m_has_launcher_and_ammo`), `linedup` / `m_lined_up` / `lined_up`
+   (the boulder arms named skips; `linedup_callback` NOT ported -- its
+   only consumer is deferred `thrwmm` and its direction is one `sgn`
+   line at the call site).  The eleven deferred functions are named in
+   the module docstring.  Exit held: mthrowu is 17/28 ported.
+2. **`Monster.weapon_check`** (types.py): the C `wpn_chk_flags` field
+   (monst.h 28-35), defaulting to `NEED_WEAPON` -- a DOCUMENTED
+   divergence from C's zeroed struct (makemon.c 1235: C's default
+   `NO_WEAPON_WANTED` would skip the wield and never arm a kit monster).
+   Read / written only by `thrwmu` / `mon_wield_item`.
+3. **`core/mhitu.py`**: `mattacku`'s `range2` gate (C calc_mattacku_vars
+   446-463: `!monnear`): the melee forms (CLAW / KICK / BITE / STNG /
+   TUCH / BUTT / TENT) `continue` at range2, AT_EXPL / AT_HUGS / AT_ENGL
+   gated the same way (C 803-845), and `AT_WEAP` at range2 routes to
+   `thrwmu` (C 883-886); AT_SPIT's `spitmu` stays a named skip until
+   phase H.  At melee the weapon arm stands in as the generic hit test
+   until the mon.c wave.
+4. **`core/step.py`**: C monmove.c's PHASE FOUR (962-973) in
+   `_monster_turn` -- a monster that can see the hero and has an
+   `AT_WEAP` attack takes the shot after the sight check, before the
+   chase step, through `process_events` (the producer pattern).  An
+   unarmed monster draws NOTHING (`select_rwep`'s empty pack returns
+   None with zero draws -- the §6.2 tripwire test pins the demo's
+   byte-identical path).
+5. **Tests:** `tests/test_mthrowu.py` (14 cases): the pack helpers,
+   `thitu`'s miss band (boundary pinned 13 / 12), `drop_throw`'s
+   pie / dagger / mulch arms, `monmulti`'s gates and draw,
+   `select_rwep`'s preference and the zero-draw empty pack,
+   `mon_wield_item`'s three arms, `linedup`'s four line shapes, the
+   §6.2 tripwire (unarmed goblin: no throw, no movement, empty `SeqRng`),
+   the end-to-end `thrwmu` throw (miss and hit, EVERY draw in C's
+   order: `monmulti`'s `rnd(multishot)` FIRST, then per shot dmgval's
+   die, `thitu`'s `rnd(20)`, the landing's mulch roll), `m_throw`'s
+   monster-skip and wall-stop, the stack split, the `range2` gate
+   (a distant goblin does not claw through the room), and the meal
+   interruption.  **1818 -> 1832 tests green**, mypy clean over 130
+   files, black / flake8 clean.
+
 ## Wave 19: breakage and the object-hit half -- PLAN-THROW.md phase F
 
 **Why:** phase E left the potion / breaktest arms of `toss_up` and

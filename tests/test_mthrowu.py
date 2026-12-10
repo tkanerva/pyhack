@@ -1,0 +1,529 @@
+"""Tests for the monster-throwing wave (PLAN-THROW.md phase G,
+core/mthrowu.py).
+
+Ground truth: src/mthrowu.c -- ``thitu`` 74-155, ``drop_throw``
+161-196, ``monmulti`` 200-258, ``monshoot`` 261-314, ``m_throw``
+571-845 (the ``MT_FLIGHTCHECK`` macro 552-569), ``m_useup`` /
+``m_useupall`` 1161-1170 / 1153-1158, ``thrwmu`` 1173-1264,
+``linedup`` 1329-1373, ``m_lined_up`` / ``lined_up`` 1375-1401,
+``m_carrying`` 1404-1414, plus ``select_rwep`` (weapon.c 533-676)
+and ``mon_wield_item`` (weapon.c 801-934), and the ``range2`` gate
+of ``mattacku`` (mhitu.c 446-463 + the attack switch 793-925).
+
+The plan's phase G test list (section 4, phase G item 6):
+
+- a goblin with 3 daggers 4 tiles away throws, the pack count drops
+  and the item is in ``world.items`` (the volley count's 1..3 ladder
+  is ``monmulti``'s own case below);
+- ``thitu``'s miss band (``tlev`` 8 vs. AC 5) with a ``SeqRng``;
+- a monster with no ammo neither throws nor moves AND DRAWS NOTHING
+  (section 6.2's tripwire -- an empty ``SeqRng``);
+- a monster's throw interrupts a running meal.
+
+Plus the ``range2`` gate test the plan puts first (section 3.11): a
+goblin at distance 5 with ``AT_WEAP`` does not claw the hero through
+the room.
+
+NOTE on the presets: ``conftest.SeqRng``'s ``randint(a, b)`` returns
+the preset VERBATIM (the test_mhitu.py docstring), so a preset of 20
+is C's ``rnd(20) == 20``.  Every preset here states the roll it
+feeds.
+"""
+
+import itertools
+
+from core.events import DamageEvent, MessageEvent
+from core.mhitu import mattacku
+from core.mthrowu import (
+    drop_throw,
+    linedup,
+    m_carrying,
+    m_has_launcher_and_ammo,
+    m_lined_up,
+    m_throw,
+    m_useup,
+    m_useupall,
+    monmulti,
+    mon_wielded,
+    mon_wield_item,
+    select_rwep,
+    thitu,
+    thrwmu,
+)
+from core.monst import MONS, PM_GOBLIN
+from core.objects import ObjType, W_WEP
+from core.occupation import start_occupation
+from core.types import Item, ObjectType, Tile, TerrainType
+from core.weapon import NEED_RANGED_WEAPON, NEED_WEAPON
+from conftest import (
+    SeqRng,
+    assert_item_locations,
+    equip,
+    make_hero,
+    make_monster,
+    make_world,
+)
+
+_ids = itertools.count()
+
+_COARSE = {
+    int(ObjType.DAGGER): ObjectType.WEAPON,
+    int(ObjType.BOW): ObjectType.WEAPON,
+    int(ObjType.ARROW): ObjectType.WEAPON,
+    int(ObjType.CROSSBOW_BOLT): ObjectType.WEAPON,
+    int(ObjType.CREAM_PIE): ObjectType.FOOD,
+    int(ObjType.EGG): ObjectType.EGG,
+}
+
+
+def _item(otyp: ObjType, name=None, quan: int = 1) -> Item:
+    """A runtime Item with the fine identity of table row `otyp` (the
+    test_throw.py helper's shape)."""
+    from core.objects import OBJECTS
+
+    o = OBJECTS[otyp.value]
+    return Item(
+        id=f"m_it_{next(_ids)}",
+        otype=_COARSE.get(int(o.oclass), ObjectType.WEAPON),
+        name=name if name is not None else o.name,
+        otyp=otyp.value,
+        oclass=int(o.oclass),
+        quan=quan,
+        owt=o.weight * quan,
+    )
+
+
+def _goblin(pos=(10, 4), **kw):
+    """A goblin WITH its PerMonst row (the mattacku / mthrowu path);
+    the conftest flat-stat goblin has none."""
+    data = MONS[PM_GOBLIN]
+    assert data is not None
+    return make_monster("goblin", pos=pos, mdata=data, **kw)
+
+
+def texts(ev):
+    return [e.text for e in ev if isinstance(e, MessageEvent)]
+
+
+def _flyers(w, otyp):
+    """The floor items of type ``otyp`` (the split children -- a test
+    never holds a flying item's id across the throw, section 6)."""
+    return [
+        it for it in w.items.values() if it.pos is not None and int(it.otyp) == otyp
+    ]
+
+
+# ------------------------------------------------------------
+# The pack helpers
+# ------------------------------------------------------------
+
+
+def test_m_carrying_and_the_useup_pair():
+    """C: m_carrying (1404-1414), m_useup (1161-1170), m_useupall
+    (1153-1158).  A stack loses one (and its weight); a lone item
+    leaves the pack AND the world."""
+    w = make_world()
+    g = _goblin()
+    w.actors[g.id] = g
+    daggers = equip(w, g, _item(ObjType.DAGGER, quan=3))
+    assert m_carrying(g, int(ObjType.DAGGER)) is daggers
+    assert m_carrying(g, int(ObjType.SPEAR)) is None
+    m_useup(w, g, daggers)
+    assert daggers.quan == 2
+    assert g.inventory == [daggers]
+    m_useupall(w, g, daggers)
+    assert g.inventory == []
+    assert daggers.id not in w.items
+    assert_item_locations(w)
+
+
+def test_m_has_launcher_and_ammo():
+    """C: m_has_launcher_and_ammo (57-70): the wielded weapon is a
+    launcher and the pack holds matching ammo."""
+    w = make_world()
+    g = _goblin()
+    w.actors[g.id] = g
+    equip(w, g, _item(ObjType.BOW), wield=True)
+    assert not m_has_launcher_and_ammo(w, g)
+    equip(w, g, _item(ObjType.ARROW, quan=5))
+    assert m_has_launcher_and_ammo(w, g)
+    # unmatched ammo alone does not qualify (the arrows still do)
+    equip(w, g, _item(ObjType.CROSSBOW_BOLT, quan=2))
+    assert m_has_launcher_and_ammo(w, g)
+
+
+# ------------------------------------------------------------
+# thitu (C: 74-155) -- the miss band and the hit
+# ------------------------------------------------------------
+
+
+def test_thitu_miss_band_and_hit():
+    """C: thitu (106): ``u.uac + tlev <= rnd(20)`` is the MISS band.
+    The conftest hero's effective AC is 5 (the computed worn.uac of
+    the bare hero -- the section 6 trap: NOT the raw hero.ac, which
+    would shift the band).  tlev 8 (the egg / pie arm's pseudo-level)
+    gives the band 13: a roll of 13 is a near miss ("almost hit"),
+    12 and below the plain miss, 14 and above a hit.  The hit's
+    damage rides a DamageEvent (the producer pattern)."""
+    w = make_world()
+    g = _goblin()
+    w.actors[g.id] = g
+    egg = _item(ObjType.EGG, name="egg")
+    # roll 20: 5 + 8 = 13 <= 20 - 2 -> the plain miss line
+    ev, hitu = thitu(w, g, 8, 0, egg, SeqRng(20))
+    assert not hitu
+    assert texts(ev) == ["An egg misses you."]
+    # roll 14: 13 <= 14 but not <= 12 -> "almost hit"
+    ev, hitu = thitu(w, g, 8, 0, egg, SeqRng(14))
+    assert not hitu
+    assert texts(ev) == ["You are almost hit by an egg."]
+    # roll 13: the boundary -- 13 <= 13 is a miss, and 13 <= 11 is
+    # not, so the "almost hit" line again (C 110: dieroll - 2)
+    ev, hitu = thitu(w, g, 8, 0, egg, SeqRng(13))
+    assert not hitu
+    assert texts(ev) == ["You are almost hit by an egg."]
+    # roll 12: a hit -- "You are hit by an egg!" (the pie / egg arm
+    # carries no damage, so no DamageEvent)
+    ev, hitu = thitu(w, g, 8, 0, egg, SeqRng(12))
+    assert hitu
+    assert texts(ev) == ["You are hit by an egg!"]
+    assert not any(isinstance(e, DamageEvent) for e in ev)
+    # the damage arm: dam 3 rides out as a DamageEvent against the
+    # hero (losehp, C 150)
+    dagger = _item(ObjType.DAGGER)
+    ev, hitu = thitu(w, g, 0, 3, dagger, SeqRng(1))
+    assert hitu
+    dmg = [e for e in ev if isinstance(e, DamageEvent)]
+    assert len(dmg) == 1 and dmg[0].amount == 3 and dmg[0].target == "player"
+
+
+# ------------------------------------------------------------
+# drop_throw (C: 161-196) -- the landing
+# ------------------------------------------------------------
+
+
+def test_drop_throw_lands_a_dagger_and_breaks_a_pie():
+    """C: drop_throw (170-195): a cream pie always breaks (delobj);
+    a dagger lands through the floor chain (place_object + stackobj).
+    A HIT dagger rolls should_mulch_missile (the phase F function) --
+    the preset 0 survives the rn2(3) (C 2047: breaks on the NONZERO)."""
+    w = make_world()
+    g = _goblin()
+    w.actors[g.id] = g
+    pie = _item(ObjType.CREAM_PIE)
+    w.items[pie.id] = pie
+    _ev, broken = drop_throw(w, g, pie, False, 5, 4, SeqRng())
+    assert broken
+    assert pie.id not in w.items
+    dagger = _item(ObjType.DAGGER)
+    w.items[dagger.id] = dagger
+    _ev, broken = drop_throw(w, g, dagger, False, 5, 4, SeqRng())
+    assert not broken
+    assert dagger.pos == (5, 4)
+    assert dagger.carrier is None
+    assert_item_locations(w)
+    # a HIT dagger: the mulch roll happens (preset 0 = survives the
+    # rn2(3) != 0 test); the item lands
+    dagger2 = _item(ObjType.DAGGER)
+    w.items[dagger2.id] = dagger2
+    _ev, broken = drop_throw(w, g, dagger2, True, 5, 4, SeqRng(0))
+    assert not broken
+    assert dagger2.pos == (5, 4)
+
+
+# ------------------------------------------------------------
+# monmulti (C: 200-258) -- the volley count
+# ------------------------------------------------------------
+
+
+def test_monmulti_gates_and_the_draw():
+    """C: monmulti (207-256): a single object, a confused monster or
+    a non-stackable weapon all answer 1 with NO draw; a stack of
+    daggers spends C's rnd(multishot) (the preset 1 = one shot) and
+    clamps at quan."""
+    w = make_world()
+    g = _goblin()
+    w.actors[g.id] = g
+    one = _item(ObjType.DAGGER)
+    assert monmulti(w, g, one, None, SeqRng()) == 1  # quan == 1: no draw
+    stack = _item(ObjType.DAGGER, quan=3)
+    assert monmulti(w, g, stack, None, SeqRng(1)) == 1  # rnd(1) == 1
+    # a confused monster: the entry gate (213) refuses, no draw
+    g.confused = 3
+    assert monmulti(w, g, stack, None, SeqRng()) == 1
+    g.confused = 0
+    # the rnd(multishot) draw IS spent on the gated stack: a quan-5
+    # stack with the preset 3 keeps 3
+    big = _item(ObjType.DAGGER, quan=5)
+    assert monmulti(w, g, big, None, SeqRng(3)) == 3
+
+
+# ------------------------------------------------------------
+# select_rwep / mon_wield_item (weapon.c 533-676 / 801-934)
+# ------------------------------------------------------------
+
+
+def test_select_rwep_preference_and_the_zero_draw_path():
+    """C: select_rwep (533-676): the RWERP order, the launcher rule
+    for the ammo rows, and the NULL answer for an empty pack -- the
+    ZERO-DRAW tripwire (section 6.2): an unarmed monster's whole
+    decision path draws nothing."""
+    w = make_world(hero=make_hero(pos=(2, 4)))
+    g = _goblin(pos=(6, 4))
+    w.actors[g.id] = g
+    # empty pack: no weapon, nothing drawn (the SeqRng would raise on
+    # exhaustion if a draw happened)
+    assert select_rwep(w, g) is None
+    # C's table order: ARROW (row 11) comes before DAGGER (row 16),
+    # so the arrow wins IF its launcher rule passes; without a bow in
+    # the pack the arrow row is skipped (C 656) and the dagger is
+    # picked
+    equip(w, g, _item(ObjType.ARROW))
+    dagger = equip(w, g, _item(ObjType.DAGGER))
+    assert select_rwep(w, g) is dagger
+    # with a bow carried, the arrow row's propellor rule passes and
+    # the table order picks the arrow
+    equip(w, g, _item(ObjType.BOW))
+    assert select_rwep(w, g).otyp == int(ObjType.ARROW)
+    assert dagger is not None
+
+
+def test_mon_wield_item_wields_the_pick_and_resets_the_state():
+    """C: mon_wield_item (801-934): the NEED_RANGED_WEAPON case runs
+    select_rwep and wields its answer (the W_WEP slot -- wield.setuwep
+    the single writer); the already-wielded check (851-855) resets to
+    NEED_WEAPON and returns 0; an empty pack gives up the same way."""
+    w = make_world()
+    g = _goblin()
+    w.actors[g.id] = g
+    g.weapon_check = NEED_RANGED_WEAPON
+    dagger = equip(w, g, _item(ObjType.DAGGER))
+    took_time = mon_wield_item(w, g)
+    assert took_time
+    assert mon_wielded(w, g) is dagger
+    assert dagger.owornmask & W_WEP
+    assert g.weapon_check == NEED_WEAPON
+    # already wielding it: the same-otyp arm (851-855) -- no re-wield
+    g.weapon_check = NEED_RANGED_WEAPON
+    assert not mon_wield_item(w, g)
+    assert g.weapon_check == NEED_WEAPON
+    # an empty pack: select_rwep answers None, the state resets, no
+    # time spent
+    g2 = _goblin(pos=(10, 4))
+    w.actors[g2.id] = g2
+    g2.weapon_check = NEED_RANGED_WEAPON
+    assert not mon_wield_item(w, g2)
+    assert g2.weapon_check == NEED_WEAPON
+    assert mon_wielded(w, g2) is None
+
+
+# ------------------------------------------------------------
+# linedup / thrwmu (C: 1329-1401 / 1173-1264)
+# ------------------------------------------------------------
+
+
+def test_linedup_straight_diagonal_and_out_of_line():
+    """C: linedup (1349-1353): the straight / diagonal line within
+    BOLT_LIM with a clear sight; an L-shaped target is not lined up,
+    and a wall between is not either."""
+    w = make_world(hero=make_hero(pos=(6, 4)))
+    g = _goblin(pos=(10, 4))
+    w.actors[g.id] = g
+    # straight east: lined up
+    assert linedup(w, g.pos, w.hero.pos)
+    assert m_lined_up(w, g)
+    # diagonal
+    g.pos = (9, 7)
+    assert linedup(w, g.pos, w.hero.pos)
+    # L-shaped (dx 3, dy 1): not a line
+    g.pos = (9, 5)
+    assert not linedup(w, g.pos, w.hero.pos)
+    # a wall between: not lined up
+    tiles = [[Tile(typ=TerrainType.ROOM) for _ in range(12)] for _ in range(8)]
+    tiles[4][8] = Tile(typ=TerrainType.STONE)
+    from core.types import Map
+
+    w.map = Map(tiles)
+    g.pos = (10, 4)
+    w.hero.pos = (6, 4)
+    assert not linedup(w, g.pos, w.hero.pos)
+
+
+def test_thrwmu_unarmed_goblin_draws_nothing_and_does_nothing():
+    """Section 6.2's tripwire: a goblin with an EMPTY pack neither
+    throws nor draws -- the empty SeqRng is the proof (any draw would
+    raise), and the world is undisturbed.  This is what keeps the
+    pinned demo byte-identical: the demo's monsters carry no kit."""
+    w = make_world()
+    g = _goblin(pos=(10, 4))
+    w.actors[g.id] = g
+    assert thrwmu(w, g, SeqRng()) == []
+    assert g.weapon_check == NEED_WEAPON  # the wield attempt reset it
+    assert_item_locations(w)
+
+
+def test_thrwmu_goblin_throws_the_dagger_at_the_hero():
+    """C: thrwmu (1173-1264) end to end: a goblin 4 tiles west of the
+    hero with 3 daggers in its pack wields one (the wield line is
+    silent in the port -- the slot is the observable), picks the
+    dagger through select_rwep, sees itself lined up, and monshoot's
+    volley flies: the announcement line, the missile out of the pack
+    (quan 3 -> 2), and the hero either hit or the dagger landed.
+
+    The SeqRng carries every draw in C's order: the damage arm rolls
+    dmgval FIRST (C 722, the dagger's wsdam 4 -- preset 2), then
+    thitu's rnd(20) (C 742), then the landing's mulch roll
+    (rn2(3), preset 0 = survives).  The hero's AC is 5 and the goblin
+    is 4 tiles away: hitv = (3 - 4) + 8 + 0 = 7, band 12."""
+    w = make_world(hero=make_hero(pos=(6, 4)))
+    g = _goblin(pos=(10, 4))
+    w.actors[g.id] = g
+    daggers = equip(w, g, _item(ObjType.DAGGER, quan=3), wield=True)
+    # preset 20 -> MISS ("A dagger misses you."), the missile keeps
+    # flying to the end of the range (distmin 4) and lands there.
+    # Draws in C's order: monmulti's rnd(multishot) (preset 1 = one
+    # shot), then the damage arm's dmgval rnd(4) (preset 2), then
+    # thitu's rnd(20) (preset 20 = miss), then the landing's mulch
+    # roll rn2(3) (preset 0 = survives).
+    ev = thrwmu(w, g, SeqRng(1, 2, 20, 0))
+    assert any("throws a dagger at you!" in t for t in texts(ev))
+    assert any("misses you" in t for t in texts(ev))
+    # the pack dropped one, the dagger is on the floor somewhere
+    assert daggers.quan == 2
+    assert len(_flyers(w, int(ObjType.DAGGER))) == 1
+    assert_item_locations(w)
+    # the HIT path: a roll inside the band lands the missile at the
+    # hero's square (C 789).  preset 5: the band 12 > 5 is a HIT.
+    # draws: rnd(4) [dmgval], rnd(20) [thitu], the hit -> the landing
+    # at the hero's square, mulch roll rn2(3) preset 0.
+    w2 = make_world(hero=make_hero(pos=(6, 4)))
+    g2 = _goblin(pos=(10, 4))
+    w2.actors[g2.id] = g2
+    daggers2 = equip(w2, g2, _item(ObjType.DAGGER, quan=3), wield=True)
+    # draws: monmulti's rnd(3) (preset 1), dmgval rnd(4) (preset 2),
+    # thitu rnd(20) (preset 5 = hit), the landing's mulch rn2(3)
+    # (preset 0 = survives).  The DamageEvent is an INTENT: the
+    # choke point (process_events) applies it -- the step pattern.
+    ev = thrwmu(w2, g2, SeqRng(1, 2, 5, 0))
+    assert any("hit by a dagger!" in t for t in texts(ev))
+    from core.rules import process_events
+
+    process_events(w2, ev, SeqRng())
+    assert w2.hero.hp == 25 - 2  # the dmgval die (preset 2) + spe 0
+    assert daggers2.quan == 2
+    assert_item_locations(w2)
+
+
+# ------------------------------------------------------------
+# m_throw (C: 571-845) -- the flight
+# ------------------------------------------------------------
+
+
+def test_m_throw_passes_a_monster_and_stops_at_a_wall():
+    """C: m_throw's per-tile monster branch (679-686) is ohitmon --
+    deferred (section 5.7): the missile PASSES a monster.  And the
+    flightcheck (552-569) stops it at a wall: the missile lands in
+    front of it."""
+    tiles = [[Tile(typ=TerrainType.ROOM) for _ in range(12)] for _ in range(8)]
+    tiles[4][9] = Tile(typ=TerrainType.STONE)  # the wall east of (8,4)
+    from core.types import Map
+
+    w = make_world(map=Map(tiles), hero=make_hero(pos=(2, 4)))
+    g = _goblin(pos=(6, 4))
+    w.actors[g.id] = g
+    blocker = _goblin(pos=(7, 4))  # between the thrower and the wall
+    w.actors[blocker.id] = blocker
+    dagger = _item(ObjType.DAGGER)
+    w.items[dagger.id] = dagger
+    # range 6: the flight passes (7,4) [the blocker -- skipped],
+    # flies to (8,4); the next square (9,4) is the wall -> the
+    # missile lands at (8,4).  No hero branch, no draws.
+    m_throw(w, g, 6, 4, 1, 0, 6, dagger, rng=SeqRng())
+    assert dagger.pos == (8, 4)
+    assert_item_locations(w)
+
+
+def test_m_throw_stack_splits_one_off():
+    """C: m_throw (611-614): a stack splits, the child flies, the
+    parent keeps the rest (and its letter)."""
+    w = make_world(hero=make_hero(pos=(2, 4)))
+    g = _goblin(pos=(6, 4))
+    w.actors[g.id] = g
+    stack = equip(w, g, _item(ObjType.DAGGER, quan=3))
+    m_throw(w, g, 6, 4, 1, 0, 2, stack, rng=SeqRng())
+    assert stack.quan == 2
+    flyers = _flyers(w, int(ObjType.DAGGER))
+    assert len(flyers) == 1
+    assert flyers[0].pos == (8, 4)  # range 2 east: (7,4), (8,4)
+    assert_item_locations(w)
+
+
+# ------------------------------------------------------------
+# the range2 gate (mhitu.c 446-463 + 793-925; PLAN-THROW 3.11)
+# ------------------------------------------------------------
+
+
+def test_mattacku_range2_gate_no_claw_through_the_room():
+    """PLAN-THROW.md section 6's trap: without the gate, a distant
+    AT_WEAP monster claws the hero through the room.  C's switch
+    (mhitu.c 793-925): the melee forms (CLAW / KICK / BITE / STNG /
+    TUCH / BUTT / TENT) need !range2, AT_WEAP at range2 routes to
+    thrwmu.  The goblin 5 tiles away has ONLY AT_WEAP, so the gate
+    sends it to thrwmu -- an empty pack, no throw, no melee: the
+    empty SeqRng proves nothing was drawn."""
+    w = make_world()
+    g = _goblin(pos=(1, 4))  # the hero is at (6,4): distance 5
+    w.actors[g.id] = g
+    assert mattacku(w, g.id, SeqRng()) == []
+    # adjacent: the melee arm runs (the goblin's only attack is
+    # AT_WEAP, which at melee takes the generic hit test below the
+    # gate) -- a roll of 20 misses, no damage
+    g.pos = (5, 4)
+    ev = mattacku(w, g.id, SeqRng(20))
+    assert any("misses" in t for t in texts(ev))
+    assert not any(isinstance(e, DamageEvent) for e in ev)
+
+
+# ------------------------------------------------------------
+# the meal interruption (C: m_throw 786 -- stop_occupation)
+# ------------------------------------------------------------
+
+
+def test_a_monsters_throw_interrupts_a_running_meal():
+    """C: m_throw's stop_occupation() (786): the missile interrupts
+    the hero's meal -- the occupation stops and the "You stop ..."
+    line rides out with the hit events (section 2.6: m_throw is one
+    of stop_occupation's next callers; the helper keeps the
+    generator's cleanup events)."""
+    w = make_world(hero=make_hero(pos=(6, 4), hp=100))
+    g = _goblin(pos=(10, 4))
+    w.actors[g.id] = g
+    cleaned = []
+
+    def meal():
+        # the prime point (the occupation protocol: the first next()
+        # runs up to the first yield)
+        yield "bite"
+        try:
+            yield "still eating"
+        except Exception:
+            cleaned.append("cleanup")
+            return
+
+    start_occupation(w, meal(), "eating the food ration")
+    # the generator must be PRIMED before stop_occupation can throw
+    # into its suspension point (the occupation protocol, §2.6)
+    from core.occupation import run_occupation
+
+    run_occupation(w, SeqRng())
+    assert w.occupation is not None
+    # the goblin throws; the hero is HIT (preset 5 inside the band).
+    # Draws: monmulti (quan == 1 -> no draw), dmgval rnd(4) (preset
+    # 2), thitu rnd(20) (preset 5 = hit), the hit -> the meal stops
+    # (no rng), the landing's mulch roll rn2(3) preset 0.
+    equip(w, g, _item(ObjType.DAGGER), wield=True)
+    ev = thrwmu(w, g, SeqRng(2, 5, 0))
+    assert w.occupation is None
+    assert cleaned == ["cleanup"]
+    assert any("You stop eating the food ration." in t for t in texts(ev))
+    assert any("hit by a dagger!" in t for t in texts(ev))

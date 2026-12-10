@@ -115,7 +115,7 @@ from __future__ import annotations
 from typing import List, Optional, Tuple
 
 from .events import DamageEvent, Event, MessageEvent, StatusEvent
-from .hacklib import can_see, is_hallucinating, is_stuck
+from .hacklib import can_see, distmin, is_hallucinating, is_stuck
 from .mondata import is_animal, is_undead
 from .monst import (
     AD_ACID,
@@ -142,6 +142,7 @@ from .monst import (
     AT_BITE,
     AT_BOOM,
     AT_BUTT,
+    AT_CLAW,
     AT_ENGL,
     AT_EXPL,
     AT_HUGS,
@@ -150,6 +151,7 @@ from .monst import (
     AT_STNG,
     AT_TENT,
     AT_TUCH,
+    AT_WEAP,
     NATTK,
     Attack,
     DmgType,
@@ -544,6 +546,15 @@ def mattacku(world: World, mon_id: str, rng) -> List[Event]:
         return []
     mdat: PerMonst = mon.mdata
 
+    # C: calc_mattacku_vars (mhitu.c 446-463): range2 = !monnear(mtmp,
+    # mux, muy) -- the monster is NOT adjacent to the (remembered)
+    # hero.  PLAN-THROW.md phase G item 1: the melee attacks are gated
+    # on it (C 803 / 825 / 840 / 845), and AT_WEAP routes to thrwmu at
+    # range (C 883-886).  The remembered position is the live one
+    # (divergence 13).  Without this gate a distant AT_WEAP monster
+    # claws the hero through the room (PLAN-THROW.md section 6's trap).
+    range2 = distmin(mon.pos, hero.pos) != 1
+
     # hit differential (C: mattacku): AC_VALUE(uac) + 10 + monster
     # level, -2 if the monster is trapped.  The effective AC is the
     # computed core.worn.uac (base - worn gear), and AC_VALUE makes the
@@ -572,18 +583,40 @@ def mattacku(world: World, mon_id: str, rng) -> List[Event]:
         if aatyp in (AT_NONE, AT_BOOM):
             continue
         if distance_atk_type(aatyp):
-            # spit / breath / magic / gaze are not ported yet (STUBs)
+            # spit / breath / magic / gaze are not ported yet (STUBs).
+            # C 878-881: AT_SPIT at range2 routes to spitmu (spitmm,
+            # phase H -- named, not silent); AT_BREA is PLAN-BREATH's.
             continue
+        if aatyp in (AT_CLAW, AT_KICK, AT_BITE, AT_STNG, AT_TUCH, AT_BUTT, AT_TENT):
+            if range2:
+                # C 803-804: the melee forms need adjacency
+                continue
         if aatyp == AT_EXPL:
+            if range2:
+                continue  # C 840: an exploder detonates at melee only
             events += explmu(world, mon, hero, mattk, rng)
             break  # an explosion ends the attack sequence
         if aatyp == AT_ENGL:
-            continue  # swallowing is a STUB
+            continue  # C 845 gates it on !range2 too; swallowing is
+            # a STUB either way
         if aatyp == AT_HUGS:
+            if range2:
+                continue  # C 825: (!range2 && ...)
             # automatic only if the previous two attacks both hit (C)
             if not (i >= 2 and prev[i - 1] == M_ATTK_HIT and prev[i - 2] == M_ATTK_HIT):
                 continue
         if aatyp == AT_KICK and mtrapped_in_pit(mon):
+            continue
+        if aatyp == AT_WEAP and range2:
+            # C 883-886: the monster's ranged attack -- thrwmu (the
+            # mthrowu.c port).  At melee (range2 false) C's weapon arm
+            # (894-918, the hitval-adjusted melee) stands in as the
+            # generic melee hit test below until the mon.c wave.
+            from .mthrowu import thrwmu  # local import: the mhitu <->
+
+            # mthrowu edge stays one-way at import time
+
+            events += thrwmu(world, mon, rng)
             continue
 
         j = _rnd(rng, 20 + i)

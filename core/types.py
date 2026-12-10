@@ -1164,6 +1164,17 @@ class Monster:
     # C: mtmp->mstrategy -- the STRAT_WAITFORU / STRAT_CLOSE /
     # STRAT_APPEARMSG bits of the M3_* flags
     mstrategy: int = 0
+    # C: mtmp->weapon_check (monst.h 28-35, the wpn_chk_flags enum):
+    # which weapon the monster wants to wield next.  C's makemon
+    # zeroes the whole struct (makemon.c 1235), so the C default is
+    # NO_WEAPON_WANTED = 0; the port's default is NEED_WEAPON = 1,
+    # the state thrwmu / mon_wield_item actually drive (PLAN-THROW.md
+    # phase G: a fresh monster tries to wield on its first ranged
+    # attack, exactly as C's NEED_WEAPON arm does -- the zeroed C
+    # state would skip the wield and never arm a kit monster).
+    # Read by core.mthrowu.thrwmu / mon_wield_item (weapon.c 559 /
+    # 807); written only there.
+    weapon_check: int = 1
     ueninc: List[int] = field(default_factory=lambda: [0] * MAXULEV)
     # the per-level HP increment (C: u.uhpinc[MAXULEV]); newhp() records
     # uhpinc[old_level] on a level-up and losexp() subtracts
