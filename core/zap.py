@@ -83,7 +83,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from . import hacklib
 from .events import Event, MessageEvent, ZapEvent
+from .monst_defs import AD_MAGM, AD_SPC2
 from .invent import consume_obj_charge, useup
 from .items import cancel_items
 from .rules import (
@@ -109,6 +111,299 @@ from .types import (
 # C: dobuzz's `range = rn1(7, 7)` (3.x: `7 + rnd(7)`) -- 8..14
 BEAM_RANGE_BASE = 7
 BEAM_RANGE_RND = 7
+
+
+# ------------------------------------------------------------
+# The dobuzz type encoding (PLAN-BREATH.md phase A)
+# ------------------------------------------------------------
+
+# C: zap.c 45-57 -- the ZT_* damage types are the AD_* values minus 1,
+# so the encoding carries the damage type in its last digit; 8 and 9 are
+# unassigned in C.
+ZT_MAGIC_MISSILE = 0  # C: AD_MAGM - 1
+ZT_FIRE = 1  # C: AD_FIRE - 1
+ZT_COLD = 2  # C: AD_COLD - 1
+ZT_SLEEP = 3  # C: AD_SLEE - 1
+ZT_DEATH = 4  # C: AD_DISN - 1 (or disintegration -- see below)
+ZT_LIGHTNING = 5  # C: AD_ELEC - 1
+ZT_POISON_GAS = 6  # C: AD_DRST - 1
+ZT_ACID = 7  # C: AD_ACID - 1
+
+
+# C: zap.c 55-57 -- the flavour family the type is encoded in.
+def ZT_WAND(x: int) -> int:
+    """C: #define ZT_WAND(x) (x) -- the hero's wand zaps are 0..9."""
+    return x
+
+
+def ZT_SPELL(x: int) -> int:
+    """C: #define ZT_SPELL(x) (10 + (x)) -- spell equivalents 10..19."""
+    return 10 + x
+
+
+def ZT_BREATH(x: int) -> int:
+    """C: #define ZT_BREATH(x) (20 + (x)) -- breath equivalents 20..29."""
+    return 20 + x
+
+
+# The eight AD_* breath types are a CONTIGUOUS run in C (monattk.h
+# 43-52: AD_MAGM 1 .. AD_SPC2 10, "for extension of buzz()"); the port
+# mirrors them as `core.monst_defs.DmgType` members with the same
+# numbers, imported above.
+
+
+# C: hack.h 1491-1507 -- the macros for dobuzz()'s type argument.
+# Positive = the hero zapping/casting/breathing; negative = a monster.
+def bz_valid_adtyp(adtyp: int) -> bool:
+    """C: BZ_VALID_ADTYP -- AD_MAGM <= adtyp <= AD_SPC2."""
+    return AD_MAGM <= adtyp <= AD_SPC2
+
+
+def bz_ofs_ad(adtyp: int) -> int:
+    """C: BZ_OFS_AD -- `abs(adtyp - AD_MAGM) % 10`, the index into the
+    breath-name table (an out-of-range adtyp folds back through abs and
+    the modulo exactly as C's macro does)."""
+    return abs(adtyp - AD_MAGM) % 10
+
+
+def bz_u_wand(bztyp: int) -> int:
+    """C: BZ_U_WAND -- the hero zapping a wand: 0..9."""
+    return 0 + bztyp
+
+
+def bz_u_spell(bztyp: int) -> int:
+    """C: BZ_U_SPELL -- the hero casting a spell: 10..19."""
+    return 10 + bztyp
+
+
+def bz_u_breath(bztyp: int) -> int:
+    """C: BZ_U_BREATH -- the hero breathing as a monster: 20..29."""
+    return 20 + bztyp
+
+
+def bz_m_spell(bztyp: int) -> int:
+    """C: BZ_M_SPELL -- a monster casting a spell: -19..-10."""
+    return -10 - bztyp
+
+
+def bz_m_breath(bztyp: int) -> int:
+    """C: BZ_M_BREATH -- a monster breathing: -29..-20."""
+    return -20 - bztyp
+
+
+def bz_m_wand(bztyp: int) -> int:
+    """C: BZ_M_WAND -- a monster zapping a wand: -39..-30 (not -9..0:
+    -0 is ambiguous)."""
+    return -30 - bztyp
+
+
+def zaptype(type_: int) -> int:
+    """C: zaptype (zap.c 88-96) -- fold the monster sign back out.
+    A monster wand zap (-39..-30) is shifted +30 FIRST so abs() yields
+    the hero-wand range 0..9; everything else is just abs()."""
+    if -39 <= type_ <= -30:
+        type_ += 30
+    return abs(type_)
+
+
+def is_hero_spell(type_: int) -> bool:
+    """C: zap.c 59 -- `type >= 10 && type < 20` (the spell-damage-bonus
+    gate; phase B's zhitu reads it)."""
+    return 10 <= type_ < 20
+
+
+# C: zap.c 71-85 -- the flash strings, indexed by zaptype().  The
+# empty strings are C's own (offsets 8/9 and the spell-block tails are
+# unassigned; "there is no spell, used for retribution").
+FLASH_TYPES: Tuple[str, ...] = (
+    # Wands must be 0-9
+    "magic missile",
+    "bolt of fire",
+    "bolt of cold",
+    "sleep ray",
+    "death ray",
+    "bolt of lightning",
+    "",
+    "",
+    "",
+    "",
+    # Spell equivalents must be 10-19
+    "magic missile",
+    "fireball",
+    "cone of cold",
+    "sleep ray",
+    "finger of death",
+    "bolt of lightning",
+    "",
+    "",
+    "",
+    "",
+    # Dragon breath equivalents 20-29
+    "blast of missiles",
+    "blast of fire",
+    "blast of frost",
+    "blast of sleep gas",
+    "blast of disintegration",
+    "blast of lightning",
+    "blast of poison gas",
+    "blast of acid",
+    "",
+    "",
+)
+
+# C: mthrowu.c 24-28 -- the breath names, indexed by BZ_OFS_AD(adtyp).
+# "Keep consistent with breath weapons in zap.c, and AD_* in
+# monattk.h" (C's comment on the table).
+BREATH_NAMES: Tuple[str, ...] = (
+    "fragments",
+    "fire",
+    "frost",
+    "sleep gas",
+    "a disintegration blast",
+    "lightning",
+    "poison gas",
+    "acid",
+    "strange breath #8",
+    "strange breath #9",
+)
+
+# C: mthrowu.c 31-48 -- the 96 hallucinatory ray types, used by BOTH
+# flash_str() (zap.c) and breathwep_name() (mthrowu.c).
+HALLU_BLASTS: Tuple[str, ...] = (
+    "asteroids",
+    "beads",
+    "bubbles",
+    "butterflies",
+    "champagne",
+    "chaos",
+    "coins",
+    "cotton candy",
+    "crumbs",
+    "dark matter",
+    "darkness",
+    "data",
+    "dust specks",
+    "emoticons",
+    "emotions",
+    "entropy",
+    "flowers",
+    "foam",
+    "fog",
+    "gamma rays",
+    "gelatin",
+    "gemstones",
+    "ghosts",
+    "glass shards",
+    "glitter",
+    "good vibes",
+    "gravel",
+    "gravity",
+    "gravy",
+    "grawlixes",
+    "holy light",
+    "hornets",
+    "hot air",
+    "hyphens",
+    "hypnosis",
+    "infrared",
+    "insects",
+    "jargon",
+    "laser beams",
+    "leaves",
+    "lightening",
+    "logic gates",
+    "magma",
+    "marbles",
+    "mathematics",
+    "megabytes",
+    "metal shavings",
+    "metapatterns",
+    "meteors",
+    "mist",
+    "mud",
+    "music",
+    "nanites",
+    "needles",
+    "noise",
+    "nostalgia",
+    "oil",
+    "paint",
+    "photons",
+    "pixels",
+    "plasma",
+    "polarity",
+    "powder",
+    "powerups",
+    "prismatic light",
+    "pure logic",
+    "purple",
+    "radio waves",
+    "rainbows",
+    "rock music",
+    "rocket fuel",
+    "rope",
+    "sadness",
+    "salt",
+    "sand",
+    "scrolls",
+    "sludge",
+    "smileys",
+    "snowflakes",
+    "sparkles",
+    "specularity",
+    "spores",
+    "stars",
+    "steam",
+    "tetrahedrons",
+    "text",
+    "the past",
+    "tornadoes",
+    "toxic waste",
+    "ultraviolet light",
+    "viruses",
+    "water",
+    "waveforms",
+    "wind",
+    "X-rays",
+    "zorkmids",
+)
+
+
+def rnd_hallublast(rng) -> str:
+    """C: rnd_hallublast (mthrowu.c 51-55) -- ROLL_FROM(hallublasts):
+    ONE `rn2(96)` draw (hack.h 1510), not a choice() -- the draw pattern
+    is pinned by SeqRng (PLAN-BREATH.md §6)."""
+    return HALLU_BLASTS[rng.randint(0, len(HALLU_BLASTS) - 1)]
+
+
+def flash_str(typ: int, hero: Monster, rng: Any = None, nohallu: bool = False) -> str:
+    """C: flash_str (zap.c 6442-6459) -- the flash name for a beam of
+    type `typ`: FLASH_TYPES[zaptype(typ)], or "blast of <hallucination>"
+    while the HERO hallucinates (the hero's perception renames a
+    monster's message too; `nohallu` suppresses it for death reasons).
+    C builds "blast of %s" from the random name in BOTH cases -- a
+    hallucinating hero watching a fire bolt reads "blast of zorkmids",
+    NOT "bolt of fire" (the C text, not the plan §1.3 gloss).
+    `rng` is the level rng C draws from implicitly; it is only touched
+    on the hallucination path, so a non-hallucinating flash is
+    draw-free (an empty SeqRng is still the tripwire)."""
+    typ = zaptype(typ)
+    if hacklib.is_hallucinating(hero) and not nohallu:
+        assert rng is not None, "the hallucination path needs the rng"
+        return f"blast of {rnd_hallublast(rng)}"
+    return FLASH_TYPES[typ]
+
+
+def breath_name(typ: int, hero: Monster, rng: Any = None) -> str:
+    """C: breathwep_name (mthrowu.c 1082-1089) -- the breath weapon's
+    name: a hallucinating hero sees a random hallublast, otherwise
+    BREATH_NAMES[BZ_OFS_AD(adtyp)].  `typ` is AD_MAGM, AD_FIRE, ...;
+    `rng` is touched only on the hallucination path (C's implicit
+    game rng)."""
+    if hacklib.is_hallucinating(hero):
+        assert rng is not None, "the hallucination path needs the rng"
+        return rnd_hallublast(rng)
+    return BREATH_NAMES[bz_ofs_ad(typ)]
 
 
 @dataclass(frozen=True)
@@ -186,6 +481,32 @@ def _zap_lightning(
     """C: zhitm ZT_LIGHTNING (WAN_LIGHTNING + the lightning spell)."""
     return _zap_damage(
         world, target, spec, rng, DamageType.LIGHTNING, caster.id
+    )  # the caster id (decision 4)
+
+
+def _zap_poison_gas(
+    world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
+) -> List[Event]:
+    """C: zhitm ZT_POISON_GAS (zap.c 4380-4386 -- breath only, no C
+    wand or spell): resists_poison / defended break BEFORE d(nd,6),
+    then plain d(nd, 6) damage.  C's 1x1 gas cloud (dobuzz's
+    deferred gas arm) is a named divergence -- PLAN-BREATH.md §5.5."""
+    return _zap_damage(
+        world, target, spec, rng, DamageType.POISON, caster.id
+    )  # the caster id (decision 4)
+
+
+def _zap_acid(
+    world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
+) -> List[Event]:
+    """C: zhitm ZT_ACID (zap.c 4387-4397 -- breath only): resists_acid
+    / defended break BEFORE d(nd,6), then d(nd, 6) plus the two 1-in-6
+    corrosion rolls (`!rn2(6)` -> acid_damage / erode_armor).  The port
+    keeps the dice but NOT the two corrosion rolls: they need a
+    monster's worn gear, which no subset monster carries (the same
+    deferral as the existing zap effects -- §5.4)."""
+    return _zap_damage(
+        world, target, spec, rng, DamageType.ACID, caster.id
     )  # the caster id (decision 4)
 
 
@@ -294,6 +615,11 @@ ZAP_EFFECTS: Dict[ZapEffect, EffectFn] = {
     ZapEffect.STRIKING: _zap_striking,
     ZapEffect.SLEEP: _zap_sleep,
     ZapEffect.DEATH: _zap_death,
+    ZapEffect.POISON_GAS: _zap_poison_gas,
+    ZapEffect.ACID: _zap_acid,
+    # ZapEffect.DISINTEGRATE has no entry yet: the black dragon's blast
+    # is picked out of the beam type by dobuzz (phase B) and lands with
+    # its own arm-protection machinery.
     ZapEffect.POLYMORPH: _zap_polymorph,
     ZapEffect.CANCELLATION: _zap_cancellation,
     ZapEffect.TELEPORT: _zap_teleport,

@@ -13,10 +13,72 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Dec 10, the phase-0 breath round):
+**Current tree state (Dec 10, the phase-A breath round):
+Wave 29 / PLAN-BREATH phase A (the encoding and the names) landed.**
+The round started from a clean tree with HANDOFF already updated —
+the previous round (phase 0) had committed everything as `69c70b2`;
+nothing to recover.  What landed:
+
+1. **`core/types.py`**: `ZapEffect` gains `ACID`, `POISON_GAS` and
+   `DISINTEGRATE` (PLAN-BREATH decision 3 — C overloads `ZT_DEATH`
+   with the black dragon's blast and an effect function has no beam
+   type to inspect, so the split is its own key).
+2. **`core/zap.py`**: the dobuzz type encoding, ported literally
+   (decision 2): `ZT_MAGIC_MISSILE`..`ZT_ACID` (C: zap.c 45-52, the
+   AD_* values minus 1), `ZT_WAND` / `ZT_SPELL` / `ZT_BREATH` (55-57),
+   the six `bz_u_*` / `bz_m_*` encoders + `bz_ofs_ad` +
+   `bz_valid_adtyp` (hack.h 1491-1507; `AD_MAGM`/`AD_SPC2` imported
+   from `monst_defs`), `zaptype` (zap.c 88-96 — the -39..-30
+   monster-wand shift BEFORE `abs()`, so -30 maps to 0, not 30),
+   `is_hero_spell` (59).  The three tables: `FLASH_TYPES` (30 entries,
+   zap.c 71-85 verbatim, C's empty strings included), `BREATH_NAMES`
+   (10, mthrowu.c 24-28), `HALLU_BLASTS` (96, mthrowu.c 31-48); plus
+   `rnd_hallublast` (C's `ROLL_FROM` = ONE `rn2(96)` via
+   `randint(0, 95)`, not `choice` — the §6 draw-pattern rule),
+   `flash_str` (zap.c 6442-6459) and `breath_name` (mthrowu.c
+   1082-1089).  The hallucination gate is the HERO's state
+   (`hacklib.is_hallucinating` — a hallucinating monster must not
+   rename the beam); the `rng` parameter is touched ONLY on the
+   hallucination path, so a sober flash is draw-free (the empty-SeqRng
+   tripwire holds).  C fact pinned: `flash_str`'s hallucination arm
+   ALWAYS returns "blast of <silly thing>" — a hallucinating hero
+   watching a fire bolt reads "blast of zorkmids", NOT "bolt of fire"
+   (the plan's §1.3 gloss implied the table lookup; the C text wins —
+   the same "re-derive every claim" discipline as last round).
+3. **`core/zap.py`**: `ZAP_EFFECTS` gains the two breath-only damage
+   arms — `_zap_poison_gas` (C: zap.c 4380-4386) and `_zap_acid`
+   (4387-4397 — the port keeps the d(nd,6) but NOT the two 1-in-6
+   corrosion rolls: they need a monster's worn gear, which no subset
+   monster carries, §5.4's deferral).  `DISINTEGRATE` deliberately has
+   NO registry entry: phase B's `dobuzz` picks DEATH / DISINTEGRATE
+   from the beam type.
+4. **Tests**: 8 new in `tests/test_breatha.py` — the 30-entry table
+   against a literal, `flash_str` for all three families + the two
+   monster sign folds, the eight breath names (`AD_MAGM` →
+   "fragments", `AD_DISN` → "a disintegration blast"), the
+   hallucination pins (`SeqRng(47)` → "blast of metapatterns", the
+   `nohallu` suppression), the `zaptype` round trip of every family
+   (the plan's exit test, `bz_m_breath(5)` → -25 → 25), the `BZ_*`
+   family decades, and the registry keys.  Suite 1901 → **1909
+   green**, mypy clean over **135 files**, flake8 / black clean (the
+   one E203 in the new test file is black's own slice formatting — the
+   known noise class, noted in the file); the `zaptype` wand shift
+   mutation-checked (neutering it turned exactly its two tests red,
+   restored, re-verified green).
+
+**The next writable act is PLAN-BREATH phase B** (`dobuzz` part 1: the
+walk and the monster victim — `zap_hit` (4718-4734), the `rn1(7,7)`
+range, the first-monster `zap_hit` with `range -= 2` carry-through,
+`zap()` becomes the wrapper, `use_wand` splits on `oc_dir`,
+`ZAP_EFFECTS` becomes a producer + `process_events`, and the five
+`test_zap.py` sequences migrate with a comment per draw position —
+~1.5 sessions, the named cost is those five sequences), **or
+PLAN-PICKUP**.
+
+**Previous round (the phase-0 breath round):
 Wave 28 / PLAN-BREATH phase 0 (the substrate) landed.**
-The round started from a clean tree (only the five known `.bak`
-strays; the previous round made NO changes — its audit survived as a
+That round started from a clean tree (only the five known `.bak`
+strays; the round before made NO changes — its audit survived as a
 prepared handoff and every claim in it was re-derived against the C
 before writing code; all held, except the `PM_GIANT` anchor note —
 `PM_BABY_GRAY_DRAGON` did NOT exist and was added to
@@ -73,14 +135,11 @@ before writing code; all held, except the `PM_GIANT` anchor note —
    turned exactly the fire-elemental test red, restored, re-verified
    green).
 
-**The next writable act is PLAN-BREATH phase A** (the encoding and
-the names: `ZT_*` / `BZ_*` / `bz_ofs_ad` / `zaptype`, the three name
-tables `FLASH_TYPES` / `HALLU_BLASTS` / `BREATH_NAMES`,
-`rnd_hallublast` / `flash_str` / `breath_name`, `ZapEffect` +=
-ACID / POISON_GAS / DISINTEGRATE — ~0.5 session, no engine change),
-**or PLAN-PICKUP** (unblocked by phase E: `pickup(ONE|ALL)` + `g`/`,`,
-`lift_object` / `carry_count` / `encumber_msg`, the containers — which
-also need the `cknown` writers — `look_here` + `:`, autopickup).
+**The next writable act after phase 0 was PLAN-BREATH phase A** —
+**DONE (Wave 29, above)** — **or PLAN-PICKUP** (unblocked by phase E:
+`pickup(ONE|ALL)` + `g`/`,`, `lift_object` / `carry_count` /
+`encumber_msg`, the containers — which also need the `cknown` writers —
+`look_here` + `:`, autopickup).
 
 **Previous round (the phase E gold round):
 Wave 27 / PLAN-INVENT phase E (the gold reads) landed.**
@@ -503,17 +562,26 @@ phase G, phase H tether, phase H slip and phase D rounds' debug
 scripts, renamed out of pytest discovery) sit untracked; they are
 safe to delete, but the tooling here has no delete.
 
-## 3. Files to read first (for the next wave: PLAN-BREATH phase A or PLAN-PICKUP)
+## 3. Files to read first (for the next wave: PLAN-BREATH phase B or PLAN-PICKUP)
 1. `PLAN-BREATH.md` / `PLAN-PICKUP.md` — the two candidates.
-   **PLAN-BREATH phase 0 is DONE (Wave 28)** — its "needs" list is
-   audited into `core/zap.py`'s docstring (verified, do-not-redo);
-   phase A is the encoding + the three name tables (zap.c spans are
-   in the plan §1.2 / §4); phase B is `dobuzz` itself.  PLAN-PICKUP's
-   pieces are unblocked: `pickup(ONE|ALL)` + `g`/`,`,
-   `lift_object` / `carry_count` (reads `invent.gold_wt`, Wave 27) /
-   `encumber_msg` (reads `invent.near_capacity`), the containers (they
-   also need the `cknown` WRITERS — `Item.cknown` exists with no
-   writer, Wave 27), `look_here` + `:`, autopickup.
+   **PLAN-BREATH phases 0 and A are DONE (Waves 28, 29)** — the
+   substrate's "needs" list is audited into `core/zap.py`'s docstring
+   (verified, do-not-redo) and the encoding + the three name tables
+   (`ZT_*` / `BZ_*` / `zaptype` / `FLASH_TYPES` / `HALLU_BLASTS` /
+   `BREATH_NAMES` / `rnd_hallublast` / `flash_str` / `breath_name`,
+   plus `ZapEffect.ACID` / `POISON_GAS` / `DISINTEGRATE`) are in and
+   tested.  **Phase B is `dobuzz` part 1** (the walk + the monster
+   victim: `zap_hit` 4718-4734, the `rn1(7,7)` range, the
+   first-monster `zap_hit` + `range -= 2` carry-through, `zap()`
+   becomes the wrapper, `use_wand` splits on `oc_dir`, `ZAP_EFFECTS`
+   becomes a producer + `process_events`, the five `test_zap.py`
+   sequences migrate with a comment per draw position — the spans are
+   in the plan §1.2 / §4).  PLAN-PICKUP's pieces are unblocked:
+   `pickup(ONE|ALL)` + `g`/`,`, `lift_object` / `carry_count` (reads
+   `invent.gold_wt`, Wave 27) / `encumber_msg` (reads
+   `invent.near_capacity`), the containers (they also need the
+   `cknown` WRITERS — `Item.cknown` exists with no writer, Wave 27),
+   `look_here` + `:`, autopickup.
 2. `core/invent.py`'s gold group (Wave 27 — `findgold` /
    `contained_gold` / `hidden_gold` / `gold_wt`; the module docstring's
    phase-E bullet names the corrected STUB rows) and the weight /
@@ -816,15 +884,21 @@ safe to delete, but the tooling here has no delete.
    mutation-checked).  Phase H's only remainder is **gold** (item 2 —
    unblocked since Wave 27; `throw_gold` reads `mkobj.mkgold` /
    `invent.money_cnt` / `gold_wt`).
-3. **Next: PLAN-BREATH phase A or PLAN-PICKUP** (both unblocked;
-   see §3).  ~~PLAN-BREATH phase 0 (the substrate)~~ — **DONE** (this
-   round, Wave 28: the `mspec_used` / `seen_resistance` fields + the
-   step decrement, the eight `mondata.resists_*` queries +
-   `monstseesu` / `monstunseesu`, `rules.resists` reading
-   `PerMonst.mresists`, `doors.destroy_door`, `traps.t_at` /
-   `delfloortrap` / `burn_web`, the needs list audited into `zap.py`,
-   7 new tests in `test_breath0.py`, one mutation check, 1901
-   green).
+3. **Next: PLAN-BREATH phase B or PLAN-PICKUP** (both unblocked;
+   see §3).  ~~PLAN-BREATH phase A (the encoding and the names)~~ —
+   **DONE** (this round, Wave 29: the `ZT_*` / `BZ_*` / `bz_ofs_ad` /
+   `zaptype` encoding, the three tables `FLASH_TYPES` /
+   `HALLU_BLASTS` / `BREATH_NAMES`, `rnd_hallublast` / `flash_str` /
+   `breath_name`, `ZapEffect` += ACID / POISON_GAS / DISINTEGRATE with
+   the first two in `ZAP_EFFECTS`, 8 new tests in `test_breatha.py`,
+   one mutation check, 1909 green).  ~~PLAN-BREATH phase 0 (the
+   substrate)~~ — **DONE** (Wave 28: the `mspec_used` /
+   `seen_resistance` fields + the step decrement, the eight
+   `mondata.resists_*` queries + `monstseesu` / `monstunseesu`,
+   `rules.resists` reading `PerMonst.mresists`, `doors.destroy_door`,
+   `traps.t_at` / `delfloortrap` / `burn_web`, the needs list audited
+   into `zap.py`, 7 new tests in `test_breath0.py`, one mutation
+   check, 1901 green).
    ~~PLAN-INVENT phase E (the gold reads)~~ — **DONE** (this round,
    Wave 27: `findgold` / `contained_gold` / `hidden_gold` +
    `Item.cknown`, the `doprgold` stashed-away tail, `gold_wt`, the

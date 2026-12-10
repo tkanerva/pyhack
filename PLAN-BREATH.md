@@ -1,14 +1,18 @@
 # Plan: Wave 8 — breath weapons (`mthrowu.c` + the `zap.c` beam engine)
 
-**Status: phase 0 LANDED (Wave 28).** The substrate is in: `Monster.mspec_used`
-/ `seen_resistance` + the `step` decrement, the eight `mondata.resists_*`
-queries and the seen-resistance writers, `rules.resists` reading
-`PerMonst.mresists` (the four booleans are the `mdata is None`
+**Status: phases 0 and A LANDED (Waves 28, 29).** The substrate is in:
+`Monster.mspec_used` / `seen_resistance` + the `step` decrement, the eight
+`mondata.resists_*` queries and the seen-resistance writers, `rules.resists`
+reading `PerMonst.mresists` (the four booleans are the `mdata is None`
 fallback), `doors.destroy_door`, `traps.t_at` / `delfloortrap` /
 `burn_web`, and the phase-0 "needs" list audited into `zap.py`'s
-docstring (1901 green, mypy clean over 134 files).  Phases A–F are
-still proposed, nothing implemented.  No monster can breathe at the
-hero. `INDEX.md` rows: `src/mthrowu.c` 1,561 lines / 15k tokens / 28
+docstring.  Phase A adds the encoding and the names: `ZT_*` /
+`BZ_*` / `bz_ofs_ad` / `zaptype`, the three tables `FLASH_TYPES` /
+`HALLU_BLASTS` / `BREATH_NAMES`, `rnd_hallublast` / `flash_str` /
+`breath_name`, `ZapEffect` += ACID / POISON_GAS / DISINTEGRATE with the
+first two in `ZAP_EFFECTS` (1909 green, mypy clean over 135 files).
+Phases B–F are still proposed, nothing implemented.  No monster can
+breathe at the hero. `INDEX.md` rows: `src/mthrowu.c` 1,561 lines / 15k tokens / 28
 functions / pyhack state `none` (0%); `src/zap.c` 6,461 lines / 62.5k
 tokens / 85 functions / `partial-subset`, 20% by name / 1% exact.
 Baseline measured this session: **521 tests green, mypy clean** (76
@@ -497,7 +501,7 @@ new tests exist: a fire elemental resists fire *because it is one*, a
 goblin resists nothing, `mspec_used` counts down for a monster that does
 not act, and an interrupted meal prints "You stop eating."
 
-### Phase A — the encoding and the names (~0.5 session)
+### Phase A — the encoding and the names (~0.5 session) — **DONE (Wave 29)**
 
 1. `zap.py`: `ZT_MAGIC_MISSILE … ZT_ACID` (zap.c 45-52), `ZT_WAND` /
    `ZT_SPELL` / `ZT_BREATH`, `BZ_U_*` / `BZ_M_*`, `bz_ofs_ad`,

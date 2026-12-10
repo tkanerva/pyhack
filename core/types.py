@@ -211,6 +211,14 @@ class ZapEffect(Enum):
     STRIKING = auto()  # C: bhitm WAN_STRIKING -> SPE_FORCE_BOLT (zap_punch, d(2,12))
     SLEEP = auto()  # C: ZT_SLEEP (WAN_SLEEP + SPE_SLEEP)
     DEATH = auto()  # C: ZT_DEATH (WAN_DEATH + SPE_FINGER_OF_DEATH)
+    # C overloads ZT_DEATH with the black dragon's disintegration blast
+    # (`abs(type) != ZT_BREATH(ZT_DEATH)` inside zhitm/zhitu); the effect
+    # functions carry no beam type, so the split is its own key
+    # (PLAN-BREATH.md decision 3).  dobuzz picks DEATH / DISINTEGRATE
+    # from the beam type (phase B); no wand or spell reaches this key.
+    DISINTEGRATE = auto()  # C: ZT_DEATH on a BREATH type (AD_DISN)
+    POISON_GAS = auto()  # C: ZT_POISON_GAS (breath only; C leaves no gas cloud)
+    ACID = auto()  # C: ZT_ACID (breath only; no C wand or spell)
     POLYMORPH = auto()  # C: bhitm WAN_POLYMORPH + SPE_POLYMORPH
     CANCELLATION = auto()  # C: bhitm WAN_CANCELLATION + SPE_CANCELLATION
     TELEPORT = auto()  # C: bhitm WAN_TELEPORTATION + SPE_TELEPORT_AWAY

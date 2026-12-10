@@ -5,6 +5,63 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 29: the dobuzz encoding and the names -- PLAN-BREATH.md phase A
+
+**Why:** phase A of PLAN-BREATH is the no-engine-change slice the beam
+engine (`dobuzz`, phase B) stands on: C's integer type encoding and the
+three string tables indexed by it.  The encoding is ported literally
+(plan decision 2) -- three tables ARE the API, `fltyp % 10` is how the
+damage type is recovered -- and the name tables live in `core/zap.py`
+(decision 4: C shares `rnd_hallublast` between zap.c's `flash_str` and
+mthrowu.c's `breathwep_name`; one file, one home).  No demo behaviour
+moves: nothing reads any of it yet.
+
+1. **`core/types.py`**: `ZapEffect` gains `ACID`, `POISON_GAS` and
+   `DISINTEGRATE` (decision 3 -- C overloads `ZT_DEATH` with the black
+   dragon's blast, `abs(type) != ZT_BREATH(ZT_DEATH)`, and an effect
+   function has no beam type to inspect, so the split is its own key).
+2. **`core/zap.py`**: the encoding -- `ZT_MAGIC_MISSILE`..`ZT_ACID`
+   (C: zap.c 45-52, the AD_* values minus 1), `ZT_WAND` / `ZT_SPELL` /
+   `ZT_BREATH` (55-57), the `bz_u_*` / `bz_m_*` encoders +
+   `bz_ofs_ad` + `bz_valid_adtyp` (hack.h 1491-1507), `zaptype`
+   (zap.c 88-96 -- the -39..-30 monster-wand shift BEFORE `abs()`, so
+   -30 maps to 0, not 30), `is_hero_spell` (59).  The tables --
+   `FLASH_TYPES` (30 entries, zap.c 71-85 verbatim, C's empty strings
+   included), `BREATH_NAMES` (10, mthrowu.c 24-28), `HALLU_BLASTS` (96,
+   mthrowu.c 31-48) -- plus `rnd_hallublast` (C's `ROLL_FROM` = ONE
+   `rn2(96)` draw via `randint(0, 95)`, not `choice`), `flash_str`
+   (zap.c 6442-6459) and `breath_name` (mthrowu.c 1082-1089).  The
+   hallucination gate is the HERO's state (`hacklib.is_hallucinating`,
+   the trap's rule: a hallucinating monster must not rename the beam);
+   the `rng` parameter is touched only on the hallucination path, so a
+   sober flash is draw-free.  C fact pinned: `flash_str`'s
+   hallucination arm ALWAYS returns "blast of <silly thing>" -- a
+   hallucinating hero watching a fire bolt reads "blast of zorkmids",
+   not "bolt of fire" (the plan's §1.3 gloss said the table lookup;
+   the C text wins).
+3. **`core/zap.py`**: `ZAP_EFFECTS` gains the two breath-only damage
+   arms -- `_zap_poison_gas` (C: zap.c 4380-4386, resists_poison
+   before d(nd,6)) and `_zap_acid` (4387-4397 -- the port keeps the
+   dice but NOT the two 1-in-6 corrosion rolls: they need a monster's
+   worn gear, which no subset monster carries, §5.4's deferral).
+   `DISINTEGRATE` deliberately has NO registry entry: phase B's
+   `dobuzz` picks DEATH / DISINTEGRATE from the beam type.
+4. **Tests**: 8 new in `tests/test_breatha.py` -- the 30-entry table
+   against a literal, `flash_str` for all three families + the two
+   monster sign folds, the eight breath names (`AD_MAGM` ->
+   "fragments", `AD_DISN` -> "a disintegration blast"), the
+   hallucination pins (`SeqRng(47)` -> "blast of metapatterns", the
+   `nohallu` suppression), the `zaptype` round trip of every family
+   (the plan's exit test, `bz_m_breath(5)` -> -25 -> 25), the
+   `BZ_*` family decades, and the registry keys.  Suite 1901 ->
+   **1909 green**, mypy clean over **135 files**, flake8 / black clean
+   (the one E203 in the new test file is black's own slice formatting
+   -- the known noise class, noted in the file); the `zaptype` wand
+   shift mutation-checked (neutering it turned exactly its two tests
+   red, restored, re-verified green).
+
+---
+
 ## Wave 28: the breath substrate -- PLAN-BREATH.md phase 0
 
 **Why:** PLAN-BREATH's phase 0 is the no-behaviour-change substrate the
