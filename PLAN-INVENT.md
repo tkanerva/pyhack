@@ -6,7 +6,10 @@ stacking group); phase F's display half landed (the `i` / class / `*`
 `core/objnam.py` module, Wave 24, and the message re-routing, Wave
 25); phase D landed (Wave 26 -- the weight / encumbrance group,
 `ENC_STAT`, the status-line burden word, hunger's encumbered burn);
-phases E, G-H proposed.**
+phase E's gold reads landed (Wave 27 -- `findgold` /
+`contained_gold` / `hidden_gold` + `Item.cknown`, the `doprgold`
+stashed-away tail, `gold_wt`; the two STUBs stay named skips, the
+plan rows corrected); phases G-H proposed.**
 Written against the tree that has 521 tests green and mypy clean, with
 Wave 3 (mklev / mkroom / mkmap + doors) landed and PLAN-MAKEMON /
 PLAN-MKOBJ / PLAN-SPECIAL-ROOMS / PLAN-SPLEV proposed.  This is the
@@ -407,21 +410,45 @@ in PLAN-PICKUP phase B can now fail — the burden prefix
 (pickup.c 1959-1973) and the refusal are phase B's, gated on this
 `near_capacity` / `calc_capacity` pair.
 
-### Phase E — gold (~1 session)
+### Phase E — gold (~1 session) — **the gold reads LANDED**
 
-1. `money_cnt` / `findgold` / `hidden_gold` (`invent.c`'s `g_at` plus
-   the container walk), `doprgold` ("Your wallet contains N zorkmids.").
-   *Note:* PLAN-MKOBJ phase D plans the same read under the name
-   `hero_gold(world)` — it is the same function; whichever phase lands
-   first owns it and the other drops its copy. The C name wins.
-2. `mkgold` merging into a carried pile (the `GOLD_WT` arithmetic in
-   `carry_count`, pickup.c 60-62 — shared constant).
-3. Wire `uhitm.steal_it`'s leprechaun-gold STUB and the
-   gold-detection scroll STUB (both are one-liners once `money_cnt`
-   exists).
+Landed (Wave 27): `findgold` (steal.c 44-52 — the GOLD_PIECE-only chain
+walk, NOT the COIN class), `contained_gold` (shk.c 3067-3083) /
+`hidden_gold` (vault.c 1260-1272) with a new `Item.cknown` field (no
+writer yet — the container / shop phases write it), the `doprgold`
+stashed-away tail (invent.c 4574-4579 — `hmoney` is a parameter, the
+console's `$` site passes `hidden_gold(world, mon)`), and `gold_wt`
+(the shared `GOLD_WT` arithmetic, pickup.c 60 — now read by
+`inv_weight`; `carry_count` takes it with PLAN-PICKUP). `money_cnt` /
+`doprgold` had landed with phase F.
 
-**Exit:** the hero can carry gold, drop it (PLAN-DROP), pick it up
-(PLAN-PICKUP) and be robbed; the pile merges on every re-`mkgold`.
+1. ~~`money_cnt` / `findgold` / `hidden_gold` / `doprgold`~~ — DONE.
+   *Note:* PLAN-MKOBJ phase D's `hero_gold(world)` is the same read;
+   the C name won (`mkobj.hero_gold` re-exports).
+2. ~~`mkgold` merging~~ — **the plan row was stale**: C's `mkgold`
+   (mkobj.c 2016-2035) merges ONLY into `g_at` — the SQUARE, floor-only
+   — and `mkobj.mkgold` already matches that exactly (test_mkobj pins
+   it).  A CARRIED pile merges through `addinv`'s merge walk (already
+   landed).  Nothing to do.
+3. The two STUBs, corrected against the C: `uhitm.steal_it` is the
+   HERO-steals-from-the-monster path (uhitm.c 2173-2278, called from
+   `mhitm_ad_sedu`) — NOT "a leprechaun steals your gold" (that is
+   `stealgold`, steal.c 57-116, which has no port call site and no
+   `mhitu` AD_SGLD entry — the docstring / stub note now say so);
+   it needs `hold_another_object` / `extract_from_minvent` /
+   `possibly_unwield` / `mselftouch`, none ported, so it STAYS a stub.
+   The gold-detection scroll is NOT a one-liner either: `gold_detect`
+   (detect.c 335+) is built on the map-object display machinery
+   (`clear_stale_map` / `map_object` / `strange_feeling`) that
+   `core.display` does not have — it stays a named skip in
+   `core/scrolls.py`'s stub note.
+
+**Exit (restated):** the hero can carry gold, drop it (PLAN-DROP) and
+pick it up (PLAN-PICKUP); the pile merges on every re-`mkgold` (already
+true).  "Be robbed" (the leprechaun) is OUT of this phase — it belongs
+to a monster-attack wave that lands `stealgold` + `somegold` + the
+`mhitm` AD_SGLD route together (a leprechaun's hit deals ZERO damage in
+C and steals gold instead; `mhitu._AD_TO_DAMAGE` has no AD_SGLD entry).
 
 ### Phase F — the display half (~2 sessions) — **the non-menu half LANDED**
 

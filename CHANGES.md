@@ -5,6 +5,61 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 27: the gold reads -- PLAN-INVENT.md phase E
+
+**Why:** `$` could only report the loose coins in the pack; C's wallet
+line also counts gold STASHED in carried containers (`hidden_gold(FALSE)
+-- vault.c 1260-1272), and the plan's phase E named the gold read group
+plus two STUBs.  This wave lands the reads and corrects both plan rows
+against the C; the leprechaun-robbery machinery and the gold-detection
+scroll stay out, each with a corrected named-skip note.
+
+1. **`core/invent.py`**: `findgold` (steal.c 44-52 -- the chain walk
+   for the first `otyp == GOLD_PIECE`, NOT the COIN class: "leprechauns
+   don't care for lesser coins"), `contained_gold` (shk.c
+   3067-3083 -- coins count by class, a NESTED container only through
+   its own `cknown` or `even_if_unknown`) / `hidden_gold` (vault.c
+   1260-1272) with a new `Item.cknown` field (no writer yet -- C's
+   `set_cknown_lknown` / the container-inspection path land with the
+   container / shop phases, so the known-contents arms read 0 by
+   default, C's own pre-discovery state), the `doprgold` stashed-away
+   tail (invent.c 4574-4579 -- `hmoney` is a parameter because C reads
+   a global the pack walk fills; `umoney ? "and" : "but"`, `umoney ?
+   "more" : currency(hmoney)`), and `gold_wt` (the shared `GOLD_WT`,
+   pickup.c 60, now read by `inv_weight`'s coin arm; `carry_count`
+   takes it with PLAN-PICKUP).
+2. **`ui/console.py`**: the `$` listing passes
+   `invent.hidden_gold(world, mon)` -- C's `doprgold` reads it itself
+   (invent.c 4563).
+3. **`core/types.py`**: `Item.cknown` (C: `obj->cknown`).
+4. **The two STUBs stay STUBs, plan rows corrected:** `uhitm.steal_it`
+   is the HERO-steals-from-the-monster path (uhitm.c 2173-2278, called
+   from `mhitm_ad_sedu`) -- the old docstring's "a leprechaun steals
+   your gold" has C's direction REVERSED; that machinery is
+   `stealgold` (steal.c 57-116), which has no port call site and no
+   `mhitu` AD_SGLD entry (a leprechaun's hit deals ZERO damage in C and
+   steals gold instead -- a monster-attack wave's job).  The
+   gold-detection scroll is not a one-liner either: `gold_detect`
+   (detect.c 335+) needs the map-object display machinery
+   (`clear_stale_map` / `map_object` / `strange_feeling`) that
+   `core.display` does not have -- named skip in `core/scrolls.py`.
+   And the plan's `mkgold` "carried-pile merge" row was STALE: C's
+   `mkgold` (mkobj.c 2016-2035) merges floor-only into `g_at`, which
+   `mkobj.mkgold` already matches; a carried pile merges through
+   `addinv`.
+5. **Tests**: 5 new in `tests/test_invent.py` (the `gold_wt`
+   boundary, `findgold` skipping lesser coins, `hidden_gold`'s known /
+   unknown arms, the nested-container gate, the wallet tail's
+   and / but arms).  Suite 1889 -> **1894 green**, mypy clean over
+   **133 files**, flake8 / black clean; the nested-container gate was
+   mutation-checked (neutering C 3079's `cknown` gate turned exactly
+   its test red, restored, re-verified green).
+
+**Not done (named):** the leprechaun robbery (`somegold` /
+`stealgold` / the `mhitm` AD_SGLD zero-damage route), the
+`cknown` writers, `gold_detect` (with the map-object display
+machinery) and `carry_count` (with PLAN-PICKUP).
+
 ## Wave 26: weight and encumbrance -- PLAN-INVENT.md phase D
 
 **Why:** the pack had been unbounded since phase A (PLAN-INVENT §2's

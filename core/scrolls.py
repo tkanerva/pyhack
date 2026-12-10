@@ -35,6 +35,12 @@ scare monster, create monster, taming, genocide, light, gold / food
 detection, identify, magic mapping, amnesia, fire, earth, punishment,
 charging, stinking cloud -- raise NotImplementedError when read (the
 demo never carries them).  Each lands with the machinery it needs:
+(the gold-detection scroll -- ``seffect_gold_detection`` ->
+gold_detect, detect.c 335+ -- is NOT a one-liner despite PLAN-INVENT
+phase E's note: C's marking is built on the map-object display
+machinery -- clear_stale_map / map_object / strange_feeling -- which
+the stub ``core.display`` does not have; it lands with that machinery,
+like the other detect scrolls in PLAN-SEARCH),
 monster generation (create / taming / genocide), the identification
 system (identify / magic mapping), the level system (fire / earth /
 light / teleport variants), the ball & chain (punishment), ...

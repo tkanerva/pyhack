@@ -33,6 +33,7 @@ from core.invent import (
     addinv,
     assigninvlet,
     carry_obj_effects,
+    contained_gold,
     consume_obj_charge,
     currency,
     delobj,
@@ -40,7 +41,10 @@ from core.invent import (
     display_inventory,
     doname,
     doprgold,
+    findgold,
     freeinv,
+    gold_wt,
+    hidden_gold,
     invletter_value,
     let_to_name,
     money_cnt,
@@ -52,7 +56,7 @@ from core.invent import (
     xprname,
 )
 from core.mkobj import add_to_container, place_object, weight
-from core.objects import MAXOCLASSES, ObjClass, W_ARM, W_RINGL, W_WEP
+from core.objects import MAXOCLASSES, ObjClass, ObjType, W_ARM, W_RINGL, W_WEP
 from core.worn import which_armor
 from core.pickup import pickup
 from core.types import Item, ObjectType
@@ -800,10 +804,11 @@ def test_a_gold_pile_shows_its_count_under_coins():
 def test_the_wallet_line():
     """C: doprgold (4553-4598) -- "Your wallet contains N zorkmids." /
     "Your wallet is empty." (the flags.verbose branch, pline("%s."));
-    the "stashed away in your pack" tail is hidden_gold() and the shop
-    report (shopper_financial_report) is not ported.  currency() is
-    "zorkmid" singular / makeplural otherwise (1545-1554), with the
-    hallucinatory currency list -- unported, no Hallucination here."""
+    the "stashed away in your pack" tail is hidden_gold() and lands in
+    its own test below; the shop report (shopper_financial_report) is
+    not ported.  currency() is "zorkmid" singular / makeplural otherwise
+    (1545-1554), with the hallucinatory currency list -- unported, no
+    Hallucination here."""
     w = make_world()
     assert doprgold(w.hero) == "Your wallet is empty."
     addinv(
@@ -820,6 +825,148 @@ def test_the_wallet_line():
     assert doprgold(w.hero) == "Your wallet contains 120 zorkmids."
     assert currency(1) == "zorkmid"
     assert currency(120) == "zorkmids"
+
+
+def test_gold_wt_is_the_shared_coin_capacity_arm():
+    """C: GOLD_WT (pickup.c 60: ((n + 50L) / 100L)) -- the capacity units
+    a pile counts as; inv_weight's coin arm (hack.c 4357-4358) reads it."""
+    assert gold_wt(0) == 0
+    assert gold_wt(50) == 1  # the rounding boundary: 50 coins weigh 1
+    assert gold_wt(120) == 1
+    assert gold_wt(150) == 2
+
+
+def test_findgold_ignores_lesser_coins():
+    """C: findgold (steal.c 44-52) walks the chain for the first
+    ``otyp == GOLD_PIECE`` -- NOT the COIN class ("leprechauns don't care
+    for lesser coins") -- so a stack of silver pieces does not count."""
+    silver = thing(
+        id="t_0",
+        otype=ObjectType.COIN,
+        name="silver piece",
+        oclass=ObjClass.COIN.value,
+    )
+    assert findgold([silver]) is None
+    assert findgold([]) is None
+    gold = thing(
+        id="t_1",
+        otype=ObjectType.COIN,
+        name="gold piece",
+        otyp=int(ObjType.GOLD_PIECE),
+        oclass=ObjClass.COIN.value,
+    )
+    assert findgold([silver, gold]) is gold
+
+
+def test_hidden_gold_counts_containers_by_known_state():
+    """C: hidden_gold (vault.c 1260-1272) / contained_gold (shk.c
+    3067-3083) -- the gold carried inside containers.  Coins count by
+    CLASS; a NESTED container only counts when its contents are known
+    (``cknown``) or the caller asked for all gold.  No writer of
+    ``cknown`` exists yet, so the False arm reads 0 by default."""
+    w = make_world()
+    box = addinv(
+        w,
+        "player",
+        thing(
+            id="box_0",
+            name="box",
+            otyp=int(ObjType.LARGE_BOX),
+        ),
+    )
+    coins = thing(
+        id="t_0",
+        otype=ObjectType.COIN,
+        name="gold piece",
+        quan=80,
+        otyp=int(ObjType.GOLD_PIECE),
+        oclass=ObjClass.COIN.value,
+    )
+    w.items[coins.id] = coins
+    add_to_container(w, box, coins)
+
+    # unknown contents (the C default): the False arm sees nothing
+    assert hidden_gold(w, w.hero) == 0
+    # ... but the all-gold arm sees the pile
+    assert hidden_gold(w, w.hero, even_if_unknown=True) == 80
+    # contents known: the False arm sees them too
+    box.cknown = True
+    assert hidden_gold(w, w.hero) == 80
+    assert_item_locations(w)
+
+
+def test_hidden_gold_gates_nested_containers_on_their_known_state():
+    """C's nested arm (shk.c 3079): the inner container counts only when
+    IT is cknown (or even_if_unknown) -- the outer box's knowledge does
+    not open it."""
+    w = make_world()
+    box = addinv(
+        w,
+        "player",
+        thing(
+            id="box_0",
+            name="box",
+            otyp=int(ObjType.LARGE_BOX),
+            cknown=True,
+        ),
+    )
+    sack = thing(
+        id="box_1",
+        name="sack",
+        otyp=int(ObjType.LARGE_BOX),
+    )
+    w.items[sack.id] = sack
+    add_to_container(w, box, sack)
+    coins = thing(
+        id="t_0",
+        otype=ObjectType.COIN,
+        name="gold piece",
+        quan=40,
+        otyp=int(ObjType.GOLD_PIECE),
+        oclass=ObjClass.COIN.value,
+    )
+    w.items[coins.id] = coins
+    add_to_container(w, sack, coins)
+
+    # outer known, inner not: still invisible (C 3079's inner gate)
+    assert contained_gold(w, box) == 0
+    # the all-gold arm walks through both levels
+    assert contained_gold(w, box, even_if_unknown=True) == 40
+    # the inner container known: the False arm sees through as well
+    sack.cknown = True
+    assert contained_gold(w, box) == 40
+    assert hidden_gold(w, w.hero) == 40
+    assert_item_locations(w)
+
+
+def test_the_wallet_line_reports_hidden_gold():
+    """C: doprgold's stashed-away tail (invent.c 4574-4579): "and you
+    have N more zorkmids stashed away in your pack" when the wallet has
+    money, "but you have N zorkmids stashed away in your pack" when it
+    does not (umoney ? "and" : "but", umoney ? "more" : currency())."""
+    w = make_world()
+    assert doprgold(w.hero, 300) == (
+        "Your wallet is empty, but you have 300 zorkmids stashed away " "in your pack."
+    )
+    assert doprgold(w.hero, 1) == (
+        "Your wallet is empty, but you have 1 zorkmid stashed away in " "your pack."
+    )
+    addinv(
+        w,
+        "player",
+        thing(
+            id="t_0",
+            otype=ObjectType.COIN,
+            name="gold piece",
+            quan=120,
+            otyp=int(ObjType.GOLD_PIECE),
+            oclass=ObjClass.COIN.value,
+        ),
+    )
+    assert doprgold(w.hero, 300) == (
+        "Your wallet contains 120 zorkmids, and you have 300 more "
+        "stashed away in your pack."
+    )
 
 
 def test_rendering_does_not_touch_the_pack():

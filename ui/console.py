@@ -505,7 +505,8 @@ def inventory_lines(world: World, what: str) -> List[str]:
     """
     mon = world.hero
     if what == "$":
-        return [invent.doprgold(mon)]
+        # C's doprgold reads hidden_gold(FALSE) itself (invent.c 4563)
+        return [invent.doprgold(mon, invent.hidden_gold(world, mon))]
     if what == "*":
         return invent.display_in_use(mon)
     return invent.display_inventory(mon, "" if what == "i" else what)

@@ -889,6 +889,15 @@ class Item:
     # item modules (core.rings emits the intent, the core applies it).
     dknown: bool = False
     known: bool = False
+    # container-content knowledge (C: obj->cknown): "the contents of this
+    # container are known" (set by looking inside / identifying).  Read by
+    # the gold-in-a-container walks (invent.contained_gold /
+    # hidden_gold, shk.c 3067-3083 / vault.c 1260-1272) and the shop's
+    # contained_cost.  No writer yet: C's set_cknown_lknown and the
+    # container-inspection path land with the container / shop phases
+    # (PLAN-PICKUP / PLAN-SPECIAL-ROOMS), so this stays False and the
+    # "known contents" arms read as unknown -- the C default too.
+    cknown: bool = False
     # nutrition already eaten out of this food piece (C: obj->oeaten,
     # the eating-occupation meal bookkeeping, PLAN-OCCUPATION.md):
     # 0 for a full piece; on an interrupted meal the remainder stays

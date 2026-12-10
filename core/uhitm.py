@@ -57,7 +57,9 @@ call site -- the C API surface stays visible):
 - ``double_punch`` -- two-weapon combat; needs the hero weapon slots;
 - ``mhitm_really_poison`` / ``theft_petrifies`` -- poisoned /
   theft-petrify weapons; need the hero weapon;
-- ``steal_it`` -- a leprechaun steals your gold; needs the money system;
+- ``steal_it`` -- the hero's theft attack against a monster (uhitm.c
+  2173-2278; NOT a monster stealing gold -- that is ``stealgold``,
+  steal.c, with no port call site yet); needs the theft machinery;
 - ``mhitm_mgc_atk_negated`` -- magical-attack negation by the target's
   armor; needs the equipment / ``magic_negation`` machinery;
 - ``gulpum`` -- the monster swallows the hero (the hero-side of the
@@ -377,9 +379,15 @@ def theft_petrifies(obj) -> bool:
 
 
 def steal_it(mon: Monster, mattk: Attack) -> None:
-    """STUB (C: steal_it): a greedy monster (leprechaun) steals the
-    hero's gold.  Needs the money system -- the money port."""
-    raise NotImplementedError("steal_it: the money system is not ported yet")
+    """STUB (C: steal_it, uhitm.c 2173-2278): the HERO uses its theft
+    (seduction) attack against a monster and takes one of its carried
+    objects -- all of them when the target wears body armor.  (An earlier
+    docstring called this "a leprechaun steals your gold"; C's
+    direction is reversed -- that path is ``stealgold``, steal.c 57-116,
+    reached through mhitm's AD_SGLD attack, which has no port call site
+    yet.)  Stays a stub: it needs hold_another_object /
+    extract_from_minvent / possibly_unwield / mselftouch -- none ported."""
+    raise NotImplementedError("steal_it: the theft machinery is not ported yet")
 
 
 def mhitm_mgc_atk_negated(magr: Monster, mdef: Monster, verbosely: bool) -> bool:

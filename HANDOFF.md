@@ -13,10 +13,66 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Dec 10, the phase D encumbrance round):
+**Current tree state (Dec 10, the phase E gold round):
+Wave 27 / PLAN-INVENT phase E (the gold reads) landed.**
+The round started from a clean tree (only the five known `.bak`
+strays untracked; the previous round made NO changes at all — its
+grep-budget burn left nothing to recover) and executed HANDOFF's
+first step in full:
+
+1. **`core/invent.py`**: the gold group — `findgold`
+   (steal.c 44-52: the chain walk for the first `otyp == GOLD_PIECE`,
+   NOT the COIN class — "leprechauns don't care for lesser coins"),
+   `contained_gold` (shk.c 3067-3083: coins count by class, a NESTED
+   container only through its own `cknown` or `even_if_unknown`) /
+   `hidden_gold` (vault.c 1260-1272) with a new **`Item.cknown`** field
+   (`core/types.py`; NO writer yet — C's `set_cknown_lknown` /
+   container-inspection land with the container / shop phases, so the
+   known-contents arms read 0 by default, C's pre-discovery state),
+   the **`doprgold` stashed-away tail** (invent.c 4574-4579 — `hmoney`
+   is a parameter because C reads a global the pack walk fills;
+   `umoney ? "and" : "but"`, `umoney ? "more" : currency(hmoney)`),
+   and **`gold_wt`** (the shared `GOLD_WT`, pickup.c 60 — now read by
+   `inv_weight`'s coin arm; `carry_count` takes it with PLAN-PICKUP).
+2. **`ui/console.py`**: the `$` listing passes
+   `invent.hidden_gold(world, mon)` (C's doprgold reads it itself,
+   invent.c 4563).
+3. **The two STUBs stay STUBs, plan rows CORRECTED against the C**:
+   `uhitm.steal_it` is the HERO-steals-from-the-monster path
+   (uhitm.c 2173-2278, called from `mhitm_ad_sedu`) — the old
+   docstring's "a leprechaun steals your gold" had C's direction
+   REVERSED; that machinery is `stealgold` (steal.c 57-116) with no
+   port call site and no `mhitu` AD_SGLD entry (a leprechaun's hit
+   deals ZERO damage in C and steals gold instead — a future
+   monster-attack wave's job, spans recorded below).  The
+   gold-detection scroll is not a one-liner: `gold_detect`
+   (detect.c 335+) needs the map-object display machinery
+   (`clear_stale_map` / `map_object` / `strange_feeling`) — named skip
+   in `core/scrolls.py`'s stub note.  The plan's `mkgold`
+   "carried-pile merge" row was STALE: C's `mkgold` (mkobj.c
+   2016-2035) merges floor-only into `g_at` — `mkobj.mkgold` already
+   matches; a carried pile merges through `addinv`.
+4. **Tests**: 5 new in `tests/test_invent.py` (the `gold_wt`
+   boundary, `findgold` skipping lesser coins, `hidden_gold`'s known /
+   unknown arms, the nested-container gate, the wallet tail's and / but
+   arms).  Suite 1889 → **1894 green**, mypy clean over **133 files**,
+   flake8 / black clean; the nested-container gate mutation-checked
+   (neutering C 3079's `cknown` gate turned exactly its test red,
+   restored, re-verified green).
+
+**The next writable act is PLAN-BREATH** (`dobuzz`; `core/bhit.py` is
+the walker its beams migrate onto) **or PLAN-PICKUP** (unblocked by
+phase E: `pickup(ONE|ALL)` + `g`/`,`, `lift_object` / `carry_count`
+(reads `invent.gold_wt`) / `encumber_msg` (reads
+`invent.near_capacity`), the containers — which also need the
+`cknown` writers — `look_here` + `:`, autopickup).  PLAN-INVENT phase
+E's only named remainder is the leprechaun robbery (`somegold`
+steal.c 13-34, `stealgold` 57-116, the `mhitm_ad_sgld` uhitm.c
+2788-2833 zero-damage route — lands together with a monster-attack
+wave) and the `cknown` writers.
+
+**Previous round (the phase D encumbrance round):
 Wave 26 / PLAN-INVENT phase D (weight / encumbrance) landed.**
-The round started from a clean tree (only the four known `.bak`
-strays untracked) and executed HANDOFF's first step in full:
 
 1. **`core/invent.py`**: the weight / encumbrance group —
    `weight_cap` (hack.c 4295-4346: `25 × (STR + CON) + 50`, the
@@ -296,7 +352,11 @@ and two F841s.  The 8 phase F tests, the re-grounded E/F tripwire
 before committing: pytest **1818 passed / 0 failures**, mypy clean
 over **128 files**, black / flake8 clean on every touched file.
 
-**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 26 /
+**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 27 /
+PLAN-INVENT phase E (the gold reads: `findgold` /
+`contained_gold` / `hidden_gold` + `Item.cknown`, the `doprgold`
+stashed-away tail, `gold_wt`; the two STUBs stay named skips with
+corrected notes, 1894 green); Wave 26 /
 PLAN-INVENT phase D (the weight / encumbrance: `weight_cap` /
 `inv_weight` / `calc_capacity` / `near_capacity` / `max_capacity` +
 `ENC_STAT` + the `WT_*` constants in `core/invent.py`, the status
@@ -349,51 +409,51 @@ dungeon); Wave 11 (`ui/prompts.py`, the shared question ladder); waves
 incl. `W_QUIVER`/`doquiver_core`, the round-3/4 review fixes, the
 test-fixing session, the test verification round 564d1ad / fafe462).
 
-**Not done:** PLAN-INVENT **phase E** (gold — **this is the next
-writable act**; phase D's only named remainder is the small
-predicates, a caller pulls each in; phase C's only named remainder
-is the full 30-otyp exit table, a coverage nicety), PLAN-THROW
-phase H's rest is **gold only** (item 2 — `throw_gold`,
-dothrow.c 2713-2789; blocked on PLAN-INVENT E's gold machinery),
-then PLAN-PICKUP (PLAN-INVENT E unblocks it; its `encumber_msg` /
-burden prefix can now read `invent.near_capacity`), PLAN-BREATH,
-PLAN-KICK phase C (`findit()` / `mfind0()` / the autosearch
+**Not done:** PLAN-BREATH (**the next writable act** — `dobuzz`),
+PLAN-PICKUP (unblocked by phase E; `carry_count` reads
+`invent.gold_wt`, `encumber_msg` reads `invent.near_capacity`; its
+containers need the `cknown` writers), PLAN-INVENT phase E's named
+remainder (the leprechaun robbery — a monster-attack wave — and the
+`cknown` writers), phase D's small predicates (a caller pulls each in;
+PLAN-PICKUP needs `o_on` / `carrying`), phase C's full 30-otyp exit
+table (a coverage nicety), PLAN-THROW phase H's rest is **gold only**
+(item 2 — `throw_gold`, dothrow.c 2713-2789; the gold MACHINERY
+landed with phase E — `mkobj.mkgold` / `invent.money_cnt` /
+`gold_wt` — so this row is writable), PLAN-KICK phase C (`findit()` / `mfind0()` / the autosearch
 intrinsic; `dosearch0(1)`'s `aflag` parameter exists, gated on
 `mfind0`).  Five stray `tests/test_dbg*.py.bak` files (the phase F,
 phase G, phase H tether, phase H slip and phase D rounds' debug
 scripts, renamed out of pytest discovery) sit untracked; they are
 safe to delete, but the tooling here has no delete.
 
-## 3. Files to read first (for the next wave: PLAN-INVENT E — gold)
-1. `PLAN-INVENT.md` — phase E (gold).  Gold (E) unblocks
-   PLAN-THROW phase H item 2 (`throw_gold`, dothrow.c 2713-2789) —
-   the only remainder of the throwing plan — and PLAN-PICKUP.
-   Phase E's pieces: `findgold` / `hidden_gold` (invent.c's `g_at`
-   plus the container walk; `money_cnt` / `doprgold` already landed
-   with phase F), the `mkgold` merge into a CARRIED pile (the
-   `GOLD_WT` arithmetic, pickup.c 60-62 — shared constant; the
-   capacity side now reads `invent.inv_weight`), and the two STUBs
-   (`uhitm.steal_it`'s leprechaun gold, the gold-detection scroll).
-   Note PLAN-MKOBJ phase D planned the same gold read under the name
-   `hero_gold(world)` — `mkobj.hero_gold` already re-exports
-   `invent.money_cnt`; the C name wins.
-2. `core/invent.py`'s weight / encumbrance group (Wave 26) — the
-   `near_capacity` / `calc_capacity` pair PLAN-PICKUP's refusal and
-   burden prefix read; the module docstring's phase-D bullet names
-   the inlined helpers and the dropped `gw.wc` cache.
-   `core/objnam.py`'s module docstring — the landed slice and the
-   named not-ported list.  `core/invent.py`'s reduced `doname` keeps
-   its drop / shop message readers (PLAN-DROP residue).
-   `core/throw.py`'s module docstring still carries `throw_obj`'s
-   gold branch (C 107-115) and the stamina drop (§5.14) as named
-   skips; the `_doname2` / `_tobjnam` helpers there are the port's
-   spelling of C's `The()` until vtense lands.
-3. `../NetHack/src` — never read a C file whole; the symbol spans are
-   in `nethack_index/symbols/*.json`.  For phase E the spans are in
-   `invent.c` (g_at 1612-1623, the container walk) and `uhitm.c`'s
-   steal_it.  (Phase D's spans — `hack.c` 4295-4396, `botl.c` 11-13,
-   `eat.c` 3196-3203 — are landed and documented in CHANGES.md
-   Wave 26.)
+## 3. Files to read first (for the next wave: PLAN-BREATH or PLAN-PICKUP)
+1. `PLAN-BREATH.md` / `PLAN-PICKUP.md` — the two candidates.
+   PLAN-PICKUP's pieces are unblocked now: `pickup(ONE|ALL)` + `g`/`,`,
+   `lift_object` / `carry_count` (reads `invent.gold_wt`, Wave 27) /
+   `encumber_msg` (reads `invent.near_capacity`), the containers (they
+   also need the `cknown` WRITERS — `Item.cknown` exists with no
+   writer, Wave 27), `look_here` + `:`, autopickup.  PLAN-BREATH
+   needs `dobuzz` / `zap_hit` / `zhitm` / `zap_over_floor` and the
+   `AT_BREA` case in `mhitu`; `core/bhit.py` is the walker.
+2. `core/invent.py`'s gold group (Wave 27 — `findgold` /
+   `contained_gold` / `hidden_gold` / `gold_wt`; the module docstring's
+   phase-E bullet names the corrected STUB rows) and the weight /
+   encumbrance group (Wave 26).  `core/mkobj.py`'s `mkgold` (the
+   floor-only merge — the plan's carried-pile row was stale) and
+   `is_container` / `add_to_container` (the container readers the
+   pickup half builds on).  `core/uhitm.py`'s `steal_it` stub note —
+   C's theft direction (hero → monster), and where the real
+   leprechaun-gold machinery (`stealgold`, steal.c 57-116; `somegold`
+   13-34; the `mhitm_ad_sgld` zero-damage route, uhitm.c 2788-2833)
+   is recorded for a monster-attack wave.
+3. The C clone is at `NetHack/src` RELATIVE TO THE WORKSPACE ROOT
+   (`/Users/topik/llm_workspace/NetHack/src`) — `rust__read_source_lines`
+   rejects `../NetHack/...` (it escapes the workspace root; HANDOFF's
+   older text was wrong about this).  Never read a C file whole; the
+   symbol spans are in `nethack_index/symbols/*.json`.
+   (Phase E's spans — steal.c 13-116, shk.c 3067-3083, vault.c
+   1260-1272, invent.c 4554-4584, pickup.c 60 — are landed and
+   documented in CHANGES.md Wave 27.)
 4. The mutation-check discipline (§4's house rule) applies to every
    new gate: neuter it, run the keyword, restore, re-run.
 
@@ -616,6 +676,23 @@ safe to delete, but the tooling here has no delete.
   BOTH the draw predicate and the branch — the first cut added only
   the branch and the overloaded hero still never drew (caught by the
   new test, fixed in the same round).
+- **Tooling notes (Dec 10, the phase E gold round):** (1) The C clone
+   is `NetHack/src` under the WORKSPACE root — `rust__read_source_lines`
+   REJECTS `../NetHack/...` with "source path escapes allowed workspace
+   root" (this cost the round one wasted batch of five reads; the old
+   HANDOFF §3 text "`../NetHack/src`" is wrong for this tool and was
+   corrected above).  (2) `conftest.py` lives at the PROJECT ROOT
+   (`pyhack/conftest.py`), not `tests/` — grepping `tests/conftest.py`
+   for `make_world` returns empty by design.  (3) The test
+   `thing()` helper's `otype` is `core.types.ObjectType` (the COARSE
+   enum: WAND..COIN); fine container identity (LARGE_BOX etc.) goes on
+   `otyp=int(ObjType.X)` from `core.objects` — the fixtures for the
+   container walks set `otyp` only (an `AttributeError: ObjectType has
+   no attribute 'LARGE_BOX'` is the symptom of mixing them up).
+   (4) A dead round that changed NOTHING still leaves a prepared
+   handoff worth verifying — this round re-derived every C span and
+   every plan claim before writing code (the previous round's findings
+   all held; the `../NetHack` path claim did not).
 
 ## 5. Next steps
 1. ~~**PLAN-THROW phase D**~~ — **DONE** (Wave 17).
@@ -636,21 +713,22 @@ safe to delete, but the tooling here has no delete.
    `throwit`'s 1528-1549 grip roll + `m_throw`'s 622-637 half, both
    spans ported separately — C has the roll twice and the halves
    differ, so the port does too; 1855 green, both sides
-   mutation-checked).  Phase H's only remainder is **gold** (item 2,
-   blocked on PLAN-INVENT E).
-3. **Next: PLAN-INVENT phase E — gold** (the next writable act:
-   `findgold` / `hidden_gold` / the carried-pile `mkgold` merge / the
-   two STUBs; `money_cnt` / `doprgold` already landed with phase F).
-   E unblocks phase H's gold and PLAN-PICKUP.  ~~PLAN-INVENT phase D
-   (weight / encumbrance)~~ — **DONE** (this round, Wave 26: the
-   encumbrance group in `core/invent.py`, the status line's burden
-   word, hunger's encumbered burn, 1889 green, two mutation checks).
-   ~~PLAN-INVENT phase C item 4 (the message routing)~~ — **DONE**
-   (Wave 25: per-site routing per the corrected map, ≈20 pins
-   re-grounded, 1874 green).  **Then PLAN-BREATH** (`dobuzz`;
-   `core/bhit.py` is the walker its beams migrate onto), **then
-   PLAN-KICK phase C** (`findit()` / `mfind0()` / the autosearch
-   intrinsic).
+   mutation-checked).  Phase H's only remainder is **gold** (item 2 —
+   unblocked since Wave 27; `throw_gold` reads `mkobj.mkgold` /
+   `invent.money_cnt` / `gold_wt`).
+3. **Next: PLAN-BREATH or PLAN-PICKUP** (both unblocked; see §3).
+   ~~PLAN-INVENT phase E (the gold reads)~~ — **DONE** (this round,
+   Wave 27: `findgold` / `contained_gold` / `hidden_gold` +
+   `Item.cknown`, the `doprgold` stashed-away tail, `gold_wt`, the
+   console `$` wiring; the two STUBs stay named skips with corrected
+   notes — `steal_it` is the hero-steals-from-monster path and the
+   gold-detection scroll needs the map-object machinery; the plan's
+   `mkgold` carried-pile row was stale; 1894 green, one mutation
+   check).  ~~PLAN-INVENT phase D (weight / encumbrance)~~ — **DONE**
+   (Wave 26).  ~~PLAN-INVENT phase C item 4 (the message routing)~~
+   — **DONE** (Wave 25).  **Then PLAN-KICK phase C** (`findit()` /
+   `mfind0()` / the autosearch intrinsic) and PLAN-THROW phase H
+   item 2 (`throw_gold` — its gold machinery landed with phase E).
 4. Interleavable small items: the 17 `read.c` `seffects()` STUBs, the
    full `mmove()` (monsters cannot open doors), PLAN-MAKEMON phase F's
    monster groups, `m_dowear`, the three pre-existing E704s in

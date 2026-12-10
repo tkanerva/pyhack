@@ -37,6 +37,14 @@ is PLAN-INVENT.md §1):
   ``ENC_STAT`` (botl.c 11-13), the ``WT_*`` / ``MAX_CARR_CAP``
   constants and the ``UNENCUMBERED``..``OVERLOADED`` levels
   (hack.h 456-464);
+- the gold group (phase E, Wave 27): ``findgold`` (steal.c 44-52 --
+  the GOLD_PIECE-only chain walk), ``contained_gold`` (shk.c
+  3067-3083) / ``hidden_gold`` (vault.c 1260-1272 -- the container
+  walks, gated on ``Item.cknown`` which has no writer yet), and the
+  ``doprgold`` stashed-away tail (invent.c 4574-4579); ``mkgold``
+  (mkobj.c 2016-2035) already merges into the square's pile and is
+  NOT re-landed (the plan's "carried-pile merge" row was stale -- C
+  merges floor-only, and a carried pile merges through ``addinv``);
 - the display group (the non-menu half, phase F): ``doname`` /
   ``worn_suffix`` / ``mshot_xname`` (the reduced objnam.c naming --
   phase C replaces the first two; ``mshot_xname`` is the volley's "the
@@ -104,6 +112,15 @@ WT_WEIGHTCAP_SPARE = 50  # the spare the weight_cap calc adds
 WT_WOUNDEDLEG_REDUCT = 100  # a wounded leg reduces capacity by this
 WT_HUMAN = 1450  # the human body weight (cwt divisor of weight_cap)
 MAX_CARR_CAP = 1000  # the cap ceiling, so boulders can be heavier
+
+
+def gold_wt(n: int) -> int:
+    """C: GOLD_WT (src/pickup.c 60: ``(((n) + 50L) / 100L)``) -- the
+    capacity units a pile of ``n`` gold coins counts as.  Shared by
+    ``inv_weight``'s coin arm (hack.c 4357-4358) and, when PLAN-PICKUP
+    lands, ``carry_count`` / the pickup capacity checks."""
+    return (n + 50) // 100
+
 
 # C: include/hack.h 456-464 -- the symbolic encumbrance levels
 UNENCUMBERED = 0
@@ -720,7 +737,7 @@ def inv_weight(mon: Monster) -> int:
     wt = 0
     for it in mon.inventory:
         if it.oclass == int(ObjClass.COIN):
-            wt += (it.quan + 50) // 100
+            wt += gold_wt(it.quan)
         elif it.otyp != int(ObjType.BOULDER) or not _throws_rocks(mon):
             wt += it.owt
     return wt - weight_cap(mon)
@@ -1036,20 +1053,85 @@ def display_in_use(mon: Monster) -> List[str]:
 def money_cnt(mon: Monster) -> int:
     """C: money_cnt (src/invent.c 1545-1554): the gold in the pack.
     A gold pile is ONE item whose ``quan`` is the amount, so this is a
-    sum over the coin stacks (C: plus carried containers --
-    ``hidden_gold``, phase E)."""
+    sum over the coin stacks (C reads the first COIN_CLASS stack only --
+    an equivalent reading here because a coin stack always merges through
+    ``addinv``; carried containers are ``hidden_gold``'s and are NOT
+    counted here -- C's money_cnt does count containers, but the
+    ``doprgold`` line adds them separately and nothing else reads the
+    count yet)."""
     return sum(it.quan for it in mon.inventory if it.oclass == int(ObjClass.COIN))
 
 
-def doprgold(mon: Monster) -> str:
+def findgold(chain: List[Item]) -> Optional[Item]:
+    """C: findgold (src/steal.c 44-52): the first GOLD_PIECE in a chain,
+    else None.  "Deals in gold only, as leprechauns don't care for lesser
+    coins" -- the walk tests ``otyp``, NOT the COIN class, so a stack of
+    silver pieces does not count.  The C chain (``gi.invent`` or a
+    monster's ``minvent``) is a pack list here; C returns a dangling
+    pointer for "not found", the port returns None."""
+    for it in chain:
+        if it.otyp == int(ObjType.GOLD_PIECE):
+            return it
+    return None
+
+
+def contained_gold(world: World, obj: Item, even_if_unknown: bool = False) -> int:
+    """C: contained_gold (src/shk.c 3067-3083): the gold inside container
+    ``obj`` and any nested containers.  Coins count by CLASS (C's
+    ``otmp->oclass == COIN_CLASS`` -- lesser coins included here, unlike
+    ``findgold``); a nested container only counts when its contents are
+    KNOWN (``cknown``) or the caller asked for ALL gold
+    (``even_if_unknown``)."""
+    from .mkobj import is_container  # local import: mkobj imports invent
+
+    value = 0
+    for child_id in obj.contents:
+        child = world.items.get(child_id)
+        if child is None:
+            continue
+        if child.oclass == int(ObjClass.COIN):
+            value += child.quan
+        elif (
+            is_container(child) and child.contents and (child.cknown or even_if_unknown)
+        ):
+            value += contained_gold(world, child, even_if_unknown)
+    return value
+
+
+def hidden_gold(world: World, mon: Monster, even_if_unknown: bool = False) -> int:
+    """C: hidden_gold (src/vault.c 1260-1272): the gold carried inside
+    containers.  ``even_if_unknown``: True = all gold, False = limit to
+    known contents (``cknown``).  No writer of ``cknown`` exists yet, so
+    the False arm reads 0 until the container phases land -- C's own
+    default state before anything is ever looked into."""
+    from .mkobj import is_container  # local import: mkobj imports invent
+
+    value = 0
+    for it in mon.inventory:
+        if is_container(it) and it.contents and (it.cknown or even_if_unknown):
+            value += contained_gold(world, it, even_if_unknown)
+    return value
+
+
+def doprgold(mon: Monster, hmoney: int = 0) -> str:
     """C: doprgold (src/invent.c 4553-4598), the verbose branch: the
-    `$` command's wallet line.  The shop report and ``hidden_gold``
-    (gold stashed in a carried container) are PLAN-SPECIAL-ROOMS /
-    phase E."""
+    `$` command's wallet line.  ``hmoney`` is C's ``hidden_gold(FALSE)``
+    (gold stashed in a carried container -- vault.c 1260-1272), a
+    parameter because the C reads a global the pack walk fills; callers
+    pass ``hidden_gold(world, mon)``.  The shop report
+    (shopper_financial_report) stays PLAN-SPECIAL-ROOMS."""
     money = money_cnt(mon)
     if not money:
-        return "Your wallet is empty."
-    return f"Your wallet contains {money} {currency(money)}."
+        buf = "Your wallet is empty"
+    else:
+        buf = f"Your wallet contains {money} {currency(money)}"
+    if hmoney:
+        # C 4574-4579: "and"/"more" when the wallet has money, "but"/
+        # the currency noun when it does not
+        conj = "and" if money else "but"
+        noun = "more" if money else currency(hmoney)
+        buf += f", {conj} you have {hmoney} {noun} stashed away in your pack"
+    return buf + "."
 
 
 __all__ = [
@@ -1057,6 +1139,7 @@ __all__ = [
     "ENC_STAT",
     "EXT_ENCUMBER",
     "GOLD_SYM",
+    "gold_wt",
     "HANDS_SYM",
     "HVY_ENCUMBER",
     "INV_ORDER",
@@ -1079,13 +1162,16 @@ __all__ = [
     "weight_cap",
     "carry_obj_effects",
     "consume_obj_charge",
+    "contained_gold",
     "currency",
     "delobj",
+    "findgold",
     "display_in_use",
     "display_inventory",
     "doname",
     "doprgold",
     "freeinv",
+    "hidden_gold",
     "invlet_basic",
     "invletter_value",
     "is_inuse",
