@@ -27,6 +27,10 @@ functions of PLAN-THROW.md §1.2 name their owning waves):
   the hero-target half of the spit -- the venom build, the
   ``rn2(BOLT_LIM - dist)`` gate and ``m_throw``; the
   monster-target half (``gm.mtarget``) rides ``ohitmon``'s wave;
+- ``return_from_mtoss`` (849-965), phase H item 3: the monster's
+  tethered-aklys return flight -- the ``rn2(100)`` journey, the catch
+  / miss-return arms (the ``rn2(2)`` + ``rnd(3)`` self-damage), the
+  loud-snap fail arm and the notcaught floor chain;
 - ``linedup`` (1329-1373) and ``m_lined_up`` / ``lined_up``
   (1375-1401); the ``blocking_terrain`` predicate (1281-1288) lives in
   ``core.bhit`` -- the one home (phase A item 3, C has it twice);
@@ -39,8 +43,7 @@ functions of PLAN-THROW.md §1.2 name their owning waves):
   ``Monster.weapon_check`` is the C field they read and write.
 
 Deferred, named (PLAN-THROW.md §1.2 / §5): ``ohitmon`` / ``thrwmm``
-(monster-vs-monster, the mhitm.c wave), ``return_from_mtoss`` (the
-aklys tether, §5.8 -- phase H item 3), ``ucatchgem`` /
+(monster-vs-monster, the mhitm.c wave), ``ucatchgem`` /
 ``u_catch_thrown_obj`` (the hero cannot catch, §5.9), ``hit_bars`` /
 ``hits_bars`` (no IRONBARS terrain, §5.10), ``breamm``
 / ``breamu`` (breath, PLAN-BREATH), ``select_hwep`` / ``mwepgone`` /
@@ -67,11 +70,16 @@ Deliberate divergences (PLAN-THROW.md §5 + phase G's own):
 - **No monster-vs-monster.**  A monster's missile flies past other
   monsters (C stops at them through ``ohitmon``); only the hero branch
   is live.
-- **No tether** (§5.8): a monster's aklys is thrown and stays thrown;
-  the throw-and-return RANGE gate of thrwmu (1241-1246) is ported, the
-  return flight is not.
-- **No slip** (the cursed / greased ``rn2(7)`` of 622-637 is phase H's
-  shared roll -- §4 phase H item 4), so the direction never fails here.
+- **The tether landed** (§5.8, phase H item 3): a monster's WIELDED
+  aklys flies home through ``return_from_mtoss`` (the throw-and-return
+  RANGE gate of thrwmu 1241-1246 was already ported); an UNWIELDED
+  ARWEP weapon is thrown and stays thrown (C's own ``tethered_weapon``
+  gate: ``obj == MON_WEP(mon)``).  The tether's display flight
+  (``tmp_at(DISP_TETHER, …)`` / BACKTRACK, 650-671) is §5.1's no-op.
+- **No slip** (the cursed / greased ``rn2(7)`` of 622-637 is phase H
+  item 4's shared roll -- the hero's ``throwit`` has the same shape at
+  dothrow.c 1528-1549; check both spans before duplicating), so the
+  direction never fails here.
 - **No vision gating on the lines** (C's ``canseemon`` / ``cansee`` /
   ``mesg_given`` display state): the monster is assumed to see the
   hero when ``lined_up`` says the line is clear -- the runtime has no
@@ -589,14 +597,22 @@ def m_throw(
 
     ``shot`` / ``shots`` ride to the miss line (C's ``gm.m_shot``
     global, §5.12's value).  The cursed / greased slip (622-637), the
-    tether return (829-830), the ``blindinc`` (836-841), the
     ``stop_occupation`` of the hero branch (786 -- the meal keeps
     running in the port; C's interruption needs the occupation to be
     the hero's own meal, which no demo path starts today) and the
-    ``tmp_at`` animation are the named skips above."""
+    ``tmp_at`` animation are the named skips above.  The tether
+    (584-587, 787-833, phase H item 3): a WIELDED aklys sets
+    ``return_flightpath`` instead of landing (hit or end-of-path), and
+    the tail (829-830) flies it home through ``return_from_mtoss``;
+    an untethered ARWEP weapon lands like any missile (C's own
+    ``!tethered_weapon`` arms)."""
     events: List[Event] = []
     start = (x, y)
     hero = world.hero
+    # C 584-587: the tethered question, read BEFORE the pack removal
+    arw = weapon.autoreturn_weapon(obj)
+    tethered = bool(arw is not None and arw.tethered and obj is mon_wielded(world, mon))
+    return_flightpath = False  # C 587
     if obj.quan == 1:
         # C 593-610: remove the lone missile from the pack now
         if obj.carrier == mon.id:
@@ -688,11 +704,16 @@ def m_throw(
 
                 events += stop_occupation(world)
             if hitu:
-                # C 787-795: the missile lands at the hero's square
-                land_events, _broken = drop_throw(
-                    world, mon, flyer, True, hero.pos[0], hero.pos[1], rng
-                )
-                events += land_events
+                # C 787-795: the missile lands at the hero's square --
+                # unless it is the tethered aklys, which is ready for
+                # the return journey instead (phase H item 3)
+                if tethered:
+                    return_flightpath = True
+                else:
+                    land_events, _broken = drop_throw(
+                        world, mon, flyer, True, hero.pos[0], hero.pos[1], rng
+                    )
+                    events += land_events
                 break
             # a miss keeps the missile flying (C's loop continues)
         typ = world.map.tile_at(pos).typ
@@ -703,10 +724,15 @@ def m_throw(
             from .throw import _doname2
 
             events.append(MessageEvent(f"{_doname2(mon, flyer)} drops onto the sink."))
-            land_events, _broken = drop_throw(
-                world, mon, flyer, False, pos[0], pos[1], rng
-            )
-            events += land_events
+            # C 814-820 (the sink is a MT_FLIGHTCHECK stop): the
+            # tethered aklys is ready for the return journey
+            if tethered:
+                return_flightpath = True
+            else:
+                land_events, _broken = drop_throw(
+                    world, mon, flyer, False, pos[0], pos[1], rng
+                )
+                events += land_events
             break
         if remaining <= 0 or _flight_blocked(world, pos, dx, dy):
             # C 799-823: the end of the path or a blocked square --
@@ -719,12 +745,145 @@ def m_throw(
                     "The " + name[4:] if name.startswith("the ") else f"The {name}"
                 )
                 events.append(MessageEvent(f"{subject} misses."))
-            land_events, _broken = drop_throw(
-                world, mon, flyer, False, pos[0], pos[1], rng
-            )
-            events += land_events
+            # C 814-820: the end of the path or a blocked square --
+            # the tethered aklys flies home, everything else lands
+            if tethered:
+                return_flightpath = True
+            else:
+                land_events, _broken = drop_throw(
+                    world, mon, flyer, False, pos[0], pos[1], rng
+                )
+                events += land_events
             break
+    # C 829-833: the return journey (mon could be DEADMONSTER now --
+    # the port's DamageEvent / process_events pattern covers the death)
+    if arw is not None and return_flightpath:
+        events += return_from_mtoss(world, mon, flyer, tethered, pos, rng)
     return events
+
+
+def return_from_mtoss(
+    world: World,
+    mon: Monster,
+    otmp: Item,
+    tethered: bool,
+    pos: Pos,
+    rng,
+) -> List[Event]:
+    """C: return_from_mtoss (mthrowu.c 849-965): the monster's
+    tethered-aklys return flight -- the thrower-side twin of
+    ``throw.throwit``'s return branch.
+
+    The shape is C's: ``rn2(100)`` for the journey home (858); on
+    arrival, ``rn2(100)`` for the catch (881, gated on
+    ``!impaired`` -- C's ``mconf || mstun || mblinded``; the port has
+    no stun field, so the two live terms are read): a catch is
+    ``add_to_minv`` + the re-wield for the tethered weapon (891-895),
+    a miss is ``rn2(2)`` -- 0 lands at the thrower's feet, 1 hits the
+    arm for ``dmg + rnd(3)`` (902-923).  A missile that did NOT make
+    it back (858's 0) snaps its tether: "You hear a loud snap!" and
+    the weapon lands where it stopped (930-931).  The notcaught
+    landing (941-961) is the floor chain (flooreffects ->
+    place_object -> stackobj) plus C's water / lava splash lines.
+
+    The named skips, each with its C span: the ``do_not_annoy``
+    throttle of the catch line (883-889 -- C's static state; the port
+    speaks every time), ``snuff_candle`` (942, no candles),
+    ``ship_object`` (943, §5.3), the ``You_hear`` / deaf variants of
+    the lines (909-911, 918-921 -- the module's vision divergence:
+    the seen form is always spoken), ``artifact_hit`` (935-936, no
+    artifacts), ``obj_sheds_light`` (959-960) and ``newsym`` (963-964,
+    §5.1).  C's gendered ``mhis`` (907, 916) reduces to "its" (no
+    gender bookkeeping).  The thrower's own damage (937-939:
+    ``mhp -= dmg`` + ``monkilled``) rides a DamageEvent against the
+    thrower (the producer pattern; the choke point applies it and the
+    death)."""
+    from .throw import _doname2
+
+    events: List[Event] = []
+    subject = _doname2(mon, otmp)
+    impaired = mon.confused > 0 or mon.blind > 0
+    made_it_back = _rn2(rng, 100) != 0  # C 858
+    lands_at = pos
+    if made_it_back:
+        # C 879-880: the arrival square is the thrower's (the display
+        # flight around it is §5.1's no-op)
+        lands_at = mon.pos
+        if not impaired and _rn2(rng, 100):  # C 881: the catch
+            # C 886-889: "The aklys returns to the Goblin's hand!"
+            # (the throttle is the named skip above)
+            events.append(MessageEvent(f"{subject} returns to the {mon.name}'s hand!"))
+            back = invent.addinv(world, mon.id, otmp)  # C 891
+            if tethered:
+                # C 892-895: magr->mw = otmp + the W_WEP bit
+                wield.setuwep(world, mon, back)
+        else:
+            # C 899-925: the miss-return
+            dmg = _rn2(rng, 2)
+            if not dmg:
+                # C 903-911: "... returns back to the Goblin, landing
+                # at its feet." (the canseemon gate is the vision
+                # divergence; C's gendered mhis reduces to "its")
+                events.append(
+                    MessageEvent(
+                        f"{subject} returns back to the {mon.name}, "
+                        "landing at its feet."
+                    )
+                )
+            else:
+                # C 912-923: dmg += rnd(3), "... flies back toward the
+                # Goblin, hitting its arm!"
+                dmg += _rnd(rng, 3)
+                events.append(
+                    MessageEvent(
+                        f"{subject} flies back toward the {mon.name}, "
+                        "hitting its arm!"
+                    )
+                )
+                # C 933-940: magr->mhp -= dmg (+ monkilled) -- the
+                # producer pattern (the artifact_hit arm is named)
+                events.append(
+                    DamageEvent(
+                        target=mon.id,
+                        amount=dmg,
+                        damage_type=DamageType.MELEE,
+                        source=mon.id,
+                    )
+                )
+            # C 941-961: the notcaught landing below
+            _land_returned(world, mon, otmp, lands_at, rng, events)
+    else:
+        # C 926-932: it didn't make it back -- the loud snap, and the
+        # weapon lands where it stopped
+        events.append(MessageEvent("You hear a loud snap!"))
+        _land_returned(world, mon, otmp, lands_at, rng, events)
+    return events
+
+
+def _land_returned(
+    world: World,
+    mon: Monster,
+    otmp: Item,
+    pos: Pos,
+    rng,
+    events: List[Event],
+) -> None:
+    """C: return_from_mtoss's notcaught landing (mthrowu.c 941-961):
+    the floor chain -- flooreffects (the registry may eat the item),
+    place_object (the thrower's level), stackobj -- plus C's water /
+    lava splash lines (952-958; the ``!Deaf && !Underwater`` gate is
+    the module's named skip pair).  This is drop_throw's chain WITHOUT
+    its breakage half: C's return path never breaks the missile.
+    The local imports are the module's existing edges (``drop_throw``
+    imports flooreffects and should_mulch_missile the same way)."""
+    from .drop import flooreffects
+    from .throw import _splash_lines
+
+    if flooreffects(world, otmp, pos[0], pos[1], "drop"):
+        return  # the item is gone (C 944-948: the early return)
+    mkobj.place_object(world, otmp, pos, mon.lev, rng)
+    invent.stackobj(world, otmp)
+    events.extend(_splash_lines(world, otmp, pos[0], pos[1]))
 
 
 # ------------------------------------------------------------
@@ -806,7 +965,7 @@ def thrwmu(world: World, mon: Monster, rng) -> List[Event]:
     ``dist2 <= 5``, the knight's-move range -- the wielded-only rule,
     the ``dmgval`` / ``thitu`` with C's own to-hit), the
     throw-and-return range gate (1241-1246: the aklys; the tether
-    itself is phase H, §5.8), ``lined_up`` (1255-1259 -- the
+    itself landed with phase H item 3, §5.8), ``lined_up`` (1255-1259 -- the
     URETREATING roll needs the remembered position (§5.13), so a
     lined-up monster always throws), and ``monshoot`` (1262).
 

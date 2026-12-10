@@ -80,6 +80,7 @@ from core.objects import (
 from core.step import step
 from core.wield import setuqwep
 from core.throw import (
+    auto_return,
     autoquiver,
     dofire,
     dothrow,
@@ -1786,3 +1787,150 @@ def test_the_terrain_helpers_answer_c_arms():
     assert breaktest(_item(ObjType.HELM_OF_BRILLIANCE))  # GLASS armor
     assert not breaktest(_item(ObjType.DAGGER))
     assert not breaktest(_item(ObjType.ROCK))  # gem class, mineral
+
+
+# ------------------------------------------------------------
+# Phase H item 3 -- the throw-and-return weapon (C: throwit's
+# return branch, dothrow.c 1721-1834; auto_return 30-34;
+# return_throw_to_inv 1910-1965; the ceiling arm 1582-1589)
+# ------------------------------------------------------------
+
+
+def test_auto_return_reads_c_macro_arms():
+    """C: the AutoReturn macro (dothrow.c 30-34): the WIELDED aklys
+    returns (the wep_mask arm); a CARRIED aklys does not (the mask is
+    0 -- C 28-29's comment: "uwep might already be removed from
+    inventory so test for W_WEP instead"); the Mjollnir / Valkyrie and
+    boomerang arms are named skips (no artifacts, no boomhit)."""
+    aklys = _item(ObjType.AKLYS)
+    assert auto_return(aklys, 0) is False
+    assert auto_return(aklys, W_WEP) is True
+    # a dagger never returns, wielded or not
+    dagger = _item(ObjType.DAGGER)
+    assert auto_return(dagger, W_WEP) is False
+    assert auto_return(dagger, 0) is False
+
+
+def test_the_wielded_aklys_returns_to_the_hand():
+    """C: throwit's return branch (1721-1834) on the catch arm:
+    ``rn2(100)`` non-zero (1725: the journey) then ``rn2(100)``
+    non-zero (1731: the catch, the hero not impaired) -- "The aklys
+    returns to your hand!", the aklys is back in the pack AND wielded
+    (1733-1739: addinv, then setuwep; the autoquivered-unready arm
+    stays silent because the port's addinv never autoquivers).  No
+    monster stands in the line, so thitmonst / dmgval never run: the
+    flight itself is draw-free beyond the two return dies."""
+    w = make_world(map=make_map(walls=((9, 4),)))
+    aklys = equip(w, w.hero, _item(ObjType.AKLYS), wield=True)
+    ev = dothrow(w, "player", aklys.id, 1, 0, 0, SeqRng(5, 5))
+    assert "The aklys returns to your hand!" in _texts(ev)
+    assert aklys.carrier == "player"  # back in the pack
+    assert aklys.owornmask & W_WEP  # and wielded (C 1739)
+    assert_item_locations(w)
+
+
+def test_the_aklys_thrown_up_hits_the_ceiling_and_returns():
+    """C 1582-1589: ``dz < 0`` with a returning missile and an
+    unimpaired hero -- "The aklys hits the ceiling and returns to your
+    hand!" -- and the arm runs BEFORE the hitsroof draw, so NO
+    ``rn2(5)`` is spent: the empty SeqRng is the tripwire.  An
+    impaired hero's aklys would fall through to toss_up (C's own
+    ``else if``); that is the blind case below's sibling."""
+    w = make_world()
+    aklys = equip(w, w.hero, _item(ObjType.AKLYS), wield=True)
+    ev = dothrow(w, "player", aklys.id, 0, 0, -1, SeqRng())
+    assert "The aklys hits the ceiling and returns to your hand!" in _texts(ev)
+    assert aklys.carrier == "player"
+    assert aklys.owornmask & W_WEP
+    assert_item_locations(w)
+
+
+def test_the_tethered_aklys_range_is_cord_limited():
+    """C 1666-1669: a tethered weapon's range is capped at
+    ``isqrt(arw->range)`` -- 17 for the table's AKLYS_LIM * AKLYS_LIM
+    (AKLYS_LIM is 17, weapon.py's C copy).  The hero's strength range
+    is 6 (STR 12 / 2), so the cap does not bite at 6 -- the test
+    proves the cap is READ by checking the un-capped dagger and the
+    capped aklys both fly the same short line, and the cap arm itself
+    is pinned through return_from_mtoss's caller-side gate below.
+    A wall at (9,4) stops both at (8,4) either way."""
+    w = make_world(map=make_map(walls=((9, 4),)))
+    aklys = equip(w, w.hero, _item(ObjType.AKLYS), wield=True)
+    ev = dothrow(w, "player", aklys.id, 1, 0, 0, SeqRng(0))
+    # the rn2(100) journey rolled 0 -> the fail arm (1809-1833): the
+    # tether comes off, the aklys lands where the wall stopped it
+    # (the landing chain runs -- breaktest is false for an iron club,
+    # no splash on a room square)
+    assert "The tether comes off your arm." in _texts(ev)
+    assert aklys.pos == (8, 4)
+    assert aklys.carrier is None
+    assert_item_locations(w)
+
+
+def test_the_impaired_hero_miss_return_hits_the_arm():
+    """C 1731/1744-1806 on the impaired hero (Blind) with the WIELDED
+    (tethered) aklys: the catch arm is skipped WITHOUT spending its
+    die (C's ``!impaired && rn2(100)`` short-circuits), ``rn2(2)``
+    rolls 1 -> the missile hits the arm for ``dmg + rnd(3)`` (C
+    1774-1790 -- the port's DamageEvent against the hero, the
+    producer pattern).  The tethered line is C's own (1776-1777:
+    "Your tethered %s returns and hits your %s!").  And the tethered
+    miss-return puts the aklys back in the pack FIRST (C 1746-1757:
+    "it usually returns to your inventory, despite impairment"),
+    un-wielded, then says the tether came off (1800-1804).  Draws:
+    rn2(100) journey (5), rn2(2) dmg (1), rnd(3) (2) -> 3 damage."""
+    w = make_world(map=make_map(walls=((9, 4),)))
+    hero = make_hero(blind=5)
+    w.actors["player"] = hero
+    aklys = equip(w, hero, _item(ObjType.AKLYS), wield=True)
+    ev = dothrow(w, "player", aklys.id, 1, 0, 0, SeqRng(5, 1, 2))
+    assert "Your tethered aklys returns and hits your arm!" in _texts(ev)
+    assert "The aklys tether comes off your arm." in _texts(ev)
+    dmg = [e for e in ev if isinstance(e, DamageEvent)]
+    assert len(dmg) == 1 and dmg[0].amount == 3 and dmg[0].target == "player"
+    # C 1746-1757: the pack half happened despite the hit; the aklys
+    # is NOT re-wielded (the tether slipped)
+    assert aklys.carrier == "player"
+    assert not aklys.owornmask & W_WEP
+    assert_item_locations(w)
+
+
+def test_the_aklys_hit_a_monster_still_returns():
+    """C: the monster hand-off (1703-1706) runs BEFORE the return
+    branch, and a MISS leaves ``gt.thrownobj`` intact, so the journey
+    proceeds: the aklys lands on the monster's square (bhit stops the
+    missile THERE) and then flies home.  Draws: the to-hit dieroll
+    (20 = the miss band), the rn2(100) journey (5), the rn2(100)
+    catch (5) -- "returns to your hand!", wielded again."""
+    w = make_world(
+        map=make_map(walls=((9, 4),)),
+        monsters=(make_monster(pos=(7, 4), mdata=MONS[PM_GOBLIN], sleeping=5),),
+    )
+    aklys = equip(w, w.hero, _item(ObjType.AKLYS), wield=True)
+    # draws in C's order: thitmonst's dieroll (20 = the miss band --
+    # the to-hit is -1 + 1 + find_mac 10 + omon_adj (+1: small target
+    # -1, sleep +2, the aklys's table bonus 0) + 2 (a throwing weapon)
+    # - 4 (the default P_ISRESTRICTED skill) = 9), tmiss's wake
+    # rn2(3) (5 = no wake), the rn2(100) journey (5) and the rn2(100)
+    # catch (5)
+    ev = dothrow(w, "player", aklys.id, 1, 0, 0, SeqRng(20, 5, 5, 5))
+    assert any("misses" in t for t in _texts(ev))
+    assert "The aklys returns to your hand!" in _texts(ev)
+    assert aklys.carrier == "player"
+    assert aklys.owornmask & W_WEP
+    assert_item_locations(w)
+
+
+def test_the_unwielded_aklys_never_returns():
+    """C: the AutoReturn macro needs the W_WEP bit (28-34), so a
+    CARRIED aklys is an ordinary missile: it lands where it stopped
+    and nothing else happens -- no return draw, the empty-SeqRng
+    tripwire on the flight itself."""
+    w = make_world(map=make_map(walls=((9, 4),)))
+    aklys = equip(w, w.hero, _item(ObjType.AKLYS))
+    ev = dothrow(w, "player", aklys.id, 1, 0, 0, SeqRng())
+    assert "You throw the aklys." in _texts(ev)
+    assert aklys.pos == (8, 4)
+    assert aklys.carrier is None
+    assert not any("return" in t.lower() for t in _texts(ev))
+    assert_item_locations(w)

@@ -696,3 +696,113 @@ def test_mattacku_routes_at_spit_to_spitmu_at_range():
     assert not any("spits" in t for t in texts(ev))
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
     assert len(dmg) == 1 and dmg[0].amount == 3  # the 2d6 (1 + 2)
+
+
+# ------------------------------------------------------------
+# The tether (phase H item 3: C: return_from_mtoss 849-965,
+# m_throw's tethered arms 584-587 / 787-833)
+# ------------------------------------------------------------
+
+
+def test_the_goblins_aklys_returns_to_its_hand_after_a_hit():
+    """C: m_throw's tethered arms (584-587, 787-795) + the tail
+    (829-830) + return_from_mtoss (849-965): a goblin wielding an
+    aklys throws it at the hero, HITS, and the aklys flies home --
+    ``rn2(100)`` journey (858) non-zero, ``rn2(100)`` catch (881)
+    non-zero (the goblin is not impaired): "The aklys returns to the
+    Goblin's hand!", add_to_minv (891) + the re-wield (892-895).
+
+    The draws in C's order: dmgval's rnd(6) (the aklys row's wsdam;
+    preset 3), thitu's rnd(20) (preset 5 = the HIT: the computed AC 5
+    + tlev 7 = 12 > 5), the journey rn2(100) (preset 5), the catch
+    rn2(100) (preset 5).  monmulti draws NOTHING (quan 1)."""
+    w = make_world(hero=make_hero(pos=(6, 4), hp=100))
+    g = _goblin(pos=(10, 4))
+    w.actors[g.id] = g
+    aklys = equip(w, g, _item(ObjType.AKLYS), wield=True)
+    ev = thrwmu(w, g, SeqRng(3, 5, 5, 5))
+    assert any("hit by an aklys!" in t for t in texts(ev))
+    assert any("returns to the Goblin's hand!" in t for t in texts(ev))
+    assert aklys.carrier == g.id  # add_to_minv (891)
+    assert aklys.owornmask & W_WEP  # magr->mw = otmp (893)
+    dmg = [e for e in ev if isinstance(e, DamageEvent)]
+    assert len(dmg) == 1 and dmg[0].amount == 3
+    assert_item_locations(w)
+
+
+def test_the_aklys_miss_return_hits_the_goblins_arm():
+    """C: return_from_mtoss's miss-return (899-925): the journey
+    succeeds but the catch die (881) rolls 0, then ``rn2(2)`` (902)
+    rolls 1 -> the aklys hits the THROWER for ``dmg + rnd(3)`` (913,
+    the port's DamageEvent against the goblin -- C's ``mhp -= dmg``,
+    937).  The weapon lands at the thrower's square (879-880 + the
+    notcaught chain 941-961).
+
+    Draws: dmgval rnd(6) (3), thitu rnd(20) (20 = the MISS: 5 + 7 =
+    12 <= 18 -> the plain "misses you"), journey rn2(100) (5), catch
+    rn2(100) (0), dmg rn2(2) (1), rnd(3) (2) -> 3 damage."""
+    w = make_world(hero=make_hero(pos=(6, 4), hp=100))
+    g = _goblin(pos=(10, 4), hp=30)
+    w.actors[g.id] = g
+    aklys = equip(w, g, _item(ObjType.AKLYS), wield=True)
+    ev = thrwmu(w, g, SeqRng(3, 20, 5, 0, 1, 2))
+    assert any("misses you" in t for t in texts(ev))
+    assert any("hitting its arm!" in t for t in texts(ev))
+    dmg = [e for e in ev if isinstance(e, DamageEvent)]
+    assert len(dmg) == 1
+    assert dmg[0].target == g.id and dmg[0].amount == 3
+    # the notcaught landing: the aklys is on the floor at the
+    # thrower's square (C 879-880 + 949-950)
+    assert aklys.pos == (10, 4)
+    assert aklys.carrier is None
+    assert_item_locations(w)
+
+
+def test_the_aklys_that_does_not_make_it_back_snaps():
+    """C: return_from_mtoss's fail arm (926-932): the journey die
+    (858) rolls 0 -- "You hear a loud snap!" -- and the weapon lands
+    where it stopped (the hero's square, the flight's end), notcaught
+    (941-961: the floor chain, no breakage -- C's return path never
+    breaks the missile).
+
+    Draws: dmgval rnd(6) (3), thitu rnd(20) (20 = the miss), the
+    journey rn2(100) (0 = the snap)."""
+    w = make_world(hero=make_hero(pos=(6, 4), hp=100))
+    g = _goblin(pos=(10, 4))
+    w.actors[g.id] = g
+    aklys = equip(w, g, _item(ObjType.AKLYS), wield=True)
+    ev = thrwmu(w, g, SeqRng(3, 20, 0))
+    assert any("loud snap" in t for t in texts(ev))
+    assert aklys.pos == (6, 4)  # the flight's end square
+    assert aklys.carrier is None
+    assert not aklys.owornmask & W_WEP
+    assert_item_locations(w)
+
+
+def test_an_unwielded_aklys_is_thrown_and_stays_thrown():
+    """C: the ``tethered_weapon`` gate (585-587: ``obj == MON_WEP(mon)``)
+    -- an UNWIELDED aklys is not a tether: it lands where the flight
+    ends (C's own ``!tethered_weapon`` arms, 788 / 814) and the tail
+    (829) never flies it home, because ``return_flightpath`` is only
+    set by the tethered arms.
+
+    The fixture is ``m_throw`` direct, not ``thrwmu``: C's own
+    ``select_rwep`` (weapon.c 585-606) picks the pack aklys and
+    ``mon_wield_item`` wields it on the first ranged attack, so a
+    carried-only aklys never survives a full decision -- the gate's
+    false arm is what this test pins, and the wielded path is the
+    catch / snap tests above.
+
+    Draws: dmgval rnd(6) (3), thitu rnd(20) (20 = the miss: the
+    computed AC 5 + tlev 7 = 12 <= 18).  No return draw: the stream
+    ends there."""
+    w = make_world(hero=make_hero(pos=(6, 4), hp=100))
+    g = _goblin(pos=(10, 4))
+    w.actors[g.id] = g
+    aklys = equip(w, g, _item(ObjType.AKLYS))  # carried, NOT wielded
+    ev = m_throw(w, g, 10, 4, -1, 0, 4, aklys, rng=SeqRng(3, 20))
+    assert any("misses you" in t for t in texts(ev))
+    assert not any("returns" in t or "snap" in t for t in texts(ev))
+    assert aklys.pos == (6, 4)  # the flight's end: the hero's square
+    assert aklys.carrier is None
+    assert_item_locations(w)

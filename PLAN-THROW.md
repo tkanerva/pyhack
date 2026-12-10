@@ -1,7 +1,8 @@
 # Plan: Wave 7 — throwing and shooting (`dothrow.c` + `mthrowu.c`)
 
-**Status: phases ✅ 0, ✅ A, ✅ B, ✅ C, ✅ D, ✅ E, ✅ F, ✅ G and
-✅ H-item-1 (spit) landed; H's rest (gold / tether / slip) open.**
+**Status: phases ✅ 0, ✅ A, ✅ B, ✅ C, ✅ D, ✅ E, ✅ F, ✅ G,
+✅ H-item-1 (spit) and ✅ H-item-3 (the aklys tether) landed; H's
+rest (gold / slip) open.**
 Phase 0
 (the substrate audit and its helpers), phase A (`core/bhit.py`, the
 flight walker), phase B (`core/throw.py`, the hero's `t`), phase C
@@ -20,15 +21,18 @@ egg / pie / venom / potion consume arms of `thitmonst`), phase G
 `m_throw` / `thitu` / `drop_throw` / `m_useup` / `m_carrying` /
 `linedup`, the `select_rwep` + `mon_wield_item` fill-ins,
 `Monster.weapon_check`, and `mattacku`'s `range2` gate with the
-PHASE FOUR call site in `step._monster_turn`), and phase H item 1
+PHASE FOUR call site in `step._monster_turn`), phase H item 1
 (the spit: `spitmu` / `spitmm`'s hero-target half -- the venom build,
 the `rn2(BOLT_LIM - dist)` gate, `m_throw`'s blinding-venom arm with
 the `rnd(25)` blindinc, the acid venom's damage arm, and
-`mattacku`'s `AT_SPIT` at-range2 route) are
+`mattacku`'s `AT_SPIT` at-range2 route) and phase H item 3 (the aklys
+tether: `throw.auto_return` / `return_throw_to_inv`, `throwit`'s
+return branch and the tethered range cap, the ceiling-return arm,
+`mthrowu.return_from_mtoss` with `m_throw`'s tethered arms) are
 in the tree and tested — `tests/test_bhit.py` (20 cases),
-`tests/test_throw.py` (substrate + the phase B, C, D, E and F
-sections), `tests/test_mthrowu.py` (18 cases, the phase G + the
-phase H spit section),
+`tests/test_throw.py` (substrate + the phase B, C, D, E, F and the
+phase H tether sections), `tests/test_mthrowu.py` (22 cases, the
+phase G + the phase H spit and tether sections),
 plus the cases in `test_weapon.py` / `test_invent.py` /
 `test_worldgen.py`.  The hero can now throw (a stack volleys; the
 keymap commit of §3.8 landed with phase B: `t` is C's throw key, talk
@@ -37,7 +41,9 @@ quiver, refilled by C's autoquiver when empty), can throw up or
 down at its own square (phase E), breakables shatter (phase F;
 the potion / camera / pyrolisk contents arms stay named for their
 owning waves) and a monster armed with a throwable now fights back
-from range (phase G); spit / gold / tether (H) are not in
+from range (phase G), a wielded aklys returns to the hand -- hero
+and monster, catch / miss-return / fail included (phase H item 3);
+spit / gold / tether (H) -- gold and the slip roll -- are not in
 the tree yet.  Everything in F–H was
 proposed, and the audit that gated it has been re-run against the code:
 its seven stale claims are corrected below (§2, §3.10, §4 phase 0, §6,
@@ -911,20 +917,38 @@ test that wants the throw in the same turn pre-wields with
    range, bite at melee).
 2. `throw_gold` (`dz == 0`): the whole pile, the quiver coin, the
    leprechaun-bribe message; needs PLAN-INVENT E.
-3. The throw-and-return weapon (aklys): `ARWEP` is already data;
+3. ✅ The throw-and-return weapon (aklys): `ARWEP` is already data;
    `throwit`'s `return_throw_to_inv` / `impaired` branches and
    `sho_obj_return_to_u` as a no-op; C's `rn2(100)` return, the
    "returns to your hand!" and the miss-return hit for `rn2(2)`.
+   **Landed (Wave 22):** `throw.auto_return` (the AutoReturn macro,
+   30-34 -- the wielded-aklys arm only; the Mjollnir / boomerang arms
+   named out), `throw.return_throw_to_inv` (1910-1965: the split-undo
+   half named -- the aklys row never merges), `throwit`'s return
+   branch (1721-1834: the journey / catch / miss-return / fail arms,
+   the tethered slip-from-the-hand rules, the `wep_mask` /
+   `twoweap` parameters threaded from `throw_obj`'s loop), the
+   tethered range cap (1666-1669: `min(range, isqrt(arw->range))`),
+   the ceiling arm (1582-1589: the aklys thrown up hits the ceiling
+   and returns -- BEFORE the hitsroof draw, so no `rn2(5)` is spent),
+   and `mthrowu.return_from_mtoss` (849-965: the monster's tether --
+   the journey / catch / miss-return arms, the loud-snap fail, the
+   notcaught floor chain) with `m_throw`'s tethered arms (584-587,
+   787-833).  The boomerang branch (1603-1613) stays named: its
+   flight is `boomhit`, not ported.
 4. The cursed / greased slip (`rn2(7)` → a random direction) and the
    stamina drop (`calc_capacity` + the hp/weight rule) — both are small
    and both are in `throwit`, so they land once.
 5. Tests: spit venom at the hero from 3 tiles (blinded, 0 damage);
    throw 50 gold → the pile lands, `hero_gold` drops by 50; a cursed
-   dagger sometimes goes sideways; the aklys comes back to the hand.
+   dagger sometimes goes sideways; the aklys comes back to the hand
+   (✅ the aklys half: 7 hero cases in `test_throw.py` + 4 monster
+   cases in `test_mthrowu.py`, both mutation-checked).
 
-**Exit:** `dothrow.c` is 28/39 and `mthrowu.c` 19/28 (`spitmu` +
-`spitmm` landed with item 1), with every deferred function in §5 and
-a test naming the wave that owns it.
+**Exit:** `dothrow.c` is 28/39 and `mthrowu.c` 20/28 (`spitmu` +
+`spitmm` landed with item 1, `return_from_mtoss` with item 3), with
+every deferred function in §5 and a test naming the wave that owns
+it.
 
 ### Phase I — deferred, listed so nobody re-decides
 
@@ -970,8 +994,12 @@ a test naming the wave that owns it.
    `mhitm.c`, not here. Consequence: a monster's missile passes through
    another monster (C would stop it) — visible only once monsters fight
    each other.
-8. **No monster tether return** (`return_from_mtoss`): a monster's
-   aklys is thrown and stays thrown.
+8. ~~**No monster tether return** (`return_from_mtoss`): a monster's
+   aklys is thrown and stays thrown.~~  **LANDED with phase H item
+    3** (Wave 22): `return_from_mtoss` is ported and `m_throw`'s
+   tethered arms route the WIELDED aklys home.  The hero's tether
+   (`throwit`'s return branch, `auto_return` / `return_throw_to_inv`)
+   landed with it.  The tether's display flight stays §5.1's no-op.
 9. **No hero catching.** A missile aimed at the hero always resolves as
    a hit or a miss; there is no "you catch it".
 10. **No iron bars.** `IRONBARS` is never generated, so `hit_bars` /

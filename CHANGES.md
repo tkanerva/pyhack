@@ -5,6 +5,67 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 22: the aklys tether -- PLAN-THROW.md phase H item 3
+
+**Why:** phase H item 1 (the spit) left the throw-and-return weapon
+-- C's aklys -- as the plan's last writable item: `throwit`'s return
+branch (dothrow.c 1721-1834) and `m_throw`'s tether arms
+(mthrowu.c 584-587 / 787-833) + `return_from_mtoss` (849-965) were
+the only phase-H pieces that needed no new external machinery (gold
+needs PLAN-INVENT E; the slip roll is item 4).  A wielded aklys now
+returns to the hand -- hero AND monster, catch / miss-return / fail
+included.
+
+1. **`core/throw.py`**: `auto_return` (the AutoReturn macro, C 30-34
+   -- the WIELDED-aklys arm only; the Mjollnir / Valkyrie and
+   boomerang arms are named out: no artifacts, and the boomerang's
+   flight is `boomhit`, not ported), `return_throw_to_inv`
+   (1910-1965: the returning missile into the pack -- the split-undo
+   half NAMED because the aklys table row has `merge == 0` so a split
+   pair can never exist for it, `oldslot` / `addinv_before` named
+   with it, the slot re-equip C's elif chain, the two-weapon
+   reinstatement), and `throwit`'s return branch (1721-1834): the
+   `rn2(100)` journey (1725), the catch (1731-1742: "The aklys
+   returns to your hand!" -- un-readied, re-wielded, two-weapon
+   restored), the miss-return (1744-1806: `rn2(2)` + `rnd(3)` self-
+   damage through a DamageEvent, the tethered slip-from-the-hand
+   rules -- the pack half FIRST despite impairment, C 1746-1757),
+   the fail arm (1809-1833: "The tether comes off your arm." / "The
+   aklys fails to return!"), the tethered range cap (1666-1669:
+   `min(range, isqrt(arw->range))`), and the ceiling arm (1582-1589:
+   the aklys thrown up hits the ceiling and returns -- BEFORE the
+   hitsroof draw, so no `rn2(5)` is spent; the impaired hero falls
+   through to `toss_up`).  `throw_obj`'s volley loop now captures
+   C's `wep_mask` (250: the object's mask BEFORE the loop) and
+   `twoweap` (255: per shot) and threads them to `throwit`.
+2. **`core/mthrowu.py`**: `return_from_mtoss` (849-965) -- the
+   monster's tether: the journey / catch / miss-return arms (the
+   `rn2(2)` + `rnd(3)` self-damage rides a DamageEvent against the
+   thrower), the loud-snap fail arm, the notcaught floor chain
+   (`flooreffects` -> `place_object` -> `stackobj`, the splash lines
+   via `throw._splash_lines`); `m_throw`'s tethered arms (584-587:
+   the `tethered_weapon` question read BEFORE the pack removal --
+   `obj == MON_WEP(mon)`; 787-833: a hit or an end-of-path sets
+   `return_flightpath` instead of landing, the tail flies it home).
+   The `do_not_annoy` throttle, `snuff_candle`, `ship_object`,
+   `artifact_hit`, `obj_sheds_light` and `newsym` are named skips.
+3. **Tests** (11 cases, 1836 -> 1847): 7 hero cases
+   (`test_throw.py`: the AutoReturn arms, the catch + re-wield, the
+   ceiling return with the empty-SeqRng tripwire on the hitsroof
+   draw, the fail arm's landing, the impaired miss-return's
+   self-damage + the pack-first rule, the monster-hit-then-return
+   with every draw in C's order, the unwielded aklys as an ordinary
+   missile) and 4 monster cases (`test_mthrowu.py`: the goblin's
+   aklys returns + re-wields after a hit, the miss-return hits the
+   goblin's arm, the loud-snap fail, the unwielded aklys stays
+   thrown -- through `m_throw` direct, because C's own `select_rwep`
+   + `mon_wield_item` would wield a pack aklys first).  Two mutation
+   checks: removing the impairment gate (throw.py) and the re-wield
+   (mthrowu.py) each turn their test red.
+
+**Verified before committing:** pytest **1847 passed**, mypy clean
+over 130 files, flake8 / black clean on every touched file.
+
 ## Wave 21: the spit -- PLAN-THROW.md phase H item 1
 
 **Why:** phase G left `AT_SPIT` as a named skip in `mattacku`'s

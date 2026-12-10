@@ -13,8 +13,35 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Dec 10, the phase H spit round):**
-**Wave 21 / PLAN-THROW phase H item 1 (the spit) landed this round** —
+**Current tree state (Dec 10, the phase H tether round):**
+**Wave 22 / PLAN-THROW phase H item 3 (the aklys tether) landed this
+round** — a wielded aklys returns to the hand, hero AND monster.
+`core/throw.py` gained `auto_return` (the AutoReturn macro, C 30-34,
+the wielded-aklys arm only — the Mjollnir / boomerang arms named out:
+no artifacts, and the boomerang's flight is `boomhit`, not ported),
+`return_throw_to_inv` (1910-1965 — the split-undo half named because
+the aklys row has `merge == 0`, so a split pair can never exist for
+it), and `throwit`'s return branch (1721-1834: the `rn2(100)`
+journey, the catch / miss-return / fail arms, the tethered
+slip-from-the-hand rules — the pack half FIRST despite impairment,
+C 1746-1757), the tethered range cap (1666-1669) and the ceiling
+arm (1582-1589 — the aklys thrown up returns BEFORE the hitsroof
+draw, so no `rn2(5)` is spent; the empty-SeqRng tripwire pins it).
+`throw_obj`'s loop now threads C's `wep_mask` (250) / `twoweap`
+(255) into `throwit`.  `core/mthrowu.py` gained
+`return_from_mtoss` (849-965) and `m_throw`'s tethered arms
+(584-587 / 787-833: a hit or an end-of-path sets
+`return_flightpath` instead of landing).  11 new tests
+(1836 → **1847 green**), mypy clean over **130 files**, flake8 /
+black clean; two mutation checks (the impairment gate, the
+monster re-wield) each turned their test red.  `mthrowu` is now
+**20/28**.  The C facts the round pinned: the catch arm's `!impaired
+&& rn2(100)` SHORT-CIRCUITS (an impaired hero spends no second die —
+the draw stream differs per branch), and a tethered miss-return puts
+the weapon back in the pack BEFORE the `rn2(2)` damage roll.
+
+**Previous round (the phase H spit):**
+**Wave 21 / PLAN-THROW phase H item 1 (the spit) landed** —
 `spitmu` / `spitmm` (the hero-target half: the venom build with a
 no-draw stand-in, C's `rn2(BOLT_LIM - dist)` gate spent at its call
 site, the miss-gate free), `m_throw`'s two venom arms (the 704-717
@@ -35,7 +62,7 @@ VENOM_CLASS arm — even on a miss).  A throwaway diagnostic
 `test_dbg_spit.py.bak` (the no-delete tooling rule — three `.bak`
 strays now sit untracked in `tests/`).
 
-**Previous round (the phase G recovery):**
+**Two rounds before (the phase G recovery):**
 **Wave 20 / PLAN-THROW phase G landed and committed (b863c98)** —
 monsters that throw.  The round BEFORE this one died in the cleanest
 failure mode yet: the FULL implementation (core/mthrowu.py, the 14
@@ -99,7 +126,11 @@ and two F841s.  The 8 phase F tests, the re-grounded E/F tripwire
 before committing: pytest **1818 passed / 0 failures**, mypy clean
 over **128 files**, black / flake8 clean on every touched file.
 
-**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 21 /
+**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 22 /
+PLAN-THROW phase H item 3 (the aklys tether: `throw.auto_return` /
+`return_throw_to_inv`, `throwit`'s return branch + the tethered range
+cap + the ceiling-return arm, `mthrowu.return_from_mtoss` with
+`m_throw`'s tethered arms, 20/28, 1847 green); Wave 21 /
 PLAN-THROW phase H item 1 (the spit: `spitmu` / `spitmm` 19/28,
 `m_throw`'s venom arms, `thitu`'s `damage_type`, `mattacku`'s
 `AT_SPIT` route, 1836 green); Wave 20 /
@@ -133,15 +164,14 @@ incl. `W_QUIVER`/`doquiver_core`, the round-3/4 review fixes, the
 test-fixing session, the test verification round 564d1ad / fafe462).
 
 **Not done:** PLAN-THROW phase H's rest (item 2 gold — needs
-PLAN-INVENT E; item 3 the aklys tether `return_from_mtoss` +
-`throwit`'s return arms; item 4 the cursed / greased `rn2(7)` slip
-roll — get the C span of the hero's `throwit` (dothrow.c
-1528-1549) AND mthrowu's 622-637 before duplicating), the rest of
-Wave 6
+PLAN-INVENT E; item 4 the cursed / greased `rn2(7)` slip roll — get
+the C span of the hero's `throwit` (dothrow.c 1528-1549) AND
+mthrowu's 622-637 before duplicating; item 3 landed this round), the
+rest of Wave 6
 (PLAN-INVENT C→E → PLAN-PICKUP), PLAN-BREATH, PLAN-KICK phase C
 (`findit()` / `mfind0()` / the autosearch intrinsic; `dosearch0(1)`'s
 `aflag` parameter exists, gated on `mfind0`).  Phase H's rest is
-writable today (item 3 / item 4 need no new external machinery;
+writable today (item 4 needs no new external machinery;
 item 2 waits for PLAN-INVENT E).  Three stray
 `tests/test_dbg*.py.bak` files (the phase F, phase G and phase H
 rounds' debug scripts, renamed out of pytest discovery) sit
@@ -150,18 +180,16 @@ delete.  `ADDITIONAL_INFO.md` was a stray in an earlier round and is
 now gone; the current untracked surface is the three `.bak` files.
 
 ## 3. Files to read first (for PLAN-THROW phase H's rest)
-1. `PLAN-THROW.md` §4 phase H items 2-4 — gold (`throw_gold`,
-   dothrow.c 2713-2789; needs PLAN-INVENT E's gold machinery), the
-   tether (the aklys `return_from_mtoss`, mthrowu.c 849-965 — the
-   RANGE gate of `thrwmu` 1241-1246 is ported; the return flight is
-   not; `throwit`'s `return_throw_to_inv` / `impaired` branches and
-   `sho_obj_return_to_u` as a no-op), and the cursed / greased slip
-   roll (C mthrowu.c 622-637, `rn2(7)` — the hero's `throwit` has the
-   same shape at dothrow.c 1528-1549; check both spans before
-   duplicating; the stamina drop is §5.14's, PLAN-INVENT D's).
+1. `PLAN-THROW.md` §4 phase H items 2 and 4 — gold (`throw_gold`,
+   dothrow.c 2713-2789; needs PLAN-INVENT E's gold machinery) and the
+   cursed / greased slip roll (C mthrowu.c 622-637, `rn2(7)` — the
+   hero's `throwit` has the same shape at dothrow.c 1528-1549; check
+   both spans before duplicating; the stamina drop is §5.14's,
+   PLAN-INVENT D's).  Item 3 (the tether) LANDED this round.
 2. `core/mthrowu.py`'s module docstring — the "Deliberate divergences"
-   list still names the tether (§5.8) and the slip roll as the open
-   phase-H items; the spit entries are now landed.
+   list now names the tether as landed and the slip roll as the open
+   phase-H item; `core/throw.py`'s lists the boomerang branch as the
+   next named-out candidate if `boomhit` ever lands.
 3. `../NetHack/src/mthrowu.c` — never read it whole; the symbol spans
    are in `nethack_index/symbols/mthrowu.json`.  (Correction to the
    old reading list: `spitmu` / `spitmm` live in `mthrowu.c`
@@ -274,6 +302,21 @@ now gone; the current untracked surface is the three `.bak` files.
   rnd(6) on BOTH arms, weapon.c 245-249 / 292-294); a SeqRng preset
   list for any venom / flail / battle-axe path must carry both dice
   in C's order.
+- **Tooling notes (Dec 10, phase H tether round):** the mutation
+  check is cheap and worth it — this round removed the `!impaired`
+  gate (throw.py) and the monster re-wield (mthrowu.py) one at a
+  time and each turned exactly its test red, then both were restored
+  (re-run the targeted keyword before trusting the restore).  Two C
+  facts the round's tests pinned: C's `!impaired && rn2(100)` catch
+  gate SHORT-CIRCUITS, so an impaired hero's miss-return spends ONE
+  fewer die than a sighted hero's — the SeqRng preset lists differ
+  per branch; and a monster's carried (unwielded) aklys never
+  survives a full `thrwmu` decision (C's `select_rwep` picks it and
+  `mon_wield_item` wields it, spending the action), so the
+  `tethered_weapon == false` arm is only testable through `m_throw`
+  direct.  `mypy`'s `Literal[0] | bool` trap: an `int` dataclass
+  field combined with `and` infers `Literal[0] | bool`, which is not
+  a `bool` — wrap the expression in `bool(...)` at the assignment.
 - **Tooling notes (Dec 10, phase F recovery round):**
   `mypy_check__run_pytest`'s `paths` parameter is unreliable — with
   `project_root=pyhack`, both `tests/test_throw.py` (resolved against
@@ -293,10 +336,15 @@ now gone; the current untracked surface is the three `.bak` files.
    phase G**~~ — **DONE** (Wave 20, the cleanest recovery yet — full
    implementation + plan header uncommitted, docs and commit missing;
    verified as-is, docs synced, committed as b863c98).  ~~**PLAN-THROW
-   phase H item 1 (the spit)**~~ — **DONE** (this round, Wave 21:
-   `spitmu` / `spitmm`, `m_throw`'s venom arms, `thitu`'s
-   `damage_type`, `mattacku`'s `AT_SPIT` route; 1836 green).
-   **Then phase H's rest** (gold / tether / slip).  The slip roll's
+   phase H item 1 (the spit)**~~ — **DONE** (Wave 21: `spitmu` /
+   `spitmm`, `m_throw`'s venom arms, `thitu`'s `damage_type`,
+   `mattacku`'s `AT_SPIT` route; 1836 green).  ~~**PLAN-THROW phase
+   H item 3 (the aklys tether)**~~ — **DONE** (this round, Wave 22:
+   `throw.auto_return` / `return_throw_to_inv`, `throwit`'s return
+   branch + the tethered range cap + the ceiling-return arm,
+   `mthrowu.return_from_mtoss` with `m_throw`'s tethered arms; 1847
+   green, two mutation checks).  **Then phase H's rest** (gold /
+   slip).  The slip roll's
    risk stands: C rolls it in `m_throw` (622-637) AND the hero's
    `throwit` (dothrow.c 1528-1549) — check both spans before
    pyhack duplicates or shares it.  **Phase H's reading list** is §3.

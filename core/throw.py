@@ -37,12 +37,25 @@ their phase in PLAN-THROW.md §1.1):
   hero's role reads None and the default arm answers);
 - ``throwit`` (1510-1905): the dz == 0 flight -- the range from
   strength and weight, bhit, the monster hand-off, the landing
-  (place_object + stackobj, the drop chain's shape);
+  (place_object + stackobj, the drop chain's shape), and the
+  throw-and-return branch (1721-1834, phase H item 3: the
+  ``rn2(100)`` return roll, the catch / miss-return / fail arms, the
+  tethered aklys's slip-from-the-hand rules);
+- ``auto_return`` (30-34, the AutoReturn macro): the throw-and-return
+  question -- the WIELDED aklys or the boomerang (the Mjollnir /
+  Valkyrie arm is out, no artifacts); phase H item 3;
+- ``return_throw_to_inv`` (1910-1965): the returning missile into the
+  pack -- the split-undo half, the slot re-equip from ``wep_mask``,
+  the two-weapon reinstatement; phase H item 3;
+- ``sho_obj_return_to_u`` (1442-1458): the display-only return flight
+  -- the plan's no-op (§5.1, no animation);
 - ``throwit``'s dz dispatch (1581-1601): the ``u.dz != 0`` branch --
-  the returning missile (phase H, named), ``toss_up(obj, rn2(5) &&
-  !Underwater)`` for ``dz < 0`` (the hitsroof draw is C's: 4/5 of
-  the time the object hits the roof and falls back), the steed-potion
-  arm (no steed, named) and ``hitfloor(obj, TRUE)`` for ``dz > 0``;
+  the returning missile (the aklys thrown up hits the ceiling and
+  returns to the hand, C 1582-1589; phase H item 3), ``toss_up(obj,
+  rn2(5) && !Underwater)`` for ``dz < 0`` (the hitsroof draw is C's:
+  4/5 of the time the object hits the roof and falls back), the
+  steed-potion arm (no steed, named) and ``hitfloor(obj, TRUE)`` for
+  ``dz > 0``;
 - ``hitfloor`` (605-647): throw at your own feet -- the IS_SOFT / uinwater
   arm (``dropy``, no line), the altar arm (``doaltarobj``, phase H /
   PLAN-SPECIAL-ROOMS, named), the verbose ``surface()`` line with the
@@ -169,11 +182,13 @@ PLAN-THROW.md §5):
   cockatrice instapetrify (152-163; no throw-petrify), the welded
   check (165-168; canletgo's second arm already refuses it),
   encumber_msg (285; §5.14); throwit's cursed / greased slip
-  (1528-1549; phase H), the stamina drop (1551-1562; §5.14), the
-  swallow / boomerang branches (1571-1613; §5.4 / phase H), the uball
-  caps (1628-1633 / 1670-1671; no ball), the levitation recoil
-  (1652-1660 / 1682-1684; no levitation), the MJOLLNIR / tethered
-  range (1664-1669; phase H), the underwater cap (1673-1674), the
+  (1528-1549; phase H item 4), the stamina drop (1551-1562; §5.14),
+  the swallow / boomerang branches (1571-1613; §5.4 -- the boomerang's
+  flight is ``boomhit``, not ported, so ``auto_return``'s boomerang
+  arm goes with it), the uball caps (1628-1633 / 1670-1671; no ball),
+  the levitation recoil (1652-1660 / 1682-1684; no levitation), the
+  MJOLLNIR range (1664-1665; no artifacts), the underwater cap
+  (1673-1674), the
   breaktest / breakobj landing (1836-1849; phase F), the splash lines
   (1850-1859), the shopkeeper-snatch / check_shop_obj / ship_object
   halves (1865-1878; §5.3), container_impact_dmg (1884-1888),
@@ -191,13 +206,21 @@ PLAN-THROW.md §5):
 
 from __future__ import annotations
 
+from math import isqrt
 from typing import Callable, Dict, List, Optional, Tuple
 
 from . import drop, invent, mkobj, weapon, wield
 from .bhit import BhitType, bhit
 from .drop import canletgo, flooreffects
 from .events import DamageEvent, Event, MessageEvent, StatusEvent
-from .hacklib import distmin, is_confused, is_stuck, ordin
+from .hacklib import (
+    distmin,
+    is_blind,
+    is_confused,
+    is_hallucinating,
+    is_stuck,
+    ordin,
+)
 from .hacklib_inflection import makeplural
 from .mondata import nohands, notake, throws_rocks
 from .monst_defs import MZ_MEDIUM
@@ -690,7 +713,14 @@ def throw_obj(
     obj: Optional[Item] = item
     flyer: Item
     announced = False
+    # C 250: wep_mask is the object's worn mask BEFORE the loop (the
+    # return-to-hand path reads it to re-equip); C 255: twoweap is
+    # re-read per shot.  oldslot (C's `otmp->nobj`, the whole-object
+    # arm only) has no pack-order slot writer in the port (C's
+    # addinv_before's half, NAMED -- the port's addinv appends).
+    wep_mask = item.owornmask
     for shot in range(1, multishot + 1):
+        twoweap = mon.twoweap
         if obj is not None and obj.quan > 1:
             # C 271-273: one off the stack (the child is free; the
             # parent keeps its letter and the rest)
@@ -716,7 +746,17 @@ def throw_obj(
             announced = True
         invent.freeinv(world, mon.id, flyer)
         shot_events = throwit(
-            world, mon, flyer, dx, dy, dz, rng, shot=shot, shots=multishot
+            world,
+            mon,
+            flyer,
+            dx,
+            dy,
+            dz,
+            rng,
+            shot=shot,
+            shots=multishot,
+            wep_mask=wep_mask,
+            twoweap=twoweap,
         )
         events += shot_events
         # decision 13: the projected hp -- C's loop would keep
@@ -749,17 +789,26 @@ def throwit(
     rng,
     shot: int = 0,
     shots: int = 0,
+    wep_mask: int = 0,
+    twoweap: bool = False,
 ) -> List[Event]:
     """C: throwit (dothrow.c 1510-1905): the flight.  Phase B is the
     ``dz == 0`` half (the range from strength and weight, bhit, the
     monster hand-off, the landing); phase E replaced the minimal dz
-    landings with C's dispatch (1581-1601: ``toss_up`` / ``hitfloor``).
-    The named skips inside the span are in the module docstring; the
-    ones worth repeating at the call site:
+    landings with C's dispatch (1581-1601: ``toss_up`` / ``hitfloor``);
+    phase H item 3 added the throw-and-return branch (1721-1834: the
+    ``rn2(100)`` return roll, the catch / miss-return / fail arms, the
+    tethered aklys's slip-from-the-hand rules) and the tethered range
+    cap (1666-1669).  The named skips inside the span are in the
+    module docstring; the ones worth repeating at the call site:
 
     - the cursed / greased slip (1528-1549) and the stamina drop
-      (1551-1562) are phase H / §5.14 -- until then the direction is
-      the command's and the grip never fails;
+      (1551-1562) are phase H item 4 / §5.14 -- until then the
+      direction is the command's and the grip never fails;
+    - the boomerang branch (1603-1613) is NAMED: its flight is
+      ``boomhit``, which is not ported (the AutoReturn macro's
+      boomerang arm goes with it -- ``auto_return`` covers the wielded
+      aklys only);
     - the levitation recoil (1652-1660) is out with levitation (§5.2
       keeps the range halving WITH the levitation port);
     - the landing is the drop chain's (dropz's shape): flooreffects
@@ -781,10 +830,35 @@ def throwit(
     counter the miss line's ordinal reads (C reads the global;
     §5.12/§5.15 make it a value).  0 / <=1 means "no volley": the
     plain name.
+
+    ``wep_mask`` is C's ``wep_mask`` parameter (dothrow.c 1513: the
+    object's worn mask before it left the pack -- the return path reads
+    it to re-equip, C 1524 / 1950-1955) and ``twoweap`` C's
+    two-weapon mode at the throw (1514, restored at 1740 / 1959-1960).
     """
+    # C 1522: the impaired hero (Confusion || Stunned || Blind ||
+    # Hallucination || Fumbling); the Stunned / Fumbling terms are
+    # named (no such field -- the module docstring's skip list).
+    # C 1524 + 1566: the AutoReturn question and the tethered flag.
+    impaired = is_confused(mon) or is_blind(mon) or is_hallucinating(mon)
+    arw = weapon.autoreturn_weapon(item)
+    returning = auto_return(item, wep_mask)
+    tethered = bool(arw is not None and arw.tethered and (wep_mask & W_WEP) != 0)
+    tether_released = False  # C's tether_released_msg dedup (1525)
     if dz != 0:
         # C 1581-1601: the dz dispatch (phase E; no bhit on this axis)
-        return _throwit_dz(world, mon, item, dz, rng)
+        return _throwit_dz(
+            world,
+            mon,
+            item,
+            dz,
+            rng,
+            returning=returning,
+            tethered=tethered,
+            impaired=impaired,
+            wep_mask=wep_mask,
+            twoweap=twoweap,
+        )
     wep = which_armor(world, mon, W_WEP)
     # C 1615-1618: the range from strength (crossbows are independent)
     crossbowing = (
@@ -815,9 +889,15 @@ def throwit(
                     f"throw your {weapon.weapon_descr(item)} by hand."
                 )
             )
-    # C 1662-1663: a boulder is a giant's range
+    # C 1662-1671: the range overrides.  The MJOLLNIR arm (1664-1665)
+    # is named (no artifacts); the uball trap arms (1670-1671) are
+    # named (no ball).  The tethered arm (1666-1669, phase H item 3):
+    # the aklys's cord limits the range to isqrt(arw->range) -- 17 for
+    # the table's AKLYS_LIM * AKLYS_LIM.
     if item.otyp == int(O.BOULDER):
         range_ = 20
+    elif tethered and arw is not None:
+        range_ = min(range_, isqrt(arw.range))
     # C 1676-1679: the walk (the shared walker, phase A)
     flight = bhit(world, mon.pos, (dx, dy), range_, BhitType.THROWN_WEAPON)
     if flight.target is not None:
@@ -832,8 +912,123 @@ def throwit(
             # landing.  C's `gt.thrownobj = 0` (1879) is the port's
             # delobj inside thitmonst: the id is already out of
             # world.items, so the landing chain must NOT run (its
-            # flooreffects panics on a carried / freed item)
+            # flooreffects panics on a carried / freed item).
+            # C 1708-1717: a consumed TETHERED weapon still says its
+            # piece ("The tether comes off your arm.") -- unreachable
+            # for the aklys (no thitmonst arm consumes a club), kept
+            # for C's shape.
+            if tethered and not tether_released:
+                events.append(MessageEvent("The tether comes off your arm."))
+                tether_released = True
             return events
+    # C 1721-1834 (phase H item 3): the throw-and-return branch.
+    # C's `u.uswallow` arms (1718-1720, 1793-1796, 1828-1831) are
+    # named (§5.4); sho_obj_return_to_u (1729) is the plan's no-op
+    # (§5.1, no animation).
+    if returning:
+        if _rn2(rng, 100):  # C 1725: the return journey (99 of 100)
+            if not impaired and _rn2(rng, 100):  # C 1731: the catch
+                events.append(
+                    MessageEvent(f"{_doname2(mon, item)} returns to your hand!")
+                )
+                # C 1733-1740: into the pack (addinv_before's oldslot
+                # half is named), the autoquivered aklys un-readied,
+                # then wielded, then the two-weapon mode restored
+                back = invent.addinv(world, mon.id, item)
+                if back.owornmask & W_QUIVER:
+                    wield.setuqwep(world, mon, None)
+                wield.setuwep(world, mon, back)
+                wield.set_twoweap(world, mon, twoweap)
+            else:
+                # C 1744-1806: the miss-return -- rn2(2): 0 lands at
+                # the feet, 1 hits the arm (dmg + rnd(3), C 1774)
+                dmg = _rn2(rng, 2)
+                if tethered:
+                    # C 1746-1757: "it usually returns to your
+                    # inventory, despite impairment" -- the pack half
+                    # first, whatever the dmg roll says
+                    back = invent.addinv(world, mon.id, item)
+                    if back.owornmask & W_QUIVER:
+                        wield.setuqwep(world, mon, None)
+                if not dmg:
+                    if tethered:
+                        # C 1762-1764: the tether slips from the hand
+                        events.append(
+                            MessageEvent(
+                                f"Your tethered {item.name} snaps back but "
+                                "the tether slips from your arm."
+                            )
+                        )
+                        tether_released = True
+                    elif is_blind(mon):
+                        # C 1766-1771: the blind arm (no levitation:
+                        # "at", not "beneath"); "Something" is C's
+                        events.append(MessageEvent("Something lands at your feet."))
+                    else:
+                        events.append(
+                            MessageEvent(
+                                f"{_doname2(mon, item)} returns back to you, "
+                                "landing at your feet."
+                            )
+                        )
+                else:
+                    dmg += _rnd(rng, 3)
+                    if tethered:
+                        events.append(
+                            MessageEvent(
+                                f"Your tethered {item.name} returns and hits "
+                                "your arm!"
+                            )
+                        )
+                    elif is_blind(mon):
+                        events.append(
+                            MessageEvent(f"{_doname2(mon, item)} hits your arm!")
+                        )
+                    else:
+                        events.append(
+                            MessageEvent(
+                                f"{_doname2(mon, item)} flies back toward you, "
+                                "hitting your arm!"
+                            )
+                        )
+                    # C 1789: losehp (the artifact_hit arm 1786-1788
+                    # is named -- no artifacts; Maybe_Half_Phys is the
+                    # module's named skip)
+                    events.append(
+                        DamageEvent(
+                            target=mon.id,
+                            amount=dmg,
+                            damage_type=DamageType.MELEE,
+                            source=mon.id,
+                        )
+                    )
+                if not tethered:
+                    # C 1792-1798: the untethered missile lands at the
+                    # hero's feet (dropy; the swallow / ship_object
+                    # arms are named).  Dead for the aklys today (the
+                    # boomerang arm is named out) -- C's shape kept.
+                    events += drop.dropy(world, mon, item, rng)
+                elif not tether_released:
+                    # C 1800-1804: the tether comes off (pline_The)
+                    events.append(
+                        MessageEvent(f"The {item.name} tether comes off your arm.")
+                    )
+                    tether_released = True
+            # C 1807: throwit_return(TRUE) -- the journey ends here
+            return events
+        # C 1809-1833: the fail arm -- the rn2(100) rolled 0
+        if tethered:
+            if not tether_released:
+                events.append(MessageEvent("The tether comes off your arm."))
+                tether_released = True
+            # C 1817-1824's comment: the weapon is auto-picked up when
+            # its square is stepped on (C's how_lost = LOST_THROWN);
+            # the port has no how_lost, so it lands on the floor like
+            # any missile (the pickup wave's autopickup would read the
+            # square, not the flag)
+        else:
+            events.append(MessageEvent(f"{_doname2(mon, item)} fails to return!"))
+        # C 1832: fall through to the landing below
     # C 1836-1849: the landing breakage -- a hard square (!IS_SOFT)
     # that passes breaktest, or any VENOM_CLASS object (C's comment:
     # "venom fails breaktest() but we want to force breakage even when
@@ -859,17 +1054,31 @@ def throwit(
     return events
 
 
-def _throwit_dz(world: World, mon: Monster, item: Item, dz: int, rng) -> List[Event]:
-    """C 1581-1601: the ``u.dz`` dispatch of throwit (phase E).
+def _throwit_dz(
+    world: World,
+    mon: Monster,
+    item: Item,
+    dz: int,
+    rng,
+    returning: bool = False,
+    tethered: bool = False,
+    impaired: bool = False,
+    wep_mask: int = 0,
+    twoweap: bool = False,
+) -> List[Event]:
+    """C 1581-1601: the ``u.dz`` dispatch of throwit (phase E; the
+    returning-missile arm landed with phase H item 3).
 
     C's arms, in C's order:
 
-    - ``dz < 0`` with a returning missile (the boomerang, a wielded
-      aklys -- C's ``iflags.returning_missile && !impaired``):
-      "hits the ceiling and returns to your hand" -- phase H's tether
-      (NAMED SKIP; the boomerang thrown up takes the toss_up arm
-      until then, exactly as C's own ``else if (u.dz < 0)`` does for
-      an impaired hero);
+    - ``dz < 0`` with a returning missile (a wielded aklys -- C's
+      ``iflags.returning_missile && !impaired``; the boomerang arm is
+      named out, no ``boomhit``): "The X hits the ceiling and returns
+      to your hand!" -- C's line (1587-1588) through ``ceiling()``
+      and ``return_throw_to_inv`` (1589).  The arm runs BEFORE the
+      hitsroof draw, so a caught aklys thrown up spends NO ``rn2(5)``
+      (the empty-SeqRng tripwire pins it); an impaired hero's aklys
+      falls through to C's own ``else if (u.dz < 0)`` toss_up arm;
     - ``dz < 0``: ``toss_up(obj, rn2(5) && !Underwater)`` -- the
       hitsroof draw is C's and is SPENT at this call site (the
       SeqRng suites count it; 4 of 5 times the object hits the roof
@@ -882,12 +1091,81 @@ def _throwit_dz(world: World, mon: Monster, item: Item, dz: int, rng) -> List[Ev
     - else: ``hitfloor(obj, TRUE)`` (1598).
 
     ``throwit_return(TRUE)`` (1600) is folded into the return (the
-    plan's decision 4: the value IS the exit).
+    plan's decision 4: the value IS the exit).  ``tethered`` is C's
+    parameter read by no arm here (the tether's only dz arm is the
+    returning one above) -- kept so the call site's shape matches
+    C's.
     """
     if dz < 0:
+        if returning and not impaired:
+            # C 1587-1589: the aklys hits the ceiling and comes back
+            events: List[Event] = [
+                MessageEvent(
+                    f"{_doname2(mon, item)} hits the "
+                    f"{ceiling(world.map.tile_at(mon.pos).typ)} "
+                    "and returns to your hand!"
+                )
+            ]
+            events += return_throw_to_inv(world, mon, item, wep_mask, twoweap)
+            return events
         hitsroof = _rn2(rng, 5) != 0  # C: rn2(5) && !Underwater
         return toss_up(world, mon, item, hitsroof, rng)
     return hitfloor(world, mon, item, True, rng)
+
+
+def auto_return(item: Item, wep_mask: int) -> bool:
+    """C: the ``AutoReturn`` macro (dothrow.c 30-34): is this a
+    throw-and-return weapon?  The macro's three arms: the WIELDED
+    aklys (``(wep_mask & W_WEP)`` and the otyp), Mjollnir for a
+    Valkyrie (NAMED -- no artifacts, no role selection), and the
+    boomerang (NAMED -- its flight is ``boomhit``, not ported; C's own
+    ARWEP table carries no boomerang row either, the entry is
+    commented out).  So the port's answer is the aklys arm alone.
+    """
+    if (wep_mask & W_WEP) and int(item.otyp) == int(O.AKLYS):
+        return True
+    return False
+
+
+def return_throw_to_inv(
+    world: World, mon: Monster, item: Item, wep_mask: int, twoweap: bool
+) -> List[Event]:
+    """C: return_throw_to_inv (dothrow.c 1910-1965): a throw-and-return
+    missile coming back into the pack -- re-wield what was wielded
+    before the throw, reinstate two-weapon mode.
+
+    C's split-undo half (1919-1934: a boomerang split off a stack goes
+    back by ``unsplitobj``) is NAMED: every object that reaches this
+    path is an aklys, whose table row has ``merge == 0`` -- a split
+    pair can never exist for it, and C's own ``unsplitobj`` would fail
+    and fall through to the addinv half anyway.  ``oldslot``
+    (``addinv_before``'s pack-order half) is named with it: the port's
+    ``addinv`` appends.
+
+    ``encumber_msg`` (1963) is §5.14's named skip (PLAN-INVENT D).
+    Pure: no draws (the caller spent them).
+    """
+    events: List[Event] = []
+    back = invent.addinv(world, mon.id, item)  # C 1942: addinv_before
+    # C 1946-1948: in case addinv autoquivered it -- an item that came
+    # back into a slot it should not keep (wielded before) is un-readied
+    if back.owornmask & W_QUIVER and (
+        (back.owornmask | wep_mask) & (W_WEP | W_SWAPWEP)
+    ):
+        wield.setuqwep(world, mon, None)
+    # C 1950-1955: the slot re-equip, C's elif chain, each gated on
+    # the slot being empty (C's !uwep / !uswapwep / !uquiver)
+    if (wep_mask & W_WEP) and which_armor(world, mon, W_WEP) is None:
+        wield.setuwep(world, mon, back)
+    elif (wep_mask & W_SWAPWEP) and which_armor(world, mon, W_SWAPWEP) is None:
+        wield.setuswapwep(world, mon, back)
+    elif (wep_mask & W_QUIVER) and which_armor(world, mon, W_QUIVER) is None:
+        wield.setuqwep(world, mon, back)
+    # C 1959-1960: reinstate the two-weapon mode after a successful
+    # catch (the throw ended it when the slot cleared)
+    if twoweap and not mon.twoweap:
+        wield.set_twoweap(world, mon, True)
+    return events
 
 
 # ------------------------------------------------------------
