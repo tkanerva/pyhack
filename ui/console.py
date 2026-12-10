@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
-from core import display, drop, invent, lock
+from core import display, drop, invent, lock, objnam
 from core.commands import (
     ApplyCommand,
     Command,
@@ -513,17 +513,24 @@ def inventory_lines(world: World, what: str) -> List[str]:
 def _inventory_line(world: World) -> str:
     """The inventory line: carried items with their own inventory
     letter (``Item.invlet``, C: obj->invlet), worn items marked *worn*
-    (the AC of the worn gear is on the status line above)."""
+    (the AC of the worn gear is on the status line above).  The name
+    half is C's at this site (PLAN-INVENT.md phase C item 4): this is
+    the xprname listing (invent.c 2935-2995), whose text is C's
+    ``doname`` -- the full C name (count, article, BUC prefix), so a
+    real-otyp item renders through ``objnam.doname`` and the demo /
+    hand-built (otyp == 0) items keep their stored name through
+    doname's decision-8 fallback."""
     inv = world.hero.inventory
     if not inv:
         return "🎒 (empty)"
     parts = []
     for it in inv:
         letter = it.invlet
+        name = objnam.doname(world, it)
         if it.owornmask & (W_ARMOR | W_ACCESSORY):
-            parts.append(f"[{letter}: {it.name} *worn*]")
+            parts.append(f"[{letter}: {name} *worn*]")
         else:
-            parts.append(f"[{letter}: {it.name}]")
+            parts.append(f"[{letter}: {name}]")
     return "🎒 " + " ".join(parts)
 
 

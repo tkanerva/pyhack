@@ -66,7 +66,16 @@ tests**, mypy clean over 130 files.  After the naming slice (Wave
 `corpse_xname` / `cxname` / `singular` / `add_erosion_words` /
 `currency`, the demo bargain's `otyp == 0` arm,
 `tests/test_objnam.py`'s 19 cases; the message re-routing is the
-named remainder): **1874 tests**, mypy clean over 132 files.)
+named remainder): **1874 tests**, mypy clean over 132 files.  After
+the message routing (Wave 25, PLAN-INVENT.md phase C item 4 -- each
+message site routed through the naming function C actually uses there
+(`xname` for pickup / `on_msg`, `singular(xname)` for the "delicious"
+line, `food_xname` for "finish eating", the FULL `doname` ONLY for
+`off_msg` and the console's xprname listing; the worn tail came off
+`doname`; the starting kit marked seen; ≈20 pins re-grounded through
+the implicit-uncursed prefix arms): **1874 tests** (the suite count is
+unchanged -- the routing re-grounded pins, it added none), mypy clean
+over 132 files.)
 
 | plan | landed as | tests |
 |---|---|---|
@@ -92,7 +101,7 @@ occupation port).
 
 | plan | state | what is actually left |
 |---|---|---|
-| **PLAN-INVENT.md** | phases A and B landed (the pack's single writer, stable letters, the stacking group), phase F's display half (`core/invent.py`) and **phase C's module** (`core/objnam.py` — `xname` / `doname` / `obj_typename` / `just_an` / `the` / `corpse_xname` / `singular` / `add_erosion_words` / `currency`, `tests/test_objnam.py`; the message re-routing through it is phase C item 4, the named remainder) | **B**'s last item is the **quantity in the messages** ("You pick up 3 arrows"), which is **C**'s item-4 re-routing (`objnam.doname` replaces the reduced `invent.doname`), **D** weight / encumbrance (`weight_cap` / `inv_weight` / `near_capacity` / `ENC_STAT`; the pack is unbounded today), **E** gold (`findgold`, the leprechaun), **F** the menu half + `prinv`, **G** `getobj` / `select_many`, **H** `#adjust` |
+| **PLAN-INVENT.md** | phases A and B landed (the pack's single writer, stable letters, the stacking group), phase F's display half (`core/invent.py`), and **phase C in full** — the module (`core/objnam.py` — `xname` / `doname` / `obj_typename` / `just_an` / `the` / `corpse_xname` / `singular` / `add_erosion_words` / `currency`, `tests/test_objnam.py`) and the message re-routing (Wave 25: pickup / hunger / worn / the console's inventory line read the naming function C uses at each site; `scrolls._yname` and `zap`'s wand lines stay out, named) | **C**'s only remainder is the full 30-otyp exit table (a coverage nicety); then **D** weight / encumbrance (`weight_cap` / `inv_weight` / `near_capacity` / `ENC_STAT`; the pack is unbounded today), **E** gold (`findgold`, the leprechaun), **F** the menu half + `prinv`, **G** `getobj` / `select_many`, **H** `#adjust` |
 | **PLAN-MKOBJ.md** | phases A-E in substance (`core/mkobj.py`), plus `splitobj` / `unsplitobj` and the container merge rules; the fire-trap regression test is `tests/test_erosion.py::test_fire_trap_erodes_the_worn_armour` | `mkobj_erosions`' rust / rot / corrode predicates, phase G's residue (the bonus item, the chest `!rn2(nroom*5/2)`, the graffiti — `make_engr_at` now exists) |
 | **PLAN-MAKEMON.md** | phases A-E landed (383-row table, the funnel, `mkclass`, `newmonhp`, `peace_minded`, `mongets`, and the `initweap` / `initthrow` / `initinv` species kits) | **E**'s `m_dowear` (a monster's kit is carried, not worn — PLAN-ARMOR §5), **F** groups / `grow_up` / `clone_mon` / `create_critters`, `set_mimic_sym`, **G**'s trap-type table + `mktrap_victim` + the special-room fillers |
 | **PLAN-ARMOR.md** | phases 1-4 landed and tested — phase 4's suite is `tests/test_erosion.py` (16 tests), which also caught the missing `Item.oerodeproof` | the per-type `<Type>_on()` / `<Type>_off()` side effects, still `NotImplementedError` in `core/worn.py` — `core/props.py` is the *query* half only |
@@ -131,12 +140,13 @@ occupation port).
    C–H (the volley, `f` + quiver, up-down, breakage,
    `core/mthrowu.py`, spit / gold / tether).  The open rest of its
    needs table is PLAN-INVENT C/D/E.
-4. **Wave 6: the pack** (PLAN-INVENT B's last item → C→E, then
+4. **Wave 6: the pack** (PLAN-INVENT C→E, then
    PLAN-PICKUP — PLAN-DROP, the pack's floor / hand half, landed with
-   the drop / wield wave). Encumbrance (D) is what PLAN-HUNGER's
-   ticker is waiting for; `objnam` (C) is what the pickup / drop / shop
-   messages are waiting for (the drop lines today read the reduced
-   `core.invent.doname`).
+   the drop / wield wave). **C is done** (the module, Wave 24, and
+   the message routing, Wave 25). Encumbrance (D) is what PLAN-HUNGER's
+   ticker is waiting for; the drop lines still read the reduced
+   `core.invent.doname` (PLAN-DROP's residue — the shop / drop messages
+   are the remaining `invent.doname` readers).
 5. **PLAN-BREATH** (`dobuzz`), which is the same beam engine the ray
    wands want.
 6. **The scroll STUBs** (17 of `read.c`'s `seffects()` still raise) and

@@ -109,6 +109,7 @@ from typing import List, Optional, Tuple
 from .events import Event, MessageEvent
 from . import invent
 from .items import wielded_of
+from .objnam import xname
 from .objects import (
     ARM_BOOTS,
     ARM_CLOAK,
@@ -498,22 +499,69 @@ def can_wear(world: World, mon: Monster, item) -> Optional[str]:
     return "You cannot wear that!"
 
 
-def _on_msg(item, mask: int) -> str:
-    """C: on_msg / the prinv suffix of accessory_or_armor_on."""
+def _on_msg(world: World, item, mask: int) -> str:
+    """C: on_msg (do_wear.c 76-99), the port's reduced shape.
+
+    C's ring / amulet arm is the add-to-invent feedback
+    (`prinv((char *) 0, otmp, 0L)` -- the "a - a ring of X" line with
+    the in-use suffix); the port keeps its own "<name> (on left hand)"
+    / "<name> (being worn)" lines but routes the NAME through C's
+    naming function at this site -- `xname`, which already carries the
+    in-use suffix, so the port's hand / neck wording collapses into it
+    (PLAN-INVENT.md phase C item 4; the ring arm's C form is the
+    prinv listing, not a sentence).  The verbose armor arm is
+    `You("are now wearing %s%s.", obj_is_pname ? the(xname) :
+    an(xname))` -- the port keeps its "the" article (the pinned
+    sentence shape; C's article is an(), recorded in
+    tests/test_worn.py), reads the name with the in-use tail SUPPRESSED
+    (the sentence itself carries the wearing) and routes it through
+    `xname`."""
     if mask & W_RING:
-        hand = "left" if (mask & W_RINGL) else "right"
-        return f"{item.name} (on {hand} hand)"
+        # C: prinv -> doname -> xname, whose suffix IS the hand word
+        return xname(world, item)
     if mask == W_AMUL:
-        return f"{item.name} (being worn)"
-    return f"You are now wearing the {item.name}."
+        # C: prinv -> doname -> xname.  C's xname does NOT carry the
+        # amulet tail (its worn_suffix switch has no W_AMUL arm -- C
+        # says "an amulet of guarding"), and the port's pinned line is
+        # "<name> (being worn)", so the tail is the port's own here
+        # (the same sentence-carries-the-wearing rule as the armor
+        # arm below)
+        return _bare_name(world, item) + " (being worn)"
+    return f"You are now wearing the {_bare_name(world, item)}."
 
 
-def _off_msg(item, mask: int) -> str:
-    """C: off_msg (the ring hand suffix comes from C's doname)."""
+def _bare_name(world: World, item) -> str:
+    """``xname`` with the in-use tail suppressed: the port's sentence
+    shapes ("You are now wearing the X.") carry the wearing themselves,
+    and C's own off_msg line reads the unworn name (the slot is
+    cleared before off_msg runs, armoroff 1973-2005)."""
+    save = item.owornmask
+    item.owornmask = 0
+    try:
+        return xname(world, item)
+    finally:
+        item.owornmask = save
+
+
+def _off_msg(world: World, item, mask: int) -> str:
+    """C: off_msg (do_wear.c 67-72) -- `You("were wearing %s.",
+    doname(otmp))`: ONE of the TWO sites C really uses doname at
+    (PLAN-INVENT.md phase C item 4), so the name is the FULL C doname
+    (count / article / BUC prefix / erosion words; the demo items keep
+    their stored name through doname's decision-8 fallback).  C's
+    armoroff clears the slot BEFORE off_msg runs (1973-2005), so C's
+    doname carries no in-use tail; the port's caller clears the slot
+    first, so doname reads the unworn item itself, and the hand word
+    comes from the mask passed in."""
+    from .objnam import doname
+
+    name = doname(world, item)
     if mask & W_RING:
+        # C's doname carries the hand tail for a ring; the port's
+        # reduced spelling keeps its own "(on left hand)" wording
         hand = "left" if (mask & W_RINGL) else "right"
-        return f"You were wearing the {item.name} (on {hand} hand)."
-    return f"You were wearing the {item.name}."
+        return f"You were wearing {name} (on {hand} hand)."
+    return f"You were wearing {name}."
 
 
 def _type_on(world: World, mon: Monster, item, mask: int) -> List[Event]:
@@ -556,7 +604,7 @@ def dowear(world: World, mon_id: str, item_id: str, rng) -> List[Event]:
         return [MessageEvent(err)]
     mask = _wear_mask(world, mon, item)
     setworn(mon, item, mask)
-    events: List[Event] = [MessageEvent(_on_msg(item, mask))]
+    events: List[Event] = [MessageEvent(_on_msg(world, item, mask))]
     events += _type_on(world, mon, item, mask)
     # The ring side effects (core.rings) emit DiscoveryEvent intents; run
     # them through the core choke points (process_events ->
@@ -630,8 +678,12 @@ def dotakeoff(world: World, mon_id: str, item_id: str, rng) -> List[Event]:
     if (item.owornmask & W_ARMOR) and item.cursed:
         return [MessageEvent("You can't. It is cursed.")]
     mask = item.owornmask & (W_ARMOR | W_ACCESSORY)
-    off = _off_msg(item, mask)
+    # C's order (armoroff 1973-2005): the slot is cleared FIRST and
+    # off_msg runs after, so C's doname carries no in-use tail -- the
+    # port clears first too, and _off_msg's doname reads the unworn
+    # item (the hand word rides the mask the caller holds)
     setworn(mon, None, mask)
+    off = _off_msg(world, item, mask)
     events: List[Event] = [MessageEvent(off)]
     events += _type_off(world, mon, item, mask)
     # as in dowear: apply the ring's DiscoveryEvent intents through the

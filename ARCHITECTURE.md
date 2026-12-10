@@ -627,9 +627,10 @@ temple itself has landed with it, queue item 1):
    in (`core/invent.py`: the pack, the letters, the single writer), so
    is phase B (stacking), phase F's display half
    (`display_inventory` / `xprname` / the reduced `doname`; the
-   console's `i` family, which costs no turn), phase C's naming
-   module (`core/objnam.py` — `xname` / `doname` / the articles; the
-   message re-routing through it is the phase's named remainder),
+   console's `i` family, which costs no turn), phase C in full
+   (the `core/objnam.py` naming module, `xname` / `doname` / the
+   articles — and the message re-routing through it, Wave 25: each
+   site reads the naming function C uses there),
    and so is PLAN-DROP.md, the pack's floor / hand half (the drop
    family + the weapon slots + the `'A'` command + the
    case-sensitive keymap — the bullet above; the plan is archived to

@@ -415,54 +415,85 @@ def _starting_kit(world: World) -> None:
     No rng draws.  The move into the pack is core.invent.addinv (C:
     u_init's ini_inv is mksobj + addinv) -- the pack half of the
     PLAN-INVENT.md single-writer rule -- which also hands the items
-    their a..e letters."""
+    their a..e letters.
+
+    Every piece is marked SEEN and its TYPE discovered (C: the hero
+    starts knowing its own gear -- observe_object / makeknown in
+    u_init's path), so the phase C message routing (PLAN-INVENT.md
+    item 4) renders the kit's C names: "an uncursed short sword", not
+    the description word or the bare class word.  The enchantment
+    stays UNrevealed (Item.known clear): C's newgame does NOT identify
+    the gear -- the hero sees a plain "short sword" and a ring whose
+    "+1" is hidden until learning -- so the +N never rides the name
+    and the kit's stored "ring of protection (+1)" name is demo-only
+    (the otyp path renders "ring of protection")."""
     hero = world.hero
-    sword = Item(
-        id="sword_0",
-        otype=ObjectType.WEAPON,
-        name="short sword",
-        otyp=ObjType.SHORT_SWORD.value,
-        oclass=ObjClass.WEAPON.value,
-        spe=0,
+
+    def known(item: Item) -> Item:
+        # C's newgame knowledge state, written straight to the tables
+        # (the same bookkeeping apply_discovery does; the kit is the
+        # one place the hero's familiarity is a GIVEN, not a discovery)
+        item.dknown = True
+        world.obj_tables.name_known.add(item.otyp)
+        world.obj_tables.encountered.add(item.otyp)
+        return item
+
+    sword = known(
+        Item(
+            id="sword_0",
+            otype=ObjectType.WEAPON,
+            name="short sword",
+            otyp=ObjType.SHORT_SWORD.value,
+            oclass=ObjClass.WEAPON.value,
+            spe=0,
+        )
     )
     addinv(world, "player", sword)
     setuwep(world, hero, sword)  # C: u_init's uwep -- the W_WEP bit (PLAN-DROP phase C)
 
-    mail = Item(
-        id="mail_0",
-        otype=ObjectType.ARMOR,
-        name="chain mail",
-        otyp=ObjType.CHAIN_MAIL.value,
-        oclass=ObjClass.ARMOR.value,
+    mail = known(
+        Item(
+            id="mail_0",
+            otype=ObjectType.ARMOR,
+            name="chain mail",
+            otyp=ObjType.CHAIN_MAIL.value,
+            oclass=ObjClass.ARMOR.value,
+        )
     )
     mail.owornmask = W_ARM
     addinv(world, "player", mail)
 
-    cloak = Item(
-        id="cloak_0",
-        otype=ObjectType.ARMOR,
-        name="leather cloak",
-        otyp=ObjType.LEATHER_CLOAK.value,
-        oclass=ObjClass.ARMOR.value,
+    cloak = known(
+        Item(
+            id="cloak_0",
+            otype=ObjectType.ARMOR,
+            name="leather cloak",
+            otyp=ObjType.LEATHER_CLOAK.value,
+            oclass=ObjClass.ARMOR.value,
+        )
     )
     addinv(world, "player", cloak)
 
-    gloves = Item(
-        id="gloves_0",
-        otype=ObjectType.ARMOR,
-        name="leather gloves",
-        otyp=ObjType.LEATHER_GLOVES.value,
-        oclass=ObjClass.ARMOR.value,
+    gloves = known(
+        Item(
+            id="gloves_0",
+            otype=ObjectType.ARMOR,
+            name="leather gloves",
+            otyp=ObjType.LEATHER_GLOVES.value,
+            oclass=ObjClass.ARMOR.value,
+        )
     )
     addinv(world, "player", gloves)
 
-    ring = Item(
-        id="ring_0",
-        otype=ObjectType.RING,
-        name="ring of protection (+1)",
-        otyp=ObjType.RIN_PROTECTION.value,
-        oclass=ObjClass.RING.value,
-        spe=1,
+    ring = known(
+        Item(
+            id="ring_0",
+            otype=ObjectType.RING,
+            name="ring of protection (+1)",
+            otyp=ObjType.RIN_PROTECTION.value,
+            oclass=ObjClass.RING.value,
+            spe=1,
+        )
     )
     addinv(world, "player", ring)
 

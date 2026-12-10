@@ -161,18 +161,32 @@ def test_inventory_line_uses_the_stored_letters():
     """The UI half of the letter fix (PLAN-INVENT.md §2.2 defect 1):
     the line prints each item's own ``Item.invlet``, so a pickup shows
     up on a NEW letter instead of shifting every letter after it -- the
-    old `a` + index scheme."""
+    old `a` + index scheme.
+
+    The NAME half is C's since PLAN-INVENT.md item 4: the line is the
+    xprname listing, so a real-otyp item renders through
+    ``objnam.doname`` -- the starting kit is the hero's own known gear
+    (worldgen._starting_kit's C newgame state), an ARMOR / WEAPON
+    piece unidentified takes C's implicit-uncursed prefix (objnam.c
+    1330-1350) and the worn tail rides the name -- while a hand-built
+    (otyp 0) floor item keeps its stored name."""
     w = new_world(random.Random(42))
     line = _inventory_line(w)
-    assert "[a: short sword]" in line
-    assert "[b: chain mail *worn*]" in line
+    assert "[a: an uncursed short sword (wielded)]" in line
+    assert "[b: an uncursed chain mail (being worn) *worn*]" in line
     before = {it.id: it.invlet for it in w.hero.inventory}
     # stand the hero on a floor item and pick it up
     item = next(it for it in w.items.values() if it.pos is not None)
     w.hero.pos = item.pos
     pickup(w, "player", None)
     assert {it.id: it.invlet for it in w.hero.inventory if it.id in before} == before
-    assert f"[{item.invlet}: {item.name}]" in _inventory_line(w)
+    # the picked floor item is a real-otyp demo-kit piece, so the line
+    # renders its C doname too (the floor kit is undiscovered: the
+    # ARMOR arm of xname reads the description word -- C's armor_name
+    # with !nn, objnam.c 738-743)
+    from core.objnam import doname
+
+    assert f"[{item.invlet}: {doname(w, item)}]" in _inventory_line(w)
 
 
 def test_read_command_quaff_key(monkeypatch):

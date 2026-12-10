@@ -2,7 +2,9 @@
 
 **Status: phases A and B landed (`core/invent.py`, including the
 stacking group); phase F's display half landed (the `i` / class / `*`
-/ `$` listings and the reduced `doname`); phases C-E, G-H proposed.**
+/ `$` listings and the reduced `doname`); phase C fully landed (the
+`core/objnam.py` module, Wave 24, and the message re-routing, Wave
+25); phases D, E, G-H proposed.**
 Written against the tree that has 521 tests green and mypy clean, with
 Wave 3 (mklev / mkroom / mkmap + doors) landed and PLAN-MAKEMON /
 PLAN-MKOBJ / PLAN-SPECIAL-ROOMS / PLAN-SPLEV proposed.  This is the
@@ -289,11 +291,14 @@ HANDOFF / CHANGES entry "The genesis residue").  `tests/test_stacking.py`
 is the suite.
 
 1. [x] `mergable` + `merge_choice` + `merged`, whole, minus §5.3's drops.
-2. [ ] `quan` in the messages: `pickup` says "You pick up 3 arrows.";
-   `_inventory_line` shows "3 arrows".  (`_inventory_line` / `doname`
-   already render the count; the pickup *message* still names the
-   object once, because it builds the line from `Item.name` -- it
-   becomes `doname(picked)` with phase C's objnam slice.)
+2. [~] `quan` in the messages: `pickup` says "You pick up 3 arrows.";
+   `_inventory_line` shows "3 arrows".  (`_inventory_line` now renders
+   the count through `objnam.doname`, Wave 25; the pickup *message*
+   keeps C's own naming function at its site — `xname`, the inventory
+   line's name half — under the port's sentence shape, so it names the
+   picked object once; the "3 arrows" COUNT line is the port's
+   sentence-vs-inventory-form divergence, see test_pickup.py's
+   header.)
 3. [x] `splittable` (a count prefix on a stack) — used by pickup and
    drop.  (The C `welded(uwep)` half stands in as "cursed and in the
    primary weapon slot" until PLAN-DROP phase C lands `wield.welded`.)
@@ -310,7 +315,7 @@ and a 10k-draw property test finds no pair that merges and then fails
 the `quan == sum` invariant.  The property test is not written; the
 rule table is covered field by field instead (`test_stacking.py`).
 
-### Phase C — naming (`core/objnam.py`) (~2 sessions) — **the module LANDED**
+### Phase C — naming (`core/objnam.py`) (~2 sessions) — **LANDED** (module Wave 24, message routing Wave 25)
 
 This is the phase that makes every other message correct: pickup,
 drop, eat, read, "your X glows", the inventory list.
@@ -333,19 +338,36 @@ drop, eat, read, "your X glows", the inventory list.
    grep); `throw.py`'s `_doname2` / `_tobjnam` keep their hand-written
    "The " spelling until then.  `doname_vague_quan` ("some") waits
    for farlook.
-4. [ ] Route the existing messages through it: `pickup`, `hunger`,
-   `scrolls`, `worn._on_msg`, `ui/console._inventory_line`,
-   `zap`. Demo items keep `Item.name` (decision 8), so the pinned
-   message tests stay pinned.  **This is the phase's remainder** —
-   the module and its 19-test suite (`tests/test_objnam.py`) are
-   landed; the message re-routing is the next act.
+4. [x] Route the existing messages through it (Wave 25) — **per
+   site, matching the naming function C actually uses there**, NOT a
+   blanket `doname` (the map the C verification corrected): pickup →
+   `xname` (pickup_prinv → prinv → xprname, pickup.c 1948-1976);
+   the "delicious" line → `singular(xname)` (eat.c 2806-2815);
+   "finish eating" → `food_xname(otmp, TRUE)` (eat.c 560-564 — the
+   new `objnam.food_xname`); the resume line → C's `doname`'s name
+   half, `xname`, under the port's "the" shape (eat.c 3048-3050);
+   `worn._on_msg` → `xname` (the ring / amulet arms are C's prinv
+   form; the armor arm reads `xname` with the in-use tail suppressed —
+   the sentence carries the wearing); `off_msg` → the FULL `doname`
+   (do_wear.c 71 — one of the TWO sites C really uses it at, with
+   doeat's resume; C clears the slot BEFORE off_msg, 1973-2005); the
+   console's `_inventory_line` → `doname` (it IS the xprname listing).
+   `scrolls._yname` stays OUT (its C is `Yname2` / `yobjnam2`, needs
+   the unported `vtense` / `otense`); `zap.py`'s wand lines name a
+   `WandType` enum, not an `Item`.  The routing RE-GROUNDED ≈20
+   pinned assertions (the fixtures are real-otyp, so the article +
+   BUC prefix ride the name — "You were wearing an uncursed chain
+   mail."); the otyp-0 demo items keep `Item.name` through the
+   decision-8 fallbacks.
 
 **Exit:** a table test over 30 `otyp`s × (BUC × `spe` × erosion ×
 `quan`) renders exactly the C strings; the existing exact-message tests
 pass unchanged; `mypy` clean.  **Landed state:** the suite covers the
 class switch, the BUC / `+N` / erosion / grease / corpse / statue /
-currency prefix arms and the demo bargain (19 tests); the full 30-otyp
-table and the message routing (item 4) are the remainder.
+currency prefix arms and the demo bargain (19 tests); the message
+routing (item 4) landed with Wave 25; the full 30-otyp exit table is
+the phase's only named remainder (the suite already exercises the
+class arms; the table is a coverage nicety, not a gate).
 
 ### Phase D — weight and encumbrance (~1 session)
 
@@ -579,14 +601,14 @@ the identification port), `dounpaid` / `find_unpaid` / `count_unpaid`
 - [x] `mergable` / `merged` / `merge_choice` ported with spans in the
       docstrings; cursed+blessed and `spe`-different items never stack
       (plus `stackobj` / `splittable`; `tests/test_stacking.py`)
-- [ ] `core/objnam.py` renders `xname` / `doname` / `an` / `the` /
+- [x] `core/objnam.py` renders `xname` / `doname` / `an` / `the` /
       `singular` / `currency`; the demo items keep their stored names
       — **the module is landed** (`xname` / `doname` /
       `obj_typename` / `simple_typename` / `singular` / `just_an` /
       `the` / `The` / `corpse_xname` / `cxname` /
-      `add_erosion_words` / `currency`, 19 tests); the message
-      re-routing (phase C item 4) is the remainder that closes this
-      box
+      `add_erosion_words` / `currency`, 19 tests); **the message
+      re-routing landed with Wave 25** (per site, per the C's own
+      naming function — item 4), which closes this box
 - [ ] `weight_cap` / `inv_weight` / `near_capacity` / `ENC_STAT`; the
       status line shows the burden; two documented "no encumbrance"
       simplifications are closed

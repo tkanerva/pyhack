@@ -42,6 +42,13 @@ Two house conventions the assertions follow:
   (letter + description) and appends ``" (N in total)."`` when the
   count lifted was smaller than the stack it merged into.  The tests
   pin the port's rendering; the state changes they assert are C's.
+  The NAME half is C's since PLAN-INVENT.md phase C item 4: the line
+  goes through ``objnam.xname``, so a real-otyp (discovered) item
+  renders its C name and a hand-built (otyp 0) demo item keeps its
+  stored name -- the dagger pins are unchanged because the table row
+  IS "dagger" (objects.h 200-202, ``kn`` 1: the name needs no
+  discovery), while an UNDISCOVERED real-otyp object would read its
+  bare class word (C's dknown arm, objnam.c 580-1029).
 """
 
 from core import PickupCommand, step
@@ -86,6 +93,10 @@ def _dagger(w, i, pos=HERO_POS) -> Item:
         name=OBJECTS[otyp].name,
         otyp=otyp,
         oclass=int(OBJECTS[otyp].oclass),
+        dknown=True,  # seen up close (C: observe_object); the phase C
+        # routing (PLAN-INVENT.md item 4) renders the real name only
+        # for a discovered object -- the dagger's row is kn 1 anyway,
+        # but the pin should not lean on that
         pos=pos,
     )
     w.items[it.id] = it

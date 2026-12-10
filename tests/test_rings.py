@@ -139,7 +139,16 @@ _ids = itertools.count()
 
 def _ring(otyp: ObjType, spe: int = 0, owornmask: int = 0, name=None) -> Item:
     """A runtime Item with the fine identity of the ring table row
-    `otyp` (so ``is_ring`` / ``oprop`` / ``charged`` are the C values)."""
+    `otyp` (so ``is_ring`` / ``oprop`` / ``charged`` are the C values).
+
+    ``dknown`` is True: the suite's fixtures are objects the hero has
+    seen up close, and the phase C message routing (PLAN-INVENT.md
+    item 4) renders a real-otyp item through objnam -- an UNseen ring
+    is the bare word "ring" (objnam.c 905-908's !dknown arm), which
+    would make every message pin below an unknown-object pin.  The
+    TYPE's table state (oc_name_known) is the WORLD's and is NOT set
+    here: `_add` registers it (``known=True`` by default; the
+    discovery tests pass ``known=False``)."""
     row = OBJECTS[otyp.value]
     return Item(
         id=f"ring_{next(_ids)}",
@@ -149,12 +158,15 @@ def _ring(otyp: ObjType, spe: int = 0, owornmask: int = 0, name=None) -> Item:
         oclass=int(ObjClass.RING),
         spe=spe,
         owornmask=owornmask,
+        dknown=True,
     )
 
 
 def _armor(otyp: ObjType, owornmask: int = 0) -> Item:
     """A runtime Item with the fine identity of an armour row (only the
-    worn-mask dispatch of core.worn needs one)."""
+    worn-mask dispatch of core.worn needs one); ``dknown`` for the
+    same reason as ``_ring`` (the phase C routing renders the real
+    name only for a seen object)."""
     row = OBJECTS[otyp.value]
     return Item(
         id=f"armor_{next(_ids)}",
@@ -163,14 +175,31 @@ def _armor(otyp: ObjType, owornmask: int = 0) -> Item:
         otyp=otyp.value,
         oclass=int(ObjClass.ARMOR),
         owornmask=owornmask,
+        dknown=True,
     )
 
 
-def _add(w, mon, item) -> Item:
-    """Carry `item` in `mon`'s inventory (and the world registry)."""
+def _add(w, mon, item, known: bool = True) -> Item:
+    """Carry `item` in `mon`'s inventory (and the world registry).
+
+    The item is marked SEEN up close (Item.dknown, C: observe_object)
+    when it is not already: the phase C message routing (PLAN-
+    INVENT.md item 4) renders real-otyp items through objnam, and an
+    undiscovered ring is the bare word "ring".  With `known` (the
+    default) the TYPE's discovered state is registered too -- the same
+    bookkeeping apply_discovery does (C: makeknown), because the
+    renderers read the TABLE through objnam's _nn.  `known=False`
+    keeps a discovery test's world clean: the suite's learnring /
+    ring_name tests pin the not-yet-known state and would all break
+    if every carried ring arrived pre-known."""
     item.carrier = mon.id
     mon.inventory.append(item)
     w.items[item.id] = item
+    if item.otyp and not item.dknown:
+        item.dknown = True
+    if known and item.otyp:
+        w.obj_tables.name_known.add(item.otyp)
+        w.obj_tables.encountered.add(item.otyp)
     return item
 
 
@@ -281,7 +310,16 @@ def test_ring_on_is_a_pure_producer():
     """
     w = make_world()
     hero = w.hero
-    ring = _add(w, hero, _ring(ObjType.RIN_PROTECTION, spe=1))
+    # a ring NOT carried through _add and NOT pre-observed: this test
+    # pins that ring_on mutates nothing, so the fixture must leave the
+    # discovery state alone (the _add helper marks carried items seen --
+    # C: observe_object -- and _ring sets dknown for the message pins;
+    # this test wants the UNKNOWN state, so it clears the flag)
+    ring = _ring(ObjType.RIN_PROTECTION, spe=1)
+    ring.dknown = False
+    ring.carrier = hero.id
+    hero.inventory.append(ring)
+    w.items[ring.id] = ring
 
     ev = ring_on(w, hero, ring)
     assert len(ev) == 1
@@ -347,7 +385,7 @@ def test_learnring_branches():
     """
     # observed + type unknown -> the type is discovered
     w = make_world()
-    ring = _add(w, w.hero, _ring(ObjType.RIN_PROTECTION, spe=1))
+    ring = _add(w, w.hero, _ring(ObjType.RIN_PROTECTION, spe=1), known=False)
     ev = learnring(w, w.hero, ring, observed=True)
     assert len(ev) == 1
     assert ev[0].mark_known is True
@@ -359,7 +397,7 @@ def test_learnring_branches():
     # observed + type ALREADY known -> idempotent (the type stays known,
     # the item is still marked seen)
     w2 = make_world()
-    ring2 = _add(w2, w2.hero, _ring(ObjType.RIN_PROTECTION, spe=1))
+    ring2 = _add(w2, w2.hero, _ring(ObjType.RIN_PROTECTION, spe=1), known=False)
     _discover(w2, ObjType.RIN_PROTECTION)
     ev = learnring(w2, w2.hero, ring2, observed=True)
     assert ev[0].mark_known is True
@@ -369,7 +407,7 @@ def test_learnring_branches():
 
     # NOT observed (a passive ring) + type unknown -> seen only
     w3 = make_world()
-    ring3 = _add(w3, w3.hero, _ring(ObjType.RIN_WARNING))
+    ring3 = _add(w3, w3.hero, _ring(ObjType.RIN_WARNING), known=False)
     ev = learnring(w3, w3.hero, ring3, observed=False)
     assert ev[0].mark_known is False
     assert ev[0].mark_encountered is True
@@ -403,7 +441,7 @@ def test_enchantment_revealed_only_for_charged_known():
 
     # ...but a charged ring whose TYPE is still unknown keeps it hidden
     w2 = make_world()
-    ring2 = _add(w2, w2.hero, _ring(ObjType.RIN_PROTECTION, spe=2))
+    ring2 = _add(w2, w2.hero, _ring(ObjType.RIN_PROTECTION, spe=2), known=False)
     ev = learnring(w2, w2.hero, ring2, observed=False)
     assert ev[0].mark_known is False
     assert ev[0].reveal_spe is False
@@ -431,7 +469,7 @@ def test_apply_discovery_is_idempotent():
     insert included -- is skipped.
     """
     w = make_world()
-    ring = _add(w, w.hero, _ring(ObjType.RIN_GAIN_STRENGTH, spe=1))
+    ring = _add(w, w.hero, _ring(ObjType.RIN_GAIN_STRENGTH, spe=1), known=False)
     ev = learnring(w, w.hero, ring, observed=True)
     apply_discovery(w, ev[0])
     snap = (
@@ -572,7 +610,7 @@ def test_attribute_messages():
     # whose observable is FALSE when ACURR does not move, so learnring is
     # called with observed = FALSE and discovers nothing)
     w = make_world()
-    flat = _add(w, w.hero, _ring(ObjType.RIN_GAIN_STRENGTH, spe=0))
+    flat = _add(w, w.hero, _ring(ObjType.RIN_GAIN_STRENGTH, spe=0), known=False)
     ev = ring_on(w, w.hero, flat)
     assert [e for e in ev if isinstance(e, MessageEvent)] == []
     assert [e for e in ev if isinstance(e, DiscoveryEvent)][0].mark_known is False
@@ -655,7 +693,7 @@ def test_protection_ring_moves_ac():
     # a spe 0 protection ring: no AC change, seen only (C: observed =
     # spe != 0)
     w2 = make_world(hero=make_hero(ac=10))
-    flat = _add(w2, w2.hero, _ring(ObjType.RIN_PROTECTION, spe=0))
+    flat = _add(w2, w2.hero, _ring(ObjType.RIN_PROTECTION, spe=0), known=False)
     dowear(w2, "player", flat.id, SeqRng())
     assert uac(w2, w2.hero) == 10
     assert flat.dknown is True
@@ -675,8 +713,14 @@ def test_two_protection_rings_stack():
     """
     w = make_world(hero=make_hero(ac=10))
     hero = w.hero
-    left = _add(w, hero, _ring(ObjType.RIN_PROTECTION, spe=2, owornmask=W_RINGL))
-    right = _add(w, hero, _ring(ObjType.RIN_PROTECTION, spe=1, owornmask=W_RINGR))
+    # known=False: this test pins the disco[] bookkeeping of the
+    # discovery itself, so the type must start unknown
+    left = _add(
+        w, hero, _ring(ObjType.RIN_PROTECTION, spe=2, owornmask=W_RINGL), known=False
+    )
+    right = _add(
+        w, hero, _ring(ObjType.RIN_PROTECTION, spe=1, owornmask=W_RINGR), known=False
+    )
     # the discovery fires once per hand (one DiscoveryEvent per ring),
     # while the type is learned only once
     ev_l = [e for e in ring_on(w, hero, left) if isinstance(e, DiscoveryEvent)]
@@ -923,7 +967,14 @@ def test_ring_name_unknown():
     for the seen-but-unidentified case, which C names differently.
     """
     w = make_world()
-    ring = _add(w, w.hero, _ring(ObjType.RIN_PROTECTION, spe=1))
+    # NOT through _add: the helper marks the carried item's TYPE
+    # discovered (the phase C renderers need the real name), and this
+    # test pins the UNSEEN rendering -- the ring is carried by hand
+    ring = _ring(ObjType.RIN_PROTECTION, spe=1)
+    ring.dknown = False  # _ring marks seen for the message pins
+    ring.carrier = w.hero.id
+    w.hero.inventory.append(ring)
+    w.items[ring.id] = ring
     assert ring_name(w, ring) == "ring"
     assert ring.otyp not in w.obj_tables.name_known
 
@@ -982,7 +1033,7 @@ def test_ring_name_reads_the_table():
     the first half of this test pins.
     """
     w = make_world()
-    ring = _add(w, w.hero, _ring(ObjType.RIN_PROTECTION))
+    ring = _add(w, w.hero, _ring(ObjType.RIN_PROTECTION), known=False)
     descr = typename(w.obj_tables, ring.otyp)
     assert descr is not None
     assert descr == w.obj_tables.descr[ring.otyp]
@@ -1064,9 +1115,22 @@ def test_dowear_dotakeoff_round_trip():
     there spells the intent out as "you were wearing a moonstone ring
     (on right hand)", i.e. the hand is still named.  do_name's doname
     carries no article in C; the port's "the" is its own rendering.
+
+    The phase C routing (PLAN-INVENT.md item 4) makes off_msg's name
+    the FULL C doname: the ring is identified by the wear (the
+    DiscoveryEvent above), so C's doname reads "a ring of protection"
+    (objnam.c 905-912's ring-of arm; the RING arm takes "uncursed"
+    only while unidentified, 1341-1343) under the port's "the" shape,
+    with the port's "(on left hand)" hand word.  The ring is carried
+    discovered AND identified (the ``_add`` default plus the item's
+    ``known``): C's newgame starts the hero's own gear identified
+    (u_init's ini_inv), so the doff line's doname reads the identified
+    ring-of arm -- no "uncursed" prefix (1341-1343's arm fires only
+    while unidentified).
     """
     w = make_world(hero=make_hero(ac=10))
     ring = _add(w, w.hero, _ring(ObjType.RIN_PROTECTION, spe=1))
+    ring.known = True  # C's newgame: the hero's own gear is identified
     assert uac(w, w.hero) == 10
 
     ev = step(w, WearCommand(ring.id), CountingRandom(3))
@@ -1081,9 +1145,13 @@ def test_dowear_dotakeoff_round_trip():
     ev = step(w, TakeOffCommand(ring.id), CountingRandom(3))
     assert uac(w, w.hero) == 10
     assert ring.owornmask == 0
+    # the full C doname (phase C item 4): the ring is a RING, and
+    # C's implicit-uncursed arm fires for a ring EVEN when
+    # identified (objnam.c 1341-1343) -- the port's "the" article
+    # shape keeps C's prefix words
     assert any(
         isinstance(e, MessageEvent)
-        and e.text == "You were wearing the ring of protection (on left hand)."
+        and e.text == "You were wearing an uncursed ring of protection (on left hand)."
         for e in ev
     )
 

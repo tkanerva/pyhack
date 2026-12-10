@@ -759,6 +759,35 @@ def _demo_xname_stored(item: Item) -> str:
 
 
 # ------------------------------------------------------------
+# food_xname (C: src/eat.c 217-235) -- the eating lines' name
+# ------------------------------------------------------------
+
+
+def food_xname(world: Optional[World], item: Item, the_pfx: bool = False) -> str:
+    """C: food_xname (src/eat.c 217-235) -- the name an eating line
+    quotes: a corpse takes ``corpse_xname`` (CXN_SINGULAR, plus
+    CXN_PFX_THE when ``the_pfx``; a personal name takes no "the"),
+    everything else ``singular(otmp, xname)``; ``the_pfx`` then runs
+    ``the()`` over the result (a no-op for a personal name).
+
+    The decision-8 demo bargain (PLAN-INVENT.md): the otyp-0 hand-built
+    items keep their stored name -- food_xname is eat.c's slice, and
+    the bare-name fallback is this module's own convention."""
+    if item.otyp == 0:
+        result = _pluralize(item.name, False)
+    elif item.otyp == int(O.CORPSE):
+        result = corpse_xname(item, omit_corpse=False, article=True)
+        pm = _pm(item.corpsenm)
+        if pm is not None and type_is_pname(pm):
+            the_pfx = False
+    else:
+        result = singular(world, item)
+    if the_pfx:
+        result = the(result)
+    return result
+
+
+# ------------------------------------------------------------
 # singular (C: objnam.c 2119-2134)
 # ------------------------------------------------------------
 
@@ -796,13 +825,20 @@ def doname(world: World, item: Item) -> str:
 
 
 def _demo_doname(item: Item) -> str:
-    """The decision-8 path: the count plus the stored name plus the
-    worn tail -- the rendering the pinned message tests already pin
-    (``3 arrows``, ``chain mail (being worn)``)."""
+    """The decision-8 path: the count plus the stored name -- the
+    rendering the pinned message tests already pin (``3 arrows``).
+
+    NO worn tail: C's doname never carries one either -- doname_base
+    ends with the bare ``bp`` (xname's output) and the in-use tail is
+    a separate function C's message sites do not append (the prinv /
+    xprname listing shows it, the sentences do not).  The port's
+    sentence shapes ("You are now wearing the X.") carry the wearing
+    in the sentence itself; a caller that wants the tail calls
+    ``xname`` (or ``invent.worn_suffix``) directly."""
     name = item.name
     if item.quan != 1:
         name = f"{item.quan} {makeplural(name)}"
-    return name + _worn_suffix(item)
+    return name
 
 
 def _doname(world: World, item: Item) -> str:
@@ -894,7 +930,10 @@ def _doname(world: World, item: Item) -> str:
         rest = prefix[2:]
         prefix = just_an(rest if rest else bp) + rest
 
-    return prefix + bp + _worn_suffix(item)
+    # NO worn tail (same rule as _demo_doname): C's doname_base ends
+    # with the bare bp; the in-use tail belongs to xname / the prinv
+    # listing, not to the sentence-shaped message sites
+    return prefix + bp
 
 
 def _ismnum(corpsenm: int) -> bool:
@@ -920,6 +959,7 @@ __all__ = [
     "corpse_xname",
     "currency",
     "cxname",
+    "food_xname",
     "doname",
     "just_an",
     "obj_pmname",

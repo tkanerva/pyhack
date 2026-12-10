@@ -380,7 +380,12 @@ def _kit_items() -> List[Item]:
     """One item per class, letters a..g -- the console keymap's kit
     (tests/test_console.py) rebuilt for the round trips: a wearable, a
     wand, a potion, a scroll, a weapon, a food and a book of healing
-    (a self spell, so casting it needs no direction)."""
+    (a self spell, so casting it needs no direction).  Every piece is
+    marked SEEN up close (Item.dknown, C: observe_object): the phase C
+    message routing (PLAN-INVENT.md item 4) renders real-otyp items
+    through objnam, and an undiscovered object is its bare class word
+    or description -- the prompt labels and the wear line below quote
+    C's names."""
     return [
         Item(
             id="cloak",
@@ -389,6 +394,7 @@ def _kit_items() -> List[Item]:
             name="leather cloak",
             oclass=ObjClass.ARMOR.value,
             invlet="a",
+            dknown=True,
         ),
         Item(
             id="wand",
@@ -422,6 +428,7 @@ def _kit_items() -> List[Item]:
             name="dagger",
             oclass=ObjClass.WEAPON.value,
             invlet="e",
+            dknown=True,
         ),
         Item(
             id="apple",
@@ -430,6 +437,7 @@ def _kit_items() -> List[Item]:
             name="apple",
             oclass=ObjClass.FOOD.value,
             invlet="f",
+            dknown=True,
         ),
         Item(
             id="book",

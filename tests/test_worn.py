@@ -109,7 +109,14 @@ _COARSE = {
 def _item(
     otyp: ObjType, name: str | None = None, spe=0, quan=1, cursed=False, owornmask=0
 ) -> Item:
-    """A runtime Item with the fine identity of table row `otyp`."""
+    """A runtime Item with the fine identity of table row `otyp`,
+    marked SEEN up close (Item.dknown, C: observe_object): the phase C
+    message routing (PLAN-INVENT.md item 4) renders real-otyp items
+    through objnam, and an undiscovered object is its bare class word
+    or shuffled description -- the fixture would otherwise pin the
+    unknown-object rendering by accident.  The TYPE's table state
+    (oc_name_known) is the suite's per-test concern; `_add` sets it in
+    the world under test."""
     o = OBJECTS[otyp.value]
     oclass = int(o.oclass)
     return Item(
@@ -122,14 +129,34 @@ def _item(
         quan=quan,
         cursed=cursed,
         owornmask=owornmask,
+        dknown=True,
     )
 
 
 def _add(w, mon, item) -> Item:
-    """Carry `item` in `mon`'s inventory (and the world registry)."""
+    """Carry `item` in `mon`'s inventory (and the world registry).
+
+    The item's TYPE is marked discovered and the item seen in the
+    world the test is about to use -- the same bookkeeping the core's
+    apply_discovery does (C: makeknown + observe_object): the phase C
+    message routing (PLAN-INVENT.md item 4) renders real-otyp items
+    through objnam, and C's xname reads the REAL name only for a
+    discovered type (an undiscovered ring is the bare word "ring",
+    objnam.c 905-908), so a fixture that never observed its own item
+    would pin the unknown-object rendering by accident.  `_item`
+    already sets the item's own ``dknown``; this adds the TYPE's
+    table state in `w` (the per-game oc_name_known / oc_encountered
+    set the renderers read through objnam's _nn)."""
     item.carrier = mon.id
     mon.inventory.append(item)
     w.items[item.id] = item
+    if item.otyp:
+        # the TYPE's table state, straight to the world under test
+        # (the same bookkeeping apply_discovery does -- C: makeknown +
+        # observe_object -- written directly because the item outlives
+        # the fixture call and the renderers read the TABLE)
+        w.obj_tables.name_known.add(item.otyp)
+        w.obj_tables.encountered.add(item.otyp)
     return item
 
 
@@ -648,16 +675,21 @@ def test_dowear_rings_fill_left_then_right():
     fill.", "ring-", "fingers")` (2258-2262)."""
     w = make_world(hero=make_hero(ac=10))
     hero = w.hero
-    r1 = _add(
-        w, hero, _item(ObjType.RIN_PROTECTION, name="ring of protection (+1)", spe=1)
-    )
-    r2 = _add(
-        w, hero, _item(ObjType.RIN_PROTECTION, name="ring of protection (+1)", spe=1)
-    )
+    # the rings are DISCOVERED (the phase C routing, PLAN-INVENT.md
+    # item 4, renders the C name of a seen object); the table row's
+    # name is "protection" and C's RING xname arm is "ring of X"
+    # (objnam.c 905-912), so the C-faithful line is "ring of
+    # protection (on left hand)" -- the port's old "(+1)" fixture
+    # spelling is replaced by C's own rendering, the +N riding the
+    # name only when identified (the identification system has not
+    # landed: bknown is always True in objnam, so the prefix carries
+    # "uncursed" -- the don't-know-the-enchantment state)
+    r1 = _add(w, hero, _item(ObjType.RIN_PROTECTION, spe=1))
+    r2 = _add(w, hero, _item(ObjType.RIN_PROTECTION, spe=1))
     ev = dowear(w, "player", r1.id, SeqRng())
-    assert [e.text for e in ev] == ["ring of protection (+1) (on left hand)"]
+    assert [e.text for e in ev] == ["ring of protection (on left hand)"]
     ev = dowear(w, "player", r2.id, SeqRng())
-    assert [e.text for e in ev] == ["ring of protection (+1) (on right hand)"]
+    assert [e.text for e in ev] == ["ring of protection (on right hand)"]
     assert uac(w, hero) == 8  # 10 - 2
     # no more fingers
     r3 = _add(w, hero, _item(ObjType.RIN_PROTECTION, spe=1))
@@ -667,6 +699,12 @@ def test_dowear_rings_fill_left_then_right():
 
 
 def test_dowear_amulet():
+    """The amulet arm of C's on_msg is the prinv add-to-invent line;
+    the port keeps its "<name> (being worn)" shape with the C-faithful
+    name (PLAN-INVENT.md phase C item 4): a discovered AMULET_OF_
+    GUARDING reads "amulet of guarding" (objnam.c 660-676's amulet
+    arm, nn -> actualn -- the port's worn_suffix spells the C tail
+    "(being worn)" for the amulet slot; C says "(around neck)")."""
     w = make_world(hero=make_hero(ac=10))
     hero = w.hero
     amul = _add(w, hero, _item(ObjType.AMULET_OF_GUARDING))
@@ -689,6 +727,14 @@ def test_dotakeoff_suit():
     (67-72, 1973-2005), which is the zero-delay line and says "a chain
     mail" (`doname`).
 
+    The phase C routing (PLAN-INVENT.md item 4) makes off_msg's name
+    the FULL C doname -- and this fixture's chain mail is an
+    unidentified ARMOR piece, so C's implicit-uncursed arm (objnam.c
+    1330-1350: ARMOR / RING take "uncursed" EVEN when identified) says
+    "an uncursed chain mail"; the port keeps its "the" article shape
+    and C's prefix words (the same re-grounding the wave recorded for
+    the pickup / eat lines).
+
     The AC is C's: nothing is worn any more, so `find_ac` is the bare
     10."""
     w = make_world(hero=make_hero(ac=10))
@@ -696,7 +742,7 @@ def test_dotakeoff_suit():
     mail = _add(w, hero, _item(ObjType.CHAIN_MAIL, owornmask=W_ARM))
     assert uac(w, hero) == 5
     ev = dotakeoff(w, "player", mail.id, SeqRng())
-    assert [e.text for e in ev] == ["You were wearing the chain mail."]
+    assert [e.text for e in ev] == ["You were wearing an uncursed chain mail."]
     assert mail.owornmask == 0
     assert uac(w, hero) == 10
 
@@ -725,9 +771,10 @@ def test_dotakeoff_layering():
         "You can't take that off without taking off "
         "your leather cloak and chain mail first."
     ]
-    # the cloak itself comes off
+    # the cloak itself comes off -- the full C doname (the uncursed
+    # ARMOR prefix; see test_dotakeoff_suit)
     ev = dotakeoff(w, "player", cloak.id, SeqRng())
-    assert [e.text for e in ev] == ["You were wearing the leather cloak."]
+    assert [e.text for e in ev] == ["You were wearing an uncursed leather cloak."]
     # the shirt is still under the suit
     ev = dotakeoff(w, "player", shirt.id, SeqRng())
     assert [e.text for e in ev] == [
@@ -735,11 +782,13 @@ def test_dotakeoff_layering():
     ]
     # now the suit comes off...
     assert [e.text for e in dotakeoff(w, "player", mail.id, SeqRng())] == [
-        "You were wearing the chain mail."
+        "You were wearing an uncursed chain mail."
     ]
-    # ...and the shirt (now under nothing)
+    # ...and the shirt (now under nothing) -- a SHIRT is not an
+    # accessory the implicit-uncursed arm names?  It IS ARMOR class,
+    # so the prefix rides it too (C 1330-1350)
     assert [e.text for e in dotakeoff(w, "player", shirt.id, SeqRng())] == [
-        "You were wearing the Hawaiian shirt."
+        "You were wearing an uncursed Hawaiian shirt."
     ]
 
 
@@ -866,18 +915,21 @@ def test_doddoremarm_takes_off_four_in_one_turn():
     for it in (mail, cloak, helm, boots):
         assert it.owornmask == 0, it.name
     assert uac(w, hero) == 10
-    # C's off_msg lines (`take_off` calls it after every item, 2911-2912)
+    # C's off_msg lines (`take_off` calls it after every item,
+    # 2911-2912), the full C doname since PLAN-INVENT.md item 4 --
+    # every piece here is ARMOR class, so the implicit-uncursed prefix
+    # (C 1330-1350) rides all four; the port keeps its "the" article
     texts = [e.text for e in ev if hasattr(e, "text")]
-    assert "You were wearing the leather cloak." in texts
-    assert "You were wearing the helmet." in texts
-    assert "You were wearing the chain mail." in texts
-    assert "You were wearing the low boots." in texts
+    assert "You were wearing an uncursed leather cloak." in texts
+    assert "You were wearing an uncursed helmet." in texts
+    assert "You were wearing an uncursed chain mail." in texts
+    assert "You were wearing an uncursed pair of low boots." in texts
     # ...and in takeoff_order: cloak, helmet, armor, boots (do_wear.c 17-21)
     assert (
-        texts.index("You were wearing the leather cloak.")
-        < texts.index("You were wearing the helmet.")
-        < texts.index("You were wearing the chain mail.")
-        < texts.index("You were wearing the low boots.")
+        texts.index("You were wearing an uncursed leather cloak.")
+        < texts.index("You were wearing an uncursed helmet.")
+        < texts.index("You were wearing an uncursed chain mail.")
+        < texts.index("You were wearing an uncursed pair of low boots.")
     )
     assert count_worn_stuff(hero) == 0
 

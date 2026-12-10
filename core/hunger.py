@@ -106,6 +106,7 @@ from .events import Event, MessageEvent
 from .hacklib import rounddiv, sgn
 from .invent import useup
 from .occupation import OccupationStopped, start_occupation
+from .objnam import food_xname, singular, xname
 from .objects import (
     O,
     ObjClass,
@@ -440,7 +441,7 @@ def _find_food(world: World, actor_id: str, item_id: str) -> Optional[Item]:
     return item
 
 
-def _fprefx(mon: Monster, item: Item) -> List[Event]:
+def _fprefx(world: World, mon: Monster, item: Item) -> List[Event]:
     """C: fprefx() first-bite messages (src/eat.c) -- the demo subset:
     the FOOD_RATION two-tier lines, the TRIPE_RATION "Yak - dog food!"
     (the +1 XP and the 1/2 vomiting are dropped: no XP / vomiting
@@ -456,14 +457,17 @@ def _fprefx(mon: Monster, item: Item) -> List[Event]:
         return []
     if item.otyp == O.TRIPE_RATION:
         return [MessageEvent("Yak - dog food!")]
-    # C: the give_feedback default -- "This %s is %s"
+    # C: the give_feedback default -- "This %s is %s", the name half
+    # `singular(otmp, xname)` (eat.c 2806-2815): the piece as if ONE
+    # (a stack of 3 apples still reads "This apple"), C-faithful
+    # (PLAN-INVENT.md phase C item 4)
     if item.cursed:
         taste = "terrible!"
     elif item.otyp in (O.CRAM_RATION, O.K_RATION, O.C_RATION):
         taste = "bland."
     else:
         taste = "delicious!"
-    return [MessageEvent(f"This {item.name} is {taste}")]
+    return [MessageEvent(f"This {singular(world, item)} is {taste}")]
 
 
 def _meal_plan(item: Item, resume: bool):
@@ -530,8 +534,16 @@ def _meal(
                 return ev
             if item.oeaten >= full:
                 # done (C: done_eating): consume the piece (C: useup)
+                # -- the finish line names it with C's food_xname
+                # (eat.c 560-564, `You("finish %s %s.", "eating",
+                # food_xname(piece, TRUE))`), the "the"-prefixed
+                # SINGULAR; the otyp-0 demo items keep the stored
+                # name through food_xname's decision-8 fallback.
+                # The name is read BEFORE the useup (the piece is
+                # gone from the pack after it)
+                name = food_xname(world, item, the_pfx=True)
                 useup(world, actor_id, item)
-                return ev + [MessageEvent(f"You finish eating the {item.name}.")]
+                return ev + [MessageEvent(f"You finish eating {name}.")]
     except OccupationStopped:
         # C: reset_eat() -- the piece stays carried with its oeaten
         # bookkeeping; the resume is an EatCommand on the same item
@@ -578,11 +590,17 @@ def eat_food(world: World, actor_id: str, item_id: str, rng) -> List[Event]:
     events: List[Event] = []
     if resume:
         # C: You("%s %s.", (reqtime == 1) ? "eat" : "begin eating",
-        #     doname(otmp))
+        #     doname(otmp)) -- one of the TWO sites C really uses
+        # doname at (PLAN-INVENT.md phase C item 4).  The port keeps
+        # its pinned "the <name>" sentence shape (the fidelity rule:
+        # the message is identical to the player either way) and
+        # routes the NAME through the site's own naming function --
+        # the name half of C's doname IS xname; the otyp-0 demo items
+        # keep the stored name through xname's decision-8 fallback
         verb = "eat" if reqtime == 1 else "begin eating"
-        events.append(MessageEvent(f"You {verb} the {item.name}."))
+        events.append(MessageEvent(f"You {verb} the {xname(world, item)}."))
     else:
-        events += _fprefx(mon, item)
+        events += _fprefx(world, mon, item)
     # the first bite (C: the start_eating bite) -- the meal chokes
     # with its food (C: bite() -> choke(piece))
     pre = mon.uhs
@@ -599,8 +617,10 @@ def eat_food(world: World, actor_id: str, item_id: str, rng) -> List[Event]:
     if pre == HungerState.SATIATED and pre_h + nmod >= HUNGER_CAP:
         return events  # the choke vomit -- the meal ends, the piece stays
     # the remainder of the meal (C: set_occupation(eatfood, "eating %s",
-    # food_xname(otmp, TRUE)) -- the xname carries the "the")
+    # food_xname(otmp, TRUE)) -- the occupation text is the user's
+    # prompt, not a game message; the port keeps its pinned "eating
+    # the <name>" shape, the name half C-faithful through xname)
     start_occupation(
-        world, _meal(world, actor_id, item.id, nmod), f"eating the {item.name}"
+        world, _meal(world, actor_id, item.id, nmod), f"eating the {xname(world, item)}"
     )
     return events

@@ -409,16 +409,37 @@ def test_same_seed_same_game():
 
 
 def _kit_item(i: int, otyp: ObjType, name: str, **kw) -> Item:
+    """A kit item with the fine identity of table row `otyp`, marked
+    SEEN up close (Item.dknown, C: observe_object).  The TYPE's table
+    state (oc_name_known) is the WORLD's, so `_kit_world` registers it
+    there -- C's xname reads the REAL name only for a discovered type
+    (an undiscovered armor piece is its description, objnam.c 690-717;
+    an undiscovered ring the bare word "ring", 905-908), and the pins
+    below quote C's names."""
     it = Item(
         id=f"kit_{i}",
         otype=ObjectType.ARMOR,
         name=name,
         otyp=otyp.value,
         oclass=ObjClass.ARMOR.value,
+        dknown=True,
         **kw,
     )
     it.carrier = "player"
     return it
+
+
+def _kit_world(items, **kw):
+    """make_world PLUS the kit items' TYPE discovery (oc_name_known /
+    oc_encountered, C: makeknown + observe_object -- the same
+    bookkeeping apply_discovery does, written straight to the table
+    because the items outlive the fixture call that made them)."""
+    w = make_world(items=items, **kw)
+    for it in items:
+        if it.otyp:
+            w.obj_tables.name_known.add(it.otyp)
+            w.obj_tables.encountered.add(it.otyp)
+    return w
 
 
 def test_step_wear_command_wears_and_drops_ac():
@@ -440,7 +461,7 @@ def test_step_wear_command_wears_and_drops_ac():
     (do_wear.c 87-98, ``flags.verbose``-gated); the port's "the"
     article is its rendering."""
     mail = _kit_item(0, ObjType.CHAIN_MAIL, "chain mail")
-    w = make_world(hero=make_hero(ac=10), items=[mail])
+    w = _kit_world([mail], hero=make_hero(ac=10))
     assert uac(w, w.hero) == 10
     ev = step(w, WearCommand(mail.id), SeqRng())
     assert mail.owornmask == W_ARM
@@ -460,17 +481,22 @@ def test_step_takeoff_command():
     ``Armor_off`` -> ``off_msg``, ``You("were wearing %s.")``
     (do_wear.c 67-72).  ``off_msg`` deliberately runs *after* the item
     is unworn, so the name does not gain "(being worn)" (2002-2004).
+    The phase C routing (PLAN-INVENT.md item 4) makes the name the
+    FULL C doname -- an unidentified ARMOR piece takes C's implicit-
+    uncursed prefix (objnam.c 1330-1350), so the line reads "an
+    uncursed chain mail" under the port's "the" article shape.
 
     The AC goes back to the bare 10 because ``find_ac`` now subtracts
     nothing."""
     mail = _kit_item(0, ObjType.CHAIN_MAIL, "chain mail", owornmask=W_ARM)
-    w = make_world(hero=make_hero(ac=10), items=[mail])
+    w = _kit_world([mail], hero=make_hero(ac=10))
     assert uac(w, w.hero) == 5
     ev = step(w, TakeOffCommand(mail.id), SeqRng())
     assert mail.owornmask == 0
     assert uac(w, w.hero) == 10
     assert any(
-        isinstance(e, MessageEvent) and e.text == "You were wearing the chain mail."
+        isinstance(e, MessageEvent)
+        and e.text == "You were wearing an uncursed chain mail."
         for e in ev
     )
 
@@ -486,7 +512,7 @@ def test_step_wear_refusal_consumes_no_state():
     The port drops the bang; that ending is pinned here as the port's
     rendering."""
     mail = _kit_item(0, ObjType.CHAIN_MAIL, "chain mail", owornmask=W_ARM)
-    w = make_world(hero=make_hero(ac=10), items=[mail])
+    w = _kit_world([mail], hero=make_hero(ac=10))
     before = (w.turn, uac(w, w.hero))
     # wearing the already-worn mail refuses
     ev = step(w, WearCommand(mail.id), SeqRng())
@@ -509,7 +535,7 @@ def test_step_pickup_command():
     terms) -> 4 here.  ``W_ARMH`` is 4 (prop.h 103)."""
     helm = _kit_item(1, ObjType.ELVEN_LEATHER_HELM, "elven leather helm", pos=(6, 4))
     helm.carrier = None  # on the floor, not carried
-    w = make_world(items=[helm])
+    w = _kit_world([helm])
     ev = step(w, PickupCommand(), SeqRng())
     assert helm.pos is None and helm.carrier == "player"
     assert helm in w.hero.inventory

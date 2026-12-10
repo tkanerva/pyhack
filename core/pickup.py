@@ -14,13 +14,24 @@ Simplifications (documented, not bugs):
 
 - No inventory cap (C INV_MAX), no leashes / containers / food
   checks, no encumbrance refusal (C's hold_another_object
-  near_capacity branch -- PLAN-INVENT.md phase D).
-- The line is "You pick up the X." -- one name, no count and no BUC /
-  `+N` wording, which is PLAN-INVENT.md phase C's `doname`.  The stack
-  itself is real: addinv merges a compatible item into the pack
-  (PLAN-INVENT.md phase B), so a second dagger becomes `quan == 2` of
-  the one already carried while the message still names the dagger
-  that was on the floor (C: the picked object, before it merges).
+  near_capacity branch -- PLAN-INVENT.md phase D), and no encumbrance
+  prefix on the line (C's pickup_prinv "slightly / moderately
+  burdened" prefix, pickup.c 1959-1973 -- phase D).
+- The line is "You pick up the X." -- the port's sentence shape,
+  C-faithful in its NAME (PLAN-INVENT.md phase C item 4): C prints
+  the inventory form (pickup_prinv -> prinv -> xprname, pickup.c
+  1948-1976 / invent.c 2915-2995, "a - a dagger", with
+  " (N in total)." for a partial stack), but the player-facing rule
+  keeps the port's sentence and routes the name through C's own
+  naming function at this site -- `xname` (the `prinv`/`xprname` line
+  is built on `doname`, whose name half IS `xname`; PLAN-INVENT.md
+  decision 9's slice).  The article stays the port's "the" (C's form
+  carries the count / article / BUC prefix; see test_pickup.py's
+  header).  The stack itself is real: addinv merges a compatible item
+  into the pack (PLAN-INVENT.md phase B), so a second dagger becomes
+  `quan == 2` of the one already carried while the message still
+  names the dagger that was on the floor (C: the picked object,
+  before it merges).
 - "Topmost" is the item C's per-tile chain head would be: the most
   recently placed (C add_lev() inserts at the head), i.e. the last
   entry in ``world.items_at()``'s insertion order.  Unobservable in
@@ -33,6 +44,7 @@ from typing import List
 
 from .events import Event, MessageEvent
 from .invent import addinv
+from .objnam import xname
 from .objects import ObjClass
 from .types import World
 
@@ -57,7 +69,9 @@ def pickup(world: World, mon_id: str, rng) -> List[Event]:
     # the survivor: addinv merges, so ``top`` may be gone from the world
     # afterwards and the pack's stack is the item that is really carried
     item = addinv(world, mon_id, top)
-    events: List[Event] = [MessageEvent(f"You pick up the {top.name}.")]
+    # C: pickup_prinv -> prinv -> xprname, whose name half is doname's
+    # xname; the port keeps its sentence shape, C-faithful name
+    events: List[Event] = [MessageEvent(f"You pick up the {xname(world, top)}.")]
     if mon.is_hero:
         events += _shop_billing(world, mon, item)
     return events

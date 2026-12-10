@@ -5,6 +5,84 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 25: the message routing -- PLAN-INVENT.md phase C item 4
+
+**Why:** the naming module (`core/objnam.py`, Wave 24) was landed but
+nothing read it yet -- the game's messages still quoted the hand-written
+`Item.name`.  This wave routes the message sites through the naming
+function C actually uses AT EACH SITE (the corrected map, per the C:
+C uses `xname` / `singular` / `food_xname` at most sites, NOT
+`doname`; only `off_msg` (do_wear.c 71) and `doeat`'s resume line
+(eat.c 3048-3050) carry a real `doname`).  `scrolls._yname` stays out
+(its C is `Yname2` / `yobjnam2`, needs the unported `vtense` /
+`otense`) and `zap.py`'s wand lines name a `WandType` enum, not an
+`Item`.  The fidelity rule kept each port sentence's SHAPE ("You pick
+up the X.") while the NAME half became C's.
+
+1. **`core/objnam.py`**: `food_xname` added (eat.c 217-235 -- the
+   corpse arm via `corpse_xname` (the personal name drops the "the"),
+   everything else `singular(otmp, xname)`, `the_pfx` runs `the()`);
+   **the worn tail came OFF `doname`** -- C's `doname_base` ends with
+   the bare `bp` (xname's output) and the in-use tail belongs to
+   `xname` / the prinv listing, not to the sentence-shaped message
+   sites; `_demo_doname` and `_doname` both dropped their `_worn_suffix`
+   append accordingly (the pinned "chain mail (being worn)" spelling
+   now rides `xname`'s suffix at the sites that want it).
+2. **`core/pickup.py`**: the line's name is `xname` (C: pickup_prinv
+   -> prinv -> xprname, pickup.c 1948-1976 / invent.c 2915-2995 --
+   the inventory line's name half IS `xname`; the port keeps its "You
+   pick up the X." sentence, documented divergence).
+3. **`core/hunger.py`**: the "delicious" line's name is
+   `singular(world, item)` (C: give_feedback, eat.c 2806-2815 -- the
+   piece as if ONE, a stack of 3 apples still reads "This apple");
+   `_fprefx` gained the `world` parameter for it.  The "finish eating"
+   line is `food_xname(world, item, the_pfx=True)` (C: done_eating,
+   eat.c 560-564), read BEFORE the `useup` (the piece is gone
+   afterwards).  The resume line ("You begin eating the X.") routes
+   through `xname` (C's `doname(otmp)`, eat.c 3048-3050 -- the name
+   half is `xname`; the port keeps its "the" article shape); the
+   occupation text (the user prompt, not a game message) reads
+   `xname` too.
+4. **`core/worn.py`**: `_on_msg` / `_off_msg` take `world`.  The ring
+   arm and the amulet arm are C's prinv add-to-invent form -- the
+   name is `xname` (which already carries the "(on left hand)" tail;
+   the amulet arm keeps the port's "(being worn)" tail because C's
+   `xname` has no W_AMUL arm).  The armor arm ("You are now wearing
+   the X.") reads `xname` with the in-use tail SUPPRESSED (the
+   sentence carries the wearing; new `_bare_name` helper).  `_off_msg`
+   is the one site C really uses `doname` (do_wear.c 71): the FULL C
+   `doname` -- and C's armoroff clears the slot BEFORE `off_msg` runs
+   (1973-2005), so the port now clears first and `doname` reads the
+   unworn item.
+5. **`ui/console.py`**: `_inventory_line` is the xprname listing
+   (invent.c 2935-2995), whose text is `doname` -- the full C name
+   (count, article, BUC prefix) through `objnam.doname`.
+6. **`core/worldgen.py`**: the starting kit is marked SEEN and its
+   TYPE discovered (C's newgame knowledge state -- the hero knows its
+   own gear), so the routed names render ("an uncursed short sword");
+   the enchantment stays UNrevealed (C's newgame does not identify the
+   gear, so the `+N` never rides the name; the kit's stored "ring of
+   protection (+1)" is demo spelling only).
+7. **Tests** (the suite stays 1874; the routing RE-GROUNDED the pins
+   the dead round's "every pinned test stays pinned" claim had
+   predicted would survive -- the fixtures are real-otyp, so
+   `doname`'s article + BUC prefix changes the line): test_worn's
+   off_msg pins read "an uncursed chain mail." / "an uncursed
+   leather cloak." / "an uncursed Hawaiian shirt." / "an uncursed
+   pair of low boots." (the implicit-uncursed ARMOR arm, objnam.c
+   1330-1350); test_rings' round-trip doff reads "an uncursed ring of
+   protection (on left hand)." (the RING arm fires even identified,
+   C 1341-1343); the ring-fill pins read "ring of protection (on left
+   hand)" (the discovered type's real name, the +N hidden); the
+   fixtures set `dknown` + the TYPE's table state (the same
+   bookkeeping `apply_discovery` does) and test_rings' discovery tests
+   pass `known=False` so the disco[] pins keep an unknown type.  The
+   mutation check: neutering `_off_msg`'s `doname` to the stored name
+   turned exactly the four re-grounded pins red.
+
+**Verified:** pytest 1874 passed / 0 failures, mypy clean over 132
+files, flake8 and black clean on every touched file.
+
 ## Wave 24: the naming slice -- PLAN-INVENT.md phase C (the module)
 
 **Why:** phase H's only remainder (gold) is blocked on PLAN-INVENT
