@@ -43,7 +43,7 @@ from .commands import (
     WieldCommand,
     ZapCommand,
 )
-from .detect import dosearch
+from .detect import autosearch, dosearch
 from .doors import close_door, open_door
 from .drop import doddrop
 from .energy import tick_energy
@@ -53,7 +53,7 @@ from .hunger import eat_food, tick_hunger
 from .kick import dokick
 from .lock import pick_lock
 from .mhitu import mattacku
-from .mondata import ranged_attk
+from .mondata import is_hider, ranged_attk
 from .monst import AT_WEAP
 from .occupation import run_occupation
 from .pickup import after_hero_move, dolook, doloot, encumber_msg, pickup, use_container
@@ -68,7 +68,16 @@ from .uhitm import uhitm
 from .rules import apply_damage, melee_attack, process_events, tick_actor
 from .spells import cast_spell
 from .traps import check_traps
-from .types import DamageType, Monster, Pos, RoomType, World, is_door
+from .types import (
+    DamageType,
+    Monster,
+    Pos,
+    RoomType,
+    TerrainType,
+    TrapType,
+    World,
+    is_door,
+)
 from .vision import m_can_see_u, vision_recalc
 from .weapon import BOLT_LIM
 from .wield import dotwoweapon, dowield, doquiver_core, doswapweapon
@@ -281,6 +290,19 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             )
         # WaitCommand: a deliberate pass (no trap re-roll, unlike the old demo)
 
+    # C: the autosearch intrinsic (allmain.c 343-345) -- the Searching
+    # property runs dosearch0(1) every turn the hero is not multi-acting:
+    # the fainted / asleep half is C's own `gm.multi >= 0` (the port's
+    # `was_asleep`), and the port reads C's "an occupation is running"
+    # as ALSO multi-acting (C's occupation block at 486-511 `return`s
+    # before rhack, so a command during a meal is never even read --
+    # the hook sits in the per-turn block ABOVE that return, but the
+    # meal test's contract is that a meal turn changes nothing else).
+    # C runs the hook BEFORE the monster phase, which is where it sits
+    # here too.
+    if not was_asleep and world.occupation is None:
+        events += autosearch(world, rng)
+
     # --- monster turns ---
     # Refresh the hero's view before the monster phase: m_can_see_u()
     # answers "can the monster see the hero?" from the hero's could-see
@@ -307,6 +329,19 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
         # (energy / hunger) and is not duplicated here.
         if mon.mspec_used:
             mon.mspec_used -= 1
+        # C: the hider's restrap gate (mon.c 1291-1299, the is_hider
+        # arm of movemon_singlemon): an unwatched hider that hides again
+        # spends the turn standing still (restrap returns TRUE -> the
+        # move is skipped), and a hider that is already detected does
+        # not move either (the `if (mtmp->mundetected) return FALSE`).
+        # Only the hider kinds restrap can arm are touched, so the
+        # pinned demo monsters (goblins / orcs / bats -- no M1_HIDE) are
+        # unperturbed and the suite's empty-SeqRng tripwires hold.
+        if mon.mdata is not None and is_hider(mon.mdata):
+            if restrap(world, mon, rng):
+                continue  # C: restrap() hid it -- no move this turn
+            if mon.mundetected:
+                continue  # C: detected hiders do not move (mon.c 1298)
         events += tick_actor(world, mon_id, rng)
         if not mon.alive:
             continue
@@ -532,6 +567,55 @@ def _monster_turn(world: World, mon_id: str, rng) -> List[Event]:
             mon.pos = dest
             return check_traps(world, mon_id, rng)
     return []
+
+
+def restrap(world: World, mon: Monster, rng) -> bool:
+    """C: mon.c#restrap (4670-4702) -- "unwatched hiders may hide
+    again; if so, returns True".
+
+    The PORT MODEL (the module docstring's STUB list names the rest):
+    of C's seven no-hide gates only three have port state -- `mcan`
+    (cancelled), the trapped gate (`Monster.stuck` as the trapped
+    stand-in, the pit exemption read off the trap type), and the
+    adjacent-to-hero gate (`m_can_see_u` as the `sensemon` stand-in --
+    the port has no telepathy, so C's sensemon gate is dead and this
+    is the live half of "won't hide when adjacent").  C's
+    `cansee(mx, my)` is `vision.can_see` (the hero's view), the
+    `rn2(3)` is C's own draw, and `M_AP_TYPE` / `u.ustuck` /
+    `ceiling_hider && !has_ceiling` are named skips (no mimic / stuck /
+    ceiling state).  The S_MIMIC arm (set_mimic_sym) is a named skip;
+    the ROOM arm is the live one -- the only writer of
+    `Monster.mundetected` in the tree.
+    """
+    from .vision import can_see, m_can_see_u
+
+    if mon.mcan:
+        return False
+    if mon.stuck > 0:
+        # C: mtmp->mtrapped && !is_pit(t_at(...)) -- the port's stuck
+        # counter is the trapped stand-in; a pit (PIT / SPIKED_PIT)
+        # does not stop a hider (trap.h 113's is_pit).
+        from .traps import t_at
+
+        trap = t_at(world, mon.pos)
+        if trap is not None and trap.trap_type not in (
+            TrapType.PIT,
+            TrapType.SPIKED_PIT,
+        ):
+            return False
+    if can_see(world, mon.pos):
+        # C: cansee(mtmp->mx, mtmp->my)
+        return False
+    if rng.rn2(3):
+        return False
+    if m_can_see_u(world, mon):
+        # C: sensemon(mtmp) && m_next2u(mtmp) -- see above
+        return False
+    tile = world.map.tile_at(mon.pos)
+    if tile.typ == TerrainType.ROOM:
+        mon.mundetected = True
+        return True
+    return False
 
 
 def _step_toward(

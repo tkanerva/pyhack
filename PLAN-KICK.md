@@ -1,10 +1,11 @@
 # PLAN-KICK.md — the kick (`#kick`, C: src/dokick.c) and the locked door
 
-Status: **phases A and B landed** (Wave 14: phase A, `#kick` --
+Status: **ALL PHASES LANDED** (Wave 14: phase A, `#kick` --
 baseline 1757 tests, mypy clean over 126 files.  Wave 15: phase B,
 `a` / pick_lock -- `core/lock.py`, the key ring's quiet way past a
-locked door; the run and the commit are owed, see HANDOFF).  Phase C
-below is not started.
+locked door.  Wave 43: phase C -- the detect.c remainder
+(`findit()` / `mfind0()` / the autosearch intrinsic), suite 2109
+green, mypy clean over 146 files).
 
 ## 1. Why
 
@@ -170,7 +171,7 @@ to run pytest / mypy / flake8 with): the expected baseline is
 **1757 + 30 = 1787 tests green**, and the next session's first act is
 the verification run, then the commit.
 
-## 4. Phase C — the other half of the search story (not started)
+## 4. Phase C — the other half of the search story (landed, Wave 43)
 
 PLAN-SEARCH.md §5's remainder, which this wave does NOT take:
 `findit()` (the wand of secret door detection / `^E` / `#detect`),
@@ -178,3 +179,21 @@ PLAN-SEARCH.md §5's remainder, which this wave does NOT take:
 (`dosearch0(1)` — the `aflag` parameter is already there, gated on
 `mfind0` per PLAN-SEARCH.md D1).  They are detect.c machinery and
 belong to the detect follow-on wave, not to dokick.
+
+**Landed (Wave 43, `core/detect.py` + `core/step.py`):** `findit`
+(the radius-8 `do_clear_area` sweep -- C's `BOLT_LIM` is hack.h 48's
+8, NOT the weapon's 34 -- and the "You reveal ...!" message ladder
+verbatim, the `k`-punctuation special cases included), `mfind0`
+(the hidden-monster scan, with C's `(events, mfres)` result and the
+`mfres > 0` early return in `dosearch0`'s ring walk), the
+autosearch hook (`props.has_property(Prop.SEARCHING)` +
+`LevelFlags.noautosearch`, between the command dispatch and the
+monster phase, C's allmain.c 343 position) and the state they need:
+`Monster.mundetected` + `step.restrap` (the ROOM arm of C
+mon.c 4670-4702, the only writer; the monster loop's is_hider gate
+of mon.c 1291-1299).  Named skips: the mimic (`M_AP_TYPE`) and
+invisible-map-glyph arms (no state), the trapped-door / trapped-chest
+arms of `findone` (no chest-trap memory), `via_warning` (no warning
+system), `sensemon` (no telepathy).  37 tests in
+`tests/test_detect_find.py`, one mutation check; see CHANGES.md's
+Wave 43 entry for the five C facts the round pinned.

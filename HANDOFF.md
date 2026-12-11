@@ -13,7 +13,67 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the selection-group round):
+**Current tree state (the detect.c-remainder round):
+Wave 43 / PLAN-KICK phase C landed — PHASE C IS COMPLETE, PLAN-KICK
+IS COMPLETE (phases A-C, Waves 14-15 + 43).  The round also paid
+PLAN-SEARCH.md §5's items 1 + 3 (the autosearch intrinsic and
+`findit()`) and D1's `aflag` debt.**
+What landed (suite **2075 → 2109 green**, mypy clean over **146
+files**, flake8 / black clean):
+
+1. **`core/types.py`**: `Monster.mundetected` (C's concealment flag;
+   the C default from zeromonst is False) and
+   `LevelFlags.noautosearch` (rm.h 465; C's mklev.c 901 zeroes it on
+   every level, nothing sets it True yet).
+2. **`core/detect.py`**: the detect.c remainder — `mfind0` (C
+   1965-2013: the `!canspotmon || (mundetected && concealer)`
+   found-test, C's two lines — "You feel an unseen monster!" /
+   "You find %s." through `an(monname(...))` — and C's result as
+   `(events, mfres)`), `findit` (C 1791-1898: the radius-8
+   `do_clear_area` sweep — C's `BOLT_LIM` is hack.h 48's **8**, NOT
+   the weapon's 34, pinned as `DETECT_LIM` — and the "You reveal
+   ...!" message ladder VERBATIM, the `k`-punctuation special cases
+   included) with `_findone` (C 1639-1726), and `autosearch` (the
+   `props.has_property(Prop.SEARCHING)` + `noautosearch` gate over
+   `dosearch0(1)`).  **`dosearch0` grew C's `aflag`** (D1's debt):
+   it gates `mfind0` WITH C's `mfres > 0` EARLY RETURN (the ring
+   walk STOPS at the first monster found) and the two feel/unmap
+   skips; the terrain and trap arms run in both modes, as in C.
+   Named skips: the mimic (`M_AP_TYPE`) and invisible-glyph arms (no
+   state), the trapped-door / trapped-chest arms of `findone` (no
+   chest-trap memory), `via_warning` / `sensemon` (no warning /
+   telepathy system).
+3. **`core/step.py`**: `restrap` (the PORT MODEL of C mon.c
+   4670-4702: the `mcan` / trapped (the `stuck` stand-in, the pit
+   exemption) / `cansee` / `rn2(3)` / `m_can_see_u` (the
+   `sensemon && m_next2u` stand-in) gates, the ROOM arm as the live
+   `mundetected` writer — the only one in the tree) and the monster
+   loop's C gate (mon.c 1291-1299: a hider that re-hides stands
+   still, a detected hider does not move; only `is_hider` kinds
+   reach it, so the pinned demo monsters are unperturbed).  The
+   autosearch hook sits between the command dispatch and the monster
+   phase (C's allmain.c 343 position), gated on `not was_asleep`
+   (C's `gm.multi >= 0`) and on no occupation running.
+4. **Tests**: 37 new in `tests/test_detect_find.py` + one re-ground
+   in `test_detect.py` (the "hidden monster is not found YET" STUB
+   pin became C's found pin — the fidelity rule: C wins).  Suite
+   2075 → **2109 green**, mypy clean over **146 files**; the
+   `mfres > 0` early return mutation-checked (neutering it turned
+   EXACTLY the ring-walk test red, restored, re-verified green).
+
+**C facts the round pinned:** (1) C's `findit` BOLT_LIM is hack.h
+48's **8** — a DIFFERENT constant from the weapon BOLT_LIM that
+`core.weapon` ports (34); (2) the ring walk's `mfres > 0` early
+return means an explicit search that FINDS a monster never searches
+the rest of the ring; (3) a spotted but concealed hider answers C's
+"You find %s." line — the unseen-monster line is the
+`!canspotmon` arm only; (4) C reaches `restrap` ONLY from
+`if (is_hider(mtmp->data))` (mon.c 1291) — a hides_under
+(M1_CONCEAL) monster like the cave spider never re-hides through it;
+(5) C's `dosearch0(1)` does NOT scan the monster half at all — the
+autosearch intrinsic finds terrain and traps only.
+
+**Previous round (the selection-group round):
 Wave 42 / PLAN-INVENT phase G (selection and menus) landed —
 PHASE G IS COMPLETE (phases A-G, Waves 24-27 + 41-42).**
 What landed (suite **2061 → 2075 green**, mypy clean over **145
@@ -1825,15 +1885,52 @@ to `/Users/topik/llm_workspace/.trash` — no new stray.)
    OBJECTS rows) belongs in test_stacking.py's header; this round
    copied it into test_invent.py's phase-G block with a `kw.pop(
    "oclass")` guard so a stray `oclass=` kwarg cannot collide.
+- **Tooling notes (Dec 11, the phase-C detect round):** (1) The
+   pytest `paths` quirk held AGAIN for the brand-new
+   `tests/test_detect_find.py` (the phase-D / -E / -F / -G rule: the
+   `keyword=` filter and the no-paths full run see it, `paths=` does
+   not).  (2) **A step()-level test must budget the WHOLE turn's
+   draws, not just the new gate's**: the per-turn upkeep (the hunger
+   tick's metabolism + accessory dies), the new hook's own draws and
+   the monster phase's walk shuffle ALL pop from the same SeqRng —
+   the first drafts of the restrap / autosearch step tests failed
+   with `IndexError: pop from empty list` until every draw of the
+   turn was preset (the `_TurnRng` helper carries a `shuffle` the
+   base `SeqRng` lacks — the random-walk fallback calls it).  (3)
+   **`vision.can_see` is the IN_SIGHT bit, and the port withholds it
+   from a blind hero** — but `m_can_see_u` reads COULD_SEE, which a
+   blind hero still gets: the "unwatched" fixture is a WALL between
+   hero and monster (C's cansee is line-of-sight), not a blinded hero
+   (the first draft's blind-hero fixture made `m_can_see_u` True and
+   the restrap gate refused).  (4) C reaches `restrap` ONLY from the
+   `is_hider` gate (mon.c 1291) — a M1_CONCEAL (hides_under) monster
+   like the cave spider never re-hides through it; the step-level
+   hider tests need an M1_HIDE kind (the rock piercer).  (5) A
+   hand-built FOOD item needs its real `oclass` (7) for `eat_food`'s
+   edibility gate (the phase-F autopickup round's oclass lesson,
+   again).  (6) `mfind0`'s C result triple ports as
+   `(events, mfres)` — C prints its own lines, and the port's
+   producer convention needs them out as events; the dosearch0 call
+   site appends them and keeps C's early-return discipline.
 
 ## 5. Next steps
 
-**The next writable act (Wave 42 onward): PLAN-KICK phase C
-(`findit()` / `mfind0()` / the autosearch intrinsic), PLAN-THROW
-phase H item 2 (`throw_gold` — its gold machinery landed with Wave
-27 and the selection surface with Wave 42), the scroll STUBs, or
-the §4 small items.  PLAN-INVENT's phases A-G are COMPLETE (phase
-H `#adjust` is deferred by the plan itself).**
+**The next writable act (Wave 44 onward): PLAN-THROW phase H item 2
+(`throw_gold` — its gold machinery landed with Wave 27 and the
+selection surface with Wave 42), the scroll STUBs, PLAN-SEARCH §5
+item 4 (monster searching, `m_search_items` / monmove.c), or the
+§4 small items.  PLAN-KICK's phases A-C are COMPLETE (Wave 43 paid
+§5's items 1 + 3 and D1's `aflag` debt); PLAN-INVENT's phases A-G
+are COMPLETE (phase H `#adjust` is deferred by the plan itself).**
+
+~~**PLAN-KICK phase C** (`findit()` / `mfind0()` / the autosearch
+intrinsic)~~ — **DONE** (Wave 43, see §2: `detect.findit` +
+`_findone` + `mfind0` + `autosearch`, `dosearch0`'s `aflag` with the
+`mfres > 0` early return, `Monster.mundetected` + `LevelFlags
+.noautosearch`, `step.restrap` + the monster loop's is_hider gate,
+the step hook at C's allmain.c 343 position; 37 tests in
+`tests/test_detect_find.py`, one mutation check, one STUB pin
+re-grounded; 2109 green).
 
 1. ~~**PLAN-THROW phase D**~~ — **DONE** (Wave 17).
 2. ~~**PLAN-THROW phase E**~~ — **DONE** (Wave 18).  ~~**PLAN-THROW

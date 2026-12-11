@@ -248,12 +248,43 @@ def test_a_trap_under_a_secret_door_is_not_also_checked():
     assert len(events) == 1
 
 
-def test_a_hidden_monster_is_not_found_yet():
-    """C: mfind0() is the monster half of the ring -- a STUB here (the
-    port has no mundetected / mimic / invisible-monster state), so a
-    monster in the ring is untouched and costs no draw."""
+def test_a_monster_in_the_ring_is_found_by_the_search():
+    """C: mfind0() is the monster half of the ring (landed with
+    PLAN-KICK phase C): a monster on a ring square is scanned, and one
+    the hero cannot see counts as found -- C's "You feel an unseen
+    monster!" line -- and the ring walk STOPS there (C's
+    `mfres > 0` early return).  The fixture monster has no PerMonst
+    type, so it is never a concealer; the pin is the !canspotmon arm."""
     w = make_world(monsters=[make_monster(pos=(7, 4))])
-    assert dosearch(w, SeqRng()) == []
+    events = dosearch(w, SeqRng())
+    texts = [e.text for e in events if isinstance(e, MessageEvent)]
+    assert texts == ["You feel an unseen monster!"]
+
+
+def test_a_concealed_hider_is_uncovered_and_stops_hiding():
+    """C: the mundetected arm -- a hider kind (is_hider / hides_under /
+    S_EEL) that is currently concealed is FOUND by the search
+    (mundetected = 0) even though the hero can see its square: C's
+    spotted-monster line, "You find %s." (the unseen-monster line is
+    the !canspotmon arm above)."""
+    from core.monst import MONS, PM_CAVE_SPIDER
+
+    spider = make_monster(
+        "cave spider",
+        pos=(7, 4),
+        hp=7,
+        max_hp=7,
+        ac=3,
+        damage=2,
+        mdata=MONS[PM_CAVE_SPIDER],
+        mundetected=True,
+    )
+    w = make_world(monsters=[spider])
+    display.docrt(w)  # the hero sees the square
+    events = dosearch(w, SeqRng())
+    assert spider.mundetected is False
+    texts = [e.text for e in events if isinstance(e, MessageEvent)]
+    assert texts == ["You find a cave spider."]
 
 
 # ============================================================

@@ -5,6 +5,87 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 43: the detect.c remainder -- PLAN-KICK.md phase C
+
+**Why:** PLAN-SEARCH.md §5 left the one piece of `src/detect.c` the
+search wave did not take: `findit()` (the wand of secret door
+detection / `^E` / `#detect` path -- the "You reveal ...!" sweep),
+`mfind0()` (the hidden-monster scan) and the autosearch intrinsic
+(`dosearch0(1)` + the `Searching` property hook, allmain.c 343-345).
+Without a hidden-monster state they had nothing to work on, so the
+wave landed the state with them: `Monster.mundetected` (C's
+concealment flag) and `restrap` (mon.c 4670-4702, the hider's
+hide-again gate -- the only writer), plus `LevelFlags.noautosearch`
+(rm.h 465).  What landed (suite **2075 → 2109 green**, mypy clean
+over **146 files**, flake8 / black clean):
+
+1. **`core/types.py`**: `Monster.mundetected` (C: monst.h; the C
+   default from zeromonst is False) and `LevelFlags.noautosearch`
+   (C: mklev.c 901 zeroes it on every level; nothing sets it True
+   yet).
+2. **`core/detect.py`**: `mfind0` (C 1965-2013: the
+   `!canspotmon || (mundetected && concealer)` found-test, C's two
+   message lines -- "You feel an unseen monster!" / "You find %s."
+   through `an(monname(...))` -- and C's result triple as
+   `(events, mfres)`; the `via_warning` / mimic / `sensemon` /
+   invisible-glyph arms are named skips), `findit` (C 1791-1898:
+   `do_clear_area` over the radius-8 octagon -- C's `BOLT_LIM` is
+   hack.h 48's 8, NOT the weapon's 34, pinned as `DETECT_LIM` -- and
+   the message ladder VERBATIM: the `k`-punctuation of the "You
+   reveal ...!" line incl. the `k == 2` " and " and the
+   `k == 3 && !num_mons` ", and " special cases, the plural forms,
+   the dormant unseen-monster / paranoid arms, "You don't find
+   anything.") with `_findone` (C 1639-1726: the SDOOR / SCORR
+   conversions, the unseen-trap reveal, the hidden-monster tally;
+   the trapped-door / trapped-chest arms named skips), and
+   `autosearch` (the `has_property(Prop.SEARCHING)` +
+   `noautosearch` gate over `dosearch0(1)`).  **`dosearch0` grew
+   C's `aflag`** (PLAN-SEARCH D1's debt): it gates `mfind0` -- WITH
+   C's `mfres > 0` EARLY RETURN (the ring walk STOPS at the first
+   monster found) -- and the two feel/unmap skips; the terrain and
+   trap arms run in both modes, as in C.
+3. **`core/step.py`**: `restrap` (the PORT MODEL of C 4670-4702: the
+   `mcan` / trapped (the `stuck` stand-in, the pit exemption) /
+   `cansee` / `rn2(3)` / `m_can_see_u` (the `sensemon && m_next2u`
+   stand-in) gates, the ROOM arm as the live `mundetected` writer;
+   the mimic / ustuck / ceiling arms named skips) and the monster
+   loop's C gate (mon.c 1291-1299: a hider that re-hides stands
+   still, a detected hider does not move -- only `is_hider` kinds
+   reach it, so the pinned demo monsters are unperturbed).  The
+   autosearch hook sits between the command dispatch and the monster
+   phase (C's allmain.c 343 position), gated on `not was_asleep`
+   (C's `gm.multi >= 0` half) and on no occupation running (the
+   port's reading of the same guard -- the meal test's contract).
+4. **Tests**: 37 new in `tests/test_detect_find.py` (mfind0's three
+   arms, the aflag gate both ways, the early return with the
+   empty-SeqRng tripwire, findit's punctuation ladder (the 2-kind,
+   the 3-kind-no-monsters and the with-monsters cases), the plural
+   forms, the concealed-hider tally, the radius pin, the autosearch
+   property / flag / step wiring / occupied / asleep gates, restrap's
+   five gates + the ROOM arm + the two step no-move tests) and one
+   re-ground in `test_detect.py` (the "hidden monster is not found
+   YET" STUB pin became C's found pin + a concealed-hider pin).
+   Suite 2075 → **2109 green**, mypy clean over **146 files**;
+   the `mfres > 0` early return mutation-checked (neutering it
+   turned EXACTLY the ring-walk test red, restored, re-verified).
+
+**C facts the round pinned:** (1) C's `findit` BOLT_LIM is hack.h
+48's **8** -- a DIFFERENT constant from the weapon BOLT_LIM that
+`core.weapon` ports (34); (2) the ring walk's `mfres > 0` early
+return means an explicit search that FINDS a monster never searches
+the rest of the ring (the trap behind it stays unseen); (3) a
+spotted but concealed hider answers C's "You find %s." line, not
+the unseen-monster one -- the unseen line is the `!canspotmon` arm
+only; (4) C reaches `restrap` ONLY from `if (is_hider(mtmp->data))`
+(mon.c 1291) -- a hides_under (M1_CONCEAL) monster like the cave
+spider never re-hides through it; (5) C's `dosearch0(1)` (the
+autosearch) does NOT scan the monster half at all -- the intrinsic
+finds terrain and traps only.
+
+**Next:** PLAN-THROW phase H item 2 (`throw_gold`), the scroll
+STUBs, PLAN-SEARCH §5 item 4 (monster searching), or the §4 small
+items.
+
 ## Wave 42: the selection group -- PLAN-INVENT.md phase G
 
 **Why:** phase F landed the display half and `dotypeinv` as the CORE

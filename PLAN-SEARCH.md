@@ -121,7 +121,7 @@ every earlier wave still hold.
 
 | C | why it has no port |
 |---|---|
-| `mfind0()` | pyhack's monsters have no `mundetected` (hiding / hiding-under / eel), no `M_AP_TYPE` mimic state, and `display.mon_visible` has no invisibility either -- so a search has nothing to uncover.  The wave that adds hidden monsters adds the call. |
+| ~~`mfind0()`~~ | **LANDED** (Wave 43 / PLAN-KICK phase C): `Monster.mundetected` + `step.restrap` are the state, `detect.mfind0` the scan.  The mimic (`M_AP_TYPE`) and invisible-glyph arms stay named skips (no state). |
 | `u.uswallow` | nothing swallows the hero yet (`mhitu`'s swallow needs the `u.ustuck` / `u.uswldtim` machinery). |
 | `feel_location()` / `unmap_invisible()` | see D4. |
 | `exercise(A_WIS, TRUE)` | the port has no attribute-exercise system (PLAN-EXPERIENCE.md). |
@@ -133,20 +133,25 @@ every earlier wave still hold.
 
 ## 5. Where the rest of the search story goes
 
-1. **Autosearch** (`RIN_SEARCHING` + the ring's `SEARCHING` slot):
-   `dosearch0()` from the end of a move, plus the ring's property
-   plumbing -- and the `aflag` parameter with it (D1), once `mfind0`
-   exists to be gated.
+1. ~~**Autosearch**~~ — **DONE** (Wave 43 / PLAN-KICK phase C):
+   `detect.autosearch` (the `has_property(Prop.SEARCHING)` +
+   `LevelFlags.noautosearch` gate over `dosearch0(1)`), hooked in
+   `core.step` between the command dispatch and the monster phase
+   (C's allmain.c 343 position), and the `aflag` parameter landed
+   with D1's debt paid -- it gates `mfind0` (with C's `mfres > 0`
+   early return) and the two feel/unmap skips.
 2. **`#kick` (`dokick`) and keys**, so a *locked* found door can be
    dealt with: `cvt_sdoor_to_door` keeps `D_LOCKED` (1 SDOOR in 5 from
    `dosdoor`), and `core.doors.open_door` answers "This door is
    locked." with no way past it.  That is the remaining progression
-   risk, and it is a `lock.c` wave, not a `detect.c` one.
-3. **`findit()` (`detect.c` 1791-1898)**, the *other* search-shaped
-   function: the wand of secret door detection / `^E` / `#detect`
-   path, which reports "You reveal a secret door and a trap." for
-   everything in sight.  It is the natural home for the `mfind0` half
-   too, and it is what would make a "you don't find anything." line
-   exist at all.
+   risk, and it is a `lock.c` wave, not a `detect.c` one.  **DONE**
+   (Waves 14-15, PLAN-KICK phases A+B).
+3. ~~**`findit()` (`detect.c` 1791-1898)**~~ — **DONE** (Wave 43 /
+   PLAN-KICK phase C): the radius-8 `do_clear_area` sweep (C's
+   `BOLT_LIM` is hack.h 48's 8, NOT the weapon's 34) and the "You
+   reveal ...!" message ladder verbatim, with `_findone`'s per-square
+   callback; the wand-of-secret-door-detection CALLER is unported
+   (no wands of that type in the kit), the function is the ported
+   half.
 4. **Monster searching** (`m_search_items`, `monmove.c`): monsters
    finding the hero's items -- independent of this command.

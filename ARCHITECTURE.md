@@ -109,7 +109,7 @@ bus — and a recorded `(Command, [Event])` sequence *is* a replay.
 | `spell.py`    | `core/spells.py` |
 | `priest.py`, `pray.py` | the broken sketches were dropped, never ported; `src/priest.c` is now ported as the subset in `core/priest.py` (priestini / intemple / the shrine queries, PLAN-SPECIAL-ROOMS.md phase 1); `src/pray.c` is still unported (the #pray / #offer refusals name it) |
 | `game.py`'s monster spawns | `core/makemon.py` (the `src/makemon.c` port) + `core/place.py` for `goodpos` / `enexto` (`src/teleport.c`); the object kit -> `core/mkobj.py` (`src/mkobj.c`) |
-| `src/detect.c` | the search half in `core/detect.py` (`dosearch` / `dosearch0` / `find_trap`); `cvt_sdoor_to_door` lives in `core/mklev.py` next to `dosdoor`, where the shop's door fix-up wanted it; `findit()` (the wand of secret door detection) is still unported |
+| `src/detect.c` | the search half in `core/detect.py` (`dosearch` / `dosearch0` / `find_trap` / `findit` / `mfind0` / `autosearch`, PLAN-KICK phase C); `cvt_sdoor_to_door` lives in `core/mklev.py` next to `dosdoor`, where the shop's door fix-up wanted it; `do_clear_area` lives in `core/vision.py` |
 
 ## Behaviour decisions
 
@@ -536,8 +536,9 @@ details live in the PLAN-*.md files and the module docstrings):**
   a search a generated level can be sealed -- and the dungeon's depth
   (`core.worldgen.DEFAULT_DEPTH` = 20, `--depth N` in both front-ends)
   is what lets those depth rules fire.  The monster half of the ring
-  (`mfind0`) is a named STUB: pyhack has no `mundetected`, mimic or
-  invisible-monster state to uncover.
+  (`mfind0`) landed with PLAN-KICK phase C: `Monster.mundetected`
+  (written by `step.restrap`'s ROOM arm) is the concealment state;
+  the mimic and invisible-monster arms stay named skips.
 
 **Intentional simplifications (documented, not bugs):**
 - The monster and object genesis (WAVE 4a/4b, core/makemon.py,
@@ -738,10 +739,11 @@ temple itself has landed with it, queue item 1):
     branches, the picklock occupation, the key ring already in the
     tree via the shopkeeper's makemon kit).  The one progression risk
     on a generated level (PLAN-SEARCH.md §5) is closed twice over:
-    a found-but-locked door answers to the foot AND to the key.  What
-    remains of the item is PLAN-KICK.md phase C only (the detect.c
-    remainder: `findit()` / `mfind0()` / the autosearch intrinsic --
-    the detect follow-on wave, not lock.c).
+    a found-but-locked door answers to the foot AND to the key.
+    ~~What remains of the item is PLAN-KICK.md phase C only~~ —
+    **DONE** (Wave 43: the detect.c remainder -- `findit()` /
+    `mfind0()` / the autosearch intrinsic -- landed; PLAN-KICK is
+    complete).
 
 Also due: rerun `nethack_index/tools/generate_index.py` — INDEX.md
 was generated before Wave 4a/4b landed and still lists makemon.c /

@@ -626,6 +626,12 @@ class LevelFlags:
     # instead of 1/75); worldgen's mines filler (PLAN-SPLEV) will set
     # it, and no generator today does.
     in_mines: bool = False
+    # C: sv.level.flags.noautosearch (rm.h 465) -- "automatic searching
+    # disabled"; allmain.c 343 gates the Searching intrinsic's dosearch0(1)
+    # on it.  mklev.c 901 zeroes it on every generated level and nothing
+    # sets it yet (the special-room des scripts could); the default is
+    # the C default.
+    noautosearch: bool = False
 
 
 @dataclass
@@ -1210,6 +1216,14 @@ class Monster:
     # C: mtmp->mstrategy -- the STRAT_WAITFORU / STRAT_CLOSE /
     # STRAT_APPEARMSG bits of the M3_* flags
     mstrategy: int = 0
+    # C: mtmp->mundetected -- a hider / hides-under monster / eel that is
+    # currently NOT displaying (concealed).  restrap (mon.c 4670-4702,
+    # the ROOM arm ported in core.step._monster_turn) is the only writer
+    # today; the readers are core.detect (mfind0 / findone -- the search
+    # halves) and C's own move gate (mon.c 1298: a detected hider does
+    # not move, ported as the step._monster_turn early return).  The C
+    # default from zeromonst is 0 (False).
+    mundetected: bool = False
     # C: mtmp->weapon_check (monst.h 28-35, the wpn_chk_flags enum):
     # which weapon the monster wants to wield next.  C's makemon
     # zeroes the whole struct (makemon.c 1235), so the C default is
