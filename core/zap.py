@@ -63,10 +63,16 @@ The engine (PLAN-BREATH phase B, `dobuzz` part 1):
 - `dobuzz()` (C zap.c 4793-5051) is the REAL walk now: the `rn1(7,7)`
   range, the per-square step, the off-map / STONE stop, the monster
   victim through `zap_hit` (4718-4734) and `ZAP_EFFECTS`, `range -= 2`
-  on a hit with the walk CONTINUING THROUGH the monster (C 4965), and
-  the hero-victim square stubbed (C 4971-5006: `stop_occupation` and
-  the lightning `flashburn` draw already happen there; the hit/miss
-  roll and `zhitu` land with phase C).
+  on a hit with the walk CONTINUING THROUGH the monster (C 4965).
+- Phase C (PLAN-BREATH, `dobuzz` part 2) made the hero square REAL
+  (C 4971-5006): `zap_hit(uac(hero), 0)` -- the computed AC
+  (`worn.uac`, never the body `hero.ac`) -- the "hits you!" /
+  "whizzes by you!" lines (`Blind` reads the tingle arm, C
+  4997-5001), the `Prop.REFLECTING` reversal (C 4980-4990:
+  `monstseesu(M_SEEN_REFL)`, the direction reversed, the beam keeps
+  walking), and `zhitu` (C 4414-4605) for the hit.  The
+  `stop_occupation` (5004) and the lightning `flashburn` draw
+  (5002-5003, taken EVEN ON A MISS) stayed where phase B put them.
 - `zap()` is the thin wrapper (decision 1): it folds the spec into C's
   beam-type integer (the phase-A encoding) and calls `dobuzz`.
 - `ZAP_EFFECTS` entries are PRODUCERS (decision 5): damage goes out as
@@ -85,15 +91,12 @@ Simplifications (documented, not bugs):
   4837) -- one randint per beam, auditable with SeqRng
 - no bounce: the beam STOPS at a wall / the map edge instead of C's
   `make_bounce` (5016-5036) -- phase D (bounce_dir + zap_over_floor)
-- no `zhitu` yet: the hero square interrupts the occupation and burns
-  its lightning flashburn draw but takes no damage and prints no hit /
-  miss line -- phase C (zhitu, 4414-4605)
 - no `zap_over_floor`: the per-square terrain effects (doors, webs,
   water) -- phase D (5154-5511); the walk does not consult terrain
   between squares beyond the STONE stop
 - no monster reflection / `defended(mon, AD_x)`: nothing in the subset
   wears anything (PLAN-BREATH §5.4); the hero's `Prop.REFLECTING`
-  lands with phase C
+  landed with phase C (the walk's reversal arm)
 - no `spell_hit_bonus` (C zap.c 3523-3558): the port's spell books
   carry no skill state, so the beam's spell bonus is 0 (the
   `spell_bonus` parameter of `zap_hit` is the future's hook)
@@ -120,9 +123,23 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from . import hacklib
 from .events import DamageEvent, Event, MessageEvent, StatusEvent, ZapEvent
 from .monst_defs import AD_MAGM, AD_SPC2
+from .mondata import (
+    M_SEEN_ACID,
+    M_SEEN_COLD,
+    M_SEEN_DISINT,
+    M_SEEN_ELEC,
+    M_SEEN_FIRE,
+    M_SEEN_MAGR,
+    M_SEEN_REFL,
+    M_SEEN_SLEEP,
+    monstseesu,
+    monstunseesu,
+)
+from .objects import W_ARM, W_ARMC, W_ARMS, W_ARMU, Prop
 from .invent import consume_obj_charge, useup
 from .items import cancel_items
 from .occupation import stop_occupation
+from .props import has_property
 from .rules import (
     can_polymorph,
     find_target_in_line,
@@ -142,7 +159,15 @@ from .types import (
     World,
     is_stwall,
 )
-from .worn import ac_value, find_mac
+from .worn import (
+    ERODE_CORRODE,
+    ac_value,
+    erode_armor,
+    find_mac,
+    setnotworn,
+    uac,
+    which_armor,
+)
 
 # C: dobuzz's `range = rn1(7, 7)` (3.x: `7 + rnd(7)`) -- 8..14
 BEAM_RANGE_BASE = 7
@@ -689,9 +714,10 @@ ZAP_EFFECTS: Dict[ZapEffect, EffectFn] = {
     ZapEffect.DEATH: _zap_death,
     ZapEffect.POISON_GAS: _zap_poison_gas,
     ZapEffect.ACID: _zap_acid,
-    # ZapEffect.DISINTEGRATE has no entry yet: the black dragon's blast
-    # is picked out of the beam type by dobuzz (phase C) and lands with
-    # its own arm-protection machinery.
+    # ZapEffect.DISINTEGRATE has no MONSTER-victim entry: the hero
+    # victim's blast arm lives in `zhitu` (phase C, C 4479-4506);
+    # the monster side (zhitm's disintegration half, C 4346-4358)
+    # lands with a wave that gives subset monsters gear to destroy.
     ZapEffect.POLYMORPH: _zap_polymorph,
     ZapEffect.CANCELLATION: _zap_cancellation,
     ZapEffect.TELEPORT: _zap_teleport,
@@ -747,18 +773,313 @@ def _miss_line(world: World, btype: int, mon: Monster, rng) -> Event:
     )
 
 
-def _buzz_hero_stub(
-    world: World, caster: Monster, btype: int, spec: ZapSpec, rng
+# ------------------------------------------------------------
+# The hero victim (C: zhitu, zap.c 4414-4605 -- PLAN-BREATH phase C)
+# ------------------------------------------------------------
+
+
+def _killer_text(fltxt: str, caster: Optional[Monster], btype: int) -> str:
+    """C: zhitu's kbuf (4575-4603) -- the death attribution.  C's verb
+    ladder is the beam type's family (`abstyp < 10` wand -> "zapped"
+    /"played", `< 20` spell -> "cast", `< 30` breath -> "exhaled",
+    else "imagined"); `death_inflicted_by` builds "X inflicted by
+    <mon>" for a monster beam and strsubst swaps "inflicted" for the
+    verb.  The port keeps the shape with the caster threaded in
+    (phase B's dobuzz takes `caster_id`; C reads the gb.buzzer
+    global).  The hero's own rebound (`"%sself"`, 4593-4596) is a
+    named skip -- phase D's bounce can produce it."""
+    abstyp = zaptype(btype)
+    if abstyp < 10:
+        verb = "zapped"
+    elif abstyp < 20:
+        verb = "cast"
+    elif abstyp < 30:
+        verb = "exhaled"
+    else:
+        verb = "imagined"  # should never happen
+    if caster is not None:
+        return f"{fltxt} {verb} by the {caster.name.lower()}"
+    return fltxt
+
+
+def _damage_type_for(abstyp: int) -> DamageType:
+    """The zhitm/zhitu damage-type mapping (the phase-A encoding's
+    `fltyp % 10` digit back onto the port's DamageType): 0 magic
+    missile, 1 fire, 2 cold, 4 death, 5 lightning, 7 acid.  3 (sleep)
+    and 6 (poison gas) are statuses here and never reach
+    apply_damage as damage at all."""
+    table = {
+        0: DamageType.MAGIC_MISSILE,
+        1: DamageType.FIRE,
+        2: DamageType.COLD,
+        5: DamageType.LIGHTNING,
+        7: DamageType.ACID,
+        # C 4522's done(DIED): the death / disintegration arms kill
+        # through apply_damage's kill path, so the event must carry
+        # DEATH -- C's own krt_death flavour, not an element
+        4: DamageType.DEATH,
+    }
+    return table[abstyp % 10]
+
+
+def zhitu(
+    world: World,
+    btype: int,
+    nd: int,
+    caster: Optional[Monster],
+    rng,
 ) -> List[Event]:
-    """The hero square of the walk (C: dobuzz 4971-5006), PART 1 --
-    the side effects that do not need `zhitu`.  The occupation
-    interrupt (`stop_occupation`, C 5004) and the lightning
-    `flashburn(d(nd, 50))` draw (C 5002-5003, taken EVEN ON A MISS)
-    happen here; the `zap_hit(u.uac, 0)` roll, the hit/miss lines, the
-    `Reflecting` reversal and `zhitu` itself are phase C (4414-4605).
-    The draw-order rule holds: the flashburn die is spent even though
-    its effect is not ported."""
+    """C: zhitu (zap.c 4414-4605) -- the hero is hit by a beam.
+
+    The eleven-case switch on `zaptype(type) % 10`, reduced to what
+    exists (PLAN-BREATH §5.2/§5.3):
+
+    - `Antimagic` (magic missile) / `Fire_resistance` (fire) /
+      `Cold_resistance` / `Sleep_resistance` / `Disint_resistance` /
+      `Shock_resistance` / `Acid_resistance` all read
+      `props.has_property` (decision 10); the `monstseesu` /
+      `monstunseesu` seen-resistance bookkeeping (the dragons that
+      LEARN) happens per arm, in C's order -- the fire / cold /
+      lightning arms roll the dice FIRST, even when resisted (C's
+      `orig_dam = d(nd, 6)` precedes the resistance test); the
+      `exercise()` calls, `ugolemeffects`, `burn_away_slime`,
+      `shieldeff` and the `destroy_items` / `ignite_items` halves are
+      named skips (§5.2/§5.3, no item-destruction machinery yet);
+    - sleep: the port's sleep StatusEvent, duration C's `d(nd, 25)`
+      shape -- the demo's flat 25 (no draw, the established
+      Simplification);
+    - death / disintegration: the breath arm (`abstyp == ZT_BREATH(
+      ZT_DEATH)`, C 4479) walks the disintegration order
+      **shield, else suit (+ cloak), else cloak + shirt then death**
+      -- NOT `worn.disintegrate_arm`'s scroll order (cloak first; the
+      plan §4 phase-C item 2's two-orders rule).  C's
+      `inventory_resistance_check(AD_DISN)` (the artifact armour) is a
+      named skip (no artifacts in the subset).  The ray arm is the
+      hero's "aren't affected" (`Antimagic`; the human hero is
+      neither nonliving nor a demon, C 4507) then a lethal
+      `DamageEvent` DEATH (C's `done(DIED)` -- apply_damage's kill
+      path); the `ugrave_arise` no-corpse marker is a named skip (no
+      graves in the subset);
+    - poison gas: the port's poison StatusEvent (15 turns is C's
+      `poisoned("blast", A_DEX, "poisoned blast", 15)`, 4540); C's
+      1-in-3 strength drain inside `poisoned` is a named skip;
+    - acid: `Acid_resistance` -> "The acid doesn't hurt." (dam 0) else
+      "The acid burns!" + d(nd, 6) + the 1-in-6
+      `erode_armor(ERODE_CORRODE)` (C 4558-4559); C's `acid_damage(uwep)`
+      erodes the hero's WEAPON, not the hero, and the twoweap rolls
+      need two weapons -- named skips;
+    - the tail (4575-4603): `Half_spell_damage` halves the damage for
+      wand / spell beams only (`abstyp < 20`, C 4600-4601); no subset
+      item conveys `Prop.HALF_SPDAM` (§5.10) -- the test is written
+      anyway.  The killer text carries C's verb ladder through
+      `_killer_text`.  Damage leaves as a `DamageEvent` (decision 5):
+      `dobuzz` returns intents, the caller processes them.
+      `apply_damage`'s own resistance re-check is a no-op here -- the
+      hero's DEATH resistance was tested in the switch, and the other
+      types' damage only arrives unresisted."""
+    hero = world.hero
+    abstyp = zaptype(btype)
+    dam = 0
     events: List[Event] = []
+    case = abstyp % 10
+    if case == ZT_MAGIC_MISSILE:
+        if has_property(world, hero, Prop.ANTIMAGIC):
+            events.append(MessageEvent("The missiles bounce off!"))
+            monstseesu(world, M_SEEN_MAGR)
+        else:
+            dam = roll(rng, 6, nd)
+            monstunseesu(world, M_SEEN_MAGR)
+    elif case == ZT_FIRE:
+        dam = roll(rng, 6, nd)  # C 4436: the roll PRECEDES the check
+        if has_property(world, hero, Prop.FIRE_RES):
+            events.append(MessageEvent("You don't feel hot!"))
+            monstseesu(world, M_SEEN_FIRE)
+        else:
+            monstunseesu(world, M_SEEN_FIRE)
+    elif case == ZT_COLD:
+        dam = roll(rng, 6, nd)  # C 4455: as above
+        if has_property(world, hero, Prop.COLD_RES):
+            events.append(MessageEvent("You don't feel cold."))
+            monstseesu(world, M_SEEN_COLD)
+        else:
+            monstunseesu(world, M_SEEN_COLD)
+    elif case == ZT_SLEEP:
+        if has_property(world, hero, Prop.SLEEP_RES):
+            events.append(MessageEvent("You don't feel sleepy."))
+            monstseesu(world, M_SEEN_SLEEP)
+        else:
+            monstunseesu(world, M_SEEN_SLEEP)
+            events.append(StatusEvent(hero.id, "sleep", 25))
+    elif case == ZT_DEATH:
+        if abstyp == ZT_BREATH(ZT_DEATH):
+            # C 4479-4506: the disintegration order -- shield, else
+            # suit (+ cloak), else cloak + shirt then death
+            if has_property(world, hero, Prop.DISINT_RES):
+                events.append(MessageEvent("You are not disintegrated."))
+                monstseesu(world, M_SEEN_DISINT)
+                return events
+            monstunseesu(world, M_SEEN_DISINT)
+            shield = which_armor(world, hero, W_ARMS)
+            suit = which_armor(world, hero, W_ARM)
+            cloak = which_armor(world, hero, W_ARMC)
+            shirt = which_armor(world, hero, W_ARMU)
+            if shield is not None:
+                # destroy shield; other possessions are safe (C 4490).
+                # The port has no destroy-armour mutator yet (C's
+                # disintegrate_arm -> wornarm_destroyed); the message
+                # says what happens, the slot clears through
+                # setnotworn so the gear is no longer worn (the
+                # inventory-removal half lands with the item-
+                # destruction wave, PLAN-BREATH §5.2's owner).
+                events.append(
+                    MessageEvent(
+                        f"Your {shield.name} crumbles away in a cloud of fine dust!"
+                    )
+                )
+                setnotworn(hero, shield)
+                return events
+            if suit is not None:
+                # destroy suit; if present, cloak goes too (C 4494)
+                if cloak is not None:
+                    events.append(
+                        MessageEvent(
+                            f"Your {cloak.name} disintegrates in a cloud of "
+                            "fine dust!"
+                        )
+                    )
+                    setnotworn(hero, cloak)
+                events.append(
+                    MessageEvent(
+                        f"Your {suit.name} crumbles into tiny particles "
+                        "and falls apart!"
+                    )
+                )
+                setnotworn(hero, suit)
+                return events
+            # no shield or suit: you're dead; wipe out cloak and/or
+            # shirt in case of life-saving (C 4501-4506)
+            if cloak is not None:
+                events.append(
+                    MessageEvent(
+                        f"Your {cloak.name} disintegrates in a cloud of fine dust!"
+                    )
+                )
+                setnotworn(hero, cloak)
+            if shirt is not None:
+                events.append(
+                    MessageEvent(
+                        f"Your {shirt.name} crumbles into tiny threads "
+                        "and falls apart!"
+                    )
+                )
+                setnotworn(hero, shirt)
+            # C: done(DIED) -- the blast is LETHAL, not nd damage; the
+            # port kills through apply_damage's kill path (no life-saving
+            # exists, so the hero's current hp IS the lethal amount)
+            dam = hero.hp
+        else:
+            if has_property(world, hero, Prop.ANTIMAGIC):
+                events.append(MessageEvent("You aren't affected."))
+                monstseesu(world, M_SEEN_MAGR)
+                return events
+            monstunseesu(world, M_SEEN_MAGR)
+            # C: done(DIED) -- instant; lethal through apply_damage
+            dam = hero.hp
+    elif case == ZT_LIGHTNING:
+        dam = roll(rng, 6, nd)  # C 4525: as above
+        if has_property(world, hero, Prop.SHOCK_RES):
+            events.append(MessageEvent("You aren't affected."))
+            monstseesu(world, M_SEEN_ELEC)
+        else:
+            monstunseesu(world, M_SEEN_ELEC)
+    elif case == ZT_POISON_GAS:
+        # C 4540: poisoned("blast", A_DEX, "poisoned blast", 15)
+        events.append(StatusEvent(hero.id, "poison", 15))
+    elif case == ZT_ACID:
+        if has_property(world, hero, Prop.ACID_RES):
+            events.append(MessageEvent("The acid doesn't hurt."))
+            monstseesu(world, M_SEEN_ACID)
+        else:
+            events.append(MessageEvent("The acid burns!"))
+            dam = roll(rng, 6, nd)
+            monstunseesu(world, M_SEEN_ACID)
+            if rng.randint(0, 5) == 0:
+                # C 4558: `!rn2(6)` -> erode_armor(ERODE_CORRODE)
+                events += erode_armor(world, hero, ERODE_CORRODE, rng)
+    if dam > 0:
+        # C 4600-4601: Half_spell_damage halves wand / spell beams
+        # (abstyp < 20); breath takes full damage
+        if has_property(world, hero, Prop.HALF_SPDAM) and abstyp < 20:
+            dam = (dam + 1) // 2
+        events.append(
+            DamageEvent(
+                target=hero.id,
+                amount=dam,
+                damage_type=_damage_type_for(abstyp),
+                source=_killer_text(
+                    flash_str(btype, hero, nohallu=True), caster, btype
+                ),
+            )
+        )
+    return events
+
+
+def _buzz_hero(
+    world: World,
+    caster: Monster,
+    btype: int,
+    spec: ZapSpec,
+    rng,
+    forcemiss: bool = False,
+) -> Tuple[List[Event], bool, bool]:
+    """The hero square of the walk (C: dobuzz 4971-5006), COMPLETE
+    (phase C).  Returns (events, hero_hit, reversed): `hero_hit` is
+    C's 4976 roll result -- the caller spends the `range -= 2` (C
+    4977, taken BEFORE the reflection check); `reversed` is C's
+    4987-4988 direction flip -- the caller flips dx/dy and the beam
+    keeps walking from the hero's square.
+
+    - the steed intercept (C 4973-4975) is a named skip (no riding);
+    - `zap_hit(uac(hero), 0)` -- the COMPUTED AC (worn.uac, never the
+      body `hero.ac`; the PLAN-BREATH §6 trap).  C's roll is
+      UNCONDITIONAL on the hero's square (4976: `!forcemiss &&
+      zap_hit((int) u.uac, 0)` -- the spell_hit_bonus gate is the
+      MONSTER square's, and the port's bonus is 0 anyway);
+    - on a hit `range -= 2` (the caller's loop, C 4977) and the
+      "The <flash> hits you!" line (C 4978-4979, the port's sentence
+      shape); `Prop.REFLECTING` -> "But the <flash> reflects from your
+      shield!" (C's ureflects text), `monstseesu(M_SEEN_REFL)`, the
+      reversal -- the Blind "For some reason..." arm is a named skip
+      (C's `!Blind` guard); else `zhitu` (the flash_str with
+      `nohallu=True` -- C's killer-only suppression, 4992-4994);
+    - a miss: "The <flash> whizzes by you!" (`!Blind`, C 4997-4998),
+      else the lightning tingle (C 4999-5001);
+    - the lightning `flashburn(d(nd, 50))` draw (C 5002-5003, taken
+      EVEN ON A MISS) and `stop_occupation` (C 5004) stay unconditional
+      at the end of the square; the draw-order rule holds -- the
+      flashburn die is spent even though flashburn itself is not
+      ported."""
+    events: List[Event] = []
+    hero = world.hero
+    hit = not forcemiss and zap_hit(uac(world, hero), 0, rng)
+    if hit:
+        events.append(MessageEvent(f"The {flash_str(btype, hero, rng)} hits you!"))
+        if has_property(world, hero, Prop.REFLECTING):
+            events.append(
+                MessageEvent(
+                    f"But the {flash_str(btype, hero, rng)} reflects from your shield!"
+                )
+            )
+            monstseesu(world, M_SEEN_REFL)
+            return events, hit, True
+        events += zhitu(world, btype, spec.power, caster, rng)
+        monstunseesu(world, M_SEEN_REFL)
+    elif not hacklib.is_blind(hero):
+        events.append(
+            MessageEvent(f"The {flash_str(btype, hero, rng)} whizzes by you!")
+        )
+    elif btype % 10 == ZT_LIGHTNING:
+        events.append(MessageEvent("Your arm tingles."))
     if btype % 10 == ZT_LIGHTNING:
         # C: flashburn((long) d(nd, 50), TRUE) -- the draw is kept,
         # the blinding is not (the flashburn port is not landed)
@@ -766,7 +1087,7 @@ def _buzz_hero_stub(
     # C calls stop_occupation() unconditionally on every hero square
     # of the beam (5004); the port call is a no-op with no task
     events += stop_occupation(world)
-    return events
+    return events, hit, False
 
 
 def dobuzz(
@@ -791,12 +1112,17 @@ def dobuzz(
       (the port's fixture hook; C has no override);
     - per square: off-map or STONE -> the beam STOPS (C jumps to
       make_bounce -- the bounce is phase D);
-    - a monster on the square: `zap_hit(find_mac(mon), spell_bonus)`
-      (unless forcemiss), the registry dispatch, then `range -= 2` and
-      the walk CONTINUES THROUGH the monster (C 4965);
+    - a monster on the square -- NOT the hero's own square (C 4851's
+      `m_at` never returns the hero; the port's `monster_at` does
+      scan the actor map, so the skip is explicit) --: `zap_hit(find_mac(mon),
+      spell_bonus)` (unless forcemiss), the registry dispatch, then
+      `range -= 2` and the walk CONTINUES THROUGH the monster (C 4965);
     - a miss: the "misses" line (C 4966-4970);
-    - the hero's square: the phase-C stub `_buzz_hero_stub` (the
-      occupation interrupt and the lightning flashburn draw only);
+    - the hero's square: `_buzz_hero` (C 4971-5006, complete since
+      phase C -- the to-hit against `worn.uac`, the hit/miss lines,
+      the `Prop.REFLECTING` reversal which flips dx/dy and the walk
+      continues, `zhitu`, the occupation interrupt and the lightning
+      flashburn draw);
     - the fireball explode (5040-5041) and the gas-cloud trail
       (5007-5010) are named skips (PLAN-BREATH §5.5 / §5.7).
 
@@ -832,7 +1158,16 @@ def dobuzz(
             # (the bounce itself is phase D: the beam stops instead)
             break
         mon = world.monster_at(pos)
+        if mon is not None and mon.id == world.hero.id:
+            # C: m_at() never reports the hero on the caster's own
+            # square (4851 -> u_at()); without the skip the beam would
+            # zap_hit its own caster and range -= 2 before ever
+            # reaching the hero
+            mon = None
         if mon is not None:
+            # (the forcemiss gate is C's `!forcemiss`, 4886; forcemiss
+            # is muse.c's monster-wand-flavour skip -- no call site
+            # sets it yet)
             if not forcemiss and zap_hit(find_mac(world, mon), spell_type, rng):
                 events += ZAP_EFFECTS[spec.effect](world, caster, mon, spec, rng)
                 events.append(_hit_line(world, caster, mon, btype, rng))
@@ -840,7 +1175,16 @@ def dobuzz(
             else:
                 events.append(_miss_line(world, btype, mon, rng))
         elif world.hero.pos == pos:
-            events += _buzz_hero_stub(world, caster, btype, spec, rng)
+            hero_events, hero_hit, reversed_dir = _buzz_hero(
+                world, caster, btype, spec, rng, forcemiss
+            )
+            events += hero_events
+            if hero_hit:
+                range_ -= 2  # C 4977: the walk continues THROUGH the hero
+            if reversed_dir:
+                # C 4987-4988: dx = -dx; dy = -dy -- the beam keeps
+                # walking from the hero's square in the new direction
+                dx, dy = -dx, -dy
     return events
 
 

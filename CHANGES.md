@@ -5,6 +5,72 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 31: the hero victim -- PLAN-BREATH.md phase C (dobuzz part 2)
+
+**Why:** phase B left the hero square a stub -- the beam could walk
+through a corridor of monsters but the hero standing in it wasuntouched
+(no to-hit, no damage, no hit line).  Phase C lands C's `zhitu`
+(zap.c 4414-4605) and the COMPLETE hero square (4971-5006), so a
+monster wand zap, a monster spell or (phase E) a dragon's breath can
+actually hurt the hero.  The decisions that matter: the hero's
+defences are `props.has_property` (decision 10 -- the same
+computed-never-cached mechanism the armour port established); the
+disintegration order is C's (shield, else suit + cloak, else cloak +
+shirt then death) and NOT `worn.disintegrate_arm`'s scroll order (the
+plan §4 phase-C item 2's two-orders rule -- a hero in cloak+shield
+survives the blast); the fire / cold / lightning arms roll their dice
+FIRST, even when resisted (C's `orig_dam = d(nd, 6)` precedes the
+resistance test -- the draw stream is identical either way, pinned by
+the empty-SeqRng tripwire); and the seen-resistance bookkeeping
+(`monstseesu` / `monstunseesu`) runs per arm, in C's order, so the
+phase-E dragons will learn.
+
+1. **`core/zap.py`**: `zhitu` (the eleven-case switch reduced to what
+   exists -- `Antimagic` / `Fire_resistance` / `Cold_resistance` /
+   `Sleep_resistance` / `Disint_resistance` / `Shock_resistance` /
+   `Acid_resistance` through `has_property`; sleep -> the flat-25
+   `StatusEvent`; the death arm -> a lethal `DamageEvent` DEATH
+   (C's `done(DIED)`, the lethal amount the hero's current hp -- no
+   life-saving exists); poison gas -> the 15-turn `StatusEvent`
+   (C's `poisoned("blast", ..., 15)`); acid -> "The acid burns!" +
+   d(nd,6) + the 1-in-6 `erode_armor(ERODE_CORRODE)`; the
+   `Half_spell_damage` `abstyp < 20` halving; the killer text with
+   C's verb ladder -- zapped / cast / exhaled).  The disintegration
+   order shield → suit (+ cloak) → cloak + shirt + death, the worn
+   slot cleared through `setnotworn` (the inventory-removal half is
+   §5.2's named owner).  `_buzz_hero` (the hero square, complete):
+   `zap_hit(uac(world, hero), 0)` -- the COMPUTED AC, C's roll
+   unconditional on the hero's square (4976); the "hits you!" /
+   "whizzes by you!" lines with the Blind tingle arm (4997-5001);
+   `Prop.REFLECTING` → "But the ... reflects from your shield!" +
+   `monstseesu(M_SEEN_REFL)` + the direction flip the walk CONTINUES
+   through (4980-4990); `range -= 2` on the hero hit (C 4977,
+   taken BEFORE the reflection check); the `stop_occupation` + the
+   lightning `flashburn` d(nd,50) draw (EVEN ON A MISS) kept from
+   phase B.  `dobuzz`'s walk skips the hero's id on the monster
+   branch (C's `m_at` never returns the hero; the port's `monster_at`
+   does scan the actor map).
+2. **Tests**: 17 new in `tests/test_breathc.py` -- the walk tests
+   (the meal interruption, the fire resistance, the reflection with
+   the reversed beam hitting the CASTER + M_SEEN_REFL through
+   `vision_recalc`, the blind tingle, the sighted miss), the four
+   disintegration-order tests (shield first / suit + cloak survivable
+   / no armour kills / `Disint_resistance`), and the `zhitu` direct
+   tests (the instant death ray, the Antimagic death ray, the
+   `Half_spell_damage` halving wand-only, the acid corrosion roll,
+   the killer-text verb ladder, the sleep status).  Suite 1919 →
+   **1936 green**, mypy clean over **137 files**, flake8 / black
+   clean; the disintegration shield-first order mutation-checked
+   (neutering the shield lookup turned EXACTLY the shield test red,
+   restored, re-verified green).
+3. **C facts the round pinned**: the hero square's `zap_hit` is
+   UNCONDITIONAL on the beam family (the `spell_hit_bonus` gate is
+   the MONSTER square's, 4886); `flashburn`'s draw is `d(nd, 50)` --
+   nd dice, not one; and a negative-uac hero cannot be hit by the
+   duck arm at all (`rnd(10) < ac` is impossible for ac < 0) -- the
+   suit test's fixture raises the body ac to keep uac positive (the
+   §6 trap, live).
+
 ## Wave 30: the beam walk -- PLAN-BREATH.md phase B (dobuzz part 1)
 
 **Why:** the beam engine was a reduced straight line (first monster,

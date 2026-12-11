@@ -13,9 +13,68 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Dec 11, the phase-B breath round):
+**Current tree state (Dec 11, the phase-C breath round):
+Wave 31 / PLAN-BREATH phase C (`dobuzz` part 2: the hero victim) landed.**
+The round started from a clean tree (only the five known `.bak` strays
+untracked).  What landed:
+
+1. **`core/zap.py`**: `zhitu` (C zap.c 4414-4605 -- the eleven-case
+   switch reduced to what exists: the seven resistances through
+   `props.has_property` (decision 10), the fire / cold / lightning
+   arms roll d(nd,6) FIRST even when resisted (C's `orig_dam` precedes
+   the check -- 4436/4455/4525), sleep -> the flat-25 `StatusEvent`,
+   the death arm -> a lethal `DamageEvent` DEATH (C's `done(DIED)`;
+   the lethal amount is the hero's current hp -- no life-saving
+   exists), poison gas -> the 15-turn `StatusEvent` (C's
+   `poisoned("blast", ..., 15)`, 4540), acid -> "The acid burns!" +
+   d(nd,6) + the 1-in-6 `erode_armor(ERODE_CORRODE)` (4558), the
+   `Half_spell_damage` `abstyp < 20` halving (4600-4601), the killer
+   text with C's verb ladder zapped / cast / exhaled (`_killer_text`,
+   4575-4603).  **The disintegration order is C's** (shield, else
+   suit + cloak, else cloak + shirt then death -- 4479-4506), NOT
+   `worn.disintegrate_arm`'s scroll order (the plan §4 phase-C item 2's
+   two-orders rule); the worn slot clears through `setnotworn` (the
+   inventory-removal half is §5.2's named owner -- no destroy-armour
+   mutator exists yet).  **`_buzz_hero`** (the hero square, COMPLETE,
+   C 4971-5006): `zap_hit(uac(world, hero), 0)` -- the COMPUTED AC,
+   C's roll UNCONDITIONAL on the hero's square (the spell bonus gate
+   is the MONSTER square's, 4886); "The <flash> hits you!" /
+   "whizzes by you!" with the Blind tingle arm (4997-5001);
+   `Prop.REFLECTING` -> "But the <flash> reflects from your shield!" +
+   `monstseesu(M_SEEN_REFL)` + the direction flip the walk CONTINUES
+   through (4980-4990); `range -= 2` on the hero hit (4977, taken
+   BEFORE the reflection check); the `stop_occupation` + the lightning
+   `flashburn` d(nd,50) draw (EVEN ON A MISS) kept from phase B.
+   `dobuzz`'s walk skips the hero's id on the monster branch (C's
+   `m_at` never returns the hero -- 4851; the port's `monster_at`
+   scans the actor map, so the skip is explicit).
+2. **Tests**: 17 new in `tests/test_breathc.py` (the walk: the meal
+   interruption, the fire resistance, the reflection with the reversed
+   beam hitting the CASTER + M_SEEN_REFL through `vision_recalc`, the
+   blind tingle, the sighted miss; the four disintegration-order tests;
+   the `zhitu` direct tests: the instant death ray, the Antimagic
+   death ray, the `Half_spell_damage` halving wand-only, the acid
+   corrosion, the killer-text verb ladder, the sleep status).  Suite
+   1919 -> **1936 green**, mypy clean over **137 files**, flake8 /
+   black clean; the disintegration shield-first order mutation-checked
+   (neutering the shield lookup turned EXACTLY the shield test red,
+   restored, re-verified green).
+3. **C facts the round pinned**: the hero square's `zap_hit` is
+   unconditional on the beam family; `flashburn`'s draw is `d(nd, 50)`
+   -- nd dice, not one; and a negative-uac hero cannot be hit by the
+   duck arm at all (`rnd(10) < ac` is impossible for ac < 0) -- the
+   suit test's fixture raises the body ac to keep uac positive (the
+   §6 trap, live).
+
+**The next writable act is PLAN-BREATH phase D** (`zap_over_floor` /
+`bounce_dir` -- the terrain and the bounce; the walk's STONE / off-map
+stop becomes `make_bounce`, `zap_over_floor` becomes the
+`TERRAIN_ZAPS` table -- doors / secret doors / burning webs are the
+implemented rows, the rest named with their C span), **or PLAN-PICKUP**.
+
+**Previous round (the phase-B breath round):
 Wave 30 / PLAN-BREATH phase B (`dobuzz` part 1: the walk and the
-monster victim) landed.**  The round started from a clean tree (only
+monster victim) landed.**  That round started from a clean tree (only
 the five known `.bak` strays untracked).  What landed:
 
 1. **`core/zap.py`**: `zap_hit` (C: zap.c 4718-4734 — the `rn2(20)`,
@@ -67,13 +126,8 @@ the five known `.bak` strays untracked).  What landed:
    named draw-pattern divergence, harmless while the demo never
    hallucinates a beam.
 
-**The next writable act is PLAN-BREATH phase C** (`zhitu`, the hero
-victim — 4414-4605, the eleven cases, the disintegration order is
-shield→suit→death NOT the scroll's order, `Prop.REFLECTING` →
-"But the blast of fire reflects from your shield!" + the direction
-reversal + `monstseesu(M_SEEN_REFL)`, the `Half_spell_damage`
-`abstyp < 20` arm, the `is_hero_spell` gate `dobuzz` already
-computes), **or PLAN-PICKUP**.
+~~**The next writable act was PLAN-BREATH phase C** (`zhitu`, the hero
+victim)~~ — **DONE (Wave 31, above)**.
 
 **Previous round (the phase-A breath round):
 Wave 29 / PLAN-BREATH phase A (the encoding and the names) landed.**
@@ -533,7 +587,15 @@ and two F841s.  The 8 phase F tests, the re-grounded E/F tripwire
 before committing: pytest **1818 passed / 0 failures**, mypy clean
 over **128 files**, black / flake8 clean on every touched file.
 
-**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 30 /
+**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 31 /
+PLAN-BREATH phase C (`dobuzz` part 2: `zhitu` 4414-4605 with the
+disintegration order shield→suit(+cloak)→death NOT the scroll's order,
+the `Half_spell_damage` wand/spell-only halving and the killer-text
+verb ladder; the COMPLETE hero square `_buzz_hero` with the
+`zap_hit(worn.uac(hero), 0)` roll, the hit / miss lines with the Blind
+tingle, the `Prop.REFLECTING` reversal the walk continues through;
+17 new tests in `test_breathc.py`, one mutation check, 1936 green);
+Wave 30 /
 PLAN-BREATH phase B (`dobuzz` part 1: `zap_hit` 4718-4734 with
 `ac_value` / `find_mac`, the real per-square walk with the `rn1(7,7)`
 range and the `range -= 2` carry-through, `zap()` as the wrapper, the
@@ -608,9 +670,9 @@ dungeon); Wave 11 (`ui/prompts.py`, the shared question ladder); waves
 incl. `W_QUIVER`/`doquiver_core`, the round-3/4 review fixes, the
 test-fixing session, the test verification round 564d1ad / fafe462).
 
-**Not done:** PLAN-BREATH phases C–F (**the next writable act is
-phase C**, `zhitu` the hero victim; `dobuzz` part 1 landed with
-phase B),
+**Not done:** PLAN-BREATH phases D–E (**the next writable act is
+phase D**, `zap_over_floor` / `bounce_dir`; `dobuzz` parts 1 and 2
+landed with phases B and C),
 PLAN-PICKUP (unblocked by phase E; `carry_count` reads
 `invent.gold_wt`, `encumber_msg` reads `invent.near_capacity`; its
 containers need the `cknown` writers), PLAN-INVENT phase E's named
@@ -627,20 +689,25 @@ phase G, phase H tether, phase H slip and phase D rounds' debug
 scripts, renamed out of pytest discovery) sit untracked; they are
 safe to delete, but the tooling here has no delete.
 
-## 3. Files to read first (for the next wave: PLAN-BREATH phase C or PLAN-PICKUP)
+## 3. Files to read first (for the next wave: PLAN-BREATH phase D or PLAN-PICKUP)
 1. `PLAN-BREATH.md` / `PLAN-PICKUP.md` — the two candidates.
-   **PLAN-BREATH phases 0, A and B are DONE (Waves 28-30)** — the
-   substrate, the encoding + the three name tables, AND `dobuzz` part
-   1 (`zap_hit`, the real walk with the carry-through, the `oc_dir`
-   split, the producer registry + `process_events`).  **Phase C is
-   `zhitu`** (the hero victim, zap.c 4414-4605: the eleven cases via
-   `props.has_property`, the disintegration order shield→suit→death —
-   NOT the scroll's order, `Prop.REFLECTING` + the direction reversal +
-   `monstseesu(M_SEEN_REFL)`, the `Half_spell_damage` `abstyp < 20`
-   arm; the hero square's stub `_buzz_hero_stub` in `dobuzz` is where
-   it plugs in — the `stop_occupation` + `flashburn` draw already
-   happen there; the plan's §4 phase-C test list names the five pins).
-   PLAN-PICKUP's pieces are unblocked:
+   **PLAN-BREATH phases 0, A, B and C are DONE (Waves 28-31)** — the
+   substrate, the encoding + the three name tables, `dobuzz` part 1
+   (`zap_hit`, the real walk with the carry-through, the `oc_dir`
+   split, the producer registry + `process_events`) AND `dobuzz`
+   part 2 (`zhitu` + the complete `_buzz_hero` hero square with the
+   `Prop.REFLECTING` reversal).  **Phase D is the terrain and the
+   bounce**: `bounce_dir` (zap.c 4677-4715) + `zap_pos` + the
+   `make_bounce` block (5016-5036, the 10/20/75 chances — the walk's
+   STONE / off-map stop and the wall line come back); `zap_over_floor`
+   (5154-5511) as the `TERRAIN_ZAPS` table (the plan §4 phase-D item 2:
+   the implemented rows are the secret-door reveal 5412-5423, the
+   closed-door destruction table 5426-5501 via `doors.destroy_door`,
+   the burning web 5177-5186 via `traps.delfloortrap`; the return value
+   is C's `rangemod` and the walk MUST apply it — `-1000` is how a
+   door stops a beam).  Phase D's exit test list is the plan's §4
+   phase-D item 3 (the bounce-back hit, the door destruction, the web
+   burn, the range-1 bounce).  PLAN-PICKUP's pieces are unblocked:
    `pickup(ONE|ALL)` + `g`/`,`, `lift_object` / `carry_count` (reads
    `invent.gold_wt`, Wave 27) / `encumber_msg` (reads
    `invent.near_capacity`), the containers (they also need the
@@ -666,7 +733,11 @@ safe to delete, but the tooling here has no delete.
    1260-1272, invent.c 4554-4584, pickup.c 60 — are landed and
    documented in CHANGES.md Wave 27.)
 4. The mutation-check discipline (§4's house rule) applies to every
-   new gate: neuter it, run the keyword, restore, re-run.
+   new gate: neuter it, run the keyword, restore, re-run.  **A keyword
+   filter can miss the pin that catches the mutation**: this round's
+   `keyword=disintegration` ran only three tests and the mutation
+   survived — the shield test's name is `..._takes_the_shield_first`.
+   Run the WHOLE new suite's keyword (`breathc`) for the check.
 
 ## 4. Key discoveries (lessons that still bind)
 - **The 0-based `randint(0, n - 1)` convention is a house rule.**  For
@@ -904,6 +975,31 @@ safe to delete, but the tooling here has no delete.
    handoff worth verifying — this round re-derived every C span and
    every plan claim before writing code (the previous round's findings
    all held; the `../NetHack` path claim did not).
+- **Tooling notes (Dec 11, the phase-C breath round):** (1) **The
+   mutation check's keyword must cover the pin that catches it** —
+   `keyword=disintegration` ran three tests and the mutation survived;
+   the catching test is named `..._takes_the_shield_first`.  Run the
+   whole new suite's keyword.  (2) `conftest.make_hero`'s default `ac`
+   is 5 and a fine-otyp fixture item DOES carry its `arm_bonus` (the
+   `_wear` fixture pattern sets the fine `otyp`), so a worn mithril
+   coat can push `uac` NEGATIVE — and a negative-AC hero spends
+   `ac_value`'s second draw AND can never be hit by the duck arm
+   (`rnd(10) < ac` is impossible).  Raise the fixture's body `ac` when
+   a walk test needs a guaranteed one-draw hit.  (3) `monstseesu` /
+   `monstunseesu` write only monsters that `m_can_see_u`, which reads
+   the could-see matrix — a bare `make_world` has none until
+   `vision_recalc(world)` runs (test_breath0's pattern; the phase-E
+   `breamm` tests will need it too).  (4) `stop_occupation` needs the
+   occupation generator PRIMED (`run_occupation` once, or any path
+   that runs the prime point) before it can throw into its suspension
+   point — a meal started with `eat_food` and never ticked raises
+   `OccupationStopped` out of `stop_occupation` (the exception leaks;
+   test_mthrowu's meal test primes the same way).  (5) The C walk
+   steps from the NEXT square (4845), so a beam fired from a monster's
+   own square never hits that monster on the way out — but the port's
+   `monster_at` scans the actor map INCLUDING the hero, so `dobuzz`
+   now skips the hero's id explicitly on the monster branch (C's
+   `m_at` never returns the hero).
 - **Tooling notes (Dec 10, the phase-0 breath round):** (1) The
    prepared handoff's audit was almost entirely correct, but one
    anchor it implied did not exist: **`PM_BABY_GRAY_DRAGON` was not
@@ -948,9 +1044,12 @@ safe to delete, but the tooling here has no delete.
    mutation-checked).  Phase H's only remainder is **gold** (item 2 —
    unblocked since Wave 27; `throw_gold` reads `mkobj.mkgold` /
    `invent.money_cnt` / `gold_wt`).
-3. **Next: PLAN-BREATH phase C or PLAN-PICKUP** (both unblocked;
-   see §3).  ~~PLAN-BREATH phase B (dobuzz part 1)~~ — **DONE** (this
-   round, Wave 30: `zap_hit`, the real walk with the `range -= 2`
+3. **Next: PLAN-BREATH phase D or PLAN-PICKUP** (both unblocked;
+   see §3).  ~~PLAN-BREATH phase C (dobuzz part 2)~~ — **DONE** (this
+   round, Wave 31: `zhitu`, the complete hero square with the
+   `Prop.REFLECTING` reversal, 17 new tests in `test_breathc.py`, one
+   mutation check, 1936 green).
+   ~~PLAN-BREATH phase B (dobuzz part 1)~~ — **DONE** (Wave 30: `zap_hit`, the real walk with the `range -= 2`
    carry-through, `zap()` as the wrapper, the `oc_dir` split, the
    producer registry + `process_events`, ten pinned sequences
    migrated + one re-grounded, 8 new tests in `test_breathb.py`, one

@@ -1,6 +1,6 @@
 # Plan: Wave 8 — breath weapons (`mthrowu.c` + the `zap.c` beam engine)
 
-**Status: phases 0, A and B LANDED (Waves 28, 29, 30).** The substrate is in:
+**Status: phases 0, A, B and C LANDED (Waves 28-31).** The substrate is in:
 `Monster.mspec_used` / `seen_resistance` + the `step` decrement, the eight
 `mondata.resists_*` queries and the seen-resistance writers, `rules.resists`
 reading `PerMonst.mresists` (the four booleans are the `mdata is None`
@@ -24,8 +24,18 @@ RAY wands on `dobuzz`, the five IMMEDIATE on the reduced walk),
 `test_port_beam_stops_at_the_first_monster` was RE-GROUNDED as
 `test_port_beam_continues_through_the_first_monster` (C wins: the walk
 continues through a hit).  1919 green, mypy clean over 136 files.
-Phases C–F are still proposed, nothing implemented.  No monster can
-breathe at the hero. `INDEX.md` rows: `src/mthrowu.c` 1,561 lines / 15k tokens / 28
+Phase C (dobuzz part 2, the hero victim) is in: `zhitu` (4414-4605 —
+the eleven cases through `props.has_property`, the disintegration order
+shield → suit (+ cloak) → cloak+shirt+death NOT the scroll's order, the
+`Half_spell_damage` `abstyp < 20` arm, the killer-text verb ladder) and
+the COMPLETE hero square of the walk (`_buzz_hero`, 4971-5006: the
+`zap_hit(worn.uac(hero), 0)` roll, the "hits you!" / "whizzes by you!"
+lines with the Blind tingle arm, the `Prop.REFLECTING` reversal with
+`monstseesu(M_SEEN_REFL)` and the direction flip the walk continues
+through, the `stop_occupation` + the lightning `flashburn` draw kept
+from phase B).  1936 green, mypy clean over 137 files.  Phases D–F are
+still proposed, nothing implemented.  No monster can breathe at the
+hero. `INDEX.md` rows: `src/mthrowu.c` 1,561 lines / 15k tokens / 28
 functions / pyhack state `none` (0%); `src/zap.c` 6,461 lines / 62.5k
 tokens / 85 functions / `partial-subset`, 20% by name / 1% exact.
 Baseline measured this session: **521 tests green, mypy clean** (76
@@ -576,7 +586,19 @@ walk (`_zap_immediate`, byte-identical); the strike / cancel / teleport
 five IMMEDIATE wands are byte-identical to today (test them:
 `WAN_STRIKING` still resolves through the old walk); suite green.
 
-### Phase C — `dobuzz` part 2: the hero victim (~1.5 sessions)
+### Phase C — `dobuzz` part 2: the hero victim (~1.5 sessions) — **DONE (Wave 31)**
+
+Landed as specced, with three documented deltas: (1) the disintegration
+arms have NO inventory-removal mutator yet (C's `disintegrate_arm` →
+`wearnam_destroyed`) — the port emits C's message and clears the worn
+slot through `setnotworn`, the removal landing with the item-destruction
+wave (§5.2's owner); (2) the death / disintegration `done(DIED)` arms
+kill through the `DamageEvent` path with the hero's CURRENT hp as the
+lethal amount (no life-saving exists, so the kill path is exact);
+(3) the port's `monster_at` scans the actor map INCLUDING the hero, so
+the walk skips the hero's id explicitly on the monster branch (C's
+`m_at` never returns the hero — without the skip a beam fired from the
+hero's own square would zap its caster).
 
 1. `zhitu(world, btype, nd, caster_id, rng) -> List[Event]` (4414-4605):
    the eleven cases reduced to what exists — `Antimagic`/`Fire_resistance`
@@ -863,17 +885,20 @@ dangerous thing in the dungeon.
       `zhitu`, `zap_over_floor`, `bounce_dir`, `zaptype`, `flash_str`,
       `breath_name`, `rnd_hallublast`, each with its C span in the
       docstring — **phase B landed `dobuzz` (part 1), `zap_hit`,
-      `zaptype`, `flash_str`, `breath_name`, `rnd_hallublast`; `zhitu`,
-      `zap_over_floor` and `bounce_dir` are phases C and D**
+      `zaptype`, `flash_str`, `breath_name`, `rnd_hallublast`; phase C
+      landed `zhitu` and the complete hero square (`_buzz_hero`);
+      `zap_over_floor` and `bounce_dir` are phase D**
 - [ ] the beam type is C's integer encoding, and the three name tables
       are indexed by it; the hallucination path picks from all 96
 - [ ] a beam rolls `zap_hit`, carries through a hit with `range -= 2`,
       bounces off a wall (`10/20/75`), and can hit its own caster
 - [ ] `ZapEffect` has `ACID`, `POISON_GAS`, `DISINTEGRATE`; the black
       dragon's blast destroys armour and the death ray still kills
-- [ ] `zhitu` resolves a hero hit through `has_property` resistance,
+- [x] `zhitu` resolves a hero hit through `has_property` resistance,
       `Prop.REFLECTING`, AC and `apply_*` statuses, and interrupts an
-      occupation
+      occupation (phase C — the three defences each have a test in
+      `tests/test_breathc.py`, and the disintegration order is
+      mutation-checked)
 - [x] `dobuzz` is a pure producer; `use_wand` and `cast_spell` process
       their own events; no path applies damage twice (phase B — the
       registry emits `DamageEvent` / `StatusEvent` intents; the two
