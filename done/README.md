@@ -199,7 +199,24 @@ B's named skip) landed with `_nxt_gold_on_floor`;
 mutation-checked; one fixture re-grounded -- test_stairs.py's armor
 fixture carries its real oclass, because C's `strchr(otypes, '\0')`
 matches the oclass-0 placeholder's glyph):
-**2047 tests**, mypy clean over 145 files.)
+**2047 tests**, mypy clean over 145 files.  After the display menu
+half (Wave 41, PLAN-INVENT.md phase F -- the plan's phases A-F are
+now COMPLETE: `core/invent.py`'s `prinv` (C 2915-2931, the
+" (N in total)." partial-stack tail), `tool_being_used` (C 4749-4763),
+the in-use listings `display_wielded` / `display_armor` /
+`display_rings` / `display_amulet` / `display_tools` (C's doprwep /
+doprarm / doprring / dopramulet / doprtool), the tallies
+`count_buc` / `tally_bucx` (the `BucTally` NamedTuple) /
+`count_contents` / `collect_obj_classes`, and `dotypeinv` as the CORE
+half of decision 7's split -- `TypePick`, the BUC letters through
+this_type_only's filter; `Item.bknown` + `W_SADDLE` are the new
+model fields; the console's capital `I` keeps its case (C's own
+inventtype binding, cmd.c 1748 -- the old fold onto `i` re-grounded)
+and answers C's yn_function ladder over the collected vocabulary, a
+BUC letter listing through the prinv form; the web's `I` gets C's ESC
+answer; `tests/test_invent.py` +12, `tests/test_console.py` +2, the
+BUC arm mutation-checked):
+**2061 tests**, mypy clean over 145 files.)
 
 | plan | landed as | tests |
 |---|---|---|
@@ -225,7 +242,7 @@ occupation port).
 
 | plan | state | what is actually left |
 |---|---|---|
-| **PLAN-INVENT.md** | phases A and B landed (the pack's single writer, stable letters, the stacking group), phase F's display half (`core/invent.py`), **phase C in full** — the module (`core/objnam.py` — `xname` / `doname` / `obj_typename` / `just_an` / `the` / `corpse_xname` / `singular` / `add_erosion_words` / `currency`, `tests/test_objnam.py`) and the message re-routing (Wave 25: pickup / hunger / worn / the console's inventory line read the naming function C uses at each site; `scrolls._yname` and `zap`'s wand lines stay out, named) — and **phase D** (Wave 26: `core/invent.py`'s weight / encumbrance group, the status line's burden word, hunger's encumbered burn, `tests/test_encumbrance.py`) and **phase E's gold reads** (Wave 27: `findgold` / `contained_gold` / `hidden_gold` + `Item.cknown`, the `doprgold` stashed-away tail, `gold_wt`; the two STUBs stay named skips — `steal_it` is the hero-steals-from-the-monster path and the gold-detection scroll needs the map-object machinery) | **C**'s only remainder is the full 30-otyp exit table (a coverage nicety); **D**'s only remainder is the small predicates (`carrying` / `o_on` / … — a caller pulls each in; PLAN-PICKUP needs `o_on` / `carrying`); **E**'s remainder is the leprechaun robbery (`somegold` / `stealgold` / the `mhitm` AD_SGLD zero-damage route — a monster-attack wave) and the `cknown` writers (container phases); then **F** the menu half + `prinv`, **G** `getobj` / `select_many`, **H** `#adjust` |
+| **PLAN-INVENT.md** | **phases A-F landed** (the pack's single writer, stable letters, the stacking group; the display half — `core/invent.py`'s `xprname` / `display_inventory` / `display_in_use` / `doprgold`, then **the menu half, Wave 41**: `prinv`, `tool_being_used`, the in-use listings `display_wielded` / `display_armor` / `display_rings` / `display_amulet` / `display_tools`, the tallies `count_buc` / `tally_bucx` / `count_contents` / `collect_obj_classes` and `dotypeinv`'s core half, `Item.bknown` + `W_SADDLE`, the capital `I` keeping its case; **phase C in full** — the module (`core/objnam.py` — `xname` / `doname` / `obj_typename` / `just_an` / `the` / `corpse_xname` / `singular` / `add_erosion_words` / `currency`, `tests/test_objnam.py`) and the message re-routing (Wave 25); **phase D** (Wave 26: the weight / encumbrance group, `tests/test_encumbrance.py`); **phase E's gold reads** (Wave 27: `findgold` / `contained_gold` / `hidden_gold` + `Item.cknown`, the `doprgold` stashed-away tail, `gold_wt`; the two STUBs stay named skips) | **C**'s only remainder is the full 30-otyp exit table (a coverage nicety); **D**'s only remainder is the small predicates (`carrying` / `o_on` / … — a caller pulls each in); **E**'s remainder is the leprechaun robbery and the `cknown` writers; **F** is COMPLETE except the menu half of `display_pickinv` (selecting an entry — phase G's `query_objlist` neighbourhood) and the unpaid / billx arms (PLAN-SPECIAL-ROOMS); then **G** `getobj` / `select_many`, **H** `#adjust` |
 | **PLAN-MKOBJ.md** | phases A-E in substance (`core/mkobj.py`), plus `splitobj` / `unsplitobj` and the container merge rules; the fire-trap regression test is `tests/test_erosion.py::test_fire_trap_erodes_the_worn_armour` | `mkobj_erosions`' rust / rot / corrode predicates, phase G's residue (the bonus item, the chest `!rn2(nroom*5/2)`, the graffiti — `make_engr_at` now exists) |
 | **PLAN-MAKEMON.md** | phases A-E landed (383-row table, the funnel, `mkclass`, `newmonhp`, `peace_minded`, `mongets`, and the `initweap` / `initthrow` / `initinv` species kits) | **E**'s `m_dowear` (a monster's kit is carried, not worn — PLAN-ARMOR §5), **F** groups / `grow_up` / `clone_mon` / `create_critters`, `set_mimic_sym`, **G**'s trap-type table + `mktrap_victim` + the special-room fillers |
 | **PLAN-ARMOR.md** | phases 1-4 landed and tested — phase 4's suite is `tests/test_erosion.py` (16 tests), which also caught the missing `Item.oerodeproof` | the per-type `<Type>_on()` / `<Type>_off()` side effects, still `NotImplementedError` in `core/worn.py` — `core/props.py` is the *query* half only |

@@ -45,15 +45,22 @@ is PLAN-INVENT.md §1):
   (mkobj.c 2016-2035) already merges into the square's pile and is
   NOT re-landed (the plan's "carried-pile merge" row was stale -- C
   merges floor-only, and a carried pile merges through ``addinv``);
-- the display group (the non-menu half, phase F): ``doname`` /
+- the display group (phase F): ``doname`` /
   ``worn_suffix`` / ``mshot_xname`` (the reduced objnam.c naming --
   phase C replaces the first two; ``mshot_xname`` is the volley's "the
   2nd arrow", here because there is no ``core/objnam.py`` yet),
   ``xprname``, ``display_inventory`` (the `i` list and its
   per-class subsets), ``is_inuse`` / ``display_in_use`` (the `*`
-  list), ``money_cnt`` / ``currency`` / ``doprgold`` (the `$` line).
-  All of them are pure readings of the pack: a listing is a RENDER and
-  costs no turn (C: ECMD_OK).
+  list), ``money_cnt`` / ``currency`` / ``doprgold`` (the `$` line);
+  and the MENU half (the phase-F remainder, Wave 41): ``prinv`` (the
+  message form), the in-use listings ``display_wielded`` / ``display_
+  armor`` / ``display_rings`` / ``display_amulet`` / ``display_tools``
+  (C's doprwep / doprarm / doprring / dopramulet / doprtool +
+  ``tool_being_used``), the tallies ``count_buc`` / ``tally_bucx`` /
+  ``count_contents`` / ``collect_obj_classes`` and ``dotypeinv`` (the
+  `I` class prompt's CORE half -- the front-end asks, the core
+  validates, decision 7).  All of them are pure readings of the pack:
+  a listing is a RENDER and costs no turn (C: ECMD_OK).
 
 Callers (C: the same functions, the same order).  ``pickup`` ->
 addinv (pickobj), ``worldgen._starting_kit`` -> addinv (u_init's
@@ -78,7 +85,7 @@ shop, PLAN-SPECIAL-ROOMS).
 
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import Callable, List, NamedTuple, Optional
 
 from .hacklib import ordin
 from .hacklib_inflection import makeplural
@@ -94,16 +101,42 @@ from .objects import (
     Prop,
     W_ACCESSORY,
     W_AMUL,
+    W_ARM,
     W_ARMOR,
+    W_ARMC,
+    W_ARMF,
+    W_ARMG,
+    W_ARMH,
+    W_ARMS,
+    W_ARMU,
     W_QUIVER,
     W_RING,
     W_RINGL,
     W_RINGR,
+    W_SADDLE,
     W_SWAPWEP,
+    W_TOOL,
     W_WEAPONS,
     W_WEP,
 )
 from .types import Item, Monster, World
+
+# C: hack.h 1278-1281 -- the BUC listing types (the display group's
+# count_buc / tally_BUCX vocabulary)
+BUC_BLESSED = 0x0100
+BUC_CURSED = 0x0200
+BUC_UNCURSED = 0x0400
+BUC_UNKNOWN = 0x0800
+
+# The dotypeinv prompt's BUC letters (invent.c 3938-3947) -- the
+# front-ends read the answer through this set (C's strchr("BUCXP", c),
+# 4005; 'P' is the just-picked letter, no field in the port).
+BUC_TYPES = frozenset("BUCX")
+
+# C: invent.c 3876 -- dotypeinv's prompt.  The port has no yn_function
+# menu (the console asks its own question, ui/prompts.py), but the
+# prompt text is C's and belongs with the class vocabulary.
+INVENT_TYPE_PROMPT = "What type of object do you want an inventory of?"
 
 # C: include/weight.h (the carrying-capacity constants; WT_HUMAN and the
 # monster body weights live in core.monst_defs -- same header)
@@ -1050,6 +1083,369 @@ def display_in_use(mon: Monster) -> List[str]:
     return _display_lines(mon, items)
 
 
+# ---- the phase-F menu half: prinv, the in-use listings, the tallies --
+
+
+def prinv(
+    mon: Monster,
+    item: Item,
+    prefix: str = "",
+    quan: int = 0,
+    verbose: bool = True,
+) -> str:
+    """C: prinv (src/invent.c 2915-2931) -- the message form of the
+    listing line: ``<prefix> <let> - <name>.`` plus C's " (N in total)."
+    tail when a PARTIAL stack is named (``quan`` non-0 and smaller than
+    the item's own ``quan``; the tail is C's flags.verbose branch --
+    the option defaults on, as in doprgold).
+
+    C prints (pline); the port returns the line.  C's xprname call here
+    passes ``dot = !total_of`` (2929): a partial stack loses the period
+    (the total tail takes its place), a whole one keeps it.
+    """
+    total_of = quan != 0 and quan < item.quan
+    line = xprname(mon, item, obj_to_let(item), dot=not total_of, quan=quan)
+    total = f" ({item.quan} in total)." if total_of and verbose else ""
+    return f"{prefix}{' ' if prefix else ''}{line}{total}"
+
+
+def _slot(mon: Monster, mask: int) -> Optional[Item]:
+    """The item ``mon`` wears in slot ``mask`` (C: the uwep / uarm /
+    uleft ... globals; the port reads the W_* bits through the worn
+    scan -- PLAN-DROP phase C's one mechanism).  Local import: core.worn
+    imports this module at module level."""
+    from .worn import which_armor  # local import: worn imports invent
+
+    return which_armor(None, mon, mask)
+
+
+def tool_being_used(mon: Monster, item: Item) -> bool:
+    """C: tool_being_used (src/invent.c 4749-4763): is this a tool that
+    is IN USE -- worn (W_TOOL, the saddle) or a wielded / lit / attached
+    one.  C's ``obj == uwep`` read is the W_WEP bit here; the lamplit /
+    LEASH arms are named skips (no lamp or leash machinery).  "Can't
+    simply check obj->owornmask" -- C's note -- because a plain tool in
+    the pack is NOT in use."""
+    if item.owornmask & (W_TOOL | W_SADDLE):
+        return True
+    if item.oclass != int(ObjClass.TOOL):
+        return False
+    return bool(item.owornmask & W_WEP)
+
+
+def display_wielded(world: World, mon: Monster) -> List[str]:
+    """C: doprwep (src/invent.c 4601-4626) -- the wielded weapon(s).
+    C's ``prinv(NULL, uwep, 0L)`` (and the alternate weapon under
+    two-weapon combat) becomes the prinv lines; the empty-hand line is
+    C's ``You("are %s.", empty_handed())`` (wield.c 157-166).
+
+    C's menu_requested branch (the lets[] + dispinv_with_action menu)
+    is the menu machinery, not here -- the port always takes the
+    prinv half.
+    """
+    from . import wield  # local import: wield imports invent
+
+    uwep = _slot(mon, W_WEP)
+    if uwep is None:
+        return [f"You are {wield.empty_handed(world, mon)}."]
+    lines = [prinv(mon, uwep)]
+    if mon.twoweap:
+        swap = _slot(mon, W_SWAPWEP)
+        if swap is not None:
+            lines.append(prinv(mon, swap))
+    return lines
+
+
+def display_armor(mon: Monster) -> List[str]:
+    """C: doprarm (src/invent.c 4652-4690) -- the worn armor.  C's
+    noarmor(TRUE) empty line (4633) is the port's answer (the uskin
+    "embedded in your skin" tail is a named skip -- no uskin);
+    C's seven-slot lets[] order (uarm, uarmc, uarms, uarmh, uarmg,
+    uarmf, uarmu, 4671-4684) is the port's slot order.  The
+    dispinv_with_action menu collapses to the same listing shape as
+    the rest of the display group (the Divergences note: the port's
+    class headings, C's inuse_headers)."""
+    pieces: List[Item] = []
+    for mask in (W_ARM, W_ARMC, W_ARMS, W_ARMH, W_ARMG, W_ARMF, W_ARMU):
+        it = _slot(mon, mask)
+        if it is not None:
+            pieces.append(it)
+    if not pieces:
+        return ["You are not wearing any armor."]
+    return _display_lines(mon, pieces)
+
+
+def display_rings(mon: Monster) -> List[str]:
+    """C: doprring (src/invent.c 4693-4727) -- the worn rings, C's
+    slot order (right, then left).  The meat-ring use_inuse_mode
+    switch and the "Ring" / "Rings" alternate menu label (4703-4724)
+    are menu-mode details, named skips -- the port's heading comes
+    from the class table either way."""
+    rings: List[Item] = []
+    for mask in (W_RINGR, W_RINGL):
+        it = _slot(mon, mask)
+        if it is not None:
+            rings.append(it)
+    if not rings:
+        return ["You are not wearing any rings."]
+    return _display_lines(mon, rings)
+
+
+def display_amulet(mon: Monster) -> List[str]:
+    """C: dopramulet (src/invent.c 4730-4746) -- the worn amulet.
+    C routes through dispinv_with_action (so 'm "' can reach it); the
+    port lists it the same way as the rest of the group."""
+    amul = _slot(mon, W_AMUL)
+    if amul is None:
+        return ["You are not wearing an amulet."]
+    return _display_lines(mon, [amul])
+
+
+def display_tools(mon: Monster) -> List[str]:
+    """C: doprtool (src/invent.c 4766-4787) -- the tools in use
+    (tool_being_used).  C's 52-letter lets[] overflow break (4775-4778)
+    has no home in a Python list (named skip)."""
+    tools = [it for it in mon.inventory if tool_being_used(mon, it)]
+    if not tools:
+        return ["You are not using any tools."]
+    return _display_lines(mon, tools)
+
+
+class BucTally(NamedTuple):
+    """C: tally_BUCX's six out-parameters (invent.c 3625-3662).  C's
+    ``ocp`` is dropped: its own comment (3631-3636) says it was a
+    skipped-gold counter that is "not skipped anymore" -- C always
+    returns 0 for it.  ``justpicked`` reads C's ``pickup_prev``, which
+    the port's Item does not carry (no just-picked bookkeeping), so it
+    is always 0 -- the C field's default state."""
+
+    blessed: int
+    uncursed: int
+    cursed: int
+    unknown: int
+    justpicked: int
+
+
+def count_buc(
+    mon: Monster,
+    buc_type: int,
+    filter_func: Optional[Callable[[Item], bool]] = None,
+    goldx: bool = False,
+) -> int:
+    """C: count_buc (src/invent.c 3593-3621): how many of the pack are
+    in one BUC state.  ``goldx`` is C's flags.goldX (coins count as
+    UNKNOWN when set, UNCURRED otherwise -- options.c's default is off,
+    so the parameter defaults to C's default).  C's Cleric arm (3600-
+    3601, the per-item bknown write) is a named skip: no roles, and the
+    write belongs to the identification system (PLAN-INVENT §7).
+    """
+    count = 0
+    for it in mon.inventory:
+        if filter_func is not None and not filter_func(it):
+            continue
+        # coins are either uncursed or unknown based upon the option
+        if it.oclass == int(ObjClass.COIN):
+            if buc_type == (BUC_UNKNOWN if goldx else BUC_UNCURSED):
+                count += 1
+            continue
+        if not it.bknown:
+            if buc_type == BUC_UNKNOWN:
+                count += 1
+        elif it.blessed:
+            if buc_type == BUC_BLESSED:
+                count += 1
+        elif it.cursed:
+            if buc_type == BUC_CURSED:
+                count += 1
+        else:  # neither blessed nor cursed => uncursed
+            if buc_type == BUC_UNCURSED:
+                count += 1
+    return count
+
+
+def tally_bucx(mon: Monster, goldx: bool = False) -> BucTally:
+    """C: tally_BUCX (src/invent.c 3625-3662): all the BUC states at
+    once -- C's six out-parameters become the BucTally (``ocp`` dropped,
+    always 0 in C; ``justpicked`` reads C's pickup_prev, no field).
+    C's ``by_nexthere`` arm walks a floor pile's chain; the port's
+    display group is pack-only (a floor tally would take the items_at
+    list -- no caller yet)."""
+    blessed = uncursed = cursed = unknown = 0
+    for it in mon.inventory:
+        if it.oclass == int(ObjClass.COIN):
+            if goldx:
+                unknown += 1
+            else:
+                uncursed += 1
+            continue
+        if not it.bknown:
+            unknown += 1
+        elif it.blessed:
+            blessed += 1
+        elif it.cursed:
+            cursed += 1
+        else:
+            uncursed += 1
+    return BucTally(blessed, uncursed, cursed, unknown, 0)
+
+
+def count_contents(
+    world: World,
+    container: Item,
+    nested: bool = True,
+    quantity: bool = True,
+) -> int:
+    """C: count_contents (src/invent.c 3665-3697): how much is inside a
+    container -- ``nested`` walks the nested containers (C's
+    Has_contents is ``cobj != NULL``, the port's non-empty
+    ``contents``), ``quantity`` counts every piece vs one per stack.
+
+    C's ``everything`` / ``newdrop`` arms (the unpaid / shop filter,
+    3680-3693) need ``Item.unpaid`` -- PLAN-SPECIAL-ROOMS -- so the
+    port counts EVERYTHING (C's everything=TRUE arm) and the shoppy
+    costly_spot walk is a named skip.
+    """
+    count = 0
+    for oid in container.contents:
+        otmp = world.items.get(oid)
+        if otmp is None:
+            continue
+        if nested and otmp.contents:
+            count += count_contents(world, otmp, nested, quantity)
+        count += otmp.quan if quantity else 1
+    return count
+
+
+def collect_obj_classes(items: List[Item]) -> str:
+    """C: collect_obj_classes (src/pickup.c 101-118): the DISTINCT class
+    glyphs of a list, in walk order (C fills the caller's buffer and
+    returns the count; the port returns the glyph string -- the count
+    is ``len()``).  dotypeinv's prompt vocabulary (3929).  C's
+    ``filter`` parameter has no ported caller and is not taken.
+    """
+    glyphs = ""
+    for it in items:
+        g = _class_sym(it)
+        if g and g not in glyphs:
+            glyphs += g
+    return glyphs
+
+
+class TypePick(NamedTuple):
+    """What dotypeinv resolved: ``letters`` the inventory letters to
+    list (C's query_objlist answer, 4064-4072 -- the port has no menu,
+    so the listing IS the answer) and ``text`` C's "You have no %s
+    objects%s." line for a class the hero carries nothing of (4046-
+    4050; empty when the class has items)."""
+
+    letters: List[str]
+    text: str
+
+
+def dotypeinv(
+    mon: Monster,
+    choice: Optional[str] = None,
+    goldx: bool = False,
+) -> Optional[TypePick]:
+    """C: dotypeinv (src/invent.c 3872-4078) -- the `I` command's class
+    prompt, the CORE half (decision 7's split: the front-end asks, the
+    core validates).  ``choice`` is C's ``c``: a class glyph, or one of
+    the BUC letters 'B' 'U' 'C' 'X' (3938-3947, the prompt vocabulary
+    ``collect_obj_classes`` builds); None asks for it (the caller
+    reads ``invent_type_prompt`` and the choices).  The empty-pack
+    answer (3890-3893, C's "You aren't carrying anything." -- the
+    prompt's own you-contraction) is C's own.
+
+    The menu arms (the FULL / PARTIAL menustyle branch, 3901-3925,
+    and the query_objlist multi-pick) are the menu machinery, not
+    here.  C's unpaid / billx arms ('u' / 'x', 3989-4003) are
+    PLAN-SPECIAL-ROOMS.  C's COIN_CLASS -> doprgold branch is inside
+    `#if 0` (4009-4016) and stays dead: gold lists through its own
+    class glyph like any other class.
+    """
+    if not mon.inventory:
+        return TypePick([], "You aren't carrying anything.")
+    if choice is None:
+        return None  # the caller must ask (the prompt's vocabulary)
+    if choice in ("B", "U", "C", "X"):
+        # C 4005-4006: the BUC letters are not classes but are
+        # understood by this_type_only (3839-3869) -- the same filter
+        # _buc_letters walks, coin arm included (3845-3849)
+        buc = {"B": BUC_BLESSED, "U": BUC_UNCURSED, "C": BUC_CURSED, "X": BUC_UNKNOWN}[
+            choice
+        ]
+        letters = _buc_letters(mon, buc, goldx)
+        if not letters:
+            # C 4046-4050: the line rides the switch's before / after
+            # phrases (4019-4031) -- "You have no known to be blessed
+            # objects." and friends
+            before, after = _BUC_PHRASES[choice]
+            return TypePick([], _no_such(before, after))
+        return TypePick(letters, "")
+    # a class glyph (C's def_char_to_objclass, 4008)
+    oclass = _char_to_class(choice)
+    if oclass is None:
+        return TypePick([], _no_such(""))
+    letters = [it.invlet for it in mon.inventory if it.oclass == oclass]
+    if not letters:
+        return TypePick([], _no_such("such "))
+    return TypePick(letters, "")
+
+
+def _buc_letters(mon: Monster, buc: int, goldx: bool) -> List[str]:
+    """The pack's letters in one BUC state -- C's this_type_only filter
+    (3839-3869) as a predicate: the coin arm (3845-3849, gold is
+    UNKNOWN or UNCURRED by the option), then the bknown arms (3851-
+    3866)."""
+    letters: List[str] = []
+    for it in mon.inventory:
+        if it.oclass == int(ObjClass.COIN):
+            want = BUC_UNKNOWN if goldx else BUC_UNCURSED
+            if buc == want:
+                letters.append(it.invlet)
+        elif not it.bknown:
+            if buc == BUC_UNKNOWN:
+                letters.append(it.invlet)
+        elif it.blessed:
+            if buc == BUC_BLESSED:
+                letters.append(it.invlet)
+        elif it.cursed:
+            if buc == BUC_CURSED:
+                letters.append(it.invlet)
+        else:
+            if buc == BUC_UNCURSED:
+                letters.append(it.invlet)
+    return letters
+
+
+def _char_to_class(c: str) -> Optional[int]:
+    """C: def_char_to_objclass -- the prompt glyph back to its class
+    (the reverse of DEF_OC_SYMS' sym; C reads the defsym table itself)."""
+    for i in range(MAXOCLASSES):
+        if DEF_OC_SYMS[i].sym == c:
+            return i
+    return None
+
+
+# C: invent.c 4019-4031 -- the dotypeinv switch's before / after
+# phrases (the "You have no %sobjects%s." line, 4048, and the menu
+# title, 4053-4062)
+_BUC_PHRASES = {
+    "B": ("known to be blessed ", ""),
+    "U": ("known to be uncursed ", ""),
+    "C": ("known to be cursed ", ""),
+    "X": ("", " whose blessed/uncursed/cursed status is unknown"),
+}
+
+
+def _no_such(before: str, after: str = "") -> str:
+    """C 4048: ``You("have no %sobjects%s.", before, after)`` -- the
+    class arm's "such " (4042) and the BUC arms' before/after phrases
+    (4019-4044: "known to be blessed " ...).  C's mungspaces title
+    assembly (4053-4062) is the menu title, not here."""
+    return f"You have no {before}objects{after}."
+
+
 def money_cnt(mon: Monster) -> int:
     """C: money_cnt (src/invent.c 1545-1554): the gold in the pack.
     A gold pile is ONE item whose ``quan`` is the amount, so this is a
@@ -1135,10 +1531,26 @@ def doprgold(mon: Monster, hmoney: int = 0) -> str:
 
 
 __all__ = [
+    "BUC_BLESSED",
+    "BUC_CURSED",
+    "BUC_UNCURSED",
+    "BUC_UNKNOWN",
     "CONTAINED_SYM",
     "ENC_STAT",
     "EXT_ENCUMBER",
     "GOLD_SYM",
+    "INVENT_TYPE_PROMPT",
+    "BucTally",
+    "TypePick",
+    "collect_obj_classes",
+    "count_buc",
+    "count_contents",
+    "display_amulet",
+    "display_armor",
+    "display_rings",
+    "display_tools",
+    "display_wielded",
+    "dotypeinv",
     "gold_wt",
     "HANDS_SYM",
     "HVY_ENCUMBER",
@@ -1165,6 +1577,9 @@ __all__ = [
     "contained_gold",
     "currency",
     "delobj",
+    "prinv",
+    "tally_bucx",
+    "tool_being_used",
     "findgold",
     "display_in_use",
     "display_inventory",

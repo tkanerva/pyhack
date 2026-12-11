@@ -1,15 +1,13 @@
 # Plan: Wave 6a — the inventory core (`src/invent.c`)
 
-**Status: phases A and B landed (`core/invent.py`, including the
-stacking group); phase F's display half landed (the `i` / class / `*`
-/ `$` listings and the reduced `doname`); phase C fully landed (the
+**Status: phases A-F landed (`core/invent.py`: the stacking group;
+the `i` / class / `*` / `$` listings and the reduced `doname`; the
 `core/objnam.py` module, Wave 24, and the message re-routing, Wave
-25); phase D landed (Wave 26 -- the weight / encumbrance group,
-`ENC_STAT`, the status-line burden word, hunger's encumbered burn);
-phase E's gold reads landed (Wave 27 -- `findgold` /
-`contained_gold` / `hidden_gold` + `Item.cknown`, the `doprgold`
-stashed-away tail, `gold_wt`; the two STUBs stay named skips, the
-plan rows corrected); phases G-H proposed.**
+25; the weight / encumbrance group, Wave 26; the gold reads, Wave
+27; and the display MENU half, Wave 41 -- `prinv`, the in-use
+listings, `count_buc` / `tally_bucx` / `count_contents`,
+`dotypeinv`'s core half, the capital `I`); phase G proposed
+(selection and menus), phase H deferred.**
 Written against the tree that has 521 tests green and mypy clean, with
 Wave 3 (mklev / mkroom / mkmap + doors) landed and PLAN-MAKEMON /
 PLAN-MKOBJ / PLAN-SPECIAL-ROOMS / PLAN-SPLEV proposed.  This is the
@@ -472,30 +470,47 @@ Landed (the pure formatters in `core/invent.py` + the console keys):
   no turn (C: ECMD_OK).  Two tests pin that (no state change, no rng
   draw).
 
-Still open in this phase: `prinv` (the message form -- it lands with
-phase C's messages), the menu half of `display_pickinv` (selecting an
-entry), `dotypeinv`'s class prompt (`I`), `doprwep` / `doprarm` /
-`doprring` / `dopramulet` / `doprtool` as *in-use* filters (the class
-glyphs list the whole class here, C 5.0 lists the worn pieces), and
-`count_buc` / `tally_BUCX` / `count_contents`.
+The menu half LANDED (Wave 41): `prinv` (the message form, with C's
+" (N in total)." partial-stack tail), the in-use listings
+`display_wielded` / `display_armor` / `display_rings` /
+`display_amulet` / `display_tools` (+ `tool_being_used`), the tallies
+`count_buc` / `tally_bucx` (the `BucTally` NamedTuple — C's six
+out-parameters; `ocp` dropped, always 0 in C) / `count_contents` /
+`collect_obj_classes`, and `dotypeinv` (the `I` class prompt's CORE
+half — decision 7's split: the front-end asks, the core validates;
+`TypePick` carries the resolved letters or C's "You have no ... 
+objects." line).  The new `Item.bknown` field (the C default False —
+no identification system writes it yet, §7) is the tallies' reading.
+`W_SADDLE` joined the worn-mask constants.  The capital `I` keeps its
+case now (C's own binding, cmd.c 1748 — the old fold onto `i` was the
+port's; re-grounded).
 
-1. `xprname`, `prinv`: `<-letter-> name (N in total)` in the exact C
-   column layout.
-2. `format_inventory(world, mon) -> List[str]` (`display_inventory` +
-   `display_pickinv`'s non-menu path), `dotypeinv` per class
-   (`) [` `" = (`), `doprwep` / `doprarm` / `doprring` / `dopramulet` /
-   `doprtool` / `doprinuse` / `doprgold`.
-3. Console: `i` prints the list, `)` `[` `"` `=` `(` print a class.
-   These are *renders*, not commands: they consume no turn (C:
-   `ECMD_OK`), so they are a new `ListCommand(what)` the UI answers
-   itself from `world` — the core exposes only the formatter. Add one
-   small test asserting `ECMD_OK`-ness by construction (the formatter
-   mutates nothing: deep-compare the world before/after).
-4. `count_buc` / `tally_BUCX` / `count_contents` (the menu tallies).
+Still open in this phase: the menu half of `display_pickinv`
+(selecting an entry to act on it) — the `query_objlist` machinery,
+phase G's neighbourhood; the unpaid / billx arms of `dotypeinv`
+('u' / 'x', PLAN-SPECIAL-ROOMS); the `#adjust` family (phase H).
 
-**Exit:** `i` on the starting kit prints five lines with `a`..`e`,
+1. [x] `xprname`, `prinv`: `<-letter-> name (N in total)` (the port's
+   line shape; C's 45-column padding is the cost branch, PLAN-SPECIAL-
+   ROOMS).
+2. [x] `format_inventory(world, mon) -> List[str]` (`display_inventory`
+   + `display_pickinv`'s non-menu path), `dotypeinv` per class
+   (`) [` `" = (` + the BUC letters), `doprwep` / `doprarm` /
+   `doprring` / `dopramulet` / `doprtool` / `doprinuse` / `doprgold`.
+3. [x] Console: `i` prints the list, `)` `[` `"` `=` `(` print a class,
+   `I` asks C's class prompt.  These are *renders*, not commands: they
+   consume no turn (C: `ECMD_OK`), so they are a new `ListCommand(what)`
+   the UI answers itself from `world` — the core exposes only the
+   formatter.  The `ECMD_OK`-ness tests (`test_rendering_does_not_touch_
+   the_pack`, `test_step.py`'s ListCommand arm) cover the whole display
+   group.
+4. [x] `count_buc` / `tally_bucx` / `count_contents` (the menu
+   tallies) + `collect_obj_classes` (the prompt vocabulary).
+
+**Exit:** ✅ `i` on the starting kit prints five lines with `a`..`e`,
 `*` marks on the worn ones, and the chain mail's `(being worn)`; the
-gold/class lists work; rendering allocates no state.
+gold/class lists work; rendering allocates no state; `I` asks the
+class question and the BUC letters list through the prinv form.
 
 ### Phase G — selection and menus (~1.5 sessions)
 

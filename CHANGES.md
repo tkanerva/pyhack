@@ -5,6 +5,91 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 41: the display menu half -- PLAN-INVENT.md phase F (COMPLETE)
+
+**Why:** phase F's non-menu half rendered the `i` / class / `*` / `$`
+listings, but the message form (`prinv`), the in-use listings
+(doprwep / doprarm / doprring / dopramulet / doprtool), the menu
+tallies (count_buc / tally_BUCX / count_contents) and `dotypeinv`
+(the `I` class prompt) were still open -- and `dotypeinv` is the
+core half of decision 7's split (the front-end asks, the core
+validates), the pattern PLAN-INVENT phase G's `select` will ride.
+What landed (suite **2047 → 2061 green**, mypy clean over **145
+files**, flake8 / black clean):
+
+1. **`core/types.py`**: `Item.bknown: bool = False` (C: obj->bknown,
+   the BUC knowledge the tallies read; no writer yet -- the
+   identification system is PLAN-INVENT §7's named deferral, and the
+   C default for a freshly-made object is False too).
+   **`core/objects_defs.py`**: `W_SADDLE` (prop.h 125) joined the
+   worn-mask constants (C's tool_being_used reads it; nothing sets it
+   -- no steed).
+2. **`core/invent.py`**: the phase-F menu half -- `prinv` (C 2915-
+   2931: the message form, C's `dot = !total_of` discipline and the
+   " (N in total)." verbose tail), `tool_being_used` (C 4749-4763:
+   the W_TOOL / W_SADDLE bit or a wielded TOOL-class item; the
+   lamplit / LEASH arms named skips), the five in-use listings
+   `display_wielded` / `display_armor` / `display_rings` /
+   `display_amulet` / `display_tools` (C's doprwep / doprarm /
+   doprring / dopramulet / doprtool, C's slot orders, C's empty
+   lines -- the uskin tail and the meat-ring menu switch named
+   skips), the tallies `count_buc` (C 3593-3621, the coin arm + the
+   bknown arm + the filter; the Cleric bknown write named skip),
+   `tally_bucx` (C 3625-3662 -- the six out-parameters become the
+   `BucTally` NamedTuple; C's `ocp` is dropped, its own comment says
+   it is always 0, and `justpicked` reads C's `pickup_prev`, no
+   field), `count_contents` (C 3665-3697 -- the unpaid / shoppy arms
+   need `Item.unpaid`, PLAN-SPECIAL-ROOMS, so the port counts
+   everything, C's everything=TRUE arm) and `collect_obj_classes`
+   (pickup.c 101-118 -- the prompt's glyph vocabulary).  And
+   `dotypeinv` (C 3872-4078) as the CORE half: `TypePick` carries
+   the resolved letters or C's "You have no %sobjects%s." line (the
+   class arm's "such ", the BUC arms' switch phrases 4019-4031);
+   the menu arms (FULL / PARTIAL menustyle, the query_objlist
+   multi-pick) and the unpaid / billx letters are named skips; C's
+   COIN_CLASS → doprgold branch is inside `#if 0` and stays dead.
+   The `BUC_*` constants (hack.h 1278-1281), `BUC_TYPES` and
+   `INVENT_TYPE_PROMPT` (C's prompt text) live here too.
+3. **The wiring**: the console's capital `I` now KEEPS ITS CASE (C's
+   own 'I' → inventtype binding, cmd.c 1748 -- the old fold onto `i`
+   was the port's invention; the two keymap pins re-grounded) and
+   `inventory_lines` answers it with C's yn_function ladder over the
+   collected vocabulary (the class glyphs + the BUC letters whose
+   count is non-zero -- C counts the BUC letters INTO class_count,
+   3932-3947, so a non-empty pack always prompts); a BUC letter
+   lists through the prinv form (C's query_objlist menu has no port
+   widget).  ESC lists nothing (C's '\0' answer, 3975-3978).  The
+   web port's `I` key gets C's ESC answer (a one-POST frame has no
+   prompt widget): the prompt line goes to the log, nothing lists.
+4. **Tests**: 12 new in `tests/test_invent.py` (prinv's three arms,
+   tool_being_used, the five in-use listings incl. the two-weapon
+   alternate, count_buc's coin / bknown / filter arms, tally_bucx's
+   buckets, count_contents' nested / quantity arms, collect_obj_
+   classes, dotypeinv's class + BUC + empty-pack + ask arms, the
+   demo-kit render) + 2 in `tests/test_console.py` (the `I` key's
+   prompt flow incl. the case sensitivity and the re-ask, the BUC
+   letters' prinv listing + C's refusal line).  Suite 2047 → **2061
+   green**, mypy clean over **145 files**, flake8 / black clean; the
+   BUC-letter arm mutation-checked (neutering it turned EXACTLY the
+   dotypeinv test red, restored, re-verified green).
+
+**C facts the round pinned:** (1) `strchr(otypes, '\0')`-style
+substring traps bite in Python too -- `"" in choices` is True, so the
+yn_function loop guard had to become an explicit None (the prompt was
+never asked until the debug file caught it); (2) C's gold counts as
+UNCURRED unless flags.goldX (3606-3611 / 3845-3849) -- the 'U' and 'X'
+prompt letters are option-sensitive, and the hand-built test items
+carry no bknown, so 'X' finds them; (3) C's dotypeinv COIN_CLASS →
+doprgold branch is `#if 0` (4009-4016) -- gold lists through its own
+class glyph; (4) C's `You("have no %sobjects%s.")` line for a BUC
+letter rides the switch's before/after phrases (4019-4031), not a
+"BUC" placeholder.
+
+**Tooling note:** the pytest `paths` quirk flipped this round --
+relative-to-workspace paths (`tests/...`) and the project-prefixed
+ones both failed to resolve; running the WHOLE suite (no paths) is
+the reliable move, and it is needed before committing anyway.
+
 ## Wave 40: autopickup -- PLAN-PICKUP.md phase F (the plan is COMPLETE)
 
 **Why:** gold had to be picked up by hand and the move hook was a bare

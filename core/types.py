@@ -902,6 +902,17 @@ class Item:
     # item modules (core.rings emits the intent, the core applies it).
     dknown: bool = False
     known: bool = False
+    # bless/curse knowledge (C: obj->bknown), the display tallies'
+    # reading (invent.count_buc / tally_BUCX, PLAN-INVENT phase F):
+    # C writes it ONLY through the identification system
+    # (set_cknown_lknown / fully_identify_obj), which has not landed
+    # (PLAN-INVENT §7), and C's mkgold forces it for gold (mkobj.c
+    # 2026-2027); the default False is C's freshly-made state.  (C's
+    # per-item bknown WRITES by the other readers -- count_buc's
+    # Cleric arm, the identify menu -- are named skips; the BUC
+    # prefix in core.objnam reads the state itself with its own
+    # "identification has not landed" note.)
+    bknown: bool = False
     # container-content knowledge (C: obj->cknown): "the contents of this
     # container are known" (set by looking inside / identifying).  Read by
     # the gold-in-a-container walks (invent.contained_gold /

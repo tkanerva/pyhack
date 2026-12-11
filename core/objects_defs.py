@@ -326,6 +326,10 @@ W_RING = W_RINGL | W_RINGR
 W_TOOL = 0x00080000  # Eyewear
 W_ACCESSORY = W_RING | W_AMUL | W_TOOL
 
+W_SADDLE = 0x00100000  # KMH -- for riding monsters (prop.h 125; C's
+# tool_being_used reads it, invent.c 4756).  No steed exists in the
+# port, so nothing ever SETS this bit; the read stays C's.
+
 
 # ------------------------------------------------------------
 # Skills (skills.h) -- used as oc_subtyp (oc_skill / oc_armcat)

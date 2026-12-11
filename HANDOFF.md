@@ -13,7 +13,67 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the pickup phase-F round):
+**Current tree state (the display menu-half round):
+Wave 41 / PLAN-INVENT phase F (the menu half) landed — PHASE F IS
+COMPLETE (phases A-F, Waves 24-27 + 41).**
+What landed (suite **2047 → 2061 green**, mypy clean over **145
+files**, flake8 / black clean):
+
+1. **`core/types.py`**: `Item.bknown: bool = False` (C: obj->bknown,
+   the BUC knowledge the tallies read; no writer yet — the
+   identification system is PLAN-INVENT §7's named deferral, and the
+   C default for a freshly-made object is False too).
+   **`core/objects_defs.py`**: `W_SADDLE` (prop.h 125) joined the
+   worn-mask constants (C's tool_being_used reads it; nothing sets
+   it — no steed).
+2. **`core/invent.py`**: the phase-F menu half — `prinv` (C 2915-
+   2931: the message form, C's `dot = !total_of` discipline and the
+   " (N in total)." verbose tail), `tool_being_used` (C 4749-4763),
+   the five in-use listings `display_wielded` / `display_armor` /
+   `display_rings` / `display_amulet` / `display_tools` (C's
+   doprwep / doprarm / doprring / dopramulet / doprtool, C's slot
+   orders, C's empty lines), the tallies `count_buc` (C 3593-3621),
+   `tally_bucx` (C 3625-3662 — the six out-parameters become the
+   `BucTally` NamedTuple; C's `ocp` is dropped, always 0 in C, and
+   `justpicked` reads C's `pickup_prev`, no field), `count_contents`
+   (C 3665-3697 — the unpaid / shoppy arms need `Item.unpaid`,
+   PLAN-SPECIAL-ROOMS) and `collect_obj_classes` (pickup.c 101-118),
+   and `dotypeinv` (C 3872-4078) as the CORE half of decision 7's
+   split: `TypePick` carries the resolved letters or C's "You have
+   no %sobjects%s." line (the class arm's "such ", the BUC arms'
+   switch phrases 4019-4031).  The menu arms (FULL / PARTIAL
+   menustyle, the query_objlist multi-pick) and the unpaid / billx
+   letters are named skips; C's COIN_CLASS → doprgold branch is
+   `#if 0` and stays dead.  The `BUC_*` constants (hack.h
+   1278-1281), `BUC_TYPES` and `INVENT_TYPE_PROMPT` live here too.
+3. **The wiring**: the console's capital `I` now KEEPS ITS CASE (C's
+   own 'I' → inventtype binding, cmd.c 1748 — the old fold onto `i`
+   was the port's invention; the two keymap pins re-grounded) and
+   `inventory_lines` answers it with C's yn_function ladder over the
+   collected vocabulary (the class glyphs + the BUC letters whose
+   count is non-zero — C counts the BUC letters INTO class_count,
+   3932-3947, so a non-empty pack always prompts); a BUC letter
+   lists through the prinv form (C's query_objlist menu has no port
+   widget).  ESC lists nothing (C's '\0' answer, 3975-3978).  The
+   web port's `I` key gets C's ESC answer (a one-POST frame has no
+   prompt widget): the prompt line goes to the log.
+4. **Tests**: 12 new in `tests/test_invent.py` + 2 in
+   `tests/test_console.py`.  Suite 2047 → **2061 green**, mypy
+   clean over **145 files**, flake8 / black clean; the BUC-letter
+   arm mutation-checked (neutering it turned EXACTLY the dotypeinv
+   test red, restored, re-verified green).
+
+**C facts the round pinned:** (1) `"" in choices` is True (the empty
+string is a substring of everything) — the yn_function loop guard had
+to become an explicit None or the prompt was never asked (a
+throwaway debug file caught it; retired to the workspace's `.trash`
+per the no-delete rule — the repo itself stays stray-free); (2) C's gold counts as UNCURRED unless flags.goldX
+(3606-3611 / 3845-3849) — the 'U' / 'X' prompt letters are
+option-sensitive; (3) C's dotypeinv COIN_CLASS → doprgold branch is
+`#if 0` (4009-4016); (4) the BUC refusal line rides the switch's
+before/after phrases (4019-4031), not a placeholder.
+
+**Previous round (the pickup phase-F round):
 Wave 40 / PLAN-PICKUP phase F (autopickup) landed — THE PLAN IS
 COMPLETE (phases A-F, Waves 35-40).**
 What landed (suite **2032 → 2047 green**, mypy clean over **145
@@ -1221,13 +1281,15 @@ discovery) sit untracked; they are safe to delete, but the tooling
 here has no delete.  (The phase-F round's debug script went straight
 to `/Users/topik/llm_workspace/.trash` — no new stray.)
 
-## 3. Files to read first (for the next wave: PLAN-INVENT phase F/G)
-1. `PLAN-INVENT.md` — the next act: **phase F** (the menu half +
-   `prinv`) and **phase G** (`getobj` / `select_many` — the pickup
-   surface's only real residue: `query_objlist` / `loot_classify` /
-   `simple_look` / `n_or_more`).  ~~PLAN-PICKUP.md~~ — **COMPLETE**
-   (phases A-F, Waves 35-40; `core/pickup.py`'s module docstring is
-   the residue map).  The phase-E notes below are kept for the
+## 3. Files to read first (for the next wave: PLAN-INVENT phase G)
+1. `PLAN-INVENT.md` — the next act: **phase G** (`getobj` /
+   `select_many` — the pickup surface's only real residue:
+   `query_objlist` / `loot_classify` / `simple_look` / `n_or_more`;
+   `invent.dotypeinv`'s core half, Wave 41, is decision 7's split
+   already in place — the pattern phase G's `select` rides).  ~~PLAN-
+   PICKUP.md~~ — **COMPLETE** (phases A-F, Waves 35-40;
+   `core/pickup.py`'s module docstring is the residue map).  The
+   phase-E notes below are kept for the
    menu machinery they anticipated:
    `PLAN-PICKUP.md` phase E (`look_here`:
    `simple_look` / `check_here` / `n_or_more` and the `:` command
@@ -1693,8 +1755,13 @@ to `/Users/topik/llm_workspace/.trash` — no new stray.)
    40, see §2: `autopick_testobj` / `autopick` / `after_hero_move`,
    `World.autopickup` / `pickup_types`, the move + stair-landing
    hooks, the " (except gold)" knapsack suffix, 15 tests, one
-   mutation check; **PLAN-PICKUP is COMPLETE**).  **Next: PLAN-INVENT
-   phase F/G** (the menu half + `prinv`, then `getobj` /
+   mutation check; **PLAN-PICKUP is COMPLETE**).  ~~**Next: PLAN-
+   INVENT phase F** (the menu half + `prinv`)~~ — **DONE** (Wave 41,
+   see §2: `prinv` / `tool_being_used` / the five in-use listings /
+   `count_buc` / `tally_bucx` / `count_contents` /
+   `collect_obj_classes` / `dotypeinv`'s core half, `Item.bknown` +
+   `W_SADDLE`, the capital `I` keeping its case, 14 tests, one
+   mutation check).  **Next: PLAN-INVENT phase G** (`getobj` /
    `select_many` — the pickup surface's only real residue), or the
    small items of §4.  ~~PLAN-PICKUP phase E (`look_here`)~~ — **DONE** (Wave
    39, see §2: `look_here` / `dolook` / `check_here` / `read_engr` /
@@ -1767,6 +1834,18 @@ to `/Users/topik/llm_workspace/.trash` — no new stray.)
    `core/weapon.py`.  Doc debt: rerun `nethack_index/tools/generate_index.py`
    (INDEX.md still lists makemon.c / mkobj.c / mkroom.c / shknam.c as
    unported); refresh the stale status headers of `PLAN-ARMOR.md`,
-   `PLAN-EXPERIENCE.md`, `PLAN-INVENT.md`.
+   `PLAN-EXPERIENCE.md` (PLAN-INVENT.md's header was refreshed in
+   Wave 41).
+   **Tooling note (Wave 41): the pytest `paths` quirk FLIPPED** —
+   last round's "new files need the project-prefixed path" recipe no
+   longer holds: this round BOTH `tests/...` and `pyhack/tests/...`
+   failed to resolve ("file or directory not found"), and only the
+   no-paths whole-suite run worked (it is needed before committing
+   anyway, and the keyword filter still works for a targeted re-run).
+   Also: a throwaway diagnostic test cannot print to the console (the
+   pytest container's stdout is swallowed and its filesystem is
+   isolated — /tmp writes fail); the trick that worked was asserting
+   on `capsys.readouterr().out == ""` so the captured output rides
+   the FAILURE REPORT (readable in the tool result).
 5. Keep this file to these 5 sections; keep every PLAN status header
    and `done/README.md`'s tables in sync in the same commit.

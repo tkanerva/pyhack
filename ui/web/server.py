@@ -414,6 +414,14 @@ class Game:
         if command is None:
             return self.state()
         if isinstance(command, ListCommand):
+            if command.what == "I":
+                # C: inventtype's yn_function prompt (invent.c 3973-3978)
+                # needs a typed answer; a one-POST frame has no prompt
+                # widget (the ladder lives in ui/console.py), so the
+                # browser gets C's ESC answer -- the prompt on screen,
+                # nothing listed (PLAN-INVENT phase F)
+                self.log.append(invent.INVENT_TYPE_PROMPT)
+                return self.state()
             self.listing = inventory_lines(self.world, command.what)
             return self.state()
         return self.run(command)

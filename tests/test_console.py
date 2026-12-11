@@ -353,8 +353,10 @@ def test_read_command_inventory_listing_keys(monkeypatch):
 
     for key in ("i", ")", "[", '"', "=", "(", "*", "$"):
         assert press(key) == ListCommand(key)
-    # C's capital 'I' (inventtype) folds onto the same listing
-    assert press("I") == ListCommand("i")
+    # C's capital 'I' (inventtype, cmd.c 1748) keeps its case (PLAN-
+    # INVENT phase F): inventory_lines asks dotypeinv's class question
+    # for it instead of listing the whole pack
+    assert press("I") == ListCommand("I")
 
 
 def test_inventory_lines_maps_each_key_to_the_formatter():
@@ -366,6 +368,105 @@ def test_inventory_lines_maps_each_key_to_the_formatter():
     assert inventory_lines(w, "[") == invent.display_inventory(w.hero, "[")
     assert inventory_lines(w, "*") == invent.display_in_use(w.hero)
     assert inventory_lines(w, "$") == [invent.doprgold(w.hero)]
+
+
+def test_the_I_key_asks_the_class_question(monkeypatch):
+    """C: 'I' -> dotypeinv (cmd.c 1748, invent.c 3872-4078): the console
+    asks C's prompt over the collected class glyphs (collect_obj_classes,
+    3929) and the CORE resolves the answer (the decision-7 split).  A
+    single answer in the vocabulary lists straight away (C's "only one
+    thing to itemize", 3979-3987 -- with no identification every item
+    reads BUC-unknown, so 'X' rides and the vocabulary is never one
+    glyph alone); ESC lists nothing (C's '\0' answer, 3975-3978)."""
+    w = make_world()
+    # the empty pack answers before the prompt (C 3890-3893)
+    assert inventory_lines(w, "I") == ["You aren't carrying anything."]
+
+    from core.invent import addinv
+
+    addinv(
+        w,
+        "player",
+        Item(
+            id="sword_0",
+            otype=ObjectType.WEAPON,
+            name="elven sword",
+            oclass=ObjClass.WEAPON.value,
+        ),
+    )
+    addinv(
+        w,
+        "player",
+        Item(
+            id="mail_0",
+            otype=ObjectType.ARMOR,
+            name="plate mail",
+            oclass=ObjClass.ARMOR.value,
+        ),
+    )
+    # the vocabulary is the two class glyphs plus 'X' (the hand-built
+    # items are BUC-unknown; no coins, so no 'U') -> the prompt asks.
+    # C's yn_function reads the TYPED letter, case-sensitive (4005's
+    # strchr("BUCXP", c))
+    answers = iter(["X", "\x1b"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+    assert inventory_lines(w, "I") == [
+        "a - elven sword.",
+        "b - plate mail.",
+    ]
+    # ESC lists nothing (C's clear-message-window arm)
+    assert inventory_lines(w, "I") == []
+    # a lowercase 'x' is NOT the BUC letter -- it re-asks (C's
+    # yn_function loop) and ESC ends it
+    answers = iter(["x", "\x1b"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+    assert inventory_lines(w, "I") == []
+    # a class glyph answers with the class listing (the i-list shape)
+    answers = iter([")", "\x1b"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+    assert inventory_lines(w, "I") == ["Weapons", "a - elven sword"]
+
+
+def test_the_buc_letters_list_through_prinv():
+    """The BUC letters ('BUCX') are dotypeinv's non-class answers
+    (invent.c 3938-3947 / 4005-4006): the console lists them through
+    the core's filter and the prinv message form (C's query_objlist
+    menu has no port widget -- the prinv lines ARE the listing).  With
+    no identification system every item reads BUC-unknown, so 'X' finds
+    the whole pack and 'U' only the coins."""
+    from core.invent import addinv, count_buc, tally_bucx
+
+    w = make_world()
+    addinv(
+        w,
+        "player",
+        Item(
+            id="gold_0",
+            otype=ObjectType.COIN,
+            name="gold piece",
+            quan=5,
+            oclass=ObjClass.COIN.value,
+        ),
+    )
+    addinv(
+        w,
+        "player",
+        Item(
+            id="sword_0",
+            otype=ObjectType.WEAPON,
+            name="elven sword",
+            oclass=ObjClass.WEAPON.value,
+        ),
+    )
+    assert tally_bucx(w.hero).unknown == 1  # the sword only (gold is U)
+    assert count_buc(w.hero, invent.BUC_UNCURSED) == 1
+    # the core resolves; the console's listing is the prinv form
+    assert inventory_lines(w, "X") == ["a - elven sword."]
+    assert inventory_lines(w, "U") == ["$ - 5 gold pieces."]
+    # a letter the pack holds nothing of answers C's refusal line --
+    # the switch's before phrase (4020-4021, the "known to be blessed"
+    # arm; C's line is C's own grammar)
+    assert inventory_lines(w, "B") == ["You have no known to be blessed objects."]
 
 
 def test_read_command_keymap_table(monkeypatch):
@@ -602,7 +703,7 @@ def test_read_command_keymap_table(monkeypatch):
     assert press("eg") == EatCommand("food_0")
     # listings / stairs / pay / the shrine commands
     assert press("i") == ListCommand("i")
-    assert press("I") == ListCommand("i")
+    assert press("I") == ListCommand("I")  # C's inventtype keeps its case
     assert press(">") == StairsCommand(up=False)
     assert press("<") == StairsCommand(up=True)
     assert press("p") == PayCommand()

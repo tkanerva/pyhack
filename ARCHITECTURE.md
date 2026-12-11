@@ -362,24 +362,32 @@ details live in the PLAN-*.md files and the module docstrings):**
   favour of C's `spe` (the wand / book / tool charge field), and
   `useup` is the one "one of these is gone" path, so eating the last
   of a stack or destroying a chest cannot orphan the contents.  The
-  **display half** (phase F, the non-menu path) is a set of pure
-  formatters in the same module -- `xprname`, `display_inventory` (the
+  **display half** (phase F, COMPLETE -- the non-menu path Waves 24-27,
+  the menu half Wave 41) is a set of pure formatters in the same
+  module -- `xprname` / `prinv`, `display_inventory` (the
   `i` list and its per-class subsets, class headings from
   `let_to_name`), `is_inuse` / `display_in_use` (`*`), `money_cnt` /
-  `doprgold` (`$`) -- over a reduced `doname` that reads the stored
-  `Item.name`, the stack count and the `(being worn)` / `(wielded)`
-  tail.  The console turns those keys into a `ListCommand`, answers it
-  itself (`ui.console.inventory_lines`) and `core.step` returns nothing
+  `doprgold` (`$`), the in-use listings (`display_wielded` /
+  `display_armor` / `display_rings` / `display_amulet` /
+  `display_tools` + `tool_being_used`), the tallies (`count_buc` /
+  `tally_bucx` / `count_contents` / `collect_obj_classes`) and
+  `dotypeinv` -- the `I` class prompt's CORE half (decision 7's
+  split: the front-end asks, the core validates) -- over a reduced
+  `doname` that reads the stored `Item.name`, the stack count and
+  the `(being worn)` / `(wielded)` tail.  The console turns those
+  keys into a `ListCommand`, answers it itself
+  (`ui.console.inventory_lines`) and `core.step` returns nothing
   for it: **a listing is a render, not a turn** (C: ECMD_OK).  The
-  naming slice (`core/objnam.py`, phase C -- Wave 24, and the message
-  re-routing, Wave 25) and weight / encumbrance (phase D -- Wave 26:
-  `weight_cap` / `inv_weight` / `calc_capacity` / `near_capacity` /
-  `max_capacity`, `ENC_STAT`, the status line's burden word) have
-  landed.  Still open from the plan: gold (phase E), the menu half of
-  the display and `prinv` (phase F), `getobj` / selection (phase G)
-  and `#adjust` (phase H).  Phase B (stacking: `mergable` / `merge_choice` /
-  `merged` / `stackobj` / `splittable`) landed with the "genesis
-  residue" session.
+  capital `I` keeps its case (C's own inventtype binding, cmd.c
+  1748).  The naming slice (`core/objnam.py`, phase C -- Wave 24,
+  and the message re-routing, Wave 25), weight / encumbrance
+  (phase D -- Wave 26: `weight_cap` / `inv_weight` /
+  `calc_capacity` / `near_capacity` / `max_capacity`, `ENC_STAT`,
+  the status line's burden word) and gold (phase E -- Wave 27)
+  have landed.  Still open from the plan: `getobj` / selection
+  (phase G) and `#adjust` (phase H).  Phase B (stacking:
+  `mergable` / `merge_choice` / `merged` / `stackobj` /
+  `splittable`) landed with the "genesis residue" session.
 - The drop and wield system (PLAN-DROP.md, core/drop.py +
   core/wield.py, LANDED — archived to `done/`): the pack's floor /
   hand half of Wave 6.  Dropping is C's chain in C's order —

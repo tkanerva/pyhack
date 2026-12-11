@@ -27,20 +27,32 @@ runs after every mutation the pack half makes.
 import pytest
 
 from core.invent import (
+    BUC_BLESSED,
+    BUC_UNKNOWN,
+    BUC_UNCURSED,
     CONTAINED_SYM,
     GOLD_SYM,
     NOINVSYM,
     addinv,
     assigninvlet,
     carry_obj_effects,
+    collect_obj_classes,
     contained_gold,
     consume_obj_charge,
+    count_buc,
+    count_contents,
     currency,
     delobj,
+    display_amulet,
+    display_armor,
     display_in_use,
     display_inventory,
+    display_rings,
+    display_tools,
+    display_wielded,
     doname,
     doprgold,
+    dotypeinv,
     findgold,
     freeinv,
     gold_wt,
@@ -50,13 +62,28 @@ from core.invent import (
     money_cnt,
     mshot_xname,
     obj_to_let,
+    prinv,
     reorder_invent,
+    tally_bucx,
+    tool_being_used,
     useup,
     useupall,
     xprname,
 )
 from core.mkobj import add_to_container, place_object, weight
-from core.objects import MAXOCLASSES, ObjClass, ObjType, W_ARM, W_RINGL, W_WEP
+from core.objects import (
+    MAXOCLASSES,
+    ObjClass,
+    ObjType,
+    W_AMUL,
+    W_ARM,
+    W_ARMC,
+    W_RINGL,
+    W_RINGR,
+    W_SWAPWEP,
+    W_TOOL,
+    W_WEP,
+)
 from core.worn import which_armor
 from core.pickup import pickup
 from core.types import Item, ObjectType
@@ -989,3 +1016,333 @@ def test_rendering_does_not_touch_the_pack():
     display_in_use(w.hero)
     doprgold(w.hero)
     assert snapshot() == before
+
+
+# ------------------------------------------------------------
+# The phase-F menu half (Wave 41): prinv, the in-use listings,
+# the tallies and dotypeinv's core half
+# ------------------------------------------------------------
+#
+# C provenance (NetHack 5.0): invent.c -- prinv (2915-2931),
+# tool_being_used (4749-4763), doprwep (4601-4626), doprarm
+# (4652-4690 + noarmor 4629-4649), doprring (4693-4727),
+# dopramulet (4730-4746), doprtool (4766-4787), count_buc
+# (3593-3621), tally_BUCX (3625-3662), count_contents
+# (3665-3697), dotypeinv (3872-4078 + this_type_only
+# 3839-3869), collect_obj_classes (pickup.c 101-118); hack.h
+# 1278-1281 (the BUC_* types); cmd.c 1748 ('I' -> inventtype).
+#
+# The Divergences block above still binds: the listings carry the
+# i-list's class headings (C's inuse_headers are the menu-mode
+# headings), and the BUC prefix in the NAMES is core.objnam's own
+# "identification has not landed" reading -- the tallies read the
+# Item.bknown field itself (the C default, False).
+
+
+def test_prinv_is_the_message_form_of_the_line():
+    """C: prinv (2915-2931) -- `<prefix> <let> - <name>.`; the prefix
+    takes C's space (2928: `*prefix ? " " : ""`), and a PARTIAL stack
+    (quan non-0 and under the item's own quan) loses the period and
+    gains C's " (N in total)." tail (2918 / 2925-2927, the
+    flags.verbose default-on branch)."""
+    w = make_world()
+    arrows = addinv(
+        w,
+        "player",
+        thing(id="t_0", name="arrow", quan=3, oclass=ObjClass.WEAPON.value),
+    )
+    assert prinv(w.hero, arrows) == "a - 3 arrows."
+    assert prinv(w.hero, arrows, prefix="You picked up") == (
+        "You picked up a - 3 arrows."
+    )
+    # the partial form: the count passed in, the tail C's verbose arm
+    assert prinv(w.hero, arrows, quan=1) == "a - arrow (3 in total)."
+    # ...and the quiet arm (flags.verbose off): no tail, period stays off
+    assert prinv(w.hero, arrows, quan=1, verbose=False) == "a - arrow"
+    # a whole stack keeps its period (total_of is False: quan 0)
+    assert prinv(w.hero, arrows, quan=3) == "a - 3 arrows."
+
+
+def test_tool_being_used_is_the_c_tool_arm():
+    """C: tool_being_used (4749-4763) -- a W_TOOL / W_SADDLE bit, or a
+    TOOL-class item that is wielded; a plain tool in the pack is NOT in
+    use (C's "can't simply check obj->owornmask" note).  C's lamplit /
+    LEASH arms are named skips (no lamp or leash machinery)."""
+    w = make_world()
+    spectacles = addinv(
+        w, "player", thing(id="t_0", name="spectacles", oclass=ObjClass.TOOL.value)
+    )
+    assert not tool_being_used(w.hero, spectacles)
+    spectacles.owornmask = W_TOOL
+    assert tool_being_used(w.hero, spectacles)
+    dagger = addinv(
+        w,
+        "player",
+        thing(id="t_1", name="dagger", oclass=ObjClass.WEAPON.value),
+    )
+    assert not tool_being_used(w.hero, dagger)  # not a tool at all
+    dagger.owornmask = W_WEP
+    assert not tool_being_used(w.hero, dagger)  # a weapon is not a tool
+
+
+def test_display_tools_lists_only_the_tools_in_use():
+    """C: doprtool (4766-4787): the pack walk under tool_being_used,
+    "You are not using any tools." when nothing is."""
+    w = make_world()
+    addinv(w, "player", thing(id="t_0", name="spectacles", oclass=ObjClass.TOOL.value))
+    assert display_tools(w.hero) == ["You are not using any tools."]
+    spec = w.items["t_0"]
+    spec.owornmask = W_TOOL
+    assert display_tools(w.hero) == [
+        "Tools",
+        "a - spectacles",
+    ]
+
+
+def test_display_wielded_is_c_doprwep():
+    """C: doprwep (4601-4626): the wielded weapon's prinv line (C's
+    prinv(NULL, uwep, 0L)), the alternate weapon's second line under
+    two-weapon combat (4608-4609), and C's empty-hand line
+    ("You are %s.", empty_handed() -- wield.c 157-166)."""
+    w = make_world()
+    sword = addinv(
+        w,
+        "player",
+        thing(id="t_0", name="short sword", oclass=ObjClass.WEAPON.value),
+    )
+    assert display_wielded(w, w.hero) == ["You are bare handed."]
+    sword.owornmask = W_WEP
+    # the wielded suffix rides xprname's name (the doname tail)
+    assert display_wielded(w, w.hero) == ["a - short sword (wielded)."]
+    # two-weapon combat: the alternate weapon rides too (C 4608-4609)
+    dagger = addinv(
+        w, "player", thing(id="t_1", name="dagger", oclass=ObjClass.WEAPON.value)
+    )
+    dagger.owornmask = W_SWAPWEP
+    assert display_wielded(w, w.hero) == ["a - short sword (wielded)."]
+    w.hero.twoweap = True
+    assert display_wielded(w, w.hero) == [
+        "a - short sword (wielded).",
+        "b - dagger (wielded).",
+    ]
+
+
+def test_display_armor_and_rings_and_amulet():
+    """C: doprarm (4652-4690) / doprring (4693-4727) / dopramulet
+    (4730-4746): the worn pieces in C's slot orders (the armor's
+    uarm..uarmu, 4671-4684; the rings' right-then-left, 4705-4714) and
+    C's empty lines (noarmor's "You are not wearing any armor.",
+    4697's rings, 4734's amulet).  The uskin tail and the meat-ring
+    menu switch are named skips (the docstrings)."""
+    w = make_world()
+    assert display_armor(w.hero) == ["You are not wearing any armor."]
+    assert display_rings(w.hero) == ["You are not wearing any rings."]
+    assert display_amulet(w.hero) == ["You are not wearing an amulet."]
+    mail = addinv(
+        w,
+        "player",
+        thing(id="t_0", name="chain mail", oclass=ObjClass.ARMOR.value),
+    )
+    mail.owornmask = W_ARM
+    cloak = addinv(
+        w, "player", thing(id="t_1", name="leather cloak", oclass=ObjClass.ARMOR.value)
+    )
+    cloak.owornmask = W_ARMC
+    # the worn suffix rides xprname's name (the doname tail)
+    assert display_armor(w.hero) == [
+        "Armor",
+        "a - chain mail (being worn)",
+        "b - leather cloak (being worn)",
+    ]
+    ring = addinv(
+        w,
+        "player",
+        thing(id="t_2", name="ring of protection", oclass=ObjClass.RING.value),
+    )
+    ring.owornmask = W_RINGR
+    # the ring's slot suffix rides xprname's name (the doname tail)
+    assert display_rings(w.hero) == ["Rings", "c - ring of protection (on right hand)"]
+    amul = addinv(
+        w,
+        "player",
+        thing(id="t_3", name="Amulet of Yendor", oclass=ObjClass.AMULET.value),
+    )
+    amul.owornmask = W_AMUL
+    assert display_amulet(w.hero) == ["Amulets", "d - Amulet of Yendor (around neck)"]
+
+
+def test_count_buc_is_the_c_count():
+    """C: count_buc (3593-3621): the per-state count over the pack --
+    the coin arm (3606-3611: gold counts as UNCURRED, or UNKNOWN under
+    flags.goldX), the bknown arm (3612-3618: unknown when !bknown,
+    then the BUC states).  C's Cleric bknown write is a named skip."""
+    w = make_world()
+    addinv(
+        w,
+        "player",
+        thing(
+            id="t_0",
+            name="gold piece",
+            quan=5,
+            oclass=ObjClass.COIN.value,
+        ),
+    )
+    sword = addinv(
+        w,
+        "player",
+        thing(id="t_1", name="sword", oclass=ObjClass.WEAPON.value, bknown=True),
+    )
+    sword.blessed = True
+    dagger = addinv(
+        w, "player", thing(id="t_2", name="dagger", oclass=ObjClass.WEAPON.value)
+    )
+    dagger.blessed = True  # blessed but NOT bknown
+    assert count_buc(w.hero, BUC_BLESSED) == 1  # the sword only
+    assert count_buc(w.hero, BUC_UNCURSED) == 1  # the gold (default)
+    assert count_buc(w.hero, BUC_UNKNOWN) == 1  # the dagger
+    assert count_buc(w.hero, BUC_UNKNOWN, goldx=True) == 2  # gold joins
+    # the filter arm (3602-3604)
+    assert count_buc(w.hero, BUC_UNCURSED, filter_func=lambda it: it.oclass == 2) == 0
+
+
+def test_tally_bucx_is_the_c_six_out_parameters():
+    """C: tally_BUCX (3625-3662): every state at once.  C's ocp is
+    dropped (always 0 in C -- its own comment, 3631-3636) and
+    justpicked reads C's pickup_prev (no field, always 0)."""
+    w = make_world()
+    addinv(
+        w,
+        "player",
+        thing(id="t_0", name="gold piece", quan=5, oclass=ObjClass.COIN.value),
+    )
+    addinv(
+        w,
+        "player",
+        thing(
+            id="t_1",
+            name="sword",
+            oclass=ObjClass.WEAPON.value,
+            bknown=True,
+            cursed=True,
+        ),
+    )
+    addinv(w, "player", thing(id="t_2", name="dagger", oclass=ObjClass.WEAPON.value))
+    tally = tally_bucx(w.hero)
+    assert tally.uncursed == 1  # the gold
+    assert tally.cursed == 1  # the sword
+    assert tally.unknown == 1  # the dagger (no bknown)
+    assert tally.blessed == 0
+    assert tally.justpicked == 0
+
+
+def test_count_contents_counts_the_container():
+    """C: count_contents (3665-3697): the pieces inside a container --
+    nested=True walks the nested containers (C's Has_contents),
+    quantity=False counts one per STACK.  The unpaid / shoppy arms
+    (3680-3693) need Item.unpaid -- PLAN-SPECIAL-ROOMS -- so the port
+    counts everything (C's everything=TRUE arm)."""
+    w = make_world()
+    box = addinv(w, "player", thing(id="t_0", name="box", oclass=ObjClass.TOOL.value))
+    bag = addinv(w, "player", thing(id="t_1", name="bag", oclass=ObjClass.TOOL.value))
+    add_to_container(w, box, bag)
+    arrows = addinv(
+        w,
+        "player",
+        thing(id="t_2", name="arrow", quan=3, oclass=ObjClass.WEAPON.value),
+    )
+    add_to_container(w, bag, arrows)
+    assert count_contents(w, box) == 4  # the bag + 3 arrows
+    assert count_contents(w, box, quantity=False) == 2  # two stacks
+    assert count_contents(w, box, nested=False) == 1  # the bag alone
+    assert count_contents(w, bag) == 3
+
+
+def test_collect_obj_classes_is_the_prompt_vocabulary():
+    """C: collect_obj_classes (pickup.c 101-118): the DISTINCT class
+    glyphs of the list, in walk order (C fills the caller's buffer;
+    the port returns the string, the count is len())."""
+    w = make_world()
+    addinv(w, "player", thing(id="t_0", name="sword", oclass=ObjClass.WEAPON.value))
+    addinv(w, "player", thing(id="t_1", name="mail", oclass=ObjClass.ARMOR.value))
+    addinv(w, "player", thing(id="t_2", name="dagger", oclass=ObjClass.WEAPON.value))
+    # the WEAPON glyph ')' and the ARMOR glyph '[' -- distinct, walk order
+    assert collect_obj_classes(w.hero.inventory) == ")" + "["
+
+
+def test_dotypeinv_resolves_the_classes_and_the_buc_letters():
+    """C: dotypeinv (3872-4078), the core half: the empty pack answers
+    before the prompt (3890-3893, "You aren't carrying anything."), a
+    class glyph resolves to the class's letters (def_char_to_objclass,
+    4008) or C's "You have no such objects." (4046-4050), a BUC letter
+    rides this_type_only's filter (3839-3869) with its coin arm
+    (3845-3849), and choice None asks the front-end to prompt."""
+    w = make_world()
+    empty = dotypeinv(w.hero)
+    assert empty is not None and empty.text == "You aren't carrying anything."
+    assert empty.letters == []
+
+    addinv(w, "player", thing(id="t_0", name="sword", oclass=ObjClass.WEAPON.value))
+    addinv(
+        w,
+        "player",
+        thing(id="t_1", name="mail", oclass=ObjClass.ARMOR.value),
+    )
+    addinv(
+        w,
+        "player",
+        thing(id="t_2", name="gold piece", quan=5, oclass=ObjClass.COIN.value),
+    )
+    # the class glyph arm
+    pick = dotypeinv(w.hero, ")")
+    assert pick is not None and pick.letters == ["a"] and pick.text == ""
+    pick = dotypeinv(w.hero, "=")  # a class the pack holds nothing of
+    assert pick is not None and pick.letters == []
+    assert pick.text == "You have no such objects."
+    # a key that is not a class glyph and not a BUC letter
+    pick = dotypeinv(w.hero, "z")
+    assert pick is not None and pick.text == "You have no objects."
+    # the BUC letters: the gold counts UNCURRED (the default,
+    # 3845-3849: gold matches 'U', never 'X', with goldx off).  The
+    # hand-built items carry no bknown (the C default), so 'X' finds
+    # them only
+    pick = dotypeinv(w.hero, "U")
+    assert pick is not None and pick.letters == ["$"]
+    pick = dotypeinv(w.hero, "X")
+    assert pick is not None and pick.letters == ["a", "b"]
+    pick = dotypeinv(w.hero, "U", goldx=True)  # gold wants X now
+    assert pick is not None and pick.letters == []
+    # ...and under flags.goldX the gold joins the unknown arm
+    pick = dotypeinv(w.hero, "X", goldx=True)
+    assert pick is not None and pick.letters == ["$", "a", "b"]  # walk order
+
+
+def test_dotypeinv_asks_when_no_choice_was_given():
+    """The decision-7 split: choice None is C's "the front-end must
+    ask" -- the core returns None and the caller prompts (C's
+    yn_function, 3973-3978).  An EMPTY pack answers first (3890-3893)
+    even without a choice."""
+    w = make_world()
+    addinv(w, "player", thing(id="t_0", name="sword", oclass=ObjClass.WEAPON.value))
+    assert dotypeinv(w.hero) is None
+
+
+def test_the_phase_f_listings_render_the_demo_pack():
+    """The demo kit's in-use listings: the wielded short sword
+    (doprwep), the worn chain mail (doprarm) -- the same xprname shape
+    as the `i` list (the Divergences block: the port's class headings).
+    """
+    import random
+
+    from core.worldgen import new_world
+
+    w = new_world(random.Random(42))
+    assert display_wielded(w, w.hero) == ["a - short sword (wielded)."]
+    assert display_armor(w.hero) == [
+        "Armor",
+        "b - chain mail (being worn)",
+    ]
+    # the demo kit's ring is CARRIED, not worn (worldgen: only the
+    # sword is wielded, only the mail worn), so doprring answers its
+    # empty line -- the i-list's "e - ring of protection (+1)" is the
+    # carried ring, not a worn one
+    assert display_rings(w.hero) == ["You are not wearing any rings."]

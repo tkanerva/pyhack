@@ -44,7 +44,7 @@ from core.commands import (
 from core.hunger import HU_STAT
 from core.items import wielded_of
 from core.objects import DEF_OC_SYMS, ObjClass
-from core.types import HungerState, Item, World
+from core.types import HungerState, Item, Monster, World
 from core.vision import can_see
 from core.worn import W_ACCESSORY, W_ARMOR, uac
 
@@ -77,10 +77,11 @@ ARROW_DIRECTIONS = {
 }
 
 # The inventory-listing keys (C: the general commands of src/cmd.c):
-# 'i' is ddoinv and the class glyphs are dotypeinv's class choices; '*'
-# is doprinuse (what is worn / wielded) and '$' is doprgold.  None of
-# them is a turn (C: ECMD_OK) -- main.py answers them and redraws.
-LIST_KEYS = 'i)["=(*$'
+# 'i' is ddoinv, 'I' is dotypeinv (the class prompt, cmd.c 1748), the
+# class glyphs are dotypeinv's class choices, '*' is doprinuse (what is
+# worn / wielded) and '$' is doprgold.  None of them is a turn (C:
+# ECMD_OK) -- main.py answers them and redraws.
+LIST_KEYS = 'iI)["=(*$'
 
 
 def _answer_key(line: str) -> str:
@@ -473,11 +474,11 @@ def read_command(
     if first == "l":
         return _or_wait(_container_command(world, rest, log))
     # the inventory listings (C: ddoinv / dotypeinv / doprinuse /
-    # doprgold).  Capital 'I' (C: inventtype) folds onto 'i'; the class
-    # glyphs are single keys of their own (case-insensitive, as every
-    # selection letter is).
-    if not rest and first.lower() in LIST_KEYS:
-        return ListCommand(first.lower())
+    # doprgold).  Capital 'I' (C: inventtype, cmd.c 1748) keeps its case
+    # -- inventory_lines asks the class question for it; the other keys
+    # fold to lower case, as every selection letter is.
+    if not rest and first in LIST_KEYS:
+        return ListCommand(first)
     # the stair commands (C: '>' -> dodown, '<' -> doup)
     if not rest and first == ">":
         return StairsCommand(up=False)
@@ -596,7 +597,9 @@ def inventory_lines(world: World, what: str) -> List[str]:
     (core.invent's display group) and the console decides where the
     text goes.  ``what`` is the key that asked (ui.console.LIST_KEYS):
     ``i`` the whole pack, a class glyph that class, ``*`` what is in
-    use, ``$`` the wallet.
+    use, ``$`` the wallet and ``I`` C's dotypeinv -- the class prompt
+    (C: yn_function, invent.c 3973-3987), asked here and validated by
+    the core (PLAN-INVENT.md decision 7's split).
     """
     mon = world.hero
     if what == "$":
@@ -604,7 +607,100 @@ def inventory_lines(world: World, what: str) -> List[str]:
         return [invent.doprgold(mon, invent.hidden_gold(world, mon))]
     if what == "*":
         return invent.display_in_use(mon)
+    if what == "I":
+        return _invent_type_lines(world, mon)
+    if what in invent.BUC_TYPES:
+        return _buc_type_lines(mon, what)
     return invent.display_inventory(mon, "" if what == "i" else what)
+
+
+def _buc_type_lines(mon: Monster, buc: str) -> List[str]:
+    """The listing a BUC letter resolves to (C 4053-4072: the letters
+    ride query_objlist's menu, which the port has no widget for -- the
+    prinv lines ARE the listing, the message form of the `i` list).
+    The answer goes through invent.dotypeinv (the core validates, the
+    refusal line is C's "You have no ... objects.", 4046-4050)."""
+    pick = invent.dotypeinv(mon, buc)
+    assert pick is not None
+    if pick.text:
+        return [pick.text]
+    by_letter = {it.invlet: it for it in mon.inventory}
+    return [
+        invent.prinv(mon, by_letter[letter])
+        for letter in pick.letters
+        if letter in by_letter
+    ]
+
+
+def _invent_type_lines(world: World, mon: Monster) -> List[str]:
+    """The console half of C's dotypeinv (src/invent.c 3872-4078):
+    C's traditional prompt is yn_function over the collected class
+    glyphs plus the BUC letters (3926-3988); the port asks C's own
+    question and the CORE resolves the answer (invent.dotypeinv --
+    the decision-7 split: the front-end asks, the core validates).
+    A single class in the pack is not asked (C 3979-3987: "only one
+    thing to itemize") -- it lists straight away.  ESC is C's '\0'
+    answer (3975-3978: clear the message window, list nothing).
+
+    C's FULL / PARTIAL menustyle branch (3901-3925) and the
+    query_objlist multi-pick (4064-4072) are the menu machinery
+    (named skips in invent.dotypeinv); the unpaid / billx letters
+    ('u' / 'x', 3989-4003) are PLAN-SPECIAL-ROOMS.  The prompt's
+    vocabulary is C's: the class glyphs of the carried classes
+    (collect_obj_classes, 3929) plus the BUC letters whose state the
+    pack actually holds (3932-3947).  C counts the BUC letters INTO
+    class_count (3932-3947 append before the 3973 test), so a non-
+    empty pack ALWAYS prompts -- every item lands in some BUC bucket
+    (with no identification system, 'X' rides; coins read uncursed,
+    so 'U' can too) -- and the "only one thing to itemize" arm
+    (3979-3987) is C's effectively-dead single-answer case; the port
+    keeps it for the shape.  C's space separator (3933) is
+    display-only and is not offered as an answer here."""
+    if not mon.inventory:
+        # C 3890-3893: the empty pack answers before the prompt
+        return ["You aren't carrying anything."]
+    choices = _type_choices(mon)
+    if len(choices) > 1:
+        # C 3973-3978: yn_function over the vocabulary; an answer
+        # outside it re-asks (C's yn_function loop), ESC lists nothing.
+        # The loop guard is an explicit empty answer -- `"" in choices`
+        # would be True (the empty string is a substring of everything)
+        # and the prompt would never be asked
+        answer = None
+        while answer is None or answer not in choices:
+            answer = input(f"{invent.INVENT_TYPE_PROMPT} [{choices}] ").strip()
+            if not answer or answer == "\x1b":
+                return []
+            answer = answer[0]
+    else:
+        # only one thing to itemize (C 3979-3987): types[0], no ask
+        answer = choices[0]
+    pick = invent.dotypeinv(mon, answer)
+    assert pick is not None
+    if pick.text:
+        return [pick.text]
+    if answer in invent.BUC_TYPES:
+        return _buc_type_lines(mon, answer)
+    return invent.display_inventory(mon, answer)
+
+
+def _type_choices(mon: Monster) -> str:
+    """The prompt's answer vocabulary (C 3926-3948): the carried
+    classes' glyphs, then the BUC letters whose count is non-zero
+    (the tally is C's tally_BUCX, 3899 -- 'u' / 'x' / 'B' / 'C' / 'P'
+    stay out: no unpaid items, no identification, no just-picked
+    bookkeeping)."""
+    tally = invent.tally_bucx(mon)
+    choices = invent.collect_obj_classes(mon.inventory)
+    if tally.blessed:
+        choices += "B"
+    if tally.uncursed:
+        choices += "U"
+    if tally.cursed:
+        choices += "C"
+    if tally.unknown:
+        choices += "X"
+    return choices
 
 
 def _inventory_line(world: World) -> str:
