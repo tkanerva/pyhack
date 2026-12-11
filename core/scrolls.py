@@ -55,9 +55,25 @@ their C provenance:
                       (rules.teleport_to_floor -- the same dungeon
                       tile check the demo's trap / monster placement
                       uses)
+- SCR_LIGHT           seffect_light (src/read.c 1742-1786) + litroom
+                      (read.c 2492-2636): the not-confused arm
+                      lights the room (Tile.lit radius 9 blessed /
+                      5 plain + the "A lit field surrounds you!" /
+                      "You are surrounded by darkness!" lines and the
+                      vision recalc; lightdamage's gremlin arm is a
+                      named no-op -- no polymorph state), and the
+                      CONFUSED reader summons PM_YELLOW_LIGHT (plain /
+                      blessed) or PM_BLACK_LIGHT (cursed) around the
+                      hero -- the G_GONE species sparkle arm first.
+                      The port has no Item.lamplit, so litroom's
+                      douse-lamps / bless-artifact-lights walks are
+                      named skips; initedog (no tameness) and the
+                      gremlins / rogue / Sunsword / Punished arms are
+                      named skips too (the module docstring lists
+                      them)
 
 STUB: the remaining C seffect_* handlers -- create monster, taming,
-genocide, light, gold / food detection, identify, magic mapping,
+genocide, gold / food detection, identify, magic mapping,
 amnesia, fire, earth, punishment, charging, stinking cloud -- raise
 NotImplementedError when read (the demo never carries them).  Each lands with the machinery it needs:
 (the gold-detection scroll -- ``seffect_gold_detection`` ->
@@ -139,7 +155,7 @@ from .hacklib import is_blind, is_confused, is_hallucinating
 from .invent import useup
 from .items import wielded_of
 from .mondata import resists_sleep
-from .monst_defs import S_HUMAN
+from .monst_defs import G_GONE, S_HUMAN
 from .objects import (
     ObjClass,
     ObjType,
@@ -156,8 +172,17 @@ from .objects import (
     object_type,
 )
 from .rules import process_events, roll, teleport_to_floor
-from .vision import can_see
-from .types import Item, Monster, ObjectType, ScrollType, World
+from .vision import can_see, do_clear_area, vision_recalc
+from .types import (
+    MM_NOMSG,
+    Item,
+    Monster,
+    MmFlags,
+    NO_MINVENT,
+    ObjectType,
+    ScrollType,
+    World,
+)
 from . import worn
 
 # C: objclass.h -- the enchantment clamp
@@ -816,6 +841,151 @@ def _seffect_remove_curse(world: World, mon: Monster, scroll: Item, rng) -> List
     return events
 
 
+def _seffect_light(world: World, mon: Monster, scroll: Item, rng) -> List[Event]:
+    """C: seffect_light (src/read.c 1742-1786).
+
+    Not confused (1749-1756): ``litroom(!scursed, sobj)`` lights or
+    darkens the room, then a NON-cursed scroll calls
+    ``lightdamage(sobj, TRUE, 5)`` -- which bites ONLY a gremlin-form
+    hero (zap.c 3038-3070); the port has no polymorph state, so the
+    call is the named no-op (C's ``gk.known = TRUE`` on its answer is
+    bookkeeping, also skipped).
+
+    Confused (1757-1784): the light- summon lottery.  A cursed scroll
+    calls in PM_BLACK_LIGHT, any other the PM_YELLOW_LIGHT; when that
+    species is G_GONE (genocide -- C's ``svm.mvitals[pm].mvflags &
+    G_GONE``) the lights merely sparkle.  Otherwise C makes
+    ``rn1(2, 3) + sblessed * 2`` lights AT the hero's square
+    (``MM_EDOG | NO_MINVENT | MM_NOMSG``) and, when the hero can spot
+    any of them, says "Lights appear all around you!".  The
+    per-light ``initedog`` (no tameness -- a named skip; C's own
+    comment says the point is tame lights that will not explode, and
+    the port has no explosion either), ``msleeping = 0`` (the port's
+    lights are born awake), and ``newsym`` (the display refresh; the
+    renderer redraws every frame) are named skips.  ``mcan = TRUE``
+    IS applied -- C's cancelled-lights state, and the field exists.
+
+    Draw order (C's, auditable with SeqRng): the ``rn1(2, 3)`` count
+    first, then per makemon -- the gender roll (``rn2(2)`` for the
+    neuter light rows), then ``newmonhp``'s ``d(1, 8)``.  The walk is
+    otherwise draw-free; C's ``makemon`` NULL answer (no legal square)
+    just skips that light.
+    """
+    events: List[Event] = []
+    if not is_confused(mon):
+        events += litroom(world, mon, on=not scroll.cursed, scroll=scroll)
+        # C: lightdamage(sobj, TRUE, 5) -- the gremlin-form arm only
+        # (zap.c 3049); no polymorph state in the port, so it is a
+        # no-op and its gk.known half with it.
+        return events
+
+    from .makemon import makemon
+    from .monst import MONS, PM_BLACK_LIGHT, PM_YELLOW_LIGHT
+
+    pm = PM_BLACK_LIGHT if scroll.cursed else PM_YELLOW_LIGHT
+    # C: svm.mvitals[pm].mvflags & G_GONE -- a genocided species
+    # cannot be summoned
+    if world.mon_state.mvitals[pm].mvflags & G_GONE:
+        return [MessageEvent("Tiny lights sparkle in the air momentarily.")]
+    numlights = _rn2(rng, 2) + 3 + (2 if scroll.blessed else 0)  # rn1(2, 3)
+    sawlights = False
+    for _ in range(numlights):
+        ptr = MONS[pm]
+        assert ptr is not None  # the light rows are in the table
+        light = makemon(world, rng, ptr, mon.pos, MmFlags.EDOG | NO_MINVENT | MM_NOMSG)
+        if light is None:
+            continue  # C: the makemon NULL -- no legal square
+        light.mcan = True
+        if _mon_visible(world, light):
+            sawlights = True  # C: canspotmon(mon) -- see the note below
+    if sawlights:
+        events.append(MessageEvent("Lights appear all around you!"))
+    return events
+
+
+def _mon_visible(world: World, mon: Monster) -> bool:
+    """C: canspotmon -- the port's stand-in is ``display.mon_visible``
+    ("the hero can see the square"), imported lazily the way
+    detect.findit's does (the display layer reads the vision matrix;
+    scrolls must not import it at module scope -- the one-way import
+    rules)."""
+    from .display import mon_visible
+
+    return mon_visible(world, mon)
+
+
+def litroom(
+    world: World, mon: Monster, on: bool, scroll: Optional[Item] = None
+) -> List[Event]:
+    """C: litroom (src/read.c 2492-2636), the scroll subset.
+
+    ``on`` lights the room, False (the cursed scroll) darkens it.  The
+    radius is 9 for a BLESSED scroll, 5 otherwise (C's
+    ``do_clear_area(u.ux, u.uy, blessed_effect ? 9 : 5, set_lit, ...)``
+    -- both radii exist in the port's vision).  The message lines:
+
+    - darkening (2504-2542): C's carried-lamp dousing walk is a named
+      skip (the port's Item has no ``lamplit`` field, so ``still_lit``
+      is always 0 and the "The ambient light seems dimmer." arm is
+      unreachable); the ``u.uswallow`` "darker in here" arm is skipped
+      (no engulfment state); the sighted answer is "You are
+      surrounded by darkness!".
+    - lighting (2543-2567): the blessed artifact-light walk a named
+      skip (no Sunsword / gold scales); the uswallow arms skipped;
+      the sighted line is "A lit field surrounds you!" (the ``no_op``
+      "briefly " arm is unreachable -- no underwater / water level).
+
+    The C after that: the ``Punished`` ball-and-chain arms (2578,
+    2616-2617 -- no ball & chain), the rogue-level whole-room loop and
+    the Sunsword spot-light arm (2581-2600 -- no rogue level, no
+    artifacts) are named skips, so the port always takes the
+    ``do_clear_area`` branch.  C's ``vision_recalc(2)`` (2613) is the
+    port's ``vision_recalc`` -- the port's vision treats everything
+    lit (the no-light-sources STUB), so the visible effect here is
+    the message lines plus the ``Tile.lit`` bookkeeping ``set_lit``
+    does.  C's ``gv.vision_full_recalc`` flag and the ``gremlins``
+    list walk (2620-2634 -- the light-damages-gremlins tail that
+    pairs with lightdamage) are named skips: no gremlin list exists.
+    """
+    blessed_effect = scroll is not None and scroll.blessed
+    events: List[Event] = []
+    if on:
+        # C 2564-2567: the sighted "A lit field surrounds you!" line
+        # (the swallowed arms above it are named skips; the no_op
+        # "briefly " arm is unreachable -- no underwater / water level)
+        if not is_blind(mon):
+            events.append(MessageEvent("A lit field surrounds you!"))
+    else:
+        # C 2530-2542: still_lit is always 0 (no lamplit walk) and
+        # there is no uswallow state, so the sighted answer is the
+        # plain darkness line
+        if not is_blind(mon):
+            events.append(MessageEvent("You are surrounded by darkness!"))
+    # C 2602-2603: do_clear_area(radius 9 blessed / 5 plain) with
+    # set_lit -- the port's set_lit writes Tile.lit (+ waslit through
+    # the newsym bookkeeping) for every square in the area
+    _clear_lit(world, mon, 9 if blessed_effect else 5, on)
+    # C 2612-2613: the sighted vision recalculation (the port's
+    # vision_recalc is the control-0 path; the control-2 redraw half
+    # is the renderer's docrt)
+    if not is_blind(mon):
+        vision_recalc(world)
+    return events
+
+
+def _clear_lit(world: World, mon: Monster, radius: int, on: bool) -> None:
+    """C's ``do_clear_area(..., set_lit, on ? &is_lit : 0)``: mark
+    ``Tile.lit`` for on, clear it for off, over the hero's clear-line-
+    of-sight area.  (C's set_lit also updates the waslit / vision
+    bookkeeping per square; the port's vision treats everything lit --
+    the no-light-sources STUB -- so the lit flag is the state.)"""
+
+    def set_lit(x: int, y: int, arg: object) -> None:
+        world.map.tiles[y][x].lit = bool(arg)
+
+    do_clear_area(world, mon.pos, radius, set_lit, on)
+
+
 def _seffect_teleportation(world: World, mon: Monster, rng) -> List[Event]:
     """C: seffect_teleportation (src/read.c) -> scrolltele (src/
     teleport.c).  The demo is single-level: the cursed / confused
@@ -876,6 +1046,8 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
         events += _seffect_scare_monster(world, actor, item)
     elif st is ScrollType.TELEPORTATION:
         events += _seffect_teleportation(world, actor, rng)
+    elif st is ScrollType.LIGHT:
+        events += _seffect_light(world, actor, item, rng)
     else:
         # STUB: the C seffect_<name> port (see the module docstring)
         raise NotImplementedError(

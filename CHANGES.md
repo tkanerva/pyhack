@@ -5,6 +5,60 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 49: the light scroll -- seffect_light + litroom land
+
+**Why:** HANDOFF §5's recommended Wave 49 item.  `seffect_light`
+(read.c 1742-1786) + `litroom` (read.c 2492-2636) -- the fifth scroll
+STUB port.  No new machinery needed: `makemon`, `place.enexto_core`,
+`vision.do_clear_area` / `vision_recalc`, `Tile.lit` and
+`Monster.mcan` all existed; `G_GONE` (monst_defs) and the
+PM_BLACK_LIGHT / PM_YELLOW_LIGHT table rows came with PLAN-MAKEMON.
+What landed (suite **2172 → 2181 green**, mypy clean over **147
+files**, flake8 / black clean):
+
+1. **`core/scrolls.py`**: `_seffect_light` + the public `litroom` +
+   `_clear_lit` + the `read_scroll` branch.  Not confused: `litroom(
+   !scursed, sobj)` -- the sighted "A lit field surrounds you!" /
+   "You are surrounded by darkness!" lines (`!Blind`-gated), `set_lit`
+   through `do_clear_area` at radius 9 (blessed) / 5 (plain), the
+   `vision_recalc`; `lightdamage(sobj, TRUE, 5)` is a NAMED NO-OP
+   (its only arm is the gremlin-form hero, zap.c 3049 -- no
+   polymorph state).  Confused: the summon lottery -- the
+   `svm.mvitals[pm].mvflags & G_GONE` sparkle arm FIRST (before any
+   die), then `rn1(2, 3) + sblessed * 2` lights via `makemon(
+   MONS[pm], u.ux, u.uy, MM_EDOG | NO_MINVENT | MM_NOMSG)`, each
+   cancelled (`mcan = TRUE`, the field exists), the canspotmon
+   stand-in `_mon_visible` (lazy `display.mon_visible`, detect's
+   pattern) setting `sawlights` for the "Lights appear all around
+   you!" line.  Named skips: litroom's carried-lamp dousing / bless-
+   artifact-lights walks (NO `Item.lamplit` field -- "The ambient
+   light seems dimmer." is unreachable), the `initedog` (no
+   tameness), `newsym` (the renderer redraws per frame), the
+   `Punished` / rogue-level / Sunsword / uswallow / gremlins-list /
+   `vision_full_recalc` arms.
+2. **Tests**: 10 new in `tests/test_scroll.py` (the plain light +
+   the radius-5 reach, the blessed radius-9 square, the cursed
+   darkening + the lit clear, the blind silence, the yellow summon
+   with the count die pinned, the blessed +2, the black summon,
+   the G_GONE sparkle -- draw-free tripwire, the unseen-lights
+   silence).  The G_GONE gate mutation-checked (neutering it turned
+   EXACTLY the sparkle test red, restored, re-verified green).
+   New `SummonRng` helper: only the count die is scripted; makemon's
+   own draws (enexto's pick, newmonhp's d) fall through to fixed
+   answers.
+
+**C facts the round pinned:** (1) the G_GONE gate (1760) runs BEFORE
+the `rn1(2, 3)` count die -- a genocided species spends no dice;
+(2) `rn1(2, 3)` is `rn2(2) + 3` (3..4) and the blessed `+ sblessed *
+2` widens it to 5..6; (3) the light rows are M2_NEUTER, so makemon
+spends NO gender draw on them (the handoff plan's "per-light gender
+roll" was WRONG -- corrected during the round); (4) lights spawned AT
+the hero's square go through C's enexto (byyou, makemon.c 968-977) --
+they land on an ADJACENT square, which is also why the canspotmon
+roll needs a vision recalc to say anything; (5) `lightdamage` bites
+ONLY the gremlin-form hero (`gy.youmonst.data == &mons[PM_GREMLIN]`,
+zap.c 3049) -- for every other hero it is a silent no-op.
+
 ## Wave 48: the remove-curse scroll -- the confused branch lands
 
 **Why:** HANDOFF §5's recommended Wave 48 item.  `seffect_remove_

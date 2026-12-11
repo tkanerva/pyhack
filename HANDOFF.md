@@ -13,7 +13,46 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the remove-curse round):
+**Current tree state (the light-scroll round):
+Wave 49 landed — SCR_LIGHT (`seffect_light`, read.c 1742-1786 +
+`litroom` 2492-2636, the FIFTH scroll STUB port); 13 of `read.c`'s
+`seffects()` STUBs remain.**  What landed (suite **2172 → 2181
+green**, mypy clean over **147 files**, flake8 / black clean):
+
+1. **`core/scrolls.py`**: `_seffect_light` + the public `litroom` +
+   `_clear_lit` + the `read_scroll` branch.  Not confused: `litroom(
+   !scursed)` — the `!Blind`-gated "A lit field surrounds you!" /
+   "You are surrounded by darkness!" lines, `set_lit` through
+   `do_clear_area` (radius 9 blessed / 5 plain) + `vision_recalc`;
+   `lightdamage(sobj, TRUE, 5)` a NAMED NO-OP (its only arm is the
+   gremlin-form hero, zap.c 3049 — no polymorph state).  Confused:
+   the summon lottery — the `G_GONE` sparkle arm FIRST (before any
+   die), then `rn1(2, 3) + sblessed * 2` lights via `makemon(
+   MONS[pm], u.ux, u.uy, MM_EDOG | NO_MINVENT | MM_NOMSG)` (PM_BLACK_
+   LIGHT cursed / PM_YELLOW_LIGHT else), each `mcan = True`, the
+   `_mon_visible` (lazy `display.mon_visible`, detect's pattern)
+   canspotmon stand-in for the "Lights appear all around you!" line.
+   Named skips: the lamplit dousing / bless-artifact walks (NO
+   `Item.lamplit` — "The ambient light seems dimmer." unreachable),
+   `initedog` (no tameness), `newsym` (per-frame redraw), the
+   `Punished` / rogue / Sunsword / uswallow / gremlins-list /
+   `vision_full_recalc` arms.
+2. **Tests**: 10 new in `tests/test_scroll.py` + the `SummonRng`
+   helper (only the count die is scripted; makemon's own draws —
+   enexto's pick, newmonhp's d — fall through to fixed answers).
+   The G_GONE gate mutation-checked (neutering it turned EXACTLY the
+   sparkle test red, restored, re-verified green).
+
+**C facts the round pinned:** (1) the G_GONE gate (1760) runs BEFORE
+the `rn1(2, 3)` count die; (2) `rn1(2, 3)` = `rn2(2) + 3` (3..4),
+the blessed `+ sblessed * 2` widens to 5..6; (3) the light rows are
+M2_NEUTER — makemon spends NO gender draw on them (the Wave-48
+handoff's "per-light gender roll" was WRONG, corrected during the
+round); (4) lights spawned AT the hero's square go through C's
+enexto (byyou) — they land on an ADJACENT square; (5) `lightdamage`
+bites ONLY the gremlin-form hero (zap.c 3049).
+
+**Previous round (the remove-curse round):
 Wave 48 landed — the remove-curse scroll is now COMPLETE
 (`seffect_remove_curse`, read.c 1490-1606, ALL branches — the
 confused reader's blessorcurse lottery + the unconditional bknown
@@ -2210,14 +2249,32 @@ to `/Users/topik/llm_workspace/.trash` — no new stray.)
 
 ## 5. Next steps
 
-**The next writable act (Wave 49 onward): the scroll STUBs (14 of
-`read.c`'s `seffects()` still raise — Wave 48 completed
-`seffect_remove_curse`, all branches), PLAN-SEARCH §5 item 4
-(monster searching, `m_search_items` / monmove.c), or the §4 small
-items.  The recommended next scroll: `seffect_light` / `litroom`
-(1742-1786, 2492-2636), which needs care: the port's `vision_recalc`
-treats everything as lit (the no-light-sources STUB); `Tile.lit` /
-`waslit` and `do_clear_area` exist; radius 9 blessed / 5 plain.
+**The next writable act (Wave 50 onward): the scroll STUBs (13 of
+`read.c`'s `seffects()` still raise — Wave 49 completed
+`seffect_light` / `litroom`), PLAN-SEARCH §5 item 4 (monster
+searching, `m_search_items` / monmove.c), or the §4 small items.
+The recommended next scroll: `seffect_create_monster` (read.c
+1609-1625) — it needs the monster GENERATION half of makemon (the
+`rndmonst` / `mkclass` walks + the level-difficulty pick) which
+PLAN-MAKEMON phases A-B ported, and it is the last STUB whose
+every arm has port machinery.  Alternative small wins: `seffect_food_
+detection` / `seffect_gold_detection` (the detect.c waves — the
+gold one needs the map-object display machinery, see the scrolls
+module docstring) or `seffect_fire` (simplest: the litroom-style
+`do_clear_area` + a burn walk).
+
+~~**The recommended next scroll was `seffect_light` / `litroom`**~~ —
+**DONE** (Wave 49, see §2: `_seffect_light` + `litroom` +
+`_clear_lit`, the confused-summon lottery with the G_GONE gate, 10
+tests + `SummonRng` in `tests/test_scroll.py`, one mutation check;
+2181 green).  The Wave-48 handoff's plan for this round was mostly
+right (the C facts held) with ONE correction: the light rows are
+M2_NEUTER so makemon spends no gender roll on them, and makemon's
+own draws (enexto's square pick, newmonhp's d) mean the tests cannot
+hand-pin a plain SeqRng sequence — `SummonRng` scripts only the
+`rn1(2, 3)` count die.  The port's `vision_recalc`-treats-everything-
+lit caveat stands (the litroom visible effect is the message lines +
+`Tile.lit` bookkeeping).
 NOTE: Wave 47's HANDOFF recommendation for the remove-curse confused
 branch said it "adds the blessed/cursed flip and the 'Hmmm...'" —
 the 'Hmmm...' line does NOT exist in C's seffect_remove_curse (the
@@ -2376,7 +2433,7 @@ re-grounded; 2109 green).
    — **DONE** (Wave 25).  **Then PLAN-KICK phase C** (`findit()` /
    `mfind0()` / the autosearch intrinsic) and PLAN-THROW phase H
    item 2 (`throw_gold` — its gold machinery landed with phase E).
-4. Interleavable small items: the 17 `read.c` `seffects()` STUBs, the
+4. Interleavable small items: the 13 `read.c` `seffects()` STUBs, the
    full `mmove()` (monsters cannot open doors), PLAN-MAKEMON phase F's
    monster groups, `m_dowear`, the three pre-existing E704s in
    `core/weapon.py`.  Doc debt: rerun `nethack_index/tools/generate_index.py`
@@ -2384,6 +2441,14 @@ re-grounded; 2109 green).
    unported); refresh the stale status headers of `PLAN-ARMOR.md`,
    `PLAN-EXPERIENCE.md` (PLAN-INVENT.md's header was refreshed in
    Wave 41).
+   **Tooling note (Wave 49): the `simplegrep__grep` tool malfunctioned
+   in the Wave-48 recon session** — dozens of identical calls (same
+   pattern, same file) were re-issued in a client-side loop until the
+   tool budget ran out; the round wrote no code.  Budget guard for
+   later rounds: cap reconnaissance at ~25 tool calls, and once a fact
+   is in hand, do not re-query it.  Also: `filesystem__read_text_file`
+   rejects `head` and `tail` together; `rust__read_source_lines` with
+   `context_before`/`context_after` is the reliable partial-read tool.
    **Tooling note (Wave 41): the pytest `paths` quirk FLIPPED** —
    last round's "new files need the project-prefixed path" recipe no
    longer holds: this round BOTH `tests/...` and `pyhack/tests/...`

@@ -1378,3 +1378,169 @@ def test_scare_monster_mfleetim_ticks_and_clears():
     goblin.mflee, goblin.mfleetim = 1, 0
     tick_actor(w, "goblin_0", SeqRng())
     assert goblin.mflee == 1
+
+
+# ------------------------------------------------------------
+# SCR_LIGHT (seffect_light, read.c 1742-1786 + litroom 2492-2636)
+# ------------------------------------------------------------
+
+
+class SummonRng:
+    """Preset-value rng for the confused-summon arm.
+
+    The ONLY scripted draw is C's ``rn1(2, 3)`` count die (an
+    ``rn2(2)``).  The draws makemon's own body spends are not pinned
+    by these tests -- the enexto square pick (the lights spawn on the
+    hero's square, which C's enexto moves to an adjacent one) and
+    ``newmonhp``'s d(m_lev, 8) -- and fall through to fixed answers
+    that never run out (the light rows are M2_NEUTER, so there is no
+    gender draw; always_hostile short-circuits peace_minded, so none
+    of that either -- C's order)."""
+
+    def __init__(self, *values):
+        self.values = list(values)
+
+    def _scripted(self, fallback):
+        return self.values.pop(0) if self.values else fallback
+
+    def randint(self, a, b):
+        return self._scripted(1)
+
+    def rn2(self, x):
+        return self._scripted(0) % x
+
+    def d(self, n, x):
+        return sum(self._scripted(1) for _ in range(n))
+
+
+def test_light_plain_lights_the_room():
+    """C: the sane hero's arm (1749-1756) runs ``litroom(TRUE, sobj)``:
+    the sighted "A lit field surrounds you!" (2564-2567), ``set_lit``
+    over radius 5 (the plain scroll -- the blessed 9 is the next
+    test's), the vision recalc, and lightdamage's gremlin-only arm
+    (a no-op for the human hero).  Draw-free -- the empty SeqRng is
+    the tripwire."""
+    w = make_world()
+    scr = add_scroll(w, make_scroll(ScrollType.LIGHT))
+    ev = read(w, scr, SeqRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "A lit field surrounds you!",
+    ]
+    assert w.map.tiles[4][6].lit is True  # the hero's own square
+    assert w.map.tiles[4][9].lit is True  # 3 squares east: inside 5
+    assert w.map.tiles[4][11] is not None
+
+
+def test_light_blessed_radius_is_nine():
+    """C: ``do_clear_area(..., blessed_effect ? 9 : 5, ...)`` (2602):
+    a blessed scroll's lit field is wider.  On the demo's 12-wide map
+    (hero at x=6) the plain radius-5 field cannot reach x=11 but the
+    blessed radius-9 one does -- the visible difference between the
+    two arms is that square's ``Tile.lit``."""
+    w = make_world()
+    scr = add_scroll(w, make_scroll(ScrollType.LIGHT, blessed=True))
+    read(w, scr, SeqRng())
+    assert w.map.tiles[4][11].lit is True  # 5 east: past 5, inside 9
+
+
+def test_light_cursed_scroll_darkens():
+    """C: ``litroom(!scursed, sobj)`` -- the cursed scroll darkens.
+    The sighted line is "You are surrounded by darkness!" (2530-2542:
+    still_lit is 0 because the port has no lamplit items, and there is
+    no swallowed state), and set_lit CLEARS the area (2603 -- C's
+    NULL arg)."""
+    w = make_world()
+    w.map.tiles[4][6].lit = True
+    scr = add_scroll(w, make_scroll(ScrollType.LIGHT, cursed=True))
+    ev = read(w, scr, SeqRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "You are surrounded by darkness!",
+    ]
+    assert w.map.tiles[4][6].lit is False
+
+
+def test_light_blind_reader_speaks_no_line():
+    """C: the on-arm's line is ``!Blind``-gated (2564) and so is the
+    darkening ladder (2530); a blind reader still gets the set_lit
+    work, only the words are gone."""
+    w = make_world()
+    w.hero.blind = 5
+    scr = add_scroll(w, make_scroll(ScrollType.LIGHT))
+    ev = read(w, scr, SeqRng())
+    assert texts(ev) == ["As you read the scroll, it disappears."]
+    assert w.map.tiles[4][6].lit is True
+
+
+def test_light_confused_summons_yellow_lights():
+    """C: the confused reader's lottery (1757-1779): ``rn1(2, 3)``
+    lights of PM_YELLOW_LIGHT AT the hero, ``MM_EDOG | NO_MINVENT |
+    MM_NOMSG``, each cancelled (``mcan = TRUE``).  Presets: the count
+    die (rn2(2) = 1 -> 3+1 = 4 lights); makemon's own draws (the
+    enexto pick, newmonhp's d) are unscripted fall-throughs."""
+    w = _seen(make_world())
+    w.hero.confused = 10
+    scr = add_scroll(w, make_scroll(ScrollType.LIGHT))
+    ev = read(w, scr, SummonRng(1))
+    lights = [a for a in w.actors.values() if a.mdata is not None and a.mnum == 118]
+    assert len(lights) == 4
+    assert all(light.mcan for light in lights)
+    assert "Lights appear all around you!" in texts(ev)
+
+
+def test_light_confused_blessed_summons_two_more():
+    """C: ``rn1(2, 3) + (sblessed * 2)`` (1766) -- a blessed scroll
+    adds two lights.  Preset count die 0 -> 3 + 2 = 5."""
+    w = _seen(make_world())
+    w.hero.confused = 10
+    scr = add_scroll(w, make_scroll(ScrollType.LIGHT, blessed=True))
+    read(w, scr, SummonRng(0))
+    lights = [a for a in w.actors.values() if a.mdata is not None and a.mnum == 118]
+    assert len(lights) == 5
+
+
+def test_light_confused_cursed_summons_black_lights():
+    """C: ``scursed ? PM_BLACK_LIGHT : PM_YELLOW_LIGHT`` (1758) --
+    the cursed scroll summons the BLACK light (mons[] 119).  Count
+    die 1 -> 4."""
+    w = _seen(make_world())
+    w.hero.confused = 10
+    scr = add_scroll(w, make_scroll(ScrollType.LIGHT, cursed=True))
+    ev = read(w, scr, SummonRng(1))
+    lights = [a for a in w.actors.values() if a.mdata is not None and a.mnum == 119]
+    assert len(lights) == 4
+    assert "Lights appear all around you!" in texts(ev)
+
+
+def test_light_confused_gone_species_sparkles():
+    """C: the G_GONE gate (1760) runs BEFORE the count die -- a
+    genocided species cannot be summoned, and the confused reader
+    only gets "Tiny lights sparkle in the air momentarily.".  Draw-
+    free (the empty SeqRng is the tripwire)."""
+    w = make_world()
+    w.hero.confused = 10
+    from core.monst_defs import PM_BLACK_LIGHT
+    from core.monst_defs import G_GONE
+
+    w.mon_state.mvitals[PM_BLACK_LIGHT].mvflags |= int(G_GONE)
+    scr = add_scroll(w, make_scroll(ScrollType.LIGHT, cursed=True))
+    ev = read(w, scr, SeqRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Tiny lights sparkle in the air momentarily.",
+    ]
+
+
+def test_light_confused_unseen_lights_are_silent():
+    """C: the "Lights appear all around you!" line rides
+    ``sawlights`` -- C's ``canspotmon(mon)`` (1775-1783).  With no
+    vision_recalc the hero sees nothing, so the lights appear WITHOUT
+    the line (they are still summoned)."""
+    w = make_world()  # no _seen(): the hero sees nothing
+    w.hero.confused = 10
+    scr = add_scroll(w, make_scroll(ScrollType.LIGHT))
+    ev = read(w, scr, SummonRng(0))  # count die 0 -> 3 lights
+    lights = [a for a in w.actors.values() if a.mdata is not None and a.mnum == 118]
+    assert len(lights) == 3
+    assert "Lights appear all around you!" not in texts(ev)
