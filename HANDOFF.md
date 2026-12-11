@@ -14,9 +14,16 @@ still bind.
 ## 2. Status
 
 **Current tree state (Dec 11, the pickup phase-C round):
-Wave 37 / PLAN-PICKUP phase C (the containers) landed.**
-The round started from a clean tree (only the seven known `.bak` strays
-untracked; Wave 36 committed as `d4285bf` — nothing to recover).
+Wave 37 / PLAN-PICKUP phase C (the containers) landed — COMMITTED
+as `1ecf4c8` (recovery note below).**
+**Recovery note (the round after the dead one):** the phase-C round
+landed the full implementation AND its docs (CHANGES.md, this file,
+done/README.md, PLAN-PICKUP.md) but died before `git commit` — the
+cleanest dead-round state yet (nothing to fix).  This round found the
+dirty tree, verified it exactly as claimed (suite **1998 green**,
+mypy clean over **142 files**, flake8 / black clean on every touched
+file — every HANDOFF number held), and committed all eleven files as
+`1ecf4c8`.  Nothing else changed.
 What landed (suite **1983 → 1998 green**, mypy clean over **142
 files**, flake8 / black clean):
 
