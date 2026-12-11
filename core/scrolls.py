@@ -1,7 +1,7 @@
 """Scroll system: read_scroll() applies the scroll's effect and
 returns events (C: doread() + seffects(), src/read.c).
 
-Ported onto the committed systems; the five implemented effects and
+Ported onto the committed systems; the six implemented effects and
 their C provenance:
 
 - SCR_BLANK_PAPER     seffect_blank_paper: "blank" feedback; the
@@ -19,6 +19,16 @@ their C provenance:
                       base power + elven/nonmagical/blessed bonuses,
                       the BUC transfer, the cap, and the alter_cost
                       (EF_PAY) reprice of a billed item (4c)
+- SCR_DESTROY_ARMOR   seffect_destroy_armor (src/read.c 1325-1397,
+                      the unconfused subset) + some_armor /
+                      disintegrate_cursed_armor (read.c 1294-1322) on
+                      worn.disintegrate_arm / worn.destroy_arm: the
+                      cursed-on-cursed vibration + spe loss + the
+                      make_stunned stun, the blessed choice collapse
+                      (decision 5: the getobj pick becomes the plain
+                      first-piece disintegration), the blessed
+                      cursed-armor hunt, and the destroy_arm / "Your
+                      skin itches." fallback
 - SCR_REMOVE_CURSE    seffect_remove_curse (the unconfused branch):
                       a cursed scroll only disintegrates; otherwise
                       every carried item (blessed scroll) or every
@@ -30,7 +40,7 @@ their C provenance:
                       tile check the demo's trap / monster placement
                       uses)
 
-STUB: the remaining C seffect_* handlers -- destroy armor, confuse /
+STUB: the remaining C seffect_* handlers -- confuse /
 scare monster, create monster, taming, genocide, light, gold / food
 detection, identify, magic mapping, amnesia, fire, earth, punishment,
 charging, stinking cloud -- raise NotImplementedError when read (the
@@ -49,8 +59,16 @@ Simplifications (documented, not bugs):
 
 - no blind / confused / hallucinating reader variants (the demo hero
   has no such status path); C's alternate-outcome branches (the
-  confused armor/weapon erodeproof flip, the confused remove-curse
+  confused destroy-armor erodeproof flip, the confused
+  armor/weapon erodeproof flip, the confused remove-curse
   blessorcurse, the cursed-teleport level teleport, ...) are dropped
+- destroy armor: C's ``gk.known`` bookkeeping (doread's learnscroll /
+  trycall split, read.c 636-642) and the blessed scroll's
+  "This is a scroll of destroy armor!" disclosure (1374-1375) are
+  named skips -- the port's scroll item carries no fine otyp and no
+  scroll-discovery system exists, so the demo items are fully known;
+  C's ``exercise(A_STR/CON, FALSE)`` on the failure arms is a named
+  skip (no exercise system)
 - the blessed teleport's controlled destination (C: getpos) collapses
   to the plain random teleport -- the console UI has no prompt
   machinery mid-step
@@ -82,7 +100,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from .events import Event, MessageEvent
+from .events import Event, MessageEvent, StatusEvent
 from .invent import useup
 from .items import wielded_of
 from .objects import (
@@ -98,7 +116,7 @@ from .objects import (
     W_WEP,
     object_type,
 )
-from .rules import roll, teleport_to_floor
+from .rules import process_events, roll, teleport_to_floor
 from .types import Item, Monster, ObjectType, ScrollType, World
 from . import worn
 
@@ -344,6 +362,117 @@ def _seffect_enchant_armor(
     return events
 
 
+def _seffect_destroy_armor(
+    world: World, mon: Monster, scroll: Item, rng
+) -> List[Event]:
+    """C: seffect_destroy_armor (src/read.c 1325-1397), the unconfused
+    subset (the confused erodeproof flip is the module's named
+    simplification).
+
+    The target piece is C's ``some_armor(&gy.youmonst)`` -- the SAME
+    pick the enchant-armor scroll uses (the cloak, else the suit, else
+    the shirt, with the 1/4 slot take-overs).
+
+    Cursed scroll + cursed piece (1354-1362): the vibration line, the
+    ``spe >= -6`` degradation (spe -1; adj_abon's ABON half is
+    computed, its makeknown half is worn.adj_abon), and
+    ``make_stunned((HStun & TIMEOUT) + rn1(10, 10))`` -- the port's
+    stun is a turn counter, so the C's-timeout addend drops and the
+    duration is the single ``rn1(10, 10)`` draw (10..19 turns).
+
+    Cursed scroll with a piece that is NOT cursed (1363): C calls
+    ``disintegrate_arm(otmp)`` -- the TARGETED shape (only otmp is a
+    candidate); the port passes the same target.  Cursed scroll with
+    no piece at all: C's ``disintegrate_arm(NULL)`` would destroy
+    anything worn, but some_armor answered NULL precisely because
+    nothing is worn -- the port's guard keeps it a no-op.
+
+    Non-cursed scroll (1367-1396), in C's gate order: the blessed
+    choice (``otmp && blessed && count_worn_armor() > 1``) is C's
+    getobj prompt -- decision 5 collapse: the pick has no port
+    widget, and every piece is destroyable in the no-artifact subset,
+    so the walk collapses to the plain (untargeted) disintegration of
+    C's first-piece order.  A blessed scroll WITHOUT the choice (one
+    piece or fewer worn) runs C's cursed-armor hunt (1294-1322 -- a
+    RANDOM cursed piece, ``armors[rn2(idx)]``, C's gather order
+    suit, cloak, helm, shield, gloves, boots, shirt); failing that,
+    and the non-blessed scroll, ``destroy_arm()`` -- whose 0 answer
+    is C's ``strange_feeling(sobj, "Your skin itches.")`` + useup
+    (the caller's useup handles the scroll; C's exercise arms are
+    named skips).
+    """
+    otmp = some_armor(world, mon, rng)
+
+    if scroll.cursed:
+        if otmp is not None and otmp.cursed:
+            # C: pline("%s.", Yobjnam2(otmp, "vibrate"))
+            events: List[Event] = [MessageEvent(f"{_yname(mon, otmp)} vibrates.")]
+            if otmp.spe >= -6:  # C: otmp->spe >= -6
+                otmp.spe += -1
+                # C: adj_abon(otmp, -1) -- ABON is computed, so this
+                # is the makeknown half (a worn GoD / HoB learns)
+                worn.adj_abon(otmp)
+            # C: make_stunned((HStun & TIMEOUT) + rn1(10, 10), TRUE)
+            # -- the port's stun is a turn counter; the duration is
+            # C's rn1(10, 10) = rn2(10) + 10 (10..19), the C's-timeout
+            # addend dropped.  The StatusEvent rides the choke point:
+            # process_events routes it to rules.apply_stun, which
+            # applies the counter AND prints C's make_stunned talk
+            # line ("You stagger...").
+            events.append(StatusEvent(mon.id, "stun", _rn2(rng, 10) + 10))
+            return process_events(world, events, rng)
+        # C: disintegrate_arm(otmp) -- the TARGETED shape (maybe_destroy_
+        # armor's `!atmp || atmp == armor`); with no piece at all C's
+        # NULL call finds nothing (some_armor answered NULL because
+        # nothing is worn), so the port's guard is a no-op too.
+        if otmp is None:
+            return []
+        return worn.disintegrate_arm(world, mon.id, rng, target=otmp)
+
+    # C: the blessed choice gate (otmp && blessed && count > 1) is the
+    # getobj prompt -- decision 5 collapse (see the docstring)
+    if scroll.blessed and worn.count_worn_armor(mon) > 1:
+        return worn.disintegrate_arm(world, mon.id, rng)
+
+    if scroll.blessed:
+        cursed_armors = _cursed_armors(world, mon)
+        if cursed_armors:
+            # C: disintegrate_cursed_armor (1294-1322) -- a RANDOM
+            # cursed piece; C's armors[] gather order is
+            # suit, cloak, helm, shield, gloves, boots, shirt.
+            idx = _rn2(rng, len(cursed_armors))
+            target = cursed_armors[idx]
+            return worn.disintegrate_arm(world, mon.id, rng, target=target)
+
+    # C: destroy_arm() -- the 0 answer is strange_feeling("Your skin
+    # itches.") + useup (potion.c 1461-1476); the caller's useup
+    # consumes the scroll either way.
+    events = worn.destroy_arm(world, mon.id, rng)
+    if not events:
+        events.append(MessageEvent("Your skin itches."))
+    return events
+
+
+def _cursed_armors(world: World, mon: Monster) -> List[Item]:
+    """C: disintegrate_cursed_armor's gather (src/read.c 1300-1314):
+    the cursed pieces among the seven armor slots, in C's armors[]
+    order -- suit, cloak, helm, shield, gloves, boots, shirt."""
+    out: List[Item] = []
+    for mask in (
+        W_ARM,
+        W_ARMC,
+        W_ARMH,
+        W_ARMS,
+        W_ARMG,
+        W_ARMF,
+        W_ARMU,
+    ):
+        it = worn.which_armor(world, mon, mask)
+        if it is not None and it.cursed:
+            out.append(it)
+    return out
+
+
 def _seffect_remove_curse(world: World, mon: Monster, scroll: Item) -> List[Event]:
     """C: seffect_remove_curse (src/read.c), the unconfused branch:
     "You feel like someone is helping you."; a cursed scroll then
@@ -423,6 +552,8 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
         events += _seffect_enchant_weapon(world, actor, item, rng)
     elif st is ScrollType.ENCHANT_ARMOR:
         events += _seffect_enchant_armor(world, actor, item, rng)
+    elif st is ScrollType.DESTROY_ARMOR:
+        events += _seffect_destroy_armor(world, actor, item, rng)
     elif st is ScrollType.REMOVE_CURSE:
         events += _seffect_remove_curse(world, actor, item)
     elif st is ScrollType.TELEPORTATION:

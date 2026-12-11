@@ -1063,22 +1063,27 @@ def burnarmor(world: World, mon: Monster, rng) -> List[Event]:
         # C: keep rolling while the attempt affected nothing
 
 
-def disintegrate_arm(world: World, mon_id: str, rng) -> List[Event]:
-    """C: disintegrate_arm (src/do_wear.c): the (blessed) destroy-armor
-    scroll and the black dragon's breath disintegrate the first armor
-    piece in C's order -- cloak, suit, shirt, helmet, gloves, boots,
-    shield -- that fails the resistance check.
+def disintegrate_arm(world: World, mon_id: str, rng, target=None) -> List[Event]:
+    """C: disintegrate_arm (src/do_wear.c 3199-3272): the
+    destroy-armor scroll and the black dragon's breath disintegrate
+    the first armor piece in C's order -- cloak, suit, shirt,
+    helmet, gloves, boots, shield -- that fails the resistance check.
+    ``target`` is C's ``atmp`` (the piece the caller chose -- the
+    cursed-armor hunt's random pick, the blessed choice's getobj
+    answer): with a target, ONLY that piece is a candidate
+    (maybe_destroy_armor's ``!atmp || atmp == armor``).
 
-    C's maybe_destroy_armor targets the scroll's chosen piece (atmp)
-    and gates on obj_resists(armor, 0, 90): for ordinary (non-)
-    artifact gear the check never resists (an artifact would resist
-    90%), so with no artifacts in the subset the first worn piece in
-    order goes.  The item is unworn and removed (C
+    C's maybe_destroy_armor gates on obj_resists(armor, 0, 90): for
+    ordinary (non-)artifact gear the check never resists (an artifact
+    would resist 90%), so with no artifacts in the subset the first
+    worn piece in order (or the target) goes.  The item is unworn and removed (C
     wornarm_destroyed: the <Type>_off() hooks stay the no-op STUBs;
     the glove-loss selftouch has no consumer -- no weapon welding).
     Returns the events; an empty list is C's "could not destroy
-    anything" 0.  No live call site yet: the destroy-armor scroll
-    (read.c seffect_destroy_armor) lands with the scroll port.
+    anything" 0.  Live call sites: the destroy-armor scroll
+    (core.scrolls.seffect_destroy_armor, Wave 45) and -- when the
+    mcastu wave lands -- the black dragon's breath (C's
+    disintegrate_arm(atmp) call in zap.c's ZT_DEATH arm).
     """
     mon = world.actors.get(mon_id)
     if mon is None:
@@ -1095,7 +1100,7 @@ def disintegrate_arm(world: World, mon_id: str, rng) -> List[Event]:
         (W_ARMS, "crumbles away!"),
     ):
         it = which_armor(world, mon, mask)
-        if it is None:
+        if it is None or (target is not None and it is not target):
             continue
         # maybe_destroy_armor: no artifact in the subset, so the
         # resistance check (obj_resists(armor, 0, 90)) never fires
@@ -1114,7 +1119,8 @@ def destroy_arm(world: World, mon_id: str, rng) -> List[Event]:
     destroyed.  Non-erodeable pieces (erosion_matters / is_damageable
     / oerodeproof / ERODE_NONE) take no hit.  EF_PAY is accepted but
     ignored (no shops).  Returns the events; an empty list is C's 0.
-    No live call site yet (the scroll port, read.c).
+    Live call site: the cursed destroy-armor scroll
+    (core.scrolls.seffect_destroy_armor, Wave 45).
     """
     mon = world.actors.get(mon_id)
     if mon is None:
@@ -1290,6 +1296,48 @@ def inaccessible_equipment(mon: Monster) -> bool:
     predicate answers False instead of raising, and the 'A' command
     never hits a NotImplementedError."""
     return False
+
+
+def any_worn_armor_ok(item) -> bool:
+    """C: any_worn_armor_ok (src/do_wear.c 3480-3485) -- the blessed
+    destroy-armor scroll's getobj filter: anything with a W_ARMOR bit
+    is suggested (even a covered-up piece -- C's comment), everything
+    else is excluded."""
+    return item is not None and bool(item.owornmask & W_ARMOR)
+
+
+def count_worn_armor(mon: Monster) -> int:
+    """C: count_worn_armor (src/do_wear.c 3489-3502) -- the number of
+    occupied pieces among the seven armor slots (C's uarm / uarmc /
+    uarmh / uarms / uarmg / uarmf / uarmu test); the blessed
+    destroy-armor scroll's "gets a choice" gate."""
+    n = 0
+    for mask in (
+        W_ARM,
+        W_ARMC,
+        W_ARMH,
+        W_ARMS,
+        W_ARMG,
+        W_ARMF,
+        W_ARMU,
+    ):
+        if which_armor(None, mon, mask) is not None:
+            n += 1
+    return n
+
+
+def adj_abon(item) -> None:
+    """C: adj_abon (src/do_wear.c 3319-3336), the subset: the ABON
+    half is computed, never stored (PLAN-ARMOR.md: arm_bonus reads the
+    item's spe on every query), so this is the makeknown half -- a worn
+    gauntlets-of-dexterity / helm-of-brilliance whose spe moves teaches
+    its identity.  C calls makeknown(otyp) only when ``delta`` is
+    nonzero, and only when the piece is the worn one of exactly those
+    two types; the port's caller passes the delta as the guard."""
+    if _otyp(item) == O.GAUNTLETS_OF_DEXTERITY.value:
+        item.known = True
+    elif _otyp(item) == O.HELM_OF_BRILLIANCE.value:
+        item.known = True
 
 
 def count_worn_stuff(mon: Monster, verbose: bool = False) -> int:

@@ -259,6 +259,13 @@ def is_stuck(m: Monster) -> bool:
     return m.stuck > 0
 
 
+def is_stunned(m: Monster) -> bool:
+    """True while the actor is stunned (C: HStun -- the timeout
+    make_stunned, potion.c 106-131, sets; a stunned actor acts no
+    command, C's nomul occupation)."""
+    return m.stunned > 0
+
+
 def is_poisoned(m: Monster) -> bool:
     """True while the actor is poisoned (C: poisoned())."""
     return m.poisoned > 0

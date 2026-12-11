@@ -5,6 +5,61 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 45: the destroy-armor scroll -- the first scroll STUB port
+
+**Why:** HANDOFF §5's next writable act.  Of `read.c`'s
+`seffects()` switch the port had five effects; `seffect_destroy_
+armor` (read.c 1325-1397) was the recommended first batch because
+`core/worn.py` already carried `disintegrate_arm` / `destroy_arm`
+("no live call site yet -- the scroll port").  What landed (suite
+**2129 → 2140 green**, mypy clean over **147 files**, flake8 /
+black clean):
+
+1. **The stun status group**: `Monster.stunned` (C's HStun;
+   make_stunned, potion.c 106-131), `hacklib.is_stunned`,
+   `rules.apply_stun` (the choke point — C's talk line "You
+   stagger..." comes out of here; the Unaware gate a named skip),
+   the `tick_actor` decrement, the `_apply_status_event` "stun"
+   arm, and the `step` gate — a stunned hero joins the
+   `was_asleep` test (C's nomul occupation; the autosearch hook
+   suspension follows for free, C allmain.c 343).
+2. **`core/scrolls.py`**: `_seffect_destroy_armor` +
+   `_cursed_armors` (C's disintegrate_cursed_armor gather: suit,
+   cloak, helm, shield, gloves, boots, shirt) + the `read_scroll`
+   branch.  Cursed scroll + cursed piece: the vibrate line, the
+   `spe >= -6` degradation (`worn.adj_abon`'s makeknown half),
+   `StatusEvent("stun", rn2(10) + 10)` through `process_events`
+   (C's `rn1(10, 10)`; the `(HStun & TIMEOUT)` addend drops — the
+   port's stun is a turn counter).  Cursed scroll + non-cursed
+   piece: `worn.disintegrate_arm(target=otmp)` (the TARGETED atmp
+   shape).  Blessed + `count_worn_armor() > 1`: the getobj choice
+   collapse (decision 5 — the plain untargeted disintegration,
+   draw-free).  Blessed without the choice: the random cursed-piece
+   hunt.  Else: `destroy_arm()`, 0 answer = "Your skin itches."
+   (C's strange_feeling; the exercise arms a named skip).  The
+   confused erodeproof flip and C's gk.known / learnscroll /
+   "This is a scroll of destroy armor!" disclosure are named skips
+   (the port's scroll items carry no fine otyp; no scroll-discovery
+   system exists).
+3. **`core/worn.py`**: `any_worn_armor_ok` (3480-3485),
+   `count_worn_armor` (3489-3502), `adj_abon` (3319-3336 — ABON is
+   computed, so the port keeps the makeknown half only) and
+   `disintegrate_arm`'s `target` parameter (C's `atmp`,
+   maybe_destroy_armor's `!atmp || atmp == armor`).
+4. **Tests**: 11 new in `tests/test_scroll.py`.  The `target`
+   filter mutation-checked (neutering it turned EXACTLY the
+   targeting test red, restored, re-verified green).  Suite 2129 →
+   **2140 green**, mypy clean over **147 files**.
+
+**C facts the round pinned:** (1) `rn1(10, 10)` = `rn2(10) + 10` —
+a 10..19-turn stun; (2) cursed scroll + cursed piece NEVER
+ destroys — it degrades spe and stuns; (3) the blessed choice gate
+ reads `count_worn_armor() > 1` — ≤1 piece worn takes the cursed-
+ piece hunt instead; (4) `disintegrate_arm(atmp)` is TARGETED —
+ the destroy-order walk cannot hijack the hunt's pick; (5) the
+ `destroy_arm()` 0 answer is the "Your skin itches." arm, not
+ silence.
+
 ## Wave 44: the gold throw -- PLAN-THROW.md phase H item 2
 
 **Why:** phase H's last item.  Throwing gold is the player's answer

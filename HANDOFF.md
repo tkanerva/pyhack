@@ -13,7 +13,75 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the gold-throw round):
+**Current tree state (the destroy-armor scroll round):
+Wave 45 landed — the FIRST scroll STUB port: SCR_DESTROY_ARMOR
+(`seffect_destroy_armor`, read.c 1325-1397, the unconfused subset);
+16 of `read.c`'s `seffects()` STUBs remain.**
+What landed (suite **2129 → 2140 green**, mypy clean over **147
+files**, flake8 / black clean):
+
+1. **`core/types.py`**: `Monster.stunned` (C's HStun; the
+   make_stunned, potion.c 106-131, turn counter — this wave's
+   cursed destroy-armor arm is its first live writer).  **`core/
+   hacklib.py`**: `is_stunned`.  **`core/rules.py`**: `apply_stun`
+   (the status choke point; C's talk line "You stagger..." comes
+   out of here, the Unaware gate a named skip), the `tick_actor`
+   decrement and the `_apply_status_event` "stun" arm.  **`core/
+   step.py`**: the stunned hero joins the `was_asleep` gate (C's
+   nomul occupation — which also suspends the autosearch hook, C
+   allmain.c 343).
+2. **`core/scrolls.py`**: `_seffect_destroy_armor` (the unconfused
+   subset) + `_cursed_armors` (C's disintegrate_cursed_armor
+   armors[] gather order: suit, cloak, helm, shield, gloves, boots,
+   shirt) + the `read_scroll` branch.  The arms: cursed scroll on a
+   CURSED piece (the vibrate line, the `spe >= -6` degradation +
+   `worn.adj_abon`'s makeknown half, `StatusEvent("stun",
+   rn2(10) + 10)` through `process_events` — C's
+   `(HStun & TIMEOUT)` addend drops, the duration IS the rn1(10,10)
+   draw, 10..19); cursed scroll on a NON-cursed piece →
+   `worn.disintegrate_arm(target=otmp)` (the targeted atmp shape);
+   blessed + `count_worn_armor() > 1` → the getobj choice collapse
+   (decision 5: the plain untargeted disintegration, draw-free);
+   blessed WITHOUT the choice → the random cursed-piece hunt
+   (targeted); everything else → `worn.destroy_arm()`, whose 0
+   answer is "Your skin itches." (C's strange_feeling + useup; C's
+   exercise arms a named skip).  Named skips: the confused
+   erodeproof flip (the module doc), C's `gk.known` / learnscroll
+   bookkeeping and the blessed "This is a scroll of destroy armor!"
+   disclosure (the port's scroll items carry no fine otyp and no
+   scroll-discovery system exists).
+3. **`core/worn.py`**: `any_worn_armor_ok` (do_wear.c 3480-3485),
+   `count_worn_armor` (3489-3502), `adj_abon` (3319-3336 — the ABON
+   half is computed, so this is the makeknown half only) and
+   `disintegrate_arm`'s new `target` parameter (C's `atmp`,
+   maybe_destroy_armor's `!atmp || atmp == armor`).  The two
+   "no live call site yet" notes (disintegrate_arm / destroy_arm)
+   became the live-call-site records.
+4. **Tests**: 11 new in `tests/test_scroll.py` (the vibrate + stun +
+   spe arm with the duration pinned, the `spe >= -6` floor, the
+   some_armor pick + the targeted atmp, the no-armor no-op, the
+   erode arm with the hit-count + per-hit picks pinned, the
+   one-hit damage arm, the erodeproof "Your skin itches." arm, the
+   blessed choice collapse (draw-free), the blessed cursed hunt, the
+   blessed no-cursed fall-through, and the step stun gate — a
+   stunned hero drops its MoveCommand and the counter ticks).
+   The `target` filter mutation-checked (neutering it turned EXACTLY
+   the targeting test red, restored, re-verified green).
+
+**C facts the round pinned:** (1) C's `rn1(10, 10)` is
+`rn2(10) + 10` — a 10..19-turn stun; the port's turn counter drops
+the `(HStun & TIMEOUT)` addend, so the duration IS that draw.  (2)
+Cursed scroll + cursed piece NEVER destroys — it degrades spe and
+stuns (1354-1362).  (3) The blessed choice gate reads
+`count_worn_armor() > 1` — with ≤1 piece worn, a blessed scroll
+takes the random cursed-piece hunt instead (1368-1387).  (4)
+C's `disintegrate_arm(atmp)` is TARGETED — maybe_destroy_armor
+skips every non-atmp piece, so the hunt's random pick cannot be
+hijacked by the destroy-order walk.  (5) The `destroy_arm()` 0
+answer (nothing damageable worn) is the "Your skin itches."
+strange_feeling arm, not silence.
+
+**Previous round (the gold-throw round):
 Wave 44 / PLAN-THROW phase H item 2 landed — H IS COMPLETE, PLAN-
 THROW IS COMPLETE (phases 0, A-H, Waves 7, 16-23, 44).**
 What landed (suite **2109 → 2129 green**, mypy clean over **147
@@ -2001,14 +2069,31 @@ to `/Users/topik/llm_workspace/.trash` — no new stray.)
 
 ## 5. Next steps
 
-**The next writable act (Wave 45 onward): the scroll STUBs (17 of
-`read.c`'s `seffects()` still raise), PLAN-SEARCH §5 item 4 (monster
-searching, `m_search_items` / monmove.c), or the §4 small items.
-PLAN-THROW is COMPLETE (Wave 44 landed phase H item 2,
-`throw_gold` + `kick.ghitm`); PLAN-KICK's phases A-C are COMPLETE
-(Wave 43 paid §5's items 1 + 3 and D1's `aflag` debt); PLAN-INVENT's
+**The next writable act (Wave 46 onward): the scroll STUBs (16 of
+`read.c`'s `seffects()` still raise — Wave 45 landed SCR_DESTROY_
+ARMOR), PLAN-SEARCH §5 item 4 (monster searching, `m_search_items`
+/ monmove.c), or the §4 small items.  The recommended next scroll
+batch: `seffect_confuse_monster` (read.c 1400-1452 — the port has
+`Monster.confused` + `rules.apply_confusion` + a "confusion"
+StatusEvent already; C's `make_confused` talk lines and the
+hero-side confused branch need no new state) then
+`seffect_scare_monster` (1455-1487 — needs a `Monster.mflee` field
+or a named skip; no `mflee` / `mcanmove` in the port).  The
+`seffect_light` / `litroom` wave (1742-1786, 2492-2636) needs care:
+the port's `vision_recalc` treats everything as lit (the
+no-light-sources STUB); `Tile.lit` / `waslit` and `do_clear_area`
+exist; radius 9 blessed / 5 plain.  PLAN-THROW is COMPLETE (Wave
+44); PLAN-KICK's phases A-C are COMPLETE (Wave 43); PLAN-INVENT's
 phases A-G are COMPLETE (phase H `#adjust` is deferred by the plan
 itself).**
+
+~~**The scroll STUB `seffect_destroy_armor`**~~ — **DONE** (Wave 45,
+see §2: `_seffect_destroy_armor` + `_cursed_armors`, the
+`Monster.stunned` status group (`apply_stun` / `is_stunned` / the
+tick decrement / the step gate), `worn.any_worn_armor_ok` /
+`count_worn_armor` / `adj_abon` + `disintegrate_arm`'s `target`
+parameter, 11 tests in `tests/test_scroll.py`, one mutation check;
+2140 green).
 
 ~~**PLAN-THROW phase H item 2** (`throw_gold`)~~ — **DONE** (Wave
 44, see §2: `throw.throw_gold` (dothrow.c 2713-2789) +

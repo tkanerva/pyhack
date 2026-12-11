@@ -28,6 +28,7 @@ from .hacklib import (
     is_hallucinating,
     is_poisoned,
     is_stuck,
+    is_stunned,
 )
 from .objects import FIRST_OBJECT, O, W_RING
 from .types import DamageType, Direction, HungerState, Monster, Pos, World
@@ -353,6 +354,22 @@ def apply_confusion(world: World, target_id: str, duration: int) -> List[Event]:
     return events
 
 
+def apply_stun(world: World, target_id: str, duration: int) -> List[Event]:
+    """Stun the target (C: make_stunned, potion.c 106-131, the HStun
+    timeout).  The C `talk` half is the caller's message (C prints its
+    own "You stagger..." line through stagger(), and the port's line
+    rides the StatusEvent's replacement here); the Unaware gate is a
+    named skip (no Unaware state)."""
+    t = world.actors[target_id]
+    t.stunned = max(t.stunned, duration)
+    events: List[Event] = [StatusEvent(target_id, "stun", duration)]
+    if duration > 0:
+        events.append(
+            MessageEvent("You stagger..." if t.is_hero else f"{t.name} staggers...")
+        )
+    return events
+
+
 def apply_blind(world: World, target_id: str, duration: int) -> List[Event]:
     t = world.actors[target_id]
     t.blind = max(t.blind, duration)
@@ -425,6 +442,8 @@ def tick_actor(world: World, actor_id: str, rng) -> List[Event]:
                 a.uhs = HungerState.FAINTING
     if is_stuck(a):
         a.stuck -= 1
+    if is_stunned(a):
+        a.stunned -= 1
     if is_confused(a):
         a.confused -= 1
     if is_blind(a):
@@ -552,6 +571,8 @@ def _apply_status_event(world: World, e: StatusEvent, rng) -> List[Event]:
         return put_to_sleep(world, e.target, e.duration)
     if e.effect == "stuck":
         return apply_stuck(world, e.target, e.duration)
+    if e.effect == "stun":
+        return apply_stun(world, e.target, e.duration)
     if e.effect == "poison":
         return apply_poison(world, e.target, e.duration)
     if e.effect == "confusion":

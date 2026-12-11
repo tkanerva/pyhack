@@ -1122,6 +1122,14 @@ class Monster:
     confused: int = 0  # turns of confusion remaining
     blind: int = 0  # turns of blindness remaining
     hallucinating: int = 0  # turns of hallucinating remaining
+    # C: HStun -- the hero's stun timeout (make_stunned, potion.c
+    # 106-131; the scroll port's cursed destroy-armor arm is the
+    # first live writer).  A stunned actor acts no command: C's
+    # nomul(-duration) occupation, read port-side as the step's
+    # `was_asleep` gate (the same turn-skip as sleep / faint).  The
+    # monster side (mstun) does not exist yet -- the subset's
+    # monsters are never stunned.
+    stunned: int = 0
     # hunger (C: you.h u.uhunger / u.uhs -- src/eat.c).  The gauge is
     # 0..2000 (start 900, the init_uhunger value; negative = the
     # starving deficit); uhs is the computed HungerState.  fainted is

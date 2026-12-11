@@ -48,7 +48,14 @@ from .doors import close_door, open_door
 from .drop import doddrop
 from .energy import tick_energy
 from .events import Event, GameOverEvent, MessageEvent
-from .hacklib import dist2, distmin, is_asleep, is_fainted, is_stuck
+from .hacklib import (
+    dist2,
+    distmin,
+    is_asleep,
+    is_fainted,
+    is_stuck,
+    is_stunned,
+)
 from .hunger import eat_food, tick_hunger
 from .kick import dokick
 from .lock import pick_lock
@@ -122,10 +129,12 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             return [MessageEvent(refused)]
 
     hero = world.hero
-    # the unconsciousness gate (C: gm.multi / Sleeping): an asleep or
-    # fainted hero takes no action (the fainted half is the hunger
-    # port, PLAN-HUNGER.md decision 3)
-    was_asleep = is_asleep(hero) or is_fainted(hero)
+    # the unconsciousness gate (C: gm.multi / Sleeping): an asleep,
+    # fainted or STUNNED hero takes no action (the fainted half is the
+    # hunger port, PLAN-HUNGER.md decision 3; the stunned half is C's
+    # nomul(-duration) occupation -- make_stunned, potion.c 106-131 --
+    # which also suspends the autosearch hook below, C allmain.c 343)
+    was_asleep = is_asleep(hero) or is_fainted(hero) or is_stunned(hero)
     events: List[Event] = []
 
     # --- player turn ---

@@ -17,14 +17,15 @@ T-shirt, credit card, coin, ...), and then for a real scroll:
 * ``seffects`` (2194-2292) is one ``switch (otyp)`` over the SCR_* rows
   (the mail scroll is ``#ifdef MAIL_STRUCTURES``).  It also serves the
   SPE_* spells that share an effect, and its ``default`` is
-  ``impossible("What weird effect is this?")``.  The five effects this
+  ``impossible("What weird effect is this?")``.  The six effects this
   port implements are ``seffect_blank_paper`` (2005-2013),
   ``seffect_enchant_weapon`` (1627-1677, whose body is ``chwepon``,
   wield.c 922-1053), ``seffect_enchant_armor`` (1115-1291),
+  ``seffect_destroy_armor`` (1325-1397, the unconfused subset),
   ``seffect_remove_curse`` (1489-1606) and ``seffect_teleportation``
   (2015-2033).  C has 21 magic scroll rows (objects.h 1187-1228) plus
   mail and blank paper, so of the port's 22 ScrollType rows the other
-  17 (17 magic, since blank paper is one of the five) raise
+  16 (16 magic, since blank paper is one of the six) raise
   NotImplementedError.
 
 House conventions: table-driven over the C branches, SeqRng presets the
@@ -50,7 +51,7 @@ a future fix has a target):
 
 import pytest
 
-from core import ReadCommand, step
+from core import MoveCommand, ReadCommand, step
 from core.events import MessageEvent
 from core.objects import (
     ObjClass,
@@ -636,6 +637,187 @@ def test_teleportation_moves_the_hero():
     assert w.hero.pos == (3, 2)
     assert any("teleported" in t for t in texts(ev))
     assert scr not in w.hero.inventory
+
+
+# ------------------------------------------------------------
+# SCR_DESTROY_ARMOR (seffect_destroy_armor, read.c 1325-1397)
+# ------------------------------------------------------------
+
+
+def test_destroy_armor_cursed_scroll_stuns_and_vibrates():
+    """C: the cursed scroll on a cursed piece (1354-1362): the
+    vibration line (``pline("%s.", Yobjnam2(otmp, "vibrate"))``), the
+    ``spe >= -6`` degradation (spe -1), and
+    ``make_stunned(... rn1(10, 10))`` (potion.c 106-131).  The port's
+    stun is a turn counter, so the duration is C's rn1(10, 10) =
+    rn2(10) + 10 (the C's-timeout addend drops): preset 5 -> 15."""
+    w, a = _armor_world(O.CHAIN_MAIL, cursed=True)
+    scr = add_scroll(w, make_scroll(ScrollType.DESTROY_ARMOR, cursed=True))
+    ev = read(w, scr, SeqRng(5))
+    assert a.cursed is True  # still on
+    assert a.spe == -1
+    assert w.hero.stunned == 15  # rn2(10) + 10 = 5 + 10
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your chain mail vibrates.",
+        "You stagger...",
+    ]
+    assert scr not in w.hero.inventory
+
+
+def test_destroy_armor_cursed_scroll_spe_floor():
+    """C: ``if (otmp->spe >= -6)`` (1358) -- at spe -7 the degradation
+    does NOT happen, but the stun still does (it is outside the
+    guard)."""
+    w, a = _armor_world(O.CHAIN_MAIL, spe=-7, cursed=True)
+    scr = add_scroll(w, make_scroll(ScrollType.DESTROY_ARMOR, cursed=True))
+    read(w, scr, SeqRng(0))
+    assert a.spe == -7
+    assert w.hero.stunned == 10  # rn2(10) + 10 = 0 + 10
+
+
+def test_destroy_armor_cursed_scroll_targets_the_some_armor_pick():
+    """C: ``disintegrate_arm(otmp)`` (1363) is the TARGETED shape --
+    maybe_destroy_armor's ``!atmp || atmp == armor``: only the
+    some_armor pick goes, even though C's destroy order would take
+    the suit first.
+
+    some_armor: the suit is the base (no cloak), then the helm takes
+    over on ``!rn2(4)`` (do_wear.c 2640-2651) -- preset 0 wins -- so
+    the target is the (non-cursed) helm: the cursed-scroll arm
+    disintegrates the PICK, not the cursed suit ahead of it in the
+    destroy order."""
+    w = make_world()
+    suit = armor(O.CHAIN_MAIL, cursed=True, mask=W_ARM, id="arm_0")
+    helm = armor(ELVEN_HELM, mask=W_ARMH, id="arm_1")
+    for it in (suit, helm):
+        w.items[it.id] = it
+        wear(w.hero, it)
+    scr = add_scroll(w, make_scroll(ScrollType.DESTROY_ARMOR, cursed=True))
+    ev = read(w, scr, SeqRng(0))  # rn2(4)=0 -> the helm takes over
+    assert w.items.get(helm.id) is None
+    assert w.items.get(suit.id) is suit  # the suit survives
+    assert "Your elven leather helm turns to dust and is blown away!" in texts(ev)
+
+
+def test_destroy_armor_cursed_scroll_no_armor():
+    """C: with no armor at all, some_armor is NULL and
+    ``disintegrate_arm(NULL)``... C's maybe_destroy_armor(NULL) arm
+    destroys nothing; the scroll is still read and consumed."""
+    w = make_world()
+    scr = add_scroll(w, make_scroll(ScrollType.DESTROY_ARMOR, cursed=True))
+    ev = read(w, scr, SeqRng())
+    assert texts(ev) == ["As you read the scroll, it disappears."]
+    assert w.hero.stunned == 0
+    assert scr not in w.hero.inventory
+
+
+def test_destroy_armor_plain_scroll_erodes():
+    """C: the non-blessed scroll goes to ``destroy_arm()``
+    (do_wear.c 3278): 1..4 hits (``rn2(4) + 1``), each hit one random
+    worn piece eroded by its own obj_erode_type.  One piece of chain
+    mail (iron -> rust): preset 3 -> 4 hits -> the fourth hit sees the
+    erosion counter at MAX_ERODE and takes the EF_DESTROY arm
+    (trap.c erode_obj): "rusts away".  The draws: the hit count
+    (rn2(4) = 3 -> 4 hits) and one piece pick (rn2(1) = 0) per hit."""
+    w, a = _armor_world(O.CHAIN_MAIL)
+    scr = add_scroll(w, make_scroll(ScrollType.DESTROY_ARMOR))
+    ev = read(w, scr, SeqRng(3, 0, 0, 0, 0))
+    assert w.items.get(a.id) is None
+    assert "Your chain mail rusts away!" in texts(ev)
+    assert scr not in w.hero.inventory
+
+
+def test_destroy_armor_plain_scroll_one_hit_damages():
+    """The same walk with presets 0, 0 -> rn2(4) = 0 -> ONE hit: the
+    piece is damaged ("rusts!"), not destroyed.  The draws are the hit
+    count (rn2(4)) and the per-hit piece pick (rn2(1) = 0)."""
+    w, a = _armor_world(O.CHAIN_MAIL)
+    scr = add_scroll(w, make_scroll(ScrollType.DESTROY_ARMOR))
+    ev = read(w, scr, SeqRng(0, 0))
+    assert w.items.get(a.id) is a  # still worn
+    assert a.oeroded == 1
+    assert "Your chain mail rusts!" in texts(ev)
+
+
+def test_destroy_armor_plain_scroll_oerodeproof_itches():
+    """C: ``destroy_arm()`` answers 0 when nothing could be hit (the
+    erodeproof piece is skipped by the damageable gate), and
+    seffect_destroy_armor's ``!destroy_arm()`` arm (1388-1393) says
+    ``strange_feeling(sobj, "Your skin itches.")`` -- the port plines
+    it and the caller's useup consumes the scroll (C's exercise arms
+    are named skips).  The walk still draws (1 hit, 1 pick) before
+    the damageable gate refuses."""
+    w, a = _armor_world(O.CHAIN_MAIL)
+    a.oerodeproof = True
+    scr = add_scroll(w, make_scroll(ScrollType.DESTROY_ARMOR))
+    ev = read(w, scr, SeqRng(0, 0))
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your skin itches.",
+    ]
+    assert a.oeroded == 0
+    assert scr not in w.hero.inventory
+
+
+def test_destroy_armor_blessed_choice_collapses_to_first_piece():
+    """C: the blessed scroll with ``count_worn_armor() > 1`` asks
+    getobj (1371-1384); the port collapses the prompt (decision 5 --
+    no port widget, every piece destroyable) onto C's plain
+    disintegration: the FIRST piece in C's order (cloak, suit, shirt,
+    helm, gloves, boots, shield) goes, the rest survive.  No draw."""
+    w = make_world()
+    suit = armor(O.CHAIN_MAIL, mask=W_ARM, id="arm_0")
+    cloak = armor(O.LEATHER_CLOAK, mask=W_ARMC, id="arm_1")
+    for it in (cloak, suit):
+        w.items[it.id] = it
+        wear(w.hero, it)
+    scr = add_scroll(w, make_scroll(ScrollType.DESTROY_ARMOR, blessed=True))
+    ev = read(w, scr, SeqRng())  # draw-free: the choice is the collapse
+    assert w.items.get(cloak.id) is None
+    assert w.items.get(suit.id) is suit
+    assert "Your leather cloak crumbles and turns to dust!" in texts(ev)
+
+
+def test_destroy_armor_blessed_hunts_the_cursed_piece():
+    """C: a blessed scroll WITHOUT the choice (one piece or fewer
+    worn) runs ``disintegrate_cursed_armor()`` (1294-1322): a RANDOM
+    cursed piece (``armors[rn2(idx)]``), targeted through
+    maybe_destroy_armor's atmp.  One cursed suit worn: the gather is
+    [suit], rn2(1) = 0, the suit goes; no other piece exists to
+    confuse the draw."""
+    w, a = _armor_world(O.CHAIN_MAIL, cursed=True)
+    scr = add_scroll(w, make_scroll(ScrollType.DESTROY_ARMOR, blessed=True))
+    ev = read(w, scr, SeqRng(0))  # rn2(1) = 0
+    assert w.items.get(a.id) is None
+    assert "Your chain mail turns to dust and falls to the floor!" in texts(ev)
+
+
+def test_destroy_armor_blessed_no_cursed_piece_destroys_anyway():
+    """C: ``disintegrate_cursed_armor()`` answers FALSE when no piece
+    is cursed (1315-1316), and the 1385-1388 else-if chain falls
+    through to ``destroy_arm()`` -- the same walk as the plain scroll.
+    Chain mail (iron) takes the hits.  The draws: the hit count
+    (rn2(4) = 3 -> 4 hits) and one piece pick (rn2(1) = 0) per hit."""
+    w, a = _armor_world(O.CHAIN_MAIL)
+    scr = add_scroll(w, make_scroll(ScrollType.DESTROY_ARMOR, blessed=True))
+    ev = read(w, scr, SeqRng(3, 0, 0, 0, 0))
+    assert w.items.get(a.id) is None
+    assert "Your chain mail rusts away!" in texts(ev)
+
+
+def test_destroy_armor_step_wires_the_stun():
+    """The stunned hero acts no command (C: make_stunned's nomul
+    occupation; the port reads it as the step's was_asleep gate): the
+    NEXT turn's MoveCommand is dropped and the counter ticks down."""
+    w, _ = _armor_world(O.CHAIN_MAIL, cursed=True)
+    scr = add_scroll(w, make_scroll(ScrollType.DESTROY_ARMOR, cursed=True))
+    step(w, ReadCommand(scr.id), SeqRng(4))  # rn2(10) + 10 = 14
+    assert w.hero.stunned == 14
+    pos = w.hero.pos
+    step(w, MoveCommand(1, 0), SeqRng())  # stunned: no move, no draws
+    assert w.hero.pos == pos
+    assert w.hero.stunned == 13  # the tick_actor decrement
 
 
 # ------------------------------------------------------------
