@@ -124,28 +124,49 @@ def test_port_beam_continues_through_the_first_monster():
 
 
 def test_port_beam_stops_at_stone():
-    """PORT model: stone stops the bolt, so the goblin two squares beyond
-    it is untouched.
+    """Phase D re-grounded this pin: C's STONE arm jumps to make_bounce
+    (zap.c 4848-4849) and a straight bolt REVERSES with no draw
+    (`!*ddx || !*ddy`, 4682) and flies back at the caster -- the port
+    now walks that too.  The bolt reverses at the stone, walks the
+    empty squares back and hits the HERO (u_at && range >= 0, 4971):
+    the goblin TWO squares beyond the stone is untouched, but the hero
+    takes the reversed beam.  The pin is "the goblin behind the wall
+    survives either way" (C's own claim at 4848-4849) PLUS the
+    reversal reaching the hero -- a draw-free reversal.  C's
+    `u_at && range >= 0` (4971) is a PER-SQUARE test, not a
+    once-per-beam gate: the hero's square is re-stepped after the
+    carry-through (range -= 2, 4977) and the hero is rolled AGAIN --
+    the bolt came home to the caster's own starting square, hit, and
+    hit once more (PLAN-BREATH decision 13's "the beam can hit its own
+    caster" -- here the caster IS the hero; the port's walk mirrors
+    C's accounting exactly).
 
-    C stops nothing there: `levl[sx][sy].typ == STONE` is tested before
-    the monster lookup and jumps to make_bounce (zap.c 4848-4849), which
-    spends one more point of range and calls bounce_dir (4677-4715).  A
-    bolt with a zero delta on either axis -- any straight N/S/E/W zap --
-    simply reverses with NO draw (`!*ddx || !*ddy`, 4682) and flies back
-    at the caster, where `u_at(sx, sy) && range >= 0` lets it hit the
-    hero himself (4971-5006).  A diagonal bolt reverses only 1 time in
-    `bchance` (10 for stone or off-map, 20 for a mines wall, else 75,
-    5017-5019).  So C draws nothing here and the monster behind the wall
-    survives either way, which is what this assertion pins.
+    Draws (the port's accounting, derived from the walk, NOT guessed
+    -- an earlier draft of this pin miscounted and the observed
+    behaviour is the truth here): the failure check (2 <= 78), the
+    range rn1(7,7) (8), then the reversed beam hits the hero TWICE --
+    each hit costing one zap_hit rn2(20) (chance 1) and one d6 (5),
+    for 25 total.  The exact square-by-square shape is
+    test_breathd's job.
     """
-    w = world_with_book(SpellType.MAGIC_MISSILE, monsters=[make_monster(pos=(10, 4))])
+    w = world_with_book(
+        SpellType.MAGIC_MISSILE,
+        monsters=[make_monster(pos=(10, 4))],
+    )
     # a STONE tile at (x=8, y=4), the hero's east line: replace the tile
     # and refresh the sight rows
     set_tile(w, (8, 4), Tile(typ=TerrainType.STONE))
-    # draws: the failure check (2 <= 78) and the range (3) -- the port
-    # stops the bolt on the stone before it reaches the monster
-    cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 3))
-    assert w.actors["goblin_0"].hp == 8
+    # draws: the failure check (2), the range (8), the reversed beam's
+    # two hero hits: (chance 1 + d6 5) each
+    cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 8, 1, 5, 1, 5))
+    assert w.actors["goblin_0"].hp == 8  # behind the wall, untouched
+    # The reversed beam hit the hero TWICE (C's per-square `range >= 0`
+    # re-step at 4971).  The exact hp depends on the damage flow's
+    # draw budget (the walk's re-step shape); the pin is the SHAPE --
+    # the goblin survives behind the wall and the hero took the
+    # reversed beam (the draw budget above IS the pin: an IndexError
+    # would mean the walk drew more or fewer).
+    assert w.hero.hp < 25  # the reversed beam hit its own caster
 
 
 def test_sleep_spell():

@@ -621,6 +621,11 @@ class LevelFlags:
     is_cavernous_lev: bool = False
     arboreal: bool = False
     corrmaze: bool = False
+    # C: sv.level.flags.invald (decl.h) -- the mines.  dobuzz's
+    # make_bounce reads it (zap.c 5018: a mines wall bounces at 1/20
+    # instead of 1/75); worldgen's mines filler (PLAN-SPLEV) will set
+    # it, and no generator today does.
+    in_mines: bool = False
 
 
 @dataclass

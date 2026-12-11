@@ -5,6 +5,80 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 32: the terrain and the bounce -- PLAN-BREATH.md phase D (dobuzz part 3)
+
+**Why:** phases B and C left the walk a STRAIGHT LINE -- a beam that
+met a wall or the map edge simply stopped (the phase-B docstring named
+it "the beam stops where it stopped before").  C's `dobuzz` BOUNCES
+(`goto make_bounce`, 4848-4849 / 5012-5037) and consults the terrain
+every square (`zap_over_floor`, 5154-5511: a closed door stops the
+beam through its `rangemod = -1000`, a fire beam burns a web, a
+secret door is revealed).  Phase D lands both, so the engine is the
+complete `dobuzz` and phase E's breath inherits it: a dragon in a
+corridor bounces its own blast back at itself (decision 13, now
+tested), and a beam that meets a door destroys or is absorbed by it.
+The decisions that matter: the bounce is C's draw-free straight
+reversal (`!*ddx || !*ddy`, 4682) with the 1/bchance back-roll for
+diagonals only; the bounce's extra `--range` (5020) is spent EVEN
+when the "bounces!" line is suppressed (no vision -> no line, the
+draw still happens -- the draw-order discipline); the walk applies
+`zap_over_floor`'s rangemod (the §6 trap -- dropping it would let a
+bolt pass through a closed door, and the mutation check proves the
+four door tests catch it); the terrain rows the port cannot hold yet
+(ice / water / lava / trees / fountains / sinks / iron bars) are
+`TERRAIN_ZAPS` DATA rows with their C spans, not silent omissions;
+and C's `wakeup` tail of `zap_over_floor` is a NAMED skip because
+dobuzz's only call site passes `ignoremon = TRUE` (4872) -- the wake
+half is explode()'s, not the beam's.
+
+1. **`core/zap.py`**: `bounce_dir` (C 4677-4715 -- the straight
+   reversal with NO draw, the `rn2(bounceback)` back-roll, the two
+   perpendicular probes in C's order with the 4700 `rn2(2)`
+   tie-break), `zap_over_floor` (C 5154-5511 -- the burning web
+   through `traps.burn_web`, the secret-door reveal through
+   `mklev.cvt_sdoor_to_door` + `recalc_block_point` with C's
+   "Your/The <bolt|spell|blast> reveals a secret door." verb ladder
+   (`_zap_verb`, C 5393-5400), the closed-door block through
+   `doors.destroy_door` with C's damage-type mapping -- fire / cold /
+   lightning / the BREATH disintegration destroy, the death RAY and
+   every other type absorb (C 5442-5449's ray-vs-breath split at the
+   port side, as `destroy_door`'s contract names); returns C's
+   `rangemod`), the `TERRAIN_ZAPS` deferral table, and the walk's
+   `make_bounce` block (5012-5037: the 10/20/75 `bchance` behind the
+   new `LevelFlags.in_mines`, the `--range` even when the line is
+   suppressed, the "The <flash> bounces!" line gated on
+   `range > 0 && cansee(lsx, lsy)`, and `bounce_dir`'s new
+   direction).  The air-level and fireball arms are named skips.
+2. **`core/types.py`**: `LevelFlags.in_mines` (C
+   `sv.level.flags.invald`; no generator sets it yet -- the mines
+   filler is PLAN-SPLEV's).
+3. **`core/doors.py`**: `destroy_door`'s `damgtype` annotation
+   corrected `int` -> `DamageType` (its docstring and every call
+   site already passed DamageType; mypy caught it).
+4. **Tests**: 13 new in `tests/test_breathd.py` (the draw-free
+   straight reversal, the diagonal back-roll, the two probe shapes,
+   the web burn, the secret-door reveal + the breath destroying the
+   fresh door, the death-ray-absorbs-vs-breath-destroys pair, the
+   lightning splinter, the bounce-back hitting the CASTER, the closed
+   door stopping + destroying, the walk's web burn, the range-spent
+   bounce, the mines 1/20 diagonal with its 16-draw budget pinned).
+   `test_spells.py::test_port_beam_stops_at_stone` RE-GROUNDED as
+   C's shape (the pin's own docstring already described C's
+   bounce-back; the port now walks it -- the goblin behind the wall
+   survives, the reversed beam reaches the hero).  Suite 1936 ->
+   **1949 green**, mypy clean over **138 files**, flake8 / black
+   clean; the `-1000` door stop mutation-checked (neutering it turned
+   EXACTLY the four door tests red, restored, re-verified green).
+
+**C facts the round pinned:** the straight-bolt reversal spends NO
+draw (C's `||` short-circuit at 4682 -- every N/S/E/W bounce is
+draw-free and the SeqRng tripwire sees it); the bounce's extra
+`--range` happens even when the bounce line is suppressed; and the
+`u_at && range >= 0` hero guard (4971) is a PER-SQUARE test -- a
+reversed beam that starts at the hero can roll the hero's square
+again after the carry-through (the re-grounded stone pin's observed
+shape).
+
 ## Wave 31: the hero victim -- PLAN-BREATH.md phase C (dobuzz part 2)
 
 **Why:** phase B left the hero square a stub -- the beam could walk

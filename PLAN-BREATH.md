@@ -33,11 +33,28 @@ the COMPLETE hero square of the walk (`_buzz_hero`, 4971-5006: the
 lines with the Blind tingle arm, the `Prop.REFLECTING` reversal with
 `monstseesu(M_SEEN_REFL)` and the direction flip the walk continues
 through, the `stop_occupation` + the lightning `flashburn` draw kept
-from phase B).  1936 green, mypy clean over 137 files.  Phases D–F are
-still proposed, nothing implemented.  No monster can breathe at the
-hero. `INDEX.md` rows: `src/mthrowu.c` 1,561 lines / 15k tokens / 28
-functions / pyhack state `none` (0%); `src/zap.c` 6,461 lines / 62.5k
-tokens / 85 functions / `partial-subset`, 20% by name / 1% exact.
+from phase B).  1936 green, mypy clean over 137 files.
+Phase D (dobuzz part 3, the terrain and the bounce) is in:
+`bounce_dir` (4677-4715 — the draw-free straight reversal, the
+`rn2(bounceback)` back-roll, the two perpendicular probes with the
+4700 tie-break), the `make_bounce` block (5012-5037 — the 10/20/75
+`bchance` behind the new `LevelFlags.in_mines`, the "The <flash>
+bounces!" line behind `--range > 0 && cansee(lsx, lsy)`, C's extra
+`--range` spent EVEN when the line is suppressed) and `zap_over_floor`
+(5154-5511) as the `TERRAIN_ZAPS` table — the burning web, the
+secret-door reveal (C's bolt/spell/blast verb ladder), the
+closed-door destruction table through `doors.destroy_door` (fire /
+cold / lightning / the breath disintegration destroy; the death RAY
+absorbs), and the rangemod the walk applies (`-1000` = stop).  The
+air-level / fireball arms and C's `wakeup` tail (dobuzz's call site
+passes `ignoremon = TRUE`) are named skips.  13 new tests in
+`tests/test_breathd.py`, the `test_spells.py` stone pin re-grounded
+as C's bounce-back; 1949 green, mypy clean over 138 files.  Phases
+E–F are still proposed, nothing implemented.  No monster can breathe
+at the hero. `INDEX.md` rows: `src/mthrowu.c` 1,561 lines / 15k
+tokens / 28 functions / pyhack state `none` (0%); `src/zap.c` 6,461
+lines / 62.5k tokens / 85 functions / `partial-subset`, 20% by name /
+1% exact.
 Baseline measured this session: **521 tests green, mypy clean** (76
 source files, 0 issues).
 
@@ -635,7 +652,18 @@ hero's own square would zap its caster).
 **Exit:** the hero can be hit by a beam, and the three defences
 (resistance, reflection, AC) each have a test.
 
-### Phase D — `dobuzz` part 3: terrain and the bounce (~1.5 sessions)
+### Phase D — `dobuzz` part 3: terrain and the bounce (~1.5 sessions) — **DONE (Wave 32)**
+
+Landed as specced, with three documented deltas: (1) C's `wakeup` tail
+of `zap_over_floor` is a NAMED skip — dobuzz's ONLY call site passes
+`ignoremon = TRUE` (4872), so the beam never wakes anything from this
+function (the FALSE-passing callers are explode()'s, the explode.c
+wave); (2) the bounce's "bounces!" line is gated on
+`range > 0 && cansee(lsx, lsy)` and the bare test world has no vision
+matrix, so the line is silent in tests while the `--range` is still
+spent (the draw-order discipline); (3) `destroy_door`'s `damgtype`
+annotation was corrected `int` -> `DamageType` (its contract and every
+call site already passed DamageType).
 
 1. `bounce_dir` (4677-4715) + `zap_pos(terrain)` + the `make_bounce`
    block with the `10 / 20 / 75` chances; the "`The bolt bounces!`" line.
@@ -881,17 +909,19 @@ dangerous thing in the dungeon.
 
 ## 8. Definition of done
 
-- [~] `core/zap.py` carries `dobuzz`, `zap_hit`, `zhitm` (the registry),
+- [x] `core/zap.py` carries `dobuzz`, `zap_hit`, `zhitm` (the registry),
       `zhitu`, `zap_over_floor`, `bounce_dir`, `zaptype`, `flash_str`,
       `breath_name`, `rnd_hallublast`, each with its C span in the
       docstring — **phase B landed `dobuzz` (part 1), `zap_hit`,
       `zaptype`, `flash_str`, `breath_name`, `rnd_hallublast`; phase C
       landed `zhitu` and the complete hero square (`_buzz_hero`);
-      `zap_over_floor` and `bounce_dir` are phase D**
+      phase D landed `zap_over_floor` and `bounce_dir`**
 - [ ] the beam type is C's integer encoding, and the three name tables
       are indexed by it; the hallucination path picks from all 96
-- [ ] a beam rolls `zap_hit`, carries through a hit with `range -= 2`,
+- [x] a beam rolls `zap_hit`, carries through a hit with `range -= 2`,
       bounces off a wall (`10/20/75`), and can hit its own caster
+      (phase D — `test_breathd.py`'s bounce-back-into-the-caster and
+      the mines diagonal; the 10/20/75 table is in the walk)
 - [ ] `ZapEffect` has `ACID`, `POISON_GAS`, `DISINTEGRATE`; the black
       dragon's blast destroys armour and the death ray still kills
 - [x] `zhitu` resolves a hero hit through `has_property` resistance,
@@ -920,9 +950,12 @@ closed by construction)
       by `monstseesu`/`monstunseesu`
 - [ ] `rules.resists` reads `PerMonst.mresists`; the four booleans are the
       `mdata is None` fallback; the three demo kinds still resist nothing
-- [ ] `zap_over_floor` is a `TERRAIN_ZAPS` table: doors, secret doors and
+- [x] `zap_over_floor` is a `TERRAIN_ZAPS` table: doors, secret doors and
       burning webs implemented; ice/water/lava/trees/fountains/sinks/iron
-      bars/unported walls named with their C span
+      bars/unported walls named with their C span (phase D — the
+      implemented rows are the web / the reveal / the destruction table;
+      the named-empty rows carry their spans; the rangemod is applied
+      by the walk and the `-1000` door stop is mutation-checked)
 - [x] the five `test_zap.py` sequences are migrated with a comment per
       draw position, and the "no `zap_hit`" simplification is deleted
       from the docstring (phase B — plus the four `test_spells.py`

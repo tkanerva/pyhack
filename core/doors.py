@@ -144,7 +144,7 @@ def close_door(world: World, pos: Pos, rng) -> List[Event]:
     return [MessageEvent("This door cannot be closed.")]
 
 
-def destroy_door(world: World, pos: Pos, damgtype: int) -> List[Event]:
+def destroy_door(world: World, pos: Pos, damgtype: DamageType) -> List[Event]:
     """C: zap.c#zap_over_floor's closed-door destruction table
     (5426-5501) -- a beam that reaches a CLOSED door either destroys
     it or is absorbed, and either way the door stops the beam

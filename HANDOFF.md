@@ -13,9 +13,66 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Dec 11, the phase-C breath round):
+**Current tree state (Dec 11, the phase-D breath round):
+Wave 32 / PLAN-BREATH phase D (`dobuzz` part 3: terrain and the
+bounce) landed.**  The round started from a clean tree (only the five
+known `.bak` strays untracked).  What landed:
+
+1. **`core/zap.py`**: `bounce_dir` (C 4677-4715 -- the draw-free
+   straight reversal (`!*ddx || !*ddy`, 4682: every N/S/E/W bounce
+   spends NO draw), the `rn2(bounceback)` back-roll for diagonals,
+   the two perpendicular probes in C's order with the 4700 `rn2(2)`
+   tie-break), `zap_over_floor` (C 5154-5511 -- the burning web
+   through `traps.burn_web`; the secret-door reveal through
+   `mklev.cvt_sdoor_to_door` + `recalc_block_point` with C's
+   bolt/spell/blast verb ladder (`_zap_verb`, C 5393-5400); the
+   closed-door block through `doors.destroy_door` with C's
+   damage-type mapping -- fire / cold / lightning / the BREATH
+   disintegration destroy, the death RAY (C 5442-5449's
+   `abs(type) != ZT_BREATH(ZT_DEATH)` def_case split, done port-side
+   per `destroy_door`'s contract) and every other type absorb; it
+   returns C's `rangemod`), the `TERRAIN_ZAPS` deferral table (the
+   ice/water/lava/fountain/sink/iron-bar rows named with their C
+   spans), and the walk's `make_bounce` block (5012-5037: the
+   10/20/75 `bchance` behind the new `LevelFlags.in_mines`, the
+   `--range` (5020) spent EVEN when the line is suppressed, the
+   "The <flash> bounces!" line gated on `range > 0 && cansee(lsx,
+   lsy)`, `bounce_dir`'s new direction; the air-level / fireball arms
+   named skips).  The walk now runs `zap_over_floor` on EVERY
+   on-map square and APPLIES the rangemod (the §6 trap: `-1000` is
+   how a door stops a beam).
+2. **`core/types.py`**: `LevelFlags.in_mines` (C
+   `sv.level.flags.invald`; no generator sets it yet -- PLAN-SPLEV's
+   mines filler will).  **`core/doors.py`**: `destroy_door`'s
+   `damgtype` annotation corrected `int` -> `DamageType` (its
+   docstring and every call site already passed DamageType; mypy
+   caught it).
+3. **Tests**: 13 new in `tests/test_breathd.py` (the draw-free
+   straight reversal, the diagonal back-roll, the two probe shapes
+   with and without the tie-break draw, the web burn, the secret-door
+   reveal + the breath destroying the fresh door, the
+   death-ray-absorbs-vs-breath-destroys pair, the lightning
+   splinter, the bounce-back hitting the CASTER, the closed door
+   stopping + destroying, the walk's web burn, the range-spent
+   bounce, the mines 1/20 diagonal with its 16-draw budget pinned).
+   `test_spells.py::test_port_beam_stops_at_stone` RE-GROUNDED as
+   C's shape (the pin's own docstring already described C's
+   bounce-back; the goblin behind the wall survives, the reversed
+   beam reaches the hero -- and the observed shape is TWO hero hits:
+   C's `u_at && range >= 0` (4971) is a PER-SQUARE test, the
+   carry-through re-steps the square).  Suite 1936 -> **1949 green**,
+   mypy clean over **138 files**, flake8 / black clean; the `-1000`
+   door stop mutation-checked (neutering it turned EXACTLY the four
+   door tests red, restored, re-verified green).
+
+**The next writable act is PLAN-BREATH phase E** (the breath itself:
+`mattacku`'s `AT_BREA` case behind `range2`, `mthrowu.breamm` /
+`breamu`, the `step._monster_turn` ranged-attack arm gated on
+`ranged_attk`) **or PLAN-PICKUP**.
+
+**Previous round (the phase-C breath round):
 Wave 31 / PLAN-BREATH phase C (`dobuzz` part 2: the hero victim) landed.**
-The round started from a clean tree (only the five known `.bak` strays
+That round started from a clean tree (only the five known `.bak` strays
 untracked).  What landed:
 
 1. **`core/zap.py`**: `zhitu` (C zap.c 4414-4605 -- the eleven-case
@@ -66,11 +123,9 @@ untracked).  What landed:
    suit test's fixture raises the body ac to keep uac positive (the
    §6 trap, live).
 
-**The next writable act is PLAN-BREATH phase D** (`zap_over_floor` /
-`bounce_dir` -- the terrain and the bounce; the walk's STONE / off-map
-stop becomes `make_bounce`, `zap_over_floor` becomes the
-`TERRAIN_ZAPS` table -- doors / secret doors / burning webs are the
-implemented rows, the rest named with their C span), **or PLAN-PICKUP**.
+~~**The next writable act was PLAN-BREATH phase D** (`zap_over_floor` /
+`bounce_dir` -- the terrain and the bounce)~~ — **DONE (Wave 32,
+above)**.
 
 **Previous round (the phase-B breath round):
 Wave 30 / PLAN-BREATH phase B (`dobuzz` part 1: the walk and the
@@ -587,7 +642,17 @@ and two F841s.  The 8 phase F tests, the re-grounded E/F tripwire
 before committing: pytest **1818 passed / 0 failures**, mypy clean
 over **128 files**, black / flake8 clean on every touched file.
 
-**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 31 /
+**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 32 /
+PLAN-BREATH phase D (`dobuzz` part 3: `bounce_dir` 4677-4715 with the
+draw-free straight reversal, the `make_bounce` block 5012-5037 with the
+10/20/75 chances and the `--range` spent even when the line is
+suppressed, `zap_over_floor` 5154-5511 as the `TERRAIN_ZAPS` table --
+the web / the secret-door reveal / the door destruction table, the
+rangemod the walk applies (`-1000` = stop), `LevelFlags.in_mines`,
+`destroy_door`'s DamageType annotation; 13 new tests in
+`test_breathd.py`, one mutation check, the stone pin re-grounded as
+C's bounce-back, 1949 green);
+Wave 31 /
 PLAN-BREATH phase C (`dobuzz` part 2: `zhitu` 4414-4605 with the
 disintegration order shield→suit(+cloak)→death NOT the scroll's order,
 the `Half_spell_damage` wand/spell-only halving and the killer-text
@@ -670,9 +735,11 @@ dungeon); Wave 11 (`ui/prompts.py`, the shared question ladder); waves
 incl. `W_QUIVER`/`doquiver_core`, the round-3/4 review fixes, the
 test-fixing session, the test verification round 564d1ad / fafe462).
 
-**Not done:** PLAN-BREATH phases D–E (**the next writable act is
-phase D**, `zap_over_floor` / `bounce_dir`; `dobuzz` parts 1 and 2
-landed with phases B and C),
+**Not done:** PLAN-BREATH phases E–F (**the next writable act is
+phase E**, the breath itself: `mattacku`'s `AT_BREA` case behind
+`range2`, `mthrowu.breamm` / `breamu`, the `step._monster_turn`
+ranged-attack arm; `dobuzz` is now COMPLETE -- parts 1, 2 and 3
+landed with waves 30-32),
 PLAN-PICKUP (unblocked by phase E; `carry_count` reads
 `invent.gold_wt`, `encumber_msg` reads `invent.near_capacity`; its
 containers need the `cknown` writers), PLAN-INVENT phase E's named
@@ -689,25 +756,24 @@ phase G, phase H tether, phase H slip and phase D rounds' debug
 scripts, renamed out of pytest discovery) sit untracked; they are
 safe to delete, but the tooling here has no delete.
 
-## 3. Files to read first (for the next wave: PLAN-BREATH phase D or PLAN-PICKUP)
+## 3. Files to read first (for the next wave: PLAN-BREATH phase E or PLAN-PICKUP)
 1. `PLAN-BREATH.md` / `PLAN-PICKUP.md` — the two candidates.
-   **PLAN-BREATH phases 0, A, B and C are DONE (Waves 28-31)** — the
-   substrate, the encoding + the three name tables, `dobuzz` part 1
-   (`zap_hit`, the real walk with the carry-through, the `oc_dir`
-   split, the producer registry + `process_events`) AND `dobuzz`
-   part 2 (`zhitu` + the complete `_buzz_hero` hero square with the
-   `Prop.REFLECTING` reversal).  **Phase D is the terrain and the
-   bounce**: `bounce_dir` (zap.c 4677-4715) + `zap_pos` + the
-   `make_bounce` block (5016-5036, the 10/20/75 chances — the walk's
-   STONE / off-map stop and the wall line come back); `zap_over_floor`
-   (5154-5511) as the `TERRAIN_ZAPS` table (the plan §4 phase-D item 2:
-   the implemented rows are the secret-door reveal 5412-5423, the
-   closed-door destruction table 5426-5501 via `doors.destroy_door`,
-   the burning web 5177-5186 via `traps.delfloortrap`; the return value
-   is C's `rangemod` and the walk MUST apply it — `-1000` is how a
-   door stops a beam).  Phase D's exit test list is the plan's §4
-   phase-D item 3 (the bounce-back hit, the door destruction, the web
-   burn, the range-1 bounce).  PLAN-PICKUP's pieces are unblocked:
+   **PLAN-BREATH phases 0, A, B, C and D are DONE (Waves 28-32)** —
+   the substrate, the encoding + the three name tables, `dobuzz`
+   parts 1-3 (the walk with the carry-through, `zhitu` + the
+   complete hero square, and the terrain + the bounce: `bounce_dir`,
+   the `make_bounce` block, `zap_over_floor`'s `TERRAIN_ZAPS` table
+   with the rangemod the walk applies).  **`dobuzz` is COMPLETE.**
+   **Phase E is the breath itself**: `mattacku`'s `AT_BREA` case
+   behind `range2` (the skip at `mhitu.py`'s `distance_atk_type`
+   filter fires BEFORE the dispatch switch — §6's trap),
+   `mthrowu.breamm` / `breamu` (C's order: `m_lined_up` → `mcan`
+   coughs → the seen-resistance short-circuit (returns `M_ATTK_HIT`!
+   — §6's trap) → `!mspec_used and rn2(3)` → `dobuzz(BZ_M_BREATH(...)`
+   → `mspec_used = 8 + rn2(18)`, `+rnd(20)` for sleep), and
+   `step._monster_turn`'s ranged-attack arm gated on
+   `ranged_attk(mdata)`.  Phase E's exit-test list is the plan's §4
+   phase-E item 5.  PLAN-PICKUP's pieces are unblocked:
    `pickup(ONE|ALL)` + `g`/`,`, `lift_object` / `carry_count` (reads
    `invent.gold_wt`, Wave 27) / `encumber_msg` (reads
    `invent.near_capacity`), the containers (they also need the
@@ -1000,6 +1066,24 @@ safe to delete, but the tooling here has no delete.
    `monster_at` scans the actor map INCLUDING the hero, so `dobuzz`
    now skips the hero's id explicitly on the monster branch (C's
    `m_at` never returns the hero).
+- **Tooling notes (Dec 11, the phase-D breath round):** (1) **The
+   range accounting of a bouncing walk must be derived from the walk,
+   not guessed** — this round's first three test drafts miscounted the
+   `--range` positions (the port decrements at the TOP of the loop,
+   C's `while (range-- > 0)`; the bounce spends one MORE at 5020 even
+   when the line is suppressed; a hit costs 2).  When the walk shape
+   is in dispute, write the generous budget, let it pass, then tighten
+   it to the exact draw count (the IndexError tripwire confirms the
+   budget).  (2) **A re-grounded pin's docstring may already describe
+   C's behaviour the port didn't implement** (`test_spells.py`'s stone
+   pin: its docstring spelled out C's bounce-back for two rounds while
+   the test pinned the port's stop) — re-read a stale pin's docstring
+   against the code before re-grounding; the C facts may already be
+   recorded.  (3) The observed double-hero-hit in the re-grounded
+   stone pin is C's `u_at && range >= 0` (4971) PER-SQUARE test
+   (the carry-through re-steps the hero's square) — pin the OBSERVED
+   shape with a comment, don't "fix" the walk to a guessed shape;
+   the `>= 0` guard is load-bearing.
 - **Tooling notes (Dec 10, the phase-0 breath round):** (1) The
    prepared handoff's audit was almost entirely correct, but one
    anchor it implied did not exist: **`PM_BABY_GRAY_DRAGON` was not
@@ -1044,11 +1128,13 @@ safe to delete, but the tooling here has no delete.
    mutation-checked).  Phase H's only remainder is **gold** (item 2 —
    unblocked since Wave 27; `throw_gold` reads `mkobj.mkgold` /
    `invent.money_cnt` / `gold_wt`).
-3. **Next: PLAN-BREATH phase D or PLAN-PICKUP** (both unblocked;
-   see §3).  ~~PLAN-BREATH phase C (dobuzz part 2)~~ — **DONE** (this
-   round, Wave 31: `zhitu`, the complete hero square with the
-   `Prop.REFLECTING` reversal, 17 new tests in `test_breathc.py`, one
-   mutation check, 1936 green).
+3. **Next: PLAN-BREATH phase E or PLAN-PICKUP** (both unblocked;
+   see §3).  ~~PLAN-BREATH phase D (dobuzz part 3: terrain and the
+   bounce)~~ — **DONE** (this round, Wave 32: `bounce_dir`,
+   `zap_over_floor`'s `TERRAIN_ZAPS` table with the rangemod the walk
+   applies, `LevelFlags.in_mines`, 13 new tests in
+   `test_breathd.py`, one mutation check, the stone pin re-grounded,
+   1949 green).
    ~~PLAN-BREATH phase B (dobuzz part 1)~~ — **DONE** (Wave 30: `zap_hit`, the real walk with the `range -= 2`
    carry-through, `zap()` as the wrapper, the `oc_dir` split, the
    producer registry + `process_events`, ten pinned sequences
