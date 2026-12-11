@@ -531,8 +531,12 @@ def test_zap_kill_by_the_hero_grants_xp():
     )
     w.items["wand_0"] = wand
     w.hero.inventory.append(wand)
-    # the range roll (7 + 1), then the six d6 (all ones: 6 >= 3 hp)
-    ev = use_wand(w, "player", WandType.DEATH, Direction.E, SeqRng(1, 1, 1, 1, 1, 1, 1))
+    # phase B's draw order: the range roll (rn1(7,7) -> 7 + 1), the
+    # zap_hit rn2(20) (chance 1, a hit against find_mac 7), then the
+    # six d6 (all ones: 6 >= 3 hp)
+    ev = use_wand(
+        w, "player", WandType.DEATH, Direction.E, SeqRng(1, 1, 1, 1, 1, 1, 1, 1)
+    )
     assert not mon.alive
     assert w.hero.uexp == 6
     assert any(isinstance(e, DeathEvent) and e.by == "player" for e in ev)

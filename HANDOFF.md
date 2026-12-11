@@ -13,7 +13,69 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Dec 10, the phase-A breath round):
+**Current tree state (Dec 11, the phase-B breath round):
+Wave 30 / PLAN-BREATH phase B (`dobuzz` part 1: the walk and the
+monster victim) landed.**  The round started from a clean tree (only
+the five known `.bak` strays untracked).  What landed:
+
+1. **`core/zap.py`**: `zap_hit` (C: zap.c 4718-4734 — the `rn2(20)`,
+   the 1-in-20 duck arm's `rnd(10) < ac`, `ac_value`'s draw ONLY when
+   ac < 0, the `spell_bonus` parameter as the future hook —
+   `spell_hit_bonus` 3523-3558 needs spell skill the port has no).
+   The real **`dobuzz`** walk (the `rn1(7,7)` range — one draw;
+   `direction=None` is C's dx==dy==0 vertical bolt at range 1; the
+   off-map / `is_stwall` stop WITHOUT the bounce — phase D; the
+   per-monster-square `zap_hit(find_mac(world, mon), spell_type)`;
+   the registry dispatch; **`range -= 2` and the walk CONTINUING
+   THROUGH the monster** (C 4965); the hit / miss lines through
+   `flash_str`; the hero square's `_buzz_hero_stub` —
+   `stop_occupation` (C 5004) + the lightning `flashburn` d(nd,50)
+   draw (C 5002-5003, taken EVEN ON A MISS); the hit/miss roll and
+   `zhitu` are phase C's).  `zap()` is the thin wrapper (decision 1).
+   **`use_wand` splits on the objects table's own `oc_dir`**
+   (`RAY_WANDS` — the five RAY wands run on `dobuzz`, the five
+   IMMEDIATE on `_zap_immediate`, the old walk byte-identical —
+   decision 7).  **`ZAP_EFFECTS` became producers** (decision 5):
+   `_emit_damage` emits `DamageEvent` intents, sleep emits a
+   `StatusEvent` (sleep OR damage, never both — C's `sleep_monst`
+   takes no damage); `use_wand` ends with `process_events`.
+2. **`core/spells.py`**: `cast_spell` ends with `process_events` (the
+   second hero-side entry point, decision 5 — the double-apply trap
+   of §6 closed by construction).
+3. **Tests**: the five `test_zap.py` sequences migrated with a comment
+   per draw position (the death / sleep / demon-resist tests gained
+   the to-hit preset — C rolls the to-hit BEFORE the resistance
+   check, 4886); the four `test_spells.py` sequences + the
+   `test_experience.py` zap-kill sequence migrated the same way;
+   `test_port_beam_stops_at_the_first_monster` RE-GROUNDED as
+   `test_port_beam_continues_through_the_first_monster` (C wins: the
+   carry-through hits a whole corridor).  8 new in
+   `tests/test_breathb.py` (the `zap_hit` die boundaries both AC
+   sides + the duck arm + the negative-AC second draw, the miss line,
+   the second-monster carry-through, the range running out in empty
+   space, the IMMEDIATE-wand exit test, process-once, the
+   direct-`dobuzz`-any-flavour wiring).  Suite 1909 → **1919 green**,
+   mypy clean over **136 files**, flake8 / black clean; the
+   `range -= 2` carry-through mutation-checked (replaced with
+   `range_ = 0` → exactly the two carry-through tests red, restored,
+   re-verified green).
+4. **Docstring deltas recorded**: the "no AC-based `zap_hit`"
+   simplification DELETED (decision 8); the wall line is gone (the
+   beam stops at a wall / the edge — the bounce is phase D's
+   `make_bounce`); the per-line `flash_str` rolls the hallucination
+   draw per line instead of C's once-per-beam `hdmgtype` (4811) — a
+   named draw-pattern divergence, harmless while the demo never
+   hallucinates a beam.
+
+**The next writable act is PLAN-BREATH phase C** (`zhitu`, the hero
+victim — 4414-4605, the eleven cases, the disintegration order is
+shield→suit→death NOT the scroll's order, `Prop.REFLECTING` →
+"But the blast of fire reflects from your shield!" + the direction
+reversal + `monstseesu(M_SEEN_REFL)`, the `Half_spell_damage`
+`abstyp < 20` arm, the `is_hero_spell` gate `dobuzz` already
+computes), **or PLAN-PICKUP**.
+
+**Previous round (the phase-A breath round):
 Wave 29 / PLAN-BREATH phase A (the encoding and the names) landed.**
 The round started from a clean tree with HANDOFF already updated —
 the previous round (phase 0) had committed everything as `69c70b2`;
@@ -65,15 +127,6 @@ nothing to recover.  What landed:
    known noise class, noted in the file); the `zaptype` wand shift
    mutation-checked (neutering it turned exactly its two tests red,
    restored, re-verified green).
-
-**The next writable act is PLAN-BREATH phase B** (`dobuzz` part 1: the
-walk and the monster victim — `zap_hit` (4718-4734), the `rn1(7,7)`
-range, the first-monster `zap_hit` with `range -= 2` carry-through,
-`zap()` becomes the wrapper, `use_wand` splits on `oc_dir`,
-`ZAP_EFFECTS` becomes a producer + `process_events`, and the five
-`test_zap.py` sequences migrate with a comment per draw position —
-~1.5 sessions, the named cost is those five sequences), **or
-PLAN-PICKUP**.
 
 **Previous round (the phase-0 breath round):
 Wave 28 / PLAN-BREATH phase 0 (the substrate) landed.**
@@ -480,7 +533,18 @@ and two F841s.  The 8 phase F tests, the re-grounded E/F tripwire
 before committing: pytest **1818 passed / 0 failures**, mypy clean
 over **128 files**, black / flake8 clean on every touched file.
 
-**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 28 /
+**Landed waves (detail in CHANGES.md and each PLAN file):** Wave 30 /
+PLAN-BREATH phase B (`dobuzz` part 1: `zap_hit` 4718-4734 with
+`ac_value` / `find_mac`, the real per-square walk with the `rn1(7,7)`
+range and the `range -= 2` carry-through, `zap()` as the wrapper, the
+`oc_dir` split in `use_wand` (five RAY wands on `dobuzz`, five
+IMMEDIATE on the reduced walk), `ZAP_EFFECTS` as producers with
+`process_events` at `use_wand` / `cast_spell`, the hero square's
+phase-C stub with its `stop_occupation` + the lightning `flashburn`
+draw, the ten pinned sequences migrated per draw position + one pin
+re-grounded as C's carry-through, 8 new tests in `test_breathb.py`,
+one mutation check, 1919 green);
+Wave 28 /
 PLAN-BREATH phase 0 (the substrate: `Monster.mspec_used` /
 `seen_resistance` + the step decrement, the eight `mondata.resists_*`
 queries + the seen-resistance writers, `rules.resists` reading
@@ -544,8 +608,9 @@ dungeon); Wave 11 (`ui/prompts.py`, the shared question ladder); waves
 incl. `W_QUIVER`/`doquiver_core`, the round-3/4 review fixes, the
 test-fixing session, the test verification round 564d1ad / fafe462).
 
-**Not done:** PLAN-BREATH phases A–F (**the next writable act is
-phase A**, the encoding and the names; `dobuzz` is phase B),
+**Not done:** PLAN-BREATH phases C–F (**the next writable act is
+phase C**, `zhitu` the hero victim; `dobuzz` part 1 landed with
+phase B),
 PLAN-PICKUP (unblocked by phase E; `carry_count` reads
 `invent.gold_wt`, `encumber_msg` reads `invent.near_capacity`; its
 containers need the `cknown` writers), PLAN-INVENT phase E's named
@@ -562,21 +627,20 @@ phase G, phase H tether, phase H slip and phase D rounds' debug
 scripts, renamed out of pytest discovery) sit untracked; they are
 safe to delete, but the tooling here has no delete.
 
-## 3. Files to read first (for the next wave: PLAN-BREATH phase B or PLAN-PICKUP)
+## 3. Files to read first (for the next wave: PLAN-BREATH phase C or PLAN-PICKUP)
 1. `PLAN-BREATH.md` / `PLAN-PICKUP.md` — the two candidates.
-   **PLAN-BREATH phases 0 and A are DONE (Waves 28, 29)** — the
-   substrate's "needs" list is audited into `core/zap.py`'s docstring
-   (verified, do-not-redo) and the encoding + the three name tables
-   (`ZT_*` / `BZ_*` / `zaptype` / `FLASH_TYPES` / `HALLU_BLASTS` /
-   `BREATH_NAMES` / `rnd_hallublast` / `flash_str` / `breath_name`,
-   plus `ZapEffect.ACID` / `POISON_GAS` / `DISINTEGRATE`) are in and
-   tested.  **Phase B is `dobuzz` part 1** (the walk + the monster
-   victim: `zap_hit` 4718-4734, the `rn1(7,7)` range, the
-   first-monster `zap_hit` + `range -= 2` carry-through, `zap()`
-   becomes the wrapper, `use_wand` splits on `oc_dir`, `ZAP_EFFECTS`
-   becomes a producer + `process_events`, the five `test_zap.py`
-   sequences migrate with a comment per draw position — the spans are
-   in the plan §1.2 / §4).  PLAN-PICKUP's pieces are unblocked:
+   **PLAN-BREATH phases 0, A and B are DONE (Waves 28-30)** — the
+   substrate, the encoding + the three name tables, AND `dobuzz` part
+   1 (`zap_hit`, the real walk with the carry-through, the `oc_dir`
+   split, the producer registry + `process_events`).  **Phase C is
+   `zhitu`** (the hero victim, zap.c 4414-4605: the eleven cases via
+   `props.has_property`, the disintegration order shield→suit→death —
+   NOT the scroll's order, `Prop.REFLECTING` + the direction reversal +
+   `monstseesu(M_SEEN_REFL)`, the `Half_spell_damage` `abstyp < 20`
+   arm; the hero square's stub `_buzz_hero_stub` in `dobuzz` is where
+   it plugs in — the `stop_occupation` + `flashburn` draw already
+   happen there; the plan's §4 phase-C test list names the five pins).
+   PLAN-PICKUP's pieces are unblocked:
    `pickup(ONE|ALL)` + `g`/`,`, `lift_object` / `carry_count` (reads
    `invent.gold_wt`, Wave 27) / `encumber_msg` (reads
    `invent.near_capacity`), the containers (they also need the
@@ -884,9 +948,15 @@ safe to delete, but the tooling here has no delete.
    mutation-checked).  Phase H's only remainder is **gold** (item 2 —
    unblocked since Wave 27; `throw_gold` reads `mkobj.mkgold` /
    `invent.money_cnt` / `gold_wt`).
-3. **Next: PLAN-BREATH phase B or PLAN-PICKUP** (both unblocked;
-   see §3).  ~~PLAN-BREATH phase A (the encoding and the names)~~ —
-   **DONE** (this round, Wave 29: the `ZT_*` / `BZ_*` / `bz_ofs_ad` /
+3. **Next: PLAN-BREATH phase C or PLAN-PICKUP** (both unblocked;
+   see §3).  ~~PLAN-BREATH phase B (dobuzz part 1)~~ — **DONE** (this
+   round, Wave 30: `zap_hit`, the real walk with the `range -= 2`
+   carry-through, `zap()` as the wrapper, the `oc_dir` split, the
+   producer registry + `process_events`, ten pinned sequences
+   migrated + one re-grounded, 8 new tests in `test_breathb.py`, one
+   mutation check, 1919 green).
+   ~~PLAN-BREATH phase A (the encoding and the names)~~ —
+   **DONE** (Wave 29: the `ZT_*` / `BZ_*` / `bz_ofs_ad` /
    `zaptype` encoding, the three tables `FLASH_TYPES` /
    `HALLU_BLASTS` / `BREATH_NAMES`, `rnd_hallublast` / `flash_str` /
    `breath_name`, `ZapEffect` += ACID / POISON_GAS / DISINTEGRATE with

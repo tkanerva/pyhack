@@ -51,7 +51,7 @@ from typing import Dict, List, Optional
 from .energy import drain_energy, spell_lev_pw
 from .events import Event, MessageEvent
 from .invent import consume_obj_charge, useup
-from .rules import apply_damage, heal, roll
+from .rules import apply_damage, heal, process_events, roll
 from .types import (
     DamageType,
     Direction,
@@ -288,4 +288,7 @@ def cast_spell(
     consume_obj_charge(world, caster_id, book)
     if book.spe <= 0:
         useup(world, caster_id, book)
-    return events
+    # PLAN-BREATH decision 5: the registry entries are PRODUCERS
+    # (DamageEvent / StatusEvent intents); cast_spell is one of the two
+    # hero-side entry points that process them -- exactly once.
+    return process_events(world, events, rng)

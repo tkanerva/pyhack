@@ -5,6 +5,73 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 30: the beam walk -- PLAN-BREATH.md phase B (dobuzz part 1)
+
+**Why:** the beam engine was a reduced straight line (first monster,
+no to-hit, no carry-through), which is exactly why breath could not be
+written on top of it.  Phase B lands C's `dobuzz` (zap.c 4793-5051)
+part 1 -- the walk and the monster victim -- so the five ray wands and
+the ray spells run on the real beam and phase E's `breamm` has its
+engine.  The five decisions that matter: one engine (`dobuzz`, not a
+second walker -- C's nine call sites are the proof); the effects are
+PRODUCERS (`DamageEvent` / `StatusEvent` intents; `use_wand` and
+`cast_spell` end with `process_events` -- the double-apply trap of §6
+closed by construction); the caller split is the objects table's own
+`oc_dir` (decision 7 -- `RAY_WANDS` is C's weffects switch, and the
+five IMMEDIATE wands stay on the reduced walk byte-identically);
+`zap_hit` is ported for EVERYONE (decision 8 -- one beam that always
+hits and one that rolls would be two behaviours behind one name); and
+the type encoding stays ints (decision 2, phase A's rule).
+
+1. **`core/zap.py`**: `zap_hit` (C 4718-4734 -- the `rn2(20)`, the
+   1-in-20 duck arm's `rnd(10) < ac`, `ac_value`'s draw ONLY when
+   ac < 0; the `spell_bonus` parameter is the future's hook --
+   `spell_hit_bonus` needs spell skill the port has no).  `dobuzz`
+   (the walk: the `rn1(7,7)` range -- one draw, `direction=None` is
+   C's dx==dy==0 vertical bolt at range 1; the per-square step; the
+   off-map / `is_stwall` stop WITHOUT the bounce (phase D);
+   `zap_hit(find_mac(world, mon), spell_type)` per monster square;
+   the registry dispatch; `range -= 2` and the walk CONTINUING
+   THROUGH the monster (C 4965); the hit / miss lines through
+   `flash_str`; the hero square's `_buzz_hero_stub` --
+   `stop_occupation` (C 5004) and the lightning `flashburn` d(nd,50)
+   draw (C 5002-5003, taken EVEN ON A MISS) with the hit/miss roll
+   and `zhitu` named as phase C).  `zap()` is the thin wrapper
+   (decision 1).  `use_wand` splits on `RAY_WANDS` (the table's own
+   `oc_dir` rows) and processes the producer events; the IMMEDIATE
+   half moved to `_zap_immediate` (the old walk, byte-identical).
+   `ZAP_EFFECTS` entries became producers (`_emit_damage` emits a
+   `DamageEvent`; sleep emits a `StatusEvent` -- sleep OR damage,
+   never both, C's `sleep_monst` takes no damage).
+2. **`core/spells.py`**: `cast_spell` ends with `process_events` (the
+   second hero-side entry point, decision 5); the module docstring's
+   "every spell gets the bhit shape" paragraph corrected.
+3. **Tests**: the five `test_zap.py` sequences migrated with a comment
+   per draw position (range, `zap_hit`, dice -- and the death / sleep /
+   demon-resist tests gained the to-hit preset: C rolls the to-hit
+   BEFORE the resistance check, 4886); the four `test_spells.py`
+   sequences + the `test_experience.py` zap-kill sequence migrated the
+   same way; `test_port_beam_stops_at_the_first_monster` was
+   RE-GROUNDED as `test_port_beam_continues_through_the_first_monster`
+   (C wins: the carry-through hits a whole corridor -- the goblin AND
+   the orc).  8 new in `tests/test_breathb.py`: the `zap_hit` die
+   boundaries (both AC sides, the duck arm, the negative-AC second
+   draw, the goblin-cannot-be-missed arithmetic), the miss line, the
+   second-monster carry-through, the range running out in empty space,
+   the duck arm on the walk, the IMMEDIATE-wand exit test, the
+   process-once test, and the direct-`dobuzz`-any-flavour wiring test.
+   Suite 1909 -> **1919 green**, mypy clean over **136 files**, flake8
+   / black clean; the `range -= 2` carry-through mutation-checked
+   (replacing it with `range_ = 0` turned EXACTLY the two
+   carry-through tests red, restored, re-verified green).
+4. **Docstring deltas recorded in `zap.py`**: the "no AC-based
+   `zap_hit`" simplification DELETED (decision 8); the wall line is
+   gone (the beam stops at a wall / the edge -- the bounce is phase
+   D's `make_bounce`); the per-line `flash_str` rolls the hallucination
+   draw per line instead of C's once-per-beam `hdmgtype` (4811) -- a
+   named draw-pattern divergence, harmless while the demo never
+   hallucinates a beam.
+
 ## Wave 29: the dobuzz encoding and the names -- PLAN-BREATH.md phase A
 
 **Why:** phase A of PLAN-BREATH is the no-engine-change slice the beam

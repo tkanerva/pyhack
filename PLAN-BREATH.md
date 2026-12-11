@@ -1,6 +1,6 @@
 # Plan: Wave 8 — breath weapons (`mthrowu.c` + the `zap.c` beam engine)
 
-**Status: phases 0 and A LANDED (Waves 28, 29).** The substrate is in:
+**Status: phases 0, A and B LANDED (Waves 28, 29, 30).** The substrate is in:
 `Monster.mspec_used` / `seen_resistance` + the `step` decrement, the eight
 `mondata.resists_*` queries and the seen-resistance writers, `rules.resists`
 reading `PerMonst.mresists` (the four booleans are the `mdata is None`
@@ -11,7 +11,20 @@ docstring.  Phase A adds the encoding and the names: `ZT_*` /
 `HALLU_BLASTS` / `BREATH_NAMES`, `rnd_hallublast` / `flash_str` /
 `breath_name`, `ZapEffect` += ACID / POISON_GAS / DISINTEGRATE with the
 first two in `ZAP_EFFECTS` (1909 green, mypy clean over 135 files).
-Phases B–F are still proposed, nothing implemented.  No monster can
+Phase B (dobuzz part 1) is in: `zap_hit` (4718-4734), the real `dobuzz`
+walk (the `rn1(7,7)` range, the per-square step, the STONE / off-map
+stop WITHOUT the bounce, the first-monster `zap_hit` + `range -= 2`
+carry-through, the miss line, the hero square's phase-C stub with its
+`stop_occupation` + the lightning `flashburn` draw), `zap()` is the
+wrapper, `use_wand` splits on the objects table's `oc_dir` (the five
+RAY wands on `dobuzz`, the five IMMEDIATE on the reduced walk),
+`ZAP_EFFECTS` became producers and `use_wand` / `cast_spell` end with
+`process_events`.  The five `test_zap.py` sequences and four
+`test_spells.py` sequences migrated with a comment per draw position;
+`test_port_beam_stops_at_the_first_monster` was RE-GROUNDED as
+`test_port_beam_continues_through_the_first_monster` (C wins: the walk
+continues through a hit).  1919 green, mypy clean over 136 files.
+Phases C–F are still proposed, nothing implemented.  No monster can
 breathe at the hero. `INDEX.md` rows: `src/mthrowu.c` 1,561 lines / 15k tokens / 28
 functions / pyhack state `none` (0%); `src/zap.c` 6,461 lines / 62.5k
 tokens / 85 functions / `partial-subset`, 20% by name / 1% exact.
@@ -523,7 +536,20 @@ not act, and an interrupted meal prints "You stop eating."
 **Exit:** the three tables and the arithmetic are in and tested, no
 engine change, suite green.
 
-### Phase B — `dobuzz` part 1: the walk and the monster victim (~1.5 sessions)
+### Phase B — `dobuzz` part 1: the walk and the monster victim (~1.5 sessions) — **DONE (Wave 30)**
+
+Landed as specced, with four documented deltas: (1) the hero square is
+a STUB (`_buzz_hero_stub`: `stop_occupation` + the lightning
+`flashburn` draw only — the hit/miss roll and `zhitu` are phase C's);
+(2) the `spell_hit_bonus` is 0 (no spell skill in the port — the
+parameter of `zap_hit` is the hook); (3) the wall line is gone — the
+beam simply stops at a wall / the edge (the bounce is phase D's
+`make_bounce`); (4) the per-line `flash_str` rolls the hallucination
+draw per line instead of C's once-per-beam `hdmgtype` (4811) — a named
+draw-pattern divergence.  The five IMMEDIATE wands stay on the reduced
+walk (`_zap_immediate`, byte-identical); the strike / cancel / teleport
+/ polymorph / undead-turning rows are untouched by the producer switch
+(their effects mutate directly, as before).
 
 1. `zap_hit(ac, spell_bonus, rng)` (4718-4734) with `worn.ac_value`.
 2. `dobuzz(world, btype, nd, start, (dx, dy), rng, caster_id,
@@ -833,10 +859,12 @@ dangerous thing in the dungeon.
 
 ## 8. Definition of done
 
-- [ ] `core/zap.py` carries `dobuzz`, `zap_hit`, `zhitm` (the registry),
+- [~] `core/zap.py` carries `dobuzz`, `zap_hit`, `zhitm` (the registry),
       `zhitu`, `zap_over_floor`, `bounce_dir`, `zaptype`, `flash_str`,
       `breath_name`, `rnd_hallublast`, each with its C span in the
-      docstring
+      docstring — **phase B landed `dobuzz` (part 1), `zap_hit`,
+      `zaptype`, `flash_str`, `breath_name`, `rnd_hallublast`; `zhitu`,
+      `zap_over_floor` and `bounce_dir` are phases C and D**
 - [ ] the beam type is C's integer encoding, and the three name tables
       are indexed by it; the hallucination path picks from all 96
 - [ ] a beam rolls `zap_hit`, carries through a hit with `range -= 2`,
@@ -846,11 +874,17 @@ dangerous thing in the dungeon.
 - [ ] `zhitu` resolves a hero hit through `has_property` resistance,
       `Prop.REFLECTING`, AC and `apply_*` statuses, and interrupts an
       occupation
-- [ ] `dobuzz` is a pure producer; `use_wand` and `cast_spell` process
-      their own events; no path applies damage twice
-- [ ] `use_wand` dispatches on `OBJECTS[].oc_dir`; the five `RAY` wands
+- [x] `dobuzz` is a pure producer; `use_wand` and `cast_spell` process
+      their own events; no path applies damage twice (phase B — the
+      registry emits `DamageEvent` / `StatusEvent` intents; the two
+      hero-side entry points end with `process_events`; the mutation
+      check proved the carry-through, and the double-apply trap is
+closed by construction)
+- [x] `use_wand` dispatches on `OBJECTS[].oc_dir`; the five `RAY` wands
       and the five ray spells run on `dobuzz`, and the five `IMMEDIATE`
-      wands are unchanged
+      wands are unchanged (phase B — `RAY_WANDS` is the table's own
+      split, and `test_immediate_wand_still_uses_the_reduced_walk`
+      pins the striking wand on the old walk)
 - [ ] `mattacku` has the `AT_BREA` case behind `range2`; `AT_MAGC` and
       `AT_GAZE` are still skipped and named
 - [ ] `mthrowu.breamm`/`breamu` port C's order: lined up → cancelled →
@@ -864,9 +898,12 @@ dangerous thing in the dungeon.
 - [ ] `zap_over_floor` is a `TERRAIN_ZAPS` table: doors, secret doors and
       burning webs implemented; ice/water/lava/trees/fountains/sinks/iron
       bars/unported walls named with their C span
-- [ ] the five `test_zap.py` sequences are migrated with a comment per
+- [x] the five `test_zap.py` sequences are migrated with a comment per
       draw position, and the "no `zap_hit`" simplification is deleted
-      from the docstring
+      from the docstring (phase B — plus the four `test_spells.py`
+      sequences and one `test_experience.py` sequence, and the
+      `test_port_beam_stops_at_the_first_monster` pin re-grounded as
+      `..._continues_through_the_first_monster`: C's carry-through wins)
 - [ ] `test_demo_full_game_is_deterministic` unchanged (the demo has no
       breather and no `RAY` wand in play)
 - [ ] `mypy` clean, `flake8` clean, the suite green

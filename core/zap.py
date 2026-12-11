@@ -58,13 +58,45 @@ verified, do not redo):
 - `get_atkdam_type` -- existed (mondata.py; the exact C function).
 - `vision.m_can_see_u` / `recalc_block_point` -- existed.
 
+The engine (PLAN-BREATH phase B, `dobuzz` part 1):
+
+- `dobuzz()` (C zap.c 4793-5051) is the REAL walk now: the `rn1(7,7)`
+  range, the per-square step, the off-map / STONE stop, the monster
+  victim through `zap_hit` (4718-4734) and `ZAP_EFFECTS`, `range -= 2`
+  on a hit with the walk CONTINUING THROUGH the monster (C 4965), and
+  the hero-victim square stubbed (C 4971-5006: `stop_occupation` and
+  the lightning `flashburn` draw already happen there; the hit/miss
+  roll and `zhitu` land with phase C).
+- `zap()` is the thin wrapper (decision 1): it folds the spec into C's
+  beam-type integer (the phase-A encoding) and calls `dobuzz`.
+- `ZAP_EFFECTS` entries are PRODUCERS (decision 5): damage goes out as
+  `DamageEvent` intents; the two hero-side entry points (`use_wand`,
+  `cast_spell`) end with `process_events`, and the monster side
+  (phase E's `mattacku` breath) already processes its own events.  No
+  path applies damage twice.
+- `use_wand` dispatches on `OBJECTS[otyp].dir` (decision 7, C's own
+  `weffects` split): the five RAY wands run on `dobuzz`, the five
+  IMMEDIATE wands stay on the old reduced walk (`_zap_immediate`,
+  byte-identical behaviour).
+
 Simplifications (documented, not bugs):
 
-- no AC-based zap_hit() miss (C 5.0's dobuzz hit roll): the beam
-  always reaches the first monster in the line, as in C 3.x's zap()
-  and the old pyhack beam -- resistance (rules.resists) is the defence
-- the beam range IS the C roll: `7 + rnd(7)` (C: rn1(7, 7) in dobuzz;
-  3.x: `7 + rnd(7)`) -- one randint per beam, auditable with SeqRng
+- the beam range IS the C roll: `7 + rnd(7)` (C: rn1(7, 7) in dobuzz,
+  4837) -- one randint per beam, auditable with SeqRng
+- no bounce: the beam STOPS at a wall / the map edge instead of C's
+  `make_bounce` (5016-5036) -- phase D (bounce_dir + zap_over_floor)
+- no `zhitu` yet: the hero square interrupts the occupation and burns
+  its lightning flashburn draw but takes no damage and prints no hit /
+  miss line -- phase C (zhitu, 4414-4605)
+- no `zap_over_floor`: the per-square terrain effects (doors, webs,
+  water) -- phase D (5154-5511); the walk does not consult terrain
+  between squares beyond the STONE stop
+- no monster reflection / `defended(mon, AD_x)`: nothing in the subset
+  wears anything (PLAN-BREATH §5.4); the hero's `Prop.REFLECTING`
+  lands with phase C
+- no `spell_hit_bonus` (C zap.c 3523-3558): the port's spell books
+  carry no skill state, so the beam's spell bonus is 0 (the
+  `spell_bonus` parameter of `zap_hit` is the future's hook)
 - the sleep ray sleeps for a flat 25 turns (C: d(nd, 25)) -- no draw,
   the demo's established value
 - the fire / cold extra damage vs the opposite resistance, the armor
@@ -75,7 +107,9 @@ Simplifications (documented, not bugs):
 - the death ray: C's nonliving / demon / magic-resist "unaffected" set
   maps onto rules.resists(DEATH) (undead / demon / golem); the old
   demo's "undead absorb the death ray" heal is dropped (C heals only
-  the Death monster itself, which the demo has no)
+  the Death monster itself, which the demo has no); the Rider /
+  PM_DEATH special cases (4901-4925) are named skips (no Riders in
+  the subset)
 """
 
 from __future__ import annotations
@@ -84,15 +118,15 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import hacklib
-from .events import Event, MessageEvent, ZapEvent
+from .events import DamageEvent, Event, MessageEvent, StatusEvent, ZapEvent
 from .monst_defs import AD_MAGM, AD_SPC2
 from .invent import consume_obj_charge, useup
 from .items import cancel_items
+from .occupation import stop_occupation
 from .rules import (
-    apply_damage,
     can_polymorph,
     find_target_in_line,
-    put_to_sleep,
+    process_events,
     resists,
     roll,
     teleport_to_floor,
@@ -106,7 +140,9 @@ from .types import (
     WandType,
     ZapEffect,
     World,
+    is_stwall,
 )
+from .worn import ac_value, find_mac
 
 # C: dobuzz's `range = rn1(7, 7)` (3.x: `7 + rnd(7)`) -- 8..14
 BEAM_RANGE_BASE = 7
@@ -419,7 +455,14 @@ class ZapSpec:
     d(2,12)); SLEEP and the non-damage effects ignore them too.
     `source` is the power source (C: the otmp -- the wand, or the book
     for a spell) carried for provenance; the effect code never reads
-    it (the caster-side differences stay in the caster).
+    it (the caster-side differences stay in the caster).  The beam
+    flavour (C's `type` integer, the phase-A encoding) is dobuzz's
+    PARAMETER, not the spec's: `zap()` derives it from `effect`, and a
+    direct caller (phase E's breath) passes bz_m_breath(...) itself.
+    The `flash_str` name is rolled in the walk per line (C rolls its
+    hallucination `hdmgtype` draw ONCE at 4811 -- a named draw-pattern
+    divergence, harmless while the demo never hallucinates a beam;
+    phase E's breamm may pin it).
     """
 
     effect: ZapEffect
@@ -437,30 +480,49 @@ EffectFn = Callable[[World, Monster, Monster, ZapSpec, Any], List[Event]]
 # ------------------------------------------------------------
 # The effect functions (C: the bhitm() otyp cases + the zhitm()
 # damage cases -- one function per ZapEffect, wands and spells both
-# dispatch here)
+# dispatch here).  All of them are PRODUCERS (PLAN-BREATH decision 5):
+# damage leaves as DamageEvent intents, never through rules.
+# apply_damage -- the two hero-side entry points (use_wand,
+# cast_spell) end with process_events, and the monster side (phase E's
+# mattacku breath) already processes its own events.
 # ------------------------------------------------------------
 
 
-def _zap_damage(
-    world: World, target: Monster, spec: ZapSpec, rng, dmg_type: DamageType, source: str
+def _emit_damage(
+    world: World,
+    target: Monster,
+    spec: ZapSpec,
+    rng,
+    dmg_type: DamageType,
+    source: str,
+    sleep_duration: int = 0,
 ) -> List[Event]:
-    """C: the zhitm() damage cases (d(nd, 6) + the spell bonus).  The
-    resists() pre-check comes BEFORE the roll, as in C (resistance is
-    tested before d(nd,6) is drawn) -- a resisted zap draws no dice."""
+    """C: the zhitm() damage cases (d(nd, 6) + the spell bonus), as
+    intents.  The resists() pre-check comes BEFORE the roll, as in C
+    (resistance is tested before d(nd,6) is drawn) -- a resisted zap
+    draws no dice.  `sleep_duration` > 0 turns the intent into a sleep
+    StatusEvent instead of a DamageEvent (C: zhitm ZT_SLEEP ->
+    sleep_monst, which takes NO damage -- the port keeps that shape:
+    sleep OR damage, never both).  The sleep draw (d(nd, 25) in C) is
+    NOT taken -- the demo's flat duration (see the Simplifications)."""
     if resists(target, dmg_type, world):
         return [MessageEvent(f"{target.name} is unaffected.")]
+    if sleep_duration > 0:
+        return [StatusEvent(target.id, "sleep", sleep_duration)]
     dmg = roll(rng, 6, spec.power) + spec.damage_bonus
     # source = the caster id (PLAN-EXPERIENCE.md decision 4): a zap kill
     # flows through the same XP gate as a melee kill (C: every hero-caused
     # kill grants XP); the rng is threaded for the level-up draw
-    return apply_damage(world, target.id, dmg, dmg_type, source, rng=rng)
+    return [
+        DamageEvent(target=target.id, amount=dmg, damage_type=dmg_type, source=source)
+    ]
 
 
 def _zap_fire(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
 ) -> List[Event]:
     """C: zhitm ZT_FIRE (WAN_FIRE)."""
-    return _zap_damage(
+    return _emit_damage(
         world, target, spec, rng, DamageType.FIRE, caster.id
     )  # the caster id (decision 4)
 
@@ -470,7 +532,7 @@ def _zap_cold(
 ) -> List[Event]:
     """C: zhitm ZT_COLD (WAN_COLD + SPE_CONE_OF_COLD -- one effect,
     C 3.x's "a cold stream")."""
-    return _zap_damage(
+    return _emit_damage(
         world, target, spec, rng, DamageType.COLD, caster.id
     )  # the caster id (decision 4)
 
@@ -479,7 +541,7 @@ def _zap_lightning(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
 ) -> List[Event]:
     """C: zhitm ZT_LIGHTNING (WAN_LIGHTNING + the lightning spell)."""
-    return _zap_damage(
+    return _emit_damage(
         world, target, spec, rng, DamageType.LIGHTNING, caster.id
     )  # the caster id (decision 4)
 
@@ -491,7 +553,7 @@ def _zap_poison_gas(
     wand or spell): resists_poison / defended break BEFORE d(nd,6),
     then plain d(nd, 6) damage.  C's 1x1 gas cloud (dobuzz's
     deferred gas arm) is a named divergence -- PLAN-BREATH.md §5.5."""
-    return _zap_damage(
+    return _emit_damage(
         world, target, spec, rng, DamageType.POISON, caster.id
     )  # the caster id (decision 4)
 
@@ -505,7 +567,7 @@ def _zap_acid(
     keeps the dice but NOT the two corrosion rolls: they need a
     monster's worn gear, which no subset monster carries (the same
     deferral as the existing zap effects -- §5.4)."""
-    return _zap_damage(
+    return _emit_damage(
         world, target, spec, rng, DamageType.ACID, caster.id
     )  # the caster id (decision 4)
 
@@ -516,7 +578,7 @@ def _zap_magic(
     """C: zhitm ZT_MAGIC_MISSILE (SPE_MAGIC_MISSILE + WAN_MAGIC_MISSILE;
     the demo's undead-resist table stands in for C's magic
     resistance)."""
-    return _zap_damage(
+    return _emit_damage(
         world, target, spec, rng, DamageType.MAGIC_MISSILE, caster.id
     )  # the caster id (decision 4)
 
@@ -531,9 +593,14 @@ def _zap_striking(
     if resists(target, DamageType.MAGIC_MISSILE, world):
         return [MessageEvent(f"{target.name} is unaffected.")]
     dmg = roll(rng, 12, 2) + spec.damage_bonus
-    return apply_damage(
-        world, target.id, dmg, DamageType.MAGIC_MISSILE, caster.id, rng=rng
-    )  # the caster id (decision 4)
+    return [
+        DamageEvent(
+            target=target.id,
+            amount=dmg,
+            damage_type=DamageType.MAGIC_MISSILE,
+            source=caster.id,
+        )
+    ]  # the caster id (decision 4)
 
 
 def _zap_sleep(
@@ -543,7 +610,7 @@ def _zap_sleep(
     demo's flat 25-turn sleep (C: d(nd, 25)) is kept."""
     if resists(target, DamageType.SLEEP, world):
         return [MessageEvent(f"{target.name} resists sleep!")]
-    return put_to_sleep(world, target.id, 25)
+    return [StatusEvent(target.id, "sleep", 25)]
 
 
 def _zap_death(
@@ -552,7 +619,7 @@ def _zap_death(
     """C: zhitm ZT_DEATH (WAN_DEATH + SPE_FINGER_OF_DEATH).  C's
     nonliving / demon / magic-resist unaffected set is the demo's
     resists(DEATH) table (undead / demon / golem)."""
-    return _zap_damage(
+    return _emit_damage(
         world, target, spec, rng, DamageType.DEATH, caster.id
     )  # the caster id (decision 4)
 
@@ -596,11 +663,16 @@ def _zap_undead_turning(
     if not target.is_undead:
         return [MessageEvent(f"{target.name} is unaffected.")]
     dmg = roll(rng, 8, 1) + spec.damage_bonus
-    events: List[Event] = [MessageEvent(f"{target.name} is turned and flees!")]
-    events += apply_damage(
-        world, target.id, dmg, DamageType.MELEE, caster.id, rng=rng
-    )  # the caster id (decision 4)
-    return events
+    events: List[Event] = [
+        DamageEvent(
+            target=target.id,
+            amount=dmg,
+            damage_type=DamageType.MELEE,
+            source=caster.id,
+        ),
+        MessageEvent(f"{target.name} is turned and flees!"),
+    ]
+    return events  # the caster id (decision 4)
 
 
 # ------------------------------------------------------------
@@ -618,7 +690,7 @@ ZAP_EFFECTS: Dict[ZapEffect, EffectFn] = {
     ZapEffect.POISON_GAS: _zap_poison_gas,
     ZapEffect.ACID: _zap_acid,
     # ZapEffect.DISINTEGRATE has no entry yet: the black dragon's blast
-    # is picked out of the beam type by dobuzz (phase B) and lands with
+    # is picked out of the beam type by dobuzz (phase C) and lands with
     # its own arm-protection machinery.
     ZapEffect.POLYMORPH: _zap_polymorph,
     ZapEffect.CANCELLATION: _zap_cancellation,
@@ -628,38 +700,170 @@ ZAP_EFFECTS: Dict[ZapEffect, EffectFn] = {
 
 
 # ------------------------------------------------------------
-# The beam engine (C: the dobuzz() / bhit() traversal)
+# The beam engine (C: dobuzz, zap.c 4793-5051 -- PLAN-BREATH phase B)
 # ------------------------------------------------------------
+
+
+def zap_hit(ac: int, spell_bonus: int, rng) -> bool:
+    """C: zap_hit (zap.c 4718-4734) -- will a zap/spell/breath attack
+    score a hit against armor class `ac`?  `spell_bonus` is C's
+    `spell_hit_bonus(type)` (3523-3558: the spell-skill + DEX ladder);
+    the port's books carry no skill, so callers pass 0 (the parameter
+    is the future's hook, PLAN-BREATH decision 8).
+
+    Draw pattern (the SeqRng budget, §6):
+    - ONE `rn2(20)` always;
+    - when it returns 0 (the 1-in-20 "naked target ducks" arm): ONE
+      `rnd(10)` and the hit test is `rnd(10) < ac + spell_bonus`;
+    - otherwise the hit test is `3 - chance < ac_value(ac) + bonus`,
+      and `ac_value` draws `-rnd(-ac)` ONLY when ac < 0 (the
+      PLAN-ARMOR determinism note) -- so a hero with negative AC and a
+      non-zero chance spends TWO draws here."""
+    chance = rng.randint(0, 19)  # C: rn2(20)
+    if chance == 0:
+        # small chance for a naked target to avoid being hit
+        return rng.randint(1, 10) < ac + spell_bonus
+    # very high armor protection does not achieve invulnerability
+    ac = ac_value(ac, rng)
+    return 3 - chance < ac + spell_bonus
+
+
+def _hit_line(world: World, caster: Monster, target: Monster, btype: int, rng) -> Event:
+    """C: `hit(flash_str(fltyp, FALSE), mon, exclam(tmp))` (dobuzz
+    4949-4950 -> zap.c 3569-3582) -- the "The bolt of fire hits the
+    goblin!" line.  The port's rendering (the flash_str name is C's;
+    the sentence shape is the port's, like every other hit line)."""
+    return MessageEvent(
+        f"The {flash_str(btype, world.hero, rng)} hits the {target.name.lower()}!"
+    )
+
+
+def _miss_line(world: World, btype: int, mon: Monster, rng) -> Event:
+    """C: `miss(flash_str(fltyp, FALSE), mon)` (dobuzz 4966-4970 ->
+    miss, zap.c 3559-3568) -- "The bolt of fire misses the goblin!".
+    Port rendering of C's "%s %smisses %s!" with the article folded."""
+    return MessageEvent(
+        f"The {flash_str(btype, world.hero, rng)} misses the " f"{mon.name.lower()}!"
+    )
+
+
+def _buzz_hero_stub(
+    world: World, caster: Monster, btype: int, spec: ZapSpec, rng
+) -> List[Event]:
+    """The hero square of the walk (C: dobuzz 4971-5006), PART 1 --
+    the side effects that do not need `zhitu`.  The occupation
+    interrupt (`stop_occupation`, C 5004) and the lightning
+    `flashburn(d(nd, 50))` draw (C 5002-5003, taken EVEN ON A MISS)
+    happen here; the `zap_hit(u.uac, 0)` roll, the hit/miss lines, the
+    `Reflecting` reversal and `zhitu` itself are phase C (4414-4605).
+    The draw-order rule holds: the flashburn die is spent even though
+    its effect is not ported."""
+    events: List[Event] = []
+    if btype % 10 == ZT_LIGHTNING:
+        # C: flashburn((long) d(nd, 50), TRUE) -- the draw is kept,
+        # the blinding is not (the flashburn port is not landed)
+        roll(rng, 50, spec.power if spec.power > 0 else 1)
+    # C calls stop_occupation() unconditionally on every hero square
+    # of the beam (5004); the port call is a no-op with no task
+    events += stop_occupation(world)
+    return events
+
+
+def dobuzz(
+    world: World,
+    btype: int,
+    nd: int,
+    start,
+    direction: Optional[Direction],
+    spec: ZapSpec,
+    rng,
+    caster_id: Optional[str] = None,
+    forcemiss: bool = False,
+) -> List[Event]:
+    """C: dobuzz (zap.c 4793-5051) part 1 -- the beam walk.
+
+    `btype` is the C beam-type integer (the phase-A encoding:
+    bz_u_wand / bz_u_spell / bz_m_breath / ...); `nd` is the damage
+    dice count (C's `nd`).  `direction` is None for the vertical bolt
+    (C: dx == dy == 0 -> range = 1, 4838-4839).  The walk:
+
+    - range = rn1(7, 7) -- ONE draw -- unless spec.range overrides it
+      (the port's fixture hook; C has no override);
+    - per square: off-map or STONE -> the beam STOPS (C jumps to
+      make_bounce -- the bounce is phase D);
+    - a monster on the square: `zap_hit(find_mac(mon), spell_bonus)`
+      (unless forcemiss), the registry dispatch, then `range -= 2` and
+      the walk CONTINUES THROUGH the monster (C 4965);
+    - a miss: the "misses" line (C 4966-4970);
+    - the hero's square: the phase-C stub `_buzz_hero_stub` (the
+      occupation interrupt and the lightning flashburn draw only);
+    - the fireball explode (5040-5041) and the gas-cloud trail
+      (5007-5010) are named skips (PLAN-BREATH §5.5 / §5.7).
+
+    The effect functions are producers (decision 5): this returns
+    INTENTS; the caller processes them through process_events."""
+    caster = world.actors[caster_id if caster_id is not None else "player"]
+    # fltyp / damgtype (C 4802: zaptype(type), fltyp % 10) are phase C's
+    # (zhitu reads them); the hero square's lightning arm reads the
+    # flash_str / % 10 of btype directly
+    spell_type = 1 if is_hero_spell(btype) else 0  # the spell_hit_bonus gate
+    # (the bonus itself is 0: no spell skill in the port, see zap_hit)
+
+    if direction is None:
+        # C: called with dx = dy = 0 for vertical bolts -- range 1
+        range_ = 1
+        dx = dy = 0
+    else:
+        range_ = spec.range if spec.range > 0 else 0
+        if range_ == 0:
+            # C: range = rn1(7, 7) -- rn1(x, y) is rn2(x) + y
+            range_ = BEAM_RANGE_BASE + rng.randint(1, BEAM_RANGE_RND)
+        dx, dy = direction.delta
+
+    sx, sy = start
+    events: List[Event] = []
+    while range_ > 0:
+        range_ -= 1
+        sx += dx
+        sy += dy
+        pos = (sx, sy)
+        if not world.map.in_bounds(pos) or is_stwall(world.map.tile_at(pos).typ):
+            # C: !isok(sx, sy) || levl.typ == STONE -> make_bounce
+            # (the bounce itself is phase D: the beam stops instead)
+            break
+        mon = world.monster_at(pos)
+        if mon is not None:
+            if not forcemiss and zap_hit(find_mac(world, mon), spell_type, rng):
+                events += ZAP_EFFECTS[spec.effect](world, caster, mon, spec, rng)
+                events.append(_hit_line(world, caster, mon, btype, rng))
+                range_ -= 2  # C 4965: the walk continues THROUGH the monster
+            else:
+                events.append(_miss_line(world, btype, mon, rng))
+        elif world.hero.pos == pos:
+            events += _buzz_hero_stub(world, caster, btype, spec, rng)
+    return events
 
 
 def zap(
     world: World, caster_id: str, direction: Direction, spec: ZapSpec, rng
 ) -> List[Event]:
-    """Fire one zap in `direction` (C: the dobuzz()/bhit() beam):
-    roll the beam range (C: `7 + rnd(7)`), walk the line, stop at the
-    first monster (C behaviour, kept from the old beam), and dispatch
-    to `ZAP_EFFECTS[spec.effect]`.  No monster in range: the wall /
-    astray line (C: the zap_miss output)."""
-    caster = world.actors[caster_id]
-    range_ = (
-        spec.range
-        if spec.range > 0
-        else BEAM_RANGE_BASE + rng.randint(1, BEAM_RANGE_RND)
-    )  # C: 7 + rnd(7)
-    target, hit_wall = find_target_in_line(world, caster.pos, direction, range_)
-    events: List[Event] = [
-        ZapEvent(caster_id, spec.effect, target.id if target else None)
-    ]
-    if target is None:
-        events.append(
-            MessageEvent(
-                f"💥 The {spec.noun} hits a wall."
-                if hit_wall
-                else f"The {spec.noun} goes astray."
-            )
-        )
-        return events
-    return events + ZAP_EFFECTS[spec.effect](world, caster, target, spec, rng)
+    """The wrapper (PLAN-BREATH decision 1): fold the spec into C's
+    beam type (bz_u_wand / bz_u_spell by the effect) and call
+    `dobuzz`.  C's own entry is weffects(); the port keeps `zap()`'s
+    name so the existing callers do not move.  `spec.range` > 0 is the
+    port's fixture override of the `rn1(7, 7)` roll (C has no such
+    hook)."""
+    btype = bz_u_wand(spec.effect.value)
+    return dobuzz(
+        world,
+        btype,
+        spec.power,
+        world.actors[caster_id].pos,
+        direction,
+        spec,
+        rng,
+        caster_id,
+    )
 
 
 # ------------------------------------------------------------
@@ -686,6 +890,23 @@ WAND_ZAPS: Dict[WandType, Tuple[ZapEffect, int]] = {
     WandType.UNDEAD_TURNING: (ZapEffect.UNDEAD_TURNING, 0),
 }
 
+# C: weffects' own split, decided by the objects table (PLAN-BREATH
+# decision 7): the RAY rows go to ubuzz/dobuzz (the real walk); the
+# IMMEDIATE rows go to bhit (the reduced walk -- the port keeps the
+# pre-phase-B line walk for them, byte-identical behaviour).  The five
+# ray wands' rows are RAY (objects_data.py: fire / cold / sleep /
+# death / lightning, oc_dir = RAY); striking / cancellation /
+# teleportation / polymorph / undead turning are IMMEDIATE.
+RAY_WANDS = frozenset(
+    {
+        WandType.FIRE,
+        WandType.COLD,
+        WandType.LIGHTNING,
+        WandType.SLEEP,
+        WandType.DEATH,
+    }
+)
+
 
 def _find_wand(caster: Monster, wand_type: WandType) -> Optional[Item]:
     for item in caster.inventory:
@@ -698,6 +919,41 @@ def _find_wand(caster: Monster, wand_type: WandType) -> Optional[Item]:
     return None
 
 
+def _zap_immediate(
+    world: World, caster_id: str, direction: Direction, spec: ZapSpec, rng
+) -> List[Event]:
+    """The IMMEDIATE-wand walk (C: weffects -> bhit with the
+    ZAPPED_WAND flag, apply.c 4008-4093): the pre-phase-B reduced
+    beam -- the C roll, the first-monster stop, the wall / astray
+    line.  Kept byte-identical for the five IMMEDIATE wands (PLAN-
+    BREATH phase B exit test); the full bhit half of it lands with
+    the rest-of-weffects wave."""
+    caster = world.actors[caster_id]
+    range_ = (
+        spec.range
+        if spec.range > 0
+        else BEAM_RANGE_BASE + rng.randint(1, BEAM_RANGE_RND)
+    )  # C: 7 + rnd(7)
+    target, hit_wall = find_target_in_line(world, caster.pos, direction, range_)
+    events: List[Event] = [
+        ZapEvent(caster_id, spec.effect, target.id if target else None)
+    ]
+    if target is None:
+        events.append(
+            MessageEvent(
+                f"💥 The {spec.noun} hits a wall."
+                if hit_wall
+                else f"The {spec.noun} goes astray."
+            )
+        )
+        return process_events(world, events, rng)
+    return process_events(
+        world,
+        events + ZAP_EFFECTS[spec.effect](world, caster, target, spec, rng),
+        rng,
+    )
+
+
 def use_wand(
     world: World, caster_id: str, wand_type: WandType, direction: Direction, rng
 ) -> List[Event]:
@@ -708,7 +964,11 @@ def use_wand(
     power (C weffects: `ubuzz(BZ_U_WAND(...), 6)` -- six d6 dice, the
     WAND_ZAPS table) and the discharge consuming a charge even when
     the bolt hits a wall (C: useup in dozap after weffects).
-    """
+
+    The engine split is C's own (decision 7): a RAY wand runs on
+    `dobuzz` (the real walk, `use_wand` processes the producer
+    events); an IMMEDIATE wand stays on the reduced `_zap_immediate`
+    walk, byte-identical to the pre-phase-B beam."""
     caster = world.actors[caster_id]
     wand = _find_wand(caster, wand_type)
     if wand is None:
@@ -729,4 +989,19 @@ def use_wand(
 
     effect, power = WAND_ZAPS[wand_type]
     spec = ZapSpec(effect=effect, power=power, source=wand, noun="bolt")
-    return zap(world, caster_id, direction, spec, rng)
+    if wand_type in RAY_WANDS:
+        return process_events(
+            world,
+            dobuzz(
+                world,
+                bz_u_wand(effect.value),
+                power,
+                caster.pos,
+                direction,
+                spec,
+                rng,
+                caster_id,
+            ),
+            rng,
+        )
+    return _zap_immediate(world, caster_id, direction, spec, rng)

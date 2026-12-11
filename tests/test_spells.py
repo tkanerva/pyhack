@@ -45,9 +45,12 @@ C ground truth, in call order:
 Which ported spell is which matters when reading the tests below.  In C
 only magic missile, fireball, cone of cold, sleep and finger of death are
 RAY spells; polymorph, cancellation, teleport away and healing are
-IMMEDIATE (objects.h 1293-1408).  The port gives every spell the bhit()
-shape -- one line, stop at the first monster, stop at the wall -- which
-matches C for the IMMEDIATE rows and simplifies the RAY ones.
+IMMEDIATE (objects.h 1293-1408).  Since PLAN-BREATH phase B the RAY
+spells run on the REAL dobuzz walk (the rn1(7,7) range, the zap_hit
+rn2(20) per monster square, range -= 2 carry-through, the walk
+CONTINUING through the monster -- magic missile hits a whole corridor);
+the IMMEDIATE rows keep the port's reduced bhit shape -- one line, stop
+at the first monster, stop at the wall -- which matches C for them.
 
 The flat numbers pinned here (1d6 for a level-1 caster, a 25-turn sleep,
 a +12 heal, the book-as-battery API) are the PORT's; each one is flagged
@@ -84,23 +87,29 @@ def world_with_book(spell_type, monsters=(), uen=10):
     return w
 
 
-def test_port_beam_stops_at_the_first_monster():
-    """PORT model: this beam stops on the first monster it meets, so the
-    orc behind the goblin keeps every hit point.
-
-    C's dobuzz() (zap.c 4878-4970) does NOT stop -- a hit only costs the
-    beam two squares of its range (`range -= 2`, 4965) and the loop walks
-    on, so one magic missile hits every monster in the line until the
-    range (rn1(7,7) = 7..13, 4837) runs out.  A whole corridor of
-    monsters dies to one wand of death for exactly that reason.  The one
-    spell that DOES break at the first monster is the fireball, because
-    it explodes there (4879-4880, then `explode(sx, sy, type, d(12,6),
-    0, EXPL_FIERY)`, 5041).
+def test_port_beam_continues_through_the_first_monster():
+    """Phase B re-grounded this pin: C's dobuzz() (zap.c 4878-4970) does
+    NOT stop on a hit -- a hit only costs the beam two squares of its
+    range (`range -= 2`, 4965) and the loop walks on, so one magic
+    missile hits every monster in the line until the range (rn1(7,7) =
+    7..13, 4837) runs out.  A whole corridor of monsters dies to one
+    wand of death for exactly that reason.  The one spell that DOES
+    break at the first monster is the fireball, because it explodes
+    there (4879-4880, then `explode(sx, sy, type, d(12,6), 0,
+    EXPL_FIERY)`, 5041).
 
     Damage: weffects hands ubuzz nd = u.ulevel/2 + 1 dice (zap.c
     3475-3476), so a level-1 caster's magic missile is 1d6 + the
     spell_damage_bonus, and the bonus is 0 for Int 15 below level 5
-    (3506-3507).  8 - 5 = 3.
+    (3506-3507).
+
+    The draws, one comment per position (the phase-B order):
+    - 2: the failure check (2 <= 78, this being a level-2 spell);
+    - 4: the beam range rn1(7,7) -- the orc at distance 3 is inside;
+    - 1: the goblin's zap_hit chance (3 - 1 < 7, a hit);
+    - 5: the goblin's 1d6 -- 8 - 5 = 3;
+    - 1: the orc's zap_hit chance (a hit, 3 - 1 < 5);
+    - 2: the orc's 1d6 -- 15 - 2 = 13.
     """
     w = world_with_book(
         SpellType.MAGIC_MISSILE,
@@ -109,13 +118,9 @@ def test_port_beam_stops_at_the_first_monster():
             make_monster(kind="orc", pos=(9, 4)),
         ],
     )
-    # The port's three draws: the failure check (2 <= 78, this being a
-    # level-2 spell), the beam range (3) and the damage die (5).  C rolls
-    # in another order -- the range first (rn1(7,7)), then a zap_hit
-    # rn2(20) for each monster, then d(nd,6).
-    cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 3, 5))
+    cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 4, 1, 5, 1, 2))
     assert w.actors["goblin_0"].hp == 3
-    assert w.actors["orc_0"].hp == 15
+    assert w.actors["orc_0"].hp == 13
 
 
 def test_port_beam_stops_at_stone():
@@ -159,9 +164,10 @@ def test_sleep_spell():
     (4961-4962).
     """
     w = world_with_book(SpellType.SLEEP, monsters=[make_monster(pos=(8, 4))], uen=15)
-    # draws: the failure check (2 <= 74) and the range (3) -- the port's
-    # sleep duration itself draws nothing
-    cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 3))
+    # draws: the failure check (2 <= 74), the range rn1(7,7) (3) and
+    # the zap_hit chance (1: a hit) -- the port's sleep duration itself
+    # draws nothing
+    cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 3, 1))
     assert w.actors["goblin_0"].sleeping == 25
 
 
@@ -212,10 +218,11 @@ def test_death_spell_ignored_by_undead():
     w = world_with_book(
         SpellType.DEATH, monsters=[make_monster(is_undead=True, pos=(8, 4))], uen=35
     )
-    # draws: the failure check (2 <= 58) and the range (3) -- no damage
-    # dice, exactly as in C, where a resisted zhitm rolls none (it does
-    # roll the per-monster zap_hit rn2(20) first, which the port omits)
-    cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 3))
+    # draws: the failure check (2 <= 58), the range rn1(7,7) (3) and
+    # the zap_hit chance (1: a hit) -- no damage dice, exactly as in C,
+    # where a resisted zhitm rolls none (the per-monster zap_hit
+    # rn2(20) is rolled BEFORE the resistance check, C 4886)
+    cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 3, 1))
     assert w.actors["goblin_0"].hp == 8
 
 
@@ -236,9 +243,9 @@ def test_port_book_charge_model_consumes_the_book():
     obj->spe.
     """
     w = world_with_book(SpellType.MAGIC_MISSILE, monsters=[make_monster(pos=(8, 4))])
-    # draws: the failure check (2 <= 78), the range (3), the damage
-    # (1d6 = 5)
-    cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 3, 5))
+    # draws: the failure check (2 <= 78), the range rn1(7,7) (3), the
+    # zap_hit chance (1: a hit), the damage (1d6 = 5)
+    cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 3, 1, 5))
     assert w.items == {}
     assert w.hero.inventory == []  # C: useup -> useupall -> freeinv + obfree
 

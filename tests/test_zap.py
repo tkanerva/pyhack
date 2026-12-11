@@ -21,10 +21,12 @@ Three port models recur below and are not repeated in every docstring:
   already empty wand (2530-2534).  A wand generated with charges
   (mkobj.c 1123-1124: ``rn1(5, 4)`` = 4..8 for a RAY wand) simply ends at
   0 and stays in the pack.
-* **one straight beam, no bounce, no to-hit roll.**  C's ``dobuzz`` rolls
-  ``zap_hit`` (rn2(20), 4718-4734) for every target and bounces the bolt
-  off a map edge or STONE square (``goto make_bounce``, 4848-4849); the
-  port's beam is a single line that stops at its limit instead.
+* **one straight beam, no bounce.**  C's ``dobuzz`` bounces the bolt off
+  a map edge or STONE square (``goto make_bounce``, 4848-4849); the
+  port's beam stops at its limit instead (the bounce is PLAN-BREATH
+  phase D).  The to-hit roll (``zap_hit``, rn2(20), 4718-4734) landed
+  with phase B, so every pinned sequence below carries a comment per
+  draw position.
 """
 
 from core import Direction
@@ -72,16 +74,20 @@ def test_fire_wand_deals_six_d6_damage():
     The presets are two 2s and five 1s, i.e. 7 points of damage: a
     "flat 6" model would leave the 8 hp goblin on 2, 6d6 leaves it on 1,
     so the SUM is pinned and not just the size of one die (all-ones
-    presets make 6d6 and a flat 6 indistinguishable).  The first and the
-    last preset are equal on purpose: the port may draw the beam's range
-    either before or after the damage dice, and a 2 in either slot keeps
-    the beam long enough to reach a target two squares away while the six
-    dice still add to 7.  C would also draw ``zap_hit``'s rn2(20) and the
-    monster's ``resist`` roll (4403-4405); the port models neither, which
-    is why seven presets cover the whole zap.
+    presets make 6d6 and a flat 6 indistinguishable).
+
+    Phase B (dobuzz part 1) added the ``zap_hit`` rn2(20) between the
+    range and the dice, so the sequence now carries eight presets, one
+    per draw position: the range, the to-hit, then six d6 (five 1s and
+    a 2 = 7 damage).  The to-hit preset is 1 (chance = 1) -- against
+    the goblin's find_mac of 7 that hits (3 - 1 < 7) -- and the range
+    preset is 2, so the beam reaches the target two squares away; after
+    the hit ``range -= 2`` empties it (C 4965), so nothing is drawn
+    past the goblin and the eighth preset IS the sixth die.
     """
     w = world_with_wand(WandType.FIRE)
-    use_wand(w, "player", WandType.FIRE, Direction.E, SeqRng(2, 1, 1, 1, 1, 1, 2))
+    # range rn1(7,7), zap_hit rn2(20), then the six d6
+    use_wand(w, "player", WandType.FIRE, Direction.E, SeqRng(2, 1, 1, 1, 1, 1, 1, 2))
     assert w.actors["goblin_0"].hp == 1  # 8 - 7
     # PORT MODEL: the port drops the spent wand; C leaves it at spe 0.
     assert w.items == {}
@@ -105,18 +111,22 @@ def test_death_wand_does_not_hurt_undead():
     ray kills outright, with no damage dice and no saving throw.
 
     Both checks are flag tests, not rolls, so a resisted death ray draws
-    nothing at all -- the single preset is the beam's range.
-    ``max_hp=20`` against ``hp=3`` is there so that a *heal* would show
-    up as loudly as a wound: the old demo's "undead absorb the death ray"
-    is not C (C heals only the Death monster itself, 4315-4321), so this
-    pins "neither healed nor hurt".  The range preset is 2 rather than 1
-    so that the beam reaches the goblin two squares away under either
-    reading of the port's range draw (``rn2(7) + 7`` -> 9, or
-    ``randint`` -> 2); a beam that fell short would leave hp at 3 for the
-    wrong reason.
+    NO damage dice -- but phase B's ``zap_hit`` rolls one rn2(20) per
+    monster square BEFORE the effect (the to-hit is rolled even against
+    a resisting target, C 4886), so the sequence is the range then the
+    to-hit.  The to-hit preset is 1 (chance = 1) against the goblin's
+    find_mac of 7: 3 - 1 < 7, a hit -- the resistance is what stops the
+    ray, not a miss.  ``max_hp=20`` against ``hp=3`` is there so that a
+    *heal* would show up as loudly as a wound: the old demo's "undead
+    absorb the death ray" is not C (C heals only the Death monster
+    itself, 4315-4321), so this pins "neither healed nor hurt".  The
+    range preset is 2 so that the beam reaches the goblin two squares
+    away; a beam that fell short would leave hp at 3 for the wrong
+    reason.
     """
     w = world_with_wand(WandType.DEATH, is_undead=True, hp=3, max_hp=20)
-    ev = use_wand(w, "player", WandType.DEATH, Direction.E, SeqRng(2))
+    # range rn1(7,7), zap_hit rn2(20) -- no dice: resisted
+    ev = use_wand(w, "player", WandType.DEATH, Direction.E, SeqRng(2, 1))
     assert w.actors["goblin_0"].hp == 3  # resisted: neither healed nor hurt
     # PORT MODEL, the port's rendering: C's only line for this hit is the
     # generic "The bolt hits the goblin." (dobuzz 4949-4950 -> hit(),
@@ -139,9 +149,11 @@ def test_sleep_wand_puts_to_sleep():
     || resist(mon, WAND_CLASS, ...)``.
 
     The pinned 25 is a port constant that happens to equal the die's
-    maximum in C's ``d(nd, 25)``, and no draw is taken for it -- the one
-    preset covers the beam's range (2, so the beam reaches a target two
-    squares away under either reading of the port's range draw).
+    maximum in C's ``d(nd, 25)``, and no draw is taken for it.  Phase
+    B's ``zap_hit`` adds one rn2(20) between the range and the effect
+    (the to-hit rolls even against a sleeping-capable target), so the
+    sequence is the range (2, the beam reaches a target two squares
+    away) then the to-hit (1: chance 1 < find_mac 7, a hit).
     ``test_potions.py`` pins the same 25 for the sleeping-gas trap and
     for this wand, so it is a port-wide duration (C: ``rnd(25)`` for the
     trap, trap.c 1578), documented here rather than changed.
@@ -151,7 +163,8 @@ def test_sleep_wand_puts_to_sleep():
     (potion.c 1805), not the wand's.
     """
     w = world_with_wand(WandType.SLEEP)
-    use_wand(w, "player", WandType.SLEEP, Direction.E, SeqRng(2))
+    # range rn1(7,7), zap_hit rn2(20) -- the sleep itself draws nothing
+    use_wand(w, "player", WandType.SLEEP, Direction.E, SeqRng(2, 1))
     assert w.actors["goblin_0"].sleeping == 25
 
 
@@ -168,13 +181,18 @@ def test_demon_resists_fire_wand():
     usually agrees, but it is not the rule: the djinni is mlet S_DEMON
     with ``MR_POISON | MR_STONE`` only (monsters.h 3188-3194) and burns.
 
-    The shield ``break`` happens before ``tmp = d(nd, 6)`` (4279), so the
-    single preset is the beam's range and no damage dice are rolled --
-    and a preset of 2 (not 1) keeps the beam reaching a target two
-    squares away, so "hp unchanged" cannot mean "the ray missed".
+    The shield ``break`` happens before ``tmp = d(nd, 6)`` (4279), so no
+    damage dice are rolled -- but phase B's ``zap_hit`` still spends one
+    rn2(20) on the monster square before the effect (C rolls the to-hit
+    first, 4886), so the sequence is the range then the to-hit.  The
+    to-hit preset 1 is a HIT against the goblin's find_mac of 7
+    (3 - 1 < 7), so "hp unchanged" cannot mean "the ray missed"; the
+    range preset of 2 keeps the beam reaching a target two squares
+    away.
     """
     w = world_with_wand(WandType.FIRE, is_demon=True)
-    use_wand(w, "player", WandType.FIRE, Direction.E, SeqRng(2))
+    # range rn1(7,7), zap_hit rn2(20) -- no dice: fire resistance
+    use_wand(w, "player", WandType.FIRE, Direction.E, SeqRng(2, 1))
     assert w.actors["goblin_0"].hp == 8  # untouched
 
 
