@@ -61,6 +61,18 @@ is PLAN-INVENT.md §1):
   `I` class prompt's CORE half -- the front-end asks, the core
   validates, decision 7).  All of them are pure readings of the pack:
   a listing is a RENDER and costs no turn (C: ECMD_OK).
+- the selection group (phase G, Wave 42): ``select`` (decision 7's
+  CORE half of C's getobj -- the letter lookup, the count prefix's
+  "only have N" refusals, the split), the filter vocabulary
+  (``any_obj_ok`` / ``this_type_only`` / ``ckvalidcat`` / ``ckunpaid``
+  / ``is_worn_by_type`` and the ``MenuClasses`` filter set), the
+  refusal lines (``silly_thing`` with the amulet arm, "You can't %s
+  gold.", the "don't have anything to %s" pair), ``count_unpaid``,
+  ``askchain`` (C 2376-2541 -- the multi-item loop as a callback-free
+  pure walk: ``SelectPick`` carries the answers, the refusals and the
+  "That was all." tail), and ``ggetobj`` / ``select_many`` (C
+  2201-2369 -- the prompt vocabulary and the class letters the
+  front-end parses back through ``class_letters``).
 
 Callers (C: the same functions, the same order).  ``pickup`` ->
 addinv (pickobj), ``worldgen._starting_kit`` -> addinv (u_init's
@@ -137,6 +149,13 @@ BUC_TYPES = frozenset("BUCX")
 # menu (the console asks its own question, ui/prompts.py), but the
 # prompt text is C's and belongs with the class vocabulary.
 INVENT_TYPE_PROMPT = "What type of object do you want an inventory of?"
+
+# C: invent.c 1919 -- getobj's prompt (the port's front-end renders it
+# around the suggested letters, ui/prompts._item_prompt).
+GETOBJ_PROMPT = "What do you want to %s?"
+
+# C: invent.c 2261 -- ggetobj's kind-of-thing prompt.
+GGETOBJ_PROMPT = "What kinds of thing do you want to %s? [%s]"
 
 # C: include/weight.h (the carrying-capacity constants; WT_HUMAN and the
 # monster body weights live in core.monst_defs -- same header)
@@ -1379,7 +1398,7 @@ def dotypeinv(
             # C 4046-4050: the line rides the switch's before / after
             # phrases (4019-4031) -- "You have no known to be blessed
             # objects." and friends
-            before, after = _BUC_PHRASES[choice]
+            before, after = BUC_PHRASES[choice]
             return TypePick([], _no_such(before, after))
         return TypePick(letters, "")
     # a class glyph (C's def_char_to_objclass, 4008)
@@ -1430,7 +1449,7 @@ def _char_to_class(c: str) -> Optional[int]:
 # C: invent.c 4019-4031 -- the dotypeinv switch's before / after
 # phrases (the "You have no %sobjects%s." line, 4048, and the menu
 # title, 4053-4062)
-_BUC_PHRASES = {
+BUC_PHRASES = {
     "B": ("known to be blessed ", ""),
     "U": ("known to be uncursed ", ""),
     "C": ("known to be cursed ", ""),
@@ -1530,18 +1549,536 @@ def doprgold(mon: Monster, hmoney: int = 0) -> str:
     return buf + "."
 
 
+# ------------------------------------------------------------
+# The selection group (phase G -- C's getobj / ggetobj / askchain,
+# src/invent.c; the filter vocabulary pickup.c owns)
+# ------------------------------------------------------------
+#
+# Decision 7's split again: the FRONT-END asks (ui/prompts owns the
+# prompt, the letters and the retry loop), the CORE validates the
+# answer and answers C's refusals as DATA.  ``select`` is C's getobj
+# after the keystroke (the letter lookup, the count prefix, the split);
+# ``class_letters`` / ``ggetobj`` / ``select_many`` are C's ggetobj +
+# askchain (the "what kinds of thing" vocabulary and the multi-item
+# walk).  None of them ticks the world: a refusal is a line, never a
+# turn (PLAN-INVENT §6's last trap).
+
+
+class SelectPick(NamedTuple):
+    """What ``select`` resolved: the item (None on a refusal), the
+    count it was asked for (0 = the whole stack; C's ``cnt``), C's
+    refusal line ("" on success) and whether the question comes back
+    (C's two retry lines, 2058-2068, loop; every other refusal
+    returns NULL).  The field is ``quan``, not ``count``: a NamedTuple
+    field may not shadow the tuple ``count`` method.
+    """
+
+    item: Optional[Item]
+    quan: int = 0
+    text: str = ""
+    again: bool = False
+
+
+def any_obj_ok(item: Item) -> bool:
+    """C: any_obj_ok (src/invent.c 1709-1715) -- the getobj callback
+    that accepts ANY object (C's do.c drop callback).  C's NULL-object
+    arm (GETOBJ_EXCLUDE for the hands entry) is the front-end's: the
+    port's ``select`` never sees the hands, ui/prompts owns it."""
+    return True
+
+
+def silly_thing(word: str, item: Optional[Item] = None) -> str:
+    """C: silly_thing (src/invent.c 2093-2131) -- what getobj prints
+    when the command's obj_ok callback refuses the object (2071-2073).
+    The whole OBSOLETE_HANDLING block (the 'P'/'R' vs 'W'/'T' advice)
+    is `#ifdef`'d OFF in C, so the only live arms are the Amulet's and
+    the generic `silly_thing_to` line (decl.c 43: "That is a silly
+    thing to %s.").  ``item`` is None for the hands entry and for the
+    front-end's word-only calls -- the Amulet arm needs neither."""
+    if (
+        item is not None
+        and word == "call"
+        and (
+            item.otyp == int(ObjType.AMULET_OF_YENDOR)
+            or (item.otyp == int(ObjType.FAKE_AMULET_OF_YENDOR) and not item.known)
+        )
+    ):
+        # C: pline_The("Amulet doesn't like being called names.")
+        return "The Amulet doesn't like being called names."
+    return f"That is a silly thing to {word}."
+
+
+def count_unpaid(world: World, items: List[Item]) -> int:
+    """C: count_unpaid (src/invent.c 3571-3584): how many of the list
+    are on a shopkeeper's bill -- a container holding any unpaid object
+    counts its contents too (C's Has_contents recursion)."""
+    count = 0
+    for it in items:
+        if it.unpaid:
+            count += 1
+        if it.contents:
+            count += count_unpaid(
+                world, [world.items[o] for o in it.contents if o in world.items]
+            )
+    return count
+
+
+def ckunpaid(world: World, item: Item) -> bool:
+    """C: ckunpaid (src/invent.c 2142-2146): the item is unpaid, or a
+    container holding an unpaid object counts as unpaid."""
+    if item.unpaid:
+        return True
+    return (
+        bool(item.contents)
+        and count_unpaid(
+            world, [world.items[o] for o in item.contents if o in world.items]
+        )
+        > 0
+    )
+
+
+class MenuClasses(NamedTuple):
+    """C's ggetobj / query_objlist filter state: the accepted object
+    classes (``classes``, oclass ids), the accepted BUC letters
+    (``buc``: 'B' / 'U' / 'C' / 'X'), the unpaid letter ('u') and the
+    just-picked letter ('P').  C reads these out of four globals
+    (gc.class_filter / gb.bucx_filter / gs.shop_filter /
+    gp.picked_filter + gv.valid_menu_classes, pickup.c 481-502);
+    the port keeps them as one frozen value."""
+
+    classes: frozenset = frozenset()
+    buc: frozenset = frozenset()
+    unpaid: bool = False
+    picked: bool = False
+
+    def any(self) -> bool:
+        """C: "is any filter active" (the 527-529 gate)."""
+        return bool(self.classes or self.buc or self.unpaid or self.picked)
+
+
+def parse_menu_classes(chars: str) -> MenuClasses:
+    """C: add_valid_menu_class's categorization (src/pickup.c
+    479-503): a class glyph sets the class filter, 'B'/'U'/'C'/'X' the
+    BUC filter, 'u' the shop filter, 'P' the just-picked filter.
+    C's ``menu_class_present`` de-duplication is the frozenset."""
+    classes: List[int] = []
+    buc: List[str] = []
+    unpaid = picked = False
+    for c in chars:
+        if c == "u":
+            unpaid = True
+        elif c in ("B", "U", "C", "X"):
+            buc.append(c)
+        elif c == "P":
+            # C: the picked filter's own flag (gp.picked_filter);
+            # 'P' is not a BUC letter (the bucx arm, 569-587, tests
+            # B/U/C/X only)
+            picked = True
+        else:
+            oclass = _char_to_class(c)
+            if oclass is not None and oclass not in classes:
+                classes.append(oclass)
+    return MenuClasses(frozenset(classes), frozenset(buc), unpaid, picked)
+
+
+def allow_category(
+    world: World, item: Item, mc: MenuClasses, goldx: bool = False
+) -> bool:
+    """C: allow_category (src/pickup.c 523-592) -- does ``item`` match
+    the active menu filters?  With NO filter active nothing matches
+    (C's 527-529 gate; C's ``ParanoidAutoAll`` option arm is a named
+    skip).  Coins are the special case (535-536): when a CLASS filter
+    is active, a coin is accepted exactly when coins are in the class
+    list, regardless of the unpaid / BUC filters.  Then: the class
+    list, the unpaid filter (a container holding unpaid counts --
+    ``ckunpaid``), the BUC filter (the object's own bucx letter;
+    COINS are 'X' or 'U' by the goldX option, 572-576) and the
+    just-picked filter (C's ``pickup_prev`` -- no port field, so the
+    flag is accepted and never rejects, the C default state).  C's
+    Cleric ``set_bknown`` write (538-539) is the identification
+    system's, a named skip.
+    """
+    if not mc.any():
+        return False
+    if item.oclass == int(ObjClass.COIN) and mc.classes:
+        return int(ObjClass.COIN) in mc.classes
+    if mc.classes and item.oclass not in mc.classes:
+        return False
+    if mc.unpaid and not ckunpaid(world, item):
+        return False
+    if mc.buc:
+        if item.oclass == int(ObjClass.COIN):
+            bucx = "X" if goldx else "U"
+        elif not item.bknown:
+            bucx = "X"
+        elif item.blessed:
+            bucx = "B"
+        elif item.cursed:
+            bucx = "C"
+        else:
+            bucx = "U"
+        if bucx not in mc.buc:
+            return False
+    # C: if (gp.picked_filter && !obj->pickup_prev) return FALSE; --
+    # no pickup_prev field, so the picked filter never rejects here
+    return True
+
+
+def ckvalidcat(world: World, item: Item, mc: MenuClasses, goldx: bool = False) -> bool:
+    """C: ckvalidcat (src/invent.c 2135-2140) -- askchain's category
+    callback IS allow_category (C's own comment: "use allow_category()
+    from pickup.c")."""
+    return allow_category(world, item, mc, goldx)
+
+
+def is_worn_by_type(
+    world: World, item: Item, mc: MenuClasses, goldx: bool = False
+) -> bool:
+    """C: is_worn_by_type (src/pickup.c 608-612): worn AND a valid
+    category (C's query_objlist callback for the take-off menus)."""
+    from .worn import is_worn  # local import: worn imports this
+
+    return is_worn(item) and allow_category(world, item, mc, goldx)
+
+
+def this_type_only(item: Item, type_spec: str, goldx: bool = False) -> bool:
+    """C: this_type_only (src/invent.c 3839-3869) -- dotypeinv's
+    query_objlist callback: does ``item`` match the chosen class
+    letter?  ``type_spec`` is C's ``gt.this_type``: a class glyph, one
+    of the BUC letters 'B'/'U'/'C'/'X', or 'P' (just picked -- C reads
+    ``pickup_prev``, no port field, so the arm is always False).
+    COINS under a BUC letter are 'X' or 'U' by the goldX option
+    (3845-3849); every other spec is the plain class comparison."""
+    if type_spec == "P":
+        return False
+    if type_spec in ("B", "U", "C", "X"):
+        if item.oclass == int(ObjClass.COIN):
+            return type_spec == ("X" if goldx else "U")
+        if not item.bknown:
+            return type_spec == "X"
+        if item.blessed:
+            return type_spec == "B"
+        if item.cursed:
+            return type_spec == "C"
+        return type_spec == "U"
+    oclass = _char_to_class(type_spec)
+    return oclass is not None and item.oclass == oclass
+
+
+def have_nothing_to(word: str, inaccess: bool = False) -> str:
+    """C: getobj's give-up line (src/invent.c 1912-1914): "You don't
+    have anything to %s." -- the "else " arm ("anything ELSE to %s")
+    rides C's ``inaccess`` counter (the GETOBJ_EXCLUDE_INACCESS
+    items), which the port's single-callback vocabulary does not
+    produce."""
+    return f"You don't have anything {'else ' if inaccess else ''}to {word}."
+
+
+def select(
+    world: World,
+    mon_id: str,
+    letter: str,
+    word: str,
+    obj_ok: Optional[Callable[[Item], bool]] = None,
+    count: int = 0,
+    allow_count: bool = True,
+    do_split: bool = True,
+) -> SelectPick:
+    """C: getobj AFTER the keystroke (src/invent.c 2002-2088) --
+    decision 7's CORE half: the letter lookup, the count prefix's
+    refusals, the obj_ok rejection and the split.  The prompt, the
+    suggested letters and the retry loop are the front-end's
+    (ui/prompts); C's command-queue half (1778-1829) and the
+    ``?`` / ``*`` menu (1963-2001) have no port widget.
+
+    ``count`` is C's ``cnt`` (0 = no count given, C's ``cntgiven``);
+    ``allow_count`` is C's GETOBJ_ALLOWCNT (the "No count allowed with
+    this command." line, 1940-1942).  ``do_split`` is C's own
+    behaviour at ``split_otmp`` (2075-2087): a partial count splits
+    the stack and the returned item is the fresh free CHILD (C's
+    ``splitobj`` -- the caller places it).  C's cursed-loadstone
+    ``corpsenm`` kludge (2083-2085) is dropped: no belief
+    bookkeeping, and the drop path already refuses the cursed stone
+    itself (core.drop's canletgo arm).
+
+    The gold arm (2007-2027): a coin stack under an excluding callback
+    is C's "You cannot %s gold."; C's ``cnt <= 0`` sub-arm is
+    unreachable here (a port count of 0 MEANS "not given") and the
+    negative-count LRS line goes with it.  The throw count arm
+    (2028-2047) is C's own: only "throw" accepts counts on anything
+    but coins, and a stack refuses "only have N and can only throw one
+    at a time".
+    """
+    mon = world.actors[mon_id]
+    if not allow_count and count:
+        return SelectPick(None, 0, "No count allowed with this command.", True)
+    # (C 1937-1948: the digit answer reads get_count; the front-end
+    # hands the parsed number, 0 = no count given)
+    item: Optional[Item] = None
+    for it in mon.inventory:
+        if it.invlet == letter:
+            item = it
+            break
+    # C 2007-2014: the gold arm
+    if item is not None and (letter == GOLD_SYM or item.oclass == int(ObjClass.COIN)):
+        if obj_ok is not None and not obj_ok(item):
+            return SelectPick(None, 0, f"You cannot {word} gold.")
+    # C 2028-2047: the throw-only count rules
+    if count and word == "throw" and item is not None:
+        coins = item.oclass == int(ObjClass.COIN)
+        if count > 1 and (not coins or count > item.quan):
+            if count > item.quan:
+                tail = (
+                    ""
+                    if coins or item.quan <= 1
+                    else " and can only throw one at a time"
+                )
+                text = f"You only have {item.quan}{tail}."
+            else:
+                text = "You can only throw one at a time."
+            return SelectPick(None, 0, text, True)
+    # C 2058-2068: the two retry lines
+    if item is None:
+        return SelectPick(None, 0, "You don't have that object.", True)
+    if count < 0 or item.quan < count:
+        return SelectPick(
+            None, 0, f"You don't have that many!  You have only {item.quan}.", True
+        )
+    # C 2071-2073: the callback's rejection (no retry)
+    if obj_ok is not None and not obj_ok(item):
+        return SelectPick(None, 0, silly_thing(word, item))
+    # C 2075-2087: split_otmp.  C splits whenever cnt != quan and the
+    # stack is splittable -- NO quan < cnt gate here (the "too many"
+    # refusal above is the only bound), so an under-count splits off
+    # the asked-for amount.  mkobj.splitobj raises on a whole-stack
+    # "split" (its quan <= num guard, C's panic): that is C's
+    # count == quan case, which C's own `cnt != otmp->quan` skips.
+    if count and do_split and count != item.quan and splittable(item, mon):
+        from .mkobj import splitobj  # local import: mkobj imports this
+
+        if count < item.quan:
+            item = splitobj(world, item, count)
+    return SelectPick(item, count)
+
+
+class KindPick(NamedTuple):
+    """What ``ggetobj`` parsed out of the kind-of-thing answer: the
+    accepted oclass ids (empty = any), the BUC / unpaid / picked
+    filters (None when no category letter was typed), the all-flag
+    ('a': skip the per-item questions), the menu request ('m' -- C
+    returns -2 / -3 to draw the inventory menu, which the port has no
+    widget for) and C's refusal lines ("You don't have any %c's.").
+    """
+
+    classes: List[int]
+    mc: Optional[MenuClasses]
+    allflag: bool
+    menu: bool
+    lines: List[str]
+
+
+def class_letters(world: World, mon: Monster, goldx: bool = False) -> str:
+    """C: ggetobj's prompt vocabulary (src/invent.c 2233-2258): the
+    class glyphs of the pack (``collect_obj_classes``), then 'u' when
+    anything is unpaid, the BUC letters whose ``count_buc`` is
+    non-zero, then 'a' (all), 'i' (the inventory listing) and 'm' (the
+    menu on request).  C's 'P' (just picked) has no port field and is
+    named out; the ofilter / identify arms belong to the take-off and
+    identify menus (no port callers yet)."""
+    out = collect_obj_classes(mon.inventory)
+    out += " "
+    if count_unpaid(world, mon.inventory):
+        out += "u"
+    if count_buc(mon, BUC_BLESSED, goldx=goldx):
+        out += "B"
+    if count_buc(mon, BUC_UNCURSED, goldx=goldx):
+        out += "U"
+    if count_buc(mon, BUC_CURSED, goldx=goldx):
+        out += "C"
+    if count_buc(mon, BUC_UNKNOWN, goldx=goldx):
+        out += "X"
+    out += "a"
+    out += "i"
+    out += "m"  # C's non-combo arm (2256-2257)
+    return out
+
+
+def ggetobj(world: World, mon: Monster, answer: str, goldx: bool = False) -> KindPick:
+    """C: ggetobj's answer parse (src/invent.c 2297-2349) -- the CORE
+    half of the "What kinds of thing do you want to %s?" prompt
+    (decision 7's split again: the front-end asks, the core parses).
+    ``answer`` is C's ``buf``: the typed letters.  'a' is the
+    all-flag, 'A' the default (ignored), 'u' the unpaid filter, the
+    BUC / 'P' letters the category filter, 'm' the menu request, a
+    class glyph joins the class list (de-duplicated, C's 2343-2347)
+    and anything else is C's "You don't have any %c's." (2341 -- C's
+    own odd wording for a letter that is no class).
+
+    The take-off block (2286-2326: "Not applicable.", "You are not
+    wielding anything." and friends) is the take-off menu's, not
+    here: the port's take-off answers its own refusals (core.worn).
+    C's empty-pack line ("You have nothing to %s.", 2215-2219) is
+    ``select_many``'s (it owns the whole call)."""
+    del world, mon  # the parse reads the answer only (C's ofilter is
+    # the take-off / identify menu's; no port caller yet)
+    olets: List[int] = []
+    chars = ""
+    allflag = menu = False
+    lines: List[str] = []
+    for sym in answer:
+        if sym == " ":
+            continue  # C 2300-2301
+        if sym == "a":
+            allflag = True
+        elif sym == "A":
+            pass  # C 2330-2331: same as the default
+        elif sym == "m":
+            menu = True
+        elif sym in ("u", "B", "U", "C", "X", "P"):
+            chars += sym
+        else:
+            oclass = _char_to_class(sym)
+            if oclass is None:
+                lines.append(f"You don't have any {sym}'s.")
+            elif oclass not in olets:
+                olets.append(oclass)
+    mc = parse_menu_classes(chars) if chars else None
+    return KindPick(olets, mc, allflag, menu, lines)
+
+
+class SelectMany(NamedTuple):
+    """What ``select_many`` produced: the chosen ``(item, count)``
+    pairs (count 0 = the whole stack -- core.drop's snapshot shape),
+    C's lines on the way (the refusals and the "That was all." /
+    "No applicable objects." tail, 2530-2533) and the menu request
+    (C's -2 / -3, no port widget)."""
+
+    picks: List[tuple]
+    lines: List[str]
+    menu: bool = False
+
+
+def select_many(
+    world: World,
+    mon_id: str,
+    answer: str = "",
+    word: str = "",
+    obj_ok: Optional[Callable[[Item], bool]] = None,
+    mx: int = 0,
+    goldx: bool = False,
+    choose: Optional[Callable[[Item], str]] = None,
+) -> SelectMany:
+    """C: ggetobj + askchain (src/invent.c 2201-2541) -- the PURE half
+    of "drop several things": the kind-of-thing answer is parsed
+    (``ggetobj``), the pack is walked in pack order, and the survivors
+    come back as ``(item, count)`` pairs for the caller's snapshot
+    (core.doddrop's decision-3 shape -- C's askchain splits and acts
+    INSIDE the loop through ``fn``; the port returns the answers and
+    the caller acts, so a stack that moves cannot invalidate the
+    entries behind it).
+
+    ``answer`` is C's typed kind letters; ``mx`` is C's maximum
+    (0 = unlimited).  ``choose`` is the per-item interrogation (C's
+    yn_function over ynaq / ynNaq, 2450-2470): a callable returning
+    "y" (yes), "n" (no), "a" (yes and all the rest -- C's allflag),
+    "q" (quit) or a decimal count string (C's '#' answer, 2475-2487).
+    With ``choose`` None the walk takes EVERYTHING that passes the
+    filters (C's allflag=1 arm, 2471-2472) -- the pure half.
+
+    Named skips: C's per-class re-prompt (``nextclass``, 2527-2528 --
+    the port walks one class list), the bypass-bit chain walk
+    (2421-2433 -- the snapshot pattern replaces it), the
+    container-explode / unsplitobj arms (2496-2507 -- the caller acts
+    on the snapshot) and the take-off / identify filters (2225-2231).
+    """
+    mon = world.actors[mon_id]
+    if not mon.inventory:
+        # C 2215-2219: You("have nothing to %s.", word)
+        return SelectMany([], [f"You have nothing to {word}."])
+    kind = ggetobj(world, mon, answer, goldx=goldx)
+    picks: List[tuple] = []
+    lines = list(kind.lines)
+    if kind.menu and not kind.classes and kind.mc is None and not kind.allflag:
+        # C 2351-2354: the 'm' answer asks for the inventory menu
+        return SelectMany([], lines, True)
+    dud = cnt = 0
+    allflag = kind.allflag
+    for it in list(mon.inventory):
+        if kind.classes and it.oclass not in kind.classes:
+            continue
+        if kind.mc is not None and not allow_category(world, it, kind.mc, goldx):
+            continue
+        if obj_ok is not None and not obj_ok(it):
+            continue
+        if not allflag:
+            if choose is None:
+                # C's allflag arm is the only one without a question;
+                # with no chooser the walk IS the all-flag walk
+                pass
+            else:
+                sym = choose(it)
+                if sym == "q":
+                    break
+                if sym == "n":
+                    dud += 1
+                    continue
+                if sym == "a":
+                    allflag = True
+                elif sym.isdigit() and int(sym) > 0:
+                    picks.append((it, int(sym)))
+                    cnt += 1
+                    if mx and cnt >= mx:
+                        break
+                    continue
+                elif sym != "y":
+                    continue
+        picks.append((it, 0))
+        cnt += 1
+        if mx and cnt >= mx:
+            break
+    if choose is not None:
+        # C 2530-2533: anything done or declined -> "That was all.";
+        # nothing applied at all -> "No applicable objects."
+        if dud or cnt:
+            lines.append("That was all.")
+        else:
+            lines.append("No applicable objects.")
+    return SelectMany(picks, lines)
+
+
 __all__ = [
     "BUC_BLESSED",
     "BUC_CURSED",
+    "BUC_PHRASES",
     "BUC_UNCURSED",
     "BUC_UNKNOWN",
     "CONTAINED_SYM",
     "ENC_STAT",
     "EXT_ENCUMBER",
+    "GETOBJ_PROMPT",
+    "GGETOBJ_PROMPT",
     "GOLD_SYM",
     "INVENT_TYPE_PROMPT",
     "BucTally",
+    "KindPick",
+    "MenuClasses",
+    "SelectMany",
+    "SelectPick",
     "TypePick",
+    "allow_category",
+    "any_obj_ok",
+    "ckunpaid",
+    "ckvalidcat",
+    "class_letters",
+    "count_unpaid",
+    "ggetobj",
+    "have_nothing_to",
+    "is_worn_by_type",
+    "parse_menu_classes",
+    "select",
+    "select_many",
+    "silly_thing",
+    "this_type_only",
     "collect_obj_classes",
     "count_buc",
     "count_contents",

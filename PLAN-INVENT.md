@@ -6,8 +6,12 @@ the `i` / class / `*` / `$` listings and the reduced `doname`; the
 25; the weight / encumbrance group, Wave 26; the gold reads, Wave
 27; and the display MENU half, Wave 41 -- `prinv`, the in-use
 listings, `count_buc` / `tally_bucx` / `count_contents`,
-`dotypeinv`'s core half, the capital `I`); phase G proposed
-(selection and menus), phase H deferred.**
+`dotypeinv`'s core half, the capital `I`; and the selection group,
+Wave 42 -- `select` (getobj's core half), the filter vocabulary
+(`any_obj_ok` / `this_type_only` / `ckvalidcat` / `ckunpaid` /
+`is_worn_by_type` / `MenuClasses`), `silly_thing`, `count_unpaid`,
+`askchain`'s pure walk as `select_many`, `ggetobj` /
+`class_letters`); phase H deferred (#adjust and the rest).**
 Written against the tree that has 521 tests green and mypy clean, with
 Wave 3 (mklev / mkroom / mkmap + doors) landed and PLAN-MAKEMON /
 PLAN-MKOBJ / PLAN-SPECIAL-ROOMS / PLAN-SPLEV proposed.  This is the
@@ -512,22 +516,35 @@ phase G's neighbourhood; the unpaid / billx arms of `dotypeinv`
 gold/class lists work; rendering allocates no state; `I` asks the
 class question and the BUC letters list through the prinv form.
 
-### Phase G — selection and menus (~1.5 sessions)
+### Phase G — selection and menus (~1.5 sessions) — **LANDED** (Wave 42)
 
-1. `invent.select` (decision 7): the filter vocabulary (`any_obj_ok`,
-   `ckvalidcat`, `ckunpaid`, `allow_category`, `is_worn_by_type`,
-   `this_type_only`), the count prefix (`splittable` / `adjust_split`),
-   and `silly_thing`'s refusal table.
-2. `ggetobj` / `askchain`: the multi-item loop, expressed as
-   `select_many(world, mon, word, **filters) -> List[Tuple[Item, int]]`
-   — the *pure* half of "drop several things", consumed by
-   PLAN-DROP phase B.
-3. `loot_classify` / `inuse_classify` / `loot_xname`: the classification
-   that both the drop menu and the loot menu use.
+1. ✅ `invent.select` (decision 7's CORE half — the letter lookup,
+   the count prefix's refusals and the split; C 2002-2088): the
+   filter vocabulary (`any_obj_ok`, `ckvalidcat`, `ckunpaid`,
+   `allow_category` (pickup.c 523-592, the `MenuClasses` frozen
+   value for C's four filter globals), `is_worn_by_type`,
+   `this_type_only`), the count prefix (`splittable` — `adjust_split`
+   is the #adjust family, phase H, named out), and `silly_thing`'s
+   refusal table (the OBSOLETE_HANDLING block is `#ifdef`'d off in C;
+   the live arms are the generic line and the Amulet's).  The
+   front-end's getobj half (the prompt, the letters, the retry loop,
+   the command queue, the `?` / `*` menu) stays in `ui/prompts.py`.
+2. ✅ `ggetobj` / `askchain`: the multi-item loop, expressed as
+   `select_many(world, mon_id, answer, ...) -> SelectMany`
+   (the `(Item, count)` pairs + C's tail lines + the menu flag) —
+   the *pure* half of "drop several things", consumed by
+   PLAN-DROP phase B's `doddrop` snapshot; `class_letters` is C's
+   prompt vocabulary (2233-2258) and `ggetobj` the answer parse
+   (2297-2349, the take-off block named out).
+3. ⏳ `loot_classify` / `inuse_classify` / `loot_xname`: NOT ported —
+   the loot menus are the decision-5 collapse (PLAN-PICKUP §5.4) and
+   the display group's listings already cover the drop side; the
+   classification lands with a monster-pack / loot-menu wave if one
+   is ever written.
 
-**Exit:** every refusal message C has is reachable from a unit test;
-`select_many` is the only selection helper the drop/wield/loot code
-needs.
+**Exit:** ✅ every refusal message C has is reachable from a unit
+test (the phase-G tests in `tests/test_invent.py`); `select_many`
+is the only selection helper the drop/wield/loot code needs.
 
 ### Phase H — deferred, listed so nobody re-decides
 
@@ -684,8 +701,8 @@ the identification port), `dounpaid` / `find_unpaid` / `count_unpaid`
 - [x] `i` and the per-class lists render from `xprname` (phase F's
       non-menu half; `doname` is the reduced phase-C stand-in, so the
       article / BUC / `+N` wording is still open)
-- [ ] `invent.select` / `select_many` give every C refusal message a
-      test
+- [x] `invent.select` / `select_many` give every C refusal message a
+      test (Wave 42 — the phase-G tests in `tests/test_invent.py`)
 - [x] `mypy` clean, `flake8` clean, the whole existing suite green
       (1206 tests)
 - [x] `ARCHITECTURE.md` gains the invent row in the module map and the

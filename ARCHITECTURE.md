@@ -383,9 +383,25 @@ details live in the PLAN-*.md files and the module docstrings):**
   and the message re-routing, Wave 25), weight / encumbrance
   (phase D -- Wave 26: `weight_cap` / `inv_weight` /
   `calc_capacity` / `near_capacity` / `max_capacity`, `ENC_STAT`,
-  the status line's burden word) and gold (phase E -- Wave 27)
-  have landed.  Still open from the plan: `getobj` / selection
-  (phase G) and `#adjust` (phase H).  Phase B (stacking:
+  the status line's burden word), gold (phase E -- Wave 27), the
+  display menu half (phase F -- Wave 41: `prinv`, the in-use
+  listings, the tallies, `dotypeinv`'s core half) and SELECTION
+  (phase G -- Wave 42) have landed: `select` is C's getobj AFTER
+  the keystroke (decision 7's core half -- the letter lookup's two
+  retry lines, the obj_ok rejection through `silly_thing`, the gold
+  arm, the throw-only count rules, the `split_otmp` split; the
+  front-end's prompt / letters / retry loop stay in
+  `ui/prompts.py`), the filter vocabulary is `any_obj_ok` /
+  `allow_category` (the `MenuClasses` frozen value for C's four
+  filter globals) / `ckvalidcat` / `ckunpaid` / `count_unpaid` /
+  `is_worn_by_type` / `this_type_only`, and the multi-item surface
+  is `class_letters` / `ggetobj` / `select_many` (ggetobj +
+  askchain as the PURE half: the `(Item, count)` pairs for the
+  caller's snapshot, C's "That was all." / "No applicable
+  objects." tails -- the helper PLAN-DROP's `doddrop` and the
+  loot menus were waiting on).  Still open from the plan: `#adjust`
+  (phase H, deferred) and `loot_classify` / `loot_xname` (the loot
+  menus -- a monster-pack wave).  Phase B (stacking:
   `mergable` / `merge_choice` / `merged` / `stackobj` /
   `splittable`) landed with the "genesis residue" session.
 - The drop and wield system (PLAN-DROP.md, core/drop.py +

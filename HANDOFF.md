@@ -13,7 +13,86 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the display menu-half round):
+**Current tree state (the selection-group round):
+Wave 42 / PLAN-INVENT phase G (selection and menus) landed —
+PHASE G IS COMPLETE (phases A-G, Waves 24-27 + 41-42).**
+What landed (suite **2061 → 2075 green**, mypy clean over **145
+files**, flake8 / black clean):
+
+1. **`core/invent.py`**: the selection group — `select` (C 2002-2088,
+   getobj AFTER the keystroke — decision 7's CORE half: the letter
+   lookup, the two retry lines "You don't have that object." /
+   "You don't have that many!  You have only N." (`again` is C's
+   loop), the obj_ok rejection through `silly_thing`, the gold arm
+   "You cannot %s gold." (2007-2014), the throw-only count rules
+   (2028-2047), and the `split_otmp` split (2075-2087 — C splits
+   whenever `cnt != quan` and the stack is splittable, NO lower
+   bound; the cursed-loadstone corpsenm kludge dropped with the
+   belief bookkeeping; the split child is FREE, the caller places
+   it).  The filter vocabulary: `any_obj_ok` (1709-1715),
+   `silly_thing` (2093-2131 — the OBSOLETE_HANDLING block is
+   `#ifdef`'d off in C; the live arms are the generic
+   `silly_thing_to` line and the Amulet's; a KNOWN fake amulet is
+   just silly), `count_unpaid` (3571-3584, the container recursion),
+   `ckunpaid` (2142-2146), the **`MenuClasses`** frozen value (C's
+   four filter globals + `gv.valid_menu_classes`, pickup.c 481-502)
+   with `parse_menu_classes` ('P' is the picked filter's OWN flag,
+   NOT a BUC letter), `allow_category` (pickup.c 523-592 — the
+   no-filter-matches-anything gate, the coin special case 535-536,
+   the BUC categorization with the goldX coin arm), `ckvalidcat`
+   (2135-2140), `is_worn_by_type` (pickup.c 608-612),
+   `this_type_only` (3839-3869 — dotypeinv's callback, 'P' always
+   False: no pickup_prev), `have_nothing_to` (1912-1914),
+   `GETOBJ_PROMPT` / `GGETOBJ_PROMPT` (and `_BUC_PHRASES` became the
+   public `BUC_PHRASES`).  The multi-item surface: `class_letters`
+   (C 2233-2258 — the ilets[] prompt vocabulary), `ggetobj`
+   (2297-2349 — the answer parse; the take-off block 2286-2326 is
+   the take-off menu's, named out) and `select_many` (ggetobj +
+   askchain 2376-2541 as the PURE half — the `(Item, count)` pairs
+   for the caller's snapshot (C's askchain splits and acts INSIDE
+   the loop through `fn`; the port returns the answers so a stack
+   that moves cannot invalidate the entries behind it —
+   `core/doddrop`'s decision-3 shape); the `choose` callback is C's
+   yn_function over ynaq / ynNaq — "y" / "n" / "a" / "q" / a
+   decimal count string; the tails are C's own: "That was all."
+   after any answered or DECLINED item, "No applicable objects."
+   only when nothing was even asked about; the 'm' answer is the
+   menu request, C's -2 / -3).  The plan's item 3
+   (`loot_classify` / `inuse_classify` / `loot_xname`) is NOT
+   ported — the loot menus are the decision-5 collapse; named in
+   the plan and done/README's row.
+2. **Tests**: 14 new in `tests/test_invent.py` (the letter lookup +
+   the two retry lines, the silly_thing rejection with no retry, the
+   gold arm + `any_obj_ok`, the split (the free child, the
+   whole-stack no-op, the cursed loadstone no-split), the throw
+   count rules incl. the coin tail's absence and GETOBJ_ALLOWCNT,
+   the silly_thing amulet arms, `parse_menu_classes`, the
+   `allow_category` ladder (the coin special case, the BUC arms, the
+   unpaid container arm through `count_unpaid`'s recursion),
+   `is_worn_by_type` / `this_type_only`, `have_nothing_to`,
+   `class_letters`, the `ggetobj` parse, the `select_many` walk
+   (the filters, the chooser's five answers, mx, the menu, the two
+   tail lines) and the no-turn pin (PLAN-INVENT §6's last trap —
+   a refusal is a line, never a turn)).  Suite 2061 → **2075
+   green**, mypy clean over **145 files**, flake8 / black clean; the
+   `splittable` gate mutation-checked (neutering it turned EXACTLY
+   the split test red, restored, re-verified green).
+
+**C facts the round pinned:** (1) C's split_otmp has NO
+`cnt < quan` gate — the "too many" refusal is the only bound, so
+an under-count splits off the asked amount; (2) the throw count rule
+refuses cnt > 1 on a NON-coin even when it fits (2039 — the throw
+code splits a single item anyway), and the "and can only throw one
+at a time" tail rides `quan > 1` ONLY (2042-2043 — a 1-stack says
+just "You only have 1."); (3) askchain's "No applicable objects."
+(2532-2533) answers only when NOTHING was asked about — every
+declined item counts as `dud` and still draws "That was all.";
+(4) C's `count_unpaid` recurses through containers (3579-3581) — a
+box holding an unpaid sword counts 2; (5) a NamedTuple field may not
+be named `count` (it shadows the tuple method — mypy caught it; the
+field is `quan`).
+
+**Previous round (the display menu-half round):
 Wave 41 / PLAN-INVENT phase F (the menu half) landed — PHASE F IS
 COMPLETE (phases A-F, Waves 24-27 + 41).**
 What landed (suite **2047 → 2061 green**, mypy clean over **145
@@ -1728,8 +1807,34 @@ to `/Users/topik/llm_workspace/.trash` — no new stray.)
   load-bearing in test_pickup_look.py and test_stairs.py too) — a
   gate shared by several subsystems mutates into more than its own
   suite.
+- **Tooling notes (Dec 11, the phase-G selection round):** (1) The
+   pytest `paths` quirk held this round too — only the no-paths
+   whole-suite run was used (the keyword filter worked for the
+   targeted re-runs).  (2) **A keyword-filtered pytest run DESELECTS
+   most of the suite — a fixture bug in a new test can hide behind
+   it**: the keyword run passed 9/9 while the full suite found 5 red
+   pins in the same new block (the glyph table's '=' is RING not
+   WAND, the class_letters walk order, a duplicate `oclass=` kwarg).
+   Always finish with the whole-suite run before declaring a round
+   green.  (3) A docstring that ENDS in a quoted C line collides
+   with the closing `"""` (two syntax errors this round — check the
+   closing quote when a docstring's last words are in quotes).  (4)
+   A `NamedTuple` field may not be named `count` (it shadows the
+   tuple method — mypy catches it; the house fix is `quan`).  (5)
+   The `typed()` fixture convention (hand-built over the real
+   OBJECTS rows) belongs in test_stacking.py's header; this round
+   copied it into test_invent.py's phase-G block with a `kw.pop(
+   "oclass")` guard so a stray `oclass=` kwarg cannot collide.
 
 ## 5. Next steps
+
+**The next writable act (Wave 42 onward): PLAN-KICK phase C
+(`findit()` / `mfind0()` / the autosearch intrinsic), PLAN-THROW
+phase H item 2 (`throw_gold` — its gold machinery landed with Wave
+27 and the selection surface with Wave 42), the scroll STUBs, or
+the §4 small items.  PLAN-INVENT's phases A-G are COMPLETE (phase
+H `#adjust` is deferred by the plan itself).**
+
 1. ~~**PLAN-THROW phase D**~~ — **DONE** (Wave 17).
 2. ~~**PLAN-THROW phase E**~~ — **DONE** (Wave 18).  ~~**PLAN-THROW
    phase F**~~ — **DONE** (Wave 19, recovery round).  ~~**PLAN-THROW
@@ -1763,7 +1868,17 @@ to `/Users/topik/llm_workspace/.trash` — no new stray.)
    `W_SADDLE`, the capital `I` keeping its case, 14 tests, one
    mutation check).  **Next: PLAN-INVENT phase G** (`getobj` /
    `select_many` — the pickup surface's only real residue), or the
-   small items of §4.  ~~PLAN-PICKUP phase E (`look_here`)~~ — **DONE** (Wave
+   small items of §4.  ~~PLAN-INVENT phase G (`getobj` /
+   `select_many`)~~ — **DONE** (Wave 42, see §2: `select` (getobj's
+   core half), the filter vocabulary (`any_obj_ok` /
+   `silly_thing` / `count_unpaid` / `ckunpaid` / `MenuClasses` +
+   `parse_menu_classes` / `allow_category` / `ckvalidcat` /
+   `is_worn_by_type` / `this_type_only` / `have_nothing_to`),
+   `class_letters` / `ggetobj` / `select_many`, 14 tests, one
+   mutation check; the plan's `loot_classify` item is the
+   decision-5 collapse, named out — **PLAN-INVENT's phases A-G are
+   COMPLETE, only the deferred phase H (`#adjust`) remains**).
+   ~~PLAN-PICKUP phase E (`look_here`)~~ — **DONE** (Wave
    39, see §2: `look_here` / `dolook` / `check_here` / `read_engr` /
    `describe_decor`'s subset, `LookCommand` + the `:` keys + the
    no-turn `step` arm + the `_do_move` hook (decision 8 — the audit

@@ -1346,3 +1346,445 @@ def test_the_phase_f_listings_render_the_demo_pack():
     # empty line -- the i-list's "e - ring of protection (+1)" is the
     # carried ring, not a worn one
     assert display_rings(w.hero) == ["You are not wearing any rings."]
+
+
+# ============================================================
+# The selection group (phase G, Wave 42 -- C's getobj / ggetobj /
+# askchain; the filter vocabulary pickup.c owns)
+# ============================================================
+
+from core.invent import (  # noqa: E402  (the phase-G group, appended)
+    MenuClasses,
+    allow_category,
+    any_obj_ok,
+    ckunpaid,
+    class_letters,
+    count_unpaid,
+    ggetobj,
+    have_nothing_to,
+    is_worn_by_type,
+    parse_menu_classes,
+    select,
+    select_many,
+    silly_thing,
+    this_type_only,
+)
+from core.mkobj import coarse_otype  # noqa: E402
+from core.objects import OBJECTS, O  # noqa: E402  (O = the ObjType alias)
+
+
+def typed(otyp: int, id: str, **kw) -> Item:
+    """A hand-built item of a REAL OBJECTS row (the test_stacking.py
+    convention: the otyp / oclass / weight ride the row, so the
+    class-glyph and merge rules read the table, not the fixture)."""
+    kw.pop("oclass", None)  # the row decides the class, not the fixture
+    return Item(
+        id=id,
+        otype=coarse_otype(otyp),
+        name=OBJECTS[otyp].name,
+        otyp=otyp,
+        oclass=int(OBJECTS[otyp].oclass),
+        **kw,
+    )
+
+
+# ------------------------------------------------------------
+# select -- decision 7's CORE half of getobj (C 2002-2088)
+# ------------------------------------------------------------
+
+
+def test_select_finds_the_letter_and_answers_c_retry_lines():
+    """C: the letter lookup (2002-2005) and getobj's two retry lines:
+    "You don't have that object." (2058-2062, the question comes back)
+    and "You don't have that many!  You have only N." (2063-2068,
+    also a loop).  The pack is NOT ticked by a refusal (PLAN-INVENT
+    §6's last trap -- a selection is pure)."""
+    w = make_world()
+    addinv(
+        w,
+        "player",
+        thing(
+            id="s_0", name="dagger", quan=3, oclass=ObjClass.WEAPON.value, invlet="a"
+        ),
+    )
+    ok = select(w, "player", "a", "drop")
+    assert ok.item is not None and ok.item.id == "s_0" and ok.text == ""
+    miss = select(w, "player", "z", "drop")
+    assert miss.item is None
+    assert miss.text == "You don't have that object."
+    assert miss.again  # C loops on this line
+    many = select(w, "player", "a", "drop", count=5)
+    assert many.item is None
+    assert many.text == "You don't have that many!  You have only 3."
+    assert many.again
+    assert_item_locations(w)
+
+
+def test_select_refuses_an_excluded_object_with_silly_thing():
+    """C: getobj checks the chosen object ONCE, after the lookup
+    (2071-2073): the callback's GETOBJ_EXCLUDE answers silly_thing's
+    "That is a silly thing to %s." and returns NULL -- NO retry."""
+    w = make_world()
+    addinv(
+        w,
+        "player",
+        thing(id="s_0", name="dagger", oclass=ObjClass.WEAPON.value, invlet="a"),
+    )
+    pick = select(w, "player", "a", "wear", obj_ok=lambda it: False)
+    assert pick.item is None
+    assert pick.text == "That is a silly thing to wear."
+    assert not pick.again
+
+
+def test_select_refuses_gold_under_an_excluding_callback():
+    """C 2007-2014: a coin stack (or the '$' letter) under an
+    excluding callback is "You cannot %s gold." -- C's own line, no
+    silly_thing."""
+    w = make_world()
+    addinv(
+        w,
+        "player",
+        thing(id="s_0", name="gold piece", quan=5, oclass=ObjClass.COIN.value),
+    )
+    pick = select(w, "player", "$", "eat", obj_ok=lambda it: False)
+    assert pick.item is None
+    assert pick.text == "You cannot eat gold."
+    assert not pick.again
+    # any_obj_ok (C 1709-1715, do.c's drop callback) accepts it
+    ok = select(w, "player", "$", "drop", obj_ok=any_obj_ok)
+    assert ok.item is not None and ok.item.id == "s_0"
+
+
+def test_select_splits_a_count_prefix():
+    """C's split_otmp (2075-2087): a partial count splits the stack
+    and the returned item is the fresh free CHILD (mkobj.splitobj);
+    a count EQUAL to quan leaves the stack whole.  A cursed
+    loadstone does not split (splittable, 1662-1668) -- C's
+    corpsenm kludge (2083-2085) is dropped with the belief
+    bookkeeping."""
+    w = make_world()
+    addinv(
+        w,
+        "player",
+        thing(id="s_0", name="arrow", quan=5, oclass=ObjClass.WEAPON.value, invlet="a"),
+    )
+    pick = select(w, "player", "a", "drop", count=2)
+    assert pick.item is not None and pick.item.id != "s_0"
+    assert pick.item.quan == 2 and pick.item.carrier is None  # the child
+    assert pick.quan == 2
+    # C leaves the split child FREE (the caller places it -- C's dropx
+    # does); the invariant holds once the caller has
+    place_object(w, pick.item, HERO_POS, w.lev)
+    assert_item_locations(w)
+    whole = select(w, "player", "a", "drop", count=3)
+    assert whole.item is not None and whole.item.id == "s_0"
+    stone = addinv(
+        w, "player", typed(O.LOADSTONE, "s_1", cursed=True, quan=2, invlet="b")
+    )
+    keep = select(w, "player", "b", "drop", count=1)
+    assert keep.item is stone  # not splittable -> the stack stays
+    assert stone.quan == 2
+
+
+def test_select_count_rules_for_throw():
+    """C 2028-2047: only "throw" accepts counts, and only for gold
+    over one at a time; a non-coin stack over its quan answers
+    "You only have N and can only throw one at a time.", and a
+    1-stack over 1 answers "You can only throw one at a time."
+    """
+    w = make_world()
+    addinv(
+        w,
+        "player",
+        thing(id="s_0", name="dagger", oclass=ObjClass.WEAPON.value, invlet="a"),
+    )
+    addinv(
+        w,
+        "player",
+        thing(id="s_1", name="arrow", quan=3, oclass=ObjClass.WEAPON.value, invlet="b"),
+    )
+    addinv(
+        w,
+        "player",
+        thing(id="s_2", name="gold piece", quan=10, oclass=ObjClass.COIN.value),
+    )
+    over = select(w, "player", "b", "throw", count=5)
+    assert over.text == "You only have 3 and can only throw one at a time."
+    assert over.again
+    # C 2039-2046: cnt <= quan but > 1 on a NON-coin -> the plain
+    # "can only throw one at a time." (the dagger is a 1-stack: cnt
+    # 2 > quan 1 takes the "You only have 1." arm -- the tail rides
+    # quan > 1 only, C 2042-2043)
+    one = select(w, "player", "a", "throw", count=2)
+    assert one.text == "You only have 1."
+    two = select(w, "player", "b", "throw", count=2)
+    assert two.text == "You can only throw one at a time."
+    # gold over quan: the "and can only throw" tail is NON-coin only
+    # (C 2041-2043), so a coin stack says just "You only have 10."
+    gold = select(w, "player", "$", "throw", count=12)
+    assert gold.text == "You only have 10."
+    # C 2039: a count > 1 on a NON-coin is refused even when it fits
+    # (the throw code splits a single item anyway) -- a count of 1 or
+    # no count is the legal non-coin answer
+    ok = select(w, "player", "b", "throw", count=1)
+    assert ok.item is not None and ok.quan == 1
+    place_object(w, ok.item, HERO_POS, w.lev)  # the split child is free
+    assert_item_locations(w)
+    plain = select(w, "player", "b", "throw")
+    assert plain.item is not None and plain.quan == 0
+    # a command without GETOBJ_ALLOWCNT refuses the count outright
+    # (C 1940-1942)
+    nc = select(w, "player", "a", "drop", count=1, allow_count=False)
+    assert nc.text == "No count allowed with this command."
+    assert_item_locations(w)
+
+
+# ------------------------------------------------------------
+# silly_thing (C 2093-2131)
+# ------------------------------------------------------------
+
+
+def test_silly_thing_is_the_generic_line_plus_the_amulet_arm():
+    """C: the OBSOLETE_HANDLING block is #ifdef'd off, so the live
+    arms are the generic silly_thing_to (decl.c 43) and the Amulet's
+    "The Amulet doesn't like being called names." (2125-2128, the
+    FAKE arm only when NOT known -- a known fake is just silly)."""
+    assert silly_thing("zap") == "That is a silly thing to zap."
+    real = typed(O.AMULET_OF_YENDOR, "am", oclass=int(ObjClass.AMULET.value))
+    assert silly_thing("call", real) == ("The Amulet doesn't like being called names.")
+    # the generic line for any other word or object
+    assert silly_thing("call", real) != "That is a silly thing to call."
+    assert silly_thing("call", thing(id="x", name="stone")) == (
+        "That is a silly thing to call."
+    )
+    fake_known = typed(O.FAKE_AMULET_OF_YENDOR, "fk", known=True)
+    assert silly_thing("call", fake_known) == ("That is a silly thing to call.")
+
+
+# ------------------------------------------------------------
+# the filter vocabulary (allow_category / this_type_only / the
+# MenuClasses set)
+# ------------------------------------------------------------
+
+
+def test_parse_menu_classes_categorizes_the_letters():
+    """C: add_valid_menu_class (pickup.c 479-503): a class glyph sets
+    the class filter, B/U/C/X the BUC filter, 'u' the shop filter,
+    'P' the picked filter -- 'P' is NOT a BUC letter."""
+    # '=' is the RING glyph, 'B'/'X' the BUC letters, 'u' the shop
+    mc = parse_menu_classes("=uBX")
+    assert mc.classes == frozenset({int(ObjClass.RING)})
+    assert mc.buc == frozenset({"B", "X"})
+    assert mc.unpaid and not mc.picked
+    assert mc.any()
+    assert not parse_menu_classes("").any()
+
+
+def test_allow_category_is_the_filter_ladder():
+    """C: allow_category (pickup.c 523-592).  With NO filter active
+    NOTHING matches (527-529).  The class list, then the unpaid
+    filter (a container holding an unpaid object counts -- C 563-567,
+    ckunpaid), then the BUC filter (572-587: the object's own bucx
+    letter; COINS are 'U' -- or 'X' under goldX -- whatever else is
+    filtered).  The coin special case (535-536): with a CLASS filter
+    active a coin is accepted exactly when coins are in the list,
+    REGARDLESS of the BUC filter."""
+    w = make_world()
+    sword = typed(O.DAGGER, "f_0", invlet="a")
+    gold = typed(O.GOLD_PIECE, "f_1", quan=5, invlet="$")
+    w.hero.inventory.extend([sword, gold])
+    # no filter -> nothing matches
+    none = MenuClasses()
+    assert not allow_category(w, sword, none)
+    # the class list
+    swords = MenuClasses(classes=frozenset({int(ObjClass.WEAPON)}))
+    assert allow_category(w, sword, swords)
+    assert not allow_category(w, gold, swords)
+    coins = MenuClasses(classes=frozenset({int(ObjClass.COIN)}), buc=frozenset({"B"}))
+    # the coin special case: coins in the class list ride even a 'B'
+    assert allow_category(w, gold, coins)
+    assert not allow_category(w, sword, coins)
+    # the BUC filter: an unbknown object is 'X'; the coin is 'U' (the
+    # goldX default)
+    bucx = MenuClasses(buc=frozenset({"X"}))
+    assert allow_category(w, sword, bucx)
+    assert not allow_category(w, gold, bucx)
+    bucu = MenuClasses(buc=frozenset({"U"}))
+    assert allow_category(w, gold, bucu)
+    assert not allow_category(w, sword, bucu)
+    # the unpaid filter (C 563-567, the container arm through
+    # ckunpaid / count_unpaid)
+    unpaid_only = MenuClasses(unpaid=True)
+    assert not allow_category(w, sword, unpaid_only)
+    sword.unpaid = True
+    assert allow_category(w, sword, unpaid_only)
+    box = addinv(
+        w, "player", thing(id="f_2", name="box", oclass=ObjClass.TOOL.value, invlet="b")
+    )
+    sword.carrier = None
+    add_to_container(w, box, sword)
+    assert allow_category(w, box, unpaid_only)  # holds the unpaid sword
+    # C's count_unpaid recurses through the container (3579-3581):
+    # the unpaid sword inside the box counts too
+    assert count_unpaid(w, w.hero.inventory) == 2  # the sword + the box
+    # ...and ckunpaid reads the container arm
+    assert ckunpaid(w, box)
+    assert_item_locations(w)
+
+
+def test_is_worn_by_type_and_this_type_only():
+    """C: is_worn_by_type (pickup.c 608-612) = is_worn AND
+    allow_category.  this_type_only (invent.c 3839-3869) is
+    dotypeinv's callback: the BUC letters with their coin arm, 'P'
+    (pickup_prev -- no port field) always False, every other spec the
+    plain class comparison."""
+    w = make_world()
+    mail = typed(O.CHAIN_MAIL, "t_0", invlet="a", bknown=True, cursed=True)
+    addinv(w, "player", mail)
+    from core.worn import setworn
+
+    setworn(w.hero, mail, W_ARM)
+    swords = MenuClasses(classes=frozenset({int(ObjClass.ARMOR)}))
+    assert is_worn_by_type(w, mail, swords)
+    assert not is_worn_by_type(w, mail, MenuClasses())
+    # this_type_only: the BUC arms
+    assert this_type_only(mail, "C")
+    assert not this_type_only(mail, "B")
+    assert this_type_only(mail, "U") is False
+    gold = typed(O.GOLD_PIECE, "t_1", quan=5, invlet="$")
+    assert this_type_only(gold, "U")
+    assert not this_type_only(gold, "X")
+    assert this_type_only(gold, "X", goldx=True)
+    # 'P' never matches (no pickup_prev)
+    assert not this_type_only(mail, "P")
+    # the class-glyph arm
+    assert this_type_only(mail, "[")
+    assert not this_type_only(mail, "(")  # rings
+    assert not this_type_only(mail, "z")  # no such class
+
+
+def test_have_nothing_to_is_the_getobj_give_up_line():
+    """C 1912-1914, the inaccess counter's "else " arm."""
+    assert have_nothing_to("wear") == "You don't have anything to wear."
+    assert have_nothing_to("wear", inaccess=True) == (
+        "You don't have anything else to wear."
+    )
+
+
+# ------------------------------------------------------------
+# class_letters / ggetobj / select_many (C 2201-2541)
+# ------------------------------------------------------------
+
+
+def test_class_letters_is_the_prompt_vocabulary():
+    """C: ggetobj's ilets[] (2233-2258): the class glyphs, then 'u'
+    when anything is unpaid, the BUC letters whose count_buc is
+    non-zero, then 'a', 'i', 'm'.  A hand-built pack has no bknown
+    (the C default), so 'X' rides; the gold counts UNCURRED."""
+    w = make_world()
+    addinv(w, "player", typed(O.DAGGER, "c_0", invlet="a"))
+    addinv(w, "player", typed(O.CHAIN_MAIL, "c_1", invlet="b"))
+    addinv(w, "player", typed(O.GOLD_PIECE, "c_2", quan=5))
+    # the gold's '$' letter sorts FIRST (the pack is letter-ordered),
+    # so its '$' glyph leads; the walk order is the pack's
+    assert class_letters(w, w.hero) == "$)[ UXaim"
+    # an unpaid item adds the 'u'
+    w.hero.inventory[0].unpaid = True
+    assert "u" in class_letters(w, w.hero)
+
+
+def test_ggetobj_parses_the_kind_answer():
+    """C: ggetobj's answer loop (2297-2349): 'a' the all-flag, 'm'
+    the menu request, the category letters, a class glyph joins the
+    class list (de-duplicated), and any other letter is C's "You
+    don't have any %c's." (2341).  Spaces are skipped (2300-2301)."""
+    w = make_world()
+    mon = w.hero
+    kind = ggetobj(w, mon, "= =a")
+    assert kind.classes == [int(ObjClass.RING)]  # de-duplicated ('=')
+    assert kind.allflag and kind.mc is None
+    kind = ggetobj(w, mon, "m")
+    assert kind.menu
+    kind = ggetobj(w, mon, "BUCXPu")
+    assert kind.mc is not None
+    assert kind.mc.buc == frozenset({"B", "U", "C", "X"})
+    assert kind.mc.picked and kind.mc.unpaid
+    kind = ggetobj(w, mon, "q")
+    assert kind.lines == ["You don't have any q's."]
+
+
+def test_select_many_walks_the_pack_and_answers_the_tails():
+    """C: ggetobj + askchain (2201-2541) as the PURE half: the empty
+    pack answers "You have nothing to %s." (2215-2219); the filters
+    (class / BUC) and obj_ok narrow the walk; the 'm' answer is the
+    menu request (C's -2 / -3, no port widget); and the tail lines
+    are C's own (2530-2533): "That was all." after any answered or
+    declined item, "No applicable objects." when nothing was
+    applicable."""
+    w = make_world()
+    empty = make_world()
+    out = select_many(empty, "player", word="drop")
+    assert out.picks == [] and out.lines == ["You have nothing to drop."]
+
+    addinv(w, "player", typed(O.DAGGER, "m_0", invlet="a"))
+    addinv(w, "player", typed(O.CHAIN_MAIL, "m_1", invlet="b"))
+    addinv(w, "player", typed(O.WAN_TELEPORTATION, "m_2", invlet="c"))
+    # the class filter: only the weapons
+    out = select_many(w, "player", answer=")", word="drop")
+    assert [it.id for it, _ in out.picks] == ["m_0"]
+    # the all-flag skips the questions
+    out = select_many(w, "player", answer="a", word="drop")
+    assert [it.id for it, _ in out.picks] == ["m_0", "m_1", "m_2"]
+    # the chooser: y / n / count / q / a
+    out = select_many(
+        w,
+        "player",
+        word="drop",
+        choose=lambda it: "y" if it.id == "m_0" else "n",
+    )
+    assert [it.id for it, _ in out.picks] == ["m_0"]
+    assert out.lines[-1] == "That was all."
+    # C 2530-2533: every item DECLINED still counts as dud -> "That
+    # was all."; "No applicable objects." only when NOTHING was even
+    # asked about (the rings filter matches nothing)
+    out = select_many(w, "player", word="drop", choose=lambda it: "n")
+    assert out.picks == [] and out.lines == ["That was all."]
+    out = select_many(w, "player", answer="(", word="drop", choose=lambda it: "y")
+    assert out.picks == [] and out.lines == ["No applicable objects."]
+    out = select_many(w, "player", word="drop", choose=lambda it: "q")
+    assert out.picks == []
+    # the count answer rides the pair (C's '#' arm, 2475-2487)
+    out = select_many(
+        w,
+        "player",
+        answer=")",
+        word="drop",
+        choose=lambda it: "2" if it.id == "m_0" else "n",
+    )
+    assert out.picks == [(w.items["m_0"], 2)]
+    # mx caps the walk (C's 2509-2510)
+    out = select_many(w, "player", answer="a", word="drop", mx=2)
+    assert len(out.picks) == 2
+    # the menu answer
+    out = select_many(w, "player", answer="m", word="drop")
+    assert out.menu and out.picks == []
+    assert_item_locations(w)
+
+
+def test_selection_refusals_do_not_tick_the_world():
+    """PLAN-INVENT §6's last trap: a refusal is a line, never a turn --
+    a failed select / select_many leaves the pack AND the turn count
+    untouched (the core functions touch neither by construction; the
+    pin is that nothing raised and nothing moved)."""
+    w = make_world()
+    addinv(
+        w,
+        "player",
+        thing(id="q_0", name="dagger", oclass=ObjClass.WEAPON.value, invlet="a"),
+    )
+    turn = w.turn
+    select(w, "player", "z", "drop")
+    select(w, "player", "a", "wear", obj_ok=lambda it: False)
+    select_many(w, "player", answer=",", word="drop")
+    assert w.turn == turn
+    assert len(w.hero.inventory) == 1

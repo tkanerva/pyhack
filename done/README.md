@@ -216,7 +216,24 @@ and answers C's yn_function ladder over the collected vocabulary, a
 BUC letter listing through the prinv form; the web's `I` gets C's ESC
 answer; `tests/test_invent.py` +12, `tests/test_console.py` +2, the
 BUC arm mutation-checked):
-**2061 tests**, mypy clean over 145 files.)
+**2061 tests**, mypy clean over 145 files.  After the selection
+group (Wave 42, PLAN-INVENT.md phase G -- `core/invent.py`'s
+`select` (C 2002-2088, getobj's CORE half: the letter lookup's two
+retry lines, the obj_ok rejection through `silly_thing`, the gold
+arm, the throw-only count rules, the `split_otmp` split), the
+filter vocabulary (`any_obj_ok`, `silly_thing` (the Amulet arm --
+the OBSOLETE_HANDLING block is `#ifdef`'d off in C),
+`count_unpaid` / `ckunpaid`, the `MenuClasses` frozen filter set +
+`parse_menu_classes`, `allow_category` (pickup.c 523-592, the coin
+special case + the goldX coin arm), `ckvalidcat`,
+`is_worn_by_type`, `this_type_only` (3839-3869),
+`have_nothing_to`), and the multi-item surface (`class_letters`
+(2233-2258), `ggetobj`'s answer parse (2297-2349) and `select_many`
+-- ggetobj + askchain (2376-2541) as the PURE half: the
+`(Item, count)` pairs for the caller's snapshot, C's tail lines
+"That was all." / "No applicable objects."; `tests/test_invent.py`
++14, the `splittable` gate mutation-checked):
+**2075 tests**, mypy clean over 145 files.)
 
 | plan | landed as | tests |
 |---|---|---|
@@ -242,7 +259,7 @@ occupation port).
 
 | plan | state | what is actually left |
 |---|---|---|
-| **PLAN-INVENT.md** | **phases A-F landed** (the pack's single writer, stable letters, the stacking group; the display half — `core/invent.py`'s `xprname` / `display_inventory` / `display_in_use` / `doprgold`, then **the menu half, Wave 41**: `prinv`, `tool_being_used`, the in-use listings `display_wielded` / `display_armor` / `display_rings` / `display_amulet` / `display_tools`, the tallies `count_buc` / `tally_bucx` / `count_contents` / `collect_obj_classes` and `dotypeinv`'s core half, `Item.bknown` + `W_SADDLE`, the capital `I` keeping its case; **phase C in full** — the module (`core/objnam.py` — `xname` / `doname` / `obj_typename` / `just_an` / `the` / `corpse_xname` / `singular` / `add_erosion_words` / `currency`, `tests/test_objnam.py`) and the message re-routing (Wave 25); **phase D** (Wave 26: the weight / encumbrance group, `tests/test_encumbrance.py`); **phase E's gold reads** (Wave 27: `findgold` / `contained_gold` / `hidden_gold` + `Item.cknown`, the `doprgold` stashed-away tail, `gold_wt`; the two STUBs stay named skips) | **C**'s only remainder is the full 30-otyp exit table (a coverage nicety); **D**'s only remainder is the small predicates (`carrying` / `o_on` / … — a caller pulls each in); **E**'s remainder is the leprechaun robbery and the `cknown` writers; **F** is COMPLETE except the menu half of `display_pickinv` (selecting an entry — phase G's `query_objlist` neighbourhood) and the unpaid / billx arms (PLAN-SPECIAL-ROOMS); then **G** `getobj` / `select_many`, **H** `#adjust` |
+| **PLAN-INVENT.md** | **phases A-G landed** (the pack's single writer, stable letters, the stacking group; the display half — `core/invent.py`'s `xprname` / `display_inventory` / `display_in_use` / `doprgold`, then **the menu half, Wave 41**: `prinv`, `tool_being_used`, the in-use listings `display_wielded` / `display_armor` / `display_rings` / `display_amulet` / `display_tools`, the tallies `count_buc` / `tally_bucx` / `count_contents` / `collect_obj_classes` and `dotypeinv`'s core half, `Item.bknown` + `W_SADDLE`, the capital `I` keeping its case; **the selection group, Wave 42 (phase G)**: `select` (getobj's core half — the retry lines, the gold arm, the throw count rules, the split), the filter vocabulary (`any_obj_ok` / `silly_thing` / `count_unpaid` / `ckunpaid` / `MenuClasses` + `parse_menu_classes` / `allow_category` / `ckvalidcat` / `is_worn_by_type` / `this_type_only` / `have_nothing_to`) and `class_letters` / `ggetobj` / `select_many` (the multi-item walk as the pure half); **phase C in full** — the module (`core/objnam.py` — `xname` / `doname` / `obj_typename` / `just_an` / `the` / `corpse_xname` / `singular` / `add_erosion_words` / `currency`, `tests/test_objnam.py`) and the message re-routing (Wave 25); **phase D** (Wave 26: the weight / encumbrance group, `tests/test_encumbrance.py`); **phase E's gold reads** (Wave 27: `findgold` / `contained_gold` / `hidden_gold` + `Item.cknown`, the `doprgold` stashed-away tail, `gold_wt`; the two STUBs stay named skips) | **C**'s only remainder is the full 30-otyp exit table (a coverage nicety); **D**'s only remainder is the small predicates (`carrying` / `o_on` / … — a caller pulls each in); **E**'s remainder is the leprechaun robbery and the `cknown` writers; **F** is COMPLETE except the menu half of `display_pickinv` (selecting an entry) and the unpaid / billx arms (PLAN-SPECIAL-ROOMS); **G** is LANDED except `loot_classify` / `inuse_classify` / `loot_xname` (the loot menus are the decision-5 collapse — they land with a monster-pack wave); then **H** `#adjust` (deferred by the plan) |
 | **PLAN-MKOBJ.md** | phases A-E in substance (`core/mkobj.py`), plus `splitobj` / `unsplitobj` and the container merge rules; the fire-trap regression test is `tests/test_erosion.py::test_fire_trap_erodes_the_worn_armour` | `mkobj_erosions`' rust / rot / corrode predicates, phase G's residue (the bonus item, the chest `!rn2(nroom*5/2)`, the graffiti — `make_engr_at` now exists) |
 | **PLAN-MAKEMON.md** | phases A-E landed (383-row table, the funnel, `mkclass`, `newmonhp`, `peace_minded`, `mongets`, and the `initweap` / `initthrow` / `initinv` species kits) | **E**'s `m_dowear` (a monster's kit is carried, not worn — PLAN-ARMOR §5), **F** groups / `grow_up` / `clone_mon` / `create_critters`, `set_mimic_sym`, **G**'s trap-type table + `mktrap_victim` + the special-room fillers |
 | **PLAN-ARMOR.md** | phases 1-4 landed and tested — phase 4's suite is `tests/test_erosion.py` (16 tests), which also caught the missing `Item.oerodeproof` | the per-type `<Type>_on()` / `<Type>_off()` side effects, still `NotImplementedError` in `core/worn.py` — `core/props.py` is the *query* half only |

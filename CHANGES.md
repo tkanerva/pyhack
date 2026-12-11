@@ -5,6 +5,97 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 42: the selection group -- PLAN-INVENT.md phase G
+
+**Why:** phase F landed the display half and `dotypeinv` as the CORE
+half of decision 7's split; phase G is the same split applied to the
+SELECTION surface -- C's getobj / ggetobj / askchain.  The front-ends
+already owned the question half (ui/prompts: the prompt, the letters,
+the retry loop); what was missing was the core validation -- the
+letter lookup's refusals, the count prefix, the split, the
+class/category filter vocabulary and the multi-item walk that
+PLAN-DROP's `doddrop` snapshot and PLAN-PICKUP's loot menus were
+waiting on.  What landed (suite **2061 → 2075 green**, mypy clean
+over **145 files**, flake8 / black clean):
+
+1. **`core/invent.py`**: the selection group -- `select` (C 2002-2088,
+   getobj AFTER the keystroke: the letter lookup, the two retry lines
+   "You don't have that object." / "You don't have that many!  You
+   have only N." (the `again` flag is C's loop), the obj_ok
+   rejection through `silly_thing`, the gold arm "You cannot %s
+gold." (2007-2014), the throw-only count rules (2028-2047 -- a
+   count > 1 on a non-coin is refused even when it fits, and the
+   "and can only throw one at a time" tail rides `quan > 1` ONLY),
+   and the `split_otmp` split (2075-2087 -- C splits whenever
+   `cnt != quan` and the stack is splittable, NO lower bound; the
+   cursed-loadstone corpsenm kludge is dropped with the belief
+   bookkeeping).  The filter vocabulary: `any_obj_ok` (1709-1715),
+   `silly_thing` (2093-2131 -- the OBSOLETE_HANDLING block is
+   `#ifdef`'d off in C, so the live arms are the generic
+   `silly_thing_to` line and the Amulet's "doesn't like being called
+   names"; a KNOWN fake amulet is just silly), `count_unpaid`
+   (3571-3584, the container recursion), `ckunpaid` (2142-2146), the
+   `MenuClasses` frozen value (C's four filter globals +
+   `gv.valid_menu_classes`, pickup.c 481-502) with `parse_menu_classes`
+   ('P' is the picked filter's OWN flag, not a BUC letter),
+   `allow_category` (pickup.c 523-592 -- the no-filter-matches-anything
+   gate, the coin special case 535-536, the BUC categorization with
+   the goldX coin arm), `ckvalidcat` (2135-2140), `is_worn_by_type`
+   (pickup.c 608-612), `this_type_only` (3839-3869 -- the dotypeinv
+   callback, 'P' always False: no pickup_prev), `have_nothing_to`
+   (1912-1914).  And the multi-item surface: `class_letters` (C
+   2233-2258 -- the ilets[] prompt vocabulary), `ggetobj` (2297-2349
+   -- the answer parse; the take-off block 2286-2326 is the
+   take-off menu's, named out) and `select_many` (ggetobj +
+   askchain 2376-2541 as the PURE half: the `(Item, count)` pairs
+   for the caller's snapshot -- C's askchain splits and acts INSIDE
+   the loop through `fn`, the port returns the answers so a stack
+   that moves cannot invalidate the entries behind it; the `choose`
+   callback is C's yn_function over ynaq / ynNaq -- "y" / "n" / "a"
+   / "q" / a decimal count string; the tails are C's own: "That was
+   all." after any answered or DECLINED item, "No applicable
+   objects." only when nothing was even asked about; the 'm' answer
+   is the menu request, C's -2 / -3).  `GETOBJ_PROMPT` /
+   `GGETOBJ_PROMPT` joined the prompt constants and `_BUC_PHRASES`
+   became the public `BUC_PHRASES`.
+2. **Tests**: 14 new in `tests/test_invent.py` (the letter lookup +
+   the two retry lines, the silly_thing rejection with no retry, the
+   gold arm + `any_obj_ok`, the split (the free child, the whole-
+   stack no-op, the cursed loadstone no-split), the throw count
+   rules incl. the coin tail's absence and GETOBJ_ALLOWCNT, the
+   silly_thing amulet arms, `parse_menu_classes`, the
+   `allow_category` ladder (the coin special case, the BUC arms,
+   the unpaid container arm through `count_unpaid`'s recursion),
+   `is_worn_by_type` / `this_type_only`, `have_nothing_to`,
+   `class_letters`, the `ggetobj` parse, the `select_many` walk
+   (the filters, the chooser's five answers, mx, the menu, the two
+   tail lines) and the no-turn pin (PLAN-INVENT §6's last trap --
+   a refusal is a line, never a turn)).  Suite 2061 → **2075
+   green**, mypy clean over **145 files**, flake8 / black clean; the
+   `splittable` gate mutation-checked (neutering it turned EXACTLY
+   the split test red, restored, re-verified green).
+
+**C facts the round pinned:** (1) C's split_otmp has NO
+`cnt < quan` gate -- the "too many" refusal is the only bound, so
+an under-count splits off the asked amount (the port's
+`splitobj` guard matches C's panic case, which C's own
+`cnt != quan` skips); (2) the throw count rule refuses cnt > 1 on a
+NON-coin even when it fits (2039 -- the throw code splits a single
+item anyway), and the "and can only throw one at a time" tail rides
+`quan > 1` ONLY (2042-2043 -- a 1-stack says just "You only have
+1."); (3) askchain's "No applicable objects." (2532-2533) answers
+only when NOTHING was asked about -- every declined item counts as
+`dud` and still draws "That was all." (2530-2531); (4) C's
+`count_unpaid` recurses through containers (3579-3581) -- a box
+holding an unpaid sword counts 2; (5) a NamedTuple field may not be
+named `count` (it shadows the tuple method -- mypy caught it; the
+field is `quan`).
+
+**Next:** PLAN-KICK phase C (`findit()` / `mfind0()` / the
+autosearch intrinsic), PLAN-THROW phase H item 2 (`throw_gold` --
+its gold machinery landed with Wave 27 and the selection surface
+with this wave), the scroll STUBs, or the §4 small items.
+
 ## Wave 41: the display menu half -- PLAN-INVENT.md phase F (COMPLETE)
 
 **Why:** phase F's non-menu half rendered the `i` / class / `*` / `$`
