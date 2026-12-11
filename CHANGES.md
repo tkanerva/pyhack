@@ -5,6 +5,89 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 37: the containers -- PLAN-PICKUP.md phase C
+
+**Why:** phase B (Wave 36) left the pack weight-aware but a chest a
+single opaque object -- `carry_count`'s `container` parameter raised
+`NotImplementedError` by design, and `Item.cknown` (Wave 27) had no
+writer.  Phase C lands the player-facing half of src/pickup.c: the
+five small predicates, the two movers, the dispatcher, and the
+`cknown` writer.  What landed:
+
+1. **`core/pickup.py`**: the container group -- `delta_cwt` (C
+   1547-1570: the weight delta an object's move in / out of a
+   container makes; the bag-of-holding BUC scaling is the only arm
+   that is not the object's own weight, and the temporary removal is
+   a pop / append of the id list), `container_at` (C 2027-2042),
+   `able_to_loot` (C 2044-2073 -- the pool / lava / nolimbs /
+   free-hand refusals; the can_reach_floor half is a named skip: no
+   swallowed / stuck / levitation / steed state), `u_handsy` (C
+   2949-2960) + `freehand` (engrave.c 474-478), `stash_ok` (C
+   2963-2976, C's `ck_bag` test), `in_container` (C's PUT IN, 2564-
+   2719 -- the refusal arms, the too-big-to-fit arm, freeinv then the
+   line then `add_to_container`), `out_container` (C's TAKE OUT,
+   2733-2784 -- the container-aware lift, the partial split,
+   `addinv`), `use_container` (C 2978-3233, collapsed to C's three
+   answers per decision 5: `action` = "o" / "i" / "l") and
+   `look_inside` (C's container_contents, end.c 1597-1673 -- the
+   **`cknown` writer** and the "Contents of ..." listing; an EMPTY
+   box teaches nothing, C's reportempty path never reaches the 1610
+   write).  **The plan's mover names were SWAPPED against the C**
+   (PLAN-PICKUP §4 phase C items 2-3 called `out_container` the put
+   in): C's `out_container` IS the take out and `in_container` the
+   put in -- the port keeps C's names, the plan is corrected in
+   place.
+2. **`carry_count`'s container arm** (phase B's named skip): the
+   `adjust_wt` test (C 1580 -- the delta_cwt correction only fires
+   when the container is CARRIED), the corrections at 1598-1599 /
+   1627 / 1651-1652 (the partial walk re-weighs `item.owt` BEFORE
+   the correction -- C's own order, and `delta_cwt` reads `owt`), the
+   container-gold loop (1616-1634) and the "in the <box>" / "carry"
+   message pair (1668-1674).  `lift_object` grew the `container`
+   parameter (C 1740's cnt_p start) -- the floor caller's signature
+   is unchanged.
+3. **The command wiring**: `ContainerCommand` (`core/commands.py`,
+   re-exported by `core`), the `step` arm (a carried letter or the
+   floor container the direction resolved -- (0, 0) is C's getdir
+   SELF), the console's `l` key (`l<letter>` works a CARRIED
+   container, a bare `l` asks the getdir and resolves the floor box;
+   C's yn_function ladder is the console's three-answer question,
+   decision 5), the web's `#loot` (the browser's movement set owns
+   `l`).  The named skips: the shop billing / Icebox / BOH-explosion
+   arms of `in_container` (2633-2701), `out_container`'s billing +
+   `pick_pick` (2768-2775), the `otrapped` chest-trap arm (3008-
+   3020), C's `lknown` write (no identification system).
+4. **Tests**: 15 new in `tests/test_pickup_containers.py` (the
+   delta_cwt pair incl. the bag scaling, container_at's three arms,
+   able_to_loot's water / lava / plain floor, u_handsy / freehand,
+   stash_ok, the 20-in / whole-out round trip -- the arrows MERGE
+   into one stack inside the chest and the chest's owt follows, the
+   five refusal arms, the whole-stack lift, the look's cknown +
+   listing, the empty and locked refusals, the put / take dispatcher
+   arms, the put refusals, the delta_cwt carry_count boundary (a
+   2000-weight item that does not fit raw but fits with the carried
+   chest's correction), the step wiring).  Suite 1983 → **1998
+   green**, mypy clean over **142 files**, flake8 / black clean; TWO
+   mutation checks -- the locked gate (exactly its test red) and the
+   delta_cwt correction.  **The first delta_cwt mutation SURVIVED**:
+   the boundary test only asserted both answers fit (1 == 1 either
+   way); the test was re-grounded on the refusal side (the raw
+   projection answers 0, the corrected one 1) and the mutation
+   re-checked (exactly that test red), restored, re-verified green.
+
+**C facts the round pinned:** (1) C's `out_container` starts at
+`count = obj->quan` (2754) -- there is no count prefix on this path
+(the menu_loot selection is the decision-5 collapse), so a stack
+lifts WHOLE or the lift answers how much fits; (2) the partial walk
+of `carry_count` re-weighs `obj->owt` at C 1650 BEFORE the
+`delta_cwt` correction at 1651-1652 -- the correction reads the
+probe's weight, not the stack's; (3) an undiscovered amulet reads
+its bare class word ("The amulet cannot be confined...", C's
+`The(xname(obj))` -- the §4 naming lesson again); (4) C's
+`add_to_container` merge walk means 20 put-ins of one arrow type are
+ONE stack, and the "You put ..." line (2705) names the object that
+was put, not the survivor -- the pickup line's contract.
+
 ## Wave 36: the capacity group -- PLAN-PICKUP.md phase B
 
 **Why:** phase A (Wave 35) left the pack infinite -- `Item.owt` had no

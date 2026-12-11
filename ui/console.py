@@ -21,6 +21,7 @@ from core.invent import UNENCUMBERED, ENC_STAT, near_capacity
 from core.commands import (
     ApplyCommand,
     Command,
+    ContainerCommand,
     DropCommand,
     FireCommand,
     ListCommand,
@@ -42,7 +43,7 @@ from core.commands import (
 from core.hunger import HU_STAT
 from core.items import wielded_of
 from core.objects import DEF_OC_SYMS, ObjClass
-from core.types import HungerState, World
+from core.types import HungerState, Item, World
 from core.vision import can_see
 from core.worn import W_ACCESSORY, W_ARMOR, uac
 
@@ -183,6 +184,78 @@ def _apply_confirm(world: World, cmd: ApplyCommand) -> Optional[ApplyCommand]:
     if answer in ("n", "no"):
         return ApplyCommand(cmd.item_id, cmd.dx, cmd.dy, False)
     return None
+
+
+def _container_command(
+    world: World, rest: str, log: Optional[List[str]] = None
+) -> Command:
+    """The console half of C's doloot / use_container (src/pickup.c;
+    PLAN-PICKUP.md phase C, decision 5): `l<letter>` resolves the
+    CARRIED container and asks C's three answers; a bare `l` asks the
+    direction first (C's getdir, '.' the self -- the container under
+    the feet) and resolves the floor container there.
+
+    C's yn_function ladder ("[:oibrs nq or ?]", 3081-3132) collapses
+    to the three answers the core has (PLAN-PICKUP §5.1: no menu
+    widget): the console asks "look / take out / put in" and carries
+    the letter in the command's ``action``.  "put in" then asks which
+    object to stash (C's getobj("stash", stash_ok) half, 3183-3192);
+    the put-in filter is core.pickup.stash_ok.
+    """
+    from core import mkobj
+
+    if rest:
+        item = prompts.item_by_letter(world, rest)
+        if item is None or not mkobj.is_container(item):
+            _say(log, prompts.NO_SUCH_OBJECT)
+            return WaitCommand()
+        return _container_action(world, item.id)
+    # the bare `l`: C's getdir, '.' the self (NHKF_GETDIR_SELF)
+    dir_question = prompts.Question(key="l", want=prompts.DIRECTION)
+    chosen = _ask(world, dir_question, "", log)
+    if not isinstance(chosen, MoveCommand):
+        return _or_wait(chosen)
+    pos = (world.hero.pos[0] + chosen.dx, world.hero.pos[1] + chosen.dy)
+    cont = _floor_container(world, pos)
+    if cont is None:
+        _say(log, "You see no container here.")
+        return WaitCommand()
+    return _container_action(world, cont.id)
+
+
+def _floor_container(world: World, pos) -> Optional[Item]:
+    from core import mkobj
+
+    for item in world.items_at(pos):
+        if mkobj.is_container(item):
+            return item
+    return None
+
+
+def _container_action(world: World, item_id: str) -> Command:
+    """C's use_container menu question, the console's three answers
+    (PLAN-PICKUP decision 5).  "put in" asks the object to stash
+    first (C's getobj("stash", stash_ok)); the answer is C's own menu
+    letter, carried in the command."""
+    from core.pickup import stash_ok
+
+    answer = input("What do you want to do with it? [look/take out/put in] ")
+    answer = answer.strip().lower()
+    if answer in ("put", "put in", "i"):
+        # C's getobj("stash", stash_ok), 3183-3192
+        cont = world.items.get(item_id)
+        question = prompts.Question(key="l", want=prompts.ITEM, word="stash")
+        chosen = _ask(world, question, "", None)
+        if not isinstance(chosen, ContainerCommand):
+            return _or_wait(chosen)
+        put = world.items.get(chosen.item_id) if chosen.item_id else None
+        if put is None or cont is None or not stash_ok(world, cont, put):
+            _say(None, "That is a silly thing to stash.")
+            return WaitCommand()
+        return ContainerCommand(item_id=item_id, action="i", put_id=put.id)
+    if answer in ("take", "take out", "o"):
+        return ContainerCommand(item_id=item_id, action="o")
+    return ContainerCommand(item_id=item_id, action="l")
 
 
 def _nothing_to_drop(world: World) -> str:
@@ -381,6 +454,13 @@ def read_command(
     # the 3x3 ring -- secret doors, secret corridors, unseen traps
     if not rest and first == "s":
         return SearchCommand()
+    # the container command (C: 'l' -> doloot -> use_container, src/
+    # pickup.c; PLAN-PICKUP.md phase C, decision 5 -- the console asks
+    # take-out / put-in / look, the core selects).  `l<letter>` works a
+    # CARRIED container; a bare `l` asks the direction (C's getdir,
+    # '.' the self -- the container under the feet)
+    if first == "l":
+        return _or_wait(_container_command(world, rest, log))
     # the inventory listings (C: ddoinv / dotypeinv / doprinuse /
     # doprgold).  Capital 'I' (C: inventtype) folds onto 'i'; the class
     # glyphs are single keys of their own (case-insensitive, as every

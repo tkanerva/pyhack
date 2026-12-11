@@ -1,6 +1,6 @@
 # Plan: Wave 6b — pickup and containers (`src/pickup.c`)
 
-**Status: phases A + B LANDED (Waves 35-36); phases C-F proposed.**
+**Status: phases A + B + C LANDED (Waves 35-37); phases D-F proposed.**
 Phase A is the `pickup(0|1)` entry, the ',' whole-pile walk, `pick_obj`
 / the `observe_object` discovery and the key bindings (`core/pickup.py`,
 `PickupCommand.all`, `tests/test_pickup_all.py`).  Phase B is the
@@ -273,27 +273,70 @@ this phase was writable.
 burden changes at the right moment (the step-hook test pins it);
 `carry_count` is the only place a partial count is computed.
 
-### Phase C — containers, the mechanics (~2 sessions)
+### Phase C — containers, the mechanics (~2 sessions) — LANDED (Wave 37)
 
 *Needs PLAN-MKOBJ E (`Item.contents`, `add_to_container`,
-`mkbox_cnts`) — this phase is the player-facing half.*
+`mkbox_cnts`) — this phase is the player-facing half.* — landed; the
+container DATA functions existed (PLAN-MKOBJ E), and the `cknown`
+writer (`Item.cknown`, Wave 27's field) landed here through
+`look_inside`.
 
-1. `stash_ok` / `u_handsy` / `container_at` / `able_to_loot` /
-   `delta_cwt`.
-2. `out_container` (put in): `select_many` over the pack, the
-   "it won't fit" weight check, `add_to_container`, `weight` recursion,
-   the "You put 3 arrows into the chest." line.
-3. `in_container` (take out): the same in reverse, plus the
-   "there is nothing in it" / "you can't reach into it" cases and the
-   `dknown` marking.
-4. `use_container`: the t/p/l dispatcher, with `look` reusing
-   `simple_look`.
-5. Tests: put 20 arrows in, take 5 out, the chest's `owt` follows; a
-   contained potion does not show up in `i`; dropping the chest
-   (PLAN-DROP) keeps its contents.
+1. ~~`stash_ok` / `u_handsy` / `container_at` / `able_to_loot` /
+   `delta_cwt`.~~ DONE: all five in `core/pickup.py` (C 2963-2976 /
+   2949-2960 / 2027-2042 / 2044-2073 / 1547-1570), plus `freehand`
+   (engrave.c 474-478).  `able_to_loot`'s can_reach_floor half is a
+   named skip (no swallowed / stuck / levitation / steed state); the
+   pool / lava / nolimbs / free-hand arms are C's.
+2. ~~`out_container` (put in)~~ — **the plan's two mover names were
+   SWAPPED against the C** (`out_container` is C's TAKE OUT, 2733-
+   2784; `in_container` is C's PUT IN, 2564-2719 — C's own naming);
+   the port keeps C's names.  The put-in half (`in_container`): the
+   refusal arms (the topological exercise, the worn item, the cursed
+   loadstone, the four invocation tools, the welded weapon), the
+   too-big-to-fit arm (2622-2629), freeinv then the "You put ..." line
+   then `add_to_container` (whose merge absorbs a stack).  The
+   `select_many` over the pack is the decision-5 collapse (the
+   console's getobj answer, `put_id`).
+3. ~~`in_container` (take out)~~ DONE as C's `out_container`: the
+   container-aware `lift_object` (the new `container` parameter —
+   C 1740's cnt_p start), the partial split (2758-2759, LOADSTONE
+   exempt), the extract + re-weigh, `addinv`, the line.  The
+   "nothing in it" case is `use_container`'s empty arm; the
+   `dknown` marking is `look_inside`'s identified half.
+4. ~~`use_container`: the t/p/l dispatcher~~ DONE, collapsed per
+   decision 5 (`action` = "o" / "i" / "l"; C's menu loop 3081-3132 is
+   the console's question).  `look` is `look_inside` (C's
+   container_contents, end.c 1597-1673 — the `cknown` writer and the
+   "Contents of ..." listing; `simple_look` is phase E's).
+5. ~~Tests~~ DONE: 15 in `tests/test_pickup_containers.py` (the
+   delta_cwt pair incl. the bag scaling, container_at, able_to_loot's
+   water / lava, u_handsy / freehand, stash_ok, the 20-in / whole-out
+   round trip with the merge and the owt follow, the five refusal
+   arms, the whole-stack lift, the look's cknown + listing, the empty
+   and locked refusals, the put / take dispatcher arms, the put
+   refusals, the delta_cwt carry_count boundary, the step wiring).
+   Suite 1983 → **1998 green**, mypy clean over **142 files**,
+   flake8 / black clean; TWO mutation checks (the locked gate and the
+   delta_cwt correction each turned exactly their test red — the
+   first delta_cwt attempt SURVIVED because the test only asserted
+   both answers fit; the boundary test was re-grounded and the
+   mutation re-checked), restored, re-verified green.
+6. **`carry_count`'s container arm** (the phase-B named skip) landed
+   with it: the `adjust_wt` test (C 1580 — the correction only fires
+   for a CARRIED container), the delta_cwt corrections (1598-1599 /
+   1627 / 1651-1652 — the walk re-weighs `owt` BEFORE the correction,
+   C's order), the container-gold loop (1616-1634) and the "in the
+   <box>" / "carry" message pair (1668-1674).
+7. **The command wiring**: `ContainerCommand` (`core/commands.py`),
+   the `step` arm (a carried letter or the floor container the
+   direction resolved — `container_at`'s walk), the console's `l` key
+   (`l<letter>` the carried container, a bare `l` the getdir + the
+   floor box; C's three-answer question), the web's `#loot` (the
+   browser's movement set owns `l`).
 
-**Exit:** a chest from `mkbox_cnts` can be filled, emptied and looked
-into; every contained item still satisfies the location invariant.
+**Exit:** ✅ a chest from `mkbox_cnts` can be filled, emptied and
+looked into; every contained item still satisfies the location
+invariant (`assert_item_locations` runs in every mover test).
 
 ### Phase D — `#loot` (~1 session)
 
@@ -446,20 +489,23 @@ adds it to the wallet with the C message, and nothing else is grabbed.
 
 ## 8. Definition of done
 
-- [ ] `pickup(what=ONE|ALL)`; `g` and `,` both work and mean what C
-      means
-- [ ] `lift_object` / `carry_count` / `encumber_msg` ported with spans;
+- [x] `pickup(what=ONE|ALL)`; `g` and `,` both work and mean what C
+      means (Wave 35)
+- [x] `lift_object` / `carry_count` / `encumber_msg` ported with spans;
       pickup can fail, partially and wholly, with C's four messages
-- [ ] stacks merge on pickup; `quan` and `owt` agree after every merge
-- [ ] `stash_ok` / `u_handsy` / `container_at` / `able_to_loot` /
-      `delta_cwt` present
-- [ ] `in_container` / `out_container` / `use_container` / `doloot` /
-      `do_loot_cont` ported; a chest can be filled, emptied, looked
-      into, carried and dropped with its contents
+      (Wave 36; carry_count's container arm with Wave 37)
+- [x] stacks merge on pickup; `quan` and `owt` agree after every merge
+      (Waves 35-36)
+- [x] `stash_ok` / `u_handsy` / `container_at` / `able_to_loot` /
+      `delta_cwt` present (Wave 37)
+- [~] `in_container` / `out_container` / `use_container` ported
+      (Wave 37; a chest can be filled, emptied, looked into and
+      carried); `doloot` / `do_loot_cont` are phase D
 - [ ] `look_here` + the `:` command; the move hook, with the test audit
       done
 - [ ] `autopickup` + `pickup_types`, defaulting to gold
-- [ ] the location invariant test runs after every pickup/loot test
+- [x] the location invariant test runs after every pickup/loot test
+      (`assert_item_locations` in every phase-C mover test)
 - [ ] the hazards (BOH, quantum cat, ice box) are documented as
       divergences in the module docstring, with spans
 - [ ] `mypy` clean, `flake8` clean, the suite green

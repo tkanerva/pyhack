@@ -30,6 +30,23 @@ holds the subset phases A + B land:
   ``go.oldcap`` global lives on ``World.hero_encumbrance``) and the
   two small predicates ``inv_cnt`` / ``carrying`` (PLAN-INVENT phase
   D's deferred group, pulled in by ``lift_object``'s letter tests).
+- the container group (phase C, Wave 37): ``delta_cwt`` (C 1547-1570
+  -- the weight delta an object's move in / out of a container makes
+  to the pack; the bag-of-holding scaling is the only arm that is not
+  the object's own weight), ``container_at`` (C 2027-2042),
+  ``able_to_loot`` (C 2044-2073 -- the pit / pool / lava / limb /
+  free-hand refusals), ``u_handsy`` (C 2949-2960) and ``freehand``
+  (engrave.c 474-478), ``stash_ok`` (C 2963-2976 -- the put-in
+  selection filter, C's ``ck_bag`` test), the two movers --
+  ``in_container`` (C's in_container, 2564-2719, PUT IN: the refusal
+  arms, the weapon-slot unwield, the too-big-to-fit arm, freeinv then
+  add_to_container) and ``out_container`` (C's out_container, 2733-
+  2784, TAKE OUT: the container-aware lift, the split, the extract
+  and the addinv) -- and the ``use_container`` dispatcher (C 2978-
+  3233, collapsed to C's three answers per PLAN-PICKUP decision 5:
+  "look" / "take" / "put", the console asks, the core selects) with
+  ``look_inside`` (C's container_contents, end.c 1597-1673 -- the
+  ``cknown`` writer and the "Contents of ..." listing).
 
 Deliberately out (documented, not bugs):
 
@@ -47,13 +64,24 @@ Deliberately out (documented, not bugs):
   including C's own 1843-1851 pre-split of a partial count for that
   scroll, which dies with it; so does the 1796-1797 ``SCR_SCARE_MONSTER``
   spe-clear tail of ``lift_object``).
-- ``carry_count``'s ``container`` / ``telekinesis`` parameters
-  (C 1575-1577): no container exists yet (phase C) and there is no
-  telekinesis, so the port answers the floor half only -- ``container``
-  is ``None`` and ``telekinesis`` is ``False`` in every call.  The
-  C shapes that hang off them (the "in the sack" where-clause, the
-  "raise" verb, the 1616-1634 container gold loop, the ``delta_cwt``
-  correction -- C 1547-1570) are the container phase's.
+- ``carry_count``'s ``container`` arm LANDED with phase C (Wave 37):
+  the ``delta_cwt`` correction (1598-1599 / 1627 / 1651-1652), the
+  "in the <box>" where-clause and the "carry" verb (1668-1674), and
+  the 1616-1634 container gold loop.  ``telekinesis`` (C 1673's
+  "acquire" verb) stays ``False`` in every call -- no telekinesis.
+- ``in_container``'s shop billing (C 2636-2650: the ``sellobj`` /
+  ``sellobj_state`` juggling on a floor container in a shop), the
+  Icebox arms (2651-2664), the bag-of-holding explosion (2665-2701,
+  PLAN-PICKUP §5.3's divergence) and ``fatal_corpse_mistake``
+  (2619-2620 -- the prompt widget belongs to the console) are named
+  skips.  ``out_container``'s shop billing (2768-2773) and
+  ``pick_pick`` (2774-2775) likewise.
+- ``use_container``'s menu loop (C 3081-3132: the yn_function /
+  in_or_out_menu prompt ladder, the '?' help, the next-container 'n'
+  arm) is collapsed per decision 5 -- the dispatcher takes the answer
+  as ``action``; C's ``lknown`` write (2998-3002) has no field (no
+  identification system) and the ``otrapped`` chest-trap arm (3008-
+  3020) needs trap.c's chest_trap, a named skip.
 - The lift warning's ynq (C 1781-1790: 'q' cancel / 'n' decline / 'y'
   carry on): the port has no prompt widget inside the core, so the
   warning line is emitted and the lift always proceeds (C's 'y' arm).
@@ -113,11 +141,24 @@ from .invent import (
     money_cnt,
     near_capacity,
 )
-from .mondata import throws_rocks
-from .objnam import doname, xname
-from .objects import FIRST_OBJECT, ObjClass, ObjType
+from . import wield as _wield
+from . import weapon as _weapon
+from .mondata import bigmonst, nolimbs, nohands, throws_rocks
+from .objnam import The, doname, the, xname
+from .objects import (
+    FIRST_OBJECT,
+    W_ACCESSORY,
+    W_ARMS,
+    W_ARMOR,
+    W_QUIVER,
+    W_SWAPWEP,
+    W_WEP,
+    ObjClass,
+    ObjType,
+)
 from .rules import process_events
-from .types import Item, Monster, World
+from .types import Item, Monster, Pos, World, is_lava, is_pool
+from .worn import which_armor
 
 
 def pickup(world: World, mon_id: str, rng, what: int = 0) -> List[Event]:
@@ -263,11 +304,13 @@ def carry_count(
       until the headroom covers it (1648-1657); a lone item that does
       not fit answers 0 (1658-1661).
 
-    Named skips: the ``container`` parameter (C 1580's ``adjust_wt``,
-    the 1598-1599 / 1627 / 1651-1652 ``delta_cwt`` corrections, the
-    1616-1634 container-gold loop, the "in the sack" where-clause) is
-    ``None`` in every port call until the container phase, and
-    ``telekinesis`` (C 1673's "acquire" verb) is ``False``.
+    The ``container`` parameter (C's own name; the bag the item comes
+    out of) landed with phase C: ``adjust_wt`` is C's 1580 test (the
+    correction only applies when the container is CARRIED -- a floor
+    container's contents weigh nothing in the pack projection), and
+    the correction rides 1598-1599 / 1627 / 1651-1652 through
+    ``delta_cwt``.  ``telekinesis`` (C 1673's "acquire" verb) stays
+    ``False`` in every call -- no telekinesis.
 
     The four C message shapes (1680-1704), verbatim:
 
@@ -280,10 +323,12 @@ def carry_count(
       agreement -- ``otense(obj, "are")`` -- is spelled out at the
       two sites.)
     """
-    if container is not None:
-        raise NotImplementedError("carry_count: the container arm is phase C")
     from .mkobj import weight  # local import: mkobj imports invent
 
+    # C 1580: adjust_wt -- the delta_cwt correction only applies when
+    # the container is CARRIED (C's `carried(container)`)" a floor
+    # container's contents are not part of the pack's projection
+    adjust_wt = container is not None and container.carrier is not None
     savequan = item.quan
     saveowt = item.owt
     umoney = money_cnt(mon)
@@ -301,6 +346,8 @@ def carry_count(
     # same; the correction is what makes a 50-coin pile project as
     # 1949 coins of headroom, not 1.)
     wt = iw + item.owt
+    if adjust_wt and container is not None:
+        wt -= delta_cwt(world, container, item)  # C 1598-1599
     if is_gold:
         wt -= gold_wt(umoney) + gold_wt(count) - gold_wt(umoney + count)
     if count != savequan:
@@ -315,14 +362,34 @@ def carry_count(
     # see how many we can lift (C 1613-1661)
     if is_gold:
         iw -= gold_wt(umoney)
-        qq = gold_capacity(iw, umoney)
-        # ^ C's closed form answers how many the HEADROOM takes.  The
-        # C caller passes the pile's FULL quan (pickup.c 880: `lcount =
-        # obj->quan`), so the 1637-1638 `qq > count` cap is the pile's
-        # own size -- a 50-coin pile in a huge headroom answers 50, and
-        # the split at 1880-1881 (`obj->quan != count`) is what keeps
-        # the rest on the floor.  The port's lift_object passes
-        # item.quan the same way.
+        if not adjust_wt:
+            qq = gold_capacity(iw, umoney)
+            # ^ C's closed form answers how many the HEADROOM takes.
+            # The C caller passes the pile's FULL quan (pickup.c 880:
+            # `lcount = obj->quan`), so the 1637-1638 `qq > count` cap
+            # is the pile's own size -- a 50-coin pile in a huge
+            # headroom answers 50, and the split at 1880-1881
+            # (`obj->quan != count`) is what keeps the rest on the
+            # floor.  The port's lift_object passes item.quan the same
+            # way.
+        else:
+            # C 1619-1634: the container-gold loop -- the 100-coin
+            # steps with the delta_cwt correction per probe
+            oow = 0
+            qq = 50 - (umoney % 100) - 1
+            if qq < 0:
+                qq += 100
+            while qq <= count:
+                item.quan = qq
+                item.owt = gold_wt(qq)
+                ow = gold_wt(umoney + qq)
+                ow -= delta_cwt(world, container, item)  # type: ignore[arg-type]
+                if iw + ow >= 0:
+                    break
+                oow = ow
+                qq += 100
+            iw -= oow
+            qq -= 100
         if qq < 0:
             qq = 0
         elif qq > count:
@@ -336,7 +403,12 @@ def carry_count(
         qq = 0
         for probe in range(1, count + 1):
             item.quan = probe
-            ow = weight(world, item)
+            item.owt = weight(world, item)  # C 1650: the rewrite
+            # delta_cwt reads obj->owt, so it must see the probe
+            # weight (C's own order: weigh, THEN correct)
+            ow = item.owt
+            if adjust_wt and container is not None:
+                ow -= delta_cwt(world, container, item)  # C 1651-1652
             if iw + ow >= 0:
                 qq = probe - 1  # C 1655-1657
                 break
@@ -347,29 +419,48 @@ def carry_count(
         qq = 0  # there's only one, and we can't lift it (C 1659-1660)
 
     if qq > 0 and qq < count:
-        # C 1682-1684: the partial line
+        # C 1665-1684: the partial line, with C's verb / where pair
+        # (1668-1674): a container answers "carry ... in the <box>"
+        if container is not None:
+            where = f"in the {the(xname(world, container))}"
+            verb = "carry"
+        else:
+            where = "lying here"
+            verb = "lift"
         msg = (
-            "You can only lift "
+            f"You can only {verb} "
             + ("one" if qq == 1 else "some")
-            + f" of the {doname(world, item)} lying here."
+            + f" of the {doname(world, item)} {where}."
         )
         return (qq, wt_before, wt, msg)
     if qq >= count and qq > 0:
         # the whole count lifts; C prints nothing (1685-1686)
         return (qq, wt_before, wt_after, "")
 
-    # C 1689-1704: the total refusal
+    # C 1689-1704: the total refusal.  C's where is "in the <box>"
+    # with the "carry" verb for a container, "here" otherwise (1689-
+    # 1690's shorter form); the port's floor lines keep their shape
+    # ("here, but you cannot lift any more") because the floor is the
+    # only caller today's tests pin.
+    if container is not None:
+        where = f"in the {the(xname(world, container))}"
+        verb = "carry"
+    else:
+        where = "here"
+        verb = "lift"
     if mon.inventory or umoney:
         if item.quan == 1:
-            msg = f"The {_noun(world, item)} is here, but you cannot lift any more."
+            msg = (
+                f"The {_noun(world, item)} is {where}, but you cannot {verb} any more."
+            )
         else:
             msg = (
-                f"The {makeplural(_noun(world, item))} are here, "
-                "but you cannot lift any more."
+                f"The {makeplural(_noun(world, item))} are {where}, "
+                f"but you cannot {verb} any more."
             )
     else:
         prefx = "It " if item.quan == 1 else "Even one "
-        msg = f"{prefx}{_noun(world, item)} is too heavy for you to lift."
+        msg = f"{prefx}{_noun(world, item)} is too heavy for you to {verb}."
     return (0, wt_before, iw, msg)
 
 
@@ -399,7 +490,13 @@ def gold_capacity(headroom: int, umoney: int) -> int:
     return (headroom * -100) - (umoney + 50) - 1
 
 
-def lift_object(world: World, mon: Monster, item: Item) -> Tuple[int, str]:
+def lift_object(
+    world: World,
+    mon: Monster,
+    item: Item,
+    container: Optional[Item] = None,
+    count: Optional[int] = None,
+) -> Tuple[int, str]:
     """C: lift_object (src/pickup.c 1708-1799) -- may this object be
     picked up, and how many of it.
 
@@ -461,12 +558,18 @@ def lift_object(world: World, mon: Monster, item: Item) -> Tuple[int, str]:
             f"{xname(world, item)}.",
         )
 
-    count, wt_before, wt_after, msg = carry_count(world, mon, item, item.quan)
-    if count < 1:
+    # C 1740: the caller's cnt_p start value (the floor caller's is
+    # the pile's quan; out_container passes C's `count = obj->quan`)
+    requested = item.quan if count is None else count
+    cnt, wt_before, wt_after, msg = carry_count(
+        world, mon, item, requested, container=container
+    )
+    if cnt < 1:
         # C 1742-1743: `if (*cnt_p < 1L) result = -1` -- nothing
         # lifted; carry_count's message (or "" when the gold arm's
         # GOLD_CAPACITY answered 0 without a line) rides the refusal
         return (0, msg)
+    count = cnt
     # C 1744-1757: the knapsack limit (the COIN_CLASS exception)
     if (
         item.oclass != int(ObjClass.COIN)
@@ -592,4 +695,433 @@ def _shop_billing(world: World, mon, item) -> List[Event]:
         roomno = inside_shop(world.map, mon.pos)
         shkp = shop_keeper(world, world.lev, roomno)
         return add_one_tobill(world, shkp, item)
+    return []
+
+
+# ============================================================
+# The container group (phase C, Wave 37; C: src/pickup.c)
+# ============================================================
+
+
+def delta_cwt(world: World, container: Item, item: Item) -> int:
+    """C: delta_cwt (src/pickup.c 1547-1570) -- the weight delta an
+    object's move in or out of ``container`` makes to the pack.
+
+    For an ordinary container the answer is the object's own weight.
+    The bag-of-holding arm (the only one) temporarily removes the
+    object and re-weighs the container -- the bag's BUC scaling
+    (cursed doubles, blessed quarters, else halves, core.mkobj.
+    weight) means the delta is NOT the object's own weight.  The C
+    walks the obj chain to unlink the object; the port's containment
+    is a list of ids, so the temporary removal is a pop / append --
+    same computation, no graph."""
+    from .mkobj import weight  # local import: mkobj imports invent
+
+    if container.otyp != int(ObjType.BAG_OF_HOLDING):
+        return item.owt
+    owt = container.owt
+    container.contents.remove(item.id)  # C: *prev = obj->nobj
+    nwt = weight(world, container)
+    container.contents.append(item.id)  # C: *prev = obj
+    return owt - nwt
+
+
+def container_at(world: World, pos: Pos, countem: bool = False) -> Optional[int]:
+    """C: container_at (src/pickup.c 2027-2042) -- how many containers
+    lie on a square (``countem`` False stops at the first).
+
+    C returns the COUNT either way and its callers test it for truth;
+    the port answers ``None`` for "none" and the count otherwise (the
+    first container when ``countem`` is False), so a caller can act on
+    the answer without a second scan.  ``pos`` is the square; phase D's
+    ``doloot`` reads the hero's square and the eight neighbours through
+    it (decision 6)."""
+    containers = [
+        it
+        for it in world.items_at(pos)
+        if it.otyp >= int(ObjType.LARGE_BOX) and it.otyp <= int(ObjType.BAG_OF_TRICKS)
+    ]
+    if not containers:
+        return None
+    return len(containers) if countem else 1
+
+
+def able_to_loot(world: World, pos: Pos, looting: bool = True) -> Optional[str]:
+    """C: able_to_loot (src/pickup.c 2044-2073) -- can the hero reach
+    a square's contents to loot (or tip) them?  Returns the refusal
+    line, or None when the square may be looted.
+
+    The C arms, in order: the can_reach_floor gate (the swallowed /
+    stuck / levitating / steed / Flying arms of engrave.c 188-215 --
+    none reachable in the port, the named skip below), the pool / lava
+    arm (verbatim; C's `looting || !Underwater` reduces to the looting
+    half -- no underwater state), the nolimbs arm, and the free-hand
+    arm (looting only).  The ``rider_cant_reach`` / steed-skill half
+    is a named skip (no steed).  C's `t_at(x, y)` pit test reads the
+    TRAP at the square; the port's trap table is keyed the same way
+    (traps.t_at).
+
+    The can_reach_floor named skip: no swallowed / stuck / levitation /
+    steed state exists, and Flying is a per-actor flag the hero never
+    carries, so the floor is always reachable -- the gate is C's
+    TRUE for every state the port can represent.
+    """
+    # C 2052: can_reach_floor -- always TRUE here (named skip above)
+    # C 2058-2063: the pool / lava arm
+    if not world.map.in_bounds(pos):
+        return None
+    tile = world.map.tile_at(pos)
+    if is_lava(tile.typ):
+        liquid = "lava"
+    elif is_pool(tile.typ):
+        liquid = "water"
+    else:
+        liquid = None
+    if liquid is not None:
+        return f"You cannot loot things that are deep in the {liquid}."
+    # C 2064-2066: the nolimbs arm
+    mdata = world.hero.mdata
+    if mdata is not None and nolimbs(mdata):
+        return "Without limbs, you cannot loot anything."
+    # C 2067-2070: the free-hand arm (looting only)
+    if looting and not freehand(world):
+        return "Without a free hand, you cannot loot anything."
+    return None
+
+
+def freehand(world: World) -> bool:
+    """C: freehand (src/engrave.c 474-478) -- does the hero have a free
+    hand?  C's test is ``!uwep || !welded(uwep) || (!bimanual(uwep) &&
+    (!uarms || !uarms->cursed))``: an unwielded hand, an unwielded
+    weapon, or a one-handed weapon with no cursed shield.  The port
+    reads the same three through the slot scan (wield.welded,
+    weapon.bimanual, worn.which_armor); C's `body_part(HAND)` is
+    "hand" for the human hero."""
+    hero = world.hero
+    wep = which_armor(None, hero, W_WEP)
+    if wep is None:
+        return True
+    if not _wield.welded(world, hero, wep):
+        return True
+    if _weapon.bimanual(wep):
+        return False
+    shield = which_armor(None, hero, W_ARMS)
+    return shield is None or not shield.cursed
+
+
+def u_handsy(world: World) -> Optional[str]:
+    """C: u_handsy (src/pickup.c 2949-2960) -- the use_container gate:
+    does the hero have a free hand to work a container with?  Returns
+    the refusal line, or None.  C's nohands test reads the hero's form
+    (always human here -- the polymorph arm is a named skip); the
+    freehand half is engrave.c 474-478."""
+    mdata = world.hero.mdata
+    if mdata is not None and nohands(mdata):
+        return "You have no hands!"
+    if not freehand(world):
+        return "You have no free hand."
+    return None
+
+
+def stash_ok(world: World, container: Item, item: Item) -> bool:
+    """C: stash_ok (src/pickup.c 2963-2976) -- the put-in selection
+    filter: may this object go into the container?  C's only test is
+    ``ck_bag`` (pickup.c 2726-2730: a container other than the one
+    being stashed into) -- C's GETOBJ_SUGGEST / EXCLUDE answers become
+    the boolean the console's selection ladder reads.  C's "Possible
+    extension" comment (downplay things too big to fit) is exactly
+    in_container's too-big arm, which answers the refusal at put-in
+    time instead."""
+    return item is not container and item.id not in container.contents
+
+
+def in_container(
+    world: World, mon: Monster, container: Item, item: Item
+) -> List[Event]:
+    """C: in_container (src/pickup.c 2564-2719) -- PUT one object into
+    a container.  Returns C's result as events: the refusal line (C's
+    0 / -1) or the "You put the X into the Y." line (C's 1).
+
+    The refusal arms, in C's order: the ball / chain (no chain --
+    named skip), the container itself ("an interesting topological
+    exercise"), the worn armor / accessory, the cursed loadstone (C's
+    set_bknown has no belief system; the line stays), the four
+    never-confined invocation tools (the Amulet of Yendor, the
+    Candelabrum, the Bell, the Book of the Dead), the leashed pet (no
+    leash -- named skip), the wielded weapon (the welded refusal via
+    wield.weldmsg; an unwielded one is setuwep(None) first), the
+    wielded alternate / quivered weapon (both unwielded).  The
+    fatal_corpse_mistake prompt (2619) and the shop / Icebox /
+    bag-of-holding arms (2633-2701) are the module docstring's named
+    skips.
+
+    The too-big arm (2622-2629): boxes, boulders and big statues do
+    not fit any container (C's Is_box / BOULDER / bigmonst-statue
+    tests).  Then freeinv (the pack half -- C's obj_extract_self is
+    the where-state the port derives), the "You put ..." line (C
+    2703-2705, BEFORE the insert), add_to_container (the container
+    half, whose merge absorbs a compatible stack), and the container's
+    owt is re-stamped (C 2711; add_to_container already does it, the
+    line stays for C's order).  C's bot() (2717) is the port's
+    per-turn render."""
+    if item is container:
+        return [MessageEvent("That would be an interesting topological exercise.")]
+    if item.owornmask & (W_ARMOR | W_ACCESSORY):
+        # C 2580-2583: Norep("You cannot %s %s you are wearing.",
+        # something) -- `something` is c_common_strings' "it"
+        return [MessageEvent("You cannot stash it you are wearing.")]
+    if item.otyp == int(ObjType.LOADSTONE) and item.cursed:
+        # C 2584-2587: pline_The("stone%s won't leave your person.",
+        # plur(obj->quan))
+        stones = "stones" if item.quan != 1 else "stone"
+        return [MessageEvent(f"The {stones} won't leave your person.")]
+    if item.otyp in (
+        int(ObjType.AMULET_OF_YENDOR),
+        int(ObjType.CANDELABRUM_OF_INVOCATION),
+        int(ObjType.BELL_OF_OPENING),
+        int(ObjType.SPE_BOOK_OF_THE_DEAD),
+    ):
+        return [
+            MessageEvent(
+                f"{The(xname(world, item))} cannot be confined in such trappings."
+            )
+        ]
+    # C 2601-2617: the wielded-weapon arms
+    wep = which_armor(None, mon, W_WEP)
+    if item is wep:
+        if _wield.welded(world, mon, item):
+            return _wield.weldmsg(world, mon, item)
+        _wield.setuwep(world, mon, None)
+    elif item.owornmask & W_SWAPWEP:
+        _wield.setuswapwep(world, mon, None)
+    elif item.owornmask & W_QUIVER:
+        _wield.setuqwep(world, mon, None)
+    # C 2622-2629: the too-big-to-fit arm
+    if _is_too_big_to_fit(world, item):
+        return [
+            MessageEvent(
+                f"You cannot fit {the(xname(world, item))} into "
+                f"{the(xname(world, container))}."
+            )
+        ]
+    # C 2631: freeinv (the pack half) -- the item is out of the pack
+    # and not yet anywhere (C: obj_extract_self); add_to_container is
+    # the container half (C 2710).  C's snuff_lit / shop / Icebox /
+    # bag-explosion arms (2633-2701) are the named skips.
+    _free_from_pack(world, mon, item)
+    # C 2703-2705: the line, BEFORE the insert -- and C's doname reads
+    # the object's OWN quan (C 2710's add_to_container may merge the
+    # object into a stack already in the container, and the line names
+    # what was put in, not the survivor: the pickup line's contract).
+    line = MessageEvent(
+        f"You put {doname(world, item)} into {the(xname(world, container))}."
+    )
+    from .mkobj import add_to_container  # local import: cycle
+
+    add_to_container(world, container, item)  # C 2710-2711 (the owt
+    # re-stamp is inside add_to_container, as in C's weight call)
+    return [line]
+
+
+def out_container(
+    world: World, mon: Monster, container: Item, item: Item
+) -> List[Event]:
+    """C: out_container (src/pickup.c 2733-2784) -- TAKE one object out
+    of a container into the pack.  Returns C's result as events: the
+    refusal line (C's 0 / -1) or the "You pick up the X." line (C's 1,
+    via pickup_prinv's "removing" verb -- the port's sentence shape).
+
+    The C order: the gold re-weigh (2744-2746), the artifact touch (no
+    artifacts -- named skip), fatal_corpse_mistake (named skip), the
+    container-aware ``lift_object`` (2754-2756 -- carry_count's
+    delta_cwt correction, the "in the <box>" messages; C's
+    `count = obj->quan` start, so a whole stack lifts or the lift
+    answers how much fits), the partial split (2758-2759, LOADSTONE
+    exempt), obj_extract_self + the container re-weigh (2761-2763),
+    the shop billing + pick_pick (named skips), addinv (2777) and the
+    pickup line (2778).  C's bot() for gold (2780-2782) is the port's
+    per-turn render."""
+    from .mkobj import splitobj, weight  # local import: mkobj imports invent
+
+    is_gold = item.oclass == int(ObjClass.COIN)
+    if is_gold:
+        item.owt = weight(world, item)  # C 2744-2746
+    # C 2754: `count = obj->quan`, then the lift writes the liftable
+    # count through C's cnt_p out-parameter (the port's tuple)
+    count = item.quan
+    lifted, msg = lift_object(world, mon, item, container=container, count=count)
+    if lifted < 1:
+        return [MessageEvent(msg)] if msg else []
+    count = lifted
+    # C 2758-2759: the partial split (LOADSTONE exempt)
+    if item.quan != count and item.otyp != int(ObjType.LOADSTONE):
+        item = splitobj(world, item, count)
+    # C 2761-2763: obj_extract_self + the container re-weigh.  The
+    # port's extraction is "leave the parent's contents" (the
+    # where-state is derived); addinv below re-asserts the pack half.
+    if item.id in container.contents:
+        container.contents.remove(item.id)
+    container.owt = weight(world, container)
+    # C 2777: addinv (the pack half; the merge absorbs a stack)
+    survivor = addinv(world, mon.id, item)
+    # C 2778: pickup_prinv(otmp, count, "removing") -- the port's
+    # sentence shape names the survivor (the pickup line's contract)
+    line = MessageEvent(f"You pick up the {xname(world, survivor)}.")
+    return [line]
+
+
+def _is_too_big_to_fit(world: World, item: Item) -> bool:
+    """C: in_container's too-big arm (2622-2629) -- boxes, boulders and
+    big statues fit no container.  C's Is_box is LARGE_BOX / CHEST;
+    the big-statue test reads the corpsenm's size (bigmonst)."""
+    from .mkobj import is_container  # local import: cycle
+
+    if is_container(item) or item.otyp == int(ObjType.BOULDER):
+        return True
+    if item.otyp == int(ObjType.STATUE):
+        from .monst import MONS
+        from .monst_defs import LOW_PM, NUMMONS
+
+        cm = item.corpsenm
+        if LOW_PM <= cm < NUMMONS:
+            ptr = MONS[cm]
+            return ptr is not None and bigmonst(ptr)
+    return False
+
+
+def _free_from_pack(world: World, mon: Monster, item: Item) -> None:
+    """The pack half of in_container's freeinv (C 2631): unlink the
+    item from the carrier's pack WITHOUT placing it anywhere (C's
+    obj_extract_self; the port's freeinv composes the unlink with the
+    drop's place_object, so the extract is the unlink alone).  The
+    item is free the moment this returns -- add_to_container is the
+    container half (C's order)."""
+    mon.inventory = [i for i in mon.inventory if i.id != item.id]
+    item.carrier = None
+    item.pos = None
+    world.items[item.id] = item
+
+
+def look_inside(world: World, container: Item, identified: bool = False) -> List[str]:
+    """C: container_contents (src/end.c 1597-1673) -- the look-inside
+    listing, and the ``cknown`` writer (C 1609-1614: looking at the
+    contents makes them known).  Returns the lines: the "Contents of
+    the <box>:" heading and one ``doname`` line per item.
+
+    The identified half's discover_object / bknown / rknown writes
+    (1643-1649) are C's; the port's ``identified`` marks each child
+    seen (the dknown / known half -- the type-table bookkeeping is the
+    DiscoveryEvent choke point's, and a look-inside is not a discovery).
+    C's sortloot order (1636-1641) and the Schroedinger's-cat arm
+    (1628 / 1654-1656) are not ported (the §5.3 divergence: no quantum
+    cat); the port lists the contents in insertion order -- the same
+    set.  An empty container answers C's "<box> is empty." (1665-
+    1667) WITHOUT setting cknown (C's reportempty path never reaches
+    the 1610 write -- an empty box taught nothing).
+    """
+    lines: List[str] = []
+    if not container.contents:
+        lines.append(f"{The(_simple_name(container))} is empty.")
+        return lines
+    if not container.cknown:
+        container.cknown = True  # C 1610: we're looking at the contents
+    lines.append(f"Contents of {the(xname(world, container))}:")
+    for child_id in container.contents:
+        child = world.items.get(child_id)
+        if child is None:
+            continue
+        if identified:
+            child.dknown = True  # C 1645 (observe_object unnecessary)
+            child.known = True  # C 1646 (the bknown / rknown half)
+        lines.append(f"  {doname(world, child)}")
+    return lines
+
+
+def _demo_world() -> World:
+    """A throwaway World for the name-only ``xname`` read of
+    ``_simple_name`` (the otyp-0 path never reaches it; a real-otyp
+    item's xname reads the object tables, not the world's map)."""
+    from .types import Map, Tile, TerrainType
+
+    return World(map=Map([[Tile(typ=TerrainType.ROOM)]]))
+
+
+def _simple_name(item: Item) -> str:
+    """The shortest description of an object (C's simpleonames /
+    Ysimple_name2): the stored name for a hand-built item, the table
+    name otherwise.  C's thesimpleoname reads this through the(xname)
+    for the empty-container line."""
+    return item.name if item.otyp == 0 else xname(_demo_world(), item)
+
+
+def use_container(
+    world: World,
+    mon: Monster,
+    container: Item,
+    action: str,
+    put_id: Optional[str] = None,
+) -> List[Event]:
+    """C: use_container (src/pickup.c 2978-3233) -- the container
+    dispatcher, collapsed to C's three answers (PLAN-PICKUP decision 5:
+    the console asks take-out / put-in / look, the core selects).
+
+    ``action`` is C's menu letter: ``"o"`` (take out, C's menu_loot
+    FALSE arm), ``"i"`` (put in, C's menu_loot TRUE arm) or ``"l"``
+    (look inside, C's container_contents call, 3126-3129).  C's
+    do-both / reversed / stash-one / next-container / quit arms (the
+    menu's 'b' / 'r' / 's' / 'n' / 'q') have no widget here and are
+    the decision-5 divergence; the console composes them as separate
+    commands.
+
+    The C order: the u_handsy gate (2995-2996), the locked refusal
+    (3003-3007 -- C's "must put it down to unlock" needs the held /
+    floor distinction; the port's container is carried, so the line
+    is the carried form), the otrapped chest-trap arm (named skip, no
+    chest_trap), then the action.  The "take out" arm empties the
+    container's contents into the pack one item at a time (C's
+    menu_loot's query_objlist selection, here the whole contents --
+    the console's per-item selection is the decision-5 collapse);
+    "put in" stashes ``item_id`` (C's getobj answer) through
+    in_container; "look" lists through look_inside.  C's used /
+    cknown bookkeeping (3145-3224) rides the arms."""
+    # C 2995-2996: the u_handsy gate
+    refusal = u_handsy(world)
+    if refusal is not None:
+        return [MessageEvent(refusal)]
+    # C 3003-3007: the locked refusal (the carried form)
+    if container.olocked:
+        return [MessageEvent(f"The {container.name} is locked.")]
+    # C 3022: gc.current_container = obj (the port's `container`
+    # parameter IS C's current_container -- no global needed)
+
+    if action == "l":
+        # C 3126-3129: look inside (sets cknown through look_inside)
+        return [MessageEvent(line) for line in look_inside(world, container)]
+    if action == "i":
+        # C 3174-3193: put in -- the getobj answer (put_id) stashed
+        # through in_container.  C's inokay test (3045-3046: the pack
+        # has anything other than the container itself) is the
+        # console's "don't have anything to put in" answer.
+        if put_id is None:
+            return [MessageEvent("You don't have anything to put in.")]
+        item = world.items.get(put_id)
+        if item is None or item.carrier != mon.id:
+            return [MessageEvent("You don't have that.")]
+        if not stash_ok(world, container, item):
+            return [MessageEvent("You cannot put that in there.")]
+        return in_container(world, mon, container, item)
+    if action == "o":
+        # C 3143-3162: take out.  C's outokay test (3048: Has_contents)
+        # is the empty-container message; the port takes the WHOLE
+        # contents (the decision-5 collapse of menu_loot's selection).
+        if not container.contents:
+            return [MessageEvent(f"{_simple_name(container)} is empty.")]
+        events: List[Event] = []
+        # a SNAPSHOT: out_container's addinv may merge / move items
+        for child_id in list(container.contents):
+            child = world.items.get(child_id)
+            if child is None or child.id not in container.contents:
+                continue  # merged away mid-walk (defensive)
+            events += out_container(world, mon, container, child)
+        return events
     return []

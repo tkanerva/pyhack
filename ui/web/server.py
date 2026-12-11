@@ -91,6 +91,7 @@ from core import GameOverEvent, MessageEvent, display, invent, step
 from core.calendar import getnow, midnight
 from core.commands import (
     Command,
+    ContainerCommand,
     ListCommand,
     MoveCommand,
     PayCommand,
@@ -198,6 +199,15 @@ def command_for_key(key: str) -> Optional[Command]:
     if key == "s":
         # C: 's' -> dosearch, src/detect.c -- the 3x3 ring search
         return SearchCommand()
+    if key == "#loot":
+        # C: '#loot' -> doloot, src/pickup.c (PLAN-PICKUP.md phase C,
+        # decision 5).  The browser's movement set owns `l`, so the
+        # container command rides C's own extended-command spelling;
+        # the action question is the console's (a one-POST frame has no
+        # prompt widget), so this lands on the hero's own square with
+        # the default "look" action -- the look-inside arm, which is
+        # the one that needs no second object
+        return ContainerCommand(action="l")
     if key == ">":
         return StairsCommand(up=False)
     if key == "<":

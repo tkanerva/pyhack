@@ -13,7 +13,68 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Dec 11, the pickup phase-B round):
+**Current tree state (Dec 11, the pickup phase-C round):
+Wave 37 / PLAN-PICKUP phase C (the containers) landed.**
+The round started from a clean tree (only the seven known `.bak` strays
+untracked; Wave 36 committed as `d4285bf` — nothing to recover).
+What landed (suite **1983 → 1998 green**, mypy clean over **142
+files**, flake8 / black clean):
+
+1. **`core/pickup.py`**: the container group — `delta_cwt` (C
+   1547-1570), `container_at` (C 2027-2042), `able_to_loot` (C
+   2044-2073; the can_reach_floor half a named skip), `u_handsy`
+   (C 2949-2960) + `freehand` (engrave.c 474-478), `stash_ok` (C
+   2963-2976), the two movers `in_container` (C's PUT IN, 2564-2719 —
+   the refusal arms, the too-big arm, freeinv → line →
+   `add_to_container`) and `out_container` (C's TAKE OUT, 2733-2784 —
+   the container-aware lift, the partial split, `addinv`),
+   `use_container` (C 2978-3233, collapsed to C's three answers per
+   decision 5: `action` = "o" / "i" / "l") and `look_inside` (C's
+   container_contents, end.c 1597-1673 — **the `cknown` writer**; an
+   EMPTY box teaches nothing, C's reportempty path never reaches the
+   1610 write).  **The plan's mover names were SWAPPED against the
+   C** (PLAN-PICKUP's phase-C items 2-3 called `out_container` the
+   put in): C's `out_container` IS the take out; the port keeps C's
+   names, the plan corrected in place.
+2. **`carry_count`'s container arm** (phase B's named skip): the
+   `adjust_wt` test (C 1580 — the correction only fires for a
+   CARRIED container), the delta_cwt corrections (1598-1599 / 1627 /
+   1651-1652 — the partial walk re-weighs `owt` BEFORE the correction,
+   C's order), the container-gold loop (1616-1634), the "in the
+   <box>" / "carry" message pair (1668-1674).  `lift_object` grew the
+   `container` parameter (C 1740's cnt_p start).
+3. **The command wiring**: `ContainerCommand` (`core/commands.py`,
+   re-exported by `core`), the `step` arm (a carried letter or the
+   floor container the direction resolved — (0, 0) is C's getdir
+   SELF), the console's `l` key (`l<letter>` the carried container,
+   a bare `l` the getdir + the floor box; C's yn_function ladder is
+   the console's three-answer question), the web's `#loot` (the
+   browser's movement set owns `l`).  Named skips: the shop / Icebox /
+   BOH-explosion arms of `in_container` (2633-2701), `out_container`'s
+   billing + `pick_pick`, the `otrapped` chest-trap arm (3008-3020),
+   C's `lknown` write (no identification system).
+4. **Tests**: 15 new in `tests/test_pickup_containers.py` (the
+   delta_cwt pair incl. the bag scaling, container_at, able_to_loot's
+   water / lava, u_handsy / freehand, stash_ok, the 20-in / whole-out
+   round trip — the arrows MERGE into one stack and the chest's owt
+   follows, the five refusal arms, the whole-stack lift, the look's
+   cknown + listing, the empty and locked refusals, the put / take
+   dispatcher arms, the put refusals, the delta_cwt carry_count
+   boundary, the step wiring).  TWO mutation checks: the locked gate
+   (exactly its test red) and the delta_cwt correction — **the first
+   delta_cwt mutation SURVIVED** (the test only asserted both answers
+   fit, 1 == 1 either way); the boundary test was re-grounded on the
+   refusal side and the mutation re-checked (exactly that test red),
+   restored, re-verified green.
+
+**The next writable act is PLAN-PICKUP phase D** (`#loot`:
+`doloot` / `do_loot_cont` / `do_loot_cont`'s direction prompt and the
+floor-box reach — `able_to_loot` and `container_at` landed with phase
+C and are its gates; the `l` key already resolves the floor box, so
+phase D is the C-shaped `doloot_core` walk + the refusals + the
+in/out choice, and the web's `#loot` binding is its first caller).
+
+**Previous round (the pickup phase-B round):
 Wave 36 / PLAN-PICKUP phase B (the capacity group) landed.**
 The round started from a clean tree (only the six known `.bak` strays
 untracked; Wave 35 committed as `325ceea` — nothing to recover).
@@ -61,11 +122,9 @@ files**, flake8 / black clean):
    end-to-end refusal test was added and the mutation re-checked
    (exactly that test red), restored, re-verified green.
 
-**The next writable act is PLAN-PICKUP phase C** (the containers:
-`stash_ok` / `u_handsy` / `container_at` / `able_to_loot` /
-`delta_cwt`, `out_container` / `in_container` / `use_container` —
-they also need the `cknown` writers and `carry_count`'s container
-arm, which raises NotImplementedError today by design).
+~~**The next writable act was PLAN-PICKUP phase C**~~ — **DONE
+(Wave 37, above)**; the next writable act is **PLAN-PICKUP phase D**
+(`#loot`).
 
 **Previous round (the pickup phase-A round):
 Wave 35 / PLAN-PICKUP phase A (`pickup(0|1)` + the ',' walk) landed.**
@@ -952,11 +1011,14 @@ test-fixing session, the test verification round 564d1ad / fafe462).
 **Not done:** ~~PLAN-BREATH~~ — **COMPLETE (all phases, Waves
 28-34; the phase-F paperwork landed Wave 34)**; a placed dragon in a
 generated room still waits for PLAN-MAKEMON A+C+D.
-PLAN-PICKUP (**phases A + B landed, Waves 35-36**; the next writable
-act is **phase C** — the containers, which also need the `cknown`
-writers and `carry_count`'s container arm), PLAN-INVENT phase E's named
-remainder (the leprechaun robbery — a monster-attack wave — and the
-`cknown` writers), phase D's remaining small predicates (`carrying`
+PLAN-PICKUP (**phases A + B + C landed, Waves 35-37**; the next
+writable act is **phase D** — `#loot`: `doloot` / `doloot_core` /
+`do_loot_cont`, the direction prompt and the floor-box reach; the
+gates `container_at` / `able_to_loot` landed with phase C),
+PLAN-INVENT phase E's named
+remainder (the leprechaun robbery — a monster-attack wave; the
+`cknown` writers LANDED with phase C, Wave 37 — `look_inside`), phase
+D's remaining small predicates (`carrying`
 LANDED with phase B, Wave 36; `o_on` / `carrying_stoning_corpse` /
 `obj_here` / `nxtobj` still wait for a caller), phase C's full 30-otyp
 exit table (a coverage nicety), PLAN-THROW phase H's rest is **gold only**
@@ -1384,7 +1446,21 @@ delete.
    mutation-checked).  Phase H's only remainder is **gold** (item 2 —
    unblocked since Wave 27; `throw_gold` reads `mkobj.mkgold` /
    `invent.money_cnt` / `gold_wt`).
-3. **Next: PLAN-PICKUP** (the next writable act; see §3).
+3. **Next: PLAN-PICKUP phase D** (`#loot`: `doloot` / `doloot_core` /
+   `do_loot_cont` — the direction prompt, the floor-box case, the
+   `able_to_loot` refusals ("You cannot reach over the chest.") and
+   the in/out choice; the gates `container_at` / `able_to_loot`
+   landed with phase C, and the console's `l` key + the web's
+   `#loot` already resolve the floor box, so phase D is the C-shaped
+   `doloot_core` walk (2181-2353) + `reverse_loot`'s decision, with
+   the `l`-key wiring already in place as its first caller).
+   ~~PLAN-PICKUP phase C (the containers)~~ — **DONE** (Wave 37, see
+   §2: the container group, `carry_count`'s container arm,
+   `ContainerCommand` + the `l` / `#loot` wiring, 15 tests, two
+   mutation checks).
+   ~~PLAN-PICKUP phase B (the capacity group)~~ — **DONE** (Wave 36).
+   ~~PLAN-PICKUP phase A (pickup(0|1) + the ',' walk)~~ — **DONE**
+   (Wave 35).
    ~~PLAN-BREATH phase F (the paperwork)~~ — **DONE** (this round,
    Wave 34: the `zap.py` three-traversals header + the owned
    Simplifications list, `ARCHITECTURE.md`'s `dobuzz` rows + the

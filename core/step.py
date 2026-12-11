@@ -16,6 +16,7 @@ from .commands import (
     CastCommand,
     CloseCommand,
     Command,
+    ContainerCommand,
     DropCommand,
     EatCommand,
     FireCommand,
@@ -54,7 +55,7 @@ from .mhitu import mattacku
 from .mondata import ranged_attk
 from .monst import AT_WEAP
 from .occupation import run_occupation
-from .pickup import encumber_msg, pickup
+from .pickup import encumber_msg, pickup, use_container
 from .potions import quaff
 from .priest import do_offer, do_pray, intemple
 from .rings import tick_rings
@@ -66,7 +67,7 @@ from .uhitm import uhitm
 from .rules import apply_damage, melee_attack, process_events, tick_actor
 from .spells import cast_spell
 from .traps import check_traps
-from .types import DamageType, Monster, Pos, RoomType, World, is_door
+from .types import DamageType, Item, Monster, Pos, RoomType, World, is_door
 from .vision import m_can_see_u, vision_recalc
 from .weapon import BOLT_LIM
 from .wield import dotwoweapon, dowield, doquiver_core, doswapweapon
@@ -157,6 +158,20 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             # (PLAN-PICKUP.md phase A: the what argument, 0 = topmost,
             # 1 = everything on the square)
             events += pickup(world, "player", rng, 1 if cmd.all else 0)
+        elif isinstance(cmd, ContainerCommand):
+            # C: 'l' -> doloot -> use_container (src/pickup.c;
+            # PLAN-PICKUP.md phase C, decision 5).  The container is a
+            # carried letter (l<letter>) or the floor container the
+            # direction resolved (container_at, C 2027-2042; (0, 0) is
+            # the hero's own square, C's getdir SELF)
+            cont = world.items.get(cmd.item_id) if cmd.item_id else None
+            if cont is None or cont.carrier != "player":
+                pos = (world.hero.pos[0] + cmd.dx, world.hero.pos[1] + cmd.dy)
+                cont = _floor_container_at(world, pos)
+            if cont is None:
+                events.append(MessageEvent("You see no container here."))
+            else:
+                events += use_container(world, world.hero, cont, cmd.action, cmd.put_id)
         elif isinstance(cmd, WieldCommand):
             # C: 'w' -> dowield (src/wield.c; PLAN-DROP.md phase C) --
             # item_id None is the hands entry (unwield)
@@ -303,6 +318,18 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
 
     world.turn += 1
     return _finish(world, events)
+
+
+def _floor_container_at(world: World, pos) -> Optional[Item]:
+    """The first container lying on `pos` (C's container_at walk,
+    pickup.c 2027-2042, with the countem False "stop at the first"
+    form).  None when the square holds no container."""
+    from .mkobj import is_container
+
+    for item in world.items_at(pos):
+        if is_container(item):
+            return item
+    return None
 
 
 def _do_move(world: World, actor_id: str, dx: int, dy: int, rng) -> List[Event]:

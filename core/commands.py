@@ -353,6 +353,35 @@ class TakeOffAllCommand:
     """
 
 
+@dataclass(frozen=True)
+class ContainerCommand:
+    """Work a container (C: 'l' -> doloot -> use_container, src/pickup.c;
+    PLAN-PICKUP.md phase C, decision 5: the console asks, the core
+    selects).
+
+    ``item_id`` is the container -- a CARRIED letter for the ``l<letter>``
+    spelling, or the floor container the direction resolved (C's
+    doloot_core looks at the square and the eight neighbours;
+    ``container_at``, C 2027-2042).  ``(dx, dy)`` is the direction of
+    the floor container (0, 0 is the hero's own square, C's getdir
+    SELF); it is ignored when ``item_id`` is already a carried
+    container.  ``action`` is C's use_container menu letter: ``"o"``
+    (take out), ``"i"`` (put in) or ``"l"`` (look inside) -- C's
+    yn_function / in_or_out_menu ladder (3081-3132) is the console's
+    question (PLAN-PICKUP decision 5), and the core answers the one
+    letter.  ``put_id`` is the "put in" object (C's getobj answer for
+    the stash arm, 3183-3192); None for the other actions.  A turn is
+    spent, as in C (the ECMD_TIME of use_container; the house rule
+    spends it on the refusals too).
+    """
+
+    item_id: Optional[str] = None
+    dx: int = 0
+    dy: int = 0
+    action: str = "l"
+    put_id: Optional[str] = None
+
+
 Command = Union[
     MoveCommand,
     WaitCommand,
@@ -382,4 +411,5 @@ Command = Union[
     QuiverCommand,
     TwoWeaponCommand,
     TakeOffAllCommand,
+    ContainerCommand,
 ]
