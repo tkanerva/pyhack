@@ -56,7 +56,7 @@ from .mhitu import mattacku
 from .mondata import ranged_attk
 from .monst import AT_WEAP
 from .occupation import run_occupation
-from .pickup import check_here, dolook, doloot, encumber_msg, pickup, use_container
+from .pickup import after_hero_move, dolook, doloot, encumber_msg, pickup, use_container
 from .potions import quaff
 from .priest import do_offer, do_pray, intemple
 from .rings import tick_rings
@@ -363,15 +363,16 @@ def _do_move(world: World, actor_id: str, dx: int, dy: int, rng) -> List[Event]:
         # C: the spoteffects() -> check_special_room() half of a hero
         # move (hack.c) -- the special-room entry message
         events += _room_entry(world, oldpos, dest, rng)
-        # C: the after-a-move look hook (PLAN-PICKUP.md decision 8):
-        # C reaches check_here() through spoteffects -> pickup(1)'s
-        # autopickup tail (hack.c 3381 + pickup.c 903-904 -- C's order
-        # is room entry, then the look); with no autopickup yet (phase
-        # F), the hook is check_here() itself: the "You see here ..."
-        # line of the destination square, or the engraving on an empty
-        # one.  C runs it only on a successful move (u.umoved), which
-        # is exactly where this sits -- the refusals above returned.
-        events += check_here(world)
+        # C: the after-a-move hook (PLAN-PICKUP.md decisions 8 + F):
+        # C reaches it through spoteffects -> pickup(1) (hack.c 3381):
+        # the autopickup grab (flags.pickup_types, default "$"), then
+        # check_here(n_picked > 0)'s look tail (pickup.c 903-904).  The
+        # port's after_hero_move IS that pickup(1) half -- the "You see
+        # here ..." line of the destination square, the engraving on an
+        # empty one, and the auto-grabbed gold when one lies here.  C
+        # runs it only on a successful move (u.umoved), which is exactly
+        # where this sits -- the refusals above returned.
+        events += after_hero_move(world, rng)
     return events
 
 

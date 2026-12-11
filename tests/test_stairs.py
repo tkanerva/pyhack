@@ -75,6 +75,7 @@ from core.events import (
     MessageEvent,
     TrapTriggeredEvent,
 )
+from core.objects import ObjClass
 from core.rules import apply_stuck
 from core.stairs import go_stairs, rebuild_stairs
 from core.types import (
@@ -550,11 +551,25 @@ def test_traps_and_items_filtered_by_level():
     the fall is ``losehp(Maybe_Half_Phys(rnd(adj_pit ? 3 : 6)),
     "fell into a pit", ...)`` plus ``set_utrap(rn1(6, 2), TT_PIT)``
     (trap.c 1923, 1953-1956).
+
+    The step back onto (7,4) rides the after-a-move hook (PLAN-PICKUP
+    decision 8 / phase F, Wave 40): the armor's class is ARMOR, outside
+    the default ``pickup_types`` "$", so it is NOT auto-picked and stays
+    on the floor (the pit's 10-turn ``stuck`` does not move it either).
+    The fixture carries its REAL oclass: C's floor objects always do --
+    the oclass-0 RANDOM placeholder's glyph is C's '\0', which
+    ``strchr`` matches, so a class-less hand-built item would ride
+    autopickup's placeholder arm (a fixture bug, not a port one).
     """
     m1 = make_map()
     m1.tiles[3][6] = Tile(typ=TerrainType.STAIRS, stair_dir=STAIR_DOWN)
     it = Item(
-        id="armor_1", otype=ObjectType.ARMOR, name="leather armor", pos=(7, 4), lev=1
+        id="armor_1",
+        otype=ObjectType.ARMOR,
+        name="leather armor",
+        oclass=int(ObjClass.ARMOR),
+        pos=(7, 4),
+        lev=1,
     )
     w = make_world(
         map=m1,
@@ -591,6 +606,10 @@ def test_traps_and_items_filtered_by_level():
     assert w.traps["trap_l1"].triggered
     assert any(isinstance(e, TrapTriggeredEvent) for e in ev)
     assert w.items_at((7, 4)) == [it]
+    # the armor is NOT auto-picked (class ARMOR is outside the default
+    # pickup_types "$", Wave 40); the look line rides the same events
+    assert it.carrier is None and it.pos == (7, 4)
+    assert any(isinstance(e, MessageEvent) and "leather armor" in e.text for e in ev)
 
 
 # ------------------------------------------------------------

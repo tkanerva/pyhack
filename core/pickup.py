@@ -30,6 +30,13 @@ holds the subset phases A + B land:
   ``go.oldcap`` global lives on ``World.hero_encumbrance``) and the
   two small predicates ``inv_cnt`` / ``carrying`` (PLAN-INVENT phase
   D's deferred group, pulled in by ``lift_object``'s letter tests).
+- the autopickup group (phase F, Wave 40): ``autopick_testobj`` (C
+  929-965 -- the shop-costly gate, the ``pickup_types`` class-glyph
+  match) and ``autopick`` (974-1003 -- C's select-then-take two walks
+  collapsed into one pass over a snapshot); ``after_hero_move``
+  (spoteffects' ``pickup(1)`` half, hack.c 3381: the gates, the walk
+  and C's own ``check_here(n_picked > 0)`` tail, pickup.c 903-904),
+  which is the step hook's body.
 - the container group (phase C, Wave 37): ``delta_cwt`` (C 1547-1570
   -- the weight delta an object's move in / out of a container makes
   to the pack; the bag-of-holding scaling is the only arm that is not
@@ -115,12 +122,9 @@ Deliberately out (documented, not bugs):
   ``max(near_capacity(), flags.pickup_burden)`` (1761-1762):
   ``flags.pickup_burden`` is an options.c / wizard-mode knob that is
   always 0 in a normal game, so the floor is dropped.
-- ``lift_object``'s knapsack suffix " (except gold)" (1753-1756): C
-  peeks at the square's pile for a gold piece behind the refused item
-  (``nxtobj``); the port's pile order makes that observable, but no
-  generated floor holds gold beside a refusal candidate yet, so the
-  suffix lands with PLAN-PICKUP phase F (autopickup), which brings the
-  gold-on-the-floor pile.
+- ``lift_object``'s knapsack suffix " (except gold)" (1753-1756):
+  landed with phase F (Wave 40) -- ``nxtobj`` over the square's pile
+  for a gold piece behind the refused item.
 - The line is "You pick up the X." -- the port's sentence shape,
   C-faithful in its NAME (PLAN-INVENT.md phase C item 4): C prints
   the inventory form (pickup_prinv -> prinv -> xprname, pickup.c
@@ -194,6 +198,7 @@ from .objects import (
     W_WEP,
     ObjClass,
     ObjType,
+    class_glyph,
 )
 from .rules import apply_damage, process_events
 from .traps import t_at, trapname
@@ -625,7 +630,13 @@ def lift_object(
         and inv_cnt(mon) >= invlet_basic
         and merge_choice(mon.inventory, item) is None
     ):
-        return (0, "Your knapsack cannot accommodate any more items.")
+        # C 1753-1756: " (except gold)" when a gold piece lies on the
+        # square behind the refused item (C's nxtobj(obj, GOLD_PIECE,
+        # obj->where == OBJ_FLOOR)) -- landed with phase F (Wave 40)
+        suffix = ""
+        if _nxt_gold_on_floor(world, item):
+            suffix = " (except gold)"
+        return (0, f"Your knapsack cannot accommodate any more items{suffix}.")
     # C 1758-1793: the encumbrance warning (rides a successful lift)
     prev_encumbr = near_capacity(mon)
     next_encumbr = calc_capacity(mon, wt_after - wt_before)
@@ -640,6 +651,21 @@ def lift_object(
             pfx = "You have a little trouble"
         return (count, f"{pfx} lifting {doname(world, item)}.")
     return (count, "")
+
+
+def _nxt_gold_on_floor(world: World, item: Item) -> bool:
+    """C's ``nxtobj(obj, GOLD_PIECE, obj->where == OBJ_FLOOR)`` at
+    lift_object's 1755: is there a gold piece lying on the same square
+    as the refused item?  C walks the square's nexthere chain from the
+    refused object (invent.c 1477-1491); the port's ``items_at`` order
+    is the same chain, so the walk is the pile minus the refused item
+    -- a gold piece anywhere on the square answers C's TRUE."""
+    if item.pos is None:
+        return False  # C's by_nobj FALSE arm: a container's contents
+    return any(
+        it is not item and it.oclass == int(ObjClass.COIN)
+        for it in world.items_at(item.pos)
+    )
 
 
 def inv_cnt(mon: Monster) -> int:
@@ -1597,6 +1623,139 @@ def dolook(world: World) -> List[Event]:
     explicit look ... including all objects").  C's msgtype suppression
     around the call (4378 / 4381) is the port's per-turn render."""
     return look_here(world, 0)
+
+
+# ============================================================
+# The autopickup group (phase F, Wave 40; C: src/pickup.c)
+# ============================================================
+
+
+def autopick_testobj(world: World, item: Item, calc_costly: bool = False) -> bool:
+    """C: autopick_testobj (src/pickup.c 929-965) -- does this object
+    match ``flags.pickup_types``?
+
+    The arms that survive the port, in C's order:
+
+    - the shop-costly gate (936-940): an unpaid item on a costly_spot
+      that is not ``no_charge`` is never auto-picked.  C caches the
+      costly_spot answer in a ``static boolean costly``, computed once
+      per autopickup through the ``calc_costly`` parameter; the port
+      keeps the parameter and the caller's once-per-walk discipline
+      (``autopick`` passes it TRUE for the first item only).
+    - the ``pickup_thrown`` / ``pickup_stolen`` / ``nopick_dropped`` /
+      ``LOST_EXPLODING`` arms (942-950): every object the port creates
+      is LOST_NONE (no thrown / stolen / dropped / exploding history
+      exists yet -- a named skip until the drop / theft waves), so the
+      arms never fire and are dropped.
+    - the ``pickup_types`` match (953): ``!*otypes ||
+      strchr(otypes, def_oc_syms[oclass].sym)`` -- the class glyph in
+      the string (``"$"`` gold, ``"$?!"`` gold + potions + scrolls,
+      the empty string "all"), through objects.class_glyph.
+    - ``check_autopickup_exceptions`` (955-961): the ``.nethackrc``
+      AUTOPICKUP_EXCEPTION list is options.c's (unported, §5.5) --
+      a named skip; nothing matches, so ``pickit`` stands.
+    """
+    # C 933-940: the costly_spot gate (C's static cache is the caller's
+    # calc_costly discipline -- the answer is the square's, and every
+    # object of the walk lies on the same square)
+    costly = False
+    if calc_costly and item.pos is not None:
+        from .shk import costly_spot  # local import: cycle (shk -> pickup)
+
+        x, y = item.pos
+        costly = costly_spot(world, x, y)
+    if costly and not item.no_charge:
+        return False
+    # C 953: the pickup_types match (empty string = all types)
+    otypes = world.pickup_types
+    if not otypes:
+        return True
+    return class_glyph(item.oclass) in otypes
+
+
+def autopick(world: World, pile: List[Item]) -> List[Item]:
+    """C: autopick (src/pickup.c 974-1003) -- the eligible subset of a
+    square's pile, in C's own shape.
+
+    C walks the chain TWICE: once to count the eligible objects
+    (``check_costly`` TRUE on the first -- the costly_spot answer is
+    computed once per autopickup), once to collect them into the menu
+    list.  The port collapses the two walks into one pass over a
+    SNAPSHOT (the §6 discipline -- the caller's take loop moves items;
+    this function only reads), keeping C's once-per-walk ``costly``
+    computation (the parameter rides the first item only).
+
+    The returned items are C's ``menu_item`` list (C's ``pi[n].count``
+    is ``curr->quan``, 1000 -- the port's take loop passes the pile's
+    own quan through ``_pick_one``, the same shape).
+    """
+    selected: List[Item] = []
+    first = True
+    for item in list(pile):  # the snapshot (§6)
+        if item.pos is None:
+            continue  # merged away mid-walk (defensive)
+        if autopick_testobj(world, item, calc_costly=first):
+            selected.append(item)
+        first = False  # C 995: only need to check once per autopickup
+    return selected
+
+
+def after_hero_move(world: World, rng) -> List[Event]:
+    """C: spoteffects' after-a-move pickup half -- ``pickup(1)``
+    (hack.c 3381), the body of step's move hook, plus C's own
+    ``check_here(n_picked > 0)`` tail (pickup.c 903-904).
+
+    The C order, exactly:
+
+    - the gates (695-703): the autopickup-with-nothing-here arm
+      (``nopick || !OBJ_AT || (is_pool && !Underwater) || is_lava``)
+      reads the engraving and returns 0 -- C's return SKIPS the
+      903-904 tail, so the engraving IS the look and ``check_here``
+      does not ride on top of it.  C's ``svc.context.nopick`` has no
+      ported form (no nopick-move state) and its
+      ``is_pool && !Underwater`` reduces to the plain pool test (no
+      underwater state).
+    - the disabled gate (724-731): ``autopickup && !flags.pickup``
+      (the port's ``World.autopickup``) runs ``check_here(FALSE)`` and
+      returns -- the disabled hero still gets the look; the
+      unconscious / multi / notake / can_reach_floor / levinv gates are
+      named skips (no states).
+    - the take loop (819-830): each eligible object through
+      ``pickup_object`` (the port's ``_pick_one``, C's
+      ``count = curr->quan``), C breaking the loop on a refusal
+      (``res < 0``).
+    - the tail (903-904): ``check_here(n_picked > 0)`` -- C's
+      ``picked_some`` flag switches look_here's "an" / "another" and
+      the " more" suffix when something was taken.
+    """
+    hero = world.hero
+    pos = hero.pos
+    tile = world.map.tile_at(pos)
+    if not world.items_at(pos) or is_pool(tile.typ) or is_lava(tile.typ):
+        # C 697-703: nothing to pick, or the square is a pool / lava --
+        # the engraving is the whole answer (C's early return skips the
+        # check_here tail)
+        return read_engr(world, pos)
+    if not world.autopickup:
+        # C 724-731: flags.pickup off -- the look still happens, the
+        # grab does not
+        return check_here(world)
+    selected = autopick(world, world.items_at(pos))
+    events: List[Event] = []
+    n_picked = 0
+    for item in selected:
+        if item.pos is None:
+            continue  # merged away mid-walk (defensive)
+        events += _pick_one(world, hero, item, rng)
+        if item.pos is not None:
+            # C 824-826: pickup_object answered < 0 (a refusal -- the
+            # port's _pick_one leaves the item on the floor and returns
+            # its refusal line) -- C breaks the loop
+            break
+        n_picked += 1
+    # C 903-904: the autopickup tail -- the look of what is left
+    events += check_here(world, n_picked > 0)
+    return events
 
 
 def check_here(world: World, picked_some: bool = False) -> List[Event]:

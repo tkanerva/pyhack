@@ -13,7 +13,67 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the pickup phase-E round):
+**Current tree state (the pickup phase-F round):
+Wave 40 / PLAN-PICKUP phase F (autopickup) landed — THE PLAN IS
+COMPLETE (phases A-F, Waves 35-40).**
+What landed (suite **2032 → 2047 green**, mypy clean over **145
+files**, flake8 / black clean):
+
+1. **`core/types.py`**: `World.autopickup: bool = True` +
+   `World.pickup_types: str = "$"` (C's `flags.pickup` /
+   `flags.pickup_types` defaults; the exception list is options.c's,
+   §5.5's named skip).
+2. **`core/pickup.py`**: the autopickup group — `autopick_testobj`
+   (C 929-965: the shop-costly gate with C's `calc_costly`
+   once-per-walk discipline — the parameter rides the FIRST item only,
+   C 995; the `pickup_types` class-glyph match through
+   `objects.class_glyph`; the how_lost arms named skips — no LOST_*
+   state exists — and the AUTOPICKUP_EXCEPTION list), `autopick`
+   (C 974-1003: C's two walks collapsed into one SNAPSHOT pass) and
+   `after_hero_move` (C's spoteffects → `pickup(1)` half, hack.c
+   3381: the gates — the empty-square / pool / lava arm reads the
+   engraving and RETURNS (C's early return SKIPS the 903-904 tail),
+   the disabled arm runs `check_here(FALSE)` (the look still happens),
+   the take loop breaks on a refusal (C 824-826) — and C's own
+   `check_here(n_picked > 0)` tail).  `lift_object`'s " (except gold)"
+   knapsack suffix (1753-1756, phase B's named skip) landed with it:
+   `_nxt_gold_on_floor` is C's `nxtobj(obj, GOLD_PIECE, ...)` peek.
+3. **The wiring**: `step._do_move`'s hook now runs `after_hero_move`
+   (replacing phase E's bare `check_here` — the look behaviour is
+   unchanged, the gold grab rides the same hook) and
+   `stairs.goto_level` gained C's do.c 2003 tail (`(void) pickup(1)`
+   on the stair landing — gold on the arrival square is taken).
+4. **Tests**: 15 new in `tests/test_pickup_autopick.py` (the glyph
+   match incl. the `$?!` widening and the empty-string "all", the
+   costly gate with the no_charge exemption and the calc_costly FALSE
+   arm, the eligible subset, the gold grab / the scroll left / the
+   engraving early-return on empty + pool squares, the disabled-
+   still-looks arm, the full-knapsack COIN exemption, the step +
+   stair-landing wiring, the two knapsack-suffix arms).  Suite 2032 →
+   **2047 green**, mypy clean over **145 files**, flake8 / black
+   clean; the selection gate mutation-checked (returning TRUE
+   unconditionally turned 6 pins red across 3 files — the glyph match
+   is load-bearing in the look tests too — restored, re-verified).
+
+**C facts the round pinned:** (1) C's empty-square / pool / lava gate
+(697-703) RETURNS before the check_here tail — the engraving IS the
+look on those squares, no "no objects" line rides it; (2) the
+costly_spot answer is computed ONCE per autopickup (C's static
+`costly`, `calc_costly` TRUE on the first item only); (3)
+**`strchr(otypes, '\0')` MATCHES** — a hand-built oclass-0 item (the
+RANDOM placeholder) rides autopickup; C's floor objects always carry a
+real class, so the fixtures do too (`test_stairs.py`'s armor fixture
+re-grounded on it — the one test the hook touched); (4) a gold pile is
+taken past the 52-letter limit through the COIN_CLASS exemption
+(1744-1748).
+
+**What is left of the pickup surface** (all named divergences of the
+module docstring, no phase residue): the menu selection machinery
+(`query_objlist` / `loot_classify` / `simple_look` / `n_or_more` —
+PLAN-INVENT phase G), `loot_mon` (a monster's pack — a
+monster-pack wave), `#tip` (§5.2) and the hazards (§5.3).
+
+**Previous round (the pickup phase-E round):
 Wave 39 / PLAN-PICKUP phase E (`look_here`) landed.**
 What landed (suite **2012 → 2032 green**, mypy clean over **144
 files**, flake8 / black clean):
@@ -40,8 +100,9 @@ files**, flake8 / black clean):
    land with the terrain waves).  `simple_look` / `n_or_more` are NOT
    ported (query_objlist menu machinery — PLAN-INVENT phase G; C's
    callers never reach them in the port's single-square shape; the
-   plan's "You remember where the gold is." is phase F's
-   autopickup-gold line).  Named skips: the engulfer's stomach, the
+   plan's "You remember where the gold is." was a GUESS — Wave 40's
+   grep found no such line in C; the autopickup-gold arm prints
+   nothing extra).  Named skips: the engulfer's stomach, the
    dfeature line, the ice / altar arms, the doname_with_price shop
    suffix, the cockatrice feels, the last_msg bookkeeping (the
    module docstring lists the spans).
@@ -80,14 +141,11 @@ hook landed with ZERO test semantics changed; the two determinism
 pins compare two runs of the same seed, so the new line rides both
 sides identically.
 
-**The next writable act is PLAN-PICKUP phase F** (autopickup:
-`World.autopickup: bool` / `World.pickup_types: str = "$"`,
-`autopick_testobj` (C 929-965) / `autopick` (974-1003), the hook —
-C reaches it through spoteffects → pickup(1) on the move AND the
-stair landing (do.c 2003); the " (except gold)" knapsack suffix of
-`lift_object` (1753-1756) lands with it, and `check_here(n_picked >
-0)` is C's autopickup tail at 903-904 — the port's move hook is its
-landing point).
+~~**The next writable act was PLAN-PICKUP phase F**~~ — **DONE
+(Wave 40, above)**; PLAN-PICKUP is COMPLETE — the next writable act
+is whatever ARCHITECTURE.md's queue names (PLAN-INVENT phase F/G —
+the menu half, then `getobj` / `select_many`; PLAN-KICK phase C;
+PLAN-THROW phase H item 2's `throw_gold`; the scroll STUBs).
 
 **Previous round (the pickup phase-D round):
 Wave 38 / PLAN-PICKUP phase D (`#loot`) landed.**
@@ -1160,10 +1218,18 @@ intrinsic; `dosearch0(1)`'s `aflag` parameter exists, gated on
 phase G, phase H tether, phase H slip, phase D, phase-B capacity and
 phase-D `#loot` rounds' debug scripts, renamed out of pytest
 discovery) sit untracked; they are safe to delete, but the tooling
-here has no delete.
+here has no delete.  (The phase-F round's debug script went straight
+to `/Users/topik/llm_workspace/.trash` — no new stray.)
 
-## 3. Files to read first (for the next wave: PLAN-PICKUP phase E)
-1. `PLAN-PICKUP.md` — the next act: **phase E** (`look_here`:
+## 3. Files to read first (for the next wave: PLAN-INVENT phase F/G)
+1. `PLAN-INVENT.md` — the next act: **phase F** (the menu half +
+   `prinv`) and **phase G** (`getobj` / `select_many` — the pickup
+   surface's only real residue: `query_objlist` / `loot_classify` /
+   `simple_look` / `n_or_more`).  ~~PLAN-PICKUP.md~~ — **COMPLETE**
+   (phases A-F, Waves 35-40; `core/pickup.py`'s module docstring is
+   the residue map).  The phase-E notes below are kept for the
+   menu machinery they anticipated:
+   `PLAN-PICKUP.md` phase E (`look_here`:
    `simple_look` / `check_here` / `n_or_more` and the `:` command
    (`invent.dolook`, C invent.c 4149-4367 / 4370-4383), the
    `step._do_move` hook (decision 8) and the audit of the existing
@@ -1576,6 +1642,30 @@ here has no delete.
   the o_init description shuffle's label) — pin through
   `world.obj_tables.descr_of(otyp)` (the phase-A round's rule held;
   the first draft's "a scroll of teleportation" guess was wrong).
+- **Tooling notes (Dec 11, the phase-F autopickup round):** (1) The
+  pytest tool's `paths` parameter failed for the brand-new
+  `tests/test_pickup_autopick.py` (the phase-D / phase-E rule held:
+  `keyword=` worked, the full run saw it).  (2) **`filesystem__append_file`
+  leaked its own markup AGAIN even as a bare trailing-newline append**
+  (the phase-E note's rule was right: do NOT use `append_file` on a
+  file whose last line lacks a newline — repair with `edit_file`
+  matching the leaked `</parameter>` / `<path>` tail exactly, then
+  end the file through `write_file`).  (3) **A hand-built fixture
+  item with `oclass == 0` rides autopickup**: C's
+  `strchr(otypes, def_oc_syms[0].sym)` matches the NUL placeholder
+  (C's `\0`), so `"$" in ""`-style glyph matching accepts it — the
+  port's `class_glyph` returns `""` for the placeholder and
+  `"" in "$"` is True.  C's floor objects ALWAYS carry a real class
+  (mksobj sets it), so the FIXTURE is the bug: give hand-built floor
+  items their real `oclass` (test_stairs.py's armor fixture was the
+  one re-grounded pin).  (4) The stair-landing test's level-2 map
+  needs a STAIRS tile with `stair_dir == STAIR_UP` (goto_level looks
+  for the staircase leading BACK) and the planted gold needs
+  `lev = 2` (`items_at` filters by level).  (5) The mutation check on
+  the selection gate turned 6 pins across 3 FILES (the glyph match is
+  load-bearing in test_pickup_look.py and test_stairs.py too) — a
+  gate shared by several subsystems mutates into more than its own
+  suite.
 
 ## 5. Next steps
 1. ~~**PLAN-THROW phase D**~~ — **DONE** (Wave 17).
@@ -1599,10 +1689,14 @@ here has no delete.
    mutation-checked).  Phase H's only remainder is **gold** (item 2 —
    unblocked since Wave 27; `throw_gold` reads `mkobj.mkgold` /
    `invent.money_cnt` / `gold_wt`).
-3. **Next: PLAN-PICKUP phase F** (autopickup: `World.autopickup` /
-   `pickup_types`, `autopick_testobj` / `autopick`, the post-move +
-   stair-landing hook; the " (except gold)" knapsack suffix lands
-   with it).  ~~PLAN-PICKUP phase E (`look_here`)~~ — **DONE** (Wave
+3. ~~**Next: PLAN-PICKUP phase F** (autopickup)~~ — **DONE** (Wave
+   40, see §2: `autopick_testobj` / `autopick` / `after_hero_move`,
+   `World.autopickup` / `pickup_types`, the move + stair-landing
+   hooks, the " (except gold)" knapsack suffix, 15 tests, one
+   mutation check; **PLAN-PICKUP is COMPLETE**).  **Next: PLAN-INVENT
+   phase F/G** (the menu half + `prinv`, then `getobj` /
+   `select_many` — the pickup surface's only real residue), or the
+   small items of §4.  ~~PLAN-PICKUP phase E (`look_here`)~~ — **DONE** (Wave
    39, see §2: `look_here` / `dolook` / `check_here` / `read_engr` /
    `describe_decor`'s subset, `LookCommand` + the `:` keys + the
    no-turn `step` arm + the `_do_move` hook (decision 8 — the audit

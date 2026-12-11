@@ -1,6 +1,6 @@
 # Plan: Wave 6b — pickup and containers (`src/pickup.c`)
 
-**Status: phases A-E LANDED (Waves 35-39); phase F proposed.**
+**Status: ALL PHASES LANDED (Waves 35-40).**
 Phase A is the `pickup(0|1)` entry, the ',' whole-pile walk, `pick_obj`
 / the `observe_object` discovery and the key bindings (`core/pickup.py`,
 `PickupCommand.all`, `tests/test_pickup_all.py`).  Phase B is the
@@ -378,7 +378,9 @@ it); an unreachable / empty direction answers C's own line.
    menu machinery (PLAN-INVENT phase G) and C's own callers never
    reach them in the port's single-square shape -- they stay unported
    (the module docstring says so); the plan's "You remember where the
-   gold is." line is C's autopickup-gold arm, which is phase F's.
+   gold is." line was a GUESS -- grep verified no such line exists in
+   C (the autopickup-gold arm of phase F prints nothing extra; C's
+   gold pickup line is pickup_prinv's like every other).
    What landed: `look_here` (invent.c 4149-4367 -- the pile-limit
    skip at C's `flags.pile_limit` default 5, the trap head, the blind
    feel line, the no-object / single-object / listing arms),
@@ -407,16 +409,38 @@ changed semantics (2012 → 2032 green, the 20 new in
 `tests/test_pickup_look.py`; the hook mutation-checked -- removing it
 turned exactly the hook test red).
 
-### Phase F — autopickup (~0.5 session)
+### Phase F — autopickup (~0.5 session) — LANDED (Wave 40)
 
-1. `World.autopickup: bool` (`True`) and `World.pickup_types: str`
-   (`"$"`), `autopick_testobj`, `autopick`.
-2. The hook: after a successful move (and after a stair landing).
-3. Tests: gold is taken silently; a scroll is not; turning
-   `pickup_types` to `"$?!"` takes scrolls and potions too.
+1. ~~`World.autopickup: bool` (`True`) and `World.pickup_types: str`
+   (`"$"`), `autopick_testobj`, `autopick`.~~ DONE: the two fields on
+   `World` (C's `flags.pickup` / `flags.pickup_types` defaults),
+   `autopick_testobj` (C 929-965: the shop-costly gate with C's
+   `calc_costly` once-per-walk discipline, the class-glyph match
+   through `class_glyph`; the how_lost arms and the AUTOPICKUP_
+   EXCEPTION list named skips) and `autopick` (C 974-1003: the two
+   walks collapsed into one snapshot pass).
+2. ~~The hook: after a successful move (and after a stair landing).~~
+   DONE: `after_hero_move` (C's spoteffects → `pickup(1)` half, hack.c
+   3381 + the `check_here(n_picked > 0)` tail, pickup.c 903-904) is
+   the body of `step._do_move`'s hook (replacing phase E's bare
+   `check_here`) AND of `stairs.goto_level`'s tail (C do.c 2003).
+   The " (except gold)" knapsack suffix (1753-1756, phase B's named
+   skip) landed with it (`_nxt_gold_on_floor`).
+3. ~~Tests: gold is taken silently; a scroll is not; turning
+   `pickup_types` to `"$?!"` takes scrolls and potions too.~~ DONE:
+   15 in `tests/test_pickup_autopick.py` (the glyph match, the costly
+   gate, the eligible subset, the gold grab / the scroll left / the
+   `$?!` widening, the engraving early-return on empty + pool squares,
+   the disabled-still-looks arm, the full-knapsack gold exemption, the
+   step + stair-landing wiring, the two knapsack-suffix arms).  Suite
+   2032 → **2047 green**, mypy clean over **145 files**, flake8 /
+   black clean; the selection gate mutation-checked (returning TRUE
+   unconditionally turned 6 pins red across 3 files, restored,
+   re-verified green).
 
-**Exit:** with PLAN-MKOBJ's `mkgold` on the floor, walking over gold
-adds it to the wallet with the C message, and nothing else is grabbed.
+**Exit:** ✅ with PLAN-MKOBJ's `mkgold` on the floor, walking over gold
+adds it to the pack with the C message, and nothing else is grabbed
+(the stair-landing hook test pins C do.c 2003's twin).
 
 ---
 
@@ -543,12 +567,13 @@ adds it to the wallet with the C message, and nothing else is grabbed.
       carried); `doloot` / `do_loot_cont` landed (Wave 38)
 - [x] `look_here` + the `:` command; the move hook, with the test audit
       done (Wave 39)
-- [ ] `autopickup` + `pickup_types`, defaulting to gold
+- [x] `autopickup` + `pickup_types`, defaulting to gold (Wave 40)
 - [x] the location invariant test runs after every pickup/loot test
       (`assert_item_locations` in every phase-C mover test)
-- [ ] the hazards (BOH, quantum cat, ice box) are documented as
-      divergences in the module docstring, with spans
-- [~] `mypy` clean, `flake8` clean, the suite green (2032 green at
-      Wave 39; the tick waits for the plan's last phase)
-- [ ] `ARCHITECTURE.md`'s `pickup.py` line in the module map updated;
-      `CHANGES.md` gains the wave
+- [x] the hazards (BOH, quantum cat, ice box) are documented as
+      divergences in the module docstring, with spans (the closing
+      paragraph of `core/pickup.py`'s docstring)
+- [x] `mypy` clean, `flake8` clean, the suite green (2047 green at
+      Wave 40 — the plan is COMPLETE)
+- [x] `ARCHITECTURE.md`'s `pickup.py` line in the module map updated;
+      `CHANGES.md` gains the wave (Wave 40)

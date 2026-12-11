@@ -194,6 +194,15 @@ def goto_level(world: World, target_lev: int, at_stairs: bool, rng) -> List[Even
         events.append(
             MessageEvent(f"You are now on level {target_lev} of {world.max_lev}.")
         )
+    # C: do.c 2003 -- the stair landing is a pickup(1) square too:
+    # spoteffects' autopickup + look tail (hack.c 3381's twin), so
+    # gold lying on the arrival square is taken silently and the look
+    # line rides the same events (PLAN-PICKUP phase F, Wave 40).
+    # C's other goto_level tails (regions, migration, fall damage
+    # above) are out of scope (PLAN-STAIRS.md §4/§5).
+    from .pickup import after_hero_move  # local import: cycle (pickup <- worldgen)
+
+    events += after_hero_move(world, rng)
     # the demo's goal: the bottom level is the win (decision 4.8)
     if target_lev == world.max_lev:
         world.over = True

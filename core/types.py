@@ -1360,6 +1360,17 @@ class World:
     # then writes the new level back here.  0 = unencumbered (C's
     # zeroed go struct at new-game time).
     hero_encumbrance: int = 0
+    # C: flags.pickup -- the autopickup on/off switch, default ON
+    # (options.c's "pickup" boolean option; the exception list and the
+    # options system are options.c's, unported -- PLAN-PICKUP §5.5).
+    # core.pickup.autopick reads it on every after-a-move / stair-
+    # landing hook (phase F, Wave 40).
+    autopickup: bool = True
+    # C: flags.pickup_types -- the class glyphs that autopickup takes,
+    # default "$" (gold only; options.c's own default -- "all" would
+    # be the empty string).  The match is C's `strchr(otypes,
+    # def_oc_syms[oclass].sym)`, through objects_defs.class_glyph.
+    pickup_types: str = "$"
     # the last stack split (C: svc.context.objsplit.parent_oid /
     # child_oid, mkobj.c): core.mkobj.splitobj records the pair and
     # unsplitobj() looks for it to put the stack back together.  C

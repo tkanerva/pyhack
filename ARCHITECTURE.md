@@ -39,10 +39,13 @@ turn. The core has **no I/O, no global state, and no broadcast bus**:
         |                          the capacity group (carry_count /
         |                          lift_object / encumber_msg), the
         |                          containers (in/out/use_container,
-        |                          #loot) and the look_here group --
-        |                          the ':' command + the move hook's
-        |                          check_here; PLAN-PICKUP.md,
-        |                          phases A-E landed)
+        |                          #loot), the look_here group -- the
+        |                          ':' command + the move hook's
+        |                          check_here -- and the autopickup
+        |                          group (autopick_testobj / autopick /
+        |                          after_hero_move: the pickup(1) half
+        |                          of the move AND the stair landing);
+        |                          PLAN-PICKUP.md, phases A-F landed)
         +-- inventory              (invent.py: the pack + its letters,
         |                          the single writer of where an item
         |                          is; PLAN-INVENT.md)
