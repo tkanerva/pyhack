@@ -13,12 +13,61 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the destroy-armor scroll round):
-Wave 45 landed — the FIRST scroll STUB port: SCR_DESTROY_ARMOR
-(`seffect_destroy_armor`, read.c 1325-1397, the unconfused subset);
-16 of `read.c`'s `seffects()` STUBs remain.**
-What landed (suite **2129 → 2140 green**, mypy clean over **147
+**Current tree state (the confuse-monster scroll round):
+Wave 46 landed — the SECOND scroll STUB port: SCR_CONFUSE_MONSTER
+(`seffect_confuse_monster`, read.c 1400-1452, ALL arms — the blind
+tingle ladder included); 15 of `read.c`'s `seffects()` STUBs remain.**
+What landed (suite **2140 → 2154 green**, mypy clean over **147
 files**, flake8 / black clean):
+
+1. **`core/rules.py`**: `apply_confusion` RE-GROUNDED on C's
+   `make_confused` (potion.c 89-104): duration > 0 sets the counter
+   (max() over the caller's `HConfusion + rnd(...)` absolute sum,
+   reproducing set_itimeout) and is SILENT; duration <= 0 CLEARS and
+   emits C's talk line ("You feel less confused now.") only when a
+   counter was live.  The port's old "You feel very confused."
+   line was an invention — no test pinned it (the confusion-potion
+   test only asserts the counter), so nothing re-grounded.
+2. **`core/types.py`**: `Monster.umconf` (C: u.umconf, the melee
+   hit-charge counter — insight.c 1633 "a counter rather than a
+   timeout"; NOT a status, never ticked down).  The scroll is its
+   only writer; the drain (uhitm.c 1911-1917 / nohandglow
+   6320-6337) lands with the combat wave.
+3. **`core/scrolls.py`**: `_seffect_confuse_monster` + the
+   `read_scroll` branch, C's three arms in C's gate order: (a) the
+   non-human / cursed-scroll direct confusion ("You feel confused."
+   behind the `!HConfusion` guard + `make_confused(confused +
+   rnd(100), FALSE)` through the StatusEvent choke point); (b) the
+   already-confused arms — the non-blessed purple-glow refresh
+   (another rnd(100)) or the blessed cure ("A red glow surrounds
+   your head." + the clear); (c) the not-confused arm applies NO
+   confusion at all — the `umconf` hit charge (+3 scroll class +
+   rnd(2) / rn1(8,2), floored to 1 at >= 40) behind the red-glow
+   ladder ("begin to glow" / "intensifies" / "a" / "an even more").
+   The blind `altfeedback` tingle ladder is live; the Invisible half
+   a named skip (no invisible state); C's `hcolor(NH_RED /
+   NH_PURPLE)` words are literals (decl.c's fixed color_names).
+4. **Tests**: 14 new in `tests/test_scroll.py` — every arm and every
+   ladder line pinned (the direct confusion incl. the silent
+   already-confused case, the refresh's ADD, the blessed cure + its
+   talk line, the four umconf charge arms incl. the >= 40 floor, the
+   three blind variants).  The species/cursed gate mutation-checked
+   (removing it turned EXACTLY the two cursed-scroll tests red,
+   restored, re-verified green).
+
+**C facts the round pinned:** (1) C's `make_confused` talks ONLY on
+the clear — a new/refreshed confusion is silent; (2) `u.umconf` is a
+HIT CHARGE, not a timeout — the not-confused confuse-monster scroll
+applies NO confusion at all (it loads melee hits that confuse what
+they strike); (3) C's `HConfusion + rnd(100)` ADDS to a live
+timeout; (4) the `umconf >= 40` floor still SPENDS the rnd(2) draw
+before discarding the increment; (5) `hcolor(NH_RED)` is the literal
+word "red", `NH_PURPLE` "purple" (decl.c 16-19).
+
+**Previous round (the destroy-armor scroll round):
+Wave 45 landed — the FIRST scroll STUB port: SCR_DESTROY_ARMOR
+(`seffect_destroy_armor`, read.c 1325-1397, the unconfused subset).
+Suite 2129 → 2140 green:**
 
 1. **`core/types.py`**: `Monster.stunned` (C's HStun; the
    make_stunned, potion.c 106-131, turn counter — this wave's
@@ -2069,16 +2118,18 @@ to `/Users/topik/llm_workspace/.trash` — no new stray.)
 
 ## 5. Next steps
 
-**The next writable act (Wave 46 onward): the scroll STUBs (16 of
-`read.c`'s `seffects()` still raise — Wave 45 landed SCR_DESTROY_
-ARMOR), PLAN-SEARCH §5 item 4 (monster searching, `m_search_items`
-/ monmove.c), or the §4 small items.  The recommended next scroll
-batch: `seffect_confuse_monster` (read.c 1400-1452 — the port has
-`Monster.confused` + `rules.apply_confusion` + a "confusion"
-StatusEvent already; C's `make_confused` talk lines and the
-hero-side confused branch need no new state) then
-`seffect_scare_monster` (1455-1487 — needs a `Monster.mflee` field
-or a named skip; no `mflee` / `mcanmove` in the port).  The
+**The next writable act (Wave 47 onward): the scroll STUBs (15 of
+`read.c`'s `seffects()` still raise — Wave 46 landed SCR_CONFUSE_
+MONSTER, all arms), PLAN-SEARCH §5 item 4 (monster searching,
+`m_search_items` / monmove.c), or the §4 small items.  The
+recommended next scroll: `seffect_scare_monster` (read.c
+1455-1487 — needs a `Monster.mflee` field or a named skip; no
+`mflee` / `mcanmove` in the port; C's loop is per-visible-monster —
+the confused/scursed wake-and-flee, the `monflee(mtmp, 0, FALSE,
+FALSE)` arm, the `ct` pet-excluded laugh counter, and the two
+`Soundeffect` / `You_hear` tails (no sound-effect system: the
+"maniacal laughter close by." / "sad wailing in the distance."
+lines would be the port's MessageEvents)).  The
 `seffect_light` / `litroom` wave (1742-1786, 2492-2636) needs care:
 the port's `vision_recalc` treats everything as lit (the
 no-light-sources STUB); `Tile.lit` / `waslit` and `do_clear_area`
@@ -2086,6 +2137,12 @@ exist; radius 9 blessed / 5 plain.  PLAN-THROW is COMPLETE (Wave
 44); PLAN-KICK's phases A-C are COMPLETE (Wave 43); PLAN-INVENT's
 phases A-G are COMPLETE (phase H `#adjust` is deferred by the plan
 itself).**
+
+~~**The scroll STUB `seffect_confuse_monster`**~~ — **DONE** (Wave
+46, see §2: `_seffect_confuse_monster` (all arms incl. the blind
+tingle ladder), `Monster.umconf`, the `apply_confusion` re-ground on
+C's silent-apply / talk-on-clear, 14 tests in
+`tests/test_scroll.py`, one mutation check; 2154 green).
 
 ~~**The scroll STUB `seffect_destroy_armor`**~~ — **DONE** (Wave 45,
 see §2: `_seffect_destroy_armor` + `_cursed_armors`, the

@@ -841,3 +841,199 @@ def test_step_wires_read_command():
         and e.text == "As you read the scroll, it disappears."
         for e in ev
     )
+
+
+# ------------------------------------------------------------
+# SCR_CONFUSE_MONSTER (seffect_confuse_monster, read.c 1400-1452)
+# ------------------------------------------------------------
+
+
+def test_confuse_monster_cursed_scroll_confuses_directly():
+    """C: ``scursed`` joins the species gate (1409): a cursed scroll
+    confuses a human hero outright -- ``You_feel("confused.")`` (the
+    ``!HConfusion`` guard) + ``make_confused(HConfusion + rnd(100),
+    FALSE)`` (potion.c 89-104, the timeout ADDS, talk FALSE so the
+    apply is silent).  Preset 7 -> rnd(100) == 8 -> confused == 8."""
+    w = make_world()
+    scr = add_scroll(w, make_scroll(ScrollType.CONFUSE_MONSTER, cursed=True))
+    ev = read(w, scr, SeqRng(7))
+    assert w.hero.confused == 8
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "You feel confused.",
+    ]
+    assert scr not in w.hero.inventory
+
+
+def test_confuse_monster_cursed_scroll_no_double_feel():
+    """C: the ``if (!HConfusion)`` guard (1410-1411) -- an already
+    confused hero reads the cursed scroll SILENTLY (talk is FALSE
+    anyway); the counter still adds (preset 4 -> rnd(100) == 5 ->
+    20 + 5)."""
+    w = make_world()
+    w.hero.confused = 20
+    scr = add_scroll(w, make_scroll(ScrollType.CONFUSE_MONSTER, cursed=True))
+    ev = read(w, scr, SeqRng(4))
+    assert w.hero.confused == 25
+    assert texts(ev) == ["As you read the scroll, it disappears."]
+
+
+def test_confuse_monster_confused_refresh():
+    """C: the confused + non-blessed arm (1414-1418): "Your hands
+    begin to glow purple." (purple = hcolor(NH_PURPLE)) + another
+    ``HConfusion + rnd(100)`` -- the timeout ADDS (10 + 6)."""
+    w = make_world()
+    w.hero.confused = 10
+    scr = add_scroll(w, make_scroll(ScrollType.CONFUSE_MONSTER))
+    ev = read(w, scr, SeqRng(5))
+    assert w.hero.confused == 16
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your hands begin to glow purple.",
+    ]
+
+
+def test_confuse_monster_blessed_cures():
+    """C: the confused + blessed arm (1419-1424): "A red glow
+    surrounds your head." + ``make_confused(0L, TRUE)`` -- the counter
+    CLEARS and C's talk line ("You feel less confused now.",
+    potion.c 98) rides the apply_confusion clear arm.  Draw-free."""
+    w = make_world()
+    w.hero.confused = 12
+    scr = add_scroll(w, make_scroll(ScrollType.CONFUSE_MONSTER, blessed=True))
+    ev = read(w, scr, SeqRng())
+    assert w.hero.confused == 0
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "A red glow surrounds your head.",
+        "You feel less confused now.",
+    ]
+
+
+def test_confuse_monster_blessed_cure_silent_when_lucid():
+    """C: the cure arm is only reachable while confused, so this pins
+    the gate itself: an UNconfused hero with a blessed scroll takes the
+    umconf arm instead (1425), never the cure."""
+    w = make_world()
+    scr = add_scroll(w, make_scroll(ScrollType.CONFUSE_MONSTER, blessed=True))
+    ev = read(w, scr, SeqRng(0))  # rn2(8) = 0 -> rn1(8, 2) = 2
+    assert w.hero.confused == 0
+    assert w.hero.umconf == 3 + 2
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your hands glow a brilliant red.",
+    ]
+
+
+def test_confuse_monster_plain_charges_umconf():
+    """C: the not-confused arm (1425-1450) applies NO confusion -- it
+    loads ``u.umconf`` (insight.c 1633: "a counter rather than a
+    timeout"): +3 (SCROLL_CLASS) + ``rnd(2)``.  First use: "begin to
+    glow red." Preset 1 -> rnd(2) == 1 -> umconf == 4."""
+    w = make_world()
+    scr = add_scroll(w, make_scroll(ScrollType.CONFUSE_MONSTER))
+    ev = read(w, scr, SeqRng(0))  # rnd(2) == 1
+    assert w.hero.confused == 0
+    assert w.hero.umconf == 4
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your hands begin to glow red.",
+    ]
+
+
+def test_confuse_monster_second_use_intensifies():
+    """C: the umconf ladder (1432-1436): a charged hero reads "The red
+    glow of your hands intensifies." (pline_The).  The counter grows
+    again (4 + 3 + 2)."""
+    w = make_world()
+    w.hero.umconf = 4
+    scr = add_scroll(w, make_scroll(ScrollType.CONFUSE_MONSTER))
+    ev = read(w, scr, SeqRng(1))  # rnd(2) == 2
+    assert w.hero.umconf == 9
+    assert "The red glow of your hands intensifies." in texts(ev)
+    assert w.hero.confused == 0
+
+
+def test_confuse_monster_saturated_charge_is_one():
+    """C: ``if (u.umconf >= 40) incr = 1`` (1447-1449) -- a heavily
+    used scroll barely charges.  umconf 40 -> the whole increment is 1."""
+    w = make_world()
+    w.hero.umconf = 40
+    scr = add_scroll(w, make_scroll(ScrollType.CONFUSE_MONSTER))
+    read(w, scr, SeqRng(0))  # rnd(2) drawn (1), then discarded by the floor
+    assert w.hero.umconf == 41
+
+
+def test_confuse_monster_blessed_charge():
+    """C: the blessed arm's increment is ``rn1(8, 2)`` (1445) =
+    rn2(8) + 2, and the first-use line is "glow a brilliant red."
+    Preset 5 -> +3 +7 == 10."""
+    w = make_world()
+    scr = add_scroll(w, make_scroll(ScrollType.CONFUSE_MONSTER, blessed=True))
+    ev = read(w, scr, SeqRng(5))
+    assert w.hero.umconf == 10
+    assert w.hero.confused == 0
+    assert "Your hands glow a brilliant red." in texts(ev)
+
+
+def test_confuse_monster_blessed_second_use():
+    """C: the blessed charged line is "an even more brilliant red"
+    (1443-1444) and the tingle variant says "even more" / "even more
+    sharply" -- the umconf truthiness picks the word."""
+    w = make_world()
+    w.hero.umconf = 5
+    scr = add_scroll(w, make_scroll(ScrollType.CONFUSE_MONSTER, blessed=True))
+    ev = read(w, scr, SeqRng(7))
+    assert w.hero.umconf == 5 + 3 + 9  # rn2(8) = 7 -> rn1(8, 2) = 9
+    assert "Your hands glow an even more brilliant red." in texts(ev)
+
+
+def test_confuse_monster_blind_tingles():
+    """C: ``altfeedback = Blind || Invisible`` (1406) -- a blind hero
+    gets the tingle ladder instead of the glow ladder.  The umconf
+    arm's first line is plain "Your hands tingle." (1431); the
+    confused refresh arm says "Your hands tingle." too (1415-1417).
+    Preset 0 -> rnd(2) == 1."""
+    w = make_world()
+    w.hero.blind = 5
+    scr = add_scroll(w, make_scroll(ScrollType.CONFUSE_MONSTER))
+    ev = read(w, scr, SeqRng(0))
+    assert w.hero.umconf == 4
+    assert "Your hands tingle." in texts(ev)
+
+
+def test_confuse_monster_blind_blessed_tingles_sharply():
+    """C: the blessed blind first line (1440-1441): "tingle very
+    sharply." -- and a charged hero says "even more sharply"."""
+    w = make_world()
+    w.hero.blind = 5
+    scr = add_scroll(w, make_scroll(ScrollType.CONFUSE_MONSTER, blessed=True))
+    ev = read(w, scr, SeqRng(0))
+    assert "Your hands tingle very sharply." in texts(ev)
+
+
+def test_confuse_monster_blind_confused_refresh_tingles():
+    """C: the confused + blind refresh line (1415-1417): "Your hands
+    tingle." (the purple glow word only rides the sighted arm)."""
+    w = make_world()
+    w.hero.confused = 10
+    w.hero.blind = 5
+    scr = add_scroll(w, make_scroll(ScrollType.CONFUSE_MONSTER))
+    ev = read(w, scr, SeqRng(0))
+    assert w.hero.confused == 11  # 10 + rnd(100) == 1
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your hands tingle.",
+    ]
+
+
+def test_confuse_monster_blind_blessed_cure_faint_buzz():
+    """C: the blessed cure's blind line (1420-1422): "A faint buzz
+    surrounds your head." -- no colour word."""
+    w = make_world()
+    w.hero.confused = 3
+    w.hero.blind = 5
+    scr = add_scroll(w, make_scroll(ScrollType.CONFUSE_MONSTER, blessed=True))
+    ev = read(w, scr, SeqRng())
+    assert w.hero.confused == 0
+    assert "A faint buzz surrounds your head." in texts(ev)

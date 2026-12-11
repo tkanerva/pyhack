@@ -34,17 +34,21 @@ their C provenance:
                       every carried item (blessed scroll) or every
                       worn item (C: the wornmask condition) is
                       uncursed -- silently, as C's uncurse() does
+- SCR_CONFUSE_MONSTER seffect_confuse_monster (src/read.c 1400-1452):
+                      the non-human / cursed direct confusion, the
+                      already-confused arms (the purple-glow refresh or
+                      the blessed cure), and the umconf hit-charge arm
 - SCR_TELEPORTATION   seffect_teleportation -> scrolltele (src/
                       teleport.c), on the walkable floor-tile set
                       (rules.teleport_to_floor -- the same dungeon
                       tile check the demo's trap / monster placement
                       uses)
 
-STUB: the remaining C seffect_* handlers -- confuse /
-scare monster, create monster, taming, genocide, light, gold / food
-detection, identify, magic mapping, amnesia, fire, earth, punishment,
-charging, stinking cloud -- raise NotImplementedError when read (the
-demo never carries them).  Each lands with the machinery it needs:
+STUB: the remaining C seffect_* handlers -- scare monster, create
+monster, taming, genocide, light, gold / food detection, identify,
+magic mapping, amnesia, fire, earth, punishment, charging, stinking
+cloud -- raise NotImplementedError when read (the demo never carries
+them).  Each lands with the machinery it needs:
 (the gold-detection scroll -- ``seffect_gold_detection`` ->
 gold_detect, detect.c 335+ -- is NOT a one-liner despite PLAN-INVENT
 phase E's note: C's marking is built on the map-object display
@@ -57,11 +61,13 @@ light / teleport variants), the ball & chain (punishment), ...
 
 Simplifications (documented, not bugs):
 
-- no blind / confused / hallucinating reader variants (the demo hero
-  has no such status path); C's alternate-outcome branches (the
-  confused destroy-armor erodeproof flip, the confused
-  armor/weapon erodeproof flip, the confused remove-curse
-  blessorcurse, the cursed-teleport level teleport, ...) are dropped
+- no blind / confused / hallucinating reader variants beyond the two
+  the confuse-monster scroll reads itself (blind / confused); C's
+  `altfeedback` Invisible half is a named skip (no invisible state).
+  C's alternate-outcome branches (the confused destroy-armor erodeproof
+  flip, the confused armor/weapon erodeproof flip, the confused
+  remove-curse blessorcurse, the cursed-teleport level teleport, ...)
+  are dropped
 - destroy armor: C's ``gk.known`` bookkeeping (doread's learnscroll /
   trycall split, read.c 636-642) and the blessed scroll's
   "This is a scroll of destroy armor!" disclosure (1374-1375) are
@@ -86,6 +92,12 @@ Simplifications (documented, not bugs):
   quantity is 1)
 - the `some_armor` / `chwepon` monster-facing C generality is kept
   (functions over `Monster`), so the mon.c port reuses them
+- confuse monster: C's `u.umconf` hit-charge counter is ported as the
+  field it is (the scroll writes it; the melee drain -- uhitm.c
+  1911-1917 / nohandglow 6320-6337 -- lands with the combat wave), so
+  the charge confuses nothing on its own in the port yet.  C's
+  `hcolor(NH_RED / NH_PURPLE)` colour words are literals here (fixed
+  colours, not object-dependent): "glow purple" / "red glow" / "red"
 
 Draw-order discipline: every rng draw is an inline `_rn2()` / the
 `rules.roll` rnd() site, in C order, so SeqRng tests audit the C
@@ -101,8 +113,10 @@ from __future__ import annotations
 from typing import List, Optional
 
 from .events import Event, MessageEvent, StatusEvent
+from .hacklib import is_blind, is_confused
 from .invent import useup
 from .items import wielded_of
+from .monst_defs import S_HUMAN
 from .objects import (
     W_ARMC,
     W_ARM,
@@ -473,6 +487,128 @@ def _cursed_armors(world: World, mon: Monster) -> List[Item]:
     return out
 
 
+def _seffect_confuse_monster(
+    world: World, mon: Monster, scroll: Item, rng
+) -> List[Event]:
+    """C: seffect_confuse_monster (src/read.c 1400-1452).
+
+    C's gates, in order:
+
+    - non-human species OR a cursed scroll (1409-1412): outright
+      confusion -- C's ``You_feel("confused.")`` when not already
+      confused, then ``make_confused(HConfusion + rnd(100), FALSE)``
+      (the timeout ADDS; the port passes the absolute sum through
+      rules.apply_confusion's max()).  C's talk is FALSE, so nothing
+      else prints.
+    - already confused (1413-1424): a NON-blessed scroll refreshes --
+      "Your hands begin to glow purple." (the tingle arm for the
+      blind) + another ``HConfusion + rnd(100)``; a BLESSED scroll
+      CURES -- "A red glow surrounds your head." (the faint-buzz arm)
+      + ``make_confused(0L, TRUE)``, whose talk half is C's "You feel
+      less confused now." (rules.apply_confusion's clear arm).
+    - not confused (1425-1450): NO confusion is applied at all -- the
+      scroll loads C's ``u.umconf``, the melee hit-charge counter
+      (insight.c 1633: "a counter rather than a timeout"): +3 for the
+      scroll class, plus ``rnd(2)`` (non-blessed) or ``rn1(8, 2)``
+      (blessed), floored to 1 once umconf >= 40.  The line is the red
+      glow ladder (the umconf arms distinguish "begin to glow" /
+      "intensifies" / "a" / "an even more").  The counter's drain
+      (uhitm.c) is the combat wave's.
+
+    The port's ``hands`` is C's ``makeplural(body_part(HAND))`` -- the
+    hero always has two hands in the subset, so "hands" verbatim.
+    ``altfeedback = Blind || Invisible``: the Invisible half is the
+    module's named skip (no invisible state); the blind half is live.
+    """
+    sblessed, scursed = scroll.blessed, scroll.cursed
+    confused = is_confused(mon)
+    altfeedback = is_blind(mon)
+
+    # C: gy.youmonst.data->mlet != S_HUMAN || scursed -- a non-human
+    # (a monster reader, or a polymorphed hero) is confused outright;
+    # so is ANY cursed scroll.  A flat-stat demo monster carries no
+    # mdata, so it takes this arm too (C's data is never NULL).
+    mlet = mon.mdata.mlet if mon.mdata is not None else None
+    if mlet != S_HUMAN or scursed:
+        events: List[Event] = []
+        if not confused:
+            # C: You_feel("confused.") -> "You feel confused."
+            events.append(MessageEvent("You feel confused."))
+        # C: make_confused(HConfusion + rnd(100), FALSE) -- the
+        # timeout adds; rnd(100) == _rn2(rng, 100) + 1 (the house
+        # draw discipline), and rules.apply_confusion's max() over the
+        # absolute sum reproduces set_itimeout's overwrite
+        events.append(
+            StatusEvent(mon.id, "confusion", mon.confused + _rn2(rng, 100) + 1)
+        )
+        return process_events(world, events, rng)
+
+    if confused:
+        if not sblessed:
+            # C: 1414-1418 -- the refresh: the glow line (tingle when
+            # blind) + another rnd(100)
+            events = [
+                MessageEvent(
+                    "Your hands tingle."
+                    if altfeedback
+                    else "Your hands begin to glow purple."
+                )
+            ]
+            events.append(
+                StatusEvent(mon.id, "confusion", mon.confused + _rn2(rng, 100) + 1)
+            )
+            return process_events(world, events, rng)
+        # C: 1419-1424 -- the blessed cure: the head line +
+        # make_confused(0L, TRUE); the talk line is apply_confusion's
+        # clear arm ("You feel less confused now.")
+        return process_events(
+            world,
+            [
+                MessageEvent(
+                    "A faint buzz surrounds your head."
+                    if altfeedback
+                    else "A red glow surrounds your head."
+                ),
+                StatusEvent(mon.id, "confusion", 0),
+            ],
+            rng,
+        )
+
+    # C: 1425-1450 -- the hit-charge arm: no confusion is applied; the
+    # scroll loads u.umconf (the melee drain lands with the combat
+    # wave).  C's incr starts at 3 for the SCROLL_CLASS -- the port
+    # only calls this for scrolls, so the class term is the constant.
+    if not sblessed:
+        if altfeedback:
+            msg = "Your hands tingle even more." if mon.umconf else "Your hands tingle."
+        elif not mon.umconf:
+            msg = "Your hands begin to glow red."
+        else:
+            msg = "The red glow of your hands intensifies."
+        events = [MessageEvent(msg)]
+        incr = 3 + _rn2(rng, 2) + 1  # C: 3 + rnd(2)
+    else:
+        if altfeedback:
+            msg = (
+                "Your hands tingle even more sharply."
+                if mon.umconf
+                else "Your hands tingle very sharply."
+            )
+        else:
+            msg = (
+                "Your hands glow an even more brilliant red."
+                if mon.umconf
+                else "Your hands glow a brilliant red."
+            )
+        events = [MessageEvent(msg)]
+        incr = 3 + _rn2(rng, 8) + 2  # C: 3 + rn1(8, 2) = 3 + rn2(8) + 2
+    # C: after a while, repeated uses become less effective
+    if mon.umconf >= 40:
+        incr = 1
+    mon.umconf += incr
+    return events
+
+
 def _seffect_remove_curse(world: World, mon: Monster, scroll: Item) -> List[Event]:
     """C: seffect_remove_curse (src/read.c), the unconfused branch:
     "You feel like someone is helping you."; a cursed scroll then
@@ -556,6 +692,8 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
         events += _seffect_destroy_armor(world, actor, item, rng)
     elif st is ScrollType.REMOVE_CURSE:
         events += _seffect_remove_curse(world, actor, item)
+    elif st is ScrollType.CONFUSE_MONSTER:
+        events += _seffect_confuse_monster(world, actor, item, rng)
     elif st is ScrollType.TELEPORTATION:
         events += _seffect_teleportation(world, actor, rng)
     else:

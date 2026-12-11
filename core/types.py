@@ -1120,6 +1120,16 @@ class Monster:
     stuck: int = 0  # turns of stuck remaining (web / pit)
     poisoned: int = 0  # turns of poison remaining
     confused: int = 0  # turns of confusion remaining
+    # C: u.umconf -- the confuse-monster scroll / spell hit-charge
+    # counter (insight.c 1633: "a counter rather than a timeout").  Not
+    # a status: the hero's melee hits confuse monsters while it is live
+    # (uhitm.c 1911-1917 / nohandglow 6320-6337), and the scroll's
+    # third arm only grows it (read.c 1427-1450: +3 for the scroll
+    # class, +rnd(2) / +rn1(8,2), floored at 1 once >= 40).  The port's
+    # only writer is core.scrolls._seffect_confuse_monster; the melee
+    # drain lands with the combat wave.  Not ticked down per turn (C
+    # never does).
+    umconf: int = 0
     blind: int = 0  # turns of blindness remaining
     hallucinating: int = 0  # turns of hallucinating remaining
     # C: HStun -- the hero's stun timeout (make_stunned, potion.c

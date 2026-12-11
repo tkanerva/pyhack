@@ -343,15 +343,33 @@ def apply_poison(world: World, target_id: str, duration: int) -> List[Event]:
 
 
 def apply_confusion(world: World, target_id: str, duration: int) -> List[Event]:
+    """Confuse the target (C: make_confused, potion.c 89-104 -- the
+    HConfusion timeout).  C's set_itimeout semantics: a duration > 0
+    ADDS (C's callers pass ``HConfusion + rnd(...)``, so the port's
+    max() over the passed absolute duration reproduces the sum), and a
+    duration <= 0 CLEARS.  C's talk line only rides the CLEARING arm
+    (xtime == 0 with a live old counter: "You feel less confused
+    now."); a new or refreshed confusion is SILENT in C, so a duration
+    > 0 emits the StatusEvent intent alone.  C's talk=FALSE callers
+    never pass 0, so the talk gate is implicit.  The Unaware gate is a
+    named skip (no Unaware state), the same as apply_stun's."""
     t = world.actors[target_id]
-    t.confused = max(t.confused, duration)
-    events: List[Event] = [StatusEvent(target_id, "confusion", duration)]
-    events.append(
-        MessageEvent(
-            "You feel very confused." if t.is_hero else f"{t.name} feels very confused."
-        )
-    )
-    return events
+    old = t.confused
+    if duration <= 0:
+        # C: set_itimeout(&HConfusion, 0) -- the clear
+        t.confused = 0
+        events: List[Event] = []
+        if old > 0:
+            events.append(
+                MessageEvent(
+                    "You feel less confused now."
+                    if t.is_hero
+                    else f"{t.name} feels less confused now."
+                )
+            )
+        return events
+    t.confused = max(old, duration)
+    return [StatusEvent(target_id, "confusion", duration)]
 
 
 def apply_stun(world: World, target_id: str, duration: int) -> List[Event]:
