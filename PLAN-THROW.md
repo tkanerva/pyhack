@@ -1,9 +1,10 @@
 # Plan: Wave 7 — throwing and shooting (`dothrow.c` + `mthrowu.c`)
 
-**Status: phases ✅ 0, ✅ A, ✅ B, ✅ C, ✅ D, ✅ E, ✅ F, ✅ G,
-✅ H-item-1 (spit), ✅ H-item-3 (the aklys tether) and ✅ H-item-4
-(the cursed / greased slip) landed; H's rest is gold only (needs
-PLAN-INVENT E).**
+**Status: ALL PHASES LANDED -- phases ✅ 0, ✅ A, ✅ B, ✅ C, ✅ D,
+✅ E, ✅ F, ✅ G, ✅ H-item-1 (spit), ✅ H-item-2 (the gold), ✅
+H-item-3 (the aklys tether) and ✅ H-item-4 (the cursed / greased
+slip).  PLAN-THROW is COMPLETE (Wave 44 landed H item 2:
+`throw.throw_gold` + `kick.ghitm`).**
 Phase 0
 (the substrate audit and its helpers), phase A (`core/bhit.py`, the
 flight walker), phase B (`core/throw.py`, the hero's `t`), phase C
@@ -132,7 +133,7 @@ in `zap.c`, not in `dothrow.c`, and that is the reason
 | `hero_breaks` | 2474-2494 | break-on-the-floor with the shop-ownership branch folded in | `throw.hero_breaks` |
 | `breaks` | 2501-2512 | the caller-side wrapper over `breakobj` | `throw.breaks` |
 | `harmless_missile` | 1219-1248 | "this object cannot hurt anything when it lands" (sling, leaf, scroll, cloth, empty bag) | `throw.harmless_missile` |
-| `throw_gold` | 2713-2789 | throwing coins: the whole pile, or one coin from the quiver; the leprechaun bribe | `throw.throw_gold` |
+| `throw_gold` | 2713-2789 | **LANDED (Wave 44):** throwing coins: the whole pile, or one coin from the quiver; the leprechaun bribe (`kick.ghitm`, dokick.c 294-407) | `throw.throw_gold` |
 | `walk_path` | 655-735 | "walk from A to B calling a proc at each square" — the *knockback* walker | deferred with `hurtle` (§5.2) |
 | `hurtle_jump` / `hurtle_step` / `will_hurtle` / `mhurtle_step` / `hurtle` / `mhurtle` | 741-752 / 772-972 / 976-989 / 991-1068 / 1077-1126 / 1129-1178 | knockback (force bolt, explosions, throne) | deferred — `zap.c`/`explode.c`'s wave (§5.2) |
 | `check_shop_obj` | 1180-1214 | billing for a thrown item | deferred — shops (§5.3) |
@@ -923,8 +924,26 @@ test that wants the throw in the same turn pre-wields with
    the acid damage + the miss-gate free, the no-line no-draw
    tripwire + the wall refusal, and the `mattacku` route (spit at
    range, bite at melee).
-2. `throw_gold` (`dz == 0`): the whole pile, the quiver coin, the
+2. ✅ `throw_gold` (`dz == 0`): the whole pile, the quiver coin, the
    leprechaun-bribe message; needs PLAN-INVENT E.
+   **Landed (Wave 44):** `throw.throw_gold` (dothrow.c 2713-2789 --
+   the whole pile as ONE object, the zero-direction refusal with the
+   unsplitobj merge-back, the dz arms with C's literal "gold" lines,
+   the first-square probe with NO water-wall arm, the bhit flight and
+   the monster hand-off) + `kick.ghitm` (dokick.c 294-407, where
+   C's lives: the three gates -- the forced wake + draw-free miss,
+   the stuck harmless hit, the catch -- and the verbalize ladder:
+   the shopkeeper robbed / credit arms, the priest, the mercenary
+   bribe with the four PM rows; the isgd arm a named skip).  The
+   throw_obj branch (C 104-116) runs BEFORE canletgo / the MJOLLNIR /
+   boulder / zero-direction refusals, with the quiver exception
+   (`obj != uquiver`: quivered gold flies as ordinary ammo, one coin
+   per shot).  Tests: `tests/test_throw_gold.py` (20 cases), the
+   quiver exception mutation-checked.  C facts pinned: throw_gold's
+   range has NO `max(1)` clamp (unlike throwit); C's lines read the
+   LITERAL "gold" (pline_The), not the flyer's doname; ghitm's wake
+   is FORCED (not tmiss's rn2(3)) and its miss() is draw-free; the
+   setmangry rn2(4) is SPENT even though anger is a named skip.
 3. ✅ The throw-and-return weapon (aklys): `ARWEP` is already data;
    `throwit`'s `return_throw_to_inv` / `impaired` branches and
    `sho_obj_return_to_u` as a no-op; C's `rn2(100)` return, the

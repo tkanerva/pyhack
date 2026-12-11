@@ -19,6 +19,13 @@ their phase in PLAN-THROW.md §1.1):
   (C's only EXCLUDE is the NULL item, so every carried item is a
   candidate; the ladder's suggest / downplay ranking is data until
   C's getobj menu lands, PLAN-INVENT G);
+- ``throw_gold`` (2713-2789): the COIN_CLASS branch -- the whole
+  pile flies as ONE object (no split, no volley), the zero-direction
+  refusal with C's unsplit merge-back, the dz arms (the ceiling
+  line, the helm line, the "hits the <surface>" line), the first-
+  square probe and the bhit flight with the monster hand-off to
+  ``kick.ghitm`` (the catch helper, dokick.c 294-407, where the
+  gold lives because C's does); phase H item 2;
 - ``throw_obj`` (86-293): the refusals in C's order, the multishot
   block (C 171-260: the skill / role / race / crossbow rules, the
   ``rnd(multishot)`` draw, the ``shotlimit`` clamp), the volley /
@@ -175,9 +182,8 @@ PLAN-THROW.md §5):
   the roof, an egg splatters; ``potionhit``'s contents are still §5.6's
   named skip).
 - **The named skips inside the ported spans** (each with its C span):
-  ok_to_throw's check_capacity (310; §5.14, PLAN-INVENT D); throw_obj's
-  throw_gold (107-115; phase H -- a coin stack splits like any other
-  stack until then), the MJOLLNIR arms (117-127; no artifacts),
+  ok_to_throw's check_capacity (310; §5.14, PLAN-INVENT D);
+  throw_obj's MJOLLNIR arms (117-127; no artifacts),
   the multishot block's Role_if / Race_if terms and
   ``multishot_class_bonus``'s role table (148-220; the port has no
   role selection and no race -- the hero's role reads None, the
@@ -218,7 +224,7 @@ from math import isqrt
 from typing import Callable, Dict, List, Optional, Tuple
 
 from . import drop, invent, mkobj, weapon, wield
-from .bhit import BhitType, bhit
+from .bhit import BhitType, bhit, closed_door
 from .drop import canletgo, flooreffects
 from .events import DamageEvent, Event, MessageEvent, StatusEvent
 from .hacklib import (
@@ -229,7 +235,7 @@ from .hacklib import (
     is_stuck,
     ordin,
 )
-from .hacklib_inflection import makeplural
+from .hacklib_inflection import an, makeplural
 from .mondata import nohands, notake, throws_rocks
 from .monst_defs import MZ_MEDIUM
 from .objects import OBJECTS, Material, ObjClass, ObjType, Skill
@@ -238,11 +244,13 @@ from .types import (
     DamageType,
     Item,
     Monster,
+    Pos,
     TerrainType,
     TrapType,
     World,
     is_door,
     is_lava,
+    is_obstructed,
     is_pool,
     is_room,
     is_wall,
@@ -680,8 +688,19 @@ def throw_obj(
     ``mhitu`` ``hero_hp`` trick -- and stops the moment the target is
     provably dead, through ``endmultishot``.
     """
-    # C 107-115: the gold branch (throw_gold, phase H): a coin stack
-    # splits like any other stack until then -- one coin flies
+    # C 104-116: the gold branch -- throw the WHOLE pile through
+    # throw_gold (phase H item 2), BEFORE canletgo / the MJOLLNIR /
+    # boulder / zero-direction refusals, and BEFORE the split: C's
+    # comment says throw_gold unsplit/frees the object itself, so
+    # throw_obj's unsplit_stack restore is bypassed.  The quiver
+    # exception is load-bearing: quivered gold flies as ordinary
+    # ammo (C's `obj != uquiver`), one coin per shot, the volley
+    # loop below
+    if (
+        item.oclass == int(ObjClass.COIN)
+        and which_armor(world, mon, W_QUIVER) is not item
+    ):
+        return throw_gold(world, mon, item, dx, dy, dz, rng)
     refusal = canletgo(world, mon, item, "throw")
     if refusal is not None:
         return [MessageEvent(refusal)]
@@ -779,6 +798,157 @@ def throw_obj(
             events += endmultishot(shot, multishot, shooting)
             break
     # C 285: encumber_msg -- PLAN-INVENT D (§5.14), named
+    return events
+
+
+# ------------------------------------------------------------
+# Throwing gold (C: throw_gold, dothrow.c 2713-2789; phase H
+# item 2).  The catch helper lives in core.kick as ghitm
+# (dokick.c 294-407), where C's does.
+# ------------------------------------------------------------
+
+
+def _helm_simple_name(helm: Item) -> str:
+    """C: helm_simple_name (objnam.c 5547-5562): the headgear word --
+    headgear that protects against a falling rock is a "helm", that
+    which does not is a "hat" (``!hard_helmet(helmet) ? "hat" :
+    "helm"``).  ``worn.hard_helmet`` IS C's hard_helmet."""
+    return "helm" if hard_helmet(helm) else "hat"
+
+
+def throw_gold(
+    world: World, mon: Monster, item: Item, dx: int, dy: int, dz: int, rng
+) -> List[Event]:
+    """C: throw_gold (dothrow.c 2713-2789): throwing a COIN_CLASS pile
+    -- the WHOLE pile flies as one object (C's comment: "Throwing gold
+    is usually for getting rid of it when a leprechaun approaches, or
+    for bribing an oncoming angry monster.  So throw the whole object.").
+
+    C's arms, in C's order:
+
+    - the zero direction (2719-2727): "You cannot throw gold at
+      yourself." and, when the item is the last split's parent or
+      child, ``unsplitobj`` -- C's comment says the merge-back is
+      "essential for gold" (C's own throw_obj has the same shape for
+      any object); the refusal is C's ECMD_CANCEL, the house rule
+      spends the turn;
+    - ``freeinv`` (2728): unconditional -- the gold leaves the pack
+      BEFORE the refusals, because every path below lands or gives it
+      away;
+    - the ``u.uswallow`` arm (2729-2738): a named skip -- nothing
+      swallows the hero;
+    - ``dz != 0`` (2740-2751): the landing square is the hero's own.
+      ``dz < 0`` with a ceiling over the head prints "The gold hits
+      the <ceiling>, then falls back on top of your head." and, worn
+      helm or no, "Fortunately, you are wearing <hat|helm>!" -- C's
+      ``!Is_airlevel && !Underwater && !Is_waterlevel`` gate always
+      passes in the port (no air / water levels, never underwater),
+      a documented divergence.  ``dz > 0`` prints nothing here; the
+      floor line rides the landing below.  Both fall through to it.
+    - ``dz == 0`` (2752-2777): ``range = ACURRSTR / 2 - owt / 40`` --
+      C has NO ``max(1)`` clamp here (unlike ``throwit``; C's comment:
+      "consistent with range for normal objects" -- a spent range
+      simply answers the thrower's square).  The first-square probe
+      ``!isok || !ZAP_POS || closed_door`` lands the gold on the
+      hero's own square with no flight -- C's probe has NO water-wall
+      arm, so the port predicate is ``not in_bounds or
+      is_obstructed(typ) or closed_door(...)``, NOT
+      ``bhit.blocking_terrain`` (which adds WATER / LAVAWALL).  Else
+      the flight is ``bhit(dx, dy, range, THROWN_WEAPON)``; C's
+      ``if (!obj) return`` (the object gone in flight) is dead in the
+      port (the walker never destroys).  A monster hand-off is
+      ``ghitm`` (the catch helper, core.kick -- dokick.c 294-407,
+      where C's does); the ``ship_object`` arm (2773-2774) is a named
+      skip (§5.3, no shops).
+
+    The landing (2779-2788): ``flooreffects(..., "fall")`` (the item
+    may go), the ``dz > 0`` floor line, ``place_object`` (with the
+    rng for its crysknife roll), ``sellobj`` (named skip) and
+    ``stackobj`` -- the floor pile absorbs the gold.  ``newsym`` is
+    the display's no-op.
+
+    The port prints no single-throw feedback line of its own here:
+    the pile's flight answers in the log through C's own lines (the
+    miss / catch / landing), and C prints nothing for a bare throw of
+    a coin stack either.
+    """
+    if not dx and not dy and not dz:
+        # C 2719-2727: the self-refusal + the split merge-back
+        if (
+            item.id == world.split_parent or item.id == world.split_child
+        ) and item.carrier is not None:
+            mkobj.unsplitobj(world, item)
+        return [MessageEvent("You cannot throw gold at yourself.")]
+    invent.freeinv(world, mon.id, item)  # C 2728
+    # C 2729-2738: the u.uswallow arm -- named skip (nothing swallows
+    # the hero); C's add_to_minv half goes with it
+    events: List[Event] = []
+    landing: Pos
+    if dz != 0:
+        landing = mon.pos
+        if dz < 0:
+            # C 2741-2749: the ceiling line -- the air / water level
+            # gates always pass in the port (named divergence).  C's
+            # line reads the LITERAL "gold" (pline_The("gold hits ...")).
+            events.append(
+                MessageEvent(
+                    "The gold hits the "
+                    f"{ceiling(world.map.tile_at(mon.pos).typ)}, then "
+                    "falls back on top of your head."
+                )
+            )
+            uarmh = which_armor(world, mon, W_ARMH)
+            if uarmh is not None:
+                events.append(
+                    MessageEvent(
+                        f"Fortunately, you are wearing "
+                        f"{an(_helm_simple_name(uarmh))}!"
+                    )
+                )
+    else:
+        # C 2753-2754: the range from strength and weight -- NO clamp
+        range_ = current_ability(mon, "str") // 2 - item.owt // 40
+        # C 2756-2762: the first-square probe (NO water-wall arm)
+        tx, ty = mon.pos[0] + dx, mon.pos[1] + dy
+        if (
+            not world.map.in_bounds((tx, ty))
+            or is_obstructed(world.map.tile_at((tx, ty)).typ)
+            or closed_door(world, (tx, ty))
+        ):
+            landing = mon.pos
+        else:
+            # C 2764-2766: the flight; C's `if (!obj) return` (the
+            # object gone in flight) is dead -- the walker never
+            # destroys
+            flight = bhit(world, mon.pos, (dx, dy), range_, BhitType.THROWN_WEAPON)
+            if flight.target is not None:
+                # C 2769-2771: the gold hand-off.  ghitm's own import
+                # is local: kick imports this module at module level
+                from .kick import ghitm  # local import: kick -> throw
+
+                caught, catch_events = ghitm(world, flight.target, item, rng)
+                events += catch_events
+                if caught:
+                    # C 2770-2771: caught -- ghitm took the gold (the
+                    # item may even be merged away); the caller must
+                    # NOT touch it afterwards
+                    return events
+            # C 2772-2775: the ship_object arm is a named skip (§5.3)
+            landing = flight.pos
+    # C 2779-2788: the landing
+    if flooreffects(world, item, landing[0], landing[1], "fall"):
+        return events  # the item is gone
+    if dz > 0:
+        # C 2781-2782: the literal "gold" again
+        events.append(
+            MessageEvent(
+                f"The gold hits the {surface(world.map.tile_at(landing).typ)}."
+            )
+        )
+    mkobj.place_object(world, item, landing, mon.lev, rng)
+    # C 2784-2785: sellobj -- named skip (§5.3, no shops)
+    invent.stackobj(world, item)
+    # C 2787: newsym -- the display's no-op
     return events
 
 

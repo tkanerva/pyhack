@@ -5,6 +5,78 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 44: the gold throw -- PLAN-THROW.md phase H item 2
+
+**Why:** phase H's last item.  Throwing gold is the player's answer
+to a leprechaun and the bribe of an oncoming guard, and the C shape
+is deliberately NOT the ordinary throw: `throw_obj` routes the whole
+COIN_CLASS pile to `throw_gold` (dothrow.c 104-116) BEFORE canletgo /
+the MJOLLNIR / boulder / zero-direction refusals, with the quiver
+exception (`obj != uquiver` -- quivered gold flies as ordinary ammo,
+one coin per shot).  What landed (suite **2109 → 2129 green**, mypy
+clean over **147 files**, flake8 / black clean):
+
+1. **`core/throw.py`**: `throw_gold` (C 2713-2789) -- the whole pile
+   as ONE object (no split, no volley), the zero-direction refusal
+   with C's `unsplitobj` merge-back ("essential for gold"), the dz
+   arms (the ceiling line, the `helm_simple_name` "Fortunately" line,
+   the `surface()` floor line -- all reading C's LITERAL "gold",
+   not the flyer's doname), the `dz == 0` range `ACURRSTR / 2 - owt /
+   40` with NO `max(1)` clamp (a C fact unlike `throwit`), the
+   first-square probe with NO water-wall arm (`is_obstructed` /
+   `closed_door`, NOT `bhit.blocking_terrain`), the bhit flight and
+   the monster hand-off to `ghitm` (a LOCAL import: kick imports
+   throw at module level), and the landing chain (flooreffects →
+   place_object → stackobj).  The `throw_obj` branch replaced the
+   named-skip comment; the module docstring's function map and skip
+   list updated.  The `u.uswallow` / `ship_object` / `sellobj` /
+   `newsym` arms are named skips.
+2. **`core/kick.py`**: `ghitm` (C dokick.c 294-407, where C's lives)
+   -- the three gates: the not-a-gold-lover arm (`wakeup(mtmp, TRUE)`
+   -- a FORCED wake through the wake StatusEvent, NOT tmiss's
+   `rn2(3)` -- then C's draw-free `miss()` line); the `!mcanmove`
+   stand-in (`stuck > 0`) harmless hit; and the catch: `value = quan
+   * oc_cost`, the sleep cleared, the 1-in-4 `setmangry` die SPENT
+   even though anger is a named skip, the catch line, `mpickobj`
+   (`addinv` -- the merge walk may absorb the pile), then the
+   verbalize ladder: the shopkeeper robbed / credit arms (with
+   `make_happy_shk`), the priest's "Thank you for your contribution."
+   and the mercenary bribe (the four PM rows' goldreqd, the
+   `(hero gold + ulevel * rn2(5)) / ACURR(A_CHA)` growth, the peace
+   flip and C's four lines).  The `isgd` arm is a named skip (no
+   guard extra).  The canseemon gates read the hero's own blindness
+   (the mthrowu no-vision-gating rule -- a bare test world has no
+   vision matrix).
+3. **Tests**: 20 new in `tests/test_throw_gold.py` (the whole-pile
+   flight + the stackobj merge, the quiver exception -- one coin
+   splits, the zero-direction refusal + the unsplit merge-back, the
+   leprechaun catch with the die pinned, the non-lover forced wake +
+   draw-free miss, the stuck harmless hit, the mercenary bribe /
+   refusal, the priest, the two shopkeeper arms, the wall / closed-
+   door probes, the dz > 0 / dz < 0 lines + the two helm arms, the
+   no-clamp range, the wielded-coin order pin).  The quiver exception
+   mutation-checked (neutering it turned EXACTLY the quiver test red,
+   restored, re-verified green).  Suite 2109 → **2129 green**, mypy
+   clean over **147 files**.
+
+**C facts the round pinned:** (1) `throw_gold`'s range has NO
+`max(1)` clamp -- a heavy pile's spent range lands the gold on the
+thrower's own square through bhit's `max_range <= 0` rule; (2) C's
+dz lines read the LITERAL "gold" (`pline_The("gold hits ...")`), not
+the flyer's doname -- a 10-pile says "The gold hits the ceiling",
+never "The 10 gold pieces ..."; (3) `ghitm`'s wake is FORCED (C's
+`wakeup(mtmp, TRUE)`) and its `miss()` is draw-free -- the empty
+SeqRng tripwire pins both; (4) the setmangry `rn2(4)` is spent even
+though the anger itself is a named skip (C draws before the check);
+(5) the mercenary price growth reads the HERO's gold and level and
+computed charisma (C's `money_cnt(gi.invent)` / `u.ulevel` /
+`ACURR(A_CHA)`); (6) C's `flags.female` "lady" / "buddy" pick reads
+the HERO's gender -- the port has no such field and always says
+"buddy" (a named divergence).
+
+**Next:** the scroll STUBs, PLAN-SEARCH §5 item 4 (monster
+searching), or the §4 small items.  PLAN-THROW is COMPLETE.
+
 ## Wave 43: the detect.c remainder -- PLAN-KICK.md phase C
 
 **Why:** PLAN-SEARCH.md §5 left the one piece of `src/detect.c` the

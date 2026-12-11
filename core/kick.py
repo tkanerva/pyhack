@@ -22,6 +22,17 @@ C provenance:
   src/dokick.c  kick_dumb() / kick_ouch()   the two refusals-in-pain
   src/dokick.c  really_kick_object() the object half (reduced, below)
 
+  src/dokick.c  ghitm()              the gold-catch helper (whole):
+                                     the three gates + the catch arm
+                                     + the verbalize ladder (the
+                                     shopkeeper / priest / guard /
+                                     mercenary arms).  It lives here
+                                     because C's does; the throw's
+                                     `throw_gold` reaches it through
+                                     a LOCAL import (this module
+                                     imports `throw` at module
+                                     level, the reverse would cycle).
+
 Included (the whole of the command's shape, in C's order):
 
   - the no-kick refusals a hero can actually meet (nolimbs / slithy /
@@ -82,8 +93,12 @@ STUBs / named skips (each with its C span; none is silent):
     the kicking boots' `spe` bonus IS kept (the boots row exists),
     `u.udaminc` (no increase-damage rings).
   - `really_kick_object`'s statue-trap arm, the Fumbling miss, the
-    barefoot-corpse petrification, the gold scatter (`ghitm` -- no
-    floor gold is generated), the box-break-open, `hero_breaks`
+    barefoot-corpse petrification, the gold scatter CALL SITE (the
+    `isgold ? ghitm(...) : thitmonst(...)` arm of dokick.c 747 -- no
+    generated floor holds a coin today, and the kick path's gold is
+    the same `ghitm` the throw reads; the helper itself is ported
+    below and reached through `throw.throw_gold`'s hand-off), the
+    box-break-open, `hero_breaks`
     (no breakage -- the throw wave's phase F), the ice / greased
     slide, the Mjollnir immovability, the shopkeeper catch and the
     whole `costly` / billing half (shop goods keep their bill), the
@@ -131,26 +146,36 @@ Simplifications (documented, not bugs):
 
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from .bhit import BhitType, bhit, closed_door
 from .detect import find_trap
 from .drop import flooreffects
-from .events import DamageEvent, Event, MessageEvent
-from .invent import stackobj
+from .events import DamageEvent, Event, MessageEvent, StatusEvent
+from .hacklib import is_blind
+from .invent import addinv, currency, money_cnt, stackobj
 from .mklev import cvt_sdoor_to_door
 from .mkobj import place_object, splitobj, weight
 from .mondata import (
     bigmonst,
     haseyes,
+    is_mercenary,
+    likes_gold,
     nohands,
     nolimbs,
     slithy,
     thick_skinned,
     verysmall,
 )
-from .monst_defs import S_EEL
-from .objects import ObjType, W_ARMF
+from .monst_defs import (
+    PM_CAPTAIN,
+    PM_LIEUTENANT,
+    PM_SERGEANT,
+    PM_SOLDIER,
+    S_EEL,
+)
+from .objects import OBJECTS, ObjType, W_ARMF
+from .rules import current_ability
 from .throw import thitmonst
 from .types import (
     STAIR_DOWN,
@@ -170,7 +195,7 @@ from .types import (
 )
 from .vision import recalc_block_point, unblock_point
 
-__all__ = ["dokick", "kick_dumb", "kick_monster", "kick_ouch"]
+__all__ = ["dokick", "ghitm", "kick_dumb", "kick_monster", "kick_ouch"]
 
 
 def _rnl(rng, n: int) -> int:
@@ -482,6 +507,198 @@ def _kick_object(
     place_object(world, item, (x, y), world.lev, rng)
     stackobj(world, item)  # the floor pile may absorb it
     return events
+
+
+# ============================================================
+# The gold catch (C: ghitm, dokick.c 294-407; PLAN-THROW.md
+# phase H item 2 -- the throw's hand-off, reached through a local
+# import because this module imports throw at module level)
+# ============================================================
+
+# C: the mercenary bribe ladder (dokick.c 370-377), PM -> goldreqd
+_MERC_GOLDREQD = {
+    PM_SOLDIER: 100,
+    PM_SERGEANT: 250,
+    PM_LIEUTENANT: 500,
+    PM_CAPTAIN: 750,
+}
+
+
+def ghitm(world: World, mon: Monster, gold: Item, rng) -> Tuple[bool, List[Event]]:
+    """C: ghitm (dokick.c 294-407): a monster that a thrown or kicked
+    gold pile hit -- the three gates and the catch arm.  Returns
+    C's ``(caught, events)``: the caller must NOT touch ``gold``
+    afterwards when caught (``mpickobj`` may have merged it away --
+    C nulls its own pointer, "obj has been freed").
+
+    C's arms, in C's order:
+
+    - not a gold-lover (``likes_gold`` / shopkeeper / priest / guard /
+      mercenary) -> ``wakeup(mtmp, TRUE)`` -- a FORCED wake, NOT
+      tmiss's ``rn2(3)``: the sleep counter clears through the wake
+      StatusEvent (C's anger / growl / mavenge bookkeeping is the
+      module's named skip), then C's ``miss(xname(gold), mtmp)`` --
+      draw-free, "The gold piece misses the goblin."; return FALSE;
+    - ``!mcanmove`` (the port's stand-in: ``stuck > 0``): "The gold
+      piece harmlessly hits the goblin." when the hero can see the
+      monster; return FALSE (the gold keeps flying);
+    - the catch: ``value = quan * oc_cost`` (the gold piece's cost is
+      1, so the value IS the count); clear sleeping; the 1-in-4
+      ``setmangry`` die is SPENT even though anger is a named skip
+      (C draws it before the check, ``!isgd && !rn2(4)``); the catch
+      line; ``mpickobj`` -- the port's ``addinv`` (the merge walk may
+      absorb the pile); then the verbalize ladder.
+
+    The named skips inside the span: the ``isgd`` arm (no guard
+    extra / no alignment), C's ``finish_meating`` (no eating), the
+    ``SetVoice`` calls (no mname voice), C's ``cansee(mx, my)``
+    reading the MONSTER's own square (the port's ``m_can_see`` on the
+    monster's own position is C's ``clear_path`` to itself -- True
+    while not blind, which is C's answer), the ``mhis`` / ``mher``
+    possessive of the shopkeeper line (the port reads
+    ``Monster.female`` directly), C's ``u.ulevel`` / ``ACURR(A_CHA)``
+    bribe arithmetic (the port reads the hero's level and computed
+    charisma), and the ``flags.female`` "lady" / "buddy" pick of the
+    mercenary tip line (C's ``flags.female`` is the HERO's, a port
+    field that does not exist -- the port always says "buddy").
+    """
+    events: List[Event] = []
+    mdata = mon.mdata
+    if mdata is not None and (
+        not likes_gold(mdata)
+        and not mon.isshk
+        and not mon.ispriest
+        and not is_mercenary(mdata)
+    ):
+        # C 299-301 + 404-406: wakeup(mtmp, TRUE) -- the FORCED wake
+        # (the anger / growl bookkeeping a named skip), then miss():
+        # C's zap.c 3585-3590 is draw-free
+        events.append(StatusEvent(target=mon.id, effect="wake", duration=0))
+        events.append(MessageEvent(f"The {gold.name} misses the {mon.name}."))
+        return False, events
+    if mon.stuck > 0:
+        # C 302-308: !mcanmove -- too light to do real damage; C's
+        # canseemon gate reads the HERO's sight of the monster.  The
+        # port's no-vision-gating rule (the mthrowu precedent): a bare
+        # test world has no vision matrix, so the gate reduces to the
+        # HERO's own blindness -- the line is spoken unless the hero
+        # cannot see at all
+        if not is_blind(world.hero):
+            events.append(
+                MessageEvent(f"The {gold.name} harmlessly hits the {mon.name}.")
+            )
+        return False, events
+    # C 309-402: the catch
+    was_sleeping = mon.sleeping > 0
+    value = gold.quan * int(OBJECTS[gold.otyp].cost)
+    mon.sleeping = 0  # C 313: end indeterminate sleep
+    # C 316: finish_meating -- named skip (no eating)
+    # C 317-318: `if (!mtmp->isgd && !rn2(4)) setmangry(mtmp, TRUE)`
+    # -- the die is SPENT even though anger is a named skip (the
+    # isgd term is named out with the guard arm)
+    _rnl(rng, 4)
+    if not is_blind(world.hero):
+        # C 320-322: cansee(mtmp->mx, mtmp->my) -- the monster's own
+        # square; the port's canseemon stand-in (the hero's sight of
+        # the monster) answers C's cansee here
+        events.append(
+            MessageEvent(
+                f"{mon.name} "
+                + ("awakens and " if was_sleeping else "")
+                + "catches the gold."
+            )
+        )
+    addinv(world, mon.id, gold)  # C 323: mpickobj -- the merge walk
+    # may absorb the pile; gold is freed from here on
+    if mon.isshk:
+        events += _ghitm_shk(world, mon, value)
+    elif mon.ispriest:
+        events.append(_verbalize(mon, "Thank you for your contribution."))
+    elif mdata is not None and is_mercenary(mdata):
+        events += _ghitm_merc(world, mon, mdata, value, rng)
+    # C 352-365: the isgd arm -- named skip (no guard extra, no
+    # alignment); C 325-345 / 346-351: the shk / priest arms above
+    return True, events
+
+
+def _verbalize(mon: Monster, line: str) -> MessageEvent:
+    """C's ``verbalize`` -- the monster speaks (the SetVoice calls
+    around it are named skips; the no-pet port always has a hero to
+    talk to)."""
+    return MessageEvent(f'{mon.name} says "{line}"')
+
+
+def _ghitm_shk(world: World, shkp: Monster, value: int) -> List[Event]:
+    """C 325-345: the shopkeeper's half of the catch ladder.
+
+    The robbed amount shrinks by the gift (never below 0) with C's
+    two lines -- "The amount covers his recent losses." when the
+    robbery is paid off (and ``make_happy_shk``), "The amount
+    partially covers his recent losses." otherwise; with nothing
+    robbed, a peaceful keeper credits the hero ("You have N zorkmids
+    in credit.") and an angry one says "Thanks, scum!".  C's
+    ``mhis(mtmp)`` possessive reads the keeper's gender -- the port
+    has the field.
+    """
+    from .shk import make_happy_shk  # local import: cycle (shk -> pickup)
+
+    eshkp = shkp.eshk
+    assert eshkp is not None  # isshk implies the MM_ESHK extra
+    pronoun = "her" if shkp.female else "his"
+    robbed = eshkp.robbed
+    if robbed:
+        robbed = max(robbed - value, 0)
+        events: List[Event] = [
+            MessageEvent(
+                f"The amount {'partially ' if robbed else ''}covers "
+                f"{pronoun} recent losses."
+            )
+        ]
+        eshkp.robbed = robbed
+        if not robbed:
+            events += make_happy_shk(world, shkp)
+        return events
+    # C 338-344: nothing robbed -- the credit / scum arms
+    if shkp.mpeaceful:
+        eshkp.credit += value
+        return [
+            MessageEvent(
+                f"You have {eshkp.credit} " f"{currency(eshkp.credit)} in credit."
+            )
+        ]
+    return [_verbalize(shkp, "Thanks, scum!")]
+
+
+def _ghitm_merc(world: World, mon: Monster, mdata, value: int, rng) -> List[Event]:
+    """C 366-399: the mercenary's half -- the bribe ladder.
+
+    ``goldreqd`` is the rank's price (the four PM rows); when it is
+    set and the ``rn2(3)`` gate passes, the price grows by
+    ``(hero's gold + ulevel * rn2(5)) / ACURR(A_CHA)`` -- C's two
+    hero reads; a gift over the price flips the mercenary peaceful.
+    The lines are C's: "That's not enough, coward!" / "I don't take
+    bribes from scum like you!" (the unbribable watchman -- no port
+    row carries goldreqd 0) / "That should do.  Now beat it!" (the
+    first peace) / "Thanks for the tip, buddy." (already peaceful;
+    C reads ``flags.female`` -- the HERO's gender field -- for
+    "lady"; the port has no such field and always says "buddy").
+    """
+    was_angry = not mon.mpeaceful
+    hero = world.hero
+    goldreqd = _MERC_GOLDREQD.get(int(mdata.pmidx), 0)
+    if goldreqd and not _rnl(rng, 3):
+        goldreqd += (money_cnt(hero) + hero.ulevel * _rnl(rng, 5)) // current_ability(
+            hero, "cha"
+        )
+        if value > goldreqd:
+            mon.mpeaceful = True
+    if not mon.mpeaceful:
+        if goldreqd:
+            return [_verbalize(mon, "That's not enough, coward!")]
+        return [_verbalize(mon, "I don't take bribes from scum like you!")]
+    if was_angry:
+        return [_verbalize(mon, "That should do.  Now beat it!")]
+    return [_verbalize(mon, "Thanks for the tip, buddy.")]
 
 
 # ============================================================

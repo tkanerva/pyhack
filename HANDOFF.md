@@ -13,7 +13,70 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the detect.c-remainder round):
+**Current tree state (the gold-throw round):
+Wave 44 / PLAN-THROW phase H item 2 landed — H IS COMPLETE, PLAN-
+THROW IS COMPLETE (phases 0, A-H, Waves 7, 16-23, 44).**
+What landed (suite **2109 → 2129 green**, mypy clean over **147
+files**, flake8 / black clean):
+
+1. **`core/throw.py`**: `throw_gold` (C dothrow.c 2713-2789) — the
+   whole COIN_CLASS pile flies as ONE object (no split, no volley),
+   the zero-direction refusal with C's `unsplitobj` merge-back
+   ("essential for gold"), the dz arms (the ceiling line, the
+   `helm_simple_name` "Fortunately" line, the `surface()` floor
+   line — all reading C's LITERAL "gold", not the flyer's doname),
+   the `dz == 0` range `ACURRSTR / 2 - owt / 40` with NO `max(1)`
+   clamp (a C fact unlike `throwit`), the first-square probe with NO
+   water-wall arm (`is_obstructed` / `closed_door`, NOT
+   `bhit.blocking_terrain`), the bhit flight and the monster
+   hand-off to `ghitm` (a LOCAL import — kick imports throw at
+   module level), and the landing chain (flooreffects →
+   place_object → stackobj).  The `throw_obj` branch (C 104-116)
+   runs BEFORE canletgo / the MJOLLNIR / boulder / zero-direction
+   refusals, with the quiver exception (`obj != uquiver` — quivered
+   gold flies as ordinary ammo, one coin per shot); the named-skip
+   comment is gone.  The `u.uswallow` / `ship_object` / `sellobj` /
+   `newsym` arms are named skips.
+2. **`core/kick.py`**: `ghitm` (C dokick.c 294-407, where C's
+   lives) — the three gates: the not-a-gold-lover arm (`wakeup(mtmp,
+   TRUE)` — a FORCED wake through the wake StatusEvent, NOT tmiss's
+   `rn2(3)` — then C's draw-free `miss()` line); the `!mcanmove`
+   stand-in (`stuck > 0`) harmless hit; and the catch: `value = quan
+   * oc_cost`, the sleep cleared, the 1-in-4 `setmangry` die SPENT
+   even though anger is a named skip, the catch line, `mpickobj`
+   (`addinv` — the merge walk may absorb the pile), then the
+   verbalize ladder: the shopkeeper robbed / credit arms (with
+   `make_happy_shk`), the priest's "Thank you for your
+   contribution.", and the mercenary bribe (the four PM rows'
+   goldreqd, the `(hero gold + ulevel * rn2(5)) / ACURR(A_CHA)`
+   growth, the peace flip, C's four lines).  The `isgd` arm is a
+   named skip (no guard extra).  The canseemon gates read the hero's
+   own blindness (the mthrowu no-vision-gating rule — a bare test
+   world has no vision matrix).
+3. **Tests**: 20 new in `tests/test_throw_gold.py` (the whole-pile
+   flight + the stackobj merge, the quiver exception, the
+   zero-direction refusal + the unsplit merge-back, the leprechaun
+   catch with the die pinned, the non-lover forced wake + draw-free
+   miss, the stuck harmless hit, the mercenary bribe / refusal, the
+   priest, the two shopkeeper arms, the wall / closed-door probes,
+   the dz arms + the two helm arms, the no-clamp range, the
+   wielded-coin order pin).  The quiver exception mutation-checked
+   (neutering it turned EXACTLY the quiver test red, restored,
+   re-verified green).  Suite 2109 → **2129 green**, mypy clean
+   over **147 files**.
+
+**C facts the round pinned:** (1) `throw_gold`'s range has NO
+`max(1)` clamp — a heavy pile's spent range lands the gold on the
+thrower's own square through bhit's `max_range <= 0` rule; (2) C's
+dz lines read the LITERAL "gold" (`pline_The("gold hits ...")`), not
+the flyer's doname; (3) `ghitm`'s wake is FORCED and its `miss()` is
+draw-free; (4) the setmangry `rn2(4)` is spent even though the anger
+itself is a named skip; (5) the mercenary price growth reads the
+HERO's gold / level / computed charisma; (6) C's `flags.female`
+"lady" / "buddy" pick reads the HERO's gender — the port has no such
+field and always says "buddy" (a named divergence).
+
+**Previous round (the detect.c-remainder round):
 Wave 43 / PLAN-KICK phase C landed — PHASE C IS COMPLETE, PLAN-KICK
 IS COMPLETE (phases A-C, Waves 14-15 + 43).  The round also paid
 PLAN-SEARCH.md §5's items 1 + 3 (the autosearch intrinsic and
@@ -1912,16 +1975,46 @@ to `/Users/topik/llm_workspace/.trash` — no new stray.)
    `(events, mfres)` — C prints its own lines, and the port's
    producer convention needs them out as events; the dosearch0 call
    site appends them and keeps C's early-return discipline.
+- **Tooling notes (Dec 11, the gold-throw round):** (1) The pytest
+    `paths` quirk did NOT recur this round — the brand-new
+    `tests/test_throw_gold.py` was seen by the `keyword=` filter from
+    the first run (the phase-D..-G rule's exception; the no-paths
+    full run saw it too).  (2) **`make_monster(kind=...)` needs a
+    kind with a MONSTER_STATS row** — a fixture kind like "Leprechaun"
+    / "Soldier" has no row, so `Monster(**stats)` raises on the
+    missing hp / max_hp / ac; the house fix is `make_monster(kind=
+    "goblin", name=<display name>, ...)` (the goblin row supplies the
+    vitals, the name overrides the display).  (3) **C's pline_The
+    lines read LITERAL strings, not the flyer's doname** — the first
+    draft rendered throw_gold's ceiling / floor lines through
+    `_doname2` and the test caught it ("The 10 gold pieces hits the
+    ceiling" vs C's "The gold hits the ceiling"); when C's pline
+    carries a fixed word, port the fixed word.  (4) **A bare test
+    world has no vision matrix** — `display.mon_visible` /
+    `vision.can_see` answer False everywhere, so a canseemon-gated
+    line never prints; the mthrowu no-vision-gating rule applies
+    (read the HERO's own `is_blind` instead, or build the fixture's
+    sight).  (5) The ghitm hand-off returns `(caught, events)` and
+    the caller must append the events BEFORE the caught check — the
+    miss / harmless-hit lines ride the FALSE arm, and dropping them
+    silently emptied every miss test (the first draft did).
 
 ## 5. Next steps
 
-**The next writable act (Wave 44 onward): PLAN-THROW phase H item 2
-(`throw_gold` — its gold machinery landed with Wave 27 and the
-selection surface with Wave 42), the scroll STUBs, PLAN-SEARCH §5
-item 4 (monster searching, `m_search_items` / monmove.c), or the
-§4 small items.  PLAN-KICK's phases A-C are COMPLETE (Wave 43 paid
-§5's items 1 + 3 and D1's `aflag` debt); PLAN-INVENT's phases A-G
-are COMPLETE (phase H `#adjust` is deferred by the plan itself).**
+**The next writable act (Wave 45 onward): the scroll STUBs (17 of
+`read.c`'s `seffects()` still raise), PLAN-SEARCH §5 item 4 (monster
+searching, `m_search_items` / monmove.c), or the §4 small items.
+PLAN-THROW is COMPLETE (Wave 44 landed phase H item 2,
+`throw_gold` + `kick.ghitm`); PLAN-KICK's phases A-C are COMPLETE
+(Wave 43 paid §5's items 1 + 3 and D1's `aflag` debt); PLAN-INVENT's
+phases A-G are COMPLETE (phase H `#adjust` is deferred by the plan
+itself).**
+
+~~**PLAN-THROW phase H item 2** (`throw_gold`)~~ — **DONE** (Wave
+44, see §2: `throw.throw_gold` (dothrow.c 2713-2789) +
+`kick.ghitm` (dokick.c 294-407), the throw_obj branch with the
+quiver exception, 20 tests in `tests/test_throw_gold.py`, one
+mutation check; 2129 green — **PLAN-THROW is COMPLETE**).
 
 ~~**PLAN-KICK phase C** (`findit()` / `mfind0()` / the autosearch
 intrinsic)~~ — **DONE** (Wave 43, see §2: `detect.findit` +
