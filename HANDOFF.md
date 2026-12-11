@@ -13,7 +13,56 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the scare-monster scroll round):
+**Current tree state (the remove-curse round):
+Wave 48 landed — the remove-curse scroll is now COMPLETE
+(`seffect_remove_curse`, read.c 1490-1606, ALL branches — the
+confused reader's blessorcurse lottery + the unconditional bknown
+clear, the four-way You_feel feel line, and the walk gates the Wave
+45 subset had dropped: the COIN_CLASS skip, the LOADSTONE gate, the
+`quan == 1` self-skip); 14 of `read.c`'s `seffects()` STUBs remain
+(the remove-curse scroll was never a STUB — Wave 45 landed its
+unconfused subset, Wave 48 finished it).**  What landed (suite
+**2163 → 2172 green**, mypy clean over **147 files**, flake8 / black
+clean):
+
+1. **`core/scrolls.py`**: `_seffect_remove_curse` re-grounded on the
+   WHOLE C function — the four-way You_feel feel line (sane /
+   confused / hallucinating / hallucinating+confused; C's You_feel is
+   you-only — the port's invented monster feel-line is gone); the
+   walk's C gates in C's order (the COIN_CLASS skip 1517-1519, the
+   scroll hiding itself only when `quan == 1` 1520-1523, the
+   `sblessed || wornmask || LOADSTONE` gate 1550-1553); and the two
+   arms — the CONFUSED reader runs `mkobj.blessorcurse(rng, item, 2)`
+   (an already-BUC item returns BEFORE either die, draw-free) then
+   clears `bknown` UNCONDITIONALLY (1559-1561), the unconfused reader
+   `mkobj.uncurse` silently as before (the `learnscrolltyp` half a
+   named skip).  Named skips added: the saddle/steed arm (1581-1597
+   — no steed), the `Punished` / buried-ball tails (1599-1604 — no
+   ball & chain), the shop water repricing, the uswapwep / uquiver
+   auxiliary-slot arms (1526-1548 — no quiver).  `read_scroll` passes
+   `rng` now.
+2. **Tests**: 9 new in `tests/test_scroll.py` — the confused feel line
+   + the curse flip with the dice pinned, the bless arm, the missed
+   chance die spending exactly ONE die, the already-BUC early return
+   draw-free, the cursed worn item NOT uncursed under a confused
+   reader, the two hallucinating feel lines, the coin skip, the
+   LOADSTONE gate on a carried stone.  The confused-arm gate
+   mutation-checked (neutering it turned EXACTLY the four confused
+   tests red, restored, re-verified green).  The four Wave-45-era
+   remove-curse tests pass unchanged.
+
+**C facts the round pinned:** (1) C's You_feel for remove curse is a
+FOUR-WAY gate (1500-1504) — hallucinating wins over confused in the
+outer test; (2) `blessorcurse(obj, 2)`'s early return for an
+already-BUC object happens BEFORE either die — the confused scroll
+spends no dice on a cursed pack; (3) the `bknown = 0` clear (1561) is
+UNCONDITIONAL — it runs even when the lottery changed nothing; (4) the
+walk's gate is `sblessed || wornmask || otyp == LOADSTONE` — a
+carried loadstone is eligible under a plain scroll; (5) C skips
+COIN_CLASS (1517-1519) and the scroll itself only when `quan == 1`
+(1522).
+
+**Previous round (the scare-monster scroll round):
 Wave 47 landed — the THIRD scroll STUB port: SCR_SCARE_MONSTER
 (`seffect_scare_monster`, read.c 1455-1487, all arms — the wake /
 flee / resist gates and both You_hear tails); 14 of `read.c`'s
@@ -2161,21 +2210,28 @@ to `/Users/topik/llm_workspace/.trash` — no new stray.)
 
 ## 5. Next steps
 
-**The next writable act (Wave 48 onward): the scroll STUBs (14 of
-`read.c`'s `seffects()` still raise — Wave 47 landed SCR_SCARE_
-MONSTER, all arms), PLAN-SEARCH §5 item 4 (monster searching,
-`m_search_items` / monmove.c), or the §4 small items.  The
-recommended next scroll: `seffect_remove_curse`'s CONFUSED branch
-(read.c 1490-1606 — the unconfused half is already ported in
-core/scrolls.py; the confused half adds the blessed/cursed flip and
-the "Hmmm..." reaction line, needs no new machinery) — or the
-`seffect_light` / `litroom` wave (1742-1786, 2492-2636), which
-needs care: the port's `vision_recalc` treats everything as lit (the
-no-light-sources STUB); `Tile.lit` / `waslit` and `do_clear_area`
-exist; radius 9 blessed / 5 plain.  PLAN-THROW is COMPLETE (Wave
-44); PLAN-KICK's phases A-C are COMPLETE (Wave 43); PLAN-INVENT's
-phases A-G are COMPLETE (phase H `#adjust` is deferred by the plan
-itself).**
+**The next writable act (Wave 49 onward): the scroll STUBs (14 of
+`read.c`'s `seffects()` still raise — Wave 48 completed
+`seffect_remove_curse`, all branches), PLAN-SEARCH §5 item 4
+(monster searching, `m_search_items` / monmove.c), or the §4 small
+items.  The recommended next scroll: `seffect_light` / `litroom`
+(1742-1786, 2492-2636), which needs care: the port's `vision_recalc`
+treats everything as lit (the no-light-sources STUB); `Tile.lit` /
+`waslit` and `do_clear_area` exist; radius 9 blessed / 5 plain.
+NOTE: Wave 47's HANDOFF recommendation for the remove-curse confused
+branch said it "adds the blessed/cursed flip and the 'Hmmm...'" —
+the 'Hmmm...' line does NOT exist in C's seffect_remove_curse (the
+grep found no such string in read.c); the confused arm is the
+blessorcurse lottery + the bknown clear only, exactly as Wave 48
+landed it.  PLAN-THROW is COMPLETE (Wave 44); PLAN-KICK's phases A-C
+are COMPLETE (Wave 43); PLAN-INVENT's phases A-G are COMPLETE (phase
+H `#adjust` is deferred by the plan itself).**
+
+~~**The scroll STUB `seffect_remove_curse`'s CONFUSED branch**~~ —
+**DONE** (Wave 48, see §2: the whole-function re-ground — the
+confused blessorcurse lottery + the unconditional bknown clear, the
+four-way You_feel line, the COIN/LOADSTONE/`quan==1` walk gates, 9
+tests in `tests/test_scroll.py`, one mutation check; 2172 green).
 
 ~~**The scroll STUB `seffect_scare_monster`**~~ — **DONE** (Wave
 47, see §2: `_seffect_scare_monster` (all arms — the wake / flee /

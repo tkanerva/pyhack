@@ -5,6 +5,57 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 48: the remove-curse scroll -- the confused branch lands
+
+**Why:** HANDOFF §5's recommended Wave 48 item.  `seffect_remove_
+curse` (read.c 1490-1606) was ported in Wave 45's unconfused subset;
+this wave lands ALL of its remaining branches -- the confused
+reader's blessorcurse lottery, the hallucinating / confused You_feel
+lines, and the walk gates the subset had silently dropped (the
+COIN_CLASS skip, the LOADSTONE gate, the `quan == 1` self-skip).
+No new machinery: `mkobj.blessorcurse` / `mkobj.uncurse` already
+existed (PLAN-MKOBJ phase B).  What landed (suite **2163 → 2172
+green**, mypy clean over **147 files**, flake8 / black clean):
+
+1. **`core/scrolls.py`**: `_seffect_remove_curse` re-grounded on the
+   WHOLE C function -- the four-way You_feel feel line (sane /
+   confused / hallucinating / hallucinating+confused; C's You_feel is
+   you-only, so the port's invented monster feel-line is gone);
+   the walk's C gates in C's order -- the COIN_CLASS skip (1517-1519),
+   the scroll hiding itself only when `quan == 1` (1520-1523),
+   the `sblessed || wornmask || LOADSTONE` eligibility gate
+   (1550-1553); and the two arms -- the CONFUSED reader runs
+   `mkobj.blessorcurse(rng, item, 2)` (an already-BUC item returns
+   BEFORE either die, draw-free) then clears `bknown`
+   UNCONDITIONALLY (1559-1561), the unconfused reader `mkobj.uncurse`
+   silently as before (the `learnscrolltyp` half a named skip).
+   Named skips added: the saddle/steed arm (1581-1597 -- no steed),
+   the `Punished` / buried-ball tails (1599-1604 -- no ball & chain),
+   the shop water repricing, the uswapwep / uquiver auxiliary-slot
+   arms (1526-1548 -- no quiver).  `read_scroll` passes `rng` now.
+2. **Tests**: 9 new in `tests/test_scroll.py` (the confused feel line
+   + the curse flip with the dice pinned, the bless arm, the missed
+   chance die spending exactly ONE die, the already-BUC early return
+   draw-free, the cursed worn item NOT uncursed under a confused
+   reader, the two hallucinating feel lines, the coin skip, the
+   LOADSTONE gate on a carried stone).  The confused-arm gate
+   mutation-checked (neutering it turned EXACTLY the four confused
+   tests red, restored, re-verified green).  The four Wave-45-era
+   remove-curse tests pass unchanged (the unconfused semantics
+   survived the re-ground).
+
+**C facts the round pinned:** (1) C's You_feel for remove curse is a
+FOUR-WAY gate (1500-1504) -- hallucinating wins over confused in the
+outer test; (2) `blessorcurse(obj, 2)`'s early return for an
+already-BUC object happens BEFORE either die -- the confused scroll
+spends no dice on a cursed pack; (3) the `bknown = 0` clear (1561)
+is UNCONDITIONAL -- it runs even when the lottery changed nothing
+(C's comment: "even if it didn't actually change"); (4) the walk's
+gate is `sblessed || wornmask || otyp == LOADSTONE` -- a carried
+loadstone is eligible under a plain scroll; (5) C skips COIN_CLASS
+(1517-1519) and the scroll itself only when `quan == 1` (1522) -- a
+stack of remove-curse scrolls stays on the walk's list.
+
 ## Wave 47: the scare-monster scroll -- the third scroll STUB port
 
 **Why:** HANDOFF §5's recommended Wave 47 item.  `seffect_scare_

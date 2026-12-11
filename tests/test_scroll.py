@@ -594,6 +594,172 @@ def test_remove_curse_blessed_ancurses_carried_gear():
     assert ring.cursed is False
 
 
+def _ring(cursed=False, id="ring_0"):
+    """A WORN ring fixture: the gate is ``sblessed || wornmask ||
+    LOADSTONE`` (read.c 1550), so the confused lottery's items must
+    pass it -- worn (W_ARM) is the demo's cheapest way in."""
+    it = armor(O.RIN_PROTECTION, spe=1, cursed=cursed, mask=W_ARM, id=id)
+    it.otype = ObjectType.RING
+    it.oclass = ObjClass.RING.value
+    return it
+
+
+def test_remove_curse_confused_reader_feel_line_and_curse():
+    """C 1500-1504: the confused reader's You_feel arm is "like you
+    need some help." (not "someone is helping you."), and the walk
+    runs the blessorcurse lottery instead of the uncurse.
+
+    House SeqRng rule: ``SeqRng(k).rn2(n) == k % n``, so a HIT
+    (``!rn2(2)`` True) needs an EVEN preset.  SeqRng(0, 0): the
+    chance die 0 % 2 == 0 lands, the second die 0 % 2 == 0 curses
+    (mkobj.c 1861-1866 -- `if (!rn2(2)) curse(otmp); else
+    bless(otmp)`).  The bknown clear (1561) is pinned False.
+    """
+    w = make_world()
+    ring = _ring()
+    ring.bknown = True
+    w.items[ring.id] = ring
+    wear(w.hero, ring)
+    w.hero.confused = 10
+    scr = add_scroll(w, make_scroll(ScrollType.REMOVE_CURSE))
+    ev = read(w, scr, SeqRng(0, 0))
+    assert "You feel like you need some help." in texts(ev)
+    assert ring.cursed is True
+    assert ring.blessed is False
+    assert ring.bknown is False  # C 1561: the clear is unconditional
+
+
+def test_remove_curse_confused_lottery_blesses():
+    """The same walk with the second die at 1: C blesses (mkobj.c
+    1861-1867 -- `!rn2(2)` False takes the bless arm)."""
+    w = make_world()
+    ring = _ring()
+    w.items[ring.id] = ring
+    wear(w.hero, ring)
+    w.hero.confused = 10
+    scr = add_scroll(w, make_scroll(ScrollType.REMOVE_CURSE))
+    read(w, scr, SeqRng(0, 1))
+    assert ring.blessed is True
+    assert ring.cursed is False
+
+
+def test_remove_curse_confused_chance_die_misses_spends_one_die():
+    """C mkobj.c 1861: `if (!rn2(chance))` -- a MISSED chance die
+    spends NO second die and the item stays as it was.  SeqRng(1):
+    rn2(2) == 1 % 2 == 1, `!1` is False -- the miss.  Exactly one die
+    is spent (the tripwire: a second draw from the exhausted preset
+    would raise IndexError) and the ring stays neither blessed nor
+    cursed."""
+    w = make_world()
+    ring = _ring()
+    w.items[ring.id] = ring
+    wear(w.hero, ring)
+    w.hero.confused = 10
+    scr = add_scroll(w, make_scroll(ScrollType.REMOVE_CURSE))
+    read(w, scr, SeqRng(1))  # one die only
+    assert ring.blessed is False
+    assert ring.cursed is False
+
+
+def test_remove_curse_confused_buc_item_returns_draw_free():
+    """C mkobj.c 1858-1859: blessorcurse returns BEFORE either die
+    when the object is already blessed or cursed -- so a cursed ring
+    under a confused reader stays cursed and spends NO draws (the
+    empty-SeqRng tripwire).  The bknown clear still happens (1561 is
+    unconditional -- C's comment: "even if it didn't actually
+    change")."""
+    w = make_world()
+    ring = _ring(cursed=True)
+    ring.bknown = True
+    w.items[ring.id] = ring
+    wear(w.hero, ring)
+    w.hero.confused = 10
+    scr = add_scroll(w, make_scroll(ScrollType.REMOVE_CURSE))
+    read(w, scr, SeqRng())  # no die: the early return
+    assert ring.cursed is True
+    assert ring.bknown is False
+
+
+def test_remove_curse_confused_blessed_reader_keeps_curse_untouched():
+    """C 1557-1566: the confused arm is blessorcurse -- an already
+    cursed WORN item is NOT uncursed (the uncurse arm is the ELSE,
+    1567).  The draw-free early return keeps it cursed; the bknown
+    still clears."""
+    w, cloak = _armor_world(O.LEATHER_CLOAK, cursed=True, mask=W_ARMC)
+    cloak.bknown = True
+    w.hero.confused = 10
+    scr = add_scroll(w, make_scroll(ScrollType.REMOVE_CURSE))
+    read(w, scr, SeqRng())
+    assert cloak.cursed is True  # blessorcurse's early return, not uncurse
+    assert cloak.bknown is False
+
+
+def test_remove_curse_confused_hallucinating_reader_feel_line():
+    """C 1500-1504: a hallucinating CONFUSED reader gets "the power of
+    the Force against you!" -- and the cursed scroll still only
+    disintegrates (the feel line precedes the scursed arm)."""
+    w, cloak = _armor_world(O.LEATHER_CLOAK, cursed=True, mask=W_ARMC)
+    w.hero.confused = 10
+    w.hero.hallucinating = 10
+    scr = add_scroll(w, make_scroll(ScrollType.REMOVE_CURSE, cursed=True))
+    ev = read(w, scr, SeqRng())
+    assert texts(ev) == [
+        "You read the scroll.",
+        "You feel the power of the Force against you!",
+        "The scroll disintegrates.",
+    ]
+
+
+def test_remove_curse_hallucinating_reader_feel_line():
+    """C 1500-1504: a hallucinating (sane) reader feels "in touch with
+    the Universal Oneness." (C's You_feel arm, 1503)."""
+    w = make_world()
+    w.hero.hallucinating = 10
+    scr = add_scroll(w, make_scroll(ScrollType.REMOVE_CURSE))
+    ev = read(w, scr, SeqRng())
+    assert "You feel in touch with the Universal Oneness." in texts(ev)
+
+
+def test_remove_curse_coin_is_never_touched():
+    """C 1517-1519: COIN_CLASS items are skipped by the walk ("gold
+    isn't subject to cursing and blessing") -- even for a blessed
+    scroll that would otherwise reach the whole pack."""
+    w = make_world()
+    coin = Item(
+        id="gold_0",
+        otype=ObjectType.COIN,
+        name="gold pieces",
+        oclass=ObjClass.COIN.value,
+        carrier="player",
+    )
+    coin.cursed = True  # C never makes this state; the skip must hold
+    w.items[coin.id] = coin
+    scr = add_scroll(w, make_scroll(ScrollType.REMOVE_CURSE, blessed=True))
+    read(w, scr, SeqRng())
+    assert coin.cursed is True
+
+
+def test_remove_curse_loadstone_gate_carried():
+    """C 1550-1553: the gate is `sblessed || wornmask || otyp ==
+    LOADSTONE` -- a CARRIED (mask 0) loadstone is eligible for the
+    uncurse even under an unBLESSED scroll (the gate's third arm)."""
+    w = make_world()
+    stone = Item(
+        id="stone_0",
+        otype=ObjectType.BOULDER,
+        name="loadstone",
+        otyp=ObjType.LOADSTONE.value,
+        oclass=ObjClass.ROCK.value,
+        cursed=True,
+        carrier="player",
+    )
+    w.items[stone.id] = stone
+    wear(w.hero, stone)
+    scr = add_scroll(w, make_scroll(ScrollType.REMOVE_CURSE))
+    read(w, scr, SeqRng())
+    assert stone.cursed is False
+
+
 def test_remove_curse_cursed_scroll_disintegrates():
     """C: a cursed remove curse only disintegrates -- the whole uncurse
     walk is in the ``else`` of ``if (scursed)`` (1506-1508), and

@@ -29,11 +29,18 @@ their C provenance:
                       first-piece disintegration), the blessed
                       cursed-armor hunt, and the destroy_arm / "Your
                       skin itches." fallback
-- SCR_REMOVE_CURSE    seffect_remove_curse (the unconfused branch):
-                      a cursed scroll only disintegrates; otherwise
-                      every carried item (blessed scroll) or every
-                      worn item (C: the wornmask condition) is
-                      uncursed -- silently, as C's uncurse() does
+- SCR_REMOVE_CURSE    seffect_remove_curse (src/read.c 1490-1606,
+                      ALL branches): the four You_feel feel lines
+                      (the confused / hallucinating arms included);
+                      a cursed scroll only disintegrates; the walk
+                      gates on ``sblessed || wornmask || LOADSTONE``
+                      (coins skipped, the scroll hides itself only
+                      when quan == 1); the CONFUSED reader runs C's
+                      ``blessorcurse(obj, 2)`` lottery (an already-
+                      BUC item returns draw-free) and clears
+                      ``bknown`` UNCONDITIONALLY; the unconfused
+                      reader uncurses every cursed item -- silently,
+                      as C's uncurse() does
 - SCR_CONFUSE_MONSTER seffect_confuse_monster (src/read.c 1400-1452):
                       the non-human / cursed direct confusion, the
                       already-confused arms (the purple-glow refresh or
@@ -65,12 +72,12 @@ light / teleport variants), the ball & chain (punishment), ...
 
 Simplifications (documented, not bugs):
 
-- no blind / confused / hallucinating reader variants beyond the two
-  the confuse-monster scroll reads itself (blind / confused); C's
-  `altfeedback` Invisible half is a named skip (no invisible state).
-  C's alternate-outcome branches (the confused destroy-armor erodeproof
-  flip, the confused armor/weapon erodeproof flip, the confused
-  remove-curse blessorcurse, the cursed-teleport level teleport, ...)
+- no blind / confused / hallucinating reader variants beyond the ones
+  the confuse-monster and remove-curse scrolls read themselves
+  (blind / confused / hallucinating); C's `altfeedback` Invisible half
+  is a named skip (no invisible state).  C's alternate-outcome
+  branches (the confused destroy-armor erodeproof flip, the confused
+  armor/weapon erodeproof flip, the cursed-teleport level teleport, ...)
   are dropped
 - destroy armor: C's ``gk.known`` bookkeeping (doread's learnscroll /
   trycall split, read.c 636-642) and the blessed scroll's
@@ -91,9 +98,16 @@ Simplifications (documented, not bugs):
   dragon scales in the demo); the elven test is by table name (the
   ported Object row carries no OC_ELVEN flag; every C elven armor is
   named "elven ...")
-- remove curse: C's saddle case and the confused branch are dropped;
-  the scroll hides itself from its own scan (C skips it when its
-  quantity is 1)
+- remove curse: C's saddle/steed case (1581-1597 -- no steed), the
+  `Punished` / `unpunish` and the buried-ball tails (1599-1604 -- no
+  ball & chain), the shop water repricing (1554-1555, 1565-1569, 1568
+  -- no shop), the `learnscrolltyp` bookkeeping (1575-1576 -- no
+  scroll-discovery system) and the uswapwep / uquiver auxiliary-slot
+  special cases (1526-1548 -- the port has no quiver) are named skips;
+  the wornmask stands in as C's `owornmask & ~(W_BALL | W_ART |
+  W_ARTI)` positive mask (the demo's worn bits are the armor /
+  accessory / weapon slots); the scroll hides itself from its own scan
+  (C skips it when its quantity is 1)
 - the `some_armor` / `chwepon` monster-facing C generality is kept
   (functions over `Monster`), so the mon.c port reuses them
 - confuse monster: C's `u.umconf` hit-charge counter is ported as the
@@ -106,7 +120,10 @@ Simplifications (documented, not bugs):
 Draw-order discipline: every rng draw is an inline `_rn2()` / the
 `rules.roll` rnd() site, in C order, so SeqRng tests audit the C
 branches one for one.  No draw happens for a scroll that produces no
-effect branch (plain +1 enchants, remove curse, blank paper).
+effect branch (plain +1 enchants, an unconfused remove curse, blank
+paper) -- and the confused remove curse spends its dice through
+`mkobj.blessorcurse`, one chance die per gated item plus a second die
+only when the flip lands (C's order).
 `_rn2()` is the C rn2() — the demo (random.Random) has no rn2, so the
 helper falls back to a 0-based `randint`; generated levels and SeqRng call
 rn2 directly.
@@ -116,13 +133,16 @@ from __future__ import annotations
 
 from typing import List, Optional
 
+from . import mkobj
 from .events import Event, MessageEvent, StatusEvent
-from .hacklib import is_blind, is_confused
+from .hacklib import is_blind, is_confused, is_hallucinating
 from .invent import useup
 from .items import wielded_of
 from .mondata import resists_sleep
 from .monst_defs import S_HUMAN
 from .objects import (
+    ObjClass,
+    ObjType,
     W_ARMC,
     W_ARM,
     W_ARMF,
@@ -707,32 +727,92 @@ def _monflee_untimed(mon: Monster) -> None:
     mon.mflee = 1
 
 
-def _seffect_remove_curse(world: World, mon: Monster, scroll: Item) -> List[Event]:
-    """C: seffect_remove_curse (src/read.c), the unconfused branch:
-    "You feel like someone is helping you."; a cursed scroll then
-    only disintegrates; otherwise every carried item (blessed scroll)
-    or every worn item (C: the wornmask condition) is uncursed --
-    silently, as C's uncurse() (src/mkobj.c) does.  The scroll hides
-    itself from its own scan (C skips it when its quantity is 1)."""
-    events: List[Event] = [
-        MessageEvent(
-            "You feel like someone is helping you."
-            if mon.is_hero
-            else f"{mon.name} feels like someone is helping."
+def _seffect_remove_curse(world: World, mon: Monster, scroll: Item, rng) -> List[Event]:
+    """C: seffect_remove_curse (src/read.c 1490-1606), ALL branches.
+
+    The feel line (C's You_feel, pline.c 388-400 -- "You feel" + the
+    arm): the sane reader "like someone is helping you.", the confused
+    one "like you need some help.", the hallucinating one "in touch
+    with the Universal Oneness." / "the power of the Force against
+    you!" (the four-way gate 1500-1504; the port has no monster
+    feel-line -- C's You_feel is you-only, so a monster reader would
+    print the same you-line; the demo never reads one).
+
+    A cursed scroll only disintegrates (1506-1508, the whole walk is
+    the else); otherwise the inventory walk (C's nxto-preserving loop,
+    1515-1579 -- the port's snapshot list is safe: blessorcurse / an
+    uncurse move nothing between items):
+
+    - COIN_CLASS items are skipped (1517-1519, "gold isn't subject to
+      cursing and blessing");
+    - the scroll hides itself from its own scan only when its quantity
+      is 1 (1520-1523, the perm_invent discipline -- a stack stays on
+      the list);
+    - wornmask (C's `owornmask & ~(W_BALL | W_ART | W_ARTI)`, the
+      demo's positive armor / accessory / weapon mask) gates the
+      unconfused walk together with the scroll's own BUC: the item is
+      eligible when ``sblessed || wornmask || LOADSTONE`` (1550-1553;
+      C's in-use-leash arm a named skip -- no leash).  C's uswapwep /
+      uquiver auxiliary-slot arms (1526-1548) are named skips (no
+      quiver); C's gate is C's answer for the demo's items.
+
+    The arms (1557-1577):
+
+    - the CONFUSED reader: `blessorcurse(obj, 2)` (mkobj.c 1856-1869 --
+      an already-BUC item returns BEFORE either die, draw-free; else
+      one 1-in-2 chance die and, when it lands, a second 1-in-2 die --
+      0 curses, 1 blesses), then ``obj->bknown = 0`` UNCONDITIONALLY
+      (1559-1561 -- even when the lottery did nothing); the shop water
+      repricing a named skip (no shop);
+    - the unconfused reader: `uncurse(obj)` -- silently (mkobj.c
+      1837-1852) -- for a cursed item; the `learnscrolltyp` bookkeeping
+      (1575-1576) a named skip (no scroll discovery).
+
+    The saddle/steed arm (1580-1597), the `Punished` / `unpunish` and
+    the buried-ball tails (1599-1604) and `update_inventory` (1605) are
+    named skips (no steed, no ball & chain, no display system).
+    """
+    confused = is_confused(mon)
+    if is_hallucinating(mon):
+        feel = (
+            "the power of the Force against you!"
+            if confused
+            else "in touch with the Universal Oneness."
         )
-    ]
+    else:
+        feel = (
+            "like you need some help." if confused else "like someone is helping you."
+        )
+    events: List[Event] = [MessageEvent(f"You feel {feel}")]
     if scroll.cursed:
         events.append(MessageEvent("The scroll disintegrates."))
         return events
+    sblessed = scroll.blessed
     for item in mon.inventory:
-        if item is scroll:
+        # C 1517-1519: gold is not subject to cursing and blessing
+        if item.oclass == int(ObjClass.COIN):
             continue
-        # C: wornmask = owornmask & ~(W_BALL | W_ART | W_ARTI) -- the
-        # demo's worn bits are the armor / accessory / weapon slots
+        # C 1520-1523: hide this scroll from itself so a known blessed
+        # scroll does not lose its bknown when confused -- but only a
+        # stack of one
+        if item is scroll and item.quan == 1:
+            continue
+        # C 1524: wornmask = owornmask & ~(W_BALL | W_ART | W_ARTI) --
+        # the demo's worn bits are the armor / accessory / weapon slots
         wornmask = item.owornmask & (W_ARMOR | W_ACCESSORY | W_WEP)
-        if not (scroll.blessed or wornmask) or not item.cursed:
+        # C 1550-1553: sblessed || wornmask || LOADSTONE (the in-use
+        # leash arm a named skip -- no leash)
+        is_loadstone = item.otyp == int(ObjType.LOADSTONE)
+        if not (sblessed or wornmask or is_loadstone):
             continue
-        item.cursed = False
+        if confused:
+            # C 1557-1566: the lottery + the unconditional bknown clear
+            mkobj.blessorcurse(rng, item, 2)
+            item.bknown = False
+        elif item.cursed:
+            # C 1567-1570: uncurse(), silent; the learnscrolltyp half
+            # (1575-1576) a named skip
+            mkobj.uncurse(item)
     return events
 
 
@@ -789,7 +869,7 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
     elif st is ScrollType.DESTROY_ARMOR:
         events += _seffect_destroy_armor(world, actor, item, rng)
     elif st is ScrollType.REMOVE_CURSE:
-        events += _seffect_remove_curse(world, actor, item)
+        events += _seffect_remove_curse(world, actor, item, rng)
     elif st is ScrollType.CONFUSE_MONSTER:
         events += _seffect_confuse_monster(world, actor, item, rng)
     elif st is ScrollType.SCARE_MONSTER:
