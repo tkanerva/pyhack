@@ -1353,6 +1353,13 @@ class World:
     # invlet_constant behaviour, PLAN-INVENT.md decision 5).  -1 before
     # the first assignment (C: reset_globals).
     lastinvnr: int = -1
+    # the hero's last-seen encumbrance level (C: go.oldcap, the global
+    # encumber_msg compares against and updates, pickup.c 1981-2024):
+    # core.pickup.encumber_msg reads it against near_capacity() and
+    # prints the "movements are (now) burdened" pair on a crossing,
+    # then writes the new level back here.  0 = unencumbered (C's
+    # zeroed go struct at new-game time).
+    hero_encumbrance: int = 0
     # the last stack split (C: svc.context.objsplit.parent_oid /
     # child_oid, mkobj.c): core.mkobj.splitobj records the pair and
     # unsplitobj() looks for it to put the stack back together.  C

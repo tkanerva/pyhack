@@ -22,7 +22,7 @@ from core.events import MessageEvent
 from core.hacklib import distmin
 from core.invent import addinv, money_cnt
 from core.mklev import add_door, add_room, blank_map, makelevel, topologize
-from core.mkobj import coarse_otype, place_object
+from core.mkobj import coarse_otype, place_object, weight
 from core.monst import MONS
 from core.monst_defs import PM_SHOPKEEPER, S_MIMIC
 from core.objects import BASES, NUM_OBJECTS, OBJECTS, O, ObjClass, W_ARMC
@@ -1049,11 +1049,15 @@ def test_coin_is_never_billed():
     costly_gold(), which spends eshk->credit and turns the rest into
     eshk->debit + eshk->loan (5766-5808) -- a debt, not a bill entry.
     The port only models the bill side, so the assertion is that no bill
-    line appears and the purse grew by 50."""
+    line appears and the purse grew by 50.  (Since PLAN-PICKUP phase B
+    the pickup goes through carry_count's gold arm, so the pile must
+    carry its real weight -- C's mkgold always ends with
+    ``gold->owt = weight(gold)``, mkobj.c 2033.)"""
     m, room, w, keeper = _stocked_shop()
     eshk = keeper.eshk
     spot = (room.lx + 1, room.ly)
     gold = _item(int(O.GOLD_PIECE), quan=50)
+    gold.owt = weight(w, gold)  # C: mkgold's owt tail (mkobj.c 2033)
     place_object(w, gold, spot, 1)
     w.hero.pos = spot
     from core.pickup import pickup

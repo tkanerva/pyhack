@@ -54,7 +54,7 @@ from .mhitu import mattacku
 from .mondata import ranged_attk
 from .monst import AT_WEAP
 from .occupation import run_occupation
-from .pickup import pickup
+from .pickup import encumber_msg, pickup
 from .potions import quaff
 from .priest import do_offer, do_pray, intemple
 from .rings import tick_rings
@@ -292,6 +292,14 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
         # decision 1; a no-op for the ring-less demo monsters)
         events += tick_rings(world, mon_id, rng)
         events += _monster_turn(world, mon_id, rng)
+
+    # C: encumber_msg() once per hero turn (allmain.c 404, after the
+    # hero's action and the monster phase -- "we do need two checks
+    # here so that the player gets feedback immediately if their own
+    # action encumbered them"); prints the "movements are (now)
+    # burdened" pair on a level crossing and updates go.oldcap
+    # (World.hero_encumbrance).  PLAN-PICKUP.md phase B.
+    events += encumber_msg(world)
 
     world.turn += 1
     return _finish(world, events)

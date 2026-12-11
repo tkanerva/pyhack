@@ -1,9 +1,13 @@
 # Plan: Wave 6b — pickup and containers (`src/pickup.c`)
 
-**Status: phase A LANDED (Wave 35); phases B-F proposed.**  Phase A is
-the `pickup(0|1)` entry, the ',' whole-pile walk, `pick_obj` / the
-`observe_object` discovery and the key bindings (`core/pickup.py`,
-`PickupCommand.all`, `tests/test_pickup_all.py`).  The rest assumes
+**Status: phases A + B LANDED (Waves 35-36); phases C-F proposed.**
+Phase A is the `pickup(0|1)` entry, the ',' whole-pile walk, `pick_obj`
+/ the `observe_object` discovery and the key bindings (`core/pickup.py`,
+`PickupCommand.all`, `tests/test_pickup_all.py`).  Phase B is the
+capacity group: `carry_count` / `lift_object` / `encumber_msg` /
+`gold_capacity` / `inv_cnt` / `carrying`, the partial-stack split in
+`_pick_one`, the per-turn `encumber_msg` hook in `step`, and
+`World.hero_encumbrance` (C's `go.oldcap`).  The rest assumes
 PLAN-INVENT.md's model (`quan`, `owt`, `invlet`, `contents`, `carrier`)
 and its `core/invent.py` location functions (`addinv` / `freeinv` /
 `useup` / `delobj` / `place_object`) — all landed (phases A-E).
@@ -224,23 +228,50 @@ re-verified).
 `test_pickup.py` tests pass unchanged (`pickup(w, "player", rng)` —
 the signature's default kept).
 
-### Phase B — capacity (~1.5 sessions) — THE NEXT ACT
+### Phase B — capacity (~1.5 sessions) — LANDED (Wave 36)
 
 *Needs PLAN-INVENT D (weight and encumbrance).* — landed (Wave 26), so
-this phase is writable.
+this phase was writable.
 
-1. `lift_object` and `carry_count` with the gold arithmetic and the
-   partial-stack messages.
-2. `encumber_msg`: the "You are now burdened" / "no longer burdened"
-   pair, comparing `near_capacity` before and after.
-3. The 52-letter limit (`invlet_basic`) and the "your knapsack cannot
-   accommodate any more items" branch.
-4. Tests: a 600-weight loadstone in a 650-capacity pack; a partial
-   pickup; the exact message for each of the 5 encumbrance crossings.
+1. ~~`lift_object` and `carry_count` with the gold arithmetic and the
+   partial-stack messages.~~ DONE: `carry_count` (C 1573-1705) with
+   the `max_capacity` projection, the temporary quan/owt rewrite, the
+   GOLD_WT correction and the GOLD_CAPACITY closed form
+   (`gold_capacity`, C 62); `lift_object` (C 1708-1799) with the
+   loadstone / rock-thrower-boulder override and the four message
+   shapes.  Named skips: the `container` / `telekinesis` parameters
+   (phase C), the ynq question (always 'y'), the Sokoban arm, the
+   always-0 `flags.pickup_burden` floor, the " (except gold)" suffix
+   (phase F).
+2. ~~`encumber_msg`: the "You are now burdened" / "no longer burdened"
+   pair, comparing `near_capacity` before and after.~~ DONE: C's
+   `go.oldcap` lives on `World.hero_encumbrance`; the per-turn hook is
+   in `step` (C allmain.c 404), so the crossing line rides the same
+   turn's events as the pickup that caused it.  C's other call sites
+   (eat.c / do.c / trap.c / priest.c / steal.c / wield.c) are named
+   skips — redundant once the per-turn hook exists.
+3. ~~The 52-letter limit (`invlet_basic`) and the "your knapsack
+   cannot accommodate any more items" branch.~~ DONE: `inv_cnt` /
+   `carrying` (PLAN-INVENT phase D's deferred predicates, pulled in by
+   `lift_object`'s letter tests); the merge_choice escape and the
+   COIN_CLASS exemption are C's.
+4. ~~Tests: a 600-weight loadstone in a 650-capacity pack; a partial
+   pickup; the exact message for each of the 5 encumbrance crossings.~~
+   DONE: `tests/test_pickup_capacity.py` (17: the projection, the four
+   message shapes, the gold closed form, the loadstone override, the
+   knapsack limit + its merge escape, the partial split, the LOADSTONE
+   no-split, the encumber_msg ladder + the step hook, the end-to-end
+   refusal).  Suite 1966 -> **1983 green**, mypy clean over **141
+   files**, flake8 / black
+   clean; the `count < 1` refusal gate mutation-checked (removed ->
+   exactly the end-to-end refusal test red, restored, re-verified).
+   One re-grounded fixture: `test_shop.py::test_coin_is_never_billed`
+   now sets the pile's `owt` (C's mkgold tail, mkobj.c 2033) — a
+   weightless hand-built pile is invisible to the capacity check.
 
-**Exit:** pickup can fail; the status line's burden changes at the
-right moment; `carry_count` is the only place a partial count is
-computed.
+**Exit:** ✅ pickup can fail, partially and wholly; the status line's
+burden changes at the right moment (the step-hook test pins it);
+`carry_count` is the only place a partial count is computed.
 
 ### Phase C — containers, the mechanics (~2 sessions)
 

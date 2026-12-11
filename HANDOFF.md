@@ -13,7 +13,61 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Dec 11, the pickup phase-A round):
+**Current tree state (Dec 11, the pickup phase-B round):
+Wave 36 / PLAN-PICKUP phase B (the capacity group) landed.**
+The round started from a clean tree (only the six known `.bak` strays
+untracked; Wave 35 committed as `325ceea` — nothing to recover).
+What landed (suite **1966 → 1983 green**, mypy clean over **141
+files**, flake8 / black clean):
+
+1. **`core/pickup.py`**: `carry_count` (C pickup.c 1573-1705 — the
+   `max_capacity()` projection, the temporary quan/owt rewrite with
+   C's restore, the GOLD_WT gold correction, the `wt < 0` early
+   return, the GOLD_CAPACITY closed form (`gold_capacity`, C 62),
+   the partial walk 1648-1657) and the four message shapes verbatim
+   (the partial "can only lift one/some", the "any more" arm, the
+   empty-pack "It / Even one ... too heavy" arm — C's `obj_nambuf`
+   is doname's output WITHOUT an article on the empty-pack arm).
+   `lift_object` (C 1708-1799 — the loadstone / rock-thrower-boulder
+   override, the 52-letter knapsack limit with the COIN_CLASS
+   exemption and the merge_choice escape, the encumbrance warning;
+   C's ynq is always answered 'y' — no prompt widget in the core).
+   Named skips: the `container` / `telekinesis` parameters (phase
+   C's), the Sokoban arm, the always-0 `flags.pickup_burden` floor,
+   the " (except gold)" suffix (phase F's pile peek).
+2. **`encumber_msg`** (C 1981-2024) against the new
+   **`World.hero_encumbrance`** (C's `go.oldcap`, `core/types.py`),
+   hooked **per turn in `step`** (C allmain.c 404) — the crossing
+   line rides the SAME turn's events as the pickup that caused it;
+   C's other call sites (eat / do / trap / priest / steal / wield)
+   are named skips, redundant once the hook exists.
+3. **The partial split** in `_pick_one` (C 1880-1881): the split
+   test is `obj->quan != count` (NOT `count < quan`), LOADSTONE
+   exempt; `lift_object` returns C's `cnt_p` out-parameter (the
+   count) plus the message — C's -1/0/1 result triple collapses into
+   "count 0 + a message" vs "count > 0".  `inv_cnt` / `carrying`
+   (PLAN-INVENT phase D's deferred predicates) came in with it.
+4. **Tests**: 17 new in `tests/test_pickup_capacity.py` (the
+   projection's exact numbers, the four message shapes, the gold
+   closed form, the loadstone override end-to-end, the knapsack
+   limit + its merge escape, the partial split with the 1949 walk
+   answer, the LOADSTONE no-split, the encumber_msg ladder + the
+   step hook + the end-to-end refusal).  One fixture RE-GROUNDED:
+   `test_shop.py::test_coin_is_never_billed` sets the pile's `owt`
+   (C's mkgold tail, mkobj.c 2033) — a weightless hand-built pile is
+   invisible to the capacity check.  The `count < 1` refusal gate
+   mutation-checked: the FIRST attempt SURVIVED (the direct
+   carry_count tests pin the function, not the path) — the
+   end-to-end refusal test was added and the mutation re-checked
+   (exactly that test red), restored, re-verified green.
+
+**The next writable act is PLAN-PICKUP phase C** (the containers:
+`stash_ok` / `u_handsy` / `container_at` / `able_to_loot` /
+`delta_cwt`, `out_container` / `in_container` / `use_container` —
+they also need the `cknown` writers and `carry_count`'s container
+arm, which raises NotImplementedError today by design).
+
+**Previous round (the pickup phase-A round):
 Wave 35 / PLAN-PICKUP phase A (`pickup(0|1)` + the ',' walk) landed.**
 The round started from a clean tree (only the six known `.bak` strays
 untracked; HANDOFF already updated for Wave 34 — nothing to recover).
@@ -58,9 +112,9 @@ files**, flake8 / black clean):
    `is_blind` gate mutation-checked (removed → exactly the blind test
    red, restored, re-verified).
 
-**The next writable act is PLAN-PICKUP phase B** (`lift_object` /
-`carry_count` / `encumber_msg` — the capacity group; PLAN-INVENT D's
-machinery is all in: `calc_capacity` / `near_capacity` / `gold_wt`).
+~~**The next writable act was PLAN-PICKUP phase B**~~ — **DONE
+(Wave 36, above)**; the next writable act is **PLAN-PICKUP phase C**
+(the containers).
 
 **Previous round (the phase-F paperwork round):
 Wave 34 / PLAN-BREATH phase F (the paperwork) landed — PLAN-BREATH is
@@ -898,32 +952,36 @@ test-fixing session, the test verification round 564d1ad / fafe462).
 **Not done:** ~~PLAN-BREATH~~ — **COMPLETE (all phases, Waves
 28-34; the phase-F paperwork landed Wave 34)**; a placed dragon in a
 generated room still waits for PLAN-MAKEMON A+C+D.
-PLAN-PICKUP (**phase A landed Wave 35**; the next writable act is
-**phase B** — `lift_object` / `carry_count` / `encumber_msg`; its
-containers need the `cknown` writers), PLAN-INVENT phase E's named
+PLAN-PICKUP (**phases A + B landed, Waves 35-36**; the next writable
+act is **phase C** — the containers, which also need the `cknown`
+writers and `carry_count`'s container arm), PLAN-INVENT phase E's named
 remainder (the leprechaun robbery — a monster-attack wave — and the
-`cknown` writers), phase D's small predicates (a caller pulls each in;
-PLAN-PICKUP needs `o_on` / `carrying`), phase C's full 30-otyp exit
-table (a coverage nicety), PLAN-THROW phase H's rest is **gold only**
+`cknown` writers), phase D's remaining small predicates (`carrying`
+LANDED with phase B, Wave 36; `o_on` / `carrying_stoning_corpse` /
+`obj_here` / `nxtobj` still wait for a caller), phase C's full 30-otyp
+exit table (a coverage nicety), PLAN-THROW phase H's rest is **gold only**
 (item 2 — `throw_gold`, dothrow.c 2713-2789; the gold MACHINERY
 landed with phase E — `mkobj.mkgold` / `invent.money_cnt` /
 `gold_wt` — so this row is writable), PLAN-KICK phase C (`findit()` / `mfind0()` / the autosearch
 intrinsic; `dosearch0(1)`'s `aflag` parameter exists, gated on
-`mfind0`).  Five stray `tests/test_dbg*.py.bak` files (the phase F,
-phase G, phase H tether, phase H slip and phase D rounds' debug
-scripts, renamed out of pytest discovery) sit untracked; they are
-safe to delete, but the tooling here has no delete.
+`mfind0`).  Seven stray `tests/test_dbg*.py.bak` files (the phase F,
+phase G, phase H tether, phase H slip, phase D and phase-B capacity
+rounds' debug scripts, renamed out of pytest discovery) sit
+untracked; they are safe to delete, but the tooling here has no
+delete.
 
-## 3. Files to read first (for the next wave: PLAN-PICKUP phase B)
-1. `PLAN-PICKUP.md` — the next act: **phase B** (the capacity group:
-   `lift_object` 1708-1799 / `carry_count` 1573-1705 / `delta_cwt`
-   1547-1570 / `encumber_msg` 1981-2024, the 52-letter limit, the
-   partial-stack messages).  **Phase A landed (Wave 35)**: `pickup(0|1)`
-   + the ',' walk + `pick_obj` / the `observe_object` discovery +
-   `PickupCommand.all`; read `core/pickup.py`'s module docstring (the
-   named skips) and `tests/test_pickup_all.py` first.  The capacity
-   readers are all in `core/invent.py` (Wave 26/27: `calc_capacity` /
-   `near_capacity` / `weight_cap` / `gold_wt` / `findgold`).  **PLAN-BREATH is COMPLETE
+## 3. Files to read first (for the next wave: PLAN-PICKUP phase C)
+1. `PLAN-PICKUP.md` — the next act: **phase C** (the containers:
+   `stash_ok` / `u_handsy` / `container_at` / `able_to_loot` /
+   `delta_cwt` 1547-1570, `out_container` 2733-2784 / `in_container`
+   2564-2719 / `use_container` 2978-3233).  **Phases A + B landed
+   (Waves 35-36)**: read `core/pickup.py`'s module docstring (the
+   named skips, incl. `carry_count`'s container parameter that
+   raises today) and `tests/test_pickup_capacity.py` first.  The
+   container DATA functions (`add_to_container` / `delete_contents` /
+   `weight` recursion / `mkbox_cnts`) are PLAN-MKOBJ's and exist;
+   the `cknown` writers (`Item.cknown` exists with no writer, Wave
+   27) land with this phase.  **PLAN-BREATH is COMPLETE
    (Waves 28-34)**: the substrate, the encoding + the three name
    tables, `dobuzz` parts 1-3, the breath itself (`breamm` / `breamu`,
    `mattacku`'s `AT_BREA` route, the `step` PHASE FOUR arm) and the

@@ -5,6 +5,75 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 36: the capacity group -- PLAN-PICKUP.md phase B
+
+**Why:** phase A (Wave 35) left the pack infinite -- `Item.owt` had no
+reader on the pickup path and `near_capacity` existed only for the
+status line.  Phase B lands the capacity group of src/pickup.c so a
+pickup can fail, partially and wholly, with C's own messages.  What
+landed:
+
+1. **`core/pickup.py`**: `carry_count` (C 1573-1705) -- the weight
+   projection (the `max_capacity()` headroom, the temporary
+   quan/owt rewrite with C's restore, the GOLD_WT gold correction,
+   the `wt < 0` early return), the GOLD_CAPACITY closed form
+   (`gold_capacity`, C 62) and the partial walk (1648-1657); the four
+   message shapes verbatim (the partial "can only lift one/some", the
+   "any more" arm, the empty-pack "It / Even one ... too heavy" arm).
+   `lift_object` (C 1708-1799) -- the loadstone / rock-thrower-boulder
+   override (the free-slot / already-carrying / merge_choice escape),
+   the 52-letter knapsack limit (the COIN_CLASS exemption, the
+   merge_choice escape) and the encumbrance warning (C's ynq is
+   always answered 'y' -- no prompt widget in the core).  Named
+   skips: the `container` / `telekinesis` parameters (phase C), the
+   Sokoban arm, the always-0 `flags.pickup_burden` floor, the
+   " (except gold)" suffix (phase F's pile peek).
+2. **`encumber_msg`** (C 1981-2024): the "movements are (now)
+   burdened" pair against C's `go.oldcap`, which lives on the new
+   **`World.hero_encumbrance`** (the one global this function owns).
+   The hook is **`step`'s per-turn tail** (C allmain.c 404, "so that
+   the player gets feedback immediately if their own action
+   encumbered them") -- the crossing line rides the SAME turn's
+   events as the pickup that caused it.  C's other call sites (eat.c,
+   do.c, trap.c, priest.c, steal.c, wield.c) are named skips,
+   redundant once the per-turn hook exists.
+3. **The partial split** in `_pick_one` (C 1880-1881): the split test
+   is `obj->quan != count` (NOT `count < quan`), the LOADSTONE exempt;
+   a partial lift splits through `mkobj.splitobj` and the floor half
+   keeps its place.  `lift_object` returns C's `cnt_p` out-parameter
+   (the count) plus the message -- C's -1/0/1 result triple collapses
+   into "count 0 + a message" vs "count > 0".
+4. **`inv_cnt` / `carrying`** (PLAN-INVENT phase D's deferred small
+   predicates): pulled in by `lift_object`'s letter tests -- `inv_cnt`
+   counts the LETTERED items only (gold's '$' and '#' are exempt).
+5. **Tests**: 17 new in `tests/test_pickup_capacity.py` (the
+   projection's exact numbers, the four message shapes, the gold
+   closed form, the loadstone override end-to-end, the knapsack limit
+   + its merge escape, the partial split with the 1949 walk answer,
+   the LOADSTONE no-split, the encumber_msg ladder 1..5 + the up/down
+   pair + the step hook).  One fixture RE-GROUNDED:
+   `test_shop.py::test_coin_is_never_billed` now sets the pile's
+   `owt` (C's mkgold tail, mkobj.c 2033) -- a weightless hand-built
+   pile is invisible to the capacity check, and C's piles never are.
+   Suite 1966 -> **1983 green**, mypy clean over **141 files**,
+   flake8 / black clean; the `count < 1` refusal gate mutation-checked
+   (removed -> exactly the end-to-end refusal test red -- the first
+   attempt SURVIVED because the direct carry_count tests pin the
+   function, not the path; the end-to-end test was added and the
+   mutation re-checked, restored, re-verified green).
+
+**C facts the round pinned:** (1) C's `carry_count` gold arm reads
+the RE-WEIGHED `obj->owt` (the count block at 1593-1596 just
+recomputed it) and the 1601-1602 correction strips the per-coin owt
+back out -- a 50-coin pile in a 1950-unit headroom answers 50 through
+the `qq > count` cap, and the 1880 split (`quan != count`) is what
+keeps a partial gold pile whole; (2) C's `There("%s %s %s, but %s%s%s%s.")`
+refusal carries the doname WITHOUT an article on the empty-pack arm
+("It boulder is too heavy..." for a hand-built otyp-0 item -- C's
+`obj_nambuf` is doname's output verbatim); (3) the LOADSTONE renders
+as "gray stone" through xname's ROCK arm (the wishable gray-stone
+descriptor), not its table name.
+
 ## Wave 35: pickup(0|1) and the ',' walk -- PLAN-PICKUP.md phase A
 
 **Why:** PLAN-BREATH is complete (Wave 34) and the next writable act is
