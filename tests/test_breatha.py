@@ -209,10 +209,14 @@ def test_bz_valid_adtyp_and_family_bounds():
 
 def test_breath_effects_exist_as_keys():
     """PLAN-BREATH decision 3: ZapEffect gains ACID, POISON_GAS and
-    DISINTEGRATE; the first two are already in the registry (the
-    breath-only damage), the third waits for phase B's dobuzz split."""
+    DISINTEGRATE; all three are in the registry.  (The pin's original
+    "DISINTEGRATE not in ZAP_EFFECTS -- phase B picks it" went stale
+    with phase E: the monster-victim disintegration arm landed as
+    `_zap_disintegrate`, C zhitm's ZT_DEATH-on-a-BREATH case 4329-4352
+    -- a bounced black-dragon breath must not KeyError.  The hero
+    victim's blast arm stays in `zhitu` (phase C).)"""
     from core.zap import ZAP_EFFECTS
 
     assert ZapEffect.ACID in ZAP_EFFECTS
     assert ZapEffect.POISON_GAS in ZAP_EFFECTS
-    assert ZapEffect.DISINTEGRATE not in ZAP_EFFECTS  # phase B picks it
+    assert ZapEffect.DISINTEGRATE in ZAP_EFFECTS  # phase E's monster arm

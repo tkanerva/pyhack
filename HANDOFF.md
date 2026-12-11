@@ -13,7 +13,84 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Dec 11, the phase-D breath round):
+**Current tree state (Dec 11, the phase-E breath round):
+Wave 33 / PLAN-BREATH phase E (the breath itself: `breamm` /
+`breamu`) landed.**  The round started from a clean tree (only the five
+known `.bak` strays untracked).  What landed:
+
+1. **`core/mthrowu.py`**: `breamm` / `breamu` (C mthrowu.c
+   1092-1150 / 1274-1278) -- C's order exactly: `get_atkdam_type`
+   (the AD_RBRE roll, the port's mondata function is the exact C
+   function, no re-roll) -> `m_lined_up` -> `mcan` (the cough line,
+   the Deaf / canseemon arms named skips -- no deaf state, no sight
+   gating) -> the seen-resistance short-circuit (`M_SEEN_MAGR` /
+   `M_SEEN_REFL` -> `M_ATTK_HIT` WITHOUT breathing, C 1113-1115 --
+   the §6 trap: a cancelled attack still counts as the monster's
+   action) -> `!mspec_used and rn2(3)` (the gate die spent ONLY when
+   the cooldown is free) -> `BZ_VALID_ADTYP` (the unreachable
+   `impossible` arm kept as a guard) -> the "X breathes <name>!" line
+   -> `dobuzz(bz_m_breath(bz_ofs_ad(typ)), mattk.damn, ...)` (C's
+   `gb.buzzer` is the port's `caster_id`; C's `sgn(gt.tbx/tby)` is the
+   `sgn(hero - mon)` one-liner through the new `_DIRECTIONS` delta
+   lookup; C's `sayhit` / `saymiss` = `utarget` are the no-op display
+   gates) -> `nomul(0)` (named skip) -> `mspec_used = 8 + rn2(18)`
+   (+ `rnd(20)` for sleep breath at a NON-sleep-resistant hero).
+   The pet-hunger arm (1138-1144) is §5.12's named skip.  **The
+   beam's events go through `process_events` INSIDE `breamm`**
+   (decision 5 -- the beam's DamageEvents must NOT ride `mattacku`'s
+   returned list, which `step` processes too; a double-apply would
+   double every breath's damage).  The `_BREATH_EFFECTS` map (the
+   eight AD_* breath flavours -> `ZapEffect`) and the `M_ATTK_HIT` /
+   `M_ATTK_MISS` constants live here (mhitu owns the melee-side
+   names; the values are shared, no import cycle).
+2. **`core/mhitu.py`**: `mattacku`'s `AT_BREA` case -- the
+   `distance_atk_type` skip (which fires BEFORE the dispatch switch,
+   the §6 trap) now routes `AT_BREA` at `range2` to `breamu` (C
+   873-877) and keeps the skip for `AT_MAGC` / `AT_GAZE` (the
+   mcastu.c wave).  The stub docstring's `ranged_attk_available`
+   note records that phase E's `step` arm uses the pure
+   `mondata.ranged_attk` as its stand-in.
+3. **`core/step.py`**: `_monster_turn`'s PHASE FOUR breath half -- a
+   monster with `ranged_attk(mdata)` within `BOLT_LIM` (dist2 <=
+   BOLT_LIM²) attacks INSTEAD of walking into melee every turn.  The
+   turn ENDS after `mattacku` UNCONDITIONALLY (C's PHASE FOUR is the
+   monster turn's LAST phase -- a monster that attacks does not move;
+   the breath may have applied itself inside `breamm` and returned an
+   empty list).  The AT_WEAP half (thrwmu) is unchanged.
+4. **`core/zap.py`**: `_zap_disintegrate` -- the MONSTER-victim
+   disintegration arm (C zhitm's ZT_DEATH-on-a-BREATH case
+   4329-4352): `resists_disint` -> "unaffected", else a LETHAL hit
+   (C's `tmp = mhp + 1`; the port kills through `apply_damage`'s kill
+   path).  No subset monster wears anything (§5.4), so C's
+   armor-destroying gear arms are named skips.  `ZAP_EFFECTS` now
+   resolves `DISINTEGRATE` (a bounced black-dragon breath no longer
+   KeyErrors); the hero victim's blast arm stays in `zhitu` (phase C).
+5. **Tests**: 10 new in `tests/test_breathe.py` (the gray dragon
+   breathing fragments at distance 3 with the cooldown pinned and the
+   next turn's gate draw-free; the cancelled cough; the two
+   seen-resistance short-circuits; the cooldown-roll-zero miss; the
+   sleep breath's +rnd(20) for a non-resistant hero and its absence
+   for a resistant one; the `mattacku` AT_BREA route at range and the
+   adjacent no-breath melee; the `step` arm's attack-instead-of-walk).
+   `test_breatha.py`'s "DISINTEGRATE not in ZAP_EFFECTS" pin
+   RE-GROUNDED (the registry now holds the monster arm).  Suite 1949
+   -> **1959 green**, mypy clean over **139 files**, flake8 / black
+   clean; two mutation checks (neutering the `mattacku` AT_BREA route
+   turned exactly the two route tests red; neutering the
+   seen-resistance short-circuit turned exactly its two tests red --
+   the empty-SeqRng tripwire caught the missing gate), both restored,
+   re-verified green.
+
+**The next writable act is PLAN-BREATH phase F** (the paperwork:
+the `zap.py` docstring's Simplifications list with each entry's owner,
+`ARCHITECTURE.md`'s `dobuzz` row + the breath line in the turn-loop
+diagram, the `CHANGES.md` five-decisions entry, the `PLAN-THROW.md`
+cross-references) **or PLAN-PICKUP** (unblocked: `pickup(ONE|ALL)` +
+`g`/`,`, `lift_object` / `carry_count` / `encumber_msg`, the
+containers -- which also need the `cknown` writers -- `look_here` +
+`:`, autopickup).
+
+**Previous round (the phase-D breath round):
 Wave 32 / PLAN-BREATH phase D (`dobuzz` part 3: terrain and the
 bounce) landed.**  The round started from a clean tree (only the five
 known `.bak` strays untracked).  What landed:
@@ -65,10 +142,8 @@ known `.bak` strays untracked).  What landed:
    door stop mutation-checked (neutering it turned EXACTLY the four
    door tests red, restored, re-verified green).
 
-**The next writable act is PLAN-BREATH phase E** (the breath itself:
-`mattacku`'s `AT_BREA` case behind `range2`, `mthrowu.breamm` /
-`breamu`, the `step._monster_turn` ranged-attack arm gated on
-`ranged_attk`) **or PLAN-PICKUP**.
+~~**The next writable act was PLAN-BREATH phase E** (the breath
+itself)~~ — **DONE (Wave 33, above)**.
 
 **Previous round (the phase-C breath round):
 Wave 31 / PLAN-BREATH phase C (`dobuzz` part 2: the hero victim) landed.**
@@ -756,24 +831,24 @@ phase G, phase H tether, phase H slip and phase D rounds' debug
 scripts, renamed out of pytest discovery) sit untracked; they are
 safe to delete, but the tooling here has no delete.
 
-## 3. Files to read first (for the next wave: PLAN-BREATH phase E or PLAN-PICKUP)
+## 3. Files to read first (for the next wave: PLAN-BREATH phase F or PLAN-PICKUP)
 1. `PLAN-BREATH.md` / `PLAN-PICKUP.md` — the two candidates.
-   **PLAN-BREATH phases 0, A, B, C and D are DONE (Waves 28-32)** —
+   **PLAN-BREATH phases 0, A, B, C, D and E are DONE (Waves 28-33)** —
    the substrate, the encoding + the three name tables, `dobuzz`
-   parts 1-3 (the walk with the carry-through, `zhitu` + the
-   complete hero square, and the terrain + the bounce: `bounce_dir`,
-   the `make_bounce` block, `zap_over_floor`'s `TERRAIN_ZAPS` table
-   with the rangemod the walk applies).  **`dobuzz` is COMPLETE.**
-   **Phase E is the breath itself**: `mattacku`'s `AT_BREA` case
-   behind `range2` (the skip at `mhitu.py`'s `distance_atk_type`
-   filter fires BEFORE the dispatch switch — §6's trap),
-   `mthrowu.breamm` / `breamu` (C's order: `m_lined_up` → `mcan`
-   coughs → the seen-resistance short-circuit (returns `M_ATTK_HIT`!
-   — §6's trap) → `!mspec_used and rn2(3)` → `dobuzz(BZ_M_BREATH(...)`
-   → `mspec_used = 8 + rn2(18)`, `+rnd(20)` for sleep), and
-   `step._monster_turn`'s ranged-attack arm gated on
-   `ranged_attk(mdata)`.  Phase E's exit-test list is the plan's §4
-   phase-E item 5.  PLAN-PICKUP's pieces are unblocked:
+   parts 1-3, and the breath itself (`breamm` / `breamu`,
+   `mattacku`'s `AT_BREA` route, the `step` PHASE FOUR arm).  **Phase
+   F is the paperwork** (~0.5 session, the plan's §4 phase-F item):
+   the `zap.py` docstring's new Simplifications list (each with its
+   owner), the "needs" list from phase 0, and the three traversals
+   named (`bhit` / `dobuzz` / `m_throw`); `ARCHITECTURE.md`'s
+   `zap.c#dobuzz` row and the breath line in the turn-loop diagram;
+   `CHANGES.md` gains the "Wave 8" entry with the five decisions that
+   matter (one engine; intents-not-mutations; `oc_dir` decides the
+   caller; `mresists` becomes real; the encoding stays ints);
+   `INDEX.md` / `ledger` are regenerated by their tools, not by hand;
+   the `PLAN-THROW.md` cross-references (its §5.11 "breath weapons are
+   a different plan" now points here, and its §7 "the breath engine"
+   row is resolved).  PLAN-PICKUP's pieces are unblocked:
    `pickup(ONE|ALL)` + `g`/`,`, `lift_object` / `carry_count` (reads
    `invent.gold_wt`, Wave 27) / `encumber_msg` (reads
    `invent.near_capacity`), the containers (they also need the
@@ -1084,6 +1159,30 @@ safe to delete, but the tooling here has no delete.
    (the carry-through re-steps the hero's square) — pin the OBSERVED
    shape with a comment, don't "fix" the walk to a guessed shape;
    the `>= 0` guard is load-bearing.
+- **Tooling notes (Dec 11, the phase-E breath round):** (1) **The
+   `m_lined_up` gate reads `clear_path`, which needs the vision
+   matrix** — a bare `make_world` has `viz_clear` all-False and the
+   gate FAILS (the breath never fires, and the first draw is the
+   `rn2(3)` gate, so the failure looks like a bad preset).  Every
+   test that expects a ranged attack to FIRE runs `vision_recalc`
+   first (the test_breath0 pattern).  This cost the round its first
+   six red tests — the diagnostic (`tests/test_dbg_breathe.py.bak`,
+   retired) settled it in two runs.  (2) **The breath's draw order
+   is: gate `rn2(3)` -> beam range `rn1(7,7)` -> per-square
+   `zap_hit` -> damage dice -> cooldown gate `rn2(3)` -> `8 +
+   rn2(18)`** — the gate die is spent ONLY when the cooldown is free
+   (C 1117's short-circuit), and the cooldown's `rn2(3)` (1131) is a
+   SECOND draw after the beam.  Write the budget per position.
+   (3) **The `step` PHASE FOUR arm must END the turn after
+   `mattacku` UNCONDITIONALLY** — the breath applies its events
+   inside `breamm` (decision 5) and returns an EMPTY list to
+   `mattacku`, so an `if attack:` gate lets the monster walk after
+   breathing (C's PHASE FOUR is the monster turn's LAST phase -- a
+   monster that attacks does not move).  (4) **A registry pin can go
+   stale when a later phase fills the registry**: `test_breatha.py`'s
+   "DISINTEGRATE not in ZAP_EFFECTS" was true in phase B and false
+   after phase E's monster-victim arm — re-ground it with the C span
+   (zhitm 4329-4352), never silently.
 - **Tooling notes (Dec 10, the phase-0 breath round):** (1) The
    prepared handoff's audit was almost entirely correct, but one
    anchor it implied did not exist: **`PM_BABY_GRAY_DRAGON` was not
@@ -1128,9 +1227,15 @@ safe to delete, but the tooling here has no delete.
    mutation-checked).  Phase H's only remainder is **gold** (item 2 —
    unblocked since Wave 27; `throw_gold` reads `mkobj.mkgold` /
    `invent.money_cnt` / `gold_wt`).
-3. **Next: PLAN-BREATH phase E or PLAN-PICKUP** (both unblocked;
-   see §3).  ~~PLAN-BREATH phase D (dobuzz part 3: terrain and the
-   bounce)~~ — **DONE** (this round, Wave 32: `bounce_dir`,
+3. **Next: PLAN-BREATH phase F (the paperwork) or PLAN-PICKUP**
+   (both unblocked; see §3).  ~~PLAN-BREATH phase E (the breath
+   itself)~~ — **DONE** (this round, Wave 33: `breamm` / `breamu`,
+   `mattacku`'s `AT_BREA` route behind `range2`, the `step` PHASE
+   FOUR ranged-attack arm, the monster-victim `DISINTEGRATE` registry
+   arm, 10 new tests in `test_breathe.py`, two mutation checks, the
+   `test_breatha.py` registry pin re-grounded, 1959 green).
+   ~~PLAN-BREATH phase D (dobuzz part 3: terrain and the
+   bounce)~~ — **DONE** (Wave 32: `bounce_dir`,
    `zap_over_floor`'s `TERRAIN_ZAPS` table with the rangemod the walk
    applies, `LevelFlags.in_mines`, 13 new tests in
    `test_breathd.py`, one mutation check, the stone pin re-grounded,

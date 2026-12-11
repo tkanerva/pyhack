@@ -5,6 +5,80 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 33: the breath itself -- PLAN-BREATH.md phase E (breamm / breamu)
+
+**Why:** phases 0-D built the complete `dobuzz` engine but nothing
+called it as a BREATH -- no monster could exhale at the hero.  Phase E
+lands the decision layer (`breamm` / `breamu`, mthrowu.c 1092-1150 /
+1274-1278), the `mattacku` dispatch (`AT_BREA` behind `range2`,
+mhitu.c 873-877) and the `step` PHASE FOUR arm (a lined-up dragon
+attacks INSTEAD of walking into melee every turn).  The decisions that
+matter: the breath's events go through `process_events` INSIDE
+`breamm` (decision 5 -- the beam's DamageEvents must NOT ride
+`mattacku`'s returned list, which `step` processes too; a double-apply
+would double every breath's damage, the §6 trap); the seen-resistance
+short-circuit returns `M_ATTK_HIT` WITHOUT breathing (C 1113-1115 -- a
+cancelled attack still counts as the monster's action, the §6 trap);
+the `step` arm ENDS the monster's turn after `mattacku` even when the
+breath applied itself and the returned list is empty (C's PHASE FOUR
+is the monster turn's LAST phase -- a monster that attacks does not
+move); and the monster-victim `DISINTEGRATE` registry arm lands
+(`_zap_disintegrate`, C zhitm's ZT_DEATH-on-a-BREATH case 4329-4352 --
+a bounced black-dragon breath must not KeyError; the hero victim's
+blast arm stays in `zhitu`).
+
+1. **`core/mthrowu.py`**: `breamm` / `breamu` -- C's order exactly:
+   `get_atkdam_type` (the AD_RBRE roll, the port's mondata function is
+   the exact C function) -> `m_lined_up` -> `mcan` (the cough line,
+   the Deaf / canseemon arms named skips) -> the seen-resistance
+   short-circuit (`M_SEEN_MAGR` / `M_SEEN_REFL` -> `M_ATTK_HIT`, no
+   draw) -> `!mspec_used and rn2(3)` (the gate die spent ONLY when the
+   cooldown is free) -> `BZ_VALID_ADTYP` (the unreachable `impossible`
+   arm kept as a guard) -> the "X breathes <name>!" line ->
+   `dobuzz(bz_m_breath(bz_ofs_ad(typ)), mattk.damn, ...)` (C's
+   `gb.buzzer` is the port's `caster_id`; C's `sgn(gt.tbx/tby)` is the
+   `sgn(hero - mon)` one-liner through the new `_DIRECTIONS` delta
+   lookup; C's `sayhit` / `saymiss` = `utarget` are the no-op display
+   gates) -> `nomul(0)` (named skip) -> `mspec_used = 8 + rn2(18)`
+   (+ `rnd(20)` for sleep breath at a NON-sleep-resistant hero).  The
+   pet-hunger arm (1138-1144) is §5.12's named skip.  The `_BREATH_EFFECTS`
+   map (the eight AD_* breath flavours -> `ZapEffect`) and the
+   `M_ATTK_HIT` / `M_ATTK_MISS` constants live here (mhitu owns the
+   melee-side names; the values are shared, no import cycle).
+2. **`core/mhitu.py`**: `mattacku`'s `AT_BREA` case -- the
+   `distance_atk_type` skip (which fires BEFORE the dispatch switch,
+   the §6 trap) now routes `AT_BREA` at `range2` to `breamu` and keeps
+   the skip for `AT_MAGC` / `AT_GAZE` (the mcastu.c wave).  The stub
+   docstring's `ranged_attk_available` note records that phase E's
+   `step` arm uses the pure `mondata.ranged_attk` as its stand-in.
+3. **`core/step.py`**: `_monster_turn`'s PHASE FOUR breath half -- a
+   monster with `ranged_attk(mdata)` within `BOLT_LIM` attacks INSTEAD
+   of walking (the turn ends after `mattacku` unconditionally -- the
+   breath may have applied itself inside `breamm` and returned an
+   empty list).  The AT_WEAP half (thrwmu) is unchanged.
+4. **`core/zap.py`**: `_zap_disintegrate` -- the MONSTER-victim
+   disintegration arm (C zhitm 4329-4352): `resists_disint` ->
+   "unaffected", else a LETHAL hit (C's `tmp = mhp + 1`; the port kills
+   through `apply_damage`'s kill path).  No subset monster wears
+   anything (§5.4), so C's armor-destroying gear arms are named skips.
+   `ZAP_EFFECTS[DISINTEGRATE]` now resolves (a bounced black-dragon
+   breath no longer KeyErrors).
+5. **Tests**: 10 new in `tests/test_breathe.py` (the gray dragon
+   breathing fragments at distance 3 with the cooldown pinned and the
+   next turn's gate draw-free; the cancelled cough; the two
+   seen-resistance short-circuits; the cooldown-roll-zero miss; the
+   sleep breath's +rnd(20) for a non-resistant hero and its absence
+   for a resistant one; the `mattacku` AT_BREA route at range and the
+   adjacent no-breath melee; the `step` arm's attack-instead-of-walk).
+   `test_breatha.py`'s "DISINTEGRATE not in ZAP_EFFECTS" pin
+   RE-GROUNDED (the registry now holds the monster arm).  Suite 1949
+   -> **1959 green**, mypy clean over **139 files**, flake8 / black
+   clean; two mutation checks (neutering the `mattacku` AT_BREA route
+   turned exactly the two route tests red; neutering the
+   seen-resistance short-circuit turned exactly its two tests red --
+   the empty-SeqRng tripwire caught the missing gate), both restored,
+   re-verified green.
+
 ## Wave 32: the terrain and the bounce -- PLAN-BREATH.md phase D (dobuzz part 3)
 
 **Why:** phases B and C left the walk a STRAIGHT LINE -- a beam that

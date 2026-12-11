@@ -46,11 +46,12 @@ from .doors import close_door, open_door
 from .drop import doddrop
 from .energy import tick_energy
 from .events import Event, GameOverEvent, MessageEvent
-from .hacklib import distmin, is_asleep, is_fainted, is_stuck
+from .hacklib import dist2, distmin, is_asleep, is_fainted, is_stuck
 from .hunger import eat_food, tick_hunger
 from .kick import dokick
 from .lock import pick_lock
 from .mhitu import mattacku
+from .mondata import ranged_attk
 from .monst import AT_WEAP
 from .occupation import run_occupation
 from .pickup import pickup
@@ -67,6 +68,7 @@ from .spells import cast_spell
 from .traps import check_traps
 from .types import DamageType, Monster, Pos, RoomType, World, is_door
 from .vision import m_can_see_u, vision_recalc
+from .weapon import BOLT_LIM
 from .wield import dotwoweapon, dowield, doquiver_core, doswapweapon
 from .worn import can_wear, doddoremarm, dotakeoff, dowear
 from .zap import use_wand
@@ -430,10 +432,15 @@ def _monster_turn(world: World, mon_id: str, rng) -> List[Event]:
         # the AT_WEAP half of mattacku's range2 gate (PLAN-THROW.md
         # phase G item 1).  Only the AT_WEAP species take the shot
         # (the port's mattacku skips the other distance types --
-        # spit / breath / magic / gaze are named STUBs), and a
-        # monster with no thrower's kit draws NOTHING (thrwmu's
-        # select_rwep returns None with an empty pack: §6.2's
-        # tripwire keeps the pinned demo byte-identical).
+        # magic / gaze are named STUBs), and a monster with no
+        # thrower's kit draws NOTHING (thrwmu's select_rwep returns
+        # None with an empty pack: §6.2's tripwire keeps the pinned
+        # demo byte-identical).  PLAN-BREATH phase E adds the breath
+        # half: a dragon that is LINED UP with the hero (the port's
+        # ranged_attk_available stand-in -- C's own reads m_seenres,
+        # which breamm re-checks anyway) attacks INSTEAD of walking
+        # into melee every turn; mattacku's own range2 gate keeps a
+        # monster that closed to melee on its claws.
         if mon.mdata is not None and any(a.aatyp == AT_WEAP for a in mon.mdata.mattk):
             from .mthrowu import thrwmu  # local import: the step ->
 
@@ -442,6 +449,24 @@ def _monster_turn(world: World, mon_id: str, rng) -> List[Event]:
             shot = thrwmu(world, mon, rng)
             if shot:
                 return process_events(world, shot, rng)
+        if (
+            mon.mdata is not None
+            and ranged_attk(mon.mdata)
+            and dist2(mon.pos, hero.pos) <= BOLT_LIM * BOLT_LIM
+        ):
+            from .mhitu import mattacku  # local import: the step ->
+
+            # mhitu edge (the melee combat above already reaches it
+            # through _melee_combat)
+
+            # C: PHASE FOUR is the monster turn's LAST phase -- a
+            # monster that attacks does NOT move that turn (the
+            # function returns after mattacku).  The breath applies
+            # its events INSIDE breamm (decision 5), so mattacku can
+            # return an EMPTY list for a breath-only attack; the turn
+            # still ends here (the monster chose to attack, not walk).
+            attack = mattacku(world, mon_id, rng)
+            return process_events(world, attack, rng)
         # The monster can see the hero: it steps one tile closer (C:
         # the chase in monmove.c).  STUB: this is the greedy single
         # step -- the full mmove() port (opening doors, fleeing,

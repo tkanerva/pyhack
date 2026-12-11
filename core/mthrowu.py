@@ -38,6 +38,19 @@ functions of PLAN-THROW.md §1.2 name their owning waves):
 - ``thrwmu`` (1173-1264): the decision -- wield if needed,
   ``select_rwep``, the polearm thrust, the throw-and-return range,
   ``lined_up``, ``monshoot``;
+- ``breamm`` (1092-1150) / ``breamu`` (1274-1278), PLAN-BREATH phase
+  E: the breath decision -- ``m_lined_up`` -> ``mcan`` (the cough
+  line, ``Deaf``-gated: no deaf state in the port, the cough is
+  always spoken) -> the seen-resistance short-circuit (returns
+  ``M_ATTK_HIT`` WITHOUT breathing -- C 1113-1115) -> ``!mspec_used
+  and rn2(3)`` -> ``BZ_VALID_ADTYP`` -> the "X breathes <name>!" line
+  (``canseemon``-gated in C; the module's no-vision-gating rule
+  speaks it) -> ``dobuzz(bz_m_breath(...), mattk.damn, ...)`` ->
+  ``nomul(0)`` (named skip) -> ``mspec_used = 8 + rn2(18)``, ``+rnd(20)``
+  for sleep breath at the hero (C 1131-1134's ``!rn2(3)`` gate kept);
+  the pet-hunger arm (1138-1144) is PLAN-BREATH §5.12's named skip and
+  the ``impossible`` arm (1145) is unreachable (every ``Attack`` the
+  table holds passes ``BZ_VALID_ADTYP``);
 - ``select_rwep`` (weapon.c 533-676) and ``mon_wield_item``
   (weapon.c 801-934): the two fill-ins of core.weapon's stubs, here
   because their only callers are in this file (PLAN-THROW.md §3.10);
@@ -46,10 +59,10 @@ functions of PLAN-THROW.md §1.2 name their owning waves):
 Deferred, named (PLAN-THROW.md §1.2 / §5): ``ohitmon`` / ``thrwmm``
 (monster-vs-monster, the mhitm.c wave), ``ucatchgem`` /
 ``u_catch_thrown_obj`` (the hero cannot catch, §5.9), ``hit_bars`` /
-``hits_bars`` (no IRONBARS terrain, §5.10), ``breamm``
-/ ``breamu`` (breath, PLAN-BREATH), ``select_hwep`` / ``mwepgone`` /
-``setmnotwielded`` / ``possibly_unwield`` (the mon.c wave -- the
-``weapon_check`` states that need them raise there).
+``hits_bars`` (no IRONBARS terrain, §5.10), ``select_hwep`` /
+``mwepgone`` / ``setmnotwielded`` / ``possibly_unwield`` (the mon.c
+wave -- the ``weapon_check`` states that need them raise there).
+(``breamm`` / ``breamu`` LANDED with PLAN-BREATH phase E, above.)
 
 The two mutation channels (PLAN-THROW.md decision 5), exactly as
 core.throw uses them: item movement (splitobj / freeinv / useup /
@@ -117,7 +130,7 @@ Deliberate divergences (PLAN-THROW.md §5 + phase G's own):
 
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from . import invent, mkobj, wield, weapon
 from .bhit import blocking_terrain  # C has it twice; one home (bhit.py)
@@ -125,23 +138,56 @@ from .events import DamageEvent, Event, MessageEvent, StatusEvent
 from .hacklib import dist2, distmin, sgn
 from .hacklib_inflection import an, makeplural
 from .mondata import (
+    M_SEEN_REFL,
     bigmonst,
+    cvt_adtyp_to_mseenres,
     is_animal,
     is_elf,
     is_lord,
     is_mplayer,
     is_prince,
+    m_seenres,
     mindless,
     strongmonst,
     throws_rocks,
 )
-from .monst_defs import S_KOP, PerMonst
+from .monst_defs import (
+    AD_ACID,
+    AD_COLD,
+    AD_DISN,
+    AD_DRST,
+    AD_ELEC,
+    AD_FIRE,
+    AD_MAGM,
+    AD_SLEE,
+    DmgType,
+    S_KOP,
+    PerMonst,
+)
 from .objects import OBJECTS, ObjClass, ObjType, Skill, W_WEP
-from .types import DamageType, Item, Monster, Pos, TerrainType, World, is_obstructed
+from .types import (
+    DamageType,
+    Direction,
+    Item,
+    Monster,
+    Pos,
+    TerrainType,
+    World,
+    ZapEffect,
+    is_obstructed,
+)
 from .vision import clear_path
 from .worn import which_armor, uac
+from .zap import ZapSpec, breath_name, bz_m_breath, bz_ofs_ad, bz_valid_adtyp, dobuzz
 
 O = ObjType  # noqa: E741 -- short alias for table lookups
+
+# C: M_ATTK_HIT / M_ATTK_MISS (mhitu.c's sum[i] results; the breamm
+# return contract).  core.mhitu owns the names for the melee side --
+# imported locally there, the constants are spelled out here (same
+# values, no import cycle: mhitu imports this module lazily).
+M_ATTK_MISS = 0
+M_ATTK_HIT = 1
 
 
 # ------------------------------------------------------------
@@ -359,6 +405,170 @@ def spitmm(world: World, mon: Monster, mattk, rng) -> List[Event]:
     # pack: mksobj registered it, delobj unregisters it)
     invent.delobj(world, otmp.id)
     return []
+
+
+# ------------------------------------------------------------
+# The breath (C: breamm / breamu, mthrowu.c 1092-1150 / 1274-1278,
+# PLAN-BREATH.md phase E -- the hero-target half only)
+# ------------------------------------------------------------
+
+
+def breamu(world: World, mon: Monster, mattk, rng) -> int:
+    """C: breamu (mthrowu.c 1274-1278): ``breamm(mtmp, mattk,
+    &youmonst)`` -- the whole body is this one call, the hero-target
+    shape (the port's ``utarget`` is therefore always True).  Returns
+    C's ``sum[i]``: M_ATTK_HIT when the monster "counts as having
+    attacked" (lined up, or the breath flew, or the seen-resistance
+    skip), M_ATTK_MISS when it coughs or the cooldown roll fails."""
+    return breamm(world, mon, mattk, rng)
+
+
+def breamm(world: World, mon: Monster, mattk, rng) -> int:
+    """C: breamm (mthrowu.c 1092-1150): the breath decision.  The port
+    returns C's ``M_ATTK_HIT`` / ``M_ATTK_MISS`` (mhitu.c's ``sum[i]``
+    contract) and emits the beam's events through ``process_events``
+    itself (decision 5's producer wiring: ``mattacku``'s melee events
+    are processed by step, the breath's by here -- the breath never
+    rides mattacku's returned list, so nothing double-applies).
+
+    C's order, exactly:
+
+    - ``typ = get_atkdam_type(mattk.adtyp)`` -- the AD_RBRE roll (the
+      port's mondata function is the exact C function; no re-roll);
+    - the ``m_lined_up`` gate (1098 -- the module's divergence: the
+      clear line IS the sight); NOT lined up -> M_ATTK_HIT (C falls
+      through to the tail return);
+    - ``mcan`` (1099-1108): the cancelled breather COUGHS -- "The
+      <monster> coughs." (C gates on ``!Deaf`` + ``canseemon``;
+      neither state exists in the port, the line is always spoken,
+      the module's no-vision-gating rule) and returns M_ATTK_MISS;
+    - the seen-resistance short-circuit (1113-1115): the monster has
+      SEEN the hero resist this type (or reflect) -- it does not waste
+      the breath, but C returns M_ATTK_HIT (the §6 trap: a cancelled
+      attack still counts as the monster's action);
+    - ``!mspec_used and rn2(3)`` (1117 -- TWO draws: the cooldown
+      check is free, the ``rn2(3)`` is spent ONLY when the cooldown
+      is free; a NONZERO roll is the "may breathe" arm);
+    - ``BZ_VALID_ADTYP(typ)`` (1118) guards the breath (the ``else
+      impossible`` arm at 1145 is unreachable -- every ``Attack`` the
+      port's table holds is in range, so the port keeps the guard and
+      the guard never fires);
+    - the "X breathes <name>!" line (1119-1121; C's ``canseemon``
+      gate is the module's vision divergence -- always spoken) and
+      ``dobuzz(BZ_M_BREATH(BZ_OFS_AD(typ)), mattk.damn, ...)``
+      (1122-1125: C's ``gb.buzzer`` is the port's ``caster_id``
+      parameter, C's ``sgn(gt.tbx/tby)`` is the ``sgn(hero - mon)``
+      one-liner, and C's ``sayhit`` / ``saymiss`` = ``utarget`` are
+      the no-op display gates -- the port's lines are always spoken);
+    - ``nomul(0)`` (1127 -- named skip, no movement multipliers);
+    - the cooldown (1131-1134): ``if (!utarget || !rn2(3))
+      mspec_used = 8 + rn2(18)`` -- C's "don't breathe if the target
+      fell asleep" cunning; the ``!utarget`` arm SHORT-CIRCUITS (a
+      monster-vs-monster breath never spends the draw), the port's
+      hero-target breath ALWAYS spends the ``rn2(3)`` and the
+      ``8 + rn2(18)`` (a failed ``rn2(3)`` simply skips the set);
+      sleep breath at the hero adds ``rnd(20)`` unless the hero has
+      ``Sleep_resistance`` (C's ``!Sleep_resistance``; the port reads
+      it through ``props.has_property``);
+    - the pet-hunger arm (1138-1144) is PLAN-BREATH §5.12's named skip
+      (no pets, no ``EDOG``)."""
+    from .mondata import get_atkdam_type
+    from .objects_defs import Prop
+    from .props import has_property
+    from .rules import process_events
+
+    hero = world.hero
+    typ = get_atkdam_type(mattk.adtyp, rng)
+    if not m_lined_up(world, mon):
+        return M_ATTK_HIT  # C: not lined up -> the tail return
+    if mon.mcan:
+        # C 1099-1108: the cancelled breather coughs (the Deaf /
+        # canseemon arms are named skips -- no deaf state, no sight
+        # gating in the port)
+        events: List[Event] = [MessageEvent(f"The {mon.name} coughs.")]
+        process_events(world, events, rng)
+        return M_ATTK_MISS
+    # C 1113-1115: the monster has seen the hero resist this type (or
+    # reflect) -- don't waste the breath, but the attack still counts
+    # (returns M_ATTK_HIT, the §6 trap)
+    if m_seenres(mon, cvt_adtyp_to_mseenres(DmgType(typ))) or m_seenres(
+        mon, M_SEEN_REFL
+    ):
+        return M_ATTK_HIT
+    if not mon.mspec_used and _rn2(rng, 3):
+        # C 1117: the cooldown is free AND the rn2(3) is nonzero ->
+        # the "may breathe" arm; otherwise (1146-1147) M_ATTK_MISS
+        # and NOTHING else draws
+        if not bz_valid_adtyp(typ):
+            # C 1145's impossible arm -- unreachable for every table
+            # Attack (AD_MAGM..AD_SPC2 all pass BZ_VALID_ADTYP); kept
+            # as the guard so the port never silently breathes a
+            # nonsense type
+            return M_ATTK_MISS
+        events = [
+            MessageEvent(
+                f"The {mon.name} breathes {breath_name(typ, world.hero, rng)}!"
+            )
+        ]
+        ddx = sgn(hero.pos[0] - mon.pos[0])
+        ddy = sgn(hero.pos[1] - mon.pos[1])
+        # C 1124: sgn(gt.tbx), sgn(gt.tby) -- the live hero position
+        # (§5.13); a (0, 0) pair would mean the monster "thinks" the
+        # hero is on its own square (m_lined_up already returned
+        # False for that), so the direction is always one of the eight
+        direction = _DIRECTIONS[(ddx, ddy)]
+        events += dobuzz(
+            world,
+            bz_m_breath(bz_ofs_ad(typ)),
+            mattk.damn,
+            mon.pos,
+            direction,
+            ZapSpec(effect=_BREATH_EFFECTS[DmgType(typ)], power=mattk.damn),
+            rng,
+            mon.id,
+        )
+        process_events(world, events, rng)
+        # C 1127: nomul(0) -- named skip (no movement multipliers).
+        # C 1131-1134: the cooldown -- the utarget arm short-circuits
+        # for a monster target; the port's hero breath always spends
+        # the rn2(3) draw and the 8 + rn2(18) set when it passes
+        if _rn2(rng, 3):
+            mon.mspec_used = 8 + _rnd(rng, 18)
+            if typ == AD_SLEE and not has_property(world, hero, Prop.SLEEP_RES):
+                mon.mspec_used += _rnd(rng, 20)
+        return M_ATTK_HIT
+    return M_ATTK_MISS  # C 1146-1147: the cooldown roll failed
+
+
+# C: the breamm call site passes sgn(gt.tbx/tby) -- the port's dobuzz
+# takes a Direction (or None for the vertical bolt).  The eight-delta
+# lookup; the (0, 0) pair is C's dx == dy == 0 vertical bolt (the
+# caller maps it to None).
+_DIRECTIONS: Dict[Pos, Direction] = {
+    (0, -1): Direction.N,
+    (0, 1): Direction.S,
+    (1, 0): Direction.E,
+    (-1, 0): Direction.W,
+    (1, -1): Direction.NE,
+    (-1, -1): Direction.NW,
+    (1, 1): Direction.SE,
+    (-1, 1): Direction.SW,
+}
+
+# C: breamm's beam-type -> ZAP_EFFECTS map -- the breath flavours the
+# dobuzz registry knows.  Keyed by the AD_* value (the same key space
+# as C's breathwep[] table); the spec's `power` is mattk.damn at the
+# call site (the dice COUNT; the effect rolls d(power, 6)).
+_BREATH_EFFECTS = {
+    AD_MAGM: ZapEffect.MAGIC,
+    AD_FIRE: ZapEffect.FIRE,
+    AD_COLD: ZapEffect.COLD,
+    AD_SLEE: ZapEffect.SLEEP,
+    AD_DISN: ZapEffect.DISINTEGRATE,
+    AD_ELEC: ZapEffect.LIGHTNING,
+    AD_DRST: ZapEffect.POISON_GAS,
+    AD_ACID: ZapEffect.ACID,
+}
 
 
 # ------------------------------------------------------------
@@ -1224,6 +1434,8 @@ __all__ = [
     "thitu",
     "spitmu",
     "spitmm",
+    "breamm",
+    "breamu",
     "drop_throw",
     "monmulti",
     "monshoot",

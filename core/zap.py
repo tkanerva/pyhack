@@ -618,6 +618,32 @@ def _zap_acid(
     )  # the caster id (decision 4)
 
 
+def _zap_disintegrate(
+    world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
+) -> List[Event]:
+    """C: zhitm's ZT_DEATH-on-a-BREATH arm (zap.c 4329-4352) -- the
+    MONSTER victim.  C walks the victim's worn armour (shield, else
+    suit + cloak, else the victim dies through MAGIC_COOKIE); no
+    subset monster wears anything (§5.4), so the gear arms are named
+    skips and the arm reduces to: resists_disint -> "unaffected",
+    else the victim takes a LETHAL hit (C's `tmp = mhp + 1` -- the
+    port kills through apply_damage's kill path with the target's
+    current hp, the same shape as zhitu's DEATH arm).
+
+    The hero victim's blast arm lives in `zhitu` (phase C, C
+    4479-4506) -- the two victims keep C's two code paths."""
+    if resists(target, DamageType.DEATH, world):
+        return [MessageEvent(f"{target.name} is unaffected.")]
+    return [
+        DamageEvent(
+            target=target.id,
+            amount=target.hp,
+            damage_type=DamageType.DEATH,
+            source=caster.id,
+        )
+    ]
+
+
 def _zap_magic(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
 ) -> List[Event]:
@@ -735,10 +761,14 @@ ZAP_EFFECTS: Dict[ZapEffect, EffectFn] = {
     ZapEffect.DEATH: _zap_death,
     ZapEffect.POISON_GAS: _zap_poison_gas,
     ZapEffect.ACID: _zap_acid,
-    # ZapEffect.DISINTEGRATE has no MONSTER-victim entry: the hero
-    # victim's blast arm lives in `zhitu` (phase C, C 4479-4506);
-    # the monster side (zhitm's disintegration half, C 4346-4358)
-    # lands with a wave that gives subset monsters gear to destroy.
+    # the MONSTER-victim disintegration half (phase E): a black
+    # dragon's breath that bounces back onto a monster (or any future
+    # monster-targeted disintegration beam) must not KeyError -- C's
+    # zhitm disintegration arm (4329-4352) is the armor-destroying
+    # shape, but no subset monster wears anything (§5.4), so the arm
+    # reduces to the no-gear case: resists_disint -> unaffected, else
+    # the victim dies (C's MAGIC_COOKIE, tmp = mhp + 1).
+    ZapEffect.DISINTEGRATE: _zap_disintegrate,
     ZapEffect.POLYMORPH: _zap_polymorph,
     ZapEffect.CANCELLATION: _zap_cancellation,
     ZapEffect.TELEPORT: _zap_teleport,
@@ -779,7 +809,11 @@ def _hit_line(world: World, caster: Monster, target: Monster, btype: int, rng) -
     """C: `hit(flash_str(fltyp, FALSE), mon, exclam(tmp))` (dobuzz
     4949-4950 -> zap.c 3569-3582) -- the "The bolt of fire hits the
     goblin!" line.  The port's rendering (the flash_str name is C's;
-    the sentence shape is the port's, like every other hit line)."""
+    the sentence shape is the port's, like every other hit line).
+    C's `sayhit` (4799; breamm passes utarget) gates the line on the
+    event being OUT of the viewer's sight -- a no-op in the port, whose
+    lines are always spoken (the module's vision divergence, recorded
+    here so phase E's caller does not re-add the parameter)."""
     return MessageEvent(
         f"The {flash_str(btype, world.hero, rng)} hits the {target.name.lower()}!"
     )
@@ -788,7 +822,8 @@ def _hit_line(world: World, caster: Monster, target: Monster, btype: int, rng) -
 def _miss_line(world: World, btype: int, mon: Monster, rng) -> Event:
     """C: `miss(flash_str(fltyp, FALSE), mon)` (dobuzz 4966-4970 ->
     miss, zap.c 3559-3568) -- "The bolt of fire misses the goblin!".
-    Port rendering of C's "%s %smisses %s!" with the article folded."""
+    Port rendering of C's "%s %smisses %s!" with the article folded.
+    C's `saymiss` (4799) is the `sayhit` no-op, same as `_hit_line`."""
     return MessageEvent(
         f"The {flash_str(btype, world.hero, rng)} misses the " f"{mon.name.lower()}!"
     )

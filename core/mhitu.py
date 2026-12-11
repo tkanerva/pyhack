@@ -85,7 +85,10 @@ call site -- the C API surface stays visible):
 - ``summonmu`` -- demon / were-creature summoning (needs ``msummon`` /
   ``were_summon``, night, Inhell);
 - ``mon_avoiding_this_attack`` / ``ranged_attk_available`` -- ranged
-  attack availability (needs the ``m_seenres`` bookkeeping);
+  attack availability (needs the ``m_seenres`` bookkeeping; PLAN-BREATH
+  phase E's step arm uses the pure ``mondata.ranged_attk`` as its
+  stand-in -- C's own reads ``m_seenres``, which ``breamm`` re-checks
+  anyway);
 - ``cloneu`` -- the gelatinous-cube split (needs the monster-spawn
   machinery);
 - ``u_slow_down`` -- intrinsic-speed loss (needs the ability/speed
@@ -141,6 +144,7 @@ from .monst import (
     AD_WRAP,
     AT_BITE,
     AT_BOOM,
+    AT_BREA,
     AT_BUTT,
     AT_CLAW,
     AT_ENGL,
@@ -584,6 +588,21 @@ def mattacku(world: World, mon_id: str, rng) -> List[Event]:
         if aatyp in (AT_NONE, AT_BOOM):
             continue
         if distance_atk_type(aatyp):
+            if aatyp == AT_BREA and range2:
+                # C 873-877: the monster breathes at range -- breamu
+                # (mthrowu.c 1274-1278, PLAN-BREATH phase E).  C's
+                # "breamu takes care of displacement" is nomul(0), a
+                # named skip.  The breath's events go through
+                # process_events INSIDE breamm (decision 5's wiring:
+                # the beam's DamageEvents must not ride mattacku's
+                # returned list -- step processes that one too, and a
+                # double-apply would double every breath's damage).
+                from .mthrowu import breamu  # local import: the mhitu
+
+                # <-> mthrowu edge stays one-way at import time
+
+                prev[i] = breamu(world, mon, mattk, rng)
+                continue
             if aatyp == AT_SPIT and range2:
                 # C 878-881: the monster spits at range -- spitmu
                 # (spitmm, the mthrowu.c port, phase H item 1).  C's
@@ -604,8 +623,9 @@ def mattacku(world: World, mon_id: str, rng) -> List[Event]:
                 # distinguish here.
                 events += spit
                 continue
-            # breath / magic / gaze are not ported yet (STUBs);
-            # AT_BREA is PLAN-BREATH's (C 873-877).
+            # magic / gaze are not ported yet (STUBs); AT_MAGC's
+            # range2 route (buzzmu, mhitu.c 926-928) and the AT_GAZE
+            # case ride the mcastu.c wave.
             continue
         if aatyp in (AT_CLAW, AT_KICK, AT_BITE, AT_STNG, AT_TUCH, AT_BUTT, AT_TENT):
             if range2:

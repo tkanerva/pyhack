@@ -49,9 +49,25 @@ absorbs), and the rangemod the walk applies (`-1000` = stop).  The
 air-level / fireball arms and C's `wakeup` tail (dobuzz's call site
 passes `ignoremon = TRUE`) are named skips.  13 new tests in
 `tests/test_breathd.py`, the `test_spells.py` stone pin re-grounded
-as C's bounce-back; 1949 green, mypy clean over 138 files.  Phases
-E–F are still proposed, nothing implemented.  No monster can breathe
-at the hero. `INDEX.md` rows: `src/mthrowu.c` 1,561 lines / 15k
+as C's bounce-back; 1949 green, mypy clean over 138 files.
+Phase E (the breath itself) is in: `mthrowu.breamm` / `breamu`
+(C 1092-1150 / 1274-1278 -- the `m_lined_up` -> `mcan` cough -> the
+seen-resistance short-circuit (returns `M_ATTK_HIT` without breathing,
+§6's trap) -> `!mspec_used and rn2(3)` -> `dobuzz(BZ_M_BREATH(...))`
+-> `mspec_used = 8 + rn2(18)` (+ `rnd(20)` for sleep breath at the
+hero); the beam's events go through `process_events` INSIDE `breamm`
+(decision 5 -- the breath never rides `mattacku`'s returned list),
+`mattacku`'s `AT_BREA` case behind `range2` (C 873-877, replacing the
+`distance_atk_type` skip for that one type), and the `step` PHASE FOUR
+ranged-attack arm (a dragon that is lined up attacks INSTEAD of
+walking; the turn ends after `mattacku` even when the breath applied
+itself and the list is empty).  `ZAP_EFFECTS` gains the monster-victim
+`DISINTEGRATE` arm (`_zap_disintegrate`, C zhitm's ZT_DEATH-on-a-BREATH
+case 4329-4352 -- a bounced black-dragon breath must not KeyError).
+10 new tests in `tests/test_breathe.py`, two mutation checks (the
+`mattacku` AT_BREA route, the seen-resistance short-circuit), 1959
+green, mypy clean over 139 files.  Phase F (the paperwork) is still
+proposed. `INDEX.md` rows: `src/mthrowu.c` 1,561 lines / 15k
 tokens / 28 functions / pyhack state `none` (0%); `src/zap.c` 6,461
 lines / 62.5k tokens / 85 functions / `partial-subset`, 20% by name /
 1% exact.
@@ -690,9 +706,23 @@ call site already passed DamageType).
 branch silently does nothing (each has a message or an explicit empty
 body).
 
-### Phase E — the breath (~1.5 sessions)
+### Phase E — the breath (~1.5 sessions) — **DONE (Wave 33)**
 
 *Needs PLAN-THROW G2 (`m_lined_up`) and its `range2` gate in `mattacku`.*
+(Both landed: `mthrowu.m_lined_up` / `mhitu.mattacku`'s `range2`.)
+
+**Landed (Wave 33):** `mthrowu.breamm` / `breamu` (C 1092-1150 /
+1274-1278), `mattacku`'s `AT_BREA` case behind `range2` (C 873-877 --
+the `distance_atk_type` skip removed for that one type, kept for
+AT_MAGC / AT_GAZE), the `step._monster_turn` PHASE FOUR ranged-attack
+arm (gated on `mondata.ranged_attk` + `dist2 <= BOLT_LIM²`; the turn
+ENDS after `mattacku` even when the breath applied itself and the list
+is empty -- C's PHASE FOUR is the monster turn's last phase), and the
+monster-victim `DISINTEGRATE` registry arm (`_zap_disintegrate`, C
+zhitm 4329-4352).  10 new tests in `tests/test_breathe.py`; the
+`test_breatha.py` "DISINTEGRATE not in ZAP_EFFECTS" pin RE-GROUNDED
+(the registry now holds the monster arm).  Two mutation checks (the
+AT_BREA route, the seen-resistance short-circuit), 1959 green.
 
 1. `mattacku`: `range2 = not adjacent` (the value PLAN-THROW G1
    introduced), and the `AT_BREA` case — `if range2: breamu(...)` —
