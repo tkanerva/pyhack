@@ -1,10 +1,12 @@
 # Plan: Wave 6b — pickup and containers (`src/pickup.c`)
 
-**Status: proposed, nothing implemented.** Second of the three Wave 6
-documents; it assumes PLAN-INVENT.md's model (`quan`, `owt`, `invlet`,
-`contents`, `carrier`) and its `core/invent.py` location functions
-(`addinv` / `freeinv` / `useup` / `delobj` / `place_object`). Nothing
-here is implementable before PLAN-INVENT phase A lands.
+**Status: phase A LANDED (Wave 35); phases B-F proposed.**  Phase A is
+the `pickup(0|1)` entry, the ',' whole-pile walk, `pick_obj` / the
+`observe_object` discovery and the key bindings (`core/pickup.py`,
+`PickupCommand.all`, `tests/test_pickup_all.py`).  The rest assumes
+PLAN-INVENT.md's model (`quan`, `owt`, `invlet`, `contents`, `carrier`)
+and its `core/invent.py` location functions (`addinv` / `freeinv` /
+`useup` / `delobj` / `place_object`) — all landed (phases A-E).
 
 **Goal:** `core/pickup.py` grows from its 14-line `pickobj` subset into
 the port of `src/pickup.c`: taking things off the floor and failing
@@ -180,28 +182,52 @@ why the port order below puts the gates after the mechanics.
 
 ## 4. Phases
 
-### Phase A — one at a time, and stacks (~1 session)
+### Phase A — one at a time, and stacks (~1 session) — LANDED (Wave 35)
 
-*Needs PLAN-INVENT A (model, `addinv`) and B (merging).*
+*Needs PLAN-INVENT A (model, `addinv`) and B (merging).* — both already
+landed; items 1-3 are in (`core/pickup.py`: `pickup(world, mon_id, rng,
+what=0)` with C's int argument — 0 = the topmost ('g'), 1 = the whole
+pile (',', pyhack's binding; C's own key for pickup IS the comma, cmd.c
+1805 — `PickupCommand(all=False)`, the console + the web key tables;
+the walk is the snapshot + `pos` re-check of §6's trap; `pick_obj` is
+the `addinv` handoff; `observe_object` rides a `DiscoveryEvent` through
+`rules.apply_discovery`, applied inside `_pick_one` BEFORE the line is
+built — C's observe (1822) → pick_obj (1883) → prinv (1887) order, so
+the line names the discovered form).  The item-2 refusal arms (the
+chain / the engulf / the artifact / the corpse / the scare scroll) are
+named skips of states the port does not have; the `count` argument is
+phase B's (`carry_count`'s output).  Tests: `tests/test_pickup_all.py`
+(7: the two-press topmost order, ',' one turn with both lines, ','
+merging two daggers into a stack of three, the discovery pin — dknown +
+the type's encountered half + the label rendering, the blind no-observe
+pair, the ',' key binding, the `step` wiring).  The mutation check: the
+`is_blind` gate removed turned exactly the blind test red (restored,
+re-verified).
 
-1. `pickup(what=ONE)`: keep the topmost read, but go through
-   `invent.addinv` (which merges) instead of the raw append.
-2. `pick_obj` / `pickup_object`: the "is it really here / is it the
+1. ~~`pickup(what=ONE)`: keep the topmost read, but go through
+   `invent.addinv` (which merges) instead of the raw append.~~ DONE
+   (the pre-phase-A `pickup` already went through `addinv`).
+2. ~~`pick_obj` / `pickup_object`: the "is it really here / is it the
    chain / is it already carried" checks, `observe_object` via
-   `apply_discovery`, and the `count` argument (a split stack).
-3. `PickupCommand(all=False)` and `pickup(what=ALL)`: everything on the
-   square, in one turn, with the message per item (C emits one line per
-   object).
-4. Tests: two arrows merge into one letter; `g` twice on a two-item
-   square takes them in `items_at` order; `,` takes both in one turn.
+   `apply_discovery`, and the `count` argument (a split stack).~~
+   PARTIAL — the discovery and the `pick_obj` handoff are in; the
+   refusal arms are named skips (no chain / engulf / artifacts / corpses
+   / scrolls in the subset) and `count` is phase B's.
+3. ~~`PickupCommand(all=False)` and `pickup(what=ALL)`: everything on
+   the square, in one turn, with the message per item (C emits one line
+   per object).~~ DONE.
+4. ~~Tests: two arrows merge into one letter; `g` twice on a two-item
+   square takes them in `items_at` order; `,` takes both in one turn.~~
+   DONE (the daggers stand in for the arrows; 7 tests).
 
-**Exit:** the demo floor can be hoovered with `,`; the four existing
-`test_pickup.py` tests still pass (they use `pickup(w, "player", rng)`
-— keep that signature's default).
+**Exit:** ✅ the demo floor can be hoovered with `,`; the four existing
+`test_pickup.py` tests pass unchanged (`pickup(w, "player", rng)` —
+the signature's default kept).
 
-### Phase B — capacity (~1.5 sessions)
+### Phase B — capacity (~1.5 sessions) — THE NEXT ACT
 
-*Needs PLAN-INVENT D (weight and encumbrance).*
+*Needs PLAN-INVENT D (weight and encumbrance).* — landed (Wave 26), so
+this phase is writable.
 
 1. `lift_object` and `carry_count` with the gold arithmetic and the
    partial-stack messages.

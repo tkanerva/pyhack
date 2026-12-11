@@ -191,6 +191,10 @@ def command_for_key(key: str) -> Optional[Command]:
         return WaitCommand()
     if key == "g":
         return PickupCommand()
+    if key == ",":
+        # C's ',' is the whole-pile pickup (cmd.c 1805); PLAN-PICKUP.md
+        # phase A
+        return PickupCommand(all=True)
     if key == "s":
         # C: 's' -> dosearch, src/detect.c -- the 3x3 ring search
         return SearchCommand()

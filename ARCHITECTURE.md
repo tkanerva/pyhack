@@ -33,7 +33,10 @@ turn. The core has **no I/O, no global state, and no broadcast bus**:
         |                          C occupation, ticked by occupation.py)
         +-- wear / take off        (worn.py: slots + the computed AC)
         +-- rings                  (rings.py: on/off + discovery)
-        +-- pickup                 (pickup.py: the pickobj subset)
+        +-- pickup                 (pickup.py: pickup(0|1) -- the 'g'
+        |                          topmost and the ',' whole-pile walk,
+        |                          the observe_object discovery intent;
+        |                          PLAN-PICKUP.md phase A)
         +-- inventory              (invent.py: the pack + its letters,
         |                          the single writer of where an item
         |                          is; PLAN-INVENT.md)

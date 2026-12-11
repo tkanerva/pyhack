@@ -75,7 +75,15 @@ class TakeOffCommand:
 
 @dataclass(frozen=True)
 class PickupCommand:
-    """Pick up the topmost item on the hero's tile (C: 'g')."""
+    """Pick up the item(s) on the hero's tile (C: 'g' -> pickup(0),
+    ',' -> the whole pile; PLAN-PICKUP.md phase A).
+
+    ``all``: False (default) takes the topmost object only ('g'); True
+    (',') takes everything on the square in one turn, one line per
+    object (C's per-object loop, pickup.c 841-889).
+    """
+
+    all: bool = False
 
 
 @dataclass(frozen=True)

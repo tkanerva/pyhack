@@ -153,7 +153,10 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
         elif isinstance(cmd, TakeOffCommand):
             events += dotakeoff(world, "player", cmd.item_id, rng)
         elif isinstance(cmd, PickupCommand):
-            events += pickup(world, "player", rng)
+            # C: 'g' -> dopickup -> pickup(0); ',' -> the whole pile
+            # (PLAN-PICKUP.md phase A: the what argument, 0 = topmost,
+            # 1 = everything on the square)
+            events += pickup(world, "player", rng, 1 if cmd.all else 0)
         elif isinstance(cmd, WieldCommand):
             # C: 'w' -> dowield (src/wield.c; PLAN-DROP.md phase C) --
             # item_id None is the hands entry (unwield)

@@ -370,9 +370,13 @@ def read_command(
         if 0 < digits < len(rest) and rest[digits].isalpha():
             shotlimit = int(rest[:digits])
             rest = rest[digits:]  # noqa: E203 -- C's slice
-    # the pickup command (C: 'g' -> pickobj, pickup.c)
+    # the pickup command (C: 'g' -> pickobj, pickup.c; C's ',' is the
+    # whole-pile pickup -- cmd.c 1805 -- which the port binds to ','
+    # here; PLAN-PICKUP.md phase A)
     if not rest and first == "g":
         return PickupCommand()
+    if not rest and first == ",":
+        return PickupCommand(all=True)
     # the search command (C: 's' -> dosearch, detect.c; core.detect):
     # the 3x3 ring -- secret doors, secret corridors, unseen traps
     if not rest and first == "s":

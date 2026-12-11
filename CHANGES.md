@@ -5,6 +5,63 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 35: pickup(0|1) and the ',' walk -- PLAN-PICKUP.md phase A
+
+**Why:** PLAN-BREATH is complete (Wave 34) and the next writable act is
+PLAN-PICKUP; phase A is its first slice -- the `pickup(what)` entry
+with C's own integer argument (pickup.c 671-910: 0 = the topmost item
+for 'g', the whole pile for ','), the `observe_object` discovery half
+of `pickup_object` (1821-1822) and the `pick_obj` / `addinv` handoff
+(1900-1946).  What landed:
+
+1. **`core/pickup.py`**: `pickup(world, mon_id, rng, what=0)` -- the
+   topmost read keeps its signature (the four existing tests pass
+   unchanged) and the `what=1` arm walks EVERY object on the square
+   with one line per item (C's per-object loop 841-889, minus its menu
+   / class / count questions the port has no widget for).  The walk
+   iterates a SNAPSHOT of `items_at` and re-checks `it.pos == mon.pos`
+   per item (§6's merge trap; defensive today -- only `addinv` moves
+   items and it moves the current one -- but the loop must not assume
+   that).  `_pick_one` applies C's order exactly: observe -> pick_obj
+   -> the line, so a picked-up scroll of teleportation reads "You pick
+   up the scroll labeled HACKEM MUCHE." (the per-game label), not the
+   stored name.  `pick_obj` is now a named function (the `addinv`
+   handoff; C's comment "this may be different from otmp because of
+   merging" is the contract).  The module docstring records the named
+   skips: the `pickup_checks` gates (no swallowed / swimming /
+   levitating state exists yet), `pickup_object`'s five refusal arms
+   (no chain / engulf / artifacts / corpses / scrolls), the `count`
+   argument (phase B's `carry_count` output) and the §5 hazards.
+2. **The discovery goes through the choke point** (PLAN-PICKUP §3.9):
+   a `DiscoveryEvent` (mark_encountered only -- observe_object is the
+   "seen up close" half, NOT makeknown) applied by
+   `rules.apply_discovery` through `process_events` INSIDE `_pick_one`
+   (the mattacku / breamm precedent -- a producer may process its own
+   events).  The `otyp >= FIRST_OBJECT` guard keeps C's "don't discover
+   generic objects" rule (o_init.c 306) and the Blind gate is C's
+   `if (!Blind)` (1821).
+3. **`PickupCommand(all=False)`** (`core/commands.py`); the console and
+   the web key tables bind ',' to `PickupCommand(all=True)` (C's own
+   pickup key IS the comma -- cmd.c 1805 -- pyhack keeps 'g' for the
+   topmost and adds ',' for the pile, per the plan's §3.1);
+   `step`'s arm passes `1 if cmd.all else 0`.
+4. **Tests**: 7 new in `tests/test_pickup_all.py` (the two-press
+   topmost order; ',' one turn with both lines in `items_at` order;
+   ',' over two floor daggers with one carried -> ONE stack of three
+   (quan 3, owt 30); the discovery pin -- dknown + the type's
+   `encountered` half + the line rendering the LABEL; the blind
+   no-observe pair; the ',' key binding; the `step(all=True)` wiring).
+   Suite 1959 -> **1966 green**, mypy clean over **140 files** (the
+   new file's fixture helpers are INLINED -- no test module imports a
+   sibling's helper; mypy maps each file under one module name and a
+   cross-import collides with "found twice under different module
+   names"), flake8 / black clean; the `is_blind` gate mutation-checked
+   (removed -> exactly the blind test red, restored, re-verified).
+
+**The next act is PLAN-PICKUP phase B** (`lift_object` / `carry_count`
+/ `encumber_msg` -- the capacity group; PLAN-INVENT D's machinery is
+all in).
+
 ## Wave 34: the paperwork -- PLAN-BREATH.md phase F
 
 **Why:** waves 28-33 landed the whole breath arc (the substrate, the

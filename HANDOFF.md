@@ -13,7 +13,56 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Dec 11, the phase-F paperwork round):
+**Current tree state (Dec 11, the pickup phase-A round):
+Wave 35 / PLAN-PICKUP phase A (`pickup(0|1)` + the ',' walk) landed.**
+The round started from a clean tree (only the six known `.bak` strays
+untracked; HANDOFF already updated for Wave 34 — nothing to recover).
+What landed (suite **1959 → 1966 green**, mypy clean over **140
+files**, flake8 / black clean):
+
+1. **`core/pickup.py`**: `pickup(world, mon_id, rng, what=0)` — C's own
+   integer argument (pickup.c 671-910): `0` = the topmost item ('g',
+   the existing signature's default — the four old tests pass
+   unchanged), `1` = the whole pile (',', pyhack's binding; C's own
+   pickup key IS the comma, cmd.c 1805).  The ALL arm walks EVERY
+   object on the square with one line per item (C's per-object loop
+   841-889, minus the menu / class / count questions); it iterates a
+   SNAPSHOT of `items_at` and re-checks `it.pos == mon.pos` per item
+   (§6's merge trap — defensive today, only `addinv` moves items, but
+   the loop must not assume it).  `_pick_one` applies C's order exactly
+   (observe 1822 → pick_obj 1883 → the line 1887), so a picked-up
+   scroll reads its per-game LABEL ("scroll labeled HACKEM MUCHE"), not
+   the stored name.  `pick_obj` is a named function now (the `addinv`
+   handoff; "this may be different from otmp because of merging" is the
+   contract).  The module docstring names the skips: the
+   `pickup_checks` gates (no swallowed / swimming / levitating state
+   exists), `pickup_object`'s five refusal arms (no chain / engulf /
+   artifacts / corpses / scrolls), the `count` argument (phase B's),
+   the §5 hazards.
+2. **The discovery through the choke point** (§3.9): a
+   `DiscoveryEvent` (mark_encountered ONLY — observe_object is the
+   "seen up close" half, NOT makeknown) applied by
+   `rules.apply_discovery` through `process_events` INSIDE `_pick_one`
+   (the mattacku / breamm precedent).  The `otyp >= FIRST_OBJECT`
+   guard is C's "don't discover generic objects" (o_init.c 306); the
+   Blind gate is C's `if (!Blind)` (1821).
+3. **`PickupCommand(all=False)`** (`core/commands.py`); the console and
+   the web key tables bind ',' → `PickupCommand(all=True)`; `step`
+   passes `1 if cmd.all else 0`.
+4. **Tests**: 7 new in `tests/test_pickup_all.py` (the two-press
+   topmost order; ',' one turn, both lines in `items_at` order; ','
+   over two floor daggers with one carried → ONE stack of three
+   (quan 3, owt 30); the discovery pin — dknown + the type's
+   `encountered` half + the label rendering; the blind no-observe
+   pair; the ',' key binding; the `step(all=True)` wiring).  The
+   `is_blind` gate mutation-checked (removed → exactly the blind test
+   red, restored, re-verified).
+
+**The next writable act is PLAN-PICKUP phase B** (`lift_object` /
+`carry_count` / `encumber_msg` — the capacity group; PLAN-INVENT D's
+machinery is all in: `calc_capacity` / `near_capacity` / `gold_wt`).
+
+**Previous round (the phase-F paperwork round):
 Wave 34 / PLAN-BREATH phase F (the paperwork) landed — PLAN-BREATH is
 COMPLETE.**  The round started from a clean tree (only the six known
 `.bak` strays untracked).  What landed (documentation only — no code
@@ -49,10 +98,11 @@ clean over **139 files**, flake8 / black clean):
    playability needs PLAN-MAKEMON A+C+D) and the suggested-order
    item 5 struck through.
 
-**The next writable act is PLAN-PICKUP** (unblocked: `pickup(ONE|ALL)`
-+ `g`/`,`, `lift_object` / `carry_count` (reads `invent.gold_wt`) /
-`encumber_msg` (reads `invent.near_capacity`), the containers — which
-also need the `cknown` writers — `look_here` + `:`, autopickup).
+~~**The next writable act was PLAN-PICKUP phase A**~~ — **DONE
+(Wave 35, above)**; the next writable act is **PLAN-PICKUP phase B**
+(`lift_object` / `carry_count` (reads `invent.gold_wt`) /
+`encumber_msg` (reads `invent.near_capacity`), then the containers —
+which also need the `cknown` writers — `look_here` + `:`, autopickup).
 
 **Previous round (the phase-E breath round):
 Wave 33 / PLAN-BREATH phase E (the breath itself: `breamm` /
@@ -848,8 +898,8 @@ test-fixing session, the test verification round 564d1ad / fafe462).
 **Not done:** ~~PLAN-BREATH~~ — **COMPLETE (all phases, Waves
 28-34; the phase-F paperwork landed Wave 34)**; a placed dragon in a
 generated room still waits for PLAN-MAKEMON A+C+D.
-PLAN-PICKUP (**the next writable act**; unblocked by phase E; `carry_count` reads
-`invent.gold_wt`, `encumber_msg` reads `invent.near_capacity`; its
+PLAN-PICKUP (**phase A landed Wave 35**; the next writable act is
+**phase B** — `lift_object` / `carry_count` / `encumber_msg`; its
 containers need the `cknown` writers), PLAN-INVENT phase E's named
 remainder (the leprechaun robbery — a monster-attack wave — and the
 `cknown` writers), phase D's small predicates (a caller pulls each in;
@@ -864,8 +914,16 @@ phase G, phase H tether, phase H slip and phase D rounds' debug
 scripts, renamed out of pytest discovery) sit untracked; they are
 safe to delete, but the tooling here has no delete.
 
-## 3. Files to read first (for the next wave: PLAN-PICKUP)
-1. `PLAN-PICKUP.md` — the next act.  **PLAN-BREATH is COMPLETE
+## 3. Files to read first (for the next wave: PLAN-PICKUP phase B)
+1. `PLAN-PICKUP.md` — the next act: **phase B** (the capacity group:
+   `lift_object` 1708-1799 / `carry_count` 1573-1705 / `delta_cwt`
+   1547-1570 / `encumber_msg` 1981-2024, the 52-letter limit, the
+   partial-stack messages).  **Phase A landed (Wave 35)**: `pickup(0|1)`
+   + the ',' walk + `pick_obj` / the `observe_object` discovery +
+   `PickupCommand.all`; read `core/pickup.py`'s module docstring (the
+   named skips) and `tests/test_pickup_all.py` first.  The capacity
+   readers are all in `core/invent.py` (Wave 26/27: `calc_capacity` /
+   `near_capacity` / `weight_cap` / `gold_wt` / `findgold`).  **PLAN-BREATH is COMPLETE
    (Waves 28-34)**: the substrate, the encoding + the three name
    tables, `dobuzz` parts 1-3, the breath itself (`breamm` / `breamu`,
    `mattacku`'s `AT_BREA` route, the `step` PHASE FOUR arm) and the
@@ -1207,6 +1265,23 @@ safe to delete, but the tooling here has no delete.
    "DISINTEGRATE not in ZAP_EFFECTS" was true in phase B and false
    after phase E's monster-victim arm — re-ground it with the C span
    (zhitm 4329-4352), never silently.
+- **Tooling notes (Dec 11, the pickup phase-A round):** (1) **No test
+   module may import a sibling test module** — `from
+   tests.test_pickup import _dagger` made mypy fail with "Source file
+   found twice under different module names" (tests/ has no
+   `__init__.py`, so each file maps under two names).  Inline the two
+   fixture helpers in the new file (the pattern the whole suite already
+   follows — grep `^from test_` in tests/: empty).  (2) The discovered
+   name of a scroll is its per-game LABEL ("scroll labeled HACKEM
+   MUCHE"), read through `world.obj_tables.descr_of(otyp)` — observe_object
+   marks the type ENCOUNTERED, not name-known, so the type name does NOT
+   appear until makeknown; pin the label, don't guess the type name.
+   (3) The `_dagger` fixture pre-sets `dknown=True` — a blind / not-yet-
+   seen pin must reset `it.dknown = False` in the fixture first.  (4)
+   `filesystem__write_file` overwrote a hand-edited file twice this
+   round because the draft was written before the design settled
+   (a stray `__import__` hack, a nonsense swallow message) — draft the
+   FINAL shape, or use `edit_file` on the existing module.
 - **Tooling notes (Dec 10, the phase-0 breath round):** (1) The
    prepared handoff's audit was almost entirely correct, but one
    anchor it implied did not exist: **`PM_BABY_GRAY_DRAGON` was not
