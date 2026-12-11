@@ -47,6 +47,19 @@ holds the subset phases A + B land:
   "look" / "take" / "put", the console asks, the core selects) with
   ``look_inside`` (C's container_contents, end.c 1597-1673 -- the
   ``cknown`` writer and the "Contents of ..." listing).
+- the ``#loot`` group (phase D, Wave 38): ``doloot`` (C 2169-2178 --
+  the entry, its ``loot_reset_justpicked`` wrapper a named skip: the
+  pickup-adjacency reset belongs to the just-picked flag that no
+  ported path sets), ``doloot_core`` (C 2181-2353 -- the check_capacity
+  refusal, the nohands gate, the ``able_to_loot`` reach gate on the
+  direction's square, the single-container ``do_loot_cont`` arm and
+  the "You have to be at a container to loot it." / "don't find
+  anything here to loot." refusals; the Confusion / ``reverse_loot``
+  block, the grave arm, the cockatrice feel and the loot-mon menu are
+  named skips) and ``do_loot_cont`` (C 2091-2166 -- the locked refusal
+  (C's two ``lknown`` shapes), the bag-of-tricks bite (the two lines,
+  the rnd(10) physical hit, the makeknown discovery), then
+  ``use_container``).
 
 Deliberately out (documented, not bugs):
 
@@ -156,8 +169,8 @@ from .objects import (
     ObjClass,
     ObjType,
 )
-from .rules import process_events
-from .types import Item, Monster, Pos, World, is_lava, is_pool
+from .rules import apply_damage, process_events
+from .types import DamageType, Item, Monster, Pos, World, is_lava, is_pool
 from .worn import which_armor
 
 
@@ -833,6 +846,206 @@ def stash_ok(world: World, container: Item, item: Item) -> bool:
     in_container's too-big arm, which answers the refusal at put-in
     time instead."""
     return item is not container and item.id not in container.contents
+
+
+def doloot(
+    world: World,
+    dx: int,
+    dy: int,
+    action: str,
+    put_id: Optional[str] = None,
+    rng=None,
+) -> List[Event]:
+    """C: doloot (src/pickup.c 2169-2178) -- the ``#loot`` entry, as a
+    one-command port: the direction arrives with the command (C's
+    getdir inside doloot_core, 2305-2307) and the action letter with
+    it too (decision 5's console question), so C's two prompts are the
+    front-ends' and this is C's own walk.
+
+    C's ``gl.loot_reset_justpicked`` wrapper (2174 / 2176) is a named
+    skip: the flag exists for the "just picked up, don't auto-pick"
+    adjacency reset and no ported path sets it.  Everything else is
+    ``doloot_core`` (below); the multi-container menu (2241-2279)
+    collapses per decision 5 -- the direction's square is looted with
+    ONE ``do_loot_cont`` call, C's single-container arm (2281-2291).
+    """
+    return doloot_core(world, dx, dy, action, put_id, rng)
+
+
+def doloot_core(
+    world: World,
+    dx: int,
+    dy: int,
+    action: str,
+    put_id: Optional[str] = None,
+    rng=None,
+) -> List[Event]:
+    """C: doloot_core (src/pickup.c 2181-2353) -- loot a container on
+    the floor, in a direction (pyhack's decision-6 shape: ``(dx, dy)``
+    is the direction prompt's answer, (0, 0) is C's getdir SELF --
+    the hero's own square, looted WITHOUT the reach gate).
+
+    The C arms, in order:
+
+    - ``check_capacity((char *) 0)`` (2198-2201, hack.c 4399-4409):
+      "You can't do that while carrying so much stuff." (C's
+      ``You_cant`` prefix) at EXT_ENCUMBER or over.  C's ``Confusion``
+      block (2206-2213 -- ``rn2(6)`` + ``reverse_loot``, then ``rn2(2)``
+      and "Being confused, you find nothing to loot.") is a named
+      skip: no confusion state exists, and ``reverse_loot`` (2356-2435)
+      is the confused-hero minigame it would need.
+    - ``nohands(gy.youmonst.data)`` (2202-2205): "You have no hands!"
+      (NOT ``body_part(HAND)`` -- C's own comment; the human hero
+      always passes).
+    - the hero's own square first (C's ``cc`` starts at ``u.ux/u.uy``,
+      2214 / 2220-2221): the ``able_to_loot`` gate (2224-2225) then
+      every container on the square through ``do_loot_cont``.
+    - ``mon_beside`` + the direction prompt (2303-2351): the direction
+      arrives with the command, so the square is ``(ux+dx, uy+dy)``;
+      ``(0, 0)`` (C's getdir SELF) is the underfoot re-look (2308-
+      2310) and skips the gate.  A non-self square runs the same
+      ``able_to_loot`` reach gate (C's 2224, reached through the
+      underfoot re-look); the "You have to be at a container to loot
+      it." refusal (2339) and the "don't find anything there to loot." /
+      "...here to loot." lines (2342-2345, the "t" / "else" ladders
+      spelled out) close the arms.
+
+    The named skips: the ``menu_requested`` / ``lootmon`` menu half
+    (2217-2218 / 2302-2321 -- ``loot_mon`` needs a monster's pack,
+    §5.4), the ``IS_GRAVE`` arm (2295-2297 -- grave digging is
+    PLAN-MAKEMON's), the blind cockatrice-corpse feel (2227-2239 --
+    no corpses), the multi-container menu (2241-2279) and the
+    Confusion arms (2206-2213).  C's ``c`` / ``timepassed``
+    bookkeeping collapses: the port answers ONE square per command.
+    """
+    # C 2198-2201: check_capacity((char *) 0) -- the You_cant form
+    # (hack.c 4399-4409: near_capacity() >= EXT_ENCUMBER)
+    if near_capacity(world.hero) >= EXT_ENCUMBER:
+        return [MessageEvent("You can't do that while carrying so much stuff.")]
+    # C 2202-2205: nohands(gy.youmonst.data) -- NOT body_part(HAND)
+    refusal = u_handsy(world)
+    if refusal is not None:
+        return [MessageEvent(refusal)]
+    hero = world.hero
+    hx, hy = hero.pos
+    pos = (hx + dx, hy + dy)
+    # C 2224-2225: the reach gate -- C reaches it on the hero's own
+    # square through the underfoot re-look (2308-2310: getdir SELF
+    # jumps straight back to lootcont); (0, 0) skips it, every other
+    # square runs it
+    if (dx, dy) != (0, 0):
+        reach = able_to_loot(world, pos)
+        if reach is not None:
+            return [MessageEvent(reach)]
+    num_conts = container_at(world, pos, countem=True)  # C 2221
+    if num_conts is not None and num_conts > 0:
+        boxes = _floor_containers(world, pos)
+        # C 2281-2291's single-container arm, run once for the square's
+        # first container (the menu multi arm, 2241-2279, is the
+        # decision-5 collapse)
+        return do_loot_cont(world, boxes[0], 1, 1, action, put_id, rng)
+    # C 2333-2345: the refusals.  The monster-in-the-way arm
+    # (2334-2337) is a named skip (loot_mon, §5.4); the "t" of C's
+    # 2344 ladder is the non-underfoot answer's "there"
+    if (dx, dy) != (0, 0):
+        return [MessageEvent("You have to be at a container to loot it.")]
+    return [MessageEvent("You don't find anything here to loot.")]
+
+
+def do_loot_cont(
+    world: World,
+    container: Item,
+    cindex: int,
+    ccount: int,
+    action: str = "l",
+    put_id: Optional[str] = None,
+    rng=None,
+) -> List[Event]:
+    """C: do_loot_cont (src/pickup.c 2091-2166) -- one floor
+    container's loot: the gates, then ``use_container``.
+
+    ``cindex`` / ``ccount`` are C's menu positions; the port keeps
+    them for C's own ``cindex < ccount`` truth (C's
+    ``more_containers`` argument to use_container, which the port's
+    collapsed menu does not read -- decision 5).  ``rng`` feeds the
+    bag-of-tricks bite's rnd(10) only -- an ordinary container
+    looting is draw-free.
+
+    The arms, in C's order: the ``lknown`` ladder (2101-2113 -- a
+    KNOWN box is "The chest is locked." -- C's ``Tobjnam(obj, \"are\")``
+    renders "The chest is locked." through its plural verb -- and an
+    unknown one "Hmmm, it turns out to be locked."; C's ``lknown``
+    write (2114) has no ported field (no identification system), so
+    the two shapes are pinned through ``cknown``, the container's own
+    knowledge flag -- the look-inside writer -- and the
+    ``flags.autounlock`` arm (2116-2149) is a named skip: no
+    autounlock option), the ``lknown`` write for the unlocked path
+    (2152, likewise) and the BAG_OF_TRICKS bite (2154-2164): the two
+    lines verbatim, the ``rnd(10)`` physical hit (C's
+    ``Maybe_Half_Phys`` half is a life-tube / poly arm with no
+    ported form) as ``apply_damage``'s message=False form (the bite
+    line is emitted verbatim, the mutation goes through the choke
+    point) plus the ``makeknown(BAG_OF_TRICKS)`` discovery (the
+    DiscoveryEvent choke point); C's ``ga.abort_looting`` (2162)
+    collapses -- the port loots ONE container per command.  Then
+    ``use_container`` (2165).
+    """
+    if container.olocked:
+        # C 2110-2113: the lknown ladder, read through cknown (the
+        # port's container-knowledge flag, the look_inside writer)
+        if container.cknown:
+            # C's Tobjnam(obj, "are"): the verb agrees with the
+            # xname's plurality, the article is The()'s
+            return [MessageEvent(f"{The(xname(world, container))} is locked.")]
+        return [
+            MessageEvent(
+                f"Hmmm, {the(xname(world, container))} turns out to be locked."
+            )
+        ]
+    if container.otyp == int(ObjType.BAG_OF_TRICKS):
+        # C 2157-2163: the bite (the rnd(10) die is spent at C's site)
+        if rng is None:
+            raise TypeError("the bag-of-tricks bite needs an rng (C's rnd(10))")
+        return _bag_of_tricks_bite(world, container, rng)
+    return use_container(world, world.hero, container, action, put_id)
+
+
+def _bag_of_tricks_bite(world: World, container: Item, rng) -> List[Event]:
+    """C 2157-2163: the bag-of-tricks bite -- the two lines verbatim,
+    the rnd(10) physical hit (the apply_damage message=False form; C's
+    Maybe_Half_Phys / KILLED_BY_AN arms are the life-tube's), and the
+    makeknown(BAG_OF_TRICKS) discovery through the choke point."""
+    # C's rnd(10) is the FULL physical damage: losehp subtracts no AC
+    # (C 2160; Maybe_Half_Phys is the life-tube / poly arm).  The port
+    # passes it to apply_damage verbatim.
+    damage = int(rng.randint(1, 10))
+    events: List[Event] = [
+        MessageEvent(f"You carefully open {the(xname(world, container))}..."),
+        MessageEvent("It develops a huge set of teeth and bites you!"),
+    ]
+    events += apply_damage(
+        world,
+        world.hero.id,
+        damage,
+        DamageType.MELEE,
+        "carnivorous bag",
+        message=False,
+    )
+    process_events(
+        world,
+        [DiscoveryEvent(otyp=int(ObjType.BAG_OF_TRICKS), mark_known=True)],
+        rng,
+    )
+    return events
+
+
+def _floor_containers(world: World, pos: Pos) -> List[Item]:
+    """The containers lying on ``pos`` (C's ``Is_container`` chain
+    walk, 2253-2261 / 2281-2291).  ``container_at`` answers C's
+    ``num_conts`` COUNT; the caller needs the items themselves."""
+    from .mkobj import is_container  # local import: mkobj imports invent
+
+    return [it for it in world.items_at(pos) if is_container(it)]
 
 
 def in_container(

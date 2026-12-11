@@ -13,17 +13,69 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Dec 11, the pickup phase-C round):
+**Current tree state (the pickup phase-D round):
+Wave 38 / PLAN-PICKUP phase D (`#loot`) landed.**
+What landed (suite **1998 → 2012 green**, mypy clean over **143
+files**, flake8 / black clean):
+
+1. **`core/pickup.py`**: the `#loot` group — `doloot` (C 2169-2178;
+   the `loot_reset_justpicked` wrapper a named skip — no ported path
+   sets the just-picked flag), `doloot_core` (C 2181-2353: the
+   `check_capacity` refusal at EXT_ENCUMBER ("You can't do that while
+   carrying so much stuff.", hack.c 4399-4409), the nohands gate
+   through `u_handsy`, the `able_to_loot` reach gate on the direction's
+   square — **(0, 0) is C's getdir SELF and SKIPS the gate** (C's
+   underfoot re-look, 2308-2310) — the single-container `do_loot_cont`
+   arm (the multi-container menu is the decision-5 collapse) and the
+   "You have to be at a container to loot it." (2339) /
+   "You don't find anything here to loot." (2348-2351) refusals) and
+   `do_loot_cont` (C 2091-2166: the locked refusal's TWO `lknown`
+   shapes — "The chest is locked." / "Hmmm, it turns out to be locked."
+   — read through `cknown` since the port has no `lknown` field; the
+   bag-of-tricks bite (2154-2164 — the two lines verbatim, the rnd(10)
+   physical hit through `apply_damage`'s message=False form, the
+   `makeknown(BAG_OF_TRICKS)` through the DiscoveryEvent choke point)).
+   Named skips: the Confusion / `reverse_loot` block (2206-2213 — no
+   confusion state), the `IS_GRAVE` arm (2295-2297), the blind
+   cockatrice feel (2227-2239 — no corpses), the `lootmon` / `loot_mon`
+   menu (§5.4), the `flags.autounlock` arm (2116-2149), C's `lknown`
+   writes (no identification system).
+2. **The wiring**: the `step` `ContainerCommand` arm now routes the
+   FLOOR direction through `doloot` (the carried-letter spelling stays
+   the `use_container` direct); the console's bare-`l` no longer
+   pre-refuses an empty direction square (C's doloot_core answers it
+   itself — **the fidelity rule: the port's invented "You see no
+   container here." line is GONE**, `step._floor_container_at`
+   deleted with it).  The web's `#loot` needed no change.
+3. **Tests**: 14 new in `tests/test_pickup_loot.py` (the underfoot
+   open, the two-squares-away refusal, the adjacent-box round trip,
+   the two empty-square lines, the pool reach gate, the overloaded
+   refusal, the locked ladder's two shapes, the bag bite with the die
+   pinned, the draw-free tripwire, the step rewiring, the carried-letter
+   direct, the doloot/doloot_core identity).  The reach gate
+   mutation-checked (neutering it turned EXACTLY the pool test red,
+   restored, re-verified green).
+
+**C facts the round pinned:** (1) C's 2339 "You have to be at a
+container to loot it." is the DIRECTION-square answer — the "don't
+find anything THERE" arm (2342-2345) only answers after a successful
+`loot_mon` (the port has none); the "here" line is the SELF answer's;
+(2) the bite's rnd(10) is the FULL physical damage — `losehp`
+subtracts no AC, and neither does `apply_damage` (`Maybe_Half_Phys` /
+`KILLED_BY_AN` are the life-tube / poly arms); (3) **the SeqRng
+preset IS the returned die** (§4's house rule — the first pin wrongly
+read SeqRng(9) as "10", the test run caught it, re-grounded);
+(4) the locked ladder reads `lknown`, whose only ported stand-in is
+`cknown` (the look-inside writer).
+
+**The next writable act is PLAN-PICKUP phase E** (`look_here`:
+`simple_look` / `check_here` / `n_or_more`, the `:` command
+(`invent.dolook`), the `step._do_move` hook (decision 8) and its test
+audit; `describe_decor`'s subset that exists).
+
+**Previous round (the pickup phase-C round):
 Wave 37 / PLAN-PICKUP phase C (the containers) landed — COMMITTED
-as `1ecf4c8` (recovery note below).**
-**Recovery note (the round after the dead one):** the phase-C round
-landed the full implementation AND its docs (CHANGES.md, this file,
-done/README.md, PLAN-PICKUP.md) but died before `git commit` — the
-cleanest dead-round state yet (nothing to fix).  This round found the
-dirty tree, verified it exactly as claimed (suite **1998 green**,
-mypy clean over **142 files**, flake8 / black clean on every touched
-file — every HANDOFF number held), and committed all eleven files as
-`1ecf4c8`.  Nothing else changed.
+as `1ecf4c8`.**
 What landed (suite **1983 → 1998 green**, mypy clean over **142
 files**, flake8 / black clean):
 
@@ -74,12 +126,9 @@ files**, flake8 / black clean):
    refusal side and the mutation re-checked (exactly that test red),
    restored, re-verified green.
 
-**The next writable act is PLAN-PICKUP phase D** (`#loot`:
-`doloot` / `do_loot_cont` / `do_loot_cont`'s direction prompt and the
-floor-box reach — `able_to_loot` and `container_at` landed with phase
-C and are its gates; the `l` key already resolves the floor box, so
-phase D is the C-shaped `doloot_core` walk + the refusals + the
-in/out choice, and the web's `#loot` binding is its first caller).
+~~**The next writable act was PLAN-PICKUP phase D**~~ — **DONE
+(Wave 38, above)**; the next writable act is **PLAN-PICKUP phase E**
+(`look_here` + the `:` command).
 
 **Previous round (the pickup phase-B round):
 Wave 36 / PLAN-PICKUP phase B (the capacity group) landed.**
@@ -1018,10 +1067,9 @@ test-fixing session, the test verification round 564d1ad / fafe462).
 **Not done:** ~~PLAN-BREATH~~ — **COMPLETE (all phases, Waves
 28-34; the phase-F paperwork landed Wave 34)**; a placed dragon in a
 generated room still waits for PLAN-MAKEMON A+C+D.
-PLAN-PICKUP (**phases A + B + C landed, Waves 35-37**; the next
-writable act is **phase D** — `#loot`: `doloot` / `doloot_core` /
-`do_loot_cont`, the direction prompt and the floor-box reach; the
-gates `container_at` / `able_to_loot` landed with phase C),
+PLAN-PICKUP (**phases A-D landed, Waves 35-38**; the next writable
+act is **phase E** — `look_here` + the `:` command, the
+`step._do_move` hook and its test audit; then phase F autopickup),
 PLAN-INVENT phase E's named
 remainder (the leprechaun robbery — a monster-attack wave; the
 `cknown` writers LANDED with phase C, Wave 37 — `look_inside`), phase
@@ -1033,36 +1081,28 @@ exit table (a coverage nicety), PLAN-THROW phase H's rest is **gold only**
 landed with phase E — `mkobj.mkgold` / `invent.money_cnt` /
 `gold_wt` — so this row is writable), PLAN-KICK phase C (`findit()` / `mfind0()` / the autosearch
 intrinsic; `dosearch0(1)`'s `aflag` parameter exists, gated on
-`mfind0`).  Seven stray `tests/test_dbg*.py.bak` files (the phase F,
-phase G, phase H tether, phase H slip, phase D and phase-B capacity
-rounds' debug scripts, renamed out of pytest discovery) sit
-untracked; they are safe to delete, but the tooling here has no
-delete.
+`mfind0`).  Eight stray `tests/test_dbg*.py.bak` files (the phase F,
+phase G, phase H tether, phase H slip, phase D, phase-B capacity and
+phase-D `#loot` rounds' debug scripts, renamed out of pytest
+discovery) sit untracked; they are safe to delete, but the tooling
+here has no delete.
 
-## 3. Files to read first (for the next wave: PLAN-PICKUP phase C)
-1. `PLAN-PICKUP.md` — the next act: **phase C** (the containers:
-   `stash_ok` / `u_handsy` / `container_at` / `able_to_loot` /
-   `delta_cwt` 1547-1570, `out_container` 2733-2784 / `in_container`
-   2564-2719 / `use_container` 2978-3233).  **Phases A + B landed
-   (Waves 35-36)**: read `core/pickup.py`'s module docstring (the
-   named skips, incl. `carry_count`'s container parameter that
-   raises today) and `tests/test_pickup_capacity.py` first.  The
-   container DATA functions (`add_to_container` / `delete_contents` /
-   `weight` recursion / `mkbox_cnts`) are PLAN-MKOBJ's and exist;
-   the `cknown` writers (`Item.cknown` exists with no writer, Wave
-   27) land with this phase.  **PLAN-BREATH is COMPLETE
-   (Waves 28-34)**: the substrate, the encoding + the three name
-   tables, `dobuzz` parts 1-3, the breath itself (`breamm` / `breamu`,
-   `mattacku`'s `AT_BREA` route, the `step` PHASE FOUR arm) and the
-   paperwork (Wave 34: the `zap.py` Simplifications list with owners,
-   the three-traversals header, `ARCHITECTURE.md`'s `dobuzz` rows,
-   the `CHANGES.md` Wave 34 entry, `PLAN-THROW.md`'s resolved
-   cross-references).  PLAN-PICKUP's pieces are unblocked:
-   `pickup(ONE|ALL)` + `g`/`,`, `lift_object` / `carry_count` (reads
-   `invent.gold_wt`, Wave 27) / `encumber_msg` (reads
-   `invent.near_capacity`), the containers (they also need the
-   `cknown` WRITERS — `Item.cknown` exists with no writer, Wave 27),
-   `look_here` + `:`, autopickup.
+## 3. Files to read first (for the next wave: PLAN-PICKUP phase E)
+1. `PLAN-PICKUP.md` — the next act: **phase E** (`look_here`:
+   `simple_look` / `check_here` / `n_or_more` and the `:` command
+   (`invent.dolook`, C invent.c 4149-4367 / 4370-4383), the
+   `step._do_move` hook (decision 8) and the audit of the existing
+   suite — §6's "walking-onto-item messages change the log" trap is
+   THE item: audit `tests/test_step.py` and `tests/test_console.py`
+   for a path that ends on a floor-item square BEFORE turning the
+   hook on; `describe_decor`'s subset that exists (fountain / sink /
+   altar / grave / throne under the hero prints C's line; returns
+   nothing for ROOM/CORR until PLAN-MKOBJ phase G).  **Phases A-D
+   landed (Waves 35-38)**: read `core/pickup.py`'s module docstring
+   (the named skips) and `tests/test_pickup_loot.py` first.  Phase F
+   (autopickup) follows: `World.autopickup` / `pickup_types`,
+   `autopick_testobj`, the after-a-move hook; the " (except gold)"
+   knapsack suffix (phase B's named skip) lands with it.
 2. `core/invent.py`'s gold group (Wave 27 — `findgold` /
    `contained_gold` / `hidden_gold` / `gold_wt`; the module docstring's
    phase-E bullet names the corrected STUB rows) and the weight /
@@ -1431,6 +1471,15 @@ delete.
    `mdata is None` fixtures, so the two halves are independently
    pinned.
 
+- **Tooling note (the phase-D `#loot` round):** the pytest tool's
+  `paths` parameter failed with "file or directory not found" for a
+  test file that had just been written (while normal discovery and
+  `keyword=` saw it fine — the runner container's file sync lags the
+  workspace for brand-new files).  When a freshly-written test file
+  "does not exist" to the pytest tool, run it through the whole
+  suite's `keyword=` filter instead of `paths`; the file appears on
+  the next full run.
+
 ## 5. Next steps
 1. ~~**PLAN-THROW phase D**~~ — **DONE** (Wave 17).
 2. ~~**PLAN-THROW phase E**~~ — **DONE** (Wave 18).  ~~**PLAN-THROW
@@ -1453,14 +1502,16 @@ delete.
    mutation-checked).  Phase H's only remainder is **gold** (item 2 —
    unblocked since Wave 27; `throw_gold` reads `mkobj.mkgold` /
    `invent.money_cnt` / `gold_wt`).
-3. **Next: PLAN-PICKUP phase D** (`#loot`: `doloot` / `doloot_core` /
-   `do_loot_cont` — the direction prompt, the floor-box case, the
-   `able_to_loot` refusals ("You cannot reach over the chest.") and
-   the in/out choice; the gates `container_at` / `able_to_loot`
-   landed with phase C, and the console's `l` key + the web's
-   `#loot` already resolve the floor box, so phase D is the C-shaped
-   `doloot_core` walk (2181-2353) + `reverse_loot`'s decision, with
-   the `l`-key wiring already in place as its first caller).
+3. **Next: PLAN-PICKUP phase E** (`look_here`: `simple_look` /
+   `check_here` / `n_or_more` + the `:` command (`invent.dolook`),
+   the `step._do_move` hook (decision 8) and its test audit — §6's
+   "walking-onto-item messages change the log" trap is the item;
+   `describe_decor`'s subset that exists).  Then phase F
+   (autopickup; the " (except gold)" knapsack suffix lands with it).
+   ~~PLAN-PICKUP phase D (`#loot`)~~ — **DONE** (Wave 38, see §2:
+   `doloot` / `doloot_core` / `do_loot_cont`, the step rewiring that
+   deleted the invented "You see no container here." line, 14 tests,
+   one mutation check).
    ~~PLAN-PICKUP phase C (the containers)~~ — **DONE** (Wave 37, see
    §2: the container group, `carry_count`'s container arm,
    `ContainerCommand` + the `l` / `#loot` wiring, 15 tests, two

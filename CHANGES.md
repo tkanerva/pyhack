@@ -5,6 +5,72 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 38: `#loot` -- PLAN-PICKUP.md phase D
+
+**Why:** phase C (Wave 37) landed the container mechanics but the
+`#loot` walk itself was a two-line `step` arm: resolve the floor
+container, call `use_container`, and invent a refusal ("You see no
+container here.") C does not have.  Phase D lands the C's own walk --
+`doloot` / `doloot_core` (pickup.c 2169-2178 / 2181-2353) and
+`do_loot_cont` (2091-2166) -- so the floor-box case answers with C's
+own gates and lines.  What landed:
+
+1. **`core/pickup.py`**: the `#loot` group -- `doloot` (the entry; C's
+   `loot_reset_justpicked` wrapper a named skip -- no ported path sets
+   the just-picked flag), `doloot_core` (C 2181-2353: the
+   `check_capacity` refusal at EXT_ENCUMBER -- "You can't do that
+   while carrying so much stuff.", hack.c 4399-4409; the nohands gate
+   through `u_handsy`; the `able_to_loot` reach gate on the direction's
+   square -- (0, 0) is C's getdir SELF and skips it, the underfoot
+   re-look of 2308-2310; the single-container `do_loot_cont` arm (the
+   multi-container menu is the decision-5 collapse); the "You have to
+   be at a container to loot it." (2339) and "You don't find anything
+   here to loot." (2348-2351) refusals) and `do_loot_cont` (C
+   2091-2166: the locked refusal's TWO `lknown` shapes -- "The chest
+   is locked." / "Hmmm, it turns out to be locked.", read through
+   `cknown` since the port has no `lknown` field; the bag-of-tricks
+   bite (2154-2164 -- the two lines verbatim, the rnd(10) physical hit
+   through `apply_damage`'s message=False form, the
+   `makeknown(BAG_OF_TRICKS)` through the DiscoveryEvent choke point)).
+   Named skips: the Confusion / `reverse_loot` block (2206-2213 -- no
+   confusion state), the `IS_GRAVE` arm (2295-2297), the blind
+   cockatrice feel (2227-2239 -- no corpses), the `lootmon` / `loot_mon`
+   menu (§5.4), the `flags.autounlock` arm (2116-2149), C's `lknown`
+   writes (no identification system).
+2. **The wiring**: the `step` `ContainerCommand` arm now routes the
+   FLOOR direction through `doloot` (the carried-letter spelling stays
+   the `use_container` direct); the console's bare-`l` no longer
+   pre-refuses an empty direction square (C's doloot_core answers it
+   itself -- the fidelity rule: the port's invented "You see no
+   container here." line is GONE, `step._floor_container_at` deleted
+   with it).  The web's `#loot` needed no change (its
+   `ContainerCommand(action="l")` already rides the new walk).
+3. **Tests**: 14 new in `tests/test_pickup_loot.py` (the underfoot
+   open, the two-squares-away refusal, the adjacent-box loot round
+   trip, the two empty-square lines, the pool reach gate, the
+   overloaded refusal, the locked ladder's two shapes, the bag bite
+   with the die pinned, the draw-free tripwire for an ordinary box,
+   the step rewiring, the carried-letter direct, the doloot/doloot_core
+   identity).  Suite 1998 → **2012 green**, mypy clean over **143
+   files**, flake8 / black clean; the reach gate mutation-checked
+   (neutering it turned EXACTLY the pool test red, restored,
+   re-verified green).
+
+**C facts the round pinned:** (1) C's 2339 "You have to be at a
+container to loot it." is the answer for a DIRECTION square with no
+container -- the "don't find anything THERE" arm (2342-2345) only
+answers after a successful `loot_mon`, which the port does not have;
+the "here" line (2348-2351) is the SELF answer's; (2) C's
+`Maybe_Half_Phys` / `KILLED_BY_AN` arms of the bite (2160) are the
+life-tube / poly machinery -- the roll itself is the full rnd(10)
+physical damage, no AC subtraction (`losehp`); (3) the SeqRng preset
+IS the returned die (§4's house rule -- the first pin wrongly read
+SeqRng(9) as "10", caught by the test run, re-grounded);
+(4) a locked box's refusal ladder reads `lknown`, whose only ported
+stand-in is `cknown` (the look-inside writer) -- an UNKNOWN locked box
+says "Hmmm, it turns out to be locked.", a known one "The chest is
+locked.".
+
 ## Wave 37: the containers -- PLAN-PICKUP.md phase C
 
 **Why:** phase B (Wave 36) left the pack weight-aware but a chest a

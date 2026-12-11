@@ -218,8 +218,12 @@ def _container_command(
     pos = (world.hero.pos[0] + chosen.dx, world.hero.pos[1] + chosen.dy)
     cont = _floor_container(world, pos)
     if cont is None:
-        _say(log, "You see no container here.")
-        return WaitCommand()
+        # C's doloot_core answers the empty square itself (pickup.c
+        # 2339 "You have to be at a container to loot it." / 2342-2345
+        # the "don't find anything" line, PLAN-PICKUP phase D) -- the
+        # console no longer pre-refuses, so the core's reach gate and
+        # refusals ride the command
+        return ContainerCommand(dx=chosen.dx, dy=chosen.dy)
     return _container_action(world, cont.id)
 
 

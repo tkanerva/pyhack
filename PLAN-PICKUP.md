@@ -1,6 +1,6 @@
 # Plan: Wave 6b — pickup and containers (`src/pickup.c`)
 
-**Status: phases A + B + C LANDED (Waves 35-37); phases D-F proposed.**
+**Status: phases A-D LANDED (Waves 35-38); phases E-F proposed.**
 Phase A is the `pickup(0|1)` entry, the ',' whole-pile walk, `pick_obj`
 / the `observe_object` discovery and the key bindings (`core/pickup.py`,
 `PickupCommand.all`, `tests/test_pickup_all.py`).  Phase B is the
@@ -338,18 +338,37 @@ writer (`Item.cknown`, Wave 27's field) landed here through
 looked into; every contained item still satisfies the location
 invariant (`assert_item_locations` runs in every mover test).
 
-### Phase D — `#loot` (~1 session)
+### Phase D — `#loot` (~1 session) — LANDED (Wave 38)
 
-1. `doloot` / `doloot_core` / `do_loot_cont`: the direction prompt, the
-   floor-box case, `able_to_loot`'s refusals ("You cannot reach over
-   the chest."), and the in/out choice.
-2. `LookInsideCommand` → a `container_id` the core resolves, so the
-   "look inside" arm is testable without the console.
-3. Tests: looting a box two squares away is refused; looting one you
-   are standing on works; looting an empty box says so.
+1. ~~`doloot` / `doloot_core` / `do_loot_cont`: the direction prompt, the
+   floor-box case, `able_to_loot`'s refusals, and the in/out choice.~~
+   DONE: `doloot` / `doloot_core` (C 2169-2178 / 2181-2353) with the
+   `check_capacity` refusal, the nohands gate, the `able_to_loot` reach
+   gate on the direction's square ((0, 0) = C's getdir SELF skips it),
+   the single-container `do_loot_cont` arm and the 2339 / 2348-2351
+   refusals; `do_loot_cont` (2091-2166) with the locked ladder's two
+   `lknown` shapes (read through `cknown`) and the bag-of-tricks bite
+   (the rnd(10) through `apply_damage`, the makeknown discovery).
+   NOTE: the plan's "You cannot reach over the chest." was a guess --
+   C's actual reach refusal is `able_to_loot`'s pool / lava / free-hand
+   line (the "reach over the edge of the pit" line is lock.c's);
+   the Confusion / `reverse_loot`, grave, cockatrice-feel, `lootmon`
+   and autounlock arms are named skips (no states / no widgets).
+2. ~~`LookInsideCommand` → a `container_id` the core resolves, so the
+   "look inside" arm is testable without the console.~~ DONE with
+   phase C's `ContainerCommand(item_id, action="l")` -- the core
+   resolves the id, the console is out of the loop.
+3. ~~Tests: looting a box two squares away is refused; looting one you
+   are standing on works; looting an empty box says so.~~ DONE: 14 in
+   `tests/test_pickup_loot.py` (+ the step rewiring -- the floor
+   direction now rides `doloot`, the invented "You see no container
+   here." line deleted per the fidelity rule).  Suite 1998 → **2012
+   green**, mypy clean over **143 files**; the reach gate
+   mutation-checked (exactly the pool test red).
 
-**Exit:** `l` + direction on a floor chest opens the same t/p/l flow as
-`l<letter>` on a carried one.
+**Exit:** ✅ `l` + direction on a floor chest opens the same look / take /
+put flow as `l<letter>` on a carried one (the step wiring test pins
+it); an unreachable / empty direction answers C's own line.
 
 ### Phase E — `look_here` (~1 session)
 
@@ -498,9 +517,9 @@ adds it to the wallet with the C message, and nothing else is grabbed.
       (Waves 35-36)
 - [x] `stash_ok` / `u_handsy` / `container_at` / `able_to_loot` /
       `delta_cwt` present (Wave 37)
-- [~] `in_container` / `out_container` / `use_container` ported
+- [x] `in_container` / `out_container` / `use_container` ported
       (Wave 37; a chest can be filled, emptied, looked into and
-      carried); `doloot` / `do_loot_cont` are phase D
+      carried); `doloot` / `do_loot_cont` landed (Wave 38)
 - [ ] `look_here` + the `:` command; the move hook, with the test audit
       done
 - [ ] `autopickup` + `pickup_types`, defaulting to gold
@@ -508,6 +527,7 @@ adds it to the wallet with the C message, and nothing else is grabbed.
       (`assert_item_locations` in every phase-C mover test)
 - [ ] the hazards (BOH, quantum cat, ice box) are documented as
       divergences in the module docstring, with spans
-- [ ] `mypy` clean, `flake8` clean, the suite green
+- [~] `mypy` clean, `flake8` clean, the suite green (2012 green at
+      Wave 38; the tick waits for the plan's last phase)
 - [ ] `ARCHITECTURE.md`'s `pickup.py` line in the module map updated;
       `CHANGES.md` gains the wave
