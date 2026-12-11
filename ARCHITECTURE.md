@@ -15,9 +15,17 @@ turn. The core has **no I/O, no global state, and no broadcast bus**:
         +-- per-turn upkeep        (rules.tick_actor, energy.py,
         |                          rings.tick_rings, hunger.py)
         +-- movement / bump-attack (step.py; the C-port melee via
-        |                          uhitm.py / mhitu.py)
+        |                          uhitm.py / mhitu.py; PHASE FOUR is
+        |                          the monster turn's last phase -- a
+        |                          lined-up dragon BREATHES instead of
+        |                          walking: mthrowu.breamm ->
+        |                          zap.dobuzz(BZ_M_BREATH(...)), the
+        |                          beam's events processed inside)
         +-- traps                  (traps.py: TRAP_EFFECTS registry)
-        +-- zaps                   (zap.py)
+        +-- zaps                   (zap.py: the C zap.c#dobuzz beam
+        |                          engine -- rays, spells and breath
+        |                          share it; bounce, zap_hit,
+        |                          per-square terrain; PLAN-BREATH.md)
         +-- potions                (potions.py)
         +-- scrolls                (scrolls.py: the read.c subset)
         +-- spells                 (spells.py)
@@ -137,9 +145,20 @@ details live in the PLAN-*.md files and the module docstrings):**
 - Sleep / stuck / confusion / poison now tick down each turn
   (`rules.tick_actor`); poison deals 1 damage per turn
   (NetHack: 1d4 every 4 rounds — simplification).
-- Wands discharge (consume a charge) even when they hit a wall; beams
-  stop at the first monster (NetHack behaviour; the old spell.py beam
-  hit everything in range).
+- Wands discharge (consume a charge) even when they hit a wall.  The
+  beam engine is C's `dobuzz` (PLAN-BREATH.md, waves 28-33): the range
+  is `7 + rnd(7)`, the walk rolls `zap_hit` per square, CARRIES THROUGH
+  a hit with `range -= 2` (C wins over the old demo's first-monster
+  stop), bounces off stone / the map edge (the 10/20/75 chances) and
+  can therefore hit its own caster, and `zap_over_floor` burns webs,
+  reveals secret doors and lets fire / cold / lightning /
+  disintegration destroy a closed door.  Monster BREATH (`breamm`,
+  `mthrowu.py`) is one of its callers: a lined-up dragon with `AT_BREA`
+  within `BOLT_LIM` breathes INSTEAD of walking (`step`'s PHASE FOUR),
+  gated on `mspec_used` (`8 + rn2(18)` turns) and the seen-resistance
+  mask (`monstseesu`); the beam's damage events are processed INSIDE
+  `breamm` (decision 5 -- the double-apply trap, closed by
+  construction).
 - The demo plays the committed C-port combat in both directions: the
   demo monsters carry their PerMonst types (goblin / hill orc / bat;
   the monster->hero hits come from the mhitu attack tables) and the

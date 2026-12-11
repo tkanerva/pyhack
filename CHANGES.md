@@ -5,6 +5,51 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 34: the paperwork -- PLAN-BREATH.md phase F
+
+**Why:** waves 28-33 landed the whole breath arc (the substrate, the
+encoding + the name tables, `dobuzz` parts 1-3, the breath itself);
+phase F is the ~0.5-session close-out: the `zap.py` docstring's
+Simplifications list now names each remaining divergence's OWNER, the
+three C traversals (`bhit` / `dobuzz` / `m_throw`) are recorded in the
+module header so nobody forks a second beam walker, the six unwired
+`dobuzz` call sites (mcastu 1006, priest 870, timeout 1872, music 634,
+muse 1817, `ubreatheu` 3030-3036) are listed with their waves, and the
+`zap.py` docstring's phase-0 "needs" list stays audited (verified, do
+not redo).  `ARCHITECTURE.md` gains the `dobuzz` rows: the turn-loop
+diagram's zaps line and the monster-turn line (the PHASE FOUR breath
+half) and the stale "beams stop at the first monster" behaviour bullet
+replaced by C's carry-through + bounce + the breath caller.  The five
+decisions that matter across the arc (PLAN-BREATH §3, re-stated here so
+the log carries them):
+
+1. **One engine.** `dobuzz` in `core/zap.py` is THE beam: the ray
+   wands, the ray spells and the breath are all callers; a second
+   walker for breath was the drift this plan existed to prevent (C's
+   own nine call sites over seven files are the proof).
+2. **Intents, not mutations.** `dobuzz` and the `ZAP_EFFECTS` entries
+   are producers (`DamageEvent` / `StatusEvent`); `use_wand` /
+   `cast_spell` end with `process_events` and `breamm` processes
+   INSIDE itself -- no path applies damage twice (the §6
+   double-apply trap, closed by construction).
+3. **`oc_dir` decides the caller.** `use_wand` splits on the objects
+   table's own `oc_dir` (C's `weffects` split): the five RAY wands run
+   on `dobuzz`, the five IMMEDIATE wands stay on the reduced walk --
+   data decides, not a new list.
+4. **`mresists` became real.** `rules.resists` reads
+   `PerMonst.mresists` through the eight `mondata.resists_*` queries;
+   the four-boolean fiction is now only the `mdata is None` fallback.
+5. **The encoding stays ints.** C's `BZ_*` / `ZT_*` integer encoding
+   (hack.h 1491-1507, zap.c 45-96) is ported literally -- three string
+   tables index it, `fltyp % 10` recovers the damage type; type safety
+   arrives at the `ZapEffect` registry boundary, not before it.
+
+Also: `PLAN-THROW.md`'s cross-references resolved (§5.7's breath row
+and §5.11 now point at PLAN-BREATH, DONE; §7's "breath engine" row is
+resolved); `PLAN-BREATH.md`'s status header marks phase F landed and
+its §8 checkboxes ticked.  No code behaviour change: no test moves
+(suite stays 1959 green).
+
 ## Wave 33: the breath itself -- PLAN-BREATH.md phase E (breamm / breamu)
 
 **Why:** phases 0-D built the complete `dobuzz` engine but nothing

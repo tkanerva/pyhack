@@ -94,16 +94,45 @@ The engine (PLAN-BREATH phase B, `dobuzz` part 1):
   with their C spans; the return value is C's `rangemod` and the walk
   applies it (`-1000` is how a door stops a beam).
 
-Simplifications (documented, not bugs):
+The three traversals of C's missile code, and which one this is:
+`bhit()` (the IMMEDIATE wands, apply.c's light / invis beams, and
+thrown objects -- `core/bhit.py`, PLAN-THROW's), `dobuzz()` (rays,
+spells, BREATH: this file -- it owns the bounce), and `m_throw()`'s own
+loop (`core/mthrowu.py`).  They must not fork: C's nine `dobuzz` call
+sites, spread over seven files, are the proof (PLAN-BREATH decision 1).
+
+Simplifications (documented, not bugs; each entry names its owner):
 
 - the beam range IS the C roll: `7 + rnd(7)` (C: rn1(7, 7) in dobuzz,
   4837) -- one randint per beam, auditable with SeqRng
 - the bounce's air-level arm (5022-5027) and the fireball arms
   (5028-5031, 5040-5041) are named skips (no air levels; the fireball
-  keeps spells.py's own reduced area burst)
+  keeps spells.py's own reduced area burst) -- the fireball's real
+  `explode()` (5040-5041) is the `explode.c` wave
+- no `wakeup` tail on `zap_over_floor` (5508-5509): dobuzz's ONLY call
+  site passes `ignoremon = TRUE` (4872); the FALSE-passing callers are
+  `explode()`'s -- the `explode.c` wave
+- no `pay_for_damage` / shop billing on a destroyed door --
+  PLAN-SPECIAL-ROOMS (no shops today)
+- no `destroy_items` / `ignite_items` (5978-6111: a fire / lightning
+  beam burns the hero's PACK; the worn-gear erosion half IS ported) --
+  the item-destruction wave
+- no `Half_spell_damage` conveys it in the subset (no artifacts) -- the
+  `abstyp < 20` test is written anyway, it is where the future prop goes
+  (the artifact wave)
+- the six UNWIRED `dobuzz` call sites stay unwired, each with its
+  owner: `mcastu.c`'s `buzz(BZ_M_SPELL(...))` (1006, the mcastu.c
+  wave), the priest's divine lightning (`priest.c` 870), the
+  thunderstorm (`timeout.c` 1872, the Plane of Air), the fire / frost
+  horns (`music.c` 634), the monster wand zaps (`muse.c` 1817,
+  `forcemiss=TRUE`, the muse.c wave) and the polymorphed hero's own
+  breath (`ubreatheu` 3030-3036, the polyself wave); the encoding's
+  sign / `forcemiss` / `sayhit` / `saymiss` / `BZ_U_BREATH` holes stay
+  open for them
 - no monster reflection / `defended(mon, AD_x)`: nothing in the subset
   wears anything (PLAN-BREATH §5.4); the hero's `Prop.REFLECTING`
-  landed with phase C (the walk's reversal arm)
+  landed with phase C (the walk's reversal arm).  A bounce off the far
+  wall DOES still hit the caster through `m_at` (decision 13)
 - no `spell_hit_bonus` (C zap.c 3523-3558): the port's spell books
   carry no skill state, so the beam's spell bonus is 0 (the
   `spell_bonus` parameter of `zap_hit` is the future's hook)

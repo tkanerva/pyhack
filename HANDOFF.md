@@ -13,7 +13,48 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Dec 11, the phase-E breath round):
+**Current tree state (Dec 11, the phase-F paperwork round):
+Wave 34 / PLAN-BREATH phase F (the paperwork) landed — PLAN-BREATH is
+COMPLETE.**  The round started from a clean tree (only the six known
+`.bak` strays untracked).  What landed (documentation only — no code
+behaviour change, no test moves; suite stayed **1959 green**, mypy
+clean over **139 files**, flake8 / black clean):
+
+1. **`core/zap.py`**: the module docstring gained the **three-
+   traversals** header (`bhit` = the IMMEDIATE wands / thrown objects,
+   `core/bhit.py`; `dobuzz` = rays / spells / BREATH, this file, owns
+   the bounce; `m_throw`'s own loop, `core/mthrowu.py` — they must not
+   fork) and the Simplifications list now names **each entry's owner**:
+   the six unwired `dobuzz` call sites with their waves (mcastu.c 1006,
+   priest.c 870, timeout.c 1872, music.c 634, muse.c 1817, `ubreatheu`
+   3030-3036 / polyself), the `wakeup` tail (the `explode.c` wave),
+   shop billing (PLAN-SPECIAL-ROOMS), `destroy_items` / `ignite_items`
+   (the item-destruction wave), `Half_spell_damage` (the artifact
+   wave), the monster-reflection gap (PLAN-BREATH §5.4).
+2. **`ARCHITECTURE.md`**: the turn-loop diagram's zaps line (the
+   `dobuzz` beam engine) and the monster-turn line (PHASE FOUR = the
+   breath half), and the stale "beams stop at the first monster"
+   behaviour bullet REPLACED by C's carry-through + bounce + the breath
+   caller (C wins over the old demo's behaviour, per the fidelity rule).
+3. **`CHANGES.md`**: the Wave 34 entry carrying the FIVE decisions
+   that matter across the arc (one engine; intents-not-mutations;
+   `oc_dir` decides the caller; `mresists` became real; the encoding
+   stays ints).
+4. **`PLAN-THROW.md`**: §5.7's breath row, §5.7-deferred item 3,
+   §5.11 ("breath weapons are a different plan") and §7's "breath
+   engine" row all RESOLVED (they point at PLAN-BREATH, done).
+   **`PLAN-BREATH.md`**: status header "ALL PHASES LANDED",
+   phase F ticked, §8's checkboxes ticked.  **`done/README.md`**:
+   the Wave 34 baseline line, the plan row (residue: nothing —
+   playability needs PLAN-MAKEMON A+C+D) and the suggested-order
+   item 5 struck through.
+
+**The next writable act is PLAN-PICKUP** (unblocked: `pickup(ONE|ALL)`
++ `g`/`,`, `lift_object` / `carry_count` (reads `invent.gold_wt`) /
+`encumber_msg` (reads `invent.near_capacity`), the containers — which
+also need the `cknown` writers — `look_here` + `:`, autopickup).
+
+**Previous round (the phase-E breath round):
 Wave 33 / PLAN-BREATH phase E (the breath itself: `breamm` /
 `breamu`) landed.**  The round started from a clean tree (only the five
 known `.bak` strays untracked).  What landed:
@@ -81,14 +122,8 @@ known `.bak` strays untracked).  What landed:
    the empty-SeqRng tripwire caught the missing gate), both restored,
    re-verified green.
 
-**The next writable act is PLAN-BREATH phase F** (the paperwork:
-the `zap.py` docstring's Simplifications list with each entry's owner,
-`ARCHITECTURE.md`'s `dobuzz` row + the breath line in the turn-loop
-diagram, the `CHANGES.md` five-decisions entry, the `PLAN-THROW.md`
-cross-references) **or PLAN-PICKUP** (unblocked: `pickup(ONE|ALL)` +
-`g`/`,`, `lift_object` / `carry_count` / `encumber_msg`, the
-containers -- which also need the `cknown` writers -- `look_here` +
-`:`, autopickup).
+~~**The next writable act was PLAN-BREATH phase F** (the paperwork)~~
+— **DONE (Wave 34, above)**; the next writable act is **PLAN-PICKUP**.
 
 **Previous round (the phase-D breath round):
 Wave 32 / PLAN-BREATH phase D (`dobuzz` part 3: terrain and the
@@ -810,12 +845,10 @@ dungeon); Wave 11 (`ui/prompts.py`, the shared question ladder); waves
 incl. `W_QUIVER`/`doquiver_core`, the round-3/4 review fixes, the
 test-fixing session, the test verification round 564d1ad / fafe462).
 
-**Not done:** PLAN-BREATH phases E–F (**the next writable act is
-phase E**, the breath itself: `mattacku`'s `AT_BREA` case behind
-`range2`, `mthrowu.breamm` / `breamu`, the `step._monster_turn`
-ranged-attack arm; `dobuzz` is now COMPLETE -- parts 1, 2 and 3
-landed with waves 30-32),
-PLAN-PICKUP (unblocked by phase E; `carry_count` reads
+**Not done:** ~~PLAN-BREATH~~ — **COMPLETE (all phases, Waves
+28-34; the phase-F paperwork landed Wave 34)**; a placed dragon in a
+generated room still waits for PLAN-MAKEMON A+C+D.
+PLAN-PICKUP (**the next writable act**; unblocked by phase E; `carry_count` reads
 `invent.gold_wt`, `encumber_msg` reads `invent.near_capacity`; its
 containers need the `cknown` writers), PLAN-INVENT phase E's named
 remainder (the leprechaun robbery — a monster-attack wave — and the
@@ -831,24 +864,15 @@ phase G, phase H tether, phase H slip and phase D rounds' debug
 scripts, renamed out of pytest discovery) sit untracked; they are
 safe to delete, but the tooling here has no delete.
 
-## 3. Files to read first (for the next wave: PLAN-BREATH phase F or PLAN-PICKUP)
-1. `PLAN-BREATH.md` / `PLAN-PICKUP.md` — the two candidates.
-   **PLAN-BREATH phases 0, A, B, C, D and E are DONE (Waves 28-33)** —
-   the substrate, the encoding + the three name tables, `dobuzz`
-   parts 1-3, and the breath itself (`breamm` / `breamu`,
-   `mattacku`'s `AT_BREA` route, the `step` PHASE FOUR arm).  **Phase
-   F is the paperwork** (~0.5 session, the plan's §4 phase-F item):
-   the `zap.py` docstring's new Simplifications list (each with its
-   owner), the "needs" list from phase 0, and the three traversals
-   named (`bhit` / `dobuzz` / `m_throw`); `ARCHITECTURE.md`'s
-   `zap.c#dobuzz` row and the breath line in the turn-loop diagram;
-   `CHANGES.md` gains the "Wave 8" entry with the five decisions that
-   matter (one engine; intents-not-mutations; `oc_dir` decides the
-   caller; `mresists` becomes real; the encoding stays ints);
-   `INDEX.md` / `ledger` are regenerated by their tools, not by hand;
-   the `PLAN-THROW.md` cross-references (its §5.11 "breath weapons are
-   a different plan" now points here, and its §7 "the breath engine"
-   row is resolved).  PLAN-PICKUP's pieces are unblocked:
+## 3. Files to read first (for the next wave: PLAN-PICKUP)
+1. `PLAN-PICKUP.md` — the next act.  **PLAN-BREATH is COMPLETE
+   (Waves 28-34)**: the substrate, the encoding + the three name
+   tables, `dobuzz` parts 1-3, the breath itself (`breamm` / `breamu`,
+   `mattacku`'s `AT_BREA` route, the `step` PHASE FOUR arm) and the
+   paperwork (Wave 34: the `zap.py` Simplifications list with owners,
+   the three-traversals header, `ARCHITECTURE.md`'s `dobuzz` rows,
+   the `CHANGES.md` Wave 34 entry, `PLAN-THROW.md`'s resolved
+   cross-references).  PLAN-PICKUP's pieces are unblocked:
    `pickup(ONE|ALL)` + `g`/`,`, `lift_object` / `carry_count` (reads
    `invent.gold_wt`, Wave 27) / `encumber_msg` (reads
    `invent.near_capacity`), the containers (they also need the
@@ -1227,8 +1251,13 @@ safe to delete, but the tooling here has no delete.
    mutation-checked).  Phase H's only remainder is **gold** (item 2 —
    unblocked since Wave 27; `throw_gold` reads `mkobj.mkgold` /
    `invent.money_cnt` / `gold_wt`).
-3. **Next: PLAN-BREATH phase F (the paperwork) or PLAN-PICKUP**
-   (both unblocked; see §3).  ~~PLAN-BREATH phase E (the breath
+3. **Next: PLAN-PICKUP** (the next writable act; see §3).
+   ~~PLAN-BREATH phase F (the paperwork)~~ — **DONE** (this round,
+   Wave 34: the `zap.py` three-traversals header + the owned
+   Simplifications list, `ARCHITECTURE.md`'s `dobuzz` rows + the
+   carry-through bullet, the `CHANGES.md` Wave 34 entry with the five
+   decisions, `PLAN-THROW.md`'s cross-references resolved; no code
+   change, 1959 green).  ~~PLAN-BREATH phase E (the breath
    itself)~~ — **DONE** (this round, Wave 33: `breamm` / `breamu`,
    `mattacku`'s `AT_BREA` route behind `range2`, the `step` PHASE
    FOUR ranged-attack arm, the monster-victim `DISINTEGRATE` registry

@@ -1,6 +1,9 @@
 # Plan: Wave 8 — breath weapons (`mthrowu.c` + the `zap.c` beam engine)
 
-**Status: phases 0, A, B and C LANDED (Waves 28-31).** The substrate is in:
+**Status: ALL PHASES LANDED (0, A, B, C, D, E, F — Waves 28-34).**
+This plan is complete; the breath engine and the breather are in.
+
+The substrate is in:
 `Monster.mspec_used` / `seen_resistance` + the `step` decrement, the eight
 `mondata.resists_*` queries and the seen-resistance writers, `rules.resists`
 reading `PerMonst.mresists` (the four booleans are the `mdata is None`
@@ -66,8 +69,18 @@ itself and the list is empty).  `ZAP_EFFECTS` gains the monster-victim
 case 4329-4352 -- a bounced black-dragon breath must not KeyError).
 10 new tests in `tests/test_breathe.py`, two mutation checks (the
 `mattacku` AT_BREA route, the seen-resistance short-circuit), 1959
-green, mypy clean over 139 files.  Phase F (the paperwork) is still
-proposed. `INDEX.md` rows: `src/mthrowu.c` 1,561 lines / 15k
+green, mypy clean over 139 files.
+Phase F (the paperwork) is in: `zap.py`'s docstring gained the three-
+traversals header (`bhit` / `dobuzz` / `m_throw`) and the Simplifications
+list now names each remaining divergence's owner (the six unwired
+`dobuzz` call sites with their waves, the `wakeup` tail, shop billing,
+`destroy_items` / `ignite_items`, `Half_spell_damage`); `ARCHITECTURE.md`
+gains the turn-loop diagram's zaps + monster-turn lines and the breath
+half of the behaviour bullet (the stale "beams stop at the first
+monster" bullet replaced by C's carry-through); `CHANGES.md` gains the
+Wave 34 entry with the five decisions; `PLAN-THROW.md`'s §5.7 row,
+§5.7-deferred item 3, §5.11 and §7 row are resolved.  No code change,
+suite stays 1959 green.  `INDEX.md` rows: `src/mthrowu.c` 1,561 lines / 15k
 tokens / 28 functions / pyhack state `none` (0%); `src/zap.c` 6,461
 lines / 62.5k tokens / 85 functions / `partial-subset`, 20% by name /
 1% exact.
@@ -759,7 +772,7 @@ and `rnd_hallublast` if they had stayed there — see decision 4) and
 `zap.c` gains eight exact names; a dragon in a test room is the most
 dangerous thing in the dungeon.
 
-### Phase F — the paperwork (~0.5 session)
+### Phase F — the paperwork (~0.5 session) — **DONE (Wave 34)**
 
 1. `zap.py` docstring: the new Simplifications list (each with its owner),
    the "needs" list from phase 0, and the three traversals named
@@ -946,14 +959,19 @@ dangerous thing in the dungeon.
       `zaptype`, `flash_str`, `breath_name`, `rnd_hallublast`; phase C
       landed `zhitu` and the complete hero square (`_buzz_hero`);
       phase D landed `zap_over_floor` and `bounce_dir`**
-- [ ] the beam type is C's integer encoding, and the three name tables
+- [x] the beam type is C's integer encoding, and the three name tables
       are indexed by it; the hallucination path picks from all 96
+      (phase A — `test_breatha.py`'s 30-entry `FLASH_TYPES` table
+      against a literal, the pinned `SeqRng(47)` hallucination name)
 - [x] a beam rolls `zap_hit`, carries through a hit with `range -= 2`,
       bounces off a wall (`10/20/75`), and can hit its own caster
       (phase D — `test_breathd.py`'s bounce-back-into-the-caster and
       the mines diagonal; the 10/20/75 table is in the walk)
-- [ ] `ZapEffect` has `ACID`, `POISON_GAS`, `DISINTEGRATE`; the black
+- [x] `ZapEffect` has `ACID`, `POISON_GAS`, `DISINTEGRATE`; the black
       dragon's blast destroys armour and the death ray still kills
+      (phase A added the keys, phase B/C the `DEATH`/`DISINTEGRATE`
+      split, phase E the monster-victim `_zap_disintegrate`; two tests,
+      one per key)
 - [x] `zhitu` resolves a hero hit through `has_property` resistance,
       `Prop.REFLECTING`, AC and `apply_*` statuses, and interrupts an
       occupation (phase C — the three defences each have a test in
@@ -970,16 +988,23 @@ closed by construction)
       wands are unchanged (phase B — `RAY_WANDS` is the table's own
       split, and `test_immediate_wand_still_uses_the_reduced_walk`
       pins the striking wand on the old walk)
-- [ ] `mattacku` has the `AT_BREA` case behind `range2`; `AT_MAGC` and
-      `AT_GAZE` are still skipped and named
-- [ ] `mthrowu.breamm`/`breamu` port C's order: lined up → cancelled →
+- [x] `mattacku` has the `AT_BREA` case behind `range2`; `AT_MAGC` and
+      `AT_GAZE` are still skipped and named (phase E — the
+      `distance_atk_type` skip removed for `AT_BREA` only; the route is
+      mutation-checked)
+- [x] `mthrowu.breamm`/`breamu` port C's order: lined up → cancelled →
       seen-resistance → `rn2(3)` → `dobuzz` → `mspec_used` →
-      `(8 + rn2(18))`, `+rnd(20)` for sleep
-- [ ] `Monster.mspec_used` decrements once per monster per turn, acting
+      `(8 + rn2(18))`, `+rnd(20)` for sleep (phase E — C's order
+      exactly; the short-circuit is mutation-checked)
+- [x] `Monster.mspec_used` decrements once per monster per turn, acting
       or not; `Monster.mcan` and `seen_resistance` exist and are written
-      by `monstseesu`/`monstunseesu`
-- [ ] `rules.resists` reads `PerMonst.mresists`; the four booleans are the
+      by `monstseesu`/`monstunseesu` (phase 0 — the decrement rides
+      `step`'s monster loop; the round trip is tested in
+      `test_breath0.py`)
+- [x] `rules.resists` reads `PerMonst.mresists`; the four booleans are the
       `mdata is None` fallback; the three demo kinds still resist nothing
+      (phase 0 — the mdata gate is mutation-checked; `test_rules.py`'s
+      boolean tests stay green unchanged)
 - [x] `zap_over_floor` is a `TERRAIN_ZAPS` table: doors, secret doors and
       burning webs implemented; ice/water/lava/trees/fountains/sinks/iron
       bars/unported walls named with their C span (phase D — the
@@ -992,8 +1017,12 @@ closed by construction)
       sequences and one `test_experience.py` sequence, and the
       `test_port_beam_stops_at_the_first_monster` pin re-grounded as
       `..._continues_through_the_first_monster`: C's carry-through wins)
-- [ ] `test_demo_full_game_is_deterministic` unchanged (the demo has no
-      breather and no `RAY` wand in play)
-- [ ] `mypy` clean, `flake8` clean, the suite green
-- [ ] `ARCHITECTURE.md` gains the `dobuzz` row and the breath step;
-      `CHANGES.md` a "Wave 8" entry; `PLAN-THROW.md` §5.11 points here
+- [x] `test_demo_full_game_is_deterministic` unchanged (the demo has no
+      breather and no `RAY` wand in play — every breath round kept the
+      suite green through it)
+- [x] `mypy` clean, `flake8` clean, the suite green (1959 green, mypy
+      clean over 139 files at phase E; phase F adds no code)
+- [x] `ARCHITECTURE.md` gains the `dobuzz` row and the breath step;
+      `CHANGES.md` a "Wave 8" entry (landed as Wave 34, since the log
+      numbers waves sequentially); `PLAN-THROW.md` §5.11 points here
+      (phase F, Wave 34)

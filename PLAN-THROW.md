@@ -166,7 +166,7 @@ in `zap.c`, not in `dothrow.c`, and that is the reason
 | `return_from_mtoss` | 849-965 | the monster's tether/aklys return flight | deferred (§5.8) |
 | `ucatchgem` / `u_catch_thrown_obj` | 505-529 / 532-550 | the hero *catches* a thrown gem / object (needs a free hand, a polymorphed hero) | deferred (§5.9) |
 | `hit_bars` / `hits_bars` | 1416-1495 / 1498-1559 | iron bars stop / break a missile | deferred — no `IRONBARS` terrain is ever generated (§5.10) |
-| `breamm` / `breathwep_name` / `breamu` / `rnd_hallublast` | 1092-1150 / 1082-1089 / 1274-1278 / 51-55 | **breath weapons** — `dobuzz(BZ_M_BREATH(...))`, i.e. the `zap.c` beam engine with a monster breather | **not this plan** (§5.11) |
+| `breamm` / `breathwep_name` / `breamu` / `rnd_hallublast` | 1092-1150 / 1082-1089 / 1274-1278 / 51-55 | **breath weapons** — `dobuzz(BZ_M_BREATH(...))`, i.e. the `zap.c` beam engine with a monster breather | **not this plan** — ✅ LANDED by PLAN-BREATH.md (waves 29 + 33: the name tables in `zap.py` per its decision 4, `breamm` / `breamu` in this port's `mthrowu.py`) (§5.11) |
 
 Seventeen of the 28 are in scope, 28 of 39 in `dothrow.c`. The eleven
 deferred functions are named so that nobody re-decides them, and each
@@ -984,9 +984,11 @@ does too); only gold (item 2) waits for PLAN-INVENT E.
    inside a throwing change.
 2. `hurtle` / `mhurtle` / `walk_path` (knockback) → the `zap.c` /
    `explode.c` wave.
-3. Breath weapons (`breamm`/`breathwep_name`/`rnd_hallublast`) → their
-   own plan; they are `dobuzz(BZ_M_BREATH(...))`, i.e. a *beam*, and
-   they share nothing with this file but the `m_lined_up` predicate.
+3. ~~Breath weapons (`breamm`/`breathwep_name`/`rnd_hallublast`)~~ →
+   **DONE by PLAN-BREATH.md** (waves 29 + 33): they are
+   `dobuzz(BZ_M_BREATH(...))`, i.e. a *beam*, and they share nothing
+   with this file but the `m_lined_up` predicate (which this plan
+   landed and breath consumes).
 4. Monster-vs-monster (`ohitmon`, `thrwmm`) → `mhitm.c`.
 5. Iron bars (`hit_bars`/`hits_bars`) → the day `IRONBARS` terrain is
    generated.
@@ -1030,10 +1032,12 @@ does too); only gold (item 2) waits for PLAN-INVENT E.
 10. **No iron bars.** `IRONBARS` is never generated, so `hit_bars` /
     `hits_bars` are named and not ported; `blocking_terrain` treats the
     terrain value as blocking, which is what C does for everything else.
-11. **Breath weapons are a different plan.** They live in the same C
-    file only by history; the machinery is `zap.c#dobuzz` with
-    `BZ_M_BREATH`, plus `mspec_used` bookkeeping, and they belong with
-    monster spellcasting (`mcastu.c`).
+11. ~~**Breath weapons are a different plan.**~~ They live in the same
+    C file only by history; the machinery is `zap.c#dobuzz` with
+    `BZ_M_BREATH`, plus `mspec_used` bookkeeping — **RESOLVED:**
+    PLAN-BREATH.md landed all of it (waves 28-33; `breamm` / `breamu`
+    in `core/mthrowu.py`, the `mspec_used` cooldown in `step`), without
+    waiting for `mcastu.c`.
 12. **`m_shot` is a local, not a global.** C's `gm.m_shot` (the volley
     counter) exists so `pline` can say "the 2nd arrow misses"; the port
     passes a `Volley` value.
@@ -1196,7 +1200,7 @@ does too); only gold (item 2) waits for PLAN-INVENT E.
 | `mksobj` (venom, and ammo for monsters to carry) | PLAN-MKOBJ B |
 | `m_initweap` / `m_initthrow` / `mongets` (monsters with ammo) | PLAN-MAKEMON E ✅ landed |
 | `potionhit` (a broken potion's contents) | a potion-throwing wave |
-| the breath engine (spit is not breath; breath is not here) | `zap.c` / `mcastu.c` wave |
+| the breath engine (spit is not breath; breath is not here) | ✅ PLAN-BREATH.md — landed (waves 28-33; `breamm` / `breamu` in `core/mthrowu.py` consume the `range2` gate this plan landed) |
 
 ---
 
