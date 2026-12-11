@@ -13,7 +13,83 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the pickup phase-D round):
+**Current tree state (the pickup phase-E round):
+Wave 39 / PLAN-PICKUP phase E (`look_here`) landed.**
+What landed (suite **2012 → 2032 green**, mypy clean over **144
+files**, flake8 / black clean):
+
+1. **`core/pickup.py`**: the look_here group — `look_here` (C
+   invent.c 4149-4367: the pile-limit skip at `PILE_LIMIT = 5` (C's
+   `flags.pile_limit` default — a module constant, the option system
+   is options.c's), the trap head naming an UNSEEN trap underfoot
+   (4217-4225; C's gas-region half a named skip), the blind "You try
+   to feel what is lying here on the <surface>." line (4250-4256's
+   plain arm — no air / water levels, no can_reach_floor state), the
+   no-object tail (4289-4297 — the pool / lava arms included), the
+   single-object "You see here <doname>.", the multi-object "Things
+   that are here:" listing (C's NHW_MENU becomes the port's
+   per-line events; "Other things" only with `picked_some`)),
+   `dolook` (4370-4383 — C's obj_cnt 0, the explicit look lists the
+   WHOLE pile past the limit), `check_here` (pickup.c 429-456 — the
+   count-then-look wrapper, the empty-square engraving tail),
+   `read_engr` (engrave.c 319-406 — the six engraving lines, the
+   blind "feel the words" arm, C's SIGHT-GATED DUST arm — a blind
+   hero reads NOTHING off a dust scrawl but feels an ENGRAVE / BURN)
+   and `describe_decor` (the plan's item-3 subset: the function
+   exists, answers None for the demo's terrain — the furniture lines
+   land with the terrain waves).  `simple_look` / `n_or_more` are NOT
+   ported (query_objlist menu machinery — PLAN-INVENT phase G; C's
+   callers never reach them in the port's single-square shape; the
+   plan's "You remember where the gold is." is phase F's
+   autopickup-gold line).  Named skips: the engulfer's stomach, the
+   dfeature line, the ice / altar arms, the doname_with_price shop
+   suffix, the cockatrice feels, the last_msg bookkeeping (the
+   module docstring lists the spans).
+2. **The wiring**: `LookCommand` (`core/commands.py`, re-exported by
+   `core`); the console's `:` key and the web's `:` (C's own key,
+   cmd.c 1764 — no prompt, no second keystroke); the `step` arm
+   answers it with the events and NO turn (C: dolook is ECMD_OK — the
+   listing's contract, but the lines come out of the core); **the
+   `_do_move` hook** (decision 8): a successful hero move runs
+   `check_here` after the room entry (C's order: spoteffects →
+   pickup(1) → check_here's autopickup tail, hack.c 3381 + pickup.c
+   903-904), so walking onto a floor item's square prints C's "You
+   see here ..." line.
+3. **Tests**: 20 new in `tests/test_pickup_look.py` (the single /
+   multi / whole-pile / pile-limit / empty / blind / trap / pool
+   arms, the engraving reads incl. the blind DUST silence, the
+   describe_decor subset, the no-turn `:` command, the move hook, the
+   console + web key bindings).  The move hook mutation-checked
+   (removing it turned EXACTLY the hook test red, restored,
+   re-verified green).
+
+**C facts the round pinned:** (1) C's no-object tail reads the
+engraving BEFORE the "no objects" line (4293 before 4294-4295) and
+the listing arm reads it AFTER the menu (4364); (2) C's DUST engraving
+arm is sight-gated (`if (!Blind)`, 331) and the words print only
+inside `if (sensed)`; (3) the pile-limit skip needs `obj_cnt >=
+pile_limit` with a positive limit, so C's dolook (obj_cnt 0) always
+lists in full; (4) C's look_here is ECMD_OK — an explicit look costs
+no turn (the move hook's check_here rides the MOVE's turn).
+
+**The decision-8 audit (the plan's §6 trap):** no existing test walks
+the hero onto a floor item's square (the demo cave's HERO_POS and its
+22 floor-kit positions are disjoint from every scripted move path —
+test_step / test_console / test_demo / test_main audited), so the
+hook landed with ZERO test semantics changed; the two determinism
+pins compare two runs of the same seed, so the new line rides both
+sides identically.
+
+**The next writable act is PLAN-PICKUP phase F** (autopickup:
+`World.autopickup: bool` / `World.pickup_types: str = "$"`,
+`autopick_testobj` (C 929-965) / `autopick` (974-1003), the hook —
+C reaches it through spoteffects → pickup(1) on the move AND the
+stair landing (do.c 2003); the " (except gold)" knapsack suffix of
+`lift_object` (1753-1756) lands with it, and `check_here(n_picked >
+0)` is C's autopickup tail at 903-904 — the port's move hook is its
+landing point).
+
+**Previous round (the pickup phase-D round):
 Wave 38 / PLAN-PICKUP phase D (`#loot`) landed.**
 What landed (suite **1998 → 2012 green**, mypy clean over **143
 files**, flake8 / black clean):
@@ -68,10 +144,9 @@ read SeqRng(9) as "10", the test run caught it, re-grounded);
 (4) the locked ladder reads `lknown`, whose only ported stand-in is
 `cknown` (the look-inside writer).
 
-**The next writable act is PLAN-PICKUP phase E** (`look_here`:
-`simple_look` / `check_here` / `n_or_more`, the `:` command
-(`invent.dolook`), the `step._do_move` hook (decision 8) and its test
-audit; `describe_decor`'s subset that exists).
+~~**The next writable act was PLAN-PICKUP phase E**~~ — **DONE
+(Wave 39, above)**; the next writable act is **PLAN-PICKUP phase F**
+(autopickup).
 
 **Previous round (the pickup phase-C round):
 Wave 37 / PLAN-PICKUP phase C (the containers) landed — COMMITTED
@@ -1479,6 +1554,28 @@ here has no delete.
   "does not exist" to the pytest tool, run it through the whole
   suite's `keyword=` filter instead of `paths`; the file appears on
   the next full run.
+- **Tooling notes (Dec 11, the phase-E `look_here` round):** (1) The
+  pytest tool's `paths` parameter failed AGAIN for the brand-new
+  `tests/test_pickup_look.py` (the phase-D note's rule held: `keyword=`
+  worked, the full run saw it).  (2) **`filesystem__append_file`
+  PAIRED WITH NOTHING still leaked its own tool markup into the file**
+  (the appended content ended up with a stray `</parameter>` / `<path>`
+  tail) — the ADDITIONAL_INFO rule is broader than "don't pair it with
+  another call": a trailing-newline append to a file whose last line
+  has NO newline can confuse the writer.  Use `edit_file` to fix the
+  tail (match the leaked text exactly as the diff shows it, markup
+  and all) and end files with a newline through `write_file` or a
+  whole-file edit.  (3) **C's look_here arms read in C's display
+  order, and the engraving read is NOT always first**: the no-object
+  tail reads the engraving BEFORE the "no objects" line (4293 before
+  4294), the listing arm reads it AFTER the menu (4364).  When a C
+  arm interleaves a window flush with pline calls, port the ORDER as
+  written — the first draft got the no-object tail backwards (the
+  test caught it).  (4) The discovered-form pins: a dknown scroll's
+  doname is "an uncursed scroll labeled <label>" (the BUC prefix +
+  the o_init description shuffle's label) — pin through
+  `world.obj_tables.descr_of(otyp)` (the phase-A round's rule held;
+  the first draft's "a scroll of teleportation" guess was wrong).
 
 ## 5. Next steps
 1. ~~**PLAN-THROW phase D**~~ — **DONE** (Wave 17).
@@ -1502,12 +1599,15 @@ here has no delete.
    mutation-checked).  Phase H's only remainder is **gold** (item 2 —
    unblocked since Wave 27; `throw_gold` reads `mkobj.mkgold` /
    `invent.money_cnt` / `gold_wt`).
-3. **Next: PLAN-PICKUP phase E** (`look_here`: `simple_look` /
-   `check_here` / `n_or_more` + the `:` command (`invent.dolook`),
-   the `step._do_move` hook (decision 8) and its test audit — §6's
-   "walking-onto-item messages change the log" trap is the item;
-   `describe_decor`'s subset that exists).  Then phase F
-   (autopickup; the " (except gold)" knapsack suffix lands with it).
+3. **Next: PLAN-PICKUP phase F** (autopickup: `World.autopickup` /
+   `pickup_types`, `autopick_testobj` / `autopick`, the post-move +
+   stair-landing hook; the " (except gold)" knapsack suffix lands
+   with it).  ~~PLAN-PICKUP phase E (`look_here`)~~ — **DONE** (Wave
+   39, see §2: `look_here` / `dolook` / `check_here` / `read_engr` /
+   `describe_decor`'s subset, `LookCommand` + the `:` keys + the
+   no-turn `step` arm + the `_do_move` hook (decision 8 — the audit
+   found no existing test walking onto a floor item's square), 20
+   tests, one mutation check).
    ~~PLAN-PICKUP phase D (`#loot`)~~ — **DONE** (Wave 38, see §2:
    `doloot` / `doloot_core` / `do_loot_cont`, the step rewiring that
    deleted the invented "You see no container here." line, 14 tests,

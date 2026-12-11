@@ -1,6 +1,6 @@
 # Plan: Wave 6b — pickup and containers (`src/pickup.c`)
 
-**Status: phases A-D LANDED (Waves 35-38); phases E-F proposed.**
+**Status: phases A-E LANDED (Waves 35-39); phase F proposed.**
 Phase A is the `pickup(0|1)` entry, the ',' whole-pile walk, `pick_obj`
 / the `observe_object` discovery and the key bindings (`core/pickup.py`,
 `PickupCommand.all`, `tests/test_pickup_all.py`).  Phase B is the
@@ -370,21 +370,42 @@ invariant (`assert_item_locations` runs in every mover test).
 put flow as `l<letter>` on a carried one (the step wiring test pins
 it); an unreachable / empty direction answers C's own line.
 
-### Phase E — `look_here` (~1 session)
+### Phase E — `look_here` (~1 session) — LANDED (Wave 39)
 
-1. `simple_look` / `check_here` / `n_or_more` and the `:` command
-   (`invent.dolook`): "You see here a scroll of teleportation." /
-   "You see here 3 items." / "You remember where the gold is."
-2. The `step._do_move` hook (decision 8) and the audit of the existing
-   suite.
-3. `describe_decor`'s **subset that exists**: a fountain / sink / altar
-   / grave / throne tile under the hero prints C's line only once the
-   terrain is generated (PLAN-MKOBJ phase G). Until then the function
-   exists and returns nothing for ROOM/CORR.
+1. ~~`simple_look` / `check_here` / `n_or_more` and the `:` command
+   (`invent.dolook`)~~ DONE, with two corrections against the C: `simple_look`
+   (pickup.c 75-98) and `n_or_more` (458-465) are `query_objlist`
+   menu machinery (PLAN-INVENT phase G) and C's own callers never
+   reach them in the port's single-square shape -- they stay unported
+   (the module docstring says so); the plan's "You remember where the
+   gold is." line is C's autopickup-gold arm, which is phase F's.
+   What landed: `look_here` (invent.c 4149-4367 -- the pile-limit
+   skip at C's `flags.pile_limit` default 5, the trap head, the blind
+   feel line, the no-object / single-object / listing arms),
+   `dolook` (4370-4383, the `:` command, obj_cnt 0 = the whole pile),
+   `check_here` (pickup.c 429-456) and `read_engr` (engrave.c
+   319-406, which `check_here`'s empty-square tail and
+   `look_here`'s no-object tail both ride).
+2. ~~The `step._do_move` hook (decision 8) and the audit of the
+   existing suite.~~ DONE: the hook runs `check_here` after a
+   successful hero move (C's order: spoteffects -> pickup(1) ->
+   check_here); the audit found NO existing test walking the hero onto
+   a floor item's square, so the suite stayed green with zero test
+   semantics changed (CHANGES.md Wave 39).  The `:` command is
+   ECMD_OK (no turn), like the listing -- but its lines come out of
+   the core, so `step` answers `LookCommand` with the events.
+3. ~~`describe_decor`'s subset that exists~~ DONE: the function
+   exists in `core/pickup.py` and answers None for the terrain the
+   demo generates (ROOM/CORR and friends); the fountain / sink / altar
+   / grave / throne lines land with the terrain waves (PLAN-MKOBJ
+   phase G / PLAN-SPECIAL-ROOMS).
 
-**Exit:** the `:` command lists the floor pile without picking it up;
-walking onto a scroll prints C's line; no existing test changed
-semantics.
+**Exit:** ✅ the `:` command lists the floor pile without picking it
+up (the console + web key tables pin C's own `:` binding); walking
+onto a scroll prints C's line (the hook test); no existing test
+changed semantics (2012 → 2032 green, the 20 new in
+`tests/test_pickup_look.py`; the hook mutation-checked -- removing it
+turned exactly the hook test red).
 
 ### Phase F — autopickup (~0.5 session)
 
@@ -520,14 +541,14 @@ adds it to the wallet with the C message, and nothing else is grabbed.
 - [x] `in_container` / `out_container` / `use_container` ported
       (Wave 37; a chest can be filled, emptied, looked into and
       carried); `doloot` / `do_loot_cont` landed (Wave 38)
-- [ ] `look_here` + the `:` command; the move hook, with the test audit
-      done
+- [x] `look_here` + the `:` command; the move hook, with the test audit
+      done (Wave 39)
 - [ ] `autopickup` + `pickup_types`, defaulting to gold
 - [x] the location invariant test runs after every pickup/loot test
       (`assert_item_locations` in every phase-C mover test)
 - [ ] the hazards (BOH, quantum cat, ice box) are documented as
       divergences in the module docstring, with spans
-- [~] `mypy` clean, `flake8` clean, the suite green (2012 green at
-      Wave 38; the tick waits for the plan's last phase)
+- [~] `mypy` clean, `flake8` clean, the suite green (2032 green at
+      Wave 39; the tick waits for the plan's last phase)
 - [ ] `ARCHITECTURE.md`'s `pickup.py` line in the module map updated;
       `CHANGES.md` gains the wave

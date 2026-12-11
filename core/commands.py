@@ -354,6 +354,22 @@ class TakeOffAllCommand:
 
 
 @dataclass(frozen=True)
+class LookCommand:
+    """Look at what is here (C: ':' -> dolook, src/invent.c
+    4370-4383; PLAN-PICKUP.md phase E).
+
+    C asks nothing (no getobj / getdir), so both front-ends bind the
+    key directly.  C's own return is ECMD_OK -- an explicit look does
+    NOT cost a turn (C's comment: "don't let MSGTYPE={norep,noshow}
+    ... interfere with feedback from the look-here command"); the port
+    follows, so ``core.step`` answers it like ListCommand (no events
+    beyond the lines, no clock) and the front-end prints them without
+    stepping.  C's obj_cnt 0 ("including all objects") is the port's
+    ``core.pickup.dolook``.
+    """
+
+
+@dataclass(frozen=True)
 class ContainerCommand:
     """Work a container (C: 'l' -> doloot -> use_container, src/pickup.c;
     PLAN-PICKUP.md phase C, decision 5: the console asks, the core
@@ -412,4 +428,5 @@ Command = Union[
     TwoWeaponCommand,
     TakeOffAllCommand,
     ContainerCommand,
+    LookCommand,
 ]

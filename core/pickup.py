@@ -47,6 +47,17 @@ holds the subset phases A + B land:
   "look" / "take" / "put", the console asks, the core selects) with
   ``look_inside`` (C's container_contents, end.c 1597-1673 -- the
   ``cknown`` writer and the "Contents of ..." listing).
+- the ``look_here`` group (phase E, Wave 39): ``look_here`` (C
+  invent.c 4149-4367 -- the "You see here a scroll." / "There are
+  several items here." / "You feel what is here." lines, the pile-limit
+  skip at C's ``flags.pile_limit``, the trap head and the engraving
+  tail through ``read_engr``) with ``dolook`` (C 4370-4383, the ``:``
+  command -- C's msgtype suppression is the port's per-turn render)
+  and ``check_here`` (C pickup.c 429-456 -- the move hook's
+  count-then-look wrapper, the ``describe_decor`` arm a named skip).
+  ``simple_look`` (C 75-98) and ``n_or_more`` (458-465) are NOT here
+  (both are ``query_objlist`` menu machinery -- PLAN-INVENT phase G;
+  C's own callers never reach them in the port's single-square shape).
 - the ``#loot`` group (phase D, Wave 38): ``doloot`` (C 2169-2178 --
   the entry, its ``loot_reset_justpicked`` wrapper a named skip: the
   pickup-adjacency reset belongs to the just-picked flag that no
@@ -128,6 +139,20 @@ Deliberately out (documented, not bugs):
   recently placed (C add_lev() inserts at the head), i.e. the last
   entry in ``world.items_at()``'s insertion order.
 
+``look_here``'s named skips (phase E): the engulfer's-stomach arm
+(invent.c 4169-4208 -- no swallow), the visible-region half of the trap
+head (4210-4225's gas clouds -- the port has no regions; the TRAP half
+IS ported), ``check_for_puzzling_nonmerge`` (4228 -- no puzzles), the
+``dfeature`` terrain line (4229 + 4268-4287 -- ``describe_decor``'s
+half is the plan's item-3 subset: the function exists and answers
+None for the terrain the demo generates), the ice / altar-blind feel
+arms (4236-4247 -- no ice), the ``can_reach_floor`` "But you can't
+reach it!" tail (4261-4265 -- no swallowed / stuck state), the
+doname_with_price shop suffix (4330 / 4358 -- the shop's ``bknown``;
+the port's ``doname``), the cockatrice-corpse feels (4313-4324 /
+4348-4363 -- no corpses) and the ``iflags.last_msg`` PLNMSG_ONE_ITEM_HERE
+bookkeeping (4331 -- no repeated-suppression system).
+
 The hazards are PLAN-PICKUP §5's named divergences (no bags-of-holding
 explosions, no quantum cat, no ice boxes, no ``#tip``, no ``loot_mon``);
 they have no pickup-side code to skip yet.
@@ -137,9 +162,10 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
+from .engrave import E_BURN, E_DUST, E_ENGRAVE, E_ENGR_BLOOD, E_HEADSTONE, E_MARK
 from .events import DiscoveryEvent, Event, MessageEvent
 from .hacklib import is_blind
-from .hacklib_inflection import makeplural
+from .hacklib_inflection import an, makeplural
 from .invent import (
     EXT_ENCUMBER,
     HVY_ENCUMBER,
@@ -170,7 +196,17 @@ from .objects import (
     ObjType,
 )
 from .rules import apply_damage, process_events
-from .types import DamageType, Item, Monster, Pos, World, is_lava, is_pool
+from .traps import t_at, trapname
+from .types import (
+    DamageType,
+    Item,
+    Monster,
+    Pos,
+    TerrainType,
+    World,
+    is_lava,
+    is_pool,
+)
 from .worn import which_armor
 
 
@@ -1338,3 +1374,275 @@ def use_container(
             events += out_container(world, mon, container, child)
         return events
     return []
+
+
+# ============================================================
+# The look_here group (phase E, Wave 39; C: src/invent.c + src/pickup.c)
+# ============================================================
+
+# C: flags.pile_limit (the default 5 -- "if there are many objects
+# (pile_limit or more), don't show them unless obj_cnt is 0"; a value
+# of 0 means "never skip").  The port keeps C's default as a module
+# constant (the option system is options.c's, unported -- an options
+# wave would move it to a World / flags field); PLAN-PICKUP phase E's
+# `:` command answers the whole pile regardless (C's dolook passes
+# obj_cnt 0, which suppresses the skip at C's own 4168 test).
+PILE_LIMIT = 5
+
+
+def look_here(world: World, obj_cnt: int = 0, picked_some: bool = False) -> List[Event]:
+    """C: look_here (src/invent.c 4149-4367) -- the "what is here?"
+    report: "You see here a scroll of teleportation.", "There are
+    several items here.", the blind "You try to feel what is lying
+    here on the floor." / "You feel what is here." shapes.
+
+    ``obj_cnt`` is C's own argument (>0 means the autopickup walk is in
+    progress; ``dolook`` and ``check_here`` pass the pile's count).
+    The port's arms, in C's order:
+
+    - the engulfer's-stomach arm (4169-4208) is a named skip (no
+      swallow); C's ``u.uswallow`` is False for every state the port
+      can represent.
+    - the pile-limit skip (4166-4168): ``pile_limit > 0 && obj_cnt >=
+      pile_limit`` collapses the listing to C's count line (4300-4312:
+      "There is another / an object here.", "There are two / a few /
+      several / many objects here.").  C's cockatrice-corpse tail of
+      that arm (4313-4324) is a named skip (no corpses).
+    - the trap head (4217-4225): an UNSEEN trap on the square is named
+      ("There is a trap door here."); C's gas-region half (4210-4216)
+      is a named skip (no regions).
+    - the blind feel line (4233-4260's plain arm): the port has no
+      air / water levels and no can_reach_floor state, so C's drift /
+      "beneath you" arms are named skips and the feel line is always
+      the "lying here on the <surface>" one.
+    - the no-object tail (4289-4297): the engraving is read and, unless
+      blind or the dfeature already spoke, "You see no objects here."
+      (the dfeature arm is the phase E item-3 subset -- None for the
+      demo's terrain, so C's ``!dfeature`` always holds).
+    - the single object (4325-4333): "You see here <doname>." --
+      C's ``doname_with_price``; the shop price suffix is a named skip
+      (no bknown), so the port's ``doname`` IS the name.
+    - the multi-object listing (4334-4364): C's NHW_MENU becomes the
+      port's per-line events -- the heading "Things that are here:"
+      (C's "Other things" only with ``picked_some``; "you feel" only
+      blind) and one ``doname`` line per item.
+
+    ``describe_decor``'s dfeature line (4229 + 4268-4287) and the
+    ``iflags.prev_decor`` bookkeeping are the module docstring's named
+    skips; ``check_here`` below carries the plan's item-3 subset.
+    """
+    hero = world.hero
+    blind = is_blind(hero)
+    verb = "feel" if blind else "see"
+    pile = world.items_at(hero.pos)
+    # C 4166-4168: the pile-limit skip, verbatim (`pile_limit > 0 &&
+    # obj_cnt >= pile_limit`).  C's dolook passes obj_cnt 0, which no
+    # positive pile_limit reaches, so the explicit look lists the whole
+    # pile -- C's own "including all objects" comment.
+    skip_objects = PILE_LIMIT > 0 and obj_cnt >= PILE_LIMIT
+    events: List[Event] = []
+    # C 4217-4225: the trap head -- an unseen trap underfoot is named
+    # (the region half is a named skip, no gas clouds)
+    trap = t_at(world, hero.pos)
+    if not skip_objects and trap is not None and not trap.seen:
+        events.append(MessageEvent(f"There is {an(trapname(trap.trap_type))} here."))
+    if blind:
+        # C 4250-4256's plain arm: the surface the hero feels along.
+        # C's altar (4236-4238) / ice (4239-4247) arms and the drift /
+        # "beneath you" halves are named skips (no ice, no air / water
+        # levels, the altar dfeature never fires)
+        from .throw import surface  # local import: throw is the surface's owner
+
+        events.append(
+            MessageEvent(
+                f"You try to feel what is lying here on the {surface(world.map.tile_at(hero.pos).typ)}."
+            )
+        )
+    if (
+        not pile
+        or is_lava(world.map.tile_at(hero.pos).typ)
+        or (is_pool(world.map.tile_at(hero.pos).typ))  # C 4289-4290: no Underwater
+    ):
+        # C 4291-4296: the no-object tail, in C's order -- the engraving
+        # read FIRST (4293), the "no objects" line after it (4294-4295).
+        # C's gate is `!skip_objects && (Blind || !dfeature)`; the
+        # dfeature line is a named skip (always None), so `!dfeature`
+        # always holds and the gate reduces to `!skip_objects`
+        events += read_engr(world, hero.pos)
+        if not skip_objects:
+            events.append(MessageEvent(f"You {verb} no objects here."))
+        return events
+    # we know there is something here (C 4298)
+    if skip_objects:
+        # C 4300-4312: the count line (the corpse tail is a named skip)
+        if obj_cnt == 1 and pile[0].quan == 1:
+            events.append(
+                MessageEvent(
+                    "There is " + ("another" if picked_some else "an") + " object here."
+                )
+            )
+        else:
+            # C 4306-4312: the word ladder and the " more" suffix
+            word = (
+                "two"
+                if obj_cnt == 2
+                else "a few" if obj_cnt < 5 else "several" if obj_cnt < 10 else "many"
+            )
+            events.append(
+                MessageEvent(
+                    f"There are {word}{'' if not picked_some else ' more'} "
+                    "objects here."
+                )
+            )
+        events += read_engr(world, hero.pos)
+        return events
+    if len(pile) == 1:
+        # C 4325-4333: the single object.  C prints doname_with_price;
+        # the port's doname IS the name (the shop suffix is a skip)
+        events += read_engr(world, hero.pos)
+        events.append(MessageEvent(f"You {verb} here {doname(world, pile[0])}."))
+        return events
+    # C 4334-4364: the listing -- C's NHW_MENU becomes the port's
+    # lines.  C's arm reads the engraving AFTER the menu (4364, past
+    # the display_nhwindow at 4360), so the engraving lines trail the
+    # listing here too
+    heading = "Other things" if picked_some else "Things"
+    events.append(
+        MessageEvent(f"{heading} that {'you feel' if blind else 'are'} here:")
+    )
+    for item in pile:
+        events.append(MessageEvent(doname(world, item)))
+    events += read_engr(world, hero.pos)
+    return events
+
+
+def read_engr(world: World, pos: Pos) -> List[Event]:
+    """C: read_engr_at (src/engrave.c 319-406) -- the engraving under
+    the hero's feet, read aloud.  Returns C's lines (the sensing line
+    plus the "You read the words: \"...\"." tail) or nothing.
+
+    The port's minimal engraving model (one text copy, no wear, no
+    eread flag -- core.engrave's docstring) means C's remembered /
+    pristine bookkeeping (399-401) and the punctuation-skip test
+    (389-396) have no state to read; the port always appends the
+    period (C's elen < 2 arm, the common case for the demo's signs).
+    C's ``nomul(0)`` run-stop (402-403) is the port's per-turn render.
+    """
+    tile = world.map.tile_at(pos)
+    engr = tile.engr
+    if engr is None or not engr.text:
+        return []
+    blind = is_blind(world.hero)
+    surface_name = (
+        "ice" if tile.typ == TerrainType.ICE else "dust"
+    )  # C 334's is_ice arm (no ice: dust)
+    events: List[Event] = []
+    if engr.type == E_DUST:
+        if not blind:
+            events.append(
+                MessageEvent(f"Something is written here in the {surface_name}.")
+            )
+    elif engr.type in (E_ENGRAVE, E_HEADSTONE):
+        # C 337-342: the can_reach_floor guard is C's TRUE here (no
+        # swallowed / stuck state), so a blind hero still senses it
+        events.append(
+            MessageEvent(
+                f"Something is engraved here on the " f"{_surface_of(world, pos)}."
+            )
+        )
+    elif engr.type == E_BURN:
+        events.append(
+            MessageEvent(
+                f"Some text has been {'melted' if tile.typ == TerrainType.ICE else 'burned'} "
+                f"into the {_surface_of(world, pos)} here."
+            )
+        )
+    elif engr.type == E_MARK:
+        if not blind:
+            events.append(
+                MessageEvent(
+                    f"There's some graffiti on the {_surface_of(world, pos)} here."
+                )
+            )
+    elif engr.type == E_ENGR_BLOOD:
+        if not blind:
+            events.append(MessageEvent("You see a message scrawled in blood here."))
+    else:
+        # C's impossible() arm (367-369): the port has no engraving
+        # types beyond E_HEADSTONE
+        events.append(MessageEvent("Something is written here in a very strange way."))
+    if events:
+        # C 397: the words themselves (C's endpunct rule reduces to
+        # the period -- the minimal model keeps no pristine copy)
+        events.append(
+            MessageEvent(
+                f"You {'feel the words' if blind else 'read'}: \"{engr.text}\"."
+            )
+        )
+    return events
+
+
+def _surface_of(world: World, pos: Pos) -> str:
+    """C's ``surface(x, y)`` (engrave.c 322's eloc), through the port's
+    throw.surface (the C surface() port, dungeon.c 1760-1799)."""
+    from .throw import surface  # local import: throw is the surface's owner
+
+    return surface(world.map.tile_at(pos).typ)
+
+
+def dolook(world: World) -> List[Event]:
+    """C: dolook (src/invent.c 4370-4383) -- the ``:`` command: look at
+    what is here, INCLUDING all objects (C's obj_cnt 0 suppresses the
+    pile-limit skip at look_here's own 4168 test -- C's comment: "an
+    explicit look ... including all objects").  C's msgtype suppression
+    around the call (4378 / 4381) is the port's per-turn render."""
+    return look_here(world, 0)
+
+
+def check_here(world: World, picked_some: bool = False) -> List[Event]:
+    """C: check_here (src/pickup.c 429-456) -- the after-a-move hook:
+    count the objects here and look, or read the engraving on an empty
+    square.
+
+    C's arms: the ``describe_decor()`` head (436-439) is the plan's
+    item-3 subset -- ``describe_decor`` below answers None for the
+    terrain the demo generates, so the arm is a no-op until the terrain
+    waves give it something to say; the count loop (441-445) is
+    ``world.items_at`` minus the uchain (no chain -- named skip); the
+    ``svc.context.run`` nomul (449-450) and the ``flush_screen``
+    (451) are the port's per-turn render; and the empty-square tail
+    (454) is ``read_engr``.  C's two call sites are pickup.c 727 (the
+    notake gate) and 904 (the autopickup tail, ``picked_some`` =
+    something was taken); the port's move hook (step._do_move,
+    PLAN-PICKUP decision 8) is the third -- C reaches the same square
+    through spoteffects -> pickup(1) -> check_here (hack.c 3381 +
+    pickup.c 903-904), and with flags.pickup_types defaulting to gold
+    the port's autopickup (phase F) will land on the same hook.
+    """
+    if describe_decor(world) is not None:
+        # C 437-438: the decor spoke; the dfeature line is skipped
+        # (the port's look_here has no dfeature arm yet -- named skip)
+        pass
+    pile = world.items_at(world.hero.pos)
+    if pile:
+        return look_here(world, len(pile))
+    return read_engr(world, world.hero.pos)
+
+
+def describe_decor(world: World) -> Optional[str]:
+    """C: describe_decor (src/pickup.c 352-426) -- the terrain line of
+    a square, PLAN-PICKUP phase E item 3's SUBSET: the function exists
+    and answers ``None`` for every terrain the port generates today
+    (ROOM / CORR and the rest are not furniture the demo places), so
+    ``check_here``'s head is a no-op until the terrain waves (the
+    fountain / sink / altar / grave / throne tiles of PLAN-MKOBJ phase
+    G / PLAN-SPECIAL-ROOMS) give it something to say.
+
+    C's arms that would fire here are all named skips of states the
+    port does not have: the HFumbling deferral (360-374), the
+    ``prev_decor`` same-terrain test (392), the door / water specials
+    (379-386), the ice arms (397 / 407) and the ``back_on_ground``
+    tail (411-418).  The ``flags.mention_decor`` option (C's own gate)
+    has no ported form -- the option system is options.c's, unported.
+    """
+    return None

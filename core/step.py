@@ -22,6 +22,7 @@ from .commands import (
     FireCommand,
     KickCommand,
     ListCommand,
+    LookCommand,
     MoveCommand,
     OfferCommand,
     PayCommand,
@@ -55,7 +56,7 @@ from .mhitu import mattacku
 from .mondata import ranged_attk
 from .monst import AT_WEAP
 from .occupation import run_occupation
-from .pickup import doloot, encumber_msg, pickup, use_container
+from .pickup import check_here, dolook, doloot, encumber_msg, pickup, use_container
 from .potions import quaff
 from .priest import do_offer, do_pray, intemple
 from .rings import tick_rings
@@ -87,6 +88,15 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
         # any front-end, and so a test can assert it (PLAN-INVENT.md §6:
         # a plain `i` must not tick the world).
         return []
+
+    if isinstance(cmd, LookCommand):
+        # C: ':' -> dolook (invent.c 4370-4383) -- an explicit look is
+        # ECMD_OK too (the clock does not advance), but unlike a
+        # listing its LINES come out of the core (the "You see here ...
+        # report), so step answers it with the events and no turn
+        # (PLAN-PICKUP.md phase E).  The front-ends print the lines
+        # without stepping.
+        return dolook(world)
 
     # C: a wear refusal is ECMD_OK -- canwearobj answers 0 and the command
     # returns before anything moves (do_wear.c 2225-2226): no per-turn
@@ -353,6 +363,15 @@ def _do_move(world: World, actor_id: str, dx: int, dy: int, rng) -> List[Event]:
         # C: the spoteffects() -> check_special_room() half of a hero
         # move (hack.c) -- the special-room entry message
         events += _room_entry(world, oldpos, dest, rng)
+        # C: the after-a-move look hook (PLAN-PICKUP.md decision 8):
+        # C reaches check_here() through spoteffects -> pickup(1)'s
+        # autopickup tail (hack.c 3381 + pickup.c 903-904 -- C's order
+        # is room entry, then the look); with no autopickup yet (phase
+        # F), the hook is check_here() itself: the "You see here ..."
+        # line of the destination square, or the engraving on an empty
+        # one.  C runs it only on a successful move (u.umoved), which
+        # is exactly where this sits -- the refusals above returned.
+        events += check_here(world)
     return events
 
 

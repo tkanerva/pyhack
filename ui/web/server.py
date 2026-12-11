@@ -93,6 +93,7 @@ from core.commands import (
     Command,
     ContainerCommand,
     ListCommand,
+    LookCommand,
     MoveCommand,
     PayCommand,
     PickupCommand,
@@ -199,6 +200,11 @@ def command_for_key(key: str) -> Optional[Command]:
     if key == "s":
         # C: 's' -> dosearch, src/detect.c -- the 3x3 ring search
         return SearchCommand()
+    if key == ":":
+        # C: ':' -> dolook, src/invent.c 4370-4383 (PLAN-PICKUP.md
+        # phase E) -- "look at what is here"; step answers it with the
+        # lines and spends no turn (C: ECMD_OK)
+        return LookCommand()
     if key == "#loot":
         # C: '#loot' -> doloot, src/pickup.c (PLAN-PICKUP.md phase C,
         # decision 5).  The browser's movement set owns `l`, so the

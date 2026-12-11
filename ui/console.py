@@ -25,6 +25,7 @@ from core.commands import (
     DropCommand,
     FireCommand,
     ListCommand,
+    LookCommand,
     MoveCommand,
     OfferCommand,
     PayCommand,
@@ -458,6 +459,12 @@ def read_command(
     # the 3x3 ring -- secret doors, secret corridors, unseen traps
     if not rest and first == "s":
         return SearchCommand()
+    # the look command (C: ':' -> dolook, src/invent.c 4370-4383;
+    # PLAN-PICKUP.md phase E): C's own key, "look at what is here" --
+    # no prompt, no second keystroke.  step answers it with the lines
+    # and spends no turn (C: ECMD_OK)
+    if not rest and first == ":":
+        return LookCommand()
     # the container command (C: 'l' -> doloot -> use_container, src/
     # pickup.c; PLAN-PICKUP.md phase C, decision 5 -- the console asks
     # take-out / put-in / look, the core selects).  `l<letter>` works a

@@ -36,7 +36,13 @@ turn. The core has **no I/O, no global state, and no broadcast bus**:
         +-- pickup                 (pickup.py: pickup(0|1) -- the 'g'
         |                          topmost and the ',' whole-pile walk,
         |                          the observe_object discovery intent;
-        |                          PLAN-PICKUP.md phase A)
+        |                          the capacity group (carry_count /
+        |                          lift_object / encumber_msg), the
+        |                          containers (in/out/use_container,
+        |                          #loot) and the look_here group --
+        |                          the ':' command + the move hook's
+        |                          check_here; PLAN-PICKUP.md,
+        |                          phases A-E landed)
         +-- inventory              (invent.py: the pack + its letters,
         |                          the single writer of where an item
         |                          is; PLAN-INVENT.md)

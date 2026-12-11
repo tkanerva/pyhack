@@ -142,6 +142,9 @@ def main() -> None:
         "cold and the cone of cold book run the SAME effect (the shared "
         "zap registry)."
     )
+    print("   : looks at what is here without picking anything up")
+    print("   (C: ':' -> dolook) -- and walking onto a square with an")
+    print("   item on it says what you see there (C's check_here).")
     print("   Bump into a monster to attack it!")
     print("   Traps trigger when you step on them (30% chance).")
     print("   The AC on the status line is the computed effective AC")

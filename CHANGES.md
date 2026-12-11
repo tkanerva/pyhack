@@ -5,6 +5,74 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 39: `look_here` -- PLAN-PICKUP.md phase E
+
+**Why:** walking onto a scroll said nothing (you had to pick it up to
+find out what it was) and there was no ":" command.  Phase E lands
+C's own look group -- `look_here` (invent.c 4149-4367), `dolook`
+(4370-4383, the `:` command) and `check_here` (pickup.c 429-456) --
+plus `read_engr` (engrave.c 319-406) and the plan's item-3 subset of
+`describe_decor`.  What landed:
+
+1. **`core/pickup.py`**: the look_here group -- `look_here` (C's arms:
+   the pile-limit skip at `PILE_LIMIT = 5` (C's `flags.pile_limit`),
+   the trap head naming an UNSEEN trap underfoot, the blind "You try
+   to feel what is lying here on the <surface>." line, the no-object
+   tail ("You see no objects here."), the single-object "You see here
+   <doname>.", the multi-object "Things that are here:" listing (C's
+   NHW_MENU becomes the port's per-line events), the pool / lava
+   arms); `dolook` (C's obj_cnt 0 -- the explicit look lists the WHOLE
+   pile past the limit); `check_here` (the count-then-look wrapper and
+   the empty-square engraving tail); `read_engr` (the six engraving
+   lines + the "You read the words: \"...\"." tail, the blind "feel
+   the words" arm, C's sight-gated DUST arm) and `describe_decor` (the
+   item-3 subset: the function exists, answers None for the terrain the
+   demo generates -- the furniture lines land with the terrain waves).
+   `simple_look` / `n_or_more` are NOT ported (query_objlist menu
+   machinery -- PLAN-INVENT phase G; C's callers never reach them in
+   the port's single-square shape).  Named skips: the engulfer's
+   stomach, the gas-region head, the dfeature line, the ice / altar
+   arms, the can_reach_floor tail, the doname_with_price shop suffix,
+   the cockatrice feels, the last_msg bookkeeping (the module
+   docstring lists the spans).
+2. **The wiring**: `LookCommand` (`core/commands.py`, re-exported by
+   `core`); the console's `:` key and the web's `:` (C's own key,
+   cmd.c 1764); the `step` arm answers it with the events and NO turn
+   (C: dolook is ECMD_OK -- the same contract as the listing, but its
+   lines come out of the core); **the `_do_move` hook** (decision 8):
+   a successful hero move runs `check_here` after the room entry (C's
+   order: spoteffects -> pickup(1) -> check_here's autopickup tail,
+   hack.c 3381 + pickup.c 903-904), so walking onto a floor item's
+   square prints C's "You see here ..." line.
+3. **Tests**: 20 new in `tests/test_pickup_look.py` (the single /
+   multi / whole-pile / pile-limit / empty / blind / trap / pool
+   arms, the engraving reads incl. the blind DUST silence, the
+   describe_decor subset, the no-turn `:` command, the move hook, the
+   console + web key bindings).  Suite 2012 → **2032 green**, mypy
+   clean over **144 files**, flake8 / black clean; the move hook
+   mutation-checked (removing it turned EXACTLY the hook test red,
+   restored, re-verified green).
+
+**C facts the round pinned:** (1) C's no-object tail reads the
+engraving BEFORE the "no objects" line (4293 before 4294-4295) and
+the listing arm reads it AFTER the menu (4364) -- the engraving lines
+sit where C's display order puts them; (2) C's DUST engraving arm is
+sight-gated (`if (!Blind)`, 331) and the words print only inside
+`if (sensed)` -- a blind hero reads NOTHING off a dust scrawl, but
+feels an ENGRAVE / BURN (337-348); (3) the pile-limit skip needs
+`obj_cnt >= pile_limit` with a positive limit, so C's dolook (obj_cnt
+0) always lists in full; (4) C's look_here is ECMD_OK -- an explicit
+look costs no turn (the move hook's check_here rides the MOVE's turn,
+not its own).
+
+**The decision-8 audit (the plan's §6 trap):** no existing test walks
+the hero onto a floor item's square -- the demo cave's HERO_POS and
+its 22 floor kit positions are disjoint from every scripted move path
+(test_step / test_console / test_demo / test_main audited), which is
+why the hook landed with ZERO test semantics changed.  The two
+determinism pins (test_step / test_demo) compare two runs of the same
+seed, so the new line rides both sides identically.
+
 ## Wave 38: `#loot` -- PLAN-PICKUP.md phase D
 
 **Why:** phase C (Wave 37) landed the container mechanics but the
