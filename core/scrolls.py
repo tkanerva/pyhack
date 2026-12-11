@@ -38,17 +38,21 @@ their C provenance:
                       the non-human / cursed direct confusion, the
                       already-confused arms (the purple-glow refresh or
                       the blessed cure), and the umconf hit-charge arm
+- SCR_SCARE_MONSTER   seffect_scare_monster (src/read.c 1455-1487):
+                      the per-visible-monster wake-and-flee / scare
+                      walk, the pet-excluded laugh counter, and the two
+                      You_hear tails (the port's MessageEvents -- no
+                      sound-effect system)
 - SCR_TELEPORTATION   seffect_teleportation -> scrolltele (src/
                       teleport.c), on the walkable floor-tile set
                       (rules.teleport_to_floor -- the same dungeon
                       tile check the demo's trap / monster placement
                       uses)
 
-STUB: the remaining C seffect_* handlers -- scare monster, create
-monster, taming, genocide, light, gold / food detection, identify,
-magic mapping, amnesia, fire, earth, punishment, charging, stinking
-cloud -- raise NotImplementedError when read (the demo never carries
-them).  Each lands with the machinery it needs:
+STUB: the remaining C seffect_* handlers -- create monster, taming,
+genocide, light, gold / food detection, identify, magic mapping,
+amnesia, fire, earth, punishment, charging, stinking cloud -- raise
+NotImplementedError when read (the demo never carries them).  Each lands with the machinery it needs:
 (the gold-detection scroll -- ``seffect_gold_detection`` ->
 gold_detect, detect.c 335+ -- is NOT a one-liner despite PLAN-INVENT
 phase E's note: C's marking is built on the map-object display
@@ -116,6 +120,7 @@ from .events import Event, MessageEvent, StatusEvent
 from .hacklib import is_blind, is_confused
 from .invent import useup
 from .items import wielded_of
+from .mondata import resists_sleep
 from .monst_defs import S_HUMAN
 from .objects import (
     W_ARMC,
@@ -131,6 +136,7 @@ from .objects import (
     object_type,
 )
 from .rules import process_events, roll, teleport_to_floor
+from .vision import can_see
 from .types import Item, Monster, ObjectType, ScrollType, World
 from . import worn
 
@@ -609,6 +615,98 @@ def _seffect_confuse_monster(
     return events
 
 
+def _seffect_scare_monster(world: World, mon: Monster, scroll: Item) -> List[Event]:
+    """C: seffect_scare_monster (src/read.c 1455-1487).
+
+    The per-monster walk (C's fmon list -> the port's actor map; C's
+    DEADMONSTER skip is the port's `alive` filter, the level filter is
+    the port's flat-list discipline -- only THIS level's monsters
+    answer the scroll):
+
+    - a hero who CAN see the monster (C's `cansee(mx, my)`):
+      - confused reader OR cursed scroll: the WAKE arm (1468-1470) --
+        C clears mflee / mfrozen / msleeping and sets mcanmove.  The
+        port has no mfrozen / mcanmove pair (a frozen monster is the
+        `stuck` stand-in, kick.ghitm's precedent), so the wake clears
+        mflee, sleeping and stuck; mcanmove = 1 has no field to write.
+      - else the monster must not resist sleep (C's
+        `resist(mtmp, sobj->oclass, 0, NOTELL)` -- the oclass is
+        SCROLL_CLASS and C's resist() routes that class to the
+        SLEEPRES bit, att.c 2040+): a sleeper resists and stays put;
+        otherwise `monflee(mtmp, 0, FALSE, FALSE)` -- the port's
+        monflee subset with C's fleetime 0: the UNTIMED flee (`!first
+        || !mflee` is always true for first == FALSE, so the body runs;
+        `!fleetime` zeroes mfleetim; fleemsg FALSE so NO "turns to
+        flee" line prints), then mflee = 1.  C's ustuck release, the
+        Vrock gas cloud and the mon_track_clear are named skips.
+      - `!mtmp->mtame`: ct++ -- "pets don't laugh at you".  The port
+        has no tameness (no mpar / pet field), so every visible
+        monster counts (the named skip: with no pets in the tree the
+        arms are indistinguishable).
+
+    The tail (1477-1486): a SCARE scroll (C's `otyp == SCR_SCARE_
+    MONSTER` -- the port's only caller) ALWAYS speaks, even with an
+    empty room (ct == 0): the confused / cursed reader hears the sad
+    wailing, the sane one the maniacal laughter, and the location word
+    follows ct ("close by" with witnesses, "in the distance" without).
+    C's Soundeffect pair is a named skip (no sound-effect system); the
+    You_hear lines are the port's MessageEvents.
+
+    The whole walk and tail are DRAW-FREE (no rng parameter -- C
+    spends none); a bare test world sees everything once `step` has
+    run `vision_recalc` (C's moveloop recalc runs before rhack too).
+    """
+    scursed = scroll.cursed
+    confused = is_confused(mon)
+    ct = 0
+    for other in world.actors.values():
+        if other.is_hero or not other.alive:
+            continue  # C: DEADMONSTER; the hero is not on C's fmon list
+        if other.lev != world.lev:
+            continue  # C: fmon is the CURRENT level's monster list
+        if not can_see(world, other.pos):
+            continue  # C: cansee(mtmp->mx, mtmp->my)
+        if confused or scursed:
+            # C: mflee = mfrozen = msleeping = 0; mcanmove = 1
+            other.mflee = 0
+            other.mfleetim = 0
+            other.sleeping = 0
+            other.stuck = 0
+        elif not _resists_scare(other):
+            _monflee_untimed(other)
+        # C: if (!mtmp->mtame) ct++ -- the port has no tameness (skip)
+        ct += 1  # "pets don't laugh at you": no pets exist to exclude
+    wail = confused or scursed
+    events: List[Event] = [
+        MessageEvent(
+            f"You hear {'sad wailing' if wail else 'maniacal laughter'} "
+            f"{'in the distance' if not ct else 'close by'}."
+        )
+    ]
+    return events
+
+
+def _resists_scare(mon: Monster) -> bool:
+    """C: resist(mtmp, SCROLL_CLASS, 0, NOTELL) (att.c) -- the sleep
+    resistance IS the scare resistance (the oclass routes to the
+    SLEEPRES bit).  A flat-stat demo monster carries no mdata; C's
+    data is never NULL, and the demo kinds all sleep-resist nothing,
+    so the False default is C's answer for them."""
+    if mon.mdata is None:
+        return False
+    return resists_sleep(mon.mdata)
+
+
+def _monflee_untimed(mon: Monster) -> None:
+    """C: monflee(mtmp, 0, FALSE, FALSE) (monmove.c 462-530), the
+    scroll's fleetime-0 subset: `!first` makes the body run, `!fleetime`
+    zeroes mfleetim (C: "don't lose untimed scare"), fleemsg FALSE
+    prints NOTHING, mflee = 1.  C's u.ustuck release / Vrock gas cloud /
+    mon_track_clear are named skips."""
+    mon.mfleetim = 0
+    mon.mflee = 1
+
+
 def _seffect_remove_curse(world: World, mon: Monster, scroll: Item) -> List[Event]:
     """C: seffect_remove_curse (src/read.c), the unconfused branch:
     "You feel like someone is helping you."; a cursed scroll then
@@ -694,6 +792,8 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
         events += _seffect_remove_curse(world, actor, item)
     elif st is ScrollType.CONFUSE_MONSTER:
         events += _seffect_confuse_monster(world, actor, item, rng)
+    elif st is ScrollType.SCARE_MONSTER:
+        events += _seffect_scare_monster(world, actor, item)
     elif st is ScrollType.TELEPORTATION:
         events += _seffect_teleportation(world, actor, rng)
     else:

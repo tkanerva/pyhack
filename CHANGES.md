@@ -5,6 +5,60 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 47: the scare-monster scroll -- the third scroll STUB port
+
+**Why:** HANDOFF §5's recommended Wave 47 item.  `seffect_scare_
+monster` (read.c 1455-1487) needed one small new monster field pair
+(`Monster.mflee` / `mfleetim`, C: monst.h 112-113) and the sleep
+resistance the port already had.  What landed (suite **2154 → 2163
+green**, mypy clean over **147 files**, flake8 / black clean):
+
+1. **`core/types.py`**: `Monster.mflee` / `Monster.mfleetim` (C:
+   mtmp->mflee / mfleetim).  fleetime 0 is C's UNTIMED flee (the
+   scroll's `monflee(mtmp, 0, FALSE, FALSE)`); the port has no
+   mfrozen / mcanmove pair, so C's confused/scursed wake arm clears
+   mflee + sleeping + the `stuck` stand-in (kick.ghitm's precedent).
+2. **`core/rules.py`**: `tick_actor`'s mfleetim decrement (C:
+   mon_regen, mon.c 1205-1206) -- a TIMED flee counts down per turn
+   and clears mflee at 0; the untimed flee is NOT ticked here (C ends
+   it through m_move's regain-courage arm, monmove.c 758-760, the
+   combat wave's).
+3. **`core/scrolls.py`**: `_seffect_scare_monster` + the
+   `read_scroll` branch, C's walk in C's gate order: the DEADMONSTER
+   / level / `cansee(mx, my)` gates; the confused || cursed WAKE arm
+   (mflee / mfrozen / msleeping cleared, mcanmove = 1 -- the port
+   clears the three state stand-ins); else the
+   `!resist(mtmp, SCROLL_CLASS, 0, NOTELL)` sleep gate (C's oclass
+   routes to the SLEEPRES bit, att.c) and `monflee(0, FALSE, FALSE)`
+   -- the fleetime-0 subset: mfleetim zeroed ("don't lose untimed
+   scare"), mflee = 1, NO "turns to flee" line (fleemsg FALSE).  The
+   `!mtmp->mtame` pet exclusion is a named skip (no tameness in the
+   tree).  The tail: a scare scroll ALWAYS speaks (C's `otyp ==
+   SCR_SCARE_MONSTER || !ct`) -- the wailing / laughter word by the
+   confused/cursed gate, the location word by ct ("close by" /
+   "in the distance"); C's Soundeffect pair a named skip (no sound
+   system).  The whole walk is DRAW-FREE (C spends no dice; the empty
+   SeqRng tripwire holds).
+4. **Tests**: 9 new in `tests/test_scroll.py` (the sane flee with the
+   untimed pin and the close-by line, the unseen-monster gate + the
+   in-the-distance tail, the sleep resistor's stand-put, the cursed
+   wake of a sleeping+fleeing monster, the confused reader's wake +
+   wail, the re-untiming of a timed flee, the other-level skip, the
+   dead-monster skip, the mfleetim tick-and-clear).  The wake/flee
+   gate mutation-checked (neutering it turned EXACTLY the two wake
+   tests red, restored, re-verified green).
+
+**C facts the round pinned:** (1) C's `resist(mtmp, SCROLL_CLASS, 0,
+NOTELL)` IS the sleep resistance -- a sleep resistor (the quivering
+blob) ignores a sane hero's scare scroll but is still WOKEN by a
+cursed one; (2) the wake arm is the ELSE of the flee -- a cursed
+scroll never frightens, it only wakes; (3) `monflee(0)` on an
+already-timed flee makes it UNTIMED (the mfleetim zero precedes
+everything); (4) a scare scroll speaks even with an EMPTY room (the
+`otyp == SCR_SCARE_MONSTER ||` arm) -- "in the distance";
+(5) C's fmon walk is the CURRENT level's list -- a monster on another
+level never answers the scroll.
+
 ## Wave 46: the confuse-monster scroll -- the second scroll STUB port
 
 **Why:** HANDOFF §5's recommended Wave 46 batch item 1.

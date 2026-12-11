@@ -1140,6 +1140,20 @@ class Monster:
     # monster side (mstun) does not exist yet -- the subset's
     # monsters are never stunned.
     stunned: int = 0
+    # C: mtmp->mflee / mtmp->mfleetim (monst.h 112-113): the flee flag
+    # and its turn counter -- 0 fleetime is C's UNTIMED flee (the
+    # scroll of scare monster's monflee(mtmp, 0, FALSE, FALSE); an
+    # untimed flee lasts until the monster regains courage at full
+    # health, monmove.c 758-760).  Written by core.scrolls.
+    # _seffect_scare_monster (the only writer today); ticked down
+    # per turn by core.rules.tick_actor (C: mon_regen, mon.c
+    # 1205-1206) and read by the step monster loop's flee arm (C:
+    # m_move's appr = -1, monmove.c 1859).  The port has no
+    # mcanmove / mfrozen pair (a frozen monster is the stuck
+    # stand-in, as in kick.ghitm), so C's confused/scursed wake arm
+    # clears sleeping + stuck only.
+    mflee: int = 0
+    mfleetim: int = 0
     # hunger (C: you.h u.uhunger / u.uhs -- src/eat.c).  The gauge is
     # 0..2000 (start 900, the init_uhunger value; negative = the
     # starving deficit); uhs is the computed HungerState.  fainted is

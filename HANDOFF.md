@@ -13,10 +13,53 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the confuse-monster scroll round):
+**Current tree state (the scare-monster scroll round):
+Wave 47 landed — the THIRD scroll STUB port: SCR_SCARE_MONSTER
+(`seffect_scare_monster`, read.c 1455-1487, all arms — the wake /
+flee / resist gates and both You_hear tails); 14 of `read.c`'s
+`seffects()` STUBs remain.**  What landed (suite **2154 → 2163
+green**, mypy clean over **147 files**, flake8 / black clean):
+
+1. **`core/types.py`**: `Monster.mflee` / `Monster.mfleetim` (C:
+   monst.h 112-113; fleetime 0 is C's UNTIMED flee).  The port has no
+   mfrozen / mcanmove pair, so C's confused/scursed wake arm clears
+   mflee + sleeping + the `stuck` stand-in (kick.ghitm's precedent).
+   The scroll is the only writer; `rules.tick_actor` carries C's
+   mon_regen decrement (mon.c 1205-1206) — a TIMED flee counts down
+   and clears at 0, the untimed one is NOT ticked (C ends it through
+   m_move's regain-courage arm, monmove.c 758-760 — the combat wave's).
+2. **`core/scrolls.py`**: `_seffect_scare_monster` + the `read_scroll`
+   branch, C's walk in C's gate order — the DEADMONSTER / level /
+   `cansee(mx, my)` gates; the `confused || scursed` WAKE arm (never
+   frightens, only wakes); else the `!resist(mtmp, SCROLL_CLASS, 0,
+   NOTELL)` sleep gate (C's oclass routes to the SLEEPRES bit — the
+   quivering blob's MR_SLEEP is the fixture) and `monflee(0, FALSE,
+   FALSE)` — the fleetime-0 subset: mfleetim zeroed ("don't lose
+   untimed scare", so a timed flee becomes untimed), mflee = 1, NO
+   "turns to flee" line.  The `!mtmp->mtame` pet exclusion is a named
+   skip (no tameness).  The tail: a scare scroll ALWAYS speaks (C's
+   `otyp == SCR_SCARE_MONSTER || !ct`) — wailing / laughter by the
+   gate, "close by" / "in the distance" by ct; C's Soundeffect pair a
+   named skip.  The whole walk is DRAW-FREE (the empty-SeqRng
+   tripwire holds).
+3. **Tests**: 9 new in `tests/test_scroll.py` — the sane flee, the
+   unseen gate + the distance tail, the sleep resistor, the cursed
+   wake of a sleeping+fleeing monster, the confused reader's wake +
+   wail, the re-untiming, the other-level skip, the dead skip, the
+   mfleetim tick-and-clear.  The wake/flee gate mutation-checked
+   (neutering it turned EXACTLY the two wake tests red, restored,
+   re-verified green).
+
+**C facts the round pinned:** (1) C's `resist(mtmp, SCROLL_CLASS, 0,
+NOTELL)` IS the sleep resistance; (2) the wake arm is the ELSE of the
+flee — a cursed scroll never frightens; (3) `monflee(0)` on a timed
+flee makes it UNTIMED; (4) the scare scroll speaks even with an EMPTY
+room; (5) C's fmon walk is the CURRENT level's list.
+
+**Previous round (the confuse-monster scroll round):
 Wave 46 landed — the SECOND scroll STUB port: SCR_CONFUSE_MONSTER
 (`seffect_confuse_monster`, read.c 1400-1452, ALL arms — the blind
-tingle ladder included); 15 of `read.c`'s `seffects()` STUBs remain.**
+tingle ladder included).**
 What landed (suite **2140 → 2154 green**, mypy clean over **147
 files**, flake8 / black clean):
 
@@ -2118,25 +2161,27 @@ to `/Users/topik/llm_workspace/.trash` — no new stray.)
 
 ## 5. Next steps
 
-**The next writable act (Wave 47 onward): the scroll STUBs (15 of
-`read.c`'s `seffects()` still raise — Wave 46 landed SCR_CONFUSE_
+**The next writable act (Wave 48 onward): the scroll STUBs (14 of
+`read.c`'s `seffects()` still raise — Wave 47 landed SCR_SCARE_
 MONSTER, all arms), PLAN-SEARCH §5 item 4 (monster searching,
 `m_search_items` / monmove.c), or the §4 small items.  The
-recommended next scroll: `seffect_scare_monster` (read.c
-1455-1487 — needs a `Monster.mflee` field or a named skip; no
-`mflee` / `mcanmove` in the port; C's loop is per-visible-monster —
-the confused/scursed wake-and-flee, the `monflee(mtmp, 0, FALSE,
-FALSE)` arm, the `ct` pet-excluded laugh counter, and the two
-`Soundeffect` / `You_hear` tails (no sound-effect system: the
-"maniacal laughter close by." / "sad wailing in the distance."
-lines would be the port's MessageEvents)).  The
-`seffect_light` / `litroom` wave (1742-1786, 2492-2636) needs care:
-the port's `vision_recalc` treats everything as lit (the
+recommended next scroll: `seffect_remove_curse`'s CONFUSED branch
+(read.c 1490-1606 — the unconfused half is already ported in
+core/scrolls.py; the confused half adds the blessed/cursed flip and
+the "Hmmm..." reaction line, needs no new machinery) — or the
+`seffect_light` / `litroom` wave (1742-1786, 2492-2636), which
+needs care: the port's `vision_recalc` treats everything as lit (the
 no-light-sources STUB); `Tile.lit` / `waslit` and `do_clear_area`
 exist; radius 9 blessed / 5 plain.  PLAN-THROW is COMPLETE (Wave
 44); PLAN-KICK's phases A-C are COMPLETE (Wave 43); PLAN-INVENT's
 phases A-G are COMPLETE (phase H `#adjust` is deferred by the plan
 itself).**
+
+~~**The scroll STUB `seffect_scare_monster`**~~ — **DONE** (Wave
+47, see §2: `_seffect_scare_monster` (all arms — the wake / flee /
+sleep-resist gates, the ct tail, both You_hear lines),
+`Monster.mflee` / `mfleetim` + the tick_actor decrement, 9 tests in
+`tests/test_scroll.py`, one mutation check; 2163 green).
 
 ~~**The scroll STUB `seffect_confuse_monster`**~~ — **DONE** (Wave
 46, see §2: `_seffect_confuse_monster` (all arms incl. the blind

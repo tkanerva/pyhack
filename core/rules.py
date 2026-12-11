@@ -468,6 +468,15 @@ def tick_actor(world: World, actor_id: str, rng) -> List[Event]:
         a.blind -= 1
     if is_hallucinating(a):
         a.hallucinating -= 1
+    # C: mon_regen's flee timeout (mon.c 1205-1206): the mfleetim
+    # counter runs down every monster turn; hitting 0 clears mflee.
+    # The untimed scare-monster flee (mfleetim == 0) is NOT ticked --
+    # C ends it through m_move's regain-courage arm instead (C
+    # monmove.c 758-760, the combat wave's).
+    if a.mfleetim:
+        a.mfleetim -= 1
+        if a.mfleetim == 0:
+            a.mflee = 0
     if is_poisoned(a):
         a.poisoned -= 1
         events += apply_damage(

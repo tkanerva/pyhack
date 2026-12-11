@@ -53,6 +53,7 @@ import pytest
 
 from core import MoveCommand, ReadCommand, step
 from core.events import MessageEvent
+from core.monst import MONS, PM_GOBLIN, PM_QUIVERING_BLOB
 from core.objects import (
     ObjClass,
     ObjType,
@@ -65,7 +66,7 @@ from core.objects import (
 from core.scrolls import read_scroll
 from core.types import Item, ObjectType, ScrollType
 from core.worn import which_armor
-from conftest import SeqRng, make_world
+from conftest import SeqRng, make_monster, make_world
 
 O = ObjType  # noqa: E741 -- the house alias for the object table
 
@@ -1037,3 +1038,177 @@ def test_confuse_monster_blind_blessed_cure_faint_buzz():
     ev = read(w, scr, SeqRng())
     assert w.hero.confused == 0
     assert "A faint buzz surrounds your head." in texts(ev)
+
+
+# ------------------------------------------------------------
+# SCR_SCARE_MONSTER (seffect_scare_monster, read.c 1455-1487)
+# ------------------------------------------------------------
+
+GOBLIN = MONS[PM_GOBLIN]
+# the sleep-resisting kind (C: MR_SLEEP -- the resist(SCROLL_CLASS)
+# scare resistance; monst.h 142's quivering blob row)
+BLOB = MONS[PM_QUIVERING_BLOB]
+
+
+def _seen(w):
+    """C's moveloop runs vision_recalc() before rhack, so a scroll read
+    mid-game sees the room; the direct read() helper needs the same
+    recalc (a bare test world sees nothing until one runs)."""
+    from core.vision import vision_recalc
+
+    vision_recalc(w)
+    return w
+
+
+def test_scare_monster_flees_the_visible_monster():
+    """C: the sane hero's walk (1471-1472): every monster the hero can
+    see that does NOT resist sleep gets ``monflee(mtmp, 0, FALSE,
+    FALSE)`` -- the UNTIMED flee: mfleetim stays 0 ("don't lose
+    untimed scare") and mflee = 1, with fleemsg FALSE so NO "turns to
+    flee" line prints.  The tail (1477-1486): the sane reader hears
+    "maniacal laughter close by." (ct >= 1).  Draw-free."""
+    w = _seen(make_world(monsters=[make_monster("goblin", pos=(8, 4))]))
+    scr = add_scroll(w, make_scroll(ScrollType.SCARE_MONSTER))
+    ev = read(w, scr, SeqRng())  # the empty SeqRng is the tripwire
+    goblin = w.actors["goblin_0"]
+    assert (goblin.mflee, goblin.mfleetim) == (1, 0)
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "You hear maniacal laughter close by.",
+    ]
+
+
+def test_scare_monster_unseen_monster_is_untouched():
+    """C: the ``cansee(mtmp->mx, mtmp->my)`` gate (1467) -- a monster
+    the hero cannot see (no vision_recalc ran: the hero sees nothing)
+    neither flees nor counts, and the empty room's tail is "in the
+    distance" (C's ``otyp == SCR_SCARE_MONSTER || !ct`` arm always
+    speaks for a scare scroll)."""
+    w = make_world(monsters=[make_monster("goblin", pos=(8, 4))])
+    scr = add_scroll(w, make_scroll(ScrollType.SCARE_MONSTER))
+    ev = read(w, scr, SeqRng())
+    goblin = w.actors["goblin_0"]
+    assert goblin.mflee == 0
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "You hear maniacal laughter in the distance.",
+    ]
+
+
+def test_scare_monster_sleep_resistor_stays():
+    """C: the ``!resist(mtmp, sobj->oclass, 0, NOTELL)`` gate
+    (1471) -- resists(SCROLL_CLASS) routes to the SLEEPRES bit, and a
+    sleep resistor (the quivering blob's MR_SLEEP) does NOT flee; it
+    still counts ("pets don't laugh at you"), so the tail stays
+    "close by"."""
+    # the "blob" kind has no MONSTER_STATS row, so the fixture borrows
+    # the goblin's vitals (HANDOFF §4's make_monster lesson)
+    w = _seen(
+        make_world(
+            monsters=[
+                make_monster(
+                    "blob",
+                    pos=(8, 4),
+                    hp=10,
+                    max_hp=10,
+                    ac=8,
+                    damage=1,
+                    mdata=BLOB,
+                )
+            ]
+        )
+    )
+    scr = add_scroll(w, make_scroll(ScrollType.SCARE_MONSTER))
+    ev = read(w, scr, SeqRng())
+    blob = w.actors["blob_0"]
+    assert blob.mflee == 0
+    assert "You hear maniacal laughter close by." in texts(ev)
+
+
+def test_scare_monster_cursed_scroll_wakes_sleeping_monster():
+    """C: the ``confused || scursed`` wake arm (1468-1470): a CURSED
+    scroll clears mflee / mfrozen / msleeping and sets mcanmove -- a
+    sleeping, fleeing monster is woken and flees NO LONGER (the wake
+    arm is the ELSE of the flee: the woken monster does not flee).  The
+    port has no mfrozen / mcanmove pair, so the wake clears mflee +
+    sleeping (+ the stuck stand-in).  The cursed reader hears the sad
+    wailing (1478-1479 / 1483-1485)."""
+    w = _seen(
+        make_world(
+            monsters=[
+                make_monster("goblin", pos=(8, 4), sleeping=5, mflee=1, mfleetim=3)
+            ]
+        )
+    )
+    scr = add_scroll(w, make_scroll(ScrollType.SCARE_MONSTER, cursed=True))
+    ev = read(w, scr, SeqRng())
+    goblin = w.actors["goblin_0"]
+    assert (goblin.mflee, goblin.mfleetim, goblin.sleeping) == (0, 0, 0)
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "You hear sad wailing close by.",
+    ]
+
+
+def test_scare_monster_confused_reader_wakes_and_wails():
+    """C: the confused reader takes the SAME wake arm as the cursed
+    scroll (the ``confused || scursed`` gate, 1468) and the same
+    wailing tail -- no monster flees, the hero hears "sad wailing
+    close by"."""
+    w = _seen(make_world(monsters=[make_monster("goblin", pos=(8, 4))]))
+    w.hero.confused = 5
+    scr = add_scroll(w, make_scroll(ScrollType.SCARE_MONSTER))
+    ev = read(w, scr, SeqRng())
+    goblin = w.actors["goblin_0"]
+    assert goblin.mflee == 0  # woken, not frightened
+    assert "You hear sad wailing close by." in texts(ev)
+
+
+def test_scare_monster_already_fleeing_monster_is_recharged_untimed():
+    """C's monflee(0) on an ALREADY-fleeing monster (monmove.c
+    475-478): ``!fleetime`` zeroes mfleetim FIRST -- a timed flee
+    becomes UNTIMED ("don't lose untimed scare")."""
+    w = _seen(make_world(monsters=[make_monster("goblin", pos=(8, 4))]))
+    goblin = w.actors["goblin_0"]
+    goblin.mflee, goblin.mfleetim = 1, 7
+    scr = add_scroll(w, make_scroll(ScrollType.SCARE_MONSTER))
+    read(w, scr, SeqRng())
+    assert (goblin.mflee, goblin.mfleetim) == (1, 0)  # re-untimed
+
+
+def test_scare_monster_other_level_ignores_the_scroll():
+    """C's fmon is the CURRENT level's list -- a monster on another
+    level (the port's flat-list lev discipline) neither flees nor
+    counts: the tail stays "in the distance"."""
+    w = _seen(make_world(monsters=[make_monster("goblin", pos=(8, 4), lev=2)]))
+    scr = add_scroll(w, make_scroll(ScrollType.SCARE_MONSTER))
+    ev = read(w, scr, SeqRng())
+    assert w.actors["goblin_0"].mflee == 0
+    assert "You hear maniacal laughter in the distance." in texts(ev)
+
+
+def test_scare_monster_dead_monster_is_skipped():
+    """C: DEADMONSTER(mtmp) skips the walk (1465-1466) -- a dead
+    monster neither flees nor counts toward ct."""
+    w = _seen(make_world(monsters=[make_monster("goblin", pos=(8, 4), alive=False)]))
+    scr = add_scroll(w, make_scroll(ScrollType.SCARE_MONSTER))
+    ev = read(w, scr, SeqRng())
+    assert "You hear maniacal laughter in the distance." in texts(ev)
+
+
+def test_scare_monster_mfleetim_ticks_and_clears():
+    """C: mon_regen's timeout (mon.c 1205-1206, the port's
+    rules.tick_actor): a TIMED flee counts down per turn and clears
+    mflee at 0.  The UNTIMED (mfleetim 0) flee is NOT ticked here --
+    C ends it through m_move's regain-courage arm instead."""
+    w = make_world(monsters=[make_monster("goblin", pos=(8, 4))])
+    goblin = w.actors["goblin_0"]
+    goblin.mflee, goblin.mfleetim = 1, 1
+    from core.rules import tick_actor
+
+    tick_actor(w, "goblin_0", SeqRng())
+    assert (goblin.mflee, goblin.mfleetim) == (0, 0)  # the 0 clears mflee
+    # the untimed flee survives the tick (no counter to run out)
+    goblin.mflee, goblin.mfleetim = 1, 0
+    tick_actor(w, "goblin_0", SeqRng())
+    assert goblin.mflee == 1
