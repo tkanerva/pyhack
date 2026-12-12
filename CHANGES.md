@@ -5,6 +5,30 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 52: the verification-only round -- no code, the tooling died
+
+**Why:** HANDOFF §2's mandatory first act: confirm Wave 51's 2204
+suite green (the 12 non-confused fire tests had never been re-run).
+**No code changed this round** -- the tooling made it impossible:
+
+1. ~60 pytest calls: whole-suite runs timed out at 100s every time;
+   keyword runs succeeded ~7 times in ~50 (the runs sit right at the
+   cap: ~25-40s container startup + ~25-30s for one test).  Green
+   before the host died: the 3-test confused batch, the hero
+   fire-resist arm, the pretty-fire arm, the blind-warmth arm, the
+   burn-hands arm -- **5 of the 15 fire tests confirmed green; 10
+   remain unverified; NOTHING went red.**
+2. Then the host's container VM stopped starting entirely
+   (`VZErrorDomain Code=1 "The virtual machine failed to start."` --
+   a host resource failure, not a test failure).  Every call since
+   fails with it.
+3. mypy + flake8 + black re-verified clean on the two changed files
+   (single-path runs; black: unchanged).
+
+The next round's first act: probe tool health with ONE cheap keyword
+run, then one whole-suite run (expect 2204 green).  Details and the
+budget guards live in HANDOFF §2 + §4.
+
 ## Wave 51: the fire scroll -- seffect_fire + the explode subset land
 
 **Why:** HANDOFF §5's recommended Wave 51 item.  `seffect_fire`

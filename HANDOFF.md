@@ -47,14 +47,35 @@ disagreement, found by the tests.  Named skips: the other explode
    loop-safe — the resist lottery always loses, burnarmor's walk
    always answers the torso case).
 
-**Verification caveat (READ THIS FIRST NEXT ROUND):** the writing
-session's pytest tool timed out on EVERY call (100s cap, whole suite
-~2204 tests over budget); the finishing session got the 3 confused
-fire tests red → fixed (nodisappear) → green, and mypy / flake8 clean
-on the changed files, but the tool then died again before the other
-12 fire tests could be re-run.  **First act of the next round: one
-no-paths whole-suite run — if green (expect 2204), proceed; if the
-fire tests are red, the FireRng fall-through draws are the suspects.**
+**Verification caveat (READ THIS FIRST NEXT ROUND, Wave 52 update):**
+the writing session's pytest tool timed out on EVERY call (100s cap,
+whole suite ~2204 tests over budget); the finishing session got the 3
+confused fire tests red → fixed (nodisappear) → green, and mypy /
+flake8 clean on the changed files, but the tool then died again before
+the other 12 fire tests could be re-run.  **Wave 52 attempted the
+mandatory confirmation and the tooling stayed dead:** this session ran
+~60 pytest calls — the whole suite (many times) timed out at 100s
+every time, and keyword runs succeeded only ~7 times out of ~50;
+eventually the VM itself failed to start (host-side
+`VZErrorDomain Code=1 "The virtual machine failed to start."` — NOT
+a test failure; every call since fails with it, no-paths and keyword
+alike).  Green this session (keyword runs, before the host failure):
+the 3-test confused batch (`test_fire_confused` — the re-grounded
+nodisappear tests), `test_fire_hero_fire_resist_takes_no_blast_damage`,
+`test_fire_confused_fire_resist_pretty_fire`,
+`test_fire_confused_blind_fire_resist_warmth`,
+`test_fire_confused_burns_the_hands` — so **5 distinct fire tests
+green, 10 of 15 still unverified** (plain/cursed/blessed lottery, the
+three monster-blast arms, the magic/cold-resist arms, the two wake
+radius pins, the consumed-before-effect tripwire, the nodisappear read
+line).  No test ever went RED — the suspects (FireRng fall-through
+draws) are untested, not failing.  mypy + flake8 + black re-verified
+clean on `core/scrolls.py` + `tests/test_scroll.py` this session
+(single-path runs; black reports the files unchanged).  **First act
+of the next round: (1) check the host VM health first (one cheap
+keyword run like `test_fire_plain_damages_the_hero`); (2) then one
+no-paths whole-suite run — expect 2204 green; if any fire test is red,
+the FireRng fall-through draws are the suspects.**
 
 **Previous round (the create-monster round):
 Wave 50 landed — SCR_CREATE_MONSTER (`seffect_create_monster`,
@@ -2547,6 +2568,24 @@ re-grounded; 2109 green).
    unported); refresh the stale status headers of `PLAN-ARMOR.md`,
    `PLAN-EXPERIENCE.md` (PLAN-INVENT.md's header was refreshed in
    Wave 41).
+   **Tooling note (Wave 52): the failure mode CHANGED, twice.**
+   (1) The pytest tool's per-call pattern: ~25-40s container startup
+   + ~25-30s for a 1-test keyword run = ~55-70s, so keyword runs SIT
+   RIGHT AT the 100s cap — the same keyword succeeds or times out at
+   random (this session: ~7 successes in ~50 calls; whole-suite runs
+   always time out).  There is no way to speed a run up from the tool
+   side (no config knobs: pyproject.toml carries no pytest section).
+   (2) NEW host failure: after many runs, the container VM began
+   failing to start entirely — `Error Domain=VZErrorDomain Code=1
+   "The virtual machine failed to start."` (likely resource exhaustion
+   from the rapid container churn; needs a host-side cooldown / reboot,
+   nothing the repo can fix).  Once it appears, every pytest call
+   fails with it.  **Budget guard for the next round: make at most
+   ONE cheap keyword call to probe tool health BEFORE anything else;
+   if it fails with the VZ error, skip pytest entirely, note the
+   condition in this file, and do the docs work + commit** (the
+   commit tool's own flake8 pre-check uses a different path and may
+   still work — retry it once if it times out).
    **Tooling note (Wave 51): the pytest / mypy / flake8 tools all
    became flaky-to-dead** — every invocation timed out at 100s,
    including keyword runs that had just passed and mypy on a single
