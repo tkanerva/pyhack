@@ -56,6 +56,7 @@ from core.events import MessageEvent
 from core.mondata import M_SEEN_FIRE
 from core.monst import (
     MONS,
+    PM_ACID_BLOB,
     PM_FIRE_ELEMENTAL,
     PM_GOBLIN,
     PM_GRAY_DRAGON,
@@ -69,11 +70,14 @@ from core.objects import (
     W_ARMC,
     W_ARM,
     W_ARMH,
+    W_BALL,
+    W_CHAIN,
     W_WEP,
     object_type,
 )
 from core.scrolls import read_scroll
 from core.types import Item, ObjectType, ScrollType
+from core import worn
 from core.worn import which_armor
 from conftest import (
     SeqRng,
@@ -2463,4 +2467,147 @@ def test_earth_scroll_consumed_after_the_effect():
     assert ev[0].text == "As you read the scroll, it disappears."
     assert scr not in w.hero.inventory
     assert w.items.get(scr.id) is None  # C: Item is unhashable -- by id
+    assert_item_locations(w)
+
+
+# ------------------------------------------------------------
+# the scroll of punishment (seffect_punishment, read.c 1976-1989
+# + punish, read.c 3019-3063 -- the ball & chain)
+# ------------------------------------------------------------
+
+
+def _punishment_hero(**hero_kw):
+    hero = make_hero(**hero_kw)
+    return hero
+
+
+def _worn_ball(world, hero, owt=480):
+    """A heavy iron ball already in the hero's W_BALL slot (the
+    punishment the levy arm reads).  Registered in the world so the
+    PLAN-INVENT location invariant holds."""
+    ball = Item(
+        id="ball_0",
+        otype=ObjectType.TOOL,
+        name="heavy iron ball",
+        otyp=O.HEAVY_IRON_BALL.value,
+        oclass=ObjClass.BALL.value,
+        owt=owt,
+        carrier="player",
+    )
+    ball.owornmask = W_BALL
+    world.items[ball.id] = ball
+    hero.inventory.append(ball)
+    return ball
+
+
+def test_punishment_plain_wears_the_ball_and_chain():
+    """C: the sane reader falls through to ``punish(sobj)`` (1988):
+    "You are being punished for your misbehavior!" (3031), then the
+    fresh-punishment arms -- the chain and the heavy iron ball made,
+    carried and setworn (3047-3051, C's W_CHAIN / W_BALL slot bits,
+    prop.h 126-127).  C's placebc (ball.c 120-144) puts both on the
+    hero's square; the port keeps them in the pack with the slot bits
+    (the worn state is the pack scan -- a floor ball would strand the
+    levy arm; the floor / display half is a named skip).  The whole
+    path is DRAW-FREE (the empty-SeqRng tripwire)."""
+    w = make_world(hero=_punishment_hero())
+    scr = add_scroll(w, make_scroll(ScrollType.PUNISHMENT))
+    ev = read(w, scr, SeqRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "You are being punished for your misbehavior!",
+    ]
+    assert scr not in w.hero.inventory  # C: useup after the effect
+    chain = worn.which_armor(None, w.hero, W_CHAIN)
+    ball = worn.which_armor(None, w.hero, W_BALL)
+    assert chain is not None and chain.name == "iron chain"
+    assert ball is not None and ball.name == "heavy iron ball"
+    assert ball.owt == 480  # the table row's weight (weight.h's base)
+    assert chain.owt == 120
+    assert_item_locations(w)
+
+
+def test_punishment_blessed_feels_guilty_only():
+    """C: 1984-1987 -- ``confused || sblessed`` answers ``You_feel
+    ("guilty.")`` and RETURNS before ``punish``: no ball, no chain, no
+    levitation of anything."""
+    w = make_world(hero=_punishment_hero())
+    scr = add_scroll(w, make_scroll(ScrollType.PUNISHMENT, blessed=True))
+    ev = read(w, scr, SeqRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "You feel guilty.",
+    ]
+    assert worn.which_armor(None, w.hero, W_BALL) is None
+    assert worn.which_armor(None, w.hero, W_CHAIN) is None
+    assert_item_locations(w)
+
+
+def test_punishment_confused_feels_guilty_only():
+    """C: 1981 + 1984 -- the confused reader takes the SAME feel-guilty
+    arm (the gate is ``confused || sblessed``); no ball & chain."""
+    w = make_world(hero=_punishment_hero())
+    w.hero.confused = 3
+    scr = add_scroll(w, make_scroll(ScrollType.PUNISHMENT))
+    ev = read(w, scr, SeqRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "You feel guilty.",
+    ]
+    assert worn.which_armor(None, w.hero, W_BALL) is None
+    assert_item_locations(w)
+
+
+def test_punishment_already_wearing_ball_gets_heavier():
+    """C: 3032-3036 -- ``Punished`` (youprop.h 77: ``uball != 0``; the
+    port reads the W_BALL slot scan) answers the LEVY arm: the "gets
+    heavier." line and ``uball->owt += WT_IRON_BALL_INCR * (1 +
+    cursed_levy)`` -- NO second ball & chain is made, and the worn
+    pieces stay worn."""
+    w = make_world(hero=_punishment_hero())
+    ball = _worn_ball(w, w.hero)
+    scr = add_scroll(w, make_scroll(ScrollType.PUNISHMENT))
+    ev = read(w, scr, SeqRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "You are being punished for your misbehavior!",
+        "Your iron ball gets heavier.",
+    ]
+    assert ball.owt == 480 + 160  # one WT_IRON_BALL_INCR, plain scroll
+    # exactly ONE ball in the world -- no second pair was made
+    # (the hand-built fixture carries no otyp; the world holds it)
+    balls = [it for it in w.items.values() if it.otyp == O.HEAVY_IRON_BALL.value]
+    assert len(balls) == 1 and balls[0] is ball
+    assert_item_locations(w)
+
+
+def test_punishment_cursed_levy_is_double():
+    """C: 3027 + 3034 -- ``cursed_levy`` reads the CALLING scroll's
+    curse (the angrygods NULL caller collapses to 0); a cursed scroll's
+    levy is ``WT_IRON_BALL_INCR * 2`` (320)."""
+    w = make_world(hero=_punishment_hero())
+    ball = _worn_ball(w, w.hero)
+    scr = add_scroll(w, make_scroll(ScrollType.PUNISHMENT, cursed=True))
+    read(w, scr, SeqRng())
+    assert ball.owt == 480 + 320
+
+
+def test_punishment_amorphous_hero_loses_the_ball():
+    """C: 3037-3046 -- the amorphous / whirly / unsolid hero cannot
+    HOLD the ball: "A ball and chain appears, then falls away." and
+    the fresh ball is DROPPED (C's ``dropy(mkobj(BALL_CLASS, TRUE))``),
+    never worn.  The fixture form is the acid blob (M1_AMORPHOUS)."""
+    w = make_world(hero=_punishment_hero(mdata=MONS[PM_ACID_BLOB]))
+    scr = add_scroll(w, make_scroll(ScrollType.PUNISHMENT))
+    ev = read(w, scr, SeqRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "You are being punished for your misbehavior!",
+        "A ball and chain appears, then falls away.",
+    ]
+    assert worn.which_armor(None, w.hero, W_BALL) is None
+    assert worn.which_armor(None, w.hero, W_CHAIN) is None
+    # the ball landed on the hero's square (dropy's floor state)
+    balls = [it for it in w.items.values() if it.otyp == O.HEAVY_IRON_BALL.value]
+    assert len(balls) == 1 and balls[0].pos == w.hero.pos
     assert_item_locations(w)

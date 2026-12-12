@@ -125,9 +125,27 @@ their C provenance:
                     cylinder traps, burning oil) are named skips -- the
                     scroll is the port's only explode caller today.
 
+- SCR_PUNISHMENT    seffect_punishment (src/read.c 1976-1989) +
+                     punish (read.c 3019-3063, the ball & chain):
+                     the confused / blessed "You feel guilty." arm,
+                     the worn-ball "gets heavier" levy arm (the
+                     ``Punished`` read is the W_BALL slot scan --
+                     C's ``uball != 0``), and the fresh-punishment
+                     arm -- the "being punished" line, the chain and
+                     the heavy iron ball made, addinv'd and setworn
+                     (the C slot bits W_CHAIN / W_BALL, prop.h 126-
+                     127, now ported; C's placebc floor placement is
+                     the display half, a named skip -- the pack-scan
+                     stand-in keeps the levy arm reachable), and the
+                     amorphous / whirly / unsolid hero's "appears,
+                     then falls away" arm (dropy of a fresh ball).
+                     C's ``gk.known`` and the ``angrygods`` NULL-sobj
+                     caller (the only one that ever hits the reuse
+                     arm -- no scroll reaches it) are named skips
+
 STUB: the remaining C seffect_* handlers -- taming,
 genocide, gold / food detection, identify, magic mapping,
-amnesia, earth, punishment, charging, stinking cloud -- raise
+amnesia, charging, stinking cloud -- raise
 NotImplementedError when read (the demo never carries them).  Each lands with the machinery it needs:
 (the gold-detection scroll -- ``seffect_gold_detection`` ->
 gold_detect, detect.c 335+ -- is NOT a one-liner despite PLAN-INVENT
@@ -137,7 +155,7 @@ the stub ``core.display`` does not have; it lands with that machinery,
 like the other detect scrolls in PLAN-SEARCH),
 monster generation (create / taming / genocide), the identification
 system (identify / magic mapping), the level system (fire / earth /
-light / teleport variants), the ball & chain (punishment), ...
+light / teleport variants), ...
 
 Simplifications (documented, not bugs):
 
@@ -215,14 +233,15 @@ from __future__ import annotations
 from typing import List, Optional, Tuple
 
 from . import mkobj, weapon
-from .drop import flooreffects
+from .drop import dropy, flooreffects
 from .events import DamageEvent, Event, MessageEvent, StatusEvent
 from .hacklib import is_blind, is_confused, is_hallucinating
-from .invent import stackobj, useup, useupall
+from .invent import addinv, stackobj, useup, useupall
 from .items import wielded_of
 from .mondata import (
     M_SEEN_FIRE,
     amorphous,
+    is_whirly,
     monstseesu,
     monstunseesu,
     noncorporeal,
@@ -247,6 +266,8 @@ from .objects import (
     W_ACCESSORY,
     W_ARMS,
     W_ARMU,
+    W_BALL,
+    W_CHAIN,
     W_WEP,
     object_type,
 )
@@ -271,6 +292,7 @@ from .types import (
 from .doors import closed_door
 from .throw import ceiling
 from . import worn
+from .weapon import WT_IRON_BALL_INCR
 
 # C: objclass.h -- the enchantment clamp
 SPE_LIM = 99
@@ -1710,6 +1732,99 @@ def _wake_nearto(world: World, hero: Monster, pos, distance: int) -> List[Event]
     return events
 
 
+def _seffect_punishment(world: World, mon: Monster, scroll: Item, rng) -> List[Event]:
+    """C: seffect_punishment (src/read.c 1976-1989).
+
+    The gate: a confused or blessed reader merely feels guilty (C's
+    ``You_feel("guilty.")`` -- the remove-curse feel-line precedent);
+    everyone else is punished.  C's ``gk.known = TRUE`` (1983) is a
+    named skip (no scroll-discovery bookkeeping -- the module
+    docstring's rule).  The whole handler is DRAW-FREE (no die in C's
+    seffect_punishment or in punish's live arms).
+    """
+    if is_confused(mon) or scroll.blessed:
+        # C: You_feel("guilty.") -- "You feel" + the arm (pline.c
+        # 388-400, the remove-curse precedent)
+        return [MessageEvent("You feel guilty.")]
+    return punish(world, mon, scroll, rng)
+
+
+def punish(world: World, mon: Monster, scroll: Optional[Item], rng) -> List[Event]:
+    """C: punish (src/read.c 3019-3063) -- the ball & chain.
+
+    C's ``sobjp`` may be NULL (the angrygods caller checks ``!Punished``
+    first); the port's ``scroll`` is None for that caller -- the
+    ``cursed_levy`` read (3027) collapses to 0, and ``reuse_ball``
+    (3023, the HEAVY_IRON_BALL re-use) is always None: no scroll or god
+    ever passes a ball in the port, so the "Your iron ball gets
+    heavier."-less reuse arms (3043's dropy) are named skips.
+
+    C's ``Punished`` (youprop.h 77: ``uball != 0``) reads as the W_BALL
+    slot scan -- the port's worn state IS the owornmask bits (the
+    C-shaped mechanism, PLAN-ARMOR decision 1).  The levy arm (3032-3036)
+    adds ``WT_IRON_BALL_INCR * (1 + cursed_levy)`` to the ball's owt
+    (C's weight.h 18; the mkobj.weight kludge for a heavy ball, C
+    3627-3628, keeps the raised owt authoritative).
+
+    The amorphous / whirly / unsolid arm (3037-3046): C's
+    ``gy.youmonst.data`` is the hero's form -- the port reads the
+    hero's ``mdata`` row (the demo hero, PM_HUMAN, is corporeal, so the
+    arm is the named-skip-kept-for-shape; the test pins it through a
+    fixture form).  ``mkobj(BALL_CLASS, TRUE)`` is C's random-ball
+    maker; the port's table has exactly one ball row, so it is made
+    directly (the C maker's init is draw-free for it, mkobj.c
+    1070-1073).
+
+    The fresh-punishment arms (3030-3062): the "being punished" line,
+    the chain and the heavy iron ball made and ``setworn`` (C's
+    W_CHAIN / W_BALL slot bits, prop.h 126-127).  C's ``placebc``
+    (ball.c 120-144) puts both on the hero's square while the slot
+    pointers persist; the port keeps both objects IN THE PACK with
+    their slot bits (the worn state is derived from the pack scan --
+    a floor-placed ball would answer the ``Punished`` read with None
+    and strand the levy arm), so ``placebc``'s floor / display half
+    (the blind felt-glyph variables, ``bcrestriction``, ``newsym``) and
+    the swallow deferral are named skips."""
+    events: List[Event] = []
+    cursed_levy = 1 if (scroll is not None and scroll.cursed) else 0
+    # C 3030-3031: the line prints for every non-reuse call
+    events.append(MessageEvent("You are being punished for your misbehavior!"))
+    uball = worn.which_armor(None, mon, W_BALL)
+    if uball is not None:
+        # C 3032-3036: already punished -- the levy
+        events.append(MessageEvent("Your iron ball gets heavier."))
+        uball.owt += WT_IRON_BALL_INCR * (1 + cursed_levy)
+        return events
+    if mon.mdata is not None and (
+        amorphous(mon.mdata) or is_whirly(mon.mdata) or unsolid(mon.mdata)
+    ):
+        # C 3037-3046: the incorporeal form cannot hold the ball
+        events.append(MessageEvent("A ball and chain appears, then falls away."))
+        ball = mkobj.mksobj(world, rng, int(O.HEAVY_IRON_BALL))
+        return events + dropy(world, mon, ball, rng)
+    # C 3047-3051: setworn the chain, then the ball.  C's uball / uchain
+    # are PERSISTENT pointers -- the objects lie on the floor under the
+    # hero (placebc, ball.c 120-144) while the slots keep answering
+    # ``Punished``.  The port's worn state is DERIVED from the pack scan
+    # (PLAN-ARMOR decision 1), so a floor-placed ball would answer the
+    # W_BALL scan with None and the levy arm (3032-3036) would be
+    # unreachable on the second punishment scroll.  The faithful
+    # stand-in: the two objects STAY IN THE PACK carrying their slot
+    # bits -- C's setworn slots and the object list are one object seen
+    # twice; the port keeps the one view that answers the scan.  C's
+    # placebc floor placement is the display / blind-felt-glyph half
+    # (u.bglyph / u.cglyph / newsym / bcrestriction), a named skip with
+    # the display system; the swallow deferral (3057) skips with the
+    # swallow state.
+    chain = mkobj.mksobj(world, rng, int(O.IRON_CHAIN), init=False)
+    addinv(world, mon.id, chain)
+    worn.setworn(mon, chain, W_CHAIN)
+    ball = mkobj.mksobj(world, rng, int(O.HEAVY_IRON_BALL), init=False)
+    addinv(world, mon.id, ball)
+    worn.setworn(mon, ball, W_BALL)
+    return events
+
+
 def _seffect_teleportation(world: World, mon: Monster, rng) -> List[Event]:
     """C: seffect_teleportation (src/read.c) -> scrolltele (src/
     teleport.c).  The demo is single-level: the cursed / confused
@@ -1783,6 +1898,8 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
         return events
     elif st is ScrollType.EARTH:
         events += _seffect_earth(world, actor, item, rng)
+    elif st is ScrollType.PUNISHMENT:
+        events += _seffect_punishment(world, actor, item, rng)
     else:
         # STUB: the C seffect_<name> port (see the module docstring)
         raise NotImplementedError(

@@ -5,6 +5,53 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 56: the punishment scroll lands — the ball & chain (2222 green)
+
+**Why:** HANDOFF §5's next writable act after Wave 55 — the scroll
+STUBs in `read.c`'s `seffects()`; `seffect_punishment` was the
+recommended smallest (the ball & chain gating checked first).  The
+pytest tool is fully alive again (whole suite 12.6s), so the round ran
+the normal pre-flight / post-change cadence.
+
+**What landed (suite 2216 -> 2222 green; mypy 147 files, flake8,
+black all clean):**
+
+1. **`core/scrolls.py`**: the NINTH scroll STUB port —
+   `seffect_punishment` (read.c 1976-1989) + `punish` (read.c
+   3019-3063) + the `read_scroll` branch.  The confused / blessed
+   "You feel guilty." gate (returns BEFORE `punish`), the `Punished`
+   levy arm (`uball != 0` reads as the W_BALL slot scan; `owt +=
+   WT_IRON_BALL_INCR * (1 + cursed_levy)`), the amorphous / whirly /
+   unsolid "A ball and chain appears, then falls away." arm (dropy of
+   a fresh ball), and the fresh-punishment arm (chain + heavy iron
+   ball made `init=False` — C's BALL/CHAIN_CLASS init is empty,
+   mkobj.c 1070-1073 — then addinv + setworn).  The handler is
+   DRAW-FREE (the empty-SeqRng tripwire holds).
+2. **The round's one design decision:** C's `uball` / `uchain` are
+   PERSISTENT pointers and C's `placebc` puts both on the hero's
+   square, but the port's worn state is DERIVED from the pack scan
+   (PLAN-ARMOR decision 1) — a floor-placed ball would answer the
+   W_BALL scan with None and strand the levy arm on the second scroll
+   — so the two objects STAY IN THE PACK carrying their slot bits;
+   C's placebc floor / display half and the swallow deferral are
+   named skips.
+3. **`core/objects_defs.py` + `core/objects.py`**: `W_BALL` /
+   `W_CHAIN` (prop.h 126-127) joined the worn-mask constants (the
+   `W_SADDLE` precedent).
+4. **Tests**: 6 new in `tests/test_scroll.py` (the fresh pair with
+   the draw-free tripwire, the two feel-guilty arms, the levy arm
+   with the +160 pin, the cursed double levy +320, the amorphous
+   falls-away arm through an acid-blob fixture).  The levy gate
+   mutation-checked (EXACTLY the two levy tests red, restored, re-
+   verified green).
+
+**C facts the round pinned:** (1) the feel-guilty gate RETURNS before
+`punish` — a blessed scroll never weighs anything down; (2) `Punished`
+is `uball != 0` — the levy reads the WEARING; (3) the cursed scroll's
+levy is `WT_IRON_BALL_INCR * 2`; (4) the incorporeal hero's ball is
+DROPPED, not worn; (5) C's BALL/CHAIN_CLASS `mksobj_init` is EMPTY —
+draw-free.
+
 ## Wave 55: the earth scroll lands + the whole-suite verdict (2216 green)
 
 **Why:** HANDOFF §2's Wave-55 first act.  The tree was NOT clean at

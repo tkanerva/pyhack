@@ -330,6 +330,9 @@ W_SADDLE = 0x00100000  # KMH -- for riding monsters (prop.h 125; C's
 # tool_being_used reads it, invent.c 4756).  No steed exists in the
 # port, so nothing ever SETS this bit; the read stays C's.
 
+W_BALL = 0x00200000  # Punishment ball (prop.h 126; C's uball slot)
+W_CHAIN = 0x00400000  # Punishment chain (prop.h 127; C's uchain slot)
+
 
 # ------------------------------------------------------------
 # Skills (skills.h) -- used as oc_subtyp (oc_skill / oc_armcat)

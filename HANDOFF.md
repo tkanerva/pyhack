@@ -13,11 +13,63 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the earth-scroll round):
+**Current tree state (the punishment-scroll round):
+Wave 56 landed — SCR_PUNISHMENT (`seffect_punishment`, read.c
+1976-1989, the NINTH scroll STUB port) + `punish` (read.c 3019-3063,
+the ball & chain) + the W_BALL / W_CHAIN slot bits (prop.h 126-127);
+9 of `read.c`'s `seffects()` STUBs remain.**  What landed (suite
+**2216 → 2222 green — the whole-suite run; mypy 147 files + flake8 +
+black clean**):
+
+1. **`core/scrolls.py`**: `_seffect_punishment` + `punish` + the
+   `read_scroll` branch (the PUNISHMENT entry).  The confused /
+   blessed "You feel guilty." feel-gate (C's `You_feel("guilty.")`,
+   the remove-curse precedent), the `Punished` levy arm (C's `uball !=
+   0` reads as the W_BALL slot scan; `owt += WT_IRON_BALL_INCR * (1 +
+   cursed_levy)`, the cursed scroll doubling), the amorphous / whirly /
+   unsolid hero's "A ball and chain appears, then falls away." arm
+   (dropy of a fresh ball), and the fresh-punishment arm (the chain +
+   the heavy iron ball made `init=False` — C's `mkobj(BALL_CLASS)` /
+   `mkobj(CHAIN_CLASS)` init is draw-free, mkobj.c 1070-1073 — then
+   addinv + setworn).  **The port's one design decision:** C's `uball`
+   / `uchain` are PERSISTENT pointers and C's `placebc` (ball.c 120-
+   144) puts both on the hero's square, but the port's worn state is
+   DERIVED from the pack scan (PLAN-ARMOR decision 1) — a floor-placed
+   ball would answer the W_BALL scan with None and strand the levy arm
+   on the second scroll — so the two objects STAY IN THE PACK carrying
+   their slot bits; C's placebc floor / display half (the blind
+   felt-glyph variables, `bcrestriction`, `newsym`) and the swallow
+   deferral are named skips.  The whole handler is DRAW-FREE (no die
+   in C's seffect_punishment or in punish's live arms; the empty
+   SeqRng tripwire holds).  Named skips: `gk.known`, the `angrygods`
+   NULL-sobj caller (the only reuse_ball reacher — no scroll passes a
+   ball).
+2. **`core/objects_defs.py` + `core/objects.py`**: `W_BALL` /
+   `W_CHAIN` (prop.h 126-127) joined the worn-mask constants (the
+   `W_SADDLE` precedent — nothing else reads them yet).
+3. **Tests**: 6 new in `tests/test_scroll.py` (the fresh ball & chain
+   with the draw-free tripwire, the blessed / confused feel-guilty
+   arms, the levy arm with the +160 pin and the one-ball registry
+   check, the cursed double levy +320, the amorphous hero's falls-away
+   arm through an acid-blob fixture form).  The levy gate
+   mutation-checked (neutering it turned EXACTLY the two levy tests
+   red, restored, re-verified green).
+
+**C facts the round pinned:** (1) the feel-guilty gate is
+`confused || sblessed` and RETURNS before `punish` — a blessed scroll
+never weighs anything down; (2) `Punished` is `uball != 0` — the
+levy arm reads the WEARING, not a flag; (3) the cursed scroll's levy
+is `WT_IRON_BALL_INCR * 2` (the `cursed_levy` reads the CALLING
+scroll, read.c 3027); (4) the incorporeal hero's ball is DROPPED, not
+worn (3040-3041); (5) C's `mkobj(BALL_CLASS)` / `mkobj(CHAIN_CLASS)`
+init is EMPTY (mkobj.c 1070-1073) — the port's `mksobj(init=False)`
+is the same shape, draw-free.
+
+**Previous round (the earth-scroll round):
 Wave 55 landed — SCR_EARTH (`seffect_earth`, read.c 1920-1974, the
 EIGHTH scroll STUB port) + `drop_boulder_on_monster` /
 `drop_boulder_on_player` (read.c 2294-2411) + the `worn.py` while-True
-cap; 10 of `read.c`'s `seffects()` STUBs remain.**  What landed (suite
+cap; 10 of `read.c`'s `seffects()` STUBs remained.**  What landed (suite
 **2204 → 2216 green — the FIRST whole-suite verdict in four rounds;
 mypy 147 files + flake8 + black clean**):
 
@@ -2694,7 +2746,13 @@ re-grounded; 2109 green).
    — **DONE** (Wave 25).  **Then PLAN-KICK phase C** (`findit()` /
    `mfind0()` / the autosearch intrinsic) and PLAN-THROW phase H
    item 2 (`throw_gold` — its gold machinery landed with phase E).
-4. Interleavable small items: the 13 `read.c` `seffects()` STUBs, the
+   **Wave 56 landed the NINTH scroll STUB (SCR_PUNISHMENT + `punish`,
+   the ball & chain; 9 STUBs remain)**; the next writable act is the
+   next scroll STUB — `seffect_charging` is the next-smallest
+   unported one (no ball & chain machinery needed), or widen `explode`
+   to its next caller (gas spore / exploding traps, per Wave 55's
+   note).
+4. Interleavable small items: the 9 `read.c` `seffects()` STUBs, the
    full `mmove()` (monsters cannot open doors), PLAN-MAKEMON phase F's
    monster groups, `m_dowear`, the three pre-existing E704s in
    `core/weapon.py`.  Doc debt: rerun `nethack_index/tools/generate_index.py`
@@ -2702,6 +2760,12 @@ re-grounded; 2109 green).
    unported); refresh the stale status headers of `PLAN-ARMOR.md`,
    `PLAN-EXPERIENCE.md` (PLAN-INVENT.md's header was refreshed in
    Wave 41).
+   **Tooling note (Wave 56): the pytest tool is FULLY ALIVE again** —
+   the whole-suite run took 12.6s (2222 tests, no timeout, no VZ
+   error) and the keyword runs answer in ~2s; the Wave-52/53/54
+   container saga is over.  The per-round budget rules of the notes
+   below are RETIRED — run the whole suite once per round as usual
+   (one pre-flight run + one post-change run is enough).
    **Tooling note (Wave 52): the failure mode CHANGED, twice.**
    (1) The pytest tool's per-call pattern: ~25-40s container startup
    + ~25-30s for a 1-test keyword run = ~55-70s, so keyword runs SIT
