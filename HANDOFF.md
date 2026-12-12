@@ -47,7 +47,7 @@ disagreement, found by the tests.  Named skips: the other explode
    loop-safe — the resist lottery always loses, burnarmor's walk
    always answers the torso case).
 
-**Verification caveat (READ THIS FIRST NEXT ROUND, Wave 52 update):**
+**Verification caveat (READ THIS FIRST NEXT ROUND, Wave 53 update):**
 the writing session's pytest tool timed out on EVERY call (100s cap,
 whole suite ~2204 tests over budget); the finishing session got the 3
 confused fire tests red → fixed (nodisappear) → green, and mypy /
@@ -59,7 +59,14 @@ every time, and keyword runs succeeded only ~7 times out of ~50;
 eventually the VM itself failed to start (host-side
 `VZErrorDomain Code=1 "The virtual machine failed to start."` — NOT
 a test failure; every call since fails with it, no-paths and keyword
-alike).  Green this session (keyword runs, before the host failure):
+alike).  **Wave 53 (this session, docs-only): the host VM is STILL
+dead** — the prescribed one-probe health check
+(`test_fire_plain_damages_the_hero`) was run exactly twice per the
+budget guard and both attempts failed with the same VZ error; per the
+guard, pytest was skipped and this round is docs + commit only.
+**mypy works again** (full-project run: 147 files clean), so the
+container failure is pytest-tool-specific, not host-wide.  Green this
+session (keyword runs, Wave 52, before the host failure):
 the 3-test confused batch (`test_fire_confused` — the re-grounded
 nodisappear tests), `test_fire_hero_fire_resist_takes_no_blast_damage`,
 `test_fire_confused_fire_resist_pretty_fire`,
@@ -72,10 +79,15 @@ line).  No test ever went RED — the suspects (FireRng fall-through
 draws) are untested, not failing.  mypy + flake8 + black re-verified
 clean on `core/scrolls.py` + `tests/test_scroll.py` this session
 (single-path runs; black reports the files unchanged).  **First act
-of the next round: (1) check the host VM health first (one cheap
-keyword run like `test_fire_plain_damages_the_hero`); (2) then one
-no-paths whole-suite run — expect 2204 green; if any fire test is red,
-the FireRng fall-through draws are the suspects.**
+of the next round: (1) check pytest tool health with ONE cheap keyword
+run like `test_fire_plain_damages_the_hero` — if it fails with the VZ
+error AGAIN, the tool has been dead two sessions running: consider
+restarting the host/container environment (out of the agent's reach)
+or, as a fallback, reading the FireRng fall-through draws by hand
+against `core/hacklib.py` and `tests/test_scroll.py` to reason about
+the 10 unverified tests before touching anything else; (2) if the tool
+is alive, one no-paths whole-suite run — expect 2204 green; if any
+fire test is red, the FireRng fall-through draws are the suspects.**
 
 **Previous round (the create-monster round):
 Wave 50 landed — SCR_CREATE_MONSTER (`seffect_create_monster`,
@@ -2586,6 +2598,15 @@ re-grounded; 2109 green).
    condition in this file, and do the docs work + commit** (the
    commit tool's own flake8 pre-check uses a different path and may
    still work — retry it once if it times out).
+   **Tooling note (Wave 53): the pytest container stayed dead** — two
+   probe calls, same `VZErrorDomain Code=1` as Wave 52's tail; the
+   guard fired as designed (no more than two probes, then docs +
+   commit).  Meanwhile `run_mypy` on the whole project SUCCEEDED (147
+   files clean) — the VM failure is specific to the pytest tool's
+   container, not to the machine.  If Wave 54's probe also dies, the
+   recovery is host-side (restart the dev VM / Docker environment);
+   a hand-audit of the 10 unverified fire tests is the documented
+   fallback.
    **Tooling note (Wave 51): the pytest / mypy / flake8 tools all
    became flaky-to-dead** — every invocation timed out at 100s,
    including keyword runs that had just passed and mypy on a single

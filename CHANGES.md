@@ -5,6 +5,24 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 53: docs-only round -- the pytest container is still dead
+
+**Why:** HANDOFF §2's Wave-52 first act (probe tool health, then one
+whole-suite run).  The probe (`test_fire_plain_damages_the_hero`) was
+run twice and both attempts failed with the same host-side
+`VZErrorDomain Code=1 "The virtual machine failed to start."` as
+Wave 52's tail, so per the §4 budget guard pytest was skipped and this
+round is documentation only -- **no code changed**.
+**What was learned:** `run_mypy` on the WHOLE project succeeded (147
+files clean), so the VM failure is specific to the pytest tool's
+container, not the machine.  HANDOFF §2 now carries the Wave-53 state
+and the updated first act for Wave 54: one probe call; if the VZ error
+persists a third time, recovery is host-side (restart the dev
+environment) with a hand-audit of the 10 unverified fire tests as the
+fallback.  §4 gained the matching tooling note.  The 5-green/10-
+unverified fire-test split and the "suspects are untested, not
+failing" framing stand unchanged.
+
 ## Wave 52: the verification-only round -- no code, the tooling died
 
 **Why:** HANDOFF §2's mandatory first act: confirm Wave 51's 2204
