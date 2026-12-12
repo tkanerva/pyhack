@@ -78,16 +78,44 @@ radius pins, the consumed-before-effect tripwire, the nodisappear read
 line).  No test ever went RED — the suspects (FireRng fall-through
 draws) are untested, not failing.  mypy + flake8 + black re-verified
 clean on `core/scrolls.py` + `tests/test_scroll.py` this session
-(single-path runs; black reports the files unchanged).  **First act
-of the next round: (1) check pytest tool health with ONE cheap keyword
-run like `test_fire_plain_damages_the_hero` — if it fails with the VZ
-error AGAIN, the tool has been dead two sessions running: consider
-restarting the host/container environment (out of the agent's reach)
-or, as a fallback, reading the FireRng fall-through draws by hand
-against `core/hacklib.py` and `tests/test_scroll.py` to reason about
-the 10 unverified tests before touching anything else; (2) if the tool
-is alive, one no-paths whole-suite run — expect 2204 green; if any
-fire test is red, the FireRng fall-through draws are the suspects.**
+(single-path runs; black reports the files unchanged).  **Wave 54 (this session, docs + hand-audit): the probe failed with
+the VZ error a THIRD time — the container is host-side dead; per the
+guard the round ran the fallback instead: a full HAND-AUDIT of the 10
+unverified fire tests (draws traced by hand through `core/scrolls.py`,
+`core/worn.py`, `core/rules.py`, `core/experience.py` and
+`tests/test_scroll.py`'s FireRng).  VERDICT: all 10 pass on paper —
+no fall-through hazard found.  The traced facts: (1) the lottery:
+`_seffect_fire` spends exactly one `rng.randint(1, 3)` (the port's
+`_rn2(rng, 3) + 3` == C's `rn1(3, 3)`); the scripted 0 gives rn1 = 3,
+so dam = (2*(3 + 2*bcsign) + 1)//3 = 2 plain / 1 cursed / 2*5 = 10
+blessed — the hp pins 23 / 24 / 15 hold, and the hero's walk is
+draw-free (no monsters on blast squares in the three lottery tests).
+(2) burnarmor's walk NEVER runs in the fire tests — every hero there
+has empty `intrinsics` (so `has_property(FIRE_RES)` is False through
+BOTH halves — the worn-properties half can only ADD properties) and
+wears NOTHING, so `Prop.INVULNERABLE` is absent and the walk's
+`rn2(5)` is never drawn; even if it were, the fall-through 1 (torso)
+exits after one attempt.  (3) The resist lottery (`_resists_magic_blast`) draws
+`rn2(109)` for every mdata monster; the scripted second value settles
+the win tests (gray dragon mr = 20 per `monst_data.py`'s PM_GRAY_DRAGON
+row — scripted 0 wins → half damage (2+1)//2 = 1, hp 29; winter wolf
+cub mr = 0, scripted 99 % 109 = 99 loses → the cold-resist double,
+hp 30 - 4 = 26); the fall-through 99 % x >= 1 >= mr is the guaranteed
+loss for the three monster-blast tests (plain goblin mr 0, fire
+elemental EXPL_MON-skipped before the draw, the wake tests' monsters
+carry no mdata so the draw is not even spent).  (4) The kill-XP hook
+is draw-free at level 2: `_fire_world` sets uexp 0 < newuexp(2) = 40
+(`experience.py`'s per-level threshold), so `pluslvl`'s newpw is never
+reached.  (5) The choke point adds NO draws: `process_events` →
+`apply_damage` (no draws) / `_apply_status_event`'s wake arm (no draws)
+/ `apply_discovery` (no draws).  **First act of the next round:
+(1) ONE probe (`test_fire_plain_damages_the_hero`); if the VZ error
+persists a FOURTH time, recovery is HOST-SIDE ONLY (restart the dev
+environment — out of the agent's reach); do NOT spend more budget on
+pytest or re-audit (the audit above is complete); go straight to
+(2); (2) start the next writable port act (the scroll STUBs — 11
+remain in `read.c`'s `seffects()`) with the usual no-paths
+whole-suite run when the tool is alive as the pre-flight.**
 
 **Previous round (the create-monster round):
 Wave 50 landed — SCR_CREATE_MONSTER (`seffect_create_monster`,
@@ -2607,6 +2635,14 @@ re-grounded; 2109 green).
    recovery is host-side (restart the dev VM / Docker environment);
    a hand-audit of the 10 unverified fire tests is the documented
    fallback.
+   **Tooling note (Wave 54): the probe died a THIRD time** (same
+   `VZErrorDomain Code=1`; `run_mypy` full-project SUCCEEDED again —
+   the pytest container alone is dead).  The fallback ran INSTEAD:
+   the 10 unverified fire tests were hand-audited end-to-end (draw
+   traces through scrolls.py / worn.py / rules.py / experience.py /
+   FireRng) — all 10 pass on paper; the audit record lives in §2, so
+   do NOT redo it.  Budget rule for Wave 55: ONE probe call maximum,
+   then port work regardless of the outcome.
    **Tooling note (Wave 51): the pytest / mypy / flake8 tools all
    became flaky-to-dead** — every invocation timed out at 100s,
    including keyword runs that had just passed and mypy on a single

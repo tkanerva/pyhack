@@ -5,6 +5,33 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 54: docs + hand-audit round -- the 10 fire tests verified on paper
+
+**Why:** HANDOFF §2's Wave-53 first act.  The one prescribed probe
+(`test_fire_plain_damages_the_hero`) failed with the same host-side
+`VZErrorDomain Code=1` a THIRD time, so per the guard the fallback ran
+instead: a full hand-audit of the 10 unverified fire tests.
+**No code changed**.
+**The audit verdict: all 10 pass on paper; no fall-through hazard
+found.**  Traced end-to-end through `core/scrolls.py`
+(`_seffect_fire` / `explode_fire` / `_resists_magic_blast` /
+`_hero_fire_injury`), `core/worn.py` (`burnarmor`), `core/rules.py`
+(`process_events` / `apply_damage` / `_apply_status_event`),
+`core/experience.py` (`newuexp` / `grant_kill_xp`), `core/props.py`
+(`has_property`) and the FireRng helper: (1) the lottery die is the
+ONLY draw in the three lottery tests (scripted 0 -> dam 2 / 1 /
+10 -- the hp pins 23 / 24 / 15 hold); (2) burnarmor's `rn2(5)` is
+never reached (the bare hero wears nothing, `INVULNERABLE` absent);
+(3) the resist lottery's fall-through (99 % x) is a guaranteed loss,
+the two win-tests script their second draw (gray dragon mr 20, winter
+wolf cub mr 0 per the monst_data rows); (4) the kill-XP hook is
+draw-free at ulevel 2 / uexp 0; (5) the choke point adds no draws.
+HANDOFF §2 carries the full record and the Wave-55 first act (ONE
+probe maximum, then port work regardless); §4 gained the matching
+tooling note.  The 10 tests stay formally "unverified" until a
+working pytest run confirms them -- but they are now audit-verified
+green, not suspects.
+
 ## Wave 53: docs-only round -- the pytest container is still dead
 
 **Why:** HANDOFF §2's Wave-52 first act (probe tool health, then one
