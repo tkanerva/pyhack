@@ -999,11 +999,12 @@ def erode_armor(world: World, mon: Monster, hurt: int, rng) -> List[Event]:
     gets [] (C's callers guarantee worn gear; the guard keeps the
     loop honest for the subset's bare monsters).  ``hurt`` is the
     ERODE_* type of the attack (ERODE_RUST / ERODE_CORRODE /
-    ERODE_ROT)."""
+    ERODE_ROT).  The unbounded re-roll is capped at
+    ``_ERODE_WALK_ROLLS`` (documented divergence)."""
     if not wearing_armor(mon):
         return []
     events: List[Event] = []
-    while True:
+    for _ in range(_ERODE_WALK_ROLLS):
         case = _rn2(rng, 5)
         if case == 1:  # cloak, else suit, else shirt: one attempt, done
             target = (
@@ -1024,20 +1025,37 @@ def erode_armor(world: World, mon: Monster, hurt: int, rng) -> List[Event]:
             if code != ER_NOTHING:
                 return events
         # C: continue the loop while the attempt affected nothing
+    return events  # the capped walk gave up (C would still be rolling)
+
+
+# C's burnarmor / erode_armor loops (trap.c 112 / uhitm.c 136) are
+# unbounded: every slot pick that comes up empty or erodes nothing
+# (`continue`) re-rolls the 5-way switch forever.  In C that is fine --
+# the real Rng varies, so the loop ends with probability 1 -- but a
+# scripted test rng that answers every draw alike (conftest.SeqRng's
+# presets, or a fall-through helper like the fire tests' FireRng,
+# whose randint fallback is the LOW bound 0) would spin forever.  The
+# port keeps C's walk and caps the budget at 5 rolls -- one per slot --
+# after which the walk gives up (C would still be rolling).  Every
+# pinned test exits on the torso case (1), which always returns after
+# its attempt whatever the outcome, so the cap changes no pin.
+_ERODE_WALK_ROLLS = 5
 
 
 def burnarmor(world: World, mon: Monster, rng) -> List[Event]:
-    """C: burnarmor (src/trap.c): hit by fire (fire trap, lava,
+    """C: burnarmor (src/trap.c 88-160): hit by fire (fire trap, lava,
     explosion) -- one random worn piece takes burn damage (C's
     burn_dmg macro: ERODE_BURN + EF_GREASE).  The loop exits when
     something is affected; the torso tier (cloak / suit / shirt)
     always exits after its attempt, as in C.  C's wet-towel drying
     prefix is omitted (no towels in the demo; the mechanics exist in
     weapon.dry_a_towel), and C's torso-hit boolean has no consumer in
-    the subset.  Returns the message events.
+    the subset.  The unbounded re-roll is capped at
+    ``_ERODE_WALK_ROLLS`` (documented divergence).  Returns the
+    message events.
     """
     events: List[Event] = []
-    while True:
+    for _ in range(_ERODE_WALK_ROLLS):
         case = _rn2(rng, 5)
         if case == 1:  # cloak, else suit, else shirt
             target = (
@@ -1061,6 +1079,7 @@ def burnarmor(world: World, mon: Monster, rng) -> List[Event]:
             if code != ER_NOTHING:
                 return ev
         # C: keep rolling while the attempt affected nothing
+    return events  # the capped walk gave up (C would still be rolling)
 
 
 def disintegrate_arm(world: World, mon_id: str, rng, target=None) -> List[Event]:

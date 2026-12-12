@@ -5,6 +5,93 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 55: the earth scroll lands + the whole-suite verdict (2216 green)
+
+**Why:** HANDOFF §2's Wave-55 first act.  The tree was NOT clean at
+round start (contrary to the prior session's report): the uncommitted
+Wave-55 work (the `worn.py` `while True` cap + the earth scroll's
+first draft + its 12 tests) was already in the working tree.  The
+pytest tool REVIVED this round (the VZ error is gone -- the first
+whole-suite run in four rounds), so the round became the full
+verification + fix + commit round the dead-VM rounds could not run.
+
+**What landed (suite 2204 -> 2216 green; mypy 147 files, flake8,
+black all clean):**
+
+1. **`core/worn.py`**: the `burnarmor` / `erode_armor` `while True`
+   loops (C trap.c 112 / uhitm.c 136) capped at `_ERODE_WALK_ROLLS =
+   5` -- a scripted test rng that answers every draw alike would spin
+   forever in C's unbounded re-roll; the cap is one roll per slot and
+   changes no pin (every pinned test exits on the torso case).
+2. **`core/scrolls.py`**: the EIGHTH scroll STUB port -- SCR_EARTH
+   (`seffect_earth`, read.c 1920-1974) + `drop_boulder_on_monster` /
+   `drop_boulder_on_player` (read.c 2294-2411) + the `read_scroll`
+   branch.  The 3x3 boulder walk (x-outer / y-inner, the `!scursed`
+   gate, the isok / closed_door / IS_OBSTRUCTED / IS_AIR / not-the-
+   hero's-square gates), the confused reader's rock-pile swap (BOULDER
+   -> ROCK, `rn1(5, 2)` stones per pile, the GEM merge), the hero's
+   own hit (`dmgval * quan`, the hard-helmet cap at 2 and its two
+   lines), the landing chain (flooreffects -> place_object ->
+   stackobj) and the `wake_nearto(4 * 4)` noise.  Named
+   simplifications / skips: C's `has_ceiling` / rogue / endgame gate
+   (every level answers "has a ceiling", the throw.py toss_up
+   precedent), `avoid_ceiling` always FALSE (the plain rumble line is
+   the live arm), the engulf / steed arms, `gk.known` /
+   `sokoban_guilt`, the glyph displays.
+3. **THE ROUND'S TWO REAL BUGS (found by the first whole-suite run):**
+   (a) `drop_boulder_on_monster` built its hit / death / wake events
+   locally but returned only C's boolean -- the walk DISCARDED every
+   line and every wake (the goblin took damage with no messages and
+   never woke).  Fixed: the function now returns
+   `(events, dropped)` and the walk collects both.
+   (b) `explode_fire`'s 3x3 walk used `world.monster_at`, which
+   answers the HERO (the port scans `world.actors`, C's `m_at` reads
+   `svl.level.monsters[]`, which never holds the player): the hero's
+   own square was processed in the monster half -- a wrong "Hero is
+   caught in the tower of flame!" line C suppresses for this caller
+   AND double blast damage (the walk's damage + `_hero_fire_injury`'s).
+   Fixed: the walk skips `mtmp.is_hero` (C gives that square to the
+   uhurt arm).  Also fixed: `_seffect_earth` passed
+   `helmet_protects=True` unconditionally; C passes `!scursed`
+   (read.c 1970) -- a cursed scroll's boulder ignores a worn helmet.
+4. **Tests**: the 12 earth tests re-grounded on the port's real
+   renderings (the doname BUC word -- the port's fresh-object
+   "an uncursed boulder" vs C's wordless "a boulder", objnam.c
+   1330-1350; the confused-rock draw budget -- the walk drops on ALL
+   8 open squares, 2 draws each before the hero's hit; the wake test's
+   geometry -- C's `wake_nearto(4*4)` fires at the HIT square, inside
+   the monster branch, so the fixture puts the sleeping goblin ON a
+   walk square and the far orc at dist2 16; the blessed-zero-boulders
+   arm needs a FULLY WALLED-IN 3x3 -- C counts every VISITED square,
+   not every monster hit, and the rumble line reads the hero's own
+   tile's ceiling).  The 6 unverified Wave-51 fire tests: 2 were
+   genuinely mis-drafted and re-grounded on C (`test_fire_plain`'s
+   read line -- SCR_FIRE is ALWAYS nodisappear, read.c 618-619;
+   `test_fire_blessed`'s arithmetic -- the x5 multiplies the LOTTERY's
+   blessed value, (2*(3+2)+1)//3 = 3, x5 = 15, not 2*5 = 10), 2 were
+   format pins (`"Goblin dies!"` -> the choke point's
+   `"☠️ Goblin dies!"`; `scr not in w.items` -> the id-keyed
+   `w.items.get(scr.id)` -- Item is unhashable), and 2 passed once the
+   two port bugs above were fixed.
+
+**The suite's first whole-suite verdict in four rounds: 2216 passed,
+0 failed** -- the Wave-51 caveat ("expect 2204 green") is retired with
+the number re-grounded: the true baseline was never verified, and the
+real state after Wave 55 is 2216.
+
+**C facts the round pinned:** (1) C's `m_at` NEVER answers the hero
+(`svl.level.monsters[]` holds monsters only) -- a port `monster_at`
+that scans actors must filter `is_hero` at every C `m_at` call site;
+(2) C's blessed fire lottery is `(2 * (rn1(3,3) + 2) + 1) / 3` = 3 for
+every die (the cval +1 rides INSIDE the division), then x5 = 15;
+(3) C's earth `nboulders` counts every VISITED square of the 3x3, not
+monster hits -- "But nothing else happens." needs a fully blocked 3x3;
+(4) C's `wake_nearto` in `drop_boulder_on_monster` fires at the HIT
+square only (inside the monster branch); (5) the elven leather helm's
+xname is "leather hat" + the worn tail (objects.h 445);
+(6) `dmgval` needs a real PerMonst row -- a mdata-less monster is
+refused by the assert (thitmonst's precedent, throw.py 2317).
+
 ## Wave 54: docs + hand-audit round -- the 10 fire tests verified on paper
 
 **Why:** HANDOFF §2's Wave-53 first act.  The one prescribed probe

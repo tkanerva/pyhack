@@ -83,6 +83,26 @@ their C provenance:
                       system, and the appearance layer is the makemon
                       module's named skip).
 
+- SCR_EARTH          seffect_earth (src/read.c 1920-1974) +
+                     drop_boulder_on_monster / drop_boulder_on_player
+                     (read.c 2294-2411): the 3x3 boulder walk (x-outer /
+                     y-inner, the ``!scursed`` gate, the
+                     isok / closed_door / IS_OBSTRUCTED / IS_AIR /
+                     not-the-hero's-square gates), the confused reader's
+                     rock-pile swap (BOULDER -> ROCK, ``rn1(5, 2)``
+                     stones per pile), the hero's own hit (``dmgval *
+                     quan``, the hard-helmet cap at 2 and its two lines),
+                     the landing chain (flooreffects -> place_object ->
+                     stackobj) and the ``wake_nearto(4 * 4)`` noise.
+                     C's ``has_ceiling`` / rogue / endgame gate is a
+                     named simplification (every level answers "has a
+                     ceiling", the throw.py toss_up precedent), and
+                     ``avoid_ceiling`` is always FALSE (not a quest), so
+                     the plain "rumbles above/around you!" line is the
+                     live arm; ``gk.known`` / ``sokoban_guilt``, the
+                     engulf / steed arms and the glyph displays are
+                     named skips
+
 - SCR_FIRE           seffect_fire (src/read.c 1851-1917) + explode
                     (src/explode.c 199-700, the SCROLL_CLASS / AD_FIRE
                     subset): the confused-reader arms (the underwater
@@ -192,23 +212,29 @@ rn2 directly.
 
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
-from . import mkobj
+from . import mkobj, weapon
+from .drop import flooreffects
 from .events import DamageEvent, Event, MessageEvent, StatusEvent
 from .hacklib import is_blind, is_confused, is_hallucinating
-from .invent import useup, useupall
+from .invent import stackobj, useup, useupall
 from .items import wielded_of
 from .mondata import (
     M_SEEN_FIRE,
+    amorphous,
     monstseesu,
     monstunseesu,
+    noncorporeal,
+    passes_walls,
     resists_cold,
     resists_fire,
     resists_sleep,
+    unsolid,
 )
 from .monst_defs import G_GONE, S_HUMAN
 from .objects import (
+    O,
     ObjClass,
     ObjType,
     Prop,
@@ -224,6 +250,7 @@ from .objects import (
     W_WEP,
     object_type,
 )
+from .objnam import doname, xname
 from .props import has_property
 from .rules import process_events, roll, teleport_to_floor
 from .vision import can_see, do_clear_area, vision_recalc
@@ -236,9 +263,13 @@ from .types import (
     NO_MINVENT,
     ObjectType,
     ScrollType,
+    TerrainType,
     World,
+    is_obstructed,
     is_stwall,
 )
+from .doors import closed_door
+from .throw import ceiling
 from . import worn
 
 # C: objclass.h -- the enchantment clamp
@@ -1209,9 +1240,16 @@ def explode_fire(world: World, hero: Monster, dam: int, rng) -> List[Event]:
             if not world.map.in_bounds(pos) or is_stwall(world.map.tile_at(pos).typ):
                 continue  # C: !isok(xx, yy) -> EXPL_SKIP
             mtmp = world.monster_at(pos)
-            if mtmp is None:
-                continue  # C: m_at answers monsters only; a dead
-                # monster never answers (C's DEADMONSTER, 372-373)
+            if mtmp is None or mtmp.is_hero:
+                # C: m_at answers MONSTERS only (svl.level.monsters[],
+                # which never holds the player), and a dead monster never
+                # answers (C's DEADMONSTER, 372-373).  The port's
+                # monster_at scans world.actors, hero included, so the
+                # hero's own square is skipped here -- C gives it to the
+                # uhurt arm below, not the monster half (answering it here
+                # would double the hero's blast damage and print a
+                # caught-in line C suppresses for this caller).
+                continue
             if can_see(world, pos):
                 events.append(
                     MessageEvent(f"{mtmp.name} is caught in the tower of flame!")
@@ -1261,13 +1299,7 @@ def explode_fire(world: World, hero: Monster, dam: int, rng) -> List[Event]:
     # wake StatusEvent, kick.ghitm's precedent -- C's wake_msg / the
     # STRAT_WAITMASK meditation wake are display / strategy, skipped)
     noise = max(50, dam * dam)
-    for other in world.actors.values():
-        if other.is_hero or not other.alive or other.lev != world.lev:
-            continue
-        dx = other.pos[0] - hero.pos[0]
-        dy = other.pos[1] - hero.pos[1]
-        if dx * dx + dy * dy < noise:
-            events.append(StatusEvent(target=other.id, effect="wake", duration=0))
+    events += _wake_nearto(world, hero, hero.pos, noise)
     return events
 
 
@@ -1343,6 +1375,341 @@ def _hero_fire_injury(world: World, hero: Monster, dam: int, rng) -> List[Event]
     return events
 
 
+def _seffect_earth(world: World, mon: Monster, scroll: Item, rng) -> List[Event]:
+    """C: seffect_earth (src/read.c 1920-1974).
+
+    The gate: C's ``!Is_rogue_level && has_ceiling && (!In_endgame ||
+    Is_earthlevel)``.  The port has no rogue / endgame / earth levels
+    and every level answers has_ceiling TRUE (the throw.py toss_up
+    precedent: "every level answers has-one"), so the gate always holds
+    -- a named simplification, not a blocked branch.
+
+    The read line: C's ``u.uswallow`` arm ("rumbling.") is a named skip
+    (no swallow state) and ``avoid_ceiling`` is C's ``In_quest ||
+    !has_ceiling`` -- always FALSE here (not a quest, ceiling above),
+    so the live arm is the plain rumble: "The %s rumbles above you!"
+    plain / cursed, "... around you!" blessed.  The ``avoid_ceiling``
+    TRUE arm (the avalanche / materialize line, with C's
+    upstart + vtense) has no ported inflection (objnam's verb agreement
+    is a named skip), so the hand-written "materialize(s)" spelling is
+    unreachable anyway -- a documented divergence, like throw.py's.
+
+    C's ``gk.known`` and ``sokoban_guilt`` are named skips (no scroll-
+    discovery / sokoban systems).
+
+    Then the 3x3 walk -- C's x-OUTER / y-INNER, row-major, gated
+    ``isok && !closed_door && !IS_OBSTRUCTED && !IS_AIR && not the
+    hero's square``, and only when ``!scursed`` -- dropping a boulder
+    (or a confused reader's rock pile) on every monster square.  The
+    hero's own hit runs LAST and only when ``!sblessed`` (C 1969);
+    blessed-with-zero-boulders prints "But nothing else happens.".
+    """
+    confused = is_confused(mon)
+    events: List[Event] = []
+    # C 1937-1940: the live arm (avoid_ceiling FALSE -- not a quest)
+    where = "around" if scroll.blessed else "above"
+    events.append(
+        MessageEvent(
+            f"The {ceiling(world.map.tile_at(mon.pos).typ)} " f"rumbles {where} you!"
+        )
+    )
+    # C 1955-1967: the 3x3 walk, x-outer / y-inner.  C's isok is the
+    # LEVEL's bounds (dungeon.c's COLNO/ROWNO); the port's per-map
+    # bounds are the stand-in (the demo's single 12x8 level).
+    nboulders = 0
+    if not scroll.cursed:
+        for x in range(mon.pos[0] - 1, mon.pos[0] + 2):
+            for y in range(mon.pos[1] - 1, mon.pos[1] + 2):
+                pos = (x, y)
+                # C 1959-1962: isok / closed_door / IS_OBSTRUCTED /
+                # IS_AIR (the port's terrain set has AIR = 35; the
+                # inline test stands in for the IS_AIR macro) / not
+                # the hero's own square
+                if (
+                    not world.map.in_bounds(pos)
+                    or closed_door(world, pos)
+                    or is_obstructed(world.map.tile_at(pos).typ)
+                    or world.map.tile_at(pos).typ == TerrainType.AIR
+                    or pos == mon.pos
+                ):
+                    continue
+                ev, dropped = drop_boulder_on_monster(world, mon, pos, confused, rng)
+                events += ev
+                nboulders += dropped
+    # C 1969-1972: the hero's hit, unless blessed.  C passes
+    # ``!scursed`` as helmet_protects (1970) -- a cursed scroll's
+    # boulder ignores a worn helmet's protection entirely.
+    if not scroll.blessed:
+        events += drop_boulder_on_player(world, mon, confused, not scroll.cursed, rng)
+    elif not nboulders:
+        events.append(MessageEvent("But nothing else happens."))
+    return events
+
+
+def drop_boulder_on_monster(
+    world: World, hero: Monster, pos, confused: bool, rng
+) -> Tuple[List[Event], int]:
+    """C: drop_boulder_on_monster (src/read.c 2341-2411).
+
+    Returns ``(events, dropped)``: the walk counts ``dropped`` into
+    ``nboulders`` (C's boolean -- FALSE only when mksobj fails, and the
+    port's mksobj never does), while the hit / death / wake lines ride
+    the event list (C pline's them directly; the port's callers collect
+    them).  The confused reader's pile is ROCK (a GEM-class object that
+    MERGES, so stackobj folds successive piles); the plain one a
+    BOULDER (no merge).
+
+    The monster gate is C's ``mtmp && !amorphous && !passes_walls &&
+    !noncorporeal && !unsolid``; the engulfing_u arm (2398-2403) is a
+    named skip (no swallow state).  The death goes through the port's
+    DamageEvent choke point with ``source = hero id`` -- C's
+    ``killed(mtmp)`` kill-XP hook rides apply_damage (the fire-scroll
+    precedent).  The invisible-monster map update, the Deaf arm and
+    ``newsym`` are named skips (no invisible state / deaf / display).
+
+    Draw order: the mksobj class init's draws (the BOULDER / ROCK
+    rows are ObjClass.ROCK, whose init is draw-free; the confused
+    reader's ROCK is GEM -- rn1(6, 6) then the erosion roll), then the
+    confused quan draw (rn1(5, 2), 2..6), then per hit monster one
+    ``dmgval`` (its base die, rnd(wsdam/wldam)).
+    """
+    events: List[Event] = []
+    # C 2348: mksobj(otyp, FALSE, FALSE) -- the NO-init shape (C's
+    # "Shouldn't happen" NULL arm is the port's mksobj's never-fail
+    # contract).  C draws NOTHING here; the port's mksobj always runs
+    # the class init -- draw-free for the BOULDER / ROCK rows
+    # (ObjClass.ROCK), but the confused reader's ROCK is GEM (rn1(6, 6)
+    # + the erosion roll) -- a documented divergence, re-pinned by the
+    # tests' scripted draws (the init answers, then C's own quan die)
+    otyp = int(O.ROCK) if confused else int(O.BOULDER)
+    otmp = mkobj.mksobj(world, rng, otyp)
+    # C 2351-2352: quan / weight (C rewrites both after the mksobj;
+    # the port's confused quan draw lands AFTER the class init's)
+    otmp.quan = _rn2(rng, 5) + 2 if confused else 1  # C: rn1(5, 2) == 2..6
+    otmp.owt = mkobj.weight(world, otmp)
+    # C 2355: m_at -- the monster ON the square (the hero is excluded:
+    # the walk never visits the hero's own square, and C's m_at on the
+    # hero's square answers the hero, whom the gate below refuses).
+    # C's gate is the monster's DATA only -- a bare demo monster (no
+    # mdata) is still hit (the Wave-47 scare precedent: "the wake tests'
+    # monsters carry no mdata").
+    mtmp = world.monster_at(pos)
+    if mtmp is not None and not mtmp.is_hero and _is_corporeal_mbody(mtmp):
+        # C 2361-2362: the hit line (C's cansee(mtmp->mx, mtmp->my);
+        # the port's cansee reads the hero's own vision matrix).  C's
+        # name is doname ("a boulder" / "2 rocks"), not xname.
+        if can_see(world, pos):
+            events.append(MessageEvent(f"{mtmp.name} is hit by {doname(world, otmp)}!"))
+        # C 2358 + 2370: the helmet, then dmgval * quan.  C's every
+        # monster carries a mons[].data row (dmgval reads it); a
+        # mdata-less port monster cannot answer the table, so it is
+        # refused here (thitmonst's assert precedent, throw.py 2317)
+        assert mtmp.mdata is not None, "drop_boulder_on_monster: no PerMonst row"
+        helmet = worn.which_armor(world, mtmp, W_ARMH)
+        mdmg = weapon.dmgval(otmp, mtmp.mdata, _RngLike(rng)) * otmp.quan
+        if helmet is not None:
+            if worn.hard_helmet(helmet):
+                # C 2373-2379: the canspotmon arm prints the line, the
+                # Deaf arm ("a clanging sound.") a named skip (no deaf
+                # state); the cap is C's mdmg > 2 -> 2
+                if _mon_visible(world, mtmp):
+                    events.append(
+                        MessageEvent(
+                            f"Fortunately, {mtmp.name} is wearing a " "hard helmet."
+                        )
+                    )
+                if mdmg > 2:
+                    mdmg = 2
+            elif _mon_visible(world, mtmp):
+                # C 2381-2383: "X's <helmet> does not protect him."
+                events.append(
+                    MessageEvent(
+                        f"{mtmp.name}'s {xname(world, helmet)} does not "
+                        f"protect {_mhim(mtmp)}."
+                    )
+                )
+        # C 2386-2396: the damage and the death / wake arms -- the
+        # port's choke point (C's byu=TRUE killed(mtmp) rides the
+        # hero-source kill-XP hook; the else arm's wakeup is the wake
+        # StatusEvent)
+        events += process_events(
+            world,
+            [
+                DamageEvent(
+                    target=mtmp.id,
+                    amount=mdmg,
+                    damage_type=DamageType.MELEE,
+                    source=hero.id,
+                )
+            ],
+            rng,
+        )
+        if mtmp.alive:
+            # C 2395: wakeup(mtmp, byu) -- through the choke point (the
+            # fire-scroll precedent: an emitted StatusEvent is an
+            # INTENT; only process_events clears the sleep counter)
+            events += process_events(
+                world,
+                [StatusEvent(target=mtmp.id, effect="wake", duration=0)],
+                rng,
+            )
+        # C 2397: the noise (wake_nearto(x, y, 4 * 4), dist2 < 16)
+        events += _wake_nearto(world, hero, pos, 4 * 4)
+    # C 2404-2409: the landing chain (flooreffects -> place_object ->
+    # stackobj; newsym a named skip)
+    if not flooreffects(world, otmp, pos[0], pos[1], "fall"):
+        mkobj.place_object(world, otmp, pos, world.lev, rng)
+        stackobj(world, otmp)
+    return events, 1
+
+
+def drop_boulder_on_player(
+    world: World, hero: Monster, confused: bool, helmet_protects: bool, rng
+) -> List[Event]:
+    """C: drop_boulder_on_player (src/read.c 2294-2339).
+
+    C's ``u.uswallow`` head (2305-2308) is a named skip (no swallow
+    state; the scroll's own call passes skip_uswallow FALSE anyway).
+    The confused reader's pile is the ROCK swap with C's ``rn1(5, 2)``
+    quan; the plain one a single BOULDER.
+
+    The corporeal gate is C's ``!amorphous && !Passes_walls &&
+    !noncorporeal && !unsolid`` over the hero's PerMonst row -- the
+    demo hero (PM_HUMAN) is always corporeal, so the dmg-0 arm is
+    unreachable (kept for the C shape).
+
+    The helmet arm runs only when ``helmet_protects`` (C's scroll call
+    passes ``!scursed``) AND the hero wears a helmet: the hard-helmet
+    line + the ``dmg > 2 -> 2`` cap, or the verbose "does not protect
+    you." line (C's ``flags.verbose`` is always on for the port).
+
+    C's ``wake_nearto`` fires BEFORE the landing chain (2330) -- kept.
+    The damage is C's ``losehp(..., "scroll of earth", KILLED_BY_AN)``
+    through the DamageEvent choke point (the killer text rides the
+    source string, the fire-scroll precedent); ``Maybe_Half_Phys`` is
+    the life-tube arm and a named skip (no life magic).
+    """
+    events: List[Event] = []
+    # C 2310: mksobj(otyp, FALSE, FALSE) -- the no-init shape; the
+    # port's mksobj always runs the class init (the BUC-roll divergence
+    # documented in drop_boulder_on_monster)
+    otyp = int(O.ROCK) if confused else int(O.BOULDER)
+    otmp = mkobj.mksobj(world, rng, otyp)
+    otmp.quan = _rn2(rng, 5) + 2 if confused else 1  # C: rn1(5, 2)
+    otmp.owt = mkobj.weight(world, otmp)
+    dmg = 0
+    assert hero.mdata is not None, "drop_boulder_on_player: no PerMonst row"
+    if (
+        not amorphous(hero.mdata)
+        and not passes_walls(hero.mdata)
+        and not noncorporeal(hero.mdata)
+        and not unsolid(hero.mdata)
+    ):
+        # C 2317-2326: the hit line (C's doname), then dmgval * quan
+        # and the helmet
+        events.append(MessageEvent(f"You are hit by {doname(world, otmp)}!"))
+        dmg = weapon.dmgval(otmp, hero.mdata, _RngLike(rng)) * otmp.quan
+        helmet = worn.which_armor(world, hero, W_ARMH)
+        if helmet is not None and helmet_protects:
+            if worn.hard_helmet(helmet):
+                events.append(
+                    MessageEvent("Fortunately, you are wearing a hard helmet.")
+                )
+                if dmg > 2:
+                    dmg = 2
+            else:
+                events.append(
+                    MessageEvent(f"{_yname(hero, helmet)} does not protect you.")
+                )
+    # C 2330: the noise fires BEFORE the landing chain (and before the
+    # losehp, per C's bones-file comment)
+    events += _wake_nearto(world, hero, hero.pos, 4 * 4)
+    # C 2332-2336: the landing chain (newsym a named skip)
+    if not flooreffects(world, otmp, hero.pos[0], hero.pos[1], "fall"):
+        mkobj.place_object(world, otmp, hero.pos, world.lev, rng)
+        stackobj(world, otmp)
+    # C 2337-2338: losehp(Maybe_Half_Phys(dmg), "scroll of earth",
+    # KILLED_BY_AN)
+    if dmg:
+        events += process_events(
+            world,
+            [
+                DamageEvent(
+                    target=hero.id,
+                    amount=dmg,
+                    damage_type=DamageType.MELEE,
+                    source="scroll of earth",
+                )
+            ],
+            rng,
+        )
+    return events
+
+
+class _RngLike:
+    """Adapt the runtime ``randint`` rng to ``core.weapon``'s RngLike
+    (dmgval's base die) -- every draw falls through to the same stream
+    the module already rolls (throw.py's adapter)."""
+
+    def __init__(self, rng):
+        self._r = rng
+
+    def rnd(self, n: int) -> int:
+        return self._r.randint(1, n)
+
+    def rn2(self, n: int) -> int:
+        return self._r.randint(0, n - 1)
+
+    def d(self, n: int, x: int) -> int:
+        return sum(self._r.randint(1, x) for _ in range(n))
+
+
+def _is_corporeal_mbody(mon: Monster) -> bool:
+    """C's ``!amorphous && !passes_walls && !noncorporeal &&
+    !unsolid`` gate over a monster's data -- a bare demo monster (no
+    mdata) passes (C's gate reads mons[].mflags1, and every table row
+    has one; the port's flat-stat monsters carry no row, and the
+    Wave-47 scare precedent hits them anyway)."""
+    if mon.mdata is None:
+        return True
+    return not (
+        amorphous(mon.mdata)
+        or passes_walls(mon.mdata)
+        or noncorporeal(mon.mdata)
+        or unsolid(mon.mdata)
+    )
+
+
+def _mhim(mon: Monster) -> str:
+    """C: mhim(mtmp) -- the monster's object-form pronoun.  The port
+    has no gender state (the mercenary "buddy" precedent): "it" for
+    everything."""
+    return "it"
+
+
+def _wake_nearto(world: World, hero: Monster, pos, distance: int) -> List[Event]:
+    """C: wake_nearto(x, y, dist) (mon.c 4390): every non-hero monster
+    on this level within SQUARED distance ``dist`` wakes.  The port's
+    stand-in is the sleep-clear StatusEvent (explode_fire's noise
+    precedent -- C's wake_msg / the strategy wake are display / strategy
+    skips); the wake goes THROUGH the choke point (an emitted
+    StatusEvent is an intent -- only process_events clears the sleep
+    counter)."""
+    events: List[Event] = []
+    for other in world.actors.values():
+        if other.is_hero or not other.alive or other.lev != world.lev:
+            continue
+        dx = other.pos[0] - pos[0]
+        dy = other.pos[1] - pos[1]
+        if dx * dx + dy * dy < distance:
+            events += process_events(
+                world,
+                [StatusEvent(target=other.id, effect="wake", duration=0)],
+                rng=None,
+            )
+    return events
+
+
 def _seffect_teleportation(world: World, mon: Monster, rng) -> List[Event]:
     """C: seffect_teleportation (src/read.c) -> scrolltele (src/
     teleport.c).  The demo is single-level: the cursed / confused
@@ -1414,6 +1781,8 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
         # before the effect), so the caller's useup below is skipped
         events += _seffect_fire(world, actor, item, rng)
         return events
+    elif st is ScrollType.EARTH:
+        events += _seffect_earth(world, actor, item, rng)
     else:
         # STUB: the C seffect_<name> port (see the module docstring)
         raise NotImplementedError(

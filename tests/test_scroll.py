@@ -59,6 +59,7 @@ from core.monst import (
     PM_FIRE_ELEMENTAL,
     PM_GOBLIN,
     PM_GRAY_DRAGON,
+    PM_ORC,
     PM_QUIVERING_BLOB,
 )
 from core.objects import Prop
@@ -78,6 +79,7 @@ from conftest import (
     SeqRng,
     assert_item_locations,
     make_hero,
+    make_map,
     make_monster,
     make_world,
 )
@@ -1764,6 +1766,12 @@ def test_fire_plain_damages_the_hero():
     line is NOT printed for the scroll (C 594's ``olet != SCROLL_
     CLASS`` verbose gate), and the hero takes the lottery damage.
 
+    The read line is the NODISAPPEAR form: doread's nodisappear gate
+    covers SCR_FIRE UNCONDITIONALLY (read.c 618-619 -- the effect
+    describes what happens TO the scroll), so "You read the scroll."
+    prints (the confused tests below already pin it; this pin was
+    mis-drafted against the disappearing form and re-grounded on C).
+
     Presets: the rn1(3, 3) die answers 0 -> rn1 = 3, cval 0 ->
     dam = (2*3 + 1) // 3 = 2; the resist lottery / burnarmor draws
     fall through (the hero wears nothing, so burnarmor's walk exits
@@ -1773,7 +1781,7 @@ def test_fire_plain_damages_the_hero():
     scr = add_scroll(w, make_scroll(ScrollType.FIRE))
     ev = read(w, scr, FireRng(0))
     assert texts(ev) == [
-        "As you read the scroll, it disappears.",
+        "You read the scroll.",
         "The scroll erupts in a tower of flame!",
         "Boom!",
     ]
@@ -1796,12 +1804,18 @@ def test_fire_blessed_x5_and_the_disclosure_skip():
     """C: the blessed scroll multiplies the damage by 5 (1897) and
     prints "This is a scroll of fire!" -- a NAMED SKIP (the port's
     scroll-discovery system does not exist; the destroy-armor
-    precedent).  Die 0 -> rn1 = 3, dam = 2 * 5 = 10."""
+    precedent).
+
+    The lottery with cval = +1: die 0 -> rn1(3, 3) = 3, so
+    dam = (2 * (3 + 2) + 1) // 3 = (10 + 1) // 3 = 3, then the blessed
+    x5 (1897) -> 15.  (The original pin computed 2 * 5 = 10 by
+    multiplying the UNBLESSED dam by 5 -- C multiplies the LOTTERY's
+    own blessed value; re-grounded on C 1865 + 1897.)"""
     w = _fire_world()
     scr = add_scroll(w, make_scroll(ScrollType.FIRE, blessed=True))
     ev = read(w, scr, FireRng(0))
     assert "This is a scroll of fire!" not in texts(ev)
-    assert w.hero.hp == 15  # 25 - 10
+    assert w.hero.hp == 10  # 25 - 15
 
 
 def test_fire_confused_burns_the_hands():
@@ -1871,7 +1885,10 @@ def test_fire_adjacent_monster_takes_the_blast():
     assert "Goblin is caught in the tower of flame!" in texts(ev)
     goblin = w.actors["goblin_0"]
     assert not goblin.alive
-    assert "Goblin dies!" in texts(ev)  # the death line names it
+    # the death line is the choke point's skull format (rules.apply_damage,
+    # the test_experience.py pin); the original draft pinned a bare
+    # "Goblin dies!" that no port path ever printed -- re-grounded
+    assert "\u2620\ufe0f Goblin dies!" in texts(ev)
 
 
 def test_fire_monster_out_of_the_blast_is_untouched():
@@ -2023,7 +2040,9 @@ def test_fire_scroll_consumed_before_the_effect():
     scr = add_scroll(w, make_scroll(ScrollType.FIRE))
     read(w, scr, FireRng(0))
     assert scr not in w.hero.inventory
-    assert scr not in w.items
+    # Item is unhashable (the house rule the earth tests' consumed-pin
+    # already follows): the registry check goes through the id
+    assert w.items.get(scr.id) is None
     assert_item_locations(w)
 
 
@@ -2036,3 +2055,412 @@ def test_fire_read_line_is_the_nodisappear_form():
     scr = add_scroll(w, make_scroll(ScrollType.FIRE))
     ev = read(w, scr, FireRng(0))
     assert ev[0].text == "You read the scroll."
+
+
+# ------------------------------------------------------------
+# the scroll of earth (seffect_earth, read.c 1920-1974 +
+# drop_boulder_on_monster / drop_boulder_on_player 2294-2411)
+# ------------------------------------------------------------
+
+
+class EarthRng:
+    """Preset-value rng for the earth scroll.
+
+    C's seffect_earth spends draws in this order: the confused reader's
+    ``rn1(5, 2)`` quan die per boulder pile (2313 / 2351), then ONE
+    ``dmgval`` per hit target (the boulder's base die, rnd(20) for the
+    BOULDER row's wsdam / wldam 20, 2318 / 2370), then nothing (the
+    landing chain is draw-free, and the wake StatusEvents add none).
+    This rng scripts those draws; EVERY later draw falls through to a
+    fixed answer (the FireRng trick) -- the fall-through ``rnd`` answer
+    1 keeps any unexpected extra die harmless.
+
+    C's mksobj(otyp, FALSE, FALSE) (2310 / 2348) draws NOTHING; the
+    port's mksobj always runs the class init -- draw-free for the
+    BOULDER / ROCK rows (ObjClass.ROCK), but the confused reader's ROCK
+    is GEM (rn1(6, 6) + the erosion roll rn2(100) / rn2(80) / rn2(
+    1000)), so the confused tests script those extra dice first
+    (a documented divergence -- see drop_boulder_on_monster)."""
+
+    def __init__(self, *values):
+        self.values = list(values)
+
+    def _scripted(self, fallback):
+        return self.values.pop(0) if self.values else fallback
+
+    def randint(self, a, b):
+        return self._scripted(a)
+
+    def rn2(self, x):
+        return self._scripted(0) % x
+
+    def rn1(self, x, y):
+        return self._scripted(0) % x + y
+
+    def rnd(self, x):
+        return self._scripted(1)
+
+
+def _earth_hero(**hero_kw):
+    """The hero at experience level 2 with uexp 0 (the _fire_world
+    convention): the kill-XP hook's level-up check never fires, so the
+    XP path's newpw draw -- the only draw a kill can spend -- is never
+    reached."""
+    hero = make_hero(**hero_kw)
+    hero.ulevel = 2
+    hero.ulevelmax = 2
+    hero.ulevelpeak = 2
+    hero.uexp = 0
+    return hero
+
+
+def test_earth_plain_rumbles_and_hits_the_hero():
+    """C: the sane reader (1928-1973): "The ceiling rumbles above you!"
+    (avoid_ceiling FALSE -- not a quest), the 3x3 walk drops a boulder
+    on every monster square (none here), then the hero's own hit:
+    "You are hit by a boulder!" (2317), dmg = dmgval * quan (2318) --
+    the scripted base die 15 -> hp 25 - 15 = 10 -- and the boulder
+    lands on the hero's square (2332-2334).  Draw-free tripwire: the
+    empty-EarthRng fall-through would mask a wrong draw count."""
+    w = _seen(make_world(hero=_earth_hero()))
+    scr = add_scroll(w, make_scroll(ScrollType.EARTH))
+    # the BOULDER row is ObjClass.ROCK -- the port's mksobj class init
+    # is draw-free for it (C's mksobj(otyp, FALSE, FALSE) draws none
+    # either), so the scripted die is the dmgval base (rnd(20)).  The
+    # hit line is C's doname: a fresh boulder is known + uncharged and
+    # NOT ARMOR/RING, so C's implicit-uncursed arm does NOT fire
+    # (objnam.c 1330-1350) -- "a boulder", no BUC word.  The port's
+    # doname keeps the word for a fresh object (objnam.py's documented
+    # divergence: the implicit-uncursed gate reads the identification
+    # system's bknown, which does not exist yet), so the pin is the
+    # port's "an uncursed boulder".
+    ev = read(w, scr, EarthRng(15))
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "The ceiling rumbles above you!",
+        "You are hit by an uncursed boulder!",
+    ]
+    assert w.hero.hp == 10
+    # the boulder landed on the hero's square and nothing else
+    on_hero = [it for it in w.items.values() if it.pos == w.hero.pos]
+    assert len(on_hero) == 1
+    assert on_hero[0].otyp == O.BOULDER.value
+    assert_item_locations(w)
+
+
+def test_earth_cursed_skips_the_walk_but_still_hits_the_hero():
+    """C: ``!scursed`` gates the WALK only (1955); the hero's own hit
+    runs for plain AND cursed (1969, helmet_protects = !scursed --
+    FALSE for cursed, so a helmet's protection arm is skipped too).
+    A monster on an adjacent square is NOT hit and the square stays
+    empty."""
+    gob = make_monster("goblin", pos=(7, 4), mdata=MONS[PM_GOBLIN], hp=8, max_hp=8)
+    w = _seen(make_world(hero=_earth_hero(), monsters=[gob]))
+    scr = add_scroll(w, make_scroll(ScrollType.EARTH, cursed=True))
+    # the BOULDER row is draw-free (see test_earth_plain...), so the
+    # scripted die is the dmgval base.  The boulder is a FRESH item
+    # (uncursed), so the port's doname says "an uncursed boulder" --
+    # C would say "a boulder" (the fresh known non-ARMOR/RING item
+    # skips the implicit-uncursed word, objnam.c 1330-1350); the scroll
+    # itself being cursed does not touch the boulder's own BUC state.
+    ev = read(w, scr, EarthRng(12))
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "The ceiling rumbles above you!",
+        "You are hit by an uncursed boulder!",
+    ]
+    assert w.hero.hp == 13  # 25 - 12
+    assert gob.hp == 8  # untouched -- the walk is skipped
+    assert not any(it.pos == (7, 4) for it in w.items.values())
+    assert_item_locations(w)
+
+
+def test_earth_blessed_around_and_no_hero_hit():
+    """C: the blessed arm -- "... rumbles around you!" (1939) and NO
+    hero hit (1969's ``!sblessed``); a monster on an adjacent square
+    IS hit (the walk runs).  The boulder's dmgval die is scripted 9;
+    the goblin (hp 8) dies, so the kill-XP hook rides the choke point
+    (source == the hero, C's byu=TRUE killed(mtmp))."""
+    gob = make_monster("goblin", pos=(7, 4), mdata=MONS[PM_GOBLIN], hp=8, max_hp=8)
+    w = _seen(make_world(hero=_earth_hero(), monsters=[gob]))
+    scr = add_scroll(w, make_scroll(ScrollType.EARTH, blessed=True))
+    # the BOULDER row is draw-free (see test_earth_plain...), so the
+    # scripted die is the goblin's dmgval base.  The boulder is a FRESH
+    # item (the scroll's BUC state does not transfer), so the port's
+    # doname says "an uncursed boulder" -- C would say "a boulder"
+    # (objnam.c 1330-1350, the fresh known non-ARMOR/RING item).
+    ev = read(w, scr, EarthRng(9))
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "The ceiling rumbles around you!",
+        "Goblin is hit by an uncursed boulder!",
+        "☠️ Goblin dies!",  # the choke point's death line (source = hero)
+    ]
+    assert w.hero.hp == 25  # untouched
+    assert not gob.alive
+    # the boulder landed on the (now empty) goblin square
+    on_sq = [it for it in w.items.values() if it.pos == (7, 4)]
+    assert len(on_sq) == 1
+    assert on_sq[0].otyp == O.BOULDER.value
+    assert_item_locations(w)
+
+
+def test_earth_blessed_with_zero_boulders_says_nothing_else_happens():
+    """C: 1971-1972 -- the blessed scroll with NO boulder dropped (the
+    3x3 walk found nothing to drop on) prints "But nothing else
+    happens."  No monster, no hero hit (blessed).
+
+    C's nboulders counts EVERY square the walk VISITS (the gate:
+    isok / not closed door / not IS_OBSTRUCTED / not IS_AIR / not the
+    hero's square) -- a monster is NOT needed for the count; on the
+    demo's all-open map the walk always visits 8 squares, so the arm
+    is unreachable there.  The fixture walls the hero's 3x3 in (all
+    STONE -> IS_OBSTRUCTED -> every square skipped), the C shape this
+    arm exists for (a wall corner / a 1-wide junction)."""
+    walls = [(x, y) for x in (5, 6, 7) for y in (3, 4, 5)]
+    w = _seen(make_world(map=make_map(walls=walls), hero=_earth_hero()))
+    scr = add_scroll(w, make_scroll(ScrollType.EARTH, blessed=True))
+    # the walk visits no square: every drop is skipped, so no mksobj
+    # runs: draw-free.  The rumble line reads the hero's own tile's
+    # ceiling (C 1938: ceiling(u.ux, u.uy)): the walled-in hero stands
+    # on STONE -> "rock cavern" (throw.py's ceiling(), C dungeon.c
+    # 1724-1758).
+    ev = read(w, scr, EarthRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "The rock cavern rumbles around you!",
+        "But nothing else happens.",
+    ]
+    assert w.hero.hp == 25
+    # nothing landed anywhere (the walk was fully walled in)
+    assert not any(it.pos is not None for it in w.items.values())
+    assert_item_locations(w)
+
+
+def test_earth_hero_hard_helmet_caps_the_damage():
+    """C: 2319-2323 -- a worn hard helmet (iron: metallic) prints
+    "Fortunately, you are wearing a hard helmet." and caps dmg > 2 to
+    2.  The scripted base die 15 would be 15; the cap makes it 2 ->
+    hp 23."""
+    hero = _earth_hero()
+    helm = Item(
+        id="helm_0",
+        otype=ObjectType.ARMOR,
+        name="helmet",
+        otyp=O.HELM_OF_TELEPATHY.value,
+        oclass=ObjClass.ARMOR.value,
+        carrier="player",
+    )
+    helm.owornmask |= W_ARMH
+    w = _seen(make_world(hero=hero))
+    w.items[helm.id] = helm
+    hero.inventory.append(helm)
+    scr = add_scroll(w, make_scroll(ScrollType.EARTH))
+    # the BOULDER row is draw-free (see test_earth_plain...), so the
+    # scripted die is the dmgval base; the helmet cap is what this
+    # test pins
+    ev = read(w, scr, EarthRng(15))
+    assert "Fortunately, you are wearing a hard helmet." in texts(ev)
+    assert w.hero.hp == 23  # 25 - 2
+
+
+def test_earth_hero_soft_helmet_does_not_protect():
+    """C: 2324-2326 -- the ELSE arm: a worn NON-hard helmet prints the
+    verbose "Your <helm> does not protect you." line and the damage is
+    UNCAPPED.  A dented pot is IRON but is_helmet's range starts at
+    ELVEN_LEATHER_HELM ... so use a leather-style soft hat: C's
+    hard_helmet is metallic OR crackable; a non-metallic helmet (the
+    elven leather helm, elven metal -> no: elven mithril is metal).
+    The port's soft-helmet fixture: the dented pot IS metallic, so the
+    soft case needs a non-metallic helmet -- C has none in the elven
+    range except the leather one (elven leather helm, Material.WOOD).
+    Scripted die 15 -> hp 10 (uncapped)."""
+    hero = _earth_hero()
+    helm = Item(
+        id="helm_0",
+        otype=ObjectType.ARMOR,
+        name="elven leather helm",
+        otyp=O.ELVEN_LEATHER_HELM.value,
+        oclass=ObjClass.ARMOR.value,
+        carrier="player",
+    )
+    helm.owornmask |= W_ARMH
+    w = _seen(make_world(hero=hero))
+    w.items[helm.id] = helm
+    hero.inventory.append(helm)
+    scr = add_scroll(w, make_scroll(ScrollType.EARTH))
+    # the BOULDER row is draw-free (see test_earth_plain...), so the
+    # scripted die is the dmgval base; the soft-helmet line is what
+    # this test pins
+    ev = read(w, scr, EarthRng(15))
+    assert "Your elven leather helm does not protect you." in texts(ev)
+    assert w.hero.hp == 10  # 25 - 15, UNCAPPED
+
+
+def test_earth_confused_rocks_are_a_pile_that_merges():
+    """C: the confused reader swaps BOULDER -> ROCK (2310 / 2348) with
+    ``quan = rn1(5, 2)`` (2313 / 2351, 2..6).  Rocks are GEM-class and
+    MERGE (the ROCK row's merge bit), so a second drop's pile absorbs
+    into the first through stackobj (2334).  The scripted dice: quan 0
+    -> rn1 = 2 stones, dmgval base 10 -> dmg = 10 * 2 = 20 -> hp 5.
+    The hit line reads the pile's plural name."""
+    w = _seen(make_world(hero=_earth_hero()))
+    w.hero.confused = 3
+    scr = add_scroll(w, make_scroll(ScrollType.EARTH))
+    # the confused arm: the port's mksobj(ROCK) runs the GEM init --
+    # the rock-quantity die rn1(6,6) (C's init=False skips it); the
+    # erosion roll is NOT drawn (may_generate_eroded: GEM is neither
+    # WEAPON nor ARMOR) -- THEN the scroll's own rn1(5,2) rewrites
+    # quan.  Draw budget: the walk drops on ALL 8 open squares first
+    # (2 draws each: the GEM init's rn1(6,6), overwritten, then the
+    # scroll's quan die), THEN the hero's hit adds 3 (init, quan, the
+    # dmgval base).  16 zeros script the walk's dice (every pile 2
+    # stones), the hero's init + quan fall through (2 stones), and the
+    # scripted 10 is the dmgval base -> dmg = 10 * 2 = 20 -> hp 5.
+    ev = read(w, scr, EarthRng(*([0] * 16), 0, 0, 10))
+    # C's doname for a 2-stack: "2 rocks" -- the count prefix REPLACES
+    # the article (objnam.c 1284-1301) and the BUC word stays out (the
+    # implicit-uncursed arm, as above).  The port's doname keeps the
+    # word (the naming divergence above), so the pin is the port's
+    # "2 uncursed rocks".
+    assert "You are hit by 2 uncursed rocks!" in texts(ev)
+    assert w.hero.hp == 5  # 25 - (10 * 2)
+    # the pile landed on the hero's square: 2 rocks
+    on_hero = [it for it in w.items.values() if it.pos == w.hero.pos]
+    assert len(on_hero) == 1
+    assert on_hero[0].otyp == O.ROCK.value
+    assert on_hero[0].quan == 2
+    # the walk's 8 piles each landed too (one per open square, none
+    # merged -- stackobj merges only WITHIN a square)
+    piles = [it for it in w.items.values() if it.pos is not None]
+    assert len(piles) == 9
+    assert all(p.quan == 2 for p in piles)
+    assert_item_locations(w)
+
+
+def test_earth_confused_walk_rocks_merge_on_a_monster_square():
+    """C: the walk's drop_boulder_on_monster makes the confused reader's
+    ROCK pile too (2348 / 2351); the monster is hit and the pile lands
+    on its (now empty) square.  Two confused scrolls in a row: the
+    second pile MERGES into the first (stackobj, 2407) -- 2 + 3 = 5
+    rocks on the square."""
+    gob = make_monster("goblin", pos=(7, 4), mdata=MONS[PM_GOBLIN], hp=50, max_hp=50)
+    w = _seen(make_world(hero=_earth_hero(), monsters=[gob]))
+    w.hero.confused = 3
+    scr = add_scroll(w, make_scroll(ScrollType.EARTH))
+    # C drops a pile on EVERY open square of the 3x3 (the walk's gate,
+    # not the monster's), so each scroll lands 8 piles; the goblin is
+    # hit by the pile on ITS square only.  The empty EarthRng's
+    # fall-through answers every die deterministically (the GEM init's
+    # rn1(6,6) -> 6 stones, overwritten; the scroll's quan -> 2 stones;
+    # the dmgval base -> 1), so the goblin takes 1 * 2 = 2 per scroll.
+    # (The FIRST scroll is consumed by its read -- C's useup -- so the
+    # second needs its own scroll.)
+    read(w, scr, EarthRng())
+    assert gob.hp == 48  # 50 - (1 * 2), the (7, 4) pile only
+    on_sq = [it for it in w.items.values() if it.pos == (7, 4)]
+    assert len(on_sq) == 1
+    assert on_sq[0].quan == 2
+    scr2 = add_scroll(w, make_scroll(ScrollType.EARTH, id="scr_1"))
+    read(w, scr2, EarthRng())
+    assert gob.hp == 46  # 48 - 2
+    on_sq = [it for it in w.items.values() if it.pos == (7, 4)]
+    assert len(on_sq) == 1  # merged, not two piles
+    assert on_sq[0].quan == 4  # 2 + 2
+    assert_item_locations(w)
+
+
+def test_earth_monster_hard_helmet_caps_to_two():
+    """C: 2371-2379 -- the monster wearing a hard helmet prints
+    "Fortunately, <mon> is wearing a hard helmet." and caps mdmg > 2
+    to 2.  The scripted base die 15 would kill the 8-hp goblin; the
+    cap leaves it at 6."""
+    gob = make_monster("goblin", pos=(7, 4), mdata=MONS[PM_GOBLIN], hp=8, max_hp=8)
+    helm = Item(
+        id="ghelm_0",
+        otype=ObjectType.ARMOR,
+        name="helmet",
+        otyp=O.HELM_OF_TELEPATHY.value,
+        oclass=ObjClass.ARMOR.value,
+    )
+    helm.owornmask |= W_ARMH
+    helm.carrier = gob.id
+    gob.inventory.append(helm)
+    w = _seen(make_world(hero=_earth_hero(), monsters=[gob]))
+    w.items[helm.id] = helm
+    scr = add_scroll(w, make_scroll(ScrollType.EARTH, blessed=True))
+    # the BOULDER row is draw-free (see test_earth_plain...), so the
+    # scripted die is the goblin's dmgval base; the monster-helmet cap
+    # is what this test pins
+    ev = read(w, scr, EarthRng(15))
+    assert "Fortunately, Goblin is wearing a hard helmet." in texts(ev)
+    assert gob.hp == 6  # 8 - 2, capped
+    assert_item_locations(w)
+
+
+def test_earth_monster_soft_helmet_line():
+    """C: 2380-2383 -- the ELSE arm: a worn NON-hard helmet prints
+    "<Mon>'s <helm> does not protect it." (mhim -- the port has no
+    gender state, "it" for everything) and the damage is UNCAPPED."""
+    gob = make_monster("goblin", pos=(7, 4), mdata=MONS[PM_GOBLIN], hp=50, max_hp=50)
+    helm = Item(
+        id="ghelm_0",
+        otype=ObjectType.ARMOR,
+        name="elven leather helm",
+        otyp=O.ELVEN_LEATHER_HELM.value,
+        oclass=ObjClass.ARMOR.value,
+    )
+    helm.owornmask |= W_ARMH
+    helm.carrier = gob.id
+    gob.inventory.append(helm)
+    w = _seen(make_world(hero=_earth_hero(), monsters=[gob]))
+    w.items[helm.id] = helm
+    scr = add_scroll(w, make_scroll(ScrollType.EARTH, blessed=True))
+    # the BOULDER row is draw-free (see test_earth_plain...), so the
+    # scripted die is the goblin's dmgval base.  C's xname(helmet) is
+    # the short name + the worn tail: the elven leather helm's short
+    # name is "leather hat" (objects.h 445) and a worn ARMOR piece
+    # carries "(being worn)" (objnam.c's worn_suffix).
+    ev = read(w, scr, EarthRng(7))
+    assert "Goblin's leather hat (being worn) does not protect it." in texts(ev)
+    assert gob.hp == 43  # 50 - 7, uncapped
+    assert_item_locations(w)
+
+
+def test_earth_wakes_the_neighbouring_monster():
+    """C: wake_nearto(x, y, 4 * 4) (2397, mon.c 4390: dist2 < 16) fires
+    at the square a boulder HIT a monster on -- INSIDE the monster
+    branch (a blessed scroll whose walk visits no monster square wakes
+    nobody; drop_boulder_on_player's 2330 wake is the !blessed arm's).
+    The fixture: a SLEEPING goblin on the (7, 4) walk square is hit by
+    the scripted boulder (base 3 -> hp 47, alive) and wakes (its own
+    wakeup + the noise); an orc at (11, 4) is dist2 16 from (7, 4) --
+    NOT < 16 -- and stays asleep (the port's stand-in: the sleep-clear
+    StatusEvent, explode_fire's precedent)."""
+    near = make_monster(
+        "goblin", pos=(7, 4), mdata=MONS[PM_GOBLIN], sleeping=5, hp=50, max_hp=50
+    )
+    far = make_monster("orc", pos=(11, 4), mdata=MONS[PM_ORC], sleeping=5)
+    w = _seen(make_world(hero=_earth_hero(), monsters=[near, far]))
+    scr = add_scroll(w, make_scroll(ScrollType.EARTH, blessed=True))
+    # the walk's other 7 squares carry no monster (draw-free drops);
+    # the scripted die is the (7, 4) goblin's dmgval base
+    read(w, scr, EarthRng(3))
+    assert near.sleeping == 0  # hit + woken (its own wakeup, dist2 0)
+    assert far.sleeping == 5  # dist2 = 16, not < 16 -- asleep
+
+
+def test_earth_scroll_consumed_after_the_effect():
+    """C: seffect_earth does NOT consume the scroll itself (no useup
+    inside) -- doread's own useup(636-646) does, AFTER the effect, so
+    the read line is the disappearing form and the scroll is gone
+    exactly once (the PLAN-INVENT invariant)."""
+    w = _seen(make_world(hero=_earth_hero()))
+    scr = add_scroll(w, make_scroll(ScrollType.EARTH))
+    # the BOULDER row is draw-free (see test_earth_plain...), so the
+    # scripted die is the hero's dmgval base
+    ev = read(w, scr, EarthRng(5))
+    assert ev[0].text == "As you read the scroll, it disappears."
+    assert scr not in w.hero.inventory
+    assert w.items.get(scr.id) is None  # C: Item is unhashable -- by id
+    assert_item_locations(w)

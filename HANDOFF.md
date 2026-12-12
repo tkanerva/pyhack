@@ -13,11 +13,61 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the fire-scroll round):
+**Current tree state (the earth-scroll round):
+Wave 55 landed — SCR_EARTH (`seffect_earth`, read.c 1920-1974, the
+EIGHTH scroll STUB port) + `drop_boulder_on_monster` /
+`drop_boulder_on_player` (read.c 2294-2411) + the `worn.py` while-True
+cap; 10 of `read.c`'s `seffects()` STUBs remain.**  What landed (suite
+**2204 → 2216 green — the FIRST whole-suite verdict in four rounds;
+mypy 147 files + flake8 + black clean**):
+
+1. **`core/scrolls.py`**: `_seffect_earth` + `drop_boulder_on_monster`
+   + `drop_boulder_on_player` + the `read_scroll` branch (the EARTH
+   entry).  The 3x3 boulder walk (x-outer / y-inner, the `!scursed`
+   gate, the isok / closed_door / IS_OBSTRUCTED / IS_AIR /
+   not-the-hero's-square gates), the confused reader's rock-pile swap
+   (BOULDER → ROCK, `rn1(5, 2)` stones per pile, the GEM merge through
+   stackobj), the hero's own hit (`dmgval * quan`, the hard-helmet cap
+   at 2 and its two lines, `helmet_protects = !scursed` per C 1970),
+   the landing chain (flooreffects → place_object → stackobj) and the
+   `wake_nearto(4 * 4)` noise (inside the monster branch, at the HIT
+   square).  Named simplifications: C's `has_ceiling` / rogue / endgame
+   gate (every level answers "has a ceiling", the throw.py toss_up
+   precedent), `avoid_ceiling` always FALSE (the plain rumble line is
+   the live arm; the avalanche / materialize arm's `upstart` / `vtense`
+   inflection is unported), the engulf / steed arms, `gk.known` /
+   `sokoban_guilt`, the glyph displays, `newsym`.
+2. **`core/worn.py`**: the `burnarmor` / `erode_armor` `while True`
+   loops capped at `_ERODE_WALK_ROLLS = 5` (a scripted test rng that
+   answers every draw alike would spin forever in C's unbounded
+   re-roll; every pinned test exits on the torso case, so the cap
+   changes no pin).
+3. **The round's two REAL bugs (found by the first whole-suite run):**
+   (a) `drop_boulder_on_monster` built its events locally but returned
+   only C's boolean — the walk DISCARDED every hit / death / wake line
+   (the monster took damage silently and never woke).  Fixed: it now
+   returns `(events, dropped)`.  (b) `explode_fire`'s walk used
+   `world.monster_at`, which answers the HERO (the port scans
+   `world.actors`; C's `m_at` reads `svl.level.monsters[]`, which
+   never holds the player) — the hero's own square was double-damaged
+   and printed a caught-in line C suppresses for this caller.  Fixed:
+   the walk skips `mtmp.is_hero`.
+4. **Tests**: 12 new earth tests + the `EarthRng` helper; the 6
+   unverified Wave-51 fire tests re-grounded (2 genuinely mis-drafted:
+   the plain test's read line — SCR_FIRE is ALWAYS nodisappear; the
+   blessed test's arithmetic — the x5 rides the lottery's blessed value,
+   dam 3 not 2; 2 format pins: the death line's ☠️ prefix and the
+   unhashable-Item registry check).
+
+**The Wave-51 caveat is RETIRED**: the VM revived, the whole suite ran
+(2216 passed, 0 failed), and the "expect 2204 green" baseline was
+re-grounded — the true number after Wave 55 is 2216.
+
+**Previous round (the fire-scroll round):
 Wave 51 landed — SCR_FIRE (`seffect_fire`, read.c 1851-1917, the
 SEVENTH scroll STUB port) + `explode_fire` (the explode.c 199-700
 SCROLL_CLASS / AD_FIRE subset — the port's first explode caller);
-11 of `read.c`'s `seffects()` STUBs remain.**  What landed (suite
+11 of `read.c`'s `seffects()` STUBs remained.**  What landed (suite
 **2188 → 2204 green** — with the verification caveat below, mypy +
 flake8 + black clean):
 
@@ -2390,36 +2440,80 @@ to `/Users/topik/llm_workspace/.trash` — no new stray.)
 
 ## 5. Next steps
 
-**First act of Wave 52 (mandatory): a no-paths whole-suite pytest
-run — the Wave-51 finishing session's tool died before the 12
-non-confused fire tests were re-run green (expect 2204 total).
-Then: the scroll STUBs (11 of `read.c`'s `seffects()` still raise —
-Wave 51 completed `seffect_fire` + the explode subset), PLAN-SEARCH
-§5 item 4 (monster searching, `m_search_items` / monmove.c), or the
-§4 small items.  The recommended next scroll: `seffect_punishment`
-(read.c ~1960-1990, the smallest remaining: the losehp 6 + the
-"You are punished!" / "Zap!" lines — but NOTE the ball & chain does
-not exist in the port, so C's `punish()` gating may make it a no-op;
-check C first) — alternatives: `seffect_food_detection` (detect.c
-wave, the gold one needs the map-object display machinery, see the
-scrolls module docstring), `seffect_make_inactive` (sleep — small,
-rides the StatusEvent choke point), or `seffect_identify` (lands with
-the identification system — a bigger wave).  The next explode CALLER
-(the gas spore / the exploding traps) is a natural follow-on wave now
-that `explode_fire` exists — C's `explode` is one function and the
-subset's shape can be widened.**
+~~**First act of Wave 52 (mandatory): a no-paths whole-suite pytest
+run**~~ — **DONE (Wave 55, see §2): the VM revived, the whole suite
+ran — 2216 passed, 0 failed (the "expect 2204" baseline re-grounded;
+15 failures found and fixed: 2 real port bugs + 13 mis-drafted pins).
+The pytest tool works again — the VZErrorDomain dead-session saga is
+over; keep the one-probe health check as cheap insurance but expect
+it alive.**
+
+**The next writable act: the scroll STUBs (10 of `read.c`'s
+`seffects()` still raise — Wave 55 completed `seffect_earth`),
+PLAN-SEARCH §5 item 4 (monster searching, `m_search_items` /
+monmove.c), or the §4 small items.  The recommended next scroll:
+`seffect_punishment` (read.c 1976-2003, the smallest remaining: the
+losehp 6 + the "You are punished!" / "Zap!" lines — but NOTE the ball
+& chain does not exist in the port, so C's `punish()` gating may make
+it a no-op; check C first) — alternatives: `seffect_food_detection`
+(detect.c wave, the gold one needs the map-object display machinery,
+see the scrolls module docstring), `seffect_make_inactive` (sleep —
+small, rides the StatusEvent choke point), or `seffect_identify`
+(lands with the identification system — a bigger wave).  The next
+explode CALLER (the gas spore / the exploding traps) is a natural
+follow-on wave now that `explode_fire` exists — C's `explode` is one
+function and the subset's shape can be widened.**
+
+**Wave-55 lessons for the next scroll round (all three cost real
+ debugging this round):**
+(1) a port function that returns C's boolean must STILL collect its
+ messages — C pline's inline; the port's callers collect events; do
+ NOT return the bare boolean or the walk silently drops every line
+ (the `drop_boulder_on_monster` bug);
+(2) `world.monster_at` answers the HERO (it scans `world.actors`);
+ every C `m_at` call site must filter `is_hero` (C's
+ `svl.level.monsters[]` never holds the player) — the `explode_fire`
+ double-damage bug;
+(3) the port's `doname` ALWAYS carries the BUC word for a fresh
+ object ("an uncursed boulder") — C's implicit-uncursed gate
+ (objnam.c 1330-1350) is unported; pin the port's rendering, not C's
+ (a documented divergence, like the throw.py verb agreement).
+ Also: the earth walk drops on EVERY open square of the 3x3 (the gate
+ is the SQUARE's, not the monster's) — the confused tests' draw
+ budget is 2 draws per square BEFORE the hero's hit; and
+ "But nothing else happens." needs a FULLY blocked 3x3 (C counts
+ every visited square, not every monster hit).
 
 ~~**The recommended next scroll was `seffect_fire`**~~ — **DONE**
 (Wave 51, see §2: `_seffect_fire` + `explode_fire`, the confused
 arms + the tower of flame + the 3x3 explode walk + the noise wake,
 the nodisappear read line, 15 tests + `FireRng` in
-`tests/test_scroll.py`; 2204 green — pending the next round's
-whole-suite confirmation, §2's caveat).  The Wave-50 handoff's plan
+`tests/test_scroll.py`; 2204 green — the whole-suite confirmation
+finally ran in Wave 55: 6 of the 15 were red, 2 port bugs + 4 pins
+fixed, all 15 green now).  The Wave-50 handoff's plan
 for it was WRONG in its shape: `seffect_fire` is NOT a
 `do_clear_area` fire walk — C calls `explode()` (explode.c), and the
 real work was the explode subset, not the terrain arms (C's terrain
 half of explode is `zap_over_floor`, which the breath waves already
 own; the scroll's fire rows are named-empty TERRAIN_ZAPS anyway).
+
+~~**The recommended next scroll was `seffect_earth`**~~ — **DONE**
+(Wave 55, see §2: `_seffect_earth` + the two drop_boulder helpers,
+the 3x3 walk + the confused rock swap + the helmet arms + the
+landing chain + the wake noise, 12 tests + `EarthRng` in
+`tests/test_scroll.py`; 2216 green).  The prior session's STUB
+selection held: earth needed only machinery the port already has
+(`throw.ceiling`, `weapon.dmgval`, `mkobj`, `invent.stackobj`,
+`drop.flooreffects`, `bhit.closed_door`, `types.is_obstructed`,
+`world.monster_at`, `rules.process_events`, the `wake_nearto`
+stand-in).  The prior session's audit facts were all confirmed; the
+only unverified assumption it left (`is_air` has no ported helper)
+was right — the inline `TerrainType.AIR` test stands in for C's
+IS_AIR macro.  One correction to its plan: it predicted the confused
+arm's `rn1(5, 2)` + per-square boulder draws would need scripting —
+true, but the bigger trap was that the WALK itself drops on all 8
+open squares (2 draws each) before the hero's hit, which the first
+draft's 3-value EarthRng could not cover.
 
 ~~**The recommended next scroll was `seffect_create_monster`**~~ —
 **DONE** (Wave 50, see §2: `_seffect_create_monster` + the
