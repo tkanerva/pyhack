@@ -72,7 +72,18 @@ their C provenance:
                       named skips too (the module docstring lists
                       them)
 
-STUB: the remaining C seffect_* handlers -- create monster, taming,
+- SCR_CREATE_MONSTER seffect_create_monster (src/read.c 1609-1625):
+                      the create_critters lottery -- the confused
+                      reader calls it with PM_ACID_BLOB, the cursed
+                      one merely gets a bigger crowd (1 + 12, plus a
+                      lost rn2(73) lottery's rnd(4)), the count as C
+                      computes it; the makemon module's create_critters
+                      does the spawn walk at the hero's feet and its
+                      known answer feeds nothing (no scroll-discovery
+                      system, and the appearance layer is the makemon
+                      module's named skip).
+
+STUB: the remaining C seffect_* handlers -- taming,
 genocide, gold / food detection, identify, magic mapping,
 amnesia, fire, earth, punishment, charging, stinking cloud -- raise
 NotImplementedError when read (the demo never carries them).  Each lands with the machinery it needs:
@@ -986,6 +997,42 @@ def _clear_lit(world: World, mon: Monster, radius: int, on: bool) -> None:
     do_clear_area(world, mon.pos, radius, set_lit, on)
 
 
+def _seffect_create_monster(
+    world: World, mon: Monster, scroll: Item, rng
+) -> List[Event]:
+    """C: seffect_create_monster (src/read.c 1609-1625).
+
+    The count: ``1 + ((confused || scursed) ? 12 : 0) + ((sblessed ||
+    rn2(73)) ? 0 : rnd(4))``.  The ``rn2(73)`` lottery is evaluated
+    ONLY on the plain scroll (a blessed one short-circuits and adds
+    nothing); a losing roll adds ``rnd(4)`` (1..4).  The confused
+    reader calls create_critters with ``&mons[PM_ACID_BLOB]`` --
+    the acid blobs are the only thing it can create; the cursed
+    reader merely gets a bigger crowd of random monsters.
+
+    The effect prints NOTHING and applies no status of its own: the
+    monsters simply appear (C's "a monster appears" layer is the
+    makemon module's named skip -- MM_NOMSG is effectively always on),
+    and C's ``gk.known = TRUE`` is scroll-discovery bookkeeping the
+    port has no system for (a named skip).  ``create_critters`` does
+    the spawn walk and answers whether the hero SAW any of them."""
+    from .makemon import create_critters
+    from .monst import MONS, PM_ACID_BLOB
+
+    confused = is_confused(mon)
+    cnt = 1 + (12 if (confused or scroll.cursed) else 0)
+    if not (scroll.blessed or _rn2(rng, 73) == 0):
+        cnt += roll(rng, 4)  # C: rnd(4)
+    ptr = None
+    if confused:
+        ptr = MONS[PM_ACID_BLOB]
+        assert ptr is not None  # the acid blob row is in the table
+    create_critters(world, rng, cnt, ptr, False)
+    # C: if (create_critters(...)) gk.known = TRUE; -- no scroll-
+    # discovery system, so the flag has no port destination
+    return []
+
+
 def _seffect_teleportation(world: World, mon: Monster, rng) -> List[Event]:
     """C: seffect_teleportation (src/read.c) -> scrolltele (src/
     teleport.c).  The demo is single-level: the cursed / confused
@@ -1048,6 +1095,8 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
         events += _seffect_teleportation(world, actor, rng)
     elif st is ScrollType.LIGHT:
         events += _seffect_light(world, actor, item, rng)
+    elif st is ScrollType.CREATE_MONSTER:
+        events += _seffect_create_monster(world, actor, item, rng)
     else:
         # STUB: the C seffect_<name> port (see the module docstring)
         raise NotImplementedError(

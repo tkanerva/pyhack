@@ -1544,3 +1544,135 @@ def test_light_confused_unseen_lights_are_silent():
     lights = [a for a in w.actors.values() if a.mdata is not None and a.mnum == 118]
     assert len(lights) == 3
     assert "Lights appear all around you!" not in texts(ev)
+
+
+# ------------------------------------------------------------
+# SCR_CREATE_MONSTER (seffect_create_monster, read.c 1609-1625)
+# ------------------------------------------------------------
+
+
+class CritterRng:
+    """Preset-value rng for the create-monster scroll.
+
+    The scripted draws are C's own in seffect_create_monster: the
+    ``rn2(73)`` lottery (0 = the win that skips the ``rnd(4)``) and
+    ``roll(rng, 4)`` (C's rnd(4), via rules.roll's randint(1, 4)).
+    makemon's own draws (the enexto square pick, newmonhp's d) fall
+    through to fixed answers that never run out -- the same trick as
+    SummonRng above."""
+
+    def __init__(self, *values):
+        self.values = list(values)
+
+    def _scripted(self, fallback):
+        return self.values.pop(0) if self.values else fallback
+
+    def randint(self, a, b):
+        return self._scripted(1)
+
+    def rn2(self, x):
+        return self._scripted(0) % x
+
+    def rnd(self, x):
+        return self._scripted(1)
+
+    def d(self, n, x):
+        return sum(self._scripted(1) for _ in range(n))
+
+
+def _created(w):
+    """The monsters a create-monster scroll spawned: every actor that
+    is not the hero, keyed by id (makemon's newmonst)."""
+    return {a.id: a for a in w.actors.values() if not a.is_hero}
+
+
+def test_create_monster_plain_one_critter():
+    """C: the sane hero's plain scroll -- ``1 + (rn2(73) ? 0 : rnd(4))``
+    (1616-1617).  Presets: the rn2(73) lottery WINS (the port's 0-based
+    house rn2 answers 0, C's ``!rn2(73)`` reads ``== 0``), so the
+    rnd(4) is skipped and exactly ONE random monster appears at the
+    hero's feet (C's makemon byyou moves it to an adjacent square --
+    the Wave-49 light fact).  The effect itself prints nothing."""
+    w = make_world()
+    scr = add_scroll(w, make_scroll(ScrollType.CREATE_MONSTER))
+    ev = read(w, scr, CritterRng(0))  # the lottery wins -- count stays 1
+    assert texts(ev) == ["As you read the scroll, it disappears."]
+    assert len(_created(w)) == 1
+    mon = next(iter(_created(w).values()))
+    assert mon.mdata is not None  # a real species, not the placeholder
+    assert max(abs(mon.pos[0] - w.hero.pos[0]), abs(mon.pos[1] - w.hero.pos[1])) == 1
+
+
+def test_create_monster_lottery_lose_adds_rnd4():
+    """C: ``(sblessed || rn2(73)) ? 0 : rnd(4)`` -- a LOSING rn2(73)
+    (the 0-based house rn2 answers 1) adds rnd(4) = 3: the count is
+    1 + 3 = 4, with BOTH draws scripted."""
+    w = make_world()
+    scr = add_scroll(w, make_scroll(ScrollType.CREATE_MONSTER))
+    read(w, scr, CritterRng(1, 3))  # the lottery loses; rnd(4) = 3
+    assert len(_created(w)) == 4
+
+
+def test_create_monster_blessed_is_draw_free_count():
+    """C: the blessed short-circuit (sblessed) skips BOTH the rn2(73)
+    and the rnd(4) -- the count is exactly 1 and neither count draw is
+    spent (the tripwire: the unscripted fall-through would mask a
+    wrong draw, so the rng must never be consulted for the count)."""
+    w = make_world()
+    scr = add_scroll(w, make_scroll(ScrollType.CREATE_MONSTER, blessed=True))
+    read(w, scr, CritterRng())  # no scripted values at all
+    assert len(_created(w)) == 1
+
+
+def test_create_monster_cursed_summons_seventeen():
+    """C: ``1 + 12`` for the cursed reader (1616-1617) PLUS the plain
+    lottery's rnd(4) -- cursed does not skip it.  Presets: the lottery
+    loses (1) and rnd(4) = 4, so 17 critters; enexto's ring walk
+    expands outward past the occupied adjacent squares, so on the
+    open demo map all 17 appear (C: the occupied-square refusal at
+    1194-1200 never fires -- the ring walk never offers an occupied
+    square)."""
+    w = make_world()
+    scr = add_scroll(w, make_scroll(ScrollType.CREATE_MONSTER, cursed=True))
+    read(w, scr, CritterRng(1, 4))
+    assert len(_created(w)) == 17
+
+
+def test_create_monster_confused_summons_acid_blobs():
+    """C: the confused reader's ``confused ? &mons[PM_ACID_BLOB] : 0``
+    (1618-1619) -- EVERY critter is an acid blob (mons[] 6), and the
+    count is 13 + the lottery's rnd(4).  Presets: the lottery loses,
+    rnd(4) = 4 -> 17 blobs."""
+    w = make_world()
+    w.hero.confused = 10
+    scr = add_scroll(w, make_scroll(ScrollType.CREATE_MONSTER))
+    read(w, scr, CritterRng(1, 4))
+    blobs = [a for a in _created(w).values() if a.mnum == 6]
+    assert len(blobs) == 17
+    assert len(_created(w)) == 17
+
+
+def test_create_monster_confused_blessed_skips_lottery():
+    """C: blessed beats the lottery even confused (``sblessed ||
+    rn2(73)`` short-circuits), so the count is exactly 13 -- 13
+    blobs, and the count is draw-free."""
+    w = make_world()
+    w.hero.confused = 10
+    scr = add_scroll(w, make_scroll(ScrollType.CREATE_MONSTER, blessed=True))
+    read(w, scr, CritterRng())
+    blobs = [a for a in _created(w).values() if a.mnum == 6]
+    assert len(blobs) == 13
+
+
+def test_create_monster_genocided_confused_creates_nothing():
+    """C: makemon's G_GENOD gate (1204-1207) -- a genocided species
+    answers NULL, so the confused reader's acid-blob scroll creates
+    nothing at all (the walk still runs, every answer NULL)."""
+    w = make_world()
+    w.hero.confused = 10
+    from core.monst_defs import G_GENOD
+
+    w.mon_state.mvitals[6].mvflags |= int(G_GENOD)
+    scr = add_scroll(w, make_scroll(ScrollType.CREATE_MONSTER, blessed=True))
+    read(w, scr, CritterRng())
+    assert not _created(w)

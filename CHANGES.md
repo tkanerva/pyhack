@@ -5,6 +5,64 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 50: the create-monster scroll -- seffect_create_monster lands
+
+**Why:** HANDOFF §5's recommended Wave 50 item.  `seffect_create_monster`
+(read.c 1609-1625) -- the SIXTH scroll STUB port, and the one that
+demanded the monster GENERATION half: `create_critters` (makemon.c
+1553-1590, "used for wand/scroll/spell of create monster") had been
+listed as a phase-F STUB of `core/makemon.py`; the `rndmonst` /
+`goodpos` / `enexto` machinery it rides on came with PLAN-MAKEMON
+phases A-B.  What landed (suite **2181 → 2188 green**, mypy clean
+over **147 files**, flake8 / black clean):
+
+1. **`core/makemon.py`**: `create_critters` (the phase-F STUB
+   retired) -- C's `while (cnt--)` walk with the `makemon(mptr, u.ux,
+   u.uy, NO_MM_FLAGS)` NULL continue, answering C's `known`: TRUE
+   once a created monster is visible through the port's canspotmon
+   stand-in (lazy `display.mon_visible` -- scrolls' / detect's
+   pattern).  Named skips: C's wizard `create_particular()`
+   prompting loop (`neverask` accepted and ignored -- no wizard mode),
+   the `u.uinwater` aquatic-detour arm (1576-1579 -- no underwater
+   state), the `sensemon` arm of the known gate (no telepathy),
+   the M_AP_TYPE mimic check (no mimics).  The module docstring's
+   STUB list updated.
+2. **`core/scrolls.py`**: `_seffect_create_monster` + the
+   `read_scroll` branch.  The count is C's exactly: `1 + ((confused
+   || scursed) ? 12 : 0) + ((sblessed || rn2(73)) ? 0 : rnd(4))`
+   -- the blessed short-circuit skips BOTH dice (draw-free), the
+   cursed reader gets the bigger crowd but NOT the skip, and the
+   lottery uses the house `_rn2(rng, 73) == 0` discipline for C's
+   `!rn2(73)`.  The confused reader calls create_critters with
+   `MONS[PM_ACID_BLOB]` (mons[] 6); everyone else with None (the
+   random-monster arm).  The effect itself prints NOTHING (C's
+   "a monster appears" layer is the makemon module's named skip --
+   MM_NOMSG effectively always on) and C's `gk.known = TRUE` is
+   scroll-discovery bookkeeping with no port destination (named
+   skip).
+3. **Tests**: 7 new in `tests/test_scroll.py` + the `CritterRng`
+   helper (the two count dice scripted, makemon's own draws -- the
+   enexto pick, newmonhp's d -- fall through, the SummonRng trick):
+   the plain one-critter (adjacent-square pin), the losing lottery
+   + rnd(4), the blessed draw-free count, the cursed 1 + 12 + rnd(4),
+   the confused all-acid-blob walk, the confused-blessed 13,
+   the genocided-species G_GENOD nothing.  The confused acid-blob
+   gate mutation-checked (neutering it turned EXACTLY the three
+   confused tests red, restored, re-verified green).
+
+**C facts the round pinned:** (1) the `rn2(73)` lottery is evaluated
+ONLY on the plain scroll -- a blessed one never spends the die (the
+`sblessed ||` short-circuit, 1617); (2) cursed gets +12 but does NOT
+skip the lottery, so a cursed scroll's count is 13..17; (3) the
+confused reader's `mptr` is `&mons[PM_ACID_BLOB]` and NOTHING else --
+the confused scroll can only ever create acid blobs; (4) a
+G_GENOD'd species makes makemon answer NULL for every iteration, so
+the confused scroll creates nothing at all (1204-1207); (5) enexto's
+ring walk (GP_AVOID_MONPOS) never offers an occupied square, so a
+crowd of 17 all fit on the open demo map -- C's occupied-square
+refusal (1194-1200) needs MM_ADJACENTOK absent AND the ring walk to
+fail, which an open map never does.
+
 ## Wave 49: the light scroll -- seffect_light + litroom land
 
 **Why:** HANDOFF §5's recommended Wave 49 item.  `seffect_light`

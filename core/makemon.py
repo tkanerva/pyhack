@@ -56,8 +56,10 @@ STUBs (announced here, each with the C it waits for):
     MM_NOGRP meanwhile, so the flag is honoured, not faked.
   - ``set_mimic_sym()``: a mimic needs the display glyph machinery, and
     ``hideunder()`` (a spider / eel under a wall) needs concealment.
-  - ``grow_up()`` / ``clone_mon()`` / ``create_critters()`` /
-    ``unmakemon()``: phase F.
+  - ``grow_up()`` / ``clone_mon()`` / ``unmakemon()``: phase F.
+    ``create_critters()`` landed with the create-monster scroll
+    (read.c's ``seffect_create_monster``, the wand / spell callers
+    share it).
   - ``christen_monst()`` and the "A kobold appears!" message: there is
     no monster message layer yet, so MM_NOMSG is effectively always on.
   - the ``mtmp->cham`` (shapechanger) and ``iswiz`` halves: no
@@ -1901,6 +1903,49 @@ def rnd_class_int(world: World, rng, o_low: int, o_high: int) -> int:
     return rnd_class(world, rng, o_low, o_high)
 
 
+def create_critters(
+    world: World,
+    rng,
+    cnt: int,
+    mptr: Optional[PerMonst] = None,
+    neverask: bool = False,
+) -> bool:
+    """Make up to `cnt` monsters at the hero's feet (C:
+    makemon.c#create_critters, 1553-1590 -- "used for wand/scroll/
+    spell of create monster").
+
+    Answers C's ``known``: TRUE once a created monster is visible to
+    the hero (C: ``canseemon(mon) && (M_AP_TYPE == M_AP_NOTHING ||
+    M_AP_TYPE == M_AP_MONSTER)`` -- a non-mimic -- or the sensemon
+    arm).  C's wizard ``create_particular()`` prompting loop is a
+    named skip (no wizard mode; `neverask` is accepted and ignored).
+
+    The ``u.uinwater`` aquatic-detour arm (1576-1579: find a square
+    for a giant eel and start from there) is a named skip -- the port
+    has no underwater state -- so every critter asks makemon for the
+    hero's own square, and makemon's byyou enexto moves it to an
+    adjacent one (the Wave-49 light fact).
+
+    The per-critter ``known`` gate reads the port's canspotmon
+    stand-in (``display.mon_visible`` -- scrolls' and detect's
+    pattern; imported lazily because the display layer reads the
+    vision matrix).  C's M_AP_TYPE mimic check is moot: the port has
+    no mimics."""
+    from .display import mon_visible  # local import: display reads vision
+
+    known = False
+    hero = world.hero_or_none
+    if hero is None:
+        return False
+    for _ in range(cnt):
+        mon = makemon(world, rng, mptr, hero.pos, NO_MM_FLAGS)
+        if mon is None:
+            continue  # C: the makemon NULL -- "try again"
+        if mon_visible(world, mon):
+            known = True
+    return known
+
+
 __all__ = [
     "MAXMONNO",
     "MongenOrder",
@@ -1911,6 +1956,7 @@ __all__ = [
     "STRAT_WAITMASK",
     "adj_lev",
     "align_shift",
+    "create_critters",
     "golemhp",
     "gen_ok",
     "initinv",

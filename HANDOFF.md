@@ -13,7 +13,44 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the light-scroll round):
+**Current tree state (the create-monster round):
+Wave 50 landed — SCR_CREATE_MONSTER (`seffect_create_monster`,
+read.c 1609-1625, the SIXTH scroll STUB port) + `create_critters`
+(makemon.c 1553-1590, the makemon phase-F STUB retired); 12 of
+`read.c`'s `seffects()` STUBs remain.**  What landed (suite **2181 →
+2188 green**, mypy clean over **147 files**, flake8 / black clean):
+
+1. **`core/makemon.py`**: `create_critters` — C's `while (cnt--)`
+   walk at the hero's feet (`makemon(mptr, u.ux, u.uy, NO_MM_FLAGS)`,
+   the NULL continue), answering C's `known` through the port's
+   canspotmon stand-in (lazy `display.mon_visible` — scrolls' /
+   detect's pattern).  Named skips: the wizard `create_particular()`
+   loop (`neverask` accepted, ignored), the `u.uinwater` aquatic
+   detour, the `sensemon` arm, the M_AP_TYPE mimic check.
+2. **`core/scrolls.py`**: `_seffect_create_monster` + the
+   `read_scroll` branch — the count is C's exactly (`1 + ((confused
+   || scursed) ? 12 : 0) + ((sblessed || rn2(73)) ? 0 : rnd(4))`;
+   blessed skips BOTH dice (draw-free), cursed gets +12 but NOT the
+   skip), the confused reader's `mptr` is `MONS[PM_ACID_BLOB]`,
+   everyone else's is None (the random-monster arm).  The effect
+   prints NOTHING (no appearance-message layer) and `gk.known` has no
+   port destination (named skips).
+3. **Tests**: 7 new in `tests/test_scroll.py` + the `CritterRng`
+   helper (the two count dice scripted; makemon's own draws — the
+   enexto pick, newmonhp's d — fall through, the SummonRng trick).
+   The acid-blob gate mutation-checked (exactly the three confused
+   tests went red, restored, re-verified).
+
+**C facts the round pinned:** (1) the blessed `sblessed ||` short-
+circuit means a blessed scroll spends NO count die; (2) cursed gets
++12 but NOT the lottery skip (13..17); (3) the confused reader can
+only ever create acid blobs; (4) a G_GENOD'd species makes every
+iteration answer NULL — the confused scroll creates nothing (1204-
+1207); (5) enexto's ring walk (GP_AVOID_MONPOS) never offers an
+occupied square, so a 17-crowd fits on an open map — C's occupied-
+square refusal (1194-1200) needs the ring walk to fail.
+
+**Previous round (the light-scroll round):
 Wave 49 landed — SCR_LIGHT (`seffect_light`, read.c 1742-1786 +
 `litroom` 2492-2636, the FIFTH scroll STUB port); 13 of `read.c`'s
 `seffects()` STUBs remain.**  What landed (suite **2172 → 2181
@@ -2249,19 +2286,29 @@ to `/Users/topik/llm_workspace/.trash` — no new stray.)
 
 ## 5. Next steps
 
-**The next writable act (Wave 50 onward): the scroll STUBs (13 of
-`read.c`'s `seffects()` still raise — Wave 49 completed
-`seffect_light` / `litroom`), PLAN-SEARCH §5 item 4 (monster
-searching, `m_search_items` / monmove.c), or the §4 small items.
-The recommended next scroll: `seffect_create_monster` (read.c
-1609-1625) — it needs the monster GENERATION half of makemon (the
-`rndmonst` / `mkclass` walks + the level-difficulty pick) which
-PLAN-MAKEMON phases A-B ported, and it is the last STUB whose
-every arm has port machinery.  Alternative small wins: `seffect_food_
-detection` / `seffect_gold_detection` (the detect.c waves — the
-gold one needs the map-object display machinery, see the scrolls
-module docstring) or `seffect_fire` (simplest: the litroom-style
-`do_clear_area` + a burn walk).
+**The next writable act (Wave 51 onward): the scroll STUBs (12 of
+`read.c`'s `seffects()` still raise — Wave 50 completed
+`seffect_create_monster` + `create_critters`), PLAN-SEARCH §5 item 4
+(monster searching, `m_search_items` / monmove.c), or the §4 small
+items.  The recommended next scroll: `seffect_fire` (read.c
+1851-1917) — the simplest remaining one: the litroom-style
+`do_clear_area` fire walk + the `burn_away` / `start_fire` terrain
+arms; the port's `traps.burn_web` / `doors.destroy_door` machinery
+from the breath waves covers the terrain half, and Wave 49's
+`_clear_lit` is the do_clear_area pattern to copy.  Alternative
+small wins: `seffect_food_detection` / `seffect_gold_detection` (the
+detect.c waves — the gold one needs the map-object display machinery,
+see the scrolls module docstring) or `seffect_identify` (lands with
+the identification system — a bigger wave).**
+
+~~**The recommended next scroll was `seffect_create_monster`**~~ —
+**DONE** (Wave 50, see §2: `_seffect_create_monster` + the
+`create_critters` port (the makemon phase-F STUB retired), the C
+count lottery with the blessed short-circuit, the confused
+acid-blob walk, 7 tests + `CritterRng` in `tests/test_scroll.py`,
+one mutation check; 2188 green).  The handoff's plan held: every arm
+had port machinery and the only new function needed was
+`create_critters` itself.
 
 ~~**The recommended next scroll was `seffect_light` / `litroom`**~~ —
 **DONE** (Wave 49, see §2: `_seffect_light` + `litroom` +
