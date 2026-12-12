@@ -35,10 +35,10 @@ already SEEN, at 1 in 5 (``already_seen && !Fumbling && ...
 ``tests/test_erosion.py`` documents for the fire trap.
 """
 
-from core.events import DamageEvent, TrapSeenEvent
+from core.events import DamageEvent, MessageEvent, TrapSeenEvent
 from core.traps import check_traps, disarm_trap
 from core.types import TrapType
-from conftest import SeqRng, make_monster, make_trap, make_world
+from conftest import SeqRng, make_hero, make_monster, make_trap, make_world
 
 
 def world_on_trap(trap_type):
@@ -177,25 +177,54 @@ def test_sleeping_gas_puts_to_sleep():
     assert w.hero.sleeping == 25
 
 
-def test_teleport_trap_stays_in_bounds():
-    """The old trap.py teleported to a hard-coded 80x22 area while the
-    demo map is 40x20 -- teleports could land off the map.
-
-    C's order is ``seetrap(trap)`` then ``tele_trap(trap)`` (trap.c
-    2078-2080), and ``tele_trap`` ends in ``tele()``, whose destination
-    is a ``goodpos`` square anywhere on the level (teleport.c
-    1531-1532); a trap carrying a fixed ``teledest`` uses ``teleds``
-    instead (1512-1530), and one with ``once`` armed is a
-    ``vault_tele`` (1508-1511).  The level is always
-    ``COLNO x ROWNO`` -- never a literal -- so "the destination is on
-    this map and walkable" is exactly the C-side invariant this
-    regression pins.  TELEP_TRAP is not a ``floor_trigger`` trap
-    (trap.c 1063-1081), so even a levitating hero triggers it.
-    """
+def test_teleport_trap_does_not_teleport_the_actor():
+    """C: a TELEP_TRAP has NO walk-onto trapeffect -- trap.c's
+    ``trapeffect_selector`` (2940-2996) has no arm for it, so the hero
+    simply steps on it (the old demo's "30% teleport underfoot" was the
+    port's invention; the fidelity rule re-grounded it).  What C DOES
+    do with the type is EXPLODE it when DESTROYED -- digging it up
+    (``dighole``, dig.c 918-921: ``explode(dig_x, dig_y, 0, 20 +
+    d(3, 6), TRAP_EXPLODE, EXPL_MAGICAL)`` then ``deltrap``) or a
+    cancellation zap (zap.c 3625).  The port keeps that blast as the
+    walk-onto trigger (the named stand-in for C's destruction trigger:
+    the hero standing on the square detonates it and the trap is
+    DELETED, C's deltrap).  The die is ``d(3, 6)`` -- the port's
+    ``roll(rng, 6, 3)`` draws randint per die, so the presets are
+    the presets are the die answers (SeqRng returns them as-is -- the
+    SporeRng 0-based trick does NOT apply here): 3 + 2 + 1 = 6 and the
+    damage is 20 + 6 = 26: the hero at 25 hp dies to it (the death line
+    rides apply_damage's tail; the caught-in line is C's 594-604
+    verbose arm -- the generic caller's olet is TRAP_EXPLODE, so it
+    always prints)."""
     w = world_on_trap(TrapType.TELEPORTATION)
-    check_traps(w, "player", SeqRng(5, (2, 2)))
-    assert w.hero.pos == (2, 2)
-    assert w.map.is_walkable((2, 2))
+    ev = check_traps(w, "player", SeqRng(3, 2, 1))
+    # the hero did NOT teleport (C has no walk-onto effect)
+    assert w.hero.pos == (6, 4)
+    # the blast: "Boom!" + the caught-in line, the full 26 damage
+    assert "Boom!" in texts(ev)
+    assert "You are caught in the explosion!" in texts(ev)
+    assert w.hero.hp == 0  # 25 - 26
+    # C's deltrap: the trap is GONE, not merely triggered
+    assert "trap_0" not in w.traps
+
+
+def test_magical_trap_hero_triggers_the_blast():
+    """The hero standing on a magical trap detonates it (the port's
+    named stand-in for C's destruction trigger -- the module
+    docstring).  The lines: "Boom!" (C 451-452, olet != SCROLL_CLASS so
+    the blast is HEARD) and the hero's caught-in line (C 594-604: the
+    verbose gate passes for the generic caller -- olet TRAP_EXPLODE is
+    a non-class olet).  The die's answer (the presets are the die
+    answers, SeqRng as-is) sets the damage; the hero at 25 hp takes the
+    full blast and dies (the death line is apply_damage's unconditional
+    tail)."""
+    w = world_on_trap(TrapType.ANTI_MAGIC)
+    ev = check_traps(w, "player", SeqRng(3, 2, 1))  # 20 + (3+2+1) = 26
+    assert w.hero.pos == (6, 4)  # no teleport, no move
+    assert "Boom!" in texts(ev)
+    assert "You are caught in the explosion!" in texts(ev)
+    assert w.hero.hp == 0  # 25 - 26
+    assert "trap_0" not in w.traps  # C's deltrap
 
 
 def test_monster_can_trigger_traps_too():
@@ -222,6 +251,20 @@ def test_monster_can_trigger_traps_too():
     check_traps(w, "goblin_0", SeqRng(5, 7))
     assert w.actors["goblin_0"].hp == 1
     assert w.traps["trap_0"].triggered
+
+
+def _seen(w):
+    """C's moveloop runs vision_recalc() before rhack, so a trap that
+    goes off mid-game sees the room; the direct check_traps() helper
+    needs the same recalc (the _fire_world / _spore_world shape)."""
+    from core.vision import vision_recalc
+
+    vision_recalc(w)
+    return w
+
+
+def texts(ev):
+    return [e.text for e in ev if isinstance(e, MessageEvent)]
 
 
 def test_disarmed_trap_is_inert():
@@ -253,3 +296,109 @@ def test_disarmed_trap_is_inert():
     assert w.traps["trap_0"].disarmed
     check_traps(w, "player", SeqRng(5))
     assert not w.traps["trap_0"].triggered
+
+
+# ------------------------------------------------------------
+# The magical traps (C: trap.h's is_magical_trap -- the port's
+# MAGICAL_TRAP_TYPES): the generic blast (scrolls.explode_generic,
+# the TRAP_EXPLODE / AD_MAGM subset) instead of a trapeffect_*
+# entry (C has none -- the blast is the destruction trigger's, dig.c
+# 918-921).
+# ------------------------------------------------------------
+
+
+def test_magical_trap_blasts_and_deletes_itself():
+    """C's dig.c 918-921 caller: ``explode(x, y, 0, 20 + d(3, 6),
+    TRAP_EXPLODE, EXPL_MAGICAL)`` then ``deltrap(ttmp)``.  The port
+    answers the walk-onto trigger with the same blast (the named
+    stand-in for C's destruction trigger, the module docstring).
+
+    The die: the port's ``roll(rng, 6, 3)`` draws randint per die, so
+    the presets are the die answers (SeqRng as-is) and the damage
+    is 20 + 6 = 26 -- the hero at 25 hp takes it all and dies (the
+    death line is apply_damage's unconditional tail).  The lines: "Boom!"
+    (C 451-452, olet != SCROLL_CLASS so the blast is heard) and the
+    hero's caught-in line (C 594-604, the verbose gate passes -- the
+    generic caller's olet is TRAP_EXPLODE, a non-class olet).  The trap
+    is DELETED (C's deltrap), not merely triggered.
+
+    The anti-magic trap is C's ANTI_MAGIC (trap.h's separate row), and
+    C's trapeffect_selector has no arm for it either -- the old port's
+    "anti magic trap cancels your items" was an invention; the
+    cancellation machinery (items.cancel_items) belongs to C's
+    cancellation ZAP (zap.c 745), not to this trap."""
+    w = make_world(traps=[make_trap(TrapType.ANTI_MAGIC, pos=(6, 4))])
+    ev = check_traps(w, "player", SeqRng(3, 2, 1))
+    assert w.hero.pos == (6, 4)  # no effect of its own
+    assert "Boom!" in texts(ev)
+    assert "You are caught in the explosion!" in texts(ev)
+    assert w.hero.hp == 0  # 25 - 26
+    assert "trap_0" not in w.traps  # C's deltrap
+
+
+def test_magical_trap_monster_trigger_hero_unharmed():
+    """C's uhurt gate (465-466: ``u_at(xx, yy)`` inside the 3x3 walk):
+    a hero NOT on a blast square takes no damage.  The port's
+    ``check_traps`` only fires a trap UNDER the acting actor (C's
+    dotrap / mintrap run for whoever steps on it), so the scenario is
+    a goblin standing on the magical trap (it triggers the blast) with
+    the hero far away: the goblin is on the blast centre, takes the
+    full damage and dies; the hero (off the 3x3) is unharmed and sees
+    only the "Boom!" + the goblin's caught-in line (cansee-gated, so
+    the world is vision-recalced).  The die presets are the die answers
+    (SeqRng as-is): 3 + 2 + 1 = 6, so the damage is 20 + 6 = 26; the
+    goblin (8 hp) dies to it."""
+    goblin = make_monster("goblin", pos=(6, 4))
+    w = _seen(
+        make_world(
+            hero=make_hero(pos=(2, 2)),
+            monsters=[goblin],
+            traps=[make_trap(TrapType.MAGIC_PORTAL, pos=(6, 4))],
+        )
+    )
+    ev = check_traps(w, "goblin_0", SeqRng(3, 2, 1))
+    assert not w.actors["goblin_0"].alive
+    assert "Goblin is caught in the explosion!" in texts(ev)
+    assert any("dies!" in t for t in texts(ev))
+    assert w.hero.hp == 25  # off the blast -- no uhurt
+    assert "trap_0" not in w.traps  # C's deltrap
+
+
+def test_magical_trap_magic_resistor_takes_no_damage():
+    """C's explosionmask AD_MAGM arm (78-81): a magic-resisting monster
+    gets EXPL_MON (517-526) -- NO blast damage and NO "resists" line
+    (that line is the ELSE branch's).  The port reads the same gate
+    through ``mondata.resists_magm`` over the fixture's mdata row (the
+    gray dragon's PM row carries MR_MAGR, mondata.py's resists_magm --
+    the baby-gray-dragon arm included, C's mondata.c 213-244).  The
+    dragon stands on the trap (it triggers); the hero is ADJACENT, on a
+    blast square, and takes the full damage (the die presets are the
+    die answers, SeqRng as-is: 3 + 2 + 1 = 6, so 26 -- the hero dies
+    at 25 hp)."""
+    from core.monst import MONS, PM_GRAY_DRAGON
+
+    dragon = make_monster(
+        "gray dragon",
+        pos=(6, 4),
+        hp=30,
+        max_hp=30,
+        ac=0,
+        name="gray dragon",
+        mdata=MONS[PM_GRAY_DRAGON],
+        m_lev=5,
+    )
+    w = _seen(
+        make_world(
+            hero=make_hero(pos=(6, 3)),  # adjacent -- on a blast square
+            monsters=[dragon],
+            traps=[make_trap(TrapType.TELEPORTATION, pos=(6, 4))],
+        )
+    )
+    ev = check_traps(w, "gray dragon_0", SeqRng(3, 2, 1))
+    # the magic resistor: no damage, no "resists" line, no death
+    assert w.actors[dragon.id].hp == 30
+    assert not any("resists" in t for t in texts(ev))
+    assert "gray dragon is caught in the explosion!" in texts(ev)
+    # the adjacent hero is on a blast square and takes the full blast
+    assert w.hero.hp == 0  # 25 - 26
+    assert "trap_0" not in w.traps

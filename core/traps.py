@@ -5,6 +5,18 @@ check_traps() rolls the 30% chance (same as the old demo) and dispatches
 to a per-type effect function in TRAP_EFFECTS.  Adding a trap type now
 means adding one function and one registry entry -- no more 200-line
 if/elif in TrapActor._apply_trap_effect.
+
+C's own trigger model is narrower than this registry: a trap's effect
+runs when the hero / monster steps onto it (dotrap / mintrap,
+trap.c 2998+ / 3736+), and the MAGICAL traps (trap.h's
+is_magical_trap -- the port's MAGICAL_TRAP_TYPES) have NO walk-onto
+effect at all: they explode only when DESTROYED (digging them up,
+dighole, dig.c 918-921; a cancellation zap, zap.c 3625).  The port
+keeps its 30% roll as the named stand-in for that destruction trigger
+and routes the magical traps to the generic blast walk
+(scrolls.explode_generic, the TRAP_EXPLODE / AD_MAGM subset -- C's
+dig.c caller: ``20 + d(3, 6)`` magical damage, the "explosion" str,
+the trap DELETED after the blast, C's deltrap).
 """
 
 from __future__ import annotations
@@ -12,7 +24,6 @@ from __future__ import annotations
 from typing import Callable, List, Optional
 
 from .events import Event, MessageEvent, TrapSeenEvent, TrapTriggeredEvent
-from .items import cancel_items
 from .rules import (
     apply_damage,
     apply_stuck,
@@ -23,6 +34,40 @@ from .rules import (
 )
 from .types import DamageType, Trap, TrapType, World
 from .worn import burnarmor
+
+
+def _explode_generic(world, trap, actor_id, rng):
+    """C: explode(x, y, 0, 20 + d(3, 6), TRAP_EXPLODE, EXPL_MAGICAL)
+    (dig.c 918-921) -- the magical-trap caller of the generic blast
+    walk (scrolls.explode_generic, the TRAP_EXPLODE / AD_MAGM subset).
+
+    Local import for the cycle reason (scrolls imports this module's
+    burn_web; the death hook in rules imports scrolls too).
+
+    Named skips (the scrolls module docstring lists them): the glyph
+    display (``tmp_at`` / ``show_glyph``), ``zap_over_floor`` (the
+    terrain half), ``destroy_items`` / ``ignite_items`` / ``golemeffects``
+    (no item-destruction machinery), the engulf / grab / steed arms,
+    the hallucination name shuffle (``do_hallu``), the
+    ``engulfer_explosion_msg`` arms, the shop billing and C's
+    ``monstseesu_ad`` seen-resistance bookkeeping on the hero's hurt
+    arm (the port's apply_damage choke point does not carry it)."""
+    from .scrolls import explode_generic
+
+    dam = 20 + roll(rng, 6, 3)  # C: 20 + d(3, 6)
+    # C 440-442: olet == TRAP_EXPLODE -> str = "explosion", generic;
+    # C 655-659's death killer text is "caught yourself in a
+    # magical explosion" (uhim() is "yourself", the port's hero)
+    return explode_generic(
+        world,
+        trap.pos,
+        dam,
+        "explosion",
+        "caught yourself in a magical explosion",
+        DamageType.MAGIC_MISSILE,
+        rng,
+    )
+
 
 TrapEffect = Callable[[World, Trap, str, object], List[Event]]
 
@@ -128,10 +173,6 @@ def _trapdoor_effect(world: World, trap: Trap, actor_id: str, rng) -> List[Event
     return events
 
 
-def _anti_magic_effect(world: World, trap: Trap, actor_id: str, rng) -> List[Event]:
-    return cancel_items(world, world.actors[actor_id])
-
-
 def _web_effect(world: World, trap: Trap, actor_id: str, rng) -> List[Event]:
     return apply_stuck(world, actor_id, 10)
 
@@ -157,6 +198,27 @@ def _boulder_effect(world: World, trap: Trap, actor_id: str, rng) -> List[Event]
 # fake trap name out of halu_trapnames[]) is a STUB: the port has no
 # halu_trapnames and no display-name shuffling, so every call site gets
 # the true name.
+# C: trap.h 118-122 -- is_magical_trap: the trap types whose
+# destruction (digging them up, C's dighole; or a cancellation zap,
+# zap.c 3625) SETS THEM OFF -- a generic magical explosion centred on
+# the trap's square (explode(x, y, 0, 20 + d(3, 6), TRAP_EXPLODE,
+# EXPL_MAGICAL), dig.c 918-921).  C's list also carries POLY_TRAP --
+# the port's TrapType has no POLY member yet (PLAN-POLYMORPH.md), so
+# it lands with that wave; ANTI_MAGIC is here (the port's
+# TrapType.ANTI_MAGIC IS C's ANTI_MAGIC, trap.h's MAGIC_TRAP is C's
+# separate anti-magic -- the port has both names, one member each).
+# The port's only trigger of this set today is check_traps (the hero
+# walks onto a magical trap and the blast goes off under him); C's
+# digging / cancellation-zap callers stay named skips.
+MAGICAL_TRAP_TYPES = frozenset(
+    {
+        TrapType.TELEPORTATION,
+        TrapType.LEVEL_TELEPORTER,
+        TrapType.MAGIC_PORTAL,
+        TrapType.ANTI_MAGIC,
+    }
+)
+
 TRAP_NAMES: "dict[TrapType, str]" = {
     TrapType.PIT: "pit",
     TrapType.SPIKED_PIT: "spiked pit",
@@ -187,31 +249,52 @@ def trapname(trap_type: TrapType) -> str:
 
 TRAP_EFFECTS: "dict[TrapType, TrapEffect]" = {
     TrapType.PIT: _pit_effect,
+    # C's magical traps have NO trapeffect_* entry (trap.c's
+    # trapeffect_selector has no arm for them) -- their explosion is
+    # the destruction path's (dighole, dig.c 918-921); the port
+    # answers the walk-onto trigger with the same blast (the
+    # check_traps MAGICAL_TRAP_TYPES arm), so the registry entry IS
+    # that caller.
+    TrapType.TELEPORTATION: _explode_generic,
+    TrapType.LEVEL_TELEPORTER: _explode_generic,
+    TrapType.MAGIC_PORTAL: _explode_generic,
+    TrapType.ANTI_MAGIC: _explode_generic,
     TrapType.SPIKED_PIT: _spiked_pit_effect,
     TrapType.FIRE_TRAP: _fire_trap_effect,
     TrapType.ARROW_TRAP: lambda w, t, a, r: _ranged_trap_effect(w, t, a, r, "arrow"),
     TrapType.DART_TRAP: lambda w, t, a, r: _ranged_trap_effect(w, t, a, r, "dart"),
     TrapType.SLEEPING_GAS: _sleeping_gas_effect,
-    TrapType.TELEPORTATION: _teleport_effect,
-    TrapType.ANTI_MAGIC: _anti_magic_effect,
     TrapType.WEB: _web_effect,
     TrapType.ROLLING_BOULDER: _boulder_effect,
-    TrapType.MAGIC_PORTAL: _teleport_effect,
-    TrapType.LEVEL_TELEPORTER: _teleport_effect,
     TrapType.TRAPDOOR: _trapdoor_effect,
 }
 
 
 def check_traps(world: World, actor_id: str, rng) -> List[Event]:
     """Called after an actor moves: 30% chance to trigger each trap under
-    their feet (same roll as the old demo); otherwise the trap is seen."""
+    their feet (same roll as the old demo); otherwise the trap is seen.
+
+    A MAGICAL trap (C: trap.h's is_magical_trap -- the port's
+    MAGICAL_TRAP_TYPES set) is the port's named divergence here: C has
+    NO walk-onto trapeffect for it (trap.c's trapeffect_selector has no
+    arm), so the port's 30% roll stands for C's destruction trigger --
+    the blast (dighole's, dig.c 918-921) goes off under the actor and
+    the trap is DELETED (C's deltrap, 920), not merely triggered.
+    """
     actor = world.actors[actor_id]
     events: List[Event] = []
-    for trap in world.traps.values():
+    # snapshot: the magical-trap arm DELETES its trap (C's deltrap),
+    # and a dict may not change size mid-iteration
+    for trap in list(world.traps.values()):
         if trap.lev != world.lev:
             # other level: frozen (PLAN-STAIRS.md decision 3)
             continue
         if trap.pos != actor.pos or trap.triggered or trap.disarmed:
+            continue
+        if trap.trap_type in MAGICAL_TRAP_TYPES:
+            # C: dighole's magical-trap arm -- the blast, then deltrap
+            events.extend(_explode_generic(world, trap, actor_id, rng))
+            delfloortrap(world, trap)
             continue
         if rng.randint(1, 100) <= 30:
             trap.triggered = True

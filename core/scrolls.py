@@ -124,6 +124,20 @@ their C provenance:
                     callers (the exploding-bug / ball / cylinder traps,
                     burning oil) are named skips with their own waves.
 
+- explode (generic)  explode_generic (src/explode.c 199-700, the
+                    TRAP_EXPLODE / AD_MAGM subset): the port's general
+                    3x3 blast walk, parameterised by C's olet -- the
+                    caller supplies the "str" (the caught-in / resists
+                    name) and the killer string; C's own olet table
+                    (str + adtyp, 314-352) and explosionmask's
+                    AD_MAGM arms (78-81 / 38-41) ride the port's
+                    ``_MON_RESISTS`` / ``_HERO_PROPS`` choke-point
+                    tables.  The port's only generic caller today is
+                    the magical-trap dig (traps.MAGICAL_TRAP_TYPES --
+                    C's digging a magical trap sets it off,
+                    dig.c 918-921); the burning-oil / broken-wand /
+                    cancellation-zap callers stay named skips.
+
 - explode (monster)  mon_explodes (src/explode.c 1022-1071) + explode
                     (src/explode.c 199-700, the AD_PHYS / MON_EXPLODE
                     subset) + the death hook's AT_BOOM arm
@@ -317,6 +331,7 @@ from .mondata import (
     passes_walls,
     resists_cold,
     resists_fire,
+    resists_magm,
     resists_sleep,
     unsolid,
 )
@@ -1645,16 +1660,137 @@ def explode_monster(
     return events
 
 
-def _hero_blast_injury(
-    world: World, hero: Monster, dam: int, killer: str, rng
+def explode_generic(
+    world: World,
+    pos: Tuple[int, int],
+    dam: int,
+    str_name: str,
+    killer: str,
+    dmg_type: DamageType,
+    rng,
 ) -> List[Event]:
-    """C explode 591-683's hero arm for a MONSTER blast (AD_PHYS).
+    """C: explode (src/explode.c 199-700), the TRAP_EXPLODE / AD_MAGM
+    subset -- the port's general 3x3 blast walk, parameterised the way
+    C parameterises ``olet`` / ``type`` (the caller supplies the blast's
+    name and damage type instead of C's olet table; the port's only
+    generic caller today is the magical-trap dig, traps.py).
 
-    C's caught-in line (594-604) DOES print for this caller: C's gate
-    is ``flags.verbose && (type < 0 || olet != SCROLL_CLASS)`` and
-    mon_explodes' type is PHYS_EXPL_TYPE (-1 < 0) -- "You are caught
-    in the gas spore's explosion!" (the port's str is the killer
-    string).
+    C's shape, kept: the "Boom!" line (451-452 -- C's olet !=
+    SCROLL_CLASS, so the blast is HEARD -- the port voices it); the
+    monster half FIRST in the row-major walk (454-456, "in case the
+    damage to the hero is fatal"), the hero's injury LAST (590-683);
+    the per-square caught-in line (505-509, ``cansee``-gated, C's
+    ``str`` -- "explosion" for this caller, C 440-442's
+    MON_EXPLODE/TRAP_EXPLODE generic name); the monster's magic-
+    resistance shield (explosionmask's AD_MAGM arm, 78-81 --
+    ``resists_magm``, the port's ``_MON_RESISTS`` table: a magic
+    resistor takes NO blast damage and NO "resists" line, C's
+    EXPL_MON branch 517-526); the ``resist(mtmp, olet, 0, FALSE)``
+    lottery (534 -- C's olet is TRAP_EXPLODE, a non-class olet, so
+    alev is u.ulevel, zap.c 6144-6146's default arm), the resist
+    halving (538) and the resists line; the hero's arm (``_hero_blast_
+    injury``: the Invulnerable "You are unharmed!" line, the caught-in
+    line -- C's verbose gate passes, ``type < 0`` for the generic
+    caller -- and the killer text); the noise wake (693-699,
+    ``wake_nearto``).
+
+    C's arms that stay OUT: the cold/fire doubling is adtyp-gated
+    (549-552 -- AD_MAGM takes neither); the Maybe_Half_Phys halving is
+    PHYS/ACID-only (611-612 -- the life-tube OPTION is a named skip
+    anyway, the wand_explode precedent); ``zap_over_floor`` (the
+    terrain half), ``destroy_items`` / ``ignite_items`` / ``golemeffects``
+    (no item-destruction machinery), the engulf / grab / steed arms, the
+    hallucination name shuffle (``do_hallu``), the ``engulfer_explosion_
+    msg`` arms and the shop billing are the module's named skips.
+
+    Draw order: C spends exactly TWO draws per blast square -- the
+    ``resist(mtmp, olet, 0, FALSE)`` lottery (534; AD_MAGM leaves
+    explosionmask's res at EXPL_NONE for a non-magic-resistor, so the
+    ELSE branch reaches the lottery).  The hero's arm is draw-free
+    (AD_MAGM is not AD_FIRE, so no burnarmor; the Invulnerable and
+    Antimagic arms read the properties, no dice).
+    """
+    events: List[Event] = []
+    # C 451-452: the noise (olet != SCROLL_CLASS, so the blast is heard)
+    events.append(MessageEvent("Boom!"))
+    # C 454-588: the monster half first, in the row-major walk
+    for i in range(3):
+        for j in range(3):
+            sq = (pos[0] + i - 1, pos[1] + j - 1)
+            if not world.map.in_bounds(sq) or is_stwall(world.map.tile_at(sq).typ):
+                continue  # C: !isok(xx, yy) -> EXPL_SKIP
+            mtmp = world.monster_at(sq)
+            if mtmp is None or mtmp.is_hero:
+                # C: m_at answers svl.level.monsters[], which never
+                # holds the player -- the hero's square is the uhurt
+                # arm's, not the monster half's (the explode_fire /
+                # explode_monster discipline)
+                continue
+            if can_see(world, sq):
+                events.append(MessageEvent(f"{mtmp.name} is caught in the {str_name}!"))
+            if mtmp.mdata is not None and resists_magm(mtmp.mdata):
+                # C 517-526: EXPL_MON (explosionmask's AD_MAGM arm) --
+                # the blast deals NO damage to a magic resistor, and NO
+                # "resists" line prints (that line is the ELSE branch's)
+                continue
+            if _resists_magic_blast(world, mtmp, rng, alev=world.hero_ulevel):
+                # C 534-538: resist() answered -- the line, then half
+                if can_see(world, sq):
+                    events.append(MessageEvent(f"{mtmp.name} resists the {str_name}!"))
+                mdam = (dam + 1) // 2
+            else:
+                mdam = dam
+            # C 549-552: the cold/fire doubling is adtyp-gated; AD_MAGM
+            # takes neither.  The choke point applies the magic-
+            # resistance again (rules.apply_damage's own resists check),
+            # which agrees: a magic resistor never reaches the DamageEvent.
+            events += process_events(
+                world,
+                [
+                    DamageEvent(
+                        target=mtmp.id,
+                        amount=mdam,
+                        damage_type=dmg_type,
+                        source=killer,
+                    )
+                ],
+                rng,
+            )
+    # C 590-683: the hero's injury LAST -- only when the hero stands
+    # on a blast square (C's uhurt gate, 465-466: u_at(xx, yy) inside
+    # the 3x3 walk).  C's caught-in line reads str ("explosion", 440-
+    # 442), NOT svk.killer.name ("caught yourself in a magical
+    # explosion", 657-659) -- the two strings differ for this caller.
+    hx, hy = world.hero.pos
+    if abs(hx - pos[0]) <= 1 and abs(hy - pos[1]) <= 1:
+        events += _hero_blast_injury(
+            world, world.hero, dam, killer, rng, dmg_type, str_name
+        )
+    # C 693-699: explosions are noisy -- wake_nearto(x, y, max(50,
+    # dam * dam)) in SQUARED distance (mon.c 4390)
+    noise = max(50, dam * dam)
+    events += _wake_nearto(world, world.hero, pos, noise)
+    return events
+
+
+def _hero_blast_injury(
+    world: World,
+    hero: Monster,
+    dam: int,
+    killer: str,
+    rng,
+    dmg_type: DamageType = DamageType.MELEE,
+    str_name: Optional[str] = None,
+) -> List[Event]:
+    """C explode 591-683's hero arm for a MONSTER blast (AD_PHYS) or a
+    generic magical blast (AD_MAGM).
+
+    ``str_name`` is C's ``str`` (the caught-in line's name); the
+    default is ``killer`` (the MON_EXPLODE caller's two strings are the
+    same -- C's svk.killer.name is the monster's own "<name> explosion"
+    and str reads it too, 651).  The generic caller's two strings
+    DIFFER: C's str is "explosion" (440-442) while svk.killer.name is
+    "caught yourself in a magical explosion" (657-659).
 
     The Invulnerable arm (608-610) prints "You are unharmed!" and
     zeroes the damage (C's ``damu = 0``); the Maybe_Half_Phys arm
@@ -1665,8 +1801,10 @@ def _hero_blast_injury(
 
     The death killer text (641-680): C's MON_EXPLODE arm keeps
     svk.killer.name (the monster's own "<name> explosion", set by
-    mon_explodes 1062-1063) with KILLED_BY_AN -- the port rides
-    apply_damage's death path with the killer string (the source).
+    mon_explodes 1062-1063) with KILLED_BY_AN, and the TRAP_EXPLODE
+    arm reads "caught yourself in a <str>" -- the port rides
+    apply_damage's death path with the killer string (the source), so
+    the caller passes the string C would have put in svk.killer.name.
 
     C's ``exercise(A_STR, FALSE)`` (682) is a named skip (the module
     rule)."""
@@ -1675,7 +1813,7 @@ def _hero_blast_injury(
     # gate is ``flags.verbose && (type < 0 || olet != SCROLL_CLASS)``
     # and this caller's type is negative, so it always prints; the
     # MONSTER half's caught-in lines ARE cansee-gated, 505-509)
-    events.append(MessageEvent(f"You are caught in the {killer}!"))
+    events.append(MessageEvent(f"You are caught in the {str_name or killer}!"))
     if has_property(world, hero, Prop.INVULNERABLE):
         # C 608-610: Invulnerable -- unharmed, no damage at all
         events.append(MessageEvent("You are unharmed!"))
@@ -1686,7 +1824,7 @@ def _hero_blast_injury(
             DamageEvent(
                 target=hero.id,
                 amount=dam,
-                damage_type=DamageType.MELEE,
+                damage_type=dmg_type,
                 source=killer,
             )
         ],

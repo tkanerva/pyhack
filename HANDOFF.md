@@ -13,7 +13,60 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the gas-spore round):
+**Current tree state (the exploding-trap round):
+Wave 59 landed — the exploding magical traps: `explode_generic`
+(explode.c 199-700, the TRAP_EXPLODE / AD_MAGM subset — the port's
+general 3x3 blast walk, parameterised by C's olet the way the caller
+supplies the blast's name + damage type) + `MAGICAL_TRAP_TYPES`
+(trap.h 118-122's `is_magical_trap`, minus POLY_TRAP — no TrapType
+member yet) + the `_explode_generic` trap registry entry +
+`check_traps`'s magical-trap arm (the blast, then `delfloortrap` —
+C's deltrap); 8 of `read.c`'s `seffects()` STUBs remain.
+The port's explode callers are now THREE — the scroll of fire, the
+gas spore and the magical traps; the burning-oil / broken-wand /
+cancellation-zap callers stay named skips for their own waves.**
+What landed (suite **2247 → 2251 green — the whole-suite run; mypy
+147 files + flake8 + black clean**):
+
+1. **`core/scrolls.py`**: `explode_generic` (the TRAP_EXPLODE /
+   AD_MAGM subset — "Boom!", the monster half first / the hero's
+   injury last, the cansee-gated caught-in lines, the magic-resistor
+   EXPL_MON shield (no damage, NO "resists" line — C 517-526), the
+   `resist()` lottery with alev = u.ulevel (C's TRAP_EXPLODE is a
+   non-class olet, zap.c 6144-6146), the halving, the hero's
+   caught-in line reading C's `str` — "explosion", 440-442 — NOT
+   svk.killer.name, and the noise wake).  `_hero_blast_injury` grew
+   the `dmg_type` + `str_name` parameters.  Named skips: the
+cold/fire doubling (adtyp-gated — AD_MAGM takes neither),
+   zap_over_floor, destroy_items / ignite_items / golemeffects, the
+   engulf / grab / steed arms, do_hallu, the engulfer_explosion_msg
+   arms, the shop billing, the monstseesu_ad bookkeeping.
+2. **`core/traps.py`**: `MAGICAL_TRAP_TYPES` + the `_explode_generic`
+   registry entry (C: `20 + d(3, 6)` magical damage, the "explosion"
+   str, the killer "caught yourself in a magical explosion" — C
+   655-659) + `check_traps`'s magical-trap arm (the blast, then
+   `delfloortrap`; the dict is snapshotted because the arm DELETES
+   its trap).  The old port's teleport-trap / anti-magic-trap effects
+   are REMOVED — C's trapeffect_selector has NO arm for these types
+   (the walk-onto was the port's invention; the fidelity rule
+   re-grounded it; the cancellation machinery belongs to C's
+cancellation zap, zap.c 745, not to the trap).
+3. **Tests**: 5 new / re-grounded in `tests/test_traps.py`; the
+   magical-trap gate mutation-checked (neutering it turned EXACTLY
+   the five magical-trap tests red, restored, re-verified green).
+
+**C facts the round pinned:** (1) C's magical traps have NO walk-onto
+trapeffect — they explode only when DESTROYED (dighole, dig.c
+918-921; a cancellation zap, zap.c 3625); (2) C's TRAP_EXPLODE `str`
+is the generic "explosion" (440-442) while svk.killer.name is "caught
+yourself in a magical explosion" (655-659) — the two strings DIFFER;
+(3) the die is `20 + d(3, 6)` (23..38), the olet is TRAP_EXPLODE so
+`resist()`'s alev is u.ulevel; (4) a magic-resisting monster gets
+EXPL_MON — no damage AND no "resists" line (explosionmask 78-81);
+(5) C's `is_magical_trap` list carries POLY_TRAP, which the port's
+TrapType lacks (it lands with the polymorph wave).
+
+**Previous round (the gas-spore round):
 Wave 58 landed — the gas spore's death explosion: `monster_death_effects`
 (C: mondied → corpse_chance, mon.c 3184-3268, the death hook's
 monster-side arm) + `mon_explodes` (explode.c 1022-1071) +
@@ -2621,21 +2674,24 @@ The pytest tool works again — the VZErrorDomain dead-session saga is
 over; keep the one-probe health check as cheap insurance but expect
 it alive.**
 
-**The next writable act: the scroll STUBs (10 of `read.c`'s
-`seffects()` still raise — Wave 55 completed `seffect_earth`),
-PLAN-SEARCH §5 item 4 (monster searching, `m_search_items` /
-monmove.c), or the §4 small items.  The recommended next scroll:
-`seffect_punishment` (read.c 1976-2003, the smallest remaining: the
-losehp 6 + the "You are punished!" / "Zap!" lines — but NOTE the ball
-& chain does not exist in the port, so C's `punish()` gating may make
-it a no-op; check C first) — alternatives: `seffect_food_detection`
-(detect.c wave, the gold one needs the map-object display machinery,
-see the scrolls module docstring), `seffect_make_inactive` (sleep —
-small, rides the StatusEvent choke point), or `seffect_identify`
-(lands with the identification system — a bigger wave).  The next
-explode CALLER (the gas spore / the exploding traps) is a natural
-follow-on wave now that `explode_fire` exists — C's `explode` is one
-function and the subset's shape can be widened.**
+**The next writable act: the scroll STUBs (8 of `read.c`'s
+`seffects()` still raise — Wave 58 completed the gas spore's boom
+hook; Waves 56-57 landed punishment + charging), PLAN-SEARCH §5
+item 4 (monster searching, `m_search_items` / monmove.c), or the §4
+small items.  The remaining scroll STUBs each need machinery first —
+`seffect_amnesia` (the skill-drain / spell-forget system,
+PLAN-EXPERIENCE), `seffect_taming` (the tameness system),
+`seffect_identify` / `seffect_magic_mapping` (the identification
+system), `seffect_food_detection` (the detect.c wave),
+`seffect_gold_detection` (the map-object display machinery),
+`seffect_genocide` (the monster-generation system),
+`seffect_stinking_cloud` (the gas-cloud / region machinery — C's
+`create_gas_cloud`, read.c 3083-3106).**  ~~**Wave 58's next act: widening
+`explode` to its next caller (the gas spore / the exploding traps)**~~
+— **DONE (Wave 59: the magical traps — `explode_generic` +
+`MAGICAL_TRAP_TYPES` + the `check_traps` arm; 8 STUBs remain)**; the
+next explode callers (the burning oil, the broken wand, the
+cancellation zap) stay named skips for their own waves.**
 
 **Wave-55 lessons for the next scroll round (all three cost real
  debugging this round):**
@@ -2873,17 +2929,20 @@ re-grounded; 2109 green).
    arms; 8 STUBs remained)**; ~~**Wave 57's next act: widening
    `explode` to its next caller**~~ — **DONE (Wave 58: the gas spore —
    `monster_death_effects` + `mon_explodes` + `explode_monster` +
-   `rules.apply_damage`'s death hook; 8 STUBs remain)**; the next
-   writable act is the exploding-trap callers of `explode`
-   (TRAP_EXPLODE — the exploding bug / ball / cylinder traps, per
-   Wave 55's note; `explode_monster`'s walk is reusable, the trap
-   trigger machinery is the new part) or the `seffect_stinking_cloud`
-   (no new machinery — the cloud placement rides the existing trap /
-   region code); the remaining scroll STUBs each need machinery first
-   — `seffect_amnesia` (the skill-drain / spell-forget system,
-   PLAN-EXPERIENCE), `seffect_taming` (the tameness system),
-   `seffect_identify` / `seffect_magic_mapping` (the identification
-   system).
+   `rules.apply_damage`'s death hook; 8 STUBs remain)**; ~~**Wave 58's
+   next act: the exploding-trap callers of `explode`**~~ — **DONE
+   (Wave 59: the magical traps — `explode_generic` +
+   `MAGICAL_TRAP_TYPES` + the `check_traps` magical-trap arm; the
+   old teleport / anti-magic trap effects removed, C has no
+   walk-onto trapeffect for them; 8 STUBs remain)**; the next
+   writable act is the scroll STUBs (each needs machinery first —
+   `seffect_amnesia` / PLAN-EXPERIENCE, `seffect_taming` / the
+   tameness system, `seffect_identify` + `seffect_magic_mapping` /
+   the identification system, `seffect_food_detection` / the
+   detect.c wave, `seffect_gold_detection` / the map-object display
+   machinery, `seffect_genocide` / the monster-generation system,
+   `seffect_stinking_cloud` / the gas-cloud region machinery) or
+   PLAN-SEARCH §5 item 4 (monster searching).
 4. Interleavable small items: the 8 `read.c` `seffects()` STUBs, the
    full `mmove()` (monsters cannot open doors), PLAN-MAKEMON phase F's
    monster groups, `m_dowear`, the three pre-existing E704s in

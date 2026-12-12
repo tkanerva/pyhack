@@ -5,6 +5,76 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 59: the exploding magical traps — explode_generic + the TRAP_EXPLODE caller (2251 green)
+
+**Why:** HANDOFF §5's next writable act after Wave 58 — the
+exploding-trap callers of `explode` (TRAP_EXPLODE), with
+`explode_monster`'s walk reusable and the trap trigger machinery
+being the new part.  C's own TRAP_EXPLODE caller is `dighole`'s
+magical-trap arm (dig.c 918-921): digging up a magical trap (C:
+trap.h's `is_magical_trap` — TELEP_TRAP / LEVEL_TELEP / MAGIC_TRAP /
+ANTI_MAGIC / POLY_TRAP) sets it off — `explode(x, y, 0, 20 + d(3, 6),
+TRAP_EXPLODE, EXPL_MAGICAL)`, then `deltrap`.  The port has no
+Digging command yet, so the trigger is the walk-onto: the port's
+existing 30% `check_traps` roll stands in for C's destruction
+trigger (a named divergence, the module docstring).
+
+**What landed (suite 2247 -> 2251 green; mypy 147 files, flake8,
+black all clean):**
+
+1. **`core/scrolls.py`**: `explode_generic` (explode.c 199-700, the
+   TRAP_EXPLODE / AD_MAGM subset) — the port's general 3x3 blast
+   walk, parameterised the way C parameterises `olet` / `type` (the
+   caller supplies the blast's name + damage type; C's own olet table
+   314-352 and explosionmask's AD_MAGM arms 78-81 / 38-41 ride the
+   port's `_MON_RESISTS` / `_HERO_PROPS` choke-point tables).  Kept:
+   "Boom!", the monster half first / the hero's injury last, the
+   cansee-gated caught-in lines, the magic-resistor EXPL_MON shield
+   (no damage, NO "resists" line — C 517-526), the `resist()`
+   lottery with alev = u.ulevel (C's TRAP_EXPLODE is a non-class
+   olet, zap.c 6144-6146), the halving, the hero's caught-in line
+   (C's `str` — "explosion", 440-442, NOT svk.killer.name) and the
+   noise wake.  `_hero_blast_injury` grew the `dmg_type` and
+   `str_name` parameters (the MON_EXPLODE caller's two strings are
+   the same; the generic caller's differ).  Named skips: the
+cold/fire doubling (adtyp-gated — AD_MAGM takes neither),
+   zap_over_floor, destroy_items / ignite_items / golemeffects, the
+   engulf / grab / steed arms, do_hallu, the engulfer_explosion_msg
+   arms, the shop billing, the monstseesu_ad bookkeeping.
+
+2. **`core/traps.py`**: `MAGICAL_TRAP_TYPES` (trap.h 118-122's
+   `is_magical_trap`, minus POLY_TRAP — no TrapType member yet,
+   PLAN-POLYMORPH) + the `_explode_generic` registry entry (C: 20 +
+   d(3, 6) magical damage, the "explosion" str, the killer "caught
+   yourself in a magical explosion" — C 655-659's svk.killer.name)
+   + `check_traps`'s magical-trap arm (the blast, then `delfloortrap`
+   — C's deltrap; the dict is snapshotted because the arm DELETES its
+   trap).  The old port's teleport-trap / anti-magic-trap effects
+   (`_teleport_effect` / `_anti_magic_effect` for TELEPORTATION /
+   MAGIC_PORTAL / LEVEL_TELEPORTER / ANTI_MAGIC) are REMOVED: C's
+   trapeffect_selector has NO arm for these types (the walk-onto was
+   the port's invention; the fidelity rule re-grounded it — the
+   cancellation machinery belongs to C's cancellation zap, zap.c 745,
+   not to the trap).
+3. **Tests**: 5 new / re-grounded in `tests/test_traps.py` (the
+   teleport-trap test re-grounded on C — no walk-onto teleport, the
+   blast instead; the hero-triggers / monster-triggers / magic-
+   resistor / off-the-square arms).  The magical-trap gate was
+   mutation-checked (neutering it turned EXACTLY the five magical-
+   trap tests red, restored, re-verified green).
+
+**C facts the round pinned:** (1) C's magical traps have NO
+walk-onto trapeffect — they explode only when DESTROYED (dighole,
+dig.c 918-921; a cancellation zap, zap.c 3625); (2) C's
+TRAP_EXPLODE `str` is the generic "explosion" (440-442) while
+svk.killer.name is "caught yourself in a magical explosion" (655-
+659) — the two strings DIFFER; (3) the die is `20 + d(3, 6)` (23..
+38), the olet is TRAP_EXPLODE so `resist()`'s alev is u.ulevel; (4)
+a magic-resisting monster gets EXPL_MON — no damage AND no "resists"
+line (explosionmask 78-81); (5) C's `is_magical_trap` list carries
+POLY_TRAP, which the port's TrapType lacks (it lands with the
+polymorph wave).
+
 ## Wave 58: the gas spore's death explosion — mon_explodes + explode (2247 green)
 
 **Why:** HANDOFF §5's next writable act after Wave 57 — widen
