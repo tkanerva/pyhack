@@ -2611,3 +2611,408 @@ def test_punishment_amorphous_hero_loses_the_ball():
     balls = [it for it in w.items.values() if it.otyp == O.HEAVY_IRON_BALL.value]
     assert len(balls) == 1 and balls[0].pos == w.hero.pos
     assert_item_locations(w)
+
+
+# ------------------------------------------------------------
+# the scroll of charging (seffect_charging, read.c 1789-1828
+# + recharge, read.c 730-1009 + stripspe / p_glow* / wand_explode)
+# ------------------------------------------------------------
+
+
+class ChargeRng:
+    """Preset-value rng for the charging scroll.
+
+    Every test scripts the dice it cares about in C order and every
+    later draw falls through to a fixed answer (the FireRng trick):
+    ``rn2`` answers 0 (the wand explosion lottery ``n^3 > rn2(343)``
+    always explodes once the counter is live, and the plain top-up's
+    ``rn2(5)`` takes 0), ``randint`` answers ``a`` (the bottom of
+    ``rnd(n)`` and of C's ``d(n, k)``) and ``rn1`` answers ``y`` (the
+    bottom of ``rn1(5, lim - 4)``).  The wand top-up tests script both
+    dice (the amount and the rnd half); the rest ride the fall-through."""
+
+    def __init__(self, *values):
+        self.values = list(values)
+
+    def _scripted(self, fallback):
+        return self.values.pop(0) if self.values else fallback
+
+    def randint(self, a, b):
+        return self._scripted(a)
+
+    def rn2(self, x):
+        return self._scripted(0) % x
+
+    def rn1(self, x, y):
+        return self._scripted(0) % x + y
+
+    def rnd(self, x):
+        return self._scripted(1)
+
+
+def _charging_hero(**hero_kw):
+    """The hero with a Pw budget (C: u.uen / uenmax / uenpeak -- the
+    demo's init_energy values; the confused arms write them directly)."""
+    hero = make_hero(**hero_kw)
+    hero.uen = hero.uenmax = hero.uenpeak = 8
+    return hero
+
+
+def _wand(otyp, spe=0, recharged=0, id="wand_0"):
+    """A wand in the hero's pack (the charge_ok SUGGEST rung)."""
+    row = object_type(otyp)
+    it = Item(
+        id=id,
+        otype=ObjectType.WAND,
+        name=row.name,
+        otyp=otyp.value,
+        oclass=ObjClass.WAND.value,
+        spe=spe,
+        recharged=recharged,
+        carrier="player",
+    )
+    return it
+
+
+def _tool(otyp, spe=0, recharged=0, id="tool_0", carrier="player"):
+    """A tool in a pack (the charge_ok ladder's tool rung)."""
+    row = object_type(otyp)
+    it = Item(
+        id=id,
+        otype=ObjectType.TOOL,
+        name=row.name,
+        otyp=otyp.value,
+        oclass=ObjClass.TOOL.value,
+        spe=spe,
+        recharged=recharged,
+        carrier=carrier,
+    )
+    return it
+
+
+def test_charging_confused_cursed_drains_the_pw():
+    """C: 1801-1803 -- the confused reader with a cursed scroll zeroes
+    the Pw (``u.uen = 0``) and says only ``You_feel("discharged.")``.
+    The scroll is consumed as usual (doread's useup).  Draw-free
+    (the empty-SeqRng tripwire)."""
+    w = make_world(hero=_charging_hero(confused=3))
+    wand = _wand(O.WAN_FIRE, spe=5)
+    w.items[wand.id] = wand
+    w.hero.inventory.append(wand)
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING, cursed=True))
+    ev = read(w, scr, SeqRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "You feel discharged.",
+    ]
+    assert w.hero.uen == 0
+    assert wand.spe == 5  # the confused arm returns BEFORE the pick
+
+
+def test_charging_confused_plain_raises_the_max():
+    """C: 1804-1810 -- the plain confused reader adds ``d(4, 4)`` (the
+    scripted 3s -> uen 20), and 20 > uenmax (8) so uenmax RISES to 20
+    (the overflow arm -- C: "if current energy is already at or near
+    maximum, increase maximum")."""
+    w = make_world(hero=_charging_hero(confused=3))
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING))
+    ev = read(w, scr, SeqRng(3, 3, 3, 3))  # d(4, 4): four 4-die draws
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "You feel charged up!",
+    ]
+    assert w.hero.uen == 20 and w.hero.uenmax == 20
+
+
+def test_charging_confused_blessed_restores_when_under_max():
+    """C: 1804-1810 -- the blessed confused reader adds ``d(6, 4)``
+    (the scripted 2s -> uen 20); the fixture's uenmax is 30, so 20
+    lands UNDER the max and the ELSE arm restores current TO max
+    (uen 30, uenmax unchanged)."""
+    w = make_world(hero=_charging_hero(confused=3))
+    w.hero.uenmax = 30
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING, blessed=True))
+    ev = read(w, scr, SeqRng(2, 2, 2, 2, 2, 2))  # d(6, 4): six draws
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "You feel charged up!",
+    ]
+    # uen 8 + 12 = 20 <= 30 -> the restore arm: current goes to max
+    assert w.hero.uen == 30 and w.hero.uenmax == 30
+
+
+def test_charging_plain_wand_topup_and_counter():
+    """C: the sane reader's wand arm (730-800): the cancel undo (none
+    here), the explosion lottery is skipped (recharged 0), the counter
+    bumps to 1, and the top-up is ``n = rn2(5) + lim - 4`` (the
+    scripted 0 -> 4 for WAN_FIRE, lim 8) halved by ``rnd(n)`` (the
+    scripted 4): spe 0 < 4 -> spe = 4, then the glow ladder's
+    p_glow1 (spe < lim)."""
+    w = make_world(hero=_charging_hero())
+    wand = _wand(O.WAN_FIRE, spe=0)  # RAY -> lim 8 (directed)
+    w.items[wand.id] = wand
+    w.hero.inventory.append(wand)
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING))
+    ev = read(w, scr, ChargeRng(0, 4))
+    # the scripted dice: rn2(343) is NOT spent (recharged 0), so the
+    # first die is the top-up's rn2(5) (0 -> n = 0 + 8 - 4 = 4), the
+    # second the rnd(4) (4).  The glow lines read the table row's name
+    # (C's xname is the same element word for a wand)
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your fire glows briefly.",
+    ]
+    assert wand.spe == 4 and wand.recharged == 1
+    assert w.items.get(scr.id) is None
+    assert_item_locations(w)
+
+
+def test_charging_blessed_wand_sets_full_and_glow2():
+    """C: 774-794 -- the blessed scroll skips the ``rnd(n)`` half
+    (n stays the full ``rn2(5) + lim - 4``; the scripted 4 -> 8) and
+    the raised spe sits AT the limit, so the line is p_glow2's "glows
+    for a moment."  The counter bumps as usual."""
+    w = make_world(hero=_charging_hero())
+    wand = _wand(O.WAN_FIRE, spe=2)  # RAY -> lim 8
+    w.items[wand.id] = wand
+    w.hero.inventory.append(wand)
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING, blessed=True))
+    ev = read(w, scr, ChargeRng(4))
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your fire glows for a moment.",
+    ]
+    assert wand.spe == 8 and wand.recharged == 1
+
+
+def test_charging_wand_explodes_on_the_lottery():
+    """C: 761-766 + wand_explode (2414-2458) -- a wand that was
+    recharged before (recharged 3) rolls the cumulative-odds lottery:
+    the scripted ``rn2(343)`` 0 makes ``27 > 0`` true -> explode, with
+    C's ``wand_explode(obj, rnd(lim))`` -- the ``chg`` IS a die
+    (``rnd(8)`` for WAN_FIRE's lim 8; the scripted 1).  wand_explode:
+    the dice are ``d(max(2, spe + chg), 8)`` = ``d(2, 8)`` (the
+    scripted 1s -> dmg 2), the line is C's "vibrates violently and
+    explodes!" form, the wand is destroyed (useup) and the damage rides
+    the choke point.  The hero fixture carries an ACID-BLOB form row:
+    the port's plain MELEE damage rides the choke point's ``resists``
+    gate, and C's human row would resist nothing -- the acid blob (no
+    resistances) keeps the damage landing exactly as C's ``losehp``
+    does."""
+    from core.monst import MONS, PM_ACID_BLOB
+
+    w = make_world(hero=_charging_hero(mdata=MONS[PM_ACID_BLOB]))
+    wand = _wand(O.WAN_FIRE, spe=0, recharged=3)
+    w.items[wand.id] = wand
+    w.hero.inventory.append(wand)
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING))
+    # the dice: rn2(343) 0 (the lottery win), rnd(lim) 1 (the chg),
+    # then d(2, 8)'s two draws at their bottom (1 each -> dmg 2)
+    ev = read(w, scr, ChargeRng(0, 1, 1, 1))
+    # the choke point applies the damage SILENTLY (process_events runs
+    # apply_damage with message=False -- the earth / fire precedent),
+    # so the only line is C's explosion line; the hp pin is the damage
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your fire vibrates violently and explodes!",
+    ]
+    assert w.hero.hp == 25 - 2  # d(2, 8) with every die at its bottom
+    assert w.items.get(wand.id) is None  # C 2455: useup(obj), obj = 0
+    assert_item_locations(w)
+
+
+def test_charging_wishing_with_charges_explodes():
+    """C: 762-763 -- the wishing wand's lottery is ``otyp ==
+    WAN_WISHING || n^3 > rn2(343)``: the otyp SHORT-CIRCUIT means a
+    wishing wand that was recharged before ALWAYS explodes on the next
+    recharge (the lottery die is not even spent -- C's own guard for
+    the lim-1 wand, whose charges are capped at 1).  The fixture
+    carries recharged 5 (the wand has been charged before): the
+    explosion's dice are ``d(max(2, spe + rnd(lim)), 12)`` -- the
+    scripted rnd(lim=1) 1 and the TWO 12-die draws at their bottom ->
+    dmg 2."""
+    w = make_world(hero=_charging_hero())
+    wand = _wand(O.WAN_WISHING, spe=0, recharged=5)  # C's lim-1 wand
+    w.items[wand.id] = wand
+    w.hero.inventory.append(wand)
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING))
+    # the dice: NO lottery die (the short-circuit), rnd(lim=1) 1 (the
+    # chg), then d(2, 12)'s two draws at their bottom (1 each -> dmg 2)
+    ev = read(w, scr, ChargeRng(1, 1, 1))
+    # the choke point applies the damage SILENTLY (message=False --
+    # the earth / fire precedent), so the only line is C's
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your wishing vibrates violently and explodes!",
+    ]
+    assert w.hero.hp == 25 - 2
+    assert w.items.get(wand.id) is None
+    assert_item_locations(w)
+
+
+def test_charging_cursed_wand_strips_and_keeps_the_counter():
+    """C: 767-772 -- the cursed scroll's wand arm: the counter bumps
+    FIRST (the recharged count is the explosion odds' input), then
+    ``stripspe`` -- the vibration line and spe = 0 (a blessed item
+    would say "Nothing happens.").  The cancel undo (743-745) runs
+    even when cursed: a cancelled wand (spe -1) is uncancelled FIRST,
+    so stripspe sees spe 0 and answers "Nothing happens." -- the
+    fixture carries spe 5 for the vibration arm."""
+    w = make_world(hero=_charging_hero())
+    wand = _wand(O.WAN_FIRE, spe=5)
+    w.items[wand.id] = wand
+    w.hero.inventory.append(wand)
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING, cursed=True))
+    # recharged 0 -> the lottery is skipped entirely and the cursed
+    # arm returns before the top-up: the strip spends NO die (the
+    # ChargeRng is fall-through insurance only)
+    ev = read(w, scr, ChargeRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your fire vibrates briefly.",
+    ]
+    assert wand.spe == 0 and wand.recharged == 1
+    assert_item_locations(w)
+
+
+def test_charging_bell_plus_one_and_the_cap():
+    """C: 845-854 -- the bell of opening: the plain scroll adds 1 (no
+    line at all), capped at 5.  The fixture starts at spe 5 so the
+    cap is what the test pins; the port's bell row carries oc_charged
+    (the C table's does not -- objects.h), so the tool counter DOES
+    bump (837-843) -- the row bit is the named divergence."""
+    w = make_world(hero=_charging_hero())
+    bell = _tool(O.BELL_OF_OPENING, spe=5)
+    w.items[bell.id] = bell
+    w.hero.inventory.append(bell)
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING))
+    ev = read(w, scr, SeqRng())  # the bell arm spends no die
+    assert texts(ev) == ["As you read the scroll, it disappears."]
+    assert bell.spe == 5 and bell.recharged == 1
+
+
+def test_charging_marker_blessed_the_75_step():
+    """C: 867-880 -- the blessed scroll's marker: ``rn1(16, 15)`` (the
+    scripted 0 -> 15) through spe 40 lands at 55 > 50 and <= 75, so
+    spe = 75 (the 75 step) and the line is p_glow2.  The marker IS
+    oc_charged, so the counter bumps (0 -> 1).  The line reads the
+    port's row name ("magic marker")."""
+    w = make_world(hero=_charging_hero())
+    marker = _tool(O.MAGIC_MARKER, spe=40)
+    w.items[marker.id] = marker
+    w.hero.inventory.append(marker)
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING, blessed=True))
+    ev = read(w, scr, ChargeRng(0))
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your magic marker glows for a moment.",
+    ]
+    assert marker.spe == 75 and marker.recharged == 1
+
+
+def test_charging_marker_dried_out_on_the_second_charge():
+    """C: 860-866 -- a marker that was ALREADY recharged (recharged
+    1, spe 5) is dried out: the counter is overridden back to 1, the
+    spe is untouched and the line is "Your marker seems permanently
+    dried out." (spe < 3 would print the same line; spe 5 prints
+    C's ``pline1(nothing_happens)`` -- the fixture pins the nothing-
+    happens side)."""
+    w = make_world(hero=_charging_hero())
+    marker = _tool(O.MAGIC_MARKER, spe=5, recharged=1)
+    w.items[marker.id] = marker
+    w.hero.inventory.append(marker)
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING))
+    ev = read(w, scr, ChargeRng(0))
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Nothing happens.",
+    ]
+    assert marker.spe == 5 and marker.recharged == 1
+
+
+def test_charging_flute_plain_plus_rnd4():
+    """C: 977-995 -- the magic flute family, plain scroll: ``spe +=
+    rnd(4)`` (the scripted 3) capped at 20, then p_glow1.  The port's
+    flute row carries oc_charged (the C table's does not -- objects.h),
+    so the tool counter bumps (the named row divergence)."""
+    w = make_world(hero=_charging_hero())
+    flute = _tool(O.MAGIC_FLUTE, spe=2)
+    w.items[flute.id] = flute
+    w.hero.inventory.append(flute)
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING))
+    ev = read(w, scr, ChargeRng(3))
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your magic flute glows briefly.",
+    ]
+    assert flute.spe == 5 and flute.recharged == 1
+
+
+def test_charging_flute_cursed_strips():
+    """C: 982-983 -- the cursed scroll's flute arm is ``stripspe``:
+    the vibration line and spe = 0."""
+    w = make_world(hero=_charging_hero())
+    flute = _tool(O.MAGIC_FLUTE, spe=4)
+    w.items[flute.id] = flute
+    w.hero.inventory.append(flute)
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING, cursed=True))
+    ev = read(w, scr, ChargeRng(0))
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your magic flute vibrates briefly.",
+    ]
+    assert flute.spe == 0
+
+
+def test_charging_nothing_chargeable_feeling_of_loss():
+    """C: 1002-1005 -- the getobj pick answered an item recharge cannot
+    charge (C's EXCLUDE_SELECTABLE rung: a weapon -- the "feeling of
+    loss" message exists precisely for this pick).  The port's
+    collapse answers the first pack item when nothing is chargeable:
+    the sword is picked, ``recharge`` falls to not_chargable."""
+    w = make_world(hero=_charging_hero())
+    sw = sword()
+    w.items[sw.id] = sw
+    w.hero.inventory.append(sw)
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING))
+    ev = read(w, scr, SeqRng())  # the loss arm spends no die
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "You have a feeling of loss.",
+    ]
+    assert sw.spe == 0
+    assert_item_locations(w)
+
+
+def test_charging_chargeable_pick_wins_over_the_scroll_order():
+    """C: charge_ok's SUGGEST ladder: the scroll itself is in the pack
+    FIRST, but a wand LATER in the pack is what the pick answers --
+    the collapse keeps C's discipline (a chargeable item beats the
+    loss line, the getobj picklist's suggestion order)."""
+    w = make_world(hero=_charging_hero())
+    wand = _wand(O.WAN_LIGHT, spe=1, id="wand_later")  # NODIR -> lim 15
+    w.items[wand.id] = wand
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING))
+    # the scroll lands in the pack FIRST, the wand AFTER it, so a
+    # naive first-item pick would lose
+    w.hero.inventory.append(wand)
+    ev = read(w, scr, ChargeRng(0, 4))  # rn2(5) 0 -> n = 0 + 15 - 4 = 11, rnd(11) = 4
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your light glows briefly.",
+    ]
+    assert wand.spe == 4 and wand.recharged == 1
+
+
+def test_charging_empty_pack_getobj_refusal():
+    """The port's collapse of C's getobj refusal: a hero carrying
+    NOTHING but the scroll answers the picklist empty (C's NULL -- the
+    prompt itself never appears in the port), so the caller does
+    NOTHING (no loss line, no dice; C's own refusal line is the UI's).
+    The scroll is still consumed (doread's useup)."""
+    w = make_world(hero=_charging_hero())
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING))
+    ev = read(w, scr, SeqRng())
+    assert texts(ev) == ["As you read the scroll, it disappears."]
+    assert w.items.get(scr.id) is None
+    assert_item_locations(w)

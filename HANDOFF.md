@@ -13,11 +13,74 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the punishment-scroll round):
+**Current tree state (the charging-scroll round):
+Wave 57 landed — SCR_CHARGING (`seffect_charging`, read.c 1789-1828,
+the TENTH scroll STUB port) + `recharge` (read.c 730-1009, the wand +
+tool arms) + `stripspe` / `p_glow1` / `p_glow2` / `p_glow3` (read.c
+652-686) + `wand_explode` (read.c 2414-2458); 8 of `read.c`'s
+`seffects()` STUBs remain.**  What landed (suite **2222 → 2238 green
+— the whole-suite run; mypy 147 files + flake8 + black clean**):
+
+1. **`core/scrolls.py`**: `_seffect_charging` + `recharge` +
+   `wand_explode` + `_stripspe` / `_p_glow1` / `_p_glow2` / `_p_glow3`
+   + `_charge_pick` / `_charge_ok` / `_wand_lim` / `_explode_k` + the
+   `read_scroll` branch (the CHARGING entry).  The confused reader's
+   energy arms (the cursed "You feel discharged." zeroing; the
+   `d(sblessed ? 6 : 4, 4)` lottery and the uen / uenmax overflow rule
+   — C's `disp.botl` a named skip); the sane reader's charge pick —
+   C's `getobj("charge", charge_ok, GETOBJ_PROMPT | GETOBJ_ALLOWCNT)`
+   collapsed (decision 5): the first CARRIED item `charge_ok` would
+   SUGGEST in pack order (a wand, or a chargeable non-weptool tool),
+   else the first non-scroll pack item (C's EXCLUDE_SELECTABLE rung —
+   the "feeling of loss" arm stays reachable), else C's NULL (the
+   truly-empty pack — nothing happens).  `recharge`'s WAND arm is C's
+   exactly: the cancel undo (even when cursed), the
+   `n > 0 && (otyp == WAN_WISHING || n*n*n > rn2(343))` explosion
+   lottery (the wishing short-circuit means a previously-recharged
+   wishing wand ALWAYS explodes — C's own guard), `wand_explode(obj,
+   rnd(lim))`'s `d(max(2, spe + chg), k)` over the type's die size,
+   the counter bump, the cursed `stripspe`, the `rn1(5, lim - 4)` /
+   `rnd` top-up, the wish cap, the three glow lines; the TOOL arm:
+   the `rechrg < 7` counter bump, the bell (845-854), the magic marker
+   / tinning kit / expensive camera family (855-895 — the recharged-
+   marker "permanently dried out" arm included), the magic flute /
+   harp family (977-995), and C's `not_chargable` fall-through.
+   **Named skips:** the RING arm (802-834 — no ring carries
+   `oc_charged`, no identification system) and the six tool cases that
+   need ported state (oil lamp / brass lantern — no `Item.lamplit` /
+   oil, crystal ball, horn of plenty, bag of tricks, can of grease) —
+   recharge answers them with C's own not_chargable line; C's
+   `already_known` / `learnscroll` / `useup(sobj); *sobjp = 0` dance is
+   the port's read-line discipline (the caller's line and useup ARE
+   C's); `costly_alteration` / `exercise` named skips.  **The round's
+   one table divergence (named in the tests):** the port's bell / magic
+   flute rows carry `oc_charged` (C's objects.h does not), so the
+   tool counter bumps for them — the row bit, not the code.
+2. **Tests**: 16 new in `tests/test_scroll.py` + the `ChargeRng`
+   helper (the fall-through answers: `rn2` 0 — the lottery always wins
+   once live, `randint` `a` / `rn1` `y` — the die bottoms; the
+   wishing-wand tripwire pins that the short-circuit spends NO lottery
+   die).  The `_charge_ok` gate mutation-checked (neutering it turned
+   EXACTLY the two pick-discipline tests red, restored, re-verified
+   green).
+
+**C facts the round pinned:** (1) the wishing wand's lottery
+short-circuit (`otyp == WAN_WISHING ||`) means a recharged wishing
+wand ALWAYS explodes on the next recharge — the lottery die is not
+even spent (762-763); (2) `wand_explode`'s `chg` IS a die — C calls
+it as `wand_explode(obj, rnd(lim))`, so the dice are
+`d(max(2, spe + rnd(lim)), k)`, NOT `spe + 2`; (3) the explosion
+lottery's counter bumps BEFORE the strip / top-up (the count is the
+odds' input for the NEXT recharge); (4) `charge_ok`'s ring rung is
+unreachable in the port (no `oc_charged` ring row, no identification);
+(5) the confused charging arm returns BEFORE the pick — a cursed
+confused scroll never touches the pack.
+
+**Previous round (the punishment-scroll round):
 Wave 56 landed — SCR_PUNISHMENT (`seffect_punishment`, read.c
 1976-1989, the NINTH scroll STUB port) + `punish` (read.c 3019-3063,
 the ball & chain) + the W_BALL / W_CHAIN slot bits (prop.h 126-127);
-9 of `read.c`'s `seffects()` STUBs remain.**  What landed (suite
+9 of `read.c`'s `seffects()` STUBs remained.**  What landed (suite
 **2216 → 2222 green — the whole-suite run; mypy 147 files + flake8 +
 black clean**):
 
@@ -2746,13 +2809,18 @@ re-grounded; 2109 green).
    — **DONE** (Wave 25).  **Then PLAN-KICK phase C** (`findit()` /
    `mfind0()` / the autosearch intrinsic) and PLAN-THROW phase H
    item 2 (`throw_gold` — its gold machinery landed with phase E).
-   **Wave 56 landed the NINTH scroll STUB (SCR_PUNISHMENT + `punish`,
-   the ball & chain; 9 STUBs remain)**; the next writable act is the
-   next scroll STUB — `seffect_charging` is the next-smallest
-   unported one (no ball & chain machinery needed), or widen `explode`
-   to its next caller (gas spore / exploding traps, per Wave 55's
-   note).
-4. Interleavable small items: the 9 `read.c` `seffects()` STUBs, the
+   ~~**Wave 56 landed the NINTH scroll STUB (SCR_PUNISHMENT + `punish`,
+   the ball & chain; 9 STUBs remained)**~~ — **DONE (Wave 57: the
+   TENTH, SCR_CHARGING + `recharge` + `wand_explode`, the wand & tool
+   arms; 8 STUBs remain)**; the next writable act is the next scroll
+   STUB — `seffect_amnesia` is small but needs the skill-drain /
+   spell-forget machinery (PLAN-EXPERIENCE), `seffect_taming` needs
+   the tameness system, `seffect_identify` / `seffect_magic_mapping`
+   need the identification system; the cleanest next act is widening
+   `explode` to its next caller (gas spore / exploding traps, per
+   Wave 55's note) or the `seffect_stinking_cloud` (no new machinery —
+   the cloud placement rides the existing trap / region code).
+4. Interleavable small items: the 8 `read.c` `seffects()` STUBs, the
    full `mmove()` (monsters cannot open doors), PLAN-MAKEMON phase F's
    monster groups, `m_dowear`, the three pre-existing E704s in
    `core/weapon.py`.  Doc debt: rerun `nethack_index/tools/generate_index.py`

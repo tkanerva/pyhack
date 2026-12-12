@@ -5,6 +5,69 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 57: the charging scroll lands — recharge + wand_explode (2238 green)
+
+**Why:** HANDOFF §5's next writable act after Wave 56 — the scroll
+STUBs in `read.c`'s `seffects()`; `seffect_charging` was the
+recommended next-smallest (no ball & chain machinery needed).  The
+pytest tool stayed fully alive (whole suite 12.5s).
+
+**What landed (suite 2222 -> 2238 green; mypy 147 files, flake8,
+black all clean):**
+
+1. **`core/scrolls.py`**: the TENTH scroll STUB port —
+   `seffect_charging` (read.c 1789-1828) + `recharge` (read.c
+   730-1009, the WAND and TOOL arms) + `wand_explode` (read.c
+   2414-2458) + `stripspe` / `p_glow1` / `p_glow2` / `p_glow3`
+   (read.c 652-686) + the `read_scroll` branch (the CHARGING entry).
+   The confused reader's energy arms (the cursed "You feel
+   discharged." zeroing; the `d(sblessed ? 6 : 4, 4)` lottery and the
+   uen / uenmax overflow rule), and the sane reader's charge pick —
+   C's `getobj("charge", charge_ok, ...)` collapsed (decision 5): the
+   first CARRIED item `charge_ok` would SUGGEST in pack order (a wand,
+   or a chargeable non-weptool tool), else the first non-scroll pack
+   item (C's EXCLUDE_SELECTABLE rung — the "feeling of loss" arm stays
+   reachable), else C's NULL (the truly-empty pack — nothing happens).
+   `recharge`'s WAND arm is C's exactly: the cancel undo (even when
+   cursed), the `n > 0 && (otyp == WAN_WISHING || n*n*n > rn2(343))`
+   explosion lottery, `wand_explode(obj, rnd(lim))`'s
+   `d(max(2, spe + chg), k)` over the type's die size, the counter
+   bump, the cursed `stripspe`, the `rn1(5, lim - 4)` / `rnd` top-up,
+   the wish cap and the three glow lines; the TOOL arm: the
+   `rechrg < 7` counter bump, the bell, the magic marker / tinning kit
+   / expensive camera family (the recharged-marker "permanently dried
+   out" arm included) and the magic flute / harp family, with C's
+   `not_chargable` fall-through for everything else.
+2. **The round's design decisions:** (a) the RING arm of `recharge`
+   and the six tool cases that need ported state (oil lamp / brass
+   lantern — no `Item.lamplit` / oil, crystal ball, horn of plenty,
+   bag of tricks, can of grease) are named skips — recharge answers
+   them with C's OWN not_chargable line, so the fall-through is C's
+   text, not an invention; (b) C's `already_known` / `learnscroll` /
+   `useup(sobj); *sobjp = 0` dance is the port's read-line discipline
+   (the caller's line and useup ARE C's); (c) the port's bell / magic
+   flute table rows carry `oc_charged` (C's objects.h does not) — the
+   tool counter bumps for them; the row bit is the named divergence
+   (pinned in the tests), not the code.
+3. **Tests**: 16 new in `tests/test_scroll.py` + the `ChargeRng`
+   helper (the fall-through answers: `rn2` 0 — the explosion lottery
+   always wins once the counter is live; `randint` `a` / `rn1` `y` —
+   the die bottoms).  The `_charge_ok` gate mutation-checked
+   (neutering it turned EXACTLY the two pick-discipline tests red,
+   restored, re-verified green).
+
+**C facts the round pinned:** (1) the wishing wand's lottery
+short-circuit (`otyp == WAN_WISHING ||`) means a recharged wishing
+wand ALWAYS explodes on the next recharge — the lottery die is not
+even spent (read.c 762-763); (2) `wand_explode`'s `chg` IS a die — C
+calls it as `wand_explode(obj, rnd(lim))`, so the dice are
+`d(max(2, spe + rnd(lim)), k)`, NOT `spe + 2`; (3) the explosion
+lottery's counter bumps BEFORE the strip / top-up (the count is the
+odds' input for the NEXT recharge); (4) `charge_ok`'s ring rung is
+unreachable in the port (no `oc_charged` ring row, no identification
+system); (5) the confused charging arm returns BEFORE the pick — a
+cursed confused scroll never touches the pack.
+
 ## Wave 56: the punishment scroll lands — the ball & chain (2222 green)
 
 **Why:** HANDOFF §5's next writable act after Wave 55 — the scroll

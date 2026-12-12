@@ -143,9 +143,36 @@ their C provenance:
                      caller (the only one that ever hits the reuse
                      arm -- no scroll reaches it) are named skips
 
+- SCR_CHARGING      seffect_charging (src/read.c 1789-1828) +
+                    recharge (read.c 730-1009) + stripspe / p_glow1 /
+                    p_glow2 / p_glow3 (read.c 652-686) + wand_explode
+                    (read.c 2414-2458): the confused-reader energy arms
+                    ("You feel charged up!" / "discharged." -- the
+                    ``d(6/4, 4)`` lottery and the uen / uenmax overflow
+                    rule), and the sane reader's charge pick.  The
+                    getobj("charge", charge_ok, ...) collapse (decision
+                    5): the first CARRIED, CHARGEABLE item in pack order
+                    (charge_ok's ladder -- a wand, an identified charged
+                    ring, or a chargeable non-weptool tool -- or any
+                    other item, the feeling-of-loss arm).  recharge's
+                    WAND arm is complete (the cancel undo, the
+                    ``n^3 > rn2(343)`` explosion lottery, the
+                    ``rn1(5, lim - 4)`` / ``rnd`` top-up, the wish cap,
+                    the three glow lines, wand_explode's dice); the
+                    TOOL arm is complete (the recharged counter, the
+                    bell / magic marker / magic flute families, the
+                    stripspe cursed arm); the RING arm and the six
+                    tool cases that need ported state (charged rings,
+                    oil lamps, crystal ball, horn of plenty, bag of
+                    tricks, can of grease) are named skips (recharge
+                    falls through to the feeling-of-loss line);
+                    C's ``already_known`` / ``learnscroll`` / ``useup``
+                    sobjp dance is the port's read-line discipline
+                    (the caller consumes).
+
 STUB: the remaining C seffect_* handlers -- taming,
 genocide, gold / food detection, identify, magic mapping,
-amnesia, charging, stinking cloud -- raise
+amnesia, stinking cloud -- raise
 NotImplementedError when read (the demo never carries them).  Each lands with the machinery it needs:
 (the gold-detection scroll -- ``seffect_gold_detection`` ->
 gold_detect, detect.c 335+ -- is NOT a one-liner despite PLAN-INVENT
@@ -207,6 +234,21 @@ Simplifications (documented, not bugs):
   W_ARTI)` positive mask (the demo's worn bits are the armor /
   accessory / weapon slots); the scroll hides itself from its own scan
   (C skips it when its quantity is 1)
+- charging: C's `already_known` / `learnscroll(sobj)` disclosure and
+  its `useup(sobj); *sobjp = 0` (the "disappears" message was already
+  delivered) are the port's read-line discipline -- the caller's line
+  and useup ARE C's; C's `getobj("charge", charge_ok, ...)` prompt is
+  decision 5's collapse (the first carried, chargeable item in pack
+  order, the getobj picklist discipline); C's `costly_alteration`
+  (the shop repricing of a stripped / decharged item) skips with the
+  shop billing; C's `charge_ok` ring rung (`oc_charged` rings with
+  dknown + oc_name_known) is unreachable until the identification
+  system lands; the RING arm of `recharge` and the six tool cases that
+  need ported state (oil lamps / lanterns -- no `Item.lamplit` / oil,
+  crystal ball, horn of plenty, bag of tricks, can of grease) are
+  named skips -- recharge answers them with C's not_chargable line;
+  C's `exercise(A_STR, FALSE)` of wand_explode skips with the rest
+
 - the `some_armor` / `chwepon` monster-facing C generality is kept
   (functions over `Monster`), so the mon.c port reuses them
 - confuse monster: C's `u.umconf` hit-charge counter is ported as the
@@ -232,7 +274,7 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
-from . import mkobj, weapon
+from . import mkobj, objects_defs, weapon
 from .drop import dropy, flooreffects
 from .events import DamageEvent, Event, MessageEvent, StatusEvent
 from .hacklib import is_blind, is_confused, is_hallucinating
@@ -1825,6 +1867,349 @@ def punish(world: World, mon: Monster, scroll: Optional[Item], rng) -> List[Even
     return events
 
 
+def _seffect_charging(world: World, mon: Monster, scroll: Item, rng) -> List[Event]:
+    """C: seffect_charging (src/read.c 1789-1828).
+
+    The confused reader (1800-1814): a cursed scroll zeroes the Pw
+    ("You feel discharged."); every other confused reader charges up --
+    ``u.uen += d(sblessed ? 6 : 4, 4)``, and the overflow rule:
+    current above maximum raises uenmax, otherwise current is restored
+    TO maximum.  C's ``disp.botl`` is the display flag, a named skip.
+    The whole confused arm is silent in C apart from the You_feel
+    line (pline.c 388-400, the remove-curse / punishment precedents).
+
+    The sane reader (1815-1827): C's ``already_known`` / ``learnscroll``
+    disclosure and the ``useup(sobj); *sobjp = 0`` (the "disappears"
+    message was already delivered) are the port's read-line discipline
+    -- the caller's line and useup ARE C's -- and the ``getobj("charge",
+    charge_ok, GETOBJ_PROMPT | GETOBJ_ALLOWCNT)`` prompt is decision 5's
+    collapse: ``_charge_pick`` answers C's picklist order over the pack,
+    and ``recharge`` gets C's ``scursed ? -1 : sblessed ? 1 : 0``.
+    """
+    if is_confused(mon):
+        if scroll.cursed:
+            # C 1801-1803: You_feel("discharged.") + u.uen = 0
+            mon.uen = 0
+            return [MessageEvent("You feel discharged.")]
+        # C 1804-1810: You_feel("charged up!") + the d(6/4, 4) lottery
+        # and the uen / uenmax overflow rule
+        events: List[Event] = [MessageEvent("You feel charged up!")]
+        # C: d(sblessed ? 6 : 4, 4) -- roll(rng, die, times)
+        mon.uen += roll(rng, 4, 6 if scroll.blessed else 4)
+        if mon.uen > mon.uenmax:
+            # C 1807-1808: current at or near maximum raises the max
+            mon.uenmax = mon.uen
+        else:
+            # C 1809-1810: otherwise current is restored to max
+            mon.uen = mon.uenmax
+        return events
+    # C 1816-1827: the disclosure / useup are the caller's read line and
+    # useup; the getobj collapse picks the charge target
+    otmp = _charge_pick(mon, scroll)
+    if otmp is None:
+        # C: getobj answered 0 -- nothing happens (C's own refusal line
+        # belongs to the getobj prompt, which the port has no widget
+        # for -- the read line above already told the story)
+        return []
+    return recharge(
+        world, mon, otmp, -1 if scroll.cursed else (1 if scroll.blessed else 0), rng
+    )
+
+
+def _charge_pick(mon: Monster, scroll: Item) -> Optional[Item]:
+    """C: the ``getobj("charge", charge_ok, GETOBJ_PROMPT |
+    GETOBJ_ALLOWCNT)`` pick, collapsed (decision 5): the first CARRIED
+    item that ``charge_ok`` (src/read.c 690-725) would SUGGEST, in the
+    getobj's pack order (the ``minvent`` walk -- C's picklist scans the
+    inventory in order, and the first suggestion is the default choice).
+    C's ring rung (``RING_CLASS && oc_charged && dknown &&
+    oc_name_known``) is unreachable: no ring row carries ``oc_charged``
+    and the identification system does not exist yet (named skip).
+
+    ``None`` is C's NULL answer (the picklist empty -- getobj's refusal):
+    the caller does nothing.  C's EXCLUDE_SELECTABLE rung (weapons /
+    armour selectable for the feeling-of-loss message) is NOT the
+    collapse: the port's collapse keeps the loss line reachable by
+    answering a chargeable item first and ANY other item only when the
+    pack holds nothing chargeable."""
+    for it in mon.inventory:
+        if _charge_ok(it):
+            return it
+    for it in mon.inventory:
+        if it is scroll:
+            continue  # C's picklist never offers the scroll being read
+        # C's EXCLUDE_SELECTABLE rung: a non-chargeable pick is still
+        # selectable -- the first one stands in for the prompt's answer
+        return it
+    return None
+
+
+def _charge_ok(item: Item) -> bool:
+    """C: charge_ok's SUGGEST ladder (src/read.c 690-725), minus the
+    unreachable ring rung: a wand, or a chargeable NON-weptool tool
+    (the lantern / magic-lamp arms' tools are named skips -- recharge
+    answers them with C's not_chargable line until the oil / lamplit
+    state lands; the C comment's "prevent leaking info" identification
+    gate is dropped -- the demo items are fully known)."""
+    if item.oclass == int(ObjClass.WAND):
+        return True
+    if item.oclass == int(ObjClass.TOOL):
+        if weapon.is_weptool(item):  # C: the specific check before general
+            return False
+        row = object_type(item.otyp)
+        return row is not None and row.charged
+    return False
+
+
+def _stripspe(world: World, mon: Monster, item: Item) -> List[Event]:
+    """C: stripspe (src/read.c 652-665) -- the cursed recharge's strip.
+
+    A blessed item or an already-stripped one does nothing (C's
+    ``pline1(nothing_happens)`` -- the port's "Nothing happens.");
+    otherwise the vibration line, ``spe = 0`` and the C 662-663
+    oil-lamp / brass-lantern ``age = 0`` (no lamp state -- named skip).
+    C's ``costly_alteration(obj, COST_UNCHRG)`` is the shop repricing,
+    a named skip (the chwepon alter_cost precedent)."""
+    if item.blessed or item.spe <= 0:
+        return [MessageEvent("Nothing happens.")]
+    events: List[Event] = [MessageEvent(f"{_yname(mon, item)} vibrates briefly.")]
+    item.spe = 0
+    return events
+
+
+def _p_glow1(mon: Monster, item: Item) -> MessageEvent:
+    """C: p_glow1 (src/read.c 667-671) -- the Blind arm ("vibrate")
+    skips with the blind state (the module's rule); the port drops
+    hcolor's colour word (the enchant-weapon precedent)."""
+    return MessageEvent(f"{_yname(mon, item)} glows briefly.")
+
+
+def _p_glow2(mon: Monster, item: Item) -> MessageEvent:
+    """C: p_glow2 (src/read.c 673-678) -- "%s%s%s for a moment." with
+    hcolor's colour word dropped (the port's rule)."""
+    return MessageEvent(f"{_yname(mon, item)} glows for a moment.")
+
+
+def _p_glow3(mon: Monster, item: Item) -> MessageEvent:
+    """C: p_glow3 (src/read.c 680-686) -- "feebly", colour dropped."""
+    return MessageEvent(f"{_yname(mon, item)} glows feebly for a moment.")
+
+
+def _wand_lim(item: Item) -> int:
+    """C: recharge's wand limit (src/read.c 739-741): the wishing wand
+    caps at 1, a directed wand at 8, everything else at 15."""
+    if item.otyp == int(O.WAN_WISHING):
+        return 1
+    row = object_type(item.otyp)
+    return 8 if (row is not None and row.dir != objects_defs.NODIR) else 15
+
+
+def _explode_k(otyp: int) -> int:
+    """C: wand_explode's damage-die size switch (src/read.c 2427-2449)."""
+    if otyp == int(O.WAN_WISHING):
+        return 12
+    if otyp in (
+        int(O.WAN_CANCELLATION),
+        int(O.WAN_DEATH),
+        int(O.WAN_POLYMORPH),
+        int(O.WAN_UNDEAD_TURNING),
+    ):
+        return 10
+    if otyp in (
+        int(O.WAN_COLD),
+        int(O.WAN_FIRE),
+        int(O.WAN_LIGHTNING),
+        int(O.WAN_MAGIC_MISSILE),
+    ):
+        return 8
+    if otyp == int(O.WAN_NOTHING):
+        return 4
+    return 6
+
+
+def wand_explode(world: World, mon: Monster, item: Item, chg: int, rng) -> List[Event]:
+    """C: wand_explode (src/read.c 2414-2458), the RECHARGING caller
+    (``chg`` non-zero -- C's ``wand_explode(obj, rnd(lim))`` and the
+    wish cap's ``wand_explode(obj, 1)``): the dice are ``d(max(2,
+    spe + chg), k)`` over the type's die size, the explosion line reads
+    C's "vibrates violently and" form (the ``!chg`` "suddenly" arm is
+    the zapping caller's, a named skip), then the damage (C's
+    ``losehp(Maybe_Half_Phys(dmg), "exploding wand", KILLED_BY_AN)``
+    -- Maybe_Half_Phys is the PHYS/ACID life-tube arm, so the port
+    rides the plain DamageEvent) and ``useup``.  C's ``exercise(A_STR,
+    FALSE)`` is a named skip (the module rule)."""
+    n = item.spe + chg  # C 2423: the caller's chg adjustment
+    if n < 2:
+        n = 2  # C 2424-2425: the arbitrary minimum
+    # C 2451: d(n, k) -- n dice of k sides; rules.roll is (rng, die, times)
+    dmg = roll(rng, _explode_k(item.otyp), n)
+    events: List[Event] = [
+        MessageEvent(f"{_yname(mon, item)} vibrates violently and explodes!")
+    ]
+    useupall(world, mon.id, item)  # C 2455: useup(obj), obj = 0
+    events += process_events(
+        world,
+        [
+            DamageEvent(
+                target=mon.id,
+                amount=dmg,
+                damage_type=DamageType.MELEE,
+                source="exploding wand",
+            )
+        ],
+        rng,
+    )
+    return events
+
+
+def recharge(
+    world: World, mon: Monster, item: Item, curse_bless: int, rng
+) -> List[Event]:
+    """C: recharge (src/read.c 730-1009) -- the charging scroll's
+    implement arm; ``curse_bless`` is C's -1 (cursed scroll) / +1
+    (blessed) / 0 (plain).
+
+    The WAND arm is C's exactly: the cancel undo runs even when cursed
+    (743-745), the explosion lottery is ``n > 0 && n*n*n > rn2(7*7*7)``
+    (the wishing wand's lottery ignores the dice -- 761-766) into
+    ``wand_explode``, and the top-up is ``rn1(5, lim + 1 - 5)`` (==
+    ``rn2(5) + lim - 4``), halved by ``rnd`` for the plain scroll
+    (``lim == 1`` takes 1 outright), ``spe`` raised to ``n`` or bumped
+    by one, the wishing cap (782-788, the unreachable arm kept) and the
+    three glow lines (789-794).  The TOOL arm: the ``rechrg < 7``
+    counter bump for a charged tool (837-843), the bell (845-854), the
+    magic marker (855-895 -- the recharged-marker "permanently dried
+    out" arm included), the magic flute / harp family (977-995), and
+    every other tool falls to C's ``not_chargable`` (1002-1005).
+
+    The RING arm (802-834) and the six tool cases that need ported
+    state (the oil lamp / brass lantern -- no ``Item.lamplit`` / oil,
+    the crystal ball, the horn of plenty / bag of tricks / can of
+    grease) are named skips (the module docstring): they fall through
+    to the not_chargable line, which is C's own answer for a
+    non-chargable pick (``charge_ok``'s EXCLUDE_SELECTABLE rung)."""
+    is_cursed = curse_bless < 0
+    is_blessed = curse_bless > 0
+
+    if item.oclass == int(ObjClass.WAND):
+        lim = _wand_lim(item)
+        # C 743-745: undo any prior cancellation, even when is_cursed
+        if item.spe == -1:
+            item.spe = 0
+        # C 761-766: the explosion lottery -- v = the previous
+        # recharge count, the cumulative odds table's test.  C's
+        # ``otyp == WAN_WISHING ||`` short-circuit: a wishing wand that
+        # was recharged before ALWAYS explodes here (the lottery die is
+        # not even spent) -- C's own guard for the lim-1 wand
+        n = item.recharged
+        if n > 0 and (
+            item.otyp == int(O.WAN_WISHING) or n * n * n > _rn2(rng, 7 * 7 * 7)
+        ):
+            return wand_explode(world, mon, item, roll(rng, lim), rng)  # C 764
+        # C 767-768: didn't explode -- bump the counter
+        item.recharged = n + 1
+        if is_cursed:
+            return _stripspe(world, mon, item)
+        # C 774-776: the top-up amount (rn1(5, lim + 1 - 5))
+        n = 1 if lim == 1 else _rn2(rng, 5) + lim + 1 - 5
+        if not is_blessed:
+            n = roll(rng, n)  # C 775-776: rnd(n)
+        if item.spe < n:
+            item.spe = n
+        else:
+            item.spe += 1
+        if item.otyp == int(O.WAN_WISHING) and item.spe > 3:
+            # C 782-788: the unreachable wish cap, kept for shape
+            return wand_explode(world, mon, item, 1, rng)
+        if lim == 1:
+            return [_p_glow3(mon, item)]
+        if item.spe >= lim:
+            return [_p_glow2(mon, item)]
+        return [_p_glow1(mon, item)]
+
+    if item.oclass == int(ObjClass.TOOL):
+        # C 837-843: the tool counter -- no limit, but the counter used
+        # in the marker arm caps at 7
+        rechrg = item.recharged
+        row = object_type(item.otyp)
+        if row is not None and row.charged and rechrg < 7:
+            item.recharged = rechrg + 1
+        otyp = item.otyp
+        if otyp == int(O.BELL_OF_OPENING):
+            # C 845-854
+            if is_cursed:
+                return _stripspe(world, mon, item)
+            if is_blessed:
+                item.spe += roll(rng, 3)
+            else:
+                item.spe += 1
+            if item.spe > 5:
+                item.spe = 5
+            return []
+        if otyp in (
+            int(O.MAGIC_MARKER),
+            int(O.TINNING_KIT),
+            int(O.EXPENSIVE_CAMERA),
+        ):
+            # C 855-895: the marker / tinning kit / expensive camera
+            # family (the dried-out arm reads the marker otyp)
+            if is_cursed:
+                return _stripspe(world, mon, item)
+            if rechrg and otyp == int(O.MAGIC_MARKER):
+                # C 860-866: previously recharged -- the counter is
+                # overridden back to 1 and the marker is dried out
+                item.recharged = 1
+                if item.spe < 3:
+                    return [MessageEvent("Your marker seems permanently dried out.")]
+                return [MessageEvent("Nothing happens.")]
+            if is_blessed:
+                # C 867-880: 15..30 through the 50 / 75 / 127 steps
+                n = _rn2(rng, 16) + 15  # C: rn1(16, 15)
+                if item.spe + n <= 50:
+                    item.spe = 50
+                elif item.spe + n <= 75:
+                    item.spe = 75
+                else:
+                    if item.spe + n > 127:
+                        item.spe = 127
+                    else:
+                        item.spe += n
+                return [_p_glow2(mon, item)]
+            # C 881-894: 10..20 through the 50 / SPE_LIM steps
+            n = _rn2(rng, 11) + 10  # C: rn1(11, 10)
+            if item.spe + n <= 50:
+                item.spe = 50
+            elif item.spe + n > SPE_LIM:
+                item.spe = SPE_LIM
+            else:
+                item.spe += n
+            return [_p_glow2(mon, item)]
+        if otyp in (
+            int(O.MAGIC_FLUTE),
+            int(O.MAGIC_HARP),
+            int(O.FROST_HORN),
+            int(O.FIRE_HORN),
+            int(O.DRUM_OF_EARTHQUAKE),
+        ):
+            # C 977-995
+            if is_cursed:
+                return _stripspe(world, mon, item)
+            if is_blessed:
+                item.spe += roll(rng, 4, 2)  # C: d(2, 4)
+                if item.spe > 20:
+                    item.spe = 20
+                return [_p_glow2(mon, item)]
+            item.spe += roll(rng, 4)
+            if item.spe > 20:
+                item.spe = 20
+            return [_p_glow1(mon, item)]
+        # C 996-999: goto not_chargable (the named-skip tool cases and
+        # every other tool answer C's own not_chargable line)
+
+    # C 1002-1005: not_chargable -- the feeling-of-loss arm
+    return [MessageEvent("You have a feeling of loss.")]
+
+
 def _seffect_teleportation(world: World, mon: Monster, rng) -> List[Event]:
     """C: seffect_teleportation (src/read.c) -> scrolltele (src/
     teleport.c).  The demo is single-level: the cursed / confused
@@ -1900,6 +2285,8 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
         events += _seffect_earth(world, actor, item, rng)
     elif st is ScrollType.PUNISHMENT:
         events += _seffect_punishment(world, actor, item, rng)
+    elif st is ScrollType.CHARGING:
+        events += _seffect_charging(world, actor, item, rng)
     else:
         # STUB: the C seffect_<name> port (see the module docstring)
         raise NotImplementedError(
