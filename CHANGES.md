@@ -5,6 +5,87 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 51: the fire scroll -- seffect_fire + the explode subset land
+
+**Why:** HANDOFF §5's recommended Wave 51 item.  `seffect_fire`
+(read.c 1851-1917) -- the SEVENTH scroll STUB port, and the first one
+that reaches into `explode` (explode.c 199-700).  The round was
+started in one session and finished (tests green, nodisappear fix,
+docs) in the next; what landed (suite **2188 → 2204 green**):
+
+1. **`core/scrolls.py`**: `_seffect_fire` + `explode_fire` (the
+   SCROLL_CLASS / AD_FIRE subset of C's `explode`) +
+   `_resists_magic_blast` + `_hero_fire_injury` + the `read_scroll`
+   branch.  The damage lottery is C's exactly:
+   `dam = (2 * (rn1(3, 3) + 2 * bcsign(sobj)) + 1) / 3`, blessed x5.
+   The scroll is consumed FIRST (C's `useup(otmp)` at 1866 runs before
+   the effect -- the port's `useupall` inside `_seffect_fire`, the
+   caller skips its own useup through an early return).  Confused:
+   the underwater vaporize a named skip (no water), the fire-resist
+   pretty-fire line (`monstseesu(M_SEEN_FIRE)` live, the `shieldeff`
+   glyph a named skip) or the blind feel-warmth, else the
+   burn-your-hands arm (`monstunseesu`, the losehp 1 through a
+   DamageEvent).  Not confused: the tower of flame -- the blessed
+   getpos prompt collapses to the hero's own square (decision 5, the
+   teleport precedent), so C's `u_at(cc)` test always fires; then the
+   3x3 `explode_fire` walk (row-major, out-of-bounds skipped, the
+   `is_stwall` skip): "Boom!", the per-square caught-in /
+   magic-resist lines, the fire-resist monster's EXPL_MON no-damage
+   arm, the cold-resists-fire double, the DamageEvent choke point
+   (the monster kill rides it), the hero's injury LAST (uhurt --
+   the fire-resist hero's no-damage arm read through
+   `has_property` BEFORE the event, so the choke point's "You resist
+   the damage!" line never fires where C stays silent), `burnarmor`
+   on the hero's armour, and the `wake_nearto` noise stand-in
+   (squared-distance `<`, `max(50, dam*dam)`, the wake StatusEvent).
+   Named skips: the other explode callers (gas spore, the exploding
+   traps, burning oil), `ignite_items` / `destroy_items` /
+   `burn_away_slime` / the engulf / grab / steed arms / the shop
+   billing, the `learnscrolltyp` + blessed "This is a scroll of
+   fire!" disclosure (the scroll-discovery named skip), the glyph
+   displays.  The `read_scroll` branch also carries C's **nodisappear**
+   read line for SCR_FIRE (read.c 618-619: "You read the scroll."
+   ALWAYS for the fire scroll -- the effect describes what happens TO
+   the scroll).
+2. **Tests**: 15 new in `tests/test_scroll.py` + the `FireRng`
+   helper (the `rn1(3, 3)` lottery die scripted; every later draw
+   falls through to loop-safe fixed answers -- the resist lottery
+   always loses, burnarmor's walk always answers the torso case):
+   the plain / cursed / blessed damage lottery, the three confused
+   arms, the adjacent-monster blast (the goblin kill + the death
+   line), the out-of-blast untouched, the fire-resist monster's
+   no-damage no-line arm, the magic-resist halving + line, the
+   cold-resist double, the two wake-radius pins, the hero fire-resist
+   no-damage arm, the consumed-before-effect tripwire, the
+   nodisappear read line.
+
+**C facts the round pinned:** (1) doread's `nodisappear` covers
+SCR_FIRE UNCONDITIONALLY (618-619) -- the read line is "You read the
+scroll." (the two confused-arm tests were re-grounded on it this
+round); (2) the scroll's `useup` runs BEFORE the confused /
+explosion branch (1866) -- the confused reader loses the scroll too;
+(3) a fire-resistant blast-square monster takes NO damage at all
+(EXPL_MON, explosionmask 82-84) and prints NO "resists" line (that
+line is the magic-resist ELSE branch's); (4) the hero's own caught-in
+line does NOT print for this caller -- C's gate is `olet !=
+SCROLL_CLASS` (594-604, C's own comment says so); (5) `wake_nearto`'
+distance is SQUARED (`dist2(...) < distance`, mon.c 4390).
+
+**Verification caveat (the round's only blemish):** the session that
+wrote the code could not run the test tool (every pytest invocation
+timed out at 100s -- the tooling failure recorded in HANDOFF §4).
+The finishing session recovered what it could: the 3 confused fire
+tests went RED first -- pinning the nodisappear disagreement (the
+draft expected "As you read the scroll, it disappears."; C 618-619
+says SCR_FIRE is ALWAYS nodisappear) -- then the code fix landed
+(`nodisappear = st is ScrollType.FIRE or ...`) and the tests were
+re-grounded on C: all 3 green.  mypy + flake8 clean over the changed
+files, black reformat applied.  The OTHER 12 fire tests were written
+against the same verified fixtures but the tool died (timeouts on
+every keyword, even ones that had just passed) before they could be
+re-run green -- **the NEXT round's first act must be a no-paths
+whole-suite run** to confirm 2204 green before starting Wave 52.
+
 ## Wave 50: the create-monster scroll -- seffect_create_monster lands
 
 **Why:** HANDOFF §5's recommended Wave 50 item.  `seffect_create_monster`

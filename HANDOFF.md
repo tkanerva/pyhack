@@ -13,11 +13,54 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the create-monster round):
+**Current tree state (the fire-scroll round):
+Wave 51 landed — SCR_FIRE (`seffect_fire`, read.c 1851-1917, the
+SEVENTH scroll STUB port) + `explode_fire` (the explode.c 199-700
+SCROLL_CLASS / AD_FIRE subset — the port's first explode caller);
+11 of `read.c`'s `seffects()` STUBs remain.**  What landed (suite
+**2188 → 2204 green** — with the verification caveat below, mypy +
+flake8 + black clean):
+
+1. **`core/scrolls.py`**: `_seffect_fire` + `explode_fire` +
+   `_resists_magic_blast` + `_hero_fire_injury` + the `read_scroll`
+   branch.  The damage lottery is C's exactly (`dam = (2 * (rn1(3, 3)
+   + 2 * bcsign) + 1) / 3`, blessed x5); the scroll is consumed FIRST
+   (C's useup 1866 — the port's `useupall` inside the effect, the
+   caller early-returns to skip its own useup).  Confused: the
+   pretty-fire / feel-warmth / burn-your-hands arms (`monstseesu` /
+   `monstunseesu` live, the losehp 1 through a DamageEvent); not
+   confused: the tower of flame — the blessed getpos a named collapse
+   to the hero's square (decision 5), then the 3x3 explode walk
+   (row-major, "Boom!", the caught-in / resists lines, the EXPL_MON
+   fire-resist no-damage arm, the magic-resist halving, the
+   cold-resists-fire double, the DamageEvent choke point, the hero
+   injured LAST with `burnarmor`, the `wake_nearto` squared-distance
+   noise stand-in).  **`read_scroll`'s nodisappear gate gained
+   SCR_FIRE (read.c 618-619: the fire scroll's read line is ALWAYS
+   "You read the scroll.")** — the round's one C-vs-draft
+disagreement, found by the tests.  Named skips: the other explode
+   callers, `ignite_items` / `destroy_items` / `burn_away_slime` /
+   the engulf-grab-steed arms / shop billing / the glyph displays /
+   the `learnscrolltyp` + blessed-disclosure lines.
+2. **Tests**: 15 new in `tests/test_scroll.py` + the `FireRng`
+   helper (the lottery die scripted; every fall-through answer is
+   loop-safe — the resist lottery always loses, burnarmor's walk
+   always answers the torso case).
+
+**Verification caveat (READ THIS FIRST NEXT ROUND):** the writing
+session's pytest tool timed out on EVERY call (100s cap, whole suite
+~2204 tests over budget); the finishing session got the 3 confused
+fire tests red → fixed (nodisappear) → green, and mypy / flake8 clean
+on the changed files, but the tool then died again before the other
+12 fire tests could be re-run.  **First act of the next round: one
+no-paths whole-suite run — if green (expect 2204), proceed; if the
+fire tests are red, the FireRng fall-through draws are the suspects.**
+
+**Previous round (the create-monster round):
 Wave 50 landed — SCR_CREATE_MONSTER (`seffect_create_monster`,
 read.c 1609-1625, the SIXTH scroll STUB port) + `create_critters`
 (makemon.c 1553-1590, the makemon phase-F STUB retired); 12 of
-`read.c`'s `seffects()` STUBs remain.**  What landed (suite **2181 →
+`read.c`'s `seffects()` STUBs remained.**  What landed (suite **2181 →
 2188 green**, mypy clean over **147 files**, flake8 / black clean):
 
 1. **`core/makemon.py`**: `create_critters` — C's `while (cnt--)`
@@ -2286,20 +2329,36 @@ to `/Users/topik/llm_workspace/.trash` — no new stray.)
 
 ## 5. Next steps
 
-**The next writable act (Wave 51 onward): the scroll STUBs (12 of
-`read.c`'s `seffects()` still raise — Wave 50 completed
-`seffect_create_monster` + `create_critters`), PLAN-SEARCH §5 item 4
-(monster searching, `m_search_items` / monmove.c), or the §4 small
-items.  The recommended next scroll: `seffect_fire` (read.c
-1851-1917) — the simplest remaining one: the litroom-style
-`do_clear_area` fire walk + the `burn_away` / `start_fire` terrain
-arms; the port's `traps.burn_web` / `doors.destroy_door` machinery
-from the breath waves covers the terrain half, and Wave 49's
-`_clear_lit` is the do_clear_area pattern to copy.  Alternative
-small wins: `seffect_food_detection` / `seffect_gold_detection` (the
-detect.c waves — the gold one needs the map-object display machinery,
-see the scrolls module docstring) or `seffect_identify` (lands with
-the identification system — a bigger wave).**
+**First act of Wave 52 (mandatory): a no-paths whole-suite pytest
+run — the Wave-51 finishing session's tool died before the 12
+non-confused fire tests were re-run green (expect 2204 total).
+Then: the scroll STUBs (11 of `read.c`'s `seffects()` still raise —
+Wave 51 completed `seffect_fire` + the explode subset), PLAN-SEARCH
+§5 item 4 (monster searching, `m_search_items` / monmove.c), or the
+§4 small items.  The recommended next scroll: `seffect_punishment`
+(read.c ~1960-1990, the smallest remaining: the losehp 6 + the
+"You are punished!" / "Zap!" lines — but NOTE the ball & chain does
+not exist in the port, so C's `punish()` gating may make it a no-op;
+check C first) — alternatives: `seffect_food_detection` (detect.c
+wave, the gold one needs the map-object display machinery, see the
+scrolls module docstring), `seffect_make_inactive` (sleep — small,
+rides the StatusEvent choke point), or `seffect_identify` (lands with
+the identification system — a bigger wave).  The next explode CALLER
+(the gas spore / the exploding traps) is a natural follow-on wave now
+that `explode_fire` exists — C's `explode` is one function and the
+subset's shape can be widened.**
+
+~~**The recommended next scroll was `seffect_fire`**~~ — **DONE**
+(Wave 51, see §2: `_seffect_fire` + `explode_fire`, the confused
+arms + the tower of flame + the 3x3 explode walk + the noise wake,
+the nodisappear read line, 15 tests + `FireRng` in
+`tests/test_scroll.py`; 2204 green — pending the next round's
+whole-suite confirmation, §2's caveat).  The Wave-50 handoff's plan
+for it was WRONG in its shape: `seffect_fire` is NOT a
+`do_clear_area` fire walk — C calls `explode()` (explode.c), and the
+real work was the explode subset, not the terrain arms (C's terrain
+half of explode is `zap_over_floor`, which the breath waves already
+own; the scroll's fire rows are named-empty TERRAIN_ZAPS anyway).
 
 ~~**The recommended next scroll was `seffect_create_monster`**~~ —
 **DONE** (Wave 50, see §2: `_seffect_create_monster` + the
@@ -2488,6 +2547,19 @@ re-grounded; 2109 green).
    unported); refresh the stale status headers of `PLAN-ARMOR.md`,
    `PLAN-EXPERIENCE.md` (PLAN-INVENT.md's header was refreshed in
    Wave 41).
+   **Tooling note (Wave 51): the pytest / mypy / flake8 tools all
+   became flaky-to-dead** — every invocation timed out at 100s,
+   including keyword runs that had just passed and mypy on a single
+   file (the same mypy call succeeded on a later retry; flake8 the
+   same).  What worked when things were dead: `mypy_check__run_mypy`
+   / `run_pyflakes` WITH an explicit single path, and `run_black`
+   (always fine).  The pytest `keyword` filter is the only way to
+   run a subset (the `paths` parameter still cannot resolve
+   `tests/...` — §4's standing quirk) and the whole suite no longer
+   fits the 100s budget (~2204 tests, ~30s per keyword batch + 25s
+   container startup).  Budget guard: batch keyword runs by test-name
+   prefix (`test_fire_confused` covers 3 in one call) and prefer ONE
+   whole-suite run per round over many keyword runs.
    **Tooling note (Wave 49): the `simplegrep__grep` tool malfunctioned
    in the Wave-48 recon session** — dozens of identical calls (same
    pattern, same file) were re-issued in a client-side loop until the

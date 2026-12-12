@@ -83,9 +83,31 @@ their C provenance:
                       system, and the appearance layer is the makemon
                       module's named skip).
 
+- SCR_FIRE           seffect_fire (src/read.c 1851-1917) + explode
+                    (src/explode.c 199-700, the SCROLL_CLASS / AD_FIRE
+                    subset): the confused-reader arms (the underwater
+                    vaporize a named skip -- no water; the fire-resist
+                    pretty-fire / feel-warmth lines; the burn-your-hands
+                    arm with its monstunseesu and the losehp 1), and
+                    the not-confused tower of flame -- the damage
+                    lottery `dam = (2 * (rn1(3, 3) + 2 * cval) + 1) / 3`
+                    (blessed x5, the getpos prompt a named collapse to
+                    the hero's own square, decision 5), the scroll
+                    consumed FIRST (C's useup(otmp) before the effect --
+                    the port's useupall inside the effect, the caller
+                    skips the second useup), and the 3x3 explosion:
+                    "Boom!", the per-square caught-in / resists lines,
+                    the fire damage through the DamageEvent choke point
+                    (resist -> half, the cold-resist vs fire double,
+                    the monster-death kill-XP hook), the hero's
+                    burnarmor, and the noise wake.  C's other explode
+                    callers (the gas spore, the exploding-bug / ball /
+                    cylinder traps, burning oil) are named skips -- the
+                    scroll is the port's only explode caller today.
+
 STUB: the remaining C seffect_* handlers -- taming,
 genocide, gold / food detection, identify, magic mapping,
-amnesia, fire, earth, punishment, charging, stinking cloud -- raise
+amnesia, earth, punishment, charging, stinking cloud -- raise
 NotImplementedError when read (the demo never carries them).  Each lands with the machinery it needs:
 (the gold-detection scroll -- ``seffect_gold_detection`` ->
 gold_detect, detect.c 335+ -- is NOT a one-liner despite PLAN-INVENT
@@ -111,6 +133,18 @@ Simplifications (documented, not bugs):
   "This is a scroll of destroy armor!" disclosure (1374-1375) are
   named skips -- the port's scroll item carries no fine otyp and no
   scroll-discovery system exists, so the demo items are fully known;
+  the fire scroll's ``learnscrolltyp`` (1868-1869) and blessed
+  "This is a scroll of fire!" (1895-1896) skip with them, and C's
+  ``already_known`` otyp test collapses to the port's "demo items are
+  fully known" rule;
+- fire / explode: the blessed scroll's controlled centre (C's getpos
+  prompt) collapses to the hero's own square (decision 5, the
+  teleport scroll's precedent); C's ``shieldeff`` glyph display, the
+  ``tmp_at`` explosion glyphs, ``burn_away_slime`` (no slime),
+  ``ignite_items`` / ``destroy_items`` (no item-destruction machinery
+  yet -- the zap.py named skips), the engulf / grab / steed arms and
+  the shop billing are named skips; C's invisible-target map update
+  (378-381) is skipped with the rest of the invisible state.
   C's ``exercise(A_STR/CON, FALSE)`` on the failure arms is a named
   skip (no exercise system)
 - the blessed teleport's controlled destination (C: getpos) collapses
@@ -161,15 +195,23 @@ from __future__ import annotations
 from typing import List, Optional
 
 from . import mkobj
-from .events import Event, MessageEvent, StatusEvent
+from .events import DamageEvent, Event, MessageEvent, StatusEvent
 from .hacklib import is_blind, is_confused, is_hallucinating
-from .invent import useup
+from .invent import useup, useupall
 from .items import wielded_of
-from .mondata import resists_sleep
+from .mondata import (
+    M_SEEN_FIRE,
+    monstseesu,
+    monstunseesu,
+    resists_cold,
+    resists_fire,
+    resists_sleep,
+)
 from .monst_defs import G_GONE, S_HUMAN
 from .objects import (
     ObjClass,
     ObjType,
+    Prop,
     W_ARMC,
     W_ARM,
     W_ARMF,
@@ -182,10 +224,12 @@ from .objects import (
     W_WEP,
     object_type,
 )
+from .props import has_property
 from .rules import process_events, roll, teleport_to_floor
 from .vision import can_see, do_clear_area, vision_recalc
 from .types import (
     MM_NOMSG,
+    DamageType,
     Item,
     Monster,
     MmFlags,
@@ -193,6 +237,7 @@ from .types import (
     ObjectType,
     ScrollType,
     World,
+    is_stwall,
 )
 from . import worn
 
@@ -1033,6 +1078,271 @@ def _seffect_create_monster(
     return []
 
 
+def _seffect_fire(world: World, mon: Monster, scroll: Item, rng) -> List[Event]:
+    """C: seffect_fire (src/read.c 1851-1917).
+
+    The damage lottery (1862-1865): ``dam = (2 * (rn1(3, 3) + 2 * cval)
+    + 1) / 3`` with C's ``cval = bcsign(sobj)`` -- a blessed scroll
+    swings the roll up (cval +1), a cursed one down (cval -1).  The
+    scroll is consumed FIRST (C's useup(otmp) at 1866, before the
+    effect): the port's ``useupall`` does the whole-item removal here
+    and the caller skips its own useup (the ``*sobjp = 0`` contract).
+
+    Confused (1870-1890): the underwater vaporize a named skip (no
+    water); a fire-resistant reader gets C's pretty-fire line (the
+    ``shieldeff`` glyph display a named skip, ``monstseesu`` live) or
+    the blind ``You_feel`` warmth; everyone else burns their hands --
+    the ``monstunseesu(M_SEEN_FIRE)``, the losehp 1 and the burn line.
+    The confused reader's scroll is consumed either way (C's useup ran
+    before the branch).
+
+    Not confused (1891-1916): the tower of flame.  A blessed scroll
+    prints C's disclosure line (a named skip -- no scroll-discovery
+    system, the destroy-armor precedent), multiplies ``dam`` by 5 and
+    prompts for the explosion centre; the port collapses the getpos to
+    the hero's own square (decision 5 -- the blessed teleport's
+    precedent), so the ``u_at(cc)`` test (1908) always fires and the
+    "tower of flame" line always prints (C's ``burn_away_slime`` a
+    named skip -- no slime).  Then the 3x3 ``explode`` below.
+    """
+    from .mkobj import bcsign
+
+    confused = is_confused(mon)
+    cval = bcsign(scroll)
+    dam = (2 * (_rn2(rng, 3) + 3 + 2 * cval) + 1) // 3  # rn1(3, 3)
+    # C 1866-1867: useup(otmp); *sobjp = 0 -- consumed BEFORE the
+    # effect, so read_scroll must not useup() a second time
+    useupall(world, mon.id, scroll)
+    if confused:
+        # C 1871-1873: the Underwater arm is a named skip (no water)
+        if has_property(world, mon, Prop.FIRE_RES):
+            # C 1875-1882: shieldeff is display; monstseesu is live
+            monstseesu(world, M_SEEN_FIRE)
+            if not is_blind(mon):
+                return [MessageEvent("Oh, look, what a pretty fire in your hands.")]
+            return [
+                MessageEvent("You feel a pleasant warmth in your hands."),
+            ]
+        # C 1884-1887: the burn-your-hands arm (losehp(1, "scroll of
+        # fire", KILLED_BY_AN) -- the port's killer text rides the
+        # source string)
+        monstunseesu(world, M_SEEN_FIRE)
+        return [
+            MessageEvent("The scroll catches fire and you burn your hands."),
+            *process_events(
+                world,
+                [
+                    DamageEvent(
+                        target=mon.id,
+                        amount=1,
+                        damage_type=DamageType.FIRE,
+                        source="scroll of fire",
+                    )
+                ],
+                rng,
+            ),
+        ]
+
+    events: List[Event] = []
+    # C 1894-1896: the blessed disclosure is a named skip (the
+    # destroy-armor precedent); C 1897: dam *= 5
+    if scroll.blessed:
+        dam *= 5
+    # C 1898-1906: the blessed getpos prompt collapses to the hero's
+    # own square (decision 5), so C's u_at(cc) test (1908) always
+    # fires and the tower-of-flame line always prints; C's
+    # burn_away_slime (1911) a named skip (no slime).
+    events.append(MessageEvent("The scroll erupts in a tower of flame!"))
+    # C 1914-1915: explode(cc.x, cc.y, ZT_SPELL_O_FIRE, dam, SCROLL_CLASS,
+    # EXPL_FIERY) -- the fire-scroll explosion subset
+    events += explode_fire(world, mon, dam, rng)
+    return events
+
+
+def explode_fire(world: World, hero: Monster, dam: int, rng) -> List[Event]:
+    """C: explode (src/explode.c 199-700), the SCROLL_CLASS / AD_FIRE
+    subset -- the scroll of fire is the port's only explode caller
+    today (the gas spore, the exploding traps and burning oil are
+    named skips with their own waves).
+
+    The centre is the hero's own square (the blessed getpos collapse
+    in ``_seffect_fire``), so C's ``u_at(cc)`` test (465-466) always
+    sets ``uhurt`` and the hero's injury always runs.
+
+    C's shape, kept: the 3x3 walk (row-major, i then j) with the
+    out-of-bounds squares skipped (``!isok`` -> EXPL_SKIP); C does the
+    MONSTERS first (454-456, "apply effects to monsters and floor
+    objects first, in case the damage to the hero is fatal") and the
+    hero LAST (590-683); the "Boom!" line (451-452 -- C's Soundeffect
+    arm is scroll-exempt, so the blast is heard, not spoken); the
+    per-square caught-in line (505-509, ``cansee``-gated); C's
+    ``resist(mtmp, SCROLL_CLASS, 0, FALSE)`` (534) -- the magic-
+    resistance lottery (``_resists_magic_blast``), the resist halving
+    (538) and the cold-resists-fire double (549-550); the monster
+    death through the port's DamageEvent choke point (the kill-XP
+    hook rides it, source == hero id); the hero's own arm
+    (``_hero_fire_injury``); and the noise wake (693-699,
+    ``wake_nearto`` -- the port's sleep-clear StatusEvents over the
+    heard radius).
+
+    Named skips (the module docstring lists them): the glyph display
+    (``tmp_at`` / ``show_glyph`` / the sparkle shield animation),
+    ``zap_over_floor`` (the terrain half -- the fire rows are the
+    named-empty TERRAIN_ZAPS anyway), ``destroy_items`` /
+    ``ignite_items`` / ``burn_away_slime`` (no item-destruction
+    machinery), the engulf / grab / steed arms, the shop billing and
+    C's ``monstseesu_ad`` seen-resistance bookkeeping on the hero's
+    hurt arm (the port's ``apply_damage`` choke point does not carry
+    it; the confused scroll arm above does its own).
+
+    Draw order: C spends exactly ONE draw here -- the ``resist()``
+    magic-resistance lottery, per monster on a blast square, in the
+    walk order (C's ``rn2(100 + alev - dlev)``).
+    """
+    events: List[Event] = []
+    # C 451-452: the noise (the Soundeffect arm is scroll-exempt)
+    events.append(MessageEvent("Boom!"))
+    # C 454-588: the monster half first, in the row-major walk
+    for i in range(3):
+        for j in range(3):
+            pos = (hero.pos[0] + i - 1, hero.pos[1] + j - 1)
+            if not world.map.in_bounds(pos) or is_stwall(world.map.tile_at(pos).typ):
+                continue  # C: !isok(xx, yy) -> EXPL_SKIP
+            mtmp = world.monster_at(pos)
+            if mtmp is None:
+                continue  # C: m_at answers monsters only; a dead
+                # monster never answers (C's DEADMONSTER, 372-373)
+            if can_see(world, pos):
+                events.append(
+                    MessageEvent(f"{mtmp.name} is caught in the tower of flame!")
+                )
+            # C 511-515: destroy_items / burnarmor / ignite_items --
+            # named skips (no item-destruction machinery)
+            if mtmp.mdata is not None and resists_fire(mtmp.mdata):
+                # C 517-526: EXPL_MON (explosionmask, 82-84) -- the
+                # blast deals NO damage to a fire resistor (C's
+                # golemeffects arm a named skip), and NO "resists" line
+                # prints (that line is the ELSE branch's)
+                continue
+            if _resists_magic_blast(world, mtmp, rng):
+                # C 534-538: resist() answered -- the line, then half
+                if can_see(world, pos):
+                    events.append(
+                        MessageEvent(f"{mtmp.name} resists the tower of flame!")
+                    )
+                mdam = (dam + 1) // 2
+            else:
+                mdam = dam
+            # C 549-550: cold resistance doubles fire damage
+            if mtmp.mdata is not None and resists_cold(mtmp.mdata):
+                mdam *= 2
+            # C 553: mhp -= mdam + itemdmg -- itemdmg is 0 (the
+            # destroy_items named skip); the port's choke point
+            # applies its OWN resist check (rules.apply_damage), which
+            # agrees: a fire resistor never reaches this branch
+            events += process_events(
+                world,
+                [
+                    DamageEvent(
+                        target=mtmp.id,
+                        amount=mdam,
+                        damage_type=DamageType.FIRE,
+                        source=hero.id,
+                    )
+                ],
+                rng,
+            )
+    # C 590-683: the hero's injury LAST (uhurt is always set -- the
+    # centre IS the hero's square)
+    events += _hero_fire_injury(world, hero, dam, rng)
+    # C 693-699: explosions are noisy -- wake_nearto(x, y, max(50,
+    # dam*dam)) with C's distance in SQUARED units (mon.c 4390:
+    # dist2 < distance); the port's stand-in is the sleep clear (the
+    # wake StatusEvent, kick.ghitm's precedent -- C's wake_msg / the
+    # STRAT_WAITMASK meditation wake are display / strategy, skipped)
+    noise = max(50, dam * dam)
+    for other in world.actors.values():
+        if other.is_hero or not other.alive or other.lev != world.lev:
+            continue
+        dx = other.pos[0] - hero.pos[0]
+        dy = other.pos[1] - hero.pos[1]
+        if dx * dx + dy * dy < noise:
+            events.append(StatusEvent(target=other.id, effect="wake", duration=0))
+    return events
+
+
+def _resists_magic_blast(world: World, mtmp: Monster, rng) -> bool:
+    """C: resist(mtmp, SCROLL_CLASS, 0, FALSE) (zap.c 6114-6172) --
+    the magic-resistance lottery: alev 9 for the scroll class, dlev
+    the monster's level, ``rn2(100 + alev - dlev) < mr``.  C's own
+    mhp bookkeeping (6162-6170) is dead here (damage == 0) and the
+    port's monster side reads ``mdata.mr`` through the table row (a
+    flat-stat demo monster has no mr and never resists).  C's draw is
+    spent ONLY when the monster is on a blast square AND not already
+    shielded -- the walk's own gate."""
+    if mtmp.mdata is None:
+        return False
+    dlev = min(50, max(1, mtmp.m_lev))
+    return _rn2(rng, 100 + 9 - dlev) < mtmp.mdata.mr
+
+
+def _hero_fire_injury(world: World, hero: Monster, dam: int, rng) -> List[Event]:
+    """C explode 591-683's hero arm.
+
+    C's caught-in line (594-604) does NOT print for this caller: C's
+    gate is ``flags.verbose && (type < 0 || olet != SCROLL_CLASS)``
+    and the scroll's type is positive with olet == SCROLL_CLASS -- the
+    "tower of flame" line already told the story (C's own comment:
+    "give message for any monster-induced explosion or player-induced
+    one OTHER THAN scroll of fire").
+
+    C's resistance answer is NOT re-rolled here: C's EXPL_HERO mask
+    (explosionmask, 42-44) kept a fire-resistant hero out of
+    ``uhurt == 2`` -- the hero takes NO blast damage when fire
+    resistant (uhurt == 1; C's ``monstseesu_ad`` half a named skip).
+    The port reads the same gate through ``has_property`` BEFORE the
+    DamageEvent (the choke point would answer "You resist the damage!"
+    instead of C's silence, so the gate lives here).
+
+    The arms that remain: the Invulnerable arm (608-610 -- C's
+    ``damu = 0`` + "You are unharmed!"), the fire arm's ``burnarmor``
+    (613-616, the port's worn.burnarmor; ``ignite_items`` a named
+    skip), the damage (628-632, the hero's plain ``uhp -= damu`` --
+    C's Maybe_Half_Phys arm is PHYS/ACID only), and the death killer
+    text (641-680 -- C's ``KILLED_BY_AN`` "tower of flame" / BURNING
+    done(); the port rides apply_damage's death path with the source
+    string).
+
+    C's ``destroy_items`` / ``ugolemeffects`` / ``exercise`` are
+    named skips (the module docstring)."""
+    if has_property(world, hero, Prop.FIRE_RES):
+        # C 42-44 + 466: EXPL_HERO -- uhurt is 1, no hp loss, no line
+        return []
+    events: List[Event] = []
+    if has_property(world, hero, Prop.INVULNERABLE):
+        # C 608-610: Invulnerable -- unharmed, no damage at all
+        events.append(MessageEvent("You are unharmed!"))
+        return events
+    # C 613-616: the fire arm's burnarmor (the port's worn.burnarmor;
+    # ignite_items a named skip -- no item-destruction machinery)
+    from .worn import burnarmor
+
+    events += burnarmor(world, hero, rng)
+    events += process_events(
+        world,
+        [
+            DamageEvent(
+                target=hero.id,
+                amount=dam,
+                damage_type=DamageType.FIRE,
+                source="tower of flame",
+            )
+        ],
+        rng,
+    )
+    return events
+
+
 def _seffect_teleportation(world: World, mon: Monster, rng) -> List[Event]:
     """C: seffect_teleportation (src/read.c) -> scrolltele (src/
     teleport.c).  The demo is single-level: the cursed / confused
@@ -1069,9 +1379,11 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
         return _seffect_blank_paper(world, actor)
 
     # C: the "you read the scroll" line, suppressed (nodisappear) for
-    # the effects that describe the scroll's fate -- a cursed remove
-    # curse in the subset
-    nodisappear = st is ScrollType.REMOVE_CURSE and item.cursed
+    # the effects that describe the scroll's fate (read.c 618-619):
+    # the scroll of fire ALWAYS, and a cursed remove curse
+    nodisappear = st is ScrollType.FIRE or (
+        st is ScrollType.REMOVE_CURSE and item.cursed
+    )
     events: List[Event] = [
         MessageEvent(
             "You read the scroll."
@@ -1097,6 +1409,11 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
         events += _seffect_light(world, actor, item, rng)
     elif st is ScrollType.CREATE_MONSTER:
         events += _seffect_create_monster(world, actor, item, rng)
+    elif st is ScrollType.FIRE:
+        # C: seffect_fire consumes the scroll ITSELF (read.c 1866,
+        # before the effect), so the caller's useup below is skipped
+        events += _seffect_fire(world, actor, item, rng)
+        return events
     else:
         # STUB: the C seffect_<name> port (see the module docstring)
         raise NotImplementedError(

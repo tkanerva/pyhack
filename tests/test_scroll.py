@@ -53,7 +53,15 @@ import pytest
 
 from core import MoveCommand, ReadCommand, step
 from core.events import MessageEvent
-from core.monst import MONS, PM_GOBLIN, PM_QUIVERING_BLOB
+from core.mondata import M_SEEN_FIRE
+from core.monst import (
+    MONS,
+    PM_FIRE_ELEMENTAL,
+    PM_GOBLIN,
+    PM_GRAY_DRAGON,
+    PM_QUIVERING_BLOB,
+)
+from core.objects import Prop
 from core.objects import (
     ObjClass,
     ObjType,
@@ -66,7 +74,13 @@ from core.objects import (
 from core.scrolls import read_scroll
 from core.types import Item, ObjectType, ScrollType
 from core.worn import which_armor
-from conftest import SeqRng, make_monster, make_world
+from conftest import (
+    SeqRng,
+    assert_item_locations,
+    make_hero,
+    make_monster,
+    make_world,
+)
 
 O = ObjType  # noqa: E741 -- the house alias for the object table
 
@@ -1676,3 +1690,349 @@ def test_create_monster_genocided_confused_creates_nothing():
     scr = add_scroll(w, make_scroll(ScrollType.CREATE_MONSTER, blessed=True))
     read(w, scr, CritterRng())
     assert not _created(w)
+
+
+# ------------------------------------------------------------
+# SCR_FIRE (seffect_fire, read.c 1851-1917 + the explode subset)
+# ------------------------------------------------------------
+
+
+class FireRng:
+    """Preset-value rng for the fire scroll.
+
+    C's seffect_fire spends exactly ONE draw in the not-confused arm
+    (the ``rn1(3, 3)`` damage lottery, read.c 1865); the confused arms
+    are draw-free.  The explode subset spends one ``resist()`` lottery
+    die per monster on a blast square (C 534).  This rng scripts the
+    damage lottery first; EVERY later draw falls through to a fixed
+    answer (the CritterRng trick) -- and the fall-through answers are
+    chosen so no loop can spin: the resist lottery always LOSES (a
+    large value % n >= the monster's mr, so the blast damage lands in
+    full), and burnarmor's rn2(5) walk always answers the torso case
+    (1), which exits after one attempt whatever the hero wears."""
+
+    def __init__(self, *values):
+        self.values = list(values)
+
+    def _scripted(self, fallback):
+        return self.values.pop(0) if self.values else fallback
+
+    def randint(self, a, b):
+        return self._scripted(a)
+
+    def rn2(self, x):
+        scripted = self._scripted(None)
+        if scripted is not None:
+            return scripted % x
+        # the fall-through: the torso case of burnarmor's walk (the
+        # one arm that always exits), and for every other caller a
+        # large value that loses any resist lottery (>= mr).  The
+        # 99 is chosen so 99 % x >= every blast-square monster's mr
+        # (the demo's table rows top out at 127 but the fire-test
+        # fixtures carry far less; 99 % 5 == 4 would collide with
+        # burnarmor's case 4, hence the x == 5 arm above).
+        return 1 if x == 5 else 99 % x
+
+    def rnd(self, x):
+        return self._scripted(1)
+
+
+def _fire_world(monsters=(), **hero_kw):
+    """A world with the hero (optionally tweaked) and the given
+    monsters, vision recalculated (C's moveloop recalc runs before
+    rhack, so the read-time cansee gates see the room).
+
+    The hero starts at experience level 2 with uexp 0: the kill-XP
+    hook's level-up check (newexplevel) then never fires (uexp 0 <
+    newuexp(2) = 40), so the XP path's newpw draw -- the ONLY draw a
+    kill can spend -- is never reached (the SummonRng / CritterRng
+    house rule: a test rng never feeds a draw it cannot answer)."""
+    hero = make_hero(**hero_kw)
+    hero.ulevel = 2
+    hero.ulevelmax = 2
+    hero.ulevelpeak = 2
+    hero.uexp = 0
+    w = make_world(monsters=monsters, hero=hero)
+    return _seen(w)
+
+
+def test_fire_plain_damages_the_hero():
+    """C: the sane reader's tower of flame (1908-1915): the scroll is
+    consumed FIRST (C's useup at 1866 -- the port's read_scroll skips
+    its own useup for this scroll), "The scroll erupts in a tower of
+    flame!" prints, then explode: "Boom!" (451), the hero's caught-in
+    line is NOT printed for the scroll (C 594's ``olet != SCROLL_
+    CLASS`` verbose gate), and the hero takes the lottery damage.
+
+    Presets: the rn1(3, 3) die answers 0 -> rn1 = 3, cval 0 ->
+    dam = (2*3 + 1) // 3 = 2; the resist lottery / burnarmor draws
+    fall through (the hero wears nothing, so burnarmor's walk exits
+    immediately).  Draw-free tripwire: the empty fall-through would
+    mask a wrong draw, so the scripted die is the pin."""
+    w = _fire_world()
+    scr = add_scroll(w, make_scroll(ScrollType.FIRE))
+    ev = read(w, scr, FireRng(0))
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "The scroll erupts in a tower of flame!",
+        "Boom!",
+    ]
+    assert w.hero.hp == 23  # 25 - 2
+    assert scr not in w.hero.inventory
+    assert w.items.get(scr.id) is None
+
+
+def test_fire_cursed_lowest_damage():
+    """C: ``cval = bcsign(sobj)`` (1864) -- a cursed scroll swings the
+    lottery DOWN: cval -1, so the die 0 gives rn1(3,3) = 3, dam =
+    (2*(3 - 2) + 1) // 3 = 1.  The minimum-damage arm."""
+    w = _fire_world()
+    scr = add_scroll(w, make_scroll(ScrollType.FIRE, cursed=True))
+    read(w, scr, FireRng(0))
+    assert w.hero.hp == 24
+
+
+def test_fire_blessed_x5_and_the_disclosure_skip():
+    """C: the blessed scroll multiplies the damage by 5 (1897) and
+    prints "This is a scroll of fire!" -- a NAMED SKIP (the port's
+    scroll-discovery system does not exist; the destroy-armor
+    precedent).  Die 0 -> rn1 = 3, dam = 2 * 5 = 10."""
+    w = _fire_world()
+    scr = add_scroll(w, make_scroll(ScrollType.FIRE, blessed=True))
+    ev = read(w, scr, FireRng(0))
+    assert "This is a scroll of fire!" not in texts(ev)
+    assert w.hero.hp == 15  # 25 - 10
+
+
+def test_fire_confused_burns_the_hands():
+    """C: the confused reader (1870-1890): NO explosion at all --
+    "The scroll catches fire and you burn your hands." (1885-1886)
+    and losehp(1) (1887).  The scroll is still consumed (C's useup ran
+    before the branch).  Draw-free (the empty FireRng is the
+    tripwire); the read line is the nodisappear form (C 618: SCR_FIRE
+    always)."""
+    w = _fire_world()
+    w.hero.confused = 10
+    scr = add_scroll(w, make_scroll(ScrollType.FIRE))
+    ev = read(w, scr, FireRng())
+    assert texts(ev) == [
+        "You read the scroll.",
+        "The scroll catches fire and you burn your hands.",
+    ]
+    assert w.hero.hp == 24
+    assert scr not in w.hero.inventory
+
+
+def test_fire_confused_fire_resist_pretty_fire():
+    """C: the confused + fire-resistant reader (1874-1882): the
+    pretty-fire line ("Oh, look, what a pretty fire in your hands."),
+    NO damage, and monstseesu(M_SEEN_FIRE) -- every seeing monster
+    learns the hero's fire resistance."""
+    w = _fire_world()
+    w.hero.confused = 10
+    w.hero.intrinsics.add(Prop.FIRE_RES)
+    gob = make_monster("goblin", pos=(8, 4), mdata=MONS[PM_GOBLIN])
+    w.actors[gob.id] = gob
+    w = _seen(w)
+    scr = add_scroll(w, make_scroll(ScrollType.FIRE))
+    ev = read(w, scr, FireRng())
+    assert texts(ev) == [
+        "You read the scroll.",
+        "Oh, look, what a pretty fire in your hands.",
+    ]
+    assert w.hero.hp == 25
+    assert gob.seen_resistance & M_SEEN_FIRE
+
+
+def test_fire_confused_blind_fire_resist_warmth():
+    """C: the blind fire-resistant confused reader (1880-1882): the
+    You_feel warmth line instead of the pretty fire."""
+    w = _fire_world()
+    w.hero.confused = 10
+    w.hero.blind = 5
+    w.hero.intrinsics.add(Prop.FIRE_RES)
+    scr = add_scroll(w, make_scroll(ScrollType.FIRE))
+    ev = read(w, scr, FireRng())
+    assert texts(ev) == [
+        "You read the scroll.",
+        "You feel a pleasant warmth in your hands.",
+    ]
+    assert w.hero.hp == 25
+
+
+def test_fire_adjacent_monster_takes_the_blast():
+    """C: explode's 3x3 walk (456-588) -- the monster on an adjacent
+    square is caught: the caught-in line (508) and the full damage.
+    The goblin (8 hp) dies to the blessed scroll's 10; the kill-XP
+    hook rides the DamageEvent (source == hero id)."""
+    w = _fire_world(monsters=[make_monster("goblin", pos=(7, 4), hp=8, max_hp=8)])
+    scr = add_scroll(w, make_scroll(ScrollType.FIRE, blessed=True))
+    ev = read(w, scr, FireRng(0))  # die 0 -> dam = 2 * 5 = 10
+    assert "Goblin is caught in the tower of flame!" in texts(ev)
+    goblin = w.actors["goblin_0"]
+    assert not goblin.alive
+    assert "Goblin dies!" in texts(ev)  # the death line names it
+
+
+def test_fire_monster_out_of_the_blast_is_untouched():
+    """C: the walk is the 3x3 around the centre -- a monster TWO
+    squares away is not on a blast square and takes nothing."""
+    w = _fire_world(monsters=[make_monster("goblin", pos=(9, 4), hp=8, max_hp=8)])
+    scr = add_scroll(w, make_scroll(ScrollType.FIRE, blessed=True))
+    read(w, scr, FireRng(0))
+    assert w.actors["goblin_0"].hp == 8
+    assert w.actors["goblin_0"].alive
+
+
+def test_fire_monster_fire_resist_takes_no_damage():
+    """C: explosionmask (82-84) -- EXPL_MON for a fire resistor: the
+    blast deals NO damage (C 517-526's EXPL_MON branch skips the
+    damage entirely) and NO "resists" line prints (that line is the
+    magic-resistance ELSE branch's, 536-537).  The fire elemental
+    (MR_FIRE) stands in the blast unharmed."""
+    w = _fire_world(
+        monsters=[
+            make_monster(
+                "fire elemental",
+                pos=(7, 4),
+                hp=20,
+                max_hp=20,
+                ac=30,
+                damage=6,
+                mdata=MONS[PM_FIRE_ELEMENTAL],
+            )
+        ]
+    )
+    scr = add_scroll(w, make_scroll(ScrollType.FIRE, blessed=True))
+    ev = read(w, scr, FireRng(0))
+    fe = w.actors["fire elemental_0"]
+    assert fe.hp == 20  # untouched
+    assert not any("resists" in t for t in texts(ev))
+    assert "Fire elemental is caught in the tower of flame!" in texts(ev)
+
+
+def test_fire_magic_resist_halves_and_speaks():
+    """C: the ELSE branch (527-539) -- ``resist(mtmp, SCROLL_CLASS, 0,
+    FALSE)`` (zap.c 6114-6172): the magic-resistance lottery
+    ``rn2(100 + 9 - dlev) < mr``.  The gray dragon (mresists 0 but
+    resists_magm through the attack-type test -- mondata.c 213-244)
+    resists: the "resists the tower of flame!" line and HALF damage
+    ((dam + 1) // 2).  Presets: the damage die 0 -> dam = 2 (plain),
+    then the resist lottery answers 0 (a win, 0 < mr)."""
+    w = _fire_world(
+        monsters=[
+            make_monster(
+                "gray dragon",
+                pos=(7, 4),
+                hp=30,
+                max_hp=30,
+                ac=30,
+                damage=6,
+                mdata=MONS[PM_GRAY_DRAGON],
+            )
+        ]
+    )
+    scr = add_scroll(w, make_scroll(ScrollType.FIRE))
+    ev = read(w, scr, FireRng(0, 0))  # damage die 0; resist lottery 0
+    assert "Gray dragon resists the tower of flame!" in texts(ev)
+    assert w.actors["gray dragon_0"].hp == 29  # 30 - (2+1)//2 = 29
+
+
+def test_fire_cold_resist_monster_takes_double():
+    """C: 549-550 -- ``resists_cold(mtmp) && adtyp == AD_FIRE`` doubles
+    the blast damage.  The winter wolf cub (mons[] 22, MR_COLD -- the
+    table is complete but the PM_* anchors are partial, so the row is
+    read by index) takes 2x.  Presets: the damage die 0 -> dam = 2,
+    doubled to 4; the resist lottery is scripted to LOSE (the
+    winter wolf cub's mr is MR_COLD = 2, nonzero, so a fall-through 0
+    would WIN the lottery -- the loss is scripted with 99 % 108)."""
+    w = _fire_world(
+        monsters=[
+            make_monster(
+                "winter wolf cub",
+                pos=(7, 4),
+                hp=30,
+                max_hp=30,
+                ac=30,
+                damage=6,
+                mdata=MONS[22],
+            )
+        ]
+    )
+    scr = add_scroll(w, make_scroll(ScrollType.FIRE))
+    ev = read(w, scr, FireRng(0, 99))  # damage die 0; resist lottery loses
+    assert w.actors["winter wolf cub_0"].hp == 26  # 30 - 2*2
+    assert not any("resists" in t for t in texts(ev))
+
+
+def test_fire_wakes_the_neighbourhood():
+    """C: 693-699 -- ``wake_nearto(x, y, max(50, dam*dam))``: the
+    sleeping monster within the noise radius wakes (C's
+    wake_nearto_core, mon.c 4383-4408: dist2 < distance, the sleep
+    cleared).  The port's stand-in is the wake StatusEvent (the
+    sleep counter clears).  Both monsters here are inside the radius
+    (the goblin at dist2 1, the orc at (2,2) at dist2 29 -- both < 50,
+    the plain scroll's noise floor); the strict-< boundary is the next
+    test's pin."""
+    w = _fire_world(
+        monsters=[
+            make_monster("goblin", pos=(7, 4), sleeping=5),
+            make_monster("orc", pos=(2, 2), sleeping=5),
+        ]
+    )
+    scr = add_scroll(w, make_scroll(ScrollType.FIRE))
+    read(w, scr, FireRng(0))  # dam = 2 -> noise = max(50, 4) = 50
+    assert w.actors["goblin_0"].sleeping == 0  # dist2 = 1 < 50
+    assert w.actors["orc_0"].sleeping == 0  # dist2 = 29 < 50
+
+
+def test_fire_noise_radius_is_squared_distance():
+    """C: wake_nearto's distance is in SQUARED units (mon.c 4390:
+    ``dist2(...) < distance``) -- the port pins the same rule.  The
+    blessed scroll's dam 10 gives noise 100: the orc at (11,0) is at
+    dist2 41 < 100 and wakes.  (The strict-< edge -- dist2 == noise --
+    is unreachable on the demo's 12x8 map for the plain scroll's
+    noise floor of 50: the farthest square is dist2 25+9 = 34 < 50,
+    so C's ``<`` and the port's agree everywhere the demo can stand.)"""
+    w = _fire_world(monsters=[make_monster("orc", pos=(11, 0), sleeping=5)])
+    scr = add_scroll(w, make_scroll(ScrollType.FIRE, blessed=True))
+    read(w, scr, FireRng(0))  # dam = 10 -> noise = 100
+    # dist2((11,0),(6,4)) = 25 + 16 = 41 < 100 -> woken
+    assert w.actors["orc_0"].sleeping == 0
+
+
+def test_fire_hero_fire_resist_takes_no_blast_damage():
+    """C: explosionmask (42-44) -- EXPL_HERO for a fire-resistant hero:
+    uhurt is 1, NOT 2 (466), so the hero takes NO blast damage (C's
+    ``u.uhp -= damu`` is the uhurt == 2 arm only).  The caught-in line
+    still does not print (the scroll's verbose gate)."""
+    w = _fire_world()
+    w.hero.intrinsics.add(Prop.FIRE_RES)
+    scr = add_scroll(w, make_scroll(ScrollType.FIRE, blessed=True))
+    read(w, scr, FireRng(0))
+    assert w.hero.hp == 25  # untouched
+
+
+def test_fire_scroll_consumed_before_the_effect():
+    """C: seffect_fire's useup(otmp) at 1866 runs BEFORE the confused /
+    explosion branches -- the port's read_scroll skips its own useup
+    for this scroll (the ``*sobjp = 0`` contract), so the scroll is
+    gone exactly once and the item is nowhere (the PLAN-INVENT
+    invariant)."""
+    w = _fire_world()
+    scr = add_scroll(w, make_scroll(ScrollType.FIRE))
+    read(w, scr, FireRng(0))
+    assert scr not in w.hero.inventory
+    assert scr not in w.items
+    assert_item_locations(w)
+
+
+def test_fire_read_line_is_the_nodisappear_form():
+    """C: doread's nodisappear includes SCR_FIRE (618-619) -- the read
+    line is "You read the scroll." (the effect describes what happens
+    TO the scroll).  The module docstring already promised this; the
+    pin makes it live."""
+    w = _fire_world()
+    scr = add_scroll(w, make_scroll(ScrollType.FIRE))
+    ev = read(w, scr, FireRng(0))
+    assert ev[0].text == "You read the scroll."
