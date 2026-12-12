@@ -5,6 +5,77 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 58: the gas spore's death explosion — mon_explodes + explode (2247 green)
+
+**Why:** HANDOFF §5's next writable act after Wave 57 — widen
+`explode` to its next caller (the gas spore / exploding traps, per
+Wave 55's note).  The gas spore is the cleanest of the two: its boom
+is a table-driven AT_BOOM attack (monsters.h 327: `A(AT_BOOM,
+AD_PHYS, 4, 6)`), so no new trap machinery is needed — the death hook
+is the whole wiring.  The exploding-trap callers (TRAP_EXPLODE, the
+bug / ball / cylinder traps) and the burning-oil caller stay named
+skips for their own waves.
+
+**What landed (suite 2238 -> 2247 green; mypy 147 files, flake8,
+black all clean):**
+
+1. **`core/scrolls.py`**: `monster_death_effects` (C: mondied ->
+   corpse_chance, mon.c 3184-3268 — the death hook's monster-side
+   arm; the AT_BOOM scan + the `mon_explodes` hand-off) +
+   `mon_explodes` (explode.c 1022-1071 — the damage dice `damn ?
+   d(damn, damd) : d(mlevel + 1, damd)`, the killer name, the blast
+   CENTRED ON THE MONSTER) + `explode_monster` (explode.c 199-700,
+   the MON_EXPLODE / AD_PHYS subset — "Boom!", the row-major 3x3 walk
+   with the DEADMONSTER skip, the per-square caught-in / resists
+   lines, the hero's caught-in line LAST) + `_hero_blast_injury`
+   (the Invulnerable "You are unharmed!" arm, the caught-in line,
+   the Maybe_Half_Phys OPTION skip) + `_resists_magic_blast`'s new
+   `alev` parameter (C's resist() default arm — u.ulevel for a
+   non-class olet, zap.c 6144-6146; the scroll caller keeps 9).
+   Named skips: the engulf / grab / steed arms, the hallucination
+   name shuffle (do_hallu), the engulfer_explosion_msg arms,
+   zap_over_floor, destroy_items / ignite_items / golemeffects, the
+   shop billing, the corpse drop (no corpse items) and C's
+   `Half_physical_damage` life-tube option (no option system — the
+   wand_explode precedent).
+2. **`core/rules.py`**: the death hook — `apply_damage`'s death path
+   calls `monster_death_effects` for every non-hero target (C's
+   mondied funnel; local import for the cycle reason).  The kill-XP
+   hook runs BEFORE it (C's order: the kill credit, then the death
+   effects).
+3. **The round's design decisions:** (a) C's `olet` sentinel has no
+   port parameter — the blast's identity rides the DamageEvent source
+   string (the throw.py precedent); (b) C's `svk.killer.name` bookkeeping
+   is the same source string; (c) the port's `monster_at` answers the
+   hero too, so the walk skips `mtmp.is_hero` explicitly (C's m_at
+   reads svl.level.monsters[], which never holds the player — the
+   Wave-55 bug (b) fix, reused); (d) C's kill-first ordering (1053-
+   1058) is the caller's job in the port (apply_damage already set
+   alive=False) and the walk's DEADMONSTER skip keeps the dead spore
+   out of its own blast either way.
+4. **Tests**: 9 new in `tests/test_scroll.py` + the `SporeRng`
+   helper (the die's four `randint` draws scripted 0-based — the
+   FireRng trick; the fall-through `randint` is the LOW bound, the
+   fall-through `rn2` loses every lottery).  The death hook was
+   mutation-checked (neutering it turned EXACTLY the six hook-
+   dependent tests red — the direct `mon_explodes` pin and the
+   draw-free flat-stat tripwire pass by design — restored, re-
+   verified green).
+
+**C facts the round pinned:** (1) the hero's caught-in line (594-604)
+is NOT sight-gated (C's gate is `flags.verbose && (type < 0 || olet
+!= SCROLL_CLASS)` — a monster blast's type is negative, so it always
+prints; the MONSTER half's caught-in lines ARE cansee-gated, 505-
+509); (2) C's `resist(mtmp, MON_EXPLODE, 0, FALSE)` lottery IS spent
+for AD_PHYS — explosionmask's AD_PHYS case leaves res at EXPL_NONE,
+so every monster on a blast square reaches the ELSE branch (the alev
+is u.ulevel for a non-class olet); (3) the spore's damage die is
+`d(4, 6)` (damn=4, damd=6 — the port's `rules.roll` draws one
+`randint` per die); (4) C's `mon_explodes` kills the monster BEFORE
+the blast (1053-1058), so a spore never catches in its own explosion;
+(5) the blast is CENTRED ON THE MONSTER (mon->mx, mon->my) — the
+scroll's `explode_fire` is the other shape (the hero's square).
+
 ## Wave 57: the charging scroll lands — recharge + wand_explode (2238 green)
 
 **Why:** HANDOFF §5's next writable act after Wave 56 — the scroll

@@ -58,11 +58,14 @@ from core.monst import (
     MONS,
     PM_ACID_BLOB,
     PM_FIRE_ELEMENTAL,
+    PM_GAS_SPORE,
     PM_GOBLIN,
     PM_GRAY_DRAGON,
     PM_ORC,
     PM_QUIVERING_BLOB,
 )
+from core.rules import apply_damage
+from core.scrolls import mon_explodes
 from core.objects import Prop
 from core.objects import (
     ObjClass,
@@ -76,7 +79,7 @@ from core.objects import (
     object_type,
 )
 from core.scrolls import read_scroll
-from core.types import Item, ObjectType, ScrollType
+from core.types import DamageType, Item, ObjectType, ScrollType
 from core import worn
 from core.worn import which_armor
 from conftest import (
@@ -3016,3 +3019,255 @@ def test_charging_empty_pack_getobj_refusal():
     assert texts(ev) == ["As you read the scroll, it disappears."]
     assert w.items.get(scr.id) is None
     assert_item_locations(w)
+
+
+# ------------------------------------------------------------
+# The gas spore's death explosion (mon_explodes + explode,
+# explode.c 1022-1071 / 199-700, the MON_EXPLODE / AD_PHYS subset)
+# ------------------------------------------------------------
+
+
+class SporeRng:
+    """Preset-value rng for the gas-spore tests.
+
+    C's mon_explodes spends exactly ONE draw in the live arm -- the
+    ``d(4, 6)`` damage die (the spore's AT_BOOM row is ``damn=4,
+    damd=6``); the blast walk then spends one ``resist()`` lottery die
+    per LIVE monster on a blast square (C's ELSE branch, 534 -- the
+    dead spore itself is skipped, 372-373).  This rng scripts the
+    damage die first (the port's ``rules.roll`` draws ``randint``, so
+    every preset rides ``randint`` and the die's answer is ``a +
+    preset`` -- the FireRng house rule: the preset is the 0-based
+    ``rn2`` answer, ``SporeRng(3)`` is ``rn1(3, 3) == 3``-style);
+    every later draw falls through to a fixed answer chosen so no loop
+    can spin and every lottery loses: the fall-through ``randint``
+    answer is the LOW bound (the damage die bottoms at 1), and the
+    fall-through ``rn2`` is a large value that beats every blast-
+    square monster's mr (the FireRng trick -- the gas spore's own mr
+    is 0, and the blast never re-hits it)."""
+
+    def __init__(self, *values):
+        self.values = list(values)
+
+    def _scripted(self, fallback):
+        return self.values.pop(0) if self.values else fallback
+
+    def randint(self, a, b):
+        scripted = self._scripted(None)
+        if scripted is not None:
+            # the preset is the 0-based rn2 answer; the die's answer
+            # is a + preset (the FireRng trick)
+            return a + scripted
+        return a
+
+    def rn2(self, x):
+        scripted = self._scripted(None)
+        if scripted is not None:
+            return scripted % x
+        return 99 % x
+
+    def rnd(self, x):
+        return self._scripted(1)
+
+
+def _spore_world(monsters=(), **hero_kw):
+    """A world with the hero and the given monsters, vision
+    recalculated (the _fire_world shape; the kill-XP hook stays
+    draw-free -- uexp 0 < newuexp(2) = 40)."""
+    hero = make_hero(**hero_kw)
+    hero.ulevel = 2
+    hero.ulevelmax = 2
+    hero.ulevelpeak = 2
+    hero.uexp = 0
+    w = make_world(monsters=monsters, hero=hero)
+    return _seen(w)
+
+
+def make_spore(pos=(6, 4), hp=8, max_hp=8, **kw):
+    """A gas spore fixture (C: mons[PM_GAS_SPORE] -- ``A(AT_BOOM,
+    AD_PHYS, 4, 6)``, mlevel 1)."""
+    return make_monster(
+        "gas spore",
+        pos=pos,
+        hp=hp,
+        max_hp=max_hp,
+        ac=10,
+        name="gas spore",
+        mdata=MONS[PM_GAS_SPORE],
+        m_lev=1,
+        **kw,
+    )
+
+
+def test_spore_death_explodes_and_hurts_the_adjacent_hero():
+    """C: the death hook (mondied -> corpse_chance, mon.c 3204-3240)
+    finds the spore's AT_BOOM and calls mon_explodes (explode.c
+    1022-1071): the ``d(4, 6)`` die (scripted 3 -> 3), then explode
+    centred on the spore's square.  The hero ADJACENT to the blast:
+    the "Boom!" line (451), the spore's own caught-in line does NOT
+    print (the spore is DEAD before the blast -- C kills it first,
+    1053-1058, and DEADMONSTER skips it, 372-373), the hero's caught-
+    in line DOES (C 594-604 -- a monster blast's type is negative, so
+    the verbose gate passes) and the hero takes the full die damage
+    (the life-tube Maybe_Half_Phys is the OPTION skip -- no option
+    system)."""
+    w = _spore_world()
+    spore = make_spore(pos=(7, 4))  # adjacent to the hero's square
+    w.actors[spore.id] = spore
+    # SporeRng(0): the first die draw is scripted 0 -> 1, the other
+    # three fall through to the die bottom -> d(4, 6) == 4 (minimum)
+    ev = apply_damage(
+        w, spore.id, 999, DamageType.MELEE, "player", message=False, rng=SporeRng(0)
+    )
+    assert w.hero.hp == 21  # 25 - 4
+    assert "Boom!" in texts(ev)
+    assert "You are caught in the gas spore's explosion!" in texts(ev)
+    # the spore is dead BEFORE the blast (C's kill-first ordering),
+    # so it never catches in its own explosion
+    assert not any("spore is caught" in t for t in texts(ev))
+
+
+def test_spore_death_never_catches_the_hero_outside_the_blast():
+    """C: explode's 3x3 walk -- the hero TWO squares from the spore is
+    not on a blast square (the uhurt gate, 465-466), so no caught-in
+    line and no damage; only "Boom!" and the wake ride the blast."""
+    w = _spore_world()
+    hero = w.actors["player"]
+    hero.pos = (9, 4)
+    _seen(w)
+    spore = make_spore(pos=(6, 4))
+    w.actors[spore.id] = spore
+    ev = apply_damage(
+        w, spore.id, 999, DamageType.MELEE, "player", message=False, rng=SporeRng(0)
+    )
+    assert w.hero.hp == 25
+    # the death line is apply_damage's unconditional tail; the blast
+    # itself adds only "Boom!" (no caught-in line -- the hero is three
+    # squares from the spore, outside the 3x3)
+    assert texts(ev) == ["\u2620\ufe0f gas spore dies!", "Boom!"]
+
+
+def test_spore_death_blinds_the_hero_line_is_still_spoken():
+    """C: the hero's caught-in line (594-604) is NOT sight-gated --
+    ``flags.verbose && (type < 0 || olet != SCROLL_CLASS)`` -- so a
+    BLIND hero standing in the blast still hears "You are caught in
+    the gas spore's explosion!" (the monster half's caught-in lines
+    ARE cansee-gated, 505-509, and stay silent here)."""
+    w = _spore_world()
+    w.hero.blind = 5
+    spore = make_spore(pos=(7, 4))
+    w.actors[spore.id] = spore
+    ev = apply_damage(
+        w, spore.id, 999, DamageType.MELEE, "player", message=False, rng=SporeRng(0)
+    )
+    assert "You are caught in the gas spore's explosion!" in texts(ev)
+    assert w.hero.hp == 21  # 25 - 4
+
+
+def test_spore_death_invulnerable_hero_is_unharmed():
+    """C: 608-610 -- the Invulnerable hero takes NO blast damage and
+    gets the "You are unharmed!" line (the caught-in line still
+    prints -- C's message comes BEFORE the Invulnerable arm)."""
+    w = _spore_world()
+    w.hero.intrinsics.add(Prop.INVULNERABLE)
+    spore = make_spore(pos=(7, 4))
+    w.actors[spore.id] = spore
+    ev = apply_damage(
+        w, spore.id, 999, DamageType.MELEE, "player", message=False, rng=SporeRng(0)
+    )
+    assert "You are unharmed!" in texts(ev)
+    assert w.hero.hp == 25
+
+
+def test_spore_death_adjacent_monster_takes_the_blast():
+    """C: the monster half first (454-456) -- a LIVE monster adjacent
+    to the spore is caught: the caught-in line (508, cansee-gated) and
+    the full damage (the fall-through resist lottery loses, mr 0)."""
+    w = _spore_world()
+    goblin = make_monster("goblin", pos=(8, 4), hp=8, max_hp=8)
+    w.actors[goblin.id] = goblin
+    spore = make_spore(pos=(7, 4))  # between the hero and the goblin
+    w.actors[spore.id] = spore
+    ev = apply_damage(
+        w, spore.id, 999, DamageType.MELEE, "player", message=False, rng=SporeRng(0)
+    )
+    assert "Goblin is caught in the gas spore's explosion!" in texts(ev)
+    assert goblin.hp == 4  # 8 - 4 (the minimum d(4, 6))
+    assert goblin.alive
+
+
+def test_spore_death_kill_xp_rides_the_death_not_the_blast():
+    """C: the spore's death is a hero kill (the melee that killed it);
+    the port's kill-XP hook rides apply_damage's death path (source ==
+    hero id) -- the blast itself does NOT re-grant XP for the spore
+    (C's monkilled for the blast's own victims is the ELSE arm; the
+    spore is already dead).  uexp 0 < newuexp(2) = 40 keeps the XP
+    path draw-free (the _fire_world house rule)."""
+    w = _spore_world()
+    spore = make_spore(pos=(7, 4))
+    w.actors[spore.id] = spore
+    apply_damage(
+        w, spore.id, 999, DamageType.MELEE, "player", message=False, rng=SporeRng(0)
+    )
+    assert not spore.alive
+    assert w.hero.uexp > 0  # the kill granted XP (spore: 1 + 1 + AC bonus)
+
+
+def test_spore_death_no_boom_for_a_flat_stat_monster():
+    """C: corpse_chance's AT_BOOM scan finds nothing on a monster
+    without a table row (the flat-stat demo monsters) -- no explosion,
+    no "Boom!" line, no dice.  The hook answers C's FALSE (the corpse
+    drop is the other named skip -- no corpse items)."""
+    w = _spore_world()
+    goblin = make_monster("goblin", pos=(7, 4), hp=8, max_hp=8)
+    w.actors[goblin.id] = goblin
+    rng = SporeRng()
+    ev = apply_damage(w, goblin.id, 999, DamageType.MELEE, "player", rng=rng)
+    assert not any("Boom" in t for t in texts(ev))
+    assert rng.values == []  # draw-free tripwire
+
+
+def test_spore_death_magic_resist_halves_and_speaks():
+    """C: 534-538 -- the ELSE branch's ``resist(mtmp, MON_EXPLODE, 0,
+    FALSE)`` lottery (alev is u.ulevel for a non-class olet, zap.c
+    6144-6146).  The gray dragon (mr 20) resists: the "resists the
+    gas spore's explosion!" line and HALF damage ((dam + 1) // 2).
+    Presets: the damage die 3, then the resist lottery 0 (a win)."""
+    w = _spore_world()
+    dragon = make_monster(
+        "gray dragon",
+        pos=(8, 4),
+        hp=30,
+        max_hp=30,
+        ac=30,
+        damage=6,
+        name="gray dragon",
+        mdata=MONS[PM_GRAY_DRAGON],
+        m_lev=5,
+    )
+    w.actors[dragon.id] = dragon
+    spore = make_spore(pos=(7, 4))  # between the hero and the dragon
+    w.actors[spore.id] = spore
+    # SporeRng(0, 0): the die's four draws (scripted 0 -> 1, the rest
+    # fall through to the bottom) give damage 4; the resist lottery's
+    # rn2 answers 0 (a win, 0 < mr 20) -> half damage (4+1)//2 = 2
+    ev = apply_damage(
+        w, spore.id, 999, DamageType.MELEE, "player", message=False, rng=SporeRng(0, 0)
+    )
+    assert "gray dragon resists the gas spore's explosion!" in texts(ev)
+    assert dragon.hp == 28  # 30 - (4+1)//2 = 28
+
+
+def test_mon_explodes_direct_centre_is_the_monster():
+    """C: mon_explodes calls ``explode(mon->mx, mon->my, ...)`` -- the
+    blast is CENTRED ON THE MONSTER, not the hero (the scroll's
+    explode_fire is the other shape: its centre is the hero's square).
+    The direct call pins the dice: the spore row's ``d(4, 6)`` (four
+    dice of six -- the scripted 1s give 4, the minimum)."""
+    w = _spore_world()
+    spore = make_spore(pos=(7, 4))  # adjacent to the hero's square
+    w.actors[spore.id] = spore
+    mattk = MONS[PM_GAS_SPORE].mattk[0]  # AT_BOOM, AD_PHYS, 4, 6
+    ev = mon_explodes(w, spore, mattk, SporeRng(0))
+    assert "Boom!" in texts(ev)
+    assert w.hero.hp == 21  # 25 - 4 (the minimum d(4, 6))

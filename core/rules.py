@@ -245,6 +245,14 @@ def apply_damage(
             from .experience import grant_kill_xp
 
             events += grant_kill_xp(world, target, rng)
+        # the death hook (C: mondied -> corpse_chance, mon.c
+        # 3184-3268): a monster with an AT_BOOM attack (the gas spore)
+        # explodes on death, whatever killed it.  Local import for the
+        # same cycle reason (scrolls imports this module).
+        if not target.is_hero:
+            from .scrolls import monster_death_effects
+
+            events += monster_death_effects(world, target, rng)
     return events
 
 

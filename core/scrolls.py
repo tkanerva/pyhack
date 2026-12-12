@@ -121,9 +121,29 @@ their C provenance:
                     (resist -> half, the cold-resist vs fire double,
                     the monster-death kill-XP hook), the hero's
                     burnarmor, and the noise wake.  C's other explode
-                    callers (the gas spore, the exploding-bug / ball /
-                    cylinder traps, burning oil) are named skips -- the
-                    scroll is the port's only explode caller today.
+                    callers (the exploding-bug / ball / cylinder traps,
+                    burning oil) are named skips with their own waves.
+
+- explode (monster)  mon_explodes (src/explode.c 1022-1071) + explode
+                    (src/explode.c 199-700, the AD_PHYS / MON_EXPLODE
+                    subset) + the death hook's AT_BOOM arm
+                    (mondied -> corpse_chance, mon.c 3184-3268): the
+                    gas spore's death explosion.  The damage dice are
+                    C's exactly (`damn ? d(damn, damd) : d(mlevel+1,
+                    damd)`), the blast is CENTRED ON THE SPORE (the
+                    spore is already dead -- C kills it BEFORE the
+                    blast, 1053-1058), the caught-in / resists lines
+                    read the monster's own name ("gas spore's
+                    explosion"), and the hero's arm keeps C's gates:
+                    the Invulnerable "You are unharmed!" line, the
+                    PHYS life-tube halving (Maybe_Half_Phys), the
+                    caught-in line and the "explosion" killer name.
+                    Named skips: the engulf / grab / steed arms, the
+                    hallucination name shuffle (do_hallu), the
+                    engulfer_explosion_msg arms, zap_over_floor (the
+                    terrain half), destroy_items / ignite_items /
+                    golemeffects and the shop billing.  The trap /
+                    oil / wand callers land with their own waves.
 
 - SCR_PUNISHMENT    seffect_punishment (src/read.c 1976-1989) +
                      punish (read.c 3019-3063, the ball & chain):
@@ -206,12 +226,19 @@ Simplifications (documented, not bugs):
   prompt) collapses to the hero's own square (decision 5, the
   teleport scroll's precedent); C's ``shieldeff`` glyph display, the
   ``tmp_at`` explosion glyphs, ``burn_away_slime`` (no slime),
-  ``ignite_items`` / ``destroy_items`` (no item-destruction machinery
-  yet -- the zap.py named skips), the engulf / grab / steed arms and
-  the shop billing are named skips; C's invisible-target map update
+  ``ignite_items`` / ``destroy_items`` / ``golemeffects`` (no
+  item-destruction machinery yet -- the zap.py named skips), the
+  engulf / grab / steed arms, the hallucination name shuffle
+  (do_hallu), the ``engulfer_explosion_msg`` arms and the shop
+  billing are named skips; C's invisible-target map update
   (378-381) is skipped with the rest of the invisible state.
   C's ``exercise(A_STR/CON, FALSE)`` on the failure arms is a named
-  skip (no exercise system)
+  skip (no exercise system).  C's corpse drop (mondied ->
+  ``make_corpse``) is a named skip -- the port has no corpse items;
+  the gas-spore hook (``monster_death_effects``) carries the boom
+  arm only.  C's ``Half_physical_damage`` (the life-tube option) is
+  a named skip -- no option system (the wand_explode precedent):
+  Maybe_Half_Phys is the plain damage.
 - the blessed teleport's controlled destination (C: getpos) collapses
   to the plain random teleport -- the console UI has no prompt
   machinery mid-step
@@ -293,7 +320,7 @@ from .mondata import (
     resists_sleep,
     unsolid,
 )
-from .monst_defs import G_GONE, S_HUMAN
+from .monst_defs import AT_BOOM, G_GONE, S_HUMAN
 from .objects import (
     O,
     ObjClass,
@@ -1367,19 +1394,21 @@ def explode_fire(world: World, hero: Monster, dam: int, rng) -> List[Event]:
     return events
 
 
-def _resists_magic_blast(world: World, mtmp: Monster, rng) -> bool:
-    """C: resist(mtmp, SCROLL_CLASS, 0, FALSE) (zap.c 6114-6172) --
-    the magic-resistance lottery: alev 9 for the scroll class, dlev
-    the monster's level, ``rn2(100 + alev - dlev) < mr``.  C's own
-    mhp bookkeeping (6162-6170) is dead here (damage == 0) and the
-    port's monster side reads ``mdata.mr`` through the table row (a
-    flat-stat demo monster has no mr and never resists).  C's draw is
-    spent ONLY when the monster is on a blast square AND not already
-    shielded -- the walk's own gate."""
+def _resists_magic_blast(world: World, mtmp: Monster, rng, alev: int = 9) -> bool:
+    """C: resist(mtmp, olet, 0, FALSE) (zap.c 6114-6172) --
+    the magic-resistance lottery: alev 9 for the scroll class (the
+    default; the MON_EXPLODE caller passes C's u.ulevel -- zap.c
+    6144-6146's default arm), dlev the monster's level,
+    ``rn2(100 + alev - dlev) < mr``.  C's own mhp bookkeeping
+    (6162-6170) is dead here (damage == 0) and the port's monster
+    side reads ``mdata.mr`` through the table row (a flat-stat demo
+    monster has no mr and never resists).  C's draw is spent ONLY
+    when the monster is on a blast square AND not already shielded --
+    the walk's own gate."""
     if mtmp.mdata is None:
         return False
     dlev = min(50, max(1, mtmp.m_lev))
-    return _rn2(rng, 100 + 9 - dlev) < mtmp.mdata.mr
+    return _rn2(rng, 100 + alev - dlev) < mtmp.mdata.mr
 
 
 def _hero_fire_injury(world: World, hero: Monster, dam: int, rng) -> List[Event]:
@@ -1432,6 +1461,233 @@ def _hero_fire_injury(world: World, hero: Monster, dam: int, rng) -> List[Event]
                 amount=dam,
                 damage_type=DamageType.FIRE,
                 source="tower of flame",
+            )
+        ],
+        rng,
+    )
+    return events
+
+
+def monster_death_effects(world: World, mon: Monster, rng) -> List[Event]:
+    """C: mondied -> corpse_chance (src/mon.c 3184-3268), the death
+    hook's monster-side arm -- the gas spore's death explosion.
+
+    C's corpse_chance scans the dead monster's mattk for an AT_BOOM
+    ("passive attack", mondata.c 67-70 -- the gas spore's `A(AT_BOOM,
+    AD_PHYS, 4, 6)`); when it finds one, C computes the dice and calls
+    ``mon_explodes(mon, &mattk[i])`` (explode.c 1022-1071), then
+    returns FALSE (no corpse -- the spore leaves none anyway, G_
+    NOCORPSE).  The hook's callers (mondied, xkilled, the swallowed
+    arms) all funnel here in C; the port's only death site today is
+    ``rules.apply_damage``, which calls this right after the death
+    events (the kill-XP hook's neighbour).
+
+    C's swallowed arms (3214-3236 -- "There is an explosion in your
+    stomach!" / the engulfer's indigestion) are NAMED skips (nothing
+    swallows the hero, the kick.py precedent), and so is the corpse
+    drop itself (the port has no corpse items -- G_NOCORPSE types
+    make no corpse even in C).
+
+    Draw order: the AT_BOOM die (``d(damn, damd)`` when damn is set,
+    C's 3207-3208) and then the blast walk's draws, in C's order.
+    """
+    if mon.mdata is None:
+        return []
+    for mattk in mon.mdata.mattk:
+        if mattk.aatyp != AT_BOOM:
+            continue
+        return mon_explodes(world, mon, mattk, rng)
+    return []
+
+
+def mon_explodes(world: World, mon: Monster, mattk, rng) -> List[Event]:
+    """C: mon_explodes (src/explode.c 1022-1071) -- the monster's own
+    death blast (the gas spore; the AT_EXPL / exploding-bug arms are
+    the trap wave's).
+
+    C's shape, kept: the damage dice (``damn ? d(damn, damd) : d(
+    mon->data->mlevel + 1, damd)``, 1029-1037 -- the spore's row is
+    ``damn=4, damd=6``, so d(4, 6)); the killer name (C's ``svk.
+    killer.name = "<mon> explosion"`` + KILLED_BY_AN, 1062-1064 --
+    the port rides the DamageEvent source string, the throw.py
+    precedent); and ``explode(mon->mx, mon->my, type, dmg,
+    MON_EXPLODE, ...)`` -- the blast is CENTRED ON THE MONSTER (C
+    kills it FIRST, 1053-1058, so a spore that died on its own square
+    never catches in its own blast).
+
+    C's ``if (!DEADMONSTER(mon)) mondead(mon)`` (1056-1058) is the
+    port's caller's job: apply_damage already killed the monster
+    before this hook runs, and the spore is dead when called -- the
+    walk's DEADMONSTER skip (372-373) keeps it out of its own blast
+    either way.
+
+    The adtyp: C maps AD_PHYS to PHYS_EXPL_TYPE (-1) and the rest to
+    the negative breath types; the spore is AD_PHYS, so the blast is
+    plain physical (``adtyp = AD_PHYS``, 306-308) -- no resist lottery
+    (explosionmask's AD_PHYS case is EXPL_NONE for everyone), no
+    cold/fire doubling, and the hero's arm is the Maybe_Half_Phys one.
+    """
+    if mattk.damn:
+        dmg = roll(rng, mattk.damd, mattk.damn)  # C: d(damn, damd)
+    elif mattk.damd:
+        mlevel = mon.mdata.mlevel if mon.mdata is not None else 0
+        dmg = roll(rng, mattk.damd, mlevel + 1)  # C: d(mlevel + 1, damd)
+    else:
+        dmg = 0  # C 1036: the no-die arm (no table row carries it)
+    return explode_monster(world, mon.pos, dmg, f"{mon.name}'s explosion", rng)
+
+
+def explode_monster(
+    world: World, pos: Tuple[int, int], dam: int, killer: str, rng
+) -> List[Event]:
+    """C: explode (src/explode.c 199-700), the MON_EXPLODE / AD_PHYS
+    subset -- the monster's own death blast (the gas spore's caller
+    ``mon_explodes``; the scroll's is ``explode_fire``).
+
+    The centre is the monster's own square, so C's ``u_at`` test
+    (465-466) sets ``uhurt`` on the hero's square only when the hero
+    STANDS in the blast; the monster half runs first (454-456) and
+    the hero's injury LAST (590-683), as in C.
+
+    C's arms that stay: the "Boom!" line (451-452 -- C's Soundeffect
+    arm is scroll-exempt, and this caller's olet is not SCROLL_CLASS,
+    so the blast is heard); the per-square caught-in line (505-509,
+    ``cansee``-gated, the monster's own name in the str -- C's
+    ``svk.killer.name``); the monster-death death (555-581 -- C's
+    ``xkilled`` / ``monkilled``; the port rides apply_damage's death
+    path with the killer string); the hero's arm -- the Invulnerable
+    "You are unharmed!" line (608-610), the caught-in line (594-604,
+    C's verbose gate passes for a monster blast -- ``type < 0``),
+    the Maybe_Half_Phys halving (611-612 -- the life-tube OPTION, a
+    named skip: no option system, so the port's damage is C's plain
+    ``damu``), and the death killer text (641-680 -- C's MON_EXPLODE
+    arm keeps svk.killer.name as the monster's own name; the port
+    rides apply_damage's death path with the source string).
+
+    Named skips (the module docstring lists them): the glyph display
+    (``tmp_at`` / ``show_glyph`` / the sparkle shield animation),
+    ``zap_over_floor`` (the terrain half), ``destroy_items`` /
+    ``ignite_items`` / ``burn_away_slime`` / ``golemeffects`` (no
+    item-destruction machinery), the engulf / grab / steed arms,
+    the hallucination name shuffle (``do_hallu``), the
+    ``engulfer_explosion_msg`` arms, the shop billing and C's
+    ``monstseesu_ad`` seen-resistance bookkeeping.
+
+    Draw order: C spends exactly ONE draw per blast square -- the
+    ``resist(mtmp, MON_EXPLODE, 0, FALSE)`` magic-resistance lottery
+    (534; explosionmask's AD_PHYS case leaves res at EXPL_NONE, so
+    every monster on a blast square reaches the ELSE branch and the
+    lottery IS spent -- C's alev is u.ulevel for a non-class olet).
+    The hero's arm is draw-free (no burnarmor -- AD_PHYS, not
+    AD_FIRE).
+    """
+    events: List[Event] = []
+    # C 451-452: the noise
+    events.append(MessageEvent("Boom!"))
+    # C 454-588: the monster half first, in the row-major walk
+    for i in range(3):
+        for j in range(3):
+            sq = (pos[0] + i - 1, pos[1] + j - 1)
+            if not world.map.in_bounds(sq) or is_stwall(world.map.tile_at(sq).typ):
+                continue  # C: !isok(xx, yy) -> EXPL_SKIP
+            mtmp = world.monster_at(sq)
+            if mtmp is None or mtmp.is_hero or not mtmp.alive:
+                # C: m_at answers MONSTERS only, and a DEADMONSTER is
+                # zeroed (372-373) -- the spore is dead before the
+                # blast, so its own square never catches in its own
+                # explosion (C's 1053-1058 kill-first ordering).
+                continue
+            if can_see(world, sq):
+                events.append(MessageEvent(f"{mtmp.name} is caught in the {killer}!"))
+            # C 511-515: destroy_items / burnarmor / ignite_items --
+            # named skips (no item-destruction machinery); AD_PHYS is
+            # not AD_FIRE, so no burnarmor here either (C 512-515).
+            # C 517-526: the EXPL_MON branch -- AD_PHYS leaves res at
+            # EXPL_NONE (explosionmask 37-39), so every monster falls
+            # through to the ELSE damage branch (527-554), where C's
+            # resist(mtmp, MON_EXPLODE, 0, FALSE) lottery IS drawn
+            # (alev is u.ulevel for a non-class olet, zap.c 6144-6146).
+            if _resists_magic_blast(world, mtmp, rng, alev=world.hero_ulevel):
+                if can_see(world, sq):
+                    events.append(MessageEvent(f"{mtmp.name} resists the {killer}!"))
+                mdam = (dam + 1) // 2
+            else:
+                mdam = dam
+            # C 549-552: the cold/fire doubling is adtyp-gated (AD_
+            # FIRE / AD_COLD); AD_PHYS takes neither.
+            events += process_events(
+                world,
+                [
+                    DamageEvent(
+                        target=mtmp.id,
+                        amount=mdam,
+                        damage_type=DamageType.MELEE,
+                        source=killer,
+                    )
+                ],
+                rng,
+            )
+            # C 555-585: the monster that died here is handled by the
+            # choke point's death path (apply_damage's DeathEvent);
+            # C's setmangry on a SURVIVOR is a named skip (no anger
+            # system -- the kick.ghitm precedent).
+    # C 590-683: the hero's injury LAST -- only when the hero stands
+    # on a blast square (C's uhurt gate, 465-466: u_at(xx, yy) inside
+    # the 3x3 walk)
+    hx, hy = world.hero.pos
+    if abs(hx - pos[0]) <= 1 and abs(hy - pos[1]) <= 1:
+        events += _hero_blast_injury(world, world.hero, dam, killer, rng)
+    # C 693-699: explosions are noisy -- wake_nearto(x, y, max(50,
+    # dam * dam)) in SQUARED distance (mon.c 4390), the fire
+    # caller's stand-in (the sleep-clear StatusEvent).
+    noise = max(50, dam * dam)
+    events += _wake_nearto(world, world.hero, pos, noise)
+    return events
+
+
+def _hero_blast_injury(
+    world: World, hero: Monster, dam: int, killer: str, rng
+) -> List[Event]:
+    """C explode 591-683's hero arm for a MONSTER blast (AD_PHYS).
+
+    C's caught-in line (594-604) DOES print for this caller: C's gate
+    is ``flags.verbose && (type < 0 || olet != SCROLL_CLASS)`` and
+    mon_explodes' type is PHYS_EXPL_TYPE (-1 < 0) -- "You are caught
+    in the gas spore's explosion!" (the port's str is the killer
+    string).
+
+    The Invulnerable arm (608-610) prints "You are unharmed!" and
+    zeroes the damage (C's ``damu = 0``); the Maybe_Half_Phys arm
+    (611-612) is the life-tube OPTION -- a named skip (the
+    wand_explode precedent), so the port's damage is C's plain
+    ``damu``.  AD_PHYS is not AD_FIRE, so no burnarmor / ignite_items
+    (613-616) and no destroy_items (617) -- all named skips anyway.
+
+    The death killer text (641-680): C's MON_EXPLODE arm keeps
+    svk.killer.name (the monster's own "<name> explosion", set by
+    mon_explodes 1062-1063) with KILLED_BY_AN -- the port rides
+    apply_damage's death path with the killer string (the source).
+
+    C's ``exercise(A_STR, FALSE)`` (682) is a named skip (the module
+    rule)."""
+    events: List[Event] = []
+    # C 594-604: the verbose caught-in line -- NOT sight-gated (C's
+    # gate is ``flags.verbose && (type < 0 || olet != SCROLL_CLASS)``
+    # and this caller's type is negative, so it always prints; the
+    # MONSTER half's caught-in lines ARE cansee-gated, 505-509)
+    events.append(MessageEvent(f"You are caught in the {killer}!"))
+    if has_property(world, hero, Prop.INVULNERABLE):
+        # C 608-610: Invulnerable -- unharmed, no damage at all
+        events.append(MessageEvent("You are unharmed!"))
+        return events
+    events += process_events(
+        world,
+        [
+            DamageEvent(
+                target=hero.id,
+                amount=dam,
+                damage_type=DamageType.MELEE,
+                source=killer,
             )
         ],
         rng,

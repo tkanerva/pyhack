@@ -13,12 +13,70 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the charging-scroll round):
+**Current tree state (the gas-spore round):
+Wave 58 landed — the gas spore's death explosion: `monster_death_effects`
+(C: mondied → corpse_chance, mon.c 3184-3268, the death hook's
+monster-side arm) + `mon_explodes` (explode.c 1022-1071) +
+`explode_monster` (explode.c 199-700, the MON_EXPLODE / AD_PHYS
+subset) + `_hero_blast_injury` + `_resists_magic_blast`'s `alev`
+parameter (C's resist() default arm, zap.c 6144-6146) + the death hook
+in `rules.apply_damage` (every non-hero death funnels through
+`monster_death_effects`); 8 of `read.c`'s `seffects()` STUBs remain.
+The port's explode callers are now TWO — the scroll of fire and the
+gas spore; the exploding traps (TRAP_EXPLODE) and burning oil stay
+named skips for their own waves.**  What landed (suite **2238 → 2247
+green — the whole-suite run; mypy 147 files + flake8 + black
+clean**):
+
+1. **`core/scrolls.py`**: `monster_death_effects` + `mon_explodes` +
+   `explode_monster` + `_hero_blast_injury` + the `alev` parameter of
+   `_resists_magic_blast`.  The damage dice are C's exactly (`damn ?
+   d(damn, damd) : d(mlevel + 1, damd)` — the spore row is `damn=4,
+   damd=6`, so d(4, 6)); the blast is CENTRED ON THE MONSTER (C kills
+   it first, 1053-1058, and the walk's DEADMONSTER skip keeps the dead
+   spore out of its own blast); the caught-in / resists lines read the
+   monster's own name ("gas spore's explosion" — C's svk.killer.name,
+   the port rides the DamageEvent source string); the hero's arm keeps
+   C's gates — the Invulnerable "You are unharmed!" line, the caught-
+   in line (NOT sight-gated, C 594-604), and the Maybe_Half_Phys
+   halving a named skip (the life-tube OPTION — no option system, the
+   wand_explode precedent).  Named skips: the engulf / grab / steed
+   arms, the hallucination name shuffle (do_hallu), the
+   engulfer_explosion_msg arms, zap_over_floor, destroy_items /
+   ignite_items / golemeffects, the shop billing, the corpse drop (no
+   corpse items).
+2. **`core/rules.py`**: the death hook — `apply_damage`'s death path
+   calls `monster_death_effects` for every non-hero target (C's
+   mondied funnel; the kill-XP hook runs BEFORE it, C's order).  The
+   import is local (the cycle reason).
+3. **Tests**: 9 new in `tests/test_scroll.py` + the `SporeRng` helper
+   (the die's four `randint` draws scripted 0-based — the FireRng
+   trick; the fall-through `randint` is the LOW bound, the fall-
+   through `rn2` loses every lottery).  The death hook was
+   mutation-checked (neutering it turned EXACTLY the six hook-
+   dependent tests red — the direct `mon_explodes` pin and the
+   draw-free flat-stat tripwire pass by design — restored, re-
+   verified green).
+
+**C facts the round pinned:** (1) the hero's caught-in line is NOT
+sight-gated (`flags.verbose && (type < 0 || olet != SCROLL_CLASS)` —
+a monster blast's type is negative, so it always prints; the monster
+half's caught-in lines ARE cansee-gated); (2) C's
+`resist(mtmp, MON_EXPLODE, 0, FALSE)` lottery IS spent for AD_PHYS
+(explosionmask's AD_PHYS case leaves res at EXPL_NONE, so every
+monster on a blast square reaches the ELSE branch; alev is u.ulevel
+for a non-class olet); (3) the spore's damage die is `d(4, 6)`; (4)
+C's `mon_explodes` kills the monster BEFORE the blast, so a spore
+never catches in its own explosion; (5) the blast is centred on the
+monster — the scroll's `explode_fire` is the other shape (the hero's
+square).
+
+**Previous round (the charging-scroll round):
 Wave 57 landed — SCR_CHARGING (`seffect_charging`, read.c 1789-1828,
 the TENTH scroll STUB port) + `recharge` (read.c 730-1009, the wand +
 tool arms) + `stripspe` / `p_glow1` / `p_glow2` / `p_glow3` (read.c
 652-686) + `wand_explode` (read.c 2414-2458); 8 of `read.c`'s
-`seffects()` STUBs remain.**  What landed (suite **2222 → 2238 green
+`seffects()` STUBs remained.**  What landed (suite **2222 → 2238 green
 — the whole-suite run; mypy 147 files + flake8 + black clean**):
 
 1. **`core/scrolls.py`**: `_seffect_charging` + `recharge` +
@@ -2812,14 +2870,20 @@ re-grounded; 2109 green).
    ~~**Wave 56 landed the NINTH scroll STUB (SCR_PUNISHMENT + `punish`,
    the ball & chain; 9 STUBs remained)**~~ — **DONE (Wave 57: the
    TENTH, SCR_CHARGING + `recharge` + `wand_explode`, the wand & tool
-   arms; 8 STUBs remain)**; the next writable act is the next scroll
-   STUB — `seffect_amnesia` is small but needs the skill-drain /
-   spell-forget machinery (PLAN-EXPERIENCE), `seffect_taming` needs
-   the tameness system, `seffect_identify` / `seffect_magic_mapping`
-   need the identification system; the cleanest next act is widening
-   `explode` to its next caller (gas spore / exploding traps, per
-   Wave 55's note) or the `seffect_stinking_cloud` (no new machinery —
-   the cloud placement rides the existing trap / region code).
+   arms; 8 STUBs remained)**; ~~**Wave 57's next act: widening
+   `explode` to its next caller**~~ — **DONE (Wave 58: the gas spore —
+   `monster_death_effects` + `mon_explodes` + `explode_monster` +
+   `rules.apply_damage`'s death hook; 8 STUBs remain)**; the next
+   writable act is the exploding-trap callers of `explode`
+   (TRAP_EXPLODE — the exploding bug / ball / cylinder traps, per
+   Wave 55's note; `explode_monster`'s walk is reusable, the trap
+   trigger machinery is the new part) or the `seffect_stinking_cloud`
+   (no new machinery — the cloud placement rides the existing trap /
+   region code); the remaining scroll STUBs each need machinery first
+   — `seffect_amnesia` (the skill-drain / spell-forget system,
+   PLAN-EXPERIENCE), `seffect_taming` (the tameness system),
+   `seffect_identify` / `seffect_magic_mapping` (the identification
+   system).
 4. Interleavable small items: the 8 `read.c` `seffects()` STUBs, the
    full `mmove()` (monsters cannot open doors), PLAN-MAKEMON phase F's
    monster groups, `m_dowear`, the three pre-existing E704s in
