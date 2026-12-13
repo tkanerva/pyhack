@@ -13,7 +13,40 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the stoning heads):
+**Current tree state (the scroll of taming):
+Wave 68 landed — the tameness writers (HANDOFF §5's first named
+candidate: `Monster.mtame` existed since Wave 60 with live readers and
+no writer): the new `core/tame.py` carries `tamedog` (dog.c 1146-1286,
+the scroll subset — C's NULL obj: the Medusa / M3_WANTSARTI upfront
+refusal, the frozen halving on the `stuck` stand-in, the own-square
+wake, `mpeaceful = True` + `set_malign`, the flee clears, the
+already-tame-below-10 `rnd(10)` lottery with the blessed +2 capped at
+10, the shopkeeper pacify arm — make_happy_shk's events collected and
+DROPPED, the structure gate (stuck / is_human / is_covetous /
+demon-vs-demon), `mtame = 1` (the edog extra stays unported), the
+AT_WEAP re-wield tail) + `maybe_tame` (read.c 1043-1064 — the cursed
+arm's `setmangry` a NAMED SKIP, so its -1 arm is DEAD; the
+`resist(SCROLL_CLASS)` -> SLEEP_RES gate with the isshk exception) +
+`seffect_taming` (read.c 1680-1720 — the bd=1/5 neighbourhood walk, x
+outer / y inner, the `is_hero` filter on every `monster_at` hit, the
+four tail lines).  `core/scrolls.py`'s `read_scroll` gained the
+SCR_TAMING arm (C's seffects() 2237-2240).  A scroll of taming now
+TAMES the adjacent monsters — `mpickstuff`'s shop skip, `can_carry`'s
+peaceful-untame gate and the pet ALLOW_M arm are LIVE reads of the
+new field.  Named skips (each with its C span): the food / dog_eat /
+edog-hunger halves, the full-moon lottery, the u.ustuck release, the
+setmangry anger bookkeeping, the `gk.known` scroll discovery.  Suite
+**2346 → 2369 green — the whole-suite run; mypy 153 files + flake8 +
+black clean; the mutation check on the structure gate (`if False and
+(...)`) turned exactly its two pins red (the human + the stuck
+refusals), restored, re-verified**.  24 new tests in
+`tests/test_tame.py`.  **C facts pinned: C's `is_human` reads M2_HUMAN
+and ONLY the true humans carry it in 5.0 (the orc / kobold TAME); C's
+`is_covetous` reads M3_COVETOUS; maybe_tame's first disjunct fires on
+the peace conversion ALONE (+1 with nothing tamed); the gray dragon
+row carries NO MR_SLEEP.**
+
+**Previous round (the stoning heads):
 Wave 67 landed — the stoning heads (mon.c 3291-3378 + the mhitm.c
 1032-1057 / 224-244 heads + mthrowu.c 444-449's petrifying-egg arm,
 HANDOFF §5's first named candidate after `ohitmon`):
@@ -1016,18 +1049,39 @@ TrapType lacks (it lands with the polymorph wave).
   W_ARMG, C 1039-1040) -- the port builds the worn mask from four
   `which_armor` queries; C's cache is the same bits, recomputed.
 
+- **Tooling notes (Dec 13, the scroll-of-taming wave, Wave 68):**
+  (1) **The pytest runner served a STALE copy of a just-mutated CORE
+  module AGAIN** (the Wave-67 lesson, second instance on the core
+  side): the structure-gate mutation (`if False and (...)`) survived
+  two consecutive runs; the rename-away-and-back (`move_file` to a
+  `.bak` and back) forced a fresh load and the mutation turned its
+  two pins red on the third run.  When a mutation survives, rename the
+  module before doubting the pin.  (2) **A frozen table row is a
+  `dataclasses.replace` target, not a fixture argument**: the
+  sleep-resist and covetous pins override `PerMonst`'s frozen fields
+  (`mresists` / `mflags3`) through `replace(row, field=...)` -- the
+  `PerMonst` dataclass is frozen, so in-place mutation raises; the
+  gray dragon row carries NO MR_SLEEP, so a "resister" fixture MUST
+  override it (the C row is the ground truth, the test adapts).  (3)
+  **C's `is_human` is the M2_HUMAN FLAG, not the S_HUMAN class**
+  (mondata.h 101) -- in 5.0's monsters.h only the true humans (human /
+  priest / soldier / watchman / wererat) carry it; the orc / kobold
+  rows carry M2_ORC and TAME through the taming scroll.  The first
+  draft's "orc is refused" expectation was wrong against C AND the
+  port's table; the C re-read settled it (the standing fidelity
+  lesson, the test-side instance).
+
 ## 5. Next steps
 
-**The stoning heads LANDED in Wave 67 (see §2) — a petrifying touch
-turns the ATTACKER to stone (`monstone` + the mdamagem / mdisplacem
-heads + the petrifying-egg arm).  The next writable act: the
-monmove follow-ups below (the REMAINING named skips of Waves 60-67,
-each with its machinery), the scroll STUBs (8 of `read.c`'s
-`seffects()` still raise), or the small items below.  The remaining
-scroll STUBs each need machinery first —
+**The scroll of taming LANDED in Wave 68 (see §2) — the tameness
+writers (`core/tame.py`: `tamedog` / `maybe_tame` /
+`seffect_taming`; `Monster.mtame`'s first writer, the readers live).
+The next writable act: the monmove follow-ups below (the REMAINING
+named skips of Waves 60-68, each with its machinery), the scroll STUBs
+(7 of `read.c`'s `seffects()` still raise), or the small items below.
+The remaining scroll STUBs each need machinery first —
 `seffect_amnesia` (the skill-drain / spell-forget system,
-PLAN-EXPERIENCE), `seffect_taming` (the tameness system —
-`Monster.mtame` now EXISTS, default 0, the readers are live),
+PLAN-EXPERIENCE),
 `seffect_identify` / `seffect_magic_mapping` (the identification
 system), `seffect_food_detection` (the detect.c wave),
 `seffect_gold_detection` (the map-object display machinery),
@@ -1037,27 +1091,30 @@ system), `seffect_food_detection` (the detect.c wave),
 (the burning oil, the broken wand, the cancellation zap) stay named
 skips for their own waves.
 
-**The monmove follow-ups (the REMAINING named skips of Waves 60-67,
+**The monmove follow-ups (the REMAINING named skips of Waves 60-68,
 each with its machinery):** the `mcalcmove` / movement-refill wave
 LANDED in Wave 63, the AT_GAZE / AT_ENGL / AT_BREA monster-target
 arms LANDED in Wave 64, the `select_hwep` wield arm LANDED in
 Wave 65, the `ohitmon` wave + the monster-target AT_SPIT arm LANDED
-in Wave 66, and the stoning heads (`monstone` + the mdamagem /
-mdisplacem heads + ohitmon's petrifying-egg arm) LANDED in Wave 67
-(see §2).  The `thrwmm` ranged arm's DECISION (mhitm.c 396) stays
-deferred — the flight itself now stops at the target through
-`ohitmon`, but `select_rwep` / `lined_up` still read the HERO, not a
-monster target.  The next candidates in priority order: the tameness
-writers (the scroll of taming — `mpickstuff`'s `!mtame && in_shop`
-skip and `can_carry`'s `mpeaceful && !mtame` gate are live reads of
-the new field), the trap-knowledge writers (`mon_learns_traps`
-callers — a kicked trap, a priest's ALL_TRAPS; `mtrapseen` exists, no
-writer), the meat system (postmov's meatmetal / meatobj / meatcorpse
-arms), the `lined_up` combat skip (mthrowu.c 1329-1400), the
-special-move arms (dog_move / covetous / shk-gd-pri / tengu — the
-shopkeeper keeps its own core.shk target walk), the monster mintrap
-head (m_move 1735-1744), and the unlock arm (monster keys / the
-MKoT).
+in Wave 66, the stoning heads LANDED in Wave 67, and the tameness
+writers (the scroll of taming) LANDED in Wave 68 (see §2).  The
+`thrwmm` ranged arm's DECISION (mhitm.c 396) stays deferred — the
+flight itself now stops at the target through `ohitmon`, but
+`select_rwep` / `lined_up` still read the HERO, not a monster target.
+The next candidates in priority order: the trap-knowledge writers
+(`mon_learns_traps` callers — a kicked trap, a priest's ALL_TRAPS;
+`mtrapseen` exists, no writer), the meat system (postmov's meatmetal /
+meatobj / meatcorpse arms — NOTE: a PET now exists, so postmov's
+meatobj arm is reachable), the `lined_up` combat skip (mthrowu.c
+1329-1400), the special-move arms (dog_move / covetous / shk-gd-pri /
+tengu — the shopkeeper keeps its own core.shk target walk), the
+monster mintrap head (m_move 1735-1744), and the unlock arm (monster
+keys / the MKoT).  The taming wave's follow-ups it did NOT take (all
+named skips of `core/tame.py`): the thrown-food taming caller
+(dothrow.c 2327 — needs the dog_eat / edog machinery), the music /
+spell callers (music.c 214 / spell.c 222), and `setmangry` itself (the
+anger bookkeeping the cursed taming arm, the kick and throw waves all
+skip).
 
 **Standing lessons for the next scroll round (all three cost real
 debugging in the earth round):**

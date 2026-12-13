@@ -204,7 +204,18 @@ their C provenance:
                     sobjp dance is the port's read-line discipline
                     (the caller consumes).
 
-STUB: the remaining C seffect_* handlers -- taming,
+- SCR_TAMING        seffect_taming -> core.tame (src/read.c 1680-1720
+                    + 1043-1064, dog.c 1146-1286's scroll subset):
+                    the bd=1/5 neighbourhood walk (the confused reader's
+                    wider net), `maybe_tame`'s SLEEP_RES resist gate
+                    (the isshk exception) and `tamedog`'s gates (the
+                    Medusa / wantsarti refusal, the rnd(10) tamer
+                    lottery, the shopkeeper pacify, the structure gate,
+                    the AT_WEAP re-wield tail).  The module's docstring
+                    names the skips (the food / edog halves, the
+                    setmangry anger bookkeeping).
+
+STUB: the remaining C seffect_* handlers --
 genocide, gold / food detection, identify, magic mapping,
 amnesia, stinking cloud -- raise
 NotImplementedError when read (the demo never carries them).  Each lands with the machinery it needs:
@@ -2681,6 +2692,12 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
         events += _seffect_punishment(world, actor, item, rng)
     elif st is ScrollType.CHARGING:
         events += _seffect_charging(world, actor, item, rng)
+    elif st is ScrollType.TAMING:
+        # C: seffect_taming (read.c 1680-1720) -> core.tame (the
+        # scroll-of-taming / charm-monster half of C's tamedog)
+        from .tame import seffect_taming
+
+        events += seffect_taming(world, actor, item, rng)
     else:
         # STUB: the C seffect_<name> port (see the module docstring)
         raise NotImplementedError(

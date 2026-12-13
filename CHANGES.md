@@ -5,6 +5,66 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 68: the scroll of taming — `seffect_taming` / `maybe_tame` / `tamedog` (2369 green)
+
+**Why:** HANDOFF §5's first named candidate — the tameness writers.
+`Monster.mtame` has existed since Wave 60 with live READERS
+(`mpickstuff`'s shop skip, `can_carry`'s peaceful-untame gate, the
+pet ALLOW_M arm) and no writer; the scroll of taming is its first.
+C (read.c 1680-1720 `seffect_taming` + 1043-1064 `maybe_tame`; dog.c
+1146-1286 `tamedog`, the scroll subset — obj is C's NULL).
+
+**What landed:**
+
+1. **`core/tame.py`** (new): `tamedog` (the C gates in order — the
+   Medusa / M3_WANTSARTI upfront refusal, the frozen halving on the
+   `stuck` stand-in, the own-square wake, `mpeaceful = True` +
+   `set_malign`, the flee clears, the already-tame-below-10 `rnd(10)`
+   lottery with the blessed +2 capped at 10, the shopkeeper pacify
+   arm (make_happy_shk's events collected and DROPPED — C's givemsg
+   would suppress them anyway), the structure gate (stuck / is_human /
+   is_covetous / demon-vs-demon), `mtame = 1` (the edog extra stays
+   unported), the AT_WEAP re-wield tail) + `maybe_tame` (the cursed
+   arm's `setmangry` a named skip — no anger state, so its -1 arm is
+   dead; the blessed arm's `resist(SCROLL_CLASS)` routes to SLEEP_RES,
+   the scare scroll's precedent; the isshk exception) +
+   `seffect_taming` (the bd=1/5 neighbourhood walk, x outer / y inner,
+   the `is_hero` filter on every `monster_at` hit, the four tail
+   lines).  Named skips, each with its C span: the food / dog_eat /
+   edog-hunger halves, the full-moon lottery (needs the food object),
+   the u.ustuck release, the setmangry anger bookkeeping, the
+   `gk.known` scroll discovery.
+2. **`core/scrolls.py`**: the `SCR_TAMING` arm of `read_scroll`
+   (C's seffects() 2237-2240).  The scroll is consumed by the caller's
+   useup (C's discipline).
+3. **Tests**: 24 new in `tests/test_tame.py` — the maybe_tame results
+   (+1 / 0 / the cursed dead arm / the sleep-resist refusal / the
+   rnd(10) one-draw tripwire / the blessed cap), the tamedog tails
+   (the wake, the flee clears, the shopkeeper, the kobold re-wield,
+   the malign score, the covetous gate), the seffect_taming tails
+   ("happens" / "seems to happen" / "is / seems (un)friendlier.", the
+   confused bd=5 net), the read_scroll chain, the flat-stat tripwire.
+
+**C facts the round pinned:** (1) C's `is_human` reads M2_HUMAN
+(mondata.h 101) and in 5.0's monsters.h ONLY the true humans carry it
+— the orc / kobold rows carry M2_ORC and TAME; the port's table
+records the same bits.  (2) C's `is_covetous` reads M3_COVETOUS (==
+WANTSALL).  (3) maybe_tame's FIRST disjunct `!was_peaceful &&
+mpeaceful` fires on the peace conversion ALONE — a refused humanoid
+counts +1 ("the neighborhood is friendlier" even when nothing was
+tamed).  (4) The gray dragon row carries NO MR_SLEEP (monst_data.py
+5077-5110), so the sleep-resist pin overrides the frozen row's
+`mresists`.
+
+**Tooling notes:** the pytest runner served a STALE copy of the
+mutated `core/tame.py` twice (the standing Wave-67 lesson, re-run on
+the core side); the rename-away-and-back trick settled it each time.
+
+Suite **2346 → 2369 green — the whole-suite run; mypy 153 files +
+flake8 + black clean; the mutation check on the structure gate (the
+`if False and (...)` neuter) turned exactly its two pins red (the
+human + the stuck refusals), restored, re-verified**.
+
 ## Wave 67: the stoning heads — `monstone` + the mdamagem / mdisplacem heads + the petrifying egg (2346 green)
 
 **Why:** HANDOFF §5's first named candidate after `ohitmon` — the

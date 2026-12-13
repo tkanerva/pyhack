@@ -1,0 +1,289 @@
+"""Tameness (C: src/dog.c's tamedog, the scroll-of-taming half).
+
+C's `tamedog()` is the single writer of `Monster.mtame` / the peaceful
+conversion; its callers are the thrown-food path (dothrow.c 2327), the
+scroll (`seffect_taming` -> maybe_tame, read.c 1045-1064 / 1680-1720),
+the music, timeout and spell paths.  This module carries the
+SCROLL/CHARM subset (obj is never food here -- C's own scroll arm NULLs
+the object after reading its BUC state, dog.c 1154-1158); the food /
+dog_eat / edog-hunger halves stay unported and named at every call
+site they will matter from.
+
+`tamedog` returns C's boolean: TRUE only when the monster was JUST
+tamed (C 1285).  (C's second TRUE return, 1220, is the thrown-food
+"pet caught the treat" arm -- unported with the food half.)
+
+Draw discipline: the C draws ride the call sites exactly --
+``rnd(10)`` only on the already-tame-below-10 arm (C 1229), nothing
+else (the full-moon lottery needs the food object, so it never draws
+here).
+"""
+
+from __future__ import annotations
+
+from typing import List
+
+from . import rules, weapon
+from .events import Event, MessageEvent, StatusEvent
+from .hacklib import is_hallucinating
+from .mondata import attacktype, is_covetous, is_demon, is_human
+from .mondata_data import PM_MEDUSA
+from .monst_defs import AT_WEAP, M3_WANTSARTI
+from .types import DamageType, Monster, World
+
+
+def tamedog(
+    world: World,
+    mon: Monster,
+    givemsg: bool = False,
+    rng=None,
+    blessed_scroll: bool = False,
+) -> bool:
+    """C: tamedog (src/dog.c 1146-1286), the scroll / charm subset.
+
+    `obj` is always the NULL the C scroll arm leaves (dog.c 1157), so
+    the frozen halving (1161-1162) runs with the port's frozen
+    stand-in (`stuck`), the full-moon lottery (1180-1182, needs the
+    food object) and both thrown-food arms (1197-1223, 1265-1272) are
+    named skips.
+
+    The gates, in C's order:
+
+    - the Medusa / M3_WANTSARTI / quest-leader refusal (1167-1170,
+      1254-1255) -- C's `mtmp->iswiz` reader is vacuous (the Wizard of
+      Yendor is not in the port's monster table) and the port has no
+      quest, so the leader check folds into the structure gate;
+    - the givemsg "seems more amiable." line (1173-1177) -- the only
+      C caller with TRUE is the thrown-food path, so the scroll never
+      spends it (read.c's every call site passes FALSE);
+    - `mpeaceful = 1` + `set_malign` (1178-1179);
+    - the flee clears (1185-1186);
+    - the u.ustuck release (1188-1194) is a named skip (no grab state
+      on a pet's attacker in the port);
+    - the already-tame-below-10 lottery (1228-1237): `rnd(10)` and
+      only while tame < 10, the blessed +2 capped at 10, FALSE either
+      way;
+    - the shopkeeper arm (1238-1242): pacify, never tame -- C calls
+      `make_happy_shk(mtmp, FALSE)`; the port's `make_happy_shk`
+      carries no givemsg parameter (its "calms down" / "returns to its
+      shop" lines ride unconditionally), so the events are COLLECTED
+      AND DROPPED here -- the scroll's own tail line ("The
+      neighborhood is ... friendlier.") is what the player reads, and
+      C's givemsg=FALSE would suppress exactly these lines anyway;
+    - the canmove / structure gate (1244-1252): the port has no
+      mcanmove / mfrozen pair (a frozen monster is the `stuck`
+      stand-in, the scare scroll's precedent), so the gate reads
+      `stuck`; isgd / isminion have no field (the port's mextra set is
+      priest + shopkeeper only) and the dogfood / quest-leader arms
+      are vacuous without the food object / a quest.
+
+    The tame itself (1257-1263): the edog extra is NOT ported (no pet
+    hunger), so the write is `mtame = 1` plus C's `initedog(mtmp,
+    TRUE)` live half -- the WAKE (the 1164-1165 `wake_nearto(mx, my,
+    1)` reduced to the monster's own square).  The AT_WEAP re-wield
+    tail (1281-1284) is C's: `weapon_check = NEED_HTH_WEAPON` +
+    `mon_wield_item` (its wield line is that module's own named vision
+    divergence).
+    """
+    events: List[Event] = []
+    ptr = mon.mdata
+    if ptr is not None:
+        if ptr.pmidx == PM_MEDUSA or bool(ptr.mflags3 & M3_WANTSARTI):
+            # C 1167-1170: "aren't even made peaceful"
+            return False
+
+    # C 1161-1162: reduce the frozen counter (the `stuck` stand-in)
+    if mon.stuck:
+        mon.stuck = (mon.stuck + 1) // 2
+    # C 1164-1165: wake_nearto(mx, my, 1) -- the monster's own square
+    if mon.sleeping:
+        mon.sleeping = 0
+        events.append(StatusEvent(mon.id, "wake", 0))
+
+    # C 1178-1179: at least peaceful, and the alignment is re-scored.
+    # C's set_malign asserts its data row; a flat-stat demo monster
+    # has none, and its malign stays 0 (C's zeromonst default).
+    mon.mpeaceful = True
+    if ptr is not None:
+        from .makemon import set_malign
+
+        set_malign(world, mon)
+
+    # C 1185-1186: no longer afraid
+    mon.mflee = 0
+    mon.mfleetim = 0
+
+    # C 1228-1237: an already-tame pet under 10 might get TAMER
+    if mon.mtame and mon.mtame < 10:
+        if mon.mtame < _rnd(rng, 10):  # C: rnd(10)
+            mon.mtame += 1
+        if blessed_scroll:
+            mon.mtame += 2
+            if mon.mtame > 10:
+                mon.mtame = 10
+        return False  # C 1236: didn't JUST get tamed
+
+    # C 1238-1242: pacify the shopkeeper, never tame him
+    if mon.isshk:
+        from .shk import make_happy_shk
+
+        make_happy_shk(world, mon)  # C: make_happy_shk(mtmp, FALSE)
+        return False
+
+    # C 1244-1252: the structure gate (mcanmove reads the `stuck`
+    # stand-in; the isgd / isminion / dogfood / quest-leader arms are
+    # vacuous -- no state, no food, no quest)
+    if (
+        mon.stuck
+        or (ptr is not None and is_covetous(ptr))
+        or (ptr is not None and is_human(ptr))
+        or (
+            ptr is not None
+            and is_demon(ptr)
+            and world.hero.mdata is not None
+            and is_demon(world.hero.mdata)
+        )
+    ):
+        return False
+
+    # C 1257-1263: the pet itself (the edog extra stays unported --
+    # `initedog`'s live half, the wake, ran above)
+    mon.mtame = 1
+    mon.sleeping = 0
+
+    # C 1281-1284: a weapon-attacking pet readies a h2H weapon
+    if ptr is not None and attacktype(ptr, AT_WEAP):
+        mon.weapon_check = weapon.NEED_HTH_WEAPON
+        from .mthrowu import mon_wield_item
+
+        mon_wield_item(world, mon)
+
+    if givemsg and _canspotmon(world, mon):
+        # C 1274-1276: the thrown-food caller only
+        events.append(
+            MessageEvent(
+                f"{mon.name} seems quite "
+                f"{'approachable' if is_hallucinating(world.hero) else 'friendly'}."
+            )
+        )
+    return True
+
+
+def maybe_tame(world: World, mon: Monster, scroll, rng) -> int:
+    """C: maybe_tame (src/read.c 1043-1064): the scroll's per-monster
+    result -- +1 tamed / made peaceful, -1 an angry ex-peaceful, 0
+    nothing happened.
+
+    The cursed arm (1050-1053): C's `setmangry(mtmp, FALSE)` is a
+    named skip (no anger bookkeeping yet -- the same standing skip as
+    the kick / throw waves), so its `was_peaceful && !mpeaceful` -1
+    arm is DEAD in the port and only recorded here.  The blessed arm
+    (1054-1062): C's `resist(mtmp, sobj->oclass, 0, NOTELL)` routes
+    SCROLL_CLASS to the SLEEP_RES bit (att.c, the scare scroll's
+    precedent), so a sleep-resister resists the scroll and is NOT
+    tamed; the shopkeeper exception (`|| mtmp->isshk`, 1057) runs
+    tamedog anyway -- its pacify arm is the point (C 1055-1056's
+    comment).  The return compares C's saved `was_peaceful` /
+    `was_tame` against the post-tamedog state.
+    """
+    was_tame = mon.mtame
+    was_peaceful = mon.mpeaceful
+    if scroll.cursed:
+        # C 1051: setmangry -- named skip (no anger state); C 1052-
+        # 1053's -1 arm needs it, so nothing happens
+        return 0
+    if not _resists_scroll(world, mon) or mon.isshk:
+        tamedog(
+            world,
+            mon,
+            givemsg=False,
+            rng=rng,
+            blessed_scroll=bool(scroll.blessed),
+        )
+        if (not was_peaceful and mon.mpeaceful) or was_tame != mon.mtame:
+            return 1
+    return 0
+
+
+def seffect_taming(world: World, mon: Monster, scroll, rng) -> List[Event]:
+    """C: seffect_taming (src/read.c 1680-1720): the scroll of taming
+    / charm monster effect.
+
+    The confused reader's wider net (C's `bd = confused ? 5 : 1`): the
+    scan walks the (2*bd+1)^2 neighbourhood around the hero, x outer /
+    y inner (C's i / j loops), the `isok` gate the map's bounds; C's
+    `m_at` never answers the hero, so every port `monster_at` hit is
+    filtered with `is_hero` (the standing lesson) -- and the hero's own
+    square (i == 0, j == 0) is scanned too, which is vacuous without
+    the steed arm (C 1701's `u.usteed` reader, named skip -- no
+    steeds).  The swallowed-reader arm (1686-1688) is a named skip (no
+    u.uswallow).
+
+    The tail (1710-1719): no result -- "Nothing interesting happens."
+    with no candidate, "Nothing interesting seems to happen." with one
+    (the scroll reached something and nothing changed); a result --
+    "The neighborhood is / seems / is / seems un- / -friendlier." (C's
+    `pline_The` capitalises; the `is` / `seems` half reads the
+    VISIBLE results, the friendly / unfriendly half the TOTAL).  C's
+    `gk.known` is a named skip (no scroll-discovery system).
+    """
+    confused = mon.confused > 0
+    bd = 5 if confused else 1
+    candidates = 0
+    results = 0
+    vis_results = 0
+    for i in range(-bd, bd + 1):
+        for j in range(-bd, bd + 1):
+            pos = (mon.pos[0] + i, mon.pos[1] + j)
+            if not world.map.in_bounds(pos):
+                continue  # C: isok
+            mtmp = world.monster_at(pos)
+            if mtmp is None or mtmp.is_hero:
+                continue  # C: m_at answers monsters only (and the hero
+                # stands on his own square -- the steed arm is the skip)
+            candidates += 1
+            res = maybe_tame(world, mtmp, scroll, rng)
+            results += res
+            if _canspotmon(world, mtmp):
+                vis_results += res
+    if not results:
+        return [
+            MessageEvent(
+                "Nothing interesting "
+                f"{'happens' if not candidates else 'seems to happen'}."
+            )
+        ]
+    return [
+        MessageEvent(
+            f"The neighborhood {'is' if vis_results else 'seems'} "
+            f"{'un' if results < 0 else ''}friendlier."
+        )
+    ]
+
+
+def _resists_scroll(world: World, mon: Monster) -> bool:
+    """C: resist(mtmp, SCROLL_CLASS, 0, NOTELL) (att.c) -- the scroll
+    class routes to the SLEEP_RES bit (the scare scroll's
+    `_resists_scare` precedent).  A flat-stat demo monster carries no
+    mdata; C's data is never NULL and the demo kinds sleep-resist
+    nothing."""
+    return rules.resists(mon, DamageType.SLEEP, world)
+
+
+def _canspotmon(world: World, mon: Monster) -> bool:
+    """C: canspotmon(mtmp) -- the monster is on the current level and
+    the hero can see it.  The port reads the hero's own vision matrix
+    (`vision.can_see`'s IN_SIGHT bit; C's blind / hallucination readers
+    fold into it)."""
+    from .vision import can_see
+
+    return mon.lev == world.lev and can_see(world, mon.pos)
+
+
+def _rnd(rng, x: int) -> int:
+    """C rnd(x) (1..x): SeqRng / Rng carry randint; the demo's
+    random.Random does too (the 1-based house form)."""
+    return rng.randint(1, x)
+
+
+__all__ = ["tamedog", "maybe_tame", "seffect_taming"]
