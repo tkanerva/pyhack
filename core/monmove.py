@@ -25,7 +25,9 @@ C provenance (the spans this module owns, verified against the clone):
   src/mon.c     mpickstuff() 1851-1915, curr_mon_load() 1917-1929,
                 max_mon_load() 1931-1959, can_touch_safely()
                 1962-1979, can_carry() 1994-2058, mon_allowflags()
-                2068-2131, mfndpos() 2144-2387
+                2068-2131, mfndpos() 2144-2387, meatbox() 1358-1387,
+                m_consume_obj() 1397-1458, meatmetal() 1468-1534,
+                meatobj() 1538-1654, meatcorpse() 1661-1727
   src/monmove.c m_move() 1716-2077, the approach computation
                 1859-1880, the selection loop 1927-1985, the
                 post-move gates 1988-2015, postmov()'s door arm
@@ -73,9 +75,23 @@ STUBs / named skips (each with the machinery it waits for):
     bars, no regions.  The unicorn avoid arm reads `noteleport_level`
     (no such level) -- the NOTONL flag it sets is therefore never
     consulted (mfndpos's NOTONL gate is dead).
-  - `m_move`'s trapped-monster mintrap head (1735-1744) and meating
-    arm (1747-1752): no monster mintrap, no monster meal counter.
-    `itsstuck` (1989) reads the port's stuck stand-in.
+  - `m_move`'s trapped-monster mintrap head (1735-1744): no monster
+    mintrap.  `itsstuck` (1989) reads the port's stuck stand-in.
+  - the meat system (postmov 1662-1690's meatmetal / meatobj /
+    meatcorpse arms) LANDED with Wave 70 (below); what is NOT ported of
+    it: `finish_meating` (its live readers are the mimic disguise and
+    the dog meal, both named skips -- `Monster.meating` is stock and
+    ticked, nothing else reads it), `meatbox`'s ICE_BOX / floor-effects
+    half (the contents spill to the floor through the port's
+    `flooreffects` / `place_object`; C's icebox rot is the cold-future
+    wave), the `polyfood` / `mlevelgain` / `slimer` / `deadmimic` /
+    `quickmimic` arms of `m_consume_obj` (no polymorph, no grow_up,
+    no mimic machinery -- the `mstoning` and `mhealup` arms and the
+    weight heal ARE live), `revive_corpse` (no Rider revival),
+    `mon_givit` (no gift arm), the pyrolisk-egg explode (the egg's
+    corpsenm is never set to PM_PYROLISK -- typed eggs are later),
+    `touch_artifact` (always True -- no artifacts; the standing skip),
+    `is_mines_prize` / `is_soko_prize` (vacuous, the standing note).
   - C's `mappearance && !iswiz` arm of the under-object gate (the
     disguised mimics): the port has no M_AP_TYPE disguise, so the arm
     is dead.
@@ -88,8 +104,6 @@ STUBs / named skips (each with the machinery it waits for):
     in_line combat test is therefore constantly False (a documented
     divergence -- C can skip the search of a monster that is lined up
     at range; the port never does).
-  - the meatmetal / meatobj / meatcorpse arms of postmov (1665-1680):
-    no meat system.
   - the `Is_rogue_level` test of the caller gate: no rogue level.
   - `mon_would_consume_item`'s dogfood arm: no tameness (mtame is
     always 0 today) and no edog extra; only the corpse-eater arm is
@@ -135,6 +149,7 @@ from .mondata import (
     acidic,
     amorphous,
     corpse_eater,
+    flesh_petrifies,
     hates_silver,
     hides_under,
     is_animal,
@@ -148,14 +163,18 @@ from .mondata import (
     likes_gold,
     likes_magic,
     likes_objs,
+    metallivorous,
     mindless,
     mon_knows_traps,
     nohands,
     notake,
     passes_walls,
+    resists_ston,
+    slimeproof,
     strongmonst,
     throws_rocks,
     touch_petrifies,
+    vegan,
     verysmall,
 )
 from .monst import (
@@ -196,6 +215,7 @@ from .types import (
     is_door,
 )
 from .vision import can_see, m_can_see, m_can_see_u, recalc_block_point
+from .worn import is_metallic, is_rustprone  # C: worn imports nothing of ours
 
 # C: permonst.h 80 -- NORMAL_SPEED (the m_move_aggress return-attack
 # accumulator's spend unit, monmove.c 2105-2117); core.monst_defs owns
@@ -206,6 +226,12 @@ from .monst_defs import NORMAL_SPEED  # noqa: E402  (import-after-use order)
 # anchor set stops short of it, so the house idiom resolves it from the
 # recorded C ordering (the PM_NAMES table).
 PM_LIZARD = PM_NAMES.index("lizard")
+
+# C: mon.c meatmetal's PM_RUST_MONSTER tests (1482 / 1489) and the
+# mhealup macro's PM_NURSE (obj.h 326) -- the same anchor-set gap (the
+# standing PM-names lesson).
+PM_RUST_MONSTER = PM_NAMES.index("rust monster")
+PM_NURSE = PM_NAMES.index("nurse")
 
 # C: mon.c's max_mon_load reads weight.h's MAX_CARR_CAP (the same
 # constant core.invent re-exports).
@@ -857,6 +883,411 @@ def _finish_search(
 
 
 # ------------------------------------------------------------
+# The meat system (C: mon.c meatbox / m_consume_obj / meatmetal /
+# meatobj / meatcorpse; the postmov arms monmove.c 1662-1690)
+# ------------------------------------------------------------
+
+
+# C: mon.c 1389-1391's mstoning(obj) macro -- an ofood whose subject is
+# a monster that petrifies on touch (the cockatrice corpse / egg).
+# C: obj.h 318's ofood(o): CORPSE || EGG || TIN.
+
+
+def _ofood(item: Item) -> bool:
+    return item.otyp in (int(O.CORPSE), int(O.EGG), int(O.TIN))
+
+
+def _mstoning(item: Item) -> bool:
+    """C: the mstoning macro (mon.c 1389-1391)."""
+    from .mkobj import is_ismnum  # local import: mkobj reads no cycle
+
+    if not _ofood(item):
+        return False
+    if not is_ismnum(item.corpsenm):
+        return False
+    ptr = MONS[item.corpsenm]
+    assert ptr is not None
+    return bool(flesh_petrifies(ptr))
+
+
+def _mhealup(item: Item) -> bool:
+    """C: obj.h 326's mhealup(obj): ofood && corpsenm == PM_NURSE."""
+    return _ofood(item) and item.corpsenm == PM_NURSE
+
+
+def _is_organic(item: Item) -> bool:
+    """C: objclass.h 193's is_organic(otmp): material <= WOOD."""
+    row = OBJECTS[item.otyp] if item.otyp else None
+    return row is not None and row.material <= int(Material.WOOD)
+
+
+def _meatbox(world: World, mon: Monster, item: Item, rng) -> List[Event]:
+    """C: mon.c#meatbox (1358-1387) -- the contents of an eaten
+    container: a gelatinous cube ENGULFS them (mpickobj -> addinv),
+    everything else spills them onto the floor (the cansee-gated spill
+    line, then flooreffects / place_object per item).
+
+    The ICE_BOX rot arm (C 1378-1379, removed_from_icebox) is dead (the
+    cold machinery is unported); the port's flooreffects registry is
+    empty today, so the spill always lands."""
+    from .drop import flooreffects  # local import: drop reads no cycle
+    from .invent import addinv  # local import
+    from .mkobj import place_object, weight  # local import
+
+    if not item.contents:
+        return []
+    engulf_contents = (
+        mon.mdata is not None and mon.mdata.pmidx == PM_GELATINOUS_CUBE
+    )  # C 1361
+    x, y = mon.pos
+    events: List[Event] = []
+    if not engulf_contents and can_see(world, (x, y)):
+        # C 1371-1375: "%s contents spill out onto the %s."
+        from .throw import surface  # local import: throw reads no cycle
+
+        events.append(
+            MessageEvent(
+                f"The {item.name}'s contents spill out onto the "
+                f"{surface(world.map.tile_at((x, y)).typ)}."
+            )
+        )
+    for child_id in list(item.contents):
+        child = world.items.get(child_id)
+        if child is None:
+            continue
+        item.contents.remove(child_id)  # C: obj_extract_self
+        child.pos = None
+        child.carrier = None
+        if engulf_contents:
+            addinv(world, mon.id, child)  # C 1381: mpickobj (slurp)
+        elif not flooreffects(world, child, x, y, ""):
+            # C 1383-1384: the item lands unless the floor takes it away
+            place_object(world, child, (x, y), mon.lev, rng)
+    item.owt = weight(world, item)
+    return events
+
+
+def _m_consume_obj(
+    world: World, mon: Monster, item: Item, rng
+) -> Tuple[List[Event], bool]:
+    """C: mon.c#m_consume_obj (1397-1458) -- the monster consumes an
+    object.  Returns ``(events, died)`` -- `died` is C's DEADMONSTER
+    re-read (the mstoning arm's monstone can kill; the callers check it
+    at mon.c 1523 / 1635 / 1715).
+
+    The live subset: the non-pet weight heal (C 1402-1403 --
+    ``healmon(mtmp, oc_weight, 0)``, the unit weight from the table, the
+    port's rules.heal with nxtra=0 is the same cap-at-max shape), the
+    container contents (``_meatbox``), the mhealup full heal (C
+    1447-1448), the carrot / mhealup blindness cure (C 1449-1450,
+    ``mcureblindness``'s blind clear) and the mstoning arm (C
+    1437-1445: the poly_when_stoned head is dead -- no polymorph -- so
+    the arm reduces to ``!resists_ston`` + the "turns to stone!" line +
+    ``monstone``, which KILLS via the port's forced-kill shape).
+
+    The named skips (each with its C span): the uball / uchain arms
+    (1407-1411 -- no punishment ball), deadmimic / quickmimic
+    (1417-1419 / 1451-1452 -- no mimic machinery), the polyfood /
+    slimer newcham arm (1421 / 1427-1431 -- no polymorph), the
+    mlevelgain grow_up arm (1422 / 1432-1436), the pyrolisk-egg
+    explode (1453-1454 -- typed eggs are later, a generic egg's
+    corpsenm is NON_PM) and mon_givit (1455-1456 -- no gift arm).
+    ``touch_artifact`` never fires (no artifacts)."""
+    from .invent import delobj  # local import
+    from .rules import heal  # local import: rules reads no cycle here
+
+    events: List[Event] = []
+    ispet = bool(mon.mtame)
+    # C 1402-1403: non-pet -- heal up to the object's UNIT weight
+    # (C's `objects[otmp->otyp].oc_weight`, the table row -- NOT the
+    # stack's mkobj.weight, which multiplies by quan)
+    if not ispet and mon.hp < mon.max_hp:
+        events += heal(world, mon.id, OBJECTS[item.otyp].weight, message=False)
+    if item.contents:
+        # C 1405-1406: Has_contents -> meatbox
+        events += _meatbox(world, mon, item, rng)
+    # C 1407-1411: the uball / uchain arms -- DEAD (no punishment ball)
+    healup = _mhealup(item)
+    eyes = item.otyp == int(O.CARROT)
+    mstone = _mstoning(item)
+    delobj(world, item.id)  # C 1426: munch
+    # C 1427-1436: the poly / slimer / grow arms -- named skips
+    if mstone:
+        # C 1437-1445: the poly_when_stoned head is dead (no polymorph)
+        if mon.mdata is not None and not resists_ston(mon.mdata):
+            if can_see(world, mon.pos):
+                # C 1441-1443's vis (canseemon) -- the port reads the
+                # hero's view (the mpickstuff line convention)
+                events.append(MessageEvent(f"The {mon.name} turns to stone!"))
+            from .mhitm import monstone  # local import: mhitm reads no cycle
+
+            monstone(world, mon, rng)  # C 1444: kills (mondead)
+    if healup:
+        # C 1447-1448: healmon(mtmp, mhpmax, 0) -- the full heal
+        events += heal(world, mon.id, mon.max_hp, message=False)
+    if (eyes or healup) and is_blind(mon):
+        # C 1449-1450: mcureblindness's blind clear (the wake / message
+        # halves are the display no-ops)
+        mon.blind = 0
+    return events, not mon.alive
+
+
+def meatmetal(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
+    """C: mon.c#meatmetal (1468-1534) -- a metallivorous monster eats
+    the topmost METAL object on its square.  Returns
+    ``(events, res)`` -- C's 0 / 1 / 2 (2 = DEADMONSTER after the
+    consume; the postmov caller turns that into MMOVE_DIED).
+
+    The live subset, in C's order: the pet early return (1475-1476 --
+    a pet's eating is dog.c's, unported), the floor walk with the skip
+    gates (1482-1486: the rust-monster is_rustprone test, the
+    strangulation amulet / slow-digestion ring skips, the poisoned
+    skip -- ``Item`` has no ``opoisoned``, that disjunct is dead), the
+    metallic / !obj_resists(5, 95) / touch_artifact gate (1487 --
+    touch_artifact always True), the rust-monster spit-out arm
+    (1489-1507: the "eats" line, ``oerodeproof = 0``, the "spits out in
+    disgust" line -- ``mstun = 1`` is a NAMED SKIP, no monster-stun
+    field or reader), the eat arm (1508-1529: the cansee-gated "eats"
+    line, the crunching hear line, ``meating = owt / 2 + 1``,
+    ``m_consume_obj``, the DEADMONSTER -> 2 re-read, the ``rnd(25) <
+    3`` rock-pile tail) and the return 1."""
+    from .mkobj import mksobj_at, obj_resists  # local import
+
+    if mon.mdata is None:
+        return [], 0  # C's every monster carries mons[] data
+    ptr = mon.mdata
+    # C 1475: a pet's eating is handled in dog.c (unported)
+    if mon.mtame:
+        return [], 0
+    for item in list(world.items_at(mon.pos)):
+        # C 1482-1486: the indigestible / choking / inappropriate skips
+        # (the opoisoned disjunct is dead -- no Item.opoisoned)
+        if (ptr.pmidx == PM_RUST_MONSTER and not is_rustprone(item)) or item.otyp in (
+            int(O.AMULET_OF_STRANGULATION),
+            int(O.RIN_SLOW_DIGESTION),
+        ):
+            continue
+        if not (is_metallic(item) and not obj_resists(world, item, 5, 95, rng)):
+            continue  # C 1487: touch_artifact always True (no artifacts)
+        if ptr.pmidx == PM_RUST_MONSTER and item.oerodeproof:
+            # C 1489-1507: the spit-out arm (the mstun write is a named
+            # skip -- no monster-stun field)
+            events: List[Event] = []
+            if can_see(world, mon.pos):
+                events.append(MessageEvent(f"The {mon.name} eats {item.name}!"))
+            item.oerodeproof = False  # C 1499: the rustproofing is gone
+            if can_see(world, mon.pos):
+                events.append(
+                    MessageEvent(f"The {mon.name} spits {item.name} out in disgust!")
+                )
+            else:
+                events.append(MessageEvent("You hear a crunching sound."))
+            return events, 0  # C: the loop CONTINUES (no return in the arm)
+        # C 1508-1529: the eat arm
+        events = []
+        if can_see(world, mon.pos):
+            events.append(MessageEvent(f"The {mon.name} eats {item.name}!"))
+        else:
+            events.append(MessageEvent("You hear a crunching sound."))
+        # C 1521: `meating = otmp->owt / 2 + 1` -- the port reads the
+        # weight through mkobj.weight (the curr_mon_load convention: a
+        # hand-built fixture's owt may be stale / zero)
+        from .mkobj import weight as _weight  # local import
+
+        mon.meating = _weight(world, item) // 2 + 1
+        consume_events, died = _m_consume_obj(world, mon, item, rng)
+        events += consume_events
+        if died:
+            # C 1523-1524: DEADMONSTER -> 2 (postmov: MMOVE_DIED)
+            return events, MMOVE_DIED
+        # C 1526-1527: the left-behind pile (rnd(25) < 3)
+        if _rn2(rng, 25) < 3:
+            mksobj_at(world, rng, int(O.ROCK), mon.pos, mon.lev)
+        return events, 1
+    return [], 0
+
+
+def meatobj(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
+    """C: mon.c#meatobj (1538-1654) -- the gelatinous cube's arm
+    (despite the comment, it assumes nothing about the eater): organic
+    objects are DEVOURED, inedible ones ENGULFED (into the pack), the
+    untouchables are neither.  Returns ``(events, res)`` -- C's 0 / 1
+    (the ``!ptr ? 2 : 1`` polymorph arm is a named skip, so 2 is
+    unreachable; the caller's ``>= 2`` check stays).
+
+    The live subset: the pet early return (1547-1548), the walk over a
+    SNAPSHOT of the pile (C's ``otmp2 = otmp->nexthere`` -- the port
+    copies the list because the loop deletes / packs items), the
+    untouchable list (1576-1588: the petrifying corpse against a
+    non-stone-resistant eater, the ROCK_CLASS, the scare-monster
+    scroll -- the uball / uchain disjuncts are dead), the engulf arm
+    (1591-1613: ``!is_organic || obj_resists(5, 95) || ...`` -- the
+    draw is spent ONLY on an organic candidate (C's ``||``
+    short-circuit); the amulet / ring / mstoning / slime-glob disjuncts
+    are live, ``touch_artifact`` and ``opoisoned`` dead), the slurp
+    (``mpickobj`` -> addinv) and the ecount buffer lines (1608-1611),
+    the devour arm (1616-1638: the cansee-gated "eats" line or the
+    slurping hear line, ``m_consume_obj``) and the ecount tail
+    (1646-1652).
+
+    The named skips: the mines / sokoban prizes (1559 -- vacuous), the
+    Rider-corpse revive arm (1563-1573 -- no revive_corpse; a Rider
+    corpse is therefore SKIPPED, C's ``!revived_it`` continue), the
+    YUM YUM scroll arm (1626-1628 -- no labeled-scroll discovery here),
+    the ``ptr != original_ptr`` polymorph re-read (1636-1638) and the
+    minvis newsym tail (1642-1643, display no-op)."""
+    from .invent import addinv  # local import
+    from .mkobj import obj_resists  # local import: mkobj reads no cycle
+
+    if mon.mdata is None:
+        return [], 0
+    # C 1547: a pet's eating is handled in dog.c (unported)
+    if mon.mtame:
+        return [], 0
+    count = 0
+    ecount = 0
+    buf = ""  # C 1545's buf[0] = '\0' -- the ecount==1 engulf line
+    events: List[Event] = []
+    # C 1553: the chain walk with the nexthere saved up front
+    for item in list(world.items_at(mon.pos)):
+        # C 1559: mines / sokoban prizes -- vacuous (no mines, no sokoban)
+        # C 1563-1573: the Rider-corpse arm -- revive_corpse is unported;
+        # C's !revived_it continue is the faithful reading (a Rider
+        # corpse is neither eaten nor engulfed)
+        if item.otyp == int(O.CORPSE) and item.corpsenm >= 0:
+            cp = MONS[item.corpsenm]
+            if cp is not None and is_rider(cp):
+                continue
+        # C 1576-1588: the untouchable list (the uball / uchain
+        # disjuncts are dead -- no punishment ball)
+        if (
+            (
+                item.otyp == int(O.CORPSE)
+                and item.corpsenm >= 0
+                and touch_petrifies(_mons(item.corpsenm))
+                and mon.mdata is not None
+                and not resists_ston(mon.mdata)
+            )
+            or item.oclass == int(ObjClass.ROCK)
+            or item.otyp == int(O.SCR_SCARE_MONSTER)
+        ):
+            continue
+        if (
+            not _is_organic(item)
+            # C 1595-1596: the amulet / ring skips (redundant with the
+            # material test, ported for the record)
+            or item.otyp
+            in (
+                int(O.AMULET_OF_STRANGULATION),
+                int(O.RIN_SLOW_DIGESTION),
+            )
+            # C 1600: the mstoning glob (the cockatrice egg)
+            or (_mstoning(item) and not resists_ston(mon.mdata))
+            # C 1601-1602: the green slime glob against a non-slimeproof
+            # eater (touch_artifact / opoisoned disjuncts dead)
+            or (
+                item.otyp == int(O.GLOB_OF_GREEN_SLIME)
+                and mon.mdata is not None
+                and not slimeproof(mon.mdata)
+            )
+            # C 1591: the obj_resists(5, 95) lottery -- LAST disjunct so
+            # C's `||` short-circuit holds (an organic, unresisting
+            # candidate spends exactly the one draw; a non-organic one
+            # spends none)
+            or obj_resists(world, item, 5, 95, rng)
+        ):
+            # C 1603-1613: the engulf arm
+            ecount += 1
+            if ecount == 1:
+                buf = f"The {mon.name} engulfs {item.name}."
+            elif ecount == 2:
+                buf = f"The {mon.name} engulfs several objects."
+            addinv(world, mon.id, item)  # C 1612-1613: extract + mpickobj
+        else:
+            # C 1616-1638: the devour arm
+            count += 1
+            if can_see(world, mon.pos):
+                events.append(MessageEvent(f"The {mon.name} eats {item.name}!"))
+                # C 1626-1628: the YUM YUM scroll arm -- named skip
+            else:
+                events.append(MessageEvent("You hear a slurping sound."))
+            consume_events, _died = _m_consume_obj(world, mon, item, rng)
+            events += consume_events
+            # C 1636-1638: the polymorph re-read -- dead (no polymorph)
+    if ecount > 0:
+        # C 1646-1652: the ecount tail -- the buffered line when seen,
+        # the hear line otherwise
+        if can_see(world, mon.pos) and buf:
+            events.append(MessageEvent(buf))
+        else:
+            events.append(
+                MessageEvent(
+                    "You hear "
+                    + (
+                        "a slurping sound."
+                        if ecount == 1
+                        else "several slurping sounds."
+                    )
+                )
+            )
+    return events, (1 if (count > 0 or ecount > 0) else 0)
+
+
+def meatcorpse(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
+    """C: mon.c#meatcorpse (1661-1727) -- a corpse-eater (purple worm,
+    ghoul, piranha) eats ONE corpse off its square.  Returns
+    ``(events, res)`` -- C's 0 / 1 (the polymorph re-read at 1717-1718
+    is a named skip, so 2 is unreachable).
+
+    The live subset: the pet early return (1669-1670), the corpse walk
+    (C's ``sobj_at(CORPSE, ...)`` -- the port filters the pile), the
+    vegan / flesh-petrifies skips (1679-1682), the ``quan > 1`` split
+    (1697-1698: ``splitobj(otmp, 1L)`` -- the port's splitobj returns
+    the single child, the parent keeps the rest), the cansee+canseemon
+    line or the masticating hear line (1700-1712), ``m_consume_obj``
+    (1714) and the return 1 (ONE corpse per call, C 1724).
+
+    The named skips: the Rider-revive arm (1683-1695 -- no
+    revive_corpse; a Rider corpse is SKIPPED, C's ``!revived_it``
+    continue) and the minvis newsym tail (1721-1722, display no-op)."""
+    if mon.mdata is None:
+        return [], 0
+    # C 1669: a pet's eating is handled in dog.c (unported)
+    if mon.mtame:
+        return [], 0
+    from .mkobj import splitobj  # local import
+
+    for item in list(world.items_at(mon.pos)):
+        if item.otyp != int(O.CORPSE):
+            continue  # C 1673: sobj_at(CORPSE, ...) -- skips the globs
+        corpsepm = MONS[item.corpsenm] if item.corpsenm >= 0 else None
+        if corpsepm is None:
+            continue
+        # C 1679-1682: the vegan / harmful-corpse skips
+        if vegan(corpsepm) or (
+            flesh_petrifies(corpsepm) and not resists_ston(mon.mdata)
+        ):
+            continue
+        # C 1683-1695: the Rider-revive arm -- revive_corpse is
+        # unported; C's !revived_it continue is the faithful reading
+        if is_rider(corpsepm):
+            continue
+        if item.quan > 1:
+            # C 1697-1698: eat ONE of the stack
+            item = splitobj(world, item, 1)
+        events: List[Event] = []
+        if can_see(world, mon.pos) and m_can_see_u(world, mon):
+            events.append(MessageEvent(f"The {mon.name} eats {item.name}!"))
+        else:
+            events.append(MessageEvent("You hear a masticating sound."))
+        consume_events, _died = _m_consume_obj(world, mon, item, rng)
+        events += consume_events
+        # C 1716-1718: the polymorph re-read -- dead (no polymorph)
+        return events, 1
+    return [], 0
+
+
+# ------------------------------------------------------------
 # The step hooks (the caller gate) + the full mmove()
 # ------------------------------------------------------------
 
@@ -1201,6 +1632,13 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
         # flat-stat demo monster: the pre-mmove random walk (the old
         # greedy step's fallback); C's every monster carries mons[] data
         return MMOVE_NOTHING, []
+    # C 1735-1744: the trapped-monster mintrap head -- named skip (no
+    # monster mintrap).  C 1747-1752: the meating arm IS ported -- a
+    # feeding monster stands still and digests (the counter is ticked by
+    # the step's mon_regen digest arm AND here is C's own decrement
+    # site; the port ticks once, in the step, and reads the arm here)
+    if mon.meating:
+        return MMOVE_DONE, []
     hero = world.hero
     # C 1859-1874: the approach computation -- BEFORE the search gate
     # (C's order: appr is computed at 1859-1880, the search runs at
@@ -1213,7 +1651,11 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # and goes straight to the pickup tail.
     search = monster_search_hook(world, mon, rng, appr)
     if search is not None and search[0]:
-        return MMOVE_DONE, monster_pickup_hook(world, mon, rng)
+        # C 1430's MMOVE_DONE caller: postmov runs from the search hit
+        # too, so the meat arms run here as well (C 1662's
+        # `mmoved == MMOVE_MOVED || mmoved == MMOVE_DONE`)
+        tail_events, _tail_status = monster_pickup_hook(world, mon, rng)
+        return MMOVE_DONE, tail_events
     if search is not None:
         _done, goal, appr = search
     else:
@@ -1333,8 +1775,13 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     mon.pos = (nix, niy)
     events: List[Event] = []
     events += _postmov_door(world, mon, rng)
-    # C 1662-1690: the postmov pickup tail
-    events += monster_pickup_hook(world, mon, rng)
+    # C 1662-1690: the postmov pickup tail -- the meat arms first, then
+    # mpickstuff; a meat arm's death reports MMOVE_DIED (C 1667-1680's
+    # early returns)
+    tail_events, tail_status = monster_pickup_hook(world, mon, rng)
+    events += tail_events
+    if tail_status:
+        return MMOVE_DIED, events
     return MMOVE_MOVED, events
 
 
@@ -1570,19 +2017,49 @@ def monster_search_hook(
     return (done, goal, appr)
 
 
-def monster_pickup_hook(world: World, mon: Monster, rng) -> List[Event]:
+def monster_pickup_hook(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
     """C: monmove.c#postmov's pickup tail (1662-1690): the monster
     ENDED its move (MMOVE_MOVED / MMOVE_DONE) on a square with an
-    object and can move -- try to pick one up.
+    object and can move -- the MEAT arms first (1666-1680: a
+    metallivorous monster eats metal, a cube eats / engulfs anything,
+    a corpse-eater eats a corpse), then ``mpickstuff`` (1682).
+
+    Returns ``(events, status)`` -- `status` is C's postmov early
+    return: ``MMOVE_DIED`` when a meat arm reported the monster's death
+    (meatmetal's 2; the meatobj / meatcorpse ``>= 2`` arms are
+    unreachable in the live subset -- no polymorph), else 0.
 
     The port's stand-in for C's `mcanmove` is the stuck / asleep
-    stand-in (the port has no mcanmove/mfrozen pair); the meatmetal /
-    meatobj / meatcorpse arms are the named skips (no meat system)."""
+    stand-in (the port has no mcanmove/mfrozen pair).  The minvis /
+    worm newsym tail (1685-1689) is a display no-op."""
     if is_stuck(mon) or is_asleep(mon):
-        return []
+        return [], 0
     if not world.items_at(mon.pos):
-        return []
-    return mpickstuff(world, mon, rng)
+        return [], 0
+    events: List[Event] = []
+    # C 1666-1669: the rock-mole / rust-monster arm
+    if mon.mdata is not None and metallivorous(mon.mdata):
+        meat_events, res = meatmetal(world, mon, rng)
+        events += meat_events
+        if res == 2:
+            return events, MMOVE_DIED  # C: postmov returns MMOVE_DIED
+    # C 1672-1675: the gelatinous-cube arm
+    if mon.mdata is not None and mon.mdata.pmidx == PM_GELATINOUS_CUBE:
+        meat_events, res = meatobj(world, mon, rng)
+        events += meat_events
+        if res >= 2:
+            return events, res  # C: died or forced off the level
+    # C 1677-1680: the purple-worm / ghoul arm
+    if mon.mdata is not None and corpse_eater(mon.mdata):
+        meat_events, res = meatcorpse(world, mon, rng)
+        events += meat_events
+        if res >= 2:
+            return events, res
+    # C 1682: the pickup itself (C's boolean return only rewrites
+    # mmoved to MMOVE_DONE inside postmov; the port's mpickstuff
+    # returns its events, and the caller keeps its own mmoved)
+    events += mpickstuff(world, mon, rng)
+    return events, 0
 
 
 __all__ = [
@@ -1610,6 +2087,9 @@ __all__ = [
     "mon_allowflags",
     "mon_would_consume_item",
     "mon_would_take_item",
+    "meatcorpse",
+    "meatmetal",
+    "meatobj",
     "monster_pickup_hook",
     "monster_search_hook",
     "mpickstuff",

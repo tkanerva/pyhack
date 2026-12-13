@@ -13,7 +13,57 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the trap-knowledge writers):
+**Current tree state (the meat system):
+Wave 70 landed — the meat system (HANDOFF §5's first named candidate:
+postmov's meatmetal / meatobj / meatcorpse arms, monmove.c
+1662-1690 — the named skip of Waves 60-69, reachable now that a PET
+exists): `core/monmove.py` gained `meatmetal` (the pet early return,
+the rust-monster is_rustprone / strangulation / slow-digestion skips,
+the metallic / `!obj_resists(5, 95)` gate, the oerodeproof spit-out
+arm — the `mstun = 1` write a NAMED SKIP, no monster-stun field — the
+eat arm with `meating = owt / 2 + 1`, the DEADMONSTER → 2 re-read and
+the `rnd(25) < 3` rock tail), `meatobj` (the untouchable list — the
+petrifying corpse / ROCK_CLASS / scare-monster scroll; the engulf arm
+with C's `||` SHORT-CIRCUIT, so the obj_resists draw is spent ONLY on
+an organic candidate; the ecount buffer lines), `meatcorpse` (the
+vegan / flesh-petrifies skips, the `quan > 1` split, ONE corpse per
+call), `_m_consume_obj` (the non-pet UNIT-weight heal — C 1403's
+`objects[otyp].oc_weight`, the table row, NOT the stack's owt; the
+mhealup full heal + the carrot / mhealup blind cures; the mstoning arm
+— `!resists_ston` + the "turns to stone!" line + `monstone`, which
+KILLS) and `_meatbox` (the cube engulfs the contents, the rest spill).
+`monster_pickup_hook` now returns `(events, status)` and runs the three
+meat arms BEFORE `mpickstuff` (C's order); a meat arm's death reports
+`MMOVE_DIED` (the postmov early returns).  `mmove` gained C's meating
+head (monmove.c 1747-1752 — a feeding monster stands still, MMOVE_DONE)
+and its search-hit caller now runs the tail too (C 1662's
+`MMOVE_MOVED || MMOVE_DONE`).  `Monster.meating` landed in
+`core/types.py` (the counter; `finish_meating` itself stays a named
+skip) and `core/step.py`'s monster loop got the mon_regen digest tick
+(monmove.c 313-318 — `--meating`, clamped at 0).  Named skips (each
+with its C span): `revive_corpse` (the Rider arms — C's `!revived_it`
+continue is the faithful reading, so a Rider corpse is SKIPPED), the
+polyfood / mlevelgain / slimer / deadmimic / quickmimic arms of
+m_consume_obj (no polymorph, no grow_up, no mimic), `mon_givit`, the
+pyrolisk-egg explode (typed eggs are later), `touch_artifact` (always
+True), the ICE_BOX rot arm, the YUM YUM scroll arm.  Suite **2374 →
+2407 green — the whole-suite run; mypy 154 files + flake8 + black
+clean; the mutation checks on the meatobj organic gate (exactly its
+two draw-budget pins red) and on the postmov metallivorous wiring
+(exactly its pin red) each turned their pins, restored, re-verified**.
+33 new tests in `tests/test_meat.py` + the two re-grounded hook pins
+in `tests/test_monmove.py`.
+**C facts pinned: C 1403's heal is the UNIT weight (`oc_weight`), not
+the stack's owt; C's meatobj engulf arm SHORT-CIRCUITS (a non-organic
+candidate spends NO obj_resists draw); the Rider rows keep C's
+capitalisation in PM_NAMES ("Pestilence"); the port's "rock" row is a
+GEM-class row (objects_data 3963) — the ROCK_CLASS arm needs the
+fixture to set the class by hand; the port's `obj_resists` lottery is
+C's `chance < ochance` — a roll of 0..4 RESISTS at the 5% chance (the
+first live reader with a real chance; the docstring's inversion claim
+was stale, the code was faithful).**
+
+**Previous round (the trap-knowledge writers):
 Wave 69 landed — the trap-knowledge writers (HANDOFF §5's first named
 candidate: `Monster.mtrapseen` existed since Wave 60 with live readers
 — the mfndpos harmful-trap gate, the `m_search_items` trap skip, the
@@ -1119,14 +1169,50 @@ TrapType lacks (it lands with the polymorph wave).
   port's table; the C re-read settled it (the standing fidelity
   lesson, the test-side instance).
 
+- **Tooling notes (Dec 13, the meat-system wave, Wave 70):**
+  (1) **The stale-runner lesson held a FOURTH time, in its most
+  deceptive shape**: the round spent four diagnostic runs chasing a
+  phantom `obj_resists` INVERSION (the runner's copy answering
+  `True` at preset 0 where the workspace source reads
+  `chance < ochance` = False).  The `inspect.getsource` + `dis`
+  probe INSIDE the test settled it in one run — the loaded bytecode
+  matched the workspace file all along; the first "inversion"
+  reading was the STALE copy, and the rename-away-and-back of
+  `core/mkobj.py` forced the fresh load.  When a port function's
+  behaviour contradicts its source, probe the LOADED code object
+  (`dis.dis(f)` inside a throwaway test) BEFORE believing either
+  side.  (2) **A throwaway diagnostic that must PRINT facts has to
+  FAIL carrying them** (`assert not facts, str(facts)` — the pytest
+  tool shows no stdout); keep the facts list small and scalar (the
+  tool truncates long assert messages).  (3) **`SeqRng` has no `rn1`
+  / `shuffle`**: the mksobj(ROCK) tail and the step-level random walk
+  need a counting stand-in (the `_RockRng` / `_WalkRng` patterns in
+  `tests/test_meat.py` — every roll answers 0, the methods are counted
+  so an unexpected call is loud).  (4) **The step-level tick test must
+  drive the REAL `step()`** (the mon_regen digest tick sits in the
+  monster loop of `step()`, not in `_monster_turn` — the first draft
+  called `_monster_turn` directly and the counter never moved); the
+  per-turn upkeep (the refill's `rn2(12)` per typed monster) draws
+  from the SAME rng, so the step-level rng carries everything.
+  (5) **C's m_consume_obj heal reads `objects[otyp].oc_weight` — the
+  UNIT weight from the TABLE row, not the stack's `owt`** (a long
+  sword heals 40 per unit; a corpse row weighs 0, so eating a corpse
+  heals nothing).  The port reads `OBJECTS[otyp].weight` at the heal
+  site and `mkobj.weight` at the `meating` site (C's `owt` is the
+  stack weight there) — the two C fields are DIFFERENT; do not
+  conflate them.  (6) **The port's "rock" row is a GEM-class row**
+  (objects_data 3963 — C's ROCK row is too; the ROCK_CLASS objects are
+  the boulder / statue kinds) — a ROCK_CLASS-gated arm needs the
+  fixture to set `oclass` by hand or use the boulder row.
+
 ## 5. Next steps
 
-**The trap-knowledge writers LANDED in Wave 69 (see §2); before it
-the scroll of taming landed in Wave 68 (`core/tame.py`: `tamedog` /
-`maybe_tame` / `seffect_taming`; `Monster.mtame`'s first writer).
-The next writable act: the monmove follow-ups below (the REMAINING
-named skips of Waves 60-69, each with its machinery), the scroll STUBs
-(7 of `read.c`'s `seffects()` still raise), or the small items below.
+**The meat system LANDED in Wave 70 (see §2); before it the
+trap-knowledge writers landed in Wave 69 and the scroll of taming in
+Wave 68.  The next writable act: the monmove follow-ups below (the
+REMAINING named skips of Waves 60-70, each with its machinery), the
+scroll STUBs (7 of `read.c`'s `seffects()` still raise), or the small
+items below.
 The remaining scroll STUBs each need machinery first —
 `seffect_amnesia` (the skill-drain / spell-forget system,
 PLAN-EXPERIENCE),
@@ -1139,23 +1225,32 @@ system), `seffect_food_detection` (the detect.c wave),
 (the burning oil, the broken wand, the cancellation zap) stay named
 skips for their own waves.
 
-**The monmove follow-ups (the REMAINING named skips of Waves 60-68,
+**The monmove follow-ups (the REMAINING named skips of Waves 60-69,
 each with its machinery):** the `mcalcmove` / movement-refill wave
 LANDED in Wave 63, the AT_GAZE / AT_ENGL / AT_BREA monster-target
 arms LANDED in Wave 64, the `select_hwep` wield arm LANDED in
 Wave 65, the `ohitmon` wave + the monster-target AT_SPIT arm LANDED
-in Wave 66, the stoning heads LANDED in Wave 67, and the tameness
-writers (the scroll of taming) LANDED in Wave 68 (see §2).  The
+in Wave 66, the stoning heads LANDED in Wave 67, the tameness
+writers (the scroll of taming) LANDED in Wave 68, the trap-knowledge
+writers LANDED in Wave 69, and the MEAT SYSTEM LANDED in Wave 70
+(see §2 — postmov's meatmetal / meatobj / meatcorpse arms, the
+`Monster.meating` counter, the m_move meating head and the step's
+digest tick).  The
 `thrwmm` ranged arm's DECISION (mhitm.c 396) stays deferred — the
 flight itself now stops at the target through `ohitmon`, but
 `select_rwep` / `lined_up` still read the HERO, not a monster target.
-The next candidates in priority order: the meat system (postmov's meatmetal /
-meatobj / meatcorpse arms — NOTE: a PET now exists, so postmov's
-meatobj arm is reachable), the `lined_up` combat skip (mthrowu.c
-1329-1400), the special-move arms (dog_move / covetous / shk-gd-pri /
-tengu — the shopkeeper keeps its own core.shk target walk), the
-monster mintrap head (m_move 1735-1744), and the unlock arm (monster
-keys / the MKoT).  The trap-knowledge wave's follow-ups it did NOT
+The next candidates in priority order: the `lined_up` combat skip
+(mthrowu.c 1329-1400), the special-move arms (dog_move / covetous /
+shk-gd-pri / tengu — the shopkeeper keeps its own core.shk target
+walk), the monster mintrap head (m_move 1735-1744), and the unlock
+arm (monster keys / the MKoT).  The meat wave's follow-ups it did NOT
+take (all named skips of the Wave-70 arms): `revive_corpse` (the Rider
+revival — needs the timeout.c / revival machinery), the polyfood /
+mlevelgain / slimer / deadmimic / quickmimic arms (the polymorph +
+mimic waves), `mon_givit` (the gift wave), the pyrolisk-egg explode
+(typed eggs), the ICE_BOX rot arm (the cold wave) and the `mstun`
+write (the monster-stun wave — `Monster.stunned` exists but is hero-
+shaped; the monster readers are unported).  The trap-knowledge wave's follow-ups it did NOT
 take (all named skips of the Wave-69 arms): the `madeby_u` setmangry
 anger arm (needs `setmangry` itself — the standing anger wave), the
 lit-radius walk (needs the light-source vision STUB), the remaining

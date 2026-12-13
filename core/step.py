@@ -345,6 +345,15 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
         # (energy / hunger) and is not duplicated here.
         if mon.mspec_used:
             mon.mspec_used -= 1
+        # C: mon_regen's meal digest (monmove.c 313-318): the meating
+        # counter runs down every monster turn; finish_meating at 0 is a
+        # named skip (no mimic / dog meal readers).  The m_move head
+        # (1747-1752) reads the counter and stands still while it is
+        # live (core.monmove.mmove).
+        if mon.meating:
+            mon.meating -= 1
+            if mon.meating <= 0:
+                mon.meating = 0
         # C: the hider's restrap gate (mon.c 1291-1299, the is_hider
         # arm of movemon_singlemon): an unwatched hider that hides again
         # spends the turn standing still (restrap returns TRUE -> the
@@ -584,7 +593,8 @@ def _monster_turn(world: World, mon_id: str, rng) -> List[Event]:
             if d is not None:
                 mon.pos = (mon.pos[0] + d[0], mon.pos[1] + d[1])
                 events = check_traps(world, mon_id, rng)
-                events += monster_pickup_hook(world, mon, rng)
+                tail_events, _tail_status = monster_pickup_hook(world, mon, rng)
+                events += tail_events
                 return events
         else:
             # The monster can see the hero: the FULL C-port walk
@@ -631,7 +641,8 @@ def _monster_turn(world: World, mon_id: str, rng) -> List[Event]:
         if world.map.is_walkable(dest) and world.monster_at(dest) is None:
             mon.pos = dest
             events = check_traps(world, mon_id, rng)
-            events += monster_pickup_hook(world, mon, rng)
+            tail_events, _tail_status = monster_pickup_hook(world, mon, rng)
+            events += tail_events
             return events
     return []
 

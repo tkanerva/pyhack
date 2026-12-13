@@ -1226,11 +1226,13 @@ def obj_resists(world: World, item: Item, ochance: int, achance: int, rng) -> bo
 
     The invocation-tool / Rider-corpse arms are TRUE with no lottery;
     everything else is C's `rn2(100) < chance` -- with `ochance` /
-    `achance` both 0 (monstone's only call shape today) the draw is
-    spent and the answer is FALSE (the lottery shape stays, so a
-    caller with a real chance keeps C's stream).  ``Item.oartifact``
-    does not exist yet, so the ``achance`` arm reads dead (the
-    artifact wave will re-route it).
+    `achance` both 0 (monstone's call shape) the draw is spent and the
+    answer is FALSE (the lottery shape stays, so a caller with a real
+    chance keeps C's stream: the meat system's `obj_resists(5, 95)`
+    arms are the first live readers, Wave 70 -- a roll of 0..4 RESISTS
+    at the 5% chance, the direction the meat tests pin).  ``Item.
+    oartifact`` exists (types.py) but is never written today, so the
+    ``achance`` arm reads dead (the artifact wave will write it).
     """
     otyp = int(item.otyp)
     if otyp in (

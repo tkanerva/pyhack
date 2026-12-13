@@ -1167,6 +1167,15 @@ class Monster:
     # clears sleeping + stuck only.
     mflee: int = 0
     mfleetim: int = 0
+    # C: mtmp->meating -- the in-progress meal counter (monst.h).  Written
+    # by core.monmove.meatmetal (Wave 70, mon.c 1521: `owt / 2 + 1`),
+    # ticked down by the step's per-monster mon_regen digest arm (C
+    # monmove.c 313-318: `--meating`, finish_meating at 0) and by m_move's
+    # own head (1747-1752 -- the eating monster stands still), and read by
+    # m_move's head so a feeding monster skips its walk.  finish_meating
+    # itself is the named skip (its live readers are the mimic disguise and
+    # the dog meal, neither ported); the counter is stock and tick here.
+    meating: int = 0
     # hunger (C: you.h u.uhunger / u.uhs -- src/eat.c).  The gauge is
     # 0..2000 (start 900, the init_uhunger value; negative = the
     # starving deficit); uhs is the computed HungerState.  fainted is

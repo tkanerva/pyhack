@@ -5,6 +5,95 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 70: the meat system — `meatmetal` / `meatobj` / `meatcorpse` + the postmov arms (2407 green)
+
+**Why:** HANDOFF §5's first named candidate — the meat system, the
+named skip of Waves 60-69 (postmov's meat arms, monmove.c
+1662-1690).  A PET now exists (Wave 68), so the arms are reachable;
+C is mon.c's `meatbox` 1358-1387, `m_consume_obj` 1397-1458,
+`meatmetal` 1468-1534, `meatobj` 1538-1654, `meatcorpse`
+1661-1727 and the postmov caller's three `OBJ_AT && mcanmove` arms.
+
+**What landed:**
+
+1. **`core/monmove.py`**: the whole meat surface — `meatmetal` (the
+   pet early return, the rust-monster is_rustprone / strangulation /
+   slow-digestion skips, the metallic / `!obj_resists(5, 95)` gate,
+   the oerodeproof spit-out arm — the `mstun = 1` write a named skip,
+   no monster-stun field — the eat arm with `meating = owt / 2 + 1`,
+   the DEADMONSTER → 2 re-read and the `rnd(25) < 3` rock tail),
+   `meatobj` (the untouchable list — the petrifying corpse / ROCK_CLASS
+   / scare-monster scroll; the engulf arm with C's `||`
+   short-circuit, so the obj_resists draw is spent ONLY on an organic
+   candidate; the ecount buffer lines), `meatcorpse` (the vegan /
+   flesh-petrifies skips, the `quan > 1` split, ONE corpse per call),
+   `_m_consume_obj` (the non-pet UNIT-weight heal — C 1403's
+   `objects[otyp].oc_weight`, `meatbox`'s cube-engulf / spill arms,
+   the mhealup full heal + the carrot / mhealup blind cures and the
+   mstoning arm — `!resists_ston` + the "turns to stone!" line +
+   `monstone`, which KILLS) and `_meatbox` (the contents spill /
+   engulf).  `monster_pickup_hook` now returns `(events, status)` and
+   runs the three meat arms BEFORE `mpickstuff` (C's order); a meat
+   arm's death reports `MMOVE_DIED`.  `mmove` gained C's meating head
+   (1747-1752 — a feeding monster stands still, MMOVE_DONE) and its
+   search-hit caller now runs the tail too (C 1662's
+   `MMOVE_MOVED || MMOVE_DONE`).  `Monster.meating` landed in
+   `core/types.py` (the counter; `finish_meating` itself stays a named
+   skip — its live readers are the mimic disguise and the dog meal).
+   Named skips with spans: `revive_corpse` (the Rider arms — C's
+   `!revived_it` continue is the faithful reading, so a Rider corpse
+   is SKIPPED), the polyfood / mlevelgain / slimer / deadmimic /
+   quickmimic arms of m_consume_obj, `mon_givit`, the pyrolisk-egg
+   explode (typed eggs are later), `touch_artifact` (always True),
+   the ICE_BOX rot arm, the YUM YUM scroll arm.
+2. **`core/step.py`**: the per-monster mon_regen digest tick
+   (monmove.c 313-318 — `--meating`, clamped at 0) in the monster
+   loop, and the two `_monster_turn` call sites unpack the hook's new
+   `(events, status)` pair.
+3. **`core/mkobj.py`**: `obj_resists`' docstring corrected — the
+   lottery is C's `chance < ochance` (a roll of 0..4 RESISTS at the 5%
+   chance); the meat system is its first live reader with a real
+   chance.  (The code was already C-faithful; the stale docstring
+   claimed the inversion — the fidelity re-read settled it.)
+4. **Tests**: 33 new in `tests/test_meat.py` (the eat / spit /
+   skip / pet / untouchable / stack / mhealup / mstoning-kill /
+   meatbox / hook / meating-head / step-tick arms) + the two
+   re-grounded `test_monmove.py` hook pins (the new `(events, status)`
+   return).
+
+**C facts the round pinned:** (1) C 1403's heal reads
+`objects[otyp].oc_weight` — the UNIT weight from the table, NOT the
+stack's owt (a long sword heals 40 per unit; a corpse row weighs 0,
+so eating a corpse heals nothing).
+(2) C's meatobj engulf arm SHORT-CIRCUITS — a non-organic candidate
+spends NO obj_resists draw (the empty-SeqRng tripwire pins it).  (3)
+C's `meating = owt / 2 + 1` (1521) is the meal counter the m_move head
+(1747) and mon_regen's digest (313-318) read — the port stocks and
+ticks it.  (4) The Rider rows keep C's capitalisation in PM_NAMES
+("Pestilence", not "pestilence").  (5) The port's "rock" row is a
+GEM-class row (objects_data 3963) — the ROCK_CLASS untouchable arm
+needs the fixture to set the class by hand (C's mksobj always carries
+the real class).
+
+**Tooling notes:** (1) the stale-runner lesson held a fourth time —
+the `obj_resists` direction investigation burned four runs until the
+rename-away-and-back forced a fresh load; the `inspect.getsource` +
+`dis` probe inside the test settled WHICH copy was loaded in one run
+(the loaded bytecode matched the workspace file all along — the
+first "inversion" reading was the stale copy).  (2) A throwaway
+diagnostic that must PRINT facts has to FAIL carrying them (`assert
+not facts, str(facts)`); the pytest tool truncates long assert
+messages, so keep the facts list small and scalar.  (3) `SeqRng`
+has no `rn1` / `shuffle` — the mksobj(ROCK) tail and the step-level
+random walk need a counting stand-in (the `_RockRng` / `_WalkRng`
+patterns in test_meat.py).
+
+Suite **2374 → 2407 green — the whole-suite run; mypy 154 files +
+flake8 + black clean; the mutation checks on the meatobj organic gate
+(turning exactly its two draw-budget pins red) and on the postmov
+metallivorous wiring (turning exactly its pin red) each turned their
+pins, restored, re-verified**.
+
 ## Wave 69: the trap-knowledge writers — `mons_see_trap` + `check_traps`' learn arms (2374 green)
 
 **Why:** HANDOFF §5's first named candidate — the trap-knowledge

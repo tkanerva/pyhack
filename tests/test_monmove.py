@@ -466,7 +466,9 @@ def test_search_hook_peaceful_draws_one():
 
 def test_pickup_hook_fires_on_an_object_square():
     """C postmov 1662-1690: the move ended on a gold square -- the orc
-    picks it up (the empty SeqRng pins the non-shop draw-free path)."""
+    picks it up (the empty SeqRng pins the non-shop draw-free path).
+    The hook returns (events, status) since Wave 70 (the meat arms' --
+    the orc is metallivorous-free, no arm fires -- status 0)."""
     from core.vision import vision_recalc
 
     w = _world()
@@ -474,7 +476,8 @@ def test_pickup_hook_fires_on_an_object_square():
     w.actors[orc.id] = orc
     gold = _typed(w, 1, int(O.GOLD_PIECE), (8, 4))
     vision_recalc(w)
-    events = monmove.monster_pickup_hook(w, orc, SeqRng())
+    events, status = monmove.monster_pickup_hook(w, orc, SeqRng())
+    assert status == 0
     assert gold.carrier == orc.id
     assert any("picks up" in getattr(e, "text", "") for e in events)
 
@@ -483,8 +486,8 @@ def test_pickup_hook_idle_on_an_empty_square():
     """C postmov: no object, no pickup, no draw."""
     w = _world()
     orc = _mon("orc", pos=(8, 4))
-    events = monmove.monster_pickup_hook(w, orc, SeqRng())
-    assert events == []
+    events, status = monmove.monster_pickup_hook(w, orc, SeqRng())
+    assert events == [] and status == 0
 
 
 def test_interest_gate_pctload_boundary():
