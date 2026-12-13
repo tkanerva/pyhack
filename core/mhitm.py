@@ -92,10 +92,13 @@ Named skips (each with the machinery it waits for):
     is the literal "its" (the mthrowu precedent);
   - the AT_WEAP ranged arm's ``thrwmm`` (396: the monster-target
     throw is unported -- the arm's distmin gate means an armed
-    monster at range simply does not attack here), and the wield arm
-    (406-411: ``mon_wield_item``'s NEED_HTH case needs ``select_hwep``,
-    unported -- a monster with nothing wielded attacks BARE-HANDED,
-    the documented divergence from C's take-a-weapon-first turn).
+    monster at range simply does not attack here).  The wield arm
+    (406-411) LANDED with Wave 65 (``select_hwep`` + the NEED_HTH
+    case of ``mon_wield_item``); C's ``possibly_unwield(magr,
+    FALSE)`` (411) is a named skip -- it only resets
+    ``weapon_check = NEED_WEAPON``, which ``mon_wield_item`` already
+    sets (weapon.c 807-808's NO_WEAPON_WANTED early return is dead:
+    C's own comment says the case "actually should never happen").
 """
 
 from __future__ import annotations
@@ -975,12 +978,20 @@ def mattackm(
             # named skip).
             if distmin(magr.pos, mdef.pos) > 1:
                 continue
-            # C 406-411: the wield arm -- mon_wield_item's NEED_HTH
-            # case needs select_hwep (unported); a monster with
-            # nothing wielded attacks BARE-HANDED (the documented
-            # divergence).
-            from .mthrowu import mon_wielded  # local import
+            # C 406-411: the wield arm -- a monster without a wielded
+            # weapon (or still pending a selection) spends this attack
+            # slot wielding one; a NONZERO mon_wield_item return means
+            # the wield consumed the attack (C's `return M_ATTK_MISS`).
+            from . import weapon as weapon_mod  # local import
+            from .mthrowu import mon_wield_item, mon_wielded  # local
 
+            if (
+                magr.weapon_check == weapon_mod.NEED_WEAPON
+                or mon_wielded(world, magr) is None
+            ):
+                magr.weapon_check = weapon_mod.NEED_HTH_WEAPON
+                if mon_wield_item(world, magr):
+                    return M_ATTK_MISS, events
             mwep = mon_wielded(world, magr)
             if mwep is not None and _gv_vis(world, magr, mdef):
                 _mswingsm(world, magr, mdef, mwep, events)

@@ -5,6 +5,57 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 65: the AT_WEAP wield arm — `select_hwep` + the NEED_HTH case of `mon_wield_item` (2332 green)
+
+**Why:** HANDOFF §5's first named monmove follow-up — an armed
+monster attacked BARE-HANDED because `select_hwep` was unported and
+`mon_wield_item` raised for every `weapon_check` state except
+NEED_RANGED_WEAPON.  C (mhitm.c 406-411): a monster without a
+wielded weapon spends the attack slot wielding one, and a nonzero
+`mon_wield_item` return ends the attack (`return M_ATTK_MISS`).
+
+**What landed (suite 2325 → 2332 green — the whole-suite run; mypy
+151 files + flake8 + black clean; the mutation checks on the wield
+spent-return gate, the silver gate and the bimanual gate each turned
+exactly their pin red, restored, re-verified; 7 new tests in
+`tests/test_mhitm.py`):**
+
+1. **`core/mthrowu.py`**: `select_hwep` (weapon.c 705-741 — the live
+   subset: the giant→CLUB preference arm (721-722), the
+   balrog→BULLWHIP arm when the HERO wields a weapon (723-724, C's
+   `uwep`; PM_BALROG through `mondata_data`, the PM-names idiom), the
+   HWEP table scan with C's three gates — the CORPSE row needs bare
+   hands (no W_ARMG) and no stone resistance (730-732), the bimanual
+   gate `(strong && !wearing_shield) || !big` (733, the W_ARMS slot
+   read live through `which_armor`), the silver gate
+   `material != SILVER || !hates_silver` (734-735); first pack hit per
+   table row wins — C's Oselect returns, weapon.c 469-473).  Pure:
+   NO path draws.  Named skip: the artifact loop (713-719, no
+   artifacts).  `mon_wield_item` gained the NEED_HTH_WEAPON case
+   (C 810-812: `obj = select_hwep`); the pick / axe states still
+   raise (they need digging machinery — named, not silent).
+2. **`core/mhitm.py`**: the AT_WEAP wield arm (406-411) — the gate
+   `weapon_check == NEED_WEAPON or no wielded weapon` sets
+   NEED_HTH_WEAPON and calls `mon_wield_item`; a nonzero return is
+   C's `return M_ATTK_MISS` (the wield spent the attack slot; the
+   port returns `(M_ATTK_MISS, events)` with NO draw spent — the
+   wield chain is draw-free).  C's `possibly_unwield(magr, FALSE)`
+   (411) is a named skip: it only resets `weapon_check =
+   NEED_WEAPON`, which `mon_wield_item` already sets.  The bare-handed
+   demo stream is UNTOUCHED (an empty pack still attacks bare-handed
+   with the same two dice — pinned).
+
+**C facts the round pinned:** (1) the HWEP table order puts CLUB
+(row 34) AFTER DAGGER (row 40) — the orc's "preference" is the TABLE
+order, first pack hit per row wins; (2) the giant's club preference
+fires BEFORE the table scan (C's Oselect returns immediately); (3)
+the wield is draw-free end to end (`select_hwep` + `setuwep` are
+pure — the empty-SeqRng tripwire passes); (4) the same-otyp early
+return of `mon_wield_item` (weapon.c 851-855) makes the
+NEED_WEAPON-re-trigger on an already-wielded monster harmless (0
+back, the attack proceeds — the boundary test pins the dagger's
+hitbon 2 moving the differential from 10 to 12).
+
 ## Wave 64: the monster-target special-attack arms — gazemm / gulpmm / the monster-target breamm (2325 green)
 
 **Why:** HANDOFF §5's first named monmove follow-up — the AT_GAZE /

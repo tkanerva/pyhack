@@ -67,10 +67,11 @@ flies ``m_throw``, which stops at the target through ``ohitmon``, so
 a monster-target spit would waste its venom unless ``ohitmon`` lands
 first), ``ucatchgem`` /
 ``u_catch_thrown_obj`` (the hero cannot catch, §5.9), ``hit_bars`` /
-``hits_bars`` (no IRONBARS terrain, §5.10), ``select_hwep`` /
-``mwepgone`` / ``setmnotwielded`` / ``possibly_unwield`` (the mon.c
-wave -- the ``weapon_check`` states that need them raise there).
-(``breamm`` / ``breamu`` LANDED with PLAN-BREATH phase E, above.)
+``hits_bars`` (no IRONBARS terrain, §5.10), ``mwepgone`` /
+``setmnotwielded`` / ``possibly_unwield`` (the mon.c wave -- the
+``weapon_check`` states that need them raise there).
+(``breamm`` / ``breamu`` LANDED with PLAN-BREATH phase E, above;
+``select_hwep`` LANDED with Wave 65, below.)
 
 The two mutation channels (PLAN-THROW.md decision 5), exactly as
 core.throw uses them: item movement (splitobj / freeinv / useup /
@@ -149,16 +150,20 @@ from .mondata import (
     M_SEEN_REFL,
     bigmonst,
     cvt_adtyp_to_mseenres,
+    hates_silver,
     is_animal,
     is_elf,
+    is_giant,
     is_lord,
     is_mplayer,
     is_prince,
     m_seenres,
     mindless,
+    resists_ston,
     strongmonst,
     throws_rocks,
 )
+from .mondata_data import PM_BALROG
 from .monst_defs import (
     AD_ACID,
     AD_COLD,
@@ -172,7 +177,7 @@ from .monst_defs import (
     S_KOP,
     PerMonst,
 )
-from .objects import OBJECTS, ObjClass, ObjType, Skill, W_WEP
+from .objects import OBJECTS, Material, ObjClass, ObjType, Skill, W_ARMS, W_ARMG, W_WEP
 from .types import (
     DamageType,
     Direction,
@@ -1417,6 +1422,64 @@ def select_rwep(world: World, mon: Monster) -> Optional[Item]:
     return None
 
 
+def select_hwep(world: World, mon: Monster) -> Optional[Item]:
+    """C: select_hwep (weapon.c 705-741): pick the monster's hand-to-hand
+    weapon -- the artifact loop (713-719, named skip: no artifacts),
+    then the giant / balrog preferences (721-724: a giant loves a club;
+    a balrog facing the hero's wielded weapon loves a bullwhip), then
+    the HWEP table in order with C's three gates: the CORPSE row needs
+    bare hands (no W_ARMG) and no stone resistance (730-732), the
+    bimanual gate ``(strong && !wearing_shield) || !big`` (733), and the
+    silver gate ``material != SILVER || !hates_silver`` (734-735).
+    Returns the first pack hit (C's Oselect returns immediately --
+    weapon.c 469-473); None when the monster has nothing to wield.
+    Pure: NO path draws.
+
+    ``wearing_shield`` is C's ``misc_worn_check & W_ARMS`` read live
+    through ``which_armor``; the balrog arm reads the HERO's wielded
+    weapon through ``mon_wielded(world, hero)`` (C's ``uwep``)."""
+    mdata: Optional[PerMonst] = mon.mdata
+    strong = mdata is not None and strongmonst(mdata)
+    wearing_shield = which_armor(world, mon, W_ARMS) is not None
+    # C 721-724: giants just love to use clubs; a balrog facing the
+    # hero's wielded weapon loves a bullwhip
+    if mdata is not None and is_giant(mdata):
+        otmp = _oselect(mon, int(O.CLUB))
+        if otmp is not None:
+            return otmp
+    elif (
+        mdata is not None
+        and mdata.pmidx == PM_BALROG
+        and mon_wielded(world, world.hero) is not None
+    ):
+        otmp = _oselect(mon, int(O.BULLWHIP))
+        if otmp is not None:
+            return otmp
+    # C 729-737: the HWEP table in preference order; the first pack
+    # hit wins (Oselect returns)
+    for hwep_otyp in weapon.HWEP:
+        row = OBJECTS[hwep_otyp]
+        if hwep_otyp == int(O.CORPSE):
+            # C 730-732: gloves (or a stone resister) rule out the corpse
+            if which_armor(world, mon, W_ARMG) is not None:
+                continue
+            if mdata is not None and resists_ston(mdata):
+                continue
+        if not ((strong and not wearing_shield) or not row.big):
+            continue  # C 733: only strong monsters wield big weapons
+        if (
+            row.material == Material.SILVER
+            and mdata is not None
+            and hates_silver(mdata)
+        ):
+            continue  # C 734-735
+        otmp = _oselect(mon, hwep_otyp)
+        if otmp is not None:
+            return otmp
+    # C 739-740: failure
+    return None
+
+
 def _launcher_for(mon: Monster, skill: int) -> Optional[Item]:
     """C's propellor oselect chain for an ammo row (weapon.c 631-647):
     the bows in C's order (yumi, elven, plain, orcish) for P_BOW, the
@@ -1453,18 +1516,21 @@ def mon_wield_item(world: World, mon: Monster) -> bool:
     The artifact-light and ``bknown`` halves are dead (no artifacts,
     no belief bookkeeping).
 
-    The other ``weapon_check`` states raise: the NEED_WEAPON /
-    NEED_HTH / pick / axe cases need ``select_hwep`` (the mon.c wave
-    -- the stub stays visible there, not silently wrong here)."""
+    The NEED_HTH_WEAPON case is C's (810-812): run ``select_hwep`` and
+    wield its answer (Wave 65 -- the AT_WEAP wield arm of mhitm).  The
+    remaining states (the pick / axe cases) still raise: they need
+    digging machinery the port does not have (named, not silent)."""
     if mon.weapon_check == weapon.NO_WEAPON_WANTED:
         # C 807-808: already tried and failed
         return False
     if mon.weapon_check == weapon.NEED_RANGED_WEAPON:
         obj = select_rwep(world, mon)
+    elif mon.weapon_check == weapon.NEED_HTH_WEAPON:
+        obj = select_hwep(world, mon)
     else:
         raise NotImplementedError(
-            "mon_wield_item: the NEED_WEAPON / NEED_HTH / pick / axe "
-            "weapon_check states need select_hwep (the mon.c wave)"
+            "mon_wield_item: the pick / axe weapon_check states need "
+            "digging machinery (the mon.c wave)"
         )
     if obj is None:
         mon.weapon_check = weapon.NEED_WEAPON
@@ -1501,6 +1567,7 @@ __all__ = [
     "linedup",
     "m_lined_up",
     "select_rwep",
+    "select_hwep",
     "mon_wield_item",
     "mon_wielded",
     "mwelded",

@@ -374,6 +374,171 @@ def test_hitmm_silver_sear_line():
 
 
 # ------------------------------------------------------------
+# The AT_WEAP wield arm (Wave 65: C 406-411 + select_hwep,
+# weapon.c 705-741)
+# ------------------------------------------------------------
+
+
+def _wielded_item(kind: str, carrier: str, item_id: str, wield: bool = True) -> Item:
+    """A real-otyp fixture item carried (and optionally wielded) by
+    `carrier` -- the hand-built pattern of the silver-sear test above,
+    with the fine oclass so core.weapon's hitval reads the real row."""
+    from core.objects import ObjClass, ObjType, W_WEP
+    from core.types import ObjectType
+
+    otyp = int(ObjType[kind.upper().replace(" ", "_").replace("-", "_")])
+    it = Item(
+        id=item_id,
+        otype=ObjectType.WEAPON,
+        name=kind,
+        otyp=otyp,
+        oclass=int(ObjClass.WEAPON),
+        quan=1,
+        carrier=carrier,
+        owornmask=int(W_WEP) if wield else 0,
+    )
+    return it
+
+
+def test_select_hwep_orc_prefers_club_over_dagger():
+    """weapon.c 691-701 + 729-737: the orc carries a dagger AND a club;
+    the HWEP table puts CLUB (row 34) AFTER DAGGER (row 40), so the
+    first pack hit in TABLE order wins -- the CLUB.  Pure: no draw."""
+    w = _world(monsters=[_mon("orc", pos=(8, 4))])
+    orc = w.actors["orc_0"]
+    dagger = _wielded_item("dagger", "orc_0", "w_dagger", wield=False)
+    club = _wielded_item("club", "orc_0", "w_club", wield=False)
+    orc.inventory.extend([dagger, club])
+    from core import mthrowu
+
+    assert mthrowu.select_hwep(w, orc) is club
+
+
+def test_select_hwep_giant_prefers_club():
+    """C 721-722: a giant loves clubs -- the giant row carries a dagger
+    and a two-handed sword; the is_giant arm's Oselect(CLUB) comes
+    BEFORE the table scan, and the table's first row the giant CAN
+    carry is the two-handed sword (row 4, big -- the giant is
+    M2_STRONG and shieldless)."""
+    w = _world(monsters=[_mon("giant", pos=(8, 4))])
+    giant = w.actors["giant_0"]
+    dagger = _wielded_item("dagger", "giant_0", "w_dagger", wield=False)
+    ths = _wielded_item("two-handed sword", "giant_0", "w_ths", wield=False)
+    giant.inventory.extend([dagger, ths])
+    from core import mthrowu
+
+    # no club carried: the preference arm misses, the table scan picks
+    # the two-handed sword (the giant is strong, no shield)
+    assert mthrowu.select_hwep(w, giant) is ths
+    # with a club carried, the giant arm returns it (C's Oselect returns)
+    club = _wielded_item("club", "giant_0", "w_club", wield=False)
+    giant.inventory.append(club)
+    assert mthrowu.select_hwep(w, giant) is club
+
+
+def test_select_hwep_bimanual_gate_kobold():
+    """C 733: only STRONG monsters wield big weapons -- the kobold row
+    is not M2_STRONG, so the big two-handed sword (table row 4) is
+    skipped and the small dagger (row 40) wins."""
+    w = _world(monsters=[_mon("kobold", pos=(8, 4))])
+    kob = w.actors["kobold_0"]
+    dagger = _wielded_item("dagger", "kobold_0", "w_dagger", wield=False)
+    ths = _wielded_item("two-handed sword", "kobold_0", "w_ths", wield=False)
+    kob.inventory.extend([dagger, ths])
+    from core import mthrowu
+
+    assert mthrowu.select_hwep(w, kob) is dagger
+
+
+def test_select_hwep_silver_gate_wererat():
+    """C 734-735: a silver-HATING monster (the wererat row: M2_WERE)
+    will not pick silver weapons -- carrying the silver saber AND a
+    club, the silver saber (table row 13) is skipped and the club wins."""
+    w = _world(monsters=[_mon("wererat", pos=(8, 4))])
+    rat = w.actors["wererat_0"]
+    saber = _wielded_item("silver saber", "wererat_0", "w_saber", wield=False)
+    club = _wielded_item("club", "wererat_0", "w_club", wield=False)
+    rat.inventory.extend([saber, club])
+    from core import mthrowu
+
+    assert mthrowu.select_hwep(w, rat) is club
+
+
+def test_mattackm_armed_monster_spends_the_attack_wielding():
+    """C 406-410: the bare-handed orc (no wielded weapon) carries a
+    dagger -- the AT_WEAP arm sets NEED_HTH_WEAPON, mon_wield_item wields
+    it and returns 1, and mattackm RETURNS M_ATTK_MISS (the wield spent
+    the attack slot; no dieroll, no damage -- the empty-SeqRng tripwire).
+    The wield itself draws nothing (select_hwep + setuwep are pure)."""
+    w = _world(
+        monsters=[
+            _mon("orc", pos=(8, 4)),
+            _mon("goblin", pos=(7, 4), hp=20, max_hp=20),
+        ]
+    )
+    orc = w.actors["orc_0"]
+    goblin = w.actors["goblin_0"]
+    dagger = _wielded_item("dagger", "orc_0", "w_dagger", wield=False)
+    orc.inventory.append(dagger)
+    hp_before = goblin.hp
+    result, events = mhitm.mattackm(w, orc, goblin, SeqRng())
+    assert result == mhitm.M_ATTK_MISS
+    assert goblin.hp == hp_before
+    assert dagger.owornmask & 0x100  # W_WEP: the wield landed
+    assert orc.weapon_check == 1  # NEED_WEAPON (mon_wield_item's reset)
+    assert _msgs(events) == []
+
+
+def test_mattackm_bare_handed_tripwire_unchanged():
+    """The EMPTY-pack orc still attacks bare-handed (select_hwep
+    returns None -> mon_wield_item resets to NEED_WEAPON and returns 0
+    -> the fall-through runs with mwep = None).  The draw stream is the
+    SAME as the Wave-62 pin: rnd(20) then d(1,8) -- no wield die."""
+    w = _world(
+        monsters=[
+            _mon("orc", pos=(8, 4)),
+            _mon("goblin", pos=(7, 4), hp=20, max_hp=20),
+        ]
+    )
+    orc = w.actors["orc_0"]
+    goblin = w.actors["goblin_0"]
+    hp_before = goblin.hp
+    result, events = mhitm.mattackm(w, orc, goblin, SeqRng(1, 8))
+    assert result & mhitm.M_ATTK_HIT
+    assert goblin.hp == hp_before - 8
+
+
+def test_mattackm_wielded_dagger_moves_the_dieroll_boundary():
+    """The follow-up armed hit (C 412-416): the orc ALREADY wields a
+    dagger -- the gate ORs, so NEED_WEAPON re-triggers
+    mon_wield_item, but the same-otyp early return (weapon.c 851-855)
+    makes it harmless (0 back; no wield of the carried dagger -- it
+    stays unwielded).  The dagger's hitbon 2 moves the differential to
+    12, so a dieroll of 11 HITS (bare-handed 10 would miss) and 12
+    MISSES (boundary moved by the weapon)."""
+    w = _world(
+        monsters=[
+            _mon("orc", pos=(8, 4)),
+            _mon("goblin", pos=(7, 4), hp=30, max_hp=30),
+        ]
+    )
+    orc = w.actors["orc_0"]
+    goblin = w.actors["goblin_0"]
+    dagger = _wielded_item("dagger", "orc_0", "w_dagger")
+    orc.inventory.append(dagger)
+    _sight(w)
+    hp_before = goblin.hp
+    result, events = mhitm.mattackm(w, orc, goblin, SeqRng(11, 8))
+    assert result & mhitm.M_ATTK_HIT
+    assert goblin.hp == hp_before - 8
+    msgs = _msgs(events)
+    assert any("swings" in m and "dagger" in m for m in msgs)
+    # the boundary: 12 misses (11 hit above; the weapon moved it by one)
+    result, _events = mhitm.mattackm(w, orc, goblin, SeqRng(12, 8))
+    assert result == mhitm.M_ATTK_MISS
+
+
+# ------------------------------------------------------------
 # mdisplacem (C 179-267)
 # ------------------------------------------------------------
 

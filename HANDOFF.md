@@ -13,7 +13,32 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the monster-target special-attack round):
+**Current tree state (the AT_WEAP wield round):
+Wave 65 landed — the `select_hwep` wield arm of the AT_WEAP arm
+(mhitm.c 406-411, HANDOFF §5's first named monmove follow-up):
+`core/mthrowu.py` gained `select_hwep` (weapon.c 705-741's live
+subset — the giant→CLUB and balrog→BULLWHIP preference arms (PM_BALROG
+through `mondata_data`, the hero's wielded weapon for C's `uwep`),
+the HWEP table scan with C's three gates (the CORPSE row needs bare
+hands + no stone resistance; the bimanual gate through the live
+W_ARMS slot; the silver gate through `hates_silver`), first pack hit
+per table row wins (C's Oselect returns) — PURE, no path draws; the
+artifact loop is a named skip), and `mon_wield_item` gained the
+NEED_HTH_WEAPON case (C 810-812; the pick / axe states still raise —
+they need digging machinery, named not silent).  `core/mhitm.py`'s
+AT_WEAP arm now runs the wield gate (NEED_WEAPON or no wielded weapon
+→ NEED_HTH → `mon_wield_item`; nonzero return → `return M_ATTK_MISS`
+— the wield spent the attack slot, NO draw spent); C's
+`possibly_unwield(magr, FALSE)` is a named skip (it only resets
+`weapon_check`, which `mon_wield_item` already sets).  An armed
+monster now takes a weapon-first turn; the empty-pack bare-handed
+stream is UNTOUCHED (pinned).  Suite **2325 → 2332 green — the
+whole-suite run; mypy 151 files + flake8 + black clean; the mutation
+checks on the wield spent-return gate, the silver gate and the
+bimanual gate each turned exactly their pin red, restored,
+re-verified**.  7 new tests in `tests/test_mhitm.py`.
+
+**Previous round (the monster-target special-attack round):
 Wave 64 landed — the AT_GAZE / AT_ENGL / AT_BREA monster-target arms
 of `mattackm` (mhitm.c 492-564, Wave 62's dead `continue` arm):
 `_gazemm` (736-803's live subset — the `mundetected` clear, the
@@ -821,14 +846,35 @@ TrapType lacks (it lands with the polymorph wave).
   SURVIVE to a gate inside the loop must pick a status the pre-loop
   does not clear (blind, not sleep).
 
+- **Tooling notes (Dec 13, the AT_WEAP wield round, Wave 65):**
+  (1) **The previous reconnaissance round died with ZERO code
+  written** (the tool-call budget burned on re-issued greps) — the
+  recovery round re-derived nothing: the prepared design in its
+  "Plan for the next round" section held to the letter (every anchor
+  verified, every gate located) and the implementation took a handful
+  of edits.  When a dead round leaves a complete design, IMPLEMENT it
+  first and verify only as the compiler / tests force.  (2) `S_BALROG`
+  does NOT exist as a monster class -- a balrog's `mlet` is `S_DEMON`;
+  the row lookup is `mondata_data.PM_BALROG` (the standing PM-names
+  lesson, a THIRD instance: PM_CLERIC, PM_GRID_BUG, PM_BALROG).  (3)
+  `Item.otype` is the COARSE `core.types.ObjectType` enum (not an
+  int) -- a hand-built fixture passing `otype=0` fails mypy; use
+  `ObjectType.WEAPON` (the standing phase-E fixture lesson).  (4) The
+  `ObjType[...]` enum-name lookup needs SPACES replaced too
+  ("two-handed sword" -> TWO_HANDED_SWORD), not just dashes.  (5)
+  The bimanual-gate mutation check needed a NEW pin (the kobold
+  test): the existing giant / orc / wererat fixtures all pass the
+  gate legitimately -- a gate whose every fixture is on the same side
+  of it mutates invisibly (the Wave-64 masked-gate lesson, re-run).
+
 ## 5. Next steps
 
-**The monster-target special-attack arms LANDED in Wave 64 (see §2) —
-a confused / displaced monster now gazes, engulfs and breathes at the
-monster in its target square.  The next writable act: the monmove
-follow-ups below (the REMAINING named skips of Waves 60-64, each with
-its machinery), the scroll STUBs (8 of `read.c`'s `seffects()` still
-raise), or the small items below.  The remaining scroll STUBs each need machinery first —
+**The AT_WEAP wield arm LANDED in Wave 65 (see §2) — an armed monster
+now spends its attack slot wielding a weapon (select_hwep + the
+NEED_HTH case).  The next writable act: the monmove follow-ups below
+(the REMAINING named skips of Waves 60-65, each with its machinery),
+the scroll STUBs (8 of `read.c`'s `seffects()` still raise), or the
+small items below.  The remaining scroll STUBs each need machinery first —
 `seffect_amnesia` (the skill-drain / spell-forget system,
 PLAN-EXPERIENCE), `seffect_taming` (the tameness system —
 `Monster.mtame` now EXISTS, default 0, the readers are live),
@@ -841,19 +887,17 @@ system), `seffect_food_detection` (the detect.c wave),
 (the burning oil, the broken wand, the cancellation zap) stay named
 skips for their own waves.
 
-**The monmove follow-ups (the REMAINING named skips of Waves 60-64,
+**The monmove follow-ups (the REMAINING named skips of Waves 60-65,
 each with its machinery):** the `mcalcmove` / movement-refill wave
-LANDED in Wave 63 and the AT_GAZE / AT_ENGL / AT_BREA monster-target
-arms LANDED in Wave 64 (see §2 — `_gazemm` / `_engulf_target` /
-`_gulpmm` in core.mhitm + the monster-target `breamm` half in
-core.mthrowu; the AT_SPIT arm STAYS deferred with `ohitmon` — C's
-spitmm flies `m_throw`, which stops at the target through `ohitmon`,
-so a monster-target spit would waste its venom unless `ohitmon`
-lands first; the `ohitmon` wave unblocks BOTH the spit and the
-thrwmm ranged arm).  The next candidates in priority order: the
-`select_hwep` wield arm of the AT_WEAP arm (an armed monster attacks
-bare-handed today), the `ohitmon` wave (the monster-target missile
-stop — unblocks the spit + thrwmm), the stoning heads (`monstone`
+LANDED in Wave 63, the AT_GAZE / AT_ENGL / AT_BREA monster-target
+arms LANDED in Wave 64 and the `select_hwep` wield arm LANDED in
+Wave 65 (see §2).  The AT_SPIT arm STAYS deferred with `ohitmon` —
+C's spitmm flies `m_throw`, which stops at the target through
+`ohitmon`, so a monster-target spit would waste its venom unless
+`ohitmon` lands first; the `ohitmon` wave unblocks BOTH the spit and
+the thrwmm ranged arm.  The next candidates in priority order: the
+`ohitmon` wave (the monster-target missile stop — unblocks the spit
++ thrwmm), the stoning heads (`monstone`
 unported — mdamagem + mdisplacem), the tameness writers (the scroll
 of taming — `mpickstuff`'s `!mtame && in_shop` skip and `can_carry`'s
 `mpeaceful && !mtame` gate are live reads of the new field), the
