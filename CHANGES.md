@@ -5,6 +5,82 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 66: the `ohitmon` wave — the monster-target missile stop + the monster-target `spitmm` (2340 green)
+
+**Why:** HANDOFF §5's first named candidate — the `ohitmon` wave
+unblocks BOTH the monster-target spit AND the thrwmm ranged arm's
+flight.  C (mthrowu.c 316-502): an object launched by someone other
+than the player attacks a monster; returns 1 when the object has
+stopped (hit or range used up), 0 when it keeps going.  Before this
+wave a monster's missile FLEW PAST other monsters (the m_throw
+per-tile branch was a named skip), and the mhitm AT_SPIT arm read
+dead.
+
+**What landed (suite 2332 → 2340 green — the whole-suite run; mypy
+151 files + flake8 + black clean; the mutation checks on the ohitmon
+stop, the silver gate and the blinding gate each turned exactly their
+pin red, restored, re-verified; 7 new tests + one re-grounded pin):**
+
+1. **`core/mthrowu.py`**: `ohitmon` (the live subset — the
+   `5 + find_mac + omon_adj` to-hit with the `rnd(20)` die (the
+   m_lev / artifact `spec_abon` arms are DEAD: both read `gm.marcher`,
+   the hero-path global the monster-target callers never set);
+   the miss line ("The dagger misses the Orc." — C's `miss()` shape,
+   the module's vision divergence: always spoken); the `!range`
+   landing (the missile drops at the monster's square, C 357-359);
+   the damage arm — `dmgval`, the ACID_VENOM resistance zero
+   (374-375), the wake (382), the hit line (C's `hit()` shape), the
+   silver-sear line (418-432, the "its" reduction), the acid-venom
+   "burns" line (433-443), the damage through `apply_damage` (the
+   mhitm `_mdamagem` contract: the applied events are DROPPED on a
+   non-death, only the death events ride out), the blinding arm
+   (470-489: the `can_blnd` reduces to the target's own blind state,
+   the `rnd(25) + 20` blindinc rides the StatusEvent), and the
+   `drop_throw` landing at the monster's square.  Named skips, each
+   with its C span: the potion arm (no potion contents), the poison
+   arm (no `Item.opoisoned`), the petrifying-egg arm (no stoning),
+   `setmangry` (unported), the mimic `seemimic` head (no M_AP_TYPE),
+   the `range == -1` re-free arm (the rolling-boulder dead code).
+   `m_throw`'s per-tile monster branch (679-686) now calls it: a
+   nonzero return breaks the flight, a FALSE return (the miss with
+   range left) FALLS THROUGH to the flightcheck tail (no `continue` —
+   C's own flow).  C's `forcehit` die (798) stays a named skip: its
+   only reader is the dead IRONBARS arm.
+2. **`core/mthrowu.py`**: `spitmm` gained the `mtarg` arm (C's
+   `gm.mtarget`, 1032-1057): the venom aims at the monster target
+   (`m_lined_up_mon`, the `sgn(mtarg - mon)` direction, the
+   `rn2(BOLT_LIM - dist)` gate against the target's distance) and the
+   flight stops at it through `ohitmon`.  C's `gm.mtarget` global is
+   DEAD in the port (its only readers are ohitmon's marcher-gated
+   m_lev bonus and the `verbose && !gm.mtarget` message arms — all
+   named skips).
+3. **`core/mhitm.py`**: the AT_SPIT arm (538-564) now runs the
+   monster-target `spitmm` — the events ride the caller's list (the
+   damage is applied in place by ohitmon's own `apply_damage`), the
+   loop pretends the hit (C 552-559) and re-reads the deaths directly
+   (the breamm arm's shape).
+4. **Tests**: 7 new (5 in `tests/test_mthrowu.py` — the dagger hit
+   line + damage + landing, the miss-with-range-keeps-flying, the
+   acid-venom damage + burn line, the silver sear, the blinding
+   venom; 2 in `tests/test_mhitm.py` — the naga's AT_SPIT at a
+   distant monster, the point-blank refusal) + the re-grounded
+   `test_m_throw_stops_at_a_monster_and_a_wall_still_stops` (the old
+   pass-through pin; the new pin carries the ohitmon miss die and
+   the wall stop).
+
+**C facts the round pinned:** (1) C's `ohitmon` returns 1 on a HIT
+at ANY range (the 685-686 break) — the break is only observable when
+the hit lands with range left (the masked-geometry lesson: a hit at
+`remaining == 0` lands the same square with or without it); (2) C's
+`miss()` / `hit()` read `The(mshot_xname)` — the article shape is the
+missile's own name, the target is `mon_nam` ("it" in the port);
+(3) the `forcehit` die (798) is spent on every walked square but its
+only reader is the IRONBARS arm — spending it would shift every
+pinned draw stream for a dead value (named skip, documented);
+(4) C's `gm.mtarget` / `gm.marcher` are hero-path globals the
+monster-target callers never set — ohitmon's m_lev bonus and the
+verbose message arms are dead for every monster-target missile.
+
 ## Wave 65: the AT_WEAP wield arm — `select_hwep` + the NEED_HTH case of `mon_wield_item` (2332 green)
 
 **Why:** HANDOFF §5's first named monmove follow-up — an armed

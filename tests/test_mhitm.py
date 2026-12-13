@@ -1013,3 +1013,93 @@ def test_mattackm_red_naga_breathes_fire_at_a_distant_monster():
     assert result & mhitm.M_ATTK_HIT  # C 552-555: pretend we hit
     assert goblin.hp == 14  # 20 - 6
     assert naga.mspec_used == 0  # the !utarget short-circuit
+
+
+# ------------------------------------------------------------
+# Wave 66 -- the AT_SPIT arm (C: mhitm.c 538-564 + the monster-
+# target spitmm half, mthrowu.py)
+# ------------------------------------------------------------
+
+
+def _naga(pos=(8, 4), **kw) -> Monster:
+    """A black naga (its table row: Attack(AT_SPIT, AD_ACID, 0, 0)
+    after the bite) built from the row's own stats (the test_mthrowu
+    _spitter helper's shape, inlined -- no sibling-test import)."""
+    from core.monst import MONS
+
+    data = MONS[PM_NAMES.index("black naga")]
+    assert data is not None
+    kw.setdefault("hp", 16)
+    kw.setdefault("max_hp", kw["hp"])
+    kw.setdefault("ac", data.ac or 10)
+    return make_monster(
+        "naga",
+        pos=pos,
+        name="Naga",
+        mdata=data,
+        mnum=data.pmidx,
+        **kw,
+    )
+
+
+def test_mattackm_spit_at_a_distant_monster_venom_stops_at_it():
+    """C 538-564 + the monster-target spitmm (mthrowu.py, Wave 66):
+    the black naga at (8, 4), the goblin THREE squares east (11, 4)
+    -- lined up, not adjacent, so C 547-559 runs
+    spitmm(magr, mattk, mdef).  The draws, in C's order:
+
+    - slot 0's bite: the distmin > 1 gate (C 429-431) refuses --
+      NO draw;
+    - the spit gate ``rn2(BOLT_LIM - 3)`` (C 1050): preset 0 (the
+      venom flies);
+    - ohitmon's to-hit ``rnd(20)``: preset 5 -- tmp = 5 + find_mac
+      (the goblin row's ac) + omon_adj, a hit;
+    - dmgval's TWO dice (the wsdam rnd(6) + the ACID_VENOM extra
+      rnd(6)): presets 3, 2 -> 5;
+    - the venom breaks on landing (no mulch roll).
+
+    The loop pretends the hit (C 552-555), the goblin loses 5 hp
+    through the choke point, and the venom is gone."""
+    w = _world(
+        monsters=[
+            _naga(pos=(8, 4)),
+            _mon("goblin", pos=(11, 4), hp=20, max_hp=20),
+        ]
+    )
+    naga = w.actors["naga_0"]
+    goblin = w.actors["goblin_0"]
+    _sight(w)  # the m_lined_up_mon gate reads clear_path
+    result, events = mhitm.mattackm(w, naga, goblin, SeqRng(0, 5, 3, 2))
+    assert result & mhitm.M_ATTK_HIT  # C 552-555: pretend we hit
+    assert goblin.hp == 20 - 5  # the _mon goblin's hp is 20
+    msgs = _msgs(events)
+    assert any("spits venom" in m for m in msgs)
+    from core.objects import ObjType
+
+    assert not any(
+        int(it.otyp) == int(ObjType.ACID_VENOM) and it.pos is not None
+        for it in w.items.values()
+    )  # the venom broke on landing
+
+
+def test_mattackm_spit_at_point_blank_range_is_refused():
+    """C 547 + 560-563 (the AT_SPIT arm's point-blank gate): the
+    naga ADJACENT to the goblin -- ``monnear`` refuses the ranged
+    attack (attk = 0, NO draw; the empty SeqRng is the tripwire).
+    Slot 0's bite settles the damage (dieroll 1 vs tmp 10: hit;
+    d(2,6) = 3 + 3 = 6)."""
+    w = _world(
+        monsters=[
+            _naga(pos=(8, 4)),
+            _mon("goblin", pos=(7, 4), hp=20, max_hp=20),
+        ]
+    )
+    naga = w.actors["naga_0"]
+    goblin = w.actors["goblin_0"]
+    _sight(w)
+    result, events = mhitm.mattackm(w, naga, goblin, SeqRng(1, 3, 3))
+    # slot 0: the bite hits (1 vs 10), d(2,6) = 6; slot 1: the SPIT
+    # arm refuses (adjacent -- C 560-563, attk = 0, no draw)
+    assert result & mhitm.M_ATTK_HIT
+    assert goblin.hp == 20 - 6
+    assert not any("spits" in m for m in _msgs(events))

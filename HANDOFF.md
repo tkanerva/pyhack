@@ -13,7 +13,48 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the AT_WEAP wield round):
+**Current tree state (the `ohitmon` wave):
+Wave 66 landed — the monster-target missile stop (mthrowu.c
+316-502, HANDOFF §5's first named candidate: the wave that unblocks
+the monster-target spit AND the thrwmm ranged arm's flight):
+`core/mthrowu.py` gained `ohitmon` (the live subset — the
+`5 + find_mac + omon_adj` to-hit with the `rnd(20)` die (the m_lev /
+artifact `spec_abon` arms are DEAD: both read `gm.marcher`, the
+hero-path global the monster-target callers never set); the miss
+line (C's `miss()` shape, the module's vision divergence: always
+spoken); the `!range` landing at the monster's square (357-359);
+the damage arm — `dmgval`, the ACID_VENOM resistance zero
+(374-375), the wake (382), the hit line (C's `hit()` shape), the
+silver-sear line (418-432), the acid-venom "burns" line
+(433-443), the damage through `apply_damage` (the mhitm `_mdamagem`
+contract: the applied events are DROPPED on a non-death), the
+blinding arm (470-489: the `can_blnd` reduces to the target's own
+blind state, the `rnd(25) + 20` blindinc rides the StatusEvent), and
+the `drop_throw` landing.  Named skips, each with its C span: the
+potion arm, the poison arm (no `Item.opoisoned`), the petrifying-egg
+arm (no stoning), `setmangry`, the mimic head, the `range == -1`
+re-free arm (the rolling-boulder dead code)).  `m_throw`'s per-tile
+monster branch (679-686) now calls it: a nonzero return BREAKS the
+flight, a FALSE return (the miss with range left) FALLS THROUGH to
+the flightcheck tail (no `continue` — C's own flow; C's `forcehit`
+die (798) stays a named skip — its only reader is the dead IRONBARS
+arm).  `spitmm` gained the `mtarg` arm (C's `gm.mtarget`:
+`m_lined_up_mon`, the `sgn(mtarg - mon)` direction, the
+`rn2(BOLT_LIM - dist)` gate against the target's distance); the
+global itself is DEAD in the port (its only readers are the
+marcher-gated m_lev bonus and the `verbose && !gm.mtarget` message
+arms — all named skips).  `core/mhitm.py`'s AT_SPIT arm now runs the
+monster-target `spitmm` (the events ride the caller's list, the loop
+pretends the hit — C 552-559 — and re-reads the deaths directly, the
+breamm arm's shape).  A monster's missile now STOPS at another
+monster; the hero-target stream is untouched (pinned).  Suite
+**2332 → 2340 green — the whole-suite run; mypy 151 files + flake8
++ black clean; the mutation checks on the ohitmon stop, the silver
+gate and the blinding gate each turned exactly their pin red,
+restored, re-verified**.  7 new tests (5 in `tests/test_mthrowu.py`,
+2 in `tests/test_mhitm.py`) + the re-grounded wall-stop pin.
+
+**Previous round (the AT_WEAP wield round):
 Wave 65 landed — the `select_hwep` wield arm of the AT_WEAP arm
 (mhitm.c 406-411, HANDOFF §5's first named monmove follow-up):
 `core/mthrowu.py` gained `select_hwep` (weapon.c 705-741's live
@@ -254,9 +295,10 @@ TrapType lacks (it lands with the polymorph wave).
 ## 3. Files to read first (for the next wave)
 1. `core/mhitm.py`'s module docstring — the Wave-64 named skips of
    the new arms (gazemm's reflection / archon / mimic heads, gulpmm's
-   swap machinery) and the still-deferred AT_SPIT / thrwmm arms with
-   their reasons; `core/mthrowu.py`'s "Deferred, named" paragraph
-   (the `ohitmon` deferral that blocks the monster-target spit).
+   swap machinery) and the still-deferred thrwmm arm with its reason;
+   `core/mthrowu.py`'s "Deferred, named" paragraph (the `thrwmm`
+   decision deferral — the `ohitmon` flight stop LANDED with Wave 66,
+   above).
 2. `core/scrolls.py`'s module docstring — the ported scroll effects
    with their C provenance, the remaining-STUB note (the 8
    `seffects()` handlers that raise `NotImplementedError`) and the
@@ -867,14 +909,54 @@ TrapType lacks (it lands with the polymorph wave).
   gate legitimately -- a gate whose every fixture is on the same side
   of it mutates invisibly (the Wave-64 masked-gate lesson, re-run).
 
+- **Tooling notes (Dec 13, the `ohitmon` wave, Wave 66):**
+  (1) **A mutation check on a LOOP BREAK can survive a masked
+  GEOMETRY**: the first cut of the ohitmon-stop mutation SURVIVED the
+  whole suite because every hit fixture placed the monster exactly at
+  the END of the range (remaining hits 0 at the monster's square), so
+  the fall-through landing dropped the missile at the SAME square with
+  or without the break.  The break is only observable when the hit
+  lands with range LEFT (the re-grounded pins throw at range 3, the
+  monster one square short of the end).  When a mutation on a break /
+  continue survives, check whether the fixture's geometry makes the
+  two paths indistinguishable BEFORE concluding the pin is missing.
+  (2) **The pytest runner serves a STALE copy of a just-edited CORE
+  module** (the Dec 13 test-file lesson, re-run on the other side):
+  the mutation survived two consecutive runs because the runner's
+  `/work/core/mthrowu.py` lagged the edit; an `inspect.getsource`
+  diagnostic inside the test run proved WHICH copy was loaded (the
+  mutation WAS in the loaded source on the third try -- the first two
+  runs were stale).  When a mutation check "survives", dump
+  `inspect.getsource` of the mutated function INSIDE a throwaway test
+  before re-editing -- it settles stale-vs-real in one run.  The
+  `filesystem__move_file` RENAME trick (move the module away and
+  back) also forces a fresh load.
+  (3) **A C global that its only readers gate on an unset value is
+  DEAD, not unported**: C's `gm.mtarget` / `gm.marcher` are set only
+  by the HERO's throwing path; every monster-target caller leaves
+  them NULL, so ohitmon's m_lev bonus (344-346) and the
+  `verbose && !gm.mtarget` message arms (354 / 399 / 429 / 435 / 440
+  / 455) never fire for a monster missile -- the port reads them as
+  named dead arms, not missing state.  The same shape as the
+  `shotlimit` value rule (§4): a global whose value is always the
+  default is a constant.
+  (4) **C's `forcehit` die (mthrowu.c 798) is spent on EVERY walked
+  square but its ONLY reader is the IRONBARS arm of MT_FLIGHTCHECK**
+  (562-566) -- and no generator makes IRONBARS (§5.10).  Spending it
+  would shift every pinned draw stream for a dead value: the named
+  skip is the fidelity-preserving choice (documented at the call
+  site), the opposite of the usual "spend the die at C's call site"
+  rule -- the rule's premise is that the value is READ.
+
 ## 5. Next steps
 
-**The AT_WEAP wield arm LANDED in Wave 65 (see §2) — an armed monster
-now spends its attack slot wielding a weapon (select_hwep + the
-NEED_HTH case).  The next writable act: the monmove follow-ups below
-(the REMAINING named skips of Waves 60-65, each with its machinery),
-the scroll STUBs (8 of `read.c`'s `seffects()` still raise), or the
-small items below.  The remaining scroll STUBs each need machinery first —
+**The `ohitmon` wave LANDED in Wave 66 (see §2) — a monster's missile
+now stops at another monster through `ohitmon`, and the mhitm AT_SPIT
+arm runs the monster-target `spitmm`.  The next writable act: the
+monmove follow-ups below (the REMAINING named skips of Waves 60-66,
+each with its machinery), the scroll STUBs (8 of `read.c`'s
+`seffects()` still raise), or the small items below.  The remaining
+scroll STUBs each need machinery first —
 `seffect_amnesia` (the skill-drain / spell-forget system,
 PLAN-EXPERIENCE), `seffect_taming` (the tameness system —
 `Monster.mtame` now EXISTS, default 0, the readers are live),
@@ -887,26 +969,25 @@ system), `seffect_food_detection` (the detect.c wave),
 (the burning oil, the broken wand, the cancellation zap) stay named
 skips for their own waves.
 
-**The monmove follow-ups (the REMAINING named skips of Waves 60-65,
+**The monmove follow-ups (the REMAINING named skips of Waves 60-66,
 each with its machinery):** the `mcalcmove` / movement-refill wave
 LANDED in Wave 63, the AT_GAZE / AT_ENGL / AT_BREA monster-target
-arms LANDED in Wave 64 and the `select_hwep` wield arm LANDED in
-Wave 65 (see §2).  The AT_SPIT arm STAYS deferred with `ohitmon` —
-C's spitmm flies `m_throw`, which stops at the target through
-`ohitmon`, so a monster-target spit would waste its venom unless
-`ohitmon` lands first; the `ohitmon` wave unblocks BOTH the spit and
-the thrwmm ranged arm.  The next candidates in priority order: the
-`ohitmon` wave (the monster-target missile stop — unblocks the spit
-+ thrwmm), the stoning heads (`monstone`
-unported — mdamagem + mdisplacem), the tameness writers (the scroll
-of taming — `mpickstuff`'s `!mtame && in_shop` skip and `can_carry`'s
-`mpeaceful && !mtame` gate are live reads of the new field), the
-trap-knowledge writers (`mon_learns_traps` callers — a kicked trap, a
-priest's ALL_TRAPS; `mtrapseen` exists, no writer), the meat system
-(postmov's meatmetal / meatobj / meatcorpse arms), the `lined_up`
-combat skip (mthrowu.c 1329-1400), the special-move arms (dog_move /
-covetous / shk-gd-pri / tengu — the shopkeeper keeps its own
-core.shk target walk), the monster mintrap head (m_move
+arms LANDED in Wave 64, the `select_hwep` wield arm LANDED in
+Wave 65, and the `ohitmon` wave + the monster-target AT_SPIT arm
+LANDED in Wave 66 (see §2).  The `thrwmm` ranged arm's DECISION
+(mhitm.c 396) stays deferred — the flight itself now stops at the
+target through `ohitmon`, but `select_rwep` / `lined_up` still read
+the HERO, not a monster target.  The next candidates in priority
+order: the stoning heads (`monstone` unported — mdamagem +
+mdisplacem + ohitmon's petrifying-egg arm), the tameness writers (the
+scroll of taming — `mpickstuff`'s `!mtame && in_shop` skip and
+`can_carry`'s `mpeaceful && !mtame` gate are live reads of the new
+field), the trap-knowledge writers (`mon_learns_traps` callers — a
+kicked trap, a priest's ALL_TRAPS; `mtrapseen` exists, no writer),
+the meat system (postmov's meatmetal / meatobj / meatcorpse arms),
+the `lined_up` combat skip (mthrowu.c 1329-1400), the special-move
+arms (dog_move / covetous / shk-gd-pri / tengu — the shopkeeper keeps
+its own core.shk target walk), the monster mintrap head (m_move
 1735-1744), and the unlock arm (monster keys / the MKoT).
 
 **Standing lessons for the next scroll round (all three cost real

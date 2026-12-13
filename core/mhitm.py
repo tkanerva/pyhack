@@ -36,11 +36,11 @@ Named skips (each with the machinery it waits for):
   - (Wave 64) the AT_GAZE and AT_ENGL arms LIVE (gazemm's live
     subset / the gulpmm shape, the named skips below) and the
     AT_BREA arm lives through the monster-target ``breamm`` half
-    (mthrowu.py); the AT_SPIT arm STAYS deferred with ``ohitmon``
-    (C's spitmm flies ``m_throw``, which stops at the target through
-    ``ohitmon`` -- a monster-target spit would waste its venom unless
-    ``ohitmon`` lands first, mthrowu.py §5.7); the AT_WEAP ranged
-    arm's ``thrwmm`` stays deferred too (its own named skip below);
+    (mthrowu.py); (Wave 66) the AT_SPIT arm lives through the
+    monster-target ``spitmm`` half (its ``mtarg`` aims the venom at
+    ``mdef``; the flight stops at the target through ``ohitmon``,
+    mthrowu.py); the AT_WEAP ranged arm's ``thrwmm`` stays deferred
+    (its own named skip below);
   - the mdamagem stoning head (1032-1057) and mdisplacem's stoning
     head (224-244): ``monstone`` is unported (no stoning machinery);
     the plain (non-stoning) paths run;
@@ -99,6 +99,11 @@ Named skips (each with the machinery it waits for):
     ``weapon_check = NEED_WEAPON``, which ``mon_wield_item`` already
     sets (weapon.c 807-808's NO_WEAPON_WANTED early return is dead:
     C's own comment says the case "actually should never happen").
+    (Wave 66: the FLIGHT itself stops at the target through
+    ``ohitmon`` -- mthrowu.py -- so a hero-thrown or spit missile now
+    resolves against a monster square; only ``thrwmm``'s DECISION --
+    ``select_rwep`` / ``lined_up`` against a MONSTER target -- stays
+    deferred.)
 """
 
 from __future__ import annotations
@@ -1033,8 +1038,8 @@ def mattackm(
                 _missmm(world, magr, mdef, mattk, events)
         elif aatyp in (AT_BREA, AT_SPIT):
             # C 538-564: the ranged arms (Wave 64: the breath half
-            # lives through the monster-target breamm; the spit half
-            # STAYS deferred with ohitmon, the module docstring)
+            # lives through the monster-target breamm; Wave 66: the
+            # spit half lives through the monster-target spitmm)
             if distmin(magr.pos, mdef.pos) <= 1:
                 # C 560-563: ranged attacks are not allowed at point
                 # blank range -- no attack this slot
@@ -1055,9 +1060,28 @@ def mattackm(
                 if not magr.alive:
                     res[i] |= M_ATTK_AGR_DIED
             else:
-                # C's spitmm monster-target half -- deferred with
-                # ohitmon (mthrowu.py §5.7); the arm reads dead
-                continue
+                # C 550: spitmm(magr, mattk, mdef) -- the monster-
+                # target half (Wave 66); the venom's flight stops at
+                # the target through ohitmon (mthrowu.py)
+                from .mthrowu import spitmm  # local import
+
+                # C 550: spitmm(magr, mattk, mdef) -- the monster-
+                # target half (Wave 66); the venom's flight stops at
+                # the target through ohitmon (mthrowu.py).  The events
+                # ride the caller's list: spitmm only PRODUCES (its
+                # damage is applied in place by ohitmon's own
+                # apply_damage call -- the mhitm contract), so the
+                # collected list carries the LINES, never a second
+                # damage application.
+                events += spitmm(world, magr, mattk, rng, mtarg=mdef)
+                # C 552-559: we don't really know if we hit or not;
+                # pretend we did.  The death re-reads are direct --
+                # the same shape as the breamm arm above.
+                res[i] |= M_ATTK_HIT
+                if not mdef.alive:
+                    res[i] = M_ATTK_DEF_DIED
+                if not magr.alive:
+                    res[i] |= M_ATTK_AGR_DIED
         else:
             # C 566-569: no attack
             attk = False

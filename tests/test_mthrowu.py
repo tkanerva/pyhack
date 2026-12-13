@@ -52,7 +52,7 @@ from core.mthrowu import (
     thitu,
     thrwmu,
 )
-from core.monst import MONS, PM_GOBLIN
+from core.monst import MONS, PM_GOBLIN, PM_NAMES
 from core.monst_defs import AT_SPIT, Attack, DmgType
 from core.objects import ObjType, W_WEP
 from core.types import DamageType
@@ -423,11 +423,25 @@ def test_thrwmu_goblin_throws_the_dagger_at_the_hero():
 # ------------------------------------------------------------
 
 
-def test_m_throw_passes_a_monster_and_stops_at_a_wall():
+def test_m_throw_stops_at_a_monster_and_a_wall_still_stops():
     """C: m_throw's per-tile monster branch (679-686) is ohitmon --
-    deferred (section 5.7): the missile PASSES a monster.  And the
-    flightcheck (552-569) stops it at a wall: the missile lands in
-    front of it."""
+    Wave 66: the missile STOPS at the monster (a miss with range left
+    would keep flying, C 685-686's break on a nonzero return).  And
+    the flightcheck (552-569) still stops the flight at a wall: the
+    missile lands in front of it.
+
+    Draws: ohitmon's to-hit rnd(20) -- the differential is
+    5 + find_mac(goblin) 10 + omon_adj (the goblin MZ_SMALL vs the
+    hero MEDIUM: -1; not sleeping; the dagger is a WEAPON-class
+    object: + hitval, the goblin's row -- pinned below by the landing
+    square, not by the die), so a preset of 20 is above the band and
+    the missile MISSES with range left (remaining 4 > 0) -- it keeps
+    flying; the next square (8,4) is empty, (9,4) is the wall -> the
+    missile lands at (8,4) (the flightcheck's current-square landing).
+    The dagger lands intact (the mulch roll: the empty SeqRng would
+    pop -- the flight ENDS at the wall before any landing draw: C
+    799's ``!range`` arm is FALSE here... the landing's mulch roll
+    (should_mulch_missile) DOES draw -- preset 0 (survives))."""
     tiles = [[Tile(typ=TerrainType.ROOM) for _ in range(12)] for _ in range(8)]
     tiles[4][9] = Tile(typ=TerrainType.STONE)  # the wall east of (8,4)
     from core.types import Map
@@ -439,10 +453,12 @@ def test_m_throw_passes_a_monster_and_stops_at_a_wall():
     w.actors[blocker.id] = blocker
     dagger = _item(ObjType.DAGGER)
     w.items[dagger.id] = dagger
-    # range 6: the flight passes (7,4) [the blocker -- skipped],
-    # flies to (8,4); the next square (9,4) is the wall -> the
-    # missile lands at (8,4).  No hero branch, no draws.
-    m_throw(w, g, 6, 4, 1, 0, 6, dagger, rng=SeqRng())
+    # range 6: the flight hits (7,4) [the blocker -- ohitmon's to-hit
+    # die, preset 20 = the MISS with range left], keeps flying to
+    # (8,4); the next square (9,4) is the wall -> the missile lands at
+    # (8,4).  The mulch roll on the landing: preset 0 (survives).
+    ev = m_throw(w, g, 6, 4, 1, 0, 6, dagger, rng=SeqRng(20, 0))
+    assert any("misses" in t for t in texts(ev))  # ohitmon's miss line
     assert dagger.pos == (8, 4)
     assert_item_locations(w)
 
@@ -872,4 +888,176 @@ def test_the_monsters_slipped_zero_pair_drops_it_at_its_feet():
     assert dagger.pos == (10, 4)  # the goblin's own square
     assert dagger.carrier is None
     assert not any(isinstance(e, DamageEvent) for e in ev)
+    assert_item_locations(w)
+
+
+# ------------------------------------------------------------
+# Wave 66 -- ohitmon (C: mthrowu.c 316-502) and the monster-target
+# spitmm (the mhitm AT_SPIT caller's half)
+# ------------------------------------------------------------
+
+
+def test_ohitmon_dagger_hit_line_damage_and_landing():
+    """C 340-350 + 369-499: the goblin throws a dagger at an orc --
+    the to-hit is ``5 + find_mac(orc) 10 + omon_adj``; omon_adj for a
+    dagger (a WEAPON-class object) is the orc's ``hitval`` (its row's
+    oc_hitbon: 0) + the size term (the orc MEDIUM vs MEDIUM: 0) + the
+    sleep term (0) = 0, so tmp = 15 and a dieroll of 10 MISSES (C's
+    ``tmp < rnd(20)``) -- but a dieroll of 5 HITS: the "The dagger
+    hits Orc." line (the port's plain hit() shape), the dmgval die
+    (the dagger's wsdam rnd(4), preset 3), the damage through the
+    choke point (the orc loses 3 hp), and the dagger lands at the
+    orc's square (drop_throw's mulch roll: preset 0, survives)."""
+    w = make_world(hero=make_hero(pos=(2, 4)))
+    g = _goblin(pos=(6, 4))
+    w.actors[g.id] = g
+    orc = _goblin(pos=(8, 4), name="Orc")
+    w.actors[orc.id] = orc
+    dagger = equip(w, g, _item(ObjType.DAGGER))
+    # draws: ohitmon rnd(20) (10 = the hit), dmgval rnd(4) (3), the
+    # landing's mulch rn2(3) (0 = survives).  The goblin's row ac is
+    # 7 (the conftest fixture), so tmp = 5 + 7 + 0 = 12 and a
+    # dieroll of 10 HITS (C's ``tmp < rnd(20)`` is the miss band).
+    # The range is 3 (ONE step past the monster): C's ohitmon HIT at
+    # range > 0 is the case the 685-686 break exists for -- without
+    # it the flight would walk on and land at (10, 4) instead of the
+    # orc's square.
+    ev = m_throw(w, g, 6, 4, 1, 0, 3, dagger, rng=SeqRng(10, 3, 0))
+    assert "The dagger hits Orc." in texts(ev)
+    assert orc.hp == 8 - 3  # the conftest goblin fixture's max_hp is 8
+    assert dagger.pos == (8, 4)  # the landing at the orc's square
+    assert dagger.carrier is None
+    assert_item_locations(w)
+
+
+def test_ohitmon_miss_with_range_left_keeps_flying():
+    """C 350-360: a MISS with range left returns FALSE (C 501) -- the
+    flight keeps going and the missile lands past the monster.  The
+    to-hit die (preset 20, above the band of 15) misses; the flight
+    walks on and the end-of-path landing's mulch roll (preset 0)
+    leaves the dagger on the floor at (10, 4)."""
+    w = make_world(hero=make_hero(pos=(2, 4)))
+    g = _goblin(pos=(6, 4))
+    w.actors[g.id] = g
+    blocker = _goblin(pos=(8, 4), name="Orc")
+    w.actors[blocker.id] = blocker
+    dagger = equip(w, g, _item(ObjType.DAGGER))
+    ev = m_throw(w, g, 6, 4, 1, 0, 4, dagger, rng=SeqRng(20, 0))
+    assert any("misses" in t for t in texts(ev))
+    assert blocker.hp == 8  # untouched (the conftest goblin fixture's hp)
+    assert dagger.pos == (10, 4)  # the flight walked past the monster
+    assert dagger.carrier is None
+    assert_item_locations(w)
+
+
+def test_ohitmon_acid_venom_damage_and_the_acid_line():
+    """C 373-375 + 433-443: the ACID_VENOM's damage arm -- dmgval's
+    TWO dice in C's order (the wsdam rnd(6) AND the ACID_VENOM extra
+    rnd(6): presets 3, 2 -> 4 + 3 = 7), the "The acid burns Orc."
+    line, and the damage through the choke point (the orc loses 7).
+    The venom lands at the orc's square and BREAKS (drop_throw's
+    unconditional venom arm, C 170-175)."""
+    w = make_world(hero=make_hero(pos=(2, 4)))
+    g = _goblin(pos=(6, 4))
+    w.actors[g.id] = g
+    orc = _goblin(pos=(8, 4), name="Orc")
+    w.actors[orc.id] = orc
+    venom = _item(ObjType.ACID_VENOM)
+    w.items[venom.id] = venom  # not in a pack: the venom's own shape
+    # draws: ohitmon rnd(20) (5 = the hit; the goblin row's ac is 7,
+    # tmp = 12), dmgval's rnd(6) + rnd(6) (3, 2 -> 5); the landing
+    # breaks the venom -- no mulch roll.  The range is 3 (ONE step
+    # past the monster) so the break at C 685-686 is observable (the
+    # masked-geometry lesson: a hit at remaining 0 lands the same
+    # square with or without the break).
+    ev = m_throw(w, g, 6, 4, 1, 0, 3, venom, rng=SeqRng(10, 3, 2))
+    assert "The acid burns Orc!" in texts(ev)
+    assert orc.hp == 8 - 5  # the conftest goblin fixture's max_hp is 8
+    assert not any(
+        int(it.otyp) == int(ObjType.ACID_VENOM) and it.pos is not None
+        for it in w.items.values()
+    )
+    assert_item_locations(w)
+
+
+def test_ohitmon_silver_sears_a_silver_hater():
+    """C 418-432: a SILVER missile against a silver-hating monster
+    speaks the sear line ("The silver sears Orc!" -- the port's plain
+    shape of C's "The silver sears <mon> flesh!" through the standing
+    pronoun reduction).  The wererat hates silver; the silver dagger's
+    dmgval die (preset 3) lands and the sear line rides with it."""
+    w = make_world(hero=make_hero(pos=(2, 4)))
+    g = _goblin(pos=(6, 4))
+    w.actors[g.id] = g
+    # the wererat row (ac 10, hates silver through its mlet)
+    data = MONS[PM_NAMES.index("wererat")]
+    assert data is not None
+    rat = make_monster(
+        "wererat",
+        pos=(8, 4),
+        name="Rat",
+        hp=12,
+        max_hp=12,
+        ac=data.ac or 10,
+        mdata=data,
+        mnum=data.pmidx,
+    )
+    w.actors[rat.id] = rat
+    dagger = equip(w, g, _item(ObjType.SILVER_DAGGER))
+    # draws: ohitmon rnd(20) (5 = the hit; the wererat's find_mac is
+    # its row's ac 10, tmp = 15), dmgval rnd(4) (3), mulch rn2(3) (0)
+    ev = m_throw(w, g, 6, 4, 1, 0, 2, dagger, rng=SeqRng(5, 3, 0))
+    assert any("sears" in t for t in texts(ev))
+    assert rat.hp == 12 - 3
+    assert_item_locations(w)
+
+
+def test_ohitmon_blinding_venom_blinds_the_target():
+    """C 470-489: the BLINDING_VENOM's blinding arm -- the target's
+    own blind state is the can_blnd reduction, the rnd(25) blindinc
+    (preset 5) + 20 rides the StatusEvent (the choke point applies
+    it: blind 25).  The venom lands and breaks (no mulch roll)."""
+    w = make_world(hero=make_hero(pos=(2, 4)))
+    g = _goblin(pos=(6, 4))
+    w.actors[g.id] = g
+    orc = _goblin(pos=(8, 4), name="Orc")
+    w.actors[orc.id] = orc
+    venom = _item(ObjType.BLINDING_VENOM)
+    w.items[venom.id] = venom
+    # draws: ohitmon rnd(20) (5 = the hit), dmgval: the blinding
+    # venom has NO wsdam (0) -> no die, rnd(25) blindinc (5)
+    ev = m_throw(w, g, 6, 4, 1, 0, 2, venom, rng=SeqRng(5, 5))
+    assert any("blinded" in t for t in texts(ev))
+    blinds = [e for e in ev if isinstance(e, StatusEvent) and e.effect == "blind"]
+    assert len(blinds) == 1 and blinds[0].duration == 25
+    from core.rules import process_events
+
+    process_events(w, ev, SeqRng())
+    assert orc.blind == 25
+    assert_item_locations(w)
+
+
+def test_spitmm_monster_target_venom_stops_at_the_monster():
+    """C: spitmm's monster-target half (1032-1057) + the m_throw
+    per-tile ohitmon stop (679-686): a black naga spits ACID_VENOM at
+    a goblin THREE squares away -- the venom flies, ohitmon resolves
+    the stop at the target (the to-hit die, preset 5 = the hit; the
+    dmgval's two dice, presets 3, 2 -> 7; the venom breaks on
+    landing), and the goblin loses 7 hp through the choke point."""
+    w = make_world(hero=make_hero(pos=(2, 4)))
+    naga = _spitter(pos=(6, 4))
+    w.actors[naga.id] = naga
+    goblin = _goblin(pos=(9, 4), name="Goblin")
+    w.actors[goblin.id] = goblin
+    acid = Attack(AT_SPIT, DmgType.ACID, 0, 0)
+    # draws: the rn2(BOLT_LIM - 3) gate (0 = flies), ohitmon rnd(20)
+    # (5 = the hit), dmgval's rnd(6) + rnd(6) (3, 2 -> 7); the venom
+    # breaks on landing -- no mulch roll
+    ev = spitmm(w, naga, acid, SeqRng(0, 5, 3, 2), mtarg=goblin)
+    assert any("spits venom!" in t for t in texts(ev))
+    assert goblin.hp == 10 - 7
+    assert not any(
+        int(it.otyp) == int(ObjType.ACID_VENOM) and it.pos is not None
+        for it in w.items.values()
+    )
     assert_item_locations(w)

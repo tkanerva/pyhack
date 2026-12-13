@@ -19,15 +19,23 @@ functions of PLAN-THROW.md §1.2 name their owning waves):
   the volley loop;
 - ``m_throw`` (571-845): the flight -- the pack removal / split, the
   cursed / greased slip (622-637, phase H item 4), the per-tile
-  monster skip, the hero branch, ``thitu``, ``drop_throw``;
+  ``ohitmon`` stop (Wave 66), the hero branch, ``thitu``, ``drop_throw``;
+- ``ohitmon`` (316-502), Wave 66: the monster-target missile stop --
+  the ``5 + find_mac + omon_adj`` to-hit (the m_lev bonus and the
+  artifact ``spec_abon`` are dead -- no marcher), the miss / potion /
+  damage arms, the ``rnd(20)`` die, the venom wake, the silver and
+  acid-venom lines, the poison / petrification / blinding arms, the
+  death line, and the ``drop_throw`` landing (the ``range == -1``
+  re-free arm is the rolling-boulder dead code);
 - ``m_useup`` / ``m_useupall`` (1161-1170 / 1153-1158): the pack
   consumption;
 - ``m_carrying`` (1404-1414): does this monster carry that otyp?;
 - ``m_has_launcher_and_ammo`` (57-70);
-- ``spitmu`` (1267-1271) / ``spitmm`` (1015-1077), phase H item 1:
-  the hero-target half of the spit -- the venom build, the
-  ``rn2(BOLT_LIM - dist)`` gate and ``m_throw``; the
-  monster-target half (``gm.mtarget``) rides ``ohitmon``'s wave;
+- ``spitmu`` (1267-1271) / ``spitmm`` (1015-1077), phase H item 1 (+
+  the Wave-66 monster-target half): the spit -- the venom build, the
+  ``rn2(BOLT_LIM - dist)`` gate and ``m_throw``; the ``mtarg`` arm
+  (C's ``gm.mtarget``, the mhitm AT_SPIT caller) aims at the monster
+  and the flight stops at it through ``ohitmon``;
 - ``return_from_mtoss`` (849-965), phase H item 3: the monster's
   tethered-aklys return flight -- the ``rn2(100)`` journey, the catch
   / miss-return arms (the ``rn2(2)`` + ``rnd(3)`` self-damage), the
@@ -60,18 +68,17 @@ functions of PLAN-THROW.md §1.2 name their owning waves):
   because their only callers are in this file (PLAN-THROW.md §3.10);
   ``Monster.weapon_check`` is the C field they read and write.
 
-Deferred, named (PLAN-THROW.md §1.2 / §5): ``ohitmon`` / ``thrwmm``
-/ the monster-target ``spitmm`` (monster-vs-monster, the mhitm.c
-wave; the spit's monster-target half STAYS deferred -- C's spitmm
-flies ``m_throw``, which stops at the target through ``ohitmon``, so
-a monster-target spit would waste its venom unless ``ohitmon`` lands
-first), ``ucatchgem`` /
+Deferred, named (PLAN-THROW.md §1.2 / §5): ``thrwmm`` (the monster-
+target decision of mhitm.c 396 -- the flight itself now stops at the
+target through ``ohitmon``; the decision needs ``select_rwep`` /
+``lined_up`` against a MONSTER target, the mhitm wave), ``ucatchgem`` /
 ``u_catch_thrown_obj`` (the hero cannot catch, §5.9), ``hit_bars`` /
 ``hits_bars`` (no IRONBARS terrain, §5.10), ``mwepgone`` /
 ``setmnotwielded`` / ``possibly_unwield`` (the mon.c wave -- the
 ``weapon_check`` states that need them raise there).
 (``breamm`` / ``breamu`` LANDED with PLAN-BREATH phase E, above;
-``select_hwep`` LANDED with Wave 65, below.)
+``select_hwep`` LANDED with Wave 65 and ``ohitmon`` / the
+monster-target ``spitmm`` half with Wave 66, below.)
 
 The two mutation channels (PLAN-THROW.md decision 5), exactly as
 core.throw uses them: item movement (splitobj / freeinv / useup /
@@ -84,15 +91,16 @@ Deliberate divergences (PLAN-THROW.md §5 + phase G's own):
 
 - **The flight walks here, not on ``core.bhit``.**  C's ``m_throw`` is
   its own loop (673-826): the per-tile monster branch calls ``ohitmon``
-  (deferred -- the port SKIPS, the missile passes a monster, §5.7),
-  the hero branch resolves in place, and the stop test is C's
-  ``MT_FLIGHTCHECK`` macro (552-569: edge / wall / closed door /
-  bars / sink), not ``bhit``'s ZAP_POS walk.  The two walkers agree on
-  the wall / door / edge stops and differ on monsters and sinks by
-  design.
-- **No monster-vs-monster.**  A monster's missile flies past other
-  monsters (C stops at them through ``ohitmon``); only the hero branch
-  is live.
+  (Wave 66 -- the stop is live), the hero branch resolves in place,
+  and the stop test is C's ``MT_FLIGHTCHECK`` macro (552-569: edge /
+  wall / closed door / bars / sink), not ``bhit``'s ZAP_POS walk.  The
+  two walkers agree on the wall / door / edge stops and differ on
+  monsters and sinks by design.
+- **Monster-vs-monster landed (Wave 66).**  A monster's missile stops
+  at another monster through ``ohitmon`` (C 679-686: a nonzero return
+  ends the flight, a FALSE return -- the miss with range left -- keeps
+  it going); the hero branch is unchanged.  ``shade_miss`` (680: the
+  shade pass-through) is a named skip -- no shade rows in the subset.
 - **The tether landed** (§5.8, phase H item 3): a monster's WIELDED
   aklys flies home through ``return_from_mtoss`` (the throw-and-return
   RANGE gate of thrwmu 1241-1246 was already ported); an UNWIELDED
@@ -144,7 +152,7 @@ from typing import Dict, List, Optional, Tuple
 from . import invent, mkobj, wield, weapon
 from .bhit import blocking_terrain  # C has it twice; one home (bhit.py)
 from .events import DamageEvent, Event, MessageEvent, StatusEvent
-from .hacklib import dist2, distmin, sgn
+from .hacklib import dist2, distmin, is_blind, sgn
 from .hacklib_inflection import an, makeplural
 from .mondata import (
     M_SEEN_REFL,
@@ -163,6 +171,10 @@ from .mondata import (
     strongmonst,
     throws_rocks,
 )
+from .mondata import (  # ohitmon's named-skip / live arms (Wave 66)
+    passes_rocks,
+    resists_acid,
+)
 from .mondata_data import PM_BALROG
 from .monst_defs import (
     AD_ACID,
@@ -178,7 +190,8 @@ from .monst_defs import (
     PerMonst,
 )
 from .objects import OBJECTS, Material, ObjClass, ObjType, Skill, W_ARMS, W_ARMG, W_WEP
-from .types import (
+from .rules import apply_damage
+from .types import (  # noqa: F401  (DamageType is ohitmon's arm key)
     DamageType,
     Direction,
     Item,
@@ -190,7 +203,7 @@ from .types import (
     is_obstructed,
 )
 from .vision import clear_path
-from .worn import which_armor, uac
+from .worn import find_mac, which_armor, uac
 from .zap import ZapSpec, breath_name, bz_m_breath, bz_ofs_ad, bz_valid_adtyp, dobuzz
 
 O = ObjType  # noqa: E741 -- short alias for table lookups
@@ -365,8 +378,186 @@ def m_lined_up_mon(world: World, mon: Monster, mtarg: Monster) -> bool:
 
 
 # ------------------------------------------------------------
+# The monster-target missile stop (C: ohitmon, mthrowu.c 316-502,
+# Wave 66 -- the m_throw per-tile branch of 679-686)
+# ------------------------------------------------------------
+
+
+def ohitmon(
+    world: World,
+    mtmp: Monster,
+    otmp: Item,
+    range_: int,
+    thrower: Monster,
+    rng,
+    shot: int = 0,
+    shots: int = 0,
+) -> Tuple[bool, List[Event]]:
+    """C: ohitmon (mthrowu.c 316-502): an object launched by someone
+    other than the player attacks a monster; returns C's boolean --
+    1 when the object has STOPPED (hit, or its range used up and it
+    dropped at the monster's square), 0 when it keeps going (a miss
+    with range left).
+
+    The live subset, in C's order:
+
+    - the to-hit (340-349): ``5 + find_mac(mtmp) + omon_adj(mtmp,
+      otmp, FALSE)`` -- the m_lev bonus (344-346) and the artifact
+      ``spec_abon`` (347-348) are DEAD: both read ``gm.marcher``, the
+      global of the hero's own throwing path; the monster-target
+      callers (m_throw 685, spitmm) never set it, and the port has no
+      marcher state; the ``mon_launcher`` read (331) is dead with it
+      (no artifacts).  ``thrower`` is the missile's owner (C's
+      ``mon`` at the m_throw call site) -- the landing's level reader
+      and the damage source;
+    - the miss arm (350-360): the miss line (352-355: C's
+      ``distant_name`` + ``miss`` shape -- "The dagger misses the
+      Goblin."; the ``verbose && !gm.mtarget`` arm is dead -- the
+      port's ``verbose`` is C's flags.verbose and the mtarget shape
+      always speaks through the seen arm); a ``!range`` landing drops
+      the missile at the monster's square (357-359) and returns 1;
+    - the potion arm (361-368): NAMED skip -- no potion contents
+      (the thitu docstring's rule; a potion lands intact);
+    - the damage arm (369-500): the harmless rock (370-371:
+      ``stone_missile`` + ``passes_rocks`` -- no rock throwers in the
+      subset, the gate reads dead), the ``dmgval`` (373), the ACID_VENOM
+      resistance zero (374-375), the mimic ``seemimic`` head (380-381:
+      NAMED skip, no M_AP_TYPE), the wake (382), the splat / hit lines
+      (384-401 -- C's ``hit(distant_name(...))`` shape; the EGG / the
+      ``exclam`` punctuation ride the port's plain hit line), the
+      poison arm (403-417 -- NAMED skip: ``Item`` has no ``opoisoned``
+      field, the thitu docstring's rule), the silver-sear line
+      (418-432, the flesh shape through the standing "its" reduction),
+      the ACID_VENOM "burns" line (433-443), the petrifying-egg arm
+      (444-449 -- NAMED skip: no stoning machinery, the thitu
+      docstring's rule), the damage application (452-466: the choke
+      point's ``apply_damage`` -- C's own death line is the port's
+      "☠️ <name> dies!" tail), the blinding arm (470-489: the
+      ``can_blnd`` reduces to the target's own blind state, the
+      ``rnd(25) + 20`` blindinc rides the StatusEvent, the 127 clamp
+      is the choke point's), the anger (491-492 -- NAMED skip:
+      ``setmangry`` is unported), and the landing (494-499:
+      ``drop_throw`` at the monster's square; the ``range == -1``
+      re-free arm (495-498) is the rolling-boulder dead code -- the
+      port always returns 1).
+
+    C's ``gn.notonhead`` / ``ismimic`` / ``vis`` / ``observe_object``
+    heads (334-338) are the named display skips (no worms, no mimic,
+    no per-actor knowledge state -- the module's vision divergence);
+    the ``Soundeffect`` (383) is §5.1's no-op.
+
+    ``shot`` / ``shots`` are the volley numbers of C's ``gm.m_shot``
+    global (§5.12's value rule), read by ``mshot_xname``."""
+    events: List[Event] = []
+    assert mtmp.mdata is not None, (
+        "ohitmon: the target has no PerMonst row (the flat-stat demo "
+        "monsters never carry a missile path)"
+    )
+    # C 340: the to-hit differential (the marcher terms are dead);
+    # the omon_adj half is core.throw's port (the hero-throw twin,
+    # mon_notices = C's FALSE -- the unstick draw stays dead)
+    from .throw import omon_adj
+
+    adj, adj_events = omon_adj(world, mtmp, otmp, False, rng)
+    events += adj_events
+    tmp = 5 + find_mac(world, mtmp) + adj
+    dieroll = _rnd(rng, 20)
+    if tmp < dieroll:
+        # C 350-356: the miss -- the seen line (the module's vision
+        # divergence: always spoken; C gates on cansee).  The article
+        # shape is the m_throw end-of-path line's (C's The(mshot_xname)
+        # -- the ordinal name already carries "the ")
+        onm = invent.mshot_xname(otmp, shot, shots)
+        subject = "The " + onm[4:] if onm.startswith("the ") else f"The {onm}"
+        events.append(MessageEvent(f"{subject} misses {mtmp.name}."))
+        if not range_:
+            # C 357-359: the last position -- the missile drops at the
+            # monster's square
+            land_events, _broken = drop_throw(
+                world, thrower, otmp, False, mtmp.pos[0], mtmp.pos[1], rng
+            )
+            events += land_events
+            return True, events
+        return False, events
+    if otmp.oclass == int(ObjClass.POTION):
+        # C 361-368: the potion arm -- NAMED skip (no potion contents;
+        # the thitu docstring's rule).  The venom / damage arms below
+        # never see a potion.
+        return True, events
+    # C 369-500: the damage arm
+    otyp = int(otmp.otyp)
+    harmless = otyp == int(O.ROCK) and passes_rocks(mtmp.mdata)
+    damage = weapon.dmgval(otmp, mtmp.mdata, _RngLike(rng))
+    if otyp == int(O.ACID_VENOM) and resists_acid(mtmp.mdata):
+        damage = 0
+    mtmp.sleeping = 0  # C 382: the venom / missile wakes the target
+    if not harmless:
+        # C 384-401: the hit line (C's hit() shape -- The(mshot_xname)
+        # "hits <target>"; the port's plain name, the "Splat!" /
+        # exclam punctuation are the named display skips)
+        onm = invent.mshot_xname(otmp, shot, shots)
+        subject = "The " + onm[4:] if onm.startswith("the ") else f"The {onm}"
+        events.append(MessageEvent(f"{subject} hits {mtmp.name}."))
+    # C 403-417: the poison arm -- NAMED skip (no Item.opoisoned)
+    if (
+        OBJECTS[otyp].material == Material.SILVER
+        and mtmp.mdata is not None
+        and hates_silver(mtmp.mdata)
+    ):
+        # C 418-432: the silver-sear line (the flesh shape through the
+        # standing "its" reduction; C's vis gate is the module's
+        # vision divergence -- always spoken)
+        events.append(MessageEvent(f"The silver sears {mtmp.name}!"))
+    if otyp == int(O.ACID_VENOM) and mtmp.mdata is not None:
+        if resists_acid(mtmp.mdata):
+            events.append(MessageEvent(f"{mtmp.name} is unaffected."))
+        else:
+            events.append(MessageEvent(f"The acid burns {mtmp.name}!"))
+    # C 444-449: the petrifying-egg arm -- NAMED skip (no stoning
+    # machinery; the thitu docstring's rule)
+    if not harmless and mtmp.alive and damage > 0:
+        # C 452-466: the damage -- the choke point applies it in place
+        # (the mhitm _mdamagem contract: the applied DamageEvent /
+        # DeathEvent / death-tail are DROPPED from the returned list
+        # on a NON-death -- they were already applied; only the death
+        # events ride out, the mhitm module's shape)
+        dmg_type = DamageType.ACID if otyp == int(O.ACID_VENOM) else DamageType.MELEE
+        dmg_events = apply_damage(
+            world,
+            mtmp.id,
+            damage,
+            dmg_type,
+            thrower.id,
+            message=False,
+            rng=rng,
+        )
+        if not mtmp.alive:
+            events += dmg_events
+    if mtmp.alive and otyp == int(O.BLINDING_VENOM):
+        # C 470-489: the blinding arm -- can_blnd((struct monst *) 0,
+        # mtmp, AT_SPIT, otmp) reduces to the target's own blind state
+        # (the hero-props read is the props wave; a monster's own
+        # MR_POISON is NOT a blind resistance), the rnd(25) blindinc +
+        # 20 rides the StatusEvent (the choke point applies it)
+        if not is_blind(mtmp):
+            blindinc = _rnd(rng, 25) + 20
+            events.append(MessageEvent(f"{mtmp.name} is blinded by the venom."))
+            events.append(
+                StatusEvent(target=mtmp.id, effect="blind", duration=blindinc)
+            )
+    # C 491-492: setmangry -- NAMED skip (unported)
+    # C 494-499: the landing at the monster's square (the range == -1
+    # re-free arm is the rolling-boulder dead code -- always 1)
+    land_events, _broken = drop_throw(
+        world, thrower, otmp, True, mtmp.pos[0], mtmp.pos[1], rng
+    )
+    events += land_events
+    return True, events
+
+
+# ------------------------------------------------------------
 # The spit (C: spitmu / spitmm, mthrowu.c 1267-1271 / 1015-1077,
-# PLAN-THROW.md phase H item 1 -- the hero-target half only)
+# PLAN-THROW.md phase H item 1 + the Wave-66 monster-target half)
 # ------------------------------------------------------------
 
 
@@ -378,11 +569,22 @@ def spitmu(world: World, mon: Monster, mattk, rng) -> List[Event]:
     return spitmm(world, mon, mattk, rng)
 
 
-def spitmm(world: World, mon: Monster, mattk, rng) -> List[Event]:
-    """C: spitmm (mthrowu.c 1015-1077): the monster spits venom at the
-    hero (the port's hero-target half only -- ``mtarg ==
-    &youmonst`` always; the monster-target ``gm.mtarget`` arm is
-    deferred with ``ohitmon``, §5.7).
+def spitmm(
+    world: World,
+    mon: Monster,
+    mattk,
+    rng,
+    mtarg: Optional[Monster] = None,
+) -> List[Event]:
+    """C: spitmm (mthrowu.c 1015-1077): the monster spits venom.
+    ``mtarg`` is C's ``struct monst *mtarg`` -- ``None`` means the
+    hero (C's ``mtarg == &youmonst``, the ``utarget`` flag); the
+    monster-target shape (Wave 66, the mhitm AT_SPIT caller) aims the
+    venom at ``mtarg``, so ``ohitmon`` resolves the stop at the flight's
+    per-tile branch.  C's ``gm.mtarget`` global (1053-1057) is DEAD in
+    the port: its only readers are ohitmon's m_lev bonus (344-346,
+    marcher-gated) and the ``verbose && !gm.mtarget`` message arms
+    (354 / 399 / 429 / 435 / 440 / 455) -- all named skips above.
 
     The order is C's: the cancelled-attack dry rattle (1020-1031 --
     NAMED skip: pyhack monsters have no ``mcan`` cancellation state
@@ -398,8 +600,12 @@ def spitmm(world: World, mon: Monster, mattk, rng) -> List[Event]:
     ``sgn(hero - mon)`` one-liner of the ``thrwmu`` call site) and
     C's ``nomul(0)`` / the pet-hunger arm (1058-1068 -- NAMED skips:
     no movement multipliers, no pets in the demo)."""
-    hero = world.hero
-    if not m_lined_up(world, mon):
+    # C 1033: ``utarget = (mtarg == &youmonst)`` -- the port reads the
+    # None-ness through ``tgt`` so mypy narrows (the breamm pattern)
+    tgt = mtarg if mtarg is not None else world.hero
+    if not (
+        m_lined_up(world, mon) if mtarg is None else m_lined_up_mon(world, mon, tgt)
+    ):
         return []
     # C 1037-1049: the adtyp picks the venom; C's default arm (the
     # "bad attack type" impossible) falls through to the acid one
@@ -409,7 +615,7 @@ def spitmm(world: World, mon: Monster, mattk, rng) -> List[Event]:
         otmp = mkobj.mksobj(world, _NoDrawRng(), int(O.BLINDING_VENOM), init=False)
     else:
         otmp = mkobj.mksobj(world, _NoDrawRng(), int(O.ACID_VENOM), init=False)
-    dist = distmin(mon.pos, hero.pos)
+    dist = distmin(mon.pos, tgt.pos)
     if not _rn2(rng, weapon.BOLT_LIM - dist):
         events: List[Event] = [MessageEvent(f"The {mon.name} spits venom!")]
         events += m_throw(
@@ -417,8 +623,8 @@ def spitmm(world: World, mon: Monster, mattk, rng) -> List[Event]:
             mon,
             mon.pos[0],
             mon.pos[1],
-            sgn(hero.pos[0] - mon.pos[0]),
-            sgn(hero.pos[1] - mon.pos[1]),
+            sgn(tgt.pos[0] - mon.pos[0]),
+            sgn(tgt.pos[1] - mon.pos[1]),
             dist,
             otmp,
             rng=rng,
@@ -806,10 +1012,12 @@ def _flight_blocked(world: World, pos: Pos, dx: int, dy: int) -> bool:
     """C: MT_FLIGHTCHECK (mthrowu.c 552-569), the per-step stop test
     on the NEXT square: the map edge, an obstructed square
     (``IS_OBSTRUCTED``), a closed door, or the iron bars (named skip,
-    §5.10: no generator makes IRONBARS).  C's ``pre`` arm (the sink
-    under the missile, 568) is the port's ``core.bhit.blocking_
-    terrain``-adjacent sink test in the WALK below -- a sink stops the
-    flight ON the square it is on (C's ``bhitpos`` never enters it)."""
+    §5.10: no generator makes IRONBARS -- C's ``hits_bars`` arm is
+    dead, and with it the walk's C 798 ``forcehit`` die, which has no
+    reader here).  C's ``pre`` arm (the sink under the missile, 568)
+    is the port's ``core.bhit.blocking_terrain``-adjacent sink test in
+    the WALK below -- a sink stops the flight ON the square it is on
+    (C's ``bhitpos`` never enters it)."""
     nx, ny = pos[0] + dx, pos[1] + dy
     if not world.map.in_bounds((nx, ny)):
         return True
@@ -853,8 +1061,10 @@ def m_throw(
     the flight itself is shared with every other missile.
 
     The walk (673-826): per square, a monster other than the thrower
-    is SKIPPED (the missile passes -- §5.7's no-ohitmon consequence;
-    C would resolve ``ohitmon``), the hero's square resolves through
+    resolves through ``ohitmon`` (Wave 66 -- a hit or a range-used-up
+    landing STOPS the flight, C 685-686's break; a miss with range
+    left falls through to the forcehit / flightcheck tail below), the
+    hero's square resolves through
     ``thitu`` -- the egg / pie / venom arm's ``tlev`` 8 (704-717), or
     the damage arm's ``3 - distmin`` clamped at -4 with the elven /
     bigmonst / ``8 + spe`` bonuses (718-743) -- and the flight ends at
@@ -938,9 +1148,26 @@ def m_throw(
             break
         occupant = world.monster_at(pos)
         if occupant is not None and not occupant.is_hero:
-            # C 679-686: ohitmon -- deferred (§5.7): the missile
-            # passes a monster (C would stop at it)
-            continue
+            # C 679-686: ohitmon -- the missile stops at the monster
+            # (Wave 66); a FALSE return (the miss with range left)
+            # keeps it flying, and C's flow falls THROUGH to the
+            # forcehit draw + the flightcheck below (798-799) -- no
+            # `continue`: the miss square still runs the sink / end-of-
+            # path checks.  C's shade_miss pass-through (680) is the
+            # named skip (no shade rows in the subset).
+            stopped, ohit_events = ohitmon(
+                world,
+                occupant,
+                flyer,
+                remaining,
+                mon,
+                rng,
+                shot=shot,
+                shots=shots,
+            )
+            events += ohit_events
+            if stopped:
+                break
         if occupant is not None and occupant.is_hero:
             # C 687-795: the hero branch
             otyp = int(flyer.otyp)
@@ -1040,6 +1267,11 @@ def m_throw(
                 )
                 events += land_events
             break
+        # C 798's forcehit die (``!rn2(5)``, spent on EVERY walked
+        # square) is a NAMED skip: its only reader is the IRONBARS
+        # arm of MT_FLIGHTCHECK (562-566) and no generator makes
+        # IRONBARS (§5.10) -- spending it would shift every pinned
+        # draw stream for a dead value.
         if remaining <= 0 or _flight_blocked(world, pos, dx, dy):
             # C 799-823: the end of the path or a blocked square --
             # the missile lands where it stands (C's bhitpos is the
@@ -1551,6 +1783,7 @@ def mon_wield_item(world: World, mon: Monster) -> bool:
 
 __all__ = [
     "thitu",
+    "ohitmon",
     "spitmu",
     "spitmm",
     "breamm",
