@@ -639,6 +639,10 @@ def resists_acid(ptr: PerMonst) -> bool:
     return bool(ptr.mresists & MR.ACID)
 
 
+def resists_ston(ptr: PerMonst) -> bool:
+    return bool(ptr.mresists & MR.STONE)
+
+
 def resists_magm(ptr: PerMonst) -> bool:
     """C: resists_magm (mondata.c 213-244) -- NOT a bit test: magic
     resistance is the attack-type test (a monster that breathes or hits
@@ -1533,6 +1537,7 @@ __all__ = [
     "resists_elec",
     "resists_poison",
     "resists_acid",
+    "resists_ston",
     "resists_magm",
     "is_flyer",
     "is_floater",

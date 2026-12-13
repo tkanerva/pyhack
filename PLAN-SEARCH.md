@@ -153,5 +153,16 @@ every earlier wave still hold.
    callback; the wand-of-secret-door-detection CALLER is unported
    (no wands of that type in the kit), the function is the ported
    half.
-4. **Monster searching** (`m_search_items`, `monmove.c`): monsters
-   finding the hero's items -- independent of this command.
+4. ~~**Monster searching** (`m_search_items`, `monmove.c`): monsters
+   finding the hero's items -- independent of this command.~~  **DONE**
+   (Wave 60): `core/monmove.py` -- `m_search_items` (monmove.c
+   1329-1450, SQSRCHRADIUS 5, C's gate order, the `(done, goal, appr)`
+   out-parameter port), `mpickstuff` (mon.c 1851-1915), the carry
+   gates (`curr_mon_load` / `max_mon_load` / `can_touch_safely` /
+   `can_carry`), the interest gates (`mon_would_take_item` /
+   `mon_would_consume_item` / `searches_for_item`), `could_reach_item`
+   (dogmove.c, in `core.place`), and the two step hooks (the caller
+   gate's `(!mpeaceful || !rn2(10))` draw -- hostiles spend none --
+   and postmov's pickup tail).  The named skips are in the module
+   docstring (no tameness writers, no Elbereth, no mines, no
+   `lined_up`).

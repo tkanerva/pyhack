@@ -61,6 +61,7 @@ from .kick import dokick
 from .lock import pick_lock
 from .mhitu import mattacku
 from .mondata import is_hider, ranged_attk
+from .monmove import monster_pickup_hook, monster_search_hook
 from .monst import AT_WEAP
 from .occupation import run_occupation
 from .pickup import after_hero_move, dolook, doloot, encumber_msg, pickup, use_container
@@ -561,20 +562,50 @@ def _monster_turn(world: World, mon_id: str, rng) -> List[Event]:
         # step -- the full mmove() port (opening doors, fleeing,
         # remembered hero positions, the M2_WANDER behaviour, waking
         # sleepers by sound) is future work.
-        d = _step_toward(world, mon, hero.pos, rng)
+        # C: the item search (monmove.c 1893-1910, core.monmove's
+        # monster_search_hook) runs BEFORE the move: the search's goal
+        # (C's *ggx/*ggy) replaces the hero as the walk target -- a
+        # monster that found an object of interest walks to IT, and
+        # the finish_search tail keeps the hero square when it found
+        # nothing.  Hostiles spend no draw on the gate (the !mpeaceful
+        # short-circuit), so the demo's byte stream is untouched.
+        search = monster_search_hook(world, mon, rng)
+        if search is not None and search[0]:
+            # C 1430 (m_search_items' one TRUE return, MMOVE_DONE): the
+            # object is UNDER the monster -- no move this turn; C goes
+            # straight to postmov, whose pickup tail is the port's
+            # monster_pickup_hook.
+            return monster_pickup_hook(world, mon, rng)
+        target = search[1] if search is not None else hero.pos
+        d = _step_toward(world, mon, target, rng)
         if d is not None:
             mon.pos = (mon.pos[0] + d[0], mon.pos[1] + d[1])
-            return check_traps(world, mon_id, rng)
+            events = check_traps(world, mon_id, rng)
+            # C: postmov's pickup tail (monmove.c 1662-1690) -- the
+            # move ended on an object square (core.monmove.
+            # monster_pickup_hook; the mpickstuff shop draw is spent
+            # only on a shop square)
+            events += monster_pickup_hook(world, mon, rng)
+            return events
     # It cannot see the hero (or no closer tile is free): random walk,
     # the old behaviour (C: monsters that cannot see the hero wander or
-    # stand still).
+    # stand still).  C runs the same item search here too (the gate is
+    # vision-independent); the search's goal replaces the walk
+    # direction when one was found.
+    search = monster_search_hook(world, mon, rng)
     dirs = [(0, 1), (0, -1), (1, 0), (-1, 0)]
     rng.shuffle(dirs)
+    if search is not None and not search[0]:
+        d = _step_toward(world, mon, search[1], rng)
+        if d is not None:
+            dirs = [d]
     for dx, dy in dirs:
         dest = (mon.pos[0] + dx, mon.pos[1] + dy)
         if world.map.is_walkable(dest) and world.monster_at(dest) is None:
             mon.pos = dest
-            return check_traps(world, mon_id, rng)
+            events = check_traps(world, mon_id, rng)
+            events += monster_pickup_hook(world, mon, rng)
+            return events
     return []
 
 

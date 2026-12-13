@@ -1253,9 +1253,23 @@ class Monster:
     # the ROOM arm ported in core.step._monster_turn) is the only writer
     # today; the readers are core.detect (mfind0 / findone -- the search
     # halves) and C's own move gate (mon.c 1298: a detected hider does
-    # not move, ported as the step._monster_turn early return).  The C
-    # default from zeromonst is 0 (False).
+    # not move, ported as the step._monster_turn early return).
     mundetected: bool = False
+    # C: mtmp->mtrapseen (monst.h) -- the per-monster trap-knowledge
+    # bitmap mon_knows_traps / mon_learns_traps (core.mondata) read;
+    # bit (ttyp - 1), ~0 for ALL_TRAPS.  No writer yet (the
+    # mon_learns_traps callers -- a kicked trap, a priest's
+    # ALL_TRAPS -- land with their systems), so every monster starts
+    # knowing nothing and the m_search_items trap gate never fires.
+    # The C default from zeromonst is 0.
+    mtrapseen: int = 0
+    # C: mtmp->mtame -- the tameness flag (a pet).  No writer yet (the
+    # tameness system lands with the scroll of taming, PLAN-SEARCH /
+    # PLAN-EXPERIENCE); the readers ported today (core.monmove's
+    # mpickstuff / can_carry / mon_would_take_item) all see 0, matching
+    # C's zeromonst default.  C's edog extra (the hunger timer of the
+    # pet half of mon_would_consume_item) stays unported.
+    mtame: int = 0
     # C: mtmp->weapon_check (monst.h 28-35, the wpn_chk_flags enum):
     # which weapon the monster wants to wield next.  C's makemon
     # zeroes the whole struct (makemon.c 1235), so the C default is

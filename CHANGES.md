@@ -5,6 +5,76 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 60: monster object-seeking — mpickstuff, the carry gates, m_search_items (2275 green)
+
+**Why:** HANDOFF §5's next writable act — PLAN-SEARCH §5 item 4,
+monster searching (`m_search_items` / `mpickstuff`, monmove.c /
+mon.c).  The 8 scroll STUBs each need machinery the port lacks; this
+act needs none.  C's monster walks onto an item square and picks one
+up (postmov's tail), and a monster that wants an item nearby searches
+for it before moving (the `(!mpeaceful || !rn2(10))` caller gate).
+
+**What landed (suite 2251 → 2275 green — the whole-suite run; mypy
+149 files + flake8 + black clean; the mutation check on the
+peaceful-draw gate turned EXACTLY its pin red, restored, re-verified):
+
+1. **`core/types.py`**: `Monster.mtrapseen` + `Monster.mtame` (both
+   default 0, C's zeromonst) — the two fields the wave's readers need
+   (`mon_knows_traps` already read `mtrapseen` and would have raised;
+   no writer exists yet for either, so both gates read dead).
+2. **`core/mondata.py`**: `resists_ston` (the mresists bit test the
+   `can_touch_safely` / `searches_for_item` corpse arms read).
+3. **`core/monmove.py`** (new — the future full-mmove home): the
+   carry gates (`curr_mon_load` 1917-1929, `max_mon_load`
+   1931-1959, `can_touch_safely` 1962-1979, `can_carry` 1994-2058),
+   the interest gates (`mon_would_take_item` 997-1032 with C's
+   `practical[]` / `magical[]` class lists, `mon_would_consume_item`
+   1034-1050, `searches_for_item` muse.c 2705-2792 — the live
+   subset), `mpickstuff` (1851-1915 — the shop skips with the
+   `rn2(25)` spent ONLY on a shop square, the corpse pass-over, the
+   cansee-gated "The <name> picks up <it>." line, ONE object per
+   call), `m_search_items` (1329-1450 — SQSRCHRADIUS 5, C's gate
+   order, the `(done, goal, appr)` port of the out-parameters: C's
+   TRUE return is ONLY the own-square hit, the off-square find rides
+   in the goal), and the two step hooks.  `could_reach_item`
+   (dogmove.c 1363-1371) landed in `core.place` next to `onscary`.
+4. **`core/step.py`**: `_monster_turn` runs the caller gate before
+   the move (the search's goal replaces the hero as the walk target;
+   the own-square hit skips the move straight to the pickup tail)
+   and the postmov pickup tail after every successful move.  A
+   flat-stat monster (no `mdata`) skips the search entirely — the
+   pinned demo draw streams are untouched (the wall-wander test's
+   first red pin found this).
+5. **Tests**: 24 new in `tests/test_monmove.py` — the gate-order
+   pins, the `rn2(10)` draw-budget tripwire (hostile = empty
+   SeqRng; peaceful = one draw; the tame-peaceful find), the
+   trap-knowledge gate through the new `mtrapseen` field, the
+   `can_carry` load boundary (the orc's strong branch = the full
+   1000 cap), the pctload < 95 boundary, the shopkeeper-at-home
+   skip.
+
+**C facts the round pinned:** (1) C's `m_search_items` TRUE return
+is ONLY the own-square hit (1430, MMOVE_DONE) — an off-square find
+falls through `finish_search` and the FALSE return, the find riding
+in `*ggx/*ggy` (the caller initialised it to the hero's square,
+1877); (2) the `(!mpeaceful || !rn2(10))` gate SHORT-CIRCUITS —
+hostiles spend NO draw; (3) a peaceful UNTAME monster's `can_carry`
+refuses everything (2040), so its search finds nothing — the tame
+flag is what makes a pet loot; (4) the orc row (M2_STRONG, cwt 850
+≤ WT_HUMAN) answers the FULL MAX_CARR_CAP, no halving (1946-1950);
+(5) C's `practical[]` = {WEAPON, ARMOR, GEM, FOOD} (991-992), read
+before porting the likes_objs arm.
+
+**Tooling notes for the next round:** the pytest `paths` quirk did
+NOT recur (the brand-new `tests/test_monmove.py` was seen by the
+`keyword=` filter from the first run); the whole-suite run caught
+the one demo-stream perturbation the keyword runs missed (the
+standing lesson, re-confirmed).  A step-level fixture's sight needs
+`vision_recalc` FIRST and then the `viz_clear` bits forced (the
+`m_cansee` / `clear_path` gate reads `viz_clear`, which
+`vision_recalc` on a bare test map leaves all-False) — the
+`_fill_sight` helper of test_monmove.py is the pattern.
+
 ## Wave 59: the exploding magical traps — explode_generic + the TRAP_EXPLODE caller (2251 green)
 
 **Why:** HANDOFF §5's next writable act after Wave 58 — the

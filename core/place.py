@@ -146,6 +146,29 @@ def _boulder_at(world: World, lev: int, pos: Pos) -> bool:
     return False
 
 
+def could_reach_item(world: World, mon, pos: Pos) -> bool:
+    """C: dogmove.c#could_reach_item (1363-1371) -- could this monster
+    pick up objects from `pos`?  The water / lava / boulder tests, all
+    keyed on the terrain and the species.
+
+    Divergence: the boulder arm reads the FLOOR (core.mkobj.sobj_at,
+    local import -- mkobj imports this module) instead of place.py's
+    `_boulder_at` stub, which answers False unconditionally: the scroll
+    port drops real boulders, and a boulder on a tile genuinely blocks
+    a non-thrower's pickup.
+    """
+    from .mkobj import sobj_at  # local import: mkobj imports this module
+    from .objects import O
+
+    typ = world.map.tile_at(pos).typ
+    if (not is_pool(typ) or is_swimmer(mon.mdata)) and (
+        not is_lava(typ) or likes_lava(mon.mdata)
+    ):
+        boulder = sobj_at(world, int(O.BOULDER), mon.lev, pos) is not None
+        return not (boulder and not throws_rocks(mon.mdata))
+    return False
+
+
 # ------------------------------------------------------------
 # goodpos (C: src/teleport.c goodpos)
 # ------------------------------------------------------------
@@ -343,6 +366,7 @@ __all__ = [
     "GP_AVOID_MONPOS",
     "MAX_GOOD",
     "closed_door",
+    "could_reach_item",
     "enexto",
     "enexto_core",
     "enexto_gpflags",

@@ -13,20 +13,56 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the exploding-trap round):
-Wave 59 landed — the exploding magical traps: `explode_generic`
-(explode.c 199-700, the TRAP_EXPLODE / AD_MAGM subset — the port's
-general 3x3 blast walk, parameterised by C's olet the way the caller
-supplies the blast's name + damage type) + `MAGICAL_TRAP_TYPES`
-(trap.h 118-122's `is_magical_trap`, minus POLY_TRAP — no TrapType
-member yet) + the `_explode_generic` trap registry entry +
-`check_traps`'s magical-trap arm (the blast, then `delfloortrap` —
-C's deltrap); 8 of `read.c`'s `seffects()` STUBs remain.
-The port's explode callers are now THREE — the scroll of fire, the
-gas spore and the magical traps; the burning-oil / broken-wand /
-cancellation-zap callers stay named skips for their own waves.**
-What landed (suite **2247 → 2251 green — the whole-suite run; mypy
-147 files + flake8 + black clean**):
+**Current tree state (the monster-object-seeking round):
+Wave 60 landed — monster searching (`m_search_items` / `mpickstuff`,
+PLAN-SEARCH §5 item 4): the new `core/monmove.py` (the future
+full-mmove home) carries the carry gates (`curr_mon_load` /
+`max_mon_load` / `can_touch_safely` / `can_carry`), the interest
+gates (`mon_would_take_item` with C's `practical[]` / `magical[]`
+lists, `mon_would_consume_item`, `searches_for_item` — the live
+subset), `mpickstuff` (the shop skips, the corpse pass-over, the
+cansee-gated line, one object per call), `m_search_items` (SQSRCHRADIUS
+5, C's gate order, the `(done, goal, appr)` out-parameter port —
+C's TRUE return is ONLY the own-square hit) and the two step hooks
+(the caller gate's `(!mpeaceful || !rn2(10))` draw — hostiles spend
+none — and postmov's pickup tail).  `Monster.mtrapseen` +
+`Monster.mtame` landed in `core/types.py` (no writers yet; both
+gates read dead), `resists_ston` in `core/mondata.py`, and
+`could_reach_item` in `core/place.py`.  A flat-stat monster (no
+`mdata`) skips the search — the pinned demo draw streams are
+untouched.  The 8 scroll STUBs still each need their machinery.**
+What landed (suite **2251 → 2275 green — the whole-suite run; mypy
+149 files + flake8 + black clean; the mutation check on the
+peaceful-draw gate turned exactly its pin red, restored, re-verified**):
+
+1. **`core/monmove.py`** (new): the whole pickup / search surface
+   above, with the named skips in its docstring (no tameness writers,
+   no Elbereth, no mines, no `lined_up`, no meat system, no
+   `check_gear_next_turn` state).
+2. **`core/step.py`**: `_monster_turn` runs the search gate before
+   the move (the goal replaces the hero as the walk target) and the
+   pickup tail after every successful move.
+3. **Tests**: 24 new in `tests/test_monmove.py`.
+
+**C facts the round pinned:** (1) C's `m_search_items` TRUE return is
+ONLY the own-square hit (monmove.c 1430, MMOVE_DONE) — an off-square
+find falls through `finish_search` and the FALSE return, the find
+riding in `*ggx/*ggy` (the caller initialised it to the hero's
+square, 1877); (2) the `(!mpeaceful || !rn2(10))` caller gate
+SHORT-CIRCUITS — hostiles spend NO draw; (3) a peaceful UNTAME
+monster's `can_carry` refuses everything (mon.c 2040) — the tame
+flag is what makes a pet loot; (4) the orc row (M2_STRONG, cwt 850
+≤ WT_HUMAN) answers the FULL MAX_CARR_CAP, no halving (1946-1950);
+(5) C's `practical[]` = {WEAPON, ARMOR, GEM, FOOD} (991-992).
+
+**Previous round (Wave 59, the exploding traps):** `explode_generic`
+(explode.c 199-700, the TRAP_EXPLODE / AD_MAGM subset) +
+`MAGICAL_TRAP_TYPES` + the `_explode_generic` trap registry entry +
+`check_traps`'s magical-trap arm; the port's explode callers are
+THREE — the scroll of fire, the gas spore and the magical traps;
+the burning-oil / broken-wand / cancellation-zap callers stay named
+skips for their own waves.  What landed there (suite **2247 → 2251
+green**):
 
 1. **`core/scrolls.py`**: `explode_generic` (the TRAP_EXPLODE /
    AD_MAGM subset — "Boom!", the monster half first / the hero's
@@ -550,22 +586,52 @@ TrapType lacks (it lands with the polymorph wave).
     the caller must append the events BEFORE the caught check — the
     miss / harmless-hit lines ride the FALSE arm, and dropping them
     silently emptied every miss test (the first draft did).
+- **Tooling notes (Dec 12, the monster-object-seeking round):**
+  (1) **A step-level fixture's sight needs `vision_recalc` FIRST and
+  then the `viz_clear` bits forced** — the `m_cansee` / `clear_path`
+  gate of `m_search_items` reads `viz_clear`, which `vision_recalc`
+  on a bare test map leaves all-False (the breath round's lesson,
+  re-confirmed); the `_fill_sight` helper of `tests/test_monmove.py`
+  is the pattern.  (2) **A new step hook perturbs the pinned demo
+  draw streams unless flat-stat monsters (no `mdata`) skip it** —
+  the wall-wander test's first red pin was the random-walk path
+  spending one extra `choice`; the whole-suite run caught what the
+  keyword runs missed (the standing lesson, again).  (3) The pytest
+  `paths` quirk did NOT recur (the brand-new test file was seen by
+  the `keyword=` filter from the first run).  (4) `make_monster`'s
+  vitals rule holds for table-row kinds too: a kind with no
+  MONSTER_STATS row ("orc", "lizard", "soldier", "shopkeeper") needs
+  hp / max_hp / ac passed explicitly (the test_monmove `_mon`
+  helper derives them from the table row).
 
 ## 5. Next steps
 
-**The next writable act: the scroll STUBs (8 of `read.c`'s
-`seffects()` still raise), PLAN-SEARCH §5 item 4 (monster searching,
-`m_search_items` / monmove.c), or the small items below.  The
-remaining scroll STUBs each need machinery first — `seffect_amnesia`
-(the skill-drain / spell-forget system, PLAN-EXPERIENCE),
-`seffect_taming` (the tameness system), `seffect_identify` /
-`seffect_magic_mapping` (the identification system),
-`seffect_food_detection` (the detect.c wave), `seffect_gold_detection`
-(the map-object display machinery), `seffect_genocide` (the
-monster-generation system), `seffect_stinking_cloud` (the gas-cloud /
-region machinery — C's `create_gas_cloud`, read.c 3083-3106).**  The
-next explode callers (the burning oil, the broken wand, the
-cancellation zap) stay named skips for their own waves.
+**The next writable act: the full `mmove()` (the greedy-step STUB in
+`step._monster_turn` is now the search + pickup home — `core/monmove.py`
+is its seed), the scroll STUBs (8 of `read.c`'s `seffects()` still
+raise), or the small items below.  The remaining scroll STUBs each
+need machinery first — `seffect_amnesia` (the skill-drain /
+spell-forget system, PLAN-EXPERIENCE), `seffect_taming` (the
+tameness system — `Monster.mtame` now EXISTS, default 0, the wave's
+readers are live), `seffect_identify` / `seffect_magic_mapping` (the
+identification system), `seffect_food_detection` (the detect.c wave),
+`seffect_gold_detection` (the map-object display machinery),
+`seffect_genocide` (the monster-generation system),
+`seffect_stinking_cloud` (the gas-cloud / region machinery — C's
+`create_gas_cloud`, read.c 3083-3106).**  The next explode callers
+(the burning oil, the broken wand, the cancellation zap) stay named
+skips for their own waves.  PLAN-SEARCH §5 item 4 (monster
+searching) LANDED in Wave 60 — see §2.
+
+**The monmove follow-ups (named skips of Wave 60, each with its
+machinery):** the `lined_up` combat skip (mthrowu.c 1329-1400 — the
+port never skips a lined-up monster's search), the tameness writers
+(the scroll of taming — `mpickstuff`'s `!mtame && in_shop` skip and
+`can_carry`'s `mpeaceful && !mtame` gate are live reads of the new
+field), the trap-knowledge writers (`mon_learns_traps` callers — a
+kicked trap, a priest's ALL_TRAPS; `mtrapseen` exists, no writer),
+the meat system (postmov's meatmetal / meatobj / meatcorpse arms),
+and C's full `mmove()` walk (the port's greedy single step).
 
 **Standing lessons for the next scroll round (all three cost real
 debugging in the earth round):**
