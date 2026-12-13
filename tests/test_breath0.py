@@ -94,10 +94,12 @@ def test_mspec_used_counts_down_for_a_monster_that_does_not_act():
     mon = make_monster("goblin", pos=(9, 4), sleeping=10)
     mon.mspec_used = 5
     w = make_world(monsters=(mon,))
+    # the sleeping monster never acts; the empty SeqRng is the tripwire
+    # for EVERYTHING except the end-of-turn movement ration (Wave 63,
+    # allmain.c 235 -- C refills even a sleeping monster): the goblin
+    # row's speed 6 rounds on one rn2(12) draw per turn
     for _ in range(3):
-        # the sleeping monster never acts, and the empty SeqRng is the
-        # tripwire: no draw anywhere on this path
-        step(w, WaitCommand(), SeqRng())
+        step(w, WaitCommand(), SeqRng(0))
     assert mon.mspec_used == 2
 
 
@@ -107,8 +109,9 @@ def test_mspec_used_stops_at_zero():
     mon = make_monster("goblin", pos=(9, 4), sleeping=10)
     mon.mspec_used = 1
     w = make_world(monsters=(mon,))
-    step(w, WaitCommand(), SeqRng())
-    step(w, WaitCommand(), SeqRng())
+    # the trailing 0s: the end-of-turn movement ration (Wave 63)
+    step(w, WaitCommand(), SeqRng(0))
+    step(w, WaitCommand(), SeqRng(0))
     assert mon.mspec_used == 0
 
 

@@ -1119,12 +1119,16 @@ class Monster:
     movement: int = 0  # C: mtmp->movement -- the movement accumulator:
     # C's allmain.c 235 refills it by ``mcalcmove(mon, TRUE)`` per round
     # and monmove.c 1239-1261 spends NORMAL_SPEED (12) per acting
-    # monster.  The port has NO refill loop yet (mcalcmove unported --
-    # the speed wave), so the accumulator starts at 0 and stays 0;
-    # the readers (m_move_aggress's return-attack gate,
-    # monmove.c 2105-2117) are ported faithfully but cannot fire until
-    # the refill lands (the same shape as C's own zeroed monsters
-    # before their first round).
+    # monster.  core.monmove.refill_movement IS that refill (the speed
+    # wave, mon.c 1126-1168): it runs at the end of every hero turn, so
+    # a typed (mdata) monster accumulates and the readers --
+    # m_move_aggress's return-attack gate (monmove.c 2105-2117) and
+    # the future movemon_singlemon budget gate -- can fire.  Flat-stat
+    # demo monsters (mdata None) are C-faithfully skipped: they have no
+    # mons[] row to read a speed from and keep acting every turn (the
+    # pinned demo draw streams stay untouched).  A C-freshly-created
+    # monster is also zero at first (C's refill runs at the END of the
+    # creation round), same as here.
     sleeping: int = 0  # turns of sleep remaining
     stuck: int = 0  # turns of stuck remaining (web / pit)
     poisoned: int = 0  # turns of poison remaining

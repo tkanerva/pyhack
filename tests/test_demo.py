@@ -75,7 +75,10 @@ def test_demo_turn_sword_hero_hits_goblin_and_goblin_hits_back():
     # hero weapon attack: d20=5 <= 20-10+3=13 -> hit, 1d6=3 (goblin 8->5)
     # goblin counterattack (mhitu): tmp=5+10+0=15 > rnd(20)=1 -> hit,
     #   1d4=2 (hero 25->23)
-    ev = step(w, MoveCommand(1, 0), SeqRng(5, 3, 1, 2))
+    # Wave 63: the turn ends with the movement ration (allmain.c
+    # 231-235): the goblin's speed-6 row rounds up on a rn2(12) == 0
+    # draw -- the LAST preset, after the combat.
+    ev = step(w, MoveCommand(1, 0), SeqRng(5, 3, 1, 2, 0))
     assert w.hero.pos == (6, 4)  # bumping does not move the hero
     assert g.hp == 5 and w.hero.hp == 23
     texts = [e.text for e in ev if isinstance(e, MessageEvent)]
@@ -95,7 +98,9 @@ def test_demo_monster_hits_the_hero_vice_versa():
     attacks through mhitu (the hero's AC feeds the hit differential)."""
     g = _typed(PM_GOBLIN)
     w = make_world(monsters=[g])
-    ev = step(w, WaitCommand(), SeqRng(10, 3))  # goblin hits for 3
+    # goblin hits for 3; the trailing 0 is the end-of-turn movement
+    # ration's rounding die (Wave 63, allmain.c 235)
+    ev = step(w, WaitCommand(), SeqRng(10, 3, 0))
     assert w.hero.hp == 22
     assert any(isinstance(e, MessageEvent) and e.text == "goblin hits!" for e in ev)
 
@@ -107,7 +112,9 @@ def test_demo_weapon_kill_gives_victory():
     w.items[sword.id] = sword
     # d20=1 -> hit (threshold 13); 1d6=6 kills the 1-hp goblin; no
     # counterattack (the monster is dead before its turn)
-    ev = step(w, MoveCommand(1, 0), SeqRng(1, 6))
+    # d20=1, 1d6=6 kill the goblin; the trailing 0 is the dead goblin's
+    # ration die (C refills even dead monsters -- allmain.c 234)
+    ev = step(w, MoveCommand(1, 0), SeqRng(1, 6, 0))
     assert not g.alive
     assert w.over
     assert any(

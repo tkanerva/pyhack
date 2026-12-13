@@ -408,6 +408,8 @@ def test_the_ring_runs_in_cs_order_and_finds_both_in_one_turn():
 
 
 def test_search_spends_a_turn():
+    # the bare hero has no monsters, so the end-of-turn movement
+    # ration (Wave 63, allmain.c 235) draws NOTHING
     w = make_world()
     turn = w.turn
     step(w, SearchCommand(), SeqRng())

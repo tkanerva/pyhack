@@ -49,9 +49,11 @@ STUBs / named skips (each with the machinery it waits for):
     (no worms), so `ALLOW_M` is never set by them; the ALLOW_M bit
     the port produces comes only from the confused flag's ALLOW_ALL
     and the pet (mtame) arm.  `m_move_aggress` / `mattackm` /
-    `mdisplacem` LANDED with Wave 62 (core.mhitm); the return-attack
-    accumulator gate reads `Monster.movement`, which nothing refills
-    yet (no mcalcmove -- the speed wave), so it cannot fire today.
+    `m_move_aggress` / `mattackm` / `mdisplacem` LANDED with Wave 62
+    (core.mhitm); the return-attack accumulator gate reads
+    `Monster.movement`, which `refill_movement` (Wave 63, this module)
+    refills once per round -- `mcalcmove` (mon.c 1126-1168) is ported
+    here, the MSLOW/MFAST/steed arms named-skipped.
   - C's `m_balks_at_approaching` (monmove.c 1180-1224) is named-skipped
     as a whole: its live half needs `ranged_attk_available` (a STUB in
     core.mhitu) and the monster-wielded-weapon arms (launcher+ammo /
@@ -1347,6 +1349,66 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     return MMOVE_MOVED, events
 
 
+def mcalcmove(mon: Monster, rng, m_moving: bool = True) -> int:
+    """C: mcalcmove (src/mon.c 1126-1168) -- the movement points a
+    monster earns for one round.
+
+    The MSLOW / MFAST arms (1138-1146: the slow halving -- 1/3 lost
+    below NORMAL_SPEED, 2/3 above -- and the fast +2/3) are named
+    skips: the port carries no per-monster speed modifier (no
+    Monster.mspeed -- C's mspeed is written only by slow-monster / haste
+    monsters, all unported), so every monster reads its base
+    ``mdata.mmove``.  The steed gallop arm (1148-1153) is dead (no
+    steeds -- u.usteed is unrepresentable, the standing note).
+
+    The ``m_moving`` arm (1155-1166) IS ported: the speed is randomly
+    rounded to a multiple of NORMAL_SPEED (``mmove_adj = mmove % 12``;
+    the remainder survives on a ``rn2(12) < mmove_adj`` draw).  A
+    speed of 12+ is already a multiple of 12, so the draw is spent
+    anyway (the port keeps C's unconditional draw -- the tripwire for
+    the draw-order tests); a flat-stat demo monster (mdata None) has no
+    table speed and earns nothing (the refill loop skips it -- C's
+    every monster carries a mons[] row).
+
+    One rng draw when ``m_moving`` and the monster has a table row."""
+    if mon.mdata is None:
+        # the flat-stat demo model: no table speed, and NO draw (C's
+        # every monster carries a mons[] row, so C always draws)
+        return 0
+    mmove = mon.mdata.mmove
+    if m_moving:
+        # C 1162-1165: the random rounding (the MSLOW/MFAST adjustments
+        # would fold in here once the speed modifier lands)
+        mmove_adj = mmove % NORMAL_SPEED
+        mmove -= mmove_adj
+        if _rn2(rng, NORMAL_SPEED) < mmove_adj:
+            mmove += NORMAL_SPEED
+    return mmove
+
+
+def refill_movement(world: World, rng) -> None:
+    """C: allmain.c 231-235 -- the end-of-round movement ration: for
+    every monster, ``mtmp->movement += mcalcmove(mtmp, TRUE)``.
+
+    C runs the loop only when BOTH the hero and the monsters are out of
+    steam (223: ``!monscanmove && u.umovement < NORMAL_SPEED``), i.e.
+    once per game round; the port's step() is one round per call and
+    the monster budget gate is unported (every monster acts once per
+    turn -- the documented port model, tests/test_step.py's header), so
+    the refill runs unconditionally at the end of every hero turn.
+    The dead-monster / off-map zeroing arms (mon.c 1239-1251) zero the
+    accumulator but never skip the refill itself: C's loop walks
+    fmon unconditionally (234's comment -- dead monsters are purged at
+    the end of their previous round, not here), so a dead monster
+    still draws and accumulates.  Draw-free for flat-stat monsters."""
+    for mon in world.actors.values():
+        if mon.is_hero or mon.mdata is None:
+            # C's fmon NEVER holds the player (the standing monster_at
+            # lesson); the flat-stat demo monsters keep their model
+            continue
+        mon.movement += mcalcmove(mon, rng, True)  # C 235: fmon walk
+
+
 def m_move_aggress(
     world: World, mon: Monster, pos: Pos, rng
 ) -> Tuple[int, List[Event]]:
@@ -1363,11 +1425,10 @@ def m_move_aggress(
     accumulator is spent, then it counter-attacks; DEF_DIED ->
     MMOVE_DIED).
 
-    The return-attack gate reads ``Monster.movement``, which the port
-    never refills (no mcalcmove -- the speed wave), so the arm is
-    faithful but dead today: ``movement > rn2(12)`` cannot pass at 0.
-    Ported anyway (C's own zeroed monsters before their first round
-    behave the same)."""
+    The return-attack gate reads ``Monster.movement``, refilled once
+    per round by ``refill_movement`` (Wave 63's mcalcmove); a monster
+    that acted last round usually carries a full ration and the gate
+    fires -- the same shape as C (a zeroed accumulator cannot pass)."""
     from .mhitm import mattackm  # local import: mhitm imports nothing of ours
 
     mtmp2 = world.monster_at(pos)
@@ -1383,9 +1444,8 @@ def m_move_aggress(
         return MMOVE_DIED, events
     # C 2105-2117: the return attack -- the defender (the stationary
     # monster) counter-attacks when it landed a clean hit and its
-    # movement accumulator allows it.  The accumulator is never
-    # refilled in the port (documented above), so the gate reads dead
-    # today; the shape is C's exactly for the speed wave.
+    # movement accumulator allows it (refill_movement keeps it stocked;
+    # a monster that never earned a ration still cannot pass).
     if (
         mtmp2 is not None
         and not mtmp2.is_hero

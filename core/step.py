@@ -66,6 +66,7 @@ from .monmove import (
     mmove,
     monster_pickup_hook,
     monster_search_hook,
+    refill_movement,
 )
 from .monst import AT_WEAP
 from .occupation import run_occupation
@@ -374,6 +375,15 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
     # burdened" pair on a level crossing and updates go.oldcap
     # (World.hero_encumbrance).  PLAN-PICKUP.md phase B.
     events += encumber_msg(world)
+
+    # C: the end-of-round movement ration (allmain.c 231-235):
+    # ``mtmp->movement += mcalcmove(mtmp, TRUE)`` for every monster.
+    # C runs it only when nobody can act; the port's every-monster-
+    # acts-every-turn model (tests/test_step.py's header) makes the
+    # refill unconditional here -- it sits AFTER the monster phase so a
+    # monster that acted this turn is refilled for the NEXT one (C's
+    # order).  Draw-free for the flat-stat demo monsters (no mdata).
+    refill_movement(world, rng)
 
     world.turn += 1
     return _finish(world, events)

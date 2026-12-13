@@ -378,7 +378,9 @@ def test_step_hero_bumps_typed_monster_uses_uhitm():
     w = make_world(monsters=[g])
     # hero attack: roll 5 (hit, 1d2=2 -> goblin 8->6)
     # goblin counterattack (mhitu): roll 20 -> miss (no hero damage)
-    ev = step(w, MoveCommand(1, 0), SeqRng(5, 2, 20))
+    # the trailing 0: the goblin's end-of-turn movement ration (the
+    # speed-6 row's rounding die, Wave 63, allmain.c 235)
+    ev = step(w, MoveCommand(1, 0), SeqRng(5, 2, 20, 0))
     assert w.hero.pos == (6, 4)  # bumping does not move the hero
     assert g.hp == 6
     assert w.hero.hp == 25

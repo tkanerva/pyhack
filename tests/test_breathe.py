@@ -281,7 +281,9 @@ def test_step_dragon_at_range_attacks_instead_of_walking():
     d = _dragon(pos=(11, 4))  # distance 5, straight line
     w.actors[d.id] = d
     vision_recalc(w)  # the dragon must SEE the hero (m_can_see_u)
-    step(w, WaitCommand(), SeqRng(1, 0, 1, 3, 3, 3, 3, 2, 5))
+    # the breath's nine draws, then the dragon's end-of-turn movement
+    # ration (Wave 63: its speed-9 row rounds on one rn2(12) draw)
+    step(w, WaitCommand(), SeqRng(1, 0, 1, 3, 3, 3, 3, 2, 5, 0))
     assert w.hero.hp == 88  # 100 - 12
     assert d.pos == (11, 4)  # the dragon did NOT walk closer
     assert d.mspec_used == 13

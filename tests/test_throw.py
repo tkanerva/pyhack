@@ -484,7 +484,9 @@ def test_the_hit_applies_through_the_choke_point():
     goblin = w.actors["goblin_0"]
     _basic_skill(w.hero, Skill.P_DAGGER)
     dagger = equip(w, w.hero, _item(ObjType.DAGGER))
-    ev = step(w, ThrowCommand(dagger.id, 1, 0, 0), SeqRng(1, 3))
+    # the trailing 0 is the goblin's end-of-turn movement ration (the
+    # goblin row's speed 6 rounds on one rn2(12) draw, Wave 63)
+    ev = step(w, ThrowCommand(dagger.id, 1, 0, 0), SeqRng(1, 3, 0))
     assert goblin.hp == 8 - 3
     assert "The dagger hits the Goblin for 3 damage." in _texts(ev)
     applied = [e for e in ev if isinstance(e, DamageEvent)]
@@ -530,10 +532,12 @@ def test_the_wake_clears_the_sleep():
     goblin = w.actors["goblin_0"]
     _basic_skill(w.hero, Skill.P_DAGGER)
     dagger = equip(w, w.hero, _item(ObjType.DAGGER))
-    # the wake leaves the goblin awake for the monster phase: the chase
-    # choice is the third draw (SeqRng.choice returns the preset, so it
-    # must be the option tuple itself)
-    step(w, ThrowCommand(dagger.id, 1, 0, 0), SeqRng(20, 0, (-1, -1)))
+    # the wake leaves the goblin awake for the monster phase; the
+    # goblin sits at (8, 4) (two squares away), so its walk spends NO
+    # draw (the first candidate selects unconditionally) and the
+    # end-of-turn movement ration (Wave 63, allmain.c 235) is the
+    # THIRD preset
+    step(w, ThrowCommand(dagger.id, 1, 0, 0), SeqRng(20, 0, 0))
     assert goblin.sleeping == 0
     assert_item_locations(w)
 
@@ -1339,7 +1343,9 @@ def test_fire_is_one_command_one_turn_over_the_choke_point():
     # the missile SURVIVES and lands (this test pins the hit and the
     # choke-point damage, not the consume -- the consume-on-the-hit
     # arm has its own test below).
-    ev = step(w, FireCommand(dx=1, dy=0, dz=0), SeqRng(13, 3, 0))
+    # the trailing 0: the goblin's end-of-turn movement ration (the
+    # speed-6 row's rounding die, Wave 63, allmain.c 235)
+    ev = step(w, FireCommand(dx=1, dy=0, dz=0), SeqRng(13, 3, 0, 0))
     assert w.turn == turn0 + 1
     assert "The arrow hits the Goblin for 3 damage." in _texts(ev)
     dmg = [e for e in ev if isinstance(e, DamageEvent)]

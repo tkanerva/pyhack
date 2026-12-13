@@ -5,6 +5,64 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 63: the speed wave — mcalcmove / the end-of-turn movement ration (2318 green)
+
+**Why:** HANDOFF §5's first named follow-up — the `mcalcmove` /
+movement-refill wave.  `Monster.movement` existed as a write-never
+accumulator since Wave 62, leaving `m_move_aggress`'s return-attack
+gate (monmove.c 2105-2117) faithfully-but-dead.  The ration loop is
+now live: every typed monster earns one `mcalcmove(mon, TRUE)` per
+round at the end of the hero turn (C allmain.c 231-235), so the
+return-attack gate can FIRE.
+
+**What landed (suite 2313 → 2318 green — the whole-suite run; mypy
+151 files + flake8 + black clean; the mutation check on the rounding
+gate turned exactly its pin red, restored, re-verified; 4 new tests
+in `tests/test_mhitm.py`, 1 re-grounded gate test split into a
+fires / a blocked pair):**
+
+1. **`core/monmove.py`**: `mcalcmove` (mon.c 1126-1168 — the
+   `m_moving` random-rounding arm ported exactly: `mmove_adj =
+   mmove % 12`, the remainder survives on `rn2(12) < mmove_adj`; the
+   die is C's unconditional draw, kept as the tripwire) +
+   `refill_movement` (the allmain.c 231-235 `fmon` walk — the HERO is
+   skipped (C's fmon never holds the player, the standing monster_at
+   lesson), flat-stat monsters (mdata None) are skipped draw-free
+   (the demo's no-monsters[]-row model), dead monsters still draw
+   (C's comment: they are purged at the end of their PREVIOUS round)).
+   Named skips: the MSLOW/MFAST arms (no per-monster speed modifier
+   state — `Monster.mspeed` does not exist), the steed gallop arm
+   (no steeds).  `m_move_aggress`'s docstring updated (the gate is
+   no longer dead).
+2. **`core/step.py`**: `refill_movement(world, rng)` at the turn tail
+   (after the monster phase and `encumber_msg`, before `world.turn +=
+   1` — C's order: the refill reads the state the round just left).
+   C runs the refill only when nobody can act; the port's
+   every-monster-acts-every-turn model makes it unconditional (the
+   documented port model, tests/test_step.py's header).
+3. **`core/types.py`**: the `Monster.movement` comment re-grounded
+   (the field is now stocked; the readers can fire).
+4. **Tests**: 4 new in `tests/test_mhitm.py` (the speed-6 rounding
+   boundary 5/6, the speed-12 unconditional die, the refill's hero /
+   flat-monster skips + the `+=` surplus, the flat-only draw-free
+   tripwire); `test_m_move_aggress_clean_hit_no_return_attack`
+   RE-GROUNDED into a fires-when-stocked / blocked-when-empty pair;
+   ~15 step-level pins across test_demo / test_mhitu / test_uhitm /
+   test_throw / test_breathe / test_breath0 / test_detect /
+   test_detect_find re-grounded with the trailing ration die (the
+   empty-SeqRng tripwires that now carry one die per typed monster).
+
+**C facts the round pinned:** (1) C's rounding die is spent even for
+a multiple-of-12 speed (`mmove_adj == 0` — the arm has no
+short-circuit); (2) C's refill loop walks `fmon` UNCONDITIONALLY —
+dead monsters draw and accumulate too (allmain.c 234's comment);
+(3) the player is never in `fmon` (the standing monster_at lesson,
+applied a third time — the first draft refilled the hero and 15+
+pins went red on one extra die); (4) the goblin row's speed is 6 and
+the displacer beast's is 12 (the rounding test's boundary pair);
+(5) a stocked accumulator is a SURPLUS (`+=`, not `=`) — C's
+movemon spend (mon.c 1256-1261, still unported) leaves the residue.
+
 ## Wave 62: the mon-vs-mon combat — mattackm / mdisplacem / m_move_aggress (2313 green)
 
 **Why:** HANDOFF §5's first named follow-up of Wave 61 — the

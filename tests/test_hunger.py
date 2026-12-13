@@ -421,7 +421,9 @@ def test_step_fainted_hero_takes_no_action():
     # slow-metabolism decrement is skipped), then newuhs' faint roll
     # (rn2(20) = 1: below 19, so no re-faint).  No accessorytime draw:
     # the bare hero has nothing that could burn (a port decision -- C
-    # rolls rn2(20) unconditionally, eat.c 3196).
+    # rolls rn2(20) unconditionally, eat.c 3196).  The bare hero has no
+    # monsters, so the end-of-turn movement ration (Wave 63) draws
+    # NOTHING.
     ev = step(w, MoveCommand(1, 0), SeqRng(9, 1))
     assert w.hero.pos == (6, 4)
     assert w.hero.fainted == 4  # the tick, not the action, moved it

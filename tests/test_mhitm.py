@@ -423,19 +423,47 @@ def test_mdisplacem_one_in_seven_failure():
 # ------------------------------------------------------------
 
 
-def test_m_move_aggress_clean_hit_no_return_attack():
-    """C 2105-2117: the return-attack gate needs the defender's
-    movement accumulator (``movement > rn2(12)``) -- the port never
-    refills it (no mcalcmove), so at 0 the gate is dead: the attack
-    lands (MMOVE_DONE, no counter-attack).  The rn2(4) draw IS spent
-    (C's short-circuit order: the movement test comes after it)."""
+def test_m_move_aggress_return_attack_fires_when_stocked():
+    """C 2105-2117 (Wave 63 re-grounding): the return-attack gate needs
+    the defender's movement accumulator (``movement > rn2(12)``);
+    refill_movement (mcalcmove) now stocks it, so with the goblin at a
+    full ration the gate FIRES: the goblin counter-attacks, spending
+    NORMAL_SPEED from its accumulator (9 <= 12, so C's else arm zeroes
+    it).  Draws, in C's order: the orc's dieroll rnd(20) (hit), the
+    d(1,8) damage, the rn2(4) gate (nonzero), the movement comparison
+    rn2(12) (0 -- the goblin's ration passes), then the goblin's own
+    attack: rnd(20) (a miss -- the counter-attack's own luck) and NO
+    damage die."""
+    w = _world(monsters=[_mon("orc", pos=(8, 4)), _mon("goblin", pos=(7, 4))])
+    orc = w.actors["orc_0"]
+    goblin = w.actors["goblin_0"]
+    goblin.movement = 9  # a stocked ration (the goblin row's speed: 9)
+    goblin.hp = 40  # survives the counter-attack's d(1,4) for the pin
+    hp_before = goblin.hp
+    # the goblin's counter-attack: rnd(20) 20 -> MISS (no damage die)
+    mstatus, events = monmove.m_move_aggress(w, orc, (7, 4), SeqRng(1, 8, 1, 0, 20))
+    assert mstatus == monmove.MMOVE_DONE
+    assert goblin.hp == hp_before - 8  # the orc's hit landed
+    assert goblin.movement == 0  # C's else arm: 9 <= NORMAL_SPEED -> 0
+    assert goblin.pos == (7, 4)  # no swap, no displacement
+    assert orc.pos == (8, 4)
+
+
+def test_m_move_aggress_empty_accumulator_blocks_the_return_attack():
+    """The dead-gate case, kept as the gate's other half: a monster
+    with NO ration (C's freshly-created zero) cannot pass
+    ``movement > rn2(12)`` -- the attack lands (MMOVE_DONE, no
+    counter-attack) and NO further draw is spent (C's short-circuit:
+    the movement test is the gate's last conjunct).  The empty tail of
+    the SeqRng is the tripwire."""
     w = _world(monsters=[_mon("orc", pos=(8, 4)), _mon("goblin", pos=(7, 4))])
     orc = w.actors["orc_0"]
     goblin = w.actors["goblin_0"]
     hp_before = goblin.hp
     # draws: the dieroll rnd(20) (hit), the d(1,8), the rn2(4) gate
-    # (0: the gate's first draw -- the movement test then fails at 0)
-    mstatus, events = monmove.m_move_aggress(w, orc, (7, 4), SeqRng(1, 8, 0))
+    # (nonzero), the movement test (0: fails even before the die --
+    # the goblin's accumulator is 0 and rn2(12) >= 0)
+    mstatus, events = monmove.m_move_aggress(w, orc, (7, 4), SeqRng(1, 8, 1, 0))
     assert mstatus == monmove.MMOVE_DONE
     assert goblin.hp == hp_before - 8
     assert goblin.pos == (7, 4)  # no swap, no counter-attack
@@ -489,6 +517,63 @@ def test_mmove_confused_monster_attacks_the_monster_in_its_square():
     assert mstatus == monmove.MMOVE_DONE
     assert goblin.hp == hp_before - 8
     assert orc.pos == (8, 4)  # it did not move -- it attacked
+
+
+# ------------------------------------------------------------
+# mcalcmove / refill_movement (mon.c 1126-1168, allmain.c 231-235)
+# ------------------------------------------------------------
+
+
+def test_mcalcmove_speed_six_rounds_on_the_die():
+    """C 1162-1165: the speed-6 goblin row (mmove 6) has mmove_adj 6 --
+    a rn2(12) below 6 rounds UP to 12, at-or-above 6 earns the bare 0.
+    One draw per call (the rounding arm is C's unconditional die)."""
+    w = _world(monsters=[_mon("goblin", pos=(8, 4))])
+    goblin = w.actors["goblin_0"]
+    assert monmove.mcalcmove(goblin, SeqRng(5)) == 12  # 5 < 6: up
+    assert monmove.mcalcmove(goblin, SeqRng(6)) == 0  # 6 >= 6: down
+
+
+def test_mcalcmove_speed_twelve_is_already_a_multiple():
+    """C 1162-1165: a speed-12+ row (the orc: mmove 9... the displacer
+    beast: 12) has mmove_adj 0, so the rounding is a no-op -- but the
+    die is STILL spent (C's arm has no short-circuit; the port keeps it
+    as the draw-order tripwire)."""
+    w = _world(monsters=[_mon("displacer beast", pos=(8, 4))])
+    displacer = w.actors["displacer_beast_0"]
+    assert displacer.mdata.mmove == 12
+    assert monmove.mcalcmove(displacer, SeqRng(11)) == 12
+
+
+def test_refill_movement_stocks_and_skips_the_hero_and_flat_monsters():
+    """C allmain.c 231-235: every fmon monster earns one ration per
+    round; C's fmon NEVER holds the player, and the port's flat-stat
+    demo monsters (mdata None) keep the no-ration model -- neither
+    draws.  The accumulator ADDS (C's `+=`): a stocked monster keeps
+    its surplus."""
+    w = _world(
+        monsters=[_mon("goblin", pos=(8, 4)), _mon("displacer beast", pos=(9, 4))]
+    )
+    w.hero.movement = 99  # the hero is never refilled (C's fmon rule)
+    w.actors["goblin_0"].movement = 5  # the surplus survives the +=
+    monmove.refill_movement(w, SeqRng(6, 11))
+    assert w.hero.movement == 99
+    assert w.actors["goblin_0"].movement == 5  # 5 + 0 (the die 6 >= 6)
+    assert w.actors["displacer_beast_0"].movement == 12  # 0 + 12 (adj 0)
+
+
+def test_refill_movement_is_draw_free_for_flat_monsters():
+    """A world with only flat-stat monsters and the hero draws NOTHING
+    (the empty-SeqRng tripwire): the pinned demo draw streams stay put
+    through Wave 63's end-of-turn refill."""
+    from conftest import make_monster
+
+    w = make_world()
+    flat = make_monster("goblin", pos=(8, 4))  # no mdata
+    flat.mdata = None
+    w.actors[flat.id] = flat
+    monmove.refill_movement(w, SeqRng())
+    assert flat.movement == 0
 
 
 def test_mfndpos_displacer_offers_displacement_candidate():

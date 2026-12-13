@@ -501,8 +501,10 @@ def test_step_a_hidden_hider_does_not_move():
     mon = w.actors["rock piercer_0"]
     pos = mon.pos
     # the restrap draw is 0 (-> hides); the rest covers the per-turn
-    # upkeep (the hunger tick's dies) and anything else the turn draws
-    step(w, WaitCommand(), _TurnRng(0, 0, 0, 0, 0, 0))
+    # upkeep (the hunger tick's dies), anything else the turn draws
+    # and the end-of-turn movement ration (Wave 63: the piercer's
+    # speed-9 row rounds on one rn2(12) draw -- the trailing 0)
+    step(w, WaitCommand(), _TurnRng(0, 0, 0, 0, 0, 0, 0))
     assert mon.pos == pos
     assert mon.mundetected is True
 
@@ -516,7 +518,9 @@ def test_step_a_detected_hider_does_not_move():
     mon = w.actors["rock piercer_0"]
     mon.mundetected = True
     pos = mon.pos
-    step(w, WaitCommand(), _TurnRng(0, 0, 0, 0, 0, 0))
+    # the restrap rn2(3), the hunger tick's dies, the end-of-turn
+    # movement ration die (Wave 63)
+    step(w, WaitCommand(), _TurnRng(0, 0, 0, 0, 0, 0, 0))
     assert mon.pos == pos
 
 
@@ -528,13 +532,16 @@ def test_step_a_plain_monster_is_unperturbed():
     nearer arm), and the turn draws NOTHING (the hostile search gate
     short-circuits; the approach computation's bat/stalker/light draw
     is not this kind) -- the restrap gate drew NOTHING either (a hider
-    would have drawn its rn2(3) first).  The empty SeqRng is the
-    tripwire for both facts."""
+    would have drawn its rn2(3) first).  The ONE-draw SeqRng is the
+    tripwire for both facts: the turn's only draw is the end-of-turn
+    movement ration (Wave 63, allmain.c 235) -- the goblin's speed-6
+    row rounds on the rn2(12) (preset 0: the ration lands), nothing
+    else may draw."""
     w = make_world(
         map=make_map(),
         hero=make_hero(pos=(1, 4)),
         monsters=[make_monster("goblin", pos=(8, 4), mdata=GOBLIN)],
     )
     mon = w.actors["goblin_0"]
-    step(w, WaitCommand(), _TurnRng())
+    step(w, WaitCommand(), _TurnRng(0))
     assert mon.pos == (7, 4)  # one step toward the hero (x 8 -> 7)

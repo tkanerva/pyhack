@@ -13,7 +13,30 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the mon-vs-mon combat round):
+**Current tree state (the speed round):
+Wave 63 landed — the speed wave: `mcalcmove` (mon.c 1126-1168 — the
+`m_moving` random-rounding arm ported exactly: `mmove_adj = mmove %
+12`, the remainder survives on `rn2(12) < mmove_adj`; the die is
+C's UNCONDITIONAL draw, kept as the tripwire; the MSLOW/MFAST and
+steed arms named-skipped — no `Monster.mspeed` state, no steeds) +
+`refill_movement` (the allmain.c 231-235 `fmon` walk, wired into
+`step()` at the turn tail after the monster phase: the HERO is
+skipped — C's fmon never holds the player — flat-stat monsters
+(mdata None) are skipped DRAW-FREE, dead monsters still draw).  The
+`Monster.movement` accumulator is now STOCKED, so the
+`m_move_aggress` return-attack gate (monmove.c 2105-2117) is LIVE.
+C runs the refill only when nobody can act; the port's
+every-monster-acts-every-turn model (test_step.py's header) makes it
+unconditional — the documented port model.  Suite **2313 → 2318 green
+— the whole-suite run; mypy 151 files + flake8 + black clean; the
+mutation check on the rounding gate turned exactly its pin red,
+restored, re-verified**.  4 new tests in `tests/test_mhitm.py` +
+the Wave-62 dead-gate pin re-grounded into a fires/blocked pair +
+~15 step-level pins across 8 files re-grounded with the trailing
+ration die (the empty-SeqRng tripwires that now carry one die per
+typed monster).
+
+**Previous round (Wave 62, the mon-vs-mon combat round):
 Wave 62 landed — the mon-vs-mon combat: the new `core/mhitm.py`
 (`mattackm` mhitm.c 293-592, `mdisplacem` 179-267, `hitmm` / `mdamagem`
 / `missmm` / `passivemm` / `explmm` / `mswingsm` / `noises` /
@@ -26,10 +49,10 @@ mfndpos monster-square arms (mon.c 2304-2321) + `_mm_displacement`
 (monmove.c 1070-1103 / 2279-2314 — the selection loop's C 1958-1960
 last-resort gate, replacing Wave 61's unconditional skip); and
 `Monster.movement` (types.py — the accumulator; NO refill loop yet,
-`mcalcmove` unported — the return-attack gate of m_move_aggress is
-ported faithfully but cannot fire today).  A confused monster now
-ATTACKS the monster in its target square; a displacer beast shoves
-smaller monsters out of its way.  Suite **2292 → 2313 green — the
+`mcalcmove` unported at the time, since landed by the speed wave).
+A confused monster now ATTACKS the monster in its target square; a
+displacer beast shoves smaller monsters out of its way.
+Suite **2292 → 2313 green — the
 whole-suite run; mypy 151 files + flake8 + black clean; the mutation
 checks on the mdisplacem 1-in-7 gate and the confused +4 each turned
 EXACTLY their pin red, restored, re-verified**.  21 new tests in
@@ -703,8 +726,19 @@ TrapType lacks (it lands with the polymorph wave).
   reads as no passive) — the inverted scan (first NON-none) silently
   ate every passive in the first test draft; the direct-call
   diagnostic (`_passivemm(w, magr, mdef, ...)` with the PASSIVE row
-  on `mdef`) settled it in one run.  (5) The confused-selection die
-  budget for a specific target square: dice `0, 0, 1, 1, ...` select
+  on `mdef`) settled it in one run.
+  (6) **An end-of-turn hook perturbs EVERY step-level tripwire that
+  carries a typed monster** (Wave 63's lesson, the speed round): the
+  refill added one rn2(12) die per typed monster at the END of the
+  turn and ~15 pins across 8 files (the empty-SeqRng tripwires of
+  test_demo / test_mhitu / test_uhitm / test_throw / test_breathe /
+  test_breath0 / test_detect / test_detect_find) went red at once —
+  when adding a turn-tail hook, grep the suites for `step(w,` +
+  `SeqRng(` and re-ground the budgets in the SAME wave (the fixes are
+  mechanical — one trailing die — but they only surface on the
+  whole-suite run; the keyword runs hide them).
+  (7) The confused-selection die budget for a specific target square:
+  dice `0, 0, 1, 1, ...` select
   the SECOND candidate (the first always selects via rn2(1), the
   second replaces via rn2(2) == 0, the third does not via rn2(3) >=
   1) — write the candidate ORDER (x outer, y inner) out before
@@ -739,11 +773,12 @@ TrapType lacks (it lands with the polymorph wave).
 
 ## 5. Next steps
 
-**The mon-vs-mon combat LANDED in Wave 62 (see §2) — confused
-monsters attack each other, displacers shove.  The next writable
-act: the monmove follow-ups below (the REMAINING named skips of
-Waves 60-62, each with its machinery), the scroll STUBs (8 of
-`read.c`'s `seffects()` still raise), or the small items below.  The remaining scroll STUBs each need machinery first —
+**The speed wave LANDED in Wave 63 (see §2) — every typed monster
+earns a movement ration per round and the m_move_aggress return-attack
+gate is live.  The next writable act: the monmove follow-ups below
+(the REMAINING named skips of Waves 60-63, each with its machinery),
+the scroll STUBs (8 of `read.c`'s `seffects()` still raise), or the
+small items below.  The remaining scroll STUBs each need machinery first —
 `seffect_amnesia` (the skill-drain / spell-forget system,
 PLAN-EXPERIENCE), `seffect_taming` (the tameness system —
 `Monster.mtame` now EXISTS, default 0, the readers are live),
@@ -756,12 +791,14 @@ system), `seffect_food_detection` (the detect.c wave),
 (the burning oil, the broken wand, the cancellation zap) stay named
 skips for their own waves.
 
-**The monmove follow-ups (the REMAINING named skips of Waves 60-62,
+**The monmove follow-ups (the REMAINING named skips of Waves 60-63,
 each with its machinery):** the `mcalcmove` / movement-refill wave
-(the `Monster.movement` accumulator exists, no writer — the
-m_move_aggress return-attack gate and C's allmain.c 235 / monmove.c
-1239-1261 spend loops wait for it), the AT_GAZE / AT_ENGL / AT_BREA /
-AT_SPIT monster-target arms of mattackm (gazemm / gulpmm / the
+LANDED in Wave 63 (see §2 — `mcalcmove` + `refill_movement` in
+core.monmove, wired into step()'s turn tail; the C-side
+movemon_singlemon spend gate (mon.c 1256-1261) and the u.umovement /
+u_calc_moveamt hero-speed machinery stay unported — the port's
+one-action-per-turn model predates them), the AT_GAZE / AT_ENGL /
+AT_BREA / AT_SPIT monster-target arms of mattackm (gazemm / gulpmm / the
 monster-target breamm / spitmm / thrwmm — the mthrowu §5.7
 monster-target deferral), the `select_hwep` wield arm of the AT_WEAP
 arm (an armed monster attacks bare-handed today), the stoning heads

@@ -467,7 +467,9 @@ def test_step_typed_monster_uses_mhitu_path():
     differential is C's (roll 10 < 15 -> hit, d(1,4) = 3)."""
     g = _typed(PM_GOBLIN)
     w = make_world(monsters=[g])
-    ev = step(w, WaitCommand(), SeqRng(10, 3))  # goblin hits for 3
+    # goblin hits for 3; the trailing 0 is the end-of-turn movement
+    # ration's rounding die (Wave 63, allmain.c 235)
+    ev = step(w, WaitCommand(), SeqRng(10, 3, 0))
     assert w.hero.hp == 22
     assert any(isinstance(e, MessageEvent) and e.text == "goblin hits!" for e in ev)
 
