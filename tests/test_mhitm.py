@@ -626,3 +626,225 @@ def test_mmove_displacer_shoves_the_goblin_out():
     assert displacer.pos == (7, 3)
     assert goblin.pos == (8, 4)
     assert "moves it out of its way!" in " ".join(_msgs(events))
+
+
+# ------------------------------------------------------------
+# Wave 64: the AT_GAZE / AT_ENGL / AT_BREA monster-target arms
+# ------------------------------------------------------------
+
+
+def test_mattackm_pyrolisk_gazes_and_burns_the_goblin():
+    """C 492-495 + gazemm 736-803: the pyrolisk's gaze (the pyrolisk
+    row: Attack(AT_GAZE, AD_FIRE, 2, 6) then the bite).  The draws,
+    in C's order: the gaze's mdamagem d(2,6) (1024: presets 3 + 3 = 6,
+    the fire damage through the choke point), then slot 1's melee
+    dieroll rnd(20) (C 441: preset 19 vs tmp 10 -- a MISS, so the
+    second slot adds no line).  The gaze line is C 750-756's (the
+    mon_nam "it" reduction) and mdamagem prints no damage line of its
+    own."""
+    w = _world(
+        monsters=[
+            _mon("pyrolisk", pos=(8, 4)),
+            _mon("goblin", pos=(7, 4), hp=20, max_hp=20),
+        ]
+    )
+    pyr = w.actors["pyrolisk_0"]
+    goblin = w.actors["goblin_0"]
+    _sight(w)
+    result, events = mhitm.mattackm(w, pyr, goblin, SeqRng(3, 3, 19))
+    assert result & mhitm.M_ATTK_HIT  # the gaze hit
+    assert goblin.hp == 14  # 20 - 6
+    msgs = _msgs(events)
+    assert "the Pyrolisk gazes at it..." in msgs
+    # slot 1's melee miss (C 76-91 -- the missmm line)
+    assert "the Pyrolisk misses it." in msgs
+
+
+def test_mattackm_gaze_at_a_blind_defender_does_nothing():
+    """C 758-764: the gate -- a BLIND defender (!mdef->mcansee, the
+    port's per-actor ``blind`` counter) refuses the gaze: "but
+    nothing happens." + M_ATTK_MISS and NO damage.  (C's pre-loop
+    confused/+4 wake does NOT fire for a blind defender, so the
+    blindness survives to the gate; a SLEEPING defender would not --
+    C 322-325 wakes it before the loop -- which is why the blind
+    state, not sleep, pins this gate.)  The gaze slot itself is
+    DRAW-FREE; slot 1's bite still rolls its dieroll (C 441 -- the
+    gate refused the gaze, not the attack), pinned as a miss."""
+    w = _world(
+        monsters=[
+            _mon("pyrolisk", pos=(8, 4)),
+            _mon("goblin", pos=(7, 4), hp=20, max_hp=20, blind=3),
+        ]
+    )
+    pyr = w.actors["pyrolisk_0"]
+    goblin = w.actors["goblin_0"]
+    _sight(w)
+    result, events = mhitm.mattackm(w, pyr, goblin, SeqRng(19))
+    assert result == mhitm.M_ATTK_MISS
+    assert goblin.hp == 20  # untouched (the bite missed on the die)
+    msgs = _msgs(events)
+    assert "the Pyrolisk gazes at it..." in msgs
+    assert "but nothing happens." in msgs
+
+
+def test_mattackm_engulf_to_hit_gate_and_gulp_arms():
+    """C 510-536 + gulpmm 849-967 (the live subset): the trapper's
+    AT_ENGL (the trapper row: Attack(AT_ENGL, AD_WRAP, 1, 6) then
+    (AT_ENGL, AD_PHYS, 2, 6)).  The to-hit is C 528's
+    ``tmp > rnd(20 + i)`` (tmp = find_mac(goblin) 10 + 0); a MISS
+    runs missmm (C 534, no gulpmm call -- the empty-SeqRng tripwire
+    would pop otherwise).  A HIT runs gulpmm: the size gate passes
+    (the trapper MZ_HUGE >= the goblin MZ_HUMAN; the monster-target
+    arm never carries C's IRONBARS / steed / shade arms), the
+    gv.vis "X engulfs it." line (862-866 -- the trapper is neither
+    digests nor enfolds), the mdamagem d(1,6) (preset 5) and the
+    BOTH-ALIVE restore line (951-964 -- "is expelled!"; the port
+    runs the restore shape WITHOUT C's position swap, the module
+    docstring's named skip).  The second slot misses on purpose
+    (dieroll 19 vs 10) so the loop ends without a passive die."""
+    w = _world(
+        monsters=[
+            _mon("trapper", pos=(8, 4), hp=30, max_hp=30),
+            _mon("goblin", pos=(7, 4), hp=20, max_hp=20),
+        ]
+    )
+    trapper = w.actors["trapper_0"]
+    goblin = w.actors["goblin_0"]
+    _sight(w)
+    # miss on slot 0 (dieroll 11 vs tmp 10), then slot 1 hits (1) and
+    # the gulp's d(2,6) = 4 + 4 = 8
+    result, events = mhitm.mattackm(w, trapper, goblin, SeqRng(11, 1, 4, 4))
+    assert result & mhitm.M_ATTK_HIT
+    assert goblin.hp == 12  # 20 - 8
+    msgs = _msgs(events)
+    assert "the Trapper misses it." in msgs  # slot 0's to-hit miss
+    # C 862-866: the trapper's FIRST AT_ENGL row is AD_WRAP ->
+    # enfolds() -> "encloses" (and the restore verb is "released")
+    assert "the Trapper encloses it." in msgs  # slot 1's gulpmm line
+    assert "the Goblin is released!" in msgs  # the both-alive restore line
+
+
+def test_mattackm_engulf_trapped_defender_is_refused():
+    """C 820 (engulf_target): a trapped defender (the port's ``stuck``
+    stand-in, mhitu mtrapped_in_pit's precedent) cannot be swallowed --
+    gulpmm returns M_ATTK_MISS with NO line and NO draw.  The to-hit
+    die is spent at the mattackm site (C 528); the gate refuses
+    silently after it."""
+    w = _world(
+        monsters=[
+            _mon("trapper", pos=(8, 4), hp=30, max_hp=30),
+            _mon("goblin", pos=(7, 4), hp=20, max_hp=20, stuck=2),
+        ]
+    )
+    trapper = w.actors["trapper_0"]
+    goblin = w.actors["goblin_0"]
+    _sight(w)
+    # slot 0: to-hit miss (11 vs 10); slot 1: the to-hit HITS (1) but
+    # the trapped gate refuses -- no gulpmm draws
+    result, events = mhitm.mattackm(w, trapper, goblin, SeqRng(11, 1))
+    assert result == mhitm.M_ATTK_MISS
+    assert goblin.hp == 20  # untouched
+    msgs = _msgs(events)
+    assert "the Trapper misses it." in msgs
+    assert not any("enclose" in m or "released" in m for m in msgs)
+
+
+def test_mattackm_engulf_size_gate_blocks_a_huge_defender():
+    """C 815-817 (engulf_target): a defender whose size is >= MZ_HUGE
+    cannot be swallowed -- gulpmm returns M_ATTK_MISS with NO line
+    and NO draw (the to-hit die is spent at the mattackm site, C
+    528, then the gate refuses silently; the missmm / gulp lines
+    never print).  The defender is the LURKER ABOVE (MZ_HUGE, both
+    AT_ENGL rows, no other arms) rather than the trapper's own row,
+    so the gate is the ONLY thing refusing -- a stuck-free, same-
+    size defender (the mutation check: neutering the size gate
+    turns THIS test red, the trapped-gate test's own defender
+    would mask it)."""
+    w = _world(
+        monsters=[
+            _mon("trapper", pos=(8, 4), hp=30, max_hp=30),
+            _mon("lurker above", pos=(7, 4), hp=30, max_hp=30),
+        ]
+    )
+    trapper = w.actors["trapper_0"]
+    dragon = w.actors["lurker_above_0"]
+    _sight(w)
+    # slot 0: to-hit miss (11 vs 10); slot 1: the to-hit HITS (1) but
+    # the size gate refuses (MZ_HUGE defender) -- no gulpmm draws
+    result, events = mhitm.mattackm(w, trapper, dragon, SeqRng(11, 1))
+    assert result == mhitm.M_ATTK_MISS
+    assert dragon.hp == 30  # untouched
+    msgs = _msgs(events)
+    # ONE "misses" line: slot 0's to-hit miss (C 534's else arm).
+    # Slot 1's to-hit HIT, so no missmm line -- and the gate refusal
+    # inside gulpmm is SILENT (C 858-859: M_ATTK_MISS, no pline)
+    assert msgs.count("the Trapper misses it.") == 1
+    assert not any("enclose" in m or "released" in m for m in msgs)
+
+
+def test_mattackm_red_naga_breath_at_point_blank_range_is_refused():
+    """C 538-564 (the AT_BREA arm) + breamm 1092-1150's monster-target
+    half (Wave 64): the red naga (the red-naga row: the bite then
+    Attack(AT_BREA, AD_FIRE, 2, 6)) at ADJACENT range -- C 547's
+    ``monnear`` gate refuses the ranged attack at point blank (C
+    560-563: no attack this slot, attk = 0, NO draw).  Slot 0's BITE
+    settles the damage (dieroll 1 vs tmp 10: hit; d(2,4) = 3 + 3 =
+    6); slot 1's breath draws NOTHING (the adjacent refusal is the
+    pin)."""
+    w = _world(
+        monsters=[
+            _mon("red naga", pos=(8, 4), hp=30, max_hp=30),
+            _mon("goblin", pos=(7, 4), hp=20, max_hp=20),
+        ]
+    )
+    naga = w.actors["red_naga_0"]
+    goblin = w.actors["goblin_0"]
+    _sight(w)
+    result, events = mhitm.mattackm(w, naga, goblin, SeqRng(1, 3, 3))
+    # slot 0: the bite hits (1 vs 10), d(2,4) = 6; slot 1: the BREATH
+    # arm refuses (adjacent -- C 560-563, attk = 0, no draw); the
+    # remaining slots are NO_ATK (no draws)
+    assert result & mhitm.M_ATTK_HIT
+    assert goblin.hp == 14  # 20 - 6
+    assert not any("breathes" in m for m in _msgs(events))
+
+
+def test_mattackm_red_naga_breathes_fire_at_a_distant_monster():
+    """C 538-564 + breamm's monster-target half (Wave 64): the red
+    naga at (8, 4), the goblin THREE squares east (11, 4) -- lined
+    up, not adjacent, so C 548-559 runs breamm(magr, mattk, mdef).
+    The draws, in C's order:
+
+    - slot 0's bite: the distmin > 1 gate (C 429-431) refuses --
+      NO draw;
+    - the breath gate ``rn2(3)`` (C 1117): preset 1 (nonzero -> may
+      breathe);
+    - the beam range ``rn1(7,7)`` (dobuzz): preset 0 -> range 7;
+    - the goblin square's ``zap_hit`` ``rn2(20)``: preset 1 -> the
+      goblin's ac 10, ``3 - 1 = 2 < 10`` -> HIT (a positive ac
+      spends no ``ac_value`` draw);
+    - the fire effect ``d(2,6)``: presets 3 + 3 = 6;
+    - the beam walks out of bounds east and bounces (C 4848: a
+      straight E/W ray reverses with NO draw, bounce_dir 4682) and
+      walks home; every remaining square is empty floor (no draws);
+    - the cooldown (C 1131's ``!utarget`` short-circuit): a
+      monster-target breath spends NO ``rn2(3)`` and sets NO
+      cooldown -- the trailing presets are the tripwire margin the
+      loop must NOT reach (the goblin is not dead, so the loop
+      continues into the NO_ATK slots, which draw nothing).
+
+    The beam's events are APPLIED inside breamm (decision 5), so the
+    goblin is at 20 - 6 = 14 hp and mspec_used stays 0."""
+    w = _world(
+        monsters=[
+            _mon("red naga", pos=(8, 4), hp=30, max_hp=30),
+            _mon("goblin", pos=(11, 4), hp=20, max_hp=20),
+        ]
+    )
+    naga = w.actors["red_naga_0"]
+    goblin = w.actors["goblin_0"]
+    _sight(w)  # the m_lined_up_mon gate reads clear_path
+    result, _events = mhitm.mattackm(w, naga, goblin, SeqRng(1, 0, 1, 3, 3, 5, 5))
+    assert result & mhitm.M_ATTK_HIT  # C 552-555: pretend we hit
+    assert goblin.hp == 14  # 20 - 6
+    assert naga.mspec_used == 0  # the !utarget short-circuit

@@ -5,6 +5,84 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 64: the monster-target special-attack arms — gazemm / gulpmm / the monster-target breamm (2325 green)
+
+**Why:** HANDOFF §5's first named monmove follow-up — the AT_GAZE /
+AT_ENGL / AT_BREA / AT_SPIT monster-target arms of `mattackm`
+(mhitm.c 492-564), which Wave 62 left as one dead `continue` arm.
+A confused (or displaced) monster now gazes, engulfs and breathes at
+the monster in its target square instead of doing nothing.
+
+**What landed (suite 2318 → 2325 green — the whole-suite run; mypy
+151 files + flake8 + black clean; the mutation checks on the gazemm
+gate, the engulf size gate and the breamm cooldown short-circuit each
+ turned exactly their pin red, restored, re-verified; 7 new tests in
+`tests/test_mhitm.py`):**
+
+1. **`core/mhitm.py`**: `_gazemm` (mhitm.c 736-803 — the
+   `mundetected` clear, the gv.vis "X gazes at <defender>..." line,
+   the gate `magr.mcan || !mdef->mcansee || !magr->mcansee ||
+   mdef->msleeping` → "but nothing happens." + M_ATTK_MISS, then
+   `_mdamagem`; the port's `is_blind` reads each monster's own blind
+   counter for C's per-monster `mcansee`).  `_engulf_target`
+   (807-845 — the size gate `mdef.msize >= MZ_HUGE or (magr.msize <
+   mdef.msize and not is_whirly)`, the `mtrapped` gate through the
+   port's `stuck` stand-in, the two terrain gates through
+   `is_obstructed` / `closed_door` / `TerrainType.TREE`; the
+   IRONBARS arms dead) + `_gulpmm` (849-967's live subset — the
+   "X swallows / encloses / engulfs it." line through
+   `digests` / `enfolds`, then C's mdamagem and the BOTH-ALIVE
+   restore shape — "is regurgitated / released / expelled!" —
+   WITHOUT C's position swap: the swap + `gm.mswallower` are the
+   display bookkeeping of an internal swallow the port never enters,
+   no `u.uswallow` state).  The mattackm loop's dead
+   `elif aatyp in (AT_ENGL, AT_GAZE, AT_SPIT)` arm became the three
+   real arms: AT_GAZE → `_gazemm`; AT_ENGL → the C 522-535 shape
+   (the distmin gate, the `tmp > rnd(20 + i)` to-hit, `failed_grab`,
+   `_gulpmm` / missmm); AT_BREA / AT_SPIT → C 547's `monnear` gate
+   (point-blank refusal, `attk = 0`) then the breath half through
+   the monster-target `breamm`, C 552-559's "pretend we hit" + the
+   death re-reads.  Named skips (docstrings): gazemm's medusa
+   `mon_reflects` ladder / archon arm / seemimic head /
+   minvis-perceives arm; gulpmm's Shade-futility / steed /
+   defender-death / aggressor-death fixups / vampirshifter / snuff /
+   `engulfing_u` arms.
+2. **`core/mthrowu.py`**: `breamm` gained the optional `mtarg`
+   parameter (C's `struct monst *mtarg`; `None` = the hero, C's
+   `utarget` flag) + `m_lined_up_mon` (the monster-target line
+   shape).  C's three `utarget` gates ported exactly: the
+   seen-resistance short-circuit (1113) is hero-target-ONLY, and the
+   cooldown (1131-1134) SHORT-CIRCUITS for a monster target (a
+   monster-target breath spends NO `rn2(3)` and sets NO cooldown).
+   The hero-target path's pinned draw streams stayed byte-identical
+   (the whole suite green on the first run).  The module docstring
+   records WHY the monster-target `spitmm` STAYS deferred: C's
+   spitmm flies `m_throw`, which stops at the target through
+   `ohitmon` — a monster-target spit would waste its venom unless
+   `ohitmon` lands first.
+
+**C facts the round pinned:** (1) C 322-325's pre-loop wake fires
+for a confused OR helpless defender — a merely-SLEEPING defender is
+woken before the loop, so gazemm's `msleeping` gate reads only a
+defender that fell asleep mid-loop (the test pins the gate through
+the BLIND arm instead, which the pre-loop does not clear); (2) the
+trapper's FIRST AT_ENGL row is AD_WRAP → `enfolds()` → "encloses"
+(and the restore verb "released") — the AD_PHYS row is slot 1; (3)
+gulpmm's gate refusal (858-859) is SILENT — no pline, no draw;
+(4) a monster-target breath draws only the gate `rn2(3)` + the beam
+(the range / zap_hit / effect dice) — no cooldown dice at all;
+(5) `bounce_dir`'s straight-axis reversal spends NO draw (C 4682).
+
+**Tooling notes:** (a) an `is None` test on an `Optional` parameter
+does NOT narrow inside a conditional expression for mypy — bind a
+narrowed local (`tgt = mtarg if mtarg is not None else world.hero`)
+instead of asserting; (b) a gate shared by two tests can be MASKED:
+the first cut of the size-gate mutation check survived because the
+trapped-gate test's defender (MZ_HUGE) passed the size gate too —
+each gate's pin needs a defender the OTHER gate does not refuse;
+(c) `_msgs` returns full lines — substring assertions like
+"misses it." in msgs silently pass nothing; assert the full line.
+
 ## Wave 63: the speed wave — mcalcmove / the end-of-turn movement ration (2318 green)
 
 **Why:** HANDOFF §5's first named follow-up — the `mcalcmove` /

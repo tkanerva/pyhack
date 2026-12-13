@@ -39,25 +39,33 @@ functions of PLAN-THROW.md §1.2 name their owning waves):
   ``select_rwep``, the polearm thrust, the throw-and-return range,
   ``lined_up``, ``monshoot``;
 - ``breamm`` (1092-1150) / ``breamu`` (1274-1278), PLAN-BREATH phase
-  E: the breath decision -- ``m_lined_up`` -> ``mcan`` (the cough
+  E (+ the Wave 64 monster-target half): the breath decision --
+  ``m_lined_up`` -> ``mcan`` (the cough
   line, ``Deaf``-gated: no deaf state in the port, the cough is
   always spoken) -> the seen-resistance short-circuit (returns
-  ``M_ATTK_HIT`` WITHOUT breathing -- C 1113-1115) -> ``!mspec_used
-  and rn2(3)`` -> ``BZ_VALID_ADTYP`` -> the "X breathes <name>!" line
-  (``canseemon``-gated in C; the module's no-vision-gating rule
-  speaks it) -> ``dobuzz(bz_m_breath(...), mattk.damn, ...)`` ->
-  ``nomul(0)`` (named skip) -> ``mspec_used = 8 + rn2(18)``, ``+rnd(20)``
-  for sleep breath at the hero (C 1131-1134's ``!rn2(3)`` gate kept);
-  the pet-hunger arm (1138-1144) is PLAN-BREATH §5.12's named skip and
-  the ``impossible`` arm (1145) is unreachable (every ``Attack`` the
-  table holds passes ``BZ_VALID_ADTYP``);
+  ``M_ATTK_HIT`` WITHOUT breathing -- C 1113-1115 -- and C-gated on
+  ``utarget``: a monster-target breath NEVER checks it) ->
+  ``!mspec_used and rn2(3)`` -> ``BZ_VALID_ADTYP`` -> the "X breathes
+  <name>!" line (``canseemon``-gated in C; the module's no-vision-
+  gating rule speaks it) -> ``dobuzz(bz_m_breath(...), mattk.damn,
+  ...)`` -> ``nomul(0)`` (named skip) -> ``mspec_used = 8 +
+  rn2(18)``, ``+rnd(20)`` for sleep breath at the hero (C 1131-1134's
+  ``!utarget`` arm short-circuits: a monster-target breath spends NO
+  cooldown draw and sets no cooldown); the pet-hunger arm (1138-1144)
+  is PLAN-BREATH §5.12's named skip and the ``impossible`` arm (1145)
+  is unreachable (every ``Attack`` the table holds passes
+  ``BZ_VALID_ADTYP``);
 - ``select_rwep`` (weapon.c 533-676) and ``mon_wield_item``
   (weapon.c 801-934): the two fill-ins of core.weapon's stubs, here
   because their only callers are in this file (PLAN-THROW.md §3.10);
   ``Monster.weapon_check`` is the C field they read and write.
 
 Deferred, named (PLAN-THROW.md §1.2 / §5): ``ohitmon`` / ``thrwmm``
-(monster-vs-monster, the mhitm.c wave), ``ucatchgem`` /
+/ the monster-target ``spitmm`` (monster-vs-monster, the mhitm.c
+wave; the spit's monster-target half STAYS deferred -- C's spitmm
+flies ``m_throw``, which stops at the target through ``ohitmon``, so
+a monster-target spit would waste its venom unless ``ohitmon`` lands
+first), ``ucatchgem`` /
 ``u_catch_thrown_obj`` (the hero cannot catch, §5.9), ``hit_bars`` /
 ``hits_bars`` (no IRONBARS terrain, §5.10), ``select_hwep`` /
 ``mwepgone`` / ``setmnotwielded`` / ``possibly_unwield`` (the mon.c
@@ -341,6 +349,16 @@ def m_lined_up(world: World, mon: Monster) -> bool:
     return linedup(world, mon.pos, world.hero.pos)
 
 
+def m_lined_up_mon(world: World, mon: Monster, mtarg: Monster) -> bool:
+    """C: m_lined_up(mtarg, mtmp) (mthrowu.c 1375-1401) -- the
+    monster-target shape (Wave 64): the line from the breather to its
+    monster target, C's ``lined_up(mtarg, mtmp)`` argument order
+    flipped for the port (from = mon, to = mtarg).  C's
+    Upolyd-concealment and boulder-ignoring arms are the same named
+    skips as ``m_lined_up``."""
+    return linedup(world, mon.pos, mtarg.pos)
+
+
 # ------------------------------------------------------------
 # The spit (C: spitmu / spitmm, mthrowu.c 1267-1271 / 1015-1077,
 # PLAN-THROW.md phase H item 1 -- the hero-target half only)
@@ -423,7 +441,13 @@ def breamu(world: World, mon: Monster, mattk, rng) -> int:
     return breamm(world, mon, mattk, rng)
 
 
-def breamm(world: World, mon: Monster, mattk, rng) -> int:
+def breamm(
+    world: World,
+    mon: Monster,
+    mattk,
+    rng,
+    mtarg: Optional[Monster] = None,
+) -> int:
     """C: breamm (mthrowu.c 1092-1150): the breath decision.  The port
     returns C's ``M_ATTK_HIT`` / ``M_ATTK_MISS`` (mhitu.c's ``sum[i]``
     contract) and emits the beam's events through ``process_events``
@@ -471,15 +495,37 @@ def breamm(world: World, mon: Monster, mattk, rng) -> int:
       ``Sleep_resistance`` (C's ``!Sleep_resistance``; the port reads
       it through ``props.has_property``);
     - the pet-hunger arm (1138-1144) is PLAN-BREATH §5.12's named skip
-      (no pets, no ``EDOG``)."""
+      (no pets, no ``EDOG``).
+
+    Wave 64 (the monster-target half, mhitm.c 538-564's caller):
+    ``mtarg`` is C's ``struct monst *mtarg`` -- ``None`` means the
+    hero (C's ``mtarg == &youmonst``, the ``utarget`` flag).  The
+    monster-target shape differs at exactly C's three ``utarget``
+    gates: the ``m_lined_up`` target (the monster's square), the
+    seen-resistance short-circuit is DEAD (1113's ``utarget &&`` --
+    a breather never checks a monster's seen-resistance), and the
+    cooldown (1131-1134) SHORT-CIRCUITS (a monster-target breath
+    spends NO ``rn2(3)`` draw and sets NO cooldown -- the sleep
+    breath's ``rnd(20)`` arm (1133) is ``utarget``-gated too).  The
+    beam's direction is ``sgn(mdef - mon)`` through the
+    ``_DIRECTIONS`` map; C's ``sgn(gt.tbx/tby)`` is the same one-
+    liner.  The hero-target path's draw streams stay byte-identical.
+    """
     from .mondata import get_atkdam_type
     from .objects_defs import Prop
     from .props import has_property
     from .rules import process_events
 
+    # C 1096: ``utarget = (mtarg == &youmonst)`` -- the port reads
+    # the None-ness through ``tgt`` so mypy narrows (an ``is None``
+    # test on ``mtarg`` itself does not narrow inside a conditional
+    # expression)
+    tgt = mtarg if mtarg is not None else world.hero
+    utarget = mtarg is None
     hero = world.hero
     typ = get_atkdam_type(mattk.adtyp, rng)
-    if not m_lined_up(world, mon):
+    lined = m_lined_up(world, mon) if utarget else m_lined_up_mon(world, mon, tgt)
+    if not lined:
         return M_ATTK_HIT  # C: not lined up -> the tail return
     if mon.mcan:
         # C 1099-1108: the cancelled breather coughs (the Deaf /
@@ -490,9 +536,11 @@ def breamm(world: World, mon: Monster, mattk, rng) -> int:
         return M_ATTK_MISS
     # C 1113-1115: the monster has seen the hero resist this type (or
     # reflect) -- don't waste the breath, but the attack still counts
-    # (returns M_ATTK_HIT, the §6 trap)
-    if m_seenres(mon, cvt_adtyp_to_mseenres(DmgType(typ))) or m_seenres(
-        mon, M_SEEN_REFL
+    # (returns M_ATTK_HIT, the §6 trap).  C's ``utarget &&`` gate:
+    # the short-circuit is hero-target-only (Wave 64)
+    if utarget and (
+        m_seenres(mon, cvt_adtyp_to_mseenres(DmgType(typ)))
+        or m_seenres(mon, M_SEEN_REFL)
     ):
         return M_ATTK_HIT
     if not mon.mspec_used and _rn2(rng, 3):
@@ -510,12 +558,13 @@ def breamm(world: World, mon: Monster, mattk, rng) -> int:
                 f"The {mon.name} breathes {breath_name(typ, world.hero, rng)}!"
             )
         ]
-        ddx = sgn(hero.pos[0] - mon.pos[0])
-        ddy = sgn(hero.pos[1] - mon.pos[1])
-        # C 1124: sgn(gt.tbx), sgn(gt.tby) -- the live hero position
-        # (§5.13); a (0, 0) pair would mean the monster "thinks" the
-        # hero is on its own square (m_lined_up already returned
+        # C 1124: sgn(gt.tbx), sgn(gt.tby) -- the live target's
+        # position (§5.13: the hero, or the monster target in Wave
+        # 64); a (0, 0) pair would mean the breather "thinks" the
+        # target is on its own square (m_lined_up already returned
         # False for that), so the direction is always one of the eight
+        ddx = sgn(tgt.pos[0] - mon.pos[0])
+        ddy = sgn(tgt.pos[1] - mon.pos[1])
         direction = _DIRECTIONS[(ddx, ddy)]
         events += dobuzz(
             world,
@@ -529,9 +578,13 @@ def breamm(world: World, mon: Monster, mattk, rng) -> int:
         )
         process_events(world, events, rng)
         # C 1127: nomul(0) -- named skip (no movement multipliers).
-        # C 1131-1134: the cooldown -- the utarget arm short-circuits
-        # for a monster target; the port's hero breath always spends
-        # the rn2(3) draw and the 8 + rn2(18) set when it passes
+        # C 1131-1134: the cooldown -- the ``!utarget`` arm
+        # SHORT-CIRCUITS: a monster-target breath spends no draw and
+        # sets no cooldown (C's "cunning: don't breathe if the target
+        # fell asleep" is hero-only); the hero breath spends the
+        # rn2(3) draw and the 8 + rn2(18) set when it passes
+        if not utarget:
+            return M_ATTK_HIT
         if _rn2(rng, 3):
             mon.mspec_used = 8 + _rnd(rng, 18)
             if typ == AD_SLEE and not has_property(world, hero, Prop.SLEEP_RES):

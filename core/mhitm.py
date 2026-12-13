@@ -33,11 +33,14 @@ Named skips (each with the machinery it waits for):
   - the mundetected reveal's message arms (327-351: the Unaware
     dream line, the ``last_hider`` pline_mon ladder) -- the
     ``mundetected = 0`` write stays (the state is real);
-  - the AT_GAZE arm (gazemm 736-803: LOS / stone / polymorph / the
-    reflection machinery), the AT_ENGL arm (gulpmm 849-967: the
-    swallow machinery), the AT_BREA / AT_SPIT range arms (C's
-    monster-target breamm / spitmm / thrwmm -- the port's breamm /
-    spitmm are HERO-target-only, mthrowu.py §5.7's deferral);
+  - (Wave 64) the AT_GAZE and AT_ENGL arms LIVE (gazemm's live
+    subset / the gulpmm shape, the named skips below) and the
+    AT_BREA arm lives through the monster-target ``breamm`` half
+    (mthrowu.py); the AT_SPIT arm STAYS deferred with ``ohitmon``
+    (C's spitmm flies ``m_throw``, which stops at the target through
+    ``ohitmon`` -- a monster-target spit would waste its venom unless
+    ``ohitmon`` lands first, mthrowu.py §5.7); the AT_WEAP ranged
+    arm's ``thrwmm`` stays deferred too (its own named skip below);
   - the mdamagem stoning head (1032-1057) and mdisplacem's stoning
     head (224-244): ``monstone`` is unported (no stoning machinery);
     the plain (non-stoning) paths run;
@@ -45,6 +48,24 @@ Named skips (each with the machinery it waits for):
     485-487): the port's monsters are never unsolid in the subset
     (the unsolid rows -- ghosts / elementals -- carry no hug / wrap
     attack), so the gate reads dead -- ported for the completion pass;
+  - (Wave 64) gazemm's medusa ``mon_reflects`` reflection ladder
+    (766-790: no ``mon_reflects`` in the port), the archon arm
+    (791-800: no archon row in the demo), the mimic ``seemimic``
+    head (746-747: no M_AP_TYPE disguise), the ``minvis &&
+    !perceives`` gate arm (760: no ``Monster.invisible`` field);
+  - (Wave 64) gulpmm's persistent-swallow machinery: C's position
+    swap + ``gm.mswallower`` are cosmetic (the display bookkeeping
+    of an internal swallow the port never enters -- no
+    ``u.uswallow`` state), so the port runs the to-hit + damage of
+    C's 910 and the BOTH-ALIVE restore shape WITHOUT the swap; the
+    Shade-futility arm (mattackm 511-517: no shades), the steed arm
+    (518-521: no steeds), the defender-death / aggressor-death
+    fixups (916-950: goodpos / minliquid / mintrap -- no trapped-
+    monster state beyond the ``stuck`` stand-in the ``mtrapped``
+    gate already reads), the vampirshifter ``newcham`` arm
+    (873-888: no polymorph), the ``flaming`` snuff loop (868-871:
+    no lit objects in packs) and ``engulfing_u`` (mattackm 526:
+    the hero is never swallowed);
   - the puddle-splitting arm (456-471: clone_mon), the AD_DGST
     digestion arms of mdamagem (1096-1116: newcham / grow_up /
     healmon / mon_givit -- no polymorph), the zombie_maker zombify
@@ -81,6 +102,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, List, Optional, Tuple
 
+from .bhit import closed_door
 from .events import Event, MessageEvent
 from .hacklib import dist2, distmin, is_asleep, is_blind
 from .hacklib_inflection import s_suffix
@@ -95,10 +117,14 @@ from .mhitu import (
     mtrapped_in_pit,
 )
 from .mondata import (
+    digests,
+    enfolds,
     hates_silver,
     is_elf,
     is_orc,
     is_rider,
+    is_whirly,
+    passes_walls,
     touch_petrifies,
     unsolid,
 )
@@ -114,6 +140,7 @@ from .monst import (
     AD_STUN,
     AD_WRAP,
     AT_BITE,
+    AT_BREA,
     AT_BUTT,
     AT_CLAW,
     AT_ENGL,
@@ -127,6 +154,7 @@ from .monst import (
     AT_TENT,
     AT_TUCH,
     AT_WEAP,
+    MZ_HUGE,
     NATTK,
     Attack,
     PerMonst,
@@ -134,7 +162,7 @@ from .monst import (
 )
 from .objects import OBJECTS, Material
 from .rules import apply_damage, resists
-from .types import DamageType, Monster, World
+from .types import DamageType, Monster, Pos, TerrainType, World, is_obstructed
 from .vision import can_see
 
 if TYPE_CHECKING:
@@ -714,6 +742,158 @@ def _mswingsm(
 
 
 # ------------------------------------------------------------
+# gazemm (C: mhitm.c 736-803) -- the gaze attack
+# ------------------------------------------------------------
+
+
+def _gazemm(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    events: List[Event],
+    rng,
+) -> int:
+    """C: gazemm (736-803) -- the gaze (the pyrolisk's fire gaze,
+    Baalzebub's stun gaze; Wave 64's live subset).
+
+    C's order: the ``mundetected`` clear (748 -- C's seemimic head at
+    746-747 is dead, no M_AP_TYPE disguise), the gv.vis "X gazes at
+    <defender>..." line (750-756; C's canspotmon(mdef) arm reduces
+    to the mon_nam -- the "something" arm is the un-spotted shape
+    the port's can_see stand-in does not model), the gate (758-764:
+    ``magr.mcan || !mdef->mcansee || !magr->mcansee || mdef->
+    msleeping`` -- C's archon arm (759) and the minvis-perceives
+    arm (760) are named skips: no archon row, no ``Monster.
+    invisible``) -> "but nothing happens." + M_ATTK_MISS, else the
+    mdamagem tail (802; C's medusa mon_reflects ladder 766-790 and
+    archon arm 791-800 are named skips -- the module docstring).
+
+    The port's ``is_blind`` reads each monster's own blind counter
+    (the port's per-actor blindness; C's ``mcansee`` is the same
+    state per monster)."""
+    # C 746-747: the seemimic head -- named skip (no M_AP_TYPE)
+    mdef.mundetected = False  # C 748
+    vis = _gv_vis(world, magr, mdef)
+    if vis:
+        events.append(MessageEvent(f"{_monnam(magr)} gazes at {_mon_nam(mdef)}..."))
+    if magr.mcan or is_blind(mdef) or is_blind(magr) or _helpless(mdef):
+        # C 758-760's gate, the named-skip arms removed
+        if vis:
+            events.append(MessageEvent("but nothing happens."))
+        return M_ATTK_MISS
+    return _mdamagem(world, magr, mdef, mattk, None, 0, rng)
+
+
+# ------------------------------------------------------------
+# gulpmm (C: mhitm.c 849-967) -- the engulf attempt (live subset)
+# ------------------------------------------------------------
+
+
+def _engulf_target(world: World, magr: Monster, mdef: Monster) -> bool:
+    """C: engulf_target (807-845): may the aggressor swallow the
+    defender?  The live subset: the size gate (815-817: a huge
+    defender, or a defender bigger than the non-whirly aggressor),
+    the ``mtrapped`` gate (820 -- the port's ``stuck`` stand-in,
+    mhitu ``mtrapped_in_pit``'s precedent) and the two terrain gates
+    (828-842: the defender's and the aggressor's squares must be
+    passable -- obstructed / closed door / tree; C's IRONBARS arms
+    are dead, no generator makes iron bars).
+
+    Named skips: the ``Passes_walls``-hero arms (the hero is never
+    the aggressor here -- mattackm's target is a monster) and C's
+    ``passes_walls(mdef->data)`` read reduces to the port's
+    ``mondata.passes_walls``."""
+    pd = mdef.mdata
+    pa = magr.mdata
+    if pd is None or pa is None:
+        return False
+    # C 815-817: the size gate
+    if pd.msize >= MZ_HUGE or (pa.msize < pd.msize and not is_whirly(pa)):
+        return False
+    # C 820: the trapped gate (the port's stuck stand-in)
+    if magr.stuck or mdef.stuck:
+        return False
+    # C 828-835: the defender's square must be enterable
+    if not passes_walls(pd) and _inhospitable(world, mdef.pos, pa):
+        return False
+    # C 836-842: the aggressor's square must be enterable too
+    if not passes_walls(pa) and _inhospitable(world, magr.pos, pd):
+        return False
+    return True
+
+
+def _inhospitable(world: World, pos: Pos, other: PerMonst) -> bool:
+    """C's IS_OBSTRUCTED || closed_door || IS_TREE arm of
+    engulf_target (the IRONBARS arm is dead -- no generator makes
+    iron bars, mthrowu.py §5.10).  ``other`` rides only for C's
+    whirly-specific IRONBARS reads, which are dead."""
+    if not world.map.in_bounds(pos):
+        return True
+    typ = world.map.tile_at(pos).typ
+    return is_obstructed(typ) or closed_door(world, pos) or typ == TerrainType.TREE
+
+
+def _gulpmm(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    rng,
+    events: List[Event],
+) -> int:
+    """C: gulpmm (849-967) -- the live subset (the module docstring
+    names the dead arms): the engulf_target gate (858-859), the
+    gv.vis "X swallows / encloses / engulfs it." line (861-867),
+    then C's mdamagem (910) and the BOTH-ALIVE restore shape
+    (951-964) WITHOUT C's position swap (the swap + ``mswallower``
+    are the display bookkeeping of an internal swallow the port
+    never enters -- no ``u.uswallow`` state, so the two monsters
+    never actually share a square here).
+
+    The defender-death / aggressor-death arms (916-950) are named
+    skips: they only FIX UP C's swap (goodpos / minliquid / mintrap
+    re-positions), and with no swap there is nothing to fix."""
+    if not _engulf_target(world, magr, mdef):
+        return M_ATTK_MISS
+    vis = _gv_vis(world, magr, mdef)
+    if vis:
+        # C 862-866: digests / enfolds pick the verb
+        pa = magr.mdata
+        verb = "swallows"
+        if pa is not None:
+            if digests(pa):
+                verb = "swallows"
+            elif enfolds(pa):
+                verb = "encloses"
+            else:
+                verb = "engulfs"
+        events.append(MessageEvent(f"{_monnam(magr)} {verb} {_mon_nam(mdef)}."))
+    # C 868-888: the snuff loop + the vampirshifter arm -- named
+    # skips (no lit objects in packs, no polymorph)
+    # C 894-907: the swap -- named skip (the module docstring)
+    status = _mdamagem(world, magr, mdef, mattk, None, 0, rng)
+    if status & (M_ATTK_AGR_DIED | M_ATTK_DEF_DIED):
+        # C 913-950: both-died / defender-died / aggressor-died --
+        # the fixups are the swap's; named skips (the docstring)
+        return status
+    # C 951-964: both alive -- the regurgitation line (C's cansee is
+    # the port's gv.vis stand-in); the monsters never moved
+    if vis:
+        pa = magr.mdata
+        verb = "regurgitated"
+        if pa is not None:
+            if digests(pa):
+                verb = "regurgitated"
+            elif enfolds(pa):
+                verb = "released"
+            else:
+                verb = "expelled"
+        events.append(MessageEvent(f"{_monnam(mdef)} is {verb}!"))
+    return status
+
+
+# ------------------------------------------------------------
 # mattackm (C: mhitm.c 293-592) -- the main loop
 # ------------------------------------------------------------
 
@@ -822,11 +1002,51 @@ def mattackm(
             res[i] = _explmm(world, magr, mdef, mattk, events, rng)
             if res[i] == M_ATTK_MISS:
                 attk = False
-        elif aatyp in (AT_ENGL, AT_GAZE, AT_SPIT):
-            # the named skips (the module docstring): the swallow /
-            # gaze machinery, the monster-target spit -- the arm
-            # reads dead
-            continue
+        elif aatyp == AT_GAZE:
+            # C 492-495: the gaze (Wave 64: gazemm's live subset)
+            res[i] = _gazemm(world, magr, mdef, mattk, events, rng)
+        elif aatyp == AT_ENGL:
+            # C 510-536: the engulf attempt (Wave 64: the live
+            # subset -- the shade / steed / engulfing_u arms are
+            # dead, the module docstring)
+            # C 522-524: the D distance gate
+            if distmin(magr.pos, mdef.pos) > 1:
+                continue
+            # C 528-535: the to-hit + the grab gate + gulpmm
+            if tmp > _rnd(rng, 20 + i):
+                if failed_grab(magr, mdef, mattk):
+                    pass  # C 530: the purple worm can't swallow the unsolid
+                else:
+                    res[i] = _gulpmm(world, magr, mdef, mattk, rng, events)
+            else:
+                _missmm(world, magr, mdef, mattk, events)
+        elif aatyp in (AT_BREA, AT_SPIT):
+            # C 538-564: the ranged arms (Wave 64: the breath half
+            # lives through the monster-target breamm; the spit half
+            # STAYS deferred with ohitmon, the module docstring)
+            if distmin(magr.pos, mdef.pos) <= 1:
+                # C 560-563: ranged attacks are not allowed at point
+                # blank range -- no attack this slot
+                attk = False
+            elif aatyp == AT_BREA:
+                from .mthrowu import M_ATTK_MISS as _MT_MISS  # local import
+                from .mthrowu import breamm  # local import
+
+                mmtmp = breamm(world, magr, mattk, rng, mtarg=mdef)
+                # C 552-559: we don't really know if we hit or not;
+                # pretend we did.  The port's breamm returns the same
+                # two constants, so the death re-reads are direct.
+                strike = mmtmp != _MT_MISS
+                if strike:
+                    res[i] |= M_ATTK_HIT
+                if not mdef.alive:
+                    res[i] = M_ATTK_DEF_DIED
+                if not magr.alive:
+                    res[i] |= M_ATTK_AGR_DIED
+            else:
+                # C's spitmm monster-target half -- deferred with
+                # ohitmon (mthrowu.py §5.7); the arm reads dead
+                continue
         else:
             # C 566-569: no attack
             attk = False

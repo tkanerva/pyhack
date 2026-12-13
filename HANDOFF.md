@@ -13,7 +13,31 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the speed round):
+**Current tree state (the monster-target special-attack round):
+Wave 64 landed — the AT_GAZE / AT_ENGL / AT_BREA monster-target arms
+of `mattackm` (mhitm.c 492-564, Wave 62's dead `continue` arm):
+`_gazemm` (736-803's live subset — the `mundetected` clear, the
+"X gazes at <defender>..." line, the mcan / blind / asleep gate →
+"but nothing happens.", then `_mdamagem`; the port's `is_blind`
+reads each monster's own blind counter for C's per-monster
+`mcansee`) + `_engulf_target` / `_gulpmm` (the size / trapped /
+terrain gates; the "X swallows / encloses / engulfs it." line and
+the both-alive restore shape WITHOUT C's position swap — the swap +
+`mswallower` are the display bookkeeping of an internal swallow the
+port never enters, no `u.uswallow`) + the AT_BREA arm through the
+monster-target `breamm` half (mthrowu.py: `breamm` gained the
+optional `mtarg` + `m_lined_up_mon`; C's three `utarget` gates —
+the seen-resistance short-circuit is hero-only, the cooldown
+SHORT-CIRCUITS for a monster target, no draw no cooldown).  The
+AT_SPIT arm STAYS deferred with `ohitmon` (C's spitmm flies
+`m_throw`, which stops at the target through `ohitmon` — a
+monster-target spit would waste its venom).  Suite **2318 → 2325
+green — the whole-suite run; mypy 151 files + flake8 + black clean;
+the mutation checks on the gazemm gate, the engulf size gate and
+the breamm cooldown short-circuit each turned exactly their pin red,
+restored, re-verified**.  7 new tests in `tests/test_mhitm.py`.
+
+**Previous round (Wave 63, the speed round):
 Wave 63 landed — the speed wave: `mcalcmove` (mon.c 1126-1168 — the
 `m_moving` random-rounding arm ported exactly: `mmove_adj = mmove %
 12`, the remainder survives on `rn2(12) < mmove_adj`; the die is
@@ -203,7 +227,12 @@ EXPL_MON — no damage AND no "resists" line (explosionmask 78-81);
 TrapType lacks (it lands with the polymorph wave).
 
 ## 3. Files to read first (for the next wave)
-1. `core/scrolls.py`'s module docstring — the ported scroll effects
+1. `core/mhitm.py`'s module docstring — the Wave-64 named skips of
+   the new arms (gazemm's reflection / archon / mimic heads, gulpmm's
+   swap machinery) and the still-deferred AT_SPIT / thrwmm arms with
+   their reasons; `core/mthrowu.py`'s "Deferred, named" paragraph
+   (the `ohitmon` deferral that blocks the monster-target spit).
+2. `core/scrolls.py`'s module docstring — the ported scroll effects
    with their C provenance, the remaining-STUB note (the 8
    `seffects()` handlers that raise `NotImplementedError`) and the
    Simplifications list.  The STUBs each need machinery the port does
@@ -771,14 +800,35 @@ TrapType lacks (it lands with the polymorph wave).
   one-word drift ("short-circuits" vs "short-circits"); copy the
   tool's "closest text" echo when it misses.
 
+- **Tooling notes (Dec 13, the monster-target special-attack round,
+  Wave 64):** (1) **An `is None` test on an `Optional` parameter
+  does NOT narrow inside a conditional expression for mypy** --
+  `m_lined_up_mon(world, mon, mtarg)` still saw `Monster | None`
+  after `if utarget:` where `utarget = mtarg is None`; the house fix
+  is a narrowed local (`tgt = mtarg if mtarg is not None else
+  world.hero`), not an `assert`.  (2) **A gate shared by two tests
+  can be MASKED in a mutation check**: the first cut of the engulf
+  size-gate mutation SURVIVED because the trapped-gate test's
+  defender (the gray dragon, MZ_HUGE) passed the size gate too --
+  each gate's pin needs a defender the OTHER gate does not refuse
+  (the fix: the size-gate test uses the lurker above, MZ_HUGE but
+  stuck-free).  When two gates guard the same function, re-run the
+  mutation with BOTH fixtures in mind.  (3) `_msgs` returns FULL
+  lines -- a substring assertion like `"misses it." in msgs` checks
+  list MEMBERSHIP, not containment; assert the full line ("the
+  Trapper misses it.").  (4) C 322-325's pre-loop wake fires for a
+  confused OR helpless defender -- a test that wants a status to
+  SURVIVE to a gate inside the loop must pick a status the pre-loop
+  does not clear (blind, not sleep).
+
 ## 5. Next steps
 
-**The speed wave LANDED in Wave 63 (see §2) — every typed monster
-earns a movement ration per round and the m_move_aggress return-attack
-gate is live.  The next writable act: the monmove follow-ups below
-(the REMAINING named skips of Waves 60-63, each with its machinery),
-the scroll STUBs (8 of `read.c`'s `seffects()` still raise), or the
-small items below.  The remaining scroll STUBs each need machinery first —
+**The monster-target special-attack arms LANDED in Wave 64 (see §2) —
+a confused / displaced monster now gazes, engulfs and breathes at the
+monster in its target square.  The next writable act: the monmove
+follow-ups below (the REMAINING named skips of Waves 60-64, each with
+its machinery), the scroll STUBs (8 of `read.c`'s `seffects()` still
+raise), or the small items below.  The remaining scroll STUBs each need machinery first —
 `seffect_amnesia` (the skill-drain / spell-forget system,
 PLAN-EXPERIENCE), `seffect_taming` (the tameness system —
 `Monster.mtame` now EXISTS, default 0, the readers are live),
@@ -791,27 +841,29 @@ system), `seffect_food_detection` (the detect.c wave),
 (the burning oil, the broken wand, the cancellation zap) stay named
 skips for their own waves.
 
-**The monmove follow-ups (the REMAINING named skips of Waves 60-63,
+**The monmove follow-ups (the REMAINING named skips of Waves 60-64,
 each with its machinery):** the `mcalcmove` / movement-refill wave
-LANDED in Wave 63 (see §2 — `mcalcmove` + `refill_movement` in
-core.monmove, wired into step()'s turn tail; the C-side
-movemon_singlemon spend gate (mon.c 1256-1261) and the u.umovement /
-u_calc_moveamt hero-speed machinery stay unported — the port's
-one-action-per-turn model predates them), the AT_GAZE / AT_ENGL /
-AT_BREA / AT_SPIT monster-target arms of mattackm (gazemm / gulpmm / the
-monster-target breamm / spitmm / thrwmm — the mthrowu §5.7
-monster-target deferral), the `select_hwep` wield arm of the AT_WEAP
-arm (an armed monster attacks bare-handed today), the stoning heads
-(`monstone` unported — mdamagem + mdisplacem), the tameness writers
-(the scroll of taming — `mpickstuff`'s `!mtame && in_shop` skip and
-`can_carry`'s `mpeaceful && !mtame` gate are live reads of the new
-field), the trap-knowledge writers (`mon_learns_traps` callers — a
-kicked trap, a priest's ALL_TRAPS; `mtrapseen` exists, no writer),
-the meat system (postmov's meatmetal / meatobj / meatcorpse arms),
-the `lined_up` combat skip (mthrowu.c 1329-1400), the special-move
-arms (dog_move / covetous / shk-gd-pri / tengu — the shopkeeper
-keeps its own core.shk target walk), the monster mintrap head
-(m_move 1735-1744), and the unlock arm (monster keys / the MKoT).
+LANDED in Wave 63 and the AT_GAZE / AT_ENGL / AT_BREA monster-target
+arms LANDED in Wave 64 (see §2 — `_gazemm` / `_engulf_target` /
+`_gulpmm` in core.mhitm + the monster-target `breamm` half in
+core.mthrowu; the AT_SPIT arm STAYS deferred with `ohitmon` — C's
+spitmm flies `m_throw`, which stops at the target through `ohitmon`,
+so a monster-target spit would waste its venom unless `ohitmon`
+lands first; the `ohitmon` wave unblocks BOTH the spit and the
+thrwmm ranged arm).  The next candidates in priority order: the
+`select_hwep` wield arm of the AT_WEAP arm (an armed monster attacks
+bare-handed today), the `ohitmon` wave (the monster-target missile
+stop — unblocks the spit + thrwmm), the stoning heads (`monstone`
+unported — mdamagem + mdisplacem), the tameness writers (the scroll
+of taming — `mpickstuff`'s `!mtame && in_shop` skip and `can_carry`'s
+`mpeaceful && !mtame` gate are live reads of the new field), the
+trap-knowledge writers (`mon_learns_traps` callers — a kicked trap, a
+priest's ALL_TRAPS; `mtrapseen` exists, no writer), the meat system
+(postmov's meatmetal / meatobj / meatcorpse arms), the `lined_up`
+combat skip (mthrowu.c 1329-1400), the special-move arms (dog_move /
+covetous / shk-gd-pri / tengu — the shopkeeper keeps its own
+core.shk target walk), the monster mintrap head (m_move
+1735-1744), and the unlock arm (monster keys / the MKoT).
 
 **Standing lessons for the next scroll round (all three cost real
 debugging in the earth round):**
