@@ -13,8 +13,63 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the monster-object-seeking round):
-Wave 60 landed — monster searching (`m_search_items` / `mpickstuff`,
+**Current tree state (the full-mmove round):
+Wave 61 landed — the full `m_move()` (monmove.c 1716-2077), the
+first writable act of HANDOFF §5: `core/monmove.py` now carries
+`mon_allowflags` (mon.c 2068-2131 — the live flag subset; UNLOCKDOOR
+dead, no monster keys), `mfndpos` (mon.c 2144-2387 — the 3x3 scan
+with the door gate + the `mconf -> ALLOW_ALL` arm + the
+trap-knowledge gate through `_mon_harmless_trap`'s live subset —
+trap.c 1106-1190), `_appr_computation` (monmove.c 1859-1874 — the
+mflee / confused / blind / peaceful / bat-draw arms;
+`m_balks_at_approaching` named-skipped, it needs
+`ranged_attk_available`), `mmove` (the selection loop with C's exact
+draw structure — the FIRST candidate unconditional (C 1976), the
+confused `!rn2(++chcnt)` PER CANDIDATE — the `u_at ->
+MMOVE_NOTHING` gate, the MMOVE_* return codes) and `_postmov_door`
+(postmov's door arm 1519-1621 — the amorphous flow-under, the open,
+the doorbuster's `rn2(2)` smash; the unlock arm dead).
+**Monsters now open and smash doors** (core/doors.py's documented
+skip is closed), flee and walk confused.  `step._monster_turn` runs
+`mmove` for typed monsters (MMOVE_MOVED -> check_traps; the other
+codes END the turn — C's dochug switch, monmove.c 917-933); the
+flat-stat demo monster (no `mdata`) keeps the wave-60 greedy step
+(the pinned demo draw streams untouched).  `monster_search_hook`
+now returns `(done, goal, appr)` — C's out-parameters; `mmove`
+computes appr BEFORE the gate (C's order) and the finish tail may
+rewrite it (a fleeing monster that finds loot marks appr = 1, C
+1441-1449).  The 8 scroll STUBs still each need their machinery.**
+What landed (suite **2275 → 2292 green — the whole-suite run; mypy
+149 files + flake8 + black clean; the mutation check on the mfndpos
+OPENDOOR gate turned exactly its pin red, restored, re-verified**):
+
+1. **`core/monmove.py`**: the five functions above + the MMOVE_* /
+   ALLOW_* constants.  Named skips (module docstring): mattackm /
+   mdisplacem (mon-vs-mon combat), the dog / covetous / shk-gd-pri /
+   tengu special arms, the worm / boulder / dig / garlic / bars /
+   region / sanctuary arms, the trapped-monster mintrap head,
+   `msg_mon_movement` (the a11y option), `m_balks_at_approaching`.
+2. **`core/step.py`**: the chase arm's `mmove` wiring (above).
+3. **Tests**: 17 new in `tests/test_monmove.py` + one re-grounded
+   pin in `tests/test_detect_find.py`.
+
+**C facts the round pinned:** (1) C 1976's `mmoved ==
+MMOVE_NOTHING` makes the FIRST candidate unconditional — the nearer
+arm (1971) replaces it only while a candidate beats the running best
+(the scan order x outer, y inner); (2) the confused `!rn2(++chcnt)`
+draws PER CANDIDATE (the pre-increment at draw time — every confused
+candidate spends exactly one die); (3) the appr computation runs
+BEFORE the search gate (1859-1880 then 1893) and `finish_search`'s
+tail rewrites appr only when the radius shrank and the hero is > 3
+squares (1441-1449); (4) the doorbuster's `rn2(2)` is spent ONLY on
+a LOCKED door (C 1598's `D_LOCKED &&` short-circuit); (5)
+monster-occupied squares are never candidates (the ALLOW_M arms are
+dead until mattackm); (6) `monster_at` answers the HERO — every C
+`m_at` / `MON_AT` site in the new code filters `is_hero` (the
+standing lesson, applied twice).
+
+**Previous round (Wave 60, the monster-object-seeking round):
+monster searching (`m_search_items` / `mpickstuff`,
 PLAN-SEARCH §5 item 4): the new `core/monmove.py` (the future
 full-mmove home) carries the carry gates (`curr_mon_load` /
 `max_mon_load` / `can_touch_safely` / `can_carry`), the interest
@@ -603,35 +658,70 @@ TrapType lacks (it lands with the polymorph wave).
   MONSTER_STATS row ("orc", "lizard", "soldier", "shopkeeper") needs
   hp / max_hp / ac passed explicitly (the test_monmove `_mon`
   helper derives them from the table row).
+- **Tooling notes (Dec 13, the full-mmove round):** (1) **Derive the
+  selection geometry from the C scan order BEFORE writing the
+  expectation** — this round's first test drafts mis-derived the
+  landing square three times (the port's mfndpos loops `for nx ... /
+  for ny` over (x, y) tuples, so the scan order is x outer, y inner;
+  the first candidate of (8, 4) is (7, 3), and the nearer arm keeps
+  replacing while a candidate beats the RUNNING best, not the own
+  square).  Write the C disjunction out on paper (or the debug
+  script) before pinning a landing square.  (2) **The confused
+  `!rn2(++chcnt)` draws on EVERY candidate** (the pre-increment is at
+  draw time; C's `||` short-circuit only stops the LATER disjuncts)
+  -- a SeqRng for a confused monster carries one die per candidate,
+  not one per turn.  (3) **A door-message test needs `vision_recalc`
+  AFTER `_fill_sight`** -- the helper forces `viz_clear` after the
+  array was computed, so the hero's IN_SIGHT bits (the `canseeit`
+  gate) are stale until a second `vision_recalc` runs (the
+  `_fill_sight` + `vision_recalc` pair is the pattern).  (4) The
+  pytest `paths` quirk did NOT recur; the `keyword=mmove` filter saw
+  the new block from the first run.  (5) **A flat-stat monster (no
+  `mdata`) must keep the pre-mmove greedy step** -- routing it
+  through `mmove` (which refuses flat monsters) would strand every
+  demo-monster turn (the wave-60 lesson, re-confirmed from the other
+  side).  (6) `filesystem__edit_file`'s oldText must match the file
+  EXACTLY -- two edits this round cost a round-trip each on a
+  one-word drift ("short-circuits" vs "short-circits"); copy the
+  tool's "closest text" echo when it misses.
 
 ## 5. Next steps
 
-**The next writable act: the full `mmove()` (the greedy-step STUB in
-`step._monster_turn` is now the search + pickup home — `core/monmove.py`
-is its seed), the scroll STUBs (8 of `read.c`'s `seffects()` still
-raise), or the small items below.  The remaining scroll STUBs each
-need machinery first — `seffect_amnesia` (the skill-drain /
-spell-forget system, PLAN-EXPERIENCE), `seffect_taming` (the
-tameness system — `Monster.mtame` now EXISTS, default 0, the wave's
-readers are live), `seffect_identify` / `seffect_magic_mapping` (the
-identification system), `seffect_food_detection` (the detect.c wave),
+**The full `mmove()` LANDED in Wave 61 (see §2) — monsters open and
+smash doors, flee, walk confused; the search hook carries C's `appr`
+out-parameter.  The next writable act: the monmove follow-ups below
+(the named skips of Wave 61, each with its machinery), the scroll
+STUBs (8 of `read.c`'s `seffects()` still raise), or the small items
+below.  The remaining scroll STUBs each need machinery first —
+`seffect_amnesia` (the skill-drain / spell-forget system,
+PLAN-EXPERIENCE), `seffect_taming` (the tameness system —
+`Monster.mtame` now EXISTS, default 0, the readers are live),
+`seffect_identify` / `seffect_magic_mapping` (the identification
+system), `seffect_food_detection` (the detect.c wave),
 `seffect_gold_detection` (the map-object display machinery),
 `seffect_genocide` (the monster-generation system),
 `seffect_stinking_cloud` (the gas-cloud / region machinery — C's
 `create_gas_cloud`, read.c 3083-3106).**  The next explode callers
 (the burning oil, the broken wand, the cancellation zap) stay named
-skips for their own waves.  PLAN-SEARCH §5 item 4 (monster
-searching) LANDED in Wave 60 — see §2.
+skips for their own waves.
 
-**The monmove follow-ups (named skips of Wave 60, each with its
-machinery):** the `lined_up` combat skip (mthrowu.c 1329-1400 — the
-port never skips a lined-up monster's search), the tameness writers
-(the scroll of taming — `mpickstuff`'s `!mtame && in_shop` skip and
-`can_carry`'s `mpeaceful && !mtame` gate are live reads of the new
-field), the trap-knowledge writers (`mon_learns_traps` callers — a
-kicked trap, a priest's ALL_TRAPS; `mtrapseen` exists, no writer),
-the meat system (postmov's meatmetal / meatobj / meatcorpse arms),
-and C's full `mmove()` walk (the port's greedy single step).
+**The monmove follow-ups (named skips of Waves 60 + 61, each with
+its machinery):** the mon-vs-mon combat (`mattackm` / `mdisplacem` /
+`m_move_aggress`, monmove.c 2089-2119 + mhitm.c — a monster whose
+target square holds another monster stands still today; the
+mfndpos ALLOW_M / ALLOW_MDISP candidate arms are dead with it),
+`m_balks_at_approaching` (monmove.c 1180-1224 — needs
+`ranged_attk_available`, a STUB in core.mhitu, and the monster-wielded
+weapon arms), the tameness writers (the scroll of taming —
+`mpickstuff`'s `!mtame && in_shop` skip and `can_carry`'s
+`mpeaceful && !mtame` gate are live reads of the new field), the
+trap-knowledge writers (`mon_learns_traps` callers — a kicked trap,
+a priest's ALL_TRAPS; `mtrapseen` exists, no writer), the meat system
+(postmov's meatmetal / meatobj / meatcorpse arms), the `lined_up`
+combat skip (mthrowu.c 1329-1400), the special-move arms (dog_move /
+covetous / shk-gd-pri / tengu — the shopkeeper keeps its own
+core.shk target walk), the monster mintrap head (m_move 1735-1744),
+and the unlock arm (monster keys / the MKoT).
 
 **Standing lessons for the next scroll round (all three cost real
 debugging in the earth round):**
@@ -648,12 +738,12 @@ object ("an uncursed boulder") — C's implicit-uncursed gate
 (objnam.c 1330-1350) is unported; pin the port's rendering, not C's
 (a documented divergence, like the throw.py verb agreement).
 
-1. Interleavable small items: the 8 `read.c` `seffects()` STUBs, the
-   full `mmove()` (monsters cannot open doors), PLAN-MAKEMON phase F's
-   monster groups, `m_dowear`, the three pre-existing E704s in
-   `core/weapon.py`.  Doc debt: rerun `nethack_index/tools/generate_index.py`
-   (INDEX.md still lists makemon.c / mkobj.c / mkroom.c / shknam.c as
-   unported); refresh the stale status headers of `PLAN-ARMOR.md`,
+1. Interleavable small items: the 8 `read.c` `seffects()` STUBs,
+   PLAN-MAKEMON phase F's monster groups, `m_dowear`, the three
+   pre-existing E704s in `core/weapon.py`.  Doc debt: rerun
+   `nethack_index/tools/generate_index.py` (INDEX.md still lists
+   makemon.c / mkobj.c / mkroom.c / shknam.c as unported); refresh
+   the stale status headers of `PLAN-ARMOR.md`,
    `PLAN-EXPERIENCE.md` (PLAN-INVENT.md's header was refreshed in
    Wave 41).
 2. Keep this file to these 5 sections; keep every PLAN status header

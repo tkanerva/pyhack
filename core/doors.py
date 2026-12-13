@@ -40,9 +40,12 @@ STUBs:
 
 Simplifications (documented, not bugs):
 
-  - only the hero opens and closes doors.  Monsters need mmove()
-    (monmove.c), which is not ported; that is also why a monster will
-    path around a closed door rather than open it.
+  - only the hero opens and closes doors THROUGH THIS MODULE.  The
+    monster side landed in Wave 61: core.monmove.mmove runs
+    postmov's door arm (monmove.c 1519-1621 -- the amorphous
+    flow-under, the open, the doorbuster smash) when a monster's
+    move ended on a door; mfndpos offers a closed door only to a
+    monster that can open it (OPENDOOR) or bust through it.
   - opening a door costs the turn even when it fails (pyhack has no
     ECMD_OK / ECMD_TIME distinction -- the same house rule as the
     stairs and scroll ports).

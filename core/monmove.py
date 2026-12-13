@@ -1,30 +1,41 @@
-"""Monster object-seeking: mpickstuff, the carry gates, m_search_items.
+"""Monster walking and object-seeking: mmove, mfndpos, mpickstuff.
 
-Port of the monster-pickup half of src/mon.c and the item search of
-src/monmove.c -- PLAN-SEARCH.md §5 item 4.  This module is the seed of
-the future full ``mmove()`` home; today its two entry points hang off
-``core.step._monster_turn``:
+Port of C's ``m_move()`` (src/monmove.c 1716-2077), the candidate scan
+``mfndpos`` / ``mon_allowflags`` (src/mon.c) and the monster-pickup
+half of src/mon.c -- the full-mmove wave (Wave 61) on the seed of
+Wave 60 (PLAN-SEARCH.md §5 item 4).  ``mmove`` is the entry point
+``core.step._monster_turn`` runs for a typed monster; the two hooks
+hang off it / the step's wander tail:
 
+  - ``mmove`` -- C's ``m_move()``: the approach computation
+    (1859-1880), the item search hook (1893-1910), the candidate scan
+    + selection loop (1920-1985), the post-move gates (1988-2015),
+    the move + the postmov door arm (1519-1621) and the pickup tail;
   - ``monster_pickup_hook`` -- the postmov tail of C's ``postmov()``
     (monmove.c 1662-1690): a monster that ENDED its move on a square
     with an object and can move tries to pick one up (``mpickstuff``);
   - ``monster_search_hook`` -- the caller gate of C's ``m_move()``
     (monmove.c 1893-1910): the ``(!mpeaceful || !rn2(10))`` draw --
     HOSTILES SPEND NO DRAW, the peaceful side draws one -- and, when it
-    passes, ``m_search_items``; a found item becomes the walk target
-    (the port's greedy single step; C's full walk lands with mmove()).
+    passes, ``m_search_items``; the returned goal becomes the walk
+    target (C's ``*ggx/*ggy``) and the finish tail may rewrite appr.
 
 C provenance (the spans this module owns, verified against the clone):
 
   src/mon.c     mpickstuff() 1851-1915, curr_mon_load() 1917-1929,
                 max_mon_load() 1931-1959, can_touch_safely()
-                1962-1979, can_carry() 1994-2058
-  src/monmove.c mon_would_take_item() 997-1032, the practical[] /
-                magical[] class lists 991-995, mon_would_consume_item()
-                1034-1050, m_search_items() 1329-1450 (SQSRCHRADIUS 5,
-                1326), the postmov pickup tail 1662-1690, the caller
-                gate 1893-1906
+                1962-1979, can_carry() 1994-2058, mon_allowflags()
+                2068-2131, mfndpos() 2144-2387
+  src/monmove.c m_move() 1716-2077, the approach computation
+                1859-1880, the selection loop 1927-1985, the
+                post-move gates 1988-2015, postmov()'s door arm
+                1519-1621, mon_would_take_item() 997-1032, the
+                practical[] / magical[] class lists 991-995,
+                mon_would_consume_item() 1034-1050, m_search_items()
+                1329-1450 (SQSRCHRADIUS 5, 1326), the postmov pickup
+                tail 1662-1690, the caller gate 1893-1906
   src/muse.c    searches_for_item() 2705-2792
+  src/trap.c    m_harmless_trap() 1106-1190 (the live subset)
   src/dogmove.c could_reach_item() 1363-1371 (ported in core.place)
   src/shk.c     costly_spot() 5371-5385 (already in core.shk)
 
@@ -32,6 +43,35 @@ STUBs / named skips (each with the machinery it waits for):
 
   - C's `helpless()` is the port's sleep stand-in (`is_asleep`): the
     port has no paralysis, and C's helpless also covers unconscious.
+  - C's `m_move_aggress` / `mattackm` / `mdisplacem` (mon-vs-mon
+    combat, monmove.c 2089-2119 / mhitm.c): unported.  A monster
+    whose target square holds another monster therefore stands still
+    this turn (MMOVE_NOTHING) -- C would attack it (a confused
+    monster, or a displaced-image mistake).  The mfndpos candidate
+    scan skips monster-occupied squares for the same reason (C's
+    ALLOW_M / ALLOW_MDISP arms are dead).
+  - C's `m_balks_at_approaching` (monmove.c 1180-1224) is named-skipped
+    as a whole: its live half needs `ranged_attk_available` (a STUB in
+    core.mhitu) and the monster-wielded-weapon arms (launcher+ammo /
+    polearm / autoreturn).  appr starts at C's 1859 value and keeps it
+    through the 1867-1874 arms; the -1 (keep-away) and -2 (preferred
+    range) outcomes are not produced.  The leppie_avoidance arm
+    (1876) is dead (no leprechauns) and the can_track arm (1882-1890)
+    has no port tracking state.
+  - C's special-move arms of m_move (the dog_move pet arm 1774, the
+    covetous attack arm 1780-1805 -- its mattackm half is unported,
+    the shk/gd/pri arms 1808-1829 -- the shopkeeper keeps its own
+    core.shk target walk, the tengu teleport arm 1843): named skips
+    until the tameness / covetous / priest move waves.
+  - C's worm / boulder / dig / garlic / bars / region / sanctuary arms
+    of the selection block (1941-1946, 1955-1967, 2041-2047) and of
+    mfndpos: no worms, no boulders, no digging, no garlic, no iron
+    bars, no regions.  The unicorn avoid arm reads `noteleport_level`
+    (no such level) -- the NOTONL flag it sets is therefore never
+    consulted (mfndpos's NOTONL gate is dead).
+  - `m_move`'s trapped-monster mintrap head (1735-1744) and meating
+    arm (1747-1752): no monster mintrap, no monster meal counter.
+    `itsstuck` (1989) reads the port's stuck stand-in.
   - C's `mappearance && !iswiz` arm of the under-object gate (the
     disguised mimics): the port has no M_AP_TYPE disguise, so the arm
     is dead.
@@ -86,15 +126,17 @@ from __future__ import annotations
 from typing import List, Optional, Tuple
 
 from .events import Event, MessageEvent
-from .hacklib import distmin, is_asleep, is_stuck
+from .hacklib import dist2, distmin, is_asleep, is_blind, is_stuck
 from .mondata import (
     acidic,
+    amorphous,
     corpse_eater,
     hates_silver,
     hides_under,
     is_animal,
     is_covetous,
     is_floater,
+    is_giant,
     is_mercenary,
     is_rider,
     is_unicorn,
@@ -104,10 +146,13 @@ from .mondata import (
     likes_objs,
     mindless,
     mon_knows_traps,
+    nohands,
     notake,
+    passes_walls,
     strongmonst,
     throws_rocks,
     touch_petrifies,
+    verysmall,
 )
 from .monst import (
     AT_ENGL,
@@ -116,12 +161,15 @@ from .monst import (
     MONS,
     MZ_HUMAN,
     PM_NAMES,
+    S_BAT,
     S_DRAGON,
+    S_LIGHT,
     S_NYMPH,
     PerMonst,
     PM_GELATINOUS_CUBE,
     PM_GHOST,
     PM_HUMAN,
+    PM_STALKER,
     WT_HUMAN,
 )
 from .objects import (
@@ -136,12 +184,14 @@ from .place import could_reach_item, onscary
 from .shk import inside_shop, costly_spot, inhishop
 from .types import (
     NO_ROOM,
+    DoorMask,
     Item,
     Monster,
     Pos,
     World,
+    is_door,
 )
-from .vision import can_see, m_can_see
+from .vision import can_see, m_can_see, m_can_see_u, recalc_block_point
 
 # C: the PM_LIZARD corpse exemption of mpickstuff (mon.c 1883) -- the
 # anchor set stops short of it, so the house idiom resolves it from the
@@ -151,6 +201,32 @@ PM_LIZARD = PM_NAMES.index("lizard")
 # C: mon.c's max_mon_load reads weight.h's MAX_CARR_CAP (the same
 # constant core.invent re-exports).
 MAX_CARR_CAP = 1000
+
+# C: hack.h 1338-1342 -- the m_move() return codes.  The port's
+# ``mmove`` returns the same integers (the step caller reads them).
+MMOVE_NOTHING = 0
+MMOVE_MOVED = 1
+MMOVE_DIED = 2
+MMOVE_DONE = 3
+MMOVE_NOMOVES = 4
+
+# C: mfndpos.h -- the allowflags bit space (the live subset only; the
+# dead bits -- ALLOW_TM / ALLOW_BARS / ALLOW_DIG / NOGARLIC -- are not
+# set by any ported arm, so they get no constant).
+ALLOW_MDISP = 0x1000  # can displace a monster out of its way (dead)
+ALLOW_TRAPS = 0x20000  # can enter traps
+ALLOW_U = 0x40000  # can attack you
+ALLOW_M = 0x80000  # can attack other monsters
+ALLOW_ALL = ALLOW_U | ALLOW_M | ALLOW_TRAPS  # C: mfndpos.h 15
+NOTONL = 0x200000  # avoids the direct line to you (dead -- no unicorn
+# level flag to set it through)
+OPENDOOR = 0x400000  # opens closed doors
+UNLOCKDOOR = 0x800000  # unlocks locked doors (dead -- no keys)
+BUSTDOOR = 0x1000000  # breaks any doors
+ALLOW_ROCK = 0x2000000  # pushes rocks (dead -- no boulders)
+ALLOW_WALL = 0x4000000  # walks through walls
+ALLOW_SANCT = 0x20000000  # enters temples (dead -- no sanctuary check)
+ALLOW_SSM = 0x40000000  # ignores scare monster (onscary's STUB)
 
 # C: monmove.c 1326 -- the search radius.
 SQSRCHRADIUS = 5
@@ -783,26 +859,449 @@ def _finish_search(
 
 
 # ------------------------------------------------------------
-# The step hooks (the postmov tail + the caller gate)
+# The step hooks (the caller gate) + the full mmove()
 # ------------------------------------------------------------
 
 
-def monster_search_hook(world: World, mon: Monster, rng) -> Optional[Tuple[bool, Pos]]:
-    """C: monmove.c 1893-1910's caller gate + the walk-toward-the-find:
+def mon_allowflags(world: World, mon: Monster) -> int:
+    """C: mon.c#mon_allowflags (2068-2131) -- the flag set the
+    candidate scan (``mfndpos``) runs with.  The live subset:
+
+    - `mtame` -> ALLOW_M | ALLOW_TRAPS | ALLOW_SANCT | ALLOW_SSM;
+      `mpeaceful` -> ALLOW_SANCT | ALLOW_SSM; else ALLOW_U.
+    - `passes_walls` -> ALLOW_ROCK | ALLOW_WALL;
+    - `is_giant` (the doorbuster) -> BUSTDOOR;
+    - `can_open = !(nohands || verysmall)` -> OPENDOOR;
+    - `can_unlock = can_open && monhaskey` -> UNLOCKDOOR -- DEAD:
+      no monster carries keys in the port (the monhaskey half is a
+      named skip; the iswiz / is_rider arms are vacuous).
+
+    The Conflict / isshk / ispriest / is_minion / is_human / is_undead
+    / unicorn NOTONL arms are dead (no conflict, the shopkeeper and
+    priest keep their own move code, no minions in the subset, no
+    unicorn level flag; the SSM / SANCT bits read place.onscary's STUB
+    and the dead sanctuary gate)."""
+    ptr = mon.mdata
+    if ptr is None:
+        return 0  # C's zeromonst never reaches mon_allowflags
+    allowflags = 0
+    can_open = not (nohands(ptr) or verysmall(ptr))
+    if mon.mtame:
+        allowflags |= ALLOW_M | ALLOW_TRAPS | ALLOW_SANCT | ALLOW_SSM
+    elif mon.mpeaceful:
+        allowflags |= ALLOW_SANCT | ALLOW_SSM
+    else:
+        allowflags |= ALLOW_U
+    if mon.isshk:
+        allowflags |= ALLOW_SSM
+    if passes_walls(ptr):
+        allowflags |= ALLOW_ROCK | ALLOW_WALL
+    if is_giant(ptr):
+        allowflags |= BUSTDOOR
+    if can_open:
+        allowflags |= OPENDOOR
+    return allowflags
+
+
+def mfndpos(world: World, mon: Monster, flag: int) -> Tuple[List[Pos], List[int]]:
+    """C: mon.c#mfndpos (2144-2387) -- the 3x3 candidate scan around
+    the monster.  Returns `(poss, info)`; `info[i]` carries the
+    ALLOW_* bits of candidate i (C's `mfp.info[i]`).
+
+    The live subset: the door gate (closed / locked doors need
+    OPENDOOR; the amorphous arm lets a jelly through without one), the
+    trap-knowledge gate (`m_harmless_trap`'s live arms -- the
+    sleep / fire / anti-magic resistances, the amorphous / clinger /
+    webmaker exemptions, the statue / magic-trap always-harmless
+    arms; the floor_trigger / check_in_air arm is dead -- no flying
+    monsters in the subset), the hero square (ALLOW_U) and the
+    monster square (dead: C's ALLOW_M / ALLOW_MDISP arms need
+    mattackm -- a monster-occupied square is NOT a candidate).
+
+    The `mconf` arm (2204-2207: ALLOW_ALL, clear NOTONL) and the
+    `!mcansee` SSM arm (2208-2209) are ported.  The eel / swimmer / /
+    lava / poison-gas / garlic / boulder / bars / sanctuary / Elbereth
+    / tight-squeeze / NOTONL arms are dead (module docstring)."""
+    from .traps import t_at  # local import: traps imports nothing of ours
+
+    ptr = mon.mdata
+    assert ptr is not None  # the caller gates on mdata
+    x, y = mon.pos
+    if mon.confused:
+        # C 2204: a confused monster may take ANY adjacent square
+        flag |= ALLOW_ALL
+        flag &= ~NOTONL
+    if is_blind(mon):
+        # C 2208: a blind monster ignores scare monsters
+        flag |= ALLOW_SSM
+    hero = world.hero
+    hero_pos = hero.pos  # C's mux/muy (no per-monster memory)
+    poss: List[Pos] = []
+    info: List[int] = []
+    for nx in range(max(0, x - 1), min(world.map.width - 1, x + 1) + 1):
+        for ny in range(max(0, y - 1), min(world.map.height - 1, y + 1) + 1):
+            if nx == x and ny == y:
+                continue
+            pos = (nx, ny)
+            tile = world.map.tile_at(pos)
+            thrudoor = bool(flag & (ALLOW_WALL | BUSTDOOR))  # C 2176
+            if is_door(tile.typ):
+                # C 2236-2243: the door is refused when it is closed
+                # and the monster lacks OPENDOOR, or locked and it
+                # lacks UNLOCKDOOR -- unless the monster is amorphous
+                # (it flows under) or may pass walls / bust doors
+                # (thrudoor).
+                if not (amorphous(ptr) or thrudoor) and (
+                    (tile.door_mask & DoorMask.CLOSED and not flag & OPENDOOR)
+                    or (tile.door_mask & DoorMask.LOCKED and not flag & UNLOCKDOOR)
+                ):
+                    continue
+            elif not world.map.is_walkable(pos):
+                # the port's accessibility stand-in for C's
+                # IS_OBSTRUCTED / IS_WATERWALL / LAVAWALL gates (the
+                # pool / lava arms above are dead)
+                continue
+            cinfo = 0
+            if pos == hero_pos:
+                # C 2288: the hero's square (the mux/muy stand-in is
+                # the same square -- the one test)
+                if not flag & ALLOW_U:
+                    continue
+                cinfo |= ALLOW_U
+            else:
+                if world.monster_at(pos) is not None:
+                    # C 2304: monster-occupied squares need ALLOW_M
+                    # (attack) or ALLOW_MDISP (displace); both arms are
+                    # dead (mattackm unported) -- not a candidate.
+                    continue
+            trap = t_at(world, pos)
+            if trap is not None:
+                # C 2358-2374: the trap arm -- a harmful trap the
+                # monster KNOWS its type of is refused; a harmful
+                # trap it does not know is taken (and marked
+                # ALLOW_TRAPS); a HARMLESS trap is neither avoided nor
+                # marked (C's comment).
+                if not (flag & ALLOW_TRAPS) and not _mon_harmless_trap(
+                    world, mon, trap
+                ):
+                    if mon_knows_traps(mon, TRAP_TTYPS[trap.trap_type]):
+                        continue
+                    cinfo |= ALLOW_TRAPS
+            poss.append(pos)
+            info.append(cinfo)
+    return poss, info
+
+
+def _mon_harmless_trap(world: World, mon: Monster, trap) -> bool:
+    """C: trap.c#m_harmless_trap (1106-1190) -- the live subset: the
+    sleep / fire / anti-magic resistance arms, the web arm's
+    amorphous / webmaker exemptions, the pit / trapdoor clinger
+    exemption, the statue / magic-trap always-harmless arms.  The
+    floor_trigger / check_in_air head (1112) is dead (no flying
+    monsters); the bear-trap / rust-trap / rolling-boulder arms are
+    vacuous (those trap types are not in the port's TrapType); the
+    ARROW / DART / teleport traps are never harmless (C's bare
+    `break`)."""
+    ptr = mon.mdata
+    assert ptr is not None
+    from .mondata import (
+        is_clinger,
+        resists_fire,
+        resists_magm,
+        resists_sleep,
+        webmaker,
+    )
+
+    tt = trap.trap_type
+    if tt in (TrapType.SLEEPING_GAS,):
+        return bool(resists_sleep(ptr))
+    if tt == TrapType.FIRE_TRAP:
+        return bool(resists_fire(ptr))
+    if tt == TrapType.ANTI_MAGIC:
+        return bool(resists_magm(ptr))
+    if tt == TrapType.WEB:
+        return bool(amorphous(ptr) or webmaker(ptr))
+    if tt in (TrapType.PIT, TrapType.SPIKED_PIT, TrapType.TRAPDOOR):
+        return bool(is_clinger(ptr))
+    return False
+
+
+def _appr_computation(world: World, mon: Monster, rng) -> int:
+    """C: monmove.c 1859-1874 -- the approach mode: 1 (approach),
+    -1 (flee) or 0 (random / confused).
+
+    - 1859: `mflee ? -1 : 1`;
+    - 1860-1861: confused -> 0 (the whole block is skipped);
+    - 1867: blind -> 0 (the `should_see` arm is dead -- the port has
+      no hero-invisibility / gold-disguise state, so `should_see &&`
+      Invis never fires);
+    - 1871: a peaceful non-shopkeeper -> 0;
+    - 1872-1873: a stalker / bat / light DRAWS rn2(3) -- the draw
+      order fact: the peaceable arm SHORT-CIRCUITS first (a peaceful
+      bat spends no draw), and the stalker arm short-circuits on the
+      pmidx test.
+
+    C's 1876-1880 tail (leppie_avoidance, m_balks_at_approaching) is
+    the named skip (module docstring); appr keeps its value above."""
+    if mon.mflee:
+        # C 1859's appr = -1; the flee walk runs through the same
+        # selection loop with appr == -1 (the !nearer arm, 1971)
+        return -1
+    if mon.confused:
+        return 0
+    if is_blind(mon):
+        return 0
+    if mon.mpeaceful and not mon.isshk:
+        return 0
+    if (
+        (mon.mdata is not None and mon.mdata.pmidx == PM_STALKER)
+        or (mon.mdata is not None and mon.mdata.mlet == S_BAT)
+        or (mon.mdata is not None and mon.mdata.mlet == S_LIGHT)
+    ) and not _rn2(rng, 3):
+        return 0
+    return 1
+
+
+def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
+    """C: monmove.c#m_move (1716-2077) -- the full monster walk: the
+    approach computation (1859-1880), the item search hook (1893-1910,
+    the caller gate C's own m_move runs -- the step's pre-search moved
+    here), the candidate scan (``mfndpos`` with ``mon_allowflags``),
+    the selection loop (1927-1985), the post-move gates (1988-2015),
+    the move + the postmov door arm (2053-2055, 1519-1621) and the
+    postmov pickup tail (1662-1690).
+
+    Returns ``(mmoved, events)`` -- C's return code (the MMOVE_*
+    constants) and the collected messages.  The caller (step) runs
+    ``check_traps`` for the MMOVE_MOVED case (C's postmov mintrap, 1509,
+    is the port's trap wave's business).
+
+    The selection loop's draw structure is C's exactly: the FIRST
+    candidate is selected UNCONDITIONALLY (C 1976's
+    ``mmoved == MMOVE_NOTHING``), and after that the confused
+    (appr == 0) branch draws ``!rn2(++chcnt)`` PER CANDIDATE.  The
+    `u_at` gate (2012) returns MMOVE_NOTHING with no move.  A
+    monster-occupied target square is not a candidate (the dead
+    mattackm arms; the selection then picks a different square).
+
+    The door arm of postmov (1519-1621) fires when the monster ENDED
+    its move on a door: amorphous flows under, a closed door with
+    OPENDOOR opens ("The <name> opens a door."), a still closed / locked
+    door (the doorbuster) smashes down with the `rn2(2)` broken-vs-no-door
+    draw.  The unlock arm is dead (no keys).  C's `msg_mon_movement`
+    (2055) is a named skip (the a11y.mon_movement option is off by
+    default; the port has no verbosity option)."""
+    if mon.mdata is None:
+        # flat-stat demo monster: the pre-mmove random walk (the old
+        # greedy step's fallback); C's every monster carries mons[] data
+        return MMOVE_NOTHING, []
+    hero = world.hero
+    # C 1859-1874: the approach computation -- BEFORE the search gate
+    # (C's order: appr is computed at 1859-1880, the search runs at
+    # 1893-1910 and may REWRITE appr through m_search_items' finish
+    # tail, C 1441-1449).
+    appr = _appr_computation(world, mon, rng)
+    # C 1893-1910: the item search hook (the caller gate) -- the
+    # peaceful side's rn2(10) draw, then m_search_items; a found item
+    # becomes the walk goal, the own-square hit (done) skips the walk
+    # and goes straight to the pickup tail.
+    search = monster_search_hook(world, mon, rng, appr)
+    if search is not None and search[0]:
+        return MMOVE_DONE, monster_pickup_hook(world, mon, rng)
+    if search is not None:
+        _done, goal, appr = search
+    else:
+        goal = hero.pos  # C 1877: the caller's mux/muy init
+    # C 1920: the candidate flag set
+    flag = mon_allowflags(world, mon)
+    poss, info = mfndpos(world, mon, flag)
+    if not poss:
+        # C 1928-1932: no candidates -- the defensive-item arms are
+        # dead (no monster use-item machinery); MMOVE_NOMOVES
+        return MMOVE_NOMOVES, []
+    # C 1936-1985: the selection loop.  nidist starts at the monster's
+    # OWN square's distance to the goal (C's nix/niy init, 1918-1919);
+    # the first candidate is selected unconditionally (1976's
+    # `mmoved == MMOVE_NOTHING`).
+    chcnt = 0  # C 1933
+    mmoved = MMOVE_NOTHING  # C 1929
+    chi = -1  # C 1935
+    nix, niy = mon.pos  # C 1918-1919
+    nidist = dist2(mon.pos, goal)  # C 1936
+    for i, pos in enumerate(poss):
+        # C 1950: the avoid / NOTONL arm -- dead (no unicorn level)
+        # C 1955: m_avoid_kicked_loc -- dead (no kicked-monster state)
+        blocker = world.monster_at(pos)
+        if blocker is not None and not blocker.is_hero:
+            # C 1958: a monster-occupied square is skipped -- the
+            # ALLOW_M arm is dead (mattackm unported) and mfndpos
+            # never offered one, so every monster square skips.  The
+            # is_hero filter: C's MON_AT never holds the player (the
+            # port's monster_at scans the actor map INCLUDING the
+            # hero -- the HANDOFF's m_at-filter lesson).
+            continue
+        if appr != 0:
+            # C 1961-1967: the mtrack avoid arm -- no port tracking
+            # state, dead
+            pass
+        ndist = dist2(pos, goal)  # C 1969
+        nearer = ndist < nidist
+        # C 1971-1976's disjunction, in C's short-circuit order (the
+        # appr == -2 preferred-range arm is dead -- m_balks is skipped):
+        pick = False
+        if appr == 1 and nearer:
+            pick = True
+        elif appr == -1 and not nearer:
+            pick = True
+        elif appr == 0:
+            # C 1972: `!rn2(++chcnt)` -- the PRE-INCREMENT happens at
+            # draw time (every confused candidate draws exactly once;
+            # the first two disjuncts are false for appr == 0).  The
+            # first candidate's die is rn2(1) == 0, so the first
+            # confused candidate is ALWAYS selected -- the same fact
+            # the appr != 0 arms get from 1976.
+            chcnt += 1
+            pick = not _rn2(rng, chcnt)
+        if not pick and mmoved == MMOVE_NOTHING:
+            # C 1976: the first selection is unconditional
+            pick = True
+        if pick:
+            nix, niy = pos  # C 1977-1978
+            nidist = ndist  # C 1979
+            chi = i  # C 1980
+            mmoved = MMOVE_MOVED  # C 1981
+    if mmoved == MMOVE_NOTHING:
+        # C 1988-2065: nothing selected (no nearer square for an
+        # approacher): the unicorn teleport arm is dead; MMOVE_NOTHING
+        return MMOVE_NOTHING, []
+    # C 1989: `!u_at(nix, niy) && itsstuck(mtmp)` -- MMOVE_DONE, no
+    # move (the port's stuck stand-in; C's m_digweapon_check arm 1992
+    # is dead: no dig weapons).  The !u_at guard reads the mux/muy
+    # stand-in (the hero's actual square).
+    if (nix, niy) != hero.pos and is_stuck(mon):
+        return MMOVE_DONE, []
+    # C 2008-2011: an ALLOW_U candidate attacks the HERO's square --
+    # the target becomes the hero (the mux/muy stand-in)
+    if info[chi] & ALLOW_U:
+        nix, niy = hero.pos
+    # C 2012-2015: the hero's square -- NO MOVE (MMOVE_NOTHING; the
+    # melee is the step's adjacent-attack arm's business)
+    if (nix, niy) == hero.pos:
+        return MMOVE_NOTHING, []
+    # C 2023-2025: the ALLOW_M / mux-muy attack arms -- mattackm
+    # unported; a monster-occupied square was never a candidate
+    # (mfndpos), so the arm is dead here.
+    # C 2027-2039: the ALLOW_MDISP arm -- dead (mdisplacem unported).
+    # C 2041-2047: the region / boulder arms -- dead (no regions).
+    # C 2053-2055: the move (remove_monster / place_monster are the
+    # port's actor.pos assignment; msg_mon_movement is a named skip)
+    mon.pos = (nix, niy)
+    events: List[Event] = []
+    events += _postmov_door(world, mon, rng)
+    # C 1662-1690: the postmov pickup tail
+    events += monster_pickup_hook(world, mon, rng)
+    return MMOVE_MOVED, events
+
+
+def _postmov_door(world: World, mon: Monster, rng) -> List[Event]:
+    """C: monmove.c#postmov's door arm (1519-1621) -- the monster ENDED
+    its move on a door square: the amorphous flow-under, the unlock
+    (dead -- no keys), the open (OPENDOOR) and the smash-down
+    (doorbuster) arms.  `UnblockDoor` (1528-1536) is the doormask
+    write + `recalc_block_point` + `vision_recalc`; the port writes
+    the mask and recalculates the block point (the step's monster
+    phase already refreshed the sight).
+
+    The trapped-door arms (the MKoT disarm, mb_trapped) are dead (no
+    monster key); C's `canseeit` ladder reads the port's `can_see`
+    (the hero's view) for the see/hear lines and `m_can_see_u` for the
+    monster-visibility half of C's `canspotmon` (the house idiom --
+    the port has no per-monster knowledge state).
+
+    The shop repair damage (1618-1620) is a named skip (the shop
+    damage billing wave)."""
+    pos = mon.pos
+    if not world.map.in_bounds(pos):
+        return []
+    tile = world.map.tile_at(pos)
+    if not is_door(tile.typ):
+        return []
+    ptr = mon.mdata
+    assert ptr is not None
+    if passes_walls(ptr):
+        # C 1521: `!passes_walls(ptr)` -- a wall-walker does not need
+        # to open doors (the door arm is skipped for it)
+        return []
+    mask = tile.door_mask
+    btrapped = bool(mask & DoorMask.TRAPPED)  # C 1524
+    flags = mon_allowflags(world, mon)
+    canseeit = can_see(world, pos)  # C 1467: the canseeit init
+    if amorphous(ptr) and mask & (DoorMask.LOCKED | DoorMask.CLOSED):
+        # C 1548-1553: the amorphous flow-under (no door change).  The
+        # verb: C reads fog cloud / S_LIGHT as "flows", everything
+        # else amorphous "oozes" (the port has no fog cloud; the
+        # S_LIGHT arm is dead -- no light monster is amorphous).
+        if canseeit and m_can_see_u(world, mon):
+            verb = "flows" if ptr.mlet == S_LIGHT else "oozes"
+            return [MessageEvent(f"The {mon.name} {verb} under the door.")]
+        return []
+    # C 1554-1575's unlock arm is DEAD (no monster keys; the
+    # can_unlock monhaskey half is the named skip) -- a locked door
+    # falls through to the doorbuster arm below (C's comment there:
+    # mfndpos guarantees a locked square here must be a doorbuster).
+    if mask == DoorMask.CLOSED and flags & OPENDOOR:
+        # C 1576-1592: open the door (UnblockDoor: the doormask write
+        # + recalc_block_point; the trapped sub-arm's mb_trapped is
+        # dead -- no monster key)
+        tile.door_mask = DoorMask(0) if btrapped else DoorMask.ISOPEN
+        recalc_block_point(world, pos)
+        if canseeit and m_can_see_u(world, mon):
+            return [MessageEvent(f"The {mon.name} opens a door.")]
+        if canseeit:
+            return [MessageEvent("You see a door open.")]
+        return []
+    elif mask & (DoorMask.LOCKED | DoorMask.CLOSED):
+        # C 1593-1621: the doorbuster arm (mfndpos only let it here:
+        # BUSTDOOR / thrudoor).  The mask: `btrapped || (locked &&
+        # !rn2(2))` -- D_NODOOR (the door is REMOVED) on the true arm,
+        # D_BROKEN otherwise; the die is spent ONLY on a locked door
+        # (C's `D_LOCKED &&` short-circuit).  The shop repair damage
+        # (1618-1620) is a named skip.
+        # (a CLOSED door without OPENDOOR also lands here -- C's mfndpos
+        # refuses that square to a non-doorbuster, so the arm is only
+        # reachable by a BUSTDOOR / thrudoor monster in C.)
+        b = btrapped or (mask & DoorMask.LOCKED and not _rn2(rng, 2))
+        tile.door_mask = DoorMask(0) if b else DoorMask.BROKEN
+        recalc_block_point(world, pos)
+        if canseeit and m_can_see_u(world, mon):
+            return [MessageEvent(f"The {mon.name} smashes down a door.")]
+        if canseeit:
+            return [MessageEvent("You see a door crash open.")]
+        return []
+    return []
+
+
+def monster_search_hook(
+    world: World, mon: Monster, rng, appr: int = -1
+) -> Optional[Tuple[bool, Pos, int]]:
+    """C: monmove.c 1893-1906's caller gate + the walk-toward-the-find:
     the ``(!mpeaceful || !rn2(10))`` draw (HOSTILES SPEND NO DRAW --
     C's `!mtmp->mpeaceful` short-circuits the `!rn2(10)`), then
     ``m_search_items``; the returned goal is the square the monster's
     move logic walks toward (C's `*ggx/*ggy` -- the found item's
-    square, or the hero's square when the search found nothing), and
+    square, or the hero's square when the search found nothing),
     `done` is C's TRUE return (the own-square hit: the caller skips
-    the walk and goes straight to postmov's pickup tail).
+    the walk and goes straight to the pickup tail), and `appr` is C's
+    out-parameter (the finish tail may REWRITE it -- a fleeing
+    monster that finds loot marks appr = 1, C 1444-1449; the caller
+    passes the 1859-1874 value it computed BEFORE the gate).
 
     The `lined_up` combat skip is the named divergence (in_line is
     constantly False; module docstring), so the `appr != 1 || !in_line`
     test always passes when the gate draws.
 
     Returns None when the gate did not pass (no search ran -- the
-    caller keeps its hero walk), else `(done, goal)`."""
+    caller keeps its hero walk), else `(done, goal, appr)`."""
     # A flat-stat demo monster (no table row) has no C search half:
     # every C monster carries mons[] data, and the port's m_search_items
     # gates (mercenary, hider, interest) all read it.  Skipping here
@@ -815,8 +1314,8 @@ def monster_search_hook(world: World, mon: Monster, rng) -> Optional[Tuple[bool,
     # same way.
     if mon.mpeaceful and _rn2(rng, 10):
         return None
-    done, goal, _appr = m_search_items(world, rng, mon, world.hero.pos)
-    return (done, goal)
+    done, goal, appr = m_search_items(world, rng, mon, world.hero.pos, appr)
+    return (done, goal, appr)
 
 
 def monster_pickup_hook(world: World, mon: Monster, rng) -> List[Event]:
@@ -835,14 +1334,28 @@ def monster_pickup_hook(world: World, mon: Monster, rng) -> List[Event]:
 
 
 __all__ = [
+    "ALLOW_ALL",
+    "ALLOW_M",
+    "ALLOW_TRAPS",
+    "ALLOW_U",
+    "BUSTDOOR",
     "MAGICAL_CLASSES",
+    "MMOVE_DIED",
+    "MMOVE_DONE",
+    "MMOVE_MOVED",
+    "MMOVE_NOTHING",
+    "MMOVE_NOMOVES",
+    "OPENDOOR",
     "PRACTICAL_CLASSES",
     "SQSRCHRADIUS",
     "can_carry",
     "can_touch_safely",
     "curr_mon_load",
     "max_mon_load",
+    "mfndpos",
     "m_search_items",
+    "mmove",
+    "mon_allowflags",
     "mon_would_consume_item",
     "mon_would_take_item",
     "monster_pickup_hook",

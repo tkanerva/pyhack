@@ -523,15 +523,18 @@ def test_step_a_detected_hider_does_not_move():
 def test_step_a_plain_monster_is_unperturbed():
     """The demo monsters (goblins / orcs / bats -- no M1_HIDE) never
     reach restrap: the move still happens.  The goblin sees the hero
-    and chases, so the turn draws the step choice (one preset); the
-    restrap gate drew NOTHING (a hider would have drawn its rn2(3)
-    first)."""
+    and runs the FULL mmove walk (monmove.c 1716-2077 -- the wave-61
+    re-grounding): it steps toward the hero (the selection loop's
+    nearer arm), and the turn draws NOTHING (the hostile search gate
+    short-circuits; the approach computation's bat/stalker/light draw
+    is not this kind) -- the restrap gate drew NOTHING either (a hider
+    would have drawn its rn2(3) first).  The empty SeqRng is the
+    tripwire for both facts."""
     w = make_world(
         map=make_map(),
         hero=make_hero(pos=(1, 4)),
         monsters=[make_monster("goblin", pos=(8, 4), mdata=GOBLIN)],
     )
     mon = w.actors["goblin_0"]
-    # the chase draws ONE direction from the options list
-    step(w, WaitCommand(), _TurnRng((0, 1)))
-    assert mon.pos == (8, 5)  # it moved (the chase step)
+    step(w, WaitCommand(), _TurnRng())
+    assert mon.pos == (7, 4)  # one step toward the hero (x 8 -> 7)

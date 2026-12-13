@@ -23,6 +23,7 @@ from core.mondata_data import PM_HUMAN  # noqa: F401 -- the anchor idiom
 from core.monst import MONS, PM_NAMES
 from core.objects import O, W_ARMG
 from core.types import (
+    DoorMask,
     Eshk,
     Item,
     Map,
@@ -432,7 +433,7 @@ def test_search_hook_hostile_spends_no_draw():
     _fill_sight(w)
     search = monmove.monster_search_hook(w, orc, SeqRng())
     assert search is not None
-    done, goal = search
+    done, goal, _appr = search
     assert done is False and goal == (9, 4)
 
 
@@ -456,6 +457,11 @@ def test_search_hook_peaceful_draws_one():
     pet = _mon("orc", pos=(8, 5), mpeaceful=True, mtame=1)
     search = monmove.monster_search_hook(w, pet, SeqRng(0))
     assert search is not None and search[1] == (9, 4)
+    # the hook carries C's appr out-parameter (the finish tail may
+    # rewrite it): the incoming -1 passes through unchanged when the
+    # radius did not shrink
+    search = monmove.monster_search_hook(w, orc, SeqRng(0), -1)
+    assert search is not None and search[2] == -1
 
 
 def test_pickup_hook_fires_on_an_object_square():
@@ -497,3 +503,361 @@ def test_interest_gate_pctload_boundary():
     maxload = monmove.max_mon_load(orc)
     assert (load * 100) // maxload >= 95  # the fixture really is over
     assert monmove.mon_would_take_item(orc, gold, w) is False
+
+
+# ------------------------------------------------------------
+# the full mmove (C: monmove.c 1716-2077; mon_allowflags /
+# mfndpos: mon.c 2068-2131 / 2144-2387)
+# ------------------------------------------------------------
+
+
+def _funnel(door_mask=DoorMask.CLOSED, kind="orc", mon_pos=(8, 4), hero_pos=(10, 4)):
+    """A corridor world: walls everywhere except the three squares
+    (8, 4) / (9, 4) / (10, 4); (9, 4) is the DOOR tile (the given
+    mask).  The monster at (8, 4) has exactly ONE candidate -- the
+    door -- so the selection always lands on it (the first-candidate
+    rule, C 1976) and the postmov door arm fires."""
+    open_sq = ((8, 4), (9, 4), (10, 4))
+    m = make_map(
+        walls=[(x, y) for x in range(12) for y in range(8) if (x, y) not in open_sq]
+    )
+    m.tiles[4][9] = Tile(typ=TerrainType.DOOR, door_mask=door_mask)
+    mon = _mon(kind, pos=mon_pos)
+    w = _world(map_=m, hero=make_hero(pos=hero_pos), monsters=[mon])
+    return w, w.actors[mon.id]
+
+
+def test_mmove_selects_the_first_candidate_unconditionally():
+    """C 1976: `(mmoved == MMOVE_NOTHING)` -- the FIRST candidate of
+    the mfndpos scan is selected UNCONDITIONALLY (no nearer test), and
+    the nearer arm (1971) replaces it only while a candidate keeps
+    beating the running best.  The hero at (10, 6), the orc at (8, 4)
+    (own dist2 8): the first candidate (7, 3) is FARTHER (18 > 8) yet
+    selects; (8, 5) (5 < 8) and (9, 5) (2 < 5) replace it -- the
+    landing (9, 5) pins BOTH arms (the unconditional first pick and
+    the nearer chain).  The empty SeqRng pins the draw-free hostile
+    path (the search gate short-circuits; appr 1 draws nothing)."""
+    w = _world(hero=make_hero(pos=(10, 6)))
+    orc = _mon("orc", pos=(8, 4))
+    w.actors[orc.id] = orc
+    mmoved, events = monmove.mmove(w, orc, SeqRng())
+    assert mmoved == monmove.MMOVE_MOVED
+    assert orc.pos == (9, 5)  # the nearer chain's last pick
+    assert events == []
+
+
+def test_mmove_u_at_gate_returns_nothing():
+    """C 2012-2015: `u_at(nix, niy)` -- the SELECTED square IS the
+    hero's square: MMOVE_NOTHING, NO move.  The hero stands adjacent
+    at (7, 4): the scan (x outer, y inner) selects (7, 3) first
+    (unconditional), then (7, 4) -- the hero's square, nearer (dist2
+    0 < 1) -- selects; the ALLOW_U gate fires and the orc stays.  (The
+    ALLOW_U rewrite at C 2008-2011 is a no-op in the port: the mux/muy
+    stand-in IS the hero's actual square, so the remembered-position
+    variant is unrepresentable.)"""
+    w = _world(hero=make_hero(pos=(7, 4)))
+    orc = _mon("orc", pos=(8, 4))
+    w.actors[orc.id] = orc
+    mmoved, events = monmove.mmove(w, orc, SeqRng())
+    assert mmoved == monmove.MMOVE_NOTHING
+    assert orc.pos == (8, 4)  # it did NOT move
+    assert events == []
+
+
+def test_mmove_approach_picks_a_nearer_square():
+    """C 1971: `(appr == 1 && nearer)` -- the hostile (appr 1) walks
+    to a candidate NEATER to the goal (the hero square) than the
+    running best (C 1936's nidist init: its OWN square, dist2 40 for
+    the hero at (2, 2)).  The scan order is x outer, y inner (C's
+    `for nx ... for ny`): the first candidate (7, 3) is nearer (dist2
+    26) and selects; nothing beats 26 -- the orc ends up one step
+    closer (x 8 -> 7)."""
+    w = _world(hero=make_hero(pos=(2, 2)))
+    orc = _mon("orc", pos=(8, 4))
+    w.actors[orc.id] = orc
+    mmoved, _ = monmove.mmove(w, orc, SeqRng())
+    assert mmoved == monmove.MMOVE_MOVED
+    assert orc.pos == (7, 3)  # the first candidate (dist2 26 < 40)
+
+
+def test_mmove_flee_walks_away():
+    """C 1859 + 1971: `appr = mflee ? -1 : 1` -- a fleeing monster
+    (appr -1) selects the candidate that is NOT nearer (the !nearer
+    arm).  The goal is the hero (2, 2); the running best starts at the
+    OWN square (dist2 36, C 1936); the scan (y outer, x inner) walks
+    the !nearer picks: (9, 5) (dist2 58) replaces (8, 5) (53), which
+    replaced (7, 5) (49)... the last !nearer candidate is (9, 5) --
+    the orc flees AWAY from the hero."""
+    w = _world(hero=make_hero(pos=(2, 2)))
+    orc = _mon("orc", pos=(8, 4), mflee=1)
+    w.actors[orc.id] = orc
+    mmoved, _ = monmove.mmove(w, orc, SeqRng())
+    assert mmoved == monmove.MMOVE_MOVED
+    from core.hacklib import dist2
+
+    assert dist2(orc.pos, (2, 2)) > dist2((8, 4), (2, 2))  # fled the hero
+    assert orc.pos == (9, 5)  # the scan's last !nearer candidate
+
+
+def test_mmove_confused_draws_per_candidate():
+    """C 1860-1861 + 1972: a CONFUSED monster's appr is 0 and the
+    selection loop draws `!rn2(++chcnt)` PER CANDIDATE -- EVERY
+    candidate draws once (the pre-increment happens at draw time, the
+    `||` short-circuit only stops the LATER disjuncts).  All presets 0
+    (every roll selects): the last candidate of the scan (y outer, x
+    inner) wins -- (9, 5).  The empty-rng tripwire: the hostile path
+    would not draw at all."""
+    w = _world(hero=make_hero(pos=(2, 2)))
+    orc = _mon("orc", pos=(8, 4), confused=5)
+    w.actors[orc.id] = orc
+    # 8 candidates -> 8 draws (chcnt 1..8); all zero: every one picks
+    mmoved, _ = monmove.mmove(w, orc, SeqRng(0, 0, 0, 0, 0, 0, 0, 0))
+    assert mmoved == monmove.MMOVE_MOVED
+    assert orc.pos == (9, 5)  # the last candidate (all rolls selected)
+
+
+def test_mmove_bat_draws_rn2_3():
+    """C 1872-1873: a bat / stalker / light DRAWS rn2(3) in the
+    approach computation -- a zero roll sets appr = 0 (the random
+    walk).  The giant bat fixture (S_BAT, no hands) at (8, 4), hero
+    at (2, 2): the die is spent BEFORE the search gate (C's order:
+    appr at 1859-1874, the gate at 1893 -- hostiles spend no draw
+    there), and a zero roll makes the selection draw the confused-style
+    per-candidate die (the first candidate's rn2(1) == 0 always
+    selects)."""
+    w = _world(hero=make_hero(pos=(2, 2)))
+    bat = _mon("giant bat", pos=(8, 4))
+    w.actors[bat.id] = bat
+    # preset 0: the bat draws (appr 0), then EVERY candidate draws
+    # (chcnt 1..8) and all select: the last candidate wins
+    mmoved, _ = monmove.mmove(w, bat, SeqRng(0, 0, 0, 0, 0, 0, 0, 0, 0))
+    assert mmoved == monmove.MMOVE_MOVED
+    assert bat.pos == (9, 5)
+    # preset 2: the bat keeps appr 1 (the approacher -- no selection
+    # draws at all; the empty tail is the tripwire)
+    bat2 = _mon("giant bat", pos=(8, 4))
+    w.actors[bat2.id] = bat2
+    mmoved, _ = monmove.mmove(w, bat2, SeqRng(2))
+    assert mmoved == monmove.MMOVE_MOVED
+
+
+def test_mmove_opens_a_closed_door():
+    """C postmov 1576-1592: the monster's move ended ON a closed door
+    (mfndpos offered it -- the orc carries OPENDOOR, can_open): the
+    door opens (D_ISOPEN) and the cansee-gated line prints.  The
+    funnel world (walls except (8, 4) / (9, 4) / (10, 4)) leaves the
+    door as the orc's ONLY candidate, so the selection lands on it;
+    the hero watches from behind (the fixture's sight)."""
+    open_sq = ((8, 4), (9, 4), (10, 4))
+    m = make_map(
+        walls=[(x, y) for x in range(12) for y in range(8) if (x, y) not in open_sq]
+    )
+    m.tiles[4][9] = Tile(typ=TerrainType.DOOR, door_mask=DoorMask.CLOSED)
+    orc = _mon("orc", pos=(8, 4))
+    w = _world(map_=m, hero=make_hero(pos=(10, 4)), monsters=[orc])
+    _fill_sight(w)
+    from core.vision import vision_recalc
+
+    vision_recalc(w)  # the hero's IN_SIGHT array over the cleared map
+    mmoved, events = monmove.mmove(w, orc, SeqRng())
+    assert mmoved == monmove.MMOVE_MOVED
+    assert orc.pos == (9, 4)  # it moved onto the door
+    assert w.map.tiles[4][9].door_mask & DoorMask.ISOPEN
+    assert any("opens a door" in getattr(e, "text", "") for e in events)
+
+
+def test_mmove_handless_monster_does_not_open_a_door():
+    """C 1767 + mon_allowflags 2072: `can_open = !(nohands ||
+    verysmall)` -- a handless monster (the giant bat) does NOT carry
+    OPENDOOR, so mfndpos REFUSES the closed door: with the funnel the
+    door is the bat's only candidate -- MMOVE_NOTHING, the door stays
+    closed (the mutation check's anchor: neutering the OPENDOOR gate
+    in mfndpos turns this red)."""
+    open_sq = ((8, 4), (9, 4), (10, 4))
+    m = make_map(
+        walls=[(x, y) for x in range(12) for y in range(8) if (x, y) not in open_sq]
+    )
+    m.tiles[4][9] = Tile(typ=TerrainType.DOOR, door_mask=DoorMask.CLOSED)
+    bat = _mon("giant bat", pos=(8, 4))
+    w = _world(map_=m, hero=make_hero(pos=(10, 4)), monsters=[bat])
+    # the bat draws the rn2(3) approach die (a zero would set appr 0);
+    # preset 2 keeps it an approacher
+    mmoved, events = monmove.mmove(w, bat, SeqRng(2))
+    # the closed door is its ONLY candidate and mfndpos refuses it (no
+    # OPENDOOR): MMOVE_NOMOVES, the door stays closed
+    assert mmoved == monmove.MMOVE_NOMOVES
+    assert bat.pos == (8, 4)
+    assert w.map.tiles[4][9].door_mask & DoorMask.CLOSED
+    assert events == []
+
+
+def test_mmove_doorbuster_smashes_a_locked_door():
+    """C postmov 1593-1621: a LOCKED door the monster cannot unlock
+    (no keys) that a doorbuster (is_giant -> BUSTDOOR) walked onto is
+    SMASHED.  C 1598's mask `(btrapped || (D_LOCKED && !rn2(2))) ?
+    D_NODOOR : D_BROKEN`: the die is spent ONLY on the locked door;
+    preset 1 (`!rn2(2)` false) leaves D_BROKEN.  The stone giant
+    (M2_GIANT -> BUSTDOOR; the port's ettin row lacks the flag) gets
+    the locked door as its only candidate (mfndpos's thrudoor arm)."""
+    open_sq = ((8, 4), (9, 4), (10, 4))
+    m = make_map(
+        walls=[(x, y) for x in range(12) for y in range(8) if (x, y) not in open_sq]
+    )
+    m.tiles[4][9] = Tile(
+        typ=TerrainType.DOOR, door_mask=DoorMask.LOCKED | DoorMask.CLOSED
+    )
+    giant = _mon("stone giant", pos=(8, 4), hp=40, max_hp=40, ac=0)
+    w = _world(map_=m, hero=make_hero(pos=(10, 4)), monsters=[giant])
+    _fill_sight(w)
+    from core.vision import vision_recalc
+
+    vision_recalc(w)  # the hero's IN_SIGHT array over the cleared map
+    mmoved, events = monmove.mmove(w, giant, SeqRng(1))
+    assert mmoved == monmove.MMOVE_MOVED
+    assert giant.pos == (9, 4)
+    assert w.map.tiles[4][9].door_mask == DoorMask.BROKEN
+    assert any("smashes down" in getattr(e, "text", "") for e in events)
+
+
+def test_mmove_amorphous_flows_under_a_closed_door():
+    """C postmov 1548-1553 + mfndpos 2239: an amorphous monster
+    (the blue jelly, M1_AMORPHOUS) needs NO OPENDOOR -- it flows
+    under the closed door (the door does NOT change) and the
+    cansee-gated line says "oozes".  The hero watches (the fixture's
+    sight)."""
+    w, jelly = _funnel(door_mask=DoorMask.CLOSED, kind="blue jelly")
+    _fill_sight(w)
+    from core.vision import vision_recalc
+
+    vision_recalc(w)  # the hero's IN_SIGHT array over the cleared map
+    mmoved, events = monmove.mmove(w, jelly, SeqRng())
+    assert mmoved == monmove.MMOVE_MOVED
+    assert jelly.pos == (9, 4)
+    assert w.map.tiles[4][9].door_mask & DoorMask.CLOSED  # unchanged
+    assert any("oozes" in getattr(e, "text", "") for e in events)
+
+
+def test_mmove_no_candidates_is_nomoves():
+    """C 1928-1932: `cnt == 0` -- no valid location (the monster is
+    walled in): MMOVE_NOMOVES (the defensive-item arms are dead)."""
+    m = make_map(
+        walls=[(x, y) for x in range(12) for y in range(8) if (x, y) != (8, 4)]
+    )
+    w = _world(map_=m, hero=make_hero(pos=(2, 2)), monsters=[_mon("orc", pos=(8, 4))])
+    orc = w.actors["orc_0"]
+    mmoved, events = monmove.mmove(w, orc, SeqRng())
+    assert mmoved == monmove.MMOVE_NOMOVES
+    assert orc.pos == (8, 4)
+    assert events == []
+
+
+def test_mmove_monster_occupied_square_is_not_a_candidate():
+    """C 1958 + 2304: a monster-occupied square is skipped (the
+    ALLOW_M / ALLOW_MDISP arms are dead -- mattackm unported).  A
+    second monster stands at (7, 4) (nearer to the hero): the orc's
+    scan never offers it; the selection walks to the first candidate
+    (7, 3) instead."""
+    w = _world(hero=make_hero(pos=(2, 2)))
+    orc = _mon("orc", pos=(8, 4))
+    other = _mon("goblin", pos=(7, 4))
+    w.actors[orc.id] = orc
+    w.actors[other.id] = other
+    poss, _info = monmove.mfndpos(w, orc, monmove.mon_allowflags(w, orc))
+    assert (7, 4) not in poss
+    mmoved, _ = monmove.mmove(w, orc, SeqRng())
+    assert mmoved == monmove.MMOVE_MOVED
+    assert orc.pos == (7, 3)  # the first candidate, not the occupied one
+
+
+def test_mmove_trap_knowledge_gate():
+    """C 2368-2374: a monster that KNOWS a harmful trap's type avoids
+    its square (mon_knows_traps reads mtrapseen); one that does not
+    know may take it (and the square is marked ALLOW_TRAPS).  The orc
+    at (8, 4) with a pit at (7, 4): without the knowledge the pit
+    square IS a candidate; with the pit's bit set it is refused."""
+    w = _world(
+        hero=make_hero(pos=(2, 2)),
+        monsters=[_mon("orc", pos=(8, 4))],
+        traps=[Trap(id="trap_0", trap_type=TrapType.PIT, pos=(7, 4), lev=1)],
+    )
+    orc = w.actors["orc_0"]
+    poss, info = monmove.mfndpos(w, orc, monmove.mon_allowflags(w, orc))
+    assert (7, 4) in poss  # knows nothing: the pit square is offered
+    assert info[poss.index((7, 4))] & monmove.ALLOW_TRAPS  # marked
+    orc.mtrapseen = 1  # the pit's bit (TRAP_TTYPS[PIT] == 1)
+    poss, _info = monmove.mfndpos(w, orc, monmove.mon_allowflags(w, orc))
+    assert (7, 4) not in poss  # knows the pit: avoided
+
+
+def test_mmove_picks_up_after_moving_on_an_object():
+    """C 1662-1690: the move ended on an object square -- the pickup
+    tail runs inside mmove (the events carry the line; the gold is
+    carried)."""
+    from core.vision import vision_recalc
+
+    w = _world(hero=make_hero(pos=(2, 2)))
+    orc = _mon("orc", pos=(8, 4))
+    w.actors[orc.id] = orc
+    gold = _typed(w, 1, int(O.GOLD_PIECE), (7, 4))
+    vision_recalc(w)
+    mmoved, events = monmove.mmove(w, orc, SeqRng())
+    assert mmoved == monmove.MMOVE_MOVED
+    assert orc.pos == (7, 4)
+    assert gold.carrier == orc.id
+    assert any("picks up" in getattr(e, "text", "") for e in events)
+
+
+def test_mmove_own_square_hit_is_done_with_no_move():
+    """C 1430 (m_search_items' one TRUE return): the object is UNDER
+    the monster -- MMOVE_DONE, no walk, the pickup tail fires."""
+    from core.vision import vision_recalc
+
+    w = _world(hero=make_hero(pos=(2, 2)))
+    orc = _mon("orc", pos=(8, 4))
+    w.actors[orc.id] = orc
+    gold = _typed(w, 1, int(O.GOLD_PIECE), (8, 4))
+    vision_recalc(w)
+    mmoved, events = monmove.mmove(w, orc, SeqRng())
+    assert mmoved == monmove.MMOVE_DONE
+    assert orc.pos == (8, 4)  # no move
+    assert gold.carrier == orc.id
+
+
+def test_mmove_search_hook_finds_the_goal_for_a_peaceful_monster():
+    """C 1893: the peaceful side draws rn2(10) (preset 0 passes) --
+    the gate draw is the tripwire (a hostile spends none).  The search
+    runs but finds NOTHING: a peaceful UNTAME monster's can_carry
+    refuses everything (C 2040, the Wave-60 pin), so the goal stays
+    the hero's square.  The peaceable appr is 0 (C 1871), so the
+    selection draws PER CANDIDATE (chcnt 1..8, all presets 0: every
+    roll selects) -- the last candidate of the scan wins."""
+    w = _world(hero=make_hero(pos=(2, 2)))
+    orc = _mon("orc", pos=(8, 4), mpeaceful=True)
+    w.actors[orc.id] = orc
+    _typed(w, 1, int(O.GOLD_PIECE), (7, 5))
+    _fill_sight(w)
+    # draws: the search gate's rn2(10) == 0, then the 8 per-candidate
+    # dies (all 0: every candidate selects)
+    mmoved, _ = monmove.mmove(w, orc, SeqRng(0, 0, 0, 0, 0, 0, 0, 0, 0))
+    assert mmoved == monmove.MMOVE_MOVED
+    assert orc.pos == (9, 5)  # the last candidate (all rolls selected)
+
+
+def test_mmove_fleeing_monster_finds_loot_and_stops_fleeing():
+    """C 1441-1449's finish_search tail: a fleeing monster (appr -1)
+    that finds an item of interest REWRITES appr to 1 when the hero is
+    farther than 3 squares -- the find wins, the flee ends.  The orc
+    flees from the hero at (2, 2) (distmin 6 > 3), the gold at (9, 4)
+    is found (minr shrinks to 1), and the selection runs with appr 1
+    toward the GOLD's square: (9, 4) is nearer to the goal (dist2 0 <
+    the own square's 1) and selects -- the orc walks ONTO the loot it
+    found (and the pickup tail takes it)."""
+    w = _world(hero=make_hero(pos=(2, 2)))
+    orc = _mon("orc", pos=(8, 4), mflee=1)
+    w.actors[orc.id] = orc
+    gold = _typed(w, 1, int(O.GOLD_PIECE), (9, 4))  # the search finds it
+    _fill_sight(w)
+    mmoved, events = monmove.mmove(w, orc, SeqRng())
+    assert mmoved == monmove.MMOVE_MOVED
+    assert orc.pos == (9, 4)  # it walked onto the found gold
+    assert gold.carrier == orc.id  # the pickup tail took it

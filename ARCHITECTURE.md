@@ -576,10 +576,13 @@ details live in the PLAN-*.md files and the module docstrings):**
   alignment system yet, so
   `peace_minded()` runs on the constant `World.hero_align` = A_NEUTRAL.
 - Monster AI: a monster that can see the hero (the ported vision,
-  core/vision.py) chases with a greedy single step; the full
-  `mmove()` (doors, fleeing, remembered positions, M2_WANDER, waking
-  sleepers by sound) is future work.  A monster that cannot see the
-  hero random-walks (C: wander).
+  core/vision.py) runs the FULL C-port `mmove()` (Wave 61:
+  core/monmove.py -- the approach computation, the mfndpos candidate
+  scan, the selection loop, the postmov door arm: monsters open and
+  smash doors, flee, walk confused; the item search runs inside it).
+  Still future work: the mon-vs-mon combat (mattackm), remembered
+  positions (mux/muy), M2_WANDER, waking sleepers by sound.
+  A monster that cannot see the hero random-walks (C: wander).
 - Web/pit "stuck" lasts 10 turns (NetHack: escape checks).
 - Spell study/learning mechanics dropped; books have pages (`spe`)
   only.
@@ -716,9 +719,10 @@ temple itself has landed with it, queue item 1):
    SCR_DESTROY_ARMOR (the wrapper around the already-real
    `worn.disintegrate_arm`), SCR_LIGHT (a `lit` flag on Tile),
    SCR_CONFUSE_MONSTER (rules over nearby monsters).
-6. **Full monster AI** (`mmove()`) on the ported vision: doors,
-   fleeing, remembered positions, M2_WANDER (the greedy single-step
-   chase is in).
+6. **Full monster AI** (`mmove()`) on the ported vision: doors and
+   fleeing landed in Wave 61 (core/monmove.py); remaining: the
+   mon-vs-mon combat (mattackm / mdisplacem), remembered positions
+   (mux/muy), M2_WANDER, waking sleepers by sound.
 7. **Wave 7 / 8, then the special levels**: throwing (PLAN-THROW.md,
    dothrow.c + mthrowu.c — the shared walker `core/bhit.py`, the
    substrate and the hero's `core/throw.py` (the `t`, single-shot)

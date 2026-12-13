@@ -5,6 +5,77 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 61: the full mmove() — mfndpos / mon_allowflags / the selection loop / the postmov door arm (2292 green)
+
+**Why:** HANDOFF §5's next writable act — the full `m_move()`
+(monmove.c 1716-2077), replacing the greedy `_step_toward` chase in
+`step._monster_turn` (ARCHITECTURE.md item 6).  Monsters can now
+open and smash doors (core/doors.py's documented skip is closed),
+flee (`mflee` -> appr -1), walk confused (the per-candidate
+`!rn2(++chcnt)` draws), and the item search moved INTO the walk where
+C runs it (the hook now carries C's `appr` out-parameter).
+
+**What landed (suite 2275 → 2292 green — the whole-suite run; mypy
+149 files + flake8 + black clean; the mutation check on the mfndpos
+OPENDOOR gate turned EXACTLY its pin red, restored, re-verified):**
+
+1. **`core/monmove.py`**: `mon_allowflags` (mon.c 2068-2131 — the
+   live subset: mtame/mpeaceful/ALLOW_U, OPENDOOR from
+   `!(nohands || verysmall)`, BUSTDOOR from `is_giant`, passes_walls;
+   UNLOCKDOOR dead — no monster keys), `mfndpos` (mon.c 2144-2387 —
+   the 3x3 scan: the door gate with the amorphous/thrudoor arms, the
+   `mconf -> ALLOW_ALL` arm, the trap-knowledge gate through
+   `_mon_harmless_trap`'s live subset — trap.c 1106-1190), `_appr_
+   computation` (monmove.c 1859-1874 — the mflee/confused/blind/
+   peaceful/bat-draw arms; `m_balks_at_approaching` named-skipped,
+   it needs `ranged_attk_available`), `mmove` (the selection loop
+   with C's exact draw structure — the FIRST candidate unconditional
+   (C 1976), the confused branch drawing `!rn2(++chcnt)` PER
+   CANDIDATE — and the `u_at -> MMOVE_NOTHING` gate), and
+   `_postmov_door` (postmov's door arm 1519-1621 — the amorphous
+   flow-under, the open ("The <name> opens a door."), the
+   doorbuster's `rn2(2)` broken-vs-removed smash; the unlock arm
+   dead).  The MMOVE_* return codes (hack.h 1338-1342) and the
+   ALLOW_* flag bits (mfndpos.h) landed as constants.  Named skips
+   (module docstring): mattackm / mdisplacem (mon-vs-mon combat),
+   the dog/covetous/shk-gd-pri/tengu special arms, the worm / boulder
+   / dig / garlic / bars / region / sanctuary arms, the trapped-monster
+   mintrap head, `msg_mon_movement` (the a11y option).
+2. **`core/step.py`**: the chase arm runs `mmove` for typed monsters
+   (MMOVE_MOVED -> check_traps + the events; MMOVE_DONE / NOTHING /
+   NOMOVES END the turn — C's dochug switch, monmove.c 917-933); the
+   flat-stat demo monster (no `mdata`) keeps the wave-60 greedy step
+   (the pinned demo draw streams are untouched).
+3. **`monster_search_hook`** now returns `(done, goal, appr)` — C's
+   `m_search_items` out-parameters; `mmove` computes `appr` BEFORE
+   the gate (C's 1859-1874 order) and the finish tail may rewrite it
+   (a fleeing monster that finds loot marks appr = 1, C 1441-1449).
+4. **Tests**: 17 new in `tests/test_monmove.py` (the first-candidate
+   rule, the u_at gate, the approach / flee / confused / bat-draw
+   arms, the door open / handless refusal / doorbuster smash /
+   amorphous flow, NOMOVES, the monster-occupied skip, the
+   trap-knowledge gate, the pickup tail, the own-square DONE, the
+   peaceful gate draw, the finish-tail appr rewrite); one re-grounded
+   pin in `tests/test_detect_find.py` (the plain-monster step now
+   runs the full mmove — one step toward the hero, draw-free).
+
+**C facts the round pinned:** (1) C 1976's `mmoved ==
+MMOVE_NOTHING` makes the FIRST candidate unconditional — and the
+nearer arm (1971) replaces it only while a candidate keeps beating
+the running best (the scan order is x outer, y inner); (2) the
+confused `!rn2(++chcnt)` draws PER CANDIDATE (the pre-increment at
+draw time — every confused candidate spends exactly one die, the
+`||` short-circuit only stops the LATER disjuncts); (3) the appr
+computation runs BEFORE the search gate (1859-1880 then 1893), and
+`finish_search`'s tail rewrites appr only when the radius shrank and
+the hero is > 3 squares (1441-1449); (4) the doorbuster's `rn2(2)`
+is spent ONLY on a LOCKED door (C 1598's `D_LOCKED &&` short-circuit)
+— a closed door smashes to D_BROKEN without a draw; (5) a
+monster-occupied square is never a candidate (the ALLOW_M arms are
+dead until mattackm); (6) `monster_at` answers the HERO — every C
+`m_at` / `MON_AT` site in the new code filters `is_hero` (the
+HANDOFF's standing lesson, applied twice).
+
 ## Wave 60: monster object-seeking — mpickstuff, the carry gates, m_search_items (2275 green)
 
 **Why:** HANDOFF §5's next writable act — PLAN-SEARCH §5 item 4,
