@@ -5,6 +5,83 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 67: the stoning heads — `monstone` + the mdamagem / mdisplacem heads + the petrifying egg (2346 green)
+
+**Why:** HANDOFF §5's first named candidate after `ohitmon` — the
+stoning heads.  C (mon.c 3291-3378): `monstone` drops a statue or a
+rock and removes the monster; the two mon-vs-mon heads (mhitm.c
+1032-1057 / 224-244) turn the ATTACKER to stone when the DEFENDER's
+row petrifies; ohitmon's petrifying-egg arm (mthrowu.c 444-449)
+runs `minstapetrify`.  Before this wave a petrifying touch dealt
+plain damage and the egg arm was a named skip.
+
+**What landed (suite 2340 → 2346 green — the whole-suite run; mypy
+151 files + flake8 + black clean; the mutation checks on the mdamagem
+stoning head, the mdisplacem petrifying-defender head, the mdisplacem
+glove gate and the egg arm each turned exactly their pin red,
+restored, re-verified; 6 new tests):**
+
+1. **`core/mhitm.py`**: `monstone` (the live subset — the
+   `mtrapped = 0` write (the `stuck` stand-in), the statue-vs-rock
+   gate (`msize > MZ_TINY` OR the `rn2(2 + (geno & G_FREQ) > 2)`
+   lottery), the inventory split (BOULDER / `obj_resists` items to the
+   floor through `flooreffects` + `place_object`, the rest into the
+   statue through `add_to_container`), the corpstatflags (female /
+   `!is_neuter` → FEMALE/MALE, `G_UNIQ` → the new
+   `CORPSTAT_HISTORIC`), `mkcorpstat` / `mksobj_at(ROCK)`,
+   `stackobj` and the `mondead` forced-kill (the `_explmm` shape)).
+   The `vamp_stone` / `lifesaved` heads are DEAD (named); the
+   `poly_when_stoned` arms of both callers stay named skips (no
+   polymorph).  `attk_protection` (mhitm.c 1474-1512) ported whole.
+   The mdamagem stoning head (1032-1057): the `touch_petrifies(pd) ||
+   (adtyp == AD_DGST && pd == PM_MEDUSA)` gate on `!resists_ston(magr)`,
+   the `attk_protection` worn-slot test (the wielded weapon counts as
+   gloves, C 1039-1040), the "turns to stone!" line (the gv.vis gate,
+   the module's vision divergence), `monstone(magr)` and the
+   `M_ATTK_AGR_DIED` return (the lifesaved arm is dead).  The
+   mdisplacem stoning head (224-244): the same gate on the bare-hands
+   `which_armor(W_ARMG)` test, the "tries to move ..." + "turns to
+   stone!" lines, `monstone`, `M_ATTK_AGR_DIED`.
+2. **`core/mkobj.py`**: `obj_resists` (zap.c 1471-1487 — the
+   invocation-tool / Rider-corpse arms TRUE without the lottery, the
+   rest `rn2(100) < chance` = false at monstone's 0/0 call shape) and
+   `CORPSTAT_HISTORIC` (0x04).
+3. **`core/traps.py`**: `minstapetrify` (trap.c 3861-3883 — the
+   `resists_ston` early return, the "turns to stone." line, the
+   `byplayer` xkilled arm (the forced-kill shape) and the FALSE arm's
+   `monstone`; the `mon_adjust_speed` head and the poly arm are named
+   skips — no mspeed state, no polymorph).
+4. **`core/mthrowu.py`**: ohitmon's petrifying-egg arm (444-449) is
+   LIVE — a petrifying-species egg runs `minstapetrify(mtmp, FALSE)`
+   (C's `!munstone(...)` head reduces to the bare call: no stoned
+   monsters exist) and the `resists_ston → damage = 0` zero stays
+   (C's own shape; the resistance is the same one `minstapetrify`
+   early-returns on).
+5. **Tests**: 6 new (5 in `tests/test_mhitm.py` — the goblin touching
+   a cockatrice is stoned (the statue + the AGR_DIED + the preempted
+   damage), the gloved attacker is not, the mdisplacem petrifying-
+   defender / gloved-displacer / petrifying-attacker-against-plain-
+   defender trio; 1 in `tests/test_mthrowu.py` — the petrifying egg
+   stones the target).  The statue paths carry a `_StatRng` test rng
+   (the presets ride the `randint` draws, the `rndmonnum_adj`
+   reservoir tail answers `rn2(n) = 0` — C draws the same reservoir,
+   mkobj.c 1200-1223).
+
+**C facts the round pinned:** (1) the stoning heads read the
+DEFENDER's row (`touch_petrifies(pd)`) and stone the ATTACKER — the
+petrifying monster is the one that dies to its own statue;
+(2) the mdamagem head runs INDEPENDENT of the dice value (C rolls at
+1025, the head at 1032) — the port's `damage <= 0` early return moved
+below it; (3) `monstone`'s statue path spends the `mkcorpstat`
+STATUE-fixup reservoir (hundreds of `rn2`s) even when the caller
+overrides `corpsenm` — a `SeqRng` statue test needs the reservoir
+pattern (`_StatRng`), never a bare preset list; (4) C's
+`misc_worn_check` worn-slot cache reads as the `which_armor` scan over
+the pack (the wielded weapon ORs into W_ARMG, C 1039-1040);
+(5) `minstapetrify` early-returns on stone resistance, so ohitmon's
+`resists_ston → damage = 0` reads the same resistance (the zero stays
+for the stream's shape).
+
 ## Wave 66: the `ohitmon` wave — the monster-target missile stop + the monster-target `spitmm` (2340 green)
 
 **Why:** HANDOFF §5's first named candidate — the `ohitmon` wave

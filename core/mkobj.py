@@ -96,7 +96,7 @@ import dataclasses
 from typing import Dict, Optional, Tuple
 
 from . import invent, makemon, rules
-from .mondata import is_female, is_male, is_neuter, undead_to_corpse
+from .mondata import is_female, is_male, is_neuter, is_rider, undead_to_corpse
 from .monst import (
     G_HELL,
     G_NOGEN,
@@ -129,6 +129,7 @@ CORPSTAT_NONE = 0
 CORPSTAT_FEMALE = 1
 CORPSTAT_MALE = 2
 CORPSTAT_NEUTER = 3
+CORPSTAT_HISTORIC = 0x04  # "archeologist-worthy" statue (mon.c monstone)
 
 # C: obj.h MAX_OIL_IN_FLASK.
 MAX_OIL_IN_FLASK = 1200
@@ -1220,6 +1221,33 @@ def rndmonnum(world: World, rng) -> int:
     return rndmonnum_adj(world, rng, 0, 0)
 
 
+def obj_resists(world: World, item: Item, ochance: int, achance: int, rng) -> bool:
+    """Whether an object resists destruction (C: zap.c 1471-1487).
+
+    The invocation-tool / Rider-corpse arms are TRUE with no lottery;
+    everything else is C's `rn2(100) < chance` -- with `ochance` /
+    `achance` both 0 (monstone's only call shape today) the draw is
+    spent and the answer is FALSE (the lottery shape stays, so a
+    caller with a real chance keeps C's stream).  ``Item.oartifact``
+    does not exist yet, so the ``achance`` arm reads dead (the
+    artifact wave will re-route it).
+    """
+    otyp = int(item.otyp)
+    if otyp in (
+        int(O.AMULET_OF_YENDOR),
+        int(O.SPE_BOOK_OF_THE_DEAD),
+        int(O.CANDELABRUM_OF_INVOCATION),
+        int(O.BELL_OF_OPENING),
+    ):
+        return True
+    if otyp == int(O.CORPSE):
+        ptr = MONS[item.corpsenm] if 0 <= item.corpsenm < len(MONS) else None
+        if ptr is not None and is_rider(ptr):
+            return True
+    chance = _rn2(rng, 100)
+    return bool(chance < (achance if getattr(item, "oartifact", 0) else ochance))
+
+
 def rndmonnum_adj(world: World, rng, minadj: int, maxadj: int) -> int:
     """A random monster type index with adjusted difficulty (C:
     mkobj.c#rndmonnum_adj).
@@ -1252,6 +1280,7 @@ def rndmonnum_adj(world: World, rng, minadj: int, maxadj: int) -> int:
 __all__ = [
     "BOXIPROBS",
     "CORPSTAT_FEMALE",
+    "CORPSTAT_HISTORIC",
     "CORPSTAT_MALE",
     "CORPSTAT_NEUTER",
     "CORPSTAT_NONE",
@@ -1282,6 +1311,7 @@ __all__ = [
     "mksobj_at",
     "mksobj_init",
     "obj_no_longer_held",
+    "obj_resists",
     "place_object",
     "rnd_class",
     "rndmonnum",

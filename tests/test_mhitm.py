@@ -27,6 +27,7 @@ from conftest import SeqRng, make_hero, make_map, make_monster, make_world
 from core import mhitm, monmove
 from core.events import MessageEvent
 from core.monst import MONS, PM_NAMES
+from core.objects import ObjType
 from core.types import Item, Monster
 
 
@@ -1103,3 +1104,210 @@ def test_mattackm_spit_at_point_blank_range_is_refused():
     assert result & mhitm.M_ATTK_HIT
     assert goblin.hp == 20 - 6
     assert not any("spits" in m for m in _msgs(events))
+
+
+# ------------------------------------------------------------
+# The stoning heads (Wave 67: C 1032-1057 / 224-244, monstone
+# mon.c 3291-3378)
+# ------------------------------------------------------------
+
+
+class _StatRng:
+    """An rng for the statue paths: the mkcorpstat STATUE fixup of
+    mksobj() spends hundreds of reservoir draws (rndmonnum_adj's
+    weighted sample -- ``rn2`` per eligible species) plus a possible
+    gender draw BEFORE the caller overrides corpsenm -- C draws the
+    same (mkobj.c 1200-1223).  The presets ride the head's own draws
+    (``randint``); the reservoir tail answers ``rn2(n) = 0`` (every
+    species "steals" the slot -- the last eligible one wins; C's
+    stream is seed-driven, so the pattern is the port's stand-in --
+    the SHAPE is what the pin reads: the statue's corpsenm is
+    overridden by mkcorpstat either way)."""
+
+    def __init__(self, *values):
+        self._values = list(values)
+
+    def randint(self, a, b):
+        if self._values:
+            return self._values.pop(0)
+        return a
+
+    def rn2(self, n):
+        return 0
+
+
+def test_mattackm_goblin_touching_a_cockatrice_is_stoned():
+    """C 1032-1057 (Wave 67): the goblin attacks a COCKATRICE -- the
+    stoning head reads the DEFENDER's row (touch_petrifies(pd), C
+    1032) and stones the ATTACKER (C 1050: monstone(magr)): the "turns
+    to stone!" line, the goblin dies to its own statue (C 1051-1055's
+    AGR_DIED), the STATUE of the goblin at its square (corpsenm the
+    goblin's own, spe the CORPSTAT_MALE of a non-female non-neuter
+    row), and the cockatrice takes NO damage (the head preempts the
+    dice).  Draws, in C's order: slot 0 (the AT_WEAP arm) -- the
+    wield gate (no weapon: NEED_HTH -> mon_wield_item finds nothing,
+    the empty pack spends no draw) + the dieroll rnd(20) (preset 1:
+    tmp 15 > 1, the hit) + mdamagem's d(1,4) (preset 3); slot 1 --
+    the dieroll rnd(21) (preset 1: the hit) + mdamagem's d(0,0) = 0
+    (the cockatrice's AD_STON touch carries NO dice; C 1025) + the
+    stoning head (C 1032, independent of the dice) + monstone's
+    mkcorpstat STATUE fixup (the _StatRng pattern)."""
+    w = _world(
+        monsters=[
+            _mon("goblin", pos=(7, 4)),
+            _mon("cockatrice", pos=(8, 4), hp=20, max_hp=20),
+        ]
+    )
+    goblin = w.actors["goblin_0"]
+    cock = w.actors["cockatrice_0"]
+    _sight(w)
+    result, events = mhitm.mattackm(w, goblin, cock, _StatRng(1, 3, 1, 0))
+    # C 1051-1055: the stoning head returns M_ATTK_AGR_DIED -- the
+    # aggressor (the goblin) is the one monstone turns to stone; the
+    # defender takes no damage at all
+    assert result == mhitm.M_ATTK_AGR_DIED
+    assert cock.alive
+    assert cock.hp == 20  # the stoning head preempts the damage
+    assert not goblin.alive  # C 1050: monstone(magr) -- the GOBLIN stones
+    msgs = _msgs(events)
+    assert "the Goblin turns to stone!" in msgs
+    statues = [
+        it
+        for it in w.items.values()
+        if int(it.otyp) == int(ObjType.STATUE) and it.pos == (7, 4)
+    ]
+    assert len(statues) == 1
+    assert statues[0].corpsenm == PM_NAMES.index("goblin")
+    assert statues[0].spe & 0x04 == 0  # not historic (the row is no unique)
+
+
+def test_mattackm_gloved_attacker_is_not_stoned():
+    """C 1039-1043: the wielded weapon gives the same protection as
+    gloves -- a goblin WEARING gloves attacking a cockatrice passes
+    the attk_protection gate (protector W_ARMG for the AT_TUCH touch,
+    wornitems has it), so the touch is the plain AD_STON damage path
+    (d(0,0) = 0 -- the row carries no dice) and NO stoning: no statue,
+    nobody dies.  The goblin's own bite (slot 0) lands first as plain
+    damage (d(1,4), the preset 3)."""
+    from core.objects import ObjClass, W_ARMG
+    from core.types import ObjectType
+
+    w = _world(
+        monsters=[
+            _mon("goblin", pos=(7, 4)),
+            _mon("cockatrice", pos=(8, 4), hp=20, max_hp=20),
+        ]
+    )
+    goblin = w.actors["goblin_0"]
+    cock = w.actors["cockatrice_0"]
+    gloves = Item(
+        id="gloves",
+        otype=ObjectType.WEAPON,
+        name="gloves",
+        otyp=int(ObjType.LEATHER_GLOVES),
+        oclass=int(ObjClass.ARMOR),
+        quan=1,
+        carrier=goblin.id,
+        owornmask=W_ARMG,
+    )
+    goblin.inventory.append(gloves)
+    _sight(w)
+    # draws: slot 0 (the goblin's AT_WEAP arm) -- the wield gate
+    # (no weapon: mon_wield_item finds nothing in the pack, NO draw)
+    # + the dieroll rnd(20) (preset 1: tmp 15 > 1, the hit) +
+    # mdamagem's d(1,4) (preset 3); slot 1 -- the dieroll rnd(21)
+    # (preset 1: the hit) + the touch's d(0,0) = 0 -- the stoning
+    # head's gate PASSES (the gloves), so no statue is made.
+    result, events = mhitm.mattackm(w, goblin, cock, SeqRng(1, 3, 1, 0))
+    assert result & mhitm.M_ATTK_HIT
+    assert goblin.alive
+    assert goblin.hp == 8  # the goblin took NO damage (its own attacks)
+    assert cock.alive
+    assert cock.hp == 20 - 3 - 0  # the bite's dice (3) + the touch's 0
+    assert not any(int(it.otyp) == int(ObjType.STATUE) for it in w.items.values())
+    assert not any("turns to stone" in m for m in _msgs(events))
+
+
+def test_mdisplacem_petrifying_defender_stones_the_displacer():
+    """C 224-244 (Wave 67): the displacer beast shoves a goblin -- a
+    petrifying DEFENDER (the cockatrice) turns the bare-handed
+    displacer to stone instead of the swap: the "turns to stone!"
+    line, monstone (the displacer dies), M_ATTK_AGR_DIED, no swap.
+    Draws: the 1-in-7 gate (preset 3, passes) then monstone's
+    mkcorpstat STATUE fixup (the _StatRng pattern)."""
+    w = _world(
+        monsters=[
+            _mon("displacer beast", pos=(8, 4)),
+            _mon("cockatrice", pos=(7, 4)),
+        ]
+    )
+    displacer = w.actors["displacer_beast_0"]
+    cock = w.actors["cockatrice_0"]
+    _sight(w)
+    result = mhitm.mdisplacem(w, displacer, cock, False, _StatRng(3), [])
+    assert result & mhitm.M_ATTK_AGR_DIED
+    assert not displacer.alive
+    assert displacer.pos == (8, 4)  # no swap
+    assert cock.pos == (7, 4)
+
+
+def test_mdisplacem_petrifying_attacker_against_plain_defender_is_not_stoned():
+    """C 224 (the Wave-67 masked-gate unmasking pin): the stoning head
+    reads the DEFENDER's row (touch_petrifies(pd)) -- a cockatrice
+    DISPLACING a goblin (not a petrifier) does NOT stone itself: the
+    plain swap runs (the 1-in-7 gate, preset 3, passes; no stoning
+    draws).  The two mdisplacem fixtures above share the SAME gate
+    (the displacer beast's own row is a petrifier -- the Wave-64
+    masked-gate lesson), so the glove-gate mutation needs a defender
+    the petrifying-attacker test refuses."""
+    w = _world(
+        monsters=[
+            _mon("cockatrice", pos=(8, 4)),
+            _mon("goblin", pos=(7, 4)),
+        ]
+    )
+    cock = w.actors["cockatrice_0"]
+    goblin = w.actors["goblin_0"]
+    _sight(w)
+    events = []
+    result = mhitm.mdisplacem(w, cock, goblin, False, SeqRng(3), events)
+    assert result & mhitm.M_ATTK_HIT
+    assert cock.pos == (7, 4)  # the swap ran
+    assert goblin.pos == (8, 4)
+    assert cock.alive
+    assert not any("turns to stone" in m for m in _msgs(events))
+
+
+def test_mdisplacem_gloved_displacer_is_not_stoned():
+    """C 225-226: the glove gate -- a displacer WEARING gloves passes
+    the petrifying defender's touch: the plain swap runs (the
+    1-in-7 gate, preset 3, passes; no stoning draws)."""
+    from core.objects import ObjClass, ObjType, W_ARMG
+    from core.types import ObjectType
+
+    w = _world(
+        monsters=[
+            _mon("displacer beast", pos=(8, 4)),
+            _mon("cockatrice", pos=(7, 4)),
+        ]
+    )
+    displacer = w.actors["displacer_beast_0"]
+    cock = w.actors["cockatrice_0"]
+    gloves = Item(
+        id="gloves",
+        otype=ObjectType.WEAPON,
+        name="gloves",
+        otyp=int(ObjType.LEATHER_GLOVES),
+        oclass=int(ObjClass.ARMOR),
+        quan=1,
+        carrier=displacer.id,
+        owornmask=W_ARMG,
+    )
+    displacer.inventory.append(gloves)
+    _sight(w)
+    events = []
+    result = mhitm.mdisplacem(w, displacer, cock, False, SeqRng(3), events)
+    assert result & mhitm.M_ATTK_HIT
+    assert displacer.pos == (7, 4)  # the swap ran
+    assert cock.pos == (8, 4)
+    assert displacer.alive

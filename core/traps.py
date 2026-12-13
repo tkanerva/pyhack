@@ -355,6 +355,46 @@ def burn_web(world: World, pos) -> List[Event]:
     return []
 
 
+def minstapetrify(world: World, mon, byplayer: bool, rng) -> List[Event]:
+    """C: minstapetrify (trap.c 3861-3883) -- the stone-egg
+    petrification (Wave 67; ohitmon's C 444-449 caller).
+
+    The live subset: the ``resists_ston`` early return (3863-3864),
+    the ``poly_when_stoned`` arm (3865-3868 -- NAMED skip: no
+    polymorph machinery), the C ``vamp_stone`` head (3869-3870 --
+    DEAD: no vampirshifter), the "turns to stone." line (3876-3877 --
+    C's cansee gate reads the port's ``can_see``) and the two tails:
+    the ``byplayer`` arm's ``xkilled(mon, XKILL_NOMSG)`` (the port's
+    forced-kill shape -- C's ``gs.stoned`` write is the hero-state
+    display, §5.1) and the FALSE arm's ``monstone`` (core.mhitm's
+    Wave-67 port).  C's ``mon_adjust_speed(mon, -3, ...)`` head is a
+    NAMED skip (no ``Monster.mspeed`` state -- the same skip as
+    mcalcmove's MSLOW/MFAST arms)."""
+    from .mondata import resists_ston  # local import: mondata imports nothing cyclic
+    from .vision import can_see
+
+    events: List[Event] = []
+    if mon.mdata is None or resists_ston(mon.mdata):
+        return events
+    # C 3865-3868: the poly_when_stoned arm -- named skip (no polymorph)
+    # C 3874: mon_adjust_speed(mon, -3) -- named skip (no mspeed state)
+    if can_see(world, mon.pos):
+        events.append(MessageEvent(f"{mon.name} turns to stone."))
+    if byplayer:
+        # C 3878-3880: xkilled(mon, XKILL_NOMSG) -- the port's
+        # forced-kill shape (the _explmm / monstone idiom); C's
+        # ``gs.stoned = TRUE`` is the hero-state display (§5.1)
+        if mon.alive:
+            events += apply_damage(
+                world, mon.id, mon.hp, DamageType.MELEE, mon.id, message=False
+            )
+    else:
+        from .mhitm import monstone  # local import: mhitm imports nothing cyclic
+
+        monstone(world, mon, rng)
+    return events
+
+
 def disarm_trap(world: World, trap_id: str, source_id: str) -> List[Event]:
     trap = world.traps.get(trap_id)
     if trap is None:

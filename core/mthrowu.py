@@ -170,6 +170,7 @@ from .mondata import (
     resists_ston,
     strongmonst,
     throws_rocks,
+    touch_petrifies,
 )
 from .mondata import (  # ohitmon's named-skip / live arms (Wave 66)
     passes_rocks,
@@ -513,8 +514,23 @@ def ohitmon(
             events.append(MessageEvent(f"{mtmp.name} is unaffected."))
         else:
             events.append(MessageEvent(f"The acid burns {mtmp.name}!"))
-    # C 444-449: the petrifying-egg arm -- NAMED skip (no stoning
-    # machinery; the thitu docstring's rule)
+    if otyp == int(O.EGG) and mtmp.mdata is not None:
+        # C 444-449: the petrifying-egg arm (Wave 67) -- a petrifying
+        # species' egg stuns the target to stone.  C's
+        # ``!munstone(mtmp, FALSE)`` head reduces to the bare call
+        # (no stoned monsters exist -- munstone's un-stone path is
+        # dead); ``minstapetrify`` early-returns on stone resistance
+        # (trap.c 3863-3864), so C's own ``resists_ston -> damage = 0``
+        # (447-448) reads the same resistance -- the port keeps C's
+        # explicit zero for the stream's shape.
+        from .monst import MONS  # local import: the table query
+        from .traps import minstapetrify  # local import: traps imports nothing cyclic
+
+        ptr = MONS[otmp.corpsenm] if 0 <= otmp.corpsenm < len(MONS) else None
+        if ptr is not None and touch_petrifies(ptr):
+            minstapetrify(world, mtmp, False, rng)
+        if resists_ston(mtmp.mdata):
+            damage = 0
     if not harmless and mtmp.alive and damage > 0:
         # C 452-466: the damage -- the choke point applies it in place
         # (the mhitm _mdamagem contract: the applied DamageEvent /

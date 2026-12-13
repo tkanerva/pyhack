@@ -41,9 +41,16 @@ Named skips (each with the machinery it waits for):
     ``mdef``; the flight stops at the target through ``ohitmon``,
     mthrowu.py); the AT_WEAP ranged arm's ``thrwmm`` stays deferred
     (its own named skip below);
-  - the mdamagem stoning head (1032-1057) and mdisplacem's stoning
-    head (224-244): ``monstone`` is unported (no stoning machinery);
-    the plain (non-stoning) paths run;
+  - (Wave 67) the mdamagem stoning head (1032-1057) and mdisplacem's
+    stoning head (224-244) LIVE through ``monstone`` (the port home
+    below; C keeps it in mon.c 3291-3378): the ``attk_protection``
+    gate, the "turns to stone!" line and the statue / rock drop.  The
+    ``poly_when_stoned`` arms of both heads stay named skips (no
+    polymorph machinery -- ``core.mondata.poly_when_stoned`` exists
+    but its only reader would be a stone-golem conversion the port's
+    genocide state does not model here); C's ``vamp_stone`` / ``lifesaved``
+    heads of monstone itself are dead (no vampirshifter, no lifesaving
+    state) and named as such;
   - the AT_HUGS / melee arms' ``failed_grab`` unsolid gate (451-454,
     485-487): the port's monsters are never unsolid in the subset
     (the unsolid rows -- ghosts / elementals -- carry no hug / wrap
@@ -129,13 +136,16 @@ from .mondata import (
     enfolds,
     hates_silver,
     is_elf,
+    is_neuter,
     is_orc,
     is_rider,
     is_whirly,
     passes_walls,
+    resists_ston,
     touch_petrifies,
     unsolid,
 )
+from .mondata_data import PM_MEDUSA
 from .monst import (
     AD_ACID,
     AD_COLD,
@@ -148,6 +158,7 @@ from .monst import (
     AD_STUN,
     AD_WRAP,
     AT_BITE,
+    AT_BOOM,
     AT_BREA,
     AT_BUTT,
     AT_CLAW,
@@ -156,22 +167,27 @@ from .monst import (
     AT_GAZE,
     AT_HUGS,
     AT_KICK,
+    AT_MAGC,
     AT_NONE,
     AT_SPIT,
     AT_STNG,
     AT_TENT,
     AT_TUCH,
     AT_WEAP,
+    G_FREQ,
+    G_UNIQ,
     MZ_HUGE,
+    MZ_TINY,
     NATTK,
     Attack,
     PerMonst,
     PM_NAMES,
 )
-from .objects import OBJECTS, Material
+from .objects import OBJECTS, Material, ObjType, W_ARMC, W_ARMF, W_ARMG, W_ARMH
 from .rules import apply_damage, resists
 from .types import DamageType, Monster, Pos, TerrainType, World, is_obstructed
 from .vision import can_see
+from .worn import which_armor
 
 if TYPE_CHECKING:
     from .types import Item
@@ -335,20 +351,68 @@ def _mdamagem(
 
     The live subset: the dice (``d(damn, damd)`` -- C's mdamagem has
     no midnight / negative-AC adjustment; those live in hitmu), the
-    apply (``message=False`` -- C's mdamagem prints no damage line;
-    the death rides apply_damage's DeathEvent + "☠️" tail), the death
-    detection.  The stoning head (1032-1057) is the named skip
-    (``monstone`` unported -- a petrifying touch deals plain damage
-    here); the ``mhitm_adtyping`` dispatch (1059) runs through the
+    stoning head (1032-1057 -- Wave 67: ``touch_petrifies(pd)`` or the
+    medusa AD_DGST arm, gated on ``!resists_ston(magr)`` and C's
+    ``attk_protection`` worn-slot test; the line, then ``monstone``,
+    then the death bits), the apply (``message=False`` -- C's mdamagem
+    prints no damage line; the death rides apply_damage's DeathEvent +
+    "☠️" tail), the death detection.  The stoning head's
+    ``poly_when_stoned`` arm (1044-1047) is the named skip (no
+    polymorph); the ``mhitm_adtyping`` dispatch (1059) runs through the
     mhitu ``adtyp_to_damage`` map + the choke point's ``resists()``
     (C's mdamagem has no resistance arm of its own -- the
     mhitm_adtyping arms carry them); the knockback arm (1061-1065),
     the zombie / troll-bane / AD_DGST bookkeeping (1073-1116) are
     named skips.
 
-    ``mwep`` / ``dieroll`` are C's hitmm pass-throughs; nothing live
-    in the subset reads them (the silver-sear line lives in hitmm)."""
+    ``mwep`` / ``dieroll`` are C's hitmm pass-throughs; the stoning
+    head reads ``mwep`` (a wielded weapon gives the same protection as
+    gloves, C 1039-1040) -- the silver-sear line lives in hitmm."""
     damage = _dice(rng, mattk.damn, mattk.damd)
+    # C 1032-1057: the stoning head -- runs INDEPENDENT of the dice
+    # value (C rolls at 1025, the head at 1032); the petrifying touch
+    # or the medusa's digestion turn the aggressor to stone before any
+    # damage lands.  The poly_when_stoned arm (1044-1047) is the named
+    # skip (no polymorph machinery).
+    pd = mdef.mdata
+    madat = magr.mdata
+    if (
+        pd is not None
+        and madat is not None
+        and (touch_petrifies(pd) or (mattk.adtyp == AD_DGST and pd.pmidx == PM_MEDUSA))
+        and not resists_ston(madat)
+    ):
+        # C 1035-1036: the protector / worn-items read.  C's
+        # ``misc_worn_check`` is the worn-slot cache; the port's
+        # stand-in is the worn-slot MASK scan of ``which_armor`` over
+        # the pack (the worn.py idiom).  The wielded weapon counts as
+        # gloves (1039-1040).
+        protector = attk_protection(mattk.aatyp)
+        wornitems = (
+            (which_armor(world, magr, W_ARMG) is not None) * W_ARMG
+            + (which_armor(world, magr, W_ARMC) is not None) * W_ARMC
+            + (which_armor(world, magr, W_ARMF) is not None) * W_ARMF
+            + (which_armor(world, magr, W_ARMH) is not None) * W_ARMH
+        )
+        if mwep is not None:
+            wornitems |= W_ARMG
+        if protector == 0 or (protector != -1 and wornitems & protector != protector):
+            # C 1044-1047: the poly_when_stoned arm -- named skip
+            if _gv_vis(world, magr, mdef):
+                # C 1048-1049: the "turns to stone!" line (the gv.vis
+                # gate; the module's vision divergence: can_see stands
+                # in for canspotmon) -- the line rides the collector
+                # so the caller's per-slot drain picks it up even when
+                # the petrified aggressor's death events do too
+                _mdamagem_events.append(
+                    MessageEvent(f"{_monnam(magr)} turns to stone!")
+                )
+            monstone(world, magr, rng)
+            # C 1051-1052: the lifesaved arm is dead (no lifesaving
+            # state) -- the aggressor is ALWAYS dead here; C's
+            # ``magr->mtame && !gv.vis`` "peculiarly sad" You() is
+            # hero-addressed (the pet-sadness wave reads it)
+            return M_ATTK_AGR_DIED
     if damage <= 0:
         return M_ATTK_HIT
     dmg_type = adtyp_to_damage(mattk.adtyp)
@@ -529,12 +593,13 @@ def mdisplacem(
 
     The live subset: the sanity heads (188-194), the 1-in-7 failure
     (199), the grid-bug angle gate (203-205), the ``mundetected``
-    clear + the wake writes (208-214), the swap (246-257: the port's
-    actor.pos assignment) and the line (259-261).  The stoning head
-    (224-244) is the named skip (``monstone`` unported -- a displacer
-    touching a petrifying defender just displaces it); the worm /
-    mimic / meating arms are dead (no worms, no M_AP_TYPE, no meal
-    counter)."""
+    clear + the wake writes (208-214), the stoning head (224-244 --
+    Wave 67: ``touch_petrifies(pd) && !resists_ston(magr)`` + the
+    bare-hands ``which_armor(W_ARMG)`` gate; the "tries to move ..."
+    line + "turns to stone!" + ``monstone``, the poly arm named skip),
+    the swap (246-257: the port's actor.pos assignment) and the line
+    (259-261).  The worm / mimic / meating arms are dead (no worms, no
+    M_AP_TYPE, no meal counter)."""
     if magr is None or mdef is None or magr is mdef:
         return M_ATTK_MISS
     pa = magr.mdata
@@ -557,7 +622,28 @@ def mdisplacem(
     mdef.mundetected = False
     mdef.sleeping = 0
     mdef.stuck = 0
-    # C 224-244: the stoning head -- named skip (monstone unported)
+    # C 224-244: the stoning head -- a petrifying defender turns the
+    # displacer to stone unless it wears gloves (C's
+    # ``!which_armor(magr, W_ARMG)``; the poly_when_stoned arm is the
+    # named skip).  The port reads the worn slot through the
+    # which_armor scan (the mdamagem head's shape).
+    if touch_petrifies(pd) and not resists_ston(pa):
+        if which_armor(world, magr, W_ARMG) is None:
+            if not quietly and can_see(world, magr.pos):
+                # C 230-235: the "tries to move ..." line (gv.vis --
+                # the BOTH-seen shape of 222) then "turns to stone!"
+                if can_see(world, mdef.pos):
+                    events.append(
+                        MessageEvent(
+                            f"{_monnam(magr)} tries to move {_mon_nam(mdef)} "
+                            f"out of {'the' if is_rider(pa) else _mhis(magr)} way."
+                        )
+                    )
+                events.append(MessageEvent(f"{_monnam(magr)} turns to stone!"))
+            monstone(world, magr, rng)
+            # C 238-242: the lifesaved arm is dead (no lifesaving
+            # state); C's pet-sadness You() is hero-addressed
+            return M_ATTK_AGR_DIED
     # C 246-257: the swap
     fx, fy = magr.pos
     tx, ty = mdef.pos
@@ -573,6 +659,120 @@ def mdisplacem(
             )
         )
     return M_ATTK_HIT
+
+
+# ------------------------------------------------------------
+# The stoning heads (Wave 67): monstone (C: mon.c 3291-3378) +
+# attk_protection (C: mhitm.c 1474-1512)
+# ------------------------------------------------------------
+
+
+def attk_protection(aatyp: int) -> int:
+    """C: attk_protection (mhitm.c 1474-1512) -- which armor slot
+    protects against an attack type (the stoning head's gate).  The
+    masks are C's worn-slot bits; ~0 means "no defense needed"."""
+    if aatyp in (AT_NONE, AT_SPIT, AT_EXPL, AT_BOOM, AT_GAZE, AT_BREA, AT_MAGC):
+        return -1  # C: ~0L -- special case; no defense needed
+    if aatyp in (AT_CLAW, AT_TUCH, AT_WEAP):
+        return W_ARMG  # caller needs to check for a wielded weapon
+    if aatyp == AT_KICK:
+        return W_ARMF
+    if aatyp == AT_BUTT:
+        return W_ARMH
+    if aatyp == AT_HUGS:
+        return W_ARMC | W_ARMG  # both slots must be protected
+    # C: AT_BITE / AT_STNG / AT_ENGL / AT_TENT / default
+    return 0  # no defense available
+
+
+def monstone(world: World, mdef: Monster, rng) -> None:
+    """C: monstone (mon.c 3291-3378) -- drop a statue or a rock and
+    remove the monster.  The live subset, in C's order:
+
+    - the ``vamp_stone`` head (3300-3301) is DEAD (no vampirshifter;
+      named skip), and with it the ``mhp = 0`` + ``lifesaved_monster``
+      head (3307-3310: the port has no lifesaving state -- the callers
+      reach monstone only on a monster that is about to die);
+    - ``mtrapped = 0`` (3312 -- the port's ``stuck`` stand-in);
+    - the statue-vs-rock gate (3314-3315): ``msize > MZ_TINY`` OR the
+      ``rn2(2 + (geno & G_FREQ) > 2)`` lottery (the frequency draw is
+      C's own); else a rock at the feet;
+    - the inventory loop (3320-3338): every pack item goes through
+      ``obj_resists`` (the invocation tools / Rider corpses resist with
+      no lottery) + the BOULDER arm -- those and a flooreffects loss
+      fall to the floor, the rest chain into the statue's contents
+      (C's oldminvent walk; the ``end_burn`` arm is dead -- no lit
+      objects in packs);
+    - the corpstatflags (3342-3348: female / ``!is_neuter`` -> male,
+      ``G_UNIQ`` -> historic) and the ``mkcorpstat`` (3349 -- C's
+      ``has_mgivenname`` oname arm is dead, no user names);
+    - ``stackobj`` (3361; the 3363-3366 invisible-glyph / newsym
+      display is §5.1's no-op), ``mondead`` (3371 -- the port's
+      ``apply_damage`` of the full hp, the ``_explmm`` forced-kill
+      shape) and the ``wasinside`` tail (3369-3376: the hero is never
+      swallowed, dead)."""
+    from . import mkobj as mkobj_mod  # local import: mkobj imports invent
+    from .drop import flooreffects
+    from .invent import freeinv, stackobj
+
+    x, y = mdef.pos
+    lev = mdef.lev
+    mdef.stuck = 0  # C 3312: mtrapped = 0 (the port's stand-in)
+    # C 3314-3315: the statue-vs-rock gate
+    pd = mdef.mdata
+    make_statue = pd is not None and (
+        int(pd.msize) > int(MZ_TINY) or not _rn2(rng, 2 + int((pd.geno & G_FREQ) > 2))
+    )
+    if make_statue:
+        # C 3320-3338: the pack splits -- the resistant / boulder items
+        # fall to the floor, the rest go into the statue.  The port's
+        # freeinv leaves the item on the monster's square (C's
+        # extract_from_minvent frees it; the C loop re-places or
+        # re-chains it right away), so flooreffects' free-item
+        # precondition holds.
+        floor_items: List[Item] = []
+        statue_items: List[Item] = []
+        for obj in list(mdef.inventory):
+            freeinv(world, mdef.id, obj)
+            if obj.otyp == int(ObjType.BOULDER) or mkobj_mod.obj_resists(
+                world, obj, 0, 0, rng
+            ):
+                if flooreffects(world, obj, x, y, "fall"):
+                    continue  # C: the item went away (the registry is empty)
+                floor_items.append(obj)
+            else:
+                statue_items.append(obj)
+        # C 3342-3348: the corpstatflags
+        flags = mkobj_mod.CORPSTAT_NONE
+        if mdef.female:
+            flags |= mkobj_mod.CORPSTAT_FEMALE
+        elif pd is not None and not is_neuter(pd):
+            flags |= mkobj_mod.CORPSTAT_MALE
+        if pd is not None and pd.geno & G_UNIQ:
+            # C: G_UNIQ -- the archeologist arm
+            flags |= mkobj_mod.CORPSTAT_HISTORIC
+        statue = mkobj_mod.mkcorpstat(
+            world, rng, int(ObjType.STATUE), mon=mdef, ptr=pd, pos=(x, y), spe=flags
+        )
+        for obj in statue_items:
+            mkobj_mod.add_to_container(world, statue, obj, rng)
+        statue.owt = mkobj_mod.weight(world, statue)
+        for obj in floor_items:
+            mkobj_mod.place_object(world, obj, (x, y), lev, rng)
+        otmp = statue
+    else:
+        # C 3359: the rock at the feet
+        otmp = mkobj_mod.mksobj_at(
+            world, rng, int(ObjType.ROCK), (x, y), lev, True, False
+        )
+    stackobj(world, otmp)
+    # C 3363-3366: the invisible-glyph unmap + newsym -- §5.1 display
+    # no-ops (the port has no per-tile glyph state)
+    # C 3369-3376: engulfing_u / the wasinside tail -- dead (the hero
+    # is never swallowed by a monster in the port)
+    # C 3371: mondead -- the port's forced-kill shape (_explmm's)
+    if mdef.alive:
+        apply_damage(world, mdef.id, mdef.hp, DamageType.MELEE, mdef.id, message=False)
 
 
 # ------------------------------------------------------------

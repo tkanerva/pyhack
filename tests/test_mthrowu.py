@@ -109,6 +109,28 @@ def texts(ev):
     return [e.text for e in ev if isinstance(e, MessageEvent)]
 
 
+class _StatRng:
+    """An rng for the statue paths: mkcorpstat's STATUE fixup of
+    mksobj() spends hundreds of reservoir draws (rndmonnum_adj's
+    weighted sample -- ``rn2`` per eligible species) plus a possible
+    gender draw BEFORE the caller overrides corpsenm -- C draws the
+    same (mkobj.c 1200-1223).  The presets ride the ``randint`` draws;
+    the reservoir tail answers ``rn2(n) = 0`` (the last eligible
+    species wins; the statue's corpsenm is overridden either way --
+    the SHAPE is what the pin reads)."""
+
+    def __init__(self, *values):
+        self._values = list(values)
+
+    def randint(self, a, b):
+        if self._values:
+            return self._values.pop(0)
+        return a
+
+    def rn2(self, n):
+        return 0
+
+
 def _flyers(w, otyp):
     """The floor items of type ``otyp`` (the split children -- a test
     never holds a flying item's id across the throw, section 6)."""
@@ -1034,6 +1056,50 @@ def test_ohitmon_blinding_venom_blinds_the_target():
 
     process_events(w, ev, SeqRng())
     assert orc.blind == 25
+    assert_item_locations(w)
+
+
+def test_ohitmon_petrifying_egg_stones_the_target():
+    """C 444-449 (Wave 67): a petrifying-species EGG striking a goblin
+    -- the egg arm runs minstapetrify(mtmp, FALSE) (C's
+    ``!munstone(mtmp, FALSE)`` head reduces to the bare call: no
+    stoned monsters exist), which speaks "turns to stone." (the
+    cansee gate reads the port's can_see -- the test world has none,
+    so the line is withheld, C's own shape) and monstone's the goblin
+    into a statue (MZ_SMALL > MZ_TINY: no lottery); C's
+    ``resists_ston -> damage = 0`` (447-448) reads the same
+    resistance the goblin lacks, so the egg's damage would land -- but
+    C 451's ``!DEADMONSTER(mtmp)`` guard preempts it (the goblin is
+    already dead).  Draws: the to-hit rnd(20) (preset 5), the dmgval
+    die (the egg's wsdam rnd(1), preset 1), then monstone's
+    mkcorpstat STATUE fixup (the reservoir tail; the egg's own
+    corpsenm is the goblin's -- touch_petrifies reads it)."""
+    from core.traps import minstapetrify  # noqa: F401  (the arm's port)
+
+    w = make_world(hero=make_hero(pos=(2, 4)))
+    g = _goblin(pos=(6, 4))
+    w.actors[g.id] = g
+    orc = _goblin(pos=(8, 4), name="Orc")
+    w.actors[orc.id] = orc
+    egg = _item(ObjType.EGG, name="egg")
+    # a petrifying species' egg (C 444: touch_petrifies matches only
+    # the cockatrice / chickatrice rows)
+    egg.corpsenm = PM_NAMES.index("cockatrice")
+    w.items[egg.id] = egg
+    # draws: ohitmon rnd(20) (5 = the hit; the goblin row's ac is 7,
+    # tmp = 12), dmgval rnd(1) (1); monstone's mkcorpstat STATUE
+    # fixup rides the reservoir pattern (corpsenm overridden either
+    # way); the landing's mulch rn2(3) (0 = the egg survives)
+    m_throw(w, g, 6, 4, 1, 0, 2, egg, rng=_StatRng(5, 1, 0))
+    assert not orc.alive  # monstone killed the target
+    statues = [
+        it
+        for it in w.items.values()
+        if int(it.otyp) == int(ObjType.STATUE) and it.pos == (8, 4)
+    ]
+    assert len(statues) == 1
+    # the statue is of the TARGET (the goblin row), not the egg's species
+    assert statues[0].corpsenm == PM_GOBLIN
     assert_item_locations(w)
 
 

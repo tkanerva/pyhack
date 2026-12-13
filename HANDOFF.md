@@ -13,7 +13,47 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the `ohitmon` wave):
+**Current tree state (the stoning heads):
+Wave 67 landed — the stoning heads (mon.c 3291-3378 + the mhitm.c
+1032-1057 / 224-244 heads + mthrowu.c 444-449's petrifying-egg arm,
+HANDOFF §5's first named candidate after `ohitmon`):
+`core/mhitm.py` gained `monstone` (the live subset — the `mtrapped =
+0` write (the `stuck` stand-in), the statue-vs-rock gate (`msize >
+MZ_TINY` OR the `rn2(2 + (geno & G_FREQ) > 2)` lottery), the
+inventory split (BOULDER / `obj_resists` items to the floor through
+`flooreffects` + `place_object`, the rest into the statue through
+`add_to_container`), the corpstatflags (female / `!is_neuter` →
+FEMALE/MALE, `G_UNIQ` → the new `CORPSTAT_HISTORIC`), `mkcorpstat` /
+`mksobj_at(ROCK)`, `stackobj` and the `mondead` forced-kill (the
+`_explmm` shape); the `vamp_stone` / `lifesaved` heads are DEAD —
+named) + `attk_protection` (mhitm.c 1474-1512, whole).  The mdamagem
+stoning head (1032-1057) and the mdisplacem stoning head (224-244)
+are LIVE: the `touch_petrifies(pd) || (adtyp == AD_DGST && pd ==
+PM_MEDUSA)` gate on `!resists_ston(magr)`, the `attk_protection`
+worn-slot test (the wielded weapon counts as gloves, C 1039-1040;
+mdisplacem's is the bare-hands `which_armor(W_ARMG)`), the "turns to
+stone!" line, `monstone(magr)` and `M_ATTK_AGR_DIED` (the lifesaved
+arm is dead; the `poly_when_stoned` arms stay named skips — no
+polymorph).  `core/mkobj.py` gained `obj_resists` (zap.c 1471-1487 —
+the invocation-tool / Rider-corpse arms TRUE without the lottery, the
+rest `rn2(100) < chance` = false at monstone's 0/0 call shape) and
+`CORPSTAT_HISTORIC` (0x04).  `core/traps.py` gained `minstapetrify`
+(trap.c 3861-3883 — the `resists_ston` early return, the "turns to
+stone." line, the `byplayer` xkilled arm (the forced-kill shape) and
+the FALSE arm's `monstone`; the `mon_adjust_speed` head and the poly
+arm named skips).  `core/mthrowu.py`'s petrifying-egg arm (444-449)
+is LIVE: a petrifying-species egg runs `minstapetrify(mtmp, FALSE)`
+(C's `!munstone(...)` head reduces to the bare call — no stoned
+monsters exist) and the `resists_ston → damage = 0` zero stays (C's
+own shape).  A petrifying touch now TURNS THE ATTACKER TO STONE; the
+hero-target stream is untouched (pinned).  Suite **2340 → 2346 green
+— the whole-suite run; mypy 151 files + flake8 + black clean; the
+mutation checks on the mdamagem stoning head, the mdisplacem
+petrifying-defender head, the mdisplacem glove gate and the egg arm
+each turned exactly their pin red, restored, re-verified**.  6 new
+tests (5 in `tests/test_mhitm.py`, 1 in `tests/test_mthrowu.py`).
+
+**Previous round (the `ohitmon` wave):
 Wave 66 landed — the monster-target missile stop (mthrowu.c
 316-502, HANDOFF §5's first named candidate: the wave that unblocks
 the monster-target spit AND the thrwmm ranged arm's flight):
@@ -948,12 +988,40 @@ TrapType lacks (it lands with the polymorph wave).
   site), the opposite of the usual "spend the die at C's call site"
   rule -- the rule's premise is that the value is READ.
 
+- **Tooling notes (Dec 13, the stoning-heads wave, Wave 67):**
+  (1) **The stoning heads read the DEFENDER's row and stone the
+  ATTACKER** (`touch_petrifies(pd)` at mhitm.c 1032 / 224, then
+  `monstone(magr)`) -- a test fixture that puts the petrifying monster
+  in the ATTACKER slot pins nothing (the head never fires); the
+  petrifying monster must be the DEFENDER.  The first draft of the
+  mdamagem pin had the roles backwards and burned three runs.
+  (2) **The statue paths need a reservoir-shaped rng, never a bare
+  `SeqRng`**: `mkcorpstat` -> `mksobj`'s STATUE fixup runs
+  `rndmonnum_adj`'s weighted reservoir (one `rn2` per eligible
+  species, ~300 draws) plus a possible gender draw BEFORE the caller
+  overrides `corpsenm` -- C draws the same (mkobj.c 1200-1223).  The
+  house pattern is a `_StatRng` test class: the presets ride the
+  `randint` draws, the reservoir tail answers `rn2(n) = 0` (the last
+  eligible species wins; the corpsenm is overridden either way, so the
+  SHAPE is all the pin reads).  Both test files now carry one.
+  (3) **A masked-gate mutation on the mdisplacem glove gate needed a
+  NEW unmasking pin** (the Wave-64 / Wave-65 lesson, a third
+  instance): the displacer beast's OWN row is a petrifier, so both
+  mdisplacem stoning fixtures shared the `touch_petrifies(pd)` gate
+  and the glove-gate mutation survived -- the unmasking pin is a
+  petrifying ATTACKER against a PLAIN defender (the cockatrice
+  displacing a goblin: the head must NOT fire).
+  (4) **The `misc_worn_check` worn-slot cache reads as the
+  `which_armor` scan over the pack** (the wielded weapon ORs into
+  W_ARMG, C 1039-1040) -- the port builds the worn mask from four
+  `which_armor` queries; C's cache is the same bits, recomputed.
+
 ## 5. Next steps
 
-**The `ohitmon` wave LANDED in Wave 66 (see §2) — a monster's missile
-now stops at another monster through `ohitmon`, and the mhitm AT_SPIT
-arm runs the monster-target `spitmm`.  The next writable act: the
-monmove follow-ups below (the REMAINING named skips of Waves 60-66,
+**The stoning heads LANDED in Wave 67 (see §2) — a petrifying touch
+turns the ATTACKER to stone (`monstone` + the mdamagem / mdisplacem
+heads + the petrifying-egg arm).  The next writable act: the
+monmove follow-ups below (the REMAINING named skips of Waves 60-67,
 each with its machinery), the scroll STUBs (8 of `read.c`'s
 `seffects()` still raise), or the small items below.  The remaining
 scroll STUBs each need machinery first —
@@ -969,26 +1037,27 @@ system), `seffect_food_detection` (the detect.c wave),
 (the burning oil, the broken wand, the cancellation zap) stay named
 skips for their own waves.
 
-**The monmove follow-ups (the REMAINING named skips of Waves 60-66,
+**The monmove follow-ups (the REMAINING named skips of Waves 60-67,
 each with its machinery):** the `mcalcmove` / movement-refill wave
 LANDED in Wave 63, the AT_GAZE / AT_ENGL / AT_BREA monster-target
 arms LANDED in Wave 64, the `select_hwep` wield arm LANDED in
-Wave 65, and the `ohitmon` wave + the monster-target AT_SPIT arm
-LANDED in Wave 66 (see §2).  The `thrwmm` ranged arm's DECISION
-(mhitm.c 396) stays deferred — the flight itself now stops at the
-target through `ohitmon`, but `select_rwep` / `lined_up` still read
-the HERO, not a monster target.  The next candidates in priority
-order: the stoning heads (`monstone` unported — mdamagem +
-mdisplacem + ohitmon's petrifying-egg arm), the tameness writers (the
-scroll of taming — `mpickstuff`'s `!mtame && in_shop` skip and
-`can_carry`'s `mpeaceful && !mtame` gate are live reads of the new
-field), the trap-knowledge writers (`mon_learns_traps` callers — a
-kicked trap, a priest's ALL_TRAPS; `mtrapseen` exists, no writer),
-the meat system (postmov's meatmetal / meatobj / meatcorpse arms),
-the `lined_up` combat skip (mthrowu.c 1329-1400), the special-move
-arms (dog_move / covetous / shk-gd-pri / tengu — the shopkeeper keeps
-its own core.shk target walk), the monster mintrap head (m_move
-1735-1744), and the unlock arm (monster keys / the MKoT).
+Wave 65, the `ohitmon` wave + the monster-target AT_SPIT arm LANDED
+in Wave 66, and the stoning heads (`monstone` + the mdamagem /
+mdisplacem heads + ohitmon's petrifying-egg arm) LANDED in Wave 67
+(see §2).  The `thrwmm` ranged arm's DECISION (mhitm.c 396) stays
+deferred — the flight itself now stops at the target through
+`ohitmon`, but `select_rwep` / `lined_up` still read the HERO, not a
+monster target.  The next candidates in priority order: the tameness
+writers (the scroll of taming — `mpickstuff`'s `!mtame && in_shop`
+skip and `can_carry`'s `mpeaceful && !mtame` gate are live reads of
+the new field), the trap-knowledge writers (`mon_learns_traps`
+callers — a kicked trap, a priest's ALL_TRAPS; `mtrapseen` exists, no
+writer), the meat system (postmov's meatmetal / meatobj / meatcorpse
+arms), the `lined_up` combat skip (mthrowu.c 1329-1400), the
+special-move arms (dog_move / covetous / shk-gd-pri / tengu — the
+shopkeeper keeps its own core.shk target walk), the monster mintrap
+head (m_move 1735-1744), and the unlock arm (monster keys / the
+MKoT).
 
 **Standing lessons for the next scroll round (all three cost real
 debugging in the earth round):**
