@@ -100,10 +100,15 @@ STUBs / named skips (each with the machinery it waits for):
   - `is_mines_prize` / `is_soko_prize`: no mines, no sokoban -- vacuous.
   - `touch_artifact`: always True (no artifacts) -- the can_touch_safely
     arm is dropped.
-  - `lined_up` (mthrowu.c 1329-1400): not ported; the caller gate's
-    in_line combat test is therefore constantly False (a documented
-    divergence -- C can skip the search of a monster that is lined up
-    at range; the port never does).
+  - the caller gate's in_line combat test (1894-1897) LANDED:
+    `lined_up` itself lives in core.mthrowu (1329-1401, ported
+    earlier); the gate reads it through `m_lined_up` and C's range
+    term (`throws_rocks ? 20 : ACURRSTR / 2 + 1`).  C reads
+    `gy.youmonst.data` for the throws_rocks arm -- the HERO's row (a
+    C quirk: the monster is the one throwing rocks); the port reads
+    the hero's flat `ustr` (the standing ACURRSTR rule, core.kick's
+    precedent, no STR18 wrapping).  The boulder-ignoring arms of
+    `m_lined_up` (1381-1392) are their own named skips in mthrowu.
   - the `Is_rogue_level` test of the caller gate: no rogue level.
   - `mon_would_consume_item`'s dogfood arm: no tameness (mtame is
     always 0 today) and no edog extra; only the corpse-eater arm is
@@ -1995,9 +2000,14 @@ def monster_search_hook(
     monster that finds loot marks appr = 1, C 1444-1449; the caller
     passes the 1859-1874 value it computed BEFORE the gate).
 
-    The `lined_up` combat skip is the named divergence (in_line is
-    constantly False; module docstring), so the `appr != 1 || !in_line`
-    test always passes when the gate draws.
+    The combat skip LANDED (C 1894-1906): when the monster is LINED UP
+    on the hero (`m_lined_up`) within throwing range, an APPROACHING
+    (appr == 1) monster skips the search (C's `appr != 1 || !in_line`
+    gate -- "Monsters in combat won't pick stuff up, avoiding the
+    situation where you toss arrows at it and it has nothing better to
+    do than pick the arrows up.").  The range term reads the HERO's
+    row's throws_rocks (C's `gy.youmonst.data` quirk) and the hero's
+    flat ustr (ACURRSTR / 2 + 1).
 
     Returns None when the gate did not pass (no search ran -- the
     caller keeps its hero walk), else `(done, goal, appr)`."""
@@ -2013,8 +2023,36 @@ def monster_search_hook(
     # same way.
     if mon.mpeaceful and _rn2(rng, 10):
         return None
+    # C 1894-1906: the in_line combat skip -- a lined-up monster
+    # within throwing range and an APPROACHING one do not stop to
+    # loot.  C's draws short-circuit the same way (the lined_up
+    # gate's clear_path spends no die; no draw is ported in the
+    # boulder arms either).
+    if appr == 1 and _in_line(world, mon):
+        return None
     done, goal, appr = m_search_items(world, rng, mon, world.hero.pos, appr)
     return (done, goal, appr)
+
+
+def _in_line(world: World, mon: Monster) -> bool:
+    """C: monmove.c 1894-1897 -- `lined_up(mtmp) && distmin(...) <=
+    (throws_rocks(gy.youmonst.data) ? 20 : ACURRSTR / 2 + 1)`.  C's
+    throws_rocks reads the HERO's row (youmonst, not mtmp -- a C
+    quirk kept verbatim; a rock-throwing hero throws further, which
+    is the arm's intent).  The hero's flat ustr stands for ACURRSTR
+    (the standing no-STR18 rule, core.kick's precedent).  The
+    `lined_up` half itself lives in core.mthrowu (local import: the
+    mthrowu -> monmove cycle is broken at the call site)."""
+    from .mthrowu import m_lined_up  # local import: mthrowu imports monmove
+
+    if not m_lined_up(world, mon):
+        return False
+    hero = world.hero
+    hero_row = hero.mdata
+    limit = (
+        20 if hero_row is not None and throws_rocks(hero_row) else hero.ustr // 2 + 1
+    )
+    return distmin(mon.pos, hero.pos) <= limit
 
 
 def monster_pickup_hook(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:

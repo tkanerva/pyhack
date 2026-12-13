@@ -5,6 +5,56 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 71: the `lined_up` combat skip — the search hook's in_line gate (monmove.c 1894-1906) (2410 green)
+
+**Why:** HANDOFF §5's first named candidate after the meat system —
+the `lined_up` combat skip.  The underlying `linedup` /
+`m_lined_up` had lived in `core/mthrowu.py` since the throw waves
+(the spit / breath gates read it), but the m_move caller gate's
+`in_line` test (C 1894-1897 — "Monsters in combat won't pick stuff
+up, avoiding the situation where you toss arrows at it and it has
+nothing better to do than pick the arrows up.") was a documented
+divergence: `in_line` constantly False, so an approaching monster
+lined up on the hero still stopped to loot.
+
+**What landed:**
+
+1. **`core/monmove.py`**: `monster_search_hook` gained C's gate —
+   after the `(!mpeaceful || !rn2(10))` draw, an APPROACHING monster
+   (`appr == 1`) that is LINED UP on the hero within throwing range
+   skips the search entirely (the hook returns None — C's
+   `getitems` stays FALSE).  The new `_in_line` reads C 1894-1897:
+   `m_lined_up(mon)` (the mthrowu gate, local import — the
+   mthrowu ↔ monmove cycle breaks at the call site) AND the range
+   term `distmin(mon, hero) <= (throws_rocks ? 20 :
+   ACURRSTR / 2 + 1)`.  **C quirk kept verbatim:** C's throws_rocks
+   arm reads `gy.youmonst.data` — the HERO's row, not the monster's
+   (the port's `hero.mdata`, the stone-giant row the test overrides);
+   the plain arm reads the hero's flat `ustr` (the standing ACURRSTR
+   rule, core.kick's precedent, no STR18 wrapping — the default 12
+   gives limit 7).  No new draws: the gate is draw-free (C's
+   `linedup` on the hero-target arm runs `clear_path`, which spends
+   no die; the boulder arms are mthrowu's own named skips).
+2. **Tests**: 3 new in `tests/test_monmove.py` — the skip + the
+   fleeing-monster counter-pin (appr == -1 still searches), the
+   hero-row range gate (plain hero out of range at distmin 10,
+   stone-giant hero in range), the blocked-line counter-pin (a
+   viz_clear cut breaks `lined_up`, the search runs).  The module
+   docstring's `lined_up` divergence entry rewritten as LANDED.
+
+**Verification:** suite **2407 → 2410 green — the whole-suite run;
+mypy 154 files + flake8 + black clean**; the mutation check on the
+`appr == 1` gate (dropped to `if _in_line(...)`) turned exactly the
+skip test's fleeing counter-pin red, restored, re-verified.  One
+fixture fact: the default test map is 12 wide — the range-gate test
+needs `make_map(width=16)` for the distmin-10 orc.
+
+**C facts pinned:** C's `in_line` range term reads the HERO's
+`throws_rocks` (`gy.youmonst.data`, monmove.c 1896 — the arm's
+intent is the rock-throwing hero's longer throwing range); C's
+`appr != 1 || !in_line` gate lets a FLEEING or confused (appr == 0)
+monster search even while lined up.
+
 ## Wave 70: the meat system — `meatmetal` / `meatobj` / `meatcorpse` + the postmov arms (2407 green)
 
 **Why:** HANDOFF §5's first named candidate — the meat system, the

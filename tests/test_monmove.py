@@ -464,6 +464,70 @@ def test_search_hook_peaceful_draws_one():
     assert search is not None and search[2] == -1
 
 
+# ------------------------------------------------------------
+# the in_line combat skip (C: monmove.c 1894-1906, Wave 71)
+# ------------------------------------------------------------
+
+
+def test_in_line_skip_an_approaching_lined_up_monster():
+    """C 1894-1906: a monster that is LINED UP on the hero within
+    throwing range and APPROACHING (appr == 1) skips the search --
+    the hook returns None even with loot adjacent (the empty SeqRng
+    pins the draw-free short-circuit: the lined_up gate and the
+    range term spend no die, and the peaceful draw is short-
+    circuited by the hostile arm).  The hero's default ustr 12 gives
+    the limit 12 // 2 + 1 = 7; the orc at (8, 4) is distmin 6."""
+    w = _world(hero=make_hero(pos=(2, 4)))
+    orc = _mon("orc", pos=(8, 4))
+    _typed(w, 1, int(O.GOLD_PIECE), (9, 4))  # loot right next to it
+    _fill_sight(w)
+    assert monmove.monster_search_hook(w, orc, SeqRng(), 1) is None
+    # a FLEEING monster (appr == -1) still searches (the gate is
+    # C's `appr != 1 || !in_line`): the goal is the gold's square
+    search = monmove.monster_search_hook(w, orc, SeqRng(), -1)
+    assert search is not None and search[1] == (9, 4)
+
+
+def test_in_line_range_gate_reads_the_hero():
+    """C 1896-1897: the range term reads the HERO's row -- a
+    throws_rocks hero gets 20 (C's `gy.youmonst.data` quirk kept
+    verbatim), so an orc at distmin 10 stays in_line even though a
+    plain hero (limit 7) would not.  A hero WITHOUT a row (mdata
+    None) falls back to the flat ustr arm (the port's fixture shape;
+    C's youmonst always carries mons[PM_HUMAN])."""
+    w = _world(map_=make_map(width=16), hero=make_hero(pos=(2, 4)))
+    orc = _mon("orc", pos=(12, 4))  # distmin 10 > 7 (plain-hero limit)
+    _typed(w, 1, int(O.GOLD_PIECE), (13, 4))
+    _fill_sight(w)
+    # plain hero (ustr 12 -> limit 7): out of range, the search runs
+    search = monmove.monster_search_hook(w, orc, SeqRng(), 1)
+    assert search is not None and search[1] == (13, 4)
+    # a rock-throwing hero row: the limit becomes 20, in_line fires
+    from core.monst import MONS, PM_NAMES
+
+    stone_giant = MONS[PM_NAMES.index("stone giant")]
+    assert stone_giant is not None
+    w.actors["player"].mdata = stone_giant
+    assert monmove.monster_search_hook(w, orc, SeqRng(), 1) is None
+
+
+def test_in_line_blocked_line_still_searches():
+    """C 1894: `lined_up` needs a CLEAR line -- a wall between the
+    orc and the hero breaks the gate, so even an approaching orc
+    within range stops to loot (the viz_clear fixture pattern:
+    _fill_sight marks every square clear, then the wall column is
+    cut out)."""
+    w = _world(hero=make_hero(pos=(2, 4)))
+    orc = _mon("orc", pos=(8, 4))
+    _typed(w, 1, int(O.GOLD_PIECE), (9, 4))
+    _fill_sight(w)
+    # cut the clear line at column 5 (the wall band 5..5 is NOT clear)
+    for row in range(w.map.height):
+        w.map.viz_clear[row][5] = False
+    search = monmove.monster_search_hook(w, orc, SeqRng(), 1)
+    assert search is not None and search[1] == (9, 4)
+
+
 def test_pickup_hook_fires_on_an_object_square():
     """C postmov 1662-1690: the move ended on a gold square -- the orc
     picks it up (the empty SeqRng pins the non-shop draw-free path).

@@ -13,7 +13,40 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the meat system):
+**Current tree state (the `lined_up` combat skip):
+Wave 71 landed — the search hook's in_line gate (monmove.c
+1894-1906, HANDOFF §5's first named candidate after the meat system):
+`monster_search_hook` gained C's combat skip — after the
+`(!mpeaceful || !rn2(10))` draw, an APPROACHING monster (`appr == 1`)
+that is LINED UP on the hero within throwing range SKIPS the search
+(the hook returns None; C's `getitems` stays FALSE — "Monsters in
+combat won't pick stuff up").  The new `_in_line` reads C
+1894-1897: `m_lined_up(mon)` (the mthrowu gate — `linedup` /
+`m_lined_up` had lived in core/mthrowu.py since the throw waves; the
+local import breaks the mthrowu ↔ monmove cycle at the call site)
+AND the range term `distmin(mon, hero) <= (throws_rocks ? 20 :
+ACURRSTR / 2 + 1)`.  **C quirk kept verbatim: C's throws_rocks arm
+reads `gy.youmonst.data` — the HERO's row, not the monster's** (the
+port's `hero.mdata`; the plain arm reads the hero's flat `ustr`, the
+standing ACURRSTR rule, the default 12 → limit 7).  The gate is
+DRAW-FREE (C's `linedup` hero arm runs `clear_path`, no die; the
+boulder arms are mthrowu's own named skips), so no draw stream moved
+— the whole suite stayed green across the gate.  Named skips
+unchanged: the Upolyd-concealment arm of `m_lined_up` (1385-1388 —
+no polymorph disguise) and the boulder-ignoring arms (1381-1392).
+Suite **2407 → 2410 green — the whole-suite run; mypy 154 files +
+flake8 + black clean; the mutation check on the `appr == 1` gate
+(dropped to `if _in_line(...)`) turned exactly the skip test's
+fleeing counter-pin red, restored, re-verified**.  3 new tests in
+`tests/test_monmove.py`.
+**C facts pinned: C's in_line range term reads the HERO's
+throws_rocks (monmove.c 1896 — the rock-throwing hero's longer
+throwing range is the arm's intent); C's `appr != 1 || !in_line` gate
+lets a FLEEING or confused monster search even while lined up; the
+default test map is 12 wide — a distmin-10 fixture needs
+`make_map(width=16)`.**
+
+**Previous round (the meat system):
 Wave 70 landed — the meat system (HANDOFF §5's first named candidate:
 postmov's meatmetal / meatobj / meatcorpse arms, monmove.c
 1662-1690 — the named skip of Waves 60-69, reachable now that a PET
@@ -1207,12 +1240,12 @@ TrapType lacks (it lands with the polymorph wave).
 
 ## 5. Next steps
 
-**The meat system LANDED in Wave 70 (see §2); before it the
-trap-knowledge writers landed in Wave 69 and the scroll of taming in
-Wave 68.  The next writable act: the monmove follow-ups below (the
-REMAINING named skips of Waves 60-70, each with its machinery), the
-scroll STUBs (7 of `read.c`'s `seffects()` still raise), or the small
-items below.
+**The `lined_up` combat skip LANDED in Wave 71 (see §2); before it
+the meat system landed in Wave 70, the trap-knowledge writers in Wave
+69 and the scroll of taming in Wave 68.  The next writable act: the
+monmove follow-ups below (the REMAINING named skips of Waves 60-71,
+each with its machinery), the scroll STUBs (7 of `read.c`'s
+`seffects()` still raise), or the small items below.
 The remaining scroll STUBs each need machinery first —
 `seffect_amnesia` (the skill-drain / spell-forget system,
 PLAN-EXPERIENCE),
@@ -1232,18 +1265,20 @@ arms LANDED in Wave 64, the `select_hwep` wield arm LANDED in
 Wave 65, the `ohitmon` wave + the monster-target AT_SPIT arm LANDED
 in Wave 66, the stoning heads LANDED in Wave 67, the tameness
 writers (the scroll of taming) LANDED in Wave 68, the trap-knowledge
-writers LANDED in Wave 69, and the MEAT SYSTEM LANDED in Wave 70
-(see §2 — postmov's meatmetal / meatobj / meatcorpse arms, the
+writers LANDED in Wave 69, the MEAT SYSTEM LANDED in Wave 70 (see §2
+— postmov's meatmetal / meatobj / meatcorpse arms, the
 `Monster.meating` counter, the m_move meating head and the step's
-digest tick).  The
+digest tick), and the `lined_up` combat skip LANDED in Wave 71 (see
+§2 — the search hook's in_line gate, monmove.c 1894-1906).  The
 `thrwmm` ranged arm's DECISION (mhitm.c 396) stays deferred — the
 flight itself now stops at the target through `ohitmon`, but
 `select_rwep` / `lined_up` still read the HERO, not a monster target.
-The next candidates in priority order: the `lined_up` combat skip
-(mthrowu.c 1329-1400), the special-move arms (dog_move / covetous /
-shk-gd-pri / tengu — the shopkeeper keeps its own core.shk target
-walk), the monster mintrap head (m_move 1735-1744), and the unlock
-arm (monster keys / the MKoT).  The meat wave's follow-ups it did NOT
+The next candidates in priority order: the monster mintrap head
+(m_move 1735-1744 — C's trapped-monster `mintrap` call before the
+walk; needs the monster-side trap trigger, `check_traps` exists),
+the special-move arms (dog_move / covetous / shk-gd-pri / tengu — the
+shopkeeper keeps its own core.shk target walk), and the unlock arm
+(monster keys / the MKoT).  The meat wave's follow-ups it did NOT
 take (all named skips of the Wave-70 arms): `revive_corpse` (the Rider
 revival — needs the timeout.c / revival machinery), the polyfood /
 mlevelgain / slimer / deadmimic / quickmimic arms (the polymorph +
