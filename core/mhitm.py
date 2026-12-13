@@ -83,7 +83,7 @@ from typing import TYPE_CHECKING, List, Optional, Tuple
 
 from .events import Event, MessageEvent
 from .hacklib import dist2, distmin, is_asleep, is_blind
-from .hacklib_inflection import makeplural, s_suffix
+from .hacklib_inflection import s_suffix
 from .mhitu import (
     M_ATTK_AGR_DIED,
     M_ATTK_AGR_DONE,
@@ -214,9 +214,11 @@ def _helpless(m: Monster) -> bool:
 
 
 def _gv_vis(world: World, magr: Monster, mdef: Monster) -> bool:
-    """C: gv.vis -- the visibility of the action (358-359): either
-    combatant is seen by the hero (the port's can_see over the hero's
-    IN_SIGHT array; no per-monster knowledge state)."""
+    """C: gv.vis -- the visibility of the action.  C has TWO shapes:
+    mattackm 358-359 (EITHER combatant seen) and mdisplacem 222 (BOTH
+    seen -- the displacement is only observable when both are).  The
+    port's can_see over the hero's IN_SIGHT array stands in for C's
+    cansee && canspotmon; no per-monster knowledge state."""
     return can_see(world, magr.pos) or can_see(world, mdef.pos)
 
 
@@ -231,9 +233,15 @@ def _noises(world: World, magr: Monster, mattk: Attack, events: List[Event]) -> 
     the named skip; the line itself reads C's distance test with the
     hero-distance stand-in for C's mdistu (the house idiom)."""
     farq = distmin(magr.pos, world.hero.pos) > 15
+    # C 34-36: You_hear("%s%s.", aatyp == AT_EXPL ? "an explosion"
+    # : "some noises", farq ? " in the distance" : "").  The port's
+    # makeplural is C's (it pluralizes the HEAD of a compound --
+    # "noises" is ALREADY plural, so C's makeplural leaves it alone;
+    # the port's makeplural("some noises") would double the s -- the
+    # C string is fixed here, the pluralization is C's own no-op).
     what = "an explosion" if mattk.aatyp == AT_EXPL else "some noises"
     tail = " in the distance" if farq else ""
-    events.append(MessageEvent(f"You hear {makeplural(what)}{tail}."))
+    events.append(MessageEvent(f"You hear {what}{tail}."))
 
 
 # ------------------------------------------------------------
@@ -308,7 +316,7 @@ def _mdamagem(
     if damage <= 0:
         return M_ATTK_HIT
     dmg_type = adtyp_to_damage(mattk.adtyp)
-    apply_damage(
+    events = apply_damage(
         world,
         mdef.id,
         damage,
@@ -318,8 +326,21 @@ def _mdamagem(
         rng=rng,
     )
     if not mdef.alive:
+        # C's monkilled path emits its own lines; the port rides
+        # apply_damage's DeathEvent + the "☠️ <name> dies!" tail
+        _mdamagem_events.extend(events)
         return M_ATTK_DEF_DIED
     return M_ATTK_HIT
+
+
+# the mdamagem death-event collector: C's monkilled() plines inline;
+# the port's apply_damage returns the death events and mattackm's
+# caller collects them -- a module-level list is the ONE shape that
+# keeps the C call sites (hitmm -> mdamagem, explmm -> mdamagem) and
+# the loop's death-reactive contract without threading a collector
+# through every arm.  mattackm drains it after each slot (the
+# caller-side discipline, the passivemm-events shape).
+_mdamagem_events: List[Event] = []
 
 
 # ------------------------------------------------------------
@@ -366,16 +387,18 @@ def _hitmm(
             MessageEvent(f"{_monnam(magr)} {verb} {_mon_nam_too(mdef, magr)}.")
         )
         # C 706-726: the silver-sear line (a silver weapon against a
-        # silver-hating defender); the port's "its" reduction for
-        # mhis (the noncorporeal / amorphous arms are named skips --
-        # no noncorporeal rows in the subset).
+        # silver-hating defender).  The port's reductions: the
+        # noncorporeal / amorphous arms are named skips (no such rows
+        # in the subset -- the plain "<defender> flesh" shape runs);
+        # C's s_suffix(mdef_name) "its flesh" reads the same under the
+        # "it" pronoun reduction.
         if mwep is not None and weaponhit and _is_silver(mwep):
             pd = mdef.mdata
             if pd is not None and hates_silver(pd):
                 events.append(
                     MessageEvent(
                         f"{s_suffix(_monnam(magr))} {mwep.name} sears "
-                        f"{_mhis(magr)} flesh!"
+                        f"{_mon_nam(mdef)} flesh!"
                     )
                 )
     else:
@@ -418,39 +441,40 @@ def _explmm(
 ) -> int:
     """C: explmm (970-1010) -- the exploder detonates.  The live
     subset: the cancelled-attack gate, the "explodes!" line, the
-    self-damage (C's mon_explodes -- the port rides core.scrolls'
-    ``mon_explodes``; C's explode.c shape), the aggressor's death and
-    C 992-1005's force-kill of the attacker.
+    defender's damage (mdamagem), C 992-1005's force-kill of the
+    aggressor (C's mondead -- the port's apply_damage of its full hp
+    is the shape).
 
-    The other adtyps fall through to mdamagem's plain-damage path
-    (C 988-990) -- the stoning head is the named skip.  The events
-    collected here (the explodes line, the blast) are applied by the
-    caller's process_events tail; the damage itself is applied in
-    place (the loop's death-reactive contract)."""
+    The FIRE / COLD / ELEC arms (C's mon_explodes, the elemental
+    blast centred on the attacker) are the named skip -- the port's
+    scrolls ``mon_explodes`` is the AD_PHYS death-blast shape, so
+    every adtyp rides mdamagem's plain-damage path (C 988-990).
+    The events collected here (the explodes line) are collected like
+    every message; the damage itself is applied in place (the loop's
+    death-reactive contract)."""
     if magr.mcan:
         return M_ATTK_MISS
     if can_see(world, magr.pos):
         events.append(MessageEvent(f"{_monnam(magr)} explodes!"))
     else:
         _noises(world, magr, mattk, events)
-    if mattk.adtyp in (AD_FIRE, AD_COLD, AD_ELEC):
-        # C 983-987: mon_explodes -- the blast is centred on the
-        # attacker's own square; the port rides the scrolls
-        # mon_explodes shape (the killer string is the attacker's
-        # name).  The returned events carry the blast's own
-        # DamageEvents -- applied in place here (the loop's contract).
-        from .scrolls import mon_explodes  # local import: the edge
-
-        blast = mon_explodes(world, magr, mattk, rng)
-        from .rules import process_events  # local import: the cycle edge
-
-        events += process_events(world, blast, rng)
-    else:
-        return _mdamagem(world, magr, mdef, mattk, None, 0, rng)
-    # C 992-1005: the attacker is dead either way (C's mondead()).
-    if magr.alive:
+    # C 983-990: the FIRE/COLD/ELEC arms are mon_explodes (the
+    # elemental blast centred on the attacker); the port's scrolls
+    # ``mon_explodes`` is the AD_PHYS death-blast shape (no type
+    # parameter), so the elemental in-combat detonation is the named
+    # skip -- every adtyp rides mdamagem's plain-damage path (the
+    # defender takes the attack's dice; the attacker's own blast does
+    # not fire).
+    result = _mdamagem(world, magr, mdef, mattk, None, 0, rng)
+    # C 992-1005: kill off the aggressor if the damage did not (C's
+    # mondead(); the port's apply_damage of its full hp is the shape --
+    # the life-saved arm is dead, no lifesaving state).
+    if not (result & M_ATTK_AGR_DIED) and magr.alive:
         apply_damage(world, magr.id, magr.hp, DamageType.MELEE, magr.id, message=False)
-    return M_ATTK_AGR_DIED | (M_ATTK_DEF_DIED if not mdef.alive else 0)
+        if magr.alive:
+            return result  # life saved (documented: the port has none)
+        result |= M_ATTK_AGR_DIED
+    return result | (M_ATTK_DEF_DIED if not mdef.alive else 0)
 
 
 # ------------------------------------------------------------
@@ -462,8 +486,9 @@ def mdisplacem(
     world: World, magr: Monster, mdef: Monster, quietly: bool, rng, events: List[Event]
 ) -> int:
     """C: mdisplacem (179-267) -- the monster shoves another monster
-    out of its square.  Returns C's result bits (M_ATTK_HIT on a
-    successful displacement); the "moves X out of Y way!" line rides
+    out of its square.  Returns C's result bits (M_ATTK_MISS / the
+    M_ATTK_HIT of a successful displacement -- NOT MMOVE_MOVED; C's
+    m_move caller maps it); the "moves X out of Y way!" line rides
     ``events``.
 
     The live subset: the sanity heads (188-194), the 1-in-7 failure
@@ -502,7 +527,9 @@ def mdisplacem(
     tx, ty = mdef.pos
     magr.pos = (tx, ty)
     mdef.pos = (fx, fy)
-    if _gv_vis(world, magr, mdef) and not quietly:
+    # C 222: the displacement's gv.vis is the BOTH-seen shape (not
+    # mattackm's either-seen one); the port's can_see stands in.
+    if can_see(world, magr.pos) and can_see(world, mdef.pos) and not quietly:
         events.append(
             MessageEvent(
                 f"{_monnam(magr)} moves {_mon_nam(mdef)} out of "
@@ -530,10 +557,11 @@ def _passivemm(
     """C: passivemm (1304-1457) -- the defender's passive counter-
     attack (the acid splash / the freeze / the chill / the jolt).
 
-    The live subset: the passive-attack scan (the first slot -- C's
-    loop picks a RANDOM non-AT_NONE slot; the port's subset monsters
-    carry their passive in slot 0, the deterministic read is the
-    documented stand-in), the dice (C's damn / damd + mlevel+1 arms),
+    The live subset: the passive-attack scan (the FIRST AT_NONE slot --
+    C's table stores the passive there; C's loop picks a RANDOM such
+    slot, the port's deterministic first-slot read is the documented
+    stand-in; the all-zero NO_ATK filler reads as no passive), the
+    dice (C's damn / damd + mlevel+1 arms),
     the AD_ACID splash (1332-1349: the message + the resistance + the
     erode_armor corrosion arm), the AD_COLD / AD_FIRE / AD_ELEC
     resistance messages + the plain-damage stand-ins.  The
@@ -550,14 +578,21 @@ def _passivemm(
     madat = magr.mdata
     if mddat is None or madat is None:
         return mdead | (M_ATTK_HIT if mhit else M_ATTK_MISS)
-    # C 1317-1322: the passive-attack scan (the random slot; the
-    # port reads slot 0 -- the documented stand-in)
+    # C 1317-1322: the passive-attack scan -- the loop breaks on the
+    # FIRST AT_NONE slot (the passive lives there: C's table stores the
+    # passive in a NONE-aatyp row; NO_ATK is the all-zero filler, so
+    # the first NONE is the passive when one exists).  C picks a
+    # RANDOM such slot; the port reads the FIRST (the documented
+    # stand-in -- the subset rows carry one passive each).
     slot = None
     for i in range(NATTK):
-        if mddat.mattk[i].aatyp != AT_NONE:
+        if mddat.mattk[i].aatyp == AT_NONE:
             slot = mddat.mattk[i]
             break
     if slot is None:
+        return mdead | (M_ATTK_HIT if mhit else M_ATTK_MISS)
+    if slot.damn == 0 and slot.damd == 0:
+        # the all-zero NO_ATK filler: no passive attack at all
         return mdead | (M_ATTK_HIT if mhit else M_ATTK_MISS)
     if slot.damn:
         tmp = _dice(rng, slot.damn, slot.damd)
@@ -631,7 +666,12 @@ def _passivemm(
             tmp = 0
     else:
         tmp = 0
-    # C 1451-1456: assess_dmg -- apply to the aggressor, read the death
+    # C 1451-1456: assess_dmg -- apply to the aggressor (the subtraction
+    # runs even at tmp == 0 in C; the port's apply_damage no-ops on a
+    # non-positive amount, so the guard keeps the streams identical),
+    # read the death.  C's return is (mdead | mhit | AGR_DIED) where
+    # mhit is the ORIGINAL hit bit -- the passivemm never ORs in a bare
+    # M_ATTK_HIT of its own (the caller's res[i] keeps its hit bit).
     if tmp > 0:
         apply_damage(
             world,
@@ -643,7 +683,7 @@ def _passivemm(
             rng=rng,
         )
         if not magr.alive:
-            return mdead | (M_ATTK_HIT if mhit else M_ATTK_MISS) | M_ATTK_AGR_DIED
+            return mdead | M_ATTK_AGR_DIED
     return mdead | (M_ATTK_HIT if mhit else M_ATTK_MISS)
 
 
@@ -790,6 +830,10 @@ def mattackm(
         else:
             # C 566-569: no attack
             attk = False
+        # the mdamagem death events (collected in place -- the
+        # module-level shape above) ride the caller's list
+        events += _mdamagem_events
+        _mdamagem_events.clear()
         # C 572-575: the passive counterattack
         if attk and not (res[i] & M_ATTK_AGR_DIED) and distmin(magr.pos, mdef.pos) <= 1:
             res[i] = _passivemm(

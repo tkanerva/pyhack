@@ -1116,6 +1116,15 @@ class Monster:
     # C adj_lev roll lands with the makemon port); the kill-XP formula's
     # 1 + m_lev^2 and the per-m_lev bonuses read it.  0 for the hero and
     # the flat-stat monsters.
+    movement: int = 0  # C: mtmp->movement -- the movement accumulator:
+    # C's allmain.c 235 refills it by ``mcalcmove(mon, TRUE)`` per round
+    # and monmove.c 1239-1261 spends NORMAL_SPEED (12) per acting
+    # monster.  The port has NO refill loop yet (mcalcmove unported --
+    # the speed wave), so the accumulator starts at 0 and stays 0;
+    # the readers (m_move_aggress's return-attack gate,
+    # monmove.c 2105-2117) are ported faithfully but cannot fire until
+    # the refill lands (the same shape as C's own zeroed monsters
+    # before their first round).
     sleeping: int = 0  # turns of sleep remaining
     stuck: int = 0  # turns of stuck remaining (web / pit)
     poisoned: int = 0  # turns of poison remaining

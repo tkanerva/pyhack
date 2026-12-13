@@ -43,13 +43,15 @@ STUBs / named skips (each with the machinery it waits for):
 
   - C's `helpless()` is the port's sleep stand-in (`is_asleep`): the
     port has no paralysis, and C's helpless also covers unconscious.
-  - C's `m_move_aggress` / `mattackm` / `mdisplacem` (mon-vs-mon
-    combat, monmove.c 2089-2119 / mhitm.c): unported.  A monster
-    whose target square holds another monster therefore stands still
-    this turn (MMOVE_NOTHING) -- C would attack it (a confused
-    monster, or a displaced-image mistake).  The mfndpos candidate
-    scan skips monster-occupied squares for the same reason (C's
-    ALLOW_M / ALLOW_MDISP arms are dead).
+  - C's `mm_aggression` / `mm_2way_aggression` (mon.c 2392-2452):
+    dead -- the aggression rows are the zombie-maker-vs-zombie-form
+    pair (no zombie machinery) and the purple-worm-vs-shrieker pair
+    (no worms), so `ALLOW_M` is never set by them; the ALLOW_M bit
+    the port produces comes only from the confused flag's ALLOW_ALL
+    and the pet (mtame) arm.  `m_move_aggress` / `mattackm` /
+    `mdisplacem` LANDED with Wave 62 (core.mhitm); the return-attack
+    accumulator gate reads `Monster.movement`, which nothing refills
+    yet (no mcalcmove -- the speed wave), so it cannot fire today.
   - C's `m_balks_at_approaching` (monmove.c 1180-1224) is named-skipped
     as a whole: its live half needs `ranged_attk_available` (a STUB in
     core.mhitu) and the monster-wielded-weapon arms (launcher+ammo /
@@ -193,6 +195,11 @@ from .types import (
 )
 from .vision import can_see, m_can_see, m_can_see_u, recalc_block_point
 
+# C: permonst.h 80 -- NORMAL_SPEED (the m_move_aggress return-attack
+# accumulator's spend unit, monmove.c 2105-2117); core.monst_defs owns
+# the constant (the experience.py precedent).
+from .monst_defs import NORMAL_SPEED  # noqa: E402  (import-after-use order)
+
 # C: the PM_LIZARD corpse exemption of mpickstuff (mon.c 1883) -- the
 # anchor set stops short of it, so the house idiom resolves it from the
 # recorded C ordering (the PM_NAMES table).
@@ -213,7 +220,7 @@ MMOVE_NOMOVES = 4
 # C: mfndpos.h -- the allowflags bit space (the live subset only; the
 # dead bits -- ALLOW_TM / ALLOW_BARS / ALLOW_DIG / NOGARLIC -- are not
 # set by any ported arm, so they get no constant).
-ALLOW_MDISP = 0x1000  # can displace a monster out of its way (dead)
+ALLOW_MDISP = 0x1000  # can displace a monster out of its way
 ALLOW_TRAPS = 0x20000  # can enter traps
 ALLOW_U = 0x40000  # can attack you
 ALLOW_M = 0x80000  # can attack other monsters
@@ -969,11 +976,30 @@ def mfndpos(world: World, mon: Monster, flag: int) -> Tuple[List[Pos], List[int]
                     continue
                 cinfo |= ALLOW_U
             else:
-                if world.monster_at(pos) is not None:
-                    # C 2304: monster-occupied squares need ALLOW_M
-                    # (attack) or ALLOW_MDISP (displace); both arms are
-                    # dead (mattackm unported) -- not a candidate.
-                    continue
+                other = world.monster_at(pos)
+                if other is not None and not other.is_hero:
+                    # C 2304-2321: a monster-occupied square needs
+                    # ALLOW_M (attack) or ALLOW_MDISP (displace).
+                    # C's mmflag = flag | mm_aggression(...): the
+                    # aggression rows are dead (the zombie_maker pair
+                    # -- no zombie machinery; the purple-worm-vs-
+                    # shrieker pair -- no worms), so ALLOW_M never
+                    # fires from them; the bit comes from the caller's
+                    # flag (the confused ALLOW_ALL / the pet mtame arm)
+                    # alone.  C 2310-2314: a TAMED defender needs
+                    # ALLOW_TM -- dead (no ALLOW_TM producer).
+                    mmflag = flag | _mm_aggression(mon, other)
+                    if mmflag & ALLOW_M:
+                        cinfo |= ALLOW_M
+                    else:
+                        # C 2316: `flag &= ~ALLOW_MDISP` -- the flag
+                        # never carries it (mon.c 2115-2118's #if 0),
+                        # so the candidate's bit comes from
+                        # mm_displacement alone
+                        if _mm_displacement(mon, other):
+                            cinfo |= ALLOW_MDISP
+                        else:
+                            continue
             trap = t_at(world, pos)
             if trap is not None:
                 # C 2358-2374: the trap arm -- a harmful trap the
@@ -990,6 +1016,95 @@ def mfndpos(world: World, mon: Monster, flag: int) -> Tuple[List[Pos], List[int]
             poss.append(pos)
             info.append(cinfo)
     return poss, info
+
+
+def _should_displace(
+    world: World, mon: Monster, poss: List[Pos], info: List[int], goal: Pos
+) -> bool:
+    """C: monmove.c#should_displace (1070-1103) -- is displacing the
+    BEST route?  The shortest pure-displacement square beats the
+    shortest non-displacement square (or there is no alternative).
+    The ``undesirable_disp`` gate of C 1087 runs here too (the port's
+    live subset: the trap-knowledge arm; the cursed-object / rock /
+    water arms are dead -- no cursed floor items in the scan, the
+    candidate scan already refused inaccessible squares)."""
+    shortest_with = -1
+    shortest_without = -1
+    count_without = 0
+    for pos, cinfo in zip(poss, info):
+        ndist = dist2(pos, goal)
+        blocker = world.monster_at(pos)
+        if (
+            blocker is not None
+            and not blocker.is_hero
+            and (cinfo & ALLOW_MDISP)
+            and not (cinfo & ALLOW_M)
+            and not _undesirable_disp(world, mon, pos)
+        ):
+            if shortest_with == -1 or ndist < shortest_with:
+                shortest_with = ndist
+        else:
+            if shortest_without == -1 or ndist < shortest_without:
+                shortest_without = ndist
+            count_without += 1
+    return shortest_with > -1 and (
+        shortest_with < shortest_without or not count_without
+    )
+
+
+def _undesirable_disp(world: World, mon: Monster, pos: Pos) -> bool:
+    """C: monmove.c#undesirable_disp (2279-2314) -- the live subset:
+    the trap-knowledge arm (a monster that KNOWS the trap's type
+    avoids displacing onto it; C's rn2(40) coin is a named skip -- no
+    move counter to gate it on, the knowledge test runs alone) and
+    the inaccessible-square arm (the port's map stand-in; the pool /
+    water arms are dead -- no pools)."""
+    from .traps import t_at  # local import: traps imports nothing of ours
+
+    trap = t_at(world, pos)
+    if trap is not None and mon_knows_traps(mon, TRAP_TTYPS[trap.trap_type]):
+        return True
+    if not world.map.is_walkable(pos):
+        return True
+    return False
+
+
+def _mm_aggression(magr: Monster, mdef: Monster) -> int:
+    """C: mon.c#mm_aggression (2433-2452) -- DEAD in the port: its
+    live rows are the pet-vs-pet refusal (no pet fights -- returns 0,
+    which the caller's flag-or already covers) and the two aggression
+    pairs (the zombie-maker-vs-zombie-form -- no zombie machinery;
+    the purple-worm-vs-shrieker -- no worms), so the function
+    contributes nothing.  Ported as the empty shape for the completion
+    pass (the mm_2way_aggression tower / stronghold arms are dead with
+    it)."""
+    return 0
+
+
+def _mm_displacement(magr: Monster, mdef: Monster) -> int:
+    """C: mon.c#mm_displacement (2456-2477) -- may ``magr`` shove
+    ``mdef`` out of its square?  The live subset: the displacer gate
+    (the attacker IS a displacer and the defender either is not or is
+    weaker by level), the size gate (riders move anything; others,
+    same size or smaller), the trapped-defender gate (the port's
+    stuck stand-in -- C's ``mdef->mtrapped``; the worm arm is dead,
+    no worms).  C's NODIAG grid-bug arm is dead (no grid bugs in the
+    port's monster tables)."""
+    from .mondata import is_displacer  # local import: mondata imports nothing cyclic
+
+    pa = magr.mdata
+    pd = mdef.mdata
+    if pa is None or pd is None:
+        return 0
+    if not is_displacer(pa):
+        return 0
+    if is_displacer(pd) and magr.m_lev <= mdef.m_lev:
+        return 0
+    if is_stuck(mdef):
+        return 0
+    if not is_rider(pa) and pa.msize < pd.msize:
+        return 0
+    return ALLOW_MDISP
 
 
 def _mon_harmless_trap(world: World, mon: Monster, trap) -> bool:
@@ -1128,18 +1243,27 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     chi = -1  # C 1935
     nix, niy = mon.pos  # C 1918-1919
     nidist = dist2(mon.pos, goal)  # C 1936
+    # C 1947-1948: should_displace -- displacement is a LAST RESORT:
+    # the pure-displacement squares (ALLOW_MDISP without ALLOW_M) are
+    # skipped unless the displacement route is the nearest one.
+    better_with_displacing = _should_displace(world, mon, poss, info, goal)
     for i, pos in enumerate(poss):
         # C 1950: the avoid / NOTONL arm -- dead (no unicorn level)
         # C 1955: m_avoid_kicked_loc -- dead (no kicked-monster state)
         blocker = world.monster_at(pos)
         if blocker is not None and not blocker.is_hero:
-            # C 1958: a monster-occupied square is skipped -- the
-            # ALLOW_M arm is dead (mattackm unported) and mfndpos
-            # never offered one, so every monster square skips.  The
-            # is_hero filter: C's MON_AT never holds the player (the
-            # port's monster_at scans the actor map INCLUDING the
-            # hero -- the HANDOFF's m_at-filter lesson).
-            continue
+            # C 1958-1960: a monster-occupied square is skipped when
+            # it carries ALLOW_MDISP but NOT ALLOW_M (a pure
+            # displacement square) UNLESS should_displace says the
+            # displacement route is the best one.  An ALLOW_M square
+            # (the attack arm) is a FULL candidate.  The is_hero
+            # filter: C's MON_AT never holds the player (the port's
+            # monster_at scans the actor map INCLUDING the hero --
+            # the HANDOFF's m_at-filter lesson).
+            if info[i] & ALLOW_M:
+                pass  # a full candidate (the attack arm)
+            elif not better_with_displacing or _undesirable_disp(world, mon, pos):
+                continue
         if appr != 0:
             # C 1961-1967: the mtrack avoid arm -- no port tracking
             # state, dead
@@ -1188,10 +1312,30 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # melee is the step's adjacent-attack arm's business)
     if (nix, niy) == hero.pos:
         return MMOVE_NOTHING, []
-    # C 2023-2025: the ALLOW_M / mux-muy attack arms -- mattackm
-    # unported; a monster-occupied square was never a candidate
-    # (mfndpos), so the arm is dead here.
-    # C 2027-2039: the ALLOW_MDISP arm -- dead (mdisplacem unported).
+    # C 2023-2025: the ALLOW_M / mux-muy attack arms -- m_move_aggress
+    # (the confused-monster or displaced-image attack; the mux/muy
+    # stand-in is the hero's actual square -- C's per-monster mux/muy
+    # memory has no port state, so the mux-muy disjunct is dead).  The
+    # ALLOW_M bit is set only by the confused flag's ALLOW_ALL and by
+    # pets (mtame) -- the aggression pairs (zombie maker, purple worm)
+    # are dead (no zombies, no worms), so in practice a confused
+    # monster attacks the monster in its target square here.
+    if info[chi] & ALLOW_M:
+        return m_move_aggress(world, mon, (nix, niy), rng)
+    # C 2027-2039: the ALLOW_MDISP arm -- the displacement swap
+    if info[chi] & ALLOW_MDISP:
+        from .mhitm import mdisplacem  # local import: mhitm imports nothing cyclic
+        from .mhitu import M_ATTK_AGR_DIED, M_ATTK_DEF_DIED, M_ATTK_HIT
+
+        other = world.monster_at((nix, niy))
+        events_disp: List[Event] = []
+        assert other is not None  # ALLOW_MDISP implies m_at() is !Null
+        mstatus = mdisplacem(world, mon, other, False, rng, events_disp)
+        if mstatus & (M_ATTK_AGR_DIED | M_ATTK_DEF_DIED):
+            return MMOVE_DIED, events_disp
+        if mstatus & M_ATTK_HIT:
+            return MMOVE_MOVED, events_disp
+        return MMOVE_DONE, events_disp
     # C 2041-2047: the region / boulder arms -- dead (no regions).
     # C 2053-2055: the move (remove_monster / place_monster are the
     # port's actor.pos assignment; msg_mon_movement is a named skip)
@@ -1201,6 +1345,65 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # C 1662-1690: the postmov pickup tail
     events += monster_pickup_hook(world, mon, rng)
     return MMOVE_MOVED, events
+
+
+def m_move_aggress(
+    world: World, mon: Monster, pos: Pos, rng
+) -> Tuple[int, List[Event]]:
+    """C: monmove.c#m_move_aggress (2089-2119) -- the monster attacks
+    the monster in its target square.  Returns ``(mstatus, events)`` --
+    C's MMOVE_DIED (the aggressor died attacking) or MMOVE_DONE, and
+    the combat's messages.
+
+    The live subset: the ``m_at`` head (gb.bhitpos / gn.notonhead are
+    dead -- no long worms; the target is the monster's own square),
+    ``mattackm``, the AGR_DIED / death early exit, the return-attack
+    arm (2105-2117: ``(res & (HIT|DEF_DIED)) == HIT && rn2(4) &&
+    mtmp2->movement > rn2(NORMAL_SPEED)`` -- the defender's movement
+    accumulator is spent, then it counter-attacks; DEF_DIED ->
+    MMOVE_DIED).
+
+    The return-attack gate reads ``Monster.movement``, which the port
+    never refills (no mcalcmove -- the speed wave), so the arm is
+    faithful but dead today: ``movement > rn2(12)`` cannot pass at 0.
+    Ported anyway (C's own zeroed monsters before their first round
+    behave the same)."""
+    from .mhitm import mattackm  # local import: mhitm imports nothing of ours
+
+    mtmp2 = world.monster_at(pos)
+    events: List[Event] = []
+    mstatus = 0  # C 2093: M_ATTK_MISS
+    if mtmp2 is not None and not mtmp2.is_hero:
+        mstatus, atk_events = mattackm(world, mon, mtmp2, rng)
+        events += atk_events
+    from .mhitu import M_ATTK_AGR_DIED, M_ATTK_DEF_DIED, M_ATTK_HIT
+
+    if (mstatus & M_ATTK_AGR_DIED) or not mon.alive:
+        # C 2102-2103: the aggressor died
+        return MMOVE_DIED, events
+    # C 2105-2117: the return attack -- the defender (the stationary
+    # monster) counter-attacks when it landed a clean hit and its
+    # movement accumulator allows it.  The accumulator is never
+    # refilled in the port (documented above), so the gate reads dead
+    # today; the shape is C's exactly for the speed wave.
+    if (
+        mtmp2 is not None
+        and not mtmp2.is_hero
+        and (mstatus & (M_ATTK_HIT | M_ATTK_DEF_DIED)) == M_ATTK_HIT
+        and _rn2(rng, 4)
+        and mtmp2.movement > _rn2(rng, NORMAL_SPEED)
+    ):
+        if mtmp2.movement > NORMAL_SPEED:
+            mtmp2.movement -= NORMAL_SPEED
+        else:
+            mtmp2.movement = 0
+        ret_status, ret_events = mattackm(world, mtmp2, mon, rng)
+        events += ret_events
+        # C 2115-2116: the defender is the ORIGINAL aggressor now --
+        # its death is MMOVE_DIED
+        if ret_status & M_ATTK_DEF_DIED:
+            return MMOVE_DIED, events
+    return MMOVE_DONE, events
 
 
 def _postmov_door(world: World, mon: Monster, rng) -> List[Event]:

@@ -752,11 +752,15 @@ def test_mmove_no_candidates_is_nomoves():
 
 
 def test_mmove_monster_occupied_square_is_not_a_candidate():
-    """C 1958 + 2304: a monster-occupied square is skipped (the
-    ALLOW_M / ALLOW_MDISP arms are dead -- mattackm unported).  A
-    second monster stands at (7, 4) (nearer to the hero): the orc's
+    """C 1958 + 2304: a monster-occupied square is a candidate ONLY
+    with ALLOW_M (attack -- dead: the aggression rows are the zombie /
+    purple-worm pairs, no port machinery) or ALLOW_MDISP (displace --
+    needs an is_displacer attacker; neither the orc nor the goblin is).
+    A second monster stands at (7, 4) (nearer to the hero): the orc's
     scan never offers it; the selection walks to the first candidate
-    (7, 3) instead."""
+    (7, 3) instead.  (Re-grounded with Wave 62: the old pin's "the
+    arms are dead -- mattackm unported" rationale is stale -- the arms
+    are LIVE, they simply do not fire for these two kinds.)"""
     w = _world(hero=make_hero(pos=(2, 2)))
     orc = _mon("orc", pos=(8, 4))
     other = _mon("goblin", pos=(7, 4))

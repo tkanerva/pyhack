@@ -13,7 +13,29 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the full-mmove round):
+**Current tree state (the mon-vs-mon combat round):
+Wave 62 landed — the mon-vs-mon combat: the new `core/mhitm.py`
+(`mattackm` mhitm.c 293-592, `mdisplacem` 179-267, `hitmm` / `mdamagem`
+/ `missmm` / `passivemm` / `explmm` / `mswingsm` / `noises` /
+`failed_grab` — the loop APPLIES its damage in place (C's
+death-reactive early exits; the producer-defer pattern does NOT fit)
+and returns `(result, events)`); `m_move_aggress` (monmove.c
+2089-2119) + the mmove ALLOW_M / ALLOW_MDISP arms (2023-2039) + the
+mfndpos monster-square arms (mon.c 2304-2321) + `_mm_displacement`
+(2456-2477, live) + `_should_displace` / `_undesirable_disp`
+(monmove.c 1070-1103 / 2279-2314 — the selection loop's C 1958-1960
+last-resort gate, replacing Wave 61's unconditional skip); and
+`Monster.movement` (types.py — the accumulator; NO refill loop yet,
+`mcalcmove` unported — the return-attack gate of m_move_aggress is
+ported faithfully but cannot fire today).  A confused monster now
+ATTACKS the monster in its target square; a displacer beast shoves
+smaller monsters out of its way.  Suite **2292 → 2313 green — the
+whole-suite run; mypy 151 files + flake8 + black clean; the mutation
+checks on the mdisplacem 1-in-7 gate and the confused +4 each turned
+EXACTLY their pin red, restored, re-verified**.  21 new tests in
+`tests/test_mhitm.py` + one re-grounded pin in `tests/test_monmove.py`.
+
+**Previous round (Wave 61, the full-mmove round):
 Wave 61 landed — the full `m_move()` (monmove.c 1716-2077), the
 first writable act of HANDOFF §5: `core/monmove.py` now carries
 `mon_allowflags` (mon.c 2068-2131 — the live flag subset; UNLOCKDOOR
@@ -658,6 +680,36 @@ TrapType lacks (it lands with the polymorph wave).
   MONSTER_STATS row ("orc", "lizard", "soldier", "shopkeeper") needs
   hp / max_hp / ac passed explicitly (the test_monmove `_mon`
   helper derives them from the table row).
+- **Tooling notes (Dec 13, the mon-vs-mon combat round):**
+  (1) **The pytest runner served a STALE copy of a just-edited test
+  file for THREE consecutive runs** (the `id=` kwarg fix in the
+  `_mon` helper never took effect; the tracebacks kept showing the
+  pre-edit lookups) — a `filesystem__move_file` RENAME of the test
+  file forced a fresh load and the next run saw the edits.  When a
+  test edit "does not take", rename the file (or touch it) before
+  doubting the fix.  (2) **The runner does NOT discover `*.bak` files**
+  (a `keyword=` run on a throwaway `.py.bak` returned exit 5, no
+  tests) — the diagnostic must carry a `test_*.py` name DURING the
+  round and be moved to `.trash` (or renamed `.bak`) BEFORE the
+  final whole-suite run.  (3) **A dead round's untracked file can be
+  MID-REFACTOR, not broken**: the recovered `core/mhitm.py` had 14
+  mypy errors (a wrong return annotation on the tuple-returning
+  `mattackm`, an unported `PM_GRID_BUG` constant, mid-edit import
+  placement) but the DESIGN was sound — the recovery was a full-file
+  rewrite against the C spans, not a patch.  Check `git status`
+  first, read the whole file, then decide patch-vs-rewrite.  (4)
+  **C's passivemm scan direction is the FIRST AT_NONE slot** (the
+  passive lives in a NONE-aatyp row; the all-zero NO_ATK filler
+  reads as no passive) — the inverted scan (first NON-none) silently
+  ate every passive in the first test draft; the direct-call
+  diagnostic (`_passivemm(w, magr, mdef, ...)` with the PASSIVE row
+  on `mdef`) settled it in one run.  (5) The confused-selection die
+  budget for a specific target square: dice `0, 0, 1, 1, ...` select
+  the SECOND candidate (the first always selects via rn2(1), the
+  second replaces via rn2(2) == 0, the third does not via rn2(3) >=
+  1) — write the candidate ORDER (x outer, y inner) out before
+  pinning the landing square (the standing lesson, again).
+
 - **Tooling notes (Dec 13, the full-mmove round):** (1) **Derive the
   selection geometry from the C scan order BEFORE writing the
   expectation** — this round's first test drafts mis-derived the
@@ -687,12 +739,11 @@ TrapType lacks (it lands with the polymorph wave).
 
 ## 5. Next steps
 
-**The full `mmove()` LANDED in Wave 61 (see §2) — monsters open and
-smash doors, flee, walk confused; the search hook carries C's `appr`
-out-parameter.  The next writable act: the monmove follow-ups below
-(the named skips of Wave 61, each with its machinery), the scroll
-STUBs (8 of `read.c`'s `seffects()` still raise), or the small items
-below.  The remaining scroll STUBs each need machinery first —
+**The mon-vs-mon combat LANDED in Wave 62 (see §2) — confused
+monsters attack each other, displacers shove.  The next writable
+act: the monmove follow-ups below (the REMAINING named skips of
+Waves 60-62, each with its machinery), the scroll STUBs (8 of
+`read.c`'s `seffects()` still raise), or the small items below.  The remaining scroll STUBs each need machinery first —
 `seffect_amnesia` (the skill-drain / spell-forget system,
 PLAN-EXPERIENCE), `seffect_taming` (the tameness system —
 `Monster.mtame` now EXISTS, default 0, the readers are live),
@@ -705,23 +756,25 @@ system), `seffect_food_detection` (the detect.c wave),
 (the burning oil, the broken wand, the cancellation zap) stay named
 skips for their own waves.
 
-**The monmove follow-ups (named skips of Waves 60 + 61, each with
-its machinery):** the mon-vs-mon combat (`mattackm` / `mdisplacem` /
-`m_move_aggress`, monmove.c 2089-2119 + mhitm.c — a monster whose
-target square holds another monster stands still today; the
-mfndpos ALLOW_M / ALLOW_MDISP candidate arms are dead with it),
-`m_balks_at_approaching` (monmove.c 1180-1224 — needs
-`ranged_attk_available`, a STUB in core.mhitu, and the monster-wielded
-weapon arms), the tameness writers (the scroll of taming —
-`mpickstuff`'s `!mtame && in_shop` skip and `can_carry`'s
-`mpeaceful && !mtame` gate are live reads of the new field), the
-trap-knowledge writers (`mon_learns_traps` callers — a kicked trap,
-a priest's ALL_TRAPS; `mtrapseen` exists, no writer), the meat system
-(postmov's meatmetal / meatobj / meatcorpse arms), the `lined_up`
-combat skip (mthrowu.c 1329-1400), the special-move arms (dog_move /
-covetous / shk-gd-pri / tengu — the shopkeeper keeps its own
-core.shk target walk), the monster mintrap head (m_move 1735-1744),
-and the unlock arm (monster keys / the MKoT).
+**The monmove follow-ups (the REMAINING named skips of Waves 60-62,
+each with its machinery):** the `mcalcmove` / movement-refill wave
+(the `Monster.movement` accumulator exists, no writer — the
+m_move_aggress return-attack gate and C's allmain.c 235 / monmove.c
+1239-1261 spend loops wait for it), the AT_GAZE / AT_ENGL / AT_BREA /
+AT_SPIT monster-target arms of mattackm (gazemm / gulpmm / the
+monster-target breamm / spitmm / thrwmm — the mthrowu §5.7
+monster-target deferral), the `select_hwep` wield arm of the AT_WEAP
+arm (an armed monster attacks bare-handed today), the stoning heads
+(`monstone` unported — mdamagem + mdisplacem), the tameness writers
+(the scroll of taming — `mpickstuff`'s `!mtame && in_shop` skip and
+`can_carry`'s `mpeaceful && !mtame` gate are live reads of the new
+field), the trap-knowledge writers (`mon_learns_traps` callers — a
+kicked trap, a priest's ALL_TRAPS; `mtrapseen` exists, no writer),
+the meat system (postmov's meatmetal / meatobj / meatcorpse arms),
+the `lined_up` combat skip (mthrowu.c 1329-1400), the special-move
+arms (dog_move / covetous / shk-gd-pri / tengu — the shopkeeper
+keeps its own core.shk target walk), the monster mintrap head
+(m_move 1735-1744), and the unlock arm (monster keys / the MKoT).
 
 **Standing lessons for the next scroll round (all three cost real
 debugging in the earth round):**

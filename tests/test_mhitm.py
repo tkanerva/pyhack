@@ -1,0 +1,543 @@
+"""The mon-vs-mon combat wave (Wave 62; core.mhitm + the monmove arms).
+
+The C spans pinned here (verified against the clone):
+
+  - mhitm.c mattackm 293-592 (the find_mac + m_lev differential, the
+    confused +4, the grid-bug angle gate, the NATTK loop with
+    getmattk, ``dieroll = rnd(20 + i)``, the hitval add-then-subtract,
+    the hitmm / missmm dispatch, the passivemm tail, the death early
+    exits), hitmm 644-732 (the verb switch + the silver-sear line),
+    mdamagem 1016-1119 (the dice + apply), missmm 76-91, passivemm
+    1304-1457 (the FIRST-AT_NONE-slot scan, the dice, the assess_dmg
+    tail), mdisplacem 179-267 (the 1-in-7 gate, the wake writes, the
+    swap), mswingsm 1283-1297, noises 27-38;
+  - monmove.c m_move_aggress 2089-2119 (the m_at head, the AGR_DIED
+    exit, the return-attack accumulator gate) and the m_move arms
+    2023-2039 (ALLOW_M -> m_move_aggress; ALLOW_MDISP -> mdisplacem);
+  - mon.c mfndpos 2304-2321 + mm_displacement 2456-2477 (the
+    displacement candidate gate; the aggression rows are dead -- no
+    zombie machinery, no worms).
+
+The porting contract: mattackm APPLIES its damage in place (the loop
+reacts to death mid-sequence) and returns ``(result, events)``; the
+messages ride the events list."""
+
+from conftest import SeqRng, make_hero, make_map, make_monster, make_world
+
+from core import mhitm, monmove
+from core.events import MessageEvent
+from core.monst import MONS, PM_NAMES
+from core.types import Item, Monster
+
+
+def _row(kind: str):
+    ptr = MONS[PM_NAMES.index(kind)]
+    assert ptr is not None
+    return ptr
+
+
+def _mon(kind: str, pos=(8, 4), **kw) -> Monster:
+    """A monster carrying its table row (the test_monmove _mon
+    helper's shape; a kind without a MONSTER_STATS row passes its
+    table-row vitals).  The id derives from the kind with spaces
+    stripped (conftest's ``f"{kind}_0"`` would keep them)."""
+    ptr = _row(kind)
+    kw.setdefault("hp", max(ptr.cwt // 100, 8))
+    kw.setdefault("max_hp", kw["hp"])
+    kw.setdefault("ac", ptr.ac or 10)
+    kw.setdefault("id", f"{kind.replace(' ', '_')}_0")  # spaces -> underscores
+    return make_monster(
+        kind=kind,
+        pos=pos,
+        name=kind.capitalize(),
+        mdata=ptr,
+        mnum=ptr.pmidx,
+        **kw,
+    )
+
+
+def _world(monsters=(), hero=None):
+    w = make_world(
+        map=make_map(),
+        hero=hero or make_hero(pos=(2, 2)),
+        monsters=monsters,
+    )
+    w.lev = 1
+    return w
+
+
+def _msgs(events):
+    return [e.text for e in events if isinstance(e, MessageEvent)]
+
+
+def _sight(w):
+    """The all-floor fixture's sight: vision_recalc then every square
+    marked clear (the test_monmove _fill_sight pattern)."""
+    from core.vision import vision_recalc
+
+    vision_recalc(w)
+    m = w.map
+    m.viz_clear = [[True] * m.width for _ in range(m.height)]
+
+
+# ------------------------------------------------------------
+# mattackm: the differential + the melee arms
+# ------------------------------------------------------------
+
+
+def test_mattackm_orc_bare_handed_hit_message_and_damage():
+    """C 321 + 441 + 644-732: the orc attacks the goblin (both
+    adjacent).  The differential is find_mac(goblin) + m_lev = the
+    goblin ROW's ac (10, the _mon override) + 0; the dieroll is
+    rnd(20) and tmp > dieroll lands the hit -- "the Orc hits it."
+    (the AT_WEAP bare-handed verb; the mon_nam reduction) and the
+    goblin loses d(1, 8) hp through the choke point (the preset is
+    returned verbatim: 8)."""
+    w = _world(
+        monsters=[
+            _mon("orc", pos=(8, 4)),
+            _mon("goblin", pos=(7, 4), hp=20, max_hp=20),
+        ]
+    )
+    orc = w.actors["orc_0"]
+    goblin = w.actors["goblin_0"]
+    _sight(w)  # gv.vis: the hit line, not the noises arm
+    rng = SeqRng(1, 8)  # rnd(20 + 0) == 1 -> tmp 10 > 1: hit; d(1,8) = 8
+    hp_before = goblin.hp
+    result, events = mhitm.mattackm(w, orc, goblin, rng)
+    assert result & mhitm.M_ATTK_HIT
+    assert goblin.hp == hp_before - 8
+    assert "the Orc hits it." in _msgs(events)
+
+
+def test_mattackm_dieroll_boundary_miss():
+    """C 441: ``tmp > dieroll`` -- with tmp = 10 (the goblin row's ac),
+    a dieroll of 10 MISSES (not strictly greater) and 9 HITS.  The
+    miss line is C 76-91's "misses" (no vision: the noises arm --
+    pinned separately)."""
+    w = _world(monsters=[_mon("orc", pos=(8, 4)), _mon("goblin", pos=(7, 4))])
+    orc = w.actors["orc_0"]
+    goblin = w.actors["goblin_0"]
+    hp_before = goblin.hp
+    result, _events = mhitm.mattackm(w, orc, goblin, SeqRng(10))
+    assert result == mhitm.M_ATTK_MISS
+    assert goblin.hp == hp_before
+    # 9: a hit (the boundary moved by one)
+    result, _events = mhitm.mattackm(w, orc, goblin, SeqRng(9, 5))
+    assert result & mhitm.M_ATTK_HIT  # d(1,8) = 5
+
+
+def test_mattackm_confused_defender_gets_plus4_and_wakes():
+    """C 322-325: a confused defender adds 4 to the to-hit differential
+    AND wakes (msleeping = 0).  The goblin (ac 10) at sleep 3:
+    tmp = 10 + 0 + 4 = 14, so a dieroll of 13 HITS (without the +4 it
+    would miss) and the sleep counter clears."""
+    w = _world(
+        monsters=[_mon("orc", pos=(8, 4)), _mon("goblin", pos=(7, 4), sleeping=3)]
+    )
+    orc = w.actors["orc_0"]
+    goblin = w.actors["goblin_0"]
+    result, _events = mhitm.mattackm(w, orc, goblin, SeqRng(13, 4))
+    assert result & mhitm.M_ATTK_HIT  # d(1,8) = 4
+    assert goblin.sleeping == 0  # the wake write
+
+
+def test_mattackm_helpless_attacker_does_nothing():
+    """C 310: helpless(magr) -> M_ATTK_MISS, no draw (the empty SeqRng
+    is the tripwire)."""
+    w = _world(monsters=[_mon("orc", pos=(8, 4)), _mon("goblin", pos=(7, 4))])
+    orc = w.actors["orc_0"]
+    orc.sleeping = 2
+    result, events = mhitm.mattackm(w, orc, w.actors["goblin_0"], SeqRng())
+    assert result == mhitm.M_ATTK_MISS
+    assert events == []
+
+
+def test_mattackm_grid_bug_cannot_attack_at_angle():
+    """C 316-318: a grid bug at an angle (neither x nor y equal)
+    returns M_ATTK_MISS with no draw; the SAME bug head-on (same y)
+    passes the gate and spends its die."""
+    w = _world(monsters=[_mon("grid bug", pos=(8, 4)), _mon("goblin", pos=(7, 3))])
+    bug = w.actors["grid_bug_0"]
+    goblin = w.actors["goblin_0"]
+    result, events = mhitm.mattackm(w, bug, goblin, SeqRng())
+    assert result == mhitm.M_ATTK_MISS
+    assert events == []
+    # head-on (same y): the gate passes -- rnd(20) == 20 vs tmp = 10:
+    # the miss rides the unseen noises arm
+    goblin.pos = (7, 4)
+    result, events = mhitm.mattackm(w, bug, goblin, SeqRng(20))
+    assert result == mhitm.M_ATTK_MISS
+    assert "You hear some noises." in _msgs(events)
+
+
+def test_mattackm_elf_hates_orcs_plus1():
+    """C 354-355: is_elf(pa) && is_orc(pd) adds 1 to the differential.
+    The elf vs the orc (ac 10): tmp = 10 + 0 + 1 = 11, so a dieroll of
+    11 MISSES (11 > 11 is false... the hit needs tmp > dieroll: 11 >
+    11 fails) but 10 HITS (11 > 10 -- without the +1, 10 > 10 also
+    fails: the +1 is load-bearing)."""
+    w = _world(monsters=[_mon("elf", pos=(8, 4)), _mon("orc", pos=(7, 4))])
+    elf = w.actors["elf_0"]
+    orc = w.actors["orc_0"]
+    result, _events = mhitm.mattackm(w, elf, orc, SeqRng(11))
+    assert result == mhitm.M_ATTK_MISS  # 11 > 11: no hit
+    result, _events = mhitm.mattackm(w, elf, orc, SeqRng(10, 6))
+    assert result & mhitm.M_ATTK_HIT  # 11 > 10: the +1 fired; d(1,8)=6
+
+
+def test_mattackm_mundetected_defender_is_revealed():
+    """C 328-330: the mundetected clear is live (the message arms are
+    the named skip -- no event, but the state write happens)."""
+    w = _world(monsters=[_mon("orc", pos=(8, 4)), _mon("goblin", pos=(7, 4))])
+    orc = w.actors["orc_0"]
+    goblin = w.actors["goblin_0"]
+    goblin.mundetected = True
+    mhitm.mattackm(w, orc, goblin, SeqRng(1, 8))
+    assert goblin.mundetected is False
+
+
+def test_mattackm_orc_kills_goblin_returns_def_died():
+    """C 577-578: the defender dies to the damage -- the loop returns
+    M_ATTK_DEF_DIED (the early exit) and the death events ride the
+    list (apply_damage's DeathEvent + the ☠️ line)."""
+    w = _world(
+        monsters=[
+            _mon("orc", pos=(8, 4)),
+            _mon("goblin", pos=(7, 4), hp=1, max_hp=1),
+        ]
+    )
+    orc = w.actors["orc_0"]
+    goblin = w.actors["goblin_0"]
+    result, events = mhitm.mattackm(w, orc, goblin, SeqRng(1, 1))  # hit, d(1,8)=1
+    assert result & mhitm.M_ATTK_DEF_DIED
+    assert not goblin.alive
+    assert any("dies" in m for m in _msgs(events))
+
+
+def test_mattackm_same_kind_reads_it_too():
+    """C 704: mon_nam_too -- two monsters of the SAME kind read
+    "it, too" in the hit line (the C "himself, too" shape)."""
+    w = _world(
+        monsters=[
+            _mon("orc", pos=(8, 4)),
+            _mon("orc", pos=(7, 4), id="orc_1"),
+        ]
+    )
+    att = w.actors["orc_0"]
+    vic = w.actors["orc_1"]
+    _sight(w)
+    result, events = mhitm.mattackm(w, att, vic, SeqRng(1, 3))
+    assert result & mhitm.M_ATTK_HIT
+    assert "the Orc hits it, too." in _msgs(events)
+
+
+# ------------------------------------------------------------
+# passivemm (C 1304-1457)
+# ------------------------------------------------------------
+
+
+def test_passivemm_floating_eye_freeze_line_and_damage():
+    """C 1317-1328 + 1363-1456: the DEFENDER's passive fires -- the
+    orc attacks the floating eye, and the eye's passive slot is
+    (AT_NONE, AD_PLYS, 0, 70): damn 0 so the dice are d(mlevel + 1,
+    70) = d(3, 70) (mlevel 2: three 70-sided dice, presets 30+40+5 =
+    75); the rn2(3) gate (1: truthy) keeps it; the AD_PLYS arm's port
+    shape is the plain-damage stand-in ("the Orc is frozen by it." --
+    magr is the ATTACKER; the paralyze machinery is the named skip);
+    assess_dmg applies 75 to the orc (hp 8 -> dead: AGR_DIED).
+
+    The orc's own attack: its slot 0 is AT_WEAP -- the dieroll is
+    spent (a miss at 20); the passive fires regardless of the hit
+    (C 572-575: the passivemm arm runs on every attk slot)."""
+    w = _world(monsters=[_mon("orc", pos=(8, 4)), _mon("floating eye", pos=(7, 4))])
+    orc = w.actors["orc_0"]
+    eye = w.actors["floating_eye_0"]
+    _sight(w)  # gv.vis: the frozen line
+    # draws: the dieroll rnd(20) (miss), d(3,70) = 30+40+5, the
+    # rn2(3) gate = 1
+    result, events = mhitm.mattackm(w, orc, eye, SeqRng(20, 30, 40, 5, 1))
+    assert "the Orc is frozen by it." in _msgs(events)
+    assert not orc.alive  # 75 damage vs 8 hp
+    assert result & mhitm.M_ATTK_AGR_DIED
+    assert eye.alive  # the eye took nothing
+
+
+def test_passivemm_blue_jelly_cold_chill():
+    """C 1332-1349 + 1394-1404: the DEFENDER's passive -- the orc
+    attacks the blue jelly, whose passive slot is (AT_NONE, AD_COLD,
+    0, 6): d(mlevel + 1, 6) = d(5, 6) (mlevel 4: five 6-sided dice,
+    presets 3+4+5+6+1 = 19); the rn2(3) gate (1) keeps it; the orc
+    does not resist cold, so "the Orc is suddenly very cold!" and 19
+    lands on the orc (hp 8 -> dead, AGR_DIED)."""
+    w = _world(monsters=[_mon("orc", pos=(8, 4)), _mon("blue jelly", pos=(7, 4))])
+    orc = w.actors["orc_0"]
+    jelly = w.actors["blue_jelly_0"]
+    _sight(w)  # gv.vis: the cold line
+    # draws: the dieroll (miss at 20), the passive dice d(5,6), the
+    # rn2(3) gate = 1
+    result, events = mhitm.mattackm(w, orc, jelly, SeqRng(20, 3, 4, 5, 6, 1, 1))
+    assert "the Orc is suddenly very cold!" in _msgs(events)
+    assert not orc.alive  # 19 damage vs 8 hp
+    assert result & mhitm.M_ATTK_AGR_DIED
+    assert jelly.alive
+
+
+def test_passivemm_no_passive_no_draw():
+    """C 1317-1322 + 1323-1328: a monster whose slots are ALL the
+    all-zero NO_ATK filler (the goblin: one AT_WEAP + fillers) has no
+    passive -- the scan finds its first AT_NONE (a 0/0 filler) and
+    returns without spending a die (the empty-tail tripwire)."""
+    w = _world(monsters=[_mon("goblin", pos=(8, 4)), _mon("orc", pos=(7, 4))])
+    goblin = w.actors["goblin_0"]
+    orc = w.actors["orc_0"]
+    # the goblin attacks the orc: the AT_WEAP slot rolls (hit, d(1,4)
+    # = 4), then the orc's passive scan finds nothing -- NO extra
+    # draws.  The orc's hp is max(cwt // 100, 8) = max(8, 8) = 8 (the
+    # table row's cwt 850 -> 8), so 8 - 4 = 4: it survives.
+    result, _events = mhitm.mattackm(w, goblin, orc, SeqRng(1, 4))
+    assert result & mhitm.M_ATTK_HIT
+    assert orc.hp == 8 - 4
+
+
+# ------------------------------------------------------------
+# hitmm messages (C 644-732)
+# ------------------------------------------------------------
+
+
+def test_hitmm_unseen_action_is_noises():
+    """C 358-359 + 88-90: gv.vis false (no vision matrix -- a bare
+    make_world) routes the hit through ``noises``: "You hear some
+    noises." -- and the hero at (2, 2) is > 15 squares?  No: distmin
+    ((8,4),(2,2)) = 6, so NO " in the distance" tail."""
+    w = _world(
+        monsters=[
+            _mon("orc", pos=(8, 4)),
+            _mon("goblin", pos=(7, 4), hp=20, max_hp=20),
+        ]
+    )
+    orc = w.actors["orc_0"]
+    goblin = w.actors["goblin_0"]
+    # no _sight(): can_see is False everywhere -> gv.vis false
+    result, events = mhitm.mattackm(w, orc, goblin, SeqRng(1, 8))
+    assert result & mhitm.M_ATTK_HIT
+    assert "You hear some noises." in _msgs(events)
+    assert not any("distance" in m for m in _msgs(events))
+
+
+def test_hitmm_silver_sear_line():
+    """C 652-655 + 706-726: the silverhit gate (weaponhit && SILVER
+    material) against a silver-HATING defender (the were / vampire /
+    demon / shade / imp rows).  The wererat wields a silver weapon
+    (the table's first SILVER row); the attacker is the wererat, the
+    defender a were (hates silver) -- the sear line rides: "<name>'s
+    <weapon> sears it flesh!" under the port's pronoun reductions.
+    The swing line (mswingsm) needs sight too.  The ATTACKER must be
+    a weapon-hitting kind (the wererat's AT_TUCH is not a weaponhit
+    in C 652-653): the ORC (AT_WEAP) wields the silver blade against
+    the were (hates silver)."""
+    from core.objects import OBJECTS, Material, W_WEP
+
+    w = _world(
+        monsters=[
+            _mon("orc", pos=(8, 4)),
+            _mon("wererat", pos=(7, 4), hp=30, max_hp=30),
+        ]
+    )
+    att = w.actors["orc_0"]
+    vic = w.actors["wererat_0"]
+    # the attacker wields a SILVER weapon
+    silver_otyp = None
+    for idx, row in enumerate(OBJECTS):
+        if row is not None and getattr(row, "material", None) is not None:
+            if row.material == Material.SILVER:
+                silver_otyp = idx
+                break
+    assert silver_otyp is not None, "no SILVER row in OBJECTS"
+    wep = Item(
+        id="w_wep",
+        otype=0,
+        name="silver blade",
+        otyp=silver_otyp,
+        oclass=0,
+        quan=1,
+        owornmask=W_WEP,
+    )
+    att.inventory.append(wep)
+    _sight(w)
+    result, events = mhitm.mattackm(w, att, vic, SeqRng(1, 2))
+    assert result & mhitm.M_ATTK_HIT
+    msgs = _msgs(events)
+    assert any("swings" in m and "silver blade" in m for m in msgs)
+    assert any("sears" in m and "silver blade" in m for m in msgs)
+    assert any("flesh" in m for m in msgs)
+
+
+# ------------------------------------------------------------
+# mdisplacem (C 179-267)
+# ------------------------------------------------------------
+
+
+def test_mdisplacem_swaps_and_messages():
+    """C 199 + 246-261: the 1-in-7 gate (rn2(7) != 0: the preset 3
+    passes), the wake writes (sleeping 0), the swap and the "moves it
+    out of its way!" line (the port's mon_nam / mhis reductions; the
+    rider arm reads the attacker's row -- the displacer beast is not a
+    rider, so "its").  Needs sight (C 222: the BOTH-seen shape)."""
+    w = _world(
+        monsters=[_mon("displacer beast", pos=(8, 4)), _mon("goblin", pos=(7, 4))]
+    )
+    displacer = w.actors["displacer_beast_0"]
+    goblin = w.actors["goblin_0"]
+    goblin.sleeping = 3
+    _sight(w)
+    events = []
+    result = mhitm.mdisplacem(w, displacer, goblin, False, SeqRng(3), events)
+    assert result == mhitm.M_ATTK_HIT
+    assert displacer.pos == (7, 4)
+    assert goblin.pos == (8, 4)
+    assert goblin.sleeping == 0  # the wake write
+    assert "the Displacer beast moves it out of its way!" in _msgs(events)
+
+
+def test_mdisplacem_one_in_seven_failure():
+    """C 199: rn2(7) == 0 (the preset 0) -- no swap, no line, no
+    further draws (the gate short-circuits before the wake writes)."""
+    w = _world(
+        monsters=[_mon("displacer beast", pos=(8, 4)), _mon("goblin", pos=(7, 4))]
+    )
+    displacer = w.actors["displacer_beast_0"]
+    goblin = w.actors["goblin_0"]
+    goblin.sleeping = 3
+    events = []
+    result = mhitm.mdisplacem(w, displacer, goblin, False, SeqRng(0), events)
+    assert result == mhitm.M_ATTK_MISS
+    assert displacer.pos == (8, 4)
+    assert goblin.pos == (7, 4)
+    assert goblin.sleeping == 3  # the failure short-circuits BEFORE the wake
+    assert events == []
+
+
+# ------------------------------------------------------------
+# m_move_aggress (C 2089-2119) + the mmove arms
+# ------------------------------------------------------------
+
+
+def test_m_move_aggress_clean_hit_no_return_attack():
+    """C 2105-2117: the return-attack gate needs the defender's
+    movement accumulator (``movement > rn2(12)``) -- the port never
+    refills it (no mcalcmove), so at 0 the gate is dead: the attack
+    lands (MMOVE_DONE, no counter-attack).  The rn2(4) draw IS spent
+    (C's short-circuit order: the movement test comes after it)."""
+    w = _world(monsters=[_mon("orc", pos=(8, 4)), _mon("goblin", pos=(7, 4))])
+    orc = w.actors["orc_0"]
+    goblin = w.actors["goblin_0"]
+    hp_before = goblin.hp
+    # draws: the dieroll rnd(20) (hit), the d(1,8), the rn2(4) gate
+    # (0: the gate's first draw -- the movement test then fails at 0)
+    mstatus, events = monmove.m_move_aggress(w, orc, (7, 4), SeqRng(1, 8, 0))
+    assert mstatus == monmove.MMOVE_DONE
+    assert goblin.hp == hp_before - 8
+    assert goblin.pos == (7, 4)  # no swap, no counter-attack
+    assert orc.pos == (8, 4)
+
+
+def test_m_move_aggress_attacker_dies_returns_mmove_died():
+    """C 2102-2103: the aggressor dies attacking -- the floating eye's
+    freeze passive (d(3,70) = 40+40+5 = 85 vs the orc's 15 hp) kills
+    the orc mid-combat; MMOVE_DIED and the eye survives."""
+    w = _world(
+        monsters=[
+            _mon("floating eye", pos=(8, 4), hp=8, max_hp=8),
+            _mon("orc", pos=(7, 4)),
+        ]
+    )
+    eye = w.actors["floating_eye_0"]
+    orc = w.actors["orc_0"]
+    # the orc's slot 0 is AT_WEAP (a melee slot): the dieroll rnd(20)
+    # is spent (a miss at 20), then the passive fires (the eye is the
+    # defender): d(3,70) + the rn2(3) gate
+    mstatus, _events = monmove.m_move_aggress(w, orc, (8, 4), SeqRng(20, 40, 40, 5, 1))
+    assert not orc.alive  # 85 damage vs 15 hp
+    assert mstatus == monmove.MMOVE_DIED
+    assert eye.alive
+
+
+def test_mmove_confused_monster_attacks_the_monster_in_its_square():
+    """C 2023-2025 + mfndpos 2204: a CONFUSED monster's flag carries
+    ALLOW_ALL (ALLOW_M included), so a monster-occupied square IS a
+    candidate; when selected, m_move_aggress runs -- the confused orc
+    at (8, 4) attacks the goblin at (7, 4) instead of walking."""
+    w = _world(
+        monsters=[_mon("orc", pos=(8, 4), confused=3), _mon("goblin", pos=(7, 4))]
+    )
+    orc = w.actors["orc_0"]
+    goblin = w.actors["goblin_0"]
+    _sight(w)
+    hp_before = goblin.hp
+    # draws: the confused selection -- the confused branch draws
+    # !rn2(++chcnt) PER CANDIDATE (the pre-increment at draw time;
+    # the first candidate's die is rn2(1) == 0, always selecting).
+    # The scan offers 8 candidates in (x outer, y inner) order:
+    # (7,3) (7,4) (7,5) (8,3) (8,5) (9,3) (9,4) (9,5).  To select
+    # (7,4) -- the goblin's square -- the dice are 0 (select), 0
+    # (select, replaces), 1 (no select; rn2(k) >= 1 for k >= 2),
+    # then 1 for every later candidate.  Then the dieroll rnd(20)
+    # (hit), the d(1,8), the rn2(4) gate (dead: movement 0 -- the
+    # gate's first draw is spent).
+    mstatus, events = monmove.mmove(w, orc, SeqRng(0, 0, 1, 1, 1, 1, 1, 1, 1, 8, 0))
+    assert mstatus == monmove.MMOVE_DONE
+    assert goblin.hp == hp_before - 8
+    assert orc.pos == (8, 4)  # it did not move -- it attacked
+
+
+def test_mfndpos_displacer_offers_displacement_candidate():
+    """C 2304-2321 + mm_displacement 2456-2477: the displacer beast
+    (M3_DISPLACES, MZ_LARGE) offers the goblin's (MZ_SMALL) square as
+    an ALLOW_MDISP candidate; the ORC (not a displacer) does not."""
+    w = _world(
+        monsters=[
+            _mon("displacer beast", pos=(8, 4)),
+            _mon("goblin", pos=(7, 4)),
+        ]
+    )
+    displacer = w.actors["displacer_beast_0"]
+    poss, info = monmove.mfndpos(w, displacer, monmove.mon_allowflags(w, displacer))
+    assert (7, 4) in poss
+    i = poss.index((7, 4))
+    assert info[i] & monmove.ALLOW_MDISP
+    # the orc: the same square is NOT a candidate
+    w2 = _world(monsters=[_mon("orc", pos=(8, 4)), _mon("goblin", pos=(7, 4))])
+    orc = w2.actors["orc_0"]
+    poss, _info = monmove.mfndpos(w2, orc, monmove.mon_allowflags(w2, orc))
+    assert (7, 4) not in poss
+
+
+def test_mmove_displacer_shoves_the_goblin_out():
+    """C 2027-2039: the displacer beast's selected square is the
+    goblin's (ALLOW_MDISP) -- mdisplacem swaps them and the move
+    reports MMOVE_MOVED (C's mapping of M_ATTK_HIT).  The geometry:
+    the displacer at (8, 4), the goblin at (7, 3) (the UNIQUE nearest
+    candidate to the hero at (2, 2): dist2 34 vs the (7, 4) / (8, 3)
+    squares' 37 / 38 and the (9, *) squares' 50+ -- the nearer arm
+    keeps replacing while a candidate beats the RUNNING best), the
+    hero far to the left so the approach is straight."""
+    w = _world(
+        monsters=[
+            _mon("displacer beast", pos=(8, 4)),
+            _mon("goblin", pos=(7, 3)),
+        ]
+    )
+    displacer = w.actors["displacer_beast_0"]
+    goblin = w.actors["goblin_0"]
+    _sight(w)
+    # draws: the selection -- the FIRST candidate (7,3) selects
+    # unconditionally (no die); the (7,4) square (dist2 37) does NOT
+    # beat the running best (34), so the selection stays on (7,3)
+    # with NO further die (the nearer arm, appr 1).  Then the
+    # displace arm's rn2(7) gate (3: passes).
+    mstatus, events = monmove.mmove(w, displacer, SeqRng(3))
+    assert mstatus == monmove.MMOVE_MOVED
+    assert displacer.pos == (7, 3)
+    assert goblin.pos == (8, 4)
+    assert "moves it out of its way!" in " ".join(_msgs(events))

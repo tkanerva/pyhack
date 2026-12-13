@@ -5,6 +5,78 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 62: the mon-vs-mon combat — mattackm / mdisplacem / m_move_aggress (2313 green)
+
+**Why:** HANDOFF §5's first named follow-up of Wave 61 — the
+mon-vs-mon combat (`mattackm` / `mdisplacem`, mhitm.c; `m_move_
+aggress`, monmove.c 2089-2119).  A confused monster (or a displaced-
+image mistake) now ATTACKS the monster in its target square instead
+of standing still, and a displacer beast shoves smaller monsters out
+of its way.  The mfndpos ALLOW_M / ALLOW_MDISP candidate arms and the
+selection loop's C 1958-1960 displacement gate are LIVE.
+
+**What landed (suite 2292 → 2313 green — the whole-suite run; mypy
+151 files + flake8 + black clean; the mutation checks on the mdisplacem
+1-in-7 gate and the confused +4 each turned EXACTLY their pin red,
+restored, re-verified):**
+
+1. **`core/mhitm.py`** (new): `mattackm` (mhitm.c 293-592 — the
+   find_mac + m_lev differential, the confused/helpless +4 + wake,
+   the mundetected clear, the elf-vs-orc +1, gv.vis, the NATTK loop
+   with getmattk, the melee arms — the AT_WEAP bare-handed
+   divergence (select_hwep unported), the pit-kick / distmin /
+   cockatrice-physical gates, `dieroll = rnd(20 + i)`, the hitval
+   add-then-subtract), `hitmm` (644-732 — the verb switch + the
+   silver-sear line), `mdamagem` (1016-1119 — the dice + the
+   in-place apply + the death early exits), `missmm` (76-91),
+   `passivemm` (1304-1457 — the FIRST-AT_NONE-slot scan, the dice,
+   the AD_ACID splash + the AD_COLD/FIRE/ELEC arms, the assess_dmg
+   tail), `explmm` (970-1010 — the mcan gate, the explodes line,
+   the force-kill), `mdisplacem` (179-267 — the 1-in-7 gate, the
+   grid-bug angle gate, the wake writes, the swap), `mswingsm`
+   (1283-1297), `noises` (27-38), `failed_grab` (597-640).  The
+   porting contract: the loop APPLIES its damage in place (C's
+   death-reactive early exits; the producer-defer pattern does NOT
+   fit) and returns `(result, events)`.  Named skips (module
+   docstring): the AT_GAZE / AT_ENGL / AT_BREA / AT_SPIT arms, the
+   stoning heads (monstone unported), the thrwmm monster-target
+   throw, the select_hwep wield arm, the mlstmv / skipdrin /
+   pre_mm_attack / shade_miss / could_seduce state, the puddle /
+   zombie / troll-bane / AD_DGST / knockback bookkeeping.
+2. **`core/monmove.py`**: `m_move_aggress` (monmove.c 2089-2119 —
+   the m_at head, the AGR_DIED exit, the return-attack accumulator
+   gate — ported faithfully but DEAD until the mcalcmove refill
+   lands), the mmove ALLOW_M / ALLOW_MDISP arms (2023-2039),
+   `_mm_displacement` (mon.c 2456-2477 — live), `_mm_aggression`
+   (dead — the zombie / purple-worm rows), `_should_displace` +
+   `_undesirable_disp` (monmove.c 1070-1103 / 2279-2314 — the
+   displacement last-resort gate of the selection loop), and the
+   mfndpos monster-square arms (2304-2321 — the C 2316
+   `flag &= ~ALLOW_MDISP` shape).  The selection loop's C 1958-1960
+   gate replaced the Wave 61 unconditional skip (the old skip was
+   the dead-arm workaround; the live arms need the C shape).
+3. **`core/types.py`**: `Monster.movement` (C's mtmp->movement —
+   the accumulator; no refill loop yet, mcalcmove unported — the
+   return-attack gate cannot fire today, documented).
+4. **Tests**: 21 new in `tests/test_mhitm.py` + one re-grounded pin
+   in `tests/test_monmove.py` (the monster-occupied-square pin's
+   rationale was stale — the arms are LIVE now, they simply do not
+   fire for the orc/goblin kinds).
+
+**C facts the round pinned:** (1) C's passivemm scans for the FIRST
+AT_NONE slot (the passive lives there; the all-zero NO_ATK filler
+reads as no passive) — the inverted scan (first NON-none) was the
+round's first red; (2) C's selection loop (1958-1960) skips a pure-
+displacement square ONLY when `should_displace` says a better route
+exists — the port had to port that gate too, not just the candidate
+arm; (3) the confused `!rn2(++chcnt)` draws PER CANDIDATE even for
+the first (rn2(1) == 0 always selects — the Wave 61 fact, re-
+confirmed by the new attack arm's fixture); (4) C's `noises` line
+is a FIXED string ("some noises" — the port's makeplural would
+Double the s; C's makeplural on an already-plural word is a no-op);
+(5) the silver-sear line needs a WEAPONHIT aatyp (AT_WEAP / AT_CLAW
+with a weapon — C 652-655), not any hit.
+
 ## Wave 61: the full mmove() — mfndpos / mon_allowflags / the selection loop / the postmov door arm (2292 green)
 
 **Why:** HANDOFF §5's next writable act — the full `m_move()`
