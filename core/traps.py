@@ -24,6 +24,8 @@ from __future__ import annotations
 from typing import Callable, List, Optional
 
 from .events import Event, MessageEvent, TrapSeenEvent, TrapTriggeredEvent
+from .mondata import haseyes, is_animal, mindless, mon_learns_traps
+from .mondata_data import PM_BAT
 from .rules import (
     apply_damage,
     apply_stuck,
@@ -219,6 +221,28 @@ MAGICAL_TRAP_TYPES = frozenset(
     }
 )
 
+# C: the ttyp bit space (mon_knows_traps / mon_learns_traps' `1 <<
+# (ttyp - 1)`): the port's TrapType members in C's trap.h order, 1-based.
+# Lives HERE (not in monmove) so the trap writers (mons_see_trap /
+# check_traps' learn arm) can read it without a monmove import edge;
+# monmove re-exports it for its own three gates.  A trap type the port
+# lacks simply has no bit (its gate never fires).
+TRAP_TTYPS: "dict[TrapType, int]" = {
+    TrapType.PIT: 1,
+    TrapType.SPIKED_PIT: 2,
+    TrapType.TRAPDOOR: 3,
+    TrapType.ARROW_TRAP: 4,
+    TrapType.DART_TRAP: 5,
+    TrapType.FIRE_TRAP: 6,
+    TrapType.SLEEPING_GAS: 7,
+    TrapType.TELEPORTATION: 8,
+    TrapType.ANTI_MAGIC: 9,
+    TrapType.WEB: 10,
+    TrapType.ROLLING_BOULDER: 11,
+    TrapType.MAGIC_PORTAL: 12,
+    TrapType.LEVEL_TELEPORTER: 13,
+}
+
 TRAP_NAMES: "dict[TrapType, str]" = {
     TrapType.PIT: "pit",
     TrapType.SPIKED_PIT: "spiked pit",
@@ -270,6 +294,40 @@ TRAP_EFFECTS: "dict[TrapType, TrapEffect]" = {
 }
 
 
+def mons_see_trap(world: World, trap: Trap) -> None:
+    """C: mons_see_trap (mondata.c 1641-1655) -- the OTHER monsters
+    watch a trap go off and remember its type.
+
+    The live subset: the fmon walk (the port's world.actors values, the
+    hero skipped -- C's fmon never holds the player), the
+    is_animal / mindless / !haseyes skip and the ``m_cansee`` gate (the
+    port's ``m_can_see`` reads the blindness check at the choke point,
+    as C's ``m_cansee`` does not).  Two C gates are NAMED SKIPS with
+    their spans: the lit-radius walk (``maxdist = lit ? 7*7 : 2`` --
+    the port's vision has no light-source STUB, so a radius model would
+    invent signal; the m_cansee line-of-sight gate is the live half)
+    and the ``dist2 > maxdist`` cutoff itself (it rides the same
+    radius).  The walk order is insertion order (C's nmon list is the
+    same shape)."""
+    from .vision import m_can_see  # local import: the vision edge
+
+    for mon in world.actors.values():
+        if mon.is_hero or mon.mdata is None:
+            # C's fmon holds monsters only; a flat-stat demo monster
+            # has no data row for the gates to read
+            continue
+        if is_animal(mon.mdata) or mindless(mon.mdata) or not haseyes(mon.mdata):
+            continue
+        if mon.mdata.pmidx == PM_BAT:
+            # C: the bat's mcansee is its own blindsight, not the
+            # clear_path line (vision.c's bat arm) -- the port has no
+            # bat-sight state, so the gate is skipped (a named divergence)
+            pass
+        elif not m_can_see(world, mon, trap.pos):
+            continue
+        mon_learns_traps(mon, TRAP_TTYPS[trap.trap_type])
+
+
 def check_traps(world: World, actor_id: str, rng) -> List[Event]:
     """Called after an actor moves: 30% chance to trigger each trap under
     their feet (same roll as the old demo); otherwise the trap is seen.
@@ -299,6 +357,21 @@ def check_traps(world: World, actor_id: str, rng) -> List[Event]:
         if rng.randint(1, 100) <= 30:
             trap.triggered = True
             events.append(TrapTriggeredEvent(trap.id, actor_id))
+            # C 3819-3820 (mintrap, the trap's tail after its
+            # already_seen / forcetrap gates): the triggering actor
+            # REMEMBERS the trap type and every watching monster learns
+            # it too.  The port's 30% stand-in IS the trigger (the
+            # module docstring), so both writers run here; the
+            # madeby_u setmangry anger arm (3825-3826) is a named skip
+            # (no anger bookkeeping -- the standing skip of the kick /
+            # throw / taming waves).
+            if actor.mdata is not None:
+                # C 3819 runs for ANY actor -- the hero included (his
+                # mtrapseen is inert: the port has no hero trap
+                # knowledge, the dotrap already_seen arm reads the port's
+                # own ``seen`` bit instead)
+                mon_learns_traps(actor, TRAP_TTYPS[trap.trap_type])
+            mons_see_trap(world, trap)
             effect = TRAP_EFFECTS.get(trap.trap_type)
             if effect is not None:
                 events.extend(effect(world, trap, actor_id, rng))

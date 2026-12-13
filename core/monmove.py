@@ -240,26 +240,15 @@ ALLOW_SSM = 0x40000000  # ignores scare monster (onscary's STUB)
 # C: monmove.c 1326 -- the search radius.
 SQSRCHRADIUS = 5
 
-# C: the ttyp bit space (mon_knows_traps' `1 << (ttyp - 1)`): the
-# port's TrapType members in C's trap.h order, 1-based.  A trap type
-# the port lacks simply has no bit (its gate never fires).
-from .types import TrapType  # noqa: E402
+# C: the ttyp bit space (mon_knows_traps' `1 << (ttyp - 1)`).  The table
+# itself lives in core.traps (the trap writers read it too); re-exported
+# here for the three trap-knowledge gates below.
+from .traps import TRAP_TTYPS  # noqa: E402,F401  (re-export; the local
 
-TRAP_TTYPS = {
-    TrapType.PIT: 1,
-    TrapType.SPIKED_PIT: 2,
-    TrapType.TRAPDOOR: 3,
-    TrapType.ARROW_TRAP: 4,
-    TrapType.DART_TRAP: 5,
-    TrapType.FIRE_TRAP: 6,
-    TrapType.SLEEPING_GAS: 7,
-    TrapType.TELEPORTATION: 8,
-    TrapType.ANTI_MAGIC: 9,
-    TrapType.WEB: 10,
-    TrapType.ROLLING_BOULDER: 11,
-    TrapType.MAGIC_PORTAL: 12,
-    TrapType.LEVEL_TELEPORTER: 13,
-}
+# imports inside the search / mfndpos arms keep the runtime cycle clear)
+from .types import TrapType  # noqa: E402,F401  (the harmless-trap table
+
+# and the search gates read it; was imported alongside the old table)
 
 # C: monmove.c 991-995 -- the two class lists mon_would_take_item's
 # likes_objs / likes_magic arms strchr() through.

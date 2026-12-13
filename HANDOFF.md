@@ -13,7 +13,39 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the scroll of taming):
+**Current tree state (the trap-knowledge writers):
+Wave 69 landed — the trap-knowledge writers (HANDOFF §5's first named
+candidate: `Monster.mtrapseen` existed since Wave 60 with live readers
+— the mfndpos harmful-trap gate, the `m_search_items` trap skip, the
+`_undesirable_disp` arm — and no writer): `core/traps.py` gained
+`mons_see_trap` (mondata.c 1641-1657, the live subset — the fmon walk
+over `world.actors.values()` with the hero skipped, the
+`is_animal || mindless || !haseyes` skip, the `m_can_see` line-of-sight
+gate; the lit-radius walk (`maxdist = lit ? 7*7 : 2`, C 1645) and the
+`dist2 > maxdist` cutoff (1651-1652) are NAMED SKIPS — the port's
+vision has no light-source STUB, a radius model would invent signal)
+and `check_traps`' trigger arm now runs BOTH writers (the triggering
+actor's `mon_learns_traps` — C 3819 runs it for ANY actor, the hero
+included, his bit inert because the port's hero-side knowledge is the
+`Trap.seen` flag — and the watchers' `mons_see_trap`).  `TRAP_TTYPS`
+(the ttyp bit table) MOVED from `core/monmove.py` to `core/traps.py`
+(the writers need it; monmove re-exports it for its three gates — no
+new import edge either way).  Named skips: the `madeby_u && rnl(5)`
+setmangry anger arm (C 3825-3826 — the standing no-anger skip), the
+bat arm (C: a bat's mcansee is blindsight; the port's `m_can_see`
+reads the clear_path line for it — a named divergence pinned by
+observation).  Suite **2369 → 2374 green — the whole-suite run; mypy
+153 files + flake8 + black clean; the mutation checks on the learn arm
+and on the watcher gates each turned exactly their pin red, restored,
+re-verified**.  5 new tests in `tests/test_traps.py`.
+**C facts pinned: C's `mons_see_trap` gates on the M1_NOEYES / M1_MINDLESS
+/ M1_ANIMAL FLAGS (mondata.h 46/64/66) — the floating eye is NOT
+eyeless (eyecount 1 is a SEPARATE reader; the eye LEARNS in C), the
+acid blob (M1_MINDLESS) is the mindless skip; C 3819 runs for any
+triggering actor; the lit-radius cutoff is the square's `levl.lit`,
+which the port's vision cannot model yet.**
+
+**Previous round (the scroll of taming):
 Wave 68 landed — the tameness writers (HANDOFF §5's first named
 candidate: `Monster.mtame` existed since Wave 60 with live readers and
 no writer): the new `core/tame.py` carries `tamedog` (dog.c 1146-1286,
@@ -1049,6 +1081,22 @@ TrapType lacks (it lands with the polymorph wave).
   W_ARMG, C 1039-1040) -- the port builds the worn mask from four
   `which_armor` queries; C's cache is the same bits, recomputed.
 
+- **Tooling notes (Dec 13, the trap-knowledge wave, Wave 69):**
+  (1) **The stale-runner lesson held a THIRD time** (the learn-arm
+  mutation survived two consecutive runs until the rename-away-and-back
+  of `core/traps.py` forced a fresh load) — when a mutation survives,
+  rename the CORE module before doubting the pin, every time.  (2) **A
+  fixture kind's flag bits are C facts — verify them in the TABLE,
+  not from memory**: the first draft used the floating eye as the
+  `!haseyes` skip and it LEARNED (M1_NOEYES is a separate flag from
+  eyecount; the eye's flag is clear).  Before pinning a flag-gated
+  skip, grep the kind's `mflags1` row in `monst_data.py` (or the C
+  monsters.h row) — the acid blob (M1_MINDLESS) was the correct
+  mindless skip.  (3) The bat's mcansee is blindsight in C (vision.c's
+  bat arm); the port's `m_can_see` has no bat arm, so a bat watcher
+  learns NOTHING where C's would — pinned as observed, a named
+  divergence, not a bug to fix until the bat-sight machinery lands.
+
 - **Tooling notes (Dec 13, the scroll-of-taming wave, Wave 68):**
   (1) **The pytest runner served a STALE copy of a just-mutated CORE
   module AGAIN** (the Wave-67 lesson, second instance on the core
@@ -1073,11 +1121,11 @@ TrapType lacks (it lands with the polymorph wave).
 
 ## 5. Next steps
 
-**The scroll of taming LANDED in Wave 68 (see §2) — the tameness
-writers (`core/tame.py`: `tamedog` / `maybe_tame` /
-`seffect_taming`; `Monster.mtame`'s first writer, the readers live).
+**The trap-knowledge writers LANDED in Wave 69 (see §2); before it
+the scroll of taming landed in Wave 68 (`core/tame.py`: `tamedog` /
+`maybe_tame` / `seffect_taming`; `Monster.mtame`'s first writer).
 The next writable act: the monmove follow-ups below (the REMAINING
-named skips of Waves 60-68, each with its machinery), the scroll STUBs
+named skips of Waves 60-69, each with its machinery), the scroll STUBs
 (7 of `read.c`'s `seffects()` still raise), or the small items below.
 The remaining scroll STUBs each need machinery first —
 `seffect_amnesia` (the skill-drain / spell-forget system,
@@ -1101,15 +1149,19 @@ writers (the scroll of taming) LANDED in Wave 68 (see §2).  The
 `thrwmm` ranged arm's DECISION (mhitm.c 396) stays deferred — the
 flight itself now stops at the target through `ohitmon`, but
 `select_rwep` / `lined_up` still read the HERO, not a monster target.
-The next candidates in priority order: the trap-knowledge writers
-(`mon_learns_traps` callers — a kicked trap, a priest's ALL_TRAPS;
-`mtrapseen` exists, no writer), the meat system (postmov's meatmetal /
+The next candidates in priority order: the meat system (postmov's meatmetal /
 meatobj / meatcorpse arms — NOTE: a PET now exists, so postmov's
 meatobj arm is reachable), the `lined_up` combat skip (mthrowu.c
 1329-1400), the special-move arms (dog_move / covetous / shk-gd-pri /
 tengu — the shopkeeper keeps its own core.shk target walk), the
 monster mintrap head (m_move 1735-1744), and the unlock arm (monster
-keys / the MKoT).  The taming wave's follow-ups it did NOT take (all
+keys / the MKoT).  The trap-knowledge wave's follow-ups it did NOT
+take (all named skips of the Wave-69 arms): the `madeby_u` setmangry
+anger arm (needs `setmangry` itself — the standing anger wave), the
+lit-radius walk (needs the light-source vision STUB), the remaining
+`mon_learns_traps` callers (the priest's ALL_TRAPS — priest.c 252 /
+745, needs the priest system; the kicked-trap caller through kick.py;
+the steed arm — dead, no steeds).  The taming wave's follow-ups it did NOT take (all
 named skips of `core/tame.py`): the thrown-food taming caller
 (dothrow.c 2327 — needs the dog_eat / edog machinery), the music /
 spell callers (music.c 214 / spell.c 222), and `setmangry` itself (the

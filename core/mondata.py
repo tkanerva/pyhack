@@ -728,6 +728,9 @@ def ceiling_hider(ptr: PerMonst) -> bool:
 
 
 def haseyes(ptr: PerMonst) -> bool:
+    """C: mondata.h 46 -- the M1_NOEYES FLAG test, NOT an eyecount test
+    (the floating eye carries the flag clear: eyecount 1 but haseyes
+    TRUE -- the one-eyed species LEARN in C's mons_see_trap too)."""
     return not (ptr.mflags1 & M1_NOEYES)
 
 

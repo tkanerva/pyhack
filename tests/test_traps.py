@@ -36,9 +36,37 @@ already SEEN, at 1 in 5 (``already_seen && !Fumbling && ...
 """
 
 from core.events import DamageEvent, MessageEvent, TrapSeenEvent
-from core.traps import check_traps, disarm_trap
+from core.traps import check_traps, disarm_trap, mons_see_trap
 from core.types import TrapType
-from conftest import SeqRng, make_hero, make_monster, make_trap, make_world
+from conftest import (
+    SeqRng,
+    make_hero,
+    make_map,
+    make_monster,
+    make_trap,
+    make_world,
+)
+
+
+def _row(kind):
+    from core.monst import MONS, PM_NAMES
+
+    ptr = MONS[PM_NAMES.index(kind)]
+    assert ptr is not None
+    return ptr
+
+
+def _mon(kind, pos=(8, 4), **kw):
+    """A monster carrying its table row (the trap-knowledge gates read
+    mdata; the conftest make_monster contract supplies the vitals for a
+    kind with no MONSTER_STATS row)."""
+    ptr = _row(kind)
+    kw.setdefault("hp", max(ptr.cwt // 100, 8))
+    kw.setdefault("max_hp", kw["hp"])
+    kw.setdefault("ac", ptr.ac or 10)
+    return make_monster(
+        kind=kind, pos=pos, name=kind.capitalize(), mdata=ptr, mnum=ptr.pmidx, **kw
+    )
 
 
 def world_on_trap(trap_type):
@@ -265,6 +293,153 @@ def _seen(w):
 
 def texts(ev):
     return [e.text for e in ev if isinstance(e, MessageEvent)]
+
+
+# ------------------------------------------------------------
+# The trap-knowledge writers (Wave 69): C 3819-3820 -- the triggering
+# actor's mon_learns_traps + mons_see_trap's watching-monster walk
+# (mondata.c 1641-1655).  Monster.mtrapseen existed since Wave 60 with
+# live readers (the mfndpos / m_search_items trap gates) and no writer;
+# this is the first one.
+# ------------------------------------------------------------
+
+
+def test_triggered_trap_teaches_the_triggering_monster():
+    """C 3819: ``mon_learns_traps(mtmp, tt)`` -- whoever stepped on it
+    remembers the type.  The goblin triggers the pit (the port's 30%
+    stand-in), so its mtrapseen carries the PIT bit (ttyp 1, the
+    TRAP_TTYPS table).  The hero gets the SAME write when HE triggers
+    (C runs the arm for any actor -- the dotrap / mintrap tail is one
+    code path); the port's reader of the hero's knowledge is the
+    ``Trap.seen`` bit, so the mtrapseen half is inert for him."""
+    from core.monmove import TRAP_TTYPS
+
+    w = make_world(
+        monsters=[_mon("goblin", pos=(6, 4))],
+        traps=[make_trap(TrapType.PIT, pos=(6, 4))],
+    )
+    check_traps(w, "goblin_0", SeqRng(5, 7))  # trigger, pit dmg 7
+    bit = 1 << (TRAP_TTYPS[TrapType.PIT] - 1)
+    assert w.actors["goblin_0"].mtrapseen == bit
+    assert w.hero.mtrapseen == 0  # the hero is not on the square
+    # the hero's OWN trigger writes his (inert) mtrapseen too
+    w2 = world_on_trap(TrapType.PIT)
+    check_traps(w2, "player", SeqRng(5, 4))
+    assert w2.hero.mtrapseen == bit
+
+
+def test_monsters_watch_the_trap_and_learn_it():
+    """C: mons_see_trap (mondata.c 1641-1655) -- the OTHER monsters
+    with eyes and a line of sight to the square learn the type too.
+    The kobold watches from two squares away (the all-floor test map,
+    clear_path holds); the goblin (far away, no line -- C's dist2 gate
+    is a named skip, the m_cansee gate is the live half; here the
+    kobold's sight is the discriminator through the wall fixture).
+
+    The wall variant pins the m_cansee gate: with a STONE column
+    between the watcher and the trap square it learns NOTHING."""
+    from core.monmove import TRAP_TTYPS
+
+    # the clear map: the kobold watches and learns
+    kobold = _mon("kobold", pos=(8, 4))
+    w = _seen(
+        make_world(
+            hero=make_hero(pos=(2, 2)),
+            monsters=[_mon("goblin", pos=(6, 4)), kobold],
+            traps=[make_trap(TrapType.PIT, pos=(6, 4))],
+        )
+    )
+    check_traps(w, "goblin_0", SeqRng(5, 7))
+    bit = 1 << (TRAP_TTYPS[TrapType.PIT] - 1)
+    assert kobold.mtrapseen == bit
+
+    # the wall between watcher and trap: nothing learned
+    kobold2 = _mon("kobold", pos=(8, 4))
+    w2 = _seen(
+        make_world(
+            map=make_map(walls=((7, 3), (7, 4), (7, 5))),
+            hero=make_hero(pos=(2, 2)),
+            monsters=[_mon("goblin", pos=(6, 4)), kobold2],
+            traps=[make_trap(TrapType.PIT, pos=(6, 4))],
+        )
+    )
+    check_traps(w2, "goblin_0", SeqRng(5, 7))
+    assert kobold2.mtrapseen == 0
+
+
+def test_mons_see_trap_skips_animal_mindless_and_eyeless():
+    """C's fmon-walk gates (1648-1650): ``is_animal || mindless ||
+    !haseyes`` monsters do NOT learn.  The jackal (M1_ANIMAL) and the
+    acid blob (M1_MINDLESS -- a C fact the round pinned: the blob is
+    eyeless AND mindless; the port's haseyes is M1_NOEYES, mondata.h
+    46, the same flag C's is) stand adjacent to the trap; neither
+    carries the bit, while the sighted kobold two squares off does (the
+    clear-map variant of the watch test).
+
+    The bat arm (its mcansee is its own blindsight in C) is a named
+    divergence: the port's m_can_see reads the clear_path line for it
+    too, and on the recalc'd fixture the (5,4)->(6,4) sight does NOT
+    hold, so the port's bat learns NOTHING where C's would -- pinned as
+    observed."""
+    from core.monmove import TRAP_TTYPS
+
+    jackal = _mon("jackal", pos=(6, 3))
+    blob = _mon("acid blob", pos=(6, 5))
+    bat = _mon("bat", pos=(5, 4))
+    kobold = _mon("kobold", pos=(8, 4))
+    w = _seen(
+        make_world(
+            hero=make_hero(pos=(2, 2)),
+            monsters=[
+                _mon("goblin", pos=(6, 4)),
+                jackal,
+                blob,
+                bat,
+                kobold,
+            ],
+            traps=[make_trap(TrapType.PIT, pos=(6, 4))],
+        )
+    )
+    check_traps(w, "goblin_0", SeqRng(5, 7))
+    bit = 1 << (TRAP_TTYPS[TrapType.PIT] - 1)
+    assert jackal.mtrapseen == 0  # is_animal
+    assert blob.mtrapseen == 0  # mindless (M1_MINDLESS)
+    assert bat.mtrapseen == 0  # the named divergence, pinned as observed
+    assert kobold.mtrapseen == bit  # the sighted watcher learns
+
+
+def test_mons_see_trap_learns_only_the_fired_type():
+    """The watchers learn the trap's OWN type only (C's
+    ``mon_learns_traps(mtmp, ttmp->ttyp)``) -- a web going off teaches
+    the WEB bit (ttyp 10), not the pit one."""
+    from core.monmove import TRAP_TTYPS
+
+    kobold = _mon("kobold", pos=(8, 4))
+    w = _seen(
+        make_world(
+            hero=make_hero(pos=(2, 2)),
+            monsters=[_mon("goblin", pos=(6, 4)), kobold],
+            traps=[make_trap(TrapType.WEB, pos=(6, 4))],
+        )
+    )
+    check_traps(w, "goblin_0", SeqRng(5))  # trigger (no damage die)
+    assert kobold.mtrapseen == 1 << (TRAP_TTYPS[TrapType.WEB] - 1)
+
+
+def test_mons_see_trap_direct_call_shape():
+    """The direct call: mons_see_trap walks the world's actors, skips
+    the hero and the flat-stat monsters, and writes the trap's ttyp --
+    the same shape check_traps runs on the trigger arm (C's two call
+    sites, trap.c 3052 / 3820)."""
+    from core.monmove import TRAP_TTYPS
+
+    kobold = _mon("kobold", pos=(6, 3))
+    w = _seen(make_world(monsters=[kobold], traps=[]))
+    trap = make_trap(TrapType.FIRE_TRAP, pos=(6, 4))
+    mons_see_trap(w, trap)
+    assert kobold.mtrapseen == 1 << (TRAP_TTYPS[TrapType.FIRE_TRAP] - 1)
+    # the hero is never in C's fmon walk
+    assert w.hero.mtrapseen == 0
 
 
 def test_disarmed_trap_is_inert():

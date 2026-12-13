@@ -5,6 +5,62 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 69: the trap-knowledge writers — `mons_see_trap` + `check_traps`' learn arms (2374 green)
+
+**Why:** HANDOFF §5's first named candidate — the trap-knowledge
+writers.  `Monster.mtrapseen` has existed since Wave 60 with live
+READERS (the mfndpos harmful-trap gate, the `m_search_items` trap
+skip, the `_undesirable_disp` arm) and no writer.  C (trap.c 3819-3820
+mintrap's tail — `mon_learns_traps(mtmp, tt)` + `mons_see_trap(trap)`;
+mondata.c 1641-1657 `mons_see_trap`).
+
+**What landed:**
+
+1. **`core/traps.py`**: `mons_see_trap` (the live subset — the fmon
+   walk over `world.actors.values()` with the hero skipped, the
+   `is_animal || mindless || !haseyes` skip and the `m_can_see`
+   line-of-sight gate) + `check_traps`' trigger arm now runs BOTH
+   writers (the triggering actor's `mon_learns_traps` — C runs it for
+   any actor, the hero included — and the watchers' `mons_see_trap`).
+   `TRAP_TTYPS` (the ttyp bit table) MOVED here from `core/monmove.py`
+   (the trap writers need it; monmove re-exports it for its three
+   gates — no new import edge either way).  Named skips with spans: the
+   `madeby_u && rnl(5)` setmangry anger arm (3825-3826 — the standing
+   no-anger skip), C's lit-radius walk (`maxdist = lit ? 7*7 : 2`,
+   1645 — the port's vision has no light-source STUB) and the
+   `dist2 > maxdist` cutoff that rides it (1651-1652); the bat arm (C:
+   a bat's mcansee is blindsight) stays the port's clear_path line — a
+   named divergence pinned by observation.
+2. **Tests**: 5 new in `tests/test_traps.py` — the triggering monster
+   learns (and the hero's own trigger writes his inert bit), the
+   watchers learn (the clear-map + the wall-column m_cansee pin), the
+   animal / mindless skips (the jackal, the acid blob) + the bat
+   divergence, the fired-type-only bit, the direct `mons_see_trap`
+   shape (the hero never in the walk).
+
+**C facts the round pinned:** (1) C's `mons_see_trap` gates on
+`is_animal || mindless || !haseyes` (mondata.c 1648-1650) — the acid
+blob (M1_MINDLESS) is the mindless skip; the floating eye is NOT
+eyeless (M1_NOEYES is a separate flag, mondata.h 46 — `haseyes` is the
+flag test, NOT an eyecount test; the eye LEARNS in C through the
+`eyecount`-independent flag, the first draft's expectation was wrong
+against C and the re-grounded fixture is the acid blob).  (2) C 3819
+runs for ANY triggering actor — the hero included (his dotrap arm is
+the same tail).  (3) `mons_see_trap`'s lit-radius (`maxdist`) is
+C's distance cutoff over the SQUARE'S lit state — the port's vision
+has no light sources, so the radius model is a named skip and the
+m_cansee line is the live gate.
+
+**Tooling notes:** the STALE-runner lesson held a third time — the
+first mutation check on the learn arm survived two runs until the
+rename-away-and-back of `core/traps.py` forced a fresh load (then it
+turned its pin red on the first try).
+
+Suite **2369 → 2374 green — the whole-suite run; mypy 153 files +
+flake8 + black clean; the mutation checks on the learn arm and on the
+watcher gates each turned exactly their pin red, restored,
+re-verified**.
+
 ## Wave 68: the scroll of taming — `seffect_taming` / `maybe_tame` / `tamedog` (2369 green)
 
 **Why:** HANDOFF §5's first named candidate — the tameness writers.
