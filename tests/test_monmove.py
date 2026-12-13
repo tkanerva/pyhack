@@ -932,3 +932,130 @@ def test_mmove_fleeing_monster_finds_loot_and_stops_fleeing():
     assert mmoved == monmove.MMOVE_MOVED
     assert orc.pos == (9, 4)  # it walked onto the found gold
     assert gold.carrier == orc.id  # the pickup tail took it
+
+
+# ------------------------------------------------------------
+# the trapped-monster mintrap head (C: monmove.c 1735-1744, Wave 72)
+# ------------------------------------------------------------
+
+
+class _PitRng:
+    """The head's draw shape: every roll answers 0 (the 30% trigger
+    always fires, the damage die is 0), and the walk-shuffle `choice`
+    is counted so an unexpected walk is loud."""
+
+    def __init__(self):
+        self.choices = 0
+
+    def randint(self, a, b):
+        return 0
+
+    def choice(self, seq):
+        self.choices += 1
+        return seq[0]
+
+
+def _stuck_mon(kind: str, trap: Trap, pos=(8, 4), stuck=10):
+    """A stuck monster of ``kind`` standing on ``trap`` (the port's
+    mtrapped stand-in: the counter is set directly, no effect)."""
+    mon = _mon(kind, pos=pos, stuck=stuck)
+    trap.triggered = False
+    return mon
+
+
+def test_mmove_trapped_monster_triggers_its_trap_and_stays():
+    """C 1735-1744 (Wave 72): a trapped monster (the port's stuck
+    stand-in) runs mintrap BEFORE the walk -- the pit under it fires
+    (the 30% stand-in's trigger), the effect re-sticks it and the head
+    answers C's Trap_Caught_Mon arm: MMOVE_NOTHING, NO walk.  The
+    walk-shuffle counter is the tripwire (the head never reaches the
+    selection loop)."""
+    w = _world(hero=make_hero(pos=(2, 2)))
+    trap = Trap(id="trap_0", trap_type=TrapType.PIT, pos=(8, 4), lev=1)
+    w.traps[trap.id] = trap
+    orc = _stuck_mon("orc", trap)
+    w.actors[orc.id] = orc
+    _fill_sight(w)
+    rng = _PitRng()
+    mmoved, events = monmove.mmove(w, orc, rng)
+    assert mmoved == monmove.MMOVE_NOTHING
+    assert orc.pos == (8, 4)  # no move (C's Trap_Caught_Mon arm)
+    assert trap.triggered
+    assert orc.stuck > 0  # the pit effect re-stuck it
+    assert any("pit" in getattr(e, "text", "") for e in events)
+    assert rng.choices == 0  # the walk never ran
+
+
+def test_mmove_trapped_monster_escapes_and_walks():
+    """C 1744's fall-through (the port's counter model replaces C's
+    rn2(40) escape lottery): the head's trigger rolls high (no
+    trigger, the trap stays un-triggered), the stuck counter is
+    untouched and the walk follows -- MMOVE_MOVED toward the hero."""
+
+    class _HighRng:
+        def __init__(self):
+            self._vals = [99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99]
+
+        def randint(self, a, b):
+            return self._vals.pop(0)
+
+        def choice(self, seq):
+            return seq[0]
+
+    w = _world(hero=make_hero(pos=(2, 2)))
+    trap = Trap(id="trap_0", trap_type=TrapType.PIT, pos=(8, 4), lev=1)
+    w.traps[trap.id] = trap
+    # a low counter: the head's miss leaves 1, the walk's post-move
+    # itsstuck gate (C 1989) holds the monster -- MMOVE_DONE, no move
+    orc = _stuck_mon("orc", trap, stuck=1)
+    w.actors[orc.id] = orc
+    _fill_sight(w)
+    mmoved, events = monmove.mmove(w, orc, _HighRng())
+    assert mmoved == monmove.MMOVE_NOTHING  # the head's miss falls through
+    assert not trap.triggered  # the head's roll missed (99 > 30)
+    assert orc.pos == (8, 4)  # no move -- C 1989's itsstuck gate held it
+    assert orc.stuck == 1  # the counter is untouched (the step's
+    # mon_regen tick -- the only stuck decrement -- never ran)
+    assert not any("pit" in getattr(e, "text", "") for e in events)
+
+
+def test_mmove_spiked_pit_munch_downgrades_it_for_a_rust_monster():
+    """C 3784-3790 (mintrap's metallivorous arm): a rust monster stuck
+    on a SPIKED PIT MUNCHES the spikes -- the trap DOWNGRADES to a
+    pit (C's `trap->ttyp = PIT`), `meating = 5` is set and the head's
+    Trap_Caught_Mon arm holds the monster (MMOVE_NOTHING, no walk).
+    The port's TrapType lacks BEAR_TRAP, so C's eat-a-bear-trap arm is
+    dead (the standing unrepresented-row rule)."""
+    w = _world(hero=make_hero(pos=(2, 2)))
+    trap = Trap(id="trap_0", trap_type=TrapType.SPIKED_PIT, pos=(8, 4), lev=1)
+    w.traps[trap.id] = trap
+    rust = _mon("rust monster", pos=(8, 4), stuck=10)
+    w.actors[rust.id] = rust
+    _fill_sight(w)
+    rng = _PitRng()
+    mmoved, events = monmove.mmove(w, rust, rng)
+    assert mmoved == monmove.MMOVE_NOTHING
+    assert trap.trap_type == TrapType.PIT  # C 3788's downgrade
+    assert not trap.triggered  # the munch consumes NO trigger roll
+    assert rust.meating == 5  # C 3789
+    assert any("munches on some spikes" in getattr(e, "text", "") for e in events)
+    assert rng.choices == 0  # the walk never ran
+
+
+def test_mmove_unstuck_monster_skips_the_head():
+    """The head's gate is the port's mtrapped stand-in (the stuck
+    counter): an UNSTUCK monster standing on a trap runs no mintrap
+    head (the trigger stays un-triggered) and walks straight on --
+    the walk-onto trigger is postmov's check_traps (C 1509)."""
+    w = _world(hero=make_hero(pos=(2, 2)))
+    trap = Trap(id="trap_0", trap_type=TrapType.PIT, pos=(8, 4), lev=1)
+    w.traps[trap.id] = trap
+    orc = _mon("orc", pos=(8, 4))  # NOT stuck
+    w.actors[orc.id] = orc
+    _fill_sight(w)
+    mmoved, events = monmove.mmove(w, orc, SeqRng())
+    assert mmoved == monmove.MMOVE_MOVED
+    assert not trap.triggered  # no head, no roll (the empty SeqRng is
+    # the tripwire: a head draw would raise IndexError)
+    assert orc.pos[0] == 7  # the walk closed in on the hero (x)
+    assert not any("pit" in getattr(e, "text", "") for e in events)

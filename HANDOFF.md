@@ -13,7 +13,50 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the `lined_up` combat skip):
+**Current tree state (the trapped-monster mintrap head):
+Wave 72 landed — the monster mintrap head (HANDOFF §5's first named
+candidate after the `lined_up` skip): `core/traps.py`'s `check_traps`
+trigger body refactored into `_trigger_trap` (the shared half of C's
+mintrap tail — the flag write, the TrapTriggeredEvent, the C 3819-3820
+knowledge writers and the registry effect) + the new `mintrap`
+(trap.c 3736-3843, the monster head): the `t_at` head with the
+already-triggered / disarmed skips, the metallivorous arm's
+spiked-pit half (C 3784-3790 — the spikes are MUNCHED, the trap
+DOWNGRADES to a PIT, `meating = 5`, the munch line) and the trigger
+through `_trigger_trap`.  `mmove`'s head (monmove.c 1735-1744) is
+LIVE: a STUCK monster (the port's `mtrapped` stand-in) runs `mintrap`
+before the walk — a death reports MMOVE_DIED (C 1738-1740) and a
+still-caught monster returns MMOVE_NOTHING (C 1742-1743's
+Trap_Caught_Mon arm; the port reads the outcome off the stuck counter
+the effect set).  **The postmov mintrap (C 1509) moved INSIDE
+`mmove`'s move arm** (the port's walk-onto trigger IS `check_traps`;
+C's order: trap at 1509, door arm at 1519+) — step.py's duplicate
+call for MMOVE_MOVED is gone (the event order is unchanged: trap →
+door → pickup).  **The port shape is the documented model:** C's
+`mtrapped` is a persistent flag with the `rn2(40)` / `m_easy_escape_pit`
+escape lottery (3754-3775); the port's `Monster.stuck` is a COUNTER,
+so the head's gate IS the counter and the escape is the counter
+itself (no escape draw).  C's head has NO trigger roll (the trap
+already holds the monster); the port keeps its 30% stand-in — a MISS
+leaves the un-triggered trap alone and the walk follows (C 1989's
+itsstuck gate then holds a still-stuck monster).  Named skips (each
+with its C span, in `mintrap`'s docstring): the escape lottery,
+`m_easy_escape_pit` (3727-3733 — PM_PIT_FIEND or msize >= MZ_HUGE;
+its readers are ALL in the dead lottery), the `seetrap` display arm
+(3745-3752), the steed / Sokoban / forcetrap / check_in_air arms,
+the madeby_u setmangry tail and the maybe_unhide tail.  **C's
+BEAR_TRAP eat-arm (3777-3783) is DEAD for the port** — the TrapType
+enum has no BEAR_TRAP (the standing unrepresented-row rule).  Suite
+**2410 → 2414 green — the whole-suite run; mypy 154 files + flake8 +
+black clean; the mutation check on the head gate (`if False and
+is_stuck(mon)`) turned exactly the two head pins red, restored,
+re-verified**.  4 new tests in `tests/test_monmove.py`.
+**C facts pinned: C's head has NO trigger roll; the rust monster's
+spiked-pit munch sets `meating = 5` WITHOUT a trigger roll (3784-3790
+runs before the lottery); the port's `stuck` counter ticks ONLY in the
+step's mon_regen arm — `mmove` never decrements it.**
+
+**Previous round (the `lined_up` combat skip):
 Wave 71 landed — the search hook's in_line gate (monmove.c
 1894-1906, HANDOFF §5's first named candidate after the meat system):
 `monster_search_hook` gained C's combat skip — after the
@@ -1238,14 +1281,44 @@ TrapType lacks (it lands with the polymorph wave).
   the boulder / statue kinds) — a ROCK_CLASS-gated arm needs the
   fixture to set `oclass` by hand or use the boulder row.
 
+- **Tooling notes (Dec 13, the mintrap-head wave, Wave 72):**
+  (1) **The stale-runner lesson held a FIFTH time, and the rename
+  dance did NOT save it this time**: the keyword run and the full
+  run disagreed for three consecutive runs (the keyword saw the
+  edited test, the full run kept the pre-edit copy; renaming the test
+  file changed nothing).  The reliable escape is to keep the SOURCE
+  of the disagreement stable and re-run until the two views agree —
+  or better, settle the dispute from the C / the code and pin the
+  OBSERVED shape (this round's `stuck == 1` expectation was right all
+  along; the runner was simply serving an older copy).
+  (2) **The first draft of a refactor that moves a branch across a
+  roll changes the DRAW BUDGET**: moving `check_traps`'s magical-trap
+  arm into the shared `_trigger_trap` helper put it AFTER the 30% roll
+  (the wave-59 order is the arm BEFORE the roll — no roll die for a
+  magical trap); 5 pins went red at once (the empty-SeqRng tripwires).
+  When refactoring a trigger path, re-check which side of every die
+  each branch sits on.
+  (3) **C's mintrap head has NO trigger roll** — the trap already
+  holds the monster (`mtrapped`); the port's 30% stand-in is the
+  head's ONLY die, and a miss must leave the un-triggered trap alone
+  (the C escape-lottery miss shape).  The first draft triggered
+  unconditionally and the "escape" test died as MMOVE_DIED (the port's
+  pit effect deals real damage to a full-hp fixture monster).
+  (4) **A counter's only writer/reader set is a fact to pin before
+  writing the expectation**: the port's `stuck` ticks ONLY in the
+  step's mon_regen arm — `mmove` never decrements it, so a direct
+  `mmove` call leaves the counter at 1 (the itsstuck gate reads it
+  live).  The first draft expected the walk to tick it (it doesn't).
+
 ## 5. Next steps
 
-**The `lined_up` combat skip LANDED in Wave 71 (see §2); before it
-the meat system landed in Wave 70, the trap-knowledge writers in Wave
-69 and the scroll of taming in Wave 68.  The next writable act: the
-monmove follow-ups below (the REMAINING named skips of Waves 60-71,
-each with its machinery), the scroll STUBs (7 of `read.c`'s
-`seffects()` still raise), or the small items below.
+**The trapped-monster mintrap head LANDED in Wave 72 (see §2); before
+it the `lined_up` combat skip landed in Wave 71, the meat system in
+Wave 70, the trap-knowledge writers in Wave 69 and the scroll of
+taming in Wave 68.  The next writable act: the monmove follow-ups
+below (the REMAINING named skips of Waves 60-72, each with its
+machinery), the scroll STUBs (7 of `read.c`'s `seffects()` still
+raise), or the small items below.
 The remaining scroll STUBs each need machinery first —
 `seffect_amnesia` (the skill-drain / spell-forget system,
 PLAN-EXPERIENCE),
@@ -1269,14 +1342,14 @@ writers LANDED in Wave 69, the MEAT SYSTEM LANDED in Wave 70 (see §2
 — postmov's meatmetal / meatobj / meatcorpse arms, the
 `Monster.meating` counter, the m_move meating head and the step's
 digest tick), and the `lined_up` combat skip LANDED in Wave 71 (see
-§2 — the search hook's in_line gate, monmove.c 1894-1906).  The
-`thrwmm` ranged arm's DECISION (mhitm.c 396) stays deferred — the
-flight itself now stops at the target through `ohitmon`, but
-`select_rwep` / `lined_up` still read the HERO, not a monster target.
-The next candidates in priority order: the monster mintrap head
-(m_move 1735-1744 — C's trapped-monster `mintrap` call before the
-walk; needs the monster-side trap trigger, `check_traps` exists),
-the special-move arms (dog_move / covetous / shk-gd-pri / tengu — the
+§2 — the search hook's in_line gate, monmove.c 1894-1906), and the
+monster mintrap head LANDED in Wave 72 (see §2 — `core.traps.mintrap`
++ the m_move head, monmove.c 1735-1744; the postmov mintrap 1509 now
+runs inside `mmove`).  The `thrwmm` ranged arm's DECISION (mhitm.c
+396) stays deferred — the flight itself now stops at the target
+through `ohitmon`, but `select_rwep` / `lined_up` still read the HERO,
+not a monster target.  The next candidates in priority order: the
+special-move arms (dog_move / covetous / shk-gd-pri / tengu — the
 shopkeeper keeps its own core.shk target walk), and the unlock arm
 (monster keys / the MKoT).  The meat wave's follow-ups it did NOT
 take (all named skips of the Wave-70 arms): `revive_corpse` (the Rider

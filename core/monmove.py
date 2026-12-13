@@ -75,8 +75,12 @@ STUBs / named skips (each with the machinery it waits for):
     bars, no regions.  The unicorn avoid arm reads `noteleport_level`
     (no such level) -- the NOTONL flag it sets is therefore never
     consulted (mfndpos's NOTONL gate is dead).
-  - `m_move`'s trapped-monster mintrap head (1735-1744): no monster
-    mintrap.  `itsstuck` (1989) reads the port's stuck stand-in.
+  - `m_move`'s trapped-monster mintrap head (1735-1744) LANDED with
+    Wave 72 (the head runs core.traps.mintrap -- the port's counter
+    model replaces C's persistent mtrapped / rn2(40) escape lottery;
+    the named skips are in core.traps.mintrap's docstring).  C's
+    postmov mintrap (1509) stays the port's check_traps (the 30%
+    stand-in).  `itsstuck` (1989) reads the port's stuck stand-in.
   - the meat system (postmov 1662-1690's meatmetal / meatobj /
     meatcorpse arms) LANDED with Wave 70 (below); what is NOT ported of
     it: `finish_meating` (its live readers are the mimic disguise and
@@ -1637,11 +1641,28 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
         # flat-stat demo monster: the pre-mmove random walk (the old
         # greedy step's fallback); C's every monster carries mons[] data
         return MMOVE_NOTHING, []
-    # C 1735-1744: the trapped-monster mintrap head -- named skip (no
-    # monster mintrap).  C 1747-1752: the meating arm IS ported -- a
-    # feeding monster stands still and digests (the counter is ticked by
-    # the step's mon_regen digest arm AND here is C's own decrement
-    # site; the port ticks once, in the step, and reads the arm here)
+    # C 1735-1744: the trapped-monster mintrap head (Wave 72) -- C's
+    # gate is `mtmp->mtrapped`; the port's stand-in is the stuck counter
+    # (the standing rule).  The head triggers the trap under the
+    # monster's feet (core.traps.mintrap, the port's 30% stand-in);
+    # a death reports MMOVE_DIED (C 1738-1740's Trap_Killed_Mon arm)
+    # and a still-caught monster stands still (C 1742-1743's
+    # Trap_Caught_Mon arm -> MMOVE_NOTHING; the port's outcome is
+    # read off the stuck counter the effect just set).  C's 1745 ptr
+    # re-read (mintrap can polymorph) is dead -- no polymorph.
+    if is_stuck(mon):
+        from .traps import mintrap  # local import: traps imports no cycle
+
+        head_events = mintrap(world, mon, rng)
+        if not mon.alive:
+            return MMOVE_DIED, head_events
+        if is_stuck(mon):
+            # still in the trap: C's Trap_Caught_Mon arm
+            return MMOVE_NOTHING, head_events
+    # C 1747-1752: the meating arm IS ported -- a feeding monster
+    # stands still and digests (the counter is ticked by the step's
+    # mon_regen digest arm AND here is C's own decrement site; the
+    # port ticks once, in the step, and reads the arm here)
     if mon.meating:
         return MMOVE_DONE, []
     hero = world.hero
@@ -1779,6 +1800,15 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # port's actor.pos assignment; msg_mon_movement is a named skip)
     mon.pos = (nix, niy)
     events: List[Event] = []
+    # C 1509: postmov's mintrap -- the port's walk-onto trigger IS
+    # check_traps (the 30% stand-in, the module docstring's named
+    # model); its events precede the door arm's (C's order: the trap
+    # fires at 1509, the door arm runs at 1519+).  The death / off-map
+    # arms (1510-1516) are the caller's: step.py reads the dead
+    # monster off the events it applies.
+    from .traps import check_traps  # local import: traps imports no cycle
+
+    events += check_traps(world, mon.id, rng)
     events += _postmov_door(world, mon, rng)
     # C 1662-1690: the postmov pickup tail -- the meat arms first, then
     # mpickstuff; a meat arm's death reports MMOVE_DIED (C 1667-1680's

@@ -24,7 +24,7 @@ from __future__ import annotations
 from typing import Callable, List, Optional
 
 from .events import Event, MessageEvent, TrapSeenEvent, TrapTriggeredEvent
-from .mondata import haseyes, is_animal, mindless, mon_learns_traps
+from .mondata import haseyes, is_animal, metallivorous, mindless, mon_learns_traps
 from .mondata_data import PM_BAT
 from .rules import (
     apply_damage,
@@ -34,7 +34,7 @@ from .rules import (
     roll,
     teleport_to_floor,
 )
-from .types import DamageType, Trap, TrapType, World
+from .types import DamageType, Monster, Trap, TrapType, World
 from .worn import burnarmor
 
 
@@ -328,6 +328,52 @@ def mons_see_trap(world: World, trap: Trap) -> None:
         mon_learns_traps(mon, TRAP_TTYPS[trap.trap_type])
 
 
+def _trigger_trap(world: World, trap: Trap, actor_id: str, rng) -> List[Event]:
+    """The trigger half of ``check_traps`` -- C's ``mintrap`` TAIL, the
+    part C 3819-3839 runs once a trap goes off: the flag write, the
+    TrapTriggeredEvent, the two trap-knowledge writers (C 3819-3820)
+    and the registry effect.
+
+    Shared by ``check_traps`` (the walk-onto trigger, C's dotrap /
+    postmov 1509 mintrap) and ``mintrap`` (the monster-head trigger,
+    C's m_move 1735-1744 -- Wave 72).  The port's ``TrapSeenEvent`` /
+    "feels something underfoot" arm stays in ``check_traps`` (the 30%
+    walk model's own miss branch); ``mintrap`` never speaks it -- C's
+    ``seetrap`` on the head is gated on the HERO seeing the monster in
+    a pit / bear trap / hole / web (3745-3752, the port's vision model
+    cannot)."""
+    actor = world.actors[actor_id]
+    events: List[Event] = []
+    if trap.trap_type in MAGICAL_TRAP_TYPES:
+        # C: dighole's magical-trap arm -- the blast, then deltrap.
+        # (``check_traps`` answers the magical types BEFORE this
+        # helper, so the arm is the ``mintrap`` head's; the head
+        # spends NO roll die either -- C's magical trap explodes on
+        # the walk with no gate.)
+        events.extend(_explode_generic(world, trap, actor_id, rng))
+        delfloortrap(world, trap)
+        return events
+    trap.triggered = True
+    events.append(TrapTriggeredEvent(trap.id, actor_id))
+    # C 3819-3820 (mintrap, the trap's tail after its already_seen /
+    # forcetrap gates): the triggering actor REMEMBERS the trap type
+    # and every watching monster learns it too.  The port's 30% stand-in
+    # IS the trigger (the module docstring), so both writers run here;
+    # the madeby_u setmangry anger arm (3825-3826) is a named skip
+    # (no anger bookkeeping -- the standing skip of the kick / throw /
+    # taming waves).
+    if actor.mdata is not None:
+        # C 3819 runs for ANY actor -- the hero included (his mtrapseen
+        # is inert: the port has no hero trap knowledge, the dotrap
+        # already_seen arm reads the port's own ``seen`` bit instead)
+        mon_learns_traps(actor, TRAP_TTYPS[trap.trap_type])
+    mons_see_trap(world, trap)
+    effect = TRAP_EFFECTS.get(trap.trap_type)
+    if effect is not None:
+        events.extend(effect(world, trap, actor_id, rng))
+    return events
+
+
 def check_traps(world: World, actor_id: str, rng) -> List[Event]:
     """Called after an actor moves: 30% chance to trigger each trap under
     their feet (same roll as the old demo); otherwise the trap is seen.
@@ -350,31 +396,16 @@ def check_traps(world: World, actor_id: str, rng) -> List[Event]:
         if trap.pos != actor.pos or trap.triggered or trap.disarmed:
             continue
         if trap.trap_type in MAGICAL_TRAP_TYPES:
-            # C: dighole's magical-trap arm -- the blast, then deltrap
+            # C: dighole's magical-trap arm -- the blast, then deltrap.
+            # BEFORE the 30% roll (the wave-59 order: a magical trap
+            # explodes on the walk with NO roll die -- the pinned draw
+            # budget of the magical-trap tests)
             events.extend(_explode_generic(world, trap, actor_id, rng))
             delfloortrap(world, trap)
             continue
         if rng.randint(1, 100) <= 30:
-            trap.triggered = True
-            events.append(TrapTriggeredEvent(trap.id, actor_id))
-            # C 3819-3820 (mintrap, the trap's tail after its
-            # already_seen / forcetrap gates): the triggering actor
-            # REMEMBERS the trap type and every watching monster learns
-            # it too.  The port's 30% stand-in IS the trigger (the
-            # module docstring), so both writers run here; the
-            # madeby_u setmangry anger arm (3825-3826) is a named skip
-            # (no anger bookkeeping -- the standing skip of the kick /
-            # throw / taming waves).
-            if actor.mdata is not None:
-                # C 3819 runs for ANY actor -- the hero included (his
-                # mtrapseen is inert: the port has no hero trap
-                # knowledge, the dotrap already_seen arm reads the port's
-                # own ``seen`` bit instead)
-                mon_learns_traps(actor, TRAP_TTYPS[trap.trap_type])
-            mons_see_trap(world, trap)
-            effect = TRAP_EFFECTS.get(trap.trap_type)
-            if effect is not None:
-                events.extend(effect(world, trap, actor_id, rng))
+            # C 1509 / 3819's mintrap tail (the writers + the effect)
+            events.extend(_trigger_trap(world, trap, actor_id, rng))
         elif not trap.seen:
             trap.seen = True
             events.append(TrapSeenEvent(trap.id))
@@ -388,6 +419,83 @@ def check_traps(world: World, actor_id: str, rng) -> List[Event]:
                 events.append(
                     MessageEvent(f"👣 {actor.name} feels something underfoot.")
                 )
+    return events
+
+
+def mintrap(world: World, mon: Monster, rng) -> List[Event]:
+    """C: trap.c#mintrap (3736-3843) -- the trapped-monster head of
+    ``m_move`` (monmove.c 1735-1744, Wave 72) and C's postmov mintrap
+    (1509).
+
+    The PORT SHAPE differs from C's and is the documented model:
+    C's ``mtrapped`` is a persistent flag (a pit / web holds the
+    monster until the 1/40 escape draw at 3754), while the port's
+    ``Monster.stuck`` is a COUNTER that ticks down every turn (the
+    rules' status tick).  The head therefore fires ONLY while the
+    monster is still stuck (the port's ``mtrapped`` stand-in, the
+    standing ``stuck`` rule), the escape is the counter itself -- no
+    ``rn2(40)`` draw -- and the trigger roll is the port's 30% stand-in
+    (``_trigger_trap``; C's escape draw has no port die).  C's caller
+    maps the port's "still in the trap" outcome to MMOVE_NOTHING (its
+    ``Trap_Caught_Mon`` arm, 1742-1743) and a death to MMOVE_DIED
+    (1738-1740); C's ``Trap_Moved_Mon`` (the teleport traps) needs no
+    head arm -- the port's teleport effect moves the monster and the
+    walk follows.
+
+    The live subset: the ``t_at`` head with the ``!trap`` arm (C 3742-3743
+    -- the port has no persistent mtrapped, so there is nothing to
+    clear), the ``metallivorous`` arm's spiked-pit half (C 3784-3790 --
+    the spikes are MUNCHED, the trap DOWNGRADES to a pit
+    (C 3788's ``trap->ttyp = PIT``) with the munch line and
+    ``meating = 5``, the port's standing counter), the
+    already-triggered / disarmed skips (the port's trap state), the
+    trigger roll itself (the port's 30% stand-in -- C's head has NO
+    roll, the trap already holds the monster; a MISS leaves the
+    un-triggered trap alone and the walk follows, the port's shape for
+    C's escape-lottery miss) and C 3819-3820's knowledge writers +
+    the registry effect (through ``_trigger_trap``; C's
+    ``already_seen``/``rn2(4)`` skip is the port's stand-in's
+    business, like ``check_traps``).
+
+    NAMED SKIPS with their C spans: the ``!rn2(40)`` / ``m_easy_escape_pit``
+    escape lottery (3754-3775 -- the counter model replaces it, the
+    "climbs out of the pit" / "pulls free" lines included), the
+    ``m_easy_escape_pit`` helper (3727-3733 -- its readers are all in
+    the dead lottery), the ``seetrap`` display arm (3745-3752 -- the
+    port's vision has no light-source STUB), the steed arm (3806-3807,
+    no steeds), the Sokoban arm (3808-3810, no sokoban), the forcetrap /
+    forcebungle / ``fixed_tele_trap`` arms (3795-3817 -- NO_TRAP_FLAGS
+    at both call sites), the floor_trigger / check_in_air skip (3812-3813
+    -- no flying) and the madeby_u setmangry anger arm (3825-3826, the
+    standing anger skip) plus the maybe_unhide tail (3834-3840 -- no
+    hiding state)."""
+    events: List[Event] = []
+    for trap in list(world.traps.values()):
+        if trap.lev != world.lev or trap.pos != mon.pos:
+            continue
+        if trap.triggered or trap.disarmed:
+            # C: a spent trap holds nobody (the port's flag state)
+            continue
+        if mon.mdata is not None and metallivorous(mon.mdata):
+            # C 3776-3791.  The port's TrapType lacks C's BEAR_TRAP
+            # (no trap type on the floor answers it -- the standing
+            # unrepresented-row rule), so C's "eats a bear trap!"
+            # arm (3777-3783) is DEAD for the port, not approximated.
+            if trap.trap_type == TrapType.SPIKED_PIT:
+                # C 3784-3790: the spikes are MUNCHED -- the trap
+                # downgrades to a pit, meating = 5
+                events.append(MessageEvent(f"{mon.name} munches on some spikes!"))
+                trap.trap_type = TrapType.PIT
+                mon.meating = 5
+                continue
+        if rng.randint(1, 100) <= 30:
+            # the port's trigger stand-in (the check_traps roll): C's
+            # head has no roll -- the trap already holds the monster
+            # (mtrapped) and the escape lottery (3754) is the counter
+            # model's business; the port's un-triggered + stuck shape
+            # flails the trap instead
+            events.extend(_trigger_trap(world, trap, mon.id, rng))
+        break  # C's t_at answers ONE trap; the walk follows the outcome
     return events
 
 

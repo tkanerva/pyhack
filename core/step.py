@@ -612,10 +612,10 @@ def _monster_turn(world: World, mon_id: str, rng) -> List[Event]:
             # MMOVE_NOTHING).
             mmoved, events = mmove(world, mon, rng)
             if mmoved == MMOVE_MOVED:
-                # C: postmov's mintrap (1509) is the port's
-                # check_traps; the pickup tail already ran inside
-                # mmove (C 1662-1690)
-                events = check_traps(world, mon_id, rng) + events
+                # C: postmov's mintrap (1509) IS the port's
+                # check_traps -- Wave 72 moved it INSIDE mmove (the
+                # postmov arm, C's order: trap then door); the pickup
+                # tail already ran there too (C 1662-1690)
                 return events
             # C's dochug switch (monmove.c 917-933): MMOVE_DONE (1430
             # the search's own-square hit, 1989 itsstuck), MMOVE_NOTHING

@@ -5,6 +5,71 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 72: the trapped-monster mintrap head (monmove.c 1735-1744) — a stuck monster triggers the trap under it before walking (2414 green)
+
+**Why:** HANDOFF §5's first named candidate after the `lined_up`
+skip — the monster mintrap head.  `Monster.stuck` existed since the
+trap waves with live readers (the `itsstuck` gate, `m_can_see_u`'s
+helpless stand-in, kick/throw's gates) and one writer (the pit / web
+EFFECTS), but no monster ever re-triggered a trap it stood in: C's
+`m_move` head (1735-1744) runs `mintrap(mtmp, NO_TRAP_FLAGS)` for a
+trapped monster BEFORE the walk.
+
+**What landed:**
+
+1. **`core/traps.py`**: `check_traps`'s trigger body refactored into
+   `_trigger_trap` (the flag write, the TrapTriggeredEvent, the two
+   knowledge writers C 3819-3820 and the registry effect — the
+   shared half of C's mintrap tail) + the new `mintrap` (trap.c
+   3736-3843, the monster head): the `t_at` head with the
+   already-triggered / disarmed skips, the **metallivorous arm's
+   spiked-pit half** (C 3784-3790 — the spikes are MUNCHED, the trap
+   DOWNGRADES to a PIT, `meating = 5`, the munch line) and the
+   trigger through `_trigger_trap`.  **The port shape is the
+   documented model:** C's `mtrapped` is a persistent flag with the
+   `rn2(40)` / `m_easy_escape_pit` escape lottery (3754-3775); the
+   port's `Monster.stuck` is a COUNTER, so the head's gate IS the
+   stuck counter and the escape is the counter itself (no escape
+   draw).  C's head has NO trigger roll (the trap already holds the
+   monster); the port keeps its 30% stand-in — a MISS leaves the
+   un-triggered trap alone and the walk follows.  C's
+   `m_easy_escape_pit` (3727-3733), the `seetrap` display arm
+   (3745-3752), the steed / Sokoban / forcetrap / check_in_air arms
+   and the madeby_u setmangry tail are named skips with their spans.
+   **C's BEAR_TRAP arm (3777-3783) is DEAD for the port** — the
+   TrapType enum has no BEAR_TRAP (the standing
+   unrepresented-row rule; no trap type on the floor answers it).
+2. **`core/monmove.py`**: `mmove`'s head (C 1735-1744) — a stuck
+   monster runs `mintrap`; a death reports MMOVE_DIED (C 1738-1740's
+   Trap_Killed_Mon arm), a still-caught monster returns
+   MMOVE_NOTHING (C 1742-1743's Trap_Caught_Mon arm — the port reads
+   the outcome off the stuck counter the effect set).  C's 1745 ptr
+   re-read is dead (no polymorph).  **The postmov mintrap (C 1509)
+   moved INSIDE `mmove`'s move arm** (the port's walk-onto trigger IS
+   `check_traps`; C's order: the trap fires at 1509, the door arm at
+   1519+) — `step.py`'s duplicate `check_traps` call for the
+   MMOVE_MOVED case is gone (the events' order is unchanged: trap →
+   door → pickup).
+3. **Tests**: 4 new in `tests/test_monmove.py` — the head's trigger +
+   stay (the walk-shuffle counter is the tripwire), the head's miss
+   fall-through (C 1989's itsstuck gate holds the monster —
+   MMOVE_NOTHING), the spiked-pit munch (the downgrade, `meating =
+   5`, no trigger roll) and the unstuck counter-pin (the empty
+   SeqRng is the tripwire — no head draw).  Suite **2410 → 2414
+   green — the whole-suite run; mypy 154 files + flake8 + black
+   clean; the mutation check on the head gate (`if False and
+   is_stuck(mon)`) turned exactly the two head pins red, restored,
+   re-verified**.
+
+**C facts pinned:** C's head has NO trigger roll — the trap already
+holds the monster (`mtrapped`), and the escape lottery (3754) is the
+port's counter's business; C's `m_easy_escape_pit` is `PM_PIT_FIEND`
+or `msize >= MZ_HUGE` (3731-3732) — its readers are ALL in the dead
+lottery; the rust monster's spiked-pit munch sets `meating = 5`
+WITHOUT consuming a trigger roll (C 3784-3790's arm runs before the
+lottery); the port's `stuck` counter ticks ONLY in the step's
+mon_regen arm — `mmove` never decrements it (the escape-test pin).
+
 ## Wave 71: the `lined_up` combat skip — the search hook's in_line gate (monmove.c 1894-1906) (2410 green)
 
 **Why:** HANDOFF §5's first named candidate after the meat system —
