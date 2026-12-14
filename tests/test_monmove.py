@@ -1059,3 +1059,193 @@ def test_mmove_unstuck_monster_skips_the_head():
     # the tripwire: a head draw would raise IndexError)
     assert orc.pos[0] == 7  # the walk closed in on the hero (x)
     assert not any("pit" in getattr(e, "text", "") for e in events)
+
+
+# ------------------------------------------------------------
+# the unlock arm (Wave 77; C: monmove.c 1554-1575, mon.c 2072-2108,
+# monmove.c 94-103 / 1768-1769)
+# ------------------------------------------------------------
+
+
+def _carry(w, mon, i, otyp):
+    """A real-otyp item into the monster's pack (the pack idiom)."""
+    it = _typed(w, i, int(otyp), mon.pos)
+    it.carrier = mon.id
+    it.pos = None
+    mon.inventory.append(it)
+    return it
+
+
+def test_monhaskey_tool_rows():
+    """C 94-103: the skeleton key and the lock pick count either way;
+    the credit card counts ONLY for_unlocking (C's comment: "true =>
+    credit card ok").  DRAW-FREE (C's m_carrying walks the pack)."""
+    w = _world()
+    orc = _mon("orc")
+    assert monmove.monhaskey(orc, True) is False
+    assert monmove.monhaskey(orc, False) is False
+    _carry(w, orc, 1, O.SKELETON_KEY)
+    assert monmove.monhaskey(orc, True) is True
+    assert monmove.monhaskey(orc, False) is True
+    _carry(w, orc, 2, O.LOCK_PICK)
+    assert monmove.monhaskey(orc, True) is True
+    orc2 = _mon("orc", pos=(8, 5))
+    _carry(w, orc2, 3, O.CREDIT_CARD)
+    assert monmove.monhaskey(orc2, True) is True
+    assert monmove.monhaskey(orc2, False) is False
+
+
+def test_monhaskey_unpinable_by_walk():
+    """The pack scan is the standing unpinable-by-walk shape: a
+    keyless monster's mfndpos refusal and a keyless monster's walk-off
+    are observably identical, so the tool gate is pinned HERE (the
+    draw-free unit), not through the walk (the Wave-76 masked-gate
+    lesson)."""
+    w = _world()
+    orc = _mon("orc")
+    assert monmove.monhaskey(orc, True) is False
+    _carry(w, orc, 1, O.GOLD_PIECE)  # a pack item that is NOT a tool
+    assert monmove.monhaskey(orc, True) is False
+
+
+def test_mon_allowflags_sets_unlockdoor_with_a_key():
+    """C mon.c 2073 + 2107: `can_unlock = (can_open && monhaskey(TRUE))
+    || iswiz || is_rider` -> UNLOCKDOOR.  The keyless orc carries
+    OPENDOOR but NOT UNLOCKDOOR; the key-holder carries both.  The
+    iswiz disjunct is dead (no iswiz field); the is_rider disjunct
+    fires for a real Rider WITHOUT any pack (C's disjunction)."""
+    w = _world()
+    orc = _mon("orc")
+    flags = monmove.mon_allowflags(w, orc)
+    assert flags & monmove.OPENDOOR
+    assert not flags & monmove.UNLOCKDOOR
+    _carry(w, orc, 1, O.SKELETON_KEY)
+    flags = monmove.mon_allowflags(w, orc)
+    assert flags & monmove.UNLOCKDOOR
+    # the Rider: no pack at all -- the is_rider disjunct alone
+    death = _mon("Death")
+    assert monmove.mon_allowflags(w, death) & monmove.UNLOCKDOOR
+
+
+def test_mfndpos_offers_a_locked_door_to_a_key_holder():
+    """C mfndpos 2236-2243: a locked door is refused when the monster
+    lacks UNLOCKDOOR.  The keyless orc (OPENDOOR but no UNLOCKDOOR)
+    is refused the locked square; the key-holder is offered it."""
+    open_sq = ((8, 4), (9, 4), (10, 4))
+    m = make_map(
+        walls=[(x, y) for x in range(12) for y in range(8) if (x, y) not in open_sq]
+    )
+    m.tiles[4][9] = Tile(
+        typ=TerrainType.DOOR, door_mask=DoorMask.LOCKED | DoorMask.CLOSED
+    )
+    w = _world(map_=m, hero=make_hero(pos=(10, 4)), monsters=[_mon("orc", pos=(8, 4))])
+    orc = w.actors["orc_0"]
+    poss, _info = monmove.mfndpos(w, orc, monmove.mon_allowflags(w, orc))
+    assert (9, 4) not in poss  # no key: the locked door is refused
+    _carry(w, orc, 1, O.LOCK_PICK)
+    poss, _info = monmove.mfndpos(w, orc, monmove.mon_allowflags(w, orc))
+    assert (9, 4) in poss  # the lock pick credits UNLOCKDOOR
+
+
+def test_mmove_unlocks_and_opens_a_locked_door():
+    """C postmov 1554-1575: the monster's move ended ON a locked door
+    and carries UNLOCKDOOR (the skeleton key): the door is UNLOCKED AND
+    OPENED (D_ISOPEN -- the LOCKED / CLOSED bits cleared) and the
+    cansee-gated line says "unlocks and opens".  The funnel leaves the
+    door as the orc's only candidate; the hero watches (the fixture's
+    sight).  DRAW-FREE (the empty SeqRng is the tripwire: the unlock
+    arm spends NO die -- C's arm has no lottery)."""
+    open_sq = ((8, 4), (9, 4), (10, 4))
+    m = make_map(
+        walls=[(x, y) for x in range(12) for y in range(8) if (x, y) not in open_sq]
+    )
+    m.tiles[4][9] = Tile(
+        typ=TerrainType.DOOR, door_mask=DoorMask.LOCKED | DoorMask.CLOSED
+    )
+    orc = _mon("orc", pos=(8, 4))
+    w = _world(map_=m, hero=make_hero(pos=(10, 4)), monsters=[orc])
+    _carry(w, w.actors[orc.id], 1, O.SKELETON_KEY)
+    _fill_sight(w)
+    from core.vision import vision_recalc
+
+    vision_recalc(w)  # the hero's IN_SIGHT array over the cleared map
+    mmoved, events = monmove.mmove(w, w.actors[orc.id], SeqRng())
+    assert mmoved == monmove.MMOVE_MOVED
+    assert w.actors[orc.id].pos == (9, 4)  # it moved onto the door
+    assert w.map.tiles[4][9].door_mask == DoorMask.ISOPEN
+    assert any("unlocks and opens a door" in getattr(e, "text", "") for e in events)
+
+
+def test_mmove_key_holder_does_not_smash():
+    """C 1554's gate sits BEFORE the doorbuster arm (1593): a locked
+    door the monster can UNLOCK is unlocked -- the `rn2(2)` smash die
+    is NEVER spent.  The empty SeqRng is the tripwire (a smash arm
+    would raise IndexError)."""
+    open_sq = ((8, 4), (9, 4), (10, 4))
+    m = make_map(
+        walls=[(x, y) for x in range(12) for y in range(8) if (x, y) not in open_sq]
+    )
+    m.tiles[4][9] = Tile(
+        typ=TerrainType.DOOR, door_mask=DoorMask.LOCKED | DoorMask.CLOSED
+    )
+    giant = _mon("stone giant", pos=(8, 4), hp=40, max_hp=40, ac=0)
+    w = _world(map_=m, hero=make_hero(pos=(10, 4)), monsters=[giant])
+    _carry(w, w.actors[giant.id], 1, O.LOCK_PICK)
+    _fill_sight(w)
+    from core.vision import vision_recalc
+
+    vision_recalc(w)
+    mmoved, events = monmove.mmove(w, w.actors[giant.id], SeqRng())
+    assert mmoved == monmove.MMOVE_MOVED
+    assert w.map.tiles[4][9].door_mask == DoorMask.ISOPEN  # unlocked
+    assert not any("smashes" in getattr(e, "text", "") for e in events)
+
+
+def test_mmove_rider_unlocks_without_a_key():
+    """C mon.c 2073-2074: `is_rider(mtmp->data)` credits can_unlock
+    WITHOUT any pack -- a Rider (Death) walks onto a locked door and
+    unlocks it (the is_rider disjunct is the only live half of C's
+    disjunction in the port: no iswiz field, no MKoT)."""
+    open_sq = ((8, 4), (9, 4), (10, 4))
+    m = make_map(
+        walls=[(x, y) for x in range(12) for y in range(8) if (x, y) not in open_sq]
+    )
+    m.tiles[4][9] = Tile(
+        typ=TerrainType.DOOR, door_mask=DoorMask.LOCKED | DoorMask.CLOSED
+    )
+    death = _mon("Death", pos=(8, 4), hp=200, max_hp=200, ac=0)
+    w = _world(map_=m, hero=make_hero(pos=(10, 4)), monsters=[death])
+    _fill_sight(w)
+    from core.vision import vision_recalc
+
+    vision_recalc(w)
+    mmoved, events = monmove.mmove(w, w.actors[death.id], SeqRng())
+    assert mmoved == monmove.MMOVE_MOVED
+    assert w.map.tiles[4][9].door_mask == DoorMask.ISOPEN
+    assert any("unlocks and opens a door" in getattr(e, "text", "") for e in events)
+
+
+def test_mmove_keyless_locked_door_still_smashes():
+    """C 1554's gate fails for a keyless monster: the locked door falls
+    through to the doorbuster arm (1593-1621) -- the `rn2(2)` die IS
+    spent (preset 1: `!rn2(2)` false -> D_BROKEN).  The mutation
+    anchor: neutering the UNLOCKDOOR gate in _postmov_door keeps this
+    green (the fall-through), but neutering it in mon_allowflags /
+    mfndpos turns the offer pin red."""
+    open_sq = ((8, 4), (9, 4), (10, 4))
+    m = make_map(
+        walls=[(x, y) for x in range(12) for y in range(8) if (x, y) not in open_sq]
+    )
+    m.tiles[4][9] = Tile(
+        typ=TerrainType.DOOR, door_mask=DoorMask.LOCKED | DoorMask.CLOSED
+    )
+    giant = _mon("stone giant", pos=(8, 4), hp=40, max_hp=40, ac=0)
+    w = _world(map_=m, hero=make_hero(pos=(10, 4)), monsters=[giant])
+    _fill_sight(w)
+    from core.vision import vision_recalc
+
+    vision_recalc(w)
+    mmoved, events = monmove.mmove(w, w.actors[giant.id], SeqRng(1))
+    assert mmoved == monmove.MMOVE_MOVED
+    assert w.map.tiles[4][9].door_mask == DoorMask.BROKEN
+    assert any("smashes down" in getattr(e, "text", "") for e in events)

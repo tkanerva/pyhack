@@ -13,7 +13,46 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the tengu teleport arm): Wave 76 landed —
+**Current tree state (the unlock arm): Wave 77 landed — HANDOFF
+§5's first named candidate after the tengu arm: the monster-key
+unlock machinery.  `core/monmove.py` gained `monhaskey` (monmove.c
+94-103 — the locking/unlocking-tool test: the skeleton key and the
+lock pick count either way, the credit card ONLY for_unlocking; the
+pack scan is C's `m_carrying` through the local mthrowu import, the
+standing cycle idiom; DRAW-FREE) and the `can_unlock` disjunction of
+C 1768-1769 / mon.c 2073-2074 inside `mon_allowflags` — `(can_open
+and monhaskey(mon, TRUE)) or is_rider(ptr)` -> UNLOCKDOOR (the
+iswiz disjunct is DEAD: the port's Monster has no iswiz field; the
+is_rider disjunct is LIVE for a real Rider — no pack needed).  The
+`mfndpos` locked-door gate (C mon.c 2236-2243) now reads the live
+flag (a keyless monster is still refused the locked square; the
+key-holder is offered it), and `_postmov_door`'s postmov door arm
+gained C's UNLOCK arm (monmove.c 1554-1575): a locked door the
+monster can unlock is UNLOCKED AND OPENED (D_ISOPEN; a TRAPPED door
+is removed, D_NODOOR — C's mb_trapped explosion after it is a named
+skip: no monster explosion / mstun / monster wake_nearto) with
+C's message ladder ("The <name> unlocks and opens a door." /
+"You see a door unlock and open."); the arm sits BEFORE the
+open (1576) and smash-down (1593) arms in C's order, so a key-holder
+NEVER spends the doorbuster `rn2(2)` die.  Named skips (each with
+its C span): the MKoT disarm head (1538-1547, `has_magic_key` —
+artifact.c 2790, no artifacts), the `mb_trapped` sub-arms of all
+three door arms (1560-1562 / 1578-1580 / 1602-1604), the
+iswiz disjunct.  Suite **2464 → 2472 green — the whole-suite run;
+mypy 160 files + flake8 + black clean; the mutation checks on the
+`mon_allowflags` UNLOCKDOOR gate (`if False and (...)`: 3 pins red —
+the allowflags pin, the unlock walk and the rider walk both fail at
+the mfndpos refusal, MMOVE_NOMOVES) and on the `_postmov_door` arm
+gate (`if False and ...`: the two walk pins red through the
+empty-SeqRng tripwire — the fall-through to the smash arm spends the
+`rn2(2)` die), each restored, re-verified**.  8 new tests in
+`tests/test_monmove.py`.
+**C facts pinned: C's `monhaskey` is DRAW-FREE (a pack walk); C's
+UNLOCK arm has NO lottery — the `rn2(2)` die belongs to the
+doorbuster arm alone and a key-holder never spends it; C's
+`can_unlock` disjunction credits a Rider WITHOUT any pack.**
+
+**Previous round (the tengu teleport arm): Wave 76 landed —
 HANDOFF §5's first named candidate after the shk/gd/pri arm: the LAST
 of the C special-move arms of `mmove` (the MAIL_DAEMON arm is dead —
 MAIL_STRUCTURES off).  The new `core/teleport.py` carries the
@@ -1575,9 +1614,11 @@ TrapType lacks (it lands with the polymorph wave).
 
 ## 5. Next steps
 
-**The tengu teleport arm LANDED in Wave 76 (see §2 — the mmove arm,
-monmove.c 1843-1851; the new `core/teleport.py`'s `rloc` / `rloc_to` /
-`rloc_pos_ok` / `mnexto`); the
+**The unlock arm (monster keys) LANDED in Wave 77 (see §2 — `monhaskey`,
+the `mon_allowflags` UNLOCKDOOR disjunction and the `_postmov_door`
+unlock arm, monmove.c 1554-1575); the tengu teleport arm LANDED in
+Wave 76 (see §2 — the mmove arm, monmove.c 1843-1851; the new
+`core/teleport.py`'s `rloc` / `rloc_to` / `rloc_pos_ok` / `mnexto`); the
 shk / gd / pri special-move arm LANDED in Wave 75 (see §2); the
 covetous attack arm landed in Wave 74, before it the dog_move pet arm
 landed in Wave 73, and before that the trapped-monster mintrap head
@@ -1624,11 +1665,14 @@ and the shk/gd/pri arm LANDED in Wave 75 (see §2 — the mmove dispatch,
 monmove.c 1808-1829; `core.shk.shk_move` + `core.priest.pri_move` /
 `move_special`; the gd disjunct dead — no isgd field, no vaults) and
 the tengu teleport arm LANDED in Wave 76 (see §2 — the mmove arm,
-monmove.c 1843-1851; `core.teleport`).  WITH THE TENGU ARM THE LAST
+monmove.c 1843-1851; `core.teleport`) and the unlock arm LANDED in
+Wave 77 (see §2 — `monhaskey` + the UNLOCKDOOR flag + the `_postmov_door`
+unlock arm; the MKoT disarm head and the `mb_trapped` sub-arms stay
+named skips).  WITH THE TENGU ARM THE LAST
 special-move arm of C's `m_move` is DONE (the MAIL_DAEMON arm is dead).
-The next candidates in priority order: the unlock arm
-(monster keys / the MKoT), the `not_special` tail's `u.uswallow` head
-(1853-1854 — needs the swallow machinery), and the pet-wave follow-ups
+The next candidates in priority order: the `not_special` tail's
+`u.uswallow` head (1853-1854 — needs the swallow machinery), and the
+pet-wave follow-ups
 the dog wave did NOT take (all named skips of the Wave-73 arms): `dog_hunger`'s starvation
 (the hungrytime / mhpmax_penalty counters — the pet-hunger wave),
 `dog_invent`'s apport drop-and-fetch lottery (the apport wave), the

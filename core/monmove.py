@@ -106,6 +106,17 @@ STUBs / named skips (each with the machinery it waits for):
   - C's `mappearance && !iswiz` arm of the under-object gate (the
     disguised mimics): the port has no M_AP_TYPE disguise, so the arm
     is dead.
+  - C's postmov MKoT disarm (1538-1547, `btrapped &&
+    has_magic_key(mtmp)`) is DEAD -- no artifacts (artifact.c 2790,
+    the Master Key of Thievery row).  The UNLOCK arm (1554-1575) and
+    the UNLOCKDOOR half of `mon_allowflags` / `m_move`'s `can_unlock`
+    (1768-1769) LANDED with Wave 77 (`monhaskey` below; the
+    iswiz disjunct is dead -- no wizard-of-Yendor fixture; the
+    is_rider disjunct is live for a real Rider).  The trapped-door
+    sub-arms of the unlock / open / smash arms (C 1560-1562 /
+    1578-1580 / 1602-1604, `mb_trapped`) stay named skips: the port
+    has no trapped-door monster explosion (no `Monster.mstun`, no
+    monster `wake_nearto`).
   - `onscary` reads core.place.onscary, whose STUB answers False
     (no Elbereth, no scare-monster scroll on the floor).
   - `is_mines_prize` / `is_soko_prize`: no mines, no sokoban -- vacuous.
@@ -285,7 +296,7 @@ ALLOW_ALL = ALLOW_U | ALLOW_M | ALLOW_TRAPS  # C: mfndpos.h 15
 NOTONL = 0x200000  # avoids the direct line to you (dead -- no unicorn
 # level flag to set it through)
 OPENDOOR = 0x400000  # opens closed doors
-UNLOCKDOOR = 0x800000  # unlocks locked doors (dead -- no keys)
+UNLOCKDOOR = 0x800000  # unlocks locked doors (the monhaskey half)
 BUSTDOOR = 0x1000000  # breaks any doors
 ALLOW_ROCK = 0x2000000  # pushes rocks (dead -- no boulders)
 ALLOW_WALL = 0x4000000  # walks through walls
@@ -1321,6 +1332,24 @@ def meatcorpse(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
 # ------------------------------------------------------------
 
 
+def monhaskey(mon: Monster, for_unlocking: bool) -> bool:
+    """C: monmove.c#monhaskey (94-103) -- whether the monster carries a
+    locking/unlocking tool.  ``for_unlocking`` TRUE credits the credit
+    card (C's comment: "true => credit card ok"); the skeleton key and
+    the lock pick count either way.  The pack scan is C's `m_carrying`
+    (mthrowu.c 1404-1414 -- the port's core.mthrowu copy; local import:
+    the mthrowu <-> monmove cycle is broken at the call site).
+    DRAW-FREE (C's m_carrying walks the pack, no die)."""
+    from .mthrowu import m_carrying  # local import: mthrowu imports monmove
+
+    if for_unlocking and m_carrying(mon, int(O.CREDIT_CARD)) is not None:
+        return True
+    return (
+        m_carrying(mon, int(O.SKELETON_KEY)) is not None
+        or m_carrying(mon, int(O.LOCK_PICK)) is not None
+    )
+
+
 def mon_allowflags(world: World, mon: Monster) -> int:
     """C: mon.c#mon_allowflags (2068-2131) -- the flag set the
     candidate scan (``mfndpos``) runs with.  The live subset:
@@ -1330,9 +1359,10 @@ def mon_allowflags(world: World, mon: Monster) -> int:
     - `passes_walls` -> ALLOW_ROCK | ALLOW_WALL;
     - `is_giant` (the doorbuster) -> BUSTDOOR;
     - `can_open = !(nohands || verysmall)` -> OPENDOOR;
-    - `can_unlock = can_open && monhaskey` -> UNLOCKDOOR -- DEAD:
-      no monster carries keys in the port (the monhaskey half is a
-      named skip; the iswiz / is_rider arms are vacuous).
+    - `can_unlock = (can_open && monhaskey(mon, TRUE)) || iswiz ||
+      is_rider` -> UNLOCKDOOR (Wave 77 -- the monhaskey half is live;
+      the iswiz disjunct is dead -- the port's Monster has no iswiz
+      field; the is_rider disjunct is live for a real Rider).
 
     The Conflict / isshk / ispriest / is_minion / is_human / is_undead
     / unicorn NOTONL arms are dead (no conflict, the shopkeeper and
@@ -1344,6 +1374,8 @@ def mon_allowflags(world: World, mon: Monster) -> int:
         return 0  # C's zeromonst never reaches mon_allowflags
     allowflags = 0
     can_open = not (nohands(ptr) or verysmall(ptr))
+    if (can_open and monhaskey(mon, True)) or is_rider(ptr):
+        allowflags |= UNLOCKDOOR
     if mon.mtame:
         allowflags |= ALLOW_M | ALLOW_TRAPS | ALLOW_SANCT | ALLOW_SSM
     elif mon.mpeaceful:
@@ -1652,9 +1684,11 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
 
     The door arm of postmov (1519-1621) fires when the monster ENDED
     its move on a door: amorphous flows under, a closed door with
-    OPENDOOR opens ("The <name> opens a door."), a still closed / locked
-    door (the doorbuster) smashes down with the `rn2(2)` broken-vs-no-door
-    draw.  The unlock arm is dead (no keys).  C's `msg_mon_movement`
+    OPENDOOR opens ("The <name> opens a door."), UNLOCKDOOR (a locking
+    tool in the pack -- `monhaskey`, Wave 77) unlocks AND opens a
+    locked door ("The <name> unlocks and opens a door."), and a still
+    closed / locked door (the doorbuster) smashes down with the
+    `rn2(2)` broken-vs-no-door draw.  C's `msg_mon_movement`
     (2055) is a named skip (the a11y.mon_movement option is off by
     default; the port has no verbosity option)."""
     if mon.mdata is None:
@@ -2131,14 +2165,15 @@ def m_move_aggress(
 def _postmov_door(world: World, mon: Monster, rng) -> List[Event]:
     """C: monmove.c#postmov's door arm (1519-1621) -- the monster ENDED
     its move on a door square: the amorphous flow-under, the unlock
-    (dead -- no keys), the open (OPENDOOR) and the smash-down
+    (UNLOCKDOOR, Wave 77), the open (OPENDOOR) and the smash-down
     (doorbuster) arms.  `UnblockDoor` (1528-1536) is the doormask
     write + `recalc_block_point` + `vision_recalc`; the port writes
     the mask and recalculates the block point (the step's monster
     phase already refreshed the sight).
 
     The trapped-door arms (the MKoT disarm, mb_trapped) are dead (no
-    monster key); C's `canseeit` ladder reads the port's `can_see`
+    artifacts, no monster explosion); C's `canseeit` ladder reads the
+    port's `can_see`
     (the hero's view) for the see/hear lines and `m_can_see_u` for the
     monster-visibility half of C's `canspotmon` (the house idiom --
     the port has no per-monster knowledge state).
@@ -2170,14 +2205,29 @@ def _postmov_door(world: World, mon: Monster, rng) -> List[Event]:
             verb = "flows" if ptr.mlet == S_LIGHT else "oozes"
             return [MessageEvent(f"The {mon.name} {verb} under the door.")]
         return []
-    # C 1554-1575's unlock arm is DEAD (no monster keys; the
-    # can_unlock monhaskey half is the named skip) -- a locked door
-    # falls through to the doorbuster arm below (C's comment there:
-    # mfndpos guarantees a locked square here must be a doorbuster).
+    if mask & DoorMask.LOCKED and flags & UNLOCKDOOR:
+        # C 1554-1575: the UNLOCK arm -- a monster carrying a locking
+        # tool (UNLOCKDOOR: monhaskey or a Rider) unlocks AND opens the
+        # locked door.  UnblockDoor's mask: `!btrapped ? D_ISOPEN :
+        # D_NODOOR` (a trapped door is REMOVED -- C's mb_trapped
+        # explosion then runs; the port keeps the mask write and the
+        # named-skip shape of the open arm: no explosion, no death
+        # check, no message on the trapped path).  C's MKoT disarm
+        # head (1538-1547, has_magic_key) is dead -- no artifacts.
+        tile.door_mask = DoorMask(0) if btrapped else DoorMask.ISOPEN
+        recalc_block_point(world, pos)
+        if btrapped:
+            return []
+        if canseeit and m_can_see_u(world, mon):
+            return [MessageEvent(f"The {mon.name} unlocks and opens a door.")]
+        if canseeit:
+            return [MessageEvent("You see a door unlock and open.")]
+        return []
     if mask == DoorMask.CLOSED and flags & OPENDOOR:
         # C 1576-1592: open the door (UnblockDoor: the doormask write
         # + recalc_block_point; the trapped sub-arm's mb_trapped is
-        # dead -- no monster key)
+        # dead -- no monster explosion; C's MKoT disarm head above
+        # already cleared the TRAPPED bit for a key-holder)
         tile.door_mask = DoorMask(0) if btrapped else DoorMask.ISOPEN
         recalc_block_point(world, pos)
         if canseeit and m_can_see_u(world, mon):
@@ -2336,6 +2386,7 @@ __all__ = [
     "OPENDOOR",
     "PRACTICAL_CLASSES",
     "SQSRCHRADIUS",
+    "UNLOCKDOOR",
     "can_carry",
     "can_touch_safely",
     "curr_mon_load",
@@ -2346,6 +2397,7 @@ __all__ = [
     "mon_allowflags",
     "mon_would_consume_item",
     "mon_would_take_item",
+    "monhaskey",
     "meatcorpse",
     "meatmetal",
     "meatobj",

@@ -5,6 +5,50 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 77: the unlock arm (monmove.c 1554-1575) + monhaskey — a monster carrying a locking tool unlocks and opens a locked door (2472 green)
+
+**Why:** HANDOFF §5's first named candidate after the tengu arm —
+the monster-key unlock machinery.  C's pieces: `monhaskey` (monmove.c
+94-103 — the locking/unlocking-tool test), the `can_unlock`
+disjunction of `m_move` (1768-1769) / `mon_allowflags` (mon.c
+2073-2074) — `(can_open && monhaskey(mtmp, TRUE)) || mtmp->iswiz ||
+is_rider(mtmp->data)` — and postmov's UNLOCK arm (1554-1575): a
+locked door the monster can unlock is unlocked AND opened, with the
+"unlocks and opens" message ladder; the arm sits BEFORE the open
+(1576) and smash-down (1593) arms, so a key-holder never spends the
+doorbuster `rn2(2)` die.
+
+**What landed:**
+
+1. **`core/monmove.py`**: `monhaskey` (the skeleton key and the lock
+   pick count either way, the credit card ONLY for_unlocking — C's
+   comment; the pack scan is C's `m_carrying` through the local
+   mthrowu import, the standing cycle idiom; DRAW-FREE) and the
+   `can_unlock` disjunction inside `mon_allowflags` -> UNLOCKDOOR
+   (the iswiz disjunct DEAD — the port's Monster has no iswiz field;
+   the is_rider disjunct LIVE for a real Rider — no pack needed).
+   The `mfndpos` locked-door gate (mon.c 2236-2243) reads the live
+   flag; `_postmov_door` gained the UNLOCK arm (D_ISOPEN; a TRAPPED
+   door is removed — C's mb_trapped explosion after it is a named
+   skip: no monster explosion / mstun / monster wake_nearto) with
+   C's message ladder.  Named skips (each with its C span): the MKoT
+   disarm head (1538-1547, `has_magic_key` — artifact.c 2790, no
+   artifacts), the `mb_trapped` sub-arms of all three door arms
+   (1560-1562 / 1578-1580 / 1602-1604), the iswiz disjunct.
+   8 new tests in `tests/test_monmove.py`; suite **2464 → 2472 green
+   — the whole-suite run; mypy 160 files + flake8 + black clean; the
+   mutation checks on the `mon_allowflags` UNLOCKDOOR gate (neutered:
+   exactly 3 pins red — the allowflags pin + the two walk pins, both
+   failing at the mfndpos refusal) and on the `_postmov_door` arm
+   gate (neutered: the two walk pins red through the empty-SeqRng
+   tripwire — the fall-through to the smash arm spends the `rn2(2)`
+   die), restored, re-verified**.
+
+**C facts pinned: C's `monhaskey` is DRAW-FREE (a pack walk, no die);
+C's UNLOCK arm has NO lottery — the `rn2(2)` die belongs to the
+doorbuster arm alone and a key-holder never spends it; C's
+`can_unlock` disjunction credits a Rider WITHOUT any pack.**
+
 ## Wave 76: the tengu teleport arm (monmove.c 1843-1851) + core.teleport (rloc / rloc_to / mnexto) — a tengu blinks away on its turn (2464 green)
 
 **Why:** HANDOFF §5's first named candidate after the shk/gd/pri arm
