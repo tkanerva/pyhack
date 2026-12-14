@@ -1,0 +1,89 @@
+# Skip audit — "skips now reachable" after Wave 82
+
+The port's discipline is that every deferred branch names the machinery
+it waits for.  That discipline only pays off if the list is *re-read*
+after the machinery lands.  This is that re-read, done with the
+doc-debt pass.
+
+**How it was done.** Every `named skip` / `no X` / `no writer yet`
+claim in `core/` (≈200 comment sites plus the docstring bullets) was
+checked against the tree: does the named machinery exist today?  The
+ones that do are *live divergences*; the ones whose reason is stale are
+*wrong prose*.  The checks were by hand (grep + reading the named
+module); nothing here is asserted from memory of the plan files.
+
+**The permanent half.** `ARCHITECTURE.md` now defines a machine-readable
+marker, and `tools/list_skips.py` retrieves it:
+
+    SKIP: <c file> <span> — needs <machinery> — <what is deferred>
+
+```
+python tools/list_skips.py             # the table
+python tools/list_skips.py --by-need   # grouped by the machinery waited for
+python tools/list_skips.py --check     # exit 1 on a malformed marker
+```
+
+This pass seeds the ledger with the markers whose `needs` is real
+(`swallow`, `poly`, `steed`, `mspeed`, `shop-sellobj`, `shop-shipobj`,
+`mon-worn-gear`, …) and records the now-reachable ones below.
+
+---
+
+## 1. Skips that are reachable NOW (the audit's real output)
+
+Ordered by how cheap they are to close.  Each one says what named the
+machinery and what has to be threaded in.
+
+| # | site | C span | why it is reachable | work to close |
+|---|---|---|---|---|
+| 1 | `core/scrolls.py::_seffect_scare_monster` | read.c 1473-1474 | `Monster.mtame` (Wave 68) | **fixed in this pass** — `ct += 1` is now `if not other.mtame: ct += 1` |
+| 2 | `core/throw.py::ok_to_throw` | dothrow.c 310 `check_capacity` | `invent.near_capacity` / `EXT_ENCUMBER` (PLAN-INVENT D, Wave 26); `pickup.doloot_core` already uses the pair as C's `check_capacity` | one `if near_capacity(hero) >= EXT_ENCUMBER` gate + the "you are carrying too much to throw" line |
+| 3 | `core/monmove.py::mon_would_consume_item` dogfood arm | monmove.c 1044-1047 | `Monster.mtame` (W68), the edog fields (W78-82), `dogmove.dogfood` (W73) | thread `world` + `rng` into the function (dogfood spends the `obj_resists(0,95)` lottery); `has_edog()` is the port's always-true |
+| 4 | `core/mthrowu.py::breamm` pet-hunger arm | mthrowu.c 1138-1144 | `Monster.mtame` + `Monster.hungrytime` | 2 lines: `if mon.mtame and mon.hungrytime >= 10: mon.hungrytime -= 10` (C's `!isminion` is the port's always-true) |
+| 5 | `core/kick.py` encumbrance-clumsy computation | dokick.c | `invent.inv_weight` / `weight_cap` (W26) | the clumsy chance + its lines |
+
+None of 2-5 was closed in this pass: each changes a draw budget or a
+message and so belongs to a wave with tests and a mutation check, not
+to a doc commit.  They are named here so the next wave can take them in
+order.
+
+## 2. Stale prose fixed in this pass (the reason named missing machinery)
+
+| file | what was wrong | now |
+|---|---|---|
+| `core/types.py` `ScrollType` | "the five implemented effects … the rest are STUBs" | 15 of 22 dispatch, the 7 remaining named |
+| `core/types.py` `Monster.cknown` | "No writer yet" | writer is `pickup.look_inside` (Wave 37) |
+| `core/types.py` `Monster.mtrapseen` | "No writer yet … the m_search_items trap gate never fires" | writers are `traps.mons_see_trap` + `check_traps` (Wave 69) |
+| `core/types.py` `Monster.mtame` | "No writer yet … the edog extra stays unported" | writer `tame.tamedog` (W68) + `dog_eat` (W82); the edog fields are listed |
+| `core/monmove.py` docstring | "no tameness (mtame is always 0 today) … `dog_eat` is the `_m_consume_obj` stand-in" | the edog half landed (W78-82); the dogfood arm is the reachable one |
+| `core/monmove.py` `m_search_items` | "`mtrapseen` … no writer exists yet" | writers landed (W69) |
+| `core/monmove.py` covetous head | "the port has no mgoal field" | `Monster.mgoal` exists (W74); no writer yet |
+| `core/worn.py` ×4 | "EF_PAY … no shops" / "destroy-armor scroll … no live call site" | the shop landed (W5's 4a-4d) but `mkobj.costly_alteration` is unported; the scroll call site exists (`scrolls._seffect_destroy_armor`) |
+| `core/throw.py` ×5 | "§5.3, no shops" | the shop landed; `shk.c`'s `sellobj` / `ship_object` are the unported part |
+| `core/mthrowu.py` ×2 | "no shop", "no pets in the demo / no EDOG" | as above; the pet arm is reachable (§1 #4) |
+| `core/zap.py` | "no shops today" | `shk.c`'s `pay_for_damage` is the unported part |
+| `core/detect.py` `mfind0` | "no `Monster.mtame`" | `mtame` is live; the missing piece is a `y_monnam` namer |
+| `core/invent.py` ×2 | "`cknown` … no writer yet" | writer is `pickup.look_inside` (Wave 37) |
+| `core/kick.py` | "`monflee` (no pets …)" | the pet state landed; no mimic / alignment record is the live reason |
+| `ARCHITECTURE.md` | "the first five scrolls … seventeen STUBs", "Still future work: the mon-vs-mon combat", the whole queue | rebuilt from the tree |
+| `PLAN-EXPERIENCE.md` / `PLAN-ARMOR.md` | status headers predate their landings | LANDED status + the deferred list pointed at |
+
+## 3. What this audit did NOT do
+
+- **The corpus is not fully marked yet.**  The `SKIP:` ledger has the
+  markers this pass added (the audited sites); the ~150 docstring-level
+  "named skip" bullets across `monmove.py`, `mthrowu.py`, `dogmove.py`,
+  `kick.py`, `mhitu.py`/`mhitm.py`, `zap.py`, `lock.py`, `priest.py`,
+  `shk.py`, `scrolls.py` still read as prose.  Converting them is
+  mechanical but large: a wave of its own (grep `named skip`), done
+  module by module so the diff stays reviewable.
+- **`needs` has no "is this machinery in the tree yet?" oracle.**  The
+  tool only parses and groups.  The next step (a `--retired` mode that
+  cross-checks `needs` against a list of landed systems) is worth doing
+  once the ledger is complete; today the audit is the manual version.
+- **A few stale claims were noted but not touched** because the code
+  path was not verified in this pass: `kick.py`'s "the port's monsters
+  do not move on a kick (no `mmove()`)" (mmove has existed since Wave
+  61 — the `maybe_mnexto` skip itself is real), and the `mhitm.py` /
+  `mhitu.py` helper notes that say "no polymorph" in the same sentence
+  as a live mechanic.

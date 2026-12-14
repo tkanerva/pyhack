@@ -68,7 +68,39 @@ turn. The core has **no I/O, no global state, and no broadcast bus**:
         +-- object genesis         (mkobj.py: the mkobj.c funnel, the
         |                          containers, mkgold)
         +-- rules                  (rules.py: dice, resist, apply_damage,
-                                        level_difficulty, process_events)
+        |                          level_difficulty, process_events)
+        +-- experience             (experience.py: the exper.c port --
+        |                          the kill-XP formula and the level-up;
+        |                          the grant sits in rules.apply_damage)
+        +-- monster move           (monmove.py: mmove -- the approach,
+        |                          the mfndpos scan, the selection loop,
+        |                          the postmov door / pickup tail and the
+        |                          special arms; dogmove.py: dog_move,
+        |                          dog_goal, dog_invent, dog_hunger,
+        |                          dog_eat, best_target / pet_ranged_attk
+        |                          -- the pet; tame.py: tamedog /
+        |                          maybe_tame / seffect_taming)
+        +-- monster combat         (mhitm.py: mattackm / mdisplacem /
+        |                          mdamagem -- monster vs monster; it
+        |                          APPLIES its damage in place, the one
+        |                          documented exception to the
+        |                          producer-defer rule)
+        +-- monster missiles       (mthrowu.py: thitu / m_throw / breamm /
+        |                          spitmm / thrwmu / ohitmon; throw.py:
+        |                          the hero's dothrow / dofire / throwit /
+        |                          autoquiver; bhit.py: the shared flight
+        |                          walker)
+        +-- teleport               (teleport.py: rloc / rloc_to /
+        |                          rloc_pos_ok / mnexto)
+        +-- shop                   (shk.py: the shopkeeper -- the price
+        |                          chain, the bill, the robbery, the
+        |                          dialogue, the movement, the anger
+        |                          machine)
+        +-- priest                 (priest.py: priestini / intemple /
+        |                          do_pray / do_offer / move_special /
+        |                          pri_move)
+        +-- engrave                (engrave.py: the engrave.c subset)
+        +-- kick                   (kick.py: dokick / ghitm)
 ```
 
 `ui/web/` is the second front-end: the same `step()` behind a small
@@ -185,12 +217,17 @@ details live in the PLAN-*.md files and the module docstrings):**
   UP_BLOCKED / UP_TEMP / UP_ARTIFACT halves stay STUBs (the props.py
   docstring).
 - Scroll reading (core/scrolls.py, the read.c port): `ReadCommand`
-  (C: 'R'/'r') + `read_scroll()` implement the first five C
-  `seffects()` — blank paper, enchant weapon, enchant armor, remove
-  curse, teleportation; the remaining seventeen handlers are STUBs
-  (each with its C provenance in the module docstring).  The
-  teleport collapses C's cursed level-teleport and the blessed
-  getpos destination to the random floor-tile set.
+  (C: 'R'/'r') + `read_scroll()` dispatch 15 of C's `seffects()` —
+  blank paper, enchant weapon, enchant armor, destroy armor, remove
+  curse, confuse monster, scare monster, teleportation, light, create
+  monster, fire, earth, punishment, charging and taming (the last
+  three from Waves 55-57, the taming from Wave 68).  The remaining
+  seven — genocide, gold detection, food detection, identify, magic
+  mapping, amnesia and stinking cloud — raise `NotImplementedError`
+  (each names its C provenance and the machinery it waits for in the
+  module docstring).  The teleport collapses C's cursed
+  level-teleport and the blessed getpos destination to the random
+  floor-tile set.
 - Rings (PLAN-RING.md, core/rings.py): donning / doffing a ring is a
   *producer* — `ring_on` / `ring_off` emit the `DiscoveryEvent` + the
   attribute messages, and the identity mutation (`Item.dknown` /
@@ -580,8 +617,14 @@ details live in the PLAN-*.md files and the module docstrings):**
   core/monmove.py -- the approach computation, the mfndpos candidate
   scan, the selection loop, the postmov door arm: monsters open and
   smash doors, flee, walk confused; the item search runs inside it).
-  Still future work: the mon-vs-mon combat (mattackm), remembered
-  positions (mux/muy), M2_WANDER, waking sleepers by sound.
+  The special-move arms landed in Waves 73-77 (the pet's `dog_move`,
+  the covetous attack, the shk / priest, the tengu teleport, the
+  monster-key unlock), the monster-target attack arms in Waves 62-67
+  (core/mhitm.py: `mattackm` / `mdisplacem` -- monster vs monster)
+  and the monster's own missiles / breath in Waves 20-33 and 64-66
+  (core/mthrowu.py).  Still future work: remembered positions
+  (mux/muy), M2_WANDER, waking sleepers by sound, the swallow head of
+  `m_move` (monmove.c 1853-1854 -- no swallow state yet).
   A monster that cannot see the hero random-walks (C: wander).
 - Web/pit "stuck" lasts 10 turns (NetHack: escape checks).
 - Spell study/learning mechanics dropped; books have pages (`spe`)
@@ -615,145 +658,107 @@ details live in the PLAN-*.md files and the module docstrings):**
 
 ## Suggested next steps
 
-Wave 4a/4b has landed (core/makemon.py / core/mkobj.py /
-core/place.py; the 480-row `mksobj` smoke; generated levels stocked
-from the tables; the demo still byte-identical), and so has the monster
-table: `tools/convert_monsters.py` reads `include/monsters.h` and
-rewrites `core/monst_data.py` in C order, so `mons[]` is the whole 383
-rows and `rndmonst_adj` / `mkclass` draw the real distribution (every
-corpse, statue and special room reads it; a half-filled table makes
-bugs look like tuning, PLAN-MAKEMON §4.6).  The queue, in dependency
-order (the terrain item LANDED: `set_levltyp` + `mkfount` / `mksink`
-/ `mkaltar` / `mkgrave` in core.mklev, `fill_ordinary_room`'s
-fountain / sink / altar / grave rolls taken in C order, `Tile
-.altarmask` + the AM_* / `align2amask` block in core.monst_defs —
-the writer Wave 5's `mkswamp` and the temple altar needed; the
-temple itself has landed with it, queue item 1):
+The queue as of Wave 82 (the pet-eat wave), in dependency order.
+Every item names the module it lands in and the machinery it is
+waiting for.  A landed item is deleted from this list, not struck
+out: the history is in `CHANGES.md`.
 
-1. **Wave 5: special rooms** (PLAN-SPECIAL-ROOMS.md), in the plan's
-   own staging: the temple (phase 1: core/priest.py + mktemple +
-   Epri + the #pray / #offer refusals + the entry hook) and the zoo
-   family (phase 2: `fill_zoo` in C order with the gold budget, the
-   pickers as `mkclass` + `makemon` fill-ins, the
-   `fill_special_room` dispatcher in mkroom (C: sp_lev.c -- the trap
-   about its home is in the plan) with the VAULT gold branch,
-   `Room.needfill` + the do_room_or_subroom reset, and the two
-   missing `_roll_special_room` conditions: the medusa cap faked as
-   `world.max_lev - 5` + the `G_GONE` pre-checks) are LANDED (tests/
-   test_zoo.py), and so is the swamp (phase 3: the engraving half of
-   phase 0 in core.engrave + `mkswamp` -- the pools on the (sx+sy)%2
-   squares through set_levltyp, the eels / fungus, tests/test_swamp.py
-   + tests/test_engrave.py); and so is the shop's first phase (4a: the
-   shknam.c `shtypes[]` table + name lists as data, `mkshop`'s room
-   pick, core.shk's stock_room / shkinit / nameshk / the door fix-up,
-   tests/test_shop.py) and the shop's billing half (4b: the price
-   chain `getprice` / `get_cost`, the `BillEntry`-dict bill +
-   `onbill` / `billable` / `add_one_tobill` / `sub_one_frombill` /
-   `shop_debt`, the pickup hook + `costly_spot` / `inhishop`, the
-   `in_shop` tracking + the no_charge enter/leave marks, and the `Pay`
-   command `p` -> `do_pay`; tests/test_shop.py's 4b section) and the
-   shop's police (4c: the leave-robbery `stolen_value` / `rob_shop` +
-   the hostile flip / `surcharge`, the door block `block_door`, the
-   EF_PAY reprice `alter_cost` (wired into the enchant scrolls), and
-   the death-time inheritance `paybill` / `inherits`;
-   tests/test_shop.py's 4c section) and the shop's behaviour
-   (4d: the dialogue `shk_entered` / `shk_left` on the `track_shop`
-   hook, the `TalkCommand` -> `shk.talk` / `shk_chat`, the `shkname`
-   honorific, the keeper's movement `shk_target` in core.step's
-   monster turn, and the anger state machine `angry_shk_exists` /
-   `rouse_shk` / `pacify_shk` / `make_happy_shk`; tests/test_shop.py's
-   4d section) and the vault (phase 5: `create_vault`'s 2x2
-   reservation in makerooms, makelevel's sealed lit VAULT block --
-   the double-filled hoard, the vtele niche, the shop roll's
-   `++room_threshold`; tests/test_vault.py).  The plan is complete
-   (the vault.c guard stays a separate system).  shk.c is billing
-   before it is a room, which is why the shop is last and lands in
-   sub-phases.
-2. **The genesis residue** — ✅ **the three major pieces landed**
-   (the "genesis residue" session): phase E's `m_initweap` /
-   `m_initthrow` / `m_initinv` species kits, `splitobj` / `unsplitobj`,
-   and the merge rules (`mergable` / `merged` / `merge_choice` /
-   `stackobj` / `splittable`) including the container and pickup merge
-   points.  What is left of this item: phase F's groups / `grow_up` /
+1. **The last seven scroll `seffects()` STUBs** (`core/scrolls.py`):
+   `seffect_amnesia` (the skill-drain / spell-forget system),
+   `seffect_identify` and `seffect_magic_mapping` (the identification
+   system), `seffect_food_detection` and `seffect_gold_detection` (the
+   detect.c wave and the map-object display machinery),
+   `seffect_genocide` (the monster-generation system) and
+   `seffect_stinking_cloud` (C's `create_gas_cloud`, read.c
+   3083-3106 -- the gas-cloud / region machinery).  Each needs its
+   machinery first; the docstring says which.
+2. **The identification system** (`identify` / `magic mapping` /
+   gold / food detection): the detect.c map-object display half
+   (`clear_stale_map` / `map_object` / `strange_feeling`) plus the
+   appearance layer.  Unblocks four of the scroll STUBs at once.
+3. **The polymorph wave** (PLAN-POLYMORPH.md -- still "planned,
+   nothing implemented"): the single biggest source of named skips
+   (`poly_when_stoned`, `slimer`, the chameleon / mimic rows, the
+   polymorph trap), so it keeps costing the most while it is open.
+4. **The monster-AI residues** (the named skips of Waves 60-82): the
+   `u.uswallow` head of `m_move` (monmove.c 1853-1854 -- needs the
+   swallow machinery; porting the gate alone would be dead code),
+   `mon_catchup_elapsed_time`, the `mtrack` backtracking (the tracking
+   state), `revive_corpse` (the timeout.c wave), the `mstun` write (no
+   monster-stun field), `domonnoise`, and the `setmangry` anger
+   bookkeeping.
+5. **The genesis residue**: PLAN-MAKEMON phase F's groups / `grow_up` /
    `clone_mon` / `create_critters`, `m_dowear` (a monster's kit is
-   carried, not worn), the rust / rot / corrode half of
-   `mkobj_erosions`, and the muse.c item pickers whose rolls are taken
-   but not spent.  (The fire-trap-erodes-armour regression test is DONE
-   — `tests/test_erosion.py`, which is also PLAN-ARMOR.md phase 4's
-   suite and the ring suite's sibling: both landed together, and
-   between them they found the missing `Item.oerodeproof` field.  The
-   `Item.charges` -> `spe` migration landed with PLAN-INVENT.md phase A.)
-3. **Wave 6: the inventory core** (PLAN-INVENT.md / PLAN-PICKUP.md /
-   PLAN-DROP.md — invent.c / pickup.c / do.c + wield.c): phase A is
-   in (`core/invent.py`: the pack, the letters, the single writer), so
-   is phase B (stacking), phase F's display half
-   (`display_inventory` / `xprname` / the reduced `doname`; the
-   console's `i` family, which costs no turn), phase C in full
-   (the `core/objnam.py` naming module, `xname` / `doname` / the
-   articles — and the message re-routing through it, Wave 25: each
-   site reads the naming function C uses there),
-   and so is PLAN-DROP.md, the pack's floor / hand half (the drop
-   family + the weapon slots + the `'A'` command + the
-   case-sensitive keymap — the bullet above; the plan is archived to
-   `done/`).  Weight / encumbrance (D) landed with Wave 26; the rest
-   of the plan's staging — gold (E), selection (G) —
-   is what turns the pack into NetHack's.  **PLAN-THROW is next in the
-   queue** (item 7): it now has every primitive it needs — `splitobj`,
-   `freeinv`, `place_object`, `stackobj`, the merge rules and the
-   PLAN-DROP C/D weapon slots.  **Its phases 0, A and B have landed**
-   (the throw substrate session + the phase B wave): the audit
-   re-run, `core/bhit.py` (the reduced `bhit` both throw halves walk
-   with), `core/throw.py` (the hero's `t` -- the single-shot path of
-   dothrow.c, the `ThrowCommand`, and the `t` -> `#talk` keymap
-   commit), `weapon.throwing_weapon`, `invent.mshot_xname`,
-   `hero.mdata = MONS[PM_HUMAN]` (C's
-   `gy.youmonst.data` -- the hero is now a monster `dmgval` can be
-   asked about), the `owt` stamp in `worldgen` and `conftest.equip`.
-   Phase C (the volley) is next.
-4. ~~**The small UI debt**: wire `QuaffCommand`~~ — DONE (the drop /
-   wield wave's keymap: lowercase `q<letter>` quaffs, capital `Q`
-   still quits; the keymap table test pins both).
-5. **Scrolls**: fill in the STUBs of `core/scrolls.py` as their
-   machinery lands (the C provenance of each is in the module
-   docstring); next candidates on existing machinery:
-   SCR_DESTROY_ARMOR (the wrapper around the already-real
-   `worn.disintegrate_arm`), SCR_LIGHT (a `lit` flag on Tile),
-   SCR_CONFUSE_MONSTER (rules over nearby monsters).
-6. **Full monster AI** (`mmove()`) on the ported vision: doors and
-   fleeing landed in Wave 61 (core/monmove.py); remaining: the
-   mon-vs-mon combat (mattackm / mdisplacem), remembered positions
-   (mux/muy), M2_WANDER, waking sleepers by sound.
-7. **Wave 7 / 8, then the special levels**: throwing (PLAN-THROW.md,
-   dothrow.c + mthrowu.c — the shared walker `core/bhit.py`, the
-   substrate and the hero's `core/throw.py` (the `t`, single-shot)
-   are in; the volley (C), the `f` / quiver (D), up-down (E),
-   breakage (F), the monsters' `core/mthrowu.py` (G) and spit /
-   gold / tether (H) are not), breath weapons (PLAN-BREATH.md, the
-   zap.c dobuzz beam engine), then PLAN-SPLEV.md's `des` API + the
-   lua level programs (the most parallelisable piece left).
-8. If the system/entity matrix grows, evolve into a lightweight ECS
-    — the events-out design stays the same.
-9. **`lock.c`'s keys** (`use_key` / `pick_lock`) -- **both halves
-    landed**: the kick half as PLAN-KICK.md phase A (`#kick`,
-    `core/kick.py`: the locked door is kicked down, the secret door
-    uncovered, the door port's `b_trapped` STUB has its second
-    caller), and the key / lockpick half as phase B (Wave 15,
-    `core/lock.py` + `ApplyCommand` + the console's `a`: C 5.0 has no
-    `use_key` -- the key path IS `pick_lock` -- the door and the chest
-    branches, the picklock occupation, the key ring already in the
-    tree via the shopkeeper's makemon kit).  The one progression risk
-    on a generated level (PLAN-SEARCH.md §5) is closed twice over:
-    a found-but-locked door answers to the foot AND to the key.
-    ~~What remains of the item is PLAN-KICK.md phase C only~~ —
-    **DONE** (Wave 43: the detect.c remainder -- `findit()` /
-    `mfind0()` / the autosearch intrinsic -- landed; PLAN-KICK is
-    complete).
+   carried, not worn -- PLAN-ARMOR.md §5), the rust / rot / corrode
+   half of `mkobj_erosions`, and the muse.c item pickers.
+6. **PLAN-SPLEV.md** -- nothing implemented: the `des` API
+   (`core/des.py`, the selection, the map fragments) plus the
+   `dat/*.lua` level programs.  Its prerequisites now exist
+   (`des.room` -> `fill_special_room`, `des.object` -> `mksobj`), so
+   it is the most parallelisable piece left.
+7. **The endgame surface and the gods**: the Amulet, the planes, and
+   the `core.stairs` win stand-in ("reach depth 20" / "all monsters
+   cleared"); `src/pray.c` (prayer / sacrifice / donation / altar
+   wrath / the priest_talk service economy) -- `#pray` / `#offer`
+   still refuse with C's misaligned-altar line.
+8. **One home per C function**: `core/weapon.py` still carries 11
+   `NotImplementedError` stubs (`select_rwep`, `select_hwep`,
+   `mon_wield_item`, `possibly_unwield`, `mwepgone`, ...) whose real
+   implementations live in `core/mthrowu.py`, and `core/worn.py`
+   still has the 16 `<Type>_on` / `<Type>_off` stubs.  A caller that
+   imports a moved name from the old home fails at run time.
+9. **The remaining plan residue**: the ring active effects
+   (PLAN-RING.md), `#adjust` (PLAN-INVENT phase H), the loot menus
+   (`loot_classify` / `loot_xname` -- a monster-pack wave).
+10. If the system/entity matrix grows, evolve into a lightweight ECS
+    -- the events-out design stays the same.
 
-Also due: rerun `nethack_index/tools/generate_index.py` — INDEX.md
-was generated before Wave 4a/4b landed and still lists makemon.c /
-mkobj.c as unported; and PLAN-EXPERIENCE.md / PLAN-ARMOR.md's status
-headers predate their own landings (both systems are in and tested),
-so the next session touching either should refresh the header in the
-same commit.  The one manual step the table leaves is running the
-converter: the generated rows are checked in, and `--check`
-tells you whether the file on disk still matches the C header.
+## Definition of done for a wave
+
+A wave is not finished until **all** of these hold.  The things that
+keep rotting are the things that are not in the loop:
+
+- the code and its tests: whole-suite green, `mypy` clean, flake8 /
+  black clean, and the mutation check the round actually made
+  (recorded in `CHANGES.md`);
+- the module docstrings the wave touched say what is now true -- the
+  docstrings *are* the status of the port;
+- `ARCHITECTURE.md`'s `step()` diagram and this queue are still true:
+  fix the line the wave invalidated, in the same commit;
+- `nethack_index/INDEX.md` is regenerated when the wave changed the
+  pyhack tree (`python nethack_index/tools/generate_index.py`; the
+  same code is `pytest nethack_index/tools/tests`; `--check` says
+  whether the file on disk is stale);
+- the `PLAN-*.md` status header of the plan the wave belongs to is in
+  sync, and `done/README.md`'s tables when a plan is archived;
+- `HANDOFF.md` §2 carries the CURRENT wave only (its §1 says so);
+- every `SKIP:` marker the wave retired is gone, and every new one is
+  marked (below).
+
+## The skip ledger (`SKIP:` markers)
+
+A deferred branch is a fact about the port, so it is written down in a
+form a machine can read.  The marker is one line, in a comment beside
+the deferred branch (or in the docstring, when the branch has no code
+site of its own):
+
+    SKIP: <c file> <span> — needs <machinery> — <what is deferred>
+
+for example:
+
+    # SKIP: monmove.c 1853-1854 — needs swallow — the u.uswallow head
+    # SKIP: read.c 1680-1720 — needs poly — the polyfood arm of m_consume_obj
+
+`needs` is the machinery the branch waits for, in the same vocabulary
+the PLAN-*.md files use (`swallow`, `poly`, `shop`, `tame`, `light`,
+`timeout`, `ident`, `gods`, `splev`, ...).  `tools/list_skips.py`
+collects them:
+
+    python tools/list_skips.py            # one row per marker
+    python tools/list_skips.py --by-need  # grouped by the machinery waited for
+    python tools/list_skips.py --check    # exit 1 on a malformed marker
+
+The rule that keeps the ledger honest: **when the machinery a marker
+names lands in a wave, that marker is the wave's work** -- the branch
+is closed and the marker deleted in that same commit.  A marker whose
+`needs` is already in the tree is a live divergence, not a plan.

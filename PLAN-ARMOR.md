@@ -1,6 +1,7 @@
 # Plan: defence system with armours
 
-**Status (2026-10-04):** Phases 1, 2 and 3 are implemented and tested
+**Status: phases 1-4 LANDED** (the rest of this header is the record of
+the round that wrote them).  Phases 1, 2 and 3 are implemented and tested
 (`core/worn.py`, `core/pickup.py`, the `mhitu` AC integration, the three
 commands, the console keys and the demo gear; and the Phase-3 defence
 details `mhitu.magic_negation` / `mhitu.u_slip_free` plus
@@ -24,9 +25,10 @@ blessed-1/4 / MAX_ERODE-destruction branches, `erode_armor` and
 `burnarmor`, and the filled `disintegrate_arm` / `destroy_arm`);
 call sites: `mhitu.passiveum`'s AD_ACID branch (C
 `erode_armor(mtmp, ERODE_CORRODE)`, 1/30) and the fire trap (C
-dofiretrap -> `burnarmor`).  The destroy-armor scroll itself has no
-live call site yet (pyhack has no scroll command; the read.c port
-brings it, the Phase-3 precedent).  Phase 4's test suite **landed** as
+dofiretrap -> `burnarmor`), and the destroy-armor scroll's call site
+landed with the read.c port (`SCR_DESTROY_ARMOR` -> `core.scrolls`
+`_seffect_destroy_armor` -> `worn.disintegrate_arm` /
+`worn.destroy_arm`).  Phase 4's test suite **landed** as
 `tests/test_erosion.py` (16 tests, including the
 `fire-trap-erodes-the-worn-armour` regression PLAN-MKOBJ.md's DoD
 names) — and it found the plan's third phase-4 `Item` field missing:

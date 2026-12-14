@@ -40,7 +40,8 @@ is PLAN-INVENT.md §1):
 - the gold group (phase E, Wave 27): ``findgold`` (steal.c 44-52 --
   the GOLD_PIECE-only chain walk), ``contained_gold`` (shk.c
   3067-3083) / ``hidden_gold`` (vault.c 1260-1272 -- the container
-  walks, gated on ``Item.cknown`` which has no writer yet), and the
+  walks, gated on ``Item.cknown``, whose writer is pickup.look_inside),
+  and the
   ``doprgold`` stashed-away tail (invent.c 4574-4579); ``mkgold``
   (mkobj.c 2016-2035) already merges into the square's pile and is
   NOT re-landed (the plan's "carried-pile merge" row was stale -- C
@@ -1516,9 +1517,9 @@ def contained_gold(world: World, obj: Item, even_if_unknown: bool = False) -> in
 def hidden_gold(world: World, mon: Monster, even_if_unknown: bool = False) -> int:
     """C: hidden_gold (src/vault.c 1260-1272): the gold carried inside
     containers.  ``even_if_unknown``: True = all gold, False = limit to
-    known contents (``cknown``).  No writer of ``cknown`` exists yet, so
-    the False arm reads 0 until the container phases land -- C's own
-    default state before anything is ever looked into."""
+    known contents (``cknown``).  Its writer is pickup.look_inside
+    (Wave 37, C 1610) -- ``cknown`` is True once the hero has looked
+    inside, the state C starts without."""
     from .mkobj import is_container  # local import: mkobj imports invent
 
     value = 0

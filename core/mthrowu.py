@@ -139,10 +139,11 @@ Deliberate divergences (PLAN-THROW.md §5 + phase G's own):
   (spit); the can_blnd visor / blindfold reads reduce to the hero
   (the props wave).
 - **``passive_obj`` / ``ship_object`` / ``Maybe_Half_Phys``** are
-  named skips (no passive-object effects, no shop, no half-damage
-  rounding); C's ``stone_missile`` rock-passes arm keeps C's shape
-  with the port's ``passes_rocks`` question answered False (no rock
-  throwers in the demo).
+  named skips (no passive-object effects; ``shk.c``'s ship_object is
+  still unported although the shop itself landed with Wave 5's 4a-4d;
+  no half-damage rounding); C's ``stone_missile`` rock-passes arm
+  keeps C's shape with the port's ``passes_rocks`` question answered
+  False (no rock throwers in the demo).
 """
 
 from __future__ import annotations
@@ -614,8 +615,10 @@ def spitmm(
     line (1052, the module's vision divergence: always spoken), the
     ``m_throw`` (1055-1056: C's ``sgn(gt.tbx/tby)`` is the
     ``sgn(hero - mon)`` one-liner of the ``thrwmu`` call site) and
-    C's ``nomul(0)`` / the pet-hunger arm (1058-1068 -- NAMED skips:
-    no movement multipliers, no pets in the demo)."""
+    C's ``nomul(0)`` (no movement multipliers -- SKIP) and the
+    pet-hunger arm (1058-1068 -- REACHABLE NOW: Monster.mtame and
+    the edog hungrytime are live since Waves 68 / 78; see
+    reports/SKIP_AUDIT.md)."""
     # C 1033: ``utarget = (mtarg == &youmonst)`` -- the port reads the
     # None-ness through ``tgt`` so mypy narrows (the breamm pattern)
     tgt = mtarg if mtarg is not None else world.hero
@@ -721,8 +724,11 @@ def breamm(
       sleep breath at the hero adds ``rnd(20)`` unless the hero has
       ``Sleep_resistance`` (C's ``!Sleep_resistance``; the port reads
       it through ``props.has_property``);
-    - the pet-hunger arm (1138-1144) is PLAN-BREATH §5.12's named skip
-      (no pets, no ``EDOG``).
+    - the pet-hunger arm (1138-1144): ``mtmp->mtame && !isminion``
+      then ``hungrytime -= 10`` (floored at 10) -- REACHABLE NOW
+      (Monster.mtame + Monster.hungrytime are live since Waves 68 /
+      78; the isminion half is the port's always-false -- no minion
+      state).  reports/SKIP_AUDIT.md.
 
     Wave 64 (the monster-target half, mhitm.c 538-564's caller):
     ``mtarg`` is C's ``struct monst *mtarg`` -- ``None`` means the

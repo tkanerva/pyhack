@@ -319,11 +319,12 @@ def mfind0(
     state.  The port has no ``sensemon`` (telepathy), so C's
     ``else if (!sensemon(mtmp))`` gate is dropped: the "You find %s."
     arm fires for every spotted, non-hidden monster.  C's
-    ``mtame ? y_monnam : a_monnam`` has no pet state in the port
-    (no ``Monster.mtame``), so it is always the ``a_monnam`` form --
-    the port has no article-aware monster namer, so the name goes
-    through ``an(monname(...))`` (a documented divergence: C's
-    ``a_monnam`` inflects on the monster's own name form).
+    ``mtame ? y_monnam : a_monnam``: Monster.mtame is live (Wave 68)
+    but the port has no ``y_monnam`` namer, so it is always the
+    ``a_monnam`` form -- the port has no article-aware monster namer,
+    so the name goes through ``an(monname(...))`` (a documented
+    divergence: C's ``a_monnam`` inflects on the monster's own name
+    form).
     """
     # C: found_something = !canspotmon(mtmp)
     found_something: bool = not _mon_visible(world, mon)

@@ -471,7 +471,8 @@ def pet_ranged_attk(
         # of its move
         if mstatus != M_ATTK_MISS:
             return MMOVE_DONE, events
-    # C 966-967: the forced domonnoise arm -- a named skip (no steed)
+    # SKIP: dogmove.c 966-967 — needs steed — the forced domonnoise arm
+    # (the forced caller, cmd.c 947's steed, is dead)
     return MMOVE_NOTHING, events
 
 
@@ -816,8 +817,8 @@ def dog_invent(world: World, mon: Monster, udist: int, rng) -> Tuple[int, List[E
 
                         mon.weapon_check = weapon.NEED_HTH_WEAPON
                         mon_wield_item(world, mon)
-                    # C 473: check_gear_next_turn -- named skip (no
-                    # misc_worn_check machinery)
+                    # SKIP: dogmove.c 473 — needs mon-worn-gear —
+                    # check_gear_next_turn (no misc_worn_check machinery)
     return 0, events
 
 

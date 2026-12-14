@@ -1,18 +1,15 @@
 # Plan: experience & leveling system (the exper.c port)
 
-**Status (this round):** planned — nothing implemented yet.  The round
-lands: the XP fields on the hero, the kill-XP formula, XP gain on
-hero-kills (melee, wand and spell alike), leveling up (HP / Pw / level,
-the C messages), level *loss* (`losexp`, the drain path), and the
-status-line display.  Ground truth is the NetHack 5.0 C source (local
-clone at `../NetHack`); the deep reference is `src/exper.c`
-(~350 lines, fully read for this plan) plus the verified fragments
-cited in section 1.  The 5.0 experience system differs from 3.6 in one
-structural way that this plan follows: **`struct permonst` has no
-`mexp` field anymore** (verified in `include/permonst.h`) — the XP of a
-kill is *computed* from the monster's instance level, effective AC,
-speed and attack table by `experience()` in exper.c, not read from a
-table column.
+**Status: LANDED** — `core/experience.py` (newuexp / kill_experience /
+more_experienced / newexplevel / pluslvl / newhp / init_experience /
+grant_kill_xp / losexp), the six `Monster` XP fields, the
+`rules.apply_damage` kill hook, the caster-id zap sources, the status
+line (`Lvl` / `XP`) and `tests/test_experience.py`.  What is left of
+the plan is §5's deferred list (rndexp + the gain-experience potion,
+the mhitu `AD_DRLI` call site, the role/race hpadv / enadv formulas +
+`adjabil`, the m_lev roll, the score display, the kill-count decay).
+The original brief, kept as the record of what the round set out to
+do:
 
 Already in pyhack that the port builds on:
 

@@ -49,8 +49,8 @@ Included (implemented and tested):
   clearing), ``erode_armor`` (uhitm.c: the rust / acid / rot 5-way
   pick), ``burnarmor`` (trap.c: the fire-trap 5-way pick),
   ``disintegrate_arm`` / ``destroy_arm`` (do_wear.c: the destroy-
-  armor scroll; no live call site yet -- the scroll port).  The AC /
-  damage effect of erosion is free: ``arm_bonus`` caps the bonus by
+  armor scroll -- called from core.scrolls._seffect_destroy_armor).  The
+  AC / damage effect of erosion is free: ``arm_bonus`` caps the bonus by
   ``greatest_erosion`` and ``uac`` is computed on every query.
 
 STUBs (raise ``NotImplementedError``; the fill-in replaces a stub, not
@@ -96,10 +96,12 @@ Simplifications (documented, not bugs):
 - Erosion messages (erode_obj) are hero-only: C's vismon / visobj
   branches (monster-carried / floor-item visibility) are dropped, and
   the monster-carried case is unreachable anyway (mon.c port,
-  decision 9).  EF_PAY (costly_alteration) is accepted but ignored --
-  no shops.  C's early ER_NOTHING for a FIRE_RES / ACID_RES hero and
-  the rknown identification split of the oerodeproof test are skipped
-  (phase 5 / identification ports).
+  decision 9).  EF_PAY (``costly_alteration``) is accepted but ignored:
+  the shop landed with Wave 5's 4a-4d, but ``mkobj.costly_alteration``
+  (mkobj.c 752) is still unported (a named skip there).  C's early
+  ER_NOTHING for a FIRE_RES / ACID_RES hero and the rknown
+  identification split of the oerodeproof test are skipped (phase 5 /
+  identification ports).
 """
 
 from __future__ import annotations
@@ -713,7 +715,7 @@ EF_NONE = 0
 EF_GREASE = 0x1  # check for a greased object
 EF_DESTROY = 0x2  # potentially destroy the object
 EF_VERBOSE = 0x4  # print extra messages
-EF_PAY = 0x8  # it's the player's fault (costly_alteration: no shops yet)
+EF_PAY = 0x8  # it's the player's fault (costly_alteration: unported, mkobj.c 752)
 
 # obj.h: the return values of erode_obj()
 ER_NOTHING = 0  # nothing happened
@@ -901,8 +903,8 @@ def erode_obj(
       silent.  The live call sites (burnarmor / erode_armor /
       destroy-armor) only ever touch the hero, or monsters that carry
       no gear yet.
-    - No ``costly_alteration`` (shops unported): EF_PAY is accepted
-      and ignored.
+    - No ``costly_alteration`` (mkobj.c 752, unported -- the shop itself
+      landed with Wave 5's 4a-4d): EF_PAY is accepted and ignored.
     - No inventory resistance (the intrinsic system, phase 5): C's
       early ER_NOTHING for a FIRE_RES / ACID_RES hero is skipped.
     - No identification bookkeeping (rknown / update_inventory): the
@@ -1137,7 +1139,8 @@ def destroy_arm(world: World, mon_id: str, rng) -> List[Event]:
     obj_erode_type (EF_PAY | EF_DESTROY), stopping when a piece is
     destroyed.  Non-erodeable pieces (erosion_matters / is_damageable
     / oerodeproof / ERODE_NONE) take no hit.  EF_PAY is accepted but
-    ignored (no shops).  Returns the events; an empty list is C's 0.
+    ignored (``costly_alteration`` is unported -- the shop landed with
+    Wave 5's 4a-4d).  Returns the events; an empty list is C's 0.
     Live call site: the cursed destroy-armor scroll
     (core.scrolls.seffect_destroy_armor, Wave 45).
     """

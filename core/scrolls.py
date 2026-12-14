@@ -888,10 +888,10 @@ def _seffect_scare_monster(world: World, mon: Monster, scroll: Item) -> List[Eve
         `!fleetime` zeroes mfleetim; fleemsg FALSE so NO "turns to
         flee" line prints), then mflee = 1.  C's ustuck release, the
         Vrock gas cloud and the mon_track_clear are named skips.
-      - `!mtmp->mtame`: ct++ -- "pets don't laugh at you".  The port
-        has no tameness (no mpar / pet field), so every visible
-        monster counts (the named skip: with no pets in the tree the
-        arms are indistinguishable).
+      - `!mtmp->mtame`: ct++ -- "pets don't laugh at you" (C 1473-
+        1474).  Read off `Monster.mtame` (core.tame.tamedog is the
+        writer, Wave 68), so a tame pet no longer counts as a witness:
+        with only a pet in sight the tail says "in the distance".
 
     The tail (1477-1486): a SCARE scroll (C's `otyp == SCR_SCARE_
     MONSTER` -- the port's only caller) ALWAYS speaks, even with an
@@ -923,8 +923,8 @@ def _seffect_scare_monster(world: World, mon: Monster, scroll: Item) -> List[Eve
             other.stuck = 0
         elif not _resists_scare(other):
             _monflee_untimed(other)
-        # C: if (!mtmp->mtame) ct++ -- the port has no tameness (skip)
-        ct += 1  # "pets don't laugh at you": no pets exist to exclude
+        if not other.mtame:
+            ct += 1  # C 1473-1474: pets don't laugh at you
     wail = confused or scursed
     events: List[Event] = [
         MessageEvent(

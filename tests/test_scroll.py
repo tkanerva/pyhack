@@ -1314,6 +1314,24 @@ def test_scare_monster_sleep_resistor_stays():
     assert "You hear maniacal laughter close by." in texts(ev)
 
 
+def test_scare_monster_tame_pet_does_not_laugh():
+    """C 1473-1474: ``if (!mtmp->mtame) ct++`` -- "pets don't laugh at
+    you".  A visible TAME pet still flees (the mtame gate is on the
+    COUNT, not on the flee), but it is not a witness: the tail says
+    "in the distance" exactly as for an empty room.  Monster.mtame is
+    live since Wave 68 (core.tame.tamedog); the audit fix (see
+    reports/SKIP_AUDIT.md) replaced the unconditional ct += 1."""
+    w = _seen(make_world(monsters=[make_monster("goblin", pos=(8, 4), mtame=1)]))
+    scr = add_scroll(w, make_scroll(ScrollType.SCARE_MONSTER))
+    ev = read(w, scr, SeqRng())
+    pet = w.actors["goblin_0"]
+    assert pet.mflee == 1  # the flee arm itself is unchanged
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "You hear maniacal laughter in the distance.",
+    ]
+
+
 def test_scare_monster_cursed_scroll_wakes_sleeping_monster():
     """C: the ``confused || scursed`` wake arm (1468-1470): a CURSED
     scroll clears mflee / mfrozen / msleeping and sets mcanmove -- a

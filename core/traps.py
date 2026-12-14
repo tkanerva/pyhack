@@ -557,8 +557,8 @@ def minstapetrify(world: World, mon, byplayer: bool, rng) -> List[Event]:
     events: List[Event] = []
     if mon.mdata is None or resists_ston(mon.mdata):
         return events
-    # C 3865-3868: the poly_when_stoned arm -- named skip (no polymorph)
-    # C 3874: mon_adjust_speed(mon, -3) -- named skip (no mspeed state)
+    # SKIP: trap.c 3865-3868 — needs poly — the poly_when_stoned arm
+    # SKIP: trap.c 3874 — needs mspeed — mon_adjust_speed(mon, -3)
     if can_see(world, mon.pos):
         events.append(MessageEvent(f"{mon.name} turns to stone."))
     if byplayer:

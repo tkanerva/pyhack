@@ -123,10 +123,13 @@ class PotionType(Enum):
 
 class ScrollType(Enum):
     """C: the SCR_* scroll types (objects.h).  All 22 types a non-MAIL
-    build knows; the effects pyhack implements are the five in the
-    core.scrolls docstring (blank paper, enchant weapon, enchant
-    armor, remove curse, teleportation) -- the rest are STUBs that
-    raise NotImplementedError until their machinery is ported.
+    build knows.  `read_scroll()` (core.scrolls) dispatches 15 of them --
+    blank paper, enchant weapon, enchant armor, destroy armor, remove
+    curse, confuse monster, scare monster, teleportation, light, create
+    monster, fire, earth, punishment, charging and taming; the remaining
+    seven (genocide, gold detection, food detection, identify, magic
+    mapping, amnesia, stinking cloud) raise NotImplementedError until
+    their machinery is ported (the core.scrolls docstring says which).
     core.objects's table includes the mail scroll (SCR_MAIL, 364);
     the mail path is unported, so it has no ScrollType member."""
 
@@ -923,10 +926,10 @@ class Item:
     # container are known" (set by looking inside / identifying).  Read by
     # the gold-in-a-container walks (invent.contained_gold /
     # hidden_gold, shk.c 3067-3083 / vault.c 1260-1272) and the shop's
-    # contained_cost.  No writer yet: C's set_cknown_lknown and the
-    # container-inspection path land with the container / shop phases
-    # (PLAN-PICKUP / PLAN-SPECIAL-ROOMS), so this stays False and the
-    # "known contents" arms read as unknown -- the C default too.
+    # contained_cost.  Writer: pickup.look_inside (Wave 37, C 1610 --
+    # "we're looking at the contents" sets cknown; the #loot menus read
+    # it).  C's set_cknown_lknown (the shop's side) is still a named
+    # skip.  The C default from zeromonst is False.
     cknown: bool = False
     # nutrition already eaten out of this food piece (C: obj->oeaten,
     # the eating-occupation meal bookkeeping, PLAN-OCCUPATION.md):
@@ -1286,18 +1289,21 @@ class Monster:
     mundetected: bool = False
     # C: mtmp->mtrapseen (monst.h) -- the per-monster trap-knowledge
     # bitmap mon_knows_traps / mon_learns_traps (core.mondata) read;
-    # bit (ttyp - 1), ~0 for ALL_TRAPS.  No writer yet (the
-    # mon_learns_traps callers -- a kicked trap, a priest's
-    # ALL_TRAPS -- land with their systems), so every monster starts
-    # knowing nothing and the m_search_items trap gate never fires.
-    # The C default from zeromonst is 0.
+    # bit (ttyp - 1), ~0 for ALL_TRAPS.  Writers (Wave 69):
+    # core.traps.mons_see_trap (the watchers) and check_traps' trigger
+    # arm (mon_learns_traps), so the m_search_items / mfndpos trap gates
+    # fire for a monster that has seen a trap.  The C default from
+    # zeromonst is 0.
     mtrapseen: int = 0
-    # C: mtmp->mtame -- the tameness flag (a pet).  No writer yet (the
-    # tameness system lands with the scroll of taming, PLAN-SEARCH /
-    # PLAN-EXPERIENCE); the readers ported today (core.monmove's
-    # mpickstuff / can_carry / mon_would_take_item) all see 0, matching
-    # C's zeromonst default.  C's edog extra (the hunger timer of the
-    # pet half of mon_would_consume_item) stays unported.
+    # C: mtmp->mtame -- the tameness (a pet is > 0; C's edog->tame).
+    # Writer: core.tame.tamedog (the scroll of taming, Wave 68 ->
+    # mtame = 1; the already-tame rnd(10) lottery is there too) and the
+    # pet's own dog_eat rise (dogmove.c 249-250, Wave 82).  Readers:
+    # core.monmove (mpickstuff / can_carry / mon_would_take_item / the
+    # pet arm of mmove), core.dogmove, and the scare scroll's laugh
+    # counter.  The edog half now lives in the per-pet fields below
+    # (hungrytime / apport / whistletime / ogoal / dropdist / droptime
+    # / meating).
     mtame: int = 0
     # C: EDOG(mtmp)->hungrytime -- the pet's hunger clock (the edog
     # extra, dog.h).  A turn number (C's svm.moves; the port reads

@@ -2105,13 +2105,20 @@ object ("an uncursed boulder") — C's implicit-uncursed gate
 (objnam.c 1330-1350) is unported; pin the port's rendering, not C's
 (a documented divergence, like the throw.py verb agreement).
 
-1. Interleavable small items: the 8 `read.c` `seffects()` STUBs,
-   PLAN-MAKEMON phase F's monster groups, `m_dowear`, the three
-   pre-existing E704s in `core/weapon.py`.  Doc debt: rerun
-   `nethack_index/tools/generate_index.py` (INDEX.md still lists
-   makemon.c / mkobj.c / mkroom.c / shknam.c as unported); refresh
-   the stale status headers of `PLAN-ARMOR.md`,
-   `PLAN-EXPERIENCE.md` (PLAN-INVENT.md's header was refreshed in
-   Wave 41).
+1. Interleavable small items: the 7 remaining `read.c` `seffects()`
+   STUBs, PLAN-MAKEMON phase F's monster groups, `m_dowear`, the three
+   pre-existing E704s in `core/weapon.py`.  **The doc-debt pass landed**
+   (the ARCHITECTURE.md queue + diagram rebuilt from the tree, the
+   `ScrollType` / no-writer docstrings, the `PLAN-EXPERIENCE.md` /
+   `PLAN-ARMOR.md` headers): what is still open from it is
+   `nethack_index/tools/generate_index.py` -- INDEX.md is still the
+   2026-10-28 run (the generator cannot write from the sandbox's
+   read-only mount; run it on a writable checkout).  The skip audit is
+   in `reports/SKIP_AUDIT.md`, its four "reachable now" items are open
+   work, and the `SKIP:` ledger + `tools/list_skips.py` are in (the
+   rest of the `named skip` prose still needs marking module by
+   module).
 2. Keep this file to these 5 sections; keep every PLAN status header
-   and `done/README.md`'s tables in sync in the same commit.
+   and `done/README.md`'s tables in sync in the same commit.  The
+   per-wave definition of done is ARCHITECTURE.md's "Definition of done
+   for a wave" section.

@@ -13,8 +13,10 @@ their phase in PLAN-THROW.md §1.1):
 - ``dothrow`` (351-376): ok_to_throw -> the item (C's getobj("throw",
   throw_ok): the console resolved it, ``item_id`` carries it) ->
   throw_obj with the command's direction;
-- ``ok_to_throw`` (296-313): the notake / nohands refusals + the
-  encumbrance check (NAMED SKIP, §5.14);
+- ``ok_to_throw`` (296-313): the notake / nohands refusals; C's third
+  gate, the encumbrance check (310), is OPEN WORK NOW -- the
+  machinery (``invent.near_capacity``) landed in PLAN-INVENT D, so
+  only the wiring is missing (a live gap, not a machinery wait);
 - ``throw_ok`` (316-348): the getobj filter, as a pure verdict
   (C's only EXCLUDE is the NULL item, so every carried item is a
   candidate; the ladder's suggest / downplay ranking is data until
@@ -182,7 +184,8 @@ PLAN-THROW.md §5):
   the roof, an egg splatters; ``potionhit``'s contents are still §5.6's
   named skip).
 - **The named skips inside the ported spans** (each with its C span):
-  ok_to_throw's check_capacity (310; §5.14, PLAN-INVENT D);
+  ok_to_throw's check_capacity (310; §5.14 -- the machinery is IN
+  since PLAN-INVENT D, so it is a live gap: reports/SKIP_AUDIT.md);
   throw_obj's MJOLLNIR arms (117-127; no artifacts),
   the multishot block's Role_if / Race_if terms and
   ``multishot_class_bonus``'s role table (148-220; the port has no
@@ -541,11 +544,12 @@ def ok_to_throw(mon: Monster) -> Optional[str]:
     row anyway, as C reads gy.youmonst.data.
 
     NAMED SKIP (PLAN-THROW.md §5.14): C's third gate,
-    ``check_capacity()`` (dothrow.c 310), needs the encumbrance
-    machinery (``near_capacity`` / ``calc_capacity`` / ``weight_cap``)
-    that is PLAN-INVENT D's and does not exist, so the "you are
-    carrying too much to throw" refusal cannot fire yet.  PLAN-INVENT
-    D deletes this note.
+    ``check_capacity()`` (dothrow.c 310) -- the "you are carrying too
+    much to throw" refusal.  Its machinery LANDED with PLAN-INVENT D
+    (``invent.near_capacity`` / ``EXT_ENCUMBER``, the ``doloot_core``
+    caller is the precedent: ``near_capacity(hero) >= EXT_ENCUMBER``
+    answers C's hack.c 4399-4409), so this is a live gap, not a
+    machinery wait (see reports/SKIP_AUDIT.md).
     """
     if mon.mdata is not None:
         if notake(mon.mdata):
@@ -858,8 +862,9 @@ def throw_gold(
       ``if (!obj) return`` (the object gone in flight) is dead in the
       port (the walker never destroys).  A monster hand-off is
       ``ghitm`` (the catch helper, core.kick -- dokick.c 294-407,
-      where C's does); the ``ship_object`` arm (2773-2774) is a named
-      skip (§5.3, no shops).
+      where C's does); the ``ship_object`` arm (2773-2774) is a
+      named skip (§5.3; the shop landed in Wave 5's 4a-4d, but
+      shk.c's ship_object is still unported).
 
     The landing (2779-2788): ``flooreffects(..., "fall")`` (the item
     may go), the ``dz > 0`` floor line, ``place_object`` (with the
@@ -880,8 +885,8 @@ def throw_gold(
             mkobj.unsplitobj(world, item)
         return [MessageEvent("You cannot throw gold at yourself.")]
     invent.freeinv(world, mon.id, item)  # C 2728
-    # C 2729-2738: the u.uswallow arm -- named skip (nothing swallows
-    # the hero); C's add_to_minv half goes with it
+    # SKIP: dothrow.c 2729-2738 — needs swallow — the u.uswallow arm
+    # (nothing swallows the hero; C's add_to_minv half goes with it)
     events: List[Event] = []
     landing: Pos
     if dz != 0:
@@ -933,7 +938,8 @@ def throw_gold(
                     # item may even be merged away); the caller must
                     # NOT touch it afterwards
                     return events
-            # C 2772-2775: the ship_object arm is a named skip (§5.3)
+            # SKIP: dothrow.c 2772-2775 — needs shop-shipobj — the
+            # ship_object arm (a landing in a shop's territory)
             landing = flight.pos
     # C 2779-2788: the landing
     if flooreffects(world, item, landing[0], landing[1], "fall"):
@@ -946,7 +952,8 @@ def throw_gold(
             )
         )
     mkobj.place_object(world, item, landing, mon.lev, rng)
-    # C 2784-2785: sellobj -- named skip (§5.3, no shops)
+    # SKIP: dothrow.c 2784-2785 — needs shop-sellobj — sellobj (the
+    # shop landed in Wave 5's 4a-4d; shk.c's sellobj is unported)
     invent.stackobj(world, item)
     # C 2787: newsym -- the display's no-op
     return events
@@ -1451,7 +1458,8 @@ def hitfloor(
       ``TrapType`` has no HOLE member;
     - ``hero_breaks`` (642-643): phase F -- the breaktest / breakmsg /
       breakobj breakage (C returns WITHOUT the dropz when it broke);
-    - ``ship_object`` (644-645): NAMED skip (§5.3, no shops);
+    - ``ship_object`` (644-645):
+      SKIP: dothrow.c 644-645 — needs shop-shipobj — ship_object;
     - ``dropz(obj, TRUE)`` (646): the landing -- ``core.drop.dropz``
       already IS C's chain (clear the slots offpack, flooreffects,
       place_object, stackobj).
@@ -1480,7 +1488,7 @@ def hitfloor(
     # C 642-645: hero_breaks (642-643, phase F: BRK_FROM_INV, so the
     # shatter line is the in-view one and the item may be destroyed --
     # C returns WITHOUT the dropz when it broke), then ship_object
-    # (644-645, §5.3 named: no shops)
+    # (644-645: SKIP — needs shop-shipobj)
     if hero_breaks(world, mon, item, pos[0], pos[1], True, rng):
         return events
     return events + drop.dropz(world, mon, item, rng)
@@ -1868,7 +1876,8 @@ def breakobj(
       (apply.c), the egg (the pyrolisk explode named), the boulder /
       statue (fracture: no delobj -- the caller handles
       disposition);
-    - the shop arm (2600-2626): NAMED skip (§5.3, no shops);
+    - the shop arm (2600-2626): NAMED skip (§5.3 — the shop landed in
+      Wave 5's 4a-4d; shk.c's pay_for_damage / sellobj are unported);
     - ``delobj`` for every non-fracture entry (2627-2628) --
       ``invent.delobj``, the single deletion point;
     - the pyrolisk ``explode`` (2629-2630): the explode.c wave.

@@ -5,6 +5,60 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Doc-debt pass: the queue rebuilt, the skip ledger, the Monster split plan (2558 green)
+
+**Why:** the Wave-82 audit's "fix first" item 1 -- the docs and the
+docstrings had drifted ~40 waves behind the code, and the "named
+skip" discipline had no mechanical inventory.
+
+**What landed:**
+
+1. **`ARCHITECTURE.md`**: the `step()` diagram now lists the systems
+   the last twenty waves added (mhitm, monmove, dogmove, tame,
+   teleport, shk, priest, experience, engrave, kick,
+   mthrowu/throw/bhit); the scroll bullet says 15 of 22 `seffects()`
+   dispatch (was "the first five ... seventeen STUBs"); the monster-AI
+   bullet says the mon-vs-mon combat landed in Wave 62 (was "still
+   future work"); "Suggested next steps" is rebuilt from the tree (the
+   old queue was a Wave-40 document); two new sections: "Definition
+   of done for a wave" and "The skip ledger".
+2. **The skip ledger**: the marker
+   `SKIP: <c file> <span> — needs <machinery> — <what is deferred>`,
+   `tools/list_skips.py` (table / `--by-need` / `--check`), the first
+   markers at the audited sites, and `tests/test_skip_markers.py`
+   pinning the grammar + a green ledger.
+3. **`reports/SKIP_AUDIT.md`**: the audit.  Four skips are reachable
+   NOW (the scare-scroll `ct` counter FIXED here; `ok_to_throw`'s
+   `check_capacity`, `mon_would_consume_item`'s dogfood arm and
+   `breamm`'s pet-hunger arm recorded as open work); ~20 stale "no
+   shop / no pets / no writer yet" claims corrected.
+4. **The docstrings**: `ScrollType` (15/22), `Monster.cknown` /
+   `.mtrapseen` / `.mtame` "No writer yet" comments (all three have
+   writers), `monmove`'s mtrapseen / mgoal / dogfood notes, `invent`'s
+   cknown, `worn`'s EF_PAY + destroy-armor-scroll notes,
+   `throw`/`mthrowu`/`zap`'s "no shops" (the shop landed; shk.c's
+   sellobj / ship_object / pay_for_damage and mkobj.costly_alteration
+   are the unported part).
+5. **`PLAN-EXPERIENCE.md` / `PLAN-ARMOR.md`** status headers set to
+   LANDED; **`PLAN-MONSTER-SPLIT.md`** added (the Monster god-object
+   plan: Phase 0 shape test, Phase 1 `Edog`, Phase 2 `You`).
+6. **The live divergence the audit found and closed**: the scare
+   scroll's `ct += 1` now reads `Monster.mtame` (C 1473-1474 "pets
+   don't laugh at you") -- `test_scare_monster_tame_pet_does_not_laugh`;
+   mutation check: the gate neutered (`if True:`) turns exactly that
+   pin red.
+
+Suite 2554 -> 2558 green (3 new marker tests + 1 new scroll test);
+mypy 166 files clean; flake8 unchanged; black clean.
+
+**Not done (named):** `nethack_index/INDEX.md` regeneration -- the
+generator ran in the sandbox through the pipeline but the mount is
+read-only (`EROFS` on `annotate_prose`'s first write), so INDEX.md is
+still the 2026-10-28 run; run
+`python nethack_index/tools/generate_index.py` on a writable checkout.
+The ~150 remaining docstring-level `named skip` bullets are not yet
+converted to `SKIP:` markers.
+
 ## Wave 82: the dog_eat wave — the FULL pet-eat function + the drop memory (2554 green)
 
 **Why:** HANDOFF §5's first writable candidate after the pet-ranged

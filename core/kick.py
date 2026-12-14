@@ -83,7 +83,8 @@ STUBs / named skips (each with its C span; none is silent):
     loop (no polymorph), the encumbrance clumsy computation
     (`inv_weight()` vs `weight_cap()`), `Fumbling`, the bulky-armour
     clumsy check, `seemimic` / `check_caitiff` / `abuse_dog` /
-    `monflee` (no pets, no mimic, no alignment record), the
+    `monflee` (no mimic, no alignment record -- the pet state itself
+    landed with Wave 68), the
     `exercise(A_DEX)` calls (no attribute exercise -- PLAN-
     EXPERIENCE), `passive()` counterattacks, and the evasion half
     of the block check (`maybe_mnexto`): the port's monsters do not

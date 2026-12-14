@@ -132,20 +132,21 @@ STUBs / named skips (each with the machinery it waits for):
     precedent, no STR18 wrapping).  The boulder-ignoring arms of
     `m_lined_up` (1381-1392) are their own named skips in mthrowu.
   - the `Is_rogue_level` test of the caller gate: no rogue level.
-  - `mon_would_consume_item`'s dogfood arm: no tameness (mtame is
-    always 0 today) and no edog extra; only the corpse-eater arm is
-    live.  It is PORTED (the interest arm of m_search_items calls it);
-    the postmov tail does NOT call it (C's postmov only calls
-    mpickstuff).
-  - C's edog structure (dog.h) has no port state -- the pet wave
-    (Wave 73) ports the DOG MOVE SHAPE with the edog reads reduced:
-    `dog_hunger`'s starvation (the hungrytime / mhpmax_penalty
-    counters), `dog_invent`'s apport drop-and-fetch lottery, the
-    whistletime `whappr` arm and the `ogoal` memory are named skips;
-    `dog_eat` itself is the port's `_m_consume_obj` stand-in (the pet
-    half of C's dog meal: the corpse quality gate, the eat line, the
-    consume).  C's `mtrack` backtracking arm (1248-1254) is dead (no
-    tracking state); the leash arms are dead (no leash).
+  - `mon_would_consume_item`'s dogfood arm (C 1044-1047): the
+    machinery is IN (Monster.mtame since Wave 68; the edog fields
+    and `dogmove.dogfood` since Waves 78-82), so this is a live gap,
+    not a machinery wait -- the arm needs `world` + `rng` threaded in
+    (dogfood spends the obj_resists(0, 95) lottery; C's `has_edog()`
+    is the port's always-true, the edog fields live on Monster).  The
+    corpse-eater arm is the live one today.  reports/SKIP_AUDIT.md.
+  - the pet's own state: Waves 78-82 landed the edog half --
+    Monster.hungrytime / mhpmax_penalty / apport / whistletime /
+    ogoal / dropdist / droptime / meating, dogmove.dog_hunger /
+    dog_invent / dog_eat / best_target / pet_ranged_attk and the
+    initedog seeds (core.tame).  Still unported of C's dog code: the
+    `mtrack` backtracking (1248-1254 -- no tracking state), the leash
+    arms (no leash), `mon_catchup_elapsed_time` / `mon_catchup`
+    (dog.c 630-727) and the ghoul / egg / tin rows of `dogfood`.
   - C's `check_gear_next_turn` tail of mpickstuff (misc_worn_check |=
     I_SPECIAL) has no port state (the monster worn-check machinery is
     unported) -- a named skip.  C's `mpickobj` is core.invent.addinv.
@@ -795,9 +796,11 @@ def m_search_items(
     - `appr` is C's (the finish_search tail marks an approached hero
       1 when it is farther than 3 squares).
 
-    The traps arm (C 1393-1400) reads `Monster.mtrapseen`; no writer
-    exists yet, so it is dead until the trap-knowledge wave -- the
-    gate is ported in C's order regardless."""
+    The traps arm (C 1393-1400) reads `Monster.mtrapseen`, whose
+    writers landed with Wave 69 (core.traps.mons_see_trap and the
+    check_traps trigger arm -> core.mondata.mon_learns_traps), so the
+    gate is live for a monster that has seen a trap -- the gate is
+    ported in C's order regardless."""
     from .traps import t_at  # local import: traps imports nothing of ours
 
     hero = world.hero
@@ -1052,9 +1055,9 @@ def _m_consume_obj(
     eyes = item.otyp == int(O.CARROT)
     mstone = _mstoning(item)
     delobj(world, item.id)  # C 1426: munch
-    # C 1427-1436: the poly / slimer / grow arms -- named skips
+    # SKIP: mon.c 1427-1436 — needs poly — the poly / slimer / grow arms
     if mstone:
-        # C 1437-1445: the poly_when_stoned head is dead (no polymorph)
+        # SKIP: mon.c 1437-1445 — needs poly — the poly_when_stoned head
         if mon.mdata is not None and not resists_ston(mon.mdata):
             if can_see(world, mon.pos):
                 # C 1441-1443's vis (canseemon) -- the port reads the
@@ -1805,15 +1808,14 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # (M3_COVETOUS) that sees another monster ON its remembered goal
     # square within attacking distance attacks THAT monster instead of
     # walking.  C's goal is `mtmp->mgoal` (the per-monster memory the
-    # leprechaun's gold search writes); the port has no mgoal field, so
-    # the goal is the walk target below -- the hero's actual square,
-    # the standing mux/muy stand-in (the module docstring's divergence
-    # note).  The intruder head runs BEFORE the approach computation
-    # (C's order: 1780 sits before 1859).
-    # C 1785's mgoal reads the per-monster goal memory; the port has
-    # none, so the head's goal is the walk target -- the hero's actual
-    # square (the mux/muy stand-in; the search has not run yet, so the
-    # goal IS the hero's square at this point of C's order).
+    # leprechaun's gold search writes; Monster.mgoal landed with Wave
+    # 74 and no writer sets it yet, so it stays None and
+    # _covetous_intruder falls back to the hero's actual square -- the
+    # standing mux/muy stand-in).  The intruder head runs BEFORE the
+    # approach computation (C's order: 1780 sits before 1859).
+    # C 1785's mgoal reads the per-monster goal memory; the head's
+    # goal is the hero's actual square at this point of C's order (the
+    # search has not run yet, so C's mux/muy IS the hero's square).
     intruder = _covetous_intruder(world, mon)
     if intruder is not None:
         from .mhitm import mattackm  # local import: mhitm imports no cycle
@@ -2141,12 +2143,11 @@ def _covetous_intruder(world: World, mon: Monster) -> Optional[Monster]:
     A covetous monster whose GOAL square holds another monster within
     attacking distance (``dist2 <= 2`` -- C's 5.0 fix, the old
     ``< 2`` disallowed the diagonal adjacency) attacks that monster
-    instead of walking.  The goal is the walk target: C reads
-    ``mtmp->mgoal`` (the per-monster memory the gold search writes),
-    the port has no mgoal field, so the hero's actual square stands in
-    (the standing mux/muy stand-in -- the module docstring's
-    divergence note); C's ``isok(tx, ty)`` guard is the standing
-    in-bounds rule.
+    instead of walking.  The goal is ``Monster.mgoal`` when it is set
+    (the field landed with Wave 74; no writer sets it yet), else the
+    hero's actual square -- the standing mux/muy stand-in (the module
+    docstring's divergence note); C's ``isok(tx, ty)`` guard is the
+    standing in-bounds rule.
 
     Returns the intruder (a NON-self monster on the goal square) or
     None -- a flat-stat monster (no table row) is never covetous, and

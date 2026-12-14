@@ -112,8 +112,9 @@ Simplifications (documented, not bugs; each entry names its owner):
 - no `wakeup` tail on `zap_over_floor` (5508-5509): dobuzz's ONLY call
   site passes `ignoremon = TRUE` (4872); the FALSE-passing callers are
   `explode()`'s -- the `explode.c` wave
-- no `pay_for_damage` / shop billing on a destroyed door --
-  PLAN-SPECIAL-ROOMS (no shops today)
+- no `pay_for_damage` / shop billing on a destroyed door -- the shop
+  landed with Wave 5's 4a-4d, but shk.c's `pay_for_damage` is not
+  ported (a named skip there: the shop's charge for damage)
 - no `destroy_items` / `ignite_items` (5978-6111: a fire / lightning
   beam burns the hero's PACK; the worn-gear erosion half IS ported) --
   the item-destruction wave
