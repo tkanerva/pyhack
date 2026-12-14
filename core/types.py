@@ -1305,8 +1305,8 @@ class Monster:
     # (core.dogmove, dogmove.c 364-396) starves the pet past
     # hungrytime + DOG_WEAK.  Writers: core.tame.initedog (the taming
     # raises it to world.turn + 1000, dog.c 44-76) and the pet's eat
-    # (core.dogmove._m_consume_pet_food: hungrytime += nutrit, dogmove.c
-    # 230-240).  0 for every non-pet (C's edog is NULL there).
+    # (core.dogmove.dog_eat: hungrytime += nutrit, dogmove.c 230-240).
+    # 0 for every non-pet (C's edog is NULL there).
     hungrytime: int = 0
     # C: EDOG(mtmp)->mhpmax_penalty -- the hunger's max-hp halving
     # debt (dogmove.c 370-377): the amount dog_hunger took off mhpmax
@@ -1348,6 +1348,20 @@ class Monster:
     # sight-based writer would invent signal the port has no light
     # model for).
     ogoal: Optional[Pos] = None
+    # C: EDOG(mtmp)->dropdist / EDOG(mtmp)->droptime -- the drop memory
+    # (the edog extra, dog.h; C's svm.moves -- the port reads
+    # world.turn).  dog_invent's drop arm writes them (dogmove.c
+    # 425-426: dropdist = udist, droptime = moves); dog_eat's DOGFOOD
+    # reward arm reads them (dogmove.c 320-321: `apport += 200 /
+    # (dropdist + moves - droptime)` -- a hero-dropped dog food raises
+    # the pet's fetch skill).  initedog's everything half seeds them
+    # (dog.c 58-59: droptime = 0, dropdist = 10000 -- the port's
+    # dataclass defaults ARE those seeds: a pet that never ran
+    # initedog still divides by a sane 10000+turn, and a non-pet never
+    # reads them).  C's old "only reader is the dead leash arm" note is
+    # STALE -- the reward arm (Wave 82) is live.
+    dropdist: int = 10000
+    droptime: int = 0
     # C: mtmp->weapon_check (monst.h 28-35, the wpn_chk_flags enum):
     # which weapon the monster wants to wield next.  C's makemon
     # zeroes the whole struct (makemon.c 1235), so the C default is

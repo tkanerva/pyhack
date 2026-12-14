@@ -168,6 +168,13 @@ def tamedog(
     # except mhpmax_penalty = 0, which the port's default matches).
     mon.mtame = 1
     mon.sleeping = 0
+    mon.meating = 0  # C 57: mtmp->meating = 0
+    # C 58-59: edogp->droptime = 0 / edogp->dropdist = 10000 -- the
+    # port's Monster dataclass defaults ARE these seeds (Wave 82);
+    # written here anyway so a re-tamed pet's stale drop memory is
+    # reset exactly as C's initedog resets it
+    mon.droptime = 0
+    mon.dropdist = 10000
     mon.whistletime = 0  # C 61: edogp->whistletime = 0
     mon.ogoal = None  # C 63-64: ogoal = (-1, -1) -- the port's unset
     minhungry = world.turn + 1000

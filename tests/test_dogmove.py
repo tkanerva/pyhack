@@ -272,14 +272,16 @@ def test_dog_move_eats_food_on_its_square():
     gates its tail on MMOVE_MOVED (monmove.c 1472), so the eat path
     still gets the port's postmov shape (the walk arms carry it).
     The eat line is the cansee-gated shape; the consume is the Wave-70
-    _m_consume_obj stand-in.  The only draw is the dogfood lottery
-    (preset 99: no resist) -- the eat spends no further die."""
+    _m_consume_obj.  Draws: TWO dogfood lotteries (preset 99: no
+    resist) -- the eat arm's own `dogfood` gate (C 437) and dog_eat's
+    reward-arm `dogfood` (C 317, unconditional before the invlet test);
+    the eat spends no further die."""
     w = _world(hero=make_hero(pos=(2, 2)))
     dog = _mon("dog", pos=(8, 4), mtame=1, hp=5, max_hp=10)
     w.actors[dog.id] = dog
     _fill_sight(w)
     carrot = _typed(w, 1, int(O.CARROT), (8, 4))
-    mmoved, events = monmove.mmove(w, dog, SeqRng(99))
+    mmoved, events = monmove.mmove(w, dog, SeqRng(99, 99))
     assert mmoved == monmove.MMOVE_MOVED
     assert dog.pos == (8, 4)  # no walk -- the eat spent the move
     assert any("eats" in t for t in _texts(events))
@@ -291,12 +293,13 @@ def test_dog_move_walks_to_food_and_eats_it():
     """C 1216-1236's eat-and-move arm: a pet with food in its radius
     walks onto the food square and eats it (the `goto newdogpos`
     shape -- the eat is deferred to after the move, C 1320-1323).
-    Draws: the dog_goal food-scan lottery (99), the follow arm is
-    skipped (the food goal), the selection loop's j < 0 arm is
-    draw-free, the eat is draw-free.  The walk-onto check_traps spend
-    NO die (no trap on the food square).  The _WalkRng's maximum draws
-    make the j < 0 selection deterministic (the food square is the
-    nearest toward the hero's side)."""
+    Draws: the dog_goal food-scan lottery, the eat-arm candidate scan's
+    lottery and dog_eat's reward-arm lottery (all preset 99 through the
+    _WalkRng's maximum: no resist), the follow arm is skipped (the food
+    goal), the selection loop's j < 0 arm is draw-free.  The walk-onto
+    check_traps spend NO die (no trap on the food square).  The
+    _WalkRng's maximum draws make the j < 0 selection deterministic (the
+    food square is the nearest toward the hero's side)."""
     w = _world(hero=make_hero(pos=(2, 2)))
     dog = _mon("dog", pos=(8, 4), mtame=1)
     w.actors[dog.id] = dog

@@ -378,7 +378,10 @@ def test_dog_invent_eat_arm_eats_food_on_its_square():
     w.actors[dog.id] = dog
     _fill_sight(w)
     carrot = _typed(w, 1, int(O.CARROT), (8, 4))
-    j, events = dogmove.dog_invent(w, dog, 5, SeqRng(99))
+    # TWO dogfood lotteries (both preset 99: no resist): the eat arm's
+    # own `dogfood` gate (C 437) AND dog_eat's reward-arm `dogfood`
+    # (C 317 -- unconditional, it runs before the invlet test)
+    j, events = dogmove.dog_invent(w, dog, 5, SeqRng(99, 99))
     assert j == 1  # ate -- the move is spent
     assert carrot.id not in w.items  # consumed
     assert any("eats" in t for t in _texts(events))
@@ -394,8 +397,10 @@ def test_dog_invent_eat_arm_starving_pet_eats_accfood():
     w.actors[dog.id] = dog
     _fill_sight(w)
     corpse = _typed(w, 1, int(O.CORPSE), (8, 4), corpsenm=PM_NAMES.index("goblin"))
-    # the dogfood lottery (99: no resist) -- the ACCFOOD row is eaten
-    j, events = dogmove.dog_invent(w, dog, 5, SeqRng(99))
+    # the dogfood lotteries (99: no resist) -- the eat arm's gate AND
+    # dog_eat's reward arm (C 317, unconditional); the ACCFOOD row is
+    # eaten (the starving pet's upgrade)
+    j, events = dogmove.dog_invent(w, dog, 5, SeqRng(99, 99))
     assert j == 1
     assert corpse.id not in w.items
 
@@ -421,10 +426,12 @@ def test_dog_invent_cursed_item_is_not_fetched():
     w.actors[dog.id] = dog
     carrot = _typed(w, 1, int(O.CARROT), (8, 4))
     carrot.cursed = True
-    # the dogfood lottery (99: no resist) -- the cursed carrot is DOGFOOD
-    # for a carnivore (C 1035's arm is non-carnivore-only), so the EAT
-    # arm takes it (edible <= CADAVER) -- a cursed food is still eaten!
-    j, events = dogmove.dog_invent(w, dog, 5, SeqRng(99))
+    # the dogfood lotteries (99: no resist) -- the cursed carrot is
+    # DOGFOOD for a carnivore (C 1035's arm is non-carnivore-only), so
+    # the EAT arm takes it (edible <= CADAVER) -- a cursed food is still
+    # eaten!  TWO dice: the eat arm's gate AND dog_eat's reward arm
+    # (C 317, unconditional before the invlet test).
+    j, events = dogmove.dog_invent(w, dog, 5, SeqRng(99, 99))
     assert j == 1  # eaten, not fetched
     assert carrot.id not in w.items
 
@@ -487,13 +494,15 @@ def test_dog_move_eat_arm_returns_mmove_moved():
     Wave-73 pin's reading was wrong; re-grounded against C here).  The
     postmov tail does NOT run (C's postmov gates its tail on
     MMOVE_MOVED, monmove.c 1472 -- and the port's eat path returns
-    before the walk tail, so no trap / door / pickup runs)."""
+    before the walk tail, so no trap / door / pickup runs).  Draws: TWO
+    dogfood lotteries (the eat arm's gate, C 437; dog_eat's reward arm,
+    C 317 -- both preset 99: no resist)."""
     w = _world(hero=make_hero(pos=(2, 2)))
     dog = _mon("dog", pos=(8, 4), apport=12, hp=5, max_hp=10)
     w.actors[dog.id] = dog
     _fill_sight(w)
     carrot = _typed(w, 1, int(O.CARROT), (8, 4))
-    mmoved, events = monmove.mmove(w, dog, SeqRng(99))
+    mmoved, events = monmove.mmove(w, dog, SeqRng(99, 99))
     assert mmoved == monmove.MMOVE_MOVED
     # the eat spent the move: dog_move returned at the head, the walk
     # never ran (the dog is still on its square -- the goal scan and

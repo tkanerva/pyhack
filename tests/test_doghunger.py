@@ -1,7 +1,8 @@
 """Tests for the pet-hunger wave (Wave 78): core.dogmove's dog_hunger /
 dog_starve / dog_nutrition (src/dogmove.c 364-396 / 349-360 / 155-214),
 the dog_move starvation head (1013-1014) and the dog_eat hunger
-bookkeeping the eat rides (230-250, in `_m_consume_pet_food`), plus the
+bookkeeping the eat rides (230-250, in `dog_eat` -- the FULL function
+landed in Wave 82), plus the
 initedog hungrytime writer in core.tame.tamedog (dog.c 44-77).
 
 C ground truth: a pet whose hunger clock (`Monster.hungrytime`, C's
@@ -311,7 +312,7 @@ def test_dog_nutrition_gold_the_coin_arm():
 
 
 # ------------------------------------------------------------
-# the eat side (C: dog_eat 230-250, in _m_consume_pet_food)
+# the eat side (C: dog_eat 230-250, in dog_eat -- Wave 82)
 # ------------------------------------------------------------
 
 
@@ -327,7 +328,9 @@ def test_eat_moves_the_clock_clears_confusion_and_repays():
     w.turn = 100
     dog.hungrytime = 50  # the floor lifts it to 100
     carrot = _typed(w, 1, int(O.CARROT), (8, 4))
-    events, died = dogmove._m_consume_pet_food(w, dog, carrot, SeqRng(), True)
+    # the dog_eat reward arm's dogfood lottery (C 317, unconditional
+    # before the invlet test; preset 99: no resist)
+    events, died = dogmove.dog_eat(w, dog, carrot, 8, 4, SeqRng(99))
     assert not died
     # the clock: floor 100, + the carrot's 250 (50 * 5)
     assert dog.hungrytime == 350
@@ -347,7 +350,7 @@ def test_eat_tameness_caps_at_twenty():
     w.actors[dog.id] = dog
     _fill_sight(w)
     carrot = _typed(w, 1, int(O.CARROT), (8, 4))
-    dogmove._m_consume_pet_food(w, dog, carrot, SeqRng(), True)
+    dogmove.dog_eat(w, dog, carrot, 8, 4, SeqRng(99))
     assert dog.mtame == 20
 
 
@@ -356,8 +359,8 @@ def test_eat_then_feed_extends_the_clock_past_starvation():
     penalty held) that walks onto a carrot EATS it -- the eat repays
     the penalty and pushes the clock forward, so the NEXT hungry turn
     is no longer past DOG_STARVE and the pet survives.  Draws: the
-    dogfood lotteries (the eat-on-square scan + the goal scan; preset
-    99: no resist)."""
+    dogfood lotteries (the eat-on-square scan + the goal scan +
+    dog_eat's reward arm; preset 99: no resist)."""
     w = _world(hero=make_hero(pos=(2, 2)))
     dog = _mon(
         "dog",
@@ -375,8 +378,10 @@ def test_eat_then_feed_extends_the_clock_past_starvation():
     # the dog_invent eat arm runs FIRST (C 1033-1038): the pet eats
     # the carrot under its feet and spends the move.  RE-GROUNDED in
     # Wave 79: C's j == 1 -> newdogpos with no move -> the plain
-    # MMOVE_MOVED (dogmove.c 1358), not MMOVE_DONE.
-    mmoved, events = monmove.mmove(w, dog, SeqRng(99))
+    # MMOVE_MOVED (dogmove.c 1358), not MMOVE_DONE.  The three
+    # dogfood lotteries (the eat arm's gate, the goal scan, dog_eat's
+    # reward arm) all read preset 99 (no resist).
+    mmoved, events = monmove.mmove(w, dog, SeqRng(99, 99, 99))
     assert mmoved == monmove.MMOVE_MOVED
     assert dog.alive
     assert dog.mhpmax_penalty == 0  # the meal repaid the debt

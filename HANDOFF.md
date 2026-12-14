@@ -13,7 +13,60 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the pet-ranged wave): Wave 81 landed —
+**Current tree state (the dog_eat wave): Wave 82 landed —
+HANDOFF §5's first writable candidate after the pet-ranged wave: the
+REMAINING named skip of the dog wave, the FULL `dog_eat` (dogmove.c
+216-347).  `core/dogmove.py`'s `_m_consume_pet_food` stand-in is
+REPLACED by `dog_eat`: the hungrytime floor (230-231), the nutrit
+(232), the clock / confusion / penalty bookkeeping (240-246), the
+FLEETIME halving (247-248 — LIVE, C's own arm), the `mtame++` below 20
+(249-250, the Wave-78 truthy guard kept), the newsym pair (251-254 —
+the display no-op), the food-stack split (262-263 — a FOOD_CLASS stack
+is eaten ONE at a time, `splitobj(obj, 1)`), the pool arm (266-268 —
+no message on water, C's own TODO), the cansee message ladder
+(274-297 — the tunnels "digs in" variant, C's own shape "The \<name\>
+eats \<item\>.", the pool-suppressed square reads `is_pool` of the
+pet's CURRENT square), the rust-monster oerodeproof spit-out arm
+(302-313 — the item SURVIVES, C's consume is in the ELSE; the
+`mstun = 1` write a named skip), the DOGFOOD reward arm (315-333 —
+`apport += 200 // (dropdist + moves - droptime)` on a dogfood-ranked
+item WITH an invlet, the `<= 0 -> 1` clamp) and the Wave-70
+`_m_consume_obj` (343).  Named skips (each with its C span): the
+`devour` halving (234-239 — the only TRUE caller is the unported
+thrown-food path, dog.c 1269), the shop-billing halves (264-265,
+298-301, 334-342), the killer-bee royal-jelly arm (255-259 — needs
+`grow_up`) and the `objnambuf` / `xname` pre-call (299).  C's message
+ladder's SECOND arm (293-295, "It eats ...") is UNREACHABLE in the
+port (the standing vision divergence: `sawpet` / `seeobj` fold into
+one `can_see` of the pet's square).  `Monster.dropdist` (default
+10000) / `Monster.droptime` (default 0) landed in `core/types.py` —
+C's edog drop memory; the dataclass defaults ARE initedog's seeds
+(dog.c 58-59); the `dog_invent` drop arm now WRITES them (C 425-426 —
+the old "only reader is the dead leash arm" note was STALE: dog_eat's
+reward arm is the live reader).  `core/tame.py`'s initedog half seeds
+`meating = 0` (C 57) + the drop memory (C 58-59).  The `dog_move`
+tail's `wasseen` pre-read (C 1297) died with the stand-in.  Suite
+**2537 → 2554 green — the whole-suite run; mypy 165 files + flake8 +
+black clean; the mutation checks on the reward-arm gate (`if False
+and ...`: exactly the apport pin red), on the spit-out gate (`and
+False`: exactly the spit pin red — the fall-through to the consume arm
+trips the empty-SeqRng tripwire), on the pool arm (`if False and ...`:
+exactly the pool pin red) and on the drop-memory write (`if False:`:
+exactly the drop-memory pin red), each restored, re-verified**.  17
+new tests in `tests/test_dogeat.py` + the re-grounded eat pins in
+test_dogmove / test_doghunger / test_apport.
+**C facts pinned: C 317's `dogfood(...) == DOGFOOD && obj->invlet`
+runs the lottery BEFORE the invlet test — the reward arm spends its
+`obj_resists(0, 95)` die on EVERY eaten item (the eat path now costs
+an EXTRA lottery: dog_invent's eat arm = TWO dice, dog_move's
+walk-onto tail = THREE), the invlet only gates the bonus; C's
+spit-out arm (302-313) does NOT consume the item (the consume is in
+the ELSE — a rustproof meal leaves the item on the floor with its
+rustproofing gone); C's food-stack split (262-263) eats ONE unit of a
+FOOD_CLASS stack; C 247-248's fleetime halving is live; C's initedog
+seeds `droptime = 0` / `dropdist = 10000` (dog.c 58-59).**
+
+**Previous round (the pet-ranged wave): Wave 81 landed —
 HANDOFF §5's first writable candidate after the per-monster-memory
 wave: the pet-ranged wave, the REMAINING named skip of the Wave-73
 dog arm (`best_target` / `pet_ranged_attk`).  `core/dogmove.py` gained
@@ -1000,7 +1053,20 @@ TrapType lacks (it lands with the polymorph wave).
 - **An empty grep result is a fact; never re-issue the same query.**
   One round burned ~100 tool calls re-running an identical search that
   had already answered "no matches" ("`def vtense` is not ported").
-  Record the empty result and move on.
+  Record the empty result and move on.  **The Wave-82 round re-confirmed
+  it the hard way** (~20 identical `def is_hero` greps): there IS no
+  `is_hero()` FUNCTION in the port -- the hero is a `Monster` with the
+  `is_hero` FIELD (types.py 1104); a C `IS_HERO(mtmp)` call site reads
+  `mon.is_hero`.  The same standing fact for the `Monster` dataclass:
+  the hp fields are `hp` / `max_hp` (C's mhp / mhpmax), the meal
+  counter is `meating`.
+- **Tooling notes (Wave-82, the dog_eat round):** the eat path's draw
+  stream moved -- C 317's reward arm runs `dogfood` UNCONDITIONALLY
+  before the invlet test, so every eat fixture's SeqRng carries one
+  MORE preset-99 die (dog_invent's eat arm = TWO lotteries, dog_move's
+  walk-onto tail = THREE).  A future wave that touches `dog_eat`'s
+  reward arm must re-count the eat-path streams (the standing
+  counting-rng diagnostic settles any dispute in one run).
 - **Tooling notes (Dec 14, the Wave-81 recovery round):** the dead
   round left the FULL implementation uncommitted with 4 red tests —
   its fixtures were written from the C TEXT, never run against the
@@ -1904,7 +1970,11 @@ TrapType lacks (it lands with the polymorph wave).
 
 ## 5. Next steps
 
-**The pet-ranged wave LANDED in Wave 81 (see §2 — `find_targ` /
+**The dog_eat wave LANDED in Wave 82 (see §2 — the FULL `dog_eat`,
+dogmove.c 216-347: the stack split, the message ladder, the spit-out
+arm, the DOGFOOD reward arm; the `Monster.dropdist` / `Monster.droptime`
+drop memory + the initedog seeds; the named skips in the module
+docstring).  The pet-ranged wave LANDED in Wave 81 (see §2 — `find_targ` /
 `find_friends` / `score_targ` / `best_target` / `pet_ranged_attk`,
 dogmove.c 651-969, + the `dog_move` tail 1275-1276; the named skips
 in the module docstring).  The per-monster-memory wave LANDED in
@@ -1993,10 +2063,8 @@ in Wave 81 (see §2 — `find_targ` / `find_friends` / `score_targ` /
 skips in the module docstring).  The next candidates in
 priority order (the pet-wave follow-ups the dog wave did NOT take —
 the REMAINING named skips of the Wave-73 arms):
-the full `dog_eat` (the dog.c meal machinery — the port's
-`_m_consume_obj` stand-in covers the eat + consume; the hunger
-bookkeeping LANDED in Wave 78, the shop-billing / devour halves stay
-named), the ghoul /
+the full `dog_eat` LANDED in Wave 82 (see §2 — dogmove.c 216-347;
+the shop-billing / devour / bee-jelly halves stay named), the ghoul /
 egg / tin food rows of `dogfood` (the typed-egg wave — the starving
 ACCFOOD upgrades of the dogfood switch ride with it), the
 `mon_catchup_elapsed_time` / `mon_catchup` machinery (dog.c 630-727 —

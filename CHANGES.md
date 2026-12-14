@@ -5,6 +5,78 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 82: the dog_eat wave — the FULL pet-eat function + the drop memory (2554 green)
+
+**Why:** HANDOFF §5's first writable candidate after the pet-ranged
+wave — the REMAINING named skip of the dog wave: the full `dog_eat`
+(dogmove.c 216-347).  The port's `_m_consume_pet_food` stand-in
+covered only the 230-250 hunger bookkeeping; the wave lands the whole
+function (the stack split, the message ladder, the spit-out arm, the
+reward arm) and the `dropdist` / `droptime` drop memory it reads.
+
+**What landed:**
+
+1. **`core/dogmove.py`**: `dog_eat` (216-347) replaces the stand-in.
+   The live subset, in C's order: the hungrytime floor (230-231), the
+   nutrit (232), the clock / confusion / penalty bookkeeping
+   (240-246), the FLEETIME halving (247-248 — LIVE, C's own arm), the
+   `mtame++` below 20 (249-250, the Wave-78 truthy guard kept), the
+   newsym pair (251-254 — the display no-op), the food-stack split
+   (262-263 — a food stack is eaten ONE at a time, `splitobj(obj, 1)`),
+   the pool arm (266-268 — no message on water), the cansee message
+   ladder (274-297 — the tunnels "digs in" variant, C's own shape "The
+   \<name\> eats \<item\>.", the pool-suppressed square reads `is_pool`
+   of the pet's CURRENT square), the rust-monster oerodeproof spit-out
+   arm (302-313 — the item SURVIVES, C's consume is in the ELSE; the
+   `mstun = 1` write a named skip, no monster-stun field), the DOGFOOD
+   reward arm (315-333 — `apport += 200 // (dropdist + moves -
+   droptime)` on a dogfood-ranked item WITH an invlet, the `<= 0 -> 1`
+   clamp) and the Wave-70 `_m_consume_obj` (343).  Named skips (each
+   with its C span): the `devour` halving (234-239 — the only TRUE
+   caller is the unported thrown-food path, dog.c 1269), the
+   shop-billing halves (264-265, 298-301, 334-342), the killer-bee
+   royal-jelly arm (255-259 — needs `grow_up`) and the `objnambuf` /
+   `xname` pre-call (299).  C's message ladder's SECOND arm (293-295,
+   "It eats ...") is UNREACHABLE in the port (the standing vision
+   divergence: `sawpet` / `seeobj` fold into one `can_see` of the
+   pet's square).  The `dog_move` tail's `wasseen` pre-read (C 1297)
+   died with the stand-in (dog_eat reads the sight itself).
+2. **`core/types.py`**: `Monster.dropdist` (default 10000) /
+   `Monster.droptime` (default 0) — C's edog drop memory; the
+   dataclass defaults ARE initedog's seeds (dog.c 58-59).  The
+   `dog_invent` drop arm now WRITES them (C 425-426 — the old "only
+   reader is the dead leash arm" note was STALE: dog_eat's reward arm
+   is the live reader).
+3. **`core/tame.py`**: the initedog half seeds `meating = 0` (C 57),
+   `droptime = 0` / `dropdist = 10000` (C 58-59) — a re-tamed pet's
+   stale drop memory is reset exactly as C's initedog resets it.
+4. **Tests**: 17 new in `tests/test_dogeat.py` + the re-grounded eat
+   pins in test_dogmove / test_doghunger / test_apport (the eat path
+   now spends an EXTRA `dogfood` lottery — C 317's reward arm runs
+   `dogfood` UNCONDITIONALLY before the invlet test, so every eat
+   fixture's SeqRng carries one more preset-99 die).
+
+**C facts pinned:** (1) C 317's `dogfood(mtmp, obj) == DOGFOOD &&
+obj->invlet` runs the lottery BEFORE the invlet test — the reward arm
+spends its die on EVERY eaten item, the invlet only gates the bonus;
+(2) C's spit-out arm (302-313) does NOT consume the item — the
+`m_consume_obj` (343) is in the ELSE, a rustproof meal leaves the
+item on the floor with its rustproofing gone; (3) C's food-stack split
+(262-263) eats ONE unit of a FOOD_CLASS stack, the parent keeps the
+rest; (4) C 247-248's fleetime halving is C's own arm (`mflee &&
+mfleetim > 1`), live in the port; (5) C's initedog seeds `droptime =
+0` / `dropdist = 10000` (dog.c 58-59) — the port's dataclass defaults
+ARE those seeds, tamedog writes them anyway.
+
+**Verification:** suite 2537 -> 2554 green (the whole-suite run);
+mypy 165 files + flake8 + black clean; the mutation checks on the
+reward-arm gate (`if False and ...`: exactly the apport pin red), on
+the spit-out gate (`and False`: exactly the spit pin red — the
+fall-through to the consume arm trips the empty-SeqRng tripwire), on
+the pool arm (`if False and ...`: exactly the pool pin red) and on the
+drop-memory write (`if False:`: exactly the drop-memory pin red), each
+restored, re-verified.
+
 ## Wave 81: the pet-ranged wave — `best_target` / `pet_ranged_attk` + the dog_move tail (2537 green)
 
 **Why:** HANDOFF §5's first writable candidate after the

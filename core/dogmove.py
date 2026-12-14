@@ -26,7 +26,7 @@ stand-ins):
     hunger half in the port (Wave 78: ``Monster.hungrytime`` +
     ``Monster.mhpmax_penalty`` -- ``dog_hunger`` / ``dog_starve``
     (364-396 / 349-360) and the ``dog_move`` head (1013-1014), with
-    the eat side ``dog_eat`` 230-250 riding ``_m_consume_pet_food``)
+    the eat side ``dog_eat`` 230-250 -- the FULL function, Wave 82)
     and the apport field in the port (Wave 79: ``Monster.apport`` --
     ``dog_invent`` (402-480) and its ``droppables`` helper (28-136),
     seeded by ``core.tame.tamedog``'s initedog half (dog.c 60)) and
@@ -35,17 +35,36 @@ stand-ins):
     the goal tail (612-646), the whistletime written by the petcall
     wake ``core.monmove.wake_nearto_core`` (mon.c 4397-4404) and both
     seeded by ``core.tame.tamedog``'s initedog half (dog.c 61, 63-64)).
-    The REST of the edog has NO port state: C's ``dropdist`` /
-    ``droptime`` writes (425-426) are recorded nowhere (their only
-    reader is the leash-follow arm, dead), and the ogoal FARAWAY walk
-    (630-641 -- the memory writer) stays a named skip.
+    The REST of the edog has NO port state: the ogoal FARAWAY walk
+    (630-641 -- the memory writer) stays a named skip.  (Wave 82: C's
+    ``dropdist`` / ``droptime`` DID land -- ``Monster.dropdist`` /
+    ``Monster.droptime``, the dataclass defaults ARE initedog's seeds
+    (dog.c 58-59); dog_invent's drop arm writes them and dog_eat's
+    DOGFOOD reward arm (320-321) reads them.)
   - C's ``mtrack`` backtracking arm (1248-1254) is dead (no tracking
     state); the leash arms (1095, 1201-1203, 1239, 1283-1286, 1324-
     1357) are dead (no leash); the steed arms (1018-1023, 497-498) are
     dead (no steeds).
-  - C's ``dog_eat`` is the port's ``_m_consume_obj`` stand-in for the
-    pet (the corpse-quality gate is ``dogfood``, the eat line and the
-    consume are the Wave-70 shape).
+  - C's ``dog_eat`` (dogmove.c 216-347) LANDED in Wave 82 as
+    ``dog_eat``: the hungrytime floor, the nutrit, the clock / confusion
+    / penalty / fleetime / mtame bookkeeping (230-250), the newsym pair
+    (251-254), the food-stack split (262-263), the pool arm + the
+    cansee message ladder with the tunnels "digs in" variant (266-297),
+    the rust-monster oerodeproof spit-out arm (302-313 -- the item
+    SURVIVES, the consume is in the ELSE), the DOGFOOD reward arm (the
+    ``apport += 200 / (dropdist + moves - droptime)`` with C's
+    ``<= 0 -> 1`` clamp) and the Wave-70 ``_m_consume_obj``.  Named
+    skips (each with its C span): the ``devour`` halving (234-239 --
+    the only TRUE caller is the unported thrown-food path, dog.c
+    1269), the shop-billing halves (264-265, 298-301, 334-342 -- the
+    standing named skip), the killer-bee royal-jelly arm (255-259 --
+    needs ``grow_up``, no polymorph / growth machinery) and the
+    ``mstun = 1`` write (307 -- no monster-stun field, the standing
+    meatmetal note).  The message ladder's SECOND arm (293-295, "It
+    eats ...") is UNREACHABLE in the port: C's ``sawpet`` needs the pet
+    unsensed while its food square is seen, and the port folds
+    ``mon_visible`` / ``canspotmon`` into ``can_see`` of the SAME
+    square the food lies on (the standing vision divergence).
   - C's ``best_target`` / ``pet_ranged_attk`` arms (1139-1146, 1275)
     are LIVE (Wave 81): ``find_targ`` / ``find_friends`` / ``score_targ``
     / ``best_target`` / ``pet_ranged_attk`` (dogmove.c 651-969).  The
@@ -98,7 +117,7 @@ from .monst import M1_SEE_INVIS, MONS, MS_GUARDIAN, MS_LEADER, PM_NAMES
 from .monst_defs import A_NONE, AT_NONE, AT_WEAP
 from .objects import O, ObjClass, W_ARMS, W_WEP
 from .place import could_reach_item
-from .types import DamageType, Item, Monster, Pos, TerrainType, World
+from .types import DamageType, Item, Monster, Pos, TerrainType, World, is_pool
 from .weapon import is_pick
 
 # C: dogmove.c 10-12 -- the starvation constants (dog_hunger's arms).
@@ -130,6 +149,9 @@ TABU = 7
 # the recorded C ordering).
 PM_FLOATING_EYE = PM_NAMES.index("floating eye")
 PM_GELATINOUS_CUBE = PM_NAMES.index("gelatinous cube")
+# C: dogmove.c 302 -- the rust-monster oerodeproof spit-out test (the
+# same house idiom; monmove.py carries its own copy for meatmetal).
+PM_RUST_MONSTER = PM_NAMES.index("rust monster")
 
 # C: monst_defs NORMAL_SPEED (the return-attack accumulator's spend
 # unit, monmove.c 2105-2117) -- the dogmove return-attack arm reads it.
@@ -680,13 +702,14 @@ def dog_invent(world: World, mon: Monster, udist: int, rng) -> Tuple[int, List[E
     relobj is the droppables loop over mdrop_obj (the isgd gold arm is
     dead, no guards; the show / newsym tail folds into the drop
     module's own display); the `apport > 1 -> apport--` debt; C's
-    dropdist / droptime writes are recorded NOWHERE (their only reader
-    is the dead leash arm)); and the FETCH arm (428-477: the topmost
+    dropdist / droptime writes (425-426) ARE recorded in the port --
+    ``Monster.dropdist`` / ``Monster.droptime``, Wave 82, dog_eat's
+    reward arm reads them)); and the FETCH arm (428-477: the topmost
     floor object -- the nofetch classes skipped (C's nofetch table
     138-139: BALL / CHAIN / ROCK; the SCR_MAIL / mines / sokoban
     disjuncts are dead), the dogfood eat arm (437-443 -- the
     `edible <= CADAVER` row or a starving pet's ACCFOOD upgrade,
-    through the port's `_m_consume_pet_food`), the can_carry / not-
+    through the port's `dog_eat`), the can_carry / not-
     cursed / could_reach gates, the `rn2(20) < apport + 3` lottery,
     the `rn2(udist) || !rn2(apport)` gate, the partial-stack split,
     the cansee "picks up" line, the extract + addinv (C's mpickobj /
@@ -722,8 +745,10 @@ def dog_invent(world: World, mon: Monster, udist: int, rng) -> Tuple[int, List[E
                 # C 423-424: the apport debt
                 if mon.apport > 1:
                     mon.apport -= 1
-                # C 425-426: dropdist / droptime -- recorded nowhere
-                # (the dead leash arm is their only reader)
+                # C 425-426: the drop memory (Wave 82 -- dog_eat's
+                # DOGFOOD reward arm reads it)
+                mon.dropdist = udist
+                mon.droptime = world.turn
     else:
         # C 428-477: the FETCH arm -- the topmost floor object
         floor = world.items_at((omx, omy))
@@ -741,7 +766,7 @@ def dog_invent(world: World, mon: Monster, udist: int, rng) -> Tuple[int, List[E
         if (
             edible <= CADAVER or (mon.mhpmax_penalty and edible == ACCFOOD)
         ) and could_reach_item(world, mon, (omx, omy)):
-            eat_events, died = _m_consume_pet_food(world, mon, obj, rng, True)
+            eat_events, died = dog_eat(world, mon, obj, omx, omy, rng)
             events += eat_events
             return (2 if died else 1), events
         from .monmove import can_carry  # local import: the cycle breaks here
@@ -1234,16 +1259,16 @@ def dog_move(
         # no dig weapons)
         # C 1296-1323: the move (remove_monster / place_monster are the
         # port's actor.pos assignment); the cursemsg line is dead (the
-        # port's cursed avoid has no reluctant-step message)
-        from .vision import can_see  # local import: vision reads no cycle
-
-        wasseen = can_see(world, mon.pos)  # C 1297: the canseemon pre-read
+        # port's cursed avoid has no reluctant-step message); C 1297's
+        # `wasseen = canseemon(mtmp)` pre-read fed the cursemsg line --
+        # dead with it (dog_eat's own ladder reads the sight itself)
         mon.pos = (nix, niy)
         # C 1315: the mon_track_add -- dead (no tracking state)
         if do_eat and eat_item is not None:
             # C 1320-1323: the deferred eat -- the pet eats the food it
-            # walked onto (the port's _m_consume_obj stand-in)
-            eat_events, died = _m_consume_pet_food(world, mon, eat_item, rng, wasseen)
+            # walked onto (C's dog_eat with the OLD square as <x, y> --
+            # the moved & ate on the same turn shape, 1321)
+            eat_events, died = dog_eat(world, mon, eat_item, omx, omy, rng)
             events += eat_events
             if died:
                 return MMOVE_DIED, events
@@ -1450,35 +1475,59 @@ def dog_nutrition(world: World, mon: Monster, item: Item) -> int:
     return 5 * (row.nutrition if row is not None else 0)
 
 
-def _m_consume_pet_food(
-    world: World, mon: Monster, item: Item, rng, wasseen: bool
+def dog_eat(
+    world: World, mon: Monster, item: Item, x: int, y: int, rng
 ) -> Tuple[List[Event], bool]:
-    """The pet's eat of a food item (C's dog_eat stand-in): the eat
-    line (the cansee-gated shape) + the dog_eat hunger bookkeeping
-    (230-250: the hungrytime clock, the penalty restoration, the
-    confusion clear, the mtame growth) + the Wave-70 consume.  Returns
-    ``(events, died)``.
+    """C: dogmove.c#dog_eat (216-347) -- the pet eats an object.
+    Returns ``(events, died)`` -- C's `2 if DEADMONSTER(mtmp) else 1`
+    re-read (346) as the port's bool; the callers translate it (C's
+    `== 2` tests are dog_invent's return and dog_move's tail).
 
-    C's dog_eat order: the hungrytime floor (230-231), the nutrit
-    (232), the devour halving (234-239 -- dead, no devour call site),
-    ``hungrytime += nutrit`` (240), ``mconf = 0`` (241), the penalty
-    restoration (242-246), the fleetime halving (247-248) and the
-    ``mtame++`` below 20 (249-250).  The port reads the clock through
-    ``world.turn`` and the fleetime halving is a NAMED SKIP (the pet
-    eat sites never carry a fleeing pet; C's own arm reads mfleetim).
-    The shop billing tail (the unpaid-object half of dog_eat) is a
-    named skip (the thrown-food caller is unported)."""
+    The live subset, in C's order: the hungrytime floor (230-231), the
+    nutrit (232, which also writes ``mon.meating``), ``hungrytime +=
+    nutrit`` (240), ``mconf = 0`` (241), the penalty restoration
+    (242-246), the FLEETIME halving (247-248 -- LIVE: C's own arm,
+    the port reads ``mon.mflee`` / ``mon.mfleetim``), the ``mtame++``
+    below 20 (249-250 -- the port keeps the Wave-78 ``mon.mtame`` truthy
+    guard: an UNTAMED monster never grows in C either, the eat sites
+    are pet-only), the newsym pair (251-254 -- the port's display
+    no-op, the newsym convention), the food-stack split (262-263: a
+    food stack is eaten ONE at a time), the pool arm (266-268 -- no
+    message on water, the C's own TODO), the cansee message ladder
+    (274-297: the tunnels "digs in" variant or the "eats" line with the
+    C's own shape, the pool-suppressed square reads ``is_pool`` of the
+    pet's CURRENT square), the rust-monster oerodeproof spit-out arm
+    (302-313: the item SURVIVES -- the consume is in the ELSE, C's
+    own shape; the ``mstun = 1`` write is a NAMED SKIP, no
+    monster-stun field), the DOGFOOD reward arm (315-333: a dogfood-
+    ranked item with an invlet -- the hero dropped / threw it -- raises
+    ``apport += 200 // (dropdist + moves - droptime)`` with C's
+    ``<= 0 -> 1`` clamp) and the Wave-70 ``_m_consume_obj`` (343).
+
+    Named skips (each with its C span): the ``devour`` halving
+    (234-239 -- the parameter is gone; the only TRUE caller is the
+    unported thrown-food path, dog.c 1269), the shop-billing halves
+    (264-265, 298-301, 334-342 -- the standing named skip), the
+    killer-bee royal-jelly arm (255-259 -- needs ``grow_up``, no
+    polymorph / growth machinery) and the ``objnambuf`` / ``xname``
+    pre-call (299 -- the unpaid half it feeds is dead).
+
+    C's message ladder's SECOND arm (293-295, "It eats ...") is
+    UNREACHABLE in the port: C's ``sawpet`` needs the pet itself
+    unsensed while the food square is seen, and the port folds
+    ``mon_visible`` / ``canspotmon`` into ``can_see`` of the SAME
+    square the food lies on (the standing vision divergence).
+    ``devour``'s absence keeps C's devour-worded lines out too."""
     from .monmove import _m_consume_obj  # local import: same module family
     from .vision import can_see  # local import: vision reads no cycle
 
     events: List[Event] = []
-    if wasseen or can_see(world, mon.pos):
-        events.append(MessageEvent(f"The {mon.name} eats {item.name}!"))
     # C 230-232: the hungrytime floor, then the nutrit (which also
     # writes mon.meating)
     if mon.hungrytime < world.turn:
         mon.hungrytime = world.turn
     nutrit = dog_nutrition(world, mon, item)
+    # C 234-239: the devour halving -- named skip (no TRUE caller)
     # C 240-246: the clock moves, the confusion clears, the starvation
     # debt is repaid
     mon.hungrytime += nutrit
@@ -1486,10 +1535,71 @@ def _m_consume_pet_food(
     if mon.mhpmax_penalty:
         mon.max_hp += mon.mhpmax_penalty
         mon.mhpmax_penalty = 0
+    # C 247-248: the flee timer halves (a fed pet stops running away)
+    if mon.mflee and mon.mfleetim > 1:
+        mon.mfleetim //= 2
     # C 249-250: the tameness grows with every meal (a fed pet loves
-    # its master)
+    # its master); the port keeps the Wave-78 truthy guard (the eat
+    # sites are pet-only in C, so the guard is unobservable there)
     if mon.mtame and mon.mtame < 20:
         mon.mtame += 1
-    consume_events, died = _m_consume_obj(world, mon, item, rng)
-    events += consume_events
-    return events, died
+    # C 251-254: the newsym pair (moved & ate on the same turn) -- the
+    # port's display no-op (the newsym convention)
+    # C 255-259: the killer-bee royal-jelly arm -- named skip (needs
+    # grow_up; a bee is M2_HOSTILE and never tame)
+    # C 262-263: a food stack is eaten ONE at a time
+    if item.quan > 1 and int(item.oclass) == int(ObjClass.FOOD):
+        from .mkobj import splitobj  # local import: mkobj reads no cycle
+
+        item = splitobj(world, item, 1)
+    # C 264-265 / 298-301 / 334-342: the shop-billing halves -- named
+    # skips (the standing named skip)
+    if is_pool(world.map.tile_at(mon.pos).typ):
+        # C 266-268: don't print the object (the C's own TODO: the sea
+        # monster reveal)
+        pass
+    elif can_see(world, mon.pos):
+        # C 274-297: the message ladder.  The port folds C's `sawpet`
+        # (cansee(x, y) && mon_visible) and `seeobj` (cansee(mx, my))
+        # into the single cansee of the pet's square (the standing
+        # vision divergence); the tunnels arm (286-287) is C's.
+        if mon.mdata is not None and tunnels(mon.mdata):
+            # C 287: pline_mon(mtmp, "%s digs in.", noit_Monnam(mtmp))
+            events.append(MessageEvent(f"The {mon.name} digs in."))
+        else:
+            # C 289-292: pline_mon(mtmp, "%s eats %s.", noit_Monnam,
+            # obj_name) -- the port's own item name (the standing
+            # doname divergence)
+            events.append(MessageEvent(f"The {mon.name} eats {item.name}."))
+    # C 302-344: the spit-out arm vs the consume arm
+    if (
+        mon.mdata is not None
+        and mon.mdata.pmidx == PM_RUST_MONSTER
+        and item.oerodeproof
+    ):
+        # C 302-313: the rustproofing is gone (the item SURVIVES --
+        # C's consume is in the ELSE); the `mstun = 1` write is a
+        # named skip (no monster-stun field); the unpaid / costly_alteration
+        # head is a named skip; the "spits ... out in disgust" line is
+        # verbose-gated in C (the standing verbose-always-on convention)
+        item.oerodeproof = False
+        if can_see(world, mon.pos):
+            events.append(
+                MessageEvent(f"The {mon.name} spits {item.name} out in disgust!")
+            )
+    else:
+        # C 315-333: the DOGFOOD reward arm -- a dogfood-ranked item
+        # the HERO dropped or threw (C's invlet test) raises the pet's
+        # fetch skill
+        if dogfood(world, mon, item, rng) == DOGFOOD and item.invlet:
+            mon.apport += 200 // (mon.dropdist + world.turn - mon.droptime)
+            if mon.apport <= 0:
+                # C 322-332: the impossible() arm -- the port clamps
+                # like C does (the unreachable-in-C fiction stays)
+                mon.apport = 1
+        consume_events, died = _m_consume_obj(world, mon, item, rng)
+        events += consume_events
+        # C 346: the DEADMONSTER re-read
+        return events, not mon.alive
+    # C 346: the spit-out arm's re-read (the pet never died)
+    return events, not mon.alive
