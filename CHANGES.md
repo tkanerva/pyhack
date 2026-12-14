@@ -5,6 +5,72 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 73: the dog_move pet arm (monmove.c 1774-1777 + dogmove.c 979-1360) — a tamed monster runs the pet walk (2426 green)
+
+**Why:** HANDOFF §5's first named candidate after the mintrap head —
+the special-move arms.  The pet arm is the first of them (the
+covetous / shk-gd-pri / tengu arms stay named skips), and `Monster.mtame`
+had live readers (the taming wave's writers, `mon_allowflags`'s ALLOW_M
+arm, `meatcorpse`'s pet early return) but no pet MOVE yet: a tamed
+monster walked the generic selection loop like a wild one.
+
+**What landed:**
+
+1. **`core/dogmove.py`** (new): `dog_move` (dogmove.c 979-1360 — the
+   pet's turn: the udist head, the `dog_invent` eat head, the
+   `dog_goal` call, the `mfndpos` scan with the pet's ALLOW_M /
+   ALLOW_TRAPS flags, the `uncursedcnt` pre-count, the selection loop
+   with C's balk weight (1121), the floating-eye / cube / petrifying
+   skips (1132-1143), the ALLOW_M attack arm through `mattackm` with
+   the port's return-attack accumulator gate, the ALLOW_MDISP
+   displacement arm, the seen-trap avoid arm with C's `rn2(40)` coin
+   (1208), the dogfood eat-and-move arm (1216-1236), the cursed-item
+   avoid arm (1239-1241), the C 1256-1266 selection disjunction, and
+   the newdogpos tail — the ALLOW_U attack, the move + the deferred
+   eat + the postmov tail (check_traps → door → pickup)), `dog_goal`
+   (485-649 — the food scan over the SQSRCHRADIUS window with C's
+   gtyp ranking, the follow-player arm with the IS_ROOM / rn2(4) gate,
+   the stairs / dog-food-in-pack closers, the `mconf -> appr = 0`
+   tail) and `dogfood` (dog.c 999-1059 — the live subset: the
+   `obj_resists(0, 95)` lottery, the Rider / flesh-petrifies corpse
+   arms, the carnivore / herbivore gate, the corpse / carrot / pancake
+   rows).  **The port shape is the documented model:** C's `edog`
+   structure has no port state — `dog_hunger`'s starvation,
+   `dog_invent`'s apport lottery, the `whistletime` whappr arm and the
+   `ogoal` memory are named skips (each with its span); C's `mtrack`
+   backtracking, leash and steed arms are dead; `dog_eat` is the port's
+   `_m_consume_obj` stand-in; `best_target` / `pet_ranged_attk` are
+   named skips (no pet kit).
+2. **`core/monmove.py`**: `mmove`'s pet arm (1774-1777) is LIVE — a
+   `mtame` monster runs `dog_move(world, mon, rng, 0)` (C's `after`
+   extra-fast parameter is 0 in the port, the dochug caller's shape)
+   and its result goes through C's `postmov` shape (the walk arms
+   carry the postmov mintrap / door / pickup tail themselves).
+3. **Tests**: 12 new in `tests/test_dogmove.py` (the dogfood ranks,
+   the dog_goal follow / food / cursed arms, the mmove routing, the
+   eat-on-square / eat-and-move arms, the ALLOW_M attack arm and the
+   seen-trap avoid).  The `_WalkRng` helper (the test_meat `_RockRng`
+   pattern — every draw at its maximum) pins the selection loop
+   deterministically.
+
+**C facts the round pinned:** (1) C's `dogfood_types` enum (mextra.h
+161-170) ranks UNDEF at 6 — a non-food item is WORSE than TABU, so
+dog_goal's `otyp > gg.gtyp || otyp == UNDEF` skip rejects it (the
+first draft's `UNDEF = -1` made a TABU item the goal); (2) C's
+`IS_ROOM(typ)` is the TERRAIN test `(typ) >= ROOM` (rm.h 126), not the
+`roomno` field — the port reads the hero's square's terrain; (3) the
+port's `M1.OMNIVORE` IS `CARNIVORE | HERBIVORE` (monst_defs 475), so
+an omnivore passes C's 1035 gate and eats food as DOGFOOD (the C's own
+flag algebra); (4) a pet's `mon_allowflags` carries ALLOW_TRAPS (C
+2086), so the seen-trap coin in dogmove's loop is the ONLY trap gate a
+pet meets (mfndpos's knowledge gate is skipped for it).
+
+**Verification:** suite **2414 → 2426 green — the whole-suite run;
+mypy 156 files + flake8 + black clean; the mutation check on the pet
+arm gate (`if False and mon.mtame`) turned exactly the three pet pins
+red (the eat-on-square, the eat-and-move and the attack pins — the
+routing pins), restored, re-verified**.
+
 ## Wave 72: the trapped-monster mintrap head (monmove.c 1735-1744) — a stuck monster triggers the trap under it before walking (2414 green)
 
 **Why:** HANDOFF §5's first named candidate after the `lined_up`

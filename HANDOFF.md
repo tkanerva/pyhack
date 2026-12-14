@@ -13,7 +13,50 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the trapped-monster mintrap head):
+**Current tree state (the dog_move pet arm): Wave 73 landed — the
+pet special-move arm (HANDOFF §5's first named candidate after the
+mintrap head): `core/monmove.py`'s `mmove` gained the pet arm
+(monmove.c 1774-1777) — a `mtame` monster runs the new
+`core.dogmove.dog_move` (dogmove.c 979-1360) instead of the generic
+selection loop, and the result goes through C's `postmov` shape (the
+walk arms carry the postmov mintrap / door / pickup tail themselves).
+The new module carries `dog_move` (the udist head, the `dog_invent`
+eat head, the `dog_goal` call, the `mfndpos` scan with the pet's
+ALLOW_M / ALLOW_TRAPS flags, the `uncursedcnt` pre-count, the
+selection loop with C's balk weight (1121), the floating-eye / cube /
+petrifying skips (1132-1143), the ALLOW_M attack arm through
+`mattackm` with the port's return-attack accumulator gate, the
+ALLOW_MDISP displacement arm, the seen-trap avoid arm with C's
+`rn2(40)` coin (1208), the dogfood eat-and-move arm (1216-1236), the
+cursed-item avoid arm (1239-1241), the C 1256-1266 selection
+disjunction, and the newdogpos tail — the ALLOW_U attack, the move +
+the deferred eat + the postmov tail), `dog_goal` (485-649 — the food
+scan over the SQSRCHRADIUS window with C's gtyp ranking, the
+follow-player arm with the IS_ROOM / rn2(4) gate, the stairs /
+dog-food-in-pack closers, the `mconf -> appr = 0` tail) and `dogfood`
+(dog.c 999-1059 — the live subset: the `obj_resists(0, 95)` lottery,
+the Rider / flesh-petrifies corpse arms, the carnivore / herbivore
+gate, the corpse / carrot / pancake rows).  **The port shape is the
+documented model:** C's `edog` structure has no port state —
+`dog_hunger`'s starvation, `dog_invent`'s apport lottery, the
+`whistletime` whappr arm and the `ogoal` memory are named skips (each
+with its span); C's `mtrack` backtracking, leash and steed arms are
+dead; `dog_eat` is the port's `_m_consume_obj` stand-in; `best_target`
+/ `pet_ranged_attk` are named skips (no pet kit).  Suite **2414 →
+2426 green — the whole-suite run; mypy 156 files + flake8 + black
+clean; the mutation check on the pet arm gate (`if False and
+mon.mtame`) turned exactly the three pet pins red, restored,
+re-verified**.  12 new tests in `tests/test_dogmove.py`.
+**C facts pinned: C's `dogfood_types` enum (mextra.h 161-170) ranks
+UNDEF at 6 — a non-food item is WORSE than TABU, so dog_goal's
+`otyp > gg.gtyp || otyp == UNDEF` skip rejects it; C's `IS_ROOM(typ)`
+is the TERRAIN test `(typ) >= ROOM` (rm.h 126), not the `roomno`
+field; the port's `M1.OMNIVORE` IS `CARNIVORE | HERBIVORE` (monst_defs
+475) — an omnivore passes C's 1035 gate; a pet's `mon_allowflags`
+carries ALLOW_TRAPS (C 2086), so the seen-trap coin in dogmove's loop
+is the ONLY trap gate a pet meets.**
+
+**Previous round (the trapped-monster mintrap head):
 Wave 72 landed — the monster mintrap head (HANDOFF §5's first named
 candidate after the `lined_up` skip): `core/traps.py`'s `check_traps`
 trigger body refactored into `_trigger_trap` (the shared half of C's
@@ -1310,15 +1353,48 @@ TrapType lacks (it lands with the polymorph wave).
   `mmove` call leaves the counter at 1 (the itsstuck gate reads it
   live).  The first draft expected the walk to tick it (it doesn't).
 
+- **Tooling notes (Dec 13, the pet-move wave, Wave 73):**
+  (1) **C's enum constants must be read from the header, not
+  guessed**: the first draft gave the `dogfood_types` ranking
+  `UNDEF = -1` (mextra.h 161-170 says UNDEF = 6, BELOW TABU = 7) --
+  the wrong ranking made a TABU item the goal in `dog_goal`'s scan.
+  When porting a C enum, read the `include/*.h` block; the C's
+  `gg.gtyp = UNDEF` "no goal yet" init + the `otyp > gg.gtyp || otyp
+  == UNDEF` skip only work with C's ordering.
+  (2) **C's `IS_ROOM(typ)` is the TERRAIN test `(typ) >= ROOM`
+  (rm.h 126), NOT the `roomno` field** -- the first draft read
+  `tile.roomno != NO_ROOM` and the test's all-floor fixture (no rooms)
+  spent an `rn2(4)` draw the C never spends on a ROOM tile.  Read the
+  macro's definition, not the field that sounds like it.
+  (3) **The port's `M1.OMNIVORE` IS `CARNIVORE | HERBIVORE`
+  (monst_defs 475)** -- the first draft's test expected an omnivore
+  (the human row) to FAIL C's 1035 carnivore/herbivore gate; the C's
+  own flag algebra says an omnivore is BOTH.  Check the port's flag
+  algebra before writing a flag-gated expectation.
+  (4) **A selection loop with per-candidate draws is brittle to pin
+  by hand** -- the dogmove loop's `rn2(3)` / `rn2(12)` / `rn2(++chcnt)`
+  pair spent a different number of dice per candidate depending on the
+  geometry, and three test drafts miscounted it.  The `_WalkRng`
+  helper (the test_meat `_RockRng` pattern -- every draw at its
+  MAXIMUM, so `rn2(40)` avoids the trap and `rn2(12)` rejects a farther
+  candidate) pins the loop deterministically; write the helper when a
+  loop's draw count depends on the scan geometry.
+  (5) **`simplegrep__grep` returns EMPTY for a pattern that spans a
+  line break or matches a header it cannot see** -- the C's macro
+  definitions (`carnivorous`, `perceives`, `IS_ROOM`) live in
+  `NetHack/include/*.h`, NOT in `NetHack/src/`; grepping `src/` for
+  them returns empty (the standing empty-result lesson, re-confirmed).
+  Grep the `include/` tree for macros.
+
 ## 5. Next steps
 
-**The trapped-monster mintrap head LANDED in Wave 72 (see §2); before
-it the `lined_up` combat skip landed in Wave 71, the meat system in
-Wave 70, the trap-knowledge writers in Wave 69 and the scroll of
-taming in Wave 68.  The next writable act: the monmove follow-ups
-below (the REMAINING named skips of Waves 60-72, each with its
-machinery), the scroll STUBs (7 of `read.c`'s `seffects()` still
-raise), or the small items below.
+**The dog_move pet arm LANDED in Wave 73 (see §2); before it the
+trapped-monster mintrap head landed in Wave 72, the `lined_up` combat
+skip in Wave 71, the meat system in Wave 70, the trap-knowledge
+writers in Wave 69 and the scroll of taming in Wave 68.  The next
+writable act: the monmove follow-ups below (the REMAINING named skips
+of Waves 60-73, each with its machinery), the scroll STUBs (7 of
+`read.c`'s `seffects()` still raise), or the small items below.
 The remaining scroll STUBs each need machinery first —
 `seffect_amnesia` (the skill-drain / spell-forget system,
 PLAN-EXPERIENCE),
@@ -1348,10 +1424,21 @@ monster mintrap head LANDED in Wave 72 (see §2 — `core.traps.mintrap`
 runs inside `mmove`).  The `thrwmm` ranged arm's DECISION (mhitm.c
 396) stays deferred — the flight itself now stops at the target
 through `ohitmon`, but `select_rwep` / `lined_up` still read the HERO,
-not a monster target.  The next candidates in priority order: the
-special-move arms (dog_move / covetous / shk-gd-pri / tengu — the
-shopkeeper keeps its own core.shk target walk), and the unlock arm
-(monster keys / the MKoT).  The meat wave's follow-ups it did NOT
+not a monster target.  The pet special-move arm LANDED in Wave 73 (see §2 — `core.dogmove`
++ the mmove pet arm, monmove.c 1774-1777; dogmove.c 979-1360).  The
+next candidates in priority order: the REMAINING special-move arms
+(covetous 1780-1805 / shk-gd-pri 1808-1829 / tengu 1843 — the
+shopkeeper keeps its own core.shk target walk), the unlock arm
+(monster keys / the MKoT), and the pet-wave follow-ups it did NOT
+take (all named skips of the Wave-73 arms): `dog_hunger`'s starvation
+(the hungrytime / mhpmax_penalty counters — the pet-hunger wave),
+`dog_invent`'s apport drop-and-fetch lottery (the apport wave), the
+`whistletime` whappr arm and the `ogoal` memory (the per-monster
+memory wave), `best_target` / `pet_ranged_attk` (the pet-ranged wave),
+the full `dog_eat` (the dog.c meal machinery — the port's
+`_m_consume_obj` stand-in covers the eat + consume only), the ghoul /
+egg / tin food rows of `dogfood` (the typed-egg wave), and the
+`mtrack` backtracking arm (the tracking-state wave).  The meat wave's follow-ups it did NOT
 take (all named skips of the Wave-70 arms): `revive_corpse` (the Rider
 revival — needs the timeout.c / revival machinery), the polyfood /
 mlevelgain / slimer / deadmimic / quickmimic arms (the polymorph +

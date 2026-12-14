@@ -64,11 +64,12 @@ STUBs / named skips (each with the machinery it waits for):
     range) outcomes are not produced.  The leppie_avoidance arm
     (1876) is dead (no leprechauns) and the can_track arm (1882-1890)
     has no port tracking state.
-  - C's special-move arms of m_move (the dog_move pet arm 1774, the
-    covetous attack arm 1780-1805 -- its mattackm half is unported,
-    the shk/gd/pri arms 1808-1829 -- the shopkeeper keeps its own
-    core.shk target walk, the tengu teleport arm 1843): named skips
-    until the tameness / covetous / priest move waves.
+  - C's special-move arms of m_move: the dog_move PET arm (1774-1777)
+    LANDED with Wave 73 (`dog_move` / `dog_goal` / `dogfood` / the
+    eat-and-carry subset below).  STILL named skips: the covetous
+    attack arm 1780-1805 (its mattackm half is unported), the
+    shk/gd/pri arms 1808-1829 (the shopkeeper keeps its own
+    core.shk target walk), the tengu teleport arm 1843.
   - C's worm / boulder / dig / garlic / bars / region / sanctuary arms
     of the selection block (1941-1946, 1955-1967, 2041-2047) and of
     mfndpos: no worms, no boulders, no digging, no garlic, no iron
@@ -119,6 +120,15 @@ STUBs / named skips (each with the machinery it waits for):
     live.  It is PORTED (the interest arm of m_search_items calls it);
     the postmov tail does NOT call it (C's postmov only calls
     mpickstuff).
+  - C's edog structure (dog.h) has no port state -- the pet wave
+    (Wave 73) ports the DOG MOVE SHAPE with the edog reads reduced:
+    `dog_hunger`'s starvation (the hungrytime / mhpmax_penalty
+    counters), `dog_invent`'s apport drop-and-fetch lottery, the
+    whistletime `whappr` arm and the `ogoal` memory are named skips;
+    `dog_eat` itself is the port's `_m_consume_obj` stand-in (the pet
+    half of C's dog meal: the corpse quality gate, the eat line, the
+    consume).  C's `mtrack` backtracking arm (1248-1254) is dead (no
+    tracking state); the leash arms are dead (no leash).
   - C's `check_gear_next_turn` tail of mpickstuff (misc_worn_check |=
     I_SPECIAL) has no port state (the monster worn-check machinery is
     unported) -- a named skip.  C's `mpickobj` is core.invent.addinv.
@@ -1666,6 +1676,16 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     if mon.meating:
         return MMOVE_DONE, []
     hero = world.hero
+    # C 1774-1777: the PET special treatment (Wave 73) -- a tamed
+    # monster runs dog_move (dogmove.c 979-1360) and its result goes
+    # through postmov (the port's tail: the door arm + the pickup tail;
+    # C's postmov mintrap 1509 IS the port's check_traps inside the
+    # walk arms).  C's `after` extra-fast parameter is 0 in the port
+    # (the dochug caller's shape).
+    if mon.mtame:
+        from .dogmove import dog_move  # local import: dogmove imports monmove
+
+        return dog_move(world, mon, rng, 0)
     # C 1859-1874: the approach computation -- BEFORE the search gate
     # (C's order: appr is computed at 1859-1880, the search runs at
     # 1893-1910 and may REWRITE appr through m_search_items' finish
