@@ -47,8 +47,25 @@ stand-ins):
     pet (the corpse-quality gate is ``dogfood``, the eat line and the
     consume are the Wave-70 shape).
   - C's ``best_target`` / ``pet_ranged_attk`` arms (1139-1146, 1275)
-    are named skips (the pet's ranged attack needs the throw waves'
-    monster-target kit; a pet with no kit draws nothing).
+    are LIVE (Wave 81): ``find_targ`` / ``find_friends`` / ``score_targ``
+    / ``best_target`` / ``pet_ranged_attk`` (dogmove.c 651-969).  The
+    port's reductions, each with its C span: the ``mux`` / ``muy``
+    reads are the standing mux/muy stand-in (the hero's actual square);
+    the ``isminion`` / ``ispriest`` alignment heads (755-766) keep the
+    port's ``Monster.epri.shralign`` for the priest half and are
+    FALSE for a minion (no emin -- a minion's ``faith1`` is FALSE,
+    the 760 arm; C's minion alignment needs no emin state here);
+    ``is_vampshifter`` (811-820) is dead (no ``cham`` field, no
+    polymorph); ``Is_qstart`` (750) is dead (no quest levels);
+    ``max_passive_dmg`` stays dead (the Wave-73 skip); the
+    ``mon_reflects`` disjunct of the 1132-1135 floating-eye arm is
+    dead (no reflection model); ``domonnoise`` (967) is a named skip
+    (the forced caller -- cmd.c 947's steed -- is dead).
+    The ``score_targ`` arms read the INSTANCE levels
+    (``mtmp->m_lev`` / ``mtarg->m_lev``, NOT the row's mlevel -- the
+    standing rule; C's 801-804 "wasting breath on lichens" arm and the
+    823-824 vastly-stronger arm are live, the 828 beefiest bonus reads
+    ``mtarg->mhp / 3``).
   - C's ``u.usteed`` / ``u.uswallow`` heads (1018-1027) are dead.
 """
 
@@ -58,7 +75,7 @@ from typing import List, Optional, Tuple
 
 from . import weapon
 from .events import Event, MessageEvent
-from .hacklib import dist2, distmin, is_blind, is_hallucinating
+from .hacklib import dist2, distmin, is_blind, is_hallucinating, sgn
 from .mondata import (
     attacktype,
     carnivorous,
@@ -66,6 +83,7 @@ from .mondata import (
     haseyes,
     herbivorous,
     is_animal,
+    is_minion,
     is_rider,
     mindless,
     nohands,
@@ -77,7 +95,7 @@ from .mondata import (
     verysmall,
 )
 from .monst import M1_SEE_INVIS, MONS, MS_GUARDIAN, MS_LEADER, PM_NAMES
-from .monst_defs import AT_WEAP
+from .monst_defs import A_NONE, AT_NONE, AT_WEAP
 from .objects import O, ObjClass, W_ARMS, W_WEP
 from .place import could_reach_item
 from .types import DamageType, Item, Monster, Pos, TerrainType, World
@@ -121,6 +139,318 @@ from .monst_defs import NORMAL_SPEED  # noqa: E402  (import-after-use order)
 def _rn2(rng, n: int) -> int:
     """C rn2(n): a roll in 0..n-1 (the house duck-typed adapter)."""
     return rng.randint(0, n - 1)
+
+
+def _rnd(rng, n: int) -> int:
+    """C rnd(n): a roll in 1..n (the house duck-typed adapter; the
+    mhitm _rnd convention)."""
+    return rng.randint(1, n)
+
+
+def _is_priest_mon(mon: Monster) -> bool:
+    """C: mtmp->ispriest (monmove.c's score_targ reads it through
+    EPRI(mtmp)->shralign).  The port's Monster.ispriest flag."""
+    return mon.ispriest
+
+
+def _is_minion_mon(mon: Monster) -> bool:
+    """C: mtmp->isminion (score_targ 755).  The port reads the row's
+    M2_MINION flag (mondata.is_minion); the port's Monster has no
+    isminion boolean (no emin -- a minion's align head falls to the
+    faith1 = FALSE arm, the 760 reading)."""
+    ptr = mon.mdata
+    return ptr is not None and is_minion(ptr)
+
+
+def _shralign(mon: Monster) -> int:
+    """C: EPRI(mtmp)->shralign -- the port's Monster.epri.shralign
+    (the A_NONE default when the extra is absent)."""
+    if mon.epri is not None:
+        return mon.epri.shralign
+    return A_NONE  # the row's no-alignment default (monst_defs A_NONE)
+
+
+def _is_qstart(world: World) -> bool:
+    """C: Is_qstart(&u.uz) (score_targ 750) -- dead: pyhack has no
+    quest levels (the standing rule)."""
+    return False
+
+
+def find_targ(
+    world: World, mon: Monster, dx: int, dy: int, maxdist: int
+) -> Optional[Monster]:
+    """C: dogmove.c#find_targ (651-693) -- walk outwards from the pet
+    along (dx, dy) and return the first monster (or the hero) the pet
+    can see, within `maxdist` squares.  The hero test reads the
+    standing mux/muy stand-in (the hero's actual square -- the port
+    has no per-monster hero memory); C's `m_at` filter is the port's
+    `monster_at` + the is_hero test (the standing lesson: C's
+    svl.level.monsters[] never holds the player).  The invisible /
+    mundetected / long-worm-tail filters read the port's per-monster
+    state (no minvis field: the arm is fixture-reachable only by the
+    mundetected / tail tests; the standing unrepresented-row rule)."""
+    from .vision import m_can_see  # local import: vision reads no cycle
+
+    curx, cury = mon.pos
+    hero = world.hero
+    for _dist in range(maxdist):
+        curx += dx
+        cury += dy
+        if not world.map.in_bounds((curx, cury)):
+            break
+        # C 676-677: the pet can't see up to here -- forget it
+        if not m_can_see(world, mon, (curx, cury)):
+            break
+        # C 679-680: the pet thinks the hero is here (mux/muy)
+        if (curx, cury) == hero.pos:
+            return hero
+        targ = world.monster_at((curx, cury))
+        if targ is not None and not targ.is_hero:
+            # C 682-687: visible to the pet, not undetected, and the
+            # head square (no long-worm tail in the port)
+            if not targ.mundetected and targ.pos == (curx, cury):
+                return targ
+            # C 688-689: the pet can't see it -- assume it ain't there
+            targ = None
+    return None
+
+
+def find_friends(world: World, mon: Monster, mtarg: Monster, maxdist: int) -> bool:
+    """C: dogmove.c#find_friends (695-737) -- is the pet (or a friendly
+    pet / quest leader) standing BEHIND `mtarg` along the pet->target
+    line, within `maxdist` squares?  The hero test reads the standing
+    mux/muy stand-in; C's `m_at` filter is the port's `monster_at` +
+    the is_hero test.  The invisible-pet arm reads the port's
+    `mundetected` (no minvis field -- the standing rule)."""
+    from .vision import m_can_see  # local import
+
+    hero = world.hero
+    dx = sgn(mtarg.pos[0] - mon.pos[0])
+    dy = sgn(mtarg.pos[1] - mon.pos[1])
+    curx, cury = mtarg.pos
+    dist = distmin(mtarg.pos, mon.pos)
+    while dist <= maxdist:
+        curx += dx
+        cury += dy
+        if not world.map.in_bounds((curx, cury)):
+            return False
+        if not m_can_see(world, mon, (curx, cury)):
+            return False
+        # C 717-719: the pet thinks the hero is here
+        if (curx, cury) == hero.pos:
+            return True
+        pal = world.monster_at((curx, cury))
+        if pal is not None and not pal.is_hero:
+            if pal.mtame:
+                # C 724-727: a pet (the invisible-pet arm is dead --
+                # no minvis field)
+                return True
+            ptr = pal.mdata
+            if ptr is not None and (
+                ptr.msound == MS_LEADER or ptr.msound == MS_GUARDIAN
+            ):
+                # C 729-732: a quest leader / guardian is always seen
+                return True
+        dist += 1
+    return False
+
+
+def score_targ(world: World, mon: Monster, mtarg: Monster, rng) -> int:
+    """C: dogmove.c#score_targ (739-837) -- how attractive `mtarg` is
+    as a ranged target for the pet `mon`.  Higher is better; the
+    negative scores are the pet's aversions.
+
+    The live subset, in C's order: the confused `!rn2(3)` safe-breathing
+    gate (750 -- the quest arm dead); the alignment / faith heads
+    (755-766 -- the port reads `Monster.epri.shralign` for a priest and
+    treats a minion as faithless, the 760 arm; no emin); the quest-
+    friendly -5000 (769-771); the coaligned-peaceful -5000 (773-776);
+    the adjacent -3000 (778-781); the tame / hero -3000 (783-787);
+    the find_friends -3000 (789-792); the hostile +10 (794-795); the
+    passive -1000 (797-798); the weak-pet / low-level -25 (801-804);
+    the vampshifter lev bump (811-820 -- DEAD, no cham field);
+    the vastly-stronger -20/lev (823-824); the beefiest bonus
+    (828); the rnd(5) fuzz (832); the confused -1000 (834-835).
+
+    The clock is `world.turn` (C's svm.moves)."""
+    score = 0
+    hero = world.hero
+    tptr = mtarg.mdata
+    # C 750: the safe-breathing gate -- a confused pet still gets 1 die
+    # in 3 (the quest arm is dead)
+    if not mon.confused or not _rn2(rng, 3) or _is_qstart(world):
+        # C 755-766: the alignment / faith heads.  The port reads the
+        # priest's shralign through Monster.epri; a minion is faithless
+        # (the 760 arm -- no emin).
+        if _is_minion_mon(mon):
+            faith1 = False
+            align1 = 0
+        elif _is_priest_mon(mon):
+            faith1 = True
+            align1 = _shralign(mon)
+        else:
+            faith1 = False
+            align1 = 0
+        if _is_minion_mon(mtarg):
+            faith2 = False
+            align2 = 0
+        elif _is_priest_mon(mtarg):
+            faith2 = True
+            align2 = _shralign(mtarg)
+        else:
+            faith2 = False
+            align2 = 0
+        # C 769-771: never target a quest friend
+        if tptr is not None and (
+            tptr.msound == MS_LEADER or tptr.msound == MS_GUARDIAN
+        ):
+            return -5000
+        # C 773-776: coaligned peaceful angelic beings
+        if faith1 and faith2 and align1 == align2 and mtarg.mpeaceful:
+            return -5000
+        # C 778-781: adjacent
+        if distmin(mon.pos, mtarg.pos) <= 1:
+            return -3000
+        # C 783-787: a pet or the hero is never targeted
+        if mtarg.mtame or mtarg.is_hero:
+            return -3000
+        # C 789-792: the pet / master is behind the target
+        if find_friends(world, mon, mtarg, 15):
+            return -3000
+        # C 794-795: hostiles are preferred
+        if not mtarg.mpeaceful:
+            score += 10
+        # C 797-798: a passive monster is not worth the energy
+        if tptr is not None and tptr.mattk and tptr.mattk[0].aatyp == AT_NONE:
+            score -= 1000
+        # C 801-804: weak pets / low-level targets.  C reads the
+        # INSTANCE levels (``mtmp->m_lev`` / ``mtarg->m_lev``), NOT the
+        # row's mlevel -- the port's Monster.m_lev is the instance level
+        # (the standing rule; a fixture sets it by hand).
+        m_lev = mon.m_lev
+        t_lev = mtarg.m_lev
+        u_lev = hero.ulevel if hero is not None else 1
+        if (t_lev < 2 and m_lev > 5) or (
+            m_lev > 12 and t_lev < m_lev - 9 and u_lev > 8 and t_lev < u_lev - 7
+        ):
+            score -= 25
+        # C 811-820: the vampshifter lev bump -- DEAD (no cham field)
+        # C 823-824: a pet hesitates before a vastly stronger foe
+        if t_lev > m_lev + 4:
+            score -= (t_lev - m_lev) * 20
+        # C 828: the beefiest target wins ties
+        score += t_lev * 2 + mtarg.hp // 3
+    # C 832: the fuzz factor
+    score += _rnd(rng, 5)
+    # C 834-835: a confused pet may decline a ranged attack
+    if mon.confused and not _rn2(rng, 3):
+        score -= 1000
+    return score
+
+
+def best_target(world: World, mon: Monster, forced: bool, rng) -> Optional[Monster]:
+    """C: dogmove.c#best_target (839-887) -- the highest-scoring target
+    lined up with the pet within 7 squares, or None.  `forced` (C's
+    boolean) skips the negative-score filter (the 883-884 arm).
+
+    The search is C's: the 3x3 direction sweep (dy / dx from -1 to 1,
+    skipping the pet's own square), `find_targ` down each line, the
+    best score wins.  A blind pet sees no target (851-852)."""
+    if mon is None:
+        return None  # C 847-848: the help head
+    if is_blind(mon):
+        return None  # C 851-852: a blind pet sees no target
+    best_targ: Optional[Monster] = None
+    bestscore = -40000
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if not dx and not dy:
+                continue
+            temp_targ = find_targ(world, mon, dx, dy, 7)
+            if temp_targ is None:
+                continue
+            currscore = score_targ(world, mon, temp_targ, rng)
+            if currscore > bestscore:
+                bestscore = currscore
+                best_targ = temp_targ
+    # C 883-884: filter out targets the pet doesn't like
+    if not forced and bestscore < 0:
+        best_targ = None
+    return best_targ
+
+
+def pet_ranged_attk(
+    world: World, mon: Monster, forced: bool, rng
+) -> Tuple[int, List[Event]]:
+    """C: dogmove.c#pet_ranged_attk (889-969) -- the pet considers and
+    maybe executes a ranged attack; returns ``(mstatus, events)`` (C's
+    MMOVE_* code + the combat's messages).
+
+    The live subset, in C's order: the hunger head (896-901 -- the
+    minion arm is dead, no emin; the port reads `Monster.hungrytime`
+    and ``DOG_HUNGRY``); the `best_target` call (903-906); the
+    hungry-pet `!rn2(5)` breath-skip (908-909); the hero arm
+    (912-921 -- ``mattacku`` through ``process_events``, then the
+    C's "treat as initiated" M_ATTK_HIT); the monster arm (922-952 --
+    ``mattackm``, the AGR_DIED exit, the return-attack arm with C's
+    `rn2(4)` and the cansee / haseyes gate); and the MMOVE_DONE tail
+    (964-965 -- the pet spent its move).  The `forced` domonnoise arm
+    (966-967) is a named skip (the forced caller -- cmd.c 947's steed --
+    is dead; no steed).
+
+    The clock is `world.turn` (C's svm.moves)."""
+    from .monmove import MMOVE_DIED, MMOVE_DONE, MMOVE_NOTHING  # local
+    from .mhitm import mattackm  # local import: mhitm reads no cycle
+    from .mhitu import M_ATTK_AGR_DIED, M_ATTK_DEF_DIED, M_ATTK_HIT, M_ATTK_MISS
+    from .mhitu import mattacku  # local import
+    from .rules import process_events  # local import
+
+    events: List[Event] = []
+    # C 896-901: the hunger head -- a minion is never hungry (dead,
+    # no emin); the port reads the edog hungrytime
+    hungry = world.turn > mon.hungrytime + DOG_HUNGRY
+    # C 903-906: the best target in a straight line
+    mtarg = best_target(world, mon, forced, rng)
+    if mtarg is not None and (not hungry or not _rn2(rng, 5)):
+        mstatus = M_ATTK_MISS
+        if mtarg.is_hero:
+            # C 912-921: the pet attacks the hero -- mattacku through
+            # the event choke point; a death is MMOVE_DIED.  C treats a
+            # non-fatal ranged attack as initiated (M_ATTK_HIT) so the
+            # pet loses its move.
+            attack_events = process_events(world, mattacku(world, mon.id, rng), rng)
+            events += attack_events
+            if not mtarg.alive:
+                return MMOVE_DIED, events
+            mstatus = M_ATTK_HIT
+        else:
+            # C 922-925: the pet attacks another monster
+            mstatus, atk_events = mattackm(world, mon, mtarg, rng)
+            events += atk_events
+            # C 927-929: the aggressor died
+            if mstatus & M_ATTK_AGR_DIED:
+                return MMOVE_DIED, events
+            # C 931-952: the targeted nasty strikes back (the rn2(4)
+            # coin, the cansee / haseyes gate)
+            if (
+                (mstatus & M_ATTK_HIT)
+                and not (mstatus & M_ATTK_DEF_DIED)
+                and _rn2(rng, 4)
+                and not mtarg.is_hero
+            ):
+                mptr = mtarg.mdata
+                if not is_blind(mtarg) and mptr is not None and haseyes(mptr):
+                    resp_status, resp_events = mattackm(world, mtarg, mon, rng)
+                    events += resp_events
+                    # C 949-950: the pet (the original aggressor) died
+                    if resp_status & M_ATTK_DEF_DIED:
+                        return MMOVE_DIED, events
+        # C 964-965: the pet made a ranged attack -- it loses the rest
+        # of its move
+        if mstatus != M_ATTK_MISS:
+            return MMOVE_DONE, events
+    # C 966-967: the forced domonnoise arm -- a named skip (no steed)
+    return MMOVE_NOTHING, events
 
 
 def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
@@ -719,8 +1049,9 @@ def dog_move(
     for i, pos in enumerate(poss):
         # C 1094-1096: the leash arm -- dead (no leash)
         # C 1098-1100: the guardian-angel arm -- dead (no minions)
-        # C 1102: the ranged_only flag -- dead (the best_target arm is
-        # a named skip; a ranged-only foe is never skipped here)
+        # C 1102: the ranged_only flag (C's FIXME 1144-1146 makes it a
+        # no-op `continue` anyway -- the flag's only live trace is the
+        # best_target draw stream, kept faithful below)
         blocker = world.monster_at(pos)
         if blocker is not None and not blocker.is_hero and info[i] & ALLOW_M:
             # C 1104-1172: the ALLOW_M attack arm
@@ -744,9 +1075,17 @@ def dog_move(
                 or (mdef_ptr is not None and mdef_ptr.msound == MS_LEADER)
             ) and mtmp2.mpeaceful:
                 continue
-            # C 1132-1143: the floating-eye / cube / petrifying skips --
-            # the ranged-only arms are dead (best_target is a named
-            # skip), so a skip is a full skip (the `continue`)
+            # C 1132-1143: the floating-eye / cube / petrifying skips
+            # (C's three-way disjunction; each rn2(10) die is spent only
+            # when its own species test passes -- C's short-circuit).
+            # C's common arm (1138-1142): the foe is skipped UNLESS a
+            # ranged attack on it is viable (dist2 > 2 AND best_target
+            # names THIS foe -- the best_target draw stream is spent on
+            # the far squares only).  C's FIXME (1144-1146) then makes
+            # `ranged_only` a full `continue` anyway, so the skip is a
+            # full skip either way -- the die stream is the only
+            # observable (the port keeps C's order verbatim).
+            skip_foe = False
             if (
                 mdef_ptr is not None
                 and mdef_ptr.pmidx == PM_FLOATING_EYE
@@ -756,19 +1095,30 @@ def dog_move(
                 and not is_blind(mtmp2)
                 and not bool(mdef_ptr.mflags1 & M1_SEE_INVIS)
             ):
-                continue
+                skip_foe = True
             if (
                 mdef_ptr is not None
                 and mdef_ptr.pmidx == PM_GELATINOUS_CUBE
                 and _rn2(rng, 10)
             ):
-                continue
+                skip_foe = True
             if (
                 mdef_ptr is not None
                 and touch_petrifies(mdef_ptr)
                 and not resists_ston(ptr)
             ):
-                continue
+                skip_foe = True
+            if skip_foe:
+                # C 1138-1141: the foe is skipped unless a ranged attack
+                # on it is viable (dist2 > 2 AND best_target names THIS
+                # foe); C 1144-1146's FIXME then makes `ranged_only` a
+                # full skip anyway, so the skip is a full skip either
+                # way -- the best_target draw stream (the far squares
+                # only) is the arm's only observable
+                if dist2(mon.pos, mtmp2.pos) <= 2 or (
+                    best_target(world, mon, False, rng) is not mtmp2
+                ):
+                    continue
             # C 1148-1149: the `after` arm -- the port's `after` is 0
             # (the dochug caller's shape), so this never fires
             if after:
@@ -862,8 +1212,13 @@ def dog_move(
             if j < 0:
                 chcnt = 0
             chi = i
-    # C 1275-1276: the pet_ranged_attk tail -- dead (no pet kit; the
-    # arm is a named skip)
+    # C 1275-1276: the pet_ranged_attk tail (Wave 81) -- the pet
+    # considers a ranged attack before it moves; any result other than
+    # MMOVE_NOTHING ends the turn (MMOVE_DONE / MMOVE_DIED)
+    ranged_status, ranged_events = pet_ranged_attk(world, mon, False, rng)
+    events += ranged_events
+    if ranged_status != MMOVE_NOTHING:
+        return ranged_status, events
     # C 1278-1358: the newdogpos tail
     if nix != omx or niy != omy:
         # C 1282-1290: the ALLOW_U attack arm -- the pet attacks the hero

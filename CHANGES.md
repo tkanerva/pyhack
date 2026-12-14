@@ -5,6 +5,57 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 81: the pet-ranged wave — `best_target` / `pet_ranged_attk` + the dog_move tail (2537 green)
+
+**Why:** HANDOFF §5's first writable candidate after the
+per-monster-memory wave — the REMAINING named skip of the Wave-73 dog
+arm: the pet's ranged-attack consideration.  C's pieces: `find_targ`
+(dogmove.c 651-693), `find_friends` (695-737), `score_targ` (739-837),
+`best_target` (839-887) and `pet_ranged_attk` (889-969), plus the
+`dog_move` tail that calls it before the move (1275-1276).
+
+**What landed:**
+
+1. **`core/dogmove.py`**: the five functions above.  `score_targ`'s
+   live subset carries C's confused `!rn2(3)` safe-breathing gate
+   (750), the alignment / faith heads (755-766 — the port reads
+   `Monster.epri.shralign` for a priest, a minion is faithless, the
+   760 arm), the -5000 / -3000 aversions, the hostile +10, the passive
+   -1000, the 801-804 "wasting breath on lichens" -25, the 823-824
+   vastly-stronger -20/lev, the 828 beefiest bonus, the 832 `rnd(5)`
+   fuzz and the confused -1000 tail.  `best_target` carries C's 3x3
+   direction sweep, the blind-pet early return and the 883-884
+   negative filter.  `pet_ranged_attk` carries the hunger head, the
+   `!rn2(5)` breath-skip, the hero arm (mattacku + the "treat as
+   initiated" M_ATTK_HIT), the monster arm (mattackm + the rn2(4)
+   return-attack coin) and the MMOVE_DONE tail.  Named skips (each
+   with its C span, in the module docstring): the `is_vampshifter` /
+   `Is_qstart` / `max_passive_dmg` / `mon_reflects` heads, the
+   `domonnoise` forced caller (967 — cmd.c 947's steed, dead).
+2. **`core/dogmove.py`'s `dog_move` tail**: the `pet_ranged_attk`
+   call (C 1275-1276) before the move — any result other than
+   MMOVE_NOTHING ends the turn.
+3. **Tests**: 22 new in `tests/test_petranged.py`.
+
+**C facts pinned:** (1) `score_targ` reads the INSTANCE levels
+(`mtmp->m_lev` / `mtarg->m_lev`, NOT the row's mlevel); (2) the
+801-804 "lichen" arm scores a low-level target -25 against a strong
+pet, driving the score negative so `best_target` FILTERS it — a
+m_lev-6 naga never breathes at a m_lev-0 goblin on the normal path;
+(3) `dog_move`'s selection loop spends SEVEN `rn2(12)` wander dice on
+the j > 0 squares before the tail (the diagnostic-counted shape — a
+`mmove`-level fixture's SeqRng must carry all of them);
+(4) the 964-965 MMOVE_DONE tail fires on any non-M_ATTK_MISS result;
+(5) the hero arm's M_ATTK_HIT is C's deliberate "not entirely fair"
+initiated-attack fiction (915-920).
+
+**Recovery note:** this round RECOVERED the previous dead round's
+uncommitted wave — the code was complete but 4 test fixtures were
+unverified against the real draw streams (the `score_targ` instance
+level, the `best_target` lichen filter, the `dog_move` selection
+loop's seven wander dice).  The recovery re-derived each fixture
+against the C and the real code, then ran the full verification.
+
 ## Wave 80: the per-monster-memory wave — the whistletime whappr arm + the ogoal memory + the petcall wake (2515 green)
 
 **Why:** HANDOFF §5's first writable candidate after the apport wave —

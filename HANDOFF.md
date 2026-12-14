@@ -13,7 +13,55 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the pet memory): Wave 80 landed — HANDOFF §5's
+**Current tree state (the pet-ranged wave): Wave 81 landed —
+HANDOFF §5's first writable candidate after the per-monster-memory
+wave: the pet-ranged wave, the REMAINING named skip of the Wave-73
+dog arm (`best_target` / `pet_ranged_attk`).  `core/dogmove.py` gained
+the five C functions (dogmove.c 651-969): `find_targ` (651-693 — the
+outward walk along (dx, dy) with the `m_can_see` sight gate and the
+hero / monster returns), `find_friends` (695-737 — the behind-the-target
+walk), `score_targ` (739-837 — the live subset: the confused
+`!rn2(3)` safe-breathing gate 750, the alignment / faith heads
+755-766, the quest-friend / coaligned-peaceful / adjacent / tame-hero /
+find_friends -3000 / -5000 aversions, the hostile +10, the passive
+-1000, the 801-804 "wasting breath on lichens" -25, the 823-824
+vastly-stronger -20/lev, the 828 beefiest `m_lev * 2 + mhp / 3`, the
+832 `rnd(5)` fuzz, the confused -1000 tail), `best_target` (839-887 —
+the 3x3 direction sweep with the blind-pet early return and the
+883-884 negative-score filter) and `pet_ranged_attk` (889-969 — the
+hunger head, the `!rn2(5)` hungry breath-skip, the hero arm through
+`mattacku` + `process_events` with C's "treat as initiated"
+M_ATTK_HIT, the monster arm through `mattackm` with the AGR_DIED exit
+and the `rn2(4)` return-attack coin behind the cansee / haseyes gate,
+the MMOVE_DONE tail).  The `dog_move` tail (C 1275-1276) now calls it
+BEFORE the move: any result other than MMOVE_NOTHING ends the turn.
+The named skips (each with its C span, in the module docstring): the
+`isminion` / `ispriest` alignment heads keep `Monster.epri.shralign`
+for the priest half and are FALSE for a minion (no emin),
+`is_vampshifter` / `Is_qstart` / `max_passive_dmg` / `mon_reflects`
+are dead, `domonnoise` (967) is a named skip (the forced caller —
+cmd.c 947's steed — is dead).  Suite **2515 → 2537 green — the
+whole-suite run; mypy 164 files + flake8 + black clean; the mutation
+checks on the `dog_move` tail gate (`if False and
+ranged_status != MMOVE_NOTHING`: exactly the tail pin red), on the
+`pet_ranged_attk` attack gate (exactly the 3 attack pins red) and on
+the `best_target` negative filter (exactly the 3 filter pins red),
+each restored, re-verified**.  22 new tests in
+`tests/test_petranged.py`.
+**C facts pinned: C's `score_targ` reads the INSTANCE levels
+(`mtmp->m_lev` / `mtarg->m_lev`, NOT the row's mlevel — the standing
+rule); the 801-804 "wasting breath on lichens" arm scores a low-level
+target -25 against a strong pet, which drives the score negative and
+`best_target` FILTERS it (a m_lev-6 naga never breathes at a m_lev-0
+goblin on the normal path — the fixture must carry a real target level);
+C's `dog_move` selection loop spends SEVEN `rn2(12)` wander dice on the
+j > 0 squares before the tail's `pet_ranged_attk` (the diagnostic-
+counted shape — a `mmove`-level fixture's SeqRng must carry all of
+them); C's 964-965 MMOVE_DONE tail fires on any non-M_ATTK_MISS
+result, and the hero arm's M_ATTK_HIT is C's deliberate "not entirely
+fair" initiated-attack fiction (915-920).**
+
+**Previous round (the pet memory): Wave 80 landed — HANDOFF §5's
 first writable candidate after the apport wave: the per-monster-memory
 wave, the REMAINING named skips of the Wave-73 dog arm.  The
 `whistletime` whappr arm is LIVE: `dog_move`'s head computes it (C
@@ -953,6 +1001,27 @@ TrapType lacks (it lands with the polymorph wave).
   One round burned ~100 tool calls re-running an identical search that
   had already answered "no matches" ("`def vtense` is not ported").
   Record the empty result and move on.
+- **Tooling notes (Dec 14, the Wave-81 recovery round):** the dead
+  round left the FULL implementation uncommitted with 4 red tests —
+  its fixtures were written from the C TEXT, never run against the
+  real draw streams (the phase-C-item-4 lesson's mirror: a dead
+  round's test table is a hypothesis).  Two recovery facts for any
+  future `dog_move`-level fixture: (1) **the selection loop spends
+  SEVEN `rn2(12)` wander dice** (one per j > 0 candidate square, C
+  1256-1259) BEFORE the tail's `pet_ranged_attk` — a `mmove`-level
+  SeqRng must carry the whole stream, and when the exact count is in
+  dispute, the counting-rng diagnostic (a `_Dbg` whose `randint`
+  appends `(a, b)` and returns 0, then a single `raise
+  AssertionError` carrying the call list) settles it in ONE run —
+  the round's diagnostic showed 7×`(0, 11)` + `(1, 5)` + `(0, 2)`
+  and the whole puzzle fell in one edit; (2) **C's `score_targ` 801-
+  804 "lichen" arm FILTERS low-level targets** (a -25 against a
+  strong pet drives the score negative, and `best_target`'s 883-884
+  arm drops it) — a ranged-attack fixture's target needs a real
+  instance level (`m_lev >= 2` for a m_lev > 5 pet), and a fixture
+  that swaps the row via `dataclasses.replace` must RE-PIN
+  `m_lev` to the new row (the instance level follows the row, C 828
+  reads `mtarg->m_lev`).
 - **Docs are not evidence — grep the tree.**  A plan row once mapped a
   C function to a same-named port function that didn't exist
   (`obj_no_longer_held`).
@@ -1835,7 +1904,11 @@ TrapType lacks (it lands with the polymorph wave).
 
 ## 5. Next steps
 
-**The per-monster-memory wave LANDED in Wave 80 (see §2 — the
+**The pet-ranged wave LANDED in Wave 81 (see §2 — `find_targ` /
+`find_friends` / `score_targ` / `best_target` / `pet_ranged_attk`,
+dogmove.c 651-969, + the `dog_move` tail 1275-1276; the named skips
+in the module docstring).  The per-monster-memory wave LANDED in
+Wave 80 (see §2 — the
 `whistletime` whappr arm + the `ogoal` memory + the petcall wake,
 dogmove.c 1040 / 576-580 / 1256-1259 / 612-646; mon.c 4383-4408's
 `wake_nearto_core`; the `initedog` seeds in `core/tame.py`).  The
@@ -1914,10 +1987,12 @@ apport drop-and-fetch lottery, `droppables`, `mdrop_obj`, dogmove.c
 `core/tame.py`) and the per-monster-memory wave LANDED in Wave 80
 (see §2 — the whappr arm + the ogoal memory + `wake_nearto_core`'s
 petcall arm; the `initedog` memory seeds in `core/tame.py`; the
-STRAT_* constants corrected to monst.h).  The next candidates in
+STRAT_* constants corrected to monst.h).  The pet-ranged wave LANDED
+in Wave 81 (see §2 — `find_targ` / `find_friends` / `score_targ` /
+`best_target` / `pet_ranged_attk` + the `dog_move` tail; the named
+skips in the module docstring).  The next candidates in
 priority order (the pet-wave follow-ups the dog wave did NOT take —
-the REMAINING named skips of the Wave-73 arms): `best_target` /
-`pet_ranged_attk` (the pet-ranged wave),
+the REMAINING named skips of the Wave-73 arms):
 the full `dog_eat` (the dog.c meal machinery — the port's
 `_m_consume_obj` stand-in covers the eat + consume; the hunger
 bookkeeping LANDED in Wave 78, the shop-billing / devour halves stay
