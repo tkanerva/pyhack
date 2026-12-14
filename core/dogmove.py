@@ -29,11 +29,16 @@ stand-ins):
     the eat side ``dog_eat`` 230-250 riding ``_m_consume_pet_food``)
     and the apport field in the port (Wave 79: ``Monster.apport`` --
     ``dog_invent`` (402-480) and its ``droppables`` helper (28-136),
-    seeded by ``core.tame.tamedog``'s initedog half (dog.c 60)).  The
-    REST of the edog has NO port state: the ``whistletime`` whappr arm
-    and the ``ogoal`` memory are NAMED SKIPS (each with its span
-    below), and C's ``dropdist`` / ``droptime`` writes (425-426) are
-    recorded nowhere (their only reader is the leash-follow arm, dead).
+    seeded by ``core.tame.tamedog``'s initedog half (dog.c 60)) and
+    the memory half in the port (Wave 80: ``Monster.whistletime`` +
+    ``Monster.ogoal`` -- the whappr arm (1040, 577-579, 1256-1259) and
+    the goal tail (612-646), the whistletime written by the petcall
+    wake ``core.monmove.wake_nearto_core`` (mon.c 4397-4404) and both
+    seeded by ``core.tame.tamedog``'s initedog half (dog.c 61, 63-64)).
+    The REST of the edog has NO port state: C's ``dropdist`` /
+    ``droptime`` writes (425-426) are recorded nowhere (their only
+    reader is the leash-follow arm, dead), and the ogoal FARAWAY walk
+    (630-641 -- the memory writer) stays a named skip.
   - C's ``mtrack`` backtracking arm (1248-1254) is dead (no tracking
     state); the leash arms (1095, 1201-1203, 1239, 1283-1286, 1324-
     1357) are dead (no leash); the steed arms (1018-1023, 497-498) are
@@ -462,7 +467,7 @@ def dog_invent(world: World, mon: Monster, udist: int, rng) -> Tuple[int, List[E
 
 
 def dog_goal(
-    world: World, mon: Monster, after: int, udist: int, rng
+    world: World, mon: Monster, after: int, udist: int, whappr: bool, rng
 ) -> Tuple[int, Pos]:
     """C: dogmove.c#dog_goal (485-649) -- the dog's goal and its
     desire to approach the hero.  Returns ``(appr, goal)`` -- C's
@@ -472,17 +477,32 @@ def dog_goal(
     The live subset: the food scan (the SQSRCHRADIUS window, the
     dogfood rank, the cursed skip, the could_reach_item gate), the
     follow-player arm (the udist / mflee / confused arms, the stairs /
-    dog-food-in-pack closers, the IS_ROOM / rn2(4) arm), and the
-    ``mconf -> appr = 0`` tail.
+    dog-food-in-pack closers, the IS_ROOM / rn2(4) / whappr /
+    dog_has_minvent arm -- Wave 80), the ``mconf -> appr = 0`` tail
+    and the goal tail (612-646: the ``ogoal`` reuse / clear arms, the
+    ``in_masters_sight`` read).
 
-    The named skips: the ``ogoal`` memory (624-641 -- the dog walks to
-    a remembered hero square; the port has no per-monster memory), the
-    ``do_clear_area`` FARAWAY walk (630-641 -- dead with ogoal), the
-    ``in_masters_sight`` / ``dog_has_minvent`` gates (552-561 -- the
-    apport goal arm is dead, no edog), the steed head (497-498 -- no
-    steeds), the magic-portal closer (594-604 -- dead, no portals).
+    The named skips: the ``gettrack`` head (616-621 -- dead, no
+    tracking state), the ``do_clear_area`` FARAWAY walk (630-641 --
+    the memory WRITER: the port's vision ``do_clear_area`` caps its
+    radius at MAX_RADIUS, C asks for 9, and the walk would read the
+    port's sight model where C reads door / corridor reachability --
+    so the memory is never WRITTEN here; the reuse / clear arms of a
+    memory set by other means stay live), the ``in_masters_sight``
+    disjunct of the APPORT goal arm (552-561 -- the port's dog_has_minvent
+    IS live (the Wave-79 ``droppables``), but the food rows the arm
+    ranks APPORT are unported), the steed head (497-498 -- no steeds),
+    the magic-portal closer (594-604 -- dead, no portals).
     """
     hero = world.hero
+    # C 503: in_masters_sight -- couldsee() reads the HERO's vision of
+    # the dog's own square (the port's could_see on the monster's pos)
+    from .vision import could_see  # local import: vision reads no cycle
+
+    in_masters_sight = could_see(world, mon.pos)
+    # C 504: dog_has_minvent -- the port's droppables (Wave 79) is the
+    # live test
+    dog_has_minvent = droppables(mon) is not None
     goal: Pos = hero.pos  # C's gg.gx / gg.gy default: the hero
     # C 516-517: gg.gtyp = UNDEF -- "no goal as yet"; a real food rank
     # (0..5) beats it, UNDEF (6) / TABU (7) never do (C 535's skip).
@@ -530,13 +550,22 @@ def dog_goal(
         # C 575: appr = (udist >= 9) ? 1 : (mflee) ? -1 : 0
         appr = 1 if udist >= 9 else (-1 if mon.mflee else 0)
         if udist > 1:
-            # C 576-580: the IS_ROOM / rn2(4) arm -- C's IS_ROOM(typ)
-            # is the TERRAIN test `(typ) >= ROOM` (rm.h 126: ROOM,
-            # STAIRS, furniture..), NOT the roomno field; the port
-            # reads the hero's square's terrain.  The whappr / apport
-            # arms are dead (no edog)
+            # C 576-580: the IS_ROOM / rn2(4) / whappr / apport arm --
+            # C's IS_ROOM(typ) is the TERRAIN test `(typ) >= ROOM`
+            # (rm.h 126: ROOM, STAIRS, furniture..), NOT the roomno
+            # field; the port reads the hero's square's terrain.  C's
+            # `||` order is kept: a whappr pet approaches through a
+            # room WITHOUT spending the rn2(4) die, and the apport die
+            # (`rn2(edog->apport)`) is spent ONLY when the pet carries
+            # something (the `&&` short-circuit); C's `dog_has_minvent`
+            # read is the port's droppables (Wave 79).
             tile = world.map.tile_at(hero.pos)
-            if tile.typ >= TerrainType.ROOM or not _rn2(rng, 4):
+            if (
+                tile.typ >= TerrainType.ROOM
+                or whappr
+                or (dog_has_minvent and not _rn2(rng, max(mon.apport, 1)))
+                or not _rn2(rng, 4)
+            ):
                 appr = 1
         # C 584-606: the stairs / dog-food-in-pack closers -- the
         # stairs arm reads the hero's tile (C's On_stairs: a STAIRS
@@ -555,6 +584,24 @@ def dog_goal(
     # C 609-610: the confused tail
     if mon.confused:
         appr = 0
+    # C 612-646: the goal tail -- when the goal IS the hero's square and
+    # the hero is OUT of the dog's sight, the dog assumes its master has
+    # not moved far and reuses the remembered square (`ogoal`), once.
+    # C's gettrack head (616-621) is dead (no tracking state); the
+    # `do_clear_area` FARAWAY walk (630-641 -- the memory writer) is a
+    # named skip (the docstring), so the fallback is C 635-637's own:
+    # the goal stays the hero's square.
+    if goal == hero.pos and not in_masters_sight:
+        if mon.ogoal is not None and mon.ogoal != mon.pos:
+            # C 624-628: reuse the remembered square, then clear it
+            goal = mon.ogoal
+            mon.ogoal = None
+        # C 635-637: the walk's fallback -- gg.gx = u.ux (the goal is
+        # already the hero); C 638-640's memory write is dead with the
+        # walk (named skip)
+    elif mon.ogoal is not None:
+        # C 644-646: the goal is NOT the hero's square -- clear the memory
+        mon.ogoal = None
     return appr, goal
 
 
@@ -633,9 +680,12 @@ def dog_move(
         # C: goto newdogpos with no move -- the tail's `nix != omx` is
         # false, so this is the plain MMOVE_MOVED return (1358)
         return MMOVE_MOVED, events
-    # C 1040-1042: the whappr arm -- dead (no edog whistletime)
+    # C 1040-1042: the whappr arm (Wave 80) -- a pet that answered a
+    # whistle within the last 5 turns (the petcall wake wrote
+    # `whistletime = world.turn`, mon.c 4401) approaches eagerly
+    whappr = world.turn - mon.whistletime < 5
     # C 1044-1046: the dog_goal call
-    appr, goal = dog_goal(world, mon, after, udist, rng)
+    appr, goal = dog_goal(world, mon, after, udist, whappr, rng)
     if appr == -2:
         return MMOVE_NOTHING, events
     # C 1048-1056: the Conflict arm -- dead (no conflict)
@@ -789,7 +839,10 @@ def dog_move(
             continue
         # C 1243-1254: the mtrack backtracking arm -- dead (no tracking
         # state)
-        # C 1256-1266: the selection disjunction
+        # C 1256-1266: the selection disjunction -- the j > 0 arm's
+        # wander dice are guarded by `!whappr` (C 1258, Wave 80): a
+        # freshly-whistled pet never takes a step AWAY from its goal on
+        # a lottery win, and spends NO die on the arm
         ndist = dist2(pos, goal)
         j = (ndist - nidist) * appr
         if (
@@ -797,6 +850,7 @@ def dog_move(
             or j < 0
             or (
                 j > 0
+                and not whappr
                 and (
                     (omx == nix and omy == niy and not _rn2(rng, 3))
                     or not _rn2(rng, 12)

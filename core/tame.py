@@ -153,19 +153,23 @@ def tamedog(
     # already-higher clock from an earlier taming survives, C's `max`
     # shape, dog.c 73-76), and the apport seed (dog.c 60 --
     # ACURR(A_CHA), the port's rules.current_ability of the hero; the
-    # dog_invent drop-and-fetch lottery reads it, Wave 79).  initedog's
+    # dog_invent drop-and-fetch lottery reads it, Wave 79), and the
+    # fresh-pet memory seeds (dog.c 61 / 63-64: whistletime = 0, the
+    # (-1, -1) "force error if used before set" sentinel -- the port's
+    # ogoal None, Wave 80).  initedog's
     # OTHER writes are dead or already done: the mtame floor (10
     # domestic / 5 wild, dog.c 49-51) is a NAMED SKIP -- the port's
     # Wave-68 pin keeps `mtame = 1` (the C's `max(minimumtame, mtame)`
     # on a fresh monster would write 10 for a domestic row; the port's
     # tameness scale stays the pinned 1..10 lottery range), the
     # mpeaceful / wake ran above, and the rest of the `everything` half
-    # (droptime / dropdist / whistletime / ogoal / abuse / revivals /
-    # mhpmax_penalty) is the unported edog tail (all zero here, the C's
-    # own fresh-init values except mhpmax_penalty = 0, which the port's
-    # default matches).
+    # (droptime / dropdist / abuse / revivals / mhpmax_penalty) is the
+    # unported edog tail (all zero here, the C's own fresh-init values
+    # except mhpmax_penalty = 0, which the port's default matches).
     mon.mtame = 1
     mon.sleeping = 0
+    mon.whistletime = 0  # C 61: edogp->whistletime = 0
+    mon.ogoal = None  # C 63-64: ogoal = (-1, -1) -- the port's unset
     minhungry = world.turn + 1000
     if mon.hungrytime < minhungry:
         mon.hungrytime = minhungry

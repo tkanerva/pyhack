@@ -1324,6 +1324,30 @@ class Monster:
     # carries an item MUST set it (the hungrytime-0 fixture lesson's
     # mirror -- dog_invent's drop arm asserts apport > 0 in C).
     apport: int = 0
+    # C: EDOG(mtmp)->whistletime -- the turn a pet last answered a
+    # whistle (the edog extra, dog.h; C's svm.moves -- the port reads
+    # world.turn).  The LIVE writer is the petcall wake
+    # (core.monmove.wake_nearto_core's petcall arm, mon.c 4399-4404 --
+    # the magic whistle's wake_nearby(TRUE), apply.c 491); initedog
+    # (dog.c 61) and the was_dead pet-slate reset (dog.c 1359) seed it
+    # to 0.  The reader is dog_move's whappr arm (dogmove.c 1040:
+    # `svm.moves - whistletime < 5`): a freshly-whistled pet approaches
+    # through a room and ignores the j > 0 wander dice (577-579, 1256-
+    # 1259).  0 for every non-pet (C's edog is NULL there).
+    whistletime: int = 0
+    # C: EDOG(mtmp)->ogoal -- the remembered hero square the dog walks
+    # to when the goal IS the hero's square and the hero is OUT of the
+    # dog's sight (dogmove.c 612-646): the dog assumes the master has
+    # not moved far.  initedog seeds it to "unset" (C's (-1, -1)
+    # error-forcer, dog.c 63-64); the goal-tail reuses it ONCE (624-628)
+    # and the tail clears it whenever the goal is NOT the hero's square
+    # (644-646).  C's "unset" sentinel is the port's None (the
+    # Pythonic stand-in for the -1 pair); C's do_clear_area FARAWAY
+    # walk (630-641 -- the memory WRITER) stays a named skip (the
+    # vision do_clear_area's range cap rejects C's radius 9, and a
+    # sight-based writer would invent signal the port has no light
+    # model for).
+    ogoal: Optional[Pos] = None
     # C: mtmp->weapon_check (monst.h 28-35, the wpn_chk_flags enum):
     # which weapon the monster wants to wield next.  C's makemon
     # zeroes the whole struct (makemon.c 1235), so the C default is

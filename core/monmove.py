@@ -210,6 +210,7 @@ from .mondata import (
     strongmonst,
     throws_rocks,
     touch_petrifies,
+    unique_corpstat,
     vegan,
     verysmall,
 )
@@ -1660,6 +1661,74 @@ def _appr_computation(world: World, mon: Monster, rng) -> int:
     return 1
 
 
+def wake_nearto_core(
+    world: World, pos: Pos, distance: int, petcall: bool = False
+) -> List[Event]:
+    """C: mon.c#wake_nearto_core (4383-4408) -- wake up monsters near a
+    location WITHOUT angering them.  `distance` is SQUARED (C 4390:
+    ``dist2(...) < distance``); the port's standing wake convention.
+
+    The live subset: the dead skip, the distance gate, the wake
+    (C's ``wake_msg`` + ``msleeping = 0`` -- the port's standing wake
+    StatusEvent through ``process_events``, the scrolls
+    ``_wake_nearto`` precedent), the ``STRAT_WAITMASK`` meditation
+    clear (4395-4396 -- C's G_UNIQ guard; the port's STRAT constants
+    are core.makemon's and NO reader exists, the clear is
+    unobservable), and the PETCALL arm (4397-4404, Wave 80): a
+    non-minion ``mtame`` pet in range answers the whistle --
+    ``whistletime = world.turn`` (C's ``svm.moves``), which dog_move's
+    whappr arm (dogmove.c 1040) then reads for 5 turns.  C's
+    ``mon_track_clear`` (4403) is dead (no tracking state).
+
+    Named skips: C's ``mfrozen`` carve-out (4391-4392 -- the port's
+    wake effect clears only ``sleeping``, the standing
+    ``process_events`` model), C's ``svc.context.mon_moving`` guard
+    (4397 -- the port has no monster-move context: the caller's
+    ``petcall`` flag IS the C-faithful reading, TRUE only from the
+    whistle), ``wake_msg``'s "<name> wakes up." line (the display
+    module's own gate -- the standing display skip), the G_UNIQ
+    meditation guard's observable half (no STRAT reader) and C's
+    ``disturb_buried_zombies`` tail (4407 -- no buried zombies).
+
+    The ONLY caller today is C's ``wake_nearby(TRUE)`` shape (apply.c
+    491 / 505 -- the magic whistle); the whistle application itself is
+    unported, so the wave lands the writer with its own entry point.
+    DRAW-FREE."""
+    from .events import StatusEvent  # local import: events reads no cycle
+    from .rules import process_events  # local import: rules reads no cycle
+
+    events: List[Event] = []
+    for other in world.actors.values():
+        if other.is_hero or not other.alive or other.lev != world.lev:
+            continue
+        # C 4390: the distance gate (distance == 0 wakes EVERYONE)
+        if distance != 0 and dist2(other.pos, pos) >= distance:
+            continue
+        # C 4391-4394: wake_msg + msleeping = 0 -- the port's wake
+        # StatusEvent through the choke point
+        events += process_events(
+            world,
+            [StatusEvent(target=other.id, effect="wake", duration=0)],
+            rng=None,
+        )
+        # C 4395-4396: the meditation wake -- the G_UNIQ guard reads the
+        # monster's row; the STRAT bit itself has no reader (named skip)
+        if other.mdata is not None and not unique_corpstat(other.mdata):
+            from .makemon import STRAT_WAITMASK
+
+            other.mstrategy &= ~STRAT_WAITMASK
+        # C 4397-4404: the petcall arm -- ONLY a petcall wake stamps
+        # the whistle time (C's svc.context.mon_moving guard is dead in
+        # the port; the caller's petcall flag stands in)
+        if petcall and other.mtame:
+            from .mondata import is_minion  # local import: mondata is safe
+
+            if other.mdata is not None and not is_minion(other.mdata):
+                other.whistletime = world.turn
+            # C 4403: mon_track_clear -- dead (no tracking state)
+    return events
+
+
 def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     """C: monmove.c#m_move (1716-2077) -- the full monster walk: the
     approach computation (1859-1880), the item search hook (1893-1910,
@@ -2405,4 +2474,5 @@ __all__ = [
     "monster_search_hook",
     "mpickstuff",
     "searches_for_item",
+    "wake_nearto_core",
 ]

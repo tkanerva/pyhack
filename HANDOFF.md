@@ -13,7 +13,69 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the apport): Wave 79 landed — HANDOFF §5's
+**Current tree state (the pet memory): Wave 80 landed — HANDOFF §5's
+first writable candidate after the apport wave: the per-monster-memory
+wave, the REMAINING named skips of the Wave-73 dog arm.  The
+`whistletime` whappr arm is LIVE: `dog_move`'s head computes it (C
+1040 — `world.turn - whistletime < 5`), `dog_goal` gained C's
+`whappr` parameter and its follow arm now carries C's full
+short-circuit disjunction (576-580 — IS_ROOM / whappr /
+`dog_has_minvent && rn2(apport)` / `rn2(4)`; a whappr pet approaches
+through a room spending NO die, the apport die only for a CARRYING
+pet — the port's `dog_has_minvent` is the Wave-79 `droppables`), and
+the selection loop's `j > 0` wander dice are guarded by `!whappr`
+(1258 — a freshly-whistled pet never steps away on a lottery win and
+spends no die on the arm).  The `ogoal` memory is LIVE: `Monster.ogoal`
+(`Optional[Pos]` — C's (-1, -1) error-forcer is the port's None) and
+the `dog_goal` tail (612-646) reuses the remembered square ONCE when
+the goal IS the hero's square and the hero is OUT of the dog's sight
+(`could_see` on the dog's own tile, C's `couldsee`) and clears it on
+use (628) or whenever the goal is not the hero's square (644-646); C's
+`gettrack` head (616-621) and the `do_clear_area` FARAWAY walk
+(630-641 — the memory WRITER) are named skips (the port's vision
+`do_clear_area` caps its radius at MAX_RADIUS where C asks for 9, and
+a sight-based walk would invent signal), so the memory is never
+WRITTEN in the port — the reuse / clear arms are live for any memory
+set elsewhere.  The LIVE writer of `whistletime` landed with
+`core/monmove.py`'s `wake_nearto_core` (mon.c 4383-4408 — the
+squared-distance wake with the `distance == 0` wakes-everyone arm, the
+wake StatusEvent through `process_events`, the STRAT_WAITMASK
+meditation clear with C's G_UNIQ guard, and the PETCALL arm 4397-4404:
+`whistletime = world.turn` for every non-minion `mtame` monster in
+range; C's `svc.context.mon_moving` guard is dead in the port, the
+caller's `petcall` flag IS the C-faithful reading — the whistle
+caller itself (apply.c 491/505) is unported).  `tamedog`'s initedog
+half seeds both fields (dog.c 61 / 63-64).  `core/makemon.py`'s
+STRAT_* constants CORRECTED to C's monst.h 179-186 values (the old
+0x1/0x2/0x4 were mis-attributed to hack.h; no STRAT reader exists,
+the change is unobservable).  Named skips (each with its C span):
+the `mfrozen` carve-out (mon.c 4391-4392), `wake_msg`'s display line,
+`mon_track_clear` (4403), `disturb_buried_zombies` (4407), the APPORT
+goal arm's `in_masters_sight` disjunct (552-561 — the port's food
+rows rank nothing APPORT yet).  Suite **2505 → 2515 green — the
+whole-suite run; mypy 163 files + flake8 + black clean; the mutation
+checks on the petcall stamp gate (`if False and petcall and
+other.mtame`: exactly the stamp pin red), on the `dog_move` whappr
+head (`whappr = False`: NOTHING red — the DOCUMENTED MASKED gate: no
+walk fixture can tell a stale-whistletime dog from a non-whappr one
+without an IS_ROOM-false hero tile + a carry + a die budget — the
+`dog_goal`-level whappr pins in test_petmemory carry the gate) and on
+the `!whappr` selection guard (dropped: exactly the draw-count pin
+red — under the `pet` keyword, NOT the `dog` one: the standing
+keyword lesson, re-confirmed), each restored, re-verified**.  10 new
+tests in `tests/test_petmemory.py` + ONE re-grounded walk pin in
+tests/test_dogmove.py (the C quirk below forced it).
+**C facts pinned: C's fresh-pet init (`whistletime = 0`, dog.c 61)
+makes whappr TRUE for the first 5 turns OF THE GAME — a C fixture pet
+is whappr by default, the port's walk fixtures must set an ANCIENT
+whistletime (the hungrytime-0 fixture lesson's mirror); the whappr
+arm SHORT-CIRCUITS both readers (no rn2(4) die, no wander die at all);
+the ogoal memory is reused ONCE then cleared (628), a remembered
+square equal to the dog's OWN square is not a goal (625); C's STRAT
+values live in monst.h 179-186, NOT hack.h; the petcall stamp fires
+only on a petcall wake (4397) and only for a NON-minion pet (4400).**
+
+**Previous round (the apport): Wave 79 landed — HANDOFF §5's
 first writable candidate after the pet-hunger arm (the `u.uswallow`
 head stays deferred per §5's own note): the apport wave.  The
 apport half of `core/dogmove.py`'s named skips is now LIVE:
@@ -1748,9 +1810,36 @@ TrapType lacks (it lands with the polymorph wave).
   verify (pytest / mypy / flake8 / black / whole-suite / mutation),
   document, commit.
 
+- **Tooling notes (Dec 14, the pet-memory round, Wave 80):** (1)
+  **A fresh-pet fixture is whappr by default** — C's `initedog`
+  seeds `whistletime = 0` (dog.c 61), so `moves - 0 < 5` is TRUE for
+  the first 5 turns of the GAME; any walk test whose die budget
+  assumes the wander dice MUST set an ANCIENT `whistletime` (the
+  hungrytime-0 / apport-0 fixture lessons' mirror — this round's
+  re-grounded test_dogmove walk pin is the first victim).  (2)
+  **`make_monster` derives the id from the KIND** — two same-kind
+  fixtures COLLIDE in `world.actors` (the second registration
+  replaces the first; the wake then walks the OTHER dog).  Rename the
+  ids (`near.id = "dog_near"`) when a fixture needs two of a kind.
+  (3) **A masked gate is a fact, not a failure**: the `dog_move` head's
+  `whappr = ...` computation turned NOTHING red when neutered — the
+  `dog_goal`-level whappr pins (the disjunction's die budget) carry
+  the gate's observable half; the head computation is a one-line
+  transcription of C 1040 and the walk-level pins would need an
+  IS_ROOM-false hero tile + a carry + a die budget to tell.  Recorded
+  per the Wave-76 `mcan` precedent.  (4) The keyword lesson again:
+  the `!whappr` selection-guard mutation was caught ONLY by the
+  `pet`-keyword run, never the `dog` one — run the WHOLE new suite's
+  keyword for every mutation check (the standing §4 rule, now with a
+  second instance).
+
 ## 5. Next steps
 
-**The apport wave LANDED in Wave 79 (see §2 — `dog_invent` /
+**The per-monster-memory wave LANDED in Wave 80 (see §2 — the
+`whistletime` whappr arm + the `ogoal` memory + the petcall wake,
+dogmove.c 1040 / 576-580 / 1256-1259 / 612-646; mon.c 4383-4408's
+`wake_nearto_core`; the `initedog` seeds in `core/tame.py`).  The
+apport wave LANDED in Wave 79 (see §2 — `dog_invent` /
 `droppables` / `mdrop_obj`, dogmove.c 402-480 / 28-136 / steal.c
 814-846; the `dog_move` head's j translation; the `initedog` apport
 writer in `core/tame.py`).  The pet-hunger wave LANDED in Wave 78
@@ -1819,14 +1908,16 @@ The next candidates in priority order: the `not_special` tail's
 `u.uswallow` head (1853-1854 — needs the swallow machinery; the
 Dec-14 round traced it end to end and recommends SKIPPING PAST it —
 it lands with the swallow wave, porting the gate alone would be dead
-code), and the apport wave LANDED in Wave 79 (see §2 — `dog_invent`'s
+code), the apport wave LANDED in Wave 79 (see §2 — `dog_invent`'s
 apport drop-and-fetch lottery, `droppables`, `mdrop_obj`, dogmove.c
 402-480 / 28-136 / steal.c 814-846; the initedog apport writer in
-`core/tame.py`).  The next candidates in priority order (the
-pet-wave follow-ups the dog wave did NOT take — the REMAINING named
-skips of the Wave-73 arms): the
-`whistletime` whappr arm and the `ogoal` memory (the per-monster
-memory wave), `best_target` / `pet_ranged_attk` (the pet-ranged wave),
+`core/tame.py`) and the per-monster-memory wave LANDED in Wave 80
+(see §2 — the whappr arm + the ogoal memory + `wake_nearto_core`'s
+petcall arm; the `initedog` memory seeds in `core/tame.py`; the
+STRAT_* constants corrected to monst.h).  The next candidates in
+priority order (the pet-wave follow-ups the dog wave did NOT take —
+the REMAINING named skips of the Wave-73 arms): `best_target` /
+`pet_ranged_attk` (the pet-ranged wave),
 the full `dog_eat` (the dog.c meal machinery — the port's
 `_m_consume_obj` stand-in covers the eat + consume; the hunger
 bookkeeping LANDED in Wave 78, the shop-billing / devour halves stay

@@ -189,12 +189,12 @@ def test_dog_goal_follows_the_hero():
     w.actors[dog.id] = dog
     # udist = 10 >= 9 -> appr 1; the follow arm's udist > 1 gate runs
     # the IS_ROOM arm (the ROOM terrain passes C 577's gate -- NO draw)
-    appr, goal = dogmove.dog_goal(w, dog, 0, 10, SeqRng())
+    appr, goal = dogmove.dog_goal(w, dog, 0, 10, False, SeqRng())
     assert goal == (2, 4)
     assert appr == 1
     # a confused dog: appr forced to 0 (C 609-610)
     dog.confused = 1
-    appr, goal = dogmove.dog_goal(w, dog, 0, 10, SeqRng())
+    appr, goal = dogmove.dog_goal(w, dog, 0, 10, False, SeqRng())
     assert appr == 0
 
 
@@ -211,7 +211,7 @@ def test_dog_goal_food_beats_the_hero():
     # udist 6 < 9 -> appr 0; the food goal is found -> the follow arm
     # is skipped entirely (C 569's `gtyp == UNDEF` gate), so the only
     # draw is the dogfood lottery
-    appr, goal = dogmove.dog_goal(w, dog, 0, 6, SeqRng(99))
+    appr, goal = dogmove.dog_goal(w, dog, 0, 6, False, SeqRng(99))
     assert goal == (9, 4)  # the carrot's square
     assert appr == 1
 
@@ -227,7 +227,7 @@ def test_dog_goal_cursed_food_is_skipped():
     carrot = _typed(w, 1, int(O.CARROT), (9, 4))
     carrot.cursed = True
     # the dogfood lottery (99: no resist) + the follow arm's rn2(4) (0)
-    appr, goal = dogmove.dog_goal(w, dog, 0, 6, SeqRng(99, 0))
+    appr, goal = dogmove.dog_goal(w, dog, 0, 6, False, SeqRng(99, 0))
     assert goal == (2, 2)  # the cursed carrot is not a goal
     assert appr == 1
 
@@ -245,9 +245,14 @@ def test_mmove_routes_a_pet_to_dog_move():
     the j > 0 arm's rn2(3) / rn2(12) are FALSE (a farther candidate is
     NOT kept), the j < 0 arm selects the nearest square draw-free, and
     the j == 0 arm's rn2(1) == 0 keeps the first equal-distance one.
-    The dog closes in on the hero (the x arm)."""
+    The dog closes in on the hero (the x arm).  RE-GROUNDED in Wave 80:
+    the fixture carries an ANCIENT whistletime -- C's fresh-pet init
+    (dog.c 61, whistletime = 0) makes whappr TRUE during the first 5
+    turns of the game (the C quirk pinned in test_petmemory), and a
+    whappr pet's j > 0 arm spends NO wander die at all (C 1258's
+    `!whappr` guard) -- the walk would otherwise end draw-free."""
     w = _world(hero=make_hero(pos=(2, 2)))
-    dog = _mon("dog", pos=(8, 4), mtame=1, mpeaceful=True)
+    dog = _mon("dog", pos=(8, 4), mtame=1, mpeaceful=True, whistletime=-100000)
     w.actors[dog.id] = dog
     _fill_sight(w)
     rng = _WalkRng()

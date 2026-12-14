@@ -5,6 +5,87 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 80: the per-monster-memory wave — the whistletime whappr arm + the ogoal memory + the petcall wake (2515 green)
+
+**Why:** HANDOFF §5's first writable candidate after the apport wave —
+the REMAINING named skips of the Wave-73 dog arm: the `whistletime`
+whappr arm and the `ogoal` memory.  C's pieces: the whappr computation
+(dogmove.c 1040 — `svm.moves - edog->whistletime < 5`), its TWO
+readers (the `dog_goal` follow arm's disjunction 577-579 — a whappr
+pet approaches through a room WITHOUT the `rn2(4)` die — and the
+selection loop's `j > 0` wander-dice guard 1256-1259), the `ogoal`
+memory tail (612-646 — the remembered-square reuse / clear arms
+against `in_masters_sight = couldsee`), and the LIVE writer of
+`whistletime`: `wake_nearto_core`'s petcall arm (mon.c 4383-4408 —
+`EDOG(mtmp)->whistletime = svm.moves` for every non-minion `mtame`
+monster in range, only on the petcall wake — C's
+`wake_nearby(TRUE)` callers are the magic whistle, apply.c 491/505).
+
+**What landed:**
+
+1. **`core/types.py`**: `Monster.whistletime` + `Monster.ogoal`
+   (`Optional[Pos]` — C's `(-1, -1)` "force error if used before set"
+   sentinel becomes the port's None).
+2. **`core/monmove.py`**: `wake_nearto_core` (mon.c 4383-4408 — the
+   dead skip, the squared-distance gate with the `distance == 0`
+   wakes-everyone arm, the wake StatusEvent through `process_events`
+   the scrolls `_wake_nearto` precedent, the STRAT_WAITMASK meditation
+   clear with C's G_UNIQ guard, and the PETCALL arm 4397-4404).  Named
+   skips (each with its C span): the `mfrozen` carve-out (4391-4392),
+   the `svc.context.mon_moving` guard (4397 — the caller's `petcall`
+   flag IS the C-faithful reading), `wake_msg`'s display line, the
+   `mon_track_clear` (4403) and `disturb_buried_zombies` (4407) tails.
+3. **`core/dogmove.py`**: the `dog_move` head's whappr computation
+   (1040), the `dog_goal` signature gained C's `whappr` parameter, the
+   follow arm's C-order disjunction (576-580 — IS_ROOM / whappr /
+   `dog_has_minvent && rn2(apport)` / `rn2(4)`, with C's
+   short-circuit order: a whappr pet spends NO die, the apport die only
+   for a carrying pet), the selection loop's `!whappr` guard on the
+   `j > 0` wander dice (1258), the goal tail (612-646 — the
+   `in_masters_sight` read through `could_see`, the `ogoal` reuse
+   624-628 and the clear arms 644-646) and the live `dog_has_minvent`
+   read (504 — the Wave-79 `droppables`).  Named skips: the
+   `gettrack` head (616-621), the `do_clear_area` FARAWAY walk
+   (630-641 — the memory WRITER: the port's vision `do_clear_area`
+   caps its radius at MAX_RADIUS where C asks for 9, and a
+   sight-based walk would invent signal), the APPORT goal arm's
+   `in_masters_sight` disjunct (552-561 — the port's food rows rank
+   nothing APPORT yet).
+4. **`core/tame.py`**: `tamedog`'s initedog half now seeds
+   `whistletime = 0` (dog.c 61) and `ogoal = None` (dog.c 63-64).
+5. **`core/makemon.py`**: the STRAT_* constants CORRECTED to C's
+   monst.h 179-186 values (APPEARMSG 0x80000000 / WAITFORU
+   0x20000000 / CLOSE 0x10000000 — the old 0x1/0x2/0x4 attributed to
+   hack.h were wrong; hack.h only MENTIONS the names).  No reader
+   exists yet, so the change is unobservable (the wake's clear arm now
+   writes C's real bits).
+6. **Tests**: 10 new in `tests/test_petmemory.py` + ONE re-grounded
+   walk pin in `tests/test_dogmove.py` (its fixture's fresh-pet
+   whistletime 0 would make whappr TRUE at turn 0 — C's own quirk —
+   and the whappr walk ends draw-free, so the walk fixture now carries
+   an ANCIENT whistletime).  Suite **2505 → 2515 green — the
+   whole-suite run; mypy 163 files + flake8 + black clean; the
+   mutation checks on the petcall stamp gate (`if False and petcall
+   and other.mtame`: exactly the stamp pin red), on the `dog_move`
+   whappr head (`whappr = False`: NOTHING red — the documented masked
+   gate, no walk fixture can tell a stale-whistletime dog from a
+   non-whappr one) and on the `!whappr` selection guard (dropped:
+   exactly the draw-count pin red — under the `pet` keyword, NOT the
+   `dog` one), each restored, re-verified**.
+
+**C facts pinned:** (1) C's fresh-pet init (`whistletime = 0`, dog.c
+61) makes whappr TRUE for the first 5 turns OF THE GAME — a C
+fixture pet is whappr by default; the port's walk fixtures must set an
+ANCIENT whistletime.  (2) The whappr arm SHORT-CIRCUITS both readers'
+disjunctions: no `rn2(4)` die in the follow arm (577) and NO wander
+die at all in the `j > 0` arm (1258).  (3) The `ogoal` memory is
+reused ONCE and cleared on use (628) or whenever the goal is not the
+hero's square (644-646); a remembered square equal to the dog's OWN
+square is not a goal (625).  (4) C's STRAT values live in monst.h
+(179-186), NOT hack.h.  (5) `wake_nearto_core`'s petcall arm stamps
+the whistle time ONLY on a petcall wake (C's 4397 guard) and only for
+a NON-minion pet (4400).
+
 ## Wave 79: the apport wave — dog_invent / droppables / mdrop_obj + the edog apport seed (2505 green)
 
 **Why:** HANDOFF §5's first writable candidate after the pet-hunger

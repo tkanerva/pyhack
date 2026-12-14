@@ -211,12 +211,17 @@ O = ObjType  # noqa: E741 -- the house alias for the object table
 # goes extinct (see mbirth_limit / MonState.propagate).
 MAXMONNO = 120
 
-# C: hack.h STRAT_* -- the strategy bits a monster's M3_ flags set.
+# C: monst.h 179-186 STRAT_* -- the strategy bits a monster's M3_
+# flags set (the Dec-14 recon round had recorded these as hack.h 0x1 /
+# 0x2 / 0x4; that was WRONG -- hack.h only MENTIONS the names in the
+# MM_NOWAIT / RLOC_NOMSG comments, the values live in monst.h).  C's
+# values are the high-bit form; the port keeps C's EXACT numbers (a
+# STRAT reader compares bits, never magnitudes).
 STRAT_NONE = 0x0
-STRAT_WAITFORU = 0x1
-STRAT_CLOSE = 0x2
-STRAT_WAITMASK = STRAT_WAITFORU | STRAT_CLOSE
-STRAT_APPEARMSG = 0x4
+STRAT_APPEARMSG = 0x80000000
+STRAT_WAITFORU = 0x20000000
+STRAT_CLOSE = 0x10000000
+STRAT_WAITMASK = STRAT_CLOSE | STRAT_WAITFORU
 
 
 # ------------------------------------------------------------
