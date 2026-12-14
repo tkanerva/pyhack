@@ -22,15 +22,18 @@ player-observable behaviour; the internal C structures get Pythonic
 stand-ins):
 
   - C's ``edog`` structure (dog.h: hungrytime / mhpmax_penalty /
-    apport / whistletime / ogoal / dropdist / droptime) carries ONLY
-    the hunger half in the port (Wave 78): ``Monster.hungrytime`` +
-    ``Monster.mhpmax_penalty`` are the live edog fields --
-    ``dog_hunger`` / ``dog_starve`` (364-396 / 349-360) and the
-    ``dog_move`` head (1013-1014) are ported, and the eat side
-    (``dog_eat`` 230-250) rides ``_m_consume_pet_food``.  The REST of
-    the edog has NO port state: ``dog_invent``'s apport
-    drop-and-fetch lottery, the ``whistletime`` whappr arm and the
-    ``ogoal`` memory are NAMED SKIPS (each with its span below).
+    apport / whistletime / ogoal / dropdist / droptime) carries the
+    hunger half in the port (Wave 78: ``Monster.hungrytime`` +
+    ``Monster.mhpmax_penalty`` -- ``dog_hunger`` / ``dog_starve``
+    (364-396 / 349-360) and the ``dog_move`` head (1013-1014), with
+    the eat side ``dog_eat`` 230-250 riding ``_m_consume_pet_food``)
+    and the apport field in the port (Wave 79: ``Monster.apport`` --
+    ``dog_invent`` (402-480) and its ``droppables`` helper (28-136),
+    seeded by ``core.tame.tamedog``'s initedog half (dog.c 60)).  The
+    REST of the edog has NO port state: the ``whistletime`` whappr arm
+    and the ``ogoal`` memory are NAMED SKIPS (each with its span
+    below), and C's ``dropdist`` / ``droptime`` writes (425-426) are
+    recorded nowhere (their only reader is the leash-follow arm, dead).
   - C's ``mtrack`` backtracking arm (1248-1254) is dead (no tracking
     state); the leash arms (1095, 1201-1203, 1239, 1283-1286, 1324-
     1357) are dead (no leash); the steed arms (1018-1023, 497-498) are
@@ -48,22 +51,32 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
+from . import weapon
 from .events import Event, MessageEvent
 from .hacklib import dist2, distmin, is_blind, is_hallucinating
 from .mondata import (
+    attacktype,
     carnivorous,
     flesh_petrifies,
     haseyes,
     herbivorous,
+    is_animal,
     is_rider,
+    mindless,
+    nohands,
     resists_ston,
     touch_petrifies,
+    tunnels,
+    needspick,
     vegan,
+    verysmall,
 )
 from .monst import M1_SEE_INVIS, MONS, MS_GUARDIAN, MS_LEADER, PM_NAMES
-from .objects import O, ObjClass
+from .monst_defs import AT_WEAP
+from .objects import O, ObjClass, W_ARMS, W_WEP
 from .place import could_reach_item
 from .types import DamageType, Item, Monster, Pos, TerrainType, World
+from .weapon import is_pick
 
 # C: dogmove.c 10-12 -- the starvation constants (dog_hunger's arms).
 DOG_HUNGRY = 300
@@ -180,6 +193,272 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
     if item.otyp in (int(O.CARROT), int(O.PANCAKE)):
         return DOGFOOD  # C: the carrot / pancake are the universal dog food
     return UNDEF
+
+
+# C: dogmove.c 138-139 -- the nofetch classes (strchr(nofetch,
+# obj->oclass)): a pet never fetches a boulder, a chain or a rock.
+NOFETCH_CLASSES = (ObjClass.BALL, ObjClass.CHAIN, ObjClass.ROCK)
+
+
+def droppables(mon: Monster) -> Optional[Item]:
+    """C: dogmove.c#droppables (28-136) -- pick ONE carried item for
+    the pet to drop; None when nothing should go.
+
+    C's keep-one-of-each rule, ported exactly: the pet hangs on to at
+    most ONE digging tool (pick-axe / mattock), ONE unicorn horn and
+    ONE unlocking tool (skeleton key / lock pick / credit card) -- the
+    preference arms (mattock over pick, key over lock-pick, key over
+    credit card; C's fallthroughs 71-125) decide which of the two
+    candidates is dropped FIRST, the artifact preference is dead (no
+    artifacts), and the wielded weapon is always kept (C's `wep`);
+    the animal / mindless head (50-52) makes the pet act as if it
+    already holds a pick / horn / key, so a pack copy of one of those
+    is an ordinary droppable; the non-animal head (54-59) keeps the
+    tool only when the species can actually use it (tunnels +
+    needspick for the pick, hands + size for the key).
+
+    The tail (131-132) is C's: the first pack item with no worn mask
+    and not the wielded weapon is the droppable."""
+    from .worn import which_armor  # local import: worn reads no cycle
+
+    ptr = mon.mdata
+    wep = which_armor(None, mon, W_WEP)  # C: MON_WEP(mon)
+    # C's `static struct obj dummy` sentinel (41-46): "the pet already
+    # holds one of these" -- a real Item would never be returned (C's
+    # &dummy is never returned either), so a sentinel object stands in
+    # (C's dummy carries GOLD_PIECE / oartifact = 1; the port's Item
+    # has no artifact field, the gold otyp is inert here)
+    from .mkobj import coarse_otype
+
+    dummy = Item(
+        id="__dummy__",
+        name="dummy",
+        otype=coarse_otype(int(O.GOLD_PIECE)),
+        otyp=int(O.GOLD_PIECE),
+    )
+    pickaxe: Optional[Item] = None
+    unihorn: Optional[Item] = None
+    key: Optional[Item] = None
+    if ptr is not None and (is_animal(ptr) or mindless(ptr)):
+        # C 50-52: act as if already holding the special tools
+        pickaxe = unihorn = key = dummy
+    elif ptr is not None:
+        # C 54-59: don't hang on to a tool the species cannot use
+        if not (tunnels(ptr) and needspick(ptr)):
+            pickaxe = dummy
+        if nohands(ptr) or verysmall(ptr):
+            key = dummy
+    if wep is not None:
+        # C 61-67: the wielded tool IS the kept one
+        if is_pick(wep):
+            pickaxe = wep
+        if wep.otyp == int(O.UNICORN_HORN):
+            unihorn = wep
+    for obj in mon.inventory:
+        otyp = int(obj.otyp)
+        if otyp in (int(O.DWARVISH_MATTOCK), int(O.PICK_AXE)):
+            # C 71-89: the mattock arm's shield gate + the pick arm
+            if otyp == int(O.DWARVISH_MATTOCK):
+                from .worn import which_armor  # local import: worn reads no cycle
+
+                if which_armor(None, mon, W_ARMS) is not None:
+                    # C 73-74: a shielded pet cannot wield the mattock
+                    # -- it falls to the ordinary droppable tail
+                    if not obj.owornmask and obj is not wep:
+                        return obj
+                    continue
+            if pickaxe is not None and pickaxe is not dummy:
+                # C 77-88: a tool is already kept -- drop THIS one
+                # (the artifact preference arms are dead: no artifacts,
+                # so C's `pickaxe->otyp == PICK_AXE` re-test never
+                # flips the kept choice)
+                return pickaxe
+            if pickaxe is None or pickaxe is dummy:
+                pickaxe = obj  # C 86: keep this digging tool
+                continue
+        if otyp == int(O.UNICORN_HORN):
+            # C 91-102: reject a cursed horn, keep the first ordinary one
+            if not obj.cursed:
+                if unihorn is None or unihorn is dummy:
+                    unihorn = obj
+                    continue
+                return unihorn
+        if otyp in (int(O.SKELETON_KEY), int(O.LOCK_PICK), int(O.CREDIT_CARD)):
+            # C 104-125: the unlocking-tool preference chain (the
+            # artifact arms are dead -- no artifacts)
+            if key is not None and key is not dummy:
+                return key
+            if key is None or key is dummy:
+                key = obj
+                continue
+        # C 131-132: the first unpacked, unwielded item is the droppable
+        if not obj.owornmask and obj is not wep:
+            return obj
+    return None
+
+
+def mdrop_obj(world: World, mon: Monster, item: Item, verbosely: bool) -> List[Event]:
+    """C: steal.c#mdrop_obj (814-846) -- drop ONE object taken from a
+    monster's inventory: extract -> the optional "drops" line ->
+    flooreffects -> place_object -> stackobj.
+
+    The port's freeinv composes C's extract + the floor placement (the
+    drop module's documented shape), so the chain here is
+    freeinv (the where-state) -> flooreffects -> place_object ->
+    stackobj, in C's order.  C's saddle-billing arm (828-833) is a
+    named skip (no steed saddles); the `update_mon_extrinsics` tail
+    (844-845) is dead (droppables never returns a worn item, C 131).
+    The `distant_name` pre-call (823) is the standing doname
+    divergence -- the port reads the item's own name."""
+    from .drop import flooreffects
+    from .invent import freeinv, stackobj
+    from .mkobj import place_object
+    from .vision import can_see
+
+    omx, omy = mon.pos
+    events: List[Event] = []
+    # C 823: distant_name BEFORE the extract (the artifact side-effect;
+    # dead -- no artifacts); the port reads the item's name
+    name = item.name
+    freeinv(world, mon.id, item)  # C 825: extract_from_minvent
+    if verbosely and can_see(world, (omx, omy)):
+        # C 835-836: pline_mon(mon, "%s drops %s.", Monnam(mon), name)
+        events.append(MessageEvent(f"The {mon.name} drops {name}."))
+    if not flooreffects(world, item, omx, omy, "fall"):
+        # C 837-840: the plain landing
+        place_object(world, item, (omx, omy), mon.lev)
+        stackobj(world, item)
+    return events
+
+
+def dog_invent(world: World, mon: Monster, udist: int, rng) -> Tuple[int, List[Event]]:
+    """C: dogmove.c#dog_invent (402-480) -- do something with an object
+    at the pet's own position (drop, pick up, eat).  Returns
+    ``(j, events)`` -- C's 0 (nothing), 1 (ate; counts as the dog's
+    move) or 2 (died).
+
+    The live subset, in C's order: the helpless / meating head (408-
+    409 -- the port's helpless stand-in is the stuck / asleep pair,
+    the monster_pickup_hook convention); the DROP arm (418-427: the
+    `!rn2(udist + 1) || !rn2(apport)` gate, then the `rn2(10) <
+    apport` coin, then C's `relobj(mtmp, minvis, TRUE)` -- the port's
+    relobj is the droppables loop over mdrop_obj (the isgd gold arm is
+    dead, no guards; the show / newsym tail folds into the drop
+    module's own display); the `apport > 1 -> apport--` debt; C's
+    dropdist / droptime writes are recorded NOWHERE (their only reader
+    is the dead leash arm)); and the FETCH arm (428-477: the topmost
+    floor object -- the nofetch classes skipped (C's nofetch table
+    138-139: BALL / CHAIN / ROCK; the SCR_MAIL / mines / sokoban
+    disjuncts are dead), the dogfood eat arm (437-443 -- the
+    `edible <= CADAVER` row or a starving pet's ACCFOOD upgrade,
+    through the port's `_m_consume_pet_food`), the can_carry / not-
+    cursed / could_reach gates, the `rn2(20) < apport + 3` lottery,
+    the `rn2(udist) || !rn2(apport)` gate, the partial-stack split,
+    the cansee "picks up" line, the extract + addinv (C's mpickobj /
+    obj_extract_self -- the port's freeinv-free addinv), and the
+    AT_WEAP re-wield tail (468-472); C's `check_gear_next_turn` (473)
+    is a named skip -- no misc_worn_check machinery)."""
+    from .hacklib import is_asleep, is_stuck
+
+    events: List[Event] = []
+    # C 408-409: a helpless or feeding pet does nothing
+    if is_stuck(mon) or is_asleep(mon) or mon.meating:
+        return 0, events
+    omx, omy = mon.pos
+    # C 414-427: the DROP arm -- the pet carrying something drops it
+    drop = droppables(mon)
+    if drop is not None:
+        # C 419: assert(edog->apport > 0) -- the port reads the field;
+        # a fixture pet with apport 0 fails the coins below (the
+        # hungrytime-0 fixture lesson's mirror)
+        # C 420: the drop gate -- `!rn2(udist + 1) || !rn2(apport)`
+        if not _rn2(rng, udist + 1) or not _rn2(rng, max(mon.apport, 1)):
+            # C 421: the `rn2(10) < apport` coin
+            if _rn2(rng, 10) < mon.apport:
+                # C 422: relobj(mtmp, minvis, TRUE) -- the pet keeps its
+                # wielded / worn items and drops ONE droppable.  C's
+                # show / newsym tail (steal.c 896-897) is the port's
+                # newsym on the square (the display module's own
+                # cansee gate makes it a no-op out of sight)
+                events += mdrop_obj(world, mon, drop, verbosely=False)
+                from .display import newsym
+
+                newsym(world, (omx, omy))
+                # C 423-424: the apport debt
+                if mon.apport > 1:
+                    mon.apport -= 1
+                # C 425-426: dropdist / droptime -- recorded nowhere
+                # (the dead leash arm is their only reader)
+    else:
+        # C 428-477: the FETCH arm -- the topmost floor object
+        floor = world.items_at((omx, omy))
+        if not floor:
+            return 0, events
+        obj = floor[0]  # C: svl.level.objects[omx][omy] -- the pile top
+        # C 430: the nofetch classes (a pet never fetches these)
+        if int(obj.oclass) in (int(c) for c in NOFETCH_CLASSES):
+            return 0, events
+        # C 431-436: the SCR_MAIL / mines / sokoban disjuncts -- dead
+        # (no mail, no mines, no sokoban)
+        edible = dogfood(world, mon, obj, rng)
+        # C 439-443: the eat arm -- an edible row, or a starving pet's
+        # ACCFOOD upgrade, within reach
+        if (
+            edible <= CADAVER or (mon.mhpmax_penalty and edible == ACCFOOD)
+        ) and could_reach_item(world, mon, (omx, omy)):
+            eat_events, died = _m_consume_pet_food(world, mon, obj, rng, True)
+            events += eat_events
+            return (2 if died else 1), events
+        from .monmove import can_carry  # local import: the cycle breaks here
+
+        carryamt = can_carry(mon, obj, world)
+        # C 446-447: carryable, not cursed, within reach
+        if carryamt > 0 and not obj.cursed and could_reach_item(world, mon, (omx, omy)):
+            # C 448: the fetch lottery -- `rn2(20) < apport + 3`
+            if _rn2(rng, 20) < mon.apport + 3:
+                # C 449: `rn2(udist) || !rn2(apport)` -- the steed head
+                # forces udist = 1 in C (1023), so the dogmove caller
+                # can never hand a 0 here; the port's udist comes from
+                # distmin and the head's `not udist` gate already
+                # returned, but the clamp keeps the C's die shape
+                # (rn2(1) == 0 always) for a direct caller.
+                if _rn2(rng, max(udist, 1)) or not _rn2(rng, max(mon.apport, 1)):
+                    # C 450-452: the partial-stack split (C's carryamt
+                    # is the count to KEEP; the port's splitobj keeps
+                    # the child's count, so the child is the taken half
+                    # -- the mpickstuff 1893 convention)
+                    otmp = obj
+                    if carryamt != obj.quan:
+                        from .mkobj import splitobj
+
+                        otmp = splitobj(world, obj, carryamt)
+                    from .vision import can_see
+
+                    if can_see(world, (omx, omy)):
+                        # C 453-464: the cansee "picks up" line (C's
+                        # distant_name pre-call is the standing doname
+                        # divergence -- the port reads the name)
+                        events.append(
+                            MessageEvent(f"The {mon.name} picks up {otmp.name}.")
+                        )
+                    # C 465-467: extract + pickup (the port's addinv
+                    # composes obj_extract_self + mpickobj)
+                    from .invent import addinv
+
+                    addinv(world, mon.id, otmp)
+                    # C 468-472: the AT_WEAP re-wield tail
+                    if (
+                        mon.mdata is not None
+                        and attacktype(mon.mdata, AT_WEAP)
+                        and mon.weapon_check == weapon.NEED_WEAPON
+                    ):
+                        from .mthrowu import mon_wield_item
+
+                        mon.weapon_check = weapon.NEED_HTH_WEAPON
+                        mon_wield_item(world, mon)
+                    # C 473: check_gear_next_turn -- named skip (no
+                    # misc_worn_check machinery)
+    return 0, events
 
 
 def dog_goal(
@@ -337,14 +616,23 @@ def dog_move(
     if not udist:
         # C 1024-1027: the swallowed-monster arm -- dead (no u.uswallow)
         return MMOVE_NOTHING, events
-    # C 1033-1038: the dog_invent head -- the eat half is live (the
-    # port's _m_consume_obj stand-in); the apport drop / fetch half is
-    # a named skip (no edog).  A pet that eats on its square spends its
-    # move (C's j == 1 -> newdogpos with no move).
-    eat_events, ate = _dog_eat_on_square(world, mon, rng)
-    events += eat_events
-    if ate:
-        return MMOVE_DONE, events
+    # C 1033-1038: the dog_invent head (Wave 79 -- the FULL function:
+    # the drop arm, the fetch arm and the eat arm).  C's j == 2 (the
+    # eat killed the pet) -> DEADMONSTER -> MMOVE_DIED; C's mon_offmap
+    # disjunct is dead (nothing moves a pet off the level).  C's j == 1
+    # (the pet ATE on its square) -> `goto newdogpos` with nix/niy
+    # UNCHANGED (1029-1030): the move arm is skipped and the tail
+    # returns MMOVE_MOVED -- the eat spent the move, the postmov tail
+    # (the port's check_traps / door / pickup) does NOT run (C's
+    # postmov gates its tail on MMOVE_MOVED, monmove.c 1472).
+    j, inv_events = dog_invent(world, mon, udist, rng)
+    events += inv_events
+    if j == 2 or not mon.alive:
+        return MMOVE_DIED, events
+    if j == 1:
+        # C: goto newdogpos with no move -- the tail's `nix != omx` is
+        # false, so this is the plain MMOVE_MOVED return (1358)
+        return MMOVE_MOVED, events
     # C 1040-1042: the whappr arm -- dead (no edog whistletime)
     # C 1044-1046: the dog_goal call
     appr, goal = dog_goal(world, mon, after, udist, rng)
@@ -688,19 +976,6 @@ def _dog_food_candidate(world: World, mon: Monster, pos: Pos, rng) -> Optional[I
             best = item
             best_rank = rank
     return best
-
-
-def _dog_eat_on_square(world: World, mon: Monster, rng) -> Tuple[List[Event], bool]:
-    """C 1033-1038's dog_invent eat half: a pet standing on food eats
-    it (the port's `_m_consume_obj` stand-in).  Returns
-    ``(events, ate)`` -- `ate` is C's j == 1 (the eat counts as the
-    dog's move)."""
-    for item in world.items_at(mon.pos):
-        rank = dogfood(world, mon, item, rng)
-        if rank < MANFOOD:
-            events, _died = _m_consume_pet_food(world, mon, item, rng, True)
-            return events, True
-    return [], False
 
 
 def dog_nutrition(world: World, mon: Monster, item: Item) -> int:

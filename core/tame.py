@@ -151,21 +151,30 @@ def tamedog(
     # hunger clock is raised to at least `moves + 1000` -- a freshly
     # tamed pet never starves in the first 1000 turns (an
     # already-higher clock from an earlier taming survives, C's `max`
-    # shape, dog.c 73-76).  initedog's OTHER writes are dead or
-    # already done: the mtame floor (10 domestic / 5 wild, dog.c 49-51)
-    # is a NAMED SKIP -- the port's Wave-68 pin keeps `mtame = 1` (the
-    # C's `max(minimumtame, mtame)` on a fresh monster would write 10
-    # for a domestic row; the port's tameness scale stays the pinned
-    # 1..10 lottery range), the mpeaceful / wake ran above, and the
-    # rest of the `everything` half (droptime / dropdist / apport /
-    # whistletime / ogoal / abuse / revivals / mhpmax_penalty) is the
-    # unported edog tail (all zero here, the C's own fresh-init values
-    # except mhpmax_penalty = 0, which the port's default matches).
+    # shape, dog.c 73-76), and the apport seed (dog.c 60 --
+    # ACURR(A_CHA), the port's rules.current_ability of the hero; the
+    # dog_invent drop-and-fetch lottery reads it, Wave 79).  initedog's
+    # OTHER writes are dead or already done: the mtame floor (10
+    # domestic / 5 wild, dog.c 49-51) is a NAMED SKIP -- the port's
+    # Wave-68 pin keeps `mtame = 1` (the C's `max(minimumtame, mtame)`
+    # on a fresh monster would write 10 for a domestic row; the port's
+    # tameness scale stays the pinned 1..10 lottery range), the
+    # mpeaceful / wake ran above, and the rest of the `everything` half
+    # (droptime / dropdist / whistletime / ogoal / abuse / revivals /
+    # mhpmax_penalty) is the unported edog tail (all zero here, the C's
+    # own fresh-init values except mhpmax_penalty = 0, which the port's
+    # default matches).
     mon.mtame = 1
     mon.sleeping = 0
     minhungry = world.turn + 1000
     if mon.hungrytime < minhungry:
         mon.hungrytime = minhungry
+    # C 60: edogp->apport = ACURR(A_CHA) -- the port reads the hero's
+    # computed charisma (the standing ACURR rule: the edog field is
+    # seeded from the HERO's ability, C's own read)
+    from .rules import current_ability
+
+    mon.apport = current_ability(world.hero, "cha")
 
     # C 1281-1284: a weapon-attacking pet readies a h2H weapon
     if ptr is not None and attacktype(ptr, AT_WEAP):

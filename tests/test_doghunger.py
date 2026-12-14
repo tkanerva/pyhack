@@ -372,10 +372,12 @@ def test_eat_then_feed_extends_the_clock_past_starvation():
     _fill_sight(w)
     w.turn = 800  # 800 > 100 + 500 (hungry), 800 <= 100 + 750 (not yet starved)
     carrot = _typed(w, 1, int(O.CARROT), (8, 4))
-    # the eat-on-square head runs FIRST (C 1033-1038): the pet eats
-    # the carrot under its feet and spends the move (MMOVE_DONE)
+    # the dog_invent eat arm runs FIRST (C 1033-1038): the pet eats
+    # the carrot under its feet and spends the move.  RE-GROUNDED in
+    # Wave 79: C's j == 1 -> newdogpos with no move -> the plain
+    # MMOVE_MOVED (dogmove.c 1358), not MMOVE_DONE.
     mmoved, events = monmove.mmove(w, dog, SeqRng(99))
-    assert mmoved == monmove.MMOVE_DONE
+    assert mmoved == monmove.MMOVE_MOVED
     assert dog.alive
     assert dog.mhpmax_penalty == 0  # the meal repaid the debt
     assert dog.max_hp == 6  # 4 + 2

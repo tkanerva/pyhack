@@ -1313,6 +1313,17 @@ class Monster:
     # while the pet starves; the pet's eat restores it (dogmove.c
     # 242-246).  0 = not starving (the dogfood starving arms read it).
     mhpmax_penalty: int = 0
+    # C: EDOG(mtmp)->apport -- the pet's fetch / drop skill (dog.h).
+    # initedog's everything half seeds it to ACURR(A_CHA) (dog.c 60);
+    # dog_invent's drop-and-fetch lottery (dogmove.c 418-476) reads it
+    # (the drop coin `rn2(10) < apport`, the fetch coin
+    # `rn2(20) < apport + 3`) and decrements it on a drop (424).  The
+    # `<= 0 -> 1` clamp (dog.c 70-71) belongs to initedog's FALSE arm,
+    # which the port never calls (tamedog always inits a fresh pet).
+    # 0 for every non-pet (C's edog is NULL there); a pet fixture that
+    # carries an item MUST set it (the hungrytime-0 fixture lesson's
+    # mirror -- dog_invent's drop arm asserts apport > 0 in C).
+    apport: int = 0
     # C: mtmp->weapon_check (monst.h 28-35, the wpn_chk_flags enum):
     # which weapon the monster wants to wield next.  C's makemon
     # zeroes the whole struct (makemon.c 1235), so the C default is

@@ -13,7 +13,48 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the pet hunger): Wave 78 landed — HANDOFF §5's
+**Current tree state (the apport): Wave 79 landed — HANDOFF §5's
+first writable candidate after the pet-hunger arm (the `u.uswallow`
+head stays deferred per §5's own note): the apport wave.  The
+apport half of `core/dogmove.py`'s named skips is now LIVE:
+`droppables` (dogmove.c 28-136 — the pack pick with the dummy-
+sentinel keep rule (an animal / mindless pet's pack pick / horn / key
+is the KEPT one, never droppable — the keep arm fires against the
+dummy) and the owornmask / wielded-weapon filters), `mdrop_obj`
+(steal.c 814-846 — freeinv → flooreffects → place_object →
+stackobj) and the full `dog_invent` (402-480 — the helpless head,
+the drop arm (`!rn2(udist+1) || !rn2(apport)` + the
+`rn2(10) < apport` coin + the debt), the fetch arm (the nofetch
+BALL/CHAIN/ROCK classes, the dogfood eat arm, the
+`rn2(20) < apport + 3` lottery, `rn2(udist) || !rn2(apport)`, the
+split, the cansee line, addinv, the AT_WEAP re-wield)).  The
+`dog_move` head now calls it: j == 2 → MMOVE_DIED, j == 1 → the
+PLAIN MMOVE_MOVED (`goto newdogpos` with nix/niy unchanged, 1358 —
+the Wave-73 MMOVE_DONE reading RE-GROUNDED, with the two eat pins in
+test_dogmove / test_doghunger re-grounded); the old
+`_dog_eat_on_square` stub removed.  `Monster.apport` landed in
+`core/types.py` and `tamedog`'s initedog half seeds it with
+`ACURR(A_CHA)` (dog.c 60).  Named skips (each with its C span):
+the SCR_MAIL / mines / sokoban fetch disjuncts (431-436),
+`check_gear_next_turn` (473), the dropdist / droptime debt (425-426).
+Suite **2486 → 2505 green — the whole-suite run; mypy 162 files +
+flake8 + black clean; the mutation checks on the `dog_move` head's
+`j == 1` translation (`if False and ...`: exactly the three eat-path
+pins red) and on the fetch lottery gate (`if False and ...`:
+exactly the fetch pin red), each restored, re-verified**.  19 new
+tests in `tests/test_apport.py` (the round RECOVERED the previous
+dead round's uncommitted wave: its red fetch test re-fixed, the
+diagnostic stray retired, then the full verification).
+**C facts pinned: the fetch arm's `rn2(udist) || !rn2(apport)`
+SPENDS BOTH dice when the first is 0 (0 is false in C too — C's
+`||` runs the second disjunct) — four dice with the lottery; the
+drop arm's `!rn2(udist+1)` short-circuits on the first die being 0
+(the `!` flips it); j == 1 → plain MMOVE_MOVED, C's postmov gates its
+tail on MMOVE_MOVED (monmove.c 1472); initedog seeds
+`apport = ACURR(A_CHA)`, its `<=0 → 1` clamp is the FALSE arm (never
+called by the port).**
+
+**Previous round (the pet hunger): Wave 78 landed — HANDOFF §5's
 first WRITABLE candidate after the unlock arm (the `u.uswallow` head
 at monmove.c 1853-1854 stays deferred to the swallow wave — the port
 has NO swallow state; porting just the gate would be dead code):
@@ -1683,13 +1724,41 @@ TrapType lacks (it lands with the polymorph wave).
   (the mutation check's coverage came for free); name the new file
   so its keyword overlaps the family it extends.
 
+- **Tooling notes (Dec 14, the apport round, Wave 79 — a RECOVERY
+  round):** (1) **The `or`-short-circuit trap**: Python (like C) runs
+  the SECOND operand when the FIRST is FALSY — a test author reading
+  "`X || !Y` short-circuits" as "the 0 die ends the stream"
+  under-budgets by one die whenever the first die lands on 0.  The
+  fetch gate `rn2(udist) || !rn2(apport)` spends BOTH dice on a 0
+  first die (four total with the lottery); the drop arm's
+  `!rn2(udist+1)` DOES stop at a 0 die (the `!` flips it to true).
+  Write the counting diagnostic (a CountRng recording every `(a, b)`
+  pair) early for any `||` / `or` draw gate — it settles the budget
+  in one run.  (2) **An `mmove` pet fixture MUST set `mtame=1`** (the
+  C 1774 gate) — without it the monster silently routes to the
+  generic walk and no eat / drop event ever fires (the dog walks past
+  the carrot).  (3) **`tamedog` on an ALREADY-tame monster spends the
+  `rnd(10)` lottery** (dog.c 1229) — a taming-test fixture needs
+  `mtame=0` for the empty-SeqRng tripwire.  (4) The recovery
+  pattern for a dead round that left a DIRTY tree with known-red
+  tests worked exactly as §4's standing lesson describes: read
+  `previous_result.md` / git status, fix the tests against C, retire
+  the diagnostic stray (`filesystem__move_file` to
+  `/Users/topik/llm_workspace/.trash` — there is no delete tool),
+  verify (pytest / mypy / flake8 / black / whole-suite / mutation),
+  document, commit.
+
 ## 5. Next steps
 
-**The pet-hunger wave LANDED in Wave 78 (see §2 — `dog_hunger` /
-`dog_starve` / `dog_nutrition` + the `dog_move` head, dogmove.c
-364-396 / 349-360 / 155-214 / 1013-1014; the `dog_eat` eat-side
-bookkeeping in `_m_consume_pet_food`; the `initedog` hungrytime
-writer in `core/tame.py`).  The unlock arm (monster keys) LANDED in
+**The apport wave LANDED in Wave 79 (see §2 — `dog_invent` /
+`droppables` / `mdrop_obj`, dogmove.c 402-480 / 28-136 / steal.c
+814-846; the `dog_move` head's j translation; the `initedog` apport
+writer in `core/tame.py`).  The pet-hunger wave LANDED in Wave 78
+(see §2 — `dog_hunger` / `dog_starve` / `dog_nutrition` + the
+`dog_move` head, dogmove.c 364-396 / 349-360 / 155-214 / 1013-1014;
+the `dog_eat` eat-side bookkeeping in `_m_consume_pet_food`; the
+`initedog` hungrytime writer in `core/tame.py`).  The unlock arm
+(monster keys) LANDED in
 Wave 77 (see §2 — `monhaskey`,
 the `mon_allowflags` UNLOCKDOOR disjunction and the `_postmov_door`
 unlock arm, monmove.c 1554-1575); the tengu teleport arm LANDED in
@@ -1750,10 +1819,12 @@ The next candidates in priority order: the `not_special` tail's
 `u.uswallow` head (1853-1854 — needs the swallow machinery; the
 Dec-14 round traced it end to end and recommends SKIPPING PAST it —
 it lands with the swallow wave, porting the gate alone would be dead
-code), and the
-pet-wave follow-ups
-the dog wave did NOT take (all named skips of the Wave-73 arms):
-`dog_invent`'s apport drop-and-fetch lottery (the apport wave), the
+code), and the apport wave LANDED in Wave 79 (see §2 — `dog_invent`'s
+apport drop-and-fetch lottery, `droppables`, `mdrop_obj`, dogmove.c
+402-480 / 28-136 / steal.c 814-846; the initedog apport writer in
+`core/tame.py`).  The next candidates in priority order (the
+pet-wave follow-ups the dog wave did NOT take — the REMAINING named
+skips of the Wave-73 arms): the
 `whistletime` whappr arm and the `ogoal` memory (the per-monster
 memory wave), `best_target` / `pet_ranged_attk` (the pet-ranged wave),
 the full `dog_eat` (the dog.c meal machinery — the port's

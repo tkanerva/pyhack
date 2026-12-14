@@ -259,9 +259,14 @@ def test_mmove_routes_a_pet_to_dog_move():
 
 
 def test_dog_move_eats_food_on_its_square():
-    """C 1033-1038's dog_invent eat half: a pet standing on food eats
-    it and spends its move (C's j == 1 -> MMOVE_DONE, no walk).  The
-    eat line is the cansee-gated shape; the consume is the Wave-70
+    """C 1033-1038's dog_invent eat arm: a pet standing on food eats
+    it and spends its move.  RE-GROUNDED in Wave 79 against the C: C's
+    j == 1 goes to `newdogpos` with nix/niy UNCHANGED (1029-1030), so
+    the move arm is skipped and dog_move returns the PLAIN MMOVE_MOVED
+    (1358) -- NOT MMOVE_DONE (the old pin's reading).  C's postmov
+    gates its tail on MMOVE_MOVED (monmove.c 1472), so the eat path
+    still gets the port's postmov shape (the walk arms carry it).
+    The eat line is the cansee-gated shape; the consume is the Wave-70
     _m_consume_obj stand-in.  The only draw is the dogfood lottery
     (preset 99: no resist) -- the eat spends no further die."""
     w = _world(hero=make_hero(pos=(2, 2)))
@@ -270,7 +275,7 @@ def test_dog_move_eats_food_on_its_square():
     _fill_sight(w)
     carrot = _typed(w, 1, int(O.CARROT), (8, 4))
     mmoved, events = monmove.mmove(w, dog, SeqRng(99))
-    assert mmoved == monmove.MMOVE_DONE
+    assert mmoved == monmove.MMOVE_MOVED
     assert dog.pos == (8, 4)  # no walk -- the eat spent the move
     assert any("eats" in t for t in _texts(events))
     # the carrot is gone (the consume deleted it)

@@ -5,6 +5,64 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 79: the apport wave — dog_invent / droppables / mdrop_obj + the edog apport seed (2505 green)
+
+**Why:** HANDOFF §5's first writable candidate after the pet-hunger
+arm (the `u.uswallow` head stays skipped per §5's own note) — the
+apport drop-and-fetch lottery the dog wave (Wave 73) left as a named
+skip.  C's pieces: `droppables` (dogmove.c 28-136 — the pack pick
+with the animal dummy-sentinel keep rule and the owornmask /
+wielded-weapon filters), `dog_invent` (402-480 — the helpless head,
+the drop arm with the `!rn2(udist+1) || !rn2(apport)` gate, the
+`rn2(10) < apport` coin and the debt; the fetch arm with the
+nofetch classes, the eat arm, the `rn2(20) < apport + 3` lottery,
+`rn2(udist) || !rn2(apport)`, the stack split, the cansee "picks up"
+line, addinv, the AT_WEAP re-wield), `mdrop_obj` (steal.c 814-846 —
+freeinv → flooreffects → place_object → stackobj), the `dog_move`
+head's j translation (1033-1038) and `initedog`'s apport writer
+(dog.c 60 — `edogp->apport = ACURR(A_CHA)`).
+
+**What landed:**
+
+1. **`core/types.py`**: `Monster.apport` (the edog fetch / drop skill;
+   the fixture-warning comment — a carrying pet fixture must set it).
+2. **`core/tame.py`**: `tamedog`'s initedog half now seeds
+   `mon.apport = current_ability(world.hero, "cha")` (C 60; the
+   `<=0 → 1` clamp is initedog's FALSE arm, never called by the port).
+3. **`core/dogmove.py`**: `droppables` (the dummy-sentinel
+   keep-one-of-each rule: an animal / mindless pet's pack
+   pick / horn / key is the KEPT one, never droppable; a dwarf keeps a
+   real pick), `mdrop_obj` and the full `dog_invent`; the `dog_move`
+   head now calls it — j == 2 (the eat killed the pet) → MMOVE_DIED,
+   j == 1 (the pet ate) → the PLAIN MMOVE_MOVED through `goto
+   newdogpos` with nix/niy unchanged (dogmove.c 1358 — the Wave-73
+   pin's MMOVE_DONE reading re-grounded against C, with the two eat
+   pins in test_dogmove / test_doghunger re-grounded).  The old
+   `_dog_eat_on_square` stub removed.  Named skips (each with its C
+   span): the SCR_MAIL / mines / sokoban fetch disjuncts (431-436),
+   `check_gear_next_turn` (473), the dropdist / droptime debt (425-426
+   — the dead leash arm is their only reader).
+4. **Tests**: 19 new in `tests/test_apport.py` (the droppables arms,
+   the helplessness tripwire, the drop gate's three die shapes, the
+   fetch arm's lottery / nofetch / eat arms, the cursed-food still-
+   eaten arm, the mmove wiring pins, the taming apport seed).  Suite
+   **2486 → 2505 green — the whole-suite run; mypy 162 files +
+   flake8 + black clean; the mutation check on the `dog_move` head's
+   `j == 1` translation (neutered: exactly the three eat-path pins
+   red) and on the fetch lottery gate (neutered: exactly the fetch
+   pin red), each restored, re-verified**.
+
+**C facts pinned:** (1) the fetch arm's `rn2(udist) || !rn2(apport)`
+SPENDS BOTH dice when the first is 0 — 0 is false in C too, C's `||`
+runs the second disjunct; four dice total on a lottery win (the drop
+arm's `!rn2(udist+1)` short-circuits on the first die being 0 — the
+`!` flips the 0 to true).  (2) j == 1 → plain MMOVE_MOVED (dogmove.c
+1358 via `goto newdogpos`), NOT MMOVE_DONE; C's postmov gates its
+tail on MMOVE_MOVED (monmove.c 1472).  (3) `droppables`' dummy
+sentinel: the keep arm fires against the dummy item, so an animal
+pet's pack pick is the KEPT one.  (4) `initedog` seeds
+`apport = ACURR(A_CHA)`.
+
 ## Wave 78: the pet-hunger wave — dog_hunger / dog_starve / dog_nutrition + the edog hunger clock (2486 green)
 
 **Why:** HANDOFF §5's first writable candidate after the unlock arm —
