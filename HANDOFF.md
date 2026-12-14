@@ -13,7 +13,47 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the shk / gd / pri special-move arm): Wave 75
+**Current tree state (the tengu teleport arm): Wave 76 landed —
+HANDOFF §5's first named candidate after the shk/gd/pri arm: the LAST
+of the C special-move arms of `mmove` (the MAIL_DAEMON arm is dead —
+MAIL_STRUCTURES off).  The new `core/teleport.py` carries the
+monster-relocation half of teleport.c: `rloc_pos_ok` (1575-1633 — the
+goodpos-with-GP_CHECKSCARY test; the shk / priest room arms and
+`tele_jump_ok` dead), `rloc_to` (1645-1768 — the move + C's message
+shape: "vanishes!", "appears!" with the " next to you" / " close by"
+suffixes, the combined "vanishes and reappears" line with the closer /
+farther suffixes, the blind "arrives" arm), `rloc` (1799-1895 — the
+50-draw random phase, then the full-level fallback: the port's
+deterministic floor scan, the documented reduction of C's candy
+shuffle) and `mnexto` (mon.c 3963-3991 — enexto around the hero +
+rloc_to; `deal_with_overcrowding` reduces to doing NOTHING — no
+limbo).  `core/monmove.py`'s `mmove` gained the arm at the recorded
+skip site (1843-1851): the `PM_TENGU` test SHORT-CIRCUITS first (a
+non-tengu spends NO draw), then the `rn2(5)` lottery, then `mcan`; on
+the win a weak / peaceful / half-the-time tengu runs `rloc` and a
+strong angry one `mnexto` (the `rn2(2)` destination die is spent ONLY
+on the strong-angry tengu — C 1845's short-circuit order); the turn
+ends through the port's postmov shape (check_traps, the door arm, the
+pickup tail — the xm==1 arm's shape).  Named skips (each with its C
+span, in core/teleport.py's docstring): the steed / iswiz /
+wizard-mode heads, the worm arms, the u.ustuck arms, the tracking /
+region / concealment bookkeeping, the resident-shk angry tail, the
+shop-bill tail, the occupation stop, the trapped-monster mintrap tail
+(the port's `stuck` counter is not C's `mtrapped`), `tele_restrict`
+(no noteleport_level).  Suite **2449 → 2464 green — the whole-suite
+run; mypy 160 files + flake8 + black clean; the mutation check on the
+arm gate (the whole gate neutered: exactly the 6 teleport pins red,
+the goblin short-circuit pin green) and on the `mcan` gate (neutered:
+NOTHING red — a cancelled tengu falls through to the SAME generic
+walk, so no pin can tell; documented masked gate), restored,
+re-verified**.  15 new tests in `tests/test_tengutele.py`.
+**C facts pinned: C's `rloc` random phase CAN land on the monster's
+own square (goodpos accepts it; rloc_to's 1658 same-square test makes
+the move a silent no-op); the 1845 destination die is the
+strong-angry-tengu's alone; C's `mcan` test runs AFTER the `rn2(5)`
+draw.**
+
+**Previous round (the shk / gd / pri special-move arm): Wave 75
 landed — HANDOFF §5's first named candidate after the covetous arm:
 `core/monmove.py`'s `mmove` gained the shk/gd/pri dispatch (monmove.c
 1808-1829) at the recorded site — a shopkeeper or a priest runs its
@@ -1514,9 +1554,31 @@ TrapType lacks (it lands with the polymorph wave).
   (9,5).  Write the expectation from the scan order, not the geometry
   intuition (the standing per-candidate-draw lesson).
 
+- **Tooling notes (Dec 14, the tengu teleport round, Wave 76):**
+  (1) **A direct `mmove` call spends NO movement-refill die** — the
+  refill (`mcalcmove`'s `rn2(12)`) runs at the TAIL of `step()`
+  (`refill_movement`), not inside `mmove`; the first test drafts
+  budgeted one extra die per mmove call and every draw pin was off by
+  one (the standing "budget the whole turn" lesson reads the CALL
+  SHAPE: a `_monster_turn` / `mmove` direct call has no refill).
+  (2) **A gate whose neutered path lands on the SAME behaviour as
+  the gated-off path is UNPINNABLE**: the `mcan` disjunct of C 1843
+  falls through to the generic walk, which is exactly what a
+  cancelled tengu does anyway — the mutation survived (documented,
+  not a missing pin; the walk's own pins cover the fall-through).
+  Before writing a gate pin, ask what the gate-OFF path does: if it
+  is observably identical, the pin would test the walk, not the gate.
+  (3) C's `rloc` 50-draw phase draws `rn2(COLNO - 1)` for x (the
+  1..COLNO-1 range) but a plain `rn2(ROWNO)` for y — the port's
+  `rn2(width - 1) + 1` / `rn2(height)` keeps the asymmetry (a preset
+  of 0 for x lands on column 1, never 0).
+
 ## 5. Next steps
 
-**The shk / gd / pri special-move arm LANDED in Wave 75 (see §2); the
+**The tengu teleport arm LANDED in Wave 76 (see §2 — the mmove arm,
+monmove.c 1843-1851; the new `core/teleport.py`'s `rloc` / `rloc_to` /
+`rloc_pos_ok` / `mnexto`); the
+shk / gd / pri special-move arm LANDED in Wave 75 (see §2); the
 covetous attack arm landed in Wave 74, before it the dog_move pet arm
 landed in Wave 73, and before that the trapped-monster mintrap head
 landed in Wave 72, the `lined_up` combat skip in Wave 71, the meat
@@ -1560,11 +1622,14 @@ COVETOUS attack arm LANDED in Wave 74 (see §2 — the mmove covetous
 head, monmove.c 1780-1805; `_covetous_intruder` + `Monster.mgoal`)
 and the shk/gd/pri arm LANDED in Wave 75 (see §2 — the mmove dispatch,
 monmove.c 1808-1829; `core.shk.shk_move` + `core.priest.pri_move` /
-`move_special`; the gd disjunct dead — no isgd field, no vaults).
-The next candidates in priority order: the tengu teleport arm (1843,
-which needs rloc / mnexto machinery), the unlock arm
-(monster keys / the MKoT), and the pet-wave follow-ups it did NOT
-take (all named skips of the Wave-73 arms): `dog_hunger`'s starvation
+`move_special`; the gd disjunct dead — no isgd field, no vaults) and
+the tengu teleport arm LANDED in Wave 76 (see §2 — the mmove arm,
+monmove.c 1843-1851; `core.teleport`).  WITH THE TENGU ARM THE LAST
+special-move arm of C's `m_move` is DONE (the MAIL_DAEMON arm is dead).
+The next candidates in priority order: the unlock arm
+(monster keys / the MKoT), the `not_special` tail's `u.uswallow` head
+(1853-1854 — needs the swallow machinery), and the pet-wave follow-ups
+the dog wave did NOT take (all named skips of the Wave-73 arms): `dog_hunger`'s starvation
 (the hungrytime / mhpmax_penalty counters — the pet-hunger wave),
 `dog_invent`'s apport drop-and-fetch lottery (the apport wave), the
 `whistletime` whappr arm and the `ogoal` memory (the per-monster

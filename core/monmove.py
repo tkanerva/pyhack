@@ -71,8 +71,11 @@ STUBs / named skips (each with the machinery it waits for):
     shk/gd/pri arm (1808-1829) LANDED with Wave 75 (the dispatch below;
     `shk_move` lives in core.shk, `pri_move` / `move_special` in
     core.priest -- the gd / vault-guard disjunct is DEAD: the port's
-    Monster has no isgd field and there are no vaults).  STILL named
-    skips: the tengu teleport arm 1843 (no rloc / mnexto machinery).
+    Monster has no isgd field and there are no vaults) and the tengu
+    teleport arm (1843-1851) LANDED with Wave 76 (the dispatch below;
+    `rloc` / `rloc_to` / `rloc_pos_ok` / `mnexto` live in
+    core.teleport -- C's `tele_restrict` gate is DEAD: no
+    noteleport_level).
   - C's worm / boulder / dig / garlic / bars / region / sanctuary arms
     of the selection block (1941-1946, 1955-1967, 2041-2047) and of
     mfndpos: no worms, no boulders, no digging, no garlic, no iron
@@ -217,6 +220,10 @@ from .monst import (
     PM_STALKER,
     WT_HUMAN,
 )
+
+# C: monmove.c 1843's PM_TENGU -- the anchor lives in core.mondata_data
+# (the standing PM-anchor lesson: not every PM_ is re-exported by core.monst)
+from .mondata_data import PM_TENGU  # noqa: E402
 from .objects import (
     O,
     OBJECTS,
@@ -1778,8 +1785,40 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
             events += arm_events
             return MMOVE_NOTHING, events
     # C 1831-1840: the MAIL_DAEMON arm -- dead (MAIL_STRUCTURES off).
-    # C 1843-1851: the tengu teleport arm -- named skip (no rloc /
-    # mnexto machinery yet).
+    # C 1843-1851: the tengu teleport arm (Wave 76) -- a tengu that
+    # wins the `!rn2(5)` draw and is not cancelled teleports away
+    # (core.teleport.rloc / mnexto, the Wave-76 machinery) and its
+    # turn ends through postmov.  C's `tele_restrict` gate is DEAD
+    # (noteleport_level: no such level -- the standing unicorn note).
+    # C's draw order: the `PM_TENGU` test SHORT-CIRCUITS first (a
+    # non-tengu spends NO draw), then the `rn2(5)` lottery, then
+    # `mcan` (a cancelled tengu spends the rn2(5) draw and keeps its
+    # square -- C 1843's disjunction order).
+    if (
+        mon.mdata is not None
+        and mon.mdata.pmidx == PM_TENGU
+        and not _rn2(rng, 5)
+        and not mon.mcan
+    ):
+        from .teleport import mnexto, rloc  # local import: no cycle
+        from .traps import check_traps  # local import: traps imports no cycle
+
+        if mon.hp < 7 or mon.mpeaceful or not _rn2(rng, 2):
+            # C 1845-1846: weak / peaceful / half the time -- rloc
+            events += rloc(world, mon, rng)
+        else:
+            # C 1847-1848: strong and angry -- next to the hero
+            events += mnexto(world, mon, rng)
+        # C 1849-1851: postmov with MMOVE_MOVED -- the port shape:
+        # the walk-onto trap trigger, the door arm, the pickup tail
+        # (the shk/gd/pri xm==1 arm's shape).
+        events += check_traps(world, mon.id, rng)
+        events += _postmov_door(world, mon, rng)
+        tail_events, tail_status = monster_pickup_hook(world, mon, rng)
+        events += tail_events
+        if tail_status:
+            return MMOVE_DIED, events
+        return MMOVE_MOVED, events
     # C 1859-1874: the approach computation -- BEFORE the search gate
     # (C's order: appr is computed at 1859-1880, the search runs at
     # 1893-1910 and may REWRITE appr through m_search_items' finish

@@ -5,6 +5,56 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 76: the tengu teleport arm (monmove.c 1843-1851) + core.teleport (rloc / rloc_to / mnexto) — a tengu blinks away on its turn (2464 green)
+
+**Why:** HANDOFF §5's first named candidate after the shk/gd/pri arm
+— the last of the C special-move arms of `mmove` (the MAIL_DAEMON arm
+is dead: MAIL_STRUCTURES off).  C's arm:
+`ptr == &mons[PM_TENGU] && !rn2(5) && !mtmp->mcan && !tele_restrict`;
+on the win a weak / peaceful / half-the-time tengu runs `rloc` and a
+strong angry one runs `mnexto` (next to the hero); the turn ends
+through postmov with MMOVE_MOVED.
+
+**What landed:**
+
+1. **`core/teleport.py`** (new): `rloc_pos_ok` (teleport.c 1575-1633
+   — the live subset: the goodpos-with-GP_CHECKSCARY test; the shk /
+   priest room arms and `tele_jump_ok` are dead), `rloc_to`
+   (1645-1768 — the move + C's message shape: "vanishes!", "appears!",
+   the combined "vanishes and reappears" line with the closer / farther
+   suffixes, the blind "arrives" arm), `rloc` (1799-1895 — the 50-draw
+   random phase, then the full-level fallback: the port's deterministic
+   floor scan, the documented reduction of C's candy shuffle),
+   `mnexto` (mon.c 3963-3991 — enexto around the hero + rloc_to;
+   `deal_with_overcrowding` reduces to doing NOTHING — no limbo).
+   Named skips (each with its C span): the steed / iswiz / wizard-mode
+   heads, the worm arms, the u.ustuck arms, the tracking / region /
+   concealment bookkeeping, the resident-shk angry tail, the shop-bill
+   tail, the occupation stop, the trapped-monster mintrap tail (the
+   port's `stuck` counter is not C's `mtrapped`), `tele_restrict`
+   (no noteleport_level).
+2. **`core/monmove.py`**: the arm at the recorded skip site — the
+   species test SHORT-CIRCUITS first (a non-tengu spends NO draw),
+   then the `rn2(5)` lottery, then `mcan`; the destination die
+   `rn2(2)` is spent ONLY on a strong (hp >= 7) hostile tengu (C 1845's
+   short-circuit order); the postmov tail is the port shape (check_traps,
+   the door arm, the pickup tail — the xm==1 arm's shape).  15 new
+   tests in `tests/test_tengutele.py`; suite **2449 → 2464 green — the
+   whole-suite run; mypy 160 files + flake8 + black clean; the
+   mutation checks on the arm gate (the whole gate neutered: exactly
+   the 6 teleport pins red, the goblin short-circuit pin stayed green)
+   and on the `mcan` gate (neutered: nothing red — a cancelled tengu
+   falls through to the SAME generic walk, so no pin can tell; the
+   walk's own pins cover the fall-through), restored, re-verified**.
+
+**C facts pinned: C's `rloc` random phase CAN land on the monster's
+own square (goodpos accepts it; rloc_to's 1658 same-square test makes
+the move a silent no-op); C's 1845 destination die is spent on EVERY
+strong hostile tengu (the `mhp < 7 || mpeaceful` disjuncts
+short-circuit it AWAY — the die is the strong-angry tengu's alone);
+C's `mcan` test runs AFTER the `rn2(5)` draw (a cancelled tengu spends
+the lottery die).**
+
 ## Wave 75: the shk / gd / pri special-move arm (monmove.c 1808-1829) — the shopkeeper and the priest run their own move code (2449 green)
 
 **Why:** HANDOFF §5's first named candidate after the covetous arm —
