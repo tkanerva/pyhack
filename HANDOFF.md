@@ -13,7 +13,55 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the unlock arm): Wave 77 landed — HANDOFF
+**Current tree state (the pet hunger): Wave 78 landed — HANDOFF §5's
+first WRITABLE candidate after the unlock arm (the `u.uswallow` head
+at monmove.c 1853-1854 stays deferred to the swallow wave — the port
+has NO swallow state; porting just the gate would be dead code):
+the pet-hunger wave, the first named follow-up of the Wave-73 dog
+arm.  `core/types.py` gained the live edog half —
+`Monster.hungrytime` + `Monster.mhpmax_penalty` (C's edog extra's
+hunger fields; the apport / whistletime / ogoal / drop fields stay
+unported).  `core/dogmove.py` gained `dog_hunger` (dogmove.c
+364-396 — the `moves > hungrytime + DOG_WEAK` head, the
+non-carnivore / non-herbivore clock reset, the `mhpmax / 3` halving
+with the penalty debt + `mconf = 1` + the hp clamp, the seen
+"confused from hunger." / couldsee `beg()` (NAMED SKIP — no beg
+port) / worried ladder, `stop_occupation` (events collected and
+DROPPED — C's "You stop eating." prints once through the
+framework) and the `moves > hungrytime + DOG_STARVE || dead`
+starvation arm), `dog_starve` (349-360 — the cansee "<name> starves."
+line or the hallucinated / plain "You feel (bummed|sad) for a
+moment." arm, then C's `mondied` as the port's forced-kill shape —
+the `_explmm` / `monstone` idiom) + `dog_nutrition` (155-214 — the
+FOOD arms with the CORPSE species row and the msize multiplier table,
+the COIN arm, the generic arm; the `oeaten` eaten_stat halving a
+named skip) and the `dog_move` head (1013-1014 — a starving pet
+reports MMOVE_DIED through the alive re-read, the walk never runs).
+`_m_consume_pet_food` carries C's `dog_eat` bookkeeping (230-250:
+the hungrytime floor, `+= nutrit`, `mconf = 0`, the penalty
+restoration, the `mtame++` below 20; the fleetime halving and the
+shop-billing tail named skips).  `core/tame.py`'s `tamedog` tame arm
+now raises the clock (`initedog`'s live half, dog.c 44-77:
+`hungrytime = max(hungrytime, turn + 1000)`; C's minimumtame floor
+10 / 5 stays a named skip — the Wave-68 `mtame = 1` pin holds).
+Suite **2472 → 2486 green — the whole-suite run; mypy 161 files +
+flake8 + black clean; the mutation checks on the `dog_move` head
+(`if False and ...`: exactly the two head pins red) and on the
+`dog_hunger` DOG_WEAK gate (`if False and ...`: exactly the noop pin
++ the Wave-73 walk pin red — a hungrytime-0 fixture starves every
+pet walk), each restored, re-verified**.  14 new tests in
+`tests/test_doghunger.py`.
+**C facts pinned: the DOG_WEAK halving is the RAW `mhpmax / 3` (no
+msize term — the msize table belongs to dog_nutrition alone); the
+starvation arm's gate is `moves > hungrytime + DOG_STARVE ||
+DEADMONSTER` (an already-dead pet past the penalty starves on the
+next hungry turn); C's `mondied` is the forced kill; the initedog
+clock is a MAX (an earlier taming's higher clock survives); NO
+ported monster row carries neither CARNIVORE nor HERBIVORE (the
+omnivore rows carry M1_OMNIVORE = both) — the non-carnivore reset
+arm is fixture-reachable only by clearing the row's flags.**
+
+**Previous round (the unlock arm): Wave 77 landed — HANDOFF
 §5's first named candidate after the tengu arm: the monster-key
 unlock machinery.  `core/monmove.py` gained `monhaskey` (monmove.c
 94-103 — the locking/unlocking-tool test: the skeleton key and the
@@ -1612,9 +1660,37 @@ TrapType lacks (it lands with the polymorph wave).
   `rn2(width - 1) + 1` / `rn2(height)` keeps the asymmetry (a preset
   of 0 for x lands on column 1, never 0).
 
+- **Tooling notes (Dec 14, the pet-hunger round, Wave 78):**
+  (1) **A hungrytime-0 fixture is a STARVING pet once the head is
+  live** — `hungrytime` defaults to 0 and C's gate is
+  `moves > hungrytime + DOG_WEAK`, so ANY pet fixture without an
+  explicit `hungrytime` starves after turn 500.  The whole suite
+  survived (every pet test runs at turn 0), but a future wave that
+  ticks turns in a pet fixture MUST set `hungrytime` (the tamedog
+  writer is the shipping writer; a direct fixture should pass
+  `hungrytime=<turn + 1000>`).
+  (2) **The non-carnivore / non-herbivore arm of dog_hunger is NOT
+  fixture-reachable with a real row** — NO ported monst_data row
+  carries neither M1_CARNIVORE nor M1_HERBIVORE (every "eats
+  anything" row carries M1_OMNIVORE = both, monst_defs 475).  The
+  pin uses `dataclasses.replace` to clear the row's flags; that is
+  the standing flag-algebra lesson's mirror image.
+  (3) **`conftest.make_monster` needs `lev=1` for a direct
+  `dog_move` / `mmove` test** (the standing covetous-round lesson;
+  the test_doghunger `_mon` helper sets it).
+  (4) **The pytest tool's keyword filter is a SUBSTRING match** —
+  `keyword=dog` runs BOTH test_dogmove.py and test_doghunger.py
+  (the mutation check's coverage came for free); name the new file
+  so its keyword overlaps the family it extends.
+
 ## 5. Next steps
 
-**The unlock arm (monster keys) LANDED in Wave 77 (see §2 — `monhaskey`,
+**The pet-hunger wave LANDED in Wave 78 (see §2 — `dog_hunger` /
+`dog_starve` / `dog_nutrition` + the `dog_move` head, dogmove.c
+364-396 / 349-360 / 155-214 / 1013-1014; the `dog_eat` eat-side
+bookkeeping in `_m_consume_pet_food`; the `initedog` hungrytime
+writer in `core/tame.py`).  The unlock arm (monster keys) LANDED in
+Wave 77 (see §2 — `monhaskey`,
 the `mon_allowflags` UNLOCKDOOR disjunction and the `_postmov_door`
 unlock arm, monmove.c 1554-1575); the tengu teleport arm LANDED in
 Wave 76 (see §2 — the mmove arm, monmove.c 1843-1851; the new
@@ -1671,16 +1747,24 @@ unlock arm; the MKoT disarm head and the `mb_trapped` sub-arms stay
 named skips).  WITH THE TENGU ARM THE LAST
 special-move arm of C's `m_move` is DONE (the MAIL_DAEMON arm is dead).
 The next candidates in priority order: the `not_special` tail's
-`u.uswallow` head (1853-1854 — needs the swallow machinery), and the
+`u.uswallow` head (1853-1854 — needs the swallow machinery; the
+Dec-14 round traced it end to end and recommends SKIPPING PAST it —
+it lands with the swallow wave, porting the gate alone would be dead
+code), and the
 pet-wave follow-ups
-the dog wave did NOT take (all named skips of the Wave-73 arms): `dog_hunger`'s starvation
-(the hungrytime / mhpmax_penalty counters — the pet-hunger wave),
+the dog wave did NOT take (all named skips of the Wave-73 arms):
 `dog_invent`'s apport drop-and-fetch lottery (the apport wave), the
 `whistletime` whappr arm and the `ogoal` memory (the per-monster
 memory wave), `best_target` / `pet_ranged_attk` (the pet-ranged wave),
 the full `dog_eat` (the dog.c meal machinery — the port's
-`_m_consume_obj` stand-in covers the eat + consume only), the ghoul /
-egg / tin food rows of `dogfood` (the typed-egg wave), and the
+`_m_consume_obj` stand-in covers the eat + consume; the hunger
+bookkeeping LANDED in Wave 78, the shop-billing / devour halves stay
+named), the ghoul /
+egg / tin food rows of `dogfood` (the typed-egg wave — the starving
+ACCFOOD upgrades of the dogfood switch ride with it), the
+`mon_catchup_elapsed_time` / `mon_catchup` machinery (dog.c 630-727 —
+entirely unported, no `catchup` in the port; the thrown-food taming
+caller needs it), and the
 `mtrack` backtracking arm (the tracking-state wave).  The meat wave's follow-ups it did NOT
 take (all named skips of the Wave-70 arms): `revive_corpse` (the Rider
 revival — needs the timeout.c / revival machinery), the polyfood /

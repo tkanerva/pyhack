@@ -146,10 +146,26 @@ def tamedog(
     ):
         return False
 
-    # C 1257-1263: the pet itself (the edog extra stays unported --
-    # `initedog`'s live half, the wake, ran above)
+    # C 1257-1263: the pet extension -- `initedog(mtmp, TRUE)`'s live
+    # half (dog.c 44-77): the peace / wake ran above, and the edog
+    # hunger clock is raised to at least `moves + 1000` -- a freshly
+    # tamed pet never starves in the first 1000 turns (an
+    # already-higher clock from an earlier taming survives, C's `max`
+    # shape, dog.c 73-76).  initedog's OTHER writes are dead or
+    # already done: the mtame floor (10 domestic / 5 wild, dog.c 49-51)
+    # is a NAMED SKIP -- the port's Wave-68 pin keeps `mtame = 1` (the
+    # C's `max(minimumtame, mtame)` on a fresh monster would write 10
+    # for a domestic row; the port's tameness scale stays the pinned
+    # 1..10 lottery range), the mpeaceful / wake ran above, and the
+    # rest of the `everything` half (droptime / dropdist / apport /
+    # whistletime / ogoal / abuse / revivals / mhpmax_penalty) is the
+    # unported edog tail (all zero here, the C's own fresh-init values
+    # except mhpmax_penalty = 0, which the port's default matches).
     mon.mtame = 1
     mon.sleeping = 0
+    minhungry = world.turn + 1000
+    if mon.hungrytime < minhungry:
+        mon.hungrytime = minhungry
 
     # C 1281-1284: a weapon-attacking pet readies a h2H weapon
     if ptr is not None and attacktype(ptr, AT_WEAP):

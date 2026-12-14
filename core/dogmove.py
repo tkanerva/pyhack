@@ -22,11 +22,15 @@ player-observable behaviour; the internal C structures get Pythonic
 stand-ins):
 
   - C's ``edog`` structure (dog.h: hungrytime / mhpmax_penalty /
-    apport / whistletime / ogoal / dropdist / droptime) has NO port
-    state.  The pet wave ports the dog move SHAPE with the edog reads
-    reduced: ``dog_hunger``'s starvation (hungrytime), ``dog_invent``'s
-    apport drop-and-fetch lottery, the ``whistletime`` whappr arm and
-    the ``ogoal`` memory are NAMED SKIPS (each with its span below).
+    apport / whistletime / ogoal / dropdist / droptime) carries ONLY
+    the hunger half in the port (Wave 78): ``Monster.hungrytime`` +
+    ``Monster.mhpmax_penalty`` are the live edog fields --
+    ``dog_hunger`` / ``dog_starve`` (364-396 / 349-360) and the
+    ``dog_move`` head (1013-1014) are ported, and the eat side
+    (``dog_eat`` 230-250) rides ``_m_consume_pet_food``.  The REST of
+    the edog has NO port state: ``dog_invent``'s apport
+    drop-and-fetch lottery, the ``whistletime`` whappr arm and the
+    ``ogoal`` memory are NAMED SKIPS (each with its span below).
   - C's ``mtrack`` backtracking arm (1248-1254) is dead (no tracking
     state); the leash arms (1095, 1201-1203, 1239, 1283-1286, 1324-
     1357) are dead (no leash); the steed arms (1018-1023, 497-498) are
@@ -45,7 +49,7 @@ from __future__ import annotations
 from typing import List, Optional, Tuple
 
 from .events import Event, MessageEvent
-from .hacklib import dist2, distmin, is_blind
+from .hacklib import dist2, distmin, is_blind, is_hallucinating
 from .mondata import (
     carnivorous,
     flesh_petrifies,
@@ -59,11 +63,10 @@ from .mondata import (
 from .monst import M1_SEE_INVIS, MONS, MS_GUARDIAN, MS_LEADER, PM_NAMES
 from .objects import O, ObjClass
 from .place import could_reach_item
-from .types import Item, Monster, Pos, TerrainType, World
+from .types import DamageType, Item, Monster, Pos, TerrainType, World
 
-# C: dogmove.c 11-12 -- the starvation constants (dog_hunger's arms;
-# the port's dog_hunger is a named skip, but the constants document
-# the C's DOG_WEAK / DOG_STARVE spans).
+# C: dogmove.c 10-12 -- the starvation constants (dog_hunger's arms).
+DOG_HUNGRY = 300
 DOG_WEAK = 500
 DOG_STARVE = 750
 
@@ -117,10 +120,12 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
     carrot, pancake).  The ghoul arm (1047-1056) is dead for the
     port's fixtures (no ghoul pet) but kept for fidelity.
 
-    ``starving`` reads the edog ``mhpmax_penalty`` (the named skip --
-    the port's Monster has no such field), so the starving-pet arms
-    are dead; ``mblind`` reads the monster's own blind counter (the
-    port's per-monster blindness).
+    ``starving`` (C 1039-1040) reads ``Monster.mhpmax_penalty`` (the
+    edog field landed in Wave 78); ``mblind`` reads the monster's own
+    blind counter (the port's per-monster blindness).  The port's food
+    rows below do not read either yet (the starving arms of the
+    per-otyp switch -- the ACCFOOD upgrades -- land with the typed
+    food rows).
     """
     ptr = mon.mdata
     assert ptr is not None
@@ -159,11 +164,11 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
     herbi = herbivorous(ptr)
     if not carni and not herbi:
         return UNDEF if item.cursed else APPORT
-    # C 1038-1042: the starving / blind arms -- starving is dead (no
-    # edog mhpmax_penalty); the blind arm (C 1042's `mblind`) reads the
-    # monster's blind counter and is dead for the port's fixtures (a
-    # blind pet's carrot arm is the C 1041 comment's case; the port's
-    # food rows below do not read mblind yet)
+    # C 1038-1042: the starving / blind arms -- both fields are read
+    # (mhpmax_penalty on the Monster, mblind through the monster's own
+    # blind counter) but the port's food rows below do not USE them yet
+    # (a blind pet's carrot arm / a starving pet's ACCFOOD upgrades are
+    # part of the typed-food-rows wave)
     # C 1047-1056: the ghoul arm -- dead for the port's fixtures (no
     # ghoul pet); the arms below are the generic food rows
     if item.otyp == int(O.CORPSE):
@@ -219,8 +224,9 @@ def dog_goal(
         # goal; the cursed skip below rejects a cursed food)
         if otyp > best_rank or otyp == UNDEF:
             continue
-        # C 538-540: avoid cursed items (the starving arm is dead -- no
-        # edog mhpmax_penalty)
+        # C 538-540: avoid cursed items (C's starving arm -- a starving
+        # pet will eat cursed food -- is a named skip with the typed
+        # food rows: the port skips a cursed item unconditionally)
         if item.cursed:
             continue
         # C 542-544: skip unreachable goals
@@ -232,9 +238,10 @@ def dog_goal(
                 goal = (nx, ny)
                 best_rank = otyp
     # C 568-608: the follow-player arm -- when no food goal was set
-    # (gtyp == UNDEF) or the goal is not DOGFOOD / APPORT (and the dog
-    # is not hungry -- the hungrytime arm is dead, no edog), the goal
-    # IS the hero and appr is computed
+    # (gtyp == UNDEF) or the goal is not DOGFOOD / APPORT, the goal IS
+    # the hero and appr is computed.  C 570's hungry-pet disjunct
+    # (`edog->hungrytime <= svm.moves`) is a NAMED SKIP (the dog's own
+    # hunger clock does not steer its goal in the port yet)
     if best_rank == UNDEF or (best_rank != DOGFOOD and best_rank != APPORT):
         goal = hero.pos
         if after and udist <= 4:
@@ -281,9 +288,10 @@ def dog_move(
     result.
 
     The live subset (the named skips are in the module docstring):
-    the udist head (1016-1027 -- the steed / swallowed arms dead), the
-    dog_invent eat head (1033-1038 -- the eat half is live, the apport
-    half a named skip), the dog_goal call (1044-1046), the allowflags /
+    the dog_hunger head (1013-1014 -- Wave 78), the udist head
+    (1016-1027 -- the steed / swallowed arms dead), the dog_invent eat
+    head (1033-1038 -- the eat half is live, the apport half a named
+    skip), the dog_goal call (1044-1046), the allowflags /
     mfndpos scan (1064-1065), the uncursedcnt pre-count (1071-1080),
     the should_displace pre-compute (1082-1083), the selection loop
     (1089-1269 -- the ALLOW_M attack arm with C's balk weight, the
@@ -317,8 +325,12 @@ def dog_move(
     events: List[Event] = []
     # C 1006-1009: the non-pet head -- the caller gates on mtame, so
     # this is unreachable for the port (the impossible() arm)
-    # C 1011-1014: the dog_hunger starvation head -- named skip (no
-    # edog hungrytime)
+    # C 1011-1014: the dog_hunger starvation head -- a starving pet
+    # reports MMOVE_DIED (Wave 78)
+    hunger_events = dog_hunger(world, mon)
+    events += hunger_events
+    if not mon.alive:
+        return MMOVE_DIED, events
     omx, omy = mon.pos
     udist = distmin(mon.pos, hero.pos)
     # C 1018-1023: the steed arms -- dead (no steeds)
@@ -552,6 +564,108 @@ def dog_move(
     return MMOVE_MOVED, events
 
 
+def dog_starve(world: World, mon: Monster) -> List[Event]:
+    """C: dogmove.c#dog_starve (349-360) -- the pet starved to death.
+    The message ladder: the leash arm (352-353) is dead (no leash),
+    so the live shape is the cansee "<name> starves." line or the
+    hallucinated / plain "You feel (bummed|sad) for a moment." line,
+    then C's ``mondied`` -- the port's forced-kill shape (the
+    ``_explmm`` / ``monstone`` idiom: apply_damage of the monster's
+    full hp, message suppressed; the death hook still runs).
+
+    C's `Hallucination` read is the HERO's hallucination counter (the
+    standing per-actor-state rule).
+    """
+    from .rules import apply_damage  # local import: rules reads no cycle
+    from .vision import can_see  # local import: vision reads no cycle
+
+    events: List[Event] = []
+    if can_see(world, mon.pos):
+        # C 354-355: pline_mon(mtmp, "%s starves.", Monnam(mtmp))
+        events.append(MessageEvent(f"The {mon.name} starves."))
+    else:
+        # C 356-358: You_feel("%s for a moment.", Hallucination ? "bummed"
+        # : "sad")
+        mood = "bummed" if is_hallucinating(world.hero) else "sad"
+        events.append(MessageEvent(f"You feel {mood} for a moment."))
+    # C 359: mondied(mtmp) -- the port's forced-kill shape
+    if mon.alive:
+        events += apply_damage(
+            world, mon.id, mon.hp, DamageType.MELEE, mon.id, message=False
+        )
+    return events
+
+
+def dog_hunger(world: World, mon: Monster) -> List[Event]:
+    """C: dogmove.c#dog_hunger (364-396) -- the pet's hunger, returns
+    C's TRUE on starvation (the caller reads it through the monster's
+    death, the port's alive re-read).  The clock is
+    ``world.turn`` (C's ``svm.moves``).
+
+    The live subset, in C's order: the ``moves > hungrytime + DOG_WEAK``
+    head (366); the non-carnivore / non-herbivore arm (367-369: the
+    clock simply resets -- C's comment "but not too high; it might
+    polymorph" is the polymorph wave's); the starving arm (370-388:
+    the ``mhpmax / 3`` halving with the penalty book, the confusion,
+    the hp clamp, the DEADMONSTER re-read -> dog_starve, the seen
+    "confused from hunger." line, the couldsee ``beg()`` line and the
+    worried line, then ``stop_occupation``); and the starvation arm
+    (389-393: ``moves > hungrytime + DOG_STARVE`` or dead).
+
+    The named skips: C's ``couldsee -> beg(mtmp)`` arm (384-385 --
+    ``beg`` is not ported, no beg message; the port's vision has no
+    lit-radius model, so the couldsee half of the ladder folds into
+    the cansee test and the blind hero reads the worried line);
+    ``stop_occupation``'s event list is COLLECTED AND DROPPED (C's
+    "You stop eating." line belongs to the hero's meal, which the
+    port's occupation framework prints itself when the meal is ticked
+    -- printing it twice here would diverge from C's single line).
+    """
+    events: List[Event] = []
+    if world.turn <= mon.hungrytime + DOG_WEAK:
+        return events  # C 366: not (yet) hungry enough to matter
+    ptr = mon.mdata
+    if ptr is not None and not (carnivorous(ptr) or herbivorous(ptr)):
+        # C 367-369: a non-carnivore / non-herbivore just resets the clock
+        mon.hungrytime = world.turn + DOG_WEAK
+        return events
+    if not mon.mhpmax_penalty:
+        # C 370-377: the starving pet's max HP is cut to a third
+        # ("starving pets are limited in healing")
+        newmhpmax = mon.max_hp // 3
+        mon.confused = 1  # C 373: mtmp->mconf = 1
+        mon.mhpmax_penalty = mon.max_hp - newmhpmax
+        mon.max_hp = newmhpmax
+        if mon.hp > mon.max_hp:
+            mon.hp = mon.max_hp
+        if not mon.alive:
+            # C 378-381: DEADMONSTER(mtmp) -> dog_starve, return TRUE
+            events += dog_starve(world, mon)
+            return events
+        from .vision import can_see, could_see  # local import
+
+        if can_see(world, mon.pos):
+            # C 382-383: pline_mon(mtmp, "%s is confused from hunger.",
+            # Monnam(mtmp))
+            events.append(MessageEvent(f"The {mon.name} is confused from hunger."))
+        elif could_see(world, mon.pos):
+            # C 384-385: beg(mtmp) -- a NAMED SKIP (beg is not ported;
+            # no message, no draw)
+            pass
+        else:
+            # C 386-387: You_feel("worried about %s.", y_monnam(mtmp))
+            events.append(MessageEvent(f"You feel worried about the {mon.name}."))
+        # C 388: stop_occupation() -- the events are collected and
+        # DROPPED (the docstring's reason)
+        from .occupation import stop_occupation
+
+        stop_occupation(world)
+    elif world.turn > mon.hungrytime + DOG_STARVE or not mon.alive:
+        # C 389-393: the starvation arm
+        events += dog_starve(world, mon)
+    return events
+
+
 def _cursed_object_at(world: World, pos: Pos) -> bool:
     """C: cursed_object_at(nx, ny) -- is there a cursed object on the
     floor at `pos`?  The port scans the floor pile."""
@@ -589,18 +703,109 @@ def _dog_eat_on_square(world: World, mon: Monster, rng) -> Tuple[List[Event], bo
     return [], False
 
 
+def dog_nutrition(world: World, mon: Monster, item: Item) -> int:
+    """C: dogmove.c#dog_nutrition (155-214) -- the nutritional value a
+    pet gets from `item`, and the ``meating`` counter it sets (C
+    writes ``mtmp->meating`` here; the port keeps the write and
+    returns the nutrit).
+
+    The live subset: the FOOD_CLASS arms (the CORPSE row reads the
+    species' cnutrit and ``3 + (cwt >> 6)`` for the meal counter, every
+    other food the row's nutrition / delay) and the msize multiplier
+    table (172-192: TINY x8 / SMALL x6 / MEDIUM x5 / LARGE x4 / HUGE
+    x3 / GIGANTIC x2).  The COIN_CLASS arm (197-203) is live (the
+    quan / 20 table; the pet's gold eating).  The generic arm (204-212,
+    the cube eating odd stuff) is live too (``owt / 2 + 1``).
+    ``oeaten``'s eaten_stat halving (193-196) is a NAMED SKIP (a
+    partially eaten piece: the port's Item.oeaten halves the HERO's
+    value only; C's eaten_stat needs the eaten food's own table).
+    """
+    from .mkobj import weight as _weight  # local import
+    from .objects import OBJECTS, ObjClass
+
+    row = OBJECTS[item.otyp] if item.otyp else None
+    if row is not None and int(row.oclass) == int(ObjClass.FOOD):
+        if item.otyp == int(O.CORPSE) and item.corpsenm >= 0:
+            ptr = MONS[item.corpsenm]
+            assert ptr is not None
+            mon.meating = 3 + (ptr.cwt >> 6)
+            nutrit = ptr.cnutrit
+        else:
+            mon.meating = row.delay
+            nutrit = row.nutrition
+        # C 193-196: the oeaten eaten_stat halving -- a named skip
+        if mon.mdata is not None:
+            size = mon.mdata.msize
+            if size == 0:  # MZ_TINY
+                nutrit *= 8
+            elif size == 1:  # MZ_SMALL
+                nutrit *= 6
+            elif size == 2:  # MZ_MEDIUM
+                nutrit *= 5
+            elif size == 3:  # MZ_LARGE
+                nutrit *= 4
+            elif size == 4:  # MZ_HUGE
+                nutrit *= 3
+            elif size == 7:  # MZ_GIGANTIC
+                nutrit *= 2
+        return nutrit
+    if row is not None and int(row.oclass) == int(ObjClass.COIN):
+        # C 197-203: gold -- meating = quan / 2000 + 1, nutrit = quan / 20
+        mon.meating = item.quan // 2000 + 1
+        if mon.meating < 0:
+            mon.meating = 1
+        nutrit = item.quan // 20
+        if nutrit < 0:
+            nutrit = 0
+        return nutrit
+    # C 204-212: the generic arm -- meating = owt / 20 + 1, nutrit =
+    # 5 * the row's nutrition (the port reads the weight through
+    # mkobj.weight, the meatmetal convention: a fixture's owt may be
+    # stale)
+    mon.meating = _weight(world, item) // 20 + 1
+    return 5 * (row.nutrition if row is not None else 0)
+
+
 def _m_consume_pet_food(
     world: World, mon: Monster, item: Item, rng, wasseen: bool
 ) -> Tuple[List[Event], bool]:
     """The pet's eat of a food item (C's dog_eat stand-in): the eat
-    line (the cansee-gated shape) + the Wave-70 consume.  Returns
-    ``(events, died)``."""
+    line (the cansee-gated shape) + the dog_eat hunger bookkeeping
+    (230-250: the hungrytime clock, the penalty restoration, the
+    confusion clear, the mtame growth) + the Wave-70 consume.  Returns
+    ``(events, died)``.
+
+    C's dog_eat order: the hungrytime floor (230-231), the nutrit
+    (232), the devour halving (234-239 -- dead, no devour call site),
+    ``hungrytime += nutrit`` (240), ``mconf = 0`` (241), the penalty
+    restoration (242-246), the fleetime halving (247-248) and the
+    ``mtame++`` below 20 (249-250).  The port reads the clock through
+    ``world.turn`` and the fleetime halving is a NAMED SKIP (the pet
+    eat sites never carry a fleeing pet; C's own arm reads mfleetim).
+    The shop billing tail (the unpaid-object half of dog_eat) is a
+    named skip (the thrown-food caller is unported)."""
     from .monmove import _m_consume_obj  # local import: same module family
     from .vision import can_see  # local import: vision reads no cycle
 
     events: List[Event] = []
     if wasseen or can_see(world, mon.pos):
         events.append(MessageEvent(f"The {mon.name} eats {item.name}!"))
+    # C 230-232: the hungrytime floor, then the nutrit (which also
+    # writes mon.meating)
+    if mon.hungrytime < world.turn:
+        mon.hungrytime = world.turn
+    nutrit = dog_nutrition(world, mon, item)
+    # C 240-246: the clock moves, the confusion clears, the starvation
+    # debt is repaid
+    mon.hungrytime += nutrit
+    mon.confused = 0
+    if mon.mhpmax_penalty:
+        mon.max_hp += mon.mhpmax_penalty
+        mon.mhpmax_penalty = 0
+    # C 249-250: the tameness grows with every meal (a fed pet loves
+    # its master)
+    if mon.mtame and mon.mtame < 20:
+        mon.mtame += 1
     consume_events, died = _m_consume_obj(world, mon, item, rng)
     events += consume_events
     return events, died

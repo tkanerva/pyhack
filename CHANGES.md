@@ -5,6 +5,68 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 78: the pet-hunger wave — dog_hunger / dog_starve / dog_nutrition + the edog hunger clock (2486 green)
+
+**Why:** HANDOFF §5's first writable candidate after the unlock arm —
+the pet-wave follow-up the dog wave (Wave 73) did NOT take:
+`dog_hunger`'s starvation.  C's pieces: the DOG_HUNGRY / DOG_WEAK /
+DOG_STARVE constants (dogmove.c 10-12), `dog_hunger` (364-396 — the
+hungry clock, the mhpmax / 3 halving with the mhpmax_penalty debt,
+the confusion, the message ladder, stop_occupation, the DOG_STARVE
+starvation), `dog_starve` (349-360 — the cansee "starves." line or
+the "You feel (bummed|sad) for a moment." arm, then `mondied`), the
+`dog_move` head (1013-1014 — starvation returns MMOVE_DIED), the
+eat-side `dog_eat` bookkeeping (230-250 — hungrytime += nutrit,
+mconf = 0, the penalty restoration, mtame++ below 20),
+`dog_nutrition` (155-214 — the msize-multiplier table) and
+`initedog`'s hungrytime writer (dog.c 44-77 —
+`hungrytime = max(hungrytime, moves + 1000)`).
+
+**What landed:**
+
+1. **`core/types.py`**: `Monster.hungrytime` + `Monster.mhpmax_penalty`
+   (the live edog half; the C's edog extra stays unported for the
+   apport / whistletime / ogoal / drop fields).
+2. **`core/dogmove.py`**: `dog_hunger` + `dog_starve` (the
+   port's forced-kill shape for `mondied` — the `_explmm` /
+   `monstone` idiom) + `dog_nutrition` (the FOOD / COIN / generic
+   arms with the msize table; the `oeaten` eaten_stat halving a named
+   skip) and the `dog_move` head (a starving pet reports MMOVE_DIED
+   through the alive re-read); `_m_consume_pet_food` carries the
+   `dog_eat` bookkeeping (the clock floor, += nutrit, the confusion
+   clear, the penalty repayment, the mtame growth).  Named skips
+   (each with its C span): the `beg()` arm (384-385 — no beg port;
+   the couldsee half of the ladder folds into the cansee test),
+   `stop_occupation`'s events COLLECTED AND DROPPED (C's "You stop
+   eating." prints once through the occupation framework), the
+   `dog_goal` hungry-pet disjunct (C 570), the dogfood starving
+   ACCFOOD upgrades (the typed-food-rows wave), the fleetime halving
+   (247-248) and the shop-billing tail of dog_eat.
+3. **`core/tame.py`**: `tamedog`'s tame arm now raises the hunger
+   clock (`initedog`'s live half: `hungrytime = max(hungrytime,
+   turn + 1000)`); C's minimumtame floor (10 / 5) stays a named skip
+   (the Wave-68 `mtame = 1` pin holds).
+4. **Tests**: 14 new in `tests/test_doghunger.py` (the head gate,
+   the halving + confusion, the starvation + the seen / unseen /
+   hallucinated message arms, the non-carnivore reset, the mmove
+   head's MMOVE_DIED + the alive walk, the three dog_nutrition arms,
+   the eat bookkeeping + the tameness cap + the eat-then-feed loop,
+   the taming clock writer).  Suite **2472 → 2486 green — the
+   whole-suite run; mypy 161 files + flake8 + black clean; the
+   mutation checks on the `dog_move` head (neutered: exactly the two
+   head pins red) and on the `dog_hunger` DOG_WEAK gate (neutered:
+   exactly the noop pin + the Wave-73 walk pin red — a hungry fixture
+   with hungrytime 0 starves every pet walk), each restored,
+   re-verified**.
+
+**C facts pinned: C's DOG_WEAK halving is `mhpmax / 3` (the RAW
+max, no msize term — the msize table belongs to dog_nutrition
+alone); the starvation arm's gate is `moves > hungrytime + DOG_STARVE
+|| DEADMONSTER` — a pet that is ALREADY dead past the penalty starves
+on the next hungry turn without the clock moving; C's `mondied` is
+the forced kill (the port's apply_damage-of-full-hp shape); the
+initedog clock is a MAX (an earlier taming's higher clock survives).
+
 ## Wave 77: the unlock arm (monmove.c 1554-1575) + monhaskey — a monster carrying a locking tool unlocks and opens a locked door (2472 green)
 
 **Why:** HANDOFF §5's first named candidate after the tengu arm —

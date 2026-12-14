@@ -1299,6 +1299,20 @@ class Monster:
     # C's zeromonst default.  C's edog extra (the hunger timer of the
     # pet half of mon_would_consume_item) stays unported.
     mtame: int = 0
+    # C: EDOG(mtmp)->hungrytime -- the pet's hunger clock (the edog
+    # extra, dog.h).  A turn number (C's svm.moves; the port reads
+    # world.turn): the pet stops being hungry past it, and dog_hunger
+    # (core.dogmove, dogmove.c 364-396) starves the pet past
+    # hungrytime + DOG_WEAK.  Writers: core.tame.initedog (the taming
+    # raises it to world.turn + 1000, dog.c 44-76) and the pet's eat
+    # (core.dogmove._m_consume_pet_food: hungrytime += nutrit, dogmove.c
+    # 230-240).  0 for every non-pet (C's edog is NULL there).
+    hungrytime: int = 0
+    # C: EDOG(mtmp)->mhpmax_penalty -- the hunger's max-hp halving
+    # debt (dogmove.c 370-377): the amount dog_hunger took off mhpmax
+    # while the pet starves; the pet's eat restores it (dogmove.c
+    # 242-246).  0 = not starving (the dogfood starving arms read it).
+    mhpmax_penalty: int = 0
     # C: mtmp->weapon_check (monst.h 28-35, the wpn_chk_flags enum):
     # which weapon the monster wants to wield next.  C's makemon
     # zeroes the whole struct (makemon.c 1235), so the C default is
