@@ -5,6 +5,82 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 75: the shk / gd / pri special-move arm (monmove.c 1808-1829) — the shopkeeper and the priest run their own move code (2449 green)
+
+**Why:** HANDOFF §5's first named candidate after the covetous arm —
+the third of the C special-move arms of `mmove`.  C's arm:
+`if (mtmp->isshk || mtmp->isgd || mtmp->ispriest)` dispatches to
+`shk_move` / `gd_move` / `pri_move`, and the return translates:
+-2 → MMOVE_DIED, -1 → MMOVE_NOTHING with a BREAK (the keeper followed
+the hero outside its shop — the generic AI takes over), 0 / 1 →
+postmov with MMOVE_NOTHING / MMOVE_MOVED (C's postmov mintrap 1509
+runs ONLY for the MOVED case — the walk-onto trigger).
+
+**What landed:**
+
+1. **`core/priest.py`**: `move_special` (priest.c 41-139 — the shared
+   shk / priest walk: the goal-already-here gate, the confused
+   `!rn2(++chcnt)` per-candidate die, the IS_ROOM / in-his-shop
+   candidate filter, the avoid+NOTONL arms, the nearer selection, the
+   ALLOW_M attack arm through `m_move_aggress` (the port's MMOVE_*
+   codes translate C's 2/3), the MON_AT / u_at no-move arms) and
+   `pri_move` (priest.c 176-216 — the `!histemple_at` -1 deferral,
+   the TWO altar-mill `rn1(3, -1)` draws (BOTH axes), the monnear
+   attack head through `mattacku` + `process_events` INSIDE the arm,
+   the in-temple-and-sees-hero chase arm with avoid = FALSE).  Named
+   skips (each with its C span): the ALLOW_ROCK boulder arm, the
+   ispriest lined-up re-approach arm (95-101 — the port's `onlineu`
+   stand-in would loop it), the isshk `check_special_room` re-entry
+   (125-126 — the hero's shop presence is tracked on the HERO's move),
+   the dead `ib` block.  C's `strchr(u.urooms, temple)` (204) reads
+   the HERO's room (the roomno comparison against `epri.shroom`).
+2. **`core/shk.py`**: `shk_move` (shk.c 4901-5015 — the udist < 3
+   attack head, the following / holetime target arm (holetime dead),
+   the -1 deferral (`udist > 4 && following && !billct`), the
+   ANGRY-sees-hero arm, the GDIST < 3 rest rule with the `!onlineu`
+   test, then `move_special`).  Named skips: the chase lines (4925-
+   4954, INCLUDING their rn2(9) rile roll — no die spent), the
+   door-stance logic (4985-4996: uondoor / badinv / satdoor — the
+   keeper's `avoid` stays FALSE, the C default of every live path),
+   `shk_fixes_damage`, `after_shk_move`.  `shk_target` (the Wave-4d
+   greedy stand-in) is superseded but kept as the documented target
+   reduction; step's isshk branch now runs `mmove` (the C-faithful
+   arm) instead, and the priest got the same treatment.
+3. **`core/monmove.py`**: `mmove`'s arm at the recorded site (C
+   1808-1829) — the dispatch + the -2/-1/0/1 translation; the -1 case
+   BREAKS into the generic walk; the MOVED case runs the port's
+   postmov shape (check_traps, the door arm, the pickup tail — C 1472's
+   gate).  The gd disjunct is DEAD (no `isgd` field, no vaults).
+4. **`core/step.py`**: the isshk branch of `_monster_turn` runs
+   `mmove` (was the greedy `shk_target` step); a new ispriest branch
+   does the same (every code ends the special monster's turn —
+   C's dochug switch).
+5. **Tests**: 16 new in `tests/test_shkpri.py` (the priest deferral /
+   mill draws / attack head / chase arm, the move_special confused die
+   / u_at refusal, the keeper attack head / rest rule / -1 deferral /
+   way home, the mmove arm's three translations + the gd-dead pin).
+
+**C facts the round pinned:** (1) C's `pri_move` spends TWO `rn1(3,
+-1)` draws per turn (194-195, BOTH axes — the mill target may land
+off the 3x3 ring) and the `!histemple_at` deferral runs BEFORE them;
+(2) C's `strchr(u.urooms, temple)` (204) tests the HERO's room, not
+the priest's; (3) C's move_special selection is a THREE-way
+disjunction where the ALLOW_M arm applies EVEN on the confused
+(!appr) path (85-87's short-circuit order); (4) C's postmov mintrap
+(1509) runs ONLY for MMOVE_MOVED (1472's gate) — the attack heads and
+the rest rule never spend a trap die; (5) the port's `monster_at`
+returns the FIRST actor INCLUDING the hero — the u_at arm reads the
+hero's square explicitly beside the actor scan (the standing
+m_at-filter lesson, third application); (6) mattacku's AT_WEAP slots
+take the MELEE hit test only at range2 false — a 2-square-away hero
+routes the keeper's attacks to thrwmu (kitless: no draws, no damage).
+
+**Verification:** suite 2433 → **2449 green** (the whole-suite run);
+mypy 158 files + flake8 + black clean; the mutation checks on the arm
+gate (`if False and (mon.isshk or mon.ispriest)` turned exactly the
+two mmove-arm pins red) and on the -1 translation (the early return
+turned exactly the deferral pin red), each restored, re-verified.
+
 ## Wave 74: the covetous attack arm (monmove.c 1780-1805) — a covetous monster attacks the monster on its goal square (2433 green)
 
 **Why:** HANDOFF §5's first named candidate after the pet arm — the

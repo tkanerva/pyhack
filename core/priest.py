@@ -14,7 +14,11 @@ C provenance (the spans this module owns):
   src/priest.c   newepri() (the MM_EPRI allocation, in core.makemon),
                  priestini(), has_shrine(), histemple_at(),
                  findpriest(), intemple() (the reduced port),
-                 dopray() / doffer() (the refusals)
+                 dopray() / doffer() (the refusals),
+                 move_special() 41-139 (the shared shk / priest walk,
+                 Wave 75 -- the mmove arm's other half; the shopkeeper
+                 half is core.shk.shk_move) and pri_move() 176-216
+                 (the priest's turn, Wave 75)
   src/dungeon.c  induced_align() (the temple is its only live caller;
                  pyhack has no dungeon module, so it lives here)
   src/sp_lev.c   pm_good_location() (the ring test of priestini)
@@ -46,10 +50,11 @@ What is deliberately thin (each named, PLAN-SPECIAL-ROOMS.md §5):
 
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from . import mkobj
 from .events import Event, MessageEvent
+from .hacklib import distmin
 from .invent import addinv
 from .makemon import makemon, set_malign
 from .monst import MONS, PM_ALIGNED_CLERIC, PM_GHOST, PM_HIGH_CLERIC
@@ -66,7 +71,7 @@ from .types import (
     World,
     space_pos,
 )
-from .vision import can_see
+from .vision import can_see, m_can_see_u
 
 # C: decl.c -- the direction tables priestini's ring search walks, in
 # C order (W, NW, N, NE, E, SE, S, SW); N_DIRS is the 8-way subset of
@@ -310,6 +315,214 @@ def intemple(world: World, room: Room, rng) -> List[Event]:
 # ============================================================
 
 
+# ============================================================
+# The priest's move (C: priest.c move_special / pri_move)
+# ============================================================
+
+
+def move_special(
+    world: World,
+    mon: Monster,
+    rng,
+    in_his_shop: bool,
+    appr: int,
+    uondoor: bool,
+    avoid: bool,
+    ggx: int,
+    ggy: int,
+) -> Tuple[int, List[Event]]:
+    """C: priest.c#move_special (41-139) -- the shared walk of the
+    priests and the shopkeepers (called from shk_move / pri_move).
+
+    Valid returns are 1: moved, 0: didn't, -1: let m_move do it, -2:
+    died (C's convention -- the mmove arm translates it into the
+    MMOVE_* codes).  The caller passes the monster's own square as
+    omx/omy (C reads mtmp->mx/my itself).
+
+    The port shape: C's ``mfndpos`` out-parameter triple ports as the
+    `(poss, info)` pair core.monmove.mfndpos returns; C's
+    ``m_move_aggress`` returns 0/2/3 while the port's returns the
+    MMOVE_* code, so the translation is 2 -> -2 (died) and
+    MMOVE_MOVED / MMOVE_DONE -> 1 (the attack spent the move).
+
+    Named skips (each with its C span):
+      - the ALLOW_ROCK boulder arm (105-107): no boulders in the port;
+      - the ispriest lined-up re-approach arm (95-101): the port's
+        ``onlineu`` stand-in (hacklib.online2 over the hero's ACTUAL
+        square, the standing mux/muy rule) is always true for the
+        near-square candidates, which would make the arm's re-scan
+        loop forever in C's shape -- the arm stays a named skip;
+      - the isshk ``check_special_room(FALSE)`` re-entry (125-126): the
+        hero's shop presence is tracked on the HERO's own move
+        (core.shk.track_shop), never the keeper's -- the standing
+        named skip of core.shk; the port's track_shop is a no-op on a
+        square the hero did not move onto, so the arm would be inert
+        even when ported;
+      - the dead ``ib`` object-pickup block (127-135, C's own #if 0).
+    """
+    # local imports: monmove imports this module at module level, so
+    # every edge back into it is lazy (the dogmove precedent)
+    from .monmove import (
+        ALLOW_M,
+        ALLOW_ROCK,
+        MMOVE_DIED,
+        NOTONL,
+        mfndpos,
+        m_move_aggress,
+        mon_allowflags,
+    )
+
+    omx, omy = mon.pos
+    gg = (ggx, ggy)
+    if omx == ggx and omy == ggy:
+        return 0, []  # C 56-57
+    if mon.confused:
+        # C 58-61: a confused keeper / priest wanders
+        avoid = False
+        appr = 0
+
+    nix, niy = omx, omy  # C 63-64
+    ninfo = 0  # C 50
+    allowflags = mon_allowflags(world, mon)
+    poss, info = mfndpos(world, mon, allowflags)  # C 65-66
+    eshkp = mon.eshk
+    if mon.isshk and avoid and uondoor:
+        # C 68-73: perhaps we cannot avoid him -- when the hero stands
+        # on the shop door, a square the keeper must avoid (NOTONL, the
+        # unicorn flag -- dead, never set) is refused; when EVERY
+        # candidate is avoid-flagged the avoid itself is dropped
+        for i in range(len(poss)):
+            if not info[i] & NOTONL:
+                break
+        else:
+            avoid = False
+
+    # C 76-93: the pick_move selection loop
+    chcnt = 0
+    for i, pos in enumerate(poss):
+        if world.map.tile_at(pos).typ >= TerrainType.ROOM or (
+            mon.isshk and (not in_his_shop or (eshkp is not None and eshkp.following))
+        ):
+            # C 81: IS_ROOM is the TERRAIN test (typ >= ROOM, rm.h 126);
+            # C 82: the keeper walks ONLY inside its own shop unless it
+            # is following the hero out
+            if avoid and info[i] & NOTONL and not info[i] & ALLOW_M:
+                continue  # C 83-84
+            # C 85-87's disjunction, in C's short-circuit order: the
+            # confused draw runs ONLY on the !appr arm; the nearer test
+            # only on the appr arm; the ALLOW_M arm applies ALWAYS
+            pick = False
+            if not appr:
+                # C 85: `!rn2(++chcnt)` -- the pre-increment happens at
+                # draw time (the mmove selection loop's same die)
+                chcnt += 1
+                pick = not _rn2(rng, chcnt)
+            if not pick and appr and _dist2(pos, gg) < _dist2((nix, niy), gg):
+                pick = True  # C 86: the nearer square wins
+            if not pick and info[i] & ALLOW_M:
+                pick = True  # C 87: an attack square is always taken
+            if pick:
+                nix, niy = pos  # C 88-89
+                ninfo = info[i]  # C 90
+    # C 95-101: the ispriest lined-up re-approach -- named skip above
+
+    if nix != omx or niy != omy:
+        # C 103
+        if ninfo & ALLOW_ROCK:
+            # C 105-107: the boulder arm -- dead (no boulders)
+            pass
+        elif ninfo & ALLOW_M:
+            # C 108-118: the attack arm; C's m_move_aggress returns
+            # 2 (died) / 3 (moved), the port's returns MMOVE_DIED /
+            # MMOVE_MOVED / MMOVE_DONE -- both non-death outcomes mean
+            # "attacked and spent this move" (1)
+            mstatus, atk_events = m_move_aggress(world, mon, (nix, niy), rng)
+            if mstatus == MMOVE_DIED:
+                return -2, atk_events
+            return 1, atk_events
+        if world.monster_at((nix, niy)) is not None or (
+            nix == world.hero.pos[0] and niy == world.hero.pos[1]
+        ):
+            # C 120-121: the MON_AT / u_at arms -- the hero's square
+            # stands in for C's u_at (the mux/muy stand-in); C's
+            # monster_at never holds the player, hence the hero
+            # equality test beside the actor scan
+            return 0, []
+        mon.pos = (nix, niy)  # C 122-124 (newsym is the port's display)
+        # C 125-126: the isshk check_special_room re-entry -- named
+        # skip above
+        return 1, []  # C 136
+    return 0, []  # C 138
+
+
+def _rn2(rng, n: int) -> int:
+    """C's rn2(n) through the port's two rng shapes (the monmove._rn2
+    pattern: the rnd.Rng / SeqRng answer rn2(n), the demo's
+    random.Random answers randint(0, n - 1))."""
+    if hasattr(rng, "rn2"):
+        return rng.rn2(n)
+    return rng.randint(0, n - 1)
+
+
+def _dist2(a: Pos, b: Pos) -> int:
+    dx = a[0] - b[0]
+    dy = a[1] - b[1]
+    return dx * dx + dy * dy
+
+
+def pri_move(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
+    """C: priest.c#pri_move (176-216) -- the priest's turn (the mmove
+    arm's dispatch).  Returns C's (code, events) pair: 1 moved, 0
+    didn't, -1 let m_move do it, -2 died.
+
+    The live subset: the !histemple_at deferral (186-187), the two
+    altar-mill draws (194-195, C's rn1(3, -1) on BOTH axes -- the
+    target may land off the 3x3 ring), the non-peaceful head (197-211:
+    the monnear attack -- the port's distmin == 1, the C Displaced
+    line a named skip; the in-temple-and-sees-hero chase arm with
+    avoid = FALSE), and the move_special call (215, appr always 1).
+    The Invis arm (212-213) is dead (no hero invisibility).  C's
+    Conflict half of 198 is dead (no conflict).
+    """
+    from .mhitu import mattacku  # local import: mhitu imports nothing of ours
+    from .rules import process_events  # local import: rules imports nothing
+
+    epri = mon.epri
+    assert epri is not None  # the MM_EPRI of makemon allocated it
+    omx, omy = mon.pos
+    if not _histemple_at(world, mon, mon.pos):
+        return -1, []  # C 186-187: let m_move do it
+
+    sx, sy = epri.shrpos
+    ggx = sx + rng.rn1(3, -1)  # C 194: mill around the altar
+    ggy = sy + rng.rn1(3, -1)  # C 195
+
+    avoid = True
+    if not mon.mpeaceful:
+        # C 197-211 (the Conflict disjunct is dead -- no conflict)
+        if distmin(mon.pos, world.hero.pos) == 1:
+            # C 199: monnear(priest, u.ux, u.uy) -- the port's 8-adjacent
+            # ring; C's Displaced line is a named skip (no displaced
+            # image).  The attack goes through the producer->event
+            # pattern INSIDE the arm (the dogmove ALLOW_U arm's shape):
+            # mattacku produces intents, process_events applies them.
+            events = process_events(world, mattacku(world, mon.id, rng), rng)
+            return 0, events
+        # C 204: strchr(u.urooms, temple) -- the HERO is inside the
+        # priest's temple (C's u.urooms string has no port state; the
+        # roomno comparison against epri.shroom is the same read)
+        if world.map.tile_at(world.hero.pos).roomno == epri.shroom:
+            if m_can_see_u(world, mon):
+                # C 206: m_canseeu -- the port's could-see stand-in
+                # (m_can_see_u reads the hero's COULD_SEE matrix)
+                ggx, ggy = world.hero.pos
+            avoid = False  # C 210: the chase arm never avoids
+    # C 212-213: the Invis arm -- dead (no invisibility)
+
+    z, events = move_special(world, mon, rng, False, 1, False, avoid, ggx, ggy)  # C 215
+    return z, events
+
+
 def do_pray(world: World) -> List[Event]:
     """C: dopray() (src/pray.c) -- the REFUSAL.  The prayer system
     (sacrifice, donation, altar wrath, the priest_talk service
@@ -335,5 +548,7 @@ __all__ = [
     "has_shrine",
     "induced_align",
     "intemple",
+    "move_special",
+    "pri_move",
     "priestini",
 ]

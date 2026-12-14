@@ -13,7 +13,55 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the covetous attack arm): Wave 74 landed — the
+**Current tree state (the shk / gd / pri special-move arm): Wave 75
+landed — HANDOFF §5's first named candidate after the covetous arm:
+`core/monmove.py`'s `mmove` gained the shk/gd/pri dispatch (monmove.c
+1808-1829) at the recorded site — a shopkeeper or a priest runs its
+own move code and C's return translates: -2 → MMOVE_DIED, -1 →
+MMOVE_NOTHING with a BREAK (the keeper followed the hero outside its
+shop — the generic walk takes over), 0 / 1 → postmov with MMOVE_NOTHING
+/ MMOVE_MOVED (C's postmov mintrap 1509 runs ONLY for the MOVED case —
+C 1472's gate; the port's postmov shape for it: check_traps, the door
+arm, the pickup tail).  The gd (vault guard) disjunct is DEAD: the
+port's `Monster` has no `isgd` field and there are no vaults.
+`core/priest.py` gained `move_special` (priest.c 41-139 — the shared
+shk / priest walk: the goal-already-here gate, the confused
+`!rn2(++chcnt)` per-candidate die, the IS_ROOM / in-his-shop candidate
+filter, the nearer selection, the ALLOW_M attack arm through
+`m_move_aggress`, the MON_AT / u_at no-move arms) and `pri_move`
+(priest.c 176-216 — the `!histemple_at` -1 deferral, the TWO altar-mill
+`rn1(3, -1)` draws (BOTH axes), the monnear attack head through
+`mattacku` + `process_events` INSIDE the arm, the in-temple-and-sees-hero
+chase arm).  `core/shk.py` gained `shk_move` (shk.c 4901-5015 — the
+udist < 3 attack head, the following / holetime target arm, the -1
+deferral (`udist > 4 && following && !billct`), the ANGRY-sees-hero
+arm, the GDIST < 3 rest rule with the `!onlineu` test, then
+`move_special`); the Wave-4d greedy `shk_target` stand-in is superseded
+(kept as the documented target reduction) and `core/step.py`'s isshk
+branch now runs `mmove` (the C-faithful arm), with a new ispriest
+branch beside it.  Named skips (each with its C span): the chase lines
+of shk_move (4925-4954, INCLUDING their rn2(9) rile roll — no die
+spent), the door-stance logic (4985-4996: uondoor / badinv / satdoor —
+the keeper's `avoid` stays FALSE), `shk_fixes_damage`,
+`after_shk_move`, the ALLOW_ROCK boulder arm, the ispriest lined-up
+re-approach arm (95-101 — the port's `onlineu` stand-in would loop
+it), the isshk `check_special_room` re-entry (125-126), the dead `ib`
+block.  Suite **2433 → 2449 green — the whole-suite run; mypy 158
+files + flake8 + black clean; the mutation checks on the arm gate
+(`if False and (mon.isshk or mon.ispriest)` turned exactly the two
+mmove-arm pins red) and on the -1 translation (the early return turned
+exactly the deferral pin red), each restored, re-verified**.  16 new
+tests in `tests/test_shkpri.py`.
+**C facts pinned: C's `pri_move` spends TWO `rn1(3, -1)` draws per
+turn (194-195, BOTH axes) and the `!histemple_at` deferral runs BEFORE
+them; C's `strchr(u.urooms, temple)` (204) tests the HERO's room, not
+the priest's; C's move_special selection is a THREE-way disjunction
+where the ALLOW_M arm applies EVEN on the confused (!appr) path (85-87's
+short-circuit order); mattacku's AT_WEAP slots take the MELEE hit test
+only at range2 false — a 2-square-away hero routes the attacks to
+thrwmu (kitless: no draws, no damage).**
+
+**Previous round (the covetous attack arm): Wave 74 landed — the
 covetous special-move arm (HANDOFF §5's first named candidate after
 the pet arm): `core/monmove.py`'s `mmove` gained the covetous head
 (monmove.c 1780-1805) — after the pet arm, `_covetous_intruder(world,
@@ -1442,15 +1490,40 @@ TrapType lacks (it lands with the polymorph wave).
   (C's `m_at` never holds the player — the standing filter lesson,
   now biting through the fixtures themselves).
 
+- **Tooling notes (Dec 14, the shk/gd/pri round, Wave 75):**
+  (1) **`conftest.SeqRng` has NO `rn1`** (only randint / choice / rn2)
+  — a function that draws `rn1(3, -1)` (pri_move's altar mill) needs a
+  local rng stand-in (this round's `_MillRng`: rn1 fixed, rn2 0,
+  `randint` pops an `extra` list for the mattacku dice).
+  (2) **A fixture that sets `eshk.shk` to the keeper's CURRENT pos
+  makes a displaced keeper "at home"** — the rest rule (4998-5001)
+  then returns 0 and the walk-home test fails with z=0; the displaced
+  fixture must pass `home=` separately (the `_keeper(pos=, home=)`
+  shape).  A diagnostic that FAILS carrying the facts settled both
+  round mysteries in one run (the standing rule, again).
+  (3) **mattacku's AT_WEAP slots take the melee hit test ONLY at
+  range2 false** — a hero 2 squares away routes the attacks to thrwmu
+  (kitless monster: NO draws, NO damage, the attack "succeeds" with
+  zero events).  An attack-head test must put the hero ADJACENT and
+  budget per-slot: to-hit `rnd(20 + i)` THEN d(damn, damd) per hit.
+  (4) **The mfndpos scan order is x outer / y inner** — from (8, 4)
+  the candidates run (7,3) (7,4) (7,5) (8,3) (8,5) (9,3) (9,4) (9,5):
+  the FIRST nearer square toward (8,6) is (9,4) but the BEST running
+  square ends at (8,5) (the nearer rule keeps the best, not the
+  first); the all-zero confused draw selects the LAST candidate
+  (9,5).  Write the expectation from the scan order, not the geometry
+  intuition (the standing per-candidate-draw lesson).
+
 ## 5. Next steps
 
-**The covetous attack arm LANDED in Wave 74 (see §2); before it the
-dog_move pet arm landed in Wave 73, and before that the
-trapped-monster mintrap head landed in Wave 72, the `lined_up` combat
-skip in Wave 71, the meat system in Wave 70, the trap-knowledge
-writers in Wave 69 and the scroll of taming in Wave 68.  The next
+**The shk / gd / pri special-move arm LANDED in Wave 75 (see §2); the
+covetous attack arm landed in Wave 74, before it the dog_move pet arm
+landed in Wave 73, and before that the trapped-monster mintrap head
+landed in Wave 72, the `lined_up` combat skip in Wave 71, the meat
+system in Wave 70, the trap-knowledge writers in Wave 69 and the scroll
+of taming in Wave 68.  The next
 writable act: the monmove follow-ups below (the REMAINING named skips
-of Waves 60-73, each with its machinery), the scroll STUBs (7 of
+of Waves 60-75, each with its machinery), the scroll STUBs (7 of
 `read.c`'s `seffects()` still raise), or the small items below.
 The remaining scroll STUBs each need machinery first —
 `seffect_amnesia` (the skill-drain / spell-forget system,
@@ -1482,12 +1555,14 @@ runs inside `mmove`).  The `thrwmm` ranged arm's DECISION (mhitm.c
 396) stays deferred — the flight itself now stops at the target
 through `ohitmon`, but `select_rwep` / `lined_up` still read the HERO,
 not a monster target.  The pet special-move arm LANDED in Wave 73 (see §2 — `core.dogmove`
-+ the mmove pet arm, monmove.c 1774-1777; dogmove.c 979-1360) and the
++ the mmove pet arm, monmove.c 1774-1777; dogmove.c 979-1360), the
 COVETOUS attack arm LANDED in Wave 74 (see §2 — the mmove covetous
-head, monmove.c 1780-1805; `_covetous_intruder` + `Monster.mgoal`).
-The next candidates in priority order: the REMAINING special-move arms
-(shk-gd-pri 1808-1829 — the shopkeeper keeps its own core.shk target
-walk — and tengu 1843, which needs rloc / mnexto machinery), the unlock arm
+head, monmove.c 1780-1805; `_covetous_intruder` + `Monster.mgoal`)
+and the shk/gd/pri arm LANDED in Wave 75 (see §2 — the mmove dispatch,
+monmove.c 1808-1829; `core.shk.shk_move` + `core.priest.pri_move` /
+`move_special`; the gd disjunct dead — no isgd field, no vaults).
+The next candidates in priority order: the tengu teleport arm (1843,
+which needs rloc / mnexto machinery), the unlock arm
 (monster keys / the MKoT), and the pet-wave follow-ups it did NOT
 take (all named skips of the Wave-73 arms): `dog_hunger`'s starvation
 (the hungrytime / mhpmax_penalty counters — the pet-hunger wave),

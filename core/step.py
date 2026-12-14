@@ -75,7 +75,7 @@ from .potions import quaff
 from .priest import do_offer, do_pray, intemple
 from .rings import tick_rings
 from .scrolls import read_scroll
-from .shk import block_door, do_pay, paybill, shk_target, talk, track_shop
+from .shk import block_door, do_pay, paybill, talk, track_shop
 from .stairs import go_stairs
 from .throw import dofire, dothrow
 from .uhitm import uhitm
@@ -527,19 +527,27 @@ def _monster_turn(world: World, mon_id: str, rng) -> List[Event]:
         return _melee_combat(world, mon_id, "player", rng)
     if is_stuck(mon):
         return []
-    if mon.isshk:
-        # C: shk_move -- the keeper does not wander: it chases while
-        # following (a robbery) or angry (and it sees the hero), and
-        # otherwise walks back to its own square and stands there (the
-        # greedy single step, as with the other monsters; the named
-        # skips are in core.shk's docstring)
-        target = shk_target(world, mon)
-        if target is not None:
-            d = _step_toward(world, mon, target, rng)
-            if d is not None:
-                mon.pos = (mon.pos[0] + d[0], mon.pos[1] + d[1])
-                return check_traps(world, mon_id, rng)
-        return []  # at home (or blocked): stand still
+    if mon.isshk and hero.alive:
+        # C: m_move's shk / gd / pri special treatment (monmove.c
+        # 1808-1829, Wave 75) -- the keeper's turn runs shk_move
+        # (core.shk) through mmove's arm, NOT the generic walk and NOT
+        # the pre-Wave-75 greedy step (shk_target): the keeper does not
+        # wander -- it chases while following (a robbery) or angry (and
+        # it sees the hero) and otherwise walks back to its own square
+        # and stands there (the GDIST < 3 rest rule).  C's dochug
+        # adjacent-attack head above already took the melee case; the
+        # udist < 3 attack head of shk_move covers the rest.
+        mmoved, events = mmove(world, mon, rng)
+        del mmoved  # every code ENDS the keeper's turn (C's dochug)
+        return events
+    if mon.ispriest and hero.alive:
+        # C: the same special treatment (pri_move, priest.c 176-216)
+        # -- a priest that is not at its temple defers (-1) and C's
+        # m_move falls through to the generic AI INSIDE m_move (the
+        # port's arm does the same), so every return code ends the
+        # priest's turn here exactly like the keeper's.
+        _mmoved, events = mmove(world, mon, rng)
+        return events
     if hero.alive and m_can_see_u(world, mon):
         # C: monmove.c's PHASE FOUR (962-973): a monster that can see
         # the hero and has a ranged attack may attack AFTER moving --

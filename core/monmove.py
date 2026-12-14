@@ -66,10 +66,13 @@ STUBs / named skips (each with the machinery it waits for):
     has no port tracking state.
   - C's special-move arms of m_move: the dog_move PET arm (1774-1777)
     LANDED with Wave 73 (`dog_move` / `dog_goal` / `dogfood` / the
-    eat-and-carry subset below) and the covetous ATTACK arm (1780-1805)
-    LANDED with Wave 74 (`_covetous_intruder` below).  STILL named
-    skips: the shk/gd/pri arms 1808-1829 (the shopkeeper keeps its own
-    core.shk target walk), the tengu teleport arm 1843.
+    eat-and-carry subset below), the covetous ATTACK arm (1780-1805)
+    LANDED with Wave 74 (`_covetous_intruder` below) and the
+    shk/gd/pri arm (1808-1829) LANDED with Wave 75 (the dispatch below;
+    `shk_move` lives in core.shk, `pri_move` / `move_special` in
+    core.priest -- the gd / vault-guard disjunct is DEAD: the port's
+    Monster has no isgd field and there are no vaults).  STILL named
+    skips: the tengu teleport arm 1843 (no rloc / mnexto machinery).
   - C's worm / boulder / dig / garlic / bars / region / sanctuary arms
     of the selection block (1941-1946, 1955-1967, 2041-2047) and of
     mfndpos: no worms, no boulders, no digging, no garlic, no iron
@@ -1726,9 +1729,54 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
         if tail_status:
             return MMOVE_DIED, events
         return MMOVE_MOVED, events
-    # C 1808-1829: the shk / gd / pri arms -- named skips (the
-    # shopkeeper keeps its own core.shk target walk); no port state
-    # distinguishes a guard or a priest walker here.
+    # C 1808-1829: the shk / gd / pri special treatment (Wave 75) --
+    # a shopkeeper or a priest runs its own move code (shk.c's
+    # shk_move / priest.c's pri_move, both walking through priest.c's
+    # shared move_special) and C's return code translates: -2 ->
+    # MMOVE_DIED, -1 -> mmoved = MMOVE_NOTHING and BREAK (the keeper
+    # followed the hero outside its shop -- the generic walk below
+    # takes over), 0 / 1 -> postmov with MMOVE_NOTHING / MMOVE_MOVED.
+    # C's gd (vault guard) disjunct is DEAD: the port's Monster has no
+    # isgd field and there are no vaults.  C's postmov mintrap (1509)
+    # runs ONLY for the MOVED case (C 1472's gate -- the walk-onto
+    # trigger); the port's postmov shape for it: check_traps, the door
+    # arm, the pickup tail (the covetous / dog_move arms' shape).
+    if mon.isshk or mon.ispriest:
+        from .priest import pri_move  # local import: priest imports monmove lazily
+        from .shk import shk_move
+
+        if mon.isshk:
+            xm, arm_events = shk_move(world, mon, rng)
+        else:
+            xm, arm_events = pri_move(world, mon, rng)
+        if xm == -2:
+            # C 1814-1815: died making the attack (the -2 already
+            # carries its applied events)
+            return MMOVE_DIED, arm_events
+        if xm == -1:
+            # C 1816-1818: shk follow hero outside shop -- the generic
+            # walk below takes over (break)
+            events += arm_events
+        elif xm == 1:
+            # C 1825-1827: postmov with MMOVE_MOVED -- the port shape:
+            # the walk-onto trap trigger, the door arm, the pickup tail
+            events += arm_events
+            from .traps import check_traps
+
+            events += check_traps(world, mon.id, rng)
+            events += _postmov_door(world, mon, rng)
+            tail_events, tail_status = monster_pickup_hook(world, mon, rng)
+            events += tail_events
+            if tail_status:
+                return MMOVE_DIED, events
+            return MMOVE_MOVED, events
+        else:
+            # C 1823-1827: postmov with MMOVE_NOTHING -- C's postmov
+            # gates the trap + door arms on MMOVE_MOVED (C 1472), and
+            # the pickup tail on MOVED || DONE (C 1662), so nothing
+            # runs: the arm's own events are the turn's
+            events += arm_events
+            return MMOVE_NOTHING, events
     # C 1831-1840: the MAIL_DAEMON arm -- dead (MAIL_STRUCTURES off).
     # C 1843-1851: the tengu teleport arm -- named skip (no rloc /
     # mnexto machinery yet).

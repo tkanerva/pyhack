@@ -49,8 +49,11 @@ nethack_index/symbols):
                 (the "please pay" warning), shk_chat() 5542-5623 (the
                 one-line comment, behind TalkCommand -- C's talk.c
                 dotal target walk reduced to the shopkeeper half),
-                shk_move() 4901-5015 (the movement: the following chase
-                and the way home, the greedy single step)
+                shk_move() 4901-5015 (the movement: the following
+                chase and the way home -- the greedy single step of
+                ``shk_target`` was the Wave-4d stand-in; Wave 75 ports
+                the C-faithful ``shk_move`` through core.priest's
+                ``move_special``, run by mmove's shk/gd/pri arm)
   src/shknam.c  shkname() 855-897 + Shknam() 842-850 +
                 shkname_is_pname() 899-905; the Mr. / Ms. honorific is
                 the call-site half (end.c 268-272), applied here
@@ -119,8 +122,10 @@ What this phase deliberately leaves out (each named at its call site):
     - the C shk_move door-stance logic (uondoor / badinv / avoid /
       satdoor / onlineu: the keeper parking at the door for a pick-axe
       carrier, the pick-axe / mount "leave it outside" blocking of
-      u_entered_shop and the dochug extra move) -- the greedy single step
-      stands in, as with the other monsters;
+      u_entered_shop and the dochug extra move) -- still a named skip
+      of Wave 75's ``shk_move`` (the keeper's ``avoid`` stays FALSE,
+      the C default of every live path there; the pick-axe test needs
+      the carried-state read, which the door-stance wave brings);
     - the C after_shk_move bill_p sentinel reset + the check_special_room
       re-check (no bill_p in the dict bill; the hero's in_shop is
       tracked on the hero's own move, not the keeper's);
@@ -168,7 +173,7 @@ from typing import List, Optional, Tuple
 from .display import mon_visible
 from .engrave import E_DUST, make_engr_at
 from .events import Event, MessageEvent
-from .hacklib import distmin
+from .hacklib import dist2, distmin, online2
 from .hacklib_inflection import s_suffix
 from .invent import currency, delobj, money_cnt
 from .makemon import makemon, mkclass, mkmonmoney, mongets, set_malign
@@ -1721,8 +1726,14 @@ def shk_left(world: World, shkp: Monster) -> List[Event]:
 
 def shk_target(world: World, shkp: Monster) -> Optional[Pos]:
     """C: shk.c#shk_move (4901-5015), the target half -- where the
-    keeper moves this turn (core.step's monster turn takes the greedy
-    single step onto it; None = stand still).
+    keeper moves this turn (the pre-Wave-75 greedy stand-in; the
+    C-faithful ``shk_move`` below is what mmove's arm now runs, and
+    this walk stays only for callers that need a bare target).
+
+    Superseded by ``shk_move`` (Wave 75): it drops the greedy step for
+    C's own target ladder + ``move_special`` walk.  Kept because the
+    target question ("where does this keeper want to go") is still the
+    honest reduction of C's ladder for a caller without a walk.
 
     C's ladder, reduced: a FOLLOWING keeper chases the hero (the C
     holetime / m_move deferral halves collapse into the same target --
@@ -1747,6 +1758,112 @@ def shk_target(world: World, shkp: Monster) -> Optional[Pos]:
     if shkp.pos != eshkp.shk:
         return eshkp.shk  # the way home
     return None  # at home and settled: stand still (C: return 0)
+
+
+def _distu(pos: Pos, hero: Pos) -> int:
+    """C's distu(x, y) (hack.h: the king-move distance to u.ux/u.uy);
+    the port's hero stands in for the u.* globals (the standing rule)."""
+    return distmin(pos, hero)
+
+
+def shk_move(world: World, shkp: Monster, rng) -> Tuple[int, List[Event]]:
+    """C: shk.c#shk_move (4901-5015) -- the shopkeeper's turn (the
+    mmove arm's dispatch; Wave 75).  Returns C's (code, events) pair:
+    1 moved, 0 didn't, -1 let m_move do it, -2 died.
+
+    The live subset: the udist < 3 attack head (4917-4924 -- the grid
+    bug disjunct is dead, no grid bugs; the Conflict disjunct is dead,
+    no conflict; the C Displaced line a named skip), the following /
+    holetime target arm (4961-4972 -- holetime() dead, no holes: the
+    disjunct reduces to ``following``; the C chase lines of 4925-4954
+    stay the module docstring's named skip, INCLUDING their rn2(9)
+    rile roll -- no die is spent for them), the -1 deferral (4969-4970:
+    a following, unpaid keeper more than 4 squares from the hero is
+    left to the generic m_move), the ANGRY-sees-hero arm (4973-4979),
+    the GDIST < 3 rest rule (4998-5004 -- the Invis / u.usteed disjunct
+    dead, no invisibility / steeds), and the move_special call
+    (5009-5010).  The door-stance logic (4985-4996: uondoor / badinv /
+    satdoor / the pick-axe park) and after_shk_move (5011-5012) are
+    NAMED SKIPS -- see the module docstring; the keeper's avoid stays
+    FALSE, the C default of every live path here.
+    """
+    from .priest import move_special  # local import: priest imports nothing cyclic
+
+    hero = world.hero
+    if not hero.alive:
+        return 0, []  # the port's stand-in for C's dead-hero shapes
+    eshkp = shkp.eshk
+    assert eshkp is not None
+    omx, omy = shkp.pos
+    # C 4914-4915: shk_fixes_damage -- named skip (no repair system)
+    udist = _distu((omx, omy), hero.pos)  # C 4917: distu(omx, omy)
+    if udist < 3 and not shkp.mpeaceful:
+        # C 4919: ANGRY(shkp) (the Conflict disjunct is dead); the grid
+        # bug disjunct of 4917 is dead (no grid bugs).  The attack goes
+        # through the producer->event pattern INSIDE the arm (the
+        # pri_move head's shape).
+        from .mhitu import mattacku  # local import: mhitu imports nothing
+        from .rules import process_events
+
+        events = process_events(world, mattacku(world, shkp.id, rng), rng)
+        return 0, events
+        # C 4925-4954: the following / customer / forgot-to-pay lines
+        # -- named skip (no follow message call site; the talk answer
+        # covers the following branch of shk_chat)
+
+    appr = 1  # C 4957
+    gtx, gty = eshkp.shk  # C 4958-4959: the keeper's own square (home)
+    # C 4960: satdoor -- named skip (the door-stance logic below)
+    if eshkp.following:
+        # C 4961: the following || holetime() >= 0 && z*z <= udist
+        # disjunct -- holetime() is dead (no holes), so the arm reduces
+        # to `following` (the 5.0 distance check applies to the
+        # following half only, C's own comment)
+        if udist > 4 and not eshkp.billct:
+            # C 4969-4970: leave it to m_move (the -1 deferral; C's
+            # !billct disjunct reads the UNPAID bill count)
+            return -1, []
+        gtx, gty = hero.pos  # C 4971-4972: chase the hero
+    elif not shkp.mpeaceful:
+        # C 4973: ANGRY(shkp)
+        if m_can_see_u(world, shkp):
+            # C 4975: mcansee && m_canseeu -- the port's could-see
+            # stand-in (m_can_see_u reads the hero's COULD_SEE matrix)
+            gtx, gty = hero.pos
+        # C 4979: avoid = FALSE (the port's avoid stays FALSE -- the
+        # door-stance logic that would set it TRUE is a named skip)
+    else:
+        # C 4980-5006: the rest arm.  The Invis / u.usteed disjunct
+        # (4982) is dead; the door-stance block (4985-4996: uondoor /
+        # badinv / satdoor / the 8-square avoid) is a NAMED SKIP (the
+        # module docstring), so avoid stays FALSE and badinv FALSE.
+        # C 4994: avoid = (*u.ushops && distu(gtx, gty) > 8) -- dead
+        # with the skip.
+        if (
+            not eshkp.robbed
+            and not eshkp.billct
+            and not eshkp.debit
+            and dist2((omx, omy), (gtx, gty)) < 3
+        ):
+            # C 4998-4999: the (!robbed && !billct && !debit) disjunct
+            # is the live half (avoid is FALSE); C 5000-5001: the
+            # !badinv && !onlineu rest test -- badinv FALSE (the skip),
+            # onlineu(omx, omy) is the port's online2 over the hero's
+            # ACTUAL square (the mux/muy stand-in)
+            if not online2((omx, omy), hero.pos):
+                return 0, []  # C 5001: the keeper stands at rest
+            if (gtx, gty) == (omx, omy):
+                # C 5002-5003: satdoor -- named skip (the door-stance
+                # logic); the appr = gtx = gty = 0 collapse is dead with
+                # it, so the keeper keeps walking home
+                pass
+    # C 5009-5010: the shared walk (the shop's own square counts as
+    # in_his_shop for the C 82 candidate filter; C's inhishop(shkp))
+    z, events = move_special(
+        world, shkp, rng, inhishop(world, shkp), appr, False, False, gtx, gty
+    )
+    # C 5011-5012: after_shk_move -- named skip (no bill_p sentinel)
+    return z, events
 
 
 # ============================================================
@@ -2008,6 +2125,7 @@ __all__ = [
     "shk_chat",
     "shk_entered",
     "shk_left",
+    "shk_move",
     "shk_target",
     "shkname",
     "shkveg",
