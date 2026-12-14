@@ -13,7 +13,41 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the dog_move pet arm): Wave 73 landed — the
+**Current tree state (the covetous attack arm): Wave 74 landed — the
+covetous special-move arm (HANDOFF §5's first named candidate after
+the pet arm): `core/monmove.py`'s `mmove` gained the covetous head
+(monmove.c 1780-1805) — after the pet arm, `_covetous_intruder(world,
+mon)` finds a monster on the covetous monster's goal square within
+`dist2 <= 2` (C's 5.0 fix — the old `< 2` disallowed the diagonal
+adjacency) and runs `mattackm`; the aggressor's death reports
+MMOVE_DIED (C 1798-1799), otherwise MMOVE_MOVED through the postmov
+shape (the door arm + the pickup tail; C's postmov mintrap 1509
+deliberately does NOT run — the monster never moved, the walk-onto
+trigger).  The new `_covetous_intruder` (1783-1793) carries the
+`is_covetous` gate, the goal read (`mon.mgoal`, falling back to the
+hero's square — the standing mux/muy stand-in), the `monster_at` +
+`is_hero` + `is not mon` filters and the `dist2 <= 2` gate; C's
+`gb.bhitpos` / `gn.notonhead` writes are dead (the long-worm tail
+case).  `Monster.mgoal` landed in `core/types.py` (C's `mtmp->mgoal`,
+the per-monster goal memory the leprechaun's gold search writes — NO
+writer yet; the gold-search memory is a later wave).  The remaining
+named special-move arms: shk/gd/pri (1808-1829 — the shopkeeper keeps
+its own core.shk target walk), MAIL_DAEMON (dead) and tengu (1843).
+Suite **2426 → 2433 green — the whole-suite run; mypy 157 files +
+flake8 + black clean; the mutation check on the covetous gate
+(`if False and is_covetous(...)`) turned exactly 5 pins red (the two
+head gates, the attack arm, the death exit, the postmov tail),
+restored, re-verified**.  8 new tests in `tests/test_covetous.py`.
+**C facts pinned: C's covetous arm reads `mtmp->mgoal` (the gold a
+leprechaun covets, never the hero's square); the port's only
+M3_COVETOUS row is the Wizard of Yendor and it carries NO M2_GREEDY
+(monst_data 9458-9466) — `likes_gold` / `likes_objs` are false and
+`searches_for_item` wants NOTHING on the floor (the postmov pin is
+the CLOSED door on the wizard's square, draw-free — C 1598's `rn2(2)`
+is LOCKED-only); C's postmov mintrap (1509) does not run in an attack
+arm.**
+
+**Previous round (the dog_move pet arm): Wave 73 landed — the
 pet special-move arm (HANDOFF §5's first named candidate after the
 mintrap head): `core/monmove.py`'s `mmove` gained the pet arm
 (monmove.c 1774-1777) — a `mtame` monster runs the new
@@ -1385,10 +1419,33 @@ TrapType lacks (it lands with the polymorph wave).
   `NetHack/include/*.h`, NOT in `NetHack/src/`; grepping `src/` for
   them returns empty (the standing empty-result lesson, re-confirmed).
   Grep the `include/` tree for macros.
+- **Tooling notes (Dec 14, the covetous round):** (1) **The pytest
+  tool truncates the TAIL of a long assert-message list** — put the
+  important facts FIRST when collecting diagnostics (a
+  `facts.insert(0, ...)` pattern); this cost the dead round ~8
+  diagnostic runs.  (2) **`PerMonst` carries `pmnames`, not `name`**;
+  the `PM_NAMES.index()` lookup needs the EXACT display name —
+  `"Wizard of Yendor"` (capitals, as recorded in PM_NAMES); the
+  lowercase form raises ValueError.  (3) **`ObjType` (the coarse enum,
+  core.types) has no COIN member**; the fine class lives in
+  `core.objects.ObjClass` (`COIN` = 12, objects_defs 103).  (4) The
+  runner served STALE copies of a just-edited `core/monmove.py` for
+  several runs (the standing stale-runner lesson — a test-file rename
+  forces a fresh load; for a CORE module, rewriting the test file
+  alongside it eventually shook it loose).  (5) **The conftest
+  `make_monster` default `lev` is 0 while `_world` sets `w.lev = 1`** —
+  a lev-0 monster is INVISIBLE to `monster_at` (the lev filter); the
+  fixture must `kw.setdefault("lev", 1)` (the test_covetous `_mon`
+  helper).  (6) **The port's `monster_at` returns the FIRST actor match
+  INCLUDING the hero** — a hero sharing the goal square SHADOWS the
+  monster there; move the hero out of the fixture's interest squares
+  (C's `m_at` never holds the player — the standing filter lesson,
+  now biting through the fixtures themselves).
 
 ## 5. Next steps
 
-**The dog_move pet arm LANDED in Wave 73 (see §2); before it the
+**The covetous attack arm LANDED in Wave 74 (see §2); before it the
+dog_move pet arm landed in Wave 73, and before that the
 trapped-monster mintrap head landed in Wave 72, the `lined_up` combat
 skip in Wave 71, the meat system in Wave 70, the trap-knowledge
 writers in Wave 69 and the scroll of taming in Wave 68.  The next
@@ -1425,10 +1482,12 @@ runs inside `mmove`).  The `thrwmm` ranged arm's DECISION (mhitm.c
 396) stays deferred — the flight itself now stops at the target
 through `ohitmon`, but `select_rwep` / `lined_up` still read the HERO,
 not a monster target.  The pet special-move arm LANDED in Wave 73 (see §2 — `core.dogmove`
-+ the mmove pet arm, monmove.c 1774-1777; dogmove.c 979-1360).  The
-next candidates in priority order: the REMAINING special-move arms
-(covetous 1780-1805 / shk-gd-pri 1808-1829 / tengu 1843 — the
-shopkeeper keeps its own core.shk target walk), the unlock arm
++ the mmove pet arm, monmove.c 1774-1777; dogmove.c 979-1360) and the
+COVETOUS attack arm LANDED in Wave 74 (see §2 — the mmove covetous
+head, monmove.c 1780-1805; `_covetous_intruder` + `Monster.mgoal`).
+The next candidates in priority order: the REMAINING special-move arms
+(shk-gd-pri 1808-1829 — the shopkeeper keeps its own core.shk target
+walk — and tengu 1843, which needs rloc / mnexto machinery), the unlock arm
 (monster keys / the MKoT), and the pet-wave follow-ups it did NOT
 take (all named skips of the Wave-73 arms): `dog_hunger`'s starvation
 (the hungrytime / mhpmax_penalty counters — the pet-hunger wave),

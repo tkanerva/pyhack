@@ -1270,6 +1270,13 @@ class Monster:
     # C: mtmp->mstrategy -- the STRAT_WAITFORU / STRAT_CLOSE /
     # STRAT_APPEARMSG bits of the M3_* flags
     mstrategy: int = 0
+    # C: mtmp->mgoal (monmove.c 1783-1784 reads it -- the covetous arm's
+    # intruder head: a covetous monster attacks whatever monster stands
+    # ON its remembered goal square).  The per-monster goal memory (the
+    # gold a leprechaun covets); None = the hero's square (the standing
+    # mux/muy stand-in, the mmove module docstring's divergence note).
+    # No writer yet (the gold-search memory is a later wave).
+    mgoal: Optional[Pos] = None
     # C: mtmp->mundetected -- a hider / hides-under monster / eel that is
     # currently NOT displaying (concealed).  restrap (mon.c 4670-4702,
     # the ROOM arm ported in core.step._monster_turn) is the only writer

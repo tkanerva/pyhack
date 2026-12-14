@@ -5,6 +5,63 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 74: the covetous attack arm (monmove.c 1780-1805) — a covetous monster attacks the monster on its goal square (2433 green)
+
+**Why:** HANDOFF §5's first named candidate after the pet arm — the
+second of the C special-move arms of `mmove`.  C's covetous treatment:
+a greedy monster (M3_COVETOUS) that sees another monster standing ON its
+remembered goal square within attacking distance (`dist2 <= 2`) attacks
+THAT monster through `mattackm` instead of walking.
+
+**What landed:**
+
+1. **`core/monmove.py`**: `mmove` gained the covetous head (C
+   1780-1805) — after the pet arm, `_covetous_intruder(world, mon)`
+   finds a monster on the covetous monster's goal square within `dist2
+   <= 2`; the head runs `mattackm` (local import), the aggressor's
+   death reports MMOVE_DIED (C 1798-1799), otherwise MMOVE_MOVED
+   through the port's postmov shape — the door arm + the pickup tail
+   (C's postmov mintrap 1509 deliberately does NOT run: the monster
+   never moved — the walk-onto trigger; the dog_move arms carry the
+   same shape).  The new `_covetous_intruder` (C 1783-1793) carries
+   the `is_covetous` gate, the goal read (`mon.mgoal`, falling back to
+   the hero's square — the standing mux/muy stand-in), the
+   `monster_at` + `is_hero` + `is not mon` filters and C's `dist2 <= 2`
+   gate (the 5.0 fix — the old `< 2` disallowed the diagonal
+   adjacency).  C's `gb.bhitpos` / `gn.notonhead` writes are dead (the
+   long-worm tail case, mattackm's own named skip).
+2. **`core/types.py`**: `Monster.mgoal: Optional[Pos] = None` — C's
+   `mtmp->mgoal`, the per-monster goal memory (the gold a leprechaun
+   covets, NEVER the hero's square); no writer yet — the gold-search
+   memory is a later wave.
+3. **Tests**: 8 new in `tests/test_covetous.py` (the intruder head's
+   three gates, the mmove attack arm — hit + damage + no move, the
+   aggressor-death MMOVE_DIED through the floating eye's freeze
+   passive, the non-covetous fall-through, and the postmov tail pin —
+   re-grounded on a CLOSED door on the wizard's own square after the
+   pickup-tail draft was found unrepresentable).
+
+**C facts the round pinned:** (1) C's covetous arm reads
+`mtmp->mgoal` — the per-monster goal memory; the port's `Monster.mgoal`
+lands with no writer, so the head reads the hero's square while it is
+None (the standing mux/muy stand-in, the module docstring's divergence
+note); (2) the Wizard of Yendor row (monst_data.py 9427-9469) carries
+M3_COVETOUS but NO M2_GREEDY — `likes_gold` / `likes_objs` are false
+and `searches_for_item` wants NOTHING on the floor (the first test
+draft's planted dagger is correctly REFUSED — the interest gate is
+load-bearing, and the postmov pin re-grounded on the door arm
+instead); (3) C's postmov mintrap (1509) does not run in an attack arm
+(the monster never MOVED); (4) the port's `monster_at` returns the
+FIRST actor match INCLUDING the hero — a hero sharing the goal square
+shadows the monster there, so the fixtures move the hero away (C's m_at
+never holds the player).
+
+**Verification:** suite 2426 → **2433 green** (the whole-suite run);
+mypy 157 files + flake8 + black clean; the mutation check on the
+covetous gate (`if False and is_covetous(...)`) turned exactly 5 pins
+red (the two head gates, the attack arm, the death exit, the postmov
+tail), restored, re-verified green.
+
 ## Wave 73: the dog_move pet arm (monmove.c 1774-1777 + dogmove.c 979-1360) — a tamed monster runs the pet walk (2426 green)
 
 **Why:** HANDOFF §5's first named candidate after the mintrap head —

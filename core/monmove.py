@@ -66,9 +66,9 @@ STUBs / named skips (each with the machinery it waits for):
     has no port tracking state.
   - C's special-move arms of m_move: the dog_move PET arm (1774-1777)
     LANDED with Wave 73 (`dog_move` / `dog_goal` / `dogfood` / the
-    eat-and-carry subset below).  STILL named skips: the covetous
-    attack arm 1780-1805 (its mattackm half is unported), the
-    shk/gd/pri arms 1808-1829 (the shopkeeper keeps its own
+    eat-and-carry subset below) and the covetous ATTACK arm (1780-1805)
+    LANDED with Wave 74 (`_covetous_intruder` below).  STILL named
+    skips: the shk/gd/pri arms 1808-1829 (the shopkeeper keeps its own
     core.shk target walk), the tengu teleport arm 1843.
   - C's worm / boulder / dig / garlic / bars / region / sanctuary arms
     of the selection block (1941-1946, 1955-1967, 2041-2047) and of
@@ -1686,6 +1686,52 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
         from .dogmove import dog_move  # local import: dogmove imports monmove
 
         return dog_move(world, mon, rng, 0)
+    events: List[Event] = []  # C 1782's hoisted local (the port declares
+    # at first use; the walk tail below reuses the same name)
+    # C 1780-1805: the covetous special treatment -- a greedy monster
+    # (M3_COVETOUS) that sees another monster ON its remembered goal
+    # square within attacking distance attacks THAT monster instead of
+    # walking.  C's goal is `mtmp->mgoal` (the per-monster memory the
+    # leprechaun's gold search writes); the port has no mgoal field, so
+    # the goal is the walk target below -- the hero's actual square,
+    # the standing mux/muy stand-in (the module docstring's divergence
+    # note).  The intruder head runs BEFORE the approach computation
+    # (C's order: 1780 sits before 1859).
+    # C 1785's mgoal reads the per-monster goal memory; the port has
+    # none, so the head's goal is the walk target -- the hero's actual
+    # square (the mux/muy stand-in; the search has not run yet, so the
+    # goal IS the hero's square at this point of C's order).
+    intruder = _covetous_intruder(world, mon)
+    if intruder is not None:
+        from .mhitm import mattackm  # local import: mhitm imports no cycle
+        from .mhitu import M_ATTK_AGR_DIED
+
+        mstatus, atk_events = mattackm(world, mon, intruder, rng)
+        events += atk_events
+        # C 1798-1799: the aggressor died mid-attack
+        if mstatus & M_ATTK_AGR_DIED:
+            return MMOVE_DIED, events
+        # C 1800-1802: mmoved = MMOVE_MOVED, straight through postmov --
+        # the port's postmov shape: the door arm + the pickup tail (the
+        # walk arms carry them themselves, the dog_move pattern).  C's
+        # postmov mintrap (1509) does NOT run here: C's postmov's mintrap
+        # is gated on the monster having MOVED (the walk-onto trigger);
+        # the covetous attack arm never moved (the dog_move arms carry
+        # the same shape).  C's gb.bhitpos / gn.notonhead writes are
+        # dead (the long-worm tail case; mattackm's docstring records
+        # the same skip).
+        events += _postmov_door(world, mon, rng)
+        tail_events, tail_status = monster_pickup_hook(world, mon, rng)
+        events += tail_events
+        if tail_status:
+            return MMOVE_DIED, events
+        return MMOVE_MOVED, events
+    # C 1808-1829: the shk / gd / pri arms -- named skips (the
+    # shopkeeper keeps its own core.shk target walk); no port state
+    # distinguishes a guard or a priest walker here.
+    # C 1831-1840: the MAIL_DAEMON arm -- dead (MAIL_STRUCTURES off).
+    # C 1843-1851: the tengu teleport arm -- named skip (no rloc /
+    # mnexto machinery yet).
     # C 1859-1874: the approach computation -- BEFORE the search gate
     # (C's order: appr is computed at 1859-1880, the search runs at
     # 1893-1910 and may REWRITE appr through m_search_items' finish
@@ -1800,7 +1846,7 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # are dead (no zombies, no worms), so in practice a confused
     # monster attacks the monster in its target square here.
     if info[chi] & ALLOW_M:
-        return m_move_aggress(world, mon, (nix, niy), rng)
+        return m_move_aggress(world, mon, (nix, niy), rng)  # C 2023-2025
     # C 2027-2039: the ALLOW_MDISP arm -- the displacement swap
     if info[chi] & ALLOW_MDISP:
         from .mhitm import mdisplacem  # local import: mhitm imports nothing cyclic
@@ -1819,7 +1865,6 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # C 2053-2055: the move (remove_monster / place_monster are the
     # port's actor.pos assignment; msg_mon_movement is a named skip)
     mon.pos = (nix, niy)
-    events: List[Event] = []
     # C 1509: postmov's mintrap -- the port's walk-onto trigger IS
     # check_traps (the 30% stand-in, the module docstring's named
     # model); its events precede the door arm's (C's order: the trap
@@ -1900,6 +1945,45 @@ def refill_movement(world: World, rng) -> None:
         mon.movement += mcalcmove(mon, rng, True)  # C 235: fmon walk
 
 
+def _covetous_intruder(world: World, mon: Monster) -> Optional[Monster]:
+    """C: monmove.c 1783-1793 -- the covetous arm's intruder head.
+
+    A covetous monster whose GOAL square holds another monster within
+    attacking distance (``dist2 <= 2`` -- C's 5.0 fix, the old
+    ``< 2`` disallowed the diagonal adjacency) attacks that monster
+    instead of walking.  The goal is the walk target: C reads
+    ``mtmp->mgoal`` (the per-monster memory the gold search writes),
+    the port has no mgoal field, so the hero's actual square stands in
+    (the standing mux/muy stand-in -- the module docstring's
+    divergence note); C's ``isok(tx, ty)`` guard is the standing
+    in-bounds rule.
+
+    Returns the intruder (a NON-self monster on the goal square) or
+    None -- a flat-stat monster (no table row) is never covetous, and
+    with no goal memory the arm stays dormant for the demo fixtures.
+    C's ``gb.bhitpos`` / ``gn.notonhead`` writes (1794-1795) are the
+    long-worm tail case, dead with mattackm's own skip."""
+    ptr = mon.mdata
+    if ptr is None or not is_covetous(ptr):
+        return None
+    # C 1783-1784: `mtmp->mgoal` -- the per-monster goal memory (the
+    # gold a leprechaun covets); no writer yet, so the field stays None
+    # and the hero's actual square stands in (the standing mux/muy
+    # stand-in -- the module docstring's divergence note).
+    tx, ty = mon.mgoal if mon.mgoal is not None else world.hero.pos
+    intruder = world.monster_at((tx, ty))
+    if intruder is not None and not intruder.is_hero and intruder is not mon:
+        if dist2(mon.pos, (tx, ty)) > 2:
+            # C 1793's `<= 2` (the 5.0 fix, 1791-1792's comment)
+            return None
+        return intruder
+    # the goal square holds no monster (or only the hero / self):
+    # C's monster_at never holds the player -- the port's actor map
+    # does, and the is_hero filter keeps the arm dormant (the standing
+    # m_at-filter lesson); the intruder != mtmp test (1790) is C's own.
+    return None
+
+
 def m_move_aggress(
     world: World, mon: Monster, pos: Pos, rng
 ) -> Tuple[int, List[Event]]:
@@ -1923,7 +2007,7 @@ def m_move_aggress(
     from .mhitm import mattackm  # local import: mhitm imports nothing of ours
 
     mtmp2 = world.monster_at(pos)
-    events: List[Event] = []
+    events: List[Event] = []  # C 2090's local
     mstatus = 0  # C 2093: M_ATTK_MISS
     if mtmp2 is not None and not mtmp2.is_hero:
         mstatus, atk_events = mattackm(world, mon, mtmp2, rng)
