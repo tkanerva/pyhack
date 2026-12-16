@@ -13,7 +13,38 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the MHITM-PURE phase 4 wave): PLAN-MHITM-PURE.md
+**Current tree state (the TRAP-PURE wave): PLAN-TRAP-PURE.md is
+LANDED — the `core/traps.py` trap chain is the SECOND effect-yielding
+producer.**  `check_traps` / `mintrap` / `_trigger_trap` /
+`_explode_generic` and EVERY `TRAP_EFFECTS` entry are GENERATORS that
+yield intent batches (the driver `core.rules.run_effects` applies each
+before the producer resumes); the chain writes nothing.  New intents +
+appliers: `TrapTriggeredEvent` / `TrapSeenEvent` (applied now: the
+`Trap.triggered` / `Trap.seen` flag writes, still passed through),
+`TrapDestroyedEvent` (C's deltrap), `TrapChangeEvent` (C 3788's
+ttyp = PIT), `TrapKnowledgeEvent` (C 3819-3820's two writers),
+`BurnArmorEvent` (trap.c 88-160) and `MeatingEvent` (C 3789);
+`StatusEvent` gained `message: bool = True` (the intent's message flag
+-- the pit's silent stuck).  `scrolls.explode_generic` is a generator
+too (`_hero_blast_intents` / `_wake_nearto_intents` split out; the
+list wrappers stay for explode_fire / explode_monster, still L1).
+Eight `run_effects` drives: monmove (mintrap + 3 check_traps), dogmove
+(1), step (3).  `core/mhitu.mattacku`'s local `hero_hp` shadow
+projection is GONE (the loop reads the applied `hero.hp` -- the drift
+the mhitm plan's §2 rejected: a resisted DamageEvent was swallowed but
+the ledger still subtracted the damage).  New gate:
+`tests/test_traps_purity.py`.  Suite **2588 -> 2604 green**; mypy 170
+files, flake8, black clean.  Mutation checks: `apply_trap_triggered`
+neutered -> 8 pins red; the trapped head's `not mon.alive` arm
+neutered -> the new MMOVE_DIED pin red; the old `hero_hp` projection
+restored -> the new live-read pin red.
+**C facts pinned: the trap chain's reaction is the CALLER's
+(`mmove`'s trapped head reads `mon.alive` / `is_stuck(mon)` after the
+driven `mintrap`); a resisted DamageEvent leaves `hero.hp` untouched
+(the driver's apply swallows it), so no shadow ledger can stand in for
+the applied hp.**
+
+**Previous round (the MHITM-PURE phase 4 wave): PLAN-MHITM-PURE.md
 is LANDED — all phases.**  The RANGED arms landed: `core.mthrowu`'s
 `breamm` / `breamu`, `spitmm` / `spitmu`, `m_throw`, `ohitmon`
 (returns its bool), `monshoot`, `thrwmu`, `return_from_mtoss`, plus
@@ -1096,6 +1127,38 @@ TrapType lacks (it lands with the polymorph wave).
    whole-suite run before declaring a round green.
 
 ## 4. Key discoveries (lessons that still bind)
+- **Tooling notes (the TRAP-PURE wave):**
+  `mypy_check__run_pytest`'s `paths=` are resolved inside a sandbox
+  mount where the workspace is not visible: `tests/test_traps.py`
+  became `/Users/topik/llm_workspace/tests/...` and
+  `pyhack/tests/test_traps.py` became a not-found path too.  Pass NO
+  paths and select with `keyword=` (e.g. `trap`, `mattacku`,
+  `purity`) -- the `project_root` argument works as documented.
+  `rust__read_source_lines` is still bound to the other workspace root;
+  `filesystem__read_text_file` has only head/tail, so read a middle
+  span with `simplegrep__grep` (`before` / `after` around a pattern).
+  `filesystem__edit_file` applies its edits in order, so a repeated
+  identical (oldText, newText) pair does advance to the NEXT match
+  once the first one no longer contains oldText -- but a mis-ordered
+  edit list can eat the line the next edit anchors on (restore and
+  redo rather than patching a hole).
+- **A generator producer's ENTIRE callee chain must be pure, or the
+  gate fails**: the trap chain pulled `scrolls.explode_generic` in
+  (it had inline `process_events` inside its 3x3 walk); the two intent
+  builders `_hero_blast_intents` / `_wake_nearto_intents` are the
+  split that left the old list wrappers (`_hero_blast_injury` /
+  `_wake_nearto`) working for the unconverted explode callers.
+- **The `StatusEvent` intent needs a message flag** when a producer
+  speaks its own line: the pit's `apply_stuck(..., message=False)` is
+  `StatusEvent(..., message=False)` now -- the flag rides the INTENT to
+  the setter, the concrete event keeps the default.
+- **`burnarmor` draws even for a bare monster** (its 5-way slot pick
+  precedes the `which_armor` scan) while `erode_armor` early-returns on
+  `wearing_armor`: an applier test for `BurnArmorEvent` needs one rng
+  preset, not an empty SeqRng.
+- **`dataclasses.replace` on a `PerMonst` row is the way to build a
+  fixture monster with a custom attack table** (the mhitu live-hp pin
+  replaces the zruty row's `mattk` with two fire attacks).
 - **Tooling notes (the MHITM-PURE phase-4 wave):**
   `rust__read_source_lines` / `rust__cargo_check` are bound to a
   DIFFERENT workspace root (`/Users/topik/llama_ws/...` in this
@@ -2180,6 +2243,37 @@ TrapType lacks (it lands with the polymorph wave).
   and two greps.
 
 ## 5. Next steps
+
+**PLAN-TRAP-PURE.md is LANDED (see §2): the trap chain is an
+effect-yielding producer now and its gate is in
+`tests/test_traps_purity.py`.  The same analysis's remaining targets,
+in dependency order:**
+
+1. **The `zap.dobuzz` beam engine + `ZAP_EFFECTS`** (the second-biggest
+   win of the analysis): the walk re-reads `world.monster_at(pos)`
+   every square and its registry still mutates in place
+   (`_zap_polymorph` writes `target.name`, `_zap_cancellation` calls
+   `cancel_items`, `_zap_teleport` moves the monster mid-walk), and
+   `zap_over_floor` / `zhitu` / `_buzz_hero` write inline
+   (`process_events`, `monstseesu`).  A generator conversion needs its
+   own intent set (a name/polymorph stub, item cancellation, the
+   terrain rows) -- a wave of its own.
+2. **The scroll explosion loops** (`explode_fire` -- the scroll of
+   fire's tower-of-flame -- and `explode_monster`, plus the blast
+   walks at scrolls.py 1403 / 1649 / 1763 / 1837 / 2009 / 2025 / 2108 /
+   2179 / 2460): measured pass; they only need the generator treatment
+   if a later victim's decision must read an earlier victim's applied
+   state (`explode_generic` is already converted because the trap chain
+   delegates to it).
+3. **`dogmove.dog_hunger` / `dog_starve`** (the pet-side twin of the
+   trap head): still L0 -- direct writes (`mon.confused`, `mon.max_hp`,
+   `mon.hp`, `ed.mhpmax_penalty`, `ed.hungrytime`) plus an inline
+   `apply_damage` in `dog_starve`, with `dog_move` reading the outcome
+   after; needs intents for the edog/HP writes.
+4. **The L3 trampoline** (`mmove` / `_monster_turn` as generators) --
+   still deliberately deferred (PLAN-MHITM-PURE.md §6): it would
+   subsume the trap head's reaction naturally but is a bigger
+   architectural step.
 
 **PLAN-MHITM-PURE.md is COMPLETE (phase 4 landed, see §2): the whole
 ranged chain (breamm / spitmm / m_throw / ohitmon / monshoot / thrwmu /

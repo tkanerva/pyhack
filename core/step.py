@@ -427,7 +427,10 @@ def _do_move(world: World, actor_id: str, dx: int, dy: int, rng) -> List[Event]:
         # bumping a monster attacks it (NetHack behaviour)
         return _melee_combat(world, actor_id, target.id, rng)
     actor.pos = dest
-    events = check_traps(world, actor_id, rng)
+    # check_traps is an EFFECT-YIELDING PRODUCER (PLAN-TRAP-PURE.md):
+    # the driver applies its batches before the move's hooks read the
+    # world
+    _, events = run_effects(world, check_traps(world, actor_id, rng), rng)
     if actor.is_hero:
         # C: the spoteffects() -> check_special_room() half of a hero
         # move (hack.c) -- the special-room entry message
@@ -608,7 +611,7 @@ def _monster_turn(world: World, mon_id: str, rng) -> List[Event]:
             d = _step_toward(world, mon, target, rng)
             if d is not None:
                 mon.pos = (mon.pos[0] + d[0], mon.pos[1] + d[1])
-                events = check_traps(world, mon_id, rng)
+                _, events = run_effects(world, check_traps(world, mon_id, rng), rng)
                 tail_events, _tail_status = monster_pickup_hook(world, mon, rng)
                 events += tail_events
                 return events
@@ -656,7 +659,7 @@ def _monster_turn(world: World, mon_id: str, rng) -> List[Event]:
         dest = (mon.pos[0] + dx, mon.pos[1] + dy)
         if world.map.is_walkable(dest) and world.monster_at(dest) is None:
             mon.pos = dest
-            events = check_traps(world, mon_id, rng)
+            _, events = run_effects(world, check_traps(world, mon_id, rng), rng)
             tail_events, _tail_status = monster_pickup_hook(world, mon, rng)
             events += tail_events
             return events

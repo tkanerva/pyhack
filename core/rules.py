@@ -13,6 +13,7 @@ from typing import Any, Dict, Generator, List, Optional, Tuple
 
 from . import o_init
 from .events import (
+    BurnArmorEvent,
     CooldownEvent,
     DamageEvent,
     DeathEvent,
@@ -20,9 +21,15 @@ from .events import (
     DiscoveryEvent,
     ErodeArmorEvent,
     Event,
+    MeatingEvent,
     MessageEvent,
     MonsterStoneEvent,
     StatusEvent,
+    TrapChangeEvent,
+    TrapDestroyedEvent,
+    TrapKnowledgeEvent,
+    TrapSeenEvent,
+    TrapTriggeredEvent,
     WieldEvent,
 )
 from .hacklib import (
@@ -767,11 +774,13 @@ def apply_wield(world: World, e: WieldEvent) -> List[Event]:
 def _apply_status_event(world: World, e: StatusEvent, rng) -> List[Event]:
     """Route one produced StatusEvent to its status setter (the single
     place a status changes).  Returns the concrete events the setter
-    emits (its own StatusEvent + message), which replace the intent."""
+    emits (its own StatusEvent + message), which replace the intent.
+    The intent's ``message`` flag rides to the setter (the trap effects
+    speak their own flavour line -- C's message=FALSE)."""
     if e.effect == "sleep":
-        return put_to_sleep(world, e.target, e.duration)
+        return put_to_sleep(world, e.target, e.duration, message=e.message)
     if e.effect == "stuck":
-        return apply_stuck(world, e.target, e.duration)
+        return apply_stuck(world, e.target, e.duration, message=e.message)
     if e.effect == "stun":
         return apply_stun(world, e.target, e.duration)
     if e.effect == "poison":
@@ -807,6 +816,81 @@ def _apply_status_event(world: World, e: StatusEvent, rng) -> List[Event]:
             target.mundetected = False
         return []
     return [e]  # unknown effect: pass through untouched
+
+
+def apply_trap_triggered(world: World, e: TrapTriggeredEvent) -> List[Event]:
+    """Apply a ``TrapTriggeredEvent``: the trap's one-shot ``triggered``
+    flag (the port model's spent-trap bit -- the old trap effect's inline
+    ``trap.triggered = True``).  Passed through: the event is the record
+    of the trigger and nothing renders it."""
+    trap = world.traps.get(e.trap_id)
+    if trap is not None:
+        trap.triggered = True
+    return [e]
+
+
+def apply_trap_seen(world: World, e: TrapSeenEvent) -> List[Event]:
+    """Apply a ``TrapSeenEvent``: the ``Trap.seen`` flag write (C:
+    ``tseen``).  Passed through (the display layer reads ``Trap.seen``)."""
+    trap = world.traps.get(e.trap_id)
+    if trap is not None:
+        trap.seen = True
+    return [e]
+
+
+def apply_trap_destroyed(world: World, e: TrapDestroyedEvent) -> List[Event]:
+    """Apply a ``TrapDestroyedEvent``: the trap leaves the level (C:
+    ``deltrap`` / ``delfloortrap``).  Returns [] -- the removal is not
+    itself an event."""
+    world.traps.pop(e.trap_id, None)
+    return []
+
+
+def apply_trap_change(world: World, e: TrapChangeEvent) -> List[Event]:
+    """Apply a ``TrapChangeEvent``: the trap's type is rewritten (C:
+    ``trap->ttyp = PIT`` -- the metallivorous spiked-pit munch)."""
+    trap = world.traps.get(e.trap_id)
+    if trap is not None:
+        trap.trap_type = e.trap_type
+    return []
+
+
+def apply_trap_knowledge(world: World, e: TrapKnowledgeEvent) -> List[Event]:
+    """Apply a ``TrapKnowledgeEvent``: C 3819-3820's two writers -- the
+    triggering actor learns the trap's type (``mon_learns_traps``) and
+    every watching monster does too (``traps.mons_see_trap``).  Returns []
+    (neither writer speaks)."""
+    trap = world.traps.get(e.trap_id)
+    actor = world.actors.get(e.actor_id)
+    if trap is None or actor is None:
+        return []
+    from .mondata import mon_learns_traps  # local import: mondata reads no cycle
+    from .traps import TRAP_TTYPS, mons_see_trap
+
+    bit = TRAP_TTYPS.get(trap.trap_type)
+    if bit is not None and actor.mdata is not None:
+        # C 3819 runs for ANY actor -- the hero included (his mtrapseen is
+        # inert: the port's hero trap knowledge is the Trap.seen bit)
+        mon_learns_traps(actor, bit)
+    mons_see_trap(world, trap)
+    return []
+
+
+def apply_burn_armor(world: World, e: BurnArmorEvent, rng) -> List[Event]:
+    """Apply a ``BurnArmorEvent``: the fire trap's ``burnarmor`` (C:
+    trap.c 88-160) -- the worn.py choke point is the writer."""
+    from .worn import burnarmor  # local import: worn imports this module
+
+    return burnarmor(world, world.actors[e.target], rng)
+
+
+def apply_meating(world: World, e: MeatingEvent) -> List[Event]:
+    """Apply a ``MeatingEvent``: the actor's ``Monster.meating`` counter
+    (C: ``mtmp->meating = 5``, mintrap 3789)."""
+    target = world.actors.get(e.target)
+    if target is not None:
+        target.meating = e.turns
+    return []
 
 
 def process_events(world: World, events: List[Event], rng) -> List[Event]:
@@ -849,6 +933,20 @@ def process_events(world: World, events: List[Event], rng) -> List[Event]:
             out += apply_wield(world, e)
         elif isinstance(e, CooldownEvent):
             out += apply_cooldown(world, e)
+        elif isinstance(e, TrapTriggeredEvent):
+            out += apply_trap_triggered(world, e)
+        elif isinstance(e, TrapSeenEvent):
+            out += apply_trap_seen(world, e)
+        elif isinstance(e, TrapDestroyedEvent):
+            out += apply_trap_destroyed(world, e)
+        elif isinstance(e, TrapChangeEvent):
+            out += apply_trap_change(world, e)
+        elif isinstance(e, TrapKnowledgeEvent):
+            out += apply_trap_knowledge(world, e)
+        elif isinstance(e, BurnArmorEvent):
+            out += apply_burn_armor(world, e, rng)
+        elif isinstance(e, MeatingEvent):
+            out += apply_meating(world, e)
         else:
             out.append(e)
     return out

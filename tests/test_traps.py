@@ -56,6 +56,17 @@ def _row(kind):
     return ptr
 
 
+def _drive(w, actor_id, rng):
+    """PLAN-TRAP-PURE.md: ``check_traps`` is an EFFECT-YIELDING PRODUCER now
+    -- ``core.rules.run_effects`` drives it (applies every yielded batch
+    through the choke points) and returns the applied event stream, the
+    same list the old direct call returned."""
+    from core.rules import run_effects
+
+    _, events = run_effects(w, check_traps(w, actor_id, rng), rng)
+    return events
+
+
 def _mon(kind, pos=(8, 4), **kw):
     """A monster carrying its table row (the trap-knowledge gates read
     mdata; the conftest make_monster contract supplies the vitals for a
@@ -92,7 +103,7 @@ def test_pit_applies_its_damage_once():
     trap.c 1923, before the damage.
     """
     w = world_on_trap(TrapType.PIT)
-    ev = check_traps(w, "player", SeqRng(5, 4))  # lead-in roll 5, pit roll 4
+    ev = _drive(w, "player", SeqRng(5, 4))  # lead-in roll 5, pit roll 4
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
     assert len(dmg) == 1 and dmg[0].amount == 4
     assert w.hero.hp == 21
@@ -114,7 +125,7 @@ def test_untriggered_trap_is_marked_seen():
     (a hero who has fallen in also has it set).
     """
     w = world_on_trap(TrapType.PIT)
-    ev = check_traps(w, "player", SeqRng(75))
+    ev = _drive(w, "player", SeqRng(75))
     assert not w.traps["trap_0"].triggered
     assert w.traps["trap_0"].seen
     assert w.hero.hp == 25
@@ -135,8 +146,8 @@ def test_triggered_trap_is_inert():
     double-damage regression impossible to reintroduce.
     """
     w = world_on_trap(TrapType.PIT)
-    check_traps(w, "player", SeqRng(5, 4))
-    check_traps(w, "player", SeqRng(5, 4))
+    _drive(w, "player", SeqRng(5, 4))
+    _drive(w, "player", SeqRng(5, 4))
     assert w.hero.hp == 21  # no second application
 
 
@@ -162,11 +173,11 @@ def test_arrow_trap_hit_and_miss():
     3 hp the port books.  Neither 15 nor the flat-d20 form is C's.
     """
     w = world_on_trap(TrapType.ARROW_TRAP)  # hero ac 5 -> port threshold 15
-    ev = check_traps(w, "player", SeqRng(5, 10, 3))  # lead-in, d20=10, 3 dmg
+    ev = _drive(w, "player", SeqRng(5, 10, 3))  # lead-in, d20=10, 3 dmg
     assert [e.amount for e in ev if isinstance(e, DamageEvent)] == [3]
 
     w2 = world_on_trap(TrapType.ARROW_TRAP)
-    ev2 = check_traps(w2, "player", SeqRng(5, 16))  # d20 = 16 misses
+    ev2 = _drive(w2, "player", SeqRng(5, 16))  # d20 = 16 misses
     assert not any(isinstance(e, DamageEvent) for e in ev2)
 
 
@@ -185,7 +196,7 @@ def test_web_sticks_actor():
     C.  The port's ``stuck`` is C's ``u.utrap``.
     """
     w = world_on_trap(TrapType.WEB)
-    check_traps(w, "player", SeqRng(5))
+    _drive(w, "player", SeqRng(5))
     assert w.hero.stuck == 10
 
 
@@ -201,7 +212,7 @@ def test_sleeping_gas_puts_to_sleep():
     ``msleeping``) (1585-1592).
     """
     w = world_on_trap(TrapType.SLEEPING_GAS)
-    check_traps(w, "player", SeqRng(5))
+    _drive(w, "player", SeqRng(5))
     assert w.hero.sleeping == 25
 
 
@@ -225,7 +236,7 @@ def test_teleport_trap_does_not_teleport_the_actor():
     verbose arm -- the generic caller's olet is TRAP_EXPLODE, so it
     always prints)."""
     w = world_on_trap(TrapType.TELEPORTATION)
-    ev = check_traps(w, "player", SeqRng(3, 2, 1))
+    ev = _drive(w, "player", SeqRng(3, 2, 1))
     # the hero did NOT teleport (C has no walk-onto effect)
     assert w.hero.pos == (6, 4)
     # the blast: "Boom!" + the caught-in line, the full 26 damage
@@ -247,7 +258,7 @@ def test_magical_trap_hero_triggers_the_blast():
     full blast and dies (the death line is apply_damage's unconditional
     tail)."""
     w = world_on_trap(TrapType.ANTI_MAGIC)
-    ev = check_traps(w, "player", SeqRng(3, 2, 1))  # 20 + (3+2+1) = 26
+    ev = _drive(w, "player", SeqRng(3, 2, 1))  # 20 + (3+2+1) = 26
     assert w.hero.pos == (6, 4)  # no teleport, no move
     assert "Boom!" in texts(ev)
     assert "You are caught in the explosion!" in texts(ev)
@@ -276,7 +287,7 @@ def test_monster_can_trigger_traps_too():
         monsters=[make_monster(pos=(6, 4))],
         traps=[make_trap(TrapType.SPIKED_PIT, pos=(6, 4))],
     )
-    check_traps(w, "goblin_0", SeqRng(5, 7))
+    _drive(w, "goblin_0", SeqRng(5, 7))
     assert w.actors["goblin_0"].hp == 1
     assert w.traps["trap_0"].triggered
 
@@ -318,13 +329,13 @@ def test_triggered_trap_teaches_the_triggering_monster():
         monsters=[_mon("goblin", pos=(6, 4))],
         traps=[make_trap(TrapType.PIT, pos=(6, 4))],
     )
-    check_traps(w, "goblin_0", SeqRng(5, 7))  # trigger, pit dmg 7
+    _drive(w, "goblin_0", SeqRng(5, 7))  # trigger, pit dmg 7
     bit = 1 << (TRAP_TTYPS[TrapType.PIT] - 1)
     assert w.actors["goblin_0"].mtrapseen == bit
     assert w.hero.mtrapseen == 0  # the hero is not on the square
     # the hero's OWN trigger writes his (inert) mtrapseen too
     w2 = world_on_trap(TrapType.PIT)
-    check_traps(w2, "player", SeqRng(5, 4))
+    _drive(w2, "player", SeqRng(5, 4))
     assert w2.hero.mtrapseen == bit
 
 
@@ -349,7 +360,7 @@ def test_monsters_watch_the_trap_and_learn_it():
             traps=[make_trap(TrapType.PIT, pos=(6, 4))],
         )
     )
-    check_traps(w, "goblin_0", SeqRng(5, 7))
+    _drive(w, "goblin_0", SeqRng(5, 7))
     bit = 1 << (TRAP_TTYPS[TrapType.PIT] - 1)
     assert kobold.mtrapseen == bit
 
@@ -363,7 +374,7 @@ def test_monsters_watch_the_trap_and_learn_it():
             traps=[make_trap(TrapType.PIT, pos=(6, 4))],
         )
     )
-    check_traps(w2, "goblin_0", SeqRng(5, 7))
+    _drive(w2, "goblin_0", SeqRng(5, 7))
     assert kobold2.mtrapseen == 0
 
 
@@ -400,7 +411,7 @@ def test_mons_see_trap_skips_animal_mindless_and_eyeless():
             traps=[make_trap(TrapType.PIT, pos=(6, 4))],
         )
     )
-    check_traps(w, "goblin_0", SeqRng(5, 7))
+    _drive(w, "goblin_0", SeqRng(5, 7))
     bit = 1 << (TRAP_TTYPS[TrapType.PIT] - 1)
     assert jackal.mtrapseen == 0  # is_animal
     assert blob.mtrapseen == 0  # mindless (M1_MINDLESS)
@@ -422,7 +433,7 @@ def test_mons_see_trap_learns_only_the_fired_type():
             traps=[make_trap(TrapType.WEB, pos=(6, 4))],
         )
     )
-    check_traps(w, "goblin_0", SeqRng(5))  # trigger (no damage die)
+    _drive(w, "goblin_0", SeqRng(5))  # trigger (no damage die)
     assert kobold.mtrapseen == 1 << (TRAP_TTYPS[TrapType.WEB] - 1)
 
 
@@ -469,7 +480,7 @@ def test_disarmed_trap_is_inert():
     w = world_on_trap(TrapType.ARROW_TRAP)
     disarm_trap(w, "trap_0", "player")
     assert w.traps["trap_0"].disarmed
-    check_traps(w, "player", SeqRng(5))
+    _drive(w, "player", SeqRng(5))
     assert not w.traps["trap_0"].triggered
 
 
@@ -503,7 +514,7 @@ def test_magical_trap_blasts_and_deletes_itself():
     cancellation machinery (items.cancel_items) belongs to C's
     cancellation ZAP (zap.c 745), not to this trap."""
     w = make_world(traps=[make_trap(TrapType.ANTI_MAGIC, pos=(6, 4))])
-    ev = check_traps(w, "player", SeqRng(3, 2, 1))
+    ev = _drive(w, "player", SeqRng(3, 2, 1))
     assert w.hero.pos == (6, 4)  # no effect of its own
     assert "Boom!" in texts(ev)
     assert "You are caught in the explosion!" in texts(ev)
@@ -531,7 +542,7 @@ def test_magical_trap_monster_trigger_hero_unharmed():
             traps=[make_trap(TrapType.MAGIC_PORTAL, pos=(6, 4))],
         )
     )
-    ev = check_traps(w, "goblin_0", SeqRng(3, 2, 1))
+    ev = _drive(w, "goblin_0", SeqRng(3, 2, 1))
     assert not w.actors["goblin_0"].alive
     assert "Goblin is caught in the explosion!" in texts(ev)
     assert any("dies!" in t for t in texts(ev))
@@ -569,7 +580,7 @@ def test_magical_trap_magic_resistor_takes_no_damage():
             traps=[make_trap(TrapType.TELEPORTATION, pos=(6, 4))],
         )
     )
-    ev = check_traps(w, "gray dragon_0", SeqRng(3, 2, 1))
+    ev = _drive(w, "gray dragon_0", SeqRng(3, 2, 1))
     # the magic resistor: no damage, no "resists" line, no death
     assert w.actors[dragon.id].hp == 30
     assert not any("resists" in t for t in texts(ev))

@@ -1782,10 +1782,15 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # Trap_Caught_Mon arm -> MMOVE_NOTHING; the port's outcome is
     # read off the stuck counter the effect just set).  C's 1745 ptr
     # re-read (mintrap can polymorph) is dead -- no polymorph.
+    # mintrap is an EFFECT-YIELDING PRODUCER (PLAN-TRAP-PURE.md): the
+    # driver applies every batch BEFORE it returns, so the alive /
+    # stuck reads below see the applied world -- the reaction the
+    # driver exists for.
     if is_stuck(mon):
+        from .rules import run_effects  # the generator driver
         from .traps import mintrap  # local import: traps imports no cycle
 
-        head_events = mintrap(world, mon, rng)
+        _, head_events = run_effects(world, mintrap(world, mon, rng), rng)
         if not mon.alive:
             return MMOVE_DIED, head_events
         if is_stuck(mon):
@@ -1882,9 +1887,11 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
             # C 1825-1827: postmov with MMOVE_MOVED -- the port shape:
             # the walk-onto trap trigger, the door arm, the pickup tail
             events += arm_events
+            from .rules import run_effects
             from .traps import check_traps
 
-            events += check_traps(world, mon.id, rng)
+            _, trap_events = run_effects(world, check_traps(world, mon.id, rng), rng)
+            events += trap_events
             events += _postmov_door(world, mon, rng)
             tail_events, tail_status = monster_pickup_hook(world, mon, rng)
             events += tail_events
@@ -1914,6 +1921,7 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
         and not _rn2(rng, 5)
         and not mon.mcan
     ):
+        from .rules import run_effects
         from .teleport import mnexto, rloc  # local import: no cycle
         from .traps import check_traps  # local import: traps imports no cycle
 
@@ -1926,7 +1934,8 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
         # C 1849-1851: postmov with MMOVE_MOVED -- the port shape:
         # the walk-onto trap trigger, the door arm, the pickup tail
         # (the shk/gd/pri xm==1 arm's shape).
-        events += check_traps(world, mon.id, rng)
+        _, trap_events = run_effects(world, check_traps(world, mon.id, rng), rng)
+        events += trap_events
         events += _postmov_door(world, mon, rng)
         tail_events, tail_status = monster_pickup_hook(world, mon, rng)
         events += tail_events
@@ -2074,9 +2083,11 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # fires at 1509, the door arm runs at 1519+).  The death / off-map
     # arms (1510-1516) are the caller's: step.py reads the dead
     # monster off the events it applies.
+    from .rules import run_effects  # the generator driver
     from .traps import check_traps  # local import: traps imports no cycle
 
-    events += check_traps(world, mon.id, rng)
+    _, trap_events = run_effects(world, check_traps(world, mon.id, rng), rng)
+    events += trap_events
     events += _postmov_door(world, mon, rng)
     # C 1662-1690: the postmov pickup tail -- the meat arms first, then
     # mpickstuff; a meat arm's death reports MMOVE_DIED (C 1667-1680's

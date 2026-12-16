@@ -5,6 +5,89 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## The trap chain as an effect-yielding producer: PLAN-TRAP-PURE (2604 green)
+
+**Why:** the analysis after Waves 83+84 named the next target of the
+same treatment: `core/traps.py`'s trap chain was the tree's second
+producer that must REACT to its own effects (`monmove.mmove`'s trapped
+head calls `mintrap` and then immediately reads `mon.alive` /
+`is_stuck(mon)` to pick MMOVE_DIED vs MMOVE_NOTHING -- `mattackm`'s
+death-reactive loop one level up), and its registry was half-converted
+(`minstapetrify` became a generator in Wave 84 while every other
+`TRAP_EFFECTS` entry still called `apply_damage` / `apply_stuck` /
+`burnarmor` / `put_to_sleep` / `teleport_to_floor` inline).
+
+**What landed (suite 2588 -> 2604 green -- the whole-suite run; mypy
+170 files, flake8, black clean):**
+
+1. **`core/events.py` / `core/rules.py`** -- the trap-chain intents +
+   appliers: `TrapTriggeredEvent` / `TrapSeenEvent` are APPLIED now
+   (the `Trap.triggered` / `Trap.seen` flag writes; still passed
+   through), new `TrapDestroyedEvent` (C's deltrap),
+   `TrapChangeEvent` (C 3788's `ttyp = PIT`), `TrapKnowledgeEvent`
+   (C 3819-3820: `mon_learns_traps` + `mons_see_trap`),
+   `BurnArmorEvent` (C trap.c 88-160's `burnarmor`) and `MeatingEvent`
+   (C 3789's `meating = 5`).  `StatusEvent` gained `message: bool =
+   True` -- the intent's message flag (the pit's `message=False`
+   stuck: its own flavour line replaces the web's).
+2. **`core/traps.py`** -- `check_traps`, `mintrap`, `_trigger_trap`,
+   `_explode_generic` and EVERY `TRAP_EFFECTS` entry are
+   EFFECT-YIELDING GENERATORS (yield intent batches; write nothing).
+   The registry is uniform again (`minstapetrify` was the lone
+   generator).  `_trigger_trap` yields the trigger + knowledge
+   intents then `yield from`s the registry effect; the magical-trap
+   arm yields the blast then `TrapDestroyedEvent`.
+3. **`core/scrolls.py`** -- `explode_generic` (the magical-trap blast
+   walk) is a generator: its per-square lines and `DamageEvent`s are
+   yields.  The two intent builders `_hero_blast_intents` /
+   `_wake_nearto_intents` were split out (the list-shaped wrappers
+   `_hero_blast_injury` / `_wake_nearto` stay for `explode_fire` /
+   `explode_monster`, which remain L1 list producers -- the measured
+   pass the analysis named).
+4. **Call sites** -- eight `run_effects` drives: monmove's trapped
+   head (`mintrap`), its shk/pri and tengu postmov arms and the walk
+   tail (3 x `check_traps`), dogmove's move tail, step's hero / monster
+   step (3 x `check_traps`).
+5. **`core/mhitu.py`** -- the `mattacku` cleanup: the local
+   `hero_hp` shadow projection is GONE; the loop reads the APPLIED
+   `hero.hp` at the top of each iteration (the driver applies the
+   batch at the yield point).  The old ledger subtracted the raw
+   damage even when `apply_damage` answered a resistance and swallowed
+   the `DamageEvent` -- the shadow simulation PLAN-MHITM-PURE.md §2
+   rejected.
+6. **Tests** -- `tests/test_traps.py` / `tests/test_erosion.py` drive
+   the producer (`_drive` / `_drive_trap_effect` helpers); new pins:
+   `test_mmove_trapped_monster_killed_by_its_trap_reports_died` (the
+   reaction: MMOVE_DIED after the driven `mintrap`),
+   `test_mattacku_reads_the_live_hero_hp_not_a_shadow_projection`
+   (the resisted bite must not stop the loop), the applier unit tests
+   in `tests/test_effects.py` (all seven intents + the silent stuck).
+   New gate: `tests/test_traps_purity.py` (AST scan of the producer
+   functions: generators, no Monster/Trap field writes, no choke-point
+   calls; plus every call site is `run_effects`-driven).
+7. **Docs** -- `PLAN-TRAP-PURE.md` (the plan, landed);
+   ARCHITECTURE.md's `step()` diagram, the producers paragraph
+   (the trap chain added + the remaining L0/L1 producers named) and the
+   next-steps queue rebuilt; HANDOFF §2.
+
+**Stream changes:** none (the batches apply in the old list order and
+`StatusEvent(message=False)` keeps the pit's silent stuck).  
+
+**Mutation checks:** `apply_trap_triggered` neutered -> 8 pins red (the
+new applier pins, the trap/monmove/stairs flag pins and the one-shot
+double-damage regression); the trapped head's `not mon.alive` arm
+neutered -> exactly the new MMOVE_DIED pin red; the old `hero_hp`
+projection restored -> exactly the new live-read pin red.
+
+**Next targets named by the same analysis (not this wave):** the
+`zap.dobuzz` beam engine + `ZAP_EFFECTS` (`_zap_polymorph` writes
+`target.name`, `_zap_cancellation` calls `cancel_items`, the walk's
+`zap_over_floor` mutates terrain and `zhitu` applies inline -- a
+bigger wave of its own), the scroll explosion loops (`explode_fire` /
+`explode_monster` and the tower-of-flame / blast walks), and
+`dogmove.dog_hunger` / `dog_starve`.  The L3 trampoline
+(`mmove` / `_monster_turn` as generators) stays deliberately deferred.
+
 ## The ranged arms: PLAN-MHITM-PURE phase 4 (2588 green)
 
 **Why:** the last named `REMAINDER` of the effect-yielding producer

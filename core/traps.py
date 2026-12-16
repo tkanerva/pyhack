@@ -6,6 +6,23 @@ to a per-type effect function in TRAP_EFFECTS.  Adding a trap type now
 means adding one function and one registry entry -- no more 200-line
 if/elif in TrapActor._apply_trap_effect.
 
+THE TRAP CHAIN IS AN EFFECT-YIELDING PRODUCER (PLAN-TRAP-PURE.md -- the
+same protocol PLAN-MHITM-PURE.md gave core.mhitm): `check_traps`,
+`mintrap`, `_trigger_trap` and every `TRAP_EFFECTS` entry are GENERATORS
+that YIELD intent batches; `core.rules.run_effects` pumps each batch
+through `process_events` (the choke points) before the producer
+resumes.  The reaction is the caller's: `monmove.mmove`'s trapped head
+calls `mintrap` and then immediately reads `mon.alive` and `is_stuck(mon)`
+to choose MMOVE_DIED vs MMOVE_NOTHING -- the applied state is live
+because the driver applied it before the generator returned.  Nothing
+in the chain WRITES: the trap flags / the trap's removal / the type
+downgrade / the trap-knowledge writers / the meating counter are intents
+(`TrapTriggeredEvent`, `TrapSeenEvent`, `TrapDestroyedEvent`,
+`TrapChangeEvent`, `TrapKnowledgeEvent`, `MeatingEvent`), and the
+effects' damage / status / armour-burn are the existing `DamageEvent` /
+`StatusEvent` / `BurnArmorEvent` intents.  `tests/test_traps_purity.py`
+is the gate.
+
 C's own trigger model is narrower than this registry: a trap's effect
 runs when the hero / monster steps onto it (dotrap / mintrap,
 trap.c 2998+ / 3736+), and the MAGICAL traps (trap.h's
@@ -24,28 +41,28 @@ from __future__ import annotations
 from typing import Callable, Generator, List, Optional
 
 from .events import (
+    BurnArmorEvent,
     DamageEvent,
     Event,
+    MeatingEvent,
     MessageEvent,
     MonsterStoneEvent,
+    StatusEvent,
+    TrapChangeEvent,
+    TrapDestroyedEvent,
+    TrapKnowledgeEvent,
     TrapSeenEvent,
     TrapTriggeredEvent,
 )
 from .mondata import haseyes, is_animal, metallivorous, mindless, mon_learns_traps
 from .mondata_data import PM_BAT
-from .rules import (
-    apply_damage,
-    apply_stuck,
-    put_to_sleep,
-    resists,
-    roll,
-    teleport_to_floor,
-)
+from .rules import resists, roll
 from .types import DamageType, Monster, Trap, TrapType, World
-from .worn import burnarmor
 
 
-def _explode_generic(world, trap, actor_id, rng):
+def _explode_generic(
+    world, trap, actor_id, rng
+) -> Generator[List[Event], List[Event], None]:
     """C: explode(x, y, 0, 20 + d(3, 6), TRAP_EXPLODE, EXPL_MAGICAL)
     (dig.c 918-921) -- the magical-trap caller of the generic blast
     walk (scrolls.explode_generic, the TRAP_EXPLODE / AD_MAGM subset).
@@ -67,7 +84,7 @@ def _explode_generic(world, trap, actor_id, rng):
     # C 440-442: olet == TRAP_EXPLODE -> str = "explosion", generic;
     # C 655-659's death killer text is "caught yourself in a
     # magical explosion" (uhim() is "yourself", the port's hero)
-    return explode_generic(
+    yield from explode_generic(
         world,
         trap.pos,
         dam,
@@ -78,10 +95,14 @@ def _explode_generic(world, trap, actor_id, rng):
     )
 
 
-TrapEffect = Callable[[World, Trap, str, object], List[Event]]
+TrapEffect = Callable[
+    [World, Trap, str, object], Generator[List[Event], List[Event], None]
+]
 
 
-def _pit_effect(world: World, trap: Trap, actor_id: str, rng) -> List[Event]:
+def _pit_effect(
+    world: World, trap: Trap, actor_id: str, rng
+) -> Generator[List[Event], List[Event], None]:
     a = world.actors[actor_id]
     dmg = roll(rng, 6)
     flavor = (
@@ -89,15 +110,24 @@ def _pit_effect(world: World, trap: Trap, actor_id: str, rng) -> List[Event]:
         if a.is_hero
         else f"⚡ {a.name} triggers a pit and takes {dmg} damage!"
     )
-    events: List[Event] = [MessageEvent(flavor)]
-    events += apply_damage(
-        world, actor_id, dmg, DamageType.MELEE, f"trap:{trap.id}", message=False
-    )
-    events += apply_stuck(world, actor_id, 10, message=False)
-    return events
+    # the flavour line replaces the status setter's own stuck message
+    # (C's message=FALSE on this arm); the batch applies in list order:
+    # damage first (its death cascade rides it), then the stuck counter
+    yield [
+        MessageEvent(flavor),
+        DamageEvent(
+            target=actor_id,
+            amount=dmg,
+            damage_type=DamageType.MELEE,
+            source=f"trap:{trap.id}",
+        ),
+        StatusEvent(actor_id, "stuck", 10, message=False),
+    ]
 
 
-def _spiked_pit_effect(world: World, trap: Trap, actor_id: str, rng) -> List[Event]:
+def _spiked_pit_effect(
+    world: World, trap: Trap, actor_id: str, rng
+) -> Generator[List[Event], List[Event], None]:
     a = world.actors[actor_id]
     dmg = roll(rng, 12)
     flavor = (
@@ -105,15 +135,21 @@ def _spiked_pit_effect(world: World, trap: Trap, actor_id: str, rng) -> List[Eve
         if a.is_hero
         else f"⚡ {a.name} triggers a spiked pit and takes {dmg} damage!"
     )
-    events: List[Event] = [MessageEvent(flavor)]
-    events += apply_damage(
-        world, actor_id, dmg, DamageType.MELEE, f"trap:{trap.id}", message=False
-    )
-    events += apply_stuck(world, actor_id, 10, message=False)
-    return events
+    yield [
+        MessageEvent(flavor),
+        DamageEvent(
+            target=actor_id,
+            amount=dmg,
+            damage_type=DamageType.MELEE,
+            source=f"trap:{trap.id}",
+        ),
+        StatusEvent(actor_id, "stuck", 10, message=False),
+    ]
 
 
-def _fire_trap_effect(world: World, trap: Trap, actor_id: str, rng) -> List[Event]:
+def _fire_trap_effect(
+    world: World, trap: Trap, actor_id: str, rng
+) -> Generator[List[Event], List[Event], None]:
     a = world.actors[actor_id]
     if resists(a, DamageType.FIRE, world):
         text = (
@@ -121,26 +157,31 @@ def _fire_trap_effect(world: World, trap: Trap, actor_id: str, rng) -> List[Even
             if a.is_hero
             else f"{a.name} resists the fire trap."
         )
-        return [MessageEvent(text)]
+        yield [MessageEvent(text)]
+        return
     dmg = roll(rng, 6)
     flavor = (
         f"🔥 A fire trap hits you for {dmg} damage!"
         if a.is_hero
         else f"🔥 {a.name} is hit by a fire trap for {dmg} damage!"
     )
-    events: List[Event] = [MessageEvent(flavor)]
-    events += apply_damage(
-        world, actor_id, dmg, DamageType.FIRE, f"trap:{trap.id}", message=False
-    )
     # C: dofiretrap -> burnarmor: the fire also chews at the worn
     # armour (the trap.c 5-way pick; a no-op for bare monsters)
-    events += burnarmor(world, a, rng)
-    return events
+    yield [
+        MessageEvent(flavor),
+        DamageEvent(
+            target=actor_id,
+            amount=dmg,
+            damage_type=DamageType.FIRE,
+            source=f"trap:{trap.id}",
+        ),
+        BurnArmorEvent(actor_id),
+    ]
 
 
 def _ranged_trap_effect(
     world: World, trap: Trap, actor_id: str, rng, projectile: str
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """Arrow / dart trap with an AC-based hit check (old trap_hit())."""
     a = world.actors[actor_id]
     die = 6 if projectile == "arrow" else 4
@@ -152,41 +193,55 @@ def _ranged_trap_effect(
             if a.is_hero
             else f"🏹 A {projectile} trap hits {a.name} for {dmg} damage!"
         )
-        events: List[Event] = [MessageEvent(flavor)]
-        events += apply_damage(
-            world, actor_id, dmg, DamageType.ACID, f"trap:{trap.id}", message=False
-        )
-        return events
+        yield [
+            MessageEvent(flavor),
+            DamageEvent(
+                target=actor_id,
+                amount=dmg,
+                damage_type=DamageType.ACID,
+                source=f"trap:{trap.id}",
+            ),
+        ]
+        return
     if a.is_hero:
-        return [MessageEvent(f"🏹 The {projectile} trap misses you.")]
-    return [MessageEvent(f"🏹 The {projectile} trap misses {a.name}.")]
+        yield [MessageEvent(f"🏹 The {projectile} trap misses you.")]
+    else:
+        yield [MessageEvent(f"🏹 The {projectile} trap misses {a.name}.")]
 
 
-def _sleeping_gas_effect(world: World, trap: Trap, actor_id: str, rng) -> List[Event]:
-    return put_to_sleep(world, actor_id, 25)
+def _sleeping_gas_effect(
+    world: World, trap: Trap, actor_id: str, rng
+) -> Generator[List[Event], List[Event], None]:
+    yield [StatusEvent(actor_id, "sleep", 25)]
 
 
-def _teleport_effect(world: World, trap: Trap, actor_id: str, rng) -> List[Event]:
-    return teleport_to_floor(world, actor_id, rng)
+def _teleport_effect(
+    world: World, trap: Trap, actor_id: str, rng
+) -> Generator[List[Event], List[Event], None]:
+    yield [StatusEvent(actor_id, "teleport", 0)]
 
 
-def _trapdoor_effect(world: World, trap: Trap, actor_id: str, rng) -> List[Event]:
+def _trapdoor_effect(
+    world: World, trap: Trap, actor_id: str, rng
+) -> Generator[List[Event], List[Event], None]:
     a = world.actors[actor_id]
     flavor = (
         "🕳️ You fall through a trap door!"
         if a.is_hero
         else f"🕳️ {a.name} falls through a trap door!"
     )
-    events: List[Event] = [MessageEvent(flavor)]
-    events += teleport_to_floor(world, actor_id, rng)
-    return events
+    yield [MessageEvent(flavor), StatusEvent(actor_id, "teleport", 0)]
 
 
-def _web_effect(world: World, trap: Trap, actor_id: str, rng) -> List[Event]:
-    return apply_stuck(world, actor_id, 10)
+def _web_effect(
+    world: World, trap: Trap, actor_id: str, rng
+) -> Generator[List[Event], List[Event], None]:
+    yield [StatusEvent(actor_id, "stuck", 10)]
 
 
-def _boulder_effect(world: World, trap: Trap, actor_id: str, rng) -> List[Event]:
+def _boulder_effect(
+    world: World, trap: Trap, actor_id: str, rng
+) -> Generator[List[Event], List[Event], None]:
     a = world.actors[actor_id]
     dmg = rng.randint(4, 20)
     flavor = (
@@ -194,11 +249,15 @@ def _boulder_effect(world: World, trap: Trap, actor_id: str, rng) -> List[Event]
         if a.is_hero
         else f"💥 {a.name} is crushed by a rolling boulder!"
     )
-    events: List[Event] = [MessageEvent(flavor)]
-    events += apply_damage(
-        world, actor_id, dmg, DamageType.MELEE, f"trap:{trap.id}", message=False
-    )
-    return events
+    yield [
+        MessageEvent(flavor),
+        DamageEvent(
+            target=actor_id,
+            amount=dmg,
+            damage_type=DamageType.MELEE,
+            source=f"trap:{trap.id}",
+        ),
+    ]
 
 
 # C: trap.c#trapname -- the game's name for a trap type, taken from the
@@ -335,7 +394,9 @@ def mons_see_trap(world: World, trap: Trap) -> None:
         mon_learns_traps(mon, TRAP_TTYPS[trap.trap_type])
 
 
-def _trigger_trap(world: World, trap: Trap, actor_id: str, rng) -> List[Event]:
+def _trigger_trap(
+    world: World, trap: Trap, actor_id: str, rng
+) -> Generator[List[Event], List[Event], None]:
     """The trigger half of ``check_traps`` -- C's ``mintrap`` TAIL, the
     part C 3819-3839 runs once a trap goes off: the flag write, the
     TrapTriggeredEvent, the two trap-knowledge writers (C 3819-3820)
@@ -348,20 +409,21 @@ def _trigger_trap(world: World, trap: Trap, actor_id: str, rng) -> List[Event]:
     walk model's own miss branch); ``mintrap`` never speaks it -- C's
     ``seetrap`` on the head is gated on the HERO seeing the monster in
     a pit / bear trap / hole / web (3745-3752, the port's vision model
-    cannot)."""
-    actor = world.actors[actor_id]
-    events: List[Event] = []
+    cannot).
+
+    Yields intent batches: the ``TrapTriggeredEvent`` (the triggered
+    flag), the ``TrapKnowledgeEvent`` (the two writers) and whatever
+    the registry effect yields."""
     if trap.trap_type in MAGICAL_TRAP_TYPES:
         # C: dighole's magical-trap arm -- the blast, then deltrap.
         # (``check_traps`` answers the magical types BEFORE this
         # helper, so the arm is the ``mintrap`` head's; the head
         # spends NO roll die either -- C's magical trap explodes on
         # the walk with no gate.)
-        events.extend(_explode_generic(world, trap, actor_id, rng))
-        delfloortrap(world, trap)
-        return events
-    trap.triggered = True
-    events.append(TrapTriggeredEvent(trap.id, actor_id))
+        yield from _explode_generic(world, trap, actor_id, rng)
+        yield [TrapDestroyedEvent(trap.id)]
+        return
+    yield [TrapTriggeredEvent(trap.id, actor_id)]
     # C 3819-3820 (mintrap, the trap's tail after its already_seen /
     # forcetrap gates): the triggering actor REMEMBERS the trap type
     # and every watching monster learns it too.  The port's 30% stand-in
@@ -369,19 +431,15 @@ def _trigger_trap(world: World, trap: Trap, actor_id: str, rng) -> List[Event]:
     # the madeby_u setmangry anger arm (3825-3826) is a named skip
     # (no anger bookkeeping -- the standing skip of the kick / throw /
     # taming waves).
-    if actor.mdata is not None:
-        # C 3819 runs for ANY actor -- the hero included (his mtrapseen
-        # is inert: the port has no hero trap knowledge, the dotrap
-        # already_seen arm reads the port's own ``seen`` bit instead)
-        mon_learns_traps(actor, TRAP_TTYPS[trap.trap_type])
-    mons_see_trap(world, trap)
+    yield [TrapKnowledgeEvent(trap.id, actor_id)]
     effect = TRAP_EFFECTS.get(trap.trap_type)
     if effect is not None:
-        events.extend(effect(world, trap, actor_id, rng))
-    return events
+        yield from effect(world, trap, actor_id, rng)
 
 
-def check_traps(world: World, actor_id: str, rng) -> List[Event]:
+def check_traps(
+    world: World, actor_id: str, rng
+) -> Generator[List[Event], List[Event], None]:
     """Called after an actor moves: 30% chance to trigger each trap under
     their feet (same roll as the old demo); otherwise the trap is seen.
 
@@ -391,9 +449,11 @@ def check_traps(world: World, actor_id: str, rng) -> List[Event]:
     arm), so the port's 30% roll stands for C's destruction trigger --
     the blast (dighole's, dig.c 918-921) goes off under the actor and
     the trap is DELETED (C's deltrap, 920), not merely triggered.
-    """
+
+    An EFFECT-YIELDING PRODUCER (PLAN-TRAP-PURE.md): yields intent
+    batches, applies nothing; the caller drives it with
+    ``core.rules.run_effects``."""
     actor = world.actors[actor_id]
-    events: List[Event] = []
     # snapshot: the magical-trap arm DELETES its trap (C's deltrap),
     # and a dict may not change size mid-iteration
     for trap in list(world.traps.values()):
@@ -407,29 +467,26 @@ def check_traps(world: World, actor_id: str, rng) -> List[Event]:
             # BEFORE the 30% roll (the wave-59 order: a magical trap
             # explodes on the walk with NO roll die -- the pinned draw
             # budget of the magical-trap tests)
-            events.extend(_explode_generic(world, trap, actor_id, rng))
-            delfloortrap(world, trap)
+            yield from _explode_generic(world, trap, actor_id, rng)
+            yield [TrapDestroyedEvent(trap.id)]
             continue
         if rng.randint(1, 100) <= 30:
             # C 1509 / 3819's mintrap tail (the writers + the effect)
-            events.extend(_trigger_trap(world, trap, actor_id, rng))
+            yield from _trigger_trap(world, trap, actor_id, rng)
         elif not trap.seen:
-            trap.seen = True
-            events.append(TrapSeenEvent(trap.id))
-            if actor.is_hero:
-                events.append(
-                    MessageEvent(
-                        "👣 You feel something underfoot but don't trigger it."
-                    )
-                )
-            else:
-                events.append(
-                    MessageEvent(f"👣 {actor.name} feels something underfoot.")
-                )
-    return events
+            yield [
+                TrapSeenEvent(trap.id),
+                MessageEvent(
+                    "👣 You feel something underfoot but don't trigger it."
+                    if actor.is_hero
+                    else f"👣 {actor.name} feels something underfoot."
+                ),
+            ]
 
 
-def mintrap(world: World, mon: Monster, rng) -> List[Event]:
+def mintrap(
+    world: World, mon: Monster, rng
+) -> Generator[List[Event], List[Event], None]:
     """C: trap.c#mintrap (3736-3843) -- the trapped-monster head of
     ``m_move`` (monmove.c 1735-1744, Wave 72) and C's postmov mintrap
     (1509).
@@ -464,6 +521,11 @@ def mintrap(world: World, mon: Monster, rng) -> List[Event]:
     ``already_seen``/``rn2(4)`` skip is the port's stand-in's
     business, like ``check_traps``).
 
+    An EFFECT-YIELDING PRODUCER (PLAN-TRAP-PURE.md): its caller
+    (``monmove.mmove``'s trapped head) drives it with ``run_effects``
+    and only THEN reads ``mon.alive`` / ``is_stuck(mon)`` -- the
+    reaction the driver exists for.
+
     NAMED SKIPS with their C spans: the ``!rn2(40)`` / ``m_easy_escape_pit``
     escape lottery (3754-3775 -- the counter model replaces it, the
     "climbs out of the pit" / "pulls free" lines included), the
@@ -476,7 +538,6 @@ def mintrap(world: World, mon: Monster, rng) -> List[Event]:
     -- no flying) and the madeby_u setmangry anger arm (3825-3826, the
     standing anger skip) plus the maybe_unhide tail (3834-3840 -- no
     hiding state)."""
-    events: List[Event] = []
     for trap in list(world.traps.values()):
         if trap.lev != world.lev or trap.pos != mon.pos:
             continue
@@ -491,9 +552,11 @@ def mintrap(world: World, mon: Monster, rng) -> List[Event]:
             if trap.trap_type == TrapType.SPIKED_PIT:
                 # C 3784-3790: the spikes are MUNCHED -- the trap
                 # downgrades to a pit, meating = 5
-                events.append(MessageEvent(f"{mon.name} munches on some spikes!"))
-                trap.trap_type = TrapType.PIT
-                mon.meating = 5
+                yield [
+                    MessageEvent(f"{mon.name} munches on some spikes!"),
+                    TrapChangeEvent(trap.id, TrapType.PIT),
+                    MeatingEvent(mon.id, 5),
+                ]
                 continue
         if rng.randint(1, 100) <= 30:
             # the port's trigger stand-in (the check_traps roll): C's
@@ -501,9 +564,8 @@ def mintrap(world: World, mon: Monster, rng) -> List[Event]:
             # (mtrapped) and the escape lottery (3754) is the counter
             # model's business; the port's un-triggered + stuck shape
             # flails the trap instead
-            events.extend(_trigger_trap(world, trap, mon.id, rng))
+            yield from _trigger_trap(world, trap, mon.id, rng)
         break  # C's t_at answers ONE trap; the walk follows the outcome
-    return events
 
 
 def t_at(world: World, pos) -> Optional[Trap]:

@@ -418,6 +418,61 @@ def test_mattacku_stops_when_hero_falls():
     assert not w.hero.alive
 
 
+def test_mattacku_reads_the_live_hero_hp_not_a_shadow_projection():
+    """The attack loop's stop decision reads the APPLIED ``hero.hp`` (the
+    driver applied the last batch at the yield point), not a local
+    projection.
+
+    The old ``hero_hp -= dmg`` ledger subtracted the RAW damage even when
+    ``apply_damage`` answered a resistance and swallowed the DamageEvent
+    (the same shadow-simulation PLAN-MHITM-PURE.md section 2 rejected): a
+    fire-resistant hero would have been treated as dead after one 18-point
+    fire bite and the second attack would never have been produced.  Here
+    the two-attack fire monster's bites both land (j = 5 < tmp), both are
+    resisted (the FIRE_RES intrinsic), the hero keeps all 5 hp and the
+    loop MUST run the second attack -- two hit lines.
+
+    Draws: j = 5 and the 3d6 (6+6+6) per attack.
+    """
+    from dataclasses import replace
+
+    from core.monst import NO_ATK
+    from core.objects import Prop
+    from core.types import you
+
+    fire_biter = replace(
+        MONS[PM_ZRUTY],
+        mattk=(
+            Attack(AT_BITE, AD_FIRE, 3, 6),
+            Attack(AT_CLAW, AD_FIRE, 3, 6),
+            NO_ATK,
+            NO_ATK,
+            NO_ATK,
+            NO_ATK,
+        ),
+    )
+    w = make_world(hero=make_hero(hp=5))
+    you(w.hero).intrinsics.add(Prop.FIRE_RES)
+    z = Monster(
+        id="fire_biter_0",
+        name="fire biter",
+        pos=(7, 4),
+        hp=8,
+        max_hp=8,
+        ac=fire_biter.ac,
+        mdata=fire_biter,
+    )
+    w.actors[z.id] = z
+    ev = _attacku(w, z.id, SeqRng(5, 6, 6, 6, 5, 6, 6, 6))
+    hits = [
+        e for e in ev if isinstance(e, MessageEvent) and e.text.startswith("fire biter")
+    ]
+    assert len(hits) == 2  # the loop continued after the resisted bite
+    assert w.hero.hp == 5  # both bites resisted
+    assert w.hero.alive
+    assert not any(isinstance(e, DamageEvent) for e in ev)
+
+
 def test_mattacku_ignores_monsters_without_mdata():
     """Port guard: C's every monst has a permonst, so mattacku indexes
     ``mtmp->data->mattk`` unconditionally (495 / 786)."""

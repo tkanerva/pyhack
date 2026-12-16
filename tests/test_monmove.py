@@ -1061,6 +1061,43 @@ def test_mmove_unstuck_monster_skips_the_head():
     assert not any("pit" in getattr(e, "text", "") for e in events)
 
 
+def test_mmove_trapped_monster_killed_by_its_trap_reports_died():
+    """C 1738-1740's Trap_Killed_Mon arm: the trapped head's mintrap kills
+    the monster and the head answers MMOVE_DIED (the trap effect re-sticks
+    it too, but the death wins).
+
+    PLAN-TRAP-PURE.md's reaction pin: mintrap is an EFFECT-YIELDING
+    PRODUCER now -- the driver applies its damage BEFORE it returns, so
+    the ``mon.alive`` read the head makes after the call sees the applied
+    world.  A producer that had not been driven would leave the monster
+    alive and the head would fall through to the Trap_Caught_Mon arm."""
+
+    class _KillRng:
+        """The head's draw shape for a killing pit: the 30% trigger fires
+        (0 <= 30) and the pit's d6 answers its TOP (6 > the 4 hp)."""
+
+        def __init__(self):
+            self._vals = [0, 6]
+
+        def randint(self, a, b):
+            return self._vals.pop(0)
+
+        def choice(self, seq):
+            return seq[0]
+
+    w = _world(hero=make_hero(pos=(2, 2)))
+    trap = Trap(id="trap_0", trap_type=TrapType.PIT, pos=(8, 4), lev=1)
+    w.traps[trap.id] = trap
+    orc = _mon("orc", pos=(8, 4), hp=4, max_hp=4, stuck=10)
+    w.actors[orc.id] = orc
+    _fill_sight(w)
+    mmoved, events = monmove.mmove(w, orc, _KillRng())
+    assert mmoved == monmove.MMOVE_DIED
+    assert not orc.alive
+    assert trap.triggered
+    assert any("pit" in getattr(e, "text", "") for e in events)
+
+
 # ------------------------------------------------------------
 # the unlock arm (Wave 77; C: monmove.c 1554-1575, mon.c 2072-2108,
 # monmove.c 94-103 / 1768-1769)

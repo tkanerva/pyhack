@@ -22,7 +22,12 @@ turn. The core has **no I/O, no global state, and no broadcast bus**:
         |                          zap.dobuzz(BZ_M_BREATH(...)), both
         |                          effect-yielding producers driven by
         |                          rules.run_effects)
-        +-- traps                  (traps.py: TRAP_EFFECTS registry)
+        +-- traps                  (traps.py: TRAP_EFFECTS registry -- the
+        |                          trap chain is an EFFECT-YIELDING
+        |                          PRODUCER: check_traps / mintrap /
+        |                          _trigger_trap / the registry entries
+        |                          yield intent batches, driven by
+        |                          rules.run_effects; PLAN-TRAP-PURE.md)
         +-- zaps                   (zap.py: the C zap.c#dobuzz beam
         |                          engine -- rays, spells and breath
         |                          share it; bounce, zap_hit,
@@ -115,11 +120,16 @@ Events are frozen dataclasses. The UI renders `MessageEvent`s; tests
 assert on the whole event list *and* the resulting world state.
 
 The producers that must REACT to their own effects are
-**effect-yielding producers** (PLAN-MHITM-PURE.md): core/mhitm.py's
-`mattackm` / `mdisplacem` (C's death-reactive NATTK loop) and the
-ranged chain it delegates to -- core/mthrowu.py's `breamm` / `spitmm`
-(with `m_throw`, `ohitmon`, `monshoot`, `thrwmu`, `return_from_mtoss`)
-and core/mhitu.py's `mattacku` (phase 4).  Each is a generator that
+**effect-yielding producers** (PLAN-MHITM-PURE.md, PLAN-TRAP-PURE.md):
+core/mhitm.py's `mattackm` / `mdisplacem` (C's death-reactive NATTK
+loop) and the ranged chain it delegates to -- core/mthrowu.py's
+`breamm` / `spitmm` (with `m_throw`, `ohitmon`, `monshoot`, `thrwmu`,
+`return_from_mtoss`) and core/mhitu.py's `mattacku` (phase 4) -- plus
+core/traps.py's trap chain (`check_traps` / `mintrap` / `_trigger_trap`
+and every `TRAP_EFFECTS` entry, with `scrolls.explode_generic` the
+magical-trap blast walk it delegates to; the caller's reaction is
+`monmove.mmove`'s trapped head reading `mon.alive` / `is_stuck(mon)`
+after the driven `mintrap`).  Each is a generator that
 yields a batch of intent events, receives the applied events back
 (`gen.send`), reads the world after the send and never writes it (the
 item-movement channel -- freeinv / splitobj / place_object / stackobj
@@ -130,6 +140,16 @@ producer's `StopIteration.value` (the `M_ATTK_*` bits) with the applied
 stream -- the same `(result, events)` shape the old direct calls had.
 The generator is the producer's return value, NOT an Event: a list is
 frozen data / a replay, a generator is mutable control flow.
+
+The producers that are NOT converted (the scope boundary, written
+down so the next reader does not have to re-derive it): the L1
+list-returning producers that apply their own intents inline -- the
+`zap.ZAP_EFFECTS` registry and the `dobuzz` beam walk (`_zap_polymorph`
+writes `target.name`, `_zap_cancellation` calls `cancel_items`,
+`zap_over_floor` mutates terrain), the scroll blast walks
+(`explode_fire` / `explode_monster`) and `dogmove.dog_hunger` /
+`dog_starve`.  They become targets when a later decision must read an
+earlier effect; the queue lists them.
 
 ## Why not the old broadcast/actor model
 
@@ -680,12 +700,30 @@ details live in the PLAN-*.md files and the module docstrings):**
 
 ## Suggested next steps
 
-The queue as of Wave 82 (the pet-eat wave), in dependency order.
+The queue as of Wave 85 (the trap-purity wave), in dependency order.
 Every item names the module it lands in and the machinery it is
 waiting for.  A landed item is deleted from this list, not struck
 out: the history is in `CHANGES.md`.
 
-1. **The last seven scroll `seffects()` STUBs** (`core/scrolls.py`):
+1. **The remaining effect-yielding-producer targets** (the analysis
+   after Waves 83+84):
+   - the `zap.dobuzz` beam engine + `ZAP_EFFECTS` (`core/zap.py`): the
+     walk re-reads `world.monster_at(pos)` every square while its
+     registry still mutates in place (`_zap_polymorph` writes
+     `target.name`, `_zap_cancellation` calls `cancel_items`,
+     `_zap_teleport` moves the monster mid-walk) and `zap_over_floor`
+     / `zhitu` / `_buzz_hero` write inline (`process_events`,
+     `monstseesu`); needs its own intent set -- a wave of its own;
+   - the scroll explosion loops (`core/scrolls.py`: `explode_fire` /
+     `explode_monster` and the tower-of-flame / blast walks) -- a
+     measured pass (`explode_generic` is converted; the others only
+     need it if a later victim must read an earlier victim's applied
+     state);
+   - `dogmove.dog_hunger` / `dog_starve` (the pet-side twin of the
+     trap head; needs intents for the edog / HP writes).
+   The L3 trampoline (`mmove` / `_monster_turn` generators) stays
+   deliberately deferred (PLAN-MHITM-PURE.md §6).
+2. **The last seven scroll `seffects()` STUBs** (`core/scrolls.py`):
    `seffect_amnesia` (the skill-drain / spell-forget system),
    `seffect_identify` and `seffect_magic_mapping` (the identification
    system), `seffect_food_detection` and `seffect_gold_detection` (the
@@ -694,45 +732,45 @@ out: the history is in `CHANGES.md`.
    `seffect_stinking_cloud` (C's `create_gas_cloud`, read.c
    3083-3106 -- the gas-cloud / region machinery).  Each needs its
    machinery first; the docstring says which.
-2. **The identification system** (`identify` / `magic mapping` /
+3. **The identification system** (`identify` / `magic mapping` /
    gold / food detection): the detect.c map-object display half
    (`clear_stale_map` / `map_object` / `strange_feeling`) plus the
    appearance layer.  Unblocks four of the scroll STUBs at once.
-3. **The polymorph wave** (PLAN-POLYMORPH.md -- still "planned,
+4. **The polymorph wave** (PLAN-POLYMORPH.md -- still "planned,
    nothing implemented"): the single biggest source of named skips
    (`poly_when_stoned`, `slimer`, the chameleon / mimic rows, the
    polymorph trap), so it keeps costing the most while it is open.
-4. **The monster-AI residues** (the named skips of Waves 60-82): the
+5. **The monster-AI residues** (the named skips of Waves 60-85): the
    `u.uswallow` head of `m_move` (monmove.c 1853-1854 -- needs the
    swallow machinery; porting the gate alone would be dead code),
    `mon_catchup_elapsed_time`, the `mtrack` backtracking (the tracking
    state), `revive_corpse` (the timeout.c wave), the `mstun` write (no
    monster-stun field), `domonnoise`, and the `setmangry` anger
    bookkeeping.
-5. **The genesis residue**: PLAN-MAKEMON phase F's groups / `grow_up` /
+6. **The genesis residue**: PLAN-MAKEMON phase F's groups / `grow_up` /
    `clone_mon` / `create_critters`, `m_dowear` (a monster's kit is
    carried, not worn -- PLAN-ARMOR.md §5), the rust / rot / corrode
    half of `mkobj_erosions`, and the muse.c item pickers.
-6. **PLAN-SPLEV.md** -- nothing implemented: the `des` API
+7. **PLAN-SPLEV.md** -- nothing implemented: the `des` API
    (`core/des.py`, the selection, the map fragments) plus the
    `dat/*.lua` level programs.  Its prerequisites now exist
    (`des.room` -> `fill_special_room`, `des.object` -> `mksobj`), so
    it is the most parallelisable piece left.
-7. **The endgame surface and the gods**: the Amulet, the planes, and
+8. **The endgame surface and the gods**: the Amulet, the planes, and
    the `core.stairs` win stand-in ("reach depth 20" / "all monsters
    cleared"); `src/pray.c` (prayer / sacrifice / donation / altar
    wrath / the priest_talk service economy) -- `#pray` / `#offer`
    still refuse with C's misaligned-altar line.
-8. **One home per C function**: `core/weapon.py` still carries 11
+9. **One home per C function**: `core/weapon.py` still carries 11
    `NotImplementedError` stubs (`select_rwep`, `select_hwep`,
    `mon_wield_item`, `possibly_unwield`, `mwepgone`, ...) whose real
    implementations live in `core/mthrowu.py`, and `core/worn.py`
    still has the 16 `<Type>_on` / `<Type>_off` stubs.  A caller that
    imports a moved name from the old home fails at run time.
-9. **The remaining plan residue**: the ring active effects
+10. **The remaining plan residue**: the ring active effects
    (PLAN-RING.md), `#adjust` (PLAN-INVENT phase H), the loot menus
    (`loot_classify` / `loot_xname` -- a monster-pack wave).
-10. If the system/entity matrix grows, evolve into a lightweight ECS
+11. If the system/entity matrix grows, evolve into a lightweight ECS
     -- the events-out design stays the same.
 
 ## Definition of done for a wave

@@ -68,6 +68,7 @@ from core.worn import (
     uac,
 )
 from core.traps import TRAP_EFFECTS, check_traps
+from core.rules import run_effects
 from conftest import SeqRng, make_hero, make_world
 
 _ids = itertools.count()
@@ -452,7 +453,9 @@ def test_fire_trap_erodes_the_worn_armour():
     # presets are the damage draw and then 1s, i.e. rn2(5) == 1 = the
     # torso tier (conftest's SeqRng is 0-based); the spare 1s are only
     # there so the pick cannot run off the end of the list.
-    ev = TRAP_EFFECTS[TrapType.FIRE_TRAP](w, _fire_trap(), "player", SeqRng(3, 1, 1, 1))
+    ev = _drive_trap_effect(
+        w, TRAP_EFFECTS[TrapType.FIRE_TRAP], _fire_trap(), "player", SeqRng(3, 1, 1, 1)
+    )
     assert any("fire trap" in text for text in _messages(ev))
     assert any("smoulders" in text for text in _messages(ev))
     assert leather.oeroded == 1
@@ -464,9 +467,18 @@ def test_fire_trap_erodes_the_worn_armour():
     cloak = _add(w2, hero2, _item(ObjType.LEATHER_CLOAK, owornmask=W_ARMC))
     trap = _fire_trap()
     w2.traps[trap.id] = trap
-    ev = check_traps(w2, "player", SeqRng(30, 4, 1, 1, 1, 1))
+    rng2 = SeqRng(30, 4, 1, 1, 1, 1)
+    _, ev = run_effects(w2, check_traps(w2, "player", rng2), rng2)
     assert any("smoulders" in text for text in _messages(ev))
     assert cloak.oeroded == 1
+
+
+def _drive_trap_effect(w, effect, trap, actor_id, rng):
+    """PLAN-TRAP-PURE.md: the TRAP_EFFECTS entries are effect-yielding
+    generators now -- ``core.rules.run_effects`` pumps their batches
+    through the choke points (the same rng object drives both sides)."""
+    _, events = run_effects(w, effect(w, trap, actor_id, rng), rng)
+    return events
 
 
 def _fire_trap() -> Trap:

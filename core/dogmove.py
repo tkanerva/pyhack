@@ -1325,8 +1325,11 @@ def dog_move(
                 return MMOVE_DIED, events
         # C 1358: the move tail -- the postmov mintrap (C 1509) IS the
         # port's check_traps; the door arm + the pickup tail follow
-        # (C's postmov order)
-        events += check_traps(world, mon.id, rng)
+        # (C's postmov order).  check_traps is an EFFECT-YIELDING
+        # PRODUCER (PLAN-TRAP-PURE.md) -- the driver applies its
+        # batches here.
+        _, trap_events = run_effects(world, check_traps(world, mon.id, rng), rng)
+        events += trap_events
         events += _postmov_door(world, mon, rng)
         tail_events, tail_status = monster_pickup_hook(world, mon, rng)
         events += tail_events

@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import List, Optional
 
-from .types import DamageType, ZapEffect
+from .types import DamageType, TrapType, ZapEffect
 
 
 class Event:
@@ -56,6 +56,12 @@ class StatusEvent(Event):
     effect: str  # "sleep" | "stuck" | "poison" | "confusion" | "teleport"
     # | "wake" | "unstick" | "reveal"
     duration: int = 0
+    # the intent's message flag: an effect that has already spoken its own
+    # flavour line (the pit: "A pit hits you for N damage!") asks the
+    # applier NOT to print the status setter's own line (C's message=FALSE
+    # on the trapeffect arms).  The concrete StatusEvent the setter emits
+    # carries the default -- the flag rides the INTENT only.
+    message: bool = True
 
 
 @dataclass(frozen=True)
@@ -149,13 +155,72 @@ class DiscoveryEvent(Event):
 
 @dataclass(frozen=True)
 class TrapTriggeredEvent(Event):
+    """Intent: the trap went off.  Applied by ``core.rules.apply_trap_triggered``
+    (the ``Trap.triggered`` flag write); passed through (the event is the
+    record of the trigger, and the port's one-shot flag is what makes the
+    old double-damage regression impossible to reintroduce)."""
+
     trap_id: str
     actor_id: str
 
 
 @dataclass(frozen=True)
 class TrapSeenEvent(Event):
+    """Intent: the actor knows the trap at the square (C: ``tseen``).
+    Applied by ``core.rules.apply_trap_seen`` (the ``Trap.seen`` flag
+    write); passed through."""
+
     trap_id: str
+
+
+@dataclass(frozen=True)
+class TrapDestroyedEvent(Event):
+    """Intent: the trap is removed from the level (C: ``deltrap`` -- the
+    magical-trap blast's ``delfloortrap``).  Applied by
+    ``core.rules.apply_trap_destroyed``; returns [] (the trap's removal is
+    not itself an event)."""
+
+    trap_id: str
+
+
+@dataclass(frozen=True)
+class TrapChangeEvent(Event):
+    """Intent: the trap's type changes (C: ``trap->ttyp = PIT`` -- the
+    metallivorous spiked-pit munch, mintrap 3784-3790).  Applied by
+    ``core.rules.apply_trap_change``."""
+
+    trap_id: str
+    trap_type: TrapType
+
+
+@dataclass(frozen=True)
+class TrapKnowledgeEvent(Event):
+    """Intent: the trap's type is LEARNED (C 3819-3820 -- the triggering
+    actor's ``mon_learns_traps`` and every watching monster via
+    ``mons_see_trap``).  Applied by ``core.rules.apply_trap_knowledge``;
+    returns [] (the writers speak nothing)."""
+
+    trap_id: str
+    actor_id: str
+
+
+@dataclass(frozen=True)
+class BurnArmorEvent(Event):
+    """Intent: one of the target's worn armour pieces is hit by fire (C:
+    ``burnarmor``, trap.c 88-160 -- the fire trap's tail).  Applied by
+    ``core.rules.apply_burn_armor`` -> ``worn.burnarmor``."""
+
+    target: str
+
+
+@dataclass(frozen=True)
+class MeatingEvent(Event):
+    """Intent: the actor's ``Monster.meating`` counter is set (C: the
+    metallivorous spiked-pit munch's ``mtmp->meating = 5``, mintrap
+    3789).  Applied by ``core.rules.apply_meating``."""
+
+    target: str
+    turns: int
 
 
 @dataclass(frozen=True)

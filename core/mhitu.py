@@ -579,14 +579,16 @@ def mattacku(
         tmp = 1
 
     prev = [M_ATTK_MISS] * NATTK
-    # projected hero hp, so we stop producing attacks once the hero is
-    # down (C stops the loop when the hero dies; the driver applies the
-    # damage at the yield points, and the projection keeps the stop
-    # decision the loop has always made)
-    hero_hp = hero.hp
+    # C stops the attack loop once the hero is down (mhitu.c 768-930 has
+    # no "hero died" test because mdamageu() never returns).  The driver
+    # (run_effects) applies every batch at the yield point, so hero.hp is
+    # the APPLIED hp at the top of each iteration: the loop reads it live.
+    # (No shadow projection: a local ledger would drift the moment
+    # apply_damage answers a resistance -- the DamageEvent is swallowed
+    # and the real hp never moves.)
 
     for i in range(NATTK):
-        if hero_hp <= 0:
+        if hero.hp <= 0:
             break
         mattk = getmattk(mdat, i, prev)
         aatyp = mattk.aatyp
@@ -664,9 +666,8 @@ def mattacku(
         j = _rnd(rng, 20 + i)
         if tmp > j:
             prev[i] = M_ATTK_HIT
-            hit_events, dmg = hitmu(world, mdat, mon, hero, mattk, rng)
+            hit_events, _dmg = hitmu(world, mdat, mon, hero, mattk, rng)
             yield hit_events
-            hero_hp -= dmg
         else:
             prev[i] = M_ATTK_MISS
             yield missmu(mon, mattk, nearmiss=(tmp == j))

@@ -324,7 +324,7 @@ rn2 directly.
 
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+from typing import Generator, List, Optional, Tuple
 
 from . import mkobj, objects_defs, weapon
 from .drop import dropy, flooreffects
@@ -1684,12 +1684,20 @@ def explode_generic(
     killer: str,
     dmg_type: DamageType,
     rng,
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: explode (src/explode.c 199-700), the TRAP_EXPLODE / AD_MAGM
     subset -- the port's general 3x3 blast walk, parameterised the way
     C parameterises ``olet`` / ``type`` (the caller supplies the blast's
     name and damage type instead of C's olet table; the port's only
     generic caller today is the magical-trap dig, traps.py).
+
+    AN EFFECT-YIELDING PRODUCER (the mhitm generator protocol): the
+    blast intents are YIELDED and the driver (``core.rules.run_effects``)
+    applies them before the walk resumes -- the trap chain delegates here
+    with ``yield from`` (PLAN-TRAP-PURE.md).  The other explode callers
+    (``explode_fire`` / ``explode_monster``, the scroll and the gas
+    spore) are still the L1 list producers that apply their own
+    ``DamageEvent``s inline -- a measured pass of their own.
 
     C's shape, kept: the "Boom!" line (451-452 -- C's olet !=
     SCROLL_CLASS, so the blast is HEARD -- the port voices it); the
@@ -1726,9 +1734,8 @@ def explode_generic(
     (AD_MAGM is not AD_FIRE, so no burnarmor; the Invulnerable and
     Antimagic arms read the properties, no dice).
     """
-    events: List[Event] = []
     # C 451-452: the noise (olet != SCROLL_CLASS, so the blast is heard)
-    events.append(MessageEvent("Boom!"))
+    yield [MessageEvent("Boom!")]
     # C 454-588: the monster half first, in the row-major walk
     for i in range(3):
         for j in range(3):
@@ -1743,7 +1750,7 @@ def explode_generic(
                 # explode_monster discipline)
                 continue
             if can_see(world, sq):
-                events.append(MessageEvent(f"{mtmp.name} is caught in the {str_name}!"))
+                yield [MessageEvent(f"{mtmp.name} is caught in the {str_name}!")]
             if mtmp.mdata is not None and resists_magm(mtmp.mdata):
                 # C 517-526: EXPL_MON (explosionmask's AD_MAGM arm) --
                 # the blast deals NO damage to a magic resistor, and NO
@@ -1752,7 +1759,7 @@ def explode_generic(
             if _resists_magic_blast(world, mtmp, rng, alev=world.hero_ulevel):
                 # C 534-538: resist() answered -- the line, then half
                 if can_see(world, sq):
-                    events.append(MessageEvent(f"{mtmp.name} resists the {str_name}!"))
+                    yield [MessageEvent(f"{mtmp.name} resists the {str_name}!")]
                 mdam = (dam + 1) // 2
             else:
                 mdam = dam
@@ -1760,18 +1767,14 @@ def explode_generic(
             # takes neither.  The choke point applies the magic-
             # resistance again (rules.apply_damage's own resists check),
             # which agrees: a magic resistor never reaches the DamageEvent.
-            events += process_events(
-                world,
-                [
-                    DamageEvent(
-                        target=mtmp.id,
-                        amount=mdam,
-                        damage_type=dmg_type,
-                        source=killer,
-                    )
-                ],
-                rng,
-            )
+            yield [
+                DamageEvent(
+                    target=mtmp.id,
+                    amount=mdam,
+                    damage_type=dmg_type,
+                    source=killer,
+                )
+            ]
     # C 590-683: the hero's injury LAST -- only when the hero stands
     # on a blast square (C's uhurt gate, 465-466: u_at(xx, yy) inside
     # the 3x3 walk).  C's caught-in line reads str ("explosion", 440-
@@ -1779,14 +1782,11 @@ def explode_generic(
     # explosion", 657-659) -- the two strings differ for this caller.
     hx, hy = world.hero.pos
     if abs(hx - pos[0]) <= 1 and abs(hy - pos[1]) <= 1:
-        events += _hero_blast_injury(
-            world, world.hero, dam, killer, rng, dmg_type, str_name
-        )
+        yield _hero_blast_intents(world, world.hero, dam, killer, dmg_type, str_name)
     # C 693-699: explosions are noisy -- wake_nearto(x, y, max(50,
     # dam * dam)) in SQUARED distance (mon.c 4390)
     noise = max(50, dam * dam)
-    events += _wake_nearto(world, world.hero, pos, noise)
-    return events
+    yield _wake_nearto_intents(world, world.hero, pos, noise)
 
 
 def _hero_blast_injury(
@@ -1824,27 +1824,40 @@ def _hero_blast_injury(
 
     C's ``exercise(A_STR, FALSE)`` (682) is a named skip (the module
     rule)."""
-    events: List[Event] = []
-    # C 594-604: the verbose caught-in line -- NOT sight-gated (C's
-    # gate is ``flags.verbose && (type < 0 || olet != SCROLL_CLASS)``
-    # and this caller's type is negative, so it always prints; the
-    # MONSTER half's caught-in lines ARE cansee-gated, 505-509)
-    events.append(MessageEvent(f"You are caught in the {str_name or killer}!"))
+    # the INTENT half is shared with the generator producer
+    # explode_generic (``_hero_blast_intents``); this list wrapper pumps
+    # it through the choke point for the older explode callers
+    return process_events(
+        world,
+        _hero_blast_intents(world, hero, dam, killer, dmg_type, str_name),
+        rng,
+    )
+
+
+def _hero_blast_intents(
+    world: World,
+    hero: Monster,
+    dam: int,
+    killer: str,
+    dmg_type: DamageType = DamageType.MELEE,
+    str_name: Optional[str] = None,
+) -> List[Event]:
+    """The INTENT half of ``_hero_blast_injury``: the caught-in line, the
+    Invulnerable arm's line, and the bare ``DamageEvent`` the driver
+    applies (``explode_generic`` is an effect-yielding producer and
+    yields this batch; ``_hero_blast_injury`` is the list-shaped wrapper
+    the older explode callers still use)."""
+    events: List[Event] = [MessageEvent(f"You are caught in the {str_name or killer}!")]
     if has_property(world, hero, Prop.INVULNERABLE):
-        # C 608-610: Invulnerable -- unharmed, no damage at all
         events.append(MessageEvent("You are unharmed!"))
         return events
-    events += process_events(
-        world,
-        [
-            DamageEvent(
-                target=hero.id,
-                amount=dam,
-                damage_type=dmg_type,
-                source=killer,
-            )
-        ],
-        rng,
+    events.append(
+        DamageEvent(
+            target=hero.id,
+            amount=dam,
+            damage_type=dmg_type,
+            source=killer,
+        )
     )
     return events
 
@@ -2161,6 +2174,25 @@ def _mhim(mon: Monster) -> str:
     return "it"
 
 
+def _wake_nearto_intents(
+    world: World, hero: Monster, pos, distance: int
+) -> List[Event]:
+    """The INTENT half of ``_wake_nearto``: the sleep-clear StatusEvents for
+    every non-hero monster on this level within SQUARED distance
+    ``distance``.  The generator producers (``explode_generic``) yield
+    this list; ``_wake_nearto`` is the list-shaped wrapper (it pumps it
+    through ``process_events``)."""
+    events: List[Event] = []
+    for other in world.actors.values():
+        if other.is_hero or not other.alive or other.lev != world.lev:
+            continue
+        dx = other.pos[0] - pos[0]
+        dy = other.pos[1] - pos[1]
+        if dx * dx + dy * dy < distance:
+            events.append(StatusEvent(target=other.id, effect="wake", duration=0))
+    return events
+
+
 def _wake_nearto(world: World, hero: Monster, pos, distance: int) -> List[Event]:
     """C: wake_nearto(x, y, dist) (mon.c 4390): every non-hero monster
     on this level within SQUARED distance ``dist`` wakes.  The port's
@@ -2169,19 +2201,9 @@ def _wake_nearto(world: World, hero: Monster, pos, distance: int) -> List[Event]
     skips); the wake goes THROUGH the choke point (an emitted
     StatusEvent is an intent -- only process_events clears the sleep
     counter)."""
-    events: List[Event] = []
-    for other in world.actors.values():
-        if other.is_hero or not other.alive or other.lev != world.lev:
-            continue
-        dx = other.pos[0] - pos[0]
-        dy = other.pos[1] - pos[1]
-        if dx * dx + dy * dy < distance:
-            events += process_events(
-                world,
-                [StatusEvent(target=other.id, effect="wake", duration=0)],
-                rng=None,
-            )
-    return events
+    return process_events(
+        world, _wake_nearto_intents(world, hero, pos, distance), rng=None
+    )
 
 
 def _seffect_punishment(world: World, mon: Monster, scroll: Item, rng) -> List[Event]:

@@ -25,17 +25,24 @@ from conftest import SeqRng, make_hero, make_map, make_monster, make_world
 
 from core import rules
 from core.events import (
+    BurnArmorEvent,
     DamageEvent,
     DisplaceEvent,
     ErodeArmorEvent,
+    MeatingEvent,
     MessageEvent,
     MonsterStoneEvent,
     StatusEvent,
+    TrapChangeEvent,
+    TrapDestroyedEvent,
+    TrapKnowledgeEvent,
+    TrapSeenEvent,
+    TrapTriggeredEvent,
     WieldEvent,
 )
 from core.monst import MONS, PM_NAMES
 from core.objects import ObjClass, ObjType, W_WEP
-from core.types import DamageType, Item, Monster, ObjectType
+from core.types import DamageType, Item, Monster, ObjectType, Trap, TrapType
 
 
 def _row(kind: str):
@@ -273,3 +280,122 @@ def test_wield_event_with_no_item_only_stores_the_check_state():
     )
     assert out == []
     assert orc.weapon_check == 1
+
+
+# ------------------------------------------------------------
+# PLAN-TRAP-PURE.md: the trap-chain intents and their appliers
+# ------------------------------------------------------------
+
+
+def _trap_world(trap_type=TrapType.PIT, trap_id="trap_0"):
+    w = _world([_mon("goblin")])
+    w.traps[trap_id] = Trap(id=trap_id, trap_type=trap_type, pos=(7, 4))
+    return w
+
+
+def test_trap_triggered_event_writes_the_flag_and_passes_through():
+    """``TrapTriggeredEvent`` is an INTENT now: the applier writes
+    ``Trap.triggered`` (the old ``trap.triggered = True`` inline) and
+    the event stays in the stream (the trigger's record)."""
+    w = _trap_world()
+    trap = w.traps["trap_0"]
+    out = rules.process_events(w, [TrapTriggeredEvent("trap_0", "goblin_0")], SeqRng())
+    assert trap.triggered
+    assert out == [TrapTriggeredEvent("trap_0", "goblin_0")]
+
+
+def test_trap_seen_event_writes_the_seen_flag_and_passes_through():
+    w = _trap_world()
+    trap = w.traps["trap_0"]
+    out = rules.process_events(w, [TrapSeenEvent("trap_0")], SeqRng())
+    assert trap.seen
+    assert out == [TrapSeenEvent("trap_0")]
+
+
+def test_trap_destroyed_event_removes_the_trap():
+    """C's deltrap: the magical-trap blast deletes its trap (the old
+    ``delfloortrap`` call)."""
+    w = _trap_world(TrapType.ANTI_MAGIC)
+    out = rules.process_events(w, [TrapDestroyedEvent("trap_0")], SeqRng())
+    assert out == []
+    assert "trap_0" not in w.traps
+
+
+def test_trap_change_event_downgrades_the_trap_type():
+    """C 3788's ``trap->ttyp = PIT`` -- the metallivorous spiked-pit munch."""
+    w = _trap_world(TrapType.SPIKED_PIT)
+    out = rules.process_events(w, [TrapChangeEvent("trap_0", TrapType.PIT)], SeqRng())
+    assert out == []
+    assert w.traps["trap_0"].trap_type == TrapType.PIT
+
+
+def test_trap_knowledge_event_runs_both_writers():
+    """C 3819-3820: the triggering actor's ``mon_learns_traps`` and the
+    watcher walk (``mons_see_trap``).  The goblin is on the trap's square,
+    the watcher (a kobold) sees it from the clear all-floor map."""
+    w = _trap_world(TrapType.PIT)
+    watcher = _mon("kobold", pos=(5, 4))
+    watcher.id = "kobold_0"
+    watcher.mtrapseen = 0
+    w.actors["kobold_0"] = watcher
+    goblin = w.actors["goblin_0"]
+    goblin.pos = (7, 4)
+    from core.vision import vision_recalc
+
+    vision_recalc(w)
+    w.map.viz_clear = [[True] * w.map.width for _ in range(w.map.height)]
+    out = rules.process_events(w, [TrapKnowledgeEvent("trap_0", "goblin_0")], SeqRng())
+    assert out == []
+    bit = 1 << (1 - 1)  # TRAP_TTYPS[PIT] == 1
+    assert goblin.mtrapseen == bit
+    assert watcher.mtrapseen == bit
+
+
+def test_burn_armor_event_routes_to_the_worn_choke_point():
+    """A bare monster wears nothing: ``worn.burnarmor`` spends its 5-way
+    slot pick (1 = the torso tier) and finds no piece, so the applier is a
+    no-op with no event."""
+    w = _world([_mon("orc")])
+    out = rules.process_events(w, [BurnArmorEvent(target="orc_0")], SeqRng(1))
+    assert out == []
+
+
+def test_meating_event_sets_the_counter():
+    w = _world([_mon("orc")])
+    out = rules.process_events(w, [MeatingEvent("orc_0", 5)], SeqRng())
+    assert out == []
+    assert w.actors["orc_0"].meating == 5
+
+
+def test_status_stuck_intent_can_suppress_the_setter_message():
+    """The trap effects speak their own flavour line: the pit's
+    ``StatusEvent(..., message=False)`` must NOT print the web's
+    "is stuck in a web!" line (C's message=FALSE on the trapeffect arm)."""
+    w = _world([_mon("goblin")])
+    goblin = w.actors["goblin_0"]
+    quiet = rules.process_events(
+        w, [StatusEvent("goblin_0", "stuck", 10, message=False)], SeqRng()
+    )
+    assert goblin.stuck == 10
+    assert not any(isinstance(e, MessageEvent) for e in quiet)
+    loud = rules.process_events(w, [StatusEvent("goblin_0", "stuck", 10)], SeqRng())
+    assert any("stuck in a web" in e.text for e in loud if isinstance(e, MessageEvent))
+
+
+def test_run_effects_drives_a_trap_producer_before_the_resume():
+    """The trap-chain contract: the producer sees the APPLIED trap flag
+    when it resumes (the driver pumped the batch through the appliers)."""
+    w = _trap_world()
+    trap = w.traps["trap_0"]
+    seen = []
+
+    def producer():
+        yield [TrapTriggeredEvent("trap_0", "goblin_0")]
+        seen.append(trap.triggered)
+        return None
+
+    result, events = rules.run_effects(w, producer(), SeqRng())
+    assert result is None
+    assert seen == [True]
+    assert trap.triggered
+    assert events == [TrapTriggeredEvent("trap_0", "goblin_0")]
