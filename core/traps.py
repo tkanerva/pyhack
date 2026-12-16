@@ -23,12 +23,19 @@ from __future__ import annotations
 
 from typing import Callable, List, Optional
 
-from .events import Event, MessageEvent, TrapSeenEvent, TrapTriggeredEvent
+from .events import (
+    Event,
+    MessageEvent,
+    MonsterStoneEvent,
+    TrapSeenEvent,
+    TrapTriggeredEvent,
+)
 from .mondata import haseyes, is_animal, metallivorous, mindless, mon_learns_traps
 from .mondata_data import PM_BAT
 from .rules import (
     apply_damage,
     apply_stuck,
+    process_events,
     put_to_sleep,
     resists,
     roll,
@@ -547,8 +554,9 @@ def minstapetrify(world: World, mon, byplayer: bool, rng) -> List[Event]:
     C's cansee gate reads the port's ``can_see``) and the two tails:
     the ``byplayer`` arm's ``xkilled(mon, XKILL_NOMSG)`` (the port's
     forced-kill shape -- C's ``gs.stoned`` write is the hero-state
-    display, §5.1) and the FALSE arm's ``monstone`` (core.mhitm's
-    Wave-67 port).  C's ``mon_adjust_speed(mon, -3, ...)`` head is a
+    display, §5.1) and the FALSE arm's ``monstone`` (now the
+    ``MonsterStoneEvent`` intent -> core.rules.apply_monstone).
+    C's ``mon_adjust_speed(mon, -3, ...)`` head is a
     NAMED skip (no ``Monster.mspeed`` state -- the same skip as
     mcalcmove's MSLOW/MFAST arms)."""
     from .mondata import resists_ston  # local import: mondata imports nothing cyclic
@@ -570,9 +578,10 @@ def minstapetrify(world: World, mon, byplayer: bool, rng) -> List[Event]:
                 world, mon.id, mon.hp, DamageType.MELEE, mon.id, message=False
             )
     else:
-        from .mhitm import monstone  # local import: mhitm imports nothing cyclic
-
-        monstone(world, mon, rng)
+        # C: monstone(mon) -- the MonsterStoneEvent intent, applied by
+        # the core choke point (core.rules.apply_monstone; the home
+        # moved out of core.mhitm with PLAN-MHITM-PURE.md phase 1)
+        events += process_events(world, [MonsterStoneEvent(target=mon.id)], rng)
     return events
 
 

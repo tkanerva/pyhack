@@ -458,7 +458,7 @@ def pet_ranged_attk(
     from .mhitm import mattackm  # local import: mhitm reads no cycle
     from .mhitu import M_ATTK_AGR_DIED, M_ATTK_DEF_DIED, M_ATTK_HIT, M_ATTK_MISS
     from .mhitu import mattacku  # local import
-    from .rules import process_events  # local import
+    from .rules import process_events, run_effects  # local import
 
     events: List[Event] = []
     # C 896-901: the hunger head -- a minion is never hungry (dead,
@@ -480,7 +480,9 @@ def pet_ranged_attk(
             mstatus = M_ATTK_HIT
         else:
             # C 922-925: the pet attacks another monster
-            mstatus, atk_events = mattackm(world, mon, mtarg, rng)
+            mstatus, atk_events = run_effects(
+                world, mattackm(world, mon, mtarg, rng), rng
+            )
             events += atk_events
             # C 927-929: the aggressor died
             if mstatus & M_ATTK_AGR_DIED:
@@ -495,7 +497,9 @@ def pet_ranged_attk(
             ):
                 mptr = mtarg.mdata
                 if not is_blind(mtarg) and mptr is not None and haseyes(mptr):
-                    resp_status, resp_events = mattackm(world, mtarg, mon, rng)
+                    resp_status, resp_events = run_effects(
+                        world, mattackm(world, mtarg, mon, rng), rng
+                    )
                     events += resp_events
                     # C 949-950: the pet (the original aggressor) died
                     if resp_status & M_ATTK_DEF_DIED:
@@ -1037,6 +1041,7 @@ def dog_move(
     )
     from .mhitm import mattackm  # local import: mhitm reads no cycle
     from .mhitu import M_ATTK_AGR_DIED, M_ATTK_DEF_DIED, M_ATTK_HIT
+    from .rules import run_effects  # the generator driver
     from .traps import check_traps, t_at  # local import: traps reads no cycle
 
     hero = world.hero
@@ -1187,7 +1192,9 @@ def dog_move(
                 return MMOVE_NOTHING, events
             # C 1151-1153: the attack (gb.bhitpos / gn.notonhead are
             # dead -- no long worms; the target is the monster's square)
-            mstatus, atk_events = mattackm(world, mon, mtmp2, rng)
+            mstatus, atk_events = run_effects(
+                world, mattackm(world, mon, mtmp2, rng), rng
+            )
             events += atk_events
             # C 1156-1157: the aggressor died
             if mstatus & M_ATTK_AGR_DIED:
@@ -1206,7 +1213,9 @@ def dog_move(
                     mtmp2.movement -= NORMAL_SPEED
                 else:
                     mtmp2.movement = 0
-                ret_status, ret_events = mattackm(world, mtmp2, mon, rng)
+                ret_status, ret_events = run_effects(
+                    world, mattackm(world, mtmp2, mon, rng), rng
+                )
                 events += ret_events
                 # C 1168-1169: the defender (the original aggressor) died
                 if ret_status & M_ATTK_DEF_DIED:
@@ -1218,8 +1227,9 @@ def dog_move(
             if better_with_displacing and not _undesirable_disp(world, mon, pos):
                 from .mhitm import mdisplacem  # local import
 
-                disp_events: List[Event] = []
-                mstatus = mdisplacem(world, mon, blocker, False, rng, disp_events)
+                mstatus, disp_events = run_effects(
+                    world, mdisplacem(world, mon, blocker, False, rng), rng
+                )
                 events += disp_events
                 if mstatus & M_ATTK_DEF_DIED:
                     return MMOVE_DIED, events

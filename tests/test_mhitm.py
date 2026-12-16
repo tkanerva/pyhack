@@ -24,8 +24,8 @@ messages ride the events list."""
 
 from conftest import SeqRng, make_hero, make_map, make_monster, make_world
 
-from core import mhitm, monmove
-from core.events import MessageEvent
+from core import mhitm, monmove, rules
+from core.events import DamageEvent, DeathEvent, MessageEvent
 from core.monst import MONS, PM_NAMES
 from core.objects import ObjType
 from core.types import Item, Monster
@@ -71,6 +71,20 @@ def _msgs(events):
     return [e.text for e in events if isinstance(e, MessageEvent)]
 
 
+def _attack(w, magr, mdef, rng):
+    """Drive ``mattackm``'s effect-yielding generator through the core
+    driver (PLAN-MHITM-PURE.md): returns the historical ``(result,
+    events)`` pair (the result bits and the applied event stream)."""
+    produce = mhitm.mattackm
+    return rules.run_effects(w, produce(w, magr, mdef, rng), rng)
+
+
+def _displace(w, magr, mdef, rng, quietly=False):
+    """The ``mdisplacem`` twin of ``_attack``."""
+    produce = mhitm.mdisplacem
+    return rules.run_effects(w, produce(w, magr, mdef, quietly, rng), rng)
+
+
 def _sight(w):
     """The all-floor fixture's sight: vision_recalc then every square
     marked clear (the test_monmove _fill_sight pattern)."""
@@ -105,7 +119,7 @@ def test_mattackm_orc_bare_handed_hit_message_and_damage():
     _sight(w)  # gv.vis: the hit line, not the noises arm
     rng = SeqRng(1, 8)  # rnd(20 + 0) == 1 -> tmp 10 > 1: hit; d(1,8) = 8
     hp_before = goblin.hp
-    result, events = mhitm.mattackm(w, orc, goblin, rng)
+    result, events = _attack(w, orc, goblin, rng)
     assert result & mhitm.M_ATTK_HIT
     assert goblin.hp == hp_before - 8
     assert "the Orc hits it." in _msgs(events)
@@ -120,11 +134,11 @@ def test_mattackm_dieroll_boundary_miss():
     orc = w.actors["orc_0"]
     goblin = w.actors["goblin_0"]
     hp_before = goblin.hp
-    result, _events = mhitm.mattackm(w, orc, goblin, SeqRng(10))
+    result, _events = _attack(w, orc, goblin, SeqRng(10))
     assert result == mhitm.M_ATTK_MISS
     assert goblin.hp == hp_before
     # 9: a hit (the boundary moved by one)
-    result, _events = mhitm.mattackm(w, orc, goblin, SeqRng(9, 5))
+    result, _events = _attack(w, orc, goblin, SeqRng(9, 5))
     assert result & mhitm.M_ATTK_HIT  # d(1,8) = 5
 
 
@@ -138,7 +152,7 @@ def test_mattackm_confused_defender_gets_plus4_and_wakes():
     )
     orc = w.actors["orc_0"]
     goblin = w.actors["goblin_0"]
-    result, _events = mhitm.mattackm(w, orc, goblin, SeqRng(13, 4))
+    result, _events = _attack(w, orc, goblin, SeqRng(13, 4))
     assert result & mhitm.M_ATTK_HIT  # d(1,8) = 4
     assert goblin.sleeping == 0  # the wake write
 
@@ -149,7 +163,7 @@ def test_mattackm_helpless_attacker_does_nothing():
     w = _world(monsters=[_mon("orc", pos=(8, 4)), _mon("goblin", pos=(7, 4))])
     orc = w.actors["orc_0"]
     orc.sleeping = 2
-    result, events = mhitm.mattackm(w, orc, w.actors["goblin_0"], SeqRng())
+    result, events = _attack(w, orc, w.actors["goblin_0"], SeqRng())
     assert result == mhitm.M_ATTK_MISS
     assert events == []
 
@@ -161,13 +175,13 @@ def test_mattackm_grid_bug_cannot_attack_at_angle():
     w = _world(monsters=[_mon("grid bug", pos=(8, 4)), _mon("goblin", pos=(7, 3))])
     bug = w.actors["grid_bug_0"]
     goblin = w.actors["goblin_0"]
-    result, events = mhitm.mattackm(w, bug, goblin, SeqRng())
+    result, events = _attack(w, bug, goblin, SeqRng())
     assert result == mhitm.M_ATTK_MISS
     assert events == []
     # head-on (same y): the gate passes -- rnd(20) == 20 vs tmp = 10:
     # the miss rides the unseen noises arm
     goblin.pos = (7, 4)
-    result, events = mhitm.mattackm(w, bug, goblin, SeqRng(20))
+    result, events = _attack(w, bug, goblin, SeqRng(20))
     assert result == mhitm.M_ATTK_MISS
     assert "You hear some noises." in _msgs(events)
 
@@ -181,9 +195,9 @@ def test_mattackm_elf_hates_orcs_plus1():
     w = _world(monsters=[_mon("elf", pos=(8, 4)), _mon("orc", pos=(7, 4))])
     elf = w.actors["elf_0"]
     orc = w.actors["orc_0"]
-    result, _events = mhitm.mattackm(w, elf, orc, SeqRng(11))
+    result, _events = _attack(w, elf, orc, SeqRng(11))
     assert result == mhitm.M_ATTK_MISS  # 11 > 11: no hit
-    result, _events = mhitm.mattackm(w, elf, orc, SeqRng(10, 6))
+    result, _events = _attack(w, elf, orc, SeqRng(10, 6))
     assert result & mhitm.M_ATTK_HIT  # 11 > 10: the +1 fired; d(1,8)=6
 
 
@@ -194,7 +208,7 @@ def test_mattackm_mundetected_defender_is_revealed():
     orc = w.actors["orc_0"]
     goblin = w.actors["goblin_0"]
     goblin.mundetected = True
-    mhitm.mattackm(w, orc, goblin, SeqRng(1, 8))
+    _attack(w, orc, goblin, SeqRng(1, 8))
     assert goblin.mundetected is False
 
 
@@ -210,7 +224,7 @@ def test_mattackm_orc_kills_goblin_returns_def_died():
     )
     orc = w.actors["orc_0"]
     goblin = w.actors["goblin_0"]
-    result, events = mhitm.mattackm(w, orc, goblin, SeqRng(1, 1))  # hit, d(1,8)=1
+    result, events = _attack(w, orc, goblin, SeqRng(1, 1))  # hit, d(1,8)=1
     assert result & mhitm.M_ATTK_DEF_DIED
     assert not goblin.alive
     assert any("dies" in m for m in _msgs(events))
@@ -228,7 +242,7 @@ def test_mattackm_same_kind_reads_it_too():
     att = w.actors["orc_0"]
     vic = w.actors["orc_1"]
     _sight(w)
-    result, events = mhitm.mattackm(w, att, vic, SeqRng(1, 3))
+    result, events = _attack(w, att, vic, SeqRng(1, 3))
     assert result & mhitm.M_ATTK_HIT
     assert "the Orc hits it, too." in _msgs(events)
 
@@ -257,7 +271,7 @@ def test_passivemm_floating_eye_freeze_line_and_damage():
     _sight(w)  # gv.vis: the frozen line
     # draws: the dieroll rnd(20) (miss), d(3,70) = 30+40+5, the
     # rn2(3) gate = 1
-    result, events = mhitm.mattackm(w, orc, eye, SeqRng(20, 30, 40, 5, 1))
+    result, events = _attack(w, orc, eye, SeqRng(20, 30, 40, 5, 1))
     assert "the Orc is frozen by it." in _msgs(events)
     assert not orc.alive  # 75 damage vs 8 hp
     assert result & mhitm.M_ATTK_AGR_DIED
@@ -277,7 +291,7 @@ def test_passivemm_blue_jelly_cold_chill():
     _sight(w)  # gv.vis: the cold line
     # draws: the dieroll (miss at 20), the passive dice d(5,6), the
     # rn2(3) gate = 1
-    result, events = mhitm.mattackm(w, orc, jelly, SeqRng(20, 3, 4, 5, 6, 1, 1))
+    result, events = _attack(w, orc, jelly, SeqRng(20, 3, 4, 5, 6, 1, 1))
     assert "the Orc is suddenly very cold!" in _msgs(events)
     assert not orc.alive  # 19 damage vs 8 hp
     assert result & mhitm.M_ATTK_AGR_DIED
@@ -296,7 +310,7 @@ def test_passivemm_no_passive_no_draw():
     # = 4), then the orc's passive scan finds nothing -- NO extra
     # draws.  The orc's hp is max(cwt // 100, 8) = max(8, 8) = 8 (the
     # table row's cwt 850 -> 8), so 8 - 4 = 4: it survives.
-    result, _events = mhitm.mattackm(w, goblin, orc, SeqRng(1, 4))
+    result, _events = _attack(w, goblin, orc, SeqRng(1, 4))
     assert result & mhitm.M_ATTK_HIT
     assert orc.hp == 8 - 4
 
@@ -320,7 +334,7 @@ def test_hitmm_unseen_action_is_noises():
     orc = w.actors["orc_0"]
     goblin = w.actors["goblin_0"]
     # no _sight(): can_see is False everywhere -> gv.vis false
-    result, events = mhitm.mattackm(w, orc, goblin, SeqRng(1, 8))
+    result, events = _attack(w, orc, goblin, SeqRng(1, 8))
     assert result & mhitm.M_ATTK_HIT
     assert "You hear some noises." in _msgs(events)
     assert not any("distance" in m for m in _msgs(events))
@@ -366,7 +380,7 @@ def test_hitmm_silver_sear_line():
     )
     att.inventory.append(wep)
     _sight(w)
-    result, events = mhitm.mattackm(w, att, vic, SeqRng(1, 2))
+    result, events = _attack(w, att, vic, SeqRng(1, 2))
     assert result & mhitm.M_ATTK_HIT
     msgs = _msgs(events)
     assert any("swings" in m and "silver blade" in m for m in msgs)
@@ -482,7 +496,7 @@ def test_mattackm_armed_monster_spends_the_attack_wielding():
     dagger = _wielded_item("dagger", "orc_0", "w_dagger", wield=False)
     orc.inventory.append(dagger)
     hp_before = goblin.hp
-    result, events = mhitm.mattackm(w, orc, goblin, SeqRng())
+    result, events = _attack(w, orc, goblin, SeqRng())
     assert result == mhitm.M_ATTK_MISS
     assert goblin.hp == hp_before
     assert dagger.owornmask & 0x100  # W_WEP: the wield landed
@@ -504,7 +518,7 @@ def test_mattackm_bare_handed_tripwire_unchanged():
     orc = w.actors["orc_0"]
     goblin = w.actors["goblin_0"]
     hp_before = goblin.hp
-    result, events = mhitm.mattackm(w, orc, goblin, SeqRng(1, 8))
+    result, events = _attack(w, orc, goblin, SeqRng(1, 8))
     assert result & mhitm.M_ATTK_HIT
     assert goblin.hp == hp_before - 8
 
@@ -529,13 +543,13 @@ def test_mattackm_wielded_dagger_moves_the_dieroll_boundary():
     orc.inventory.append(dagger)
     _sight(w)
     hp_before = goblin.hp
-    result, events = mhitm.mattackm(w, orc, goblin, SeqRng(11, 8))
+    result, events = _attack(w, orc, goblin, SeqRng(11, 8))
     assert result & mhitm.M_ATTK_HIT
     assert goblin.hp == hp_before - 8
     msgs = _msgs(events)
     assert any("swings" in m and "dagger" in m for m in msgs)
     # the boundary: 12 misses (11 hit above; the weapon moved it by one)
-    result, _events = mhitm.mattackm(w, orc, goblin, SeqRng(12, 8))
+    result, _events = _attack(w, orc, goblin, SeqRng(12, 8))
     assert result == mhitm.M_ATTK_MISS
 
 
@@ -557,8 +571,7 @@ def test_mdisplacem_swaps_and_messages():
     goblin = w.actors["goblin_0"]
     goblin.sleeping = 3
     _sight(w)
-    events = []
-    result = mhitm.mdisplacem(w, displacer, goblin, False, SeqRng(3), events)
+    result, events = _displace(w, displacer, goblin, SeqRng(3))
     assert result == mhitm.M_ATTK_HIT
     assert displacer.pos == (7, 4)
     assert goblin.pos == (8, 4)
@@ -575,8 +588,7 @@ def test_mdisplacem_one_in_seven_failure():
     displacer = w.actors["displacer_beast_0"]
     goblin = w.actors["goblin_0"]
     goblin.sleeping = 3
-    events = []
-    result = mhitm.mdisplacem(w, displacer, goblin, False, SeqRng(0), events)
+    result, events = _displace(w, displacer, goblin, SeqRng(0))
     assert result == mhitm.M_ATTK_MISS
     assert displacer.pos == (8, 4)
     assert goblin.pos == (7, 4)
@@ -817,7 +829,7 @@ def test_mattackm_pyrolisk_gazes_and_burns_the_goblin():
     pyr = w.actors["pyrolisk_0"]
     goblin = w.actors["goblin_0"]
     _sight(w)
-    result, events = mhitm.mattackm(w, pyr, goblin, SeqRng(3, 3, 19))
+    result, events = _attack(w, pyr, goblin, SeqRng(3, 3, 19))
     assert result & mhitm.M_ATTK_HIT  # the gaze hit
     assert goblin.hp == 14  # 20 - 6
     msgs = _msgs(events)
@@ -845,7 +857,7 @@ def test_mattackm_gaze_at_a_blind_defender_does_nothing():
     pyr = w.actors["pyrolisk_0"]
     goblin = w.actors["goblin_0"]
     _sight(w)
-    result, events = mhitm.mattackm(w, pyr, goblin, SeqRng(19))
+    result, events = _attack(w, pyr, goblin, SeqRng(19))
     assert result == mhitm.M_ATTK_MISS
     assert goblin.hp == 20  # untouched (the bite missed on the die)
     msgs = _msgs(events)
@@ -879,7 +891,7 @@ def test_mattackm_engulf_to_hit_gate_and_gulp_arms():
     _sight(w)
     # miss on slot 0 (dieroll 11 vs tmp 10), then slot 1 hits (1) and
     # the gulp's d(2,6) = 4 + 4 = 8
-    result, events = mhitm.mattackm(w, trapper, goblin, SeqRng(11, 1, 4, 4))
+    result, events = _attack(w, trapper, goblin, SeqRng(11, 1, 4, 4))
     assert result & mhitm.M_ATTK_HIT
     assert goblin.hp == 12  # 20 - 8
     msgs = _msgs(events)
@@ -907,7 +919,7 @@ def test_mattackm_engulf_trapped_defender_is_refused():
     _sight(w)
     # slot 0: to-hit miss (11 vs 10); slot 1: the to-hit HITS (1) but
     # the trapped gate refuses -- no gulpmm draws
-    result, events = mhitm.mattackm(w, trapper, goblin, SeqRng(11, 1))
+    result, events = _attack(w, trapper, goblin, SeqRng(11, 1))
     assert result == mhitm.M_ATTK_MISS
     assert goblin.hp == 20  # untouched
     msgs = _msgs(events)
@@ -937,7 +949,7 @@ def test_mattackm_engulf_size_gate_blocks_a_huge_defender():
     _sight(w)
     # slot 0: to-hit miss (11 vs 10); slot 1: the to-hit HITS (1) but
     # the size gate refuses (MZ_HUGE defender) -- no gulpmm draws
-    result, events = mhitm.mattackm(w, trapper, dragon, SeqRng(11, 1))
+    result, events = _attack(w, trapper, dragon, SeqRng(11, 1))
     assert result == mhitm.M_ATTK_MISS
     assert dragon.hp == 30  # untouched
     msgs = _msgs(events)
@@ -966,7 +978,7 @@ def test_mattackm_red_naga_breath_at_point_blank_range_is_refused():
     naga = w.actors["red_naga_0"]
     goblin = w.actors["goblin_0"]
     _sight(w)
-    result, events = mhitm.mattackm(w, naga, goblin, SeqRng(1, 3, 3))
+    result, events = _attack(w, naga, goblin, SeqRng(1, 3, 3))
     # slot 0: the bite hits (1 vs 10), d(2,4) = 6; slot 1: the BREATH
     # arm refuses (adjacent -- C 560-563, attk = 0, no draw); the
     # remaining slots are NO_ATK (no draws)
@@ -1010,7 +1022,7 @@ def test_mattackm_red_naga_breathes_fire_at_a_distant_monster():
     naga = w.actors["red_naga_0"]
     goblin = w.actors["goblin_0"]
     _sight(w)  # the m_lined_up_mon gate reads clear_path
-    result, _events = mhitm.mattackm(w, naga, goblin, SeqRng(1, 0, 1, 3, 3, 5, 5))
+    result, _events = _attack(w, naga, goblin, SeqRng(1, 0, 1, 3, 3, 5, 5))
     assert result & mhitm.M_ATTK_HIT  # C 552-555: pretend we hit
     assert goblin.hp == 14  # 20 - 6
     assert naga.mspec_used == 0  # the !utarget short-circuit
@@ -1070,7 +1082,7 @@ def test_mattackm_spit_at_a_distant_monster_venom_stops_at_it():
     naga = w.actors["naga_0"]
     goblin = w.actors["goblin_0"]
     _sight(w)  # the m_lined_up_mon gate reads clear_path
-    result, events = mhitm.mattackm(w, naga, goblin, SeqRng(0, 5, 3, 2))
+    result, events = _attack(w, naga, goblin, SeqRng(0, 5, 3, 2))
     assert result & mhitm.M_ATTK_HIT  # C 552-555: pretend we hit
     assert goblin.hp == 20 - 5  # the _mon goblin's hp is 20
     msgs = _msgs(events)
@@ -1098,7 +1110,7 @@ def test_mattackm_spit_at_point_blank_range_is_refused():
     naga = w.actors["naga_0"]
     goblin = w.actors["goblin_0"]
     _sight(w)
-    result, events = mhitm.mattackm(w, naga, goblin, SeqRng(1, 3, 3))
+    result, events = _attack(w, naga, goblin, SeqRng(1, 3, 3))
     # slot 0: the bite hits (1 vs 10), d(2,6) = 6; slot 1: the SPIT
     # arm refuses (adjacent -- C 560-563, attk = 0, no draw)
     assert result & mhitm.M_ATTK_HIT
@@ -1161,7 +1173,7 @@ def test_mattackm_goblin_touching_a_cockatrice_is_stoned():
     goblin = w.actors["goblin_0"]
     cock = w.actors["cockatrice_0"]
     _sight(w)
-    result, events = mhitm.mattackm(w, goblin, cock, _StatRng(1, 3, 1, 0))
+    result, events = _attack(w, goblin, cock, _StatRng(1, 3, 1, 0))
     # C 1051-1055: the stoning head returns M_ATTK_AGR_DIED -- the
     # aggressor (the goblin) is the one monstone turns to stone; the
     # defender takes no damage at all
@@ -1218,7 +1230,7 @@ def test_mattackm_gloved_attacker_is_not_stoned():
     # mdamagem's d(1,4) (preset 3); slot 1 -- the dieroll rnd(21)
     # (preset 1: the hit) + the touch's d(0,0) = 0 -- the stoning
     # head's gate PASSES (the gloves), so no statue is made.
-    result, events = mhitm.mattackm(w, goblin, cock, SeqRng(1, 3, 1, 0))
+    result, events = _attack(w, goblin, cock, SeqRng(1, 3, 1, 0))
     assert result & mhitm.M_ATTK_HIT
     assert goblin.alive
     assert goblin.hp == 8  # the goblin took NO damage (its own attacks)
@@ -1244,7 +1256,7 @@ def test_mdisplacem_petrifying_defender_stones_the_displacer():
     displacer = w.actors["displacer_beast_0"]
     cock = w.actors["cockatrice_0"]
     _sight(w)
-    result = mhitm.mdisplacem(w, displacer, cock, False, _StatRng(3), [])
+    result, _events = _displace(w, displacer, cock, _StatRng(3))
     assert result & mhitm.M_ATTK_AGR_DIED
     assert not displacer.alive
     assert displacer.pos == (8, 4)  # no swap
@@ -1269,8 +1281,7 @@ def test_mdisplacem_petrifying_attacker_against_plain_defender_is_not_stoned():
     cock = w.actors["cockatrice_0"]
     goblin = w.actors["goblin_0"]
     _sight(w)
-    events = []
-    result = mhitm.mdisplacem(w, cock, goblin, False, SeqRng(3), events)
+    result, events = _displace(w, cock, goblin, SeqRng(3))
     assert result & mhitm.M_ATTK_HIT
     assert cock.pos == (7, 4)  # the swap ran
     assert goblin.pos == (8, 4)
@@ -1305,9 +1316,146 @@ def test_mdisplacem_gloved_displacer_is_not_stoned():
     )
     displacer.inventory.append(gloves)
     _sight(w)
-    events = []
-    result = mhitm.mdisplacem(w, displacer, cock, False, SeqRng(3), events)
+    result, events = _displace(w, displacer, cock, SeqRng(3))
     assert result & mhitm.M_ATTK_HIT
     assert displacer.pos == (7, 4)  # the swap ran
     assert cock.pos == (8, 4)
     assert displacer.alive
+
+
+# ------------------------------------------------------------
+# PLAN-MHITM-PURE.md phase 0: the loop contract pins (the
+# death-reactive loop stops where C's DEF_DIED / AGR_DIED early exits
+# say) and the event-kind streams.
+# ------------------------------------------------------------
+
+
+def test_mattackm_loop_stops_at_a_defender_death():
+    """C 577-578: the NATTK loop must STOP after the slot that killed
+    the defender -- the next slot's die is never drawn.  The cockatrice
+    has two attack slots (AT_BITE then AT_TUCH); against a 1-hp goblin
+    slot 0 lands the kill, so the SeqRng holds EXACTLY slot 0's draws
+    (the dieroll rnd(20) = 1 and d(1,3) = 2) -- an exhausted SeqRng
+    raises IndexError, so a loop that kept going fails here.
+
+    The DEF_DIED early exit (C 577-578) and the C 379-381 "the target
+    is no longer there" skip are BOTH live and redundant here (each
+    alone covers the other -- the documented masked-gate shape: a
+    single mutation of either leaves this pin green)."""
+    w = _world(
+        monsters=[
+            _mon("cockatrice", pos=(8, 4)),
+            _mon("goblin", pos=(7, 4), hp=1, max_hp=1),
+        ]
+    )
+    att = w.actors["cockatrice_0"]
+    vic = w.actors["goblin_0"]
+    _sight(w)
+    result, events = _attack(w, att, vic, SeqRng(1, 2))
+    assert result & mhitm.M_ATTK_DEF_DIED
+    assert not vic.alive
+    # one bite line (the AT_BITE slot) -- a second slot's line would
+    # mean the loop went on after the kill
+    assert sum(1 for m in _msgs(events) if "bites" in m) == 1
+
+
+def test_zero_dice_touch_still_emits_its_hit_line():
+    """C 1025: the cockatrice's AT_TUCH (AD_STON, d(0,0)) lands with
+    ZERO damage -- the hit line is still emitted: the mdamagem
+    ``damage <= 0`` return must flush the pending batch, or the
+    generator would drop the line."""
+    w = _world(
+        monsters=[
+            _mon("cockatrice", pos=(8, 4)),
+            _mon("goblin", pos=(7, 4), hp=20, max_hp=20),
+        ]
+    )
+    att = w.actors["cockatrice_0"]
+    vic = w.actors["goblin_0"]
+    _sight(w)
+    # slot 0: AT_BITE -- dieroll rnd(20) = 1 (hit), d(1,3) = 1
+    # slot 1: AT_TUCH -- dieroll rnd(21) = 1 (hit), d(0,0) = 0
+    result, events = _attack(w, att, vic, SeqRng(1, 1, 1))
+    assert result & mhitm.M_ATTK_HIT
+    msgs = _msgs(events)
+    assert "the Cockatrice bites it." in msgs
+    assert "the Cockatrice touches it." in msgs
+    assert vic.hp == 19  # the bite's 1 only; the touch's 0 dice
+
+
+def test_event_stream_non_lethal_hit_carries_the_damage_event():
+    """PLAN-MHITM-PURE.md §4.4's ONE sanctioned stream change: the
+    driver collects the applied DamageEvent of a non-lethal hit (the
+    old in-place mdamagem dropped it).  The hit line still leads and no
+    death event is produced."""
+    w = _world(
+        monsters=[
+            _mon("orc", pos=(8, 4)),
+            _mon("goblin", pos=(7, 4), hp=20, max_hp=20),
+        ]
+    )
+    orc = w.actors["orc_0"]
+    goblin = w.actors["goblin_0"]
+    _sight(w)
+    result, events = _attack(w, orc, goblin, SeqRng(1, 8))
+    assert result & mhitm.M_ATTK_HIT
+    dmg = [e for e in events if isinstance(e, DamageEvent)]
+    assert len(dmg) == 1
+    assert dmg[0].target == "goblin_0"
+    assert dmg[0].amount == 8
+    assert not any(isinstance(e, DeathEvent) for e in events)
+
+
+def test_event_stream_lethal_hit_carries_damage_death_and_the_line():
+    """A lethal hit: the applied DamageEvent, the DeathEvent and the
+    "☠️ <name> dies!" tail all ride the returned stream (the driver
+    collects apply_damage's result)."""
+    w = _world(
+        monsters=[
+            _mon("orc", pos=(8, 4)),
+            _mon("goblin", pos=(7, 4), hp=1, max_hp=1),
+        ]
+    )
+    orc = w.actors["orc_0"]
+    goblin = w.actors["goblin_0"]
+    result, events = _attack(w, orc, goblin, SeqRng(1, 1))
+    assert result & mhitm.M_ATTK_DEF_DIED
+    kinds = [type(e) for e in events]
+    assert DamageEvent in kinds and DeathEvent in kinds
+    assert any(m.startswith("☠️") for m in _msgs(events))
+
+
+def test_event_stream_stoning_emits_the_line_and_no_death_line():
+    """The stoning head still yields NO death line: ``apply_monstone``
+    returns [] (the forced kill's apply_damage events stay dropped,
+    the old direct monstone call's stream)."""
+    w = _world(
+        monsters=[
+            _mon("goblin", pos=(8, 4)),
+            _mon("cockatrice", pos=(7, 4)),
+        ]
+    )
+    goblin = w.actors["goblin_0"]
+    cock = w.actors["cockatrice_0"]
+    _sight(w)
+    result, events = _attack(w, goblin, cock, _StatRng(1, 3, 1, 0))
+    assert result & mhitm.M_ATTK_AGR_DIED
+    assert not goblin.alive
+    assert any(m.endswith("turns to stone!") for m in _msgs(events))
+    assert not any(m.startswith("☠️") for m in _msgs(events))
+    assert not any(isinstance(e, DeathEvent) for e in events)
+
+
+def test_event_stream_displacement_has_no_damage_events():
+    """mdisplacem yields the DisplaceEvent + the line only -- no
+    DamageEvent, no DeathEvent."""
+    w = _world(
+        monsters=[_mon("displacer beast", pos=(8, 4)), _mon("goblin", pos=(7, 4))]
+    )
+    displacer = w.actors["displacer_beast_0"]
+    goblin = w.actors["goblin_0"]
+    _sight(w)
+    result, events = _displace(w, displacer, goblin, SeqRng(3))
+    assert result == mhitm.M_ATTK_HIT
+    assert not any(isinstance(e, (DamageEvent, DeathEvent)) for e in events)
+    assert "the Displacer beast moves it out of its way!" in _msgs(events)

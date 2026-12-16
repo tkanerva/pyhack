@@ -182,7 +182,7 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
-from .events import Event, MessageEvent
+from .events import Event, MessageEvent, MonsterStoneEvent
 from .hacklib import dist2, distmin, is_asleep, is_blind, is_stuck
 from .mondata import (
     acidic,
@@ -1066,9 +1066,11 @@ def _m_consume_obj(
                 # C 1441-1443's vis (canseemon) -- the port reads the
                 # hero's view (the mpickstuff line convention)
                 events.append(MessageEvent(f"The {mon.name} turns to stone!"))
-            from .mhitm import monstone  # local import: mhitm reads no cycle
+            from .rules import process_events  # local import: rules reads no cycle
 
-            monstone(world, mon, rng)  # C 1444: kills (mondead)
+            # C 1444: monstone(mon) -- the MonsterStoneEvent intent,
+            # applied by the choke point (core.rules.apply_monstone)
+            events += process_events(world, [MonsterStoneEvent(target=mon.id)], rng)
     if healup:
         # C 1447-1448: healmon(mtmp, mhpmax, 0) -- the full heal
         events += heal(world, mon.id, mon.max_hp, message=False)
@@ -1824,8 +1826,11 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     if intruder is not None:
         from .mhitm import mattackm  # local import: mhitm imports no cycle
         from .mhitu import M_ATTK_AGR_DIED
+        from .rules import run_effects  # the generator driver
 
-        mstatus, atk_events = mattackm(world, mon, intruder, rng)
+        mstatus, atk_events = run_effects(
+            world, mattackm(world, mon, intruder, rng), rng
+        )
         events += atk_events
         # C 1798-1799: the aggressor died mid-attack
         if mstatus & M_ATTK_AGR_DIED:
@@ -2047,11 +2052,13 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     if info[chi] & ALLOW_MDISP:
         from .mhitm import mdisplacem  # local import: mhitm imports nothing cyclic
         from .mhitu import M_ATTK_AGR_DIED, M_ATTK_DEF_DIED, M_ATTK_HIT
+        from .rules import run_effects  # the generator driver
 
         other = world.monster_at((nix, niy))
-        events_disp: List[Event] = []
         assert other is not None  # ALLOW_MDISP implies m_at() is !Null
-        mstatus = mdisplacem(world, mon, other, False, rng, events_disp)
+        mstatus, events_disp = run_effects(
+            world, mdisplacem(world, mon, other, False, rng), rng
+        )
         if mstatus & (M_ATTK_AGR_DIED | M_ATTK_DEF_DIED):
             return MMOVE_DIED, events_disp
         if mstatus & M_ATTK_HIT:
@@ -2200,12 +2207,13 @@ def m_move_aggress(
     that acted last round usually carries a full ration and the gate
     fires -- the same shape as C (a zeroed accumulator cannot pass)."""
     from .mhitm import mattackm  # local import: mhitm imports nothing of ours
+    from .rules import run_effects  # the generator driver
 
     mtmp2 = world.monster_at(pos)
     events: List[Event] = []  # C 2090's local
     mstatus = 0  # C 2093: M_ATTK_MISS
     if mtmp2 is not None and not mtmp2.is_hero:
-        mstatus, atk_events = mattackm(world, mon, mtmp2, rng)
+        mstatus, atk_events = run_effects(world, mattackm(world, mon, mtmp2, rng), rng)
         events += atk_events
     from .mhitu import M_ATTK_AGR_DIED, M_ATTK_DEF_DIED, M_ATTK_HIT
 
@@ -2227,7 +2235,9 @@ def m_move_aggress(
             mtmp2.movement -= NORMAL_SPEED
         else:
             mtmp2.movement = 0
-        ret_status, ret_events = mattackm(world, mtmp2, mon, rng)
+        ret_status, ret_events = run_effects(
+            world, mattackm(world, mtmp2, mon, rng), rng
+        )
         events += ret_events
         # C 2115-2116: the defender is the ORIGINAL aggressor now --
         # its death is MMOVE_DIED

@@ -7,16 +7,33 @@ monster, or a displaced-image mistake).  ``m_move_aggress`` (the
 caller, monmove.c 2089-2119) lives in core.monmove; the displacement
 twin ``mdisplacem`` lives here too (C keeps all three in mhitm.c).
 
-The porting contract (the mhitu mirror, with ONE deliberate
-divergence): the loop APPLIES its damage as it goes -- C's loop MUST
-react to a death mid-sequence (its ``res[i] & DEF_DIED`` / ``AGR_DIED``
+The porting contract (the EFFECT-YIELDING PRODUCER, PLAN-MHITM-PURE.md):
+the loop is DEATH-REACTIVE (C's ``res[i] & DEF_DIED`` / ``AGR_DIED``
 early exits and the return-attack gate of m_move_aggress both read the
 live monster state), so the producer-defer pattern of mhitu (events
-out, process later) does NOT fit here.  Damage goes through
-``rules.apply_damage`` directly (message=False -- C's mdamagem prints
-no damage line of its own; the death lines ride apply_damage's
-DeathEvent + the "☠️ <name> dies!" tail); the messages are emitted as
-events and the collected list is what the caller appends.
+out, process later) does NOT fit here -- and the loop must not write
+the world itself either.  ``mattackm`` / ``mdisplacem`` are therefore
+GENERATORS:
+
+    def mattackm(world, magr, mdef, rng) -> Generator[List[Event], List[Event], int]
+
+- the generator yields a batch of INTENT events (messages + the
+  state-changing intents ``DamageEvent`` / ``StatusEvent`` /
+  ``MonsterStoneEvent`` / ``ErodeArmorEvent`` / ``DisplaceEvent`` /
+  ``WieldEvent``);
+- the driver ``core.rules.run_effects(world, gen, rng)`` pumps the
+  batch through ``process_events`` (the choke points) BEFORE resuming
+  the generator, and sends the applied events back;
+- after the send the generator may READ the world (the effect is
+  applied) -- it never writes it;
+- the generator's return value (``StopIteration.value``) is C's
+  ``M_ATTK_*`` result bits; ``run_effects`` hands back
+  ``(result, events)``, the historical call shape.
+
+The helper ``_apply_now(events)`` is the flush: it yields the pending
+batch and clears the scratch list.  Every state-dependent read in the
+loop sits AFTER such a flush (C's order), so the draws -- which the
+appliers make at the yield point -- stay in C's sequence.
 
 C spans (verified against the clone):
 
@@ -42,9 +59,11 @@ Named skips (each with the machinery it waits for):
     mthrowu.py); the AT_WEAP ranged arm's ``thrwmm`` stays deferred
     (its own named skip below);
   - (Wave 67) the mdamagem stoning head (1032-1057) and mdisplacem's
-    stoning head (224-244) LIVE through ``monstone`` (the port home
-    below; C keeps it in mon.c 3291-3378): the ``attk_protection``
-    gate, the "turns to stone!" line and the statue / rock drop.  The
+    stoning head (224-244) LIVE through the ``MonsterStoneEvent``
+    intent (C's monstone, mon.c 3291-3378 -- the body moved to
+    ``core.rules.apply_monstone`` with PLAN-MHITM-PURE.md phase 1): the
+    ``attk_protection`` gate, the "turns to stone!" line and the
+    statue / rock drop.  The
     ``poly_when_stoned`` arms of both heads stay named skips (no
     polymorph machinery -- ``core.mondata.poly_when_stoned`` exists
     but its only reader would be a stone-golem conversion the port's
@@ -115,10 +134,19 @@ Named skips (each with the machinery it waits for):
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, List, Optional, Tuple
+from typing import TYPE_CHECKING, Generator, List, Optional
 
 from .bhit import closed_door
-from .events import Event, MessageEvent
+from .events import (
+    DamageEvent,
+    DisplaceEvent,
+    ErodeArmorEvent,
+    Event,
+    MessageEvent,
+    MonsterStoneEvent,
+    StatusEvent,
+    WieldEvent,
+)
 from .hacklib import dist2, distmin, is_asleep, is_blind
 from .hacklib_inflection import s_suffix
 from .mhitu import (
@@ -136,7 +164,6 @@ from .mondata import (
     enfolds,
     hates_silver,
     is_elf,
-    is_neuter,
     is_orc,
     is_rider,
     is_whirly,
@@ -174,20 +201,17 @@ from .monst import (
     AT_TENT,
     AT_TUCH,
     AT_WEAP,
-    G_FREQ,
-    G_UNIQ,
     MZ_HUGE,
-    MZ_TINY,
     NATTK,
     Attack,
     PerMonst,
     PM_NAMES,
 )
-from .objects import OBJECTS, Material, ObjType, W_ARMC, W_ARMF, W_ARMG, W_ARMH
-from .rules import apply_damage, resists
+from .objects import OBJECTS, Material, W_ARMC, W_ARMF, W_ARMG, W_ARMH
+from .rules import resists
 from .types import DamageType, Monster, Pos, TerrainType, World, is_obstructed
 from .vision import can_see
-from .worn import which_armor
+from .worn import ERODE_CORRODE, which_armor
 
 if TYPE_CHECKING:
     from .types import Item
@@ -212,6 +236,27 @@ def _dice(rng, n: int, x: int) -> int:
     if n <= 0 or x <= 0:
         return 0
     return sum(rng.randint(1, x) for _ in range(n))
+
+
+def _apply_now(events: List[Event]) -> Generator[List[Event], List[Event], None]:
+    """Flush the pending intent batch to the driver.
+
+    Yields the batch (the ``events`` scratch list, cleared) and resumes
+    only after ``core.rules.run_effects`` has pumped it through
+    ``process_events`` -- so the read that follows a ``yield from
+    _apply_now(events)`` sees the applied world.  This is the ONLY
+    yield point the mhitm helpers need (PLAN-MHITM-PURE.md §4.4).
+    An empty scratch list yields nothing (a free call).
+
+    Every generator RETURN flushes first (``yield from
+    _apply_now(events)`` before the ``return``): the scratch list is
+    the only place a message can wait, and a generator that returned
+    with a pending line would drop it."""
+    if not events:
+        return
+    batch = list(events)
+    events.clear()
+    yield batch
 
 
 # ------------------------------------------------------------
@@ -344,10 +389,12 @@ def _mdamagem(
     mwep: Optional["Item"],
     dieroll: int,
     rng,
-) -> int:
+    events: List[Event],
+) -> Generator[List[Event], List[Event], int]:
     """C: mdamagem (1016-1119) -- the damage half of hitmm: roll the
-    attack's dice, apply them through the choke point, react to the
-    death.  Returns C's result bits (M_ATTK_HIT / M_ATTK_DEF_DIED).
+    attack's dice, YIELD the damage intent to the driver (which applies
+    it through the choke point), then react to the death it reads back
+    off the world.  Returns C's result bits (M_ATTK_HIT / M_ATTK_DEF_DIED).
 
     The live subset: the dice (``d(damn, damd)`` -- C's mdamagem has
     no midnight / negative-AC adjustment; those live in hitmu), the
@@ -401,46 +448,32 @@ def _mdamagem(
             if _gv_vis(world, magr, mdef):
                 # C 1048-1049: the "turns to stone!" line (the gv.vis
                 # gate; the module's vision divergence: can_see stands
-                # in for canspotmon) -- the line rides the collector
-                # so the caller's per-slot drain picks it up even when
-                # the petrified aggressor's death events do too
-                _mdamagem_events.append(
-                    MessageEvent(f"{_monnam(magr)} turns to stone!")
-                )
-            monstone(world, magr, rng)
+                # in for canspotmon) -- the line rides the same batch
+                # as the stone intent, so it lands before the kill
+                events.append(MessageEvent(f"{_monnam(magr)} turns to stone!"))
+            events.append(MonsterStoneEvent(target=magr.id))
+            yield from _apply_now(events)
             # C 1051-1052: the lifesaved arm is dead (no lifesaving
             # state) -- the aggressor is ALWAYS dead here; C's
             # ``magr->mtame && !gv.vis`` "peculiarly sad" You() is
             # hero-addressed (the pet-sadness wave reads it)
             return M_ATTK_AGR_DIED
     if damage <= 0:
+        yield from _apply_now(events)  # the hit line still rides
         return M_ATTK_HIT
     dmg_type = adtyp_to_damage(mattk.adtyp)
-    events = apply_damage(
-        world,
-        mdef.id,
-        damage,
-        dmg_type,
-        magr.id,
-        message=False,
-        rng=rng,
+    # C 1059: the damage is an INTENT -- the driver's process_events
+    # applies it through apply_damage (message=False: C's mdamagem
+    # prints no damage line; the death lines ride its DeathEvent + the
+    # "☠️ <name> dies!" tail, which the driver collects at the yield)
+    events.append(
+        DamageEvent(target=mdef.id, amount=damage, damage_type=dmg_type, source=magr.id)
     )
+    yield from _apply_now(events)
     if not mdef.alive:
-        # C's monkilled path emits its own lines; the port rides
-        # apply_damage's DeathEvent + the "☠️ <name> dies!" tail
-        _mdamagem_events.extend(events)
+        # C's monkilled / DEF_DIED early exit
         return M_ATTK_DEF_DIED
     return M_ATTK_HIT
-
-
-# the mdamagem death-event collector: C's monkilled() plines inline;
-# the port's apply_damage returns the death events and mattackm's
-# caller collects them -- a module-level list is the ONE shape that
-# keeps the C call sites (hitmm -> mdamagem, explmm -> mdamagem) and
-# the loop's death-reactive contract without threading a collector
-# through every arm.  mattackm drains it after each slot (the
-# caller-side discipline, the passivemm-events shape).
-_mdamagem_events: List[Event] = []
 
 
 # ------------------------------------------------------------
@@ -457,7 +490,7 @@ def _hitmm(
     dieroll: int,
     rng,
     events: List[Event],
-) -> int:
+) -> Generator[List[Event], List[Event], int]:
     """C: hitmm (644-732) -- the landed-attack message arm + mdamagem.
 
     The live subset: the verb switch (bites / stings / butts /
@@ -503,7 +536,7 @@ def _hitmm(
                 )
     else:
         _noises(world, magr, mattk, events)
-    return _mdamagem(world, magr, mdef, mattk, mwep, dieroll, rng)
+    return (yield from _mdamagem(world, magr, mdef, mattk, mwep, dieroll, rng, events))
 
 
 def _is_silver(item: "Item") -> bool:
@@ -538,7 +571,7 @@ def _missmm(
 
 def _explmm(
     world: World, magr: Monster, mdef: Monster, mattk: Attack, events: List[Event], rng
-) -> int:
+) -> Generator[List[Event], List[Event], int]:
     """C: explmm (970-1010) -- the exploder detonates.  The live
     subset: the cancelled-attack gate, the "explodes!" line, the
     defender's damage (mdamagem), C 992-1005's force-kill of the
@@ -550,9 +583,10 @@ def _explmm(
     scrolls ``mon_explodes`` is the AD_PHYS death-blast shape, so
     every adtyp rides mdamagem's plain-damage path (C 988-990).
     The events collected here (the explodes line) are collected like
-    every message; the damage itself is applied in place (the loop's
-    death-reactive contract)."""
+    every message; the damage is a yielded INTENT and the driver applies
+    it at the yield point (the loop's death-reactive contract)."""
     if magr.mcan:
+        yield from _apply_now(events)
         return M_ATTK_MISS
     if can_see(world, magr.pos):
         events.append(MessageEvent(f"{_monnam(magr)} explodes!"))
@@ -565,12 +599,20 @@ def _explmm(
     # skip -- every adtyp rides mdamagem's plain-damage path (the
     # defender takes the attack's dice; the attacker's own blast does
     # not fire).
-    result = _mdamagem(world, magr, mdef, mattk, None, 0, rng)
+    result = yield from _mdamagem(world, magr, mdef, mattk, None, 0, rng, events)
     # C 992-1005: kill off the aggressor if the damage did not (C's
-    # mondead(); the port's apply_damage of its full hp is the shape --
-    # the life-saved arm is dead, no lifesaving state).
+    # mondead(); the port's forced kill is a DamageEvent of its full hp
+    # -- the life-saved arm is dead, no lifesaving state).
     if not (result & M_ATTK_AGR_DIED) and magr.alive:
-        apply_damage(world, magr.id, magr.hp, DamageType.MELEE, magr.id, message=False)
+        events.append(
+            DamageEvent(
+                target=magr.id,
+                amount=magr.hp,
+                damage_type=DamageType.MELEE,
+                source=magr.id,
+            )
+        )
+        yield from _apply_now(events)
         if magr.alive:
             return result  # life saved (documented: the port has none)
         result |= M_ATTK_AGR_DIED
@@ -583,23 +625,27 @@ def _explmm(
 
 
 def mdisplacem(
-    world: World, magr: Monster, mdef: Monster, quietly: bool, rng, events: List[Event]
-) -> int:
+    world: World, magr: Monster, mdef: Monster, quietly: bool, rng
+) -> Generator[List[Event], List[Event], int]:
     """C: mdisplacem (179-267) -- the monster shoves another monster
-    out of its square.  Returns C's result bits (M_ATTK_MISS / the
-    M_ATTK_HIT of a successful displacement -- NOT MMOVE_MOVED; C's
-    m_move caller maps it); the "moves X out of Y way!" line rides
-    ``events``.
+    out of its square.  An effect-yielding producer (the mhitm
+    generator protocol): yields intent batches, the driver
+    (``core.rules.run_effects``) applies them, and the RETURN value is
+    C's result bits (M_ATTK_MISS / the M_ATTK_HIT of a successful
+    displacement -- NOT MMOVE_MOVED; C's m_move caller maps it).  The
+    "moves X out of Y way!" line rides the yielded stream.
 
     The live subset: the sanity heads (188-194), the 1-in-7 failure
     (199), the grid-bug angle gate (203-205), the ``mundetected``
-    clear + the wake writes (208-214), the stoning head (224-244 --
-    Wave 67: ``touch_petrifies(pd) && !resists_ston(magr)`` + the
-    bare-hands ``which_armor(W_ARMG)`` gate; the "tries to move ..."
-    line + "turns to stone!" + ``monstone``, the poly arm named skip),
-    the swap (246-257: the port's actor.pos assignment) and the line
-    (259-261).  The worm / mimic / meating arms are dead (no worms, no
+    clear + the wake writes (208-214 -- ``StatusEvent`` intents), the
+    stoning head (224-244 -- Wave 67: ``touch_petrifies(pd) &&
+    !resists_ston(magr)`` + the bare-hands ``which_armor(W_ARMG)``
+    gate; the "tries to move ..." line + "turns to stone!" +
+    ``MonsterStoneEvent``, the poly arm named skip), the swap (246-257:
+    a ``DisplaceEvent``) and the line (259-261, reading the POST-swap
+    positions).  The worm / mimic / meating arms are dead (no worms, no
     M_AP_TYPE, no meal counter)."""
+    events: List[Event] = []
     if magr is None or mdef is None or magr is mdef:
         return M_ATTK_MISS
     pa = magr.mdata
@@ -618,10 +664,13 @@ def mdisplacem(
         and magr.pos[1] != mdef.pos[1]
     ):
         return M_ATTK_MISS
-    # C 208-214: the un-hide + the wake
-    mdef.mundetected = False
-    mdef.sleeping = 0
-    mdef.stuck = 0
+    # C 208-214: the un-hide + the wake -- three intents; the driver
+    # applies them (process_events' status choke point) before the
+    # rest of the displacement reads the world
+    events.append(StatusEvent(target=mdef.id, effect="reveal"))
+    events.append(StatusEvent(target=mdef.id, effect="wake"))
+    events.append(StatusEvent(target=mdef.id, effect="unstick"))
+    yield from _apply_now(events)
     # C 224-244: the stoning head -- a petrifying defender turns the
     # displacer to stone unless it wears gloves (C's
     # ``!which_armor(magr, W_ARMG)``; the poly_when_stoned arm is the
@@ -640,15 +689,15 @@ def mdisplacem(
                         )
                     )
                 events.append(MessageEvent(f"{_monnam(magr)} turns to stone!"))
-            monstone(world, magr, rng)
+            events.append(MonsterStoneEvent(target=magr.id))
+            yield from _apply_now(events)
             # C 238-242: the lifesaved arm is dead (no lifesaving
             # state); C's pet-sadness You() is hero-addressed
             return M_ATTK_AGR_DIED
-    # C 246-257: the swap
-    fx, fy = magr.pos
-    tx, ty = mdef.pos
-    magr.pos = (tx, ty)
-    mdef.pos = (fx, fy)
+    # C 246-257: the swap -- a DisplaceEvent intent; the driver applies
+    # it and the line below reads the POST-swap positions (C's order)
+    events.append(DisplaceEvent(actor=magr.id, other=mdef.id))
+    yield from _apply_now(events)
     # C 222: the displacement's gv.vis is the BOTH-seen shape (not
     # mattackm's either-seen one); the port's can_see stands in.
     if can_see(world, magr.pos) and can_see(world, mdef.pos) and not quietly:
@@ -658,12 +707,15 @@ def mdisplacem(
                 f"{'the' if is_rider(pa) else _mhis(magr)} way!"
             )
         )
+    yield from _apply_now(events)
     return M_ATTK_HIT
 
 
 # ------------------------------------------------------------
-# The stoning heads (Wave 67): monstone (C: mon.c 3291-3378) +
-# attk_protection (C: mhitm.c 1474-1512)
+# The stoning heads (Wave 67): attk_protection (C: mhitm.c 1474-1512).
+# monstone (C: mon.c 3291-3378) MOVED to core.rules.apply_monstone (the
+# MonsterStoneEvent applier, PLAN-MHITM-PURE.md phase 1) -- this module
+# only reads the protection and yields the intent.
 # ------------------------------------------------------------
 
 
@@ -685,94 +737,9 @@ def attk_protection(aatyp: int) -> int:
     return 0  # no defense available
 
 
-def monstone(world: World, mdef: Monster, rng) -> None:
-    """C: monstone (mon.c 3291-3378) -- drop a statue or a rock and
-    remove the monster.  The live subset, in C's order:
-
-    - the ``vamp_stone`` head (3300-3301) is DEAD (no vampirshifter;
-      named skip), and with it the ``mhp = 0`` + ``lifesaved_monster``
-      head (3307-3310: the port has no lifesaving state -- the callers
-      reach monstone only on a monster that is about to die);
-    - ``mtrapped = 0`` (3312 -- the port's ``stuck`` stand-in);
-    - the statue-vs-rock gate (3314-3315): ``msize > MZ_TINY`` OR the
-      ``rn2(2 + (geno & G_FREQ) > 2)`` lottery (the frequency draw is
-      C's own); else a rock at the feet;
-    - the inventory loop (3320-3338): every pack item goes through
-      ``obj_resists`` (the invocation tools / Rider corpses resist with
-      no lottery) + the BOULDER arm -- those and a flooreffects loss
-      fall to the floor, the rest chain into the statue's contents
-      (C's oldminvent walk; the ``end_burn`` arm is dead -- no lit
-      objects in packs);
-    - the corpstatflags (3342-3348: female / ``!is_neuter`` -> male,
-      ``G_UNIQ`` -> historic) and the ``mkcorpstat`` (3349 -- C's
-      ``has_mgivenname`` oname arm is dead, no user names);
-    - ``stackobj`` (3361; the 3363-3366 invisible-glyph / newsym
-      display is §5.1's no-op), ``mondead`` (3371 -- the port's
-      ``apply_damage`` of the full hp, the ``_explmm`` forced-kill
-      shape) and the ``wasinside`` tail (3369-3376: the hero is never
-      swallowed, dead)."""
-    from . import mkobj as mkobj_mod  # local import: mkobj imports invent
-    from .drop import flooreffects
-    from .invent import freeinv, stackobj
-
-    x, y = mdef.pos
-    lev = mdef.lev
-    mdef.stuck = 0  # C 3312: mtrapped = 0 (the port's stand-in)
-    # C 3314-3315: the statue-vs-rock gate
-    pd = mdef.mdata
-    make_statue = pd is not None and (
-        int(pd.msize) > int(MZ_TINY) or not _rn2(rng, 2 + int((pd.geno & G_FREQ) > 2))
-    )
-    if make_statue:
-        # C 3320-3338: the pack splits -- the resistant / boulder items
-        # fall to the floor, the rest go into the statue.  The port's
-        # freeinv leaves the item on the monster's square (C's
-        # extract_from_minvent frees it; the C loop re-places or
-        # re-chains it right away), so flooreffects' free-item
-        # precondition holds.
-        floor_items: List[Item] = []
-        statue_items: List[Item] = []
-        for obj in list(mdef.inventory):
-            freeinv(world, mdef.id, obj)
-            if obj.otyp == int(ObjType.BOULDER) or mkobj_mod.obj_resists(
-                world, obj, 0, 0, rng
-            ):
-                if flooreffects(world, obj, x, y, "fall"):
-                    continue  # C: the item went away (the registry is empty)
-                floor_items.append(obj)
-            else:
-                statue_items.append(obj)
-        # C 3342-3348: the corpstatflags
-        flags = mkobj_mod.CORPSTAT_NONE
-        if mdef.female:
-            flags |= mkobj_mod.CORPSTAT_FEMALE
-        elif pd is not None and not is_neuter(pd):
-            flags |= mkobj_mod.CORPSTAT_MALE
-        if pd is not None and pd.geno & G_UNIQ:
-            # C: G_UNIQ -- the archeologist arm
-            flags |= mkobj_mod.CORPSTAT_HISTORIC
-        statue = mkobj_mod.mkcorpstat(
-            world, rng, int(ObjType.STATUE), mon=mdef, ptr=pd, pos=(x, y), spe=flags
-        )
-        for obj in statue_items:
-            mkobj_mod.add_to_container(world, statue, obj, rng)
-        statue.owt = mkobj_mod.weight(world, statue)
-        for obj in floor_items:
-            mkobj_mod.place_object(world, obj, (x, y), lev, rng)
-        otmp = statue
-    else:
-        # C 3359: the rock at the feet
-        otmp = mkobj_mod.mksobj_at(
-            world, rng, int(ObjType.ROCK), (x, y), lev, True, False
-        )
-    stackobj(world, otmp)
-    # C 3363-3366: the invisible-glyph unmap + newsym -- §5.1 display
-    # no-ops (the port has no per-tile glyph state)
-    # C 3369-3376: engulfing_u / the wasinside tail -- dead (the hero
-    # is never swallowed by a monster in the port)
-    # C 3371: mondead -- the port's forced-kill shape (_explmm's)
-    if mdef.alive:
-        apply_damage(world, mdef.id, mdef.hp, DamageType.MELEE, mdef.id, message=False)
+# monstone itself lived here until PLAN-MHITM-PURE.md phase 1; it is now
+# core.rules.apply_monstone (the MonsterStoneEvent applier -- the choke
+# point home for a mutation three modules need).
 
 
 # ------------------------------------------------------------
@@ -789,7 +756,7 @@ def _passivemm(
     mwep: Optional["Item"],
     rng,
     events: List[Event],
-) -> int:
+) -> Generator[List[Event], List[Event], int]:
     """C: passivemm (1304-1457) -- the defender's passive counter-
     attack (the acid splash / the freeze / the chill / the jolt).
 
@@ -813,6 +780,7 @@ def _passivemm(
     mddat = mdef.mdata
     madat = magr.mdata
     if mddat is None or madat is None:
+        yield from _apply_now(events)
         return mdead | (M_ATTK_HIT if mhit else M_ATTK_MISS)
     # C 1317-1322: the passive-attack scan -- the loop breaks on the
     # FIRST AT_NONE slot (the passive lives there: C's table stores the
@@ -826,9 +794,11 @@ def _passivemm(
             slot = mddat.mattk[i]
             break
     if slot is None:
+        yield from _apply_now(events)
         return mdead | (M_ATTK_HIT if mhit else M_ATTK_MISS)
     if slot.damn == 0 and slot.damd == 0:
         # the all-zero NO_ATK filler: no passive attack at all
+        yield from _apply_now(events)
         return mdead | (M_ATTK_HIT if mhit else M_ATTK_MISS)
     if slot.damn:
         tmp = _dice(rng, slot.damn, slot.damd)
@@ -855,14 +825,17 @@ def _passivemm(
         # skips (no wielded-weapon corrosion in the subset); the
         # erode_armor arm (1345-1346) reads the worn armour.
         if not _rn2(rng, 30):
-            from .worn import ERODE_CORRODE, erode_armor  # local import
-
-            events += erode_armor(world, magr, ERODE_CORRODE, rng)
+            # C 1345-1346: the erode_armor arm is an INTENT; the driver
+            # applies it (the worn.py choke point) before the passive
+            # reads the world again
+            events.append(ErodeArmorEvent(target=magr.id, kind=ERODE_CORRODE))
+            yield from _apply_now(events)
     elif adtyp == AD_ENCH:
         # C 1350-1355: the disenchanter's drain_item -- named skip
         # (no item-drain machinery; the arm reads dead)
         pass
     if mdead or mdef.mcan:
+        yield from _apply_now(events)
         return mdead | (M_ATTK_HIT if mhit else M_ATTK_MISS)
     # C 1363-1449: the rn2(3) gate + the adtyp arms
     if _rn2(rng, 3):
@@ -909,17 +882,18 @@ def _passivemm(
     # mhit is the ORIGINAL hit bit -- the passivemm never ORs in a bare
     # M_ATTK_HIT of its own (the caller's res[i] keeps its hit bit).
     if tmp > 0:
-        apply_damage(
-            world,
-            magr.id,
-            tmp,
-            adtyp_to_damage(adtyp),
-            mdef.id,
-            message=False,
-            rng=rng,
+        events.append(
+            DamageEvent(
+                target=magr.id,
+                amount=tmp,
+                damage_type=adtyp_to_damage(adtyp),
+                source=mdef.id,
+            )
         )
+        yield from _apply_now(events)
         if not magr.alive:
             return mdead | M_ATTK_AGR_DIED
+    yield from _apply_now(events)
     return mdead | (M_ATTK_HIT if mhit else M_ATTK_MISS)
 
 
@@ -961,7 +935,7 @@ def _gazemm(
     mattk: Attack,
     events: List[Event],
     rng,
-) -> int:
+) -> Generator[List[Event], List[Event], int]:
     """C: gazemm (736-803) -- the gaze (the pyrolisk's fire gaze,
     Baalzebub's stun gaze; Wave 64's live subset).
 
@@ -981,7 +955,10 @@ def _gazemm(
     (the port's per-actor blindness; C's ``mcansee`` is the same
     state per monster)."""
     # C 746-747: the seemimic head -- named skip (no M_AP_TYPE)
-    mdef.mundetected = False  # C 748
+    # C 748: the mundetected clear -- a StatusEvent intent, flushed now
+    # so the early M_ATTK_MISS gate below cannot drop it
+    events.append(StatusEvent(target=mdef.id, effect="reveal"))
+    yield from _apply_now(events)
     vis = _gv_vis(world, magr, mdef)
     if vis:
         events.append(MessageEvent(f"{_monnam(magr)} gazes at {_mon_nam(mdef)}..."))
@@ -989,8 +966,9 @@ def _gazemm(
         # C 758-760's gate, the named-skip arms removed
         if vis:
             events.append(MessageEvent("but nothing happens."))
+        yield from _apply_now(events)
         return M_ATTK_MISS
-    return _mdamagem(world, magr, mdef, mattk, None, 0, rng)
+    return (yield from _mdamagem(world, magr, mdef, mattk, None, 0, rng, events))
 
 
 # ------------------------------------------------------------
@@ -1049,7 +1027,7 @@ def _gulpmm(
     mattk: Attack,
     rng,
     events: List[Event],
-) -> int:
+) -> Generator[List[Event], List[Event], int]:
     """C: gulpmm (849-967) -- the live subset (the module docstring
     names the dead arms): the engulf_target gate (858-859), the
     gv.vis "X swallows / encloses / engulfs it." line (861-867),
@@ -1063,6 +1041,7 @@ def _gulpmm(
     skips: they only FIX UP C's swap (goodpos / minliquid / mintrap
     re-positions), and with no swap there is nothing to fix."""
     if not _engulf_target(world, magr, mdef):
+        yield from _apply_now(events)
         return M_ATTK_MISS
     vis = _gv_vis(world, magr, mdef)
     if vis:
@@ -1080,10 +1059,11 @@ def _gulpmm(
     # C 868-888: the snuff loop + the vampirshifter arm -- named
     # skips (no lit objects in packs, no polymorph)
     # C 894-907: the swap -- named skip (the module docstring)
-    status = _mdamagem(world, magr, mdef, mattk, None, 0, rng)
+    status = yield from _mdamagem(world, magr, mdef, mattk, None, 0, rng, events)
     if status & (M_ATTK_AGR_DIED | M_ATTK_DEF_DIED):
         # C 913-950: both-died / defender-died / aggressor-died --
         # the fixups are the swap's; named skips (the docstring)
+        yield from _apply_now(events)
         return status
     # C 951-964: both alive -- the regurgitation line (C's cansee is
     # the port's gv.vis stand-in); the monsters never moved
@@ -1098,6 +1078,7 @@ def _gulpmm(
             else:
                 verb = "expelled"
         events.append(MessageEvent(f"{_monnam(mdef)} is {verb}!"))
+    yield from _apply_now(events)
     return status
 
 
@@ -1108,13 +1089,16 @@ def _gulpmm(
 
 def mattackm(
     world: World, magr: Monster, mdef: Monster, rng
-) -> Tuple[int, List[Event]]:
+) -> Generator[List[Event], List[Event], int]:
     """C: mattackm (293-592) -- a monster attacks another monster.
 
-    Returns ``(result, events)`` -- C's result bits (M_ATTK_HIT /
-    M_ATTK_MISS / the death bits) and the collected messages.  The
-    damage is APPLIED in place (the process_events contract above):
-    the caller (m_move_aggress) reads the live state after the call.
+    An EFFECT-YIELDING PRODUCER (the mhitm generator protocol): it
+    yields intent batches, the driver (``core.rules.run_effects``)
+    applies each through ``process_events`` before the loop resumes,
+    and the RETURN value (``StopIteration.value``) is C's result bits
+    (M_ATTK_HIT / M_ATTK_MISS / the death bits).  ``run_effects`` hands
+    the caller ``(result, events)`` -- the historical call shape; the
+    caller reads the live state after the drive.
 
     The live subset (the named skips are in the module docstring):
     the null / helpless / grid-bug heads, the find_mac + m_lev
@@ -1132,31 +1116,35 @@ def mattackm(
     the defender's own square."""
     events: List[Event] = []
     if magr is None or mdef is None:
-        return M_ATTK_MISS, events  # C 308: mike@genat
+        return M_ATTK_MISS  # C 308: mike@genat
     if _helpless(magr):
-        return M_ATTK_MISS, events  # C 310
+        return M_ATTK_MISS  # C 310
     pa = magr.mdata
     pd = mdef.mdata
     if pa is None or pd is None:
-        return M_ATTK_MISS, events
+        return M_ATTK_MISS
     # C 316: grid bugs cannot attack at an angle
     if (
         pa.pmidx == PM_GRID_BUG
         and magr.pos[0] != mdef.pos[0]
         and magr.pos[1] != mdef.pos[1]
     ):
-        return M_ATTK_MISS, events
+        return M_ATTK_MISS
     # C 321: the armour-class differential
     from .worn import find_mac  # local import: worn imports nothing cyclic
 
     tmp = find_mac(world, mdef) + magr.m_lev
     if mdef.confused or _helpless(mdef):
         tmp += 4  # C 322-325: the confused / helpless bonus + wake
-        mdef.sleeping = 0
+        events.append(StatusEvent(target=mdef.id, effect="wake"))
     # C 327-351: the mundetected reveal (the message arms are named
-    # skips; the state clear is live)
+    # skips; the state clear is an intent)
     if mdef.mundetected:
-        mdef.mundetected = False
+        events.append(StatusEvent(target=mdef.id, effect="reveal"))
+    if events:
+        # the head's writes are intents: the driver applies them before
+        # the loop's first decision reads the world (C's order)
+        yield from _apply_now(events)
     # C 354: elves hate orcs
     if is_elf(pa) and is_orc(pd):
         tmp += 1
@@ -1187,40 +1175,58 @@ def mattackm(
             # weapon (or still pending a selection) spends this attack
             # slot wielding one; a NONZERO mon_wield_item return means
             # the wield consumed the attack (C's `return M_ATTK_MISS`).
+            # The decision is pure (``decide_wield``); the two writes
+            # ride a WieldEvent the driver applies before the read.
             from . import weapon as weapon_mod  # local import
-            from .mthrowu import mon_wield_item, mon_wielded  # local
+            from .mthrowu import decide_wield, mon_wielded  # local
 
             if (
                 magr.weapon_check == weapon_mod.NEED_WEAPON
                 or mon_wielded(world, magr) is None
             ):
-                magr.weapon_check = weapon_mod.NEED_HTH_WEAPON
-                if mon_wield_item(world, magr):
-                    return M_ATTK_MISS, events
+                obj, after_check, spent = decide_wield(
+                    world, magr, weapon_mod.NEED_HTH_WEAPON
+                )
+                events.append(
+                    WieldEvent(
+                        target=magr.id,
+                        item_id=obj.id if obj is not None else None,
+                        weapon_check=after_check,
+                    )
+                )
+                yield from _apply_now(events)
+                if spent:
+                    return M_ATTK_MISS
             mwep = mon_wielded(world, magr)
             if mwep is not None and _gv_vis(world, magr, mdef):
                 _mswingsm(world, magr, mdef, mwep, events)
             if mwep is not None:
                 tmp += _hitval(mwep, pd)
             # C 417-419: FALLTHROUGH into the melee arms
-            res[i] = _melee_arm(world, magr, mdef, mattk, mwep, tmp, i, rng, events)
+            res[i] = yield from _melee_arm(
+                world, magr, mdef, mattk, mwep, tmp, i, rng, events
+            )
         elif aatyp in (AT_CLAW, AT_KICK, AT_BITE, AT_STNG, AT_TUCH, AT_BUTT, AT_TENT):
-            res[i] = _melee_arm(world, magr, mdef, mattk, mwep, tmp, i, rng, events)
+            res[i] = yield from _melee_arm(
+                world, magr, mdef, mattk, mwep, tmp, i, rng, events
+            )
         elif aatyp == AT_HUGS:
             # C 476-490: automatic if the previous two attacks hit
             strike = i >= 2 and res[i - 1] == M_ATTK_HIT and res[i - 2] == M_ATTK_HIT
             if strike:
-                res[i] = _hitmm(world, magr, mdef, mattk, None, 0, rng, events)
+                res[i] = yield from _hitmm(
+                    world, magr, mdef, mattk, None, 0, rng, events
+                )
         elif aatyp == AT_EXPL:
             # C 497-508: the exploder detonates at melee only
             if distmin(magr.pos, mdef.pos) > 1:
                 continue
-            res[i] = _explmm(world, magr, mdef, mattk, events, rng)
+            res[i] = yield from _explmm(world, magr, mdef, mattk, events, rng)
             if res[i] == M_ATTK_MISS:
                 attk = False
         elif aatyp == AT_GAZE:
             # C 492-495: the gaze (Wave 64: gazemm's live subset)
-            res[i] = _gazemm(world, magr, mdef, mattk, events, rng)
+            res[i] = yield from _gazemm(world, magr, mdef, mattk, events, rng)
         elif aatyp == AT_ENGL:
             # C 510-536: the engulf attempt (Wave 64: the live
             # subset -- the shade / steed / engulfing_u arms are
@@ -1233,13 +1239,19 @@ def mattackm(
                 if failed_grab(magr, mdef, mattk):
                     pass  # C 530: the purple worm can't swallow the unsolid
                 else:
-                    res[i] = _gulpmm(world, magr, mdef, mattk, rng, events)
+                    res[i] = yield from _gulpmm(world, magr, mdef, mattk, rng, events)
             else:
                 _missmm(world, magr, mdef, mattk, events)
         elif aatyp in (AT_BREA, AT_SPIT):
             # C 538-564: the ranged arms (Wave 64: the breath half
             # lives through the monster-target breamm; Wave 66: the
-            # spit half lives through the monster-target spitmm)
+            # spit half lives through the monster-target spitmm).
+            # PLAN-MHITM-PURE.md phase 4 REMAINDER: breamm / spitmm are
+            # mthrowu producers that still mutate inside their own
+            # bodies (breamm's process_events, spitmm -> m_throw ->
+            # ohitmon's apply_damage), so these two calls are the only
+            # mutating callees left in this module -- named in
+            # tests/test_mhitm_purity.py's REMAINDER ledger.
             if distmin(magr.pos, mdef.pos) <= 1:
                 # C 560-563: ranged attacks are not allowed at point
                 # blank range -- no attack this slot
@@ -1285,27 +1297,31 @@ def mattackm(
         else:
             # C 566-569: no attack
             attk = False
-        # the mdamagem death events (collected in place -- the
-        # module-level shape above) ride the caller's list
-        events += _mdamagem_events
-        _mdamagem_events.clear()
+        # (the damage / death events were collected by the driver at the
+        # yield points -- the old module-level collector is gone)
         # C 572-575: the passive counterattack
         if attk and not (res[i] & M_ATTK_AGR_DIED) and distmin(magr.pos, mdef.pos) <= 1:
-            res[i] = _passivemm(
+            res[i] = yield from _passivemm(
                 world, magr, mdef, bool(res[i] & M_ATTK_HIT), res[i], mwep, rng, events
             )
-        # C 577-586: the death / offmap early exits
+        # C 577-586: the death / offmap early exits (the scratch batch
+        # -- any pending line of this slot -- rides before the return)
         if res[i] & M_ATTK_DEF_DIED:
-            return res[i], events
+            yield from _apply_now(events)
+            return res[i]
         if res[i] & M_ATTK_AGR_DIED:
-            return res[i], events
+            yield from _apply_now(events)
+            return res[i]
         if (res[i] & M_ATTK_AGR_DONE) or _helpless(magr):
-            return res[i], events
+            yield from _apply_now(events)
+            return res[i]
         if not mdef.alive:
-            return res[i], events
+            yield from _apply_now(events)
+            return res[i]
         if res[i] & M_ATTK_HIT:
             struck = True
-    return (M_ATTK_HIT if struck else M_ATTK_MISS), events
+    yield from _apply_now(events)
+    return M_ATTK_HIT if struck else M_ATTK_MISS
 
 
 def _melee_arm(
@@ -1318,16 +1334,18 @@ def _melee_arm(
     i: int,
     rng,
     events: List[Event],
-) -> int:
+) -> Generator[List[Event], List[Event], int]:
     """C 419-474: the melee arms (AT_CLAW / KICK / BITE / STNG /
     TUCH / BUTT / TENT, and the AT_WEAP fall-through) -- the pit-kick
     and distmin gates, the cockatrice-physical skip, the dieroll, the
     hitval add-then-subtract, the hitmm / missmm dispatch."""
     if mattk.aatyp == AT_KICK and mtrapped_in_pit(magr):
         # C 426-427: continue (no attack this slot)
+        yield from _apply_now(events)
         return M_ATTK_MISS
     # C 429-431: the nymph-teleported-away gate
     if distmin(magr.pos, mdef.pos) > 1:
+        yield from _apply_now(events)
         return M_ATTK_MISS
     # C 436-440: the cockatrice-physical skip (a monster with a
     # weapon will not attack a petrifying defender physically)
@@ -1339,6 +1357,7 @@ def _melee_arm(
         and pd is not None
         and touch_petrifies(pd)
     ):
+        yield from _apply_now(events)
         return M_ATTK_MISS
     dieroll = _rnd(rng, 20 + i)  # C 441
     strike = tmp > dieroll
@@ -1350,8 +1369,9 @@ def _melee_arm(
         # wielded through the AT_WEAP fall-through)
         tmp -= _hitval(mwep, pd) if pd is not None else 0
     if strike:
-        return _hitmm(world, magr, mdef, mattk, mwep, dieroll, rng, events)
+        return (yield from _hitmm(world, magr, mdef, mattk, mwep, dieroll, rng, events))
     _missmm(world, magr, mdef, mattk, events)
+    yield from _apply_now(events)
     return M_ATTK_MISS
 
 

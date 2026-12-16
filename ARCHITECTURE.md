@@ -81,10 +81,12 @@ turn. The core has **no I/O, no global state, and no broadcast bus**:
         |                          -- the pet; tame.py: tamedog /
         |                          maybe_tame / seffect_taming)
         +-- monster combat         (mhitm.py: mattackm / mdisplacem /
-        |                          mdamagem -- monster vs monster; it
-        |                          APPLIES its damage in place, the one
-        |                          documented exception to the
-        |                          producer-defer rule)
+        |                          mdamagem -- monster vs monster; the
+        |                          EFFECT-YIELDING PRODUCER: a generator
+        |                          that yields intent batches, driven by
+        |                          rules.run_effects -- the death-reactive
+        |                          loop reads the applied world between
+        |                          yields; PLAN-MHITM-PURE.md)
         +-- monster missiles       (mthrowu.py: thitu / m_throw / breamm /
         |                          spitmm / thrwmu / ohitmon; throw.py:
         |                          the hero's dothrow / dofire / throwit /
@@ -110,6 +112,18 @@ canvas (`python -m ui.web`) -- see the tiled-web-port bullet in
 
 Events are frozen dataclasses. The UI renders `MessageEvent`s; tests
 assert on the whole event list *and* the resulting world state.
+
+The one producer that must REACT to its own effects (core/mhitm.py's
+`mattackm` / `mdisplacem`: C's death-reactive NATTK loop) is an
+**effect-yielding producer** (PLAN-MHITM-PURE.md): a generator that
+yields a batch of intent events, receives the applied events back
+(`gen.send`), reads the world after the send and never writes it.
+`core.rules.run_effects(world, gen, rng)` is the driver: it pumps each
+batch through `process_events` before resuming, and returns the
+producer's `StopIteration.value` (the `M_ATTK_*` bits) with the applied
+stream -- the same `(result, events)` shape the old direct calls had.
+The generator is the producer's return value, NOT an Event: a list is
+frozen data / a replay, a generator is mutable control flow.
 
 ## Why not the old broadcast/actor model
 

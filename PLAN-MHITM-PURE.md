@@ -1,7 +1,19 @@
 # Plan: the mon-vs-mon loop as an effect-yielding producer
 
-**Status: PROPOSED (not started).** This is the plan for the one
-producer in the tree that still applies its own effects: the
+**Status: LANDED except phase 4 (the ranged arms).** Phases 0-3 and 5
+landed in one wave (suite 2565 -> 2586 green): the `_mdamagem_events`
+collector is gone (phase 0), the intent events / appliers / driver
+exist (`core.events`, `core.rules.run_effects`; phase 1), `mdisplacem`
+(phase 2) and the `mattackm` melee loop + its helpers (phase 3) are
+generators driven by `run_effects` at the six call sites, and
+`tests/test_mhitm_purity.py` is the gate (phase 5 -- with the two
+phase-4 names, `breamm` / `spitmm`, as the named `REMAINDER`).  Phase 4
+(the ranged arms: `breamm` / `spitmm` / `m_throw` / `ohitmon`, plus
+`mhitu.mattacku`'s call into them) is still the open wave -- the gate's
+`REMAINDER` ledger is where it is recorded.
+
+This is the plan for the one
+producer in the tree that still applied its own effects: the
 `core/mhitm.py` loop (`mattackm`, `mdisplacem` and their helpers).
 The question it answers is whether `mattackm` can become a
 non-mutating function, and whether the answer is "a generator embedded

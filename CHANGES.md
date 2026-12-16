@@ -5,6 +5,97 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## The effect-yielding producer: PLAN-MHITM-PURE phases 0-3 + 5 (2586 green)
+
+**Why:** PLAN-MHITM-PURE.md — `core/mhitm.py` was the one producer in
+the tree that APPLIED its own effects (`apply_damage`, `monstone`,
+`erode_armor`, `mon_wield_item`, direct `Monster` field writes, and a
+module-level `_mdamagem_events` collector).  The loop is
+death-reactive (C 577-586's early exits, the `m_move_aggress` gate on
+the result bits), so the mhitu producer-defer pattern does not fit —
+and a plain `List[Event]` cannot express it either (a list is computed
+before anything is applied).  The plan's answer: the producer becomes a
+**generator** that yields intent batches; the driver
+`core.rules.run_effects(world, gen, rng)` pumps each batch through
+`process_events` (the choke points) BEFORE resuming the generator, and
+returns `(gen's return value, applied events)` — the historical
+`(result, events)` shape.  No generator inside an `Event`: an Event is
+frozen data and a recorded `(Command, [Event])` is a replay.
+
+**What landed (suite 2565 -> 2586 green — the whole-suite run; mypy
+169 files, flake8, black clean; the mutation checks: the `reveal`
+applier neutered -> exactly the 2 reveal pins red; the mdisplacem
+final flush dropped -> exactly the 3 displacement-line pins red):**
+
+1. **Phase 0 (the collector + the pins)** — `_mdamagem` takes the
+   caller's `events` list (all four callers already had it);
+   `_mdamagem_events` and the per-slot drain are DELETED.  Six new
+   pins in `tests/test_mhitm.py`: the loop stops at a defender death
+   (a cockatrice vs a 1-hp goblin, a SeqRng holding exactly slot 0's
+   draws), a zero-dice touch still emits its hit line, and the
+   event-kind stream for a non-lethal hit / a lethal hit / a stoning /
+   a displacement.
+2. **Phase 1 (the protocol, the driver, the appliers)** —
+   `core/events.py`: `MonsterStoneEvent`, `ErodeArmorEvent`,
+   `DisplaceEvent`, `WieldEvent`, `StatusEvent(effect="reveal")` (the
+   `duration` default 0), the `Effect` alias + the protocol note.
+   `core/rules.py`: `run_effects`; the appliers `apply_monstone` (the
+   Wave-67 `mhitm.monstone` body MOVED here — it returns [] so the
+   stream is what the direct call gave), `apply_erode_armor`,
+   `apply_displace`, `apply_wield`; the `reveal` branch of
+   `_apply_status_event`; the `process_events` dispatch.
+   `core/mthrowu.py`: `decide_wield` (the PURE half of
+   `mon_wield_item`: `(item, weapon_check, spent)`), with
+   `mon_wield_item` re-expressed on it.  `core/traps.minstapetrify` and
+   `core/monmove._m_consume_obj` now route their `monstone` through
+   `process_events(world, [MonsterStoneEvent(...)], rng)`.
+   `tests/test_effects.py` (11 tests): the driver applies before the
+   producer resumes, `send` carries the applied events, a bare return
+   comes through, a raising producer closes the generator, the yield
+   order holds; plus one test per new applier.
+3. **Phase 2 (`mdisplacem`)** — now a generator:
+   `StatusEvent(reveal/wake/unstick)`, `MonsterStoneEvent`,
+   `DisplaceEvent` (the swap), and the "moves X out of Y way!" line
+   read AFTER the DisplaceEvent's flush (C's post-swap positions).
+   The `events` out-parameter is gone.
+4. **Phase 3 (`mattackm`'s loop)** — `mattackm`, `_mdamagem`,
+   `_hitmm`, `_melee_arm`, `_explmm`, `_gazemm`, `_gulpmm` and
+   `_passivemm` are generators (`yield from` up the chain; the result
+   bits are the generators' return values).  The `_apply_now(events)`
+   flush yields the scratch batch and clears it (an empty batch yields
+   nothing); every generator RETURN flushes first (a pending hit line
+   must not die with the frame).  The writes became intents: the +4
+   wake and the reveal, the AT_WEAP wield (`WieldEvent`), the damage
+   (`DamageEvent`), the stoning (`MonsterStoneEvent`), the acid
+   `erode_armor` (`ErodeArmorEvent`) and the passive's damage.  The
+   call sites drive `run_effects`: monmove's covetous arm,
+   `m_move_aggress` (both attacks) and the ALLOW_MDISP arm; dogmove's
+   `pet_ranged_attk` (both), `dog_move` (both) and its ALLOW_MDISP
+   arm.  `tests/test_mhitm.py` calls go through two helpers (`_attack`
+   / `_displace`).  **The ONE sanctioned stream change (§4.4): a
+   non-lethal hit now exposes its applied `DamageEvent`** (the old
+   in-place mdamagem dropped it) — pinned in
+   `test_event_stream_non_lethal_hit_carries_the_damage_event`; the
+   same driver also exposes the forced kills' (explmm's self-kill, the
+   passive's damage) applied events.
+5. **Phase 5 (the gate + docs)** — `tests/test_mhitm_purity.py`: an
+   AST scan of `core/mhitm.py` — no assignment to a `Monster` field,
+   no call to a mutation choke point (`apply_damage` / `apply_monstone`
+   / `monstone` / `erode_armor` / `mon_wield_item` / `process_events` /
+   `run_effects` / the slot writers), no module-level mutable global.
+   The TWO phase-4 names (`breamm` / `spitmm`, mthrowu producers that
+   still mutate inside themselves) are the named `REMAINDER` ledger;
+   `mhitu.mattacku`'s call into them is why phase 4 is its own wave.
+   Docstrings: mhitm's module contract, `events.py`, `rules.py`, the
+   ARCHITECTURE diagram + the event-protocol paragraph, the PLAN status.
+
+**C facts pinned: the DEF_DIED early exit (577-578) and C 379-381's
+"target no longer there" skip are BOTH live and redundant in the port
+(a single mutation of either is masked by the other — documented in
+the pin); the stoning head is the DEFENDER's `touch_petrifies(pd)` for
+ANY attack type; `monstone`'s forced-kill events stay dropped (the
+applier returns []), so a stoning still has no "☠️" line.**
+
 ## Monster split: the Edog and You extras + the shape ledger (2565 green)
 
 **Why:** PLAN-MONSTER-SPLIT.md — `Monster` had become the union of

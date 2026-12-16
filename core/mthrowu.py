@@ -1751,6 +1751,48 @@ def _launcher_for(mon: Monster, skill: int) -> Optional[Item]:
     return None
 
 
+def decide_wield(
+    world: World, mon: Monster, check: Optional[int] = None
+) -> Tuple[Optional[Item], int, bool]:
+    """The PURE decision half of C's mon_wield_item (weapon.c 801-934):
+    returns ``(item_to_wield, weapon_check_state, spent)`` and writes
+    nothing (the mhitm generator protocol -- PLAN-MHITM-PURE.md §4.3;
+    ``core.rules.apply_wield`` is the applier of its ``WieldEvent``).
+
+    ``check`` overrides ``mon.weapon_check`` for the ask (the mhitm
+    AT_WEAP arm sets NEED_HTH_WEAPON first, C mhitm.c 406-411).  The
+    three outcomes are C's: no candidate (NEED_WEAPON, spent False),
+    the same otyp already wielded (NEED_WEAPON, spent False), a welded
+    current weapon (NO_WEAPON_WANTED, spent True) and the wield itself
+    (the item, NEED_WEAPON, spent True).  The pick / axe states raise:
+    they need digging machinery the port does not have (named, not
+    silent)."""
+    if check is None:
+        check = mon.weapon_check
+    if check == weapon.NO_WEAPON_WANTED:
+        # C 807-808: already tried and failed
+        return None, check, False
+    if check == weapon.NEED_RANGED_WEAPON:
+        obj = select_rwep(world, mon)
+    elif check == weapon.NEED_HTH_WEAPON:
+        obj = select_hwep(world, mon)
+    else:
+        raise NotImplementedError(
+            "mon_wield_item: the pick / axe weapon_check states need "
+            "digging machinery (the mon.c wave)"
+        )
+    if obj is None:
+        return None, weapon.NEED_WEAPON, False
+    mw_tmp = mon_wielded(world, mon)
+    if mw_tmp is not None and int(mw_tmp.otyp) == int(obj.otyp):
+        # C 851-855: already wielding it
+        return None, weapon.NEED_WEAPON, False
+    if mw_tmp is not None and mwelded(world, mon, mw_tmp):
+        # C 861-884: the current weapon is welded -- give up
+        return None, weapon.NO_WEAPON_WANTED, True
+    return obj, weapon.NEED_WEAPON, True
+
+
 def mon_wield_item(world: World, mon: Monster) -> bool:
     """C: mon_wield_item (weapon.c 801-934): wield the weapon the
     ``weapon_check`` state asks for; returns C's 1 ("the monster took
@@ -1773,34 +1815,18 @@ def mon_wield_item(world: World, mon: Monster) -> bool:
     The NEED_HTH_WEAPON case is C's (810-812): run ``select_hwep`` and
     wield its answer (Wave 65 -- the AT_WEAP wield arm of mhitm).  The
     remaining states (the pick / axe cases) still raise: they need
-    digging machinery the port does not have (named, not silent)."""
-    if mon.weapon_check == weapon.NO_WEAPON_WANTED:
-        # C 807-808: already tried and failed
-        return False
-    if mon.weapon_check == weapon.NEED_RANGED_WEAPON:
-        obj = select_rwep(world, mon)
-    elif mon.weapon_check == weapon.NEED_HTH_WEAPON:
-        obj = select_hwep(world, mon)
-    else:
-        raise NotImplementedError(
-            "mon_wield_item: the pick / axe weapon_check states need "
-            "digging machinery (the mon.c wave)"
-        )
-    if obj is None:
-        mon.weapon_check = weapon.NEED_WEAPON
-        return False
-    mw_tmp = mon_wielded(world, mon)
-    if mw_tmp is not None and int(mw_tmp.otyp) == int(obj.otyp):
-        # C 851-855: already wielding it
-        mon.weapon_check = weapon.NEED_WEAPON
-        return False
-    if mw_tmp is not None and mwelded(world, mon, mw_tmp):
-        # C 861-884: the current weapon is welded -- give up
-        mon.weapon_check = weapon.NO_WEAPON_WANTED
-        return True
-    wield.setuwep(world, mon, obj)
-    mon.weapon_check = weapon.NEED_WEAPON
-    return True
+    digging machinery the port does not have (named, not silent).
+
+    The decision is ``decide_wield`` (pure); this function adds the two
+    writes (the ``weapon_check`` state and ``wield.setuwep``).  The
+    mhitm generator does NOT call this -- it yields a ``WieldEvent``
+    built from ``decide_wield`` and the choke point
+    (``core.rules.apply_wield``) does the same two writes."""
+    obj, check, spent = decide_wield(world, mon)
+    if obj is not None:
+        wield.setuwep(world, mon, obj)
+    mon.weapon_check = check
+    return spent
 
 
 __all__ = [
@@ -1823,6 +1849,7 @@ __all__ = [
     "m_lined_up",
     "select_rwep",
     "select_hwep",
+    "decide_wield",
     "mon_wield_item",
     "mon_wielded",
     "mwelded",

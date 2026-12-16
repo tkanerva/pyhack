@@ -13,7 +13,37 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the Monster split): PLAN-MONSTER-SPLIT.md LANDED
+**Current tree state (the MHITM-PURE wave): PLAN-MHITM-PURE.md phases
+0-3 + 5 LANDED — the `core/mhitm.py` loop is an EFFECT-YIELDING
+PRODUCER.**  `mattackm` / `mdisplacem` (and `_mdamagem` / `_hitmm` /
+`_melee_arm` / `_explmm` / `_gazemm` / `_gulpmm` / `_passivemm`) are
+GENERATORS that yield intent batches; the new driver
+`core.rules.run_effects(world, gen, rng)` pumps each batch through
+`process_events` before resuming and returns `(StopIteration.value,
+applied_events)` — the historical `(result, events)` shape.  New intent
+events in `core/events.py` (`MonsterStoneEvent`, `ErodeArmorEvent`,
+`DisplaceEvent`, `WieldEvent`, `StatusEvent(effect="reveal")`) + their
+appliers in `core/rules.py` (`apply_monstone` — the old `mhitm.monstone`
+body, `apply_erode_armor`, `apply_displace`, `apply_wield`);
+`core.mthrowu.decide_wield` is the pure half of `mon_wield_item`;
+`_mdamagem_events` is GONE (phase 0).  The six core call sites
+(monmove ×4, dogmove ×5) drive `run_effects`; `tests/test_mhitm.py`
+calls go through `_attack` / `_displace`.  **Phase 4 (the ranged arms:
+`breamm` / `spitmm` in mthrowu, and `mhitu.mattacku`'s call into them)
+is the OPEN wave** — `tests/test_mhitm_purity.py`'s `REMAINDER` ledger
+names those two calls (the AST gate: no Monster-field write, no choke
+point call, no module-level mutable global).  Commits: the wave is the
+commit on top of `1c05646` (the plan).  Suite **2565 -> 2586 green**;
+mypy 169 files, flake8, black clean.
+**C facts pinned: the DEF_DIED early exit (577-578) and C 379-381's
+"the target no longer there" skip are both live and redundant (a single
+mutation of either is MASKED — pinned as such); a generator RETURN
+must flush its pending batch first (the mdisplacem final flush's
+mutation turned exactly the 3 displacement-line pins red); the
+non-lethal mon-vs-mon hit now exposes its applied `DamageEvent` (the
+plan §4.4's one sanctioned stream change).**
+
+**Previous round (the Monster split): PLAN-MONSTER-SPLIT.md LANDED
 — Phase 0 (the shape ledger `tests/test_monster_shape.py`), Phase 1
 (`Edog` behind `Monster.edog` + `core.dogmove.edog(mon)` /
 `has_edog(mon)` + the `MM_EDOG` alloc + the `make_monster` keyword
@@ -1031,6 +1061,32 @@ TrapType lacks (it lands with the polymorph wave).
    whole-suite run before declaring a round green.
 
 ## 4. Key discoveries (lessons that still bind)
+- **Tooling notes (Dec 16, the MHITM-PURE wave):**
+  `simplefile__edit_file` replaces only the FIRST match and does NOT
+  advance -- repeating the same (oldText, newText) pair re-edits the
+  SAME line (it once duplicated a flush line, and once rewrote the test
+  helper's own `mhitm.mattackm` call into a self-call).  For a
+  mechanical rename over many call sites either include context to make
+  the oldText unique, or first keep the pattern out of the helper you
+  wrote (this wave's `_attack` helper binds `produce = mhitm.mattackm`
+  so the repeated `mhitm.mattackm(w, ` edit cannot match it).  32
+  repeated edits of one unique pattern DO work.  `mypy_check__run_pyflakes`
+  runs from the workspace ROOT (no project config): it reports
+  pre-existing E203 in untouched files (hacklib_inflection / isaac64 /
+  vision / test_breatha) -- always pass the CHANGED file list.  There
+  is no shell tool, so a 40-site mechanical test edit is either
+  repeated edit_file calls or one read + write_file of the whole file.
+- **A generator producer must flush BEFORE every return** (the mhitm
+  generator protocol): the scratch `events` list is the only place a
+  message can wait, so a `return` with a pending batch drops the line
+  silently.  `_apply_now` skips an empty batch (`if not events:
+  return`), so `yield from _apply_now(events)` right before a `return`
+  is free.  Pinned: dropping the mdisplacem final flush turned exactly
+  the 3 displacement-line pins red.
+- **A redundant-gate mutation is masked**: the mhitm NATTK loop carries
+  BOTH the DEF_DIED early exit (C 577-578) and the C 379-381 "the
+  target is no longer there" skip; either alone keeps a pin green, so a
+  mutation of one shows nothing (documented in the pin's docstring).
 - **The 0-based `randint(0, n - 1)` convention is a house rule.**  For
   `core.rnd.Rng` it *is* C's `rn2(n)`.  Use the module's `_rn2()`
   adapter; a reviewer should grep for `randint(1,` as a bug class.

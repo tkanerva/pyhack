@@ -9,16 +9,20 @@ depends on the global RNG.
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+from typing import Any, Dict, Generator, List, Optional, Tuple
 
 from . import o_init
 from .events import (
     DamageEvent,
     DeathEvent,
+    DisplaceEvent,
     DiscoveryEvent,
+    ErodeArmorEvent,
     Event,
     MessageEvent,
+    MonsterStoneEvent,
     StatusEvent,
+    WieldEvent,
 )
 from .hacklib import (
     is_asleep,
@@ -35,6 +39,7 @@ from .types import (
     DamageType,
     Direction,
     HungerState,
+    Item,
     Monster,
     Pos,
     World,
@@ -606,6 +611,146 @@ def apply_discovery(world: World, e: DiscoveryEvent) -> List[Event]:
     return []
 
 
+def apply_monstone(world: World, target_id: str, rng) -> List[Event]:
+    """C: monstone (mon.c 3291-3378) -- drop a statue or a rock and
+    remove the monster.  The live subset, in C's order:
+
+    - the ``vamp_stone`` head (3300-3301) is DEAD (no vampirshifter;
+      named skip), and with it the ``mhp = 0`` + ``lifesaved_monster``
+      head (3307-3310: the port has no lifesaving state -- the callers
+      reach monstone only on a monster that is about to die);
+    - ``mtrapped = 0`` (3312 -- the port's ``stuck`` stand-in);
+    - the statue-vs-rock gate (3314-3315): ``msize > MZ_TINY`` OR the
+      ``rn2(2 + (geno & G_FREQ) > 2)`` lottery (the frequency draw is
+      C's own); else a rock at the feet;
+    - the inventory loop (3320-3338): every pack item goes through
+      ``obj_resists`` (the invocation tools / Rider corpses resist with
+      no lottery) + the BOULDER arm -- those and a flooreffects loss
+      fall to the floor, the rest chain into the statue's contents
+      (C's oldminvent walk; the ``end_burn`` arm is dead -- no lit
+      objects in packs);
+    - the corpstatflags (3342-3348: female / ``!is_neuter`` -> male,
+      ``G_UNIQ`` -> historic) and the ``mkcorpstat`` (3349 -- C's
+      ``has_mgivenname`` oname arm is dead, no user names);
+    - ``stackobj`` (3361; the 3363-3366 invisible-glyph / newsym
+      display is §5.1's no-op), ``mondead`` (3371 -- the port's
+      ``apply_damage`` of the full hp, the ``_explmm`` forced-kill
+      shape) and the ``wasinside`` tail (3369-3376: the hero is never
+      swallowed, dead).
+
+    This is the applier of ``MonsterStoneEvent`` (the choke-point home
+    of the Wave-67 ``core.mhitm.monstone``; PLAN-MHITM-PURE.md phase
+    1).  It returns [] -- the forced kill's apply_damage events were
+    dropped when the stoning heads called monstone directly, so the
+    message stream is unchanged."""
+    from . import mkobj as mkobj_mod  # local import: mkobj imports invent
+    from .drop import flooreffects
+    from .invent import freeinv, stackobj
+    from .mondata import is_neuter
+    from .monst import G_FREQ, G_UNIQ, MZ_TINY
+    from .objects import ObjType
+
+    mdef = world.actors[target_id]
+    x, y = mdef.pos
+    lev = mdef.lev
+    mdef.stuck = 0  # C 3312: mtrapped = 0 (the port's stand-in)
+    # C 3314-3315: the statue-vs-rock gate
+    pd = mdef.mdata
+    make_statue = pd is not None and (
+        int(pd.msize) > int(MZ_TINY)
+        or not rng.randint(0, 2 + int((pd.geno & G_FREQ) > 2) - 1)
+    )
+    if make_statue:
+        # C 3320-3338: the pack splits -- the resistant / boulder items
+        # fall to the floor, the rest go into the statue.  The port's
+        # freeinv leaves the item on the monster's square (C's
+        # extract_from_minvent frees it; the C loop re-places or
+        # re-chains it right away), so flooreffects' free-item
+        # precondition holds.
+        floor_items: List[Item] = []
+        statue_items: List[Item] = []
+        for obj in list(mdef.inventory):
+            freeinv(world, mdef.id, obj)
+            if obj.otyp == int(ObjType.BOULDER) or mkobj_mod.obj_resists(
+                world, obj, 0, 0, rng
+            ):
+                if flooreffects(world, obj, x, y, "fall"):
+                    continue  # C: the item went away (the registry is empty)
+                floor_items.append(obj)
+            else:
+                statue_items.append(obj)
+        # C 3342-3348: the corpstatflags
+        flags = mkobj_mod.CORPSTAT_NONE
+        if mdef.female:
+            flags |= mkobj_mod.CORPSTAT_FEMALE
+        elif pd is not None and not is_neuter(pd):
+            flags |= mkobj_mod.CORPSTAT_MALE
+        if pd is not None and pd.geno & G_UNIQ:
+            # C: G_UNIQ -- the archeologist arm
+            flags |= mkobj_mod.CORPSTAT_HISTORIC
+        statue = mkobj_mod.mkcorpstat(
+            world, rng, int(ObjType.STATUE), mon=mdef, ptr=pd, pos=(x, y), spe=flags
+        )
+        for obj in statue_items:
+            mkobj_mod.add_to_container(world, statue, obj, rng)
+        statue.owt = mkobj_mod.weight(world, statue)
+        for obj in floor_items:
+            mkobj_mod.place_object(world, obj, (x, y), lev, rng)
+        otmp = statue
+    else:
+        # C 3359: the rock at the feet
+        otmp = mkobj_mod.mksobj_at(
+            world, rng, int(ObjType.ROCK), (x, y), lev, True, False
+        )
+    stackobj(world, otmp)
+    # C 3363-3366: the invisible-glyph unmap + newsym -- §5.1 display
+    # no-ops (the port has no per-tile glyph state)
+    # C 3369-3376: engulfing_u / the wasinside tail -- dead (the hero
+    # is never swallowed by a monster in the port)
+    # C 3371: mondead -- the port's forced-kill shape (_explmm's)
+    if mdef.alive:
+        apply_damage(world, mdef.id, mdef.hp, DamageType.MELEE, mdef.id, message=False)
+    return []
+
+
+def apply_erode_armor(world: World, target_id: str, kind: int, rng) -> List[Event]:
+    """Apply an ``ErodeArmorEvent``: one of the target's worn armour
+    pieces erodes (C: erode_armor, uhitm.c) -- the worn.py choke point
+    is the writer; this applier hands the event its actor."""
+    from .worn import erode_armor  # local import: worn imports this module
+
+    return erode_armor(world, world.actors[target_id], kind, rng)
+
+
+def apply_displace(world: World, e: DisplaceEvent) -> List[Event]:
+    """Apply a ``DisplaceEvent`` (C: mhitm.c 246-257) -- the two actors
+    exchange squares (the port's actor.pos assignments; the map query
+    ``World.monster_at`` scans the actors, so the swap is visible at
+    once).  No events of its own: the mdisplacem line is the producer's."""
+    actor = world.actors[e.actor]
+    other = world.actors[e.other]
+    actor.pos, other.pos = other.pos, actor.pos
+    return []
+
+
+def apply_wield(world: World, e: WieldEvent) -> List[Event]:
+    """Apply a ``WieldEvent`` -- the mutation half of C's mon_wield_item
+    (weapon.c 801-934): the ``W_WEP`` slot write (``wield.setuwep``,
+    the single writer) and the ``weapon_check`` state.  The decision is
+    ``core.mthrowu.decide_wield`` (pure); the ``item_id`` resolves
+    against the target's pack (the fixtures keep their items there, not
+    in the world registry)."""
+    target = world.actors[e.target]
+    if e.item_id is not None:
+        item = next((it for it in target.inventory if it.id == e.item_id), None)
+        if item is not None:
+            from . import wield  # local import: wield reads types only
+
+            wield.setuwep(world, target, item)
+    target.weapon_check = e.weapon_check
+    return []
+
+
 def _apply_status_event(world: World, e: StatusEvent, rng) -> List[Event]:
     """Route one produced StatusEvent to its status setter (the single
     place a status changes).  Returns the concrete events the setter
@@ -641,6 +786,13 @@ def _apply_status_event(world: World, e: StatusEvent, rng) -> List[Event]:
         if target is not None:
             target.stuck = 0
         return []
+    if e.effect == "reveal":
+        # the mundetected clear (C: mhitm.c 327-351 / 748 / 208-212):
+        # the hidden state lifts (the message arms stay named skips)
+        target = world.actors.get(e.target)
+        if target is not None:
+            target.mundetected = False
+        return []
     return [e]  # unknown effect: pass through untouched
 
 
@@ -674,6 +826,43 @@ def process_events(world: World, events: List[Event], rng) -> List[Event]:
             out += _apply_status_event(world, e, rng)
         elif isinstance(e, DiscoveryEvent):
             out += apply_discovery(world, e)
+        elif isinstance(e, MonsterStoneEvent):
+            out += apply_monstone(world, e.target, rng)
+        elif isinstance(e, ErodeArmorEvent):
+            out += apply_erode_armor(world, e.target, e.kind, rng)
+        elif isinstance(e, DisplaceEvent):
+            out += apply_displace(world, e)
+        elif isinstance(e, WieldEvent):
+            out += apply_wield(world, e)
         else:
             out.append(e)
     return out
+
+
+def run_effects(
+    world: World,
+    gen: Generator[List[Event], List[Event], Any],
+    rng,
+) -> Tuple[Any, List[Event]]:
+    """Drive an effect-yielding producer (the mhitm generator protocol,
+    PLAN-MHITM-PURE.md §4).
+
+    Every batch the producer yields is pumped through ``process_events``
+    (the choke points) BEFORE the producer resumes, so the producer
+    reads the applied world and never writes it.  Returns
+    ``(producer_return_value, events)`` -- the ``StopIteration.value``
+    (the M_ATTK_* bits) and the applied event stream in yield order,
+    which is the same ``(result, events)`` shape the old direct calls
+    returned.  The generator is always closed (the ``finally``), so an
+    early return or a raising producer cannot leak a live generator."""
+    out: List[Event] = []
+    try:
+        batch = next(gen)
+        while True:
+            applied = process_events(world, batch, rng)
+            out += applied
+            batch = gen.send(applied)
+    except StopIteration as stop:
+        return stop.value, out
+    finally:
+        gen.close()

@@ -9,13 +9,24 @@ flow is visible in one return value and trivially assertable.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
+from typing import List, Optional
 
 from .types import DamageType, ZapEffect
 
 
 class Event:
     """Marker base class so consumers can type-check with isinstance."""
+
+
+# The effect-yielding producer protocol (PLAN-MHITM-PURE.md): a
+# producer that must REACT to its own effects (core.mhitm's mattackm /
+# mdisplacem) is a generator that yields a batch of intent events
+# (an ``Effect``) and gets the APPLIED events sent back; it reads the
+# world after the send and never writes it.  ``core.rules.run_effects``
+# is the driver that pumps a batch through ``process_events`` (the
+# choke points) before resuming the producer.  The producer's return
+# value (``StopIteration.value``) is its result bits.
+Effect = List[Event]
 
 
 @dataclass(frozen=True)
@@ -43,7 +54,54 @@ class DeathEvent(Event):
 class StatusEvent(Event):
     target: str
     effect: str  # "sleep" | "stuck" | "poison" | "confusion" | "teleport"
-    duration: int
+    # | "wake" | "unstick" | "reveal"
+    duration: int = 0
+
+
+@dataclass(frozen=True)
+class MonsterStoneEvent(Event):
+    """Intent: the target monster is turned to stone (C: monstone,
+    mon.c 3291-3378) -- its pack splits into the statue, the statue or
+    a rock is placed and the monster is killed.  Applied by
+    ``core.rules.apply_monstone`` through ``process_events``; the
+    applier returns [] so the message stream stays what it was when the
+    forced kill's events were dropped (the mhitm stoning heads)."""
+
+    target: str
+
+
+@dataclass(frozen=True)
+class ErodeArmorEvent(Event):
+    """Intent: one of the target's worn armour pieces erodes (C:
+    erode_armor, uhitm.c).  ``kind`` is the ERODE_* code (ERODE_RUST /
+    ERODE_CORRODE / ERODE_ROT).  Applied by
+    ``core.rules.apply_erode_armor``."""
+
+    target: str
+    kind: int
+
+
+@dataclass(frozen=True)
+class DisplaceEvent(Event):
+    """Intent: the displacement swap (C: mhitm.c 246-257) -- the two
+    actors exchange squares.  Applied by ``core.rules.apply_displace``."""
+
+    actor: str
+    other: str
+
+
+@dataclass(frozen=True)
+class WieldEvent(Event):
+    """Intent: a monster wields (or gives up on) a weapon -- the
+    mutation half of C's mon_wield_item (weapon.c 801-934).  The
+    DECISION is pure (``core.mthrowu.decide_wield``); this event
+    carries its result: the item to wield (``item_id`` None for none)
+    and the ``weapon_check`` state to store.  Applied by
+    ``core.rules.apply_wield``."""
+
+    target: str
+    item_id: Optional[str]
+    weapon_check: int
 
 
 @dataclass(frozen=True)
