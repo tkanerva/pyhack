@@ -1047,6 +1047,35 @@ class BillEntry:
 
 
 @dataclass
+class Edog:
+    """The pet extra (C: struct edog, mextra.h 172-184).
+
+    Allocated by makemon()'s MM_EDOG flag (core.makemon -- the C
+    newedog() half) and by core.tame.tamedog's initedog half (C's
+    initedog, dog.c 44-77); every other monster has ``Monster.edog``
+    None.  ``hungrytime`` is the pet's hunger clock (C's svm.moves --
+    the port reads ``world.turn``); ``mhpmax_penalty`` is the hunger's
+    max-hp halving debt; ``apport`` is the fetch / drop skill;
+    ``whistletime`` is the last whistle answer; ``ogoal`` is the
+    remembered hero square (C's (-1, -1) "error if used before set"
+    sentinel is the port's None); ``dropdist`` / ``droptime`` are the
+    drop memory (C's svm.moves -- the port reads ``world.turn``).
+
+    The C fields the port does not carry yet -- ``parentmid`` (make
+    clobber-detection), ``abuse`` / ``revivals`` / ``killed_by_u``
+    (the wary_dog / pet-kill halves) -- land with their readers.
+    """
+
+    hungrytime: int = 0  # the hunger clock (world.turn)
+    mhpmax_penalty: int = 0  # the starvation max-hp halving debt
+    apport: int = 0  # the fetch / drop skill (dog.c 60: ACURR(A_CHA))
+    whistletime: int = 0  # the last whistle answer (C's svm.moves)
+    ogoal: Optional[Pos] = None  # the remembered goal square (unset)
+    dropdist: int = 10000  # the drop memory's distance (dog.c 59)
+    droptime: int = 0  # the drop memory's turn (dog.c 58)
+
+
+@dataclass
 class Eshk:
     """The shopkeeper extra (C: struct eshk, mextra.h).
 
@@ -1301,73 +1330,15 @@ class Monster:
     # pet's own dog_eat rise (dogmove.c 249-250, Wave 82).  Readers:
     # core.monmove (mpickstuff / can_carry / mon_would_take_item / the
     # pet arm of mmove), core.dogmove, and the scare scroll's laugh
-    # counter.  The edog half now lives in the per-pet fields below
-    # (hungrytime / apport / whistletime / ogoal / dropdist / droptime
-    # / meating).
+    # counter.  The pet extra itself (hungrytime / mhpmax_penalty /
+    # apport / whistletime / ogoal / dropdist / droptime) lives in
+    # ``Monster.edog`` (the Edog dataclass, the C EDOG(mtmp) extra).
     mtame: int = 0
-    # C: EDOG(mtmp)->hungrytime -- the pet's hunger clock (the edog
-    # extra, dog.h).  A turn number (C's svm.moves; the port reads
-    # world.turn): the pet stops being hungry past it, and dog_hunger
-    # (core.dogmove, dogmove.c 364-396) starves the pet past
-    # hungrytime + DOG_WEAK.  Writers: core.tame.initedog (the taming
-    # raises it to world.turn + 1000, dog.c 44-76) and the pet's eat
-    # (core.dogmove.dog_eat: hungrytime += nutrit, dogmove.c 230-240).
-    # 0 for every non-pet (C's edog is NULL there).
-    hungrytime: int = 0
-    # C: EDOG(mtmp)->mhpmax_penalty -- the hunger's max-hp halving
-    # debt (dogmove.c 370-377): the amount dog_hunger took off mhpmax
-    # while the pet starves; the pet's eat restores it (dogmove.c
-    # 242-246).  0 = not starving (the dogfood starving arms read it).
-    mhpmax_penalty: int = 0
-    # C: EDOG(mtmp)->apport -- the pet's fetch / drop skill (dog.h).
-    # initedog's everything half seeds it to ACURR(A_CHA) (dog.c 60);
-    # dog_invent's drop-and-fetch lottery (dogmove.c 418-476) reads it
-    # (the drop coin `rn2(10) < apport`, the fetch coin
-    # `rn2(20) < apport + 3`) and decrements it on a drop (424).  The
-    # `<= 0 -> 1` clamp (dog.c 70-71) belongs to initedog's FALSE arm,
-    # which the port never calls (tamedog always inits a fresh pet).
-    # 0 for every non-pet (C's edog is NULL there); a pet fixture that
-    # carries an item MUST set it (the hungrytime-0 fixture lesson's
-    # mirror -- dog_invent's drop arm asserts apport > 0 in C).
-    apport: int = 0
-    # C: EDOG(mtmp)->whistletime -- the turn a pet last answered a
-    # whistle (the edog extra, dog.h; C's svm.moves -- the port reads
-    # world.turn).  The LIVE writer is the petcall wake
-    # (core.monmove.wake_nearto_core's petcall arm, mon.c 4399-4404 --
-    # the magic whistle's wake_nearby(TRUE), apply.c 491); initedog
-    # (dog.c 61) and the was_dead pet-slate reset (dog.c 1359) seed it
-    # to 0.  The reader is dog_move's whappr arm (dogmove.c 1040:
-    # `svm.moves - whistletime < 5`): a freshly-whistled pet approaches
-    # through a room and ignores the j > 0 wander dice (577-579, 1256-
-    # 1259).  0 for every non-pet (C's edog is NULL there).
-    whistletime: int = 0
-    # C: EDOG(mtmp)->ogoal -- the remembered hero square the dog walks
-    # to when the goal IS the hero's square and the hero is OUT of the
-    # dog's sight (dogmove.c 612-646): the dog assumes the master has
-    # not moved far.  initedog seeds it to "unset" (C's (-1, -1)
-    # error-forcer, dog.c 63-64); the goal-tail reuses it ONCE (624-628)
-    # and the tail clears it whenever the goal is NOT the hero's square
-    # (644-646).  C's "unset" sentinel is the port's None (the
-    # Pythonic stand-in for the -1 pair); C's do_clear_area FARAWAY
-    # walk (630-641 -- the memory WRITER) stays a named skip (the
-    # vision do_clear_area's range cap rejects C's radius 9, and a
-    # sight-based writer would invent signal the port has no light
-    # model for).
-    ogoal: Optional[Pos] = None
-    # C: EDOG(mtmp)->dropdist / EDOG(mtmp)->droptime -- the drop memory
-    # (the edog extra, dog.h; C's svm.moves -- the port reads
-    # world.turn).  dog_invent's drop arm writes them (dogmove.c
-    # 425-426: dropdist = udist, droptime = moves); dog_eat's DOGFOOD
-    # reward arm reads them (dogmove.c 320-321: `apport += 200 /
-    # (dropdist + moves - droptime)` -- a hero-dropped dog food raises
-    # the pet's fetch skill).  initedog's everything half seeds them
-    # (dog.c 58-59: droptime = 0, dropdist = 10000 -- the port's
-    # dataclass defaults ARE those seeds: a pet that never ran
-    # initedog still divides by a sane 10000+turn, and a non-pet never
-    # reads them).  C's old "only reader is the dead leash arm" note is
-    # STALE -- the reward arm (Wave 82) is live.
-    dropdist: int = 10000
-    droptime: int = 0
+    # the pet extra (C: mextra->edog -- the port's plan: PLAN-MONSTER-
+    # SPLIT.md Phase 1).  None for every monster that is not a pet;
+    # allocated by makemon()'s MM_EDOG flag and by core.tame.tamedog's
+    # initedog half.
+    edog: Optional["Edog"] = None
     # C: mtmp->weapon_check (monst.h 28-35, the wpn_chk_flags enum):
     # which weapon the monster wants to wield next.  C's makemon
     # zeroes the whole struct (makemon.c 1235), so the C default is

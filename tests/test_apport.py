@@ -270,7 +270,7 @@ def test_dog_invent_drop_arm_drops_one_item():
     assert j == 0
     assert sword.carrier is None
     assert sword.pos == (8, 4)
-    assert dog.apport == 11  # C 423-424: the debt
+    assert dog.edog.apport == 11  # C 423-424: the debt
     # relobj's show tail: the square's glyph is refreshed (newsym is a
     # display no-op in the test's plain map, but the call ran)
 
@@ -290,7 +290,7 @@ def test_dog_invent_drop_arm_coin_miss():
     j, events = dogmove.dog_invent(w, dog, 5, SeqRng(1, 0, 9))
     assert j == 0
     assert sword.carrier == dog.id  # kept
-    assert dog.apport == 5  # no debt paid
+    assert dog.edog.apport == 5  # no debt paid
 
 
 def test_dog_invent_drop_arm_gate_miss():
@@ -306,7 +306,7 @@ def test_dog_invent_drop_arm_gate_miss():
     j, events = dogmove.dog_invent(w, dog, 5, SeqRng(3, 5))
     assert j == 0
     assert sword.carrier == dog.id
-    assert dog.apport == 12
+    assert dog.edog.apport == 12
 
 
 def test_dog_invent_fetch_arm_picks_up_a_tool():
@@ -527,10 +527,10 @@ def test_taming_seeds_the_apport_from_charisma():
     ant = _mon("giant ant", pos=(6, 3), mtame=0)
     w.actors[ant.id] = ant
     assert tamedog(w, ant, rng=SeqRng()) is True
-    assert ant.apport == 12  # the hero's ucha
+    assert ant.edog.apport == 12  # the hero's ucha
     # a hero with a different charisma seeds a different apport
     w2 = _world(hero=make_hero(pos=(2, 2), ucha=18))
     ant2 = _mon("giant ant", pos=(6, 3), mtame=0)
     w2.actors[ant2.id] = ant2
     tamedog(w2, ant2, rng=SeqRng())
-    assert ant2.apport == 18
+    assert ant2.edog.apport == 18

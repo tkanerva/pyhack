@@ -137,11 +137,13 @@ STUBs / named skips (each with the machinery it waits for):
     and `dogmove.dogfood` since Waves 78-82), so this is a live gap,
     not a machinery wait -- the arm needs `world` + `rng` threaded in
     (dogfood spends the obj_resists(0, 95) lottery; C's `has_edog()`
-    is the port's always-true, the edog fields live on Monster).  The
+    is the port's `dogmove.has_edog(mon)` / `Monster.edog is not
+    None`, the edog fields live in the `Edog` extra).  The
     corpse-eater arm is the live one today.  reports/SKIP_AUDIT.md.
   - the pet's own state: Waves 78-82 landed the edog half --
-    Monster.hungrytime / mhpmax_penalty / apport / whistletime /
-    ogoal / dropdist / droptime / meating, dogmove.dog_hunger /
+    Edog.hungrytime / mhpmax_penalty / apport / whistletime /
+    ogoal / dropdist / droptime behind ``Monster.edog``, plus
+    Monster.meating, dogmove.dog_hunger /
     dog_invent / dog_eat / best_target / pet_ranged_attk and the
     initedog seeds (core.tame).  Still unported of C's dog code: the
     `mtrack` backtracking (1248-1254 -- no tracking state), the leash
@@ -1724,10 +1726,11 @@ def wake_nearto_core(
         # the whistle time (C's svc.context.mon_moving guard is dead in
         # the port; the caller's petcall flag stands in)
         if petcall and other.mtame:
+            from .dogmove import edog  # local import: dogmove imports monmove
             from .mondata import is_minion  # local import: mondata is safe
 
             if other.mdata is not None and not is_minion(other.mdata):
-                other.whistletime = world.turn
+                edog(other).whistletime = world.turn
             # C 4403: mon_track_clear -- dead (no tracking state)
     return events
 

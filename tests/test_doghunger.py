@@ -5,8 +5,9 @@ bookkeeping the eat rides (230-250, in `dog_eat` -- the FULL function
 landed in Wave 82), plus the
 initedog hungrytime writer in core.tame.tamedog (dog.c 44-77).
 
-C ground truth: a pet whose hunger clock (`Monster.hungrytime`, C's
-edog hungrytime; the port reads `world.turn` as C's `svm.moves`) runs
+C ground truth: a pet whose hunger clock (`Edog.hungrytime` behind
+`Monster.edog`, C's edog hungrytime; the port reads `world.turn` as
+C's `svm.moves`) runs
 past DOG_WEAK (500) turns gets its max HP cut to a third with the
 debt kept in `mhpmax_penalty`; past DOG_STARVE (750) it STARVES --
 the cansee "<name> starves." line (or the "You feel sad for a
@@ -117,12 +118,12 @@ def test_dog_hunger_not_yet_hungry_is_a_noop():
     dog = _mon("dog", mtame=1)
     w.actors[dog.id] = dog
     w.turn = 400
-    dog.hungrytime = 400  # 400 > 400 + 500 is false
+    dog.edog.hungrytime = 400  # 400 > 400 + 500 is false
     events = dogmove.dog_hunger(w, dog)
     assert events == []
     assert dog.max_hp == dog.hp  # untouched
     assert dog.confused == 0
-    assert dog.hungrytime == 400
+    assert dog.edog.hungrytime == 400
 
 
 def test_dog_hunger_starving_halves_max_hp_and_confuses():
@@ -138,12 +139,12 @@ def test_dog_hunger_starving_halves_max_hp_and_confuses():
     w.actors[dog.id] = dog
     _fill_sight(w)
     w.turn = 1000
-    dog.hungrytime = 400  # 1000 > 900: hungry
+    dog.edog.hungrytime = 400  # 1000 > 900: hungry
     events = dogmove.dog_hunger(w, dog)
     # the dog row: MZ_MEDIUM (monst_data 1313) -- but the halving is
     # the raw mhpmax / 3, no msize term
     assert dog.max_hp == 4  # 12 // 3
-    assert dog.mhpmax_penalty == 8  # 12 - 4
+    assert dog.edog.mhpmax_penalty == 8  # 12 - 4
     assert dog.hp == 4  # clamped from 12
     assert dog.confused == 1
     assert any("confused from hunger" in t for t in _texts(events))
@@ -206,11 +207,11 @@ def test_dog_hunger_non_carnivore_only_resets_the_clock():
         & ~(monst_defs.M1.CARNIVORE | monst_defs.M1.HERBIVORE),
     )
     w.turn = 1000
-    cube.hungrytime = 400  # 1000 > 900
+    cube.edog.hungrytime = 400  # 1000 > 900
     events = dogmove.dog_hunger(w, cube)
     assert events == []
-    assert cube.hungrytime == 1000 + dogmove.DOG_WEAK  # the reset
-    assert cube.mhpmax_penalty == 0  # no halving
+    assert cube.edog.hungrytime == 1000 + dogmove.DOG_WEAK  # the reset
+    assert cube.edog.mhpmax_penalty == 0  # no halving
     assert cube.confused == 0
 
 
@@ -326,18 +327,18 @@ def test_eat_moves_the_clock_clears_confusion_and_repays():
     w.actors[dog.id] = dog
     _fill_sight(w)
     w.turn = 100
-    dog.hungrytime = 50  # the floor lifts it to 100
+    dog.edog.hungrytime = 50  # the floor lifts it to 100
     carrot = _typed(w, 1, int(O.CARROT), (8, 4))
     # the dog_eat reward arm's dogfood lottery (C 317, unconditional
     # before the invlet test; preset 99: no resist)
     events, died = dogmove.dog_eat(w, dog, carrot, 8, 4, SeqRng(99))
     assert not died
     # the clock: floor 100, + the carrot's 250 (50 * 5)
-    assert dog.hungrytime == 350
+    assert dog.edog.hungrytime == 350
     assert dog.confused == 0
     # the penalty repaid: 4 + 8 = 12
     assert dog.max_hp == 12
-    assert dog.mhpmax_penalty == 0
+    assert dog.edog.mhpmax_penalty == 0
     assert dog.mtame == 6  # C 249-250: the meal grew the tameness
     assert any("eats" in t for t in _texts(events))
 
@@ -384,9 +385,9 @@ def test_eat_then_feed_extends_the_clock_past_starvation():
     mmoved, events = monmove.mmove(w, dog, SeqRng(99, 99, 99))
     assert mmoved == monmove.MMOVE_MOVED
     assert dog.alive
-    assert dog.mhpmax_penalty == 0  # the meal repaid the debt
+    assert dog.edog.mhpmax_penalty == 0  # the meal repaid the debt
     assert dog.max_hp == 6  # 4 + 2
-    assert dog.hungrytime == 800 + 250  # the floor (800) + the carrot
+    assert dog.edog.hungrytime == 800 + 250  # the floor (800) + the carrot
     assert carrot.id not in w.items
 
 
@@ -405,9 +406,9 @@ def test_taming_raises_the_hunger_clock():
     ant = _mon("giant ant", pos=(6, 3))
     w.actors[ant.id] = ant
     assert tamedog(w, ant, rng=SeqRng()) is True
-    assert ant.hungrytime == 1050  # 50 + 1000
+    assert ant.edog.hungrytime == 1050  # 50 + 1000
     # the already-higher clock survives the max
     ant2 = _mon("giant ant", pos=(6, 4), hungrytime=9999)
     w.actors[ant2.id] = ant2
     tamedog(w, ant2, rng=SeqRng())
-    assert ant2.hungrytime == 9999
+    assert ant2.edog.hungrytime == 9999

@@ -726,9 +726,9 @@ def breamm(
       it through ``props.has_property``);
     - the pet-hunger arm (1138-1144): ``mtmp->mtame && !isminion``
       then ``hungrytime -= 10`` (floored at 10) -- REACHABLE NOW
-      (Monster.mtame + Monster.hungrytime are live since Waves 68 /
-      78; the isminion half is the port's always-false -- no minion
-      state).  reports/SKIP_AUDIT.md.
+      (Monster.mtame + Edog.hungrytime behind Monster.edog are live
+      since Waves 68 / 78; the isminion half is the port's
+      always-false -- no minion state).  reports/SKIP_AUDIT.md.
 
     Wave 64 (the monster-target half, mhitm.c 538-564's caller):
     ``mtarg`` is C's ``struct monst *mtarg`` -- ``None`` means the

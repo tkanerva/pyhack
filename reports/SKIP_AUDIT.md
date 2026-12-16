@@ -38,8 +38,8 @@ machinery and what has to be threaded in.
 |---|---|---|---|---|
 | 1 | `core/scrolls.py::_seffect_scare_monster` | read.c 1473-1474 | `Monster.mtame` (Wave 68) | **fixed in this pass** — `ct += 1` is now `if not other.mtame: ct += 1` |
 | 2 | `core/throw.py::ok_to_throw` | dothrow.c 310 `check_capacity` | `invent.near_capacity` / `EXT_ENCUMBER` (PLAN-INVENT D, Wave 26); `pickup.doloot_core` already uses the pair as C's `check_capacity` | one `if near_capacity(hero) >= EXT_ENCUMBER` gate + the "you are carrying too much to throw" line |
-| 3 | `core/monmove.py::mon_would_consume_item` dogfood arm | monmove.c 1044-1047 | `Monster.mtame` (W68), the edog fields (W78-82), `dogmove.dogfood` (W73) | thread `world` + `rng` into the function (dogfood spends the `obj_resists(0,95)` lottery); `has_edog()` is the port's always-true |
-| 4 | `core/mthrowu.py::breamm` pet-hunger arm | mthrowu.c 1138-1144 | `Monster.mtame` + `Monster.hungrytime` | 2 lines: `if mon.mtame and mon.hungrytime >= 10: mon.hungrytime -= 10` (C's `!isminion` is the port's always-true) |
+| 3 | `core/monmove.py::mon_would_consume_item` dogfood arm | monmove.c 1044-1047 | `Monster.mtame` (W68), the edog fields (W78-82, now behind `Monster.edog`), `dogmove.dogfood` (W73) | thread `world` + `rng` into the function (dogfood spends the `obj_resists(0,95)` lottery); `has_edog(mon)` is `Monster.edog is not None` since the Monster split Phase 1 |
+| 4 | `core/mthrowu.py::breamm` pet-hunger arm | mthrowu.c 1138-1144 | `Monster.mtame` + `Edog.hungrytime` (`Monster.edog`) | 2 lines: `if mon.mtame and edog(mon).hungrytime >= 10: edog(mon).hungrytime -= 10` (C's `!isminion` is the port's always-true) |
 | 5 | `core/kick.py` encumbrance-clumsy computation | dokick.c | `invent.inv_weight` / `weight_cap` (W26) | the clumsy chance + its lines |
 
 None of 2-5 was closed in this pass: each changes a draw budget or a

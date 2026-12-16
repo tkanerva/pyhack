@@ -8,6 +8,7 @@ Kept at the repo root so that `pytest` puts the root on sys.path
 from core.monst import MONS, PM_HUMAN
 from core.objects import W_QUIVER, W_WEP
 from core.types import (
+    Edog,
     Item,
     Map,
     Monster,
@@ -55,6 +56,21 @@ def make_hero(pos=(6, 4), hp=25, **kw):
     return Monster(**defaults)
 
 
+# the pet extra's fields (C: struct edog, mextra.h 172-184): the
+# fixtures keep writing `hungrytime=` / `apport=` / ... as keywords and
+# this helper builds the ``Monster.edog`` extra for them
+# (PLAN-MONSTER-SPLIT.md Phase 1)
+EDOG_FIELDS = (
+    "hungrytime",
+    "mhpmax_penalty",
+    "apport",
+    "whistletime",
+    "ogoal",
+    "dropdist",
+    "droptime",
+)
+
+
 def make_monster(kind="goblin", pos=(8, 4), **kw):
     # the kind may be a fixture without a MONSTER_STATS row (the
     # phase H spit tests build a black naga from its table row);
@@ -62,6 +78,18 @@ def make_monster(kind="goblin", pos=(8, 4), **kw):
     stats = dict(MONSTER_STATS.get(kind, dict(name=kind.capitalize())))
     stats["id"] = f"{kind}_0"
     stats["pos"] = pos
+    # the pet extra: pet-field keywords build the Edog, and a TAME
+    # fixture gets one too (C: tamedog allocates it -- a pet always
+    # carries its edog).  The Edog defaults are the old Monster-field
+    # defaults, so a fixture that names none is unchanged.
+    pet_kw = {key: kw.pop(key) for key in EDOG_FIELDS if key in kw}
+    if pet_kw or kw.get("mtame") or kw.get("edog") is not None:
+        extra = kw.pop("edog", None)
+        if extra is None:
+            extra = Edog()
+        for key, value in pet_kw.items():
+            setattr(extra, key, value)
+        kw["edog"] = extra
     stats.update(kw)
     return Monster(**stats)
 

@@ -1,9 +1,10 @@
 """Tameness (C: src/dog.c's tamedog, the scroll-of-taming half).
 
 C's `tamedog()` is the single writer of `Monster.mtame` / the peaceful
-conversion; its callers are the thrown-food path (dothrow.c 2327), the
-scroll (`seffect_taming` -> maybe_tame, read.c 1045-1064 / 1680-1720),
-the music, timeout and spell paths.  This module carries the
+conversion and of `Monster.edog` (the pet extra, C's EDOG(mtmp)); its
+callers are the thrown-food path (dothrow.c 2327), the scroll
+(`seffect_taming` -> maybe_tame, read.c 1045-1064 / 1680-1720), the
+music, timeout and spell paths.  This module carries the
 SCROLL/CHARM subset (obj is never food here -- C's own scroll arm NULLs
 the object after reading its BUC state, dog.c 1154-1158); the food /
 dog_eat / edog-hunger halves stay unported and named at every call
@@ -77,10 +78,10 @@ def tamedog(
       priest + shopkeeper only) and the dogfood / quest-leader arms
       are vacuous without the food object / a quest.
 
-    The tame itself (1257-1263): the edog extra is NOT ported (no pet
-    hunger), so the write is `mtame = 1` plus C's `initedog(mtmp,
-    TRUE)` live half -- the WAKE (the 1164-1165 `wake_nearto(mx, my,
-    1)` reduced to the monster's own square).  The AT_WEAP re-wield
+    The tame itself (1257-1263): the edog extra IS ported (PLAN-MONSTER-
+    SPLIT.md Phase 1) -- the if-none-then-newedog alloc, then the initedog
+    live half (the WAKE ran above; the hunger clock, the apport seed and
+    the fresh-pet memory seeds).  The AT_WEAP re-wield
     tail (1281-1284) is C's: `weapon_check = NEED_HTH_WEAPON` +
     `mon_wield_item` (its wield line is that module's own named vision
     divergence).
@@ -156,7 +157,10 @@ def tamedog(
     # dog_invent drop-and-fetch lottery reads it, Wave 79), and the
     # fresh-pet memory seeds (dog.c 61 / 63-64: whistletime = 0, the
     # (-1, -1) "force error if used before set" sentinel -- the port's
-    # ogoal None, Wave 80).  initedog's
+    # ogoal None, Wave 80).  The edog extra is ALLOCATED here (the C
+    # newedog called from tamedog when the pet has none) -- a re-tamed
+    # pet keeps its existing extra, as C's `if (!has_edog(mtmp))`
+    # leaves it alone.  initedog's
     # OTHER writes are dead or already done: the mtame floor (10
     # domestic / 5 wild, dog.c 49-51) is a NAMED SKIP -- the port's
     # Wave-68 pin keeps `mtame = 1` (the C's `max(minimumtame, mtame)`
@@ -169,23 +173,30 @@ def tamedog(
     mon.mtame = 1
     mon.sleeping = 0
     mon.meating = 0  # C 57: mtmp->meating = 0
+    if mon.edog is None:
+        # C 1258-1259: newedog() -- allocate the extra (the port's
+        # stand-in for C's EDOG(mtmp) alloc + memset; parentmid is the
+        # C clobber-detection field, which the port does not carry)
+        from .types import Edog
+
+        mon.edog = Edog()
     # C 58-59: edogp->droptime = 0 / edogp->dropdist = 10000 -- the
-    # port's Monster dataclass defaults ARE these seeds (Wave 82);
+    # port's Edog dataclass defaults ARE these seeds (Wave 82);
     # written here anyway so a re-tamed pet's stale drop memory is
     # reset exactly as C's initedog resets it
-    mon.droptime = 0
-    mon.dropdist = 10000
-    mon.whistletime = 0  # C 61: edogp->whistletime = 0
-    mon.ogoal = None  # C 63-64: ogoal = (-1, -1) -- the port's unset
+    mon.edog.droptime = 0
+    mon.edog.dropdist = 10000
+    mon.edog.whistletime = 0  # C 61: edogp->whistletime = 0
+    mon.edog.ogoal = None  # C 63-64: ogoal = (-1, -1) -- the port's unset
     minhungry = world.turn + 1000
-    if mon.hungrytime < minhungry:
-        mon.hungrytime = minhungry
+    if mon.edog.hungrytime < minhungry:
+        mon.edog.hungrytime = minhungry
     # C 60: edogp->apport = ACURR(A_CHA) -- the port reads the hero's
     # computed charisma (the standing ACURR rule: the edog field is
     # seeded from the HERO's ability, C's own read)
     from .rules import current_ability
 
-    mon.apport = current_ability(world.hero, "cha")
+    mon.edog.apport = current_ability(world.hero, "cha")
 
     # C 1281-1284: a weapon-attacking pet readies a h2H weapon
     if ptr is not None and attacktype(ptr, AT_WEAP):

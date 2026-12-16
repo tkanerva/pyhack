@@ -21,26 +21,29 @@ The PORT MODEL (the standing rule: C is the ground truth for the
 player-observable behaviour; the internal C structures get Pythonic
 stand-ins):
 
-  - C's ``edog`` structure (dog.h: hungrytime / mhpmax_penalty /
-    apport / whistletime / ogoal / dropdist / droptime) carries the
-    hunger half in the port (Wave 78: ``Monster.hungrytime`` +
-    ``Monster.mhpmax_penalty`` -- ``dog_hunger`` / ``dog_starve``
-    (364-396 / 349-360) and the ``dog_move`` head (1013-1014), with
-    the eat side ``dog_eat`` 230-250 -- the FULL function, Wave 82)
-    and the apport field in the port (Wave 79: ``Monster.apport`` --
-    ``dog_invent`` (402-480) and its ``droppables`` helper (28-136),
-    seeded by ``core.tame.tamedog``'s initedog half (dog.c 60)) and
-    the memory half in the port (Wave 80: ``Monster.whistletime`` +
-    ``Monster.ogoal`` -- the whappr arm (1040, 577-579, 1256-1259) and
-    the goal tail (612-646), the whistletime written by the petcall
-    wake ``core.monmove.wake_nearto_core`` (mon.c 4397-4404) and both
-    seeded by ``core.tame.tamedog``'s initedog half (dog.c 61, 63-64)).
-    The REST of the edog has NO port state: the ogoal FARAWAY walk
-    (630-641 -- the memory writer) stays a named skip.  (Wave 82: C's
-    ``dropdist`` / ``droptime`` DID land -- ``Monster.dropdist`` /
-    ``Monster.droptime``, the dataclass defaults ARE initedog's seeds
-    (dog.c 58-59); dog_invent's drop arm writes them and dog_eat's
-    DOGFOOD reward arm (320-321) reads them.)
+  - C's ``edog`` structure (mextra.h 172-184: hungrytime /
+    mhpmax_penalty / apport / whistletime / ogoal / dropdist /
+    droptime) is the port's ``Edog`` dataclass behind ``Monster.edog``
+    (PLAN-MONSTER-SPLIT.md Phase 1; the ``edog(mon)`` / ``has_edog(mon)``
+    accessors below are C's EDOG / has_edog macros).  It carries the
+    hunger half (Wave 78: ``Edog.hungrytime`` + ``Edog.mhpmax_penalty``
+    -- ``dog_hunger`` / ``dog_starve`` (364-396 / 349-360) and the
+    ``dog_move`` head (1013-1014), with the eat side ``dog_eat``
+    230-250 -- the FULL function, Wave 82) and the apport field
+    (Wave 79: ``Edog.apport`` -- ``dog_invent`` (402-480) and its
+    ``droppables`` helper (28-136), seeded by ``core.tame.tamedog``'s
+    initedog half (dog.c 60)) and the memory half (Wave 80:
+    ``Edog.whistletime`` + ``Edog.ogoal`` -- the whappr arm (1040,
+    577-579, 1256-1259) and the goal tail (612-646), the whistletime
+    written by the petcall wake ``core.monmove.wake_nearto_core``
+    (mon.c 4397-4404) and both seeded by ``core.tame.tamedog``'s
+    initedog half (dog.c 61, 63-64)).  The REST of the edog has NO
+    port state: the ogoal FARAWAY walk (630-641 -- the memory writer)
+    stays a named skip.  (Wave 82: C's ``dropdist`` / ``droptime`` DID
+    land -- ``Edog.dropdist`` / ``Edog.droptime``, the dataclass
+    defaults ARE initedog's seeds (dog.c 58-59); dog_invent's drop arm
+    writes them and dog_eat's DOGFOOD reward arm (320-321) reads
+    them.)
   - C's ``mtrack`` backtracking arm (1248-1254) is dead (no tracking
     state); the leash arms (1095, 1201-1203, 1239, 1283-1286, 1324-
     1357) are dead (no leash); the steed arms (1018-1023, 497-498) are
@@ -117,7 +120,16 @@ from .monst import M1_SEE_INVIS, MONS, MS_GUARDIAN, MS_LEADER, PM_NAMES
 from .monst_defs import A_NONE, AT_NONE, AT_WEAP
 from .objects import O, ObjClass, W_ARMS, W_WEP
 from .place import could_reach_item
-from .types import DamageType, Item, Monster, Pos, TerrainType, World, is_pool
+from .types import (
+    DamageType,
+    Edog,
+    Item,
+    Monster,
+    Pos,
+    TerrainType,
+    World,
+    is_pool,
+)
 from .weapon import is_pick
 
 # C: dogmove.c 10-12 -- the starvation constants (dog_hunger's arms).
@@ -167,6 +179,26 @@ def _rnd(rng, n: int) -> int:
     """C rnd(n): a roll in 1..n (the house duck-typed adapter; the
     mhitm _rnd convention)."""
     return rng.randint(1, n)
+
+
+def has_edog(mon: Monster) -> bool:
+    """C: has_edog(mtmp) (mextra.h 232) -- the pet extra exists."""
+    return mon.edog is not None
+
+
+def edog(mon: Monster) -> Edog:
+    """C: EDOG(mtmp) (mextra.h 223) -- the pet extra (struct edog).
+
+    Allocated by makemon()'s MM_EDOG flag (core.makemon) and by
+    core.tame.tamedog's initedog half; a pet always has one
+    (PLAN-MONSTER-SPLIT.md Phase 1).  Reaching here without one is C's
+    NULL deref -- the assertion is the port's guard (the type is the
+    guard: no silent zero).
+    """
+    assert (
+        mon.edog is not None
+    ), f"{mon.name} has no edog extra (C: EDOG(mtmp) on a non-pet)"
+    return mon.edog
 
 
 def _is_priest_mon(mon: Monster) -> bool:
@@ -409,8 +441,8 @@ def pet_ranged_attk(
     MMOVE_* code + the combat's messages).
 
     The live subset, in C's order: the hunger head (896-901 -- the
-    minion arm is dead, no emin; the port reads `Monster.hungrytime`
-    and ``DOG_HUNGRY``); the `best_target` call (903-906); the
+    minion arm is dead, no emin; the port reads `Edog.hungrytime`
+    (``Monster.edog``) and ``DOG_HUNGRY``); the `best_target` call (903-906); the
     hungry-pet `!rn2(5)` breath-skip (908-909); the hero arm
     (912-921 -- ``mattacku`` through ``process_events``, then the
     C's "treat as initiated" M_ATTK_HIT); the monster arm (922-952 --
@@ -430,7 +462,7 @@ def pet_ranged_attk(
     events: List[Event] = []
     # C 896-901: the hunger head -- a minion is never hungry (dead,
     # no emin); the port reads the edog hungrytime
-    hungry = world.turn > mon.hungrytime + DOG_HUNGRY
+    hungry = world.turn > edog(mon).hungrytime + DOG_HUNGRY
     # C 903-906: the best target in a straight line
     mtarg = best_target(world, mon, forced, rng)
     if mtarg is not None and (not hungry or not _rn2(rng, 5)):
@@ -491,8 +523,9 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
     carrot, pancake).  The ghoul arm (1047-1056) is dead for the
     port's fixtures (no ghoul pet) but kept for fidelity.
 
-    ``starving`` (C 1039-1040) reads ``Monster.mhpmax_penalty`` (the
-    edog field landed in Wave 78); ``mblind`` reads the monster's own
+    ``starving`` (C 1039-1040) reads ``Edog.mhpmax_penalty`` (the
+    edog field landed in Wave 78, now behind ``Monster.edog``);
+    ``mblind`` reads the monster's own
     blind counter (the port's per-monster blindness).  The port's food
     rows below do not read either yet (the starving arms of the
     per-otyp switch -- the ACCFOOD upgrades -- land with the typed
@@ -704,7 +737,7 @@ def dog_invent(world: World, mon: Monster, udist: int, rng) -> Tuple[int, List[E
     dead, no guards; the show / newsym tail folds into the drop
     module's own display); the `apport > 1 -> apport--` debt; C's
     dropdist / droptime writes (425-426) ARE recorded in the port --
-    ``Monster.dropdist`` / ``Monster.droptime``, Wave 82, dog_eat's
+    ``Edog.dropdist`` / ``Edog.droptime``, Wave 82, dog_eat's
     reward arm reads them)); and the FETCH arm (428-477: the topmost
     floor object -- the nofetch classes skipped (C's nofetch table
     138-139: BALL / CHAIN / ROCK; the SCR_MAIL / mines / sokoban
@@ -723,6 +756,7 @@ def dog_invent(world: World, mon: Monster, udist: int, rng) -> Tuple[int, List[E
     # C 408-409: a helpless or feeding pet does nothing
     if is_stuck(mon) or is_asleep(mon) or mon.meating:
         return 0, events
+    ed = edog(mon)  # C's `struct edog *edog` parameter (MONS edog extra)
     omx, omy = mon.pos
     # C 414-427: the DROP arm -- the pet carrying something drops it
     drop = droppables(mon)
@@ -731,9 +765,9 @@ def dog_invent(world: World, mon: Monster, udist: int, rng) -> Tuple[int, List[E
         # a fixture pet with apport 0 fails the coins below (the
         # hungrytime-0 fixture lesson's mirror)
         # C 420: the drop gate -- `!rn2(udist + 1) || !rn2(apport)`
-        if not _rn2(rng, udist + 1) or not _rn2(rng, max(mon.apport, 1)):
+        if not _rn2(rng, udist + 1) or not _rn2(rng, max(ed.apport, 1)):
             # C 421: the `rn2(10) < apport` coin
-            if _rn2(rng, 10) < mon.apport:
+            if _rn2(rng, 10) < ed.apport:
                 # C 422: relobj(mtmp, minvis, TRUE) -- the pet keeps its
                 # wielded / worn items and drops ONE droppable.  C's
                 # show / newsym tail (steal.c 896-897) is the port's
@@ -744,12 +778,12 @@ def dog_invent(world: World, mon: Monster, udist: int, rng) -> Tuple[int, List[E
 
                 newsym(world, (omx, omy))
                 # C 423-424: the apport debt
-                if mon.apport > 1:
-                    mon.apport -= 1
+                if ed.apport > 1:
+                    ed.apport -= 1
                 # C 425-426: the drop memory (Wave 82 -- dog_eat's
                 # DOGFOOD reward arm reads it)
-                mon.dropdist = udist
-                mon.droptime = world.turn
+                ed.dropdist = udist
+                ed.droptime = world.turn
     else:
         # C 428-477: the FETCH arm -- the topmost floor object
         floor = world.items_at((omx, omy))
@@ -765,7 +799,7 @@ def dog_invent(world: World, mon: Monster, udist: int, rng) -> Tuple[int, List[E
         # C 439-443: the eat arm -- an edible row, or a starving pet's
         # ACCFOOD upgrade, within reach
         if (
-            edible <= CADAVER or (mon.mhpmax_penalty and edible == ACCFOOD)
+            edible <= CADAVER or (ed.mhpmax_penalty and edible == ACCFOOD)
         ) and could_reach_item(world, mon, (omx, omy)):
             eat_events, died = dog_eat(world, mon, obj, omx, omy, rng)
             events += eat_events
@@ -776,14 +810,14 @@ def dog_invent(world: World, mon: Monster, udist: int, rng) -> Tuple[int, List[E
         # C 446-447: carryable, not cursed, within reach
         if carryamt > 0 and not obj.cursed and could_reach_item(world, mon, (omx, omy)):
             # C 448: the fetch lottery -- `rn2(20) < apport + 3`
-            if _rn2(rng, 20) < mon.apport + 3:
+            if _rn2(rng, 20) < ed.apport + 3:
                 # C 449: `rn2(udist) || !rn2(apport)` -- the steed head
                 # forces udist = 1 in C (1023), so the dogmove caller
                 # can never hand a 0 here; the port's udist comes from
                 # distmin and the head's `not udist` gate already
                 # returned, but the clamp keeps the C's die shape
                 # (rn2(1) == 0 always) for a direct caller.
-                if _rn2(rng, max(udist, 1)) or not _rn2(rng, max(mon.apport, 1)):
+                if _rn2(rng, max(udist, 1)) or not _rn2(rng, max(ed.apport, 1)):
                     # C 450-452: the partial-stack split (C's carryamt
                     # is the count to KEEP; the port's splitobj keeps
                     # the child's count, so the child is the taken half
@@ -851,6 +885,7 @@ def dog_goal(
     the magic-portal closer (594-604 -- dead, no portals).
     """
     hero = world.hero
+    ed = edog(mon)  # C's `struct edog *edog` parameter (MONS edog extra)
     # C 503: in_masters_sight -- couldsee() reads the HERO's vision of
     # the dog's own square (the port's could_see on the monster's pos)
     from .vision import could_see  # local import: vision reads no cycle
@@ -919,7 +954,7 @@ def dog_goal(
             if (
                 tile.typ >= TerrainType.ROOM
                 or whappr
-                or (dog_has_minvent and not _rn2(rng, max(mon.apport, 1)))
+                or (dog_has_minvent and not _rn2(rng, max(ed.apport, 1)))
                 or not _rn2(rng, 4)
             ):
                 appr = 1
@@ -948,16 +983,16 @@ def dog_goal(
     # named skip (the docstring), so the fallback is C 635-637's own:
     # the goal stays the hero's square.
     if goal == hero.pos and not in_masters_sight:
-        if mon.ogoal is not None and mon.ogoal != mon.pos:
+        if ed.ogoal is not None and ed.ogoal != mon.pos:
             # C 624-628: reuse the remembered square, then clear it
-            goal = mon.ogoal
-            mon.ogoal = None
+            goal = ed.ogoal
+            ed.ogoal = None
         # C 635-637: the walk's fallback -- gg.gx = u.ux (the goal is
         # already the hero); C 638-640's memory write is dead with the
         # walk (named skip)
-    elif mon.ogoal is not None:
+    elif ed.ogoal is not None:
         # C 644-646: the goal is NOT the hero's square -- clear the memory
-        mon.ogoal = None
+        ed.ogoal = None
     return appr, goal
 
 
@@ -1039,7 +1074,7 @@ def dog_move(
     # C 1040-1042: the whappr arm (Wave 80) -- a pet that answered a
     # whistle within the last 5 turns (the petcall wake wrote
     # `whistletime = world.turn`, mon.c 4401) approaches eagerly
-    whappr = world.turn - mon.whistletime < 5
+    whappr = world.turn - edog(mon).whistletime < 5
     # C 1044-1046: the dog_goal call
     appr, goal = dog_goal(world, mon, after, udist, whappr, rng)
     if appr == -2:
@@ -1345,19 +1380,20 @@ def dog_hunger(world: World, mon: Monster) -> List[Event]:
     -- printing it twice here would diverge from C's single line).
     """
     events: List[Event] = []
-    if world.turn <= mon.hungrytime + DOG_WEAK:
+    ed = edog(mon)  # C's `struct edog *edog` parameter (MONS edog extra)
+    if world.turn <= ed.hungrytime + DOG_WEAK:
         return events  # C 366: not (yet) hungry enough to matter
     ptr = mon.mdata
     if ptr is not None and not (carnivorous(ptr) or herbivorous(ptr)):
         # C 367-369: a non-carnivore / non-herbivore just resets the clock
-        mon.hungrytime = world.turn + DOG_WEAK
+        ed.hungrytime = world.turn + DOG_WEAK
         return events
-    if not mon.mhpmax_penalty:
+    if not ed.mhpmax_penalty:
         # C 370-377: the starving pet's max HP is cut to a third
         # ("starving pets are limited in healing")
         newmhpmax = mon.max_hp // 3
         mon.confused = 1  # C 373: mtmp->mconf = 1
-        mon.mhpmax_penalty = mon.max_hp - newmhpmax
+        ed.mhpmax_penalty = mon.max_hp - newmhpmax
         mon.max_hp = newmhpmax
         if mon.hp > mon.max_hp:
             mon.hp = mon.max_hp
@@ -1383,7 +1419,7 @@ def dog_hunger(world: World, mon: Monster) -> List[Event]:
         from .occupation import stop_occupation
 
         stop_occupation(world)
-    elif world.turn > mon.hungrytime + DOG_STARVE or not mon.alive:
+    elif world.turn > ed.hungrytime + DOG_STARVE or not mon.alive:
         # C 389-393: the starvation arm
         events += dog_starve(world, mon)
     return events
@@ -1523,19 +1559,20 @@ def dog_eat(
     from .vision import can_see  # local import: vision reads no cycle
 
     events: List[Event] = []
+    ed = edog(mon)  # C's `struct edog *edog` parameter (MONS edog extra)
     # C 230-232: the hungrytime floor, then the nutrit (which also
     # writes mon.meating)
-    if mon.hungrytime < world.turn:
-        mon.hungrytime = world.turn
+    if ed.hungrytime < world.turn:
+        ed.hungrytime = world.turn
     nutrit = dog_nutrition(world, mon, item)
     # C 234-239: the devour halving -- named skip (no TRUE caller)
     # C 240-246: the clock moves, the confusion clears, the starvation
     # debt is repaid
-    mon.hungrytime += nutrit
+    ed.hungrytime += nutrit
     mon.confused = 0
-    if mon.mhpmax_penalty:
-        mon.max_hp += mon.mhpmax_penalty
-        mon.mhpmax_penalty = 0
+    if ed.mhpmax_penalty:
+        mon.max_hp += ed.mhpmax_penalty
+        ed.mhpmax_penalty = 0
     # C 247-248: the flee timer halves (a fed pet stops running away)
     if mon.mflee and mon.mfleetim > 1:
         mon.mfleetim //= 2
@@ -1593,11 +1630,11 @@ def dog_eat(
         # the HERO dropped or threw (C's invlet test) raises the pet's
         # fetch skill
         if dogfood(world, mon, item, rng) == DOGFOOD and item.invlet:
-            mon.apport += 200 // (mon.dropdist + world.turn - mon.droptime)
-            if mon.apport <= 0:
+            ed.apport += 200 // (ed.dropdist + world.turn - ed.droptime)
+            if ed.apport <= 0:
                 # C 322-332: the impossible() arm -- the port clamps
                 # like C does (the unreachable-in-C fiction stays)
-                mon.apport = 1
+                ed.apport = 1
         consume_events, died = _m_consume_obj(world, mon, item, rng)
         events += consume_events
         # C 346: the DEADMONSTER re-read

@@ -1,8 +1,9 @@
 """Tests for the dog_eat wave (Wave 82): core.dogmove's dog_eat (src/
 dogmove.c 216-347) -- the FULL pet-eat function that replaces the
-Wave-78 `_m_consume_pet_food` stand-in -- plus the `Monster.dropdist` /
-`Monster.droptime` drop memory (dogmove.c 425-426's writer, 320-321's
-reader) and the initedog seeds (dog.c 57-59).
+Wave-78 `_m_consume_pet_food` stand-in -- plus the `Edog.dropdist` /
+`Edog.droptime` drop memory (dogmove.c 425-426's writer, 320-321's
+reader) and the initedog seeds (dog.c 57-59).  (The edog fields live
+in `Monster.edog` since PLAN-MONSTER-SPLIT.md Phase 1.)
 
 C ground truth: a pet that eats moves its hunger clock forward, clears
 the confusion, repays the starvation debt, halves a flee timer, grows
@@ -308,7 +309,7 @@ def test_eat_hero_dropped_dogfood_raises_apport():
     carrot.invlet = "a"  # the hero-dropped / thrown marker (C 317)
     events, died = dogmove.dog_eat(w, dog, carrot, 8, 4, SeqRng(99))
     assert not died
-    assert dog.apport == 52  # 12 + 200 // 5
+    assert dog.edog.apport == 52  # 12 + 200 // 5
 
 
 def test_eat_hero_dropped_food_without_invlet_is_no_reward():
@@ -325,7 +326,7 @@ def test_eat_hero_dropped_food_without_invlet_is_no_reward():
     # invlet stays "" (the default)
     events, died = dogmove.dog_eat(w, dog, carrot, 8, 4, SeqRng(99))
     assert not died
-    assert dog.apport == 12  # no reward
+    assert dog.edog.apport == 12  # no reward
 
 
 def test_eat_reward_apport_clamps_at_one():
@@ -353,7 +354,7 @@ def test_eat_reward_apport_clamps_at_one():
     # the port's `//` is C's `(int)(200L / ...)` only for the positive
     # side.  The C-faithful reading: the bonus is 0 (C) / -1 (port);
     # either way apport stays <= 1 and the clamp keeps it at 1.
-    assert dog.apport == 1
+    assert dog.edog.apport == 1
 
 
 # ------------------------------------------------------------
@@ -378,8 +379,8 @@ def test_drop_arm_records_the_drop_memory():
     w.turn = 42
     j, events = dogmove.dog_invent(w, dog, 5, SeqRng(0, 0))
     assert j == 0  # dropped, not eaten / fetched
-    assert dog.dropdist == 5  # the udist the drop arm saw
-    assert dog.droptime == 42  # the turn of the drop
+    assert dog.edog.dropdist == 5  # the udist the drop arm saw
+    assert dog.edog.droptime == 42  # the turn of the drop
 
 
 def test_taming_seeds_the_drop_memory():
@@ -398,8 +399,8 @@ def test_taming_seeds_the_drop_memory():
     dog = _mon("dog", pos=(6, 3), mtame=0, dropdist=3, droptime=99, meating=4)
     w.actors[dog.id] = dog
     tamedog(w, dog, rng=SeqRng())
-    assert dog.dropdist == 10000
-    assert dog.droptime == 0
+    assert dog.edog.dropdist == 10000
+    assert dog.edog.droptime == 0
     assert dog.meating == 0
 
 

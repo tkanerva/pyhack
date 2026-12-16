@@ -126,11 +126,11 @@ def test_petcall_wake_stamps_whistletime_in_range():
     w.actors[far.id] = far
     w.actors[wild.id] = wild
     monmove.wake_nearto_core(w, (2, 4), 25, petcall=True)
-    assert near.whistletime == 42  # dist2 4 < 25
-    assert far.whistletime == -100000  # dist2 144 >= 25
-    assert wild.whistletime == -100000
+    assert near.edog.whistletime == 42  # dist2 4 < 25
+    assert far.edog.whistletime == -100000  # dist2 144 >= 25
+    assert wild.edog.whistletime == -100000
     monmove.wake_nearto_core(w, (2, 4), 25, petcall=False)
-    assert near.whistletime == 42  # unchanged by a FALSE petcall
+    assert near.edog.whistletime == 42  # unchanged by a FALSE petcall
 
 
 def test_petcall_wake_clears_the_meditation_and_the_sleep():
@@ -161,7 +161,7 @@ def test_petcall_wake_distance_zero_wakes_everyone_on_the_level():
     monmove.wake_nearto_core(w, (2, 4), 0, petcall=False)
     # the wake went through the choke point (no crash, the level walk
     # ran); the observable stamp is the whistletime's absence (no pet)
-    assert far.whistletime == -100000
+    assert far.edog.whistletime == -100000
 
 
 # ------------------------------------------------------------
@@ -228,10 +228,10 @@ def test_whappr_is_a_five_turn_window():
     dog = _mon("dog", pos=(14, 4), mtame=1, whistletime=95)
     w.actors[dog.id] = dog
     # turn 100 - 95 = 5: NOT < 5 -- the window has CLOSED
-    assert not (w.turn - dog.whistletime < 5)
-    dog.whistletime = 96
+    assert not (w.turn - dog.edog.whistletime < 5)
+    dog.edog.whistletime = 96
     # 100 - 96 = 4 < 5: still eager
-    assert w.turn - dog.whistletime < 5
+    assert w.turn - dog.edog.whistletime < 5
 
 
 # ------------------------------------------------------------
@@ -247,10 +247,10 @@ def test_ogoal_is_reused_once_when_the_hero_is_out_of_sight():
     w = _world(hero=make_hero(pos=(2, 4)))
     dog = _mon("dog", pos=(8, 4), mtame=1)
     w.actors[dog.id] = dog
-    dog.ogoal = (7, 4)
+    dog.edog.ogoal = (7, 4)
     appr, goal = dogmove.dog_goal(w, dog, 0, 6, False, SeqRng())
     assert goal == (7, 4)  # the remembered square BECOMES the goal
-    assert dog.ogoal is None  # reused ONCE (C 628)
+    assert dog.edog.ogoal is None  # reused ONCE (C 628)
     appr, goal = dogmove.dog_goal(w, dog, 0, 6, False, SeqRng())
     assert goal == (2, 4)  # the hero's square again
 
@@ -262,10 +262,10 @@ def test_ogoal_on_the_dogs_own_square_is_not_reused():
     w = _world(hero=make_hero(pos=(2, 4)))
     dog = _mon("dog", pos=(8, 4), mtame=1)
     w.actors[dog.id] = dog
-    dog.ogoal = (8, 4)  # the dog's own square
+    dog.edog.ogoal = (8, 4)  # the dog's own square
     appr, goal = dogmove.dog_goal(w, dog, 0, 6, False, SeqRng())
     assert goal == (2, 4)
-    assert dog.ogoal == (8, 4)  # NOT consumed
+    assert dog.edog.ogoal == (8, 4)  # NOT consumed
 
 
 def test_ogoal_is_cleared_when_the_goal_is_not_the_hero():
@@ -279,7 +279,7 @@ def test_ogoal_is_cleared_when_the_goal_is_not_the_hero():
     w = _world(hero=make_hero(pos=(2, 4)))
     dog = _mon("dog", pos=(8, 4), mtame=1)
     w.actors[dog.id] = dog
-    dog.ogoal = (7, 4)
+    dog.edog.ogoal = (7, 4)
     from core.mkobj import coarse_otype
     from core.objects import OBJECTS
 
@@ -299,7 +299,7 @@ def test_ogoal_is_cleared_when_the_goal_is_not_the_hero():
     # the dogfood lottery (99: no resist) then the food goal wins
     appr, goal = dogmove.dog_goal(w, dog, 0, 6, False, SeqRng(99))
     assert goal == (9, 4)  # the food goal, not the hero
-    assert dog.ogoal is None  # C 644-646 cleared the memory
+    assert dog.edog.ogoal is None  # C 644-646 cleared the memory
 
 
 def test_tamedog_seeds_the_fresh_pet_memory():
@@ -314,9 +314,9 @@ def test_tamedog_seeds_the_fresh_pet_memory():
     # a dog on a plain floor square, adjacent enough for the scroll arm
     dog = _mon("dog", pos=(3, 4), mtame=0)
     w.actors[dog.id] = dog
-    dog.whistletime = 777  # a stale value: initedog RESETS it (C 61)
-    dog.ogoal = (5, 5)  # a stale memory: initedog RESETS it (C 63-64)
+    dog.edog.whistletime = 777  # a stale value: initedog RESETS it (C 61)
+    dog.edog.ogoal = (5, 5)  # a stale memory: initedog RESETS it (C 63-64)
     tamedog(w, dog)
     assert dog.mtame  # tamed (the structure gate passed: a dog, unstuck)
-    assert dog.whistletime == 0
-    assert dog.ogoal is None
+    assert dog.edog.whistletime == 0
+    assert dog.edog.ogoal is None

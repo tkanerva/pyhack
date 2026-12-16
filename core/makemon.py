@@ -68,9 +68,10 @@ STUBs (announced here, each with the C it waits for):
     (``Monster.epri``, the C newepri) and core.priest.priestini fills
     it (PLAN-SPECIAL-ROOMS.md phase 1); ``MM_ESHK`` allocates the
     shopkeeper extra (``Monster.eshk``, the C neweshk) and
-    core.shk.init fills it (phase 4a).  MM_EDOG / MM_EMIN / MM_EGD are
-    still accepted and ignored (their systems land with the pet /
-    minion work).  C's "a cleric made without MM_EPRI gets an emin
+    core.shk.init fills it (phase 4a); ``MM_EDOG`` allocates the pet
+    extra (``Monster.edog``, the C newedog), filled (or left zeroed)
+    by core.tame.tamedog's initedog half.  MM_EMIN / MM_EGD are still
+    accepted and ignored (their systems land with the minion work).  C's "a cleric made without MM_EPRI gets an emin
     instead" tail (the roaming-priest half) is not ported: pyhack has
     no emin.
 
@@ -191,6 +192,7 @@ from .monst import (
 from .objects import OBJECTS, ObjClass, ObjType, Skill
 from .place import enexto_core, goodpos
 from .types import (
+    Edog,
     Epri,
     Eshk,
     GP_AVOID_MONPOS,
@@ -1032,16 +1034,21 @@ def makemon(
     # C links the monster into fmon here, before the inventory exists
     world.actors[mon.id] = mon
     # C: the mextra allocation half of the MM_* flags (the newepri /
-    # neweshk block, makemon.c): MM_EPRI allocates the priest extra
+    # neweshk / newedog block, makemon.c): MM_EPRI allocates the priest extra
     # here and priestini() fills it afterwards (PLAN-SPECIAL-ROOMS.md
     # phase 1); MM_ESHK allocates the shopkeeper extra and
-    # core.shk.init() fills it (phase 4a); the other extras wait for
-    # their systems (module docstring)
+    # core.shk.init() fills it (phase 4a); MM_EDOG allocates the pet
+    # extra (core.tame.tamedog's initedog half fills it); the other
+    # extras wait for their systems (module docstring)
     if mmflags & MmFlags.EPRI:
         mon.epri = Epri()
     if mmflags & MmFlags.ESHK:
         # C: neweshk() -- a zeroed struct with the owner recorded
         mon.eshk = Eshk(parentmid=mon.id)
+    if mmflags & MmFlags.EDOG:
+        # C: newedog() -- a zeroed struct; the parentmid is the C
+        # clobber-detection field, which the port does not carry yet
+        mon.edog = Edog()
 
     newmonhp(world, rng, mon, mndx)
 
