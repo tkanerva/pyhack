@@ -2029,6 +2029,29 @@ TrapType lacks (it lands with the polymorph wave).
   tokenizer scan (`test_no_bare_hero_field_access_anywhere`) is the
   cheap way to keep a wide rename honest.
 
+- **Tooling notes (Dec 16, the mhitm-purity inspection round):**
+  (1) **The rust tool root is STILL wrong** (the Dec-14 note 3): every
+  `rust__read_source_lines` call fails with `Unexpected cargo-check
+  failure: [Errno 2] No such file or directory:
+  '/Users/topik/llama_ws/pyhack/core/step.py'` — the error text is
+  confusing (it names a cargo-check failure, not the bad path).  Use
+  `simplefile__read_file` instead: it honours `line` +
+  `context_before` / `context_after`, and a whole-file read works for
+  the big modules (`step.py` 33 KB in one call).  The C clone is at
+  `/home/topi/llm_workspace/NetHack/...` for the same tool.
+  (2) **`simplegrep__grep` matches inside `__pycache__/*.pyc`** — the
+  hits come back as decoded-binary "lines" beside the real ones; skim
+  past any path containing `__pycache__`.
+  (3) `simplegit__run_git_status` / `run_git_log` worked this round
+  (clean tree, 3 ahead of origin), unlike the stale-log note of
+  Dec 13.
+  (4) Fastest way to map a call spine: one whole-file read of the
+  entry module plus `simplegrep__grep` with the pattern
+  `^def |^class |<symbol>` on each target file — cheaper than
+  line-reading.  The `step -> _monster_turn -> mmove -> m_move_aggress
+  -> mattackm` spine (PLAN-MHITM-PURE.md) came from one `step.py` read
+  and two greps.
+
 ## 5. Next steps
 
 **The Monster split LANDED (see §2 — PLAN-MONSTER-SPLIT.md Phase 0, 1,
