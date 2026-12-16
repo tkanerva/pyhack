@@ -19,8 +19,9 @@ turn. The core has **no I/O, no global state, and no broadcast bus**:
         |                          the monster turn's last phase -- a
         |                          lined-up dragon BREATHES instead of
         |                          walking: mthrowu.breamm ->
-        |                          zap.dobuzz(BZ_M_BREATH(...)), the
-        |                          beam's events processed inside)
+        |                          zap.dobuzz(BZ_M_BREATH(...)), both
+        |                          effect-yielding producers driven by
+        |                          rules.run_effects)
         +-- traps                  (traps.py: TRAP_EFFECTS registry)
         +-- zaps                   (zap.py: the C zap.c#dobuzz beam
         |                          engine -- rays, spells and breath
@@ -113,11 +114,16 @@ canvas (`python -m ui.web`) -- see the tiled-web-port bullet in
 Events are frozen dataclasses. The UI renders `MessageEvent`s; tests
 assert on the whole event list *and* the resulting world state.
 
-The one producer that must REACT to its own effects (core/mhitm.py's
-`mattackm` / `mdisplacem`: C's death-reactive NATTK loop) is an
-**effect-yielding producer** (PLAN-MHITM-PURE.md): a generator that
+The producers that must REACT to their own effects are
+**effect-yielding producers** (PLAN-MHITM-PURE.md): core/mhitm.py's
+`mattackm` / `mdisplacem` (C's death-reactive NATTK loop) and the
+ranged chain it delegates to -- core/mthrowu.py's `breamm` / `spitmm`
+(with `m_throw`, `ohitmon`, `monshoot`, `thrwmu`, `return_from_mtoss`)
+and core/mhitu.py's `mattacku` (phase 4).  Each is a generator that
 yields a batch of intent events, receives the applied events back
-(`gen.send`), reads the world after the send and never writes it.
+(`gen.send`), reads the world after the send and never writes it (the
+item-movement channel -- freeinv / splitobj / place_object / stackobj
+-- stays a direct write through the single writers).
 `core.rules.run_effects(world, gen, rng)` is the driver: it pumps each
 batch through `process_events` before resuming, and returns the
 producer's `StopIteration.value` (the `M_ATTK_*` bits) with the applied
@@ -214,9 +220,11 @@ details live in the PLAN-*.md files and the module docstrings):**
   `mthrowu.py`) is one of its callers: a lined-up dragon with `AT_BREA`
   within `BOLT_LIM` breathes INSTEAD of walking (`step`'s PHASE FOUR),
   gated on `mspec_used` (`8 + rn2(18)` turns) and the seen-resistance
-  mask (`monstseesu`); the beam's damage events are processed INSIDE
-  `breamm` (decision 5 -- the double-apply trap, closed by
-  construction).
+  mask (`monstseesu`); the beam's intents are YIELDED by `breamm` and
+  applied by the `run_effects` driver at the yield point (PLAN-MHITM-
+  PURE.md phase 4: the breath's line and beam events now ride the
+  caller's stream once -- the old direct process_events inside dropped
+  them; the double-apply trap is closed by the single driver).
 - The demo plays the committed C-port combat in both directions: the
   demo monsters carry their PerMonst types (goblin / hill orc / bat;
   the monster->hero hits come from the mhitu attack tables) and the

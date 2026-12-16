@@ -79,7 +79,7 @@ from .shk import block_door, do_pay, paybill, talk, track_shop
 from .stairs import go_stairs
 from .throw import dofire, dothrow
 from .uhitm import uhitm
-from .rules import apply_damage, melee_attack, process_events, tick_actor
+from .rules import apply_damage, melee_attack, process_events, run_effects, tick_actor
 from .spells import cast_spell
 from .traps import check_traps
 from .types import (
@@ -485,14 +485,20 @@ def _melee_combat(world: World, attacker_id: str, defender_id: str, rng) -> List
     defender = world.actors[defender_id]
     # The rich C-port combat paths, both opt-in via a PerMonst type
     # (mdata): mattacku (mhitu.c) for monster->hero, uhitm (uhitm.c) for
-    # hero->monster.  Both are producers -- they emit
-    # DamageEvent/StatusEvent/MessageEvent intents without touching state
-    # -- and process_events (the pure core) applies them through the
-    # state-mutation choke points.  Flat-stat demo monsters (mdata is
-    # None) fall through to the simple path below.
+    # hero->monster.  uhitm emits DamageEvent/StatusEvent/MessageEvent
+    # intents that process_events (the pure core) applies through the
+    # state-mutation choke points; mattacku is an effect-yielding
+    # generator (PLAN-MHITM-PURE.md phase 4) driven by run_effects.
+    # Flat-stat demo monsters (mdata is None) fall through to the
+    # simple path below.
     if not attacker.is_hero and defender.is_hero and attacker.mdata is not None:
-        # monster hits hero (port of src/mhitu.c): producer + processor
-        return process_events(world, mattacku(world, attacker_id, rng), rng)
+        # monster hits hero (port of src/mhitu.c): the mattacku
+        # effect-yielding generator (PLAN-MHITM-PURE.md phase 4) is
+        # driven here
+        _value, attack_events = run_effects(
+            world, mattacku(world, attacker_id, rng), rng
+        )
+        return attack_events
     if attacker.is_hero and defender.mdata is not None:
         # hero hits monster (port of src/uhitm.c): producer + processor
         return process_events(world, uhitm(world, defender_id, rng), rng)
@@ -568,9 +574,9 @@ def _monster_turn(world: World, mon_id: str, rng) -> List[Event]:
 
             # mthrowu edge (mhitu reaches it the same way)
 
-            shot = thrwmu(world, mon, rng)
+            _, shot = run_effects(world, thrwmu(world, mon, rng), rng)
             if shot:
-                return process_events(world, shot, rng)
+                return shot
         if (
             mon.mdata is not None
             and ranged_attk(mon.mdata)
@@ -583,12 +589,14 @@ def _monster_turn(world: World, mon_id: str, rng) -> List[Event]:
 
             # C: PHASE FOUR is the monster turn's LAST phase -- a
             # monster that attacks does NOT move that turn (the
-            # function returns after mattacku).  The breath applies
-            # its events INSIDE breamm (decision 5), so mattacku can
-            # return an EMPTY list for a breath-only attack; the turn
-            # still ends here (the monster chose to attack, not walk).
-            attack = mattacku(world, mon_id, rng)
-            return process_events(world, attack, rng)
+            # function returns after mattacku).  mattacku is an
+            # effect-yielding generator now (PLAN-MHITM-PURE.md phase
+            # 4): its driver applies every batch (the breath's beam,
+            # the spit, the throw and the melee alike); the turn still
+            # ends here even when the stream is empty (the monster
+            # chose to attack, not walk).
+            _, attack = run_effects(world, mattacku(world, mon_id, rng), rng)
+            return attack
         if mon.mdata is None:
             # A flat-stat demo monster (no mons[] row) keeps the
             # pre-mmove greedy single step: C's every monster carries

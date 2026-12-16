@@ -3,10 +3,12 @@
 The attack producers (``hitmu`` / ``mattacku`` / ``explmu``) are pure:
 they emit DamageEvent / StatusEvent / MessageEvent intents and mutate
 nothing, so ``rules.process_events`` is the core half that applies those
-intents through the choke points.  The tests assert on the produced
-intents AND on the resulting world state after processing.  The one
-exception is ``u_slip_free``, which writes the grease flag back -- as C
-does (mhitu.c 1077-1081).
+intents through the choke points.  ``mattacku`` is an effect-yielding
+GENERATOR now (PLAN-MHITM-PURE.md phase 4): the tests drive it through
+the ``_attacku`` helper (``rules.run_effects``), which applies each
+batch before the loop resumes, and assert on the applied stream AND on
+the resulting world state.  The one exception is ``u_slip_free``, which
+writes the grease flag back -- as C does (mhitu.c 1077-1081).
 
 Ground truth: src/mhitu.c -- ``missmu`` 85, ``getmattk`` 310,
 ``mattacku`` 491, ``u_slip_free`` 1047, ``magic_negation`` 1089,
@@ -78,10 +80,18 @@ from core.objects import (
     W_ARMU,
     W_RINGL,
 )
-from core.rules import process_events
+from core.rules import process_events, run_effects
 from core.types import DamageType, Item, Monster, ObjectType
 from core.worn import uac
 from conftest import SeqRng, make_hero, make_world
+
+
+def _attacku(w, mon_id: str, rng):
+    """Drive the ``mattacku`` effect-yielding generator (PLAN-MHITM-PURE
+    .md phase 4) and return the applied event stream -- the list the
+    plain producer used to return.  ``rng`` is the producer's own
+    stream (the driver's appliers draw from it too)."""
+    return run_effects(w, mattacku(w, mon_id, rng), rng)[1]
 
 
 def _typed(pm: int, pos=(7, 4), hp=8, **kw) -> Monster:
@@ -367,15 +377,18 @@ def test_mattacku_goblin_hit_and_miss():
     w = make_world()
     g = _typed(PM_GOBLIN)
     w.actors[g.id] = g
-    hit = mattacku(w, g.id, SeqRng(10, 3))  # roll 10 < 15 -> hit; d(1,4)=3
+    rng = SeqRng(10, 3)  # roll 10 < 15 -> hit; d(1,4)=3
+    hit = _attacku(w, g.id, rng)
     assert any(isinstance(e, DamageEvent) and e.amount == 3 for e in hit)
     assert any(isinstance(e, MessageEvent) and e.text == "goblin hits!" for e in hit)
-    miss = mattacku(w, g.id, SeqRng(20))  # roll 20 > 15 -> miss, not near
+    rng = SeqRng(20)  # roll 20 > 15 -> miss, not near
+    miss = _attacku(w, g.id, rng)
     assert any(
         isinstance(e, MessageEvent) and "misses you" in e.text and "just" not in e.text
         for e in miss
     )
-    near = mattacku(w, g.id, SeqRng(15))  # roll 15 == tmp -> near miss
+    rng = SeqRng(15)  # roll 15 == tmp -> near miss
+    near = _attacku(w, g.id, rng)
     assert any("just misses" in e.text for e in near if isinstance(e, MessageEvent))
 
 
@@ -394,10 +407,15 @@ def test_mattacku_stops_when_hero_falls():
     z = _typed(PM_ZRUTY)  # 3 melee attacks (3d4 / 3d4 / 3d6)
     w.actors[z.id] = z
     # roll 5 -> hit; the first claw's 3d4 = 1+1+1 = 3 kills the 2-hp hero,
-    # so only ONE attack's worth of events is produced
-    ev = mattacku(w, z.id, SeqRng(5, 1, 1, 1))
+    # so only ONE attack's worth of events is produced.  The driver
+    # (run_effects) applies the hit at the yield point: the applied
+    # stream carries the DamageEvent plus the death tail (the driver's
+    # apply_damage message=False: the DeathEvent and the death line).
+    rng = SeqRng(5, 1, 1, 1)
+    ev = _attacku(w, z.id, rng)
     assert sum(1 for e in ev if isinstance(e, DamageEvent)) == 1
-    assert sum(1 for e in ev if isinstance(e, MessageEvent)) == 1
+    assert any(isinstance(e, DeathEvent) for e in ev)
+    assert not w.hero.alive
 
 
 def test_mattacku_ignores_monsters_without_mdata():
@@ -408,7 +426,8 @@ def test_mattacku_ignores_monsters_without_mdata():
         id="plain", name="goblin", pos=(7, 4), hp=8, max_hp=8, ac=10, mdata=None
     )
     w.actors[g.id] = g
-    assert mattacku(w, g.id, SeqRng()) == []
+    rng = SeqRng()
+    assert _attacku(w, g.id, rng) == []
 
 
 # ------------------------------------------------------------
@@ -525,12 +544,15 @@ def test_mattacku_geared_hero_uses_effective_ac():
     assert uac(w, w.hero) == 5
     g = _typed(PM_GOBLIN)
     w.actors[g.id] = g
-    hit = mattacku(w, g.id, SeqRng(14, 3))  # roll 14 -> hit; d(1,4)=3
+    rng = SeqRng(14, 3)  # roll 14 -> hit; d(1,4)=3
+    hit = _attacku(w, g.id, rng)
     assert any(isinstance(e, DamageEvent) and e.amount == 3 for e in hit)
     assert any(isinstance(e, MessageEvent) and e.text == "goblin hits!" for e in hit)
-    near = mattacku(w, g.id, SeqRng(15))  # roll 15 == tmp -> near miss
+    rng = SeqRng(15)  # roll 15 == tmp -> near miss
+    near = _attacku(w, g.id, rng)
     assert any(isinstance(e, MessageEvent) and "just misses" in e.text for e in near)
-    miss = mattacku(w, g.id, SeqRng(16))  # roll 16 -> miss
+    rng = SeqRng(16)  # roll 16 -> miss
+    miss = _attacku(w, g.id, rng)
     assert any(
         isinstance(e, MessageEvent) and "misses you" in e.text and "just" not in e.text
         for e in miss
@@ -555,7 +577,8 @@ def test_mattacku_undead_at_midnight_deals_double_damage():
     z = _typed(PM_WRAITH, pos=(7, 4), hp=10)
     w.actors[z.id] = z
     w.midnight = True
-    ev = mattacku(w, z.id, SeqRng(1, 4, 4))  # hit 1; die 4; +die 4
+    rng = SeqRng(1, 4, 4)  # hit 1; die 4; +die 4
+    ev = _attacku(w, z.id, rng)
     amts = [e.amount for e in ev if isinstance(e, DamageEvent) and e.target == "player"]
     assert amts == [8]
 
@@ -563,7 +586,8 @@ def test_mattacku_undead_at_midnight_deals_double_damage():
     z2 = _typed(PM_WRAITH, pos=(7, 4), hp=10)
     w2.actors[z2.id] = z2
     w2.midnight = False
-    ev2 = mattacku(w2, z2.id, SeqRng(1, 4))  # hit 1; die 4
+    rng2 = SeqRng(1, 4)  # hit 1; die 4
+    ev2 = _attacku(w2, z2.id, rng2)
     amts2 = [
         e.amount for e in ev2 if isinstance(e, DamageEvent) and e.target == "player"
     ]
@@ -600,12 +624,13 @@ def test_mattacku_negative_ac_rolls_ac_value_first():
     w.actors[g.id] = g
     # draws: ac_value(-2) = -rnd(2) -> 2 (so -2); d20 roll 7 <= tmp 8
     # -> hit; d(1,4) = 4; reduction rnd(2) = 1 -> 3
-    ev = mattacku(w, g.id, SeqRng(2, 7, 4, 1))
+    rng = SeqRng(2, 7, 4, 1)
+    ev = _attacku(w, g.id, rng)
     assert any(isinstance(e, DamageEvent) and e.amount == 3 for e in ev)
     assert any(isinstance(e, MessageEvent) and e.text == "goblin hits!" for e in ev)
     # a miss: only the AC_VALUE + hit draws happen
     rng = SeqRng(2, 16, 99, 99)
-    ev = mattacku(w, g.id, rng)
+    ev = _attacku(w, g.id, rng)
     assert not any(isinstance(e, DamageEvent) for e in ev)
     assert rng._values == [99, 99]
 

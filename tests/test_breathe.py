@@ -34,6 +34,7 @@ from core.events import DamageEvent, MessageEvent
 from core.mhitu import mattacku
 from core.monst import MONS, PM_GRAY_DRAGON
 from core.mthrowu import breamu
+from core.rules import run_effects
 from core.step import step
 from conftest import SeqRng, make_hero, make_monster, make_world
 
@@ -58,6 +59,12 @@ def _dragon(pos=(9, 4), **kw):
 
 def _texts(events):
     return [e.text for e in events if isinstance(e, MessageEvent)]
+
+
+def _drive(w, rng, gen):
+    """Drive an effect-yielding producer (the mhitm generator protocol,
+    PLAN-MHITM-PURE.md phase 4): returns (value, applied events)."""
+    return run_effects(w, gen, rng)
 
 
 # ------------------------------------------------------------
@@ -93,13 +100,18 @@ def test_dragon_three_squares_away_breathes_fragments():
     vision_recalc(w)  # the m_lined_up gate reads clear_path
     mattk = d.mdata.mattk[0]  # Attack(AT_BREA, AD_MAGM, 4, 6)
     rng = SeqRng(1, 0, 1, 3, 3, 3, 3, 2, 5)
-    result = breamu(w, d, mattk, rng)
+    result, ev = _drive(w, rng, breamu(w, d, mattk, rng))
     assert result == 1  # M_ATTK_HIT
     assert w.hero.hp == 13  # 25 - 12
     assert d.mspec_used == 13  # 8 + 5
+    # the driver applied the beam at the yield point: the breath's line
+    # rides the applied stream now (phase 4; the old breamm dropped it)
+    assert any("breathes" in t for t in _texts(ev))
     # the NEXT turn: the cooldown is not free -> M_ATTK_MISS and the
     # empty SeqRng is the tripwire (no draw on the gate)
-    assert breamu(w, d, mattk, SeqRng()) == 0  # M_ATTK_MISS
+    rng = SeqRng()
+    result, _ev = _drive(w, rng, breamu(w, d, mattk, rng))
+    assert result == 0  # M_ATTK_MISS
     assert d.mspec_used == 13  # untouched
 
 
@@ -112,9 +124,12 @@ def test_cancelled_dragon_coughs_and_returns_miss():
     d = _dragon(mcan=True)
     w.actors[d.id] = d
     mattk = d.mdata.mattk[0]
-    # the cough line is emitted through process_events inside breamm;
+    # the cough line is a yielded intent the driver applies (phase 4);
     # the observable state is the return value + no beam + no cooldown
-    assert breamu(w, d, mattk, SeqRng()) == 0  # M_ATTK_MISS
+    rng = SeqRng()
+    result, ev = _drive(w, rng, breamu(w, d, mattk, rng))
+    assert result == 0  # M_ATTK_MISS
+    assert any("coughs" in t for t in _texts(ev))
     assert w.hero.hp == 25  # untouched
     assert d.mspec_used == 0  # no cooldown was set
 
@@ -130,7 +145,9 @@ def test_seen_resistance_short_circuits_without_breathing():
     d.seen_resistance = 0x0001  # M_SEEN_MAGR
     w.actors[d.id] = d
     mattk = d.mdata.mattk[0]
-    assert breamu(w, d, mattk, SeqRng()) == 1  # M_ATTK_HIT
+    rng = SeqRng()
+    result, _ev = _drive(w, rng, breamu(w, d, mattk, rng))
+    assert result == 1  # M_ATTK_HIT
     assert w.hero.hp == 25  # untouched -- no beam
     assert d.mspec_used == 0  # no cooldown
 
@@ -143,7 +160,9 @@ def test_seen_refl_short_circuits_too():
     d.seen_resistance = 0x0100  # M_SEEN_REFL
     w.actors[d.id] = d
     mattk = d.mdata.mattk[0]
-    assert breamu(w, d, mattk, SeqRng()) == 1  # M_ATTK_HIT
+    rng = SeqRng()
+    result, _ev = _drive(w, rng, breamu(w, d, mattk, rng))
+    assert result == 1  # M_ATTK_HIT
     assert w.hero.hp == 25
 
 
@@ -155,7 +174,9 @@ def test_cooldown_roll_zero_is_a_miss_and_draws_nothing_else():
     d = _dragon()
     w.actors[d.id] = d
     mattk = d.mdata.mattk[0]
-    assert breamu(w, d, mattk, SeqRng(0)) == 0  # M_ATTK_MISS
+    rng = SeqRng(0)
+    result, _ev = _drive(w, rng, breamu(w, d, mattk, rng))
+    assert result == 0  # M_ATTK_MISS
     assert w.hero.hp == 25
     assert d.mspec_used == 0
 
@@ -179,7 +200,7 @@ def test_sleep_breath_adds_rnd_20_for_a_non_resistant_hero():
     vision_recalc(w)
     mattk = Attack(AtkType.BREA, AD_SLEE, 4, 25)
     rng = SeqRng(2, 0, 1, 2, 5, 7)
-    result = breamu(w, d, mattk, rng)
+    result, _ev = _drive(w, rng, breamu(w, d, mattk, rng))
     assert result == 1
     assert d.mspec_used == 8 + 5 + 7  # 20
     assert w.hero.sleeping > 0  # the sleep breath landed
@@ -202,7 +223,7 @@ def test_sleep_breath_no_extra_for_a_resistant_hero():
     vision_recalc(w)
     mattk = Attack(AtkType.BREA, AD_SLEE, 4, 25)
     rng = SeqRng(2, 0, 1, 2, 5)
-    result = breamu(w, d, mattk, rng)
+    result, _ev = _drive(w, rng, breamu(w, d, mattk, rng))
     assert result == 1
     assert d.mspec_used == 13  # 8 + 5, NO +rnd(20)
     assert w.hero.sleeping == 0  # sleep-resistant
@@ -232,9 +253,12 @@ def test_mattacku_routes_at_brea_to_breamu_at_range():
     d = _dragon(pos=(9, 4))
     w.actors[d.id] = d
     vision_recalc(w)
-    ev = mattacku(w, d.id, SeqRng(1, 0, 1, 3, 3, 3, 3, 2, 5))
-    assert not any(isinstance(e, DamageEvent) for e in ev)
-    assert w.hero.hp == 88  # 100 - 12 (the breath applied inside)
+    rng = SeqRng(1, 0, 1, 3, 3, 3, 3, 2, 5)
+    _value, ev = _drive(w, rng, mattacku(w, d.id, rng))
+    # phase 4: mattacku `yield from`s the breamu generator, so the
+    # breath's applied DamageEvent now rides the returned stream
+    assert any(isinstance(e, DamageEvent) for e in ev)
+    assert w.hero.hp == 88  # 100 - 12
     assert d.mspec_used == 13
 
 
@@ -253,7 +277,8 @@ def test_mattacku_adjacent_dragon_does_not_breathe():
     d = _dragon(pos=(5, 4))  # adjacent -> NOT range2
     w.actors[d.id] = d
     # per attack: rnd(20+i) then the damage dice
-    ev = mattacku(w, d.id, SeqRng(20, 1, 2, 3, 20, 2, 20, 3))
+    rng = SeqRng(20, 1, 2, 3, 20, 2, 20, 3)
+    _value, ev = _drive(w, rng, mattacku(w, d.id, rng))
     assert not any("breathes" in t for t in _texts(ev))
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
     assert sum(e.amount for e in dmg) == 11  # 6 + 2 + 3

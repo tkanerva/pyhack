@@ -13,8 +13,43 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the MHITM-PURE wave): PLAN-MHITM-PURE.md phases
-0-3 + 5 LANDED — the `core/mhitm.py` loop is an EFFECT-YIELDING
+**Current tree state (the MHITM-PURE phase 4 wave): PLAN-MHITM-PURE.md
+is LANDED — all phases.**  The RANGED arms landed: `core.mthrowu`'s
+`breamm` / `breamu`, `spitmm` / `spitmu`, `m_throw`, `ohitmon`
+(returns its bool), `monshoot`, `thrwmu`, `return_from_mtoss`, plus
+`core.traps.minstapetrify` and `core.mhitu.mattacku` are
+EFFECT-YIELDING GENERATORS (same protocol as mattackm).  `mattackm`'s
+AT_BREA / AT_SPIT arms `yield from _apply_now(events)` (flush FIRST --
+the stream order) then `yield from breamm(...)` / `spitmm(...)`.  The
+new intent `CooldownEvent(target, turns)` (breamm's `mspec_used` write)
++ `core.rules.apply_cooldown`; the reused `StatusEvent(effect="wake")`
+(ohitmon's C 382 wake), `WieldEvent` (thrwmu's wield gate through the
+pure `decide_wield`) and `MonsterStoneEvent` (the egg arm).  The one
+remaining write of the arm: the item-movement channel (the venom's
+`mksobj` / `delobj`, freeinv / splitobj / place_object / stackobj /
+addinv / setuwep) -- named in the mthrowu docstring.  Callers drive
+`run_effects`: step (mattacku in `_melee_combat`, the PHASE FOUR
+thrwmu / mattacku arms), shk, priest, dogmove.  Tests: `_drive` /
+`_attacku` helpers in test_mthrowu / test_breathe / test_mhitu; new
+pin `test_ohitmon_wakes_a_sleeping_target`; the purity gate's
+`REMAINDER` ledger is RETIRED (two new tests: the ranged arms are
+`yield from`-delegated and `breamm` / `spitmm` are generator
+functions).  **Stream changes:** the breath's line + dobuzz's beam
+intents now ride the caller's stream (the old direct `process_events`
+inside breamm dropped them); ohitmon's non-lethal `DamageEvent` is
+exposed (the §4.4 shape); `minstapetrify`'s "turns to stone." line is
+in its yielded batch.  Suite **2586 -> 2588 green**; mypy 169 files,
+flake8, black clean.  Mutation checks: `apply_cooldown` neutered ->
+5 breath-cooldown pins red; the ohitmon wake yield dropped -> the new
+wake pin red; the breamm breath yield dropped -> 7 pins red (hero- and
+monster-target breath paths).
+**C facts pinned: ohitmon reads `mtmp.alive` after the damage yield
+(hence the driver must apply before the resume); `omon_adj` reads the
+sleep bonus BEFORE the C 382 wake; `thrwmu`'s wield gate is the pure
+`decide_wield(world, mon, NEED_RANGED_WEAPON)` + a `WieldEvent`.**
+
+**Previous round (the MHITM-PURE phases 0-3 + 5): PLAN-MHITM-PURE.md
+phases 0-3 + 5 LANDED — the `core/mhitm.py` loop is an EFFECT-YIELDING
 PRODUCER.**  `mattackm` / `mdisplacem` (and `_mdamagem` / `_hitmm` /
 `_melee_arm` / `_explmm` / `_gazemm` / `_gulpmm` / `_passivemm`) are
 GENERATORS that yield intent batches; the new driver
@@ -1061,6 +1096,42 @@ TrapType lacks (it lands with the polymorph wave).
    whole-suite run before declaring a round green.
 
 ## 4. Key discoveries (lessons that still bind)
+- **Tooling notes (the MHITM-PURE phase-4 wave):**
+  `rust__read_source_lines` / `rust__cargo_check` are bound to a
+  DIFFERENT workspace root (`/Users/topik/llama_ws/...` in this
+  session): every call fails with "Unexpected cargo-check failure:
+  [Errno 2] No such file ...".  Use `simplefile__read_file` with
+  `line` / `context_before` / `context_after` instead -- it does the
+  same partial read (200 lines per side is the cap; call it twice for
+  a bigger span).  `mypy_check__run_black` REFORMATS the files it is
+  given, so run flake8 and the tests AFTER black (a black reflow can
+  change a line you just wrote).  `simplefile__edit_file` needs the
+  exact text including the indentation of the FIRST line -- a
+  hand-typed quote can miss a leading word ("the thrower" vs
+  "thrower"); if it says oldText not found, re-read the span instead
+  of guessing.
+- **A generator that DELEGATES to another generator must flush its
+  scratch batch first.**  `mattackm` accumulates a scratch `events`
+  list (a pending miss line can ride across a loop slot); a
+  `yield from breamm(...)` while that list is non-empty would apply
+  the breath's batches BEFORE the pending lines, reordering the
+  stream.  The fix is `yield from _apply_now(events)` immediately
+  before the `yield from` (an empty batch is free).  The same rule
+  holds for any producer that `yield from`s a sub-generator.
+- **A generator producer that CALLS a mutating helper is not pure**:
+  phase 4 had to convert the whole chain (ohitmon's `apply_damage`
+  and `mtmp.sleeping = 0`, breamm's `process_events` and
+  `mspec_used`, thrwmu's `mon_wield_item`, `minstapetrify`'s
+  `process_events`), and the intents were: `DamageEvent`,
+  `StatusEvent(wake)`, `CooldownEvent`, `WieldEvent`,
+  `MonsterStoneEvent`.  The item-movement channel (freeinv / splitobj /
+  delobj / place_object / stackobj / addinv / setuwep / the venom's
+  mksobj) stays a direct write -- named in the mthrowu docstring.
+- **A test that re-applies a returned list with `process_events` MUST
+  be re-grounded once the producer is a generator**: the driver
+  already applied the damage; a second `process_events(w, ev, ...)`
+  double-damages.  Three tests in test_mthrowu did exactly that (the
+  thrwmu hit, the spit blind, the ohitmon blind).
 - **Tooling notes (Dec 16, the MHITM-PURE wave):**
   `simplefile__edit_file` replaces only the FIRST match and does NOT
   advance -- repeating the same (oldText, newText) pair re-edits the
@@ -2109,6 +2180,13 @@ TrapType lacks (it lands with the polymorph wave).
   and two greps.
 
 ## 5. Next steps
+
+**PLAN-MHITM-PURE.md is COMPLETE (phase 4 landed, see §2): the whole
+ranged chain (breamm / spitmm / m_throw / ohitmon / monshoot / thrwmu /
+return_from_mtoss / minstapetrify / mattacku) is an effect-yielding
+generator now and the mhitm purity gate has no `REMAINDER` left.  The
+next wave is a FEATURE wave again: the ghoul / egg / tin food rows of
+`dogfood`, the monmove follow-ups, or the small items below.**
 
 **The Monster split LANDED (see §2 — PLAN-MONSTER-SPLIT.md Phase 0, 1,
 2 and 4; commits `b5901dc` + `1713175`).  The next wave is a FEATURE

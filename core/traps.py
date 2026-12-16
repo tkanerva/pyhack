@@ -21,9 +21,10 @@ the trap DELETED after the blast, C's deltrap).
 
 from __future__ import annotations
 
-from typing import Callable, List, Optional
+from typing import Callable, Generator, List, Optional
 
 from .events import (
+    DamageEvent,
     Event,
     MessageEvent,
     MonsterStoneEvent,
@@ -35,7 +36,6 @@ from .mondata_data import PM_BAT
 from .rules import (
     apply_damage,
     apply_stuck,
-    process_events,
     put_to_sleep,
     resists,
     roll,
@@ -543,7 +543,9 @@ def burn_web(world: World, pos) -> List[Event]:
     return []
 
 
-def minstapetrify(world: World, mon, byplayer: bool, rng) -> List[Event]:
+def minstapetrify(
+    world: World, mon, byplayer: bool, rng
+) -> Generator[List[Event], List[Event], None]:
     """C: minstapetrify (trap.c 3861-3883) -- the stone-egg
     petrification (Wave 67; ohitmon's C 444-449 caller).
 
@@ -554,17 +556,25 @@ def minstapetrify(world: World, mon, byplayer: bool, rng) -> List[Event]:
     C's cansee gate reads the port's ``can_see``) and the two tails:
     the ``byplayer`` arm's ``xkilled(mon, XKILL_NOMSG)`` (the port's
     forced-kill shape -- C's ``gs.stoned`` write is the hero-state
-    display, §5.1) and the FALSE arm's ``monstone`` (now the
+    display, §5.1) and the FALSE arm's ``monstone`` (the
     ``MonsterStoneEvent`` intent -> core.rules.apply_monstone).
     C's ``mon_adjust_speed(mon, -3, ...)`` head is a
     NAMED skip (no ``Monster.mspeed`` state -- the same skip as
-    mcalcmove's MSLOW/MFAST arms)."""
+    mcalcmove's MSLOW/MFAST arms).
+
+    An EFFECT-YIELDING PRODUCER (the mhitm generator protocol,
+    PLAN-MHITM-PURE.md phase 4): it yields one intent batch -- the
+    line, then either the forced-kill ``DamageEvent`` (the byplayer
+    arm) or the ``MonsterStoneEvent`` -- and returns nothing.  Its only
+    caller is ``core.mthrowu.ohitmon`` (the petrifying-egg arm), which
+    ``yield from``s it; the driver (``core.rules.run_effects``) applies
+    the batch before ohitmon resumes."""
     from .mondata import resists_ston  # local import: mondata imports nothing cyclic
     from .vision import can_see
 
-    events: List[Event] = []
     if mon.mdata is None or resists_ston(mon.mdata):
-        return events
+        return
+    events: List[Event] = []
     # SKIP: trap.c 3865-3868 — needs poly — the poly_when_stoned arm
     # SKIP: trap.c 3874 — needs mspeed — mon_adjust_speed(mon, -3)
     if can_see(world, mon.pos):
@@ -574,15 +584,20 @@ def minstapetrify(world: World, mon, byplayer: bool, rng) -> List[Event]:
         # forced-kill shape (the _explmm / monstone idiom); C's
         # ``gs.stoned = TRUE`` is the hero-state display (§5.1)
         if mon.alive:
-            events += apply_damage(
-                world, mon.id, mon.hp, DamageType.MELEE, mon.id, message=False
+            events.append(
+                DamageEvent(
+                    target=mon.id,
+                    amount=mon.hp,
+                    damage_type=DamageType.MELEE,
+                    source=mon.id,
+                )
             )
     else:
         # C: monstone(mon) -- the MonsterStoneEvent intent, applied by
         # the core choke point (core.rules.apply_monstone; the home
         # moved out of core.mhitm with PLAN-MHITM-PURE.md phase 1)
-        events += process_events(world, [MonsterStoneEvent(target=mon.id)], rng)
-    return events
+        events.append(MonsterStoneEvent(target=mon.id))
+    yield events
 
 
 def disarm_trap(world: World, trap_id: str, source_id: str) -> List[Event]:

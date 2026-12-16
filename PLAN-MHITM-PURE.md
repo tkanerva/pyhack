@@ -1,16 +1,35 @@
 # Plan: the mon-vs-mon loop as an effect-yielding producer
 
-**Status: LANDED except phase 4 (the ranged arms).** Phases 0-3 and 5
-landed in one wave (suite 2565 -> 2586 green): the `_mdamagem_events`
-collector is gone (phase 0), the intent events / appliers / driver
-exist (`core.events`, `core.rules.run_effects`; phase 1), `mdisplacem`
-(phase 2) and the `mattackm` melee loop + its helpers (phase 3) are
-generators driven by `run_effects` at the six call sites, and
-`tests/test_mhitm_purity.py` is the gate (phase 5 -- with the two
-phase-4 names, `breamm` / `spitmm`, as the named `REMAINDER`).  Phase 4
-(the ranged arms: `breamm` / `spitmm` / `m_throw` / `ohitmon`, plus
-`mhitu.mattacku`'s call into them) is still the open wave -- the gate's
-`REMAINDER` ledger is where it is recorded.
+**Status: LANDED — all phases.** Phases 0-3 and 5 landed in one wave
+(suite 2565 -> 2586 green): the `_mdamagem_events` collector is gone
+(phase 0), the intent events / appliers / driver exist (`core.events`,
+`core.rules.run_effects`; phase 1), `mdisplacem` (phase 2) and the
+`mattackm` melee loop + its helpers (phase 3) are generators driven by
+`run_effects` at the six call sites, and `tests/test_mhitm_purity.py`
+is the gate (phase 5 -- with the two phase-4 names, `breamm` /
+`spitmm`, as the named `REMAINDER`).
+
+Phase 4 (the ranged arms) landed in the next wave (suite 2586 -> 2588
+green): `breamm` / `breamu`, `spitmm` / `spitmu`, `m_throw`, `ohitmon`,
+`monshoot`, `thrwmu` and `return_from_mtoss` (plus
+`traps.minstapetrify` and `mhitu.mattacku`) are effect-yielding
+generators; `mattackm`'s two ranged arms delegate with `yield from`
+(after flushing the scratch batch, so the stream order is the old
+append order).  The new intents: `CooldownEvent` (the `mspec_used`
+write; the applier `core.rules.apply_cooldown`) and the reused
+`StatusEvent(effect="wake")` (ohitmon's C 382 wake),
+`MonsterStoneEvent` (the egg arm through `minstapetrify`).  The one
+remaining write of the arm: the item-movement channel (the venom's
+`mksobj` / `delobj`, freeinv / splitobj / place_object / stackobj /
+addinv / setuwep) — named in the mthrowu docstring.  The gate's
+`REMAINDER` ledger is retired: its two tests now assert the ranged arms
+are delegated with `yield from` and that `breamm` / `spitmm` are
+generator functions.  Stream changes: the breath's line + beam intents
+now ride the caller's stream (the old direct process_events inside
+breamm dropped them), and ohitmon's non-lethal `DamageEvent` is now
+exposed (the sanctioned §4.4 change, same as phase 3's mhitm hit);
+`minstapetrify`'s "turns to stone." line is now part of its yielded
+batch.
 
 This is the plan for the one
 producer in the tree that still applied its own effects: the

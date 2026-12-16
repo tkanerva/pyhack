@@ -54,6 +54,7 @@ from core.mthrowu import (
 )
 from core.monst import MONS, PM_GOBLIN, PM_NAMES
 from core.monst_defs import AT_SPIT, Attack, DmgType
+from core.rules import run_effects
 from core.objects import ObjType, W_WEP
 from core.types import DamageType
 from core.occupation import start_occupation
@@ -107,6 +108,14 @@ def _goblin(pos=(10, 4), **kw):
 
 def texts(ev):
     return [e.text for e in ev if isinstance(e, MessageEvent)]
+
+
+def _drive(w, rng, gen):
+    """Drive an effect-yielding producer (the mhitm generator protocol,
+    PLAN-MHITM-PURE.md phase 4) and return the APPLIED event stream --
+    the list the plain producer used to return.  ``rng`` is the
+    producer's own stream (the driver's appliers draw from it too)."""
+    return run_effects(w, gen, rng)[1]
 
 
 class _StatRng:
@@ -383,7 +392,8 @@ def test_thrwmu_unarmed_goblin_draws_nothing_and_does_nothing():
     w = make_world()
     g = _goblin(pos=(10, 4))
     w.actors[g.id] = g
-    assert thrwmu(w, g, SeqRng()) == []
+    rng = SeqRng()
+    assert _drive(w, rng, thrwmu(w, g, rng)) == []
     assert g.weapon_check == NEED_WEAPON  # the wield attempt reset it
     assert_item_locations(w)
 
@@ -411,7 +421,8 @@ def test_thrwmu_goblin_throws_the_dagger_at_the_hero():
     # shot), then the damage arm's dmgval rnd(4) (preset 2), then
     # thitu's rnd(20) (preset 20 = miss), then the landing's mulch
     # roll rn2(3) (preset 0 = survives).
-    ev = thrwmu(w, g, SeqRng(1, 2, 20, 0))
+    rng = SeqRng(1, 2, 20, 0)
+    ev = _drive(w, rng, thrwmu(w, g, rng))
     assert any("throws a dagger at you!" in t for t in texts(ev))
     assert any("misses you" in t for t in texts(ev))
     # the pack dropped one, the dagger is on the floor somewhere
@@ -428,13 +439,11 @@ def test_thrwmu_goblin_throws_the_dagger_at_the_hero():
     daggers2 = equip(w2, g2, _item(ObjType.DAGGER, quan=3), wield=True)
     # draws: monmulti's rnd(3) (preset 1), dmgval rnd(4) (preset 2),
     # thitu rnd(20) (preset 5 = hit), the landing's mulch rn2(3)
-    # (preset 0 = survives).  The DamageEvent is an INTENT: the
-    # choke point (process_events) applies it -- the step pattern.
-    ev = thrwmu(w2, g2, SeqRng(1, 2, 5, 0))
+    # (preset 0 = survives).  The driver (run_effects) applies the hit
+    # at the yield point (PLAN-MHITM-PURE.md phase 4).
+    rng = SeqRng(1, 2, 5, 0)
+    ev = _drive(w2, rng, thrwmu(w2, g2, rng))
     assert any("hit by a dagger!" in t for t in texts(ev))
-    from core.rules import process_events
-
-    process_events(w2, ev, SeqRng())
     assert w2.hero.hp == 25 - 2  # the dmgval die (preset 2) + spe 0
     assert daggers2.quan == 2
     assert_item_locations(w2)
@@ -479,7 +488,8 @@ def test_m_throw_stops_at_a_monster_and_a_wall_still_stops():
     # die, preset 20 = the MISS with range left], keeps flying to
     # (8,4); the next square (9,4) is the wall -> the missile lands at
     # (8,4).  The mulch roll on the landing: preset 0 (survives).
-    ev = m_throw(w, g, 6, 4, 1, 0, 6, dagger, rng=SeqRng(20, 0))
+    rng = SeqRng(20, 0)
+    ev = _drive(w, rng, m_throw(w, g, 6, 4, 1, 0, 6, dagger, rng=rng))
     assert any("misses" in t for t in texts(ev))  # ohitmon's miss line
     assert dagger.pos == (8, 4)
     assert_item_locations(w)
@@ -492,7 +502,8 @@ def test_m_throw_stack_splits_one_off():
     g = _goblin(pos=(6, 4))
     w.actors[g.id] = g
     stack = equip(w, g, _item(ObjType.DAGGER, quan=3))
-    m_throw(w, g, 6, 4, 1, 0, 2, stack, rng=SeqRng())
+    rng = SeqRng()
+    _drive(w, rng, m_throw(w, g, 6, 4, 1, 0, 2, stack, rng=rng))
     assert stack.quan == 2
     flyers = _flyers(w, int(ObjType.DAGGER))
     assert len(flyers) == 1
@@ -516,12 +527,14 @@ def test_mattacku_range2_gate_no_claw_through_the_room():
     w = make_world()
     g = _goblin(pos=(1, 4))  # the hero is at (6,4): distance 5
     w.actors[g.id] = g
-    assert mattacku(w, g.id, SeqRng()) == []
+    rng = SeqRng()
+    assert _drive(w, rng, mattacku(w, g.id, rng)) == []
     # adjacent: the melee arm runs (the goblin's only attack is
     # AT_WEAP, which at melee takes the generic hit test below the
     # gate) -- a roll of 20 misses, no damage
     g.pos = (5, 4)
-    ev = mattacku(w, g.id, SeqRng(20))
+    rng = SeqRng(20)
+    ev = _drive(w, rng, mattacku(w, g.id, rng))
     assert any("misses" in t for t in texts(ev))
     assert not any(isinstance(e, DamageEvent) for e in ev)
 
@@ -564,7 +577,8 @@ def test_a_monsters_throw_interrupts_a_running_meal():
     # 2), thitu rnd(20) (preset 5 = hit), the hit -> the meal stops
     # (no rng), the landing's mulch roll rn2(3) preset 0.
     equip(w, g, _item(ObjType.DAGGER), wield=True)
-    ev = thrwmu(w, g, SeqRng(2, 5, 0))
+    rng = SeqRng(2, 5, 0)
+    ev = _drive(w, rng, thrwmu(w, g, rng))
     assert w.occupation is None
     assert cleaned == ["cleanup"]
     assert any("You stop eating the food ration." in t for t in texts(ev))
@@ -615,15 +629,14 @@ def test_spitmu_blinds_the_hero_at_range():
     blnd = Attack(AT_SPIT, DmgType.BLND, 0, 0)
     # Draws: rn2(31) gate (0 = flies), thitu rnd(20) (5 = hit),
     # rnd(25) blindinc (12)
-    ev = spitmu(w, naga, blnd, SeqRng(0, 5, 12))
+    rng = SeqRng(0, 5, 12)
+    ev = _drive(w, rng, spitmu(w, naga, blnd, rng))
     assert any("spits venom!" in t for t in texts(ev))
     assert any("hit by" in t for t in texts(ev))
     assert not any(isinstance(e, DamageEvent) for e in ev)  # tlev 8 arm
     blinds = [e for e in ev if isinstance(e, StatusEvent) and e.effect == "blind"]
     assert len(blinds) == 1 and blinds[0].duration == 12
-    from core.rules import process_events
-
-    process_events(w, ev, SeqRng())
+    # the driver (run_effects) applied the StatusEvent at the yield point
     assert w.hero.blind == 12
     assert_item_locations(w)
     # the venom is NOT on the floor: it hit, and a hit venom breaks
@@ -645,7 +658,8 @@ def test_spitmm_acid_venom_damages_and_the_miss_gate_frees_it():
     acid = Attack(AT_SPIT, DmgType.ACID, 0, 0)
     # the miss gate: rn2(BOLT_LIM - 4) = rn2(30) preset 1 != 0 -> the
     # venom is freed, no other draw (the empty tail is the tripwire)
-    ev = spitmm(w, naga, acid, SeqRng(1))
+    rng = SeqRng(1)
+    ev = _drive(w, rng, spitmm(w, naga, acid, rng))
     assert ev == []
     assert not any(int(it.otyp) == int(ObjType.ACID_VENOM) for it in w.items.values())
     # the hit: rn2(30) gate 0, then dmgval's TWO dice in C's order
@@ -655,13 +669,16 @@ def test_spitmm_acid_venom_damages_and_the_miss_gate_frees_it():
     # 3 - 4 + 8 = 7, so AC 5 + 7 = 12 > 5) -> the DamageEvent
     # carries the sum (7, clamped by m_throw's dam < 1 rule -- not
     # needed here)
-    ev = spitmm(w, naga, acid, SeqRng(0, 3, 2, 5))
+    rng = SeqRng(0, 3, 2, 5)
+    ev = _drive(w, rng, spitmm(w, naga, acid, rng))
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
     # the acid arm keeps C's damage TYPE (mhitu's AD_ACID -> ACID
     # mapping; thitu itself emits MELEE -- a named reduction, the
-    # mhitu producer's precedent)
+    # mhitu producer's precedent).  The driver applied the hit: the
+    # hero is down by the amount the applied DamageEvent carries.
     assert len(dmg) == 1 and dmg[0].amount == 5
     assert dmg[0].damage_type == DamageType.ACID
+    assert w.hero.hp == 100 - 5
 
 
 def test_the_spit_gate_is_a_draw_and_the_line_is_cleared():
@@ -679,7 +696,8 @@ def test_the_spit_gate_is_a_draw_and_the_line_is_cleared():
     naga = _spitter(pos=(9, 4))
     w.actors[naga.id] = naga
     acid = Attack(AT_SPIT, DmgType.ACID, 0, 0)
-    assert spitmu(w, naga, acid, SeqRng()) == []  # no line, no draw
+    rng = SeqRng()
+    assert _drive(w, rng, spitmu(w, naga, acid, rng)) == []  # no line, no draw
     # the line CLEARS the wall: linedup walks the tiles itself
     # (1358-1367: blocking_terrain per step) and C's clear_path /
     # couldsee gate on a blocked line falls to the boulder walk,
@@ -694,7 +712,8 @@ def test_the_spit_gate_is_a_draw_and_the_line_is_cleared():
     # thitu's rnd(20) (preset 20 = the miss band: the computed tlev
     # is 3 - 3 + 8 = 8, so AC 5 + 8 = 13 <= 20 - 2 -> the plain
     # miss line)
-    ev = spitmu(w, naga, acid, SeqRng(0, 3, 2, 20))
+    rng = SeqRng(0, 3, 2, 20)
+    ev = _drive(w, rng, spitmu(w, naga, acid, rng))
     assert any("spits venom!" in t for t in texts(ev))
     assert any("misses you" in t for t in texts(ev))
     assert not any(isinstance(e, DamageEvent) for e in ev)
@@ -719,7 +738,8 @@ def test_mattacku_routes_at_spit_to_spitmu_at_range():
     # draw (rnd(20 + i)) comes first for the bite -- skipped at range2
     # (no draw); the spit gate draws rn2(BOLT_LIM - 3) = rn2(31)
     # (preset 1 = miss), so the stream ends there.
-    ev = mattacku(w, naga.id, SeqRng(1))
+    rng = SeqRng(1)
+    ev = _drive(w, rng, mattacku(w, naga.id, rng))
     assert ev == []  # the spit missed and the bite did not fire
     # adjacent: the spit is SKIPPED (C: no range2 -> no spitmu), the
     # bite arm runs: the to-hit die (rnd(20 + 0), preset 20) is above
@@ -730,7 +750,8 @@ def test_mattacku_routes_at_spit_to_spitmu_at_range():
     # needs the roll AT OR ABOVE 33, impossible on a d20 -- so the
     # bite HITS and the 2d6 damage follows (preset 1, 2)
     naga.pos = (5, 4)
-    ev = mattacku(w, naga.id, SeqRng(20, 1, 2))
+    rng = SeqRng(20, 1, 2)
+    ev = _drive(w, rng, mattacku(w, naga.id, rng))
     assert not any("spits" in t for t in texts(ev))
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
     assert len(dmg) == 1 and dmg[0].amount == 3  # the 2d6 (1 + 2)
@@ -758,7 +779,8 @@ def test_the_goblins_aklys_returns_to_its_hand_after_a_hit():
     g = _goblin(pos=(10, 4))
     w.actors[g.id] = g
     aklys = equip(w, g, _item(ObjType.AKLYS), wield=True)
-    ev = thrwmu(w, g, SeqRng(3, 5, 5, 5))
+    rng = SeqRng(3, 5, 5, 5)
+    ev = _drive(w, rng, thrwmu(w, g, rng))
     assert any("hit by an aklys!" in t for t in texts(ev))
     assert any("returns to the Goblin's hand!" in t for t in texts(ev))
     assert aklys.carrier == g.id  # add_to_minv (891)
@@ -783,7 +805,8 @@ def test_the_aklys_miss_return_hits_the_goblins_arm():
     g = _goblin(pos=(10, 4), hp=30)
     w.actors[g.id] = g
     aklys = equip(w, g, _item(ObjType.AKLYS), wield=True)
-    ev = thrwmu(w, g, SeqRng(3, 20, 5, 0, 1, 2))
+    rng = SeqRng(3, 20, 5, 0, 1, 2)
+    ev = _drive(w, rng, thrwmu(w, g, rng))
     assert any("misses you" in t for t in texts(ev))
     assert any("hitting its arm!" in t for t in texts(ev))
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
@@ -809,7 +832,8 @@ def test_the_aklys_that_does_not_make_it_back_snaps():
     g = _goblin(pos=(10, 4))
     w.actors[g.id] = g
     aklys = equip(w, g, _item(ObjType.AKLYS), wield=True)
-    ev = thrwmu(w, g, SeqRng(3, 20, 0))
+    rng = SeqRng(3, 20, 0)
+    ev = _drive(w, rng, thrwmu(w, g, rng))
     assert any("loud snap" in t for t in texts(ev))
     assert aklys.pos == (6, 4)  # the flight's end square
     assert aklys.carrier is None
@@ -838,7 +862,8 @@ def test_an_unwielded_aklys_is_thrown_and_stays_thrown():
     g = _goblin(pos=(10, 4))
     w.actors[g.id] = g
     aklys = equip(w, g, _item(ObjType.AKLYS))  # carried, NOT wielded
-    ev = m_throw(w, g, 10, 4, -1, 0, 4, aklys, rng=SeqRng(3, 20))
+    rng = SeqRng(3, 20)
+    ev = _drive(w, rng, m_throw(w, g, 10, 4, -1, 0, 4, aklys, rng=rng))
     assert any("misses you" in t for t in texts(ev))
     assert not any("returns" in t or "snap" in t for t in texts(ev))
     assert aklys.pos == (6, 4)  # the flight's end: the hero's square
@@ -869,7 +894,8 @@ def test_a_cursed_dagger_slips_and_flys_sideways():
     w.actors[g.id] = g
     dagger = equip(w, g, _item(ObjType.DAGGER))
     dagger.cursed = True
-    ev = m_throw(w, g, 10, 4, -1, 0, 6, dagger, rng=SeqRng(0, 0, 1, 3, 16))
+    rng = SeqRng(0, 0, 1, 3, 16)
+    ev = _drive(w, rng, m_throw(w, g, 10, 4, -1, 0, 6, dagger, rng=rng))
     assert "The dagger slips as Goblin throws it!" in texts(ev)
     assert any("misses you" in t for t in texts(ev))
     assert dagger.pos == (4, 4)  # the hero's row, not the goblin's throw
@@ -887,9 +913,11 @@ def test_the_monsters_slip_roll_is_spent_only_when_it_can_fail():
     g = _goblin(pos=(10, 4))
     w.actors[g.id] = g
     dagger = equip(w, g, _item(ObjType.DAGGER))
-    m_throw(w, g, 10, 4, 0, -1, 6, dagger, rng=SeqRng(3, 20))  # clean
+    rng = SeqRng(3, 20)
+    _drive(w, rng, m_throw(w, g, 10, 4, 0, -1, 6, dagger, rng=rng))  # clean
     dagger.cursed = True
-    m_throw(w, g, 10, 4, 0, -1, 6, dagger, rng=SeqRng(3, 20))  # vertical
+    rng = SeqRng(3, 20)
+    _drive(w, rng, m_throw(w, g, 10, 4, 0, -1, 6, dagger, rng=rng))  # vertical
     assert_item_locations(w)
 
 
@@ -905,7 +933,8 @@ def test_the_monsters_slipped_zero_pair_drops_it_at_its_feet():
     w.actors[g.id] = g
     dagger = equip(w, g, _item(ObjType.DAGGER))
     dagger.cursed = True
-    ev = m_throw(w, g, 10, 4, -1, 0, 6, dagger, rng=SeqRng(0, 1, 1))
+    rng = SeqRng(0, 1, 1)
+    ev = _drive(w, rng, m_throw(w, g, 10, 4, -1, 0, 6, dagger, rng=rng))
     assert "The dagger slips as Goblin throws it!" in texts(ev)
     assert dagger.pos == (10, 4)  # the goblin's own square
     assert dagger.carrier is None
@@ -944,11 +973,33 @@ def test_ohitmon_dagger_hit_line_damage_and_landing():
     # range > 0 is the case the 685-686 break exists for -- without
     # it the flight would walk on and land at (10, 4) instead of the
     # orc's square.
-    ev = m_throw(w, g, 6, 4, 1, 0, 3, dagger, rng=SeqRng(10, 3, 0))
+    rng = SeqRng(10, 3, 0)
+    ev = _drive(w, rng, m_throw(w, g, 6, 4, 1, 0, 3, dagger, rng=rng))
     assert "The dagger hits Orc." in texts(ev)
     assert orc.hp == 8 - 3  # the conftest goblin fixture's max_hp is 8
     assert dagger.pos == (8, 4)  # the landing at the orc's square
     assert dagger.carrier is None
+    assert_item_locations(w)
+
+
+def test_ohitmon_wakes_a_sleeping_target():
+    """C 382: ``mtmp->msleeping = 0`` -- the missile wakes the target.
+    The write is the ``StatusEvent(effect="wake")`` intent (PLAN-MHITM-
+    PURE.md phase 4): the driver applies it at the yield point, before
+    ohitmon resumes.  ``omon_adj`` reads the sleep bonus BEFORE the wake
+    (C's order): the sleeping orc's +2 is in the to-hit, and the die
+    (preset 10) still hits: tmp = 5 + 7 + 2 = 14."""
+    w = make_world(hero=make_hero(pos=(2, 4)))
+    g = _goblin(pos=(6, 4))
+    w.actors[g.id] = g
+    orc = _goblin(pos=(8, 4), name="Orc", sleeping=5)
+    w.actors[orc.id] = orc
+    dagger = equip(w, g, _item(ObjType.DAGGER))
+    rng = SeqRng(10, 3, 0)
+    ev = _drive(w, rng, m_throw(w, g, 6, 4, 1, 0, 3, dagger, rng=rng))
+    assert "The dagger hits Orc." in texts(ev)
+    assert orc.sleeping == 0  # the wake intent the driver applied
+    assert orc.hp == 8 - 3
     assert_item_locations(w)
 
 
@@ -964,7 +1015,8 @@ def test_ohitmon_miss_with_range_left_keeps_flying():
     blocker = _goblin(pos=(8, 4), name="Orc")
     w.actors[blocker.id] = blocker
     dagger = equip(w, g, _item(ObjType.DAGGER))
-    ev = m_throw(w, g, 6, 4, 1, 0, 4, dagger, rng=SeqRng(20, 0))
+    rng = SeqRng(20, 0)
+    ev = _drive(w, rng, m_throw(w, g, 6, 4, 1, 0, 4, dagger, rng=rng))
     assert any("misses" in t for t in texts(ev))
     assert blocker.hp == 8  # untouched (the conftest goblin fixture's hp)
     assert dagger.pos == (10, 4)  # the flight walked past the monster
@@ -992,7 +1044,8 @@ def test_ohitmon_acid_venom_damage_and_the_acid_line():
     # past the monster) so the break at C 685-686 is observable (the
     # masked-geometry lesson: a hit at remaining 0 lands the same
     # square with or without the break).
-    ev = m_throw(w, g, 6, 4, 1, 0, 3, venom, rng=SeqRng(10, 3, 2))
+    rng = SeqRng(10, 3, 2)
+    ev = _drive(w, rng, m_throw(w, g, 6, 4, 1, 0, 3, venom, rng=rng))
     assert "The acid burns Orc!" in texts(ev)
     assert orc.hp == 8 - 5  # the conftest goblin fixture's max_hp is 8
     assert not any(
@@ -1028,7 +1081,8 @@ def test_ohitmon_silver_sears_a_silver_hater():
     dagger = equip(w, g, _item(ObjType.SILVER_DAGGER))
     # draws: ohitmon rnd(20) (5 = the hit; the wererat's find_mac is
     # its row's ac 10, tmp = 15), dmgval rnd(4) (3), mulch rn2(3) (0)
-    ev = m_throw(w, g, 6, 4, 1, 0, 2, dagger, rng=SeqRng(5, 3, 0))
+    rng = SeqRng(5, 3, 0)
+    ev = _drive(w, rng, m_throw(w, g, 6, 4, 1, 0, 2, dagger, rng=rng))
     assert any("sears" in t for t in texts(ev))
     assert rat.hp == 12 - 3
     assert_item_locations(w)
@@ -1048,13 +1102,12 @@ def test_ohitmon_blinding_venom_blinds_the_target():
     w.items[venom.id] = venom
     # draws: ohitmon rnd(20) (5 = the hit), dmgval: the blinding
     # venom has NO wsdam (0) -> no die, rnd(25) blindinc (5)
-    ev = m_throw(w, g, 6, 4, 1, 0, 2, venom, rng=SeqRng(5, 5))
+    rng = SeqRng(5, 5)
+    ev = _drive(w, rng, m_throw(w, g, 6, 4, 1, 0, 2, venom, rng=rng))
     assert any("blinded" in t for t in texts(ev))
     blinds = [e for e in ev if isinstance(e, StatusEvent) and e.effect == "blind"]
     assert len(blinds) == 1 and blinds[0].duration == 25
-    from core.rules import process_events
-
-    process_events(w, ev, SeqRng())
+    # the driver (run_effects) applied the StatusEvent at the yield
     assert orc.blind == 25
     assert_item_locations(w)
 
@@ -1090,7 +1143,8 @@ def test_ohitmon_petrifying_egg_stones_the_target():
     # tmp = 12), dmgval rnd(1) (1); monstone's mkcorpstat STATUE
     # fixup rides the reservoir pattern (corpsenm overridden either
     # way); the landing's mulch rn2(3) (0 = the egg survives)
-    m_throw(w, g, 6, 4, 1, 0, 2, egg, rng=_StatRng(5, 1, 0))
+    rng = _StatRng(5, 1, 0)
+    _drive(w, rng, m_throw(w, g, 6, 4, 1, 0, 2, egg, rng=rng))
     assert not orc.alive  # monstone killed the target
     statues = [
         it
@@ -1119,7 +1173,8 @@ def test_spitmm_monster_target_venom_stops_at_the_monster():
     # draws: the rn2(BOLT_LIM - 3) gate (0 = flies), ohitmon rnd(20)
     # (5 = the hit), dmgval's rnd(6) + rnd(6) (3, 2 -> 7); the venom
     # breaks on landing -- no mulch roll
-    ev = spitmm(w, naga, acid, SeqRng(0, 5, 3, 2), mtarg=goblin)
+    rng = SeqRng(0, 5, 3, 2)
+    ev = _drive(w, rng, spitmm(w, naga, acid, rng, mtarg=goblin))
     assert any("spits venom!" in t for t in texts(ev))
     assert goblin.hp == 10 - 7
     assert not any(

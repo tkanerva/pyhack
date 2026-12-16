@@ -35,6 +35,15 @@ batch and clears the scratch list.  Every state-dependent read in the
 loop sits AFTER such a flush (C's order), so the draws -- which the
 appliers make at the yield point -- stay in C's sequence.
 
+PLAN-MHITM-PURE.md phase 4 landed the RANGED arms: ``core.mthrowu``'s
+``breamm`` / ``spitmm`` (with ``m_throw`` / ``ohitmon`` / ``monshoot``
+/ ``thrwmu`` / ``return_from_mtoss``) are effect-yielding generators
+too, so the AT_BREA / AT_SPIT arms delegate with ``yield from`` (the
+scratch batch is flushed first, so the stream order is the old append
+order; the driver applies their batches at the yield point, so the
+death re-reads see the applied world).  This module has no mutating
+callee left -- tests/test_mhitm_purity.py is the gate.
+
 C spans (verified against the clone):
 
   src/mhitm.c  mattackm() 293-592 (the differential, the NATTK loop,
@@ -1246,12 +1255,12 @@ def mattackm(
             # C 538-564: the ranged arms (Wave 64: the breath half
             # lives through the monster-target breamm; Wave 66: the
             # spit half lives through the monster-target spitmm).
-            # PLAN-MHITM-PURE.md phase 4 REMAINDER: breamm / spitmm are
-            # mthrowu producers that still mutate inside their own
-            # bodies (breamm's process_events, spitmm -> m_throw ->
-            # ohitmon's apply_damage), so these two calls are the only
-            # mutating callees left in this module -- named in
-            # tests/test_mhitm_purity.py's REMAINDER ledger.
+            # PLAN-MHITM-PURE.md phase 4: both producers are
+            # EFFECT-YIELDING GENERATORS now, so the delegation is a
+            # ``yield from`` -- the driver applies their batches at the
+            # yield point (the death re-reads below see the applied
+            # world).  The pending scratch batch is flushed FIRST so
+            # the stream order is the old append order.
             if distmin(magr.pos, mdef.pos) <= 1:
                 # C 560-563: ranged attacks are not allowed at point
                 # blank range -- no attack this slot
@@ -1260,7 +1269,8 @@ def mattackm(
                 from .mthrowu import M_ATTK_MISS as _MT_MISS  # local import
                 from .mthrowu import breamm  # local import
 
-                mmtmp = breamm(world, magr, mattk, rng, mtarg=mdef)
+                yield from _apply_now(events)
+                mmtmp = yield from breamm(world, magr, mattk, rng, mtarg=mdef)
                 # C 552-559: we don't really know if we hit or not;
                 # pretend we did.  The port's breamm returns the same
                 # two constants, so the death re-reads are direct.
@@ -1274,18 +1284,12 @@ def mattackm(
             else:
                 # C 550: spitmm(magr, mattk, mdef) -- the monster-
                 # target half (Wave 66); the venom's flight stops at
-                # the target through ohitmon (mthrowu.py)
+                # the target through ohitmon (mthrowu.py) and the
+                # whole flight is a generator (`yield from`).
                 from .mthrowu import spitmm  # local import
 
-                # C 550: spitmm(magr, mattk, mdef) -- the monster-
-                # target half (Wave 66); the venom's flight stops at
-                # the target through ohitmon (mthrowu.py).  The events
-                # ride the caller's list: spitmm only PRODUCES (its
-                # damage is applied in place by ohitmon's own
-                # apply_damage call -- the mhitm contract), so the
-                # collected list carries the LINES, never a second
-                # damage application.
-                events += spitmm(world, magr, mattk, rng, mtarg=mdef)
+                yield from _apply_now(events)
+                yield from spitmm(world, magr, mattk, rng, mtarg=mdef)
                 # C 552-559: we don't really know if we hit or not;
                 # pretend we did.  The death re-reads are direct --
                 # the same shape as the breamm arm above.

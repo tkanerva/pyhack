@@ -105,6 +105,19 @@ class WieldEvent(Event):
 
 
 @dataclass(frozen=True)
+class CooldownEvent(Event):
+    """Intent: a monster's special-ability cooldown is set (C: breamm's
+    ``mspec_used = 8 + rn2(18)``, mthrowu.c 1131-1134 -- the sleep-breath
+    arm adds its ``rnd(20)``).  ``turns`` is the new counter value of
+    ``Monster.mspec_used``; applied by ``core.rules.apply_cooldown``.
+    The counter is stepped down once per round by the step's mon_regen
+    tick (step.py), never here."""
+
+    target: str
+    turns: int
+
+
+@dataclass(frozen=True)
 class DiscoveryEvent(Event):
     """An object-identity discovery intent (C: the makeknown() /
     observe_object() calls of learnring in src/do_wear.c).

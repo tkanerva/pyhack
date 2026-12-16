@@ -458,7 +458,7 @@ def pet_ranged_attk(
     from .mhitm import mattackm  # local import: mhitm reads no cycle
     from .mhitu import M_ATTK_AGR_DIED, M_ATTK_DEF_DIED, M_ATTK_HIT, M_ATTK_MISS
     from .mhitu import mattacku  # local import
-    from .rules import process_events, run_effects  # local import
+    from .rules import run_effects  # local import
 
     events: List[Event] = []
     # C 896-901: the hunger head -- a minion is never hungry (dead,
@@ -473,7 +473,9 @@ def pet_ranged_attk(
             # the event choke point; a death is MMOVE_DIED.  C treats a
             # non-fatal ranged attack as initiated (M_ATTK_HIT) so the
             # pet loses its move.
-            attack_events = process_events(world, mattacku(world, mon.id, rng), rng)
+            _value, attack_events = run_effects(
+                world, mattacku(world, mon.id, rng), rng
+            )
             events += attack_events
             if not mtarg.alive:
                 return MMOVE_DIED, events
@@ -1297,9 +1299,11 @@ def dog_move(
         if chi >= 0 and info[chi] & ALLOW_U:
             # C 1283-1286: the leash break-loose arm -- dead (no leash)
             from .mhitu import mattacku  # local import: mhitu reads no cycle
-            from .rules import process_events
+            from .rules import run_effects
 
-            attack_events = process_events(world, mattacku(world, mon.id, rng), rng)
+            _value, attack_events = run_effects(
+                world, mattacku(world, mon.id, rng), rng
+            )
             events += attack_events
             return MMOVE_DONE, events
         # C 1291-1294: the region / dig weapon arms -- dead (no regions,

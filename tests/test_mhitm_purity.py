@@ -15,17 +15,19 @@ This module is the enforcement, an AST scan of the source:
   - no module-level mutable global (the old ``_mdamagem_events``
     collector the plan's phase 0 deleted).
 
-The ONE named remainder is phase 4 (the ranged arms): ``mattackm``
-still calls ``breamm`` / ``spitmm`` (``core.mthrowu``), which mutate
-inside their own producers -- a separate wave.  They are listed in
-``REMAINDER`` below, so a reviewer sees the gap loudly and a THIRD
-mutating callee still trips the gate.
+Phase 4 (the ranged arms) LANDED: ``breamm`` / ``spitmm``
+(``core.mthrowu``) are effect-yielding generators too, so ``mattackm``
+delegates to them with ``yield from`` instead of calling a producer
+that mutates inside its own body.  The gate checks that delegation is
+still the shape (a plain call would be the old mutating arm) and that
+the two producers really are generator functions.
 """
 
 from __future__ import annotations
 
 import ast
 import dataclasses
+import inspect
 import pathlib
 
 from core.types import Monster
@@ -48,9 +50,9 @@ FORBIDDEN_CALLS = {
     "setworn",
 }
 
-# PLAN-MHITM-PURE.md phase 4 (the ranged arms, a separate wave): the
-# two mthrowu producers that still mutate inside their own bodies.
-REMAINDER = {"breamm", "spitmm"}
+# PLAN-MHITM-PURE.md phase 4 (the ranged arms): the two mthrowu
+# producers mattackm delegates to with ``yield from`` now.
+RANGED_ARMS = {"breamm", "spitmm"}
 
 
 def _tree() -> ast.Module:
@@ -133,13 +135,29 @@ def test_mhitm_has_no_module_level_mutable_globals():
     assert not bad, f"core/mhitm.py has a mutable module global: {bad}"
 
 
-def test_the_ranged_arm_remainder_is_documented():
-    """The two phase-4 names are still the only ones: the gate's
-    docstring names them and the scan confirms they are the pair the
-    file actually calls (a rename must update this ledger)."""
-    called = _called_names(_tree())
-    assert REMAINDER <= called, (
-        "the phase-4 remainder ledger (breamm / spitmm) no longer "
-        "matches core/mhitm.py -- update REMAINDER when the ranged "
-        "arms land their generator conversion"
+def test_the_ranged_arms_are_delegated_with_yield_from():
+    """The phase-4 names are producers mattackm yields from (the
+    effect-yielding producer protocol); a plain call would be the old
+    mutating arm shape."""
+    delegated = set()
+    for node in ast.walk(_tree()):
+        if (
+            isinstance(node, ast.YieldFrom)
+            and isinstance(node.value, ast.Call)
+            and isinstance(node.value.func, ast.Name)
+        ):
+            delegated.add(node.value.func.id)
+    assert RANGED_ARMS <= delegated, (
+        "core/mhitm.py no longer delegates the ranged arms with "
+        "'yield from' -- the phase-4 producer protocol changed"
     )
+
+
+def test_the_ranged_arm_producers_are_generators():
+    """The other half of the gate: the two mthrowu names really are
+    generator functions (an effect-yielding producer), not plain
+    producers that mutate inside."""
+    from core.mthrowu import breamm, spitmm
+
+    assert inspect.isgeneratorfunction(breamm)
+    assert inspect.isgeneratorfunction(spitmm)

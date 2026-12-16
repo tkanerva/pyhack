@@ -87,6 +87,19 @@ writers; hit-points and statuses out as DamageEvent / StatusEvent
 intents, applied by rules.process_events (step routes the monster turn
 through it -- the mhitu producer pattern).
 
+PLAN-MHITM-PURE.md phase 4: the ranged producers -- ``breamm`` /
+``breamu``, ``spitmm`` / ``spitmu``, ``m_throw``, ``ohitmon``,
+``monshoot``, ``thrwmu`` and ``return_from_mtoss`` -- are
+EFFECT-YIELDING GENERATORS (the mhitm generator protocol): they yield
+intent batches (messages, DamageEvent, StatusEvent, CooldownEvent,
+WieldEvent, MonsterStoneEvent) and the driver
+(``core.rules.run_effects``) applies each batch before the producer
+resumes.  ``mhitm.mattackm`` delegating with ``yield from`` is the
+same protocol.  The item-movement channel above (freeinv / splitobj /
+delobj / place_object / stackobj / addinv / setuwep, the venom's
+``mksobj``) stays a direct write through the single writers -- the one
+remaining write of the arm, named.
+
 Deliberate divergences (PLAN-THROW.md §5 + phase G's own):
 
 - **The flight walks here, not on ``core.bhit``.**  C's ``m_throw`` is
@@ -148,11 +161,18 @@ Deliberate divergences (PLAN-THROW.md §5 + phase G's own):
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Generator, List, Optional, Tuple
 
 from . import invent, mkobj, wield, weapon
 from .bhit import blocking_terrain  # C has it twice; one home (bhit.py)
-from .events import DamageEvent, Event, MessageEvent, StatusEvent
+from .events import (
+    CooldownEvent,
+    DamageEvent,
+    Event,
+    MessageEvent,
+    StatusEvent,
+    WieldEvent,
+)
 from .hacklib import dist2, distmin, is_blind, sgn
 from .hacklib_inflection import an, makeplural
 from .mondata import (
@@ -192,7 +212,6 @@ from .monst_defs import (
     PerMonst,
 )
 from .objects import OBJECTS, Material, ObjClass, ObjType, Skill, W_ARMS, W_ARMG, W_WEP
-from .rules import apply_damage
 from .types import (  # noqa: F401  (DamageType is ohitmon's arm key)
     DamageType,
     Direction,
@@ -394,12 +413,21 @@ def ohitmon(
     rng,
     shot: int = 0,
     shots: int = 0,
-) -> Tuple[bool, List[Event]]:
+) -> Generator[List[Event], List[Event], bool]:
     """C: ohitmon (mthrowu.c 316-502): an object launched by someone
-    other than the player attacks a monster; returns C's boolean --
+    other than the player attacks a monster; RETURNS C's boolean --
     1 when the object has STOPPED (hit, or its range used up and it
     dropped at the monster's square), 0 when it keeps going (a miss
     with range left).
+
+    An EFFECT-YIELDING PRODUCER (the mhitm generator protocol,
+    PLAN-MHITM-PURE.md phase 4): it yields the line/state-change intent
+    batches and the driver (``core.rules.run_effects``) applies them
+    before the producer resumes -- so the ``mtmp.alive`` reads below a
+    damage yield see the applied state.  The item movement
+    (``drop_throw``'s delobj / place_object / stackobj) stays a direct
+    write through the single writers: the module's item-movement
+    channel, named in the module docstring.
 
     The live subset, in C's order:
 
@@ -450,7 +478,6 @@ def ohitmon(
 
     ``shot`` / ``shots`` are the volley numbers of C's ``gm.m_shot``
     global (§5.12's value rule), read by ``mshot_xname``."""
-    events: List[Event] = []
     assert mtmp.mdata is not None, (
         "ohitmon: the target has no PerMonst row (the flat-stat demo "
         "monsters never carry a missile path)"
@@ -461,7 +488,8 @@ def ohitmon(
     from .throw import omon_adj
 
     adj, adj_events = omon_adj(world, mtmp, otmp, False, rng)
-    events += adj_events
+    if adj_events:
+        yield adj_events
     tmp = 5 + find_mac(world, mtmp) + adj
     dieroll = _rnd(rng, 20)
     if tmp < dieroll:
@@ -471,35 +499,33 @@ def ohitmon(
         # -- the ordinal name already carries "the ")
         onm = invent.mshot_xname(otmp, shot, shots)
         subject = "The " + onm[4:] if onm.startswith("the ") else f"The {onm}"
-        events.append(MessageEvent(f"{subject} misses {mtmp.name}."))
+        yield [MessageEvent(f"{subject} misses {mtmp.name}.")]
         if not range_:
             # C 357-359: the last position -- the missile drops at the
             # monster's square
-            land_events, _broken = drop_throw(
-                world, thrower, otmp, False, mtmp.pos[0], mtmp.pos[1], rng
-            )
-            events += land_events
-            return True, events
-        return False, events
+            drop_throw(world, thrower, otmp, False, mtmp.pos[0], mtmp.pos[1], rng)
+            return True
+        return False
     if otmp.oclass == int(ObjClass.POTION):
         # C 361-368: the potion arm -- NAMED skip (no potion contents;
         # the thitu docstring's rule).  The venom / damage arms below
         # never see a potion.
-        return True, events
+        return True
     # C 369-500: the damage arm
     otyp = int(otmp.otyp)
     harmless = otyp == int(O.ROCK) and passes_rocks(mtmp.mdata)
     damage = weapon.dmgval(otmp, mtmp.mdata, _RngLike(rng))
     if otyp == int(O.ACID_VENOM) and resists_acid(mtmp.mdata):
         damage = 0
-    mtmp.sleeping = 0  # C 382: the venom / missile wakes the target
+    # C 382: the venom / missile wakes the target (the wake intent)
+    yield [StatusEvent(target=mtmp.id, effect="wake")]
     if not harmless:
         # C 384-401: the hit line (C's hit() shape -- The(mshot_xname)
         # "hits <target>"; the port's plain name, the "Splat!" /
         # exclam punctuation are the named display skips)
         onm = invent.mshot_xname(otmp, shot, shots)
         subject = "The " + onm[4:] if onm.startswith("the ") else f"The {onm}"
-        events.append(MessageEvent(f"{subject} hits {mtmp.name}."))
+        yield [MessageEvent(f"{subject} hits {mtmp.name}.")]
     # C 403-417: the poison arm -- NAMED skip (no Item.opoisoned)
     if (
         OBJECTS[otyp].material == Material.SILVER
@@ -509,12 +535,12 @@ def ohitmon(
         # C 418-432: the silver-sear line (the flesh shape through the
         # standing "its" reduction; C's vis gate is the module's
         # vision divergence -- always spoken)
-        events.append(MessageEvent(f"The silver sears {mtmp.name}!"))
+        yield [MessageEvent(f"The silver sears {mtmp.name}!")]
     if otyp == int(O.ACID_VENOM) and mtmp.mdata is not None:
         if resists_acid(mtmp.mdata):
-            events.append(MessageEvent(f"{mtmp.name} is unaffected."))
+            yield [MessageEvent(f"{mtmp.name} is unaffected.")]
         else:
-            events.append(MessageEvent(f"The acid burns {mtmp.name}!"))
+            yield [MessageEvent(f"The acid burns {mtmp.name}!")]
     if otyp == int(O.EGG) and mtmp.mdata is not None:
         # C 444-449: the petrifying-egg arm (Wave 67) -- a petrifying
         # species' egg stuns the target to stone.  C's
@@ -523,33 +549,30 @@ def ohitmon(
         # dead); ``minstapetrify`` early-returns on stone resistance
         # (trap.c 3863-3864), so C's own ``resists_ston -> damage = 0``
         # (447-448) reads the same resistance -- the port keeps C's
-        # explicit zero for the stream's shape.
+        # explicit zero for the stream's shape.  ``minstapetrify`` is
+        # an effect-yielding producer (phase 4): its batch is applied
+        # before the ``mtmp.alive`` read below.
         from .monst import MONS  # local import: the table query
         from .traps import minstapetrify  # local import: traps imports nothing cyclic
 
         ptr = MONS[otmp.corpsenm] if 0 <= otmp.corpsenm < len(MONS) else None
         if ptr is not None and touch_petrifies(ptr):
-            minstapetrify(world, mtmp, False, rng)
+            yield from minstapetrify(world, mtmp, False, rng)
         if resists_ston(mtmp.mdata):
             damage = 0
     if not harmless and mtmp.alive and damage > 0:
-        # C 452-466: the damage -- the choke point applies it in place
-        # (the mhitm _mdamagem contract: the applied DamageEvent /
-        # DeathEvent / death-tail are DROPPED from the returned list
-        # on a NON-death -- they were already applied; only the death
-        # events ride out, the mhitm module's shape)
+        # C 452-466: the damage -- an intent the driver applies before
+        # the ``mtmp.alive`` reads below (the driver's applied stream
+        # carries the DamageEvent / death tail in yield order)
         dmg_type = DamageType.ACID if otyp == int(O.ACID_VENOM) else DamageType.MELEE
-        dmg_events = apply_damage(
-            world,
-            mtmp.id,
-            damage,
-            dmg_type,
-            thrower.id,
-            message=False,
-            rng=rng,
-        )
-        if not mtmp.alive:
-            events += dmg_events
+        yield [
+            DamageEvent(
+                target=mtmp.id,
+                amount=damage,
+                damage_type=dmg_type,
+                source=thrower.id,
+            )
+        ]
     if mtmp.alive and otyp == int(O.BLINDING_VENOM):
         # C 470-489: the blinding arm -- can_blnd((struct monst *) 0,
         # mtmp, AT_SPIT, otmp) reduces to the target's own blind state
@@ -558,18 +581,15 @@ def ohitmon(
         # 20 rides the StatusEvent (the choke point applies it)
         if not is_blind(mtmp):
             blindinc = _rnd(rng, 25) + 20
-            events.append(MessageEvent(f"{mtmp.name} is blinded by the venom."))
-            events.append(
-                StatusEvent(target=mtmp.id, effect="blind", duration=blindinc)
-            )
+            yield [
+                MessageEvent(f"{mtmp.name} is blinded by the venom."),
+                StatusEvent(target=mtmp.id, effect="blind", duration=blindinc),
+            ]
     # C 491-492: setmangry -- NAMED skip (unported)
     # C 494-499: the landing at the monster's square (the range == -1
     # re-free arm is the rolling-boulder dead code -- always 1)
-    land_events, _broken = drop_throw(
-        world, thrower, otmp, True, mtmp.pos[0], mtmp.pos[1], rng
-    )
-    events += land_events
-    return True, events
+    drop_throw(world, thrower, otmp, True, mtmp.pos[0], mtmp.pos[1], rng)
+    return True
 
 
 # ------------------------------------------------------------
@@ -578,12 +598,16 @@ def ohitmon(
 # ------------------------------------------------------------
 
 
-def spitmu(world: World, mon: Monster, mattk, rng) -> List[Event]:
+def spitmu(
+    world: World, mon: Monster, mattk, rng
+) -> Generator[List[Event], List[Event], None]:
     """C: spitmu (mthrowu.c 1267-1271): ``spitmm(mtmp, mattk,
     &youmonst)`` -- the whole body is this one call, the hero-target
     shape.  ``mattk`` is C's ``struct attack`` (the port's ``Attack``
-    from core.monst_defs): its ``adtyp`` picks the venom."""
-    return spitmm(world, mon, mattk, rng)
+    from core.monst_defs): its ``adtyp`` picks the venom.  A generator
+    wrapper: it ``yield from``s ``spitmm`` and returns its (absent)
+    value."""
+    return (yield from spitmm(world, mon, mattk, rng))
 
 
 def spitmm(
@@ -592,7 +616,7 @@ def spitmm(
     mattk,
     rng,
     mtarg: Optional[Monster] = None,
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: spitmm (mthrowu.c 1015-1077): the monster spits venom.
     ``mtarg`` is C's ``struct monst *mtarg`` -- ``None`` means the
     hero (C's ``mtarg == &youmonst``, the ``utarget`` flag); the
@@ -625,7 +649,7 @@ def spitmm(
     if not (
         m_lined_up(world, mon) if mtarg is None else m_lined_up_mon(world, mon, tgt)
     ):
-        return []
+        return
     # C 1037-1049: the adtyp picks the venom; C's default arm (the
     # "bad attack type" impossible) falls through to the acid one
     from .monst_defs import AD_BLND, AD_DRST
@@ -636,8 +660,8 @@ def spitmm(
         otmp = mkobj.mksobj(world, _NoDrawRng(), int(O.ACID_VENOM), init=False)
     dist = distmin(mon.pos, tgt.pos)
     if not _rn2(rng, weapon.BOLT_LIM - dist):
-        events: List[Event] = [MessageEvent(f"The {mon.name} spits venom!")]
-        events += m_throw(
+        yield [MessageEvent(f"The {mon.name} spits venom!")]
+        yield from m_throw(
             world,
             mon,
             mon.pos[0],
@@ -648,11 +672,13 @@ def spitmm(
             otmp,
             rng=rng,
         )
-        return events
+        return
     # C 1071-1074: the miss -- the venom is freed (it was never in a
-    # pack: mksobj registered it, delobj unregisters it)
+    # pack: mksobj registered it, delobj unregisters it).  The venom
+    # item's creation / deletion is the arm's one REGISTRY write (the
+    # module docstring's item-movement channel; named, not eventified).
     invent.delobj(world, otmp.id)
-    return []
+    return
 
 
 # ------------------------------------------------------------
@@ -661,14 +687,18 @@ def spitmm(
 # ------------------------------------------------------------
 
 
-def breamu(world: World, mon: Monster, mattk, rng) -> int:
+def breamu(
+    world: World, mon: Monster, mattk, rng
+) -> Generator[List[Event], List[Event], int]:
     """C: breamu (mthrowu.c 1274-1278): ``breamm(mtmp, mattk,
     &youmonst)`` -- the whole body is this one call, the hero-target
     shape (the port's ``utarget`` is therefore always True).  Returns
     C's ``sum[i]``: M_ATTK_HIT when the monster "counts as having
     attacked" (lined up, or the breath flew, or the seen-resistance
-    skip), M_ATTK_MISS when it coughs or the cooldown roll fails."""
-    return breamm(world, mon, mattk, rng)
+    skip), M_ATTK_MISS when it coughs or the cooldown roll fails.  A
+    generator wrapper: it ``yield from``s ``breamm`` and returns its
+    result bits."""
+    return (yield from breamm(world, mon, mattk, rng))
 
 
 def breamm(
@@ -677,13 +707,16 @@ def breamm(
     mattk,
     rng,
     mtarg: Optional[Monster] = None,
-) -> int:
+) -> Generator[List[Event], List[Event], int]:
     """C: breamm (mthrowu.c 1092-1150): the breath decision.  The port
-    returns C's ``M_ATTK_HIT`` / ``M_ATTK_MISS`` (mhitu.c's ``sum[i]``
-    contract) and emits the beam's events through ``process_events``
-    itself (decision 5's producer wiring: ``mattacku``'s melee events
-    are processed by step, the breath's by here -- the breath never
-    rides mattacku's returned list, so nothing double-applies).
+    RETURNS C's ``M_ATTK_HIT`` / ``M_ATTK_MISS`` (mhitu.c's ``sum[i]``
+    contract -- the generator's ``StopIteration.value``) and YIELDS its
+    intent batches: the cough line, the "breathes <name>!" line plus
+    dobuzz's beam intents, and the cooldown ``CooldownEvent``.  An
+    EFFECT-YIELDING PRODUCER like ``mattackm`` (PLAN-MHITM-PURE.md
+    phase 4): ``core.rules.run_effects`` applies each batch before the
+    producer resumes; the applied stream is the caller's event stream
+    (the old direct ``process_events`` inside breamm dropped it).
 
     C's order, exactly:
 
@@ -747,7 +780,6 @@ def breamm(
     from .mondata import get_atkdam_type
     from .objects_defs import Prop
     from .props import has_property
-    from .rules import process_events
 
     # C 1096: ``utarget = (mtarg == &youmonst)`` -- the port reads
     # the None-ness through ``tgt`` so mypy narrows (an ``is None``
@@ -764,8 +796,7 @@ def breamm(
         # C 1099-1108: the cancelled breather coughs (the Deaf /
         # canseemon arms are named skips -- no deaf state, no sight
         # gating in the port)
-        events: List[Event] = [MessageEvent(f"The {mon.name} coughs.")]
-        process_events(world, events, rng)
+        yield [MessageEvent(f"The {mon.name} coughs.")]
         return M_ATTK_MISS
     # C 1113-1115: the monster has seen the hero resist this type (or
     # reflect) -- don't waste the breath, but the attack still counts
@@ -786,7 +817,7 @@ def breamm(
             # as the guard so the port never silently breathes a
             # nonsense type
             return M_ATTK_MISS
-        events = [
+        events: List[Event] = [
             MessageEvent(
                 f"The {mon.name} breathes {breath_name(typ, world.hero, rng)}!"
             )
@@ -809,19 +840,23 @@ def breamm(
             rng,
             mon.id,
         )
-        process_events(world, events, rng)
+        # the breath's line + dobuzz's beam intents: the driver applies
+        # them before the cooldown below
+        yield events
         # C 1127: nomul(0) -- named skip (no movement multipliers).
         # C 1131-1134: the cooldown -- the ``!utarget`` arm
         # SHORT-CIRCUITS: a monster-target breath spends no draw and
         # sets no cooldown (C's "cunning: don't breathe if the target
         # fell asleep" is hero-only); the hero breath spends the
-        # rn2(3) draw and the 8 + rn2(18) set when it passes
+        # rn2(3) draw and the 8 + rn2(18) set when it passes.  The
+        # write is the CooldownEvent intent (the driver applies it).
         if not utarget:
             return M_ATTK_HIT
         if _rn2(rng, 3):
-            mon.mspec_used = 8 + _rnd(rng, 18)
+            turns = 8 + _rnd(rng, 18)
             if typ == AD_SLEE and not has_property(world, hero, Prop.SLEEP_RES):
-                mon.mspec_used += _rnd(rng, 20)
+                turns += _rnd(rng, 20)
+            yield [CooldownEvent(target=mon.id, turns=turns)]
         return M_ATTK_HIT
     return M_ATTK_MISS  # C 1146-1147: the cooldown roll failed
 
@@ -1061,7 +1096,7 @@ def m_throw(
     shot: int = 0,
     shots: int = 0,
     rng=None,
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: m_throw (mthrowu.c 571-845): the flight of a monster's
     missile, walked here (the module docstring's divergence: C's loop
     is NOT ``bhit`` -- the per-tile monster branch skips, the hero
@@ -1114,8 +1149,17 @@ def m_throw(
     ``return_flightpath`` instead of landing (hit or end-of-path), and
     the tail (829-830) flies it home through ``return_from_mtoss``;
     an untethered ARWEP weapon lands like any missile (C's own
-    ``!tethered_weapon`` arms)."""
-    events: List[Event] = []
+    ``!tethered_weapon`` arms).
+
+    An EFFECT-YIELDING PRODUCER (the mhitm generator protocol,
+    PLAN-MHITM-PURE.md phase 4): every intent (the slip line, ohitmon's
+    batch, thitu's hit, the blinding, the occupying stop, the landing
+    line, the tether's return) is YIELDED and the driver
+    (``core.rules.run_effects``) applies it before the flight resumes --
+    so ``ohitmon``'s ``mtmp.alive`` reads see applied state.  The item
+    movement (freeinv / splitobj / drop_throw's delobj / place_object /
+    stackobj) stays a direct write through the single writers -- the
+    module docstring's item-movement channel."""
     start = (x, y)
     hero = world.hero
     # C 584-587: the tethered question, read BEFORE the pack removal
@@ -1148,18 +1192,15 @@ def m_throw(
         if not _rn2(rng, 7):
             from .throw import _tobjnam
 
-            events.append(
+            yield [
                 MessageEvent(f"{_tobjnam(mon, flyer)} slips as {mon.name} throws it!")
-            )
+            ]
             dx, dy = _rn2(rng, 3) - 1, _rn2(rng, 3) - 1
             if not dx and not dy:
                 # C 633-635: the (0, 0) pair -- the missile drops at
                 # the thrower's feet (drop_throw with bhitpos = start)
-                land_events, _broken = drop_throw(
-                    world, mon, flyer, False, start[0], start[1], rng
-                )
-                events += land_events
-                return events
+                drop_throw(world, mon, flyer, False, start[0], start[1], rng)
+                return
     pos = start
     remaining = range_
     while True:
@@ -1177,7 +1218,7 @@ def m_throw(
             # `continue`: the miss square still runs the sink / end-of-
             # path checks.  C's shade_miss pass-through (680) is the
             # named skip (no shade rows in the subset).
-            stopped, ohit_events = ohitmon(
+            stopped = yield from ohitmon(
                 world,
                 occupant,
                 flyer,
@@ -1187,7 +1228,6 @@ def m_throw(
                 shot=shot,
                 shots=shots,
             )
-            events += ohit_events
             if stopped:
                 break
         if occupant is not None and occupant.is_hero:
@@ -1238,7 +1278,7 @@ def m_throw(
                         else DamageType.MELEE
                     ),
                 )
-            events += hit_events
+            yield hit_events
             # C 755-778: the blinding venoms blind on a hit --
             # can_blnd(NULL, you, AT_SPIT, obj) reduces to the hero
             # (no visor / blindfold / resistance read: the props wave),
@@ -1247,17 +1287,17 @@ def m_throw(
             if hitu and int(flyer.otyp) == int(O.BLINDING_VENOM):
                 blindinc = _rnd(rng, 25)
                 if blindinc:
-                    events.append(MessageEvent("The venom blinds you."))
-                    events.append(
-                        StatusEvent(target=hero.id, effect="blind", duration=blindinc)
-                    )
+                    yield [
+                        MessageEvent("The venom blinds you."),
+                        StatusEvent(target=hero.id, effect="blind", duration=blindinc),
+                    ]
             # C 786: stop_occupation() -- the missile interrupts the
             # hero's running meal (the helper's events ride out with
             # the rest; the choke point applies what they carry)
             if world.occupation is not None:
                 from .occupation import stop_occupation
 
-                events += stop_occupation(world)
+                yield stop_occupation(world)
             if hitu:
                 # C 787-795: the missile lands at the hero's square --
                 # unless it is the tethered aklys, which is ready for
@@ -1265,10 +1305,7 @@ def m_throw(
                 if tethered:
                     return_flightpath = True
                 else:
-                    land_events, _broken = drop_throw(
-                        world, mon, flyer, True, hero.pos[0], hero.pos[1], rng
-                    )
-                    events += land_events
+                    drop_throw(world, mon, flyer, True, hero.pos[0], hero.pos[1], rng)
                 break
             # a miss keeps the missile flying (C's loop continues)
         typ = world.map.tile_at(pos).typ
@@ -1278,16 +1315,13 @@ def m_throw(
             # plain name)
             from .throw import _doname2
 
-            events.append(MessageEvent(f"{_doname2(mon, flyer)} drops onto the sink."))
+            yield [MessageEvent(f"{_doname2(mon, flyer)} drops onto the sink.")]
             # C 814-820 (the sink is a MT_FLIGHTCHECK stop): the
             # tethered aklys is ready for the return journey
             if tethered:
                 return_flightpath = True
             else:
-                land_events, _broken = drop_throw(
-                    world, mon, flyer, False, pos[0], pos[1], rng
-                )
-                events += land_events
+                drop_throw(world, mon, flyer, False, pos[0], pos[1], rng)
             break
         # C 798's forcehit die (``!rn2(5)``, spent on EVERY walked
         # square) is a NAMED skip: its only reader is the IRONBARS
@@ -1304,22 +1338,19 @@ def m_throw(
                 subject = (
                     "The " + name[4:] if name.startswith("the ") else f"The {name}"
                 )
-                events.append(MessageEvent(f"{subject} misses."))
+                yield [MessageEvent(f"{subject} misses.")]
             # C 814-820: the end of the path or a blocked square --
             # the tethered aklys flies home, everything else lands
             if tethered:
                 return_flightpath = True
             else:
-                land_events, _broken = drop_throw(
-                    world, mon, flyer, False, pos[0], pos[1], rng
-                )
-                events += land_events
+                drop_throw(world, mon, flyer, False, pos[0], pos[1], rng)
             break
     # C 829-833: the return journey (mon could be DEADMONSTER now --
-    # the port's DamageEvent / process_events pattern covers the death)
+    # the port's DamageEvent / run_effects pattern covers the death)
     if arw is not None and return_flightpath:
-        events += return_from_mtoss(world, mon, flyer, tethered, pos, rng)
-    return events
+        yield from return_from_mtoss(world, mon, flyer, tethered, pos, rng)
+    return
 
 
 def return_from_mtoss(
@@ -1329,7 +1360,7 @@ def return_from_mtoss(
     tethered: bool,
     pos: Pos,
     rng,
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: return_from_mtoss (mthrowu.c 849-965): the monster's
     tethered-aklys return flight -- the thrower-side twin of
     ``throw.throwit``'s return branch.
@@ -1357,10 +1388,15 @@ def return_from_mtoss(
     gender bookkeeping).  The thrower's own damage (937-939:
     ``mhp -= dmg`` + ``monkilled``) rides a DamageEvent against the
     thrower (the producer pattern; the choke point applies it and the
-    death)."""
+    death).
+
+    An EFFECT-YIELDING PRODUCER (the mhitm generator protocol): each
+    line / DamageEvent is yielded and the driver applies it before the
+    landing below (C's order: the damage, then the notcaught landing).
+    The item movement (addinv / setuwep / place_object / stackobj)
+    stays a direct write through the single writers."""
     from .throw import _doname2
 
-    events: List[Event] = []
     subject = _doname2(mon, otmp)
     impaired = mon.confused > 0 or mon.blind > 0
     made_it_back = _rn2(rng, 100) != 0  # C 858
@@ -1372,7 +1408,7 @@ def return_from_mtoss(
         if not impaired and _rn2(rng, 100):  # C 881: the catch
             # C 886-889: "The aklys returns to the Goblin's hand!"
             # (the throttle is the named skip above)
-            events.append(MessageEvent(f"{subject} returns to the {mon.name}'s hand!"))
+            yield [MessageEvent(f"{subject} returns to the {mon.name}'s hand!")]
             back = invent.addinv(world, mon.id, otmp)  # C 891
             if tethered:
                 # C 892-895: magr->mw = otmp + the W_WEP bit
@@ -1384,40 +1420,42 @@ def return_from_mtoss(
                 # C 903-911: "... returns back to the Goblin, landing
                 # at its feet." (the canseemon gate is the vision
                 # divergence; C's gendered mhis reduces to "its")
-                events.append(
+                yield [
                     MessageEvent(
                         f"{subject} returns back to the {mon.name}, "
                         "landing at its feet."
                     )
-                )
+                ]
             else:
                 # C 912-923: dmg += rnd(3), "... flies back toward the
                 # Goblin, hitting its arm!"
                 dmg += _rnd(rng, 3)
-                events.append(
+                # C 933-940: magr->mhp -= dmg (+ monkilled) -- the
+                # producer pattern (the artifact_hit arm is named)
+                yield [
                     MessageEvent(
                         f"{subject} flies back toward the {mon.name}, "
                         "hitting its arm!"
-                    )
-                )
-                # C 933-940: magr->mhp -= dmg (+ monkilled) -- the
-                # producer pattern (the artifact_hit arm is named)
-                events.append(
+                    ),
                     DamageEvent(
                         target=mon.id,
                         amount=dmg,
                         damage_type=DamageType.MELEE,
                         source=mon.id,
-                    )
-                )
+                    ),
+                ]
             # C 941-961: the notcaught landing below
-            _land_returned(world, mon, otmp, lands_at, rng, events)
+            land = _land_returned(world, mon, otmp, lands_at, rng)
+            if land:
+                yield land
     else:
         # C 926-932: it didn't make it back -- the loud snap, and the
         # weapon lands where it stopped
-        events.append(MessageEvent("You hear a loud snap!"))
-        _land_returned(world, mon, otmp, lands_at, rng, events)
-    return events
+        yield [MessageEvent("You hear a loud snap!")]
+        land = _land_returned(world, mon, otmp, lands_at, rng)
+        if land:
+            yield land
+    return
 
 
 def _land_returned(
@@ -1426,8 +1464,7 @@ def _land_returned(
     otmp: Item,
     pos: Pos,
     rng,
-    events: List[Event],
-) -> None:
+) -> List[Event]:
     """C: return_from_mtoss's notcaught landing (mthrowu.c 941-961):
     the floor chain -- flooreffects (the registry may eat the item),
     place_object (the thrower's level), stackobj -- plus C's water /
@@ -1440,10 +1477,11 @@ def _land_returned(
     from .throw import _splash_lines
 
     if flooreffects(world, otmp, pos[0], pos[1], "drop"):
-        return  # the item is gone (C 944-948: the early return)
+        return []  # the item is gone (C 944-948: the early return)
     mkobj.place_object(world, otmp, pos, mon.lev, rng)
     invent.stackobj(world, otmp)
-    events.extend(_splash_lines(world, otmp, pos[0], pos[1]))
+    splash: List[Event] = list(_splash_lines(world, otmp, pos[0], pos[1]))
+    return splash
 
 
 # ------------------------------------------------------------
@@ -1459,7 +1497,7 @@ def monshoot(
     dx: int,
     dy: int,
     rng,
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: monshoot (mthrowu.c 261-314): the announcement line and the
     volley loop.
 
@@ -1472,7 +1510,12 @@ def monshoot(
     ``multishot`` missiles, one ``m_throw`` each, and C's own abort
     (305-308: the thrower dies mid-volley -- its inventory may be
     gone) is kept: after a shot the stack may have shrunk to nothing
-    (the whole-object arm), so the loop re-reads the pack."""
+    (the whole-object arm), so the loop re-reads the pack.
+
+    An EFFECT-YIELDING PRODUCER (the mhitm generator protocol): the
+    announcement line is yielded and each ``m_throw`` is ``yield
+    from``ed -- so the ``mon.alive`` read after a shot sees the applied
+    damage."""
     multishot = monmulti(world, mon, otmp, mwep, rng)
     dist = distmin(mon.pos, world.hero.pos)
     shooting = weapon.ammo_and_launcher(otmp, mwep)
@@ -1483,14 +1526,14 @@ def monshoot(
     else:
         onm = an(otmp.name)
     verb = "shoots" if shooting else "throws"
-    events: List[Event] = [MessageEvent(f"The {mon.name} {verb} {onm} at you!")]
+    yield [MessageEvent(f"The {mon.name} {verb} {onm} at you!")]
     # C 299-309: the volley loop
     for shot in range(1, multishot + 1):
         if otmp not in mon.inventory:
             # C 305-308: the pack went away mid-volley (the thrower
             # died, or the stack was consumed whole by the last shot)
             break
-        events += m_throw(
+        yield from m_throw(
             world,
             mon,
             mon.pos[0],
@@ -1505,7 +1548,7 @@ def monshoot(
         )
         if not mon.alive and shot < multishot:
             break
-    return events
+    return
 
 
 # ------------------------------------------------------------
@@ -1513,14 +1556,17 @@ def monshoot(
 # ------------------------------------------------------------
 
 
-def thrwmu(world: World, mon: Monster, rng) -> List[Event]:
+def thrwmu(
+    world: World, mon: Monster, rng
+) -> Generator[List[Event], List[Event], None]:
     """C: thrwmu (mthrowu.c 1173-1264): the monster's ranged-attack
     decision.
 
     The order is C's: wield if needed (1184-1189 -- the
-    ``weapon_check`` state machine; ``mon_wield_item`` resets it),
-    ``select_rwep`` (1192-1194: no weapon, no throw -- the ZERO-DRAW
-    path the demo's unarmed goblins take, §6.2's tripwire), the
+    ``weapon_check`` state machine; the pure ``decide_wield`` computes
+    the WieldEvent the driver applies), ``select_rwep`` (1192-1194: no
+    weapon, no throw -- the ZERO-DRAW path the demo's unarmed goblins
+    take, §6.2's tripwire), the
     polearm thrust (1196-1240: the MON_POLE_DIST gate -- C's
     ``dist2 <= 5``, the knight's-move range -- the wielded-only rule,
     the ``dmgval`` / ``thitu`` with C's own to-hit), the
@@ -1529,31 +1575,43 @@ def thrwmu(world: World, mon: Monster, rng) -> List[Event]:
     URETREATING roll needs the remembered position (§5.13), so a
     lined-up monster always throws), and ``monshoot`` (1262).
 
+    An EFFECT-YIELDING PRODUCER (the mhitm generator protocol,
+    PLAN-MHITM-PURE.md phase 4): the wield gate yields its
+    ``WieldEvent`` (the driver applies it before the ``mon_wielded``
+    read), the thrust yields its line + thitu's hit intents, and
+    ``monshoot`` is ``yield from``ed.
+
     ``mswings_verb``'s "thrusts / swings / bashes" wording reduces to
     C's line shape with the port's name; C's ``couldsee`` gate on the
     monster's own square is the module's named vision divergence
     (``lined_up``'s clear_path already answers the line)."""
     mwep = mon_wielded(world, mon)
     if mon.weapon_check == weapon.NEED_WEAPON or mwep is None:
-        mon.weapon_check = weapon.NEED_RANGED_WEAPON
-        took_time = mon_wield_item(world, mon)
-        if took_time:
+        # C 1184-1189: the wield gate -- the decision is pure
+        # (``decide_wield``) and the two writes ride a WieldEvent the
+        # driver applies before the read below
+        obj, after_check, spent = decide_wield(world, mon, weapon.NEED_RANGED_WEAPON)
+        yield [
+            WieldEvent(
+                target=mon.id,
+                item_id=obj.id if obj is not None else None,
+                weapon_check=after_check,
+            )
+        ]
+        if spent:
             # C 1187-1188: the monster spent its action wielding
-            return []
+            return
     otmp = select_rwep(world, mon)
     if otmp is None:
-        return []
+        return
     hero = world.hero
     if weapon.is_pole(otmp):
         # C 1196-1240: the polearm thrust
         if otmp is not mwep:
-            return []  # C 1199-1200: a polearm must be wielded
+            return  # C 1199-1200: a polearm must be wielded
         rang = dist2(mon.pos, hero.pos)
         if rang > 5:
-            return []  # C 1216-1218: MON_POLE_DIST
-        events: List[Event] = [
-            MessageEvent(f"The {mon.name} thrusts {an(otmp.name)} at you!")
-        ]
+            return  # C 1216-1218: MON_POLE_DIST
         assert hero.mdata is not None, "m_throw: the hero has a PerMonst row"
         dam = weapon.dmgval(otmp, hero.mdata, _RngLike(rng))
         hitv = 3 - distmin(hero.pos, mon.pos)
@@ -1565,19 +1623,21 @@ def thrwmu(world: World, mon: Monster, rng) -> List[Event]:
         if dam < 1:
             dam = 1
         hit_events, _hitu = thitu(world, mon, hitv, dam, otmp, rng)
-        events += hit_events
-        return events
+        yield [
+            MessageEvent(f"The {mon.name} thrusts {an(otmp.name)} at you!")
+        ] + hit_events
+        return
     arw = weapon.autoreturn_weapon(otmp)
     if arw is not None:
         # C 1241-1246: the throw-and-return range gate (dist2 units);
         # the return flight itself is phase H (§5.8)
         if dist2(mon.pos, hero.pos) > arw.range:
-            return []
+            return
     if not m_lined_up(world, mon):
-        return []
+        return
     mwep = mon_wielded(world, mon)  # C 1261: re-read (the wield may
     # have changed hands above)
-    return monshoot(
+    yield from monshoot(
         world,
         mon,
         otmp,
@@ -1586,6 +1646,7 @@ def thrwmu(world: World, mon: Monster, rng) -> List[Event]:
         sgn(hero.pos[1] - mon.pos[1]),
         rng,
     )
+    return
 
 
 # ------------------------------------------------------------

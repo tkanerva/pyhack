@@ -485,7 +485,7 @@ def pri_move(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     Conflict half of 198 is dead (no conflict).
     """
     from .mhitu import mattacku  # local import: mhitu imports nothing of ours
-    from .rules import process_events  # local import: rules imports nothing
+    from .rules import run_effects  # local import: rules imports nothing
 
     epri = mon.epri
     assert epri is not None  # the MM_EPRI of makemon allocated it
@@ -503,10 +503,11 @@ def pri_move(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
         if distmin(mon.pos, world.hero.pos) == 1:
             # C 199: monnear(priest, u.ux, u.uy) -- the port's 8-adjacent
             # ring; C's Displaced line is a named skip (no displaced
-            # image).  The attack goes through the producer->event
-            # pattern INSIDE the arm (the dogmove ALLOW_U arm's shape):
-            # mattacku produces intents, process_events applies them.
-            events = process_events(world, mattacku(world, mon.id, rng), rng)
+            # image).  The attack goes through the effect-yielding
+            # producer pattern INSIDE the arm (the dogmove ALLOW_U
+            # arm's shape): mattacku is a generator, run_effects drives
+            # it.
+            _value, events = run_effects(world, mattacku(world, mon.id, rng), rng)
             return 0, events
         # C 204: strchr(u.urooms, temple) -- the HERO is inside the
         # priest's temple (C's u.urooms string has no port state; the

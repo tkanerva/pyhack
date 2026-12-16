@@ -1804,9 +1804,9 @@ def shk_move(world: World, shkp: Monster, rng) -> Tuple[int, List[Event]]:
         # through the producer->event pattern INSIDE the arm (the
         # pri_move head's shape).
         from .mhitu import mattacku  # local import: mhitu imports nothing
-        from .rules import process_events
+        from .rules import run_effects
 
-        events = process_events(world, mattacku(world, shkp.id, rng), rng)
+        _value, events = run_effects(world, mattacku(world, shkp.id, rng), rng)
         return 0, events
         # C 4925-4954: the following / customer / forgot-to-pay lines
         # -- named skip (no follow message call site; the talk answer

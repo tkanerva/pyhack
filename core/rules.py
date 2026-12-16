@@ -13,6 +13,7 @@ from typing import Any, Dict, Generator, List, Optional, Tuple
 
 from . import o_init
 from .events import (
+    CooldownEvent,
     DamageEvent,
     DeathEvent,
     DisplaceEvent,
@@ -733,6 +734,18 @@ def apply_displace(world: World, e: DisplaceEvent) -> List[Event]:
     return []
 
 
+def apply_cooldown(world: World, e: CooldownEvent) -> List[Event]:
+    """Apply a ``CooldownEvent`` -- set the actor's special-ability
+    cooldown (C: breamm's ``mspec_used``, mthrowu.c 1131-1134).  The
+    counter is stepped down by the step's mon_regen tick; a
+    NOT-in-world target is ignored (no error -- the reader is the step
+    loop's ``if mon.mspec_used: mon.mspec_used -= 1``)."""
+    target = world.actors.get(e.target)
+    if target is not None:
+        target.mspec_used = e.turns
+    return []
+
+
 def apply_wield(world: World, e: WieldEvent) -> List[Event]:
     """Apply a ``WieldEvent`` -- the mutation half of C's mon_wield_item
     (weapon.c 801-934): the ``W_WEP`` slot write (``wield.setuwep``,
@@ -834,6 +847,8 @@ def process_events(world: World, events: List[Event], rng) -> List[Event]:
             out += apply_displace(world, e)
         elif isinstance(e, WieldEvent):
             out += apply_wield(world, e)
+        elif isinstance(e, CooldownEvent):
+            out += apply_cooldown(world, e)
         else:
             out.append(e)
     return out

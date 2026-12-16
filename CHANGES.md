@@ -5,6 +5,75 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## The ranged arms: PLAN-MHITM-PURE phase 4 (2588 green)
+
+**Why:** the last named `REMAINDER` of the effect-yielding producer
+wave: `core/mhitm.mattackm`'s AT_BREA / AT_SPIT arms still called
+`mthrowu.breamm` / `spitmm`, which mutated inside their own producers
+(`breamm`'s `process_events`, `spitmm` -> `m_throw` -> `ohitmon`'s
+`apply_damage` / `minstapetrify`, `mon.mspec_used = ...`,
+`mtmp.sleeping = 0`, `thrwmu`'s own `mon_wield_item`).  This wave
+converts the whole ranged chain to the same generator protocol, so
+`mattackm` delegates with `yield from` and the module has no mutating
+callee left.
+
+**What landed (suite 2586 -> 2588 green — the whole-suite run; mypy
+169 files, flake8, black clean):**
+
+1. **`core/events.py` / `core/rules.py`** — the new intent
+   `CooldownEvent(target, turns)` (C: breamm's `mspec_used = 8 +
+   rn2(18)` [+ sleep `rnd(20)`], mthrowu.c 1131-1134) and its applier
+   `apply_cooldown` (the step's mon_regen tick still steps it down).
+   The reused intents: `StatusEvent(effect="wake")` (ohitmon's C 382
+   wake), `WieldEvent` (thrwmu's wield gate), `MonsterStoneEvent` (the
+   egg arm).
+2. **`core/mthrowu.py`** — `breamm` / `breamu`, `spitmm` / `spitmu`,
+   `m_throw`, `ohitmon` (returns its bool), `monshoot`, `thrwmu` and
+   `return_from_mtoss` are EFFECT-YIELDING GENERATORS (yield the intent
+   batches; the driver applies before the producer resumes, so the
+   `mtmp.alive` / `mon.alive` reads after a damage yield see the applied
+   world).  `thrwmu`'s wield gate uses the pure `decide_wield` +
+   `WieldEvent`; `_land_returned` returns its splash lines.
+   `core/traps.minstapetrify` is a generator too (its one caller is
+   ohitmon's egg arm; the byplayer arm yields the forced-kill
+   `DamageEvent`).  The item-movement channel stays a direct write
+   through the single writers (the venom's `mksobj` / `delobj`,
+   freeinv / splitobj / drop_throw's place_object / stackobj / addinv /
+   setuwep) — named in the module docstring as the one remaining write.
+3. **`core/mhitm.py`** — the AT_BREA / AT_SPIT arms:
+   `yield from _apply_now(events)` (flush the scratch batch FIRST, so
+   the stream order is the old append order) then `yield from
+   breamm(...)` / `yield from spitmm(...)`.
+4. **`core/mhitu.py`** — `mattacku` is a generator: it yields its
+   melee intents per attack and `yield from`s `breamu` / `spitmu` /
+   `thrwmu`; the `hero_hp` projection keeps the loop's stop decision.
+5. **Call sites** — step (`_melee_combat`'s mattacku, the PHASE FOUR
+   thrwmu / mattacku arms), shk (`shk_move`), priest (`pri_move`),
+   dogmove (`pet_ranged_attk`, the ALLOW_U arm) drive `run_effects`
+   instead of `process_events(world, mattacku(...))`.
+6. **Tests** — `tests/test_mthrowu.py` (a `_drive` helper),
+   `tests/test_breathe.py` (`_drive`), `tests/test_mhitu.py`
+   (`_attacku`); the two tests that re-applied the returned intents with
+   `process_events` now assert the driver's applied state instead.
+   New pin: `test_ohitmon_wakes_a_sleeping_target` (the wake intent).
+   `tests/test_mhitm_purity.py`: the `REMAINDER` ledger is retired —
+   the two tests now assert the ranged arms are delegated with
+   `yield from` and that `breamm` / `spitmm` really are generator
+   functions.
+
+**Stream changes (sanctioned, §4.4's shape):** the breath's line and
+dobuzz's beam intents now ride the caller's applied stream (the old
+direct `process_events` inside breamm dropped them — messages lost);
+ohitmon's non-lethal `DamageEvent` is now exposed; `minstapetrify`'s
+"turns to stone." line is part of its yielded batch (previously
+dropped by ohitmon).
+
+**Mutation checks:** `apply_cooldown` neutered -> exactly the 5 breath
+cooldown pins red (test_breathe); ohitmon's wake yield dropped ->
+exactly the new wake pin red; breamm's breath yield dropped ->
+7 pins red (both the hero-target and the monster-target breath paths,
+test_breathe / test_mhitm / test_petranged).
+
 ## The effect-yielding producer: PLAN-MHITM-PURE phases 0-3 + 5 (2586 green)
 
 **Why:** PLAN-MHITM-PURE.md — `core/mhitm.py` was the one producer in

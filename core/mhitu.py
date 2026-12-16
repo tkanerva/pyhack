@@ -115,7 +115,7 @@ Simplifications (documented, not bugs):
 
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+from typing import Generator, List, Optional, Tuple
 
 from .events import DamageEvent, Event, MessageEvent, StatusEvent
 from .hacklib import can_see, distmin, is_hallucinating, is_stuck
@@ -535,20 +535,25 @@ def passiveum(
 # ------------------------------------------------------------
 
 
-def mattacku(world: World, mon_id: str, rng) -> List[Event]:
+def mattacku(
+    world: World, mon_id: str, rng
+) -> Generator[List[Event], List[Event], None]:
     """The monster attacks the hero (C: mattacku).
 
-    Runs the monster's full attack sequence against the hero and returns
-    the list of event *intents* (messages, damage, statuses).  It does
-    NOT mutate any state -- the pure core (``rules.process_events``)
-    applies the returned events.  Monsters without a ``PerMonst`` type
-    (``mon.mdata is None``) are not handled here; they use the simple
-    melee path in ``step``.
+    Runs the monster's full attack sequence against the hero.  An
+    EFFECT-YIELDING PRODUCER (the mhitm generator protocol,
+    PLAN-MHITM-PURE.md phase 4): it YIELDS the event *intents*
+    (messages, damage, statuses) and the driver
+    (``rules.run_effects``) applies each batch before the loop resumes;
+    the ranged arms delegate with ``yield from`` to the mthrowu
+    generators (``breamu`` / ``spitmu`` / ``thrwmu``).  Monsters without
+    a ``PerMonst`` type (``mon.mdata is None``) are not handled here;
+    they use the simple melee path in ``step``.
     """
     mon = world.actors[mon_id]
     hero = world.hero
     if mon.mdata is None or not mon.alive or not hero.alive:
-        return []
+        return
     mdat: PerMonst = mon.mdata
 
     # C: calc_mattacku_vars (mhitu.c 446-463): range2 = !monnear(mtmp,
@@ -573,11 +578,11 @@ def mattacku(world: World, mon_id: str, rng) -> List[Event]:
     if tmp <= 0:
         tmp = 1
 
-    events: List[Event] = []
     prev = [M_ATTK_MISS] * NATTK
     # projected hero hp, so we stop producing attacks once the hero is
-    # down (C stops the loop when the hero dies; here damage is applied
-    # later, so we track it ourselves)
+    # down (C stops the loop when the hero dies; the driver applies the
+    # damage at the yield points, and the projection keeps the stop
+    # decision the loop has always made)
     hero_hp = hero.hp
 
     for i in range(NATTK):
@@ -592,16 +597,16 @@ def mattacku(world: World, mon_id: str, rng) -> List[Event]:
                 # C 873-877: the monster breathes at range -- breamu
                 # (mthrowu.c 1274-1278, PLAN-BREATH phase E).  C's
                 # "breamu takes care of displacement" is nomul(0), a
-                # named skip.  The breath's events go through
-                # process_events INSIDE breamm (decision 5's wiring:
-                # the beam's DamageEvents must not ride mattacku's
-                # returned list -- step processes that one too, and a
-                # double-apply would double every breath's damage).
+                # named skip.  breamu is an effect-yielding generator
+                # (PLAN-MHITM-PURE.md phase 4): the delegated batches
+                # are applied by the driver at the yield point, so the
+                # beam's events ride this stream once.
                 from .mthrowu import breamu  # local import: the mhitu
 
                 # <-> mthrowu edge stays one-way at import time
 
-                prev[i] = breamu(world, mon, mattk, rng)
+                result = yield from breamu(world, mon, mattk, rng)
+                prev[i] = result
                 continue
             if aatyp == AT_SPIT and range2:
                 # C 878-881: the monster spits at range -- spitmu
@@ -612,16 +617,13 @@ def mattacku(world: World, mon_id: str, rng) -> List[Event]:
 
                 # <-> mthrowu edge stays one-way at import time
 
-                spit = spitmu(world, mon, mattk, rng)
+                yield from spitmu(world, mon, mattk, rng)
                 prev[i] = M_ATTK_HIT  # C: sum[i] = spitmu(...) returns
-                # M_ATTK_HIT when the venom flew, M_ATTK_MISS on the
-                # gate -- the port's spitmu returns events, so the
-                # outcome rides the events (the blinding arm only fires
-                # on a real hit); the substitution bookkeeping (getmattk
-                # disease/hunger) never reads SPIT, so HIT is the
-                # conservative default C's loop itself does not
-                # distinguish here.
-                events += spit
+                # M_ATTK_HIT when the venom flew; the port's spitmu is a
+                # generator returning nothing, and the substitution
+                # bookkeeping (getmattk disease/hunger) never reads
+                # SPIT, so HIT is the conservative default C's loop
+                # itself does not distinguish here.
                 continue
             # magic / gaze are not ported yet (STUBs); AT_MAGC's
             # range2 route (buzzmu, mhitu.c 926-928) and the AT_GAZE
@@ -634,7 +636,7 @@ def mattacku(world: World, mon_id: str, rng) -> List[Event]:
         if aatyp == AT_EXPL:
             if range2:
                 continue  # C 840: an exploder detonates at melee only
-            events += explmu(world, mon, hero, mattk, rng)
+            yield explmu(world, mon, hero, mattk, rng)
             break  # an explosion ends the attack sequence
         if aatyp == AT_ENGL:
             continue  # C 845 gates it on !range2 too; swallowing is
@@ -656,20 +658,20 @@ def mattacku(world: World, mon_id: str, rng) -> List[Event]:
 
             # mthrowu edge stays one-way at import time
 
-            events += thrwmu(world, mon, rng)
+            yield from thrwmu(world, mon, rng)
             continue
 
         j = _rnd(rng, 20 + i)
         if tmp > j:
             prev[i] = M_ATTK_HIT
             hit_events, dmg = hitmu(world, mdat, mon, hero, mattk, rng)
-            events += hit_events
+            yield hit_events
             hero_hp -= dmg
         else:
             prev[i] = M_ATTK_MISS
-            events += missmu(mon, mattk, nearmiss=(tmp == j))
+            yield missmu(mon, mattk, nearmiss=(tmp == j))
 
-    return events
+    return
 
 
 # ------------------------------------------------------------
