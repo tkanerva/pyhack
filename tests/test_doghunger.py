@@ -27,7 +27,7 @@ import dataclasses
 
 from conftest import SeqRng, make_hero, make_map, make_monster, make_world
 
-from core import dogmove, monst_defs, monmove
+from core import dogmove, monst_defs, monmove, rules
 from core.events import MessageEvent
 from core.monst import MONS, PM_NAMES
 from core.objects import O
@@ -105,6 +105,16 @@ def _texts(ev):
     return [e.text for e in ev if isinstance(e, MessageEvent)]
 
 
+def _hunger(w, mon):
+    """Drive the dog_hunger producer (the Wave-88 protocol: the
+    generator's batches are applied by the driver before it resumes --
+    the producer reads the applied world).  Returns the applied
+    stream; the generator's return value has no port counterpart
+    (C's TRUE-on-starvation is the caller's alive re-read)."""
+    _value, events = rules.run_effects(w, dogmove.dog_hunger(w, mon), SeqRng())
+    return events
+
+
 # ------------------------------------------------------------
 # dog_hunger (C: dogmove.c 364-396)
 # ------------------------------------------------------------
@@ -119,7 +129,7 @@ def test_dog_hunger_not_yet_hungry_is_a_noop():
     w.actors[dog.id] = dog
     w.turn = 400
     dog.edog.hungrytime = 400  # 400 > 400 + 500 is false
-    events = dogmove.dog_hunger(w, dog)
+    events = _hunger(w, dog)
     assert events == []
     assert dog.max_hp == dog.hp  # untouched
     assert dog.confused == 0
@@ -140,7 +150,7 @@ def test_dog_hunger_starving_halves_max_hp_and_confuses():
     _fill_sight(w)
     w.turn = 1000
     dog.edog.hungrytime = 400  # 1000 > 900: hungry
-    events = dogmove.dog_hunger(w, dog)
+    events = _hunger(w, dog)
     # the dog row: MZ_MEDIUM (monst_data 1313) -- but the halving is
     # the raw mhpmax / 3, no msize term
     assert dog.max_hp == 4  # 12 // 3
@@ -162,7 +172,7 @@ def test_dog_hunger_second_pass_starves_the_pet():
     w.actors[dog.id] = dog
     _fill_sight(w)
     w.turn = 900  # 900 > 100 + 750: the starvation arm
-    events = dogmove.dog_hunger(w, dog)
+    events = _hunger(w, dog)
     assert not dog.alive
     assert any("starves" in t for t in _texts(events))
     # the death hook still ran (the port's kill shape) -- the damage
@@ -180,14 +190,14 @@ def test_dog_hunger_starve_unseen_reads_the_sad_line():
     # NO vision_recalc: the hero sees nothing -> the couldsee arm is
     # dead, the worried / sad lines read
     w.turn = 900
-    events = dogmove.dog_hunger(w, dog)
+    events = _hunger(w, dog)
     assert not dog.alive
     assert "You feel sad for a moment." in _texts(events)
     # the hallucinated hero reads "bummed" (C 357-358)
     w.hero.hallucinating = 1
     dog.alive = True
     dog.hp = 4
-    events = dogmove.dog_hunger(w, dog)
+    events = _hunger(w, dog)
     assert "You feel bummed for a moment." in _texts(events)
 
 
@@ -208,7 +218,7 @@ def test_dog_hunger_non_carnivore_only_resets_the_clock():
     )
     w.turn = 1000
     cube.edog.hungrytime = 400  # 1000 > 900
-    events = dogmove.dog_hunger(w, cube)
+    events = _hunger(w, cube)
     assert events == []
     assert cube.edog.hungrytime == 1000 + dogmove.DOG_WEAK  # the reset
     assert cube.edog.mhpmax_penalty == 0  # no halving

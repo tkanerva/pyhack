@@ -5,6 +5,58 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 88: the pet-hunger purity wave — PLAN-DOG-PURE (2637 green)
+
+**Why:** HANDOFF §5's first remaining target: `dogmove.dog_hunger` /
+`dog_starve` — the pet-side twin of the trap head and the tree's LAST
+effect-yielding L1 producer.  The pair still wrote
+`mon.confused` / `mon.max_hp` / `mon.hp` / `ed.mhpmax_penalty` /
+`ed.hungrytime` directly and called `apply_damage` inline (the
+`mondied` forced kill).  The producer-conversion analysis is now
+EXHAUSTED with this wave (the L3 trampoline stays deliberately
+deferred, PLAN-MHITM-PURE.md §6).
+
+**What landed (suite 2633 -> 2637 green — the 4 gate tests of
+`tests/test_dogpurity.py`; the six direct calls of
+tests/test_doghunger.py go through a `_hunger` driver helper; mypy
+175 files, flake8, black clean):**
+
+1. **`core/events.py`**: the new `EdogEvent(target, field, value)` —
+   one write to the pet's hunger book (C: dogmove.c 368 / 374-375);
+   `field` names `Edog.hungrytime` / `Edog.mhpmax_penalty` OR
+   `Monster.max_hp` (the halving's `mtmp->mhpmax` write rides the
+   intent so the producer never writes).
+2. **`core/rules.py`**: `apply_edog` + its `process_events` arm (the
+   edog fields assert the pet extra exists — C's `edog` parameter
+   cannot be NULL).
+3. **`core/dogmove.py`**: `dog_hunger` / `dog_starve` are
+effect-yielding generators.  The intent set: `EdogEvent`, the REUSED
+   `StatusEvent(effect="confusion", duration=1, message=False)` (C's
+   bare `mconf = 1` through `apply_confusion` — the setter speaks
+   NOTHING on a >0 duration) and `DamageEvent` (the hp clamp — a
+   DamageEvent of the overshoot — and the `mondied` forced kill).
+   The halving arm yields mconf + penalty + mhpmax as ONE batch (C's
+   order), then reads the APPLIED `mon.max_hp` / `mon.alive` (C's
+   shape).  `dog_move`'s head DRIVES `dog_hunger` with `run_effects`;
+   the alive re-read is unchanged (C's TRUE-on-starvation return has
+   no port counterpart).
+4. **Two behaviour notes (both deliberate):** C 388's
+   `stop_occupation` became a NAMED SKIP (the call WRITES
+   `world.occupation`; no pin carried an occupation and the port's
+   framework prints its own stop line); the hp clamp is now applied
+   damage (identical end state, but a clamp that KILLS now runs the
+   death hook through the applied damage — C's clamp cannot kill).
+
+**Draw discipline:** the pair stays DRAW-FREE (the empty-SeqRng
+tripwire kept); no pinned `SeqRng` budget moved.
+
+**Mutation checks:** `apply_edog` neutered -> 3 pins red (the
+halving / clock-reset / walk pins — the max_hp AND the edog halves);
+the hp clamp dropped -> exactly the clamp pin red; the `dog_move`
+drive replaced by an undriven `list(...)` -> the MMOVE_DIED pin (the
+empty-SeqRng tripwire) + the walk pin + the gate's bare-call pin red;
+each restored, re-verified.
+
 ## Wave 87: the scroll explosion loops — PLAN-EXPLODE-PURE (2633 green)
 
 **Why:** HANDOFF §5's first remaining target of the producer

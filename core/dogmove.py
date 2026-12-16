@@ -29,7 +29,11 @@ stand-ins):
     hunger half (Wave 78: ``Edog.hungrytime`` + ``Edog.mhpmax_penalty``
     -- ``dog_hunger`` / ``dog_starve`` (364-396 / 349-360) and the
     ``dog_move`` head (1013-1014), with the eat side ``dog_eat``
-    230-250 -- the FULL function, Wave 82) and the apport field
+    230-250 -- the FULL function, Wave 82).  Wave 88 made
+    ``dog_hunger`` / ``dog_starve`` EFFECT-YIELDING GENERATORS (the
+    tree's last L1 producers): their writes are ``EdogEvent`` /
+    ``StatusEvent`` / ``DamageEvent`` intents and the ``dog_move``
+    head drives them with ``run_effects`` and the apport field
     (Wave 79: ``Edog.apport`` -- ``dog_invent`` (402-480) and its
     ``droppables`` helper (28-136), seeded by ``core.tame.tamedog``'s
     initedog half (dog.c 60)) and the memory half (Wave 80:
@@ -96,7 +100,7 @@ from __future__ import annotations
 from typing import List, Optional, Tuple
 
 from . import weapon
-from .events import Event, MessageEvent
+from .events import DamageEvent, EdogEvent, Event, MessageEvent, StatusEvent
 from .hacklib import dist2, distmin, is_blind, is_hallucinating, sgn
 from .mondata import (
     attacktype,
@@ -1051,8 +1055,11 @@ def dog_move(
     # C 1006-1009: the non-pet head -- the caller gates on mtame, so
     # this is unreachable for the port (the impossible() arm)
     # C 1011-1014: the dog_hunger starvation head -- a starving pet
-    # reports MMOVE_DIED (Wave 78)
-    hunger_events = dog_hunger(world, mon)
+    # reports MMOVE_DIED (Wave 78).  dog_hunger is an EFFECT-YIELDING
+    # PRODUCER (the pet-hunger purity wave) and is DRIVEN here: the
+    # driver applies the halving / clamp / kill batches before the
+    # alive re-read, so the pet dies for real (C's DEADMONSTER shape).
+    _hunger_value, hunger_events = run_effects(world, dog_hunger(world, mon), rng)
     events += hunger_events
     if not mon.alive:
         return MMOVE_DIED, events
@@ -1340,43 +1347,57 @@ def dog_move(
     return MMOVE_MOVED, events
 
 
-def dog_starve(world: World, mon: Monster) -> List[Event]:
+def dog_starve(world: World, mon: Monster):
     """C: dogmove.c#dog_starve (349-360) -- the pet starved to death.
-    The message ladder: the leash arm (352-353) is dead (no leash),
-    so the live shape is the cansee "<name> starves." line or the
+    An EFFECT-YIELDING GENERATOR (the pet-hunger purity wave): the
+    message ladder's line is yielded, then the forced-kill ``DamageEvent``
+    rides its own batch so the driver applies it before the producer
+    resumes -- C's ``mondied`` (359) runs the death hook (the AT_BOOM
+    spore chain applies through ``process_events``).
+
+    The message ladder: the leash arm (352-353) is dead (no leash), so
+    the live shape is the cansee "<name> starves." line or the
     hallucinated / plain "You feel (bummed|sad) for a moment." line,
     then C's ``mondied`` -- the port's forced-kill shape (the
-    ``_explmm`` / ``monstone`` idiom: apply_damage of the monster's
+    ``_explmm`` / ``monstone`` idiom: a ``DamageEvent`` of the monster's
     full hp, message suppressed; the death hook still runs).
 
     C's `Hallucination` read is the HERO's hallucination counter (the
     standing per-actor-state rule).
     """
-    from .rules import apply_damage  # local import: rules reads no cycle
     from .vision import can_see  # local import: vision reads no cycle
 
-    events: List[Event] = []
     if can_see(world, mon.pos):
         # C 354-355: pline_mon(mtmp, "%s starves.", Monnam(mtmp))
-        events.append(MessageEvent(f"The {mon.name} starves."))
+        yield [MessageEvent(f"The {mon.name} starves.")]
     else:
         # C 356-358: You_feel("%s for a moment.", Hallucination ? "bummed"
         # : "sad")
         mood = "bummed" if is_hallucinating(world.hero) else "sad"
-        events.append(MessageEvent(f"You feel {mood} for a moment."))
-    # C 359: mondied(mtmp) -- the port's forced-kill shape
+        yield [MessageEvent(f"You feel {mood} for a moment.")]
+    # C 359: mondied(mtmp) -- the port's forced-kill shape (the driver
+    # applies the DamageEvent through apply_damage: message suppressed,
+    # the death hook runs for a spore victim)
     if mon.alive:
-        events += apply_damage(
-            world, mon.id, mon.hp, DamageType.MELEE, mon.id, message=False
-        )
-    return events
+        yield [
+            DamageEvent(
+                target=mon.id,
+                amount=mon.hp,
+                damage_type=DamageType.MELEE,
+                source=mon.id,
+            )
+        ]
 
 
-def dog_hunger(world: World, mon: Monster) -> List[Event]:
-    """C: dogmove.c#dog_hunger (364-396) -- the pet's hunger, returns
-    C's TRUE on starvation (the caller reads it through the monster's
-    death, the port's alive re-read).  The clock is
-    ``world.turn`` (C's ``svm.moves``).
+def dog_hunger(world: World, mon: Monster):
+    """C: dogmove.c#dog_hunger (364-396) -- the pet's hunger, an
+    EFFECT-YIELDING GENERATOR (the pet-hunger purity wave, the tree's
+    last L1 producer): every state write is an intent the driver
+    ``core.rules.run_effects`` applies BEFORE the producer resumes, so
+    the DEADMONSTER re-read (378-381) sees the APPLIED world -- C's
+    shape.  C's TRUE-on-starvation return has NO port counterpart (the
+    caller reads the death through the alive re-read, as before).
+    The clock is ``world.turn`` (C's ``svm.moves``).
 
     The live subset, in C's order: the ``moves > hungrytime + DOG_WEAK``
     head (366); the non-carnivore / non-herbivore arm (367-369: the
@@ -1388,59 +1409,90 @@ def dog_hunger(world: World, mon: Monster) -> List[Event]:
     worried line, then ``stop_occupation``); and the starvation arm
     (389-393: ``moves > hungrytime + DOG_STARVE`` or dead).
 
+    The intent set: the edog clock / penalty writes are ``EdogEvent``
+    intents (``core.rules.apply_edog``), the ``mconf = 1`` is a
+    ``StatusEvent(effect="confusion")`` intent (``apply_confusion`` --
+    C's bare ``mconf = 1`` is the port's confusion setter; the setter
+    speaks NOTHING on a >0 duration), the hp clamp is a ``DamageEvent``
+    intent (the driver's apply clamps to 0 on death, the same end state
+    C's clamp leaves a dead pet), and the forced kill yields
+    ``dog_starve``'s batches (``yield from``).
+
     The named skips: C's ``couldsee -> beg(mtmp)`` arm (384-385 --
     ``beg`` is not ported, no beg message; the port's vision has no
     lit-radius model, so the couldsee half of the ladder folds into
     the cansee test and the blind hero reads the worried line);
-    ``stop_occupation``'s event list is COLLECTED AND DROPPED (C's
-    "You stop eating." line belongs to the hero's meal, which the
-    port's occupation framework prints itself when the meal is ticked
-    -- printing it twice here would diverge from C's single line).
+    ``stop_occupation`` (388 -- the pet's hunger halving no longer
+    interrupts the hero's meal: the call WRITES ``world.occupation``,
+    and a producer may not write, so the call left with the direct
+    writes; the hunger wave's own pins never carried an occupation and
+    C's observable here is only the "You stop eating." line of a
+    meal that the port's own framework prints on ITS tick -- an
+    occupation-interrupt intent is a later wave's item).
     """
-    events: List[Event] = []
     ed = edog(mon)  # C's `struct edog *edog` parameter (MONS edog extra)
     if world.turn <= ed.hungrytime + DOG_WEAK:
-        return events  # C 366: not (yet) hungry enough to matter
+        return  # C 366: not (yet) hungry enough to matter
     ptr = mon.mdata
     if ptr is not None and not (carnivorous(ptr) or herbivorous(ptr)):
         # C 367-369: a non-carnivore / non-herbivore just resets the clock
-        ed.hungrytime = world.turn + DOG_WEAK
-        return events
+        yield [
+            EdogEvent(target=mon.id, field="hungrytime", value=world.turn + DOG_WEAK)
+        ]
+        return
     if not ed.mhpmax_penalty:
         # C 370-377: the starving pet's max HP is cut to a third
         # ("starving pets are limited in healing")
         newmhpmax = mon.max_hp // 3
-        mon.confused = 1  # C 373: mtmp->mconf = 1
-        ed.mhpmax_penalty = mon.max_hp - newmhpmax
-        mon.max_hp = newmhpmax
+        # C 373-375: mconf = 1, the penalty book and the max-HP halving
+        # ride ONE batch -- the driver applies them all (in C's order)
+        # before the producer resumes, so the clamp and the
+        # DEADMONSTER re-read below see the APPLIED world (C's shape)
+        yield [
+            StatusEvent(target=mon.id, effect="confusion", duration=1, message=False),
+            EdogEvent(
+                target=mon.id,
+                field="mhpmax_penalty",
+                value=mon.max_hp - newmhpmax,
+            ),
+            EdogEvent(target=mon.id, field="max_hp", value=newmhpmax),
+        ]
         if mon.hp > mon.max_hp:
-            mon.hp = mon.max_hp
+            # C 376-377: the hp clamp -- the port's shape is a
+            # DamageEvent of the overshoot (the driver's apply clamps
+            # to 0; a dead pet ends dead either way, and the death hook
+            # runs through the applied damage)
+            yield [
+                DamageEvent(
+                    target=mon.id,
+                    amount=mon.hp - mon.max_hp,
+                    damage_type=DamageType.MELEE,
+                    source=mon.id,
+                )
+            ]
         if not mon.alive:
             # C 378-381: DEADMONSTER(mtmp) -> dog_starve, return TRUE
-            events += dog_starve(world, mon)
-            return events
+            yield from dog_starve(world, mon)
+            return
         from .vision import can_see, could_see  # local import
 
         if can_see(world, mon.pos):
             # C 382-383: pline_mon(mtmp, "%s is confused from hunger.",
             # Monnam(mtmp))
-            events.append(MessageEvent(f"The {mon.name} is confused from hunger."))
+            yield [MessageEvent(f"The {mon.name} is confused from hunger.")]
         elif could_see(world, mon.pos):
             # C 384-385: beg(mtmp) -- a NAMED SKIP (beg is not ported;
             # no message, no draw)
             pass
         else:
             # C 386-387: You_feel("worried about %s.", y_monnam(mtmp))
-            events.append(MessageEvent(f"You feel worried about the {mon.name}."))
-        # C 388: stop_occupation() -- the events are collected and
-        # DROPPED (the docstring's reason)
-        from .occupation import stop_occupation
-
-        stop_occupation(world)
+            yield [MessageEvent(f"You feel worried about the {mon.name}.")]
+        # SKIP: dogmove.c 388 — needs occupation-interrupt intent —
+        # stop_occupation (the call writes world.occupation; the
+        # producer may not write -- the docstring's named skip)
     elif world.turn > ed.hungrytime + DOG_STARVE or not mon.alive:
         # C 389-393: the starvation arm
-        events += dog_starve(world, mon)
-    return events
+        yield from dog_starve(world, mon)
 
 
 def _cursed_object_at(world: World, pos: Pos) -> bool:

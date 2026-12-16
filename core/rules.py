@@ -21,6 +21,7 @@ from .events import (
     DisplaceEvent,
     DiscoveryEvent,
     DoorDestroyEvent,
+    EdogEvent,
     ErodeArmorEvent,
     Event,
     MeatingEvent,
@@ -1074,6 +1075,29 @@ def apply_door_destroy(world: World, e: DoorDestroyEvent) -> List[Event]:
     return destroy_door(world, e.pos, e.damgtype)
 
 
+def apply_edog(world: World, e: EdogEvent) -> List[Event]:
+    """Apply an ``EdogEvent``: one write to the pet's hunger book (C:
+    dogmove.c 368 / 374-375's ``edog->hungrytime`` /
+    ``edog->mhpmax_penalty`` / ``mtmp->mhpmax`` writes of
+    ``dog_hunger``).  The applier owns the only ``field`` names the
+    hunger producer may move; C's ``dog_hunger`` takes its
+    ``struct edog *`` as a parameter, so an edog write on a pet without
+    the extra is C's NULL deref -- the port's guard is the assertion.
+    ``Monster.max_hp`` lives on the monster (the edog debt is its
+    shadow), so the halving's mhpmax write rides the same intent."""
+    target = world.actors[e.target]
+    if e.field == "max_hp":
+        target.max_hp = e.value
+        return []
+    assert target.edog is not None, f"{e.target} has no edog extra (C: EDOG(mtmp))"
+    assert e.field in (
+        "hungrytime",
+        "mhpmax_penalty",
+    ), f"unknown edog field {e.field!r}"
+    setattr(target.edog, e.field, e.value)
+    return []
+
+
 def process_events(world: World, events: List[Event], rng) -> List[Event]:
     """Run produced events through the state-mutation choke points.
 
@@ -1142,6 +1166,8 @@ def process_events(world: World, events: List[Event], rng) -> List[Event]:
             out += apply_secret_door(world, e)
         elif isinstance(e, DoorDestroyEvent):
             out += apply_door_destroy(world, e)
+        elif isinstance(e, EdogEvent):
+            out += apply_edog(world, e)
         else:
             out.append(e)
     return out

@@ -147,12 +147,14 @@ stream -- the same `(result, events)` shape the old direct calls had.
 The generator is the producer's return value, NOT an Event: a list is
 frozen data / a replay, a generator is mutable control flow.
 
-The producers that are NOT converted (the scope boundary, written
-down so the next reader does not have to re-derive it):
-`dogmove.dog_hunger` / `dog_starve` (the last L1 list-returning
-producers that apply their own intents inline -- they become targets
-when a later decision must read an earlier effect; the queue lists
-them).  The `zap.ZAP_EFFECTS` registry and the `dobuzz` beam walk
+The producer analysis is EXHAUSTED: `dogmove.dog_hunger` /
+`dog_starve` (the LAST L1 list-returning producers) converted in
+PLAN-DOG-PURE.md, Wave 88 -- they are generators now (the
+`EdogEvent` intent carries the edog clock / penalty AND the
+halving's `mhpmax` write; `dog_move`'s head drives them with
+`run_effects`), and the gate is `tests/test_dogpurity.py`.  What
+remains unconverted is the deliberate L3 trampoline (PLAN-MHITM-PURE.md
+§6).  The `zap.ZAP_EFFECTS` registry and the `dobuzz` beam walk
 WERE the third family to convert (PLAN-ZAP-PURE.md, Wave 86), and
 the scroll explosion loops the FOURTH (PLAN-EXPLODE-PURE.md, Wave 87):
 `_seffect_fire` / `explode_fire` / `explode_monster` / `mon_explodes` /
@@ -726,20 +728,17 @@ details live in the PLAN-*.md files and the module docstrings):**
 
 ## Suggested next steps
 
-The queue as of Wave 86 (the zap-purity wave), in dependency order.
-Every item names the module it lands in and the machinery it is
-waiting for.  A landed item is deleted from this list, not struck
+The queue as of Wave 88 (the pet-hunger purity wave), in dependency
+order.  Every item names the module it lands in and the machinery it
+is waiting for.  A landed item is deleted from this list, not struck
 out: the history is in `CHANGES.md`.
 
-1. **The remaining effect-yielding-producer targets** (the analysis
-   after Waves 83+84; the zap engine LANDED as Wave 86 --
-   PLAN-ZAP-PURE.md -- and the scroll explosion loops LANDED as
-   Wave 87 -- PLAN-EXPLODE-PURE.md):
-   - `dogmove.dog_hunger` / `dog_starve` (the pet-side twin of the
-     trap head; needs intents for the edog / HP writes) -- the last
-     L1 producers standing.
-   The L3 trampoline (`mmove` / `_monster_turn` generators) stays
-   deliberately deferred (PLAN-MHITM-PURE.md §6).
+1. **The effect-yielding-producer analysis is EXHAUSTED** (the pet-
+hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
+   PLAN-DOG-PURE.md -- the last L1 producers; the gate is
+   `tests/test_dogpurity.py`).  The L3 trampoline (`mmove` /
+   `_monster_turn` generators) stays deliberately deferred
+   (PLAN-MHITM-PURE.md §6).
 2. **The last seven scroll `seffects()` STUBs** (`core/scrolls.py`):
    `seffect_amnesia` (the skill-drain / spell-forget system),
    `seffect_identify` and `seffect_magic_mapping` (the identification

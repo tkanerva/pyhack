@@ -312,6 +312,26 @@ class DoorDestroyEvent(Event):
 
 
 @dataclass(frozen=True)
+class EdogEvent(Event):
+    """Intent: one write to the pet extra (C: the ``struct edog`` half
+    of ``dog_hunger``, dogmove.c 368 / 374 -- ``edog->hungrytime`` /
+    ``edog->mhpmax_penalty``; the other edog writers stay list-returning
+    helpers: the ``dog_eat`` clock bookkeeping rides the item-movement
+    channel).  Applied by ``core.rules.apply_edog`` through
+    ``process_events``; returns [] (the writer speaks nothing --
+    ``dog_hunger`` yields its own "confused from hunger." line).
+
+    ``field`` names the ``core.types.Edog`` attribute (``"hungrytime"``
+    or ``"mhpmax_penalty"``) and ``value`` the new value; the applier
+    asserts the pet extra exists (C's ``edog`` parameter cannot be NULL).
+    """
+
+    target: str
+    field: str
+    value: int
+
+
+@dataclass(frozen=True)
 class LevelChangeEvent(Event):
     """The hero changed dungeon level (C: the goto_level transition).
 

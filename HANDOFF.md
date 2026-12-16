@@ -13,7 +13,42 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 87, the explode-purity wave):
+**Current tree state (Wave 88, the pet-hunger purity wave):
+PLAN-DOG-PURE.md is LANDED -- `dogmove.dog_hunger` / `dog_starve`
+(dogmove.c 364-396 / 349-360) are the tree's LAST effect-yielding L1
+producers: GENERATORS whose writes are intents -- the NEW
+`EdogEvent(target, field, value)` (C 368 / 374-375: the edog clock /
+penalty AND the halving's `mhpmax` -- `field` names
+`Edog.hungrytime` / `Edog.mhpmax_penalty` OR `Monster.max_hp`,
+applied by `rules.apply_edog`, which asserts the pet extra for the
+edog fields), the REUSED `StatusEvent(effect="confusion", duration=1,
+message=False)` (C's bare `mconf = 1` through `apply_confusion` -- the
+setter speaks NOTHING on a >0 duration) and `DamageEvent` (the hp
+clamp -- a DamageEvent of the overshoot, the driver's apply clamps to
+0 -- and the `mondied` forced kill).  The halving arm yields mconf +
+penalty + mhpmax as ONE batch (C's order), then reads the APPLIED
+`mon.max_hp` / `mon.alive` (C's shape).  `dog_move`'s head DRIVES
+`dog_hunger` with `run_effects`; the alive re-read is unchanged (C's
+TRUE-on-starvation return has no port counterpart).  TWO behaviour
+notes (deliberate): C 388's `stop_occupation` became a NAMED SKIP (the
+call WRITES `world.occupation`, a producer may not write; no pin
+carried an occupation and the port's framework prints its own stop
+line -- an occupation-interrupt intent is a later wave's item); the
+hp clamp is now applied damage (identical end state, but a clamp that
+KILLS now runs the death hook -- C's clamp cannot kill).  The gate is
+`tests/test_dogpurity.py` (4 AST tests); the six direct calls of
+`tests/test_doghunger.py` go through a `_hunger` driver helper.
+Suite **2633 -> 2637 green**; mypy 175 files, flake8, black clean.
+Mutation checks: `apply_edog` neutered -> 3 pins red (the halving /
+clock-reset / walk pins -- the max_hp AND the edog halves); the hp
+clamp dropped -> exactly the clamp pin red; the `dog_move` drive
+replaced by an undriven `list(...)` -> the MMOVE_DIED pin (the
+empty-SeqRng tripwire) + the walk pin + the gate's bare-call pin red.
+All restored.  **Draw discipline:** the pair stays DRAW-FREE; no
+pinned `SeqRng` budget moved.  **The producer-conversion analysis is
+now EXHAUSTED** (the L3 trampoline stays deliberately deferred).
+
+**Previous round (Wave 87, the explode-purity wave):
 PLAN-EXPLODE-PURE.md is LANDED — the scroll explosion loops are the
 tree's FOURTH effect-yielding producer family.**  `core/scrolls.py`'
 `_seffect_fire` / `explode_fire` / `explode_monster` / `mon_explodes` /
@@ -2384,36 +2419,35 @@ TrapType lacks (it lands with the polymorph wave).
 
 ## 5. Next steps
 
-**PLAN-EXPLODE-PURE.md is LANDED (Wave 87, see §2): the scroll
-explosion loops are an effect-yielding producer family now and their
-gate is in `tests/test_scroll_purity.py` (the AST scan) + the two new
-intent pins in `tests/test_scroll.py` (the burnarmor intent and the
-spore chain).  The same analysis's remaining targets, in dependency
-order:**
+**PLAN-DOG-PURE.md is LANDED (Wave 88, see §2): the pet-hunger pair
+`dogmove.dog_hunger` / `dog_starve` are effect-yielding generators now
+(the tree's LAST L1 producers -- the producer-conversion analysis is
+EXHAUSTED) and the gate is `tests/test_dogpurity.py`.  The
+remaining producer-side item is:**
 
-1. **`dogmove.dog_hunger` / `dog_starve`** (the pet-side twin of the
-   trap head): still L0 -- direct writes (`mon.confused`, `mon.max_hp`,
-   `mon.hp`, `ed.mhpmax_penalty`, `ed.hungrytime`) plus an inline
-   `apply_damage` in `dog_starve`, with `dog_move` reading the outcome
-   after; needs intents for the edog/HP writes.  THE LAST L1 producer
-   standing.
-2. **The L3 trampoline** (`mmove` / `_monster_turn` as generators) --
+1. **The L3 trampoline** (`mmove` / `_monster_turn` as generators) --
    still deliberately deferred (PLAN-MHITM-PURE.md §6): it would
    subsume the trap head's reaction naturally but is a bigger
-   architectural step.
+   architectural step.  No dependency forces it.
 
-**Otherwise the queue is the FEATURE wave again** (the producer
-analysis is now exhausted except the dog hunger twin): the ghoul /
-egg / tin food rows of `dogfood` (the typed-egg wave), the monmove
-follow-ups and the small items below.
+**The queue is the FEATURE wave:** the ghoul / egg / tin food rows of
+`dogfood` (the typed-egg wave), the monmove follow-ups, the seven
+scroll `seffects()` STUBs and the small items below.
+
+**The hunger wave's follow-ups it did NOT take (named, with owners):**
+C 388's `stop_occupation` (the occupation-interrupt intent -- the
+call writes `world.occupation`; the halving no longer interrupts the
+hero's meal until an intent carries it); the hp clamp's death-hook
+side effect (a clamp that KILLS now runs the death hook -- C's clamp
+cannot kill; only reachable on a pet that was already at 0 hp, which
+C's DEADMONSTER order never reaches).
 
 **The explode wave's follow-ups it did NOT take (named, with owners):**
 the `_hero_fire_intents` fire-resist gate stays a DECISION (C's
 explosionmask EXPL_HERO arm reads the property, no die — the port's
 `has_property` is the same gate); the burning-oil / broken-wand /
 cancellation-zap explode callers stay named skips for their own waves
-(the module docstring's rule); `dogmove.dog_hunger` / `dog_starve` are
-the last L1 producers (target 1 above).
+(the module docstring's rule).
 
 **The zap engine's follow-ups it did NOT take (named, with owners):**
 the `cast_spell` closing `process_events` still applies the `pending`
