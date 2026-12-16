@@ -44,7 +44,13 @@ from core.commands import (
 from core.hunger import HU_STAT
 from core.items import wielded_of
 from core.objects import DEF_OC_SYMS, ObjClass
-from core.types import HungerState, Item, Monster, World
+from core.types import (
+    HungerState,
+    Item,
+    Monster,
+    World,
+    you,
+)
 from core.vision import can_see
 from core.worn import W_ACCESSORY, W_ARMOR, uac
 
@@ -817,8 +823,8 @@ def render(world: World, log: List[str]) -> str:
     # the hunger text on the bottom line (C: the hu_stat[] table of
     # eat.c, printed by botl.c when uhs != NOT_HUNGRY)
     hu = (
-        " | 🍖 " + HU_STAT[int(hero.uhs)].strip()
-        if hero.uhs != HungerState.NOT_HUNGRY
+        " | 🍖 " + HU_STAT[int(you(hero).uhs)].strip()
+        if you(hero).uhs != HungerState.NOT_HUNGRY
         else ""
     )
     # the running occupation text (C: the go.occtxt bottom line)
@@ -834,7 +840,7 @@ def render(world: World, log: List[str]) -> str:
     # hero name field -- the demo shows both, always on, like the rest of
     # the status line; PLAN-EXPERIENCE.md decision 8)
     lines.append(
-        f"🩸 HP: {hero.hp}/{hero.max_hp} | ⭐ Lvl: {hero.ulevel} | 📈 XP: {hero.uexp} | ⚡ Pw: {hero.uen}/{hero.uenmax} | 🛡️ AC: {uac(world, hero)} | ⚔️ {weapon_name} | 💥 Damage Taken: {hero.max_hp - hero.hp}{hu}{burden}{occ}"
+        f"🩸 HP: {hero.hp}/{hero.max_hp} | ⭐ Lvl: {you(hero).ulevel} | 📈 XP: {you(hero).uexp} | ⚡ Pw: {you(hero).uen}/{you(hero).uenmax} | 🛡️ AC: {uac(world, hero)} | ⚔️ {weapon_name} | 💥 Damage Taken: {hero.max_hp - hero.hp}{hu}{burden}{occ}"
     )
     lines.append(_inventory_line(world))
     lines.append("")

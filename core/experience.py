@@ -101,7 +101,12 @@ from .monst import (
     PM_MAIL_DAEMON,
     S_EEL,
 )
-from .types import MAXULEV, Monster, World
+from .types import (
+    MAXULEV,
+    Monster,
+    World,
+    you,
+)
 from .worn import uac
 
 # ------------------------------------------------------------
@@ -217,8 +222,8 @@ def more_experienced(world: World, exper: int, rexp: int = 0) -> None:
     ``flags.beginner`` reset has no pyhack machinery (documented).
     """
     hero = world.hero
-    hero.uexp += exper
-    hero.urexp += 4 * exper + rexp
+    you(hero).uexp += exper
+    you(hero).urexp += 4 * exper + rexp
 
 
 # ------------------------------------------------------------
@@ -232,7 +237,7 @@ def newexplevel(world: World, rng) -> List[Event]:
 
     Levels up when ``uexp >= newuexp(ulevel)`` (and below MAXULEV)."""
     hero = world.hero
-    if hero.ulevel < MAXULEV and hero.uexp >= newuexp(hero.ulevel):
+    if you(hero).ulevel < MAXULEV and you(hero).uexp >= newuexp(you(hero).ulevel):
         return pluslvl(world, True, rng)
     return []
 
@@ -275,11 +280,11 @@ def newhp(world: World) -> int:
     in the demo and omitted (documented).
     """
     hero = world.hero
-    hp = 2 + _con_bonus(hero.ucon)
+    hp = 2 + _con_bonus(you(hero).ucon)
     if hp <= 0:
         hp = 1
-    if hero.ulevel < MAXULEV:
-        hero.uhpinc[hero.ulevel] = hp
+    if you(hero).ulevel < MAXULEV:
+        you(hero).uhpinc[you(hero).ulevel] = hp
     return hp
 
 
@@ -292,7 +297,7 @@ def init_experience(world: World) -> None:
     C fidelity (PLAN-EXPERIENCE.md risk 4).
     """
     hero = world.hero
-    hero.uhpinc[0] = max(1, 2 + _con_bonus(hero.ucon))
+    you(hero).uhpinc[0] = max(1, 2 + _con_bonus(you(hero).ucon))
 
 
 # ------------------------------------------------------------
@@ -326,37 +331,39 @@ def pluslvl(world: World, incr: bool, rng) -> List[Event]:
 
     # increase spell power (C: newpw at the OLD level -- the ONE draw of
     # the whole XP path on the first, L1 -> L2, level-up)
-    eninc = newpw(hero.ulevel, rng)
+    eninc = newpw(you(hero).ulevel, rng)
     # C: newpw() records the increment it grants at the OLD level
     # ("remember increment; future level drain could take it away
     # again") -- losexp() subtracts it on a level loss
-    if hero.ulevel < MAXULEV:
-        hero.ueninc[hero.ulevel] = eninc
-    hero.uenmax += eninc
-    if hero.uenmax > hero.uenpeak:
-        hero.uenpeak = hero.uenmax
-    hero.uen += eninc
+    if you(hero).ulevel < MAXULEV:
+        you(hero).ueninc[you(hero).ulevel] = eninc
+    you(hero).uenmax += eninc
+    if you(hero).uenmax > you(hero).uenpeak:
+        you(hero).uenpeak = you(hero).uenmax
+    you(hero).uen += eninc
 
     # increase level (unless already maxxed)
-    if hero.ulevel < MAXULEV:
+    if you(hero).ulevel < MAXULEV:
         # increase experience points to reflect the new level
         if incr:
-            tmp = newuexp(hero.ulevel + 1)
-            if hero.uexp >= tmp:
-                hero.uexp = tmp - 1  # the overflow past the next level
+            tmp = newuexp(you(hero).ulevel + 1)
+            if you(hero).uexp >= tmp:
+                you(hero).uexp = tmp - 1  # the overflow past the next level
         else:
-            hero.uexp = newuexp(hero.ulevel)
-        hero.ulevel += 1
+            you(hero).uexp = newuexp(you(hero).ulevel)
+        you(hero).ulevel += 1
         # C: the welcome pline -- "back" only when NOT a new high
         # ((u.ulevelmax < u.ulevel) ? "" : "back ")
-        back = "" if hero.ulevelmax < hero.ulevel else "back "
-        events.append(MessageEvent(f"Welcome {back}to experience level {hero.ulevel}."))
-        if hero.ulevelmax < hero.ulevel:
-            hero.ulevelmax = hero.ulevel
+        back = "" if you(hero).ulevelmax < you(hero).ulevel else "back "
+        events.append(
+            MessageEvent(f"Welcome {back}to experience level {you(hero).ulevel}.")
+        )
+        if you(hero).ulevelmax < you(hero).ulevel:
+            you(hero).ulevelmax = you(hero).ulevel
         # C: adjabil(u.ulevel - 1, u.ulevel) -- the intrinsic grants are
         # skipped in the demo (decision 11)
-        if hero.ulevel > hero.ulevelpeak:
-            hero.ulevelpeak = hero.ulevel
+        if you(hero).ulevel > you(hero).ulevelpeak:
+            you(hero).ulevelpeak = you(hero).ulevel
     return events
 
 
@@ -387,17 +394,17 @@ def losexp(world: World, drainer: Optional[str]) -> List[Event]:
 
     # the level-loss message (C: pline("%s level %d.", Goodbye(), u.ulevel));
     # suppressed for the level-1 divine-anger reset (not fatal)
-    if hero.ulevel > 1 or drainer_eff:
-        events.append(MessageEvent(f"Goodbye level {hero.ulevel}."))
+    if you(hero).ulevel > 1 or drainer_eff:
+        events.append(MessageEvent(f"Goodbye level {you(hero).ulevel}."))
 
-    if hero.ulevel > 1:
-        hero.ulevel -= 1
+    if you(hero).ulevel > 1:
+        you(hero).ulevel -= 1
         # C: adjabil(u.ulevel + 1, u.ulevel) removes intrinsics -- no
         # intrinsic system in the demo (decision 11)
         old_uhpmax = hero.max_hp
         # C: minuhpmax(10) -- the same minimum as life-saving
-        uhpmin = max(hero.ulevel, 10)
-        num = hero.uhpinc[hero.ulevel]
+        uhpmin = max(you(hero).ulevel, 10)
+        num = you(hero).uhpinc[you(hero).ulevel]
         hero.max_hp -= num
         if hero.max_hp < uhpmin:
             hero.max_hp = uhpmin
@@ -411,17 +418,17 @@ def losexp(world: World, drainer: Optional[str]) -> List[Event]:
         elif hero.hp > hero.max_hp:
             hero.hp = hero.max_hp
         # the Pw half (C: the ueninc[u.ulevel] reduction)
-        num = hero.ueninc[hero.ulevel]
-        hero.uenmax -= num
-        if hero.uenmax < 0:
-            hero.uenmax = 0
-        hero.uen -= num
-        if hero.uen < 0:
-            hero.uen = 0
-        elif hero.uen > hero.uenmax:
-            hero.uen = hero.uenmax
-        if hero.uexp > 0:
-            hero.uexp = newuexp(hero.ulevel) - 1
+        num = you(hero).ueninc[you(hero).ulevel]
+        you(hero).uenmax -= num
+        if you(hero).uenmax < 0:
+            you(hero).uenmax = 0
+        you(hero).uen -= num
+        if you(hero).uen < 0:
+            you(hero).uen = 0
+        elif you(hero).uen > you(hero).uenmax:
+            you(hero).uen = you(hero).uenmax
+        if you(hero).uexp > 0:
+            you(hero).uexp = newuexp(you(hero).ulevel) - 1
     else:  # u.ulevel == 1
         if drainer_eff:
             # C: done(DIED) -- the hero dies to the drainer (the apply_
@@ -432,7 +439,7 @@ def losexp(world: World, drainer: Optional[str]) -> List[Event]:
         else:
             # C: divine anger (drainer == NULL) -- reset the XP to 0, no
             # level change
-            hero.uexp = 0
+            you(hero).uexp = 0
     return events
 
 

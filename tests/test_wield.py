@@ -48,7 +48,12 @@ from core.objects import (
     W_SWAPWEP,
     W_WEP,
 )
-from core.types import Item, Monster, ObjectType
+from core.types import (
+    Item,
+    Monster,
+    ObjectType,
+    you,
+)
 from core.wield import (
     can_twoweapon,
     doquiver_core,
@@ -126,7 +131,7 @@ def _hero_with_skills(**kw) -> Monster:
     skills = Skills()
     skills.skill[int(Skill.P_TWO_WEAPON_COMBAT)] = P_SKILLED
     skills.max_skill[int(Skill.P_TWO_WEAPON_COMBAT)] = P_SKILLED
-    hero.skills = skills
+    you(hero).skills = skills
     return hero
 
 
@@ -175,9 +180,9 @@ def test_setuwep_is_a_no_op_for_the_current_weapon():
     dagger = _add(w, hero, _item(ObjType.DAGGER))
     setuwep(w, hero, sword)
     setworn(hero, dagger, W_SWAPWEP)
-    hero.twoweap = True
+    you(hero).twoweap = True
     setuwep(w, hero, sword)  # the same weapon: C's early return
-    assert hero.twoweap is True
+    assert you(hero).twoweap is True
 
 
 def test_a_dangling_wield_is_unrepresentable():
@@ -279,9 +284,7 @@ def test_weldmsg_words():
     # are welded to your hand!" (objnam.c 2273-2287 + 2560-2575); the
     # port keeps the singular row name and only the verb agrees.
     daggers = _add(w, hero, _item(ObjType.DAGGER, quan=3, owornmask=W_WEP))
-    assert texts(weldmsg(w, hero, daggers)) == [
-        "Your dagger are welded to your hand!"
-    ]
+    assert texts(weldmsg(w, hero, daggers)) == ["Your dagger are welded to your hand!"]
 
 
 def test_wielding_the_welded_weapon_refuses():
@@ -436,7 +439,7 @@ def test_wielding_turns_off_twoweap():
     dagger = _add(w, hero, _item(ObjType.DAGGER))
     setuwep(w, hero, sword)
     setworn(hero, dagger, W_SWAPWEP)
-    hero.twoweap = True
+    you(hero).twoweap = True
     # a two-handed weapon: the "can no longer" line
     twoh = _add(w, hero, _item(ObjType.TWO_HANDED_SWORD))
     ev = dowield(w, "player", twoh.id, SeqRng())
@@ -444,16 +447,16 @@ def test_wielding_turns_off_twoweap():
         "You are now wielding the two-handed sword.",
         "You can no longer wield two weapons at once.",
     ]
-    assert hero.twoweap is False
+    assert you(hero).twoweap is False
     # a one-handed weapon: the "are no longer" line
-    hero.twoweap = True
+    you(hero).twoweap = True
     mace = _add(w, hero, _item(ObjType.MACE))
     ev = dowield(w, "player", mace.id, SeqRng())
     assert texts(ev) == [
         "You are now wielding the mace.",
         "You are no longer using two weapons at once.",
     ]
-    assert hero.twoweap is False
+    assert you(hero).twoweap is False
     assert_item_locations(w)
 
 
@@ -801,7 +804,7 @@ def test_cursed_alternate_drops_out_of_the_hand():
     w2.actors["player"] = hero2
     _add(w2, hero2, _item(ObjType.SHORT_SWORD, owornmask=W_WEP))
     d2 = _add(w2, hero2, _item(ObjType.DAGGER, cursed=True, owornmask=W_SWAPWEP))
-    hero2.twoweap = True
+    you(hero2).twoweap = True
     ev = can_twoweapon(w2, hero2)
     assert texts(ev) == ["Your left hand spasms and drops your dagger!"]
     assert d2.pos == hero2.pos
@@ -819,12 +822,12 @@ def test_dotwoweapon_toggles():
     w.actors["player"] = hero
     _add(w, hero, _item(ObjType.SHORT_SWORD, owornmask=W_WEP))
     _add(w, hero, _item(ObjType.DAGGER, owornmask=W_SWAPWEP))
-    assert hero.twoweap is False
+    assert you(hero).twoweap is False
     ev = dotwoweapon(w, "player", SeqRng())
-    assert hero.twoweap is True
+    assert you(hero).twoweap is True
     assert texts(ev) == ["You begin two-weapon combat."]
     ev = dotwoweapon(w, "player", SeqRng())
-    assert hero.twoweap is False
+    assert you(hero).twoweap is False
     assert texts(ev) == ["You switch to your primary weapon."]
     assert_item_locations(w)
 
@@ -838,7 +841,7 @@ def test_dotwoweapon_refusal_is_reported():
     w.actors["player"] = hero
     _add(w, hero, _item(ObjType.SHORT_SWORD, owornmask=W_WEP))
     ev = dotwoweapon(w, "player", SeqRng())
-    assert hero.twoweap is False
+    assert you(hero).twoweap is False
     assert texts(ev) == ["Your left hand is empty."]
 
 
@@ -854,11 +857,11 @@ def test_setworn_clears_twoweap_silently():
     w.actors["player"] = hero
     sword = _add(w, hero, _item(ObjType.SHORT_SWORD, owornmask=W_WEP))
     dagger = _add(w, hero, _item(ObjType.DAGGER, owornmask=W_SWAPWEP))
-    hero.twoweap = True
+    you(hero).twoweap = True
     from core.invent import delobj
 
     delobj(w, dagger.id)
-    assert hero.twoweap is False
+    assert you(hero).twoweap is False
     assert sword.owornmask == W_WEP  # the primary is untouched
     assert_item_locations(w)
 
@@ -874,11 +877,11 @@ def test_step_toggles_twoweap():
     _add(w, hero, _item(ObjType.DAGGER, owornmask=W_SWAPWEP))
     turn0 = w.turn
     ev = step(w, TwoWeaponCommand(), SeqRng())
-    assert hero.twoweap is True
+    assert you(hero).twoweap is True
     assert w.turn == turn0 + 1
     assert texts(ev) == ["You begin two-weapon combat."]
     ev = step(w, TwoWeaponCommand(), SeqRng())
-    assert hero.twoweap is False
+    assert you(hero).twoweap is False
     assert w.turn == turn0 + 2
 
 

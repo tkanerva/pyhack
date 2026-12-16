@@ -826,8 +826,9 @@ def abon(
     parameters here (`str` is ACURR(A_STR) on the 5.0 scale).  When
     polymorphed the bonus is C's adj_lev(&mons[u.umonnum]) - 3, passed
     as `poly_lev`.  `ulevel` defaults to 1 -- the demo hero's fixed
-    level (core.types.Monster.ulevel) -- so a bare abon(str, dex) reads
-    back the level-1 hero's bonus, low-level kludge included.
+    level (core.types.You.ulevel, behind Monster.you) -- so a bare
+    abon(str, dex) reads back the level-1 hero's bonus, low-level
+    kludge included.
     """
     if upolyd:
         return poly_lev - 3

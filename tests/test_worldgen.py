@@ -31,7 +31,10 @@ from core.monst_defs import AT_NONE
 from core.objects import ObjClass, ObjType, W_ARM, W_WEP
 from core.weapon import P_SKILLED, Skill
 from core.worn import uac, which_armor
-from core.types import HungerState
+from core.types import (
+    HungerState,
+    you,
+)
 from core.worldgen import (
     FLOOR_ARMOR,
     FLOOR_FOODS,
@@ -220,11 +223,11 @@ def test_hero_skills_and_fixed_abilities():
     init_attr(75) + vary_init_attr (u_init.c 1390-1391)."""
     w = new_world(random.Random(42))
     hero = w.hero
-    assert (hero.ulevel, hero.ustr, hero.udex) == (1, 12, 12)
-    assert hero.skills is not None
+    assert (you(hero).ulevel, you(hero).ustr, you(hero).udex) == (1, 12, 12)
+    assert you(hero).skills is not None
     # the demo hero starts skilled with its starting weapon
-    assert hero.skills.skill[int(Skill.P_SHORT_SWORD)] == P_SKILLED
-    assert hero.skills.max_skill[int(Skill.P_SHORT_SWORD)] == P_SKILLED
+    assert you(hero).skills.skill[int(Skill.P_SHORT_SWORD)] == P_SKILLED
+    assert you(hero).skills.max_skill[int(Skill.P_SHORT_SWORD)] == P_SKILLED
 
 
 # ------------------------------------------------------------
@@ -345,8 +348,8 @@ def test_floor_foods_lie_on_floor_tiles():
         assert it.name == name and it.otyp == otyp.value
         assert it.oclass == ObjClass.FOOD.value
         assert it.pos == pos and it.carrier is None
-    assert w.hero.uhunger == 900
-    assert w.hero.uhs == HungerState.NOT_HUNGRY
+    assert you(w.hero).uhunger == 900
+    assert you(w.hero).uhs == HungerState.NOT_HUNGRY
 
 
 def test_new_world_makes_no_new_rng_draws():

@@ -103,6 +103,7 @@ from core.types import (
     TerrainType,
     Tile,
     TrapType,
+    you,
 )
 from core.weapon import P_BASIC, P_EXPERT, P_SKILLED, Skills, dmgval, throwing_weapon
 from core.worn import which_armor
@@ -334,7 +335,7 @@ def _basic_skill(hero, skill: Skill) -> None:
     P_ISRESTRICTED, which the to-hit tests must not silently inherit."""
     skills = Skills()
     skills.skill[int(skill)] = P_BASIC
-    hero.skills = skills
+    you(hero).skills = skills
 
 
 def test_the_demo_dagger_flies_east_to_the_wall():
@@ -817,7 +818,7 @@ def _skilled(hero, skill: Skill, level: int) -> None:
     for i in range(len(skills.skill)):
         skills.skill[i] = P_BASIC
     skills.skill[int(skill)] = level
-    hero.skills = skills
+    you(hero).skills = skills
 
 
 def test_the_volley_count_ladder_and_the_clamps():
@@ -891,7 +892,7 @@ def test_the_volley_count_ladder_and_the_clamps():
     # run carries is the PORT's single-throw line, not a C count line
     w = make_world(map=make_map(walls=((10, 4),)))
     _skilled(w.hero, Skill.P_DAGGER, P_EXPERT)
-    w.hero.udex = 6
+    you(w.hero).udex = 6
     stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
     ev = dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(1))
     assert _texts(ev) == ["You throw the dagger."]
@@ -937,7 +938,7 @@ def test_the_crossbow_strength_rule_spends_its_extra_draw():
     equip(w, w.hero, _item(ObjType.CROSSBOW), wield=True)
     bolts = equip(w, w.hero, _item(ObjType.CROSSBOW_BOLT, quan=5))
     _skilled(w.hero, Skill.P_CROSSBOW, P_EXPERT)
-    w.hero.ustr = 12
+    you(w.hero).ustr = 12
     ev = dothrow(w, "player", bolts.id, 1, 0, 0, SeqRng(3, 2))
     assert "You shoot 2 crossbow bolts." in _texts(ev)  # the second rnd chose
     # STR 18: no crossbow draw -- the single rnd(3) is the count
@@ -945,7 +946,7 @@ def test_the_crossbow_strength_rule_spends_its_extra_draw():
     equip(w, w.hero, _item(ObjType.CROSSBOW), wield=True)
     bolts = equip(w, w.hero, _item(ObjType.CROSSBOW_BOLT, quan=5))
     _skilled(w.hero, Skill.P_CROSSBOW, P_EXPERT)
-    w.hero.ustr = 18
+    you(w.hero).ustr = 18
     ev = dothrow(w, "player", bolts.id, 1, 0, 0, SeqRng(3))
     assert "You shoot 3 crossbow bolts." in _texts(ev)
 

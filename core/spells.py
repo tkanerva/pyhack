@@ -61,6 +61,7 @@ from .types import (
     SpellType,
     ZapEffect,
     World,
+    you,
 )
 from .zap import ZAP_EFFECTS, ZapSpec, zap
 
@@ -126,7 +127,7 @@ def spell_damage_bonus(caster: Monster) -> int:
         INT <= 24, or level < 14 +2
         above                   +3
     """
-    i, lvl = caster.uint, caster.ulevel
+    i, lvl = you(caster).uint, you(caster).ulevel
     if i <= 9:
         return -3
     if i <= 13 or lvl < 5:
@@ -146,7 +147,7 @@ def spell_success_chance(caster: Monster, spell_level: int) -> int:
     percentile.  C's role skill tables, the encumbrance penalties and
     the spell-specific machinery are dropped (the demo hero has no
     role skill state)."""
-    chance = caster.uint * 11 // 2 - (spell_level - 1) * 4
+    chance = you(caster).uint * 11 // 2 - (spell_level - 1) * 4
     return max(0, min(100, chance))
 
 
@@ -189,7 +190,7 @@ def cast_spell(
 
     # 1. C: spelleffects_check -- `if (*energy > u.uen)` -- no time,
     # no draw, no charge
-    if caster.uen < cost:
+    if you(caster).uen < cost:
         return [
             MessageEvent(
                 "You don't have enough energy to cast that!"
@@ -201,7 +202,7 @@ def cast_spell(
     # C: spelleffects_check -- `if (u.uhunger <= 10)` (the hunger
     # port; the SPE_DETECT_FOOD exception is irrelevant, the demo
     # books carry no such spell) -- no time, no draw, no page
-    if caster.uhunger <= 10:
+    if you(caster).uhunger <= 10:
         return [
             MessageEvent(
                 "You are too hungry to cast that spell."
@@ -245,7 +246,7 @@ def cast_spell(
         effect = SPELL_ZAPS[st]
         spec = ZapSpec(
             effect=effect,
-            power=caster.ulevel // 2 + 1,
+            power=you(caster).ulevel // 2 + 1,
             damage_bonus=spell_damage_bonus(caster),
             source=book,
         )
@@ -254,7 +255,7 @@ def cast_spell(
             # without a direction hits the caster
             spec = ZapSpec(
                 effect=effect,
-                power=caster.ulevel // 2 + 1,
+                power=you(caster).ulevel // 2 + 1,
                 damage_bonus=spell_damage_bonus(caster),
                 source=book,
                 noun="spell",
@@ -264,7 +265,7 @@ def cast_spell(
             noun = "ray" if st in (SpellType.SLEEP, SpellType.POLYMORPH) else "spell"
             spec = ZapSpec(
                 effect=effect,
-                power=caster.ulevel // 2 + 1,
+                power=you(caster).ulevel // 2 + 1,
                 damage_bonus=spell_damage_bonus(caster),
                 source=book,
                 noun=noun,

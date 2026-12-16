@@ -86,7 +86,11 @@ from core.objects import (
 )
 from core.worn import which_armor
 from core.pickup import pickup
-from core.types import Item, ObjectType
+from core.types import (
+    Item,
+    ObjectType,
+    you,
+)
 from conftest import SeqRng, assert_item_locations, make_world
 
 HERO_POS = (6, 4)
@@ -1120,7 +1124,7 @@ def test_display_wielded_is_c_doprwep():
     )
     dagger.owornmask = W_SWAPWEP
     assert display_wielded(w, w.hero) == ["a - short sword (wielded)."]
-    w.hero.twoweap = True
+    you(w.hero).twoweap = True
     assert display_wielded(w, w.hero) == [
         "a - short sword (wielded).",
         "b - dagger (wielded).",

@@ -48,7 +48,10 @@ from .hacklib_inflection import (  # noqa: F401  (re-export; see the docstring)
     makeplural,
     s_suffix,
 )
-from .types import Monster
+from .types import (
+    Monster,
+    you,
+)
 
 Pos = Tuple[int, int]
 
@@ -249,9 +252,12 @@ def is_asleep(m: Monster) -> bool:
 def is_fainted(m: Monster) -> bool:
     """True while the actor is fainted from hunger (C: is_fainted,
     src/eat.c -- the FAINTED state; the port keeps the unconsciousness
-    duration in the `fainted` counter, the Deaf half of C's faint
-    being dropped)."""
-    return m.fainted > 0
+    duration in the hero's ``You.fainted`` counter, the Deaf half of
+    C's faint being dropped).  C's macro reads the hero's `u.fainted`
+    only: a monster never faints, so a plain monster answers False."""
+    if m.you is None:
+        return False
+    return you(m).fainted > 0
 
 
 def is_stuck(m: Monster) -> bool:

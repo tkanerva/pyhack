@@ -1,27 +1,37 @@
-"""Phase 0 of PLAN-MONSTER-SPLIT.md: the Monster shape ledger.
+"""PLAN-MONSTER-SPLIT.md: the Monster / You shape ledger (Phase 0 + 2).
 
-One test per group plus one partition check. The frozen lists are the
-guard — the plan's "the next wrong-shaped add is a red test instead of
+One test per group plus the partition check.  The frozen lists are the
+guard -- the plan's "the next wrong-shaped add is a red test instead of
 a review comment".  Adding a field to ``core.types.Monster`` means
 filing it in the right group here (or deleting it); the failure
 messages say exactly that.
 
 The groups (C's grouping, PLAN-MONSTER-SPLIT.md §1):
-  - SHARED  -- the shape the whole port shares (id / pos / hp / the
-               timers ...)
-  - MONSTER -- the C ``struct monst`` half (mnum / female / ...)
-  - PET     -- the C ``struct edog`` half (``Monster.edog`` -- the Edog
-               extra; Phase 1 of the split)
-  - HERO    -- the C ``struct you`` half (ulevel / ustr / ...)
+  - SHARED    -- the shape the whole port shares (id / pos / hp / the
+                 timers ...)
+  - MONSTER   -- the C ``struct monst`` half (mnum / female / ...)
+  - PET       -- the C ``struct edog`` extra (``Monster.edog``, Phase 1)
+  - HERO_EXTRA -- the C ``struct you`` extra (``Monster.you``, Phase 2)
+
+And Phase 4's enforcement: the hero's `struct you` fields live in the
+``You`` dataclass behind ``Monster.you`` (read through ``you(mon)``);
+a plain monster has none of them, and a tokenizer scan pins that no
+source file reaches a hero field except through the ``you(...)``
+accessor.
 """
 
 from __future__ import annotations
 
 import dataclasses
+import io
+import pathlib
+import tokenize
 
-from conftest import make_monster
+import pytest
 
-from core.types import Monster
+from conftest import make_hero, make_monster
+
+from core.types import Monster, You, you
 
 SHARED_FIELDS = [
     "id",
@@ -81,14 +91,13 @@ PET_FIELDS = [
     "edog",  # the C edog extra (struct edog, mextra.h 172-184)
 ]
 
-MONSTER_EXTRAS = ["epri", "eshk", "edog"]
+HERO_EXTRA_FIELDS = [
+    "you",  # the C struct you extra (the hero-only u.* fields)
+]
 
-HERO_FIELDS = [
-    "uhunger",
-    "uhs",
-    "fainted",
-    "umconf",
-    "twoweap",
+# the fields of the You dataclass (C: struct you, include/you.h) --
+# the ORDER is the dataclass definition order
+YOU_FIELDS = [
     "ulevel",
     "uexp",
     "urexp",
@@ -105,6 +114,11 @@ HERO_FIELDS = [
     "uenpeak",
     "ueninc",
     "uhpinc",
+    "uhunger",
+    "uhs",
+    "fainted",
+    "umconf",
+    "twoweap",
     "skills",
     "intrinsics",
 ]
@@ -113,7 +127,7 @@ GROUPS = {
     "SHARED": SHARED_FIELDS,
     "MONSTER": MONSTER_FIELDS,
     "PET": PET_FIELDS,
-    "HERO": HERO_FIELDS,
+    "HERO_EXTRA": HERO_EXTRA_FIELDS,
 }
 
 # the fields the fixture itself provides (id/name/pos from the kind,
@@ -124,18 +138,26 @@ FIXTURE_PROVIDED = {"id", "name", "pos", "hp", "max_hp", "ac", "damage"}
 
 def test_monster_shape_is_as_pinned():
     fields = [f.name for f in dataclasses.fields(Monster)]
-    flat = set(SHARED_FIELDS) | set(MONSTER_FIELDS) | set(PET_FIELDS) | set(HERO_FIELDS)
+    flat = (
+        set(SHARED_FIELDS)
+        | set(MONSTER_FIELDS)
+        | set(PET_FIELDS)
+        | set(HERO_EXTRA_FIELDS)
+    )
     unlisted = set(fields) - flat
     extra = flat - set(fields)
     assert not unlisted and not extra, (
         f"a field was added or removed from Monster — a new field belongs "
         f"to a group in the frozen lists of tests/test_monster_shape.py "
-        f"(shared / monster / pet / hero); unlisted={sorted(unlisted)} "
+        f"(shared / monster / pet / hero_extra); unlisted={sorted(unlisted)} "
         f"extra={sorted(extra)}"
     )
     # and the groups are disjoint
     assert len(flat) == (
-        len(SHARED_FIELDS) + len(MONSTER_FIELDS) + len(PET_FIELDS) + len(HERO_FIELDS)
+        len(SHARED_FIELDS)
+        + len(MONSTER_FIELDS)
+        + len(PET_FIELDS)
+        + len(HERO_EXTRA_FIELDS)
     )
 
 
@@ -143,13 +165,10 @@ def test_every_monster_field_passes_through_make_monster():
     """conftest.make_monster builds a monster BY KEYWORD — every shared
     / monster field must be settable that way, so a new field with no
     fixture path is a red test here.  The fixture provides (id/name/pos/
-    hp/max_hp/ac/damage) are skipped; hero-half fields are skipped
-    (Phase 2 — the plan's whole point)."""
+    hp/max_hp/ac/damage) are skipped."""
     for field in dataclasses.fields(Monster):
         if field.name in FIXTURE_PROVIDED:
             continue
-        if field.name in HERO_FIELDS:
-            continue  # a hero-half field is not settable on a monster
         default = (
             field.default
             if field.default is not dataclasses.MISSING
@@ -177,4 +196,94 @@ def test_pet_extra_fields_are_inside_edog():
         f"a field was added to Edog — file it in the frozen list at the "
         f"bottom of tests/test_monster_shape.py (the C edog struct, "
         f"mextra.h 172-184); got {edog_fields}"
+    )
+
+
+def test_you_fields_are_the_hero_half():
+    """The C ``struct you`` half lives in the You dataclass behind
+    Monster.you (Phase 2 of the split) — the frozen field list."""
+    you_fields = [f.name for f in dataclasses.fields(You)]
+    assert you_fields == YOU_FIELDS, (
+        f"a field was added to You — file it in the frozen YOU_FIELDS "
+        f"list of tests/test_monster_shape.py (the C struct you, "
+        f"include/you.h); got {you_fields}"
+    )
+
+
+def test_a_plain_monster_has_no_you_half():
+    """The type is the guard (the plan's whole point): a monster that is
+    not the hero carries NO `struct you` field and no ``Monster.you``,
+    so a hero-only read is an AttributeError / the accessor's refusal,
+    not a silent zero."""
+    mon = make_monster("goblin")
+    assert mon.you is None
+    for field in YOU_FIELDS:
+        assert not hasattr(mon, field), f"Monster still has hero field {field}"
+    with pytest.raises(AssertionError):
+        you(mon)
+
+
+def test_the_hero_carries_its_you():
+    """conftest.make_hero (like core.worldgen's _make_hero) allocates
+    the You extra; a `uhunger=` / `ulevel=` keyword lands in it."""
+    hero = make_hero()
+    assert hero.is_hero
+    assert hero.you is not None
+    assert you(hero) is hero.you
+    hero2 = make_hero(uhunger=1234, ulevel=3)
+    assert you(hero2).uhunger == 1234
+    assert you(hero2).ulevel == 3
+    # a monster never gets one
+    assert make_monster("goblin").you is None
+
+
+def _bare_hero_field_accesses(path: pathlib.Path):
+    """Tokenize-scan a source file for ``.FIELD`` accesses whose field
+    is a You field and whose receiver is NOT the ``you(...)`` call."""
+    toks = list(tokenize.generate_tokens(io.StringIO(path.read_text()).readline))
+    bad = []
+    for i, t in enumerate(toks):
+        if t.type != tokenize.NAME or t.string not in YOU_FIELDS:
+            continue
+        if i < 2 or toks[i - 1].type != tokenize.OP or toks[i - 1].string != ".":
+            continue
+        if not (toks[i - 2].type == tokenize.OP and toks[i - 2].string == ")"):
+            bad.append((t.start[0], t.string))
+            continue
+        depth = 0
+        j = i - 2
+        while j >= 0:
+            if toks[j].type == tokenize.OP and toks[j].string == ")":
+                depth += 1
+            elif toks[j].type == tokenize.OP and toks[j].string == "(":
+                depth -= 1
+                if depth == 0:
+                    break
+            j -= 1
+        if j < 1 or toks[j - 1].type != tokenize.NAME or toks[j - 1].string != "you":
+            bad.append((t.start[0], t.string))
+    return bad
+
+
+def test_no_bare_hero_field_access_anywhere():
+    """Phase 4's enforcement: after the split a hero field is reachable
+    only through ``you(mon)`` -- every ``.FIELD`` access in the source
+    and the test suite must sit on a ``you(...)`` call (the attribute
+    does not exist on a plain monster, so the type checker and the
+    suite enforce the rest)."""
+    root = pathlib.Path(__file__).resolve().parent.parent
+    files = (
+        sorted((root / "core").glob("*.py"))
+        + sorted((root / "ui").rglob("*.py"))
+        + sorted((root / "tests").glob("*.py"))
+        + [root / "conftest.py", root / "main.py"]
+    )
+    offenders = {}
+    for path in files:
+        bad = _bare_hero_field_accesses(path)
+        if bad:
+            offenders[str(path.relative_to(root))] = bad
+    assert not offenders, (
+        f"a hero field (struct you) is read without the you(mon) "
+        f"accessor: {offenders}"
     )

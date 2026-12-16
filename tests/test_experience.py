@@ -61,6 +61,7 @@ from core.types import (
     Monster,
     ObjectType,
     WandType,
+    you,
 )
 from core.worldgen import new_world
 from core.zap import use_wand
@@ -260,11 +261,11 @@ def test_more_experienced_is_silent_and_scales_score_x4():
     + rexp -- and prints nothing at all (only disp.botl is set)."""
     w = make_world()
     more_experienced(w, 6)
-    assert w.hero.uexp == 6
-    assert w.hero.urexp == 24
+    assert you(w.hero).uexp == 6
+    assert you(w.hero).urexp == 24
     more_experienced(w, 10, rexp=5)
-    assert w.hero.uexp == 16
-    assert w.hero.urexp == 24 + 4 * 10 + 5
+    assert you(w.hero).uexp == 16
+    assert you(w.hero).urexp == 24 + 4 * 10 + 5
 
 
 def test_xp_gain_emits_no_message_like_c():
@@ -304,9 +305,9 @@ def test_init_records_the_init_bookkeeping_slots():
     w = make_world()
     init_energy(w, SeqRng(3))  # C: 4 + 1 + rnd(3) = 8
     init_experience(w)
-    assert w.hero.uen == w.hero.uenmax == w.hero.uenpeak == 8
-    assert w.hero.ueninc[0] == 8 and w.hero.ueninc[1] == 0
-    assert w.hero.uhpinc[0] == 2  # the port's flat base (C: no Con at init)
+    assert you(w.hero).uen == you(w.hero).uenmax == you(w.hero).uenpeak == 8
+    assert you(w.hero).ueninc[0] == 8 and you(w.hero).ueninc[1] == 0
+    assert you(w.hero).uhpinc[0] == 2  # the port's flat base (C: no Con at init)
 
 
 def test_newhp_is_base_two_plus_the_c_con_table():
@@ -318,7 +319,7 @@ def test_newhp_is_base_two_plus_the_c_con_table():
     per-level base is the port's fixed 2 (its draw-free newhp)."""
     w = make_world()
     for con, expect in ((3, 1), (6, 1), (12, 2), (16, 3), (17, 4), (18, 5), (19, 6)):
-        w.hero.ucon = con
+        you(w.hero).ucon = con
         assert newhp(w) == expect, con
 
 
@@ -342,16 +343,16 @@ def test_level_up_at_the_threshold():
     2 * (rnd(8) + 1) below gu.urole.xlev, so C's gain is always EVEN
     and would be 6 with this draw -- 7 is a port number, not C's."""
     w = make_world(monsters=[demo_goblin()])
-    w.hero.uexp = 19
+    you(w.hero).uexp = 19
     ev = grant_kill_xp(w, w.actors["m_0"], SeqRng(2))
     h = w.hero
-    assert h.ulevel == 2
-    assert h.uexp == 25  # 25 < newuexp(2) = 40: no carry
+    assert you(h).ulevel == 2
+    assert you(h).uexp == 25  # 25 < newuexp(2) = 40: no carry
     assert h.hp == h.max_hp == 27  # newhp: the port's flat base 2
-    assert h.uen == h.uenmax == h.uenpeak == 7  # the port's newpw gain
-    assert h.uhpinc[1] == 2
-    assert h.ueninc[1] == 7  # newpw records ueninc[ulevel] (exper.c 68-70)
-    assert h.ulevelmax == 2 and h.ulevelpeak == 2
+    assert you(h).uen == you(h).uenmax == you(h).uenpeak == 7  # the port's newpw gain
+    assert you(h).uhpinc[1] == 2
+    assert you(h).ueninc[1] == 7  # newpw records ueninc[ulevel] (exper.c 68-70)
+    assert you(h).ulevelmax == 2 and you(h).ulevelpeak == 2
     assert [e.text for e in ev if isinstance(e, MessageEvent)] == [
         "Welcome to experience level 2."
     ]
@@ -361,10 +362,10 @@ def test_level_up_carries_the_overflow_past_the_next_threshold():
     """pluslvl(TRUE) caps uexp at newuexp(ulevel + 1) - 1 (exper.c
     341-345) instead of carrying it into a second level."""
     w = make_world(monsters=[demo_goblin()])
-    w.hero.uexp = 199
+    you(w.hero).uexp = 199
     grant_kill_xp(w, w.actors["m_0"], SeqRng(1))
-    assert w.hero.ulevel == 2
-    assert w.hero.uexp == 39  # 199 + 6 = 205 >= 40: capped at 39
+    assert you(w.hero).ulevel == 2
+    assert you(w.hero).uexp == 39  # 199 + 6 = 205 >= 40: capped at 39
 
 
 def test_no_level_up_below_the_threshold():
@@ -372,11 +373,11 @@ def test_no_level_up_below_the_threshold():
     pluslvl, hence no newhp/newpw and no draw, and no message --
     more_experienced() is silent (exper.c 168-203)."""
     w = make_world(monsters=[demo_goblin()])
-    w.hero.uexp = 13
+    you(w.hero).uexp = 13
     ev = grant_kill_xp(w, w.actors["m_0"], SeqRng())
     assert ev == []
-    assert w.hero.ulevel == 1
-    assert w.hero.uexp == 19
+    assert you(w.hero).ulevel == 1
+    assert you(w.hero).uexp == 19
     assert w.hero.hp == 25  # no HP / Pw change
 
 
@@ -385,10 +386,10 @@ def test_newexplevel_grants_at_most_one_level_per_call():
     at most one level per gain -- the overflow past the NEXT threshold
     is forfeited, not re-rolled."""
     w = make_world()
-    w.hero.uexp = 100000
+    you(w.hero).uexp = 100000
     newexplevel(w, SeqRng(1))
-    assert w.hero.ulevel == 2
-    assert w.hero.uexp == 39
+    assert you(w.hero).ulevel == 2
+    assert you(w.hero).uexp == 39
 
 
 def test_level_up_draws_exactly_once_on_the_first_gain():
@@ -405,7 +406,7 @@ def test_level_up_draws_exactly_once_on_the_first_gain():
             return 2
 
     w = make_world(monsters=[demo_goblin()])
-    w.hero.uexp = 19
+    you(w.hero).uexp = 19
     rng = CountingRng()
     grant_kill_xp(w, w.actors["m_0"], rng)
     assert rng.count == 1  # the single newpw draw
@@ -418,15 +419,15 @@ def test_second_level_up_draws_nothing():
     simplification.  ueninc[2] is the record losexp() would subtract
     (exper.c 269)."""
     w = make_world(monsters=[demo_goblin()])
-    w.hero.ulevel = 2
-    w.hero.uexp = 39  # newuexp(2) = 40
-    w.hero.ueninc[1] = 7
+    you(w.hero).ulevel = 2
+    you(w.hero).uexp = 39  # newuexp(2) = 40
+    you(w.hero).ueninc[1] = 7
     grant_kill_xp(w, w.actors["m_0"], SeqRng())  # any draw: IndexError
     h = w.hero
-    assert h.ulevel == 3
-    assert h.uexp == 45
-    assert h.uen == 6  # the port's newpw ladder at level 2
-    assert h.ueninc[2] == 6
+    assert you(h).ulevel == 3
+    assert you(h).uexp == 45
+    assert you(h).uen == 6  # the port's newpw ladder at level 2
+    assert you(h).ueninc[2] == 6
 
 
 def test_regaining_a_lost_level_welcomes_back():
@@ -434,12 +435,12 @@ def test_regaining_a_lost_level_welcomes_back():
     u.ulevelmax is NOT lowered by losexp(), so a regained level
     compares equal and reads "Welcome back ..."."""
     w = make_world(monsters=[demo_goblin()])
-    w.hero.uexp = 19
+    you(w.hero).uexp = 19
     grant_kill_xp(w, w.actors["m_0"], SeqRng(1))
-    assert w.hero.ulevelmax == 2
+    assert you(w.hero).ulevelmax == 2
     losexp(w, "drained by a wraith")
-    assert w.hero.ulevel == 1
-    w.hero.uexp = newuexp(1)  # 20: crosses the threshold
+    assert you(w.hero).ulevel == 1
+    you(w.hero).uexp = newuexp(1)  # 20: crosses the threshold
     ev = newexplevel(w, SeqRng(1))  # the L1 -> 2 newpw draw
     assert [e.text for e in ev if isinstance(e, MessageEvent)] == [
         "Welcome back to experience level 2."
@@ -452,12 +453,12 @@ def test_pluslvl_non_incr_is_the_potion_path():
     then SETS uexp to newuexp(u.ulevel) instead of capping it
     (exper.c 346-348), so the new level starts on its threshold."""
     w = make_world()
-    w.hero.uen = w.hero.uenmax = w.hero.uenpeak = 7
+    you(w.hero).uen = you(w.hero).uenmax = you(w.hero).uenpeak = 7
     ev = pluslvl(w, False, SeqRng(2))
     h = w.hero
-    assert h.ulevel == 2
-    assert h.uexp == newuexp(1)  # the non-incr uexp set
-    assert h.uen == h.uenmax == h.uenpeak == 14  # 7 + the port's gain
+    assert you(h).ulevel == 2
+    assert you(h).uexp == newuexp(1)  # the non-incr uexp set
+    assert you(h).uen == you(h).uenmax == you(h).uenpeak == 14  # 7 + the port's gain
     assert [e.text for e in ev if isinstance(e, MessageEvent)] == [
         "You feel more experienced.",
         "Welcome to experience level 2.",
@@ -473,13 +474,13 @@ def test_pluslvl_at_max_level_gains_stats_but_no_level():
     (attrib.c 1133-1139), newpw at lim = max(4 - uenmax / 200, 1) = 4
     (exper.c 71-79) -- so C would stop the Pw at 4, not the port's 60."""
     w = make_world()
-    w.hero.ulevel = MAXULEV
-    w.hero.uexp = 12345
+    you(w.hero).ulevel = MAXULEV
+    you(w.hero).uexp = 12345
     ev = pluslvl(w, True, SeqRng())
-    assert w.hero.ulevel == MAXULEV
-    assert w.hero.uexp == 12345
+    assert you(w.hero).ulevel == MAXULEV
+    assert you(w.hero).uexp == 12345
     assert w.hero.max_hp == 27
-    assert w.hero.uenmax == 60  # the port's top newpw value
+    assert you(w.hero).uenmax == 60  # the port's top newpw value
     assert ev == []
 
 
@@ -487,10 +488,10 @@ def test_newexplevel_at_max_level_stays():
     """newuexp(MAXULEV) is never reached: the ``u.ulevel < MAXULEV``
     half of newexplevel's test shuts the gate for good."""
     w = make_world()
-    w.hero.ulevel = MAXULEV
-    w.hero.uexp = 10**9
+    you(w.hero).ulevel = MAXULEV
+    you(w.hero).uexp = 10**9
     assert newexplevel(w, SeqRng()) == []
-    assert w.hero.ulevel == MAXULEV
+    assert you(w.hero).ulevel == MAXULEV
 
 
 # ------------------------------------------------------------
@@ -506,7 +507,7 @@ def test_melee_kill_by_the_hero_grants_xp():
     worth 6, not the flat-stat 1."""
     w = make_world(monsters=[demo_goblin()])
     ev = apply_damage(w, "m_0", 8, DamageType.MELEE, "player")
-    assert w.hero.uexp == 6
+    assert you(w.hero).uexp == 6
     assert any(isinstance(e, DeathEvent) and e.by == "player" for e in ev)
 
 
@@ -538,7 +539,7 @@ def test_zap_kill_by_the_hero_grants_xp():
         w, "player", WandType.DEATH, Direction.E, SeqRng(1, 1, 1, 1, 1, 1, 1, 1)
     )
     assert not mon.alive
-    assert w.hero.uexp == 6
+    assert you(w.hero).uexp == 6
     assert any(isinstance(e, DeathEvent) and e.by == "player" for e in ev)
 
 
@@ -549,7 +550,7 @@ def test_non_hero_kills_grant_no_xp():
     for source in ("m_1", "trap:trap_0", "poison"):
         w = make_world(monsters=[demo_goblin(), demo_goblin(id="m_1", pos=(9, 4))])
         apply_damage(w, "m_0", 8, DamageType.MELEE, source)
-        assert w.hero.uexp == 0, source
+        assert you(w.hero).uexp == 0, source
 
 
 def test_hero_death_grants_no_xp():
@@ -558,7 +559,7 @@ def test_hero_death_grants_no_xp():
     w = make_world(monsters=[demo_goblin()])
     apply_damage(w, "player", 25, DamageType.MELEE, "m_0")
     assert not w.hero.alive
-    assert w.hero.uexp == 0
+    assert you(w.hero).uexp == 0
 
 
 def test_full_cave_clear_is_sixty_two_xp_reaching_level_three():
@@ -569,7 +570,7 @@ def test_full_cave_clear_is_sixty_two_xp_reaching_level_three():
     last.  62 is still far under newuexp(3) = 80, so the arc ends at
     level 3."""
     w = new_world(random.Random(42))
-    pw_before = w.hero.uenmax
+    pw_before = you(w.hero).uenmax
     kills = (
         ["goblin_%d" % i for i in range(4)]
         + ["orc_%d" % i for i in range(2)]
@@ -593,10 +594,10 @@ def test_full_cave_clear_is_sixty_two_xp_reaching_level_three():
             e.text for e in ev if isinstance(e, MessageEvent) and "Welcome" in e.text
         ]
     h = w.hero
-    assert h.ulevel == 3
-    assert h.uexp == 62
+    assert you(h).ulevel == 3
+    assert you(h).uexp == 62
     assert h.hp == h.max_hp == 29  # 25 + 2 + 2 (the draw-free newhp)
-    assert h.uenmax == pw_before + 7 + 6  # the two port newpw gains
+    assert you(h).uenmax == pw_before + 7 + 6  # the two port newpw gains
     assert welcomes == [
         "Welcome to experience level 2.",
         "Welcome to experience level 3.",
@@ -612,12 +613,12 @@ def test_full_cave_clear_is_sixty_two_xp_reaching_level_three():
 def level_two_hero():
     w = make_world()
     h = w.hero
-    h.ulevel = 2
+    you(h).ulevel = 2
     h.hp = h.max_hp = 27
-    h.uhpinc[1] = 2  # the L1 -> 2 increment
-    h.ueninc[1] = 7
-    h.uen = h.uenmax = h.uenpeak = 7
-    h.uexp = 45
+    you(h).uhpinc[1] = 2  # the L1 -> 2 increment
+    you(h).ueninc[1] = 7
+    you(h).uen = you(h).uenmax = you(h).uenpeak = 7
+    you(h).uexp = 45
     return w
 
 
@@ -633,11 +634,11 @@ def test_losexp_drains_one_level():
     w = level_two_hero()
     ev = losexp(w, "drained by a wraith")
     h = w.hero
-    assert h.ulevel == 1
+    assert you(h).ulevel == 1
     assert h.max_hp == 25  # 27 - uhpinc[1]
     assert h.hp == 25
-    assert h.uenmax == 0 and h.uen == 0  # 7 - ueninc[1], floor 0
-    assert h.uexp == 19  # newuexp(1) - 1
+    assert you(h).uenmax == 0 and you(h).uen == 0  # 7 - ueninc[1], floor 0
+    assert you(h).uexp == 19  # newuexp(1) - 1
     assert any(e.text == "Goodbye level 2." for e in ev)
 
 
@@ -648,7 +649,7 @@ def test_losexp_floors_uhpmax_at_the_lifesaving_minimum():
     The follow-up `if (u.uhpmax > olduhpmax) setuhpmax(olduhpmax)`
     forbids the clamp from ever RAISING max hp (exper.c 260-261)."""
     w = level_two_hero()
-    w.hero.uhpinc[1] = 20  # 27 - 20 = 7 < max(ulevel 1, 10) -> 10
+    you(w.hero).uhpinc[1] = 20  # 27 - 20 = 7 < max(ulevel 1, 10) -> 10
     losexp(w, "drained by a wraith")
     assert w.hero.max_hp == 10
 
@@ -659,7 +660,7 @@ def test_losexp_at_level_one_with_drainer_is_fatal():
     then done(DIED) runs with svk.killer.name = drainer, KILLED_BY
     (exper.c 232-238)."""
     w = make_world()
-    w.hero.uexp = 19
+    you(w.hero).uexp = 19
     ev = losexp(w, "drained by a wraith")
     assert not w.hero.alive
     assert any(isinstance(e, DeathEvent) and e.by == "drained by a wraith" for e in ev)
@@ -674,11 +675,11 @@ def test_losexp_at_level_one_without_drainer_resets_xp():
     resists_drli() early return is still checked for a NULL drainer
     (only "#levelchange" skips it, exper.c 212-217)."""
     w = make_world()
-    w.hero.uexp = 19
+    you(w.hero).uexp = 19
     ev = losexp(w, None)
     assert w.hero.alive
-    assert w.hero.ulevel == 1
-    assert w.hero.uexp == 0
+    assert you(w.hero).ulevel == 1
+    assert you(w.hero).uexp == 0
     assert all("Goodbye" not in e.text for e in ev if isinstance(e, MessageEvent))
 
 
@@ -688,9 +689,9 @@ def test_losexp_levelchange_is_never_fatal():
     resists_drli() check -- so the level-1 reset happens without
     dying."""
     w = make_world()
-    w.hero.uexp = 19
+    you(w.hero).uexp = 19
     ev = losexp(w, "#levelchange")
     assert w.hero.alive
-    assert w.hero.ulevel == 1
-    assert w.hero.uexp == 0
+    assert you(w.hero).ulevel == 1
+    assert you(w.hero).uexp == 0
     assert all("Goodbye" not in e.text for e in ev if isinstance(e, MessageEvent))

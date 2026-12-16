@@ -106,7 +106,13 @@ from core.commands import (
 )
 from core.hunger import HU_STAT
 from core.items import wielded_of
-from core.types import HungerState, Monster, Pos, World
+from core.types import (
+    HungerState,
+    Monster,
+    Pos,
+    World,
+    you,
+)
 from core.worldgen import CAVERN, DEFAULT_DEPTH, DEMO, MKLEV, new_world
 from core.worn import uac
 
@@ -319,18 +325,18 @@ def view(
         "hero": {
             "hp": hero.hp,
             "max_hp": hero.max_hp,
-            "level": hero.ulevel,
-            "xp": hero.uexp,
-            "pw": hero.uen,
-            "max_pw": hero.uenmax,
+            "level": you(hero).ulevel,
+            "xp": you(hero).uexp,
+            "pw": you(hero).uen,
+            "max_pw": you(hero).uenmax,
             "ac": uac(world, hero),
             "weapon": weapon.name if weapon is not None else "bare hands",
             # the hunger text is the hu_stat[] row, blank while not
             # hungry (C: botl.c prints it only when uhs != NOT_HUNGRY)
             "hunger": (
                 ""
-                if hero.uhs == HungerState.NOT_HUNGRY
-                else HU_STAT[int(hero.uhs)].strip()
+                if you(hero).uhs == HungerState.NOT_HUNGRY
+                else HU_STAT[int(you(hero).uhs)].strip()
             ),
             # the running occupation (C: the go.occtxt bottom line)
             "occupation": (

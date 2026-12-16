@@ -36,7 +36,11 @@ from core.invent import (
     weight_cap,
 )
 from core.objects import ObjClass, ObjType, Prop, W_ARMF, W_RINGL
-from core.types import Item, ObjectType
+from core.types import (
+    Item,
+    ObjectType,
+    you,
+)
 from conftest import make_hero, make_world
 
 
@@ -93,7 +97,7 @@ def test_weight_cap_levitation_lifts_the_ceiling():
     here (unlike the wounded-leg arm, which the demo cannot reach) the
     cap EXCEEDS it, so the clamp is lifted."""
     w = make_world(hero=make_hero(ustr=40, ucon=40))
-    w.hero.intrinsics = {Prop.LEVITATION}
+    you(w.hero).intrinsics = {Prop.LEVITATION}
     assert weight_cap(w.hero) == WT_WEIGHTCAP_STRCON * 80 + WT_WEIGHTCAP_SPARE
 
 

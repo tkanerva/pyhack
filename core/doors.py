@@ -64,6 +64,7 @@ from .types import (
     TerrainType,
     World,
     is_door,
+    you,
 )
 from .vision import recalc_block_point
 
@@ -102,7 +103,7 @@ def open_door(world: World, pos: Pos, rng) -> List[Event]:
             return [MessageEvent("This door is already open.")]
         return [MessageEvent("This door is locked.")]
     # C: rnl(20) < (STR + DEX + CON) / 3 -- the CURR stats
-    if rng.rnl(20, 0) < (hero.ustr + hero.udex + hero.ucon) // 3:
+    if rng.rnl(20, 0) < (you(hero).ustr + you(hero).udex + you(hero).ucon) // 3:
         events: List[Event] = [MessageEvent("The door opens.")]
         if tile.door_mask & DoorMask.TRAPPED:
             # C: b_trapped("door", FINGER) -- trap.c's door trap
@@ -139,7 +140,7 @@ def close_door(world: World, pos: Pos, rng) -> List[Event]:
         return [MessageEvent("This door is already closed.")]
     if tile.door_mask & DoorMask.ISOPEN:
         hero = world.hero
-        if rng.rn2(25) < (hero.ustr + hero.udex + hero.ucon) // 3:
+        if rng.rn2(25) < (you(hero).ustr + you(hero).udex + you(hero).ucon) // 3:
             tile.door_mask = DoorMask.CLOSED
             recalc_block_point(world, pos)
             return [MessageEvent("The door closes.")]

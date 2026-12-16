@@ -31,7 +31,11 @@ from __future__ import annotations
 from typing import List
 
 from .events import Event
-from .types import MAXULEV, World
+from .types import (
+    MAXULEV,
+    World,
+    you,
+)
 
 
 def spell_lev_pw(lev: int) -> int:
@@ -72,16 +76,16 @@ def init_energy(world: World, rng) -> None:
     Adds exactly ONE rng draw (the newpw rnd(3)).
     """
     hero = world.hero
-    pw = newpw(hero.ulevel, rng)
-    hero.uen = hero.uenmax = hero.uenpeak = pw
-    hero.ueninc[0] = pw
+    pw = newpw(you(hero).ulevel, rng)
+    you(hero).uen = you(hero).uenmax = you(hero).uenpeak = pw
+    you(hero).ueninc[0] = pw
 
 
 def drain_energy(world: World, actor_id: str, amount: int) -> None:
     """C: the drain in spelleffects() -- after a successful cast, the
     cost is subtracted from the caster's Pw (floored at 0)."""
     actor = world.actors[actor_id]
-    actor.uen = max(0, actor.uen - amount)
+    you(actor).uen = max(0, you(actor).uen - amount)
 
 
 def tick_energy(world: World, turn: int, rng) -> List[Event]:
@@ -95,12 +99,12 @@ def tick_energy(world: World, turn: int, rng) -> List[Event]:
     newpw / losexp bookkeeping; see the module docstring).
     """
     hero = world.hero
-    if not hero.alive or hero.uen >= hero.uenmax:
+    if not hero.alive or you(hero).uen >= you(hero).uenmax:
         return []
-    if 1 <= hero.ulevel <= MAXULEV:
-        period = MAXULEV + 8 - hero.ulevel
+    if 1 <= you(hero).ulevel <= MAXULEV:
+        period = MAXULEV + 8 - you(hero).ulevel
     else:
         period = MAXULEV + 7
     if period > 0 and turn % period == 0:
-        hero.uen += 1
+        you(hero).uen += 1
     return []

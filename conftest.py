@@ -17,6 +17,7 @@ from core.types import (
     Trap,
     TrapType,
     World,
+    You,
 )
 
 MONSTER_STATS = {
@@ -34,13 +35,55 @@ def make_map(width=12, height=8, walls=()):
     return Map(tiles)
 
 
+# the hero extra's fields (C: struct you, include/you.h): the hero
+# fixtures keep writing `uhunger=` / `ulevel=` / ... as keywords (or
+# poke `hero.you.uhunger` directly); this helper builds the
+# ``Monster.you`` extra for them (PLAN-MONSTER-SPLIT.md Phase 2)
+YOU_FIELDS = (
+    "ulevel",
+    "uexp",
+    "urexp",
+    "ulevelmax",
+    "ulevelpeak",
+    "ustr",
+    "ucon",
+    "udex",
+    "uwis",
+    "uint",
+    "ucha",
+    "uen",
+    "uenmax",
+    "uenpeak",
+    "ueninc",
+    "uhpinc",
+    "uhunger",
+    "uhs",
+    "fainted",
+    "umconf",
+    "twoweap",
+    "skills",
+    "intrinsics",
+)
+
+
 def make_hero(pos=(6, 4), hp=25, **kw):
     """A hero with a `PerMonst` type, like the demo's (C:
     gy.youmonst.data is mons[PM_HUMAN]; worldgen._make_hero sets the
     same row).  `mdata` is what `dmgval(otmp, &gy.youmonst)`,
     `bigmonst(&youmonst)` and `passiveum`'s scan read, so a hero
     without it cannot be the target of the ported projectile code.
-    The flat `ac` / `damage` overrides stay, as in the demo."""
+    The flat `ac` / `damage` overrides stay, as in the demo.
+
+    The hero ALWAYS carries its `You` extra (the hero-only `u.*`
+    fields; a plain monster has none -- PLAN-MONSTER-SPLIT.md Phase
+    2); a `uhunger=` / `ulevel=` keyword lands in the extra.
+    """
+    hero_kw = {key: kw.pop(key) for key in YOU_FIELDS if key in kw}
+    extra = kw.pop("you", None)
+    if extra is None:
+        extra = You()
+    for key, value in hero_kw.items():
+        setattr(extra, key, value)
     defaults = dict(
         id="player",
         name="Hero",
@@ -51,6 +94,7 @@ def make_hero(pos=(6, 4), hp=25, **kw):
         damage=2,
         is_hero=True,
         mdata=MONS[PM_HUMAN],
+        you=extra,
     )
     defaults.update(kw)
     return Monster(**defaults)

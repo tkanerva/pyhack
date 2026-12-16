@@ -257,6 +257,7 @@ from .types import (
     Pos,
     World,
     is_door,
+    you,
 )
 from .vision import can_see, m_can_see, m_can_see_u, recalc_block_point
 from .worn import is_metallic, is_rustprone  # C: worn imports nothing of ours
@@ -2394,7 +2395,9 @@ def _in_line(world: World, mon: Monster) -> bool:
     hero = world.hero
     hero_row = hero.mdata
     limit = (
-        20 if hero_row is not None and throws_rocks(hero_row) else hero.ustr // 2 + 1
+        20
+        if hero_row is not None and throws_rocks(hero_row)
+        else you(hero).ustr // 2 + 1
     )
     return distmin(mon.pos, hero.pos) <= limit
 

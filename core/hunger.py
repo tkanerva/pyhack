@@ -119,7 +119,14 @@ from .objects import (
 )
 from .props import has_property
 from .rules import apply_damage, current_ability
-from .types import DamageType, HungerState, Item, Monster, World
+from .types import (
+    DamageType,
+    HungerState,
+    Item,
+    Monster,
+    World,
+    you,
+)
 from .worn import which_armor
 
 
@@ -151,8 +158,8 @@ def init_uhunger(world: World, actor_id: str) -> None:
     """C: init_uhunger() (src/eat.c) -- the gauge to 900 / NOT_HUNGRY
     (hero init, life-saving, the prayer results)."""
     mon = world.actors[actor_id]
-    mon.uhunger = HUNGER_START
-    mon.uhs = HungerState.NOT_HUNGRY
+    you(mon).uhunger = HUNGER_START
+    you(mon).uhs = HungerState.NOT_HUNGRY
 
 
 # ------------------------------------------------------------
@@ -180,7 +187,7 @@ def newuhs(world: World, actor_id: str, incr: bool, rng) -> List[Event]:
     C phrases the HUNGRY / WEAK messages differently for the two
     directions."""
     mon = world.actors[actor_id]
-    h = mon.uhunger
+    h = you(mon).uhunger
     events: List[Event] = []
     newhs = hunger_state(h)
 
@@ -189,24 +196,24 @@ def newuhs(world: World, actor_id: str, incr: bool, rng) -> List[Event]:
         # this is NEGATIVE, so 20 - div WIDENS the faint roll and
         # 10 - div LENGTHENS the faint (the deeper the deficit)
         div = sgn(h) * ((abs(h) + 5) // 10)
-        if mon.fainted > 0:
+        if you(mon).fainted > 0:
             # C: is_fainted()
             newhs = HungerState.FAINTED
         if (
-            int(mon.uhs) <= int(HungerState.WEAK)
+            int(you(mon).uhs) <= int(HungerState.WEAK)
             # C: rn2(20 - div) >= 19 -- 0-based, fires on its TOP values
             or _rn2(rng, 20 - div) >= 19
         ):
-            if mon.fainted == 0:
+            if you(mon).fainted == 0:
                 # C: !is_fainted() && gm.multi >= 0
-                mon.fainted = 10 - div
+                you(mon).fainted = 10 - div
                 events.append(MessageEvent("You faint from lack of food."))
                 newhs = HungerState.FAINTED
             # C: the HDeaf increment + nomul -- no deafness, the
             # fainted counter IS the multi (PLAN-HUNGER.md 4)
         elif h < -(100 + 10 * current_ability(mon, "con")):
             # C: ACURR(A_CON); done(STARVING), killer "starvation"
-            mon.uhs = HungerState.STARVED
+            you(mon).uhs = HungerState.STARVED
             events.append(MessageEvent("You die from starvation."))
             events += apply_damage(
                 world,
@@ -218,7 +225,7 @@ def newuhs(world: World, actor_id: str, incr: bool, rng) -> List[Event]:
             )
             return events
 
-    if newhs != mon.uhs:
+    if newhs != you(mon).uhs:
         # C: ATEMP(A_STR) = -1 entering WEAK / 0 leaving it -- no
         # ability base/temp split in pyhack yet (PLAN-HUNGER.md 5.1);
         # the state change is tracked and messaged, the STR effect
@@ -239,12 +246,12 @@ def newuhs(world: World, actor_id: str, incr: bool, rng) -> List[Event]:
             else:
                 text = "You are beginning to feel weak."
             events.append(MessageEvent(text))
-        mon.uhs = newhs
+        you(mon).uhs = newhs
         # C: `if ((Upolyd ? u.mh : u.uhp) < 1)` -- "hunger and
         # exhaustion" (killer "exhaustion"); unreachable in pyhack
         # (apply_damage already kills at hp 0), kept for fidelity
         if mon.alive and mon.hp < 1:
-            mon.uhs = HungerState.STARVED
+            you(mon).uhs = HungerState.STARVED
             events.append(MessageEvent("You die from hunger and exhaustion."))
             events += apply_damage(
                 world,
@@ -314,13 +321,13 @@ def tick_hunger(world: World, actor_id: str, rng) -> List[Event]:
     # Slow_digestion (an intrinsic OR a worn ring) and the fainted slowdown.
     # Unaware is fainted / unconscious, so the roll (and the draw) is made
     # only while fainted.
-    if mon.fainted > 0:
+    if you(mon).fainted > 0:
         # C: !rn2(10) -- a zero draw is the slow metabolism (1 turn in 10)
         metabolism = _rn2(rng, 10) == 0
     else:
         metabolism = True
     if metabolism and not has_property(world, mon, Prop.SLOW_DIGESTION):
-        mon.uhunger -= 1  # C: ordinary food consumption
+        you(mon).uhunger -= 1  # C: ordinary food consumption
 
     if _accessory_can_burn(world, mon):
         # C: accessorytime = rn2(20) -- 0..19 (case 0 is the slow-digestion
@@ -331,16 +338,16 @@ def tick_hunger(world: World, actor_id: str, rng) -> List[Event]:
         if accessorytime % 2:  # odd
             if has_property(world, mon, Prop.REGENERATION):
                 # C: (HRegeneration & ~FROMFORM) || (ERegeneration & ~...)
-                mon.uhunger -= 1
+                you(mon).uhunger -= 1
             if near_capacity(mon) > SLT_ENCUMBER:
                 # C: the encumbered burn (eat.c 3202-3203) -- a separate
                 # decrement, NOT gated on regeneration (PLAN-INVENT D)
-                mon.uhunger -= 1
+                you(mon).uhunger -= 1
         else:  # even
             if has_property(world, mon, Prop.HUNGER):
-                mon.uhunger -= 1  # C: Hunger
+                you(mon).uhunger -= 1  # C: Hunger
             if has_property(world, mon, Prop.CONFLICT):
-                mon.uhunger -= 1  # C: HConflict || (EConflict & ~W_ARTI)
+                you(mon).uhunger -= 1  # C: HConflict || (EConflict & ~W_ARTI)
             if accessorytime == 0:
                 # C: the armor slow-digestion burns nutrition (it is
                 # not a ring, so the ring turns do not cover it)
@@ -349,20 +356,20 @@ def tick_hunger(world: World, actor_id: str, rng) -> List[Event]:
                     and (left is None or left.otyp != O.RIN_SLOW_DIGESTION)
                     and (right is None or right.otyp != O.RIN_SLOW_DIGESTION)
                 ):
-                    mon.uhunger -= 1
+                    you(mon).uhunger -= 1
             elif accessorytime == 4:
                 if _ring_burns(left):
-                    mon.uhunger -= 1
+                    you(mon).uhunger -= 1
             elif accessorytime == 8:
                 amul = which_armor(world, mon, W_AMUL)
                 if amul is not None and amul.otyp != O.FAKE_AMULET_OF_YENDOR:
-                    mon.uhunger -= 1
+                    you(mon).uhunger -= 1
             elif accessorytime == 12:
                 if _ring_burns(right):
-                    mon.uhunger -= 1
+                    you(mon).uhunger -= 1
             elif accessorytime == 16:
                 if any(it.otyp == O.AMULET_OF_YENDOR for it in mon.inventory):
-                    mon.uhunger -= 1
+                    you(mon).uhunger -= 1
 
     return newuhs(world, actor_id, True, rng)
 
@@ -380,7 +387,7 @@ def choke(world: World, actor_id: str, item: Optional[Item], rng) -> List[Event]
     death -- choking is in C nearly always fatal.  `item` is the food
     being choked on (C: foodword = "food" for FOOD_CLASS items)."""
     mon = world.actors[actor_id]
-    if mon.uhs != HungerState.SATIATED:
+    if you(mon).uhs != HungerState.SATIATED:
         return []
     events: List[Event] = []
     if _rn2(rng, 20) == 0:  # C: !rn2(20) -- survives 1 in 20
@@ -413,10 +420,10 @@ def lesshungry(
     the bare choke(0) -> "You choke over it.")."""
     mon = world.actors[actor_id]
     events: List[Event] = []
-    mon.uhunger += num
-    if mon.uhunger >= HUNGER_CAP:
+    you(mon).uhunger += num
+    if you(mon).uhunger >= HUNGER_CAP:
         events += choke(world, actor_id, item, rng)
-    elif mon.uhunger >= FULL_WARN:
+    elif you(mon).uhunger >= FULL_WARN:
         if not has_property(world, mon, Prop.HUNGER):  # C: !Hunger
             events.append(
                 MessageEvent("You're having a hard time getting all of it down.")
@@ -428,7 +435,7 @@ def morehungry(world: World, actor_id: str, num: int, rng) -> List[Event]:
     """C: morehungry() (src/eat.c) -- the gauge DOWN (after vomiting,
     after feats of magic): newuhs(TRUE)."""
     mon = world.actors[actor_id]
-    mon.uhunger -= num
+    you(mon).uhunger -= num
     return newuhs(world, actor_id, True, rng)
 
 
@@ -456,9 +463,9 @@ def _fprefx(world: World, mon: Monster, item: Item) -> List[Event]:
     if item.otyp == O.FOOD_RATION:
         # C: "200+800 remains below 1000+1, the satiation threshold";
         # "700-1+800 remains below 1500, the choking threshold"
-        if mon.uhunger <= 200:
+        if you(mon).uhunger <= 200:
             return [MessageEvent("This food really hits the spot!")]
-        if mon.uhunger < 700:
+        if you(mon).uhunger < 700:
             return [MessageEvent("This satiates your stomach!")]
         return []
     if item.otyp == O.TRIPE_RATION:
@@ -525,8 +532,8 @@ def _meal(
                 # do_reset_eat: the meal ends, no message
                 return []
             full = object_type(item.otyp).nutrition
-            pre = mon.uhs
-            pre_h = mon.uhunger
+            pre = you(mon).uhs
+            pre_h = you(mon).uhunger
             ev += lesshungry(world, actor_id, nmod, rng, item=item)
             item.oeaten = min(item.oeaten + nmod, full)
             if not mon.alive:
@@ -609,8 +616,8 @@ def eat_food(world: World, actor_id: str, item_id: str, rng) -> List[Event]:
         events += _fprefx(world, mon, item)
     # the first bite (C: the start_eating bite) -- the meal chokes
     # with its food (C: bite() -> choke(piece))
-    pre = mon.uhs
-    pre_h = mon.uhunger
+    pre = you(mon).uhs
+    pre_h = you(mon).uhunger
     events += lesshungry(world, actor_id, nmod, rng, item=item)
     item.oeaten = min(item.oeaten + nmod, full)
     if item.oeaten >= full:

@@ -132,7 +132,12 @@ from .objects import (
     W_WEAPONS,
     W_WEP,
 )
-from .types import Item, Monster, World
+from .types import (
+    Item,
+    Monster,
+    World,
+    you,
+)
 
 # C: hack.h 1278-1281 -- the BUC listing types (the display group's
 # count_buc / tally_BUCX vocabulary)
@@ -848,7 +853,7 @@ def max_capacity(mon: Monster) -> int:
 def _current_ability(mon: Monster, which: str) -> int:
     """rules.current_ability, inlined (the import-cycle guard): the base
     ability plus the ``spe`` of every worn ability ring of this kind."""
-    base = {"str": mon.ustr, "con": mon.ucon}[which]
+    base = {"str": you(mon).ustr, "con": you(mon).ucon}[which]
     ring = {
         "str": int(ObjType.RIN_GAIN_STRENGTH),
         "con": int(ObjType.RIN_GAIN_CONSTITUTION),
@@ -867,7 +872,7 @@ def _has_levitation(mon: Monster) -> bool:
     guard): the actor is levitating if the LEVITATION property is in the
     intrinsic set or conveyed by worn gear.  Only the weight_cap cap arm
     reads it; the full property machinery stays in core.props."""
-    if Prop.LEVITATION in mon.intrinsics:
+    if Prop.LEVITATION in you(mon).intrinsics:
         return True
     for it in mon.inventory:
         if it.owornmask and int(OBJECTS[it.otyp].oprop) == int(Prop.LEVITATION):
@@ -1169,7 +1174,7 @@ def display_wielded(world: World, mon: Monster) -> List[str]:
     if uwep is None:
         return [f"You are {wield.empty_handed(world, mon)}."]
     lines = [prinv(mon, uwep)]
-    if mon.twoweap:
+    if you(mon).twoweap:
         swap = _slot(mon, W_SWAPWEP)
         if swap is not None:
             lines.append(prinv(mon, swap))

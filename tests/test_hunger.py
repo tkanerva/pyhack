@@ -52,7 +52,11 @@ from core.objects import (
 )
 from core.rules import current_ability, tick_actor
 from core.spells import cast_spell
-from core.types import Item, ObjectType
+from core.types import (
+    Item,
+    ObjectType,
+    you,
+)
 from conftest import SeqRng, assert_item_locations, make_world
 
 O = ObjType  # noqa: E741 -- the house alias for the object table
@@ -136,9 +140,9 @@ def sword():
 
 
 def set_hunger(w, h, uhs=None, fainted=0):
-    w.hero.uhunger = h
-    w.hero.uhs = uhs if uhs is not None else hunger_state(h)
-    w.hero.fainted = fainted
+    you(w.hero).uhunger = h
+    you(w.hero).uhs = uhs if uhs is not None else hunger_state(h)
+    you(w.hero).fainted = fainted
 
 
 def texts(ev):
@@ -182,9 +186,9 @@ def test_monster_defaults_are_the_c_start():
     NOT_HUNGRY; src/u_init.c calls it for the hero, and life saving /
     the prayer results call it again."""
     w = make_world()
-    assert w.hero.uhunger == 900
-    assert w.hero.uhs == NOT_HUNGRY
-    assert w.hero.fainted == 0
+    assert you(w.hero).uhunger == 900
+    assert you(w.hero).uhs == NOT_HUNGRY
+    assert you(w.hero).fainted == 0
 
 
 # ------------------------------------------------------------
@@ -229,8 +233,8 @@ def test_init_uhunger_restores_the_gauge():
     w = make_world()
     set_hunger(w, -50, uhs=FAINTED, fainted=10)
     init_uhunger(w, "player")
-    assert w.hero.uhunger == 900
-    assert w.hero.uhs == NOT_HUNGRY
+    assert you(w.hero).uhunger == 900
+    assert you(w.hero).uhs == NOT_HUNGRY
 
 
 # ------------------------------------------------------------
@@ -249,13 +253,13 @@ def test_newuhs_hungry_messages():
     assert texts(newuhs(w, "player", True, SeqRng())) == [
         "You are beginning to feel hungry."
     ]
-    assert w.hero.uhs == HUNGRY
+    assert you(w.hero).uhs == HUNGRY
     set_hunger(w, 144, uhs=NOT_HUNGRY)
     assert texts(newuhs(w, "player", True, SeqRng())) == ["You feel hungry."]
     # entering HUNGRY while the gauge rises (incr=False):
     set_hunger(w, 100, uhs=WEAK)
     assert texts(newuhs(w, "player", False, SeqRng())) == ["You only feel hungry now."]
-    assert w.hero.uhs == HUNGRY
+    assert you(w.hero).uhs == HUNGRY
 
 
 def test_newuhs_weak_messages():
@@ -269,7 +273,7 @@ def test_newuhs_weak_messages():
     assert texts(newuhs(w, "player", True, SeqRng())) == [
         "You are beginning to feel weak."
     ]
-    assert w.hero.uhs == WEAK
+    assert you(w.hero).uhs == WEAK
     set_hunger(w, 44, uhs=HUNGRY)
     assert texts(newuhs(w, "player", True, SeqRng())) == ["You feel weak."]
     set_hunger(w, 44, uhs=HUNGRY)
@@ -285,10 +289,10 @@ def test_newuhs_no_message_without_state_change():
     assert newuhs(w, "player", True, SeqRng()) == []
     set_hunger(w, 1000, uhs=NOT_HUNGRY)
     assert texts(newuhs(w, "player", False, SeqRng())) == []
-    assert w.hero.uhs == NOT_HUNGRY  # 1000 is not > 1000
+    assert you(w.hero).uhs == NOT_HUNGRY  # 1000 is not > 1000
     set_hunger(w, 1001, uhs=NOT_HUNGRY)
     assert texts(newuhs(w, "player", False, SeqRng())) == []
-    assert w.hero.uhs == SATIATED
+    assert you(w.hero).uhs == SATIATED
 
 
 # ------------------------------------------------------------
@@ -306,8 +310,8 @@ def test_newuhs_first_faint_needs_no_roll():
     set_hunger(w, 0, uhs=WEAK)
     ev = newuhs(w, "player", True, SeqRng())
     assert texts(ev) == ["You faint from lack of food."]
-    assert w.hero.uhs == FAINTED
-    assert w.hero.fainted == 10
+    assert you(w.hero).uhs == FAINTED
+    assert you(w.hero).fainted == 10
 
 
 def test_newuhs_faint_duration_grows_with_the_deficit():
@@ -317,8 +321,8 @@ def test_newuhs_faint_duration_grows_with_the_deficit():
     w = make_world()
     set_hunger(w, -50, uhs=WEAK)  # div = -5 -> 10 - (-5) = 15
     newuhs(w, "player", True, SeqRng())
-    assert w.hero.fainted == 15
-    assert w.hero.uhs == FAINTED
+    assert you(w.hero).fainted == 15
+    assert you(w.hero).uhs == FAINTED
 
 
 def test_newuhs_faint_roll_path():
@@ -329,12 +333,12 @@ def test_newuhs_faint_roll_path():
     w = make_world()
     set_hunger(w, -20, uhs=FAINTING)  # div -2 -> rn2(22)
     newuhs(w, "player", True, SeqRng(19))
-    assert w.hero.uhs == FAINTED
-    assert w.hero.fainted == 12  # 10 - (-2)
+    assert you(w.hero).uhs == FAINTED
+    assert you(w.hero).fainted == 12  # 10 - (-2)
     set_hunger(w, -20, uhs=FAINTING)
     assert newuhs(w, "player", True, SeqRng(18)) == []
-    assert w.hero.uhs == FAINTING
-    assert w.hero.fainted == 0
+    assert you(w.hero).uhs == FAINTING
+    assert you(w.hero).fainted == 0
 
 
 def test_newuhs_fainted_stays_fainted():
@@ -345,8 +349,8 @@ def test_newuhs_fainted_stays_fainted():
     w = make_world()
     set_hunger(w, -20, uhs=FAINTED, fainted=7)
     assert newuhs(w, "player", True, SeqRng(19)) == []
-    assert w.hero.uhs == FAINTED
-    assert w.hero.fainted == 7
+    assert you(w.hero).uhs == FAINTED
+    assert you(w.hero).fainted == 7
 
 
 def test_newuhs_starvation():
@@ -359,7 +363,7 @@ def test_newuhs_starvation():
     set_hunger(w, -221, uhs=FAINTING)  # div -22 -> rn2(42)
     ev = newuhs(w, "player", True, SeqRng(1))
     assert texts(ev) == ["You die from starvation.", "💀 You are dead!"]
-    assert w.hero.uhs == STARVED
+    assert you(w.hero).uhs == STARVED
     assert not w.hero.alive and w.hero.hp == 0
     deaths = [e for e in ev if isinstance(e, DeathEvent)]
     assert len(deaths) == 1 and deaths[0].by == "starvation"
@@ -374,7 +378,7 @@ def test_newuhs_starvation_floor_reads_the_current_con():
     set_hunger(w, -221, uhs=FAINTING)
     assert newuhs(w, "player", True, SeqRng(1)) == []
     assert w.hero.alive
-    assert w.hero.uhs == FAINTING
+    assert you(w.hero).uhs == FAINTING
 
 
 def test_newuhs_exhaustion_guard():
@@ -387,7 +391,7 @@ def test_newuhs_exhaustion_guard():
     w.hero.hp = 0  # inconsistent state, for the guard
     ev = newuhs(w, "player", True, SeqRng())
     assert texts(ev) == ["You feel weak.", "You die from hunger and exhaustion."]
-    assert w.hero.uhs == STARVED  # the port's death bookkeeping
+    assert you(w.hero).uhs == STARVED  # the port's death bookkeeping
 
 
 # ------------------------------------------------------------
@@ -405,13 +409,13 @@ def test_tick_actor_faint_countdown():
     w = make_world()
     set_hunger(w, 0, uhs=FAINTED, fainted=2)
     assert tick_actor(w, "player", SeqRng()) == []
-    assert w.hero.fainted == 1
-    assert w.hero.uhs == FAINTED
+    assert you(w.hero).fainted == 1
+    assert you(w.hero).uhs == FAINTED
     ev = tick_actor(w, "player", SeqRng())
     assert texts(ev) == ["You regain consciousness."]
-    assert w.hero.fainted == 0
+    assert you(w.hero).fainted == 0
     # C: unfaint() -- if (u.uhs > FAINTING) u.uhs = FAINTING
-    assert w.hero.uhs == FAINTING
+    assert you(w.hero).uhs == FAINTING
 
 
 def test_step_fainted_hero_takes_no_action():
@@ -426,8 +430,8 @@ def test_step_fainted_hero_takes_no_action():
     # NOTHING.
     ev = step(w, MoveCommand(1, 0), SeqRng(9, 1))
     assert w.hero.pos == (6, 4)
-    assert w.hero.fainted == 4  # the tick, not the action, moved it
-    assert w.hero.uhunger == 0
+    assert you(w.hero).fainted == 4  # the tick, not the action, moved it
+    assert you(w.hero).uhunger == 0
     assert ev == []
 
 
@@ -442,11 +446,11 @@ def test_step_fainted_hero_recovers_and_acts():
     ev = step(w, MoveCommand(1, 0), SeqRng(1))
     assert texts(ev) == ["You regain consciousness."]
     assert w.hero.pos == (6, 4)  # the recovery round is a pass
-    assert w.hero.uhs == FAINTING
-    assert w.hero.uhunger == -1  # the ticker ran this round
+    assert you(w.hero).uhs == FAINTING
+    assert you(w.hero).uhunger == -1  # the ticker ran this round
     ev = step(w, MoveCommand(1, 0), SeqRng(1))
     assert w.hero.pos == (7, 4)  # the gate opened
-    assert w.hero.uhunger == -2
+    assert you(w.hero).uhunger == -2
 
 
 # ------------------------------------------------------------
@@ -464,7 +468,7 @@ def test_tick_hunger_bare_hero_costs_one_and_no_draws():
     w = make_world()
     set_hunger(w, 900)
     assert tick_hunger(w, "player", SeqRng()) == []
-    assert w.hero.uhunger == 899
+    assert you(w.hero).uhunger == 899
 
 
 def test_tick_hunger_dead_hero_is_skipped():
@@ -476,7 +480,7 @@ def test_tick_hunger_dead_hero_is_skipped():
     set_hunger(w, 900)
     w.hero.alive = False
     assert tick_hunger(w, "player", SeqRng()) == []
-    assert w.hero.uhunger == 900
+    assert you(w.hero).uhunger == 900
 
 
 def test_tick_hunger_fainted_slow_metabolism():
@@ -486,10 +490,10 @@ def test_tick_hunger_fainted_slow_metabolism():
     w = make_world()
     set_hunger(w, 900, fainted=5)
     tick_hunger(w, "player", SeqRng(0))
-    assert w.hero.uhunger == 899
+    assert you(w.hero).uhunger == 899
     set_hunger(w, 900, fainted=5)
     tick_hunger(w, "player", SeqRng(9))
-    assert w.hero.uhunger == 900
+    assert you(w.hero).uhunger == 900
 
 
 # ------------------------------------------------------------
@@ -502,13 +506,13 @@ def test_tick_hunger_odd_regeneration():
     REGENERATION property (eat.c 3197-3203); the even half does not
     look at it at all."""
     w = make_world()
-    w.hero.intrinsics = {Prop.REGENERATION}
+    you(w.hero).intrinsics = {Prop.REGENERATION}
     set_hunger(w, 900)
     tick_hunger(w, "player", SeqRng(1))  # accessorytime 1 (odd)
-    assert w.hero.uhunger == 898
+    assert you(w.hero).uhunger == 898
     set_hunger(w, 900)
     tick_hunger(w, "player", SeqRng(4))  # accessorytime 4 (even)
-    assert w.hero.uhunger == 899
+    assert you(w.hero).uhunger == 899
 
 
 def test_tick_hunger_odd_encumbrance_burn():
@@ -533,10 +537,10 @@ def test_tick_hunger_odd_encumbrance_burn():
     assert near_capacity(w.hero) > 1  # the fixture is overloaded
     set_hunger(w, 900)
     tick_hunger(w, "player", SeqRng(1))  # accessorytime 1 (odd)
-    assert w.hero.uhunger == 898  # ordinary -1, encumbered -1
+    assert you(w.hero).uhunger == 898  # ordinary -1, encumbered -1
     set_hunger(w, 900)
     tick_hunger(w, "player", SeqRng(4))  # accessorytime 4 (even): no burn
-    assert w.hero.uhunger == 899
+    assert you(w.hero).uhunger == 899
 
 
 def test_tick_hunger_even_hunger_property():
@@ -544,13 +548,13 @@ def test_tick_hunger_even_hunger_property():
     eat.c 3205-3206) -- the ported intrinsics-only read
     (PLAN-HUNGER.md 5.2)."""
     w = make_world()
-    w.hero.intrinsics = {Prop.HUNGER}
+    you(w.hero).intrinsics = {Prop.HUNGER}
     set_hunger(w, 900)
     tick_hunger(w, "player", SeqRng(4))  # accessorytime 4 (even)
-    assert w.hero.uhunger == 898
+    assert you(w.hero).uhunger == 898
     set_hunger(w, 900)
     tick_hunger(w, "player", SeqRng(1))  # accessorytime 1 (odd)
-    assert w.hero.uhunger == 899
+    assert you(w.hero).uhunger == 899
 
 
 def test_tick_hunger_even_conflict_property():
@@ -558,10 +562,10 @@ def test_tick_hunger_even_conflict_property():
     (eat.c 3207-3209), so any even accessorytime costs a point -- 6
     lands on the switch's `default:` arm, which does nothing."""
     w = make_world()
-    w.hero.intrinsics = {Prop.CONFLICT}
+    you(w.hero).intrinsics = {Prop.CONFLICT}
     set_hunger(w, 900)
     tick_hunger(w, "player", SeqRng(6))  # accessorytime 6 (even)
-    assert w.hero.uhunger == 898
+    assert you(w.hero).uhunger == 898
 
 
 def test_tick_hunger_case0_slow_digestion_armor():
@@ -571,19 +575,19 @@ def test_tick_hunger_case0_slow_digestion_armor():
     decrement (eat.c 3183), so the intrinsic case loses exactly one
     point (the armor-case burn) and not two."""
     w = make_world()
-    w.hero.intrinsics = {Prop.SLOW_DIGESTION}
+    you(w.hero).intrinsics = {Prop.SLOW_DIGESTION}
     set_hunger(w, 900)
     tick_hunger(w, "player", SeqRng(0))  # accessorytime 0
-    assert w.hero.uhunger == 899
+    assert you(w.hero).uhunger == 899
     # the ring of slow digestion suppresses the armor case AND the
     # ordinary decrement (C: the uleft / uright RIN_SLOW_DIGESTION
     # check at 3238-3239 and Slow_digestion at 3183), so nothing at all
     # is burnt this turn
-    w.hero.intrinsics = set()
+    you(w.hero).intrinsics = set()
     wear(w, make_ring(O.RIN_SLOW_DIGESTION, mask=W_RINGL))
     set_hunger(w, 900)
     tick_hunger(w, "player", SeqRng(0))
-    assert w.hero.uhunger == 900
+    assert you(w.hero).uhunger == 900
 
 
 def test_tick_hunger_case4_left_ring():
@@ -598,20 +602,20 @@ def test_tick_hunger_case4_left_ring():
     wear(w, make_ring(O.RIN_PROTECTION, spe=1, mask=W_RINGL))
     set_hunger(w, 900)
     tick_hunger(w, "player", SeqRng(4))  # accessorytime 4
-    assert w.hero.uhunger == 898
+    assert you(w.hero).uhunger == 898
     # a +0 charged ring does nothing (the ported condition; C would
     # charge it as the only protection source)
     w = make_world()
     wear(w, make_ring(O.RIN_PROTECTION, spe=0, mask=W_RINGL))
     set_hunger(w, 900)
     tick_hunger(w, "player", SeqRng(4))
-    assert w.hero.uhunger == 899
+    assert you(w.hero).uhunger == 899
     # a worn meat ring never burns (5.0: no hunger penalty)
     w = make_world()
     wear(w, make_ring(O.MEAT_RING, mask=W_RINGL))
     set_hunger(w, 900)
     tick_hunger(w, "player", SeqRng(4))
-    assert w.hero.uhunger == 899
+    assert you(w.hero).uhunger == 899
 
 
 def test_tick_hunger_case8_worn_amulet():
@@ -621,12 +625,12 @@ def test_tick_hunger_case8_worn_amulet():
     wear(w, make_amulet(O.AMULET_OF_YENDOR, mask=W_AMUL))
     set_hunger(w, 900)
     tick_hunger(w, "player", SeqRng(8))  # accessorytime 8
-    assert w.hero.uhunger == 898
+    assert you(w.hero).uhunger == 898
     w = make_world()
     wear(w, make_amulet(O.FAKE_AMULET_OF_YENDOR, mask=W_AMUL))
     set_hunger(w, 900)
     tick_hunger(w, "player", SeqRng(8))
-    assert w.hero.uhunger == 899
+    assert you(w.hero).uhunger == 899
 
 
 def test_tick_hunger_case12_right_ring():
@@ -637,7 +641,7 @@ def test_tick_hunger_case12_right_ring():
     wear(w, make_ring(O.RIN_PROTECTION, spe=1, mask=W_RINGR))
     set_hunger(w, 900)
     tick_hunger(w, "player", SeqRng(12))  # accessorytime 12
-    assert w.hero.uhunger == 898
+    assert you(w.hero).uhunger == 898
 
 
 def test_tick_hunger_case16_carried_real_amulet():
@@ -651,7 +655,7 @@ def test_tick_hunger_case16_carried_real_amulet():
     w.hero.inventory.append(am)
     set_hunger(w, 900)
     tick_hunger(w, "player", SeqRng(16))  # accessorytime 16
-    assert w.hero.uhunger == 898
+    assert you(w.hero).uhunger == 898
 
 
 # ------------------------------------------------------------
@@ -667,8 +671,8 @@ def test_lesshungry_rises_the_gauge():
     set_hunger(w, 150, uhs=HUNGRY)
     ev = lesshungry(w, "player", 100, SeqRng())
     assert texts(ev) == []  # HUNGRY->NOT_HUNGRY: no line
-    assert w.hero.uhunger == 250
-    assert w.hero.uhs == NOT_HUNGRY
+    assert you(w.hero).uhunger == 250
+    assert you(w.hero).uhs == NOT_HUNGRY
 
 
 def test_lesshungry_fullwarn_line():
@@ -681,8 +685,8 @@ def test_lesshungry_fullwarn_line():
     set_hunger(w, 1400)
     ev = lesshungry(w, "player", 300, SeqRng())
     assert texts(ev) == ["You're having a hard time getting all of it down."]
-    assert w.hero.uhunger == 1700
-    w.hero.intrinsics = {Prop.HUNGER}
+    assert you(w.hero).uhunger == 1700
+    you(w.hero).intrinsics = {Prop.HUNGER}
     set_hunger(w, 1400)
     assert texts(lesshungry(w, "player", 300, SeqRng())) == []
 
@@ -697,8 +701,8 @@ def test_lesshungry_choke_survives_one_in_twenty():
     set_hunger(w, 1950, uhs=SATIATED)
     ev = lesshungry(w, "player", 50, SeqRng(0))
     assert texts(ev) == ["You stuff yourself and then vomit voluminously."]
-    assert w.hero.uhunger == 1000  # 2000 - 1000
-    assert w.hero.uhs == NOT_HUNGRY  # 1000 is not > 1000
+    assert you(w.hero).uhunger == 1000  # 2000 - 1000
+    assert you(w.hero).uhs == NOT_HUNGRY  # 1000 is not > 1000
     assert w.hero.alive
 
 
@@ -712,7 +716,7 @@ def test_lesshungry_choke_dies_nineteen_in_twenty():
     # C: choke(0) -- no food pointer -> "You choke over it."
     assert texts(ev) == ["You choke over it.", "You die...", "💀 You are dead!"]
     assert not w.hero.alive
-    assert w.hero.uhs == SATIATED
+    assert you(w.hero).uhs == SATIATED
 
 
 def test_choke_needs_the_satiated_pre_meal_state():
@@ -724,8 +728,8 @@ def test_choke_needs_the_satiated_pre_meal_state():
     set_hunger(w, 1950, uhs=NOT_HUNGRY)
     ev = lesshungry(w, "player", 50, SeqRng())
     assert ev == []
-    assert w.hero.uhunger == 2000
-    assert w.hero.uhs == SATIATED
+    assert you(w.hero).uhunger == 2000
+    assert you(w.hero).uhs == SATIATED
 
 
 def test_morehungry_drops_the_gauge():
@@ -736,9 +740,9 @@ def test_morehungry_drops_the_gauge():
     set_hunger(w, 200)
     ev = morehungry(w, "player", 1000, SeqRng())
     assert texts(ev) == ["You faint from lack of food."]
-    assert w.hero.uhunger == -800
-    assert w.hero.uhs == FAINTED
-    assert w.hero.fainted == 90
+    assert you(w.hero).uhunger == -800
+    assert you(w.hero).uhs == FAINTED
+    assert you(w.hero).fainted == 90
 
 
 # ------------------------------------------------------------
@@ -795,7 +799,7 @@ def test_eat_worn_item_refused():
     ev = eat_food(w, "player", ap.id, SeqRng())
     assert texts(ev) == ["You can't eat something you're wearing."]
     assert ap in w.hero.inventory
-    assert w.hero.uhunger == 900
+    assert you(w.hero).uhunger == 900
 
 
 def test_eat_apple_delicious():
@@ -811,7 +815,7 @@ def test_eat_apple_delicious():
     ap = add_food(w, make_food(O.APPLE))
     ev = eat_food(w, "player", ap.id, SeqRng())
     assert texts(ev) == ["This apple is delicious!"]
-    assert w.hero.uhunger == 950
+    assert you(w.hero).uhunger == 950
     assert ap not in w.hero.inventory
     assert w.items.get(ap.id) is None
     assert_item_locations(w)
@@ -832,7 +836,7 @@ def test_eat_cursed_food_terrible():
     ap = add_food(w, make_food(O.APPLE, cursed=True))
     ev = eat_food(w, "player", ap.id, SeqRng())
     assert texts(ev) == ["This apple is terrible!"]
-    assert w.hero.uhunger == 950
+    assert you(w.hero).uhunger == 950
 
 
 def test_eat_bland_rations():
@@ -848,11 +852,11 @@ def test_eat_bland_rations():
         ev = eat_food(w, "player", r.id, SeqRng())
         assert texts(ev) == [f"This {object_type(otyp).name} is bland."], otyp
         if otyp == O.CRAM_RATION:
-            assert w.hero.uhunger == 400  # 200 + 600/3
+            assert you(w.hero).uhunger == 400  # 200 + 600/3
             assert r.oeaten == 200
             assert w.occupation is not None
         else:
-            assert w.hero.uhunger == 200 + object_type(otyp).nutrition
+            assert you(w.hero).uhunger == 200 + object_type(otyp).nutrition
             assert r not in w.hero.inventory
             assert w.occupation is None
 
@@ -876,20 +880,20 @@ def test_eat_food_ration_tiers():
     set_hunger(w, 200)
     ev = eat_food(w, "player", r.id, SeqRng())
     assert texts(ev) == ["This food really hits the spot!"]
-    assert w.hero.uhunger == 360  # 200 + 160
+    assert you(w.hero).uhunger == 360  # 200 + 160
     w = make_world()
     r = add_food(w, make_food(O.FOOD_RATION))
     set_hunger(w, 500)
     ev = eat_food(w, "player", r.id, SeqRng())
     assert texts(ev) == ["This satiates your stomach!"]
-    assert w.hero.uhunger == 660  # 500 + 160
+    assert you(w.hero).uhunger == 660  # 500 + 160
     w = make_world()
     r = add_food(w, make_food(O.FOOD_RATION))
     set_hunger(w, 800)
     ev = eat_food(w, "player", r.id, SeqRng())
     # above 700: no fprefx feedback; the first bite lands at 960
     assert texts(ev) == []
-    assert w.hero.uhunger == 960
+    assert you(w.hero).uhunger == 960
     for _ in range(3):
         ev = run_occupation(w, SeqRng())
         assert texts(ev) == []
@@ -899,7 +903,7 @@ def test_eat_food_ration_tiers():
         "You're having a hard time getting all of it down.",
         "You finish eating the food ration.",
     ]
-    assert w.hero.uhunger == 1600
+    assert you(w.hero).uhunger == 1600
 
 
 def test_eat_tripe_ration():
@@ -916,19 +920,19 @@ def test_eat_tripe_ration():
     t = add_food(w, make_food(O.TRIPE_RATION))
     ev = eat_food(w, "player", t.id, SeqRng())
     assert texts(ev) == ["Yak - dog food!"]
-    assert w.hero.uhunger == 1000  # 900 + 100
+    assert you(w.hero).uhunger == 1000  # 900 + 100
     assert t.oeaten == 100
     assert w.occupation is not None
     ev = run_occupation(w, SeqRng())
     assert texts(ev) == ["You finish eating the tripe ration."]
-    assert w.hero.uhunger == 1100  # 900 + 200
+    assert you(w.hero).uhunger == 1100  # 900 + 200
 
 
 def test_eat_melon_nutrition():
     w = make_world()
     m = add_food(w, make_food(O.MELON))
     eat_food(w, "player", m.id, SeqRng())
-    assert w.hero.uhunger == 1000  # 900 + 100
+    assert you(w.hero).uhunger == 1000  # 900 + 100
 
 
 def test_eat_food_choke_says_food():
@@ -955,8 +959,8 @@ def test_eat_food_choke_says_food():
 
 def _book_world():
     w = make_world()
-    w.hero.uen = 20
-    w.hero.uenmax = 20
+    you(w.hero).uen = 20
+    you(w.hero).uenmax = 20
     book = Item(
         id="book_0",
         otype=ObjectType.BOOK,
@@ -976,11 +980,11 @@ def test_cast_too_hungry_refused():
     """C: `u.uhunger <= 10` -> the refusal, no time, no draw, no
     energy, no page (the SPE_DETECT_FOOD exception is irrelevant)."""
     w, book = _book_world()
-    w.hero.uhunger = 10
+    you(w.hero).uhunger = 10
     ev = cast_spell(w, "player", book.id, None, SeqRng())
     assert texts(ev) == ["You are too hungry to cast that spell."]
     assert book.spe == 5
-    assert w.hero.uen == 20
+    assert you(w.hero).uen == 20
 
 
 def test_cast_at_11_hunger_is_allowed():
@@ -992,12 +996,12 @@ def test_cast_at_11_hunger_is_allowed():
     port does not model the casting hunger yet, which is why the gauge
     is asserted unchanged (a known gap, not a rule)."""
     w, book = _book_world()
-    w.hero.uhunger = 11
+    you(w.hero).uhunger = 11
     ev = cast_spell(w, "player", book.id, None, SeqRng(1))  # success
     assert texts(ev)[0] == "You cast healing."
     assert book.spe == 4
-    assert w.hero.uen == 15
-    assert w.hero.uhunger == 11
+    assert you(w.hero).uen == 15
+    assert you(w.hero).uhunger == 11
 
 
 # ------------------------------------------------------------
@@ -1011,7 +1015,7 @@ def test_step_wires_eat_command():
     w = make_world()
     ap = add_food(w, make_food(O.APPLE))
     ev = step(w, EatCommand(ap.id), SeqRng())
-    assert w.hero.uhunger == 949
+    assert you(w.hero).uhunger == 949
     assert ap not in w.hero.inventory
     assert w.items.get(ap.id) is None
     assert w.turn == 1
@@ -1027,8 +1031,8 @@ def test_step_ticks_hunger_every_turn():
     w = make_world()
     set_hunger(w, 900)
     step(w, EatCommand("nope"), SeqRng())
-    assert w.hero.uhunger == 899
-    assert w.hero.uhs == NOT_HUNGRY
+    assert you(w.hero).uhunger == 899
+    assert you(w.hero).uhs == NOT_HUNGRY
 
 
 def test_step_fainted_hero_starves_if_not_fed():
@@ -1041,13 +1045,13 @@ def test_step_fainted_hero_starves_if_not_fed():
     # -220 is not < -220, so the hero survives this round
     ev = step(w, MoveCommand(1, 0), SeqRng(0, 1))
     assert w.hero.alive
-    assert w.hero.uhunger == -220
+    assert you(w.hero).uhunger == -220
     assert texts(ev) == []
     # one point deeper: -221 < -220, the starvation elif fires
     ev = step(w, MoveCommand(1, 0), SeqRng(0, 1))
     assert texts(ev) == ["You die from starvation.", "💀 You are dead!"]
     assert not w.hero.alive
-    assert w.hero.uhs == STARVED
+    assert you(w.hero).uhs == STARVED
 
 
 # ------------------------------------------------------------
@@ -1068,8 +1072,8 @@ def test_choke_direct_survive_and_die():
     ap = make_food(O.APPLE)
     ev = choke(w, "player", ap, SeqRng(0))
     assert texts(ev) == ["You stuff yourself and then vomit voluminously."]
-    assert w.hero.uhunger == 950  # 1950 - 1000
-    assert w.hero.uhs == NOT_HUNGRY
+    assert you(w.hero).uhunger == 950  # 1950 - 1000
+    assert you(w.hero).uhs == NOT_HUNGRY
     w = make_world()
     set_hunger(w, 1950, uhs=SATIATED)
     ev = choke(w, "player", ap, SeqRng(13))

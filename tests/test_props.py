@@ -96,7 +96,11 @@ pytest.importorskip(
 from core.objects import OBJECTS, ObjClass, ObjType, Prop  # noqa: E402
 from core.objects import W_ARMC, W_QUIVER, W_RINGL, W_RINGR, W_WEP  # noqa: E402
 from core.props import has_property  # noqa: E402
-from core.types import Item, ObjectType  # noqa: E402
+from core.types import (  # noqa: E402
+    Item,
+    ObjectType,
+    you,
+)
 from conftest import make_world  # noqa: E402
 
 # fine oclass -> coarse ObjectType for the Item field (test_worn.py)
@@ -242,15 +246,15 @@ def test_worn_apron_gives_both_of_its_resistances():
 def test_intrinsic_needs_no_item():
     """The query is an OR of the two halves (youprop.h 28), so an
     intrinsic alone answers True and keeps answering after the extrinsic
-    item goes away.  ``Monster.intrinsics`` is a plain Prop set
-    (core/types.py; C keeps the same bit in ``u.uprops[].intrinsic``
-    with the FROM* / TIMEOUT bits alongside).
+    item goes away.  ``You.intrinsics`` (behind ``Monster.you``,
+    core/types.py) is a plain Prop set (C keeps the same bit in
+    ``u.uprops[].intrinsic`` with the FROM* / TIMEOUT bits alongside).
     """
     w = make_world()
     hero = w.hero
-    assert hero.intrinsics == set()  # a fresh hero has none
+    assert you(hero).intrinsics == set()  # a fresh hero has none
     assert not has_property(w, hero, Prop.COLD_RES)
-    hero.intrinsics = {Prop.COLD_RES}
+    you(hero).intrinsics = {Prop.COLD_RES}
     assert has_property(w, hero, Prop.COLD_RES)
     # + an extrinsic from gear and back: the intrinsic never blinks
     ring = _add(w, hero, _item(ObjType.RIN_FIRE_RESISTANCE, W_RINGL))

@@ -47,7 +47,11 @@ from core.occupation import (
     start_occupation,
     stop_occupation,
 )
-from core.types import Item, ObjectType
+from core.types import (
+    Item,
+    ObjectType,
+    you,
+)
 from conftest import SeqRng, make_monster, make_world
 
 OT = ObjType  # (E741-safe alias for the C objects table rows)
@@ -78,8 +82,8 @@ def add_food(w, it):
 
 
 def set_hunger(w, h, uhs):
-    w.hero.uhunger = h
-    w.hero.uhs = uhs
+    you(w.hero).uhunger = h
+    you(w.hero).uhs = uhs
 
 
 # ------------------------------------------------------------
@@ -191,7 +195,7 @@ def test_apple_is_one_turn_unchanged():
     ap = add_food(w, make_food(OT.APPLE))
     ev = eat_food(w, "player", ap.id, SeqRng())
     assert texts(ev) == ["This apple is delicious!"]
-    assert w.hero.uhunger == 950
+    assert you(w.hero).uhunger == 950
     assert ap not in w.hero.inventory
     assert w.occupation is None
 
@@ -221,17 +225,17 @@ def test_ration_meal_timeline():
     set_hunger(w, 200, hunger_state(200))
     ev = eat_food(w, "player", r.id, SeqRng())
     assert texts(ev) == ["This food really hits the spot!"]
-    assert w.hero.uhunger == 360  # 200 + 160
+    assert you(w.hero).uhunger == 360  # 200 + 160
     assert r.oeaten == 160
     assert w.occupation is not None
     assert w.occupation.text == "eating the food ration"
     for expected in (520, 680, 840):
         ev = run_occupation(w, SeqRng())
         assert texts(ev) == []
-        assert w.hero.uhunger == expected
+        assert you(w.hero).uhunger == expected
     ev = run_occupation(w, SeqRng())
     assert texts(ev) == ["You finish eating the food ration."]
-    assert w.hero.uhunger == 1000  # 200 + 5 * 160
+    assert you(w.hero).uhunger == 1000  # 200 + 5 * 160
     assert r not in w.hero.inventory
     assert r.oeaten == 800
     assert w.occupation is None
@@ -257,25 +261,25 @@ def test_ration_interrupted_by_nearby_monster():
     w.actors[g.id] = g
     set_hunger(w, 200, hunger_state(200))
     eat_food(w, "player", r.id, SeqRng())
-    assert w.hero.uhunger == 360  # first bite
+    assert you(w.hero).uhunger == 360  # first bite
     run_occupation(w, SeqRng())  # no monster nearby
-    assert w.hero.uhunger == 520
+    assert you(w.hero).uhunger == 520
     assert w.occupation is not None
     g.pos = (7, 4)  # adjacent
     ev = run_occupation(w, SeqRng())
     assert texts(ev) == ["You stop eating the food ration."]
-    assert w.hero.uhunger == 680  # the tick still landed
+    assert you(w.hero).uhunger == 680  # the tick still landed
     assert r.oeaten == 480
     assert w.occupation is None
     assert r in w.hero.inventory
     # the resume: left 320 -> reqtime rounddiv(5*320, 800) = 2
     ev = eat_food(w, "player", r.id, SeqRng())
     assert texts(ev) == ["You begin eating the food ration."]
-    assert w.hero.uhunger == 840
+    assert you(w.hero).uhunger == 840
     assert r.oeaten == 640
     ev = run_occupation(w, SeqRng())
     assert texts(ev) == ["You finish eating the food ration."]
-    assert w.hero.uhunger == 1000  # all 800 nutrition
+    assert you(w.hero).uhunger == 1000  # all 800 nutrition
     assert r not in w.hero.inventory
 
 
@@ -362,7 +366,7 @@ def test_choke_vomit_ends_the_meal_and_keeps_the_piece():
     set_hunger(w, 1950, hunger_state(1950))  # SATIATED -> canchoke
     ev = eat_food(w, "player", r.id, SeqRng(0))  # rn2(20) == 0: survive
     assert texts(ev) == ["You stuff yourself and then vomit voluminously."]
-    assert w.hero.uhunger == 1110  # 1950 + 160 - 1000
+    assert you(w.hero).uhunger == 1110  # 1950 + 160 - 1000
     assert w.occupation is None  # the meal ended
     assert r.oeaten == 160
     assert r in w.hero.inventory  # the piece stays
@@ -389,9 +393,9 @@ def test_choke_death_during_a_meal_tick():
     w = make_world()
     r = add_food(w, make_food(OT.FOOD_RATION))
     set_hunger(w, 1800, hunger_state(1800))
-    assert w.hero.uhs == SATIATED  # the canchoke snapshot, eat.c 3082
+    assert you(w.hero).uhs == SATIATED  # the canchoke snapshot, eat.c 3082
     eat_food(w, "player", r.id, SeqRng())
-    assert w.hero.uhunger == 1960  # 1800 + 160: no choke yet
+    assert you(w.hero).uhunger == 1960  # 1800 + 160: no choke yet
     assert w.occupation is not None
     ev = run_occupation(w, SeqRng(13))
     assert "You choke over your food." in texts(ev)
@@ -417,14 +421,14 @@ def test_step_full_ration_meal():
     set_hunger(w, 200, hunger_state(200))
     ev = step(w, EatCommand(r.id), SeqRng())
     assert texts(ev) == ["This food really hits the spot!"]
-    assert w.hero.uhunger == 359  # 200 - 1 + 160
+    assert you(w.hero).uhunger == 359  # 200 - 1 + 160
     assert w.occupation is not None
     for _ in range(3):
         ev = step(w, WaitCommand(), SeqRng())
         assert texts(ev) == []
     ev = step(w, WaitCommand(), SeqRng())
     assert texts(ev) == ["You finish eating the food ration."]
-    assert w.hero.uhunger == 995
+    assert you(w.hero).uhunger == 995
     assert r not in w.hero.inventory
     assert w.occupation is None
     assert w.turn == 5
@@ -444,13 +448,13 @@ def test_step_ignores_commands_during_the_meal():
     pos = w.hero.pos
     step(w, MoveCommand(1, 0), SeqRng())
     assert w.hero.pos == pos  # not moved
-    assert w.hero.uhunger == 518  # 359 - 1 + 160
+    assert you(w.hero).uhunger == 518  # 359 - 1 + 160
     assert w.occupation is not None
     step(w, WaitCommand(), SeqRng())
     assert w.occupation is not None
     # the meal is still running when the monster phase runs; the
     # conftest world has no monsters, so nothing interrupts
-    assert w.hero.uhunger == 677
+    assert you(w.hero).uhunger == 677
 
 
 def test_step_fainted_hero_suspends_the_meal():
@@ -468,10 +472,10 @@ def test_step_fainted_hero_suspends_the_meal():
     set_hunger(w, 200, hunger_state(200))
     eat_food(w, "player", r.id, SeqRng())
     assert r.oeaten == 160
-    w.hero.fainted = 5
+    you(w.hero).fainted = 5
     ev = step(w, MoveCommand(1, 0), SeqRng(1))
     assert texts(ev) == []
     assert w.occupation is not None  # suspended, not stopped
     assert r.oeaten == 160  # no bite while fainted
-    assert w.hero.uhunger == 360  # unaware: no metabolism point
-    assert w.hero.fainted == 4
+    assert you(w.hero).uhunger == 360  # unaware: no metabolism point
+    assert you(w.hero).fainted == 4

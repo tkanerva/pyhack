@@ -122,7 +122,15 @@ from .hacklib_inflection import an
 from .mondata import nohands
 from .objects import ObjType
 from .occupation import OccupationStopped, start_occupation
-from .types import DoorMask, Item, Monster, Pos, World, is_door
+from .types import (
+    DoorMask,
+    Item,
+    Monster,
+    Pos,
+    World,
+    is_door,
+    you,
+)
 from .vision import unblock_point
 
 __all__ = ["LOCK_TOOL_OTYPS", "apply_question", "lock_action", "pick_lock"]
@@ -197,10 +205,10 @@ def _door_chance(hero: Monster, picktyp: int) -> int:
     3*DEX, key 70+DEX, each ``+ 20/30 * Role_if(PM_ROGUE)`` (a named
     skip -- no role system; the demo hero is human)."""
     if picktyp == ObjType.CREDIT_CARD.value:
-        return 2 * hero.udex
+        return 2 * you(hero).udex
     if picktyp == ObjType.LOCK_PICK.value:
-        return 3 * hero.udex
-    return 70 + hero.udex
+        return 3 * you(hero).udex
+    return 70 + you(hero).udex
 
 
 def _box_chance(hero: Monster, picktyp: int) -> int:
@@ -209,10 +217,10 @@ def _box_chance(hero: Monster, picktyp: int) -> int:
     (named skip, as above).  The cursed halving (``otmp->cursed``)
     is applied by the caller, as in C."""
     if picktyp == ObjType.CREDIT_CARD.value:
-        return hero.udex
+        return you(hero).udex
     if picktyp == ObjType.LOCK_PICK.value:
-        return 4 * hero.udex
-    return 75 + hero.udex
+        return 4 * you(hero).udex
+    return 75 + you(hero).udex
 
 
 def _picklock(

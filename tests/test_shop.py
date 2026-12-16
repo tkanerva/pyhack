@@ -53,6 +53,7 @@ from core.types import (
     TerrainType,
     Tile,
     World,
+    you,
 )
 from core.vision import vision_recalc
 from conftest import assert_item_locations, make_hero, make_monster
@@ -859,12 +860,12 @@ def test_getprice_hunger_multiplier_hit_by_uhs():
     apple = _item(int(O.APPLE))
     base = OBJECTS[int(O.APPLE)].cost
     for uhs_val in (2, 3, 4, 5, 6):
-        w.hero.uhs = HungerState(uhs_val)
+        you(w.hero).uhs = HungerState(uhs_val)
         assert shk.getprice(w, apple, False) == base * uhs_val
         assert shk.getprice(w, apple, True) == base
     # below HUNGRY (uhs 0..1) there is no multiplier at all
     for uhs_val in (0, 1):
-        w.hero.uhs = HungerState(uhs_val)
+        you(w.hero).uhs = HungerState(uhs_val)
         assert shk.getprice(w, apple, False) == base
 
 

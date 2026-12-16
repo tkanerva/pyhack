@@ -107,7 +107,12 @@ from .monst import (
     S_VORTEX,
 )
 from .rules import current_ability
-from .types import DamageType, Monster, World
+from .types import (
+    DamageType,
+    Monster,
+    World,
+    you,
+)
 from .weapon import Skills, abon, dmgval, hitval, weapon_hit_bonus
 
 # ------------------------------------------------------------
@@ -227,14 +232,15 @@ def _weapon_hit_bonus(hero: Monster, weapon, mdat: PerMonst) -> int:
     - the weapon's own bonus (``hitval``: enchantment + the table's
       hitbon + the special weapon-vs-monster sources; 0 for the demo's
       plain short sword);
-    - the skill bonus (``weapon_hit_bonus`` over ``hero.skills``);
+    - the skill bonus (``weapon_hit_bonus`` over ``you(hero).skills``);
     - the strength / dexterity / level bonus (``abon`` over the hero's
       fixed ``ustr`` / ``udex`` / ``ulevel``).
 
     The backstab bonus is NOT applied (subset; see the module
     docstring).
     """
-    skills = hero.skills if hero.skills is not None else Skills()
+    hero_skills = you(hero).skills
+    skills = hero_skills if hero_skills is not None else Skills()
     # the strength / dexterity are the COMPUTED values (base + the spe of
     # any worn RIN_GAIN_STRENGTH / dexterity ring -- core.rules.
     # current_ability), not the raw base fields: a worn ability ring
@@ -242,7 +248,9 @@ def _weapon_hit_bonus(hero: Monster, weapon, mdat: PerMonst) -> int:
     # A ring-less hero reads back its base, so the demo is unchanged.
     return (
         weapon_hit_bonus(skills, weapon)
-        + abon(current_ability(hero, "str"), current_ability(hero, "dex"), hero.ulevel)
+        + abon(
+            current_ability(hero, "str"), current_ability(hero, "dex"), you(hero).ulevel
+        )
         + hitval(weapon, mdat, in_pool=False)
     )
 

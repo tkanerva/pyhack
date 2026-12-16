@@ -193,6 +193,7 @@ from .types import (
     is_obstructed,
     is_pool,
     is_stwall,
+    you,
 )
 from .vision import recalc_block_point, unblock_point
 
@@ -268,7 +269,7 @@ def kick_dumb(world: World, rng) -> List[Event]:
     """
     hero = world.hero
     # exercise(A_DEX, FALSE): named skip (no attribute exercise)
-    if hero.udex >= 16 or _rnl(rng, 3):
+    if you(hero).udex >= 16 or _rnl(rng, 3):
         return [MessageEvent("You kick at empty space.")]
     # set_wounded_legs: named skip -- the draw above IS C's, the
     # effect is not ported
@@ -293,7 +294,7 @@ def kick_ouch(world: World, rng) -> List[Event]:
         # set_wounded_legs(RIGHT_SIDE, 5 + rnd(5)): named skip -- the
         # draw stays at C's call site (the module docstring)
         pass
-    dmg = _rnd(rng, 3 if hero.ucon > 15 else 5)
+    dmg = _rnd(rng, 3 if you(hero).ucon > 15 else 5)
     events.append(
         DamageEvent(
             target=hero.id,
@@ -352,7 +353,7 @@ def kickdmg(world: World, mon: Monster, rng) -> List[Event]:
     module docstring).
     """
     hero = world.hero
-    dmg = (hero.ustr + hero.udex + hero.ucon) // 15
+    dmg = (you(hero).ustr + you(hero).udex + you(hero).ucon) // 15
     boots = _kicking_boots(hero)
     if boots is not None:
         dmg += 5
@@ -453,7 +454,7 @@ def _kick_object(
         item.quan = 1
         k_owt = weight(world, item)
         item.quan = save
-    kick_range = hero.ustr // 2 - k_owt // 40
+    kick_range = you(hero).ustr // 2 - k_owt // 40
     # the martial rnd(3), the pool / air-level adjustments (the pool
     # arm is unreachable once the splash check above has run -- it
     # only fires for a hero IN the water), the ice / greased slide
@@ -688,9 +689,9 @@ def _ghitm_merc(world: World, mon: Monster, mdata, value: int, rng) -> List[Even
     hero = world.hero
     goldreqd = _MERC_GOLDREQD.get(int(mdata.pmidx), 0)
     if goldreqd and not _rnl(rng, 3):
-        goldreqd += (money_cnt(hero) + hero.ulevel * _rnl(rng, 5)) // current_ability(
-            hero, "cha"
-        )
+        goldreqd += (
+            money_cnt(hero) + you(hero).ulevel * _rnl(rng, 5)
+        ) // current_ability(hero, "cha")
         if value > goldreqd:
             mon.mpeaceful = True
     if not mon.mpeaceful:
@@ -733,7 +734,7 @@ def _kick_door(world: World, pos: Pos, avrg: int, rng) -> List[Event]:
             events.append(MessageEvent("You kick the door."))
             tile.door_mask = DoorMask(0)  # D_NODOOR: blown away
             events.append(MessageEvent("A trap on the door goes off!"))
-        elif hero.ustr > 18 and not _rnl(rng, 5):
+        elif you(hero).ustr > 18 and not _rnl(rng, 5):
             # C: the STR > 18 shatter (the !shopdoor guard is a
             # named skip -- shop billing is not ported)
             events.append(MessageEvent("As you kick the door, it shatters to pieces!"))
@@ -876,7 +877,11 @@ def dokick(world: World, mon_id: str, dx: int, dy: int, rng) -> List[Event]:
 
     # C: avrg_attrib -- the kicking boots always succeed
     boots = _kicking_boots(hero)
-    avrg = 99 if boots is not None else (hero.ustr + hero.udex + hero.ucon) // 3
+    avrg = (
+        99
+        if boots is not None
+        else (you(hero).ustr + you(hero).udex + you(hero).ucon) // 3
+    )
 
     # the u.uswallow / pit-side / Levitation-brace arms: named skips
 

@@ -83,7 +83,12 @@ from .objects import (
     W_SWAPWEP,
     W_WEP,
 )
-from .types import Item, Monster, World
+from .types import (
+    Item,
+    Monster,
+    World,
+    you,
+)
 from .weapon import (
     P_ISRESTRICTED,
     Skill,
@@ -155,8 +160,8 @@ def clear_slot_offpack(mon: Monster, item: Item) -> None:
     """
     for mask in (W_WEP, W_SWAPWEP, W_QUIVER):
         if item.owornmask & mask:
-            if mon.twoweap and mask & (W_WEP | W_SWAPWEP):
-                mon.twoweap = False  # C: set_twoweap(FALSE), silent
+            if you(mon).twoweap and mask & (W_WEP | W_SWAPWEP):
+                you(mon).twoweap = False  # C: set_twoweap(FALSE), silent
             item.owornmask &= ~mask
 
 
@@ -193,14 +198,14 @@ def uqwepgone(world: World, mon: Monster) -> None:
 def set_twoweap(world: World, mon: Monster, on_off: bool) -> None:
     """C: set_twoweap (src/wield.c 838-846): the ``u.twoweap`` state
     setter (the botl flag half is dropped)."""
-    mon.twoweap = on_off
+    you(mon).twoweap = on_off
 
 
 def untwoweapon(world: World, mon: Monster) -> List[Event]:
     """C: untwoweapon (src/wield.c 910-919): end two-weapon combat
     WITH the message (the silent clear is setworn's, worn.c 90-91 /
     158-159)."""
-    if mon.twoweap:
+    if you(mon).twoweap:
         set_twoweap(world, mon, False)
         return [MessageEvent(CAN_NO_LONGER_TWOWEAP)]
     return []
@@ -323,7 +328,7 @@ def ready_ok(world: World, mon: Monster, item: Optional[Item]) -> int:
     swap = which_armor(world, mon, W_SWAPWEP)
     # C: downplay the wielded item (and the two-weapon alternate)
     # unless it is a stack worth splitting
-    if item is wep or (item is swap and mon.twoweap):
+    if item is wep or (item is swap and you(mon).twoweap):
         return 0 if item.quan == 1 else 1
     if is_ammo(item):
         # C: ammo is suggested only with its launcher readied
@@ -356,9 +361,10 @@ def can_twoweapon(world: World, mon: Monster, rng=None) -> List[Event]:
     """
     wep = which_armor(world, mon, W_WEP)
     swap = which_armor(world, mon, W_SWAPWEP)
+    hero_skills = you(mon).skills
     if (
-        mon.skills is None
-        or mon.skills.skill[int(Skill.P_TWO_WEAPON_COMBAT)] == P_ISRESTRICTED
+        hero_skills is None
+        or hero_skills.skill[int(Skill.P_TWO_WEAPON_COMBAT)] == P_ISRESTRICTED
     ):
         return [MessageEvent("You aren't able to use two weapons at once.")]
     if wep is None or swap is None:
@@ -412,7 +418,7 @@ def ready_weapon(
     no longer" when it cannot.
     """
     old_wep = which_armor(world, mon, W_WEP)
-    was_twoweap = mon.twoweap
+    was_twoweap = you(mon).twoweap
     if item is None:
         if old_wep is not None:
             setuwep(world, mon, None)
@@ -442,7 +448,7 @@ def ready_weapon(
     else:
         events.append(MessageEvent(f"You are now wielding the {item.name}."))
     setuwep(world, mon, item)
-    if was_twoweap and not mon.twoweap:
+    if was_twoweap and not you(mon).twoweap:
         if twoweap_ok(item) and not bimanual(item):
             events.append(MessageEvent(ARE_NO_LONGER_TWOWEAP))
         else:
@@ -527,7 +533,7 @@ def doswapweapon(world: World, mon_id: str, rng) -> List[Event]:
             events.append(MessageEvent(invent.doname(mon, wep)))
         else:
             events.append(MessageEvent("You have no secondary weapon readied."))
-    if mon.twoweap:
+    if you(mon).twoweap:
         # C: `if (u.twoweap && !can_twoweapon()) untwoweapon();`
         refusal = can_twoweapon(world, mon, rng)
         if refusal:
@@ -580,7 +586,7 @@ def doquiver_core(
     events: List[Event] = []
     wep = which_armor(world, mon, W_WEP)
     swap = which_armor(world, mon, W_SWAPWEP)
-    was_twoweap = mon.twoweap
+    was_twoweap = you(mon).twoweap
     was_uwep = False
     if item is wep:
         if welded(world, mon, wep):
@@ -613,7 +619,7 @@ def doquiver_core(
     # is unobservable; the messages keep C's order.
     if was_uwep:
         events.append(MessageEvent(f"You are now {empty_handed(world, mon)}."))
-    elif was_twoweap and not mon.twoweap:
+    elif was_twoweap and not you(mon).twoweap:
         events.append(MessageEvent(ARE_NO_LONGER_TWOWEAP))
     return events
 
@@ -631,7 +637,7 @@ def dotwoweapon(world: World, mon_id: str, rng) -> List[Event]:
     mon = world.actors.get(mon_id)
     if mon is None:
         return []
-    if mon.twoweap:
+    if you(mon).twoweap:
         set_twoweap(world, mon, False)
         return [MessageEvent("You switch to your primary weapon.")]
     refusal = can_twoweapon(world, mon, rng)
@@ -657,7 +663,7 @@ def drop_uswapwep(world: World, mon: Monster, rng=None) -> List[Event]:
     obj = which_armor(world, mon, W_SWAPWEP)
     if obj is None:
         return []
-    if mon.twoweap:
+    if you(mon).twoweap:
         # C: "Your left hand spasms and drops your X!" (yobjnam, the
         # lowercase-its form)
         events: List[Event] = [

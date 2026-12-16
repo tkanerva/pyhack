@@ -79,7 +79,13 @@ from core.objects import (
     object_type,
 )
 from core.scrolls import read_scroll
-from core.types import DamageType, Item, ObjectType, ScrollType
+from core.types import (
+    DamageType,
+    Item,
+    ObjectType,
+    ScrollType,
+    you,
+)
 from core import worn
 from core.worn import which_armor
 from conftest import (
@@ -1108,7 +1114,7 @@ def test_confuse_monster_blessed_cure_silent_when_lucid():
     scr = add_scroll(w, make_scroll(ScrollType.CONFUSE_MONSTER, blessed=True))
     ev = read(w, scr, SeqRng(0))  # rn2(8) = 0 -> rn1(8, 2) = 2
     assert w.hero.confused == 0
-    assert w.hero.umconf == 3 + 2
+    assert you(w.hero).umconf == 3 + 2
     assert texts(ev) == [
         "As you read the scroll, it disappears.",
         "Your hands glow a brilliant red.",
@@ -1124,7 +1130,7 @@ def test_confuse_monster_plain_charges_umconf():
     scr = add_scroll(w, make_scroll(ScrollType.CONFUSE_MONSTER))
     ev = read(w, scr, SeqRng(0))  # rnd(2) == 1
     assert w.hero.confused == 0
-    assert w.hero.umconf == 4
+    assert you(w.hero).umconf == 4
     assert texts(ev) == [
         "As you read the scroll, it disappears.",
         "Your hands begin to glow red.",
@@ -1136,10 +1142,10 @@ def test_confuse_monster_second_use_intensifies():
     glow of your hands intensifies." (pline_The).  The counter grows
     again (4 + 3 + 2)."""
     w = make_world()
-    w.hero.umconf = 4
+    you(w.hero).umconf = 4
     scr = add_scroll(w, make_scroll(ScrollType.CONFUSE_MONSTER))
     ev = read(w, scr, SeqRng(1))  # rnd(2) == 2
-    assert w.hero.umconf == 9
+    assert you(w.hero).umconf == 9
     assert "The red glow of your hands intensifies." in texts(ev)
     assert w.hero.confused == 0
 
@@ -1148,10 +1154,10 @@ def test_confuse_monster_saturated_charge_is_one():
     """C: ``if (u.umconf >= 40) incr = 1`` (1447-1449) -- a heavily
     used scroll barely charges.  umconf 40 -> the whole increment is 1."""
     w = make_world()
-    w.hero.umconf = 40
+    you(w.hero).umconf = 40
     scr = add_scroll(w, make_scroll(ScrollType.CONFUSE_MONSTER))
     read(w, scr, SeqRng(0))  # rnd(2) drawn (1), then discarded by the floor
-    assert w.hero.umconf == 41
+    assert you(w.hero).umconf == 41
 
 
 def test_confuse_monster_blessed_charge():
@@ -1161,7 +1167,7 @@ def test_confuse_monster_blessed_charge():
     w = make_world()
     scr = add_scroll(w, make_scroll(ScrollType.CONFUSE_MONSTER, blessed=True))
     ev = read(w, scr, SeqRng(5))
-    assert w.hero.umconf == 10
+    assert you(w.hero).umconf == 10
     assert w.hero.confused == 0
     assert "Your hands glow a brilliant red." in texts(ev)
 
@@ -1171,10 +1177,10 @@ def test_confuse_monster_blessed_second_use():
     (1443-1444) and the tingle variant says "even more" / "even more
     sharply" -- the umconf truthiness picks the word."""
     w = make_world()
-    w.hero.umconf = 5
+    you(w.hero).umconf = 5
     scr = add_scroll(w, make_scroll(ScrollType.CONFUSE_MONSTER, blessed=True))
     ev = read(w, scr, SeqRng(7))
-    assert w.hero.umconf == 5 + 3 + 9  # rn2(8) = 7 -> rn1(8, 2) = 9
+    assert you(w.hero).umconf == 5 + 3 + 9  # rn2(8) = 7 -> rn1(8, 2) = 9
     assert "Your hands glow an even more brilliant red." in texts(ev)
 
 
@@ -1188,7 +1194,7 @@ def test_confuse_monster_blind_tingles():
     w.hero.blind = 5
     scr = add_scroll(w, make_scroll(ScrollType.CONFUSE_MONSTER))
     ev = read(w, scr, SeqRng(0))
-    assert w.hero.umconf == 4
+    assert you(w.hero).umconf == 4
     assert "Your hands tingle." in texts(ev)
 
 
@@ -1775,10 +1781,10 @@ def _fire_world(monsters=(), **hero_kw):
     kill can spend -- is never reached (the SummonRng / CritterRng
     house rule: a test rng never feeds a draw it cannot answer)."""
     hero = make_hero(**hero_kw)
-    hero.ulevel = 2
-    hero.ulevelmax = 2
-    hero.ulevelpeak = 2
-    hero.uexp = 0
+    you(hero).ulevel = 2
+    you(hero).ulevelmax = 2
+    you(hero).ulevelpeak = 2
+    you(hero).uexp = 0
     w = make_world(monsters=monsters, hero=hero)
     return _seen(w)
 
@@ -1869,7 +1875,7 @@ def test_fire_confused_fire_resist_pretty_fire():
     learns the hero's fire resistance."""
     w = _fire_world()
     w.hero.confused = 10
-    w.hero.intrinsics.add(Prop.FIRE_RES)
+    you(w.hero).intrinsics.add(Prop.FIRE_RES)
     gob = make_monster("goblin", pos=(8, 4), mdata=MONS[PM_GOBLIN])
     w.actors[gob.id] = gob
     w = _seen(w)
@@ -1889,7 +1895,7 @@ def test_fire_confused_blind_fire_resist_warmth():
     w = _fire_world()
     w.hero.confused = 10
     w.hero.blind = 5
-    w.hero.intrinsics.add(Prop.FIRE_RES)
+    you(w.hero).intrinsics.add(Prop.FIRE_RES)
     scr = add_scroll(w, make_scroll(ScrollType.FIRE))
     ev = read(w, scr, FireRng())
     assert texts(ev) == [
@@ -2049,7 +2055,7 @@ def test_fire_hero_fire_resist_takes_no_blast_damage():
     ``u.uhp -= damu`` is the uhurt == 2 arm only).  The caught-in line
     still does not print (the scroll's verbose gate)."""
     w = _fire_world()
-    w.hero.intrinsics.add(Prop.FIRE_RES)
+    you(w.hero).intrinsics.add(Prop.FIRE_RES)
     scr = add_scroll(w, make_scroll(ScrollType.FIRE, blessed=True))
     read(w, scr, FireRng(0))
     assert w.hero.hp == 25  # untouched
@@ -2132,10 +2138,10 @@ def _earth_hero(**hero_kw):
     XP path's newpw draw -- the only draw a kill can spend -- is never
     reached."""
     hero = make_hero(**hero_kw)
-    hero.ulevel = 2
-    hero.ulevelmax = 2
-    hero.ulevelpeak = 2
-    hero.uexp = 0
+    you(hero).ulevel = 2
+    you(hero).ulevelmax = 2
+    you(hero).ulevelpeak = 2
+    you(hero).uexp = 0
     return hero
 
 
@@ -2675,7 +2681,7 @@ def _charging_hero(**hero_kw):
     """The hero with a Pw budget (C: u.uen / uenmax / uenpeak -- the
     demo's init_energy values; the confused arms write them directly)."""
     hero = make_hero(**hero_kw)
-    hero.uen = hero.uenmax = hero.uenpeak = 8
+    you(hero).uen = you(hero).uenmax = you(hero).uenpeak = 8
     return hero
 
 
@@ -2726,7 +2732,7 @@ def test_charging_confused_cursed_drains_the_pw():
         "As you read the scroll, it disappears.",
         "You feel discharged.",
     ]
-    assert w.hero.uen == 0
+    assert you(w.hero).uen == 0
     assert wand.spe == 5  # the confused arm returns BEFORE the pick
 
 
@@ -2742,7 +2748,7 @@ def test_charging_confused_plain_raises_the_max():
         "As you read the scroll, it disappears.",
         "You feel charged up!",
     ]
-    assert w.hero.uen == 20 and w.hero.uenmax == 20
+    assert you(w.hero).uen == 20 and you(w.hero).uenmax == 20
 
 
 def test_charging_confused_blessed_restores_when_under_max():
@@ -2751,7 +2757,7 @@ def test_charging_confused_blessed_restores_when_under_max():
     lands UNDER the max and the ELSE arm restores current TO max
     (uen 30, uenmax unchanged)."""
     w = make_world(hero=_charging_hero(confused=3))
-    w.hero.uenmax = 30
+    you(w.hero).uenmax = 30
     scr = add_scroll(w, make_scroll(ScrollType.CHARGING, blessed=True))
     ev = read(w, scr, SeqRng(2, 2, 2, 2, 2, 2))  # d(6, 4): six draws
     assert texts(ev) == [
@@ -2759,7 +2765,7 @@ def test_charging_confused_blessed_restores_when_under_max():
         "You feel charged up!",
     ]
     # uen 8 + 12 = 20 <= 30 -> the restore arm: current goes to max
-    assert w.hero.uen == 30 and w.hero.uenmax == 30
+    assert you(w.hero).uen == 30 and you(w.hero).uenmax == 30
 
 
 def test_charging_plain_wand_topup_and_counter():
@@ -3093,10 +3099,10 @@ def _spore_world(monsters=(), **hero_kw):
     recalculated (the _fire_world shape; the kill-XP hook stays
     draw-free -- uexp 0 < newuexp(2) = 40)."""
     hero = make_hero(**hero_kw)
-    hero.ulevel = 2
-    hero.ulevelmax = 2
-    hero.ulevelpeak = 2
-    hero.uexp = 0
+    you(hero).ulevel = 2
+    you(hero).ulevelmax = 2
+    you(hero).ulevelpeak = 2
+    you(hero).uexp = 0
     w = make_world(monsters=monsters, hero=hero)
     return _seen(w)
 
@@ -3187,7 +3193,7 @@ def test_spore_death_invulnerable_hero_is_unharmed():
     gets the "You are unharmed!" line (the caught-in line still
     prints -- C's message comes BEFORE the Invulnerable arm)."""
     w = _spore_world()
-    w.hero.intrinsics.add(Prop.INVULNERABLE)
+    you(w.hero).intrinsics.add(Prop.INVULNERABLE)
     spore = make_spore(pos=(7, 4))
     w.actors[spore.id] = spore
     ev = apply_damage(
@@ -3228,7 +3234,7 @@ def test_spore_death_kill_xp_rides_the_death_not_the_blast():
         w, spore.id, 999, DamageType.MELEE, "player", message=False, rng=SporeRng(0)
     )
     assert not spore.alive
-    assert w.hero.uexp > 0  # the kill granted XP (spore: 1 + 1 + AC bonus)
+    assert you(w.hero).uexp > 0  # the kill granted XP (spore: 1 + 1 + AC bonus)
 
 
 def test_spore_death_no_boom_for_a_flat_stat_monster():

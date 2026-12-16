@@ -33,6 +33,7 @@ from core.types import (
     TerrainType,
     Trap,
     TrapType,
+    you,
 )
 from core.vision import vision_recalc
 from conftest import SeqRng, make_hero, make_map, make_monster, make_world
@@ -351,8 +352,8 @@ def test_step_skips_the_hook_while_occupied():
     w.items[ration.id] = ration
     ration.carrier = "player"
     w.hero.inventory.append(ration)
-    w.hero.uhunger = 200
-    w.hero.uhs = hunger_state(200)
+    you(w.hero).uhunger = 200
+    you(w.hero).uhs = hunger_state(200)
     # the hunger tick draws (metabolism + the accessory die); the eat
     # itself starts the occupation
     step(w, EatCommand(ration.id), _TurnRng(0, 0, 0))
@@ -366,7 +367,7 @@ def test_step_skips_the_hook_while_asleep():
     w = _sweep_world()
     _ring(w.hero)
     w.map.tiles[4][7] = Tile(typ=TerrainType.SDOOR)
-    w.hero.fainted = 3
+    you(w.hero).fainted = 3
     # the fainted hero's hunger tick draws (C: !rn2(10) metabolism +
     # the accessory die); the hook itself must NOT draw -- the preset
     # covers the hunger draws only

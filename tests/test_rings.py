@@ -123,7 +123,12 @@ from core.rings import (
     tick_rings,
 )
 from core.rules import apply_discovery, current_ability, process_events
-from core.types import Item, Monster, ObjectType
+from core.types import (
+    Item,
+    Monster,
+    ObjectType,
+    you,
+)
 from core.uhitm import uhitm
 from core.weapon import P_SKILLED, Skill, Skills
 from core.worn import _type_off, _type_on, dotakeoff, dowear, uac
@@ -274,11 +279,11 @@ def _hero_with_sword(**kw):
     sword wielded, P_SKILLED with it, ulevel 1 / ustr 12 / udex 12 -> the
     to-hit bonus is weapon_hit_bonus(+2) + abon(12,12,1)(+1) + 0 = +3."""
     hero = make_hero(**kw)
-    hero.ulevel, hero.ustr, hero.udex = 1, 12, 12
+    you(hero).ulevel, you(hero).ustr, you(hero).udex = 1, 12, 12
     skills = Skills()
     skills.skill[int(Skill.P_SHORT_SWORD)] = P_SKILLED
     skills.max_skill[int(Skill.P_SHORT_SWORD)] = P_SKILLED
-    hero.skills = skills
+    you(hero).skills = skills
     sword = Item(
         id="sword_0",
         otype=ObjectType.WEAPON,
@@ -832,11 +837,11 @@ def test_hunger_and_polymorph_are_stubs():
         w = make_world()
         hero = w.hero
         _add(w, hero, _ring(otyp, owornmask=W_RINGL))
-        before = (hero.pos, hero.hp, hero.uhunger)
+        before = (hero.pos, hero.hp, you(hero).uhunger)
         rng = CountingRng()
         assert tick_rings(w, "player", rng) == []
         assert rng.draws == 0
-        assert (hero.pos, hero.hp, hero.uhunger) == before
+        assert (hero.pos, hero.hp, you(hero).uhunger) == before
         prop = OBJECTS[otyp.value].oprop
         assert prop  # the row does convey something
         assert has_property(w, hero, Prop(prop))
@@ -925,7 +930,7 @@ def test_feelit_rings_discover_on_wear():
         assert ring.dknown is True, otyp
         assert ring.otyp in w.obj_tables.name_known, otyp
         # ...but no ACTIVE state is toggled (the effect is a STUB)
-        assert not hero.intrinsics, otyp
+        assert not you(hero).intrinsics, otyp
         assert len([e for e in ev if isinstance(e, MessageEvent)]) == 1
         assert hero.pos == (6, 4)
 

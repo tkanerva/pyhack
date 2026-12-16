@@ -60,7 +60,14 @@ from core import (
 )
 from core.events import GameOverEvent, MessageEvent
 from core.objects import ObjClass, ObjType, W_ARM
-from core.types import DoorMask, Item, ObjectType, Tile, TerrainType
+from core.types import (
+    DoorMask,
+    Item,
+    ObjectType,
+    Tile,
+    TerrainType,
+    you,
+)
 from core.vision import set_tile
 from core.worn import uac
 from conftest import SeqRng, make_hero, make_map, make_monster, make_world
@@ -568,7 +575,7 @@ def test_an_inventory_listing_costs_no_turn():
     ``display_pickinv``), but the rendering belongs to the console
     front-end, not to the turn engine."""
     w = make_world(monsters=[make_monster(pos=(7, 4))])
-    before = (w.turn, w.hero.uhunger, w.hero.hp)
+    before = (w.turn, you(w.hero).uhunger, w.hero.hp)
     assert step(w, ListCommand("i"), SeqRng()) == []
-    assert (w.turn, w.hero.uhunger, w.hero.hp) == before
+    assert (w.turn, you(w.hero).uhunger, w.hero.hp) == before
     assert w.actors["goblin_0"].pos == (7, 4)

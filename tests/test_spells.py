@@ -59,7 +59,14 @@ at the test that pins it, with C's dice spelled out beside it.
 
 from core import Direction
 from core.spells import cast_spell
-from core.types import Item, ObjectType, SpellType, Tile, TerrainType
+from core.types import (
+    Item,
+    ObjectType,
+    SpellType,
+    Tile,
+    TerrainType,
+    you,
+)
 from core.vision import set_tile
 from conftest import SeqRng, make_monster, make_world
 
@@ -73,7 +80,7 @@ def world_with_book(spell_type, monsters=(), uen=10):
     and never consults the book (spell.c 818-829).
     """
     w = make_world(monsters=monsters)
-    w.hero.uen = w.hero.uenmax = uen
+    you(w.hero).uen = you(w.hero).uenmax = uen
     book = Item(
         id="book_0",
         otype=ObjectType.BOOK,
@@ -212,7 +219,7 @@ def test_healing_spell():
     """
     w = world_with_book(SpellType.HEALING)
     w.hero.hp = 10
-    w.hero.uen = 20
+    you(w.hero).uen = 20
     # draw: only the failure check (2 <= 82, the port's chance for a
     # level-1 spell)
     cast_spell(w, "player", "book_0", Direction.E, SeqRng(2))
@@ -291,7 +298,7 @@ def test_cast_spell_drains_energy():
     # fails isok() and bounces back off it (zap.c 4848, 5017-5020) and
     # can then hit the caster himself.
     cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 3))
-    assert w.hero.uen == 5  # 15 - 10 = 5
+    assert you(w.hero).uen == 5  # 15 - 10 = 5
 
 
 def test_cast_high_level_spell_drains_more():
@@ -306,7 +313,7 @@ def test_cast_high_level_spell_drains_more():
     # draws: the failure check (2 <= 62) and the range (3) -- no monster
     # in the line
     cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 3))
-    assert w.hero.uen == 5  # 35 - 30 = 5
+    assert you(w.hero).uen == 5  # 35 - 30 = 5
 
 
 def test_cast_fails_without_enough_energy():
@@ -330,7 +337,7 @@ def test_cast_fails_without_enough_energy():
     ev = cast_spell(w, "player", "book_0", Direction.E, SeqRng())
     assert len(ev) == 1
     assert "enough energy" in ev[0].text
-    assert w.hero.uen == 19  # energy unchanged
+    assert you(w.hero).uen == 19  # energy unchanged
 
 
 def test_cast_fails_when_energy_at_zero():

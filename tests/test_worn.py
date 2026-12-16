@@ -63,7 +63,12 @@ from core.objects import (
     W_WEP,
 )
 from core.monst import MONS, PM_GOBLIN
-from core.types import Item, Monster, ObjectType
+from core.types import (
+    Item,
+    Monster,
+    ObjectType,
+    you,
+)
 from core.worn import (
     AC_MAX,
     TAKEOFF_ORDER,
@@ -1038,9 +1043,9 @@ def test_doddoremarm_ends_twoweap_combat():
     hero = w.hero
     _add(w, hero, _item(ObjType.SHORT_SWORD, owornmask=W_WEP))
     _add(w, hero, _item(ObjType.DAGGER, owornmask=W_SWAPWEP))
-    hero.twoweap = True
+    you(hero).twoweap = True
     ev = doddoremarm(w, "player", SeqRng())
     texts = [e.text for e in ev if hasattr(e, "text")]
-    assert hero.twoweap is False
+    assert you(hero).twoweap is False
     assert "You are no longer wielding either weapon." in texts  # the primary
     assert "You are no longer wielding two weapons at once." in texts  # the alternate

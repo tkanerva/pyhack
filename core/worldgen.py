@@ -60,6 +60,7 @@ from .types import (
     TrapType,
     WandType,
     World,
+    You,
 )
 from .vision import vision_init, vision_recalc, vision_reset
 from .wield import setuwep
@@ -383,12 +384,14 @@ def _make_hero(pos: Pos = HERO_POS) -> Monster:
         damage=2,
         is_hero=True,
         mdata=MONS[PM_HUMAN],
-        ulevel=1,
-        ustr=12,
-        udex=12,
-        uwis=12,
-        uint=15,
-        skills=_hero_skills(),
+        you=You(
+            ulevel=1,
+            ustr=12,
+            udex=12,
+            uwis=12,
+            uint=15,
+            skills=_hero_skills(),
+        ),
     )
 
 

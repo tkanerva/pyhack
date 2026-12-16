@@ -257,6 +257,7 @@ from .types import (
     is_pool,
     is_room,
     is_wall,
+    you,
 )
 from .weapon import P_EXPERT, P_SKILLED, Skills
 from .worn import (
@@ -593,7 +594,7 @@ def throw_ok(world: World, mon: Monster, item: Item) -> str:
     swap = which_armor(world, mon, W_SWAPWEP)
     if item.quan == 1 and item is wep:
         return "downplay"
-    if item.quan == 1 and item is swap and mon.twoweap:
+    if item.quan == 1 and item is swap and you(mon).twoweap:
         return "downplay"
     if item.oclass == int(ObjClass.COIN):
         return "suggest"
@@ -751,7 +752,7 @@ def throw_obj(
     # addinv_before's half, NAMED -- the port's addinv appends).
     wep_mask = item.owornmask
     for shot in range(1, multishot + 1):
-        twoweap = mon.twoweap
+        twoweap = you(mon).twoweap
         if obj is not None and obj.quan > 1:
             # C 271-273: one off the stack (the child is free; the
             # parent keeps its letter and the rest)
@@ -1390,7 +1391,7 @@ def return_throw_to_inv(
         wield.setuqwep(world, mon, back)
     # C 1959-1960: reinstate the two-weapon mode after a successful
     # catch (the throw ended it when the slot cleared)
-    if twoweap and not mon.twoweap:
+    if twoweap and not you(mon).twoweap:
         wield.set_twoweap(world, mon, True)
     return events
 
@@ -2189,7 +2190,7 @@ def thitmonst(
         "thitmonst: the target has no PerMonst row (production monsters "
         "always do -- tests pass make_monster(mdata=MONS[...]))"
     )
-    tmp = -1 + mon.ulevel + find_mac(world, target)
+    tmp = -1 + you(mon).ulevel + find_mac(world, target)
     dex = current_ability(mon, "dex")
     if dex < 4:
         tmp -= 3
@@ -2231,9 +2232,10 @@ def thitmonst(
                 tmp -= 4
             else:
                 tmp += wep.spe - weapon.greatest_erosion(wep)
-                skills = mon.skills if mon.skills is not None else weapon.Skills()
+                hero_skills = you(mon).skills
+                skills = hero_skills if hero_skills is not None else weapon.Skills()
                 tmp += weapon.weapon_hit_bonus(
-                    skills, wep, twoweap=mon.twoweap, in_hands=True
+                    skills, wep, twoweap=you(mon).twoweap, in_hands=True
                 )
                 # C 2223-2237: the artifact spec_abon and the elf /
                 # samurai bow halves (no artifacts, no role) -- named
@@ -2247,9 +2249,10 @@ def thitmonst(
                 # C 2244: `obj == gt.thrownobj` -- everything that
                 # reaches here was thrown (no kick in the port)
                 tmp -= 2
-            skills = mon.skills if mon.skills is not None else weapon.Skills()
+            hero_skills = you(mon).skills
+            skills = hero_skills if hero_skills is not None else weapon.Skills()
             tmp += weapon.weapon_hit_bonus(
-                skills, item, twoweap=mon.twoweap, in_hands=False
+                skills, item, twoweap=you(mon).twoweap, in_hands=False
             )
         if tmp >= dieroll:
             events += _hit_line(mon, target, item, rng)
@@ -2519,7 +2522,8 @@ def _multishot(
     if is_confused(mon):
         return multishot  # C's Stunned term is a named skip
     weakmultishot = current_ability(mon, "dex") <= 6
-    skills = mon.skills if mon.skills is not None else Skills()
+    hero_skills = you(mon).skills
+    skills = hero_skills if hero_skills is not None else Skills()
     level = skills.skill[weapon.weapon_type(item)]
     if level == P_EXPERT:
         multishot += 1

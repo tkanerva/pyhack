@@ -1122,6 +1122,105 @@ class Eshk:
 
 
 @dataclass
+class You:
+    """The hero half of the hero Monster (C: struct you, include/you.h).
+
+    PLAN-MONSTER-SPLIT.md Phase 2: C keeps the hero's `u.*` fields in
+    the global `struct you` (the `u` in `u.ulevel`), separate from the
+    `struct monst` every actor carries; the port composes the same
+    split -- this dataclass is `Monster.you`, allocated for the hero
+    only (core.worldgen's `_make_hero` / conftest.make_hero), and read
+    through the `you(mon)` accessor below.  Every OTHER monster has
+    ``Monster.you`` None: a hero-only read on a plain monster is an
+    AttributeError (the type is the guard, the plan's whole point).
+
+    The field names are C's: the XP block (`ulevel` `uexp` `urexp`
+    `ulevelmax` `ulevelpeak` `uhpinc` `uen` `uenmax` `uenpeak`
+    `ueninc`), the ability block (`ustr` `ucon` `udex` `uwis` `uint`
+    `ucha`), the hunger state (`uhunger` `uhs` `fainted`), the
+    confuse-monster charge (`umconf`), the two-weapon flag
+    (`twoweap`), the per-hero weapon-skill table (`skills`) and the
+    intrinsic-prop set (`intrinsics`).
+    """
+
+    ulevel: int = 1  # hero level (C: u.ulevel; the XP
+    # system levels it up / losexp() drains it)
+    uexp: int = 0  # XP toward the next level (C: u.uexp)
+    urexp: int = 0  # XP for the score (C: u.urexp; the
+    # 4*exper + rexp half of more_experienced; no score system yet)
+    ulevelmax: int = 1  # highest level ever reached (C:
+    # u.ulevelmax; the "back" half of the welcome message)
+    ulevelpeak: int = 1  # highest level (C: u.ulevelpeak)
+    ustr: int = 12  # strength (fixed; no STR18)
+    ucon: int = 12  # constitution (C: A_CON base)
+    udex: int = 12  # dexterity (neutral: no bonus swing)
+    uwis: int = 12  # wisdom (fixed; C: the A_WIS half of
+    # newpw() / regen_pw() in core.energy)
+    uint: int = 15  # intelligence (fixed; C: the A_INT half;
+    # the Wizard role's starting INT feeds the spell formulas in
+    # core.spells)
+    ucha: int = 12  # charisma (C: A_CHA base; the
+    # RIN_ADORNMENT ring adjusts it -- core.rules.current_ability)
+    # NOTE: the abilities a worn ring changes (RIN_GAIN_STRENGTH /
+    # RIN_GAIN_CONSTITUTION / RIN_ADORNMENT) are COMPUTED, never cached:
+    # core.rules.current_ability returns the base (ustr / ucon / ucha) plus
+    # the spe of the worn ability ring, so don/doff changes the worn mask
+    # and the next query agrees (the core.worn.uac style).  No per-ability
+    # bonus is stored here.
+    # spell power (C: you.h uen / uenmax / uenpeak / ueninc[MAXULEV]):
+    # the demo default is 0/0/0 (the test heroes never cast); the demo
+    # hero's Pw is set by energy.init_energy (C: u_init.c).  ueninc[]
+    # is the per-level Pw INCREMENT (C: newpw() records
+    # ueninc[old_level] on a gain, losexp() subtracts
+    # ueninc[new_level]); ueninc[0] is the init record (as with
+    # uhpinc[0]).  The regen period is NOT this array -- it is
+    # computed from the level (C: regen_pw; core.energy.tick_energy)
+    uen: int = 0
+    uenmax: int = 0
+    uenpeak: int = 0
+    # the per-level Pw increment array (C: u.ueninc[MAXULEV])
+    ueninc: List[int] = field(default_factory=lambda: [0] * MAXULEV)
+    # the per-level HP increment (C: u.uhpinc[MAXULEV]); newhp() records
+    # uhpinc[old_level] on a level-up and losexp() subtracts
+    # uhpinc[new_level]; uhpinc[0] is the init record (PLAN-EXPERIENCE.md
+    # risk 4)
+    uhpinc: List[int] = field(default_factory=lambda: [0] * MAXULEV)
+    # hunger (C: you.h u.uhunger / u.uhs -- src/eat.c).  The gauge is
+    # 0..2000 (start 900, the init_uhunger value; negative = the
+    # starving deficit); uhs is the computed HungerState.  fainted is
+    # the C FAINTED state's unconsciousness counter (the nomul(-
+    # duration) of the faint -- the Deaf half is dropped, pyhack has no
+    # deafness); core.rules.tick_actor ticks it down, core.hunger.
+    # newuhs sets it.
+    uhunger: int = 900
+    uhs: "HungerState" = HungerState.NOT_HUNGRY
+    fainted: int = 0
+    # C: u.umconf -- the confuse-monster scroll / spell hit-charge
+    # counter (insight.c 1633: "a counter rather than a timeout").  Not
+    # a status: the hero's melee hits confuse monsters while it is live
+    # (uhitm.c 1911-1917 / nohandglow 6320-6337), and the scroll's
+    # third arm only grows it (read.c 1427-1450: +3 for the scroll
+    # class, +rnd(2) / +rn1(8,2), floored at 1 once >= 40).  The port's
+    # only writer is core.scrolls._seffect_confuse_monster; the melee
+    # drain lands with the combat wave.  Not ticked down per turn (C
+    # never does).
+    umconf: int = 0
+    # two-weapon combat mode (C: u.twoweap): the hero attacks with the
+    # alternate weapon as well.  Written by core.wield (set_twoweap /
+    # dotwoweapon) and silently cleared by core.worn.setworn when the
+    # primary or the alternate weapon leaves its slot (C: worn.c);
+    # core.uhitm still swings one weapon -- the second attack is the
+    # combat wave's (PLAN-DROP.md decision 10).
+    twoweap: bool = False
+    skills: Optional["Skills"] = None  # per-hero weapon-skill state
+    # intrinsic properties (C: the u.uprops[] inherent / temp half,
+    # mprops for monsters): the Prop set held without gear (species, spells,
+    # potions).  The worn-gear contribution is computed, never stored
+    # (core.props.worn_properties / has_property).
+    intrinsics: "set[Prop]" = field(default_factory=set)
+
+
+@dataclass
 class Monster:
     id: str
     name: str
@@ -1165,16 +1264,6 @@ class Monster:
     stuck: int = 0  # turns of stuck remaining (web / pit)
     poisoned: int = 0  # turns of poison remaining
     confused: int = 0  # turns of confusion remaining
-    # C: u.umconf -- the confuse-monster scroll / spell hit-charge
-    # counter (insight.c 1633: "a counter rather than a timeout").  Not
-    # a status: the hero's melee hits confuse monsters while it is live
-    # (uhitm.c 1911-1917 / nohandglow 6320-6337), and the scroll's
-    # third arm only grows it (read.c 1427-1450: +3 for the scroll
-    # class, +rnd(2) / +rn1(8,2), floored at 1 once >= 40).  The port's
-    # only writer is core.scrolls._seffect_confuse_monster; the melee
-    # drain lands with the combat wave.  Not ticked down per turn (C
-    # never does).
-    umconf: int = 0
     blind: int = 0  # turns of blindness remaining
     hallucinating: int = 0  # turns of hallucinating remaining
     # C: HStun -- the hero's stun timeout (make_stunned, potion.c
@@ -1208,64 +1297,12 @@ class Monster:
     # itself is the named skip (its live readers are the mimic disguise and
     # the dog meal, neither ported); the counter is stock and tick here.
     meating: int = 0
-    # hunger (C: you.h u.uhunger / u.uhs -- src/eat.c).  The gauge is
-    # 0..2000 (start 900, the init_uhunger value; negative = the
-    # starving deficit); uhs is the computed HungerState.  fainted is
-    # the C FAINTED state's unconsciousness counter (the nomul(-
-    # duration) of the faint -- the Deaf half is dropped, pyhack has no
-    # deafness); core.rules.tick_actor ticks it down, core.hunger.
-    # newuhs sets it.
-    uhunger: int = 900
-    uhs: "HungerState" = HungerState.NOT_HUNGRY
-    fainted: int = 0
     is_undead: bool = False
     is_demon: bool = False
     is_golem: bool = False
     is_nonliving: bool = False
     is_flying: bool = False
     inventory: List[Item] = field(default_factory=list)
-    # two-weapon combat mode (C: u.twoweap): the hero attacks with the
-    # alternate weapon as well.  Written by core.wield (set_twoweap /
-    # dotwoweapon) and silently cleared by core.worn.setworn when the
-    # primary or the alternate weapon leaves its slot (C: worn.c);
-    # core.uhitm still swings one weapon -- the second attack is the
-    # combat wave's (PLAN-DROP.md decision 10).
-    twoweap: bool = False
-    ulevel: int = 1  # hero level (C: u.ulevel; the XP
-    # system levels it up / losexp() drains it)
-    uexp: int = 0  # XP toward the next level (C: u.uexp)
-    urexp: int = 0  # XP for the score (C: u.urexp; the
-    # 4*exper + rexp half of more_experienced; no score system yet)
-    ulevelmax: int = 1  # highest level ever reached (C:
-    # u.ulevelmax; the "back" half of the welcome message)
-    ulevelpeak: int = 1  # highest level (C: u.ulevelpeak)
-    ustr: int = 12  # strength (fixed; no STR18)
-    ucon: int = 12  # constitution (C: A_CON base)
-    udex: int = 12  # dexterity (neutral: no bonus swing)
-    uwis: int = 12  # wisdom (fixed; C: the A_WIS half of
-    # newpw() / regen_pw() in core.energy)
-    uint: int = 15  # intelligence (fixed; C: the A_INT half;
-    # the Wizard role's starting INT feeds the spell formulas in
-    # core.spells)
-    ucha: int = 12  # charisma (C: A_CHA base; the
-    # RIN_ADORNMENT ring adjusts it -- core.rules.current_ability)
-    # NOTE: the abilities a worn ring changes (RIN_GAIN_STRENGTH /
-    # RIN_GAIN_CONSTITUTION / RIN_ADORNMENT) are COMPUTED, never cached:
-    # core.rules.current_ability returns the base (ustr / ucon / ucha) plus
-    # the spe of the worn ability ring, so don/doff changes the worn mask
-    # and the next query agrees (the core.worn.uac style).  No per-ability
-    # bonus is stored here.
-    # spell power (C: you.h uen / uenmax / uenpeak / ueninc[MAXULEV]):
-    # the demo default is 0/0/0 (the test heroes never cast); the demo
-    # hero's Pw is set by energy.init_energy (C: u_init.c).  ueninc[]
-    # is the per-level Pw INCREMENT (C: newpw() records
-    # ueninc[old_level] on a gain, losexp() subtracts
-    # ueninc[new_level]); ueninc[0] is the init record (as with
-    # uhpinc[0]).  The regen period is NOT this array -- it is
-    # computed from the level (C: regen_pw; core.energy.tick_energy)
-    uen: int = 0
-    uenmax: int = 0
-    uenpeak: int = 0
     # --- the makemon fields (PLAN-MAKEMON.md §3) ---
     # the mons[] index of the type (C: mtmp->mnum); -1 (NON_PM) for a
     # monster with no table row (the flat-stat demo monsters).
@@ -1339,6 +1376,11 @@ class Monster:
     # allocated by makemon()'s MM_EDOG flag and by core.tame.tamedog's
     # initedog half.
     edog: Optional["Edog"] = None
+    # the hero half (C: struct you -- the `u.*` fields; PLAN-MONSTER-
+    # SPLIT.md Phase 2): allocated for the hero ONLY (core.worldgen's
+    # _make_hero and conftest.make_hero); None for every other monster.
+    # Read it through the you(mon) accessor below.
+    you: Optional["You"] = None
     # C: mtmp->weapon_check (monst.h 28-35, the wpn_chk_flags enum):
     # which weapon the monster wants to wield next.  C's makemon
     # zeroes the whole struct (makemon.c 1235), so the C default is
@@ -1350,18 +1392,6 @@ class Monster:
     # Read by core.mthrowu.thrwmu / mon_wield_item (weapon.c 559 /
     # 807); written only there.
     weapon_check: int = 1
-    ueninc: List[int] = field(default_factory=lambda: [0] * MAXULEV)
-    # the per-level HP increment (C: u.uhpinc[MAXULEV]); newhp() records
-    # uhpinc[old_level] on a level-up and losexp() subtracts
-    # uhpinc[new_level]; uhpinc[0] is the init record (PLAN-EXPERIENCE.md
-    # risk 4)
-    uhpinc: List[int] = field(default_factory=lambda: [0] * MAXULEV)
-    skills: Optional["Skills"] = None  # per-hero weapon-skill state
-    # intrinsic properties (C: the u.uprops[] inherent / temp half,
-    # mprops for monsters): the Prop set held without gear (species, spells,
-    # potions).  The worn-gear contribution is computed, never stored
-    # (core.props.worn_properties / has_property).
-    intrinsics: "set[Prop]" = field(default_factory=set)
     # --- the mextra halves (PLAN-SPECIAL-ROOMS.md §2.1) ---
     # the priest extra (C: mextra->epri via newepri): allocated by
     # makemon()'s MM_EPRI and filled by core.priest.priestini; None for
@@ -1387,6 +1417,20 @@ class Monster:
     # core.shk.inside_shop; only the hero's value is live (monsters
     # don't shop).
     in_shop: int = NO_ROOM
+
+
+def you(mon: Monster) -> You:
+    """C: the hero's `struct you` (the `u` in `u.ulevel`) -- the port's
+    You extra on the hero's Monster.
+
+    Allocated for the hero only (core.worldgen's `_make_hero` and
+    conftest.make_hero); every other monster has ``Monster.you`` None
+    (PLAN-MONSTER-SPLIT.md Phase 2).  Reaching here with a non-hero is
+    the type error the split exists for: the assertion is the port's
+    guard and the attribute would not exist on a plain monster.
+    """
+    assert mon.you is not None, f"{mon.name} has no You extra (not the hero)"
+    return mon.you
 
 
 # ============================================================
@@ -1548,10 +1592,11 @@ class World:
         C inits u.ulevel to 1 in u_init() -- before the first mklev(),
         which is why a level-1 monster's hit points and enchantment
         rolls already see a level-1 adventurer.  The genesis reads this
-        instead of World.hero.ulevel so it works during generation.
+        instead of you(World.hero).ulevel so it works during
+        generation.
         """
         hero = self.hero_or_none
-        return 1 if hero is None else hero.ulevel
+        return 1 if hero is None else you(hero).ulevel
 
     def monster_at(self, pos: Pos) -> Optional[Monster]:
         """First living actor on THIS level standing on `pos`, if any.

@@ -383,6 +383,7 @@ from .types import (
     World,
     is_obstructed,
     is_stwall,
+    you,
 )
 from .doors import closed_door
 from .throw import ceiling
@@ -835,8 +836,12 @@ def _seffect_confuse_monster(
     # only calls this for scrolls, so the class term is the constant.
     if not sblessed:
         if altfeedback:
-            msg = "Your hands tingle even more." if mon.umconf else "Your hands tingle."
-        elif not mon.umconf:
+            msg = (
+                "Your hands tingle even more."
+                if you(mon).umconf
+                else "Your hands tingle."
+            )
+        elif not you(mon).umconf:
             msg = "Your hands begin to glow red."
         else:
             msg = "The red glow of your hands intensifies."
@@ -846,21 +851,21 @@ def _seffect_confuse_monster(
         if altfeedback:
             msg = (
                 "Your hands tingle even more sharply."
-                if mon.umconf
+                if you(mon).umconf
                 else "Your hands tingle very sharply."
             )
         else:
             msg = (
                 "Your hands glow an even more brilliant red."
-                if mon.umconf
+                if you(mon).umconf
                 else "Your hands glow a brilliant red."
             )
         events = [MessageEvent(msg)]
         incr = 3 + _rn2(rng, 8) + 2  # C: 3 + rn1(8, 2) = 3 + rn2(8) + 2
     # C: after a while, repeated uses become less effective
-    if mon.umconf >= 40:
+    if you(mon).umconf >= 40:
         incr = 1
-    mon.umconf += incr
+    you(mon).umconf += incr
     return events
 
 
@@ -2294,19 +2299,19 @@ def _seffect_charging(world: World, mon: Monster, scroll: Item, rng) -> List[Eve
     if is_confused(mon):
         if scroll.cursed:
             # C 1801-1803: You_feel("discharged.") + u.uen = 0
-            mon.uen = 0
+            you(mon).uen = 0
             return [MessageEvent("You feel discharged.")]
         # C 1804-1810: You_feel("charged up!") + the d(6/4, 4) lottery
         # and the uen / uenmax overflow rule
         events: List[Event] = [MessageEvent("You feel charged up!")]
         # C: d(sblessed ? 6 : 4, 4) -- roll(rng, die, times)
-        mon.uen += roll(rng, 4, 6 if scroll.blessed else 4)
-        if mon.uen > mon.uenmax:
+        you(mon).uen += roll(rng, 4, 6 if scroll.blessed else 4)
+        if you(mon).uen > you(mon).uenmax:
             # C 1807-1808: current at or near maximum raises the max
-            mon.uenmax = mon.uen
+            you(mon).uenmax = you(mon).uen
         else:
             # C 1809-1810: otherwise current is restored to max
-            mon.uen = mon.uenmax
+            you(mon).uen = you(mon).uenmax
         return events
     # C 1816-1827: the disclosure / useup are the caller's read line and
     # useup; the getobj collapse picks the charge target

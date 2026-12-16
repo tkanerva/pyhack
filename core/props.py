@@ -10,10 +10,13 @@ gear is donned and doffed and spells and potions kick in.  pyhack
 splits that in two, matching the rest of the port (computed, never
 cached -- the uac() style of core.worn, PLAN-ARMOR.md decision 2):
 
-- the *intrinsic* state lives on the monster: ``mon.intrinsics``, a
-  set of core.objects.Prop (the UP_INHERENT / UP_TEMP half of C's
-  uprops; artifacts have no home in the subset yet).  The set IS the
-  state -- no per-source counters.
+- the *intrinsic* state lives on the hero's `struct you` extra:
+  ``you(mon).intrinsics`` (the ``You`` dataclass behind
+  ``Monster.you``, PLAN-MONSTER-SPLIT.md Phase 2), a set of
+  core.objects.Prop (the UP_INHERENT / UP_TEMP half of C's uprops;
+  artifacts have no home in the subset yet).  The set IS the state --
+  no per-source counters.  C's `u.uprops[]` is the hero's, so the
+  query is hero-only: there is no `mintrinsics` on a monster.
 - the *extrinsic* contribution of the worn gear is derived on every
   query: the OBJECTS row oprop of each item carrying a worn mask
   (Item.owornmask) -- the same inventory scan which_armor() uses
@@ -37,7 +40,8 @@ The derivation follows C's setworn (worn.c 93-128) exactly:
 Included (implemented and tested, tests/test_props.py):
 
 - ``has_property(world, mon, prop)`` -- C hasprop(): the prop is in
-  ``mon.intrinsics`` or is the oprop of a worn item;
+  ``you(mon).intrinsics`` (the hero's ``You`` extra) or is the oprop
+  of a worn item;
 - ``worn_properties(mon)`` -- the prop set the worn gear conveys
   (the extrinsic half); the scan is over the carrier's inventory,
   like which_armor() (no level state needed).
@@ -86,7 +90,11 @@ from .objects import (
     W_WEP,
 )
 from .weapon import is_weptool
-from .types import Monster, World
+from .types import (
+    Monster,
+    World,
+    you,
+)
 
 
 def worn_properties(mon: Monster) -> Set[Prop]:
@@ -135,15 +143,16 @@ def worn_properties(mon: Monster) -> Set[Prop]:
 
 def has_property(world: World, mon: Monster, prop: Prop) -> bool:
     """C: hasprop() -- whether ``mon`` has the property ``prop``: in
-    ``mon.intrinsics`` (the inherent / temp half, e.g. a potion of
-    cold resistance or a species trait) or conveyed by worn gear (the
-    extrinsic half, e.g. a worn ring of fire resistance).
+    ``you(mon).intrinsics`` (the hero's You extra -- the inherent /
+    temp half, e.g. a potion of cold resistance or a species trait) or
+    conveyed by worn gear (the extrinsic half, e.g. a worn ring of
+    fire resistance).
 
     Carrying an item does not count -- only worn gear (the
     Item.owornmask bits), exactly C's extrinsic bookkeeping.
     """
     prop = Prop(prop)
-    return prop in mon.intrinsics or prop in worn_properties(mon)
+    return prop in you(mon).intrinsics or prop in worn_properties(mon)
 
 
 __all__ = ["has_property", "worn_properties"]

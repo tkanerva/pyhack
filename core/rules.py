@@ -31,7 +31,15 @@ from .hacklib import (
     is_stunned,
 )
 from .objects import FIRST_OBJECT, O, W_RING
-from .types import DamageType, Direction, HungerState, Monster, Pos, World
+from .types import (
+    DamageType,
+    Direction,
+    HungerState,
+    Monster,
+    Pos,
+    World,
+    you,
+)
 
 ORTHOGONAL: List[Pos] = [(0, 1), (0, -1), (1, 0), (-1, 0)]
 
@@ -457,15 +465,15 @@ def tick_actor(world: World, actor_id: str, rng) -> List[Event]:
         if a.is_hero:
             events.append(MessageEvent("💤 You are asleep."))
     if is_fainted(a):
-        a.fainted -= 1
-        if a.fainted == 0:
+        you(a).fainted -= 1
+        if you(a).fainted == 0:
             # C: the faint's nomovemsg ("You regain consciousness.")
             # + unfaint()'s uhs fixup (the HDeaf cure is dropped --
             # no deafness in the port, PLAN-HUNGER.md decision 2)
             if a.is_hero:
                 events.append(MessageEvent("You regain consciousness."))
-            if int(a.uhs) > int(HungerState.FAINTING):
-                a.uhs = HungerState.FAINTING
+            if int(you(a).uhs) > int(HungerState.FAINTING):
+                you(a).uhs = HungerState.FAINTING
     if is_stuck(a):
         a.stuck -= 1
     if is_stunned(a):
@@ -539,7 +547,7 @@ def current_ability(mon: Monster, which: str) -> int:
     which = which.lower()
     if which not in _ABILITY_BASE:
         raise ValueError(f"unknown ability: {which!r}")
-    value = getattr(mon, _ABILITY_BASE[which])
+    value = getattr(you(mon), _ABILITY_BASE[which])
     for it in mon.inventory:
         if it.owornmask & W_RING and _ABILITY_RING.get(it.otyp) == which:
             value += it.spe

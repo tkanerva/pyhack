@@ -147,7 +147,11 @@ from .objects import (
 )
 from .rings import ring_on, ring_off
 from .rules import process_events
-from .types import Monster, World
+from .types import (
+    Monster,
+    World,
+    you,
+)
 from .weapon import bimanual, greatest_erosion, is_weptool
 
 O = ObjType  # noqa: E741  (the C-style O shorthand for the ObjType table)
@@ -265,8 +269,15 @@ def setworn(mon: Monster, item, mask: int) -> None:
         return
     for it in mon.inventory:
         if it.owornmask & mask:
-            if mon.twoweap and (it.owornmask & (W_WEP | W_SWAPWEP)):
-                mon.twoweap = False  # C: set_twoweap(FALSE), silent
+            # C's `u.twoweap` is the HERO's global: a monster has no
+            # two-weapon mode (setworn itself serves hero and monsters
+            # alike -- PLAN-ARMOR.md decision 1)
+            if (
+                mon.you is not None
+                and you(mon).twoweap
+                and (it.owornmask & (W_WEP | W_SWAPWEP))
+            ):
+                you(mon).twoweap = False  # C: set_twoweap(FALSE), silent
             it.owornmask &= ~mask
     if item is not None:
         item.owornmask |= mask
@@ -1416,7 +1427,7 @@ def doddoremarm(world: World, mon_id: str, rng) -> List[Event]:
     if count_worn_stuff(mon) == 0:
         return [MessageEvent("You are not wearing anything.")]
     events: List[Event] = []
-    was_twoweap = mon.twoweap
+    was_twoweap = you(mon).twoweap
     for mask in TAKEOFF_ORDER:
         item = which_armor(world, mon, mask)
         if item is None:

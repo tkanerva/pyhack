@@ -45,7 +45,11 @@ from core.monst import (
 from core.monst_defs import A_CHAOTIC, PM_SHOPKEEPER
 from core.rnd import Rng
 from core.rules import level_difficulty
-from core.types import MmFlags, World
+from core.types import (
+    MmFlags,
+    World,
+    you,
+)
 from conftest import assert_item_locations, make_map, make_monster, make_world
 
 
@@ -100,7 +104,7 @@ def test_rndmonst_stays_inside_the_difficulty_band(seed):
     w = _world(lev=6)
     rng = _rng(seed)
     lo = monmin_difficulty(level_difficulty(w))
-    hi = monmax_difficulty(level_difficulty(w), w.hero.ulevel)
+    hi = monmax_difficulty(level_difficulty(w), you(w.hero).ulevel)
     for _ in range(40):
         ptr = rndmonst(w, rng)
         assert ptr is not None

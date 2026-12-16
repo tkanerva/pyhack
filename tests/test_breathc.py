@@ -39,7 +39,12 @@ from core.objects import (
     W_ARMU,
 )
 from core.rules import process_events
-from core.types import Item, ObjectType, WandType
+from core.types import (
+    Item,
+    ObjectType,
+    WandType,
+    you,
+)
 from core.zap import (
     ZT_BREATH,
     ZT_DEATH,
@@ -155,8 +160,8 @@ def test_fire_beam_at_the_hero_hits_and_interrupts_a_meal():
     from core.hunger import hunger_state
 
     w = make_world(hero=make_hero(hp=100))
-    w.hero.uhunger = 200
-    w.hero.uhs = hunger_state(200)
+    you(w.hero).uhunger = 200
+    you(w.hero).uhs = hunger_state(200)
     food = Item(
         id="food_0",
         otype=ObjectType.FOOD,

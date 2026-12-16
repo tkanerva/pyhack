@@ -41,7 +41,13 @@ from core.events import DamageEvent, MessageEvent
 from core.monst import MONS, PM_BAT, PM_GOBLIN, PM_OGRE, PM_ZRUTY
 from core.objects import ObjClass, ObjType, W_WEP
 from core.rules import process_events
-from core.types import DamageType, Item, Monster, ObjectType
+from core.types import (
+    DamageType,
+    Item,
+    Monster,
+    ObjectType,
+    you,
+)
 from core.uhitm import backstabbable, hmonas, known_hitum, uhitm
 from core.weapon import P_SKILLED, Skill, Skills
 from conftest import SeqRng, make_hero, make_world
@@ -264,11 +270,11 @@ def _hero_with_sword(**kw):
     port's threshold is 13 and C's tmp is 15.
     """
     hero = make_hero(**kw)
-    hero.ulevel, hero.ustr, hero.udex = 1, 12, 12
+    you(hero).ulevel, you(hero).ustr, you(hero).udex = 1, 12, 12
     skills = Skills()
     skills.skill[int(Skill.P_SHORT_SWORD)] = P_SKILLED
     skills.max_skill[int(Skill.P_SHORT_SWORD)] = P_SKILLED
-    hero.skills = skills
+    you(hero).skills = skills
     sword = _sword()
     sword.owornmask = W_WEP  # PLAN-DROP phase C: the bit is the wield
     hero.inventory.append(sword)

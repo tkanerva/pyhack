@@ -129,6 +129,7 @@ from .types import (
     TerrainType,
     World,
     is_pool,
+    you,
 )
 from .weapon import is_pick
 
@@ -383,7 +384,7 @@ def score_targ(world: World, mon: Monster, mtarg: Monster, rng) -> int:
         # (the standing rule; a fixture sets it by hand).
         m_lev = mon.m_lev
         t_lev = mtarg.m_lev
-        u_lev = hero.ulevel if hero is not None else 1
+        u_lev = you(hero).ulevel if hero is not None else 1
         if (t_lev < 2 and m_lev > 5) or (
             m_lev > 12 and t_lev < m_lev - 9 and u_lev > 8 and t_lev < u_lev - 7
         ):

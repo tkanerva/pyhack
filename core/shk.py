@@ -209,6 +209,7 @@ from .types import (
     RoomType,
     TerrainType,
     World,
+    you,
 )
 from .vision import m_can_see_u
 
@@ -812,7 +813,7 @@ def getprice(world: World, item: Item, shk_buying: bool) -> int:
         # C: tmp += corpsenm_price_adj(obj) -- pyhack has no monster
         # corpses, so the adjustment is 0
         hero = world.hero_or_none
-        uhs = int(hero.uhs) if hero is not None else int(HungerState.NOT_HUNGRY)
+        uhs = int(you(hero).uhs) if hero is not None else int(HungerState.NOT_HUNGRY)
         if uhs >= int(HungerState.HUNGRY) and not shk_buying:
             tmp *= uhs
         if item.oeaten:
