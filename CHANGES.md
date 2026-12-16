@@ -5,6 +5,78 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 87: the scroll explosion loops — PLAN-EXPLODE-PURE (2633 green)
+
+**Why:** HANDOFF §5's first remaining target of the producer
+analysis: the scroll explosion loops (`core/scrolls.py`) — the
+measured pass that the trap / zap waves left for when their victims
+needed the discipline.  The review found the latent shapes the
+conversion ends: `_seffect_fire` still called `monstseesu` /
+`monstunseesu` inline (the zap-pure wave already turned both into
+`SeenResEvent` intents) and applied its confused burn with an inline
+`process_events`; `_hero_fire_injury` called `worn.burnarmor` inline
+(the trap-pure wave already turned it into `BurnArmorEvent`); and a
+gas spore killed by ANOTHER monster's blast applied its own blast
+through `apply_damage`'s death hook as a list-on-list — the
+`events += List[List[Event]]` shape that would have leaked a list
+into the stream the moment `explode_monster` became a generator.
+
+**What landed (suite 2626 -> 2633 green — the 2 new intent pins in
+tests/test_scroll.py + `tests/test_scroll_purity.py`'s 5 gate tests;
+mypy 174 files, flake8, black clean):**
+
+1. **`core/scrolls.py`**: `_seffect_fire`, `explode_fire`,
+   `explode_monster`, `mon_explodes` and `monster_death_effects` are
+   effect-yielding generators (the tree's FOURTH producer family);
+   `monster_death_effects` RETURNS C's corpse_chance answer (the
+   AT_BOOM mattk or None).  `_hero_fire_injury` became the pure
+   `_hero_fire_intents` (the `BurnArmorEvent` + the bare
+   `DamageEvent`); the list-shaped `_hero_blast_injury` wrapper is
+   RETIRED (its last caller converted).  The walk yields each square's
+   caught-in / resists line and its `DamageEvent` separately — a
+   later square's reads see the earlier victim's APPLIED world (C's
+   shape, explode.c 454-456).
+2. **Entry points DRIVE**: `read_scroll`'s SCR_FIRE arm and
+   `rules.apply_damage`'s death hook drive the producers with
+   `run_effects`.  The scroll's consumption (`useupall`, C 1866 —
+   before the effect) stays a direct write (the item-movement
+   channel exception).
+3. **No new intents**: the conversion reuses `SeenResEvent` /
+   `BurnArmorEvent` / `DamageEvent` / the wake `StatusEvent` — the
+   appliers the trap / zap waves already built.
+
+**Draw-order fact (the reason no pin re-grounded):** the applied
+batches draw NOTHING on the pinned paths (`apply_damage` draws only
+on a kill — the fire / spore fixtures sit at uexp 0 < newuexp(2) =
+40; `apply_burn_armor`'s walk draws at the same stream position the
+inline call did; the seen-res writers and the wake arm are
+draw-free), so every pinned `SeqRng` budget is byte-identical.  The
+ONLY test change was the direct `mon_explodes` pin (now driven, ONE
+rng instance shared with the driver — the death-hook shape).
+
+**Mutation checks:** `apply_seen_res` neutered -> the pretty-fire
+pin + the zhitu seen-res pin red; the `BurnArmorEvent` emission
+neutered -> the new burnarmor pin red; the death-hook drive neutered
+-> the spore pin + the new chain pin red; each restored,
+re-verified.
+
+**New pins:** `test_fire_hero_wearing_armour_takes_the_burnarmor`
+(the burn rides the intent — a LEATHER cloak erodes; the demo's
+elven mithril-coat is MITHRIL and would NOT burn — `is_flammable`'s
+WAX..WOOD band) and `test_spore_chain_a_blast_killed_spore_explodes_
+through_the_driver` (the chain: a spore killed by a driven blast
+explodes INSIDE that walk — two "Boom!"s on one stream).  The chain
+pin also forced a fixture-fact: `make_monster`'s default id is
+`{kind}_0`, so two spores of a kind COLLIDE — the fixture now carries
+explicit ids (`make_spore` grew the `id` keyword pass-through).
+
+**C facts pinned:** C's death hook runs for ANY killer (mondied ->
+corpse_chance, mon.c 3184-3268) — the spore chain is C's shape, not
+a port invention; C's burnarmor (explode.c 613-616) runs BEFORE the
+hero's damage (the intent order carries it); C's walk is monsters-
+first / hero-last (454-456 / 590-683) — the chain's boom applies its
+hero damage before the outer walk resumes.
+
 ## Wave 86: the beam engine — PLAN-ZAP-PURE (2626 green)
 
 **Why:** the third and second-biggest target of the producer analysis

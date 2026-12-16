@@ -120,9 +120,17 @@ their C provenance:
                     the fire damage through the DamageEvent choke point
                     (resist -> half, the cold-resist vs fire double,
                     the monster-death kill-XP hook), the hero's
-                    burnarmor, and the noise wake.  C's other explode
-                    callers (the exploding-bug / ball / cylinder traps,
-                    burning oil) are named skips with their own waves.
+                    burnarmor, and the noise wake.
+
+                    PLAN-EXPLODE-PURE (Wave 87): `_seffect_fire` and
+                    `explode_fire` are EFFECT-YIELDING GENERATORS --
+                    the seen-res bookkeeping rides `SeenResEvent`s,
+                    the burnarmor a `BurnArmorEvent`, every damage a
+                    bare `DamageEvent`; `read_scroll` (the doread entry
+                    point) drives the effect with `run_effects`.  C's
+                    other explode callers (the exploding-bug / ball /
+                    cylinder traps, burning oil) are named skips with
+                    their own waves.
 
 - explode (generic)  explode_generic (src/explode.c 199-700, the
                     TRAP_EXPLODE / AD_MAGM subset): the port's general
@@ -158,6 +166,14 @@ their C provenance:
                     terrain half), destroy_items / ignite_items /
                     golemeffects and the shop billing.  The trap /
                     oil / wand callers land with their own waves.
+                    PLAN-EXPLODE-PURE (Wave 87): `mon_explodes` and
+                    `explode_monster` are EFFECT-YIELDING GENERATORS;
+                    `monster_death_effects` is one too and RETURNS
+                    C's corpse_chance answer -- `rules.apply_damage`'
+                    death hook drives it with `run_effects`, so a spore
+                    killed by ANOTHER monster's blast explodes through
+                    the same driver (the old list-on-list `events +=`
+                    would have leaked a list into the stream).
 
 - SCR_PUNISHMENT    seffect_punishment (src/read.c 1976-1989) +
                      punish (read.c 3019-3063, the ball & chain):
@@ -324,11 +340,18 @@ rn2 directly.
 
 from __future__ import annotations
 
-from typing import Generator, List, Optional, Tuple
+from typing import Any, Generator, List, Optional, Tuple
 
 from . import mkobj, objects_defs, weapon
 from .drop import dropy, flooreffects
-from .events import DamageEvent, Event, MessageEvent, StatusEvent
+from .events import (
+    BurnArmorEvent,
+    DamageEvent,
+    Event,
+    MessageEvent,
+    SeenResEvent,
+    StatusEvent,
+)
 from .hacklib import is_blind, is_confused, is_hallucinating
 from .invent import addinv, stackobj, useup, useupall
 from .items import wielded_of
@@ -336,8 +359,6 @@ from .mondata import (
     M_SEEN_FIRE,
     amorphous,
     is_whirly,
-    monstseesu,
-    monstunseesu,
     noncorporeal,
     passes_walls,
     resists_cold,
@@ -368,7 +389,7 @@ from .objects import (
 )
 from .objnam import doname, xname
 from .props import has_property
-from .rules import process_events, roll, teleport_to_floor
+from .rules import process_events, roll, run_effects, teleport_to_floor
 from .vision import can_see, do_clear_area, vision_recalc
 from .types import (
     MM_NOMSG,
@@ -1231,7 +1252,9 @@ def _seffect_create_monster(
     return []
 
 
-def _seffect_fire(world: World, mon: Monster, scroll: Item, rng) -> List[Event]:
+def _seffect_fire(
+    world: World, mon: Monster, scroll: Item, rng
+) -> Generator[List[Event], List[Event], None]:
     """C: seffect_fire (src/read.c 1851-1917).
 
     The damage lottery (1862-1865): ``dam = (2 * (rn1(3, 3) + 2 * cval)
@@ -1257,6 +1280,14 @@ def _seffect_fire(world: World, mon: Monster, scroll: Item, rng) -> List[Event]:
     precedent), so the ``u_at(cc)`` test (1908) always fires and the
     "tower of flame" line always prints (C's ``burn_away_slime`` a
     named skip -- no slime).  Then the 3x3 ``explode`` below.
+
+    AN EFFECT-YIELDING PRODUCER (PLAN-EXPLODE-PURE.md): the seen-res
+    bookkeeping is a ``SeenResEvent``, the burn a bare ``DamageEvent``
+    and the explosion delegates to ``explode_fire`` (a producer too)
+    with ``yield from``; ``read_scroll`` (the doread entry point)
+    drives this with ``core.rules.run_effects``.  The scroll
+    consumption (C's useup at 1866 -- BEFORE the effect) stays a
+    direct write: the item-movement channel is the standing exception.
     """
     from .mkobj import bcsign
 
@@ -1269,34 +1300,29 @@ def _seffect_fire(world: World, mon: Monster, scroll: Item, rng) -> List[Event]:
     if confused:
         # C 1871-1873: the Underwater arm is a named skip (no water)
         if has_property(world, mon, Prop.FIRE_RES):
-            # C 1875-1882: shieldeff is display; monstseesu is live
-            monstseesu(world, M_SEEN_FIRE)
+            # C 1875-1882: shieldeff is display; monstseesu rides the
+            # SeenResEvent (the driver applies it before the resume)
+            yield [SeenResEvent(mask=M_SEEN_FIRE, learn=True)]
             if not is_blind(mon):
-                return [MessageEvent("Oh, look, what a pretty fire in your hands.")]
-            return [
-                MessageEvent("You feel a pleasant warmth in your hands."),
-            ]
+                yield [MessageEvent("Oh, look, what a pretty fire in your hands.")]
+                return
+            yield [MessageEvent("You feel a pleasant warmth in your hands.")]
+            return
         # C 1884-1887: the burn-your-hands arm (losehp(1, "scroll of
         # fire", KILLED_BY_AN) -- the port's killer text rides the
         # source string)
-        monstunseesu(world, M_SEEN_FIRE)
-        return [
+        yield [SeenResEvent(mask=M_SEEN_FIRE, learn=False)]
+        yield [
             MessageEvent("The scroll catches fire and you burn your hands."),
-            *process_events(
-                world,
-                [
-                    DamageEvent(
-                        target=mon.id,
-                        amount=1,
-                        damage_type=DamageType.FIRE,
-                        source="scroll of fire",
-                    )
-                ],
-                rng,
+            DamageEvent(
+                target=mon.id,
+                amount=1,
+                damage_type=DamageType.FIRE,
+                source="scroll of fire",
             ),
         ]
+        return
 
-    events: List[Event] = []
     # C 1894-1896: the blessed disclosure is a named skip (the
     # destroy-armor precedent); C 1897: dam *= 5
     if scroll.blessed:
@@ -1305,14 +1331,15 @@ def _seffect_fire(world: World, mon: Monster, scroll: Item, rng) -> List[Event]:
     # own square (decision 5), so C's u_at(cc) test (1908) always
     # fires and the tower-of-flame line always prints; C's
     # burn_away_slime (1911) a named skip (no slime).
-    events.append(MessageEvent("The scroll erupts in a tower of flame!"))
+    yield [MessageEvent("The scroll erupts in a tower of flame!")]
     # C 1914-1915: explode(cc.x, cc.y, ZT_SPELL_O_FIRE, dam, SCROLL_CLASS,
-    # EXPL_FIERY) -- the fire-scroll explosion subset
-    events += explode_fire(world, mon, dam, rng)
-    return events
+    # EXPL_FIERY) -- the fire-scroll explosion subset (a producer)
+    yield from explode_fire(world, mon, dam, rng)
 
 
-def explode_fire(world: World, hero: Monster, dam: int, rng) -> List[Event]:
+def explode_fire(
+    world: World, hero: Monster, dam: int, rng
+) -> Generator[List[Event], List[Event], None]:
     """C: explode (src/explode.c 199-700), the SCROLL_CLASS / AD_FIRE
     subset -- the scroll of fire is the port's only explode caller
     today (the gas spore, the exploding traps and burning oil are
@@ -1334,7 +1361,7 @@ def explode_fire(world: World, hero: Monster, dam: int, rng) -> List[Event]:
     (538) and the cold-resists-fire double (549-550); the monster
     death through the port's DamageEvent choke point (the kill-XP
     hook rides it, source == hero id); the hero's own arm
-    (``_hero_fire_injury``); and the noise wake (693-699,
+    (``_hero_fire_intents``); and the noise wake (693-699,
     ``wake_nearto`` -- the port's sleep-clear StatusEvents over the
     heard radius).
 
@@ -1351,10 +1378,17 @@ def explode_fire(world: World, hero: Monster, dam: int, rng) -> List[Event]:
     Draw order: C spends exactly ONE draw here -- the ``resist()``
     magic-resistance lottery, per monster on a blast square, in the
     walk order (C's ``rn2(100 + alev - dlev)``).
+
+    AN EFFECT-YIELDING PRODUCER (PLAN-EXPLODE-PURE.md): each square's
+    caught-in / resists line and its ``DamageEvent`` are separate
+    yields (the walk order is C's row-major one) and the driver
+    (``core.rules.run_effects``, through ``_seffect_fire``) applies
+    them before the walk resumes -- a later square's reads see the
+    earlier victim's APPLIED world (C's shape: every effect is
+    complete before the walk steps on, explode.c 454-456).
     """
-    events: List[Event] = []
     # C 451-452: the noise (the Soundeffect arm is scroll-exempt)
-    events.append(MessageEvent("Boom!"))
+    yield [MessageEvent("Boom!")]
     # C 454-588: the monster half first, in the row-major walk
     for i in range(3):
         for j in range(3):
@@ -1373,9 +1407,7 @@ def explode_fire(world: World, hero: Monster, dam: int, rng) -> List[Event]:
                 # caught-in line C suppresses for this caller).
                 continue
             if can_see(world, pos):
-                events.append(
-                    MessageEvent(f"{mtmp.name} is caught in the tower of flame!")
-                )
+                yield [MessageEvent(f"{mtmp.name} is caught in the tower of flame!")]
             # C 511-515: destroy_items / burnarmor / ignite_items --
             # named skips (no item-destruction machinery)
             if mtmp.mdata is not None and resists_fire(mtmp.mdata):
@@ -1387,9 +1419,7 @@ def explode_fire(world: World, hero: Monster, dam: int, rng) -> List[Event]:
             if _resists_magic_blast(world, mtmp, rng):
                 # C 534-538: resist() answered -- the line, then half
                 if can_see(world, pos):
-                    events.append(
-                        MessageEvent(f"{mtmp.name} resists the tower of flame!")
-                    )
+                    yield [MessageEvent(f"{mtmp.name} resists the tower of flame!")]
                 mdam = (dam + 1) // 2
             else:
                 mdam = dam
@@ -1400,29 +1430,24 @@ def explode_fire(world: World, hero: Monster, dam: int, rng) -> List[Event]:
             # destroy_items named skip); the port's choke point
             # applies its OWN resist check (rules.apply_damage), which
             # agrees: a fire resistor never reaches this branch
-            events += process_events(
-                world,
-                [
-                    DamageEvent(
-                        target=mtmp.id,
-                        amount=mdam,
-                        damage_type=DamageType.FIRE,
-                        source=hero.id,
-                    )
-                ],
-                rng,
-            )
+            yield [
+                DamageEvent(
+                    target=mtmp.id,
+                    amount=mdam,
+                    damage_type=DamageType.FIRE,
+                    source=hero.id,
+                )
+            ]
     # C 590-683: the hero's injury LAST (uhurt is always set -- the
     # centre IS the hero's square)
-    events += _hero_fire_injury(world, hero, dam, rng)
+    yield _hero_fire_intents(world, hero, dam)
     # C 693-699: explosions are noisy -- wake_nearto(x, y, max(50,
     # dam*dam)) with C's distance in SQUARED units (mon.c 4390:
     # dist2 < distance); the port's stand-in is the sleep clear (the
     # wake StatusEvent, kick.ghitm's precedent -- C's wake_msg / the
     # STRAT_WAITMASK meditation wake are display / strategy, skipped)
     noise = max(50, dam * dam)
-    events += _wake_nearto(world, hero, hero.pos, noise)
-    return events
+    yield _wake_nearto_intents(world, hero, hero.pos, noise)
 
 
 def _resists_magic_blast(world: World, mtmp: Monster, rng, alev: int = 9) -> bool:
@@ -1442,7 +1467,7 @@ def _resists_magic_blast(world: World, mtmp: Monster, rng, alev: int = 9) -> boo
     return _rn2(rng, 100 + alev - dlev) < mtmp.mdata.mr
 
 
-def _hero_fire_injury(world: World, hero: Monster, dam: int, rng) -> List[Event]:
+def _hero_fire_intents(world: World, hero: Monster, dam: int) -> List[Event]:
     """C explode 591-683's hero arm.
 
     C's caught-in line (594-604) does NOT print for this caller: C's
@@ -1470,7 +1495,14 @@ def _hero_fire_injury(world: World, hero: Monster, dam: int, rng) -> List[Event]
     string).
 
     C's ``destroy_items`` / ``ugolemeffects`` / ``exercise`` are
-    named skips (the module docstring)."""
+    named skips (the module docstring).
+
+    The INTENT half (PLAN-EXPLODE-PURE.md): the fire-resist gate and
+    the Invulnerable arm stay decisions, the burnarmor is a
+    ``BurnArmorEvent`` and the damage a bare ``DamageEvent`` --
+    ``explode_fire`` (an effect-yielding producer) yields this batch
+    and the driver applies it before the walk resumes (C applies both
+    inline too, 613-632)."""
     if has_property(world, hero, Prop.FIRE_RES):
         # C 42-44 + 466: EXPL_HERO -- uhurt is 1, no hp loss, no line
         return []
@@ -1479,27 +1511,25 @@ def _hero_fire_injury(world: World, hero: Monster, dam: int, rng) -> List[Event]
         # C 608-610: Invulnerable -- unharmed, no damage at all
         events.append(MessageEvent("You are unharmed!"))
         return events
-    # C 613-616: the fire arm's burnarmor (the port's worn.burnarmor;
-    # ignite_items a named skip -- no item-destruction machinery)
-    from .worn import burnarmor
-
-    events += burnarmor(world, hero, rng)
-    events += process_events(
-        world,
-        [
-            DamageEvent(
-                target=hero.id,
-                amount=dam,
-                damage_type=DamageType.FIRE,
-                source="tower of flame",
-            )
-        ],
-        rng,
+    # C 613-616: the fire arm's burnarmor (the BurnArmorEvent rides to
+    # rules.apply_burn_armor -> worn.burnarmor; ignite_items a named
+    # skip -- no item-destruction machinery)
+    events.append(BurnArmorEvent(target=hero.id))
+    # C 628-632: the hero's plain uhp -= damu
+    events.append(
+        DamageEvent(
+            target=hero.id,
+            amount=dam,
+            damage_type=DamageType.FIRE,
+            source="tower of flame",
+        )
     )
     return events
 
 
-def monster_death_effects(world: World, mon: Monster, rng) -> List[Event]:
+def monster_death_effects(
+    world: World, mon: Monster, rng
+) -> Generator[List[Event], List[Event], Any]:
     """C: mondied -> corpse_chance (src/mon.c 3184-3268), the death
     hook's monster-side arm -- the gas spore's death explosion.
 
@@ -1521,17 +1551,28 @@ def monster_death_effects(world: World, mon: Monster, rng) -> List[Event]:
 
     Draw order: the AT_BOOM die (``d(damn, damd)`` when damn is set,
     C's 3207-3208) and then the blast walk's draws, in C's order.
+
+    AN EFFECT-YIELDING PRODUCER (PLAN-EXPLODE-PURE.md) that RETURNS
+    C's corpse_chance answer (the AT_BOOM mattk or None -- C 3204-3240
+    answers FALSE / TRUE): ``rules.apply_damage``'s death hook drives
+    it with ``core.rules.run_effects``, so a spore killed by ANOTHER
+    monster's blast explodes through the same driver (the pre-wave
+    list-on-list ``events +=`` shape would have leaked a list into
+    the stream the moment ``explode_monster`` became a generator).
     """
     if mon.mdata is None:
-        return []
+        return None
     for mattk in mon.mdata.mattk:
         if mattk.aatyp != AT_BOOM:
             continue
-        return mon_explodes(world, mon, mattk, rng)
-    return []
+        yield from mon_explodes(world, mon, mattk, rng)
+        return mattk
+    return None
 
 
-def mon_explodes(world: World, mon: Monster, mattk, rng) -> List[Event]:
+def mon_explodes(
+    world: World, mon: Monster, mattk, rng
+) -> Generator[List[Event], List[Event], None]:
     """C: mon_explodes (src/explode.c 1022-1071) -- the monster's own
     death blast (the gas spore; the AT_EXPL / exploding-bug arms are
     the trap wave's).
@@ -1557,6 +1598,11 @@ def mon_explodes(world: World, mon: Monster, mattk, rng) -> List[Event]:
     plain physical (``adtyp = AD_PHYS``, 306-308) -- no resist lottery
     (explosionmask's AD_PHYS case is EXPL_NONE for everyone), no
     cold/fire doubling, and the hero's arm is the Maybe_Half_Phys one.
+
+    AN EFFECT-YIELDING PRODUCER (PLAN-EXPLODE-PURE.md): the dice stay
+    in C's order (first, before the blast) and the blast delegates
+    with ``yield from``; the callers drive (``monster_death_effects``
+    yields through, ``rules.apply_damage``'s hook runs the driver).
     """
     if mattk.damn:
         dmg = roll(rng, mattk.damd, mattk.damn)  # C: d(damn, damd)
@@ -1565,12 +1611,12 @@ def mon_explodes(world: World, mon: Monster, mattk, rng) -> List[Event]:
         dmg = roll(rng, mattk.damd, mlevel + 1)  # C: d(mlevel + 1, damd)
     else:
         dmg = 0  # C 1036: the no-die arm (no table row carries it)
-    return explode_monster(world, mon.pos, dmg, f"{mon.name}'s explosion", rng)
+    yield from explode_monster(world, mon.pos, dmg, f"{mon.name}'s explosion", rng)
 
 
 def explode_monster(
     world: World, pos: Tuple[int, int], dam: int, killer: str, rng
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: explode (src/explode.c 199-700), the MON_EXPLODE / AD_PHYS
     subset -- the monster's own death blast (the gas spore's caller
     ``mon_explodes``; the scroll's is ``explode_fire``).
@@ -1611,10 +1657,16 @@ def explode_monster(
     lottery IS spent -- C's alev is u.ulevel for a non-class olet).
     The hero's arm is draw-free (no burnarmor -- AD_PHYS, not
     AD_FIRE).
+
+    AN EFFECT-YIELDING PRODUCER (PLAN-EXPLODE-PURE.md): each square's
+    caught-in / resists line and its ``DamageEvent`` are separate
+    yields and the driver applies them before the walk resumes -- a
+    monster killed here triggers its own death hook (the spore chain)
+    through the driver, and a later square's reads see the applied
+    world (C's shape).
     """
-    events: List[Event] = []
     # C 451-452: the noise
-    events.append(MessageEvent("Boom!"))
+    yield [MessageEvent("Boom!")]
     # C 454-588: the monster half first, in the row-major walk
     for i in range(3):
         for j in range(3):
@@ -1629,7 +1681,7 @@ def explode_monster(
                 # explosion (C's 1053-1058 kill-first ordering).
                 continue
             if can_see(world, sq):
-                events.append(MessageEvent(f"{mtmp.name} is caught in the {killer}!"))
+                yield [MessageEvent(f"{mtmp.name} is caught in the {killer}!")]
             # C 511-515: destroy_items / burnarmor / ignite_items --
             # named skips (no item-destruction machinery); AD_PHYS is
             # not AD_FIRE, so no burnarmor here either (C 512-515).
@@ -1640,40 +1692,37 @@ def explode_monster(
             # (alev is u.ulevel for a non-class olet, zap.c 6144-6146).
             if _resists_magic_blast(world, mtmp, rng, alev=world.hero_ulevel):
                 if can_see(world, sq):
-                    events.append(MessageEvent(f"{mtmp.name} resists the {killer}!"))
+                    yield [MessageEvent(f"{mtmp.name} resists the {killer}!")]
                 mdam = (dam + 1) // 2
             else:
                 mdam = dam
             # C 549-552: the cold/fire doubling is adtyp-gated (AD_
             # FIRE / AD_COLD); AD_PHYS takes neither.
-            events += process_events(
-                world,
-                [
-                    DamageEvent(
-                        target=mtmp.id,
-                        amount=mdam,
-                        damage_type=DamageType.MELEE,
-                        source=killer,
-                    )
-                ],
-                rng,
-            )
+            yield [
+                DamageEvent(
+                    target=mtmp.id,
+                    amount=mdam,
+                    damage_type=DamageType.MELEE,
+                    source=killer,
+                )
+            ]
             # C 555-585: the monster that died here is handled by the
-            # choke point's death path (apply_damage's DeathEvent);
-            # C's setmangry on a SURVIVOR is a named skip (no anger
-            # system -- the kick.ghitm precedent).
+            # choke point's death path (apply_damage's DeathEvent, the
+            # driver applies it before this yield's batch is done --
+            # the spore chain rides the same driver); C's setmangry on
+            # a SURVIVOR is a named skip (no anger system -- the
+            # kick.ghitm precedent).
     # C 590-683: the hero's injury LAST -- only when the hero stands
     # on a blast square (C's uhurt gate, 465-466: u_at(xx, yy) inside
     # the 3x3 walk)
     hx, hy = world.hero.pos
     if abs(hx - pos[0]) <= 1 and abs(hy - pos[1]) <= 1:
-        events += _hero_blast_injury(world, world.hero, dam, killer, rng)
+        yield _hero_blast_intents(world, world.hero, dam, killer)
     # C 693-699: explosions are noisy -- wake_nearto(x, y, max(50,
     # dam * dam)) in SQUARED distance (mon.c 4390), the fire
     # caller's stand-in (the sleep-clear StatusEvent).
     noise = max(50, dam * dam)
-    events += _wake_nearto(world, world.hero, pos, noise)
-    return events
+    yield _wake_nearto_intents(world, world.hero, pos, noise)
 
 
 def explode_generic(
@@ -1696,8 +1745,7 @@ def explode_generic(
     applies them before the walk resumes -- the trap chain delegates here
     with ``yield from`` (PLAN-TRAP-PURE.md).  The other explode callers
     (``explode_fire`` / ``explode_monster``, the scroll and the gas
-    spore) are still the L1 list producers that apply their own
-    ``DamageEvent``s inline -- a measured pass of their own.
+    spore) converted with it (PLAN-EXPLODE-PURE.md, Wave 87).
 
     C's shape, kept: the "Boom!" line (451-452 -- C's olet !=
     SCROLL_CLASS, so the blast is HEARD -- the port voices it); the
@@ -1789,17 +1837,21 @@ def explode_generic(
     yield _wake_nearto_intents(world, world.hero, pos, noise)
 
 
-def _hero_blast_injury(
+def _hero_blast_intents(
     world: World,
     hero: Monster,
     dam: int,
     killer: str,
-    rng,
     dmg_type: DamageType = DamageType.MELEE,
     str_name: Optional[str] = None,
 ) -> List[Event]:
-    """C explode 591-683's hero arm for a MONSTER blast (AD_PHYS) or a
-    generic magical blast (AD_MAGM).
+    """C explode 591-683's hero arm for a monster blast (AD_PHYS) or a
+    generic magical blast (AD_MAGM), as INTENTS: the caught-in line,
+    the Invulnerable arm's line, and the bare ``DamageEvent`` the
+    driver applies (``explode_generic`` / ``explode_monster`` are
+    effect-yielding producers and yield this batch -- PLAN-EXPLODE-PURE
+    retired the list-shaped ``_hero_blast_injury`` wrapper with the
+    last of the older explode callers).
 
     ``str_name`` is C's ``str`` (the caught-in line's name); the
     default is ``killer`` (the MON_EXPLODE caller's two strings are the
@@ -1824,29 +1876,6 @@ def _hero_blast_injury(
 
     C's ``exercise(A_STR, FALSE)`` (682) is a named skip (the module
     rule)."""
-    # the INTENT half is shared with the generator producer
-    # explode_generic (``_hero_blast_intents``); this list wrapper pumps
-    # it through the choke point for the older explode callers
-    return process_events(
-        world,
-        _hero_blast_intents(world, hero, dam, killer, dmg_type, str_name),
-        rng,
-    )
-
-
-def _hero_blast_intents(
-    world: World,
-    hero: Monster,
-    dam: int,
-    killer: str,
-    dmg_type: DamageType = DamageType.MELEE,
-    str_name: Optional[str] = None,
-) -> List[Event]:
-    """The INTENT half of ``_hero_blast_injury``: the caught-in line, the
-    Invulnerable arm's line, and the bare ``DamageEvent`` the driver
-    applies (``explode_generic`` is an effect-yielding producer and
-    yields this batch; ``_hero_blast_injury`` is the list-shaped wrapper
-    the older explode callers still use)."""
     events: List[Event] = [MessageEvent(f"You are caught in the {str_name or killer}!")]
     if has_property(world, hero, Prop.INVULNERABLE):
         events.append(MessageEvent("You are unharmed!"))
@@ -2710,8 +2739,14 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
         events += _seffect_create_monster(world, actor, item, rng)
     elif st is ScrollType.FIRE:
         # C: seffect_fire consumes the scroll ITSELF (read.c 1866,
-        # before the effect), so the caller's useup below is skipped
-        events += _seffect_fire(world, actor, item, rng)
+        # before the effect), so the caller's useup below is skipped.
+        # The effect is an effect-yielding producer (PLAN-EXPLODE-PURE):
+        # the entry point DRIVES it -- the applied stream rides the
+        # read's events, exactly like C's seffects() applying inline.
+        _value, fire_events = run_effects(
+            world, _seffect_fire(world, actor, item, rng), rng
+        )
+        events += fire_events
         return events
     elif st is ScrollType.EARTH:
         events += _seffect_earth(world, actor, item, rng)

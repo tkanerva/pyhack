@@ -13,7 +13,47 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 86, the zap-purity wave): PLAN-ZAP-PURE.md
+**Current tree state (Wave 87, the explode-purity wave):
+PLAN-EXPLODE-PURE.md is LANDED — the scroll explosion loops are the
+tree's FOURTH effect-yielding producer family.**  `core/scrolls.py`'
+`_seffect_fire` / `explode_fire` / `explode_monster` / `mon_explodes` /
+`monster_death_effects` (the last RETURNS C's corpse_chance answer —
+the AT_BOOM mattk or None) are EFFECT-YIELDING GENERATORS; each walk
+yields its caught-in / resists lines and `DamageEvent`s separately, so
+a later square's reads see the earlier victim's APPLIED world (C's
+shape, explode.c 454-456's monsters-first / hero-last).  The entry
+points DRIVE: `read_scroll`'s SCR_FIRE arm and `rules.apply_damage`'
+death hook run them with `run_effects` (the scroll's `useupall`, C
+1866's before-the-effect consumption, stays a direct write — the
+item-movement channel exception).  **No new intents**: the conversion
+reuses `SeenResEvent` / `BurnArmorEvent` / `DamageEvent` / the wake
+`StatusEvent` (the appliers the trap / zap waves built); `_seffect_fire`'
+'s inline `monstseesu` / `monstunseesu` / `process_events` and
+`_hero_fire_injury`'s inline `burnarmor` are GONE (`_hero_fire_injury`
+became the pure `_hero_fire_intents`; the list-shaped
+`_hero_blast_injury` wrapper is RETIRED).  The latent shape the wave
+ends: a gas spore killed by ANOTHER monster's blast applied its own
+blast through the death hook as a list-on-list (`events +=
+List[List[Event]]`) — pinned by the new chain test (two "Boom!"s on
+one driven stream; C's death hook runs for ANY killer, mon.c
+3184-3268).  **Draw-order fact (why no pin re-grounded):** the applied
+batches draw NOTHING on the pinned paths (the fire / spore fixtures
+sit at uexp 0 < newuexp(2) = 40; the burnarmor walk and the seen-res /
+wake arms keep their stream positions), so every pinned `SeqRng`
+budget is byte-identical; the only test change is the direct
+`mon_explodes` pin (now driven, ONE rng shared with the driver).
+Suite **2626 -> 2633 green** (2 new intent pins + the 5-test gate
+`tests/test_scroll_purity.py`); mypy 174 files, flake8, black clean.
+Mutation checks: `apply_seen_res` neutered -> the pretty-fire pin +
+the zhitu seen-res pin red; the `BurnArmorEvent` emission neutered ->
+the new burnarmor pin red (a LEATHER cloak erodes — the demo's elven
+mithril-coat is MITHRIL and would NOT burn, `is_flammable`'s WAX..WOOD
+band); the death-hook drive neutered -> the spore pin + the new chain
+pin red.  All restored.  **Fixture fact the chain pin forced:**
+`make_monster`'s default id is `{kind}_0` — two monsters of a kind
+COLLIDE; `make_spore` now passes an explicit `id` through.
+
+**Previous round (Wave 86, the zap-purity wave): PLAN-ZAP-PURE.md
 is LANDED — the beam engine is the tree's THIRD effect-yielding
 producer family.**  `core/zap.py`'s `dobuzz` / `zap_over_floor` (it
 RETURNS C's rangemod — the walk applies it) / `zhitu` / `_buzz_hero` (it
@@ -2344,28 +2384,36 @@ TrapType lacks (it lands with the polymorph wave).
 
 ## 5. Next steps
 
-**PLAN-ZAP-PURE.md is LANDED (Wave 86, see §2): the beam engine is an
-effect-yielding producer family now and its gate is in
-`tests/test_zap_purity.py` (the AST scan) + `tests/test_zap_intents.py`
-(the new intent pins).  The same analysis's remaining targets, in
-dependency order:**
+**PLAN-EXPLODE-PURE.md is LANDED (Wave 87, see §2): the scroll
+explosion loops are an effect-yielding producer family now and their
+gate is in `tests/test_scroll_purity.py` (the AST scan) + the two new
+intent pins in `tests/test_scroll.py` (the burnarmor intent and the
+spore chain).  The same analysis's remaining targets, in dependency
+order:**
 
-1. **The scroll explosion loops** (`explode_fire` -- the scroll of
-   fire's tower-of-flame -- and `explode_monster`, plus the blast
-   walks at scrolls.py 1403 / 1649 / 1763 / 1837 / 2009 / 2025 / 2108 /
-   2179 / 2460): measured pass; they only need the generator treatment
-   if a later victim's decision must read an earlier victim's applied
-   state (`explode_generic` is already converted because the trap chain
-   delegates to it).
-2. **`dogmove.dog_hunger` / `dog_starve`** (the pet-side twin of the
+1. **`dogmove.dog_hunger` / `dog_starve`** (the pet-side twin of the
    trap head): still L0 -- direct writes (`mon.confused`, `mon.max_hp`,
    `mon.hp`, `ed.mhpmax_penalty`, `ed.hungrytime`) plus an inline
    `apply_damage` in `dog_starve`, with `dog_move` reading the outcome
-   after; needs intents for the edog/HP writes.
-3. **The L3 trampoline** (`mmove` / `_monster_turn` as generators) --
+   after; needs intents for the edog/HP writes.  THE LAST L1 producer
+   standing.
+2. **The L3 trampoline** (`mmove` / `_monster_turn` as generators) --
    still deliberately deferred (PLAN-MHITM-PURE.md §6): it would
    subsume the trap head's reaction naturally but is a bigger
    architectural step.
+
+**Otherwise the queue is the FEATURE wave again** (the producer
+analysis is now exhausted except the dog hunger twin): the ghoul /
+egg / tin food rows of `dogfood` (the typed-egg wave), the monmove
+follow-ups and the small items below.
+
+**The explode wave's follow-ups it did NOT take (named, with owners):**
+the `_hero_fire_intents` fire-resist gate stays a DECISION (C's
+explosionmask EXPL_HERO arm reads the property, no die — the port's
+`has_property` is the same gate); the burning-oil / broken-wand /
+cancellation-zap explode callers stay named skips for their own waves
+(the module docstring's rule); `dogmove.dog_hunger` / `dog_starve` are
+the last L1 producers (target 1 above).
 
 **The zap engine's follow-ups it did NOT take (named, with owners):**
 the `cast_spell` closing `process_events` still applies the `pending`

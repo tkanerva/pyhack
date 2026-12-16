@@ -276,11 +276,20 @@ def apply_damage(
         # the death hook (C: mondied -> corpse_chance, mon.c
         # 3184-3268): a monster with an AT_BOOM attack (the gas spore)
         # explodes on death, whatever killed it.  Local import for the
-        # same cycle reason (scrolls imports this module).
+        # same cycle reason (scrolls imports this module).  The hook is
+        # an effect-yielding producer (PLAN-EXPLODE-PURE.md) and is
+        # DRIVEN here (the entry point applies): a spore killed by
+        # ANOTHER monster's blast explodes through the same driver --
+        # the pre-wave list-on-list ``events +=`` would have leaked a
+        # list into the stream the moment ``explode_monster`` became a
+        # generator.
         if not target.is_hero:
             from .scrolls import monster_death_effects
 
-            events += monster_death_effects(world, target, rng)
+            _value, hook_events = run_effects(
+                world, monster_death_effects(world, target, rng), rng
+            )
+            events += hook_events
     return events
 
 

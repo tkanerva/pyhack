@@ -148,17 +148,17 @@ The generator is the producer's return value, NOT an Event: a list is
 frozen data / a replay, a generator is mutable control flow.
 
 The producers that are NOT converted (the scope boundary, written
-down so the next reader does not have to re-derive it): the L1
-list-returning producers that apply their own intents inline -- the
-scroll blast walks (`explode_fire` / `explode_monster`) and
-`dogmove.dog_hunger` / `dog_starve`.  They become targets when a
-later decision must read an earlier effect; the queue lists them.
-The `zap.ZAP_EFFECTS` registry and the `dobuzz` beam walk WERE the
-third family to convert (PLAN-ZAP-PURE.md, Wave 86): `dobuzz` /
-`zap_over_floor` / `zhitu` / `_buzz_hero` and every registry entry are
-generators now, the entry points (`use_wand` / `cast_spell` / `zap` /
-`breamm`) drive them with `run_effects`, and the gate is
-`tests/test_zap_purity.py`.
+down so the next reader does not have to re-derive it):
+`dogmove.dog_hunger` / `dog_starve` (the last L1 list-returning
+producers that apply their own intents inline -- they become targets
+when a later decision must read an earlier effect; the queue lists
+them).  The `zap.ZAP_EFFECTS` registry and the `dobuzz` beam walk
+WERE the third family to convert (PLAN-ZAP-PURE.md, Wave 86), and
+the scroll explosion loops the FOURTH (PLAN-EXPLODE-PURE.md, Wave 87):
+`_seffect_fire` / `explode_fire` / `explode_monster` / `mon_explodes` /
+`monster_death_effects` are generators now, the entry points
+(`read_scroll`, `rules.apply_damage`'s death hook) drive them with
+`run_effects`, and the gate is `tests/test_scroll_purity.py`.
 
 ## Why not the old broadcast/actor model
 
@@ -733,14 +733,11 @@ out: the history is in `CHANGES.md`.
 
 1. **The remaining effect-yielding-producer targets** (the analysis
    after Waves 83+84; the zap engine LANDED as Wave 86 --
-   PLAN-ZAP-PURE.md):
-   - the scroll explosion loops (`core/scrolls.py`: `explode_fire` /
-     `explode_monster` and the tower-of-flame / blast walks) -- a
-     measured pass (`explode_generic` is converted; the others only
-     need it if a later victim must read an earlier victim's applied
-     state);
+   PLAN-ZAP-PURE.md -- and the scroll explosion loops LANDED as
+   Wave 87 -- PLAN-EXPLODE-PURE.md):
    - `dogmove.dog_hunger` / `dog_starve` (the pet-side twin of the
-     trap head; needs intents for the edog / HP writes).
+     trap head; needs intents for the edog / HP writes) -- the last
+     L1 producers standing.
    The L3 trampoline (`mmove` / `_monster_turn` generators) stays
    deliberately deferred (PLAN-MHITM-PURE.md §6).
 2. **The last seven scroll `seffects()` STUBs** (`core/scrolls.py`):

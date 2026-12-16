@@ -64,8 +64,8 @@ from core.monst import (
     PM_ORC,
     PM_QUIVERING_BLOB,
 )
-from core.rules import apply_damage
-from core.scrolls import mon_explodes
+from core.rules import apply_damage, run_effects
+from core.scrolls import explode_monster, mon_explodes
 from core.objects import Prop
 from core.objects import (
     ObjClass,
@@ -2061,6 +2061,34 @@ def test_fire_hero_fire_resist_takes_no_blast_damage():
     assert w.hero.hp == 25  # untouched
 
 
+def test_fire_hero_wearing_armour_takes_the_burnarmor():
+    """C explode 613-616 (the fire arm's burnarmor): the hero's worn
+    armour piece takes the burn BEFORE the damage.  PLAN-EXPLODE-PURE
+    (Wave 87): the burn rides the ``BurnArmorEvent`` intent (the
+    driver applies it through ``rules.apply_burn_armor`` ->
+    ``worn.burnarmor``); the hero wears a cloak (the torso case of
+    C's rn2(5) walk), so the cloak ERODES and the line rides.
+    Presets: the rn1(3, 3) damage die 0 -> dam = 2 (cval 0); the
+    burnarmor walk's first rn2(5) answers 1 (the torso case -- the
+    FireRng fall-through's own answer), the erode walk's own draws
+    fall through (the blessed resistance lottery loses, the LEATHER
+    cloak -- C's is_flammable WAX..WOOD band -- erodes; the demo's
+    elven mithril-coat is MITHRIL and would NOT burn).  The pin: the
+    cloak's ``oeroded`` went up (erode_obj wrote through the intent)
+    and the hero still takes the 2 blast damage (25 - 2 -- the
+    burnarmor does not eat the blast)."""
+    w = _fire_world()
+    cloak = armor(O.LEATHER_CLOAK, id="cloak_0", mask=W_ARMC)
+    wear(w.hero, cloak)
+    eroded0 = cloak.oeroded
+    scr = add_scroll(w, make_scroll(ScrollType.FIRE))
+    ev = read(w, scr, FireRng(0, 1))
+    assert w.hero.hp == 23  # 25 - 2 (the burnarmor does not eat the blast)
+    assert cloak.oeroded > eroded0  # burnarmor -> erode_obj wrote the intent
+    assert any("cloak" in t for t in texts(ev))
+    assert_item_locations(w)
+
+
 def test_fire_scroll_consumed_before_the_effect():
     """C: seffect_fire's useup(otmp) at 1866 runs BEFORE the confused /
     explosion branches -- the port's read_scroll skips its own useup
@@ -3110,6 +3138,7 @@ def _spore_world(monsters=(), **hero_kw):
 def make_spore(pos=(6, 4), hp=8, max_hp=8, **kw):
     """A gas spore fixture (C: mons[PM_GAS_SPORE] -- ``A(AT_BOOM,
     AD_PHYS, 4, 6)``, mlevel 1)."""
+    kw.setdefault("id", "gas spore_0")  # the default (make_monster's own)
     return make_monster(
         "gas spore",
         pos=pos,
@@ -3282,16 +3311,95 @@ def test_spore_death_magic_resist_halves_and_speaks():
     assert dragon.hp == 28  # 30 - (4+1)//2 = 28
 
 
+def test_spore_chain_a_blast_killed_spore_explodes_through_the_driver():
+    """C: the death hook runs for ANY killer (mondied -> corpse_chance,
+    mon.c 3184-3268): a spore KILLED BY ANOTHER MONSTER'S BLAST
+    explodes on its own death, and the chain rides the SAME driver.
+
+    PLAN-EXPLODE-PURE (Wave 87): this is the shape the conversion
+    exists for -- ``explode_monster`` yields its ``DamageEvent`` and
+    the driver (``run_effects``) applies it, so ``apply_damage``'s
+    death hook sees the dead spore and DRIVES ``monster_death_effects``
+    INSIDE the outer blast's walk (the pre-wave list-on-list
+    ``events +=`` would have leaked a list into the stream the moment
+    the hook returned one).
+
+    The fixture: the hero at (6, 4) (30 hp), the spore A at (7, 4)
+    (4 hp) and the spore B at (7, 3) (6 hp -- the two spores need
+    DISTINCT ids: ``make_monster``'s default id is ``{kind}_0`` for
+    both).  The hero kills spore A (999 melee): its own blast (dam 4,
+    the minimum d(4, 6)) catches the hero (30 -> 26) and spore B (6 ->
+    2, ALIVE -- no chain yet).  Then a SECOND blast centred on spore
+    B's square (driven with ``run_effects`` -- the producer shape; dam
+    4) catches the hero (the 3x3 reaches (6, 4)) and KILLS spore B
+    (2 - 4 = 0, dead): the CHAIN fires INSIDE that walk -- spore B's
+    own boom (dam 4) rides the SAME stream and catches the hero (the
+    chain's walk visits the hero's square before the outer walk
+    resumes), then the outer blast's hero arm hits too: 26 -> 18.
+    Presets: one scripted 0 per blast die (the rest fall through to
+    the bottom, every d(4, 6) == 4); the resist lotteries fall through
+    (99 loses every mr)."""
+    w = _spore_world()
+    spore_a = make_spore(pos=(7, 4), hp=4, max_hp=4)
+    spore_b = make_spore(pos=(7, 3), hp=6, max_hp=10, id="gas spore_b")
+    w = make_world(monsters=[spore_a, spore_b], hero=w.hero)
+    w = _seen(w)  # the vision recalc after the placement (the
+    # monster_at reads of the blast walk use the sight matrix)
+    w.hero.hp = 30
+    w.hero.max_hp = 30
+    # blast 1: the hero kills spore A -- its boom catches the hero and
+    # wounds spore B (alive, 4 hp)
+    ev1 = apply_damage(
+        w,
+        w.actors[spore_a.id].id,
+        999,
+        DamageType.MELEE,
+        "player",
+        message=False,
+        rng=SporeRng(0),
+    )
+    spore_a = w.actors[spore_a.id]
+    assert not spore_a.alive
+    assert "Boom!" in texts(ev1), texts(ev1)
+    assert w.hero.hp == 26, texts(ev1)  # 30 - 4 (spore A's boom)
+    assert spore_b.hp == 2  # caught (6 - 4), alive -- no chain yet
+    assert "Boom!" in texts(ev1)
+    # blast 2: dam 4, centred on spore B's square (7, 3) -- the
+    # driven producer shape.  The row-major walk reaches spore B
+    # (y = 3) BEFORE the hero's row (y = 4): spore B dies (2 - 4)
+    # and its hook fires INSIDE the walk -- the chain's boom applies
+    # its own hero damage first, then the outer walk's hero arm hits
+    _value, ev2 = run_effects(
+        w,
+        explode_monster(w, spore_b.pos, 4, "test blast", SporeRng(0)),
+        SporeRng(),
+    )
+    assert not spore_b.alive  # 2 - 4: the blast killed it
+    # the chain: spore B's own boom rode the SAME stream
+    assert texts(ev2).count("Boom!") == 2, texts(ev2)  # outer + chain
+    assert "You are caught in the gas spore's explosion!" in texts(ev2)
+    assert w.hero.hp == 18, texts(ev2)  # 26 - 4 (chain) - 4 (outer)
+
+
 def test_mon_explodes_direct_centre_is_the_monster():
     """C: mon_explodes calls ``explode(mon->mx, mon->my, ...)`` -- the
     blast is CENTRED ON THE MONSTER, not the hero (the scroll's
     explode_fire is the other shape: its centre is the hero's square).
-    The direct call pins the dice: the spore row's ``d(4, 6)`` (four
-    dice of six -- the scripted 1s give 4, the minimum)."""
+    The driven call pins the dice: the spore row's ``d(4, 6)`` (four
+    dice of six -- the scripted 1s give 4, the minimum).
+
+    PLAN-EXPLODE-PURE (Wave 87): ``mon_explodes`` is an EFFECT-YIELDING
+    PRODUCER now -- the direct call goes through ``run_effects`` (the
+    same drive ``rules.apply_damage``'s death hook uses), and the
+    applied stream is the events the pin reads."""
     w = _spore_world()
     spore = make_spore(pos=(7, 4))  # adjacent to the hero's square
     w.actors[spore.id] = spore
     mattk = MONS[PM_GAS_SPORE].mattk[0]  # AT_BOOM, AD_PHYS, 4, 6
-    ev = mon_explodes(w, spore, mattk, SporeRng(0))
+    rng = SporeRng(0)
+    # ONE rng instance: the driver and the producer share it (the
+    # ``apply_damage`` death-hook shape -- C's mon_explodes rolls the
+    # die and passes the SAME rng into explode)
+    _value, ev = run_effects(w, mon_explodes(w, spore, mattk, rng), rng)
     assert "Boom!" in texts(ev)
     assert w.hero.hp == 21  # 25 - 4 (the minimum d(4, 6))
