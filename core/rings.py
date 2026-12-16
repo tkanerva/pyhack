@@ -35,8 +35,12 @@ Included (implemented and tested, tests/test_rings.py):
   as a producer (the attribute "You feel ..." messages + discovery; the
   AC of RIN_PROTECTION is free via uac);
 - ``tick_rings`` -- the per-turn effects, called from core.step for each
-  actor after the status tick: RIN_REGENERATION (heal 1, silent) and
-  RIN_TELEPORTATION (a 1/85 chance to teleport);
+  actor after the status tick: RIN_TELEPORTATION (a 1/85 chance to
+  teleport).  RIN_REGENERATION is NOT here: C's ring of regeneration is
+  the ``Regeneration`` half of ``regen_hp()``'s ``U_CAN_REGEN()``
+  (allmain.c 628-671), and the port's regen_hp lives in core.rules (one
+  home per C function) -- the ring adds a guaranteed +1 to the ordinary
+  ``rn2(100)`` roll there, 1 or 2 hp a turn;
 - ``ring_name`` -- the RING_CLASS half of objnam.c xname / doname
   ("ring of <name>" once the type is known, else "ring"; the ``+N``
   enchantment once Item.known -- the demo's "(+N)" convention).
@@ -86,7 +90,7 @@ from .events import DiscoveryEvent, Event, MessageEvent
 from .o_init import typename
 from .objects import O, OBJECTS, Prop
 from .props import worn_properties
-from .rules import heal, teleport_to_floor
+from .rules import teleport_to_floor
 from .types import Item, Monster, World
 
 # C: the ring otyp range (do_wear.c is_ring; core.worn._RING_FIRST..LAST):
@@ -270,13 +274,17 @@ def tick_rings(world: World, mon_id: str, rng) -> List[Event]:
     """Per-turn ring effects, called from core.step for each actor after
     the status tick.
 
-    Implemented: RIN_REGENERATION (heal 1 per turn, the ring half of
-    allmain.c regen_hp, silent like C's botl update) and
-    RIN_TELEPORTATION (a 1/85 chance per turn to teleport, allmain.c
-    ``Teleportation && !rn2(85)``).  The RIN_HUNGER property is consumed
-    by the hunger ticker (core.hunger.tick_hunger, eat.c gethungry);
-    STUB: RIN_POLYMORPH (the polymorph system is unported) -- the
-    property is conveyed by the worn gear but nothing consumes it yet.
+    Implemented: RIN_TELEPORTATION (a 1/85 chance per turn to teleport,
+    allmain.c ``Teleportation && !rn2(85)``).  The RIN_HUNGER property is
+    consumed by the hunger ticker (core.hunger.tick_hunger, eat.c
+    gethungry); STUB: RIN_POLYMORPH (the polymorph system is unported) --
+    the property is conveyed by the worn gear but nothing consumes it yet.
+
+    RIN_REGENERATION is NOT ticked here: C's ring of regeneration is the
+    ``Regeneration`` arm of ``regen_hp()``'s ``U_CAN_REGEN()`` (allmain.c
+    628-671), so the port keeps it in ``core.rules.regen_hp`` -- the one
+    home of the C function.  (There the ring adds a guaranteed +1 to the
+    ordinary ``rn2(100)`` roll: 1 or 2 hp per turn, never 0.)
 
     Uniform for hero and monsters (PLAN-ARMOR.md decision 1); the demo
     monsters carry no rings, so it is a no-op for them.  Draws the rng
@@ -288,14 +296,12 @@ def tick_rings(world: World, mon_id: str, rng) -> List[Event]:
         return []
     props = worn_properties(mon)
     events: List[Event] = []
-    # RIN_REGENERATION: heal 1 (C: the U_CAN_REGEN ring half); silent.
-    if Prop.REGENERATION in props and mon.hp < mon.max_hp:
-        events += heal(world, mon_id, 1, message=False)
     # RIN_TELEPORTATION: a 1/85 chance (C: !rn2(85)).
     if Prop.TELEPORT in props and rng.randint(1, 85) == 1:
         events += teleport_to_floor(world, mon_id, rng)
     # NOTE: RIN_HUNGER -- the Hunger property is consumed by the hunger
     # ticker (core.hunger.tick_hunger, eat.c gethungry), not here.
+    # NOTE: RIN_REGENERATION -- core.rules.regen_hp (C: regen_hp).
     # STUB: RIN_POLYMORPH -- the polymorph system is unported.
     return events
 

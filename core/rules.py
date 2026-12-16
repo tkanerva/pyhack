@@ -282,8 +282,8 @@ def heal(
 ) -> List[Event]:
     """The ONLY way an actor regains hit points (the mirror of
     apply_damage).  ``message=False`` heals silently -- the per-turn
-    RIN_REGENERATION tick (core.rings.tick_rings) uses it, matching C's
-    silent regen_hp() botl update.
+    regen_hp tick (core.rules.regen_hp) uses it, matching C's silent
+    regen_hp() botl update.
 
     ``nxtra`` is C's healup nxtra (potion.c 1427-1458): a heal that
     overflows the current maximum permanently RAISES it by nxtra and
@@ -517,6 +517,80 @@ def tick_actor(world: World, actor_id: str, rng) -> List[Event]:
             )
         )
     return events
+
+
+def regen_hp(world: World, rng) -> List[Event]:
+    """C: regen_hp() (src/allmain.c 631-686) -- the hero's per-turn
+    hit-point regeneration, called from the moveloop's "maybe heal"
+    block (288-296) once per turn while the hero is hurt.
+
+    The caller's gate is ``u.uhp < u.uhpmax`` (291) and the argument is
+    ``mvl_wtcap``, the encumbrance level sampled after the monster phase
+    (``near_capacity()``, 221) -- the port reads ``near_capacity(hero)``
+    here.  The non-polymorphed branch (the port has no Upolyd):
+
+        encumbrance_ok = (wtcap < MOD_ENCUMBER || !u.umoved);
+        if (u.uhp < u.uhpmax && (encumbrance_ok || U_CAN_REGEN())) {
+            heal = (u.ulevel + (int) ACURR(A_CON)) > rn2(100);
+            if (U_CAN_REGEN())
+                heal += 1;
+            if (Sleepy && u.usleep)
+                heal++;
+            ...
+            u.uhp += heal;
+            if (u.uhp > u.uhpmax)
+                u.uhp = u.uhpmax;
+        }
+
+    with ``U_CAN_REGEN()`` = ``Regeneration || (Sleepy && u.usleep)``
+    (628).  Three facts fall out of that shape: the ``rn2(100)`` is
+    drawn on EVERY hurt turn of an unencumbered hero (the roll is not
+    the ring's); a worn ring of regeneration (the property) adds a
+    GUARANTEED +1 to the same roll, so the ring heals 1 or 2 hp a
+    turn, never 0; and a heavily burdened hero who MOVED this turn
+    does not regenerate unless the property is there.
+
+    The port reads:
+    - ``ACURR(A_CON)`` -- ``current_ability(hero, "con")`` (the base
+      plus a worn CON ring's spe);
+    - ``Regeneration`` -- ``has_property(world, hero,
+      Prop.REGENERATION)`` (intrinsic or worn ring);
+    - ``Sleepy`` -- the SLEEPY property (the amulet of restful sleep)
+      and ``u.usleep`` -- the port's ``Monster.sleeping`` counter;
+    - ``u.umoved`` -- ``World.hero_moved`` (set by a successful hero
+      move in step._do_move, cleared by step() after this tick).
+
+    Silent: C sets only ``disp.botl`` (there is no botl here), so the
+    heal rides the ``heal`` choke point with ``message=False``.
+
+    SKIP: allmain.c 684-685 — needs multi — reached_full's interrupt_multi line
+    """
+    hero = world.hero
+    if not hero.alive or hero.hp >= hero.max_hp:
+        return []
+    # local imports: the property / capacity queries read no cycle
+    from .invent import MOD_ENCUMBER, near_capacity
+    from .objects import Prop
+    from .props import has_property
+
+    # C 628: U_CAN_REGEN() = Regeneration || (Sleepy && u.usleep)
+    sleepy_asleep = has_property(world, hero, Prop.SLEEPY) and is_asleep(hero)
+    can_regen = has_property(world, hero, Prop.REGENERATION) or sleepy_asleep
+    # C 636: encumbrance_ok = (wtcap < MOD_ENCUMBER || !u.umoved)
+    encumbrance_ok = near_capacity(hero) < MOD_ENCUMBER or not world.hero_moved
+    if not (encumbrance_ok or can_regen):
+        return []
+    # C 666: heal = (u.ulevel + ACURR(A_CON)) > rn2(100) -- the die is
+    # 0-based (rn2), so the port draws randint(0, 99)
+    roll = rng.randint(0, 99)
+    heal_amount = 1 if you(hero).ulevel + current_ability(hero, "con") > roll else 0
+    if can_regen:
+        heal_amount += 1  # C 668-669
+    if sleepy_asleep:
+        heal_amount += 1  # C 670-671: Sleepy && u.usleep
+    if not heal_amount:
+        return []
+    return heal(world, hero.id, heal_amount, message=False)
 
 
 # ------------------------------------------------------------

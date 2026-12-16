@@ -1544,6 +1544,15 @@ class World:
     # then writes the new level back here.  0 = unencumbered (C's
     # zeroed go struct at new-game time).
     hero_encumbrance: int = 0
+    # C: u.umoved -- did the hero change position during the turn just
+    # played?  The moveloop clears it before reading the next command
+    # (allmain.c 514) and domove sets it when the step succeeds (hack.c
+    # 2968).  core.rules.regen_hp's encumbrance gate reads it (allmain.c
+    # 636: `wtcap < MOD_ENCUMBER || !u.umoved`): a hero who stood still
+    # this turn heals even when heavily burdened.  core.step resets it
+    # after the per-turn upkeep has read it; step._do_move (the hero's
+    # successful walk) sets it.
+    hero_moved: bool = False
     # C: flags.pickup -- the autopickup on/off switch, default ON
     # (options.c's "pickup" boolean option; the exception list and the
     # options system are options.c's, unported -- PLAN-PICKUP §5.5).

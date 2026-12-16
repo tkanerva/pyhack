@@ -5,6 +5,84 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## The hero's hp regeneration: the missing `regen_hp` tick (2614 green)
+
+**Why:** a bug report: in the demo game the hero's hit points never
+regenerated -- not even after 200 turns.  The cause is a missing port,
+not a broken one: `allmain.c`'s `regen_hp` (631-686, called from the
+moveloop's "maybe heal" block at 288-296) had never been ported.  The
+per-turn upkeep ticked the statuses (`rules.tick_actor`), the Pw
+(`energy.tick_energy`), the rings (`rings.tick_rings`) and the hunger
+(`hunger.tick_hunger`) and simply had no hero-hp step; the only
+healing in the tree was `tick_rings`' RIN_REGENERATION arm (a +1
+simplification), so a hurt hero never got anything back.
+
+**What landed (suite 2604 -> 2614 green -- the whole-suite run; mypy
+171 files, flake8, black clean):**
+
+1. **`core/rules.py`** -- `regen_hp(world, rng)` is C's `regen_hp`
+   (allmain.c 631-686), the non-polymorphed branch: the caller's
+   `u.uhp < u.uhpmax` gate (291), `encumbrance_ok = wtcap <
+   MOD_ENCUMBER || !u.umoved` (636: `near_capacity(hero)` plus the new
+   `World.hero_moved`), `heal = (u.ulevel + ACURR(A_CON)) > rn2(100)`
+   (666: `you(hero).ulevel` + `current_ability(hero, "con")` against a
+   0-based `randint(0, 99)` -- the roll is spent on every hurt turn),
+   `U_CAN_REGEN()` = `Regeneration || (Sleepy && u.usleep)` (628) adding
+   a guaranteed +1 (668-669) and the `Sleepy && u.usleep` second +1
+   (670-671), then the `heal()` choke point with `message=False`.
+   Silent (C sets only `disp.botl`).  `SKIP: allmain.c 684-685 — needs
+   multi` for `reached_full`'s `interrupt_multi("You are in full
+   health.")` (the port has no `gm.multi > 0` run / travel state).
+2. **`core/step.py`** -- the upkeep calls `regen_hp` after `tick_actor`
+   and before `tick_energy` (C's order in the moveloop: `nh_timeout` ->
+   `regen_hp` -> `regen_pw`); `_do_move` sets `world.hero_moved = True`
+   for a successful hero step (C: hack.c 2968) and the upkeep clears it
+   after `regen_hp` has read it (C: allmain.c 514).
+3. **`core/rings.py`** -- the RIN_REGENERATION arm is REMOVED from
+   `tick_rings`: C's ring of regeneration is `regen_hp`'s `U_CAN_REGEN()`
+   half, so keeping both would double-count (2..3 hp a turn); the ring
+   now heals 1 or 2 hp a turn through `regen_hp` (one home per C
+   function).  `tick_rings` keeps the teleport ring only.
+4. **`core/types.py`** -- `World.hero_moved` (C: `u.umoved`).
+5. **Tests** -- 6 new `regen_hp` pins in `tests/test_rules.py` (the
+   rn2(100) roll and its 1-draw budget, the full-hp no-draw gate, the
+   ulevel + CON threshold, the Regeneration +1, the
+   `hero_moved`/encumbrance gate, the Sleepy && asleep second +1), 2
+   step-level pins in `tests/test_step.py` (the regression: a hurt hero
+   heals 20 hp in 20 waiting turns; the `hero_moved` set/clear), the
+   demo-level regression in `tests/test_demo.py` (a 5-hp demo hero is
+   whole again inside 200 waiting turns), and `tests/test_rings.py`'s old
+   `test_regen_tick` (which pinned the +1 simplification) re-grounded as
+   `test_regen_is_not_ticked_by_tick_rings` +
+   `test_regen_ring_adds_a_guaranteed_point`.
+6. **Docs** -- ARCHITECTURE.md's `step()` upkeep line + the behaviour
+   bullet; the rules / rings docstrings.
+
+**C facts pinned:** `regen_hp` is a SEPARATE call from `nh_timeout`
+(allmain.c 291-296, after `moves++`), and the `rn2(100)` is drawn on
+EVERY hurt turn whether or not a ring is worn (`encumbrance_ok` alone
+opens the block, 665); the ring's +1 is added to the SAME roll (not a
+second roll), and `U_CAN_REGEN()`'s `Sleepy && u.usleep` arm is an AND
+(both halves) adding TWO extra points on top (628's +1 and 670-671's
++1); `ACURR(A_CON)` is the current ability (the base plus a worn CON
+ring); the caller's gate is the strict `u.uhp < u.uhpmax`; a hero who
+MOVED this turn does not heal while loaded to MOD_ENCUMBER unless the
+property is there (636's `!u.umoved`).
+
+**Mutation checks:** `regen_hp`'s `return heal(...)` neutered -> the 7
+regen pins (5 rules + the ring's + the step's) red, the rest green;
+the `or not world.hero_moved` half of `encumbrance_ok` dropped -> the
+encumbrance pin red; `if can_regen: heal_amount += 1` dropped -> the 3
+property / ring / sleepy pins red.  Each restored, re-verified.
+
+**Not done (named):** `nethack_index/INDEX.md` (and
+`ledger/port_status.json`) regeneration -- the generator needs the whole
+workspace (`NetHack/src` + `nethack_index` + `pyhack`) and this round's
+sandbox mounts only the `pyhack` tree, so the measured `allmain.c` row
+still reads `core/rings.py +1` / the 2026-10-28 run; run
+`python nethack_index/tools/generate_index.py` on a full checkout (the
+new `core.rules.regen_hp` makes `allmain.c`'s mention an exact match).
+
 ## The trap chain as an effect-yielding producer: PLAN-TRAP-PURE (2604 green)
 
 **Why:** the analysis after Waves 83+84 named the next target of the

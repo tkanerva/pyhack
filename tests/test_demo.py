@@ -173,3 +173,35 @@ def test_demo_full_game_is_deterministic():
         )
 
     assert play() == play()
+
+
+# ------------------------------------------------------------
+# the hero's hp regeneration (C: allmain.c 288-296 -> regen_hp)
+# ------------------------------------------------------------
+
+
+def test_demo_hp_regenerates_over_200_turns():
+    """The reported bug: in the demo game the hero's hit points never came
+    back -- not even after 200 turns.
+
+    The cause was a missing port, not a broken one: C's ``regen_hp``
+    (allmain.c 631-686, called from the moveloop's "maybe heal" block at
+    288-296) had never been wired into the turn engine, so the per-turn
+    upkeep ticked the statuses, the Pw, the rings and the hunger but had
+    no hero-hp step.  The demo hero (level 1, CON 12) heals on a
+    ``(1 + 12) > rn2(100)`` roll -- 13% of hurt turns -- so a wound of
+    20 hp is whole again long before 200 turns.
+
+    The demo monsters are removed here so the hero can wait the turns
+    out (a 5-hp hero would otherwise be killed within three turns); the
+    clock, the hunger and every other upkeep stays the real demo one.
+    """
+    rng = random.Random(42)
+    w = new_world(rng)
+    for mid in [m for m in w.actors if m != "player"]:
+        del w.actors[mid]
+    w.hero.hp = 5
+    for _ in range(200):
+        step(w, WaitCommand(), rng)
+    assert w.hero.alive
+    assert w.hero.hp == w.hero.max_hp

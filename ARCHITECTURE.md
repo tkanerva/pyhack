@@ -12,8 +12,9 @@ turn. The core has **no I/O, no global state, and no broadcast bus**:
         v                                      v
    step(world, cmd, rng)  ---------------->  [Event, Event, ...]
         |
-        +-- per-turn upkeep        (rules.tick_actor, energy.py,
-        |                          rings.tick_rings, hunger.py)
+        +-- per-turn upkeep        (rules.tick_actor, rules.regen_hp,
+        |                          energy.py, rings.tick_rings,
+        |                          hunger.py)
         +-- movement / bump-attack (step.py; the C-port melee via
         |                          uhitm.py / mhitu.py; PHASE FOUR is
         |                          the monster turn's last phase -- a
@@ -229,6 +230,21 @@ details live in the PLAN-*.md files and the module docstrings):**
 - Sleep / stuck / confusion / poison now tick down each turn
   (`rules.tick_actor`); poison deals 1 damage per turn
   (NetHack: 1d4 every 4 rounds — simplification).
+- Hero hit-point regeneration: C's `regen_hp` (allmain.c 631-686, the
+  moveloop's "maybe heal" block, 288-296) is `core.rules.regen_hp`, run
+  from `step`'s per-turn upkeep after `tick_actor` and before
+  `tick_energy` (C's order: `nh_timeout` -> `regen_hp` -> `regen_pw`).
+  A hurt hero heals when `u.ulevel + ACURR(A_CON) > rn2(100)` — the
+  roll is spent on every hurt turn — and the `Regeneration` property (a
+  worn ring of regeneration, or an intrinsic) adds a guaranteed +1 to
+  that roll (1 or 2 hp a turn, never 0).  The encumbrance gate is C's
+  636 (`wtcap < MOD_ENCUMBER || !u.umoved`), with `u.umoved` tracked as
+  `World.hero_moved` (set by a successful hero step in `step._do_move`,
+  cleared by `step` after the upkeep).  `core.rings.tick_rings` no
+  longer heals — the ring is `regen_hp`'s `U_CAN_REGEN()` arm (one home
+  per C function); the `reached_full` -> `interrupt_multi("You are in
+  full health.")` line is a `SKIP:` (no `gm.multi > 0` run/travel
+  state).
 - Wands discharge (consume a charge) even when they hit a wall.  The
   beam engine is C's `dobuzz` (PLAN-BREATH.md, waves 28-33): the range
   is `7 + rnd(7)`, the walk rolls `zap_hit` per square, CARRIES THROUGH

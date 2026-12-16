@@ -53,7 +53,8 @@ The architecture under test:
   the next query agree by construction.
 - ``tick_rings`` is the per-turn upkeep ``core.step`` runs for every
   actor, and it draws the rng only when a wearing actually needs a roll
-  (the determinism house rule).
+  (the determinism house rule).  The ring of REGENERATION is not here:
+  its effect is C's ``regen_hp`` (core.rules.regen_hp).
 
 Ring items are built from the REAL ``core.objects`` rows (``_ring``), so
 ``is_ring``, ``oprop`` and the ``charged`` flag the discovery reads are
@@ -87,8 +88,10 @@ C (all of them port-wide, so none is this suite's to change alone):
   the STONE description (911-912), so a seen but unidentified ring
   reads "wooden ring" / "iron ring".  The port answers "ring".
 - **the per-turn upkeep.**  ``tick_rings`` draws nothing unless a
-  wearing needs a roll (the determinism house rule); C's regen_hp
-  draws ``rn2(100)`` every turn the hero is hurt (allmain.c 665-671).
+  wearing needs a roll; the hero's regeneration (C's ``regen_hp``,
+  which draws ``rn2(100)`` every turn the hero is hurt, allmain.c
+  665-671) is ``core.rules.regen_hp`` and runs in ``step`` -- the ring
+  of regeneration is its ``U_CAN_REGEN()`` arm, not a ring tick.
 """
 
 from __future__ import annotations
@@ -122,7 +125,7 @@ from core.rings import (
     ring_on,
     tick_rings,
 )
-from core.rules import apply_discovery, current_ability, process_events
+from core.rules import apply_discovery, current_ability, process_events, regen_hp
 from core.types import (
     Item,
     Monster,
@@ -744,32 +747,49 @@ def test_two_protection_rings_stack():
 # ------------------------------------------------------------
 
 
-def test_regen_tick():
-    """A worn ring of regeneration heals every turn.
+def test_regen_is_not_ticked_by_tick_rings():
+    """The ring of regeneration is NOT a ``tick_rings`` effect: C's ring
+    is the ``Regeneration`` arm of ``regen_hp()``'s ``U_CAN_REGEN()``
+    (allmain.c 628-671), so ``core.rules.regen_hp`` owns it (one home
+    per C function).
 
-    C's regen_hp (allmain.c 631-686) for a non-polymorphed hero:
+    C's regen_hp (631-686) for a non-polymorphed hero:
     ``if (u.uhp < u.uhpmax && (encumbrance_ok || U_CAN_REGEN())) {
     heal = (u.ulevel + ACURR(A_CON)) > rn2(100);  if (U_CAN_REGEN())
-    heal += 1; ...}``, with ``U_CAN_REGEN()`` =
-    ``Regeneration || (Sleepy && u.usleep)`` (628).  So C's ring is a
-    GUARANTEED +1 plus the ordinary chance-based point, i.e. 1 or 2 hp per
-    turn, and it always draws rn2(100) while hurt.  (The ordinary roll is
-    not the ring's: an unencumbered hero draws it with no ring at all.)
-    The port's tick_rings is the deterministic simplification: exactly +1
-    and no draw -- the house rule of this module.
+    heal += 1;  ...}``, with ``U_CAN_REGEN()`` = ``Regeneration ||
+    (Sleepy && u.usleep)`` (628).  So the rn2(100) is spent on EVERY
+    hurt turn (with or without the ring) and the ring adds a GUARANTEED
+    +1 to that roll: 1 or 2 hp a turn, never 0.  tests/test_rules.py
+    pins the regen_hp half; what this test pins is that tick_rings
+    leaves the hero's hp alone -- the old port healed +1 here, which
+    would have double-counted once regen_hp landed.
     """
     w = make_world(hero=make_hero(hp=10))
     hero = w.hero
     hero.hp = 5
     _add(w, hero, _ring(ObjType.RIN_REGENERATION, owornmask=W_RINGL))
-    # the port: +1, silent (C would also set disp.botl) and no draw
-    ev = tick_rings(w, "player", SeqRng())
-    assert hero.hp == 6
-    assert ev == []
-    # at full hp C does not even enter the block (665) -> nothing, no draw
-    hero.hp = hero.max_hp
     assert tick_rings(w, "player", SeqRng()) == []
-    assert hero.hp == hero.max_hp
+    assert hero.hp == 5
+
+
+def test_regen_ring_adds_a_guaranteed_point():
+    """The worn ring's effect is ``regen_hp``'s guaranteed +1 (C 668-669
+    via ``Regeneration`` in ``U_CAN_REGEN()``, 628): a MISSED roll still
+    heals 1 and a made roll heals 2 -- 1 or 2 hp a turn, never 0.
+
+    The ring is the row's oprop (RIN_REGENERATION -> Prop.REGENERATION)
+    read on every query through the worn mask (core.props), the same
+    computed-never-cached mechanism as the AC of a protection ring.
+    """
+    w = make_world(hero=make_hero(hp=10))
+    hero = w.hero
+    hero.hp = 5  # max_hp 10
+    ring = _add(w, hero, _ring(ObjType.RIN_REGENERATION, owornmask=W_RINGL))
+    assert OBJECTS[ring.otyp].oprop == Prop.REGENERATION
+    assert regen_hp(w, SeqRng(99)) == []  # roll misses
+    assert hero.hp == 6  # ...the ring's +1 lands anyway
+    assert regen_hp(w, SeqRng(0)) == []  # roll hits
+    assert hero.hp == 8  # ...for 1 (roll) + 1 (ring)
 
 
 def test_teleport_tick():
@@ -805,10 +825,11 @@ def test_tick_rings_draws_only_when_needed():
 
     C's moveloop draws ``rn2(85)`` per turn for the teleport ring (never
     when the hero lacks Teleportation -- the ``&&`` short-circuits,
-    allmain.c 309) but also draws ``rn2(100)`` from regen_hp whenever the
-    hero is hurt (665-671); the port keeps the first and drops the
-    second, so 0 draws for a ring-less hero and exactly 1 for a teleport
-    ring on a miss.
+    allmain.c 309).  (The other draw C's once-per-turn block makes --
+    regen_hp's ``rn2(100)`` while the hero is hurt, allmain.c 665-671 --
+    lives in ``core.rules.regen_hp``, not in tick_rings; the hero here
+    is at full hp anyway.)  So tick_rings spends 0 draws for a ring-less
+    hero and exactly 1 for a teleport ring on a miss.
     """
     # a ring-less hero: zero draws (the ring-less demo path)
     w = make_world()

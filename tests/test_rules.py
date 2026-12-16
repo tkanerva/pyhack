@@ -13,6 +13,7 @@ simplifies, the docstring says so and names what it dropped.
 | `apply_damage`      | `mdef->mhp -= dmg`      mhitm.c 1073-1074         |
 | `heal`              | `healup(nhp, nxtra=0, ...)` potion.c 1427-1458    |
 | `tick_actor`        | `nh_timeout()`          timeout.c 587-948         |
+| `regen_hp`          | `regen_hp()`            allmain.c 631-686         |
 | `teleport_to_floor` | `safe_teleds`           teleport.c 716-770        |
 
 Two things a reader must not take away from this file:
@@ -37,17 +38,19 @@ import random
 
 from core.events import DamageEvent, DeathEvent
 from core.hacklib import is_blind, is_hallucinating
+from core.objects import Prop
 from core.rules import (
     apply_damage,
     heal,
     hit_chance,
     melee_attack,
+    regen_hp,
     resists,
     roll,
     tick_actor,
     teleport_to_floor,
 )
-from core.types import DamageType
+from core.types import DamageType, Item, ObjectType, you
 from conftest import SeqRng, make_hero, make_monster, make_world
 
 
@@ -268,10 +271,12 @@ def test_tick_actor_poison_deals_one_damage():
     1 hp per turn from core.rules.tick_actor instead, which is the same
     model test_mhitu.py's StatusEvent pins.
 
-    Regeneration is the other half C runs in the same turn and pyhack
-    does not: `if (u.uhp < u.uhpmax) regen_hp(...)` (allmain.c 291-296)
-    draws one `rn2(100)` on every hurt turn (665-669).  That is why the
-    hp here is exactly 24 and the value-less SeqRng() survives."""
+    Regeneration is a separate call in C's moveloop -- `if (u.uhp <
+    u.uhpmax) regen_hp(...)` (allmain.c 291-296, drawing one
+    `rn2(100)` on every hurt turn, 665-669), NOT part of `nh_timeout`.
+    The port's regen_hp is its own tick in step (core.rules.regen_hp),
+    so tick_actor alone still spends no draw: that is why the hp here is
+    exactly 24 and the value-less SeqRng() survives."""
     w = make_world()
     w.hero.poisoned = 2
     events = tick_actor(w, "player", SeqRng())
@@ -312,3 +317,120 @@ def test_tick_actor_blindness_and_hallucination_decrement():
     tick_actor(w, "player", SeqRng())
     assert not is_blind(w.hero)
     assert not is_hallucinating(w.hero)
+
+
+# ------------------------------------------------------------
+# regen_hp (C: allmain.c regen_hp -- the hero's per-turn healing)
+# ------------------------------------------------------------
+
+
+def test_regen_hp_rolls_rn2_100_while_hurt():
+    """C: regen_hp 665-671 -- a hurt, unencumbered hero heals when
+    ``u.ulevel + ACURR(A_CON) > rn2(100)``.
+
+    The fixture hero is level 1 with CON 12, so the threshold is 13: a
+    roll of 12 heals 1, a roll of 13 misses (``>``, not ``>=``).  The
+    roll is spent on EVERY hurt turn -- the draw is not the ring's --
+    and the heal is silent (C sets only ``disp.botl``, there is no botl
+    here).
+    """
+    w = make_world()
+    hero = w.hero
+    hero.hp = 10
+    hero.max_hp = 12
+    rng = SeqRng(12)
+    assert regen_hp(w, rng) == []
+    assert hero.hp == 11
+    assert rng._values == []  # exactly one rn2(100) draw
+    rng = SeqRng(13)
+    assert regen_hp(w, rng) == []
+    assert hero.hp == 11  # 1 + 12 == 13 is not > 13
+    assert rng._values == []
+
+
+def test_regen_hp_at_full_hp_costs_no_draw():
+    """C's caller only enters while the hero is hurt (``u.uhp <
+    u.uhpmax``, allmain.c 291-296): a full-health hero costs no
+    ``rn2(100)`` draw and nothing happens (the value-less SeqRng
+    proves the draw was skipped)."""
+    w = make_world()  # hp == max_hp == 25
+    assert regen_hp(w, SeqRng()) == []
+    assert w.hero.hp == 25
+
+
+def test_regen_hp_threshold_is_level_plus_con():
+    """C 666: the threshold is ``u.ulevel + ACURR(A_CON)`` -- the port
+    reads ``you(hero).ulevel`` plus ``current_ability(hero, "con")``
+    (the base CON plus a worn CON ring's spe, the ACURR-style query)."""
+    w = make_world()
+    hero = w.hero
+    hero.hp = 5
+    you(hero).ulevel = 10  # 10 + 12 = 22
+    assert regen_hp(w, SeqRng(21)) == []
+    assert hero.hp == 6
+    you(hero).ulevel = 1
+    you(hero).ucon = 20  # 1 + 20 = 21
+    assert regen_hp(w, SeqRng(20)) == []
+    assert hero.hp == 7
+    assert regen_hp(w, SeqRng(21)) == []
+    assert hero.hp == 7
+
+
+def test_regen_hp_regeneration_property_adds_a_guaranteed_point():
+    """C 668-669: ``if (U_CAN_REGEN()) heal += 1;`` with U_CAN_REGEN()
+    = ``Regeneration || (Sleepy && u.usleep)`` (628).  So the property
+    turns the chance-based point into a GUARANTEED +1: a missed roll
+    still heals 1, a made roll heals 2.  The ring of regeneration is
+    the ``Regeneration`` half (core.rings no longer ticks it)."""
+    w = make_world()
+    hero = w.hero
+    hero.hp = 5
+    you(hero).intrinsics = {Prop.REGENERATION}
+    assert regen_hp(w, SeqRng(99)) == []  # the roll misses
+    assert hero.hp == 6  # ...but the property's +1 lands
+    assert regen_hp(w, SeqRng(0)) == []  # the roll hits
+    assert hero.hp == 8  # ...for 1 (roll) + 1 (property)
+
+
+def test_regen_hp_encumbrance_gate_reads_hero_moved():
+    """C 636: ``encumbrance_ok = (wtcap < MOD_ENCUMBER || !u.umoved)``,
+    and the heal block is gated on ``encumbrance_ok || U_CAN_REGEN()``
+    (665).  A hero loaded to MOD_ENCUMBER (Stressed) does NOT heal on a
+    turn he MOVED -- and the roll is not spent; one who stood still
+    (u.umoved false: waiting, or any non-move action) still heals."""
+    w = make_world()
+    hero = w.hero
+    hero.hp = 5
+    hero.inventory.append(
+        Item(
+            id="lump", otype=ObjectType.FOOD, name="lump", owt=100000, carrier="player"
+        )
+    )
+    w.items["lump"] = hero.inventory[-1]
+    from core.invent import near_capacity
+
+    assert near_capacity(hero) >= 2  # MOD_ENCUMBER or worse
+    w.hero_moved = True
+    assert regen_hp(w, SeqRng()) == []  # no draw, no heal
+    assert hero.hp == 5
+    w.hero_moved = False
+    assert regen_hp(w, SeqRng(0)) == []  # the standing-turn roll hits
+    assert hero.hp == 6
+
+
+def test_regen_hp_sleepy_and_asleep_adds_a_second_point():
+    """C 670-671: ``if (Sleepy && u.usleep) heal++;`` -- a second extra
+    point on top of U_CAN_REGEN()'s +1 (which the same condition
+    already arms, 628).  The port reads Sleepy as the SLEEPY property
+    (the amulet of restful sleep) and u.usleep as Monster.sleeping, so
+    the condition needs BOTH halves."""
+    w = make_world()
+    hero = w.hero
+    hero.hp = 5
+    you(hero).intrinsics = {Prop.SLEEPY}
+    # Sleepy but awake: no u.usleep -> the macro's AND fails
+    assert regen_hp(w, SeqRng(99)) == []
+    assert hero.hp == 5
+    hero.sleeping = 3
+    assert regen_hp(w, SeqRng(99)) == []
+    assert hero.hp == 7  # U_CAN_REGEN +1 AND the (Sleepy && usleep) +1

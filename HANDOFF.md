@@ -13,7 +13,32 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the TRAP-PURE wave): PLAN-TRAP-PURE.md is
+**Current tree state (the hp-regeneration bug fix): the missing
+`regen_hp` tick is wired in.**  A bug report said the demo hero's hit
+points never regenerated -- not even after 200 turns: C's `regen_hp`
+(allmain.c 631-686, the moveloop's "maybe heal" block at 288-296) had
+never been ported.  `core.rules.regen_hp(world, rng)` is that function
+-- the caller gate `u.uhp < u.uhpmax` (291),
+`encumbrance_ok = wtcap < MOD_ENCUMBER || !u.umoved` (636) via
+`near_capacity` plus the new `World.hero_moved`,
+`heal = (u.ulevel + ACURR(A_CON)) > rn2(100)` (666),
+`U_CAN_REGEN()` = `Regeneration || (Sleepy && u.usleep)` (628) adding a
+guaranteed +1 (668-669) and the Sleepy && asleep second +1 (670-671),
+then `heal(..., message=False)` -- called from `step`'s upkeep after
+`tick_actor` and before `tick_energy` (C's order: nh_timeout ->
+regen_hp -> regen_pw).  `step._do_move` sets `hero_moved` on a
+successful hero step (hack.c 2968); the upkeep clears it after
+regen_hp has read it (allmain.c 514).  `rings.tick_rings` no longer
+heals: its RIN_REGENERATION arm would double-count C's ring (the ring
+is regen_hp's U_CAN_REGEN half and now heals 1 or 2 hp a turn), so it
+keeps only the teleport ring.  `SKIP: allmain.c 684-685 — needs
+multi` for `reached_full`'s `interrupt_multi` line.  Suite **2604 ->
+2614 green**; mypy 171 files, flake8, black clean.  Mutation checks:
+the `return heal(...)` neutered -> the 7 regen pins red; the
+`!u.umoved` half dropped -> the encumbrance pin red; the `can_regen`
++1 dropped -> the 3 property / ring / sleepy pins red.
+
+**Previous round (the TRAP-PURE wave): PLAN-TRAP-PURE.md is
 LANDED — the `core/traps.py` trap chain is the SECOND effect-yielding
 producer.**  `check_traps` / `mintrap` / `_trigger_trap` /
 `_explode_generic` and EVERY `TRAP_EFFECTS` entry are GENERATORS that

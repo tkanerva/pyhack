@@ -79,7 +79,14 @@ from .shk import block_door, do_pay, paybill, talk, track_shop
 from .stairs import go_stairs
 from .throw import dofire, dothrow
 from .uhitm import uhitm
-from .rules import apply_damage, melee_attack, process_events, run_effects, tick_actor
+from .rules import (
+    apply_damage,
+    melee_attack,
+    process_events,
+    regen_hp,
+    run_effects,
+    tick_actor,
+)
 from .spells import cast_spell
 from .traps import check_traps
 from .types import (
@@ -146,6 +153,12 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
 
     # --- player turn ---
     events += tick_actor(world, "player", rng)
+    # the hero's per-turn hit-point regeneration (C: allmain.c 288-296's
+    # "maybe heal" block -> regen_hp, after nh_timeout and before
+    # regen_pw) -- the hero heals (ulevel + CON)% of the time while hurt,
+    # plus the guaranteed +1 of a regeneration ring; silent, and the
+    # rn2(100) roll is spent on every hurt turn (allmain.c 665-671)
+    events += regen_hp(world, rng)
     events += tick_energy(world, world.turn + 1, rng)
     # per-turn ring effects (C: the RIN_* cases of allmain.c) -- the ring
     # half of the upkeep, after the status tick
@@ -154,6 +167,10 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
     # round -- it runs while fainted / asleep too, that is how a
     # faint deepens into starvation)
     events += tick_hunger(world, "player", rng)
+    # C: the moveloop clears u.umoved before the next command is read
+    # (allmain.c 514); regen_hp above has just read the finished turn's
+    # value (the encumbrance gate at allmain.c 636)
+    world.hero_moved = False
     if not world.hero.alive:
         return _finish(world, events)
     if not was_asleep:
@@ -427,6 +444,11 @@ def _do_move(world: World, actor_id: str, dx: int, dy: int, rng) -> List[Event]:
         # bumping a monster attacks it (NetHack behaviour)
         return _melee_combat(world, actor_id, target.id, rng)
     actor.pos = dest
+    if actor.is_hero:
+        # C: domove sets u.umoved when the hero's square actually changes
+        # (hack.c 2968); regen_hp's encumbrance gate reads it next turn
+        # (allmain.c 636)
+        world.hero_moved = True
     # check_traps is an EFFECT-YIELDING PRODUCER (PLAN-TRAP-PURE.md):
     # the driver applies its batches before the move's hooks read the
     # world

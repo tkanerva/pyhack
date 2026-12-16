@@ -579,3 +579,39 @@ def test_an_inventory_listing_costs_no_turn():
     assert step(w, ListCommand("i"), SeqRng()) == []
     assert (w.turn, you(w.hero).uhunger, w.hero.hp) == before
     assert w.actors["goblin_0"].pos == (7, 4)
+
+
+# ------------------------------------------------------------
+# the hero's per-turn hp regeneration (C: allmain.c 288-296 -> regen_hp)
+# ------------------------------------------------------------
+
+
+def test_step_regenerates_a_hurt_hero():
+    """C: allmain.c 288-296 -- the moveloop's "maybe heal" block calls
+    ``regen_hp(wtcap)`` every turn the hero is hurt (``u.uhp <
+    u.uhpmax``, 291), so the hero recovers on his own: the roll is
+    ``(u.ulevel + ACURR(A_CON)) > rn2(100)`` (666) -- 13% per turn at
+    level 1 / CON 12 -- plus a regeneration ring's guaranteed +1.
+
+    Regression pin: the per-turn upkeep ticked the statuses, Pw, the
+    rings and the hunger but NEVER the hero's hit points, so a hurt
+    hero healed nothing at all (not even after 200 turns).  ``SeqRng(0)``
+    makes every roll hit (0 < 13): one hp a turn."""
+    w = make_world(hero=make_hero(hp=25))
+    w.hero.hp = 5
+    for _ in range(20):
+        step(w, WaitCommand(), SeqRng(0))
+    assert w.hero.hp == 25  # capped at max_hp
+
+
+def test_step_sets_the_hero_moved_flag():
+    """C: domove sets ``u.umoved`` when the hero's square changes
+    (hack.c 2968) and the moveloop clears it before the next command is
+    read (allmain.c 514) -- regen_hp's encumbrance gate reads it
+    (636: ``wtcap < MOD_ENCUMBER || !u.umoved``)."""
+    w = make_world()
+    assert w.hero_moved is False
+    step(w, MoveCommand(1, 0), SeqRng())
+    assert w.hero_moved is True  # this turn's successful step set it...
+    step(w, WaitCommand(), SeqRng())
+    assert w.hero_moved is False  # ...and the next upkeep cleared it
