@@ -9,7 +9,7 @@ flow is visible in one return value and trivially assertable.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import Any, List, Optional
 
 from .types import DamageType, TrapType, ZapEffect
 
@@ -231,6 +231,84 @@ class ZapEvent(Event):
     caster: str
     effect: ZapEffect
     target: Optional[str]
+
+
+@dataclass(frozen=True)
+class PolymorphEvent(Event):
+    """Intent: the target monster is polymorphed (C: bhitm's
+    WAN_POLYMORPH arm -- the demo's name-only stub, no PerMonst swap).
+    ``new_name`` is the new ``Monster.name``.  Applied by
+    ``core.rules.apply_polymorph``."""
+
+    target: str
+    new_name: str
+
+
+@dataclass(frozen=True)
+class CancelItemsEvent(Event):
+    """Intent: every charged item in the target's pack is cancelled
+    (C: bhitm's WAN_CANCELLATION -> cancel_monst -> cancel_items).
+    Applied by ``core.rules.apply_cancel_items`` -> ``items.cancel_items``."""
+
+    target: str
+
+
+@dataclass(frozen=True)
+class TeleportEvent(Event):
+    """Intent: the target is teleported to a random floor tile (C:
+    bhitm's WAN_TELEPORTATION -> u_teleport_mon).  Applied by
+    ``core.rules.apply_teleport`` -> ``rules.teleport_to_floor`` (the
+    same writer the "teleport" status arm uses -- the move happens
+    EXACTLY ONCE; the pre-producer ``_zap_teleport`` returned
+    ``teleport_to_floor``'s list and ``process_events`` applied its
+    StatusEvent a SECOND time, the double-teleport this intent ends).
+    ``rng`` rides the intent: the move draws the destination."""
+
+    target: str
+    rng: Any = None
+
+
+@dataclass(frozen=True)
+class SeenResEvent(Event):
+    """Intent: the seen-resistance bookkeeping (C: monstseesu /
+    monstunseesu, mondata.c 1556-1582 -- every live monster that can
+    see the hero LEARNS (``learn``) or FORGETS the hero's resistance to
+    ``mask``).  Applied by ``core.rules.apply_seen_res``."""
+
+    mask: int
+    learn: bool
+
+
+@dataclass(frozen=True)
+class UnwornEvent(Event):
+    """Intent: an item stops being worn (C: setnotworn -- zhitu's
+    disintegration arms clear shield / suit / cloak / shirt, C 4479-4506).
+    Applied by ``core.rules.apply_unworn`` -> ``worn.setnotworn``."""
+
+    target: str
+    item_id: str
+
+
+@dataclass(frozen=True)
+class SecretDoorEvent(Event):
+    """Intent: the secret door at ``pos`` becomes a real, closed door
+    (C: zap_over_floor 5412-5423 -> cvt_sdoor_to_door).  Applied by
+    ``core.rules.apply_secret_door`` (the tile write +
+    ``vision.recalc_block_point``)."""
+
+    pos: tuple
+
+
+@dataclass(frozen=True)
+class DoorDestroyEvent(Event):
+    """Intent: the closed door at ``pos`` faces the beam (C:
+    zap_over_floor 5426-5501 -> destroy_door's destruction table).
+    ``damgtype`` is the port DamageType the caller resolved (the
+    breath-disintegration split happens at the producer).  Applied by
+    ``core.rules.apply_door_destroy``."""
+
+    pos: tuple
+    damgtype: DamageType
 
 
 @dataclass(frozen=True)

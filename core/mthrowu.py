@@ -830,7 +830,12 @@ def breamm(
         ddx = sgn(tgt.pos[0] - mon.pos[0])
         ddy = sgn(tgt.pos[1] - mon.pos[1])
         direction = _DIRECTIONS[(ddx, ddy)]
-        events += dobuzz(
+        # the breath's line first (C plines it before the beam), then
+        # the walk itself: dobuzz is an effect-yielding producer
+        # (PLAN-ZAP-PURE) and breamm `yield from`s it -- the driver
+        # applies every batch before the cooldown below
+        yield events
+        yield from dobuzz(
             world,
             bz_m_breath(bz_ofs_ad(typ)),
             mattk.damn,
@@ -840,9 +845,6 @@ def breamm(
             rng,
             mon.id,
         )
-        # the breath's line + dobuzz's beam intents: the driver applies
-        # them before the cooldown below
-        yield events
         # C 1127: nomul(0) -- named skip (no movement multipliers).
         # C 1131-1134: the cooldown -- the ``!utarget`` arm
         # SHORT-CIRCUITS: a monster-target breath spends no draw and

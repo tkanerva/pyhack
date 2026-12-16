@@ -22,7 +22,7 @@ rule).  `SeqRng.rn2`/`randint(a, b)` return presets VERBATIM.
 from core import Direction, ZapEffect
 from core.events import MessageEvent
 from core.monst_defs import AD_DISN
-from core.rules import process_events
+from core.rules import run_effects
 from core.traps import t_at
 from core.types import DoorMask, Tile, TerrainType, TrapType
 from core.vision import set_tile
@@ -51,9 +51,10 @@ def _texts(events):
 
 
 def _cast(w, caster_id, btype, nd, spec, rng, direction=Direction.E):
-    """A monster beam fired FROM the monster's own square, through
-    process_events (the decision-5 wiring)."""
-    return process_events(
+    """A monster beam fired FROM the monster's own square, DRIVEN with
+    run_effects (PLAN-ZAP-PURE: dobuzz is an effect-yielding producer
+    now; the driver applies every batch before the walk resumes)."""
+    _value, ev = run_effects(
         w,
         dobuzz(
             w,
@@ -67,6 +68,15 @@ def _cast(w, caster_id, btype, nd, spec, rng, direction=Direction.E):
         ),
         rng,
     )
+    return ev
+
+
+def _over_floor(w, pos, btype, rng):
+    """One square's terrain pass, DRIVEN (PLAN-ZAP-PURE):
+    ``zap_over_floor`` is a producer now; ``run_effects`` returns its
+    StopIteration value -- C's rangemod -- with the applied events."""
+    rangemod, ev = run_effects(w, zap_over_floor(w, pos, btype, rng), rng)
+    return rangemod, ev
 
 
 # ------------------------------------------------------------
@@ -128,7 +138,7 @@ def test_fire_burns_a_web():
     (a web does not stop a beam).  A web does not draw."""
     web = make_trap(TrapType.WEB, pos=(4, 4))
     w = make_world(hero=make_hero(), traps=[web])
-    rangemod, ev = zap_over_floor(w, (4, 4), bz_m_wand(ZT_FIRE), SeqRng())
+    rangemod, ev = _over_floor(w, (4, 4), bz_m_wand(ZT_FIRE), SeqRng())
     assert rangemod == 0
     assert any("bursts into flames" in t for t in _texts(ev))
     assert t_at(w, (4, 4)) is None
@@ -142,7 +152,7 @@ def test_secret_door_is_revealed_and_then_destroyed_by_the_breath():
     freshly-revealed door (C 5442-5449: the breath arm fires)."""
     w = make_world(hero=make_hero())
     set_tile(w, (4, 4), Tile(typ=TerrainType.SDOOR))
-    rangemod, ev = zap_over_floor(w, (4, 4), bz_m_breath(bz_ofs_ad(AD_DISN)), SeqRng())
+    rangemod, ev = _over_floor(w, (4, 4), bz_m_breath(bz_ofs_ad(AD_DISN)), SeqRng())
     texts = _texts(ev)
     assert any("reveals a secret door" in t for t in texts)
     assert any("disintegrates" in t for t in texts)
@@ -161,15 +171,13 @@ def test_death_ray_door_absorbs_but_the_breath_destroys():
 
     w = make_world(hero=make_hero())
     set_tile(w, (4, 4), Tile(typ=TerrainType.DOOR, door_mask=DoorMask.CLOSED))
-    rangemod, ev = zap_over_floor(w, (4, 4), bz_u_wand(ZT_DEATH), SeqRng())
+    rangemod, ev = _over_floor(w, (4, 4), bz_u_wand(ZT_DEATH), SeqRng())
     assert rangemod == -1000
     assert any("absorbs" in t for t in _texts(ev))
     assert w.map.tile_at((4, 4)).door_mask == DoorMask.CLOSED  # intact
     # the BREATH arm on a second door
     set_tile(w, (6, 4), Tile(typ=TerrainType.DOOR, door_mask=DoorMask.CLOSED))
-    rangemod2, ev2 = zap_over_floor(
-        w, (6, 4), bz_m_breath(bz_ofs_ad(AD_DISN)), SeqRng()
-    )
+    rangemod2, ev2 = _over_floor(w, (6, 4), bz_m_breath(bz_ofs_ad(AD_DISN)), SeqRng())
     assert rangemod2 == -1000
     assert any("disintegrates" in t for t in _texts(ev2))
     assert w.map.tile_at((6, 4)).door_mask == DoorMask(0)
@@ -181,7 +189,7 @@ def test_lightning_splinters_the_door():
 
     w = make_world(hero=make_hero())
     set_tile(w, (4, 4), Tile(typ=TerrainType.DOOR, door_mask=DoorMask.CLOSED))
-    rangemod, ev = zap_over_floor(w, (4, 4), bz_u_wand(ZT_LIGHTNING), SeqRng())
+    rangemod, ev = _over_floor(w, (4, 4), bz_u_wand(ZT_LIGHTNING), SeqRng())
     assert rangemod == -1000
     assert any("splinters" in t for t in _texts(ev))
     assert w.map.tile_at((4, 4)).door_mask == DoorMask.BROKEN

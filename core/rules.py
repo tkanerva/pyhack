@@ -14,22 +14,29 @@ from typing import Any, Dict, Generator, List, Optional, Tuple
 from . import o_init
 from .events import (
     BurnArmorEvent,
+    CancelItemsEvent,
     CooldownEvent,
     DamageEvent,
     DeathEvent,
     DisplaceEvent,
     DiscoveryEvent,
+    DoorDestroyEvent,
     ErodeArmorEvent,
     Event,
     MeatingEvent,
     MessageEvent,
     MonsterStoneEvent,
+    PolymorphEvent,
+    SecretDoorEvent,
+    SeenResEvent,
     StatusEvent,
+    TeleportEvent,
     TrapChangeEvent,
     TrapDestroyedEvent,
     TrapKnowledgeEvent,
     TrapSeenEvent,
     TrapTriggeredEvent,
+    UnwornEvent,
     WieldEvent,
 )
 from .hacklib import (
@@ -967,6 +974,97 @@ def apply_meating(world: World, e: MeatingEvent) -> List[Event]:
     return []
 
 
+# ------------------------------------------------------------
+# The zap-pure appliers (PLAN-ZAP-PURE.md): the beam engine's writers
+# ------------------------------------------------------------
+
+
+def apply_polymorph(world: World, e: PolymorphEvent) -> List[Event]:
+    """Apply a ``PolymorphEvent``: the name-only polymorph stub (C:
+    bhitm's WAN_POLYMORPH arm -- the demo's ``target.name`` write;
+    the PerMonst swap lands with the polymorph wave).  The producer
+    (``core.zap._zap_polymorph``) made the DECISION (the
+    ``can_polymorph`` gate and the new name); the write is here."""
+    target = world.actors.get(e.target)
+    if target is not None:
+        target.name = e.new_name
+    return []
+
+
+def apply_cancel_items(world: World, e: CancelItemsEvent) -> List[Event]:
+    """Apply a ``CancelItemsEvent``: ``items.cancel_items`` (C:
+    cancel_monst's charged-item zeroing).  The writer speaks its own
+    line ("Your magical items are cancelled!"), which rides the stream."""
+    from .items import cancel_items  # local import: items reads no cycle
+
+    target = world.actors.get(e.target)
+    if target is None:
+        return []
+    return cancel_items(world, target)
+
+
+def apply_teleport(world: World, e: TeleportEvent, rng) -> List[Event]:
+    """Apply a ``TeleportEvent``: ``teleport_to_floor`` (C:
+    u_teleport_mon).  The move happens EXACTLY ONCE -- the intent
+    REPLACES the old ``_zap_teleport``'s returned list, whose
+    StatusEvent("teleport") ``process_events`` applied a second time
+    (the pre-wave double-teleport).  The intent's own ``rng`` rides
+    when the producer threaded one (the destination draw); the driver's
+    ``rng`` is the fallback."""
+    return teleport_to_floor(world, e.target, e.rng if e.rng is not None else rng)
+
+
+def apply_seen_res(world: World, e: SeenResEvent) -> List[Event]:
+    """Apply a ``SeenResEvent``: ``mondata.monstseesu`` /
+    ``monstunseesu`` (mondata.c 1556-1582 -- every seeing monster
+    learns / forgets the hero's resistance to ``mask``).  Returns []
+    (neither writer speaks)."""
+    from .mondata import monstseesu, monstunseesu
+
+    if e.learn:
+        monstseesu(world, e.mask)
+    else:
+        monstunseesu(world, e.mask)
+    return []
+
+
+def apply_unworn(world: World, e: UnwornEvent) -> List[Event]:
+    """Apply an ``UnwornEvent``: ``worn.setnotworn`` (C: setnotworn --
+    the disintegration arms clear the slot; the inventory-removal half
+    stays the item-destruction wave's).  Returns [] (silent)."""
+    from .worn import setnotworn
+
+    target = world.actors.get(e.target)
+    if target is None:
+        return []
+    item = next((it for it in target.inventory if it.id == e.item_id), None)
+    if item is not None:
+        setnotworn(target, item)
+    return []
+
+
+def apply_secret_door(world: World, e: SecretDoorEvent) -> List[Event]:
+    """Apply a ``SecretDoorEvent``: ``mklev.cvt_sdoor_to_door`` (C:
+    zap_over_floor 5412-5423) + ``vision.recalc_block_point``.  Returns
+    [] -- the producer spoke the reveal line."""
+    from .mklev import cvt_sdoor_to_door
+    from .vision import recalc_block_point
+
+    cvt_sdoor_to_door(world.map, e.pos)
+    recalc_block_point(world, e.pos)
+    return []
+
+
+def apply_door_destroy(world: World, e: DoorDestroyEvent) -> List[Event]:
+    """Apply a ``DoorDestroyEvent``: ``doors.destroy_door`` (C:
+    zap_over_floor 5426-5501's destruction table).  The writer speaks
+    the door's line ("The door is consumed in flames!" ...), which
+    rides the stream."""
+    from .doors import destroy_door
+
+    return destroy_door(world, e.pos, e.damgtype)
+
+
 def process_events(world: World, events: List[Event], rng) -> List[Event]:
     """Run produced events through the state-mutation choke points.
 
@@ -1021,6 +1119,20 @@ def process_events(world: World, events: List[Event], rng) -> List[Event]:
             out += apply_burn_armor(world, e, rng)
         elif isinstance(e, MeatingEvent):
             out += apply_meating(world, e)
+        elif isinstance(e, PolymorphEvent):
+            out += apply_polymorph(world, e)
+        elif isinstance(e, CancelItemsEvent):
+            out += apply_cancel_items(world, e)
+        elif isinstance(e, TeleportEvent):
+            out += apply_teleport(world, e, rng)
+        elif isinstance(e, SeenResEvent):
+            out += apply_seen_res(world, e)
+        elif isinstance(e, UnwornEvent):
+            out += apply_unworn(world, e)
+        elif isinstance(e, SecretDoorEvent):
+            out += apply_secret_door(world, e)
+        elif isinstance(e, DoorDestroyEvent):
+            out += apply_door_destroy(world, e)
         else:
             out.append(e)
     return out

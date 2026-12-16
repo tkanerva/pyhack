@@ -13,6 +13,7 @@ beam; the five IMMEDIATE wands stay on the reduced walk).
 from core import Direction
 from core.events import DamageEvent, MessageEvent
 from core.monst_defs import AD_MAGM
+from core.rules import run_effects
 from core.types import Item, ObjectType, WandType, ZapEffect
 from core.zap import (
     ZapSpec,
@@ -198,14 +199,22 @@ def test_dobuzz_takes_any_flavour():
     mon = make_monster(kind="goblin", pos=(8, 4), hp=8, max_hp=8)
     w = make_world(monsters=[mon])
     spec = ZapSpec(effect=ZapEffect.MAGIC, power=1)
-    ev = dobuzz(
+    # PLAN-ZAP-PURE: dobuzz is an effect-yielding producer now; the
+    # test drives it with run_effects (the applied stream carries the
+    # DamageEvent apply_damage re-emits -- the amount is the same)
+    _, ev = run_effects(
         w,
-        bz_m_breath(bz_ofs_ad(AD_MAGM)),  # -20: fragments breath
-        1,
-        w.hero.pos,
-        Direction.E,
-        spec,
-        SeqRng(2, 1, 4),  # range, chance, d6
+        dobuzz(
+            w,
+            bz_m_breath(bz_ofs_ad(AD_MAGM)),  # -20: fragments breath
+            1,
+            w.hero.pos,
+            Direction.E,
+            spec,
+            SeqRng(2, 1, 4),  # range, chance, d6
+        ),
+        SeqRng(),
     )
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
     assert dmg and dmg[0].amount == 4
+    assert w.actors[mon.id].hp == 4  # the applied damage landed

@@ -75,11 +75,19 @@ The engine (PLAN-BREATH phase B, `dobuzz` part 1):
   (5002-5003, taken EVEN ON A MISS) stayed where phase B put them.
 - `zap()` is the thin wrapper (decision 1): it folds the spec into C's
   beam-type integer (the phase-A encoding) and calls `dobuzz`.
-- `ZAP_EFFECTS` entries are PRODUCERS (decision 5): damage goes out as
-  `DamageEvent` intents; the two hero-side entry points (`use_wand`,
-  `cast_spell`) end with `process_events`, and the monster side
-  (phase E's `mattacku` breath) already processes its own events.  No
-  path applies damage twice.
+- PLAN-ZAP-PURE (Wave 86): the WHOLE engine is effect-yielding --
+  `dobuzz` / `zap_over_floor` (it RETURNS C's rangemod) / `zhitu` /
+  `_buzz_hero` (it RETURNS `(hero_hit, reversed)`) and every
+  `ZAP_EFFECTS` entry are GENERATORS that yield intent batches (the
+  mhitm / traps protocol); the entry points (`zap`, `use_wand`,
+  `_zap_immediate`, `cast_spell`) and `mthrowu.breamm` DRIVE them
+  with `core.rules.run_effects` and return the applied stream, so a
+  later square's reads see the applied world and no path applies an
+  intent twice.  The seven intents the conversion added live in
+  `core/events.py` (`PolymorphEvent`, `CancelItemsEvent`,
+  `TeleportEvent`, `SeenResEvent`, `UnwornEvent`, `SecretDoorEvent`,
+  `DoorDestroyEvent`) with their appliers in `core/rules.py`; the
+  gate is `tests/test_zap_purity.py`.
 - `use_wand` dispatches on `OBJECTS[otyp].dir` (decision 7, C's own
   `weffects` split): the five RAY wands run on `dobuzz`, the five
   IMMEDIATE wands stay on the old reduced walk (`_zap_immediate`,
@@ -155,12 +163,26 @@ Simplifications (documented, not bugs; each entry names its owner):
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Generator, List, Optional, Tuple
 
 from . import hacklib
-from .doors import closed_door, destroy_door
-from .events import DamageEvent, Event, MessageEvent, StatusEvent, ZapEvent
-from .mklev import cvt_sdoor_to_door
+from .doors import closed_door
+from .events import (
+    CancelItemsEvent,
+    DamageEvent,
+    DoorDestroyEvent,
+    ErodeArmorEvent,
+    Event,
+    MessageEvent,
+    PolymorphEvent,
+    SecretDoorEvent,
+    SeenResEvent,
+    StatusEvent,
+    TeleportEvent,
+    TrapDestroyedEvent,
+    UnwornEvent,
+    ZapEvent,
+)
 from .monst_defs import AD_MAGM, AD_SPC2
 from .mondata import (
     M_SEEN_ACID,
@@ -171,29 +193,24 @@ from .mondata import (
     M_SEEN_MAGR,
     M_SEEN_REFL,
     M_SEEN_SLEEP,
-    monstseesu,
-    monstunseesu,
 )
 from .objects import W_ARM, W_ARMC, W_ARMS, W_ARMU, Prop
 from .invent import consume_obj_charge, useup
-from .items import cancel_items
-from .occupation import stop_occupation
 from .props import has_property
 from .rules import (
     can_polymorph,
     find_target_in_line,
-    process_events,
     resists,
     roll,
-    teleport_to_floor,
+    run_effects,
 )
-from .traps import burn_web
 from .types import (
     DamageType,
     Direction,
     Item,
     Monster,
     ObjectType,
+    Pos,
     TerrainType,
     WandType,
     ZapEffect,
@@ -202,13 +219,11 @@ from .types import (
     is_sdoor,
     is_wall,
 )
-from .vision import can_see, recalc_block_point
+from .vision import can_see
 from .worn import (
     ERODE_CORRODE,
     ac_value,
-    erode_armor,
     find_mac,
-    setnotworn,
     uac,
     which_armor,
 )
@@ -549,18 +564,22 @@ class ZapSpec:
     source: Optional[Item] = None
 
 
-# effect(world, caster, target, spec, rng) -> [Event]
-EffectFn = Callable[[World, Monster, Monster, ZapSpec, Any], List[Event]]
+# effect(world, caster, target, spec, rng) -> generator of intent batches
+EffectFn = Callable[
+    [World, Monster, Monster, ZapSpec, Any], Generator[List[Event], List[Event], None]
+]
 
 
 # ------------------------------------------------------------
 # The effect functions (C: the bhitm() otyp cases + the zhitm()
 # damage cases -- one function per ZapEffect, wands and spells both
-# dispatch here).  All of them are PRODUCERS (PLAN-BREATH decision 5):
-# damage leaves as DamageEvent intents, never through rules.
-# apply_damage -- the two hero-side entry points (use_wand,
-# cast_spell) end with process_events, and the monster side (phase E's
-# mattacku breath) already processes its own events.
+# dispatch here).  All of them are EFFECT-YIELDING PRODUCERS
+# (PLAN-ZAP-PURE.md, the PLAN-MHITM-PURE protocol): damage leaves as
+# DamageEvent intents and every state write leaves as an intent --
+# the walk (``dobuzz``) yields the batch through its driver and the
+# beam reads the APPLIED world.  The hero-side entry points (use_wand,
+# cast_spell) drive with ``run_effects`` and return the applied stream;
+# the monster side (breamm) already rides a driver of its own.
 # ------------------------------------------------------------
 
 
@@ -596,61 +615,56 @@ def _emit_damage(
 
 def _zap_fire(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: zhitm ZT_FIRE (WAN_FIRE)."""
-    return _emit_damage(
-        world, target, spec, rng, DamageType.FIRE, caster.id
-    )  # the caster id (decision 4)
+    # the caster id (decision 4)
+    yield _emit_damage(world, target, spec, rng, DamageType.FIRE, caster.id)
 
 
 def _zap_cold(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: zhitm ZT_COLD (WAN_COLD + SPE_CONE_OF_COLD -- one effect,
     C 3.x's "a cold stream")."""
-    return _emit_damage(
-        world, target, spec, rng, DamageType.COLD, caster.id
-    )  # the caster id (decision 4)
+    # the caster id (decision 4)
+    yield _emit_damage(world, target, spec, rng, DamageType.COLD, caster.id)
 
 
 def _zap_lightning(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: zhitm ZT_LIGHTNING (WAN_LIGHTNING + the lightning spell)."""
-    return _emit_damage(
-        world, target, spec, rng, DamageType.LIGHTNING, caster.id
-    )  # the caster id (decision 4)
+    # the caster id (decision 4)
+    yield _emit_damage(world, target, spec, rng, DamageType.LIGHTNING, caster.id)
 
 
 def _zap_poison_gas(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: zhitm ZT_POISON_GAS (zap.c 4380-4386 -- breath only, no C
     wand or spell): resists_poison / defended break BEFORE d(nd,6),
     then plain d(nd, 6) damage.  C's 1x1 gas cloud (dobuzz's
     deferred gas arm) is a named divergence -- PLAN-BREATH.md §5.5."""
-    return _emit_damage(
-        world, target, spec, rng, DamageType.POISON, caster.id
-    )  # the caster id (decision 4)
+    # the caster id (decision 4)
+    yield _emit_damage(world, target, spec, rng, DamageType.POISON, caster.id)
 
 
 def _zap_acid(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: zhitm ZT_ACID (zap.c 4387-4397 -- breath only): resists_acid
     / defended break BEFORE d(nd,6), then d(nd, 6) plus the two 1-in-6
     corrosion rolls (`!rn2(6)` -> acid_damage / erode_armor).  The port
     keeps the dice but NOT the two corrosion rolls: they need a
     monster's worn gear, which no subset monster carries (the same
     deferral as the existing zap effects -- §5.4)."""
-    return _emit_damage(
-        world, target, spec, rng, DamageType.ACID, caster.id
-    )  # the caster id (decision 4)
+    # the caster id (decision 4)
+    yield _emit_damage(world, target, spec, rng, DamageType.ACID, caster.id)
 
 
 def _zap_disintegrate(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: zhitm's ZT_DEATH-on-a-BREATH arm (zap.c 4329-4352) -- the
     MONSTER victim.  C walks the victim's worn armour (shield, else
     suit + cloak, else the victim dies through MAGIC_COOKIE); no
@@ -663,8 +677,9 @@ def _zap_disintegrate(
     The hero victim's blast arm lives in `zhitu` (phase C, C
     4479-4506) -- the two victims keep C's two code paths."""
     if resists(target, DamageType.DEATH, world):
-        return [MessageEvent(f"{target.name} is unaffected.")]
-    return [
+        yield [MessageEvent(f"{target.name} is unaffected.")]
+        return
+    yield [
         DamageEvent(
             target=target.id,
             amount=target.hp,
@@ -676,96 +691,113 @@ def _zap_disintegrate(
 
 def _zap_magic(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: zhitm ZT_MAGIC_MISSILE (SPE_MAGIC_MISSILE + WAN_MAGIC_MISSILE;
     the demo's undead-resist table stands in for C's magic
     resistance)."""
-    return _emit_damage(
-        world, target, spec, rng, DamageType.MAGIC_MISSILE, caster.id
-    )  # the caster id (decision 4)
+    # the caster id (decision 4)
+    yield _emit_damage(world, target, spec, rng, DamageType.MAGIC_MISSILE, caster.id)
 
 
 def _zap_striking(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: bhitm WAN_STRIKING -> SPE_FORCE_BOLT (zap_punch) -- the
     force bolt / striking bolt, a fixed d(2,12) for BOTH the wand and
     the spell (C: `dmg = d(2, 12)`; the spell adds its bonus, which
     the spec carries)."""
     if resists(target, DamageType.MAGIC_MISSILE, world):
-        return [MessageEvent(f"{target.name} is unaffected.")]
+        yield [MessageEvent(f"{target.name} is unaffected.")]
+        return
     dmg = roll(rng, 12, 2) + spec.damage_bonus
-    return [
+    # the caster id (decision 4)
+    yield [
         DamageEvent(
             target=target.id,
             amount=dmg,
             damage_type=DamageType.MAGIC_MISSILE,
             source=caster.id,
         )
-    ]  # the caster id (decision 4)
+    ]
 
 
 def _zap_sleep(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: zhitm ZT_SLEEP -> sleep_monst (WAN_SLEEP + SPE_SLEEP).  The
     demo's flat 25-turn sleep (C: d(nd, 25)) is kept."""
     if resists(target, DamageType.SLEEP, world):
-        return [MessageEvent(f"{target.name} resists sleep!")]
-    return [StatusEvent(target.id, "sleep", 25)]
+        yield [MessageEvent(f"{target.name} resists sleep!")]
+        return
+    yield [StatusEvent(target.id, "sleep", 25)]
 
 
 def _zap_death(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: zhitm ZT_DEATH (WAN_DEATH + SPE_FINGER_OF_DEATH).  C's
     nonliving / demon / magic-resist unaffected set is the demo's
     resists(DEATH) table (undead / demon / golem)."""
-    return _emit_damage(
-        world, target, spec, rng, DamageType.DEATH, caster.id
-    )  # the caster id (decision 4)
+    # the caster id (decision 4)
+    yield _emit_damage(world, target, spec, rng, DamageType.DEATH, caster.id)
 
 
 def _zap_polymorph(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: bhitm WAN_POLYMORPH + SPE_POLYMORPH (+ POT_POLYMORPH).  The
-    system shock (C: 1/25 death) is dropped -- no corpse system."""
+    system shock (C: 1/25 death) is dropped -- no corpse system.  The
+    name write is the ``PolymorphEvent`` intent (PLAN-ZAP-PURE:
+    ``rules.apply_polymorph`` is the writer); the line is the port's
+    rendering of C's "<mon> shudders momentarily" (the name the line
+    carries is the NEW one the intent will have applied)."""
     if not can_polymorph(target):
-        return [MessageEvent(f"{target.name} cannot be polymorphed!")]
-    target.name = f"Polymorphed {target.name}"
-    return [MessageEvent(f"{target.name} shudders and transforms!")]
+        yield [MessageEvent(f"{target.name} cannot be polymorphed!")]
+        return
+    new_name = f"Polymorphed {target.name}"
+    yield [
+        PolymorphEvent(target=target.id, new_name=new_name),
+        MessageEvent(f"{new_name} shudders and transforms!"),
+    ]
 
 
 def _zap_cancellation(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: bhitm WAN_CANCELLATION + SPE_CANCELLATION -> cancel_monst.
     The wand cancels the TARGET's items; the spell cancels the
-    CASTER's (the caster side picks the actor)."""
-    return cancel_items(world, target)
+    CASTER's (the caster side picks the actor).  The zeroing is the
+    ``CancelItemsEvent`` intent (``rules.apply_cancel_items`` ->
+    ``items.cancel_items``, which speaks the line)."""
+    yield [CancelItemsEvent(target=target.id)]
 
 
 def _zap_teleport(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: bhitm WAN_TELEPORTATION + SPE_TELEPORT_AWAY ->
     u_teleport_mon.  The wand teleports the TARGET; the spell
-    teleports the CASTER (the caster side picks the actor)."""
-    return teleport_to_floor(world, target.id, rng)
+    teleports the CASTER (the caster side picks the actor).  The move
+    is the ``TeleportEvent`` intent (``rules.apply_teleport`` ->
+    ``teleport_to_floor``; the intent ends the pre-wave double-apply:
+    the old code returned ``teleport_to_floor``'s list and the driver
+    applied its StatusEvent("teleport") a second time)."""
+    yield [TeleportEvent(target=target.id, rng=rng)]
 
 
 def _zap_undead_turning(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: bhitm WAN_UNDEAD_TURNING + SPE_TURN_UNDEAD -> unturn_dead:
     the undead take `rnd(8)` (+ the spell bonus, carried in the
     spec) and flee; the living are unaffected.  The monflee() flee is
     message-only (no flee AI in the demo)."""
     if not target.is_undead:
-        return [MessageEvent(f"{target.name} is unaffected.")]
+        yield [MessageEvent(f"{target.name} is unaffected.")]
+        return
     dmg = roll(rng, 8, 1) + spec.damage_bonus
-    events: List[Event] = [
+    # the caster id (decision 4)
+    yield [
         DamageEvent(
             target=target.id,
             amount=dmg,
@@ -774,7 +806,6 @@ def _zap_undead_turning(
         ),
         MessageEvent(f"{target.name} is turned and flees!"),
     ]
-    return events  # the caster id (decision 4)
 
 
 # ------------------------------------------------------------
@@ -916,12 +947,17 @@ TERRAIN_ZAPS: Dict[int, str] = {
 }
 
 
-def zap_over_floor(world: World, pos, btype: int, rng) -> Tuple[int, List[Event]]:
+def zap_over_floor(
+    world: World, pos: Pos, btype: int, rng
+) -> Generator[List[Event], List[Event], int]:
     """C: zap_over_floor (zap.c 5154-5511) -- the terrain effects of a
-    beam crossing one square.  Returns (rangemod, events): C's return
-    is the amount the walk's remaining range moves (negative; the
-    closed-door stop is -1000), and the walk MUST apply it (§6's trap:
-    dropping it lets a bolt pass through a closed door).
+    beam crossing one square.  An EFFECT-YIELDING PRODUCER
+    (PLAN-ZAP-PURE): the terrain writes leave as intents (the burning
+    web's ``TrapDestroyedEvent``, the secret door's ``SecretDoorEvent``,
+    the closed door's ``DoorDestroyEvent``) and the generator RETURNS
+    C's ``rangemod`` -- the amount the walk's remaining range moves
+    (negative; the closed-door stop is -1000), and the walk MUST apply
+    it (§6's trap: dropping it lets a bolt pass through a closed door).
 
     The implemented rows (PLAN-BREATH §4 phase-D item 2):
 
@@ -954,28 +990,43 @@ def zap_over_floor(world: World, pos, btype: int, rng) -> Tuple[int, List[Event]
     are explode()'s (the explode.c wave).  The port does not wake
     either (the same dead half, recorded).
     """
-    events: List[Event] = []
     rangemod = 0
     if not world.map.in_bounds(pos):
-        return rangemod, events
+        return rangemod
     tile = world.map.tile_at(pos)
     damgtype = zaptype(btype) % 10
 
-    # C 5177-5186: fire over a burning web
+    # C 5177-5186: fire over a burning web (traps.burn_web's body:
+    # the WEB trap is deleted -- the TrapDestroyedEvent intent, the
+    # line the producer speaks)
     if damgtype == ZT_FIRE:
-        events += burn_web(world, pos)
+        from .traps import t_at  # local import: traps imports nothing of zap
+        from .types import TrapType
+
+        web = t_at(world, pos)
+        if web is not None and web.trap_type == TrapType.WEB:
+            yield [
+                TrapDestroyedEvent(trap_id=web.id),
+                MessageEvent("A web bursts into flames!"),
+            ]
 
     # C 5412-5423: a secret door is revealed (and becomes a REAL,
     # closed door -- which the block below then treats as one, exactly
-    # C's comment at 5415-5416)
+    # C's comment at 5415-5416).  C's ORDER: the reveal writes the
+    # tile and the door block below reads it in the SAME pass, so the
+    # reveal is applied BEFORE the door test reads the tile -- the
+    # driver's apply-before-resume is what makes the read see it.
     if is_sdoor(tile.typ):
-        cvt_sdoor_to_door(world.map, pos)
-        recalc_block_point(world, pos)
-        yourzap = btype >= 0
-        owner = "Your" if yourzap else "The"
-        events.append(
-            MessageEvent(f"{owner} {_zap_verb(btype)} reveals a secret door.")
-        )
+        yield [
+            SecretDoorEvent(pos=pos),
+            MessageEvent(
+                f"{'Your' if btype >= 0 else 'The'} {_zap_verb(btype)} "
+                "reveals a secret door."
+            ),
+        ]
+        # C 5415-5416: the revealed door is closed -- the block below
+        # treats it as one (the tile write has been applied by the
+        # driver between the yield and this resume)
 
     # C 5426-5501: a closed door absorbs the blast's remaining range
     if closed_door(world, pos):
@@ -995,9 +1046,9 @@ def zap_over_floor(world: World, pos, btype: int, rng) -> Tuple[int, List[Event]
             door_dam = DamageType.DEATH
         else:
             door_dam = DamageType.MAGIC_MISSILE  # def_case: the absorb
-        events += destroy_door(world, pos, door_dam)
+        yield [DoorDestroyEvent(pos=pos, damgtype=door_dam)]
 
-    return rangemod, events
+    return rangemod
 
 
 def bounce_dir(
@@ -1116,8 +1167,14 @@ def zhitu(
     nd: int,
     caster: Optional[Monster],
     rng,
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: zhitu (zap.c 4414-4605) -- the hero is hit by a beam.
+
+    An EFFECT-YIELDING PRODUCER (PLAN-ZAP-PURE): the seen-resistance
+    bookkeeping leaves as ``SeenResEvent`` intents, the disintegration
+    arms' ``setnotworn`` writes as ``UnwornEvent`` intents and the acid
+    arm's corrosion as an ``ErodeArmorEvent``; the driver applies each
+    batch before the walk resumes (C applies every write inline too).
 
     The eleven-case switch on `zaptype(type) % 10`, reduced to what
     exists (PLAN-BREATH §5.2/§5.3):
@@ -1173,30 +1230,30 @@ def zhitu(
     if case == ZT_MAGIC_MISSILE:
         if has_property(world, hero, Prop.ANTIMAGIC):
             events.append(MessageEvent("The missiles bounce off!"))
-            monstseesu(world, M_SEEN_MAGR)
+            events.append(SeenResEvent(mask=M_SEEN_MAGR, learn=True))
         else:
             dam = roll(rng, 6, nd)
-            monstunseesu(world, M_SEEN_MAGR)
+            events.append(SeenResEvent(mask=M_SEEN_MAGR, learn=False))
     elif case == ZT_FIRE:
         dam = roll(rng, 6, nd)  # C 4436: the roll PRECEDES the check
         if has_property(world, hero, Prop.FIRE_RES):
             events.append(MessageEvent("You don't feel hot!"))
-            monstseesu(world, M_SEEN_FIRE)
+            events.append(SeenResEvent(mask=M_SEEN_FIRE, learn=True))
         else:
-            monstunseesu(world, M_SEEN_FIRE)
+            events.append(SeenResEvent(mask=M_SEEN_FIRE, learn=False))
     elif case == ZT_COLD:
         dam = roll(rng, 6, nd)  # C 4455: as above
         if has_property(world, hero, Prop.COLD_RES):
             events.append(MessageEvent("You don't feel cold."))
-            monstseesu(world, M_SEEN_COLD)
+            events.append(SeenResEvent(mask=M_SEEN_COLD, learn=True))
         else:
-            monstunseesu(world, M_SEEN_COLD)
+            events.append(SeenResEvent(mask=M_SEEN_COLD, learn=False))
     elif case == ZT_SLEEP:
         if has_property(world, hero, Prop.SLEEP_RES):
             events.append(MessageEvent("You don't feel sleepy."))
-            monstseesu(world, M_SEEN_SLEEP)
+            events.append(SeenResEvent(mask=M_SEEN_SLEEP, learn=True))
         else:
-            monstunseesu(world, M_SEEN_SLEEP)
+            events.append(SeenResEvent(mask=M_SEEN_SLEEP, learn=False))
             events.append(StatusEvent(hero.id, "sleep", 25))
     elif case == ZT_DEATH:
         if abstyp == ZT_BREATH(ZT_DEATH):
@@ -1204,9 +1261,10 @@ def zhitu(
             # suit (+ cloak), else cloak + shirt then death
             if has_property(world, hero, Prop.DISINT_RES):
                 events.append(MessageEvent("You are not disintegrated."))
-                monstseesu(world, M_SEEN_DISINT)
-                return events
-            monstunseesu(world, M_SEEN_DISINT)
+                events.append(SeenResEvent(mask=M_SEEN_DISINT, learn=True))
+                yield events
+                return
+            events.append(SeenResEvent(mask=M_SEEN_DISINT, learn=False))
             shield = which_armor(world, hero, W_ARMS)
             suit = which_armor(world, hero, W_ARM)
             cloak = which_armor(world, hero, W_ARMC)
@@ -1215,17 +1273,18 @@ def zhitu(
                 # destroy shield; other possessions are safe (C 4490).
                 # The port has no destroy-armour mutator yet (C's
                 # disintegrate_arm -> wornarm_destroyed); the message
-                # says what happens, the slot clears through
-                # setnotworn so the gear is no longer worn (the
-                # inventory-removal half lands with the item-
-                # destruction wave, PLAN-BREATH §5.2's owner).
+                # says what happens, the slot clears through the
+                # UnwornEvent intent (the inventory-removal half lands
+                # with the item-destruction wave, PLAN-BREATH §5.2's
+                # owner).
                 events.append(
                     MessageEvent(
                         f"Your {shield.name} crumbles away in a cloud of fine dust!"
                     )
                 )
-                setnotworn(hero, shield)
-                return events
+                events.append(UnwornEvent(target=hero.id, item_id=shield.id))
+                yield events
+                return
             if suit is not None:
                 # destroy suit; if present, cloak goes too (C 4494)
                 if cloak is not None:
@@ -1235,15 +1294,16 @@ def zhitu(
                             "fine dust!"
                         )
                     )
-                    setnotworn(hero, cloak)
+                    events.append(UnwornEvent(target=hero.id, item_id=cloak.id))
                 events.append(
                     MessageEvent(
                         f"Your {suit.name} crumbles into tiny particles "
                         "and falls apart!"
                     )
                 )
-                setnotworn(hero, suit)
-                return events
+                events.append(UnwornEvent(target=hero.id, item_id=suit.id))
+                yield events
+                return
             # no shield or suit: you're dead; wipe out cloak and/or
             # shirt in case of life-saving (C 4501-4506)
             if cloak is not None:
@@ -1252,7 +1312,7 @@ def zhitu(
                         f"Your {cloak.name} disintegrates in a cloud of fine dust!"
                     )
                 )
-                setnotworn(hero, cloak)
+                events.append(UnwornEvent(target=hero.id, item_id=cloak.id))
             if shirt is not None:
                 events.append(
                     MessageEvent(
@@ -1260,7 +1320,7 @@ def zhitu(
                         "and falls apart!"
                     )
                 )
-                setnotworn(hero, shirt)
+                events.append(UnwornEvent(target=hero.id, item_id=shirt.id))
             # C: done(DIED) -- the blast is LETHAL, not nd damage; the
             # port kills through apply_damage's kill path (no life-saving
             # exists, so the hero's current hp IS the lethal amount)
@@ -1268,32 +1328,36 @@ def zhitu(
         else:
             if has_property(world, hero, Prop.ANTIMAGIC):
                 events.append(MessageEvent("You aren't affected."))
-                monstseesu(world, M_SEEN_MAGR)
-                return events
-            monstunseesu(world, M_SEEN_MAGR)
+                events.append(SeenResEvent(mask=M_SEEN_MAGR, learn=True))
+                yield events
+                return
+            events.append(SeenResEvent(mask=M_SEEN_MAGR, learn=False))
             # C: done(DIED) -- instant; lethal through apply_damage
             dam = hero.hp
     elif case == ZT_LIGHTNING:
         dam = roll(rng, 6, nd)  # C 4525: as above
         if has_property(world, hero, Prop.SHOCK_RES):
             events.append(MessageEvent("You aren't affected."))
-            monstseesu(world, M_SEEN_ELEC)
+            events.append(SeenResEvent(mask=M_SEEN_ELEC, learn=True))
         else:
-            monstunseesu(world, M_SEEN_ELEC)
+            events.append(SeenResEvent(mask=M_SEEN_ELEC, learn=False))
     elif case == ZT_POISON_GAS:
         # C 4540: poisoned("blast", A_DEX, "poisoned blast", 15)
         events.append(StatusEvent(hero.id, "poison", 15))
     elif case == ZT_ACID:
         if has_property(world, hero, Prop.ACID_RES):
             events.append(MessageEvent("The acid doesn't hurt."))
-            monstseesu(world, M_SEEN_ACID)
+            events.append(SeenResEvent(mask=M_SEEN_ACID, learn=True))
         else:
             events.append(MessageEvent("The acid burns!"))
             dam = roll(rng, 6, nd)
-            monstunseesu(world, M_SEEN_ACID)
+            events.append(SeenResEvent(mask=M_SEEN_ACID, learn=False))
             if rng.randint(0, 5) == 0:
-                # C 4558: `!rn2(6)` -> erode_armor(ERODE_CORRODE)
-                events += erode_armor(world, hero, ERODE_CORRODE, rng)
+                # C 4558: `!rn2(6)` -> erode_armor(ERODE_CORRODE) -- the
+                # ErodeArmorEvent intent (the driver applies it through
+                # the worn choke point, the same stream position as the
+                # old inline call)
+                events.append(ErodeArmorEvent(target=hero.id, kind=ERODE_CORRODE))
     if dam > 0:
         # C 4600-4601: Half_spell_damage halves wand / spell beams
         # (abstyp < 20); breath takes full damage
@@ -1309,7 +1373,7 @@ def zhitu(
                 ),
             )
         )
-    return events
+    yield events
 
 
 def _buzz_hero(
@@ -1319,13 +1383,14 @@ def _buzz_hero(
     spec: ZapSpec,
     rng,
     forcemiss: bool = False,
-) -> Tuple[List[Event], bool, bool]:
+) -> Generator[List[Event], List[Event], Tuple[bool, bool]]:
     """The hero square of the walk (C: dobuzz 4971-5006), COMPLETE
-    (phase C).  Returns (events, hero_hit, reversed): `hero_hit` is
-    C's 4976 roll result -- the caller spends the `range -= 2` (C
-    4977, taken BEFORE the reflection check); `reversed` is C's
-    4987-4988 direction flip -- the caller flips dx/dy and the beam
-    keeps walking from the hero's square.
+    (phase C).  An EFFECT-YIELDING PRODUCER (PLAN-ZAP-PURE) that
+    RETURNS (hero_hit, reversed): `hero_hit` is C's 4976 roll result
+    -- the caller spends the `range -= 2` (C 4977, taken BEFORE the
+    reflection check); `reversed` is C's 4987-4988 direction flip --
+    the caller flips dx/dy and the beam keeps walking from the hero's
+    square.
 
     - the steed intercept (C 4973-4975) is a named skip (no riding);
     - `zap_hit(uac(hero), 0)` -- the COMPUTED AC (worn.uac, never the
@@ -1358,24 +1423,38 @@ def _buzz_hero(
                     f"But the {flash_str(btype, hero, rng)} reflects from your shield!"
                 )
             )
-            monstseesu(world, M_SEEN_REFL)
-            return events, hit, True
-        events += zhitu(world, btype, spec.power, caster, rng)
-        monstunseesu(world, M_SEEN_REFL)
+            events.append(SeenResEvent(mask=M_SEEN_REFL, learn=True))
+            yield events
+            return hit, True
+        # C applies zhitu's writes inline before the walk steps on; the
+        # driver does the same between the two yields
+        yield events
+        yield from zhitu(world, btype, spec.power, caster, rng)
+        yield [SeenResEvent(mask=M_SEEN_REFL, learn=False)]
     elif not hacklib.is_blind(hero):
         events.append(
             MessageEvent(f"The {flash_str(btype, hero, rng)} whizzes by you!")
         )
+        yield events
     elif btype % 10 == ZT_LIGHTNING:
         events.append(MessageEvent("Your arm tingles."))
+        yield events
     if btype % 10 == ZT_LIGHTNING:
         # C: flashburn((long) d(nd, 50), TRUE) -- the draw is kept,
         # the blinding is not (the flashburn port is not landed)
         roll(rng, 50, spec.power if spec.power > 0 else 1)
     # C calls stop_occupation() unconditionally on every hero square
-    # of the beam (5004); the port call is a no-op with no task
-    events += stop_occupation(world)
-    return events, hit, False
+    # of the beam (5004); the port call is a no-op with no task (the
+    # events ride the stream when something IS running -- the
+    # m_throw 786 pattern)
+    if world.occupation is not None:
+        from .occupation import stop_occupation  # local import: occupation
+
+        # reads types only; the throw into the primed generator runs
+        # at this stream position, as in C
+
+        yield stop_occupation(world)
+    return hit, False
 
 
 def dobuzz(
@@ -1388,8 +1467,15 @@ def dobuzz(
     rng,
     caster_id: Optional[str] = None,
     forcemiss: bool = False,
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], None]:
     """C: dobuzz (zap.c 4793-5051) part 1 -- the beam walk.
+
+    An EFFECT-YIELDING PRODUCER (PLAN-ZAP-PURE): every square's
+    intents (the terrain, the victim's effect, the lines) are yielded
+    and the driver (``core.rules.run_effects``) applies them BEFORE
+    the walk steps on, so a later square's reads (``monster_at``, the
+    tiles, the hero's hp) see the applied world -- C's shape, where
+    every effect completes before the walk moves.
 
     `btype` is the C beam-type integer (the phase-A encoding:
     bz_u_wand / bz_u_spell / bz_m_breath / ...); `nd` is the damage
@@ -1430,8 +1516,9 @@ def dobuzz(
     - the gas-cloud trail (5007-5010) and the fireball explode
       (5040-5041) are named skips (PLAN-BREATH §5.5 / §5.7).
 
-    The effect functions are producers (decision 5): this returns
-    INTENTS; the caller processes them through process_events."""
+    The effect functions are producers (decision 5): this YIELDS
+    intents; the caller drives with ``run_effects`` (the entry points
+    ``zap`` / ``use_wand`` / ``cast_spell`` / ``breamm`` do)."""
     caster = world.actors[caster_id if caster_id is not None else "player"]
     # fltyp / damgtype (C 4802: zaptype(type), fltyp % 10) are phase C's
     # (zhitu reads them); the hero square's lightning arm reads the
@@ -1452,7 +1539,6 @@ def dobuzz(
 
     sx, sy = start
     lsx, lsy = start  # C: lsx/lsy -- the square BEFORE the current one
-    events: List[Event] = []
     while range_ > 0:
         range_ -= 1
         lsx, lsy = sx, sy
@@ -1469,10 +1555,13 @@ def dobuzz(
         else:
             make_bounce = False
             # C 4871-4876: the terrain FIRST, and the walk applies the
-            # rangemod (-1000 is how a closed door stops a beam)
-            rangemod, floor_events = zap_over_floor(world, pos, btype, rng)
+            # rangemod (-1000 is how a closed door stops a beam).  The
+            # driver applies the square's terrain intents BEFORE the
+            # generator resumes, so the door read below (C's order: the
+            # revealed door IS the closed door, 5415-5416) and the
+            # monster re-read see the applied tile.
+            rangemod = yield from zap_over_floor(world, pos, btype, rng)
             range_ += rangemod
-            events += floor_events
             mon = world.monster_at(pos)
             if mon is not None and mon.id == world.hero.id:
                 # C: m_at() never reports the hero on the caster's own
@@ -1485,16 +1574,15 @@ def dobuzz(
                 # forcemiss is muse.c's monster-wand-flavour skip -- no
                 # call site sets it yet)
                 if not forcemiss and zap_hit(find_mac(world, mon), spell_type, rng):
-                    events += ZAP_EFFECTS[spec.effect](world, caster, mon, spec, rng)
-                    events.append(_hit_line(world, caster, mon, btype, rng))
+                    yield from ZAP_EFFECTS[spec.effect](world, caster, mon, spec, rng)
+                    yield [_hit_line(world, caster, mon, btype, rng)]
                     range_ -= 2  # C 4965: THROUGH the monster
                 else:
-                    events.append(_miss_line(world, btype, mon, rng))
+                    yield [_miss_line(world, btype, mon, rng)]
             elif world.hero.pos == pos:
-                hero_events, hero_hit, reversed_dir = _buzz_hero(
+                hero_hit, reversed_dir = yield from _buzz_hero(
                     world, caster, btype, spec, rng, forcemiss
                 )
-                events += hero_events
                 if hero_hit:
                     range_ -= 2  # C 4977: THROUGH the hero
                 if reversed_dir:
@@ -1530,33 +1618,39 @@ def dobuzz(
                 and world.map.in_bounds((lsx, lsy))
                 and can_see(world, (lsx, lsy))
             ):
-                events.append(
+                yield [
                     MessageEvent(f"The {flash_str(btype, world.hero, rng)} bounces!")
-                )
+                ]
             dx, dy = bounce_dir(world, sx, sy, dx, dy, bchance, rng)
-    return events
 
 
 def zap(
     world: World, caster_id: str, direction: Direction, spec: ZapSpec, rng
 ) -> List[Event]:
     """The wrapper (PLAN-BREATH decision 1): fold the spec into C's
-    beam type (bz_u_wand / bz_u_spell by the effect) and call
-    `dobuzz`.  C's own entry is weffects(); the port keeps `zap()`'s
+    beam type (bz_u_wand / bz_u_spell by the effect) and DRIVE
+    `dobuzz` with ``run_effects`` (PLAN-ZAP-PURE: the walk is an
+    effect-yielding producer; the entry point returns the applied
+    stream).  C's own entry is weffects(); the port keeps `zap()`'s
     name so the existing callers do not move.  `spec.range` > 0 is the
     port's fixture override of the `rn1(7, 7)` roll (C has no such
     hook)."""
     btype = bz_u_wand(spec.effect.value)
-    return dobuzz(
+    _value, events = run_effects(
         world,
-        btype,
-        spec.power,
-        world.actors[caster_id].pos,
-        direction,
-        spec,
+        dobuzz(
+            world,
+            btype,
+            spec.power,
+            world.actors[caster_id].pos,
+            direction,
+            spec,
+            rng,
+            caster_id,
+        ),
         rng,
-        caster_id,
     )
+    return events
 
 
 # ------------------------------------------------------------
@@ -1612,6 +1706,15 @@ def _find_wand(caster: Monster, wand_type: WandType) -> Optional[Item]:
     return None
 
 
+def _apply(world: World, events: List[Event], rng) -> List[Event]:
+    """The entry point's one ``process_events`` (the choke points apply
+    the intents; PLAN-ZAP-PURE keeps the entry points list-returning --
+    C's dozap / spelleffects apply, the walk is pure)."""
+    from .rules import process_events  # local import: rules imports no cycle
+
+    return process_events(world, events, rng)
+
+
 def _zap_immediate(
     world: World, caster_id: str, direction: Direction, spec: ZapSpec, rng
 ) -> List[Event]:
@@ -1620,7 +1723,8 @@ def _zap_immediate(
     beam -- the C roll, the first-monster stop, the wall / astray
     line.  Kept byte-identical for the five IMMEDIATE wands (PLAN-
     BREATH phase B exit test); the full bhit half of it lands with
-    the rest-of-weffects wave."""
+    the rest-of-weffects wave.  The registry effect is a producer
+    (PLAN-ZAP-PURE) and is driven with ``run_effects``."""
     caster = world.actors[caster_id]
     range_ = (
         spec.range
@@ -1639,12 +1743,14 @@ def _zap_immediate(
                 else f"The {spec.noun} goes astray."
             )
         )
-        return process_events(world, events, rng)
-    return process_events(
-        world,
-        events + ZAP_EFFECTS[spec.effect](world, caster, target, spec, rng),
-        rng,
+        return _apply(world, events, rng)
+    # the effect is a producer (PLAN-ZAP-PURE): drive it with
+    # run_effects and apply the wall/astray line first (the same
+    # stream order the old concatenation had)
+    _value, effect_events = run_effects(
+        world, ZAP_EFFECTS[spec.effect](world, caster, target, spec, rng), rng
     )
+    return _apply(world, events, rng) + effect_events
 
 
 def use_wand(
@@ -1659,9 +1765,10 @@ def use_wand(
     the bolt hits a wall (C: useup in dozap after weffects).
 
     The engine split is C's own (decision 7): a RAY wand runs on
-    `dobuzz` (the real walk, `use_wand` processes the producer
-    events); an IMMEDIATE wand stays on the reduced `_zap_immediate`
-    walk, byte-identical to the pre-phase-B beam."""
+    `dobuzz` (the real walk, an effect-yielding producer PLAN-ZAP-PURE
+    drives with ``run_effects``); an IMMEDIATE wand stays on the
+    reduced `_zap_immediate` walk, byte-identical to the pre-phase-B
+    beam."""
     caster = world.actors[caster_id]
     wand = _find_wand(caster, wand_type)
     if wand is None:
@@ -1683,7 +1790,7 @@ def use_wand(
     effect, power = WAND_ZAPS[wand_type]
     spec = ZapSpec(effect=effect, power=power, source=wand, noun="bolt")
     if wand_type in RAY_WANDS:
-        return process_events(
+        _value, events = run_effects(
             world,
             dobuzz(
                 world,
@@ -1697,4 +1804,5 @@ def use_wand(
             ),
             rng,
         )
+        return events
     return _zap_immediate(world, caster_id, direction, spec, rng)

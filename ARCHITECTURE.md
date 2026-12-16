@@ -121,16 +121,21 @@ Events are frozen dataclasses. The UI renders `MessageEvent`s; tests
 assert on the whole event list *and* the resulting world state.
 
 The producers that must REACT to their own effects are
-**effect-yielding producers** (PLAN-MHITM-PURE.md, PLAN-TRAP-PURE.md):
-core/mhitm.py's `mattackm` / `mdisplacem` (C's death-reactive NATTK
-loop) and the ranged chain it delegates to -- core/mthrowu.py's
-`breamm` / `spitmm` (with `m_throw`, `ohitmon`, `monshoot`, `thrwmu`,
-`return_from_mtoss`) and core/mhitu.py's `mattacku` (phase 4) -- plus
-core/traps.py's trap chain (`check_traps` / `mintrap` / `_trigger_trap`
-and every `TRAP_EFFECTS` entry, with `scrolls.explode_generic` the
-magical-trap blast walk it delegates to; the caller's reaction is
-`monmove.mmove`'s trapped head reading `mon.alive` / `is_stuck(mon)`
-after the driven `mintrap`).  Each is a generator that
+**effect-yielding producers** (PLAN-MHITM-PURE.md, PLAN-TRAP-PURE.md,
+PLAN-ZAP-PURE.md): core/mhitm.py's `mattackm` / `mdisplacem` (C's
+death-reactive NATTK loop) and the ranged chain it delegates to --
+core/mthrowu.py's `breamm` / `spitmm` (with `m_throw`, `ohitmon`,
+`monshoot`, `thrwmu`, `return_from_mtoss`) and core/mhitu.py's
+`mattacku` (phase 4) -- core/traps.py's trap chain (`check_traps` /
+`mintrap` / `_trigger_trap` and every `TRAP_EFFECTS` entry, with
+`scrolls.explode_generic` the magical-trap blast walk it delegates
+to; the caller's reaction is `monmove.mmove`'s trapped head reading
+`mon.alive` / `is_stuck(mon)` after the driven `mintrap`) -- and
+core/zap.py's beam engine (`dobuzz` / `zap_over_floor` / `zhitu` /
+`_buzz_hero` and every `ZAP_EFFECTS` entry; the entry points
+`use_wand` / `cast_spell` / `zap` / `breamm` drive it, and
+`breamm`'s delegation is the monster side's reaction).  Each is a
+generator that
 yields a batch of intent events, receives the applied events back
 (`gen.send`), reads the world after the send and never writes it (the
 item-movement channel -- freeinv / splitobj / place_object / stackobj
@@ -145,12 +150,15 @@ frozen data / a replay, a generator is mutable control flow.
 The producers that are NOT converted (the scope boundary, written
 down so the next reader does not have to re-derive it): the L1
 list-returning producers that apply their own intents inline -- the
-`zap.ZAP_EFFECTS` registry and the `dobuzz` beam walk (`_zap_polymorph`
-writes `target.name`, `_zap_cancellation` calls `cancel_items`,
-`zap_over_floor` mutates terrain), the scroll blast walks
-(`explode_fire` / `explode_monster`) and `dogmove.dog_hunger` /
-`dog_starve`.  They become targets when a later decision must read an
-earlier effect; the queue lists them.
+scroll blast walks (`explode_fire` / `explode_monster`) and
+`dogmove.dog_hunger` / `dog_starve`.  They become targets when a
+later decision must read an earlier effect; the queue lists them.
+The `zap.ZAP_EFFECTS` registry and the `dobuzz` beam walk WERE the
+third family to convert (PLAN-ZAP-PURE.md, Wave 86): `dobuzz` /
+`zap_over_floor` / `zhitu` / `_buzz_hero` and every registry entry are
+generators now, the entry points (`use_wand` / `cast_spell` / `zap` /
+`breamm`) drive them with `run_effects`, and the gate is
+`tests/test_zap_purity.py`.
 
 ## Why not the old broadcast/actor model
 
@@ -718,20 +726,14 @@ details live in the PLAN-*.md files and the module docstrings):**
 
 ## Suggested next steps
 
-The queue as of Wave 85 (the trap-purity wave), in dependency order.
+The queue as of Wave 86 (the zap-purity wave), in dependency order.
 Every item names the module it lands in and the machinery it is
 waiting for.  A landed item is deleted from this list, not struck
 out: the history is in `CHANGES.md`.
 
 1. **The remaining effect-yielding-producer targets** (the analysis
-   after Waves 83+84):
-   - the `zap.dobuzz` beam engine + `ZAP_EFFECTS` (`core/zap.py`): the
-     walk re-reads `world.monster_at(pos)` every square while its
-     registry still mutates in place (`_zap_polymorph` writes
-     `target.name`, `_zap_cancellation` calls `cancel_items`,
-     `_zap_teleport` moves the monster mid-walk) and `zap_over_floor`
-     / `zhitu` / `_buzz_hero` write inline (`process_events`,
-     `monstseesu`); needs its own intent set -- a wave of its own;
+   after Waves 83+84; the zap engine LANDED as Wave 86 --
+   PLAN-ZAP-PURE.md):
    - the scroll explosion loops (`core/scrolls.py`: `explode_fire` /
      `explode_monster` and the tower-of-flame / blast walks) -- a
      measured pass (`explode_generic` is converted; the others only

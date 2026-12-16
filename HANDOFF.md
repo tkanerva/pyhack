@@ -13,20 +13,66 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the hp-regeneration bug fix): the missing
-`regen_hp` tick is wired in.**  A bug report said the demo hero's hit
-points never regenerated -- not even after 200 turns: C's `regen_hp`
-(allmain.c 631-686, the moveloop's "maybe heal" block at 288-296) had
-never been ported.  `core.rules.regen_hp(world, rng)` is that function
--- the caller gate `u.uhp < u.uhpmax` (291),
-`encumbrance_ok = wtcap < MOD_ENCUMBER || !u.umoved` (636) via
-`near_capacity` plus the new `World.hero_moved`,
-`heal = (u.ulevel + ACURR(A_CON)) > rn2(100)` (666),
-`U_CAN_REGEN()` = `Regeneration || (Sleepy && u.usleep)` (628) adding a
-guaranteed +1 (668-669) and the Sleepy && asleep second +1 (670-671),
-then `heal(..., message=False)` -- called from `step`'s upkeep after
-`tick_actor` and before `tick_energy` (C's order: nh_timeout ->
-regen_hp -> regen_pw).  `step._do_move` sets `hero_moved` on a
+**Current tree state (Wave 86, the zap-purity wave): PLAN-ZAP-PURE.md
+is LANDED — the beam engine is the tree's THIRD effect-yielding
+producer family.**  `core/zap.py`'s `dobuzz` / `zap_over_floor` (it
+RETURNS C's rangemod — the walk applies it) / `zhitu` / `_buzz_hero` (it
+RETURNS `(hero_hit, reversed)`) and EVERY `ZAP_EFFECTS` entry are
+EFFECT-YIELDING GENERATORS; the walk `yield from`s the registry and
+`_buzz_hero`, so a later square's reads (`monster_at`, the tiles, the
+hero's hp) see the APPLIED world — C's shape.  Seven new intents in
+`core/events.py` + their appliers in `core/rules.py`:
+`PolymorphEvent` (the `_zap_polymorph` name write), `CancelItemsEvent`
+(`cancel_items`), `TeleportEvent` (ends the PRE-WAVE DOUBLE-TELEPORT:
+the old `_zap_teleport` returned `teleport_to_floor`'s list and the
+closing `process_events` applied its StatusEvent a second time — the
+move happened twice), `SeenResEvent` (monstseesu / monstunseesu),
+`UnwornEvent` (`setnotworn` — zhitu's disintegration arms),
+`SecretDoorEvent` (`cvt_sdoor_to_door`), `DoorDestroyEvent`
+(`destroy_door`); the burning web reuses `TrapDestroyedEvent`, the
+acid corrosion `ErodeArmorEvent`.  The entry points (`zap` / `use_wand` /
+`_zap_immediate` / `cast_spell` / `breamm`) stay list-returning and
+DRIVE with `run_effects` (C's dozap / spelleffects apply; the walk is
+pure).  `core/spells.py`'s cast-line/beam split ended a REAL
+double-apply the corridor pin exposed (the closing `process_events`
+re-applied the driver's applied `DamageEvent`s — the goblin took 8
+instead of 5); `_fireball` now emits `DamageEvent` intents instead of
+calling `apply_damage` inline.  `breamm` yields the breath line first
+then `yield from dobuzz(...)`.  **Draw-order fact (why no pin
+re-grounded):** the applied batches draw NOTHING on the pinned paths
+(the kill-XP / AT_BOOM draws, the erode walk and the occupation throw
+keep their stream positions), so every pinned `SeqRng` budget is
+byte-identical; the only test changes are the direct producer calls
+(now driven) + 12 new pins (`tests/test_zap_intents.py` — the four
+stateful registry entries through `use_wand`, the seen-res arms,
+the single-move teleport — and the AST gate `tests/test_zap_purity.py`).
+C facts pinned: the secret door's reveal is applied BEFORE the door
+block reads the tile (C 5415-5416's same-pass order — the driver's
+apply-before-resume is what makes the read see it); zhitu's
+disintegration arms apply their `setnotworn` writes before the walk
+continues.  Suite **2614 -> 2626 green**; mypy 172 files, flake8,
+black clean.  Mutation checks: `apply_polymorph` neutered -> the
+polymorph pin red; `apply_cancel_items` neutered -> the cancellation
+pin red; `apply_teleport` neutered -> BOTH teleport pins red;
+`apply_seen_res`'s learn arm neutered -> the seen-res pin red; the
+reflection reversal dropped -> the breathc reversal pin red;
+`apply_secret_door` neutered -> the breathd secret-door pin red.
+All restored.  **Tooling note:** the pytest runner works again this
+round (the Waves 52-54 "XPC connection error" did not recur).
+
+**Previous round (the hp-regeneration bug fix): the missing `regen_hp`
+tick is wired in.**  A bug report said the demo hero's hit points never
+regenerated -- not even after 200 turns: C's `regen_hp` (allmain.c
+631-686, the moveloop's "maybe heal" block at 288-296) had never been
+ported.  `core.rules.regen_hp(world, rng)` is that function -- the
+caller gate `u.uhp < u.uhpmax` (291), `encumbrance_ok = wtcap <
+MOD_ENCUMBER || !u.umoved` (636) via `near_capacity` plus the new
+`World.hero_moved`, `heal = (u.ulevel + ACURR(A_CON)) > rn2(100)`
+(666), `U_CAN_REGEN()` = `Regeneration || (Sleepy && u.usleep)` (628)
+adding a guaranteed +1 (668-669) and the Sleepy && asleep second +1
+(670-671), then `heal(..., message=False)` -- called from `step`'s
+upkeep after `tick_actor` and before `tick_energy` (C's order: nh_timeout
+-> regen_hp -> regen_pw).  `step._do_move` sets `hero_moved` on a
 successful hero step (hack.c 2968); the upkeep clears it after
 regen_hp has read it (allmain.c 514).  `rings.tick_rings` no longer
 heals: its RIN_REGENERATION arm would double-count C's ring (the ring
@@ -2267,38 +2313,69 @@ TrapType lacks (it lands with the polymorph wave).
   -> mattackm` spine (PLAN-MHITM-PURE.md) came from one `step.py` read
   and two greps.
 
+- **Tooling notes (Dec 14 round 2, the zap-purity wave):**
+  (1) **The pytest runner WORKS again** (the Waves 52-54 "XPC connection
+  error" did not recur; 2626 tests in ~14 s) — but `paths=` is
+  FRAGILE: `paths=["pyhack/tests/test_spells.py"]` and
+  `paths=["pyhack/tests/test_spells.py::test_x"]` both came back
+  "file or directory not found" while the keyword form
+  `keyword="test_x"` worked every time.  Prefer `keyword=` for single
+  tests; use `paths` only for whole directories, and verify the path
+  form on the first call.
+  (2) **`rust__read_source_lines` works from this root**
+  (`/Users/topik/llm_workspace`, the Dec-16 note's wrong-root problem
+  did not recur) — it is the cheapest way to read a span of a big
+  file; pass the FULL span with `context_before`/`context_after`.
+  (3) **No shell tool exists in this environment**: the
+  `nethack_index/tools/generate_index.py` regeneration (the
+  definition-of-done item) CANNOT be run from here — `nethack_index/`
+  lives OUTSIDE the pyhack repo and nothing executes scripts.  INDEX.md
+  stays the 2026-10-28 run; the next round with a shell should run
+  `python nethack_index/tools/generate_index.py` once.
+  (4) **`filesystem__edit_file` is exact-match on multi-line oldText**
+  — when an edit fails it prints the closest lines WITH line numbers;
+  copy the oldText from that output verbatim.  Never pair an
+  `append_file`/`edit_file` with another tool call in the same block
+  (the ADDITIONAL_INFO.md leak rule held this round).
+  (5) The mutation-check loop (neuter -> run the keyword -> restore)
+  is cheap and reliable; the gate tests caught a real gate bug on the
+  first run (`stop_occupation` needed an explicit not-forbidden
+  ruling, C's 5004 call site + the m_throw 786 yield precedent).
+
 ## 5. Next steps
 
-**PLAN-TRAP-PURE.md is LANDED (see §2): the trap chain is an
-effect-yielding producer now and its gate is in
-`tests/test_traps_purity.py`.  The same analysis's remaining targets,
-in dependency order:**
+**PLAN-ZAP-PURE.md is LANDED (Wave 86, see §2): the beam engine is an
+effect-yielding producer family now and its gate is in
+`tests/test_zap_purity.py` (the AST scan) + `tests/test_zap_intents.py`
+(the new intent pins).  The same analysis's remaining targets, in
+dependency order:**
 
-1. **The `zap.dobuzz` beam engine + `ZAP_EFFECTS`** (the second-biggest
-   win of the analysis): the walk re-reads `world.monster_at(pos)`
-   every square and its registry still mutates in place
-   (`_zap_polymorph` writes `target.name`, `_zap_cancellation` calls
-   `cancel_items`, `_zap_teleport` moves the monster mid-walk), and
-   `zap_over_floor` / `zhitu` / `_buzz_hero` write inline
-   (`process_events`, `monstseesu`).  A generator conversion needs its
-   own intent set (a name/polymorph stub, item cancellation, the
-   terrain rows) -- a wave of its own.
-2. **The scroll explosion loops** (`explode_fire` -- the scroll of
+1. **The scroll explosion loops** (`explode_fire` -- the scroll of
    fire's tower-of-flame -- and `explode_monster`, plus the blast
    walks at scrolls.py 1403 / 1649 / 1763 / 1837 / 2009 / 2025 / 2108 /
    2179 / 2460): measured pass; they only need the generator treatment
    if a later victim's decision must read an earlier victim's applied
    state (`explode_generic` is already converted because the trap chain
    delegates to it).
-3. **`dogmove.dog_hunger` / `dog_starve`** (the pet-side twin of the
+2. **`dogmove.dog_hunger` / `dog_starve`** (the pet-side twin of the
    trap head): still L0 -- direct writes (`mon.confused`, `mon.max_hp`,
    `mon.hp`, `ed.mhpmax_penalty`, `ed.hungrytime`) plus an inline
    `apply_damage` in `dog_starve`, with `dog_move` reading the outcome
    after; needs intents for the edog/HP writes.
-4. **The L3 trampoline** (`mmove` / `_monster_turn` as generators) --
+3. **The L3 trampoline** (`mmove` / `_monster_turn` as generators) --
    still deliberately deferred (PLAN-MHITM-PURE.md §6): it would
    subsume the trap head's reaction naturally but is a bigger
    architectural step.
+
+**The zap engine's follow-ups it did NOT take (named, with owners):**
+the `cast_spell` closing `process_events` still applies the `pending`
+intents (the fireball / heal) AFTER the energy drain -- C's spelleffects
+order (the effect completes, then the drain); the `_zap_immediate`
+reduced walk is still the pre-phase-B line walker for the five
+IMMEDIATE wands (the full bhit half is the rest-of-weffects wave, C
+apply.c 4008-4093); the teleport spell's self-move and the wand's
+target-move now share `apply_teleport` (one move, one draw -- pinned
+in test_zap_intents).
 
 **PLAN-MHITM-PURE.md is COMPLETE (phase 4 landed, see §2): the whole
 ranged chain (breamm / spitmm / m_throw / ohitmon / monshoot / thrwmu /

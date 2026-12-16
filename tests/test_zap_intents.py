@@ -1,0 +1,203 @@
+"""PLAN-ZAP-PURE.md: the beam engine's new intent paths.
+
+The four stateful ``ZAP_EFFECTS`` entries (POLYMORPH, CANCELLATION,
+TELEPORT, UNDEAD_TURNING) and the seen-resistance bookkeeping had no
+direct pins before the conversion -- they were in-place writes.  These
+tests pin them through the PUBLIC entry points (``use_wand`` for the
+registry, ``run_effects``-driven ``zhitu`` for the seen-res arms), so
+the appliers in ``core/rules.py`` are exercised end to end.
+
+| port symbol             | C ground truth                                 |
+|-------------------------|-----------------------------------------------|
+| ``PolymorphEvent``      | bhitm WAN_POLYMORPH (the name stub)           |
+| ``CancelItemsEvent``    | bhitm WAN_CANCELLATION -> cancel_items        |
+| ``TeleportEvent``       | bhitm WAN_TELEPORTATION -> u_teleport_mon     |
+| ``_zap_undead_turning`` | bhitm WAN_UNDEAD_TURNING -> unturn_dead       |
+| ``SeenResEvent``        | monstseesu / monstunseesu (mondata.c 1556-82) |
+"""
+
+from core import Direction
+from core.events import MessageEvent, StatusEvent, TeleportEvent
+from core.mondata import M_SEEN_FIRE, m_seenres
+from core.objects_defs import Prop
+from core.rules import run_effects
+from core.types import Item, ObjectType, WandType
+from core.vision import vision_recalc
+from core.zap import ZT_FIRE, bz_m_wand, use_wand, zhitu
+from conftest import SeqRng, make_hero, make_monster, make_world
+
+
+def _wand_world(wand_type, monsters=(), **hero_kw):
+    w = make_world(monsters=list(monsters), hero=make_hero(**hero_kw))
+    wand = Item(
+        id="wand_0",
+        otype=ObjectType.WAND,
+        name="Wand",
+        spe=1,
+        wand_type=wand_type,
+        carrier="player",
+    )
+    w.items["wand_0"] = wand
+    w.hero.inventory.append(wand)
+    return w
+
+
+# ------------------------------------------------------------
+# the polymorph arm (the name stub; the PerMonst swap is the poly wave)
+# ------------------------------------------------------------
+
+
+def test_polymorph_wand_renames_the_target():
+    """C: bhitm WAN_POLYMORPH polymorphs the target (the port's
+    name-only stub).  The write is the ``PolymorphEvent`` intent
+    (``rules.apply_polymorph``): the goblin's name changes and the
+    "shudders and transforms" line rides the stream.  Draws: the
+    reduced walk's range, the first-monster stop -- no zap_hit, no
+    dice (POLYMORPH is an IMMEDIATE wand)."""
+    mon = make_monster(pos=(8, 4))
+    w = _wand_world(WandType.POLYMORPH, monsters=[mon])
+    # draws: the reduced walk's range (4 -- the goblin at distance 2 is
+    # the first-monster stop), then the effect's own draws (none)
+    ev = use_wand(w, "player", WandType.POLYMORPH, Direction.E, SeqRng(4))
+    assert w.actors[mon.id].name == "Polymorphed Goblin", [
+        e for e in ev if isinstance(e, MessageEvent)
+    ]
+    assert any(
+        "shudders and transforms" in e.text for e in ev if isinstance(e, MessageEvent)
+    )
+
+
+def test_polymorph_refusal_on_a_golem():
+    """The ``can_polymorph`` gate (the port's demon/golem test) says no
+    and writes NOTHING -- the decision stays in the producer, the
+    write in the applier."""
+    mon = make_monster(pos=(8, 4), is_golem=True)
+    w = _wand_world(WandType.POLYMORPH, monsters=[mon])
+    use_wand(w, "player", WandType.POLYMORPH, Direction.E, SeqRng(2))
+    assert w.actors[mon.id].name == "Goblin"  # untouched
+
+
+# ------------------------------------------------------------
+# the cancellation arm
+# ------------------------------------------------------------
+
+
+def test_cancellation_wand_zeroes_the_charges():
+    """C: bhitm WAN_CANCELLATION -> cancel_monst -> cancel_items: every
+    charged item's ``spe`` is zeroed and the line rides.  The write is
+    the ``CancelItemsEvent`` intent (``rules.apply_cancel_items``)."""
+    mon = make_monster(pos=(8, 4))
+    wand = Item(id="mwand", otype=ObjectType.WAND, name="wand", spe=5, carrier=mon.id)
+    mon.inventory.append(wand)
+    w = _wand_world(WandType.CANCELLATION, monsters=[mon])
+    w.items["mwand"] = wand
+    ev = use_wand(w, "player", WandType.CANCELLATION, Direction.E, SeqRng(2))
+    assert wand.spe == 0
+    assert any("cancelled" in e.text for e in ev if isinstance(e, MessageEvent))
+
+
+# ------------------------------------------------------------
+# the teleport arm -- the move happens EXACTLY ONCE
+# ------------------------------------------------------------
+
+
+def test_teleport_wand_moves_the_target_once():
+    """C: bhitm WAN_TELEPORTATION -> u_teleport_mon.  The move is the
+    ``TeleportEvent`` intent (``rules.apply_teleport`` ->
+    ``teleport_to_floor``).  The pre-wave bug this ends: the effect
+    returned ``teleport_to_floor``'s list and the closing
+    ``process_events`` applied its StatusEvent("teleport") a SECOND
+    time -- the target moved twice (two ``choice`` draws).  The
+    single-preset ``SeqRng`` is the tripwire: a second draw would
+    IndexError.  ``SeqRng.choice`` returns the preset VERBATIM, so the
+    destination is the preset tile (3, 3)."""
+    mon = make_monster(pos=(8, 4))
+    w = _wand_world(WandType.TELEPORTATION, monsters=[mon])
+    # draws: the reduced walk's range, then teleport_to_floor's
+    # destination choice (the preset returned VERBATIM)
+    use_wand(w, "player", WandType.TELEPORTATION, Direction.E, SeqRng(4, (3, 3)))
+    assert w.actors[mon.id].pos == (3, 3)  # moved exactly once
+
+
+# ------------------------------------------------------------
+# the undead-turning arm
+# ------------------------------------------------------------
+
+
+def test_undead_turning_wand_hurts_the_undead_only():
+    """C: bhitm WAN_UNDEAD_TURNING -> unturn_dead: the undead take
+    rnd(8) (+ the spell bonus) and the "turned and flees" line rides;
+    the living are unaffected.  Draws: the range, then the rnd(8)."""
+    undead = make_monster(pos=(8, 4), is_undead=True, hp=8, max_hp=8)
+    w = _wand_world(WandType.UNDEAD_TURNING, monsters=[undead])
+    ev = use_wand(w, "player", WandType.UNDEAD_TURNING, Direction.E, SeqRng(2, 5))
+    assert w.actors[undead.id].hp == 3  # 8 - rnd(8)=5
+    assert any("turned and flees" in e.text for e in ev if isinstance(e, MessageEvent))
+
+    living = make_monster(pos=(8, 4), hp=8, max_hp=8)
+    w2 = _wand_world(WandType.UNDEAD_TURNING, monsters=[living])
+    ev2 = use_wand(w2, "player", WandType.UNDEAD_TURNING, Direction.E, SeqRng(2))
+    assert w2.actors[living.id].hp == 8  # untouched
+    assert any("unaffected" in e.text for e in ev2 if isinstance(e, MessageEvent))
+
+
+# ------------------------------------------------------------
+# the seen-resistance bookkeeping (monstseesu / monstunseesu)
+# ------------------------------------------------------------
+
+
+def test_zhitu_fire_arm_teaches_a_seeing_monster():
+    """C: zhitu's fire arm's seen-resistance bookkeeping -- the
+    ``monstseesu(M_SEEN_FIRE)`` learn arm (the dragon that LEARNED the
+    hero's fire resistance) and the ``monstunseesu`` forget arm.  Both
+    writes are the ``SeenResEvent`` intent (``rules.apply_seen_res``):
+    a monster that can see the hero carries the mask after a driven
+    ``zhitu`` at a resistant hero, and the forget arm leaves it clear.
+    Draws: the fire arm's d(nd,6) -- one die, preset 4 (the resist
+    check does NOT precede the roll in C, 4436)."""
+    # the LEARN arm: a fire-resistant hero + a seeing monster
+    w = make_world(hero=make_hero(hp=50, intrinsics={Prop.FIRE_RES}))
+    mon = make_monster(pos=(8, 4), sleeping=10)
+    w.actors[mon.id] = mon
+    vision_recalc(w)  # the could-see matrix m_can_see_u reads
+    _value, _ev = run_effects(
+        w, zhitu(w, bz_m_wand(ZT_FIRE), 1, None, SeqRng(4)), SeqRng()
+    )
+    assert m_seenres(mon, M_SEEN_FIRE)  # monstseesu wrote through the intent
+
+    # the FORGET arm: a FRESH monster in the same world shape, a hero
+    # WITHOUT the resistance (the learn-arm monster must not leak into
+    # the second world)
+    mon2 = make_monster(pos=(8, 4), sleeping=10)
+    w2 = make_world(monsters=[mon2])
+    _value, _ev2 = run_effects(
+        w2, zhitu(w2, bz_m_wand(ZT_FIRE), 1, None, SeqRng(4)), SeqRng()
+    )
+    assert not m_seenres(mon2, M_SEEN_FIRE)  # monstunseesu left it clear
+
+
+def test_teleport_intent_moves_once_at_the_applier():
+    """The applier-level pin of the single-move rule: a driven
+    ``TeleportEvent`` moves the target once and the driver's stream
+    carries the teleport StatusEvent exactly once (the old double-apply
+    emitted the move + line twice)."""
+    mon = make_monster(pos=(8, 4))
+    w = make_world(monsters=[mon])
+
+    class _DestRng:
+        """An rng whose ``choice`` always answers the pinned tile (the
+        ``teleport_to_floor`` destination draw)."""
+
+        def choice(self, seq):
+            return (3, 3)
+
+        def randint(self, a, b):
+            return a
+
+    def _gen():
+        yield [TeleportEvent(target=mon.id, rng=_DestRng())]
+
+    _value, ev = run_effects(w, _gen(), SeqRng())
+    assert w.actors[mon.id].pos == (3, 3)
+    statuses = [e for e in ev if isinstance(e, StatusEvent) and e.effect == "teleport"]
+    assert len(statuses) == 1

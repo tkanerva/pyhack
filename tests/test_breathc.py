@@ -38,7 +38,7 @@ from core.objects import (
     W_ARM,
     W_ARMU,
 )
-from core.rules import process_events
+from core.rules import run_effects
 from core.types import (
     Item,
     ObjectType,
@@ -106,12 +106,14 @@ def _wand_world(wand_type):
 
 def _cast_at_hero(w, caster_id, btype, nd, spec, rng):
     """A monster beam (the muse / breath call shape): fired FROM the
-    monster's own square eastward through process_events (the
-    decision-5 wiring).  The caster stands at (2, 4), the hero at
-    (6, 4): C's walk steps from the NEXT square (4845), so (3, 4) /
-    (4, 4) / (5, 4) are empty and the hero is the fourth step; the
-    caster's own square is never re-stepped on the way out."""
-    return process_events(
+    monster's own square eastward, DRIVEN with run_effects
+    (PLAN-ZAP-PURE: dobuzz is an effect-yielding producer now; the
+    driver applies every batch before the walk resumes).  The caster
+    stands at (2, 4), the hero at (6, 4): C's walk steps from the NEXT
+    square (4845), so (3, 4) / (4, 4) / (5, 4) are empty and the hero
+    is the fourth step; the caster's own square is never re-stepped on
+    the way out."""
+    _value, ev = run_effects(
         w,
         dobuzz(
             w,
@@ -125,6 +127,7 @@ def _cast_at_hero(w, caster_id, btype, nd, spec, rng):
         ),
         rng,
     )
+    return ev
 
 
 def _caster(w, hp=12):
@@ -441,7 +444,9 @@ def test_death_ray_at_the_hero_is_instant():
     through the DamageEvent INTENT; process_events applies it
     (decision 5 -- zhitu never mutates by itself)."""
     w = make_world(hero=make_hero(hp=17))
-    ev = process_events(w, zhitu(w, bz_u_wand(ZT_DEATH), 6, None, SeqRng()), SeqRng())
+    _value, ev = run_effects(
+        w, zhitu(w, bz_u_wand(ZT_DEATH), 6, None, SeqRng()), SeqRng()
+    )
     assert not w.hero.alive
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
     assert dmg and dmg[0].amount == 17
@@ -451,7 +456,9 @@ def test_death_ray_against_antimagic_says_arent_affected():
     """C 4511-4515: the ray arm's Antimagic gate -- "You aren't
     affected." and monstseesu(M_SEEN_MAGR); the hero lives, no dice."""
     w = make_world(hero=make_hero(hp=17, intrinsics={Prop.ANTIMAGIC}))
-    ev = zhitu(w, bz_u_wand(ZT_DEATH), 6, None, SeqRng())
+    _value, ev = run_effects(
+        w, zhitu(w, bz_u_wand(ZT_DEATH), 6, None, SeqRng()), SeqRng()
+    )
     assert w.hero.alive
     assert not any(isinstance(e, DamageEvent) for e in ev)
     assert any("aren't affected" in t for t in _texts(ev))
@@ -464,11 +471,15 @@ def test_half_spell_damage_halves_wand_beams_only():
     HALF_SPDAM (PLAN-BREATH §5.10), so the test sets the intrinsic.
     Draws: one d6 (preset 6) per call."""
     w = make_world(hero=make_hero(hp=100, intrinsics={Prop.HALF_SPDAM}))
-    ev = zhitu(w, bz_u_wand(ZT_FIRE), 1, None, SeqRng(6))
+    _value, ev = run_effects(
+        w, zhitu(w, bz_u_wand(ZT_FIRE), 1, None, SeqRng(6)), SeqRng()
+    )
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
     assert dmg and dmg[0].amount == 3  # (6 + 1) // 2, C's integer math
     w2 = make_world(hero=make_hero(hp=100, intrinsics={Prop.HALF_SPDAM}))
-    ev2 = zhitu(w2, bz_m_breath(ZT_FIRE), 1, None, SeqRng(6))
+    _value, ev2 = run_effects(
+        w2, zhitu(w2, bz_m_breath(ZT_FIRE), 1, None, SeqRng(6)), SeqRng()
+    )
     dmg2 = [e for e in ev2 if isinstance(e, DamageEvent)]
     assert dmg2 and dmg2[0].amount == 6  # breath: full damage
 
@@ -484,7 +495,11 @@ def test_acid_breath_burns_and_the_corrosion_roll_fires():
 
     w = make_world(hero=make_hero(hp=100))
     suit = _wear(w, OE.DWARVISH_MITHRIL_COAT, W_ARM, "suit")
-    ev = zhitu(w, bz_m_breath(7), 1, None, SeqRng(4, 0, 1))
+    # ONE rng threaded through producer AND driver (PLAN-ZAP-PURE:
+    # the ErodeArmorEvent's slot walk draws from the driver's rng --
+    # the same stream position the old inline erode_armor call had)
+    rng = SeqRng(4, 0, 1)
+    _value, ev = run_effects(w, zhitu(w, bz_m_breath(7), 1, None, rng), rng)
     texts = _texts(ev)
     assert any("acid burns" in t for t in texts)
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
@@ -501,12 +516,16 @@ def test_killer_text_carries_the_verb_ladder():
     the hero's own rebound is a named skip.  Draws: one d6 each."""
     g = make_monster(pos=(2, 4), hp=12, max_hp=12)
     w = make_world(monsters=[g])
-    ev = zhitu(w, bz_m_breath(ZT_FIRE), 1, g, SeqRng(4))
+    _value, ev = run_effects(
+        w, zhitu(w, bz_m_breath(ZT_FIRE), 1, g, SeqRng(4)), SeqRng()
+    )
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
     assert dmg and "exhaled by" in dmg[0].source
     # no caster: C's "zapped by yourself" family -- the port keeps
     # the bare flash text (the rebound attribution is phase D's)
-    ev2 = zhitu(w, bz_u_wand(ZT_FIRE), 1, None, SeqRng(4))
+    _value, ev2 = run_effects(
+        w, zhitu(w, bz_u_wand(ZT_FIRE), 1, None, SeqRng(4)), SeqRng()
+    )
     dmg2 = [e for e in ev2 if isinstance(e, DamageEvent)]
     assert dmg2 and "zapped by" not in dmg2[0].source
 
@@ -518,7 +537,7 @@ def test_sleep_breath_status():
     decision-5 wiring -- the sleep only lands through the choke
     point).  Draws: none inside zhitu."""
     w = make_world(hero=make_hero(hp=25))
-    ev = process_events(w, zhitu(w, bz_m_breath(3), 6, None, SeqRng()), SeqRng())
+    _value, ev = run_effects(w, zhitu(w, bz_m_breath(3), 6, None, SeqRng()), SeqRng())
     assert w.hero.sleeping == 25
     assert not any(isinstance(e, DamageEvent) for e in ev)
 

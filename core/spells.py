@@ -49,9 +49,9 @@ from __future__ import annotations
 from typing import Dict, List, Optional
 
 from .energy import drain_energy, spell_lev_pw
-from .events import Event, MessageEvent
+from .events import DamageEvent, Event, MessageEvent
 from .invent import consume_obj_charge, useup
-from .rules import apply_damage, heal, process_events, roll
+from .rules import heal, process_events, roll, run_effects
 from .types import (
     DamageType,
     Direction,
@@ -154,7 +154,12 @@ def spell_success_chance(caster: Monster, spell_level: int) -> int:
 def _fireball(world: World, caster: Monster, rng) -> List[Event]:
     """The demo's fireball (C: the SPE_FIREBALL explode reduced to the
     established simplification): everything adjacent to the caster
-    takes 1d6 fire.  The dice are rolled per victim, in actor order."""
+    takes 1d6 fire.  The dice are rolled per victim, in actor order.
+
+    PLAN-ZAP-PURE: the damage leaves as DamageEvent INTENTS (the
+    closing ``process_events`` applies them exactly once -- the old
+    direct ``apply_damage`` call returned an applied DamageEvent that
+    the closing pass re-applied, a latent double-damage)."""
     events: List[Event] = []
     hit_anyone = False
     for m in world.actors.values():
@@ -162,7 +167,14 @@ def _fireball(world: World, caster: Monster, rng) -> List[Event]:
             continue
         if abs(m.pos[0] - caster.pos[0]) <= 1 and abs(m.pos[1] - caster.pos[1]) <= 1:
             dmg = roll(rng, 6)
-            events += apply_damage(world, m.id, dmg, DamageType.FIRE, "spell:fireball")
+            events.append(
+                DamageEvent(
+                    target=m.id,
+                    amount=dmg,
+                    damage_type=DamageType.FIRE,
+                    source="spell:fireball",
+                )
+            )
             hit_anyone = True
     if not hit_anyone:
         events.append(MessageEvent("The fireball bursts harmlessly."))
@@ -224,7 +236,13 @@ def cast_spell(
             )
         ]
 
-    # 3. the cast
+    # 3. the cast.  PLAN-ZAP-PURE: the beam / self paths DRIVE their
+    # producers with run_effects and their APPLIED stream rides the
+    # final list directly; `pending` carries only the intents the
+    # closing process_events still applies (the fireball's damage,
+    # the heal).  Feeding an APPLIED DamageEvent back through
+    # process_events would apply it a SECOND time (the double-apply
+    # this split ends).
     events: List[Event] = [
         MessageEvent(
             f"You cast {spell_name}."
@@ -232,11 +250,12 @@ def cast_spell(
             else f"{caster.name} casts {spell_name}."
         )
     ]
+    pending: List[Event] = []
 
     if st == SpellType.FIREBALL:
         # area effect (C: the SPE_FIREBALL explode; no direction --
         # the demo's adjacent burst ignores it)
-        events += _fireball(world, caster, rng)
+        pending += _fireball(world, caster, rng)
     elif st in SPELL_ZAPS:
         # the beam spells (C: ubuzz(BZ_U_SPELL(...), u.ulevel / 2 + 1)):
         # the power is the caster's level / 2 + 1 dice, the damage
@@ -252,7 +271,9 @@ def cast_spell(
         )
         if direction is None:
             # C: the zapyourself path -- a directional spell cast
-            # without a direction hits the caster
+            # without a direction hits the caster.  The registry entry
+            # is an effect-yielding producer (PLAN-ZAP-PURE): drive it
+            # with run_effects and append the APPLIED stream
             spec = ZapSpec(
                 effect=effect,
                 power=you(caster).ulevel // 2 + 1,
@@ -260,7 +281,10 @@ def cast_spell(
                 source=book,
                 noun="spell",
             )
-            events += ZAP_EFFECTS[effect](world, caster, caster, spec, rng)
+            _value, effect_events = run_effects(
+                world, ZAP_EFFECTS[effect](world, caster, caster, spec, rng), rng
+            )
+            events += effect_events  # applied: rides the stream as-is
         else:
             noun = "ray" if st in (SpellType.SLEEP, SpellType.POLYMORPH) else "spell"
             spec = ZapSpec(
@@ -273,14 +297,19 @@ def cast_spell(
             events += zap(world, caster_id, direction, spec, rng)
     elif st in SELF_ZAPS:
         # C: the atme path -- the self effects invoke the shared
-        # registry functions directly, the caster as the target
+        # registry functions directly, the caster as the target.  The
+        # registry entries are producers (PLAN-ZAP-PURE): driven with
+        # run_effects, the applied stream rides the cast
         effect = SELF_ZAPS[st]
         spec = ZapSpec(effect=effect, source=book)
-        events += ZAP_EFFECTS[effect](world, caster, caster, spec, rng)
+        _value, effect_events = run_effects(
+            world, ZAP_EFFECTS[effect](world, caster, caster, spec, rng), rng
+        )
+        events += effect_events  # applied: rides the stream as-is
     elif st == SpellType.HEALING:
         # C: the SPE_HEALING potion-effect family (no wand counterpart:
         # caster-side only)
-        events += heal(world, caster_id, HEALING_POWER)
+        pending += heal(world, caster_id, HEALING_POWER)
     else:
         events.append(MessageEvent(f"The {spell_name} spell does nothing."))
 
@@ -289,7 +318,10 @@ def cast_spell(
     consume_obj_charge(world, caster_id, book)
     if book.spe <= 0:
         useup(world, caster_id, book)
-    # PLAN-BREATH decision 5: the registry entries are PRODUCERS
-    # (DamageEvent / StatusEvent intents); cast_spell is one of the two
-    # hero-side entry points that process them -- exactly once.
-    return process_events(world, events, rng)
+    # PLAN-BREATH decision 5 / PLAN-ZAP-PURE: the registry entries and
+    # the walk are PRODUCERS (intents); cast_spell is one of the two
+    # hero-side entry points -- it DRIVES them with run_effects (the
+    # beam / self paths above, whose APPLIED stream rides `events`
+    # untouched) and processes only `pending` (the fireball's damage,
+    # the heal) -- exactly once, never the applied stream.
+    return events + process_events(world, pending, rng)

@@ -5,6 +5,78 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 86: the beam engine — PLAN-ZAP-PURE (2626 green)
+
+**Why:** the third and second-biggest target of the producer analysis
+(ARCHITECTURE.md's queue): `core/zap.py`'s `dobuzz` walk re-read
+`world.monster_at(pos)` / the tiles every square while its registry
+mutated in place (`_zap_polymorph` wrote `target.name`,
+`_zap_cancellation` called `cancel_items`, `_zap_teleport` moved the
+monster mid-walk and DOUBLE-teleported it through the closing
+`process_events`) and `zap_over_floor` / `zhitu` / `_buzz_hero` wrote
+inline (`cvt_sdoor_to_door`, `destroy_door`, `burn_web`,
+`monstseesu`/`monstunseesu`, `erode_armor`, `setnotworn`,
+`stop_occupation`).
+
+**What landed (suite 2614 -> 2626 green -- the 12 new pins in
+`tests/test_zap_intents.py` + `tests/test_zap_purity.py`; mypy 172
+files, flake8, black clean):**
+
+1. **`core/zap.py`**: `dobuzz`, `zap_over_floor` (RETURNS C's
+   rangemod -- the walk applies it), `zhitu`, `_buzz_hero` (RETURNS
+   `(hero_hit, reversed)`) and EVERY `ZAP_EFFECTS` entry are
+   effect-yielding generators; the walk `yield from`s the registry and
+   `_buzz_hero`, so a later square's reads see the applied world (C's
+   shape).  The entry points (`zap`, `use_wand`, `_zap_immediate`)
+   stay list-returning and DRIVE with `run_effects`.
+2. **`core/events.py` + `core/rules.py`**: seven new intents --
+   `PolymorphEvent`, `CancelItemsEvent`, `TeleportEvent` (ends the
+   pre-wave double-teleport: the move happens exactly once),
+   `SeenResEvent` (monstseesu/monstunseesu), `UnwornEvent`
+   (setnotworn), `SecretDoorEvent` (cvt_sdoor_to_door),
+   `DoorDestroyEvent` (destroy_door) -- and their appliers; the
+   burning web reuses `TrapDestroyedEvent`, the acid corrosion
+   `ErodeArmorEvent`.
+3. **`core/spells.py`**: the cast line / beam split -- the beam and
+   self paths drive their producers with `run_effects` and their
+   APPLIED stream rides the returned list untouched; `pending` carries
+   only the fireball / heal intents.  This ended a REAL double-apply:
+   the closing `process_events` re-applied the driver's applied
+   `DamageEvent`s (the corridor pin's goblin took 8 instead of 5);
+   `_fireball` now emits `DamageEvent` intents instead of calling
+   `apply_damage` inline (the same latent double-damage).
+4. **`core/mthrowu.py`**: `breamm` yields the breath line first, then
+   `yield from dobuzz(...)` (the delegation the purity gate pins).
+
+**Draw-order fact (the reason no pin re-grounded):** the applied
+batches draw NOTHING on the pinned paths (`apply_damage` draws only on
+a kill / AT_BOOM death; the status setters draw nothing; the teleport
+destination is drawn once either way; the erode walk and the
+occupation throw keep their stream positions), so every pinned
+`SeqRng` budget in test_zap / test_breathb/c/d / test_breathe /
+test_spells / test_experience is byte-identical.  The ONLY test
+changes were the direct producer calls (the `_cast_at_hero` /
+`_cast` / `_over_floor` helpers and the direct `zhitu` pins now drive
+with `run_effects`; the acid pin threads ONE rng through producer and
+driver).
+
+**Mutation checks (the round's):** `apply_polymorph` neutered -> the
+new polymorph pin red; `apply_cancel_items` neutered -> the
+cancellation pin red; `apply_teleport` neutered -> BOTH teleport pins
+red; `apply_seen_res`'s learn arm neutered -> the seen-res pin red;
+the reflection reversal dropped -> the breathc reversal pin red;
+`apply_secret_door` neutered -> the breathd secret-door pin red (the
+reveal-then-destroy reaction the driver's apply-before-resume exists
+for).  All restored; suite green.
+
+**C facts pinned:** the secret door's reveal is applied BEFORE the
+door block reads the tile (C 5415-5416's same-pass order -- the
+driver's apply-before-resume is what makes the read see it);
+`zhitu`'s disintegration arms apply their `setnotworn` writes before
+the walk continues (C applies them inline too); the teleport wand
+moves its target EXACTLY ONCE (the old `_zap_teleport` + closing
+`process_events` double-applied the move).
+
 ## The hero's hp regeneration: the missing `regen_hp` tick (2614 green)
 
 **Why:** a bug report: in the demo game the hero's hit points never
