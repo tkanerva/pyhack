@@ -1,9 +1,25 @@
 # Plan: split `Monster` before it grows further
 
-**Status: proposed — nothing implemented.** This is the plan for the
+**Status: LANDED (Phase 0, 1, 2 and 4; Phase 3 deferred by its own
+"only if it grows" rule — the status block is 10 fields, not > 15).
+Commits: `b5901dc` (Phase 0 + 1 — the shape ledger and the `Edog`
+extra), `1713175` (Phase 2 + 4 — the `You` extra, the `you(mon)`
+accessor and the bare-access guard).** This is the plan for the
 split the Wave-82 analysis asked for: `core/types.py`'s `Monster` has
 become a union god-object and the cost of deferring grows with every
 wave.
+
+**What the tree now carries:** `Monster.edog: Optional[Edog]` (Phase
+1: the pet extra; `core.dogmove.edog(mon)` / `has_edog(mon)` are
+C's EDOG / has_edog macros; allocated by `makemon`'s MM_EDOG and
+`core.tame.tamedog`), `Monster.you: Optional[You]` (Phase 2: the hero
+half; `core.types.you(mon)` is the `u.` accessor; allocated in
+`core.worldgen._make_hero` and `conftest.make_hero` only), the
+`conftest.make_monster` / `make_hero` keyword routing (`hungrytime=`
+... build the `Edog`; `uhunger=` ... the `You`), and
+`tests/test_monster_shape.py` (the frozen field lists for Monster,
+Edog and You + the tokenizer scan that every hero-field read goes
+through `you(...)`).
 
 ## 1. The problem, measured
 

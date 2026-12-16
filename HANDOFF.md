@@ -13,7 +13,31 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the dog_eat wave): Wave 82 landed —
+**Current tree state (the Monster split): PLAN-MONSTER-SPLIT.md LANDED
+— Phase 0 (the shape ledger `tests/test_monster_shape.py`), Phase 1
+(`Edog` behind `Monster.edog` + `core.dogmove.edog(mon)` /
+`has_edog(mon)` + the `MM_EDOG` alloc + the `make_monster` keyword
+routing), Phase 2 (`You` behind `Monster.you` + `core.types.you(mon)` +
+the `_make_hero` / `make_hero` allocation + the `make_hero` keyword
+routing + the mechanical rename of all 23 hero fields) and Phase 4
+(the frozen You list, the "a plain monster carries no hero field"
+check and the tokenizer scan that no source/test file reads a hero
+field except through `you(...)`).  Phase 3 (the status block) is
+deferred by its own "only if it grows past ~15 fields" rule (it has
+10).  Commits: `b5901dc` (Phase 0 + 1 — recovered from a dead round's
+uncommitted tree: types/makemon/tame/the shape test were there, the
+rename was not), `1713175` (Phase 2 + 4).  Suite **2558 -> 2561 ->
+2565 green**; mypy 167 files, flake8, black clean.
+**C facts pinned: C's `struct edog` is `mextra.h` 172-184 and C's
+`EDOG(m)` / `has_edog(m)` are its macros (the port's `edog(mon)` /
+`has_edog(mon)`); C's `u.twoweap` is the HERO's global even inside
+`setworn` (which serves monsters too), so `worn.setworn` clears it
+only when `mon.you` exists; C's `is_fainted()` reads `u.fainted`
+only (a monster never faints); `current_ability`'s `getattr` needed
+the `you(mon)` receiver after the split (`getattr(mon, "ustr")` was
+the one dynamic read the tokenizer codemod could not see).**
+
+**Previous round (the dog_eat wave): Wave 82 landed —
 HANDOFF §5's first writable candidate after the pet-ranged wave: the
 REMAINING named skip of the dog wave, the FULL `dog_eat` (dogmove.c
 216-347).  `core/dogmove.py`'s `_m_consume_pet_food` stand-in is
@@ -1968,7 +1992,52 @@ TrapType lacks (it lands with the polymorph wave).
   keyword for every mutation check (the standing §4 rule, now with a
   second instance).
 
+- **Tooling notes (Dec 14, the Monster-split round — the wide-rename
+  round):** (1) **A one-pass codemod can be run as a temporary
+  pytest file**: write `tests/test_zz_<name>.py` whose test function
+  rewrites the tree (tokenize-based here, so docstrings / comments are
+  untouched), run it with `mypy_check__run_pytest paths=["pyhack/tests/
+  test_zz_<name>.py"]`, then `simplefile__move_file` it and its report
+  out of the repo (to `/home/topi/llm_workspace/scratch`, there is no
+  delete tool).  The tokenizer rewrite of `X.field` -> `you(X).field`
+  plus an ast-based rewrite of the `from .types import (...)` block
+  (rebuild it from `node.names` + `you`) handled ~500 occurrences in
+  one run; only three sites needed hand-fixing: a `getattr(mon, name)`
+  (dynamic — the codemod cannot see it), a `mon.you` literal (the
+  codemod matched `.fainted` on `m.you.fainted` and wrapped the wrong
+  receiver), and mypy narrowing lost when `you(mon).skills` replaced
+  `mon.skills` in an `x if x is not None else Y` expression (bind
+  `hero_skills = you(mon).skills` first).
+  (2) **`git commit` failed with "Committer identity unknown"** (no
+  `[user]` in `.git/config`): write the `[user] name/email` block into
+  `.git/config` with `simplefile__write_file` (the previous commits'
+  author is Topi Kanerva <tkanerva@gmail.com>).
+  (3) **`rust__read_source_lines` / `rust__cargo_check` are mounted on
+  a DIFFERENT root here** (`/Users/topik/llama_ws`, which does not hold
+  the tree) — they fail for every path.  The C clone is readable with
+  `simplefile__read_file` (it takes `line` + `context_before/after`
+  here), at `/home/topi/llm_workspace/NetHack/...`.
+  (4) **Black in this environment is slightly different**: running it
+  on the whole tree also reflowed the pre-existing
+  `tests/test_worldgen_generators.py` implicit string concat (not our
+  change) — revert such unrelated hunks with `edit_file` instead of
+  committing them.  Flake8's pre-existing E203 noise in
+  hacklib_inflection / isaac64 / vision / test_breatha is unchanged.
+  (5) **Flake8 `# noqa: E402` on a single-line import moved to the
+  closing paren** by the import rewrite (test_props.py): put the noqa
+  on the `from ... import (` line instead.  (6) The shape test's
+  tokenizer scan (`test_no_bare_hero_field_access_anywhere`) is the
+  cheap way to keep a wide rename honest.
+
 ## 5. Next steps
+
+**The Monster split LANDED (see §2 — PLAN-MONSTER-SPLIT.md Phase 0, 1,
+2 and 4; commits `b5901dc` + `1713175`).  The next wave is a FEATURE
+wave again: the pet code, the hero code and the fixtures now read
+`edog(mon)` / `you(mon)` where they used to read the Monster fields.
+The first writable feature candidate is unchanged: the ghoul / egg /
+tin food rows of `dogfood` (the typed-egg wave), then the small items
+below.**
 
 **The dog_eat wave LANDED in Wave 82 (see §2 — the FULL `dog_eat`,
 dogmove.c 216-347: the stack split, the message ladder, the spit-out

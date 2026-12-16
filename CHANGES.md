@@ -5,6 +5,62 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Monster split: the Edog and You extras + the shape ledger (2565 green)
+
+**Why:** PLAN-MONSTER-SPLIT.md — `Monster` had become the union of
+three C structs (`struct monst` / `struct you` / `struct edog`) plus
+the shared port state, and the last five waves had each added a pet
+field straight onto the class.  The split is the plan's: C's grouping,
+C's names, no behaviour change, one phase per commit, the whole suite
+green after each.
+
+**What landed:**
+
+1. **Phase 0 (the ledger, `tests/test_monster_shape.py`)** — the frozen
+   field lists (SHARED / MONSTER / PET / HERO_EXTRA) read off
+   `dataclasses.fields(Monster)`, the `make_monster` keyword sweep (a
+   new field with no fixture path is red here) and the same for the
+   `Edog` / `You` dataclasses.  A new field now needs a deliberate
+   group decision, not a review comment.
+2. **Phase 1 (the `Edog` extra)** — `core/types.py`'s `Edog` dataclass
+   (C's `struct edog`, mextra.h 172-184: `hungrytime` `mhpmax_penalty`
+   `apport` `whistletime` `ogoal` `dropdist` `droptime`; the four C
+   fields the port lacks — `parentmid` `abuse` `revivals`
+   `killed_by_u` — stay absent) behind `Monster.edog`, exactly like
+   `epri` / `eshk`.  `core/dogmove.py` gained `edog(mon)` /
+   `has_edog(mon)` (C's EDOG / has_edog macros — the assert is the
+   port's NULL guard); `core/makemon.py`'s `MM_EDOG` allocates it;
+   `core/tame.tamedog`'s initedog half allocates when absent; the
+   mechanical rename across dogmove / monmove / the six pet test files;
+   `conftest.make_monster` builds the `Edog` from the pet keywords
+   (and for a tame fixture — the Edog defaults equal the old field
+   defaults, so no fixture is re-grounded).
+3. **Phase 2 (the `You` extra)** — `core/types.py`'s `You` dataclass
+   carries the 23 hero fields (the XP block, the ability block,
+   `uhunger` `uhs` `fainted`, `umconf`, `twoweap`, `skills`,
+   `intrinsics`) behind `Monster.you`, allocated for the hero only
+   (`core.worldgen._make_hero`, `conftest.make_hero`; `make_hero`
+   routes the hero keywords the way `make_monster` routes the pet
+   ones).  The `you(mon)` accessor in `core/types.py` is C's `u.`
+   prefix.  The rename was a tokenize-based one-pass codemod (docstrings
+   and comments untouched) plus three by-hand halts: `rules.current_ability`'s
+   `getattr`, `worn.setworn`'s twoweap clear (C's `u.twoweap` is the
+   hero's, and setworn serves monsters too), and the `skills` narrowings
+   mypy needs after `you(mon).skills` replaced a repeatable attribute
+   read; `hacklib.is_fainted` answers False for a monster (C's macro
+   reads `u.fainted` only).
+4. **Phase 4 (the enforcement)** — `tests/test_monster_shape.py`
+   pins the `You` field list, asserts a plain monster carries none of
+   the hero fields (the type is the guard) and tokenizer-scans the
+   source + test suite so every hero-field read goes through
+   `you(...)`.  Phase 3 (the status block) stays deferred: its own
+   rule says "only if it grows past ~15 fields" and it has 10.
+
+**Suite 2561 -> 2565 green (the whole-suite run after each phase);
+mypy 167 files, flake8, black clean.**  One dead round's uncommitted
+Phase 0 + Phase 1 was recovered (the types/makemon/tame edits and the
+shape test were in the tree; the rename was not).
+
 ## Doc-debt pass: the queue rebuilt, the skip ledger, the Monster split plan (2558 green)
 
 **Why:** the Wave-82 audit's "fix first" item 1 -- the docs and the
