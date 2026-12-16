@@ -51,9 +51,11 @@ python -m ui.web          # the same game in a browser, drawn with
                           # NetHack 5.0's tile art (see "Web UI")
 ```
 
-Arrow keys to move (WASD is retired: `w` wields, `d` drops), bump a
-monster to attack it, `g` to pick up, `t<letter>` throw (a lone `t`
-asks which item first), `f` fire the quiver (an empty quiver is
+Arrow keys or the vi keys `h j k l y u b n` to move (the same set the
+web UI binds; WASD is retired: `w` wields, `d` drops), bump a
+monster to attack it, `g` to pick up, `#loot` a container (C's `l` --
+the vi `l` is the east move in both ports), `t<letter>` throw (a lone
+`t` asks which item first), `f` fire the quiver (an empty quiver is
 refilled by C's own `autoquiver`; `f<letter>` readies that item
 first, and a `3f` prefix limits the volley like `3t`), `w<letter>`
 wield a weapon (lone
@@ -118,8 +120,10 @@ canvas drawn with NetHack 5.0's own tiles, the map as a grid of tile
 indices (`ui/web/tiles.py` is C's `glyphmap[].tileidx`).  Flags are
 main.py's (`--mklev`, `--cavern`, `--depth N`), plus `--port N` and
 `--tiles PATH`.
-Keys: arrows or `hjklyubn`, `g`, `s`, `>`, `<`, `.`, `x` / `X` / `A`,
-`p`, and `i` (plus the class glyphs) for the pack.
+Keys: arrows or `hjklyubn`, `g`, `#loot`, `s`, `>`, `<`, `.`, `x` /
+`X` / `A`, `p`, and `i` (plus the class glyphs) for the pack.  The
+console port binds the same movement set (`l` is the east move there
+too, and C's loot command rides `#loot` in both ports).
 
 A command that needs a second keystroke asks C's question instead of
 gluing the keys together -- and both front-ends ask it through the same

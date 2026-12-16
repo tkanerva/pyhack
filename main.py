@@ -81,9 +81,8 @@ def main() -> None:
     print("🎮 PyHack — functional core, events out")
     print("   (start with --mklev or --cavern for a generated level: rooms")
     print("   and corridors with doors, or a cavern)")
-    print(
-        "   Arrows to move (WASD is retired: w wields, d drops) | g pick up | Q to quit"
-    )
+    print("   Arrows or the vi keys h j k l y u b n to move (WASD is retired:")
+    print("   w wields, d drops) | g pick up | #loot a container | Q to quit")
     print("   > go down the stairs | < climb back up: the dungeon has", depth)
     print("   levels (--depth N picks another depth); level 2+ generates on")
     print("   first visit and stays intact when you come back.  Reaching the")

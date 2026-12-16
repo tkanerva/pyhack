@@ -530,7 +530,9 @@ details live in the PLAN-*.md files and the module docstrings):**
   order does not abort).  The console keymap is C's, case-sensitive
   in the first letter (WASD is retired: `w` wields, `d` drops; `c`
   closes, `Z` casts, `Q` readies, `X` two-weapons, `x` swaps, capital
-  `Q` still quits) — one table test pins every binding.
+  `Q` still quits) — one table test pins every binding.  Movement is
+  the arrows AND the vi set `h j k l y u b n`, the same one the web
+  port binds (C's loot command `l` rides `#loot` in both ports).
 - The level generators (WAVE3.md / PLAN-MKLEV.md, core/mklev.py,
   core/mkroom.py, core/mkmap.py, core/doors.py): `new_world(rng,
   generator="demo"|"mklev"|"cavern")` behind a switch that defaults to

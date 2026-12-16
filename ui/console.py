@@ -56,17 +56,47 @@ from core.worn import W_ACCESSORY, W_ARMOR, uac
 
 from . import prompts
 
-# Movement is the arrow keys.  The old WASD half is retired with
-# PLAN-DROP decision 4: `w` is C's wield and `d` C's drop, and a
-# two-key WASD is a trap (the behaviour change is documented in
-# main.py's help and the keymap table test in tests/test_console.py).
-# The old bug the lower-casing fixed (arrow keys never matched after a
-# .lower()) is why the escape sequences are compared raw, as typed.
+# Movement is the arrow keys AND the vi keys, the same set the web
+# port binds (ui/web/server.py's MOVEMENT).  The old WASD half is
+# retired with PLAN-DROP decision 4: `w` is C's wield and `d` C's drop,
+# and a two-key WASD is a trap -- none of the vi keys is a WASD key,
+# so adding them changes no other binding.  `l` is the one to be
+# careful about: it is C's doloot (use_container) in the C game, but
+# the vi key set owns it in both ports here (`#loot` and the
+# container's own question keep the vi `l`), so the console's bare
+# `l` moves east and C's loot command rides `#loot`, exactly as the
+# web port's does.  The old bug the lower-casing fixed (arrow keys
+# never matched after a .lower()) is why the escape sequences are
+# compared raw, as typed -- and both spellings of the four arrows are
+# accepted: the upper-case CSI sequences a
+# terminal in normal cursor mode sends (`\x1b[A`), and the lower-case
+# ones a terminal in application cursor mode sends (`\x1b[a`, what C's
+# tty layer turns on for the vi keys) -- the tests pin the lower-case
+# ones, a real terminal sends the upper-case ones, and either way the
+# escape sequence is compared raw, as typed.
 ARROWS = {
+    "\x1b[A": (0, -1),
+    "\x1b[B": (0, 1),
+    "\x1b[D": (-1, 0),
+    "\x1b[C": (1, 0),
     "\x1b[a": (0, -1),
     "\x1b[b": (0, 1),
     "\x1b[d": (-1, 0),
     "\x1b[c": (1, 0),
+}
+
+# the vi movement set, the same one getdir() reads (prompts.
+# DIRECTION_KEYS); the letters are matched before .lower(), so a
+# command key that happens to be one of them keeps its case
+VI_MOVEMENT = {
+    "h": (-1, 0),
+    "j": (0, 1),
+    "k": (0, -1),
+    "l": (1, 0),
+    "y": (-1, -1),
+    "u": (1, -1),
+    "b": (-1, 1),
+    "n": (1, 1),
 }
 
 # C: getdir() reads a movement keystroke -- gc.Cmd.dirchars is the vi set
@@ -359,7 +389,9 @@ def read_command(
 
     The keymap is C's, case-sensitive in the first letter (PLAN-DROP.md
     decision 4 -- the old .lower() made C's w/W and d/D pairs collide):
-    arrows to move (WASD is retired: `w` wields, `d` drops), `Q` quits
+    arrows and the vi keys `h j k l y u b n` to move (the same set the
+    web port binds; WASD is retired: `w` wields, `d` drops, and C's
+    loot command `l` rides `#loot`), `Q` quits
     (C: capital only; `Q<letter>` readies the quiver, `q<letter>`
     quaffs), `g` picks up, `w<letter>` wields / a lone `w` unwields (C:
     dowield; the question offers getobj's `-` too), `W<letter>` wears
@@ -380,7 +412,9 @@ def read_command(
     #twoweapon -- no extended commands in the port), `i` lists the
     inventory (+ `)` `[` `"` `=` `(` for one class, `*` for what is worn
     / wielded, `$` for the wallet -- listings, so they cost no turn),
-    `>` / `<` are the stairs, `p` pays the shop bill (C: dopay),
+    `>` / `<` are the stairs, `#loot` is C's doloot (use_container --
+    the console asks take-out / put-in / look), `p` pays the shop bill
+    (C: dopay),
     `s` searches the eight squares around the hero (C: 's' -> dosearch,
     detect.c: a secret door, a secret corridor, an unseen trap),
     `#pray` / `#offer` are the shrine commands (C: do_extcmd),
@@ -417,11 +451,23 @@ def read_command(
     # `Q<letter>` is the quiver, below)
     if raw == "Q":
         return None
+    first = raw[0]
+    rest = raw[1:]
+    # the movement keys, first of all: an arrow (compared raw, as
+    # typed) or the vi set `h j k l y u b n`, the same one the web
+    # port binds (ui/web/server.py's MOVEMENT).  A bare vi key moves;
+    # a vi key followed by a letter is not a move -- it is C's command
+    # of that name (`kh` is C's find -- cmd.c 1722) or an unbound
+    # binding, and both end as waits at the bottom of this function.
+    # (`#loot` starts with '#', so the set cannot claim it; the
+    # container handler below reads it -- C's loot command lives on
+    # `l`, which the vi set owns)
     if raw in ARROWS:
         dx, dy = ARROWS[raw]
         return MoveCommand(dx, dy)
-    first = raw[0]
-    rest = raw[1:]
+    if not rest and first in VI_MOVEMENT:
+        dx, dy = VI_MOVEMENT[first]
+        return MoveCommand(dx, dy)
     # the throw's count prefix (C: gc.command_count -- `3te` is C's
     # `3t` and then 'e' at the getobj prompt, dothrow.c 351-376;
     # PLAN-THROW.md phase C): C reads the count out of the COMMAND
@@ -474,11 +520,14 @@ def read_command(
         return LookCommand()
     # the container command (C: 'l' -> doloot -> use_container, src/
     # pickup.c; PLAN-PICKUP.md phase C, decision 5 -- the console asks
-    # take-out / put-in / look, the core selects).  `l<letter>` works a
-    # CARRIED container; a bare `l` asks the direction (C's getdir,
-    # '.' the self -- the container under the feet)
-    if first == "l":
-        return _or_wait(_container_command(world, rest, log))
+    # take-out / put-in / look, the core selects).  C's `l` belongs to
+    # the vi movement set in both ports, so the command rides C's own
+    # extended-command spelling `#loot`, exactly as the web port's
+    # does: `#loot<letter>` works a CARRIED container; a bare `#loot`
+    # asks the direction (C's getdir, '.' the self -- the container
+    # under the feet)
+    if raw[:5] == "#loot":
+        return _or_wait(_container_command(world, raw[5:], log))
     # the inventory listings (C: ddoinv / dotypeinv / doprinuse /
     # doprgold).  Capital 'I' (C: inventtype, cmd.c 1748) keeps its case
     # -- inventory_lines asks the class question for it; the other keys

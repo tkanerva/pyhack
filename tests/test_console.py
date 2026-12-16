@@ -19,6 +19,7 @@ from core.commands import (
     ApplyCommand,
     CastCommand,
     CloseCommand,
+    ContainerCommand,
     DropCommand,
     EatCommand,
     FireCommand,
@@ -478,8 +479,10 @@ def test_read_command_keymap_table(monkeypatch):
     `#talk` (the §3.8 keymap commit) -- both bindings are pinned here,
     so the collision cannot come back.
 
-    Movement is the arrow keys -- WASD is retired (`w` wields, `d`
-    drops, and a two-key WASD is a trap).  The second letter (the
+    Movement is the arrows AND the vi keys -- WASD is retired (`w`
+    wields, `d` drops, and a two-key WASD is a trap), and the vi set
+    `h j k l y u b n` is the same one the web port binds.  The second
+    letter (the
     item's inventory letter) stays case-insensitive, like every
     selection letter.
 
@@ -586,11 +589,32 @@ def test_read_command_keymap_table(monkeypatch):
         monkeypatch.setattr("builtins.input", _input)
         return read_command(w)
 
-    # movement: the arrow keys only (WASD is retired)
+    # movement: the arrow keys AND the vi keys (WASD is retired)
     assert press("\x1b[a") == MoveCommand(0, -1)
     assert press("\x1b[b") == MoveCommand(0, 1)
     assert press("\x1b[c") == MoveCommand(1, 0)
     assert press("\x1b[d") == MoveCommand(-1, 0)
+    # the vi movement set, the same one the web port binds
+    # (ui/web/server.py's MOVEMENT)
+    assert press("h") == MoveCommand(-1, 0)
+    assert press("j") == MoveCommand(0, 1)
+    assert press("k") == MoveCommand(0, -1)
+    assert press("l") == MoveCommand(1, 0)
+    assert press("y") == MoveCommand(-1, -1)
+    assert press("u") == MoveCommand(1, -1)
+    assert press("b") == MoveCommand(-1, 1)
+    assert press("n") == MoveCommand(1, 1)
+    # a vi key followed by a letter is not a move: C's command of that
+    # name (`kh` is C's find, cmd.c 1722) or an unbound binding, and
+    # both end as waits
+    assert isinstance(press("kh"), WaitCommand)
+    assert isinstance(press("lu"), WaitCommand)
+    # C's loot command rides `#loot`, exactly as the web port's does
+    # (the vi `l` is the move): a bare `#loot` asks the direction (the
+    # console's own getdir, as the old `l` did), and the square it
+    # names carries no container, so the core's floor-container
+    # command comes out
+    assert press("#loot", "l") == ContainerCommand(dx=1, dy=0)
     # the retired WASD letters are their C commands (or waits), not moves
     assert press("w") == WieldCommand(None)  # lone w: the unwield
     assert press("d", "") == WaitCommand()  # bare d asks; ESC cancels
@@ -706,12 +730,17 @@ def test_read_command_keymap_table(monkeypatch):
     assert press("I") == ListCommand("I")  # C's inventtype keeps its case
     assert press(">") == StairsCommand(up=False)
     assert press("<") == StairsCommand(up=True)
+    # C's loot (doloot / use_container): `#loot`, the web port's
+    # spelling, since the vi `l` is the east move now -- a bare
+    # `#loot` asks the direction, and the hero's own square carries no
+    # container, so the core's floor-container command comes out
+    assert press("#loot", ".") == ContainerCommand(dx=0, dy=0)
     assert press("p") == PayCommand()
     assert press("#pray") == PrayCommand()
     assert press("#offer") == OfferCommand()
-    # everything else is a wait (empty input included)
+    # everything else is a wait (empty input included; `k` moved -- it
+    # is C's find in the C game, and a move in neither port)
     assert press("") == WaitCommand()
-    assert press("k") == WaitCommand()
     assert press("xe") == WaitCommand()  # x+letter is unbound (x swaps)
     assert press("c", "") == WaitCommand()  # c needs a direction
     assert press("W", "") == WaitCommand()  # W needs a letter

@@ -83,6 +83,7 @@ from core.commands import (
     EatCommand,
     FireCommand,
     KickCommand,
+    MoveCommand,
     QuaffCommand,
     QuiverCommand,
     ReadCommand,
@@ -490,11 +491,12 @@ def _direction_prompt(question: Question) -> Prompt:
         choices.append(Choice(THROW_UP, f"{THROW_UP} up"))
         choices.append(Choice(THROW_DOWN, f"{THROW_DOWN} down"))
         text = f"In what direction? [{keys}, {THROW_UP} up, {THROW_DOWN} down]"
-    elif question.key == "a":
+    elif question.key in ("a", "l"):
         # C's getdir has a SELF answer (NHKF_GETDIR_SELF, cmd.c
         # 4029-4031 -- u.dx = u.dy = 0), and it is how pick_lock's
         # container branch is reached (the box under the hero's feet);
-        # C's key for it is '.', kept here
+        # C's key for it is '.', kept here -- and doloot asks the same
+        # way (the container under the feet)
         choices.append(Choice(".", ". here"))
         text = f"In what direction? [{keys}, . here]"
     else:
@@ -606,12 +608,16 @@ def _direction_answer(world: World, question: Question, key: str) -> Answer:
             return ThrowCommand(question.item_id, 0, 0, UP)
         elif key == THROW_DOWN:
             return ThrowCommand(question.item_id, 0, 0, DOWN)
-    if question.key == "a" and key == ".":
+    if question.key in ("a", "l") and key == ".":
         # C: getdir's SELF answer (NHKF_GETDIR_SELF, cmd.c 4029-4031 --
         # u.dx = u.dy = 0), checked BEFORE the movement keys: '.' is no
         # direction, and it is how pick_lock's container branch is
         # reached (the box under the hero's feet; PLAN-KICK.md phase B)
-        return ApplyCommand(question.item_id, 0, 0)
+        # -- and doloot's too (the container under the feet, the old
+        # console `l`'s self answer)
+        if question.key == "a":
+            return ApplyCommand(question.item_id, 0, 0)
+        return MoveCommand(0, 0)
     direction = DIRECTION_KEYS.get(key)
     if direction is None:
         # C: getdir gives up on a key it cannot use (cmd.c 4116)
@@ -639,6 +645,13 @@ def _direction_answer(world: World, question: Question, key: str) -> Answer:
         if item is None or item.wand_type is None:
             return Refusal(silly_thing(question.word))
         return ZapCommand(item.wand_type, direction)
+    if question.key == "l":
+        # C: doloot -> use_container -- the console's container
+        # question (ui/console._container_command) asks the direction
+        # under C's own key, and the square it names is the one the
+        # core's ContainerCommand carries (the console resolves the
+        # floor container there)
+        return MoveCommand(dx, dy)
     # 'Z': a beam spell (the self spells never reach a direction prompt)
     return CastCommand(question.item_id, direction)
 
