@@ -239,6 +239,21 @@ order.
  one); `stop_occupation` (C 5004) C-checked PORTED (a clarifying note
  row records it so the next survey does not re-draft).  Remaining
  remainder modules: `kick` / `throw` / `monmove`.
+- **Wave 115 continues with `throw.py` DONE:** the survey (all four
+ wordings) found the module DENSELY marked already (~150 ledger rows,
+ the module docstring's row list + the code-site rows); every leftover
+ prose item anchored to an existing row and NO new row survived the
+ C-check -- one drafted row died as already-ported (C's
+ `throwing_weapon`, dothrow.c 1429-1438, IS `weapon.throwing_weapon`;
+ a clarifying function-map bullet records it so the next survey does
+ not re-draft).  Stale spans corrected against the index: the
+ multishot block is C 163-237 (NOT the "171-260" the function map +
+ `_multishot` docstring claimed; the draw is 233, the clamps
+ 234-237), the volley count line 240-248, the volley loop 250-272,
+ `gem_accept` 2366-2440 (the unicorns row said 2490).  One C-check
+ confirmed a divergence as exact: throw_gold's first-square probe
+ (C 2759-2760) has NO water-wall arm.  Remaining remainder modules:
+ `kick` / `monmove`.
 - **`needs` has no "is this machinery in the tree yet?" oracle.**  The
   tool only parses and groups.  The next step (a `--retired` mode that
   cross-checks `needs` against a list of landed systems) is worth doing

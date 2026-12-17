@@ -5,6 +5,43 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 115: marking pass BATCH 3 remainder -- `throw.py`'s leftover prose (2705 green)
+
+**Why:** HANDOFF §5's ordering: BATCH 3's remainder is the marked
+modules' leftover NON-row prose, one module per round; `throw.py`
+(~15 sites per the old survey, the smallest) went next after Wave
+114's `zap.py`.  Comments-only wave: no code change, no draw change.
+
+**What landed (comments / docstrings ONLY -- suite 2705 -> 2705
+green, mypy 180 files clean, flake8 + black clean; the 3
+`tests/test_skip_markers.py` tripwires verify every row parses):**
+
+1. **The survey (all four wordings) found `throw.py` DENSELY marked
+   already** (~150 ledger rows: the module docstring's row list plus
+   the code-site rows) -- every leftover prose item anchored to an
+   existing row; NO new row survived the C-check.
+2. **One drafted row died as already-ported (the Wave-113/114
+   trap again):** C's `throwing_weapon` (dothrow.c 1429-1438) IS
+   ported -- `weapon.throwing_weapon` (weapon.py cites the exact
+   span); a clarifying bullet now records it so the next survey does
+   not re-draft it.
+3. **Stale spans corrected against the C index:** the multishot block
+   is C **163-237** (the entry gate opens at 163; the draw is 233,
+   the clamps 234-237), NOT the "171-260" the function map and the
+   `_multishot` docstring claimed; the volley count line is 240-248
+   and the volley loop 250-272; `gem_accept` is 2366-**2440** (the
+   unicorns row said 2490); the weakmultishot row's note now carries
+   the gate span (163-168).
+4. **One C-check confirmed a divergence as exact:** throw_gold's
+   first-square probe (C 2759-2760) has NO water-wall arm -- the
+   module docstring's function map gained a bullet so the divergence
+   lives in the map too, not only in throw_gold's docstring.
+
+**Verification:** `skip_marker` gate run after the first batch (the
+Wave-107 rule) -- green; black unchanged; flake8 clean; mypy 180
+files clean; full suite 2705 -> 2705 green.  No mutation check --
+comments-only (the batch rule).
+
 ## Wave 114: marking pass BATCH 3 remainder -- `zap.py`'s leftover prose (2705 green)
 
 **Why:** HANDOFF §5's ordering: BATCH 3's remainder is the marked

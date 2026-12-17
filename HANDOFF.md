@@ -13,42 +13,42 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 114, the marking pass BATCH 3 remainder --
-`zap.py`'s leftover prose DONE): a COMMENTS-ONLY wave.**  The survey
-(all four wordings) found `zap.py` DENSELY marked already (Wave 102's
-93 rows): the leftover prose (the Simplifications bullets,
-`TERRAIN_ZAPS`' empty rows, the per-function bullets) anchored to
-existing rows except **ONE new row** -- `zap.c 4600-4601 needs
-artifacts` (the `Half_spell_damage` halving: C's test IS WRITTEN in
-the port at the code site, the real residue is the missing PROP; the
-"no Half_spell_damage conveys it" prose reworded to "CONVEYS nothing
-in the subset; the test is written and pinned anyway").  ONE stale
-prose claim corrected: monflee's scroll-call subset IS ported
-(scrolls.py's `SKIP: monmove.c 461-530` row, definition verified in
-C) -- the flee is deferred only at the `unturn_dead` CALL SITE (the
-`zap.c 259` row's note now points there); the "monflee itself is
-unported" wording in the Simplifications bullet + the row was wrong.
-One stale span corrected (`destroy_items` 5978-6111 -> 5979-6111, the
-prose bullet was off by one).  `stop_occupation` (C 5004)
-C-checked PORTED (the yield at the hero square's tail; a clarifying
-note row records it so the next survey does not re-draft it --
-compare Wave 113's m_throw drop).  Suite 2705 -> 2705 green, mypy
-180 files, flake8 + black clean; ledger **1627 rows, 0 malformed**.
-No mutation check -- comments-only (the batch rule).
+**Current tree state (Wave 115, the marking pass BATCH 3 remainder --
+`throw.py`'s leftover prose DONE): a COMMENTS-ONLY wave.**  The survey
+(all four wordings) found `throw.py` DENSELY marked already (~150
+ledger rows: the module docstring's row list + the code-site rows):
+every leftover prose item anchored to an existing row, and **NO new
+row survived the C-check**.  One drafted row died as already-ported
+(the Wave-113/114 trap again): C's `throwing_weapon`
+(dothrow.c 1429-1438) IS ported (`weapon.throwing_weapon`, weapon.py
+cites the exact span) -- a clarifying function-map bullet records it
+so the next survey does not re-draft it.  Stale spans corrected
+against the index: the multishot block is C **163-237** (the entry
+gate opens at 163; the draw 233, the clamps 234-237), NOT the
+"171-260" the function map + `_multishot` docstring claimed; the
+volley count line 240-248, the volley loop 250-272; `gem_accept`
+2366-**2440** (the unicorns row said 2490); the weakmultishot row's
+note carries the gate span (163-168).  One C-check confirmed a
+divergence as exact: throw_gold's first-square probe (C 2759-2760)
+has NO water-wall arm (a function-map bullet now records it).  Suite
+2705 -> 2705 green, mypy 180 files, flake8 + black clean; ledger
+**1627 rows, 0 malformed** (unchanged -- no new row).  No mutation
+check -- comments-only (the batch rule).
 
-**Previous round (Wave 113, `mthrowu.py` DONE):** 15 new rows (the
-prose-only deferrals in thitu / m_throw / return_from_mtoss /
-select_rwep / mon_wield_item), one row re-anchored at its definition
-(`thrwmm` 968-1012), ten stale spans corrected, one stale prose claim
-dropped (m_throw's hero-branch `stop_occupation` IS ported).
+**Previous round (Wave 114, `zap.py` DONE):** one new row
+(`zap.c 4600-4601 needs artifacts` -- the `Half_spell_damage` halving;
+C's test is written, the missing PROP is the residue), one stale prose
+claim corrected (monflee's scroll-call subset IS ported; the flee is
+deferred only at the `unturn_dead` call site), one stale span
+(`destroy_items` 5979-6111), `stop_occupation` C-checked PORTED.
 
 **Next:** BATCH 3's remaining work is ONLY the marked modules'
 leftover NON-row prose -- `dogmove.py` is DONE (Wave 111),
-`invent.py` DONE (Wave 112), `mthrowu.py` DONE (Wave 113) and
-`zap.py` DONE (Wave 114), so the remainder is `throw.py` ~15,
-`kick.py` ~18, `monmove.py` ~25 sites (the 2026-12-17 survey
-UNDER-counts every module -- budget one module per round;
-`monmove.py` is the biggest, `throw.py` the smallest).
+`invent.py` DONE (Wave 112), `mthrowu.py` DONE (Wave 113),
+`zap.py` DONE (Wave 114) and `throw.py` DONE (Wave 115), so the
+remainder is `kick.py` ~18 and `monmove.py` ~25 sites (the
+2026-12-17 survey UNDER-counts every module -- budget one module per
+round; `monmove.py` is the biggest, `kick.py` the smallest).
 When that is empty, batch 3 is DONE and the wave goes straight to the
 feature queue below; SKIP_AUDIT §3's `--retired` mode
 (`tools/list_skips.py`) is due once the ledger is complete.  Batches
@@ -311,18 +311,18 @@ and was dropped.
 **The next wave: the marking pass BATCH 3 closes out.**  The BIG
 modules are all marked (`shk.py` Wave 107, `uhitm.py` Wave 110), the
 small leftovers closed with Wave 109, `dogmove.py` with Wave 111,
-`invent.py` with Wave 112, `mthrowu.py` with Wave 113 and `zap.py`
-with Wave 114.  What remains, in order: the marked modules'
-leftover NON-row prose -- `throw` / `kick` / `monmove` -- one module
-per round (recommend `throw.py` next, the smallest; `monmove.py` is
-the biggest), each deferral one verified row per §3 item 0 (the
+`invent.py` with Wave 112, `mthrowu.py` with Wave 113, `zap.py` with
+Wave 114 and `throw.py` with Wave 115.  What remains, in order: the
+marked modules' leftover NON-row prose -- `kick` / `monmove` -- one
+module per round (recommend `kick.py` next, the smaller; `monmove.py`
+is the biggest), each deferral one verified row per §3 item 0 (the
 `.c`-only grammar rule applies; check the module's CURRENT rows -- in
 ANY module -- before adding one; re-anchor a call-site row at its
 definition; survey with `named skip` AND `dropped|STUB|needs` AND
 `unported|deferred|reduces to|dead` wordings -- the survey
 under-counts; C-CHECK every drafted row before writing it -- Wave
-114's `Half_spell_damage` row survived the check by becoming the
-missing-PROP row, and its `stop_occupation` draft died as PORTED).
+115's `throwing_weapon` draft died as PORTED (weapon.py owns it),
+like Wave 114's `stop_occupation` and Wave 113's welded-weapon arm).
 When that is empty the marking pass is DONE:
 SKIP_AUDIT §3's "`needs` has no oracle" note (`--retired` mode in
 `tools/list_skips.py`) becomes due, and the next wave goes straight

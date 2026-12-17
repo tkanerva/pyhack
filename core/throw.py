@@ -29,12 +29,13 @@ their phase in PLAN-THROW.md §1.1):
   ``kick.ghitm`` (the catch helper, dokick.c 294-407, where the
   gold lives because C's does); phase H item 2;
 - ``throw_obj`` (86-293): the refusals in C's order, the multishot
-  block (C 171-260: the skill / role / race / crossbow rules, the
-  ``rnd(multishot)`` draw, the ``shotlimit`` clamp), the volley /
-  count line (C 263-268) and the volley loop (C 271-284: one split
-  per shot, the slot clear on the whole-object arm, freeinv,
+  block (C 163-237: the entry gate at 163-168, the skill /
+  role / race / crossbow rules, the ``rnd(multishot)`` draw at
+  233, the ``quan`` / ``shotlimit`` clamps at 234-237), the volley
+  / count line (C 240-248) and the volley loop (C 250-272: one
+  split per shot, the slot clear on the whole-object arm, freeinv,
   throwit, the projected-hp abort -- decision 13);
-- ``_multishot`` (171-260): the volley-count block in C's order --
+- ``_multishot`` (C 163-237): the volley-count block in C's order --
   the entry gate (``quan > 1`` and the launcher / weapon-class rule,
   the Confusion / Stunned term out), the skill ladder (the
   P_SKILL(weapon_type) switch), the weakmultishot dexterity rule
@@ -80,6 +81,11 @@ their phase in PLAN-THROW.md §1.1):
   TrapType has no HOLE member), ``hero_breaks`` (642-643: BRK_FROM_INV,
   the breaktest / breakmsg / breakobj breakage) and ``dropz`` (the
   drop chain -- C returns WITHOUT it when the object broke);
+- ``throw_gold``'s first-square probe (C 2759-2760) reads
+  ``!isok || !ZAP_POS || closed_door`` -- C has NO water-wall arm
+  there (unlike ``bhit.blocking_terrain``); the port's predicate is
+  ``not in_bounds or is_obstructed or closed_door`` (the function's
+  docstring names it);
 - ``toss_up`` (1255-1426): the object hits the ceiling and falls back
   on top of the hero's head -- the potion arm (``potionhit``, §5.6, a
   named skip; the hitfloor tail's ``hero_breaks`` shatters and destroys
@@ -92,7 +98,9 @@ their phase in PLAN-THROW.md §1.1):
   artifact / silver-sears / Maybe_Half_Phys / shade / blessed arms are
   named skips (no petrification, no artifacts, no half-phys);
 - ``ceiling`` (dungeon.c 1724-1758) and ``surface`` (dungeon.c
-  1760-1799), reduced: the port's terrain set answers the air / pool /
+  1760-1799; the section banner's "1724-1799" is the pair's span --
+  ``has_ceiling`` (1700-1709) / ``avoid_ceiling`` (1711-1722) are NOT
+  ported), reduced: the port's terrain set answers the air / pool /
   ice / lava / stairs / altar / fountain / grave / room arms; the
   water / fire / quest / vault / temple / shop / earth / drawbridge
   levels do not exist (named per arm);
@@ -153,7 +161,10 @@ The phase-0 needs this module stands on (PLAN-THROW.md §7, the
 - phase A: ``bhit.bhit`` (the walker), ``BhitType.THROWN_WEAPON``;
 - phase 0: ``weapon.throwing_weapon``, ``invent.mshot_xname``,
   ``hero.mdata = MONS[PM_HUMAN]`` (what dmgval reads), the ``owt``
-  stamp (what the range reads);
+  stamp (what the range reads).  C's ``throwing_weapon`` function
+  (dothrow.c 1429-1438) itself is PORTED as ``weapon.throwing_weapon``
+  -- the verdict the ported spans read IS C's function, not a
+  reduction;
 - the tables: ``weapon.{is_ammo, is_weptool, is_launcher,
   ammo_and_launcher, matching_launcher, greatest_erosion, weapon_type,
   hitval, dmgval, weapon_hit_bonus, Skills, BOLT_LIM}`` (core.weapon),
@@ -202,7 +213,7 @@ docstrings point at them):
   SKIP: dothrow.c 139-149 — needs stoning — the bare-handed cockatrice-corpse ``instapetrify`` arm
   SKIP: dothrow.c 150-154 — needs weldmsg — the ``welded(obj)`` ``weldmsg`` refusal (canletgo's second arm refuses it first)
   SKIP: dothrow.c 168 — needs stun — the ``Stunned`` term of the multishot entry gate (the Confusion half IS read)
-  SKIP: dothrow.c 170-172 — needs roles — the weakmultishot role terms (Wizard / Cleric / Healer / Tourist)
+  SKIP: dothrow.c 170-172 — needs roles — the weakmultishot role terms (Wizard / Cleric / Healer / Tourist; C's ``if`` opens 163, the gate is 163-168)
   SKIP: dothrow.c 174 — needs fumbling — the ``Fumbling`` term of weakmultishot (the ``A_DEX <= 6`` rule IS live)
   SKIP: dothrow.c 190 — needs roles — the ``multishot_class_bonus(Role_switch, obj, uwep)`` call
   SKIP: dothrow.c 193-214 — needs roles — the race-bow switch (elf / orc / gnome, ``Race_switch``)
@@ -280,7 +291,7 @@ docstrings point at them):
   SKIP: dothrow.c 2092-2093 — needs hit-inc — the ``u.uhitinc`` term of thitmonst's base to-hit
   SKIP: dothrow.c 2092-2093 — needs poly — the ``maybe_polyd(mlevel, u.ulevel)`` term of thitmonst's base to-hit
   SKIP: dothrow.c 2131-2133 — needs roles — the orc-vs-elf +1 (``Race_if(PM_ELF)`` / ``is_elf``)
-  SKIP: dothrow.c 2143-2155 — needs unicorns — the gem-to-unicorn arm (``gem_accept``, 2366-2490)
+  SKIP: dothrow.c 2143-2155 — needs unicorns — the gem-to-unicorn arm (``gem_accept``, 2366-2440)
   SKIP: dothrow.c 2160-2206 — needs quests — the ``special_obj_hits_leader`` arm (``is_quest_artifact`` / oc_unique / the leader)
   SKIP: dothrow.c 2210 — needs caitiff — ``check_caitiff(mon)``
   SKIP: dothrow.c 2214-2216 — needs kicked — the ``hmode == HMON_KICKED`` adjustments (the port only throws)
