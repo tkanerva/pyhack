@@ -5,6 +5,84 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 128: the oc_charged ring rungs of charge_ok / recharge (2822 green)
+
+**Why:** HANDOFF §5 step 1: the `oc_charged` ring rungs of
+`charge_ok` / `recharge` (read.c 698-700 + 802-834) -- the charged-
+item machinery every wand / tool caller waits on.  The wave's
+premise corrected itself on the way in: the old ledger rows called
+the rung "unreachable until the identification system lands" -- but
+`charge_ok`'s ring gate is `oc_charged && dknown && oc_name_known`,
+and `oc_name_known` is the per-game discovered set (`o_init`'s
+`ObjTables.name_known`), NOT the Wave-119 `Item.known` flag; every
+ring row carries `oc_charged` (the RING() macro's chrg slot).  So
+the rung landed whole, no identification machinery needed.
+
+**What landed:**
+
+1. **`_charge_ok`'s ring rung** (read.c 698-700): a RING_CLASS item
+   whose row is `charged`, the item is `dknown` AND the type's name
+   is known (`type_name_known` -- the merged view, the same spelling
+   `ring_name` uses) joins the SUGGEST ladder.  C's dknown /
+   oc_name_known DOWNPLAY split has no picklist to downplay in (the
+   decision-5 collapse's discipline -- documented in the docstring).
+   `_charge_pick` / `_seffect_charging` thread the `world` through.
+2. **`recharge`'s RING arm** (802-834, the whole arm): the
+   destruction lottery (`spe > rn2(7) || spe <= -5` -- a -5 / -6 ring
+   still explodes, 1-in-7 per point above), the pulsate /
+   "explodes!" line (the port's plain verb -- C's otense agreement
+   is a NEW `vtense` row), C's `Ring_gone` stand-in (the port's
+   `useup` clears the slot through `delobj`'s `setnotworn`) and the
+   `rnd(3 * abs(spe))` "exploding ring" damage through
+   `process_events`; or the `spins (counter)clockwise` line with the
+   Ring_off → `spe += s` → setworn → Ring_on dance over the worn
+   mask (`s`: blessed `rnd(3)`, cursed `-rnd(2)`, plain +1; C's
+   `costly_alteration` / shop-bill tails are named skips -- the
+   cursed arm's reprice is a NEW `shop-billing` row).
+3. **Ledger:** the `read.c 689-725` and `read.c 802-834` rows are
+   CLOSED (both `identification` rows); two rows OPENED
+   (`read.c 809-810 -- needs vtense`, `read.c 821-822 -- needs
+   shop-billing`).  1643 → **1642 rows**, tokens UNCHANGED (413 --
+   `vtense` was already known, `shop-billing` already known).
+   `LANDED_SYSTEMS` UNCHANGED (no closed row's token retired --
+   `identification` still has its two remaining rows).
+
+**Verification:** suite 2816 → 2822 green (6 new tests in
+`tests/test_scroll.py`: the dknown / oc_name_known gates + the
+suggested-rung order, the unidentified-ring-still-charges collapse
+consequence, the destruction lottery + damage, the cursed
+-counter-clockwise decharge, the worn spin off-and-back-on, the worn
+explode-gone-and-damaged), mypy clean (185 files), flake8 + black
+clean.  Mutation check: 3 of 3 caught -- neuter the destruction
+lottery → 2; ring gate refused (a ring pick answers the loss line,
+the old row's premise) → 6; the dknown gate is MASKED (a suggested
+ring in the port is always dknown -- the discovery writer is the
+`Item.dknown` mutation itself, so no fixture can hold the gate
+open/closed apart; recorded, not fought).  Restore → green.
+
+**The wave's traps (recorded in HANDOFF §4):** (1) a fresh world does
+NOT pre-know ring names -- the ring rows carry `name_known=False`
+and `o_init` shuffles the descrs, so `oc_name_known` is genuinely
+False and the fixtures must add the otyp to `obj_tables.name_known`
+to reach the suggested path (the test's `_discover_ring_type`); (2)
+C's draw order again -- the `s` die (804) is drawn BEFORE the
+lottery (808), so a cursed / blessed pin feeds `-rnd(2)` / `rnd(3)`
+first; (3) the port's `_yname` carries the stored name only (no
+in-use suffix -- the glow family's standing approximation), so the
+spin / pulsate lines read "Your protection ...", not C's
+"your ring of protection (+1) ..."; (4) an unidentified ring picked
+through the EXCLUDE_SELECTABLE collapse still enters `recharge`'s
+ring arm (C's 802 gate checks only `oclass && oc_charged`) -- the
+loss line is NOT the gate's answer; (5) `test_scroll.py` already had
+a `_ring()` helper (the remove-curse worn-ring fixture) -- the new
+pack-ring helper is `_pack_ring`.
+
+**Next:** the remaining scroll STUBs -- `seffect_amnesia` (the
+spell-forget system), `seffect_genocide` (the monster-generation
+system), `seffect_stinking_cloud` (the gas-cloud / region machinery)
+-- then the rest of the queue (PLAN-SPLEV.md, the endgame surface,
+the ring / `#adjust` / loot-menu residue).
+
 ## Wave 127: the crystal ball -- use_crystal_ball + furniture_detect + monster_detect (2816 green)
 
 **Why:** HANDOFF §5 step 1: the crystal ball (detect.c 1205-1368,

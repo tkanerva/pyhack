@@ -77,6 +77,8 @@ from core.objects import (
     W_ARMH,
     W_BALL,
     W_CHAIN,
+    W_RINGL,
+    W_RINGR,
     W_WEP,
     object_type,
 )
@@ -3109,6 +3111,193 @@ def test_charging_empty_pack_getobj_refusal():
     ev = read(w, scr, SeqRng())
     assert texts(ev) == ["As you read the scroll, it disappears."]
     assert w.items.get(scr.id) is None
+    assert_item_locations(w)
+
+
+# ------------------------------------------------------------
+# the oc_charged ring rungs of charge_ok / recharge (Wave 128,
+# read.c 698-700 + 802-834)
+# ------------------------------------------------------------
+
+
+def _pack_ring(otyp, spe=0, id="ring_0", carrier="player", **kw):
+    """A ring in a pack (the charge_ok SUGGEST rung; every ring row
+    carries oc_charged -- the RING() macro's chrg slot).  The stored
+    name follows the table's spelling (the port's ``ring_name`` form)."""
+    row = object_type(otyp)
+    return Item(
+        id=id,
+        otype=ObjectType.RING,
+        name=row.name,
+        otyp=otyp.value,
+        oclass=ObjClass.RING.value,
+        spe=spe,
+        carrier=carrier,
+        **kw,
+    )
+
+
+def _discover_ring_type(w, otyp):
+    """Make the ring type's name known (C's oc_name_known -- the
+    discovery the identification system writes; a fresh world does NOT
+    pre-know ring names, the o_init description shuffle)."""
+    assert w.obj_tables is not None
+    w.obj_tables.name_known.add(int(otyp))
+
+
+def test_charging_ring_pick_needs_dknown_and_type_known():
+    """C 698-700: the ring rung is ``oc_charged && dknown &&
+    oc_name_known``.  Every ring row is oc_charged, so the item's
+    dknown AND the type's name are the live gates.  An UNIDENTIFIED
+    ring (neither bit set) is not SUGGESTED -- but C's EXCLUDE_
+    SELECTABLE rung ("make them selectable even so") means the port's
+    collapse still answers it, and recharge's ring gate (802 -- only
+    oclass && oc_charged) charges it anyway: an unidentified ring
+    earlier in the pack LOSES the pick to a wand later in it (the
+    suggested rung's order).  With both bits set the ring itself is
+    the suggestion and charges (the spin line -- the lottery die 0
+    keeps spe 1 alive; the plain s = +1 spends no die)."""
+    # part 1: an unidentified ring first, a suggested wand later --
+    # the wand wins the pick
+    w = make_world(hero=_charging_hero())
+    ring = _pack_ring(O.RIN_PROTECTION, spe=1, dknown=False)
+    wand = _wand(O.WAN_FIRE, spe=0, id="wand_later")
+    w.items[ring.id] = ring
+    w.items[wand.id] = wand
+    w.hero.inventory.append(ring)
+    w.hero.inventory.append(wand)
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING))
+    ev = read(w, scr, ChargeRng(0, 4))  # the WAND's dice (rn2(5) 0, rnd(4) 4)
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your fire glows briefly.",
+    ]
+    assert ring.spe == 1  # the unidentified ring was NOT charged
+    assert wand.spe == 4 and wand.recharged == 1
+    # part 2: both gates open -- the ring is the suggestion
+    w2 = make_world(hero=_charging_hero())
+    ring2 = _pack_ring(O.RIN_PROTECTION, spe=1, dknown=True, id="ring_known")
+    _discover_ring_type(w2, O.RIN_PROTECTION)
+    w2.items[ring2.id] = ring2
+    w2.hero.inventory.append(ring2)
+    scr2 = add_scroll(w2, make_scroll(ScrollType.CHARGING))
+    # the dice: the lottery's rn2(7) 0 (1 > 0 -> would explode; 6
+    # keeps it alive -- the spin arm), the plain s = +1 (no die)
+    ev2 = read(w2, scr2, ChargeRng(6))
+    assert texts(ev2) == [
+        "As you read the scroll, it disappears.",
+        "Your protection spins clockwise for a moment.",
+    ]
+    assert ring2.spe == 2 and ring2.owornmask == 0
+
+
+def test_charging_unidentified_ring_still_charges_when_picked():
+    """The EXCLUDE_SELECTABLE collapse's consequence, pinned: an
+    unidentified ring (dknown False, type name unknown -- NOT
+    suggested) is the ONLY pack item, so the collapse answers it, and
+    recharge's ring gate (802 -- oclass && oc_charged only) charges it
+    like any suggested one.  C's getobj would have refused the pick
+    (the prompt's own discipline); the port's collapse keeps the item
+    reachable (the sword-loss precedent) -- a documented divergence."""
+    w = make_world(hero=_charging_hero())
+    ring = _pack_ring(O.RIN_PROTECTION, spe=1, dknown=False)
+    w.items[ring.id] = ring
+    w.hero.inventory.append(ring)
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING))
+    ev = read(w, scr, ChargeRng(6))  # rn2(7) 6: 1 > 6 false -> the spin arm
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your protection spins clockwise for a moment.",
+    ]
+    assert ring.spe == 2
+
+
+def test_charging_ring_destruction_lottery_and_damage():
+    """C 808-815: the destruction gate reads the CURRENT spe -- ``spe >
+    rn2(7) || spe <= -5``.  A +1 ring survives rn2(7) == 1 and spins;
+    a +4 ring does NOT (4 > 1) and explodes: the pulsate line, the
+    ring (off the finger here) is used up and the hero takes
+    ``rnd(3 * abs(spe))`` = rnd(12) (the scripted 4) as "exploding
+    ring" damage.  C's otense agreement is the port's plain verb (the
+    vtense named skip)."""
+    w = make_world(hero=_charging_hero())
+    ring = _pack_ring(O.RIN_PROTECTION, spe=4, dknown=True)
+    w.items[ring.id] = ring
+    w.hero.inventory.append(ring)
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING))
+    ev = read(w, scr, ChargeRng(1, 4))  # rn2(7) 1, then rnd(12) 4
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your protection pulsates momentarily, then explodes!",
+    ]
+    assert w.hero.hp == 25 - 4
+    assert w.items.get(ring.id) is None
+    assert_item_locations(w)
+
+
+def test_charging_ring_cursed_decharges_counter_clockwise():
+    """C 804 + 819-826: the cursed scroll's adjustment is ``-rnd(2)``
+    and the spin line reads "counterclockwise" (C's ``s < 0 ?
+    "counter" : ""``).  C's DRAW ORDER: the ``s`` die (804) is drawn
+    BEFORE the lottery (808) -- the scripted -rnd(2) 2 (s = -2) then
+    rn2(7) 6 (1 > 6 false, 1 <= -5 false -> the spin arm); the ring
+    decharges +1 -> -1."""
+    w = make_world(hero=_charging_hero())
+    ring = _pack_ring(O.RIN_PROTECTION, spe=1, dknown=True)
+    w.items[ring.id] = ring
+    w.hero.inventory.append(ring)
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING, cursed=True))
+    ev = read(w, scr, ChargeRng(2, 6))  # -rnd(2) 2, then rn2(7) 6
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your protection spins counterclockwise for a moment.",
+    ]
+    assert ring.spe == -1
+
+
+def test_charging_ring_worn_spins_off_and_back_on():
+    """C 805 + 817-828: the ring ON the left finger is lifted (Ring_off
+    -- the discovery side effects run), ``spe += s`` happens WHILE IT
+    IS OFF, and it goes back on the SAME slot (setworn + Ring_on --
+    the worn mask ends set).  The fixture's ring is seen and its type
+    known (charge_ok's rung); the plain s = +1 spends no die.  The
+    spin line reads the module's standing _yname form (the stored
+    name; C's Yname2 would carry the on-hand tail)."""
+    w = make_world(hero=_charging_hero())
+    ring = _pack_ring(O.RIN_PROTECTION, spe=1, dknown=True, owornmask=W_RINGL)
+    w.items[ring.id] = ring
+    w.hero.inventory.append(ring)
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING))
+    ev = read(w, scr, ChargeRng(6))  # rn2(7) 6: 1 > 6 false -> the spin arm
+    # ring_off / ring_on emit NO MessageEvents for RIN_PROTECTION
+    # (learnring's discovery is an event intent, not a line -- the
+    # rings module's contract), so the only line is C's spin line
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your protection spins clockwise for a moment.",
+    ]
+    assert ring.spe == 2 and ring.owornmask == W_RINGL
+    assert_item_locations(w)
+
+
+def test_charging_ring_worn_explodes_gone_and_damaged():
+    """C 808-815 with the ring ON the finger: the destruction lottery
+    fires (spe 5 > rn2(7) 0), the Ring_gone arm stands in for the
+    port's ``useup`` (delobj's setnotworn clears the slot), the
+    damage is ``rnd(3 * abs(spe))`` = rnd(15) (the scripted 3) and
+    the slot ends EMPTY (the ring is gone, not just damaged)."""
+    w = make_world(hero=_charging_hero())
+    ring = _pack_ring(O.RIN_PROTECTION, spe=5, dknown=True, owornmask=W_RINGR)
+    w.items[ring.id] = ring
+    w.hero.inventory.append(ring)
+    scr = add_scroll(w, make_scroll(ScrollType.CHARGING))
+    ev = read(w, scr, ChargeRng(0, 3))  # rn2(7) 0 -> explode, rnd(15) 3
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your protection pulsates momentarily, then explodes!",
+    ]
+    assert w.hero.hp == 25 - 3
+    assert w.items.get(ring.id) is None
     assert_item_locations(w)
 
 

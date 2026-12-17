@@ -13,8 +13,41 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 127, the crystal ball: a FEATURE wave).
-`core.detect` gained `use_crystal_ball` (detect.c 1205-1368, the
+**Current tree state (Wave 128, the `oc_charged` ring rungs:
+a FEATURE wave).  `core.scrolls`' `_charge_ok` gained C's ring rung
+(read.c 698-700: a RING_CLASS item whose row is `charged`, the item
+`dknown` AND the type's name known -- `type_name_known`, the merged
+per-game view -- joins the SUGGEST ladder; `_charge_pick` /
+`_seffect_charging` thread the `world` through), and `recharge`'s
+RING arm (802-834, the WHOLE arm) landed: the destruction lottery
+(`spe > rn2(7) || spe <= -5` -- a -5 / -6 ring still explodes), the
+pulsate / "explodes!" line (the port's plain verb -- C's otense
+agreement is a new `vtense` row), C's `Ring_gone` stand-in (the
+port's `useup` clears the slot through `delobj`'s `setnotworn`) and
+the `rnd(3 * abs(spe))` "exploding ring" damage through
+`process_events`; or the `spins (counter)clockwise` line with the
+Ring_off → `spe += s` → setworn → Ring_on dance over the worn mask
+(s: blessed `rnd(3)`, cursed `-rnd(2)`, plain +1; the cursed arm's
+`costly_alteration` is a new `shop-billing` row).  The wave's
+premise corrected itself: the old rows called the rung "unreachable
+until the identification system lands" -- but `oc_name_known` is the
+`o_init` per-game discovered set, not the Wave-119 `Item.known` flag,
+and every ring row carries `oc_charged` (the RING() macro's chrg
+slot).  6 new tests in `tests/test_scroll.py`; suite 2816 →
+**2822 green**, mypy clean (185 files), flake8 + black clean.
+Mutation check: 3 of 3 attempted -- destruction lottery neutered → 2;
+ring gate refused → 6; the dknown gate is MASKED (recorded). 
+Ledger: the `read.c 689-725` and `read.c 802-834` rows CLOSED, two
+rows OPENED (`vtense` / `shop-billing`, both already-known tokens) --
+1643 → **1642 rows**, tokens UNCHANGED (413).  `LANDED_SYSTEMS`
+UNCHANGED.  CHANGES.md (Wave 128 entry) and ARCHITECTURE.md's queue
+item 3 synced in the same commit.
+
+**Wave 127 and earlier (the crystal ball, the map-overlay display
+half, the detector gated arms of `object_detect`, ...): see
+CHANGES.md.**
+(Wave 127's record, kept for continuity)
+**Wave 127: the crystal ball.** `core.detect` gained `use_crystal_ball` (detect.c 1205-1368, the
 whole function: the blind refusal; the impairment gate -- cursed or
 the `rnd(oops) > ACURR(A_INT)` roll, oops 8/16/20, and the
 five-armed switch: comprehend / confuse / blind (C's resists_blnd
@@ -52,9 +85,7 @@ UNCHANGED (no row closed -- the ball's callers' machinery was already
 landed).  CHANGES.md (Wave 127 entry) and ARCHITECTURE.md's queue
 item 3 synced in the same commit.
 
-**Wave 126 and earlier (the map-overlay display half, the detector
-gated arms of `object_detect`, the appearance layer, the potion of
-seeing, ...): see CHANGES.md.**
+**Wave 126 and earlier: see CHANGES.md.**
 (Wave 126's record, kept for continuity)
 **Wave 126: the map-overlay display half.**  `core.detect` gained
 `show_map_spot` (detect.c 1371-1419: the confused reader's 1-in-7
@@ -499,6 +530,29 @@ tripwire fails otherwise).
   display.py): a furniture_detect pin of the "already shows" arm
   needs a memory glyph that EQUALS the square's background glyph (a
   fountain pre-painted with S_fountain), not just "some cmap glyph".
+- **A fresh world does NOT pre-know ring names (Wave 128): the ring
+  rows carry `name_known=False` and `o_init` shuffles the descrs
+  ("engagement ring" for RIN_SEE_INVISIBLE and friends), so C's
+  `oc_name_known` is genuinely FALSE and `charge_ok`'s ring rung is
+  unreachable on a hand-built fixture until the test adds the otyp to
+  `world.obj_tables.name_known`** (the test's `_discover_ring_type`
+  helper -- the discovery the identification system writes).  Do not
+  trust "the table knows it" -- check `type_name_known(world, otyp)`
+  in a throwaway diagnostic first.  Related (Wave 128): C's draw
+  order again -- `recharge`'s ring arm draws the `s` die (804)
+  BEFORE the destruction lottery (808), so a cursed / blessed pin
+  feeds `-rnd(2)` / `rnd(3)` first; the port's `_yname` carries the
+  STORED name only (no in-use suffix -- the glow family's standing
+  approximation), so a fixture's `name` is what the line reads;
+  `test_scroll.py` already had a `_ring()` helper (the remove-curse
+  worn-ring fixture) -- name new helpers distinctly (`_pack_ring`).
+- **A ledger row's "unreachable until X" premise can be WRONG
+  (Wave 128): the `charge_ok` ring rung's rows said "needs
+  identification" -- but `oc_name_known` is the `o_init` per-game
+  discovered set, not the Wave-119 `Item.known` flag, and every ring
+  row carries `oc_charged`, so the rung landed whole.**  Re-derive
+  the premise from the C and the port's tables before treating a row
+  as blocked; the wave's first diagnostic settled it in one run.
 
 ## 5. Next steps
 
@@ -517,19 +571,23 @@ DONE (Wave 127) -- stay on the feature queue.**
 The candidate shortlist is `tools/list_skips.py --retired` (the
 histogram is in Wave 118's CHANGES entry).
 
-1. **The crystal ball is DONE (Wave 127)** -- see §2.  The next rung
-   is **the `oc_charged` ring rungs of `charge_ok` / `recharge`**
-   (read.c 689-725 / 729-1009 -- the charged-item machinery every
-   wand / tool caller waits on), then the remaining scroll STUBs:
-   `seffect_amnesia` (the spell-forget system), `seffect_genocide`
-   (the monster-generation system) and `seffect_stinking_cloud` (the
+1. **The `oc_charged` ring rungs are DONE (Wave 128)** -- see §2.
+   The next rung is **the remaining scroll STUBs**: `seffect_amnesia`
+   (the spell-forget system), `seffect_genocide` (the
+   monster-generation system) and `seffect_stinking_cloud` (the
    gas-cloud / region machinery).  The potion of seeing's non-hero
    drinker arm, a no-op since Wave 123, reopens with a monster-AI
    quaff arm.  The detector arms' dormant leftovers stay named skips
    (strange_feeling's trycall / flags.beginner, observe_object's
    Hallucination guard -- o_init.c 447, apply_discovery takes no
    actor); C's defchars class ladder stays the front-end's (the
-   `defchars` ledger row).
+   `defchars` ledger row).  The ring rung's own leftovers stay named
+   skips: C's otense agreement (the `vtense` row), the cursed
+   `costly_alteration` (the `shop-billing` row), and the getobj
+   prompt's refusal of an UNIDENTIFIED ring pick (the port's
+   EXCLUDE_SELECTABLE collapse keeps the item reachable -- the
+   documented divergence, pinned by
+   `test_charging_unidentified_ring_still_charges_when_picked`).
 2. **Then the rest of the queue**: the polymorph wave, the monster-AI
    residues, the genesis residue, PLAN-SPLEV.md, the endgame surface
    and the gods, one home per C function, and the ring / `#adjust` /

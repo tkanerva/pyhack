@@ -775,8 +775,13 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    1090-1134 / 1205-1368; the defchars class ladder stays the
    front-end's, the random level_detects arm is the port's default,
    and the `level-detects` / `defchars` / `helpless` / `multi-turn`
-   tokens are new ledger rows).  What is left is the
-   `oc_charged` ring rungs of `charge_ok` / `recharge`.
+   tokens are new ledger rows); and the `oc_charged` ring rungs of
+   `charge_ok` / `recharge` landed in Wave 128 (read.c 698-700 +
+   802-834 -- the ring's destruction lottery / spin arm and the
+   identified-ring suggestion rung; the `read.c 689-725` and
+   `read.c 802-834` rows are closed).  What is left is the
+   remaining scroll STUBs (amnesia / genocide / stinking cloud) and
+   the identification system's own leftovers.
 4. **The polymorph wave** (PLAN-POLYMORPH.md -- still "planned,
    nothing implemented"): the single biggest source of named skips
    (`poly_when_stoned`, `slimer`, the chameleon / mimic rows, the

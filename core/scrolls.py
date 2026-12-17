@@ -239,19 +239,28 @@ their C provenance:
                     the three glow lines, wand_explode's dice); the
                     TOOL arm is complete (the recharged counter, the
                     bell / magic marker / magic flute families, the
-                    stripspe cursed arm); the RING arm and the six
-                    tool cases that need ported state (charged rings,
-                    oil lamps, crystal ball, horn of plenty, bag of
-                    tricks, can of grease) are named skips (recharge
-                    falls through to the feeling-of-loss line);
+                    stripspe cursed arm); the RING arm (802-834) is
+                    complete too (the Wave-128 rung: the destruction
+                    lottery ``spe > rn2(7) || spe <= -5`` -- the
+                    pulsate-explode line, ``Ring_gone`` (the port's
+                    ``useup`` clears the slot through ``setnotworn``)
+                    and ``rnd(3 * abs(spe))`` "exploding ring"
+                    damage, or the ``spins (counter)clockwise`` line
+                    with the Ring_off -> ``spe += s`` -> Ring_on
+                    dance over the worn mask); ``charge_ok``'s ring
+                    rung (``oc_charged && dknown && oc_name_known``)
+                    feeds the pick; the six tool cases that need
+                    ported state (charged rings, oil lamps, crystal
+                    ball, horn of plenty, bag of tricks, can of
+                    grease) are named skips (recharge falls through
+                    to the feeling-of-loss line);
                     C's ``already_known`` / ``learnscroll`` / ``useup``
                     sobjp dance is the port's read-line discipline
                     (the caller consumes).
 
-    SKIP: read.c 729-1009 -- needs identification -- recharge's RING_CLASS arm (802-834) and the six state-hungry tool cases (896-976: oil lamp / brass lantern / crystal ball / horn of plenty / bag of tricks / can of grease); the port answers them C's not_chargable line
+    SKIP: read.c 729-1009 -- needs identification -- recharge's six state-hungry tool cases (896-976: oil lamp / brass lantern / crystal ball / horn of plenty / bag of tricks / can of grease); the port answers them C's not_chargable line
     SKIP: read.c 652-665 -- needs lamp-state -- stripspe's oil-lamp / brass-lantern age = 0 tail
     SKIP: read.c 666-686 -- needs display -- p_glow1-3's hcolor colour words (the port drops the colour word)
-    SKIP: read.c 689-725 -- needs identification -- charge_ok's oc_charged-ring rung
     SKIP: read.c 795-799 -- needs shop-billing -- recharge's #if 0'd shop bill update (dead in C too)
     SKIP: read.c 2414-2458 -- needs option-system -- wand_explode's !chg "suddenly" zapping-caller arm and the exercise(A_STR) tail (attrib.c 488-518)
 
@@ -314,10 +323,8 @@ lesson).
 SKIP: read.c 618-642 -- needs scroll-discovery -- doread's learnscroll / trycall disclosure bookkeeping and the blessed destroy-armor / fire / charging scrolls' "This is a scroll of X!" lines (the port's demo items are fully known)
 SKIP: read.c 652-665 -- needs lamp-state -- stripspe's oil-lamp / brass-lantern age = 0 tail (no Item.lamplit / oil state)
 SKIP: read.c 666-686 -- needs display -- p_glow1-3's hcolor colour words (the port drops the colour word)
-SKIP: read.c 689-725 -- needs identification -- charge_ok's oc_charged-ring rung (unreachable until the identification system lands)
 SKIP: read.c 743-745 -- needs shop-billing -- recharge's cancel undo is ported; a billed wand's reprice (costly_alteration) is not
 SKIP: read.c 795-799 -- needs shop-billing -- recharge's #if 0'd shop bill update (dead in C too)
-SKIP: read.c 802-834 -- needs identification -- recharge's RING_CLASS arm (oc_charged ring, Ring_on / Ring_off / Ring_gone; the port's charge_ok never offers a ring, so it falls to not_chargable)
 SKIP: read.c 896-976 -- needs tool-state -- recharge's six state-hungry tool cases (oil lamp / brass lantern -- no lamplit / oil, crystal ball, horn of plenty, bag of tricks, can of grease); the port answers them C's not_chargable line
 SKIP: read.c 1002-1005 -- needs tool-state -- recharge's not_chargable feeling-of-loss line (the port's live fall-through IS this arm)
 SKIP: read.c 1020-1041 -- needs experience -- seffects' forget() STUB dispatch arm (the amnesia scroll; NotImplementedError today)
@@ -538,9 +545,12 @@ from .objects import (
     W_ARMU,
     W_BALL,
     W_CHAIN,
+    W_RINGL,
+    W_RINGR,
     W_WEP,
     object_type,
 )
+from .rings import ring_off, ring_on
 from .objnam import doname, xname
 from .props import has_property
 from .rules import process_events, roll, run_effects, teleport_to_floor
@@ -2605,7 +2615,7 @@ def _seffect_charging(world: World, mon: Monster, scroll: Item, rng) -> List[Eve
         return events
     # C 1816-1827: the disclosure / useup are the caller's read line and
     # useup; the getobj collapse picks the charge target
-    otmp = _charge_pick(mon, scroll)
+    otmp = _charge_pick(world, mon, scroll)
     if otmp is None:
         # C: getobj answered 0 -- nothing happens (C's own refusal line
         # belongs to the getobj prompt, which the port has no widget
@@ -2616,15 +2626,16 @@ def _seffect_charging(world: World, mon: Monster, scroll: Item, rng) -> List[Eve
     )
 
 
-def _charge_pick(mon: Monster, scroll: Item) -> Optional[Item]:
+def _charge_pick(world: World, mon: Monster, scroll: Item) -> Optional[Item]:
     """C: the ``getobj("charge", charge_ok, GETOBJ_PROMPT |
     GETOBJ_ALLOWCNT)`` pick, collapsed (decision 5): the first CARRIED
     item that ``charge_ok`` (src/read.c 690-725) would SUGGEST, in the
     getobj's pack order (the ``minvent`` walk -- C's picklist scans the
     inventory in order, and the first suggestion is the default choice).
     C's ring rung (``RING_CLASS && oc_charged && dknown &&
-    oc_name_known``) is unreachable: no ring row carries ``oc_charged``
-    and the identification system does not exist yet (named skip).
+    oc_name_known``, 698-700) landed with Wave 128's charged-ring rungs
+    (every ring row carries ``oc_charged`` -- the RING() macro's chrg
+    slot -- objects.h).
 
     ``None`` is C's NULL answer (the picklist empty -- getobj's refusal):
     the caller does nothing.  C's EXCLUDE_SELECTABLE rung (weapons /
@@ -2633,7 +2644,7 @@ def _charge_pick(mon: Monster, scroll: Item) -> Optional[Item]:
     answering a chargeable item first and ANY other item only when the
     pack holds nothing chargeable."""
     for it in mon.inventory:
-        if _charge_ok(it):
+        if _charge_ok(world, mon, it):
             return it
     for it in mon.inventory:
         if it is scroll:
@@ -2644,15 +2655,32 @@ def _charge_pick(mon: Monster, scroll: Item) -> Optional[Item]:
     return None
 
 
-def _charge_ok(item: Item) -> bool:
-    """C: charge_ok's SUGGEST ladder (src/read.c 690-725), minus the
-    unreachable ring rung: a wand, or a chargeable NON-weptool tool
-    (the lantern / magic-lamp arms' tools are named skips -- recharge
-    answers them with C's not_chargable line until the oil / lamplit
-    state lands; the C comment's "prevent leaking info" identification
-    gate is dropped -- the demo items are fully known)."""
+def _charge_ok(world: World, mon: Monster, item: Item) -> bool:
+    """C: charge_ok's SUGGEST ladder (src/read.c 690-725): a wand, an
+    identified ``oc_charged`` ring (698-700 -- Wave 128: ``dknown &&
+    oc_name_known``, the item seen up close and the type's name known;
+    the ring rows carry ``oc_charged`` through the RING() macro), or a
+    chargeable NON-weptool tool (the lantern / magic-lamp arms' tools
+    are named skips -- recharge answers them with C's not_chargable
+    line until the oil / lamplit state lands; the C comment's "prevent
+    leaking info" gate is dropped -- the port's suggestion rule keeps
+    the same discipline: the rung below reads the row's ``charged``
+    bit, and C's dknown / oc_name_known DOWNPLAY split has no picklist
+    to downplay in)."""
     if item.oclass == int(ObjClass.WAND):
         return True
+    if item.oclass == int(ObjClass.RING):
+        # C 698-700: objects[obj->otyp].oc_charged && obj->dknown &&
+        # objects[obj->otyp].oc_name_known.  type_name_known reads the
+        # merged view (the per-game discovered set UNION the table's
+        # always-known bit); ``ring_name``'s spelling matches.
+        row = object_type(item.otyp)
+        return (
+            row is not None
+            and row.charged
+            and item.dknown
+            and type_name_known(world, item.otyp)
+        )
     if item.oclass == int(ObjClass.TOOL):
         if weapon.is_weptool(item):  # C: the specific check before general
             return False
@@ -2785,14 +2813,29 @@ def recharge(
     out" arm included), the magic flute / harp family (977-995), and
     every other tool falls to C's ``not_chargable`` (1002-1005).
 
-    The RING arm (802-834) and the six tool cases that need ported
-    state (the oil lamp / brass lantern -- no ``Item.lamplit`` / oil,
-    the crystal ball, the horn of plenty / bag of tricks / can of
-    grease) are named skips (the module docstring): they fall through
-    to the not_chargable line, which is C's own answer for a
-    non-chargable pick (``charge_ok``'s EXCLUDE_SELECTABLE rung).
+    The RING arm (802-834, Wave 128) is C's exactly: the destruction
+    lottery (``spe > rn2(7) || spe <= -5`` -- the ring explodes even at
+    -5 and -6, a +3 does not, 1-in-7 per point above), the pulsate /
+    "explodes!" line with the port's plain third-person verb form (C's
+    otense agreement -- the objnam vtense system is unported, a named
+    simplification), C's ``Ring_gone`` stand-in (the port's ``useup``
+    clears the slot through ``setnotworn``) and the ``rnd(3 *
+    abs(spe))`` "exploding ring" damage, or the ``spins
+    (counter)clockwise`` line with the Ring_off -> ``spe += s`` ->
+    setworn -> Ring_on dance over the worn mask (``s``: blessed
+    ``rnd(3)``, cursed ``-rnd(2)``, plain +1; C's ``costly_alteration``
+    and shop-bill tails are named skips).
 
-    SKIP: read.c 729-1009 -- needs identification -- the RING_CLASS arm (802-834) and the six state-hungry tool cases (896-976); the port answers them C's not_chargable line
+    The six tool cases that need ported state (the oil lamp / brass
+    lantern -- no ``Item.lamplit`` / oil, the crystal ball, the horn of
+    plenty / bag of tricks / can of grease) are named skips (the module
+    docstring): they fall through to the not_chargable line, which is
+    C's own answer for a non-chargable pick (``charge_ok``'s
+    EXCLUDE_SELECTABLE rung).
+
+    SKIP: read.c 729-1009 -- needs identification -- the six state-hungry tool cases (896-976); the port answers them C's not_chargable line
+    SKIP: read.c 809-810 -- needs vtense -- the ring-destruction line's otense("explode") agreement (the port prints "explodes"; the objnam vtense system is unported)
+    SKIP: read.c 821-822 -- needs shop-billing -- the cursed arm's costly_alteration(COST_DECHNT) reprice (the chwepon alter_cost precedent)
     """
     is_cursed = curse_bless < 0
     is_blessed = curse_bless > 0
@@ -2833,11 +2876,74 @@ def recharge(
             return [_p_glow2(mon, item)]
         return [_p_glow1(mon, item)]
 
+    row = object_type(item.otyp)
+    if item.oclass == int(ObjClass.RING) and row is not None and row.charged:
+        # C 802-834: charging does not affect the ring's BUC status
+        s = roll(rng, 3) if is_blessed else (-roll(rng, 2) if is_cursed else 1)
+        # C 805: the ring is ON a finger when its slot bit is set
+        mask = item.owornmask & (W_RINGL | W_RINGR)
+        is_on = bool(mask)
+        # C 808: destruction depends on the CURRENT spe, not the
+        # adjustment -- and even a -5 / -6 ring still explodes
+        if item.spe > _rn2(rng, 7) or item.spe <= -5:
+            events: List[Event] = [
+                MessageEvent(
+                    f"{_yname(mon, item)} pulsates momentarily, then explodes!"
+                )
+            ]
+            # C 811-812: Ring_gone -- C's Ring_off_or_gone + setnotworn;
+            # the port's useup clears the slot through delobj's
+            # setnotworn (invent.c's port), so the useup IS Ring_gone
+            if is_on:
+                useup(world, mon.id, item)
+            # C 813-815: the damage is rnd(3 * abs(spe)) -- the PRE-
+            # destruction spe (C reads obj->spe before useup(obj))
+            # (spe is unchanged by the useup -- only the slot bits go)
+            dmg = roll(rng, 3 * abs(item.spe))
+            events += process_events(
+                world,
+                [
+                    DamageEvent(
+                        target=mon.id,
+                        amount=dmg,
+                        damage_type=DamageType.MELEE,
+                        source="exploding ring",
+                    )
+                ],
+                rng,
+            )
+            if not is_on:
+                useup(world, mon.id, item)  # C 814: useup(obj), obj = 0
+            return events
+        # C 816-834: the spin arm -- Yname2 (no verb), "counter" for a
+        # cursed decharge; C's costly_alteration (822) and the shop-bill
+        # update (832-833) are named skips (the ledger rows above).
+        # The line reads the module's standing _yname form (the stored
+        # name -- the glow family's approximation; C's Yname2 would
+        # carry the in-use suffix the port's _yname drops)
+        events = [
+            MessageEvent(
+                f"{_yname(mon, item)} spins "
+                f"{'counter' if s < 0 else ''}clockwise for a moment."
+            )
+        ]
+        # C 823-828: update while the ring is OFF, then back on the
+        # same slot (the attribute / property follow the worn mask).
+        # C's Ring_off is Ring_off_or_gone's do_wear.c switch -- the
+        # port's core.rings.ring_off, over the cleared mask.
+        if is_on:
+            worn.setworn(mon, None, mask)
+            events += ring_off(world, mon, item)
+        item.spe += s
+        if is_on:
+            worn.setworn(mon, item, mask)
+            events += ring_on(world, mon, item)
+        return events
+
     if item.oclass == int(ObjClass.TOOL):
         # C 837-843: the tool counter -- no limit, but the counter used
         # in the marker arm caps at 7
         rechrg = item.recharged
-        row = object_type(item.otyp)
         if row is not None and row.charged and rechrg < 7:
             item.recharged = rechrg + 1
         otyp = item.otyp
