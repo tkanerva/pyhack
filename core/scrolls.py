@@ -3444,17 +3444,25 @@ def _seffect_genocide(world: World, mon: Monster, scroll: Item, rng) -> List[Eve
     # C 2966: "Wiped out all <species>" (the hero's own species reads
     # "all humans" in C too -- the which == "all " arm)
     events.append(MessageEvent(f"Wiped out all {makeplural(buf)}."))
-    if mon.mnum == mndx:
+    if mon.mdata is ptr:
         # C 2969-2990: self-genocide -- the player picked its own kind
-        # (the cursed free pass or the band scan landing on the hero's
-        # species); uhp = -1 through the death choke point, C's killer
-        # string is "genocidal confusion" (the PLAYER bit is the
-        # confused-scroll path C's seffects cannot pass -- the string
-        # the port prints is the deliberate-pick arm's)
+        # (the typed prompt's Your_Own_Role / Your_Own_Race check, C
+        # 2905-2908, decides at SELECTION time; the port's band-scan
+        # collapse compares the species ROW, C's `ptr ==
+        # gy.youmonst.data` identity -- NOT mnum: the port's hero
+        # carries its species in `mdata` and its mnum stays -1, so an
+        # mnum compare made this arm dead code); uhp = -1 through the
+        # death choke point, C's killer string is "genocidal confusion"
+        # (the PLAYER bit is the confused-scroll path C's seffects
+        # cannot pass -- the string the port prints is the
+        # deliberate-pick arm's)
         mon.hp = -1
         mon.alive = False
         events.append(DeathEvent(target=mon.id, by="genocidal confusion"))
-        return events
+    # C 2994: kill_genocided_monsters() runs after BOTH arms (C's
+    # if (killplayer) / else falls through to it; C's done() ends the
+    # game there, the port's DeathEvent is a choke point the caller
+    # keeps processing -- the walk is the structural reading)
     kill_genocided_monsters(world)
     return events
 

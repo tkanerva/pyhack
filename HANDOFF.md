@@ -13,7 +13,25 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 129, the scroll of genocide + the scroll
+**Current tree state (Wave 130, the genocide self-genocide arm pinned
++ two C-order fixes: the dead-code `mnum` compare became C's ROW
+identity `mon.mdata is ptr` (read.c 2991's `ptr ==
+ gy.youmonst.data`; the port's hero carries its species in `mdata`,
+`mnum` stays -1, so the old compare made the arm unreachable for
+every real hero), and the early `return events` on the self arm was
+removed because C's `if (killplayer) {...done()} else ...` FALLS
+THROUGH to `kill_genocided_monsters()` (C 2994) on both arms -- the
+port's DeathEvent is a choke point the caller keeps processing, so
+the walk is the structural reading.  1 new test
+(`test_genocide_self_genocide_kills_the_hero`: the hero's species row
+set to the band scan's pick, the DeathEvent / hp=-1 / G_GENOD /
+goblin-survives pins); suite 2829 -> **2830 green**, mypy clean (185
+files), flake8 + black clean.  Mutation check 3/3 caught (mnum
+compare restored; DeathEvent append dropped; self arm neutered);
+restore -> green.  No ledger row touched; `LANDED_SYSTEMS` UNCHANGED.
+CHANGES.md's Wave-130 entry in the same commit.**
+
+**Wave 129 and earlier (the scroll of genocide + the scroll
 of amnesia: a FEATURE wave, finished by a recovery session -- the
 porting session ran out of tool budget mid-wave with the tree
 uncommitted and one failing test; the TODO list in the handoff
@@ -621,6 +639,20 @@ tripwire fails otherwise).
   `m.hallucinating`; a fixture that sets a near-miss name sets a
   plain attribute and the gate reads FALSE silently (no shape
   tripwire fires on a non-`You` field).
+- **Pinning an untested arm can expose DEAD production code
+  (Wave 130): the self-genocide arm compared `mon.mnum == mndx`, but
+  the port's hero carries its species in `mdata` with `mnum` staying
+  -1 -- the arm could never fire for a real hero.  C's compare is the
+  ROW identity (`ptr == gy.youmonst.data`, read.c 2991); the port's
+  fix is `mon.mdata is ptr`.  The lesson generalises: when a C
+  compare names a permonst ROW, check which PORT field actually
+  carries the row identity (mdata) before writing the pin -- and the
+  hero's own species (human) is G_NOGEN in BOTH tables, so it can
+  never be a band-scan / rndmonst pick; C reaches self-genocide only
+  through the typed prompt or a cursed free pass landing on the
+  hero's row.  Related: C's `if (killplayer) {...done()}` arm
+  FALLS THROUGH to `kill_genocided_monsters()` (2994) -- an early
+  return in the port skips a walk C runs on both arms.
 - **A tracer must be returned from the top-level call too (Wave 129):
   a `sys.settrace(tracer)` whose tracer returns None for frames it
   does not special-case sees ONLY the module-level calls -- the
@@ -642,22 +674,27 @@ magic-mapping scroll) is DONE (Wave 126 -- the `read.c 2102-2154` row
 is CLOSED), the crystal ball (`use_crystal_ball` /
 `furniture_detect` / `monster_detect` / `crystal_ball_vision`) is
 DONE (Wave 127), the `oc_charged` ring rungs are DONE (Wave 128) and
-the scroll of genocide + the scroll of amnesia are DONE (Wave 129 --
-the self-genocide arm still has NO test, see §5 item 1) -- stay on
-the feature queue.**
+the scroll of genocide + the scroll of amnesia are DONE (Wave 129)
+and the self-genocide arm's missing test is CLOSED (Wave 130 -- see
+§2) -- stay on the feature queue.**
 The candidate shortlist is `tools/list_skips.py --retired` (the
 histogram is in Wave 118's CHANGES entry).
 
 1. **The remaining scroll STUBs are down to ONE**: genocide and
-   amnesia are DONE (Wave 129 -- see §2).  What is left is
-   `seffect_stinking_cloud` (C's `create_gas_cloud`, read.c
+   amnesia are DONE (Wave 129), and the self-genocide arm's missing
+   test is CLOSED (Wave 130 -- see §2; the wave also fixed the
+   arm's dead-code `mnum` compare -> C's ROW identity, and made the
+   kill_genocided walk run on both arms per C 2994).  What is left
+   is `seffect_stinking_cloud` (C's `create_gas_cloud`, read.c
    3083-3106 -- the gas-cloud / region machinery, the `gas-clouds`
-   token).  Before or with that wave, a small gap to close: the
-   genocide SELF-GENOCIDE arm (the picked species IS the hero's own:
-   `hp = -1`, `alive=False`, `DeathEvent(by="genocidal confusion")`)
-   has NO test -- flake8's F821 found its missing `DeathEvent`
-   import; pin it (a hero whose `mnum` matches the band scan's pick,
-   or a cursed free pass landing on the hero's species).  The
+   token): THE next wave.  Note for that wave: the `gas-clouds`
+   token must be in KNOWN_NEED_TOKENS (check the ledger before
+   drafting its row); C's `create_gas_cloud` calls `region_names` /
+   `make_gas_cloud` -- the region machinery (region.c) has NO port
+   home yet, so the wave either lands a minimal region stand-in or
+   marks the rest (C's stinking cloud also wakes monsters and erodes
+   rust -- the port's wake arm is a named skip elsewhere).
+   The
    potion of seeing's non-hero
    drinker arm, a no-op since Wave 123, reopens with a monster-AI
    quaff arm.  The detector arms' dormant leftovers stay named skips

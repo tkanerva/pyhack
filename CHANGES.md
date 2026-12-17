@@ -5,6 +5,57 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 130: the genocide self-genocide arm pinned + two C-order
+## fixes (2830 green)
+
+**Why:** HANDOFF §5 item 1's named gap: the self-genocide arm of
+`_seffect_genocide` had NO test (Wave 129's flake8 F821 found its
+missing `DeathEvent` import -- an untested arm's NameError is
+invisible to pytest).  Closing the gap exposed two production
+ defects -- both re-grounded against C.
+
+**What landed:**
+
+1. **The dead-code defect**: `_seffect_genocide` compared
+   `mon.mnum == mndx` for the self arm, but the port's hero carries
+   its species in `mdata` and its `mnum` stays -1 (conftest's
+   `make_hero`) -- the arm was unreachable for every real hero.
+   C's compare is the species ROW identity (`ptr ==
+   gy.youmonst.data`, read.c 2991; the killplayer decision itself is
+   made at SELECTION time, `Your_Own_Role / Your_Own_Race`, 2905-2908).
+   Fixed to `mon.mdata is ptr` (the identity compare, C's shape).
+2. **The C-2994 fall-through**: C's `if (killplayer) { ... done() }
+   else if (ptr == gy.youmonst.data) rehumanize();` FALLS THROUGH to
+   `kill_genocided_monsters()` (2994) on BOTH arms -- C's `done()`
+   ends the game, so the walk is only observable when the game does
+   not end, but the STRUCTURAL reading (and the port's DeathEvent
+   choke point, which the caller keeps processing) runs the walk on
+   the self arm too.  The port had an early `return events` that
+   skipped it; removed.
+3. **`test_genocide_self_genocide_kills_the_hero`**: the fixture sets
+   the hero's species row to the band scan's first genocidable pick
+   (`_genocidable_row`, the same gates the scan runs -- the test
+   cannot drift from it); pins the disclosure + "Wiped out" lines,
+   the `DeathEvent(target="player", by="genocidal confusion")`,
+   `hp == -1` / `alive is False`, the `G_GENOD` marking, and the
+   goblin's survival (a different species).
+
+**Verification:** suite 2829 -> **2830 green**, mypy clean (185
+files), flake8 + black clean.  Mutation check 3/3 caught (mnum
+compare restored -> 1; the DeathEvent append dropped -> 1; the whole
+self arm neutered -> 1); restore -> green.  No ledger row touched
+(the arm's rows were Wave 129's; this wave only re-grounded the
+production code + added the pin).  `LANDED_SYSTEMS` UNCHANGED.
+
+**Facts found while reading (for the record):** the human row is
+`G_NOGEN` in BOTH the C table (monsters.h 2600) and the port's
+monst_data.py (8700) -- the port is faithful, and the hero's own
+species can never be the band scan's pick or rndmonst's answer; C's
+self-genocide is reachable ONLY through the typed prompt (or the
+cursed free pass landing on the hero's row -- the port's cursed arm
+has no species gate beyond the G_GENO check, so a hero-row
+`rndmonst()` answer would reach the arm through the fixed compare).
+
 ## Wave 129: the scroll of genocide and the scroll of amnesia (2829 green)
 
 **Why:** HANDOFF §5 step 1: the remaining scroll STUBs --

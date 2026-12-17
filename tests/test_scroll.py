@@ -65,6 +65,7 @@ from core.monst import (
     PM_ORC,
     PM_QUIVERING_BLOB,
 )
+from core.events import DeathEvent
 from core.monst_defs import G_GENO, G_GENOD
 from core.invent import type_name_known
 from core.rules import apply_damage, run_effects
@@ -3286,6 +3287,44 @@ def test_genocide_cursed_sends_in_some():
     ]
     assert w.mon_state.mvitals[mndx].mvflags & G_GENOD
     assert sum(1 for a in w.actors.values() if a.alive) >= 2  # the hero + the sends
+
+
+def test_genocide_self_genocide_kills_the_hero():
+    """C 2905-2908 + 2969-2990 (the killplayer arm): the picked species
+    IS the hero's own -- C's typed prompt decides at selection time
+    (Your_Own_Role / Your_Own_Race -> killplayer), uhp = -1 (the port's
+    hp = -1) and the death rides the DeathEvent choke point (the port's
+    done(GENOCIDED) equivalent).  The port's band-scan pick cannot model
+    a typed name (and the human row is G_NOGEN in BOTH tables, so it is
+    never the scan's pick), so the fixture sets the hero's species ROW
+    to the band's first genocidable -- the arm the porting session left
+    UNTESTED (flake8's F821 found its missing DeathEvent import; an
+    untested arm's NameError is invisible to pytest).  The production
+    compare is the ROW identity (`mon.mdata is ptr`, C's `ptr ==
+    gy.youmonst.data`) -- the old `mnum` compare was dead code (the
+    port's hero mnum is -1)."""
+    w = make_world(monsters=[_goblin_monster()])
+    mndx, cand = _genocidable_row(w)
+    w.hero.mdata = cand  # C: the hero's race IS the picked species
+    scr = add_scroll(w, make_scroll(ScrollType.GENOCIDE, otyp=1))
+    ev = read(w, scr, SeqRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        # otyp 1 is un-discovered on a fresh world (the disclosure
+        # line's gate, C 1732-1733)
+        "You have found a scroll of genocide!",
+        f"Wiped out all {cand.pmnames[2]}s.",
+    ]
+    deaths = [e for e in ev if isinstance(e, DeathEvent)]
+    assert [d.target for d in deaths] == ["player"]
+    assert [d.by for d in deaths] == ["genocidal confusion"]
+    assert w.hero.hp == -1 and not w.hero.alive
+    assert w.mon_state.mvitals[mndx].mvflags & G_GENOD
+    # C 2994: kill_genocided_monsters runs after BOTH arms (the
+    # if (killplayer) / else falls through); the goblin is a DIFFERENT
+    # species, so it survives the walk.
+    goblin = next(a for a in w.actors.values() if a.mnum == PM_GOBLIN)
+    assert goblin.alive
 
 
 def test_amnesia_plain_ladder_both_arms():
