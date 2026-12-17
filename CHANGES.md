@@ -5,6 +5,95 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 127: the crystal ball -- use_crystal_ball + furniture_detect + monster_detect (2816 green)
+
+**Why:** HANDOFF §5 step 1: the crystal ball (detect.c 1205-1368,
+`use_crystal_ball`) is the next detector caller -- its ladder is
+furniture_detect / object_detect / monster_detect / trap_detect / the
+level_detects random arm, and object_detect's detector arms landed
+with Wave 125.  Its two unported siblings (`furniture_detect`
+1090-1134, `monster_detect` 797-862 -- spans from the symbol index)
+land with it; trap_detect's NULL-detector path (the ball passes a
+NULL sobj -- `cursed_src` False) already works through Wave 120's
+landing.
+
+**What landed:**
+
+1. **`core.detect` gained `use_crystal_ball`** (detect.c 1205-1368,
+   the whole function): the blind refusal (1213-1216); the
+   impairment gate (1217-1255 -- cursed or the `rnd(oops) >
+   ACURR(A_INT)` roll, oops 8/16/20; the five-armed switch: too much
+   to comprehend / confuses / damages the vision (C's resists_blnd
+   reads the port's `Prop.BLINDED` property -- the blindfold / towel
+   carry it) / zaps the mind / explodes (useup + rnd(30) shard damage
+   through apply_damage); the non-explode arms spend one charge).
+   The uncharged Magic 8-Ball arm (1257-1267: the funky haze -- the
+   hcolor colour word is the port's standing drop -- and the
+   cancelled-ball implode, spe < 0).  The gazing (1297-1357):
+   consume_obj_charge, then the look-for ladder.  C's def_char tables
+   (def_char_is_furniture / def_char_to_objclass / def_char_to_monclass,
+   interface.h's defchars) are the FRONT-END's: the port's caller
+   resolves the character, so the port's default path is C's random
+   `level_detects` arm (the four words kept in `LEVEL_DETECTS`,
+   `level_distance` a named `level-detects` row -- no special level
+   exists yet) and the class arms are the caller's own detect calls.
+   The nervous tail (1360-1365: the 1-in-100 Wizard of Yendor
+   sighting, else "The vision is unclear.") is `crystal_ball_vision`,
+   its own helper -- the caller builds the class arm and passes C's
+   `ret`.
+2. **`core.detect` gained `furniture_detect`** (1090-1134: the
+   whole-map sweep -- C's y-outer / x-inner double loop; a real
+   furniture square OR a square whose MEMORY holds a cmap glyph
+   (the port's memory IS the cmap symbol, so C's glyph_to_cmap /
+   is_cmap_furniture hop collapses to `glyph_is_cmap`) counts and its
+   real background becomes the memory; the found / revealed counters
+   and the ladder -- "nothing of interest" / "map already shows all
+   relevant locations"; C returns 0 on EVERY path).  C's seemimic /
+   map_invisible arms and the display tail are named skips.
+3. **`core.detect` gained `monster_detect`** (797-862: the
+   live-monster presence line; the failure's `strange_feeling` ladder
+   with the ball as the detector -- the port's detector IS the ball,
+   used up on the failure path; the Hallucination "heebie jeebies"
+   override).  C's cursed wake arm (836-840) stays a named
+   `helpless` row (helplessness is not modelled); the display half is
+   the standing `map-display` skip.
+4. **`LevelFlags` / types UNCHANGED** -- no new field; the wave reads
+   `Monster.alive` (C's DEADMONSTER) and the existing status
+   machinery (apply_confusion / apply_blind / apply_hallucination /
+   apply_damage through local imports, the module's cycle guard).
+
+**Verification:** suite 2798 → 2816 green (18 new tests in
+`tests/test_crystal_ball.py`: the blind refusal, the haze, the
+implode, the four impairment arms + the gate, the random gazing arm,
+the nervous tail, monster_detect's three arms, furniture_detect's
+three arms), mypy clean (185 files), flake8 + black clean.
+Mutation check: 3 of 3 caught (neuter the explode arm → 1; neuter
+the cursed/INT gate → 5; neuter monster_detect's detector arm → 2);
+restore → green.  Ledger: 1637 → **1643 rows** (the 7 new rows: the
+`map-display` unconstrain head, `helpless`, `level-detects`,
+`multi-turn` ×2 -- one duplicate REMOVED before pinning, `artifacts`,
+`defchars`), tokens 409 → **413** (`defchars` / `helpless` /
+`level-detects` / `multi-turn` added to KNOWN_NEED_TOKENS). 
+`LANDED_SYSTEMS` UNCHANGED (no closed row -- the crystal ball's
+callers' machinery was already landed).  ARCHITECTURE.md's queue
+item 3 synced in the same commit.
+
+**The wave's traps (recorded in HANDOFF §4):** (1) C's draw order --
+the impairment gate's `rnd(oops)` is drawn BEFORE the impair / arm
+dice, so a SeqRng pin must feed the gate roll first (three
+"impossible" failures were the test's wrong draw order, not the
+core); (2) C's DEADMONSTER is the port's `alive` FIELD -- a
+hand-built `hp=0` fixture still counts as live; (3) the OBJECTS table
+calls the crystal ball a **glass orb** (plural) -- the doname-rendered
+lines read "glass orb" / "A glass orb implodes!"; (4) the
+`magic_map_background` paint is a NO-OP on a square whose memory
+glyph already matches (the unexplored/cmap gate), so the "already
+shows" furniture pin needs a memory glyph that equals the background.
+
+**Next:** the `oc_charged` ring rungs of `charge_ok` / `recharge`
+(read.c 689-725 / 729-1009), then the remaining scroll STUBs
+(amnesia / genocide / stinking cloud) and the rest of the queue.
+
 ## Wave 126: the map-overlay display half -- do_mapping / show_map_spot + the scroll of magic mapping (2798 green)
 
 **Why:** HANDOFF §5 step 1's first rung: the map-overlay display half

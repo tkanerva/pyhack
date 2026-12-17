@@ -130,7 +130,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     clone cloud cold comes-loose command-queue conf-erode-flip
     conflict container-impact containers corpse corpse-look corpses
     credit credit-report cursed-items customer-name dead-code-arm deafness
-    death-text debt-words debug dig discovery disease-state
+    death-text debt-words debug defchars dig discovery disease-state
     displaced displacement display doff-wear door-block-entry door-stance
     drawbridge eaten-food-tables eating ecmd-fail edog elbereth
     encumber-msg engrave engulf exercise experience exploding-wands
@@ -141,21 +141,21 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     grab grab-hold grab-unsolid grave gravesickness grease-state
     grid-bugs growth_tables guard guards half-damage hallucination
     hero-breaks hero-catch hero-gender hero-position-memory hero-terrain hero-weapon
-    hidden-monster hiding hit-inc hmon hole-trap holes
+    helpless hidden-monster hiding hit-inc hmon hole-trap holes
     hunger-goal ice-slide identification in-flight-breakage instruments inventory-redraw
     invisibility invisible-state ironbars item-destruction item-drain itemized-pay
     justpicked kicked kicked-location kickstr killed knockback
     kops lamp-state large-stacks leash leprechauns level-system
     levitation lich-quests lifesaving likes-gems likes_gems lined-up-stand-in
     liquid-namer lit-object livelog lizard loadstone-awareness los-vision
-    luck m2-greedy mail makemon map-display mapseen
+    level-detects luck m2-greedy mail makemon map-display mapseen
     marcher martial mb_trapped mcastu mdamageu mdefend
     meateating menu message-gating mfrozen mhitm-ad migration
     mimic mind-flayer minions mintrap minvis+mspeed mnexto
     mon-death mon-explodes-typed mon-moving mon-nam mon-state mon-stun
     mon-worn mon-worn-gear monflee monster-blind monster-items monster-ranged
     monster-sight monster-spawn monster-targets move-context move-counter movement-multipliers
-    mpickobj mseenres msg-pacing mspeed multi multi-turn-stun
+    mpickobj mseenres msg-pacing mspeed multi multi-turn multi-turn-stun
     muse mute new-epri-allocation newsym noise noteleport
     obj-migrating occupation occupation-interrupt offmap oid-pricing opoisoned
     option-system options orcus-level paralysis paralyze passive

@@ -769,9 +769,14 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    landed in Wave 126 (`do_mapping` / `show_map_spot` / the
    magic-mapping scroll -- the `read.c 2102-2154` row is closed; the
    overlay's window tail -- browse_map / map_redisplay / room_
-   discovered -- stays a named `map-display` skip).  What is left is
-   the crystal ball (the next detector caller, detect.c 1345/1350)
-   and the `oc_charged` ring rungs of `charge_ok` / `recharge`.
+   discovered -- stays a named `map-display` skip); and the crystal
+   ball landed in Wave 127 (`use_crystal_ball` / `furniture_detect` /
+   `monster_detect` / `crystal_ball_vision` -- detect.c 797-862 /
+   1090-1134 / 1205-1368; the defchars class ladder stays the
+   front-end's, the random level_detects arm is the port's default,
+   and the `level-detects` / `defchars` / `helpless` / `multi-turn`
+   tokens are new ledger rows).  What is left is the
+   `oc_charged` ring rungs of `charge_ok` / `recharge`.
 4. **The polymorph wave** (PLAN-POLYMORPH.md -- still "planned,
    nothing implemented"): the single biggest source of named skips
    (`poly_when_stoned`, `slimer`, the chameleon / mimic rows, the

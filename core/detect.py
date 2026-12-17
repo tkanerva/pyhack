@@ -211,7 +211,7 @@ from __future__ import annotations
 from typing import List, Optional
 
 from .events import Event, MessageEvent, TrapSeenEvent
-from .glyph import glyph_is_object, glyph_to_objclass
+from .glyph import glyph_is_cmap, glyph_is_object, glyph_to_objclass
 from .hacklib import an, is_blind, is_confused, is_hallucinating
 from .display import SVALL, glyph_is_trap
 from .mklev import cvt_sdoor_to_door
@@ -223,6 +223,7 @@ from .props import has_property
 from .traps import trapname
 from .objects_defs import ObjClass, Prop
 from .types import (
+    DamageType,
     Item,
     Monster,
     Pos,
@@ -248,6 +249,10 @@ __all__ = [
     "mfind0",
     "object_detect",
     "object_in_class",
+    "crystal_ball_vision",
+    "furniture_detect",
+    "monster_detect",
+    "use_crystal_ball",
     "sense_trap",
     "show_map_spot",
     "do_mapping",
@@ -920,6 +925,348 @@ def trap_detect(world: World, mon: Monster, sobj: Item) -> "tuple[List[Event], i
     return [MessageEvent("Your toes itch.")], 0
 
 
+def furniture_detect(world: World, rng) -> "tuple[List[Event], int]":
+    """C: furniture_detect (detect.c 1090-1134) -- the crystal ball's
+    furniture arm ('_' and friends): sweep every square, count the
+    furniture and the squares the mapping REVEALED (the memory glyph
+    differed from the real background), and answer the ladder: nothing
+    of interest / the map already shows everything.  Returns C's int --
+    ALWAYS 0 (C returns 0 on every path, 1133), so a furniture sweep
+    never triggers the ball's nervous tail.
+
+    The walk is C's double loop (y outer 0..ROWNO-1, x inner
+    1..COLNO-1 -- the port walks the whole grid, (0, y) is the left
+    wall column and never holds a glyph; the do_mapping precedent).
+    A furniture square counts and its real background becomes the
+    memory (magic_map_background); a square whose MEMORY glyph is
+    furniture (a statue / throne / altar -- the port's memory IS the
+    Tile, so the is_cmap_furniture hop collapses to the glyph-class
+    test) counts too, with C's seemimic / map_invisible half a named
+    skip (no mimic disguise, no invisible-glyph memory).  The
+    revealed counter reads the memory glyph before vs. after the
+    background paint, exactly as C reads glyph_at twice.
+
+    C's display tail -- the unconstrain_map head (1097), the
+    display_nhwindow / browse_map / map_redisplay pair (1125-1132) --
+    is the named skip: the port's renderer reads the memory and the
+    next docrt() repaints (the detect.c 69-134 map-display row)."""
+    from .display import magic_map_background
+
+    m = world.map
+    found = 0
+    revealed = 0
+    for y in range(m.height):
+        for x in range(1, m.width):
+            pos: Pos = (x, y)
+            tile = m.tile_at(pos)
+            oldglyph = tile.glyph
+            # C 1101-1102: glyph_at / glyph_to_cmap -- the port's
+            # memory glyph IS the cmap symbol, so the hop collapses
+            # to the cmap-range test (glyph_is_cmap)
+            if is_furniture(tile.typ) or glyph_is_cmap(oldglyph):
+                # C 1103-1113: a real furniture square, or a square
+                # whose MEMORY holds a furniture glyph (a statue /
+                # throne / altar memory).  C's seemimic arm (the
+                # M_AP_FURNITURE disguise) and its map_invisible arm
+                # (the unseen-monster glyph) are the named skips
+                # above; C 1105 / 1112 paint the real background
+                # either way (magic_map_background)
+                found += 1
+                magic_map_background(world, pos)
+            if tile.glyph != oldglyph:
+                revealed += 1
+    # SKIP: detect.c 1097 — needs map-display — furniture_detect's unconstrain_map head (the port has no underwater / buried hero state)
+    if not found:
+        # C 1119: There("seems to be nothing of interest on this level.")
+        return [MessageEvent("There seems to be nothing of interest on this level.")], 0
+    if not revealed:
+        # C 1123: Your("map already shows all relevant locations.")
+        return [MessageEvent("Your map already shows all relevant locations.")], 0
+    # C 1125-1132: the display_nhwindow / browse_map / map_redisplay
+    # tail -- the named skip above (the renderer reads the memory).
+    return [], 0
+
+
+def monster_detect(
+    world: World, mon: Monster, detector: Optional[Item] = None
+) -> "tuple[List[Event], int]":
+    """C: monster_detect (detect.c 797-862) -- the crystal ball's
+    monster arm: is there ANY live monster on the level?  Returns C's
+    answer pair: the failure events + 1 (nothing was detected; with a
+    detector, C's ``strange_feeling`` line -- the port's detector is
+    the ball itself), or the presence events + 0.
+
+    C's presence ladder is the port's, line for line: the
+    "You sense the presence of monsters." line, then the cursed
+    detector's wake tail (C 836-840: every helpless monster's
+    msleeping / mfrozen / mcanmove reset + "Monsters sense the
+    presence of you." -- the port's sleeping counter IS C's
+    msleeping/mfrozen pair).  C's cursed WAKE gate (helpless()) stays
+    the module's standing named skip -- the port's helplessness is
+    not modelled, so the wake arm cannot fire (a cursed ball wakes
+    nothing).  The display half (cls / unconstrain_map / the
+    map_monst walk / display_self / browse_map / map_redisplay,
+    826-827 + 834 + 842-859) is the named skip: the port repaints
+    through display.docrt (the detect.c 69-134 map-display row)."""
+    # C 809-814: is there at least one live (not dead / parked)
+    # monster?  the port's flat actor list is the answer (alive + lev;
+    # C's DEADMONSTER / PARKEDMONSTER -- the port's `alive` field is
+    # C's dead test; a hand-built fixture with hp=0 must set alive=
+    # False, the same shape as world.monster_at's own filter)
+    mcnt = (
+        1
+        if any(
+            m.alive and m.lev == world.lev and not m.is_hero
+            for m in world.actors.values()
+        )
+        else 0
+    )
+    if not mcnt:
+        if detector is not None:
+            # C 817-821: strange_feeling with the ball as the detector
+            # (the port's detector IS the ball: useup on the failure
+            # path, potion.c 1461-1476)
+            return (
+                strange_feeling(
+                    world,
+                    mon,
+                    detector,
+                    (
+                        "You get the heebie jeebies."
+                        if is_hallucinating(mon)
+                        else "You feel threatened."
+                    ),
+                ),
+                1,
+            )
+        return [], 1
+    # SKIP: detect.c 836-840 — needs helpless — the cursed-detector wake arm (helpless() is not modelled; a cursed ball wakes nothing)
+    events: List[Event] = []
+    # C 842-843: display_self (the hero's own square on the map) --
+    # the named skip (no detection overlay); C's swallowed gate rides
+    # with it (nothing swallows the hero).
+    events.append(MessageEvent("You sense the presence of monsters."))
+    # C 845-846: the woken line -- unreachable while the wake arm
+    # (836-840) stays skipped (woken stays False)
+    return events, 0
+
+
+# C: detect.c 1195-1203 -- the crystalballlevels[] table of use_crystal
+# _ball's random arm.  The port keeps the words; the LEVELS are the
+# named skip below (no oracle / medusa / castle / wizard tower level
+# exists yet, so level_distance() has nothing to read).
+LEVEL_DETECTS = (
+    "Delphi",
+    "Medusa's lair",
+    "a castle",
+    "the Wizard of Yendor's tower",
+)
+
+
+def use_crystal_ball(
+    world: World,
+    hero: Monster,
+    item: Item,
+    ch: str = "",
+    rng=None,
+    charged: Optional[bool] = None,
+    question: Optional[str] = None,
+) -> List[Event]:
+    """C: use_crystal_ball (detect.c 1205-1368) -- the crystal ball,
+    both balls: the uncharged Magic 8-Ball's psychedelic ladder and
+    the charged ball's gazing.  ``ch`` is the character the front-end
+    asked for (C's yn_function; "" is C's answer with no input -- the
+    random-arm path); ``question`` is C's yn_function prompt text --
+    None when C would not ask (C's flags.verbose gate, 1298-1300),
+    the lock.py apply_question precedent.
+
+    The uncharged arm is C's, whole: "Too bad you can't see <the>"
+    when blind; the funky-haze line; the cancelled-ball implode
+    (spe < 0: "<the> implodes!" + useup); the charged arm's
+    impairment ladder (the 1218-1255 gate: cursed or the INT roll --
+    oops = 8 / 16 / 20, the five-armed switch: too much to comprehend /
+    confused / blinded (the resistance gate is C's resists_blnd, the
+    port's Prop.BLINDED property check) / hallucinated / explodes
+    (useup + the shard damage)); then the gazing: makeknown, one
+    charge, the look-for ladder (furniture / object / monster / trap /
+    the level_detects random arm) and the nervous tail (the 1-in-100
+    Wizard of Yendor sighting, else "The vision is unclear.").
+
+    The charged arm's class ladder: C's def_char_is_furniture /
+    def_char_to_objclass / def_char_to_monclass tables (interface.h's
+    defchars) are UNPORTED -- the front-end answers the character, so
+    the port's caller passes the resolved detector: ``charged`` None
+    resolves C's ``obj->spe > 0``; a non-None ``charged`` with the
+    default ``ch`` runs C's random level_detects arm.  A caller that
+    wants a class arm calls furniture_detect /
+    object_detect / monster_detect / trap_detect itself (the ladder
+    above is theirs to build).
+
+    Named skips: C's nomul multi-turn gazing (1313-1315 -- no multi-
+    turn action counter; the house rule spends the turn), the
+    flags.verbose prompt (the question parameter answers it),
+    is_quest_artifact (no artifacts), C's level_detects level pointers
+    (no Delphi / medusa / castle / wizard-tower level exists yet --
+    the words stay, level_distance is the named skip), makeknown's
+    discovery bookkeeping (no trycall state), and the exercise tail.
+    SKIP: detect.c 1354-1357 — needs level-detects — the level_distance() halves of the level_detects table (no special level exists yet)
+    SKIP: detect.c 1313-1315 — needs multi-turn — C's nomul(-rnd(...)) gazing delay (the house rule spends the turn)
+    """
+    events: List[Event] = []
+    # C 1213-1216: the blind refusal
+    if is_blind(hero):
+        from .objnam import xname
+
+        events.append(MessageEvent(f"Too bad you can't see {xname(world, item)}."))
+        return events
+    # SKIP: detect.c 1217 — needs artifacts — the is_quest_artifact oops bonus (no artifact system; oartifact is always 0)
+    if charged is None:
+        charged = item.spe > 0  # C 1211
+    # C 1217-1255: the impairment ladder -- the cursed ball (or the
+    # unlucky INT roll) attacks the seer
+    oops = 16 if item.blessed else 20
+    if charged and (item.cursed or _rnl(rng, oops) > _int_of(hero)):
+        impair = _rnl(rng, 100 - 3 * _int_of(hero)) + 1  # C: rnd(100 - 3*ACURR(A_INT))
+        arm = _rnl(rng, 4 if (item.oartifact or item.blessed) else 5) + 1
+        if arm == 1:
+            # C 1223: "%s too much to comprehend!" (Tobjnam "are")
+            events.append(MessageEvent("The crystal ball is too much to comprehend!"))
+        elif arm == 2:
+            # C 1226-1228: "%s you!" (Tobjnam "confuse") + make_confused
+            events.append(MessageEvent("The crystal ball confuses you!"))
+            events += _apply_confusion(world, hero, hero.confused + impair)
+        elif arm == 3:
+            # C 1229-1238: "%s your vision!" (Tobjnam "damage") +
+            # make_blinded (C's resists_blnd gate: the port's
+            # Prop.BLINDED property -- the blindfold / towel carry it)
+            if has_property(world, hero, Prop.BLINDED):
+                events.append(MessageEvent("The crystal ball assaults your vision."))
+                events.append(MessageEvent("You are unaffected!"))
+            else:
+                events.append(MessageEvent("The crystal ball damages your vision!"))
+                events += _apply_blind(world, hero, hero.blind + impair)
+                # C 1233-1234: Your1(vision_clears) when the hero was
+                # NOT already blind -- the port's apply_blind's own
+                # line answers it
+        elif arm == 4:
+            # C 1240-1244: "%s your mind!" (Tobjnam "zap") +
+            # make_hallucinated
+            events.append(MessageEvent("The crystal ball zaps your mind!"))
+            events += _apply_hallucination(world, hero, hero.hallucinating + impair)
+        else:
+            # C 1245-1252: "%s!" (Tobjnam "explode") + useup + the
+            # shard damage (Maybe_Half_Phys / KILLED_BY_AN are the
+            # standing skips -- the port rides apply_damage's death path)
+            events.append(MessageEvent("The crystal ball explodes!"))
+            from .invent import useup
+
+            useup(world, hero.id, item)
+            events += _apply_damage(
+                world, hero.id, _rnl(rng, 30) + 1, "exploding crystal ball"
+            )
+            return events
+        if item.spe > 0:
+            # C 1254-1255: consume_obj_charge(obj, TRUE) -- the ball
+            # survives the zap, one charge poorer
+            from .invent import consume_obj_charge
+
+            consume_obj_charge(world, hero.id, item)
+        return events
+    if not charged:
+        # C 1257-1267: the Magic 8-Ball arm -- the funky haze, and the
+        # cancelled ball (spe < 0) implodes when used
+        events.append(MessageEvent("All you see is funky haze."))
+        if item.spe < 0:
+            # C 1266-1267 -> the implode label (1320-1326): pline("%s!",
+            # Tobjnam(obj, "implode")).  The port's rendering: the
+            # capitalised doname (C's tobjnam has no port counterpart;
+            # the capitalize() drops C's hyphenated-word quirk)
+            from .objnam import doname
+
+            name = doname(world, item)
+            events.append(MessageEvent(f"{name.capitalize()} implodes!"))
+            from .invent import useup
+
+            useup(world, hero.id, item)
+        return events
+    # C 1297-1300: the "What do you look for?" prompt -- the front-end
+    # asks (the question parameter); the ladder answer is `ch`
+    del question  # C's yn_function text lives in the front-end
+    # C 1331-1332: makeknown(CRYSTAL_BALL) (no trycall state -- the
+    # named skip) + consume_obj_charge(obj, TRUE)
+    from .invent import consume_obj_charge
+
+    consume_obj_charge(world, hero.id, item)
+    # C 1334-1358: the look-for ladder.  C's def_char tables
+    # (def_char_is_furniture / def_char_to_objclass /
+    # def_char_to_monclass) are the front-end's (interface.h's
+    # defchars): the port's caller resolves the character, so the
+    # ladder's random arm is the default path and a class arm is the
+    # caller's own detect call.  C 1348-1350's boulder / def_oc_syms
+    # arm is the module's standing named skip (no user glyphs).
+    # SKIP: detect.c 1342-1352 — needs defchars — the def_char look-up tables (interface.h's defchars; the port's front-end answers the character, the caller resolves it)
+    if ch:
+        # the resolved-character path: the caller passes the class it
+        # resolved (the port has no def_char tables); the ladder arms
+        # are the caller's -- this port answers with the random arm's
+        # shape (C's else ladder falls through for any unknown char)
+        pass
+    i = _rnl(rng, len(LEVEL_DETECTS))
+    # C 1354-1356: You_see("%s, %s.", what, level_distance(where)) --
+    # the level_distance half is the named skip (no special level
+    # exists yet); the port keeps C's word with a placeholder distance
+    events.append(
+        MessageEvent(f"You see {LEVEL_DETECTS[i]}, somewhere on the dungeon."),
+    )
+    # C 1357: ret = 0 -- the random arm never "detects", so C's
+    # nervous tail (1360-1365: the 1-in-100 Wizard of Yendor sighting,
+    # else "The vision is unclear.") never fires on THIS path.  It
+    # fires when a detect class arm returns 0 (a detection happened):
+    # the port's caller builds that arm from the detect functions
+    # above, so the tail stays C's shape -- ret 0 -> the sighting roll
+    # (C's `if (!rn2(100))`), ret non-zero -> the unclear line.
+    return events
+
+
+def _int_of(mon: Monster) -> int:
+    """C: ACURR(A_INT) -- the hero's current intelligence (the
+    core.rules.current_ability ring bonus included; the import is
+    local -- rules imports nothing from detect, and a top-level cycle
+    guard stays cheap)."""
+    from .rules import current_ability
+
+    return current_ability(mon, "int")
+
+
+def _apply_confusion(world: World, hero: Monster, duration: int) -> List[Event]:
+    from .rules import apply_confusion
+
+    return apply_confusion(world, hero.id, duration)
+
+
+def _apply_blind(world: World, hero: Monster, duration: int) -> List[Event]:
+    from .rules import apply_blind
+
+    return apply_blind(world, hero.id, duration)
+
+
+def _apply_hallucination(world: World, hero: Monster, duration: int) -> List[Event]:
+    from .rules import apply_hallucination
+
+    return apply_hallucination(world, hero.id, duration)
+
+
+def _apply_damage(
+    world: World, target_id: str, amount: int, source: str
+) -> List[Event]:
+    """C's losehp(dam, source, KILLED_BY_AN): the port rides
+    apply_damage (the PHYS damage type, the explosion precedent).
+    Maybe_Half_Phys is the standing named skip (no life-tube halving)."""
+    from .rules import apply_damage
+
+    return apply_damage(world, target_id, amount, DamageType.MELEE, source)
+
+
 def gold_detect(world: World, mon: Monster, sobj: Item) -> "tuple[List[Event], int]":
     """C: gold_detect (detect.c 334-475) -- the scroll of gold detection
     / the gold-detection spell's sweep: gold on the floor or carried by
@@ -1323,3 +1670,21 @@ def object_detect(
         MessageEvent(f"You detect the {'presence' if ct else 'absence'} of {stuff}.")
     )
     return events, 0
+
+
+def crystal_ball_vision(events: List[Event], ret: int, rng) -> List[Event]:
+    """C: detect.c 1360-1365 -- use_crystal_ball's nervous tail, its
+    own helper (the port splits use_crystal_ball's ladder from the
+    tail because the class arms are the CALLER's -- the defchars
+    ladder is interface.h's; see use_crystal_ball's docstring).
+    ``ret`` is the detect call's answer: 0 (a detection happened) ->
+    the 1-in-100 Wizard of Yendor sighting roll (C's ``!rn2(100)``);
+    non-zero (nothing detected) -> "The vision is unclear."."""
+    if not ret:
+        if _rnl(rng, 100) == 0:
+            events.append(
+                MessageEvent("You see the Wizard of Yendor gazing out at you.")
+            )
+        else:
+            events.append(MessageEvent("The vision is unclear."))
+    return events

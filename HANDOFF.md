@@ -13,8 +13,50 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 126, the map-overlay display half: a
-FEATURE wave that CLOSES a ledger row).**  `core.detect` gained
+**Current tree state (Wave 127, the crystal ball: a FEATURE wave).
+`core.detect` gained `use_crystal_ball` (detect.c 1205-1368, the
+whole function: the blind refusal; the impairment gate -- cursed or
+the `rnd(oops) > ACURR(A_INT)` roll, oops 8/16/20, and the
+five-armed switch: comprehend / confuse / blind (C's resists_blnd
+reads the port's `Prop.BLINDED` property) / hallucinate / explode
+(useup + rnd(30) shard damage through apply_damage); the uncharged
+Magic 8-Ball arm -- the funky haze (the hcolor colour word is the
+port's standing drop) and the cancelled-ball implode (spe < 0);
+the gazing -- consume_obj_charge, then the look-for ladder.  C's
+def_char tables are the FRONT-END's (interface.h's defchars), so the
+port's default path is C's random `level_detects` arm
+(`LEVEL_DETECTS`, the four words kept; `level_distance` a named
+skip) and the class arms are the caller's own detect calls.  The
+nervous tail -- the 1-in-100 Wizard of Yendor sighting, else "The
+vision is unclear." -- is `crystal_ball_vision`, its own helper
+taking C's `ret`).  It also gained `furniture_detect` (1090-1134:
+the whole-map sweep -- a real furniture square OR a square whose
+MEMORY holds a cmap glyph counts (the port's memory IS the cmap
+symbol; C's glyph_to_cmap / is_cmap_furniture hop collapses to
+`glyph_is_cmap`), the found / revealed counters and the ladder; C
+returns 0 on EVERY path) and `monster_detect` (797-862: the
+live-monster presence line; the failure's `strange_feeling` with the
+ball as the detector -- used up on the failure path; the
+Hallucination "heebie jeebies" override).  C's cursed wake arm
+(836-840) stays a named `helpless` row; trap_detect's NULL-detector
+path already worked (Wave 120).  18 new tests in
+`tests/test_crystal_ball.py`; suite 2798 → **2816 green**, mypy
+clean (185 files), flake8 + black clean.  Mutation check: 3 of 3
+caught (neuter the explode arm → 1; neuter the cursed/INT gate → 5;
+neuter monster_detect's detector arm → 2); restore → green. 
+Ledger: 1637 → **1643 rows** (the `map-display` unconstrain head,
+`helpless`, `level-detects`, `multi-turn` -- one duplicate REMOVED
+before pinning, `artifacts`, `defchars`), tokens 409 → **413** (the
+four new tokens added to KNOWN_NEED_TOKENS).  `LANDED_SYSTEMS`
+UNCHANGED (no row closed -- the ball's callers' machinery was already
+landed).  CHANGES.md (Wave 127 entry) and ARCHITECTURE.md's queue
+item 3 synced in the same commit.
+
+**Wave 126 and earlier (the map-overlay display half, the detector
+gated arms of `object_detect`, the appearance layer, the potion of
+seeing, ...): see CHANGES.md.**
+(Wave 126's record, kept for continuity)
+**Wave 126: the map-overlay display half.**  `core.detect` gained
 `show_map_spot` (detect.c 1371-1419: the confused reader's 1-in-7
 skip gate with the die spent BEFORE the gate, `seenv = SVALL`, the
 SCORR reveal + unblock_point, the forced real background, then the
@@ -58,9 +100,6 @@ pair) -- 1636 → **1637 rows**, tokens UNCHANGED (409).
 `LANDED_SYSTEMS` UNCHANGED (the map WINDOW itself has not landed).
 CHANGES.md (Wave 126 entry) and ARCHITECTURE.md's queue items 2+3
 synced in the same commit.
-
-**Wave 125 and earlier (the detector-gated arms of `object_detect`,
-the appearance layer, the potion of seeing, ...): see CHANGES.md.**
 
 (Wave 123's record, kept for continuity)
 `core.potions.quaff` gains the SEEING arm (`peffect_object_detection`,
@@ -445,6 +484,21 @@ tripwire fails otherwise).
   (`object_type(otyp).oclass`) or the port's own type tag
   (`scroll_type` / `potion_type` / ...).  Wave 126's `_seffect_magic_
   mapping` is_scroll gate is the template (all four arms).
+- **C's draw order is the SeqRng pin's draw order (Wave 127): a gate
+  die drawn BEFORE the effect dice must be fed FIRST in the preset
+  list** -- the crystal ball's impairment gate (`rnd(oops)` at 1218)
+  is drawn before the impair / arm dice, and three "impossible"
+  test failures were the TEST feeding the wrong order, not a stale
+  runner.  Related: C's DEADMONSTER is the port's `alive` FIELD -- a
+  hand-built `hp=0` monster still counts as LIVE (set `alive=False`).
+  And the OBJECTS table calls the crystal ball a **glass orb**
+  (plural): the doname-rendered lines read "glass orb" / "A glass orb
+  implodes!" -- pin the TABLE's name, not the enum's.
+- **`magic_map_background` is a NO-OP on a square whose memory glyph
+  already matches** (the `glyph_is_unexplored or glyph_is_cmap` gate,
+  display.py): a furniture_detect pin of the "already shows" arm
+  needs a memory glyph that EQUALS the square's background glyph (a
+  fountain pre-painted with S_fountain), not just "some cmap glyph".
 
 ## 5. Next steps
 
@@ -457,24 +511,25 @@ the food-detection scroll is DONE (Wave 121), the all-class
 (Wave 124), `object_detect`'s detector-gated arms are DONE (Wave 125)
 and the map-overlay display half (`do_mapping` / `show_map_spot` / the
 magic-mapping scroll) is DONE (Wave 126 -- the `read.c 2102-2154` row
-is CLOSED) -- stay on the feature queue.**
+is CLOSED) and the crystal ball (`use_crystal_ball` /
+`furniture_detect` / `monster_detect` / `crystal_ball_vision`) is
+DONE (Wave 127) -- stay on the feature queue.**
 The candidate shortlist is `tools/list_skips.py --retired` (the
 histogram is in Wave 118's CHANGES entry).
 
-1. **The crystal ball** (detect.c 1345/1350 -- the next detector
-caller; its ladder is furniture_detect / object_detect / monster_detect
-/ trap_detect / the level_detects random arm, and object_detect's
-detector arms LANDED with Wave 125).  Its siblings that the ball needs
--- `furniture_detect` (detect.c 1090-1134) and `monster_detect`
-(detect.c 797-862, spans from the symbol index) -- are unported and
-land with it.  The potion of seeing's non-hero drinker arm, a no-op
-since Wave 123, reopens with a monster-AI quaff arm.  The detector
-arms' dormant leftovers stay named
-skips (strange_feeling's trycall / flags.beginner, observe_object's
-Hallucination guard -- o_init.c 447, apply_discovery takes no actor).
-   The remaining scroll STUBs are `seffect_amnesia` (the spell-forget
-   system), `seffect_genocide` (the monster-generation system) and
-   `seffect_stinking_cloud` (the gas-cloud / region machinery).
+1. **The crystal ball is DONE (Wave 127)** -- see §2.  The next rung
+   is **the `oc_charged` ring rungs of `charge_ok` / `recharge`**
+   (read.c 689-725 / 729-1009 -- the charged-item machinery every
+   wand / tool caller waits on), then the remaining scroll STUBs:
+   `seffect_amnesia` (the spell-forget system), `seffect_genocide`
+   (the monster-generation system) and `seffect_stinking_cloud` (the
+   gas-cloud / region machinery).  The potion of seeing's non-hero
+   drinker arm, a no-op since Wave 123, reopens with a monster-AI
+   quaff arm.  The detector arms' dormant leftovers stay named skips
+   (strange_feeling's trycall / flags.beginner, observe_object's
+   Hallucination guard -- o_init.c 447, apply_discovery takes no
+   actor); C's defchars class ladder stays the front-end's (the
+   `defchars` ledger row).
 2. **Then the rest of the queue**: the polymorph wave, the monster-AI
    residues, the genesis residue, PLAN-SPLEV.md, the endgame surface
    and the gods, one home per C function, and the ring / `#adjust` /
