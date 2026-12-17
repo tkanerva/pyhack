@@ -284,6 +284,16 @@ def objclass_to_glyph(oclass: int) -> int:
     return GLYPH_OBJ_OFF + int(oclass)
 
 
+def glyph_to_objclass(glyph: int) -> int:
+    """C: glyph_to_obj -- the remembered object's class.  The port's
+    object block is one glyph per CLASS (this module's docstring), so
+    the glyph IS the class -- no struct obj round-trip.  A non-object
+    glyph answers the RANDOM class (0, which draws nothing)."""
+    if not glyph_is_object(glyph):
+        return 0
+    return glyph - GLYPH_OBJ_OFF
+
+
 def glyph_is_cmap(glyph: int) -> bool:
     """C: glyph_is_cmap -- a terrain/feature symbol."""
     return GLYPH_CMAP_OFF <= glyph < GLYPH_CMAP_OFF + MAXPCHARS

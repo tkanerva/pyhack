@@ -120,6 +120,7 @@ YOU_FIELDS = [
     "uhs",
     "fainted",
     "umconf",
+    "uedibility",  # C: u.uedibility (the food-detection wave, detect.c 519)
     "twoweap",
     "skills",
     "intrinsics",

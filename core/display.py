@@ -380,6 +380,24 @@ def trap_at(world: World, pos: Pos) -> Optional[Trap]:
     return None
 
 
+def unmap_object(world: World, pos: Pos) -> None:
+    """C: unmap_object (display.c 408-438) -- remove something from the
+    memory when the hero realizes it is not there anymore.  Replace it
+    with a known trap or the background, never with another remembered
+    object.  C's engraving arm (spot_shows_engravings / erevealed) is a
+    named skip -- no engravings are placed yet; C's "dark-room square
+    turns dark" correction stays in core.display's STUB list (the
+    lighting half)."""
+    trap = trap_at(world, pos)
+    if trap is not None and trap.seen:
+        map_trap(world, pos, trap)
+    elif world.map.tile_at(pos).seenv:
+        map_background(world, pos)
+    else:
+        # C: the default val -- an unseen square remembers plain stone
+        world.map.tile_at(pos).glyph = cmap_to_glyph(Cmap.S_stone)
+
+
 def docrt(world: World) -> None:
     """C: docrt() -- the full redraw.  Recalculate the hero's view, then
     newsym() every location: what the hero can see is recorded, the
@@ -396,10 +414,17 @@ def docrt(world: World) -> None:
     `Tile.glyph`: the memory is only updated here, once per frame, not
     inside step()."""
     vision_recalc(world)
+    # C: vobj_at() reads the square's CURRENT pile top, so a stale
+    # remembered object (a detection map, gold_detect's clear_stale_map)
+    # is dropped by the next newsym of a visible square -- the same
+    # freshness docrt() gets from C.  object_at() filters pos /
+    # carrier / lev, so a CARRIED item (pos None) never leaks into the
+    # memory.
     objects: Dict[Pos, Item] = {}
-    for item in world.items.values():
-        if item.pos is not None and item.carrier is None and item.lev == world.lev:
-            objects[item.pos] = item
+    for pos in {it.pos for it in world.items.values() if it.pos is not None}:
+        top = object_at(world, pos)
+        if top is not None:
+            objects[pos] = top
     traps: Dict[Pos, Trap] = {
         t.pos: t for t in world.traps.values() if t.lev == world.lev
     }

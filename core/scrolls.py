@@ -359,8 +359,12 @@ SKIP: read.c 1983-1983 -- needs scroll-discovery -- seffect_punishment's gk.know
 SKIP: read.c 1991-2003 -- needs cloud -- seffect_stinking_cloud (NotImplementedError today)
 SKIP: read.c 2008-2012 -- needs blind-variant -- seffect_blank_paper's Blind "don't remember" line (the port's single line)
 SKIP: read.c 2015-2033 -- needs level-system -- seffect_teleportation's confused / cursed level_tele() arm (the demo is single-level; the plain scrolltele collapse)
-SKIP: read.c 2035-2044 -- needs map-display -- seffect_gold_detection -> gold_detect (detect.c 334-475; built on clear_stale_map / map_object / strange_feeling display machinery)
-SKIP: read.c 2046-2053 -- needs map-display -- seffect_food_detection -> food_detect (detect.c 478-594)
+SKIP: detect.c 413-474 -- needs map-display -- gold_detect's outgoldmap arm (cls / per-object map_object / browse_map / map_redisplay; the port repaints through docrt)
+SKIP: detect.c 69-134 -- needs map-display -- C's map browsing helpers (unconstrain_map / reconstrain_map / map_redisplay / browse_map / map_monst): the port's memory carries no detection overlay
+SKIP: detect.c 955-990 -- needs map-display -- display_trap_map (trap_detect's map half; sense_trap's seen+glyph half IS ported in core.detect)
+SKIP: detect.c 1032-1077 -- needs chest-trap -- trap_detect's chest / buried / door trap arms (detect_obj_traps; no chest / door trap memory -- the findone arms' skip)
+SKIP: potion.c 1461-1476 -- needs beginner-option -- strange_feeling's flags.beginner generic line and the dknown trycall (the scroll-discovery rows carry the call)
+SKIP: detect.c 351-400 -- needs steed -- gold_detect's steed / steedgold arms and the gold golem's self-reading (no steed / polymorphed-hero state)
 SKIP: read.c 2102-2154 -- needs map-display -- seffect_magic_mapping (the identification system is the unlock)
 SKIP: read.c 2157-2189 -- needs mail -- seffect_mail (no mail / quest-mail system)
 SKIP: read.c 2294-2339 -- needs swallow -- drop_boulder_on_player's u.uswallow head (2305-2308) and its Maybe_Half_Phys life-tube arm
@@ -2994,6 +2998,36 @@ def _seffect_identify(world: World, mon: Monster, scroll: Item, rng) -> List[Eve
     return events
 
 
+def _seffect_gold_detection(
+    world: World, mon: Monster, scroll: Item, rng
+) -> Tuple[List[Event], int]:
+    """C: seffect_gold_detection (read.c 2035-2044): the confused OR
+    cursed reader runs ``trap_detect(sobj)`` (detect.c 1010-1088, the
+    toes-itching arm -- core.trap_detect); everyone else runs
+    ``gold_detect(sobj)`` (detect.c 334-475, core.gold_detect).
+
+    Returns C's answer pair: the events and ``detected`` (C's int 0 /
+    1 as a bool).  C's ``if (...) *sobjp = 0`` (read.c 2043) is the
+    port's caller discipline: on the failure arm C's strange_feeling
+    USES THE SCROLL up itself, so read_scroll skips its own useup (the
+    FIRE / identify precedent); on the success arm the caller consumes
+    it as doread does.
+
+    No rng draw happens on any arm (the sweep is draw-free; C's only
+    draw, the fake gold pile's rnd(10), lives in the outgoldmap display
+    walk the port skips -- core.gold_detect's docstring).
+    """
+    from .detect import gold_detect, trap_detect
+
+    if is_confused(mon) or scroll.cursed:
+        return trap_detect(world, mon, scroll)
+    return gold_detect(world, mon, scroll)
+
+    # C's `*sobjp = 0` (2043) is the caller's `if not detected: return`
+    # below -- the failure arm's strange_feeling already used the scroll
+    # up, so doread's useup must not run a second time.
+
+
 # ------------------------------------------------------------
 # The command entry point (C: doread)
 # ------------------------------------------------------------
@@ -3078,6 +3112,16 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
         # so the caller's useup below is skipped (the FIRE precedent).
         events += _seffect_identify(world, actor, item, rng)
         return events
+    elif st is ScrollType.GOLD_DETECTION:
+        # C: on the failure arm seffect_gold_detection's
+        # strange_feeling uses the scroll up (read.c 2043), so the
+        # caller's useup below is skipped then (the FIRE / identify
+        # precedent); the success arm lets doread consume it.
+        ev, detected = _seffect_gold_detection(world, actor, item, rng)
+        events += ev
+        if detected:  # C's *sobjp = 0 (2043): the effect used the scroll
+            # up through strange_feeling -- doread's useup is skipped
+            return events
     else:
         # STUB: the C seffect_<name> port (see the module docstring;
         # the ledger rows above carry each STUB arm's C span)

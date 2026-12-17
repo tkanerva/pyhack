@@ -89,6 +89,54 @@ STUBs (announced here, never silently skipped):
     zeroes it on every level too); ``warnreveal()`` (the Warning
     intrinsic's own hook, allmain.c 346) is unported.
 
+The detection-map group (Wave 120, the gold-detection scroll's half of
+C's detect.c):
+
+  src/detect.c  check_map_spot()      261-309: an outdated object is
+                                      displayed on this square
+  src/detect.c  clear_stale_map()     317-331: the whole-map stale-data
+                                      sweep of a detection
+  src/detect.c  gold_detect()         334-475: gold on the floor or on
+                                      a monster (the outgoldmap arm is
+                                      C's cls/map_object map display --
+                                      a named skip: the port repaints
+                                      through display.docrt)
+  src/detect.c  trap_detect()         1010-1088: the confused / cursed
+                                      gold scroll's trap arm (the
+                                      display_trap_map map half 953-990
+                                      is a named skip; C's
+                                      display_trap_map / map_monst /
+                                      browse_map / map_redisplay /
+                                      unconstrain_map / reconstrain_map /
+                                      map_redisplay (detect.c 69-134 /
+                                      953-990) are ALL the remembered-
+                                      glyph map browsing the port has no
+                                      window for -- docrt() repaints)
+  src/potion.c  strange_feeling()     1461-1476: the failure line +
+                                      useup of the detector
+  src/display.c unmap_object()        in core.display (408-438)
+
+STUBs of the group (named, never silently skipped):
+
+  - C's outgoldmap / food_detect map arms (cls() + per-object
+    map_object(temp, 1) + browse_map(ter_typ, ...) + map_redisplay(),
+    detect.c 413-474 / 548-592): the port's map memory carries no
+    detection overlay -- the next display.docrt() repaints every
+    visible square from the real contents (the module's feel_location
+    lesson above), so the gold / food / trap squares simply show up
+    as floor items on the next frame.  The stale half (clear_stale_map
+    + unmap_object) IS ported, because the next docrt() of a visible
+    square would otherwise re-display the removed object.
+  - trap_detect's chest / door / buried arms (detect_obj_traps,
+    1032-1061 / 1062-1077): no chest / door trap memory in the port
+    (the findone arms' named skip above); the floor / ceiling trap
+    walk reads Trap.seen.
+  - the steed arms (u.usteed), the gold golem's self-reading
+    (gy.youmonst == PM_GOLD_GOLEM / findgold on the hero's pack) and
+    the steedgold feeling arm: no steed / polymorphed-hero state.
+  - C's gk.known / trycall sighting bookkeeping: no such global in the
+    port (the scroll-discovery system's own rows carry it).
+
 Simplifications (documented, not bugs):
 
   - the search keys off the terrain the level generator already wrote,
@@ -106,6 +154,7 @@ from __future__ import annotations
 from typing import List, Optional
 
 from .events import Event, MessageEvent, TrapSeenEvent
+from .glyph import glyph_is_object, glyph_to_objclass
 from .hacklib import an, is_blind
 from .mklev import cvt_sdoor_to_door
 from .mondata import hides_under, is_hider
@@ -113,17 +162,23 @@ from .monst import monname
 from .objects import ObjType, W_TOOL
 from .props import has_property
 from .traps import trapname
-from .objects_defs import Prop
-from .types import Monster, Pos, TerrainType, Trap, World
+from .objects_defs import ObjClass, Prop
+from .types import Item, Monster, Pos, TerrainType, Trap, World
 from .vision import do_clear_area, recalc_block_point, unblock_point
 
 __all__ = [
     "autosearch",
+    "clear_stale_map",
     "dosearch",
     "dosearch0",
     "find_trap",
     "findit",
+    "gold_detect",
     "mfind0",
+    "object_in_class",
+    "sense_trap",
+    "strange_feeling",
+    "trap_detect",
 ]
 
 # C: dosearch0's ring is hard-coded as ux-1..ux+1; the radius is here
@@ -513,3 +568,242 @@ def _findone(world: World, pos: Pos, found: _FoundThings) -> None:
         # C's num_invis arm (map_invisible(zx, zy)) -- a named skip
         # (no 'I' glyphs); the unseen monster simply stays unseen.
     # C: the `else if (unmap_invisible(...))` cleanup -- named skip.
+
+
+# ============================================================
+# The detection map (Wave 120: the gold-detection scroll's half of
+# detect.c -- clear_stale_map / gold_detect / trap_detect)
+# ============================================================
+
+
+def object_in_class(world: World, item: Item, oclass: int) -> Optional[Item]:
+    """C: o_in(otmp, oclass) (exploit.c / obj.h) -- the item itself when
+    it belongs to `oclass`, else the first gold piece / coin-class
+    member found inside its containers (a carried box counts even when
+    its contents are unknown -- C's o_in reads the cobj chain, not the
+    cknown gate).  None when nothing matches."""
+    if item.oclass == int(oclass):
+        return item
+    for child_id in item.contents:
+        child = world.items.get(child_id)
+        if child is None:
+            continue
+        if child.oclass == int(oclass):
+            return child
+        nested = object_in_class(world, child, oclass)
+        if nested is not None:
+            return nested
+    return None
+
+
+def check_map_spot(world: World, pos: Pos, oclass: int) -> bool:
+    """C: check_map_spot (detect.c 261-309) -- does this square show an
+    OUTDATED object of `oclass`?  "Outdated" means the memory displays
+    an object there that is not really on the floor (a corpse rotted,
+    gold was carried away), so a detection must wipe it or the next
+    docrt() re-displays it.  The material arm (C's blessed gold scroll
+    matching oc_material == GOLD) is a named skip -- the port has no
+    material identity on a hand-built item (Item carries no otyp for
+    these); the class arm IS the scroll-of-gold-detection path.
+
+    The port's memory glyph IS the class (core.glyph's per-class object
+    block), so C's glyph_to_obj round-trip collapses to
+    glyph_to_objclass.  C's monster-carried follow-up walk (the object
+    shown might be in a monster's pack) stays out: the port's memory
+    only ever holds FLOOR items (docrt / newsym filter carrier), so an
+    object glyph on a square with no floor item is stale by
+    construction."""
+    tile = world.map.tile_at(pos)
+    if not glyph_is_object(tile.glyph):
+        return False
+    shown = glyph_to_objclass(tile.glyph)
+    if shown != int(oclass):
+        return False
+    return not world.items_at(pos)
+
+
+def clear_stale_map(world: World, oclass: int) -> bool:
+    """C: clear_stale_map (detect.c 317-331) -- the whole-map sweep
+    before a detection: remove every stale display of `oclass` objects
+    so it cannot reappear once the detection completes.  TRUE when a
+    change was made.  C's walk is x 1..COLNO-1 / y 0..ROWNO-1;
+    (0, y) is the port's left wall column, which never holds an object
+    glyph, so the port walks the whole grid (same result)."""
+    from .display import unmap_object
+
+    change_made = False
+    m = world.map
+    for y in range(m.height):
+        for x in range(m.width):
+            pos = (x, y)
+            if check_map_spot(world, pos, oclass):
+                unmap_object(world, pos)
+                change_made = True
+    return change_made
+
+
+def _floor_items(world: World) -> List[Item]:
+    """C: the fobj chain -- every item lying on the floor of this level
+    (C's fobj includes buried objects through buriedobjlist; the port
+    has no buried-object state -- the named skip above)."""
+    return [
+        it
+        for it in world.items.values()
+        if it.pos is not None and it.carrier is None and it.lev == world.lev
+    ]
+
+
+def _live_monsters(world: World) -> List[Monster]:
+    """C: the fmon walk minus DEADMONSTER / PARKEDMONSTER -- every
+    living, acting monster of this level (the port's flat actor list
+    filters alive + lev, as world.monster_at does)."""
+    return [
+        m
+        for m in world.actors.values()
+        if m.alive and m.lev == world.lev and not m.is_hero
+    ]
+
+
+def _monster_carries(world: World, mon: Monster, oclass: int) -> bool:
+    """C's per-monster inner walk: does anything in this monster's pack
+    belong to `oclass` (a container counts through o_in's chain)?"""
+    return any(object_in_class(world, it, oclass) is not None for it in mon.inventory)
+
+
+def strange_feeling(
+    world: World, mon: Monster, detector: Item, text: str
+) -> List[Event]:
+    """C: strange_feeling (src/potion.c 1461-1476) -- the failure half
+    of a detection: the feeling line, then the detector is used up.
+    C's ``flags.beginner`` arm (the "have a strange feeling" generic
+    line) is a named skip -- the port has no beginner option; C's
+    ``trycall`` (the identified-detector's name call) has no port
+    state (the scroll-discovery system's rows).  The scroll of gold
+    detection's caller reads the return to decide who uses the scroll
+    up: this function USES THE DETECTOR up here (C's useup(obj)), and
+    the caller's *sobjp = 0 (read.c 2043) is the port's caller skipping
+    its own useup -- the FIRE / identify precedent."""
+    events: List[Event] = [MessageEvent(text)]
+    if detector is not None:
+        from .invent import useup
+
+        useup(world, mon.id, detector)
+    return events
+
+
+def sense_trap(world: World, trap: Trap, cursed_src: bool) -> None:
+    """C: sense_trap (detect.c) -- a trapped floor square becomes known
+    to the hero's memory: mark the trap seen and record its glyph.  C's
+    ``t = mk_trapped_trap(ttmp)`` twin-trap creation (a cursed source
+    turns a trap into its trapped-twin) is a named skip -- no twin-trap
+    state in the port (Trap has no ttyp twin; the cursed_src parameter
+    stays for C's shape and the display arm reads it the same).
+    Readers: trap_detect's display arm and the cursed gold scroll."""
+    trap.seen = True
+    from .display import map_trap
+
+    map_trap(world, trap.pos, trap)
+
+
+def trap_detect(world: World, mon: Monster, sobj: Item) -> "tuple[List[Event], int]":
+    """C: trap_detect (detect.c 1010-1088) -- the confused / cursed gold
+    scroll's arm: does the hero sense a trap?  Returns C's answer
+    pair (events, C's int): detected (0) -- the scroll stays; the
+    failure's events + 1 (nothing detected: strange_feeling's line,
+    the scroll used up).
+
+    C's chest / buried / door arms (detect_obj_traps, 1032-1061 and
+    1062-1077) are named skips -- no chest / door trap memory (the
+    findone arms above).  The floor / ceiling walk reads
+    world.traps (Trap.seen is the tseen state)."""
+    hero = world.hero
+    found = False
+    for trap in world.traps.values():
+        if trap.lev != world.lev or trap.disarmed or trap.triggered:
+            continue
+        if trap.pos != hero.pos:
+            # C: display_trap_map(cursed_src); return 0 -- the map half
+            # is the named skip above (docrt repaints; sense_trap keeps
+            # the trap seen for the memory)
+            sense_trap(world, trap, sobj.cursed)
+            return [], 0
+        found = True
+    # C's chest / door arms -- named skips above.
+    if not found:
+        # C: "Your toes stop itching." -- the port's plain plural (the
+        # hero has one pair of toes, the an() rule aside)
+        return strange_feeling(world, mon, sobj, "Your toes stop itching."), 1
+    # C: "Your toes itch." (traps exist, but only under you)
+    return [MessageEvent("Your toes itch.")], 0
+
+
+def gold_detect(world: World, mon: Monster, sobj: Item) -> "tuple[List[Event], int]":
+    """C: gold_detect (detect.c 334-475) -- the scroll of gold detection
+    / the gold-detection spell's sweep: gold on the floor or carried by
+    a monster (or inside a carried container -- o_in's chain), or in
+    the hero's own pack.  Returns C's answer pair (events, C's int):
+    detected (0) -- the scroll stays; the failure's events + 1
+    (nothing detected: the "You feel materially poor." line through
+    strange_feeling, the scroll used up there).
+
+    C's outgoldmap arm (413-474: cls() + unconstrain_map + the
+    per-object map_object(temp, 1) gold-location walk + browse_map +
+    map_redisplay) is the named skip above -- the next display.docrt()
+    paints the gold squares from the real floor items.  The steed /
+    gold-golem arms (351-352, 361-362, 389-390, 394-400) are named
+    skips (no steed / polymorphed-hero state); the steedgold feeling
+    arm therefore never fires here.
+
+    The rng is deliberately NOT drawn: C's only draw is the fake
+    gold pile's ``rnd(10)`` (442) inside the outgoldmap display walk
+    that the port skips -- the sweep itself is draw-free, so a SeqRng
+    caller sees no dice."""
+    coin = int(ObjClass.COIN)
+    hero = world.hero
+    # C: gk.known = stale = clear_stale_map(COIN_CLASS, blessed ? GOLD
+    # : 0) -- the material half is a named skip (check_map_spot's
+    # docstring); the stale sweep IS ported, because the next docrt() of
+    # a visible square would otherwise re-display the removed gold.
+    # C's `stale` only feeds the skipped outgoldmap / docrt arms, so
+    # the sweep's answer is deliberately dropped here.
+    clear_stale_map(world, coin)
+
+    # C 347-369: gold carried by monsters (findgold on the pack, or a
+    # container holding coin-class gold through o_in)
+    for m in _live_monsters(world):
+        if _monster_carries(world, m, coin):
+            # C's steed arm (351-352) -- named skip
+            return [], 0
+
+    # C 372-382: gold objects on the floor (the hero's own square does
+    # NOT stop the sweep -- C only jumps to outgoldmap, the port's
+    # no-display equivalent: keep scanning)
+    for it in _floor_items(world):
+        if object_in_class(world, it, coin) is not None:
+            return [], 0
+
+    # C 384-406: nothing found on the floor or on a monster -- adjust
+    # the message for the hero's own gold (the gold-golem / steedgold
+    # arms are named skips)
+    from .invent import hidden_gold, money_cnt
+
+    if money_cnt(hero) or hidden_gold(world, hero, True):
+        # C: "You feel worried about your future financial situation."
+        return (
+            strange_feeling(
+                world,
+                mon,
+                sobj,
+                "You feel worried about your future financial situation.",
+            ),
+            1,
+        )
+    # C: "You feel materially poor." (402) -- C returns 1 either way;
+    # strange_feeling used the scroll up (the caller skips its useup)
+    #
+    # C 407-411 (the "only under me" arm) and 413-474 (outgoldmap) are
+    # unreachable here: both arms need a gold find, and every gold find
+    # returned [] above.  C's "You notice some gold between your feet."
+    # line (410) belongs to the display half that lands with the
+    # map-object overlay wave.
+    return strange_feeling(world, mon, sobj, "You feel materially poor."), 1

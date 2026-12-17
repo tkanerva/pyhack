@@ -13,7 +13,34 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 119, the identification system part 1 --
+**Current tree state (Wave 120, the gold-detection scroll + the
+detection-map group): a FEATURE wave.**
+`core/detect.py` gains the detection-map group -- `object_in_class`
+(o_in's container chain), `check_map_spot` / `clear_stale_map` (the
+stale-memory sweep through the new `display.unmap_object`),
+`strange_feeling` (the failure line + the detector's useup),
+`sense_trap`, `trap_detect` (the cursed / confused toes arm) and
+`gold_detect` (draw-free; the outgoldmap display arm and the steed /
+gold-golem arms are named skips).  `core/scrolls.py` lands
+`_seffect_gold_detection` (read.c 2035-2044; the effect returns C's
+`(events, detected)` pair and the dispatch skips doread's useup on
+the failure arm -- the FIRE / identify precedent).  `core/display.py`
+gains `unmap_object` and a docrt fix (the remembered object per
+square now goes through `object_at` -- the vobj_at freshness rule;
+a CARRIED hand-built item no longer leaks into the memory).  `core/glyph.py`
+gains `glyph_to_objclass`.  `You.uedibility` is FILED (no writer yet
+-- the food-detection wave's tingle state; the shape tripwires took
+it as designed).  `tests/test_gold_detect.py` = 17 tests.  Suite
+2726 -> 2743 green, mypy clean (182 files), flake8 + black clean.
+Mutation check: 3 of 4 mutations caught (drop the confused/cursed
+arm; drop `sense_trap`; drop `clear_stale_map`); the `*sobjp = 0`
+skip's mutation is MASKED -- `invent.delobj` is idempotent, so the
+end state is identical (recorded in the test's docstring).  Ledger
+**1636 rows, 409 tokens, 0 malformed** (new token `beginner-option`).
+`LANDED_SYSTEMS` is UNCHANGED: no landed token's rows were closed
+(the map-display rows stay -- the overlay half is still absent).
+
+**Previous round (Wave 119, the identification system part 1 --
 the identify scroll + the identify machinery): a FEATURE wave.**
 `core/invent.py` gains the identification group -- `not_fully_identified`
 (objnam.c 1810-1843: the known/dknown/bknown/name hallmarks, the
@@ -57,13 +84,15 @@ the `needs` oracle (`LANDED_SYSTEMS` 15 tokens = 159 candidate rows,
 `KNOWN_NEED_TOKENS` 408 tokens, `--retired`, 5 tests; that round also
 rescued an interrupted session).
 
-**Next:** the identification system's remaining half -- the detect.c
-map-object display half (`clear_stale_map` / `map_object` /
-`strange_feeling`) and the appearance layer (`doname`'s BUC gate on
-`bknown` -- core.objnam still reads it "always known"), which unblock
-`seffect_magic_mapping` / gold / food detection.  The candidate
+**Next:** food_detect (detect.c 478-594 -- `You.uedibility` is filed;
+the `read.c 2046-2053` row was scrubbed in Wave 120 but the row's
+machinery is half-landed: the stale sweep + `strange_feeling` exist,
+`food_detect` itself does not) and the magic-mapping unlock
+(`object_detect`, detect.c 602-800 -- the `read.c 2102-2154` row
+stays), then the appearance layer (`doname`'s BUC gate on `bknown`
+-- core.objnam still reads it "always known").  The candidate
 shortlist is `tools/list_skips.py --retired` (159 rows across 15 landed
-tokens; the histogram is in the previous wave's CHANGES entry).
+tokens; the histogram is in Wave 118's CHANGES entry).
 Lessons that still bind for the feature waves: check the CURRENT ledger
 rows BEFORE adding a row (Wave 109); a drafted row must be C-CHECKED
 against the symbol index before writing (five consecutive waves lost
@@ -305,6 +334,20 @@ tripwire fails otherwise).
   `simplegrep__grep` with before/after.)
 - `simplegit__run_git_log` can go stale right after a commit; trust
   `.git/refs/heads/main` or `git show <sha>`.
+- **`filesystem__edit_file` is ALL-OR-NOTHING and the Wave-105 lesson
+  bit again (Wave 120): a batch whose ONE oldText misses (a line
+  rewrapped by black, a comment word) writes NOTHING -- re-copy the
+  echo's closest lines verbatim and re-send the whole list.  Also:
+  `conftest.make_world` only packs HERO-side items (an item whose
+  `carrier` is a MONSTER id must also be appended to that monster's
+  `inventory` by hand in a fixture), and `invent.delobj` is IDEMPOTENT
+  -- an end-state pin cannot catch a dropped double-useup skip (the
+  Wave-120 masked mutation; mark such a gate masked, don't fight it).
+- The shape tripwires are load-bearing and fast: adding a field to
+  `You` fails `test_monster_shape.py`'s YOU_FIELDS pin and the
+  tokenizer's bare-access scan -- file the field in BOTH that list and
+  conftest's `YOU_FIELDS` in the same wave (Wave 120 did; the failure
+  message names the exact list).
 - The pytest runner can serve a STALE copy of a just-edited file (test
   or core): a `filesystem__move_file` rename forces a fresh load, and
   an `inspect.getsource` diagnostic inside a throwaway test settles
@@ -313,20 +356,20 @@ tripwire fails otherwise).
 ## 5. Next steps
 
 **The `--retired` step is DONE (Wave 118), the marking pass is DONE
-(Wave 117) and the identification system part 1 is DONE (Wave 119) --
-stay on the feature queue.**  The candidate shortlist is
-`tools/list_skips.py --retired` (159 rows across 15 landed tokens; the
-histogram is in Wave 118's CHANGES entry).
+(Wave 117), the identification system part 1 is DONE (Wave 119) and
+the gold-detection scroll + the detection-map group are DONE (Wave
+120) -- stay on the feature queue.**  The candidate shortlist is
+`tools/list_skips.py --retired` (the histogram is in Wave 118's
+CHANGES entry).
 
-1. **The identification system's remaining half** (ARCHITECTURE.md's
-   "Suggested next steps" item 3): the detect.c map-object display half
-   (`clear_stale_map` / `map_object` / `strange_feeling`, detect.c
-   248-594) + the appearance layer (`doname`'s BUC gate on `bknown`).
-   That unblocks the scroll STUBs `seffect_magic_mapping`,
-   `seffect_gold_detection` and `seffect_food_detection` at once (the
-   Wave-119 machinery -- `not_fully_identified` / `identify_pack` /
-   the `Item` knowledge flags -- is their other half).  Pick ONE per
-   wave in dependency order; the other three scroll STUBs are
+1. **food_detect** (detect.c 478-594): the scroll of food detection --
+   `You.uedibility` is filed (Wave 120), the stale sweep +
+   `strange_feeling` exist; what remains is the ct/ctu tally walks,
+   the confused `POTION_CLASS` arm and the tingle message ladder.  Then
+   **the magic-mapping unlock** (`object_detect`, detect.c 602-800 --
+   the `read.c 2102-2154` row stays; the identification system is its
+   other half, landed in Wave 119) and **the appearance layer**
+   (`doname`'s BUC gate on `bknown`).  The remaining scroll STUBs are
    `seffect_amnesia` (the spell-forget system), `seffect_genocide`
    (the monster-generation system) and `seffect_stinking_cloud` (the
    gas-cloud / region machinery).

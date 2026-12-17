@@ -75,12 +75,12 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1632), tokens=%d (pinned 408), malformed=%d" % (
+    facts = "rows=%d (pinned 1636), tokens=%d (pinned 409), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
     )
-    assert len(skips) == 1632 and len(tokens) == 408 and bad == [], facts
+    assert len(skips) == 1636 and len(tokens) == 409 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

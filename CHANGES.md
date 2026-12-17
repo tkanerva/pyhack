@@ -5,6 +5,74 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 120: the gold-detection scroll + the detection-map group (2743 green)
+
+**Why:** HANDOFF §5 step 1: the identification system's remaining
+half — the detect.c map-object display machinery — unblocks the gold /
+food / magic-mapping scroll STUBs.  This wave lands the first half of
+that machinery (the stale-map sweep + the two detection sweeps) and
+the scroll of gold detection itself; the map-OVERLAY display half
+(map_object(temp, 1) / browse_map / display_trap_map) stays a named
+skip (the port repaints through docrt), and food_detect / magic
+mapping are the next rungs.
+
+**What landed:**
+
+1. **`core/detect.py`'s detection-map group** (C detect.c 261-475 /
+   1010-1088, potion.c 1461-1476): `object_in_class` (o_in's
+   container chain — a carried box counts even with unknown contents),
+   `check_map_spot` + `clear_stale_map` (the stale-memory sweep: a
+   remembered object glyph of the class with no floor item is wiped
+   through `display.unmap_object`), `strange_feeling` (the failure
+   line + the detector's useup), `sense_trap` (tseen + the trap glyph),
+   `trap_detect` (the confused / cursed gold scroll's toes arm; the
+   chest / door / buried arms are named skips) and `gold_detect` (the
+   stale sweep, the monster-carried walk, the floor walk, the
+   hero's-own-gold message ladder; the outgoldmap display arm and the
+   steed / gold-golem arms are named skips).  The sweep is DRAW-FREE
+   (C's only draw, the fake gold pile's rnd(10), lives in the skipped
+   display walk) — pinned with an empty SeqRng.
+2. **`core/display.py`**: `unmap_object` (display.c 408-438; the
+   engraving + dark-room arms stay in the module's STUB list) and a
+   docrt fix: the remembered object per square now goes through
+   `object_at` (the vobj_at freshness rule — a stale glyph on a
+   visible square is dropped by the next newsym, and a CARRIED
+   hand-built item can no longer leak into the memory).
+3. **`core/glyph.py`**: `glyph_to_objclass` (the port's per-class
+   object block makes C's glyph_to_obj round-trip collapse).
+4. **`core/scrolls.py`**: `_seffect_gold_detection` (read.c
+   2035-2044: the confused / cursed reader runs `trap_detect`,
+   everyone else `gold_detect`; the effect returns C's answer pair
+   `(events, detected)` and the dispatch branch skips doread's useup
+   on the failure arm — the FIRE / identify precedent).  Scrubbed the
+   `read.c 2035-2044` / `2046-2053` rows and added six verified rows
+   (outgoldmap, the map-browsing helpers, display_trap_map, the chest
+   arms, strange_feeling's beginner/trycall, the steed arms).
+   Ledger 1632 → 1636 rows, 408 → 409 tokens (new: `beginner-option`;
+   `steed` / `chest-trap` were already known), 0 malformed.
+5. **`core/types.py`**: `You.uedibility` filed (C u.uedibility — the
+   food-detection wave's tingle state; NO writer yet, the field is
+   filed so that wave adds no shape).  The shape tripwires
+   (test_monster_shape's YOU_FIELDS + conftest's YOU_FIELDS) took the
+   field as designed.
+6. **`tests/test_gold_detect.py`**: 17 tests — the sweep's four
+   answers, the trap arm's three, the dispatch's four arms (success /
+   failure / cursed / confused), the stale-sweep pins (wipe / keep /
+   class-gate / runs-first) and the location invariant.
+
+**Verification:** whole suite 2726 → 2743 green, mypy clean (182
+files), flake8 + black clean.  Mutation check (4 mutations: drop the
+confused/cursed arm; drop `sense_trap`; drop `clear_stale_map`; drop
+the `*sobjp = 0` skip) → the first three fail 2 / 2 / 1 new tests →
+restore → green.  **The fourth is MASKED**: `invent.delobj` is
+idempotent, so a dropped skip leaves the same end state (recorded in
+the test's docstring — the skip's guard is the dispatch's early
+return).
+
+**Next:** food_detect (detect.c 478-594 — `You.uedibility` is filed)
+and the magic-mapping unlock (`object_detect`, detect.c 602-800),
+then the appearance layer (doname's BUC gate on `bknown`).
+
 ## Wave 119: the identification system, part 1 — the identify scroll + the identify machinery (2726 green)
 
 **Why:** HANDOFF §5 step 1: the feature queue's head is the scroll

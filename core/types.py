@@ -1216,6 +1216,15 @@ class You:
     # drain lands with the combat wave.  Not ticked down per turn (C
     # never does).
     umconf: int = 0
+    # C: u.uedibility -- the food-detection scroll / spell's "tingle"
+    # state (you.h): 1 once the hero's nose has tingled from food
+    # detection, so later readings say "continues" instead of "starts"
+    # (detect.c 519-520 / 546 / 581-582).  NO writer in the port yet:
+    # food_detect (the scroll of food detection's detect.c 478-594 half)
+    # is the next wave's work and will be the only writer (C's spell
+    # shares the function); the field is filed now so the wave adds no
+    # shape.  Never reset within a level -- C clears it at new-game time.
+    uedibility: int = 0
     # two-weapon combat mode (C: u.twoweap): the hero attacks with the
     # alternate weapon as well.  Written by core.wield (set_twoweap /
     # dotwoweapon) and silently cleared by core.worn.setworn when the

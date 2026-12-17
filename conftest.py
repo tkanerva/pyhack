@@ -60,6 +60,7 @@ YOU_FIELDS = (
     "uhs",
     "fainted",
     "umconf",
+    "uedibility",
     "twoweap",
     "skills",
     "intrinsics",
