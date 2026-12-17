@@ -13,7 +13,37 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 98, the `named skip`-prose marking pass,
+**Current tree state (Wave 99, the `named skip`-prose marking pass,
+BATCH 2 -- `dogmove.py` DONE): a COMMENTS-ONLY wave -- 55 new
+machine-readable `SKIP:` markers in `core/dogmove.py` (34
+docstring-level, 21 code-site), spanning three C files (dogmove.c
+×44, dog.c ×8 -- the dogfood heads / royal-jelly / polyfood / garlic
+arms, steal.c ×1 -- mdrop_obj's saddle-billing arm), every span
+verified against the `../NetHack` clone -- the audit's ~15-site
+estimate GREW because the full verification found deferrals the prose
+had folded into bullet lists (dog_goal's mleashed head 506-510, the
+cursed-skip's starving disjunct 538-540 and the hungry follow
+disjunct 570 -- the new `hunger-goal` need, `can_reach_location`
+543, the dog_invent fetch exclusions 431-436, the droppables
+artifact preference 77-125, every dog_move dead arm one row each:
+steed / swallow / conflict / leash ×5 / minions / kicked-location /
+region; plus the dog_nutrition `eaten_stat` halving 193-196, the
+dog_hunger `beg` arm 384-385 and the dogfood opoisoned / quest-
+artifact heads).  The `needs` vocabulary grew: hunger-goal, mon-stun,
+eaten-food-tables, quest-artifacts, minions, quests, reflection,
+kicked-location, portal, swallow, conflict, beg (throw-food,
+growth_tables, shop-billing, poly, vision, leash, steed, region,
+sokoban reused).  The one pre-existing marker OUTSIDE the module
+(types.py's finish_meating, dogmove.c 1453-1458) re-verified CORRECT
+-- no prose claim turned out stale.  Suite 2705 -> 2705 green (no
+code change), mypy 180 files, flake8 + black clean; the
+`tests/test_skip_markers.py` tripwires gate the grammar.  No mutation
+check -- comments-only (the batch-1 rule, CHANGES.md Wave 99).  The
+remaining BIG modules for later rounds: `mthrowu.py` (~20 sites --
+the suggested next), `monmove.py`, `zap.py`, `throw.py`, `kick.py`,
+`scrolls.py`, `mhitm.py`, `shk.py` (SKIP_AUDIT §3).
+
+**Previous round (Wave 98, the `named skip`-prose marking pass,
 BATCH 2 -- `invent.py` DONE): a COMMENTS-ONLY wave -- 37 new
 machine-readable `SKIP:` markers in `core/invent.py`, ALL
 docstring-level (the module's deferrals live in docstrings, so there
@@ -36,11 +66,7 @@ check -- comments-only (the batch-1 rule, CHANGES.md Wave 98).
 round; the follow-up round re-verified it from scratch (flake8 +
 mypy 180 files + the whole suite, 2705 green, no edits needed) and
 committed it here -- no unfinished debris was found beyond the wave
-itself.  The
-remaining BIG modules for later rounds: `dogmove.py` (~15 sites --
-the suggested next, the smallest remaining), `mthrowu.py`,
-`monmove.py`, `zap.py`, `throw.py`, `kick.py`, `scrolls.py`,
-`mhitm.py`, `shk.py` (SKIP_AUDIT §3).
+itself.
 
 **Previous round (Wave 97, the `named skip`-prose marking pass,
 BATCH 2 -- `lock.py` DONE): a COMMENTS-ONLY wave -- 19 new
@@ -2827,9 +2853,11 @@ stale docstring spans corrected, comments-only).  **THE
 SKIP_AUDIT §1 "reachable NOW" LIST IS NOW EXHAUSTED** -- the next
 writable candidates, in priority order: **the marking pass BATCH 2's
 NEXT module (SKIP_AUDIT §3 lists them with site counts; suggested
-`dogmove.py`, ~15 sites, the smallest remaining; the batch shape is
-the template: prose bullet -> one verified `SKIP:` marker, gated by
-`tests/test_skip_markers.py`)**, then the monmove
+`mthrowu.py`, ~20 sites; the batch shape is the template: prose
+bullet -> one verified `SKIP:` marker, gated by
+`tests/test_skip_markers.py`; Wave 99's lesson: verify EVERY span
+against C -- dogmove.py's "~15" grew to 55 because the dead-arm
+bullet lists each hide real deferrals)**, then the monmove
 follow-ups below (each waits on machinery), the seven scroll
 `seffects()` STUBs, and the small items below.  When a batch marks a
 module, its `named skip` prose goes with it -- a site that keeps its
@@ -3028,10 +3056,12 @@ object ("an uncursed boulder") — C's implicit-uncursed gate
    38 markers across the 14 small modules) and BATCH-2-IN-PROGRESS (Wave
    97: 19 markers in `lock.py`, the first BIG module, with three
    stale docstring spans corrected; Wave 98: 37 docstring-level
-   markers in `invent.py`, with two corrections caught against C)
+   markers in `invent.py`, with two corrections caught against C;
+   Wave 99: 55 markers in `dogmove.py` -- the audit's ~15-site
+   estimate grew under full C verification)
    with the rest of the BIG modules left (SKIP_AUDIT §3's list --
    marking pass BATCH 2's next module is §5's first candidate;
-   suggested `dogmove.py`, ~15 sites).
+   suggested `mthrowu.py`, ~20 sites).
 2. Keep this file to these 5 sections; keep every PLAN status header
    and `done/README.md`'s tables in sync in the same commit.  The
    per-wave definition of done is ARCHITECTURE.md's "Definition of done

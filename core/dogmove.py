@@ -62,17 +62,16 @@ stand-ins):
     SURVIVES, the consume is in the ELSE), the DOGFOOD reward arm (the
     ``apport += 200 / (dropdist + moves - droptime)`` with C's
     ``<= 0 -> 1`` clamp) and the Wave-70 ``_m_consume_obj``.  Named
-    skips (each with its C span): the ``devour`` halving (234-239 --
-    the only TRUE caller is the unported thrown-food path, dog.c
-    1269), the shop-billing halves (264-265, 298-301, 334-342 -- the
-    standing named skip), the killer-bee royal-jelly arm (255-259 --
-    needs ``grow_up``, no polymorph / growth machinery) and the
-    ``mstun = 1`` write (307 -- no monster-stun field, the standing
-    meatmetal note).  The message ladder's SECOND arm (293-295, "It
-    eats ...") is UNREACHABLE in the port: C's ``sawpet`` needs the pet
-    unsensed while its food square is seen, and the port folds
-    ``mon_visible`` / ``canspotmon`` into ``can_see`` of the SAME
-    square the food lies on (the standing vision divergence).
+    skips (each with its marker line below; spans verified against
+    the clone):
+    SKIP: dogmove.c 234-239 — needs throw-food — the ``devour`` halving (the only TRUE caller is the unported thrown-food path, dog.c 1269)
+    SKIP: dogmove.c 255-259 — needs growth_tables — the killer-bee royal-jelly ``bee_eat_jelly`` arm (no grow_up machinery)
+    SKIP: dogmove.c 264-265 — needs shop-billing — the suppress_price head of the unpaid stack
+    SKIP: dogmove.c 298-301 — needs shop-billing — the unpaid objnambuf / xname pre-call
+    SKIP: dogmove.c 304-305 — needs shop-billing — the spit-out arm's costly_alteration(COST_DEGRD) head
+    SKIP: dogmove.c 307 — needs mon-stun — the spit-out arm's ``mstun = 1`` write (no monster-stun field, the standing meatmetal note)
+    SKIP: dogmove.c 334-342 — needs shop-billing — the unpaid "will cost you" bill tail (m_consume_obj -> delobj -> obfree carries the rest)
+    SKIP: dogmove.c 293-295 — needs vision — the "It eats ..." arm (the standing vision divergence: C's ``sawpet`` needs the pet unsensed while its food square is seen; the port folds ``mon_visible`` / ``canspotmon`` into one ``can_see`` of the SAME square, so the arm is unreachable)
   - C's ``best_target`` / ``pet_ranged_attk`` arms (1139-1146, 1275)
     are LIVE (Wave 81): ``find_targ`` / ``find_friends`` / ``score_targ``
     / ``best_target`` / ``pet_ranged_attk`` (dogmove.c 651-969).  The
@@ -84,10 +83,15 @@ stand-ins):
     the 760 arm; C's minion alignment needs no emin state here);
     ``is_vampshifter`` (811-820) is dead (no ``cham`` field, no
     polymorph); ``Is_qstart`` (750) is dead (no quest levels);
-    ``max_passive_dmg`` stays dead (the Wave-73 skip); the
+    ``max_passive_dmg`` stays dead (the Wave-73 skip; no passive-damage machinery -- C 1125's disjunct)
     ``mon_reflects`` disjunct of the 1132-1135 floating-eye arm is
     dead (no reflection model); ``domonnoise`` (967) is a named skip
     (the forced caller -- cmd.c 947's steed -- is dead).
+      SKIP: dogmove.c 755-766 — needs minions — the isminion alignment heads (the port's ``epri.shralign`` carries the priest half; a minion is FALSE, no emin)
+      SKIP: dogmove.c 750 — needs quests — the ``Is_qstart(&u.uz)`` safe-breathing disjunct (no quest levels)
+      SKIP: dogmove.c 811-820 — needs poly — the ``is_vampshifter`` level upgrade (no ``cham`` field, no polymorph)
+      SKIP: dogmove.c 1132-1135 — needs reflection — the floating-eye arm's ``mon_reflects`` disjunct (no reflection model)
+      SKIP: dogmove.c 967 — needs steed — ``domonnoise`` (the forced caller -- cmd.c 947's steed -- is dead)
     The ``score_targ`` arms read the INSTANCE levels
     (``mtmp->m_lev`` / ``mtarg->m_lev``, NOT the row's mlevel -- the
     standing rule; C's 801-804 "wasting breath on lichens" arm and the
@@ -582,14 +586,13 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
     organic arm, the metallivorous metallic arm (the port reads
     ``Item.oerodeproof``), the APPORT tail and the ROCK -> UNDEF.
 
-    Named skips (each with its C span): the ``opoisoned`` head (1006 --
-    no Item.opoisoned field), the is_quest_artifact disjunct (1008 -- no
-    quests), the royal jelly's ``grow_up`` half (1033 -- the DOGFOOD
-    answer stands, but nothing GROWS a bee into a queen; the queen-bee
-    TEST is live), the polyfood MANFOOD arm (1078 -- no polyfood /
-    polymorph machinery, the standing m_consume_obj note), and the
-    ``is_vampshifter`` disjunct of the garlic arm (1094 -- no cham
-    field; the ``is_undead`` half is live through the row predicate).
+    Named skips (each with its marker line below; spans verified
+    against the clone):
+    SKIP: dog.c 1006 — needs poison — the ``opoisoned`` head (no Item.opoisoned field)
+    SKIP: dog.c 1008 — needs quest-artifacts — the is_quest_artifact disjunct (the obj_resists half IS C's and is live)
+    SKIP: dog.c 1027-1033 — needs growth_tables — the royal jelly's ``grow_up`` half (the DOGFOOD answer stands, but nothing GROWS a bee into a queen; the queen-bee TEST is live)
+    SKIP: dog.c 1076-1079 — needs poly — the polyfood MANFOOD arm (no polyfood / polymorph machinery, the standing m_consume_obj note)
+    SKIP: dog.c 1093-1096 — needs poly — the garlic arm's ``is_vampshifter`` disjunct (no cham field; the ``is_undead`` half is live through the row predicate)
     C's ``peek_at_iced_corpse_age`` reduces to ``Item.age`` (no ice:
     the port never ices a corpse), and ``stale_egg`` reads
     ``world.turn - item.age`` (obj.h 316-317).
@@ -654,8 +657,8 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
     ):
         return POISON
     # C 1027-1034: the killer-bee royal-jelly arm -- the queen-bee
-    # TEST is live (find_pmmonst: the port's world scan); the grow_up
-    # half is a named skip (no growth machinery)
+    # TEST is live (find_pmmonst: the port's world scan)
+    # SKIP: dog.c 1029-1033 — needs growth_tables — the grow-into-a-queen half of the arm (the docstring's marker)
     if item.otyp == int(O.LUMP_OF_ROYAL_JELLY) and ptr.pmidx == PM_KILLER_BEE:
         return TABU if _find_monster(world, PM_QUEEN_BEE) else DOGFOOD
     # C 1035-1036: a non-carnivore / non-herbivore eats food as APPORT
@@ -714,8 +717,7 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
             or (fptr is not None and poisonous(fptr) and not resists_poison(ptr))
         ):
             return POISON
-        # C 1076-1079: the polyfood MANFOOD arm -- named skip (no
-        # polyfood / polymorph machinery)
+        # SKIP: dog.c 1076-1079 — needs poly — the polyfood MANFOOD arm (no polyfood / polymorph machinery)
         # C 1080-1081: a vegan corpse
         if fptr is not None and vegan(fptr):
             return CADAVER if herbi else MANFOOD
@@ -738,8 +740,7 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
         # C 1090-1092: turning into slime is preferable to starvation
         return ACCFOOD if starving or slimeproof(ptr) else POISON
     if item.otyp == int(O.CLOVE_OF_GARLIC):
-        # C 1093-1096: the is_vampshifter disjunct is a named skip (no
-        # cham field); the is_undead half reads the row.  NOTE: the
+        # SKIP: dog.c 1093-1096 — needs poly — the is_vampshifter disjunct (no cham field; the is_undead half reads the row).  NOTE: the
         # TABU arm is a DOCUMENTED MASKED GATE -- C 1035's diet gate
         # runs first and no ported undead row carries a diet flag, so
         # no fixture can reach it (the unrepresented-row rule)
@@ -806,7 +807,10 @@ def droppables(mon: Monster) -> Optional[Item]:
     needspick for the pick, hands + size for the key).
 
     The tail (131-132) is C's: the first pack item with no worn mask
-    and not the wielded weapon is the droppable."""
+    and not the wielded weapon is the droppable.
+
+    SKIP: dogmove.c 77-125 — needs artifacts — the oartifact preference disjuncts of the keep-one-of-each arms (no artifacts: the kept choice never flips, the markers ride the arms below)
+    """
     from .worn import which_armor  # local import: worn reads no cycle
 
     ptr = mon.mdata
@@ -894,10 +898,13 @@ def mdrop_obj(world: World, mon: Monster, item: Item, verbosely: bool) -> List[E
     drop module's documented shape), so the chain here is
     freeinv (the where-state) -> flooreffects -> place_object ->
     stackobj, in C's order.  C's saddle-billing arm (828-833) is a
-    named skip (no steed saddles); the `update_mon_extrinsics` tail
+    named skip; the `update_mon_extrinsics` tail
     (844-845) is dead (droppables never returns a worn item, C 131).
     The `distant_name` pre-call (823) is the standing doname
-    divergence -- the port reads the item's own name."""
+    divergence -- the port reads the item's own name.
+
+    SKIP: steal.c 828-833 — needs steed — the saddle-billing no_charge arm (no steed saddles)
+    """
     from .drop import flooreffects
     from .invent import freeinv, stackobj
     from .mkobj import place_object
@@ -946,7 +953,11 @@ def dog_invent(world: World, mon: Monster, udist: int, rng) -> Tuple[int, List[E
     the cansee "picks up" line, the extract + addinv (C's mpickobj /
     obj_extract_self -- the port's freeinv-free addinv), and the
     AT_WEAP re-wield tail (468-472); C's `check_gear_next_turn` (473)
-    is a named skip -- no misc_worn_check machinery)."""
+    is a named skip -- no misc_worn_check machinery; the marker rides
+    the code site below).
+
+    SKIP: dogmove.c 431-436 — needs sokoban — the SCR_MAIL / mines-prize / sokoban-prize fetch exclusions (no sokoban levels, no mail)
+    """
     from .hacklib import is_asleep, is_stuck
 
     events: List[Event] = []
@@ -1069,16 +1080,15 @@ def dog_goal(
     and the goal tail (612-646: the ``ogoal`` reuse / clear arms, the
     ``in_masters_sight`` read).
 
-    The named skips: the ``do_clear_area`` FARAWAY walk (630-641 --
-    the memory WRITER: the port's vision ``do_clear_area`` caps its
-    radius at MAX_RADIUS, C asks for 9, and the walk would read the
-    port's sight model where C reads door / corridor reachability --
-    so the memory is never WRITTEN here; the reuse / clear arms of a
-    memory set by other means stay live), the ``in_masters_sight``
-    disjunct of the APPORT goal arm (552-561 -- the port's dog_has_minvent
-    IS live (the Wave-79 ``droppables``), but the food rows the arm
-    ranks APPORT are unported), the steed head (497-498 -- no steeds),
-    the magic-portal closer (594-604 -- dead, no portals).
+    The named skips (each with its marker line below):
+    SKIP: dogmove.c 630-641 — needs vision — the ``do_clear_area`` FARAWAY walk (the memory WRITER: the port's vision caps its radius at MAX_RADIUS, C asks for 9, and the walk would read the port's sight model where C reads door / corridor reachability; the memory is never WRITTEN here, the reuse / clear arms of a memory set by other means stay live)
+    SKIP: dogmove.c 506-510 — needs leash — the !edog / mleashed APPORT head (no leashes)
+    SKIP: dogmove.c 538-540 — needs hunger-goal — the cursed-item skip's starving disjunct (``mhpmax_penalty && otyp < MANFOOD``: the port skips a cursed goal unconditionally, the starving pet eats cursed food in C)
+    SKIP: dogmove.c 543 — needs region — the ``can_reach_location`` room-reachability half (the port reads ``could_reach_item`` only)
+    SKIP: dogmove.c 552-561 — needs shop-billing — the APPORT goal arm (the port's ``dog_has_minvent`` IS live, but the food rows it ranks APPORT are unported)
+    SKIP: dogmove.c 570 — needs hunger-goal — the follow-arm's ``svm.moves < edog->hungrytime`` hungry disjunct (the port's hunger clock does not steer the goal)
+    SKIP: dogmove.c 497-498 — needs steed — the ``u.usteed`` head (steeds do not move of their own will)
+    SKIP: dogmove.c 594-604 — needs portal — the magic-portal closer (no magic portals)
 
     The tracking wave (PLAN-TRACK.md) landed the ``gettrack`` head
     (613-643): a hero track near the dog's own square replaces the
@@ -1115,9 +1125,8 @@ def dog_goal(
         # goal; the cursed skip below rejects a cursed food)
         if otyp > best_rank or otyp == UNDEF:
             continue
-        # C 538-540: avoid cursed items (C's starving arm -- a starving
-        # pet will eat cursed food -- is a named skip with the typed
-        # food rows: the port skips a cursed item unconditionally)
+        # C 538-540: avoid cursed items (the port skips unconditionally)
+        # SKIP: dogmove.c 538-540 — needs hunger-goal — C's starving arm (a starving pet will eat cursed food; the docstring's marker)
         if item.cursed:
             continue
         # C 542-544: skip unreachable goals
@@ -1130,9 +1139,8 @@ def dog_goal(
                 best_rank = otyp
     # C 568-608: the follow-player arm -- when no food goal was set
     # (gtyp == UNDEF) or the goal is not DOGFOOD / APPORT, the goal IS
-    # the hero and appr is computed.  C 570's hungry-pet disjunct
-    # (`edog->hungrytime <= svm.moves`) is a NAMED SKIP (the dog's own
-    # hunger clock does not steer its goal in the port yet)
+    # the hero and appr is computed.
+    # SKIP: dogmove.c 570 — needs hunger-goal — C's hungry-pet disjunct (`edog->hungrytime <= svm.moves`; the dog's own hunger clock does not steer its goal in the port yet)
     if best_rank == UNDEF or (best_rank != DOGFOOD and best_rank != APPORT):
         goal = hero.pos
         if after and udist <= 4:
@@ -1181,9 +1189,9 @@ def dog_goal(
     # FOOTPRINTS (the gettrack head, 613-621 -- the tracking wave,
     # PLAN-TRACK.md); on a miss it assumes its master has not moved far
     # and reuses the remembered square (`ogoal`), once (Wave 80).
-    # The `do_clear_area` FARAWAY walk (630-641 -- the memory writer) is
-    # a named skip (the docstring), so the fallback is C 635-637's own:
-    # the goal stays the hero's square.
+    # The `do_clear_area` FARAWAY walk (630-641 -- the memory writer)
+    # is the docstring's vision marker, so the fallback is C
+    # 635-637's own: the goal stays the hero's square.
     if goal == hero.pos and not in_masters_sight:
         from .track import gettrack  # local import: track reads no cycle
 
@@ -1200,7 +1208,7 @@ def dog_goal(
             ed.ogoal = None
         # C 635-637: the walk's fallback -- gg.gx = u.ux (the goal is
         # already the hero); C 638-640's memory write is dead with the
-        # walk (named skip)
+        # walk (the docstring's vision marker)
     elif ed.ogoal is not None:
         # C 644-646: the goal is NOT the hero's square -- clear the memory
         ed.ogoal = None
@@ -1267,9 +1275,9 @@ def dog_move(
         return MMOVE_DIED, events
     omx, omy = mon.pos
     udist = distmin(mon.pos, hero.pos)
-    # C 1018-1023: the steed arms -- dead (no steeds)
+    # SKIP: dogmove.c 1018-1023 — needs steed — the steed arms (dead, no steeds)
     if not udist:
-        # C 1024-1027: the swallowed-monster arm -- dead (no u.uswallow)
+        # SKIP: dogmove.c 1024-1027 — needs swallow — the swallowed-monster arm (dead, no u.uswallow)
         return MMOVE_NOTHING, events
     # C 1033-1038: the dog_invent head (Wave 79 -- the FULL function:
     # the drop arm, the fetch arm and the eat arm).  C's j == 2 (the
@@ -1296,7 +1304,7 @@ def dog_move(
     appr, goal = dog_goal(world, mon, after, udist, whappr, rng)
     if appr == -2:
         return MMOVE_NOTHING, events
-    # C 1048-1056: the Conflict arm -- dead (no conflict)
+    # SKIP: dogmove.c 1048-1056 — needs conflict — the Conflict arm (dead, no conflict; the guardian-angel half needs minions too)
     # C 1064-1065: the allowflags + candidate scan
     allowflags = mon_allowflags(world, mon)
     poss, info = mfndpos(world, mon, allowflags)
@@ -1325,8 +1333,8 @@ def dog_move(
     do_eat = False
     eat_item: Optional[Item] = None
     for i, pos in enumerate(poss):
-        # C 1094-1096: the leash arm -- dead (no leash)
-        # C 1098-1100: the guardian-angel arm -- dead (no minions)
+        # SKIP: dogmove.c 1094-1096 — needs leash — the drag-along arm (dead, no leash)
+        # SKIP: dogmove.c 1098-1100 — needs minions — the guardian-angel stay-close arm (dead, no minions)
         # C 1102: the ranged_only flag (C's FIXME 1144-1146 makes it a
         # no-op `continue` anyway -- the flag's only live trace is the
         # best_target draw stream, kept faithful below)
@@ -1445,11 +1453,11 @@ def dog_move(
                 if mstatus & M_ATTK_DEF_DIED:
                     return MMOVE_DIED, events
                 return MMOVE_NOTHING, events
-        # C 1184-1188: the kicked / soko avoid arms -- dead (no kicked
-        # monster state, no sokoban)
+        # SKIP: dogmove.c 1184-1188 — needs kicked-location — the m_avoid_kicked_loc / m_avoid_soko_push_loc arms (dead: no kicked-monster state, no sokoban)
         # C 1190-1212: the trap-avoid arm -- a pet avoids a SEEN trap
         # square (the 1/40 step-on-anyway coin is C's `rn2(40)`; the
-        # port keeps it).  The leash whimper arm is dead (no leash).
+        # port keeps it).
+        # SKIP: dogmove.c 1201-1203 — needs leash — the whimper arm (dead, no leash)
         trap = t_at(world, pos)
         if trap is not None and info[i] & ALLOW_TRAPS and trap.seen:
             if _rn2(rng, 40):
@@ -1525,7 +1533,7 @@ def dog_move(
     if nix != omx or niy != omy:
         # C 1282-1290: the ALLOW_U attack arm -- the pet attacks the hero
         if chi >= 0 and info[chi] & ALLOW_U:
-            # C 1283-1286: the leash break-loose arm -- dead (no leash)
+            # SKIP: dogmove.c 1283-1286 — needs leash — the break-loose arm (dead, no leash)
             from .mhitu import mattacku  # local import: mhitu reads no cycle
             from .rules import run_effects
 
@@ -1534,8 +1542,7 @@ def dog_move(
             )
             events += attack_events
             return MMOVE_DONE, events
-        # C 1291-1294: the region / dig weapon arms -- dead (no regions,
-        # no dig weapons)
+        # SKIP: dogmove.c 1291-1294 — needs region — the m_in_out_region / m_digweapon_check arms (dead: no regions, no dig weapons)
         # C 1296-1323: the move (remove_monster / place_monster are the
         # port's actor.pos assignment); the cursemsg line is dead (the
         # port's cursed avoid has no reluctant-step message); C 1297's
@@ -1565,7 +1572,7 @@ def dog_move(
         if tail_status:
             return MMOVE_DIED, events
         return MMOVE_MOVED, events
-    # C 1324-1357: the leash kludge arm -- dead (no leash)
+    # SKIP: dogmove.c 1324-1357 — needs leash — the leash kludge arm (dead, no leash)
     return MMOVE_MOVED, events
 
 
@@ -1583,6 +1590,7 @@ def dog_starve(world: World, mon: Monster):
     then C's ``mondied`` -- the port's forced-kill shape (the
     ``_explmm`` / ``monstone`` idiom: a ``DamageEvent`` of the monster's
     full hp, message suppressed; the death hook still runs).
+    SKIP: dogmove.c 352-353 — needs leash — the "leash goes slack" arm (dead, no leash)
 
     C's `Hallucination` read is the HERO's hallucination counter (the
     standing per-actor-state rule).
@@ -1640,17 +1648,10 @@ def dog_hunger(world: World, mon: Monster):
     C's clamp leaves a dead pet), and the forced kill yields
     ``dog_starve``'s batches (``yield from``).
 
-    The named skips: C's ``couldsee -> beg(mtmp)`` arm (384-385 --
-    ``beg`` is not ported, no beg message; the port's vision has no
-    lit-radius model, so the couldsee half of the ladder folds into
-    the cansee test and the blind hero reads the worried line);
-    ``stop_occupation`` (388 -- the pet's hunger halving no longer
-    interrupts the hero's meal: the call WRITES ``world.occupation``,
-    and a producer may not write, so the call left with the direct
-    writes; the hunger wave's own pins never carried an occupation and
-    C's observable here is only the "You stop eating." line of a
-    meal that the port's own framework prints on ITS tick -- an
-    occupation-interrupt intent is a later wave's item).
+    The named skips: C's ``couldsee -> beg(mtmp)`` arm and
+    ``stop_occupation`` (388) -- each with its marker line below.
+    SKIP: dogmove.c 384-385 — needs beg — the ``beg(mtmp)`` arm (beg is not ported, no beg message; the port's vision has no lit-radius model, so the couldsee half of the ladder folds into the cansee test and the blind hero reads the worried line)
+    SKIP: dogmove.c 388 — needs occupation-interrupt — ``stop_occupation`` (the call WRITES ``world.occupation`` and a producer may not write; the hunger wave's own pins never carried an occupation and C's observable here is only the "You stop eating." line of a meal the port's own framework prints on ITS tick)
     """
     ed = edog(mon)  # C's `struct edog *edog` parameter (MONS edog extra)
     if world.turn <= ed.hungrytime + DOG_WEAK:
@@ -1703,15 +1704,12 @@ def dog_hunger(world: World, mon: Monster):
             # Monnam(mtmp))
             yield [MessageEvent(f"The {mon.name} is confused from hunger.")]
         elif could_see(world, mon.pos):
-            # C 384-385: beg(mtmp) -- a NAMED SKIP (beg is not ported;
-            # no message, no draw)
+            # SKIP: dogmove.c 384-385 — needs beg — beg(mtmp) (not ported; no message, no draw)
             pass
         else:
             # C 386-387: You_feel("worried about %s.", y_monnam(mtmp))
             yield [MessageEvent(f"You feel worried about the {mon.name}.")]
-        # SKIP: dogmove.c 388 — needs occupation-interrupt intent —
-        # stop_occupation (the call writes world.occupation; the
-        # producer may not write -- the docstring's named skip)
+        # SKIP: dogmove.c 388 — needs occupation-interrupt — stop_occupation (the call writes world.occupation; the producer may not write)
     elif world.turn > ed.hungrytime + DOG_STARVE or not mon.alive:
         # C 389-393: the starvation arm
         yield from dog_starve(world, mon)
@@ -1754,9 +1752,9 @@ def dog_nutrition(world: World, mon: Monster, item: Item) -> int:
     x3 / GIGANTIC x2).  The COIN_CLASS arm (197-203) is live (the
     quan / 20 table; the pet's gold eating).  The generic arm (204-212,
     the cube eating odd stuff) is live too (``owt / 2 + 1``).
-    ``oeaten``'s eaten_stat halving (193-196) is a NAMED SKIP (a
-    partially eaten piece: the port's Item.oeaten halves the HERO's
-    value only; C's eaten_stat needs the eaten food's own table).
+    ``oeaten``'s eaten_stat halving (193-196) is a named skip -- the
+    marker is the code site below.
+    SKIP: dogmove.c 193-196 — needs eaten-food-tables — the ``eaten_stat`` halving (a partially eaten piece: the port's Item.oeaten halves the HERO's value only; C's eaten_stat needs the eaten food's own table)
     """
     from .mkobj import weight as _weight  # local import
     from .objects import OBJECTS, ObjClass
@@ -1771,7 +1769,7 @@ def dog_nutrition(world: World, mon: Monster, item: Item) -> int:
         else:
             mon.meating = row.delay
             nutrit = row.nutrition
-        # C 193-196: the oeaten eaten_stat halving -- a named skip
+        # SKIP: dogmove.c 193-196 — needs eaten-food-tables — the oeaten eaten_stat halving (the docstring's marker)
         if mon.mdata is not None:
             size = mon.mdata.msize
             if size == 0:  # MZ_TINY
@@ -1827,26 +1825,18 @@ def dog_eat(
     C's own shape, the pool-suppressed square reads ``is_pool`` of the
     pet's CURRENT square), the rust-monster oerodeproof spit-out arm
     (302-313: the item SURVIVES -- the consume is in the ELSE, C's
-    own shape; the ``mstun = 1`` write is a NAMED SKIP, no
-    monster-stun field), the DOGFOOD reward arm (315-333: a dogfood-
+    own shape), the DOGFOOD reward arm (315-333: a dogfood-
     ranked item with an invlet -- the hero dropped / threw it -- raises
     ``apport += 200 // (dropdist + moves - droptime)`` with C's
     ``<= 0 -> 1`` clamp) and the Wave-70 ``_m_consume_obj`` (343).
+    ``devour``'s absence keeps C's devour-worded lines out too.
 
-    Named skips (each with its C span): the ``devour`` halving
-    (234-239 -- the parameter is gone; the only TRUE caller is the
-    unported thrown-food path, dog.c 1269), the shop-billing halves
-    (264-265, 298-301, 334-342 -- the standing named skip), the
-    killer-bee royal-jelly arm (255-259 -- needs ``grow_up``, no
-    polymorph / growth machinery) and the ``objnambuf`` / ``xname``
-    pre-call (299 -- the unpaid half it feeds is dead).
-
-    C's message ladder's SECOND arm (293-295, "It eats ...") is
-    UNREACHABLE in the port: C's ``sawpet`` needs the pet itself
-    unsensed while the food square is seen, and the port folds
-    ``mon_visible`` / ``canspotmon`` into ``can_see`` of the SAME
-    square the food lies on (the standing vision divergence).
-    ``devour``'s absence keeps C's devour-worded lines out too."""
+    The named skips are the module docstring's marker block (the
+    devour halving, the shop-billing arms, the royal-jelly arm, the
+    mstun write and the unreachable "It eats ..." arm -- spans
+    verified against the clone there).
+    SKIP: dogmove.c 307 — needs mon-stun — the spit-out arm's ``mstun = 1`` write (no monster-stun field; the module docstring carries the rest)
+    """
     from .monmove import _m_consume_obj  # local import: same module family
     from .vision import can_see  # local import: vision reads no cycle
 
@@ -1857,7 +1847,7 @@ def dog_eat(
     if ed.hungrytime < world.turn:
         ed.hungrytime = world.turn
     nutrit = dog_nutrition(world, mon, item)
-    # C 234-239: the devour halving -- named skip (no TRUE caller)
+    # SKIP: dogmove.c 234-239 — needs throw-food — the devour halving (no TRUE caller; the module docstring's marker)
     # C 240-246: the clock moves, the confusion clears, the starvation
     # debt is repaid
     ed.hungrytime += nutrit
@@ -1875,15 +1865,13 @@ def dog_eat(
         mon.mtame += 1
     # C 251-254: the newsym pair (moved & ate on the same turn) -- the
     # port's display no-op (the newsym convention)
-    # C 255-259: the killer-bee royal-jelly arm -- named skip (needs
-    # grow_up; a bee is M2_HOSTILE and never tame)
+    # SKIP: dogmove.c 255-259 — needs growth_tables — the killer-bee royal-jelly arm (needs grow_up; a bee is M2_HOSTILE and never tame)
     # C 262-263: a food stack is eaten ONE at a time
     if item.quan > 1 and int(item.oclass) == int(ObjClass.FOOD):
         from .mkobj import splitobj  # local import: mkobj reads no cycle
 
         item = splitobj(world, item, 1)
-    # C 264-265 / 298-301 / 334-342: the shop-billing halves -- named
-    # skips (the standing named skip)
+    # SKIP: dogmove.c 264-265 — needs shop-billing — the suppress_price head (the module docstring carries the 298-301 / 334-342 rows)
     if is_pool(world.map.tile_at(mon.pos).typ):
         # C 266-268: don't print the object (the C's own TODO: the sea
         # monster reveal)
@@ -1908,10 +1896,11 @@ def dog_eat(
         and item.oerodeproof
     ):
         # C 302-313: the rustproofing is gone (the item SURVIVES --
-        # C's consume is in the ELSE); the `mstun = 1` write is a
-        # named skip (no monster-stun field); the unpaid / costly_alteration
-        # head is a named skip; the "spits ... out in disgust" line is
-        # verbose-gated in C (the standing verbose-always-on convention)
+        # C's consume is in the ELSE); the "spits ... out in disgust"
+        # line is verbose-gated in C (the standing verbose-always-on
+        # convention).  The deferred arms are the markers below.
+        # SKIP: dogmove.c 304-305 — needs shop-billing — the costly_alteration(COST_DEGRD) head of the unpaid spit-out arm
+        # SKIP: dogmove.c 307 — needs mon-stun — the mstun = 1 write (no monster-stun field)
         item.oerodeproof = False
         if can_see(world, mon.pos):
             events.append(

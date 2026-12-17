@@ -5,6 +5,65 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 99: the `named skip`-prose marking pass, batch 2 continues: dogmove.py (2705 green)
+
+**Why:** HANDOFF §5's priority queue: SKIP_AUDIT §3's marking pass
+batch 2, the next module after `invent.py` (Wave 98) --
+`dogmove.py`, the suggested next (the audit estimated ~15 sites).
+Comments-only wave: every `named skip` / dead-arm prose claim in the
+module becomes one machine-readable `SKIP:` ledger row with its C
+span, verified against the `../NetHack` clone (C wins).
+
+**What landed (comments / docstrings ONLY -- no code change, suite
+2705 -> 2705 green, mypy 180 files, flake8 + black clean; the 3
+`tests/test_skip_markers.py` tripwires verify every new marker
+parses):**
+
+1. **55 new `SKIP:` markers in `core/dogmove.py`** (34 docstring-level
+   -- the module docstring's dog_eat block (8 rows) + the
+   score_targ / best_target bullet block (5), the dogfood, droppables,
+   mdrop_obj, dog_invent, dog_goal, dog_starve, dog_hunger,
+   dog_nutrition and dog_eat docstrings; 21 code-site), spanning
+   three C files (dogmove.c ×44, dog.c ×8, steal.c ×1).  The audit's
+   ~15-site estimate grew because the full verification against C
+   found deferrals the prose had folded into bullet lists: dog_goal's
+   mleashed head (506-510), the cursed-skip's starving disjunct
+   (538-540) and the hungry follow disjunct (570) (the new
+   `hunger-goal` need -- the dog's hunger clock does not steer its
+   goal in the port), `can_reach_location` (543), the dog_invent
+   fetch exclusions (431-436, SCR_MAIL / mines / sokoban prizes),
+   the droppables artifact-preference disjuncts (77-125), the
+   dog_move dead arms now one row each (steed 1018-1023, swallow
+   1024-1027, conflict 1048-1056, leash 1094-1096 / 1201-1203 /
+   1283-1286 / 1324-1357 / 352-353, minions 1098-1100, kicked-
+   location 1184-1188, region 1291-1294), the dog_nutrition
+   `eaten_stat` halving (193-196), the dog_hunger `beg` arm
+   (384-385), and the dogfood heads (dog.c 1006 opoisoned /
+   1008 is_quest_artifact).  Pre-existing markers kept: 966-967
+   (steed / domonnoise), 473 (mon-worn-gear), 388 (occupation-
+   interrupt -- the need renamed from "occupation-interrupt intent"
+   to match the queue's vocabulary).
+2. **The `needs` vocabulary grew** with: hunger-goal, mon-stun,
+   eaten-food-tables, quest-artifacts, minions, quests, reflection,
+   kicked-location, portal, swallow, conflict, beg (throw-food,
+   growth_tables, shop-billing, poly, vision, leash, steed, region,
+   sokoban reused).
+3. **Verification notes (C wins):** every span was read against the
+   clone -- dogmove.c's function heads (28 / 156 / 218 / 350 / 364 /
+   402 / 485 / 652-891 / 979), dog.c's dogfood (999-1135) and the
+   devour caller (1269), steal.c's mdrop_obj (814-846).  The one
+   pre-existing marker OUTSIDE the module (types.py's finish_meating,
+   dogmove.c 1453-1458) was re-verified CORRECT (the mimic-disguise
+   reset arm).  No prose claim turned out stale.
+
+**Verification:** comments-only -- no mutation check to make (the
+batch-1 rule); suite **2705 -> 2705 green** (the whole run; the 3
+marker tripwires included), mypy 180 files, flake8 + black clean.
+
+**Docs:** SKIP_AUDIT.md §3 records dogmove.py DONE and the remaining
+BIG-module list (the next suggested: `mthrowu.py`, ~20 sites);
+HANDOFF.md §2's status + §5's queue point at batch 2's next module.
+
 ## Wave 98: the `named skip`-prose marking pass, batch 2 continues: invent.py (2705 green)
 
 **Why:** HANDOFF §5's priority queue: SKIP_AUDIT §3's marking pass

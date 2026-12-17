@@ -74,7 +74,9 @@ order.
   BATCH 2 IN PROGRESS (Wave 97: `lock.py` DONE; Wave 98: `invent.py`
   DONE -- 37 markers, docstring-level only, three C files
   (invent.c ×30 / hack.c ×4 / pickup.c ×3), two stale-span
-  corrections against C).**  The `SKIP:` ledger has
+  corrections against C; Wave 99: `dogmove.py` DONE -- 55 new markers
+  (34 docstring-level, 21 code-site), spanning dogmove.c ×44 /
+  dog.c ×8 / steal.c ×1, every span verified against C).**  The `SKIP:` ledger has
   the markers this pass added (the audited sites) PLUS Wave 96's 38
   new markers across the SMALL modules (`stairs.py`, `tame.py`,
   `types.py`, `rules.py`, `traps.py`, `step.py`, `makemon.py`,
@@ -90,11 +92,20 @@ order.
   lamplit / LEASH arm is 4761-4762, and a drafted "addinv fumble
   lottery" claim was dropped -- there is no lottery in addinv_core0,
   the real deferred arms are the quiver merge and the setuqwep tail;
-  CHANGES.md Wave 98).  The remaining prose is the BIG modules, to
-  be converted module by module in later rounds: `dogmove.py` (~15 --
-  the suggested next, the smallest remaining), `mthrowu.py` (~20),
-  `monmove.py` (~20), `zap.py` (~15), `throw.py` (~12), `kick.py`
-  (~25), `scrolls.py` (~30), `mhitm.py`, `shk.py`.  Converting them is mechanical but
+  CHANGES.md Wave 98) PLUS Wave 99's 55 markers in `dogmove.py`
+  (the audit's ~15-site estimate grew: the full verification against
+  C found deferrals the prose had folded into bullet lists -- the
+  `needs` vocabulary grew with hunger-goal, mon-stun, eaten-food-
+  tables, quest-artifacts, minions, quests, reflection, kicked-
+  location, portal, swallow, conflict, beg (throw-food, growth_tables,
+  shop-billing, poly, vision, leash, steed, region reused; the one
+  pre-existing marker (types.py's finish_meating, dogmove.c
+  1453-1458) re-verified CORRECT against C -- CHANGES.md
+  Wave 99).  The remaining prose is the BIG modules, to be converted
+  module by module in later rounds: `mthrowu.py` (~20 -- the suggested
+  next), `monmove.py` (~20), `zap.py` (~15), `throw.py` (~12),
+  `kick.py` (~25), `scrolls.py` (~30), `mhitm.py`, `shk.py`.
+  Converting them is mechanical but
   large: done module by module so the diff stays reviewable (the
   audit's own rule -- batches 1 and 2 proved the shape: prose bullet
   -> one `SKIP:` marker line with its C span, verified against the C
