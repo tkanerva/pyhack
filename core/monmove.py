@@ -43,6 +43,9 @@ C provenance (the spans this module owns, verified against the clone):
 
 STUBs / named skips (each with the machinery it waits for):
 
+  SKIP: monmove.c 1385 — needs paralysis — C's ``helpless()`` (monst.h 262; the port's sleep stand-in is ``is_asleep``: no paralysis, no unconscious state)
+  SKIP: mon.c 2417-2422 — needs zombies — ``mm_2way_aggression``'s zombie-maker-vs-zombie-form pair (no zombie machinery)
+  SKIP: mon.c 2445-2447 — needs worms — ``mm_aggression``'s purple-worm-vs-shrieker pair (no worms)
   - C's `helpless()` is the port's sleep stand-in (`is_asleep`): the
     port has no paralysis, and C's helpless also covers unconscious.
   - C's `mm_aggression` / `mm_2way_aggression` (mon.c 2392-2452):
@@ -51,19 +54,23 @@ STUBs / named skips (each with the machinery it waits for):
     (no worms), so `ALLOW_M` is never set by them; the ALLOW_M bit
     the port produces comes only from the confused flag's ALLOW_ALL
     and the pet (mtame) arm.  `m_move_aggress` / `mattackm` /
-    `m_move_aggress` / `mattackm` / `mdisplacem` LANDED with Wave 62
+    `mdisplacem` LANDED with Wave 62
     (core.mhitm); the return-attack accumulator gate reads
     `Monster.movement`, which `refill_movement` (Wave 63, this module)
     refills once per round -- `mcalcmove` (mon.c 1126-1168) is ported
     here, the MSLOW/MFAST/steed arms named-skipped.
+  SKIP: monmove.c 1180-1224 — needs monster-ranged — ``m_balks_at_approaching`` as a whole (``ranged_attk_available`` is a STUB in core.mhitu; the monster-wielded-weapon arms -- launcher+ammo / polearm / autoreturn -- are unported; appr -1 / -2 never produced)
+  SKIP: monmove.c 1876-1877 — needs leprechauns — the ``leppie_avoidance`` arm (no leprechauns)
   - C's `m_balks_at_approaching` (monmove.c 1180-1224) is named-skipped
     as a whole: its live half needs `ranged_attk_available` (a STUB in
     core.mhitu) and the monster-wielded-weapon arms (launcher+ammo /
     polearm / autoreturn).  appr starts at C's 1859 value and keeps it
     through the 1867-1874 arms; the -1 (keep-away) and -2 (preferred
     range) outcomes are not produced.  The leppie_avoidance arm
-    (1876) is dead (no leprechauns) and the can_track arm (1882-1890)
-    has no port tracking state.
+    (1876) is dead (no leprechauns); the can_track arm (1882-1890)
+    LANDED with the tracking wave (Wave 91, PLAN-TRACK.md): the goal
+    rewrite and the ``mtrack`` backtracking lottery (1961-1967) are
+    live.
   - C's special-move arms of m_move: the dog_move PET arm (1774-1777)
     LANDED with Wave 73 (`dog_move` / `dog_goal` / `dogfood` / the
     eat-and-carry subset below), the covetous ATTACK arm (1780-1805)
@@ -82,6 +89,34 @@ STUBs / named skips (each with the machinery it waits for):
     bars, no regions.  The unicorn avoid arm reads `noteleport_level`
     (no such level) -- the NOTONL flag it sets is therefore never
     consulted (mfndpos's NOTONL gate is dead).
+  SKIP: monmove.c 1771-1772 — needs worms — the ``wormno`` goto not_special head
+  SKIP: monmove.c 1913-1916 — needs dig — the ``can_tunnel`` needspick gate
+  SKIP: monmove.c 1941-1946 — needs noteleport — the unicorn noteleport-level avoid arm (and the 1950-1951 NOTONL skip)
+  SKIP: monmove.c 1955-1956 — needs kicked-location — ``m_avoid_kicked_loc``
+  SKIP: monmove.c 1992-1993 — needs dig — ``m_digweapon_check`` (no dig weapons)
+  SKIP: monmove.c 2041-2042 — needs region — ``m_in_out_region``
+  SKIP: monmove.c 2044-2047 — needs boulders — the ALLOW_ROCK ``m_can_break_boulder`` arm
+  SKIP: monmove.c 2059-2060 — needs worms — ``worm_move``
+  SKIP: monmove.c 2072-2073 — needs worms — ``worm_nomove``
+  SKIP: monmove.c 1624-1641 — needs ironbars — the postmov iron-bars arm (eat-through / pass-between)
+  SKIP: mon.c 2099-2100 — needs boulders — the ``throws_rocks`` / ``m_can_break_boulder`` ALLOW_ROCK arm of mon_allowflags
+  SKIP: mon.c 2101-2102 — needs dig — the ``can_tunnel`` ALLOW_DIG arm of mon_allowflags
+  SKIP: mon.c 2109-2114 — needs ironbars — the ALLOW_BARS arm of mon_allowflags
+  SKIP: mon.c 2119-2120 — needs sanctuary — the is_minion / is_rider ALLOW_SANCT arm of mon_allowflags
+  SKIP: mon.c 2122-2123 — needs noteleport — the unicorn NOTONL arm of mon_allowflags
+  SKIP: mon.c 2217-2220 — needs dig — the obstructed / ALLOW_WALL may_passwall / treeok rockok gate (the port reads is_walkable as the stand-in)
+  SKIP: mon.c 2222-2226 — needs dig — the peaceful shop / temple dig avoidance
+  SKIP: mon.c 2227-2228 — needs water — the IS_WATERWALL gate
+  SKIP: mon.c 2230-2235 — needs ironbars — the IRONBARS gate of mfndpos
+  SKIP: mon.c 2245-2248 — needs poison-gas — the poison-gas gate of mfndpos
+  SKIP: mon.c 2250-2259 — needs grid-bugs — the diagonal gate (NODIAG / door / rogue-level / worm_cross disjuncts; the port allows every diagonal)
+  SKIP: mon.c 2261-2264 — needs water — the LAVAWALL / pool / lava gates of mfndpos
+  SKIP: mon.c 2325-2332 — needs sanctuary — the has_temple ALLOW_SANCT gate of mfndpos
+  SKIP: mon.c 2334-2338 — needs garlic — the CLOVE_OF_GARLIC gate of mfndpos
+  SKIP: mon.c 2339-2343 — needs boulders — the BOULDER gate of mfndpos
+  SKIP: mon.c 2344-2348 — needs noteleport — the ``monlineu`` NOTONL gate of mfndpos
+  SKIP: mon.c 2350-2352 — needs tight-squeeze — the ``bad_rock`` / ``cant_squeeze_thru`` diagonal gate
+  SKIP: mon.c 2366-2367 — needs teleport-traps — the fixed-destination teleport-trap / ``hastrack`` ALLOW_TRAPS arm
   - `m_move`'s trapped-monster mintrap head (1735-1744) LANDED with
     Wave 72 (the head runs core.traps.mintrap -- the port's counter
     model replaces C's persistent mtrapped / rn2(40) escape lottery;
@@ -103,9 +138,28 @@ STUBs / named skips (each with the machinery it waits for):
     corpsenm is never set to PM_PYROLISK -- typed eggs are later),
     `touch_artifact` (always True -- no artifacts; the standing skip),
     `is_mines_prize` / `is_soko_prize` (vacuous, the standing note).
+  SKIP: mon.c 1378-1379 — needs cold — the ICE_BOX ``removed_from_icebox`` half of meatbox (the floor-effects half IS ported)
+  SKIP: mon.c 1421 — needs poly — the ``polyfood`` arm of m_consume_obj
+  SKIP: mon.c 1427-1431 — needs poly — the ``slimer`` newcham arm
+  SKIP: mon.c 1417-1419 — needs mimic — the ``deadmimic`` corpse detection
+  SKIP: mon.c 1451-1452 — needs mimic — the ``quickmimic`` tail
+  SKIP: mon.c 1432-1436 — needs growth_tables — the ``mlevelgain`` grow_up arm (mlevelgain is mon.c 1422)
+  SKIP: mon.c 1563-1573 — needs revival — the Rider-corpse ``revive_corpse`` arm of meatobj
+  SKIP: mon.c 1683-1695 — needs revival — the Rider-corpse ``revive_corpse`` arm of meatcorpse
+  SKIP: mon.c 1455-1456 — needs gift — ``mon_givit``
+  SKIP: mon.c 1453-1454 — needs typed-eggs — the pyrolisk-egg explode (a generic egg's corpsenm is NON_PM)
+  SKIP: mon.c 1976-1977 — needs artifacts — ``touch_artifact`` (always True; the plate also rides mon.c 1488 and 1592)
+  SKIP: monmove.c 1417-1418 — needs sokoban — the ``is_mines_prize`` / ``is_soko_prize`` exclusion of m_search_items (vacuous: no mines, no sokoban)
+  SKIP: mon.c 1874-1875 — needs sokoban — the ``is_mines_prize`` / ``is_soko_prize`` exclusion of mpickstuff
+  SKIP: mon.c 1559-1560 — needs sokoban — the ``is_mines_prize`` / ``is_soko_prize`` exclusion of meatobj
+  SKIP: monmove.c 1386 — needs mimic — the ``mtoo->mappearance && !mtoo->iswiz`` under-object gate of m_search_items (no M_AP_TYPE disguise)
   - C's `mappearance && !iswiz` arm of the under-object gate (the
     disguised mimics): the port has no M_AP_TYPE disguise, so the arm
     is dead.
+  SKIP: monmove.c 1538-1547 — needs artifacts — the postmov MKoT disarm head (``has_magic_key``, artifact.c 2790)
+  SKIP: monmove.c 1560-1562 — needs mb_trapped — the unlock arm's trapped-door explosion (no monster explosion / ``mstun`` / monster ``wake_nearto``)
+  SKIP: monmove.c 1578-1580 — needs mb_trapped — the open arm's trapped-door explosion
+  SKIP: monmove.c 1602-1604 — needs mb_trapped — the smash arm's trapped-door explosion
   - C's postmov MKoT disarm (1538-1547, `btrapped &&
     has_magic_key(mtmp)`) is DEAD -- no artifacts (artifact.c 2790,
     the Master Key of Thievery row).  The UNLOCK arm (1554-1575) and
@@ -114,11 +168,14 @@ STUBs / named skips (each with the machinery it waits for):
     iswiz disjunct is dead -- no wizard-of-Yendor fixture; the
     is_rider disjunct is live for a real Rider).  The trapped-door
     sub-arms of the unlock / open / smash arms (C 1560-1562 /
-    1578-1580 / 1602-1604, `mb_trapped`) stay named skips: the port
+    1578-1580 / 1602-1604, `mb_trapped`) are deferred: the port
     has no trapped-door monster explosion (no `Monster.mstun`, no
     monster `wake_nearto`).
   - `onscary` reads core.place.onscary, whose STUB answers False
     (no Elbereth, no scare-monster scroll on the floor).
+  SKIP: monmove.c 1390-1391 — needs elbereth — the ``onscary`` gate of m_search_items (``core.place.onscary`` is a STUB answering False)
+  SKIP: mon.c 2283-2286 — needs elbereth — the ``onscary`` gate of mfndpos (the same STUB)
+  SKIP: muse.c 2710-2715 — needs elbereth — the floor ``onscary`` gate of searches_for_item
   - `is_mines_prize` / `is_soko_prize`: no mines, no sokoban -- vacuous.
   - `touch_artifact`: always True (no artifacts) -- the can_touch_safely
     arm is dropped.
@@ -132,6 +189,7 @@ STUBs / named skips (each with the machinery it waits for):
     precedent, no STR18 wrapping).  The boulder-ignoring arms of
     `m_lined_up` (1381-1392) are their own named skips in mthrowu.
   - the `Is_rogue_level` test of the caller gate: no rogue level.
+  SKIP: monmove.c 1893 — needs rogue-level — the ``!Is_rogue_level`` caller-gate test (no rogue level)
   - `mon_would_consume_item`'s dogfood arm (C 1044-1047) LANDED
     with Wave 93 (the SKIP_AUDIT §1 #3 close): `world` + `rng` are
     threaded through (dogfood spends the obj_resists(0, 95) lottery),
@@ -155,11 +213,13 @@ STUBs / named skips (each with the machinery it waits for):
     `can_track`) with the m_move goal rewrite (1882-1890) and the
     backtracking lottery (1961-1967); the hero's footprint track is
     core.track.  Still unported of C's dog code: the leash arms (no
-    leash) and `mon_arrive`'s migration half (no migrating
-    monsters).
+    leash; their markers live in core.dogmove) and `mon_arrive`'s
+    migration half (no migrating monsters).
+  SKIP: dog.c 418-627 — needs migration — ``mon_arrive``'s migration half (no migrating monsters; its mtrack-slot overloads are the tracking wave's own skip)
   - C's `check_gear_next_turn` tail of mpickstuff (misc_worn_check |=
     I_SPECIAL) has no port state (the monster worn-check machinery is
     unported) -- a named skip.  C's `mpickobj` is core.invent.addinv.
+  SKIP: mon.c 1909 — needs mon-worn-gear — ``check_gear_next_turn`` (no ``misc_worn_check``)
   - C's `sobj_at(BOULDER, ...)` inside could_reach_item reads the real
     floor (core.place.could_reach_item), not place.py's stub.
   - `searches_for_item`'s unrepresented-type rows are dead: the port's
@@ -167,8 +227,14 @@ STUBs / named skips (each with the machinery it waits for):
     (WAN_CREATE_MONSTER, POT_HEALING-vs-SLEEPING_SICKNESS, ...), and an
     object of an unrepresented type cannot be on the floor, so those
     rows are vacuous rather than approximated.  The corpse arm's
-    `cures_stoning` half needs the polymorph / stoning machinery
-    (named skip); its gloves half is live.
+    `cures_stoning` half needs the stoning machinery (named skip);
+    its gloves half is live.  Wave 101's C verification also found the
+    AMULET / TOOL / TIN / EGG arms unported (they ARE representable
+    types):
+  SKIP: muse.c 2728-2753 — needs monster-items — the unrepresented wand / potion / scroll rows (the port's enums lack those members; the rows are vacuous, never approximated)
+  SKIP: muse.c 2778-2779 — needs stoning — the corpse arm's ``cures_stoning`` half (its gloves half IS live at 2776-2777)
+  SKIP: muse.c 2754-2786 — needs monster-items — the AMULET / TOOL / TIN / EGG arms of searches_for_item (unported: the port's subset is the wand / potion / scroll / corpse-gloves rows only)
+  SKIP: muse.c 2721-2725 — needs minvis+mspeed — the WAN_MAKE_INVISIBLE / POT_INVISIBILITY / WAN_SPEED_MONSTER / POT_SPEED arms (no ``minvis`` / ``mspeed`` state)
 
 The C globals this port reads differently (documented divergences):
 
@@ -178,10 +244,14 @@ The C globals this port reads differently (documented divergences):
     precedent).  The `distmin(mux, muy) < SQSRCHRADIUS` radius test,
     the trap gate's goal reset and the finish_search approach tail
     therefore read the hero's square.
+  SKIP: monmove.c 1857-1858 — needs hero-position-memory — C's ``mux`` / ``muy`` (``set_apparxy`` 1763): the port reads the hero's actual square (the radius test 1347, the trap reset 1395-1397 and the finish tail 1443-1444 with it)
   - `Sokoban` (the boulder arm of mon_would_take_item) is constantly
     False; `u.usteed` is unrepresentable (no steeds), so that can_carry
     arm is dead; the huge-stack `LARGEST_INT` clamp of can_carry is
     dead (the port's quan is an int).
+  SKIP: monmove.c 1024 — needs sokoban — the ``!Sokoban`` gate of mon_would_take_item
+  SKIP: mon.c 2036-2037 — needs steed — the ``u.usteed`` arm of can_carry
+  SKIP: mon.c 2009-2011 — needs large-stacks — the ``LARGEST_INT`` stack clamp of can_carry (the port's quan is an int)
   - `rn2` is threaded explicitly: the search takes the turn's rng as a
     parameter (C's `rn2` global is the moveloop's stream).
 """
@@ -415,8 +485,8 @@ def can_touch_safely(mon: Monster, item: Item, world: Optional[World] = None) ->
 
     C's `misc_worn_check & W_ARMG` is read through the pack's owornmask
     (the port's worn-state reader; C's mask is that state's cache).
-    `touch_artifact` is always True (no artifacts) -- the fourth arm is
-    a named skip."""
+    SKIP: mon.c 1976-1977 — needs artifacts — ``touch_artifact`` (always True: no artifacts; the fourth arm is dropped)
+    """
     if mon.mdata is None:
         return True
     ptr = mon.mdata
@@ -458,7 +528,10 @@ def can_carry(mon: Monster, item: Item, world: Optional[World] = None) -> int:
 
     The steed arm is dead (no steeds; `mtmp == u.usteed` is
     unrepresentable).  A flat-stat monster (mdata None) reads as
-    notake -- C's zeromonst carries nothing either."""
+    notake -- C's zeromonst carries nothing either.
+    SKIP: mon.c 2036-2037 — needs steed — the ``u.usteed`` arm (no steeds)
+    SKIP: mon.c 2009-2011 — needs large-stacks — the ``LARGEST_INT`` stack clamp (the port's quan is an int)
+    """
     if mon.mdata is None:
         return 0
     mdat = mon.mdata
@@ -509,7 +582,9 @@ def mon_would_take_item(
     gems / practical / magic / boulder arms, the searches_for_item arm,
     the unicorn / cube species arms.
 
-    The uball / uchain arms are dead (no punishment ball)."""
+    The uball / uchain arms are dead (no punishment ball).
+    SKIP: monmove.c 1003-1004 — needs punishment-ball — the ``uball`` / ``uchain`` arm
+    SKIP: monmove.c 1024 — needs sokoban — the ``!Sokoban`` boulder gate"""
     if mon.mdata is None:
         return False
     ptr = mon.mdata
@@ -684,11 +759,19 @@ def searches_for_item(mon: Monster, item: Item) -> bool:
     - the SCROLL arm (C 2749-2753): TELEPORTATION / CREATE_MONSTER /
       EARTH / FIRE;
     - the corpse arm's gloves half (C 2776-2779); the cures_stoning
-      half needs the polymorph / stoning machinery (named skip).
+      half needs the stoning machinery (named skip).
 
     The onscary floor gate (C 2711-2715) rides place.onscary's STUB
     (constantly False) and the invisibility / speed arms read
-    minvis / mspeed, which the port does not carry -- both dead."""
+    minvis / mspeed, which the port does not carry -- both dead.
+    Wave 101's C verification also found the AMULET / TOOL / TIN / EGG
+    arms (C 2754-2786) unported (representable types, no subset row).
+    SKIP: muse.c 2778-2779 — needs stoning — the corpse arm's ``cures_stoning`` half (the gloves half IS live at 2776-2777)
+    SKIP: muse.c 2710-2715 — needs elbereth — the onscary floor gate (place.onscary's STUB)
+    SKIP: muse.c 2721-2725 — needs minvis+mspeed — the WAN_MAKE_INVISIBLE / POT_INVISIBILITY / WAN_SPEED_MONSTER / POT_SPEED arms (no ``minvis`` / ``mspeed`` state)
+    SKIP: muse.c 2728-2753 — needs monster-items — the unrepresented wand / potion / scroll rows (the port's enums lack those members; vacuous, never approximated)
+    SKIP: muse.c 2754-2786 — needs monster-items — the AMULET / TOOL / TIN / EGG arms (unported: the port's subset is the wand / potion / scroll / corpse-gloves rows only)
+    """
     if mon.mdata is None:
         return False
     ptr = mon.mdata
@@ -744,7 +827,10 @@ def mpickstuff(world: World, mon: Monster, rng) -> List[Event]:
     draw-free).  The corpse pass-over arm (C 1880-1885: a non-nymph
     skips corpses unless petrifying / lizard / acidic) is ported.
     C's `check_gear_next_turn` tail is the named skip (no
-    misc_worn_check); `mpickobj` is addinv."""
+    misc_worn_check); `mpickobj` is addinv.
+    SKIP: mon.c 1909 — needs mon-worn-gear — ``check_gear_next_turn`` (no ``misc_worn_check``)
+    SKIP: mon.c 1874-1875 — needs sokoban — the ``is_mines_prize`` / ``is_soko_prize`` exclusion (vacuous: no mines, no sokoban)
+    """
     if not mon.alive:
         return []
     # C 1858: shopkeepers stay at their door
@@ -843,7 +929,11 @@ def m_search_items(
     The pile's interest test (C 1423-1426) runs BOTH gates: the
     take-half (mon_would_take_item + can_carry) and the consume-half
     (mon_would_consume_item, whose dogfood arm -- Wave 93 -- spends
-    the turn's rng through dogfood's obj_resists lottery)."""
+    the turn's rng through dogfood's obj_resists lottery).
+    SKIP: monmove.c 1386 — needs mimic — the ``mtoo->mappearance && !mtoo->iswiz`` disguised-monster arm (no M_AP_TYPE)
+    SKIP: monmove.c 1390-1391 — needs elbereth — the ``onscary`` gate (``core.place.onscary`` is a STUB answering False)
+    SKIP: monmove.c 1417-1418 — needs sokoban — the ``is_mines_prize`` / ``is_soko_prize`` exclusion (vacuous: no mines, no sokoban)
+    """
     from .traps import t_at  # local import: traps imports nothing of ours
 
     hero = world.hero
@@ -898,6 +988,7 @@ def m_search_items(
             # (the `mappearance && !iswiz` disguised arm is dead --
             # no M_AP_TYPE in the port; the paralysis arm reads the
             # sleep stand-in, is_asleep)
+            # SKIP: monmove.c 1386 — needs mimic — the disguised-monster disjunct (no M_AP_TYPE)
             mtoo = world.monster_at(pos)
             if mtoo is not None and (
                 is_asleep(mtoo)
@@ -1023,7 +1114,8 @@ def _meatbox(world: World, mon: Monster, item: Item, rng) -> List[Event]:
 
     The ICE_BOX rot arm (C 1378-1379, removed_from_icebox) is dead (the
     cold machinery is unported); the port's flooreffects registry is
-    empty today, so the spill always lands."""
+    empty today, so the spill always lands.
+    SKIP: mon.c 1378-1379 — needs cold — the ICE_BOX ``removed_from_icebox`` arm"""
     from .drop import flooreffects  # local import: drop reads no cycle
     from .invent import addinv  # local import
     from .mkobj import place_object, weight  # local import
@@ -1086,7 +1178,15 @@ def _m_consume_obj(
     mlevelgain grow_up arm (1422 / 1432-1436), the pyrolisk-egg
     explode (1453-1454 -- typed eggs are later, a generic egg's
     corpsenm is NON_PM) and mon_givit (1455-1456 -- no gift arm).
-    ``touch_artifact`` never fires (no artifacts)."""
+    ``touch_artifact`` never fires (no artifacts).
+    SKIP: mon.c 1407-1411 — needs punishment-ball — the uball / uchain arms
+    SKIP: mon.c 1417-1419 — needs mimic — the deadmimic corpse detection
+    SKIP: mon.c 1451-1452 — needs mimic — the quickmimic tail
+    SKIP: mon.c 1421 — needs poly — the polyfood arm (the 1421 predicate)
+    SKIP: mon.c 1427-1431 — needs poly — the slimer newcham arm
+    SKIP: mon.c 1432-1436 — needs growth_tables — the mlevelgain grow_up arm (its predicate is 1422)
+    SKIP: mon.c 1453-1454 — needs typed-eggs — the pyrolisk-egg explode
+    SKIP: mon.c 1455-1456 — needs gift — mon_givit"""
     from .invent import delobj  # local import
     from .rules import heal  # local import: rules reads no cycle here
 
@@ -1101,13 +1201,14 @@ def _m_consume_obj(
         # C 1405-1406: Has_contents -> meatbox
         events += _meatbox(world, mon, item, rng)
     # C 1407-1411: the uball / uchain arms -- DEAD (no punishment ball)
+    # SKIP: mon.c 1407-1411 — needs punishment-ball — the uball / uchain arms (dead, no punishment ball)
     healup = _mhealup(item)
     eyes = item.otyp == int(O.CARROT)
     mstone = _mstoning(item)
     delobj(world, item.id)  # C 1426: munch
-    # SKIP: mon.c 1427-1436 — needs poly — the poly / slimer / grow arms
+    # SKIP: mon.c 1427-1431 — needs poly — the poly / slimer newcham arm
     if mstone:
-        # SKIP: mon.c 1437-1445 — needs poly — the poly_when_stoned head
+        # SKIP: mon.c 1438-1439 — needs poly — the poly_when_stoned head (the else arm is live)
         if mon.mdata is not None and not resists_ston(mon.mdata):
             if can_see(world, mon.pos):
                 # C 1441-1443's vis (canseemon) -- the port reads the
@@ -1135,7 +1236,8 @@ def meatmetal(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
     consume; the postmov caller turns that into MMOVE_DIED).
 
     The live subset, in C's order: the pet early return (1475-1476 --
-    a pet's eating is dog.c's, unported), the floor walk with the skip
+    a pet's eating is dog.c's -- the port's ``dogmove.dog_eat``,
+    Wave 82), the floor walk with the skip
     gates (1482-1486: the rust-monster is_rustprone test, the
     strangulation amulet / slow-digestion ring skips, the poisoned
     skip -- ``Item`` has no ``opoisoned``, that disjunct is dead), the
@@ -1146,13 +1248,17 @@ def meatmetal(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
     field or reader), the eat arm (1508-1529: the cansee-gated "eats"
     line, the crunching hear line, ``meating = owt / 2 + 1``,
     ``m_consume_obj``, the DEADMONSTER -> 2 re-read, the ``rnd(25) <
-    3`` rock-pile tail) and the return 1."""
+    3`` rock-pile tail) and the return 1.
+    SKIP: mon.c 1485 — needs opoisoned — the ``opoisoned && !resists_poison`` disjunct of the skip gate (no Item.opoisoned)
+    SKIP: mon.c 1488 — needs artifacts — the ``touch_artifact`` gate (always True)
+    SKIP: mon.c 1500 — needs mon-stun — the ``mstun = 1`` write of the spit-out arm (no monster-stun field)
+    """
     from .mkobj import mksobj_at, obj_resists  # local import
 
     if mon.mdata is None:
         return [], 0  # C's every monster carries mons[] data
     ptr = mon.mdata
-    # C 1475: a pet's eating is handled in dog.c (unported)
+    # C 1475: a pet's eating is handled in dog.c (the port's dog_eat, Wave 82)
     if mon.mtame:
         return [], 0
     for item in list(world.items_at(mon.pos)):
@@ -1168,6 +1274,7 @@ def meatmetal(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
         if ptr.pmidx == PM_RUST_MONSTER and item.oerodeproof:
             # C 1489-1507: the spit-out arm (the mstun write is a named
             # skip -- no monster-stun field)
+            # SKIP: mon.c 1500 — needs mon-stun — the ``mstun = 1`` write (no monster-stun field)
             events: List[Event] = []
             if can_see(world, mon.pos):
                 events.append(MessageEvent(f"The {mon.name} eats {item.name}!"))
@@ -1231,13 +1338,21 @@ def meatobj(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
     corpse is therefore SKIPPED, C's ``!revived_it`` continue), the
     YUM YUM scroll arm (1626-1628 -- no labeled-scroll discovery here),
     the ``ptr != original_ptr`` polymorph re-read (1636-1638) and the
-    minvis newsym tail (1642-1643, display no-op)."""
+    minvis newsym tail (1642-1643, display no-op).
+    SKIP: mon.c 1559-1560 — needs sokoban — the mines / sokoban prize exclusion (vacuous)
+    SKIP: mon.c 1563-1573 — needs revival — the Rider-corpse revive arm (no revive_corpse: a Rider corpse is skipped, C's ``!revived_it`` continue)
+    SKIP: mon.c 1581 — needs punishment-ball — the uball / uchain disjuncts
+    SKIP: mon.c 1592 — needs artifacts — the ``touch_artifact`` disjunct of the engulf arm
+    SKIP: mon.c 1597 — needs opoisoned — the ``opoisoned`` disjunct of the engulf arm
+    SKIP: mon.c 1626-1628 — needs scroll-discovery — the YUM YUM scroll arm
+    SKIP: mon.c 1636-1638 — needs poly — the ``ptr != original_ptr`` polymorph re-read (``!ptr ? 2 : 1``)
+    SKIP: mon.c 1642-1643 — needs display — the minvis newsym tail"""
     from .invent import addinv  # local import
     from .mkobj import obj_resists  # local import: mkobj reads no cycle
 
     if mon.mdata is None:
         return [], 0
-    # C 1547: a pet's eating is handled in dog.c (unported)
+    # C 1547: a pet's eating is handled in dog.c (the port's dog_eat, Wave 82)
     if mon.mtame:
         return [], 0
     count = 0
@@ -1250,6 +1365,7 @@ def meatobj(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
         # C 1563-1573: the Rider-corpse arm -- revive_corpse is unported;
         # C's !revived_it continue is the faithful reading (a Rider
         # corpse is neither eaten nor engulfed)
+        # SKIP: mon.c 1563-1573 — needs revival — the Rider-corpse revive arm (no revive_corpse)
         if item.otyp == int(O.CORPSE) and item.corpsenm >= 0:
             cp = MONS[item.corpsenm]
             if cp is not None and is_rider(cp):
@@ -1305,11 +1421,13 @@ def meatobj(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
             if can_see(world, mon.pos):
                 events.append(MessageEvent(f"The {mon.name} eats {item.name}!"))
                 # C 1626-1628: the YUM YUM scroll arm -- named skip
+                # SKIP: mon.c 1626-1628 — needs scroll-discovery — the YUM YUM scroll arm
             else:
                 events.append(MessageEvent("You hear a slurping sound."))
             consume_events, _died = _m_consume_obj(world, mon, item, rng)
             events += consume_events
             # C 1636-1638: the polymorph re-read -- dead (no polymorph)
+            # SKIP: mon.c 1636-1638 — needs poly — the polymorph re-read
     if ecount > 0:
         # C 1646-1652: the ecount tail -- the buffered line when seen,
         # the hear line otherwise
@@ -1345,10 +1463,13 @@ def meatcorpse(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
 
     The named skips: the Rider-revive arm (1683-1695 -- no
     revive_corpse; a Rider corpse is SKIPPED, C's ``!revived_it``
-    continue) and the minvis newsym tail (1721-1722, display no-op)."""
+    continue) and the minvis newsym tail (1721-1722, display no-op).
+    SKIP: mon.c 1683-1695 — needs revival — the Rider-corpse revive arm (no revive_corpse)
+    SKIP: mon.c 1717-1718 — needs poly — the polymorph re-read (the docstring's 1335-1336 note)
+    SKIP: mon.c 1721-1722 — needs display — the minvis newsym tail"""
     if mon.mdata is None:
         return [], 0
-    # C 1669: a pet's eating is handled in dog.c (unported)
+    # C 1669: a pet's eating is handled in dog.c (the port's dog_eat, Wave 82)
     if mon.mtame:
         return [], 0
     from .mkobj import splitobj  # local import
@@ -1366,6 +1487,7 @@ def meatcorpse(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
             continue
         # C 1683-1695: the Rider-revive arm -- revive_corpse is
         # unported; C's !revived_it continue is the faithful reading
+        # SKIP: mon.c 1683-1695 — needs revival — the Rider-revive arm (no revive_corpse)
         if is_rider(corpsepm):
             continue
         if item.quan > 1:
@@ -1379,6 +1501,7 @@ def meatcorpse(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
         consume_events, _died = _m_consume_obj(world, mon, item, rng)
         events += consume_events
         # C 1716-1718: the polymorph re-read -- dead (no polymorph)
+        # SKIP: mon.c 1717-1718 — needs poly — the polymorph re-read
         return events, 1
     return [], 0
 
@@ -1420,11 +1543,21 @@ def mon_allowflags(world: World, mon: Monster) -> int:
       the iswiz disjunct is dead -- the port's Monster has no iswiz
       field; the is_rider disjunct is live for a real Rider).
 
-    The Conflict / isshk / ispriest / is_minion / is_human / is_undead
-    / unicorn NOTONL arms are dead (no conflict, the shopkeeper and
-    priest keep their own move code, no minions in the subset, no
-    unicorn level flag; the SSM / SANCT bits read place.onscary's STUB
-    and the dead sanctuary gate)."""
+    The Conflict / ispriest / is_minion / is_human / is_undead /
+    unicorn NOTONL arms are dead (no conflict, no minions in the
+    subset, no unicorn level flag; the SSM / SANCT bits read
+    place.onscary's STUB and the dead sanctuary gate).  The isshk
+    ALLOW_SSM arm IS ported (below).
+    SKIP: mon.c 2091-2092 — needs conflict — the Conflict / resist_conflict ALLOW_U arm
+    SKIP: mon.c 2095-2096 — needs sanctuary — the ispriest SSM | SANCT arm
+    SKIP: mon.c 2099-2100 — needs boulders — the throws_rocks / m_can_break_boulder ALLOW_ROCK arm
+    SKIP: mon.c 2101-2102 — needs dig — the can_tunnel ALLOW_DIG arm
+    SKIP: mon.c 2109-2114 — needs ironbars — the ALLOW_BARS arm
+    SKIP: mon.c 2119-2120 — needs sanctuary — the is_minion / is_rider ALLOW_SANCT arm
+    SKIP: mon.c 2122-2123 — needs noteleport — the unicorn NOTONL arm
+    SKIP: mon.c 2124-2125 — needs elbereth — the is_human / PM_MINOTAUR ALLOW_SSM arm (the SSM bit has no reader until onscary is live)
+    SKIP: mon.c 2126-2128 — needs garlic — the is_undead / is_vampshifter NOGARLIC arm
+    """
     ptr = mon.mdata
     if ptr is None:
         return 0  # C's zeromonst never reaches mon_allowflags
@@ -1458,16 +1591,35 @@ def mfndpos(world: World, mon: Monster, flag: int) -> Tuple[List[Pos], List[int]
     OPENDOOR; the amorphous arm lets a jelly through without one), the
     trap-knowledge gate (`m_harmless_trap`'s live arms -- the
     sleep / fire / anti-magic resistances, the amorphous / clinger /
-    webmaker exemptions, the statue / magic-trap always-harmless
-    arms; the floor_trigger / check_in_air arm is dead -- no flying
-    monsters in the subset), the hero square (ALLOW_U) and the
-    monster square (dead: C's ALLOW_M / ALLOW_MDISP arms need
-    mattackm -- a monster-occupied square is NOT a candidate).
+    webmaker exemptions; the statue / magic-trap always-harmless arms
+    are VACUOUS -- no such TrapType member in the port -- and the
+    floor_trigger / check_in_air arm is dead, no flying monsters in
+    the subset), the hero square (ALLOW_U) and the monster square
+    (ALLOW_M / ALLOW_MDISP through _mm_aggression / _mm_displacement
+    and the caller's flag; C's ALLOW_TM arm is dead -- no ALLOW_TM
+    producer).
 
     The `mconf` arm (2204-2207: ALLOW_ALL, clear NOTONL) and the
-    `!mcansee` SSM arm (2208-2209) are ported.  The eel / swimmer / /
+    `!mcansee` SSM arm (2208-2209) are ported.  The eel / swimmer /
     lava / poison-gas / garlic / boulder / bars / sanctuary / Elbereth
-    / tight-squeeze / NOTONL arms are dead (module docstring)."""
+    / tight-squeeze / NOTONL arms are dead (module docstring).
+    SKIP: mon.c 2217-2220 — needs dig — the obstructed / ALLOW_WALL may_passwall / treeok rockok gate (the port reads is_walkable as the stand-in)
+    SKIP: mon.c 2222-2226 — needs dig — the peaceful shop / temple dig avoidance
+    SKIP: mon.c 2227-2228 — needs water — the IS_WATERWALL gate
+    SKIP: mon.c 2230-2235 — needs ironbars — the IRONBARS gate
+    SKIP: mon.c 2245-2248 — needs poison-gas — the poison-gas gate
+    SKIP: mon.c 2250-2259 — needs grid-bugs — the diagonal gate (NODIAG / door / rogue-level / worm_cross; the port allows every diagonal)
+    SKIP: mon.c 2261-2264 — needs water — the LAVAWALL / pool / lava gates
+    SKIP: mon.c 2273-2280 — needs displacement — the Displaced hero-image square disjunct
+    SKIP: mon.c 2283-2286 — needs elbereth — the onscary gate (place.onscary's STUB)
+    SKIP: mon.c 2310-2314 — needs pets — the ALLOW_TM arm of a tame defender (no ALLOW_TM producer)
+    SKIP: mon.c 2325-2332 — needs sanctuary — the has_temple ALLOW_SANCT gate
+    SKIP: mon.c 2334-2338 — needs garlic — the CLOVE_OF_GARLIC gate
+    SKIP: mon.c 2339-2343 — needs boulders — the BOULDER gate
+    SKIP: mon.c 2344-2348 — needs noteleport — the monlineu NOTONL gate
+    SKIP: mon.c 2350-2352 — needs tight-squeeze — the bad_rock / cant_squeeze_thru diagonal gate
+    SKIP: mon.c 2366-2367 — needs teleport-traps — the fixed-destination teleport-trap / hastrack ALLOW_TRAPS arm
+    """
     from .traps import t_at  # local import: traps imports nothing of ours
 
     ptr = mon.mdata
@@ -1527,6 +1679,7 @@ def mfndpos(world: World, mon: Monster, flag: int) -> Tuple[List[Pos], List[int]
                     # flag (the confused ALLOW_ALL / the pet mtame arm)
                     # alone.  C 2310-2314: a TAMED defender needs
                     # ALLOW_TM -- dead (no ALLOW_TM producer).
+                    # SKIP: mon.c 2310-2314 — needs pets — the ALLOW_TM arm (no ALLOW_TM producer)
                     mmflag = flag | _mm_aggression(mon, other)
                     if mmflag & ALLOW_M:
                         cinfo |= ALLOW_M
@@ -1597,7 +1750,12 @@ def _undesirable_disp(world: World, mon: Monster, pos: Pos) -> bool:
     avoids displacing onto it; C's rn2(40) coin is a named skip -- no
     move counter to gate it on, the knowledge test runs alone) and
     the inaccessible-square arm (the port's map stand-in; the pool /
-    water arms are dead -- no pools)."""
+    water arms are dead -- no pools).
+    SKIP: monmove.c 2287-2290 — needs pet-trap-sense — the is_pet branch's ``trap->tseen && rn2(40)`` coin (no move counter to gate it on)
+    SKIP: monmove.c 2292-2293 — needs cursed-items — the is_pet branch's ``cursed_object_at`` arm
+    SKIP: monmove.c 2296-2297 — needs trap-sense — the monster branch's ``rn2(40)`` coin (the port reads mon_knows_traps alone)
+    SKIP: monmove.c 2306-2311 — needs water — the ``accessible()`` / ``is_pool`` water arm (the port reads is_walkable)
+    """
     from .traps import t_at  # local import: traps imports nothing of ours
 
     trap = t_at(world, pos)
@@ -1616,7 +1774,10 @@ def _mm_aggression(magr: Monster, mdef: Monster) -> int:
     the purple-worm-vs-shrieker -- no worms), so the function
     contributes nothing.  Ported as the empty shape for the completion
     pass (the mm_2way_aggression tower / stronghold arms are dead with
-    it)."""
+    it).
+    SKIP: mon.c 2417-2422 — needs zombies — the zombie-maker-vs-zombie-form pair
+    SKIP: mon.c 2395-2405 — needs zombies — the ``mm_2way_aggression`` tower-level guard (dead with the zombie row)
+    SKIP: mon.c 2445-2447 — needs worms — the purple-worm-vs-shrieker pair"""
     return 0
 
 
@@ -1628,7 +1789,9 @@ def _mm_displacement(magr: Monster, mdef: Monster) -> int:
     same size or smaller), the trapped-defender gate (the port's
     stuck stand-in -- C's ``mdef->mtrapped``; the worm arm is dead,
     no worms).  C's NODIAG grid-bug arm is dead (no grid bugs in the
-    port's monster tables)."""
+    port's monster tables).
+    SKIP: mon.c 2469-2470 — needs grid-bugs — the NODIAG diagonal arm
+    SKIP: mon.c 2472 — needs worms — the ``mdef->wormno`` arm"""
     from .mondata import is_displacer  # local import: mondata imports nothing cyclic
 
     pa = magr.mdata
@@ -1650,12 +1813,20 @@ def _mon_harmless_trap(world: World, mon: Monster, trap) -> bool:
     """C: trap.c#m_harmless_trap (1106-1190) -- the live subset: the
     sleep / fire / anti-magic resistance arms, the web arm's
     amorphous / webmaker exemptions, the pit / trapdoor clinger
-    exemption, the statue / magic-trap always-harmless arms.  The
+    exemption.  (The old "statue / magic-trap always-harmless arms"
+    claim was STALE -- Wave 101 verified: the port's TrapType has no
+    STATUE_TRAP / MAGIC_TRAP member, so those arms are vacuous.)  The
     floor_trigger / check_in_air head (1112) is dead (no flying
-    monsters); the bear-trap / rust-trap / rolling-boulder arms are
-    vacuous (those trap types are not in the port's TrapType); the
+    monsters); the bear-trap / rust-trap arms are vacuous (no such
+    TrapType member); the ROLLING_BOULDER_TRAP arm (1131-1135,
+    harmless only in Sokoban) IS representable and is unported; the
     ARROW / DART / teleport traps are never harmless (C's bare
-    `break`)."""
+    `break`).
+    SKIP: trap.c 1112-1113 — needs flying — the floor_trigger / check_in_air head (no flying monsters in the subset)
+    SKIP: trap.c 1124-1128 — needs bear-traps — the BEAR_TRAP arm (no such TrapType member)
+    SKIP: trap.c 1131-1135 — needs sokoban — the ROLLING_BOULDER_TRAP arm (harmless only in Sokoban; the type IS representable)
+    SKIP: trap.c 1140-1143 — needs rust-traps — the RUST_TRAP arm (no such TrapType member)
+    """
     ptr = mon.mdata
     assert ptr is not None
     from .mondata import (
@@ -1696,7 +1867,13 @@ def _appr_computation(world: World, mon: Monster, rng) -> int:
       pmidx test.
 
     C's 1876-1880 tail (leppie_avoidance, m_balks_at_approaching) is
-    the named skip (module docstring); appr keeps its value above."""
+    the named skip (module docstring); appr keeps its value above.
+    SKIP: monmove.c 1860 — needs swallow — the ``engulfing_u`` disjunct of the confused arm
+    SKIP: monmove.c 1863-1865 — needs vision — the ``should_see`` test (no lit-radius / illusion state in the port -- the port has no should_see)
+    SKIP: monmove.c 1868-1870 — needs invisibility — the Invis / ``is_obj_mappear`` (STRANGE_OBJECT / GOLD_PIECE) disjuncts
+    SKIP: monmove.c 1876-1877 — needs leprechauns — the ``leppie_avoidance`` arm
+    SKIP: monmove.c 1880 — needs monster-ranged — the ``m_balks_at_approaching`` call (appr -1 / -2 never produced)
+    """
     if mon.mflee:
         # C 1859's appr = -1; the flee walk runs through the same
         # selection loop with appr == -1 (the !nearer arm, 1971)
@@ -1745,6 +1922,11 @@ def wake_nearto_core(
     module's own gate -- the standing display skip), the G_UNIQ
     meditation guard's observable half (no STRAT reader) and C's
     ``disturb_buried_zombies`` tail (4407 -- no buried zombies).
+    SKIP: mon.c 4391-4392 — needs frozen — the ``mfrozen`` carve-out (the port's wake clears only ``sleeping``)
+    SKIP: mon.c 4393 — needs display — the ``wake_msg`` "<name> wakes up." line (the standing display skip)
+    SKIP: mon.c 4395-4396 — needs strategy — the G_UNIQ meditation guard's observable half (no STRAT reader)
+    SKIP: mon.c 4397 — needs move-context — the ``svc.context.mon_moving`` guard (the caller's ``petcall`` flag stands in)
+    SKIP: mon.c 4407 — needs zombies — the ``disturb_buried_zombies`` tail (no buried zombies)
 
     The ONLY caller today is C's ``wake_nearby(TRUE)`` shape (apply.c
     491 / 505 -- the magic whistle); the whistle application itself is
@@ -1807,8 +1989,11 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     ``mmoved == MMOVE_NOTHING``), and after that the confused
     (appr == 0) branch draws ``!rn2(++chcnt)`` PER CANDIDATE.  The
     `u_at` gate (2012) returns MMOVE_NOTHING with no move.  A
-    monster-occupied target square is not a candidate (the dead
-    mattackm arms; the selection then picks a different square).
+    monster-occupied target square IS a candidate when the flag set
+    carries ALLOW_M (the confused ALLOW_ALL / the pet arm) -- the
+    Wave-62 ``m_move_aggress`` arm below -- or ALLOW_MDISP (the
+    ``mdisplacem`` arm); otherwise it is skipped (C's 1958-1960
+    ALLOW_MDISP / better_with_displacing gate).
 
     The door arm of postmov (1519-1621) fires when the monster ENDED
     its move on a door: amorphous flows under, a closed door with
@@ -1818,7 +2003,23 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     closed / locked door (the doorbuster) smashes down with the
     `rn2(2)` broken-vs-no-door draw.  C's `msg_mon_movement`
     (2055) is a named skip (the a11y.mon_movement option is off by
-    default; the port has no verbosity option)."""
+    default; the port has no verbosity option).
+    SKIP: monmove.c 1753-1756 — needs hiding — the hider ``rn2(10)`` "do not leave hiding place" arm (no hide-under move gate)
+    SKIP: monmove.c 1745 — needs poly — the ``ptr`` re-read after mintrap (mintrap can polymorph)
+    SKIP: monmove.c 1747-1752 — needs finish_meating — the ``meating`` head's own ``meating--`` / ``finish_meating`` (the port ticks in core.step's digest arm instead)
+    SKIP: monmove.c 1794-1795 — needs worms — the ``gb.bhitpos`` / ``gn.notonhead`` writes of the covetous arm (the long-worm head case)
+    SKIP: monmove.c 1831-1840 — needs mail — the MAIL_DAEMON arm (MAIL_STRUCTURES off)
+    SKIP: monmove.c 1843-1844 — needs noteleport — the ``tele_restrict`` gate of the tengu arm (no noteleport_level)
+    SKIP: monmove.c 1882-1890 — needs vision — the ``should_see`` gate of the track rewrite (the arm itself is live: no should_see state in the port)
+    SKIP: monmove.c 1928-1930 — needs monster-items — the ``find_defensive`` / ``use_defensive`` arms (no monster use-item machinery)
+    SKIP: monmove.c 1938-1940 — needs shortsighted — the ``svl.level.flags.shortsighted`` appr==0 arm
+    SKIP: monmove.c 1950-1951 — needs noteleport — the ``avoid && NOTONL`` skip (with the unicorn arm)
+    SKIP: monmove.c 2024 — needs hero-position-memory — the mux-muy disjunct of the ALLOW_M attack arm
+    SKIP: monmove.c 2049 — needs gas-clouds — the ``m_postmove_effect`` call (hezrou / steam-vortex stench clouds)
+    SKIP: monmove.c 2062 — needs hiding — the ``maybe_unhide_at`` call (no hide-under state)
+    SKIP: monmove.c 2066-2069 — needs unicorns — the unicorn ``rloc`` fallback of the no-move branch
+    SKIP: monmove.c 2055 — needs display — the ``msg_mon_movement`` call (the a11y.mon_movement option is off by default; no verbosity option)
+    """
     if mon.mdata is None:
         # flat-stat demo monster: the pre-mmove random walk (the old
         # greedy step's fallback); C's every monster carries mons[] data
@@ -1832,6 +2033,7 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # Trap_Caught_Mon arm -> MMOVE_NOTHING; the port's outcome is
     # read off the stuck counter the effect just set).  C's 1745 ptr
     # re-read (mintrap can polymorph) is dead -- no polymorph.
+    # SKIP: monmove.c 1745 — needs poly — the ptr re-read after mintrap
     # mintrap is an EFFECT-YIELDING PRODUCER (PLAN-TRAP-PURE.md): the
     # driver applies every batch BEFORE it returns, so the alive /
     # stuck reads below see the applied world -- the reaction the
@@ -1956,11 +2158,13 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
             events += arm_events
             return MMOVE_NOTHING, events
     # C 1831-1840: the MAIL_DAEMON arm -- dead (MAIL_STRUCTURES off).
+    # SKIP: monmove.c 1831-1840 — needs mail — the MAIL_DAEMON arm (MAIL_STRUCTURES off)
     # C 1843-1851: the tengu teleport arm (Wave 76) -- a tengu that
     # wins the `!rn2(5)` draw and is not cancelled teleports away
     # (core.teleport.rloc / mnexto, the Wave-76 machinery) and its
     # turn ends through postmov.  C's `tele_restrict` gate is DEAD
     # (noteleport_level: no such level -- the standing unicorn note).
+    # SKIP: monmove.c 1843-1844 — needs noteleport — the tele_restrict gate of the tengu arm
     # C's draw order: the `PM_TENGU` test SHORT-CIRCUITS first (a
     # non-tengu spends NO draw), then the `rn2(5)` lottery, then
     # `mcan` (a cancelled tengu spends the rn2(5) draw and keeps its
@@ -2000,6 +2204,7 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # C 1882-1890: the tracking goal rewrite -- a monster that did
     # NOT see the hero (C's should_see: dead in the port, no
     # light-source state, so the arm is always live for a tracker)
+    # SKIP: monmove.c 1882-1890 — needs vision — the should_see gate of the track rewrite
     # walks toward the hero's last FOOTPRINT instead of the hero.  C's
     # arm sits BEFORE the search gate (1908) and rewrites the SAME
     # ggx/ggy the search reads, so the port threads the track goal
@@ -2039,6 +2244,7 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     if not poss:
         # C 1928-1932: no candidates -- the defensive-item arms are
         # dead (no monster use-item machinery); MMOVE_NOMOVES
+        # SKIP: monmove.c 1928-1930 — needs monster-items — the find_defensive / use_defensive arms
         return MMOVE_NOMOVES, []
     # C 1936-1985: the selection loop.  nidist starts at the monster's
     # OWN square's distance to the goal (C's nix/niy init, 1918-1919);
@@ -2056,6 +2262,8 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     for i, pos in enumerate(poss):
         # C 1950: the avoid / NOTONL arm -- dead (no unicorn level)
         # C 1955: m_avoid_kicked_loc -- dead (no kicked-monster state)
+        # SKIP: monmove.c 1941-1946 — needs noteleport — the unicorn avoid arm
+        # SKIP: monmove.c 1955-1956 — needs kicked-location — the m_avoid_kicked_loc arm
         blocker = world.monster_at(pos)
         if blocker is not None and not blocker.is_hero:
             # C 1958-1960: a monster-occupied square is skipped when
@@ -2120,11 +2328,13 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     if mmoved == MMOVE_NOTHING:
         # C 1988-2065: nothing selected (no nearer square for an
         # approacher): the unicorn teleport arm is dead; MMOVE_NOTHING
+        # SKIP: monmove.c 2066-2069 — needs unicorns — the unicorn rloc fallback
         return MMOVE_NOTHING, []
     # C 1989: `!u_at(nix, niy) && itsstuck(mtmp)` -- MMOVE_DONE, no
     # move (the port's stuck stand-in; C's m_digweapon_check arm 1992
     # is dead: no dig weapons).  The !u_at guard reads the mux/muy
     # stand-in (the hero's actual square).
+    # SKIP: monmove.c 1992-1993 — needs dig — the m_digweapon_check arm (no dig weapons)
     if (nix, niy) != hero.pos and is_stuck(mon):
         return MMOVE_DONE, []
     # C 2008-2011: an ALLOW_U candidate attacks the HERO's square --
@@ -2139,6 +2349,7 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # (the confused-monster or displaced-image attack; the mux/muy
     # stand-in is the hero's actual square -- C's per-monster mux/muy
     # memory has no port state, so the mux-muy disjunct is dead).  The
+    # SKIP: monmove.c 2024 — needs hero-position-memory — the mux-muy disjunct
     # ALLOW_M bit is set only by the confused flag's ALLOW_ALL and by
     # pets (mtame) -- the aggression pairs (zombie maker, purple worm)
     # are dead (no zombies, no worms), so in practice a confused
@@ -2164,6 +2375,9 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # C 2041-2047: the region / boulder arms -- dead (no regions).
     # C 2053-2055: the move (remove_monster / place_monster are the
     # port's actor.pos assignment; msg_mon_movement is a named skip)
+    # SKIP: monmove.c 2041-2042 — needs region — the m_in_out_region gate
+    # SKIP: monmove.c 2044-2047 — needs boulders — the ALLOW_ROCK m_can_break_boulder arm
+    # SKIP: monmove.c 2055 — needs display — the msg_mon_movement call
     mon.pos = (nix, niy)
     # C 2064: the tracking memory -- the square the monster just left
     # goes onto its mtrack (the tracking wave, PLAN-TRACK.md)
@@ -2201,6 +2415,8 @@ def mcalcmove(mon: Monster, rng, m_moving: bool = True) -> int:
     monsters, all unported), so every monster reads its base
     ``mdata.mmove``.  The steed gallop arm (1148-1153) is dead (no
     steeds -- u.usteed is unrepresentable, the standing note).
+    SKIP: mon.c 1138-1146 — needs mspeed — the MSLOW / MFAST speed modifiers (no per-monster ``mspeed`` field)
+    SKIP: mon.c 1148-1153 — needs steed — the steed gallop arm (no steeds)
 
     The ``m_moving`` arm (1155-1166) IS ported: the speed is randomly
     rounded to a multiple of NORMAL_SPEED (``mmove_adj = mmove % 12``;
@@ -2266,7 +2482,9 @@ def _covetous_intruder(world: World, mon: Monster) -> Optional[Monster]:
     None -- a flat-stat monster (no table row) is never covetous, and
     with no goal memory the arm stays dormant for the demo fixtures.
     C's ``gb.bhitpos`` / ``gn.notonhead`` writes (1794-1795) are the
-    long-worm tail case, dead with mattackm's own skip."""
+    long-worm tail case, dead with mattackm's own skip.
+    SKIP: monmove.c 1794-1795 — needs worms — the ``gb.bhitpos`` / ``gn.notonhead`` writes (the long-worm head case)
+    """
     ptr = mon.mdata
     if ptr is None or not is_covetous(ptr):
         return None
@@ -2307,7 +2525,10 @@ def m_move_aggress(
     The return-attack gate reads ``Monster.movement``, refilled once
     per round by ``refill_movement`` (Wave 63's mcalcmove); a monster
     that acted last round usually carries a full ration and the gate
-    fires -- the same shape as C (a zeroed accumulator cannot pass)."""
+    fires -- the same shape as C (a zeroed accumulator cannot pass).
+    SKIP: monmove.c 2097-2098 — needs worms — the ``gb.bhitpos`` / ``gn.notonhead`` writes (the long-worm head case)
+    SKIP: monmove.c 2111-2112 — needs worms — the return-attack ``gb.bhitpos`` / ``gn.notonhead`` writes
+    """
     from .mhitm import mattackm  # local import: mhitm imports nothing of ours
     from .rules import run_effects  # the generator driver
 
@@ -2365,7 +2586,14 @@ def _postmov_door(world: World, mon: Monster, rng) -> List[Event]:
     the port has no per-monster knowledge state).
 
     The shop repair damage (1618-1620) is a named skip (the shop
-    damage billing wave)."""
+    damage billing wave).
+    SKIP: monmove.c 1538-1547 — needs artifacts — the MKoT disarm head (``has_magic_key``)
+    SKIP: monmove.c 1560-1562 — needs mb_trapped — the unlock arm's trapped-door explosion
+    SKIP: monmove.c 1578-1580 — needs mb_trapped — the open arm's trapped-door explosion
+    SKIP: monmove.c 1602-1604 — needs mb_trapped — the smash arm's trapped-door explosion
+    SKIP: monmove.c 1618-1620 — needs shop-billing — the shop-door ``add_damage`` repair (the shop damage billing wave)
+    SKIP: monmove.c 1624-1641 — needs ironbars — the postmov iron-bars arm (eat-through / pass-between)
+    """
     pos = mon.pos
     if not world.map.in_bounds(pos):
         return []
@@ -2538,7 +2766,9 @@ def monster_pickup_hook(world: World, mon: Monster, rng) -> Tuple[List[Event], i
 
     The port's stand-in for C's `mcanmove` is the stuck / asleep
     stand-in (the port has no mcanmove/mfrozen pair).  The minvis /
-    worm newsym tail (1685-1689) is a display no-op."""
+    worm newsym tail (1685-1689) is a display no-op.
+    SKIP: monmove.c 1685-1689 — needs display — the minvis / worm newsym tail (a display no-op)
+    """
     if is_stuck(mon) or is_asleep(mon):
         return [], 0
     if not world.items_at(mon.pos):
@@ -2602,7 +2832,9 @@ def mon_track_clear(mon: Monster) -> None:
     Writers today: the flee tail (``scrolls._monflee_untimed``) and
     ``rloc_to`` (C: teleport.c 1683); C's clone (makemon.c 896) and
     vault (vault.c 230) callers stay named skips (no clone_mon, no
-    vaults).  DRAW-FREE."""
+    vaults).  DRAW-FREE.
+    SKIP: makemon.c 896 — needs clone — the ``clone_mon`` caller (no clone_mon)
+    SKIP: vault.c 230 — needs vaults — the vault-guard caller (no vaults)"""
     mon.mtrack.clear()
 
 
@@ -2612,7 +2844,9 @@ def can_track(ptr: Optional[PerMonst]) -> bool:
     the row's EYES.  A flat-stat demo monster (no row) answers True:
     C's ``haseyes`` reads a real row's flags and the demo kinds all
     carry eyes (the standing flat-stat rule -- mmove never runs on one
-    anyway).  DRAW-FREE."""
+    anyway).  DRAW-FREE.
+    SKIP: mondata.c 625 — needs artifacts — the Excalibur ``u_wield_art(ART_EXCALIBUR)`` arm (no artifacts)
+    """
     if ptr is None:
         return True
     return not bool(ptr.mflags1 & M1_NOEYES)
@@ -2683,6 +2917,8 @@ def mon_catchup_elapsed_time(world: World, mon: Monster, nmv: int, rng) -> None:
       ``dog_move`` (the port's ``isminion`` reads the row's M2_MINION,
       the dogmove._is_minion_mon precedent);
     - the leashed-monster arm (714-719) is a NAMED SKIP (no leash);
+    SKIP: dog.c 636-645 — needs debug — the DEBUG / impossible heads (no DEBUG build)
+    SKIP: dogmove.c 1453-1458 — needs mimic — ``finish_meating``'s mimic disguise reset (no M_AP_TYPE)
     - the heal (721-724): ``healmon(mtmp, imv, 0)`` with the
       ``imv /= 20`` for a non-regenerating row -- the port's
       ``rules.heal`` (nxtra=0) is the same cap-at-max shape, silent

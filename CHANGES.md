@@ -5,6 +5,82 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 101: the `named skip`-prose marking pass, batch 2 continues: monmove.py (2705 green)
+
+**Why:** HANDOFF §5's priority queue: SKIP_AUDIT §3's marking pass
+batch 2, the next module after `mthrowu.py` (Wave 100) -- `monmove.py`,
+the suggested next (the audit estimated ~20 sites).  Comments-only
+wave: every `named skip` / dead-arm prose claim in the module becomes
+one machine-readable `SKIP:` ledger row with its C span, verified
+against the `../NetHack` clone (C wins).
+
+**What landed (comments / docstrings ONLY -- no code change, suite
+2705 -> 2705 green, mypy 180 files, flake8 + black clean; the 3
+`tests/test_skip_markers.py` tripwires verify every new marker
+parses):**
+
+1. **209 `SKIP:` markers now in `core/monmove.py`** (184
+   docstring-level, 25 code-site; 3 pre-existing, one of which
+   (dog.c 714-719) re-verified, and the two mon.c 1427-1436 /
+   1437-1445 code-site rows split and re-spanned), spanning NINE C
+   files (mon.c ×112, monmove.c ×76, muse.c ×10, trap.c ×4, dog.c ×3,
+   dogmove.c ×1, makemon.c ×1, mondata.c ×1, vault.c ×1).  The
+   audit's ~20-site estimate GREW MASSIVELY (the Wave-99/100 lesson
+   holding, and then some): the module is the biggest in the tree and
+   its prose folded whole C arm chains into bullet lists -- the
+   selection block's worm / boulder / dig / garlic / bars / region /
+   sanctuary arms, every mfndpos gate, mon_allowflags's ten missing
+   arms, the meat-system arms (m_consume_obj / meatmetal / meatobj /
+   meatcorpse), the appr computation's arms, wake_nearto_core's five,
+   and the seventeen mmove markers.
+2. **The `needs` vocabulary grew** with: paralysis, zombies, worms,
+   monster-ranged, leprechauns, sanctuary, water, poison-gas,
+   grid-bugs, garlic, tight-squeeze, teleport-traps, cold, revival,
+   gift, typed-eggs, elbereth, rogue-level, migration, monster-items,
+   minvis+mspeed, large-stacks, pets, invisibility, frozen, strategy,
+   move-context, hiding, finish_meating, mail, shortsighted,
+   gas-clouds, unicorns, pet-trap-sense, cursed-items, trap-sense,
+   punishment-ball, mb_trapped, bear-traps, rust-traps, flying (poly,
+   vision, artifacts, steed, mspeed, noteleport, kicked-location,
+   region, boulders, dig, ironbars, sokoban, mimic, stoning,
+   opoisoned, mon-stun, display, mon-worn-gear, conflict reused).
+3. **Verification notes (C wins) -- STALE PROSE CLAIMS
+   CORRECTED:** (a) the module docstring's "the can_track arm
+   (1882-1890) has no port tracking state" was stale -- the tracking
+   wave landed it (Wave 91, PLAN-TRACK.md); (b) the mfndpos docstring's
+   "the monster square (dead: C's ALLOW_M / ALLOW_MDISP arms need
+   mattackm -- a monster-occupied square is NOT a candidate)" was
+   stale -- the port's mfndpos has carried the ALLOW_M / ALLOW_MDISP
+   arms (and mmove the `m_move_aggress` / `mdisplacem` dispatch) since
+   Wave 62; (c) the mmove docstring's "A monster-occupied target
+   square is not a candidate (the dead mattackm arms)" was the same
+   stale sentence; (d) the mfndpos / `_mon_harmless_trap` docstrings
+   claimed the STATUE_TRAP / MAGIC_TRAP always-harmless arms are
+   LIVE, and that the ROLLING_BOULDER_TRAP arm is vacuous -- C
+   verified: the port's TrapType has NO statue / magic-trap member
+   (vacuous), while ROLLING_BOULDER IS a real TrapType member and its
+   C arm (trap.c 1131-1135, harmless only in Sokoban) is simply
+   unported.  Also corrected: the `mon_allowflags` docstring listed the
+   isshk ALLOW_SSM arm as dead although the port PORTS it; the
+   meatmetal / meatobj / meatcorpse docstrings' "a pet's eating is
+   dog.c's, unported" (dog_eat landed Wave 82); and one garbled
+   repeated sentence in the mm_aggression bullet.
+4. **New deferrals the verification FOUND (never prose-marked):**
+   searches_for_item's AMULET / TOOL / TIN / EGG arms (representable
+   types, no subset row), mmove's hider `rn2(10)` hiding-place gate
+   (monmove.c 1753-1756), `m_postmove_effect` (2049),
+   `maybe_unhide_at` (2062), the unicorn rloc fallback (2066-2069),
+   the meating head's own decrement (1747-1752), the shortsighted
+   appr arm (1938-1940), the fixed-tele-trap `hastrack` ALLOW_TRAPS
+   arm (mon.c 2366-2367), the peaceful dig avoidance
+   (mon.c 2222-2226), and the mfndpos diagonal gate
+   (mon.c 2250-2259).
+
+**Verification:** comments-only -- no mutation check to make (the
+batch-1 rule); suite **2705 -> 2705 green** (the whole run); mypy 180
+files, flake8 + black clean.  Black put the closing `"""` of every
+edited docstring on its own line (see HANDOFF §4's tooling note).
+
 ## Wave 100: the `named skip`-prose marking pass, batch 2 continues: mthrowu.py (2705 green)
 
 **Why:** HANDOFF §5's priority queue: SKIP_AUDIT §3's marking pass

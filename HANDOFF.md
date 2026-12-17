@@ -13,7 +13,57 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 100, the `named skip`-prose marking pass,
+**Current tree state (Wave 101, the `named skip`-prose marking pass,
+BATCH 2 -- `monmove.py` DONE): a COMMENTS-ONLY wave -- 209 `SKIP:`
+markers now in `core/monmove.py` (184 docstring-level, 25 code-site;
+3 pre-existing: the dog.c 714-719 row re-verified, the two mon.c
+1427-1436 / 1437-1445 code-site rows split and re-spanned), spanning
+NINE C files (mon.c ×112, monmove.c ×76, muse.c ×10, trap.c ×4,
+dog.c ×3, dogmove.c ×1, makemon.c ×1, mondata.c ×1, vault.c ×1),
+every span read against the `../NetHack` clone.  The audit's ~20-site
+estimate GREW MASSIVELY (the Wave-99/100 lesson holding, and then
+some): the module is the biggest in the tree and its prose folded
+whole C arm chains into bullet lists (the selection block's worm /
+boulder / dig / garlic / bars / region / sanctuary arms, every
+mfndpos gate, mon_allowflags's ten missing arms, the meat-system
+arms, the appr computation's arms, wake_nearto_core's five, and the
+seventeen mmove markers).  The `needs` vocabulary grew with:
+paralysis, zombies, worms, monster-ranged, leprechauns, sanctuary,
+water, poison-gas, grid-bugs, garlic, tight-squeeze, teleport-traps,
+cold, revival, gift, typed-eggs, elbereth, rogue-level, migration,
+monster-items, minvis+mspeed, large-stacks, pets, invisibility,
+frozen, strategy, move-context, hiding, finish_meating, mail,
+shortsighted, gas-clouds, unicorns, pet-trap-sense, cursed-items,
+trap-sense, punishment-ball, mb_trapped, bear-traps, rust-traps,
+flying (poly, vision, artifacts, steed, mspeed, noteleport,
+kicked-location, region, boulders, dig, ironbars, sokoban, mimic,
+stoning, opoisoned, mon-stun, display, mon-worn-gear, conflict
+reused).  **STALE PROSE CLAIMS CORRECTED (C wins):** the can_track
+"no port tracking state" note (the tracking wave landed it, Wave 91);
+the mfndpos / mmove "monster-occupied square is not a candidate"
+sentences (ALLOW_M / ALLOW_MDISP are live since Wave 62); the
+statue / magic-trap arms claimed LIVE and the rolling-boulder arm
+claimed vacuous (C verified: the port's TrapType has NO statue /
+magic-trap member, while ROLLING_BOULDER IS a member and its
+trap.c 1131-1135 arm is unported); the mon_allowflags isshk arm
+listed dead although the port PORTS it; the meatmetal / meatobj /
+meatcorpse "a pet's eating is dog.c's, unported" notes (dog_eat
+landed Wave 82).  **NEW deferrals the verification found (never
+prose-marked):** searches_for_item's AMULET / TOOL / TIN / EGG arms,
+mmove's hider rn2(10) gate (1753-1756), `m_postmove_effect` (2049),
+`maybe_unhide_at` (2062), the unicorn rloc fallback (2066-2069), the
+meating head's own decrement (1747-1752), the shortsighted appr arm
+(1938-1940), the fixed-tele-trap `hastrack` ALLOW_TRAPS arm
+(mon.c 2366-2367), the peaceful dig avoidance (mon.c 2222-2226), the
+mfndpos diagonal gate (mon.c 2250-2259).  Suite 2705 -> 2705 green
+(no code change), mypy 180 files, flake8 + black clean; the
+`tests/test_skip_markers.py` tripwires gate the grammar.  No mutation
+check -- comments-only (the batch-1 rule, CHANGES.md Wave 101).  The
+remaining BIG modules for later rounds: `zap.py` (~15 -- the suggested
+next), `throw.py` (~12), `kick.py` (~25), `scrolls.py` (~30),
+`mhitm.py`, `shk.py` (SKIP_AUDIT §3).
+
+**Previous round (Wave 100, the `named skip`-prose marking pass,
 BATCH 2 -- `mthrowu.py` DONE): a COMMENTS-ONLY wave -- 73 new
 machine-readable `SKIP:` markers in `core/mthrowu.py` (61
 docstring-level, 12 code-site), spanning two C files (mthrowu.c ×61,
@@ -70,7 +120,8 @@ code change), mypy 180 files, flake8 + black clean; the
 `tests/test_skip_markers.py` tripwires gate the grammar.  No mutation
 check -- comments-only (the batch-1 rule, CHANGES.md Wave 99).  The
 remaining BIG modules for later rounds: `mthrowu.py` (DONE in Wave
-100, see above), `monmove.py`, `zap.py`, `throw.py`, `kick.py`,
+100, see above), `monmove.py` (DONE in Wave 101, see above), `zap.py`,
+`throw.py`, `kick.py`,
 `scrolls.py`, `mhitm.py`, `shk.py` (SKIP_AUDIT §3).
 
 **Previous round (Wave 98, the `named skip`-prose marking pass,
@@ -1648,6 +1699,20 @@ TrapType lacks (it lands with the polymorph wave).
    whole-suite run before declaring a round green.
 
 ## 4. Key discoveries (lessons that still bind)
+- **Tooling notes (the Wave-101 monmove marking pass):**
+  `filesystem__edit_file` with an EMPTY `oldText` inserts at the TOP
+  OF THE FILE (the empty string matches at offset 0) -- never keep an
+  edit whose oldText is "" as a placeholder; a dryRun catches it.
+  After adding `SKIP:` lines to docstrings, run
+  `mypy_check__run_black`: black moves the closing `"""` of every such
+  docstring onto its own line (a real reformat -- expected, run black
+  and move on).  `simplegrep__grep` DOES work on the C clone at
+  `/Users/topik/llm_workspace/NetHack/src` -- find a function's head
+  with it, then `rust__read_source_lines` (max context_after 200) for
+  the body.  Counting the markers without a shell: import
+  `tools/list_skips.py` from a THROWAWAY test and `assert False` with
+  the counts in the message; move the temp file to
+  `/Users/topik/llm_workspace/.trash` afterwards.
 - **Tooling notes (the TRAP-PURE wave):**
   `mypy_check__run_pytest`'s `paths=` are resolved inside a sandbox
   mount where the workspace is not visible: `tests/test_traps.py`
@@ -2882,8 +2947,10 @@ the 14 SMALL modules, comments-only), with BATCH 2 BEGUN in Wave 97
 stale docstring spans corrected, comments-only).  **THE
 SKIP_AUDIT §1 "reachable NOW" LIST IS NOW EXHAUSTED** -- the next
 writable candidates, in priority order: **the marking pass BATCH 2's
-NEXT module (SKIP_AUDIT §3 lists them with site counts; suggested
-`mthrowu.py`, ~20 sites; the batch shape is the template: prose
+NEXT module (SKIP_AUDIT §3 lists them with site counts; `mthrowu.py`
+landed in Wave 100 and `monmove.py` in Wave 101 -- 209 markers, the
+biggest pass yet; suggested next `zap.py`, ~15 sites; the batch shape
+is the template: prose
 bullet -> one verified `SKIP:` marker, gated by
 `tests/test_skip_markers.py`; Wave 99's lesson: verify EVERY span
 against C -- dogmove.py's "~15" grew to 55 because the dead-arm
@@ -3090,10 +3157,12 @@ object ("an uncursed boulder") — C's implicit-uncursed gate
    Wave 99: 55 markers in `dogmove.py` -- the audit's ~15-site
    estimate grew under full C verification; Wave 100: 73 markers in
    `mthrowu.py` -- the ~20-site estimate grew again, three stale prose
+   claims corrected against C; Wave 101: 209 markers in `monmove.py`
+   -- the ~20-site estimate grew massively, nine C files, stale prose
    claims corrected against C)
    with the rest of the BIG modules left (SKIP_AUDIT §3's list --
    marking pass BATCH 2's next module is §5's first candidate;
-   suggested `monmove.py`, ~20 sites).
+   suggested `zap.py`, ~15 sites).
 2. Keep this file to these 5 sections; keep every PLAN status header
    and `done/README.md`'s tables in sync in the same commit.  The
    per-wave definition of done is ARCHITECTURE.md's "Definition of done

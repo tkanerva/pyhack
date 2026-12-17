@@ -107,10 +107,22 @@ order.
   prose claims corrected: `mwepgone` (weapon.c 938) and
   `possibly_unwield` (weapon.c 747) are weapon.c functions not "the
   mon.c wave", and `setmnotwielded` is PORTED by the module although
-  the deferred list claimed it -- CHANGES.md Wave 100).
+  the deferred list claimed it -- CHANGES.md Wave 100) PLUS Wave 101's
+  209 markers in `monmove.py` (184 docstring-level, 25 code-site;
+  mon.c ×112 / monmove.c ×76 / muse.c ×10 / trap.c ×4 / dog.c ×3 /
+  dogmove.c ×1 / makemon.c ×1 / mondata.c ×1 / vault.c ×1 -- the
+  ~20-site estimate grew massively under full C verification; the
+  stale prose claims corrected: the can_track "no tracking state"
+  note (landed Wave 91), the mfndpos / mmove "monster-occupied square
+  is not a candidate" sentences (ALLOW_M / ALLOW_MDISP live since
+  Wave 62), the statue / magic-trap / rolling-boulder trap-arm notes
+  (the first two are vacuous -- no such TrapType member -- and the
+  ROLLING_BOULDER_TRAP arm IS representable and unported), the
+  mon_allowflags isshk arm (ported) and the "pet's eating, unported"
+  notes (dog_eat landed Wave 82) -- CHANGES.md Wave 101).
   The remaining prose is the BIG modules, to be converted
-  module by module in later rounds: `monmove.py` (~20 -- the suggested
-  next), `zap.py` (~15), `throw.py` (~12),
+  module by module in later rounds: `zap.py` (~15 -- the suggested
+  next), `throw.py` (~12),
   `kick.py` (~25), `scrolls.py` (~30), `mhitm.py`, `shk.py`.
   Converting them is mechanical but
   large: done module by module so the diff stays reviewable (the
