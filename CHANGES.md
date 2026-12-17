@@ -5,6 +5,57 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 94: the breamm pet-hunger arm — SKIP_AUDIT §1 #4 (2700 green)
+
+**Why:** HANDOFF §5's next-writable candidates point at the
+REMAINING SKIP_AUDIT §1 "reachable NOW" rows in order; #3 closed
+with Wave 93, and #4 is `breamm`'s pet-hunger arm (mthrowu.c
+1138-1144) — the 2-line gap the audit named: a pet breather gets
+hungry for the breath (`if (dog->hungrytime >= 10)
+dog->hungrytime -= 10;`); C's `!isminion` half is the port's
+always-true (no minion state).
+
+**What landed (suite 2694 -> 2700 green — 6 new pins in
+`tests/test_breathhunger.py`; mypy 180 files, flake8, black clean):**
+
+1. **`core/mthrowu.py::breamm`** gained the arm in C's shape: the
+   write rides the Wave-88 `EdogEvent` intent (`field="hungrytime"`,
+   applied by `core.rules.apply_edog`, which asserts the pet extra —
+   C's EDOG cannot be NULL for a tame monster), gated
+   `mon.mtame and has_edog(mon) and edog(mon).hungrytime >= 10`.
+   C's gate is `>= 10` with the `-= 10` INSIDE: a hungrytime below
+   10 is left ALONE, not clamped (the audit table's "floored at 10"
+   shorthand means the same end state).
+2. **THE BUG THE WAVE FOUND:** the port's `if not utarget:
+   return M_ATTK_HIT` early return (the Wave-64 monster-target
+   short-circuit) sat WHERE C's cooldown block ends — but C's hunger
+   arm (1138) is a SIBLING of the cooldown block and runs on BOTH
+   target shapes.  The port now gates the cooldown block
+   (`if utarget and _rn2(rng, 3):`) instead of early-returning the
+   tail; the draw stream is byte-identical (the `!utarget` arm spent
+   no draw in either shape).
+3. **Draw discipline:** the arm is DRAW-FREE (C's EDOG read is a
+   pointer chase; the two lotteries belong to the cooldown block
+   above) — no pinned `SeqRng` budget moved, no walk stream moved.
+
+**Mutation checks:** the arm neutered (`if False and ...`) → the 4
+positive pins red (the drop, the boundary, the cooldown-locked
+sibling, the monster-target shapes); `>= 10` → `> 10` → exactly the
+BOUNDARY pin red (the Wave-93 fixture lesson paid off: the boundary
+fixture is the only thing that can see the gate); the `mtame` gate
+dropped → exactly the wild pin red.  All restored, re-verified
+(2700 green).
+
+**Fixture facts pinned:** the monster-target pin's beam bounces and
+re-hits the CASTER (dobuzz has NO caster skip — only the hero square
+does; C's straight E/W bounce, dobuzz 4848, draws NOTHING for the
+bounce itself) — the dragon's own ac -1 spends a `-rnd(1)`
+ac_value draw on the return pass (the PLAN-ARMOR determinism note);
+a target OUTSIDE the default 12-wide map is unreachable (the beam
+never reaches it).  The `run_effects` driver CONSUMES the batches, so
+the applied stream carries the APPLIED write, not the `EdogEvent`
+intent — the pin reads the clock itself.
+
 ## Wave 93: the mon_would_consume_item dogfood arm — SKIP_AUDIT §1 #3 (2694 green)
 
 **Why:** HANDOFF §5's next-writable candidates point at the

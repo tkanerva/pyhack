@@ -13,7 +13,38 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 93, the mon_would_consume_item dogfood
+**Current tree state (Wave 94, the breamm pet-hunger arm): the
+SKIP_AUDIT §1 #4 row is CLOSED -- `core/mthrowu.py`'s `breamm`
+gained C's pet-hunger arm (mthrowu.c 1138-1144): the write rides
+the Wave-88 `EdogEvent` intent (`field="hungrytime"`, applied by
+`core.rules.apply_edog`, which asserts the pet extra), gated
+`mon.mtame and has_edog(mon) and edog(mon).hungrytime >= 10` --
+C's gate is `>= 10` with the `-= 10` INSIDE (a hungrytime below 10
+is left ALONE, not clamped; the audit table's "floored at 10"
+shorthand means the same end state).  **THE BUG THE WAVE FOUND:**
+the port's `if not utarget: return M_ATTK_HIT` early-out (the
+Wave-64 monster-target short-circuit) sat WHERE C's cooldown block
+ends -- but C's hunger arm is a SIBLING of the cooldown block and
+runs on BOTH target shapes; the port now gates the cooldown block
+(`if utarget and _rn2(rng, 3):`) instead of early-returning the
+tail (the draw stream is byte-identical -- the `!utarget` arm spent
+no draw in either shape).  **Draw discipline:** the arm is
+DRAW-FREE (C's EDOG read is a pointer chase); no pinned `SeqRng`
+budget moved.  Suite **2694 -> 2700 green** (6 new pins in
+tests/test_breathhunger.py: the drop, the below-10 leave-alone,
+the `>= 10` BOUNDARY gate, the mtame gate, the cooldown-locked
+sibling shape, the monster-target shape); mypy 180 files, flake8,
+black clean.  Three mutation checks: the arm neutered -> the 4
+positive pins red; `>= 10` -> `> 10` -> exactly the BOUNDARY pin
+red; the `mtame` gate dropped -> exactly the wild pin red, each
+restored.  **Fixture facts (CHANGES.md Wave 94):** dobuzz has NO
+caster skip -- a bounced beam re-hits its caster and the caster's
+negative ac spends an `ac_value` draw on the return pass; a target
+OUTSIDE the default 12-wide map is unreachable; the `run_effects`
+driver CONSUMES batches, so a pin reads the applied clock, not the
+intent.
+
+**Previous round (Wave 93, the mon_would_consume_item dogfood
 arm): the SKIP_AUDIT §1 #3 row is CLOSED --
 `core/monmove.py`'s `mon_would_consume_item` gained C's second arm
 (monmove.c 1044-1047): `mtame && has_edog` -> `ftyp =
@@ -2671,12 +2702,14 @@ third gate is live, the boulder refusal pin re-grounded) and the
 SKIP_AUDIT §1 #3: `world` + `rng` threaded, the `has_edog` /
 hungrytime gates live, the reachability fact pinned: a pet never
 reaches the search in C or in the port, so no walk stream moved).
-The next writable candidates, in priority order: the REMAINING
-SKIP_AUDIT §1 "reachable NOW" rows -- #4 (the `breamm` pet-hunger
-arm: 2 lines, mthrowu.c 1138-1144), #5 (the `kick.py`
-encumbrance-clumsy computation) -- then the monmove follow-ups below
-(each waits on machinery), the seven scroll `seffects()` STUBs and
-the small items below.
+The breamm pet-hunger arm LANDED in Wave 94 (see §2 --
+SKIP_AUDIT §1 #4: the `EdogEvent`-riding `>= 10` / `-= 10` arm,
+the `!utarget` early-out bug found and fixed).  The next writable
+candidates, in priority order: the REMAINING SKIP_AUDIT §1
+"reachable NOW" rows -- #5 (the `kick.py` encumbrance-clumsy
+computation) -- then the monmove follow-ups below (each waits on
+machinery), the seven scroll `seffects()` STUBs and the small items
+below.
 
 **The hunger wave's follow-ups it did NOT take (named, with owners):**
 C 388's `stop_occupation` (the occupation-interrupt intent -- the

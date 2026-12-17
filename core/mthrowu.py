@@ -168,6 +168,7 @@ from .bhit import blocking_terrain  # C has it twice; one home (bhit.py)
 from .events import (
     CooldownEvent,
     DamageEvent,
+    EdogEvent,
     Event,
     MessageEvent,
     StatusEvent,
@@ -758,10 +759,14 @@ def breamm(
       ``Sleep_resistance`` (C's ``!Sleep_resistance``; the port reads
       it through ``props.has_property``);
     - the pet-hunger arm (1138-1144): ``mtmp->mtame && !isminion``
-      then ``hungrytime -= 10`` (floored at 10) -- REACHABLE NOW
-      (Monster.mtame + Edog.hungrytime behind Monster.edog are live
-      since Waves 68 / 78; the isminion half is the port's
-      always-false -- no minion state).  reports/SKIP_AUDIT.md.
+      then ``hungrytime -= 10`` (gated ``>= 10`` -- C's own floor,
+      NOT the audit table's "floored at 10" shorthand) -- LANDED in
+      Wave 94 (SKIP_AUDIT §1 #4): the write rides the ``EdogEvent``
+      intent (the Wave-88 hunger intent, applied by
+      ``core.rules.apply_edog``).  The arm sits OUTSIDE the cooldown
+      block in C (1138 is a sibling of the 1131 block, inside the
+      BZ_VALID_ADTYP arm), so it runs on BOTH target shapes; the
+      isminion half is the port's always-false -- no minion state.
 
     Wave 64 (the monster-target half, mhitm.c 538-564's caller):
     ``mtarg`` is C's ``struct monst *mtarg`` -- ``None`` means the
@@ -852,13 +857,35 @@ def breamm(
         # fell asleep" is hero-only); the hero breath spends the
         # rn2(3) draw and the 8 + rn2(18) set when it passes.  The
         # write is the CooldownEvent intent (the driver applies it).
-        if not utarget:
-            return M_ATTK_HIT
-        if _rn2(rng, 3):
+        # The Wave-94 correction: C's early-out is the 1131 block
+        # ALONE -- the 1138 hunger arm below is a SIBLING and runs on
+        # both target shapes, so the port gates the block, not the
+        # tail (the old `if not utarget: return` skipped it).
+        if utarget and _rn2(rng, 3):
             turns = 8 + _rnd(rng, 18)
             if typ == AD_SLEE and not has_property(world, hero, Prop.SLEEP_RES):
                 turns += _rnd(rng, 20)
             yield [CooldownEvent(target=mon.id, turns=turns)]
+        # C 1138-1144: "If this is a pet, it'll get hungry. Minions
+        # and spell beings won't hunger" -- the arm is a SIBLING of
+        # the cooldown block above (1138 sits outside it, inside the
+        # BZ_VALID_ADTYP arm), so it runs on both target shapes and
+        # after the cooldown intents.  C's gate is `>= 10` with the
+        # `-= 10` inside (the port's audit-table "floored at 10"
+        # shorthand means the same end state: a hungrytime below 10
+        # is left ALONE, not clamped to 10).  The isminion half is
+        # the port's always-false (no minion state).  The write is
+        # the EdogEvent intent (the Wave-88 hunger intent; the
+        # applier asserts the pet extra -- C's EDOG cannot be NULL
+        # for a tame monster).
+        from .dogmove import edog, has_edog  # local: dogmove imports mthrowu
+
+        if mon.mtame and has_edog(mon) and edog(mon).hungrytime >= 10:
+            yield [
+                EdogEvent(
+                    target=mon.id, field="hungrytime", value=edog(mon).hungrytime - 10
+                )
+            ]
         return M_ATTK_HIT
     return M_ATTK_MISS  # C 1146-1147: the cooldown roll failed
 
