@@ -273,6 +273,18 @@ order.
  contribution line; the SetVoice is already a row) -- noted at both
  the docstring and the code site.  Remaining remainder module:
  `monmove`.
+- **Wave 117 continues with `monmove.py` DONE -- BATCH 3 is COMPLETE:
+  the survey (all four wordings, plus a `TODO|stand-in|no port
+  state|later` sweep) found the module DENSELY marked already (Wave
+  101's 209 markers); every leftover prose item anchored to an
+  existing row and NO new row survived the C-check.  C verification:
+  `could_reach_item` (dogmove.c 1363-1371, read whole) is EXACTLY the
+  port's `place.could_reach_item` (the boulder-arm divergence claim
+  is true as written), and `m_move` 1716-2077 /
+  `m_balks_at_approaching` 1180-1224 match the index exactly.  The
+  ledger stands at **1627 rows, 0 malformed** (unchanged).  The
+  marking pass is DONE; the next wave goes to the `--retired` mode
+  below and then the feature queue.
 - **`needs` has no "is this machinery in the tree yet?" oracle.**  The
   tool only parses and groups.  The next step (a `--retired` mode that
   cross-checks `needs` against a list of landed systems) is worth doing

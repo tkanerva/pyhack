@@ -5,6 +5,48 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 117: marking pass BATCH 3 remainder -- `monmove.py`'s leftover prose, the LAST remainder module (2705 green)
+
+**Why:** HANDOFF §5's ordering: `monmove.py` was the last remainder
+module of BATCH 3's leftover NON-row prose (~25 sites per the old
+survey, which under-counts -- Wave 101 marked it with 209 rows).
+When its leftover prose is empty, BATCH 3 is DONE.  Comments-only
+wave: no code change, no draw change.
+
+**What landed (comments / docstrings ONLY -- suite 2705 -> 2705
+green, mypy clean, flake8 + black clean; the `skip_marker` gate is
+green on the unchanged ledger):**
+
+1. **The survey (all four wordings: `named skip|dropped|STUB|needs`,
+   `unported|deferred|reduces to|dead`, plus a `TODO|stand-in|no
+   port state|later` sweep) found `monmove.py` DENSELY marked
+   already:** every leftover prose item (the module docstring's
+   bullets at the under-object gate, the MKoT disarm, `onscary`, the
+   caller-gate rogue-level test, the leash / migration halves, the
+   `could_reach_item` boulder divergence, the `searches_for_item`
+   subset notes, the mux/muy and can_carry divergences, and every
+   code-site "dead / stand-in / unported" mention) is anchored to an
+   existing row -- **NO new row survived** the C-check.
+2. **C verification against the clone + the index:** `could_reach_item`
+   (dogmove.c 1363-1371, read whole) is EXACTLY the port's
+   `place.could_reach_item` (water / lava / boulder arms verbatim) --
+   the docstring bullet's divergence claim (the boulder arm reads the
+   real floor, not place.py's `_boulder_at` stub) is TRUE as written;
+   `m_move` 1716-2077 and `m_balks_at_approaching` 1180-1224 match
+   `nethack_index/symbols/monmove.json` exactly; no stale span found.
+3. **BATCH 3 is DONE:** every marked module's leftover prose is
+   closed (`dogmove` W111, `invent` W112, `mthrowu` W113, `zap` W114,
+   `throw` W115, `kick` W116, `monmove` W117).  The ledger stands at
+   **1627 rows, 0 malformed** (unchanged -- no new row; the fifth
+   consecutive wave to lose its draft to already-ported dense
+   marking).  No mutation check -- comments-only (the batch rule).
+
+**Next:** the marking pass is COMPLETE.  Per HANDOFF §5, the next
+wave goes to (a) SKIP_AUDIT §3's `--retired` mode in
+`tools/list_skips.py` (the `needs`-has-no-oracle note becomes due
+now that the ledger is complete) and then (b) the feature queue
+(ARCHITECTURE.md's "Suggested next steps").
+
 ## Wave 116: marking pass BATCH 3 remainder -- `kick.py`'s leftover prose (2705 green)
 
 **Why:** HANDOFF §5's ordering: BATCH 3's remainder is the marked
