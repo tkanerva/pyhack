@@ -19,6 +19,7 @@ tested.
 import random
 
 from core.objects import ObjType
+from core.objects_defs import ObjClass
 from core.potions import quaff
 from core.types import Item, ObjectType, PotionType
 from conftest import (
@@ -220,15 +221,56 @@ def test_seeing_potion_undispatched_c_row_is_a_noop_useup():
 
 
 def test_seeing_potion_empty_level_is_silent_and_still_used_up():
-    """C 686-691 via peffect_object_detection: nothing on the level --
-    object_detect(NULL, 0) prints NOTHING (C's strange_feeling is
-    gated on ``if (detector)``) and C's return 1 skips only the
-    exercise tail, which the port does not have anyway: the quaff's
-    only observable is the useup."""
+    """C 686-691 via peffect_object_detection on an UNCURSED flask:
+    C's strange_feeling ladder (688-690 -> potion.c 1463-1467) prints
+    the plain line (the detector's useup at 1475 is invisible here --
+    the flask is used up by dopotion anyway): "You feel a lack of
+    something.", C's 1, and the quaff's only remaining observable is
+    the useup.  (The NULL-detector silence -- C's ``if (detector)``
+    gate -- is pinned through core.detect directly.)"""
     w = world_with_potion(PotionType.SEEING)
     events = quaff(w, "player", "pot_0", random.Random(1))
-    assert events == []
+    assert [e.text for e in events] == ["You feel a lack of something."]
     assert "pot_0" not in w.items
+
+
+def test_blessed_seeing_potion_observes_the_level():
+    """C 609-611 + 650-651 through the quaff: the detector IS C's otmp,
+    so a BLESSED flask observes (dknown) every floor item it sweeps --
+    the ladder line is unchanged and dopotion's useup still empties
+    the pack (the flask is spent exactly once: strange_feeling's useup
+    only runs on the empty-level arm, which this level is not)."""
+    w = world_with_potion(PotionType.SEEING)
+    pot = w.items["pot_0"]
+    pot.blessed = True
+    pot.oclass = int(ObjClass.POTION)  # the real flask's class (do_dknown)
+    it = Item(
+        id="loot_0",
+        otype=ObjectType.WEAPON,
+        name="dagger",
+        otyp=int(ObjType.DAGGER),
+        pos=(2, 2),
+    )
+    w.items["loot_0"] = it
+    events = quaff(w, "player", "pot_0", random.Random(1))
+    assert [e.text for e in events] == ["You detect the presence of objects."]
+    assert it.dknown is True
+    assert w.hero.inventory == []
+    assert "pot_0" not in w.items
+
+
+def test_seeing_potion_with_nothing_to_observe_still_uses_up_once():
+    """The blessed empty-level arm end to end: strange_feeling prints
+    the line AND uses the flask up inside the core (potion.c 1475),
+    then quaff's own useup finds nothing left -- the flask is gone
+    exactly once (C's double-useup is invisible because useup is
+    idempotent; the pin is the single removal + the line)."""
+    w = world_with_potion(PotionType.SEEING)
+    w.items["pot_0"].blessed = True
+    events = quaff(w, "player", "pot_0", random.Random(1))
+    assert [e.text for e in events] == ["You feel a lack of something."]
+    assert "pot_0" not in w.items
+    assert w.hero.inventory == []
 
 
 def test_seeing_potion_only_under_hero_senses_nearby():

@@ -153,24 +153,23 @@ def quaff(world: World, monster_id: str, item_id: str, rng) -> List[Event]:
         #     if (object_detect(otmp, 0))
         #         return 1;  /* nothing detected */
         #     exercise(A_WIS, TRUE);
-        # The detector is C's otmp, but the detector-carrying arms of
-        # object_detect (the do_dknown observation half, 639-641,
-        # and the strange_feeling line, gated `if (detector)`,
-        # 688-690) are named skips of the landed core -- the port
-        # passes the world+hero and prints C's class-0 NULL-detector
-        # ladder verbatim ("objects" / the Hallucination "something").
-        # C's exercise(A_WIS, TRUE) tail is the module's standing skip
-        # (no attribute-exercise system, PLAN-EXPERIENCE.md) and C's
-        # return-1 "nothing detected" arm changes nothing the port can
-        # observe either (the empty event list IS the silence).
+        # The detector IS C's otmp (Wave 125: the detector-gated arms
+        # of the core -- the do_dknown observation half, 639-641, and
+        # the strange_feeling line, gated `if (detector)`, 688-690 --
+        # are LIVE), so the port passes the flask itself and prints
+        # C's class-0 ladder verbatim ("objects" / the Hallucination
+        # "something").  C's exercise(A_WIS, TRUE) tail is the
+        # module's standing skip (no attribute-exercise system,
+        # PLAN-EXPERIENCE.md); C's return-1 arm now carries
+        # strange_feeling's line + the detector's useup for a
+        # detector-carrying caller (the empty-flask quaff gate above
+        # keeps a fully-drained one out, so the flask is spent exactly
+        # once either way).
         if actor.is_hero:
-            # C: object_detect(NULL, 0) -- the detector argument only
-            # feeds the detector-gated arms of the core (do_dknown,
-            # 639-641, and the strange_feeling line, 688-690), and
-            # those are the landed core's named skips, so the port's
-            # answer is the class-0 ladder verbatim.  (The detector
-            # arms land with the appearance layer -- HANDOFF §5.)
-            events, _detected = object_detect(world, actor)
+            # C: object_detect(otmp, 0) -- the flask is the detector
+            # (a BLESSED one observes everything it sweeps, detect.c
+            # 609-611).
+            events, _detected = object_detect(world, actor, item)
         else:
             # C's quaff is generic over the drinker, but its pline
             # lines are u.*-shaped ("You detect ..."): the port's

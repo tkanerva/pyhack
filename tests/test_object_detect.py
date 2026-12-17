@@ -34,11 +34,18 @@ Port renderings pinned here (each documented in the code):
 * the display half (cls / map_object / browse_map / map_redisplay,
   696-775) is the named skip -- the next docrt() repaints; the lines
   are C's;
-* the cursed / mimic / findgold monster arms (678-683), the steed arm
-  (665-666) and the do_dknown observation half are named skips;
+* the cursed / mimic / findgold monster arms (678-683) and the steed
+  arm (665-666) are named skips;
 * the sweep is DRAW-FREE (C's all-class path spends no dice -- the
   rnd(10) gold-pile draw at 770 is inside the skipped display half),
   so the function takes NO rng parameter.
+
+The detector-gated arms (Wave 125) are LIVE and pinned below: C's
+`detector` argument (otmp) and `class` parameter, the do_dknown /
+observe_recursively observation half (609-611 gate: a BLESSED potion /
+book detector; 639-641 / 650-651 / 675-676 walks) and the
+``if (detector)`` strange_feeling line (688-690, which USES the
+detector up -- potion.c 1475).
 """
 
 from conftest import (
@@ -50,6 +57,7 @@ from conftest import (
 
 from core.detect import ALL_CLASSES, clear_stale_map, object_detect
 from core.events import MessageEvent
+from core.objects_defs import ObjClass as DefObjClass
 from core.glyph import objclass_to_glyph
 from core.objects import ObjClass, ObjType
 from core.types import Item, ObjectType
@@ -213,8 +221,121 @@ def test_object_detect_is_draw_free():
     """The all-class path spends no dice (C's rnd(10) at 770 is inside
     the skipped display half) -- the function takes NO rng parameter at
     all; this pin documents the shape (a future rng parameter would be
-    a fidelity drift to explain)."""
+    a fidelity drift to explain).  C's own arguments are the detector
+    (otmp) and the class -- the detector arms landed with Wave 125."""
     import inspect
 
     params = list(inspect.signature(object_detect).parameters)
-    assert params == ["world", "mon"], params
+    assert params == ["world", "mon", "detector", "oclass"], params
+
+
+# ------------------------------------------------------------
+# the detector-gated arms (Wave 125: do_dknown observation +
+# the `if (detector)` strange_feeling line)
+# ------------------------------------------------------------
+
+
+def potion_item(id="pot_0", blessed=False, carrier="player"):
+    return Item(
+        id=id,
+        otype=ObjectType.POTION,
+        name="potion",
+        otyp=int(ObjType.POT_OBJECT_DETECTION),
+        oclass=int(DefObjClass.POTION),
+        blessed=blessed,
+        carrier=carrier,
+    )
+
+
+def test_blessed_detector_observes_floor_item():
+    """C 609-611 + 650-651: a BLESSED potion detector observes every
+    floor item it sweeps (observe_recursively -> observe_object ->
+    dknown + oc_encountered).  The ladder line is unchanged."""
+    w = make_world()
+    pot = potion_item(blessed=True)
+    it = object_item(pos=(3, 2))
+    w.items[pot.id] = pot
+    w.items[it.id] = it
+    events, detected = object_detect(w, w.hero, pot)
+    assert texts(events) == ["You detect the presence of objects."]
+    assert detected == 0
+    assert it.dknown is True  # C: observe_object's dknown write
+
+
+def test_blessed_detector_observes_carried_and_packed_items():
+    """C 639-641 (gi.invent) + 675-676 (minvent): the observation
+    half's hero-pack and monster-pack walks -- both marks the items,
+    neither changes the ladder."""
+    m = make_monster(kind="goblin", pos=(8, 4))
+    hero = make_hero()
+    w = make_world(hero=hero, monsters=[m])
+    pot = potion_item(blessed=True)
+    packed = object_item(id="packed_0", carrier=hero.id)
+    carried = object_item(id="carried_0", carrier=m.id)
+    for it in (pot, packed, carried):
+        w.items[it.id] = it
+    hero.inventory.append(pot)
+    hero.inventory.append(packed)
+    m.inventory.append(carried)
+    events, _ = object_detect(w, hero, pot)
+    assert texts(events) == ["You detect the presence of objects."]
+    assert packed.dknown is True
+    assert carried.dknown is True
+
+
+def test_blessed_detector_observes_container_contents_recursively():
+    """C 248-258: observe_recursively descends the contents chain --
+    the box AND its nested contents are observed (o_in's reach)."""
+    w = make_world()
+    pot = potion_item(blessed=True)
+    box = Item(
+        id="box_0",
+        otype=ObjectType.TOOL,  # a chest's coarse_otype (mkobj)
+        name="chest",
+        otyp=int(ObjType.CHEST),
+        oclass=int(DefObjClass.TOOL),  # a chest's real class (OBJECTS row)
+        pos=(3, 2),
+        contents=["gem_0"],
+    )
+    gem = Item(
+        id="gem_0",
+        otype=ObjectType.GEM,
+        name="diamond",
+        otyp=int(ObjType.DIAMOND),
+        oclass=int(DefObjClass.GEM),
+    )
+    for it in (pot, box, gem):
+        w.items[it.id] = it
+    events, _ = object_detect(w, w.hero, pot)
+    assert texts(events) == ["You detect the presence of objects."]
+    assert box.dknown is True
+    assert gem.dknown is True
+
+
+def test_uncursed_detector_does_not_observe():
+    """C 609-611: do_dknown needs a BLESSED detector -- an uncursed
+    potion leaves every item untouched (the dknown stays clear)."""
+    w = make_world()
+    pot = potion_item(blessed=False)
+    it = object_item(pos=(3, 2))
+    w.items[pot.id] = pot
+    w.items[it.id] = it
+    events, _ = object_detect(w, w.hero, pot)
+    assert texts(events) == ["You detect the presence of objects."]
+    assert it.dknown is False
+
+
+def test_detector_empty_level_feels_a_lack_and_uses_itself_up():
+    """C 688-690 + potion.c 1461-1476: a DETECTOR-carrying caller on
+    an empty level gets strange_feeling's line ("You feel a lack of
+    something.") and C's useup(obj) spends the detector there; C's 1
+    stands.  (The NULL-detector silence is the pin above.)"""
+    w = make_world()
+    pot = potion_item(blessed=True)
+    w.items[pot.id] = pot
+    w.hero.inventory.append(pot)
+    events, detected = object_detect(w, w.hero, pot)
+    assert texts(events) == ["You feel a lack of something."]
+    assert detected == 1
+    assert "pot_0" not in w.items  # C: useup(obj) inside strange_feeling
+    assert w.hero.inventory == []

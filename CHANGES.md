@@ -5,6 +5,69 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 125: the detector-gated arms of object_detect -- do_dknown observation + the strange_feeling line (2783 green)
+
+**Why:** HANDOFF §5 step 1's second rung: `object_detect`'s
+do_dknown / observe_recursively observation half (detect.c
+609-611 / 639-641 / 650-651 / 675-676) and the detector-gated
+`strange_feeling` line (688-690) -- the appearance layer's remaining
+pieces after Wave 124's doname BUC gate.  C passes the detector (otmp)
+and the class to the core; the port's Wave-122 landing took only
+(world, mon), so every detector arm was a named skip.
+
+**What landed:**
+
+1. **`object_detect` gained C's two arguments** (`detector`, C's
+   otmp, and `class`, defaulting to NULL / 0 -- every existing caller
+   and pin unchanged) and the detector arms went LIVE: `do_dknown` (a
+   BLESSED potion / spellbook detector; the port's live detector is
+   the potion of seeing, the crystal ball is not a carried item), the
+   new `observe_recursively` (C detect.c 248-258 -- the contents-chain
+   walk, emitting `DiscoveryEvent(mark_encountered)` intents -- C's
+   observe_object does NOT makeknown, o_init.c 449 -- applied through
+   `rules.apply_discovery`, the house choke point; C's Hallucination
+   guard at o_init.c 447 is a NAMED SKIP, apply_discovery takes no
+   actor), the three observation walks (hero pack / floor / monster
+   pack, applied BEFORE the ladder lines so no intent escapes
+   unapplied) and the `if (detector)` strange_feeling arm (688-690:
+   "You feel a lack of something." through the module's existing
+   `strange_feeling`, which USES the detector up, potion.c 1475).
+   The class-0 counting is unchanged verbatim (C's `(!class &&
+   !boulder)` arms).
+2. **`core.potions.quaff`'s SEEING arm passes the flask as the
+   detector** (C: `object_detect(otmp, 0)`), so a blessed potion of
+   seeing now observes everything it sweeps (dknown + oc_encountered
+   on the floor / packed / monster-carried items) and an empty-level
+   quaff prints C's lack-of line.  The double-useup (strange_feeling's
+   + dopot's) is invisible: the port's `useup` is idempotent (the
+   Wave-120 masked-gate lesson, recorded).
+3. **One test RE-GROUNDED to C** (the C-default discipline): test_
+   potions' `test_seeing_potion_empty_level_is_silent_and_still_used_
+   up` pinned the empty event list under the old NULL-detector path;
+   with the detector live the port now prints C's exact line -- "You
+   feel a lack of something." (potion.c 1463-1467: the detector is
+   NOT NULL, so strange_feeling's ladder prints the txt).  The
+   NULL-detector silence is pinned through core.detect directly
+   (test_object_detect_nothing_is_silent_c_1, unchanged).
+
+**Verification:** suite 2776 → 2783 green (7 new tests: 5 in
+test_object_detect -- floor / carried+packed / recursive contents /
+uncursed-detector / detector-empty-level; 2 in test_potions --
+blessed observes, blessed empty-level single-useup), mypy clean
+(184 files), flake8 + black clean.  Mutation check: 3 of 3 caught
+(neuter do_dknown → 4 fails; drop the detector strange_feeling arm →
+3; drop the detector argument at the quaff call site → 3); restore →
+green.  Ledger UNCHANGED (no row added or closed; the detector arms
+land whole -- the `read.c 2102-2154` row still waits on do_mapping's
+map overlay).  `LANDED_SYSTEMS` UNCHANGED.  ARCHITECTURE.md's queue
+item 3 synced in the same commit.
+
+**Next:** the map-overlay display half (`do_mapping` / `map_object` /
+the detection overlay -- closes the `read.c 2102-2154` row) and the
+crystal ball (detect.c 1345/1350, the next detector caller); the
+detector arms' dormant leftovers (strange_feeling's trycall /
+flags.beginner, observe_object's Hallucination guard) stay named skips.
+
 ## Wave 124: the appearance layer -- doname's BUC gate on bknown (2776 green)
 
 **Why:** HANDOFF §5 step 1's first rung: `doname`'s BUC gate on

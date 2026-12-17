@@ -140,12 +140,24 @@ STUBs of the group (named, never silently skipped):
 The all-class object detection (Wave 122, the magic-mapping unlock):
 
   src/detect.c  object_detect()      602-789: the detection core --
-                                      the NULL-detector / class-0 path
-                                      (the potion of seeing's and the
-                                      crystal ball's shared read; the
-                                      scroll of magic mapping's own
-                                      seffect still waits on
-                                      do_mapping's map overlay)
+                                      the class-0 path, NULL-detector
+                                      AND blessed-detector (Wave 125
+                                      landed the do_dknown /
+                                      observe_recursively observation
+                                      half and the detector-gated
+                                      strange_feeling line; the scroll
+                                      of magic mapping's own seffect
+                                      still waits on do_mapping's map
+                                      overlay)
+  src/detect.c  observe_recursively() 248-258: the contents-aware
+                                      observe_object walk (the
+                                      do_dknown half's recursion)
+  src/o_init.c  observe_object()     440-451: the dknown +
+                                      encountered write of the
+                                      observation half (the port's
+                                      writer is rules.apply_discovery;
+                                      the Hallucination guard is
+                                      C's own, 447)
   src/detect.c  ALL_CLASSES          65: the clear_stale_map any-class
                                       sentinel (MAXOCLASSES + 1), read
                                       by check_map_spot's 271 arm
@@ -153,9 +165,8 @@ The all-class object detection (Wave 122, the magic-mapping unlock):
 Its STUBs (named in the function docstring, never silently skipped):
 the display half (cls / map_object / browse_map / map_redisplay --
 the same named skip as the gold / food scrolls), the boulder /
-def_oc_syms symbol half, the do_dknown / observe_recursively
-observation half, the steed arm and the cursed / mimic / findgold
-monster arms.
+def_oc_syms symbol half, the steed arm and the cursed / mimic /
+findgold monster arms.
 
 The potion of seeing (Wave 123 -- the first caller of that core):
 
@@ -195,6 +206,7 @@ from .hacklib import an, is_blind, is_confused, is_hallucinating
 from .mklev import cvt_sdoor_to_door
 from .mondata import hides_under, is_hider
 from .monst import monname
+from .events import DiscoveryEvent
 from .objects import ObjType, W_TOOL
 from .props import has_property
 from .traps import trapname
@@ -212,6 +224,7 @@ __all__ = [
     "findit",
     "food_detect",
     "gold_detect",
+    "observe_recursively",
     "mfind0",
     "object_detect",
     "object_in_class",
@@ -999,13 +1012,72 @@ def food_detect(world: World, mon: Monster, sobj: Item) -> "tuple[List[Event], i
     return events, 0
 
 
-def object_detect(world: World, mon: Monster) -> "tuple[List[Event], int]":
-    """C: object_detect (detect.c 602-789) -- the all-class (class 0)
-    read with a NULL detector: the shared detection core of the potion
-    of seeing (potion.c 957), the crystal ball (detect.c 1345 / 1350)
-    and the magic-mapping unlock of HANDOFF §5 step 1.  The scroll's
-    own seffect (read.c 2102-2154) still waits on do_mapping's map
-    overlay -- the SKIP row stays (the seffect's ladder is C's
+def observe_recursively(world: World, item: Item) -> List[DiscoveryEvent]:
+    """C: observe_recursively (detect.c 248-258) -- observe_object on
+    `item` AND on everything inside its containers, recursively (the
+    do_dknown observation half's walk: C's Has_contents / cobj chain
+    is the port's Item.contents id chain, the same reach o_in reads).
+
+    The observation itself is the DiscoveryEvent intent (mark_encountered
+    ONLY -- C's observe_object does NOT makeknown the type, o_init.c
+    449: discover_object(oindx, FALSE, TRUE, FALSE)), applied through
+    rules.apply_discovery -- the house choke point for every identity
+    write, called directly here (the flush is DRAW-FREE and returns no
+    events, so the sweep's draw-free shape stays intact; no rng
+    parameter is needed).
+
+    NAMED SKIP: C's Hallucination guard (o_init.c 447: observe_object
+    skips the write while the reader hallucinates) -- apply_discovery
+    takes no actor, and the guard's observable (the dknown write
+    itself) is the port's identity bookkeeping, not a pline; the wave
+    that threads a reader's hallucination state through discoveries
+    picks it up.
+
+    The caller (object_detect) applies the intents BEFORE its ladder
+    lines, so no DiscoveryEvent ever escapes unapplied."""
+    from .rules import apply_discovery
+
+    events = [DiscoveryEvent(otyp=item.otyp, item_id=item.id, mark_encountered=True)]
+    for child_id in item.contents:
+        child = world.items.get(child_id)
+        if child is not None:
+            events += observe_recursively(world, child)
+    for e in events:
+        apply_discovery(world, e)
+    return []
+
+
+def _do_dknown(detector: Item, oclass: int) -> bool:
+    """C: do_dknown (detect.c 609-611) -- a BLESSED potion or spell
+    book detector observes everything it sweeps.  The port's live
+    detector is the potion of seeing (the crystal ball is not a
+    carried item); C's SPBOOK_CLASS detector is a named skip -- the
+    port has no spellbooks.  The class check is C's o_in shape, but
+    only the potion / book rows can ever match the port's two
+    detector shapes (the class-0 potion read matches any class)."""
+    return (
+        detector.blessed
+        and detector.oclass in (int(ObjClass.POTION), int(ObjClass.SPBOOK))
+        # C's class-0 read matches every class (o_in's shape)
+        and (oclass == 0 or detector.oclass == oclass)
+    )
+
+
+def object_detect(
+    world: World,
+    mon: Monster,
+    detector: Optional[Item] = None,
+    oclass: int = 0,
+) -> "tuple[List[Event], int]":
+    """C: object_detect (detect.c 602-789) -- the class-0 detection
+    core of the potion of seeing (potion.c 957), the crystal ball
+    (detect.c 1345 / 1350) and the magic-mapping unlock of HANDOFF §5
+    step 1; Wave 125 gave it C's two detector arguments (`detector`,
+    C's otmp, and `class`), so the do_dknown / observe_recursively
+    observation half (639-641 / 650-651 / 661-662 / 675-676) and the
+    detector-gated ``strange_feeling`` line (688-690) are LIVE.  The
+    scroll's own seffect (read.c 2102-2154) still waits on do_mapping's
+    map overlay -- the SKIP row stays (the seffect's ladder is C's
     do_mapping, NOT this function).  Returns C's answer pair (events,
     C's int): detected (0) / nothing detected (1).
 
@@ -1038,12 +1110,17 @@ def object_detect(world: World, mon: Monster) -> "tuple[List[Event], int]":
 
     Named skips (the module docstring names the group): the boulder /
     def_oc_syms symbol half (622-637: no user-defined glyphs, so the
-    "and/or large stones" suffix never fires), the do_dknown /
-    observe_recursively observation half (639-641 / 650-651 / 661-662
-    / 675-676: needs the blessed-detector discovery plumbing -- the
-    appearance-layer wave), the steed arm (665-666), the cursed
-    mimic / findgold monster arms (678-683) and the whole display
-    half (696-775, 776-779: the newsym / TER_MON tail rides with it).
+    "and/or large stones" suffix never fires -- and with it C's class
+    parameter has no live non-zero caller), the steed arm (665-666),
+    the cursed mimic / findgold monster arms (678-683) and the whole
+    display half (696-775, 776-779: the newsym / TER_MON tail rides
+    with it).  The observation half's buriedobjlist walk (661-662)
+    rides with the port's no-buried-object skip.  C's strange_feeling
+    ``trycall`` / flags.beginner arms stay the module's standing
+    named skips (the detector's dknown / trycall bookkeeping has no
+    port state -- the detector arms are dormant for every caller that
+    passes one, the potion of seeing).
+
     C's illegal-class `impossible()` guard (617-620) has no port
     counterpart -- the callers pass a class constant.
 
@@ -1056,46 +1133,80 @@ def object_detect(world: World, mon: Monster) -> "tuple[List[Event], int]":
     hero = world.hero
     # C 632-637: the word -- class 0 is "objects"; the Hallucination
     # override reads "something".  (The boulder suffix, 636-637, is
-    # the named skip: boulder stays 0 with no user glyphs.)
+    # the named skip: boulder stays 0 with no user glyphs -- and with
+    # it every live caller's class is 0, so def_oc_syms[class].name
+    # has no live row either.)
     stuff = "something" if is_hallucinating(mon) else "objects"
+    # C 609-611: the observation half's gate -- a blessed potion /
+    # book detector observes everything the sweeps touch (Wave 125).
+    do_dknown = detector is not None and _do_dknown(detector, oclass)
+    # C 639-641: the hero's own pack -- observed BEFORE the ladder
+    # lines (C's pline calls sit after the sweeps).  The intents are
+    # FLUSHED here, before the first MessageEvent (the house
+    # generator discipline: an unapplied DiscoveryEvent is a bug).
+    events: List[Event] = []
+    if do_dknown:
+        for it in hero.inventory:
+            events += observe_recursively(world, it)
     # (the stale sweep's answer stays LIVE -- C's own gate reads it)
     # C 686: the all-class stale sweep -- the answer is LIVE (C's own
     # gate reads it); C 643-652: the floor walk (the port has no
-    # buried-object state -- the 654-663 buriedobjlist walk is part of
-    # that named skip)
+    # buried-object state -- the 654-663 buriedobjlist walk, including
+    # its do_dknown observation at 661-662, is part of that named skip)
     stale = clear_stale_map(world)
     ct = 0
     ctu = 0
     for it in _floor_items(world):
-        if it.pos == hero.pos:
-            ctu += 1
-        else:
-            ct += 1
+        # C 644: the class filter -- live callers all pass class 0
+        # (the boulder half is the named skip, so no class narrows here
+        # yet); C 650-651: observe every swept item, matching class or not
+        if oclass == 0 or it.oclass == oclass or object_in_class(world, it, oclass):
+            if it.pos == hero.pos:
+                ctu += 1
+            else:
+                ct += 1
+        if do_dknown:
+            events += observe_recursively(world, it)
     # C 668-684: the monster walk -- C's inner loop counts EVERY
     # carried item (class 0 matches all, no break; the 682 break is
     # the cursed / findgold arms' own exit).  C's DEADMONSTER /
     # PARKEDMONSTER filter is the port's flat actor list's answer;
     # the cursed M_AP_OBJECT / findgold arms are the named skips.
     for m in _live_monsters(world):
-        ct += len(m.inventory)
+        for it in m.inventory:
+            # C 672-674: the class arm -- `(!class && !boulder) ||
+            # o_in(obj, class)`; with class 0 (every live caller) this
+            # counts EVERY carried item, the old len() tally verbatim
+            if oclass == 0 or object_in_class(world, it, oclass) is not None:
+                ct += 1
+            # C 675-676: observe every carried item, matching class or
+            # not (observe_recursively descends the contents chain)
+            if do_dknown:
+                events += observe_recursively(world, it)
 
     if not stale and not ct:
         # C 686-694: nothing on the map changed and nothing is out
         # there
         if not ctu:
-            # C 687-691: nothing detected.  C's strange_feeling line
-            # is gated on `if (detector)` and the detector is NULL on
-            # this path -- C prints NOTHING and returns 1 (the silence
-            # is the pin; a detector-carrying caller would get
-            # strange_feeling's line -- the detector arms are the
-            # named skips above).
-            return [], 1
+            # C 687-691: nothing detected.  C's strange_feeling line is
+            # gated on `if (detector)` (688-690) -- the NULL-detector
+            # path prints NOTHING (the silence is the pin), and a
+            # detector-carrying caller gets "You feel a lack of
+            # something." THROUGH strange_feeling (which USES the
+            # detector up there, potion.c 1461-1476).
+            if detector is not None:
+                events += strange_feeling(
+                    world, mon, detector, "You feel a lack of something."
+                )
+            return events, 1
         # C 692-693: everything is under the hero's own square
-        return [MessageEvent(f"You sense {stuff} nearby.")], 0
+        events.append(MessageEvent(f"You sense {stuff} nearby."))
+        return events, 0
     # C 696-775: the display half -- the named skip (docrt repaints).
     # C 776-779: the newsym(u.ux, u.uy) / TER_MON tail -- rides with it.
     # C 780-783: the detection line (the stale-but-empty case falls
     # through here too -- C shows the swept map and says "absence")
-    return [
+    events.append(
         MessageEvent(f"You detect the {'presence' if ct else 'absence'} of {stuff}.")
-    ], 0
+    )
+    return events, 0
