@@ -24,6 +24,7 @@ Usage::
     python tools/list_skips.py --by-need      # grouped by the machinery
     python tools/list_skips.py --need poly    # only the markers waiting on poly
     python tools/list_skips.py --check        # exit 1 on a malformed marker
+    python tools/list_skips.py --retired      # rows whose machinery HAS landed
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
 # The directories the ledger lives in.  tests/ is excluded on purpose: a
 # test that quotes a marker must not become one.
@@ -56,6 +57,136 @@ MARKER_RE = re.compile(
 # the grammar is a malformed marker, not prose.  A sentence that merely
 # mentions the word is not one.
 MAYBE_RE = re.compile(r"^\s*(?:#\s*)?SKIP:")
+
+
+# The oracle: which ledger `needs` tokens name machinery that has LANDED
+# in the tree (SKIP_AUDIT §3's "needs has no oracle" note -- Wave 118).
+# A retired token's rows are the FEATURE-WAVE candidates: the ledger's own
+# rule (ARCHITECTURE.md, "The skip ledger") says such a marker is "a live
+# divergence, not a plan", so its branch is due to close.
+#
+# The map is deliberately CONSERVATIVE and HAND-CURATED: only whole
+# systems with a real home go in, never a token that merely resembles a
+# module name (a token that merely names a field, a data row or a
+# sub-arm of a landed system is NOT retired here -- the oracle errs
+# toward false negatives).  Adding a landing wave's entries is part of
+# that wave's work, like deleting the markers it closed; the drift
+# tripwires are tests/test_skip_markers.py, which pins the token set,
+# the row count and this map's keys against the ledger.
+#
+# Every entry was checked against the tree (Wave 118).  Checked and
+# REJECTED on purpose -- they read like a module name, but the rows
+# wait for a half that is NOT in the tree: `polymorph` (PLAN-POLYMORPH
+# is "planned, nothing implemented"), `alignment` (core/types.py:
+# "there is no alignment system"; hero_align is the constant A_NEUTRAL),
+# `prop-system` (core/props.py is only the QUERY half -- worn_properties
+# / has_property; the worn.py rows wait for the u.uprops[] WRITE half),
+# `beliefs` (only the cursed-item bookkeeping half exists), `tame` (no
+# row uses the token -- the ledger spells it `pet` / `pets`).
+LANDED_SYSTEMS: Dict[str, str] = {
+    # the shop
+    "shop": "core/shk.py (the shopkeeper, phases 4a-4d)",
+    "shop-billing": "core/shk.py (add_one_tobill / sub_one_frombill / do_pay / paybill)",
+    "shop-resident": "core/shk.py (Eshk: room / door / name / purse)",
+    "shopkeeper-catch": "core/shk.py (hot_pursuit / angry_shk_exists / rob_shop)",
+    # the pet
+    "pet": "core/dogmove.py + core/tame.py (dog_move / dog_goal / tamedog)",
+    "pets": "core/dogmove.py + core/tame.py (the pet system)",
+    "edog": "core/types.py Monster.edog (the Edog extra) + core/tame.py initedog",
+    # the level transition
+    "level-system": "core/stairs.py (goto_level / go_stairs / world.levels)",
+    # the map layers
+    "vision": "core/vision.py",
+    "display": "core/display.py",
+    # containers (the contents model + #loot)
+    "containers": "core/types.py Item.contents + core/pickup.py (use_container / doloot)",
+    # the minimal engraving model (create / look-up / delete; no wipe yet)
+    "engrave": "core/engrave.py (engr_at / make_engr_at / del_engr_at)",
+    # the occupation generators
+    "occupation": "core/occupation.py",
+    # experience & leveling
+    "experience": "core/experience.py",
+    # tracking
+    "track": "core/track.py (Monster.mtrack + the writers/readers)",
+}
+
+# The token spellings the tree actually uses (the 2026-12-17 histogram:
+# 1628 rows, 408 distinct tokens, 0 malformed).  Alphabetical, six per
+# line; `likes_gems` is the underscore variant of `likes-gems` -- both
+# spellings are in the tree, so both are listed.  The drift tripwire in
+# tests/test_skip_markers.py fails on an ADDED or a DROPPED token: a new
+# marker's token is added here deliberately, because this list IS the
+# record of what the tree waits for.
+KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
+    abuse-dog achievement achievements acid-damage acid-weapon-damage addinv-before
+    adtyp-arms after-shk-move air-levels airlevel+steed alignment altar-wrath
+    altars amnesia anger annoyance-throttle appearance appeasement
+    apply-branches archon artifact artifact-dmgval artifact-immovable artifacts
+    attack-checks attack-substitution attack-table autounlock b-trapped ball-chain
+    bear-traps beg beliefs bhit bhitpos bill-sentinel
+    blessings blind-feedback blind-variant blood-not-gold bones boomerang
+    boulders boundary-grace box-knowledge bulky-armor burn-away-slime burning
+    caitiff cancellation candles ceiling charisma chest-trap
+    clone cloud cold comes-loose command-queue conf-erode-flip
+    conflict container-impact containers corpse corpse-look corpses
+    credit credit-report cursed-items customer-name dead-code-arm deafness
+    death-text debt-words debug dig discovery disease-state
+    displaced displacement display doff-wear door-block-entry door-stance
+    drawbridge eaten-food-tables eating ecmd-fail edog elbereth
+    encumber-msg engrave engulf exercise experience exploding-wands
+    feel-map finish_meating flashburn fly-state flying follow-msg
+    free-epri frozen full-olet fumbling garlic gas-clouds
+    gender-state genocide getobj-prompt getpos gift glass-gem
+    glob-pricing globby gold-doname gold-drop gold-scatter golem
+    grab grab-hold grab-unsolid grave gravesickness grease-state
+    grid-bugs growth_tables guard guards half-damage hallucination
+    hero-breaks hero-catch hero-gender hero-position-memory hero-terrain hero-weapon
+    hidden-monster hiding hit-inc hmon hole-trap holes
+    hunger-goal ice-slide identification in-flight-breakage instruments inventory-redraw
+    invisibility invisible-state ironbars item-destruction item-drain itemized-pay
+    justpicked kicked kicked-location kickstr killed knockback
+    kops lamp-state large-stacks leash leprechauns level-system
+    levitation lich-quests lifesaving likes-gems likes_gems lined-up-stand-in
+    liquid-namer lit-object livelog lizard loadstone-awareness los-vision
+    luck m2-greedy mail makemon map-display mapseen
+    marcher martial mb_trapped mcastu mdamageu mdefend
+    meateating menu message-gating mfrozen mhitm-ad migration
+    mimic mind-flayer minions mintrap minvis+mspeed mnexto
+    mon-death mon-explodes-typed mon-moving mon-nam mon-state mon-stun
+    mon-worn mon-worn-gear monflee monster-blind monster-items monster-ranged
+    monster-sight monster-spawn monster-targets move-context move-counter movement-multipliers
+    mpickobj mseenres msg-pacing mspeed multi multi-turn-stun
+    muse mute new-epri-allocation newsym noise noteleport
+    obj-migrating occupation occupation-interrupt offmap oid-pricing opoisoned
+    option-system options orcus-level paralysis paralyze passive
+    passive-dmg passive-objects per-instance-monster pet pet-sadness pet-trap-sense
+    petrification pets pick-axe plname poison poison-gas
+    poly polymorph polypath polyself portal potions
+    pray-system prayer price-quotes priest-names priest-ranged priest-talk
+    pronoun prop-system propellor protection-source punishment-ball quest-artifacts
+    quests quiver reachability rebound reflection region
+    repair repo-loc resistances resume-context revisit-stream revival
+    riders rock-throwers rogue-level roles roles+justpicked rolling-boulders
+    rotting rust-traps saleable sanctuary sanctum-endgame save-format
+    scroll-discovery seduce seduction setmangry setvoice shade
+    shades shkgone shop shop-billing shop-damage shop-networking
+    shop-object shop-replace shop-resident shop-room-tracking shop-sellobj shop-shipobj
+    shopkeeper-catch shortsighted silver-haters sink sleep-duration slime
+    sling snuff-candle sokoban sound sound-effect sound-effects
+    special-levels special-rooms special-stock speed-system spell-skill splitting
+    stamina stashed-gold statue-trap steed stoning strategy
+    stun summoning swallow swallowed-hero swallowed-monster telekinesis
+    teleport teleport-traps throne-loot throw-food thrown-axe thrwmm
+    tight-squeeze timers tin-variety tool-state tools+leashes towns
+    track trap-knowledge trap-sense tree-fruit tribute typed-eggs
+    uball udaminc ugolemeffects uinwater umconf-drain unaware
+    underwater unicorns unported-queries unwield-states urooms-tracking uskin
+    utrap-type vaults verbosity vision vtense wake
+    wake-nearby watchmen water water-damage weapon-check weapon-group
+    weapon-skill web weffects welded-weapon weldmsg wizard
+    wizard-debug worm-crysk worm-tail worms worn-curse worn-gear
+    worn-learn worn-slots wounded-legs zap-explode zombie zombies
+    """.split())
 
 
 @dataclass(frozen=True)
@@ -162,6 +293,51 @@ def render_by_need(skips: Sequence[Skip]) -> str:
     return "\n".join(out).rstrip() or "(no SKIP: markers)"
 
 
+def find_retired(
+    skips: Sequence[Skip],
+    landed: Dict[str, str] = LANDED_SYSTEMS,
+) -> List[Tuple[str, List[Skip], str]]:
+    """Every landed machinery token, its rows and its home, sorted by
+    descending row count then token -- the feature-wave candidate list.
+
+    Tokens the ledger does not use at all are NOT reported: the oracle
+    maps machinery, not rows, and the drift tripwire (the token-set
+    test) is the other half of the honesty contract.
+    """
+    groups: Dict[str, List[Skip]] = {}
+    for s in skips:
+        groups.setdefault(s.need, []).append(s)
+    out: List[Tuple[str, List[Skip], str]] = []
+    for token, rows in groups.items():
+        if token in landed:
+            out.append((token, rows, landed[token]))
+    out.sort(key=lambda t: (-len(t[1]), t[0]))
+    return out
+
+
+def render_retired(skips: Sequence[Skip]) -> str:
+    """The --retired view: rows whose `needs` machinery HAS landed."""
+    retired = find_retired(skips)
+    if not retired:
+        return "(no SKIP: rows name landed machinery)"
+    out: List[str] = []
+    for token, rows, home in retired:
+        out.append("{} ({} rows) -- {}:".format(token, len(rows), home))
+        for s in rows:
+            out.append(
+                "    {}:{}  {} {}  -- {}".format(
+                    s.path, s.line, s.cfile, s.span, s.note
+                )
+            )
+        out.append("")
+    out.append(
+        "{} of {} rows name landed machinery".format(
+            sum(len(rows) for _, rows, _ in retired), len(skips)
+        )
+    )
+    return "\n".join(out).rstrip()
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -179,6 +355,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "--check",
         action="store_true",
         help="exit 1 if any marker-shaped line is malformed",
+    )
+    parser.add_argument(
+        "--retired",
+        action="store_true",
+        help="only the rows whose machinery HAS landed (the candidates)",
     )
     args = parser.parse_args(argv)
 
@@ -201,7 +382,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print("{} SKIP markers, all well-formed".format(len(skips)))
         return 0
 
-    if args.by_need:
+    if args.retired:
+        print(render_retired(skips))
+    elif args.by_need:
         print(render_by_need(skips))
     else:
         print(render_table(skips))

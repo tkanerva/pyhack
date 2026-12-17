@@ -13,51 +13,52 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 117, the marking pass BATCH 3 remainder --
-`monmove.py` DONE, THE LAST REMAINDER MODULE: **BATCH 3 IS COMPLETE**
-and the marking pass is DONE): a COMMENTS-ONLY wave.**  The survey
-(all four wordings, plus a `TODO|stand-in|no port state|later`
-sweep) found `monmove.py` DENSELY marked already (Wave 101's 209
-markers): every leftover prose item anchored to an existing row, and
-**NO new row survived** the C-check (the FIFTH consecutive wave to
-lose its draft to already-ported dense marking).  C verification:
-`could_reach_item` (dogmove.c 1363-1371, read whole) is EXACTLY the
-port's `place.could_reach_item` (water / lava / boulder arms
-verbatim; the docstring bullet's divergence claim -- the boulder arm
-reads the real floor, not place.py's `_boulder_at` stub -- is TRUE as
-written); `m_move` 1716-2077 and `m_balks_at_approaching` 1180-1224
-match `nethack_index/symbols/monmove.json` exactly -- no stale span.
-Suite 2705 -> 2705 green, mypy clean, flake8 + black clean; ledger
-**1627 rows, 0 malformed** (unchanged -- no new row).  No mutation
-check -- comments-only (the batch rule).  No code / docstring edit
-was needed this wave: the survey and C-checks only CONFIRMED the
-committed state (the module was already fully anchored).
+**Current tree state (Wave 118, `--retired` mode in
+`tools/list_skips.py` -- the `needs` oracle): a TOOL + TESTS wave.**
+Adds `LANDED_SYSTEMS` (a conservative, hand-curated oracle: 15 landed
+tokens = 159 candidate rows), `KNOWN_NEED_TOKENS` (the 408-token `needs`
+vocabulary), `find_retired()` / `render_retired()`, the `--retired` CLI
+flag, and five new tests in `tests/test_skip_markers.py` (ledger size
+pinned at 1628 rows / 408 tokens / 0 malformed; the token-set drift
+tripwire; the oracle-key soundness; the retired render; the `main()`
+wiring).  The oracle was checked against the tree: `polymorph`,
+`alignment`, `prop-system` (core/props.py is only the QUERY half),
+`beliefs` and `tame` were REJECTED on purpose.  Suite 2705 -> 2710
+green, mypy clean (180 files), flake8 + black clean.  Mutation check:
+4 mutations (pinned count, a dropped token, a bogus oracle key, the
+oracle membership flip) -> all 5 new tests fail -> restore -> green.
+Ledger **1628 rows, 408 tokens, 0 malformed** pinned (the tool's own
+count; Wave 117's prose said 1627 -- the pinned number is 1628).
+**This round also RESCUED an interrupted session:** the previous session
+was cut off mid-wave with the tool + tests uncommitted and its oracle
+draft unvalidated (3 tests failing: the token tuple held 322 of 408
+tokens; `polymorph` / `alignment` / `prop-system` / `tame` were wrong;
+one assertion said "1 of 3" not "2 of 3"); all finished and committed.
 
-**Previous round (Wave 116, `kick.py` DONE):** densely marked
-already (Wave 104's 308 rows); NO new row survived (`make_happy_shk`
-died as already-ported); every C span verified exact; one stale
-prose claim corrected (no `monkick` in this clone -- the
-monster-side kick is the AT_KICK attack type); two undocumented
-divergences recorded as DIVERGENCE comments (ghitm's priest arm
-picks on `mpeaceful`).
+**Previous round (Wave 117, `monmove.py` DONE -- BATCH 3 COMPLETE):**
+a COMMENTS-ONLY wave; the survey found `monmove.py` DENSELY marked
+already (Wave 101's 209 rows), NO new row survived the C-check; the
+ledger was unchanged at 1627 rows (now pinned at 1628 by the tool's
+count).
 
-**Next:** the marking pass is COMPLETE (every module: `dogmove`
-W111, `invent` W112, `mthrowu` W113, `zap` W114, `throw` W115,
-`kick` W116, `monmove` W117; the big ones `shk` W107 / `uhitm` W110 /
-`mhitm` W106 / `mhitu` W110 / `worn` W109).  The next wave goes
-straight to the two follow-ups: (a) SKIP_AUDIT §3's `--retired` mode
-in `tools/list_skips.py` -- the `needs`-has-no-oracle note becomes
-DUE now that the ledger is complete (cross-check every `needs` token
-against a list of landed systems; the token list is in the ledger);
-(b) then the feature queue below.  Lessons that still bind for the
-feature waves: check the CURRENT ledger rows BEFORE adding a row
-(Wave 109); a drafted row must be C-CHECKED against the symbol index
-before writing (five consecutive waves lost their draft to
-already-ported); the marker grammar's `cfile` is `[A-Za-z0-9_]+\.c`
-ONLY (anchor a header-macro row at its nearest `.c` call site);
-survey wordings `named skip` / `dropped|STUB|needs` /
-`unported|deferred|reduces to|dead`; comments-only marking waves do
-NO mutation check.
+**Next:** the `--retired` step is DONE.  Go straight to the feature
+queue (ARCHITECTURE.md's "Suggested next steps"): the seven scroll
+`seffects()` STUBs and the identification system are the head; the
+`--retired` list (159 rows across 15 landed tokens) is the candidate
+shortlist (shop-billing 44, display 33, vision 33, containers 16,
+level-system 7, shop-resident 7, edog 5, pet 3, shopkeeper-catch 3,
+pets 2, shop 2, engrave 1, experience 1, occupation 1, track 1).
+Lessons that still bind for the feature waves: check the CURRENT ledger
+rows BEFORE adding a row (Wave 109); a drafted row must be C-CHECKED
+against the symbol index before writing (five consecutive waves lost
+their draft to already-ported); the marker grammar's `cfile` is
+`[A-Za-z0-9_]+\.c` ONLY (anchor a header-macro row at its nearest `.c`
+call site); survey wordings `named skip` / `dropped|STUB|needs` /
+`unported|deferred|reduces to|dead`; comments-only marking waves do NO
+mutation check.  When a feature wave lands a system, add its entry to
+`LANDED_SYSTEMS` in the same commit it deletes the markers it closes;
+a new marker's token must be added to `KNOWN_NEED_TOKENS` (the drift
+tripwire fails otherwise).
 
 ## 3. Files to read first (for the next wave)
 
@@ -295,20 +296,21 @@ NO mutation check.
 
 ## 5. Next steps
 
-**The marking pass is DONE (Wave 117 closed the last remainder
-module, `monmove.py` -- BATCH 3 COMPLETE).**  The next wave has two
-follow-ups in order:
+**The `--retired` step is DONE (Wave 118) and the marking pass is DONE
+(Wave 117) -- go to the feature queue.**  The candidate shortlist is
+`tools/list_skips.py --retired` (159 rows across 15 landed tokens; the
+histogram is in §2).
 
-1. **SKIP_AUDIT §3's `--retired` mode in `tools/list_skips.py`** (the
-   note "`needs` has no oracle" is now due): add a `--retired` mode
-   that cross-checks every ledger row's `needs` token against a list
-   of landed systems and reports the rows whose machinery HAS since
-   landed (those are the feature-wave candidates).  The tool cannot
-   be run in this environment (§4's tooling note), so the mode's
-   output must be validated through `tests/test_skip_markers.py` /
-   a throwaway test, and the row count (1627, 0 malformed) pinned.
-2. **Then the feature queue below** -- the seven scroll `seffects()`
-   STUBs and the identification system are the standing head of it.
+1. **The seven scroll `seffects()` STUBs** (`core/scrolls.py`) and the
+   **identification system** are the standing head of the queue
+   (ARCHITECTURE.md's "Suggested next steps" items 2-3).  Pick ONE per
+   wave in dependency order (the identification system unblocks four of
+   the scroll STUBs at once).
+2. **Then the rest of the queue**: the polymorph wave, the monster-AI
+   residues, the genesis residue, PLAN-SPLEV.md, the endgame surface
+   and the gods, one home per C function, and the ring / `#adjust` /
+   loot-menu residue.  The L3 trampoline (`mmove` / `_monster_turn`
+   as generators) stays deliberately deferred (PLAN-MHITM-PURE.md §6).
 
 **The feature queue is ARCHITECTURE.md's "Suggested next steps"**: the
 seven scroll `seffects()` STUBs (and the identification system they

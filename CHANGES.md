@@ -5,6 +5,60 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 118: `--retired` mode in `tools/list_skips.py` — the `needs` oracle (2710 green)
+
+**Why:** HANDOFF §5 step 1: SKIP_AUDIT §3's "`needs` has no oracle" note
+is DUE now that the marking pass is complete (Wave 117 closed BATCH 3).
+Per the ledger's own rule (ARCHITECTURE.md, "The skip ledger"), a marker
+whose `needs` machinery is ALREADY in the tree is a live divergence, not
+a plan — so a `--retired` mode cross-checks every `needs` token against
+a curated map of landed systems and prints the feature-wave candidates.
+
+**What landed (tool + tests only — no game code):**
+
+1. **`LANDED_SYSTEMS`** (`tools/list_skips.py`): the hand-curated,
+   conservative oracle — 15 tokens, each naming a landed system and its
+   home (shop / shop-billing / shop-resident / shopkeeper-catch → shk.py;
+   pet / pets / edog → dogmove.py + tame.py + Monster.edog; level-system
+   → stairs.py; vision; display; containers; engrave; occupation;
+   experience; track).  Checked against the tree and REJECTED on purpose:
+   `polymorph` (PLAN-POLYMORPH is still "planned, nothing implemented"),
+   `alignment` (core/types.py: "there is no alignment system"),
+   `prop-system` (core/props.py is only the QUERY half — the worn.py rows
+   wait for the u.uprops[] WRITE half), `beliefs` (only the cursed-item
+   bookkeeping half exists), `tame` (no row uses the token).
+2. **`KNOWN_NEED_TOKENS`**: the exact 408-token `needs` vocabulary
+   (alphabetical; the 2026-12-17 histogram: 1628 rows, 0 malformed).
+   `find_retired()` / `render_retired()` and the `--retired` flag; the
+   mode prints 159 candidate rows across the 15 landed tokens (the
+   `shop-billing` block alone is 44).
+3. **Five new tests** in `tests/test_skip_markers.py`: the ledger size
+   pinned (1628 rows, 408 tokens, 0 malformed), the token-set drift
+   tripwire, the oracle-map soundness (keys ⊆ known ⊆ used), the
+   `find_retired` / `render_retired` behaviour (synthetic rows), and the
+   `main(["--retired"])` wiring (the tool cannot be run in this
+   environment — no shell — so the wiring is pinned from a test).
+
+**Verification:** whole suite 2705 → 2710 green (the 5 new tests), mypy
+clean (180 files), flake8 + black clean.  Mutation check (4 mutations in
+one round: pinned count 1628 → 1627; dropped `zombies` from
+KNOWN_NEED_TOKENS; added a bogus `zzz-bogus` oracle key; flipped the
+oracle membership test) → all five new tests failed with the expected
+facts, restored → green.
+
+**Note — rescue of an interrupted session:** the previous session was
+interrupted mid-wave (uncommitted: the tool + tests, a throwaway
+histogram test).  Its oracle draft had not been validated (3 tests
+failing: the token tuple held 322 of the 408 tokens; `polymorph` /
+`alignment` / `prop-system` / `tame` were wrong; `render_retired`'s
+row-summary assertion said "1 of 3" instead of "2 of 3").  This round
+finished it: validated the oracle, completed the vocabulary, fixed the
+assertion, moved the throwaway test to .trash.
+
+**Next:** the feature queue (ARCHITECTURE.md's "Suggested next steps"):
+the seven scroll `seffects()` STUBs and the identification system are
+the head; the `--retired` list (159 rows) is the candidate shortlist.
+
 ## Wave 117: marking pass BATCH 3 remainder -- `monmove.py`'s leftover prose, the LAST remainder module (2705 green)
 
 **Why:** HANDOFF §5's ordering: `monmove.py` was the last remainder

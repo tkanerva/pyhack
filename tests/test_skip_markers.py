@@ -62,3 +62,87 @@ def test_a_marker_without_the_needs_clause_is_malformed():
         mod.MARKER_RE.search("SKIP: zap.c 10-12 -- needs poly -- the arm") is not None
     )
     assert mod.MARKER_RE.search("SKIP: zap.c 10-12 the arm") is None
+
+
+def test_the_ledger_size_is_pinned():
+    """The ledger's row count and token count, pinned (Wave 118).
+
+    A row silently lost or gained is a drift fact; the counts make it
+    a loud one.  When a wave lands machinery it RETIRES rows (the
+    ledger's own rule), so this number goes DOWN in that commit --
+    update it deliberately, never by loosening the test.
+    """
+    mod = _load()
+    skips, bad = mod.iter_markers(ROOT)
+    tokens = {s.need for s in skips}
+    facts = "rows=%d (pinned 1628), tokens=%d (pinned 408), malformed=%d" % (
+        len(skips),
+        len(tokens),
+        len(bad),
+    )
+    assert len(skips) == 1628 and len(tokens) == 408 and bad == [], facts
+
+
+def test_every_ledger_token_is_known_and_the_known_tokens_are_used():
+    """The drift tripwire for KNOWN_NEED_TOKENS (Wave 118).
+
+    A new marker's token must be added to the tuple (deliberately --
+    the tuple is the record of what the tree waits for); a known token
+    that no row uses any more must be dropped (a retired machinery
+    landed, or the row's spelling drifted).
+    """
+    mod = _load()
+    skips, _bad = mod.iter_markers(ROOT)
+    used = {s.need for s in skips}
+    known = set(mod.KNOWN_NEED_TOKENS)
+    added = sorted(used - known)
+    dropped = sorted(known - used)
+    assert not added and not dropped, "added=%r dropped=%r" % (added, dropped)
+
+
+def test_the_oracle_map_is_sound():
+    """LANDED_SYSTEMS only names machinery the tree really waits for.
+
+    A key with no rows is a stale oracle entry (the machinery landed
+    and its rows were closed); a key that is not a known token is a
+    typo waiting to hide a candidate.
+    """
+    mod = _load()
+    skips, _bad = mod.iter_markers(ROOT)
+    used = {s.need for s in skips}
+    stale = sorted(set(mod.LANDED_SYSTEMS) - used)
+    unknown = sorted(set(mod.LANDED_SYSTEMS) - set(mod.KNOWN_NEED_TOKENS))
+    assert not stale and not unknown, "stale=%r unknown=%r" % (stale, unknown)
+
+
+def test_retired_finds_the_rows_whose_machinery_landed():
+    """The --retired mode: synthetic rows only, no shell needed."""
+    mod = _load()
+
+    def mk(need, path, line):
+        return mod.Skip(
+            path=path, line=line, cfile="x.c", span="1-2", need=need, note="n"
+        )
+
+    skips = [
+        mk("shop", "core/x.py", 1),
+        mk("shop", "core/y.py", 2),
+        mk("swallow", "core/x.py", 3),  # not landed
+    ]
+    retired = mod.find_retired(skips)
+    assert [t for t, _, _ in retired] == ["shop"], retired
+    token, rows, home = retired[0]
+    assert len(rows) == 2 and rows[0].path == "core/x.py"
+    assert "shk.py" in home
+    text = mod.render_retired(skips)
+    assert "shop (2 rows)" in text and "2 of 3 rows" in text
+    assert mod.render_retired([mk("swallow", "core/x.py", 3)]) == (
+        "(no SKIP: rows name landed machinery)"
+    )
+
+
+def test_main_retired_mode_returns_zero():
+    """The --retired flag is wired into main() (the tool cannot be
+    run in this environment, so the wiring is pinned here)."""
+    mod = _load()
+    assert mod.main(["--root", str(ROOT), "--retired"]) == 0

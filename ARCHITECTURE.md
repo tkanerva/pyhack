@@ -842,8 +842,17 @@ collects them:
     python tools/list_skips.py            # one row per marker
     python tools/list_skips.py --by-need  # grouped by the machinery waited for
     python tools/list_skips.py --check    # exit 1 on a malformed marker
+    python tools/list_skips.py --retired  # rows whose machinery HAS landed
 
 The rule that keeps the ledger honest: **when the machinery a marker
 names lands in a wave, that marker is the wave's work** -- the branch
 is closed and the marker deleted in that same commit.  A marker whose
 `needs` is already in the tree is a live divergence, not a plan.
+
+`--retired` applies that rule mechanically: it cross-checks every
+`needs` token against `LANDED_SYSTEMS` in the same file, a conservative
+hand-curated map of the systems that HAVE landed (15 tokens = 159
+candidate rows at Wave 118), and prints them as the feature-wave
+shortlist.  A landing wave adds its entry there in the same commit it
+deletes the markers it closes; `tests/test_skip_markers.py` pins the
+map's keys, the token vocabulary and the ledger size.

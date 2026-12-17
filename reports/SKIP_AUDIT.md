@@ -285,10 +285,21 @@ order.
   ledger stands at **1627 rows, 0 malformed** (unchanged).  The
   marking pass is DONE; the next wave goes to the `--retired` mode
   below and then the feature queue.
-- **`needs` has no "is this machinery in the tree yet?" oracle.**  The
-  tool only parses and groups.  The next step (a `--retired` mode that
-  cross-checks `needs` against a list of landed systems) is worth doing
-  once the ledger is complete; today the audit is the manual version.
+- **`needs` has no "is this machinery in the tree yet?" oracle — CLOSED
+  in Wave 118: `tools/list_skips.py --retired`** cross-checks every
+  `needs` token against `LANDED_SYSTEMS`, a conservative hand-curated
+  map (15 tokens → 159 candidate rows: shop-billing 44, display 33,
+  vision 33, containers 16, level-system 7, shop-resident 7, edog 5,
+  pet 3, shopkeeper-catch 3, pets 2, shop 2, engrave 1, experience 1,
+  occupation 1, track 1).  The oracle was checked against the tree and
+  REJECTS on purpose (they read like a module name but the rows wait for
+  a half not in the tree): `polymorph`, `alignment`, `prop-system`
+  (core/props.py is the query half only), `beliefs`, `tame` (no row
+  uses the token).  The 408-token `needs` vocabulary is pinned in
+  `KNOWN_NEED_TOKENS`, and `tests/test_skip_markers.py` pins the ledger
+  size (1628 rows, 408 tokens, 0 malformed), the token set and the
+  oracle's keys (⊆ known ⊆ used).  A landing wave adds its entry to
+  `LANDED_SYSTEMS` alongside deleting the markers it closes.
 - **A few stale claims were noted but not touched** because the code
   path was not verified in this pass: ~~`kick.py`'s "the port's
   monsters do not move on a kick (no `mmove()`)"~~ — CORRECTED in
