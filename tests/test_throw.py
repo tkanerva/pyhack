@@ -582,7 +582,22 @@ def test_the_refusals_run_in_c_order_and_leave_the_pack_undisturbed():
     is called directly here: canletgo and the self check set `res =
     ECMD_OK` (119, 135) while the too-heavy arm sets `res = ECMD_TIME`
     (130), so C charges a turn for failing to lift a boulder and none
-    for the other two."""
+    for the other two.
+
+    RE-GROUNDED by the check_capacity close (SKIP_AUDIT §1 #2): C's
+    dothrow runs ok_to_throw (368, capacity gate included) BEFORE
+    getobj / throw_obj (371), and the port's boulder row (6000 units,
+    objects_data) busts EXT_ENCUMBER on its own -- in C TOO (weight_cap
+    tops out at 25*36+50 = 950 at STR/CON 18/18, so a lone boulder is
+    level 5 there as well).  The old "It's too heavy."-via-dothrow pin
+    was a PORT-ONLY artifact of the missing capacity gate: C answers
+    the capacity line for a boulder-carrying hero.  The too-heavy arm
+    itself (throw_obj 127-132, no capacity check of its own -- C's
+    dothrow owns that) is pinned through a DIRECT throw_obj call; the
+    self-check order (127 < 133) rides the light ROCK row."""
+    from core.invent import near_capacity
+    from core.throw import throw_obj
+
     w = make_world(map=make_map(walls=((10, 4),)))
     hero = w.hero
     cloak = equip(w, hero, _item(ObjType.LEATHER_CLOAK))
@@ -597,13 +612,26 @@ def test_the_refusals_run_in_c_order_and_leave_the_pack_undisturbed():
         "You cannot throw something welded to your hand."
     ]
     boulder = equip(w, hero, _item(ObjType.BOULDER))
+    assert near_capacity(hero) >= 4  # the boulder alone busts EXT_ENCUMBER
     assert _texts(dothrow(w, "player", boulder.id, 1, 0, 0, SeqRng())) == [
-        "It's too heavy."
+        "You can't do that while carrying so much stuff."
     ]
-    # the too-heavy check sits BEFORE the self check, as in C (127 < 133)
     assert _texts(dothrow(w, "player", boulder.id, 0, 0, 0, SeqRng())) == [
+        "You can't do that while carrying so much stuff."
+    ]
+    # the too-heavy arm itself (throw_obj 127-132 -- the human row has
+    # no M2_ROCKTHROW), pinned directly: C's throw_obj never checks
+    # capacity (dothrow's ok_to_throw owns that, 368 < 371)
+    assert _texts(throw_obj(w, hero, boulder, 0, 1, 0, 0, SeqRng())) == [
         "It's too heavy."
     ]
+    # drop the boulder: the light ROCK row now answers throw_obj's own
+    # arms -- the self-check order sits AFTER the too-heavy check (C
+    # 127 < 133), and the zero-direction rock is the self arm
+    boulder.carrier = None
+    hero.inventory.remove(boulder)
+    del w.items[boulder.id]
+    assert near_capacity(hero) == 0
     rock = equip(w, hero, _item(ObjType.ROCK))
     assert _texts(dothrow(w, "player", rock.id, 0, 0, 0, SeqRng())) == [
         "You cannot throw an object at yourself."
@@ -612,9 +640,10 @@ def test_the_refusals_run_in_c_order_and_leave_the_pack_undisturbed():
     assert _texts(dothrow(w, "player", "nope", 1, 0, 0, SeqRng())) == [
         "You don't have that."
     ]
-    # nothing moved: every refusal left the pack whole
+    # nothing moved: every refusal left the pack whole (the boulder is
+    # the test's own removal, above)
     assert cloak.carrier == "player" and dagger.carrier == "player"
-    assert boulder.carrier == "player" and rock.carrier == "player"
+    assert rock.carrier == "player"
     assert cloak.pos is None and dagger.pos is None
     assert_item_locations(w)
 
@@ -1051,8 +1080,8 @@ def test_endmultishot_is_c_last_shot_silent():
 def test_ok_to_throw_reads_the_heros_type():
     """C: ok_to_throw (dothrow.c 296-313) -- the hero is a human
     (MONS[PM_HUMAN], phase 0), so neither flag arm fires: the function
-    reads the row and answers None.  The check_capacity refusal is the
-    named skip (§5.14) -- it cannot fire until PLAN-INVENT D."""
+    reads the row and answers None.  The check_capacity gate (310) is
+    live (the SKIP_AUDIT §1 #2 close): an unencumbered hero passes it."""
     w = make_world()
     assert ok_to_throw(w.hero) is None
     # the arms exist: any nohands row in the table refuses (the flag is
@@ -1071,6 +1100,81 @@ def test_ok_to_throw_reads_the_heros_type():
         ok_to_throw(make_hero(mdata=barehanded))
         == "You can't throw or shoot without hands."
     )
+
+
+def _overloaded_hero(w):
+    """Pack the hero to EXT_ENCUMBER (test_pickup_capacity.py's
+    ``_burdened_hero`` formula, level 4): the filler sits at the
+    BOTTOM of the level-4 band (inv_weight in
+    [(n-1)*cap//2 + 1, n*cap//2]), so ``near_capacity`` reads 4 and
+    C's ``check_capacity`` (hack.c 4399-4409) refuses."""
+    from core.invent import weight_cap
+
+    cap = weight_cap(w.hero)
+    burden = Item(id="burden", otype=0, name="burden")
+    burden.owt = cap + 3 * (cap // 2) + 1
+    burden.carrier = "player"
+    w.items[burden.id] = burden
+    w.hero.inventory.append(burden)
+
+
+def test_an_overloaded_hero_cannot_throw_or_fire():
+    """C: ok_to_throw's third gate, ``check_capacity((char *) 0)``
+    (dothrow.c 310; hack.c 4399-4409): at ``near_capacity() >=
+    EXT_ENCUMBER`` the command refuses with the ``You_cant`` form --
+    "You can't do that while carrying so much stuff." -- and NO draw
+    is spent (the empty-SeqRng tripwire), for BOTH commands: C's
+    ``dofire`` runs the same ``ok_to_throw`` (498) before it touches
+    the quiver.  The refusal sits AFTER the notake / nohands arms (C's
+    order) and BEFORE the getobj / throw, so the pack is untouched."""
+    from core.invent import near_capacity
+
+    w = make_world(map=make_map(walls=((10, 4),)))
+    dagger = equip(w, w.hero, _item(ObjType.DAGGER))
+    bow = equip(w, w.hero, _item(ObjType.BOW), wield=True)
+    arrow = equip(w, w.hero, _item(ObjType.ARROW), quiver=True)
+    _overloaded_hero(w)
+    assert near_capacity(w.hero) == 4  # EXT_ENCUMBER
+    assert ok_to_throw(w.hero) == "You can't do that while carrying so much stuff."
+    assert _texts(dothrow(w, "player", dagger.id, 1, 0, 0, SeqRng())) == [
+        "You can't do that while carrying so much stuff."
+    ]
+    assert _texts(dofire(w, "player", None, 1, 0, 0, SeqRng())) == [
+        "You can't do that while carrying so much stuff."
+    ]
+    # the pack is whole: nothing split, nothing left the hand
+    assert dagger.carrier == "player" and dagger.pos is None
+    assert bow.carrier == "player" and arrow.carrier == "player"
+    assert_item_locations(w)
+
+
+def test_the_capacity_gate_is_the_last_refusal_in_c_order():
+    """C's ok_to_throw is an if / else-if / if chain (296-313): the
+    notake and nohands refusals PRINT AND RETURN before the capacity
+    check runs, so a nohands row answers its own line even while
+    overloaded -- the order is observable.  And the gate is ``>=``:
+    a hero at level 3 (HVY_ENCUMBER, "strained") still throws (C only
+    refuses at EXT_ENCUMBER)."""
+    from core.invent import near_capacity, weight_cap
+
+    w = make_world()
+    hero = make_hero(
+        mdata=next(row for row in MONS if row is not None and nohands(row))
+    )
+    w.actors["player"] = hero
+    _overloaded_hero(w)
+    assert near_capacity(hero) == 4
+    assert ok_to_throw(hero) == "You can't throw or shoot without hands."
+
+    w2 = make_world()
+    cap = weight_cap(w2.hero)
+    strain = Item(id="strain", otype=0, name="strain")
+    strain.owt = cap + 2 * (cap // 2)  # the top of the level-3 band
+    strain.carrier = "player"
+    w2.items[strain.id] = strain
+    w2.hero.inventory.append(strain)
+    assert near_capacity(w2.hero) == 3  # HVY_ENCUMBER, not EXT
+    assert ok_to_throw(w2.hero) is None
 
 
 # ------------------------------------------------------------

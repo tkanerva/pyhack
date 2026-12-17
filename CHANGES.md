@@ -5,6 +5,53 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 92: the check_capacity close — SKIP_AUDIT §1 #2 (2689 green)
+
+**Why:** HANDOFF §5's candidate list after Wave 91 runs through the
+monmove follow-ups and the scroll STUBs, and every one of them waits
+on machinery it does not have; the one CONCRETE writable step is the
+SKIP_AUDIT §1 "reachable NOW" list taken in order — and item #2 is
+the `ok_to_throw` capacity gate (dothrow.c 310), a documented LIVE
+GAP (the machinery landed with PLAN-INVENT D, Wave 26).
+
+**What landed (suite 2687 -> 2689 green — 2 new pins + the re-grounded
+refusal pin in `tests/test_throw.py`; mypy 179 files, flake8, black
+clean):**
+
+1. **`core/throw.py::ok_to_throw`** gained C's third gate,
+   `check_capacity((char *) 0)` (hack.c 4399-4409):
+   `near_capacity(mon) >= EXT_ENCUMBER` -> "You can't do that while
+   carrying so much stuff." (the `You_cant` form).  The gate sits
+   AFTER the notake / nohands arms in C's order (the if / else-if / if
+   chain, 296-313) and the same function serves `dothrow` AND
+   `dofire` (C's dofire 498 runs the same gate).  The §5.14 named-skip
+   docstrings (module + function) are gone; the SKIP_AUDIT row is
+   marked fixed.
+2. **The re-grounded pin (C wins):** the old refusal-order pin carried
+   a boulder through `dothrow` and pinned "It's too heavy." — a
+   PORT-ONLY artifact: C's dothrow runs `ok_to_throw` (368) BEFORE
+   getobj / throw_obj (371), and the 6000-unit boulder row busts
+   EXT_ENCUMBER on its own (weight_cap tops out at 25*36+50 = 950 at
+   STR/CON 18/18, so C answers the capacity line for the same hero).
+   The pin now carries the boulder through the capacity gate, pins the
+   too-heavy arm through a DIRECT `throw_obj` call (the arm itself has
+   no capacity check of its own), and keeps the self-check order
+   (127 < 133) on the light ROCK row.
+
+**Draw discipline:** the gate is DRAW-FREE (a capacity comparison);
+no pinned `SeqRng` budget moved.  **Mutation checks:** the gate
+neutered (`if False and ...`) -> exactly the 2 capacity pins red; the
+`>=` flipped to `>` -> exactly the level-4 pin red (the fixture sits
+at the bottom of the band, `_burdened_hero`'s formula); the gate moved
+BEFORE the notake arm -> exactly the order pin red.  All restored,
+re-verified (2689 green).
+
+**Fixture facts pinned:** `near_capacity` bands are
+`inv_weight in [(n-1)*cap//2 + 1, n*cap//2]` for level n (the
+`_burdened_hero` formula, test_pickup_capacity.py); a lone boulder is
+level 5 (OVERLOADED), not 4 — the port's 12/12 hero cap is 650 and the
+row weighs 6000.
+
 ## Wave 91: the tracking wave — PLAN-TRACK (2687 green)
 
 **Why:** HANDOFF §5's first writable candidate after the catchup

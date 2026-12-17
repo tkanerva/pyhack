@@ -13,10 +13,10 @@ their phase in PLAN-THROW.md §1.1):
 - ``dothrow`` (351-376): ok_to_throw -> the item (C's getobj("throw",
   throw_ok): the console resolved it, ``item_id`` carries it) ->
   throw_obj with the command's direction;
-- ``ok_to_throw`` (296-313): the notake / nohands refusals; C's third
-  gate, the encumbrance check (310), is OPEN WORK NOW -- the
-  machinery (``invent.near_capacity``) landed in PLAN-INVENT D, so
-  only the wiring is missing (a live gap, not a machinery wait);
+- ``ok_to_throw`` (296-313): the notake / nohands refusals AND C's
+  third gate, the encumbrance check (310 -- ``check_capacity((char
+  *) 0)``, hack.c 4399-4409: ``near_capacity() >= EXT_ENCUMBER`` ->
+  "You can't do that while carrying so much stuff.");
 - ``throw_ok`` (316-348): the getobj filter, as a pure verdict
   (C's only EXCLUDE is the NULL item, so every carried item is a
   candidate; the ladder's suggest / downplay ranking is data until
@@ -184,8 +184,6 @@ PLAN-THROW.md §5):
   the roof, an egg splatters; ``potionhit``'s contents are still §5.6's
   named skip).
 - **The named skips inside the ported spans** (each with its C span):
-  ok_to_throw's check_capacity (310; §5.14 -- the machinery is IN
-  since PLAN-INVENT D, so it is a live gap: reports/SKIP_AUDIT.md);
   throw_obj's MJOLLNIR arms (117-127; no artifacts),
   the multishot block's Role_if / Race_if terms and
   ``multishot_class_bonus``'s role table (148-220; the port has no
@@ -539,24 +537,25 @@ def _dofire_prompt(
 
 def ok_to_throw(mon: Monster) -> Optional[str]:
     """C: ok_to_throw (dothrow.c 296-313): the refusals before the
-    getobj prompt -- ``notake`` (the type cannot hold) and ``nohands``
-    (the type has no hands).  The hero is a human (MONS[PM_HUMAN],
-    phase 0) so neither flag arm can fire in the port; they read the
-    row anyway, as C reads gy.youmonst.data.
+    getobj prompt -- ``notake`` (the type cannot hold), ``nohands``
+    (the type has no hands) and ``check_capacity((char *) 0)`` (310).
+    The hero is a human (MONS[PM_HUMAN], phase 0) so neither flag arm
+    can fire in the port; they read the row anyway, as C reads
+    gy.youmonst.data.
 
-    NAMED SKIP (PLAN-THROW.md §5.14): C's third gate,
-    ``check_capacity()`` (dothrow.c 310) -- the "you are carrying too
-    much to throw" refusal.  Its machinery LANDED with PLAN-INVENT D
-    (``invent.near_capacity`` / ``EXT_ENCUMBER``, the ``doloot_core``
-    caller is the precedent: ``near_capacity(hero) >= EXT_ENCUMBER``
-    answers C's hack.c 4399-4409), so this is a live gap, not a
-    machinery wait (see reports/SKIP_AUDIT.md).
+    The capacity gate is C's ``check_capacity`` (hack.c 4399-4409):
+    ``near_capacity() >= EXT_ENCUMBER`` -> "You can't do that while
+    carrying so much stuff." (the ``You_cant`` form, C's NULL-str
+    arm).  The port answers C's ``doloot_core`` caller the same way
+    (pickup.py) -- one shape, the same C function behind it.
     """
     if mon.mdata is not None:
         if notake(mon.mdata):
             return "You are physically incapable of throwing or shooting anything."
         if nohands(mon.mdata):
             return "You can't throw or shoot without hands."
+    if invent.near_capacity(mon) >= invent.EXT_ENCUMBER:
+        return "You can't do that while carrying so much stuff."
     return None
 
 

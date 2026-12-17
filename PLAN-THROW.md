@@ -4,7 +4,10 @@
 ✅ E, ✅ F, ✅ G, ✅ H-item-1 (spit), ✅ H-item-2 (the gold), ✅
 H-item-3 (the aklys tether) and ✅ H-item-4 (the cursed / greased
 slip).  PLAN-THROW is COMPLETE (Wave 44 landed H item 2:
-`throw.throw_gold` + `kick.ghitm`).**
+`throw.throw_gold` + `kick.ghitm`).  Wave 92 closed §5.14's first
+half: `ok_to_throw`'s `check_capacity` gate is LIVE (the
+SKIP_AUDIT §1 #2 row; the stamina drop, §5.14's second half, stays
+named).**
 Phase 0
 (the substrate audit and its helpers), phase A (`core/bhit.py`, the
 flight walker), phase B (`core/throw.py`, the hero's `t`), phase C
@@ -591,10 +594,14 @@ maps, and `rules.find_target_in_line` still passes its tests untouched
    too-heavy / self); C's own `welded` arm (150-154) sits later in
    C's order — the observable order (worn / welded / loadstone →
    too-heavy → self) is what the test pins.  **`ok_to_throw`'s
-   `check_capacity()` is a NAMED skip** (§5.14): the encumbrance
-   machinery (`near_capacity` / `calc_capacity` / `weight_cap`) is
-   PLAN-INVENT D's and does not exist, so the "you are carrying too
-   much to throw" refusal cannot fire yet — the C call site gets a
+   `check_capacity()` WAS a NAMED skip** (§5.14) — CLOSED in Wave 92
+   (the `near_capacity >= EXT_ENCUMBER` gate, reports/SKIP_AUDIT.md
+   §1 #2; the boulder refusal pin re-grounded: C's dothrow 368 runs
+   the gate before throw_obj 371).  The historical note: the
+   encumbrance machinery (`near_capacity` / `calc_capacity` /
+   `weight_cap`) is PLAN-INVENT D's, so the "you are carrying too
+   much to throw" refusal could not fire when this plan was written —
+   the C call site got a
    comment and its C span, in the same style as `drop.py`'s
    divergences, and PLAN-INVENT D deletes the note.
 3. ✅ `ThrowCommand(item_id, dx, dy, dz)` + the console: `t<letter>`
@@ -1211,7 +1218,7 @@ does too); only gold (item 2) waits for PLAN-INVENT E.
 | `mkobj.place_object` (the floor writer — not `invent.place_object`) | PLAN-INVENT A ✅ landed |
 | `mergable` / `merged` / `stackobj` (landing stacks) | PLAN-INVENT B ✅ landed |
 | `xname` / `doname` / `an` / `the` / `singular` (every line) | PLAN-INVENT C — the reduced `invent.doname` / `mshot_xname` serve until then |
-| `near_capacity` / `calc_capacity` / `weight_cap` (the stamina drop, the encumbrance refusal) | PLAN-INVENT D — a NAMED skip (§5.14) until then |
+| `near_capacity` / `calc_capacity` / `weight_cap` (the stamina drop, the encumbrance refusal) | PLAN-INVENT D ✅ landed; the encumbrance refusal closed in Wave 92 (§5.14's first half); the stamina drop stays a named skip |
 | `hero_gold` (throwing coins) | PLAN-INVENT E |
 | `World.new_ident` (split children, venom objects) | PLAN-MAKEMON B ✅ in substance (`splitobj`'s child uses `world.new_id`) |
 | `setuwep` / `W_WEP` / `welded` (throwing the wielded weapon) | PLAN-DROP C ✅ landed (**hard**) |

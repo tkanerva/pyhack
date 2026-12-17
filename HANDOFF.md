@@ -13,7 +13,30 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 91, the tracking wave): PLAN-TRACK.md is
+**Current tree state (Wave 92, the check_capacity close): the
+SKIP_AUDIT §1 #2 row is CLOSED -- `core/throw.py`'s `ok_to_throw`
+gained C's third gate, `check_capacity((char *) 0)` (dothrow.c 310;
+hack.c 4399-4409): `near_capacity(mon) >= EXT_ENCUMBER` -> "You
+can't do that while carrying so much stuff." (the `You_cant` form),
+after the notake / nohands arms in C's order, serving BOTH `dothrow`
+and `dofire` (C's dofire 498).  The gate is DRAW-FREE; no pinned
+`SeqRng` budget moved.  **The re-grounded pin (C wins):** the old
+refusal-order pin carried a 6000-unit boulder through `dothrow` and
+pinned "It's too heavy." -- a PORT-ONLY artifact of the missing gate:
+C's dothrow runs `ok_to_throw` (368) BEFORE getobj / throw_obj (371),
+and the boulder busts EXT_ENCUMBER on its own in C TOO (weight_cap
+tops out at 25*36+50 = 950 at STR/CON 18/18).  The pin now carries
+the boulder through the capacity gate, pins the too-heavy arm through
+a DIRECT `throw_obj` call and keeps the self-check order (127 < 133)
+on the light ROCK row.  Suite **2687 -> 2689 green** (2 new pins);
+mypy 179 files, flake8, black clean.  Three mutation checks (the gate
+neutered -> the 2 capacity pins; `>=` -> `>` -> the level-4 pin; the
+gate moved before the notake arm -> the order pin), each turned
+exactly its pins and was restored.  Docs: CHANGES.md Wave 92, PLAN-
+THROW.md status header + §7 row + the §3 item-2 note, SKIP_AUDIT
+row #2 marked fixed.
+
+**Previous round (Wave 91, the tracking wave): PLAN-TRACK.md is
 LANDED -- C's tracking system landed end to end: the new
 `core/track.py` (`settrack` / `gettrack` / `hastrack`, track.c
 14-72) over the new `World.utrack` (newest LAST) + `World.utpnt`
@@ -2610,9 +2633,16 @@ thrown-food taming caller's dependency is GONE.  `mon_arrive`'s
 migration half stays unported (no migrating monsters).  The tracking
 wave LANDED in Wave 91 (see §2 -- PLAN-TRACK.md: `core/track.py` +
 `Monster.mtrack` + the m_move / dog_move readers + the writer
-wiring; the `mtrack` backtracking arm is DONE).  The next writable
-candidates, in priority order: the monmove follow-ups below, the
-seven scroll `seffects()` STUBs, the small items below.
+wiring; the `mtrack` backtracking arm is DONE).  The check_capacity
+close LANDED in Wave 92 (see §2 -- SKIP_AUDIT §1 #2: `ok_to_throw`'
+third gate is live, the boulder refusal pin re-grounded).  The next
+writable candidates, in priority order: the REMAINING SKIP_AUDIT §1
+"reachable NOW" rows -- #3 (the `mon_would_consume_item` dogfood arm:
+thread `world` + `rng` into the function, the `has_edog` gate), #4
+(the `breamm` pet-hunger arm: 2 lines), #5 (the `kick.py`
+encumbrance-clumsy computation) -- then the monmove follow-ups below
+(each waits on machinery), the seven scroll `seffects()` STUBs and
+the small items below.
 
 **The hunger wave's follow-ups it did NOT take (named, with owners):**
 C 388's `stop_occupation` (the occupation-interrupt intent -- the
