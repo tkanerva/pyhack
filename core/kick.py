@@ -190,8 +190,13 @@ Simplifications (documented, not bugs):
     in C's position although the wound itself has no port state --
     so a seeded kick consumes C's stream and the day `set_wounded_legs`
     lands, only the effect changes.
-  - only the hero kicks (C's `monkick` is the monster-side twin;
-    the same named skip as `core.doors`).
+  - only the hero kicks: this C clone has NO `monkick` (the
+    2026-12-17 whole-clone grep -- the old "the same named skip as
+    `core.doors`" claim pointed at a function that does not exist
+    here).  The monster-side kick IS ported where C runs it: through
+    the AT_KICK attack type -- `mhitu`'s `aatyp == AT_KICK` arms are
+    the hero-as-blocked-target, and `mhitm`'s is the mon-vs-mon kick
+    damage; the AT_KICK monster rows exist in `monst_data`.
   - the pile "top" object is the most recently placed item on the
     square (C walks its `objects[x][y]` chain head-first; the port's
     dict order is the insertion order, so the last is the top).
@@ -529,10 +534,12 @@ def kick_monster(world: World, mon: Monster, rng) -> List[Event]:
     the port's order is the clumsy block, then the line.  C's block
     draw is the LEFTMOST term of its `if` (``!rn2(clumsy ? 3 : 4) &&
     ...``), so it happens for every kick that reaches the check --
-    even one that cannot block.  The evasion half (`maybe_mnexto`) is
-    a named skip: the port's monsters do not move on a kick, so C's
-    "jumps aside" resolves as its own no-free-square case and the kick
-    lands.
+    even one that cannot block.  The evasion half (`maybe_mnexto`,
+    C 268-284) is a named skip: `mmove` exists since Wave 61 but no
+    kick path calls it, so C's "jumps aside" resolves as its own
+    no-free-square case and the kick lands (the 110's row wording --
+    the old "the port's monsters do not move on a kick" phrasing read
+    as an mmove absence, which is not true).
 
     SKIP: dokick.c 152 -- needs setmangry -- the unconditional anger of the target
     SKIP: dokick.c 154-160 -- needs levitation -- the wild miss on a verysmall non-flyer
@@ -767,6 +774,12 @@ def ghitm(world: World, mon: Monster, gold: Item, rng) -> Tuple[bool, List[Event
     mercenary tip line (C's ``flags.female`` is the HERO's, a port
     field that does not exist -- the port always says "buddy").
 
+    DIVERGENCE (documented, not a row): C 339-344's peaceful keeper
+    credits the hero and the angry one says "Thanks, scum!" -- the
+    port's ``_ghitm_shk`` reads ``mpeaceful`` for that pick, but its
+    PRIEST caller (above) never does, so a non-peaceful priest would
+    hear the contribution line where C gives "Thanks, scum!".
+
     SKIP: dokick.c 299-300 -- needs guard -- the mtmp->isgd term of the gold-lover gate (no guard extra)
     SKIP: dokick.c 301 -- needs anger -- the wakeup(mtmp, TRUE) anger / growl bookkeeping (the wake StatusEvent rides)
     SKIP: dokick.c 305-306 -- needs mon-nam -- pline_The / otense / mon_nam of the harmless-hit line (the port spells the monster out)
@@ -840,6 +853,11 @@ def ghitm(world: World, mon: Monster, gold: Item, rng) -> Tuple[bool, List[Event
     # C 352-365: the isgd arm; C 325-345 / 346-351: the shk / priest
     # arms above:
     # SKIP: dokick.c 352-365 -- needs guard -- the isgd arm (no guard extra, no alignment)
+    # DIVERGENCE (documented, not a row): C 346-351's priest arm picks
+    # on mpeaceful -- "Thank you for your contribution." only when
+    # peaceful, "Thanks, scum!" when not.  The port speaks the
+    # contribution line unconditionally (no alignment record), and C's
+    # SetVoice at 347 is already a row above.
     return True, events
 
 

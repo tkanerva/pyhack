@@ -5,6 +5,55 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 116: marking pass BATCH 3 remainder -- `kick.py`'s leftover prose (2705 green)
+
+**Why:** HANDOFF §5's ordering: BATCH 3's remainder is the marked
+modules' leftover NON-row prose, one module per round; `kick.py`
+(~18 sites per the old survey) went next after Wave 115's `throw.py`.
+Comments-only wave: no code change, no draw change.
+
+**What landed (comments / docstrings ONLY -- suite 2705 -> 2705
+green, mypy clean, flake8 + black clean; the `skip_marker` gate run
+after the first edit batch (the Wave-107 rule) verifies every row
+parses):**
+
+1. **The survey (all four wordings) found `kick.py` DENSELY marked
+   already** (Wave 104's 308 rows): every leftover prose item anchored
+   to an existing row; NO new row survived.  Every C span the wave
+   touched was verified against the clone read cluster by cluster
+   (`kickdmg` 41-123, `maybe_kick_monster` 125-143, `kick_monster`
+   145-288, `ghitm` 294-407, `kick_door` 908-970, `kick_dumb` /
+   `kick_ouch` 863-906) -- ALL exact, no stale span found.
+2. **One drafted row died as already-ported (the Wave-113/114/115
+   trap again):** C's `make_happy_shk(mtmp, FALSE)` call (dokick.c
+   336) IS `shk.make_happy_shk` (shk.py 1294 cites C 1407-1449).
+3. **One stale prose claim corrected:** the Simplifications bullet's
+   "only the hero kicks (C's `monkick` is the monster-side twin; the
+   same named skip as `core.doors`)" points at a function this C
+   clone does NOT have (the whole-clone grep is empty; there is no
+   `dokick.h` either) -- the bullet now records that the
+   monster-side kick IS ported where C runs it: through the AT_KICK
+   attack type (`mhitu`'s / `mhitm`'s `aatyp == AT_KICK` arms, the
+   AT_KICK rows in `monst_data`).
+4. **One stale phrasing corrected:** `kick_monster`'s docstring said
+   the evasion half resolves "as its own no-free-square case" because
+   "the port's monsters do not move on a kick" -- that phrasing reads
+   as an `mmove` absence, which Wave 104 already corrected (mmove
+   exists since Wave 61; no kick path calls it -- the row's wording).
+5. **Two undocumented divergences recorded in place** (the C-check
+   found them; marked DIVERGENCE comments at the `ghitm` docstring
+   and the code site, NOT rows): C's priest arm (dokick.c 346-351)
+   picks on `mpeaceful` -- "Thank you for your contribution." only
+   when peaceful, "Thanks, scum!" when not -- while the port's priest
+   caller always speaks the contribution line (no alignment record);
+   the `_ghitm_shk` helper DOES read `mpeaceful` for its own pick, so
+   the asymmetry is now visible at both ends.
+
+**Verification:** `skip_marker` gate green after the first edit batch;
+black unchanged; flake8 clean; mypy clean; full suite 2705 -> 2705
+green.  No mutation check -- comments-only (the batch rule).  Ledger
+unchanged at **1627 rows, 0 malformed** (no new row).
+
 ## Wave 115: marking pass BATCH 3 remainder -- `throw.py`'s leftover prose (2705 green)
 
 **Why:** HANDOFF §5's ordering: BATCH 3's remainder is the marked

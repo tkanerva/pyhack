@@ -254,6 +254,25 @@ order.
  confirmed a divergence as exact: throw_gold's first-square probe
  (C 2759-2760) has NO water-wall arm.  Remaining remainder modules:
  `kick` / `monmove`.
+- **Wave 116 continues with `kick.py` DONE:** the survey (all four
+ wordings) found the module DENSELY marked already (Wave 104's 308
+ rows, verified cluster by cluster against the C reads); every
+ leftover prose item anchored to an existing row and NO new row
+ survived -- one drafted row died as already-ported (C's
+ `make_happy_shk` call IS `shk.make_happy_shk`, span cited there).
+ ONE stale prose claim corrected: the Simplifications bullet's
+ "C's `monkick` is the monster-side twin" points at a function this C
+ clone does NOT have (the whole-clone grep is empty) -- the
+ monster-side kick lives in the AT_KICK attack type (`mhitu` / `mhitm`
+ arms, the AT_KICK rows in `monst_data`).  ONE stale phrasing
+ corrected: `kick_monster`'s docstring said "the port's monsters do
+ not move on a kick" (reads as an `mmove` absence) -- it is row 110's
+ wording (mmove exists since Wave 61; no kick path calls it).  TWO
+ undocumented divergences recorded in place (not rows): C's ghitm
+ priest arm picks on `mpeaceful` (the port always says the
+ contribution line; the SetVoice is already a row) -- noted at both
+ the docstring and the code site.  Remaining remainder module:
+ `monmove`.
 - **`needs` has no "is this machinery in the tree yet?" oracle.**  The
   tool only parses and groups.  The next step (a `--retired` mode that
   cross-checks `needs` against a list of landed systems) is worth doing
