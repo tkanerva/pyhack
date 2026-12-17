@@ -5,6 +5,9 @@ announces and loops, `monmulti` counts the volley, `m_throw` flies the
 missile square by square, `thitu` resolves the hit on the hero and
 `drop_throw` lands the missile.
 
+  SKIP: mthrowu.c 180-181 — needs shop-shipobj — the ``ship_object`` down-gate of the landing (the shop's ship half is unported)
+  SKIP: mthrowu.c 188-190 — needs passive-objects — the ``passive_obj`` landing call (no passive-object effects)
+
 Function map (the C spans are mthrowu.c's; the eleven deferred
 functions of PLAN-THROW.md §1.2 name their owning waves):
 
@@ -17,6 +20,7 @@ functions of PLAN-THROW.md §1.2 name their owning waves):
   elven gear, the launcher spe, ``rnd(multishot)``);
 - ``monshoot`` (261-314): the "The Goblin throws a dagger!" line and
   the volley loop;
+  SKIP: mthrowu.c 277-291 — needs vision — the ``canseemon`` gate of the announce line + the ``gm.m_shot`` bookkeeping (the module's no-vision-gating rule: the line is always spoken);
 - ``m_throw`` (571-845): the flight -- the pack removal / split, the
   cursed / greased slip (622-637, phase H item 4), the per-tile
   ``ohitmon`` stop (Wave 66), the hero branch, ``thitu``, ``drop_throw``;
@@ -60,23 +64,31 @@ functions of PLAN-THROW.md §1.2 name their owning waves):
   rn2(18)``, ``+rnd(20)`` for sleep breath at the hero (C 1131-1134's
   ``!utarget`` arm short-circuits: a monster-target breath spends NO
   cooldown draw and sets no cooldown); the pet-hunger arm (1138-1144)
-  is PLAN-BREATH §5.12's named skip and the ``impossible`` arm (1145)
-  is unreachable (every ``Attack`` the table holds passes
-  ``BZ_VALID_ADTYP``);
+  is the Wave-94 arm (SKIP_AUDIT §1 #4, now landed) and the
+  ``impossible`` arm (1145) is unreachable (every ``Attack`` the table
+  holds passes ``BZ_VALID_ADTYP``);
+  SKIP: mthrowu.c 1127 — needs movement-multipliers — ``nomul(0)`` after the beam (pyhack has no movement multipliers);
 - ``select_rwep`` (weapon.c 533-676) and ``mon_wield_item``
   (weapon.c 801-934): the two fill-ins of core.weapon's stubs, here
   because their only callers are in this file (PLAN-THROW.md §3.10);
   ``Monster.weapon_check`` is the C field they read and write.
 
-Deferred, named (PLAN-THROW.md §1.2 / §5): ``thrwmm`` (the monster-
-target decision of mhitm.c 396 -- the flight itself now stops at the
-target through ``ohitmon``; the decision needs ``select_rwep`` /
-``lined_up`` against a MONSTER target, the mhitm wave), ``ucatchgem`` /
-``u_catch_thrown_obj`` (the hero cannot catch, §5.9), ``hit_bars`` /
-``hits_bars`` (no IRONBARS terrain, §5.10), ``mwepgone`` /
-``setmnotwielded`` / ``possibly_unwield`` (the mon.c wave -- the
-``weapon_check`` states that need them raise there).
-(``breamm`` / ``breamu`` LANDED with PLAN-BREATH phase E, above;
+Deferred, named (PLAN-THROW.md §1.2 / §5; Wave 100 marked every span
+against C -- ``mwepgone`` is weapon.c 938 and ``possibly_unwield`` is
+weapon.c 747, NOT mon.c as the prose claimed):
+
+  SKIP: mthrowu.c 1001-1076 — needs monster-targets — ``thrwmm``, the monster-target decision of mhitm.c 396 (the flight itself now stops at the target through ``ohitmon``; the decision needs ``select_rwep`` / ``lined_up`` against a MONSTER target, the mhitm wave)
+  SKIP: mthrowu.c 506-531 — needs poly — ``ucatchgem`` (the hero cannot catch, §5.9: the unicorn polyform gate)
+  SKIP: mthrowu.c 533-550 — needs hero-catch — ``u_catch_thrown_obj`` (the hero cannot catch, §5.9: no freehand / catch-chance state)
+  SKIP: mthrowu.c 1417-1496 — needs ironbars — ``hit_bars`` (no IRONBARS terrain, §5.10)
+  SKIP: mthrowu.c 1499-1561 — needs ironbars — ``hits_bars`` (the MT_FLIGHTCHECK 562-566 arm is dead with it, and with it m_throw's 798 ``forcehit`` die)
+  SKIP: weapon.c 938 — needs unwield-states — ``mwepgone`` (the mon.c wave -- the ``weapon_check`` states that need it raise there; callers weapon.c 1415's setnotworn and trap.c 3934)
+  SKIP: weapon.c 747 — needs unwield-states — ``possibly_unwield`` (the mon.c wave -- callers mon.c 5493, mhitm.c 411, apply.c 3179)
+
+(``setmnotwielded`` is PORTED -- the module's own helper (mthrowu.c
+607's call site) rides ``wield.setuwep``; the prose's "mon.c wave" list
+was stale for it.  ``breamm`` / ``breamu`` LANDED with PLAN-BREATH
+phase E, above;
 ``select_hwep`` LANDED with Wave 65 and ``ohitmon`` / the
 monster-target ``spitmm`` half with Wave 66, below.)
 
@@ -112,8 +124,8 @@ Deliberate divergences (PLAN-THROW.md §5 + phase G's own):
 - **Monster-vs-monster landed (Wave 66).**  A monster's missile stops
   at another monster through ``ohitmon`` (C 679-686: a nonzero return
   ends the flight, a FALSE return -- the miss with range left -- keeps
-  it going); the hero branch is unchanged.  ``shade_miss`` (680: the
-  shade pass-through) is a named skip -- no shade rows in the subset.
+  it going); the hero branch is unchanged.
+  SKIP: mthrowu.c 680-683 — needs shades — the ``shade_miss`` pass-through (no shade rows in the subset).
 - **The tether landed** (§5.8, phase H item 3): a monster's WIELDED
   aklys flies home through ``return_from_mtoss`` (the throw-and-return
   RANGE gate of thrwmu 1241-1246 was already ported); an UNWIELDED
@@ -138,16 +150,21 @@ Deliberate divergences (PLAN-THROW.md §5 + phase G's own):
   therefore always spoken (C gates it on ``canseemon``).
 - **No ``nomul``** (C 1263): pyhack has no movement multipliers.
 - **The remembered hero position is the live one** (§3.12 / §5.13):
-  ``mux`` / ``muy`` are ``hero.pos``; the ``URETREATING`` roll (C
-  1255-1259, needs ``u.ux0``) and ``m_lined_up``'s Upolyd-concealment
-  arm (1385-1388, needs polymorph) are named skips -- a lined-up
-  monster always throws.
+  ``mux`` / ``muy`` are ``hero.pos``.
+  SKIP: mthrowu.c 1255-1259 — needs hero-position-memory — the ``URETREATING`` roll (needs ``u.ux0``, the remembered hero square; a lined-up monster always throws)
+  SKIP: mthrowu.c 1385-1389 — needs poly — ``m_lined_up``'s Upolyd-concealment arm (no polymorph)
 - **``thitu``'s specials reduce**: the acid-resistance and
   silver-sears lines (no resistances yet -- the damage itself still
   applies), the ``potionhit`` arm (no potion contents; a potion thrown
   at the hero lands intact), the stone-egg petrification (no
   stoning), the poison arm (``Item`` has no ``opoisoned``) -- all
-  named, never silent.  The blinding-venom arm (m_throw 755-778:
+  named, never silent.
+  SKIP: mthrowu.c 123 — needs resistances — the acid-resistance "doesn't seem to hurt" line + ``monstseesu`` (the damage itself still applies)
+  SKIP: mthrowu.c 126-131 — needs rock-throwers — the ``stone_missile`` + ``passes_rocks`` harmless-pass-through line (no rock throwers in the subset)
+  SKIP: mthrowu.c 133-135 — needs potions — the ``potionhit`` arm (a potion thrown at the hero lands intact)
+  SKIP: mthrowu.c 137-142 — needs resistances — the silver-sears line + ``exercise`` (no Hate_silver read; the damage itself still applies)
+  SKIP: mthrowu.c 143-146 — needs opoisoned — the poison arm (``Item`` has no ``opoisoned`` field)
+  The blinding-venom arm (m_throw 755-778:
   the ``rnd(25)`` blindinc + the StatusEvent) landed with phase H
   (spit); the can_blnd visor / blindfold reads reduce to the hero
   (the props wave).
@@ -363,8 +380,10 @@ def linedup(world: World, from_pos: Pos, to_pos: Pos) -> bool:
 
     The boulder-handling arms (1354-1370) are named skips: no boulders
     lie on the generated floor, and the ``rn2(2 + boulderspots)`` draw
-    they would spend never fires.  ``blocking_terrain`` is C's own
-    (1281-1288) and ``core.bhit`` owns its one home."""
+    they would spend never fires.
+    SKIP: mthrowu.c 1356-1370 — needs boulders — the boulder-handling arms (no boulders on the generated floor; the ``rn2(2 + boulderspots)`` draw never fires)
+    ``blocking_terrain`` is C's own
+    (1282-1289) and ``core.bhit`` owns its one home."""
     tbx = to_pos[0] - from_pos[0]
     tby = to_pos[1] - from_pos[1]
     if not tbx and not tby:
@@ -381,11 +400,13 @@ def linedup(world: World, from_pos: Pos, to_pos: Pos) -> bool:
 
 
 def m_lined_up(world: World, mon: Monster) -> bool:
-    """C: m_lined_up / lined_up (mthrowu.c 1375-1401): is this monster
-    in position to use a ranged attack on the hero?  C's Upolyd-
-    concealment arm (1385-1388) and the boulder-ignoring arms are
-    named skips; the ``mux`` / ``muy`` read is the LIVE hero position
-    (§5.13)."""
+    """C: m_lined_up / lined_up (mthrowu.c 1398-1402 over the
+    staticfn ``m_lined_up`` 1375-1395): is this monster in position to
+    use a ranged attack on the hero?  The ``mux`` / ``muy`` read is the
+    LIVE hero position (§5.13).
+    SKIP: mthrowu.c 1380-1383 — needs boulders — the ``ignore_boulders`` head (the throws_rocks / WAN_STRIKING pack test; no rock throwers in the subset)
+    SKIP: mthrowu.c 1385-1389 — needs poly — the Upolyd-concealment arm (the same row as ``m_lined_up``'s).
+    """
     return linedup(world, mon.pos, world.hero.pos)
 
 
@@ -432,50 +453,46 @@ def ohitmon(
 
     The live subset, in C's order:
 
-    - the to-hit (340-349): ``5 + find_mac(mtmp) + omon_adj(mtmp,
-      otmp, FALSE)`` -- the m_lev bonus (344-346) and the artifact
-      ``spec_abon`` (347-348) are DEAD: both read ``gm.marcher``, the
-      global of the hero's own throwing path; the monster-target
-      callers (m_throw 685, spitmm) never set it, and the port has no
-      marcher state; the ``mon_launcher`` read (331) is dead with it
-      (no artifacts).  ``thrower`` is the missile's owner (C's
+    - the to-hit (340-350): ``5 + find_mac(mtmp) + omon_adj(mtmp,
+      otmp, FALSE)``.  ``thrower`` is the missile's owner (C's
       ``mon`` at the m_throw call site) -- the landing's level reader
-      and the damage source;
+      and the damage source.
+      SKIP: mthrowu.c 331 — needs marcher — the ``mon_launcher`` read (the ``gm.marcher`` global of the hero's own throwing path; the port has no marcher state)
+      SKIP: mthrowu.c 334-338 — needs vision — the ``gn.notonhead`` / ``ismimic`` / ``vis`` / ``observe_object`` heads (no worms, no mimic, no per-actor knowledge state -- the module's vision divergence)
+      SKIP: mthrowu.c 344-346 — needs marcher — the m_lev to-hit bonus (the ``gm.mtarget``-gated marcher arm; dead -- the monster-target callers never set it)
+      SKIP: mthrowu.c 347-348 — needs artifacts — the launcher ``spec_abon`` bonus (the same marcher arm)
     - the miss arm (350-360): the miss line (352-355: C's
       ``distant_name`` + ``miss`` shape -- "The dagger misses the
-      Goblin."; the ``verbose && !gm.mtarget`` arm is dead -- the
-      port's ``verbose`` is C's flags.verbose and the mtarget shape
-      always speaks through the seen arm); a ``!range`` landing drops
-      the missile at the monster's square (357-359) and returns 1;
-    - the potion arm (361-368): NAMED skip -- no potion contents
-      (the thitu docstring's rule; a potion lands intact);
-    - the damage arm (369-500): the harmless rock (370-371:
-      ``stone_missile`` + ``passes_rocks`` -- no rock throwers in the
-      subset, the gate reads dead), the ``dmgval`` (373), the ACID_VENOM
-      resistance zero (374-375), the mimic ``seemimic`` head (380-381:
-      NAMED skip, no M_AP_TYPE), the wake (382), the splat / hit lines
+      Goblin."); a ``!range`` landing drops
+      the missile at the monster's square (357-360) and returns 1.
+      SKIP: mthrowu.c 351 — needs mimic — the miss line's ``!ismimic`` gate (no mimic disguise)
+      SKIP: mthrowu.c 355-356 — needs vision — the ``verbose && !gm.mtarget`` miss arm (the port's ``verbose`` is C's flags.verbose and the mtarget shape always speaks through the seen arm);
+    - the potion arm (361-368): deferred -- no potion contents
+      (the thitu docstring's rule; a potion lands intact).
+      SKIP: mthrowu.c 361-368 — needs potions — the potion-hit arm (``potionhit``; a potion lands intact)
+    - the damage arm (369-500): the ``dmgval`` (373), the ACID_VENOM
+      resistance zero (374-375), the wake (382), the splat / hit lines
       (384-401 -- C's ``hit(distant_name(...))`` shape; the EGG / the
       ``exclam`` punctuation ride the port's plain hit line), the
-      poison arm (403-417 -- NAMED skip: ``Item`` has no ``opoisoned``
-      field, the thitu docstring's rule), the silver-sear line
+      silver-sear line
       (418-432, the flesh shape through the standing "its" reduction),
-      the ACID_VENOM "burns" line (433-443), the petrifying-egg arm
-      (444-449 -- NAMED skip: no stoning machinery, the thitu
-      docstring's rule), the damage application (452-466: the choke
+      the ACID_VENOM "burns" line (433-443), the damage application
+      (452-466: the choke
       point's ``apply_damage`` -- C's own death line is the port's
       "☠️ <name> dies!" tail), the blinding arm (470-489: the
       ``can_blnd`` reduces to the target's own blind state, the
       ``rnd(25) + 20`` blindinc rides the StatusEvent, the 127 clamp
-      is the choke point's), the anger (491-492 -- NAMED skip:
-      ``setmangry`` is unported), and the landing (494-499:
-      ``drop_throw`` at the monster's square; the ``range == -1``
-      re-free arm (495-498) is the rolling-boulder dead code -- the
-      port always returns 1).
+      is the choke point's), and the landing (494-500:
+      ``drop_throw`` at the monster's square).
+      SKIP: mthrowu.c 370-371 — needs rock-throwers — the ``harmless`` rock gate (``stone_missile`` + ``passes_rocks``; no rock throwers in the subset, the gate reads dead)
+      SKIP: mthrowu.c 380-381 — needs mimic — the ``seemimic`` head (no M_AP_TYPE disguise state)
+      SKIP: mthrowu.c 383 — needs sound-effects — the ``Soundeffect(se_splat_egg)`` (§5.1's no-op)
+      SKIP: mthrowu.c 403-417 — needs opoisoned — the poison arm (``Item`` has no ``opoisoned`` field, the thitu docstring's rule)
+      SKIP: mthrowu.c 444-449 — needs stoning — the petrifying-egg arm (no stoning machinery, the thitu docstring's rule)
+      SKIP: mthrowu.c 491-492 — needs anger — ``setmangry`` (unported; the standing anger wave)
+      SKIP: mthrowu.c 495-498 — needs rolling-boulders — the ``range == -1`` re-free arm (the rolling-boulder dead code -- the port always returns 1).
 
-    C's ``gn.notonhead`` / ``ismimic`` / ``vis`` / ``observe_object``
-    heads (334-338) are the named display skips (no worms, no mimic,
-    no per-actor knowledge state -- the module's vision divergence);
-    the ``Soundeffect`` (383) is §5.1's no-op.
+    The ``Soundeffect`` (383) is §5.1's no-op.
 
     ``shot`` / ``shots`` are the volley numbers of C's ``gm.m_shot``
     global (§5.12's value rule), read by ``mshot_xname``."""
@@ -639,11 +656,15 @@ def spitmm(
     draw and frees the venom, C 1072-1073), the "X spits venom!"
     line (1052, the module's vision divergence: always spoken), the
     ``m_throw`` (1055-1056: C's ``sgn(gt.tbx/tby)`` is the
-    ``sgn(hero - mon)`` one-liner of the ``thrwmu`` call site) and
-    C's ``nomul(0)`` (no movement multipliers -- SKIP) and the
-    pet-hunger arm (1058-1068 -- REACHABLE NOW: Monster.mtame and
-    the edog hungrytime are live since Waves 68 / 78; see
-    reports/SKIP_AUDIT.md)."""
+    ``sgn(hero - mon)`` one-liner of the ``thrwmu`` call site),
+    C's ``nomul(0)`` and the
+    pet-hunger arm (1058-1068 -- LANDED in Wave 94: Monster.mtame
+    and the edog hungrytime are live since Waves 68 / 78; see
+    reports/SKIP_AUDIT.md).
+    SKIP: mthrowu.c 1019-1030 — needs cancellation — the cancelled-attack dry rattle (no ``mcan`` state on the spit path; C's Deaf / canspotmon gates are the module's vision divergence)
+    SKIP: mthrowu.c 1051-1052 — needs vision — the ``canseemon`` gate of the "spits venom!" line (always spoken)
+    SKIP: mthrowu.c 1058 — needs movement-multipliers — ``nomul(0)`` (no movement multipliers)
+    """
     # C 1033: ``utarget = (mtarg == &youmonst)`` -- the port reads the
     # None-ness through ``tgt`` so mypy narrows (the breamm pattern)
     tgt = mtarg if mtarg is not None else world.hero
@@ -661,6 +682,7 @@ def spitmm(
         otmp = mkobj.mksobj(world, _NoDrawRng(), int(O.ACID_VENOM), init=False)
     dist = distmin(mon.pos, tgt.pos)
     if not _rn2(rng, weapon.BOLT_LIM - dist):
+        # SKIP: mthrowu.c 1051-1052 — needs vision — the canseemon gate of the spit line (always spoken)
         yield [MessageEvent(f"The {mon.name} spits venom!")]
         yield from m_throw(
             world,
@@ -679,6 +701,7 @@ def spitmm(
     # item's creation / deletion is the arm's one REGISTRY write (the
     # module docstring's item-movement channel; named, not eventified).
     invent.delobj(world, otmp.id)
+    # SKIP: mthrowu.c 1058 — needs movement-multipliers — nomul(0) after the flight (no movement multipliers)
     return
 
 
@@ -748,7 +771,7 @@ def breamm(
       parameter, C's ``sgn(gt.tbx/tby)`` is the ``sgn(hero - mon)``
       one-liner, and C's ``sayhit`` / ``saymiss`` = ``utarget`` are
       the no-op display gates -- the port's lines are always spoken);
-    - ``nomul(0)`` (1127 -- named skip, no movement multipliers);
+    - ``nomul(0)`` (1127 -- SKIP: movement-multipliers, no multipliers);
     - the cooldown (1131-1134): ``if (!utarget || !rn2(3))
       mspec_used = 8 + rn2(18)`` -- C's "don't breathe if the target
       fell asleep" cunning; the ``!utarget`` arm SHORT-CIRCUITS (a
@@ -798,9 +821,7 @@ def breamm(
     if not lined:
         return M_ATTK_HIT  # C: not lined up -> the tail return
     if mon.mcan:
-        # C 1099-1108: the cancelled breather coughs (the Deaf /
-        # canseemon arms are named skips -- no deaf state, no sight
-        # gating in the port)
+        # SKIP: mthrowu.c 1100-1107 — needs vision — the Deaf / canseemon arms of the cough (no deaf state, no sight gating in the port; the line is always spoken)
         yield [MessageEvent(f"The {mon.name} coughs.")]
         return M_ATTK_MISS
     # C 1113-1115: the monster has seen the hero resist this type (or
@@ -850,7 +871,7 @@ def breamm(
             rng,
             mon.id,
         )
-        # C 1127: nomul(0) -- named skip (no movement multipliers).
+        # SKIP: mthrowu.c 1127 — needs movement-multipliers — nomul(0) (no movement multipliers).
         # C 1131-1134: the cooldown -- the ``!utarget`` arm
         # SHORT-CIRCUITS: a monster-target breath spends no draw and
         # sets no cooldown (C's "cunning: don't breathe if the target
@@ -1048,9 +1069,10 @@ def monmulti(world: World, mon: Monster, otmp: Item, mwep: Optional[Item], rng) 
     gnome arms ARE live (the species exist) but need the matching
     ammo + launcher pair, which the entry gate already required for
     ammo -- the elven-arrow arm (226-227) and the elven-bow arm
-    (231-233) are ported, the racial +1 (244-250) is a named skip
-    (its condition duplicates the elven arms' and C's own comment
-    notes the overlap)."""
+    (231-233) are ported.
+    SKIP: mthrowu.c 241 — needs roles — ``multishot_class_bonus`` (no role selection; the default arm answers no bonus)
+    SKIP: mthrowu.c 244-250 — needs roles — the racial +1 (its condition duplicates the elven arms' and C's own comment notes the overlap)
+    """
     multishot = 1
     if (
         otmp.quan > 1
@@ -1097,10 +1119,8 @@ def monmulti(world: World, mon: Monster, otmp: Item, mwep: Optional[Item], rng) 
 def _flight_blocked(world: World, pos: Pos, dx: int, dy: int) -> bool:
     """C: MT_FLIGHTCHECK (mthrowu.c 552-569), the per-step stop test
     on the NEXT square: the map edge, an obstructed square
-    (``IS_OBSTRUCTED``), a closed door, or the iron bars (named skip,
-    §5.10: no generator makes IRONBARS -- C's ``hits_bars`` arm is
-    dead, and with it the walk's C 798 ``forcehit`` die, which has no
-    reader here).  C's ``pre`` arm (the sink under the missile, 568)
+    (``IS_OBSTRUCTED``), a closed door, or the iron bars.
+    SKIP: mthrowu.c 562-566 — needs ironbars — the IRONBARS arm (no generator makes IRONBARS -- C's ``hits_bars`` arm is dead, and with it the walk's 798 ``forcehit`` die, which has no reader here).  C's ``pre`` arm (the sink under the missile, 568)
     is the port's ``core.bhit.blocking_terrain``-adjacent sink test in
     the WALK below -- a sink stops the flight ON the square it is on
     (C's ``bhitpos`` never enters it)."""
@@ -1145,6 +1165,18 @@ def m_throw(
     frees them.  The venom's blinding arm (755-778) and the
     acid-resistance reduction of the thitu docstring are phase H's;
     the flight itself is shared with every other missile.
+
+    SKIP: mthrowu.c 620-621 — needs vision — the ``clear_dknown`` head (no dknown state to clear)
+    SKIP: mthrowu.c 642-643 — needs movement-multipliers — the ``gm.multi`` ``nomul(0)`` (no movement multipliers)
+    SKIP: mthrowu.c 689-693 — needs poly — the GEM_CLASS ``ucatchgem`` arm (the hero cannot catch; the unicorn polyform gate)
+    SKIP: mthrowu.c 695-696 — needs hero-catch — the ``u_catch_thrown_obj`` arm (the hero cannot catch, §5.9)
+    SKIP: mthrowu.c 698-701 — needs potions — the POTION_CLASS ``potionhit`` arm (a potion lands intact)
+    SKIP: mthrowu.c 706-710 — needs opoisoned — the hero-hit ``poisoned`` arm (``Item`` has no ``opoisoned`` field)
+    SKIP: mthrowu.c 741 — needs half-damage — ``Maybe_Half_Phys(dam)`` (no half-damage rounding; the acid venom's damage already is the wldam die)
+    SKIP: mthrowu.c 772-775 — needs potions — the CREAM_PIE "Yecch! / sticky" line (the port speaks the venom line for both)
+    SKIP: mthrowu.c 779-785 — needs stoning — the hit EGG's ``make_stoned`` arm (no stoning machinery)
+    SKIP: mthrowu.c 819-820 — needs display — the per-step ``tmp_at`` flight animation (§5.1's no-op)
+    SKIP: mthrowu.c 824-845 — needs vision — the closing ``blindinc`` / ``ucreamed`` / ``make_blinded`` tail's display halves (the rnd(25) blindinc rides the StatusEvent at the hit site instead)
 
     The walk (673-826): per square, a monster other than the thrower
     resolves through ``ohitmon`` (Wave 66 -- a hit or a range-used-up
@@ -1291,9 +1323,7 @@ def m_throw(
                 hitv += 8 + flyer.spe
                 if dam < 1:
                     dam = 1
-                # C 740-741: Maybe_Half_Phys is skipped (the acid
-                # venom's damage already is the wldam die); C's
-                # losehp kill-type for the acid venom is acid damage
+                # SKIP: mthrowu.c 740-741 — needs half-damage — Maybe_Half_Phys (the acid venom's damage already is the wldam die); C's losehp kill-type for the acid venom is acid damage
                 hit_events, hitu = thitu(
                     world,
                     mon,
@@ -1352,11 +1382,7 @@ def m_throw(
             else:
                 drop_throw(world, mon, flyer, False, pos[0], pos[1], rng)
             break
-        # C 798's forcehit die (``!rn2(5)``, spent on EVERY walked
-        # square) is a NAMED skip: its only reader is the IRONBARS
-        # arm of MT_FLIGHTCHECK (562-566) and no generator makes
-        # IRONBARS (§5.10) -- spending it would shift every pinned
-        # draw stream for a dead value.
+        # SKIP: mthrowu.c 798 — needs ironbars — the forcehit die (``!rn2(5)``, spent on EVERY walked square): its only reader is the IRONBARS arm of MT_FLIGHTCHECK (562-566) and no generator makes IRONBARS (§5.10) -- spending it would shift every pinned draw stream for a dead value.
         if remaining <= 0 or _flight_blocked(world, pos, dx, dy):
             # C 799-823: the end of the path or a blocked square --
             # the missile lands where it stands (C's bhitpos is the
@@ -1406,14 +1432,16 @@ def return_from_mtoss(
     landing (941-961) is the floor chain (flooreffects ->
     place_object -> stackobj) plus C's water / lava splash lines.
 
-    The named skips, each with its C span: the ``do_not_annoy``
-    throttle of the catch line (883-889 -- C's static state; the port
-    speaks every time), ``snuff_candle`` (942, no candles),
-    ``ship_object`` (943, §5.3), the ``You_hear`` / deaf variants of
-    the lines (909-911, 918-921 -- the module's vision divergence:
-    the seen form is always spoken), ``artifact_hit`` (935-936, no
-    artifacts), ``obj_sheds_light`` (959-960) and ``newsym`` (963-964,
-    §5.1).  C's gendered ``mhis`` (907, 916) reduces to "its" (no
+    The named skips, each with its C span:
+    SKIP: mthrowu.c 883-889 — needs annoyance-throttle — the ``do_not_annoy`` throttle of the catch line (C's static state; the port speaks every time)
+    SKIP: mthrowu.c 942 — needs candles — ``snuff_candle`` (no candles)
+    SKIP: mthrowu.c 943 — needs shop-shipobj — ``ship_object`` (the landing's shop gate, §5.3)
+    SKIP: mthrowu.c 909-911 — needs vision — the ``You_hear`` / deaf variant of the feet line (the module's vision divergence: the seen form is always spoken)
+    SKIP: mthrowu.c 918-921 — needs vision — the ``You_hear`` / deaf variant of the arm line (the same divergence)
+    SKIP: mthrowu.c 935-936 — needs artifacts — ``artifact_hit`` (no artifacts)
+    SKIP: mthrowu.c 959-960 — needs vision — ``obj_sheds_light`` (the ``gv.vision_full_recalc`` writer; no light-source vision)
+    SKIP: mthrowu.c 963-964 — needs display — the closing ``newsym`` (§5.1)
+    C's gendered ``mhis`` (907, 916) reduces to "its" (no
     gender bookkeeping).  The thrower's own damage (937-939:
     ``mhp -= dmg`` + ``monkilled``) rides a DamageEvent against the
     thrower (the producer pattern; the choke point applies it and the
@@ -1639,6 +1667,7 @@ def thrwmu(
         if otmp is not mwep:
             return  # C 1199-1200: a polearm must be wielded
         rang = dist2(mon.pos, hero.pos)
+        # SKIP: mthrowu.c 1216-1217 — needs vision — the couldsee(mtmp) disjunct of the polearm range gate (no per-monster sight; the dist2 test stands alone)
         if rang > 5:
             return  # C 1216-1218: MON_POLE_DIST
         assert hero.mdata is not None, "m_throw: the hero has a PerMonst row"
@@ -1660,12 +1689,14 @@ def thrwmu(
     if arw is not None:
         # C 1241-1246: the throw-and-return range gate (dist2 units);
         # the return flight itself is phase H (§5.8)
+        # SKIP: mthrowu.c 1244 — needs vision — the couldsee(mtmp) disjunct of the aklys range gate (no per-monster sight; the dist2 test stands alone)
         if dist2(mon.pos, hero.pos) > arw.range:
             return
     if not m_lined_up(world, mon):
         return
     mwep = mon_wielded(world, mon)  # C 1261: re-read (the wield may
     # have changed hands above)
+    # SKIP: mthrowu.c 1263 — needs movement-multipliers — the closing nomul(0) (no movement multipliers)
     yield from monshoot(
         world,
         mon,
@@ -1698,17 +1729,16 @@ def select_rwep(world: World, mon: Monster) -> Optional[Item]:
     launcher (propellor) rule for the ammo rows.  Returns the item;
     None when the monster has nothing to throw.  Pure: NO path draws.
 
-    The named skips (no artifacts, no W_ARMS state, no silver-hating
-    monsters): the Snickersnee arm, the ``mweponly`` weld guard (C's
-    ``mwelded(mwep) && weapon_check == NO_WEAPON_WANTED`` -- the port
-    reads the same bit through ``mwelded`` and simply does not
-    re-select a welded weapon-in-hand), the ``mon_hates_silver`` arms,
-    and the propellor bookkeeping itself (C's ``gp.propellor`` global
-    -- §5.12's value rule: the port returns the AMMO, and the caller
-    reads the wielded launcher).  C's gem-sling arm (617-625) is
+    The named skips: C's gem-sling arm (617-625) is
     subsumed: the gem rows of RWERP carry the negative P_SLING skill,
-    so the launcher rule below covers them (the ``likes_gems`` guard
-    is a named skip -- every stone in RWERP is sling ammo anyway)."""
+    so the launcher rule below covers them.
+    SKIP: weapon.c 544 — needs artifacts — the cockatrice-egg propellor preset (no artifacts)
+    SKIP: weapon.c 559 — needs unwield-states — the ``mweponly`` weld guard (the port reads the same bit through ``mwelded`` and simply does not re-select a welded weapon-in-hand)
+    SKIP: weapon.c 576 — needs silver-haters — the boulder ``mon_hates_silver`` disjunct (no silver-hating monsters in the subset)
+    SKIP: weapon.c 598 — needs silver-haters — the RWERP ``mon_hates_silver`` disjunct (the same)
+    SKIP: weapon.c 617-618 — needs likes_gems — the dart ``likes_gems`` guard (every stone in RWERP is sling ammo anyway)
+    SKIP: weapon.c 628-650 — needs propellor — the ``gp.propellor`` bookkeeping itself (§5.12's value rule: the port returns the AMMO, and the caller reads the wielded launcher)
+    """
     mdata: Optional[PerMonst] = mon.mdata
     hero = world.hero
     # C 543-547: the cockatrice egg's Oselect (543) is a propellor
@@ -1768,8 +1798,7 @@ def select_rwep(world: World, mon: Monster) -> Optional[Item]:
 
 def select_hwep(world: World, mon: Monster) -> Optional[Item]:
     """C: select_hwep (weapon.c 705-741): pick the monster's hand-to-hand
-    weapon -- the artifact loop (713-719, named skip: no artifacts),
-    then the giant / balrog preferences (721-724: a giant loves a club;
+    weapon -- then the giant / balrog preferences (721-724: a giant loves a club;
     a balrog facing the hero's wielded weapon loves a bullwhip), then
     the HWEP table in order with C's three gates: the CORPSE row needs
     bare hands (no W_ARMG) and no stone resistance (730-732), the
@@ -1778,6 +1807,7 @@ def select_hwep(world: World, mon: Monster) -> Optional[Item]:
     Returns the first pack hit (C's Oselect returns immediately --
     weapon.c 469-473); None when the monster has nothing to wield.
     Pure: NO path draws.
+    SKIP: weapon.c 713-719 — needs artifacts — the artifact loop (no artifacts in the subset)
 
     ``wearing_shield`` is C's ``misc_worn_check & W_ARMS`` read live
     through ``which_armor``; the balrog arm reads the HERO's wielded

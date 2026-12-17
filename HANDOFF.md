@@ -13,7 +13,37 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 99, the `named skip`-prose marking pass,
+**Current tree state (Wave 100, the `named skip`-prose marking pass,
+BATCH 2 -- `mthrowu.py` DONE): a COMMENTS-ONLY wave -- 73 new
+machine-readable `SKIP:` markers in `core/mthrowu.py` (61
+docstring-level, 12 code-site), spanning two C files (mthrowu.c ×61,
+weapon.c ×12), every span verified against the `../NetHack` clone --
+the audit's ~20-site estimate GREW again (the Wave-99 lesson holding):
+the full verification found deferrals the prose had folded into bullet
+lists (every hero-branch catch / potion / poison / stoning arm of
+`m_throw`, the thitu specials one row each, ohitmon's marcher /
+vision / mimic / sound heads, the boulder arms of `linedup` /
+`m_lined_up`, the propellor / silver / weld guards of `select_rwep`).
+The `needs` vocabulary grew: marcher, monster-targets, hero-catch,
+ironbars, unwield-states, shades, boulders, rock-throwers,
+sound-effects, opoisoned, stoning, rolling-boulders, resistances,
+potions, roles, half-damage, cancellation, annoyance-throttle, candles,
+passive-objects, silver-haters, likes_gems, propellor,
+movement-multipliers, hero-position-memory, display (poly, vision,
+artifacts reused).  **THREE STALE PROSE CLAIMS CORRECTED (C wins):**
+`mwepgone` (weapon.c 938) and `possibly_unwield` (weapon.c 747) are
+weapon.c functions, NOT "the mon.c wave" as the deferred list claimed;
+`setmnotwielded` was listed as deferred although the module PORTS it
+(its own helper, riding `wield.setuwep` at C's 607 call site); the
+spitmm docstring's "REACHABLE NOW" pet-hunger note was stale (landed
+Wave 94).  Suite 2705 -> 2705 green (no code change), mypy 180 files,
+flake8 + black clean; the `tests/test_skip_markers.py` tripwires gate
+the grammar.  No mutation check -- comments-only (the batch-1 rule,
+CHANGES.md Wave 100).  The remaining BIG modules for later rounds:
+`monmove.py` (~20 -- the suggested next), `zap.py`, `throw.py`,
+`kick.py`, `scrolls.py`, `mhitm.py`, `shk.py` (SKIP_AUDIT §3).
+
+**Previous round (Wave 99, the `named skip`-prose marking pass,
 BATCH 2 -- `dogmove.py` DONE): a COMMENTS-ONLY wave -- 55 new
 machine-readable `SKIP:` markers in `core/dogmove.py` (34
 docstring-level, 21 code-site), spanning three C files (dogmove.c
@@ -39,8 +69,8 @@ sokoban reused).  The one pre-existing marker OUTSIDE the module
 code change), mypy 180 files, flake8 + black clean; the
 `tests/test_skip_markers.py` tripwires gate the grammar.  No mutation
 check -- comments-only (the batch-1 rule, CHANGES.md Wave 99).  The
-remaining BIG modules for later rounds: `mthrowu.py` (~20 sites --
-the suggested next), `monmove.py`, `zap.py`, `throw.py`, `kick.py`,
+remaining BIG modules for later rounds: `mthrowu.py` (DONE in Wave
+100, see above), `monmove.py`, `zap.py`, `throw.py`, `kick.py`,
 `scrolls.py`, `mhitm.py`, `shk.py` (SKIP_AUDIT §3).
 
 **Previous round (Wave 98, the `named skip`-prose marking pass,
@@ -3058,10 +3088,12 @@ object ("an uncursed boulder") — C's implicit-uncursed gate
    stale docstring spans corrected; Wave 98: 37 docstring-level
    markers in `invent.py`, with two corrections caught against C;
    Wave 99: 55 markers in `dogmove.py` -- the audit's ~15-site
-   estimate grew under full C verification)
+   estimate grew under full C verification; Wave 100: 73 markers in
+   `mthrowu.py` -- the ~20-site estimate grew again, three stale prose
+   claims corrected against C)
    with the rest of the BIG modules left (SKIP_AUDIT §3's list --
    marking pass BATCH 2's next module is §5's first candidate;
-   suggested `mthrowu.py`, ~20 sites).
+   suggested `monmove.py`, ~20 sites).
 2. Keep this file to these 5 sections; keep every PLAN status header
    and `done/README.md`'s tables in sync in the same commit.  The
    per-wave definition of done is ARCHITECTURE.md's "Definition of done

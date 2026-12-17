@@ -101,9 +101,16 @@ order.
   shop-billing, poly, vision, leash, steed, region reused; the one
   pre-existing marker (types.py's finish_meating, dogmove.c
   1453-1458) re-verified CORRECT against C -- CHANGES.md
-  Wave 99).  The remaining prose is the BIG modules, to be converted
-  module by module in later rounds: `mthrowu.py` (~20 -- the suggested
-  next), `monmove.py` (~20), `zap.py` (~15), `throw.py` (~12),
+  Wave 99) PLUS Wave 100's 73 markers in `mthrowu.py` (61
+  docstring-level, 12 code-site; mthrowu.c ×61 / weapon.c ×12 -- the
+  ~20-site estimate grew again under full C verification; THREE stale
+  prose claims corrected: `mwepgone` (weapon.c 938) and
+  `possibly_unwield` (weapon.c 747) are weapon.c functions not "the
+  mon.c wave", and `setmnotwielded` is PORTED by the module although
+  the deferred list claimed it -- CHANGES.md Wave 100).
+  The remaining prose is the BIG modules, to be converted
+  module by module in later rounds: `monmove.py` (~20 -- the suggested
+  next), `zap.py` (~15), `throw.py` (~12),
   `kick.py` (~25), `scrolls.py` (~30), `mhitm.py`, `shk.py`.
   Converting them is mechanical but
   large: done module by module so the diff stays reviewable (the

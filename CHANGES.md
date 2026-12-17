@@ -5,6 +5,62 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 100: the `named skip`-prose marking pass, batch 2 continues: mthrowu.py (2705 green)
+
+**Why:** HANDOFF §5's priority queue: SKIP_AUDIT §3's marking pass
+batch 2, the next module after `dogmove.py` (Wave 99) --
+`mthrowu.py`, the suggested next (the audit estimated ~20 sites).
+Comments-only wave: every `named skip` / dead-arm prose claim in the
+module becomes one machine-readable `SKIP:` ledger row with its C
+span, verified against the `../NetHack` clone (C wins).
+
+**What landed (comments / docstrings ONLY -- no code change, suite
+2705 -> 2705 green, mypy 180 files, flake8 + black clean; the 3
+`tests/test_skip_markers.py` tripwires verify every new marker
+parses):**
+
+1. **73 new `SKIP:` markers in `core/mthrowu.py`** (61 docstring-level
+   -- the module docstring's deferred-function block (7), the
+   divergence bullets (shade / URETREATING / Upolyd / thitu's specials,
+   11), thitu's specials, drop_throw, monmulti, monshoot, ohitmon's
+   live-subset list (11), m_throw (11), return_from_mtoss (8),
+   spitmm (3), breamm (1), select_rwep (6), select_hwep (1);
+   12 code-site), spanning two C files (mthrowu.c ×61, weapon.c ×12).
+   The audit's ~20-site estimate grew again (the Wave-99 lesson
+   holding): the full verification against C found deferrals the prose
+   had folded into bullet lists -- every hero-branch catch / potion /
+   poison / stoning arm of `m_throw`, the thitu specials one row each,
+   ohitmon's marcher / vision / mimic / sound heads, the boulder arms
+   of `linedup` / `m_lined_up`, the propellor / silver / weld guards of
+   `select_rwep`.
+2. **The `needs` vocabulary grew** with: marcher, monster-targets,
+   hero-catch, ironbars, unwield-states, shades, boulders,
+   rock-throwers, sound-effects, opoisoned, stoning, rolling-boulders,
+   resistances, potions, roles, half-damage, cancellation,
+   annoyance-throttle, candles, passive-objects, silver-haters,
+   likes_gems, propellor, movement-multipliers, hero-position-memory,
+   display (poly, vision, artifacts reused).
+3. **Verification notes (C wins):** every span was read against the
+   clone -- mthrowu.c's function heads (thitu 75, drop_throw 162,
+   monmulti 201, monshoot 262, ohitmon 321, m_throw 572,
+   return_from_mtoss 850, thrwmm 1001, spitmm 1016, breamm 1093,
+   m_useupall 1154, m_useup 1162, thrwmu 1174, spitmu 1268, breamu
+   1275, blocking_terrain 1282, linedup 1330, m_lined_up 1375,
+   lined_up 1398, m_carrying 1405, hit_bars 1417, hits_bars 1499;
+   ucatchgem 506, u_catch_thrown_obj 533), weapon.c (select_rwep 533,
+   select_hwep 705, possibly_unwield 747, mon_wield_item 801,
+   mwepgone 938).  **Two stale prose claims corrected:** the deferred
+   list blamed `mwepgone` / `possibly_unwield` on "the mon.c wave" --
+   both are weapon.c functions (938 / 747); and `setmnotwielded` was
+   listed as deferred although the module PORTS it (its own helper,
+   riding `wield.setuwep` at C's 607 call site).  The spitmm docstring's
+   "REACHABLE NOW" pet-hunger note was stale (landed Wave 94) -- marked
+   as landed.
+
+**Verification:** comments-only -- no mutation check to make (the
+batch-1 rule); suite **2705 -> 2705 green** (the whole run); mypy 180
+files, flake8 + black clean.
+
 ## Wave 99: the `named skip`-prose marking pass, batch 2 continues: dogmove.py (2705 green)
 
 **Why:** HANDOFF §5's priority queue: SKIP_AUDIT §3's marking pass
