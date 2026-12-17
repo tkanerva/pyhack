@@ -142,6 +142,12 @@ def goto_level(world: World, target_lev: int, at_stairs: bool, rng) -> List[Even
 
     old_lev = world.lev
     up = target_lev < old_lev
+    # C: goto_level's do.c 1649 -- update_mlstmv() BEFORE savelev
+    # (1657): "current monsters are becoming inactive".  The stamp is
+    # what lets the revisit catchup below measure the time away.
+    from .monmove import update_mlstmv  # local import: cycle (monmove <- stairs)
+
+    update_mlstmv(world)
     world.levels[old_lev] = world.map  # C: savelev
     # C sets u.uz BEFORE it makes the level (`u.uz.dlevel = newlevel...`
     # then the getlev()-fails-so-mklev() path), which matters because the
@@ -158,6 +164,30 @@ def goto_level(world: World, target_lev: int, at_stairs: bool, rng) -> List[Even
         m = generate_level(world, target_lev, rng)  # C: mklev()
     else:
         del world.levels[target_lev]  # C: getlev()
+        # C: the restore.c 1238-1254 getlev loop -- "regenerate
+        # monsters while on another level": every monster of the level
+        # being taken back catches up for the elapsed time
+        # (mon_catchup_elapsed_time, dog.c 630-727).  C's elapsed is
+        # `svm.moves - svo.omoves` (restore.c 1143); the port's move
+        # clock is the per-monster `lastmove` (update_mlstmv stamped
+        # it on the way out), gated by C's own `mlstmv < moves - 1`
+        # (dog.c 494's shape).  C's pet hunger-clock shift
+        # (restore.c 1252-1253, `EDOG->hungrytime -= elapsed`) rides
+        # first, in C's order.  C's restore_cham half (1256-1258, no
+        # polymorph) and the hider's re-hide lottery (1260-1261 -- a
+        # rnd(10) per monster per revisit would move every pinned
+        # stream) are named skips (PLAN-CATCHUP.md §2).
+        elapsed = world.turn - 1
+        for parked in world.actors.values():
+            if parked.is_hero or not parked.alive or parked.lev != target_lev:
+                continue
+            if parked.edog is not None and parked.edog.hungrytime:
+                parked.edog.hungrytime -= elapsed  # C 1252-1253
+            nmv = elapsed - parked.lastmove
+            if nmv > 0:
+                from .monmove import mon_catchup_elapsed_time
+
+                mon_catchup_elapsed_time(world, parked, nmv, rng)
     world.map = m
 
     rebuild_stairs(world)

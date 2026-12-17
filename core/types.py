@@ -1297,6 +1297,14 @@ class Monster:
     # itself is the named skip (its live readers are the mimic disguise and
     # the dog meal, neither ported); the counter is stock and tick here.
     meating: int = 0
+    # C: mtmp->mlstmv -- the monster's move clock (C's svm.moves, the
+    # port reads world.turn).  Stamped by core.monmove.set_mon_lastmove
+    # on every monster move and by update_mlstmv when the hero leaves a
+    # level; read by mon_catchup_elapsed_time (the catchup wave):
+    # a monster that revisited its level catches up for the elapsed
+    # time (the C restore.c 1238-1254 getlev loop).  The dataclass
+    # default 0 is C's zeromonst seed.
+    lastmove: int = 0
     is_undead: bool = False
     is_demon: bool = False
     is_golem: bool = False

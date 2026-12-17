@@ -5,6 +5,71 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 90: the catchup wave — PLAN-CATCHUP (2669 green)
+
+**Why:** HANDOFF §5's first writable candidate after the typed-food
+rows (the L3 trampoline stays deliberately deferred): the
+`mon_catchup_elapsed_time` / `mon_catchup` machinery (dog.c 630-727),
+the last unported piece of C's dog code that the pet system can
+reach — the monster move clock and the level-revisit catchup.
+
+**What landed (suite 2655 -> 2669 green — 14 new pins in
+`tests/test_catchup.py`; mypy 177 files, flake8, black clean):**
+
+1. **`Monster.lastmove`** (types.py): C's `mtmp->mlstmv` — the
+   monster move clock (C's svm.moves, the port reads `world.turn`).
+   The shape ledger's SHARED group carries it (the tripwire did its
+   job).
+2. **`core/monmove.py`'s catchup trio**: `set_mon_lastmove`
+   (dog.c 286-290), `update_mlstmv` (dog.c 294-298 — C's fmon is the
+   CURRENT level's list: the stamp skips the hero AND the monsters of
+   other levels, whose older clocks the revisit measures against) and
+   `mon_catchup_elapsed_time` (dog.c 630-727 — the FULL arm chain:
+   the LARGEST_INT clamp, the blind / frozen (`stuck` stand-in) /
+   fleetime floor-at-1 counters, the three escape lotteries (trapped /
+   confused / stunned over `rn2(imv+1)` vs 20 / 25 / 5), the meal +
+   `mspec_used` drops, the tameness decay (`wilder = (imv + 75) / 150`,
+   the decay / untame / hostile chain), the pet starvation pre-check
+   (the +500-at-low-hp / +750 clocks — the pet goes WILD instead of
+   dying on the next `dog_move`), the `imv / 20` heal for a
+   non-regenerating row and the final stamp).  Named skips (each with
+   its C span): the DEBUG / impossible heads (636-645), the leashed-
+   monster arm (714-719 — no leash), `finish_meating`'s mimic disguise
+   reset (dogmove.c 1453-1458 — no M_AP_TYPE).
+3. **The writers wired**: `set_mon_lastmove` at the step's monster
+   turn (the move that follows); `update_mlstmv` in `goto_level`
+   BEFORE the map is parked (C's do.c 1649, before savelev 1657).
+4. **The revisit hook** (`core/stairs.py`'s getlev half, C:
+   restore.c 1238-1254): when the hero takes a parked level back, every
+   live non-hero monster of it with `lastmove < turn - 1` runs the
+   catchup for the elapsed time; C's pet hunger-clock shift
+   (restore.c 1252-1253) rides first, in C's order.  C's
+   restore_cham half (no polymorph) and the hider's re-hide lottery
+   (a `rnd(10)` per monster per revisit would move every pinned
+   stream) are named skips.
+
+**Draw discipline held:** the chain's ONLY die is the untame arm's
+`rn2(wilder)` (and only when the decay arm misses); C's `rn2(0)` at
+wilder 0 is UNREACHABLE (the arm is gated on `mtame` truthy) — the
+port's `_rn2` raising on n <= 0 is the C-faithful reading, pinned by
+the empty-SeqRng test.  No pinned `SeqRng` budget moved (no existing
+suite revisits a parked level with a pet).
+
+**Fixture facts the wave forced (PLAN-CATCHUP.md §5):** the demo's
+TWO win stand-ins bite a level-crossing fixture — the bottom-level
+victory ends the game on the first descent (the fixtures carry depth
+3) and "all monsters cleared" ends it when the only monster is parked
+elsewhere (the revisit fixtures carry a flat-stat, ASLEEP level-2
+watcher — draw-free through the refill and the walk).
+
+**Mutation checks (each restored, re-verified):** the tameness decay
+gate neutered -> exactly the 4 tameness pins red; the starvation
+pre-check gate -> exactly the 2 wild pins; the heal tail -> exactly
+the 2 heal pins; the `update_mlstmv` writer -> exactly the stamp pin
+(the revisit pins stay green — a stale clock still produces a
+catchup, just the wrong size); the revisit hook -> exactly the 2
+revisit pins.
+
 ## Wave 89: the typed-food-rows wave — PLAN-DOGFOOD-FULL (2655 green)
 
 **Why:** HANDOFF §5's first WRITABLE feature candidate (the L3

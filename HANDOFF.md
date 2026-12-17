@@ -13,7 +13,48 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 89, the typed-food-rows wave):
+**Current tree state (Wave 90, the catchup wave): PLAN-CATCHUP.md is
+LANDED -- the `mon_catchup_elapsed_time` / `mon_catchup` machinery
+(dog.c 630-727) landed in `core/monmove.py`: `Monster.lastmove`
+(C's `mlstmv`, the move clock) + the catchup trio
+(`set_mon_lastmove` / `update_mlstmv` / `mon_catchup_elapsed_time` --
+the FULL arm chain: the LARGEST_INT clamp, the blind / frozen
+(`stuck` stand-in) / fleetime floor-at-1 counters, the three escape
+lotteries, the meal + `mspec_used` drops, the tameness decay
+(`wilder = (imv + 75) / 150` with the decay / untame / hostile chain),
+the pet starvation pre-check (the +500 / +750 clocks -- the pet goes
+WILD instead of dying on the next `dog_move`), the `imv / 20` heal).
+The writers are wired: `set_mon_lastmove` at the step's monster turn,
+`update_mlstmv` in `goto_level` BEFORE the map is parked (C's do.c
+1649).  The REVISIT HOOK is `core/stairs.py`'s getlev half (C:
+restore.c 1238-1254): taking a parked level back runs every monster
+of it through the catchup for the elapsed time, with C's pet
+hunger-clock shift (restore.c 1252-1253) riding first.  Named skips
+(each with its C span): the DEBUG / impossible heads (636-645), the
+leashed-monster arm (714-719), `finish_meating`'s mimic disguise reset
+(dogmove.c 1453-1458), C's restore_cham half + the hider's re-hide
+lottery (restore.c 1256-1261 -- a `rnd(10)` per monster per revisit
+would move every pinned stream).  `mon_arrive` (dog.c 418-627) stays
+UNPORTED as a whole (its only live caller path is the migration
+system -- no migrating monsters, no limbo).  **Draw discipline:** the
+chain's ONLY die is the untame arm's `rn2(wilder)`; C's `rn2(0)` at
+wilder 0 is UNREACHABLE (the arm is gated on `mtame` truthy) -- the
+port's `_rn2` raising on n <= 0 is the C-faithful reading.  Suite
+**2655 -> 2669 green** (14 new pins in tests/test_catchup.py); mypy
+177 files, flake8, black clean.  Mutation checks: the tameness decay
+gate -> exactly the 4 tameness pins red; the starvation pre-check ->
+the 2 wild pins; the heal tail -> the 2 heal pins; the `update_mlstmv`
+writer -> exactly the stamp pin (the revisit pins stay green -- a
+stale clock still produces a catchup, just the wrong size); the
+revisit hook -> exactly the 2 revisit pins.  **Fixture facts the wave
+forced (PLAN-CATCHUP.md §5):** the demo's TWO win stand-ins bite a
+level-crossing fixture -- the bottom-level victory ends the game on
+the first descent (the fixtures carry depth 3) and "all monsters
+cleared" ends it when the only monster is parked elsewhere (the
+revisit fixtures carry a flat-stat, ASLEEP level-2 watcher --
+draw-free through the refill and the walk).
+
+**Previous round (Wave 89, the typed-food-rows wave):
 PLAN-DOGFOOD-FULL.md is LANDED -- the FULL `dogfood` (src/dog.c
 999-1138) replaced the Wave-73 stand-in: the LIVE starving / mblind
 heads (C 1038-1042: `Edog.mhpmax_penalty` + the pet's own blind
@@ -2470,6 +2511,17 @@ TrapType lacks (it lands with the polymorph wave).
   (the Wave-89 round hit this twice: "needs growth tables" wrapped
   over lines, then unwrapped with a space in the need).  Write
   `— needs growth_tables —` on one line.
+  (7) **A level-crossing test fixture must dodge BOTH demo win
+  stand-ins** (the Wave-90 lesson, PLAN-CATCHUP.md §5): the
+  bottom-level victory (`goto_level`: `target_lev == world.max_lev`)
+  ends the game on the FIRST descent (carry depth 3), and "all
+  monsters cleared" (`step._finish`) ends it when the only monster is
+  parked on another level (carry a flat-stat, ASLEEP watcher on the
+  level the hero visits — `mdata=None` makes the per-turn movement
+  refill skip it draw-free, asleep keeps it off the walk / melee).
+  Also: the pytest runner's `paths` are relative to the WORKSPACE
+  root, not the project — pass `pyhack/tests/test_x.py` with
+  `project_root=pyhack`, or omit `paths` for the whole suite.
 
 ## 5. Next steps
 
@@ -2490,12 +2542,16 @@ remaining named skips are the `opoisoned` head, `is_quest_artifact`,
 the royal jelly's `grow_up` half, the polyfood MANFOOD arm and the
 garlic arm's `is_vampshifter` disjunct -- each waits on its own
 system (the poison / quest / grow_up / polymorph / cham waves).
-The next writable candidates, in priority order: the monmove
-follow-ups below, the seven scroll `seffects()` STUBs, the small
-items below, and the pet-wave follow-ups that remain (the
-`mon_catchup_elapsed_time` / `mon_catchup` machinery -- dog.c 630-727,
-entirely unported, the thrown-food taming caller needs it -- and the
-`mtrack` backtracking arm).
+
+**The catchup wave LANDED in Wave 90 (see §2): the
+`mon_catchup_elapsed_time` / `mon_catchup` machinery (dog.c 630-727)
+-- `Monster.lastmove` + the catchup trio + the level-revisit hook in
+`core/stairs.py`'s getlev half (C: restore.c 1238-1254).  The
+thrown-food taming caller's dependency is GONE.  `mon_arrive`'s
+migration half stays unported (no migrating monsters).  The next
+writable candidates, in priority order: the monmove follow-ups below,
+the seven scroll `seffects()` STUBs, the small items below, and the
+`mtrack` backtracking arm (the tracking-state wave).
 
 **The hunger wave's follow-ups it did NOT take (named, with owners):**
 C 388's `stop_occupation` (the occupation-interrupt intent -- the
@@ -2632,12 +2688,11 @@ priority order (the pet-wave follow-ups the dog wave did NOT take —
 the REMAINING named skips of the Wave-73 arms):
 the full `dog_eat` LANDED in Wave 82 (see §2 — dogmove.c 216-347;
 the shop-billing / devour / bee-jelly halves stay named), the ghoul /
-egg / tin food rows of `dogfood` (the typed-egg wave — the starving
-ACCFOOD upgrades of the dogfood switch ride with it), the
-`mon_catchup_elapsed_time` / `mon_catchup` machinery (dog.c 630-727 —
-entirely unported, no `catchup` in the port; the thrown-food taming
-caller needs it), and the
-`mtrack` backtracking arm (the tracking-state wave).  The meat wave's follow-ups it did NOT
+egg / tin food rows of `dogfood` (the typed-egg wave — LANDED as
+Wave 89), the `mon_catchup_elapsed_time` / `mon_catchup` machinery
+(dog.c 630-727 — LANDED as Wave 90, PLAN-CATCHUP.md; the thrown-food
+taming caller's dependency is gone), and the
+`mtrack` backtracking arm (the tracking-state wave — still open).  The meat wave's follow-ups it did NOT
 take (all named skips of the Wave-70 arms): `revive_corpse` (the Rider
 revival — needs the timeout.c / revival machinery), the polyfood /
 mlevelgain / slimer / deadmimic / quickmimic arms (the polymorph +

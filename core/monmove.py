@@ -145,10 +145,13 @@ STUBs / named skips (each with the machinery it waits for):
     ogoal / dropdist / droptime behind ``Monster.edog``, plus
     Monster.meating, dogmove.dog_hunger /
     dog_invent / dog_eat / best_target / pet_ranged_attk and the
-    initedog seeds (core.tame).  Still unported of C's dog code: the
-    `mtrack` backtracking (1248-1254 -- no tracking state), the leash
-    arms (no leash), `mon_catchup_elapsed_time` / `mon_catchup`
-    (dog.c 630-727) and the ghoul / egg / tin rows of `dogfood`.
+    initedog seeds (core.tame).  The catchup machinery LANDED with
+    the catchup wave (PLAN-CATCHUP.md): `set_mon_lastmove` /
+    `update_mlstmv` / `mon_catchup_elapsed_time` (dog.c 630-727) --
+    the level-revisit hook is core.stairs' getlev half.  Still
+    unported of C's dog code: the `mtrack` backtracking
+    (1248-1254 -- no tracking state), the leash arms (no leash) and
+    `mon_arrive`'s migration half (no migrating monsters).
   - C's `check_gear_next_turn` tail of mpickstuff (misc_worn_check |=
     I_SPECIAL) has no port state (the monster worn-check machinery is
     unported) -- a named skip.  C's `mpickobj` is core.invent.addinv.
@@ -2468,6 +2471,182 @@ def monster_pickup_hook(world: World, mon: Monster, rng) -> Tuple[List[Event], i
     return events, 0
 
 
+# ------------------------------------------------------------
+# the catchup machinery (the catchup wave, PLAN-CATCHUP.md)
+# ------------------------------------------------------------
+
+# C: global.h 135's LARGEST_INT -- the mon_catchup_elapsed_time
+# paranoia clamp (dog.c 646-649).
+LARGEST_INT = 32767
+
+
+def set_mon_lastmove(mon: Monster, turn: int) -> None:
+    """C: set_mon_lastmove (dog.c 286-290) -- ``mlstmv = svm.moves``.
+
+    The port stamps the monster's move clock with ``world.turn``.
+    C's caller is the monster move itself (every actor that moves is
+    stamped); the port stamps at the step's ``_monster_turn`` call
+    site (the move that follows).
+    """
+    mon.lastmove = turn
+
+
+def update_mlstmv(world: World) -> None:
+    """C: update_mlstmv (dog.c 294-298) -- stamp EVERY monster's move
+    clock before the level is saved.
+
+    C's caller is goto_level (do.c 1649, before savelev at 1657):
+    "current monsters are becoming inactive".  The port's goto_level
+    calls it before parking the map (the C order); the stamp is what
+    lets the revisit catchup (mon_catchup_elapsed_time, called from
+    the goto_level getlev half) measure the time away.
+    """
+    for mon in world.actors.values():
+        # C's fmon is the CURRENT level's monster list: the player is
+        # never on it (the standing rule) and neither is a monster of
+        # another level -- those keep their own (older) clocks, which
+        # is exactly what the revisit catchup measures against
+        if mon.is_hero or mon.lev != world.lev:
+            continue
+        set_mon_lastmove(mon, world.turn)
+
+
+def mon_catchup_elapsed_time(world: World, mon: Monster, nmv: int, rng) -> None:
+    """C: mon_catchup_elapsed_time (dog.c 630-727) -- heal / de-stress
+    a monster for the time spent on another level.
+
+    The full arm chain, in C's order:
+
+    - the ``LARGEST_INT`` paranoia clamp (646-649); C's DEBUG /
+      impossible heads (636-645) are a named skip (no DEBUG build);
+    - the blind / frozen / fleetime counters (653-670): each
+      floor-clamps at 1 ("set to 1 and allow final decrement in
+      movemon()").  The port reads ``blind`` / ``mfleetim`` directly;
+      the frozen counter is the ``stuck`` stand-in (the standing
+      rule, tame.py's precedent);
+    - the temporary-trouble escapes (673-678): trapped (``stuck``
+      stand-in) ``rn2(imv + 1) > 40 / 2``, confused ``> 50 / 2``,
+      stunned ``> 10 / 2``;
+    - the meal (681-686): ``imv > meating`` finishes the meal
+      (``finish_meating``'s ``meating = 0`` half -- the mimic disguise
+      reset is a named skip, no M_AP_TYPE), else the counter drops;
+    - ``mspec_used`` (687-690);
+    - the tameness decay (693-701): ``wilder = (imv + 75) / 150``,
+      then the three-arm chain -- decay (``mtame > wilder``), untame
+      (``mtame > rn2(wilder)``), hostile (the else).  The ``rn2`` die
+      is DRAWN ONLY when the first arm misses: at ``wilder == 0`` C
+      would call ``rn2(0)`` (the port's ``_rn2`` raises -- the
+      C-faithful reading is that a die at wilder 0 is unreachable,
+      and it is: ``mtame > 0 == wilder`` misses only with mtame == 0,
+      and the arm is gated on ``mtame`` truthy);
+    - the pet starvation pre-check (705-712): a non-minion carnivore /
+      herbivore pet past ``hungrytime + 500`` at low hp or
+      ``hungrytime + 750`` goes WILD instead of dying on the next
+      ``dog_move`` (the port's ``isminion`` reads the row's M2_MINION,
+      the dogmove._is_minion_mon precedent);
+    - the leashed-monster arm (714-719) is a NAMED SKIP (no leash);
+    - the heal (721-724): ``healmon(mtmp, imv, 0)`` with the
+      ``imv /= 20`` for a non-regenerating row -- the port's
+      ``rules.heal`` (nxtra=0) is the same cap-at-max shape, silent
+      (C's healmon prints nothing);
+    - ``set_mon_lastmove(mtmp)`` (726).
+
+    Draw discipline: the ONLY die is the untame arm's ``rn2(wilder)``
+    (and only for a pet whose decay misses both other arms -- a rare
+    separation); every other arm is draw-free, so no pinned ``SeqRng``
+    budget moves.
+    """
+    from .mondata import carnivorous, herbivorous, is_minion, regenerates
+    from .rules import heal  # local import: rules reads no cycle here
+
+    # C 646-649: the paranoia clamp
+    if nmv >= LARGEST_INT:
+        imv = LARGEST_INT - 1
+    else:
+        imv = nmv
+
+    # C 653-658: the blind counter (the floor-at-1 clamp)
+    if mon.blind:
+        if imv >= mon.blind:
+            mon.blind = 1
+        else:
+            mon.blind -= imv
+    # C 659-664: the frozen counter -- the `stuck` stand-in
+    if is_stuck(mon):
+        if imv >= mon.stuck:
+            mon.stuck = 1
+        else:
+            mon.stuck -= imv
+    # C 665-670: the fleetime counter
+    if mon.mfleetim:
+        if imv >= mon.mfleetim:
+            mon.mfleetim = 1
+        else:
+            mon.mfleetim -= imv
+
+    # C 673-678: the temporary-trouble escapes
+    if is_stuck(mon) and _rn2(rng, imv + 1) > 40 // 2:
+        mon.stuck = 0
+    if mon.confused and _rn2(rng, imv + 1) > 50 // 2:
+        mon.confused = 0
+    if mon.stunned and _rn2(rng, imv + 1) > 10 // 2:
+        mon.stunned = 0
+
+    # C 681-686: the meal
+    if mon.meating:
+        if imv > mon.meating:
+            mon.meating = 0  # C: finish_meating (the mimic half skipped)
+        else:
+            mon.meating -= imv
+    # C 687-690: the special-ability cooldown
+    if imv > mon.mspec_used:
+        mon.mspec_used = 0
+    else:
+        mon.mspec_used -= imv
+
+    # C 693-701: the tameness decay -- one 150-move unit per
+    # (imv + 75) / 150, the three-arm chain
+    if mon.mtame:
+        wilder = (imv + 75) // 150
+        if mon.mtame > wilder:
+            mon.mtame -= wilder  # less tame
+        elif mon.mtame > _rn2(rng, wilder):
+            mon.mtame = 0  # untame
+        else:
+            mon.mtame = 0
+            mon.mpeaceful = False  # hostile!
+
+    # C 705-712: the pet starvation pre-check -- a carnivore / herbivore
+    # pet that WOULD have starved to death goes wild instead of dying on
+    # the next dog_move()
+    ptr = mon.mdata
+    if (
+        mon.mtame
+        and (ptr is None or not is_minion(ptr))
+        and ptr is not None
+        and (carnivorous(ptr) or herbivorous(ptr))
+    ):
+        edog = mon.edog
+        if edog is not None and (
+            (world.turn > edog.hungrytime + 500 and mon.hp < 3)
+            or world.turn > edog.hungrytime + 750
+        ):
+            mon.mtame = 0
+            mon.mpeaceful = False
+
+    # SKIP: dog.c 714-719 -- needs leash — the leashed-monster impossible arm
+
+    # C 721-724: the heal -- a non-regenerating monster heals imv / 20
+    heal_amt = imv
+    if ptr is None or not regenerates(ptr):
+        heal_amt = imv // 20
+    if heal_amt > 0 and mon.hp < mon.max_hp:
+        heal(world, mon.id, heal_amt, message=False)
+
+    # C 726: stamp the clock the catchup just paid for
+    set_mon_lastmove(mon, world.turn)
+
+
 __all__ = [
     "ALLOW_ALL",
     "ALLOW_M",
@@ -2490,7 +2669,10 @@ __all__ = [
     "max_mon_load",
     "mfndpos",
     "m_search_items",
+    "mon_catchup_elapsed_time",
     "mmove",
+    "set_mon_lastmove",
+    "update_mlstmv",
     "mon_allowflags",
     "mon_would_consume_item",
     "mon_would_take_item",

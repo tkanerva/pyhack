@@ -67,6 +67,7 @@ from .monmove import (
     monster_pickup_hook,
     monster_search_hook,
     refill_movement,
+    set_mon_lastmove,
 )
 from .monst import AT_WEAP
 from .occupation import run_occupation
@@ -392,6 +393,12 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
         # per-turn ring effects (uniform for monsters, PLAN-ARMOR.md
         # decision 1; a no-op for the ring-less demo monsters)
         events += tick_rings(world, mon_id, rng)
+        # C: set_mon_lastmove (dog.c 286-290) -- every monster that
+        # takes its turn stamps the move clock (C's mlstmv, the port's
+        # world.turn); the catchup wave's reader is the level revisit
+        # (core.stairs' getlev half, PLAN-CATCHUP.md).  The stamp sits
+        # at the turn call (the move that follows), draw-free.
+        set_mon_lastmove(mon, world.turn)
         events += _monster_turn(world, mon_id, rng)
 
     # C: encumber_msg() once per hero turn (allmain.c 404, after the
