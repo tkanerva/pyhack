@@ -13,60 +13,62 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 106, the `named skip`-prose marking pass,
-BATCH 2 -- `mhitm.py` DONE): a COMMENTS-ONLY wave.**  81 `SKIP:`
-markers now in `core/mhitm.py` (all docstring-level -- the module's
-deferrals all live in prose), spanning FOUR C files (mhitm.c ×76 /
-uhitm.c ×2 / mon.c ×2 / mthrowu.c ×1); 46 distinct `needs`, most new
-to the ledger.  STALE SPANS CORRECTED (C wins): the module docstring's
-C-span block cited EVERY function one line off (the entry-line
-convention of `nethack_index/symbols/mhitm.json`: mattackm 293 ->
-292, hitmm 644 -> 643, mdamagem 1016 -> 1015, ... fourteen in all),
-plus ~15 intra-prose drifts re-derived from reading mhitm.c whole
-(the mdamagem stoning head is 1034-1059, gulpmm's mdamagem 912,
-the silver-sear line 707-727, gazemm's ladder 768-790 ...).  Suite
+**Current tree state (Wave 107, the `named skip`-prose marking pass,
+BATCH 2 CLOSED -- `shk.py` DONE): a COMMENTS-ONLY wave.**  157
+`SKIP:` markers now in `core/shk.py` (all docstring-level -- the
+module's deferrals all live in prose), spanning FIVE C files (shk.c
+×134 / shknam.c ×18 / sounds.c ×3 / monmove.c ×1 / hack.c ×1);
+~60 distinct `needs`, most new to the ledger (saleable, containers,
+itemized-pay, debt-words, bill-sentinel, customer-name,
+boundary-grace, follow-msg, door-stance, shop-resident, ... --
+CHANGES.md Wave 107 lists them).  STALE SPANS CORRECTED (C wins,
+index-verified): ten function spans in the module docstring were off
+by one line at either end (rob_shop 687->686, onbill 1167->1168,
+get_cost 3009->3010, add_one_tobill 3384->3385, billable 3508->3509,
+sub_one_frombill 3683->3682, getprice 4339->4340, costly_spot
+5370->5371, dopay 2043->2051, deserted_shop 721->722).  Suite
 2705 -> 2705 green (no code change), mypy 180 files, flake8 + black
-clean; `tests/test_skip_markers.py` gates the grammar (the whole
-ledger is 1266 rows, 0 malformed).  No mutation check -- comments-
-only (the batch-1 rule).
+clean; `tests/test_skip_markers.py` gates the grammar (the ledger is
+1266 + 157 = 1423 rows, 0 malformed).  No mutation check --
+comments-only (the batch rule).
 
-**Previous round (Wave 105, BATCH 2 -- `scrolls.py` DONE):** likewise
-COMMENTS-ONLY -- 159 `SKIP:` markers in `core/scrolls.py`, eight C
-files; eleven stale spans corrected (CHANGES.md Wave 105).
+**Previous round (Wave 106, BATCH 2 -- `mhitm.py` DONE):** likewise
+COMMENTS-ONLY -- 81 `SKIP:` markers in `core/mhitm.py`, four C
+files; every docstring span was one line off and was corrected
+(CHANGES.md Wave 106).
 
-**Next:** the marking pass BATCH 2's LAST BIG module is `core/shk.py`.
-(SKIP_AUDIT §1's five "reachable now" rows are all CLOSED -- the last
-with Wave 95.)
+**Next:** the marking pass BATCH 2's BIG-module queue is EMPTY --
+`shk.py` was the last (SKIP_AUDIT §1's five "reachable now" rows
+were all CLOSED by Wave 95).  What remains is BATCH 3: the SMALL
+modules' leftover prose (grep `core/` for "named skip" prose that is
+NOT a ledger row), and then SKIP_AUDIT §3's "`needs` has no oracle"
+note (`--retired` mode) becomes due once the ledger is complete.
 
 ## 3. Files to read first (for the next wave)
 
-0. `core/shk.py` for the marking pass (above).  The shape is
-   `core/mhitm.py`'s Wave-106 rows (and `scrolls.py`'s Wave-105,
-   `kick.py`'s Wave-104 rows): one verified
+0. The shape of a marking pass: one verified
    `SKIP: <c file> <span> — needs <machinery> — <what>` row per
    deferred branch, in the module / function docstring or as a
-   `# SKIP:` comment at the code site; `tools/list_skips.py` prints the
-   ledger, `tests/test_skip_markers.py` gates the grammar.  NOTE:
-   mhitm.py's spans turned out to live in mhitm.c / uhitm.c / mon.c /
-   mthrowu.c (NOT mhitu.c / attack.c as the Wave-105 handoff guessed)
-   -- check `nethack_index/symbols/<file>.json` for every callee
-   BEFORE writing its row (the index's `span` arrays are exact; the
-  module docstrings' spans are NOT -- Wave 106 found EVERY function
-  span in mhitm.py's docstring one line off, and Wave 105 eleven in
-  scrolls.py's).
-1. `core/shk.py`'s module docstring -- the shop / prison / minaret
-   deferrals and their named machinery (`pay_for_damage`,
-   `sellobj` / `ship_object` -- SKIP_AUDIT §2's throw / zap rows
-   point at them); the C spans live in shk.c / shknam.c -- read
-   `nethack_index/symbols/shk.json` first.
-2. `core/mhitm.py`'s module docstring -- the Wave-106 rows are the
-   template (81 rows, four C files, the corrected span block).
-3. The C clone is at `NetHack/src` RELATIVE TO THE WORKSPACE ROOT
+   `# SKIP:` comment at the code site; `tools/list_skips.py` prints
+   the ledger, `tests/test_skip_markers.py` gates the grammar.
+   **The grammar's `cfile` is `[A-Za-z0-9_]+\.c` ONLY (Wave 107):
+   a `.h` file name, or a non-span token like `talk.c dotal`, makes
+   the row MALFORMED and the gate fails -- anchor a header-macro row
+   at its nearest `.c` call site and put the header span in the note
+   (the m2-greedy row is the pattern).**  Check
+   `nethack_index/symbols/<file>.json` for every callee BEFORE
+  writing its row (the index's `span` arrays are exact; the module
+  docstrings' spans are NOT -- Waves 105/106/107 each found a
+  batch of one-line drifts).
+1. `core/shk.py`'s module docstring -- the Wave-107 rows are the
+   template (157 rows, five C files, the corrected span block) and
+   so are `core/mhitm.py`'s (Wave 106).
+2. The C clone is at `NetHack/src` RELATIVE TO THE WORKSPACE ROOT
    (`/Users/topik/llm_workspace/NetHack/src`) -- `rust__read_source_lines`
    takes workspace-relative paths and rejects `../NetHack/...`.  Never
    read a C file whole; the symbol spans are in
    `nethack_index/symbols/*.json`.
-4. The mutation-check discipline (§4) applies to every new gate: neuter
+3. The mutation-check discipline (§4) applies to every new gate: neuter
    it, run the keyword, restore, re-run.  **A keyword filter can miss
    the pin that catches the mutation** -- run the WHOLE new suite's
    keyword for the check, and finish with the no-paths whole-suite run
@@ -160,6 +162,20 @@ with Wave 95.)
   lines carry the indent, a function's do not), re-send the whole
   list, and verify with the next call's diff.  Never assume the
   earlier edits of an aborted call landed.**
+- **The marker grammar's `cfile` field is `.c`-only (Wave 107):
+  `MARKER_RE` (tools/list_skips.py) matches `[A-Za-z0-9_]+\.c`, so a
+  row anchored at a HEADER (`mondata.h 143`) or written without a
+  numeric span (`talk.c dotal`) is malformed and
+  `tests/test_skip_markers.py` fails the whole ledger -- anchor at
+  the nearest `.c` call site and carry the header span in the note.
+  The gate caught both this wave; run `keyword=skip_marker` right
+  after the FIRST batch, not just at the end.**
+- **A 5.9k-line C file cannot be read whole (Wave 107): shk.c is
+  beyond the read-whole lesson's reach -- read it SPAN BY SPAN from
+  the symbol index (one `rust__read_source_lines` call per cluster
+  of functions, context_after sized to the next function's head).
+  The index's spans are exact; the docstring's are not (ten stale
+  spans this wave, all one-line drifts at the tails).**
 - **Marker grammar in practice (Wave 104):** a marker must fit on ONE
   physical line -- a WRAPPED row's note is silently TRUNCATED at the
   line break (the grammar reads one line; the row counts but the tail
@@ -246,16 +262,17 @@ with Wave 95.)
 
 ## 5. Next steps
 
-**The next wave: the marking pass BATCH 2 continues with
-`core/shk.py`** (SKIP_AUDIT §3's LAST BIG module; see §3 item 1 --
-shk.json first, then shk.c).  The batch shape: one verified
-`SKIP: <c file> <span> — needs <machinery> — <what>` row per
-deferred branch (module / function docstring, or a `# SKIP:` comment
-at the code site), gated by `tests/test_skip_markers.py` and listed
-by `tools/list_skips.py`.  After `shk.py` the audit's BIG-module
-queue is EMPTY -- the remaining prose (if any) is the SMALL modules
-batch 3, and SKIP_AUDIT §3's "`needs` has no oracle" note (`--
-retired` mode) becomes due once the ledger is complete.
+**The next wave: the marking pass BATCH 3 -- the SMALL modules.**
+Batch 2's BIG-module queue is EMPTY (Wave 107 closed it with
+`shk.py`).  Batch 3's shape: grep `core/` (and `ui/`) for "named
+skip" / "named skip of" prose that is NOT a ledger row (a row's
+note carries the same words, so check the line does NOT start with
+`SKIP:`), mark each as one verified row per §3 item 0 (the
+`.c`-only grammar rule applies), and when the ledger is complete
+SKIP_AUDIT §3's "`needs` has no oracle" note (`--retired` mode in
+`tools/list_skips.py`) becomes due.  If batch 3 turns out to be
+empty, the marking pass is DONE and the next wave goes straight to
+the feature queue below.
 
 **The feature queue is ARCHITECTURE.md's "Suggested next steps"**: the
 seven scroll `seffects()` STUBs (and the identification system they

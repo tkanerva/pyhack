@@ -5,6 +5,81 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 107: the `named skip`-prose marking pass, batch 2 closes: shk.py (2705 green)
+
+**Why:** HANDOFF §5's priority queue: SKIP_AUDIT §3's marking pass
+batch 2's LAST BIG module -- `core/shk.py`.  Comments-only wave:
+every `named skip` prose claim becomes one machine-readable `SKIP:`
+ledger row with its C span, every span verified against the C clone
+(`NetHack/src/shk.c` read span-by-span -- it is 5.9k lines, too big
+to read whole -- plus `shknam.c` / `sounds.c` / `hack.c` spans and
+`nethack_index/symbols/{shk,shknam,sounds}.json`; C wins).
+
+**What landed (comments / docstrings ONLY -- no code change, suite
+2705 -> 2705 green, mypy 180 files, flake8 + black clean; the 3
+`tests/test_skip_markers.py` tripwires verify every new marker
+parses):**
+
+1. **157 `SKIP:` markers now in `core/shk.py`** (all docstring-
+   level -- the module's deferrals all live in prose), spanning FIVE
+   C files: shk.c ×134, shknam.c ×18, sounds.c ×3, monmove.c ×1,
+   hack.c ×1.  ~60 distinct `needs`, most new to the ledger
+   (saleable, containers, itemized-pay, debt-words, bill-sentinel,
+   customer-name, boundary-grace, follow-msg, door-stance,
+   after-shk-move, shop-resident, shop-networking, kops, guards,
+   alignment, migration, gravesickness, repo-loc, corpse-look,
+   credit-report, livelog, price-quotes, glob-pricing, glass-gem,
+   oid-pricing, charisma, stashed-gold, blood-not-gold,
+   appeasement, tin-variety, tribute, orcus-level, towns, plname,
+   trap-knowledge, hallucination, newsym, special-stock, shkgone,
+   shop-replace, bones, achievement, deafness, mute, pick-axe,
+   invisibility, paralysis, m2-greedy, holes, repair, grid-bugs,
+   conflict, displaced, steed, telekinesis, thrown-axe, gold-drop,
+   door-block-entry, noise, shop-object, polypath, menu, teleport,
+   blind-feedback, mimic).
+2. **The rows cover the whole module:** the stocking half (mkshobj_at
+   's novel head, stock_room's specialspot scan + Orcus hack,
+   shkinit's DEBUG dump / mon_learns_traps / field zeroing, nameshk's
+   Izchak special case + fmon walk + PL_NSIZ, veggy_item's tin arm,
+   mkveggy_at's set_tin_variety, stock_room's newsym calls); the
+   pricing half (getprice's arti_cost / corpsenm_price_adj, get_cost
+   's glass-gem / oid-pricing / DUNCE_CAP / CHA / artifact arms, the
+   whole sell half -- saleable / set_cost / sellobj / donate_gold /
+   unpaid_cost / contained_cost); the bill (add_one_tobill's
+   bill_p / dummy / glob / price-quote arms, billable's container
+   arm, sub_one_frombill's split dummy, pay()'s credit routing,
+   setpaid's clear walks, shop_debt); the police (stolen_value's
+   find_objowner / container / gold / peaceful / non-peaceful arms,
+   rob_shop's credit-report / livelog / alignment / kops rows,
+   block_door's paralysis / Invis halves, alter_cost's
+   update_inventory, hot_pursuit's shop networking, the anger state
+   machine's bill_p / paralysis / migration / kops / alignment
+   arms); paybill / inherits (repo-loc, bones, gravesickness,
+   corpse-look, customer-name, invisibility); the behaviour
+   (shk_chat's ten Deaf/muteshk verb pairs + the izchak line, talk's
+   dochat gates + target walk, shk_entered's seven alternate-line
+   rows + the pick-axe block, _deserted_line's mimic / blind rows,
+   shk_left's shkgone / mute rows, shk_target / shk_move's grid-bug /
+   conflict / displaced / follow-msg / door-stance / after-shk-move
+   / holes / repair / m2-greedy rows, track_shop's teleport-leave +
+   boundary-grace rows, do_pay's seven named-simplification rows);
+   and the unported shkgone / set_residency / replshk / restshk /
+   credit_report / remote_burglary / tended_shop / noisy_shop /
+   shkcatch / record_price_quote / costly_gold / block_shopentry.
+3. **Stale spans corrected (C wins, index-verified):** rob_shop
+   687-719 -> 686-719, deserted_shop 721-747 -> 722-747, onbill
+   1148-1167 -> 1148-1168, get_cost 2898-3009 -> 2898-3010,
+   add_one_tobill 3330-3384 -> 3330-3385, billable 3472-3508 ->
+   3472-3509, sub_one_frombill 3683-3711 -> 3682-3712, getprice
+   4339-4379 -> 4340-4380, costly_spot 5370-5384 -> 5371-5385,
+   dopay 1758-2043 -> 1758-2051 (the module docstring + the function
+   docstrings); is_izchak 907-924 added to the shknam.c span block.
+
+**Housekeeping:** HANDOFF §2/§3/§5 carry Wave 107; the batch-2 BIG-
+module queue is now EMPTY (the remaining prose is batch 3's SMALL
+modules); the tooling note about `MARKER_RE` needing a `.c` file
+name goes to HANDOFF §4.
+
 ## Wave 106: the `named skip`-prose marking pass, batch 2 continues: mhitm.py (2705 green)
 
 **Why:** HANDOFF §5's priority queue: SKIP_AUDIT §3's marking pass

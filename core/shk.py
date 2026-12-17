@@ -35,7 +35,7 @@ nethack_index/symbols):
   src/shk.c     inside_shop() 567-576 (the "which shop owns this
                 square" question stock_room() asks about the door);
                 the 4c police: stolen_value() 3775-3894, rob_shop()
-                687-719, setpaid() 399-434, rile_shk() 1374-1390,
+                686-719, setpaid() 399-434, rile_shk() 1374-1390,
                 hot_pursuit() 1461-1476, block_door() 5812-5843,
                 alter_cost() 3258-3278, paybill() 2506-2592, inherits()
                 2598-2701, addupbill() 495-507, check_credit() 1290-1307
@@ -45,7 +45,7 @@ nethack_index/symbols):
                 rouse_shk() 1393-1405 / make_happy_shk() 1407-1449
                 (home_shk() 1329-1341 reduced to a square set),
                 u_entered_shop() 750-917 (the greeting; deserted_shop()
-                721-747 the untended-shop line), u_left_shop() 578-625
+                722-747 the untended-shop line), u_left_shop() 578-625
                 (the "please pay" warning), shk_chat() 5542-5623 (the
                 one-line comment, behind TalkCommand -- C's talk.c
                 dotal target walk reduced to the shopkeeper half),
@@ -55,7 +55,8 @@ nethack_index/symbols):
                 the C-faithful ``shk_move`` through core.priest's
                 ``move_special``, run by mmove's shk/gd/pri arm)
   src/shknam.c  shkname() 855-897 + Shknam() 842-850 +
-                shkname_is_pname() 899-905; the Mr. / Ms. honorific is
+                shkname_is_pname() 899-905 + is_izchak() 907-924;
+                the Mr. / Ms. honorific is
                 the call-site half (end.c 268-272), applied here
   src/mkroom.c  mkshop() -- the room pick and the shop-type roll; it
                 lives in core.mkroom (it is a room handler), and calls
@@ -70,7 +71,66 @@ the room -- rtype, rlit, needfill -- and the end-of-level
 room.  Nothing is created while the room is picked, so the rng stands
 exactly where C leaves it.
 
-What this phase deliberately leaves out (each named at its call site):
+What this phase deliberately leaves out (each named at its call site).
+Every bullet below is one verified ledger row (C wins: spans from
+nethack_index/symbols/shk.json and shknam.json):
+
+SKIP: shknam.c 460-468 -- needs tribute -- mkshobj_at's novel head (no tribute system; the mkspecl flag never fires)
+SKIP: shknam.c 768-779 -- needs tribute -- stock_room's specialspot count scan + rnd(stockcount) draw (the draw is not taken, the rng stays at C's)
+SKIP: shknam.c 794-798 -- needs orcus-level -- the ghost-town mongone hack (no Orcus level)
+SKIP: shknam.c 804-824 -- needs saleable -- saleable() (does this shop stock this type): the whole sell half waits on it
+SKIP: shknam.c 495-500 -- needs towns -- nameshk's minetown lighting-store "+Izchak" special case (no towns)
+SKIP: shknam.c 552-554 -- needs plname -- nameshk's PL_NSIZ truncation (the port's names are full strings; no name buffer)
+SKIP: shknam.c 669 -- needs trap-knowledge -- shkinit's mon_learns_traps(shk, ALL_TRAPS) (no per-monster trap knowledge; the priest's skip)
+SKIP: shknam.c 873-890 -- needs hallucination -- shkname's random other-keeper name swap (no hallucination)
+SKIP: shk.c 2656-2662 -- needs corpse-look -- inherits' "wakes up and comes and takes" helpless / m_next2u wording
+SKIP: shk.c 2679-2683 -- needs customer-name -- inherits' "the N zorkmids you owed it" customer-wording arm (one hero: always "you")
+SKIP: shk.c 627-661 -- needs credit-report -- credit_report()'s payment-delta lines (no payment-report channel)
+SKIP: shk.c 664-682 -- needs telekinesis -- remote_burglary (the robbery from outside the shop via telekinesis / grappling hook)
+SKIP: shk.c 3387-3405 -- needs containers -- add_to_billobjs (the OBJ_ONBILL dummy chain of used-up items)
+SKIP: shk.c 3407-3467 -- needs containers -- bill_box_content / shk_names_obj (the recursive container billing)
+SKIP: shk.c 3124-3166 -- needs special-stock -- special_stock() (the special monster placements stock_room's comment reserves)
+SKIP: shk.c 3511-3621 -- needs containers -- addtobill's container / contents / costly_gold half (the port bills the top item only)
+SKIP: shk.c 3169-3215 -- needs saleable -- set_cost (the sell price, saleable-gated); the get_cost buy side is ported
+SKIP: shk.c 3016-3064 -- needs containers -- contained_cost (the recursive contained-pricing half)
+SKIP: shk.c 3281-3327 -- needs containers -- unpaid_cost (the doinv unpaid-cost read)
+SKIP: shk.c 3688-3703 -- needs containers -- sub_one_frombill's used-up split dummy (the port marks the entry useup instead)
+SKIP: shk.c 3715-3732 -- needs containers -- subfrombill's container recursion
+SKIP: shk.c 3790-3833 -- needs containers -- stolen_value's find_objowner / container / gold sum (the port's bill-total reduction)
+SKIP: shk.c 3840-3878 -- needs credit -- stolen_value's peaceful arm (check_credit + "You owe" lines; the port's robbery is the whole path)
+SKIP: shk.c 3879-3892 -- needs guards -- stolen_value's non-peaceful arm (the "Thief!" shout + angry_guards; no guards)
+SKIP: shk.c 3898-3932 -- needs saleable -- donate_gold (the sell-half gold donation)
+SKIP: shk.c 3948-4216 -- needs saleable -- sellobj (the sell menu; SKIP_AUDIT's sell rows point here)
+SKIP: shk.c 1130-1146 -- needs noise -- tended_shop / noisy_shop (the wake_nearto caller)
+SKIP: shk.c 1050-1093 -- needs shop-resident -- shop_keeper's next_shkp rile-on-find side effect + the impossible guards (the port's scan is pure)
+SKIP: shk.c 4383-4418 -- needs thrown-axe -- shkcatch (the caught thrown pick-axe)
+SKIP: shk.c 436-477 -- needs price-quotes -- record_price_quote / append_price_quote (the oc_buy/sell minseen-maxseen table)
+SKIP: shk.c 5766-5808 -- needs gold-drop -- costly_gold (the dropped-gold-in-shop billing)
+SKIP: shk.c 5845-5880 -- needs door-block-entry -- block_shopentry (the diagonal-entry twin of block_door)
+SKIP: shk.c 234-269 -- needs shkgone -- shkgone (the dead-keeper shop cleanup; the port's alive checks stand in)
+SKIP: shk.c 271-286 -- needs shop-replace -- set_residency / replshk (the residency swap of a replaced keeper)
+SKIP: shk.c 289-305 -- needs bones -- restshk (the save/restore munging; no bones)
+SKIP: shk.c 783 -- needs achievement -- u_entered_shop's record_achievement(ACH_SHOP)
+SKIP: shk.c 799-809 -- needs invisibility -- u_entered_shop's "senses your presence" Invis head
+SKIP: shk.c 819-822 -- needs deafness -- u_entered_shop's angry Deaf/muteshk alternate (the ROLL_FROM(angrytexts) roll)
+SKIP: shk.c 838-840 -- needs deafness -- u_entered_shop's robbed Deaf alternate (the inventory-list line)
+SKIP: shk.c 855-915 -- needs pick-axe -- u_entered_shop's teleport-entry pick-axe / steed block + the dochug extra move
+SKIP: shk.c 586-601 -- needs boundary-grace -- u_left_shop's leavestring / boundary head (pyhack's strictly-inside model collapses it)
+SKIP: shk.c 603-605 -- needs shkgone -- u_left_shop's dead/teleported-keeper guard (the port's inhishop check stands in)
+SKIP: shk.c 622-624 -- needs kops -- u_left_shop's call_kops (the keeper chases alone)
+SKIP: shk.c 4925-4954 -- needs follow-msg -- shk_move's chase lines + gf.followmsg throttle + rn2(9) rile roll (no draw is spent)
+SKIP: shk.c 4982-5004 -- needs door-stance -- shk_move's uondoor / badinv / satdoor / avoid block (avoid stays FALSE)
+SKIP: shk.c 5011-5012 -- needs after-shk-move -- after_shk_move's bill_p sentinel reset (no bill_p in the dict bill)
+SKIP: shk.c 5616-5618 -- needs towns -- shk_chat's is_izchak line (no towns)
+SKIP: shk.c 5567-5584 -- needs customer-name -- shk_chat's looking-for-a-DIFFERENT-customer arm (one hero: always the hero)
+SKIP: shk.c 5838-5839 -- needs invisibility -- block_door's "senses your motion" Invis half
+SKIP: shk.c 2587-2590 -- needs bones -- paybill's non-local keeper mongone (a dead hero's game is over)
+SKIP: shk.c 2619-2631 -- needs corpse-look -- inherits' numsk>1 corpse-look line (no bones viewer)
+SKIP: shk.c 2689-2694 -- needs repo-loc -- inherits' rouse / home_shk / set_repo_loc tail (no bones repo)
+SKIP: shk.c 1793-1865 -- needs menu -- dopay's keeper-selection walk (the port pays the room keeper)
+SKIP: shk.c 1968-2014 -- needs debt-words -- dopay's debit-first payment wording (pay_debt is the arithmetic)
+SKIP: shk.c 2019-2024 -- needs itemized-pay -- make_itemized_bill / pay_billed_items (the pay-all model replaces them)
+SKIP: shk.c 2241-2324 -- needs itemized-pay -- dopayobj (the per-entry payment the pay-all loop inlines)
 
   - the tribute-system "special spot" (C: `svc.context.tribute.enabled`
     picks one stockable square for the novel of the Book of the Dead).
@@ -297,25 +357,27 @@ def room_keeper(world: World, room: Room) -> Optional[Monster]:
 
 
 def nameshk(world: World, rng, shk: Monster, nlp, lev: int) -> str:
-    """C: shknam.c#nameshk -- give the shopkeeper a name from the shop
-    type's list, avoiding a name already in use on this level.
+    """C: shknam.c#nameshk (486-554) -- give the shopkeeper a name from
+        the shop type's list, avoiding a name already in use on this level.
 
-    The seed is C's: ``name_wanted = m_id + ledger_no - (nseed % 13) +
-    (nseed % 5)`` with ``nseed = ubirthday / 257``, so the name varies
-    from game to game without needing save/restore support.  Here the
-    ledger number is the level number (one dungeon, no ledger) and
-    ``ubirthday`` is ``World.birth``.
+        The seed is C's: ``name_wanted = m_id + ledger_no - (nseed % 13) +
+        (nseed % 5)`` with ``nseed = ubirthday / 257``, so the name varies
+        from game to game without needing save/restore support.  Here the
+        ledger number is the level number (one dungeon, no ledger) and
+        ``ubirthday`` is ``World.birth``.
 
-    The list is indexed straight when the seed lands inside it, and
-    otherwise drawn with ``rn2`` -- C's two arms of the loop.  A name
-    already carried by another shopkeeper on the level retries with a
-    random pick; the tools list is always random (its names are the
-    jokes), and a name that runs out of luck falls back to the general
-    store's list and finally to Lucrezia / Dirk.
+        The list is indexed straight when the seed lands inside it, and
+        otherwise drawn with ``rn2`` -- C's two arms of the loop.  A name
+        already carried by another shopkeeper on the level retries with a
+        random pick; the tools list is always random (its names are the
+        jokes), and a name that runs out of luck falls back to the general
+        store's list and finally to Lucrezia / Dirk.
 
-    The gender bits C's prefix characters encode are recorded on the
-    monster (``Monster.female``) but not otherwise interpreted here --
-    the "Mr." / "Ms." honorific belongs to ``shkname()`` (phase 4d).
+        The gender bits C's prefix characters encode are recorded on the
+        monster (``Monster.female``) but not otherwise interpreted here --
+        the "Mr." / "Ms." honorific belongs to ``shkname()`` (phase 4d).
+
+    SKIP: shknam.c 539-549 -- needs shop-resident -- C's per-keeper fmon walk (the port scans world.actors; the level filter stands in for C's same-level list)
     """
     name_wanted = _id_number(shk)
     nseed = world.birth // 257
@@ -423,22 +485,26 @@ def init(
     world: World, rng, map_: Map, room: Room, shop_index: int, lev: int
 ) -> Optional[int]:
     """C: shknam.c#shkinit -- put a shopkeeper in the room and fill in
-    its ``Eshk``.
+        its ``Eshk``.
 
-    The order is C's, draw for draw: the door square (good_shopdoor),
-    the rloc() insurance for a monster already standing there,
-    ``makemon(PM_SHOPKEEPER, MM_ESHK)``, the peaceful / shopkeeper
-    flags, ``set_malign``, the eshk fields (shoproom, shoptype, shd,
-    shk, shoplevel), the initial capital ``1000 + 30 * rnd(100)``
-    through mkmonmoney, the two ``mongets`` gifts (a touchstone for the
-    jewellers; a scroll of charging for the tools / wands shops, half
-    the jewellers and a fifth of the general stores), and finally
-    ``nameshk``.
+        The order is C's, draw for draw: the door square (good_shopdoor),
+        the rloc() insurance for a monster already standing there,
+        ``makemon(PM_SHOPKEEPER, MM_ESHK)``, the peaceful / shopkeeper
+        flags, ``set_malign``, the eshk fields (shoproom, shoptype, shd,
+        shk, shoplevel), the initial capital ``1000 + 30 * rnd(100)``
+        through mkmonmoney, the two ``mongets`` gifts (a touchstone for the
+        jewellers; a scroll of charging for the tools / wands shops, half
+        the jewellers and a fifth of the general stores), and finally
+        ``nameshk``.
 
-    Returns the index of the door the keeper stands behind (C returns
-    it), or None when the room has no usable door or no shopkeeper
-    could be made -- C's -1, which makes stock_room() give up and leave
-    the room empty.
+        Returns the index of the door the keeper stands behind (C returns
+        it), or None when the room has no usable door or no shopkeeper
+        could be made -- C's -1, which makes stock_room() give up and leave
+        the room empty.
+
+    SKIP: shknam.c 638-655 -- needs wizard-debug -- the "Where is shopdoor?" DEBUG dump (the port returns None quietly)
+    SKIP: shknam.c 669 -- needs trap-knowledge -- mon_learns_traps(shk, ALL_TRAPS) (no per-monster trap knowledge)
+    SKIP: shknam.c 677-681 -- needs customer-name -- the explicit eshk field zeroing + customer[0] (the port's Eshk dataclass defaults)
     """
     shp = SHOPTYPES[shop_index]
     found = good_shopdoor(map_, room)
@@ -553,16 +619,18 @@ def get_shop_item(rng, shop_index: int) -> int:
 
 def veggy_item(obj: Optional[Item], otyp: int = 0) -> bool:
     """C: shknam.c#veggy_item -- is an object (or an object *type*)
-    vegetarian?
+        vegetarian?
 
-    A FOOD_CLASS object whose material is VEGGY, or an egg.  A tin is
-    vegetarian when it is the spinach kind (``spe == 1``: 0 = empty,
-    1 = spinach) and the type-only call cannot know, so a tin / corpse
-    is judged by its corpsenm -- which C seeds with PM_LICHEN for the
-    type-only call ("veggy standin"), the same trick here.
+        A FOOD_CLASS object whose material is VEGGY, or an egg.  A tin is
+        vegetarian when it is the spinach kind (``spe == 1``: 0 = empty,
+        1 = spinach) and the type-only call cannot know, so a tin / corpse
+        is judged by its corpsenm -- which C seeds with PM_LICHEN for the
+        type-only call ("veggy standin"), the same trick here.
 
-    Called with ``obj is None`` for a type and a real object for the
-    billing half's ``saleable()``; only the type arm is live in 4a.
+        Called with ``obj is None`` for a type and a real object for the
+        billing half's ``saleable()``; only the type arm is live in 4a.
+
+    SKIP: shknam.c 399-400 -- needs tin-variety -- the HEALTHY_TIN spinach arm (tins carry no variety field; such a tin is ordinary)
     """
     if obj is not None:
         otyp = obj.otyp
@@ -622,9 +690,11 @@ def shkveg(rng) -> int:
 def mkveggy_at(world: World, rng, pos: Pos, lev: int) -> Item:
     """C: shknam.c#mkveggy_at -- a vegetarian food object, placed.
 
-    C also marks a tin as the healthy variety (``set_tin_variety(obj,
-    HEALTHY_TIN)``); tins carry no variety field in pyhack yet, so that
-    fix-up is a named skip and the tin is an ordinary one.
+        C also marks a tin as the healthy variety (``set_tin_variety(obj,
+        HEALTHY_TIN)``); tins carry no variety field in pyhack yet, so that
+        fix-up is a named skip and the tin is an ordinary one.
+
+    SKIP: shknam.c 447-448 -- needs tin-variety -- set_tin_variety(obj, HEALTHY_TIN) (the module docstring's named skip, now a ledger row)
     """
     return mksobj_at(world, rng, shkveg(rng), pos, lev, init=True, artif=True)
 
@@ -640,13 +710,15 @@ def mkshobj_at(
 ) -> None:
     """C: shknam.c#mkshobj_at -- make the object for one shop square.
 
-    C's order: the tribute novel (``mkspecl`` -- pyhack has no tribute
-    system, so it is a named skip and the flag is never true), then the
-    mimic roll (``rn2(100) < depth && !MON_AT && mkclass(S_MIMIC)``,
-    short-circuited exactly as C does, so the rng stream does not
-    drift), and otherwise the shop's item kind through
-    ``get_shop_item``: the vegetarian pseudo-class, a specific object
-    type (the negative ``itype``), or a whole object class.
+        C's order: the tribute novel (``mkspecl`` -- pyhack has no tribute
+        system, so it is a named skip and the flag is never true), then the
+        mimic roll (``rn2(100) < depth && !MON_AT && mkclass(S_MIMIC)``,
+        short-circuited exactly as C does, so the rng stream does not
+        drift), and otherwise the shop's item kind through
+        ``get_shop_item``: the vegetarian pseudo-class, a specific object
+        type (the negative ``itype``), or a whole object class.
+
+    SKIP: shknam.c 460-468 -- needs tribute -- the mkspecl novel head (no tribute system; the flag is never true)
     """
     if mkspecl:
         # C: the TRIBUTE build's novel for the rare-books / bookstore
@@ -681,26 +753,31 @@ def mkshobj_at(
 
 def stock_room(world: World, rng, map_: Map, room: Room, lev: int) -> None:
     """C: shknam.c#stock_room -- the shopkeeper, the door fix-up and one
-    object per stockable square.
+        object per stockable square.
 
-    Called by ``fill_special_room`` at the end of makelevel (C:
-    ``stock_room(croom->rtype - SHOPBASE, croom)``), never by mkshop --
-    that split is what keeps the rng where C leaves it (PLAN-SPECIAL-
-    ROOMS.md trap 5).
+        Called by ``fill_special_room`` at the end of makelevel (C:
+        ``stock_room(croom->rtype - SHOPBASE, croom)``), never by mkshop --
+        that split is what keeps the rng where C leaves it (PLAN-SPECIAL-
+        ROOMS.md trap 5).
 
-    The order is C's: the shopkeeper first (shkinit -- a room with no
-    usable door leaves the shop empty), then the doorway repair (a
-    doorway without a door becomes an open door; a secret door becomes
-    a real one; a trapped door becomes locked), then the "Closed for
-    inventory" engraving for a locked door, then the stock loop.  The
-    engraving needs inside_shop() to tell the shop side from the
-    corridor side: C steps the engraving square *away* from the shop
-    (into the corridor, where a customer reads it) and forces that
-    square to floor terrain when it is neither ROOM nor CORR.
+        The order is C's: the shopkeeper first (shkinit -- a room with no
+        usable door leaves the shop empty), then the doorway repair (a
+        doorway without a door becomes an open door; a secret door becomes
+        a real one; a trapped door becomes locked), then the "Closed for
+        inventory" engraving for a locked door, then the stock loop.  The
+        engraving needs inside_shop() to tell the shop side from the
+        corridor side: C steps the engraving square *away* from the shop
+        (into the corridor, where a customer reads it) and forces that
+        square to floor terrain when it is neither ROOM nor CORR.
 
-    C's tribute "special spot" scan (the extra `rnd(stockcount)` draw)
-    is not taken: no tribute system, so every square is stocked
-    normally (mkspecl is always false).
+    SKIP: shknam.c 741-745 -- needs newsym -- the door fix-up's newsym() calls (the level is generating; nothing is on screen)
+
+        C's tribute "special spot" scan (the extra `rnd(stockcount)` draw)
+        is not taken: no tribute system, so every square is stocked
+        normally (mkspecl is always false).
+
+    SKIP: shknam.c 768-779 -- needs tribute -- the specialspot count scan + rnd(stockcount) (the draw is not taken; the rng stays at C's)
+    SKIP: shknam.c 789-798 -- needs special-stock -- the special-monster-placement comment slot + the Orcus-town mongone hack
     """
     # local imports: mklev imports mkroom, which imports this module
     from .mklev import cvt_sdoor_to_door, set_levltyp
@@ -784,24 +861,27 @@ def _type_name_known(world: World, otyp: int) -> bool:
 
 def getprice(world: World, item: Item, shk_buying: bool) -> int:
     """C: shk.c#getprice (4339-4379) -- the BASE price of an object; no
-    RNG.  `shk_buying` is True when the shopkeeper is buying (the hero
-    selling); the buy side (the hero buying) passes False.
+        RNG.  `shk_buying` is True when the shopkeeper is buying (the hero
+        selling); the buy side (the hero buying) passes False.
 
-    The base is `objects[otyp].oc_cost`, then C's five-branch switch:
+        The base is `objects[otyp].oc_cost`, then C's five-branch switch:
 
-    - FOOD: + the corpse subject's price adjustment (pyhack has no
-      monster corpses, so 0); the hunger multiplier -- when the hero is
-      at least HUNGRY (uhs >= 2) and BUYING (not shk_buying) the price
-      is multiplied by `uhs` (2..6, core.hunger's HungerState); a
-      partly-eaten piece (oeaten) is worth 0.
-    - WAND: a cancelled / empty wand (spe == -1) is worth 0.
-    - POTION: plain water (POT_WATER, neither blessed nor cursed) is 0.
-    - ARMOR / WEAPON: an enchant bonus (spe > 0) adds 10 * spe.
-    - TOOL: a candle (tallow / wax) younger than 20 * its cost is half.
+        - FOOD: + the corpse subject's price adjustment (pyhack has no
+          monster corpses, so 0); the hunger multiplier -- when the hero is
+          at least HUNGRY (uhs >= 2) and BUYING (not shk_buying) the price
+          is multiplied by `uhs` (2..6, core.hunger's HungerState); a
+          partly-eaten piece (oeaten) is worth 0.
+        - WAND: a cancelled / empty wand (spe == -1) is worth 0.
+        - POTION: plain water (POT_WATER, neither blessed nor cursed) is 0.
+        - ARMOR / WEAPON: an enchant bonus (spe > 0) adds 10 * spe.
+        - TOOL: a candle (tallow / wax) younger than 20 * its cost is half.
 
-    Artifacts (oartifact) take arti_cost and are quartered when the
-    keeper is buying -- pyhack has no artifacts (oartifact is always 0),
-    so the branch is a named no-op, kept for the shape.
+        Artifacts (oartifact) take arti_cost and are quartered when the
+        keeper is buying -- pyhack has no artifacts (oartifact is always 0),
+        so the branch is a named no-op, kept for the shape.
+
+    SKIP: shk.c 4345-4349 -- needs artifacts -- the arti_cost head + the shk_buying quartering (oartifact always 0)
+    SKIP: shk.c 4352 -- needs corpses -- corpsenm_price_adj (pyhack has no monster corpses; the adjustment is 0)
     """
     tmp = OBJECTS[item.otyp].cost
     if item.oartifact:
@@ -838,20 +918,26 @@ def getprice(world: World, item: Item, shk_buying: bool) -> int:
 
 def get_cost(world: World, item: Item, shkp: Optional[Monster]) -> int:
     """C: shk.c#get_cost (2898-3009) -- the price that goes on the bill
-    (the buy side; add_one_tobill calls it).
+        (the buy side; add_one_tobill calls it).
 
-    Starts from getprice(obj, FALSE) with the 0->5 floor, applies the
-    un-ID'd surcharge (x4/3), then C's round-half-up combine, the
-    <=0 -> 1 floor, and (for 4c) the anger surcharge.
+        Starts from getprice(obj, FALSE) with the 0->5 floor, applies the
+        un-ID'd surcharge (x4/3), then C's round-half-up combine, the
+        <=0 -> 1 floor, and (for 4c) the anger surcharge.
 
-    Named skips (the plan's 4b list): the glass-gem re-pricing (pyhack
-    has no oc_material, so an un-ID'd glass gem takes the plain
-    surcharge), the DUNCE_CAP / tourist-shirt x4/3 (no role system), the
-    CHA table (no ability scores), and artifacts (oartifact always 0).
+        Named skips (the plan's 4b list): the glass-gem re-pricing (pyhack
+        has no oc_material, so an un-ID'd glass gem takes the plain
+        surcharge), the DUNCE_CAP / tourist-shirt x4/3 (no role system), the
+        CHA table (no ability scores), and artifacts (oartifact always 0).
 
-    The un-ID'd surcharge follows the plan's reading of C's
-    `!dknown || !oc_name_known` arm (the 0->5 floor already ran, so a
-    fresh, un-ID'd item is billed x4/3).
+        The un-ID'd surcharge follows the plan's reading of C's
+        `!dknown || !oc_name_known` arm (the 0->5 floor already ran, so a
+        fresh, un-ID'd item is billed x4/3).
+
+    SKIP: shk.c 2920-2962 -- needs glass-gem -- the GEM_CLASS + oc_material GLASS pseudorandom re-pricing (no oc_material in pyhack)
+    SKIP: shk.c 2963-2967 -- needs oid-pricing -- the oid_price_adjustment(obj, o_id) gate of the x4/3 (the plan's !dknown arm stands in)
+    SKIP: shk.c 2969-2973 -- needs roles -- the DUNCE_CAP / tourist-shirt / shirtless x4/3 (no role system)
+    SKIP: shk.c 2975-2986 -- needs charisma -- the ACURR(A_CHA) multiplier ladder (no ability scores)
+    SKIP: shk.c 3002-3003 -- needs artifacts -- the oartifact x4 inflation (oartifact always 0)
     """
     tmp = getprice(world, item, False)
     if not tmp:
@@ -915,13 +1001,16 @@ def inhishop(world: World, shkp: Monster) -> bool:
 
 def billable(world: World, shkp: Optional[Monster], item: Item) -> bool:
     """C: shk.c#billable (3472-3508) -- does this shopkeeper bill for
-    this item?
+        this item?
 
-    The keeper must exist and be at home (inhishop); the item must not be
-    already on the bill, not a partly-eaten food (FOOD + oeaten), and not
-    no_charge (the hero's own gear).  C's container arm (a no_charge
-    container whose contents are still billable) is a named skip (the
-    demo has no containers).
+        The keeper must exist and be at home (inhishop); the item must not be
+        already on the bill, not a partly-eaten food (FOOD + oeaten), and not
+        no_charge (the hero's own gear).  C's container arm (a no_charge
+        container whose contents are still billable) is a named skip (the
+        demo has no containers).
+
+    SKIP: shk.c 3482-3490 -- needs shop-resident -- the null-keeper lookup arm (the port's caller supplies the keeper)
+    SKIP: shk.c 3495-3507 -- needs containers -- the no_charge container / contained_gold / contained_cost arm (no containers)
     """
     if shkp is None or shkp.eshk is None:
         return False
@@ -938,14 +1027,20 @@ def billable(world: World, shkp: Optional[Monster], item: Item) -> bool:
 
 def add_one_tobill(world: World, shkp: Optional[Monster], item: Item) -> List[Event]:
     """C: shk.c#add_one_tobill (3330-3384) -- put `item` on `shkp`'s
-    bill.
+        bill.
 
-    Not billable -> free (no entry, no message).  A full bill
-    (billct >= BILLSZ) -> "You got that for free!" (no entry).  Otherwise
-    the entry is added -- price = get_cost, bquan = item.quan, name =
-    item.name -- and item.unpaid is set.  C does NOT merge entries (one
-    per item id), so there is no merging here; the glob and
-    record_price_quote arms are named skips.
+        Not billable -> free (no entry, no message).  A full bill
+        (billct >= BILLSZ) -> "You got that for free!" (no entry).  Otherwise
+        the entry is added -- price = get_cost, bquan = item.quan, name =
+        item.name -- and item.unpaid is set.  C does NOT merge entries (one
+        per item id), so there is no merging here; the glob and
+        record_price_quote arms are named skips.
+
+    SKIP: shk.c 3341-3346 -- needs bill-sentinel -- the bill_p null setup (no bill_p in the dict bill)
+    SKIP: shk.c 3356-3362 -- needs containers -- the unbilled OBJ_FREE dealloc (no dummy objects in the port)
+    SKIP: shk.c 3368-3372 -- needs containers -- the dummy / add_to_billobjs arm (used-up items stay on the bill as useup entries)
+    SKIP: shk.c 3374-3381 -- needs glob-pricing -- the globby get_pricing_units multiplier + the owt memo (no globs)
+    SKIP: shk.c 3384 -- needs price-quotes -- record_price_quote (the minseen/maxseen table is not ported)
     """
     if shkp is None or shkp.eshk is None:
         return []
@@ -965,13 +1060,15 @@ def add_one_tobill(world: World, shkp: Optional[Monster], item: Item) -> List[Ev
 def sub_one_frombill(eshk: Eshk, item: Item) -> None:
     """C: shk.c#sub_one_frombill (3683-3711) -- take `item` off the bill.
 
-    A paid item: the entry is deleted and item.unpaid cleared.  A
-    partly-used-up item (bquan > quan -- C splits the difference into a
-    dummy object that stays on the bill) is marked useup on the entry:
-    the debt survives in shop_debt and the name is preserved for the pay
-    message (the item itself is deleted by the useup path, not here).  An
-    item not on the bill but flagged unpaid gets the flag cleared (C's
-    impossible()).
+        A paid item: the entry is deleted and item.unpaid cleared.  A
+        partly-used-up item (bquan > quan -- C splits the difference into a
+        dummy object that stays on the bill) is marked useup on the entry:
+        the debt survives in shop_debt and the name is preserved for the pay
+        message (the item itself is deleted by the useup path, not here).  An
+        item not on the bill but flagged unpaid gets the flag cleared (C's
+        impossible()).
+
+    SKIP: shk.c 3692-3703 -- needs containers -- the used-up split dummy object (the port marks the entry useup instead)
     """
     entry = eshk.bill.get(item.id)
     if entry is None:
@@ -990,11 +1087,13 @@ def sub_one_frombill(eshk: Eshk, item: Item) -> None:
 
 def shop_debt(eshk: Eshk) -> int:
     """C: shk.c#shop_debt (989-999) -- what the hero owes this keeper:
-    debit + the sum of price * bquan over the bill.
+        debit + the sum of price * bquan over the bill.
 
-    In the demo debit stays 0 (the bill IS the debt; C's debit channel is
-    for used-up items and borrowed gold, and pyhack counts used-up entries
-    on the bill instead), so this is the bill total.
+        In the demo debit stays 0 (the bill IS the debt; C's debit channel is
+        for used-up items and borrowed gold, and pyhack counts used-up entries
+        on the bill instead), so this is the bill total.
+
+    SKIP: shk.c 3217-3255 -- needs debt-words -- pay()'s check_credit + money2mon/money2u routing (the port's pay_debt is the arithmetic)
     """
     debt = eshk.debit
     for entry in eshk.bill.values():
@@ -1004,11 +1103,13 @@ def shop_debt(eshk: Eshk) -> int:
 
 def costly_spot(world: World, x: int, y: int) -> bool:
     """C: shk.c#costly_spot (5370-5384) -- may an item on this square
-    cost money?
+        cost money?
 
-    The level has a shop; the square is strictly inside a shop whose
-    keeper is at home (inhishop); and the square is not the keeper's own
-    (a keeper stocking its own counter is not a sale).
+        The level has a shop; the square is strictly inside a shop whose
+        keeper is at home (inhishop); and the square is not the keeper's own
+        (a keeper stocking its own counter is not a sale).
+
+    SKIP: shk.c 5379 -- needs shop-resident -- C's shop_keeper's next_shkp rile side effect (the port's scan is pure)
     """
     if not world.map.flags.has_shop:
         return False
@@ -1072,11 +1173,17 @@ def addupbill(eshkp: Eshk) -> int:
 
 def stolen_value(world: World, shkp: Monster) -> int:
     """C: shk.c#stolen_value (3775-3894), reduced to the 4b model where
-    the bill IS the unpaid goods: the value the hero owes this keeper is
-    the bill total (the debit plus price * bquan).  C's per-item sum
-    (get_pricing_units * get_cost for each unpaid obj, the container /
-    gold halves) collapses to the bill total because 4b bills every
-    picked item at get_cost the moment it is taken."""
+        the bill IS the unpaid goods: the value the hero owes this keeper is
+        the bill total (the debit plus price * bquan).  C's per-item sum
+        (get_pricing_units * get_cost for each unpaid obj, the container /
+        gold halves) collapses to the bill total because 4b bills every
+        picked item at get_cost the moment it is taken.
+
+    SKIP: shk.c 3790-3794 -- needs shop-resident -- find_objowner's shared-wall owner walk (the port's keeper is the room's)
+    SKIP: shk.c 3817-3833 -- needs containers -- the gold / container value sum (no containers; gold stays on its own channel)
+    SKIP: shk.c 3840-3878 -- needs credit -- the peaceful arm (check_credit + the "You owe" lines; the port's robbery is the whole path)
+    SKIP: shk.c 3879-3892 -- needs guards -- the non-peaceful arm (the "Thief!" shout, hot_pursuit, angry_guards)
+    """
     eshkp = shkp.eshk
     assert eshkp is not None  # the MM_ESHK of makemon allocated it
     return shop_debt(eshkp)
@@ -1084,15 +1191,18 @@ def stolen_value(world: World, shkp: Monster) -> int:
 
 def setpaid(world: World, shkp: Monster) -> None:
     """C: shk.c#setpaid (399-434) -- settle the shopkeeper's account:
-    the bill is cleared, the debit / credit / loan zeroed, and the
-    ``unpaid`` mark lifted off every item that was on the bill (the
-    goods are now either paid for or stolen -- either way they are no
-    longer on a bill).
+        the bill is cleared, the debit / credit / loan zeroed, and the
+        ``unpaid`` mark lifted off every item that was on the bill (the
+        goods are now either paid for or stolen -- either way they are no
+        longer on a bill).
 
-    The no_charge marks are left to track_shop (the enter / leave hooks
-    own them); C clears them here too, but in the 4b model they are set
-    and cleared on every shop crossing, so a setpaid in the middle of a
-    shop would undo the next pickup's protection.
+        The no_charge marks are left to track_shop (the enter / leave hooks
+        own them); C clears them here too, but in the 4b model they are set
+        and cleared on every shop crossing, so a setpaid in the middle of a
+        shop would undo the next pickup's protection.
+
+    SKIP: shk.c 405-422 -- needs containers -- the clear_unpaid / clear_no_charge walks (invent, floor, buried, thrown, kicked, monster inventories)
+    SKIP: shk.c 424-427 -- needs containers -- the gb.billobjs dealloc loop (no billobjs chain in the port)
     """
     eshkp = shkp.eshk
     assert eshkp is not None
@@ -1126,10 +1236,13 @@ def rile_shk(shkp: Monster) -> None:
 
 def angry_shk_exists(world: World) -> bool:
     """C: shk.c#angry_shk_exists (1343-1353) -- is any shopkeeper angry
-    (C: ANGRY = !mpeaceful)?  C walks the monster list via next_shkp;
-    here the flat world list filtered by isshk, which is the same read.
-    (The C caller is the kops cleanup, a named skip -- the function
-    exists for the state machine's shape and the tests.)"""
+        (C: ANGRY = !mpeaceful)?  C walks the monster list via next_shkp;
+        here the flat world list filtered by isshk, which is the same read.
+        (The C caller is the kops cleanup, a named skip -- the function
+        exists for the state machine's shape and the tests.)
+
+    SKIP: shk.c 214-231 -- needs shop-resident -- next_shkp (the C walk this replaces; its rile-on-find side effect is not ported)
+    """
     for mon in world.actors.values():
         if mon.isshk and mon.alive and not mon.mpeaceful:
             return True
@@ -1138,14 +1251,16 @@ def angry_shk_exists(world: World) -> bool:
 
 def pacify_shk(shkp: Monster, clear_surcharge: bool) -> None:
     """C: shk.c#pacify_shk (1356-1371) -- make the shopkeeper peaceful
-    (``NOTANGRY = TRUE``) and, when ``clear_surcharge``, undo the
-    surcharge: the flag is cleared and every bill entry's price reduced
-    by (price + 3) // 4 -- C's undo of the (price + 2) // 3 increase
-    (a 100 -> 133 -> 100 round trip).
+        (``NOTANGRY = TRUE``) and, when ``clear_surcharge``, undo the
+        surcharge: the flag is cleared and every bill entry's price reduced
+        by (price + 3) // 4 -- C's undo of the (price + 2) // 3 increase
+        (a 100 -> 133 -> 100 round trip).
 
-    make_happy_shk() passes False (a satisfied keeper keeps the
-    marked-up prices -- the surcharge is the shop's memory of the
-    robbery); the u_entered_shop new-customer reset passes True.
+        make_happy_shk() passes False (a satisfied keeper keeps the
+        marked-up prices -- the surcharge is the shop's memory of the
+        robbery); the u_entered_shop new-customer reset passes True.
+
+    SKIP: shk.c 1361-1362 -- needs bill-sentinel -- the bill_p / billct array walk (the port iterates the dict bill)
     """
     shkp.mpeaceful = True  # C: NOTANGRY(shkp) = TRUE
     eshkp = shkp.eshk
@@ -1158,13 +1273,15 @@ def pacify_shk(shkp: Monster, clear_surcharge: bool) -> None:
 
 def rouse_shk(world: World, shkp: Monster, verbosely: bool = True) -> List[Event]:
     """C: shk.c#rouse_shk (1393-1405) -- wake the shopkeeper (C: the
-    helpless half: a sleeping / paralyzed keeper can move again).
+        helpless half: a sleeping / paralyzed keeper can move again).
 
-    pyhack's helpless is the sleep state (the C msleeping half); the
-    paralysis / frozen halves are named skips (no paralysis in pyhack).
-    C's "wakes up" line comes out when ``verbosely`` and the keeper is
-    visible (C: canspotmon -- here the hero's current sight, the same
-    read the console draws monsters with).
+        pyhack's helpless is the sleep state (the C msleeping half); the
+        paralysis / frozen halves are named skips (no paralysis in pyhack).
+        C's "wakes up" line comes out when ``verbosely`` and the keeper is
+        visible (C: canspotmon -- here the hero's current sight, the same
+        read the console draws monsters with).
+
+    SKIP: shk.c 1396-1404 -- needs paralysis -- the mfrozen / mcanmove halves of C's helpless() (no paralysis in pyhack)
     """
     if not shkp.sleeping:
         return []
@@ -1176,17 +1293,21 @@ def rouse_shk(world: World, shkp: Monster, verbosely: bool = True) -> List[Event
 
 def make_happy_shk(world: World, shkp: Monster) -> List[Event]:
     """C: shk.c#make_happy_shk (1407-1449), reduced -- the keeper is
-    satisfied (paid in full): the anger and the pursuit clear, the
-    robbery is forgiven, and a keeper off its square walks home.
+        satisfied (paid in full): the anger and the pursuit clear, the
+        robbery is forgiven, and a keeper off its square walks home.
 
-    pacify_shk(shkp, FALSE) -- the surcharge STAYS (the marked-up prices
-    are the shop's memory of the robbery) -- then following = 0, robbed
-    = 0 (C: the adjalign half is a named skip, no alignment system), and
-    when the keeper is not at home it is set on its own square (C:
-    home_shk's mnearto, the RLOC_NOMSG half) with the "calms down" / "
-    returns to its shop" lines (the C vanished / cross-level-migration
-    / kops halves are named skips: pyhack's keeper is on the current
-    level and the kops are not ported).
+        pacify_shk(shkp, FALSE) -- the surcharge STAYS (the marked-up prices
+        are the shop's memory of the robbery) -- then following = 0, robbed
+        = 0 (C: the adjalign half is a named skip, no alignment system), and
+        when the keeper is not at home it is set on its own square (C:
+        home_shk's mnearto, the RLOC_NOMSG half) with the "calms down" / "
+        returns to its shop" lines (the C vanished / cross-level-migration
+        / kops halves are named skips: pyhack's keeper is on the current
+        level and the kops are not ported).
+
+    SKIP: shk.c 1416-1417 -- needs alignment -- the adjalign half (no alignment system)
+    SKIP: shk.c 1430-1444 -- needs migration -- the cross-level mdrop_special_objs / migrate_to_level / dismiss_kops / vanished arm (one dungeon)
+    SKIP: shk.c 1448 -- needs kops -- make_happy_shoppers (the kops_gone / pacify_guards cleanup; no kops, no guards)
     """
     wasmad = not shkp.mpeaceful
     eshkp = shkp.eshk
@@ -1215,16 +1336,18 @@ def make_happy_shk(world: World, shkp: Monster) -> List[Event]:
 
 def hot_pursuit(world: World, shkp: Monster) -> None:
     """C: shk.c#hot_pursuit (1461-1476) -- the shopkeeper gives chase:
-    rile_shk (angry + the surcharge) and ``following = True`` (the keeper
-    will pursue the hero; the chase itself is 4d's ``shk_target``,
-    called from core.step's monster turn).
+        rile_shk (angry + the surcharge) and ``following = True`` (the keeper
+        will pursue the hero; the chase itself is 4d's ``shk_target``,
+        called from core.step's monster turn).
 
-    C also records the customer (``strncpy(customer, plname)`` -- here
-    the fixed stand-in, the hero is the only customer) and clears
-    no_charge for every floor item on the level (shopkeeper networking:
-    a stolen item is not for sale in any shop); the 4b model scopes
-    no_charge to the hero's own gear, so that cross-shop clear is a
-    named skip (the pickup already bills per shop).
+        C also records the customer (``strncpy(customer, plname)`` -- here
+        the fixed stand-in, the hero is the only customer) and clears
+        no_charge for every floor item on the level (shopkeeper networking:
+        a stolen item is not for sale in any shop); the 4b model scopes
+        no_charge to the hero's own gear, so that cross-shop clear is a
+        named skip (the pickup already bills per shop).
+
+    SKIP: shk.c 1471-1475 -- needs shop-networking -- the clear_no_charge(fobj) + clear_no_charge_pets cross-shop clear
     """
     if not shkp.isshk:
         return
@@ -1237,16 +1360,21 @@ def hot_pursuit(world: World, shkp: Monster) -> None:
 
 def rob_shop(world: World, shkp: Monster) -> List[Event]:
     """C: shk.c#rob_shop (687-719) -- the hero left the shop with an
-    unpaid bill: the bill becomes a debt, and if it is not covered by
-    credit the shopkeeper is robbed and turns hostile.
+        unpaid bill: the bill becomes a debt, and if it is not covered by
+        credit the shopkeeper is robbed and turns hostile.
 
-    total = stolen_value (the bill total); the hero's credit is applied
-    (a credit that covers the bill pays it off, no robbery); the bill is
-    settled (setpaid); and when there is a net robbery the value goes to
-    ``robbed``, the messages come out ("You escaped the shop without
-    paying!" / "You stole N ... worth of merchandise.") and the keeper
-    gives chase (hot_pursuit).  The Keystone Kops (C: call_kops) are a
-    named skip -- the keeper chases alone.
+        total = stolen_value (the bill total); the hero's credit is applied
+        (a credit that covers the bill pays it off, no robbery); the bill is
+        settled (setpaid); and when there is a net robbery the value goes to
+        ``robbed``, the messages come out ("You escaped the shop without
+        paying!" / "You stole N ... worth of merchandise.") and the keeper
+        gives chase (hot_pursuit).  The Keystone Kops (C: call_kops) are a
+        named skip -- the keeper chases alone.
+
+    SKIP: shk.c 690-691 -- needs credit-report -- the addupbill+debit total read (the port's stolen_value is the reduction)
+    SKIP: shk.c 706-707 -- needs livelog -- the livelog_printf LL_ACHIEVE line (no livelog in pyhack)
+    SKIP: shk.c 712-713 -- needs alignment -- the !Role_if(PM_ROGUE) adjalign (no roles, no alignment)
+    SKIP: shk.c 718 -- needs kops -- the call_kops caller-side (rob_shop returns TRUE; u_left_shop calls kops -- no kops)
     """
     eshkp = shkp.eshk
     assert eshkp is not None
@@ -1283,16 +1411,18 @@ def rob_shop(world: World, shkp: Monster) -> List[Event]:
 
 def block_door(world: World, x: int, y: int) -> Optional[MessageEvent]:
     """C: shk.c#block_door (5812-5843) -- the hero is trying to move
-    onto the square (x, y); does the shopkeeper block the way?
+        onto the square (x, y); does the shopkeeper block the way?
 
-    The square must be the shop's own door (the door tile's room is a
-    shop and (x, y) is eshk.shd), the hero must be inside that shop, and
-    the keeper must be alive, at home on its own square, with something
-    to collect (debit, a bill or a robbery).  Then the keeper "blocks
-    your way" and the move is refused.
+        The square must be the shop's own door (the door tile's room is a
+        shop and (x, y) is eshk.shd), the hero must be inside that shop, and
+        the keeper must be alive, at home on its own square, with something
+        to collect (debit, a bill or a robbery).  Then the keeper "blocks
+        your way" and the move is refused.
 
-    A closed shop (no keeper at home, or a dead keeper) does not block;
-    the Invis half of C's message is a named skip (no invisibility).
+        A closed shop (no keeper at home, or a dead keeper) does not block;
+        the Invis half of C's message is a named skip (no invisibility).
+
+    SKIP: shk.c 5836 -- needs paralysis -- the !helpless(shkp) disjunct (the port's alive check stands in; no paralysis)
     """
     tile = world.map.tile_at((x, y))
     if tile.typ != TerrainType.DOOR:
@@ -1324,18 +1454,20 @@ def block_door(world: World, x: int, y: int) -> Optional[MessageEvent]:
 
 def alter_cost(world: World, item: Item, amt: int = 0) -> None:
     """C: shk.c#alter_cost (3258-3278) -- the item's cost changed (an
-    enchantment, a trap) while it is on a shop bill: update the billed
-    price.
+        enchantment, a trap) while it is on a shop bill: update the billed
+        price.
 
-    ``amt`` 0 means "reprice at the regular shop price" (get_cost); a
-    positive amt forces that price; a negative amt forces abs(amt) even
-    when it is below the old cost.  The price only goes UP unless amt is
-    negative (C: ``if (new_price > bp->price || amt < 0)``), so a
-    de-enchantment never refunds the bill.
+        ``amt`` 0 means "reprice at the regular shop price" (get_cost); a
+        positive amt forces that price; a negative amt forces abs(amt) even
+        when it is below the old cost.  The price only goes UP unless amt is
+        negative (C: ``if (new_price > bp->price || amt < 0)``), so a
+        de-enchantment never refunds the bill.
 
-    Called from the enchant-weapon / enchant-armor scroll effects (C: the
-    EF_PAY half of read.c -- the scroll marks the billed item up) and a
-    no-op when the item is not on a bill.
+        Called from the enchant-weapon / enchant-armor scroll effects (C: the
+        EF_PAY half of read.c -- the scroll marks the billed item up) and a
+        no-op when the item is not on a bill.
+
+    SKIP: shk.c 3273 -- needs inventory-redraw -- update_inventory() after a price change (the port's display refreshes on its own cadence)
     """
     for mon in world.actors.values():
         if not mon.isshk or mon.eshk is None:
@@ -1369,15 +1501,19 @@ def _move_pack(world: World, hero: Monster, keeper: Monster) -> None:
 
 def paybill(world: World, croaked: int = 1) -> List[Event]:
     """C: shk.c#paybill (2506-2592) -- when the hero dies (croaked 1),
-    quits (0) or escapes (-1), a shopkeeper may take the hero's
-    possessions.
+        quits (0) or escapes (-1), a shopkeeper may take the hero's
+        possessions.
 
-    The priority (C's): 1) the keeper of the shop the hero is inside who
-    is owed something, 2) that keeper even when not owed, 3) any keeper
-    the hero owes, 4) an angry / following keeper, 5) a local keeper.
-    The highest-priority keeper takes first (inherits); the rest are
-    settled (the C ``mongone`` of a non-local keeper is a named skip -- a
-    dead hero's game is over).
+        The priority (C's): 1) the keeper of the shop the hero is inside who
+        is owed something, 2) that keeper even when not owed, 3) any keeper
+        the hero owes, 4) an angry / following keeper, 5) a local keeper.
+        The highest-priority keeper takes first (inherits); the rest are
+        settled (the C ``mongone`` of a non-local keeper is a named skip -- a
+        dead hero's game is over).
+
+    SKIP: shk.c 2526-2528 -- needs repo-loc -- the gr.repo reset (no bones repo channel)
+    SKIP: shk.c 2541-2542 -- needs shop-resident -- the next_shkp walk (the port scans world.actors)
+    SKIP: shk.c 2615 -- needs invisibility -- the minvis / perminvis clearing (no invisibility)
     """
     if croaked < 0:
         return []  # C: escaped the dungeon, no inheritance
@@ -1419,16 +1555,22 @@ def paybill(world: World, croaked: int = 1) -> List[Event]:
 
 def inherits(world: World, shkp: Monster, numsk: int, croaked: int) -> List[Event]:
     """C: shk.c#inherits (2598-2701), reduced -- does this shopkeeper
-    take the hero's inventory when the hero dies?
+        take the hero's inventory when the hero dies?
 
-    The first shopkeeper (numsk 1) decides: die in the shop with a
-    peaceful keeper and nothing owed -> it gratefully inherits all; a
-    debt / robbery -> it takes the owed amount (or all, when the debt
-    exceeds the gold or the hero is in the shop), the gold moves to the
-    keeper (money2mon), and a paid-in-full keeper is pacified.  A second
-    shopkeeper (numsk > 1) only records its share (the first already took
-    the pack -- C's "first-come already took everything").  The bill is
-    settled (setpaid) either way.
+        The first shopkeeper (numsk 1) decides: die in the shop with a
+        peaceful keeper and nothing owed -> it gratefully inherits all; a
+        debt / robbery -> it takes the owed amount (or all, when the debt
+        exceeds the gold or the hero is in the shop), the gold moves to the
+        keeper (money2mon), and a paid-in-full keeper is pacified.  A second
+        shopkeeper (numsk > 1) only records its share (the first already took
+        the pack -- C's "first-come already took everything").  The bill is
+        settled (setpaid) either way.
+
+    SKIP: shk.c 2619-2631 -- needs corpse-look -- the numsk>1 "looks at your corpse" line + the taken=uinshop return
+    SKIP: shk.c 2635-2643 -- needs gravesickness -- the u.ugrave_arise < LOW_PM disjunct of the grateful-inherit arm (no grave-arise state)
+    SKIP: shk.c 2656-2662 -- needs corpse-look -- the "wakes up and comes and takes" helpless / m_next2u wording
+    SKIP: shk.c 2679-2683 -- needs customer-name -- the "the N zorkmids you owed it" customer-wording arm (one hero: always "you")
+    SKIP: shk.c 2689-2694 -- needs repo-loc -- the rouse_shk / home_shk / set_repo_loc tail (no bones repo)
     """
     eshkp = shkp.eshk
     assert eshkp is not None
@@ -1500,23 +1642,35 @@ def inherits(world: World, shkp: Monster, numsk: int, croaked: int) -> List[Even
 
 def shk_chat(world: World, shkp: Monster) -> List[Event]:
     """C: shk.c#shk_chat (5542-5623) -- the keeper's one-line comment
-    (the answer to the ``TalkCommand``).
+        (the answer to the ``TalkCommand``).
 
-    C's branch ladder, in C's order: an angry keeper mentions how much
-    it dislikes its customers (non-paying when robbed, else rude); a
-    following keeper asks after the customer it was looking for (a
-    different one drops the pursuit, the same one hears the "forgot to
-    pay" line); a keeper with a bill gives the BILL TOTAL (addupbill +
-    debit); then the debit reminder, the credit encouragement, the
-    robbery complaint, the surcharge warning, and the business is
-    bad / good lines from the keeper's purse (money_cnt under 50 / over
-    4000, C's shkmoney reads), with the shoplifters fallback (the C
-    izchak line is a named skip -- no towns).  A monster of the
-    shopkeeper type that is not actually a keeper (C: an animated
-    shopkeeper statue) asks about untended shops instead.
+        C's branch ladder, in C's order: an angry keeper mentions how much
+        it dislikes its customers (non-paying when robbed, else rude); a
+        following keeper asks after the customer it was looking for (a
+        different one drops the pursuit, the same one hears the "forgot to
+        pay" line); a keeper with a bill gives the BILL TOTAL (addupbill +
+        debit); then the debit reminder, the credit encouragement, the
+        robbery complaint, the surcharge warning, and the business is
+        bad / good lines from the keeper's purse (money_cnt under 50 / over
+        4000, C's shkmoney reads), with the shoplifters fallback (the C
+        izchak line is a named skip -- no towns).  A monster of the
+        shopkeeper type that is not actually a keeper (C: an animated
+        shopkeeper statue) asks about untended shops instead.
 
-    The Deaf / muteshk alternate lines and the hero-name slots are named
-    skips (the verbalized halves, the name dropped).
+        The Deaf / muteshk alternate lines and the hero-name slots are named
+        skips (the verbalized halves, the name dropped).
+
+    SKIP: shk.c 5565 -- needs deafness -- the mentions / indicates verb pair (the port always verbalizes)
+    SKIP: shk.c 5568-5574 -- needs customer-name -- the looking-for-a-DIFFERENT-customer arm (one hero: always the hero)
+    SKIP: shk.c 5580-5583 -- needs deafness -- the forgot-to-pay Deaf/muteshk alternate (the taps-on-the-arm line)
+    SKIP: shk.c 5590 -- needs deafness -- the says / indicates verb pair of the bill line
+    SKIP: shk.c 5595 -- needs deafness -- the reminds-you / indicates pair of the debit line
+    SKIP: shk.c 5603 -- needs deafness -- the complains / indicates-concern pair of the robbery line
+    SKIP: shk.c 5606 -- needs deafness -- the warns-you / indicates pair of the surcharge line
+    SKIP: shk.c 5611 -- needs deafness -- the complains / indicates pair of the bad-business line
+    SKIP: shk.c 5615 -- needs deafness -- the says / indicates pair of the good-business line
+    SKIP: shk.c 5616-5618 -- needs towns -- the is_izchak line (no towns; the shoplifters fallback answers instead)
+    SKIP: shk.c 5620 -- needs deafness -- the shoplifters-line Deaf/muteshk gate
     """
     if not shkp.isshk:
         return [
@@ -1584,12 +1738,16 @@ def shk_chat(world: World, shkp: Monster) -> List[Event]:
 
 def talk(world: World, rng) -> List[Event]:
     """C: talk.c's dotal ('t'), reduced to the shopkeeper half -- the
-    target is the keeper of the shop the hero stands in, failing that a
-    keeper adjacent to the hero; the keeper answers with shk_chat.
+        target is the keeper of the shop the hero stands in, failing that a
+        keeper adjacent to the hero; the keeper answers with shk_chat.
 
-    C's target walk (any visible monster, each with its own talk.c
-    answer) is a named skip: pyhack has no monster-target selection
-    (PLAN-INVENT.md phase G) and no non-keeper talk answers.
+        C's target walk (any visible monster, each with its own talk.c
+        answer) is a named skip: pyhack has no monster-target selection
+        (PLAN-INVENT.md phase G) and no non-keeper talk answers.
+
+    SKIP: sounds.c 1265-1281 -- needs polypath -- dochat's cannot-speak / choking / swallowed / underwater gates (no polymorph, no swallow)
+    SKIP: sounds.c 1282-1290 -- needs shop-object -- the standing-on-shop-stock price_quote arm (the keeper answers the chat instead)
+    SKIP: sounds.c 1294-1420 -- needs menu -- dochat's getdir target walk + per-monster answers (the port picks the shop keeper or an adjacent one)
     """
     hero = world.hero
     target: Optional[Monster] = None
@@ -1621,23 +1779,32 @@ def _shop_name(eshkp: Eshk) -> str:
 
 def shk_entered(world: World, shkp: Optional[Monster]) -> List[Event]:
     """C: shk.c#u_entered_shop (750-917), the greeting half -- the keeper
-    greets the hero on entering the shop, fired from track_shop's entry
-    branch.
+        greets the hero on entering the shop, fired from track_shop's entry
+        branch.
 
-    A shop with no keeper, a dead one, or a keeper that is not at home
-    (C's !inhishop: chasing the hero, or dead -- C's shkgone clears the
-    resident, pyhack's alive check stands in) is DESERTED: the C
-    deserted_shop() line ("This shop is / seems to be deserted / is
-    untended" by the monster count in the room, the sensed half -- the
-    C empty_shops once-per-game repeat suppression is a named skip).
-    A keeper at home runs C's ladder: the new-customer reset (visitct /
-    following / pacify_shk(TRUE) -- the single-player reduction, the
-    fixed stand-in customer, see the module docstring), then no dialogue
-    while the keeper is asleep or following (the C muteshk / following
-    guard), then the anger / surcharge / robbed / welcome lines by the
-    keeper's state (the welcome carries the visitct " again").  The C
-    Invis half and the pick-axe / mount "leave it outside" blocking are
-    named skips.
+        A shop with no keeper, a dead one, or a keeper that is not at home
+        (C's !inhishop: chasing the hero, or dead -- C's shkgone clears the
+        resident, pyhack's alive check stands in) is DESERTED: the C
+        deserted_shop() line ("This shop is / seems to be deserted / is
+        untended" by the monster count in the room, the sensed half -- the
+        C empty_shops once-per-game repeat suppression is a named skip).
+        A keeper at home runs C's ladder: the new-customer reset (visitct /
+        following / pacify_shk(TRUE) -- the single-player reduction, the
+        fixed stand-in customer, see the module docstring), then no dialogue
+        while the keeper is asleep or following (the C muteshk / following
+        guard), then the anger / surcharge / robbed / welcome lines by the
+        keeper's state (the welcome carries the visitct " again").  The C
+        Invis half and the pick-axe / mount "leave it outside" blocking are
+        named skips.
+
+    SKIP: shk.c 787-794 -- needs customer-name -- the strncmpi(customer, plname) new-customer comparison (the port's fixed stand-in: first entry only)
+    SKIP: shk.c 796 -- needs mute -- the muteshk half of the no-dialog guard (the port's sleep / following guards only)
+    SKIP: shk.c 799-809 -- needs invisibility -- the "senses your presence" Invis head
+    SKIP: shk.c 814-822 -- needs deafness -- the angry Deaf/muteshk alternates (the ROLL_FROM(angrytexts) roll)
+    SKIP: shk.c 824-831 -- needs deafness -- the surcharge Deaf/muteshk alternates (the verbalize / atmosphere pair)
+    SKIP: shk.c 833-840 -- needs deafness -- the robbed Deaf alternate (the inventory-list line)
+    SKIP: shk.c 842-852 -- needs deafness -- the welcome Deaf/muteshk alternates (the verbalize / You-enter pair)
+    SKIP: shk.c 855-915 -- needs pick-axe -- the teleport-entry pick-axe / steed block + the dochug extra move
     """
     map_ = world.map
     room = map_.room_at(world.hero.pos)
@@ -1681,10 +1848,13 @@ def shk_entered(world: World, shkp: Optional[Monster]) -> List[Event]:
 def _deserted_line(world: World, room: Optional[Room]) -> str:
     """C: shk.c#deserted_shop (721-747) -- the untended-shop line.
 
-    C counts the monsters in the room (n) and the ones the hero senses
-    (m): no monsters -> "is deserted", all sensed -> "is untended",
-    some hidden -> "seems to be untended" (the C Blind feedback-
-    blurring half is a named skip -- no blind feedback here).
+        C counts the monsters in the room (n) and the ones the hero senses
+        (m): no monsters -> "is deserted", all sensed -> "is untended",
+        some hidden -> "seems to be untended" (the C Blind feedback-
+        blurring half is a named skip -- no blind feedback here).
+
+    SKIP: shk.c 735-737 -- needs mimic -- the M_AP_TYPE disguise disjunct of the sensemon count (no disguises)
+    SKIP: shk.c 742 -- needs blind-feedback -- the Blind && !telepat n++ feedback-blurring (no blind feedback here)
     """
     n = 0
     m = 0
@@ -1705,17 +1875,20 @@ def _deserted_line(world: World, room: Optional[Room]) -> str:
 
 def shk_left(world: World, shkp: Monster) -> List[Event]:
     """C: shk.c#u_left_shop (578-625), the intimidation half -- the
-    keeper's warning on leaving with an unsettled bill, fired from
-    track_shop's leave branch BEFORE the robbery's lines.
+        keeper's warning on leaving with an unsettled bill, fired from
+        track_shop's leave branch BEFORE the robbery's lines.
 
-    C fires this when the hero steps onto the shop's boundary (still
-    "inside" for C's in_rooms) and may still turn back and pay; the
-    robbery fires on the next move, fully outside.  pyhack's
-    strictly-inside model (PLAN-SPECIAL-ROOMS.md §5.6) makes the door
-    square *outside*, so the warning and the robbery land on the same
-    move (module docstring, the named collapse).  The line is the not-
-    upset / upset pair by the surcharge (the C plname / Deaf / muteshk
-    halves are named skips).
+        C fires this when the hero steps onto the shop's boundary (still
+        "inside" for C's in_rooms) and may still turn back and pay; the
+        robbery fires on the next move, fully outside.  pyhack's
+        strictly-inside model (PLAN-SPECIAL-ROOMS.md §5.6) makes the door
+        square *outside*, so the warning and the robbery land on the same
+        move (module docstring, the named collapse).  The line is the not-
+        upset / upset pair by the surcharge (the C plname / Deaf / muteshk
+        halves are named skips).
+
+    SKIP: shk.c 603-605 -- needs shkgone -- the dead / teleported keeper guard (the port's inhishop check stands in)
+    SKIP: shk.c 611-613 -- needs mute -- the muteshk guard + the verbalize arm (the port always speaks)
     """
     eshkp = shkp.eshk
     assert eshkp is not None
@@ -1727,25 +1900,31 @@ def shk_left(world: World, shkp: Monster) -> List[Event]:
 
 def shk_target(world: World, shkp: Monster) -> Optional[Pos]:
     """C: shk.c#shk_move (4901-5015), the target half -- where the
-    keeper moves this turn (the pre-Wave-75 greedy stand-in; the
-    C-faithful ``shk_move`` below is what mmove's arm now runs, and
-    this walk stays only for callers that need a bare target).
+        keeper moves this turn (the pre-Wave-75 greedy stand-in; the
+        C-faithful ``shk_move`` below is what mmove's arm now runs, and
+        this walk stays only for callers that need a bare target).
 
-    Superseded by ``shk_move`` (Wave 75): it drops the greedy step for
-    C's own target ladder + ``move_special`` walk.  Kept because the
-    target question ("where does this keeper want to go") is still the
-    honest reduction of C's ladder for a caller without a walk.
+        Superseded by ``shk_move`` (Wave 75): it drops the greedy step for
+        C's own target ladder + ``move_special`` walk.  Kept because the
+        target question ("where does this keeper want to go") is still the
+        honest reduction of C's ladder for a caller without a walk.
 
-    C's ladder, reduced: a FOLLOWING keeper chases the hero (the C
-    holetime / m_move deferral halves collapse into the same target --
-    the greedy chase is m_move in C too); an ANGRY keeper that can see
-    the hero (C: mcansee && m_canseeu) pursues it; every other keeper
-    walks HOME (its own square, C: the gtx/gty = eshk->shk default) and
-    stands once it gets there (C: the GDIST < 3 return 0 for a settled
-    keeper at rest).  The named skips are in the module docstring: the
-    M2_GREEDY gold pickup, the chase lines, the door-stance logic
-    (uondoor / badinv / avoid / satdoor / onlineu), shk_fixes_damage,
-    and after_shk_move.
+        C's ladder, reduced: a FOLLOWING keeper chases the hero (the C
+        holetime / m_move deferral halves collapse into the same target --
+        the greedy chase is m_move in C too); an ANGRY keeper that can see
+        the hero (C: mcansee && m_canseeu) pursues it; every other keeper
+        walks HOME (its own square, C: the gtx/gty = eshk->shk default) and
+        stands once it gets there (C: the GDIST < 3 return 0 for a settled
+        keeper at rest).  The named skips are in the module docstring: the
+        M2_GREEDY gold pickup, the chase lines, the door-stance logic
+        (uondoor / badinv / avoid / satdoor / onlineu), shk_fixes_damage,
+        and after_shk_move.
+
+    SKIP: monmove.c 1012 -- needs m2-greedy -- the likes_gold gold-pickup arm (mondata.h 143; the keeper does not pick up dropped gold -- the plan says it can wait)
+    SKIP: shk.c 4961 -- needs holes -- the holetime() target disjunct (no holes: the arm reduces to ``following``)
+    SKIP: shk.c 4925-4954 -- needs follow-msg -- the chase lines + gf.followmsg throttle + rn2(9) rile roll (no draw is spent)
+    SKIP: shk.c 4985-4996 -- needs door-stance -- the uondoor / badinv / avoid / satdoor block (avoid stays FALSE)
+    SKIP: shk.c 4914-4915 -- needs repair -- shk_fixes_damage (no repair system in pyhack)
     """
     hero = world.hero
     if not hero.alive:
@@ -1769,24 +1948,32 @@ def _distu(pos: Pos, hero: Pos) -> int:
 
 def shk_move(world: World, shkp: Monster, rng) -> Tuple[int, List[Event]]:
     """C: shk.c#shk_move (4901-5015) -- the shopkeeper's turn (the
-    mmove arm's dispatch; Wave 75).  Returns C's (code, events) pair:
-    1 moved, 0 didn't, -1 let m_move do it, -2 died.
+        mmove arm's dispatch; Wave 75).  Returns C's (code, events) pair:
+        1 moved, 0 didn't, -1 let m_move do it, -2 died.
 
-    The live subset: the udist < 3 attack head (4917-4924 -- the grid
-    bug disjunct is dead, no grid bugs; the Conflict disjunct is dead,
-    no conflict; the C Displaced line a named skip), the following /
-    holetime target arm (4961-4972 -- holetime() dead, no holes: the
-    disjunct reduces to ``following``; the C chase lines of 4925-4954
-    stay the module docstring's named skip, INCLUDING their rn2(9)
-    rile roll -- no die is spent for them), the -1 deferral (4969-4970:
-    a following, unpaid keeper more than 4 squares from the hero is
-    left to the generic m_move), the ANGRY-sees-hero arm (4973-4979),
-    the GDIST < 3 rest rule (4998-5004 -- the Invis / u.usteed disjunct
-    dead, no invisibility / steeds), and the move_special call
-    (5009-5010).  The door-stance logic (4985-4996: uondoor / badinv /
-    satdoor / the pick-axe park) and after_shk_move (5011-5012) are
-    NAMED SKIPS -- see the module docstring; the keeper's avoid stays
-    FALSE, the C default of every live path here.
+        The live subset: the udist < 3 attack head (4917-4924 -- the grid
+        bug disjunct is dead, no grid bugs; the Conflict disjunct is dead,
+        no conflict; the C Displaced line a named skip), the following /
+        holetime target arm (4961-4972 -- holetime() dead, no holes: the
+        disjunct reduces to ``following``; the C chase lines of 4925-4954
+        stay the module docstring's named skip, INCLUDING their rn2(9)
+        rile roll -- no die is spent for them), the -1 deferral (4969-4970:
+        a following, unpaid keeper more than 4 squares from the hero is
+        left to the generic m_move), the ANGRY-sees-hero arm (4973-4979),
+        the GDIST < 3 rest rule (4998-5004 -- the Invis / u.usteed disjunct
+        dead, no invisibility / steeds), and the move_special call
+        (5009-5010).  The door-stance logic (4985-4996: uondoor / badinv /
+        satdoor / the pick-axe park) and after_shk_move (5011-5012) are
+        NAMED SKIPS -- see the module docstring; the keeper's avoid stays
+        FALSE, the C default of every live path here.
+
+    SKIP: shk.c 4917-4918 -- needs grid-bugs -- the PM_GRID_BUG disjunct of the udist < 3 head (no grid bugs)
+    SKIP: shk.c 4919 -- needs conflict -- the Conflict / resist_conflict disjunct (no conflict)
+    SKIP: shk.c 4920-4921 -- needs displaced -- the "displaced image doesn't fool" Displaced line (no displaced images)
+    SKIP: shk.c 4925-4954 -- needs follow-msg -- the chase lines + gf.followmsg + rn2(9) rile roll (no draw is spent)
+    SKIP: shk.c 4982 -- needs steed -- the Invis / u.usteed avoid disjunct (no invisibility, no steeds)
+    SKIP: shk.c 4985-4996 -- needs door-stance -- the uondoor / badinv / satdoor / avoid block (avoid stays FALSE)
+    SKIP: shk.c 5011-5012 -- needs after-shk-move -- after_shk_move's bill_p sentinel reset (no bill_p in the dict bill)
     """
     from .priest import move_special  # local import: priest imports nothing cyclic
 
@@ -1874,17 +2061,20 @@ def shk_move(world: World, shkp: Monster, rng) -> Tuple[int, List[Event]]:
 
 def track_shop(world: World, newpos: Pos) -> List[Event]:
     """C: check_special_room()'s shop half (hack.c) -- update the hero's
-    `in_shop` and mark / clear no_charge on entering / leaving a shop.
+        `in_shop` and mark / clear no_charge on entering / leaving a shop.
 
-    Called from core.step's room-entry hook on every hero move.  On entry
-    the hero's carried non-coin gear is marked no_charge (your own gear is
-    never billed, C 3094-3098) and the keeper greets the hero (4d's
-    shk_entered, the u_entered_shop greeting); on leave the no_charge marks
-    are cleared (unpaid items stay) and an unsettled bill gets the 4d leave
-    warning (shk_left, the u_left_shop "please pay" line) before the 4c
-    robbery (rob_shop -- the bill becomes eshk.robbed and the keeper turns
-    hostile).  A level-change / teleport leave does not re-run this hook
-    (a named skip, see the module docstring).
+        Called from core.step's room-entry hook on every hero move.  On entry
+        the hero's carried non-coin gear is marked no_charge (your own gear is
+        never billed, C 3094-3098) and the keeper greets the hero (4d's
+        shk_entered, the u_entered_shop greeting); on leave the no_charge marks
+        are cleared (unpaid items stay) and an unsettled bill gets the 4d leave
+        warning (shk_left, the u_left_shop "please pay" line) before the 4c
+        robbery (rob_shop -- the bill becomes eshk.robbed and the keeper turns
+        hostile).  A level-change / teleport leave does not re-run this hook
+        (a named skip, see the module docstring).
+
+    SKIP: hack.c 3633-3634 -- needs teleport -- the u_left_shop(newlev) call on a level change (a scroll-of-teleport leave is a named escape)
+    SKIP: shk.c 586-601 -- needs boundary-grace -- the C boundary grace of u_left_shop (the port's strictly-inside model collapses it; module docstring)
     """
     hero = world.hero
     old_in_shop = hero.in_shop
@@ -1996,20 +2186,28 @@ def pay_debt(eshkp: Eshk, amount: int) -> None:
 
 def do_pay(world: World, rng) -> List[Event]:
     """C: shk.c#dopay (1758-2043), simplified to pay-all (the plan's
-    4b; 4d adds the satisfaction): the hero pays every item on the bill
-    of the shop they stand in -- and, when the keeper is angry or
-    following, the full robbery on top of it (C's "compensate for the
-    losses" branch reduced to pay-all), which settles the keeper
-    (make_happy_shk: the anger / pursuit clear, the robbery is forgiven,
-    a keeper off its square goes home).
+        4b; 4d adds the satisfaction): the hero pays every item on the bill
+        of the shop they stand in -- and, when the keeper is angry or
+        following, the full robbery on top of it (C's "compensate for the
+        losses" branch reduced to pay-all), which settles the keeper
+        (make_happy_shk: the anger / pursuit clear, the robbery is forgiven,
+        a keeper off its square goes home).
 
-    The named simplifications: C hunts for the nearest keeper and offers
-    an itemized `y` menu; here the keeper is the room keeper of the shop
-    room the hero stands in and every entry is paid at once.  No stashed
-    gold, no loan channel, no `$` financial report; C's "after blood, not
-    gold" refusal and the 1000-gold-appeasement / partial-compensation
-    branches are named skips (the pay-all model pays the full robbery and
-    the keeper calms).
+        The named simplifications: C hunts for the nearest keeper and offers
+        an itemized `y` menu; here the keeper is the room keeper of the shop
+        room the hero stands in and every entry is paid at once.  No stashed
+        gold, no loan channel, no `$` financial report; C's "after blood, not
+        gold" refusal and the 1000-gold-appeasement / partial-compensation
+        branches are named skips (the pay-all model pays the full robbery and
+        the keeper calms).
+
+    SKIP: shk.c 1793-1865 -- needs menu -- the keeper-selection walk (the port pays the room keeper)
+    SKIP: shk.c 1885-1911 -- needs stashed-gold -- the non-resident peaceful payment + stashed-gold branches
+    SKIP: shk.c 1921-1936 -- needs blood-not-gold -- the "after blood, not gold" / partial-compensation branch (the port pays the full robbery)
+    SKIP: shk.c 1937-1958 -- needs appeasement -- the 1000-gold appeasement of an angry, un-robbed keeper
+    SKIP: shk.c 1968-2014 -- needs debt-words -- the debit-first payment wording (pay_debt is the arithmetic)
+    SKIP: shk.c 2019-2024 -- needs itemized-pay -- make_itemized_bill / pay_billed_items (the pay-all model replaces them)
+    SKIP: shk.c 2241-2324 -- needs itemized-pay -- dopayobj (the per-entry payment the pay-all loop inlines)
     """
     hero = world.hero
     roomno = inside_shop(world.map, hero.pos)
