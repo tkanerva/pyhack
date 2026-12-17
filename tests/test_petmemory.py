@@ -283,19 +283,23 @@ def test_ogoal_is_cleared_when_the_goal_is_not_the_hero():
     from core.mkobj import coarse_otype
     from core.objects import OBJECTS
 
-    row = OBJECTS[int(O.CARROT)]
-    carrot = Item(
+    # RE-GROUNDED in the typed-food-rows wave: a MEATBALL (C
+    # 1059-1064: DOGFOOD for a carnivore) -- the carrot is MANFOOD for
+    # a plain carnivore now (C 1101-1102) and is NOT a goal rank
+    # (C 545's `otyp < MANFOOD` gate)
+    row = OBJECTS[int(O.MEATBALL)]
+    meatball = Item(
         id="c_1",
-        otype=coarse_otype(int(O.CARROT)),
+        otype=coarse_otype(int(O.MEATBALL)),
         name=row.name,
-        otyp=int(O.CARROT),
+        otyp=int(O.MEATBALL),
         oclass=int(row.oclass),
         pos=(9, 4),
         lev=1,
         dknown=True,
         corpsenm=-1,
     )
-    w.items[carrot.id] = carrot
+    w.items[meatball.id] = meatball
     # the dogfood lottery (99: no resist) then the food goal wins
     appr, goal = dogmove.dog_goal(w, dog, 0, 6, False, SeqRng(99))
     assert goal == (9, 4)  # the food goal, not the hero

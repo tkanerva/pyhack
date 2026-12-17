@@ -370,21 +370,44 @@ def test_dog_invent_fetch_arm_nofetch_class():
 def test_dog_invent_eat_arm_eats_food_on_its_square():
     """C 437-443: a pet standing on edible food EATS it (j == 1 --
     the move is spent).  The eat arm's gate is `edible <= CADAVER`
-    (the carrot is DOGFOOD, rank 0) + could_reach_item.  Draws: the
-    dogfood obj_resists lottery only (preset 99: no resist); the eat
-    itself is draw-free."""
+    + could_reach_item.  RE-GROUNDED in the typed-food-rows wave: the
+    fixture food is a MEATBALL (C 1059-1064: DOGFOOD for a carnivore,
+    rank 0 <= CADAVER) -- the carrot is MANFOOD for a plain carnivore
+    now (C 1101-1102) and MANFOOD fails the `edible <= CADAVER` gate
+    (a non-starving pet does NOT eat it).  Draws: the dogfood
+    obj_resists lottery only (preset 99: no resist); the eat itself is
+    draw-free."""
     w = _world()
     dog = _mon("dog", apport=12, hp=5, max_hp=10)
     w.actors[dog.id] = dog
     _fill_sight(w)
-    carrot = _typed(w, 1, int(O.CARROT), (8, 4))
+    meatball = _typed(w, 1, int(O.MEATBALL), (8, 4))
     # TWO dogfood lotteries (both preset 99: no resist): the eat arm's
     # own `dogfood` gate (C 437) AND dog_eat's reward-arm `dogfood`
     # (C 317 -- unconditional, it runs before the invlet test)
     j, events = dogmove.dog_invent(w, dog, 5, SeqRng(99, 99))
     assert j == 1  # ate -- the move is spent
-    assert carrot.id not in w.items  # consumed
+    assert meatball.id not in w.items  # consumed
     assert any("eats" in t for t in _texts(events))
+
+
+def test_dog_invent_eat_arm_refuses_manfood_when_not_starving():
+    """C 439-443: a non-starving pet does NOT eat a MANFOOD item --
+    the eat arm's `edible <= CADAVER` gate fails and the FETCH lottery
+    runs instead (the carry path).  The typed-food-rows wave's
+    re-ground of the carrot arm (C 1101-1102: MANFOOD for a plain
+    carnivore).  Draws: the eat arm's dogfood lottery (preset 99),
+    then the fetch lottery `rn2(20)` (preset 99 >= apport+3=15: the
+    lottery MISSES -- no fetch die)."""
+    w = _world()
+    dog = _mon("dog", apport=12)
+    w.actors[dog.id] = dog
+    _fill_sight(w)
+    carrot = _typed(w, 1, int(O.CARROT), (8, 4))
+    j, events = dogmove.dog_invent(w, dog, 5, SeqRng(99, 99))
+    assert j == 0  # not eaten -- the fetch lottery missed
+    assert carrot.id in w.items  # the carrot stays on the floor
+    assert carrot.carrier is None
 
 
 def test_dog_invent_eat_arm_starving_pet_eats_accfood():
@@ -426,14 +449,17 @@ def test_dog_invent_cursed_item_is_not_fetched():
     w.actors[dog.id] = dog
     carrot = _typed(w, 1, int(O.CARROT), (8, 4))
     carrot.cursed = True
-    # the dogfood lotteries (99: no resist) -- the cursed carrot is
-    # DOGFOOD for a carnivore (C 1035's arm is non-carnivore-only), so
-    # the EAT arm takes it (edible <= CADAVER) -- a cursed food is still
-    # eaten!  TWO dice: the eat arm's gate AND dog_eat's reward arm
-    # (C 317, unconditional before the invlet test).
+    # the dogfood lottery (99: no resist) -- the cursed carrot ranks
+    # through the regular carrot arm (C 1035's refusal is
+    # non-carnivore-only): MANFOOD now (the typed-food-rows wave's
+    # re-ground), so the EAT arm's `edible <= CADAVER` gate FAILS and
+    # the FETCH lottery runs instead -- `rn2(20)` = 99 >= apport+3=15:
+    # the lottery MISSES, no fetch die.  ONE die total; the cursed
+    # carrot is never fetched.
     j, events = dogmove.dog_invent(w, dog, 5, SeqRng(99, 99))
-    assert j == 1  # eaten, not fetched
-    assert carrot.id not in w.items
+    assert j == 0  # not eaten, not fetched
+    assert carrot.id in w.items
+    assert carrot.carrier is None
 
 
 # ------------------------------------------------------------
@@ -496,19 +522,22 @@ def test_dog_move_eat_arm_returns_mmove_moved():
     MMOVE_MOVED, monmove.c 1472 -- and the port's eat path returns
     before the walk tail, so no trap / door / pickup runs).  Draws: TWO
     dogfood lotteries (the eat arm's gate, C 437; dog_eat's reward arm,
-    C 317 -- both preset 99: no resist)."""
+    C 317 -- both preset 99: no resist).  RE-GROUNDED in the
+    typed-food-rows wave: the fixture food is a MEATBALL (C 1059-1064:
+    DOGFOOD for a carnivore) -- the carrot is MANFOOD for a plain
+    carnivore now (C 1101-1102) and fails the eat gate."""
     w = _world(hero=make_hero(pos=(2, 2)))
     dog = _mon("dog", pos=(8, 4), apport=12, hp=5, max_hp=10)
     w.actors[dog.id] = dog
     _fill_sight(w)
-    carrot = _typed(w, 1, int(O.CARROT), (8, 4))
+    meatball = _typed(w, 1, int(O.MEATBALL), (8, 4))
     mmoved, events = monmove.mmove(w, dog, SeqRng(99, 99))
     assert mmoved == monmove.MMOVE_MOVED
     # the eat spent the move: dog_move returned at the head, the walk
     # never ran (the dog is still on its square -- the goal scan and
     # the selection loop never executed)
     assert dog.pos == (8, 4)
-    assert carrot.id not in w.items
+    assert meatball.id not in w.items
 
 
 # ------------------------------------------------------------

@@ -116,22 +116,26 @@ class _WalkRng:
 # ------------------------------------------------------------
 
 
-def test_dogfood_carrot_is_dogfood_for_a_carnivore():
-    """C 1058+: the carrot is the universal dog food (DOGFOOD, rank 0)
-    for a carnivore / herbivore.  The human row carries M1_OMNIVORE --
-    and the port's M1.OMNIVORE IS CARNIVORE | HERBIVORE (monst_defs
-    475), so the human passes the C 1035 gate TOO and eats the carrot
-    as DOGFOOD (the C-faithful reading: an omnivore is both).  The
-    obj_resists(0, 95) lottery is C's: a roll of 0..94 RESISTS at the
-    95% chance -- preset 99 does NOT resist, so the food arms run."""
+def test_dogfood_carrot_is_manfood_for_a_carnivore():
+    """C 1101-1102 (RE-GROUNDED in the typed-food-rows wave): the
+    carrot arm is `(herbi || mblind) ? DOGFOOD : starving ? ACCFOOD :
+    MANFOOD` -- a plain CARNIVORE pet (the dog row, monst_data 1316:
+    M1_ANIMAL | M1_NOHANDS | M1_CARNIVORE) ranks a carrot MANFOOD, NOT
+    the Wave-73 stand-in's DOGFOOD.  A HERBIVORE (the human row's
+    M1_OMNIVORE = CARNIVORE | HERBIVORE, monst_defs 475) gets DOGFOOD.
+    The obj_resists(0, 95) lottery is C's: a roll of 0..94 RESISTS at
+    the 95% chance -- preset 99 does NOT resist, so the food arms run."""
     w = _world()
     dog = _mon("dog", mtame=1)
     carrot = _typed(w, 1, int(O.CARROT), (8, 5))
-    # the dog is M1_CARNIVORE (monst_data 1316): the carrot is DOGFOOD
-    assert dogmove.dogfood(w, dog, carrot, SeqRng(99)) == dogmove.DOGFOOD
-    # a human (M1_OMNIVORE = CARNIVORE | HERBIVORE): also DOGFOOD
+    # the dog is M1_CARNIVORE, not blind, not starving: MANFOOD
+    assert dogmove.dogfood(w, dog, carrot, SeqRng(99)) == dogmove.MANFOOD
+    # a human (M1_OMNIVORE = CARNIVORE | HERBIVORE): DOGFOOD
     human = _mon("human", mtame=1)
     assert dogmove.dogfood(w, human, carrot, SeqRng(99)) == dogmove.DOGFOOD
+    # a BLIND carnivore still eats the carrot (C 1041-1042's mblind arm)
+    blind_dog = _mon("dog", mtame=1, blind=5)
+    assert dogmove.dogfood(w, blind_dog, carrot, SeqRng(99)) == dogmove.DOGFOOD
 
 
 def test_dogfood_rider_corpse_is_taboo():
@@ -153,15 +157,17 @@ def test_dogfood_rider_corpse_is_taboo():
     assert dogmove.dogfood(w, dog, corpse, SeqRng(99)) == dogmove.TABU
 
 
-def test_dogfood_cursed_food_for_a_carnivore_is_eaten():
+def test_dogfood_cursed_food_for_a_carnivore_is_ranked():
     """C 1035-1036: the cursed-refusal arm is for the NON-carnivore /
-    non-herbivore only; a carnivore eats a cursed carrot (C's switch
-    has no cursed arm for the carnivore)."""
+    non-herbivore only; a carnivore's cursed carrot still takes the
+    regular carrot arm (C's switch has no cursed arm for the carnivore)
+    -- MANFOOD (the typed-food-rows wave's re-ground: the Wave-73
+    stand-in's DOGFOOD was the reduction)."""
     w = _world()
     dog = _mon("dog", mtame=1)
     carrot = _typed(w, 1, int(O.CARROT), (8, 5))
     carrot.cursed = True
-    assert dogmove.dogfood(w, dog, carrot, SeqRng(99)) == dogmove.DOGFOOD
+    assert dogmove.dogfood(w, dog, carrot, SeqRng(99)) == dogmove.MANFOOD
 
 
 def test_dogfood_gold_is_not_food():
@@ -203,16 +209,20 @@ def test_dog_goal_food_beats_the_hero():
     goal (the lower dogfood rank wins); appr is 1 (C 608).  The
     dogfood scan spends one obj_resists die per food item (preset 99:
     no resist); the food goal is set, so the follow arm's IS_ROOM arm
-    is NOT run (C 569's gate) -- the only draw is the lottery."""
+    is NOT run (C 569's gate) -- the only draw is the lottery.
+    RE-GROUNDED in the typed-food-rows wave: the fixture food is a
+    MEATBALL (C 1059-1064: DOGFOOD for a carnivore) -- the carrot is
+    MANFOOD for a plain carnivore now (C 1101-1102), and MANFOOD is
+    NOT a goal rank (C 545's `otyp < MANFOOD` gate)."""
     w = _world(hero=make_hero(pos=(2, 2)))
     dog = _mon("dog", pos=(8, 4), mtame=1)
     w.actors[dog.id] = dog
-    _typed(w, 1, int(O.CARROT), (9, 4))
+    _typed(w, 1, int(O.MEATBALL), (9, 4))
     # udist 6 < 9 -> appr 0; the food goal is found -> the follow arm
     # is skipped entirely (C 569's `gtyp == UNDEF` gate), so the only
     # draw is the dogfood lottery
     appr, goal = dogmove.dog_goal(w, dog, 0, 6, False, SeqRng(99))
-    assert goal == (9, 4)  # the carrot's square
+    assert goal == (9, 4)  # the meatball's square
     assert appr == 1
 
 
@@ -275,18 +285,21 @@ def test_dog_move_eats_food_on_its_square():
     _m_consume_obj.  Draws: TWO dogfood lotteries (preset 99: no
     resist) -- the eat arm's own `dogfood` gate (C 437) and dog_eat's
     reward-arm `dogfood` (C 317, unconditional before the invlet test);
-    the eat spends no further die."""
+    the eat spends no further die.  RE-GROUNDED in the typed-food-rows
+    wave: the fixture food is a MEATBALL (C 1059-1064: DOGFOOD for a
+    carnivore) -- the carrot is MANFOOD for a plain carnivore now
+    (C 1101-1102) and fails the eat arm's `edible <= CADAVER` gate."""
     w = _world(hero=make_hero(pos=(2, 2)))
     dog = _mon("dog", pos=(8, 4), mtame=1, hp=5, max_hp=10)
     w.actors[dog.id] = dog
     _fill_sight(w)
-    carrot = _typed(w, 1, int(O.CARROT), (8, 4))
+    meatball = _typed(w, 1, int(O.MEATBALL), (8, 4))
     mmoved, events = monmove.mmove(w, dog, SeqRng(99, 99))
     assert mmoved == monmove.MMOVE_MOVED
     assert dog.pos == (8, 4)  # no walk -- the eat spent the move
     assert any("eats" in t for t in _texts(events))
-    # the carrot is gone (the consume deleted it)
-    assert carrot.id not in w.items
+    # the meatball is gone (the consume deleted it)
+    assert meatball.id not in w.items
 
 
 def test_dog_move_walks_to_food_and_eats_it():
@@ -299,17 +312,22 @@ def test_dog_move_walks_to_food_and_eats_it():
     goal), the selection loop's j < 0 arm is draw-free.  The walk-onto
     check_traps spend NO die (no trap on the food square).  The
     _WalkRng's maximum draws make the j < 0 selection deterministic (the
-    food square is the nearest toward the hero's side)."""
+    food square is the nearest toward the hero's side).  RE-GROUNDED in
+    the typed-food-rows wave: the fixture food is a MEATBALL (C
+    1059-1064: DOGFOOD for a carnivore) -- the carrot is MANFOOD for a
+    plain carnivore now (C 1101-1102) and fails BOTH the goal rank
+    (C 545's `otyp < MANFOOD`) and the eat-and-move arm's `otyp <
+    MANFOOD` gate (C 1223)."""
     w = _world(hero=make_hero(pos=(2, 2)))
     dog = _mon("dog", pos=(8, 4), mtame=1)
     w.actors[dog.id] = dog
     _fill_sight(w)
-    carrot = _typed(w, 1, int(O.CARROT), (9, 4))
+    meatball = _typed(w, 1, int(O.MEATBALL), (9, 4))
     mmoved, events = monmove.mmove(w, dog, _WalkRng())
     assert mmoved == monmove.MMOVE_MOVED
     assert dog.pos == (9, 4)  # the food square
     assert any("eats" in t for t in _texts(events))
-    assert carrot.id not in w.items
+    assert meatball.id not in w.items
 
 
 def test_dog_move_attacks_a_monster_in_its_target_square():

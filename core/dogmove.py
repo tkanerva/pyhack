@@ -14,7 +14,8 @@ model).
 C provenance (the spans this module owns, verified against the clone):
 
   src/dogmove.c dog_move() 979-1360, dog_goal() 485-649
-  src/dog.c     dogfood() 999-1059 (the live subset)
+  src/dog.c     dogfood() 999-1138 (the FULL switch, the typed-food-
+                rows wave)
   src/monmove.c the pet arm 1774-1777
 
 The PORT MODEL (the standing rule: C is the ground truth for the
@@ -103,26 +104,58 @@ from . import weapon
 from .events import DamageEvent, EdogEvent, Event, MessageEvent, StatusEvent
 from .hacklib import dist2, distmin, is_blind, is_hallucinating, sgn
 from .mondata import (
+    acidic,
     attacktype,
     carnivorous,
     flesh_petrifies,
+    hates_silver,
     haseyes,
     herbivorous,
+    humanoid,
     is_animal,
+    is_elf,
     is_minion,
     is_rider,
+    is_undead,
+    is_vampire,
+    likes_fire,
+    metallivorous,
     mindless,
     nohands,
+    poisonous,
+    resists_acid,
+    resists_poison,
     resists_ston,
+    same_race,
+    slimeproof,
     touch_petrifies,
     tunnels,
     needspick,
     vegan,
     verysmall,
 )
-from .monst import M1_SEE_INVIS, MONS, MS_GUARDIAN, MS_LEADER, PM_NAMES
+from .mondata_data import (
+    PM_GHOUL,
+    PM_KILLER_BEE,
+    PM_LICHEN,
+    PM_LIZARD,
+    PM_PYROLISK,
+    PM_QUEEN_BEE,
+)
+from .monst import (
+    M1_SEE_INVIS,
+    MONS,
+    MS_GUARDIAN,
+    MS_LEADER,
+    PM_NAMES,
+    S_FUNGUS,
+    S_KOBOLD,
+    S_OGRE,
+    S_ORC,
+    S_YETI,
+)
 from .monst_defs import A_NONE, AT_NONE, AT_WEAP
-from .objects import O, ObjClass, W_ARMS, W_WEP
+from .objects import O, Material, ObjClass, W_ARMS, W_WEP
 from .place import could_reach_item
 from .types import (
     DamageType,
@@ -169,6 +202,8 @@ PM_GELATINOUS_CUBE = PM_NAMES.index("gelatinous cube")
 # C: dogmove.c 302 -- the rust-monster oerodeproof spit-out test (the
 # same house idiom; monmove.py carries its own copy for meatmetal).
 PM_RUST_MONSTER = PM_NAMES.index("rust monster")
+# C: obj.h 315-317 -- the stale-egg horizon (2 * MAX_EGG_HATCH_TIME).
+MAX_EGG_HATCH_TIME = 200
 
 # C: monst_defs NORMAL_SPEED (the return-attack accumulator's spend
 # unit, monmove.c 2105-2117) -- the dogmove return-attack arm reads it.
@@ -520,31 +555,53 @@ def pet_ranged_attk(
 
 
 def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
-    """C: dog.c#dogfood (999-1059) -- the quality rank of an item of
+    """C: dog.c#dogfood (999-1138) -- the quality rank of an item of
     food for this monster; the LOWER the better.  Returns the rank
     (UNDEF = not food, APPORT = carry-worthy, TABU / POISON = refuse).
 
-    The live subset (the named skips are in the module docstring):
-    the opoisoned head (the port's Item has no opoisoned -- the arm is
-    dead, the standing note), the ``obj_resists(obj, 0, 95)`` lottery
-    (no artifacts; the port's obj_resists shape -- a roll of 0..94
-    RESISTS at the 95% chance), the FOOD_CLASS corpse / egg / tin rows
-    (the Rider / flesh-petrifies arms), the carnivore / herbivore
-    gate, and the per-otyp switch (the port's food rows: corpse,
-    carrot, pancake).  The ghoul arm (1047-1056) is dead for the
-    port's fixtures (no ghoul pet) but kept for fidelity.
+    The FULL switch (the typed-food-rows wave), in C's order: the
+    ``opoisoned`` head (1006 -- dead, the port's Item has no
+    opoisoned, the standing note), the ``obj_resists(obj, 0, 95)``
+    lottery (1008-1009; the is_quest_artifact disjunct is dead, no
+    artifacts), the FOOD_CLASS head (the fx / fptr resolution -- the
+    port's MONS table is a list with real rows and ``fptr is None``
+    for a NON_PM corpsenm, C's NUMMONS sentinel reads None-equivalent),
+    the Rider / flesh-petrifies heads (1021-1026), the killer-bee
+    royal-jelly arm (1027-1034 -- the find_pmmonst half is LIVE), the
+    carnivore / herbivore gate (1035-1036), the starving / mblind heads
+    (1038-1042 -- LIVE now: the per-otyp switch reads both), the ghoul
+    arm (1047-1056 -- LIVE), and the full per-otyp switch (1058-1114:
+    the meat rows, EGG with the pyrolisk arm, CORPSE with the
+    aged / acidic / poisonous POISON arm + the polyfood MANFOOD arm +
+    the humanoid-cannibal TABU arm, GLOB_OF_GREEN_SLIME, CLOVE_OF_GARLIC
+    with the vampshifter arm dead, TIN, APPLE, CARROT, BANANA and the
+    ``> SLIME_MOLD`` default with the starving ACCFOOD upgrade).
+    The non-food default tail (1115-1137): the strangulation-amulett /
+    slow-digestion TABU, the silver arm (mon_hates_silver -- C's own
+    mondata.c function, the hates_silver row predicate), the cube's
+    organic arm, the metallivorous metallic arm (the port reads
+    ``Item.oerodeproof``), the APPORT tail and the ROCK -> UNDEF.
 
-    ``starving`` (C 1039-1040) reads ``Edog.mhpmax_penalty`` (the
-    edog field landed in Wave 78, now behind ``Monster.edog``);
-    ``mblind`` reads the monster's own
-    blind counter (the port's per-monster blindness).  The port's food
-    rows below do not read either yet (the starving arms of the
-    per-otyp switch -- the ACCFOOD upgrades -- land with the typed
-    food rows).
+    Named skips (each with its C span): the ``opoisoned`` head (1006 --
+    no Item.opoisoned field), the is_quest_artifact disjunct (1008 -- no
+    quests), the royal jelly's ``grow_up`` half (1033 -- the DOGFOOD
+    answer stands, but nothing GROWS a bee into a queen; the queen-bee
+    TEST is live), the polyfood MANFOOD arm (1078 -- no polyfood /
+    polymorph machinery, the standing m_consume_obj note), and the
+    ``is_vampshifter`` disjunct of the garlic arm (1094 -- no cham
+    field; the ``is_undead`` half is live through the row predicate).
+    C's ``peek_at_iced_corpse_age`` reduces to ``Item.age`` (no ice:
+    the port never ices a corpse), and ``stale_egg`` reads
+    ``world.turn - item.age`` (obj.h 316-317).
+
+    ``starving`` (C 1039-1040) reads ``Edog.mhpmax_penalty`` and
+    ``Edog.hungrytime``'s pet gate (``mtame && !isminion``); ``mblind``
+    reads the pet's own blind counter (the port's per-monster
+    blindness, C's ``!mon->mcansee``).
     """
     ptr = mon.mdata
     assert ptr is not None
-    # C 1006: the opoisoned arm -- dead (no Item.opoisoned)
+    # C 1006: the opoisoned head -- dead (no Item.opoisoned)
     # C 1008-1009: the artifact / obj_resists head -- no artifacts; the
     # obj_resists(0, 95) lottery is C's
     from .mkobj import obj_resists  # local import: mkobj reads no cycle
@@ -552,16 +609,39 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
     if obj_resists(world, item, 0, 95, rng):
         return TABU if item.cursed else APPORT
     # C 1011: the oclass switch -- the port reads the row's class
-    row = None
-    if item.otyp:
-        from .objects import OBJECTS  # local import: objects reads no cycle
+    from .objects import OBJECTS  # local import: objects reads no cycle
+    from .worn import is_metallic, is_rustprone  # local import: C obj.h macros
 
-        row = OBJECTS[item.otyp]
+    row = OBJECTS[item.otyp] if item.otyp else None
     if row is None or int(row.oclass) != int(ObjClass.FOOD):
-        # C's switch has no arm for a non-food row -> the UNDEF tail
+        # C 1115-1137: the non-food default tail (before the ROCK arm)
+        if item.otyp in (
+            int(O.AMULET_OF_STRANGULATION),
+            int(O.RIN_SLOW_DIGESTION),
+        ):
+            return TABU
+        if hates_silver(ptr) and row is not None and row.material == Material.SILVER:
+            return TABU
+        if (
+            ptr.pmidx == PM_GELATINOUS_CUBE
+            and row is not None
+            and row.material <= int(Material.WOOD)
+        ):
+            # C 1121-1122: is_organic(obj) (objclass.h 193: <= WOOD)
+            return ACCFOOD
+        if (
+            metallivorous(ptr)
+            and is_metallic(item)
+            and (is_rustprone(item) or ptr.pmidx != PM_RUST_MONSTER)
+        ):
+            # C 1123-1128: the port's rust-monster arm -- a
+            # NON-rustproof ferrous metal is DOGFOOD, the rest ACCFOOD
+            return DOGFOOD if is_rustprone(item) and not item.oerodeproof else ACCFOOD
+        # C 1129-1136: the APPORT tail, then the ROCK arm -- the port's
+        # cursed / BALL / CHAIN / ROCK fall to UNDEF (C's fallthrough)
         return UNDEF
     fx = item.corpsenm if item.otyp in (int(O.CORPSE), int(O.TIN), int(O.EGG)) else -1
-    fptr = MONS[fx] if fx >= 0 else None
+    fptr = MONS[fx] if 0 <= fx < len(MONS) else None
     # C 1021-1022: a Rider corpse is taboo
     if item.otyp == int(O.CORPSE) and fptr is not None and is_rider(fptr):
         return TABU
@@ -573,28 +653,134 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
         and not resists_ston(ptr)
     ):
         return POISON
+    # C 1027-1034: the killer-bee royal-jelly arm -- the queen-bee
+    # TEST is live (find_pmmonst: the port's world scan); the grow_up
+    # half is a named skip (no growth machinery)
+    if item.otyp == int(O.LUMP_OF_ROYAL_JELLY) and ptr.pmidx == PM_KILLER_BEE:
+        return TABU if _find_monster(world, PM_QUEEN_BEE) else DOGFOOD
     # C 1035-1036: a non-carnivore / non-herbivore eats food as APPORT
     # (or refuses a cursed one)
     carni = carnivorous(ptr)
     herbi = herbivorous(ptr)
     if not carni and not herbi:
         return UNDEF if item.cursed else APPORT
-    # C 1038-1042: the starving / blind arms -- both fields are read
-    # (mhpmax_penalty on the Monster, mblind through the monster's own
-    # blind counter) but the port's food rows below do not USE them yet
-    # (a blind pet's carrot arm / a starving pet's ACCFOOD upgrades are
-    # part of the typed-food-rows wave)
-    # C 1047-1056: the ghoul arm -- dead for the port's fixtures (no
-    # ghoul pet); the arms below are the generic food rows
+    # C 1038-1042: the starving / blind heads -- LIVE now
+    ed = edog(mon) if mon.edog is not None else None
+    starving = (
+        bool(mon.mtame)
+        and not _is_minion_mon(mon)
+        and ed is not None
+        and ed.mhpmax_penalty > 0
+    )
+    mblind = is_blind(mon) and haseyes(ptr)
+    # C 1044-1056: the ghoul arm -- ghouls prefer old corpses and
+    # unhatchable eggs
+    if ptr.pmidx == PM_GHOUL:
+        if item.otyp == int(O.CORPSE):
+            if world.turn - item.age >= 50 and fx not in (PM_LIZARD, PM_LICHEN):
+                return DOGFOOD
+            return (
+                ACCFOOD if starving and fptr is not None and not vegan(fptr) else POISON
+            )
+        if item.otyp == int(O.EGG):
+            if world.turn - item.age > 2 * MAX_EGG_HATCH_TIME:
+                return CADAVER
+            return ACCFOOD if starving else POISON
+        return TABU
+    # C 1058-1114: the per-otyp switch
+    if item.otyp in (
+        int(O.TRIPE_RATION),
+        int(O.MEATBALL),
+        int(O.MEAT_RING),
+        int(O.MEAT_STICK),
+        int(O.ENORMOUS_MEATBALL),
+    ):
+        return DOGFOOD if carni else MANFOOD
+    if item.otyp == int(O.EGG):
+        if fx == PM_PYROLISK and not likes_fire(ptr):
+            return POISON
+        return CADAVER if carni else MANFOOD
     if item.otyp == int(O.CORPSE):
-        # C 1058+: the corpse switch -- a vegan corpse is fine for a
-        # herbivore; a carnivore eats a non-vegan corpse
+        # C 1070-1075: the POISON arms -- an aged (non-lizard / lichen,
+        # non-fungus) corpse, an acidic corpse the pet does not resist,
+        # a poisonous corpse the pet does not resist
+        if (
+            (
+                world.turn - item.age >= 50
+                and fx not in (PM_LIZARD, PM_LICHEN)
+                and ptr.mlet != S_FUNGUS
+            )
+            or (fptr is not None and acidic(fptr) and not resists_acid(ptr))
+            or (fptr is not None and poisonous(fptr) and not resists_poison(ptr))
+        ):
+            return POISON
+        # C 1076-1079: the polyfood MANFOOD arm -- named skip (no
+        # polyfood / polymorph machinery)
+        # C 1080-1081: a vegan corpse
         if fptr is not None and vegan(fptr):
-            return DOGFOOD if herbi else (ACCFOOD if carni else UNDEF)
-        return DOGFOOD if carni else UNDEF
-    if item.otyp in (int(O.CARROT), int(O.PANCAKE)):
-        return DOGFOOD  # C: the carrot / pancake are the universal dog food
-    return UNDEF
+            return CADAVER if herbi else MANFOOD
+        # C 1082-1087: the humanoid-cannibalism arm
+        if (
+            humanoid(ptr)
+            and fptr is not None
+            and same_race(ptr, fptr)
+            and (
+                not is_undead(ptr)
+                and fptr.mlet != S_KOBOLD
+                and fptr.mlet != S_ORC
+                and fptr.mlet != S_OGRE
+            )
+        ):
+            return ACCFOOD if starving and carni and not is_elf(ptr) else TABU
+        # C 1088-1089: the generic corpse
+        return CADAVER if carni else MANFOOD
+    if item.otyp == int(O.GLOB_OF_GREEN_SLIME):
+        # C 1090-1092: turning into slime is preferable to starvation
+        return ACCFOOD if starving or slimeproof(ptr) else POISON
+    if item.otyp == int(O.CLOVE_OF_GARLIC):
+        # C 1093-1096: the is_vampshifter disjunct is a named skip (no
+        # cham field); the is_undead half reads the row.  NOTE: the
+        # TABU arm is a DOCUMENTED MASKED GATE -- C 1035's diet gate
+        # runs first and no ported undead row carries a diet flag, so
+        # no fixture can reach it (the unrepresented-row rule)
+        if is_undead(ptr) or (fptr is not None and is_vampire(fptr)):
+            return TABU
+        return ACCFOOD if herbi or starving else MANFOOD
+    if item.otyp == int(O.TIN):
+        return ACCFOOD if metallivorous(ptr) else MANFOOD
+    if item.otyp == int(O.APPLE):
+        return DOGFOOD if herbi else (ACCFOOD if starving else MANFOOD)
+    if item.otyp == int(O.CARROT):
+        return DOGFOOD if herbi or mblind else (ACCFOOD if starving else MANFOOD)
+    if item.otyp == int(O.BANANA):
+        return (
+            DOGFOOD
+            if ptr.mlet == S_YETI and herbi
+            else (ACCFOOD if herbi or starving else MANFOOD)
+        )
+    # C 1109-1113: the default -- a starving pet upgrades to ACCFOOD;
+    # the otyp > SLIME_MOLD split (C's objects.h ordering: the food
+    # rows AFTER slime mold -- the pancake, the rations, the lump --
+    # take the carnivore side, the ones BEFORE take the herbivore side;
+    # the port's objects_enum keeps C's order, so the int compare is
+    # C's.  The Wave-73 PANCAKE DOGFOOD stand-in dies here: C has no
+    # pancake arm at all)
+    if starving:
+        return ACCFOOD
+    if item.otyp > int(O.SLIME_MOLD):
+        return ACCFOOD if carni else MANFOOD
+    return ACCFOOD if herbi else MANFOOD
+
+
+def _find_monster(world: World, pmidx: int) -> bool:
+    """C: find_pmmonst(midx) -- is a live monster of that type on the
+    level?  The port's world scan (the is_hero filter is C's m_at
+    standing lesson)."""
+    for mon in world.actors.values():
+        if mon.alive and not mon.is_hero and mon.mdata is not None:
+            if mon.mdata.pmidx == pmidx:
+                return True
+    return False
 
 
 # C: dogmove.c 138-139 -- the nofetch classes (strchr(nofetch,

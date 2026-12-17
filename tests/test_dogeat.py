@@ -299,15 +299,19 @@ def test_eat_hero_dropped_dogfood_raises_apport():
     dogfood-ranked item WITH an invlet (the hero dropped / threw it)
     raises the pet's fetch skill.  The fixture: dropdist 5, droptime
     100, turn 100 -> 200 // (5 + 100 - 100) = 40; apport 12 -> 52.
-    Draws: the reward arm's dogfood lottery (preset 99: no resist)."""
+    Draws: the reward arm's dogfood lottery (preset 99: no resist).
+    RE-GROUNDED in the typed-food-rows wave: the fixture food is a
+    MEATBALL (C 1059-1064: DOGFOOD for a carnivore) -- the carrot is
+    MANFOOD for a plain carnivore now (C 1101-1102) and would NOT
+    rank DOGFOOD."""
     w = _world(hero=make_hero(pos=(2, 2)))
     dog = _mon("dog", apport=12, dropdist=5, droptime=100)
     w.actors[dog.id] = dog
     _fill_sight(w)
     w.turn = 100
-    carrot = _typed(w, 1, int(O.CARROT), (8, 4))
-    carrot.invlet = "a"  # the hero-dropped / thrown marker (C 317)
-    events, died = dogmove.dog_eat(w, dog, carrot, 8, 4, SeqRng(99))
+    meatball = _typed(w, 1, int(O.MEATBALL), (8, 4))
+    meatball.invlet = "a"  # the hero-dropped / thrown marker (C 317)
+    events, died = dogmove.dog_eat(w, dog, meatball, 8, 4, SeqRng(99))
     assert not died
     assert dog.edog.apport == 52  # 12 + 200 // 5
 
@@ -345,9 +349,12 @@ def test_eat_reward_apport_clamps_at_one():
     w.actors[dog.id] = dog
     _fill_sight(w)
     w.turn = 0
-    carrot = _typed(w, 1, int(O.CARROT), (8, 4))
-    carrot.invlet = "a"
-    events, died = dogmove.dog_eat(w, dog, carrot, 8, 4, SeqRng(99))
+    # RE-GROUNDED in the typed-food-rows wave: a MEATBALL (DOGFOOD for
+    # a carnivore, C 1059-1064) so the reward arm actually runs -- the
+    # carrot is MANFOOD now (C 1101-1102) and would skip it
+    meatball = _typed(w, 1, int(O.MEATBALL), (8, 4))
+    meatball.invlet = "a"
+    events, died = dogmove.dog_eat(w, dog, meatball, 8, 4, SeqRng(99))
     assert not died
     # 200 // -1000 truncates toward zero in Python too (-1 // ... no:
     # 200 // -1000 == -1 in Python -- FLOOR division).  C truncates:
@@ -412,15 +419,18 @@ def test_taming_seeds_the_drop_memory():
 def test_dog_invent_eat_arm_spends_two_lotteries():
     """C 437 + 317: the eat arm's `dogfood` gate AND dog_eat's
     reward-arm `dogfood` -- TWO obj_resists dice on the eat path
-    (the empty-SeqRng tripwire would fire on the second)."""
+    (the empty-SeqRng tripwire would fire on the second).  RE-GROUNDED
+    in the typed-food-rows wave: the fixture food is a MEATBALL (C
+    1059-1064: DOGFOOD for a carnivore) -- the carrot is MANFOOD for a
+    plain carnivore now (C 1101-1102) and fails the eat gate."""
     w = _world(hero=make_hero(pos=(2, 2)))
     dog = _mon("dog", apport=12)
     w.actors[dog.id] = dog
     _fill_sight(w)
-    carrot = _typed(w, 1, int(O.CARROT), (8, 4))
+    meatball = _typed(w, 1, int(O.MEATBALL), (8, 4))
     j, events = dogmove.dog_invent(w, dog, 5, SeqRng(99, 99))
     assert j == 1
-    assert carrot.id not in w.items
+    assert meatball.id not in w.items
 
 
 def test_dog_move_walk_onto_tail_spends_three_lotteries():
@@ -428,17 +438,22 @@ def test_dog_move_walk_onto_tail_spends_three_lotteries():
     scan's lottery + the eat arm's candidate lottery + dog_eat's
     reward-arm lottery -- THREE dice, and the eat line is C's shape.
     The _WalkRng's maximum draws make the selection deterministic (the
-    food square is the nearest toward the hero's side)."""
+    food square is the nearest toward the hero's side).  RE-GROUNDED in
+    the typed-food-rows wave: the fixture food is a MEATBALL (C
+    1059-1064: DOGFOOD for a carnivore) -- the carrot is MANFOOD for a
+    plain carnivore now (C 1101-1102) and fails BOTH the goal rank
+    (C 545's `otyp < MANFOOD`) and the eat-and-move arm's `otyp <
+    MANFOOD` gate (C 1223)."""
     w = _world(hero=make_hero(pos=(2, 2)))
     dog = _mon("dog", pos=(8, 4), mtame=1)
     w.actors[dog.id] = dog
     _fill_sight(w)
-    carrot = _typed(w, 1, int(O.CARROT), (9, 4))
+    meatball = _typed(w, 1, int(O.MEATBALL), (9, 4))
     mmoved, events = monmove.mmove(w, dog, _WalkRng())
     assert mmoved == monmove.MMOVE_MOVED
     assert dog.pos == (9, 4)  # the food square
-    assert "The Dog eats carrot." in _texts(events)
-    assert carrot.id not in w.items
+    assert "The Dog eats meatball." in _texts(events)
+    assert meatball.id not in w.items
 
 
 class _WalkRng:

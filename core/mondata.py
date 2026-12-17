@@ -17,7 +17,6 @@ Dropped / deferred (documented, not bugs):
 
 - name_to_mon / name_to_monplus / name_to_monclass: need the title
   system and the completed monster table; ported with cmd.c.
-- same_race: needs big_to_little / little_to_big growth tables (mon.c).
 - defended / can_blnd / max_passive_dmg: need the object/equipment
   machinery (artifacts' defends()).  Resists_Elem / resists_* landed
   for the MONSTER side in the PLAN-BREATH phase 0 (the mresists bit
@@ -332,6 +331,13 @@ from .mondata_data import (  # noqa: E402,F401 -- the PM_ anchor set
     PM_IRON_GOLEM,
     PM_FLESH_GOLEM,
     PM_GHOUL,
+    PM_GARGOYLE,
+    PM_WINGED_GARGOYLE,
+    PM_KILLER_BEE,
+    PM_LIZARD,
+    PM_LICHEN,
+    PM_PYROLISK,
+    PM_QUEEN_BEE,
     PM_SKELETON,
     PM_TENGU,
     PM_VAMPIRE_BAT,
@@ -1075,6 +1081,115 @@ def is_rider(ptr: PerMonst) -> bool:
     return ptr.pmidx in (PM_DEATH, PM_FAMINE, PM_PESTILENCE)
 
 
+def same_race(pm1: PerMonst, pm2: PerMonst) -> bool:
+    """C: mondata.c#same_race (771-871) -- do two monster types belong
+    to the same species?
+
+    The live subset, in C's order: the exact-match head, the player-
+    race predicates (human / elf / dwarf / gnome / orc), the giant /
+    golem / mind-flayer arms, the kobold / kobold-zombie / kobold-mummy
+    group, the ogre / nymph / centaur / unicorn / dragon / naga
+    mlet arms, the rider / minion arms, the tengu-vs-imp pair (C's
+    `PM_TENGU` disjunct), the imp / demon arms, the undead mlet arms
+    (zombie / mummy / vampire / lich / wraith / ghost), the gargoyle
+    pair, the killer-bee / queen-bee pair and the long-worm group (the
+    C `is_longworm` arm handles the tail).
+
+    The one C tail the port SKIPS (the mondata docstring's deferred
+    half): the big_to_little / little_to_big growth-table walk (849-
+    857) -- the growth tables live with the unported grow_up /
+    polymorph machinery (PLAN-MAKEMON phase F).  The skip is
+    unobservable for every same-mlet pair that is NOT a growth pair:
+    every ported species with a growth partner (the bee / gargoyle /
+    long-worm groups) has its own explicit arm ABOVE the walk, and
+    C's walk only fires when `let1 == let2` AND the pair is a genuine
+    little/big pair -- which no ported same-mlet pair is."""
+    let1 = pm1.mlet
+    let2 = pm2.mlet
+    if pm1 is pm2 or pm1.pmidx == pm2.pmidx:
+        # C 775-776: exact match
+        return True
+    # C 777-787: the player races have their own predicates
+    if is_human(pm1):
+        return is_human(pm2)
+    if is_elf(pm1):
+        return is_elf(pm2)
+    if is_dwarf(pm1):
+        return is_dwarf(pm2)
+    if is_gnome(pm1):
+        return is_gnome(pm2)
+    if is_orc(pm1):
+        return is_orc(pm2)
+    # C 788-794: the less precise type arms
+    if is_giant(pm1):
+        return is_giant(pm2)
+    if is_golem(pm1):
+        return is_golem(pm2)
+    if is_mind_flayer(pm1):
+        return is_mind_flayer(pm2)
+    # C 795-798: the kobold group (the zombie / mummy rows carry the
+    # S_KOBOLD mlet in C, so the mlet test alone covers them -- the
+    # explicit pmidx tests stay for the placeholder rows)
+    if let1 == S_KOBOLD or pm1.pmidx in (PM_KOBOLD_ZOMBIE, PM_KOBOLD_MUMMY):
+        return let2 == S_KOBOLD or pm2.pmidx in (PM_KOBOLD_ZOMBIE, PM_KOBOLD_MUMMY)
+    # C 799-810: the mlet arms
+    if let1 == S_OGRE:
+        return let2 == S_OGRE
+    if let1 == S_NYMPH:
+        return let2 == S_NYMPH
+    if let1 == S_CENTAUR:
+        return let2 == S_CENTAUR
+    if is_unicorn(pm1):
+        return is_unicorn(pm2)
+    if let1 == S_DRAGON:
+        return let2 == S_DRAGON
+    if let1 == S_NAGA:
+        return let2 == S_NAGA
+    # C 811-815: the rider / minion arms
+    if is_rider(pm1):
+        return is_rider(pm2)
+    if is_minion(pm1):
+        return is_minion(pm2)
+    # C 816-825: the tengu / imp / demon arms
+    if pm1.pmidx == PM_TENGU or pm2.pmidx == PM_TENGU:
+        return False
+    if let1 == S_IMP:
+        return let2 == S_IMP
+    if let2 == S_IMP:
+        return False
+    if is_demon(pm1):
+        return is_demon(pm2)
+    # C 826-840: the undead arms
+    if is_undead(pm1):
+        if let1 == S_ZOMBIE:
+            return let2 == S_ZOMBIE
+        if let1 == S_MUMMY:
+            return let2 == S_MUMMY
+        if let1 == S_VAMPIRE:
+            return let2 == S_VAMPIRE
+        if let1 == S_LICH:
+            return let2 == S_LICH
+        if let1 == S_WRAITH:
+            return let2 == S_WRAITH
+        if let1 == S_GHOST:
+            return let2 == S_GHOST
+    elif is_undead(pm2):
+        return False
+    # SKIP: mondata.c 843-857 — needs growth_tables — the big_to_little / little_to_big walk (the grow_up machinery, PLAN-MAKEMON phase F)
+    # C 859-861: the gargoyle pair (not caught by the little/big walk
+    # above -- the port skips the walk, so this arm is explicit)
+    if pm1.pmidx in (PM_GARGOYLE, PM_WINGED_GARGOYLE):
+        return pm2.pmidx in (PM_GARGOYLE, PM_WINGED_GARGOYLE)
+    # C 862-863: the bee pair
+    if pm1.pmidx in (PM_KILLER_BEE, PM_QUEEN_BEE):
+        return pm2.pmidx in (PM_KILLER_BEE, PM_QUEEN_BEE)
+    # C 865-866: the long-worm group (handles the tail)
+    if is_longworm(pm1):
+        return is_longworm(pm2)
+    # C 869-870: did not match
+    return False
+
+
 def is_placeholder(ptr: PerMonst) -> bool:
     """Placeholder monsters used for corpses of zombies/mummies."""
     return ptr.pmidx in (PM_ORC, PM_GIANT, PM_ELF, PM_HUMAN)
@@ -1640,6 +1755,7 @@ __all__ = [
     "is_mplayer",
     "is_watch",
     "is_rider",
+    "same_race",
     "is_placeholder",
     "is_reviver",
     "unique_corpstat",

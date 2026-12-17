@@ -13,7 +13,54 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 88, the pet-hunger purity wave):
+**Current tree state (Wave 89, the typed-food-rows wave):
+PLAN-DOGFOOD-FULL.md is LANDED -- the FULL `dogfood` (src/dog.c
+999-1138) replaced the Wave-73 stand-in: the LIVE starving / mblind
+heads (C 1038-1042: `Edog.mhpmax_penalty` + the pet's own blind
+counter), the ghoul arm (the aged-corpse DOGFOOD / stale-egg CADAVER
+rows; `Item.age` for `peek_at_iced_corpse_age`, obj.h's `stale_egg`
+= `world.turn - item.age > 400`), the full per-otyp switch (the meat
+rows, EGG + the pyrolisk arm, CORPSE + the aged / acidic / poisonous
+POISON arms + the vegan / humanoid-cannibal / generic rows, the
+green-slime / garlic / tin / apple / carrot / banana arms, the
+`> SLIME_MOLD` default with the starving ACCFOOD upgrade) and the
+non-food default tail (the strangulation-amulet / slow-digestion
+TABU, the silver / cube-organic / metallivorous arms, the UNDEF
+tail); the killer-bee royal-jelly arm's queen-bee TEST is live
+through the new `_find_monster` world scan.  `core/mondata.py` gained
+`same_race` (C 771-871) -- the full arm chain MINUS the growth-table
+walk (849-857, a SKIP marker; the gargoyle / bee / long-worm pair
+arms 859-866 are explicit and carry the pair behaviour).  Named skips
+(each with its C span): the `opoisoned` head (1006),
+`is_quest_artifact` (1008), the royal jelly's `grow_up` half (1033),
+the polyfood MANFOOD arm (1078), the garlic arm's `is_vampshifter`
+disjunct (1094).  **The re-grounded pins (C wins):** the Wave-73
+stand-in ranked a carrot / pancake DOGFOOD for ANY carnivore; C's
+real arms (1099-1113) rank them MANFOOD for a plain carnivore (the
+ACCFOOD upgrade only when starving) -- the eat-path pins in
+test_apport / test_dogeat / test_dogmove / test_petmemory now carry a
+MEATBALL (C 1059-1064) where the fixture needs an eaten food; the
+carrot pins became MANFOOD pins (+ a blind-dog DOGFOOD pin, C
+1041-1042); the cursed-carrot pin answers ONE die.  **Draw
+discipline held:** no new lottery sites, no `SeqRng` budget moved.
+Suite **2638 -> 2655 green** (17 new pins in
+tests/test_dogfood_full.py); mypy 176 files, flake8, black clean.
+Mutation checks: the ghoul arm gate neutered -> exactly the ghoul pin
+red; the CORPSE POISON arms neutered -> exactly the 3 corpse pins
+red; the strangulation / slow-digestion TABU arm neutered -> exactly
+the TABU pin red.  The garlic arm's undead TABU arm is a DOCUMENTED
+MASKED GATE (C 1035's diet gate runs first; no ported undead row
+carries a diet flag).  **C facts pinned: C has NO pancake arm in
+dogfood (the default's SLIME_MOLD split takes it -- AFTER slime mold
+-> the carnivore side); C's `same_race` S_ZOMBIE arm is per-MLET (two
+zombies of different bases match; a living human does NOT match its
+zombie form); C's goblin vs orc is TRUE (both rows carry S_ORC); the
+gelatinous-cube corpse is BOTH vegan and acidic (C 1073 fires first);
+every ported metallivorous / undead row carries NEITHER diet flag
+(the tin ACCFOOD answer and the garlic TABU arm are
+fixture-unreachable).**
+
+**Previous round (Wave 88, the pet-hunger purity wave):
 PLAN-DOG-PURE.md is LANDED -- `dogmove.dog_hunger` / `dog_starve`
 (dogmove.c 364-396 / 349-360) are the tree's LAST effect-yielding L1
 producers: GENERATORS whose writes are intents -- the NEW
@@ -2416,6 +2463,13 @@ TrapType lacks (it lands with the polymorph wave).
   is cheap and reliable; the gate tests caught a real gate bug on the
   first run (`stop_occupation` needed an explicit not-forbidden
   ruling, C's 5004 call site + the m_throw 786 yield precedent).
+  (6) **A `SKIP:` marker must be ONE line and its `needs` field must
+  be a SINGLE token** (the `tools/list_skips.py` grammar: `needs
+  <token>` — no space; the note is `\S.*$` on the same line).  A
+  wrapped marker or a two-word need fails `tests/test_skip_markers.py`
+  (the Wave-89 round hit this twice: "needs growth tables" wrapped
+  over lines, then unwrapped with a space in the need).  Write
+  `— needs growth_tables —` on one line.
 
 ## 5. Next steps
 
@@ -2430,9 +2484,18 @@ remaining producer-side item is:**
    subsume the trap head's reaction naturally but is a bigger
    architectural step.  No dependency forces it.
 
-**The queue is the FEATURE wave:** the ghoul / egg / tin food rows of
-`dogfood` (the typed-egg wave), the monmove follow-ups, the seven
-scroll `seffects()` STUBs and the small items below.
+**The typed-food-rows wave LANDED in Wave 89 (see §2): the FULL
+`dogfood` (dog.c 999-1138) + `same_race` (mondata.c 771-871); the
+remaining named skips are the `opoisoned` head, `is_quest_artifact`,
+the royal jelly's `grow_up` half, the polyfood MANFOOD arm and the
+garlic arm's `is_vampshifter` disjunct -- each waits on its own
+system (the poison / quest / grow_up / polymorph / cham waves).
+The next writable candidates, in priority order: the monmove
+follow-ups below, the seven scroll `seffects()` STUBs, the small
+items below, and the pet-wave follow-ups that remain (the
+`mon_catchup_elapsed_time` / `mon_catchup` machinery -- dog.c 630-727,
+entirely unported, the thrown-food taming caller needs it -- and the
+`mtrack` backtracking arm).
 
 **The hunger wave's follow-ups it did NOT take (named, with owners):**
 C 388's `stop_occupation` (the occupation-interrupt intent -- the

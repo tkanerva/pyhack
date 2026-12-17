@@ -5,6 +5,79 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 89: the typed-food-rows wave — PLAN-DOGFOOD-FULL (2655 green)
+
+**Why:** HANDOFF §5's first WRITABLE feature candidate (the L3
+trampoline stays deliberately deferred): the ghoul / egg / tin food
+rows of `dogfood` — the Wave-73 stand-in (corpse / carrot / pancake
+rows only, no ghoul arm, no starving / mblind arms) replaced by C's
+FULL `dogfood` (src/dog.c 999-1138), plus the `same_race` port
+(src/mondata.c 771-871) its humanoid-cannibal arm needs.
+
+**What landed (suite 2638 -> 2655 green — 17 new pins in
+`tests/test_dogfood_full.py`; mypy 176 files, flake8, black clean):**
+
+1. **`core/dogmove.py`'s `dogfood`**: the FULL switch — the
+   `obj_resists(0, 95)` head, the FOOD_CLASS head, the Rider /
+   flesh-petrifies arms, the killer-bee royal-jelly arm (the
+   queen-bee TEST live through the new `_find_monster` world scan),
+   the carni/herbi gate, the LIVE starving / mblind heads (C 1038-
+   1042), the ghoul arm (the aged-corpse DOGFOOD / stale-egg CADAVER
+   rows; `Item.age` for `peek_at_iced_corpse_age`, obj.h's
+   `stale_egg` = `world.turn - item.age > 400`), the full per-otyp
+   switch (the meat rows, EGG + the pyrolisk arm, CORPSE + the aged /
+   acidic / poisonous POISON arms + the vegan / humanoid-cannibal /
+   generic rows, the green-slime / garlic / tin / apple / carrot /
+   banana arms, the `> SLIME_MOLD` default with the starving ACCFOOD
+   upgrade) and the non-food default tail (the strangulation-amulet /
+   slow-digestion TABU, the silver / cube-organic / metallivorous
+   arms, the UNDEF tail).  Named skips (each with its C span): the
+   `opoisoned` head (1006), `is_quest_artifact` (1008), the royal
+   jelly's `grow_up` half (1033), the polyfood MANFOOD arm (1078),
+   the garlic arm's `is_vampshifter` disjunct (1094).
+2. **`core/mondata.py`'s `same_race`** (C 771-871): the full arm
+   chain MINUS the big_to_little / little_to_big growth-table walk
+   (849-857 — a SKIP marker, the grow_up machinery); the gargoyle /
+   bee / long-worm pair arms (859-866) are explicit and carry the
+   pair behaviour the skipped walk would have given.
+3. **`core/mondata_data.py`**: the PM_ anchor set grew (PM_GARGOYLE,
+   PM_WINGED_GARGOYLE, PM_KILLER_BEE, PM_LIZARD, PM_LICHEN,
+   PM_PYROLISK, PM_QUEEN_BEE).
+
+**The re-grounded pins (C wins, documented):** the Wave-73 stand-in
+ranked a carrot / pancake DOGFOOD for ANY carnivore; C's real arms
+(1099-1113) rank them MANFOOD for a plain carnivore (the ACCFOOD
+upgrade only when starving).  The eat-path consequence: the
+re-grounded pins in test_apport / test_dogeat / test_dogmove /
+test_petmemory carry a MEATBALL (C 1059-1064: DOGFOOD for a
+carnivore) where the fixture needs an eaten food; the carrot pins
+became MANFOOD pins (+ a blind-dog DOGFOOD pin, C 1041-1042's mblind
+arm); the cursed-carrot pin now answers ONE die (the eat gate fails,
+the fetch lottery misses).
+
+**Draw discipline held:** no new lottery sites — every `obj_resists`
+die stays spent at the same call sites (the head runs before the
+switch), so no `SeqRng` budget moved.
+
+**Mutation checks (each restored, re-verified):** the ghoul arm gate
+neutered -> exactly the ghoul pin red; the CORPSE POISON arms
+neutered -> exactly the 3 corpse pins red; the strangulation /
+slow-digestion TABU arm neutered -> exactly the TABU pin red.  The
+garlic arm's undead TABU arm is a DOCUMENTED MASKED GATE (C 1035's
+diet gate runs first; no ported undead row carries a diet flag —
+the unrepresented-row rule).
+
+**C facts pinned: C 1101-1102's carrot arm is `(herbi || mblind) ?
+DOGFOOD : starving ? ACCFOOD : MANFOOD`; C has NO pancake arm in
+dogfood (the default's SLIME_MOLD split takes it — AFTER slime mold
+-> the carnivore side); C's `same_race` S_ZOMBIE arm is per-MLET (two
+zombies of different bases match; a living human does NOT match its
+zombie form); C's goblin vs orc is TRUE (both rows carry S_ORC); the
+gelatinous-cube corpse is BOTH vegan and acidic (C 1073 fires first);
+every ported metallivorous / undead row carries NEITHER diet flag
+(the tin ACCFOOD answer and the garlic TABU arm are
+fixture-unreachable).**
+
 ## Wave 88: the pet-hunger purity wave — PLAN-DOG-PURE (2637 green)
 
 **Why:** HANDOFF §5's first remaining target: `dogmove.dog_hunger` /
