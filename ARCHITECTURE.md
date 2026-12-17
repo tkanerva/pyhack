@@ -742,17 +742,16 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    `tests/test_dogpurity.py`).  The L3 trampoline (`mmove` /
    `_monster_turn` generators) stays deliberately deferred
    (PLAN-MHITM-PURE.md §6).
-2. **The last four scroll `seffects()` STUBs** (`core/scrolls.py`):
+2. **The last three scroll `seffects()` STUBs** (`core/scrolls.py`):
    `seffect_amnesia` (the skill-drain / spell-forget system),
-   `seffect_magic_mapping` (the detect.c map-object display half --
-   its detection core, `object_detect` detect.c 602-789, landed in
-   Wave 122; the seffect's own `do_mapping` ladder still waits on
-   the map overlay), `seffect_genocide` (the monster-generation
-   system) and `seffect_stinking_cloud` (C's `create_gas_cloud`,
-   read.c 3083-3106 -- the gas-cloud / region machinery).  Each
-   needs its machinery first; the docstring says which.  (The
-   identify scroll landed in Wave 119; the gold- and food-detection
-   scrolls landed in Waves 120-121.)
+   `seffect_genocide` (the monster-generation system) and
+   `seffect_stinking_cloud` (C's `create_gas_cloud`, read.c
+   3083-3106 -- the gas-cloud / region machinery).  Each needs its
+   machinery first; the docstring says which.  (The identify scroll
+   landed in Wave 119; the gold- and food-detection scrolls landed in
+   Waves 120-121; the magic-mapping scroll landed in Wave 126 on the
+   map overlay -- `do_mapping` / `show_map_spot`, detect.c
+   1371-1444.)
 3. **The identification system's remaining half**: the identify scroll
    and its machinery landed in Wave 119 (core.invent's
    `not_fully_identified` / `fully_identify_obj` / `identify_pack`,
@@ -766,11 +765,13 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    Wave 125 (C's `detector` / `class` arguments, the do_dknown /
    observe_recursively observation half and the `if (detector)`
    `strange_feeling` line, detect.c 609-690 -- the quaff passes the
-   flask as the detector).  What is left is the detect.c map-object
-   display half (`do_mapping` / `map_object` / the detection overlay,
-   which closes the `read.c 2102-2154` row), the crystal ball (the
-   next detector caller, detect.c 1345/1350) and the `oc_charged`
-   ring rungs of `charge_ok` / `recharge`.
+   flask as the detector); and the detect.c map-object display half
+   landed in Wave 126 (`do_mapping` / `show_map_spot` / the
+   magic-mapping scroll -- the `read.c 2102-2154` row is closed; the
+   overlay's window tail -- browse_map / map_redisplay / room_
+   discovered -- stays a named `map-display` skip).  What is left is
+   the crystal ball (the next detector caller, detect.c 1345/1350)
+   and the `oc_charged` ring rungs of `charge_ok` / `recharge`.
 4. **The polymorph wave** (PLAN-POLYMORPH.md -- still "planned,
    nothing implemented"): the single biggest source of named skips
    (`poly_when_stoned`, `slimer`, the chameleon / mimic rows, the

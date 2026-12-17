@@ -5,6 +5,77 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 126: the map-overlay display half -- do_mapping / show_map_spot + the scroll of magic mapping (2798 green)
+
+**Why:** HANDOFF §5 step 1's first rung: the map-overlay display half
+(`do_mapping` / `map_object` / the detection overlay) -- the rung that
+closes the `read.c 2102-2154` ledger row.  C's ladder for the scroll
+of magic mapping is `do_mapping()` (detect.c 1421-1444), the
+whole-map `show_map_spot` walk (1371-1419) -- machinery the port had
+no window for until now; the port's memory glyph IS the window (the
+renderer reads `Tile.glyph`), so the overlay lands as memory writes.
+
+**What landed:**
+
+1. **`core.detect` gained `show_map_spot`** (detect.c 1371-1419: the
+   confused reader's 1-in-7 skip gate with the die spent BEFORE the
+   gate, `seenv = SVALL`, the SCORR reveal + unblock_point, the forced
+   real background, then the seen-trap / engraving /
+   keep-the-old-object-glyph arms) **and `do_mapping`** (1421-1444:
+   C's double loop, x 1..COLNO-1 / y 0..ROWNO-1 -- (0, y) is the
+   port's left wall column, same-result-as-clear_stale_map).  C's
+   display tail (unconstrain_map / browse_map / map_redisplay /
+   flush_screen) and `room_discovered`'s #overview memory are named
+   skips (no map window, no mapseen record); `exercise(A_WIS)` is the
+   module's standing skip.
+2. **`core.display` gained `magic_map_background`** (display.c
+   232-258, show=0: the unexplored/unlit ROOM-CORR correction -- the
+   port's back_to_glyph already answers the corridor half, the ROOM
+   half collapses to the port's dark-floor rendering) **and
+   `glyph_is_trap`** (the _TRAP_CMAP membership check; show_map_spot's
+   keep-the-old-glyph arm) and `core.detect` gained `map_engraving`
+   (the port's engraving memory IS the Tile, so the arm draws the
+   background glyph).
+3. **`core.scrolls` gained `_seffect_magic_mapping`** (read.c
+   2102-2154, the scroll half) + the `read_scroll` dispatch arm: the
+   nommap arms (the scroll's "crazy lines" + the hallucinating "Wow!
+   Modern art." tail + `make_confused(HConfusion + rnd(30))`; C's
+   non-scroll arm is unreachable -- no spellbook), the blessed SDOOR
+   walk (cvt_sdoor_to_door; C's rogue-level unblock_point arm a named
+   skip), "A map coalesces in your mind!", do_mapping with the cursed
+   scramble (cval: HConfusion = 1 for the walk -- the port's
+   `mon.confused` set/restore around it -- and the "Unfortunately,
+   you can't grasp the details." tail).  C's `is_scroll` gate reads
+   the object TABLE (the otyp identity fallback, the potions
+   precedent) plus the port's own scroll_type dispatch tag -- a
+   hand-built fixture carries neither oclass nor otyp.
+4. **`LevelFlags.nommap`** (rm.h 466) -- read by the seffect, no
+   generator sets it yet (PLAN-SPLEV's des.level_flags completion
+   carries it).
+
+**Verification:** suite 2783 → 2798 green (15 new tests: 10 in
+test_scroll -- the mapping / blessed-SDOOR / cursed-scramble /
+cursed-confused / nommap / nommap-hallucinating / blessed-nommap /
+scramble-skips / traps+engravings / keeps-object arms; 5 in
+test_object_detect -- show_map_spot's wall / SCORR / cnf-gate, the
+do_mapping walk, the seen-trap arm), mypy clean (184 files), flake8 +
+black clean.  Mutation check: 3 of 3 caught (neuter the do_mapping
+walk → 5 fails; drop the blessed SDOOR walk → 1; drop the cursed
+cnf gate → 1 -- the LAST one only after the pin was STRENGTHENED: a
+cycling-rng stand-in (`CycleRng`) replaces the all-zero `ZeroRng`
+for the skip test, an all-zero stream cannot tell a scrambled map
+from a clean one); restore → green.  Ledger: the `read.c 2102-2154`
+row is CLOSED; two rows OPENED under the existing `map-display`
+token (detect.c 1371-1444's display tail, read.c 2147-2149's
+notice_mon pair) -- 1636 → 1637 rows, tokens UNCHANGED (409). 
+`LANDED_SYSTEMS` UNCHANGED (the map WINDOW itself has not landed).
+ARCHITECTURE.md's queue item synced in the same commit.
+
+**Next:** the crystal ball (detect.c 1345/1350 -- the next detector
+caller, and the furniture-detect / monster-detect / trap-detect
+siblings of object_detect); then the remaining scroll STUBs
+(amnesia / genocide / stinking cloud) and the rest of the queue.
+
 ## Wave 125: the detector-gated arms of object_detect -- do_dknown observation + the strange_feeling line (2783 green)
 
 **Why:** HANDOFF §5 step 1's second rung: `object_detect`'s

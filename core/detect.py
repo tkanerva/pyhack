@@ -145,10 +145,20 @@ The all-class object detection (Wave 122, the magic-mapping unlock):
                                       landed the do_dknown /
                                       observe_recursively observation
                                       half and the detector-gated
-                                      strange_feeling line; the scroll
-                                      of magic mapping's own seffect
-                                      still waits on do_mapping's map
-                                      overlay)
+                                      strange_feeling line; Wave 126
+                                      landed do_mapping / show_map_spot,
+                                      the scroll of magic mapping's own
+                                      ladder)
+  src/detect.c  show_map_spot()      1371-1419: one square of the map
+                                      overlay (the magic-mapping /
+                                      clairvoyance / probing walk)
+  src/detect.c  do_mapping()         1421-1444: the whole-map overlay
+                                      walk (the scroll of magic
+                                      mapping's seffect, read.c
+                                      2102-2154, is its first live
+                                      caller)
+  src/display.c magic_map_background()  232-258: in core.display --
+                                      the mapped background correction
   src/detect.c  observe_recursively() 248-258: the contents-aware
                                       observe_object walk (the
                                       do_dknown half's recursion)
@@ -203,6 +213,7 @@ from typing import List, Optional
 from .events import Event, MessageEvent, TrapSeenEvent
 from .glyph import glyph_is_object, glyph_to_objclass
 from .hacklib import an, is_blind, is_confused, is_hallucinating
+from .display import SVALL, glyph_is_trap
 from .mklev import cvt_sdoor_to_door
 from .mondata import hides_under, is_hider
 from .monst import monname
@@ -211,7 +222,16 @@ from .objects import ObjType, W_TOOL
 from .props import has_property
 from .traps import trapname
 from .objects_defs import ObjClass, Prop
-from .types import Item, Monster, Pos, TerrainType, Trap, World, you
+from .types import (
+    Item,
+    Monster,
+    Pos,
+    TerrainType,
+    Trap,
+    World,
+    is_furniture,
+    you,
+)
 from .vision import do_clear_area, recalc_block_point, unblock_point
 
 __all__ = [
@@ -229,6 +249,8 @@ __all__ = [
     "object_detect",
     "object_in_class",
     "sense_trap",
+    "show_map_spot",
+    "do_mapping",
     "strange_feeling",
     "trap_detect",
 ]
@@ -741,6 +763,96 @@ def _monster_carries(world: World, mon: Monster, oclass: int) -> bool:
     return any(object_in_class(world, it, oclass) is not None for it in mon.inventory)
 
 
+def map_engraving(world: World, pos: Pos) -> None:
+    """C: map_engraving (display.c) -- the engraving becomes the
+    memory.  The port's engraving memory IS the Tile (core.types'
+    Engraving), so the glyph the engraving draws is the square's own
+    background (the engraving's text glyph is a window-port
+    rendering).  show_map_spot's engraving arm is the only live caller
+    (the scroll of magic mapping's cnf-False path)."""
+    from .display import map_background
+
+    map_background(world, pos)
+
+
+def show_map_spot(world: World, pos: Pos, rng, cnf: bool = False) -> None:
+    """C: show_map_spot (detect.c 1371-1419) -- used by magic mapping,
+    clairvoyance and the wand of probing: one square of the map
+    overlay.  ``cnf`` is C's ``Confusion`` parameter -- a confused
+    reader's map is scrambled (C 1379: ``if (cnf && rn2(7)) return;``,
+    1 in 7 squares skipped) and the engraving / room-discovery halves
+    stay dark (1408 / 1417).  The draw happens BEFORE the gate, as in
+    C, so a confused map still spends exactly one die per square.
+
+    The memory half (C 1383-1414): ``seenv = SVALL`` (every square
+    becomes fully seen -- that is what makes a mapped wall draw as a
+    wall and not as stone); a secret corridor becomes a real one (and
+    stops blocking sight, 1386-1389); the REAL background is forced
+    (core.display.magic_map_background), then, when the square is not
+    furniture: a SEEN trap there draws (the port's memory only ever
+    holds seen traps -- C's ``t->tseen`` read is the same field),
+    else an engraving (cnf-False only), else the square's previous
+    object / trap glyph is kept (1410-1414).
+
+    Named skips: C 1417-1418's room_discovered (the #overview room
+    memory -- the port has no mapseen record); C's hero_memory switch
+    (the port's memory is always on -- the display module's STUB).
+    C's show_glyph / flush_screen / browse_map overlay has no port
+    window: the renderer reads the memory."""
+    if cnf and _rnl(rng, 7) != 0:
+        return
+    tile = world.map.tile_at(pos)
+    # C 1383: the whole square becomes seen (a mapped wall is a wall)
+    tile.seenv = SVALL
+    # C 1386-1389: secret corridors are found (secret doors are not --
+    # that is the search's work, dosearch0's SDOOR arm)
+    if tile.typ == TerrainType.SCORR:
+        tile.typ = TerrainType.CORR
+        unblock_point(world, pos)
+    # C 1398: the square's memory glyph before the mapping (the
+    # object / trap re-display arm reads it)
+    oldglyph = tile.glyph
+    # C 1400-1404: the real background becomes the memory (the port's
+    # memory is always on -- hero_memory collapses to the C branch)
+    from .display import magic_map_background
+
+    magic_map_background(world, pos)
+    if not is_furniture(tile.typ):
+        trap = _trap_at(world, pos)
+        if trap is not None and trap.seen:
+            # C 1406-1407: a known trap draws over the background
+            from .display import map_trap
+
+            map_trap(world, pos, trap)
+        elif tile.engr is not None and not cnf:
+            # C 1408-1409: the engraving (the confused reader sees none)
+            map_engraving(world, pos)
+        elif glyph_is_trap(oldglyph) or glyph_is_object(oldglyph):
+            # C 1410-1414: keep the square's previous object / trap glyph
+            tile.glyph = oldglyph
+
+
+def do_mapping(world: World, rng, cnf: bool = False) -> None:
+    """C: do_mapping (detect.c 1421-1444) -- the map overlay: every
+    square of the level goes through show_map_spot (C's double loop,
+    x 1..COLNO-1 outer / y 0..ROWNO-1 inner -- (0, y) is the port's
+    left wall column, which never holds a glyph, so the port walks the
+    whole grid, same result as clear_stale_map), with C's ``Confusion``
+    parameter (the cursed scroll of magic mapping passes it, read.c
+    2144-2146).
+
+    C's display tail -- unconstrain_map / browse_map / map_redisplay /
+    reconstrain_map (1427-1442) -- is the named skip: the port has no
+    underwater / buried / swallowed hero state and no map window (the
+    renderer reads the memory; the display module's docstring), and
+    C's exercise(A_WIS, TRUE) (1443) is the module's standing skip (no
+    attribute-exercise system, PLAN-EXPERIENCE.md)."""
+    m = world.map
+    for y in range(m.height):
+        for x in range(1, m.width):
+            show_map_spot(world, (x, y), rng, cnf)
+
+
 def strange_feeling(
     world: World, mon: Monster, detector: Item, text: str
 ) -> List[Event]:
@@ -1076,10 +1188,11 @@ def object_detect(
     C's otmp, and `class`), so the do_dknown / observe_recursively
     observation half (639-641 / 650-651 / 661-662 / 675-676) and the
     detector-gated ``strange_feeling`` line (688-690) are LIVE.  The
-    scroll's own seffect (read.c 2102-2154) still waits on do_mapping's
-    map overlay -- the SKIP row stays (the seffect's ladder is C's
-    do_mapping, NOT this function).  Returns C's answer pair (events,
-    C's int): detected (0) / nothing detected (1).
+    scroll's own seffect (read.c 2102-2154) landed in Wave 126 -- its
+    ladder is C's do_mapping (core.detect, below), NOT this function;
+    object_detect's OWN display half (696-775) stays the named skip
+    below.  Returns C's answer pair (events, C's int): detected (0) /
+    nothing detected (1).
 
     C's ladder, arm by arm:
 

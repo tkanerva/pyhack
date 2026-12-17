@@ -641,6 +641,13 @@ class LevelFlags:
     # sets it yet (the special-room des scripts could); the default is
     # the C default.
     noautosearch: bool = False
+    # C: sv.level.flags.nommap (rm.h 466, "no magic mapping") -- the
+    # scroll of magic mapping and the map-detection walks read it
+    # (read.c 2113 / 2137, do_mapping's display half).  No generator
+    # sets it today (the demo cave and the bare test maps never do), so
+    # the default is the C default; PLAN-SPLEV's des.level_flags
+    # completion carries it for the special levels.
+    nommap: bool = False
 
 
 @dataclass

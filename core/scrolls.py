@@ -284,9 +284,11 @@ their C provenance:
                     lknown flags) lives in core.invent.
 
 STUB: the remaining C seffect_* handlers --
-genocide, magic mapping, amnesia, stinking cloud -- raise
+genocide, amnesia, stinking cloud -- raise
 NotImplementedError when read (the demo never carries them).  Each lands with the machinery it needs:
-(the gold- and food-detection scrolls -- ``seffect_gold_detection``
+(the magic-mapping scroll landed with Wave 126's map overlay --
+``seffect_magic_mapping`` -> core.detect.do_mapping, read.c
+2102-2154; the gold- and food-detection scrolls -- ``seffect_gold_detection``
 -> gold_detect / ``seffect_food_detection`` -> food_detect, detect.c
 334+ / 478+ -- are NOT one-liners despite PLAN-INVENT phase E's note:
 C's marking is built on the map-object display machinery --
@@ -365,7 +367,8 @@ SKIP: detect.c 955-990 -- needs map-display -- display_trap_map (trap_detect's m
 SKIP: detect.c 1032-1077 -- needs chest-trap -- trap_detect's chest / buried / door trap arms (detect_obj_traps; no chest / door trap memory -- the findone arms' skip)
 SKIP: potion.c 1461-1476 -- needs beginner-option -- strange_feeling's flags.beginner generic line and the dknown trycall (the scroll-discovery rows carry the call)
 SKIP: detect.c 351-400 -- needs steed -- gold_detect's steed / steedgold arms and the gold golem's self-reading (no steed / polymorphed-hero state)
-SKIP: read.c 2102-2154 -- needs map-display -- seffect_magic_mapping (its do_mapping ladder; the detection core object_detect landed in Wave 122)
+SKIP: detect.c 1371-1444 -- needs map-display -- show_map_spot / do_mapping's display tail (room_discovered #overview memory 1417-1418; unconstrain_map / browse_map / map_redisplay / flush_screen -- the port's renderer reads the memory)
+SKIP: read.c 2147-2149 -- needs map-display -- seffect_magic_mapping's notice_mon_off / notice_mon_on pair around do_mapping (display-side bookkeeping; the port has no monster-on-map display state)
 SKIP: read.c 2157-2189 -- needs mail -- seffect_mail (no mail / quest-mail system)
 SKIP: read.c 2294-2339 -- needs swallow -- drop_boulder_on_player's u.uswallow head (2305-2308) and its Maybe_Half_Phys life-tube arm
 SKIP: read.c 2341-2411 -- needs swallow -- drop_boulder_on_monster's engulfing_u arm (2398-2403), the Deaf clanging line, the invisible-monster map update and newsym
@@ -541,6 +544,7 @@ from .objects import (
 from .objnam import doname, xname
 from .props import has_property
 from .rules import process_events, roll, run_effects, teleport_to_floor
+from .mklev import cvt_sdoor_to_door
 from .vision import can_see, do_clear_area, vision_recalc
 from .types import (
     MM_NOMSG,
@@ -3046,6 +3050,94 @@ def _seffect_food_detection(
     return food_detect(world, mon, scroll)
 
 
+def _seffect_magic_mapping(
+    world: World, mon: Monster, scroll: Item, rng
+) -> List[Event]:
+    """C: seffect_magic_mapping (read.c 2102-2154), the scroll half --
+    the map overlay's first live caller (Wave 126: core.detect's
+    do_mapping / show_map_spot, the display half of HANDOFF §5 step 1).
+
+    C's ``is_scroll`` is always true here (read_scroll never serves a
+    spellbook; the SPE_MAGIC_MAPPING spell path is unported).  C's
+    order:
+
+    - the scroll's own nommap arm (2112-2121, BEFORE the SDOOR walk):
+      "Your mind is filled with crazy lines!" (+ the hallucinating
+      "Wow!  Modern art." / the "head spins in bewilderment" tail),
+      then confusion (HConfusion + rnd(30)) and NO mapping at all;
+    - the blessed SDOOR walk (2122-2133): every secret door becomes a
+      real one (C's rogue-level unblock_point arm is a named skip --
+      no rogue level; C's own comment: do_mapping() already reveals
+      secret passages); C's gk.known (2134) is the scroll-discovery
+      system's own row;
+    - the non-scroll nommap arm (2137-2142): "Your head spins as
+      something blocks the spell!" + the same confusion, no mapping;
+    - "A map coalesces in your mind!" (2143), then do_mapping -- with
+      C's cursed-and-not-confused scramble (2144-2146): cval sets
+      HConfusion = 1 for the walk (the show_map_spot cnf parameter
+      scrambles 1 square in 7) and the "Unfortunately, you can't
+      grasp the details." tail follows (2150-2153).  C's
+      notice_mon_off / on pair (2147 / 2149) is a display-side
+      bookkeeping the port has no counterpart for (named skip).
+
+    The scroll is NOT used up here: C's seffects leaves it alive and
+    doread consumes it (the caller's useup)."""
+    # C's `sobj->oclass == SCROLL_CLASS` -- derived from the object
+    # TABLE (the otyp identity fallback, the potions module's
+    # _potion_type_from_otyp precedent): a hand-built fixture's oclass
+    # field is 0, and C's oclass is never hand-set either.  The
+    # scroll_type arm is the port's own dispatch tag (read_scroll's
+    # st): it is the fixture's identity, so it counts as the class.
+    is_scroll = (
+        scroll.oclass == int(ObjClass.SCROLL)
+        or scroll.scroll_type is ScrollType.MAGIC_MAPPING
+        or scroll.otyp == int(ObjType.SCR_MAGIC_MAPPING)
+        or object_type(scroll.otyp).oclass == int(ObjClass.SCROLL)
+    )
+    sblessed, scursed = scroll.blessed, scroll.cursed
+    confused = is_confused(mon)
+    events: List[Event] = []
+    if is_scroll and world.map.flags.nommap:
+        events.append(MessageEvent("Your mind is filled with crazy lines!"))
+        if is_hallucinating(mon):
+            events.append(MessageEvent("Wow!  Modern art."))
+        else:
+            events.append(MessageEvent("Your head spins in bewilderment."))
+        # C 2119: make_confused(HConfusion + rnd(30), FALSE) -- apply_
+        # confusion's max() over the passed absolute duration
+        events += process_events(
+            world, [StatusEvent(mon.id, "confusion", _rn2(rng, 30) + 1)], rng
+        )
+        return events
+    if is_scroll and sblessed:
+        # C 2122-2133: the blessed scroll finds the secret doors first
+        for y in range(world.map.height):
+            for x in range(world.map.width):
+                pos = (x, y)
+                if world.map.tile_at(pos).typ == TerrainType.SDOOR:
+                    cvt_sdoor_to_door(world.map, pos)
+    if world.map.flags.nommap:
+        events.append(MessageEvent("Your head spins as something blocks the spell!"))
+        # C 2140: the same make_confused(HConfusion + rnd(30), FALSE)
+        events += process_events(
+            world, [StatusEvent(mon.id, "confusion", _rn2(rng, 30) + 1)], rng
+        )
+        return events
+    events.append(MessageEvent("A map coalesces in your mind!"))
+    cval = scursed and not confused
+    if cval:
+        # C 2146: HConfusion = 1 -- the port's scramble is the do_mapping
+        # cnf parameter (C's set_itimeout is the same one-turn state)
+        mon.confused = 1
+    from .detect import do_mapping
+
+    do_mapping(world, rng, cnf=cval)
+    if cval:
+        mon.confused = 0  # C 2151: HConfusion = 0 -- restore
+        events.append(MessageEvent("Unfortunately, you can't grasp the details."))
+    return events
+
+
 # ------------------------------------------------------------
 # The command entry point (C: doread)
 # ------------------------------------------------------------
@@ -3147,6 +3239,11 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
         events += ev
         if detected:  # C's *sobjp = 0 (2052): strange_feeling used it up
             return events
+    elif st is ScrollType.MAGIC_MAPPING:
+        # C: seffect_magic_mapping (read.c 2102-2154) -- the map overlay
+        # (core.detect.do_mapping, Wave 126).  C's seffects leaves the
+        # scroll alive, so the caller's useup consumes it as usual.
+        events += _seffect_magic_mapping(world, actor, item, rng)
     else:
         # STUB: the C seffect_<name> port (see the module docstring;
         # the ledger rows above carry each STUB arm's C span)

@@ -13,50 +13,56 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 125, the detector-gated arms of
-`object_detect`: a FEATURE wave).**
-`object_detect` gained C's two detector arguments (`detector`, C's
-otmp, and `class`, defaulting to NULL / 0 -- every existing caller and
-pin unchanged) and its detector-gated arms went LIVE (the appearance
-layer's remaining pieces after Wave 124): `do_dknown` (detect.c
-609-611 -- a BLESSED potion / spellbook detector), the new
-`observe_recursively` (C detect.c 248-258: the contents-chain walk,
-emitting `DiscoveryEvent(mark_encountered)` -- C's observe_object does
-NOT makeknown, o_init.c 449 -- applied through `rules.apply_discovery`,
-the house choke point; C's Hallucination guard, o_init.c 447, is a
-NAMED SKIP -- apply_discovery takes no actor), the three observation
-walks (hero pack 639-641 / floor 650-651 / monster pack 675-676,
-applied BEFORE the ladder lines so no intent escapes unapplied) and
-the `if (detector)` `strange_feeling` line (688-690: "You feel a lack
-of something." through the module's existing `strange_feeling`, which
-USES the detector up, potion.c 1475).  `core.potions.quaff`'s SEEING
-arm passes the flask as the detector (C: `object_detect(otmp, 0)`), so
-a blessed potion of seeing now observes everything it sweeps; the
-double-useup (strange_feeling's + dopot's) is invisible -- the port's
-`useup` is idempotent (the Wave-120 masked-gate lesson).  One test
-RE-GROUNDED to C: test_potions' empty-level quaff pin said "silence"
-under the old NULL-detector path; with the detector live the port
-prints C's exact "You feel a lack of something." (potion.c 1463-1467)
--- the NULL-detector silence stays pinned through core.detect
-directly.  7 new tests (5 test_object_detect + 2 test_potions); suite
-2776 → 2783 green, mypy clean (184 files), flake8 + black clean.
-Mutation check: 3 of 3 caught (neuter do_dknown → 4 fails; drop the
-detector strange_feeling arm → 3; drop the detector argument at the
-quaff call site → 3); restore → green.  Ledger UNCHANGED (no row added
-or closed -- the detector arms land whole; the `read.c 2102-2154` row
-still waits on do_mapping's map overlay).  `LANDED_SYSTEMS` UNCHANGED.
-ARCHITECTURE.md's queue item 3 synced in the same commit.
+**Current tree state (Wave 126, the map-overlay display half: a
+FEATURE wave that CLOSES a ledger row).**  `core.detect` gained
+`show_map_spot` (detect.c 1371-1419: the confused reader's 1-in-7
+skip gate with the die spent BEFORE the gate, `seenv = SVALL`, the
+SCORR reveal + unblock_point, the forced real background, then the
+seen-trap / engraving / keep-the-old-object-glyph arms) and
+`do_mapping` (1421-1444: C's double loop, x 1..COLNO-1 / y
+0..ROWNO-1 -- (0, y) is the port's left wall column, same-result-as-
+clear_stale_map; C's display tail -- unconstrain_map / browse_map /
+map_redisplay / flush_screen -- and `room_discovered`'s #overview
+memory are NAMED SKIPS, no map window / no mapseen record).
+`core.display` gained `magic_map_background` (display.c 232-258,
+show=0: the unexplored/unlit ROOM-CORR correction -- the port's
+back_to_glyph already answers the corridor half, the ROOM half
+collapses to the port's dark-floor rendering) and `glyph_is_trap`
+(the _TRAP_CMAP membership check); `core.detect` gained
+`map_engraving` (the engraving memory IS the Tile).  `core.scrolls`
+gained `_seffect_magic_mapping` (read.c 2102-2154, the scroll half)
++ the `read_scroll` dispatch arm: the nommap arms (the scroll's
+"crazy lines" + the hallucinating "Wow!  Modern art." tail +
+`make_confused(HConfusion + rnd(30))`; C's non-scroll arm is
+unreachable -- no spellbook), the blessed SDOOR walk
+(cvt_sdoor_to_door; C's rogue-level unblock_point arm a named skip),
+"A map coalesces in your mind!", do_mapping with the cursed scramble
+(cval: HConfusion = 1 for the walk -- the port's `mon.confused`
+set/restore around it -- and the "Unfortunately, you can't grasp the
+details." tail).  C's `is_scroll` gate reads the object TABLE (the
+otyp identity fallback, the potions precedent) PLUS the port's own
+`scroll_type` dispatch tag -- a hand-built fixture carries neither
+oclass nor otyp (the wave's one real trap).  `LevelFlags.nommap`
+(rm.h 466) landed (no generator sets it yet; PLAN-SPLEV carries it).
+15 new tests (10 test_scroll + 5 test_object_detect); suite 2783 →
+**2798 green**, mypy clean (184 files), flake8 + black clean.
+Mutation check: 3 of 3 caught (neuter the do_mapping walk → 5 fails;
+drop the blessed SDOOR walk → 1; drop the cursed cnf gate → 1 -- the
+last only after the pin was STRENGTHENED: a cycling-rng stand-in
+(`CycleRng`, test_scroll) replaces the all-zero `ZeroRng` for the
+skip test, an all-zero stream cannot tell a scrambled map from a
+clean one); restore → green.  Ledger: the `read.c 2102-2154` row is
+**CLOSED**; two rows OPENED under the existing `map-display` token
+(detect.c 1371-1444's display tail, read.c 2147-2149's notice_mon
+pair) -- 1636 → **1637 rows**, tokens UNCHANGED (409). 
+`LANDED_SYSTEMS` UNCHANGED (the map WINDOW itself has not landed).
+CHANGES.md (Wave 126 entry) and ARCHITECTURE.md's queue items 2+3
+synced in the same commit.
 
-**Previous round (Wave 124, the appearance layer -- `doname`'s BUC
-gate on `bknown`): see CHANGES.md.**  The one-line summary: `_doname`
-reads `Item.bknown` (C objnam.c 1320-1351 -- a bknown-clear item
-prints NO BUC word), `worldgen._starting_kit` marks the hero's gear
-BUC-known like C's newgame, the four earth-scroll boulder pins in
-test_scroll re-grounded to C, the BUC-word suites' fixtures set
-`bknown=True`; suite 2775 → 2776, mutations 2/2 caught.
+**Wave 125 and earlier (the detector-gated arms of `object_detect`,
+the appearance layer, the potion of seeing, ...): see CHANGES.md.**
 
-**Wave 123 and earlier (the potion of seeing, ...): see
-CHANGES.md.**  (Wave 123's record, kept for continuity)
+(Wave 123's record, kept for continuity)
 `core.potions.quaff` gains the SEEING arm (`peffect_object_detection`,
 potion.c 954-961 -- C: `if (object_detect(otmp, 0)) return 1;
 exercise(A_WIS, TRUE);`): the port calls Wave 122's landed
@@ -412,7 +418,33 @@ tripwire fails otherwise).
 - The pytest runner can serve a STALE copy of a just-edited file (test
   or core): a `filesystem__move_file` rename forces a fresh load, and
   an `inspect.getsource` diagnostic inside a throwaway test settles
-  stale-vs-real.
+  stale-vs-real.  **Wave 126's correction: the runner is NOT stale --
+  it runs the CURRENT workspace files (the sandbox is /work, synced).
+  When a test "cannot" pass, suspect the TEST's assumption first:
+  the wave's three "impossible" failures were (1) a hand-built scroll
+  fixture carrying NO oclass / otyp (C's `sobj->oclass` read needs the
+  table fallback AND the port's scroll_type tag), (2) `tiles[y][x]`
+  indexing (y FIRST -- `tiles[0][3]` is row 0, column 3, not column
+  0), (3) `make_map(walls=...)` is on make_map, not make_world.  The
+  decisive tool was a THROWAWAY diagnostic test with a deliberate
+  `raise RuntimeError(f"DIAG ...")` inside the production function --
+  it prints the live values and settles stale-vs-real in one run.
+  `sys.settrace` line-tracing a function also works (frame.f_locals
+  per line) when the value must be seen mid-function.
+- **An all-zero rng stand-in MASKS a probability gate (Wave 126):
+  `ZeroRng` (every draw 0) cannot tell a scrambled map from a clean
+  one -- the cursed-mapping cnf gate's mutation survived it.  A
+  CYCLING stand-in (`CycleRng`: the k-th rn2(x) answers k % x) makes
+  the 1-in-n gate actually skip; write such a gate's pin against the
+  cycling stream.  Related: conftest's `SeqRng` POPS its presets (an
+  exhausted SeqRng raises IndexError -- a whole-map walk needs a
+  stand-in that answers every draw).
+- **A hand-built Item fixture carries NO oclass / otyp** (both default
+  0 = C's RANDOM class): any C read of `obj->oclass` / `obj->otyp` in
+  a ported function must fall back to the object TABLE
+  (`object_type(otyp).oclass`) or the port's own type tag
+  (`scroll_type` / `potion_type` / ...).  Wave 126's `_seffect_magic_
+  mapping` is_scroll gate is the template (all four arms).
 
 ## 5. Next steps
 
@@ -422,26 +454,27 @@ gold-detection scroll + the detection-map group are DONE (Wave 120),
 the food-detection scroll is DONE (Wave 121), the all-class
 `object_detect` core is DONE (Wave 122), the potion of seeing is DONE
 (Wave 123), the appearance layer's `doname` BUC gate is DONE
-(Wave 124) and `object_detect`'s detector-gated arms (do_dknown /
-observe_recursively + the strange_feeling line) are DONE (Wave 125) --
-stay on the feature queue.**
+(Wave 124), `object_detect`'s detector-gated arms are DONE (Wave 125)
+and the map-overlay display half (`do_mapping` / `show_map_spot` / the
+magic-mapping scroll) is DONE (Wave 126 -- the `read.c 2102-2154` row
+is CLOSED) -- stay on the feature queue.**
 The candidate shortlist is `tools/list_skips.py --retired` (the
 histogram is in Wave 118's CHANGES entry).
 
-1. **The map-overlay display half** (`do_mapping` / `map_object` /
-   the detection overlay -- this closes the `read.c 2102-2154` row;
-   the crystal ball, detect.c 1345/1350, is the next detector caller
-   and the appearance layer's detector arms LANDED with Wave 125).
-   The potion of seeing's non-hero drinker arm, a no-op since Wave
-   123, reopens with a monster-AI quaff arm.  The detector arms'
-   dormant leftovers stay named skips (strange_feeling's trycall /
-   flags.beginner, observe_object's Hallucination guard -- o_init.c
-   447, apply_discovery takes no actor).  The remaining
-   scroll STUBs are `seffect_amnesia` (the spell-forget system),
-   `seffect_genocide` (the monster-generation system) and
-   `seffect_stinking_cloud` (the gas-cloud / region machinery);
-   `seffect_magic_mapping` itself stays a STUB until the map overlay
-   lands.
+1. **The crystal ball** (detect.c 1345/1350 -- the next detector
+caller; its ladder is furniture_detect / object_detect / monster_detect
+/ trap_detect / the level_detects random arm, and object_detect's
+detector arms LANDED with Wave 125).  Its siblings that the ball needs
+-- `furniture_detect` (detect.c 1090-1134) and `monster_detect`
+(detect.c 797-862, spans from the symbol index) -- are unported and
+land with it.  The potion of seeing's non-hero drinker arm, a no-op
+since Wave 123, reopens with a monster-AI quaff arm.  The detector
+arms' dormant leftovers stay named
+skips (strange_feeling's trycall / flags.beginner, observe_object's
+Hallucination guard -- o_init.c 447, apply_discovery takes no actor).
+   The remaining scroll STUBs are `seffect_amnesia` (the spell-forget
+   system), `seffect_genocide` (the monster-generation system) and
+   `seffect_stinking_cloud` (the gas-cloud / region machinery).
 2. **Then the rest of the queue**: the polymorph wave, the monster-AI
    residues, the genesis residue, PLAN-SPLEV.md, the endgame surface
    and the gods, one home per C function, and the ring / `#adjust` /

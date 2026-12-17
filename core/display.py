@@ -79,11 +79,13 @@ from typing import Dict, Optional
 from .glyph import (
     CMAP_CHARS,
     GLYPH_CMAP_OFF,
+    GLYPH_NOTHING,
     GLYPH_OBJ_OFF,
     Cmap,
     cmap_to_glyph,
     glyph_is_cmap,
     glyph_is_object,
+    glyph_is_unexplored,
     objclass_to_glyph,
 )
 from .objects import class_glyph
@@ -286,6 +288,22 @@ def trap_to_glyph(trap: Trap) -> int:
     return cmap_to_glyph(_TRAP_CMAP.get(trap.trap_type, Cmap.S_stone))
 
 
+# C: glyph_is_trap (glyph.h) -- a remembered trap symbol.  The port's
+# trap glyphs are exactly _TRAP_CMAP's (this module's table), so the
+# check is membership in it (show_map_spot's keep-the-old-glyph arm,
+# detect.c 1410).  C's def_oc_syms user-glyph arm has no port
+# counterpart (no user glyphs).
+_TRAP_GLYPHS = frozenset(cmap_to_glyph(idx) for idx in _TRAP_CMAP.values()) | {
+    cmap_to_glyph(Cmap.S_stone)
+}
+
+
+def glyph_is_trap(glyph: int) -> bool:
+    """C: glyph_is_trap -- see _TRAP_GLYPHS (trap_to_glyph's default
+    is S_stone, so that glyph counts too, as in C's table)."""
+    return glyph in _TRAP_GLYPHS
+
+
 def obj_to_glyph(item: Item) -> int:
     """C: obj_to_glyph -- the glyph of an object lying on the floor.
 
@@ -304,6 +322,34 @@ def map_background(world: World, pos: Pos) -> None:
     """C: map_background -- the real background becomes the memory (the
     hero can see the location)."""
     world.map.tile_at(pos).glyph = back_to_glyph(world, pos)
+
+
+def magic_map_background(world: World, pos: Pos) -> None:
+    """C: magic_map_background(x, y, 0) (display.c 232-258) -- the
+    map-detection background: like map_background(), but it corrects
+    an unexplored, unlit ROOM / CORR square so a mapped level does not
+    leak the hero's torch-light state into dark rock.
+
+    The port's ``back_to_glyph`` already answers the dark-corridor
+    half: C's S_litcorr glyph only comes from ``tile.waslit``, so a
+    never-seen corridor never draws lit.  C's ROOM half (S_room ->
+    GLYPH_NOTHING) is the port's own dark-floor rendering (the
+    back_to_glyph STUB: an unlit ROOM already draws S_stone, the
+    no-color build's dark-room stand-in), and the port's memory is
+    ALWAYS on (the module's hero_memory STUB), so the glyph write
+    here is unconditional.  C's show_glyph(x, y, 1) caller (the
+    browse_map overlay) has no port window -- the renderer reads the
+    memory; C's update_lastseentyp() is the window-port bookkeeping
+    the port has no counterpart for."""
+    tile = world.map.tile_at(pos)
+    glyph = back_to_glyph(world, pos)
+    if not can_see(world, pos) and not tile.waslit:
+        if tile.typ == TerrainType.ROOM and glyph == cmap_to_glyph(Cmap.S_room):
+            glyph = GLYPH_NOTHING
+        elif tile.typ == TerrainType.CORR and glyph == cmap_to_glyph(Cmap.S_litcorr):
+            glyph = cmap_to_glyph(Cmap.S_corr)
+    if glyph_is_unexplored(tile.glyph) or glyph_is_cmap(tile.glyph):
+        tile.glyph = glyph
 
 
 def map_object(world: World, pos: Pos, item: Item) -> None:

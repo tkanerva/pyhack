@@ -66,6 +66,8 @@ from core.monst import (
 )
 from core.rules import apply_damage, run_effects
 from core.scrolls import explode_monster, mon_explodes
+from core.display import trap_to_glyph
+from core.glyph import Cmap, cmap_to_glyph
 from core.objects import Prop
 from core.objects import (
     ObjClass,
@@ -81,9 +83,14 @@ from core.objects import (
 from core.scrolls import read_scroll
 from core.types import (
     DamageType,
+    Engraving,
     Item,
     ObjectType,
     ScrollType,
+    TerrainType,
+    Tile,
+    Trap,
+    TrapType,
     you,
 )
 from core import worn
@@ -121,6 +128,45 @@ def add_scroll(world, scroll):
     world.items[scroll.id] = scroll
     world.hero.inventory.append(scroll)
     return scroll
+
+
+class ZeroRng:
+    """A stand-in rng that answers EVERY draw with 0 (the conftest
+    SeqRng pops its presets -- a whole-map walk needs one die per
+    square).  rn2(30) == 0, so rnd(30) == 1."""
+
+    def randint(self, a, b):
+        return 0
+
+    def rn2(self, x):
+        return 0
+
+    def choice(self, seq):
+        return seq[0]
+
+
+class CycleRng:
+    """A cycling stand-in: the k-th rn2(7) answers k % 7, so a
+    confused map's 1-in-7 skip gate (show_map_spot, detect.c 1379)
+    actually skips squares -- the ZeroRng's all-zero stream cannot
+    tell a scrambled map from a clean one."""
+
+    def __init__(self):
+        self.k = 0
+
+    def _draw(self, x):
+        v = self.k % x
+        self.k += 1
+        return v
+
+    def randint(self, a, b):
+        return self._draw(b - a + 1)
+
+    def rn2(self, x):
+        return self._draw(x)
+
+    def choice(self, seq):
+        return seq[self._draw(len(seq))]
 
 
 def sword(spe=0, cursed=False):
@@ -3396,3 +3442,201 @@ def test_mon_explodes_direct_centre_is_the_monster():
     _value, ev = run_effects(w, mon_explodes(w, spore, mattk, rng), rng)
     assert "Boom!" in texts(ev)
     assert w.hero.hp == 21  # 25 - 4 (the minimum d(4, 6))
+
+
+# ------------------------------------------------------------
+# the scroll of magic mapping (Wave 126: the map overlay)
+# ------------------------------------------------------------
+
+
+def test_magic_mapping_maps_the_level():
+    """C: seffect_magic_mapping (read.c 2102-2154): the line (2143),
+    then do_mapping (2148) -- every square's memory becomes the real
+    background (show_map_spot's seenv = SVALL + magic_map_background),
+    and doread consumes the scroll (644-645: the seffect leaves it
+    alive)."""
+    w = make_world()
+    # an unexplored wall square: never seen, memory still blank
+    w.map.tiles[0][3] = Tile(typ=TerrainType.STONE)
+    scr = add_scroll(w, make_scroll(ScrollType.MAGIC_MAPPING))
+    ev = read(w, scr, SeqRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "A map coalesces in your mind!",
+    ]
+    # C 1383: every square of the walk becomes fully seen
+    assert w.map.tiles[0][3].seenv == 0xFF
+    # the mapped wall draws as a wall -- the port's wall_angle STUB is
+    # the plain per-type symbol, so a STONE square draws S_stone (C's
+    # wall_info refinement is not ported); the seenv is what turns the
+    # square into a wall on the next back_to_glyph
+    assert w.map.tiles[0][3].glyph == cmap_to_glyph(Cmap.S_stone)
+    # the hero's own floor square is mapped too
+    assert w.map.tile_at(w.hero.pos).seenv == 0xFF
+    assert scr not in w.hero.inventory  # doread's useup
+
+
+def test_magic_mapping_blessed_finds_secret_doors():
+    """C 2122-2133: the blessed scroll walks the map FIRST and turns
+    every SDOOR into a real door (cvt_sdoor_to_door); C's rogue-level
+    unblock_point arm is the named skip."""
+    w = make_world()
+    w.map.tiles[5][4] = Tile(typ=TerrainType.SDOOR, horizontal=True)
+    scr = add_scroll(w, make_scroll(ScrollType.MAGIC_MAPPING, blessed=True))
+    ev = read(w, scr, SeqRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "A map coalesces in your mind!",
+    ]
+    assert w.map.tiles[5][4].typ == TerrainType.DOOR
+
+
+def test_magic_mapping_cursed_scrambles_the_map():
+    """C 2144-2153: the cursed (and unconfused) reader sets
+    HConfusion = 1 "to screw up map" -- show_map_spot's cnf parameter
+    skips 1 square in 7 (1379, the die spent BEFORE the gate) and the
+    tail says "Unfortunately, you can't grasp the details."; the
+    confusion is restored to 0 afterwards (2151)."""
+    w = make_world()
+    scr = add_scroll(w, make_scroll(ScrollType.MAGIC_MAPPING, cursed=True))
+    # a stand-in that answers EVERY draw with 0: every rn2(7) == 0 ->
+    # no square is skipped, every square maps
+    ev = read(w, scr, ZeroRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "A map coalesces in your mind!",
+        "Unfortunately, you can't grasp the details.",
+    ]
+    assert w.map.tiles[0][3].seenv == 0xFF  # mapped anyway
+    assert w.hero.confused == 0  # C 2151: HConfusion = 0 -- restore
+
+
+def test_magic_mapping_cursed_confused_reader_skips_squares():
+    """C 1379 + 2144: a reader who is ALREADY confused gets no cval
+    (the scroll's own scramble is gated on !confused), but do_mapping
+    still runs unscrambled -- the pin: with SeqRng(6) every rn2(7) ==
+    6, and cnf is False, so every square maps with NO skips and NO
+    extra line.  (The confused-cnf skip shape is pinned through
+    core.detect's show_map_spot directly.)"""
+    w = make_world()
+    w.hero.confused = 3
+    scr = add_scroll(w, make_scroll(ScrollType.MAGIC_MAPPING, cursed=True))
+    ev = read(w, scr, ZeroRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "A map coalesces in your mind!",
+    ]
+    assert w.map.tiles[0][3].seenv == 0xFF
+    assert w.hero.confused == 3  # untouched (no cval, no restore)
+
+
+def test_magic_mapping_nommap_blocks_the_scroll():
+    """C 2112-2121: the scroll's own nommap arm -- "Your mind is
+    filled with crazy lines!" + the head-spins tail + confusion
+    (HConfusion + rnd(30)), and NO mapping at all."""
+    w = make_world()
+    w.map.flags.nommap = True
+    scr = add_scroll(w, make_scroll(ScrollType.MAGIC_MAPPING))
+    # ZeroRng: rnd(30) == 1
+    ev = read(w, scr, ZeroRng())
+    facts = [t for t in texts(ev)]
+    assert facts == [
+        "As you read the scroll, it disappears.",
+        "Your mind is filled with crazy lines!",
+        "Your head spins in bewilderment.",
+    ], str(facts)
+    assert w.hero.confused == 1
+    assert w.map.tiles[0][3].seenv == 0  # nothing was mapped
+
+
+def test_magic_mapping_nommap_hallucinating_modern_art():
+    """C 2115-2116: the hallucinating reader's tail is "Wow!  Modern
+    art." instead of the head-spins line."""
+    w = make_world()
+    w.map.flags.nommap = True
+    w.hero.hallucinating = 5
+    scr = add_scroll(w, make_scroll(ScrollType.MAGIC_MAPPING))
+    ev = read(w, scr, ZeroRng())
+    assert "Wow!  Modern art." in texts(ev)
+    assert "Your head spins in bewilderment." not in texts(ev)
+    assert w.hero.confused == 1
+
+
+def test_magic_mapping_blessed_nommap_maps_nothing():
+    """C 2112-2121: the scroll's nommap arm RETURNS before the blessed
+    SDOOR walk (2122-2133), so a blessed scroll on a nommap level says
+    the crazy-lines line and reveals NOTHING -- not even the secret
+    door.  (C 2137-2142's non-scroll nommap arm is unreachable here:
+    the port never serves a spellbook.)"""
+    w = make_world()
+    w.map.flags.nommap = True
+    w.map.tiles[5][4] = Tile(typ=TerrainType.SDOOR)
+    scr = add_scroll(w, make_scroll(ScrollType.MAGIC_MAPPING, blessed=True))
+    ev = read(w, scr, ZeroRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your mind is filled with crazy lines!",
+        "Your head spins in bewilderment.",
+    ]
+    assert w.map.tiles[5][4].typ == TerrainType.SDOOR  # walk never ran
+
+
+def test_magic_mapping_cursed_scramble_skips_squares():
+    """C 1379 + 2144-2146: the cursed reader's scrambled map REALLY
+    skips squares -- the cycling rng's 1-in-7 non-zero draws leave
+    most squares unmapped (the ZeroRng's all-zero stream cannot tell
+    a scrambled map from a clean one; this is the pin that catches a
+    dropped cnf gate)."""
+    w = make_world()
+    scr = add_scroll(w, make_scroll(ScrollType.MAGIC_MAPPING, cursed=True))
+    ev = read(w, scr, CycleRng())
+    assert texts(ev)[-1] == "Unfortunately, you can't grasp the details."
+    skipped = sum(
+        1
+        for y in range(w.map.height)
+        for x in range(1, w.map.width)
+        if w.map.tiles[y][x].seenv == 0
+    )
+    assert skipped > 0, "the scrambled map skipped nothing"
+
+
+def test_magic_mapping_maps_seen_traps_and_engravings():
+    """C 1405-1409: on a non-furniture square a SEEN trap draws over
+    the background (map_trap), and an engraving draws when the reader
+    is not confused (1408; the port's engraving glyph is the square's
+    background -- the text is a window-port rendering)."""
+    w = make_world()
+    trap = Trap(id="t0", trap_type=TrapType.PIT, pos=(3, 3), seen=True)
+    w.traps[trap.id] = trap
+    w.map.tiles[3][6].engr = Engraving(text="ElfStone")
+    scr = add_scroll(w, make_scroll(ScrollType.MAGIC_MAPPING))
+    read(w, scr, SeqRng())
+    # the seen trap's glyph is in the memory
+    assert w.map.tiles[3][3].glyph == trap_to_glyph(trap)
+    # the engraving square keeps its background (the engraving IS the
+    # Tile memory -- map_engraving draws the background glyph)
+    assert w.map.tiles[6][3].seenv == 0xFF
+
+
+def test_magic_mapping_keeps_a_shown_object():
+    """C 1410-1414: a square whose memory shows an object keeps that
+    glyph (the mapping forces the background, then the old object
+    glyph goes back -- the port's memory only ever holds floor items,
+    so the object is still there)."""
+    w = make_world()
+    it = Item(
+        id="obj_0",
+        otype=ObjectType.WEAPON,
+        name="dagger",
+        otyp=int(ObjType.DAGGER),
+        oclass=int(ObjClass.WEAPON),
+        pos=(3, 2),
+    )
+    w.items[it.id] = it
+    from core.display import obj_to_glyph
+
+    w.map.tiles[2][3].glyph = obj_to_glyph(it)
+    scr = add_scroll(w, make_scroll(ScrollType.MAGIC_MAPPING))
+    read(w, scr, SeqRng())
+    # the object glyph survived the mapping
+    assert w.map.tiles[2][3].glyph == obj_to_glyph(it)

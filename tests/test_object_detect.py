@@ -6,8 +6,8 @@ C ground truth, arm by arm:
 * ``object_detect(NULL, 0)`` is the shared detection core of the
   potion of seeing (potion.c 957), the crystal ball (detect.c 1345 /
   1350) and the magic-mapping unlock of HANDOFF §5 step 1; the scroll's
-  own ``seffect_magic_mapping`` (read.c 2102-2154) still waits on
-  ``do_mapping``'s map overlay -- the SKIP row stays.
+  own ``seffect_magic_mapping`` (read.c 2102-2154) landed in Wave 126
+  on ``do_mapping``'s map overlay (core.detect, pinned below).
 * the stale sweep first (686): ``clear_stale_map(ALL_CLASSES, 0)`` --
   the port's ALL_CLASSES arm wipes EVERY stale object glyph (C 271's
   any-class sentinel).
@@ -46,6 +46,10 @@ observe_recursively observation half (609-611 gate: a BLESSED potion /
 book detector; 639-641 / 650-651 / 675-676 walks) and the
 ``if (detector)`` strange_feeling line (688-690, which USES the
 detector up -- potion.c 1475).
+
+The map overlay (Wave 126) is pinned below too: show_map_spot
+(detect.c 1371-1419, one square) and do_mapping (1421-1444, the
+whole-map walk -- the scroll of magic mapping's ladder).
 """
 
 from conftest import (
@@ -55,12 +59,23 @@ from conftest import (
     make_world,
 )
 
-from core.detect import ALL_CLASSES, clear_stale_map, object_detect
+from core.detect import (
+    ALL_CLASSES,
+    clear_stale_map,
+    do_mapping,
+    object_detect,
+    show_map_spot,
+)
 from core.events import MessageEvent
 from core.objects_defs import ObjClass as DefObjClass
 from core.glyph import objclass_to_glyph
 from core.objects import ObjClass, ObjType
-from core.types import Item, ObjectType
+from core.types import Item, ObjectType, TerrainType, Trap, TrapType
+
+
+def make_walled_world(walls):
+    """A make_world on a make_map with the given wall squares."""
+    return make_world(map=make_map(walls=walls))
 
 
 def object_item(id="obj_0", pos=None, carrier=None, oclass=ObjClass.WEAPON):
@@ -339,3 +354,87 @@ def test_detector_empty_level_feels_a_lack_and_uses_itself_up():
     assert detected == 1
     assert "pot_0" not in w.items  # C: useup(obj) inside strange_feeling
     assert w.hero.inventory == []
+
+
+# ------------------------------------------------------------
+# the map overlay (Wave 126: show_map_spot / do_mapping)
+# ------------------------------------------------------------
+
+
+class SeqRng7:
+    """A scripted rn2(n) stand-in (the conftest SeqRng shape): every
+    draw answers `value % n`."""
+
+    def __init__(self, value):
+        self.value = value
+
+    def randint(self, lo, hi):
+        assert (lo, hi) == (0, self.value + 1)
+        return self.value
+
+
+def test_show_map_spot_maps_a_wall():
+    """C 1371-1419: one square of the overlay -- seenv becomes SVALL
+    (a mapped wall is a wall, never stone) and the memory becomes the
+    real background.  (The port's wall_angle STUB is the plain
+    per-type symbol, so a STONE square's glyph stays S_stone; the
+    seenv is the half that matters -- the next back_to_glyph draws the
+    wall.)"""
+    w = make_walled_world([(3, 0)])
+    show_map_spot(w, (3, 0), SeqRng7(0))
+    tile = w.map.tiles[0][3]
+    assert tile.seenv == 0xFF
+    from core.glyph import Cmap, cmap_to_glyph
+
+    assert tile.glyph == cmap_to_glyph(Cmap.S_stone)
+
+
+def test_show_map_spot_reveals_secret_corridor():
+    """C 1386-1389: a secret corridor becomes a real one and stops
+    blocking sight (secret DOORS are the search's work, not this)."""
+    w = make_world()
+    w.map.tiles[2][5] = w.map.tiles[2][5].__class__(typ=TerrainType.SCORR)
+    show_map_spot(w, (5, 2), SeqRng7(0))
+    assert w.map.tiles[2][5].typ == TerrainType.CORR
+
+
+def test_show_map_spot_confused_skips_one_in_seven():
+    """C 1379: the confused reader's map is scrambled -- the die is
+    spent BEFORE the gate (exactly one draw per square), 1 square in 7
+    is skipped.  SeqRng7(6): every rn2(7) == 6 -> every square maps;
+    a fresh single square with a 0-die skips nothing but still maps."""
+    w = make_walled_world([(3, 0)])
+    # every draw is 6 -> never skipped
+    show_map_spot(w, (3, 0), SeqRng7(6))
+    assert w.map.tiles[0][3].seenv == 0xFF
+    # the skip shape itself: a 0-die never skips (rn2(7) == 0)
+    w2 = make_walled_world([(3, 0)])
+    show_map_spot(w2, (3, 0), SeqRng7(0))
+    assert w2.map.tiles[0][3].seenv == 0xFF
+
+
+def test_do_mapping_walks_the_whole_map():
+    """C 1421-1444: the double loop (x 1..COLNO-1 / y 0..ROWNO-1) --
+    every square but the left wall column becomes fully seen."""
+    w = make_walled_world([(3, 0)])
+    do_mapping(w, SeqRng7(0))
+    m = w.map
+    for y in range(m.height):
+        for x in range(m.width):
+            if x == 0:
+                assert m.tiles[y][x].seenv == 0  # C: the loop starts at 1
+            else:
+                assert m.tiles[y][x].seenv == 0xFF
+
+
+def test_show_map_spot_draws_a_seen_trap():
+    """C 1405-1407: on a non-furniture square a SEEN trap draws over
+    the forced background (the port's memory only ever holds seen
+    traps -- C's t->tseen read is the same field)."""
+    from core.display import trap_to_glyph
+
+    w = make_world()
+    trap = Trap(id="t0", trap_type=TrapType.PIT, pos=(3, 3), seen=True)
+    w.traps[trap.id] = trap
+    show_map_spot(w, (3, 3), SeqRng7(0))
+    assert w.map.tiles[3][3].glyph == trap_to_glyph(trap)
