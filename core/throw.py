@@ -101,9 +101,9 @@ their phase in PLAN-THROW.md §1.1):
   the empty containers, the scroll class, the CLOTH material;
 - ``throwit_mon_hit`` (1482-1507): the walk-to-hit hand-off;
 - ``thitmonst`` (2066-2362): the to-hit, the damage, the miss line --
-  the weapon / ammo / HEAVY_IRON_BALL / BOULDER branches (the egg /
-  pie / venom / potion arms are phase E/F's and take C's final else
-  until then);
+  the weapon / ammo / HEAVY_IRON_BALL / BOULDER branches, the egg /
+  pie / venom / potion arms with their dex gate (the befriend /
+  guaranteed_hit arms take C's final else);
 - ``tmiss`` (2006-2023): the miss line + the 1/3 wake (the volley
   ordinal rides ``mshot_xname``: "the 2nd arrow");
 - ``omon_adj`` (1968-2003): the target's size / sleep / immobilized /
@@ -183,40 +183,141 @@ PLAN-THROW.md §5):
   phase F's ``breakmsg`` / ``breakobj`` (a potion thrown up shatters on
   the roof, an egg splatters; ``potionhit``'s contents are still §5.6's
   named skip).
-- **The named skips inside the ported spans** (each with its C span):
-  throw_obj's MJOLLNIR arms (117-127; no artifacts),
-  the multishot block's Role_if / Race_if terms and
-  ``multishot_class_bonus``'s role table (148-220; the port has no
-  role selection and no race -- the hero's role reads None, the
-  default arm answers: no bonus, not weak), the Fumbling / Stunned
-  terms (148-150, 171; no such property / field -- the Confusion
-  half IS read, ``is_confused``), the quest-artifact
-  launcher bonus (211-216; no artifacts), the gnome crossbow-strength
-  threshold (228-232; no race -- the 18 is C's human one),
-  u_wipe_engr (151; the engrave module has no wipe), the bare-handed
-  cockatrice instapetrify (152-163; no throw-petrify), the welded
-  check (165-168; canletgo's second arm already refuses it),
-  encumber_msg (285; §5.14); throwit's stamina drop (1551-1562;
-  §5.14),
-  the swallow / boomerang branches (1571-1613; §5.4 -- the boomerang's
-  flight is ``boomhit``, not ported, so ``auto_return``'s boomerang
-  arm goes with it), the uball caps (1628-1633 / 1670-1671; no ball),
-  the levitation recoil (1652-1660 / 1682-1684; no levitation), the
-  MJOLLNIR range (1664-1665; no artifacts), the underwater cap
-  (1673-1674), the
-  breaktest / breakobj landing (1836-1849; phase F), the splash lines
-  (1850-1859), the shopkeeper-snatch / check_shop_obj / ship_object
-  halves (1865-1878; §5.3), container_impact_dmg (1884-1888),
-  drop_ball / newsym (1895-1900); thitmonst's Luck / u.uhitinc /
-  polyd base terms (2092-2093; no luck property, no hit-inc rings, no
-  polymorph -- ``find_mac`` IS read, through ``worn.find_mac``),
-  check_caitiff (2210; no alignment / caitiff bookkeeping), the
-  orc-vs-elf (2131-2133), the guaranteed_hit swallow (2134-2136), the
-  gem-to-unicorn (2143-2155; §5.5), the special_obj_hits_leader
-  (2157-2206; no quest), the exercise() calls (no skill exercise),
-  the artifact spec_abon (2223-2237), passive_obj (2284; no passive
-  objects).  should_mulch_missile (2278-2283) IS phase F's (the port
-  reads C's 2046-2055, the mon_moving / shop halves named).
+- **The named skips inside the ported spans** are the ``SKIP:`` ledger
+  below (ARCHITECTURE.md's marker; every row verified against the C
+  clone, the function docstrings point at the rows -- the old bullet
+  list's word ``phase F`` notes were stale: the breaktest / breakobj
+  landing (1836-1849), the splash lines (1850-1859) and
+  should_mulch_missile (2278-2283) are PORTED).
+
+STUBs / named skips (the ``SKIP:`` ledger, ARCHITECTURE.md -- each row
+verified against the C clone; the prose above and the function
+docstrings point at them):
+
+  SKIP: dothrow.c 33 — needs artifacts — the AutoReturn macro's Mjollnir (Valkyrie) arm (only the wielded aklys arm is live)
+  SKIP: dothrow.c 38-83 — needs roles — ``multishot_class_bonus`` (the per-role volley bonus table; the hero's role reads None)
+  SKIP: dothrow.c 122-126 — needs artifacts — the ``is_art(obj, ART_MJOLLNIR) && obj != uwep`` "must be wielded" refusal
+  SKIP: dothrow.c 127-132 — needs artifacts — the Mjollnir ``ACURR(A_STR) < STR19(25)`` half of "It's too heavy." (the BOULDER half IS ported)
+  SKIP: dothrow.c 138 — needs engrave — ``u_wipe_engr(2)`` (the engrave module has no wipe)
+  SKIP: dothrow.c 139-149 — needs stoning — the bare-handed cockatrice-corpse ``instapetrify`` arm
+  SKIP: dothrow.c 150-154 — needs weldmsg — the ``welded(obj)`` ``weldmsg`` refusal (canletgo's second arm refuses it first)
+  SKIP: dothrow.c 168 — needs stun — the ``Stunned`` term of the multishot entry gate (the Confusion half IS read)
+  SKIP: dothrow.c 170-172 — needs roles — the weakmultishot role terms (Wizard / Cleric / Healer / Tourist)
+  SKIP: dothrow.c 174 — needs fumbling — the ``Fumbling`` term of weakmultishot (the ``A_DEX <= 6`` rule IS live)
+  SKIP: dothrow.c 190 — needs roles — the ``multishot_class_bonus(Role_switch, obj, uwep)`` call
+  SKIP: dothrow.c 193-214 — needs roles — the race-bow switch (elf / orc / gnome, ``Race_switch``)
+  SKIP: dothrow.c 220-222 — needs quest-artifacts — the ``is_quest_artifact(uwep)`` launcher +1
+  SKIP: dothrow.c 230 — needs roles — the gnome crossbow-strength threshold (16 vs the port's human 18)
+  SKIP: dothrow.c 271 — needs encumber-msg — the volley loop's ``encumber_msg()`` call (also 1734 / 1750 / 1963)
+  SKIP: dothrow.c 322 — needs beliefs — the ``obj->bknown && welded(obj)`` downplay arm (the welded check stands alone)
+  SKIP: dothrow.c 325-328 — needs artifacts — throw_ok's ``AutoReturn`` / ``ART_MJOLLNIR`` STR gate
+  SKIP: dothrow.c 390 — needs discovery — the ``!otmp->dknown`` gate of autoquiver's scan
+  SKIP: dothrow.c 390 — needs artifacts — the ``otmp->oartifact`` gate of autoquiver's scan
+  SKIP: dothrow.c 399-404 — needs sling — the ``uslinging()`` branch of the rock / flint / glass-gem ladder (the port maps any ROCK to omisc)
+  SKIP: dothrow.c 455-462 — needs beliefs — find_launcher's ``bknown`` arms (the port skips any cursed item; no blessed bookkeeping)
+  SKIP: dothrow.c 475-477 — needs artifacts — dofire's ``uwep_Throw_and_Return`` opening (the 506-509 arm)
+  SKIP: dothrow.c 511-528 — needs options — the ``flags.autoquiver`` off branch (the polearm / bullwhip apply, the fireassist swap re-queue)
+  SKIP: dothrow.c 557-580 — needs command-queue — the fireassist arms (the swap / wield re-queue, the ``use_pole`` arm)
+  SKIP: dothrow.c 593 — needs mon-moving — endmultishot's ``svc.context.mon_moving`` half (the hero acts, not the dungeon)
+  SKIP: dothrow.c 610 — needs water — the ``u.uinwater`` term of hitfloor's IS_SOFT early-out
+  SKIP: dothrow.c 610 — needs swallow — the ``u.uswallow`` term of hitfloor's IS_SOFT early-out
+  SKIP: dothrow.c 614-615 — needs altars — ``doaltarobj(obj)``
+  SKIP: dothrow.c 628-630 — needs hole-trap — the HOLE trap arm (the port's ``TrapType`` has no HOLE member)
+  SKIP: dothrow.c 644-645 — needs shop-shipobj — ``ship_object`` (the landing's shop check)
+  SKIP: dothrow.c 1265-1266 — needs ceiling — the ``!has_ceiling(&u.uz)`` "flies up into" arm (every port level has a ceiling)
+  SKIP: dothrow.c 1289-1290 — needs potions — ``potionhit(&gy.youmonst, obj, POTHIT_HERO_THROW)``
+  SKIP: dothrow.c 1306-1314 — needs stoning — the petrifier egg arm (with the 1401-1414 ``goto petrify``)
+  SKIP: dothrow.c 1346-1347 — needs poly — the ``stone_missile(obj) && passes_rocks`` harmless terms (the hero is always human)
+  SKIP: dothrow.c 1351-1354 — needs artifacts — the ``artifact_hit`` roll of the damage arm
+  SKIP: dothrow.c 1367-1368 — needs shades — the ``PM_SHADE`` ``dmg = 0`` arm
+  SKIP: dothrow.c 1369-1370 — needs blessings — the ``obj->blessed && mon_hates_blessings`` ``rnd(4)`` arm
+  SKIP: dothrow.c 1371-1372 — needs silver-haters — the ``is_silver && Hate_silver`` ``rnd(20)`` arm
+  SKIP: dothrow.c 1376-1379 — needs udaminc — the ``u.udaminc`` ring bonus and its ``< 0`` clamp
+  SKIP: dothrow.c 1380 — needs half-damage — ``Maybe_Half_Phys(dmg)``
+  SKIP: dothrow.c 1394-1396 — needs stoning — the ``!petrifier`` / ``flags.verbose`` gate on "%s does not protect you."
+  SKIP: dothrow.c 1401-1414 — needs stoning — the ``goto petrify`` arm ("You turn to stone." / ``done(STONING)``)
+  SKIP: dothrow.c 1415-1416 — needs silver-haters — the "The silver sears you!" line
+  SKIP: dothrow.c 1417-1418 — needs poly — the ``harmless`` hit("... but doesn't hurt.") line
+  SKIP: dothrow.c 1442-1458 — needs display — ``sho_obj_return_to_u`` (the return-flight ``tmp_at`` animation)
+  SKIP: dothrow.c 1488-1490 — needs shop-billing — the shopkeeper-catch arm of throwit_mon_hit (``isshk && OBJ_MINVENT``)
+  SKIP: dothrow.c 1491 — needs candles — ``snuff_candle(obj)``
+  SKIP: dothrow.c 1498-1501 — needs shop-billing — the ``hot_pursuit(mon)`` call site (hot_pursuit IS ported in core.shk; the arm's ``in_rooms`` / ``u.ushops`` gate is not wired)
+  SKIP: dothrow.c 1522-1523 — needs stun — the ``Stunned`` term of throwit's ``impaired`` (Confusion / Blind / Hallucination ARE read)
+  SKIP: dothrow.c 1522-1523 — needs fumbling — the ``Fumbling`` term of throwit's ``impaired``
+  SKIP: dothrow.c 1551-1562 — needs stamina — the low-stamina "drops from your grasp" arm (§5.14)
+  SKIP: dothrow.c 1571-1580 — needs swallow — the ``u.uswallow`` head of throwit (also 1718-1720 / 1793-1796 / 1828-1831)
+  SKIP: dothrow.c 1591 — needs underwater — the ``!Underwater`` term of the ``toss_up(obj, rn2(5) && ...)`` call
+  SKIP: dothrow.c 1592-1596 — needs steed — the ``u.usteed`` potionhit arm
+  SKIP: dothrow.c 1603-1613 — needs boomerang — the boomerang branch (``boomhit`` is unported, so ``auto_return``'s boomerang arm goes with it)
+  SKIP: dothrow.c 1628-1633 — needs punishment-ball — the ``obj == uball`` range caps
+  SKIP: dothrow.c 1652-1660 — needs levitation — the ``Is_airlevel || Levitation`` range recoil
+  SKIP: dothrow.c 1664-1665 — needs artifacts — the ``is_art(obj, ART_MJOLLNIR)`` range halving
+  SKIP: dothrow.c 1670-1671 — needs punishment-ball — the ``obj == uball && u.utrap`` range = 1 arm
+  SKIP: dothrow.c 1673-1674 — needs underwater — the ``Underwater`` range = 1 cap
+  SKIP: dothrow.c 1683-1684 — needs levitation — the post-``bhit`` ``hurtle`` recoil
+  SKIP: dothrow.c 1729 — needs display — the ``sho_obj_return_to_u(obj)`` call (the display its flight arm)
+  SKIP: dothrow.c 1733 — needs addinv-before — the ``addinv_before(obj, oldslot)`` pack-order calls (also 1749 / 1942; the port's ``addinv`` appends)
+  SKIP: dothrow.c 1741-1742 — needs display — the ``newsym`` refresh after the catch (also 1755-1756 / 1897-1898 / 2787)
+  SKIP: dothrow.c 1766-1771 — needs levitation — the Blind / Levitation message pick ("beneath" vs "at")
+  SKIP: dothrow.c 1786-1788 — needs artifacts — the ``artifact_hit`` call of the miss-return arm
+  SKIP: dothrow.c 1789 — needs half-damage — ``Maybe_Half_Phys(dmg)`` on the miss-return damage
+  SKIP: dothrow.c 1797 — needs shop-shipobj — the ``ship_object`` call before the ``dropy``
+  SKIP: dothrow.c 1850 — needs deafness — the ``!Deaf && !Underwater`` gate of the splash lines
+  SKIP: dothrow.c 1865-1873 — needs shop-billing — the shopkeeper-snatch arm (``is_pick`` / ``check_shop_obj`` / ``mpickobj``)
+  SKIP: dothrow.c 1874 — needs candles — the landing's ``snuff_candle(obj)``
+  SKIP: dothrow.c 1875-1878 — needs shop-shipobj — the landing's ``ship_object`` arm
+  SKIP: dothrow.c 1884-1888 — needs item-destruction — ``container_impact_dmg`` (and the 1887 ``impact_disturbs_zombies``)
+  SKIP: dothrow.c 1891-1892 — needs shop-billing — the landing's ``check_shop_obj`` charge
+  SKIP: dothrow.c 1895-1896 — needs punishment-ball — the ``drop_ball`` call (``obj == uball``)
+  SKIP: dothrow.c 1899-1900 — needs display — the ``obj_sheds_light`` vision recalculation
+  SKIP: dothrow.c 1919-1934 — needs boomerang — return_throw_to_inv's split-undo half (an aklys has ``merge == 0``; no boomerang split exists)
+  SKIP: dothrow.c 1990 — needs punishment-ball — the ``obj != uball`` guard of the HEAVY_IRON_BALL +2 (the port always adds 2)
+  SKIP: dothrow.c 2016-2019 — needs mimic — the ``canseemon`` / ``M_AP_TYPE`` miss-line branch
+  SKIP: dothrow.c 2020-2021 — needs wake — the ``wakeup(mon, TRUE)`` call (the sleep clear rides StatusEvent; C's anger / mavenge bookkeeping is unported)
+  SKIP: dothrow.c 2048 — needs mon-moving — should_mulch_missile's ``svc.context.mon_moving ? !rn2(3) : !rnl(4)`` half
+  SKIP: dothrow.c 2074 — needs swallow — the ``guaranteed_hit = engulfing_u(mon)`` flag (with the 2134-2136 +1000 and the 2316 / 2321 disjuncts)
+  SKIP: dothrow.c 2092-2093 — needs luck — the ``Luck`` term of thitmonst's base to-hit
+  SKIP: dothrow.c 2092-2093 — needs hit-inc — the ``u.uhitinc`` term of thitmonst's base to-hit
+  SKIP: dothrow.c 2092-2093 — needs poly — the ``maybe_polyd(mlevel, u.ulevel)`` term of thitmonst's base to-hit
+  SKIP: dothrow.c 2131-2133 — needs roles — the orc-vs-elf +1 (``Race_if(PM_ELF)`` / ``is_elf``)
+  SKIP: dothrow.c 2143-2155 — needs unicorns — the gem-to-unicorn arm (``gem_accept``, 2366-2490)
+  SKIP: dothrow.c 2160-2206 — needs quests — the ``special_obj_hits_leader`` arm (``is_quest_artifact`` / oc_unique / the leader)
+  SKIP: dothrow.c 2210 — needs caitiff — ``check_caitiff(mon)``
+  SKIP: dothrow.c 2214-2216 — needs kicked — the ``hmode == HMON_KICKED`` adjustments (the port only throws)
+  SKIP: dothrow.c 2223-2224 — needs artifacts — the ``spec_abon(uwep, mon)`` arm
+  SKIP: dothrow.c 2230-2237 — needs roles — the elf / samurai bow +1 arms
+  SKIP: dothrow.c 2263-2266 — needs hmon — the ``hmon(mon, obj, hmode, dieroll)`` call and its ``cutworm`` (the port's ``_hit_line`` is the reduced dmgval value)
+  SKIP: dothrow.c 2267 — needs exercise — the ``exercise(A_DEX, TRUE)`` call (and 2292 / 2296 / 2306 / 2308)
+  SKIP: dothrow.c 2279-2280 — needs shop-billing — the ``check_shop_obj`` call inside the mulch arm
+  SKIP: dothrow.c 2284 — needs passive-objects — ``passive_obj(mon, obj, 0)``
+  SKIP: dothrow.c 2287-2288 — needs wake — the ``HMON_APPLIED`` miss ``wakeup(mon, TRUE)``
+  SKIP: dothrow.c 2294-2299 — needs punishment-ball — the ``was_swallowed`` / ``placebc`` ball arm
+  SKIP: dothrow.c 2325-2333 — needs throw-food — the ``befriend_with_obj`` / ``dogfood`` ``tamedog`` arm
+  SKIP: dothrow.c 2334-2356 — needs swallow — the ``guaranteed_hit`` swallow arm (``minstapetrify`` + the "vanishes into" line)
+  SKIP: dothrow.c 2483 — needs vision — hero_breaks' ``in_view`` (``Blind ? FALSE : (from_invent || cansee)``)
+  SKIP: dothrow.c 2506 — needs vision — breaks' ``in_view`` (``Blind ? FALSE : cansee``)
+  SKIP: dothrow.c 2514-2528 — needs makemon — ``release_camera_demon`` (the camera's imp / homunculus)
+  SKIP: dothrow.c 2552-2555 — needs luck — the MIRROR's ``change_luck(-2)``
+  SKIP: dothrow.c 2558-2559 — needs zap-explode — the POT_OIL ``lamplit`` ``explode_oil`` arm
+  SKIP: dothrow.c 2560-2577 — needs potions — the ``potionbreathe`` arm (the peculiar-odor line + the breath)
+  SKIP: dothrow.c 2585-2586 — needs luck — the EGG's ``change_luck(-min(quan, 5))``
+  SKIP: dothrow.c 2587-2588 — needs zap-explode — the ``PM_PYROLISK`` egg explosion flag
+  SKIP: dothrow.c 2600-2626 — needs shop-billing — the breakobj shop arm (``check_shop_obj`` / ``costly_spot`` / ``make_angry_shk``)
+  SKIP: dothrow.c 2629-2630 — needs zap-explode — the pyrolisk ``explode(x, y, -11, d(3, 6), ...)``
+  SKIP: dothrow.c 2642-2651 — needs artifacts — the ``obj_resists`` / ``nonbreakchance`` gate of breaktest
+  SKIP: dothrow.c 2652 — needs artifacts — the ``!obj->oartifact`` condition of breaktest's glass arm
+  SKIP: dothrow.c 2692-2693 — needs vision — breakmsg's unseen ``You_hear("%s shatter!", something)`` arm
+  SKIP: dothrow.c 2729-2738 — needs swallow — throw_gold's ``u.uswallow`` arm (the gold disappears into the swallower)
+  SKIP: dothrow.c 2741-2742 — needs water — the air / water-level + ``Underwater`` gate of throw_gold's ceiling line
+  SKIP: dothrow.c 2772-2775 — needs shop-shipobj — throw_gold's ``ship_object`` arm
+  SKIP: dothrow.c 2784-2785 — needs shop-sellobj — throw_gold's ``sellobj`` call
+  SKIP: dothrow.c 2787 — needs display — throw_gold's ``newsym``
+  SKIP: dungeon.c 1733-1750 — needs special-rooms — the vault / temple / shop / water-level / fire-level / quest / ``Underwater`` ceiling arms
+  SKIP: dungeon.c 1751-1752 — needs special-rooms — the ``!Is_earthlevel`` disjunct of ceiling's IS_ROOM arm
+  SKIP: dungeon.c 1766-1770 — needs swallow — surface's swallowed-hero maw / husk arm
+  SKIP: dungeon.c 1772 — needs water — surface's water-level "air bubble" arm
+  SKIP: dungeon.c 1775-1776 — needs underwater — surface's ``Underwater`` "bottom" arm
+  SKIP: dungeon.c 1795 — needs special-rooms — the ``!Is_earthlevel`` disjunct of surface's IS_ROOM arm
 """
 
 from __future__ import annotations
@@ -364,9 +465,9 @@ def autoquiver(world: World, mon: Monster) -> None:
       the port has no sling, so the rock ladder reduces to ``omisc``
       (C's own else-of-slinging), and the known-name gates ride with
       the dknown skip above;
-    - the ``AKLYS`` continue (424-425): a throw-and-return weapon is
-      not an autoquiver candidate until phase H's tether; C's own
-      comment says the boomerang arm above already took it.
+    - the ``AKLYS`` continue (424-425) IS ported (phase H's tether
+      landed): a throw-and-return weapon is not an autoquiver
+      candidate.
     """
     if which_armor(world, mon, W_QUIVER) is not None:
         return  # C: `if (uquiver) return;`
@@ -377,6 +478,8 @@ def autoquiver(world: World, mon: Monster) -> None:
     altammo: Optional[Item] = None
     omisc: Optional[Item] = None
     for otmp in mon.inventory:
+        # SKIP: dothrow.c 390 — needs discovery — the !dknown gate (unseen items are not candidates)
+        # SKIP: dothrow.c 390 — needs artifacts — the oartifact gate
         if otmp.owornmask:
             continue  # C: skip worn / artifact / unseen (named above)
         if otmp.otyp == int(O.ROCK):
@@ -1027,6 +1130,7 @@ def throwit(
     # Hallucination || Fumbling); the Stunned / Fumbling terms are
     # named (no such field -- the module docstring's skip list).
     # C 1524 + 1566: the AutoReturn question and the tethered flag.
+    # SKIP: dothrow.c 1522-1523 — needs stun — the Stunned / Fumbling terms of impaired
     impaired = is_confused(mon) or is_blind(mon) or is_hallucinating(mon)
     # C 1528-1549 (phase H item 4): the cursed / greased slip.  At
     # C's own position -- the top of throwit, i.e. PER SHOT of a
@@ -1221,6 +1325,8 @@ def throwit(
                     # C 1789: losehp (the artifact_hit arm 1786-1788
                     # is named -- no artifacts; Maybe_Half_Phys is the
                     # module's named skip)
+                    # SKIP: dothrow.c 1786-1788 — needs artifacts — the artifact_hit arm
+                    # SKIP: dothrow.c 1789 — needs half-damage — Maybe_Half_Phys(dmg)
                     events.append(
                         DamageEvent(
                             target=mon.id,
@@ -1276,6 +1382,8 @@ def throwit(
     # C 1860-1901: the landing (the drop chain's shape)
     if flooreffects(world, item, x, y, "fall"):
         return events  # the item is gone (C: throwit_return(TRUE))
+    # SKIP: dothrow.c 1865-1873 — needs shop-billing — the shopkeeper-snatch arm
+    # SKIP: dothrow.c 1875-1878 — needs shop-shipobj — the ship_object arm
     mkobj.place_object(world, item, (x, y), mon.lev, rng)
     invent.stackobj(world, item)  # the floor pile may eat it (the id may go)
     return events
@@ -1337,6 +1445,7 @@ def _throwit_dz(
             return events
         hitsroof = _rn2(rng, 5) != 0  # C: rn2(5) && !Underwater
         return toss_up(world, mon, item, hitsroof, rng)
+    # SKIP: dothrow.c 1592-1596 — needs steed — the u.usteed potionhit arm
     return hitfloor(world, mon, item, True, rng)
 
 
@@ -1456,8 +1565,8 @@ def hitfloor(
       TRAPDOOR -> "trap door", PIT / SPIKED_PIT -> "edge of the pit";
       C's HOLE arm ("edge of the hole") is NAMED -- the port's
       ``TrapType`` has no HOLE member;
-    - ``hero_breaks`` (642-643): phase F -- the breaktest / breakmsg /
-      breakobj breakage (C returns WITHOUT the dropz when it broke);
+    - ``hero_breaks`` (642-643): the breaktest / breakmsg / breakobj
+      breakage (C returns WITHOUT the dropz when it broke);
     - ``ship_object`` (644-645):
       SKIP: dothrow.c 644-645 — needs shop-shipobj — ship_object;
     - ``dropz(obj, TRUE)`` (646): the landing -- ``core.drop.dropz``
@@ -1471,6 +1580,7 @@ def hitfloor(
         return drop.dropy(world, mon, item, rng)
     events: List[Event] = []
     if typ == TerrainType.ALTAR:
+        # SKIP: dothrow.c 614-615 — needs altars — doaltarobj(obj)
         pass  # C: doaltarobj(obj) -- NAMED skip (PLAN-SPECIAL-ROOMS)
     elif verbosely:
         # C 616-640: the verbose line; otense is singular (quan == 1)
@@ -1582,6 +1692,7 @@ def toss_up(world: World, mon: Monster, item: Item, hitsroof: bool, rng) -> List
         )
     ]
     if item.oclass == int(ObjClass.POTION):
+        # SKIP: dothrow.c 1289-1290 — needs potions — potionhit (the potion's contents)
         # C 1289-1290: potionhit(&gy.youmonst, obj, POTHIT_HERO_THROW)
         # -- NAMED skip (§5.6); the hitfloor tail's hero_breaks
         # (BRK_FROM_INV, C 642-643) shatters and destroys the potion
@@ -1902,6 +2013,7 @@ def breakobj(
             world, item, None, ERODE_CRACK, EF_DESTROY | EF_VERBOSE, _RngLike(rng)
         )
         return code == ER_DESTROYED
+    # SKIP: dothrow.c 2600-2626 — needs shop-billing — the breakobj shop arm
     entry = BREAK_EFFECTS.get(_break_effect_key(item))
     if entry is None:
         return True  # C: no switch arm -- delobj below still runs
@@ -1934,6 +2046,7 @@ def hero_breaks(
     to C's ``from_invent`` term -- the port has no Blind / cansee
     model (NAMED skip, as in ``breakmsg``).
     """
+    # SKIP: dothrow.c 2483 — needs vision — the in_view Blind / cansee half
     if not breaktest(item):
         return False
     breakmsg(mon, item, from_invent)
@@ -1981,6 +2094,7 @@ def should_mulch_missile(world: World, item: Optional[Item], rng) -> bool:
         return False
     chance = 3 + weapon.greatest_erosion(item) - item.spe
     broken = _rn2(rng, chance) != 0 if chance > 1 else _rn2(rng, 4) == 0
+    # SKIP: dothrow.c 2048 — needs mon-moving — the svc.context.mon_moving blessed half (the port's rnl is one rn2(4))
     if item.blessed and _rn2(rng, 4) == 0:
         broken = False
     row = OBJECTS[int(item.otyp)]
@@ -2002,6 +2116,7 @@ def _splash_lines(world: World, item: Item, x: int, y: int) -> List[MessageEvent
     ``WT_SPLASH_THRESHOLD = 9`` (weight.h 11) -- the weight is in
     TENTHS of a pound, so the port reads ``item.owt > 9`` (the stamped
     owt of phase 0 is C's ``obj->owt = weight(obj)``)."""
+    # SKIP: dothrow.c 1850 — needs deafness — the !Deaf && !Underwater gate
     typ = world.map.tile_at((x, y)).typ
     if is_pool(typ) or (is_lava(typ) and not is_flammable(item)):
         return [MessageEvent("Splash!" if item.owt > 9 else "Plop!")]
@@ -2010,9 +2125,10 @@ def _splash_lines(world: World, item: Item, x: int, y: int) -> List[MessageEvent
 
 def breaktest(item: Item) -> bool:
     """C: breaktest (dothrow.c 2639-2667): will this object break when
-    it hits hard something at speed?  The gate ``toss_up`` reads today;
-    phase F builds ``breakobj`` / ``breakmsg`` / the
-    ``BREAK_EFFECTS`` registry around it (PLAN-THROW.md §4 phase F).
+    it hits hard something at speed?  The gate ``toss_up`` and
+    ``hero_breaks`` read; ``breakobj`` / ``breakmsg`` / the
+    ``BREAK_EFFECTS`` registry are the phase-F companions below
+    (PLAN-THROW.md §4 phase F).
 
     C's first two checks reduce: ``obj_resists`` is the artifact
     escape (no artifacts -- NAMED skip), and the glass-armour
@@ -2022,6 +2138,7 @@ def breaktest(item: Item) -> bool:
     POTION_CLASS), the camera, the egg, the cream pie, the melon and
     both venoms (2655-2663).
     """
+    # SKIP: dothrow.c 2642-2651 — needs artifacts — the obj_resists / nonbreakchance gate
     otyp = int(item.otyp)
     if OBJECTS[otyp].material == Material.GLASS and item.oclass != int(ObjClass.GEM):
         return True
@@ -2109,11 +2226,13 @@ def throwit_mon_hit(
     shots: int = 0,
 ) -> Tuple[List[Event], bool]:
     """C: throwit_mon_hit (dothrow.c 1482-1507): the hand-off from the
-    walk to the hit resolution.  C's two C branches the port skips,
-    named: the shopkeeper-catch (the ``isshk && OBJ_MINVENT`` half --
-    the hero's throw never arrives from a monster's pack) and
-    ``hot_pursuit`` (the shop police, §5.3); the snuff_candle line
-    (1491) is named (no candle snuffing).
+    walk to the hit resolution.  C's two branches the port skips: the
+    shopkeeper-catch (the ``isshk && OBJ_MINVENT`` half -- the hero's
+    throw never arrives from a monster's pack) and the ``hot_pursuit``
+    call site (``hot_pursuit`` itself IS ported in core.shk; the arm's
+    ``in_rooms`` / ``u.ushops`` gate is not wired -- it is in the
+    ledger below); the snuff_candle line (1491) is named (no candle
+    snuffing).
 
     Returns (events, gone): gone is True when thitmonst consumed the
     missile -- phase F's should_mulch_missile (C 2278-2283: obfree, no
@@ -2144,9 +2263,10 @@ def thitmonst(
     """C: thitmonst (dothrow.c 2066-2362): the projectile hit -- the
     to-hit, the damage, the miss line.  Phase B is the weapon / ammo /
     HEAVY_IRON_BALL / BOULDER branches; the egg / cream pie / venom /
-    potion / befriend / guaranteed_hit arms (2314-2359) land with
-    phases E/F (the breakage and the effect systems), and until then
-    they take C's final else -- the miss line (2357-2359).
+    potion arms (2314-2323) are LIVE with C's dex gate (their hmon
+    contents are the uhitm wave's); the befriend / guaranteed_hit
+    arms (2325-2356) stay skipped and take C's final else -- the miss
+    line (2357-2359).
 
     There is no hmon to call (PLAN-THROW.md §4 phase B item 1):
     core.uhitm has the C-port producer and ``hmon_hitmon`` only as a
@@ -2312,6 +2432,8 @@ def thitmonst(
             return events, True
     # C 2325-2359: the befriend / guaranteed_hit arms -- no tame dog,
     # no swallow (§5.4); the port's answer is C's final else
+    # SKIP: dothrow.c 2325-2333 — needs throw-food — the befriend / dogfood tamedog arm
+    # SKIP: dothrow.c 2334-2356 — needs swallow — the guaranteed_hit swallow arm
     events += tmiss(item, target, True, rng, shot, shots, item.otyp)
     return events, False
 
@@ -2322,8 +2444,8 @@ def _hit_line(mon: Monster, target: Monster, item: Item, rng) -> List[Event]:
     the enchantment (the hero is the PerMonst it is asked against, the
     phase-0 ``hero.mdata`` row).  C's per-attack specials (the silver
     sears, the erosion line, the worm cut) are named in thitmonst's
-    docstring; the should_mulch_missile consume is phase F's (C
-    2278-2283).
+    docstring; the should_mulch_missile consume is C 2278-2283 (ported
+    in thitmonst).
     """
     assert target.mdata is not None  # thitmonst asserted it
     dmg = weapon.dmgval(item, target.mdata, _RngLike(rng))
@@ -2378,6 +2500,7 @@ def tmiss(
     # leading "the " and capitalises, so the volley ordinal's own
     # article is not doubled ("The 1st dagger", not "The the 1st").
     subject = "The " + name[4:] if name.startswith("the ") else f"The {name}"
+    # SKIP: dothrow.c 2016-2019 — needs mimic — the canseemon / M_AP_TYPE miss-line branch
     events: List[Event] = [MessageEvent(f"{subject} misses the {target.name}.")]
     if maybe_wakeup and _rn2(rng, 3) == 0:
         events.append(StatusEvent(target=target.id, effect="wake", duration=0))
@@ -2478,7 +2601,7 @@ def _multishot(
 ) -> int:
     """C: the multishot block (dothrow.c 171-260), in C's order.
 
-    The entry gate (173-178): ``quan > 1`` (one object can never
+    The entry gate (163-168): ``quan > 1`` (one object can never
     volley), and ammo needs its launcher wielded while any other
     stackable WEAPON_CLASS object qualifies (C's
     ``matching_launcher(obj, uwep)`` / ``oclass == WEAPON_CLASS``);
@@ -2486,24 +2609,24 @@ def _multishot(
     exists (``is_confused``; the port has no stunned property --
     named skip).  The count then walks C's ladder:
 
-    - the skill bonus (180-192): P_SKILL(weapon_type(obj)) -- expert
+    - the skill bonus (177-188): P_SKILL(weapon_type(obj)) -- expert
       is +1 and falls through to skilled's +1, basic or unskilled is
       nothing, and weakmultishot suppresses the +1; the port's
       weakmultishot is the dexterity rule alone (``ACURR(A_DEX) <=
       6``; the Role_if wizard / cleric / healer / tourist terms are
       named skips -- the port has no role selection);
-    - ``multishot_class_bonus`` (194; C 38-83): NAMED SKIP -- the
+    - ``multishot_class_bonus`` (190; C 38-83): NAMED SKIP -- the
       port has no role selection (the hero's role reads None, C's
       default arm: no bonus), so it is not called;
-    - the race bow / quest-artifact arms (197-220): NAMED SKIP -- no
+    - the race bow / quest-artifact arms (193-222): NAMED SKIP -- no
       race, no artifacts;
-    - the crossbow-strength rule (223-232): a crossbow volley at
+    - the crossbow-strength rule (228-231): a crossbow volley at
       C's human threshold (``ACURRSTR < 18``; the gnome 16 is a named
       skip -- no race) spends one extra ``rnd(multishot)`` draw --
       C's own double draw for that arm, kept so the draw stream stays
       C's;
-    - the final ``rnd(multishot)`` (234), the ``quan`` clamp (235-236)
-      and the ``shotlimit`` clamp (237-238).
+    - the final ``rnd(multishot)`` (233), the ``quan`` clamp (234-235)
+      and the ``shotlimit`` clamp (236-237).
 
     The ``rnd(1)`` fact of this tree (rnd.c 60-64: RND() has no
     shortcut for x == 1) is why a stack throw is NOT draw-free in C
@@ -2520,6 +2643,8 @@ def _multishot(
         return multishot
     if is_confused(mon):
         return multishot  # C's Stunned term is a named skip
+    # SKIP: dothrow.c 190 — needs roles — the multishot_class_bonus call
+    # SKIP: dothrow.c 193-214 — needs roles — the race-bow switch
     weakmultishot = current_ability(mon, "dex") <= 6
     hero_skills = you(mon).skills
     skills = hero_skills if hero_skills is not None else Skills()
@@ -2533,6 +2658,7 @@ def _multishot(
         if not weakmultishot:
             multishot += 1
     skill = OBJECTS[int(item.otyp)].subtyp
+    # SKIP: dothrow.c 230 — needs roles — the gnome 16 crossbow-strength threshold
     if (
         multishot > 1
         and skill == -int(Skill.P_CROSSBOW)

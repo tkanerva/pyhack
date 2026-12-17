@@ -13,7 +13,86 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 102, the `named skip`-prose marking pass,
+**Current tree state (Wave 103, the `named skip`-prose marking pass,
+BATCH 2 -- `throw.py` DONE): a COMMENTS-ONLY wave -- 149 `SKIP:`
+markers now in `core/throw.py` (125 docstring-level, 24 code-site; 145
+new), spanning TWO C files (dothrow.c ×143, dungeon.c ×6 -- the
+ceiling / surface helpers' special-level arms), every span read against
+the `../NetHack` clone.  The audit's ~12-site estimate GREW ~12× (the
+Wave-99/100/101/102 lesson holding again): the module docstring's
+"named skips inside the ported spans" bullet list folded whole arm
+chains into single bullets (throw_obj's Mjollnir / u_wipe_engr /
+cockatrice / welded / Stunned / Fumbling / role / race /
+quest-artifact / encumber_msg arms; the multishot block's
+multishot_class_bonus role table / weakmultishot role terms / race-bow
+switch / gnome crossbow threshold; throw_ok's bknown and Mjollnir
+gates; autoquiver's dknown / oartifact / uslinging gates;
+find_launcher's bknown arms; dofire's uwep_Throw_and_Return opening,
+flags.autoquiver-off branch, fireassist arms; endmultishot's
+mon_moving half; hitfloor's uinwater / uswallow / doaltarobj / HOLE
+arms; toss_up's potionhit and the artifacts / shade / blessed /
+silver / udaminc / half-phys / stone-missile / petrify arms;
+sho_obj_return_to_u; throwit_mon_hit's shopkeeper-catch /
+snuff_candle / hot_pursuit; throwit's impaired terms, stamina drop,
+four uswallow arms, steed potion, boomerang branch, uball caps,
+levitation recoil, Mjollnir range, underwater cap, addinv_before's
+oldslot, newsym, the Blind / Levitation message pick, artifact_hit /
+Maybe_Half_Phys, ship_object, the Deaf splash gate, the shopkeeper
+snatch, container_impact_dmg, check_shop_obj, drop_ball,
+obj_sheds_light; omon_adj's uball guard; tmiss's canseemon /
+M_AP_TYPE and wakeup; should_mulch_missile's mon_moving half;
+thitmonst's Luck / uhitinc / polyd base terms, orc-vs-elf,
+guaranteed_hit, gem_accept, special_obj_hits_leader, check_caitiff,
+HMON_KICKED, spec_abon, the elf/samurai bow, hmon / cutworm,
+exercise, the mulch check_shop_obj, passive_obj, the applied-miss
+wakeup, the ball's placebc arm, the befriend / dogfood tamedog arm
+and the guaranteed_hit swallow arm; hero_breaks / breaks' in_view;
+release_camera_demon; breakobj's luck / oil / potionbreathe /
+egg-luck / pyrolisk / shop / explode arms; breaktest's obj_resists
+and oartifact gates; breakmsg's unseen You_hear arm; throw_gold's
+uswallow / ceiling gate / ship_object / sellobj / newsym; and
+dungeon.c's ceiling / surface special-level arms).  The `needs`
+vocabulary grew with: addinv-before, altars, blessings, boomerang,
+caitiff, command-queue, deafness, discovery, encumber-msg, engrave,
+fumbling, hit-inc, hmon, hole-trap, kicked, levitation, luck,
+makemon, mon-moving, special-rooms, stamina, stun, udaminc, weldmsg,
+sling (artifacts, beliefs, candles, ceiling, display, exercise,
+half-damage, item-destruction, mimic, options, passive-objects, poly,
+potions, punishment-ball, quest-artifacts, quests, roles, shades,
+shop-billing, shop-sellobj, shop-shipobj, silver-haters, steed,
+stoning, swallow, throw-food, underwater, unicorns, vision, wake,
+water, zap-explode reused).  **STALE PROSE CLAIMS CORRECTED (C wins):**
+the module docstring's named-skip list called the breaktest / breakobj
+landing (1836-1849), the splash lines (1850-1859) and
+should_mulch_missile (2278-2283) "phase F" -- all three are PORTED;
+`autoquiver`'s AKLYS continue (C 424-425) claimed "until phase H's
+tether" -- it IS ported; `thitmonst`'s docstring (and the function
+map) claimed the egg / pie / venom / potion arms "land with phases
+E/F ... until then they take C's final else" -- they ARE live with
+C's dex gate (only befriend / guaranteed_hit take the final else);
+`throwit_mon_hit`'s "hot_pursuit (the shop police, §5.3)" implied
+hot_pursuit is unported -- it IS ported in core.shk (rob_shop calls
+it), what is missing is the call site's in_rooms / u.ushops gate;
+`breaktest`'s "phase F builds breakobj / breakmsg / the BREAK_EFFECTS
+registry" -- they exist.  **SPAN CORRECTIONS:** throw_obj's Mjollnir
+117-127 -> 122-132 (split into the wielded arm 122-126 and the
+STR19(25) half 127-132), u_wipe_engr 151 -> 138, the cockatrice arm
+152-163 -> 139-149, the welded check 165-168 -> 150-154, the Stunned /
+Fumbling terms 148-150/171 -> 168 / 174, the quest-artifact bonus
+211-216 -> 220-222, the gnome crossbow threshold 228-232 -> 230,
+encumber_msg 285 -> 271, the multishot_class_bonus call 194 -> 190,
+the race-bow switch 197-220 -> 193-214, the skill bonus 180-192 ->
+177-188, `_multishot`'s whole span list (the entry gate 173-178 ->
+163-168, the final rnd 234 -> 233, the clamps 235-236 / 237-238 ->
+234-235 / 236-237), special_obj_hits_leader 2157 -> 2160.  Suite
+2705 -> 2705 green (no code change), mypy 180 files, flake8 + black
+clean; the `tests/test_skip_markers.py` tripwires gate the grammar
+(whole ledger 718 rows, 0 malformed).  No mutation check --
+comments-only (the batch-1 rule).  The remaining BIG modules for
+later rounds: `kick.py` (~25 -- the suggested next), `scrolls.py`
+(~30), `mhitm.py`, `shk.py` (SKIP_AUDIT §3).
+
+**Previous round (Wave 102, the `named skip`-prose marking pass,
 BATCH 2 -- `zap.py` DONE): a COMMENTS-ONLY wave -- 93 `SKIP:` markers
 now in `core/zap.py` (84 docstring-level, 9 code-site), spanning EIGHT
 C files (zap.c ×85, muse.c ×2, trap.c ×1, mcastu.c ×1, priest.c ×1,
@@ -1721,13 +1800,19 @@ EXPL_MON — no damage AND no "resists" line (explosionmask 78-81);
 TrapType lacks (it lands with the polymorph wave).
 
 ## 3. Files to read first (for the next wave)
-0. The marking pass BATCH 2's next module: `core/throw.py` (~12 sites
-   per SKIP_AUDIT §3; it already carries 4 `SKIP:` markers from the
-   earlier passes).  The shape is `core/zap.py`'s Wave-102 STUBs block:
-   one verified `SKIP: <c file> <span> — needs <machinery> — <what>`
-   row per deferred branch, in the module/function docstring or as a
+0. The marking pass BATCH 2's next module: `core/kick.py` (~25 sites
+   per SKIP_AUDIT §3).  The shape is `core/throw.py`'s Wave-103 STUBs
+   block (and `core/zap.py`'s Wave-102 one): one verified
+   `SKIP: <c file> <span> — needs <machinery> — <what>` row per
+   deferred branch, in the module/function docstring or as a
    `# SKIP:` comment at the code site; `tools/list_skips.py` prints the
    ledger and `tests/test_skip_markers.py` gates the grammar.
+   SKIP_AUDIT §3's stale-claim notes for kick.py to check first (C
+   wins): its "the port's monsters do not move on a kick (no
+   mmove())" claim (mmove has existed since Wave 61 -- the
+   `maybe_mnexto` skip itself is real).
+   The audit's site counts have under-counted every module so far
+   (throw.py's ~12 became 149 rows): expect `kick.py`'s ~25 to grow.
 1. `core/mhitm.py`'s module docstring — the Wave-64 named skips of
    the new arms (gazemm's reflection / archon / mimic heads, gulpmm's
    swap machinery) and the still-deferred thrwmm arm with its reason;
@@ -1755,6 +1840,21 @@ TrapType lacks (it lands with the polymorph wave).
    whole-suite run before declaring a round green.
 
 ## 4. Key discoveries (lessons that still bind)
+- **Tooling notes (the Wave-103 throw marking pass):**
+  `simplegrep__grep`'s `max_matches` is a hard cap (it does NOT mean
+  "unlimited" when 0 -- pass an explicit 40 / 60 / 120); a regex with
+  a capture group still returns whole lines, so read the count off the
+  returned rows or use the throwaway-test trick.  The throwaway-test
+  counter trick can split docstring-level from code-site markers: import
+  `tools/list_skips.py`, filter `s.path == "core/throw.py"`, and read
+  the source line at `s.line - 1` (a line whose lstrip starts with `#`
+  is a code-site marker; a docstring row does not).  The
+  `filesystem__edit_file` JSON payloads take `\u2014` escapes for the
+  em dash and `\"` for quotes -- write the big STUBs block with
+  escapes and dryRun it once (the preview shows what the file will
+  actually get).  One
+  bad edit still aborts the WHOLE list (re-send the list with the
+  fixed oldText; nothing was written on the failed attempt).
 - **Tooling notes (the Wave-102 zap marking pass):**
   `filesystem__edit_file`'s `oldText` must match a line WHOLE -- a
   docstring sentence that continues from an earlier line (e.g.
@@ -3022,9 +3122,9 @@ stale docstring spans corrected, comments-only).  **THE
 SKIP_AUDIT §1 "reachable NOW" LIST IS NOW EXHAUSTED** -- the next
 writable candidates, in priority order: **the marking pass BATCH 2's
 NEXT module (SKIP_AUDIT §3 lists them with site counts; `mthrowu.py`
-landed in Wave 100, `monmove.py` in Wave 101 -- 209 markers, and
-`zap.py` in Wave 102 -- 93 markers; suggested next `throw.py`, ~12
-sites; the batch shape
+landed in Wave 100, `monmove.py` in Wave 101 -- 209 markers, `zap.py`
+in Wave 102 -- 93 markers, and `throw.py` in Wave 103 -- 149 markers;
+suggested next `kick.py`, ~25 sites; the batch shape
 is the template: prose
 bullet -> one verified `SKIP:` marker, gated by
 `tests/test_skip_markers.py`; Wave 99's lesson: verify EVERY span

@@ -128,10 +128,19 @@ order.
   unported part) and "no mac" (find_mac is live; the missing piece is
   bhitm's own rnd(20) < 10 + find_mac check for the force bolt), and
   the ubreatheu span is 3031-3036 not 3030-3036 -- CHANGES.md
-  Wave 102).
+  Wave 102) PLUS Wave 103's 149 markers in `throw.py` (125
+  docstring-level, 24 code-site; dothrow.c ×143 / dungeon.c ×6 -- the
+  ~12-site estimate grew ~12× under full C verification; STALE PROSE
+  CORRECTED: the "phase F" notes for the breaktest / breakobj
+  landing, the splash lines and should_mulch_missile (all three
+  PORTED), autoquiver's AKLYS continue (ported), thitmonst's egg /
+  pie / venom / potion arms (live with the dex gate) and "hot_pursuit
+  is unported" (it is ported in core.shk; the call site's
+  in_rooms / u.ushops gate is not wired); 13 span corrections listed
+  in CHANGES.md Wave 103).
   The remaining prose is the BIG modules, to be converted
-  module by module in later rounds: `throw.py` (~12 -- the suggested
-  next), `kick.py` (~25), `scrolls.py` (~30), `mhitm.py`, `shk.py`.
+  module by module in later rounds: `kick.py` (~25 -- the suggested
+  next), `scrolls.py` (~30), `mhitm.py`, `shk.py`.
   Converting them is mechanical but
   large: done module by module so the diff stays reviewable (the
   audit's own rule -- batches 1 and 2 proved the shape: prose bullet
