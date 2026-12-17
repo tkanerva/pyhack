@@ -742,16 +742,15 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    `tests/test_dogpurity.py`).  The L3 trampoline (`mmove` /
    `_monster_turn` generators) stays deliberately deferred
    (PLAN-MHITM-PURE.md §6).
-2. **The last six scroll `seffects()` STUBs** (`core/scrolls.py`):
+2. **The last four scroll `seffects()` STUBs** (`core/scrolls.py`):
    `seffect_amnesia` (the skill-drain / spell-forget system),
    `seffect_magic_mapping` (the detect.c map-object display half),
-   `seffect_food_detection` and `seffect_gold_detection` (the
-   detect.c wave and the map-object display machinery),
    `seffect_genocide` (the monster-generation system) and
    `seffect_stinking_cloud` (C's `create_gas_cloud`, read.c
    3083-3106 -- the gas-cloud / region machinery).  Each needs its
    machinery first; the docstring says which.  (The identify scroll
-   landed in Wave 119.)
+   landed in Wave 119; the gold- and food-detection scrolls landed in
+   Waves 120-121.)
 3. **The identification system's remaining half**: the identify scroll
    and its machinery landed in Wave 119 (core.invent's
    `not_fully_identified` / `fully_identify_obj` / `identify_pack`,

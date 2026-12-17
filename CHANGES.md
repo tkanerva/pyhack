@@ -5,6 +5,63 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 121: the scroll of food detection (2757 green)
+
+**Why:** HANDOFF §5 step 1: food_detect is the dependency-order pick
+among the detection scrolls — `You.uedibility` was filed in Wave 120,
+the stale sweep + `strange_feeling` exist, and the C's
+`read.c 2046-2053` row was scrubbed in Wave 120 with the machinery
+still missing.  This wave lands `food_detect` (detect.c 478-594) and
+its seffect dispatch; the map-OVERLAY half stays the named skip (the
+port repaints through docrt), and the magic-mapping unlock is the
+next rung.
+
+**What landed:**
+
+1. **`core/detect.py`'s `food_detect`** (C detect.c 478-594): the
+   confused / cursed reader flips the search class to POTION_CLASS and
+   the word to "something" IN PLACE (484-486 — unlike the gold scroll
+   there is NO trap_detect detour); the stale-map sweep's answer is
+   LIVE here (it feeds the message ladder, unlike gold_detect's
+   dropped one); the ct / ctu tally walks (floor items, then monsters'
+   packs, C's `(!ct || !ctu)` loop exit); and the three-arm ladder:
+   the stale "sense a lack of" arm (with the blessed tingle), the
+   "Your nose twitches." twitch arm through `strange_feeling` (the
+   useup), the `!ct` "smell food nearby." arm and the detected
+   tingle-and-smell ladder.  The ct > 0 display half (cls /
+   map_object / browse_map / map_redisplay, 550-573 / 589-591), the
+   steed arm, `gk.known` and the `flags.beginner` save/restore are
+   named skips.  The sweep is DRAW-FREE (C spends no dice) — pinned
+   with an empty SeqRng.
+2. **`core/scrolls.py`**: `_seffect_food_detection` (read.c
+   2046-2053) + the dispatch branch — the same `*sobjp = 0` discipline
+   as the gold scroll (the FIRE / identify precedent: the failure arm
+   returns without doread's useup).  The module docstring's STUB list
+   shrinks to the four remaining handlers.
+3. **`conftest.make_world`**: a hand-built hero Monster now gets a
+   default `You` extra (the `you(mon)` accessor asserts it — Wave 120's
+   `uedibility` field finally has a writer, and the tripwire caught
+   the fixture gap on the first run).
+4. **`tests/test_food_detect.py`**: 14 tests — the sweep's four
+   answers (floor / monster-carried / under-hero / nothing), the
+   confused-potion and cursed-food class flips, the stale-memory arm
+   (wipe + lack-of line + blessed tingle), the uedibility ladder
+   ("starts" then "continues"), the draw-free pin and the dispatch's
+   four arms (success / failure / cursed / confused).
+
+**Verification:** whole suite 2743 → 2757 green, mypy clean (183
+files), flake8 + black clean.  Mutation check (3 mutations: drop the
+confused/cursed class flip; drop `clear_stale_map`; drop the
+`uedibility` write in the detected arm) → 4 / 2 / 1 new tests fail →
+restore → green.  No ledger row changed (the `read.c 2046-2053` row
+was already scrubbed in Wave 120; no `detect.c 478-594` row ever
+existed); ledger stays **1636 rows, 409 tokens, 0 malformed**
+(skip_marker gate green).
+
+**Next:** the magic-mapping unlock (`object_detect`, detect.c
+602-800 — the `read.c 2102-2154` row stays) and then the appearance
+layer (`doname`'s BUC gate on `bknown`).
+
 ## Wave 120: the gold-detection scroll + the detection-map group (2743 green)
 
 **Why:** HANDOFF §5 step 1: the identification system's remaining

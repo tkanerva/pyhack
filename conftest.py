@@ -141,6 +141,12 @@ def make_monster(kind="goblin", pos=(8, 4), **kw):
 
 def make_world(map=None, hero=None, monsters=(), traps=(), items=()):
     w = World(map=map if map is not None else make_map())
+    if hero is not None and hero.you is None:
+        # A hand-built hero Monster (a fixture that does not go through
+        # make_hero) still needs its `You` extra -- C's `u.*` fields
+        # exist for gy.youmonst only (PLAN-MONSTER-SPLIT.md Phase 2);
+        # `you(mon)` asserts it (Wave 121's food_detect tripwire).
+        hero.you = You()
     w.actors["player"] = hero if hero is not None else make_hero()
     for m in monsters:
         w.actors[m.id] = m

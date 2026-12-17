@@ -284,17 +284,17 @@ their C provenance:
                     lknown flags) lives in core.invent.
 
 STUB: the remaining C seffect_* handlers --
-genocide, gold / food detection, magic mapping,
-amnesia, stinking cloud -- raise
+genocide, magic mapping, amnesia, stinking cloud -- raise
 NotImplementedError when read (the demo never carries them).  Each lands with the machinery it needs:
-(the gold-detection scroll -- ``seffect_gold_detection`` ->
-gold_detect, detect.c 335+ -- is NOT a one-liner despite PLAN-INVENT
-phase E's note: C's marking is built on the map-object display
-machinery -- clear_stale_map / map_object / strange_feeling -- which
-the stub ``core.display`` does not have; it lands with that machinery,
-like the other detect scrolls in PLAN-SEARCH),
+(the gold- and food-detection scrolls -- ``seffect_gold_detection``
+-> gold_detect / ``seffect_food_detection`` -> food_detect, detect.c
+334+ / 478+ -- are NOT one-liners despite PLAN-INVENT phase E's note:
+C's marking is built on the map-object display machinery --
+clear_stale_map / map_object / strange_feeling -- which landed with
+Wave 120's detection-map group; the scrolls themselves landed in
+Waves 120-121),
 monster generation (create / taming / genocide), the map-object
-display half (magic mapping / gold / food detection), the level
+display half (magic mapping), the level
 system (fire / earth / light / teleport variants), ...
 
 Simplifications (documented, not bugs):
@@ -3028,6 +3028,24 @@ def _seffect_gold_detection(
     # up, so doread's useup must not run a second time.
 
 
+def _seffect_food_detection(
+    world: World, mon: Monster, scroll: Item
+) -> Tuple[List[Event], int]:
+    """C: seffect_food_detection (read.c 2046-2053): ``food_detect(sobj)``
+    (detect.c 478-594, core.food_detect) -- unlike the gold scroll's
+    effect there is NO confused / cursed detour: C flips the search class
+    to POTION_CLASS inside food_detect itself (484-486).  Returns C's
+    answer pair (events, detected); C's ``*sobjp = 0`` (2052) is the
+    port's caller discipline (the FIRE / identify precedent): on the
+    failure arm C's strange_feeling already used the scroll up, so
+    read_scroll skips its own useup.
+
+    No rng draw happens on any arm (C's food_detect spends no dice)."""
+    from .detect import food_detect
+
+    return food_detect(world, mon, scroll)
+
+
 # ------------------------------------------------------------
 # The command entry point (C: doread)
 # ------------------------------------------------------------
@@ -3121,6 +3139,13 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
         events += ev
         if detected:  # C's *sobjp = 0 (2043): the effect used the scroll
             # up through strange_feeling -- doread's useup is skipped
+            return events
+    elif st is ScrollType.FOOD_DETECTION:
+        # C: seffect_food_detection (read.c 2046-2053) -- the same
+        # *sobjp = 0 discipline as the gold scroll (2052)
+        ev, detected = _seffect_food_detection(world, actor, item)
+        events += ev
+        if detected:  # C's *sobjp = 0 (2052): strange_feeling used it up
             return events
     else:
         # STUB: the C seffect_<name> port (see the module docstring;

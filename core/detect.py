@@ -155,7 +155,7 @@ from typing import List, Optional
 
 from .events import Event, MessageEvent, TrapSeenEvent
 from .glyph import glyph_is_object, glyph_to_objclass
-from .hacklib import an, is_blind
+from .hacklib import an, is_blind, is_confused
 from .mklev import cvt_sdoor_to_door
 from .mondata import hides_under, is_hider
 from .monst import monname
@@ -163,7 +163,7 @@ from .objects import ObjType, W_TOOL
 from .props import has_property
 from .traps import trapname
 from .objects_defs import ObjClass, Prop
-from .types import Item, Monster, Pos, TerrainType, Trap, World
+from .types import Item, Monster, Pos, TerrainType, Trap, World, you
 from .vision import do_clear_area, recalc_block_point, unblock_point
 
 __all__ = [
@@ -173,6 +173,7 @@ __all__ = [
     "dosearch0",
     "find_trap",
     "findit",
+    "food_detect",
     "gold_detect",
     "mfind0",
     "object_in_class",
@@ -807,3 +808,133 @@ def gold_detect(world: World, mon: Monster, sobj: Item) -> "tuple[List[Event], i
     # line (410) belongs to the display half that lands with the
     # map-object overlay wave.
     return strange_feeling(world, mon, sobj, "You feel materially poor."), 1
+
+
+def food_detect(world: World, mon: Monster, sobj: Item) -> "tuple[List[Event], int]":
+    """C: food_detect (detect.c 478-594) -- the scroll of food detection's
+    sweep: food on the floor or carried by a monster (or inside a carried
+    container -- o_in's chain), or under the hero's own square.
+    Returns C's answer pair (events, C's int): detected (0) -- the
+    scroll stays; the failure's events + 1 (nothing detected: the line
+    through strange_feeling where C prints one, the scroll used up
+    there).
+
+    C's confused / cursed reader does NOT detour here (unlike the gold
+    scroll's trap_detect arm): C flips the search class to POTION_CLASS
+    and the word to "something" in place (484-486).
+
+    Named skips (the module docstring names the group):
+
+    - the ct > 0 map-display arm's display half (550-554: cls() +
+      unconstrain_map + the per-object map_object(temp, 1) location
+      walk + browse_map + map_redisplay, 555-573 and 589-591) -- the
+      next display.docrt() paints the food squares from the real floor
+      items; the newsym(u.ux, u.uy) / TER_MON autodescribe tail
+      (574-577) rides with it;
+    - the steed arm (489-490: the stale steed coordinates); C's
+      PARKEDMONSTER filter is the port's flat actor list's answer;
+    - C's gk.known sighting bookkeeping (the scroll-discovery rows);
+    - C's flags.beginner save/restore around the blessed twitch arm
+      (530-534) -- pyhack has no beginner option (the
+      beginner-option token's potion.c row carries the same skip).
+
+    C's plural body-part phrases ("nose" / "nostrils" -- 519, 525) are
+    plain literals; the port has no body_part table.
+
+    The rng is deliberately NOT drawn: C's food_detect spends no dice,
+    so a SeqRng caller sees none."""
+    hero = world.hero
+    confused = is_confused(mon) or (sobj is not None and sobj.cursed)
+    oclass = int(ObjClass.POTION) if confused else int(ObjClass.FOOD)
+    what = "something" if confused else "food"
+
+    # C 488: stale = clear_stale_map(oclass, 0) -- the same sweep the
+    # gold scroll runs; here `stale` feeds the message ladder, so the
+    # answer is live (the map-overlay half of the docrt repaint is the
+    # named skip).
+    stale = clear_stale_map(world, oclass)
+    # C 489-490: the steed's stale coordinates -- named skip (no steed)
+
+    # C 492-498: the floor walk (C's fobj; the port's floor items)
+    ct = 0
+    ctu = 0
+    for it in _floor_items(world):
+        if object_in_class(world, it, oclass) is not None:
+            if it.pos == hero.pos:
+                ctu += 1
+            else:
+                ct += 1
+    # C 499-510: the monster walk -- C's `(!ct || !ctu)` loop exit
+    # stops as soon as one side has a hit; the port's `and` gate is the
+    # same condition (the break after a monster's first match is C's
+    # one-glyph-per-monster rule, kept)
+    for m in _live_monsters(world):
+        if ct and ctu:
+            break
+        for it in m.inventory:
+            if object_in_class(world, it, oclass) is not None:
+                if m.pos == hero.pos:
+                    ctu += 1  # C: steed or an engulfer with inventory
+                else:
+                    ct += 1
+                break
+
+    if not ct and not ctu:
+        # C 512-539: nothing detected
+        if stale:
+            # C: docrt() -- the next display.docrt() repaints (named
+            # skip); C's "sense a lack of %s nearby." is the live line
+            events: List[Event] = [MessageEvent(f"You sense a lack of {what} nearby.")]
+            if sobj is not None and sobj.blessed:
+                # C 518-520: the first blessed reading tingles the nose
+                if not you(mon).uedibility:
+                    events.append(MessageEvent("Your nose starts to tingle."))
+                you(mon).uedibility = 1
+            return events, 1  # C: return !stale
+        if sobj is not None:
+            # C 522-537: the twitch ladder; the blessed + not-yet-tingled
+            # arm's flags.beginner save/restore is the named skip above
+            tingle = sobj.blessed and not you(mon).uedibility
+            buf = (
+                "Your nose twitches then starts to tingle."
+                if tingle
+                else "Your nose twitches."
+            )
+            events = strange_feeling(world, mon, sobj, buf)
+            if tingle:
+                you(mon).uedibility = 1
+            return events, 1
+        return [], 1  # C: return !stale -- the spell caller (no sobj) reads C's 1
+
+    if not ct:
+        # C 540-547: everything is under the hero's own square
+        events = [
+            MessageEvent(
+                f"You {'smell' if sobj is not None else 'sense'} {what} nearby."
+            )
+        ]
+        if sobj is not None and sobj.blessed:
+            if not you(mon).uedibility:
+                events.append(MessageEvent("Your nose starts to tingle."))
+            you(mon).uedibility = 1
+        return events, 0
+
+    # C 548-592: food somewhere on the level -- C's outgoldmap-shaped
+    # display arm; the port's equivalent is the line + C's 0 (the map
+    # overlay is the named skip: docrt repaints)
+    events = []
+    if sobj is not None:
+        if sobj.blessed:
+            events.append(
+                MessageEvent(
+                    f"Your nose {'continues' if you(mon).uedibility else 'starts'} "
+                    f"to tingle and you smell {what}."
+                )
+            )
+            you(mon).uedibility = 1
+        else:
+            events.append(MessageEvent(f"Your nose tingles and you smell {what}."))
+    else:
+        events.append(MessageEvent(f"You sense {what}."))
+    # C: exercise(A_WIS, TRUE) -- named skip (no attribute exercise)
+    return events, 0
