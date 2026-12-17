@@ -5,6 +5,88 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 102: the `named skip`-prose marking pass, batch 2 continues: zap.py (2705 green)
+
+**Why:** HANDOFF §5's priority queue: SKIP_AUDIT §3's marking pass
+batch 2, the next module after `monmove.py` (Wave 101) -- `zap.py`
+(the audit estimated ~15 sites).  Comments-only wave: every
+`named skip` / dead-arm prose claim in the module becomes one
+machine-readable `SKIP:` ledger row with its C span, verified against
+the `../NetHack` clone (C wins).
+
+**What landed (comments / docstrings ONLY -- no code change, suite 2705
+-> 2705 green, mypy 180 files, flake8 + black clean; the 3
+`tests/test_skip_markers.py` tripwires verify every new marker parses):**
+
+1. **93 `SKIP:` markers now in `core/zap.py`** (84 docstring-level, 9
+   code-site), spanning EIGHT C files (zap.c ×85, muse.c ×2, trap.c
+   ×1, mcastu.c ×1, priest.c ×1, timeout.c ×1, music.c ×1, apply.c
+   ×1).  The ~15-site estimate grew ~6× (the Wave-99/100/101 lesson
+   holding again): the module docstring's Simplifications list folded
+   whole arm chains into single bullets and the function docstrings
+   hid the rest.  The rows cover: the dobuzz air-level / fireball /
+   gas-cloud / swallow-head / strategy / riders / wake / grab /
+   disintegrate_mon arms; the six unwired dobuzz call sites (mcastu /
+   priest / timeout / music / muse / ubreatheu); the unported
+   weffects() wand cases (make invisible, slow, speed, opening,
+   locking, probing, digging, nothing); the zhitm per-damage arms (the
+   fire / cold opposite-resistance extra damage, burnarmor /
+   destroy_items / ignite_items, the lightning blind, the acid's two
+   monster-gear corrosion rolls, the sleep d(nd, 25) draw, the
+   PM_DEATH healmon arm, the disintegration worn-armour arms); the
+   zhitu arms (exercise / ugolemeffects / burn_away_slime / shieldeff,
+   inventory_resistance_check(AD_DISN), the nonliving|demon ray arm,
+   ugrave_arise, poisoned's strength drain, acid_damage(uwep) /
+   twoweap, fall_asleep's draw); the zap_over_floor terrain rows
+   (TERRAIN_ZAPS' ice / water / lava / fountain / ice-firm-up / iron
+   bars arms), the door-block arms (the rogue-level draft, the
+   exploding-wand texts, the sense / hear texts, picking_at), the two
+   tail arms (burn_floor_objects + wakeup), the shop damage record and
+   dobuzz's pay_for_damage tail, the `spell_hit_bonus` ladder, the
+   force bolt's own rnd(20) hit check, `unturn_dead`, the monster
+   reflection arm and the `defended(mon, AD_x)` disjuncts.
+2. **The `needs` vocabulary grew** with: air-levels, item-destruction,
+   spell-skill, sleep-duration, riders, monster-blind, bhit, weffects,
+   mcastu, priest-ranged, instruments, polyself, rebound, monflee,
+   corpses, exploding-wands, acid-damage, flashburn, wake,
+   ugolemeffects, burn-away-slime (zap-explode, shop-billing,
+   mon-worn-gear, resistances, monster-items, gas-clouds, strategy,
+   grab, revival, artifacts, exercise, display, poison, poly, steed,
+   movement-multipliers, swallow, rogue-level, occupation-interrupt,
+   water, ironbars, muse reused).
+3. **Verification notes (C wins) -- STALE PROSE CLAIMS
+   CORRECTED:** the module docstring's "the demo monsters carry no ..
+   flee AI" (and `_zap_undead_turning`'s "The monflee() flee is
+   message-only (no flee AI in the demo)") was STALE: `Monster.mflee`
+   / `Monster.mfleetim` and the flee walk have existed since the pet
+   waves (monmove's appr -1 reads `mon.mflee`), and
+   `scrolls._monflee_untimed` is the untimed monflee subset -- the
+   unported part is `monflee` itself.  ("no mac" was stale too:
+   `find_mac` is live and is the dobuzz hit test; the missing piece is
+   bhitm's own `rnd(20) < 10 + find_mac` check for the force bolt.)
+   The `ubreatheu` span "3030-3036" is 3031-3036 (3030 is the `void`
+   line).
+4. **New deferrals the verification FOUND (never prose-marked):** the
+   dobuzz `u.uswallow` head (4816-4834), the `mon->mstrategy &=
+   ~STRAT_WAITMASK` write (4882), `slept_monst` (4959-4960), the
+   `wakeup` tail after a hit (4961-4962), `disintegrate_mon`
+   (4737-4770), the `if (type < 0) newsym` refresh (4835-4836), the
+   `cansee` reveal / `tmp_at` animation (4852-4862), the zhitu
+   nonliving / is_demon ray arm (4507-4510), the `"played"`
+   killer-text verb (4579-4581), the lightning blind (4366-4376), the
+   `defended(mon, AD_x)` disjuncts (4266 etc.), the `spell_hit_bonus`
+   ladder (3523-3558), `unturn_dead` (1170-1236) and its call (246),
+   the `nomul(0)` pair of the hero square (4972 / 5005), the
+   acid_damage(uwep) / twoweap rolls, the iron-bars arm's W_NONDIGGABLE
+   + shop record, the exploding-wand zapverb block (5392-5409), the
+   striking wand's resist arm's shieldeff + "Boing!" (196-200),
+   and the dobuzz `cansee` / `m_at` re-read notes.
+
+**Verification:** comments-only -- no mutation check to make (the
+batch-1 rule); suite **2705 -> 2705 green** (the whole run); mypy 180
+files, flake8 + black clean (black left the edited file unchanged --
+the closing `"""` was already put on its own line).
+
 ## Wave 101: the `named skip`-prose marking pass, batch 2 continues: monmove.py (2705 green)
 
 **Why:** HANDOFF §5's priority queue: SKIP_AUDIT §3's marking pass

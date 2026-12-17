@@ -13,7 +13,56 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 101, the `named skip`-prose marking pass,
+**Current tree state (Wave 102, the `named skip`-prose marking pass,
+BATCH 2 -- `zap.py` DONE): a COMMENTS-ONLY wave -- 93 `SKIP:` markers
+now in `core/zap.py` (84 docstring-level, 9 code-site), spanning EIGHT
+C files (zap.c ×85, muse.c ×2, trap.c ×1, mcastu.c ×1, priest.c ×1,
+timeout.c ×1, music.c ×1, apply.c ×1), every span read against the
+`../NetHack` clone.  The audit's ~15-site estimate GREW ~6× (the
+Wave-99/100/101 lesson holding again): the module docstring's
+Simplifications list folded whole arm chains into single bullets (the
+dobuzz air-level / fireball / gas-cloud / swallow-head / strategy /
+riders / wake / grab arms, the six unwired dobuzz call sites, the
+unported weffects() wand cases, the zhitm per-damage arms, the zhitu
+arms, the zap_over_floor TERRAIN_ZAPS rows + the door-block arms + the
+two tail arms, the shop billing, the spell_hit_bonus ladder, the force
+bolt's own hit check, unturn_dead, the monster reflection arm and the
+defended(mon, AD_x) disjuncts).  The `needs` vocabulary grew with:
+air-levels, item-destruction, spell-skill, sleep-duration, riders,
+monster-blind, bhit, weffects, mcastu, priest-ranged, instruments,
+polyself, rebound, monflee, corpses, exploding-wands, acid-damage,
+flashburn, wake, ugolemeffects, burn-away-slime (zap-explode,
+shop-billing, mon-worn-gear, resistances, monster-items, gas-clouds,
+strategy, grab, revival, artifacts, exercise, display, poison, poly,
+steed, movement-multipliers, swallow, rogue-level,
+occupation-interrupt, water, ironbars, muse reused).  **STALE PROSE
+CLAIMS CORRECTED (C wins):** the module docstring's "no flee AI" (and
+`_zap_undead_turning`'s "The monflee() flee is message-only") --
+`Monster.mflee` / `mfleetim` and the flee walk EXIST (monmove's appr
+-1; `scrolls._monflee_untimed` is the untimed subset), only monflee
+itself is unported; "no mac" -- `find_mac` is live, the missing piece
+is bhitm's own `rnd(20) < 10 + find_mac` check for the force bolt; the
+`ubreatheu` span is 3031-3036 (3030 is the `void` line).  **NEW
+deferrals the verification FOUND (never prose-marked):** the dobuzz
+`u.uswallow` head (4816-4834), the `mstrategy &= ~STRAT_WAITMASK`
+write (4882), `slept_monst` (4959-4960), the `wakeup` after a hit
+(4961-4962), `disintegrate_mon` (4737-4770), the `newsym` refresh
+(4835-4836), the `cansee` / `tmp_at` animation (4852-4862), the zhitu
+nonliving / is_demon ray arm (4507-4510), the "played" killer-text
+verb (4579-4581), the lightning blind (4366-4376), the
+defended(mon, AD_x) disjuncts (4266 etc.), the spell_hit_bonus ladder
+(3523-3558), unturn_dead (1170-1236) and its call (246), the nomul(0)
+pair (4972 / 5005), the acid_damage(uwep) / twoweap rolls, the
+iron-bars arm's W_NONDIGGABLE + shop record, the exploding-wand
+zapverb block (5392-5409), the striking wand's shieldeff + "Boing!"
+(196-200).  Suite 2705 -> 2705 green (no code change), mypy 180 files,
+flake8 + black clean; the `tests/test_skip_markers.py` tripwires gate
+the grammar.  No mutation check -- comments-only (the batch-1 rule).
+The remaining BIG modules for later rounds: `throw.py` (~12 -- the
+suggested next), `kick.py` (~25), `scrolls.py` (~30), `mhitm.py`,
+`shk.py` (SKIP_AUDIT §3).
+
+**Previous round (Wave 101, the `named skip`-prose marking pass,
 BATCH 2 -- `monmove.py` DONE): a COMMENTS-ONLY wave -- 209 `SKIP:`
 markers now in `core/monmove.py` (184 docstring-level, 25 code-site;
 3 pre-existing: the dog.c 714-719 row re-verified, the two mon.c
@@ -59,9 +108,9 @@ mfndpos diagonal gate (mon.c 2250-2259).  Suite 2705 -> 2705 green
 (no code change), mypy 180 files, flake8 + black clean; the
 `tests/test_skip_markers.py` tripwires gate the grammar.  No mutation
 check -- comments-only (the batch-1 rule, CHANGES.md Wave 101).  The
-remaining BIG modules for later rounds: `zap.py` (~15 -- the suggested
-next), `throw.py` (~12), `kick.py` (~25), `scrolls.py` (~30),
-`mhitm.py`, `shk.py` (SKIP_AUDIT §3).
+remaining BIG modules for later rounds: `zap.py` is DONE in Wave 102
+(see above); `throw.py` (~12 -- the suggested next), `kick.py` (~25),
+`scrolls.py` (~30), `mhitm.py`, `shk.py` (SKIP_AUDIT §3).
 
 **Previous round (Wave 100, the `named skip`-prose marking pass,
 BATCH 2 -- `mthrowu.py` DONE): a COMMENTS-ONLY wave -- 73 new
@@ -1672,6 +1721,13 @@ EXPL_MON — no damage AND no "resists" line (explosionmask 78-81);
 TrapType lacks (it lands with the polymorph wave).
 
 ## 3. Files to read first (for the next wave)
+0. The marking pass BATCH 2's next module: `core/throw.py` (~12 sites
+   per SKIP_AUDIT §3; it already carries 4 `SKIP:` markers from the
+   earlier passes).  The shape is `core/zap.py`'s Wave-102 STUBs block:
+   one verified `SKIP: <c file> <span> — needs <machinery> — <what>`
+   row per deferred branch, in the module/function docstring or as a
+   `# SKIP:` comment at the code site; `tools/list_skips.py` prints the
+   ledger and `tests/test_skip_markers.py` gates the grammar.
 1. `core/mhitm.py`'s module docstring — the Wave-64 named skips of
    the new arms (gazemm's reflection / archon / mimic heads, gulpmm's
    swap machinery) and the still-deferred thrwmm arm with its reason;
@@ -1699,6 +1755,24 @@ TrapType lacks (it lands with the polymorph wave).
    whole-suite run before declaring a round green.
 
 ## 4. Key discoveries (lessons that still bind)
+- **Tooling notes (the Wave-102 zap marking pass):**
+  `filesystem__edit_file`'s `oldText` must match a line WHOLE -- a
+  docstring sentence that continues from an earlier line (e.g.
+  "global).  The hero's own rebound ...") fails if only the tail is
+  copied; the tool prints the numbered lines plus the first difference,
+  so copy the full line from that output.  One bad edit aborts the
+  WHOLE edit list (nothing is written) -- the retry is cheap.  black
+  leaves a docstring unchanged when the closing `"""` is already on
+  its own line (put it there by hand and you skip the Wave-101
+  reformat).  The throwaway-test counter trick was reused three times
+  (needs list, per-file counts, per-cfile counts: import
+  `tools/list_skips.py` from a temp `tests/test_zz_tmp_*.py` and
+  `assert False` with the text); move each temp file to
+  `/Users/topik/llm_workspace/.trash` right after (the `tests/` dir is
+  excluded from the ledger scan, so a forgotten temp file only breaks
+  the suite, not the counts).  The `--check` grammar accepts the em
+  dash I wrote in the rows (`— needs x — ...`) AND the ASCII `--`
+  spelling; keep the note free of line breaks (one marker = one line).
 - **Tooling notes (the Wave-101 monmove marking pass):**
   `filesystem__edit_file` with an EMPTY `oldText` inserts at the TOP
   OF THE FILE (the empty string matches at offset 0) -- never keep an
@@ -2948,8 +3022,9 @@ stale docstring spans corrected, comments-only).  **THE
 SKIP_AUDIT §1 "reachable NOW" LIST IS NOW EXHAUSTED** -- the next
 writable candidates, in priority order: **the marking pass BATCH 2's
 NEXT module (SKIP_AUDIT §3 lists them with site counts; `mthrowu.py`
-landed in Wave 100 and `monmove.py` in Wave 101 -- 209 markers, the
-biggest pass yet; suggested next `zap.py`, ~15 sites; the batch shape
+landed in Wave 100, `monmove.py` in Wave 101 -- 209 markers, and
+`zap.py` in Wave 102 -- 93 markers; suggested next `throw.py`, ~12
+sites; the batch shape
 is the template: prose
 bullet -> one verified `SKIP:` marker, gated by
 `tests/test_skip_markers.py`; Wave 99's lesson: verify EVERY span

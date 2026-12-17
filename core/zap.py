@@ -150,14 +150,43 @@ Simplifications (documented, not bugs; each entry names its owner):
 - the fire / cold extra damage vs the opposite resistance, the armor
   burn / destroy (burnarmor / destroy_items), the force bolt's
   `rnd(20) < 10 + mac` hit check, the polymorph system shock (1/25
-  death) and the turning flee (monflee) are dropped: the demo
-  monsters carry no gear, no mac, and no flee AI
+  death) and the turning flee (monflee) are dropped -- the demo
+  monsters carry no gear (no item-destruction machinery); the force
+  bolt's hit check is bhitm's own (the reduced _zap_immediate walk has
+  none -- find_mac itself IS live) and monflee is unported although
+  `Monster.mflee` / the flee walk EXIST (the old "no flee AI" wording
+  was stale)
 - the death ray: C's nonliving / demon / magic-resist "unaffected" set
   maps onto rules.resists(DEATH) (undead / demon / golem); the old
   demo's "undead absorb the death ray" heal is dropped (C heals only
   the Death monster itself, which the demo has no); the Rider /
   PM_DEATH special cases (4901-4925) are named skips (no Riders in
   the subset)
+
+STUBs / named skips (the ``SKIP:`` ledger, ARCHITECTURE.md -- each row
+verified against the C clone; the prose above and the function
+docstrings point at them):
+
+  SKIP: zap.c 5022-5027 — needs air-levels — dobuzz's air-level arm (the "vanishes into the aether!" line + the fireball's type downgrade)
+  SKIP: zap.c 5028-5031 — needs zap-explode — dobuzz's fireball-explodes-before-the-obstacle arm
+  SKIP: zap.c 5040-5041 — needs zap-explode — dobuzz's fireball ``explode(sx, sy, type, d(12, 6), 0, EXPL_FIERY)`` (spells.py keeps its own reduced area burst)
+  SKIP: zap.c 5508-5509 — needs zap-explode — zap_over_floor's ``wakeup(mon, ...)`` tail (dobuzz's only call passes ignoremon=TRUE at 4872; the FALSE callers are explode()'s)
+  SKIP: zap.c 5480-5486 — needs shop-billing — the closed-door shop damage record (add_damage / *shopdamage)
+  SKIP: zap.c 5042-5049 — needs shop-billing — dobuzz's ``pay_for_damage`` tail (the shop's charge for damage)
+  SKIP: zap.c 5979-6111 — needs item-destruction — ``destroy_items`` (the fire / cold / lightning beam's pack burn; the worn-gear erosion half IS ported)
+  SKIP: trap.c 7164 — needs item-destruction — ``ignite_items`` (destroy_items' fire sibling)
+  SKIP: zap.c 4887-4896 — needs mon-worn-gear — the monster reflection arm (``mon_reflects``: the reflect line, the reversal, gas_hit = FALSE); nothing in the subset wears anything
+  SKIP: zap.c 4266 — needs mon-worn-gear — the ``defended(mon, AD_x)`` disjuncts of zhitm's resistance tests (4266, 4275, 4293, 4332, 4361, 4381, 4388)
+  SKIP: zap.c 3523-3558 — needs spell-skill — ``spell_hit_bonus`` (the port's spell books carry no skill state: zap_hit's ``spell_bonus`` is always 0)
+  SKIP: zap.c 202 — needs bhit — the force bolt's own ``rnd(20) < 10 + find_mac(mtmp)`` hit check (bhitm's WAN_STRIKING arm; the reduced _zap_immediate walk has no hit test)
+  SKIP: zap.c 1170-1236 — needs revival — ``unturn_dead`` (the carried corpse / egg revival of WAN_UNDEAD_TURNING)
+  SKIP: zap.c 3445-3490 — needs weffects — the unported ``weffects()`` wand cases: WAN_MAKE_INVISIBLE (bhitm 348-369), WAN_LOCKING / WAN_OPENING (370-432), WAN_PROBING (376-381), WAN_SLOW_MONSTER / SPEED_MONSTER (218-242), zapnodir (2553-2616), zap_dig (3473-3474)
+  SKIP: mcastu.c 1006 — needs mcastu — the monster spell's ``buzz(BZ_M_SPELL(...))`` call (the mcastu.c wave)
+  SKIP: priest.c 870 — needs priest-ranged — the priest's divine lightning ``buzz(BZ_M_SPELL(BZ_OFS_AD(AD_ELEC)), 6, ...)``
+  SKIP: timeout.c 1872 — needs air-levels — the Plane of Air thunderstorm ``buzz(...)``
+  SKIP: music.c 634 — needs instruments — the fire / frost horns' ``ubuzz(BZ_U_WAND(type), rn1(6, 6))``
+  SKIP: muse.c 1817 — needs muse — the monster wand zap ``dobuzz(..., forcemiss=TRUE)``
+  SKIP: zap.c 3031-3036 — needs polyself — ``ubreatheu`` (the polymorphed hero's own breath; the docstring's 3030 is the ``void`` line)
 """
 
 from __future__ import annotations
@@ -616,7 +645,11 @@ def _emit_damage(
 def _zap_fire(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
 ) -> Generator[List[Event], List[Event], None]:
-    """C: zhitm ZT_FIRE (WAN_FIRE)."""
+    """C: zhitm ZT_FIRE (WAN_FIRE).
+
+    SKIP: zap.c 4283-4284 — needs resistances — the ``resists_cold(mon)`` +7 arm (extra damage vs the opposite resistance)
+    SKIP: zap.c 4285-4290 — needs item-destruction — the ``burnarmor(mon)`` / ``destroy_items`` / ``ignite_items`` arm (no subset monster wears anything)
+    """
     # the caster id (decision 4)
     yield _emit_damage(world, target, spec, rng, DamageType.FIRE, caster.id)
 
@@ -625,7 +658,11 @@ def _zap_cold(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
 ) -> Generator[List[Event], List[Event], None]:
     """C: zhitm ZT_COLD (WAN_COLD + SPE_CONE_OF_COLD -- one effect,
-    C 3.x's "a cold stream")."""
+    C 3.x's "a cold stream").
+
+    SKIP: zap.c 4301-4302 — needs resistances — the ``resists_fire(mon)`` ``d(nd, 3)`` extra-damage arm
+    SKIP: zap.c 4303-4304 — needs item-destruction — the ``!rn2(3)`` ``destroy_items(mon, AD_COLD, orig_dmg)`` arm
+    """
     # the caster id (decision 4)
     yield _emit_damage(world, target, spec, rng, DamageType.COLD, caster.id)
 
@@ -633,7 +670,11 @@ def _zap_cold(
 def _zap_lightning(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
 ) -> Generator[List[Event], List[Event], None]:
-    """C: zhitm ZT_LIGHTNING (WAN_LIGHTNING + the lightning spell)."""
+    """C: zhitm ZT_LIGHTNING (WAN_LIGHTNING + the lightning spell).
+
+    SKIP: zap.c 4366-4376 — needs monster-blind — the ``nd > 2`` blinding arm (``mon->mcansee = 0`` / ``mon->mblinded += rnd(50)``)
+    SKIP: zap.c 4377-4378 — needs item-destruction — the ``!rn2(3)`` ``destroy_items(mon, AD_ELEC, orig_dmg)`` arm
+    """
     # the caster id (decision 4)
     yield _emit_damage(world, target, spec, rng, DamageType.LIGHTNING, caster.id)
 
@@ -644,7 +685,10 @@ def _zap_poison_gas(
     """C: zhitm ZT_POISON_GAS (zap.c 4380-4386 -- breath only, no C
     wand or spell): resists_poison / defended break BEFORE d(nd,6),
     then plain d(nd, 6) damage.  C's 1x1 gas cloud (dobuzz's
-    deferred gas arm) is a named divergence -- PLAN-BREATH.md §5.5."""
+    deferred gas arm) is a named divergence -- PLAN-BREATH.md §5.5.
+
+    SKIP: zap.c 5350-5356 — needs gas-clouds — the 1x1 gas cloud placement (``create_gas_cloud(x, y, 1, 8)``) of zap_over_floor's ZT_POISON_GAS arm
+    """
     # the caster id (decision 4)
     yield _emit_damage(world, target, spec, rng, DamageType.POISON, caster.id)
 
@@ -657,7 +701,11 @@ def _zap_acid(
     corrosion rolls (`!rn2(6)` -> acid_damage / erode_armor).  The port
     keeps the dice but NOT the two corrosion rolls: they need a
     monster's worn gear, which no subset monster carries (the same
-    deferral as the existing zap effects -- §5.4)."""
+    deferral as the existing zap effects -- §5.4).
+
+    SKIP: zap.c 4393-4394 — needs monster-items — ``acid_damage(MON_WEP(mon))`` (the monster's weapon corrosion)
+    SKIP: zap.c 4395-4396 — needs mon-worn-gear — ``erode_armor(mon, ERODE_CORRODE)`` (the monster's armour corrosion)
+    """
     # the caster id (decision 4)
     yield _emit_damage(world, target, spec, rng, DamageType.ACID, caster.id)
 
@@ -675,7 +723,12 @@ def _zap_disintegrate(
     current hp, the same shape as zhitu's DEATH arm).
 
     The hero victim's blast arm lives in `zhitu` (phase C, C
-    4479-4506) -- the two victims keep C's two code paths."""
+    4479-4506) -- the two victims keep C's two code paths.
+
+    SKIP: zap.c 4334-4336 — needs mon-worn-gear — the shield arm (``*ootmp = which_armor(mon, W_ARMS)``)
+    SKIP: zap.c 4337-4341 — needs mon-worn-gear — the suit + cloak arm (the ``m_useup`` of the cloak)
+    SKIP: zap.c 4342-4350 — needs mon-worn-gear — the cloak + shirt pre-death destruction (the victim still dies through the port's lethal DamageEvent)
+    """
     if resists(target, DamageType.DEATH, world):
         yield [MessageEvent(f"{target.name} is unaffected.")]
         return
@@ -705,7 +758,11 @@ def _zap_striking(
     """C: bhitm WAN_STRIKING -> SPE_FORCE_BOLT (zap_punch) -- the
     force bolt / striking bolt, a fixed d(2,12) for BOTH the wand and
     the spell (C: `dmg = d(2, 12)`; the spell adds its bonus, which
-    the spec carries)."""
+    the spec carries).
+
+    SKIP: zap.c 202 — needs bhit — the force bolt's own ``rnd(20) < 10 + find_mac(mtmp)`` hit check (bhitm's WAN_STRIKING arm; the reduced _zap_immediate walk has no hit test)
+    SKIP: zap.c 196-200 — needs display — the ``resists_magm`` arm's ``shieldeff`` + "Boing!" line (the port speaks "is unaffected.")
+    """
     if resists(target, DamageType.MAGIC_MISSILE, world):
         yield [MessageEvent(f"{target.name} is unaffected.")]
         return
@@ -725,7 +782,10 @@ def _zap_sleep(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
 ) -> Generator[List[Event], List[Event], None]:
     """C: zhitm ZT_SLEEP -> sleep_monst (WAN_SLEEP + SPE_SLEEP).  The
-    demo's flat 25-turn sleep (C: d(nd, 25)) is kept."""
+    demo's flat 25-turn sleep (C: d(nd, 25)) is kept.
+
+    SKIP: zap.c 4310-4311 — needs sleep-duration — the sleep draw ``d(nd, 25)`` (the port's flat 25)
+    """
     if resists(target, DamageType.SLEEP, world):
         yield [MessageEvent(f"{target.name} resists sleep!")]
         return
@@ -737,7 +797,10 @@ def _zap_death(
 ) -> Generator[List[Event], List[Event], None]:
     """C: zhitm ZT_DEATH (WAN_DEATH + SPE_FINGER_OF_DEATH).  C's
     nonliving / demon / magic-resist unaffected set is the demo's
-    resists(DEATH) table (undead / demon / golem)."""
+    resists(DEATH) table (undead / demon / golem).
+
+    SKIP: zap.c 4315-4321 — needs riders — the ``PM_DEATH`` ``healmon`` arm (the death ray heals the Death monster, capped at MAGIC_COOKIE)
+    """
     # the caster id (decision 4)
     yield _emit_damage(world, target, spec, rng, DamageType.DEATH, caster.id)
 
@@ -750,7 +813,10 @@ def _zap_polymorph(
     name write is the ``PolymorphEvent`` intent (PLAN-ZAP-PURE:
     ``rules.apply_polymorph`` is the writer); the line is the port's
     rendering of C's "<mon> shudders momentarily" (the name the line
-    carries is the NEW one the intent will have applied)."""
+    carries is the NEW one the intent will have applied).
+
+    SKIP: zap.c 290-297 — needs corpses — the system-shock arm (``mtmp->cham == NON_PM && !rn2(25)`` -> ``xkilled(..., XKILL_NOCORPSE)``)
+    """
     if not can_polymorph(target):
         yield [MessageEvent(f"{target.name} cannot be polymorphed!")]
         return
@@ -790,8 +856,15 @@ def _zap_undead_turning(
 ) -> Generator[List[Event], List[Event], None]:
     """C: bhitm WAN_UNDEAD_TURNING + SPE_TURN_UNDEAD -> unturn_dead:
     the undead take `rnd(8)` (+ the spell bonus, carried in the
-    spec) and flee; the living are unaffected.  The monflee() flee is
-    message-only (no flee AI in the demo)."""
+    spec) and flee; the living are unaffected.  The monflee() flee
+    itself is unported -- the port's ``Monster.mflee`` / ``mfleetim``
+    and the flee walk DO exist (monmove's appr -1, scrolls'
+    ``_monflee_untimed`` is the untimed subset), so the old "no flee
+    AI" wording was stale.
+
+    SKIP: zap.c 246 — needs revival — the ``unturn_dead(mtmp)`` call (the carried corpse / egg revival)
+    SKIP: zap.c 259 — needs monflee — the ``monflee(mtmp, 0, FALSE, TRUE)`` flee call (the flee machinery exists, only monflee itself is unported)
+    """
     if not target.is_undead:
         yield [MessageEvent(f"{target.name} is unaffected.")]
         return
@@ -848,6 +921,8 @@ def zap_hit(ac: int, spell_bonus: int, rng) -> bool:
     `spell_hit_bonus(type)` (3523-3558: the spell-skill + DEX ladder);
     the port's books carry no skill, so callers pass 0 (the parameter
     is the future's hook, PLAN-BREATH decision 8).
+
+    SKIP: zap.c 3523-3558 — needs spell-skill — ``spell_hit_bonus``'s skill + DEX ladder (the port's spell books carry no skill state; ``spell_bonus`` is always 0)
 
     Draw pattern (the SeqRng budget, §6):
     - ONE `rn2(20)` always;
@@ -989,6 +1064,21 @@ def zap_over_floor(
     never wakes a monster from this function; the FALSE-passing callers
     are explode()'s (the explode.c wave).  The port does not wake
     either (the same dead half, recorded).
+
+    SKIP: zap.c 5421-5422 — needs rogue-level — the secret-door reveal's ``else if (Is_rogue_level(&u.uz)) draft_message(FALSE)`` arm
+    SKIP: zap.c 5392-5409 — needs exploding-wands — the ``yourzap`` / ``exploding_wand_typ`` zapverb block (the port's ``_zap_verb`` holds the ladder only)
+    SKIP: zap.c 5457-5465 — needs exploding-wands — the def_case exploding-wand (``WAN_STRIKING``) door hint
+    SKIP: zap.c 5466-5476 — needs display — the see_it "door absorbs %s %s" / ``You_feel("vibrations.")`` text arms (the port speaks one folded line)
+    SKIP: zap.c 5489-5495 — needs display — the see / sense / hear text arms of the door destruction (no Deaf-gated You_hear in the port)
+    SKIP: zap.c 5496-5499 — needs occupation-interrupt — the ``picking_at(x, y)`` stop_occupation / reset_pick arm
+    SKIP: zap.c 5503-5507 — needs item-destruction — the ``burn_floor_objects`` tail (the fire beam's floor-object burn)
+    SKIP: zap.c 5508-5509 — needs zap-explode — the ``wakeup(mon, ...)`` tail (dobuzz's only call passes ignoremon=TRUE)
+    SKIP: zap.c 5187-5188 — needs water — the fire arm's ``melt_ice`` (no ice terrain)
+    SKIP: zap.c 5189-5242 — needs water — the fire arm's water evaporation (steam cloud / pool -> pit, rangemod -3)
+    SKIP: zap.c 5243-5249 — needs water — the fire arm's fountain steam + ``dryup`` (rangemod -1)
+    SKIP: zap.c 5252-5336 — needs water — the cold arm's pool / lava / lavawall freezing (the icedpool writers)
+    SKIP: zap.c 5338-5347 — needs water — the cold arm's existing-ice firm-up arm
+    SKIP: zap.c 5362-5383 — needs ironbars — the lightning / acid arm's iron-bars melt / corrode (``dissolve_bars``; the W_NONDIGGABLE arm and the shop damage record)
     """
     rangemod = 0
     if not world.map.in_bounds(pos):
@@ -1126,7 +1216,11 @@ def _killer_text(fltxt: str, caster: Optional[Monster], btype: int) -> str:
     verb.  The port keeps the shape with the caster threaded in
     (phase B's dobuzz takes `caster_id`; C reads the gb.buzzer
     global).  The hero's own rebound (`"%sself"`, 4593-4596) is a
-    named skip -- phase D's bounce can produce it."""
+    named skip -- phase D's bounce can produce it.
+
+    SKIP: zap.c 4593-4596 — needs rebound — the "%s %s by %sself" hero self-kill text (C's own FIXME; phase D's bounce can produce a self-hit)
+    SKIP: zap.c 4579-4581 — needs instruments — the "played" verb arm (the fire / frost horn; music.c 634 is its caller)
+    """
     abstyp = zaptype(btype)
     if abstyp < 10:
         verb = "zapped"
@@ -1221,7 +1315,21 @@ def zhitu(
       `dobuzz` returns intents, the caller processes them.
       `apply_damage`'s own resistance re-check is a no-op here -- the
       hero's DEATH resistance was tested in the switch, and the other
-      types' damage only arrives unresisted."""
+      types' damage only arrives unresisted.
+
+    SKIP: zap.c 4431 — needs exercise — the ``exercise(A_STR, FALSE)`` call of the magic-missile arm (the lightning arm's 4533 and the acid arm's 4550 are the same call)
+    SKIP: zap.c 4441 — needs ugolemeffects — the fire arm's ``ugolemeffects(AD_FIRE, orig_dam)`` (the cold / lightning arms 4460 / 4530 are the same call)
+    SKIP: zap.c 4446 — needs burn-away-slime — ``burn_away_slime()`` in the fire arm
+    SKIP: zap.c 4426 — needs display — the ``shieldeff(sx, sy)`` flash (the shielded arms 4438, 4457, 4470, 4508, 4512, 4527)
+    SKIP: zap.c 4447-4452 — needs item-destruction — the fire arm's ``burnarmor`` + ``destroy_items`` + ``ignite_items`` (the cold arm 4465-4466 and the lightning arm 4536-4537 are the same call)
+    SKIP: zap.c 4480 — needs artifacts — ``inventory_resistance_check(AD_DISN)`` (the artifact armour; the 4486-4487 ``disn_prot`` arm dies with it)
+    SKIP: zap.c 4507-4510 — needs poly — the ``nonliving(...) || is_demon(...)`` "You seem unaffected." arm (the hero is always human)
+    SKIP: zap.c 4521 — needs corpses — the ``u.ugrave_arise`` no-corpse marker of the disintegration death (no graves in the subset)
+    SKIP: zap.c 4475 — needs sleep-duration — the ``fall_asleep(-d(nd, 25), TRUE)`` sleep draw (the port's flat 25 StatusEvent)
+    SKIP: zap.c 4540 — needs poison — C's 1-in-3 strength drain inside ``poisoned("blast", A_DEX, "poisoned blast", 15)``
+    SKIP: zap.c 4554-4555 — needs acid-damage — the ``acid_damage(uwep)`` roll (the hero's weapon corrosion)
+    SKIP: zap.c 4556-4557 — needs acid-damage — the ``u.twoweap`` second ``acid_damage(uswapwep)`` arm (the ``twoweap`` flag exists; ``acid_damage`` does not)
+    """
     hero = world.hero
     abstyp = zaptype(btype)
     dam = 0
@@ -1254,6 +1362,7 @@ def zhitu(
             events.append(SeenResEvent(mask=M_SEEN_SLEEP, learn=True))
         else:
             events.append(SeenResEvent(mask=M_SEEN_SLEEP, learn=False))
+            # SKIP: zap.c 4475 — needs sleep-duration — the ``fall_asleep(-d(nd, 25), TRUE)`` draw (the port's flat 25)
             events.append(StatusEvent(hero.id, "sleep", 25))
     elif case == ZT_DEATH:
         if abstyp == ZT_BREATH(ZT_DEATH):
@@ -1270,6 +1379,7 @@ def zhitu(
             cloak = which_armor(world, hero, W_ARMC)
             shirt = which_armor(world, hero, W_ARMU)
             if shield is not None:
+                # SKIP: zap.c 4492 — needs item-destruction — ``disintegrate_arm(uarms)``'s destruction half (the UnwornEvent clears the slot; the item itself is not destroyed)
                 # destroy shield; other possessions are safe (C 4490).
                 # The port has no destroy-armour mutator yet (C's
                 # disintegrate_arm -> wornarm_destroyed); the message
@@ -1326,6 +1436,7 @@ def zhitu(
             # exists, so the hero's current hp IS the lethal amount)
             dam = hero.hp
         else:
+            # SKIP: zap.c 4507-4510 — needs poly — the nonliving / is_demon "You seem unaffected." arm (the hero is always human)
             if has_property(world, hero, Prop.ANTIMAGIC):
                 events.append(MessageEvent("You aren't affected."))
                 events.append(SeenResEvent(mask=M_SEEN_MAGR, learn=True))
@@ -1411,7 +1522,13 @@ def _buzz_hero(
       EVEN ON A MISS) and `stop_occupation` (C 5004) stay unconditional
       at the end of the square; the draw-order rule holds -- the
       flashburn die is spent even though flashburn itself is not
-      ported."""
+      ported.
+
+    SKIP: zap.c 4973-4975 — needs steed — the ``u.usteed`` intercept (the steed takes the hit through ``goto buzzmonst``)
+    SKIP: zap.c 4972 — needs movement-multipliers — the ``nomul(0)`` of the hero square (5005's closing one is the same call)
+    SKIP: zap.c 4984-4985 — needs display — the Blind "For some reason you are not affected." reflection line
+    SKIP: zap.c 5002-5003 — needs flashburn — ``flashburn(d(nd, 50), TRUE)`` (the draw is kept, the blinding is not ported)
+    """
     events: List[Event] = []
     hero = world.hero
     hit = not forcemiss and zap_hit(uac(world, hero), 0, rng)
@@ -1440,6 +1557,7 @@ def _buzz_hero(
         events.append(MessageEvent("Your arm tingles."))
         yield events
     if btype % 10 == ZT_LIGHTNING:
+        # SKIP: zap.c 5002-5003 — needs flashburn — the blinding half of flashburn (the draw is kept)
         # C: flashburn((long) d(nd, 50), TRUE) -- the draw is kept,
         # the blinding is not (the flashburn port is not landed)
         roll(rng, 50, spec.power if spec.power > 0 else 1)
@@ -1518,7 +1636,20 @@ def dobuzz(
 
     The effect functions are producers (decision 5): this YIELDS
     intents; the caller drives with ``run_effects`` (the entry points
-    ``zap`` / ``use_wand`` / ``cast_spell`` / ``breamm`` do)."""
+    ``zap`` / ``use_wand`` / ``cast_spell`` / ``breamm`` do).
+
+    SKIP: zap.c 4816-4834 — needs swallow — the ``u.uswallow`` head (the swallowed hero's zap hits ``u.ustuck``)
+    SKIP: zap.c 4835-4836 — needs display — the ``if (type < 0) newsym(u.ux, u.uy)`` refresh
+    SKIP: zap.c 4852-4862 — needs display — the ``cansee`` reveal / ``tmp_at`` beam animation of the square
+    SKIP: zap.c 4866-4871 — needs gas-clouds — the ``gas_hit`` / ``fireball`` deferral of ``zap_over_floor`` (the port calls it for every type)
+    SKIP: zap.c 4882 — needs strategy — the ``mon->mstrategy &= ~STRAT_WAITMASK`` of the struck monster
+    SKIP: zap.c 4901-4915 — needs riders — the ``is_rider`` disintegration-reintegrates arm
+    SKIP: zap.c 4916-4925 — needs riders — the ``PM_DEATH`` absorbs-the-deadly-ray arm
+    SKIP: zap.c 4927-4928 — needs item-destruction — ``disintegrate_mon`` (the "is disintegrated!" line + the pack wipe; the kill itself rides the DamageEvent path)
+    SKIP: zap.c 4959-4960 — needs grab — ``slept_monst(mon)`` (the sleeping grabber's grip relaxes)
+    SKIP: zap.c 4961-4962 — needs wake — the ``wakeup(mon, type >= 0)`` after a non-lethal non-sleep hit
+    SKIP: zap.c 5007-5010 — needs gas-clouds — the gas-cloud trail (the deferred ``zap_over_floor`` call for a poison-gas hit)
+    """
     caster = world.actors[caster_id if caster_id is not None else "player"]
     # fltyp / damgtype (C 4802: zaptype(type), fltyp % 10) are phase C's
     # (zhitu reads them); the hero square's lightning arm reads the
@@ -1570,6 +1701,7 @@ def dobuzz(
                 # ever reaching the hero
                 mon = None
             if mon is not None:
+                # SKIP: muse.c 1817 — needs muse — forcemiss is muse.c's monster-wand-flavour skip (no call site sets it yet)
                 # (the forcemiss gate is C's `!forcemiss`, 4886;
                 # forcemiss is muse.c's monster-wand-flavour skip -- no
                 # call site sets it yet)
@@ -1596,6 +1728,8 @@ def dobuzz(
             if tile.typ < TerrainType.POOL or (closed_door(world, pos) and range_ >= 0):
                 make_bounce = True
         if make_bounce:
+            # SKIP: zap.c 5022-5027 — needs air-levels — the air-level arm of make_bounce
+            # SKIP: zap.c 5028-5031 — needs zap-explode — the fireball-breaks arm of make_bounce
             # C 5016-5036: make_bounce -- the 10/20/75 chances, the
             # "bounces!" line behind C's extra --range, bounce_dir.
             # The air-level arm (5022-5027) and the fireball arms
@@ -1664,6 +1798,7 @@ def zap(
 # unported wands (make invisible, slow, speed, opening, locking,
 # probing, digging, nothing) are absent: they land with their
 # machinery (the C weffects() cases stay the provenance list).
+# SKIP: zap.c 3445-3490 — needs weffects — the unported wand cases above (make invisible / slow / speed / opening / locking / probing / digging / nothing)
 WAND_ZAPS: Dict[WandType, Tuple[ZapEffect, int]] = {
     WandType.FIRE: (ZapEffect.FIRE, 6),
     WandType.COLD: (ZapEffect.COLD, 6),
@@ -1724,7 +1859,10 @@ def _zap_immediate(
     line.  Kept byte-identical for the five IMMEDIATE wands (PLAN-
     BREATH phase B exit test); the full bhit half of it lands with
     the rest-of-weffects wave.  The registry effect is a producer
-    (PLAN-ZAP-PURE) and is driven with ``run_effects``."""
+    (PLAN-ZAP-PURE) and is driven with ``run_effects``.
+
+    SKIP: apply.c 4008-4093 — needs weffects — the full ``bhit`` half of the IMMEDIATE-wand walk (the port keeps the reduced line walk)
+    """
     caster = world.actors[caster_id]
     range_ = (
         spec.range
@@ -1783,6 +1921,7 @@ def use_wand(
         useup(world, caster_id, wand)
 
     if wand_type not in WAND_ZAPS:
+        # SKIP: zap.c 3445-3490 — needs weffects — the remaining weffects() wand cases (see the module STUBs block)
         # not ported yet (C: the remaining weffects() cases)
         name = wand_type.name.lower().replace("_", " ")
         return [MessageEvent(f"The {name} wand does nothing.")]

@@ -119,11 +119,19 @@ order.
   (the first two are vacuous -- no such TrapType member -- and the
   ROLLING_BOULDER_TRAP arm IS representable and unported), the
   mon_allowflags isshk arm (ported) and the "pet's eating, unported"
-  notes (dog_eat landed Wave 82) -- CHANGES.md Wave 101).
+  notes (dog_eat landed Wave 82) -- CHANGES.md Wave 101) PLUS Wave 102's
+  93 markers in `zap.py` (84 docstring-level, 9 code-site; zap.c ×85 /
+  muse.c ×2 / trap.c ×1 / mcastu.c ×1 / priest.c ×1 / timeout.c ×1 /
+  music.c ×1 / apply.c ×1 -- the ~15-site estimate grew ~6× under
+  full C verification; STALE PROSE CORRECTED: the "no flee AI"
+  wording (Monster.mflee / the flee walk exist; monflee itself is the
+  unported part) and "no mac" (find_mac is live; the missing piece is
+  bhitm's own rnd(20) < 10 + find_mac check for the force bolt), and
+  the ubreatheu span is 3031-3036 not 3030-3036 -- CHANGES.md
+  Wave 102).
   The remaining prose is the BIG modules, to be converted
-  module by module in later rounds: `zap.py` (~15 -- the suggested
-  next), `throw.py` (~12),
-  `kick.py` (~25), `scrolls.py` (~30), `mhitm.py`, `shk.py`.
+  module by module in later rounds: `throw.py` (~12 -- the suggested
+  next), `kick.py` (~25), `scrolls.py` (~30), `mhitm.py`, `shk.py`.
   Converting them is mechanical but
   large: done module by module so the diff stays reviewable (the
   audit's own rule -- batches 1 and 2 proved the shape: prose bullet
