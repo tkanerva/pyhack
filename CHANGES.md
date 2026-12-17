@@ -5,6 +5,64 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 108: the marking pass BATCH 3 opens: priest.py + mhitu.py (2705 green)
+
+**Why:** HANDOFF §5's priority queue: the marking pass BATCH 3 -- the
+SMALL modules' leftover prose (SKIP_AUDIT §3's corpus).  The audit's
+own open note: "the `mhitu.py` note stays open for the small-modules
+batch", and `core/priest.py`'s module docstring carried the
+PLAN-SPECIAL-ROOMS §5 "named non-ports" as prose bullets with only
+three ledger rows.  Comments-only wave: every prose deferral becomes
+one machine-readable `SKIP:` ledger row with its C span, every span
+verified against the C clone (`priest.c` read whole -- 944 lines;
+`mhitu.c`'s deferred heads read span-by-span from
+`nethack_index/symbols/{priest,mhitu,pray}.json` -- the file is
+2642 lines; C wins).
+
+**What landed (comments / docstrings ONLY -- no code change, suite
+2705 -> 2705 green, mypy 180 files, flake8 + black clean; the 3
+`tests/test_skip_markers.py` tripwires verify every new marker
+parses):**
+
+1. **38 `SKIP:` markers in `core/priest.py`** (all docstring-level),
+   spanning THREE C files: priest.c ×36 / pray.c ×2 / apply.c ×1.
+   priest.c's whole deferred surface: the EPRI alloc/free pair, the
+   move_special boulder + dead-`ib` arms, temple_occupied /
+   inhistemple, the priestini tail (isminion clear, AMULET_OF_YENDOR,
+   robe curse, mon_learns_traps), mon_aligntyp / priestname /
+   p_coaligned, intemple's seven deferral clusters (urooms0 head,
+   ACH_TMPL, the sanctum intones passage, the Moloch pair, the
+   enter_time / verbalize gate, the Deaf gate, the hostile /
+   peaceful pacing, the three alignment-record article tests,
+   mapseen_temple, the rn2(4) default arm, the nomul(-3) tail),
+   forget_temple_entry, priest_talk, mk_roamer / reset_hostility /
+   in_your_sanctuary / ghod_hitsu / angry_priest / clearpriests /
+   restpriest, and the do_pray / do_offer refusals anchored at C's
+   dopray / doturn spans.  New `needs` to the ledger: new-epri-
+   allocation, free-epri, urooms-tracking, unported-queries,
+   priest-names, achievements, special-levels, msg-pacing,
+   mapseen, multi-turn-stun, priest-talk, altar-wrath, pray-system,
+   doff-wear.
+2. **32 `SKIP:` markers in `core/mhitu.py`** (30 docstring-level, 2
+   code-site at the mattacku AT_MAGC / AT_ENGL dispatch arms), all
+   mhitu.c -- every STUB, every simplification bullet, and the
+   module's "weird contact damage" / mid-turn-death notes now ride
+   rows (needs resistances / mdamageu).  Closes SKIP_AUDIT §3's
+   "the `mhitu.py` note stays open for the small-modules batch".
+   New `needs`: fly-state, hallucination, speed-system, los-vision,
+   attack-substitution, summoning, disease-state, grease-state,
+   protection-source, gender-state, seduction, mseenres,
+   polymorph, monster-spawn (swallow / multi reused).
+3. **No stale spans found this wave** -- every prose span the two
+   modules cited (priest.c 41-139 / 176-216 / 105-107 / 95-101 /
+   125-126 / 127-135; mhitu.c 873-877 / 878-881 / 926-928) checked
+   out against the index.  (The `priest.c 200-201` row in pri_move
+   is a C-anchored message span inside pri_move 176-216, not a
+   function span.)
+
+**Housekeeping:** HANDOFF §2/§3/§5 carry Wave 108; batch 3 is IN
+PROGRESS with the per-module remaining-prose survey recorded there.
+
 ## Wave 107: the `named skip`-prose marking pass, batch 2 closes: shk.py (2705 green)
 
 **Why:** HANDOFF §5's priority queue: SKIP_AUDIT §3's marking pass

@@ -13,36 +13,41 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 107, the `named skip`-prose marking pass,
-BATCH 2 CLOSED -- `shk.py` DONE): a COMMENTS-ONLY wave.**  157
-`SKIP:` markers now in `core/shk.py` (all docstring-level -- the
-module's deferrals all live in prose), spanning FIVE C files (shk.c
-×134 / shknam.c ×18 / sounds.c ×3 / monmove.c ×1 / hack.c ×1);
-~60 distinct `needs`, most new to the ledger (saleable, containers,
-itemized-pay, debt-words, bill-sentinel, customer-name,
-boundary-grace, follow-msg, door-stance, shop-resident, ... --
-CHANGES.md Wave 107 lists them).  STALE SPANS CORRECTED (C wins,
-index-verified): ten function spans in the module docstring were off
-by one line at either end (rob_shop 687->686, onbill 1167->1168,
-get_cost 3009->3010, add_one_tobill 3384->3385, billable 3508->3509,
-sub_one_frombill 3683->3682, getprice 4339->4340, costly_spot
-5370->5371, dopay 2043->2051, deserted_shop 721->722).  Suite
-2705 -> 2705 green (no code change), mypy 180 files, flake8 + black
-clean; `tests/test_skip_markers.py` gates the grammar (the ledger is
-1266 + 157 = 1423 rows, 0 malformed).  No mutation check --
+**Current tree state (Wave 108, the marking pass BATCH 3 opens --
+`priest.py` + `mhitu.py` DONE): a COMMENTS-ONLY wave.**  38
+`SKIP:` markers in `core/priest.py` (all docstring-level; priest.c
+×36 / pray.c ×2 / apply.c ×1 -- the whole deferred surface of the
+temple: the EPRI pair, move_special's boulder / dead-`ib` arms,
+temple_occupied / inhistemple, the priestini tail, priestname /
+mon_aligntyp / p_coaligned, intemple's seven deferral clusters,
+forget_temple_entry, priest_talk, the roamer / sanctuary / ghod_hitsu /
+angry_priest / bones tails, and the do_pray / do_offer refusals
+anchored at pray.c's dopray 2198-2273 / doturn 2413-2487) and 32 in
+`core/mhitu.py` (30 docstring-level + 2 code-site; all mhitu.c --
+every STUB and every simplification bullet; closes SKIP_AUDIT §3's
+"the `mhitu.py` note stays open for the small-modules batch").  ~27
+new `needs` (CHANGES.md Wave 108 lists them).  NO stale spans this
+wave -- every prose span in the two modules checked out against
+`nethack_index/symbols/{priest,mhitu,pray}.json`.  Suite 2705 ->
+2705 green, mypy 180 files, flake8 + black clean; the ledger is
+1423 + 70 = 1493 rows, 0 malformed.  No mutation check --
 comments-only (the batch rule).
 
-**Previous round (Wave 106, BATCH 2 -- `mhitm.py` DONE):** likewise
-COMMENTS-ONLY -- 81 `SKIP:` markers in `core/mhitm.py`, four C
-files; every docstring span was one line off and was corrected
-(CHANGES.md Wave 106).
+**Previous round (Wave 107, BATCH 2 closed -- `shk.py` DONE):**
+comments-only, 157 markers in `core/shk.py`, five C files, ten
+stale docstring spans corrected (CHANGES.md Wave 107).
 
-**Next:** the marking pass BATCH 2's BIG-module queue is EMPTY --
-`shk.py` was the last (SKIP_AUDIT §1's five "reachable now" rows
-were all CLOSED by Wave 95).  What remains is BATCH 3: the SMALL
-modules' leftover prose (grep `core/` for "named skip" prose that is
-NOT a ledger row), and then SKIP_AUDIT §3's "`needs` has no oracle"
-note (`--retired` mode) becomes due once the ledger is complete.
+**Next:** BATCH 3 CONTINUES on the SMALL modules.  The remaining
+"named skip" / deferral prose survey (grepped this wave, 2026-12-17):
+`invent.py` (~8 sites), `kick.py` (~18), `throw.py` (~15),
+`monmove.py` (~25), `zap.py` (~15), `mthrowu.py` (~12), `dogmove.py`
+(~9), `lock.py` (2), `worn.py` / `scrolls.py` / `priest.py` code-site
+prose pointers (rows exist -- leave), `ui/console.py` (1),
+`ui/prompts.py` (1), `uhitm.py` (the STUB list -- the next big one).
+Batches 1/2's lesson: the audit's site counts UNDER-counted every
+module, so budget one module per round for the big ones; the small
+ones (lock / worn / scrolls leftovers + the ui/ pair) can close
+batch 3 in a single wave.
 
 ## 3. Files to read first (for the next wave)
 
@@ -60,9 +65,11 @@ note (`--retired` mode) becomes due once the ledger is complete.
   writing its row (the index's `span` arrays are exact; the module
   docstrings' spans are NOT -- Waves 105/106/107 each found a
   batch of one-line drifts).
-1. `core/shk.py`'s module docstring -- the Wave-107 rows are the
-   template (157 rows, five C files, the corrected span block) and
-   so are `core/mhitm.py`'s (Wave 106).
+1. `core/priest.py`'s module docstring -- the Wave-108 rows are the
+   template (38 rows, three C files, no drift) and so are
+   `core/mhitu.py`'s (32 rows; the two code-site rows show the
+   in-function pattern).  `core/shk.py`'s (Wave 107) is the big
+   module's template.
 2. The C clone is at `NetHack/src` RELATIVE TO THE WORKSPACE ROOT
    (`/Users/topik/llm_workspace/NetHack/src`) -- `rust__read_source_lines`
    takes workspace-relative paths and rejects `../NetHack/...`.  Never
@@ -170,6 +177,14 @@ note (`--retired` mode) becomes due once the ledger is complete.
   the nearest `.c` call site and carry the header span in the note.
   The gate caught both this wave; run `keyword=skip_marker` right
   after the FIRST batch, not just at the end.**
+- **Batch 3's grep shape (Wave 108): `simplegrep__grep "named skip"`
+  over `core/` hits BOTH ledger-row notes and leftover prose -- a
+  row's note carries the same words, so check the line does NOT
+  start (after `#`) with `SKIP:` before converting it.  A module
+  already marked (dogmove / invent / mthrowu / monmove / zap /
+  throw / kick / shk / scrolls / mhitm / mhitu) only needs its
+  NON-row prose checked; the STUB-list prose of an UNMARKED module
+  (next: `uhitm.py`) is the batch's biggest single item.
 - **A 5.9k-line C file cannot be read whole (Wave 107): shk.c is
   beyond the read-whole lesson's reach -- read it SPAN BY SPAN from
   the symbol index (one `rust__read_source_lines` call per cluster
@@ -262,17 +277,20 @@ note (`--retired` mode) becomes due once the ledger is complete.
 
 ## 5. Next steps
 
-**The next wave: the marking pass BATCH 3 -- the SMALL modules.**
-Batch 2's BIG-module queue is EMPTY (Wave 107 closed it with
-`shk.py`).  Batch 3's shape: grep `core/` (and `ui/`) for "named
-skip" / "named skip of" prose that is NOT a ledger row (a row's
-note carries the same words, so check the line does NOT start with
-`SKIP:`), mark each as one verified row per §3 item 0 (the
-`.c`-only grammar rule applies), and when the ledger is complete
-SKIP_AUDIT §3's "`needs` has no oracle" note (`--retired` mode in
-`tools/list_skips.py`) becomes due.  If batch 3 turns out to be
-empty, the marking pass is DONE and the next wave goes straight to
-the feature queue below.
+**The next wave: the marking pass BATCH 3 continues.**  Wave 108
+opened it with `priest.py` (38 rows) + `mhitu.py` (32 rows).  The
+remaining-prose survey is in §2 (the grep of 2026-12-17); take the
+SMALL leftovers first (`lock.py` 2, `worn.py` / `scrolls.py` /
+`priest.py` code-site pointers, `ui/console.py` + `ui/prompts.py`
+-- possibly one wave), then `uhitm.py` (the STUB list -- the next
+big one, one module per round), then the marked modules' leftover
+non-row prose (`invent` / `kick` / `throw` / `monmove` / `zap` /
+`mthrowu` / `dogmove`), marking each as one verified row per §3
+item 0 (the `.c`-only grammar rule applies).  When the ledger is
+complete SKIP_AUDIT §3's "`needs` has no oracle" note (`--retired`
+mode in `tools/list_skips.py`) becomes due.  If batch 3 turns out
+to be empty, the marking pass is DONE and the next wave goes
+straight to the feature queue below.
 
 **The feature queue is ARCHITECTURE.md's "Suggested next steps"**: the
 seven scroll `seffects()` STUBs (and the identification system they

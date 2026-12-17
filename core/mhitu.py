@@ -111,6 +111,39 @@ Simplifications (documented, not bugs):
   way C does.  The core subset has no multi-attack monster that kills
   itself in one turn (self-detonators have a single attack), so this
   is unobservable today; it is noted here for the completion pass.
+
+The `SKIP:` ledger (Wave 108 / batch 3, every span verified against
+the C clone and `nethack_index/symbols/mhitu.json`):
+
+  SKIP: mhitu.c 104-141 — needs fly-state — mswings_verb / mswings (the winged attacker's "flaps its wings" tail)
+  SKIP: mhitu.c 144-159 — needs hallucination — mpoisons_subj (the "poisoned" vs "venomous" subject line)
+  SKIP: mhitu.c 162-171 — needs speed-system — u_slow_down (the STUB: intrinsic-speed loss)
+  SKIP: mhitu.c 175-261 — needs los-vision — wildmiss (the unotseen / Displaced / Underwater arms; the monster is assumed to see the hero when adjacent)
+  SKIP: mhitu.c 263-306 — needs swallow — expels (the STUB: needs u.uswallow / u.ustuck / u.uswldtim)
+  SKIP: mhitu.c 309-444 — needs attack-substitution — the getmattk substitution arms beyond the disease pair (energy drain, holder cooldown, barrow-wight weapon, lich cold touch, home-elemental damage)
+  SKIP: mhitu.c 447-463 — needs los-vision — calc_mattacku_vars' foundyou / youseeit / ranged halves (the port keeps the range2 test)
+  SKIP: mhitu.c 873-877 — needs multi — nomul(0), C's "breamu takes care of displacement"
+  SKIP: mhitu.c 878-881 — needs multi — nomul(0), C's "spitmu takes care of displacement"
+  SKIP: mhitu.c 926-928 — needs los-vision — the AT_MAGC range2 route (buzzmu; rides the mcastu.c wave)
+  SKIP: mhitu.c 955-1030 — needs summoning — summonmu (the STUB: msummon / were_summon, night, Inhell)
+  SKIP: mhitu.c 1032-1043 — needs disease-state — diseasemu (the diseasem / Disease_chk bookkeeping)
+  SKIP: mhitu.c 1046-1085 — needs grease-state — u_slip_free's live call site (the port exists; no demo monster hugs / wraps / drains yet)
+  SKIP: mhitu.c 1088-1137 — needs protection-source — magic_negation's generic +1 protection increment (no prop-system Protection source beyond the guarding amulet)
+  SKIP: mhitu.c 1143-1267 — needs resistances — hitmu's mdamageu special arms beyond the disease / confusion / sleep statuses (energy drains, silver, jousting, ...)
+  SKIP: mhitu.c 1272-1285 — needs swallow — gulp_blnd_check (the STUB)
+  SKIP: mhitu.c 1288-1587 — needs swallow — gulpmu (the STUB: the whole swallow / digest sequence)
+  SKIP: mhitu.c 1590-1664 — needs resistances — explmu's defended / resists_blnd / ugolemeffects halves (the port applies the blast unconditionally)
+  SKIP: mhitu.c 1667-1898 — needs los-vision — gazemu (the STUB: LOS, stone resistance, polymorph)
+  SKIP: mhitu.c 1901-1927 — needs mdamageu — mdamageu (the hero's raw-damage entry, with its AD_* status arms)
+  SKIP: mhitu.c 1933-1981 — needs gender-state — could_seduce's 2nd return (the wrong-gender nymph answer; the port has no gender mechanic)
+  SKIP: mhitu.c 1984-2305 — needs seduction — doseduce (the STUB: equipment, money, alignment)
+  SKIP: mhitu.c 2308-2352 — needs seduction — mayberem (the STUB: the equipment machinery)
+  SKIP: mhitu.c 2354-2365 — needs resistances — assess_dmg (the resistance-checked damage assessment behind the ranged-attack gates)
+  SKIP: mhitu.c 2373-2387 — needs mseenres — ranged_attk_assessed (the m_seenres walk)
+  SKIP: mhitu.c 2392-2405 — needs mseenres — mon_avoiding_this_attack (the STUB)
+  SKIP: mhitu.c 2412-2425 — needs mseenres — ranged_attk_available (the STUB)
+  SKIP: mhitu.c 2434-2613 — needs polymorph — passiveum's stone / disenchant / still-a-monster arms (the human hero has no passive attack today)
+  SKIP: mhitu.c 2615-2638 — needs monster-spawn — cloneu (the STUB: the gelatinous-cube split)
 """
 
 from __future__ import annotations
@@ -627,8 +660,9 @@ def mattacku(
                 # itself does not distinguish here.
                 continue
             # magic / gaze are not ported yet (STUBs); AT_MAGC's
-            # range2 route (buzzmu, mhitu.c 926-928) and the AT_GAZE
-            # case ride the mcastu.c wave.
+            # range2 route (buzzmu) and the AT_GAZE case ride the
+            # mcastu.c wave.
+            # SKIP: mhitu.c 926-928 — needs los-vision — the AT_MAGC range2 route (buzzmu; rides the mcastu.c wave)
             continue
         if aatyp in (AT_CLAW, AT_KICK, AT_BITE, AT_STNG, AT_TUCH, AT_BUTT, AT_TENT):
             if range2:
@@ -642,6 +676,7 @@ def mattacku(
         if aatyp == AT_ENGL:
             continue  # C 845 gates it on !range2 too; swallowing is
             # a STUB either way
+            # SKIP: mhitu.c 845-846 — needs swallow — the AT_ENGL dispatch arm (gulpmu is a STUB)
         if aatyp == AT_HUGS:
             if range2:
                 continue  # C 825: (!range2 && ...)

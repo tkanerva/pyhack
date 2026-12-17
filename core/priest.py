@@ -46,6 +46,48 @@ What is deliberately thin (each named, PLAN-SPECIAL-ROOMS.md §5):
     SPBOOK_no_NOVEL + the addinv single writer);
   - mon_learns_traps() (C: the priest knows all traps) -- pyhack
     monsters have no per-monster trap knowledge.
+
+The `SKIP:` ledger (Wave 108 / batch 3, every span verified against
+the C clone and `nethack_index/symbols/priest.json`):
+
+  SKIP: priest.c 15-25 — needs new-epri-allocation — newepri (the MM_EPRI extra alloc lives in core.makemon)
+  SKIP: priest.c 27-35 — needs free-epri — free_epri is unported (pyhack extras live and die with the Monster object)
+  SKIP: priest.c 105-107 — needs boulders — the ALLOW_ROCK boulder arm of move_special's walk (no boulders in the port)
+  SKIP: priest.c 127-135 — needs dead-code-arm — the dead `ib` object-pickup block (C's own #if 0)
+  SKIP: priest.c 141-150 — needs urooms-tracking — temple_occupied (C scans u.urooms; pyhack tracks the hero's room through the entry hook, never a room list)
+  SKIP: priest.c 160-171 — needs unported-queries — inhistemple (the histemple_at + has_shrine pair the port inlines at its call sites)
+  SKIP: priest.c 252-252 — needs trap-knowledge — mon_learns_traps(ALL_TRAPS) (pyhack monsters have no per-monster trap knowledge)
+  SKIP: priest.c 255-255 — needs minions — the priest->isminion = 0 clear (the port's monsters start unminioned)
+  SKIP: priest.c 260-263 — needs sanctum-endgame — the sanctum high priest's AMULET_OF_YENDOR (no sanctum level, no endgame)
+  SKIP: priest.c 268-274 — needs worn-curse — the priestini robe tail (the m_initweap / which_armor(W_ARMC) bless-vs-curse roll waits for PLAN-MAKEMON.md phase E; the rn2(2) is not drawn)
+  SKIP: priest.c 279-289 — needs minions — mon_aligntyp (no EMIN min_align read; the ispriest half lives in the port's inline coaligned tests)
+  SKIP: priest.c 301-367 — needs priest-names — priestname (the poohbah / high / renegade / guardian prefixes and the "of <god>" suffix; pyhack's namer knows no alignment titles)
+  SKIP: priest.c 369-373 — needs alignment — p_coaligned (C compares u.ualign.type against mon_aligntyp; the port compares hero_align against epri.shralign inline, no record)
+  SKIP: priest.c 419-421 — needs urooms-tracking — the temple_occupied(u.urooms0) early return (no room list on the hero)
+  SKIP: priest.c 425-425 — needs achievements — record_achievement(ACH_TMPL)
+  SKIP: priest.c 429-447 — needs special-levels — the sanctum test and the "A nearby voice intones:" passage with its d(10,500) intone_time pacing (no sanctum level; the epri timers are never ticked)
+  SKIP: priest.c 449-460 — needs sanctum-endgame — the Moloch's Sanctum entry pair ("Infidel..." / "Be gone!", the voluntary set_malign) and the "desecrate by your presence" repeat-visit line
+  SKIP: priest.c 461-472 — needs msg-pacing — the enter_time gate and the verbalize / SetVoice delivery of the Pilgrim line
+  SKIP: priest.c 466-466 — needs deafness — the can_speak && !Deaf gate around the verbalized message
+  SKIP: priest.c 473-497 — needs msg-pacing — the hostile_time / peaceful_time pacing of the peace / forbidding feeling (the d(10,20) timers and the anti-trick switch)
+  SKIP: priest.c 474-475 — needs alignment — the p_coaligned and u.ualign.record <= ALGN_SINNED disjuncts of the forbidding test
+  SKIP: priest.c 476-477 — needs alignment — the "a" / " strange" article split driven by the alignment record
+  SKIP: priest.c 480-482 — needs alignment — the ALGN_DEVOUT "a" / "an unusual" article split of the peace line
+  SKIP: priest.c 498-500 — needs mapseen — mapseen_temple(priest) (the Valley / Sanctum recognition once encountered; no mapseen state)
+  SKIP: priest.c 514-518 — needs msg-pacing — C's rn2(4) default arm: no eerie message guaranteed on the first visit (no eerie_time either)
+  SKIP: priest.c 531-535 — needs multi-turn-stun — the verbose "frightened to death" line, nomul(-3), gm.multi_reason and gn.nomovemsg
+  SKIP: priest.c 544-555 — needs msg-pacing — forget_temple_entry (the epri timer reset; no timers are carried)
+  SKIP: priest.c 557-721 — needs priest-talk — priest_talk (the whole service economy; the gnostic conduct count, cheapskate_count, the mflee refusal arm)
+  SKIP: priest.c 723-752 — needs minions — mk_roamer (the aligned roamers: EMIN min_align / renegade, MM_EMIN)
+  SKIP: priest.c 754-768 — needs minions — reset_hostility (the roamer's re-alignment hostility reset)
+  SKIP: priest.c 770-792 — needs alignment — in_your_sanctuary (the u.urooms walk, the ALGN_SINNED gate, the minion / rider exclusions)
+  SKIP: priest.c 795-874 — needs altar-wrath — ghod_hitsu (the shrine-desecration lightning bolt of pray.c; no god wrath)
+  SKIP: priest.c 876-911 — needs minions — angry_priest (the altar-destroyed / converted priest turns into a roaming minion; no EMIN)
+  SKIP: priest.c 918-929 — needs bones — clearpriests (the bones-save priest sweep; no save format)
+  SKIP: priest.c 932-939 — needs bones — restpriest (the -dlc restore munge; no save format)
+  SKIP: pray.c 2198-2273 — needs pray-system — dopray: sacrifice, donation, altar wrath and the priest_talk economy (the port answers C's misaligned-shrine refusal line)
+  SKIP: pray.c 2413-2487 — needs pray-system — doturn: #turn undead (the command is unbound in the port)
+  SKIP: apply.c 4244-4309 — needs doff-wear — the doapply armor-removal branch (the port's apply menu covers wear / quiver / read only)
 """
 
 from __future__ import annotations
