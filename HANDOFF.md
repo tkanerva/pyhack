@@ -13,7 +13,38 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 92, the check_capacity close): the
+**Current tree state (Wave 93, the mon_would_consume_item dogfood
+arm): the SKIP_AUDIT §1 #3 row is CLOSED --
+`core/monmove.py`'s `mon_would_consume_item` gained C's second arm
+(monmove.c 1044-1047): `mtame && has_edog` -> `ftyp =
+dogmove.dogfood(world, mon, item, rng)` -> `ftyp < MANFOOD` ->
+`ftyp < ACCFOOD || edog(mon).hungrytime <= world.turn` -- C's
+`has_edog()` is `dogmove.has_edog(mon)` ("not guardian angel"),
+C's `svm.moves` is `world.turn`, C's `ftyp` short-circuit order is
+verbatim (the MANFOOD rejection costs no die beyond dogfood's own
+obj_resists lottery; the hungrytime test runs ONLY for an ACCFOOD
+rank).  `world` / `rng` are OPTIONAL parameters (the defaults keep
+the world-free corpse-eater caller shape) and the search's pile test
+(C 1423-1426) threads the turn's rng.  The module docstring's
+named-skip bullet is gone; the SKIP_AUDIT row #3 is marked fixed.
+**Reachability fact (pinned in the docstring):** in C the arm is
+reachable through `m_search_items` only for a NON-pet -- C's own
+`m_move` routes a pet to `dog_move` (1774-1777) BEFORE the search
+gate, and the port keeps that routing -- so the arm changes NO
+pinned walk stream (a pet never reaches the search in either
+version) and every pinned `SeqRng` budget is byte-identical.
+Suite **2689 -> 2694 green** (5 new pins in tests/test_monmove.py:
+the meatball CADAVER arm, the MANFOOD apple refusal, the
+hungrytime `<=` BOUNDARY gate, the mtame+edog gates, the
+m_search_items consume-half pin); mypy 179 files, flake8, black
+clean.  Three mutation checks: the arm neutered -> the 3 dogfood
+pins red; `ftyp >= MANFOOD` -> `>` -> exactly the MANFOOD pin red;
+the caller threading dropped -> exactly the search pin red, each
+restored.  **Fixture fact:** the `<=` gate needs a BOUNDARY fixture
+(hungrytime == turn) -- an interior hungrytime turned the `<`
+mutation green the first time (CHANGES.md Wave 93).
+
+**Previous round (Wave 92, the check_capacity close): the
 SKIP_AUDIT §1 #2 row is CLOSED -- `core/throw.py`'s `ok_to_throw`
 gained C's third gate, `check_capacity((char *) 0)` (dothrow.c 310;
 hack.c 4399-4409): `near_capacity(mon) >= EXT_ENCUMBER` -> "You
@@ -2635,11 +2666,14 @@ wave LANDED in Wave 91 (see §2 -- PLAN-TRACK.md: `core/track.py` +
 `Monster.mtrack` + the m_move / dog_move readers + the writer
 wiring; the `mtrack` backtracking arm is DONE).  The check_capacity
 close LANDED in Wave 92 (see §2 -- SKIP_AUDIT §1 #2: `ok_to_throw`'
-third gate is live, the boulder refusal pin re-grounded).  The next
-writable candidates, in priority order: the REMAINING SKIP_AUDIT §1
-"reachable NOW" rows -- #3 (the `mon_would_consume_item` dogfood arm:
-thread `world` + `rng` into the function, the `has_edog` gate), #4
-(the `breamm` pet-hunger arm: 2 lines), #5 (the `kick.py`
+third gate is live, the boulder refusal pin re-grounded) and the
+`mon_would_consume_item` dogfood arm LANDED in Wave 93 (see §2 --
+SKIP_AUDIT §1 #3: `world` + `rng` threaded, the `has_edog` /
+hungrytime gates live, the reachability fact pinned: a pet never
+reaches the search in C or in the port, so no walk stream moved).
+The next writable candidates, in priority order: the REMAINING
+SKIP_AUDIT §1 "reachable NOW" rows -- #4 (the `breamm` pet-hunger
+arm: 2 lines, mthrowu.c 1138-1144), #5 (the `kick.py`
 encumbrance-clumsy computation) -- then the monmove follow-ups below
 (each waits on machinery), the seven scroll `seffects()` STUBs and
 the small items below.

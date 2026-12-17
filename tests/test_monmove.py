@@ -1286,3 +1286,88 @@ def test_mmove_keyless_locked_door_still_smashes():
     assert mmoved == monmove.MMOVE_MOVED
     assert w.map.tiles[4][9].door_mask == DoorMask.BROKEN
     assert any("smashes down" in getattr(e, "text", "") for e in events)
+
+
+# ------------------------------------------------------------
+# mon_would_consume_item's dogfood arm (C: monmove.c 1044-1047,
+# Wave 93 -- the SKIP_AUDIT §1 #3 close)
+# ------------------------------------------------------------
+
+
+def test_consume_dogfood_arm_a_pet_loves_a_meatball():
+    """C 1044-1047: a TAMED monster WITH an edog extra wants a meatball
+    (CADAVER -- below MANFOOD) for the consume half of m_search_items'
+    pile test.  The dogfood call spends ONE obj_resists die (preset 99:
+    no resist).  The corpse-eater arm stays world-free (the defaults
+    keep a world-free caller working)."""
+    w = _world()
+    dog = _mon("dog", mtame=1)
+    meatball = _typed(w, 1, int(O.MEATBALL), (9, 4))
+    assert monmove.mon_would_consume_item(dog, meatball, w, SeqRng(99)) is True
+    # a plain corpse-eater answers through the FIRST arm, draw-free
+    worm = _mon("purple worm")
+    corpse = _typed(w, 2, int(O.CORPSE), (9, 5))
+    corpse.corpsenm = PM_ORC
+    assert monmove.mon_would_consume_item(worm, corpse) is True
+
+
+def test_consume_dogfood_arm_a_pet_refuses_manfood():
+    """C 1044-1045: a MANFOOD-ranked item fails `ftyp < MANFOOD` -- the
+    apple for a plain carnivore dog (C's MANFOOD row, the standing
+    typed-food-rows re-ground).  The die IS spent (dogfood's own
+    obj_resists lottery runs before the rank)."""
+    from core import dogmove
+
+    w = _world()
+    dog = _mon("dog", mtame=1)
+    apple = _typed(w, 1, int(O.APPLE), (9, 4))
+    rng = SeqRng(99)
+    assert monmove.mon_would_consume_item(dog, apple, w, rng) is False
+    assert dogmove.MANFOOD == dogmove.dogfood(w, dog, apple, SeqRng(99))
+
+
+def test_consume_dogfood_arm_the_hungrytime_gate():
+    """C 1046: an ACCFOOD-ranked item passes ONLY when
+    `EDOG(mtmp)->hungrytime <= svm.moves` (the port: `world.turn`).
+    The pancake ranks ACCFOOD for a carnivore dog (the default arm's
+    SLIME_MOLD split).  A fed pet (hungrytime 100 at turn 50) refuses;
+    a hungry one AT the boundary (hungrytime 50 == turn) wants it --
+    the boundary is the mutation anchor for C's `<=` gate."""
+    w = _world(hero=make_hero(pos=(2, 2)))
+    w.turn = 50
+    fed = _mon("dog", pos=(8, 4), mtame=1, hungrytime=100)
+    # the boundary: hungrytime == turn (C's `<=` admits it -- the
+    # mutation anchor flips the gate to `<`)
+    hungry = _mon("dog", pos=(8, 5), mtame=1, hungrytime=50)
+    pancake = _typed(w, 1, int(O.PANCAKE), (9, 4))
+    assert monmove.mon_would_consume_item(fed, pancake, w, SeqRng(99)) is False
+    assert monmove.mon_would_consume_item(hungry, pancake, w, SeqRng(99)) is True
+
+
+def test_consume_dogfood_arm_needs_mtame_and_edog():
+    """C 1044: the arm's gates are `mtame && has_edog()` -- a WILD
+    monster with a meatball never wants it (the short-circuit spends
+    NO die: the empty SeqRng is the tripwire)."""
+    w = _world()
+    wild_dog = _mon("dog")  # no mtame, no edog
+    meatball = _typed(w, 1, int(O.MEATBALL), (9, 4))
+    assert monmove.mon_would_consume_item(wild_dog, meatball, w, SeqRng()) is False
+
+
+def test_m_search_items_pet_consumes_a_meatball():
+    """C 1423-1426's pile test: the consume half fires for a pet that
+    would EAT the object -- the goal becomes the meatball's square
+    WITHOUT the take half (can_carry) being consulted.  The dog is
+    PEACEFUL (C's pet shape): the search itself draws no die (the
+    mpeaceful short-circuit of C 1893's gate is the caller's; here
+    the radius gate at 1347 keeps the peaceful monster out of the
+    shrink), and the only die is dogfood's obj_resists lottery
+    (preset 99: no resist)."""
+    w = _world(hero=make_hero(pos=(2, 2)))
+    dog = _mon("dog", pos=(8, 4), mtame=1, mpeaceful=True)
+    _typed(w, 1, int(O.MEATBALL), (9, 4))
+    _fill_sight(w)
+    done, goal, appr = monmove.m_search_items(w, SeqRng(99), dog)
+    assert done is False
+    assert goal == (9, 4)  # the meatball's square, not the hero's
+    assert appr == 1  # the finish tail: minr shrank, hero > 3 away

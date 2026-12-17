@@ -5,6 +5,58 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 93: the mon_would_consume_item dogfood arm — SKIP_AUDIT §1 #3 (2694 green)
+
+**Why:** HANDOFF §5's next-writable candidates point at the
+REMAINING SKIP_AUDIT §1 "reachable NOW" rows in order; #2 closed
+with Wave 92, and #3 is `mon_would_consume_item`'s dogfood arm
+(monmove.c 1044-1047) — a documented LIVE GAP: the machinery all
+landed (Monster.mtame Wave 68, the edog fields Waves 78-82 behind
+`Monster.edog`, `dogmove.dogfood` Wave 73 / Wave 89) and the audit
+named the work: thread `world` + `rng` into the function.
+
+**What landed (suite 2689 -> 2694 green — 5 new pins in
+`tests/test_monmove.py`; mypy 179 files, flake8, black clean):**
+
+1. **`core/monmove.py::mon_would_consume_item`** gained C's second
+   arm, in C's order and short-circuit shape: `mtame && has_edog` →
+   `ftyp = dogfood(mon, item, rng)` → `ftyp < MANFOOD` →
+   `ftyp < ACCFOOD || edog(mon).hungrytime <= world.turn`.  C's
+   `has_edog()` is the port's `dogmove.has_edog(mon)` (C's own
+   comment: "not guardian angel"); C's `svm.moves` is the port's
+   `world.turn`; the MANFOOD rejection costs no die beyond dogfood's
+   own obj_resists lottery, and the hungrytime test runs ONLY for an
+   ACCFOOD rank (C's `ftyp` disjunct order kept verbatim).  The
+   `world` / `rng` parameters are OPTIONAL (defaults None) so the
+   world-free corpse-eater caller shape stays working; the search's
+   pile test (C 1423-1426) threads the turn's rng.
+2. **The module docstring's named-skip bullet is gone** (the arm is
+   live); the SKIP_AUDIT row #3 is marked fixed.
+
+**Reachability note (pinned in the docstring):** in C the arm is
+reachable through `m_search_items` only for a NON-pet — C's own
+`m_move` routes a pet to `dog_move` (1774-1777) BEFORE the search
+gate, and the port keeps that routing — so in the port the arm is
+live through the direct `m_search_items` callers (the pin) and any
+future non-pet-with-edog shape; it changes NO pinned walk stream
+(a pet never reaches the search in either version).
+
+**Draw discipline:** the arm spends dogfood's own obj_resists die
+(C's); no pinned `SeqRng` budget moved (no walk fixture reaches the
+arm — see the reachability note).  **Mutation checks:** the arm
+neutered (`if True or ...`) → the 3 dogfood pins red (the meatball,
+the hungry pancake, the search pin); `ftyp >= MANFOOD` flipped to
+`>` → exactly the MANFOOD pin red; the caller's threading dropped
+back to the world-free call → exactly the search pin red.  All
+restored, re-verified (2694 green).
+
+**Fixture facts pinned:** C's `<=` hungrytime gate needs a BOUNDARY
+fixture (hungrytime == turn) — an interior hungrytime (40 at turn
+50) turned the `<` mutation green the first time; the pancake row is
+the ACCFOOD fixture for a carnivore dog (the default arm's
+SLIME_MOLD split), the apple the MANFOOD one (the typed-food-rows
+re-ground).
+
 ## Wave 92: the check_capacity close — SKIP_AUDIT §1 #2 (2689 green)
 
 **Why:** HANDOFF §5's candidate list after Wave 91 runs through the

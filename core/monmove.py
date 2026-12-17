@@ -132,14 +132,15 @@ STUBs / named skips (each with the machinery it waits for):
     precedent, no STR18 wrapping).  The boulder-ignoring arms of
     `m_lined_up` (1381-1392) are their own named skips in mthrowu.
   - the `Is_rogue_level` test of the caller gate: no rogue level.
-  - `mon_would_consume_item`'s dogfood arm (C 1044-1047): the
-    machinery is IN (Monster.mtame since Wave 68; the edog fields
-    and `dogmove.dogfood` since Waves 78-82), so this is a live gap,
-    not a machinery wait -- the arm needs `world` + `rng` threaded in
-    (dogfood spends the obj_resists(0, 95) lottery; C's `has_edog()`
-    is the port's `dogmove.has_edog(mon)` / `Monster.edog is not
-    None`, the edog fields live in the `Edog` extra).  The
-    corpse-eater arm is the live one today.  reports/SKIP_AUDIT.md.
+  - `mon_would_consume_item`'s dogfood arm (C 1044-1047) LANDED
+    with Wave 93 (the SKIP_AUDIT §1 #3 close): `world` + `rng` are
+    threaded through (dogfood spends the obj_resists(0, 95) lottery),
+    C's `has_edog()` is the port's `dogmove.has_edog(mon)` /
+    `Monster.edog is not None` and C's `EDOG(mtmp)->hungrytime <=
+    svm.moves` reads `Edog.hungrytime <= world.turn`.  The arm is
+    LIVE only through the direct m_search_items callers -- C's own
+    m_move routes a pet to dog_move (1774-1777) BEFORE the search
+    gate, so a pet never reaches the search in C or in the port.
   - the pet's own state: Waves 78-82 landed the edog half --
     Edog.hungrytime / mhpmax_penalty / apport / whistletime /
     ogoal / dropdist / droptime behind ``Monster.edog``, plus
@@ -568,12 +569,25 @@ def mon_would_take_item(
     return False
 
 
-def mon_would_consume_item(mon: Monster, item: Item) -> bool:
+def mon_would_consume_item(
+    mon: Monster, item: Item, world: Optional[World] = None, rng=None
+) -> bool:
     """C: monmove.c#mon_would_consume_item (1034-1050) -- would the
-    monster eat this object WITHOUT picking it up?  The corpse-eater
-    arm is the live one; the dogfood arm needs tameness (mtame is
-    always 0 today) and the edog extra -- a named skip, the arm reads
-    dead."""
+    monster eat this object WITHOUT picking it up?
+
+    C's two arms, in C's order: the corpse-eater arm (1040-1042) and
+    the dogfood arm (1044-1047, Wave 93's SKIP_AUDIT §1 #3 close):
+    ``mtame && has_edog && (ftyp = dogfood(mtmp, otmp)) < MANFOOD &&
+    (ftyp < ACCFOOD || EDOG(mtmp)->hungrytime <= svm.moves)``.  The
+    dogfood call spends C's obj_resists(0, 95) lottery, so the arm
+    needs the turn's `rng`; C's `has_edog()` is the port's
+    `dogmove.has_edog(mon)` (C's comment: "not guardian angel") and
+    C's `svm.moves` is the port's `world.turn`.  C's `ftyp` short-
+    circuit order is kept verbatim: the MANFOOD rejection costs NO
+    die beyond dogfood's own, and the hungrytime test runs ONLY for
+    an ACCFOOD rank (the `ftyp < ACCFOOD` disjunct).  The `world` /
+    `rng` defaults keep a world-free caller (the corpse-eater arm
+    needs neither) working."""
     if mon.mdata is None:
         return False
     ptr = mon.mdata
@@ -584,7 +598,20 @@ def mon_would_consume_item(mon: Monster, item: Item) -> bool:
         and corpse_eater(ptr)
     ):
         return True
-    return False
+    # C 1044-1047: the dogfood arm (Wave 93)
+    if world is None or rng is None or not mon.mtame:
+        return False
+    from .dogmove import MANFOOD, ACCFOOD, dogfood, edog, has_edog
+
+    if not has_edog(mon):
+        return False
+    ftyp = dogfood(world, mon, item, rng)
+    if ftyp >= MANFOOD:
+        return False
+    if ftyp < ACCFOOD:
+        return True
+    # ftyp == ACCFOOD: C's `EDOG(mtmp)->hungrytime <= svm.moves`
+    return edog(mon).hungrytime <= world.turn
 
 
 def _fine(item: Item):
@@ -811,7 +838,12 @@ def m_search_items(
     writers landed with Wave 69 (core.traps.mons_see_trap and the
     check_traps trigger arm -> core.mondata.mon_learns_traps), so the
     gate is live for a monster that has seen a trap -- the gate is
-    ported in C's order regardless."""
+    ported in C's order regardless.
+
+    The pile's interest test (C 1423-1426) runs BOTH gates: the
+    take-half (mon_would_take_item + can_carry) and the consume-half
+    (mon_would_consume_item, whose dogfood arm -- Wave 93 -- spends
+    the turn's rng through dogfood's obj_resists lottery)."""
     from .traps import t_at  # local import: traps imports nothing of ours
 
     hero = world.hero
@@ -906,7 +938,7 @@ def m_search_items(
                 if (
                     mon_would_take_item(mon, item, world)
                     and can_carry(mon, item, world) > 0
-                ) or mon_would_consume_item(mon, item):
+                ) or mon_would_consume_item(mon, item, world, rng):
                     if not can_touch_safely(mon, item, world):
                         continue
                     # C 1427: a hit -- shrink the radius to it, the
