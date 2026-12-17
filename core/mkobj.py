@@ -83,11 +83,8 @@ STUBs / simplifications (documented, not bugs):
   - `mkbox_cnts` builds each item and hands it to `add_to_container`,
     which is where C merges the compatible stacks (`merged()`), so a
     chest's two identical potions are one stack.
-  - `obj_no_longer_held`'s shop billing (`costly_alteration(obj,
-    COST_DEGRD)`, mkobj.c 750-826) is a named skip: the port has no
-    `costly_alteration` (its `bill_dummy_object` / `stolen_value`
-    halves are PLAN-SPECIAL-ROOMS phase 4c).  The reversion itself is
-    ported whole.
+  - `obj_no_longer_held`'s shop billing:
+    SKIP: mkobj.c 750-826 -- needs shop -- `costly_alteration(obj, COST_DEGRD)` (the port has no `costly_alteration`; its `bill_dummy_object` / `stolen_value` halves are PLAN-SPECIAL-ROOMS phase 4c).  The reversion itself is ported whole.
 """
 
 from __future__ import annotations

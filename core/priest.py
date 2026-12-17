@@ -351,13 +351,14 @@ def move_special(
         ``onlineu`` stand-in (hacklib.online2 over the hero's ACTUAL
         square, the standing mux/muy rule) is always true for the
         near-square candidates, which would make the arm's re-scan
-        loop forever in C's shape -- the arm stays a named skip;
+        loop forever in C's shape:
+        SKIP: priest.c 95-101 — needs lined-up-stand-in — the ispriest lined-up re-approach arm (the port's `onlineu` stand-in would loop the arm's re-scan in C's shape);
       - the isshk ``check_special_room(FALSE)`` re-entry (125-126): the
         hero's shop presence is tracked on the HERO's own move
-        (core.shk.track_shop), never the keeper's -- the standing
-        named skip of core.shk; the port's track_shop is a no-op on a
-        square the hero did not move onto, so the arm would be inert
-        even when ported;
+        (core.shk.track_shop), never the keeper's; the port's
+        track_shop is a no-op on a square the hero did not move onto,
+        so the arm would be inert even when ported:
+        SKIP: priest.c 125-126 — needs shop-room-tracking — the isshk check_special_room re-entry (the standing named skip of core.shk);
       - the dead ``ib`` object-pickup block (127-135, C's own #if 0).
     """
     # local imports: monmove imports this module at module level, so
@@ -424,7 +425,7 @@ def move_special(
             if pick:
                 nix, niy = pos  # C 88-89
                 ninfo = info[i]  # C 90
-    # C 95-101: the ispriest lined-up re-approach -- named skip above
+    # C 95-101: the ispriest lined-up re-approach -- SKIP above (the onlineu stand-in would loop the arm)
 
     if nix != omx or niy != omy:
         # C 103
@@ -478,9 +479,10 @@ def pri_move(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     The live subset: the !histemple_at deferral (186-187), the two
     altar-mill draws (194-195, C's rn1(3, -1) on BOTH axes -- the
     target may land off the 3x3 ring), the non-peaceful head (197-211:
-    the monnear attack -- the port's distmin == 1, the C Displaced
-    line a named skip; the in-temple-and-sees-hero chase arm with
-    avoid = FALSE), and the move_special call (215, appr always 1).
+    the monnear attack -- the port's distmin == 1; the in-temple-and-
+    sees-hero chase arm with avoid = FALSE), and the move_special call
+    (215, appr always 1).
+    SKIP: priest.c 200-201 — needs displacement — C's Displaced line of the monnear attack (no displaced image)
     The Invis arm (212-213) is dead (no hero invisibility).  C's
     Conflict half of 198 is dead (no conflict).
     """

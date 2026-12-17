@@ -365,10 +365,10 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
         if mon.mspec_used:
             mon.mspec_used -= 1
         # C: mon_regen's meal digest (monmove.c 313-318): the meating
-        # counter runs down every monster turn; finish_meating at 0 is a
-        # named skip (no mimic / dog meal readers).  The m_move head
-        # (1747-1752) reads the counter and stands still while it is
-        # live (core.monmove.mmove).
+        # counter runs down every monster turn.
+        # SKIP: monmove.c 317 — needs mimic — finish_meating at 0 (no mimic / dog meal readers)
+        # The m_move head (1747-1752) reads the counter and stands still
+        # while it is live (core.monmove.mmove).
         if mon.meating:
             mon.meating -= 1
             if mon.meating <= 0:
@@ -715,10 +715,12 @@ def restrap(world: World, mon: Monster, rng) -> bool:
     the port has no telepathy, so C's sensemon gate is dead and this
     is the live half of "won't hide when adjacent").  C's
     `cansee(mx, my)` is `vision.can_see` (the hero's view), the
-    `rn2(3)` is C's own draw, and `M_AP_TYPE` / `u.ustuck` /
-    `ceiling_hider && !has_ceiling` are named skips (no mimic / stuck /
-    ceiling state).  The S_MIMIC arm (set_mimic_sym) is a named skip;
-    the ROOM arm is the live one -- the only writer of
+    `rn2(3)` is C's own draw.
+    SKIP: mon.c 4675 — needs mimic — the M_AP_TYPE hide gate (no mimic)
+    SKIP: mon.c 4676 — needs grab — the `mtmp == u.ustuck` gate (the port's `stuck` counter is C's `mtrapped`, not the hero's grab)
+    SKIP: mon.c 4681 — needs ceiling — the `ceiling_hider && !has_ceiling` gate (no ceiling state)
+    SKIP: mon.c 4686-4695 — needs mimic — the S_MIMIC arm's set_mimic_sym (no mimics)
+    The ROOM arm is the live one -- the only writer of
     `Monster.mundetected` in the tree.
     """
     from .vision import can_see, m_can_see_u

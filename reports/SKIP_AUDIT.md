@@ -70,13 +70,21 @@ order.
 
 ## 3. What this audit did NOT do
 
-- **The corpus is not fully marked yet.**  The `SKIP:` ledger has the
-  markers this pass added (the audited sites); the ~150 docstring-level
-  "named skip" bullets across `monmove.py`, `mthrowu.py`, `dogmove.py`,
-  `kick.py`, `mhitu.py`/`mhitm.py`, `zap.py`, `lock.py`, `priest.py`,
-  `shk.py`, `scrolls.py` still read as prose.  Converting them is
-  mechanical but large: a wave of its own (grep `named skip`), done
-  module by module so the diff stays reviewable.
+- **The corpus is not fully marked yet -- BATCH 1 LANDED (Wave 96).**
+  The `SKIP:` ledger has the markers this pass added (the audited
+  sites) PLUS Wave 96's 38 new markers across the SMALL modules
+  (`stairs.py`, `tame.py`, `types.py`, `rules.py`, `traps.py`,
+  `step.py`, `makemon.py`, `mondata.py`, `mkobj.py`, `worn.py`,
+  `track.py`, `mhitu.py`, `priest.py`, `teleport.py` -- CHANGES.md
+  Wave 96).  The remaining prose is the BIG modules, to be converted
+  module by module in later rounds: `monmove.py` (~20 sites),
+  `mthrowu.py` (~20), `dogmove.py` (~15), `kick.py` (~25),
+  `zap.py` (~15), `throw.py` (~12), `scrolls.py` (~30), `lock.py`
+  (~10), `mhitm.py`, `invent.py` (~8), `shk.py`.  Converting them is
+  mechanical but large: done module by module so the diff stays
+  reviewable (the audit's own rule -- batch 1 proved the shape:
+  prose bullet -> one `SKIP:` marker line with its C span, verified
+  against the C source, gated by `tests/test_skip_markers.py`).
 - **`needs` has no "is this machinery in the tree yet?" oracle.**  The
   tool only parses and groups.  The next step (a `--retired` mode that
   cross-checks `needs` against a list of landed systems) is worth doing

@@ -597,9 +597,9 @@ def mattacku(
         if distance_atk_type(aatyp):
             if aatyp == AT_BREA and range2:
                 # C 873-877: the monster breathes at range -- breamu
-                # (mthrowu.c 1274-1278, PLAN-BREATH phase E).  C's
-                # "breamu takes care of displacement" is nomul(0), a
-                # named skip.  breamu is an effect-yielding generator
+                # (mthrowu.c 1274-1278, PLAN-BREATH phase E).
+                # SKIP: mhitu.c 876 — needs multi — nomul(0), C's "breamu takes care of displacement"
+                # breamu is an effect-yielding generator
                 # (PLAN-MHITM-PURE.md phase 4): the delegated batches
                 # are applied by the driver at the yield point, so the
                 # beam's events ride this stream once.
@@ -612,9 +612,8 @@ def mattacku(
                 continue
             if aatyp == AT_SPIT and range2:
                 # C 878-881: the monster spits at range -- spitmu
-                # (spitmm, the mthrowu.c port, phase H item 1).  C's
-                # "spitmu takes care of displacement" is nomul(0), a
-                # named skip (no movement multipliers).
+                # (spitmm, the mthrowu.c port, phase H item 1).
+                # SKIP: mhitu.c 881 — needs multi — nomul(0), C's "spitmu takes care of displacement" (no movement multipliers)
                 from .mthrowu import spitmu  # local import: the mhitu
 
                 # <-> mthrowu edge stays one-way at import time

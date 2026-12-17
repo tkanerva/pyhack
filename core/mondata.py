@@ -612,9 +612,9 @@ def pm_resistance(ptr: PerMonst, typ: int) -> bool:
 # monster half of the elemental bit test -- `mon_resistancebits(mon) &
 # (1 << (prop-1))`, which for a bare monster IS mons[].mresists (the
 # port has no mextrinsics/mintrinsics: a monster reads its table row
-# only, PLAN-BREATH.md decision 9).  The worn-gear / artifact arms of
-# Resists_Elem are named skips (no artifact defends()); the HERO half
-# reads core.props.has_property at the rules.resists choke point.
+# only, PLAN-BREATH.md decision 9).
+# SKIP: mondata.c 173-195 — needs artifacts — the worn / carried resistance arms of Resists_Elem (no artifact defends())
+# The HERO half reads core.props.has_property at the rules.resists choke point.
 
 
 def resists_fire(ptr: PerMonst) -> bool:
@@ -1588,8 +1588,9 @@ def m_clearseenres(mon, mask: int) -> None:
 
 def monstseesu(world, seenres: int) -> None:
     """C: monstseesu (mondata.c 1556-1568) -- every live monster that
-    can see the hero learns the hero's resistance `seenres`.  C's
-    `u.uswallow` early-out is a named skip (no swallowing in the port)."""
+    can see the hero learns the hero's resistance `seenres`.
+    SKIP: mondata.c 1562 — needs swallow — the `u.uswallow` early-out (no swallowing in the port).
+    """
     if seenres == M_SEEN_NOTHING:
         return
     from .vision import m_can_see_u

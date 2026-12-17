@@ -13,9 +13,31 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 95, the kick encumbrance-clumsy
-computation): the SKIP_AUDIT §1 #5 row is CLOSED -- THE LAST
-"reachable NOW" row.  `core/kick.py` gained `_encumbrance_clumsy`
+**Current tree state (Wave 96, the `named skip`-prose marking pass,
+BATCH 1): a COMMENTS-ONLY wave -- 38 new machine-readable `SKIP:`
+markers (ARCHITECTURE.md's skip ledger) across the 14 SMALL modules
+(`stairs.py`, `tame.py`, `types.py`, `rules.py`, `traps.py`,
+`step.py`, `makemon.py`, `mondata.py`, `mkobj.py`, `worn.py`,
+`track.py`, `mhitu.py`, `priest.py`, `teleport.py`), converting
+SKIP_AUDIT §3's docstring-level `named skip` prose into the ledger
+grammar (`SKIP: <c file> <span> — needs <machinery> — <what is
+deferred>`), every C span verified against the `../NetHack` clone.
+The `needs` vocabulary grew (throw-food, grab, anger,
+scroll-discovery, roles, unaware, revisit-stream, mimic, vision, dig,
+zap-explode, lined-up-stand-in, shop-room-tracking, displacement,
+noteleport, save-format, wizard, underwater, artifacts, ceiling).
+One stale fact corrected on the way: track.py's `initrack` claim
+(the World's allocation default IS C's initrack).  Suite 2705 -> 2705
+green (no code change), mypy 180 files, flake8 + black clean; the
+`tests/test_skip_markers.py` tripwires are the marker validator (no
+shell-execution tool exists -- see §4's tooling notes).  The BIG
+prose modules stay for later rounds: `monmove.py`, `mthrowu.py`,
+`dogmove.py`, `kick.py`, `zap.py`, `throw.py`, `scrolls.py`,
+`lock.py`, `mhitm.py`, `invent.py`, `shk.py` (SKIP_AUDIT §3 lists
+them with site counts).  **Previous round (Wave 95, the kick
+encumbrance-clumsy computation): the SKIP_AUDIT §1 #5 row is
+CLOSED -- THE LAST "reachable NOW" row.  `core/kick.py` gained
+`_encumbrance_clumsy`
 (dokick.c 225-248, C's band table verbatim: `i = -inv_weight()` /
 `j = weight_cap()` (the Wave-26 invent group, the same
 negative-below-cap convention -- C's `i` is POSITIVE below capacity,
@@ -2704,6 +2726,14 @@ TrapType lacks (it lands with the polymorph wave).
   exposes it.  When a mutation check turns nothing, suspect the FIXTURE
   first (the remembered square may not be the selected one), then the
   CODE (the loop shape).  PLAN-TRACK.md §4 records the instance.
+   (9) **There is NO shell-execution tool** (Wave 96): `tools/list_skips.py`
+   cannot be run directly -- the validator is `tests/test_skip_markers.py`
+   (3 tests: every marker parses, the grammar reads its fields, a
+   missing `needs` is malformed; `keyword=skip_marker` runs them in
+   seconds).  Writing a one-off subprocess script works but cannot be
+   executed, and there is no delete tool -- scratch files accumulate in
+   `/Users/topik/llm_workspace/.trash` (move them there, never leave
+   them in the repo).
 
 ## 5. Next steps
 
@@ -2745,12 +2775,19 @@ SKIP_AUDIT §1 #4: the `EdogEvent`-riding `>= 10` / `-= 10` arm,
 the `!utarget` early-out bug found and fixed) and the kick
 encumbrance-clumsy computation LANDED in Wave 95 (see §2 --
 SKIP_AUDIT §1 #5, the LAST row: `_encumbrance_clumsy` + the
-block / halving flag threading).  **THE SKIP_AUDIT §1 "reachable
-NOW" LIST IS NOW EXHAUSTED** -- the next writable candidates, in
-priority order: the monmove follow-ups below (each waits on
-machinery), the seven scroll `seffects()` STUBs, the
-`named skip`-prose marking pass (SKIP_AUDIT §3's mechanical wave:
-grep `named skip`, module by module), and the small items below.
+block / halving flag threading) and the `named skip`-prose marking
+pass BATCH 1 LANDED in Wave 96 (see §2 -- 38 `SKIP:` markers across
+the 14 SMALL modules, comments-only).  **THE SKIP_AUDIT §1
+"reachable NOW" LIST IS NOW EXHAUSTED** -- the next writable
+candidates, in priority order: **the marking pass BATCH 2 (the BIG
+modules -- SKIP_AUDIT §3 lists them with site counts; the batch-1
+shape is the template: prose bullet -> one verified `SKIP:` marker,
+gated by `tests/test_skip_markers.py`)**, then the monmove
+follow-ups below (each waits on machinery), the seven scroll
+`seffects()` STUBs, and the small items below.  When a batch marks a
+module, its `named skip` prose goes with it -- a site that keeps its
+prose AND gains a marker is double-recorded (the ledger is the
+record; the prose may point at it).
 
 **The hunger wave's follow-ups it did NOT take (named, with owners):**
 C 388's `stop_occupation` (the occupation-interrupt intent -- the
@@ -2940,8 +2977,10 @@ object ("an uncursed boulder") — C's implicit-uncursed gate
    in `reports/SKIP_AUDIT.md` -- **ALL FIVE "reachable now" items are
    CLOSED (the last with Wave 95, the kick encumbrance-clumsy
    computation)**, and the `SKIP:` ledger + `tools/list_skips.py` are
-   in (the rest of the `named skip` prose still needs marking module
-   by module).
+   in; the `named skip`-prose marking pass is BATCH-1-DONE (Wave 96:
+   38 markers across the 14 small modules) with the BIG modules left
+   (SKIP_AUDIT §3's list -- marking pass BATCH 2 is §5's first
+   candidate).
 2. Keep this file to these 5 sections; keep every PLAN status header
    and `done/README.md`'s tables in sync in the same commit.  The
    per-wave definition of done is ARCHITECTURE.md's "Definition of done

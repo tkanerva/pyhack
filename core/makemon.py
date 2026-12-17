@@ -1929,14 +1929,10 @@ def create_critters(
     Answers C's ``known``: TRUE once a created monster is visible to
     the hero (C: ``canseemon(mon) && (M_AP_TYPE == M_AP_NOTHING ||
     M_AP_TYPE == M_AP_MONSTER)`` -- a non-mimic -- or the sensemon
-    arm).  C's wizard ``create_particular()`` prompting loop is a
-    named skip (no wizard mode; `neverask` is accepted and ignored).
+    arm).
+    SKIP: makemon.c 1568-1574 — needs wizard — the create_particular() prompting loop (no wizard mode; `neverask` is accepted and ignored)
 
-    The ``u.uinwater`` aquatic-detour arm (1576-1579: find a square
-    for a giant eel and start from there) is a named skip -- the port
-    has no underwater state -- so every critter asks makemon for the
-    hero's own square, and makemon's byyou enexto moves it to an
-    adjacent one (the Wave-49 light fact).
+    SKIP: makemon.c 1576-1579 — needs underwater — the u.uinwater aquatic-detour arm (find a square for a giant eel and start from there; the port has no underwater state) -- so every critter asks makemon for the hero's own square, and makemon's byyou enexto moves it to an adjacent one (the Wave-49 light fact).
 
     The per-critter ``known`` gate reads the port's canspotmon
     stand-in (``display.mon_visible`` -- scrolls' and detect's

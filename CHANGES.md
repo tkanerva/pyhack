@@ -5,6 +5,72 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 96: the `named skip`-prose marking pass, batch 1 (2705 green)
+
+**Why:** HANDOFF §5's priority queue: the SKIP_AUDIT §1 "reachable
+NOW" list is EXHAUSTED (Wave 95 closed the last row), the L3
+trampoline is deliberately deferred, and the monmove follow-ups +
+the 7 scroll STUBs all wait on machinery -- so the first EXECUTABLE
+step was SKIP_AUDIT §3's mechanical wave: converting the docstring-
+level `named skip` prose into the machine-readable `SKIP:` markers
+(ARCHITECTURE.md's skip ledger).  The audit's own rule: done module
+by module so the diff stays reviewable -- this is BATCH 1, the
+SMALL modules; the big prose holders (monmove, mthrowu, dogmove,
+kick, zap, throw, scrolls, lock, mhitm, invent) stay for later
+rounds.
+
+**What landed (comments / docstrings ONLY -- no code change, suite
+2705 -> 2705 green, mypy 180 files, flake8 + black clean; the 3
+`tests/test_skip_markers.py` tripwires verify every new marker
+parses):**
+
+1. **38 new `SKIP:` markers** across 14 modules: stairs.py (2 --
+   restore_cham / the re-hide lottery), tame.py (8 -- the two
+   thrown-food arms, the u.ustuck release, setmangry x2, the steed /
+   swallow / scroll-discovery readers), types.py (2 -- the bknown
+   writers, the finish_meating mimic reset), rules.py (5 -- the two
+   Unaware gates, the monstone vamp_stone head, the wake anger
+   bookkeeping, the reveal message ladder), traps.py (3 -- the dig /
+   zap-explode callers, the madeby_u anger arm), step.py (5 --
+   finish_meating + restrap's four gates), makemon.py (2 -- the
+   wizard prompting loop, the underwater detour), mondata.py (2 --
+   the Resists_Elem worn arms, the monstseesu swallow early-out),
+   mkobj.py + worn.py (the costly_alteration shop billing, both
+   spellings), track.py (the save_track / rest_track pair), mhitu.py
+   (the two nomul(0) displacement notes), priest.py (3 -- the
+   lined-up re-approach, the check_special_room re-entry, the
+   Displaced line), teleport.py (the tele_restrict head).
+2. **The `needs` vocabulary grew** (each names the machinery that
+   lands the day the marker closes): throw-food, grab, anger,
+   scroll-discovery, roles, unaware, revisit-stream, mimic, vision,
+   dig, zap-explode, lined-up-stand-in, shop-room-tracking,
+   displacement, noteleport, save-format, wizard, underwater,
+   artifacts, ceiling -- alongside the standing swallow / poly / shop
+   / steed / multi family.
+3. **One stale fact corrected on the way:** track.py's docstring
+   claimed `initrack` was a named skip -- it is the World's
+   allocation default (the dataclass field defaults ARE C's
+   initrack); the docstring now says so and the marker covers only
+   save_track / rest_track (track.c 74-105).
+
+**Verification:** the marker grammar is the tripwire -- a malformed
+marker fails `tests/test_skip_markers.py` (3 tests green).  Two
+span corrections made while writing: types.py's identify-menu marker
+collapsed into the count_buc one (a `+` suffix is not a valid span
+and the identify writers have no single C span), and rules.py's
+reveal-ladder marker moved to mhitm.c 331-349 (330 is the newsym).
+**No mutation check** -- the wave changes no code path (the
+definition-of-done's mutation clause names "the mutation check the
+round actually made"; a comments-only wave has none to make).
+
+**Tooling notes (for the next rounds):** there is NO shell-execution
+tool, so `tools/list_skips.py` cannot be run directly -- the pytest
+tripwire is the validator; a one-off subprocess script can be written
+to `.trash/` but cannot be executed (no delete tool either, so scratch
+files accumulate there).  The pytest runner's `paths` parameter stayed
+broken (Waves 52-54 + 95 lesson re-confirmed): omit `paths`, narrow
+with `keyword=`.
+
 ## Wave 95: the kick encumbrance-clumsy computation — SKIP_AUDIT §1 #5 (2705 green)
 
 **Why:** HANDOFF §5's next-writable candidates point at the

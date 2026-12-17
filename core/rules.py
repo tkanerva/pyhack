@@ -397,8 +397,9 @@ def apply_confusion(world: World, target_id: str, duration: int) -> List[Event]:
     (xtime == 0 with a live old counter: "You feel less confused
     now."); a new or refreshed confusion is SILENT in C, so a duration
     > 0 emits the StatusEvent intent alone.  C's talk=FALSE callers
-    never pass 0, so the talk gate is implicit.  The Unaware gate is a
-    named skip (no Unaware state), the same as apply_stun's."""
+    never pass 0, so the talk gate is implicit.
+    SKIP: potion.c 93-94 — needs unaware — make_confused's Unaware gate (no Unaware state), the same as apply_stun's.
+    """
     t = world.actors[target_id]
     old = t.confused
     if duration <= 0:
@@ -422,8 +423,9 @@ def apply_stun(world: World, target_id: str, duration: int) -> List[Event]:
     """Stun the target (C: make_stunned, potion.c 106-131, the HStun
     timeout).  The C `talk` half is the caller's message (C prints its
     own "You stagger..." line through stagger(), and the port's line
-    rides the StatusEvent's replacement here); the Unaware gate is a
-    named skip (no Unaware state)."""
+    rides the StatusEvent's replacement here).
+    SKIP: potion.c 111-112 — needs unaware — make_stunned's Unaware gate (no Unaware state).
+    """
     t = world.actors[target_id]
     t.stunned = max(t.stunned, duration)
     events: List[Event] = [StatusEvent(target_id, "stun", duration)]
@@ -714,10 +716,8 @@ def apply_monstone(world: World, target_id: str, rng) -> List[Event]:
     """C: monstone (mon.c 3291-3378) -- drop a statue or a rock and
     remove the monster.  The live subset, in C's order:
 
-    - the ``vamp_stone`` head (3300-3301) is DEAD (no vampirshifter;
-      named skip), and with it the ``mhp = 0`` + ``lifesaved_monster``
-      head (3307-3310: the port has no lifesaving state -- the callers
-      reach monstone only on a monster that is about to die);
+    - the ``vamp_stone`` head (3300-3301):
+      SKIP: mon.c 3300-3301 — needs poly — the vamp_stone head (no vampirshifter in the port), and with it the ``mhp = 0`` + ``lifesaved_monster`` head (3307-3310: the port has no lifesaving state -- the callers reach monstone only on a monster that is about to die);
     - ``mtrapped = 0`` (3312 -- the port's ``stuck`` stand-in);
     - the statue-vs-rock gate (3314-3315): ``msize > MZ_TINY`` OR the
       ``rn2(2 + (geno & G_FREQ) > 2)`` lottery (the frequency draw is
@@ -886,8 +886,8 @@ def _apply_status_event(world: World, e: StatusEvent, rng) -> List[Event]:
         return teleport_to_floor(world, e.target, rng)
     if e.effect == "wake":
         # the throw wave's tmiss wake (C: wakeup(mon) in dothrow.c
-        # 2021): the sleep counter clears; C's anger / mavenge
-        # bookkeeping is a named skip (PLAN-THROW.md phase B)
+        # 2021): the sleep counter clears.
+        # SKIP: dothrow.c 2020-2021 — needs anger — wakeup's anger / mavenge bookkeeping (PLAN-THROW.md phase B)
         target = world.actors.get(e.target)
         if target is not None:
             target.sleeping = 0
@@ -901,7 +901,8 @@ def _apply_status_event(world: World, e: StatusEvent, rng) -> List[Event]:
         return []
     if e.effect == "reveal":
         # the mundetected clear (C: mhitm.c 327-351 / 748 / 208-212):
-        # the hidden state lifts (the message arms stay named skips)
+        # the hidden state lifts.
+        # SKIP: mhitm.c 331-349 — needs vision — the "notice it" message ladder (the port has no per-square visibility gate at the choke point; C 330's newsym rides the display no-op)
         target = world.actors.get(e.target)
         if target is not None:
             target.mundetected = False

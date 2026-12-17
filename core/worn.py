@@ -98,7 +98,9 @@ Simplifications (documented, not bugs):
   the monster-carried case is unreachable anyway (mon.c port,
   decision 9).  EF_PAY (``costly_alteration``) is accepted but ignored:
   the shop landed with Wave 5's 4a-4d, but ``mkobj.costly_alteration``
-  (mkobj.c 752) is still unported (a named skip there).  C's early
+  is still unported:
+  SKIP: mkobj.c 750-826 — needs shop — the EF_PAY billing (the named skip lives in mkobj's docstring)
+  C's early
   ER_NOTHING for a FIRE_RES / ACID_RES hero and the rknown
   identification split of the oerodeproof test are skipped (phase 5 /
   identification ports).

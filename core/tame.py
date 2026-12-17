@@ -44,9 +44,10 @@ def tamedog(
 
     `obj` is always the NULL the C scroll arm leaves (dog.c 1157), so
     the frozen halving (1161-1162) runs with the port's frozen
-    stand-in (`stuck`), the full-moon lottery (1180-1182, needs the
-    food object) and both thrown-food arms (1197-1223, 1265-1272) are
-    named skips.
+    stand-in (`stuck`) and the full-moon lottery (1180-1182) is
+    gated off with it.  The thrown-food arms stay deferred:
+    SKIP: dog.c 1197-1223 -- needs throw-food -- the catch-and-eat arm (the thrown-food caller, dothrow.c 2327, is the wave that carries a real `obj`)
+    SKIP: dog.c 1265-1272 -- needs throw-food -- the post-tame devour arm (same caller)
 
     The gates, in C's order:
 
@@ -59,8 +60,8 @@ def tamedog(
       spends it (read.c's every call site passes FALSE);
     - `mpeaceful = 1` + `set_malign` (1178-1179);
     - the flee clears (1185-1186);
-    - the u.ustuck release (1188-1194) is a named skip (no grab state
-      on a pet's attacker in the port);
+    - the u.ustuck release:
+      SKIP: dog.c 1188-1194 — needs grab — the expels / unstuck release (no grab state on a pet's attacker in the port);
     - the already-tame-below-10 lottery (1228-1237): `rnd(10)` and
       only while tame < 10, the blessed +2 capped at 10, FALSE either
       way;
@@ -221,10 +222,8 @@ def maybe_tame(world: World, mon: Monster, scroll, rng) -> int:
     result -- +1 tamed / made peaceful, -1 an angry ex-peaceful, 0
     nothing happened.
 
-    The cursed arm (1050-1053): C's `setmangry(mtmp, FALSE)` is a
-    named skip (no anger bookkeeping yet -- the same standing skip as
-    the kick / throw waves), so its `was_peaceful && !mpeaceful` -1
-    arm is DEAD in the port and only recorded here.  The blessed arm
+    The cursed arm (1050-1053):
+    SKIP: read.c 1050-1053 — needs anger — setmangry and its `was_peaceful && !mpeaceful` -1 arm (no anger bookkeeping -- the same standing skip as the kick / throw waves; the -1 arm is DEAD in the port and only recorded here).  The blessed arm
     (1054-1062): C's `resist(mtmp, sobj->oclass, 0, NOTELL)` routes
     SCROLL_CLASS to the SLEEP_RES bit (att.c, the scare scroll's
     precedent), so a sleep-resister resists the scroll and is NOT
@@ -236,8 +235,7 @@ def maybe_tame(world: World, mon: Monster, scroll, rng) -> int:
     was_tame = mon.mtame
     was_peaceful = mon.mpeaceful
     if scroll.cursed:
-        # C 1051: setmangry -- named skip (no anger state); C 1052-
-        # 1053's -1 arm needs it, so nothing happens
+        # SKIP: read.c 1051 — needs anger — setmangry (C 1052-1053's -1 arm needs it, so nothing happens)
         return 0
     if not _resists_scroll(world, mon) or mon.isshk:
         tamedog(
@@ -262,17 +260,17 @@ def seffect_taming(world: World, mon: Monster, scroll, rng) -> List[Event]:
     `m_at` never answers the hero, so every port `monster_at` hit is
     filtered with `is_hero` (the standing lesson) -- and the hero's own
     square (i == 0, j == 0) is scanned too, which is vacuous without
-    the steed arm (C 1701's `u.usteed` reader, named skip -- no
-    steeds).  The swallowed-reader arm (1686-1688) is a named skip (no
-    u.uswallow).
+    the steed arm:
+    SKIP: read.c 1701 — needs steed — the `u.usteed` reader of the (0, 0) square (no steeds)
+    SKIP: read.c 1686-1688 — needs swallow — the swallowed-reader arm (no u.uswallow).
 
     The tail (1710-1719): no result -- "Nothing interesting happens."
     with no candidate, "Nothing interesting seems to happen." with one
     (the scroll reached something and nothing changed); a result --
     "The neighborhood is / seems / is / seems un- / -friendlier." (C's
     `pline_The` capitalises; the `is` / `seems` half reads the
-    VISIBLE results, the friendly / unfriendly half the TOTAL).  C's
-    `gk.known` is a named skip (no scroll-discovery system).
+    VISIBLE results, the friendly / unfriendly half the TOTAL).
+    SKIP: read.c 1717-1718 — needs scroll-discovery — the `gk.known = TRUE` bookkeeping (no scroll-discovery system).
     """
     confused = mon.confused > 0
     bd = 5 if confused else 1

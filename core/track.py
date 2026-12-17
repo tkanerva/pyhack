@@ -3,8 +3,9 @@ tracking wave, PLAN-TRACK.md).
 
 C's `utrack[]` / `utcnt` / `utpnt` globals (track.c 9-37) become
 `World.utrack` (newest LAST) + `World.utpnt` -- the World owns its
-state (the architecture's rule); `initrack` / `save_track` /
-`rest_track` stay named skips (no save format, PLAN-TRACK.md §2).
+state (the architecture's rule); `initrack` (track.c 14-19) is the
+World's allocation default.
+SKIP: track.c 74-105 — needs save-format — `save_track` / `rest_track` (no save format, PLAN-TRACK.md §2)
 
 `settrack()` (track.c 24-37) stamps the hero's square once per round
 (C's caller: the moveloop's round block, allmain.c 243 -- the port's

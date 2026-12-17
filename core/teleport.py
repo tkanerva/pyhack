@@ -47,9 +47,8 @@ Named skips / reductions (each with its C span, per the house rule):
     (3975-3976 / 3994-4003): no steeds, no endgame / limbo -- mnexto
     that finds no enexto square does NOTHING (the monster keeps its
     square; C would send it into limbo).
-  - tele_restrict (1950-1959) stays a NAMED SKIP: the only live reader
-    of ``noteleport_level`` is the unicorn avoid arm (dead, no unicorn
-    levels), and the port's tengu arm reads it as constantly FALSE.
+  - tele_restrict:
+    SKIP: teleport.c 1950-1959 — needs noteleport — tele_restrict (the port's tengu arm reads ``noteleport_level`` as constantly FALSE; C's only live reader is the unicorn avoid arm, dead -- no unicorn levels).
 """
 
 from __future__ import annotations

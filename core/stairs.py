@@ -173,10 +173,9 @@ def goto_level(world: World, target_lev: int, at_stairs: bool, rng) -> List[Even
         # it on the way out), gated by C's own `mlstmv < moves - 1`
         # (dog.c 494's shape).  C's pet hunger-clock shift
         # (restore.c 1252-1253, `EDOG->hungrytime -= elapsed`) rides
-        # first, in C's order.  C's restore_cham half (1256-1258, no
-        # polymorph) and the hider's re-hide lottery (1260-1261 -- a
-        # rnd(10) per monster per revisit would move every pinned
-        # stream) are named skips (PLAN-CATCHUP.md §2).
+        # first, in C's order.
+        # SKIP: restore.c 1256-1258 — needs poly — restore_cham (PLAN-CATCHUP.md §2)
+        # SKIP: restore.c 1260-1261 — needs revisit-stream — the hider's re-hide rnd(10) lottery (a draw per monster per revisit would move every pinned stream; PLAN-CATCHUP.md §2)
         elapsed = world.turn - 1
         for parked in world.actors.values():
             if parked.is_hero or not parked.alive or parked.lev != target_lev:

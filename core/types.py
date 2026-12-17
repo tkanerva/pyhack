@@ -916,11 +916,10 @@ class Item:
     # C writes it ONLY through the identification system
     # (set_cknown_lknown / fully_identify_obj), which has not landed
     # (PLAN-INVENT §7), and C's mkgold forces it for gold (mkobj.c
-    # 2026-2027); the default False is C's freshly-made state.  (C's
-    # per-item bknown WRITES by the other readers -- count_buc's
-    # Cleric arm, the identify menu -- are named skips; the BUC
-    # prefix in core.objnam reads the state itself with its own
-    # "identification has not landed" note.)
+    # 2026-2027); the default False is C's freshly-made state.
+    # SKIP: invent.c 3599-3601 -- needs roles -- count_buc's Cleric-arm bknown write (no roles in the port; the identify menu's bknown writes wait on the identification system, PLAN-INVENT §7)
+    # (the BUC prefix in core.objnam reads the state itself with its
+    # own "identification has not landed" note.)
     bknown: bool = False
     # container-content knowledge (C: obj->cknown): "the contents of this
     # container are known" (set by looking inside / identifying).  Read by
@@ -1293,9 +1292,8 @@ class Monster:
     # ticked down by the step's per-monster mon_regen digest arm (C
     # monmove.c 313-318: `--meating`, finish_meating at 0) and by m_move's
     # own head (1747-1752 -- the eating monster stands still), and read by
-    # m_move's head so a feeding monster skips its walk.  finish_meating
-    # itself is the named skip (its live readers are the mimic disguise and
-    # the dog meal, neither ported); the counter is stock and tick here.
+    # m_move's head so a feeding monster skips its walk.
+    # SKIP: dogmove.c 1453-1458 -- needs mimic -- finish_meating's mimic disguise reset (its live readers are the mimic disguise and the dog meal, neither ported; the counter is stock and ticked here)
     meating: int = 0
     # C: mtmp->mlstmv -- the monster's move clock (C's svm.moves, the
     # port reads world.turn).  Stamped by core.monmove.set_mon_lastmove

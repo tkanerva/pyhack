@@ -276,8 +276,9 @@ def _boulder_effect(
 # TrapType.ANTI_MAGIC IS C's ANTI_MAGIC, trap.h's MAGIC_TRAP is C's
 # separate anti-magic -- the port has both names, one member each).
 # The port's only trigger of this set today is check_traps (the hero
-# walks onto a magical trap and the blast goes off under him); C's
-# digging / cancellation-zap callers stay named skips.
+# walks onto a magical trap and the blast goes off under him).
+# SKIP: dig.c 918-921 -- needs dig -- the digging caller (no digging in the port)
+# SKIP: zap.c 5040-5041 -- needs zap-explode -- the cancellation-zap caller (PLAN-BREATH §5.5/§5.7)
 MAGICAL_TRAP_TYPES = frozenset(
     {
         TrapType.TELEPORTATION,
@@ -427,10 +428,8 @@ def _trigger_trap(
     # C 3819-3820 (mintrap, the trap's tail after its already_seen /
     # forcetrap gates): the triggering actor REMEMBERS the trap type
     # and every watching monster learns it too.  The port's 30% stand-in
-    # IS the trigger (the module docstring), so both writers run here;
-    # the madeby_u setmangry anger arm (3825-3826) is a named skip
-    # (no anger bookkeeping -- the standing skip of the kick / throw /
-    # taming waves).
+    # IS the trigger (the module docstring), so both writers run here.
+    # SKIP: trap.c 3825-3826 — needs anger — the madeby_u setmangry anger arm (no anger bookkeeping -- the standing skip of the kick / throw / taming waves)
     yield [TrapKnowledgeEvent(trap.id, actor_id)]
     effect = TRAP_EFFECTS.get(trap.trap_type)
     if effect is not None:
