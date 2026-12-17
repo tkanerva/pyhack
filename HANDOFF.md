@@ -13,56 +13,54 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 105, the `named skip`-prose marking pass,
-BATCH 2 -- `scrolls.py` DONE): a COMMENTS-ONLY wave.**  159 `SKIP:`
-markers now in `core/scrolls.py` (158 docstring-level, 1 code-site),
-spanning EIGHT C files (read.c ×127 / explode.c ×16 / mon.c ×7 /
-do_wear.c ×3 / teleport.c ×2 / wield.c ×2 / dog.c ×1 / monmove.c
-×1); the ~30-site estimate grew ~5×.  ELEVEN stale spans corrected
-against C: the module docstring's seffect_destroy_armor /
-remove_curse / confuse_monster / scare_monster / light / litroom /
-create_monster / earth / taming and recharge spans are all off by one
-line against `nethack_index/symbols/read.json`, monflee is monmove.c
-461-530, and the fire docstring's "1908" u_at test is 1902 in this C
-revision.  45 distinct `needs` in the module, most new to the ledger
-(the rows are in CHANGES.md Wave 105).  Suite 2705 -> 2705 green (no
-code change), mypy 180 files, flake8 + black clean;
-`tests/test_skip_markers.py` gates the grammar (the whole ledger is
-1185 rows, 0 malformed).  No mutation check -- comments-only (the
-batch-1 rule).
+**Current tree state (Wave 106, the `named skip`-prose marking pass,
+BATCH 2 -- `mhitm.py` DONE): a COMMENTS-ONLY wave.**  81 `SKIP:`
+markers now in `core/mhitm.py` (all docstring-level -- the module's
+deferrals all live in prose), spanning FOUR C files (mhitm.c ×76 /
+uhitm.c ×2 / mon.c ×2 / mthrowu.c ×1); 46 distinct `needs`, most new
+to the ledger.  STALE SPANS CORRECTED (C wins): the module docstring's
+C-span block cited EVERY function one line off (the entry-line
+convention of `nethack_index/symbols/mhitm.json`: mattackm 293 ->
+292, hitmm 644 -> 643, mdamagem 1016 -> 1015, ... fourteen in all),
+plus ~15 intra-prose drifts re-derived from reading mhitm.c whole
+(the mdamagem stoning head is 1034-1059, gulpmm's mdamagem 912,
+the silver-sear line 707-727, gazemm's ladder 768-790 ...).  Suite
+2705 -> 2705 green (no code change), mypy 180 files, flake8 + black
+clean; `tests/test_skip_markers.py` gates the grammar (the whole
+ledger is 1266 rows, 0 malformed).  No mutation check -- comments-
+only (the batch-1 rule).
 
-**Previous round (Wave 104, BATCH 2 -- `kick.py` DONE):** likewise
-COMMENTS-ONLY -- 308 `SKIP:` markers in `core/kick.py`, all
-dokick.c; five stale spans corrected (the no_kick guards are
-dokick.c 1267-1312, not 940-985, and four more); the "no
-`mmove()`" prose claim corrected (mmove exists since Wave 61).
+**Previous round (Wave 105, BATCH 2 -- `scrolls.py` DONE):** likewise
+COMMENTS-ONLY -- 159 `SKIP:` markers in `core/scrolls.py`, eight C
+files; eleven stale spans corrected (CHANGES.md Wave 105).
 
-**Next:** the marking pass BATCH 2's next module is `core/mhitm.py`
-(the suggested next); after it `shk.py`.  (SKIP_AUDIT §1's five
-"reachable now" rows are all CLOSED -- the last with Wave 95.)
+**Next:** the marking pass BATCH 2's LAST BIG module is `core/shk.py`.
+(SKIP_AUDIT §1's five "reachable now" rows are all CLOSED -- the last
+with Wave 95.)
 
 ## 3. Files to read first (for the next wave)
 
-0. `core/mhitm.py` for the marking pass (above).  The shape is
-   `core/scrolls.py`'s Wave-105 rows (and `core/kick.py`'s Wave-104
-   rows): one verified
+0. `core/shk.py` for the marking pass (above).  The shape is
+   `core/mhitm.py`'s Wave-106 rows (and `scrolls.py`'s Wave-105,
+   `kick.py`'s Wave-104 rows): one verified
    `SKIP: <c file> <span> — needs <machinery> — <what>` row per
    deferred branch, in the module / function docstring or as a
    `# SKIP:` comment at the code site; `tools/list_skips.py` prints the
    ledger, `tests/test_skip_markers.py` gates the grammar.  NOTE:
-   mhitm.py's spans live in mhitm.c / mhitu.c / attack.c / mon.c --
-   check `nethack_index/symbols/` for the right file (the index's
-   `span` arrays are exact; the module docstrings' spans are NOT --
-   Wave 105 found eleven one-line drifts in scrolls.py's alone).
-1. `core/mhitm.py`'s module docstring -- the named skips of the
-   monster-target arms (gazemm's reflection / archon / mimic heads,
-   gulpmm's swap machinery) and the still-deferred thrwmm arm with its
-   reason; `core/mthrowu.py`'s "Deferred, named" paragraph (the
-   `thrwmm` decision deferral -- the `ohitmon` flight stop LANDED).
-2. `core/scrolls.py`'s module docstring -- the ported scroll effects
-   with their C provenance and the 7 remaining `seffects()` STUBs
-   (each needs machinery the port does not have yet; ARCHITECTURE.md's
-   queue says which system unlocks which).
+   mhitm.py's spans turned out to live in mhitm.c / uhitm.c / mon.c /
+   mthrowu.c (NOT mhitu.c / attack.c as the Wave-105 handoff guessed)
+   -- check `nethack_index/symbols/<file>.json` for every callee
+   BEFORE writing its row (the index's `span` arrays are exact; the
+  module docstrings' spans are NOT -- Wave 106 found EVERY function
+  span in mhitm.py's docstring one line off, and Wave 105 eleven in
+  scrolls.py's).
+1. `core/shk.py`'s module docstring -- the shop / prison / minaret
+   deferrals and their named machinery (`pay_for_damage`,
+   `sellobj` / `ship_object` -- SKIP_AUDIT §2's throw / zap rows
+   point at them); the C spans live in shk.c / shknam.c -- read
+   `nethack_index/symbols/shk.json` first.
+2. `core/mhitm.py`'s module docstring -- the Wave-106 rows are the
+   template (81 rows, four C files, the corrected span block).
 3. The C clone is at `NetHack/src` RELATIVE TO THE WORKSPACE ROOT
    (`/Users/topik/llm_workspace/NetHack/src`) -- `rust__read_source_lines`
    takes workspace-relative paths and rejects `../NetHack/...`.  Never
@@ -172,6 +170,21 @@ dokick.c 1267-1312, not 940-985, and four more); the "no
   line that merely mentions the word is safe, but a docstring bullet
   that starts its line with `SKIP:` and then wraps IS one marker --
   keep it one line.
+- **The docstring's C-span block is stale in a SYSTEMATIC way
+  (Wave 106): mhitm.py's module docstring cited every function one
+  line ABOVE its index span -- the prose counted the `staticfn` /
+  declaration line, the index counts the function-ENTRY line.  Read
+  `NetHack/src/mhitm.c` whole ONCE (1514 lines, one call) when a wave
+  marks the module its docstrings describe: every intra-prose span
+  ("the stoning head 1032-1057") is then verifiable, and Wave 106's
+  ~15 drift corrections all came from that one read.  A small module
+  can still be read whole; only the 3k+ line files need the index.
+- **`filesystem__edit_file` misses on CASE as often as on wrapping
+  (Wave 106): two of three aborted batches were a lowercased first
+  word ("the live subset" vs "The live subset") or a dropped
+  backtick pair; the tool's echo shows the exact line -- copy it
+  verbatim.  An edit whose oldText == newText is ALSO a miss (no-op
+  edits abort the batch too -- drop them).**
 
 **Tooling (this environment)**
 
@@ -234,15 +247,15 @@ dokick.c 1267-1312, not 940-985, and four more); the "no
 ## 5. Next steps
 
 **The next wave: the marking pass BATCH 2 continues with
-`core/mhitm.py`** (SKIP_AUDIT §3's next; its "named skip" prose is
-the monster-target arms -- gazemm's reflection / archon / mimic
-heads, gulpmm's swap machinery, the deferred thrwmm arm -- see §3
-item 1).  The batch shape: one
-verified `SKIP: <c file> <span> — needs <machinery> — <what>` row per
-deferred branch (module / function docstring, or a `# SKIP:` comment at
-the code site), gated by `tests/test_skip_markers.py` and listed by
-`tools/list_skips.py`.  Remaining BIG module after `mhitm.py`:
-`shk.py` (SKIP_AUDIT §3).
+`core/shk.py`** (SKIP_AUDIT §3's LAST BIG module; see §3 item 1 --
+shk.json first, then shk.c).  The batch shape: one verified
+`SKIP: <c file> <span> — needs <machinery> — <what>` row per
+deferred branch (module / function docstring, or a `# SKIP:` comment
+at the code site), gated by `tests/test_skip_markers.py` and listed
+by `tools/list_skips.py`.  After `shk.py` the audit's BIG-module
+queue is EMPTY -- the remaining prose (if any) is the SMALL modules
+batch 3, and SKIP_AUDIT §3's "`needs` has no oracle" note (`--
+retired` mode) becomes due once the ledger is complete.
 
 **The feature queue is ARCHITECTURE.md's "Suggested next steps"**: the
 seven scroll `seffects()` STUBs (and the identification system they

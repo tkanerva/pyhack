@@ -17,6 +17,10 @@ GENERATORS:
 
     def mattackm(world, magr, mdef, rng) -> Generator[List[Event], List[Event], int]
 
+SKIP: mhitm.c 26-38 -- needs move-counter -- the noises() far/near dedup (gf.far_noise / gn.noisetime; the Deaf gate too)
+SKIP: mhitm.c 40-72 -- needs mimic -- the pre_mm_attack seemimic / map_invisible / newsym display
+SKIP: mhitm.c 105-172 -- needs bhitpos -- fightm (the confused-monster brawl caller) unported
+
 - the generator yields a batch of INTENT events (messages + the
   state-changing intents ``DamageEvent`` / ``StatusEvent`` /
   ``MonsterStoneEvent`` / ``ErodeArmorEvent`` / ``DisplaceEvent`` /
@@ -51,14 +55,17 @@ C spans (verified against the clone):
                76-91, hitmm() 644-732, mdamagem() 1016-1119 (the live
                subset), explmm() 970-1010, failed_grab() 597-640,
                passivemm() 1304-1457, mswingsm() 1283-1297,
-               noises() 27-38, mhitm_adtyping's dispatch (uhitm.c
-               4782-4832).
+               noises() 26-38, mhitm_adtyping's dispatch (uhitm.c
+               4781-4832).  (Wave 106: mdisplacem / mattackm /
+               failed_grab / hitmm / gazemm / engulf_target / gulpmm /
+               explmm / mdamagem / passivemm / attk_protection spans
+               re-derived against nethack_index/symbols/mhitm.json --
+               the function-ENTRY lines, each one off the prose's
+               span.)
 
 Named skips (each with the machinery it waits for):
 
-  - the mundetected reveal's message arms (327-351: the Unaware
-    dream line, the ``last_hider`` pline_mon ladder) -- the
-    ``mundetected = 0`` write stays (the state is real);
+  - SKIP: mhitm.c 333-351 -- needs hide-message -- the Unaware dream / last_hider pline_mon reveal arms (the ``mundetected = 0`` write stays -- the state is real);
   - (Wave 64) the AT_GAZE and AT_ENGL arms LIVE (gazemm's live
     subset / the gulpmm shape, the named skips below) and the
     AT_BREA arm lives through the monster-target ``breamm`` half
@@ -67,73 +74,54 @@ Named skips (each with the machinery it waits for):
     ``mdef``; the flight stops at the target through ``ohitmon``,
     mthrowu.py); the AT_WEAP ranged arm's ``thrwmm`` stays deferred
     (its own named skip below);
-  - (Wave 67) the mdamagem stoning head (1032-1057) and mdisplacem's
-    stoning head (224-244) LIVE through the ``MonsterStoneEvent``
+  - (Wave 67) the mdamagem stoning head (1034-1059) and mdisplacem's
+    stoning head (222-243) LIVE through the ``MonsterStoneEvent``
     intent (C's monstone, mon.c 3291-3378 -- the body moved to
     ``core.rules.apply_monstone`` with PLAN-MHITM-PURE.md phase 1): the
     ``attk_protection`` gate, the "turns to stone!" line and the
     statue / rock drop.  The
-    ``poly_when_stoned`` arms of both heads stay named skips (no
-    polymorph machinery -- ``core.mondata.poly_when_stoned`` exists
-    but its only reader would be a stone-golem conversion the port's
-    genocide state does not model here); C's ``vamp_stone`` / ``lifesaved``
-    heads of monstone itself are dead (no vampirshifter, no lifesaving
-    state) and named as such;
-  - the AT_HUGS / melee arms' ``failed_grab`` unsolid gate (451-454,
-    485-487): the port's monsters are never unsolid in the subset
-    (the unsolid rows -- ghosts / elementals -- carry no hug / wrap
-    attack), so the gate reads dead -- ported for the completion pass;
-  - (Wave 64) gazemm's medusa ``mon_reflects`` reflection ladder
-    (766-790: no ``mon_reflects`` in the port), the archon arm
-    (791-800: no archon row in the demo), the mimic ``seemimic``
-    head (746-747: no M_AP_TYPE disguise), the ``minvis &&
-    !perceives`` gate arm (760: no ``Monster.invisible`` field);
-  - (Wave 64) gulpmm's persistent-swallow machinery: C's position
-    swap + ``gm.mswallower`` are cosmetic (the display bookkeeping
-    of an internal swallow the port never enters -- no
-    ``u.uswallow`` state), so the port runs the to-hit + damage of
-    C's 910 and the BOTH-ALIVE restore shape WITHOUT the swap; the
-    Shade-futility arm (mattackm 511-517: no shades), the steed arm
-    (518-521: no steeds), the defender-death / aggressor-death
-    fixups (916-950: goodpos / minliquid / mintrap -- no trapped-
-    monster state beyond the ``stuck`` stand-in the ``mtrapped``
-    gate already reads), the vampirshifter ``newcham`` arm
-    (873-888: no polymorph), the ``flaming`` snuff loop (868-871:
-    no lit objects in packs) and ``engulfing_u`` (mattackm 526:
-    the hero is never swallowed);
-  - the puddle-splitting arm (456-471: clone_mon), the AD_DGST
-    digestion arms of mdamagem (1096-1116: newcham / grow_up /
-    healmon / mon_givit -- no polymorph), the zombie_maker zombify
-    bookkeeping (1083-1087: no zombie machinery), the troll-bane
-    corpse flag (1081-1082: no corpse system), the knockback arm
-    (1061-1065: no knockback state), ``helpless`` (the port has no
-    paralysis -- C's helpless() reads mcanmove/mfrozen; the port's
-    stand-in is the sleep counter, is_asleep, the monmove
-    docstring's rule);
-  - the ``magr->mlstmv = svm.moves`` line (366: no move counter --
-    a monster that attacks out of sequence may act twice; the C
-    guard it feeds is unrepresentable), the ``gs.skipdrin`` mind-
-    flayer verbosity control (372, 387-388: no flayers in the
-    subset), the ``pre_mm_attack`` mimic/unhide display (41-72: no
-    M_AP_TYPE disguise), the ``shade_miss`` gate of hitmm (660-661:
-    no shade state), the ``could_seduce`` compat arms of hitmm's
-    message (667-672: doseduce is a STUB; the predicate exists but
-    the seducer rows -- the nymph -- are not in the demo subset);
-  - ``noises``' far-near bookkeeping (gf.far_noise / gn.noisetime,
-    31-37: no move counter, no deafness) -- the line itself is
-    ported with C's distance test (the hero-distance stand-in for
-    C's mdistu, the house idiom);
-  - the ``mhis`` pronoun (you.h 324): the port's standing reduction
-    is the literal "its" (the mthrowu precedent);
-  - the AT_WEAP ranged arm's ``thrwmm`` (396: the monster-target
-    throw is unported -- the arm's distmin gate means an armed
-    monster at range simply does not attack here).  The wield arm
-    (406-411) LANDED with Wave 65 (``select_hwep`` + the NEED_HTH
-    case of ``mon_wield_item``); C's ``possibly_unwield(magr,
-    FALSE)`` (411) is a named skip -- it only resets
-    ``weapon_check = NEED_WEAPON``, which ``mon_wield_item`` already
-    sets (weapon.c 807-808's NO_WEAPON_WANTED early return is dead:
-    C's own comment says the case "actually should never happen").
+SKIP: mhitm.c 1046-1049 -- needs poly -- the mdamagem head's poly_when_stoned arm (core.mondata.poly_when_stoned exists; its reader would be a stone-golem conversion the port's genocide state does not model)
+SKIP: mhitm.c 224-227 -- needs poly -- mdisplacem's poly_when_stoned arm
+SKIP: mon.c 3291-3378 -- needs lifesaving -- monstone's vamp_stone / lifesaved heads (dead: no vampirshifter, no lifesaving state);
+  - SKIP: mhitm.c 452-456 -- needs grab-unsolid -- the melee arms' failed_grab gate (dead in the subset: no unsolid row carries a grab attack; ported for the completion pass)
+SKIP: mhitm.c 486-487 -- needs grab-unsolid -- the AT_HUGS arms' failed_grab gate;
+SKIP: mhitm.c 768-790 -- needs reflection -- gazemm's medusa mon_reflects ladder (no mon_reflects in the port)
+SKIP: mhitm.c 791-797 -- needs archon -- gazemm's archon blinding-radiance arm (no archon row in the demo)
+SKIP: mhitm.c 746-747 -- needs mimic -- gazemm's seemimic head (no M_AP_TYPE disguise)
+SKIP: mhitm.c 763 -- needs invisibility -- gazemm's minvis && !perceives gate arm (no Monster.invisible);
+SKIP: mhitm.c 900-912 -- needs swallow -- the gulpmm swap + gm.mswallower (the display bookkeeping of an internal swallow the port never enters; the port runs C's 912 to-hit + damage + the both-alive restore shape without it)
+SKIP: mhitm.c 513-519 -- needs shade -- the AT_ENGL Shade-futility arm (no shades)
+SKIP: mhitm.c 520-523 -- needs steed -- the AT_ENGL u.usteed arm (no steeds)
+SKIP: mhitm.c 916-950 -- needs mintrap -- the defender-/aggressor-death fixups (goodpos / minliquid / mintrap -- no trapped-monster state beyond the ``stuck`` stand-in the ``mtrapped`` gate reads)
+SKIP: mhitm.c 875-890 -- needs poly -- the vampirshifter newcham arm (no polymorph)
+SKIP: mhitm.c 870-873 -- needs lit-object -- the flaming snuff loop (no lit objects in packs)
+SKIP: mhitm.c 525-527 -- needs swallow -- the engulfing_u arm (the hero is never swallowed);
+  - SKIP: mhitm.c 460-473 -- needs clone-mon -- the pudding-splitting arm (clone_mon)
+SKIP: mhitm.c 1098-1116 -- needs poly -- the AD_DGST digestion arms (newcham / grow_up / healmon / mon_givit)
+SKIP: mhitm.c 1085-1096 -- needs zombie -- the zombie_maker zombify bookkeeping (the gz.zombify write + the corpse-shape reads)
+SKIP: mhitm.c 1083-1084 -- needs corpse -- the troll-bane corpse flag (gm.mkcorpstat_norevive)
+SKIP: mhitm.c 1061-1067 -- needs knockback -- the mhitm_knockback arm (uhitm.c 5246-5420; no knockback state)
+SKIP: mhitm.c 1104-1105 -- needs lifesaving -- mdamagem's defender-lifesaved re-read (dead: no lifesaving);
+  (``helpless`` is the port's sleep stand-in -- C's helpless() reads
+  mcanmove/mfrozen; the port's is is_asleep, the monmove
+  docstring's rule -- not a deferred arm);
+SKIP: mhitm.c 366 -- needs move-counter -- the magr->mlstmv = svm.moves line (a monster that attacks out of sequence may act twice)
+SKIP: mhitm.c 372 -- needs mind-flayer -- the gs.skipdrin verbosity control (372, 387-388; no flayers in the subset)
+SKIP: mhitm.c 41-72 -- needs mimic -- the pre_mm_attack mimic/unhide display (no M_AP_TYPE disguise)
+SKIP: mhitm.c 663-664 -- needs shade -- the shade_miss gate of hitmm (uhitm.c 2015-2051; no shade state)
+SKIP: mhitm.c 666-676 -- needs seduce -- the could_seduce compat arms of hitmm's message (doseduce is a STUB; the seducer rows are not in the demo subset);
+  (noises' far/near bookkeeping is the first SKIP row of this list --
+    the line itself is ported with C's distance test, the
+    hero-distance stand-in for C's mdistu, the house idiom);
+  - the ``mhis`` pronoun (hack.h; you.h 324 predates this revision):
+    the port's standing reduction is the literal "its" (the mthrowu
+    precedent);
+SKIP: mthrowu.c 968-1012 -- needs thrwmm -- the AT_WEAP ranged arm (394-405: the monster-target throw is unported; the arm's distmin gate means an armed monster at range simply does not attack here)
+SKIP: mhitm.c 411 -- needs weapon-check -- C's possibly_unwield(magr, FALSE) (it only resets weapon_check = NEED_WEAPON, which mon_wield_item already sets)
+  The wield arm (406-414) LANDED with Wave 65 (``select_hwep`` + the
+  NEED_HTH case of ``mon_wield_item``); C's own comment says the
+  NO_WEAPON_WANTED early return (weapon.c 807-808) "actually should
+  never happen".
     (Wave 66: the FLIGHT itself stops at the target through
     ``ohitmon`` -- mthrowu.py -- so a hero-thrown or spit missile now
     resolves against a monster square; only ``thrwmm``'s DECISION --
@@ -334,10 +322,11 @@ def _gv_vis(world: World, magr: Monster, mdef: Monster) -> bool:
 
 
 def _noises(world: World, magr: Monster, mattk: Attack, events: List[Event]) -> None:
-    """C: noises -- the unseen-attack feedback.  C's far/near
-    bookkeeping (gf.far_noise / gn.noisetime / the move counter) is
-    the named skip; the line itself reads C's distance test with the
-    hero-distance stand-in for C's mdistu (the house idiom)."""
+    """C: noises (26-38) -- the unseen-attack feedback.
+    SKIP: mhitm.c 30-36 -- needs move-counter -- the far_noise dedup (farq != gf.far_noise || svm.moves - gn.noisetime > 10; the Deaf gate too)
+    SKIP: mhitm.c 30 -- needs deafness -- C's !Deaf gate (the port has no deaf state)
+    The line itself reads C's distance test with the hero-distance
+    stand-in for C's mdistu (the house idiom)."""
     farq = distmin(magr.pos, world.hero.pos) > 15
     # C 34-36: You_hear("%s%s.", aatyp == AT_EXPL ? "an explosion"
     # : "some noises", farq ? " in the distance" : "").  The port's
@@ -356,13 +345,12 @@ def _noises(world: World, magr: Monster, mattk: Attack, events: List[Event]) -> 
 
 
 def failed_grab(magr: Monster, mdef: Monster, mattk: Attack) -> bool:
-    """C: failed_grab -- can the attacker NOT hold this target?  The
-    unsolid rows (ghosts / lights / elementals) refuse a hug / wrap /
-    stick / digest attack; C's ``gn.notonhead`` (the long-worm tail)
-    is dead (no worms).  The message arm (609-636) is C's gv.vis-gated
-    pline; the port emits it as an event.  In the demo subset the gate
-    reads dead (no unsolid monster carries a grab attack) -- it is
-    ported for the completion pass."""
+    """C: failed_grab (596-640) -- can the attacker NOT hold this
+    target?  The unsolid rows (ghosts / lights / elementals) refuse a
+    hug / wrap / stick / digest attack.
+    SKIP: mhitm.c 603 -- needs worm-tail -- C's gn.notonhead disjunct (the long-worm tail; no worms)
+    SKIP: mhitm.c 609-636 -- needs grab-unsolid -- the "passes right through" pline arm (dead in the demo subset: no unsolid monster carries a grab attack; ported for the completion pass -- the port emits no line, the gate itself is live).
+    """
     if mdef.mdata is None:
         return False
     if not unsolid(mdef.mdata):
@@ -407,28 +395,33 @@ def _mdamagem(
 
     The live subset: the dice (``d(damn, damd)`` -- C's mdamagem has
     no midnight / negative-AC adjustment; those live in hitmu), the
-    stoning head (1032-1057 -- Wave 67: ``touch_petrifies(pd)`` or the
+    stoning head (1034-1059 -- Wave 67: ``touch_petrifies(pd)`` or the
     medusa AD_DGST arm, gated on ``!resists_ston(magr)`` and C's
     ``attk_protection`` worn-slot test; the line, then ``monstone``,
     then the death bits), the apply (``message=False`` -- C's mdamagem
     prints no damage line; the death rides apply_damage's DeathEvent +
-    "☠️" tail), the death detection.  The stoning head's
-    ``poly_when_stoned`` arm (1044-1047) is the named skip (no
-    polymorph); the ``mhitm_adtyping`` dispatch (1059) runs through the
-    mhitu ``adtyp_to_damage`` map + the choke point's ``resists()``
+    "☠️" tail), the death detection.
+    SKIP: mhitm.c 1046-1049 -- needs poly -- the stoning head's poly_when_stoned arm (the mon_to_stone golem-conversion return)
+    The ``mhitm_adtyping`` dispatch (1061) runs through the mhitu
+    ``adtyp_to_damage`` map + the choke point's ``resists()``
     (C's mdamagem has no resistance arm of its own -- the
-    mhitm_adtyping arms carry them); the knockback arm (1061-1065),
-    the zombie / troll-bane / AD_DGST bookkeeping (1073-1116) are
-    named skips.
+    mhitm_adtyping arms carry them);
+    SKIP: uhitm.c 4781-4832 -- needs adtyp-arms -- mhitm_adtyping's special arms (the port routes every adtyp through the plain DamageEvent)
+    SKIP: mhitm.c 1061-1067 -- needs knockback -- the mhitm_knockback arm (uhitm.c 5246-5420)
+    SKIP: mhitm.c 1083-1084 -- needs corpse -- the troll-bane corpse flag (gm.mkcorpstat_norevive)
+    SKIP: mhitm.c 1085-1096 -- needs zombie -- the zombie_maker zombify bookkeeping
+    SKIP: mhitm.c 1080-1082 -- needs swallowed-monster -- the shared-square death re-place (see gulpmm's swap row)
+    SKIP: mhitm.c 1098-1116 -- needs poly -- the AD_DGST digestion arms (newcham / grow_up / healmon / mon_givit)
+    SKIP: mhitm.c 1117 -- needs lifesaving -- the mdef-lifesaved early return (dead: no lifesaving).
 
     ``mwep`` / ``dieroll`` are C's hitmm pass-throughs; the stoning
     head reads ``mwep`` (a wielded weapon gives the same protection as
     gloves, C 1039-1040) -- the silver-sear line lives in hitmm."""
     damage = _dice(rng, mattk.damn, mattk.damd)
-    # C 1032-1057: the stoning head -- runs INDEPENDENT of the dice
-    # value (C rolls at 1025, the head at 1032); the petrifying touch
+    # C 1034-1059: the stoning head -- runs INDEPENDENT of the dice
+    # value (C rolls at 1027, the head at 1034); the petrifying touch
     # or the medusa's digestion turn the aggressor to stone before any
-    # damage lands.  The poly_when_stoned arm (1044-1047) is the named
+    # damage lands.  The poly_when_stoned arm (1046-1049) is the named
     # skip (no polymorph machinery).
     pd = mdef.mdata
     madat = magr.mdata
@@ -453,7 +446,7 @@ def _mdamagem(
         if mwep is not None:
             wornitems |= W_ARMG
         if protector == 0 or (protector != -1 and wornitems & protector != protector):
-            # C 1044-1047: the poly_when_stoned arm -- named skip
+            # C 1046-1049: the poly_when_stoned arm -- the module docstring's row
             if _gv_vis(world, magr, mdef):
                 # C 1048-1049: the "turns to stone!" line (the gv.vis
                 # gate; the module's vision divergence: can_see stands
@@ -462,7 +455,7 @@ def _mdamagem(
                 events.append(MessageEvent(f"{_monnam(magr)} turns to stone!"))
             events.append(MonsterStoneEvent(target=magr.id))
             yield from _apply_now(events)
-            # C 1051-1052: the lifesaved arm is dead (no lifesaving
+            # C 1053-1054: the lifesaved arm is dead (no lifesaving
             # state) -- the aggressor is ALWAYS dead here; C's
             # ``magr->mtame && !gv.vis`` "peculiarly sad" You() is
             # hero-addressed (the pet-sadness wave reads it)
@@ -504,10 +497,15 @@ def _hitmm(
 
     The live subset: the verb switch (bites / stings / butts /
     touches / tentacles suck / squeezes / hits), the silver-sear
-    line (706-726), the ``noises`` arm when the action is unseen,
-    then mdamagem.  The ``could_seduce`` compat arms (667-672) and
-    the ``shade_miss`` gate (660-661) are named skips (the module
-    docstring)."""
+    line (707-727), the ``noises`` arm when the action is unseen,
+    then mdamagem.
+    SKIP: mhitm.c 655 -- needs mimic -- the pre_mm_attack call (the port clears mundetected in mattackm's head instead)
+    SKIP: mhitm.c 663-664 -- needs shade -- the shade_miss gate (uhitm.c 2015-2051)
+    SKIP: mhitm.c 666-676 -- needs seduce -- the could_seduce compat arms (doseduce is a STUB)
+    SKIP: mhitm.c 683-686 -- needs grab-hold -- C's AT_HUGS ``magr == u.ustuck`` squeeze fall-through (the port's squeeze verb is unconditional)
+    SKIP: mhitm.c 693-695 -- needs artifact -- the weapon-hit arms' oartifact special-case (the port always says "hits")
+    SKIP: mhitm.c 708-727 -- needs pronoun -- the silver line's s_suffix("its own flesh") same-monster arm (the port's "it" reduction; the noncorporeal / amorphous arms are dead -- no such rows in the subset)
+    """
     vis = _gv_vis(world, magr, mdef)
     aatyp = mattk.aatyp
     if vis:
@@ -528,7 +526,7 @@ def _hitmm(
         events.append(
             MessageEvent(f"{_monnam(magr)} {verb} {_mon_nam_too(mdef, magr)}.")
         )
-        # C 706-726: the silver-sear line (a silver weapon against a
+        # C 707-727: the silver-sear line (a silver weapon against a
         # silver-hating defender).  The port's reductions: the
         # noncorporeal / amorphous arms are named skips (no such rows
         # in the subset -- the plain "<defender> flesh" shape runs);
@@ -562,9 +560,10 @@ def _is_silver(item: "Item") -> bool:
 def _missmm(
     world: World, magr: Monster, mdef: Monster, mattk: Attack, events: List[Event]
 ) -> None:
-    """C: missmm (76-91) -- the miss feedback.  The ``could_seduce``
-    "pretends to be friendly to" arm (85-87) is the named skip
-    (doseduce is a STUB); the noise arm rides when unseen."""
+    """C: missmm (75-91) -- the miss feedback.
+    SKIP: mhitm.c 85-88 -- needs seduce -- the "pretends to be friendly to" arm (doseduce is a STUB)
+    SKIP: mhitm.c 79 -- needs mimic -- the pre_mm_attack call (the port clears mundetected in mattackm's head)
+    The noise arm rides when unseen."""
     if _gv_vis(world, magr, mdef):
         events.append(
             MessageEvent(f"{_monnam(magr)} misses {_mon_nam_too(mdef, magr)}.")
@@ -582,18 +581,18 @@ def _explmm(
     world: World, magr: Monster, mdef: Monster, mattk: Attack, events: List[Event], rng
 ) -> Generator[List[Event], List[Event], int]:
     """C: explmm (970-1010) -- the exploder detonates.  The live
-    subset: the cancelled-attack gate, the "explodes!" line, the
-    defender's damage (mdamagem), C 992-1005's force-kill of the
-    aggressor (C's mondead -- the port's apply_damage of its full hp
-    is the shape).
+        subset: the cancelled-attack gate, the "explodes!" line, the
+        defender's damage (mdamagem), C 992-1005's force-kill of the
+        aggressor (C's mondead -- the port's apply_damage of its full hp
+        is the shape).
 
-    The FIRE / COLD / ELEC arms (C's mon_explodes, the elemental
-    blast centred on the attacker) are the named skip -- the port's
-    scrolls ``mon_explodes`` is the AD_PHYS death-blast shape, so
-    every adtyp rides mdamagem's plain-damage path (C 988-990).
-    The events collected here (the explodes line) are collected like
-    every message; the damage is a yielded INTENT and the driver applies
-    it at the yield point (the loop's death-reactive contract)."""
+    SKIP: mhitm.c 988-994 -- needs mon-explodes-typed -- the FIRE / COLD / ELEC arms (C's mon_explodes, explode.c 1022-1071, the elemental blast centred on the attacker; the port's scrolls mon_explodes is the AD_PHYS death-blast shape, so every adtyp rides mdamagem's plain-damage path)
+    SKIP: mhitm.c 997 -- needs leash -- the was_leashed bookkeeping (the "leash falls slack" line)
+    SKIP: mhitm.c 996-1006 -- needs corpse -- C's mondead (mon.c 3085-3182) with its corpse_chance hook (3185-3254); the port's forced kill is a full-hp DamageEvent
+    SKIP: mhitm.c 1008-1009 -- needs pet-sadness -- the mtame melancholy You(brief_feeling) line
+        The events collected here (the explodes line) are collected like
+        every message; the damage is a yielded INTENT and the driver applies
+        it at the yield point (the loop's death-reactive contract)."""
     if magr.mcan:
         yield from _apply_now(events)
         return M_ATTK_MISS
@@ -644,16 +643,21 @@ def mdisplacem(
     displacement -- NOT MMOVE_MOVED; C's m_move caller maps it).  The
     "moves X out of Y way!" line rides the yielded stream.
 
-    The live subset: the sanity heads (188-194), the 1-in-7 failure
+    The live subset: the sanity heads (187-195), the 1-in-7 failure
     (199), the grid-bug angle gate (203-205), the ``mundetected``
-    clear + the wake writes (208-214 -- ``StatusEvent`` intents), the
-    stoning head (224-244 -- Wave 67: ``touch_petrifies(pd) &&
+    clear + the wake writes (206-214 -- ``StatusEvent`` intents), the
+    stoning head (222-243 -- Wave 67: ``touch_petrifies(pd) &&
     !resists_ston(magr)`` + the bare-hands ``which_armor(W_ARMG)``
     gate; the "tries to move ..." line + "turns to stone!" +
-    ``MonsterStoneEvent``, the poly arm named skip), the swap (246-257:
-    a ``DisplaceEvent``) and the line (259-261, reading the POST-swap
-    positions).  The worm / mimic / meating arms are dead (no worms, no
-    M_AP_TYPE, no meal counter)."""
+    ``MonsterStoneEvent``, the poly arm named skip), the swap (246-259:
+    a ``DisplaceEvent``) and the line (261-263, reading the POST-swap
+    positions).
+    SKIP: mhitm.c 210-211 -- needs mimic -- the seemimic un-disguise arm (no M_AP_TYPE)
+    SKIP: mhitm.c 214 -- needs meateating -- the finish_meating call (no meal counter)
+    SKIP: mhitm.c 246-251 -- needs worm-tail -- the worm remove / random tail re-place (no worms)
+    SKIP: mhitm.c 258-259 -- needs region -- the update_monster_region pair (no region machinery)
+    SKIP: mhitm.c 264-266 -- needs newsym -- the newsym pair + flush_screen (the port has no display flush)
+    """
     events: List[Event] = []
     if magr is None or mdef is None or magr is mdef:
         return M_ATTK_MISS
@@ -673,14 +677,14 @@ def mdisplacem(
         and magr.pos[1] != mdef.pos[1]
     ):
         return M_ATTK_MISS
-    # C 208-214: the un-hide + the wake -- three intents; the driver
+    # C 206-214: the un-hide + the wake -- three intents; the driver
     # applies them (process_events' status choke point) before the
     # rest of the displacement reads the world
     events.append(StatusEvent(target=mdef.id, effect="reveal"))
     events.append(StatusEvent(target=mdef.id, effect="wake"))
     events.append(StatusEvent(target=mdef.id, effect="unstick"))
     yield from _apply_now(events)
-    # C 224-244: the stoning head -- a petrifying defender turns the
+    # C 222-243: the stoning head -- a petrifying defender turns the
     # displacer to stone unless it wears gloves (C's
     # ``!which_armor(magr, W_ARMG)``; the poly_when_stoned arm is the
     # named skip).  The port reads the worn slot through the
@@ -688,7 +692,7 @@ def mdisplacem(
     if touch_petrifies(pd) and not resists_ston(pa):
         if which_armor(world, magr, W_ARMG) is None:
             if not quietly and can_see(world, magr.pos):
-                # C 230-235: the "tries to move ..." line (gv.vis --
+                # C 229-236: the "tries to move ..." line (gv.vis --
                 # the BOTH-seen shape of 222) then "turns to stone!"
                 if can_see(world, mdef.pos):
                     events.append(
@@ -700,7 +704,7 @@ def mdisplacem(
                 events.append(MessageEvent(f"{_monnam(magr)} turns to stone!"))
             events.append(MonsterStoneEvent(target=magr.id))
             yield from _apply_now(events)
-            # C 238-242: the lifesaved arm is dead (no lifesaving
+            # C 237-241: the lifesaved arm is dead (no lifesaving
             # state); C's pet-sadness You() is hero-addressed
             return M_ATTK_AGR_DIED
     # C 246-257: the swap -- a DisplaceEvent intent; the driver applies
@@ -774,16 +778,21 @@ def _passivemm(
     slot, the port's deterministic first-slot read is the documented
     stand-in; the all-zero NO_ATK filler reads as no passive), the
     dice (C's damn / damd + mlevel+1 arms),
-    the AD_ACID splash (1332-1349: the message + the resistance + the
+    the AD_ACID splash (1333-1350: the message + the resistance + the
     erode_armor corrosion arm), the AD_COLD / AD_FIRE / AD_ELEC
-    resistance messages + the plain-damage stand-ins.  The
-    ``mon_reflects`` / ``paralyze_monst`` / ``golemeffects`` /
-    ``healmon`` / ``split_mon`` machinery is the named skip (the
-    freeze arm deals plain damage here; the chill / jolt arms keep
-    their messages).  The ``mdead || mdef->mcan`` gate (1359-1360)
-    and the assess_dmg tail (1451-1456) are ported (the death
-    detection).
-
+    resistance messages + the plain-damage stand-ins.  The ``mdead ||
+    mdef->mcan`` gate (1359-1360) and the assess_dmg tail (1451-1456)
+    are ported (the death detection).
+    SKIP: mhitm.c 1352 -- needs item-drain -- the AD_ENCH drain_item arm (zap.c 1395-1469; no item-drain machinery)
+    SKIP: mhitm.c 1350 -- needs acid-weapon-damage -- the acid_damage(MON_WEP(magr)) corrosion roll (trap.c 4620-4657)
+    SKIP: mhitm.c 1333-1341 -- needs liquid-namer -- C's hliquid("acid") message arm (the port's plain "acid")
+    SKIP: mhitm.c 1366-1372 -- needs paralyze -- the floating-eye gaze-reflection sub-arm (mon_reflects; no reflection)
+    SKIP: mhitm.c 1373-1382 -- needs paralyze -- the cube freeze arm's paralyze_monst (mhitm.c 1209-1219; the port deals plain damage; the tmp > 127 clamp too)
+    SKIP: mhitm.c 1385-1394 -- needs golem -- the AD_COLD arm's golemeffects + healmon(tmp/2) + split_mon (potion.c 2872-2915)
+    SKIP: mhitm.c 1396-1402 -- needs mon-stun -- the AD_STUN stagger arm (mstun; the port's message-less stand-in zeroes tmp)
+    SKIP: mhitm.c 1404-1410 -- needs golem -- the AD_FIRE arm's golemeffects
+    SKIP: mhitm.c 1412-1418 -- needs golem -- the AD_ELEC arm's golemeffects
+    SKIP: mhitm.c 1424-1428 -- needs mon-death -- C's assess_dmg monkilled hook (mon.c 3085-3182; the port's apply_damage DeathEvent)
     ``mwep`` is C's pass-through (the corroded-weapon arms of the acid
     splash); the wielded-weapon corrosion is the named skip."""
     mddat = mdef.mdata
@@ -914,11 +923,14 @@ def _passivemm(
 def _mswingsm(
     world: World, magr: Monster, mdef: Monster, mwep: "Item", events: List[Event]
 ) -> None:
-    """C: mswingsm (1283-1297) -- the "<monster> swings / thuds its
+    """C: mswingsm (1282-1297) -- the "<monster> swings / thuds its
     <weapon> at <defender>." line.  The port reads the verbose /
     blind gates through the hero's vision (the module's no-vision-
     gating rule: C's mon_visible reads the could-see matrix; the
-    port's can_see over the hero's IN_SIGHT array stands in)."""
+    port's can_see over the hero's IN_SIGHT array stands in).
+    SKIP: mhitm.c 1290-1291 -- needs weapon-group -- the "one of" quan>1 arm (the port has no stack counts)
+    SKIP: mhitm.c 1288 -- needs artifact -- the is_art(otemp, ART_SNICKERSNEE) exclusion (no artifacts)
+    """
     if is_blind(world.hero) or not can_see(world, magr.pos):
         return
     from .weapon import is_pole  # local import: weapon imports nothing cyclic
@@ -948,23 +960,23 @@ def _gazemm(
     """C: gazemm (736-803) -- the gaze (the pyrolisk's fire gaze,
     Baalzebub's stun gaze; Wave 64's live subset).
 
-    C's order: the ``mundetected`` clear (748 -- C's seemimic head at
+    C's order: the ``mundetected`` clear (750 -- C's seemimic head at
     746-747 is dead, no M_AP_TYPE disguise), the gv.vis "X gazes at
-    <defender>..." line (750-756; C's canspotmon(mdef) arm reduces
+    <defender>..." line (752-758; C's canspotmon(mdef) arm reduces
     to the mon_nam -- the "something" arm is the un-spotted shape
-    the port's can_see stand-in does not model), the gate (758-764:
+    the port's can_see stand-in does not model), the gate (760-766:
     ``magr.mcan || !mdef->mcansee || !magr->mcansee || mdef->
-    msleeping`` -- C's archon arm (759) and the minvis-perceives
-    arm (760) are named skips: no archon row, no ``Monster.
+    msleeping`` -- C's archon arm (761) and the minvis-perceives
+    arm (763) are named skips: no archon row, no ``Monster.
     invisible``) -> "but nothing happens." + M_ATTK_MISS, else the
-    mdamagem tail (802; C's medusa mon_reflects ladder 766-790 and
-    archon arm 791-800 are named skips -- the module docstring).
+    mdamagem tail (802; C's medusa mon_reflects ladder 768-790 and
+    archon arm 791-797 are named skips -- the module docstring).
 
     The port's ``is_blind`` reads each monster's own blind counter
     (the port's per-actor blindness; C's ``mcansee`` is the same
     state per monster)."""
     # C 746-747: the seemimic head -- named skip (no M_AP_TYPE)
-    # C 748: the mundetected clear -- a StatusEvent intent, flushed now
+    # C 750: the mundetected clear -- a StatusEvent intent, flushed now
     # so the early M_ATTK_MISS gate below cannot drop it
     events.append(StatusEvent(target=mdef.id, effect="reveal"))
     yield from _apply_now(events)
@@ -972,7 +984,7 @@ def _gazemm(
     if vis:
         events.append(MessageEvent(f"{_monnam(magr)} gazes at {_mon_nam(mdef)}..."))
     if magr.mcan or is_blind(mdef) or is_blind(magr) or _helpless(mdef):
-        # C 758-760's gate, the named-skip arms removed
+        # C 760-763's gate, the named-skip arms removed
         if vis:
             events.append(MessageEvent("but nothing happens."))
         yield from _apply_now(events)
@@ -987,18 +999,16 @@ def _gazemm(
 
 def _engulf_target(world: World, magr: Monster, mdef: Monster) -> bool:
     """C: engulf_target (807-845): may the aggressor swallow the
-    defender?  The live subset: the size gate (815-817: a huge
+    defender?  The live subset: the size gate (813-817: a huge
     defender, or a defender bigger than the non-whirly aggressor),
     the ``mtrapped`` gate (820 -- the port's ``stuck`` stand-in,
     mhitu ``mtrapped_in_pit``'s precedent) and the two terrain gates
     (828-842: the defender's and the aggressor's squares must be
-    passable -- obstructed / closed door / tree; C's IRONBARS arms
-    are dead, no generator makes iron bars).
-
-    Named skips: the ``Passes_walls``-hero arms (the hero is never
-    the aggressor here -- mattackm's target is a monster) and C's
-    ``passes_walls(mdef->data)`` read reduces to the port's
-    ``mondata.passes_walls``."""
+    passable -- obstructed / closed door / tree).
+    SKIP: mhitm.c 828 -- needs ironbars -- C's IRONBARS arm of the defender-square gate (dead: no generator makes iron bars)
+    SKIP: mhitm.c 839 -- needs ironbars -- C's IRONBARS arm of the aggressor-square gate (dead, same reason)
+    SKIP: mhitm.c 809 -- needs swallowed-hero -- C's uatk / udef youmonst arms (the hero is never the aggressor here -- mattackm's target is a monster); C's ``passes_walls(mdef->data)`` read reduces to the port's ``mondata.passes_walls``.
+    """
     pd = mdef.mdata
     pa = magr.mdata
     if pd is None or pa is None:
@@ -1040,15 +1050,14 @@ def _gulpmm(
     """C: gulpmm (849-967) -- the live subset (the module docstring
     names the dead arms): the engulf_target gate (858-859), the
     gv.vis "X swallows / encloses / engulfs it." line (861-867),
-    then C's mdamagem (910) and the BOTH-ALIVE restore shape
+    then C's mdamagem (912) and the BOTH-ALIVE restore shape
     (951-964) WITHOUT C's position swap (the swap + ``mswallower``
     are the display bookkeeping of an internal swallow the port
     never enters -- no ``u.uswallow`` state, so the two monsters
     never actually share a square here).
-
-    The defender-death / aggressor-death arms (916-950) are named
-    skips: they only FIX UP C's swap (goodpos / minliquid / mintrap
-    re-positions), and with no swap there is nothing to fix."""
+    SKIP: mhitm.c 916-950 -- needs mintrap -- the defender-/aggressor-death fixups (goodpos / minliquid / mintrap -- with no swap there is nothing to fix; the module docstring's row)
+    The module docstring's rows carry the rest: the snuff loop
+    (870-873), the vampirshifter arm (875-890), the swap (900-912)."""
     if not _engulf_target(world, magr, mdef):
         yield from _apply_now(events)
         return M_ATTK_MISS
@@ -1065,12 +1074,12 @@ def _gulpmm(
             else:
                 verb = "engulfs"
         events.append(MessageEvent(f"{_monnam(magr)} {verb} {_mon_nam(mdef)}."))
-    # C 868-888: the snuff loop + the vampirshifter arm -- named
+    # C 868-890: the snuff loop + the vampirshifter arm -- named
     # skips (no lit objects in packs, no polymorph)
-    # C 894-907: the swap -- named skip (the module docstring)
+    # C 894-912: the swap + mswallower -- named skip (the module docstring)
     status = yield from _mdamagem(world, magr, mdef, mattk, None, 0, rng, events)
     if status & (M_ATTK_AGR_DIED | M_ATTK_DEF_DIED):
-        # C 913-950: both-died / defender-died / aggressor-died --
+        # C 915-950: both-died / defender-died / aggressor-died --
         # the fixups are the swap's; named skips (the docstring)
         yield from _apply_now(events)
         return status
@@ -1117,9 +1126,12 @@ def mattackm(
     the pit-kick and distmin gates, the cockatrice-physical skip,
     ``dieroll = rnd(20 + i)``, the hitval add-then-subtract),
     AT_HUGS (the two-prior-hits gate), AT_EXPL (the explmm shape),
-    the passivemm tail, the death / offmap early exits and the
-    ``struck`` final return.
-
+    the passivemm tail, the death early exits and the ``struck``
+    final return.
+    SKIP: mhitm.c 583-584 -- needs offmap -- the mon_offmap early exit (mstate MON_OFF_MAP_BITS; the port has no offmap monster state)
+    SKIP: mhitm.c 298-302 -- needs conflict -- C's resist_conflict / u.ustuck / engulfing_u heads of fightm (the caller the port folds into monmove; the module docstring's fightm row)
+    SKIP: mhitm.c 132-160 -- needs bhitpos -- fightm's return-attack / movement bookkeeping (the confused-monster brawl caller is unported -- the module docstring's row)
+    SKIP: mhitm.c 399-403 -- needs thrwmm -- the ranged arm's death re-reads (the deferred thrwmm means no ranged strike can happen to re-read; see the mthrowu.c 968-1012 row)
     The ``bhitpos`` target square (C's gb.bhitpos -- the long-worm
     tail case) is dead: no worms in the subset, the target is always
     the defender's own square."""
@@ -1227,14 +1239,14 @@ def mattackm(
                     world, magr, mdef, mattk, None, 0, rng, events
                 )
         elif aatyp == AT_EXPL:
-            # C 497-508: the exploder detonates at melee only
+            # C 498-509: the exploder detonates at melee only
             if distmin(magr.pos, mdef.pos) > 1:
                 continue
             res[i] = yield from _explmm(world, magr, mdef, mattk, events, rng)
             if res[i] == M_ATTK_MISS:
                 attk = False
         elif aatyp == AT_GAZE:
-            # C 492-495: the gaze (Wave 64: gazemm's live subset)
+            # C 492-496: the gaze (Wave 64: gazemm's live subset)
             res[i] = yield from _gazemm(world, magr, mdef, mattk, events, rng)
         elif aatyp == AT_ENGL:
             # C 510-536: the engulf attempt (Wave 64: the live
@@ -1342,7 +1354,10 @@ def _melee_arm(
     """C 419-474: the melee arms (AT_CLAW / KICK / BITE / STNG /
     TUCH / BUTT / TENT, and the AT_WEAP fall-through) -- the pit-kick
     and distmin gates, the cockatrice-physical skip, the dieroll, the
-    hitval add-then-subtract, the hitmm / missmm dispatch."""
+    hitval add-then-subtract, the hitmm / missmm dispatch.
+    SKIP: mhitm.c 438 -- needs conflict -- C's ``!Conflict`` disjunct of the cockatrice-physical gate (the port has no conflict state -- the confused disjunct is ported)
+    SKIP: mhitm.c 452-456 -- needs grab-unsolid -- the unsolid && failed_grab strike gate (the module docstring's row; dead in the demo subset)
+    """
     if mattk.aatyp == AT_KICK and mtrapped_in_pit(magr):
         # C 426-427: continue (no attack this slot)
         yield from _apply_now(events)

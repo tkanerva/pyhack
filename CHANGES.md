@@ -5,6 +5,75 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 106: the `named skip`-prose marking pass, batch 2 continues: mhitm.py (2705 green)
+
+**Why:** HANDOFF §5's priority queue: SKIP_AUDIT §3's marking pass
+batch 2, the next module after `scrolls.py` (Wave 105) --
+`core/mhitm.py`.  Comments-only wave: every `named skip` prose claim
+becomes one machine-readable `SKIP:` ledger row with its C span,
+every span verified against the C clone (`NetHack/src/mhitm.c` read
+whole -- 1514 lines -- plus `nethack_index/symbols/*.json` for the
+cross-file callees; C wins).
+
+**What landed (comments / docstrings ONLY -- no code change, suite
+2705 -> 2705 green, mypy 180 files, flake8 + black clean; the 3
+`tests/test_skip_markers.py` tripwires verify every new marker
+parses; the whole ledger is 1266 rows, 0 malformed):**
+
+1. **81 `SKIP:` markers now in `core/mhitm.py`** (all docstring-
+   level -- the module's deferrals all live in prose; no code-site
+   markers this wave), spanning FOUR C files: mhitm.c ×76, uhitm.c
+   ×2, mon.c ×2, mthrowu.c ×1.  46 distinct `needs`, most new to the
+   ledger (adtyp-arms, grab-hold, grab-unsolid, ironbars,
+   liquid-namer, meateating, mind-flayer, mon-death, mon-explodes-
+   typed, mon-stun, newsym, pet-sadness, pronoun, swallowed-hero,
+   swallowed-monster, weapon-check, weapon-group, worm-tail, ...).
+   The rows cover: mattackm's head (the mlstmv / skipdrin writes,
+   the Unaware / last_hider reveal arms), the NATTK loop's deferred
+   arms (the thrwmm ranged arm with its death re-reads, the
+   possibly_unwield line, the shade / steed / engulfing_u AT_ENGL
+   arms, the mon_offmap early exit, fightm's conflict / bhitpos /
+   return-attack heads); hitmm's pre_mm_attack / shade_miss /
+   could_seduce / ustuck-squeeze / oartifact / pronoun arms; the
+   mdamagem stoning head's poly arm + the knockback / zombie /
+   troll-bane / AD_DGST / lifesaved / shared-square-replace tails;
+   gazemm's medusa mon_reflects ladder + archon arm + seemimic head
+   + minvis gate; gulpmm's snuff loop / vampirshifter arm / swap /
+   death-fixups; explmm's mon_explodes arms / leash / mondead /
+   pet-sadness; mdisplacem's mimic / meateating / worm / region /
+   newsym arms; passivemm's ten deferred arms (drain_item,
+   acid_damage, hliquid, the paralyze pair, golemeffects ×3,
+   mon-stun, the monkilled hook); mswingsm's quan / snickersnee
+   arms; engulf_target's ironbars / youmonst arms; failed_grab's
+   notonhead / pline arms; noises' dedup / Deaf gate.
+2. **Stale spans corrected (C wins, the Wave-104/105 lesson):** the
+   module docstring's C-span block cited every function one line off
+   (mdisplacem 179 -> 178, mattackm 293 -> 292, failed_grab 597 ->
+   596, hitmm 644 -> 643, gazemm 736 -> 735, engulf_target 807 ->
+   806, gulpmm 849 -> 848, explmm 970 -> 969, mdamagem 1016 ->
+   1015, passivemm 1304 -> 1303, mswingsm 1283 -> 1282, missmm 76 ->
+   75, noises 27 -> 26, mhitm_adtyping 4782 -> 4781 -- the function-
+   ENTRY lines per `nethack_index/symbols/mhitm.json`); the
+   attk_protection docstring's 1474-1512 was CORRECT.  Plus
+   intra-prose drifts re-derived from the C read: the mdamagem
+   stoning head 1032-1057 -> 1034-1059 (and its dice roll 1025 ->
+   1027), mdisplacem's stoning head 224-244 -> 222-243 and wake
+   writes 208-214 -> 206-214, the silver-sear line 706-726 ->
+   707-727, the AD_ACID splash 1332-1349 -> 1333-1350, gazemm's
+   line / gate / ladder / archon spans (750-756 -> 752-758, 758-764
+   -> 760-766, 766-790 -> 768-790, 791-800 -> 791-797), gulpmm's
+   mdamagem 910 -> 912, engulf_target's size gate 815-817 ->
+   813-817, the AT_GAZE / AT_EXPL loop comments, and the wield arm
+   406-411 -> 406-414.  The `mhis` bullet's "you.h 324" citation
+   predates this C revision (mhis lives in hack.h) -- noted, the
+   reduction itself unchanged.
+3. **The audit's stale-claim note closed:** SKIP_AUDIT §3's
+   "`mhitm.py` helper notes that say 'no polymorph'" are now ledger
+   rows with their spans (the poly rows: mdamagem / mdisplacem
+   stoning heads, the vampirshifter arm, the AD_DGST arms).
+
+**Next:** `core/shk.py` -- the marking pass's LAST BIG module.
+
 ## Wave 105: the `named skip`-prose marking pass, batch 2 continues: scrolls.py (2705 green)
 
 **Why:** HANDOFF §5's priority queue: SKIP_AUDIT §3's marking pass

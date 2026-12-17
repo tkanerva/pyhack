@@ -161,10 +161,15 @@ order.
   one line against `nethack_index/symbols/read.json`, monflee is
   monmove.c 461-530, and the fire docstring's "1908" u_at test is
   1902 in this C revision; 45 distinct `needs` in the module, most
-  new to the ledger -- CHANGES.md Wave 105).
+  new to the ledger -- CHANGES.md Wave 105) PLUS Wave 106's 81
+  markers in `mhitm.py` (all docstring-level; mhitm.c ×76 /
+  uhitm.c ×2 / mon.c ×2 / mthrowu.c ×1; 46 distinct `needs`; the
+  module docstring's C-span block cited EVERY function one line off
+  against `nethack_index/symbols/mhitm.json` -- fourteen corrections
+  -- plus ~15 intra-prose drifts re-derived from reading mhitm.c
+  whole; CHANGES.md Wave 106).
   The remaining prose is the BIG modules, to be converted
-  module by module in later rounds: `mhitm.py` (the
-  suggested next), `shk.py`.
+  module by module in later rounds: `shk.py` (the LAST).
   Converting them is mechanical but
   large: done module by module so the diff stays reviewable (the
   audit's own rule -- batches 1 and 2 proved the shape: prose bullet
@@ -179,6 +184,8 @@ order.
   monsters do not move on a kick (no `mmove()`)"~~ — CORRECTED in
   Wave 104's marking pass (mmove has existed since Wave 61; the
   `maybe_mnexto` skip is real and its row's `needs` is `mnexto`), and
-  the `mhitm.py` /
-  `mhitu.py` helper notes that say "no polymorph" in the same sentence
-  as a live mechanic.
+  ~~the `mhitm.py` helper notes that say "no polymorph"~~ — the
+  `mhitm.py` half is now ledger ROWS (Wave 106: the poly rows carry
+  their C spans -- the mdamagem / mdisplacem stoning heads, the
+  vampirshifter arm, the AD_DGST arms); the `mhitu.py` note stays
+  open for the small-modules batch.
