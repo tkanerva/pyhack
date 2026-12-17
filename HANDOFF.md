@@ -13,7 +13,36 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 97, the `named skip`-prose marking pass,
+**Current tree state (Wave 98, the `named skip`-prose marking pass,
+BATCH 2 -- `invent.py` DONE): a COMMENTS-ONLY wave -- 37 new
+machine-readable `SKIP:` markers in `core/invent.py`, ALL
+docstring-level (the module's deferrals live in docstrings, so there
+are no code-site markers), spanning three C files (invent.c ×30,
+hack.c ×4 -- the weight_cap arms, pickup.c ×3 -- the allow_category
+arms), every span verified against the `../NetHack` clone -- and TWO
+CORRECTIONS CAUGHT ON THE WAY (C wins): tool_being_used's lamplit /
+LEASH arm is invent.c 4761-4762 (the prose's 4749-4763 is the whole
+function), and a drafted "addinv_core0 fumble lottery (1059-1070)"
+claim was DROPPED after reading C -- there is no lottery there; the
+real deferred addinv arms are the quiver-preference merge (1098-1106)
+and the thrown-ammunition setuqwep tail (1128-1140).  The `needs`
+vocabulary grew: timers, menu, poly, airlevel+steed, wounded-legs,
+globby, burning, rotting, beliefs, tools+leashes, uskin, justpicked,
+options, quiver (shop-billing / roles reused).  Suite 2705 -> 2705
+green (no code change), mypy 180 files, flake8 + black clean; the
+`tests/test_skip_markers.py` tripwires gate the grammar.  No mutation
+check -- comments-only (the batch-1 rule, CHANGES.md Wave 98).
+**RECOVERY NOTE:** the Wave-98 work was left UNCOMMITTED by a dead
+round; the follow-up round re-verified it from scratch (flake8 +
+mypy 180 files + the whole suite, 2705 green, no edits needed) and
+committed it here -- no unfinished debris was found beyond the wave
+itself.  The
+remaining BIG modules for later rounds: `dogmove.py` (~15 sites --
+the suggested next, the smallest remaining), `mthrowu.py`,
+`monmove.py`, `zap.py`, `throw.py`, `kick.py`, `scrolls.py`,
+`mhitm.py`, `shk.py` (SKIP_AUDIT §3).
+
+**Previous round (Wave 97, the `named skip`-prose marking pass,
 BATCH 2 -- `lock.py` DONE): a COMMENTS-ONLY wave -- 19 new
 machine-readable `SKIP:` markers in `core/lock.py` (7 docstring-level,
 12 code-site), the first of the BIG modules, every C span verified
@@ -26,11 +55,7 @@ apply-branches, exercise, shop-billing, box-knowledge, chest-trap,
 mimic, vision, roles, hero-terrain.  Suite 2705 -> 2705 green (no
 code change), mypy 180 files, flake8 + black clean; the
 `tests/test_skip_markers.py` tripwires gate the grammar.  No mutation
-check -- comments-only (the batch-1 rule, CHANGES.md Wave 97).  The
-remaining BIG modules for later rounds: `invent.py` (~8 sites -- the
-suggested next, the smallest remaining), `monmove.py`, `mthrowu.py`,
-`dogmove.py`, `kick.py`, `zap.py`, `throw.py`, `scrolls.py`,
-`mhitm.py`, `shk.py` (SKIP_AUDIT §3).
+check -- comments-only (the batch-1 rule, CHANGES.md Wave 97).
 
 **Previous round (Wave 96, the `named skip`-prose marking pass,
 BATCH 1): a COMMENTS-ONLY wave -- 38 new machine-readable `SKIP:`
@@ -2802,8 +2827,8 @@ stale docstring spans corrected, comments-only).  **THE
 SKIP_AUDIT §1 "reachable NOW" LIST IS NOW EXHAUSTED** -- the next
 writable candidates, in priority order: **the marking pass BATCH 2's
 NEXT module (SKIP_AUDIT §3 lists them with site counts; suggested
-`invent.py`, ~8 sites, the smallest remaining; the batch shape is the
-template: prose bullet -> one verified `SKIP:` marker, gated by
+`dogmove.py`, ~15 sites, the smallest remaining; the batch shape is
+the template: prose bullet -> one verified `SKIP:` marker, gated by
 `tests/test_skip_markers.py`)**, then the monmove
 follow-ups below (each waits on machinery), the seven scroll
 `seffects()` STUBs, and the small items below.  When a batch marks a
@@ -3000,11 +3025,13 @@ object ("an uncursed boulder") — C's implicit-uncursed gate
    CLOSED (the last with Wave 95, the kick encumbrance-clumsy
    computation)**, and the `SKIP:` ledger + `tools/list_skips.py` are
    in; the `named skip`-prose marking pass is BATCH-1-DONE (Wave 96:
-   38 markers across the 14 small modules) and BATCH-2-BEGUN (Wave
+   38 markers across the 14 small modules) and BATCH-2-IN-PROGRESS (Wave
    97: 19 markers in `lock.py`, the first BIG module, with three
-   stale docstring spans corrected) with the rest of the BIG modules
-   left (SKIP_AUDIT §3's list -- marking pass BATCH 2's next module
-   is §5's first candidate; suggested `invent.py`, ~8 sites).
+   stale docstring spans corrected; Wave 98: 37 docstring-level
+   markers in `invent.py`, with two corrections caught against C)
+   with the rest of the BIG modules left (SKIP_AUDIT §3's list --
+   marking pass BATCH 2's next module is §5's first candidate;
+   suggested `dogmove.py`, ~15 sites).
 2. Keep this file to these 5 sections; keep every PLAN status header
    and `done/README.md`'s tables in sync in the same commit.  The
    per-wave definition of done is ARCHITECTURE.md's "Definition of done

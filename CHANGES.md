@@ -5,6 +5,63 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 98: the `named skip`-prose marking pass, batch 2 continues: invent.py (2705 green)
+
+**Why:** HANDOFF §5's priority queue: SKIP_AUDIT §3's marking pass
+batch 2, the next module after `lock.py` (Wave 97) -- `invent.py`,
+the smallest remaining BIG module.  Comments-only wave: every
+`named skip` / dropped-half prose claim in the module becomes one
+machine-readable `SKIP:` ledger row with its C span, verified against
+the `../NetHack` clone (C wins).
+
+**What landed (comments / docstrings ONLY -- no code change, suite
+2705 -> 2705 green, mypy 180 files, flake8 + black clean; the 3
+`tests/test_skip_markers.py` tripwires verify every new marker
+parses):**
+
+1. **37 new `SKIP:` markers in `core/invent.py`** (36 docstring-level:
+   1 under the module docstring's new "Deferred C branches" block,
+   35 under their function docstrings; 0 code-site -- the module's
+   deferrals all live in docstrings), spanning three C files
+   (invent.c ×30, hack.c ×4, pickup.c ×3): the carry_obj_effects
+   figurine timeout (1189-1195), consume_obj_charge's unpaid / redraw
+   halves (1341-1345), addinv's quiver arms (1098-1106 / 1128-1140),
+   mergable's dropped rule-table arms (4450-4466 / 4470 / 4474 /
+   4478-4479 / 4495 / 4505-4516), merge_choice's shop juggling
+   (784-801), weight_cap's four skipped arms (hack.c 4313-4323 /
+   4325-4327 / 4331-4336 / 4297-4343), xprname's cost column
+   (2969-2979), is_inuse's tool_being_used half (2169), tool_being_used
+   (4761-4762), the doprwep / doprarm / doprring / dopramulet /
+   doprtool menu + uskin tails (4606-4624 / 4634-4648 / 4703-4724 /
+   4733-4744 / 4775-4778), count_buc / tally_BUCX / count_contents /
+   dotypeinv's shop and menu arms (3600-3601 / 3640-3643 / 3680-3688
+   / 3901-3925 / 3989-4003), allow_category's Cleric / ParanoidAutoAll
+   / pickup_prev arms (pickup.c 538-539 / 527-529 / 588-589) and the
+   getobj / ggetobj / askchain menu halves (1778-1829 / 1963-2001 /
+   2021-2026 / 2083-2085 / 2225-2231 / 2496-2507 / 2527-2528).
+2. **The `needs` vocabulary grew** with: timers, menu, poly,
+   airlevel+steed, wounded-legs, globby, burning, rotting, beliefs,
+   tools+leashes, uskin, justpicked, options, quiver (shop-billing
+   and roles reused from Wave 97).
+3. **Two corrections caught during the C verification (C wins):**
+   `tool_being_used`'s lamplit / LEASH arm is invent.c
+   **4761-4762** (the prose's function-span 4749-4763 covers the
+   whole function, the arm is the tail), and a first-draft claim of
+   an addinv_core0 "fumble lottery (1059-1070)" was DROPPED after
+   reading C -- there is no lottery in that span (1064-1067 is the
+   where-state panic and the LOST_EXPLODING refusal); the real
+   deferred addinv arms are the quiver-preference merge and the
+   thrown-ammunition setuqwep tail.
+
+**Verification:** comments-only -- no mutation check to make (the
+batch-1 rule); suite **2705 -> 2705 green** (the whole run; the 3
+marker tripwires included), mypy 180 files, flake8 + black clean.
+
+**Docs:** SKIP_AUDIT.md §3 records invent.py DONE and the remaining
+BIG-module list (the next smallest: `mthrowu.py` / `dogmove.py`,
+~15-20 sites); HANDOFF.md §2's status + §5's queue point at batch
+2's next module.
+
 ## Wave 97: the `named skip`-prose marking pass, batch 2 begins: lock.py (2705 green)
 
 **Why:** HANDOFF §5's priority queue: SKIP_AUDIT §3's marking pass

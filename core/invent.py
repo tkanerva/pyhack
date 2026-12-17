@@ -94,6 +94,47 @@ STUB / no-op hooks (named so the C call sites have a home):
 ``carry_obj_effects`` (the cursed-figurine transform timeout needs
 timeout.c), the ``maybe_unpaid`` half of ``consume_obj_charge`` (the
 shop, PLAN-SPECIAL-ROOMS).
+
+Deferred C branches (the marking pass, batch 2 -- the module's named
+skips as machine-readable ledger rows; every span verified against the
+C source, CHANGES.md Wave 98):
+
+    SKIP: invent.c 1189-1195 — needs timers — carry_obj_effects' cursed-figurine transform timeout (attach_fig_transform_timeout)
+    SKIP: invent.c 1341-1342 — needs shop-billing — consume_obj_charge's maybe_unpaid check_unpaid arm
+    SKIP: invent.c 1344-1345 — needs menu — consume_obj_charge's update_inventory redraw
+    SKIP: hack.c 4313-4323 — needs poly — weight_cap's Upolyd (nymph / cwt / size) arms
+    SKIP: hack.c 4325-4327 — needs airlevel+steed — weight_cap's Is_airlevel / strong-steed disjuncts (the Levitation half is live)
+    SKIP: hack.c 4331-4336 — needs wounded-legs — weight_cap's wounded-leg reduction (set_wounded_legs, PLAN-KICK.md)
+    SKIP: hack.c 4297-4343 — needs menu — weight_cap's boots-of-levitation sequencing save/restore (ga.afternmv == Boots_on)
+    SKIP: invent.c 4450-4466 — needs globby — mergable's LOST_EXPLODING / how_lost / globby arms
+    SKIP: invent.c 4470 — needs burning — mergable's lamplit term (no lit items in the port)
+    SKIP: invent.c 4474 — needs rotting — mergable's orotten term (no rotten food)
+    SKIP: invent.c 4478-4479 — needs roles — mergable's Role_if(PM_CLERIC) bknown guard (the demo hero is human)
+    SKIP: invent.c 4495 — needs timers — mergable's hatching-egg (timed) refusal
+    SKIP: invent.c 4505-4516 — needs shop-billing — mergable's burning-oil / same_price / omonst / omid arms
+    SKIP: invent.c 784-801 — needs shop-billing — merge_choice's shop-floor no_charge juggling (inhishop)
+    SKIP: invent.c 2969-2979 — needs shop-billing — xprname's cost column (the Iu/Ix unpaid listings)
+    SKIP: invent.c 1778-1829 — needs menu — getobj's command-queue / repeat half
+    SKIP: invent.c 1963-2001 — needs menu — getobj's '?' / '*' inventory menu
+    SKIP: invent.c 2021-2026 — needs menu — getobj's cnt <= 0 gold sub-arm and the LRS line (unreachable: a port count of 0 means "not given")
+    SKIP: invent.c 2083-2085 — needs beliefs — getobj's cursed-loadstone corpsenm kludge (canletgo's message)
+    SKIP: invent.c 2169 — needs tools+leashes — is_inuse's tool_being_used half (the port reads the worn mask alone)
+    SKIP: invent.c 2225-2231 — needs menu — ggetobj's take-off / identify ofilter arms
+    SKIP: invent.c 2496-2507 — needs menu — askchain's container-explode / unsplitobj arms (the port's caller acts on the snapshot)
+    SKIP: invent.c 2527-2528 — needs menu — askchain's per-class re-prompt (nextclass; the port walks one class list)
+    SKIP: invent.c 3600-3601 — needs roles — count_buc's Cleric bknown write
+    SKIP: invent.c 3640-3643 — needs roles+justpicked — tally_BUCX's Cleric bknown write and the pickup_prev (jcp) counter
+    SKIP: invent.c 3680-3688 — needs shop-billing — count_contents' costly_spot shoppy walk
+    SKIP: invent.c 3901-3925 — needs menu — dotypeinv's FULL / PARTIAL menustyle branch
+    SKIP: invent.c 3989-4003 — needs shop-billing — dotypeinv's 'u' / 'x' unpaid and bill arms
+    SKIP: invent.c 4761-4762 — needs tools+leashes — tool_being_used's lamplit / LEASH arms
+    SKIP: invent.c 4775-4778 — needs menu — doprtool's 52-letter lets[] overflow break
+    SKIP: invent.c 4634-4648 — needs uskin — doprarm's noarmor "embedded in your skin" tail
+    SKIP: invent.c 4703-4724 — needs menu — doprring's meat-ring use_inuse_mode switch and the Ring/Rings label
+    SKIP: invent.c 4606-4624 — needs menu — doprwep's dispinv_with_action menu half
+    SKIP: pickup.c 538-539 — needs roles — allow_category's Cleric set_bknown write
+    SKIP: pickup.c 527-529 — needs options — allow_category's ParanoidAutoAll disjunct (options.c is unported)
+    SKIP: pickup.c 588-589 — needs justpicked — allow_category's pickup_prev (just-picked) filter
 """
 
 from __future__ import annotations
@@ -368,6 +409,9 @@ def addinv(world: World, mon_id: str, item: Item) -> Item:
     registry, so the item is registered here whether or not it was
     already in it.  Returns the survivor -- the item itself, or the
     stack it merged into (C: the possibly-merged ``obj``).
+
+    SKIP: invent.c 1098-1106 — needs quiver — the quiver-preference merge arm (the port merges into the pack; no quiver)
+    SKIP: invent.c 1128-1140 — needs quiver — the thrown-ammunition auto-quiver arm (setuqwep)
     """
     mon = world.actors[mon_id]
     if item.carrier is not None:
@@ -547,6 +591,12 @@ def mergable(otmp: Item, obj: Item) -> bool:
     around the ``bknown`` / ``rknown`` / ``known`` comparisons are the
     property system's; as in C they are only compared when unsighted,
     so the port skips them (the sighted branch).
+
+    SKIP: invent.c 4470 — needs burning — the lamplit term (4470; no lit items in the port)
+    SKIP: invent.c 4474 — needs rotting — the orotten term (the FOOD arm; no rotten food)
+    SKIP: invent.c 4478-4479 — needs roles — the Role_if(PM_CLERIC) bknown guard (the demo hero is human)
+    SKIP: invent.c 4495 — needs timers — the hatching-egg (timed) refusal
+    SKIP: invent.c 4505-4516 — needs shop-billing — the burning-oil / same_price / omonst / omid arms
     """
     # C: `obj == otmp || obj->otyp != otmp->otyp || nomerge ||
     # !objects[obj->otyp].oc_merge`
@@ -618,6 +668,8 @@ def merge_choice(items: List[Item], obj: Item) -> Optional[Item]:
     Two C branches are dropped with their systems: the shop-floor
     ``no_charge`` juggling (the ``inhishop`` half needs ``shk.c``'s
     live bill) and the ``LOST_EXPLODING`` early return.
+
+    SKIP: invent.c 784-801 — needs shop-billing — the shop-floor no_charge juggling (inhishop)
     """
     if not items:
         return None
@@ -754,16 +806,28 @@ def weight_cap(mon: Monster) -> int:
     - the ``Upolyd`` arms (the nymph / cwt / size scaling, 4313-4323):
       the port has no polymorph (the hero is always ``PM_HUMAN``), so
       the branch is skipped.
+
+      SKIP: hack.c 4313-4323 — needs poly — the Upolyd (nymph / cwt / size) arms
+
     - the ``Levitation || Is_airlevel || strong steed`` arm (4325-4327):
       the air-level and steed tests need unported systems and are
       skipped; the Levitation half IS read (``props.has_property``),
       so a levitating actor does get ``MAX_CARR_CAP``.
+
+      SKIP: hack.c 4325-4327 — needs airlevel+steed — the Is_airlevel / strong-steed disjuncts (the Levitation half is live)
+
     - the wounded-leg reduction (4331-4336) is skipped: ``set_wounded_legs``
       is a named skip (PLAN-KICK.md), the hero never carries the state,
       so ``Flying``-gating it is moot.
+
+      SKIP: hack.c 4331-4336 — needs wounded-legs — the wounded-leg reduction (set_wounded_legs, PLAN-KICK.md)
+
     - the boots-of-levitation sequencing save/restore (4297-4306, 4339-4343)
       is skipped with the ``Boots_on`` side-effect machinery (worn.py
       STUB).
+
+      SKIP: hack.c 4297-4343 — needs menu — the boots-of-levitation sequencing save/restore (ga.afternmv == Boots_on)
+
     - the cap is floored at 1 (``max(carrcap, 1)``, C's "never return 0")
       and capped at ``MAX_CARR_CAP`` like C's 4329-4330.
     """
@@ -1030,6 +1094,8 @@ def xprname(
     needs the shop; it is dropped with PLAN-SPECIAL-ROOMS, and the
     ``CONTAINED_SYM`` / ``HANDS_SYM`` pseudo-letters come with the
     container and wield work.
+
+    SKIP: invent.c 2969-2979 — needs shop-billing — the cost column (the Iu/Ix unpaid listings)
     """
     text = doname(mon, item, quan) if txt is None else txt
     return let + " - " + text + ("." if dot else "")
@@ -1039,7 +1105,10 @@ def is_inuse(mon: Monster, item: Item) -> bool:
     """C: is_inuse (src/invent.c 2166-2170): a carried item the hero
     is wearing or wielding (PLAN-DROP phase C: the worn mask alone --
     W_WEAPONS covers the three weapon slots).  C also counts an active
-    lamp / leash (``tool_being_used``), which needs the tool port."""
+    lamp / leash (``tool_being_used``), which needs the tool port.
+
+    SKIP: invent.c 2169 — needs tools+leashes — C's tool_being_used half (the port reads the worn mask alone)
+    """
     return bool(item.owornmask & (W_ARMOR | W_ACCESSORY | W_WEAPONS))
 
 
@@ -1150,7 +1219,10 @@ def tool_being_used(mon: Monster, item: Item) -> bool:
     one.  C's ``obj == uwep`` read is the W_WEP bit here; the lamplit /
     LEASH arms are named skips (no lamp or leash machinery).  "Can't
     simply check obj->owornmask" -- C's note -- because a plain tool in
-    the pack is NOT in use."""
+    the pack is NOT in use.
+
+    SKIP: invent.c 4761-4762 — needs tools+leashes — C's lamplit / LEASH arms
+    """
     if item.owornmask & (W_TOOL | W_SADDLE):
         return True
     if item.oclass != int(ObjClass.TOOL):
@@ -1189,7 +1261,11 @@ def display_armor(mon: Monster) -> List[str]:
     uarmf, uarmu, 4671-4684) is the port's slot order.  The
     dispinv_with_action menu collapses to the same listing shape as
     the rest of the display group (the Divergences note: the port's
-    class headings, C's inuse_headers)."""
+    class headings, C's inuse_headers).
+
+    SKIP: invent.c 4634-4648 — needs uskin — the noarmor "embedded in your skin" tail
+    SKIP: invent.c 4606-4624 — needs menu — doprwep's dispinv_with_action menu half (the port always takes the prinv half)
+    """
     pieces: List[Item] = []
     for mask in (W_ARM, W_ARMC, W_ARMS, W_ARMH, W_ARMG, W_ARMF, W_ARMU):
         it = _slot(mon, mask)
@@ -1219,7 +1295,10 @@ def display_rings(mon: Monster) -> List[str]:
 def display_amulet(mon: Monster) -> List[str]:
     """C: dopramulet (src/invent.c 4730-4746) -- the worn amulet.
     C routes through dispinv_with_action (so 'm "' can reach it); the
-    port lists it the same way as the rest of the group."""
+    port lists it the same way as the rest of the group.
+
+    SKIP: invent.c 4733-4744 — needs menu — C's dispinv_with_action routing (the port lists it like the rest of the group)
+    """
     amul = _slot(mon, W_AMUL)
     if amul is None:
         return ["You are not wearing an amulet."]
@@ -1229,7 +1308,10 @@ def display_amulet(mon: Monster) -> List[str]:
 def display_tools(mon: Monster) -> List[str]:
     """C: doprtool (src/invent.c 4766-4787) -- the tools in use
     (tool_being_used).  C's 52-letter lets[] overflow break (4775-4778)
-    has no home in a Python list (named skip)."""
+    has no home in a Python list (named skip).
+
+    SKIP: invent.c 4775-4778 — needs menu — C's 52-letter lets[] overflow break
+    """
     tools = [it for it in mon.inventory if tool_being_used(mon, it)]
     if not tools:
         return ["You are not using any tools."]
@@ -1263,6 +1345,8 @@ def count_buc(
     so the parameter defaults to C's default).  C's Cleric arm (3600-
     3601, the per-item bknown write) is a named skip: no roles, and the
     write belongs to the identification system (PLAN-INVENT §7).
+
+    SKIP: invent.c 3600-3601 — needs roles — C's Cleric bknown write
     """
     count = 0
     for it in mon.inventory:
@@ -1294,7 +1378,10 @@ def tally_bucx(mon: Monster, goldx: bool = False) -> BucTally:
     always 0 in C; ``justpicked`` reads C's pickup_prev, no field).
     C's ``by_nexthere`` arm walks a floor pile's chain; the port's
     display group is pack-only (a floor tally would take the items_at
-    list -- no caller yet)."""
+    list -- no caller yet).
+
+    SKIP: invent.c 3640-3643 — needs roles+justpicked — C's Cleric bknown write and the pickup_prev (jcp) counter
+    """
     blessed = uncursed = cursed = unknown = 0
     for it in mon.inventory:
         if it.oclass == int(ObjClass.COIN):
@@ -1329,6 +1416,8 @@ def count_contents(
     3680-3693) need ``Item.unpaid`` -- PLAN-SPECIAL-ROOMS -- so the
     port counts EVERYTHING (C's everything=TRUE arm) and the shoppy
     costly_spot walk is a named skip.
+
+    SKIP: invent.c 3680-3688 — needs shop-billing — the costly_spot shoppy walk
     """
     count = 0
     for oid in container.contents:
@@ -1387,6 +1476,9 @@ def dotypeinv(
     PLAN-SPECIAL-ROOMS.  C's COIN_CLASS -> doprgold branch is inside
     `#if 0` (4009-4016) and stays dead: gold lists through its own
     class glyph like any other class.
+
+    SKIP: invent.c 3901-3925 — needs menu — the FULL / PARTIAL menustyle branch (query_category)
+    SKIP: invent.c 3989-4003 — needs shop-billing — the 'u' / 'x' unpaid and bill arms
     """
     if not mon.inventory:
         return TypePick([], "You aren't carrying anything.")
@@ -1703,6 +1795,10 @@ def allow_category(
     flag is accepted and never rejects, the C default state).  C's
     Cleric ``set_bknown`` write (538-539) is the identification
     system's, a named skip.
+
+    SKIP: pickup.c 538-539 — needs roles — C's Cleric set_bknown write
+    SKIP: pickup.c 527-529 — needs options — C's ParanoidAutoAll disjunct (options.c is unported)
+    SKIP: pickup.c 588-589 — needs justpicked — C's pickup_prev (just-picked) filter (the port accepts the flag, never rejects)
     """
     if not mc.any():
         return False
@@ -1797,6 +1893,9 @@ def select(
     (ui/prompts); C's command-queue half (1778-1829) and the
     ``?`` / ``*`` menu (1963-2001) have no port widget.
 
+    SKIP: invent.c 1778-1829 — needs menu — getobj's command-queue / repeat half
+    SKIP: invent.c 1963-2001 — needs menu — getobj's '?' / '*' inventory menu
+
     ``count`` is C's ``cnt`` (0 = no count given, C's ``cntgiven``);
     ``allow_count`` is C's GETOBJ_ALLOWCNT (the "No count allowed with
     this command." line, 1940-1942).  ``do_split`` is C's own
@@ -1814,6 +1913,9 @@ def select(
     (2028-2047) is C's own: only "throw" accepts counts on anything
     but coins, and a stack refuses "only have N and can only throw one
     at a time".
+
+    SKIP: invent.c 2021-2026 — needs menu — the cnt <= 0 gold sub-arm and the LRS line (unreachable: a port count of 0 means "not given")
+    SKIP: invent.c 2083-2085 — needs beliefs — the cursed-loadstone corpsenm kludge (canletgo's message)
     """
     mon = world.actors[mon_id]
     if not allow_count and count:
@@ -1924,7 +2026,10 @@ def ggetobj(world: World, mon: Monster, answer: str, goldx: bool = False) -> Kin
     wielding anything." and friends) is the take-off menu's, not
     here: the port's take-off answers its own refusals (core.worn).
     C's empty-pack line ("You have nothing to %s.", 2215-2219) is
-    ``select_many``'s (it owns the whole call)."""
+    ``select_many``'s (it owns the whole call).
+
+    SKIP: invent.c 2225-2231 — needs menu — C's take-off / identify ofilter arms (the port's take-off answers its own refusals, core.worn)
+    """
     del world, mon  # the parse reads the answer only (C's ofilter is
     # the take-off / identify menu's; no port caller yet)
     olets: List[int] = []
@@ -1996,6 +2101,9 @@ def select_many(
     (2421-2433 -- the snapshot pattern replaces it), the
     container-explode / unsplitobj arms (2496-2507 -- the caller acts
     on the snapshot) and the take-off / identify filters (2225-2231).
+
+    SKIP: invent.c 2527-2528 — needs menu — C's per-class re-prompt (nextclass; the port walks one class list)
+    SKIP: invent.c 2496-2507 — needs menu — C's container-explode / unsplitobj arms (the caller acts on the snapshot)
     """
     mon = world.actors[mon_id]
     if not mon.inventory:
