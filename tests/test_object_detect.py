@@ -1,0 +1,220 @@
+"""Tests for the all-class object detection (core/detect.py's
+object_detect; C: detect.c 602-789, the NULL-detector / class-0 path).
+
+C ground truth, arm by arm:
+
+* ``object_detect(NULL, 0)`` is the shared detection core of the
+  potion of seeing (potion.c 957), the crystal ball (detect.c 1345 /
+  1350) and the magic-mapping unlock of HANDOFF §5 step 1; the scroll's
+  own ``seffect_magic_mapping`` (read.c 2102-2154) still waits on
+  ``do_mapping``'s map overlay -- the SKIP row stays.
+* the stale sweep first (686): ``clear_stale_map(ALL_CLASSES, 0)`` --
+  the port's ALL_CLASSES arm wipes EVERY stale object glyph (C 271's
+  any-class sentinel).
+* the ct / ctu tally (643-652 floor + 668-684 monsters): every floor
+  item (the hero's square counts ctu), every monster-carried item
+  counts ct -- C's inner loop has NO break on the class-0 path (the
+  682 break belongs to the cursed / findgold arms).
+* the ladder (686-694), C's exact short-circuit shape
+  (``!clear_stale_map(...) && !ct``):
+  - nothing stale, no ct, no ctu -> C's 1 with NO line: C's
+    ``strange_feeling`` is gated on ``if (detector)`` (688-690) and
+    the detector is NULL here -- the silence is the pin;
+  - nothing stale, no ct, ctu -> "You sense objects nearby." (692),
+    C's 0;
+  - stale OR ct -> fall through to the detection line (780): "You
+    detect the presence / absence of objects." per ct, C's 0 -- the
+    STALE + empty case falls through too (the sweep changed the map,
+    so C shows it and says "absence").
+* the word (632-637): class 0 is "objects"; the Hallucination
+  override reads "something" (IS ported).
+
+Port renderings pinned here (each documented in the code):
+
+* the display half (cls / map_object / browse_map / map_redisplay,
+  696-775) is the named skip -- the next docrt() repaints; the lines
+  are C's;
+* the cursed / mimic / findgold monster arms (678-683), the steed arm
+  (665-666) and the do_dknown observation half are named skips;
+* the sweep is DRAW-FREE (C's all-class path spends no dice -- the
+  rnd(10) gold-pile draw at 770 is inside the skipped display half),
+  so the function takes NO rng parameter.
+"""
+
+from conftest import (
+    make_hero,
+    make_map,
+    make_monster,
+    make_world,
+)
+
+from core.detect import ALL_CLASSES, clear_stale_map, object_detect
+from core.events import MessageEvent
+from core.glyph import objclass_to_glyph
+from core.objects import ObjClass, ObjType
+from core.types import Item, ObjectType
+
+
+def object_item(id="obj_0", pos=None, carrier=None, oclass=ObjClass.WEAPON):
+    return Item(
+        id=id,
+        otype=ObjectType.WEAPON,
+        name="item",
+        otyp=int(ObjType.DAGGER),
+        oclass=int(oclass),
+        pos=pos,
+        carrier=carrier,
+    )
+
+
+def texts(events):
+    return [e.text for e in events if isinstance(e, MessageEvent)]
+
+
+# ------------------------------------------------------------
+# the ct / ctu tally and the ladder
+# ------------------------------------------------------------
+
+
+def test_object_detect_floor_object_is_present():
+    """C 643-652 + 780: an object on the floor away from the hero is
+    ct -- "You detect the presence of objects." and C's 0 (the display
+    half is the named skip)."""
+    w = make_world()
+    it = object_item(pos=(3, 2))
+    w.items[it.id] = it
+    events, detected = object_detect(w, w.hero)
+    assert texts(events) == ["You detect the presence of objects."]
+    assert detected == 0
+
+
+def test_object_detect_monster_carried_objects_count():
+    """C 668-684: a monster's pack counts -- and C's inner loop has NO
+    break on the class-0 path, so TWO carried items are still one
+    detection (the count only feeds the presence/absence word)."""
+    m = make_monster(kind="goblin", pos=(8, 4))
+    w = make_world(monsters=[m])
+    for i in range(2):
+        it = object_item(id=f"obj_{i}", carrier=m.id)
+        w.items[it.id] = it
+        m.inventory.append(it)  # make_world only packs hero-side items
+    events, detected = object_detect(w, w.hero)
+    assert texts(events) == ["You detect the presence of objects."]
+    assert detected == 0
+
+
+def test_object_detect_dead_monster_pack_does_not_count():
+    """C 669: DEADMONSTER monsters are skipped -- a dead monster's pack
+    is not detected (the level is then empty: C's 1, no line)."""
+    m = make_monster(kind="goblin", pos=(8, 4), alive=False)
+    w = make_world(monsters=[m])
+    it = object_item(carrier=m.id)
+    w.items[it.id] = it
+    m.inventory.append(it)
+    events, detected = object_detect(w, w.hero)
+    assert texts(events) == []
+    # C's 1: the silent nothing-detected arm
+    assert detected == 1
+
+
+def test_object_detect_only_under_hero_senses_nearby():
+    """C 686-694: the only object is under the hero's own square
+    (ctu) -- "You sense objects nearby." and C's 0."""
+    hero = make_hero()
+    it = object_item(pos=hero.pos)
+    w = make_world(hero=hero)
+    w.items[it.id] = it
+    events, detected = object_detect(w, w.hero)
+    assert texts(events) == ["You sense objects nearby."]
+    assert detected == 0
+
+
+def test_object_detect_nothing_is_silent_c_1():
+    """C 686-691: nothing anywhere -- C's strange_feeling line is
+    gated on ``if (detector)`` and the detector is NULL, so C prints
+    NOTHING and returns 1.  The port's answer is the empty event list
+    (the silence IS the pin -- a regression that adds a "You feel ..."
+    line fails here)."""
+    w = make_world()
+    events, detected = object_detect(w, w.hero)
+    assert events == []
+    assert detected == 1  # C's 1 -- nothing was detected
+
+
+def test_object_detect_hallucination_says_something():
+    """C 632-633: the Hallucination override reads "something" -- both
+    the sense-nearby and the detect lines carry it."""
+    w = make_world()
+    w.hero.hallucinating = 10
+    it = object_item(pos=(3, 2))
+    w.items[it.id] = it
+    events, _ = object_detect(w, w.hero)
+    assert texts(events) == ["You detect the presence of something."]
+
+    hero = make_hero(hallucinating=10)
+    it2 = object_item(id="obj_1", pos=hero.pos)
+    w2 = make_world(hero=hero)
+    w2.items[it2.id] = it2
+    events2, _ = object_detect(w2, w2.hero)
+    assert texts(events2) == ["You sense something nearby."]
+
+
+# ------------------------------------------------------------
+# the stale sweep (ALL_CLASSES arm)
+# ------------------------------------------------------------
+
+
+def test_object_detect_stale_glyph_wiped_and_absence():
+    """C 686 + 271: a remembered object glyph with nothing on the floor
+    is stale -- the sweep wipes it and the ladder FALLS THROUGH (C's
+    short-circuit: a stale sweep means the map changed, so C shows it
+    and says "absence")."""
+    m = make_map(6, 6)
+    w = make_world(map=m)
+    tile = m.tile_at((3, 2))
+    tile.glyph = objclass_to_glyph(int(ObjClass.FOOD))
+    events, detected = object_detect(w, w.hero)
+    assert texts(events) == ["You detect the absence of objects."]
+    assert detected == 0
+    # the stale glyph is wiped by the sweep
+    assert tile.glyph != objclass_to_glyph(int(ObjClass.FOOD))
+
+
+def test_clear_stale_map_all_classes_matches_any_object_glyph():
+    """C 271 (oclass == ALL_CLASSES): the any-class sentinel matches an
+    object glyph of ANY class -- a gem glyph is stale like a food one
+    (the port's check_map_spot arm)."""
+    m = make_map(6, 6)
+    w = make_world(map=m)
+    tile = m.tile_at((3, 2))
+    tile.glyph = objclass_to_glyph(int(ObjClass.GEM))
+    assert clear_stale_map(w) is True  # the default arg IS ALL_CLASSES
+    assert tile.glyph != objclass_to_glyph(int(ObjClass.GEM))
+
+
+def test_clear_stale_map_class_filter_still_narrows():
+    """The gold / food scrolls' class-filtered sweep is unchanged: a
+    glyph of ANOTHER class is not stale for it."""
+    m = make_map(6, 6)
+    w = make_world(map=m)
+    tile = m.tile_at((3, 2))
+    tile.glyph = objclass_to_glyph(int(ObjClass.FOOD))
+    assert clear_stale_map(w, int(ObjClass.POTION)) is False
+    assert tile.glyph == objclass_to_glyph(int(ObjClass.FOOD))
+
+
+def test_all_classes_is_c_sentinel():
+    """C detect.c 65: ``#define ALL_CLASSES (MAXOCLASSES + 1)`` -- the
+    sentinel is NOT a class index (MAXOCLASSES is 18)."""
+    assert ALL_CLASSES == 19
+
+
+def test_object_detect_is_draw_free():
+    """The all-class path spends no dice (C's rnd(10) at 770 is inside
+    the skipped display half) -- the function takes NO rng parameter at
+    all; this pin documents the shape (a future rng parameter would be
+    a fidelity drift to explain)."""
+    import inspect
+
+    params = list(inspect.signature(object_detect).parameters)
+    assert params == ["world", "mon"], params

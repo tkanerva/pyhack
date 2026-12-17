@@ -137,6 +137,26 @@ STUBs of the group (named, never silently skipped):
   - C's gk.known / trycall sighting bookkeeping: no such global in the
     port (the scroll-discovery system's own rows carry it).
 
+The all-class object detection (Wave 122, the magic-mapping unlock):
+
+  src/detect.c  object_detect()      602-789: the detection core --
+                                      the NULL-detector / class-0 path
+                                      (the potion of seeing's and the
+                                      crystal ball's shared read; the
+                                      scroll of magic mapping's own
+                                      seffect still waits on
+                                      do_mapping's map overlay)
+  src/detect.c  ALL_CLASSES          65: the clear_stale_map any-class
+                                      sentinel (MAXOCLASSES + 1), read
+                                      by check_map_spot's 271 arm
+
+Its STUBs (named in the function docstring, never silently skipped):
+the display half (cls / map_object / browse_map / map_redisplay --
+the same named skip as the gold / food scrolls), the boulder /
+def_oc_syms symbol half, the do_dknown / observe_recursively
+observation half, the steed arm and the cursed / mimic / findgold
+monster arms.
+
 Simplifications (documented, not bugs):
 
   - the search keys off the terrain the level generator already wrote,
@@ -155,7 +175,7 @@ from typing import List, Optional
 
 from .events import Event, MessageEvent, TrapSeenEvent
 from .glyph import glyph_is_object, glyph_to_objclass
-from .hacklib import an, is_blind, is_confused
+from .hacklib import an, is_blind, is_confused, is_hallucinating
 from .mklev import cvt_sdoor_to_door
 from .mondata import hides_under, is_hider
 from .monst import monname
@@ -176,6 +196,7 @@ __all__ = [
     "food_detect",
     "gold_detect",
     "mfind0",
+    "object_detect",
     "object_in_class",
     "sense_trap",
     "strange_feeling",
@@ -617,19 +638,38 @@ def check_map_spot(world: World, pos: Pos, oclass: int) -> bool:
     tile = world.map.tile_at(pos)
     if not glyph_is_object(tile.glyph):
         return False
-    shown = glyph_to_objclass(tile.glyph)
-    if shown != int(oclass):
+    # C 271: the ALL_CLASSES sentinel matches ANY object glyph (C's
+    # own arm also spares a monster-carried item -- the dead m_at arms,
+    # named in clear_stale_map's docstring)
+    if oclass != ALL_CLASSES and glyph_to_objclass(tile.glyph) != int(oclass):
         return False
     return not world.items_at(pos)
 
 
-def clear_stale_map(world: World, oclass: int) -> bool:
+# C: detect.c 65 -- `#define ALL_CLASSES (MAXOCLASSES + 1)`: the
+# clear_stale_map argument that means "every object class" (C 686:
+# `!class ? ALL_CLASSES : class` for object_detect's all-class read).
+# The value is C's (19, NOT a class index): check_map_spot reads it as
+# the any-class sentinel (C 271).
+ALL_CLASSES = 19
+
+
+def clear_stale_map(world: World, oclass: int = ALL_CLASSES) -> bool:
     """C: clear_stale_map (detect.c 317-331) -- the whole-map sweep
     before a detection: remove every stale display of `oclass` objects
     so it cannot reappear once the detection completes.  TRUE when a
     change was made.  C's walk is x 1..COLNO-1 / y 0..ROWNO-1;
     (0, y) is the port's left wall column, which never holds an object
-    glyph, so the port walks the whole grid (same result)."""
+    glyph, so the port walks the whole grid (same result).
+
+    ``ALL_CLASSES`` (the default, C 686's object_detect read) keeps
+    C's stale-by-construction rule of check_map_spot's docstring
+    (the port's memory only ever holds FLOOR items, so an object glyph
+    on a square with no floor item is stale).  The named skip: C's
+    m_at monster-carrying arms (272-273 / 297-302) also spare a
+    displayed class member a monster is CARRYING -- no monster in the
+    port ever carries a floor-displayed item, so the arms are dead
+    here (recorded, not lost)."""
     from .display import unmap_object
 
     change_made = False
@@ -924,6 +964,8 @@ def food_detect(world: World, mon: Monster, sobj: Item) -> "tuple[List[Event], i
     # overlay is the named skip: docrt repaints)
     events = []
     if sobj is not None:
+        # (the `detector`-NULL spell caller's "You sense %s." arm has
+        # no scroll caller yet -- C's crystal ball / spell paths)
         if sobj.blessed:
             events.append(
                 MessageEvent(
@@ -938,3 +980,105 @@ def food_detect(world: World, mon: Monster, sobj: Item) -> "tuple[List[Event], i
         events.append(MessageEvent(f"You sense {what}."))
     # C: exercise(A_WIS, TRUE) -- named skip (no attribute exercise)
     return events, 0
+
+
+def object_detect(world: World, mon: Monster) -> "tuple[List[Event], int]":
+    """C: object_detect (detect.c 602-789) -- the all-class (class 0)
+    read with a NULL detector: the shared detection core of the potion
+    of seeing (potion.c 957), the crystal ball (detect.c 1345 / 1350)
+    and the magic-mapping unlock of HANDOFF §5 step 1.  The scroll's
+    own seffect (read.c 2102-2154) still waits on do_mapping's map
+    overlay -- the SKIP row stays (the seffect's ladder is C's
+    do_mapping, NOT this function).  Returns C's answer pair (events,
+    C's int): detected (0) / nothing detected (1).
+
+    C's ladder, arm by arm:
+
+    - the stale sweep (686): ``clear_stale_map(ALL_CLASSES, 0)`` --
+      the port's ALL_CLASSES arm wipes every stale object glyph;
+    - the ct / ctu tally (643-652 floor + 654-663 buriedobjlist +
+      668-684 monsters): every floor item (the hero's square counts
+      ctu), every monster-carried item (ct); the cursed / mimic /
+      gold-carrier monster arms (678-683) are named skips (no mimic
+      state; the findgold arm needs the display half to mean anything
+      and the display walk's gold pile is skipped there too);
+    - the ladder (686-694), C's exact shape -- the sweep runs INSIDE
+      the gate (`!clear_stale_map(...) && !ct` short-circuits), so:
+      no stale and no ct and no ctu -> C's 1 with NO line (C calls
+      ``strange_feeling`` ONLY ``if (detector)``, 688-690, and the
+      detector is NULL here -- a test pins the silence); no stale,
+      no ct, ctu -> "You sense objects nearby." (692), C's 0;
+      stale OR ct -> fall through to the detection line (780):
+      "You detect the presence / absence of objects." per ct, C's 0
+      -- note the STALE + empty case falls through too (the sweep
+      changed the map, so C shows it and says "absence" -- the port
+      keeps that);
+    - the display half (cls / unconstrain_map / the buried + floor +
+      monster map_object walks 696-775 / browse_map / map_redisplay)
+      is the named skip -- the port has no detection overlay; the
+      next display.docrt() paints the real floor contents, and the
+      stale sweep above already wiped the memory of what is gone.
+
+    Named skips (the module docstring names the group): the boulder /
+    def_oc_syms symbol half (622-637: no user-defined glyphs, so the
+    "and/or large stones" suffix never fires), the do_dknown /
+    observe_recursively observation half (639-641 / 650-651 / 661-662
+    / 675-676: needs the blessed-detector discovery plumbing -- the
+    appearance-layer wave), the steed arm (665-666), the cursed
+    mimic / findgold monster arms (678-683) and the whole display
+    half (696-775, 776-779: the newsym / TER_MON tail rides with it).
+    C's illegal-class `impossible()` guard (617-620) has no port
+    counterpart -- the callers pass a class constant.
+
+    `stuff` (632-637) is "objects" on this path (class 0); C's
+    Hallucination override ("something") IS ported.  There is NO rng
+    parameter: C's all-class object_detect spends no dice on this
+    path (the `rnd(10)` gold-pile draw at 770 is inside the skipped
+    display half), so an empty SeqRng caller is the tripwire and the
+    confused / cursed scroll's confusion dice land in core.scrolls."""
+    hero = world.hero
+    # C 632-637: the word -- class 0 is "objects"; the Hallucination
+    # override reads "something".  (The boulder suffix, 636-637, is
+    # the named skip: boulder stays 0 with no user glyphs.)
+    stuff = "something" if is_hallucinating(mon) else "objects"
+    # (the stale sweep's answer stays LIVE -- C's own gate reads it)
+    # C 686: the all-class stale sweep -- the answer is LIVE (C's own
+    # gate reads it); C 643-652: the floor walk (the port has no
+    # buried-object state -- the 654-663 buriedobjlist walk is part of
+    # that named skip)
+    stale = clear_stale_map(world)
+    ct = 0
+    ctu = 0
+    for it in _floor_items(world):
+        if it.pos == hero.pos:
+            ctu += 1
+        else:
+            ct += 1
+    # C 668-684: the monster walk -- C's inner loop counts EVERY
+    # carried item (class 0 matches all, no break; the 682 break is
+    # the cursed / findgold arms' own exit).  C's DEADMONSTER /
+    # PARKEDMONSTER filter is the port's flat actor list's answer;
+    # the cursed M_AP_OBJECT / findgold arms are the named skips.
+    for m in _live_monsters(world):
+        ct += len(m.inventory)
+
+    if not stale and not ct:
+        # C 686-694: nothing on the map changed and nothing is out
+        # there
+        if not ctu:
+            # C 687-691: nothing detected.  C's strange_feeling line
+            # is gated on `if (detector)` and the detector is NULL on
+            # this path -- C prints NOTHING and returns 1 (the silence
+            # is the pin; a detector-carrying caller would get
+            # strange_feeling's line -- the detector arms are the
+            # named skips above).
+            return [], 1
+        # C 692-693: everything is under the hero's own square
+        return [MessageEvent(f"You sense {stuff} nearby.")], 0
+    # C 696-775: the display half -- the named skip (docrt repaints).
+    # C 776-779: the newsym(u.ux, u.uy) / TER_MON tail -- rides with it.
+    # C 780-783: the detection line (the stale-but-empty case falls
+    # through here too -- C shows the swept map and says "absence")
+    return [
+        MessageEvent(f"You detect the {'presence' if ct else 'absence'} of {stuff}.")
+    ], 0

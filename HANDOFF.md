@@ -13,113 +13,65 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 121, the scroll of food detection): a
-FEATURE wave.**
-`core/detect.py` gains `food_detect` (detect.c 478-594 -- the
-confused / cursed reader flips the search class to POTION_CLASS and
-the word to "something" IN PLACE, 484-486: unlike the gold scroll
-there is NO trap_detect detour; the stale sweep's answer is LIVE here
--- it feeds the message ladder; the ct / ctu tally walks with C's
-`(!ct || !ctu)` loop exit; the three-arm ladder: the stale "sense a
-lack of" arm with the blessed tingle, the "Your nose twitches."
-twitch arm through `strange_feeling` (the useup), the `!ct` "smell
-food nearby." arm and the detected tingle-and-smell ladder; the ct >
-0 display half, the steed arm, `gk.known` and the `flags.beginner`
-save/restore are named skips; DRAW-FREE -- an empty SeqRng is the
-tripwire).  `core/scrolls.py` lands `_seffect_food_detection`
-(read.c 2046-2053) + the dispatch branch (the same `*sobjp = 0`
-discipline as the gold scroll -- the FIRE / identify precedent); the
-STUB list shrinks to four handlers.  `You.uedibility` finally has a
-writer (via `you(mon)`).  `conftest.make_world` gives a hand-built
-hero Monster a default `You` extra (the accessor's assert is the
-tripwire that caught the gap).  `tests/test_food_detect.py` = 14
-tests.  Suite 2743 -> 2757 green, mypy clean (183 files), flake8 +
-black clean.  Mutation check: 3 of 3 caught (drop the confused/cursed
-class flip -> 4 fail; drop `clear_stale_map` -> 2; drop the
-`uedibility` write -> 1); restore -> green.  Ledger UNCHANGED: 1636
-rows, 409 tokens, 0 malformed (the `read.c 2046-2053` row was scrubbed
-in Wave 120; no `detect.c 478-594` row ever existed).  `LANDED_SYSTEMS`
-UNCHANGED.  No PLAN status header changed (no PLAN tracks the
-detect scrolls' STUB list -- ARCHITECTURE.md's queue item 2 carries
-it and was updated: "the last four scroll STUBs").
+**Current tree state (Wave 122, the all-class object detection --
+the magic-mapping unlock): a FEATURE wave.**
+`core/detect.py` gains `object_detect` (detect.c 602-789, the
+NULL-detector / class-0 path -- the shared detection core of the
+potion of seeing, potion.c 957, and the crystal ball, detect.c
+1345/1350).  READING THE C FIRST: the scroll's own
+`seffect_magic_mapping` (read.c 2102-2154) does NOT call
+`object_detect` -- its ladder is `do_mapping()` (the map-overlay
+walk the port has no window for), so the `read.c 2102-2154` SKIP row
+STAYS (its note now says so).  What landed: the word ladder (class 0
+= "objects"; C's Hallucination "something" override IS ported); the
+ALL_CLASSES stale sweep with its answer LIVE (C's own gate
+`!clear_stale_map(...) && !ct` short-circuits -- the stale-but-empty
+case falls through to the "absence" line); the ct / ctu tally (floor
+items, hero's square = ctu; every monster-carried item = ct, no
+break on the class-0 path); and the three-arm answer: the SILENT C 1
+(C's `strange_feeling` is gated on `if (detector)` and the detector
+is NULL -- the port prints NOTHING, a pin), "You sense objects
+nearby.", "You detect the presence / absence of objects."  Named
+skips (docstring): the display half (the gold / food scrolls' same
+skip), the boulder / def_oc_syms symbol half, the do_dknown /
+observe_recursively observation half, the steed arm, the cursed /
+mimic / findgold monster arms.  DRAW-FREE -- no rng parameter, pinned
+by signature.  `ALL_CLASSES` (C detect.c 65, MAXOCLASSES + 1 = 19, NOT
+a class index) + `check_map_spot`'s any-class arm (C 271); the class
+filter still narrows for the gold / food scrolls.  `tests/test_object_detect.py`
+= 11 tests.  Suite 2757 -> 2768 green, mypy clean (184 files), flake8
++ black clean.  Mutation check: 3 of 3 caught (drop the monster walk;
+drop the hallucination override; drop the stale sweep) -> 1 / 1 / 1
+fail; restore -> green.  Ledger UNCHANGED: 1636 rows, 409 tokens, 0
+malformed (no `detect.c 602-789` row ever existed; the
+`read.c 2102-2154` row stays).  `LANDED_SYSTEMS` UNCHANGED.
+ARCHITECTURE.md's queue item 2 updated in the same commit (the
+seffect STUB count stays four -- only the detection core landed).
 
-**Previous round (Wave 120, the gold-detection scroll + the
-detection-map group): a FEATURE wave.**
-`core/detect.py` gains the detection-map group -- `object_in_class`
-(o_in's container chain), `check_map_spot` / `clear_stale_map` (the
-stale-memory sweep through the new `display.unmap_object`),
-`strange_feeling` (the failure line + the detector's useup),
-`sense_trap`, `trap_detect` (the cursed / confused toes arm) and
-`gold_detect` (draw-free; the outgoldmap display arm and the steed /
-gold-golem arms are named skips).  `core/scrolls.py` lands
-`_seffect_gold_detection` (read.c 2035-2044; the effect returns C's
-`(events, detected)` pair and the dispatch skips doread's useup on
-the failure arm -- the FIRE / identify precedent).  `core/display.py`
-gains `unmap_object` and a docrt fix (the remembered object per
-square now goes through `object_at` -- the vobj_at freshness rule;
-a CARRIED hand-built item no longer leaks into the memory).  `core/glyph.py`
-gains `glyph_to_objclass`.  `You.uedibility` is FILED (no writer yet
--- the food-detection wave's tingle state; the shape tripwires took
-it as designed).  `tests/test_gold_detect.py` = 17 tests.  Suite
-2726 -> 2743 green, mypy clean (182 files), flake8 + black clean.
-Mutation check: 3 of 4 mutations caught (drop the confused/cursed
-arm; drop `sense_trap`; drop `clear_stale_map`); the `*sobjp = 0`
-skip's mutation is MASKED -- `invent.delobj` is idempotent, so the
-end state is identical (recorded in the test's docstring).  Ledger
-**1636 rows, 409 tokens, 0 malformed** (new token `beginner-option`).
-`LANDED_SYSTEMS` is UNCHANGED: no landed token's rows were closed
-(the map-display rows stay -- the overlay half is still absent).
+**Previous round (Wave 121, the scroll of food detection): a FEATURE
+wave.**  `core/detect.py` gains `food_detect` (detect.c 478-594: the
+confused / cursed reader flips the class to POTION_CLASS in place; the
+stale sweep's answer LIVE; the ct / ctu tally with C's `(!ct || !ctu)`
+exit; the three-arm ladder) + `_seffect_food_detection` (read.c
+2046-2053, the `*sobjp = 0` discipline).  `You.uedibility` got its
+writer; `conftest.make_world` defaults a `You` extra onto a hand-built
+hero.  14 tests; suite 2743 -> 2757; mutations 3/3 caught.
 
-**Older (Wave 119, the identification system part 1 --
-the identify scroll + the identify machinery): a FEATURE wave.**
-`core/invent.py` gains the identification group -- `not_fully_identified`
-(objnam.c 1810-1843: the known/dknown/bknown/name hallmarks, the
-container/box cknown/lknown pair, `rknown` for the damageable classes),
-`set_cknown_lknown`, `fully_identify_obj` (a `DiscoveryEvent` intent --
-the choke point is still the single writer), `identify` (fully identify,
-then `prinv`), `count_unidentified`, `identify_pack` (C's three arms;
-the ggetobj/menu_identify prompt is the decision-5 collapse: the first
-`id_limit` unidentified items in pack order) and `type_name_known`.
-`Item.rknown` / `Item.lknown` are new (types.py) and `DiscoveryEvent`
-gains `mark_bknown` / `mark_rknown` / `mark_cknown` (applied in
-`rules.apply_discovery`).  `core/scrolls.py` lands `_seffect_identify`
-(read.c 2055-2100) + `_learnscrolltyp` (read.c 57-66: `makeknown` +
-`more_experienced(0, 10)`): the scroll uses itself up FIRST (the FIRE
-precedent, so the caller's useup is skipped), the confused /
-cursed-unknown disclosure arm with its early return, the cval lottery,
-and the dispatch branch.  `tests/test_identify.py` = 16 new tests.
-Suite 2710 -> 2726 green, mypy clean (181 files), flake8 + black clean.
-Mutation check: 3 mutations (drop the confused/cursed early return;
-ignore the id_limit branch; drop `mark_bknown`) -> 9 new tests fail ->
-restore -> green.  Ledger **1632 rows, 408 tokens, 0 malformed** pinned
-(1628 - the `read.c 2055-2100 -- needs identification` row + 5 new
-verified rows: objnam.c 1828-1829 artifacts, invent.c 2635-2636
-artifacts, invent.c 2640-2641 typed-eggs, invent.c 2772-2784 menu,
-read.c 2090-2091 luck).  `LANDED_SYSTEMS` is UNCHANGED: the token
-`identification` is still used by the four ring-rung rows
-(`charge_ok` 689-725 x2, `recharge` 802-834, `read.c 729-1009`), and
-the oracle's soundness test rejects a key no row uses -- their real
-blocker is the `oc_charged` ring state, not the identify scroll.
+**Known gap (NOT a ledger row -- pre-existing, no `needs` token fits):**
+`doread`'s generic confused-reader line (C read.c 628-634, "Being
+confused, you mispronounce the magic words...") is not printed by
+`read_scroll` at all -- for ANY scroll.  Fixing it touches every
+existing confused-scroll test's exact event list; it should be its own
+small wave with a new `needs` token (add it to `KNOWN_NEED_TOKENS` +
+the pinned count).
 
-**Known gap left by this wave (NOT marked with a ledger row -- pre-
-existing, and none of the existing `needs` tokens fits):** `doread`'s
-generic confused-reader line (C read.c 628-634, "Being confused, you
-mispronounce the magic words...") is not printed by `read_scroll` at
-all -- for ANY scroll.  Fixing it will touch every existing confused-
-scroll test's exact event list; it should be its own small wave with a
-new `needs` token (add it to `KNOWN_NEED_TOKENS` + the pinned count).
-
-**Previous round (Wave 118, `--retired` mode in `tools/list_skips.py`):**
-the `needs` oracle (`LANDED_SYSTEMS` 15 tokens = 159 candidate rows,
-`KNOWN_NEED_TOKENS` 408 tokens, `--retired`, 5 tests; that round also
-rescued an interrupted session).
-
-**Next:** the magic-mapping unlock (`object_detect`, detect.c
-602-800 -- the `read.c 2102-2154` row stays; the identification system
-is its other half, landed in Wave 119) and then the appearance layer
-(`doname`'s BUC gate on `bknown` -- core.objnam still reads it "always
-known").  The candidate shortlist is `tools/list_skips.py --retired`
-(159 rows across 15 landed tokens; the histogram is in Wave 118's
+**Next:** the appearance layer (`doname`'s BUC gate on `bknown` --
+core.objnam still reads it "always known") and the map-overlay
+display half (`do_mapping` / `map_object` / the detection overlay)
+that finally closes the `read.c 2102-2154` row; the potion of seeing
+(`peffect_object_detection`, potion.c 954-961) is the next caller of
+`object_detect`.  The candidate shortlist is
+`tools/list_skips.py --retired` (the histogram is in Wave 118's
 CHANGES entry).
 Lessons that still bind for the feature waves: check the CURRENT ledger
 rows BEFORE adding a row (Wave 109); a drafted row must be C-CHECKED
@@ -393,19 +345,25 @@ tripwire fails otherwise).
 
 **The `--retired` step is DONE (Wave 118), the marking pass is DONE
 (Wave 117), the identification system part 1 is DONE (Wave 119), the
-gold-detection scroll + the detection-map group are DONE (Wave 120)
-and the food-detection scroll is DONE (Wave 121) -- stay on the
-feature queue.**  The candidate shortlist is
-`tools/list_skips.py --retired` (the histogram is in Wave 118's
-CHANGES entry).
+gold-detection scroll + the detection-map group are DONE (Wave 120),
+the food-detection scroll is DONE (Wave 121) and the all-class
+`object_detect` core is DONE (Wave 122) -- stay on the feature queue.**
+The candidate shortlist is `tools/list_skips.py --retired` (the
+histogram is in Wave 118's CHANGES entry).
 
-1. **The magic-mapping unlock** (`object_detect`, detect.c 602-800 --
-   the `read.c 2102-2154` row stays; the identification system is its
-   other half, landed in Wave 119) and then **the appearance layer**
-   (`doname`'s BUC gate on `bknown`).  The remaining scroll STUBs are
-   `seffect_amnesia` (the spell-forget system), `seffect_genocide`
-   (the monster-generation system) and `seffect_stinking_cloud` (the
-   gas-cloud / region machinery).
+1. **The potion of seeing** (`peffect_object_detection`, potion.c
+   954-961 -- the FIRST caller of the landed `object_detect`; its
+   `exercise(A_WIS, TRUE)` tail is the module's standing skip) --
+   the easy rung -- and then **the appearance layer** (`doname`'s BUC
+   gate on `bknown`; the do_dknown / observe_recursively observation
+   half of `object_detect` waits on it) and then **the map-overlay
+   display half** (`do_mapping` / `map_object` / the detection
+   overlay -- this closes the `read.c 2102-2154` row).  The remaining
+   scroll STUBs are `seffect_amnesia` (the spell-forget system),
+   `seffect_genocide` (the monster-generation system) and
+   `seffect_stinking_cloud` (the gas-cloud / region machinery);
+   `seffect_magic_mapping` itself stays a STUB until the map overlay
+   lands.
 2. **Then the rest of the queue**: the polymorph wave, the monster-AI
    residues, the genesis residue, PLAN-SPLEV.md, the endgame surface
    and the gods, one home per C function, and the ring / `#adjust` /

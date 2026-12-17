@@ -5,6 +5,71 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 122: the all-class object detection -- the magic-mapping unlock (2768 green)
+
+**Why:** HANDOFF §5 step 1: the magic-mapping unlock names
+`object_detect` (detect.c 602-800).  Reading the C first showed the
+scroll's own `seffect_magic_mapping` (read.c 2102-2154) does NOT call
+`object_detect` -- its ladder is `do_mapping()` (the map-overlay walk
+the port has no window for), so the `read.c 2102-2154` SKIP row
+STAYS.  What the unlock names is the shared detection core itself:
+`object_detect(NULL, 0)` -- the all-class read with no detector --
+which is the potion of seeing's (potion.c 957) and the crystal ball's
+(detect.c 1345/1350) path, and the machinery every detection scroll
+group grows on.  This wave lands that core; the scroll seffect and
+the potion / crystal-ball callers are later rungs.
+
+**What landed:**
+
+1. **`core/detect.py`'s `object_detect`** (C detect.c 602-789, the
+   NULL-detector / class-0 path): the word ladder (class 0 is
+   "objects"; C's Hallucination "something" override IS ported);
+   the ALL_CLASSES stale sweep with its answer LIVE (C's own gate
+   `!clear_stale_map(...) && !ct` short-circuits -- the stale-but-empty
+   case falls through to the "absence" line, C shows the swept map);
+   the ct / ctu tally (floor items, the hero's square counts ctu;
+   every monster-carried item counts ct -- C's inner loop has no
+   break on the class-0 path); and the three-arm answer: the silent
+   C 1 (C's `strange_feeling` is gated on `if (detector)` and the
+   detector is NULL -- the port prints NOTHING, a pin), "You sense
+   objects nearby." (the ctu arm), "You detect the presence / absence
+   of objects." (780).  Named skips (all in the docstring): the
+   display half (cls / map_object / browse_map / map_redisplay -- the
+   gold / food scrolls' same skip), the boulder / def_oc_syms symbol
+   half, the do_dknown / observe_recursively observation half, the
+   steed arm, the cursed / mimic / findgold monster arms.  DRAW-FREE
+   (C's rnd(10) at 770 is inside the skipped display half) -- the
+   function takes NO rng parameter, pinned by signature.
+2. **`core/detect.py`'s `ALL_CLASSES` + the `check_map_spot` /
+   `clear_stale_map` any-class arm** (C detect.c 65 `#define
+   ALL_CLASSES (MAXOCLASSES + 1)` and check_map_spot's 271 arm): the
+   sentinel is 19, NOT a class index; `clear_stale_map`'s default is
+   now ALL_CLASSES and the class filter still narrows for the gold /
+   food scrolls (a test pins both directions).
+3. **`tests/test_object_detect.py`**: 11 tests -- the four ladder
+   answers (floor / monster-carried / under-hero / nothing-silent),
+   the dead-monster filter, the hallucination word on both lines, the
+   stale glyph wipe + absence fall-through, the ALL_CLASSES
+   any-class sweep and the still-narrowing class filter, the
+   sentinel value, and the draw-free signature pin.
+
+**Verification:** whole suite 2757 → 2768 green, mypy clean (184
+files), flake8 + black clean.  Mutation check (3: drop the monster
+walk; drop the hallucination override; drop the stale sweep) → 1 / 1
+/ 1 new tests fail → restore → green.  Ledger UNCHANGED: the
+`read.c 2102-2154` row STAYS (the seffect waits on do_mapping's map
+overlay -- its docstring now says so); no new row was needed (no
+`detect.c 602-789` row ever existed); 1636 rows, 409 tokens, 0
+malformed (skip_marker gate green).  `LANDED_SYSTEMS` UNCHANGED.
+ARCHITECTURE.md's queue item 2 updated (the seffect STUB count stays
+four -- the seffect itself did not land, only its detection core).
+
+**Next:** the appearance layer (`doname`'s BUC gate on `bknown`) and
+the map-overlay display half (`do_mapping` / `map_object` / the
+detection overlay) that finally closes the `read.c 2102-2154` row;
+the potion of seeing (peffect_object_detection, potion.c 954-961) is
+the next caller of `object_detect`.
+
 ## Wave 121: the scroll of food detection (2757 green)
 
 **Why:** HANDOFF §5 step 1: food_detect is the dependency-order pick
