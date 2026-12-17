@@ -51,7 +51,7 @@ Included (in C's order):
 
 STUBs / named skips (each with its C span; none is silent):
 
-  - the resume branch (lock.c 405-425, `gx.xlock.usedtime &&
+  - the resume branch (lock.c 380-403, `gx.xlock.usedtime &&
     picktyp == gx.xlock.picktyp`): C's lock-picking context is a
     GLOBAL (gx.xlock) that survives an interruption, so a second `a`
     on the same tool resumes it ("You resume your attempt at ...").
@@ -59,19 +59,27 @@ STUBs / named skips (each with its C span; none is silent):
     with the occupation (the _meal pattern), so there is nothing to
     resume -- an interrupted attempt simply ends (C's reset_pick,
     which the OccupationStopped handler IS).
-  - the magic-key arms (lock.c 118-146 and 466): is_magic_key() is
-    the Master Key of Thievery / Orcus, and the port has no artifact
-    system (Item.oartifact is accepted and always 0).
-  - the autounlock machinery (the `flags.autounlock` arms, doopen's
-    follow-up and do_loot_cont's callers, the `rx / container`
-    parameters): no autounlock option exists in the port, so pick_lock
-    is only ever reached the doapply way (rx == 0, container == None).
-  - `autokey()` (lock.c 282-336): its only caller is doopen's
+    SKIP: lock.c 380-403 — needs resume-context — C's gx.xlock context survives an interruption (the marker rides the pick_lock site)
+  - the magic-key arms (lock.c 101-135 and the touch_artifact gates
+    516 / 629): is_magic_key() is the Master Key of Thievery /
+    Orcus, and the port has no artifact system (Item.oartifact is
+    accepted and always 0).
+    SKIP: lock.c 101-135 — needs artifacts — picklock's magic-key trap-finding / disarm arm (the marker rides the _picklock site)
+  - the autounlock machinery (the `flags.autounlock` arms at
+    471-518 / 605-613, doopen's follow-up at 876-894 and
+    do_loot_cont's callers, the `rx / container` parameters):
+    no autounlock option exists in the port, so pick_lock is only
+    ever reached the doapply way (rx == 0, container == None).
+    SKIP: lock.c 421-427 — needs autounlock — the rx / container parameters and the UNTRAP / APPLY_KEY sub-arms (471-518)
+    SKIP: lock.c 876-894 — needs autounlock — doopen's auto-unlock arm (autokey / the canned kick)
+  - `autokey()` (lock.c 288-348): its only caller is doopen's
     autounlock arm (named above).
+    SKIP: lock.c 288-348 — needs autounlock — autokey()'s pack scan (its only caller is doopen's autounlock arm)
   - doapply()'s other branches (the wand / book / coin / blindfold /
     pie / whip / grapple / container / grease / axe / tinning / leash
-    / saddle / whistle arms, apply.c 4235-4310): this wave is the
+    / saddle / whistle arms, apply.c 4244-4309): this wave is the
     lock-tool branch; the rest of `a` lands with its own plan.
+    SKIP: apply.c 4244-4309 — needs apply-branches — the rest of doapply() (lands with its own plan)
   - the dummies, the swallow refusals (u.uswallow -- nothing swallows
     the hero), the `can_reach_floor` / lava / water / up-at-the-
     ceiling arms of the container branch (the hero is never levitating
@@ -90,6 +98,8 @@ STUBs / named skips (each with its C span; none is silent):
     locked / unlocked transitions (a locked door blocks exactly as a
     closed one did -- only the trapped door's destruction changes the
     vision, and that keeps its unblock_point).
+    SKIP: lock.c 408-412 — needs swallow — the u.uswallow refusal ("You can't lock or unlock <the> ...")
+    SKIP: lock.c 634 — needs roles — the Role_if(PM_ROGUE) bonus terms (the door table's 634 / 637, the container table's 522 / 525; the demo hero is human, the bonus is 0)
 
 Simplifications (documented, not bugs):
 
@@ -202,8 +212,9 @@ def _top_box(world: World, pos: Pos) -> Optional[Item]:
 
 def _door_chance(hero: Monster, picktyp: int) -> int:
     """C: pick_lock's door table (lock.c 520-529): card 2*DEX, pick
-    3*DEX, key 70+DEX, each ``+ 20/30 * Role_if(PM_ROGUE)`` (a named
-    skip -- no role system; the demo hero is human)."""
+    3*DEX, key 70+DEX, each ``+ 20/30 * Role_if(PM_ROGUE)`` (the
+    module docstring's `SKIP: lock.c 634` roles marker covers the
+    terms -- no role system; the demo hero is human)."""
     if picktyp == ObjType.CREDIT_CARD.value:
         return 2 * you(hero).udex
     if picktyp == ObjType.LOCK_PICK.value:
@@ -214,8 +225,9 @@ def _door_chance(hero: Monster, picktyp: int) -> int:
 def _box_chance(hero: Monster, picktyp: int) -> int:
     """C: pick_lock's container table (lock.c 296-306): card DEX,
     pick 4*DEX, key 75+DEX, each ``+ 20/25 * Role_if(PM_ROGUE)``
-    (named skip, as above).  The cursed halving (``otmp->cursed``)
-    is applied by the caller, as in C."""
+    (the module docstring's `SKIP: lock.c 634` roles marker, as
+    above).  The cursed halving (``otmp->cursed``) is applied by the
+    caller, as in C."""
     if picktyp == ObjType.CREDIT_CARD.value:
         return you(hero).udex
     if picktyp == ObjType.LOCK_PICK.value:
@@ -241,8 +253,9 @@ def _picklock(
     longer ahead) or the box moved, the doormask switch (NODOOR /
     ISOPEN / BROKEN abort WITH their lines), the 50-tick give-up, and
     the ``rn2(100) >= chance`` "still busy" draw.  The success line
-    and the state change follow C's order; the magic-key disarm arm is
-    a named skip (no artifacts)."""
+    and the state change follow C's order; the magic-key disarm arm
+    is the module docstring's `SKIP: lock.c 101-135` marker (no
+    artifacts)."""
     usedtime = 0
     ev: List[Event] = []
     try:
@@ -274,15 +287,13 @@ def _picklock(
             # C: if (gx.xlock.usedtime++ >= 50 || nohands(...))
             mdata = hero.mdata
             if usedtime >= 50 or (mdata is not None and nohands(mdata)):
-                # exercise(A_DEX, TRUE): named skip (no attribute
-                # exercise) -- C exercises "even if you don't succeed"
+                # SKIP: lock.c 94 — needs exercise — C's exercise(A_DEX, TRUE) ("even if you don't succeed")
                 ev.append(MessageEvent(f"You give up your attempt at {action}."))
                 return ev
             usedtime += 1
             if _rn2(rng, 100) >= chance:
                 continue  # C: return 1 -- still busy
-            # C: the magic-key trap-finding arm (lock.c 118-146):
-            # named skip (no artifacts, is_magic_key is always false)
+            # SKIP: lock.c 101-135 — needs artifacts — the magic-key trap-finding / disarm arm (is_magic_key is always false)
             ev.append(MessageEvent(f"You succeed in {action}."))
             if door_pos is not None:
                 tile = world.map.tile_at(door_pos)
@@ -293,7 +304,7 @@ def _picklock(
                     ev.append(MessageEvent("A trap on the door goes off!"))
                     tile.door_mask = DoorMask(0)  # D_NODOOR: sprung
                     unblock_point(world, door_pos)
-                    # C: add_damage(SHOP_DOOR_COST): named skip
+                    # SKIP: lock.c 144-145 — needs shop-billing — C's add_damage(SHOP_DOOR_COST) in a shop room
                 elif mask & DoorMask.LOCKED:
                     tile.door_mask = DoorMask.CLOSED  # unlocked
                 else:
@@ -302,10 +313,9 @@ def _picklock(
                 box = world.items.get(box_id or "")
                 if box is not None:
                     box.olocked = not box.olocked
-                    # C: lknown = 1: named skip (no knowledge flags);
-                    # chest_trap(box, FINGER, FALSE) if otrapped:
-                    # named skip (trap.c's box-trap machinery)
-            # exercise(A_DEX, TRUE): named skip
+                    # SKIP: lock.c 153 — needs box-knowledge — C's lknown = 1 write (no box-knowledge state)
+                    # SKIP: lock.c 154-155 — needs chest-trap — C's chest_trap(box, FINGER, FALSE) if otrapped (the door's b_trapped sibling; trap.c's box-trap machinery)
+            # SKIP: lock.c 157 — needs exercise — C's exercise(A_DEX, TRUE) on the success tail
             return ev  # C: usedtime = 0; return 0 -- the attempt ends
     except OccupationStopped:
         # C: reset_pick() -- the context (this frame) is cleared; the
@@ -388,8 +398,7 @@ def pick_lock(
         # mode panic, not a player line; the ladder refuses the wrong
         # tool first with C's own apply.c 4209 line
         return []
-    # C: the resume branch (lock.c 405-425): named skip -- the port's
-    # context is the occupation frame and dies with it
+    # SKIP: lock.c 380-403 — needs resume-context — C's gx.xlock context survives an interruption; the port's is the occupation frame and dies with it
     mdata = hero.mdata
     if mdata is not None and nohands(mdata):
         # C: You_cant("hold %s -- you have no hands!", doname(pick))
@@ -417,14 +426,11 @@ def _pick_door(
         return [MessageEvent("Invalid location!")]
     target = world.monster_at(pos)
     if target is not None and not target.is_hero:
-        # C: mtmp && canseemon(mtmp) && M_AP_TYPE checks -- the
-        # shopkeeper / oracle verbalize arm and the door-mimic arm are
-        # named skips (no mimics, no SetVoice)
+        # SKIP: lock.c 562-576 — needs mimic — the shk/oracle SetVoice verbalize arm and the door-mimic arm (no mimics, no SetVoice)
         return [MessageEvent(f"I don't think the {target.name} would appreciate that.")]
     tile = world.map.tile_at(pos)
     if not is_door(tile.typ):
-        # C: feel_location / the drawbridge arms / the blind arms:
-        # named skips
+        # SKIP: lock.c 578-592 — needs vision — the feel_location / drawbridge / blind arms of the not-a-door case
         return [MessageEvent("You see no door there.")]
     mask = tile.door_mask
     if mask == DoorMask(0):
@@ -433,7 +439,7 @@ def _pick_door(
         return [MessageEvent("You cannot lock an open door.")]
     if mask == DoorMask.BROKEN:
         return [MessageEvent("This door is broken.")]
-    # C: the autounlock trap-check arm: named skip (no autounlock)
+    # SKIP: lock.c 605-613 — needs autounlock — C's UNTRAP trap-check arm of the door branch (no autounlock option)
     locked = bool(mask & DoorMask.LOCKED)
     picktyp = item.otyp
     # C: credit cards are only good for unlocking
@@ -463,7 +469,7 @@ def _pick_box(world: World, hero: Monster, item: Item) -> List[Event]:
     """C: pick_lock's container branch (lock.c 428-478), reduced as
     the module docstring says (one box -- the top; the per-box loop
     and the autounlock arms are named)."""
-    # C: the u.dz / lava / water / can_reach_floor arms: named skips
+    # SKIP: lock.c 435-460 — needs hero-terrain — the u.dz up-at-the-ceiling / lava / pool / can_reach_floor arms (the hero is never levitating, flying, in lava or in water)
     box = _top_box(world, hero.pos)
     if box is None:
         # C: There("doesn't seem to be any sort of lock here.")

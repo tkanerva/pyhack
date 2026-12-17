@@ -70,21 +70,27 @@ order.
 
 ## 3. What this audit did NOT do
 
-- **The corpus is not fully marked yet -- BATCH 1 LANDED (Wave 96).**
-  The `SKIP:` ledger has the markers this pass added (the audited
-  sites) PLUS Wave 96's 38 new markers across the SMALL modules
-  (`stairs.py`, `tame.py`, `types.py`, `rules.py`, `traps.py`,
-  `step.py`, `makemon.py`, `mondata.py`, `mkobj.py`, `worn.py`,
-  `track.py`, `mhitu.py`, `priest.py`, `teleport.py` -- CHANGES.md
-  Wave 96).  The remaining prose is the BIG modules, to be converted
-  module by module in later rounds: `monmove.py` (~20 sites),
-  `mthrowu.py` (~20), `dogmove.py` (~15), `kick.py` (~25),
-  `zap.py` (~15), `throw.py` (~12), `scrolls.py` (~30), `lock.py`
-  (~10), `mhitm.py`, `invent.py` (~8), `shk.py`.  Converting them is
-  mechanical but large: done module by module so the diff stays
-  reviewable (the audit's own rule -- batch 1 proved the shape:
-  prose bullet -> one `SKIP:` marker line with its C span, verified
-  against the C source, gated by `tests/test_skip_markers.py`).
+- **The corpus is not fully marked yet -- BATCH 1 LANDED (Wave 96),
+  BATCH 2 BEGINS (Wave 97: `lock.py` DONE).**  The `SKIP:` ledger has
+  the markers this pass added (the audited sites) PLUS Wave 96's 38
+  new markers across the SMALL modules (`stairs.py`, `tame.py`,
+  `types.py`, `rules.py`, `traps.py`, `step.py`, `makemon.py`,
+  `mondata.py`, `mkobj.py`, `worn.py`, `track.py`, `mhitu.py`,
+  `priest.py`, `teleport.py` -- CHANGES.md Wave 96) PLUS Wave 97's 19
+  markers in `lock.py` (the first BIG module -- CHANGES.md Wave 97;
+  three of its docstring spans were STALE and corrected against C:
+  the resume branch is 380-403 not 405-425, the magic-key arm is
+  101-135 not 118-146, doapply()'s other branches are apply.c
+  4244-4309 not 4235-4310).  The remaining prose is the BIG modules,
+  to be converted module by module in later rounds: `invent.py`
+  (~8 sites -- the suggested next, the smallest remaining),
+  `monmove.py` (~20), `mthrowu.py` (~20), `dogmove.py` (~15),
+  `kick.py` (~25), `zap.py` (~15), `throw.py` (~12), `scrolls.py`
+  (~30), `mhitm.py`, `shk.py`.  Converting them is mechanical but
+  large: done module by module so the diff stays reviewable (the
+  audit's own rule -- batches 1 and 2 proved the shape: prose bullet
+  -> one `SKIP:` marker line with its C span, verified against the C
+  source, gated by `tests/test_skip_markers.py`).
 - **`needs` has no "is this machinery in the tree yet?" oracle.**  The
   tool only parses and groups.  The next step (a `--retired` mode that
   cross-checks `needs` against a list of landed systems) is worth doing

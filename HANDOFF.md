@@ -13,7 +13,26 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 96, the `named skip`-prose marking pass,
+**Current tree state (Wave 97, the `named skip`-prose marking pass,
+BATCH 2 -- `lock.py` DONE): a COMMENTS-ONLY wave -- 19 new
+machine-readable `SKIP:` markers in `core/lock.py` (7 docstring-level,
+12 code-site), the first of the BIG modules, every C span verified
+against the `../NetHack` clone -- and THREE STALE SPANS CORRECTED
+(C wins): the resume branch is lock.c 380-403 (the docstring claimed
+405-425), the magic-key arm is 101-135 (claimed 118-146) and
+doapply()'s other branches are apply.c 4244-4309 (claimed
+4235-4310).  The `needs` vocabulary grew: resume-context, autounlock,
+apply-branches, exercise, shop-billing, box-knowledge, chest-trap,
+mimic, vision, roles, hero-terrain.  Suite 2705 -> 2705 green (no
+code change), mypy 180 files, flake8 + black clean; the
+`tests/test_skip_markers.py` tripwires gate the grammar.  No mutation
+check -- comments-only (the batch-1 rule, CHANGES.md Wave 97).  The
+remaining BIG modules for later rounds: `invent.py` (~8 sites -- the
+suggested next, the smallest remaining), `monmove.py`, `mthrowu.py`,
+`dogmove.py`, `kick.py`, `zap.py`, `throw.py`, `scrolls.py`,
+`mhitm.py`, `shk.py` (SKIP_AUDIT §3).
+
+**Previous round (Wave 96, the `named skip`-prose marking pass,
 BATCH 1): a COMMENTS-ONLY wave -- 38 new machine-readable `SKIP:`
 markers (ARCHITECTURE.md's skip ledger) across the 14 SMALL modules
 (`stairs.py`, `tame.py`, `types.py`, `rules.py`, `traps.py`,
@@ -2777,12 +2796,15 @@ encumbrance-clumsy computation LANDED in Wave 95 (see §2 --
 SKIP_AUDIT §1 #5, the LAST row: `_encumbrance_clumsy` + the
 block / halving flag threading) and the `named skip`-prose marking
 pass BATCH 1 LANDED in Wave 96 (see §2 -- 38 `SKIP:` markers across
-the 14 SMALL modules, comments-only).  **THE SKIP_AUDIT §1
-"reachable NOW" LIST IS NOW EXHAUSTED** -- the next writable
-candidates, in priority order: **the marking pass BATCH 2 (the BIG
-modules -- SKIP_AUDIT §3 lists them with site counts; the batch-1
-shape is the template: prose bullet -> one verified `SKIP:` marker,
-gated by `tests/test_skip_markers.py`)**, then the monmove
+the 14 SMALL modules, comments-only), with BATCH 2 BEGUN in Wave 97
+(see §2 -- `lock.py` DONE, the first BIG module: 19 markers + three
+stale docstring spans corrected, comments-only).  **THE
+SKIP_AUDIT §1 "reachable NOW" LIST IS NOW EXHAUSTED** -- the next
+writable candidates, in priority order: **the marking pass BATCH 2's
+NEXT module (SKIP_AUDIT §3 lists them with site counts; suggested
+`invent.py`, ~8 sites, the smallest remaining; the batch shape is the
+template: prose bullet -> one verified `SKIP:` marker, gated by
+`tests/test_skip_markers.py`)**, then the monmove
 follow-ups below (each waits on machinery), the seven scroll
 `seffects()` STUBs, and the small items below.  When a batch marks a
 module, its `named skip` prose goes with it -- a site that keeps its
@@ -2978,9 +3000,11 @@ object ("an uncursed boulder") — C's implicit-uncursed gate
    CLOSED (the last with Wave 95, the kick encumbrance-clumsy
    computation)**, and the `SKIP:` ledger + `tools/list_skips.py` are
    in; the `named skip`-prose marking pass is BATCH-1-DONE (Wave 96:
-   38 markers across the 14 small modules) with the BIG modules left
-   (SKIP_AUDIT §3's list -- marking pass BATCH 2 is §5's first
-   candidate).
+   38 markers across the 14 small modules) and BATCH-2-BEGUN (Wave
+   97: 19 markers in `lock.py`, the first BIG module, with three
+   stale docstring spans corrected) with the rest of the BIG modules
+   left (SKIP_AUDIT §3's list -- marking pass BATCH 2's next module
+   is §5's first candidate; suggested `invent.py`, ~8 sites).
 2. Keep this file to these 5 sections; keep every PLAN status header
    and `done/README.md`'s tables in sync in the same commit.  The
    per-wave definition of done is ARCHITECTURE.md's "Definition of done

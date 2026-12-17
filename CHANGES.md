@@ -5,6 +5,52 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 97: the `named skip`-prose marking pass, batch 2 begins: lock.py (2705 green)
+
+**Why:** HANDOFF §5's priority queue: SKIP_AUDIT §3's marking pass
+batch 2 (the BIG modules -- `monmove.py`, `mthrowu.py`, `dogmove.py`,
+`kick.py`, `zap.py`, `throw.py`, `scrolls.py`, `lock.py`, `mhitm.py`,
+`invent.py`, `shk.py`), done module by module so the diff stays
+reviewable (the audit's own rule -- batch 1 proved the shape).  This
+round took the smallest of them, `lock.py` (~10 sites).
+
+**What landed (comments / docstrings ONLY -- no code change, suite
+2705 -> 2705 green, mypy 180 files, flake8 + black clean; the 3
+`tests/test_skip_markers.py` tripwires verify every new marker
+parses):**
+
+1. **19 new `SKIP:` markers in `core/lock.py`** (7 docstring-level,
+   12 code-site), every C span verified against the `../NetHack`
+   clone: the resume branch (380-403), the magic-key arm (101-135),
+   the autounlock parameters + sub-arms (421-427 / 605-613) + doopen's
+   follow-up (876-894) + `autokey()` (288-348), the rest of doapply()
+   (apply.c 4244-4309), the swallow refusal (408-412), the rogue-role
+   table terms (634), the two `exercise(A_DEX, TRUE)` calls (94 / 157),
+   the shop `add_damage` (144-145), the box `lknown` write (153) and
+   `chest_trap` (154-155), the shk/oracle verbalize + door-mimic arm
+   (562-576), the not-a-door `feel_location` / drawbridge / blind arms
+   (578-592), the container-branch terrain arms (435-460).
+2. **The `needs` vocabulary grew** with: resume-context,
+   autounlock, apply-branches, exercise, shop-billing,
+   box-knowledge, chest-trap, mimic, vision, roles, hero-terrain.
+3. **Three stale spans corrected on the way (C wins):** the resume
+   branch is lock.c **380-403** (the docstring claimed 405-425 -- the
+   405+ lines are the nohands / u.uswallow refusals), the magic-key
+   arm is **101-135** (claimed 118-146 -- 101-106 is the magic-key
+   gate's head) and doapply()'s other branches are apply.c
+   **4244-4309** (claimed 4235-4310 -- 4235-4243 are the oclass heads,
+   not branches).  The docstring's `autokey()` span corrected to
+   288-348 (claimed 282-336).
+
+**Verification:** comments-only -- no mutation check to make (the
+recorded batch-1 rule); the marker grammar is the tripwire (3 tests
+green, the whole suite 2705 green); mypy 180 files, flake8 + black
+clean.
+
+**Docs:** SKIP_AUDIT.md §3 records lock.py DONE and the remaining
+BIG-module list; HANDOFF.md §2's status + §5's queue point at batch
+2's next module (suggested: `invent.py`, ~8 sites).
+
 ## Wave 96: the `named skip`-prose marking pass, batch 1 (2705 green)
 
 **Why:** HANDOFF §5's priority queue: the SKIP_AUDIT §1 "reachable
