@@ -137,10 +137,23 @@ order.
   pie / venom / potion arms (live with the dex gate) and "hot_pursuit
   is unported" (it is ported in core.shk; the call site's
   in_rooms / u.ushops gate is not wired); 13 span corrections listed
-  in CHANGES.md Wave 103).
+  in CHANGES.md Wave 103) PLUS Wave 104's 308 markers in `kick.py`
+  (231 docstring-level, 77 code-site; dokick.c ×308 -- the ~25-site
+  estimate grew ~12× under full C verification; FIVE stale spans
+  corrected against C: the no_kick guards are 1267-1312 not 940-985,
+  the `u.uswallow` head is 1335-1351 not 998-1012, the pit-side kick
+  is 1352-1356 not 1013-1016, `wake_nearby` / `u_wipe_engr` are
+  1385-1386 not 1046-1047, and the "next five tests" comment is
+  1395-1406 not 1050-1090; the stale "no `mmove()`" prose claim was
+  corrected -- mmove exists since Wave 61, the `maybe_mnexto` skip
+  itself is real and its row's `needs` is `mnexto`; 69 distinct
+  `needs` in the module, most new to the ledger; and the wave's own
+  lesson: a marker must be ONE physical line -- a wrapped row's note
+  is silently truncated at the line break -- CHANGES.md
+  Wave 104).
   The remaining prose is the BIG modules, to be converted
-  module by module in later rounds: `kick.py` (~25 -- the suggested
-  next), `scrolls.py` (~30), `mhitm.py`, `shk.py`.
+  module by module in later rounds: `scrolls.py` (~30 -- the
+  suggested next), `mhitm.py`, `shk.py`.
   Converting them is mechanical but
   large: done module by module so the diff stays reviewable (the
   audit's own rule -- batches 1 and 2 proved the shape: prose bullet
@@ -151,8 +164,10 @@ order.
   cross-checks `needs` against a list of landed systems) is worth doing
   once the ledger is complete; today the audit is the manual version.
 - **A few stale claims were noted but not touched** because the code
-  path was not verified in this pass: `kick.py`'s "the port's monsters
-  do not move on a kick (no `mmove()`)" (mmove has existed since Wave
-  61 — the `maybe_mnexto` skip itself is real), and the `mhitm.py` /
+  path was not verified in this pass: ~~`kick.py`'s "the port's
+  monsters do not move on a kick (no `mmove()`)"~~ — CORRECTED in
+  Wave 104's marking pass (mmove has existed since Wave 61; the
+  `maybe_mnexto` skip is real and its row's `needs` is `mnexto`), and
+  the `mhitm.py` /
   `mhitu.py` helper notes that say "no polymorph" in the same sentence
   as a live mechanic.

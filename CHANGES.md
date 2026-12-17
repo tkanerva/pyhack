@@ -5,6 +5,101 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 104: the `named skip`-prose marking pass, batch 2 continues: kick.py (2705 green)
+
+**Why:** HANDOFF §5's priority queue: SKIP_AUDIT §3's marking pass
+batch 2, the next module after `throw.py` (Wave 103) -- `kick.py`
+(the audit estimated ~25 sites).  Comments-only wave: every `named
+skip` prose claim in the module becomes one machine-readable `SKIP:`
+ledger row with its C span, verified against the `../NetHack` clone
+(C wins).
+
+**What landed (comments / docstrings ONLY -- no code change, suite
+2705 -> 2705 green, mypy 180 files, flake8 + black clean; the 3
+`tests/test_skip_markers.py` tripwires verify every new marker
+parses; the whole ledger is 1026 rows, 0 malformed):**
+
+1. **308 `SKIP:` markers now in `core/kick.py`** (231 docstring-level,
+   77 code-site; 308 new), spanning ONE C file (dokick.c ×308 -- the
+   whole module is dokick.c).  The ~25-site estimate grew ~12× (the
+   Wave-99/100/101/102/103 lesson holding again): the module
+   docstring's STUBs block folded whole arm chains into single
+   bullets, and the function docstrings carried no rows at all before
+   this wave.  The rows cover: the no_kick guards (steed query,
+   `Wounded_legs`, `near_capacity() > SLT_ENCUMBER`, `S_LIZARD`,
+   `u.uinwater`, the `u.utrap` switch, the boulder-on-your-square
+   refusal, ECMD_FAIL); the `u.uswallow` head and the TT_PIT pit-side
+   kick; every Levitation arm (the kick_dumb / kick_ouch / door
+   hurtles, the bracing check, the kick_monster wild miss, the
+   SDOOR / SCORR / altar / fountain gates, the OBJ_AT gate's extra
+   terms, the post-kick recoil hurtle); every `martial()` term
+   (kick_dumb, kick_door's dex bonus, the clumsy `goto doit`, the
+   block modulus, the object range bonus, the comes-loose rescue, the
+   box-break rolls, the Thump res term, kickdmg's damage bonus and
+   reel-back and `use_skill`); kick_monster's `setmangry` / hidden
+   reveal / `Upolyd && AT_KICK` loop / Fumbling / bulky-armour /
+   `mcansee`+`mtrapped` / `mstun` / `maybe_mnexto` evasion / passive
+   arms; kickdmg's shade / `special_dmgval` / `seemimic` /
+   `check_caitiff` / `abuse_dog`+`monflee` / exercise / udaminc /
+   passive / `killed` arms; maybe_kick_monster whole (attack_checks /
+   overexertion); really_kick_object's uball-uchain / WEB / "tizzy" /
+   statue-trap / Fumbling-miss / barefoot-corpse / isgold-weight /
+   pool-air / ice-slide / Mjollnir / costly / gold-doname /
+   comes-loose / container-impact / hero_breaks / gold-scatter (the
+   weight term, the scatter call site, the >300 Thump, the 747
+   dispatch) / snuff_candle / in-flight-breakage / shk-catch /
+   OBJ_MIGRATING / costly landings / impact_disturbs_zombies / newsym
+   arms; kick_nondoor's throne / grave / tree / sink arms, the altar
+   and fountain levitation gates, `altar_wrath`, the wet boots, every
+   exercise call, both Soundeffects, `b_trapped`; ghitm's isgd gate
+   term and arm, `wakeup` anger, `finish_meating`, `setmangry`,
+   `cansee(mx,my)`, `mpickobj`, the four `SetVoice` calls,
+   `flags.female`; kick_door's shop billing / watchman sweeps /
+   verbose gate / Deaf term / exercise calls / feel_newsym; and the
+   command's wake_nearby / u_wipe_engr / glyph bookkeeping /
+   unmap_invisible tails.
+2. **Stale spans corrected (C wins):** the module docstring put the
+   no_kick guards at "dokick.c 940-985" (they are 1267-1312 -- 940
+   is inside `kick_door`'s STR > 18 arm), the `u.uswallow` head at
+   "998-1012" (1335-1351), the pit-side kick at "1013-1016"
+   (1352-1356), `wake_nearby` / `u_wipe_engr` at "1046-1047"
+   (1385-1386), and the `dokick` docstring put the "next five tests"
+   comment at "1050-1090" (1395-1406); the code comment
+   "no_kick guards (C: dokick.c 940-985" is corrected to 1267-1312.
+3. **Stale prose claim corrected:** "the port's monsters do not move
+   on a kick (no `mmove()`)" -- mmove has existed since Wave 61 (the
+   SKIP_AUDIT §3 note, re-verified); the `maybe_mnexto` skip itself is
+   real (no kick path calls it), so the row's `needs` is `mnexto` and
+   the note says so.  The "only the hero kicks (monsters need
+   `mmove()`)" simplification bullet now points at C's `monkick`.
+4. **`needs` vocabulary grew** (69 distinct needs in this module,
+   most new to the ledger): abuse-dog, air-level, anger,
+   artifact-dmgval, artifact-immovable, attack-checks, b-trapped,
+   bulky-armor, caitiff, comes-loose, container-impact, deafness,
+   drawbridge, ecmd-fail, encumber-msg, gold-doname, gold-scatter,
+   guard, hallucination, hero-breaks, hero-gender, hidden-monster,
+   ice-slide, in-flight-breakage, kickstr, killed, lizard, martial,
+   mnexto, mon-nam, mon-state, mon-stun, monster-sight, mpickobj,
+   obj-migrating, petrification, prayer, setmangry, setvoice, shade,
+   shop-damage, shopkeeper-catch, snuff-candle, sound, statue-trap,
+   throne-loot, utrap-type, verbosity, wake-nearby, watchmen,
+   water-damage.  (`exercise`, `feel-map`, `hidden-monster`,
+   `levitation`, `martial`, `shop-billing`, `udaminc`, `uinwater`,
+   `wounded-legs`, `passive`, `swallow`, `web`, `fumbling`,
+   `polymorph`, `caitiff`, `udaminc`, `statue-trap`, `snuff-candle`,
+   `hero-breaks`, `killed`, `zombies`, `prayer`, `grave`, `sink`,
+   `steed`, `lizard`, `guard`, `eating`, `setmangry` extend tokens
+   earlier waves opened.)
+5. **One marker must be ONE physical line** -- a wrapped row's note
+   is silently TRUNCATED at the line break (the grammar reads one
+   line; the ledger counted the row but lost the tail).  Every row
+   in this wave is one line; HANDOFF §4 carries the rule.
+6. Docs: SKIP_AUDIT §3 (`kick.py` DONE, next `scrolls.py`), HANDOFF
+   §2 (status), §3 (item 0 -> scrolls.py), §4 (Wave-104 notes), §5
+   (queue now suggests `scrolls.py`, ~30 sites).
+
+No mutation check -- comments-only (the batch-1 rule).
+
 ## Wave 103: the `named skip`-prose marking pass, batch 2 continues: throw.py (2705 green)
 
 **Why:** HANDOFF §5's priority queue: SKIP_AUDIT §3's marking pass

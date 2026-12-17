@@ -61,73 +61,121 @@ Included (the whole of the command's shape, in C's order):
     the `thitmonst` hand-off, and the throw landing chain
     (flooreffects -> place_object -> stackobj).
 
-STUBs / named skips (each with its C span; none is silent):
+STUBs / named skips -- the ledger (one verified row per deferred
+branch; every C span read against the clone, Wave 104):
 
-  - the no_kick guards that need state the port does not have: the
-    steed query, `Wounded_legs`, `near_capacity() > SLT_ENCUMBER`
-    (no encumbrance -- PLAN-INVENT D), `S_LIZARD`, `u.uinwater`,
-    `u.utrap` and the boulder-on-your-square check (dokick.c 940-985).
-    C's ECMD_FAIL (no turn for a refused kick) has no port
-    counterpart either; every refusal here is unreachable for the
-    human hero, and the house rule spends the turn on them.
-  - `u.uswallow` (dokick.c 998-1012) and the pit-side kick
-    (1013-1016): nothing swallows the hero, and the port's `stuck`
-    counter does not record *which* trap held him, so C's
-    TT_PIT-vs-TT_WEB switch has no state to read.
-  - the Levitation arms (the kick_ouch-on-levitation, the bracing
-    check, the wild-miss-vs-verysmall, the recoil hurtle): no
-    levitation intrinsic yet.
-  - `martial()` everywhere (kicking boots' skill bonus, the reel
-    back, the +rnd(3) range): no martial-arts skill; the port's
-    `martial()` is C's false.
-  - `kick_monster`'s `setmangry` (anger bookkeeping -- the same
-    named skip as the throw wave's), the hidden-monster reveal
-    (`mundetected` / `M_AP_TYPE`), the `Upolyd && AT_KICK` attack
-    loop (no polymorph), the encumbrance clumsy computation
-    (`inv_weight()` vs `weight_cap()`), `Fumbling`, the bulky-armour
-    clumsy check, `seemimic` / `check_caitiff` / `abuse_dog` /
-    `monflee` (no mimic, no alignment record -- the pet state itself
-    landed with Wave 68), the
-    `exercise(A_DEX)` calls (no attribute exercise -- PLAN-
-    EXPERIENCE), `passive()` counterattacks, and the evasion half
-    of the block check (`maybe_mnexto`): the port's monsters do not
-    move on a kick (no `mmove()`), so C's "jumps aside" branch
-    resolves as its own no-free-square case -- the kick lands.
-    The Fumbling / bulky-armour clumsy arms of dokick.c 250-254 stay
-    named (no Fumbling state, no `oc_bulky` read -- the Wave-95
-    encumbrance clumsy computation itself is LANDED).
-  - `kickdmg`'s shade immunity, `special_dmgval` (no artifacts),
-    the kicking boots' `spe` bonus IS kept (the boots row exists),
-    `u.udaminc` (no increase-damage rings).
-  - `really_kick_object`'s statue-trap arm, the Fumbling miss, the
-    barefoot-corpse petrification, the gold scatter CALL SITE (the
-    `isgold ? ghitm(...) : thitmonst(...)` arm of dokick.c 747 -- no
-    generated floor holds a coin today, and the kick path's gold is
-    the same `ghitm` the throw reads; the helper itself is ported
-    below and reached through `throw.throw_gold`'s hand-off), the
-    box-break-open, `hero_breaks`
-    (no breakage -- the throw wave's phase F), the ice / greased
-    slide, the Mjollnir immovability, the shopkeeper catch and the
-    whole `costly` / billing half (shop goods keep their bill), the
-    "comes loose" branch for an object on a blocked square (the
-    port's generators never place one there), `snuff_candle`,
-    `impact_disturbs_zombies`, and the in-flight breakage
-    (`!gk.kickedobj` -- the port's walker never destroys).
-  - `kick_nondoor`'s throne / grave / tree / sink arms: their C
-    outcomes need systems that are not ported (the luck-looted
-    throne and `fall_through`, grave disturbance, tree fruit and
-    killer bees, sink puddings and the amorous demon), so a kick at
-    one of them resolves as `kick_ouch` -- C's commonest branch
-    outcome and the safe one.  The altar arm keeps C's line and
-    its 1-in-3 follow-up with `altar_wrath` named (the prayer
-    system is not ported -- `core.priest` refuses too); the
-    fountain keeps its line and 1-in-3 with the wet-boots half
-    named.
-  - `wake_nearby(FALSE)` and `u_wipe_engr(2)` (dokick.c 1046-1047):
-    no wake-radius helper and kicking does not un-write engravings
-    in the port.
-  - `feel_location` / `feel_newsym` / `newsym`: the port has no
-    felt-vs-seen map (the same named skip as `core.detect`'s).
+  - the no_kick guards that need state the port does not have:
+    SKIP: dokick.c 1273-1280 -- needs steed -- the "Kick your steed?" query and kick_steed
+    SKIP: dokick.c 1281-1283 -- needs wounded-legs -- the Wounded_legs refusal and legs_in_no_shape
+    SKIP: dokick.c 1284-1286 -- needs encumber-msg -- near_capacity() > SLT_ENCUMBER (the weight helpers exist, the refusal line does not)
+    SKIP: dokick.c 1287-1289 -- needs lizard -- S_LIZARD's "legs cannot kick effectively."
+    SKIP: dokick.c 1290-1292 -- needs uinwater -- the slow-motion kick (u.uinwater && !rn2(2))
+    SKIP: dokick.c 1293-1308 -- needs utrap-type -- the u.utrap switch (the port's stuck counter omits WHICH trap held him)
+    SKIP: dokick.c 1309-1311 -- needs uball -- the sobj_at(BOULDER, u.ux, u.uy) refusal
+    SKIP: dokick.c 1314-1318 -- needs ecmd-fail -- ECMD_FAIL (no turn for a refused kick); the house rule spends the turn
+  - the swallow and pit-side heads (nothing swallows the hero; the pit arm needs the trap type the stuck counter omits):
+    SKIP: dokick.c 1335-1351 -- needs swallow -- the u.uswallow head (the three-way roll, digests, the burp line)
+    SKIP: dokick.c 1352-1356 -- needs utrap-type -- the TT_PIT pit-side kick ("You kick at the side of the pit.")
+  - the Levitation arms (no levitation intrinsic yet):
+    SKIP: dokick.c 876-877 -- needs levitation -- the kick_dumb recoil hurtle on the air level
+    SKIP: dokick.c 904-905 -- needs levitation -- the kick_ouch recoil hurtle (rn1(2, 4))
+    SKIP: dokick.c 921-924 -- needs levitation -- the kick_ouch on a levitating kick at a door
+    SKIP: dokick.c 977 -- needs levitation -- the SDOOR arm's !Levitation gate (the roll itself is ported)
+    SKIP: dokick.c 1003 -- needs levitation -- the SCORR arm's !Levitation gate
+    SKIP: dokick.c 1357-1372 -- needs levitation -- the bracing check ("nothing to brace yourself against", ECMD_OK)
+    SKIP: dokick.c 1430-1442 -- needs levitation -- the post-kick_monster recoil hurtle (the cwt arithmetic)
+  - the martial() terms (the port's martial() is C's false):
+    SKIP: dokick.c 867 -- needs martial -- kick_dumb's martial term of the success condition
+    SKIP: dokick.c 930 -- needs martial -- kick_door's + ACURR(A_DEX) martial bonus to avrg_attrib
+    SKIP: dokick.c 238-239 -- needs martial -- the clumsy no-damage goto doit rescue
+    SKIP: dokick.c 262 -- needs martial -- the block draw's rn2(martial() ? 5 : 3) modulus
+    SKIP: dokick.c 578-579 -- needs martial -- the object's + rnd(3) range bonus
+    SKIP: dokick.c 616 -- needs martial -- the "comes loose" rescue from the dexterity roll
+    SKIP: dokick.c 657 -- needs martial -- the box-lock break bonus roll
+    SKIP: dokick.c 665 -- needs martial -- the lid-slam bonus roll
+    SKIP: dokick.c 689 -- needs martial -- the Thump 1-in-3 || martial() res term
+    SKIP: dokick.c 82-86 -- needs martial -- kickdmg's damage bonus and P_MARTIAL_ARTS skill pick
+    SKIP: dokick.c 96-114 -- needs martial -- the kickdmg reel-back (goodpos hop, mintrap, the newsym pair)
+    SKIP: dokick.c 121-122 -- needs martial -- use_skill proficiency exercise
+  - kick_monster's remaining arms (anger, mimicry, polymorph, clumsy state, passive):
+    SKIP: dokick.c 152 -- needs setmangry -- the unconditional anger of the target
+    SKIP: dokick.c 154-160 -- needs levitation -- the wild miss on a verysmall non-flyer
+    SKIP: dokick.c 164-175 -- needs hidden-monster -- the mundetected / M_AP_TYPE reveal (seemimic, map_invisible)
+    SKIP: dokick.c 183-223 -- needs polymorph -- the Upolyd && attacktype(AT_KICK) loop
+    SKIP: dokick.c 250-251 -- needs fumbling -- the Fumbling clumsy term
+    SKIP: dokick.c 253-254 -- needs bulky-armor -- the oc_bulky + ACURR(A_DEX) < rnd(25) clumsy check
+    SKIP: dokick.c 258 -- needs mon-state -- the block condition's mcansee and !mtrapped terms (no such fields; _can_block reads blind / stuck)
+    SKIP: dokick.c 260 -- needs mon-stun -- the block condition's !mstun term
+    SKIP: dokick.c 265 -- needs passive -- the block's passive() counterattack
+    SKIP: dokick.c 268-284 -- needs mnexto -- the maybe_mnexto evasion ("... evading your kick."); mmove exists since Wave 61 but no kick path calls it, so C's branch resolves as its own no-free-square case
+  - kickdmg's remaining arms (the boots' spe bonus IS kept -- the boots row exists):
+    SKIP: dokick.c 53-63 -- needs shade -- the PM_SHADE immunity and its "kick passes harmlessly through" line
+    SKIP: dokick.c 56 -- needs artifact-dmgval -- special_dmgval(&gy.youmonst, mon, W_ARMF, 0)
+    SKIP: dokick.c 65-66 -- needs hidden-monster -- seemimic on a M_AP_TYPE monster
+    SKIP: dokick.c 68 -- needs caitiff -- check_caitiff
+    SKIP: dokick.c 71-77 -- needs abuse-dog -- abuse_dog and the pet-flee branch (monflee, mflee = 0)
+    SKIP: dokick.c 88 -- needs exercise -- exercise(A_DEX, TRUE) on a good kick (PLAN-EXPERIENCE)
+    SKIP: dokick.c 90 -- needs artifact-dmgval -- dmg += specialdmg
+    SKIP: dokick.c 93 -- needs udaminc -- u.udaminc (no increase-damage rings)
+    SKIP: dokick.c 116 -- needs passive -- the kickdmg passive(mon, uarmf, TRUE, ...) counterattack
+    SKIP: dokick.c 117-118 -- needs killed -- killed(mon) on a dead monster
+  - maybe_kick_monster (the whole helper):
+    SKIP: dokick.c 125-143 -- needs attack-checks -- the forcefight save, attack_checks and overexertion; the port's dokick calls kick_monster directly
+  - really_kick_object's remaining arms:
+    SKIP: dokick.c 518 -- needs uball -- the uball / uchain terms of the not-kickable head (the BOULDER term is ported)
+    SKIP: dokick.c 522 -- needs web -- the trap->ttyp == WEB term (no generator makes a web)
+    SKIP: dokick.c 525-528 -- needs hallucination -- the "tizzy" word of the You_cant line (the pit line itself is ported)
+    SKIP: dokick.c 531-534 -- needs statue-trap -- activate_statue_trap
+    SKIP: dokick.c 537-540 -- needs fumbling -- the Fumbling miss ("Your clumsy kick missed.")
+    SKIP: dokick.c 542-555 -- needs petrification -- the barefoot-corpse arm (touch_petrifies, instapetrify, poly_when_stoned)
+    SKIP: dokick.c 565 -- needs gold-scatter -- the !isgold term of the stack-weight computation (the port weighs every stack)
+    SKIP: dokick.c 581-586 -- needs uinwater -- the pool range halving and the air-level + rnd(3) (the pool arm is unreachable once dokick's splash gate has run)
+    SKIP: dokick.c 588-591 -- needs ice-slide -- the ice / greased + rnd(3) and the slide flag
+    SKIP: dokick.c 595-596 -- needs artifact-immovable -- the Mjollnir range = 1
+    SKIP: dokick.c 607-609 -- needs shop-billing -- find_objowner / costly_spot / costly_adjacent
+    SKIP: dokick.c 612-613 -- needs gold-doname -- the isgold ? doname : singular(...) name of "You kick %s."
+    SKIP: dokick.c 615-647 -- needs comes-loose -- the IS_OBSTRUCTED / closed_door branch (the generators never place an object there)
+    SKIP: dokick.c 650-676 -- needs container-impact -- the box-break-open (container_impact_dmg, breakchestlock, chest_trap)
+    SKIP: dokick.c 679-680 -- needs hero-breaks -- hero_breaks on a fragile object
+    SKIP: dokick.c 696-709 -- needs gold-scatter -- the gold scatter CALL SITE ("Thwwpingg!", scatter, newsym); no generated floor holds a coin, and the helper ghitm IS ported below
+    SKIP: dokick.c 710-713 -- needs gold-scatter -- the >300-coin Thump fallback
+    SKIP: dokick.c 717-719 -- needs ice-slide -- the "Whee!  %s slides across the %s" line
+    SKIP: dokick.c 734 -- needs snuff-candle -- snuff_candle(gk.kickedobj)
+    SKIP: dokick.c 739-740 -- needs in-flight-breakage -- !gk.kickedobj (the port's walker never destroys)
+    SKIP: dokick.c 743-745 -- needs shopkeeper-catch -- the mon->isshk && OBJ_MINVENT catch
+    SKIP: dokick.c 747 -- needs gold-scatter -- the isgold ? ghitm(...) : thitmonst(...) dispatch (the port always takes the thitmonst half)
+    SKIP: dokick.c 754-755 -- needs obj-migrating -- the OBJ_MIGRATING early return
+    SKIP: dokick.c 757-769 -- needs shop-billing -- the costly landings (costly_gold, stolen_value)
+    SKIP: dokick.c 773-784 -- needs shop-billing -- the in-shop subfrombill / contained_gold refund
+    SKIP: dokick.c 786 -- needs zombies -- impact_disturbs_zombies
+  - kick_nondoor's terrain arms (the throne / grave / tree / sink resolve as kick_ouch -- C's commonest branch outcome):
+    SKIP: dokick.c 1016-1064 -- needs throne-loot -- the throne arms (Luck looting, the gold / gems scatter, fall_through)
+    SKIP: dokick.c 1066-1068 -- needs levitation -- the altar arm's kick_dumb-on-levitation gate
+    SKIP: dokick.c 1071 -- needs prayer -- altar_wrath (the altar line and the 1-in-3 follow-up ARE ported; core.priest refuses too)
+    SKIP: dokick.c 1080-1082 -- needs levitation -- the fountain arm's kick_dumb-on-levitation gate
+    SKIP: dokick.c 1090-1094 -- needs water-damage -- the wet boots (water_damage(uarmf, "metal boots", TRUE))
+    SKIP: dokick.c 1098-1130 -- needs grave -- the grave arms (disturb_grave, the headstone destruction, adjalign)
+    SKIP: dokick.c 1135-1195 -- needs tree-fruit -- the tree arms (rnd_treefruit_at, the scatter, the killer-bee swarm)
+    SKIP: dokick.c 1196-1243 -- needs sink -- the sink arms (sink_backs_up, the black pudding, the amorous demon)
+  - the command's remaining tails:
+    SKIP: dokick.c 953-956 -- needs shop-damage -- kick_door's add_damage / pay_for_damage on a shop door
+    SKIP: dokick.c 957-958 -- needs watchmen -- kick_door's watchman_thief_arrest patrol sweep
+    SKIP: dokick.c 967-968 -- needs watchmen -- kick_door's watchman_door_damage sweep
+    SKIP: dokick.c 1385-1386 -- needs wake-nearby -- wake_nearby(FALSE) and u_wipe_engr(2)
+    SKIP: dokick.c 1415-1428 -- needs hidden-monster -- the dead / unseen monster glyph bookkeeping (show_glyph, map_invisible, engulfing_u)
+    SKIP: dokick.c 1445 -- needs hidden-monster -- unmap_invisible(x, y)
+    SKIP: dokick.c 1454-1464 -- needs levitation -- the OBJ_AT gate's Levitation / air / water terms (the object kick itself is ported)
+  - the felt-map helpers (the same named skip as core.detect's):
+    SKIP: dokick.c 869-870 -- needs feel-map -- kick_dumb's feel_location
+    SKIP: dokick.c 890-891 -- needs feel-map -- kick_ouch's feel_location
+    SKIP: dokick.c 892-897 -- needs drawbridge -- kick_ouch's "The drawbridge is unaffected." and find_drawbridge
+    SKIP: dokick.c 898 -- needs wake-nearby -- kick_ouch's wake_nearto(x, y, 5 * 5)
+    SKIP: dokick.c 903 -- needs kickstr -- kickstr / the Maybe_Half_Phys halving of the ouch damage
+    SKIP: dokick.c 951 -- needs feel-map -- kick_door's feel_newsym
+    SKIP: dokick.c 992 -- needs feel-map -- the SDOOR arm's feel_newsym
+    SKIP: dokick.c 1008 -- needs feel-map -- the SCORR arm's feel_newsym
+    SKIP: dokick.c 735 -- needs feel-map -- really_kick_object's newsym(x, y) (the port's newsym is seen-only)
+    SKIP: dokick.c 788 -- needs feel-map -- really_kick_object's landing newsym
 
 Simplifications (documented, not bugs):
 
@@ -142,8 +190,8 @@ Simplifications (documented, not bugs):
     in C's position although the wound itself has no port state --
     so a seeded kick consumes C's stream and the day `set_wounded_legs`
     lands, only the effect changes.
-  - only the hero kicks (monsters need `mmove()`, the same named
-    skip as `core.doors`).
+  - only the hero kicks (C's `monkick` is the monster-side twin;
+    the same named skip as `core.doors`).
   - the pile "top" object is the most recently placed item on the
     square (C walks its `objects[x][y]` chain head-first; the port's
     dict order is the insertion order, so the last is the top).
@@ -272,13 +320,22 @@ def kick_dumb(world: World, rng) -> List[Event]:
     empty space.", else "Dumb move!  You strain a muscle." with
     ``set_wounded_legs`` -- the wound is a named skip (no state), but
     the roll stays in C's position so the stream matches.
+
+    SKIP: dokick.c 866 -- needs exercise -- exercise(A_DEX, FALSE)
+    SKIP: dokick.c 867 -- needs martial -- the martial term of the success condition
+    SKIP: dokick.c 869-870 -- needs feel-map -- the Blind feel_location(x, y)
+    SKIP: dokick.c 873 -- needs exercise -- exercise(A_STR, FALSE)
+    SKIP: dokick.c 874 -- needs wounded-legs -- set_wounded_legs(RIGHT_SIDE, 5 + rnd(5)) -- the roll stays drawn at C's position
+    SKIP: dokick.c 876-877 -- needs levitation -- the air-level / Levitation hurtle(-u.dx, -u.dy, 1, TRUE) recoil
     """
     hero = world.hero
-    # exercise(A_DEX, FALSE): named skip (no attribute exercise)
+    # SKIP: dokick.c 866 -- needs exercise -- exercise(A_DEX, FALSE)
+    # SKIP: dokick.c 869-870 -- needs feel-map -- feel_location when Blind
+    # SKIP: dokick.c 873 -- needs exercise -- exercise(A_STR, FALSE)
+    # SKIP: dokick.c 874 -- needs wounded-legs -- set_wounded_legs
     if you(hero).udex >= 16 or _rnl(rng, 3):
         return [MessageEvent("You kick at empty space.")]
-    # set_wounded_legs: named skip -- the draw above IS C's, the
-    # effect is not ported
+    # SKIP: dokick.c 876-877 -- needs levitation -- the hurtle recoil
     return [MessageEvent("Dumb move!  You strain a muscle.")]
 
 
@@ -288,14 +345,23 @@ def kick_ouch(world: World, rng) -> List[Event]:
 
     The 1-in-3 ``set_wounded_legs`` roll is drawn in C's position
     although the wound has no port state (the module docstring's
-    draw-position rule); `wake_nearto`, the drawbridge and the
-    `feel_location` arms are named skips.  The damage is a
-    DamageEvent intent -- step runs it through `rules.process_events`
-    (the producer pattern), never a direct hp write.
+    draw-position rule).  The damage is a DamageEvent intent -- step
+    runs it through `rules.process_events` (the producer pattern),
+    never a direct hp write.
+
+    SKIP: dokick.c 887-888 -- needs exercise -- exercise(A_DEX, FALSE) and exercise(A_STR, FALSE)
+    SKIP: dokick.c 890-891 -- needs feel-map -- the Blind feel_location(x, y)
+    SKIP: dokick.c 892-897 -- needs drawbridge -- "The drawbridge is unaffected." and find_drawbridge
+    SKIP: dokick.c 898 -- needs wake-nearby -- wake_nearto(x, y, 5 * 5)
+    SKIP: dokick.c 901 -- needs wounded-legs -- set_wounded_legs(RIGHT_SIDE, 5 + rnd(5)) -- the roll stays drawn at C's position
+    SKIP: dokick.c 903 -- needs kickstr -- kickstr and Maybe_Half_Phys of the losehp amount
+    SKIP: dokick.c 904-905 -- needs levitation -- the air-level / Levitation hurtle(-u.dx, -u.dy, rn1(2, 4), TRUE) recoil
     """
     hero = world.hero
     events: List[Event] = [MessageEvent("Ouch!  That hurts!")]
-    # exercise(A_DEX/A_STR): named skips; wake_nearto: named skip
+    # SKIP: dokick.c 890-891 -- needs feel-map -- feel_location when Blind
+    # SKIP: dokick.c 892-897 -- needs drawbridge -- the drawbridge line
+    # SKIP: dokick.c 898 -- needs wake-nearby -- wake_nearto(x, y, 5 * 5)
     if not _rnl(rng, 3):
         # set_wounded_legs(RIGHT_SIDE, 5 + rnd(5)): named skip -- the
         # draw stays at C's call site (the module docstring)
@@ -309,7 +375,7 @@ def kick_ouch(world: World, rng) -> List[Event]:
             source="kick",
         )
     )
-    # the Levitation hurtle: named skip (no levitation)
+    # SKIP: dokick.c 904-905 -- needs levitation -- the hurtle recoil
     return events
 
 
@@ -331,6 +397,9 @@ def _can_block(mon: Monster, clumsy: bool = False) -> bool:
     `stuck` counters -- the closest the flat Monster has.  A flat-stat
     monster (``mdata is None``) has no PerMonst row for C's condition
     to read, so the block check does not run for it (named skip).
+
+    SKIP: dokick.c 258 -- needs mon-state -- the mon->mcansee and !mon->mtrapped terms (no such fields on the flat Monster)
+    SKIP: dokick.c 260 -- needs mon-stun -- the !mon->mstun term
     """
     mdata = mon.mdata
     if mdata is None:
@@ -358,9 +427,21 @@ def kickdmg(world: World, mon: Monster, rng, clumsy: bool = False) -> List[Event
     the `clumsy` parameter `kick_monster` computes; the default False
     keeps the world-free direct-call shape), zeroed for a
     thick-skinned monster, rolled ``rnd(dmg)`` only when positive,
-    plus the boots' `spe`; the shade / `special_dmgval` /
-    `udaminc` / `passive` / martial-reel arms are named skips (the
-    module docstring).
+    plus the boots' `spe`.
+
+    SKIP: dokick.c 53-63 -- needs shade -- the PM_SHADE immunity and its "kick passes harmlessly through" line
+    SKIP: dokick.c 56 -- needs artifact-dmgval -- special_dmgval
+    SKIP: dokick.c 65-66 -- needs hidden-monster -- seemimic
+    SKIP: dokick.c 68 -- needs caitiff -- check_caitiff
+    SKIP: dokick.c 71-77 -- needs abuse-dog -- abuse_dog and the pet-flee branch
+    SKIP: dokick.c 82-86 -- needs martial -- the damage bonus and the P_MARTIAL_ARTS skill pick
+    SKIP: dokick.c 88 -- needs exercise -- exercise(A_DEX, TRUE)
+    SKIP: dokick.c 90 -- needs artifact-dmgval -- dmg += specialdmg
+    SKIP: dokick.c 93 -- needs udaminc -- u.udaminc
+    SKIP: dokick.c 96-114 -- needs martial -- the reel-back hop
+    SKIP: dokick.c 116 -- needs passive -- the passive() counterattack
+    SKIP: dokick.c 117-118 -- needs killed -- killed(mon)
+    SKIP: dokick.c 121-122 -- needs martial -- use_skill
     """
     hero = world.hero
     dmg = (you(hero).ustr + you(hero).udex + you(hero).ucon) // 15
@@ -372,15 +453,18 @@ def kickdmg(world: World, mon: Monster, rng, clumsy: bool = False) -> List[Event
         dmg //= 2
     if mon.mdata is not None and thick_skinned(mon.mdata):
         dmg = 0
-    # shade immunity / seemimic / check_caitiff / abuse_dog /
-    # monflee: named skips (the module docstring)
+    # SKIP: dokick.c 53-63 -- needs shade -- the PM_SHADE immunity
+    # SKIP: dokick.c 65-66 -- needs hidden-monster -- seemimic
+    # SKIP: dokick.c 68 -- needs caitiff -- check_caitiff
+    # SKIP: dokick.c 71-77 -- needs abuse-dog -- abuse_dog / monflee
     events: List[Event] = []
     if dmg > 0:
         dmg = _rnd(rng, dmg)
-        # the martial bonus and exercise(A_DEX): named skips
+        # SKIP: dokick.c 82-86 -- needs martial -- the damage bonus
+        # SKIP: dokick.c 88 -- needs exercise -- exercise(A_DEX, TRUE)
     if boots is not None:
         dmg += boots.spe  # C: uarmf->spe (blessed / silver boots)
-    # u.udaminc: named skip (no increase-damage rings)
+    # SKIP: dokick.c 93 -- needs udaminc -- u.udaminc
     if dmg > 0:
         events.append(
             DamageEvent(
@@ -390,7 +474,8 @@ def kickdmg(world: World, mon: Monster, rng, clumsy: bool = False) -> List[Event
                 source=hero.id,
             )
         )
-    # the martial reel-back and passive() counterattack: named skips
+    # SKIP: dokick.c 96-114 -- needs martial -- the reel-back hop
+    # SKIP: dokick.c 116 -- needs passive -- the counterattack
     return events
 
 
@@ -425,8 +510,7 @@ def _encumbrance_clumsy(world: World, mon: Monster, rng) -> Tuple[bool, List[Eve
         # skip), so the line stands
         if not _rnl(rng, (2 if i < j // 10 else 3 if i < j // 5 else 4)):
             return False, [MessageEvent("Your clumsy kick does no damage.")]
-        # (void) passive(mon, uarmf, FALSE, 1, AT_KICK, FALSE): named
-        # skip (the module docstring)
+        # SKIP: dokick.c 241 -- needs passive -- passive(mon, uarmf, FALSE, 1, AT_KICK, FALSE)
         # C 244-247: the clumsy coin -- the lowest band is ALWAYS
         # clumsy (no die); the others flip
         if i < j // 10:
@@ -449,15 +533,28 @@ def kick_monster(world: World, mon: Monster, rng) -> List[Event]:
     a named skip: the port's monsters do not move on a kick, so C's
     "jumps aside" resolves as its own no-free-square case and the kick
     lands.
+
+    SKIP: dokick.c 152 -- needs setmangry -- the unconditional anger of the target
+    SKIP: dokick.c 154-160 -- needs levitation -- the wild miss on a verysmall non-flyer
+    SKIP: dokick.c 164-175 -- needs hidden-monster -- the mundetected / M_AP_TYPE reveal
+    SKIP: dokick.c 183-223 -- needs polymorph -- the Upolyd && AT_KICK attack loop
+    SKIP: dokick.c 241 -- needs passive -- the no-damage return's passive()
+    SKIP: dokick.c 250-251 -- needs fumbling -- the Fumbling clumsy term
+    SKIP: dokick.c 253-254 -- needs bulky-armor -- the oc_bulky clumsy check
+    SKIP: dokick.c 265 -- needs passive -- the block's passive()
+    SKIP: dokick.c 268-284 -- needs mnexto -- the evasion half ("... evading your clumsy kick.")
     """
     clumsy, events = _encumbrance_clumsy(world, mon, rng)
     if events:
         # C 240-242: "clumsy kick does no damage." -- the kick is
         # spent (no damage line follows)
         return events
-    # setmangry / the Levitation wild miss / the hidden reveal / the
-    # Upolyd AT_KICK loop / the Fumbling / bulky-armour clumsy arms:
-    # named skips
+    # SKIP: dokick.c 152 -- needs setmangry -- the unconditional anger
+    # SKIP: dokick.c 154-160 -- needs levitation -- the wild miss
+    # SKIP: dokick.c 164-175 -- needs hidden-monster -- the reveal
+    # SKIP: dokick.c 183-223 -- needs polymorph -- the Upolyd AT_KICK loop
+    # SKIP: dokick.c 250-251 -- needs fumbling -- the Fumbling clumsy term
+    # SKIP: dokick.c 253-254 -- needs bulky-armor -- the oc_bulky check
     events.append(MessageEvent(f"You kick the {mon.name}."))
     if mon.mdata is not None:
         # C: the draw is unconditional at this position (leftmost &&);
@@ -474,7 +571,8 @@ def kick_monster(world: World, mon: Monster, rng) -> List[Event]:
                     )
                 )
                 return events
-            # maybe_mnexto: named skip -- the kick lands (above)
+            # SKIP: dokick.c 268-284 -- needs mnexto -- the evasion half
+            # SKIP: dokick.c 265 -- needs passive -- the block counterattack
     events += kickdmg(world, mon, rng, clumsy)
     return events
 
@@ -495,6 +593,34 @@ def _kick_object(
     Returns C's res: True is "the kick did something" (dokick returns
     ECMD_TIME), False is "the hero hurt his foot" (dokick calls
     kick_ouch with the object's name).
+
+    SKIP: dokick.c 518 -- needs uball -- the uball / uchain terms of the not-kickable head
+    SKIP: dokick.c 522 -- needs web -- the WEB trap term
+    SKIP: dokick.c 525-528 -- needs hallucination -- the "tizzy" word of the pit line
+    SKIP: dokick.c 531-534 -- needs statue-trap -- activate_statue_trap
+    SKIP: dokick.c 537-540 -- needs fumbling -- the Fumbling miss
+    SKIP: dokick.c 542-555 -- needs petrification -- the barefoot-corpse arm
+    SKIP: dokick.c 565 -- needs gold-scatter -- the !isgold term of the stack-weight computation
+    SKIP: dokick.c 578-579 -- needs martial -- the + rnd(3) range
+    SKIP: dokick.c 581-586 -- needs uinwater -- the pool / air-level range adjustments
+    SKIP: dokick.c 588-591 -- needs ice-slide -- the ice / greased slide
+    SKIP: dokick.c 595-596 -- needs artifact-immovable -- Mjollnir
+    SKIP: dokick.c 607-609 -- needs shop-billing -- costly / find_objowner
+    SKIP: dokick.c 612-613 -- needs gold-doname -- the isgold name of "You kick %s."
+    SKIP: dokick.c 615-647 -- needs comes-loose -- the blocked-square branch
+    SKIP: dokick.c 650-676 -- needs container-impact -- the box-break-open
+    SKIP: dokick.c 679-680 -- needs hero-breaks -- hero_breaks
+    SKIP: dokick.c 696-713 -- needs gold-scatter -- the gold scatter and its >300-coin Thump fallback
+    SKIP: dokick.c 717-719 -- needs ice-slide -- the "Whee!" slide line
+    SKIP: dokick.c 734 -- needs snuff-candle -- snuff_candle
+    SKIP: dokick.c 739-740 -- needs in-flight-breakage -- !gk.kickedobj
+    SKIP: dokick.c 743-745 -- needs shopkeeper-catch -- the shk catch
+    SKIP: dokick.c 747 -- needs gold-scatter -- the isgold ? ghitm : thitmonst dispatch
+    SKIP: dokick.c 754-755 -- needs obj-migrating -- the OBJ_MIGRATING return
+    SKIP: dokick.c 757-784 -- needs shop-billing -- the costly landings
+    SKIP: dokick.c 786 -- needs zombies -- impact_disturbs_zombies
+    SKIP: dokick.c 735 -- needs feel-map -- newsym(x, y)
+    SKIP: dokick.c 788 -- needs feel-map -- the landing newsym
     """
     item = _floor_item_at(world, pos)
     assert item is not None  # the caller checked OBJ_AT
@@ -513,8 +639,10 @@ def _kick_object(
                 MessageEvent("You can't kick something that's in a pit!")
             ]
         return [MessageEvent("You can't kick something that's in a pit!")]
-    # Fumbling / the barefoot-corpse petrification / the gold
-    # scatter: named skips
+    # SKIP: dokick.c 531-534 -- needs statue-trap -- activate_statue_trap
+    # SKIP: dokick.c 537-540 -- needs fumbling -- the Fumbling miss
+    # SKIP: dokick.c 542-555 -- needs petrification -- the barefoot corpse
+    # SKIP: dokick.c 696-713 -- needs gold-scatter -- the gold scatter
 
     # C: the range of ONE item of a stack (the weight is computed
     # with quan pinned to 1, exactly as C does it)
@@ -525,10 +653,10 @@ def _kick_object(
         k_owt = weight(world, item)
         item.quan = save
     kick_range = you(hero).ustr // 2 - k_owt // 40
-    # the martial rnd(3), the pool / air-level adjustments (the pool
-    # arm is unreachable once the splash check above has run -- it
-    # only fires for a hero IN the water), the ice / greased slide
-    # and the Mjollnir immovability: named skips
+    # SKIP: dokick.c 578-579 -- needs martial -- the + rnd(3) range
+    # SKIP: dokick.c 581-586 -- needs uinwater -- the pool / air-level adjustments (the pool arm only fires for a hero IN the water)
+    # SKIP: dokick.c 588-591 -- needs ice-slide -- the ice / greased slide
+    # SKIP: dokick.c 595-596 -- needs artifact-immovable -- Mjollnir
 
     # C: a destination that is not ZAP_POS, or a closed door, caps
     # the range at 1 (the object cannot move)
@@ -539,14 +667,15 @@ def _kick_object(
         or closed_door(world, (tx, ty))
     ):
         kick_range = 1
-    # the shopkeeper / costly billing: named skips
+    # SKIP: dokick.c 607-609 -- needs shop-billing -- find_objowner / costly
 
     events: List[Event] = [MessageEvent(f"You kick the {item.name}.")]
     # C's IS_OBSTRUCTED(x, y) / closed_door(x, y) "comes loose"
-    # branch: named skip -- the port's generators never place an
-    # object on a blocked square
-    # the box-break-open and hero_breaks arms: named skips (no
-    # breakage -- the throw wave's phase F)
+    # branch -- the port's generators never place an object on a
+    # blocked square:
+    # SKIP: dokick.c 615-647 -- needs comes-loose -- the blocked-square branch
+    # SKIP: dokick.c 650-676 -- needs container-impact -- the box-break-open
+    # SKIP: dokick.c 679-680 -- needs hero-breaks -- hero_breaks
 
     if kick_range < 2:
         # C: "Thump!" and `return (!rn2(3) || martial())` -- a 1-in-3
@@ -558,21 +687,25 @@ def _kick_object(
 
     if item.quan > 1:
         item = splitobj(world, item, 1)  # C: splitobj(obj, 1L)
-        # the gold scatter: named skip
+        # SKIP: dokick.c 696-713 -- needs gold-scatter -- the gold scatter
 
     flight = bhit(world, hero.pos, (dx, dy), kick_range, BhitType.KICKED_WEAPON)
-    # C: `if (!gk.kickedobj) return 1;` -- the object broke in
-    # flight: named skip (the port's walker never destroys)
+    # C: `if (!gk.kickedobj) return 1;` -- the object broke in flight:
+    # SKIP: dokick.c 739-740 -- needs in-flight-breakage -- the walker never destroys
     if flight.target is not None:
         # C: thitmonst(mon, gk.kickedobj) -- the same hand-off the
-        # throw uses (the shopkeeper-catch arm is named)
+        # throw uses:
+        # SKIP: dokick.c 743-745 -- needs shopkeeper-catch -- the shk catch
+        # SKIP: dokick.c 747 -- needs gold-scatter -- the isgold dispatch
         hit_events, gone = thitmonst(world, hero, flight.target, item, rng)
         events += hit_events
         if gone:
             return events
-    # C: the OBJ_MIGRATING / costly landings: named skips; the
-    # landing is the throw chain's (flooreffects -> place_object ->
-    # stackobj)
+    # C: the OBJ_MIGRATING / costly landings; the landing is the
+    # throw chain's (flooreffects -> place_object -> stackobj):
+    # SKIP: dokick.c 754-755 -- needs obj-migrating -- the migrating return
+    # SKIP: dokick.c 757-784 -- needs shop-billing -- the costly landings
+    # SKIP: dokick.c 786 -- needs zombies -- impact_disturbs_zombies
     x, y = flight.pos
     if flooreffects(world, item, x, y, "fall"):
         return events
@@ -633,6 +766,21 @@ def ghitm(world: World, mon: Monster, gold: Item, rng) -> Tuple[bool, List[Event
     charisma), and the ``flags.female`` "lady" / "buddy" pick of the
     mercenary tip line (C's ``flags.female`` is the HERO's, a port
     field that does not exist -- the port always says "buddy").
+
+    SKIP: dokick.c 299-300 -- needs guard -- the mtmp->isgd term of the gold-lover gate (no guard extra)
+    SKIP: dokick.c 301 -- needs anger -- the wakeup(mtmp, TRUE) anger / growl bookkeeping (the wake StatusEvent rides)
+    SKIP: dokick.c 305-306 -- needs mon-nam -- pline_The / otense / mon_nam of the harmless-hit line (the port spells the monster out)
+    SKIP: dokick.c 316 -- needs eating -- finish_meating
+    SKIP: dokick.c 317-318 -- needs setmangry -- setmangry on the 1-in-4 die (the die is SPENT even though anger is not ported)
+    SKIP: dokick.c 320-322 -- needs monster-sight -- C's cansee(mtmp->mx, mtmp->my) (the port reads the HERO's sight of the monster)
+    SKIP: dokick.c 323 -- needs mpickobj -- C's mpickobj (the port uses addinv, the merge walk may absorb the pile)
+    SKIP: dokick.c 338 -- needs setvoice -- SetVoice before the keeper's credit line
+    SKIP: dokick.c 347 -- needs setvoice -- SetVoice before the priest's thanks
+    SKIP: dokick.c 352-365 -- needs guard -- the whole isgd arm (money_cnt, hidden_gold, the four verbalize lines)
+    SKIP: dokick.c 387 -- needs setvoice -- SetVoice in the mercenary arm
+    SKIP: dokick.c 393 -- needs setvoice -- SetVoice in the mercenary arm
+    SKIP: dokick.c 396 -- needs setvoice -- SetVoice in the mercenary arm
+    SKIP: dokick.c 397-398 -- needs hero-gender -- flags.female for the "lady" / "buddy" pick
     """
     events: List[Event] = []
     mdata = mon.mdata
@@ -664,10 +812,11 @@ def ghitm(world: World, mon: Monster, gold: Item, rng) -> Tuple[bool, List[Event
     was_sleeping = mon.sleeping > 0
     value = gold.quan * int(OBJECTS[gold.otyp].cost)
     mon.sleeping = 0  # C 313: end indeterminate sleep
-    # C 316: finish_meating -- named skip (no eating)
     # C 317-318: `if (!mtmp->isgd && !rn2(4)) setmangry(mtmp, TRUE)`
-    # -- the die is SPENT even though anger is a named skip (the
-    # isgd term is named out with the guard arm)
+    # -- the die is SPENT even though anger is not ported (the isgd
+    # term is named out with the guard arm):
+    # SKIP: dokick.c 316 -- needs eating -- finish_meating
+    # SKIP: dokick.c 317-318 -- needs setmangry -- setmangry on the die
     _rnl(rng, 4)
     if not is_blind(world.hero):
         # C 320-322: cansee(mtmp->mx, mtmp->my) -- the monster's own
@@ -688,8 +837,9 @@ def ghitm(world: World, mon: Monster, gold: Item, rng) -> Tuple[bool, List[Event
         events.append(_verbalize(mon, "Thank you for your contribution."))
     elif mdata is not None and is_mercenary(mdata):
         events += _ghitm_merc(world, mon, mdata, value, rng)
-    # C 352-365: the isgd arm -- named skip (no guard extra, no
-    # alignment); C 325-345 / 346-351: the shk / priest arms above
+    # C 352-365: the isgd arm; C 325-345 / 346-351: the shk / priest
+    # arms above:
+    # SKIP: dokick.c 352-365 -- needs guard -- the isgd arm (no guard extra, no alignment)
     return True, events
 
 
@@ -788,8 +938,24 @@ def _kick_door(world: World, pos: Pos, avrg: int, rng) -> List[Event]:
     shatters it to pieces (the ``!shopdoor`` guard and the shop
     damage billing are named skips), and anything else CRASHES open
     as D_BROKEN.  The miss is "Thwack!!" / "Whammm!!" on
-    ``!rn2(3)`` (no Deaf in the port).  `exercise`, `feel_newsym`
-    and the Levitation kick_ouch are named skips.
+    ``!rn2(3)`` (no Deaf in the port).
+
+    SKIP: dokick.c 921-924 -- needs levitation -- the kick_ouch on a levitating kick at a door
+    SKIP: dokick.c 926 -- needs exercise -- exercise(A_DEX, TRUE)
+    SKIP: dokick.c 927 -- needs polymorph -- the Upolyd && is_giant doorbuster term
+    SKIP: dokick.c 930 -- needs martial -- the + ACURR(A_DEX) martial bonus to avrg_attrib
+    SKIP: dokick.c 935 -- needs verbosity -- the flags.verbose gate of "You kick the door." (the port is never quiet)
+    SKIP: dokick.c 937 -- needs exercise -- exercise(A_STR, FALSE) on the trapped door
+    SKIP: dokick.c 940 -- needs shop-damage -- the !shopdoor guard of the STR > 18 shatter
+    SKIP: dokick.c 943 -- needs exercise -- exercise(A_STR, TRUE) on the shatter
+    SKIP: dokick.c 948 -- needs exercise -- exercise(A_STR, TRUE) on the crash-open
+    SKIP: dokick.c 951 -- needs feel-map -- feel_newsym
+    SKIP: dokick.c 953-956 -- needs shop-damage -- add_damage / pay_for_damage on a shop door
+    SKIP: dokick.c 957-958 -- needs watchmen -- watchman_thief_arrest
+    SKIP: dokick.c 960-961 -- needs feel-map -- the Blind feel_location on the miss
+    SKIP: dokick.c 962 -- needs exercise -- exercise(A_STR, TRUE) on the miss
+    SKIP: dokick.c 966 -- needs deafness -- the Deaf term of the "Thwack" / "Whammm" pick (the port always rolls)
+    SKIP: dokick.c 967-968 -- needs watchmen -- watchman_door_damage
     """
     tile = world.map.tile_at(pos)
     mask = tile.door_mask
@@ -800,13 +966,15 @@ def _kick_door(world: World, pos: Pos, avrg: int, rng) -> List[Event]:
         events: List[Event] = []
         if mask & DoorMask.TRAPPED:
             # C: verbose-gated "You kick the door." (the port is
-            # never quiet), then D_NODOOR and the trap
+            # never quiet), then D_NODOOR and the trap:
+            # SKIP: dokick.c 935 -- needs verbosity -- the flags.verbose gate
+            # SKIP: dokick.c 939 -- needs b-trapped -- b_trapped("door", FOOT)
             events.append(MessageEvent("You kick the door."))
             tile.door_mask = DoorMask(0)  # D_NODOOR: blown away
             events.append(MessageEvent("A trap on the door goes off!"))
         elif you(hero).ustr > 18 and not _rnl(rng, 5):
-            # C: the STR > 18 shatter (the !shopdoor guard is a
-            # named skip -- shop billing is not ported)
+            # C: the STR > 18 shatter:
+            # SKIP: dokick.c 940 -- needs shop-damage -- the !shopdoor guard
             events.append(MessageEvent("As you kick the door, it shatters to pieces!"))
             tile.door_mask = DoorMask(0)
         else:
@@ -836,6 +1004,26 @@ def _kick_nondoor(world: World, pos: Pos, avrg: int, rng) -> List[Event]:
     their line and 1-in-3 follow-up with their special outcomes
     named; iron bars, the staircase / stone-wall arms and the
     kick_dumb fallback are whole.
+
+    SKIP: dokick.c 977 -- needs levitation -- the SDOOR arm's !Levitation gate
+    SKIP: dokick.c 979 -- needs sound -- Soundeffect(se_crash_door)
+    SKIP: dokick.c 985 -- needs exercise -- exercise(A_DEX, TRUE) on the uncover
+    SKIP: dokick.c 988 -- needs b-trapped -- b_trapped("door", FOOT) (the port's door-trap line is shorter)
+    SKIP: dokick.c 992 -- needs feel-map -- feel_newsym
+    SKIP: dokick.c 1003 -- needs levitation -- the SCORR arm's !Levitation gate
+    SKIP: dokick.c 1004 -- needs sound -- Soundeffect(se_crash_door)
+    SKIP: dokick.c 1006 -- needs exercise -- exercise(A_DEX, TRUE) on the passage
+    SKIP: dokick.c 1008 -- needs feel-map -- feel_newsym
+    SKIP: dokick.c 1016-1064 -- needs throne-loot -- the throne arms (resolve as kick_ouch)
+    SKIP: dokick.c 1066-1068 -- needs levitation -- the altar arm's kick_dumb gate
+    SKIP: dokick.c 1071 -- needs prayer -- altar_wrath
+    SKIP: dokick.c 1076 -- needs exercise -- exercise(A_DEX, TRUE) on the altar
+    SKIP: dokick.c 1080-1082 -- needs levitation -- the fountain arm's kick_dumb gate
+    SKIP: dokick.c 1090-1094 -- needs water-damage -- the wet boots
+    SKIP: dokick.c 1095 -- needs exercise -- exercise(A_DEX, TRUE) on the fountain
+    SKIP: dokick.c 1098-1130 -- needs grave -- the grave arms
+    SKIP: dokick.c 1135-1195 -- needs tree-fruit -- the tree arms
+    SKIP: dokick.c 1196-1243 -- needs sink -- the sink arms
     """
     tile = world.map.tile_at(pos)
     if tile.typ == TerrainType.SDOOR:
@@ -854,7 +1042,7 @@ def _kick_nondoor(world: World, pos: Pos, avrg: int, rng) -> List[Event]:
                 ]
             else:
                 events = [MessageEvent("Crash!  You kick open a secret door!")]
-            # exercise(A_DEX): named skip
+            # SKIP: dokick.c 985 -- needs exercise -- exercise(A_DEX, TRUE) on the uncover
             if tile.door_mask & DoorMask.TRAPPED:
                 tile.door_mask = DoorMask(0)  # D_NODOOR
                 events.append(MessageEvent("A trap on the door goes off!"))
@@ -870,7 +1058,7 @@ def _kick_nondoor(world: World, pos: Pos, avrg: int, rng) -> List[Event]:
         if _rnl(rng, 30) < avrg:
             tile.typ = TerrainType.CORR
             unblock_point(world, pos)  # C: vision
-            # exercise(A_DEX): named skip
+            # SKIP: dokick.c 1006 -- needs exercise -- exercise(A_DEX, TRUE) on the passage
             return [MessageEvent("Crash!  You kick open a secret passage!")]
         return kick_ouch(world, rng)
     if tile.typ in (
@@ -879,19 +1067,23 @@ def _kick_nondoor(world: World, pos: Pos, avrg: int, rng) -> List[Event]:
         TerrainType.TREE,
         TerrainType.SINK,
     ):
-        # named skips (the module docstring): C's outcomes need
-        # unported systems; kick_ouch is the commonest branch result
+        # C's outcomes need unported systems; kick_ouch is the
+        # commonest branch result:
+        # SKIP: dokick.c 1016-1064 -- needs throne-loot -- the throne arms
+        # SKIP: dokick.c 1098-1130 -- needs grave -- the grave arms
+        # SKIP: dokick.c 1135-1195 -- needs tree-fruit -- the tree arms
+        # SKIP: dokick.c 1196-1243 -- needs sink -- the sink arms
         return kick_ouch(world, rng)
     if tile.typ == TerrainType.ALTAR:
-        # C: "You kick the altar." + altar_wrath + the 1-in-3 ouch;
-        # altar_wrath is named (the prayer system is not ported)
+        # C: "You kick the altar." + altar_wrath + the 1-in-3 ouch:
+        # SKIP: dokick.c 1071 -- needs prayer -- altar_wrath is not ported
         events = [MessageEvent("You kick the altar.")]
         if not _rnl(rng, 3):
             events += kick_ouch(world, rng)
         return events
     if tile.typ == TerrainType.FOUNTAIN:
-        # C: "You kick the fountain." + the 1-in-3 ouch; the wet
-        # boots are named
+        # C: "You kick the fountain." + the 1-in-3 ouch:
+        # SKIP: dokick.c 1090-1094 -- needs water-damage -- the wet boots
         events = [MessageEvent("You kick the fountain.")]
         if not _rnl(rng, 3):
             events += kick_ouch(world, rng)
@@ -928,11 +1120,30 @@ def dokick(world: World, mon_id: str, dx: int, dy: int, rng) -> List[Event]:
     Direction delta is a unit step.
 
     The branch order is C's: monsters, out-of-bounds, water, objects,
-    doors, terrain (dokick.c 1050-1090 -- "The next five tests should
-    stay in their present order").
+    doors, terrain (C's own "The next five tests should stay in their
+    present order" comment is dokick.c 1395-1406; the module
+    docstring's "1050-1090" span was STALE and is corrected here).
+
+    SKIP: dokick.c 1273-1280 -- needs steed -- the steed query
+    SKIP: dokick.c 1281-1283 -- needs wounded-legs -- the Wounded_legs refusal
+    SKIP: dokick.c 1284-1286 -- needs encumber-msg -- near_capacity() > SLT_ENCUMBER
+    SKIP: dokick.c 1287-1289 -- needs lizard -- the S_LIZARD refusal
+    SKIP: dokick.c 1290-1292 -- needs uinwater -- the slow-motion kick
+    SKIP: dokick.c 1293-1308 -- needs utrap-type -- the u.utrap switch
+    SKIP: dokick.c 1309-1311 -- needs uball -- the boulder-on-your-square refusal
+    SKIP: dokick.c 1314-1318 -- needs ecmd-fail -- ECMD_FAIL (no turn for a refused kick)
+    SKIP: dokick.c 1335-1351 -- needs swallow -- the u.uswallow head
+    SKIP: dokick.c 1352-1356 -- needs utrap-type -- the TT_PIT pit-side kick
+    SKIP: dokick.c 1357-1372 -- needs levitation -- the bracing check
+    SKIP: dokick.c 125-143 -- needs attack-checks -- maybe_kick_monster
+    SKIP: dokick.c 1385-1386 -- needs wake-nearby -- wake_nearby and u_wipe_engr(2)
+    SKIP: dokick.c 1415-1428 -- needs hidden-monster -- the glyph bookkeeping after kick_monster
+    SKIP: dokick.c 1430-1442 -- needs levitation -- the recoil hurtle
+    SKIP: dokick.c 1445 -- needs hidden-monster -- unmap_invisible
+    SKIP: dokick.c 1454-1464 -- needs levitation -- the OBJ_AT gate's Levitation / air / water terms
     """
     hero = world.actors[mon_id]
-    # --- the no_kick guards (C: dokick.c 940-985) ---
+    # --- the no_kick guards (C: dokick.c 1267-1312) ---
     mdata = hero.mdata
     if mdata is not None:
         if nolimbs(mdata) or slithy(mdata):
@@ -941,9 +1152,14 @@ def dokick(world: World, mon_id: str, dx: int, dy: int, rng) -> List[Event]:
             return [MessageEvent("You have no legs to kick with.")]
         if verysmall(mdata):
             return [MessageEvent("You are too small to do any kicking.")]
-    # the steed / Wounded_legs / near_capacity / S_LIZARD /
-    # u.uinwater / u.utrap / boulder guards: named skips (the module
-    # docstring)
+    # SKIP: dokick.c 1273-1280 -- needs steed -- the steed query
+    # SKIP: dokick.c 1281-1283 -- needs wounded-legs -- the Wounded_legs refusal
+    # SKIP: dokick.c 1284-1286 -- needs encumber-msg -- near_capacity > SLT_ENCUMBER
+    # SKIP: dokick.c 1287-1289 -- needs lizard -- the S_LIZARD refusal
+    # SKIP: dokick.c 1290-1292 -- needs uinwater -- the slow-motion kick
+    # SKIP: dokick.c 1293-1308 -- needs utrap-type -- the u.utrap switch
+    # SKIP: dokick.c 1309-1311 -- needs uball -- the boulder refusal
+    # SKIP: dokick.c 1314-1318 -- needs ecmd-fail -- ECMD_FAIL (no turn)
 
     # C: avrg_attrib -- the kicking boots always succeed
     boots = _kicking_boots(hero)
@@ -953,22 +1169,28 @@ def dokick(world: World, mon_id: str, dx: int, dy: int, rng) -> List[Event]:
         else (you(hero).ustr + you(hero).udex + you(hero).ucon) // 3
     )
 
-    # the u.uswallow / pit-side / Levitation-brace arms: named skips
+    # SKIP: dokick.c 1335-1351 -- needs swallow -- the u.uswallow head
+    # SKIP: dokick.c 1352-1356 -- needs utrap-type -- the TT_PIT pit-side kick
+    # SKIP: dokick.c 1357-1372 -- needs levitation -- the bracing check
 
     x, y = hero.pos[0] + dx, hero.pos[1] + dy
     pos: Pos = (x, y)
 
-    # C: mtmp = m_at(x, y) -- maybe_kick_monster's attack_checks /
-    # overexertion are named skips (no peaceful-decline prompt, no
-    # encumbrance faint)
+    # C: mtmp = m_at(x, y), gated by maybe_kick_monster:
+    # SKIP: dokick.c 125-143 -- needs attack-checks -- maybe_kick_monster
     target = world.monster_at(pos) if world.map.in_bounds(pos) else None
     if target is not None and not target.is_hero:
         # C: wake_nearby(FALSE) / u_wipe_engr(2) run before the
-        # !isok test -- both named skips (the module docstring)
+        # !isok test, and the monster tail carries the glyph
+        # bookkeeping and the levitation recoil:
+        # SKIP: dokick.c 1385-1386 -- needs wake-nearby -- wake_nearby / u_wipe_engr
+        # SKIP: dokick.c 1415-1428 -- needs hidden-monster -- the glyph bookkeeping
+        # SKIP: dokick.c 1430-1442 -- needs levitation -- the recoil hurtle
         return kick_monster(world, target, rng)
 
     if not world.map.in_bounds(pos):
         # C: gm.maploc = &gn.nowhere; kick_ouch
+        # SKIP: dokick.c 1445 -- needs hidden-monster -- unmap_invisible(x, y)
         return kick_ouch(world, rng)
 
     tile = world.map.tile_at(pos)
@@ -979,6 +1201,7 @@ def dokick(world: World, mon_id: str, dx: int, dy: int, rng) -> List[Event]:
         return [MessageEvent(f"You splash some {liquid} around.")]
 
     if _floor_item_at(world, pos) is not None:
+        # SKIP: dokick.c 1454-1464 -- needs levitation -- the OBJ_AT gate's extra terms
         return _kick_object(world, hero, pos, dx, dy, rng)
 
     if is_door(tile.typ):
