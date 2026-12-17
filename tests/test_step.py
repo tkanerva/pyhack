@@ -430,6 +430,7 @@ def _kit_item(i: int, otyp: ObjType, name: str, **kw) -> Item:
         otyp=otyp.value,
         oclass=ObjClass.ARMOR.value,
         dknown=True,
+        bknown=True,
         **kw,
     )
     it.carrier = "player"
@@ -489,9 +490,11 @@ def test_step_takeoff_command():
     (do_wear.c 67-72).  ``off_msg`` deliberately runs *after* the item
     is unworn, so the name does not gain "(being worn)" (2002-2004).
     The phase C routing (PLAN-INVENT.md item 4) makes the name the
-    FULL C doname -- an unidentified ARMOR piece takes C's implicit-
-    uncursed prefix (objnam.c 1330-1350), so the line reads "an
-    uncursed chain mail" under the port's "the" article shape.
+    FULL C doname -- the fixture's kit piece is BUC-known (bknown,
+    doname's gate objnam.c 1320) but its enchantment is NOT (known
+    clear), so C's implicit-uncursed condition fires (1341-1343: the
+    ARMOR class takes "uncursed" EVEN when known) and the line reads
+    "an uncursed chain mail" under the port's "the" article shape.
 
     The AC goes back to the bare 10 because ``find_ac`` now subtracts
     nothing."""

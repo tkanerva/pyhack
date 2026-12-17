@@ -149,11 +149,13 @@ def _ring(otyp: ObjType, spe: int = 0, owornmask: int = 0, name=None) -> Item:
     """A runtime Item with the fine identity of the ring table row
     `otyp` (so ``is_ring`` / ``oprop`` / ``charged`` are the C values).
 
-    ``dknown`` is True: the suite's fixtures are objects the hero has
-    seen up close, and the phase C message routing (PLAN-INVENT.md
-    item 4) renders a real-otyp item through objnam -- an UNseen ring
-    is the bare word "ring" (objnam.c 905-908's !dknown arm), which
-    would make every message pin below an unknown-object pin.  The
+    ``dknown`` / ``bknown`` are True: the suite's fixtures are objects
+    the hero has seen up close AND knows the BUC state of (doname's
+    BUC gate, objnam.c 1320), and the phase C message routing
+    (PLAN-INVENT.md item 4) renders a real-otyp item through objnam --
+    an UNseen ring is the bare word "ring" (objnam.c 905-908's !dknown
+    arm), which would make every message pin below an unknown-object
+    pin.  The
     TYPE's table state (oc_name_known) is the WORLD's and is NOT set
     here: `_add` registers it (``known=True`` by default; the
     discovery tests pass ``known=False``)."""
@@ -205,6 +207,8 @@ def _add(w, mon, item, known: bool = True) -> Item:
     w.items[item.id] = item
     if item.otyp and not item.dknown:
         item.dknown = True
+    if item.otyp and not item.bknown:
+        item.bknown = True
     if known and item.otyp:
         w.obj_tables.name_known.add(item.otyp)
         w.obj_tables.encountered.add(item.otyp)

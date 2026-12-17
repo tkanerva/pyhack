@@ -42,7 +42,8 @@ O = ObjType  # noqa: E741  (the house alias, mkobj.py's own)
 
 
 def _scroll(w, i, pos=HERO_POS, otyp=None) -> Item:
-    """A real-OBJECTS-row scroll, discovered (dknown -- the look lists
+    """A real-OBJECTS-row scroll, discovered (dknown) and BUC-known
+    (bknown -- doname's BUC gate, objnam.c 1320; the look lists
     doname, and C's doname reads the discovered form)."""
     otyp = int(O.SCR_TELEPORTATION) if otyp is None else otyp
     row = OBJECTS[otyp]
@@ -53,6 +54,7 @@ def _scroll(w, i, pos=HERO_POS, otyp=None) -> Item:
         otyp=otyp,
         oclass=int(row.oclass),
         dknown=True,
+        bknown=True,
         pos=pos,
     )
     w.items[it.id] = it
@@ -69,6 +71,7 @@ def _dagger(w, i, pos=HERO_POS) -> Item:
         otyp=otyp,
         oclass=int(OBJECTS[otyp].oclass),
         dknown=True,
+        bknown=True,
         pos=pos,
     )
     w.items[it.id] = it

@@ -63,7 +63,9 @@ def _heavy(w, i, wt=600, name="loadstone-ish", pos=HERO_POS) -> Item:
 
 def _typed(w, i, otyp: int, quan: int = 1, pos=HERO_POS) -> Item:
     """A real-OBJECTS-row floor item with its real weight (C's mksobj
-    shape: owt = weight)."""
+    shape: owt = weight).  ``bknown`` is set with ``dknown``: a floor
+    pile the hero is LOOKING at is seen AND BUC-known (doname's gate,
+    objnam.c 1320), so the capacity line carries C's own name."""
     row = OBJECTS[otyp]
     it = Item(
         id=f"typed_{i}",
@@ -72,6 +74,7 @@ def _typed(w, i, otyp: int, quan: int = 1, pos=HERO_POS) -> Item:
         otyp=otyp,
         oclass=int(row.oclass),
         dknown=True,
+        bknown=True,
         quan=quan,
         pos=pos,
     )
@@ -93,6 +96,7 @@ def _carried(w, i, otyp: int, quan: int = 1, owt: Optional[int] = None) -> Item:
             otyp=otyp,
             oclass=int(row.oclass),
             dknown=True,
+            bknown=True,
             quan=quan,
         )
     else:

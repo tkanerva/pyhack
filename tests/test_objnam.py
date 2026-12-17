@@ -145,18 +145,48 @@ def test_xname_worn_suffix():
 
 def test_doname_article_and_buc():
     w = _world()
-    # C 1424-1426: a known weapon carries its +N in the prefix
-    sw = _known(w, _item(w, O.SHORT_SWORD))
+    # C 1424-1426: a known weapon carries its +N in the prefix; the
+    # BUC word needs bknown (C 1320 -- the appearance layer landed:
+    # doname reads Item.bknown, and an identified weapon prints no
+    # "uncursed" through C's implicit-uncursed condition)
+    sw = _known(w, _item(w, O.SHORT_SWORD, bknown=True))
     assert objnam.doname(w, sw) == "a +0 short sword"
-    cursed = _known(w, _item(w, O.DAGGER, cursed=True))
+    cursed = _known(w, _item(w, O.DAGGER, cursed=True, bknown=True))
     assert objnam.doname(w, cursed) == "a cursed +0 dagger"  # C 1326-1327
-    blessed = _known(w, _item(w, O.DAGGER, blessed=True))
+    blessed = _known(w, _item(w, O.DAGGER, blessed=True, bknown=True))
     assert objnam.doname(w, blessed) == "a blessed +0 dagger"
-    # an unidentified weapon: no +N, and "uncursed" (C 1330-1350)
+    # an unidentified weapon: no +N and NO BUC word at all -- the
+    # bknown gate (C 1320) keeps the curse state unknown out of the
+    # name entirely
     sw2 = _item(w, O.SHORT_SWORD)
     sw2.dknown = True
     w.obj_tables.name_known.add(O.SHORT_SWORD)
-    assert objnam.doname(w, sw2) == "an uncursed short sword"
+    assert objnam.doname(w, sw2) == "a short sword"
+    # the same weapon WITH bknown: no +N (known clear), but the
+    # implicit-uncursed word fires (not known, WEAPON class)
+    sw3 = _item(w, O.SHORT_SWORD, bknown=True)
+    sw3.dknown = True
+    w.obj_tables.name_known.add(O.SHORT_SWORD)
+    assert objnam.doname(w, sw3) == "an uncursed short sword"
+
+
+def test_doname_buc_gate_closes_over_bknown():
+    """C 1320: ``if (bknown && obj->oclass != COIN_CLASS ...)`` -- the
+    whole BUC arm is gated on the item's OWN bknown flag.  A blessed
+    but bknown-CLEAR item prints no BUC word (the curse state is
+    unknown); the same item with bknown set says "blessed".  This is
+    the appearance layer's gate pin (the ident system's bknown write
+    -- core.rules.apply_discovery's mark_bknown -- is the writer)."""
+    w = _world()
+    cloak = _known(w, _item(w, O.LEATHER_CLOAK, blessed=True))
+    assert objnam.doname(w, cloak) == "a leather cloak"
+    cloak.bknown = True
+    assert objnam.doname(w, cloak) == "a blessed leather cloak"
+    # a bknown-CLEAR cursed weapon: the curse word is hidden too
+    dag = _item(w, O.DAGGER, cursed=True)
+    dag.dknown = True
+    w.obj_tables.name_known.add(O.DAGGER)
+    assert objnam.doname(w, dag) == "a dagger"
 
 
 def test_doname_uncursed_only_when_needed():
@@ -168,17 +198,24 @@ def test_doname_uncursed_only_when_needed():
     # C 1341-1343: the ARMOR / RING classes take "uncursed" EVEN
     # when known (their BUC state is always worth printing) --
     # "an uncursed chain mail", exactly what NetHack prints
-    mail = _known(w, _item(w, O.CHAIN_MAIL))
+    mail = _known(w, _item(w, O.CHAIN_MAIL, bknown=True))
     assert objnam.doname(w, mail) == "an uncursed chain mail"
-    mail2 = _item(w, O.CHAIN_MAIL)
+    mail2 = _item(w, O.CHAIN_MAIL, bknown=True)
     mail2.dknown = True
     assert objnam.doname(w, mail2).startswith("an uncursed ")
+    # without bknown the ARMOR / RING carve-out never reaches C 1341:
+    # the bknown gate (1320) keeps the whole arm out
+    mail3 = _item(w, O.CHAIN_MAIL)
+    mail3.dknown = True
+    assert objnam.doname(w, mail3) == "a chain mail"
 
 
 def test_doname_count():
     w = _world()
     # C 1285-1287: the count replaces the article; C 1424-1426 still
-    # adds the known +N
+    # adds the known +N.  A bknown-CLEAR stack carries no BUC word
+    # (the 1320 gate; C's fresh boulder line "a boulder", read.c
+    # 2310's mksobj(BOULDER, FALSE, FALSE) under implicit_uncursed)
     arrows = _known(w, _item(w, O.ARROW, quan=3))
     assert objnam.doname(w, arrows) == "3 +0 arrows"
     gold = _item(w, O.GOLD_PIECE, quan=25)
@@ -187,27 +224,27 @@ def test_doname_count():
 
 def test_doname_spe_known():
     w = _world()
-    sw = _known(w, _item(w, O.SHORT_SWORD, spe=2))
+    sw = _known(w, _item(w, O.SHORT_SWORD, spe=2, bknown=True))
     assert objnam.doname(w, sw) == "a +2 short sword"  # C 1424-1426
 
 
 def test_doname_erosion_words():
     w = _world()
-    sw = _known(w, _item(w, O.SHORT_SWORD, oeroded=1))
+    sw = _known(w, _item(w, O.SHORT_SWORD, oeroded=1, bknown=True))
     assert objnam.doname(w, sw) == "a rusty +0 short sword"  # C 1156-1168
-    sw2 = _known(w, _item(w, O.SHORT_SWORD, oeroded=3))
+    sw2 = _known(w, _item(w, O.SHORT_SWORD, oeroded=3, bknown=True))
     assert objnam.doname(w, sw2) == "a thoroughly rusty +0 short sword"
     # a crysknife never takes the erosion words (C 1145-1156) -- but
     # the known +N arm still does (C 1424-1426)
-    crys = _known(w, _item(w, O.CRYSKNIFE, oeroded=1))
+    crys = _known(w, _item(w, O.CRYSKNIFE, oeroded=1, bknown=True))
     assert objnam.doname(w, crys) == "a +0 crysknife"
 
 
 def test_doname_greased():
     w = _world()
-    cloak = _known(w, _item(w, O.LEATHER_CLOAK, greased=True))
+    cloak = _known(w, _item(w, O.LEATHER_CLOAK, greased=True, bknown=True))
     # C 1372-1373: "greased"; the BUC arm (C 1330-1350) adds
-    # "uncursed" for an unidentified armor
+    # "uncursed" for an unidentified armor (the bknown gate 1320)
     assert objnam.doname(w, cloak) == "an uncursed greased leather cloak"
 
 
@@ -219,16 +256,19 @@ def test_doname_corpse():
     # monster name ("an uncursed human corpse" is NetHack's own line
     # for an unidentified corpse); the count replaces the article
     # (C 1285-1287) and the plural rides the food name (xname).
-    corpse = _item(w, O.CORPSE, corpsenm=PM_HUMAN, dknown=True)
+    corpse = _item(w, O.CORPSE, corpsenm=PM_HUMAN, dknown=True, bknown=True)
     assert objnam.doname(w, corpse) == "an uncursed human corpse"
-    two = _item(w, O.CORPSE, corpsenm=PM_HUMAN, quan=2, dknown=True)
+    two = _item(w, O.CORPSE, corpsenm=PM_HUMAN, quan=2, dknown=True, bknown=True)
     assert objnam.doname(w, two) == "2 uncursed human corpses"
+    # bknown clear: NO BUC word folds into the corpse name
+    fresh = _item(w, O.CORPSE, corpsenm=PM_HUMAN, dknown=True)
+    assert objnam.doname(w, fresh) == "a human corpse"
     # C 1341-1343: a corpse is FOOD-class, NOT charged and NOT
     # armor/ring, so `!known` alone keeps the "uncursed" word even
     # when fully identified -- NetHack prints "an uncursed corpse"
     # for a known one too (the curse state is what `known` reveals,
     # and a corpse's is never revealed).
-    idd = _known(w, _item(w, O.CORPSE, corpsenm=PM_HUMAN))
+    idd = _known(w, _item(w, O.CORPSE, corpsenm=PM_HUMAN, bknown=True))
     assert objnam.doname(w, idd) == "an uncursed human corpse"
 
 

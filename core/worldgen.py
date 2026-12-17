@@ -424,12 +424,15 @@ def _starting_kit(world: World) -> None:
     starts knowing its own gear -- observe_object / makeknown in
     u_init's path), so the phase C message routing (PLAN-INVENT.md
     item 4) renders the kit's C names: "an uncursed short sword", not
-    the description word or the bare class word.  The enchantment
-    stays UNrevealed (Item.known clear): C's newgame does NOT identify
-    the gear -- the hero sees a plain "short sword" and a ring whose
-    "+1" is hidden until learning -- so the +N never rides the name
-    and the kit's stored "ring of protection (+1)" name is demo-only
-    (the otyp path renders "ring of protection")."""
+    the description word or the bare class word.  The BUC state is
+    KNOWN (Item.bknown -- C's newgame marks the hero's own gear,
+    doname's BUC word prints without an identify scroll, objnam.c
+    1320-1351); the enchantment stays UNrevealed (Item.known clear):
+    C's newgame does NOT identify the gear -- the hero sees a plain
+    "short sword" and a ring whose "+1" is hidden until learning -- so
+    the +N never rides the name and the kit's stored "ring of
+    protection (+1)" name is demo-only (the otyp path renders "ring of
+    protection")."""
     hero = world.hero
 
     def known(item: Item) -> Item:
@@ -437,6 +440,7 @@ def _starting_kit(world: World) -> None:
         # (the same bookkeeping apply_discovery does; the kit is the
         # one place the hero's familiarity is a GIVEN, not a discovery)
         item.dknown = True
+        item.bknown = True
         world.obj_tables.name_known.add(item.otyp)
         world.obj_tables.encountered.add(item.otyp)
         return item

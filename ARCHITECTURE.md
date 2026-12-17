@@ -757,15 +757,18 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    and its machinery landed in Wave 119 (core.invent's
    `not_fully_identified` / `fully_identify_obj` / `identify_pack`,
    `Item.bknown` / `rknown` / `lknown`, `DiscoveryEvent`'s mark_*
-   flags).  The potion of seeing landed in Wave 123 (the first
+   flags); the potion of seeing landed in Wave 123 (the first
    `object_detect` caller, core.potions' quaff -- its non-hero
-   drinker arm and the detector-gated core arms still wait).  What is
-   left is the detect.c map-object display half (`clear_stale_map` /
-   `map_object` / `strange_feeling`) and the appearance layer
-   (`doname`'s BUC gate on `bknown` -- the port still reads it
-   "always known"), which unblock magic mapping / gold / food
-   detection, plus the `oc_charged` ring rungs of `charge_ok` /
-   `recharge`.
+   drinker arm and the detector-gated core arms still wait); and the
+   appearance layer landed in Wave 124 (`doname`'s BUC gate now reads
+   `Item.bknown`, objnam.c 1320-1351 -- a bknown-clear item prints no
+   BUC word, and `worldgen._starting_kit` marks the hero's own gear
+   BUC-known like C's newgame).  What is left is the detect.c
+   map-object display half (`clear_stale_map` / `map_object` /
+   `strange_feeling`, which closes the `read.c 2102-2154` row),
+   `object_detect`'s do_dknown / observe_recursively observation half
+   and its detector-gated `strange_feeling` line, plus the
+   `oc_charged` ring rungs of `charge_ok` / `recharge`.
 4. **The polymorph wave** (PLAN-POLYMORPH.md -- still "planned,
    nothing implemented"): the single biggest source of named skips
    (`poly_when_stoned`, `slimer`, the chameleon / mimic rows, the

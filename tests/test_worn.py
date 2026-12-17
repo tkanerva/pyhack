@@ -112,10 +112,17 @@ _COARSE = {
 
 
 def _item(
-    otyp: ObjType, name: str | None = None, spe=0, quan=1, cursed=False, owornmask=0
+    otyp: ObjType,
+    name: str | None = None,
+    spe=0,
+    quan=1,
+    cursed=False,
+    owornmask=0,
+    bknown=True,
 ) -> Item:
     """A runtime Item with the fine identity of table row `otyp`,
-    marked SEEN up close (Item.dknown, C: observe_object): the phase C
+    marked SEEN up close (Item.dknown, C: observe_object) and BUC-known
+    (Item.bknown -- doname's BUC gate, objnam.c 1320): the phase C
     message routing (PLAN-INVENT.md item 4) renders real-otyp items
     through objnam, and an undiscovered object is its bare class word
     or shuffled description -- the fixture would otherwise pin the
@@ -135,6 +142,7 @@ def _item(
         cursed=cursed,
         owornmask=owornmask,
         dknown=True,
+        bknown=bknown,
     )
 
 
@@ -686,9 +694,9 @@ def test_dowear_rings_fill_left_then_right():
     # (objnam.c 905-912), so the C-faithful line is "ring of
     # protection (on left hand)" -- the port's old "(+1)" fixture
     # spelling is replaced by C's own rendering, the +N riding the
-    # name only when identified (the identification system has not
-    # landed: bknown is always True in objnam, so the prefix carries
-    # "uncursed" -- the don't-know-the-enchantment state)
+    # name only when identified; the fixture's bknown keeps the
+    # implicit-uncursed prefix on the don't-know-the-enchantment
+    # state (doname's BUC gate, objnam.c 1320)
     r1 = _add(w, hero, _item(ObjType.RIN_PROTECTION, spe=1))
     r2 = _add(w, hero, _item(ObjType.RIN_PROTECTION, spe=1))
     ev = dowear(w, "player", r1.id, SeqRng())

@@ -77,7 +77,9 @@ def _box(w, i, otyp=None, locked=False, pos=None) -> Item:
 
 
 def _arrow(w, i, quan=1, pos=None) -> Item:
-    """A real-OBJECTS-row arrow (stacks, weighs 1 each)."""
+    """A real-OBJECTS-row arrow (stacks, weighs 1 each).  ``bknown``
+    rides ``dknown``: the pack / floor items these fixtures stand in
+    for are seen AND BUC-known (doname's gate, objnam.c 1320)."""
     otyp = int(O.ARROW)
     it = Item(
         id=f"arrow_{i}",
@@ -86,6 +88,7 @@ def _arrow(w, i, quan=1, pos=None) -> Item:
         otyp=otyp,
         oclass=int(OBJECTS[otyp].oclass),
         dknown=True,
+        bknown=True,
         quan=quan,
     )
     it.owt = weight(w, it)

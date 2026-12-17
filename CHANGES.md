@@ -5,6 +5,69 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 124: the appearance layer -- doname's BUC gate on bknown (2776 green)
+
+**Why:** HANDOFF §5 step 1's first rung: `doname`'s BUC gate on
+`bknown` (objnam.c 1320-1351) -- the port's `_doname` hardcoded
+`bknown = True` ("the identification system has not landed"), so
+EVERY real-otyp item carried the implicit-uncursed word even when the
+hero knew nothing about its curse state.  C: `if (bknown &&
+oclass != COIN_CLASS && ...)` -- the whole BUC arm is gated on the
+item's OWN bknown flag, written only by identification
+(apply_discovery's mark_bknown) and C's newgame.
+
+**What landed:**
+
+1. **`core/objnam.py`'s `_doname` reads `item.bknown`** (the one-line
+   gate swap).  A bknown-CLEAR item prints NO BUC word at all --
+   blessed / cursed / uncursed alike (C 1320).  The implicit-uncursed
+   condition inside the gate is unchanged (C 1330-1350 with
+   `implicit_uncursed` at its default TRUE, optlist.h 412 -- the
+   yendor / cleric / SCR_MAIL arms stay named out; the FAKE_AMULET
+   arm is dead, no artifacts).
+2. **`worldgen._starting_kit` marks the hero's own gear BUC-known**
+   (`item.bknown = True` next to the existing dknown / name_known
+   writes): C's newgame knows the BUC state of the starting equipment
+   (the player sees "an uncursed short sword" from turn 1, not a bare
+   "short sword"), and this keeps the suite's pinned kit renderings
+   intact.  The enchantment stays UNrevealed (`Item.known` clear) --
+   C's newgame does NOT identify the gear.
+3. **The earth-scroll boulder lines RE-GROUNDED to C**: the four
+   test_scroll.py pins said "an uncursed boulder" / "2 uncursed
+   rocks" under the old divergence (the comments documented C's own
+   line: read.c 2310's fresh `mksobj(BOULDER, FALSE, FALSE)` has
+   bknown clear -> "a boulder" under implicit_uncursed).  With the
+   gate live the port prints C's exact lines now ("You are hit by a
+   boulder!", "Goblin is hit by a boulder!", "You are hit by 2
+   rocks!") -- the pins follow.
+4. **Fixture re-grounding (the C-default discipline)**: the suites
+   whose pinned lines carry BUC words now set `bknown=True` on their
+   fixtures (test_worn's `_item` gained the field with default True,
+   test_rings' `_ring` / `_add`, test_pickup_capacity's `_typed` /
+   `_carried`, test_pickup_look's `_scroll` / `_dagger`,
+   test_pickup_containers' `_arrow`, test_step's `_kit_item`); every
+   pinned line is unchanged -- only the state that justifies it is
+   now explicit.  test_objnam's doname tests pin BOTH directions (the
+   gate open and closed; the new `test_doname_buc_gate_closes_over_
+   bknown`).
+
+**Verification:** whole suite 2775 -> 2776 green (1 new test), mypy
+clean (184 files), flake8 + black clean.  Mutation check: 2 of 2
+caught (neuter the gate back to `bknown = True` -> 8 fails across
+test_objnam + test_scroll's earth lines; drop the kit's bknown write
+-> 1 fail, the console inventory line); restore -> green.  Ledger
+UNCHANGED: no SKIP row added or closed (the gate lands whole; the
+`read.c 2102-2154` row still waits on do_mapping's map overlay).
+`LANDED_SYSTEMS` UNCHANGED.  ARCHITECTURE.md's queue item 3 synced in
+the same commit.
+
+**Next:** the map-overlay display half (`do_mapping` / `map_object` /
+the detection overlay -- closes the `read.c 2102-2154` row) and
+`object_detect`'s do_dknown / observe_recursively observation half +
+the detector-gated `strange_feeling` line (the appearance layer's
+remaining pieces); the crystal ball (detect.c 1345/1350) is the next
+detector caller.
+
 ## Wave 123: the potion of seeing -- the first caller of the detection core (2775 green)
 
 **Why:** HANDOFF §5 step 1's easy rung: `peffect_object_detection`

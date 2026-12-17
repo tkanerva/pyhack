@@ -13,7 +13,36 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 123, the potion of seeing -- the first
+**Current tree state (Wave 124, the appearance layer -- `doname`'s
+BUC gate on `bknown`: a FEATURE wave).**
+`core.objnam._doname` now READS `Item.bknown` (C objnam.c 1320-1351:
+`if (bknown && oclass != COIN_CLASS && ...)`) instead of hardcoding
+`bknown = True` -- a bknown-clear item prints NO BUC word (blessed /
+cursed / uncursed alike; the writer is `apply_discovery`'s
+mark_bknown, landed with Wave 119's identify system).  The
+implicit-uncursed condition inside the gate is unchanged (C 1330-1350,
+`implicit_uncursed` default TRUE, optlist.h 412).  Two consequences
+landed with it: (1) `worldgen._starting_kit` marks the hero's own gear
+BUC-known (`item.bknown = True` beside the dknown writes -- C's
+newgame knows the BUC state of the starting kit; the enchantment stays
+UNrevealed, `known` clear); (2) the four earth-scroll boulder pins in
+test_scroll RE-GROUNDED to C (the port now prints C's exact "a
+boulder" / "2 rocks" lines -- read.c 2310's fresh boulder has bknown
+clear; the old "uncursed" pins were the documented divergence, now
+closed).  Fixture re-grounding (the C-default discipline): the suites
+whose pinned lines carry BUC words set `bknown=True` on their
+fixtures (test_worn's `_item` field default True, test_rings,
+test_pickup_capacity, test_pickup_look, test_pickup_containers,
+test_step's `_kit_item`) -- every pinned line unchanged.  1 new test
+(`test_doname_buc_gate_closes_over_bknown` in test_objnam); suite
+2775 → 2776 green, mypy clean (184 files), flake8 + black clean.  Mutation check: 2 of 2
+caught (neuter the gate → 8 fails; drop the kit's bknown write → 1);
+restore → green.  Ledger UNCHANGED (no row added or closed; the
+`read.c 2102-2154` row still waits on do_mapping's map overlay).
+`LANDED_SYSTEMS` UNCHANGED.  ARCHITECTURE.md's queue item 3 synced in
+the same commit.
+
+**Previous round (Wave 123, the potion of seeing -- the first
 caller of the detection core): a FEATURE wave.**
 `core.potions.quaff` gains the SEEING arm (`peffect_object_detection`,
 potion.c 954-961 -- C: `if (object_detect(otmp, 0)) return 1;
@@ -44,13 +73,13 @@ invert the hero gate → 1); restore → green.  Ledger UNCHANGED (no row
 added or closed -- the arm lands whole).  `LANDED_SYSTEMS` UNCHANGED.
 ARCHITECTURE.md's queue item 3 synced in the same commit.
 
-**Previous round (Wave 122, the all-class object detection --
-the magic-mapping unlock): a FEATURE wave.**
-`core/detect.py` gains `object_detect` (detect.c 602-789, the
-NULL-detector / class-0 path -- the shared detection core of the
-potion of seeing, potion.c 957, and the crystal ball, detect.c
-1345/1350).  READING THE C FIRST: the scroll's own
-`seffect_magic_mapping` (read.c 2102-2154) does NOT call
+**Wave 122 and earlier (the all-class object detection, the food
+detection scroll, ...): see CHANGES.md.**
+(Wave 122's record, kept for continuity) `core/detect.py` gained
+`object_detect` (detect.c 602-789, the NULL-detector / class-0 path
+-- the shared detection core of the potion of seeing, potion.c 957,
+and the crystal ball, detect.c 1345/1350).  READING THE C FIRST: the
+scroll's own `seffect_magic_mapping` (read.c 2102-2154) does NOT call
 `object_detect` -- its ladder is `do_mapping()` (the map-overlay
 walk the port has no window for), so the `read.c 2102-2154` SKIP row
 STAYS (its note now says so).  What landed: the word ladder (class 0
@@ -96,12 +125,12 @@ existing confused-scroll test's exact event list; it should be its own
 small wave with a new `needs` token (add it to `KNOWN_NEED_TOKENS` +
 the pinned count).
 
-**Next:** the appearance layer (`doname`'s BUC gate on `bknown` --
-core.objnam still reads it "always known") and the map-overlay
-display half (`do_mapping` / `map_object` / the detection overlay)
-that finally closes the `read.c 2102-2154` row; the potion of seeing
-(`peffect_object_detection`, potion.c 954-961) is the next caller of
-`object_detect`.  The candidate shortlist is
+**Next:** the map-overlay display half (`do_mapping` / `map_object` /
+the detection overlay -- closes the `read.c 2102-2154` row) and
+`object_detect`'s do_dknown / observe_recursively observation half +
+the detector-gated `strange_feeling` line (the appearance layer's
+remaining pieces); the crystal ball (detect.c 1345/1350) is the next
+detector caller.  The candidate shortlist is
 `tools/list_skips.py --retired` (the histogram is in Wave 118's
 CHANGES entry).
 Lessons that still bind for the feature waves: check the CURRENT ledger
@@ -378,20 +407,22 @@ tripwire fails otherwise).
 (Wave 117), the identification system part 1 is DONE (Wave 119), the
 gold-detection scroll + the detection-map group are DONE (Wave 120),
 the food-detection scroll is DONE (Wave 121), the all-class
-`object_detect` core is DONE (Wave 122) and the potion of seeing is
-DONE (Wave 123) -- stay on the feature queue.**
+`object_detect` core is DONE (Wave 122), the potion of seeing is DONE
+(Wave 123) and the appearance layer's `doname` BUC gate is DONE
+(Wave 124) -- stay on the feature queue.**
 The candidate shortlist is `tools/list_skips.py --retired` (the
 histogram is in Wave 118's CHANGES entry).
 
-1. **The appearance layer** (`doname`'s BUC gate on `bknown`; the
-   do_dknown / observe_recursively observation half of `object_detect`
-   -- detect.c 639-641 / 650-651 / 661-662 / 675-676 -- and the
-   detector-gated `strange_feeling` line, 688-690, both wait on it;
-   the potion of seeing's non-hero drinker arm, a no-op since Wave
-   123, reopens with a monster-AI quaff arm) and then **the
-   map-overlay display half** (`do_mapping` / `map_object` / the
-   detection overlay -- this closes the `read.c 2102-2154` row; the
-   crystal ball, detect.c 1345/1350, is the next detector caller).  The remaining
+1. **The appearance layer's remaining pieces**: `object_detect`'s
+   do_dknown / observe_recursively observation half (detect.c
+   639-641 / 650-651 / 661-662 / 675-676) and the detector-gated
+   `strange_feeling` line (688-690) -- the `doname` BUC gate itself
+   LANDED with Wave 124; the potion of seeing's non-hero drinker arm,
+   a no-op since Wave 123, reopens with a monster-AI quaff arm -- and
+   then **the map-overlay display half** (`do_mapping` / `map_object` /
+   the detection overlay -- this closes the `read.c 2102-2154` row;
+   the crystal ball, detect.c 1345/1350, is the next detector caller).
+   The remaining
    scroll STUBs are `seffect_amnesia` (the spell-forget system),
    `seffect_genocide` (the monster-generation system) and
    `seffect_stinking_cloud` (the gas-cloud / region machinery);

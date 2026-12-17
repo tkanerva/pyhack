@@ -851,7 +851,7 @@ def _doname(world: World, item: Item) -> str:
     ocls = int(row.oclass)
     bp = _xname(world, item)
     known = item.known
-    bknown = True  # the identification system has not landed
+    bknown = item.bknown
 
     prefix = ""
     if item.quan != 1:
@@ -866,11 +866,15 @@ def _doname(world: World, item: Item) -> str:
         prefix = "a "
 
     if bknown and ocls != int(ObjClass.COIN):
-        # C 1320-1351 with implicit_uncursed at its default: the
-        # yendor / cleric / SCR_MAIL arms are named out (no amulet of
-        # yendor naming, no roles).  A corpse DOES take the BUC word
-        # here -- the corpse arm below then folds the whole prefix
-        # into the monster name (C's Sprintf replacement, 1530).
+        # C 1320-1351 with implicit_uncursed at its DEFAULT (optlist.h
+        # 412: default TRUE, opt_out): the blessed / cursed words print
+        # for a bknown item, the implicit-uncursed word only when the
+        # gate's own condition holds.  The yendor / cleric / SCR_MAIL
+        # arms are named out (no amulet of yendor naming, no roles);
+        # the FAKE_AMULET_OF_YENDOR arm is dead (no artifacts).  A
+        # corpse DOES take the BUC word here -- the corpse arm below
+        # then folds the whole prefix into the monster name (C's
+        # Sprintf replacement, 1530).
         if item.cursed:
             prefix += "cursed "
         elif item.blessed:

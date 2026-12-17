@@ -2186,18 +2186,15 @@ def test_earth_plain_rumbles_and_hits_the_hero():
     # the BOULDER row is ObjClass.ROCK -- the port's mksobj class init
     # is draw-free for it (C's mksobj(otyp, FALSE, FALSE) draws none
     # either), so the scripted die is the dmgval base (rnd(20)).  The
-    # hit line is C's doname: a fresh boulder is known + uncharged and
-    # NOT ARMOR/RING, so C's implicit-uncursed arm does NOT fire
-    # (objnam.c 1330-1350) -- "a boulder", no BUC word.  The port's
-    # doname keeps the word for a fresh object (objnam.py's documented
-    # divergence: the implicit-uncursed gate reads the identification
-    # system's bknown, which does not exist yet), so the pin is the
-    # port's "an uncursed boulder".
+    # hit line is C's doname: a fresh boulder is NOT BUC-known
+    # (doname's bknown gate, objnam.c 1320 -- the port's mksobj leaves
+    # bknown clear, C's unknow_object), so NO BUC word prints --
+    # "a boulder", exactly C's line.
     ev = read(w, scr, EarthRng(15))
     assert texts(ev) == [
         "As you read the scroll, it disappears.",
         "The ceiling rumbles above you!",
-        "You are hit by an uncursed boulder!",
+        "You are hit by a boulder!",
     ]
     assert w.hero.hp == 10
     # the boulder landed on the hero's square and nothing else
@@ -2218,15 +2215,14 @@ def test_earth_cursed_skips_the_walk_but_still_hits_the_hero():
     scr = add_scroll(w, make_scroll(ScrollType.EARTH, cursed=True))
     # the BOULDER row is draw-free (see test_earth_plain...), so the
     # scripted die is the dmgval base.  The boulder is a FRESH item
-    # (uncursed), so the port's doname says "an uncursed boulder" --
-    # C would say "a boulder" (the fresh known non-ARMOR/RING item
-    # skips the implicit-uncursed word, objnam.c 1330-1350); the scroll
-    # itself being cursed does not touch the boulder's own BUC state.
+    # (bknown clear), so C's doname says "a boulder" (the 1320 gate
+    # keeps the whole BUC arm out); the scroll itself being cursed
+    # does not touch the boulder's own BUC state.
     ev = read(w, scr, EarthRng(12))
     assert texts(ev) == [
         "As you read the scroll, it disappears.",
         "The ceiling rumbles above you!",
-        "You are hit by an uncursed boulder!",
+        "You are hit by a boulder!",
     ]
     assert w.hero.hp == 13  # 25 - 12
     assert gob.hp == 8  # untouched -- the walk is skipped
@@ -2245,14 +2241,13 @@ def test_earth_blessed_around_and_no_hero_hit():
     scr = add_scroll(w, make_scroll(ScrollType.EARTH, blessed=True))
     # the BOULDER row is draw-free (see test_earth_plain...), so the
     # scripted die is the goblin's dmgval base.  The boulder is a FRESH
-    # item (the scroll's BUC state does not transfer), so the port's
-    # doname says "an uncursed boulder" -- C would say "a boulder"
-    # (objnam.c 1330-1350, the fresh known non-ARMOR/RING item).
+    # item (bknown clear -- the scroll's BUC state does not transfer),
+    # so C's doname says "a boulder" (objnam.c 1320's gate).
     ev = read(w, scr, EarthRng(9))
     assert texts(ev) == [
         "As you read the scroll, it disappears.",
         "The ceiling rumbles around you!",
-        "Goblin is hit by an uncursed boulder!",
+        "Goblin is hit by a boulder!",
         "☠️ Goblin dies!",  # the choke point's death line (source = hero)
     ]
     assert w.hero.hp == 25  # untouched
@@ -2379,10 +2374,8 @@ def test_earth_confused_rocks_are_a_pile_that_merges():
     ev = read(w, scr, EarthRng(*([0] * 16), 0, 0, 10))
     # C's doname for a 2-stack: "2 rocks" -- the count prefix REPLACES
     # the article (objnam.c 1284-1301) and the BUC word stays out (the
-    # implicit-uncursed arm, as above).  The port's doname keeps the
-    # word (the naming divergence above), so the pin is the port's
-    # "2 uncursed rocks".
-    assert "You are hit by 2 uncursed rocks!" in texts(ev)
+    # fresh rocks are bknown-clear, the 1320 gate -- as above).
+    assert "You are hit by 2 rocks!" in texts(ev)
     assert w.hero.hp == 5  # 25 - (10 * 2)
     # the pile landed on the hero's square: 2 rocks
     on_hero = [it for it in w.items.values() if it.pos == w.hero.pos]
