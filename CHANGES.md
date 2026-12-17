@@ -5,6 +5,49 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 110: marking pass BATCH 3 -- `uhitm.py`'s STUB list (2705 green)
+
+**Why:** HANDOFF §5's ordering after Wave 109: `uhitm.py` was "the
+next big one, one module per round" -- the largest UNMARKED module
+left (102 C functions, 6447 lines, the port at 23.5% coverage).
+Comments-only wave: no code change, no draw change.
+
+**What landed (comments / docstrings ONLY -- suite 2705 -> 2705
+ green, mypy 180 files clean, flake8 + black clean; the 3
+`tests/test_skip_markers.py` tripwires verify every new row parses):**
+
+1. **95 `SKIP:` rows in `core/uhitm.py`'s module docstring** -- every
+   C function in `uhitm.c` that the port does not carry, one row per
+   function, every span read straight out of
+   `nethack_index/symbols/uhitm.json` (never from the module prose).
+   The row set covers the whole file, not just the STUB list: the
+   attack-check front end (attack_checks / find_roll_to_hit /
+   do_attack), the `hmon_hitmon_*` family (16 rows), the 42-row
+   `mhitm_ad_*` attack-effect family (`needs mhitm-ad`), the swallow /
+   steed / knockback / mimic / pet heads, and the passive-defence
+   pair.  17 distinct `needs` tokens; the ledger stands at **1599
+   rows, 0 malformed** (counted with the throwaway-counter recipe in
+   HANDOFF §4 -- the count, not the arithmetic, is the authority).
+2. **Every STUB docstring now carries its own verified C span** (17
+   functions -- the Wave-109 `worn.py` all-STUB template), and the
+   three PORTED functions whose port is a documented subset say so in
+   their docstring with the C span: `known_hitum` (the 20-AC base
+   only -- C's skill / weapon / shield adjustments are a row),
+   `hmonas` (pmidx equality only -- C's per-type table is a row),
+   `backstabbable` (predicate ported, bonus not).
+
+**No stale prose found.**  Unlike Waves 104/105/106, `uhitm.py`'s
+prose carried no wrong C spans -- it had NO spans at all (the STUB
+list named functions, never lines), so the whole wave was anchoring
+rather than correcting.  The audit's site count for this module was
+never published (it is a BIG module, §3's "to be converted" list), and
+as in every earlier round the real count (95) is far above what a
+prose reading suggests.
+
+**Next:** the marked modules' leftover non-row prose (`invent` /
+`kick` / `throw` / `monmove` / `zap` / `mthrowu` / `dogmove`), then
+SKIP_AUDIT §3's `--retired` mode.
+
 ## Wave 109: marking pass BATCH 3, small leftovers: worn.py + the ui/ pair (2705 green)
 
 **Why:** HANDOFF §5's batch-3 ordering: after Wave 108's survey the

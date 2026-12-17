@@ -13,37 +13,40 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 109, the marking pass BATCH 3 -- the
-SMALL leftovers DONE: `worn.py` + the `ui/` pair): a COMMENTS-ONLY
-wave.**  12 `SKIP:` rows in `core/worn.py`'s module docstring (all
-do_wear.c, spans re-derived from the symbol index): toggle_stealth /
-toggle_displacement, the eight `<Type>_on/off` property-system pairs
-(Boots / Cloak / Helmet / Gloves / Shield / Shirt / Armor / Amulet),
-the Ring_on/off unported tails, `stop_donning`'s oc_delay abort, and
-accessory_or_armor_on's u.uprops[] bookkeeping; the 15 STUB
-function docstrings each carry their own verified C span.  The two ui
-prose pointers re-pointed at existing rows (`ui/console.py` ->
-invent.c 3901-3925 / 3989-4003 in invent's ledger; `ui/prompts.py`
--> apply.c 4244-4309 in the core.lock / core.priest ledgers).
-Survey findings: `lock.py` (already 20+ rows) and `scrolls.py`
-(~80-row ledger) and the `priest.py` code-site pointers needed
-NOTHING.  Suite 2705 -> 2705 green, mypy 180 files, flake8 + black
-clean; ledger 1493 + 12 = 1505 rows, 0 malformed.  No mutation check
--- comments-only (the batch rule).
+**Current tree state (Wave 110, the marking pass BATCH 3 --
+`uhitm.py` DONE: the last BIG module): a COMMENTS-ONLY wave.**  95
+`SKIP:` rows in `core/uhitm.py`'s module docstring -- every C
+function in uhitm.c the port does not carry (the attack-check front
+end attack_checks / find_roll_to_hit / do_attack, the 16-row
+`hmon_hitmon_*` family, the 42-row `mhitm_ad_*` attack-effect family,
+the swallow / steed / knockback / mimic / pet heads, the
+passive-defence pair), 17 distinct `needs` tokens (most new to the
+ledger: caitiff, attack-table, splitting, mdefend, knockback, mimic,
+hero-weapon, weapon-skill).  All 17 STUB docstrings AND the three
+subset-ported functions (`known_hitum` / `hmonas` / `backstabbable`)
+carry their own verified C span, every one read straight from
+`nethack_index/symbols/uhitm.json` -- **no stale prose was found**
+(the module's prose carried no spans at all, so the wave was pure
+anchoring).  Suite 2705 -> 2705 green, mypy 180 files, flake8 +
+black clean; ledger **1599 rows, 0 malformed**.  No mutation check
+-- comments-only (the batch rule).  SKIP_AUDIT §3's BIG-module list
+is now closed (`shk.py` Wave 107, `uhitm.py` Wave 110).
 
-**Previous round (Wave 108, BATCH 3 opened -- `priest.py` +
-`mhitu.py` DONE):** comments-only, 38 + 32 markers, three C files,
-no stale spans (CHANGES.md Wave 108).
+**Previous round (Wave 109, BATCH 3's SMALL leftovers -- `worn.py` +
+the `ui/` pair DONE):** comments-only, 12 markers + 15 anchored STUB
+docstrings; `lock.py` / `scrolls.py` / the `priest.py` pointers
+verified already marked (CHANGES.md Wave 109).
 
-**Next:** BATCH 3's remaining work is the marked modules' leftover
-NON-row prose (the 2026-12-17 survey: `invent.py` ~8, `kick.py` ~18,
-`throw.py` ~15, `monmove.py` ~25, `zap.py` ~15, `mthrowu.py` ~12,
-`dogmove.py` ~9 sites), then `uhitm.py` (its STUB list -- the next
-big one, one module per round).  Batches 1/2's lesson: the audit's
-site counts UNDER-counted every module, so budget one module per
-round for the big ones; AND (Wave 109's lesson) check the module's
-CURRENT ledger rows BEFORE adding any -- three of this wave's five
-survey items were already done.
+**Next:** BATCH 3's remaining work is ONLY the marked modules'
+leftover NON-row prose (the 2026-12-17 survey: `invent.py` ~8,
+`kick.py` ~18, `throw.py` ~15, `monmove.py` ~25, `zap.py` ~15,
+`mthrowu.py` ~12, `dogmove.py` ~9 sites -- and every round so far
+has UNDER-counted, so budget one module per round).  When that is
+empty, batch 3 is DONE and the wave goes straight to the feature
+queue below; SKIP_AUDIT §3's `--retired` mode (`tools/list_skips.py`)
+is due once the ledger is complete.  Batches 1/2's lesson: the
+audit's site counts UNDER-count every module; Wave 109's lesson:
+check the module's CURRENT ledger rows BEFORE adding any.
 
 ## 3. Files to read first (for the next wave)
 
@@ -61,12 +64,14 @@ survey items were already done.
   writing its row (the index's `span` arrays are exact; the module
   docstrings' spans are NOT -- Waves 105/106/107 each found a
   batch of one-line drifts).
-1. `core/worn.py`'s module docstring -- the Wave-109 rows are the
-   template for an ALL-STUB module (12 rows covering 16 STUB
-   functions + 15 span-anchored STUB docstrings, spans straight from
-   the symbol index).  `core/priest.py`'s (Wave 108) and
-   `core/mhitu.py`'s are the mixed-prose templates; `core/shk.py`'s
-   (Wave 107) is the big module's.
+1. `core/uhitm.py`'s module docstring -- the Wave-110 rows are the
+   template for the WHOLE-FILE marking (95 rows: one per unported C
+   function, spans straight from `nethack_index/symbols/uhitm.json`,
+   every STUB docstring span-anchored, and the subset-ported functions
+   told apart from the STUBs in their own docstrings).  `core/shk.py`'s
+   (Wave 107) is the other big-module template; `core/worn.py`'s
+   (Wave 109) is the ALL-STUB one; `core/priest.py`'s / `core/mhitu.py`'s
+   are the mixed-prose ones.
 2. The C clone is at `NetHack/src` RELATIVE TO THE WORKSPACE ROOT
    (`/Users/topik/llm_workspace/NetHack/src`) -- `rust__read_source_lines`
    takes workspace-relative paths and rejects `../NetHack/...`.  Never
@@ -274,19 +279,16 @@ survey items were already done.
 
 ## 5. Next steps
 
-**The next wave: the marking pass BATCH 3 continues.**  The small
-leftovers closed with Wave 109 (`worn.py` + the ui/ pair; `lock.py` /
-`scrolls.py` / the priest code-site pointers were verified already
-marked).  What remains, in order: `uhitm.py` (its STUB list -- the
-next big one, ONE module per round; read uhitm.c span-by-span from
-the symbol index), then the marked modules' leftover non-row prose
-(`invent` / `kick` / `throw` / `monmove` / `zap` / `mthrowu` /
-`dogmove`), marking each as one verified row per §3 item 0 (the
-`.c`-only grammar rule applies).  When the ledger is complete
-SKIP_AUDIT §3's "`needs` has no oracle" note (`--retired` mode in
-`tools/list_skips.py`) becomes due.  If batch 3 turns out to be
-empty, the marking pass is DONE and the next wave goes straight to
-the feature queue below.
+**The next wave: the marking pass BATCH 3 closes out.**  The BIG
+modules are all marked (`shk.py` Wave 107, `uhitm.py` Wave 110) and
+the small leftovers closed with Wave 109.  What remains, in order:
+the marked modules' leftover NON-row prose -- `invent` / `kick` /
+`throw` / `monmove` / `zap` / `mthrowu` / `dogmove` -- one module per
+round, each deferral one verified row per §3 item 0 (the `.c`-only
+grammar rule applies; check the module's CURRENT rows first).  When
+that is empty the marking pass is DONE: SKIP_AUDIT §3's "`needs` has
+no oracle" note (`--retired` mode in `tools/list_skips.py`) becomes
+due, and the next wave goes straight to the feature queue below.
 
 **The feature queue is ARCHITECTURE.md's "Suggested next steps"**: the
 seven scroll `seffects()` STUBs (and the identification system they

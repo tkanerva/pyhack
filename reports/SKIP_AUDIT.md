@@ -174,7 +174,24 @@ order.
   large: done module by module so the diff stays reviewable (the
   audit's own rule -- batches 1 and 2 proved the shape: prose bullet
   -> one `SKIP:` marker line with its C span, verified against the C
-  source, gated by `tests/test_skip_markers.py`).
+  source, gated by `tests/test_skip_markers.py`).  Wave 110 closes the
+  BIG-module half of that list (`uhitm.py`; `shk.py` was already
+  marked in Wave 107):
+- **The corpus is fully marked for the BIG modules as of Wave 110:
+  `uhitm.py` DONE (95 markers, all docstring-level; uhitm.c ×95 -- the
+  attack-check front end, the 16-row `hmon_hitmon_*` family, the
+  42-row `mhitm_ad_*` family, the swallow / steed / knockback / mimic /
+  pet heads, the passive-defence pair; 17 distinct `needs`, most new to
+  the ledger: caitiff, attack-table, splitting, mdefend, knockback,
+  mimic, hero-weapon, weapon-skill).  NO stale spans were found -- the
+  module's prose carried no C spans at all (function names only), so
+  the wave was pure anchoring; every span came from
+  `nethack_index/symbols/uhitm.json` and every STUB docstring plus the
+  three subset-ported functions (`known_hitum` / `hmonas` /
+  `backstabbable`) now names its own span.  The ledger stands at 1599
+  rows, 0 malformed.  What remains of BATCH 3 is the marked modules'
+  leftover NON-row prose (`invent` / `kick` / `throw` / `monmove` /
+  `zap` / `mthrowu` / `dogmove`), then §3's `--retired` note below.
 - **`needs` has no "is this machinery in the tree yet?" oracle.**  The
   tool only parses and groups.  The next step (a `--retired` mode that
   cross-checks `needs` against a list of landed systems) is worth doing
