@@ -13,7 +13,38 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 122, the all-class object detection --
+**Current tree state (Wave 123, the potion of seeing -- the first
+caller of the detection core): a FEATURE wave.**
+`core.potions.quaff` gains the SEEING arm (`peffect_object_detection`,
+potion.c 954-961 -- C: `if (object_detect(otmp, 0)) return 1;
+exercise(A_WIS, TRUE);`): the port calls Wave 122's landed
+`object_detect(world, actor)` and prints C's class-0 NULL-detector
+ladder verbatim ("objects" / the Hallucination "something"; the
+detector-gated core arms -- do_dknown, the `if (detector)`
+strange_feeling line -- are the core's named skips and wait on the
+appearance layer).  C's exercise tail is the module's standing skip
+(no attribute exercise, PLAN-EXPERIENCE.md) and C's return-1 arm is
+unobservable in the port (the empty event list IS the silence), so
+the quaff's whole observable is the ladder plus dopotion's useup.
+The arm is GATED on `actor.is_hero`: C's pline ladder is u.*-shaped
+and the port's object_detect prints the hero line verbatim, so a
+NON-hero drinker would get the wrong subject -- left a no-op
+(documented divergence, pinned) until a monster-AI quaff arm exists
+(none does).  `PotionType.SEEING` (C's POT_OBJECT_DETECTION) + the
+otyp identity fallback (`_potion_type_from_otyp` + `_PORT_OTYP_ROWS`):
+a table-known `ObjType.POT_OBJECT_DETECTION` resolves to the effect
+without a hand-set PotionType; an un-ported C row (POT_SEE_INVISIBLE
+and the rest of C's switch, which has NO default line) stays a no-op
+quaff plus the useup (pinned); a type-less hand-built fixture keeps
+the standing HEALING default (existing tests untouched).  7 new tests
+in `tests/test_potions.py`.  Suite 2768 → 2775 green, mypy clean
+(184 files), flake8 + black clean.  Mutation check: 3 of 3 caught
+(neuter the SEEING dispatch → 4 fails; neuter the otyp fallback → 1;
+invert the hero gate → 1); restore → green.  Ledger UNCHANGED (no row
+added or closed -- the arm lands whole).  `LANDED_SYSTEMS` UNCHANGED.
+ARCHITECTURE.md's queue item 3 synced in the same commit.
+
+**Previous round (Wave 122, the all-class object detection --
 the magic-mapping unlock): a FEATURE wave.**
 `core/detect.py` gains `object_detect` (detect.c 602-789, the
 NULL-detector / class-0 path -- the shared detection core of the
@@ -346,19 +377,21 @@ tripwire fails otherwise).
 **The `--retired` step is DONE (Wave 118), the marking pass is DONE
 (Wave 117), the identification system part 1 is DONE (Wave 119), the
 gold-detection scroll + the detection-map group are DONE (Wave 120),
-the food-detection scroll is DONE (Wave 121) and the all-class
-`object_detect` core is DONE (Wave 122) -- stay on the feature queue.**
+the food-detection scroll is DONE (Wave 121), the all-class
+`object_detect` core is DONE (Wave 122) and the potion of seeing is
+DONE (Wave 123) -- stay on the feature queue.**
 The candidate shortlist is `tools/list_skips.py --retired` (the
 histogram is in Wave 118's CHANGES entry).
 
-1. **The potion of seeing** (`peffect_object_detection`, potion.c
-   954-961 -- the FIRST caller of the landed `object_detect`; its
-   `exercise(A_WIS, TRUE)` tail is the module's standing skip) --
-   the easy rung -- and then **the appearance layer** (`doname`'s BUC
-   gate on `bknown`; the do_dknown / observe_recursively observation
-   half of `object_detect` waits on it) and then **the map-overlay
-   display half** (`do_mapping` / `map_object` / the detection
-   overlay -- this closes the `read.c 2102-2154` row).  The remaining
+1. **The appearance layer** (`doname`'s BUC gate on `bknown`; the
+   do_dknown / observe_recursively observation half of `object_detect`
+   -- detect.c 639-641 / 650-651 / 661-662 / 675-676 -- and the
+   detector-gated `strange_feeling` line, 688-690, both wait on it;
+   the potion of seeing's non-hero drinker arm, a no-op since Wave
+   123, reopens with a monster-AI quaff arm) and then **the
+   map-overlay display half** (`do_mapping` / `map_object` / the
+   detection overlay -- this closes the `read.c 2102-2154` row; the
+   crystal ball, detect.c 1345/1350, is the next detector caller).  The remaining
    scroll STUBs are `seffect_amnesia` (the spell-forget system),
    `seffect_genocide` (the monster-generation system) and
    `seffect_stinking_cloud` (the gas-cloud / region machinery);

@@ -157,6 +157,22 @@ def_oc_syms symbol half, the do_dknown / observe_recursively
 observation half, the steed arm and the cursed / mimic / findgold
 monster arms.
 
+The potion of seeing (Wave 123 -- the first caller of that core):
+
+  src/potion.c  peffect_object_detection()  954-961: the POT_OBJECT_
+                                      DETECTION / SPE_DETECT_TREASURE
+                                      quaff arm (peffects 1371-1375) --
+                                      the port lives in core.potions'
+                                      quaff, which calls object_detect
+                                      verbatim; C's exercise(A_WIS,
+                                      TRUE) tail is the module's
+                                      standing skip (the port has no
+                                      attribute-exercise system,
+                                      PLAN-EXPERIENCE.md), so C's
+                                      return-1 "nothing detected" arm
+                                      changes nothing the port can
+                                      observe either.
+
 Simplifications (documented, not bugs):
 
   - the search keys off the terrain the level generator already wrote,
@@ -187,6 +203,7 @@ from .types import Item, Monster, Pos, TerrainType, Trap, World, you
 from .vision import do_clear_area, recalc_block_point, unblock_point
 
 __all__ = [
+    "ALL_CLASSES",
     "autosearch",
     "clear_stale_map",
     "dosearch",

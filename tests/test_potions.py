@@ -18,13 +18,19 @@ tested.
 
 import random
 
+from core.objects import ObjType
 from core.potions import quaff
 from core.types import Item, ObjectType, PotionType
-from conftest import assert_item_locations, make_hero, make_world
+from conftest import (
+    assert_item_locations,
+    make_hero,
+    make_monster,
+    make_world,
+)
 
 
-def world_with_potion(potion_type, hp=20, max_hp=25):
-    w = make_world(hero=make_hero(hp=hp, max_hp=max_hp))
+def world_with_potion(potion_type, hp=20, max_hp=25, **hero_kw):
+    w = make_world(hero=make_hero(hp=hp, max_hp=max_hp, **hero_kw))
     pot = Item(
         id="pot_0",
         otype=ObjectType.POTION,
@@ -135,6 +141,149 @@ def test_sleeping_sickness():
     w = world_with_potion(PotionType.SLEEPING_SICKNESS)
     quaff(w, "player", "pot_0", random.Random(1))
     assert w.hero.sleeping == 15
+
+
+# ============================================================
+# POT_OBJECT_DETECTION -- the potion of seeing
+# ============================================================
+#
+# peffect_object_detection (potion.c 954-961) is the FIRST caller of
+# the landed object_detect core (detect.c 602-789, Wave 122):
+#     if (object_detect(otmp, 0))
+#         return 1;  /* nothing detected */
+#     exercise(A_WIS, TRUE);
+# The exercise tail is the port's standing skip (no attribute
+# exercise, PLAN-EXPERIENCE.md), and C's return-1 arm changes nothing
+# the port can observe either -- so the quaff's whole observable is
+# object_detect's ladder plus the useup.
+
+
+def test_seeing_potion_detects_floor_objects():
+    """C: the level has an object away from the hero (ct) -- the
+    detection line, C's 0, and dopotion's useup still empties the
+    flask."""
+    w = world_with_potion(PotionType.SEEING)
+    it = Item(
+        id="loot_0",
+        otype=ObjectType.WEAPON,
+        name="dagger",
+        otyp=int(ObjType.DAGGER),  # the class-0 sweep reads every item
+        pos=(2, 2),
+    )
+    w.items["loot_0"] = it
+    events = quaff(w, "player", "pot_0", random.Random(1))
+    assert [e.text for e in events] == ["You detect the presence of objects."]
+    assert w.hero.inventory == []  # C: dopot useups the flask
+    assert "pot_0" not in w.items
+
+
+def test_seeing_potion_otyp_resolves_seeing():
+    """C: peffects switches on otmp->otyp -- the port's table-known
+    POT_OBJECT_DETECTION row resolves to the same effect without a
+    hand-set PotionType (the otyp identity path of quaff)."""
+    w = make_world(hero=make_hero(hp=20))
+    pot = Item(
+        id="pot_0",
+        otype=ObjectType.POTION,
+        name="potion of seeing",
+        otyp=int(ObjType.POT_OBJECT_DETECTION),
+        carrier="player",
+    )
+    w.items["pot_0"] = pot
+    w.hero.inventory.append(pot)
+    it = Item(id="loot_0", otype=ObjectType.WEAPON, name="dagger", pos=(2, 2))
+    w.items["loot_0"] = it
+    events = quaff(w, "player", "pot_0", random.Random(1))
+    assert [e.text for e in events] == ["You detect the presence of objects."]
+    assert "pot_0" not in w.items
+
+
+def test_seeing_potion_undispatched_c_row_is_a_noop_useup():
+    """C: peffects' switch has NO default line -- an un-ported row
+    (POT_SEE_INVISIBLE and friends) falls out of dopotion and the
+    flask is still used up.  The port keeps that shape: no event, no
+    effect, useup."""
+    w = make_world(hero=make_hero(hp=20))
+    pot = Item(
+        id="pot_0",
+        otype=ObjectType.POTION,
+        name="potion of see invisible",
+        otyp=int(ObjType.POT_SEE_INVISIBLE),  # C's arm is unported
+        carrier="player",
+    )
+    w.items["pot_0"] = pot
+    w.hero.inventory.append(pot)
+    events = quaff(w, "player", "pot_0", random.Random(1))
+    assert events == []
+    assert "pot_0" not in w.items
+    assert w.hero.hp == 20  # C's peffect_see_invisible did NOT run
+
+
+def test_seeing_potion_empty_level_is_silent_and_still_used_up():
+    """C 686-691 via peffect_object_detection: nothing on the level --
+    object_detect(NULL, 0) prints NOTHING (C's strange_feeling is
+    gated on ``if (detector)``) and C's return 1 skips only the
+    exercise tail, which the port does not have anyway: the quaff's
+    only observable is the useup."""
+    w = world_with_potion(PotionType.SEEING)
+    events = quaff(w, "player", "pot_0", random.Random(1))
+    assert events == []
+    assert "pot_0" not in w.items
+
+
+def test_seeing_potion_only_under_hero_senses_nearby():
+    """C 692-693 via the quaff: the only object is under the hero's
+    own square (ctu) -- "You sense objects nearby.", C's 0."""
+    hero = make_hero(pos=(3, 2))
+    w = make_world(hero=hero)
+    pot = Item(
+        id="pot_0",
+        otype=ObjectType.POTION,
+        name="Potion",
+        potion_type=PotionType.SEEING,
+        carrier="player",
+    )
+    w.items["pot_0"] = pot
+    hero.inventory.append(pot)
+    it = Item(id="loot_0", otype=ObjectType.WEAPON, name="dagger", pos=(3, 2))
+    w.items["loot_0"] = it
+    events = quaff(w, "player", "pot_0", random.Random(1))
+    assert [e.text for e in events] == ["You sense objects nearby."]
+
+
+def test_seeing_potion_hallucination_says_something():
+    """C 632-633 through the quaff: the Hallucination override reads
+    "something" on the detection line."""
+    w = world_with_potion(PotionType.SEEING, hallucinating=10)
+    it = Item(id="loot_0", otype=ObjectType.WEAPON, name="dagger", pos=(2, 2))
+    w.items["loot_0"] = it
+    events = quaff(w, "player", "pot_0", random.Random(1))
+    assert [e.text for e in events] == ["You detect the presence of something."]
+
+
+def test_seeing_potion_on_a_monster_is_a_gated_noop_useup():
+    """A PORT DIVERGENCE, pinned (the code site names it): C's quaff
+    is generic over the drinker, but object_detect's pline ladder is
+    u.*-shaped ("You detect ...").  The port's object_detect prints
+    the hero line verbatim, so a NON-hero drinker would get the wrong
+    subject -- the port leaves the arm a no-op for a non-hero drinker
+    (no such path exists yet: the monster AI never quaffs detection
+    potions) and reopens it when a monster-AI quaff arm lands.  The
+    useup still runs for every drinker (C's dopotion)."""
+    m = make_monster(kind="goblin", pos=(8, 4))
+    w = make_world(monsters=[m])
+    pot = Item(
+        id="pot_0",
+        otype=ObjectType.POTION,
+        name="Potion",
+        potion_type=PotionType.SEEING,
+        carrier=m.id,
+    )
+    w.items["pot_0"] = pot
+    m.inventory.append(pot)  # make_world only packs hero-side items
+    events = quaff(w, m.id, "pot_0", random.Random(1))
+    assert events == []
+    assert "pot_0" not in w.items
 
 
 # ============================================================

@@ -5,6 +5,63 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 123: the potion of seeing -- the first caller of the detection core (2775 green)
+
+**Why:** HANDOFF §5 step 1's easy rung: `peffect_object_detection`
+(potion.c 954-961) is the FIRST caller of Wave 122's landed
+`object_detect` core.  C: `if (object_detect(otmp, 0)) return 1;
+exercise(A_WIS, TRUE);` -- the exercise tail is the port's standing
+skip (no attribute-exercise system, PLAN-EXPERIENCE.md), and C's
+return-1 arm changes nothing the port can observe either (the empty
+event list IS the silence), so the quaff's whole observable is
+`object_detect`'s ladder plus dopotion's `useup`.
+
+**What landed:**
+
+1. **`PotionType.SEEING`** (core.types -- C's POT_OBJECT_DETECTION;
+   also the SPE_DETECT_TREASURE read arm, whose spell system is not
+   ported yet).
+2. **`core.potions.quaff`'s SEEING arm**: calls the landed
+   `object_detect(world, actor)` -- the port prints C's class-0
+   NULL-detector ladder verbatim ("objects" / the Hallucination
+   "something"; the detector-carrying arms of the core -- do_dknown,
+   the `if (detector)` strange_feeling line -- are the core's named
+   skips and land with the appearance layer).  The arm is gated on
+   `actor.is_hero`: C's pline ladder is u.*-shaped ("You detect ...")
+   and the port's object_detect prints the hero line verbatim, so a
+   NON-hero drinker would get the wrong subject -- left a no-op
+   (documented divergence, pinned) until a monster-AI quaff arm
+   exists (none does).  The useup runs for every drinker (C's
+   dopotion).
+3. **The otyp identity fallback** (`_potion_type_from_otyp` +
+   `_PORT_OTYP_ROWS`): C's peffects switch reads otmp->otyp
+   (potion.c 1333+) and has NO default line -- a table-known
+   `ObjType.POT_OBJECT_DETECTION` row now resolves to the same effect
+   without a hand-set PotionType; an un-ported C row
+   (POT_SEE_INVISIBLE and the rest) stays a no-op quaff plus the
+   useup (pinned); a truly type-less hand-built fixture keeps the
+   standing HEALING default (existing tests untouched).
+4. **`tests/test_potions.py`**: 7 tests -- the floor-object detection
+   line + useup, the otyp resolution, the undispatched-row no-op
+   (see-invisible did NOT run: no heal line, hp untouched), the
+   empty-level silence + useup, the ctu "sense nearby" line, the
+   hallucination word, and the non-hero-drinker gate.
+
+**Verification:** suite 2768 → 2775 green, mypy clean (184 files),
+flake8 + black clean.  Mutation check: 3 of 3 caught (neuter the
+SEEING dispatch → 4 fails; neuter the otyp fallback → 1; invert the
+hero gate → 1); restore → green.  Ledger UNCHANGED (no SKIP row added
+or closed -- the potion arm lands whole; `exercise(A_WIS, TRUE)` is
+the module's standing named skip, not a ledger row).  `LANDED_SYSTEMS`
+UNCHANGED.  ARCHITECTURE.md's queue item 3 updated in the same commit.
+
+**Next:** the appearance layer (`doname`'s BUC gate on `bknown`) --
+the do_dknown / observe_recursively observation half of
+`object_detect` (and the detector-gated `strange_feeling` line) wait
+on it -- then the map-overlay display half that finally closes the
+`read.c 2102-2154` row; the crystal ball (detect.c 1345/1350) is the
+next detector caller after that.
+
 ## Wave 122: the all-class object detection -- the magic-mapping unlock (2768 green)
 
 **Why:** HANDOFF §5 step 1: the magic-mapping unlock names

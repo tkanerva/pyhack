@@ -119,6 +119,12 @@ class PotionType(Enum):
     SLEEPING_SICKNESS = auto()
     CANCELLATION = auto()
     INCREASE_AC = auto()
+    # C: POT_OBJECT_DETECTION -- the potion of seeing (quaffed: dopotion
+    # -> peffects's 1371-1375 arm -> peffect_object_detection,
+    # potion.c 954-961; also read by SPE_DETECT_TREASURE's arm).  The
+    # port's quaff dispatches it through core.detect.object_detect
+    # (the all-class NULL-detector path, detect.c 602-789).
+    SEEING = auto()
 
 
 class ScrollType(Enum):
