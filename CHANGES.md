@@ -5,6 +5,91 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 105: the `named skip`-prose marking pass, batch 2 continues: scrolls.py (2705 green)
+
+**Why:** HANDOFF §5's priority queue: SKIP_AUDIT §3's marking pass
+batch 2, the next module after `kick.py` (Wave 104) -- `scrolls.py`
+(the audit estimated ~30 sites).  Comments-only wave: every `named
+skip` prose claim in the module becomes one machine-readable `SKIP:`
+ledger row with its C span, verified against the C clone (C wins).
+
+**What landed (comments / docstrings ONLY -- no code change, suite
+2705 -> 2705 green, mypy 180 files, flake8 + black clean; the 3
+`tests/test_skip_markers.py` tripwires verify every new marker
+parses; the whole ledger is 1185 rows, 0 malformed):**
+
+1. **159 `SKIP:` markers now in `core/scrolls.py`** (158 docstring-
+   level, 1 code-site; all new), spanning EIGHT C files: read.c ×127,
+   explode.c ×16, mon.c ×7, do_wear.c ×3, teleport.c ×2, wield.c ×2,
+   dog.c ×1, monmove.c ×1.  The ~30-site estimate grew ~5× (the
+   Wave-99..104 lesson holding again): the module docstring's bullet
+   list folded whole arm chains into single bullets, and the function
+   docstrings carried no rows before this wave.  The rows cover:
+   doread's disclosure / trycall bookkeeping; stripspe / p_glow /
+   charge_ok / recharge (the RING_CLASS arm 802-834, the six
+   state-hungry tool cases 896-976, the not_chargable line, the #if 0
+   shop-bill arm); the seven STUB seffects dispatch arms (genocide /
+   amnesia / stinking cloud / gold / food detection / identify / magic
+   mapping / mail -- each with its C span); every seffect_* handler's
+   deferred arms (the confused erode flips, the getobj collapses,
+   lightdamage / initedog / gremlins, the umconf drain, the scare
+   wake / ustuck arms, remove curse's quiver / leash / shop / steed /
+   ball-chain / update_inventory tails, fire's water / shieldeff /
+   getpos / slime arms, earth's gate / swallow / vtense / sokoban
+   arms, punishment's gk.known, teleport's level_tele); the boulder
+   pair's swallow / Deaf / map_invisible / newsym arms; the explode
+   family's deferred arms (the full olet tables, the explmask /
+   tmp_at / sparkle pre-pass, map_invisible, engulfing_u / u.usteed /
+   inside_engulfer, zap_over_floor, destroy_items / ignite_items /
+   golemeffects, seemimic, do_hallu, the survivor setmangry, the
+   hero arm's Maybe_Half_Phys / grabbing / monstseesu_ad / killer-text
+   arms, the trailing wake_nearto); the death hook's corpse_chance
+   arms (Vlad / LICH, swallowed, the corpse-drop lottery) and
+   wake_nearto's display halves; chwepon's worm-crysk / weld /
+   artifact arms; some_armor's slot genericity; adj_abon's makeknown
+   half; tamedog's edog / food halves; scrolltele's learnscroll half.
+2. **Stale spans corrected (C wins, the Wave-104 lesson):** the module
+   docstring put seffect_destroy_armor at "1325-1397" (it is
+   1324-1397), seffect_remove_curse at "1490-1606" (1489-1606),
+   seffect_confuse_monster at "1400-1452" (1399-1452),
+   seffect_scare_monster at "1455-1487" (1454-1487), seffect_light at
+   "1742-1786" (1741-1786), litroom at "2492-2636" (2491-2636),
+   seffect_create_monster at "1609-1625" (1608-1625), seffect_earth
+   at "1920-1974" (1919-1974), seffect_taming at "1680-1720" +
+   "1043-1064" (1679-1720 + 1044-1064), and recharge at "730-1009"
+   (729-1009); `_monflee_untimed` put monflee at "monmove.c
+   462-530" (461-530); the fire docstring's "1908" u_at test is 1902
+   in this C revision (the rows cite the 1898-1906 getpos block);
+   `monster_death_effects`' "3207-3208" die is 3206-3212 (left as-is
+   -- prose, the row's 3184-3268 span is verified).  The blast /
+   death sites were re-read in the clone: explode 198-700, the
+   olet table 314-352, the walk 454-588, the hero arm 590-683, the
+   killer-text 641-680, mon_explodes 1022-1071, corpse_chance
+   3185-3254, mondied 3257-3268, wake_nearto 4410-4414 (the prose's
+   "mon.c 4390" is the table line), chwepon 922-1053, some_armor
+   2629-2653, adj_abon 3318-3336, placebc 192-209, scrolltele
+   848-915, resist 6113-6172, lightdamage 3039-3070, nohandglow
+   6314-6337.
+3. **`needs` vocabulary grew** (45 distinct needs in this module,
+   most new to the ledger): blind-variant, ball-chain, conf-erode-
+   flip, death-text, full-olet, getobj-prompt, lamp-state, lich-
+   quests, map-display, mfrozen, option-system, quiver, shop-billing,
+   sound-effect, sokoban, tool-state, umconf-drain, vtense, worn-
+   learn, worn-slots, worm-crysk, appearance, amnesia, cloud,
+   genocide, hallucination, invisible-state, item-destruction,
+   experience.  (scroll-discovery, swallow, display, edog, water,
+   getpos, slime, identification, polymorph, steed, leash, anger,
+   engulf, level-system extend tokens earlier waves opened.)
+4. **One marker must be ONE physical line** (the Wave-104 rule) --
+   every row is one line; this wave also learned the edit-tool lesson
+   (HANDOFF §4): `filesystem__edit_file` applies NOTHING when one
+   edit misses -- re-send the whole list with the missed line copied
+   from the tool's echo.
+5. Docs: SKIP_AUDIT §3 (`scrolls.py` DONE, next `mhitm.py`),
+   HANDOFF §2 (status), §3 (item 0 -> mhitm.py), §5 (queue).
+
+No mutation check -- comments-only (the batch-1 rule).
+
 ## Wave 104: the `named skip`-prose marking pass, batch 2 continues: kick.py (2705 green)
 
 **Why:** HANDOFF §5's priority queue: SKIP_AUDIT §3's marking pass

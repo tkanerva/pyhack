@@ -13,56 +13,47 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 104, the `named skip`-prose marking pass,
-BATCH 2 -- `kick.py` DONE): a COMMENTS-ONLY wave.**  308 `SKIP:`
-markers now in `core/kick.py` (231 docstring-level, 77 code-site),
-all dokick.c, every span read against the C clone.  The audit's
-~25-site estimate grew ~12× (the Wave-99/100/101/102/103 lesson
-holding again).  FIVE stale spans corrected against C: the no_kick
-guards are dokick.c 1267-1312 (the docstring said 940-985), the
-`u.uswallow` head is 1335-1351 (said 998-1012), the pit-side kick is
-1352-1356 (said 1013-1016), `wake_nearby` / `u_wipe_engr` are
-1385-1386 (said 1046-1047), and the "next five tests" comment is
-1395-1406 (said 1050-1090).  The stale "the port's monsters do not
-move on a kick (no `mmove()`)" claim corrected: mmove has existed
-since Wave 61 -- the `maybe_mnexto` skip itself is real (no kick path
-calls it) and its row's `needs` is `mnexto`.  69 distinct `needs` in
-the module, most new to the ledger (the rows are in CHANGES.md Wave
-104).  Suite 2705 -> 2705 green (no code change), mypy 180 files,
-flake8 + black clean; `tests/test_skip_markers.py` gates the grammar
-(the whole ledger is 1026 rows, 0 malformed).  No mutation check --
-comments-only (the batch-1 rule).
+**Current tree state (Wave 105, the `named skip`-prose marking pass,
+BATCH 2 -- `scrolls.py` DONE): a COMMENTS-ONLY wave.**  159 `SKIP:`
+markers now in `core/scrolls.py` (158 docstring-level, 1 code-site),
+spanning EIGHT C files (read.c ×127 / explode.c ×16 / mon.c ×7 /
+do_wear.c ×3 / teleport.c ×2 / wield.c ×2 / dog.c ×1 / monmove.c
+×1); the ~30-site estimate grew ~5×.  ELEVEN stale spans corrected
+against C: the module docstring's seffect_destroy_armor /
+remove_curse / confuse_monster / scare_monster / light / litroom /
+create_monster / earth / taming and recharge spans are all off by one
+line against `nethack_index/symbols/read.json`, monflee is monmove.c
+461-530, and the fire docstring's "1908" u_at test is 1902 in this C
+revision.  45 distinct `needs` in the module, most new to the ledger
+(the rows are in CHANGES.md Wave 105).  Suite 2705 -> 2705 green (no
+code change), mypy 180 files, flake8 + black clean;
+`tests/test_skip_markers.py` gates the grammar (the whole ledger is
+1185 rows, 0 malformed).  No mutation check -- comments-only (the
+batch-1 rule).
 
-**Previous round (Wave 103, BATCH 2 -- `throw.py` DONE):** likewise
-COMMENTS-ONLY -- 149 `SKIP:` markers in `core/throw.py` (125
-docstring-level, 24 code-site) spanning dothrow.c ×143 / dungeon.c
-×6; the ~12-site estimate grew ~12×; stale prose corrected (the
-"phase F" notes for breaktest / breakobj / splash /
-`should_mulch_missile` -- all PORTED; `hot_pursuit` is ported in
-`core.shk`) plus 13 span corrections.
+**Previous round (Wave 104, BATCH 2 -- `kick.py` DONE):** likewise
+COMMENTS-ONLY -- 308 `SKIP:` markers in `core/kick.py`, all
+dokick.c; five stale spans corrected (the no_kick guards are
+dokick.c 1267-1312, not 940-985, and four more); the "no
+`mmove()`" prose claim corrected (mmove exists since Wave 61).
 
-**Next:** the marking pass BATCH 2's next module is `core/scrolls.py`
-(~30 sites per SKIP_AUDIT §3 -- the suggested next); after it
-`mhitm.py`, `shk.py`.  (SKIP_AUDIT §1's five "reachable now" rows are
-all CLOSED -- the last with Wave 95.)
+**Next:** the marking pass BATCH 2's next module is `core/mhitm.py`
+(the suggested next); after it `shk.py`.  (SKIP_AUDIT §1's five
+"reachable now" rows are all CLOSED -- the last with Wave 95.)
 
 ## 3. Files to read first (for the next wave)
 
-0. `core/scrolls.py` for the marking pass (above).  The shape is
-   `core/kick.py`'s Wave-104 rows (and `core/throw.py`'s Wave-103
-   STUBs block): one verified
+0. `core/mhitm.py` for the marking pass (above).  The shape is
+   `core/scrolls.py`'s Wave-105 rows (and `core/kick.py`'s Wave-104
+   rows): one verified
    `SKIP: <c file> <span> — needs <machinery> — <what>` row per
    deferred branch, in the module / function docstring or as a
    `# SKIP:` comment at the code site; `tools/list_skips.py` prints the
-   ledger, `tests/test_skip_markers.py` gates the grammar.
-   HANDOFF §3 item 2's pointer is the starting read: the 7 remaining
-   `seffects()` STUBs each need machinery the port does not have yet
-   (ARCHITECTURE.md's queue says which system unlocks which).  The
-   audit's site counts have under-counted EVERY module so far
-   (kick.py's ~25 became 305 rows) -- expect scrolls.py's ~30 to grow
-   by ~10×.  NOTE: scrolls.py's spans live in read.c, NOT a file named
-   "scrolls" -- the symbol spans are in `nethack_index/symbols/read.json`
-   (check `nethack_index/symbols/` for the right file).
+   ledger, `tests/test_skip_markers.py` gates the grammar.  NOTE:
+   mhitm.py's spans live in mhitm.c / mhitu.c / attack.c / mon.c --
+   check `nethack_index/symbols/` for the right file (the index's
+   `span` arrays are exact; the module docstrings' spans are NOT --
+   Wave 105 found eleven one-line drifts in scrolls.py's alone).
 1. `core/mhitm.py`'s module docstring -- the named skips of the
    monster-target arms (gazemm's reflection / archon / mimic heads,
    gulpmm's swap machinery) and the still-deferred thrwmm arm with its
@@ -163,6 +154,14 @@ all CLOSED -- the last with Wave 95.)
   -- read the C symbol index
   (`nethack_index/symbols/<file>.json`) FIRST and re-derive every
   span from it; the index's `span` arrays are exact.**
+- **`filesystem__edit_file` is ALL-OR-NOTHING (Wave 105): ONE edit
+  whose oldText misses aborts the WHOLE list -- nothing is written,
+  and the tool's error echoes the file's actual text at the closest
+  lines.  Copy the missed line from that echo verbatim (the
+  docstrings' line wrapping is the trap -- a bullet's continuation
+  lines carry the indent, a function's do not), re-send the whole
+  list, and verify with the next call's diff.  Never assume the
+  earlier edits of an aborted call landed.**
 - **Marker grammar in practice (Wave 104):** a marker must fit on ONE
   physical line -- a WRAPPED row's note is silently TRUNCATED at the
   line break (the grammar reads one line; the row counts but the tail
@@ -235,13 +234,15 @@ all CLOSED -- the last with Wave 95.)
 ## 5. Next steps
 
 **The next wave: the marking pass BATCH 2 continues with
-`core/scrolls.py`** (~30 sites per SKIP_AUDIT §3, expect ~10× after
-verification).  The batch shape: one
+`core/mhitm.py`** (SKIP_AUDIT §3's next; its "named skip" prose is
+the monster-target arms -- gazemm's reflection / archon / mimic
+heads, gulpmm's swap machinery, the deferred thrwmm arm -- see §3
+item 1).  The batch shape: one
 verified `SKIP: <c file> <span> — needs <machinery> — <what>` row per
 deferred branch (module / function docstring, or a `# SKIP:` comment at
 the code site), gated by `tests/test_skip_markers.py` and listed by
-`tools/list_skips.py`.  Remaining BIG modules after `scrolls.py`:
-`mhitm.py`, `shk.py` (SKIP_AUDIT §3).
+`tools/list_skips.py`.  Remaining BIG module after `mhitm.py`:
+`shk.py` (SKIP_AUDIT §3).
 
 **The feature queue is ARCHITECTURE.md's "Suggested next steps"**: the
 seven scroll `seffects()` STUBs (and the identification system they

@@ -150,10 +150,21 @@ order.
   `needs` in the module, most new to the ledger; and the wave's own
   lesson: a marker must be ONE physical line -- a wrapped row's note
   is silently truncated at the line break -- CHANGES.md
-  Wave 104).
+  Wave 104) PLUS Wave 105's 159 markers in `scrolls.py` (158
+  docstring-level, 1 code-site; read.c ×127 / explode.c ×16 / mon.c
+  ×7 / do_wear.c ×3 / teleport.c ×2 / wield.c ×2 / dog.c ×1 /
+  monmove.c ×1 -- the ~30-site estimate grew ~5× under full C
+  verification; ELEVEN stale spans corrected against C: the module
+  docstring's seffect_destroy_armor / remove_curse /
+  confuse_monster / scare_monster / light / litroom /
+  create_monster / earth / taming and recharge spans are all off by
+  one line against `nethack_index/symbols/read.json`, monflee is
+  monmove.c 461-530, and the fire docstring's "1908" u_at test is
+  1902 in this C revision; 45 distinct `needs` in the module, most
+  new to the ledger -- CHANGES.md Wave 105).
   The remaining prose is the BIG modules, to be converted
-  module by module in later rounds: `scrolls.py` (~30 -- the
-  suggested next), `mhitm.py`, `shk.py`.
+  module by module in later rounds: `mhitm.py` (the
+  suggested next), `shk.py`.
   Converting them is mechanical but
   large: done module by module so the diff stays reviewable (the
   audit's own rule -- batches 1 and 2 proved the shape: prose bullet

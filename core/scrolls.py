@@ -19,7 +19,7 @@ their C provenance:
                       base power + elven/nonmagical/blessed bonuses,
                       the BUC transfer, the cap, and the alter_cost
                       (EF_PAY) reprice of a billed item (4c)
-- SCR_DESTROY_ARMOR   seffect_destroy_armor (src/read.c 1325-1397,
+- SCR_DESTROY_ARMOR   seffect_destroy_armor (src/read.c 1324-1397,
                       the unconfused subset) + some_armor /
                       disintegrate_cursed_armor (read.c 1294-1322) on
                       worn.disintegrate_arm / worn.destroy_arm: the
@@ -29,7 +29,7 @@ their C provenance:
                       first-piece disintegration), the blessed
                       cursed-armor hunt, and the destroy_arm / "Your
                       skin itches." fallback
-- SCR_REMOVE_CURSE    seffect_remove_curse (src/read.c 1490-1606,
+- SCR_REMOVE_CURSE    seffect_remove_curse (src/read.c 1489-1606,
                       ALL branches): the four You_feel feel lines
                       (the confused / hallucinating arms included);
                       a cursed scroll only disintegrates; the walk
@@ -41,11 +41,16 @@ their C provenance:
                       ``bknown`` UNCONDITIONALLY; the unconfused
                       reader uncurses every cursed item -- silently,
                       as C's uncurse() does
-- SCR_CONFUSE_MONSTER seffect_confuse_monster (src/read.c 1400-1452):
+- SCR_CONFUSE_MONSTER seffect_confuse_monster (src/read.c 1399-1452):
                       the non-human / cursed direct confusion, the
                       already-confused arms (the purple-glow refresh or
                       the blessed cure), and the umconf hit-charge arm
-- SCR_SCARE_MONSTER   seffect_scare_monster (src/read.c 1455-1487):
+
+                      SKIP: read.c 1399-1452 -- needs scroll-discovery -- the already_known / learnscrolltyp disclosure split (the demo items are fully known)
+                      SKIP: read.c 1416-1417 -- needs blind-variant -- the refresh arm's Blind tingle line (the port's blind half is live; the Invisible half of altfeedback is not)
+                      SKIP: read.c 1420-1421 -- needs blind-variant -- the blessed cure arm's Blind line
+                      SKIP: read.c 1428-1449 -- needs umconf-drain -- the hit-charge counter's melee drain (uhitm.c nohandglow 6314-6337 / insight.c 1633) lands with the combat wave
+- SCR_SCARE_MONSTER   seffect_scare_monster (src/read.c 1454-1487):
                       the per-visible-monster wake-and-flee / scare
                       walk, the pet-excluded laugh counter, and the two
                       You_hear tails (the port's MessageEvents -- no
@@ -55,8 +60,11 @@ their C provenance:
                       (rules.teleport_to_floor -- the same dungeon
                       tile check the demo's trap / monster placement
                       uses)
-- SCR_LIGHT           seffect_light (src/read.c 1742-1786) + litroom
-                      (read.c 2492-2636): the not-confused arm
+
+    SKIP: read.c 2015-2033 -- needs level-system -- the confused / cursed level_tele() arm (the demo is single-level)
+
+- SCR_LIGHT           seffect_light (src/read.c 1741-1786) + litroom
+                      (read.c 2491-2636): the not-confused arm
                       lights the room (Tile.lit radius 9 blessed /
                       5 plain + the "A lit field surrounds you!" /
                       "You are surrounded by darkness!" lines and the
@@ -72,7 +80,7 @@ their C provenance:
                       named skips too (the module docstring lists
                       them)
 
-- SCR_CREATE_MONSTER seffect_create_monster (src/read.c 1609-1625):
+- SCR_CREATE_MONSTER seffect_create_monster (src/read.c 1608-1625):
                       the create_critters lottery -- the confused
                       reader calls it with PM_ACID_BLOB, the cursed
                       one merely gets a bigger crowd (1 + 12, plus a
@@ -83,7 +91,9 @@ their C provenance:
                       system, and the appearance layer is the makemon
                       module's named skip).
 
-- SCR_EARTH          seffect_earth (src/read.c 1920-1974) +
+    SKIP: read.c 1608-1625 -- needs scroll-discovery -- the gk.known = TRUE sighting bookkeeping (1621)
+
+- SCR_EARTH          seffect_earth (src/read.c 1919-1974) +
                      drop_boulder_on_monster / drop_boulder_on_player
                      (read.c 2294-2411): the 3x3 boulder walk (x-outer /
                      y-inner, the ``!scursed`` gate, the
@@ -102,6 +112,11 @@ their C provenance:
                      live arm; ``gk.known`` / ``sokoban_guilt``, the
                      engulf / steed arms and the glyph displays are
                      named skips
+
+    SKIP: read.c 1919-1974 -- needs level-system -- the Is_rogue_level / has_ceiling / In_endgame gate (every level answers has-ceiling; the throw.py toss_up precedent)
+    SKIP: read.c 1934-1935 -- needs swallow -- the u.uswallow "rumbling." arm
+    SKIP: read.c 1937-1949 -- needs vtense -- the avoid_ceiling avalanche / materialize line arm (always-FALSE here, not a quest)
+    SKIP: read.c 1951-1952 -- needs sokoban -- the gk.known / sokoban_guilt bookkeeping
 
 - SCR_FIRE           seffect_fire (src/read.c 1851-1917) + explode
                     (src/explode.c 199-700, the SCROLL_CLASS / AD_FIRE
@@ -175,6 +190,17 @@ their C provenance:
                     the same driver (the old list-on-list `events +=`
                     would have leaked a list into the stream).
 
+    SKIP: mon.c 3184-3268 -- needs corpse -- the death hook's corpse_chance / mondied frame (corpse_chance 3185-3254, mondied 3257-3268; the port's hook carries the AT_BOOM arm only)
+    SKIP: read.c 1679-1720 -- needs edog -- seffect_taming's food / edog halves and the setmangry anger bookkeeping (the ported subset is core.tame's)
+    SKIP: read.c 1722-1739 -- needs genocide -- the STUB seffects dispatch arm (NotImplementedError today)
+    SKIP: read.c 1830-1848 -- needs amnesia -- the STUB seffects dispatch arm (NotImplementedError today)
+    SKIP: read.c 1871-1873 -- needs water -- seffect_fire's Underwater vaporize arms (confused AND not-confused)
+    SKIP: read.c 1875-1875 -- needs display -- seffect_fire's shieldeff(u.ux, u.uy) glyph
+    SKIP: read.c 1894-1896 -- needs scroll-discovery -- the blessed "This is a scroll of fire!" disclosure (and learnscrolltyp at 1868-1869)
+    SKIP: read.c 1898-1906 -- needs getpos -- the blessed getpos explosion-centre prompt (decision 5: the hero's own square)
+    SKIP: read.c 1911-1911 -- needs slime -- burn_away_slime (timeout.c 447-453) on the tower-of-flame arm
+    SKIP: read.c 1983-1983 -- needs scroll-discovery -- seffect_punishment's gk.known = TRUE
+
 - SCR_PUNISHMENT    seffect_punishment (src/read.c 1976-1989) +
                      punish (read.c 3019-3063, the ball & chain):
                      the confused / blessed "You feel guilty." arm,
@@ -192,6 +218,8 @@ their C provenance:
                      C's ``gk.known`` and the ``angrygods`` NULL-sobj
                      caller (the only one that ever hits the reuse
                      arm -- no scroll reaches it) are named skips
+
+    SKIP: read.c 3019-3063 -- needs ball-chain -- punish's reuse_ball HEAVY_IRON_BALL arms (3043's dropy), placebc floor / display half (ball.c 192-209) and the swallow deferral (3057)
 
 - SCR_CHARGING      seffect_charging (src/read.c 1789-1828) +
                     recharge (read.c 730-1009) + stripspe / p_glow1 /
@@ -220,8 +248,15 @@ their C provenance:
                     sobjp dance is the port's read-line discipline
                     (the caller consumes).
 
-- SCR_TAMING        seffect_taming -> core.tame (src/read.c 1680-1720
-                    + 1043-1064, dog.c 1146-1286's scroll subset):
+    SKIP: read.c 729-1009 -- needs identification -- recharge's RING_CLASS arm (802-834) and the six state-hungry tool cases (896-976: oil lamp / brass lantern / crystal ball / horn of plenty / bag of tricks / can of grease); the port answers them C's not_chargable line
+    SKIP: read.c 652-665 -- needs lamp-state -- stripspe's oil-lamp / brass-lantern age = 0 tail
+    SKIP: read.c 666-686 -- needs display -- p_glow1-3's hcolor colour words (the port drops the colour word)
+    SKIP: read.c 689-725 -- needs identification -- charge_ok's oc_charged-ring rung
+    SKIP: read.c 795-799 -- needs shop-billing -- recharge's #if 0'd shop bill update (dead in C too)
+    SKIP: read.c 2414-2458 -- needs option-system -- wand_explode's !chg "suddenly" zapping-caller arm and the exercise(A_STR) tail (attrib.c 488-518)
+
+- SCR_TAMING        seffect_taming -> core.tame (src/read.c 1679-1720
+                    + 1044-1064, dog.c 1146-1286's scroll subset):
                     the bd=1/5 neighbourhood walk (the confused reader's
                     wider net), `maybe_tame`'s SLEEP_RES resist gate
                     (the isshk exception) and `tamedog`'s gates (the
@@ -230,6 +265,8 @@ their C provenance:
                     the AT_WEAP re-wield tail).  The module's docstring
                     names the skips (the food / edog halves, the
                     setmangry anger bookkeeping).
+
+    SKIP: dog.c 1146-1286 -- needs edog -- tamedog's edog / food halves and the setmangry anger bookkeeping (core.tame's subset is the scroll path)
 
 STUB: the remaining C seffect_* handlers --
 genocide, gold / food detection, identify, magic mapping,
@@ -246,6 +283,100 @@ system (identify / magic mapping), the level system (fire / earth /
 light / teleport variants), ...
 
 Simplifications (documented, not bugs):
+
+The Wave-105 marking pass (BATCH 2): every named skip above became one
+verified ``SKIP: <c file> <span> -- needs <machinery> -- <what>`` row
+below (the ledger ``tools/list_skips.py`` lists and
+``tests/test_skip_markers.py`` gates).  Every span was re-derived from
+``nethack_index/symbols/`` (read.c's own index plus the blast / death /
+tail sites read in the C clone); the rows correct the handful of spans
+the prose had stale (noted in CHANGES.md Wave 105).  The rows are ONE
+line each -- a wrapped row's note is silently truncated (the Wave-104
+lesson).
+
+SKIP: read.c 618-642 -- needs scroll-discovery -- doread's learnscroll / trycall disclosure bookkeeping and the blessed destroy-armor / fire / charging scrolls' "This is a scroll of X!" lines (the port's demo items are fully known)
+SKIP: read.c 652-665 -- needs lamp-state -- stripspe's oil-lamp / brass-lantern age = 0 tail (no Item.lamplit / oil state)
+SKIP: read.c 666-686 -- needs display -- p_glow1-3's hcolor colour words (the port drops the colour word)
+SKIP: read.c 689-725 -- needs identification -- charge_ok's oc_charged-ring rung (unreachable until the identification system lands)
+SKIP: read.c 743-745 -- needs shop-billing -- recharge's cancel undo is ported; a billed wand's reprice (costly_alteration) is not
+SKIP: read.c 795-799 -- needs shop-billing -- recharge's #if 0'd shop bill update (dead in C too)
+SKIP: read.c 802-834 -- needs identification -- recharge's RING_CLASS arm (oc_charged ring, Ring_on / Ring_off / Ring_gone; the port's charge_ok never offers a ring, so it falls to not_chargable)
+SKIP: read.c 896-976 -- needs tool-state -- recharge's six state-hungry tool cases (oil lamp / brass lantern -- no lamplit / oil, crystal ball, horn of plenty, bag of tricks, can of grease); the port answers them C's not_chargable line
+SKIP: read.c 1002-1005 -- needs tool-state -- recharge's not_chargable feeling-of-loss line (the port's live fall-through IS this arm)
+SKIP: read.c 1020-1041 -- needs experience -- seffects' forget() STUB dispatch arm (the amnesia scroll; NotImplementedError today)
+SKIP: read.c 1044-1064 -- needs edog -- maybe_tame's SLEEP_RES gate is ported in core.tame; the edog / hunger-state halves of the tame walk are not
+SKIP: read.c 1069-1113 -- needs cloud -- seffects' stinking-cloud helpers (valid_cloud_pos / can_center_cloud / display_stinking_cloud_positions)
+SKIP: read.c 1200-1290 -- needs conf-erode-flip -- seffect_enchant_armor's confused erodeproof flip branch (the module's documented drop)
+SKIP: read.c 1352-1353 -- needs scroll-discovery -- seffect_destroy_armor's gk.known / trycall identify split
+SKIP: read.c 1367-1380 -- needs getobj-prompt -- the blessed getobj("destroy armor") choice collapse (decision 5: the first-piece disintegration)
+SKIP: read.c 1374-1375 -- needs scroll-discovery -- the blessed "This is a scroll of destroy armor!" disclosure
+SKIP: read.c 1416-1417 -- needs blind-variant -- seffect_confuse_monster's blind tingle line (the port's blind half is live; the Invisible half of altfeedback is not)
+SKIP: read.c 1420-1421 -- needs blind-variant -- seffect_confuse_monster's blessed cure blind line
+SKIP: read.c 1428-1449 -- needs umconf-drain -- the hit-charge arm writes u.umconf; the uhitm.c melee drain (insight.c 1633 / uhitm.c nohandglow 6314-6337) lands with the combat wave
+SKIP: read.c 1466-1470 -- needs mfrozen -- seffect_scare_monster's wake arm (the port has no mfrozen / mcanmove pair; mflee / sleeping / stuck cleared)
+SKIP: read.c 1475-1476 -- needs swallow -- seffect_scare_monster's ustuck release / Vrock gas cloud
+SKIP: read.c 1477-1486 -- needs sound-effect -- the You_hear wailing / laughter tails (the port's MessageEvents)
+SKIP: read.c 1515-1579 -- needs quiver -- seffect_remove_curse's uswapwep / uquiver auxiliary-slot arms (1526-1548; the port has no quiver)
+SKIP: read.c 1553-1553 -- needs leash -- the in-use-leash wornmask arm (the port has no leash)
+SKIP: read.c 1554-1569 -- needs shop-billing -- the shop water repricing arms (alter_cost / costly_alteration)
+SKIP: read.c 1575-1576 -- needs scroll-discovery -- the learnscrolltyp(SCR_REMOVE_CURSE) bookkeeping
+SKIP: read.c 1581-1597 -- needs steed -- the steed-saddle BUC arms (no steed)
+SKIP: read.c 1599-1604 -- needs ball-chain -- the Punished / unpunish() and buried-ball tails (read.c 3066-3078; the port keeps the ball in the pack, no buried-ball state)
+SKIP: read.c 1605-1605 -- needs display -- seffect_remove_curse's update_inventory() (invent.c 2822-2851; the renderer redraws every frame)
+SKIP: read.c 1621-1621 -- needs scroll-discovery -- seffect_create_monster's gk.known = TRUE on a sighting
+SKIP: read.c 1627-1677 -- needs shop-billing -- seffect_enchant_weapon's billed-item reprice (chwepon's alter_cost is ported in core.shk; the scroll's own bill arms are not)
+SKIP: read.c 1722-1739 -- needs genocide -- seffect_genocide (the demo never carries it; NotImplementedError today)
+SKIP: read.c 1749-1756 -- needs polymorph -- seffect_light's lightdamage(sobj, TRUE, 5) gremlin-form arm (zap.c 3039-3070) and its gk.known half
+SKIP: read.c 1758-1783 -- needs edog -- the per-light initedog (dog.c 44-88), msleeping = 0 and newsym on the summoned lights
+SKIP: read.c 1789-1828 -- needs getobj-prompt -- seffect_charging's getobj("charge", ...) prompt collapse (decision 5) and its already_known / learnscroll / useup sobjp dance
+SKIP: read.c 1807-1810 -- needs display -- the confused-charge arm's disp.botl flag
+SKIP: read.c 1830-1848 -- needs amnesia -- seffect_amnesia's forget() walk (NotImplementedError today)
+SKIP: read.c 1871-1873 -- needs water -- seffect_fire's Underwater vaporize arms (both the confused and the not-confused ones)
+SKIP: read.c 1875-1875 -- needs display -- seffect_fire's shieldeff(u.ux, u.uy) glyph
+SKIP: read.c 1894-1896 -- needs scroll-discovery -- the blessed "This is a scroll of fire!" disclosure (and learnscrolltyp at 1868-1869)
+SKIP: read.c 1898-1906 -- needs getpos -- the blessed getpos explosion-centre prompt (decision 5 collapse: the hero's own square)
+SKIP: read.c 1911-1911 -- needs slime -- burn_away_slime (timeout.c 447-453) on the tower-of-flame arm
+SKIP: read.c 1928-1929 -- needs level-system -- seffect_earth's Is_rogue_level / has_ceiling / In_endgame gate (every level answers has-ceiling; the throw.py toss_up precedent)
+SKIP: read.c 1934-1935 -- needs swallow -- seffect_earth's u.uswallow "rumbling." arm
+SKIP: read.c 1937-1949 -- needs vtense -- the avoid_ceiling avalanche / materialize line arm (upstart + vtense inflection; always-FALSE here, not a quest)
+SKIP: read.c 1951-1952 -- needs sokoban -- gk.known / sokoban_guilt bookkeeping
+SKIP: read.c 1983-1983 -- needs scroll-discovery -- seffect_punishment's gk.known = TRUE
+SKIP: read.c 1991-2003 -- needs cloud -- seffect_stinking_cloud (NotImplementedError today)
+SKIP: read.c 2008-2012 -- needs blind-variant -- seffect_blank_paper's Blind "don't remember" line (the port's single line)
+SKIP: read.c 2015-2033 -- needs level-system -- seffect_teleportation's confused / cursed level_tele() arm (the demo is single-level; the plain scrolltele collapse)
+SKIP: read.c 2035-2044 -- needs map-display -- seffect_gold_detection -> gold_detect (detect.c 334-475; built on clear_stale_map / map_object / strange_feeling display machinery)
+SKIP: read.c 2046-2053 -- needs map-display -- seffect_food_detection -> food_detect (detect.c 478-594)
+SKIP: read.c 2055-2100 -- needs identification -- seffect_identify (the identification system is the unlock)
+SKIP: read.c 2102-2154 -- needs map-display -- seffect_magic_mapping (the identification system is the unlock)
+SKIP: read.c 2157-2189 -- needs mail -- seffect_mail (no mail / quest-mail system)
+SKIP: read.c 2294-2339 -- needs swallow -- drop_boulder_on_player's u.uswallow head (2305-2308) and its Maybe_Half_Phys life-tube arm
+SKIP: read.c 2341-2411 -- needs swallow -- drop_boulder_on_monster's engulfing_u arm (2398-2403), the Deaf clanging line, the invisible-monster map update and newsym
+SKIP: read.c 2414-2458 -- needs option-system -- wand_explode's !chg "suddenly" zapping-caller arm and the exercise(A_STR) tail (attrib.c 488-518)
+SKIP: read.c 2491-2636 -- needs lamp-state -- litroom's carried-lamp dousing walk (no Item.lamplit; still_lit always 0)
+SKIP: read.c 2504-2542 -- needs swallow -- litroom's darkening uswallow arms and the still_lit dimmer line
+SKIP: read.c 2543-2567 -- needs display -- litroom's blessed artifact-light walk (Sunsword / gold scales) and the uswallow arms
+SKIP: read.c 2578-2617 -- needs ball-chain -- litroom's Punished ball-and-chain arms and the rogue-level whole-room loop / Sunsword spot-light arm
+SKIP: read.c 2620-2634 -- needs polymorph -- litroom's gremlins list walk (the light-damages-gremlins tail that pairs with lightdamage)
+SKIP: read.c 3019-3063 -- needs ball-chain -- punish's reuse_ball HEAVY_IRON_BALL arms (3043's dropy), placebc floor / display half (ball.c 192-209) and the swallow deferral (3057)
+SKIP: teleport.c 848-915 -- needs level-system -- scrolltele's learnscroll disclosure half and the level-teleport callers (the port rides rules.teleport_to_floor)
+SKIP: mon.c 3197-3202 -- needs lich-quests -- corpse_chance's Vlad / LICH "body crumbles into dust" arm (no lich quest rows in the port)
+SKIP: mon.c 3214-3236 -- needs swallow -- corpse_chance's swallowed-AT_BOOM arms ("There is an explosion in your stomach!" / the engulfer's indigestion)
+SKIP: mon.c 3246-3253 -- needs corpse -- corpse_chance's corpse-drop lottery (the port has no corpse items; make_corpse mon.c 563-941 unported)
+SKIP: mon.c 4410-4414 -- needs display -- wake_nearto's wake_msg / STRAT_WAITMASK meditation-wake halves (the port rides the sleep-clear StatusEvent)
+SKIP: explode.c 25-115 -- needs full-olet -- explosionmask's full olet / adtyp table (the port's _MON_RESISTS / _HERO_PROPS carry the AD_FIRE / AD_PHYS / AD_MAGM subsets)
+SKIP: explode.c 314-352 -- needs full-olet -- explode's olet-derived adstr / adtyp table (the port's callers pass the str and killer directly)
+SKIP: explode.c 355-449 -- needs display -- explode's explmask pre-pass, tmp_at glyphs, sparkle-shield animation and the Soundeffect / "You hear a blast" arm
+SKIP: explode.c 378-381 -- needs invisible-state -- explode's map_invisible / unmap_invisible update (display.c 377-385)
+SKIP: explode.c 454-588 -- needs engulf -- explode's monster walk: engulfing_u / u.usteed / inside_engulfer arms, zap_over_floor (zap.c 5154-5511), destroy_items / ignite_items / burnarmor / golemeffects, seemimic, do_hallu name shuffle, shop billing
+SKIP: explode.c 490-501 -- needs hallucination -- explode's per-square do_hallu explosion-name shuffle (rndmonnam)
+SKIP: explode.c 503-504 -- needs engulf -- engulfer_explosion_msg (explode.c 117-179) on an engulfing monster
+SKIP: explode.c 511-515 -- needs item-destruction -- explode's destroy_items (zap.c 5978-6111) / burnarmor / ignite_items (trap.c 7163-7175) on a blast monster
+SKIP: explode.c 555-585 -- needs anger -- explode's DEADMONSTER xkilled / monkilled arms (the port rides apply_damage's death path) and the survivor setmangry (mon.c 4273-4327; no anger system)
+SKIP: explode.c 590-683 -- needs option-system -- explode's hero arm: Maybe_Half_Phys life-tube halving (611-612), destroy_items / ugolemeffects (617-619), the grabbing double-damage (620-625) and monstseesu_ad bookkeeping (636-639)
+SKIP: explode.c 641-680 -- needs death-text -- explode's killer-text / "It is fatal." / done() arms (the port rides apply_damage's death path with the source string)
+SKIP: explode.c 693-699 -- needs anger -- explode's trailing wake_nearto (the port's sleep-clear stand-in; C's wake_msg / strategy halves are display / strategy)
+SKIP: do_wear.c 3318-3336 -- needs worn-learn -- disintegrate_cursed_armor's makeknown half of adj_abon (the port's adj_abon carries no knowledge bookkeeping)
+SKIP: wield.c 922-1053 -- needs worm-crysk -- chwepon's worm-tooth / crysknife transformation, the cursed tin-opener weld branch and the artifact / magicbane clues (the module's documented drops)
 
 - no blind / confused / hallucinating reader variants beyond the ones
   the confuse-monster and remove-curse scrolls read themselves
@@ -462,6 +593,7 @@ def some_armor(world: World, mon: Monster, rng) -> Optional[Item]:
     in that order (each C `!rn2(4)` is a 1/4 draw).  None when the
     actor wears no armor at all.
 
+    SKIP: do_wear.c 2629-2653 -- needs worn-slots -- the C genericity (any worn mask); the port's which_armor covers the demo slots
     Draw note: a slot only draws when an earlier slot was already
     selected (C `!otmph` short-circuits) -- the draw order is the
     C order, auditable with SeqRng.
@@ -495,7 +627,10 @@ def _destroy_wielded(world: World, mon: Monster, weapon: Item) -> None:
 def _seffect_blank_paper(world: World, actor: Monster) -> List[Event]:
     """C: seffect_blank_paper: "This scroll seems to be blank."  The
     scroll is NOT consumed (C: doread skips useup for
-    SCR_BLANK_PAPER) -- the caller handles that split."""
+    SCR_BLANK_PAPER) -- the caller handles that split.
+
+    SKIP: read.c 2005-2013 -- needs blind-variant -- C's Blind "don't remember there being any magic words" line (the port's single line)
+    """
     return [MessageEvent("This scroll seems to be blank.")]
 
 
@@ -512,6 +647,8 @@ def _seffect_enchant_weapon(
     the time when the sign pushes past it), the glow line, spe += s
     (the cap is the caller's _cap_spe), a positive enchantment
     uncurses, and the high-spe vibration clue.
+
+    SKIP: read.c 1627-1677 -- needs shop-billing -- the billed-item reprice arms of C's seffect_enchant_weapon (chwepon's alter_cost is ported in core.shk)
     """
     weapon = wielded_of(world, mon.id)
     if weapon is None:
@@ -541,7 +678,10 @@ def _seffect_enchant_weapon(
 
 def _chwepon(world: World, mon: Monster, weapon: Item, s: int, rng) -> List[Event]:
     """C: chwepon (src/wield.c), the scroll subset (the no-weapon
-    branch is handled by the caller, as in C's structure)."""
+    branch is handled by the caller, as in C's structure).
+
+    SKIP: wield.c 922-1053 -- needs worm-crysk -- chwepon's worm-tooth / crysknife transformation, the cursed tin-opener weld branch, the artifact / magicbane clues and the no-weapon strange_feeling verb split (the module docstring's drops)
+    """
     # C: the soft limit -- a weapon pushed past +5 (or under -5) by
     # the sign of the enchantment evaporates, 2/3 of the time
     if ((weapon.spe > 5 and s >= 0) or (weapon.spe < -5 and s < 0)) and _rn2(
@@ -582,7 +722,10 @@ def _seffect_enchant_armor(
     world: World, mon: Monster, scroll: Item, rng
 ) -> List[Event]:
     """C: seffect_enchant_armor (src/read.c) + some_armor (src/
-    do_wear.c), the non-confused subset."""
+    do_wear.c), the non-confused subset.
+
+    SKIP: read.c 1200-1290 -- needs conf-erode-flip -- the confused erodeproof flip branch and the blessed getobj choice (the module's documented drops; decision 5)
+    """
     armor = some_armor(world, mon, rng)
     if armor is None:
         # C: strange_feeling("Your skin glows then fades.") + useup
@@ -691,6 +834,11 @@ def _seffect_destroy_armor(
     is C's ``strange_feeling(sobj, "Your skin itches.")`` + useup
     (the caller's useup handles the scroll; C's exercise arms are
     named skips).
+
+    SKIP: read.c 1324-1397 -- needs scroll-discovery -- the gk.known / trycall identify split (1352-1353) and the blessed "This is a scroll of destroy armor!" disclosure (1374-1375)
+    SKIP: read.c 1324-1397 -- needs conf-erode-flip -- the confused erodeproof flip (the module's named simplification)
+    SKIP: read.c 1367-1380 -- needs getobj-prompt -- the blessed getobj("destroy armor") choice (decision 5: the plain first-piece disintegration)
+    SKIP: do_wear.c 3318-3336 -- needs worn-learn -- adj_abon's makeknown half (the port's adj_abon carries no knowledge bookkeeping)
     """
     otmp = some_armor(world, mon, rng)
 
@@ -886,7 +1034,9 @@ def _seffect_confuse_monster(
     # C: after a while, repeated uses become less effective
     if you(mon).umconf >= 40:
         incr = 1
-    you(mon).umconf += incr
+    you(
+        mon
+    ).umconf += incr  # SKIP: read.c 1428-1449 -- needs umconf-drain -- the uhitm.c melee drain (nohandglow 6314-6337) lands with the combat wave
     return events
 
 
@@ -928,6 +1078,10 @@ def _seffect_scare_monster(world: World, mon: Monster, scroll: Item) -> List[Eve
     follows ct ("close by" with witnesses, "in the distance" without).
     C's Soundeffect pair is a named skip (no sound-effect system); the
     You_hear lines are the port's MessageEvents.
+
+    SKIP: read.c 1466-1470 -- needs mfrozen -- the wake arm's mfrozen / mcanmove fields (the port clears mflee / sleeping / stuck)
+    SKIP: read.c 1475-1476 -- needs swallow -- the ustuck release / Vrock gas cloud
+    SKIP: read.c 1477-1486 -- needs sound-effect -- the You_hear tails (the port's MessageEvents)
 
     The whole walk and tail are DRAW-FREE (no rng parameter -- C
     spends none); a bare test world sees everything once `step` has
@@ -975,13 +1129,16 @@ def _resists_scare(mon: Monster) -> bool:
 
 
 def _monflee_untimed(mon: Monster) -> None:
-    """C: monflee(mtmp, 0, FALSE, FALSE) (monmove.c 462-530), the
+    """C: monflee(mtmp, 0, FALSE, FALSE) (monmove.c 461-530), the
     scroll's fleetime-0 subset: `!first` makes the body run, `!fleetime`
     zeroes mfleetim (C: "don't lose untimed scare"), fleemsg FALSE
     prints NOTHING, mflee = 1, and the tail's `mon_track_clear` (C
     528-529 -- "ignore recently-stepped spaces when made to flee")
     drops the backtracking memory (the tracking wave, PLAN-TRACK.md).
-    C's u.ustuck release / Vrock gas cloud are named skips."""
+    C's u.ustuck release / Vrock gas cloud are named skips.
+
+    SKIP: monmove.c 461-530 -- needs swallow -- monflee's u.ustuck release / Vrock gas-cloud arms (the port's subset covers the fleetime-0 scroll call)
+    """
     from .monmove import mon_track_clear  # local import: cycle breaker
 
     mon.mfleetim = 0
@@ -1033,6 +1190,14 @@ def _seffect_remove_curse(world: World, mon: Monster, scroll: Item, rng) -> List
     The saddle/steed arm (1580-1597), the `Punished` / `unpunish` and
     the buried-ball tails (1599-1604) and `update_inventory` (1605) are
     named skips (no steed, no ball & chain, no display system).
+
+    SKIP: read.c 1515-1579 -- needs quiver -- the uswapwep / uquiver auxiliary-slot arms (1526-1548; no quiver)
+    SKIP: read.c 1553-1553 -- needs leash -- the in-use-leash wornmask arm
+    SKIP: read.c 1554-1569 -- needs shop-billing -- the shop water repricing arms
+    SKIP: read.c 1575-1576 -- needs scroll-discovery -- the learnscrolltyp(SCR_REMOVE_CURSE) bookkeeping
+    SKIP: read.c 1581-1597 -- needs steed -- the steed-saddle BUC arms
+    SKIP: read.c 1599-1604 -- needs ball-chain -- the Punished / unpunish() and buried-ball tails (unpunish read.c 3066-3078)
+    SKIP: read.c 1605-1605 -- needs display -- update_inventory() (invent.c 2822-2851; the renderer redraws every frame)
     """
     confused = is_confused(mon)
     if is_hallucinating(mon):
@@ -1101,6 +1266,9 @@ def _seffect_light(world: World, mon: Monster, scroll: Item, rng) -> List[Event]
     lights are born awake), and ``newsym`` (the display refresh; the
     renderer redraws every frame) are named skips.  ``mcan = TRUE``
     IS applied -- C's cancelled-lights state, and the field exists.
+
+    SKIP: read.c 1749-1756 -- needs polymorph -- lightdamage's gremlin-form arm (zap.c 3039-3070) and its gk.known half
+    SKIP: read.c 1758-1783 -- needs edog -- the per-light initedog (dog.c 44-88), msleeping = 0 and newsym on the summoned lights
 
     Draw order (C's, auditable with SeqRng): the ``rn1(2, 3)`` count
     first, then per makemon -- the gender roll (``rn2(2)`` for the
@@ -1183,6 +1351,12 @@ def litroom(
     does.  C's ``gv.vision_full_recalc`` flag and the ``gremlins``
     list walk (2620-2634 -- the light-damages-gremlins tail that
     pairs with lightdamage) are named skips: no gremlin list exists.
+
+    SKIP: read.c 2491-2636 -- needs lamp-state -- the carried-lamp dousing walk (no Item.lamplit; still_lit always 0)
+    SKIP: read.c 2504-2542 -- needs swallow -- the darkening uswallow arms and the still_lit dimmer line
+    SKIP: read.c 2543-2567 -- needs display -- the blessed artifact-light walk (Sunsword / gold scales) and the uswallow arms
+    SKIP: read.c 2578-2617 -- needs ball-chain -- the Punished ball-and-chain arms and the rogue-level loop / Sunsword spot-light arm
+    SKIP: read.c 2620-2634 -- needs polymorph -- the gremlins list walk (pairs with lightdamage)
     """
     blessed_effect = scroll is not None and scroll.blessed
     events: List[Event] = []
@@ -1241,7 +1415,11 @@ def _seffect_create_monster(
     makemon module's named skip -- MM_NOMSG is effectively always on),
     and C's ``gk.known = TRUE`` is scroll-discovery bookkeeping the
     port has no system for (a named skip).  ``create_critters`` does
-    the spawn walk and answers whether the hero SAW any of them."""
+    the spawn walk and answers whether the hero SAW any of them.
+
+    SKIP: read.c 1608-1625 -- needs scroll-discovery -- the gk.known = TRUE sighting bookkeeping (1621)
+    SKIP: read.c 1608-1625 -- needs appearance -- the "a monster appears" makemon message layer (MM_NOMSG is effectively always on)
+    """
     from .makemon import create_critters
     from .monst import MONS, PM_ACID_BLOB
 
@@ -1556,6 +1734,8 @@ def monster_death_effects(
     drop itself (the port has no corpse items -- G_NOCORPSE types
     make no corpse even in C).
 
+    SKIP: mon.c 3197-3202 -- needs lich-quests -- the Vlad / LICH "body crumbles into dust" arm (no lich quest rows in the port)
+
     Draw order: the AT_BOOM die (``d(damn, damd)`` when damn is set,
     C's 3207-3208) and then the blast walk's draws, in C's order.
 
@@ -1610,6 +1790,8 @@ def mon_explodes(
     in C's order (first, before the blast) and the blast delegates
     with ``yield from``; the callers drive (``monster_death_effects``
     yields through, ``rules.apply_damage``'s hook runs the driver).
+
+    SKIP: explode.c 1022-1071 -- needs full-olet -- the AT_EXPL / exploding-bug adtyp arms and the negative-breath type mapping (1042-1047; the spore's AD_PHYS subset is ported)
     """
     if mattk.damn:
         dmg = roll(rng, mattk.damd, mattk.damn)  # C: d(damn, damd)
@@ -1671,6 +1853,8 @@ def explode_monster(
     monster killed here triggers its own death hook (the spore chain)
     through the driver, and a later square's reads see the applied
     world (C's shape).
+
+    SKIP: explode.c 198-700 -- needs engulf -- the walk's engulfing_u / u.usteed / inside_engulfer arms, zap_over_floor, destroy_items / ignite_items / golemeffects, seemimic, do_hallu, shop billing and the hero arm's Maybe_Half_Phys / grabbing / monstseesu_ad arms
     """
     # C 451-452: the noise
     yield [MessageEvent("Boom!")]
@@ -1788,6 +1972,8 @@ def explode_generic(
     ELSE branch reaches the lottery).  The hero's arm is draw-free
     (AD_MAGM is not AD_FIRE, so no burnarmor; the Invulnerable and
     Antimagic arms read the properties, no dice).
+
+    SKIP: explode.c 198-700 -- needs engulf -- the same deferred arms as explode_monster (the AD_MAGM / TRAP_EXPLODE subset is ported)
     """
     # C 451-452: the noise (olet != SCROLL_CLASS, so the blast is heard)
     yield [MessageEvent("Boom!")]
@@ -1882,7 +2068,10 @@ def _hero_blast_intents(
     the caller passes the string C would have put in svk.killer.name.
 
     C's ``exercise(A_STR, FALSE)`` (682) is a named skip (the module
-    rule)."""
+    rule).
+
+    SKIP: explode.c 590-683 -- needs option-system -- the Maybe_Half_Phys life-tube halving (611-612), destroy_items / ugolemeffects (617-619), the grabbing double-damage (620-625), monstseesu_ad (636-639) and the killer-text / done() arms (641-680); the port rides apply_damage's death path
+    """
     events: List[Event] = [MessageEvent(f"You are caught in the {str_name or killer}!")]
     if has_property(world, hero, Prop.INVULNERABLE):
         events.append(MessageEvent("You are unharmed!"))
@@ -1926,6 +2115,11 @@ def _seffect_earth(world: World, mon: Monster, scroll: Item, rng) -> List[Event]
     (or a confused reader's rock pile) on every monster square.  The
     hero's own hit runs LAST and only when ``!sblessed`` (C 1969);
     blessed-with-zero-boulders prints "But nothing else happens.".
+
+    SKIP: read.c 1919-1974 -- needs level-system -- the rogue / has_ceiling / endgame gate (every level answers has-ceiling; the throw.py toss_up precedent)
+    SKIP: read.c 1934-1935 -- needs swallow -- the u.uswallow "rumbling." arm
+    SKIP: read.c 1937-1949 -- needs vtense -- the avoid_ceiling avalanche / materialize line arm (always-FALSE here, not a quest)
+    SKIP: read.c 1951-1952 -- needs sokoban -- the gk.known / sokoban_guilt bookkeeping
     """
     confused = is_confused(mon)
     events: List[Event] = []
@@ -1995,6 +2189,8 @@ def drop_boulder_on_monster(
     reader's ROCK is GEM -- rn1(6, 6) then the erosion roll), then the
     confused quan draw (rn1(5, 2), 2..6), then per hit monster one
     ``dmgval`` (its base die, rnd(wsdam/wldam)).
+
+    SKIP: read.c 2341-2411 -- needs swallow -- the engulfing_u arm (2398-2403), the Deaf clanging line, the invisible-monster map update and newsym
     """
     events: List[Event] = []
     # C 2348: mksobj(otyp, FALSE, FALSE) -- the NO-init shape (C's
@@ -2111,6 +2307,8 @@ def drop_boulder_on_player(
     through the DamageEvent choke point (the killer text rides the
     source string, the fire-scroll precedent); ``Maybe_Half_Phys`` is
     the life-tube arm and a named skip (no life magic).
+
+    SKIP: read.c 2294-2339 -- needs swallow -- the u.uswallow head (2305-2308) and the Maybe_Half_Phys life-tube arm
     """
     events: List[Event] = []
     # C 2310: mksobj(otyp, FALSE, FALSE) -- the no-init shape; the
@@ -2236,7 +2434,10 @@ def _wake_nearto(world: World, hero: Monster, pos, distance: int) -> List[Event]
     precedent -- C's wake_msg / the strategy wake are display / strategy
     skips); the wake goes THROUGH the choke point (an emitted
     StatusEvent is an intent -- only process_events clears the sleep
-    counter)."""
+    counter).
+
+    SKIP: mon.c 4410-4414 -- needs display -- wake_nearto's wake_msg / STRAT_WAITMASK meditation-wake halves (the port rides the sleep-clear StatusEvent)
+    """
     return process_events(
         world, _wake_nearto_intents(world, hero, pos, distance), rng=None
     )
@@ -2251,6 +2452,8 @@ def _seffect_punishment(world: World, mon: Monster, scroll: Item, rng) -> List[E
     named skip (no scroll-discovery bookkeeping -- the module
     docstring's rule).  The whole handler is DRAW-FREE (no die in C's
     seffect_punishment or in punish's live arms).
+
+    SKIP: read.c 1976-1989 -- needs scroll-discovery -- the gk.known = TRUE bookkeeping (1983)
     """
     if is_confused(mon) or scroll.blessed:
         # C: You_feel("guilty.") -- "You feel" + the arm (pline.c
@@ -2294,7 +2497,10 @@ def punish(world: World, mon: Monster, scroll: Optional[Item], rng) -> List[Even
     a floor-placed ball would answer the ``Punished`` read with None
     and strand the levy arm), so ``placebc``'s floor / display half
     (the blind felt-glyph variables, ``bcrestriction``, ``newsym``) and
-    the swallow deferral are named skips."""
+    the swallow deferral are named skips.
+
+    SKIP: read.c 3019-3063 -- needs ball-chain -- the reuse_ball HEAVY_IRON_BALL arms (3043's dropy), placebc floor / display half (ball.c 192-209) and the swallow deferral (3057)
+    """
     events: List[Event] = []
     cursed_levy = 1 if (scroll is not None and scroll.cursed) else 0
     # C 3030-3031: the line prints for every non-reuse call
@@ -2353,6 +2559,8 @@ def _seffect_charging(world: World, mon: Monster, scroll: Item, rng) -> List[Eve
     charge_ok, GETOBJ_PROMPT | GETOBJ_ALLOWCNT)`` prompt is decision 5's
     collapse: ``_charge_pick`` answers C's picklist order over the pack,
     and ``recharge`` gets C's ``scursed ? -1 : sblessed ? 1 : 0``.
+
+    SKIP: read.c 1788-1828 -- needs getobj-prompt -- the getobj("charge", charge_ok, ...) prompt (decision 5's collapse) and the already_known / learnscroll / useup sobjp dance
     """
     if is_confused(mon):
         if scroll.cursed:
@@ -2505,7 +2713,10 @@ def wand_explode(world: World, mon: Monster, item: Item, chg: int, rng) -> List[
     ``losehp(Maybe_Half_Phys(dmg), "exploding wand", KILLED_BY_AN)``
     -- Maybe_Half_Phys is the PHYS/ACID life-tube arm, so the port
     rides the plain DamageEvent) and ``useup``.  C's ``exercise(A_STR,
-    FALSE)`` is a named skip (the module rule)."""
+    FALSE)`` is a named skip (the module rule).
+
+    SKIP: read.c 2414-2458 -- needs option-system -- the !chg "suddenly" zapping-caller arm and the exercise(A_STR) tail (attrib.c 488-518)
+    """
     n = item.spe + chg  # C 2423: the caller's chg adjustment
     if n < 2:
         n = 2  # C 2424-2425: the arbitrary minimum
@@ -2555,7 +2766,10 @@ def recharge(
     the crystal ball, the horn of plenty / bag of tricks / can of
     grease) are named skips (the module docstring): they fall through
     to the not_chargable line, which is C's own answer for a
-    non-chargable pick (``charge_ok``'s EXCLUDE_SELECTABLE rung)."""
+    non-chargable pick (``charge_ok``'s EXCLUDE_SELECTABLE rung).
+
+    SKIP: read.c 729-1009 -- needs identification -- the RING_CLASS arm (802-834) and the six state-hungry tool cases (896-976); the port answers them C's not_chargable line
+    """
     is_cursed = curse_bless < 0
     is_blessed = curse_bless > 0
 
@@ -2684,7 +2898,11 @@ def _seffect_teleportation(world: World, mon: Monster, rng) -> List[Event]:
     "level teleport" and the blessed scroll's controlled (getpos)
     destination both collapse to the plain random teleport on the
     walkable floor-tile set (rules.teleport_to_floor -- the same
-    dungeon tile check the demo's trap / monster placement uses)."""
+    dungeon tile check the demo's trap / monster placement uses).
+
+    SKIP: read.c 2015-2033 -- needs level-system -- the confused / cursed level_tele() arm (the demo is single-level)
+    SKIP: teleport.c 848-915 -- needs scroll-discovery -- scrolltele's learnscroll disclosure half (the port rides rules.teleport_to_floor)
+    """
     return teleport_to_floor(world, mon.id, rng)
 
 
@@ -2768,7 +2986,8 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
 
         events += seffect_taming(world, actor, item, rng)
     else:
-        # STUB: the C seffect_<name> port (see the module docstring)
+        # STUB: the C seffect_<name> port (see the module docstring;
+        # the ledger rows above carry each STUB arm's C span)
         raise NotImplementedError(
             f"the scroll of {st.name.lower().replace('_', ' ')} is not "
             f"ported yet (C: src/read.c seffects())"
