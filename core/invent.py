@@ -665,9 +665,10 @@ def merge_choice(items: List[Item], obj: Item) -> Optional[Item]:
 
     C uses this when all 52 inventory slots are held, to decide whether
     a pickup can still happen; ``addinv`` does the same walk inline.
-    Two C branches are dropped with their systems: the shop-floor
+    C's two branches that are NOT here are rows below: the shop-floor
     ``no_charge`` juggling (the ``inhishop`` half needs ``shk.c``'s
-    live bill) and the ``LOST_EXPLODING`` early return.
+    live bill) and the ``LOST_EXPLODING`` early return (no thrown-from
+    state; see the mergable row at 4450-4466).
 
     SKIP: invent.c 784-801 — needs shop-billing — the shop-floor no_charge juggling (inhishop)
     """
@@ -775,6 +776,8 @@ def splittable(item: Item, mon: Optional[Monster] = None) -> bool:
     The welded half needs ``wield.welded`` (PLAN-DROP.md phase C); the
     worn-weapon test below is the stand-in: a cursed weapon the carrier
     is wielding does not split.
+
+    SKIP: invent.c 1666-1667 — needs welded-weapon — the obj == uwep && welded(uwep) arm (the port's worn-cursed-weapon stand-in)
     """
     if item.otyp == int(ObjType.LOADSTONE) and item.cursed:
         return False
@@ -1091,11 +1094,10 @@ def xprname(
     C's period.
 
     C's ``cost`` branch (the unpaid-item column of the Iu/Ix listings)
-    needs the shop; it is dropped with PLAN-SPECIAL-ROOMS, and the
-    ``CONTAINED_SYM`` / ``HANDS_SYM`` pseudo-letters come with the
-    container and wield work.
+    is the row below -- it needs the shop, PLAN-SPECIAL-ROOMS.
 
     SKIP: invent.c 2969-2979 — needs shop-billing — the cost column (the Iu/Ix unpaid listings)
+    SKIP: invent.c 2948-2949 — needs containers — the CONTAINED_SYM / HANDS_SYM pseudo-letter exclusions (no pseudo-letters in the port; the display group reads Item.carrier / the worn mask)
     """
     text = doname(mon, item, quan) if txt is None else txt
     return let + " - " + text + ("." if dot else "")
@@ -1151,7 +1153,7 @@ def _display_lines(mon: Monster, items: List[Item]) -> List[str]:
 
 def display_inventory(mon: Monster, lets: str = "") -> List[str]:
     """C: display_inventory (src/invent.c 3473-3499) through the
-    non-menu path of ``display_pickinv`` (3098-3464): the `i` list.
+    non-menu path of ``display_pickinv`` (3097-3464): the `i` list.
 
     ``lets`` is a string of CLASS GLYPHS -- C's "list all objects with
     object classes that match the order in lets" (the ``)` `[` `"` `=`
@@ -1237,8 +1239,9 @@ def display_wielded(world: World, mon: Monster) -> List[str]:
     C's ``You("are %s.", empty_handed())`` (wield.c 157-166).
 
     C's menu_requested branch (the lets[] + dispinv_with_action menu)
-    is the menu machinery, not here -- the port always takes the
-    prinv half.
+    is the row below -- the port always takes the prinv half.
+
+    SKIP: invent.c 4606-4624 — needs menu — doprwep's dispinv_with_action menu half (re-anchored here at its definition; the port always takes the prinv half)
     """
     from . import wield  # local import: wield imports invent
 
@@ -1264,7 +1267,6 @@ def display_armor(mon: Monster) -> List[str]:
     class headings, C's inuse_headers).
 
     SKIP: invent.c 4634-4648 — needs uskin — the noarmor "embedded in your skin" tail
-    SKIP: invent.c 4606-4624 — needs menu — doprwep's dispinv_with_action menu half (the port always takes the prinv half)
     """
     pieces: List[Item] = []
     for mask in (W_ARM, W_ARMC, W_ARMS, W_ARMH, W_ARMG, W_ARMF, W_ARMU):

@@ -13,37 +13,38 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 111, the marking pass BATCH 3 remainder --
-`dogmove.py`'s leftover prose DONE): a COMMENTS-ONLY wave.**  10 new
-`SKIP:` rows in `core/dogmove.py`, every span read straight from
-`nethack_index/symbols/{dogmove,mondata,sounds,steal}.json`: the
-module docstring's dead-arm bullet became rows (`dogmove.c
-1248-1254 needs track`, `1095` / `1239 needs leash`), the
-`max_passive_dmg` mention became `mondata.c 719-767 needs
-passive-dmg`, the `domonnoise` row was RE-ANCHORED at its definition
-(`sounds.c 678-1244 needs setvoice` -- the old row's `dogmove.c 967`
-was the CALL SITE), and a new tail-helper bullet marks the four
-unported functions (`could_reach_item` / `wantdoor` /
-`mnum_leashable` / `quickmimic`); `mdrop_obj` gained
-`steal.c 844-845 needs worn-gear`, `dog_invent` gained
-`dogmove.c 473 needs mon-worn-gear`.  One stale span corrected
-(`dog_eat` 216-347 -> 217-347) and six prose mentions re-anchored to
-their rows -- `dogmove.py`'s leftover-prose survey is now EMPTY.
-Suite 2705 -> 2705 green, mypy 180 files, flake8 + black clean;
-ledger **1609 rows, 0 malformed**.  No mutation check --
-comments-only (the batch rule).  New `needs` tokens: `track`,
-`passive-dmg`, `reachability`; `setvoice` reused from `kick.py`.
+**Current tree state (Wave 112, the marking pass BATCH 3 remainder --
+`invent.py`'s leftover prose DONE): a COMMENTS-ONLY wave.**  2 new
+`SKIP:` rows in `core/invent.py`, both from reading the C not the
+prose: `invent.c 2948-2949 needs containers` (xprname's
+`CONTAINED_SYM` / `HANDS_SYM` pseudo-letter exclusions) and
+`invent.c 1666-1667 needs welded-weapon` (splittable's
+`obj == uwep && welded(uwep)` arm).  One row RE-ANCHORED at its
+definition (doprwep's `dispinv_with_action` menu half moved from
+`display_armor`'s docstring to `display_wielded`'s -- the Wave-111
+domonnoise lesson), one stale span corrected (`display_pickinv`
+3098 -> 3097 per the index), and every leftover "named skip" mention
+(the 7 survey sites + merge_choice's dropped branches) re-anchored
+to its existing row -- `invent.py`'s leftover-prose survey is now
+EMPTY.  Checked-and-left (already rows elsewhere, no new row):
+mergable's `LOST_EXPLODING`, allow_category's `ParanoidAutoAll`,
+splittable's cursed loadstone, KindPick's menu -2/-3.  Suite 2705 ->
+2705 green, mypy 180 files, flake8 + black clean; ledger **1611 rows,
+0 malformed**.  No mutation check -- comments-only (the batch rule).
+New `needs` token: `welded-weapon`; reused: `containers`, `menu`.
 
-**Previous round (Wave 110, `uhitm.py` DONE -- the last BIG module):**
-95 docstring rows, all STUB docstrings span-anchored, no stale prose
-(CHANGES.md Wave 110).
+**Previous round (Wave 111, `dogmove.py` DONE):** 10 new rows
+(`track` / `passive-dmg` / `reachability` tokens, `domonnoise`
+re-anchored at `sounds.c 678-1244`), one stale span, six mentions
+re-anchored (CHANGES.md Wave 111).
 
 **Next:** BATCH 3's remaining work is ONLY the marked modules'
-leftover NON-row prose -- `dogmove.py` is DONE (Wave 111), so the
-remainder is `invent.py` ~8, `kick.py` ~18, `throw.py` ~15,
-`monmove.py` ~25, `zap.py` ~15, `mthrowu.py` ~12 sites (the 2026-12-17
-survey UNDER-counts every module -- budget one module per round;
-`monmove.py` is the biggest, `mthrowu.py` / `invent.py` the smallest).
+leftover NON-row prose -- `dogmove.py` is DONE (Wave 111) and
+`invent.py` is DONE (Wave 112), so the remainder is
+`mthrowu.py` ~12, `zap.py` ~15, `throw.py` ~15, `kick.py` ~18,
+`monmove.py` ~25 sites (the 2026-12-17 survey UNDER-counts every
+module -- budget one module per round; `monmove.py` is the biggest,
+`mthrowu.py` the smallest).
 When that is empty, batch 3 is DONE and the wave goes straight to the
 feature queue below; SKIP_AUDIT §3's `--retired` mode
 (`tools/list_skips.py`) is due once the ledger is complete.  Batches
@@ -54,7 +55,11 @@ either already a row elsewhere (check other modules first --
 `finish_meating` had rows in monmove.py / types.py) or a NEW row whose
 span comes from the symbol index, and a row anchored at a CALL SITE
 should be re-anchored at the DEFINITION when the definition lives in
-another `.c` file.
+another `.c` file.  Wave 112's confirmation: the survey's site count
+(~8) was AGAIN an under-count of the real leftover list (12
+non-row-prose items incl. two prose-only deferrals that were not
+"named skip"-worded -- xprname's pseudo-letters, splittable's welded
+arm); survey with `named skip` AND `dropped|STUB|needs` wordings.
 
 ## 3. Files to read first (for the next wave)
 
@@ -294,15 +299,16 @@ another `.c` file.
 
 **The next wave: the marking pass BATCH 3 closes out.**  The BIG
 modules are all marked (`shk.py` Wave 107, `uhitm.py` Wave 110), the
-small leftovers closed with Wave 109, and `dogmove.py`'s leftover
-prose closed with Wave 111.  What remains, in order: the marked
-modules' leftover NON-row prose -- `invent` / `kick` / `throw` /
-`monmove` / `zap` / `mthrowu` -- one module per round (recommend
-`mthrowu.py` or `invent.py` next, the two smallest; `monmove.py` is
-the biggest), each deferral one verified row per §3 item 0 (the
+small leftovers closed with Wave 109, `dogmove.py` with Wave 111 and
+`invent.py` with Wave 112.  What remains, in order: the marked
+modules' leftover NON-row prose -- `mthrowu` / `zap` / `throw` /
+`kick` / `monmove` -- one module per round (recommend
+`mthrowu.py` next, the smallest; `monmove.py` is the biggest), each
+deferral one verified row per §3 item 0 (the
 `.c`-only grammar rule applies; check the module's CURRENT rows -- in
 ANY module -- before adding one; re-anchor a call-site row at its
-definition).  When that is empty the marking pass is DONE:
+definition; survey with `named skip` AND `dropped|STUB|needs`
+wordings -- the survey under-counts).  When that is empty the marking pass is DONE:
 SKIP_AUDIT §3's "`needs` has no oracle" note (`--retired` mode in
 `tools/list_skips.py`) becomes due, and the next wave goes straight
 to the feature queue below.

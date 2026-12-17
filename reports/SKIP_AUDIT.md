@@ -202,6 +202,16 @@ order.
  setvoice`).  The ledger stands at **1609 rows, 0 malformed**.
  Remaining remainder modules: `invent` / `kick` / `throw` / `monmove` /
  `zap` / `mthrowu`.
+- **Wave 112 continues with `invent.py` DONE:** its leftover prose
+ (the 7 "named skip" mentions, merge_choice's dropped branches, the
+ xprname pseudo-letters, splittable's welded arm) became 2 new rows
+ (`invent.c 2948-2949 needs containers`, `1666-1667 needs
+ welded-weapon`), one row re-anchored at its definition (doprwep's
+ menu half out of `display_armor` into `display_wielded`), one
+ stale-span correction (`display_pickinv` 3098 -> 3097) and the
+ rest re-anchored to existing rows; the ledger stands at **1611
+ rows, 0 malformed**.  Remaining remainder modules: `kick` /
+ `throw` / `monmove` / `zap` / `mthrowu`.
 - **`needs` has no "is this machinery in the tree yet?" oracle.**  The
   tool only parses and groups.  The next step (a `--retired` mode that
   cross-checks `needs` against a list of landed systems) is worth doing

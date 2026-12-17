@@ -5,6 +5,54 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 112: marking pass BATCH 3 remainder -- `invent.py`'s leftover prose (2705 green)
+
+**Why:** HANDOFF §5's ordering: BATCH 3's remainder is the marked
+modules' leftover NON-row prose, one module per round; `invent.py`
+(~7 sites, recommended next, the smallest with `mthrowu.py`) went
+next after Wave 111's `dogmove.py`.  Comments-only wave: no code
+change, no draw change.
+
+**What landed (comments / docstrings ONLY -- suite 2705 -> 2705
+green, mypy 180 files clean, flake8 + black clean; the 3
+`tests/test_skip_markers.py` tripwires verify every new row parses):**
+
+1. **2 new `SKIP:` rows**, both from reading the C, not the prose:
+   `invent.c 2948-2949 needs containers` (xprname's
+   `CONTAINED_SYM` / `HANDS_SYM` pseudo-letter exclusions -- the
+   docstring's "come with the container and wield work" was a
+   deferral with no row anywhere; token `containers` per shk.py's
+   rows) and `invent.c 1666-1667 needs welded-weapon`
+   (splittable's `obj == uwep && welded(uwep)` arm -- the
+   "needs `wield.welded` (PLAN-DROP phase C)" note was a deferral;
+   new token `welded-weapon`).
+2. **One row re-anchored at its definition:** doprwep's
+   `dispinv_with_action` menu half moved from `display_armor`'s
+   docstring (4606-4624 was doprwep's span, but the row sat under
+   doprarm) to `display_wielded`'s docstring -- the Wave-111
+   domonnoise lesson applied again.
+3. **One stale span corrected:** `display_inventory`'s
+   `display_pickinv` cite 3098-3464 -> 3097-3464 (the index says
+   the entry line is 3097; the Wave-104 one-line drift again).
+4. **Prose re-anchored to existing rows** (the batch-2 rule): the 7
+   "named skip" mentions (weight_cap's `set_wounded_legs`,
+   xprname's cost column, doprarm's uskin tail, doprtool's
+   52-letter break, count_buc's Cleric arm, count_contents'
+   `costly_spot` walk, allow_category's Cleric write) and
+   merge_choice's two dropped branches all had rows already --
+   every one now POINTS at its row instead of restating it.
+   `invent.py`'s leftover-prose survey is now EMPTY.
+   Checked-and-left (Wave-111 lesson -- already rows elsewhere, no
+   new row): mergable's `LOST_EXPLODING` (4450-4466 row),
+   allow_category's `ParanoidAutoAll` (options token, pickup.c
+   527-529 row), splittable's cursed-loadstone (2083-2085 row),
+   KindPick's menu (-2/-3) (1963-2001 row).
+
+**Ledger: 1611 rows, 0 malformed** (throwaway-counter recipe, HANDOFF
+§4; the counter moved to `.trash`).  No mutation check --
+comments-only (the batch rule).  New `needs` token this wave:
+`welded-weapon`; reused: `containers`, `menu`.
+
 ## Wave 111: marking pass BATCH 3 remainder -- `dogmove.py`'s leftover prose (2705 green)
 
 **Why:** HANDOFF §5's ordering: BATCH 3's only remainder is the
