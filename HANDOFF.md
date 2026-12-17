@@ -13,43 +13,42 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 113, the marking pass BATCH 3 remainder --
-`mthrowu.py`'s leftover prose DONE): a COMMENTS-ONLY wave.**  15 new
-`SKIP:` rows, every span read from C / the symbol index (new tokens
-`message-gating` / `likes-gems` / `loadstone-awareness`): thitu's
-`gm.mesg_given` gate (107) + the acid "It burns!" line (146-149),
-m_throw's per-step `tmp_at` glyph (651-653) + `observe_object` head
-(676-677), return_from_mtoss's tether line (896-897) + arm-hit
-couldsee gate (924, code site), select_rwep's gem-sling arm (617-625)
-+ the two couldsee heads (561 / 594) + the artifact half of the
-cursed gate (663) + the loadstone cursed-check (666-670), and
-mon_wield_item's three canseemon / artifact arms (895-897 /
-912-916 / 918-928).  One row RE-ANCHORED at its definition (the
-monster-targets row 1001-1076 was the mhitm.c-396 caller region; the
-`thrwmm` definition is 968-1012), TEN stale spans corrected against
-the index / C (ohitmon 316 -> 320, ucatchgem 505-529, u_catch_thrown_obj
-532-550, hit_bars 1416-1495, hits_bars 1498-1559, linedup's
-blocking_terrain cite 1281-1288, m_lined_up 1397-1401, select_rwep
-532, select_hwep 704, mon_wield_item 800), and ONE stale prose claim
-corrected: m_throw's hero-branch `stop_occupation` (786) IS PORTED --
-the drafted row for it was DROPPED (C check before writing is the
-guard).  `mthrowu.py`'s leftover-prose survey is now EMPTY.
-Suite 2705 -> 2705 green, mypy 180 files, flake8 + black clean;
-ledger **1626 rows, 0 malformed**.  No mutation check --
-comments-only (the batch rule).
+**Current tree state (Wave 114, the marking pass BATCH 3 remainder --
+`zap.py`'s leftover prose DONE): a COMMENTS-ONLY wave.**  The survey
+(all four wordings) found `zap.py` DENSELY marked already (Wave 102's
+93 rows): the leftover prose (the Simplifications bullets,
+`TERRAIN_ZAPS`' empty rows, the per-function bullets) anchored to
+existing rows except **ONE new row** -- `zap.c 4600-4601 needs
+artifacts` (the `Half_spell_damage` halving: C's test IS WRITTEN in
+the port at the code site, the real residue is the missing PROP; the
+"no Half_spell_damage conveys it" prose reworded to "CONVEYS nothing
+in the subset; the test is written and pinned anyway").  ONE stale
+prose claim corrected: monflee's scroll-call subset IS ported
+(scrolls.py's `SKIP: monmove.c 461-530` row, definition verified in
+C) -- the flee is deferred only at the `unturn_dead` CALL SITE (the
+`zap.c 259` row's note now points there); the "monflee itself is
+unported" wording in the Simplifications bullet + the row was wrong.
+One stale span corrected (`destroy_items` 5978-6111 -> 5979-6111, the
+prose bullet was off by one).  `stop_occupation` (C 5004)
+C-checked PORTED (the yield at the hero square's tail; a clarifying
+note row records it so the next survey does not re-draft it --
+compare Wave 113's m_throw drop).  Suite 2705 -> 2705 green, mypy
+180 files, flake8 + black clean; ledger **1627 rows, 0 malformed**.
+No mutation check -- comments-only (the batch rule).
 
-**Previous round (Wave 112, `invent.py` DONE):** 2 new rows
-(`containers` / `welded-weapon` tokens), one row re-anchored at its
-definition, one stale span, the rest re-anchored (CHANGES.md
-Wave 112).
+**Previous round (Wave 113, `mthrowu.py` DONE):** 15 new rows (the
+prose-only deferrals in thitu / m_throw / return_from_mtoss /
+select_rwep / mon_wield_item), one row re-anchored at its definition
+(`thrwmm` 968-1012), ten stale spans corrected, one stale prose claim
+dropped (m_throw's hero-branch `stop_occupation` IS ported).
 
 **Next:** BATCH 3's remaining work is ONLY the marked modules'
 leftover NON-row prose -- `dogmove.py` is DONE (Wave 111),
-`invent.py` DONE (Wave 112) and `mthrowu.py` DONE (Wave 113), so the
-remainder is `zap.py` ~15, `throw.py` ~15, `kick.py` ~18,
-`monmove.py` ~25 sites (the 2026-12-17 survey UNDER-counts every
-module -- budget one module per round; `monmove.py` is the biggest,
-`zap.py` / `throw.py` the smallest).
+`invent.py` DONE (Wave 112), `mthrowu.py` DONE (Wave 113) and
+`zap.py` DONE (Wave 114), so the remainder is `throw.py` ~15,
+`kick.py` ~18, `monmove.py` ~25 sites (the 2026-12-17 survey
+UNDER-counts every module -- budget one module per round;
+`monmove.py` is the biggest, `throw.py` the smallest).
 When that is empty, batch 3 is DONE and the wave goes straight to the
 feature queue below; SKIP_AUDIT §3's `--retired` mode
 (`tools/list_skips.py`) is due once the ledger is complete.  Batches
@@ -312,17 +311,19 @@ and was dropped.
 **The next wave: the marking pass BATCH 3 closes out.**  The BIG
 modules are all marked (`shk.py` Wave 107, `uhitm.py` Wave 110), the
 small leftovers closed with Wave 109, `dogmove.py` with Wave 111,
-`invent.py` with Wave 112 and `mthrowu.py` with Wave 113.  What
-remains, in order: the marked modules' leftover NON-row prose --
-`zap` / `throw` / `kick` / `monmove` -- one module per round
-(recommend `zap.py` next, the smallest with `throw.py`; `monmove.py`
-is the biggest), each deferral one verified row per §3 item 0 (the
+`invent.py` with Wave 112, `mthrowu.py` with Wave 113 and `zap.py`
+with Wave 114.  What remains, in order: the marked modules'
+leftover NON-row prose -- `throw` / `kick` / `monmove` -- one module
+per round (recommend `throw.py` next, the smallest; `monmove.py` is
+the biggest), each deferral one verified row per §3 item 0 (the
 `.c`-only grammar rule applies; check the module's CURRENT rows -- in
 ANY module -- before adding one; re-anchor a call-site row at its
 definition; survey with `named skip` AND `dropped|STUB|needs` AND
 `unported|deferred|reduces to|dead` wordings -- the survey
-under-counts; C-CHECK every drafted row before writing it).  When
-that is empty the marking pass is DONE:
+under-counts; C-CHECK every drafted row before writing it -- Wave
+114's `Half_spell_damage` row survived the check by becoming the
+missing-PROP row, and its `stop_occupation` draft died as PORTED).
+When that is empty the marking pass is DONE:
 SKIP_AUDIT §3's "`needs` has no oracle" note (`--retired` mode in
 `tools/list_skips.py`) becomes due, and the next wave goes straight
 to the feature queue below.

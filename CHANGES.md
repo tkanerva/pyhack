@@ -5,6 +5,55 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 114: marking pass BATCH 3 remainder -- `zap.py`'s leftover prose (2705 green)
+
+**Why:** HANDOFF §5's ordering: BATCH 3's remainder is the marked
+modules' leftover NON-row prose, one module per round; `zap.py` (~15
+sites per the old survey) went next after Wave 113's `mthrowu.py`.
+Comments-only wave: no code change, no draw change.
+
+**What landed (comments / docstrings ONLY -- suite 2705 -> 2705
+green, mypy 180 files clean, flake8 + black clean; the 3
+`tests/test_skip_markers.py` tripwires verify every new row parses):**
+
+1. **One genuinely new row after the C-check:** `zap.c 4600-4601
+   needs artifacts` -- the `Half_spell_damage` halving of wand / spell
+   beams.  The prose (module Simplifications AND zhitu's docstring)
+   described it as a deferred deferral, but C's test is WRITTEN in the
+   port (the code site at `Prop.HALF_SPDAM and abstyp < 20`); the real
+   residue is the missing PROP (no artifact conveys it), which now has
+   its own row.  The two Simplifications bullets were reworded
+   ("no `Half_spell_damage` conveys it" -> "CONVEYS nothing in the
+   subset; the test is written and pinned anyway").
+2. **One stale prose claim corrected:** the "turning flee (monflee)"
+   Simplification bullet and the `_zap_undead_turning` row said
+   "monflee itself is unported" -- monflee's scroll-call subset IS
+   ported (scrolls.py's `SKIP: monmove.c 461-530` row, definition
+   verified at monmove.c 461-530); the flee is deferred only at the
+   `unturn_dead` CALL SITE (the row `zap.c 259`'s note now points at
+   the scrolls.py row).
+3. **The rest of the survey was already rows:** the module is
+   densely marked (93 rows from Wave 102 + Wave 113's finds); the
+   leftover prose (the Simplifications bullets, `TERRAIN_ZAPS`' empty
+   rows, the per-function bullets) all anchor to existing rows --
+   pointers added where a bullet named a skip the bullet list never
+   cited (the `wakeup` tail, the shop billing, the sleep draw).
+   One stale span corrected against C: `destroy_items` 5978-6111 ->
+   **5979-6111** (the row was right, the prose bullet was off by one).
+4. **C-checks that produced NO row (the drafted-row-drop lesson
+   again):** `stop_occupation()` (C 5004) is PORTED (the yield at the
+   hero square's tail -- a clarifying note row records the ported
+   status so the next survey pass does not re-draft it); the water /
+   ironbars / gas-cloud terrain rows (5187-5383) and the `nomul(0)` /
+   `Half_spell_damage` code sites already had rows; the rogue-level,
+   exploding-wand, display and occupation-interrupt door arms all had
+   rows.
+
+**Verification:** `skip_marker` gate run after the first batch (the
+Wave-107 rule) -- green; black unchanged; flake8 clean; mypy 180
+files clean; full suite 2705 -> 2705 green.  No mutation check --
+comments-only (the batch rule).
+
 ## Wave 113: marking pass BATCH 3 remainder -- `mthrowu.py`'s leftover prose (2705 green)
 
 **Why:** HANDOFF §5's ordering: BATCH 3's remainder is the marked

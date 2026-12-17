@@ -226,6 +226,19 @@ order.
  named skip -- the drafted row was dropped); the ledger stands at
  **1626 rows, 0 malformed**.  Remaining remainder modules: `kick` /
  `throw` / `monmove` / `zap`.
+- **Wave 114 continues with `zap.py` DONE:** the survey (all four
+ wordings) found the module DENSELY marked already (Wave 102's 93
+ rows); the leftover prose anchored to existing rows except ONE new
+ row -- `zap.c 4600-4601 needs artifacts` (the `Half_spell_damage`
+ halving: C's test IS written in the port, the residue is the missing
+ prop; the prose's "no Half_spell_damage conveys it" reworded) -- and
+ ONE stale prose claim corrected (monflee's scroll subset IS ported,
+ scrolls.py's `monmove.c 461-530` row; the flee is deferred only at
+ the `unturn_dead` call site); one stale span corrected
+ (`destroy_items` 5978-6111 -> 5979-6111, the prose bullet was off by
+ one); `stop_occupation` (C 5004) C-checked PORTED (a clarifying note
+ row records it so the next survey does not re-draft).  Remaining
+ remainder modules: `kick` / `throw` / `monmove`.
 - **`needs` has no "is this machinery in the tree yet?" oracle.**  The
   tool only parses and groups.  The next step (a `--retired` mode that
   cross-checks `needs` against a list of landed systems) is worth doing

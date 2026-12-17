@@ -120,15 +120,16 @@ Simplifications (documented, not bugs; each entry names its owner):
 - no `wakeup` tail on `zap_over_floor` (5508-5509): dobuzz's ONLY call
   site passes `ignoremon = TRUE` (4872); the FALSE-passing callers are
   `explode()`'s -- the `explode.c` wave
+  (`SKIP: zap.c 5508-5509`, row above)
 - no `pay_for_damage` / shop billing on a destroyed door -- the shop
-  landed with Wave 5's 4a-4d, but shk.c's `pay_for_damage` is not
-  ported (a named skip there: the shop's charge for damage)
-- no `destroy_items` / `ignite_items` (5978-6111: a fire / lightning
+  landed with Wave 5's 4a-4d, but the shop's charge-for-damage record
+  is not ported (`SKIP: zap.c 5042-5049` / `5480-5486`, rows above)
+- no `destroy_items` / `ignite_items` (5979-6111: a fire / lightning
   beam burns the hero's PACK; the worn-gear erosion half IS ported) --
   the item-destruction wave
-- no `Half_spell_damage` conveys it in the subset (no artifacts) -- the
-  `abstyp < 20` test is written anyway, it is where the future prop goes
-  (the artifact wave)
+- `Half_spell_damage` CONVEYS nothing in the subset (no artifacts) --
+  the `abstyp < 20` test is written and pinned anyway, it is where the
+  future prop goes (the artifact wave; `SKIP: zap.c 4600-4601`)
 - the six UNWIRED `dobuzz` call sites stay unwired, each with its
   owner: `mcastu.c`'s `buzz(BZ_M_SPELL(...))` (1006, the mcastu.c
   wave), the priest's divine lightning (`priest.c` 870), the
@@ -149,13 +150,12 @@ Simplifications (documented, not bugs; each entry names its owner):
   the demo's established value
 - the fire / cold extra damage vs the opposite resistance, the armor
   burn / destroy (burnarmor / destroy_items), the force bolt's
-  `rnd(20) < 10 + mac` hit check, the polymorph system shock (1/25
-  death) and the turning flee (monflee) are dropped -- the demo
-  monsters carry no gear (no item-destruction machinery); the force
-  bolt's hit check is bhitm's own (the reduced _zap_immediate walk has
-  none -- find_mac itself IS live) and monflee is unported although
-  `Monster.mflee` / the flee walk EXIST (the old "no flee AI" wording
-  was stale)
+  `rnd(20) < 10 + mac` hit check and the polymorph system shock (1/25
+  death) are dropped -- the demo monsters carry no gear (no
+  item-destruction machinery); the force bolt's hit check is bhitm's
+  own (the reduced _zap_immediate walk has none -- find_mac itself IS
+  live); the turning flee is deferred only at the call (the rows
+  `SKIP: zap.c 259` / `246`), monflee itself lives in scrolls.py
 - the death ray: C's nonliving / demon / magic-resist "unaffected" set
   maps onto rules.resists(DEATH) (undead / demon / golem); the old
   demo's "undead absorb the death ray" heal is dropped (C heals only
@@ -863,7 +863,7 @@ def _zap_undead_turning(
     AI" wording was stale.
 
     SKIP: zap.c 246 — needs revival — the ``unturn_dead(mtmp)`` call (the carried corpse / egg revival)
-    SKIP: zap.c 259 — needs monflee — the ``monflee(mtmp, 0, FALSE, TRUE)`` flee call (the flee machinery exists, only monflee itself is unported)
+    SKIP: zap.c 259 — needs monflee — the ``monflee(mtmp, 0, FALSE, TRUE)`` flee call (monflee itself lives in scrolls.py's subset: SKIP: monmove.c 461-530, there)
     """
     if not target.is_undead:
         yield [MessageEvent(f"{target.name} is unaffected.")]
@@ -1286,7 +1286,7 @@ def zhitu(
       named skips (§5.2/§5.3, no item-destruction machinery yet);
     - sleep: the port's sleep StatusEvent, duration C's `d(nd, 25)`
       shape -- the demo's flat 25 (no draw, the established
-      Simplification);
+      Simplification; `SKIP: zap.c 4475`);
     - death / disintegration: the breath arm (`abstyp == ZT_BREATH(
       ZT_DEATH)`, C 4479) walks the disintegration order
       **shield, else suit (+ cloak), else cloak + shirt then death**
@@ -1310,7 +1310,7 @@ def zhitu(
     - the tail (4575-4603): `Half_spell_damage` halves the damage for
       wand / spell beams only (`abstyp < 20`, C 4600-4601); no subset
       item conveys `Prop.HALF_SPDAM` (§5.10) -- the test is written
-      anyway.  The killer text carries C's verb ladder through
+      anyway (`SKIP: zap.c 4600-4601`).  The killer text carries C's verb ladder through
       `_killer_text`.  Damage leaves as a `DamageEvent` (decision 5):
       `dobuzz` returns intents, the caller processes them.
       `apply_damage`'s own resistance re-check is a no-op here -- the
@@ -1329,6 +1329,7 @@ def zhitu(
     SKIP: zap.c 4540 — needs poison — C's 1-in-3 strength drain inside ``poisoned("blast", A_DEX, "poisoned blast", 15)``
     SKIP: zap.c 4554-4555 — needs acid-damage — the ``acid_damage(uwep)`` roll (the hero's weapon corrosion)
     SKIP: zap.c 4556-4557 — needs acid-damage — the ``u.twoweap`` second ``acid_damage(uswapwep)`` arm (the ``twoweap`` flag exists; ``acid_damage`` does not)
+    SKIP: zap.c 4600-4601 — needs artifacts — the ``Half_spell_damage`` halving of wand / spell beams (no subset item conveys the prop; the test is written and pinned anyway)
     """
     hero = world.hero
     abstyp = zaptype(btype)
@@ -1528,6 +1529,7 @@ def _buzz_hero(
     SKIP: zap.c 4972 — needs movement-multipliers — the ``nomul(0)`` of the hero square (5005's closing one is the same call)
     SKIP: zap.c 4984-4985 — needs display — the Blind "For some reason you are not affected." reflection line
     SKIP: zap.c 5002-5003 — needs flashburn — ``flashburn(d(nd, 50), TRUE)`` (the draw is kept, the blinding is not ported)
+    SKIP: zap.c 5004 — needs occupation-interrupt — the ``stop_occupation()`` tail (IS ported: the yield below; C's own line is 5004, the nomul(0) is the 4972 row's other call)
     """
     events: List[Event] = []
     hero = world.hero
