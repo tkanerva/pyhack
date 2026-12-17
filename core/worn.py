@@ -104,6 +104,23 @@ Simplifications (documented, not bugs):
   ER_NOTHING for a FIRE_RES / ACID_RES hero and the rknown
   identification split of the oerodeproof test are skipped (phase 5 /
   identification ports).
+
+Named skips -- the deferred surface of the STUBs above (every span
+verified against nethack_index/symbols/do_wear.json; the prop-system
+port replaces each row with code, per PLAN-ARMOR.md decision 7):
+
+SKIP: do_wear.c 105-178 -- needs prop-system -- toggle_stealth / toggle_displacement, the stealth and displacement halves shared by Boots_on/off and Cloak_on/off
+SKIP: do_wear.c 186-323 -- needs prop-system -- Boots_on / Boots_off (speed / levitation / stealth / water walking / jumping and the search adjustment)
+SKIP: do_wear.c 325-431 -- needs prop-system -- Cloak_on / Cloak_off (stealth / displacement / protection / invisibility)
+SKIP: do_wear.c 433-564 -- needs prop-system -- Helmet_on / Helmet_off (telepathy / warning / clairvoyance and their message lines)
+SKIP: do_wear.c 575-702 -- needs prop-system -- Gloves_on / Gloves_off (climbing / swimming and the unguarded-hand / slapping arms)
+SKIP: do_wear.c 704-756 -- needs prop-system -- Shield_on / Shield_off (drain / shock resistance and the covered-hand arms)
+SKIP: do_wear.c 758-794 -- needs prop-system -- Shirt_on / Shirt_off (the covered-body / elven-cloak message lines)
+SKIP: do_wear.c 886-930 -- needs prop-system -- Armor_on / Armor_off (dragon-scale resistances / reflection / antimagic / strength bonus)
+SKIP: do_wear.c 962-1189 -- needs prop-system -- Amulet_on / Amulet_off (ESP / life saving / regeneration / invulnerability; the ESP arm needs insight)
+SKIP: do_wear.c 1241-1452 -- needs prop-system -- the unported tails of Ring_on / Ring_off (the ported ring effects live in core.rings via the _type_on / _type_off hooks)
+SKIP: do_wear.c 1687-1727 -- needs occupation -- stop_donning's multi-turn don/doff abort (the port's don/doff are one-turn; PLAN-ARMOR.md phase 5)
+SKIP: do_wear.c 2208-2428 -- needs prop-system -- accessory_or_armor_on's u.uprops[] / extrinsic / blocked bookkeeping around the _type_on / _type_off switch
 """
 
 from __future__ import annotations
@@ -1192,91 +1209,91 @@ def destroy_arm(world: World, mon_id: str, rng) -> List[Event]:
 
 
 def Boots_on(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Boots_on): the footwear side effects (speed /
-    levitation / stealth / water walking).  Needs the prop-system
-    port."""
+    """STUB (C: Boots_on, do_wear.c 186-259): the footwear side
+    effects (speed / levitation / stealth / water walking).  Needs the
+    prop-system port."""
     raise NotImplementedError("Boots_on: the property system is not ported yet")
 
 
 def Boots_off(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Boots_off): the footwear side effects."""
+    """STUB (C: Boots_off, do_wear.c 261-323): the footwear side effects."""
     raise NotImplementedError("Boots_off: the property system is not ported yet")
 
 
 def Cloak_on(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Cloak_on): the cloak side effects (stealth,
-    invisibility, displacement, protection)."""
+    """STUB (C: Cloak_on, do_wear.c 325-380): the cloak side effects
+    (stealth, invisibility, displacement, protection)."""
     raise NotImplementedError("Cloak_on: the property system is not ported yet")
 
 
 def Cloak_off(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Cloak_off): the cloak side effects."""
+    """STUB (C: Cloak_off, do_wear.c 382-431): the cloak side effects."""
     raise NotImplementedError("Cloak_off: the property system is not ported yet")
 
 
 def Helmet_on(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Helmet_on): the helmet side effects (telepathy,
-    warning, clairvoyance)."""
+    """STUB (C: Helmet_on, do_wear.c 433-515): the helmet side effects
+    (telepathy, warning, clairvoyance)."""
     raise NotImplementedError("Helmet_on: the property system is not ported yet")
 
 
 def Helmet_off(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Helmet_off): the helmet side effects."""
+    """STUB (C: Helmet_off, do_wear.c 517-564): the helmet side effects."""
     raise NotImplementedError("Helmet_off: the property system is not ported yet")
 
 
 def Shield_on(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Shield_on): the shield side effects (drain / shock
-    resistance)."""
+    """STUB (C: Shield_on, do_wear.c 704-730): the shield side effects
+    (drain / shock resistance)."""
     raise NotImplementedError("Shield_on: the property system is not ported yet")
 
 
 def Shield_off(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Shield_off): the shield side effects."""
+    """STUB (C: Shield_off, do_wear.c 732-756): the shield side effects."""
     raise NotImplementedError("Shield_off: the property system is not ported yet")
 
 
 def Shirt_on(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Shirt_on): the shirt side effects (none in the C
-    table today, but the hook exists)."""
+    """STUB (C: Shirt_on, do_wear.c 758-775): the shirt side effects
+    (none in the C table today, but the hook exists)."""
     raise NotImplementedError("Shirt_on: the property system is not ported yet")
 
 
 def Shirt_off(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Shirt_off): the shirt side effects."""
+    """STUB (C: Shirt_off, do_wear.c 777-794): the shirt side effects."""
     raise NotImplementedError("Shirt_off: the property system is not ported yet")
 
 
 def Gloves_on(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Gloves_on): the gauntlet side effects (fumbling,
-    power, dexterity)."""
+    """STUB (C: Gloves_on, do_wear.c 575-603): the gauntlet side effects
+    (fumbling, power, dexterity)."""
     raise NotImplementedError("Gloves_on: the property system is not ported yet")
 
 
 def Gloves_off(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Gloves_off): the gauntlet side effects."""
+    """STUB (C: Gloves_off, do_wear.c 645-702): the gauntlet side effects."""
     raise NotImplementedError("Gloves_off: the property system is not ported yet")
 
 
 def Armor_on(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Armor_on): the suit side effects (dragon-scale
-    resistances / antimagic / reflection)."""
+    """STUB (C: Armor_on, do_wear.c 886-906): the suit side effects
+    (dragon-scale resistances / antimagic / reflection)."""
     raise NotImplementedError("Armor_on: the property system is not ported yet")
 
 
 def Armor_off(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Armor_off): the suit side effects."""
+    """STUB (C: Armor_off, do_wear.c 908-930): the suit side effects."""
     raise NotImplementedError("Armor_off: the property system is not ported yet")
 
 
 def Amulet_on(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Amulet_on): the amulet side effects (ESP, life
-    saving, ...)."""
+    """STUB (C: Amulet_on, do_wear.c 962-1087): the amulet side effects
+    (ESP, life saving, ...)."""
     raise NotImplementedError("Amulet_on: the property system is not ported yet")
 
 
 def Amulet_off(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Amulet_off): the amulet side effects."""
+    """STUB (C: Amulet_off, do_wear.c 1089-1189): the amulet side effects."""
     raise NotImplementedError("Amulet_off: the property system is not ported yet")
 
 
@@ -1315,9 +1332,10 @@ def welded(item) -> bool:
 
 
 def stop_donning(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: stop_donning): abort a multi-turn don/doff.  Needs the
-    oc_delay don/doff occupation on top of core.occupation (the
-    occupation machinery itself is in; PLAN-ARMOR.md phase 5)."""
+    """STUB (C: stop_donning, do_wear.c 1687-1727): abort a multi-turn
+    don/doff.  Needs the oc_delay don/doff occupation on top of
+    core.occupation (the occupation machinery itself is in;
+    PLAN-ARMOR.md phase 5)."""
     raise NotImplementedError(
         "stop_donning: the multi-turn don/doff occupation is not ported yet"
     )

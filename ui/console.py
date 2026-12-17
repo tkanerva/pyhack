@@ -697,10 +697,10 @@ def _invent_type_lines(world: World, mon: Monster) -> List[str]:
     thing to itemize") -- it lists straight away.  ESC is C's '\0'
     answer (3975-3978: clear the message window, list nothing).
 
-    C's FULL / PARTIAL menustyle branch (3901-3925) and the
-    query_objlist multi-pick (4064-4072) are the menu machinery
-    (named skips in invent.dotypeinv); the unpaid / billx letters
-    ('u' / 'x', 3989-4003) are PLAN-SPECIAL-ROOMS.  The prompt's
+    C's FULL / PARTIAL menustyle branch (3901-3925) and the unpaid /
+    billx letters ('u' / 'x', 3989-4003) are deferred as verified
+    SKIP rows in invent.dotypeinv's ledger (the query_objlist
+    multi-pick 4064-4072 rides the menu row).  The prompt's
     vocabulary is C's: the class glyphs of the carried classes
     (collect_obj_classes, 3929) plus the BUC letters whose state the
     pack actually holds (3932-3947).  C counts the BUC letters INTO

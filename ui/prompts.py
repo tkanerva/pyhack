@@ -333,7 +333,8 @@ ITEM_COMMANDS: Dict[str, ItemCommand] = {
     "Q": ItemCommand("ready", ready_ok, hands=True),
     # C: 'a' -> doapply, getobj("use or apply", apply_ok) (apply.c
     # 4227); the port's `a` answers only the lock tools (PLAN-KICK.md
-    # phase B -- the other apply branches are named skips)
+    # phase B -- the other apply branches are SKIP: apply.c 4244-4309
+    # in core.lock / core.priest's ledgers)
     "a": ItemCommand("use or apply", apply_ok),
 }
 

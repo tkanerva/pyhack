@@ -5,6 +5,47 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 109: marking pass BATCH 3, small leftovers: worn.py + the ui/ pair (2705 green)
+
+**Why:** HANDOFF §5's batch-3 ordering: after Wave 108's survey the
+small leftovers were `lock.py`, `worn.py`, `scrolls.py`, the
+`priest.py` code-site pointers, and the `ui/console.py` +
+`ui/prompts.py` pair.  The survey of this wave found `lock.py`
+already fully marked (20+ rows), `scrolls.py` already carrying a
+~80-row ledger, and the `priest.py` code-site pointers already
+duplicating Wave-108 rows -- so the only real work was `worn.py`'s
+unconverted STUB list (the 16 `<Type>_on/off` property-system STUBs
+and `stop_donning`) and the two ui prose pointers.
+
+**What landed (comments / docstrings ONLY -- no code change, suite
+2705 -> 2705 green, mypy 180 files, flake8 + black clean; the 3
+`tests/test_skip_markers.py` tripwires verify every new marker
+parses):**
+
+1. **12 `SKIP:` rows in `core/worn.py`'s module docstring** (all
+   do_wear.c, all spans re-derived from
+   `nethack_index/symbols/do_wear.json`): toggle_stealth /
+   toggle_displacement, the eight Boots/Cloak/Helmet/Gloves/Shield/
+   Shirt/Armor/Amulet on/off pairs, the Ring_on/off unported tails,
+   stop_donning's oc_delay abort, and accessory_or_armor_on's
+   u.uprops[] bookkeeping.  Each STUB function's docstring now also
+   carries its own verified C span (15 functions); `Ring_on/off` /
+   `welded` needed no change (already anchored / dropped).
+2. **`ui/console.py` `_invent_type_lines`**: the "named skips in
+   invent.dotypeinv" pointer re-pointed at the verified ledger rows
+   (invent.c 3901-3925 menu / 3989-4003 bill); the query_objlist
+   multi-pick 4064-4072 rides the menu row (no separate row -- the
+   menu machinery is the deferral).
+3. **`ui/prompts.py`'s 'a' comment**: "the other apply branches are
+   named skips" now names the row (SKIP: apply.c 4244-4309, the
+   core.lock / core.priest ledgers).
+
+**Lesson:** the batch-3 survey's remaining list had already
+partially closed itself -- `lock.py` and `scrolls.py` needed nothing,
+and three of the five survey items were verified-done by reading
+before writing.  The grep-shape lesson (§4, Wave 108) applies: check
+the module's CURRENT rows before adding any.
+
 ## Wave 108: the marking pass BATCH 3 opens: priest.py + mhitu.py (2705 green)
 
 **Why:** HANDOFF §5's priority queue: the marking pass BATCH 3 -- the
