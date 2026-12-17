@@ -5,6 +5,52 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 111: marking pass BATCH 3 remainder -- `dogmove.py`'s leftover prose (2705 green)
+
+**Why:** HANDOFF §5's ordering: BATCH 3's only remainder is the
+marked modules' leftover NON-row prose, one module per round;
+`dogmove.py` (~9 sites, the smallest) went first.  Comments-only
+wave: no code change, no draw change.
+
+**What landed (comments / docstrings ONLY -- suite 2705 -> 2705
+green, mypy 180 files clean, flake8 + black clean; the 3
+`tests/test_skip_markers.py` tripwires verify every new row parses):**
+
+1. **10 new `SKIP:` rows** in `core/dogmove.py`, every span read
+   straight from `nethack_index/symbols/{dogmove,mondata,sounds,steal}.json`
+   (never from prose): the module docstring's dead-arm bullet became
+   rows (`dogmove.c 1248-1254 needs track`, `1095` / `1239 needs
+   leash`), the `max_passive_dmg` mention became
+   `mondata.c 719-767 needs passive-dmg`, the `domonnoise` row was
+   RE-ANCHORED at its definition (`sounds.c 678-1244 needs setvoice` --
+   the old row's `dogmove.c 967` was the call site, and the `.c`-only
+   grammar cannot carry sounds.c otherwise), and a new tail-helper
+   bullet marks the four unported functions (`could_reach_item 1363-1371
+   needs reachability`, `wantdoor 1419-1429 needs vision`,
+   `mnum_leashable 1463-1471 needs leash`, `quickmimic 1473-1543 needs
+   mimic` -- `finish_meating` already had rows in monmove.py /
+   types.py).  Function docstrings: `mdrop_obj` gained
+   `steal.c 844-845 needs worn-gear` (the `update_mon_extrinsics` tail),
+   `dog_invent` gained `dogmove.c 473 needs mon-worn-gear` (the
+   `check_gear_next_turn` marker's docstring twin).
+2. **One stale span corrected:** the `dog_eat` bullet cited
+   `dogmove.c 216-347`; the index says `dog_eat` is 217-347.
+3. **Prose re-anchored to its rows** (the batch-2 rule: a module's
+   "named skip" prose points at the ledger): the ogoal FARAWAY-walk
+   mention, `pet_ranged_attk`'s domonnoise arm, `mdrop_obj`'s
+   saddle-billing mention, `dog_invent`'s `check_gear_next_turn`,
+   `dog_nutrition`'s `eaten_stat` mention, and `dog_eat`'s marker-block
+   pointer.  `dogmove.py`'s leftover-prose survey is now EMPTY: every
+   "named skip" mention in the module is a ledger row or a pointer to
+   one.
+
+**Ledger: 1609 rows, 0 malformed** (throwaway-counter recipe, HANDOFF
+§4; the counter moved to `.trash`).  No mutation check --
+comments-only (the batch rule).  New `needs` tokens this wave:
+`track`, `passive-dmg`, `reachability`, `setvoice` (reused from
+`kick.py`'s SetVoice rows), plus reused `leash` / `mimic` / `steed` /
+`vision` / `mon-worn-gear` / `worn-gear`.
+
 ## Wave 110: marking pass BATCH 3 -- `uhitm.py`'s STUB list (2705 green)
 
 **Why:** HANDOFF §5's ordering after Wave 109: `uhitm.py` was "the

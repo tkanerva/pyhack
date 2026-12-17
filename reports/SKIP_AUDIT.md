@@ -192,6 +192,16 @@ order.
   rows, 0 malformed.  What remains of BATCH 3 is the marked modules'
   leftover NON-row prose (`invent` / `kick` / `throw` / `monmove` /
   `zap` / `mthrowu` / `dogmove`), then §3's `--retired` note below.
+- **Wave 111 starts the remainder with `dogmove.py` DONE:** its
+ leftover prose (the dead-arm bullet, the `max_passive_dmg` /
+ `domonnoise` mentions, the file's tail helpers, and six function
+ docstrings) became 10 new rows + one stale-span correction
+ (`dog_eat` 216-347 -> 217-347) + prose re-anchored to the ledger;
+ one row re-anchored at its definition (`domonnoise`: dogmove.c 967
+ was the call site, the row now sits at `sounds.c 678-1244 needs
+ setvoice`).  The ledger stands at **1609 rows, 0 malformed**.
+ Remaining remainder modules: `invent` / `kick` / `throw` / `monmove` /
+ `zap` / `mthrowu`.
 - **`needs` has no "is this machinery in the tree yet?" oracle.**  The
   tool only parses and groups.  The next step (a `--retired` mode that
   cross-checks `needs` against a list of landed systems) is worth doing

@@ -44,7 +44,7 @@ stand-ins):
     (mon.c 4397-4404) and both seeded by ``core.tame.tamedog``'s
     initedog half (dog.c 61, 63-64)).  The REST of the edog has NO
     port state: the ogoal FARAWAY walk (630-641 -- the memory writer)
-    stays a named skip.  (Wave 82: C's ``dropdist`` / ``droptime`` DID
+    stays a named skip (the ``dog_goal`` docstring carries the row).  (Wave 82: C's ``dropdist`` / ``droptime`` DID
     land -- ``Edog.dropdist`` / ``Edog.droptime``, the dataclass
     defaults ARE initedog's seeds (dog.c 58-59); dog_invent's drop arm
     writes them and dog_eat's DOGFOOD reward arm (320-321) reads
@@ -52,8 +52,11 @@ stand-ins):
   - C's ``mtrack`` backtracking arm (1248-1254) is dead (no tracking
     state); the leash arms (1095, 1201-1203, 1239, 1283-1286, 1324-
     1357) are dead (no leash); the steed arms (1018-1023, 497-498) are
-    dead (no steeds).
-  - C's ``dog_eat`` (dogmove.c 216-347) LANDED in Wave 82 as
+    dead (no steeds).  The rows:
+    SKIP: dogmove.c 1248-1254 — needs track — the ``mtrack`` backtracking disjunct (no tracking state; the live ``gettrack`` head is the PLAN-TRACK arm above)
+    SKIP: dogmove.c 1095 — needs leash — the leash head of the selection loop (dead, no leash)
+    SKIP: dogmove.c 1239 — needs leash — the leashed-pet stay-close arm (dead, no leash)
+  - C's ``dog_eat`` (dogmove.c 217-347) LANDED in Wave 82 as
     ``dog_eat``: the hungrytime floor, the nutrit, the clock / confusion
     / penalty / fleetime / mtame bookkeeping (230-250), the newsym pair
     (251-254), the food-stack split (262-263), the pool arm + the
@@ -83,21 +86,28 @@ stand-ins):
     the 760 arm; C's minion alignment needs no emin state here);
     ``is_vampshifter`` (811-820) is dead (no ``cham`` field, no
     polymorph); ``Is_qstart`` (750) is dead (no quest levels);
-    ``max_passive_dmg`` stays dead (the Wave-73 skip; no passive-damage machinery -- C 1125's disjunct)
+    ``max_passive_dmg`` stays dead (the Wave-73 skip; no passive-damage machinery -- C 1125's disjunct);
     ``mon_reflects`` disjunct of the 1132-1135 floating-eye arm is
     dead (no reflection model); ``domonnoise`` (967) is a named skip
     (the forced caller -- cmd.c 947's steed -- is dead).
+      SKIP: mondata.c 719-767 — needs passive-dmg — the ``max_passive_dmg`` helper itself (no passive-damage machinery; its only dogmove call site is C 1125's disjunct, the best_target score)
       SKIP: dogmove.c 755-766 — needs minions — the isminion alignment heads (the port's ``epri.shralign`` carries the priest half; a minion is FALSE, no emin)
       SKIP: dogmove.c 750 — needs quests — the ``Is_qstart(&u.uz)`` safe-breathing disjunct (no quest levels)
       SKIP: dogmove.c 811-820 — needs poly — the ``is_vampshifter`` level upgrade (no ``cham`` field, no polymorph)
       SKIP: dogmove.c 1132-1135 — needs reflection — the floating-eye arm's ``mon_reflects`` disjunct (no reflection model)
-      SKIP: dogmove.c 967 — needs steed — ``domonnoise`` (the forced caller -- cmd.c 947's steed -- is dead)
+      SKIP: sounds.c 678-1244 — needs setvoice — ``domonnoise`` itself (sounds.c's whole speech / noise family; the port has no sound library and no SetVoice)
     The ``score_targ`` arms read the INSTANCE levels
     (``mtmp->m_lev`` / ``mtarg->m_lev``, NOT the row's mlevel -- the
     standing rule; C's 801-804 "wasting breath on lichens" arm and the
     823-824 vastly-stronger arm are live, the 828 beefiest bonus reads
     ``mtarg->mhp / 3``).
   - C's ``u.usteed`` / ``u.uswallow`` heads (1018-1027) are dead.
+  - The unported helpers at the file's tail (their rows; the ``dog_move``
+    selection loop never calls them):
+    SKIP: dogmove.c 1363-1371 — needs reachability — ``could_reach_item`` itself (the port reads ``could_reach_item`` through its own reachability; C's also walks the map)
+    SKIP: dogmove.c 1419-1429 — needs vision — ``wantdoor`` (the do_clear_area callback of the 630-641 FARAWAY walk the port skips -- the memory writer)
+    SKIP: dogmove.c 1463-1471 — needs leash — ``mnum_leashable`` (the leash helper; no leashes)
+    SKIP: dogmove.c 1473-1543 — needs mimic — ``quickmimic`` itself (the mimic-disguise body; its call site is mon.c 1452, already a ``needs mimic`` row)
 """
 
 from __future__ import annotations
@@ -494,7 +504,8 @@ def pet_ranged_attk(
     `rn2(4)` and the cansee / haseyes gate); and the MMOVE_DONE tail
     (964-965 -- the pet spent its move).  The `forced` domonnoise arm
     (966-967) is a named skip (the forced caller -- cmd.c 947's steed --
-    is dead; no steed).
+    is dead; no steed; the module docstring carries the ``needs steed``
+    and ``needs setvoice`` rows).
 
     The clock is `world.turn` (C's svm.moves)."""
     from .monmove import MMOVE_DIED, MMOVE_DONE, MMOVE_NOTHING  # local
@@ -898,8 +909,9 @@ def mdrop_obj(world: World, mon: Monster, item: Item, verbosely: bool) -> List[E
     drop module's documented shape), so the chain here is
     freeinv (the where-state) -> flooreffects -> place_object ->
     stackobj, in C's order.  C's saddle-billing arm (828-833) is a
-    named skip; the `update_mon_extrinsics` tail
+    named skip (the row below); the `update_mon_extrinsics` tail
     (844-845) is dead (droppables never returns a worn item, C 131).
+    SKIP: steal.c 844-845 — needs worn-gear — the ``update_mon_extrinsics`` tail (dead: ``droppables`` never returns a worn item, C 131)
     The `distant_name` pre-call (823) is the standing doname
     divergence -- the port reads the item's own name.
 
@@ -955,6 +967,7 @@ def dog_invent(world: World, mon: Monster, udist: int, rng) -> Tuple[int, List[E
     AT_WEAP re-wield tail (468-472); C's `check_gear_next_turn` (473)
     is a named skip -- no misc_worn_check machinery; the marker rides
     the code site below).
+    SKIP: dogmove.c 473 — needs mon-worn-gear — ``check_gear_next_turn`` (the marker rides the code site below)
 
     SKIP: dogmove.c 431-436 — needs sokoban — the SCR_MAIL / mines-prize / sokoban-prize fetch exclusions (no sokoban levels, no mail)
     """
@@ -1753,7 +1766,7 @@ def dog_nutrition(world: World, mon: Monster, item: Item) -> int:
     quan / 20 table; the pet's gold eating).  The generic arm (204-212,
     the cube eating odd stuff) is live too (``owt / 2 + 1``).
     ``oeaten``'s eaten_stat halving (193-196) is a named skip -- the
-    marker is the code site below.
+    marker is the code site below (the row below records it).
     SKIP: dogmove.c 193-196 — needs eaten-food-tables — the ``eaten_stat`` halving (a partially eaten piece: the port's Item.oeaten halves the HERO's value only; C's eaten_stat needs the eaten food's own table)
     """
     from .mkobj import weight as _weight  # local import
@@ -1834,7 +1847,8 @@ def dog_eat(
     The named skips are the module docstring's marker block (the
     devour halving, the shop-billing arms, the royal-jelly arm, the
     mstun write and the unreachable "It eats ..." arm -- spans
-    verified against the clone there).
+    verified against the clone there); the spit-out arm's ``mstun = 1``
+    write gets a row here too:
     SKIP: dogmove.c 307 — needs mon-stun — the spit-out arm's ``mstun = 1`` write (no monster-stun field; the module docstring carries the rest)
     """
     from .monmove import _m_consume_obj  # local import: same module family

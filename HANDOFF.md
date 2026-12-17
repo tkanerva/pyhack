@@ -13,40 +13,48 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 110, the marking pass BATCH 3 --
-`uhitm.py` DONE: the last BIG module): a COMMENTS-ONLY wave.**  95
-`SKIP:` rows in `core/uhitm.py`'s module docstring -- every C
-function in uhitm.c the port does not carry (the attack-check front
-end attack_checks / find_roll_to_hit / do_attack, the 16-row
-`hmon_hitmon_*` family, the 42-row `mhitm_ad_*` attack-effect family,
-the swallow / steed / knockback / mimic / pet heads, the
-passive-defence pair), 17 distinct `needs` tokens (most new to the
-ledger: caitiff, attack-table, splitting, mdefend, knockback, mimic,
-hero-weapon, weapon-skill).  All 17 STUB docstrings AND the three
-subset-ported functions (`known_hitum` / `hmonas` / `backstabbable`)
-carry their own verified C span, every one read straight from
-`nethack_index/symbols/uhitm.json` -- **no stale prose was found**
-(the module's prose carried no spans at all, so the wave was pure
-anchoring).  Suite 2705 -> 2705 green, mypy 180 files, flake8 +
-black clean; ledger **1599 rows, 0 malformed**.  No mutation check
--- comments-only (the batch rule).  SKIP_AUDIT §3's BIG-module list
-is now closed (`shk.py` Wave 107, `uhitm.py` Wave 110).
+**Current tree state (Wave 111, the marking pass BATCH 3 remainder --
+`dogmove.py`'s leftover prose DONE): a COMMENTS-ONLY wave.**  10 new
+`SKIP:` rows in `core/dogmove.py`, every span read straight from
+`nethack_index/symbols/{dogmove,mondata,sounds,steal}.json`: the
+module docstring's dead-arm bullet became rows (`dogmove.c
+1248-1254 needs track`, `1095` / `1239 needs leash`), the
+`max_passive_dmg` mention became `mondata.c 719-767 needs
+passive-dmg`, the `domonnoise` row was RE-ANCHORED at its definition
+(`sounds.c 678-1244 needs setvoice` -- the old row's `dogmove.c 967`
+was the CALL SITE), and a new tail-helper bullet marks the four
+unported functions (`could_reach_item` / `wantdoor` /
+`mnum_leashable` / `quickmimic`); `mdrop_obj` gained
+`steal.c 844-845 needs worn-gear`, `dog_invent` gained
+`dogmove.c 473 needs mon-worn-gear`.  One stale span corrected
+(`dog_eat` 216-347 -> 217-347) and six prose mentions re-anchored to
+their rows -- `dogmove.py`'s leftover-prose survey is now EMPTY.
+Suite 2705 -> 2705 green, mypy 180 files, flake8 + black clean;
+ledger **1609 rows, 0 malformed**.  No mutation check --
+comments-only (the batch rule).  New `needs` tokens: `track`,
+`passive-dmg`, `reachability`; `setvoice` reused from `kick.py`.
 
-**Previous round (Wave 109, BATCH 3's SMALL leftovers -- `worn.py` +
-the `ui/` pair DONE):** comments-only, 12 markers + 15 anchored STUB
-docstrings; `lock.py` / `scrolls.py` / the `priest.py` pointers
-verified already marked (CHANGES.md Wave 109).
+**Previous round (Wave 110, `uhitm.py` DONE -- the last BIG module):**
+95 docstring rows, all STUB docstrings span-anchored, no stale prose
+(CHANGES.md Wave 110).
 
 **Next:** BATCH 3's remaining work is ONLY the marked modules'
-leftover NON-row prose (the 2026-12-17 survey: `invent.py` ~8,
-`kick.py` ~18, `throw.py` ~15, `monmove.py` ~25, `zap.py` ~15,
-`mthrowu.py` ~12, `dogmove.py` ~9 sites -- and every round so far
-has UNDER-counted, so budget one module per round).  When that is
-empty, batch 3 is DONE and the wave goes straight to the feature
-queue below; SKIP_AUDIT §3's `--retired` mode (`tools/list_skips.py`)
-is due once the ledger is complete.  Batches 1/2's lesson: the
-audit's site counts UNDER-count every module; Wave 109's lesson:
-check the module's CURRENT ledger rows BEFORE adding any.
+leftover NON-row prose -- `dogmove.py` is DONE (Wave 111), so the
+remainder is `invent.py` ~8, `kick.py` ~18, `throw.py` ~15,
+`monmove.py` ~25, `zap.py` ~15, `mthrowu.py` ~12 sites (the 2026-12-17
+survey UNDER-counts every module -- budget one module per round;
+`monmove.py` is the biggest, `mthrowu.py` / `invent.py` the smallest).
+When that is empty, batch 3 is DONE and the wave goes straight to the
+feature queue below; SKIP_AUDIT §3's `--retired` mode
+(`tools/list_skips.py`) is due once the ledger is complete.  Batches
+1/2's lesson: the audit's site counts UNDER-count every module;
+Wave 109's lesson: check the module's CURRENT ledger rows BEFORE
+adding any; Wave 111's lesson: a leftover "named skip" mention is
+either already a row elsewhere (check other modules first --
+`finish_meating` had rows in monmove.py / types.py) or a NEW row whose
+span comes from the symbol index, and a row anchored at a CALL SITE
+should be re-anchored at the DEFINITION when the definition lives in
+another `.c` file.
 
 ## 3. Files to read first (for the next wave)
 
@@ -247,6 +255,11 @@ check the module's CURRENT ledger rows BEFORE adding any.
 - `filesystem__read_file` cannot take `head` and `tail` together;
   `filesystem__append_file` can leak its own tool markup into the file
   -- avoid it, use edit_file / write_file, end files with a newline.
+- The workspace the tools see is `/Users/topik/llm_workspace` (NOT
+  `/home/topi/llm_workspace`, which a user prompt may quote -- every
+  `filesystem__*` / `simplegit__*` / `simplegrep__*` call resolves
+  against the former; `simplegit__run_git_status` wants
+  `project_root="pyhack"`, absolute paths are rejected).
 - No shell-execution tool: `tools/list_skips.py` cannot be run (the
   validator is `tests/test_skip_markers.py`, `keyword=skip_marker`),
   and `nethack_index/tools/generate_index.py` cannot be run either
@@ -280,15 +293,19 @@ check the module's CURRENT ledger rows BEFORE adding any.
 ## 5. Next steps
 
 **The next wave: the marking pass BATCH 3 closes out.**  The BIG
-modules are all marked (`shk.py` Wave 107, `uhitm.py` Wave 110) and
-the small leftovers closed with Wave 109.  What remains, in order:
-the marked modules' leftover NON-row prose -- `invent` / `kick` /
-`throw` / `monmove` / `zap` / `mthrowu` / `dogmove` -- one module per
-round, each deferral one verified row per §3 item 0 (the `.c`-only
-grammar rule applies; check the module's CURRENT rows first).  When
-that is empty the marking pass is DONE: SKIP_AUDIT §3's "`needs` has
-no oracle" note (`--retired` mode in `tools/list_skips.py`) becomes
-due, and the next wave goes straight to the feature queue below.
+modules are all marked (`shk.py` Wave 107, `uhitm.py` Wave 110), the
+small leftovers closed with Wave 109, and `dogmove.py`'s leftover
+prose closed with Wave 111.  What remains, in order: the marked
+modules' leftover NON-row prose -- `invent` / `kick` / `throw` /
+`monmove` / `zap` / `mthrowu` -- one module per round (recommend
+`mthrowu.py` or `invent.py` next, the two smallest; `monmove.py` is
+the biggest), each deferral one verified row per §3 item 0 (the
+`.c`-only grammar rule applies; check the module's CURRENT rows -- in
+ANY module -- before adding one; re-anchor a call-site row at its
+definition).  When that is empty the marking pass is DONE:
+SKIP_AUDIT §3's "`needs` has no oracle" note (`--retired` mode in
+`tools/list_skips.py`) becomes due, and the next wave goes straight
+to the feature queue below.
 
 **The feature queue is ARCHITECTURE.md's "Suggested next steps"**: the
 seven scroll `seffects()` STUBs (and the identification system they
