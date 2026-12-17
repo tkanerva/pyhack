@@ -268,8 +268,23 @@ their C provenance:
 
     SKIP: dog.c 1146-1286 -- needs edog -- tamedog's edog / food halves and the setmangry anger bookkeeping (core.tame's subset is the scroll path)
 
+- SCR_IDENTIFY      seffect_identify (src/read.c 2055-2100) +
+                    identify_pack / fully_identify_obj / identify
+                    (src/invent.c 2618-2786) + learnscrolltyp (read.c
+                    57-66): the scroll uses itself up FIRST (C:
+                    useup(sobj) before the disclosure), the confused /
+                    cursed-unknown "You identify this as an identify
+                    scroll." / "This is an identify scroll." lines, the
+                    cval lottery (blessed or ``!scursed && !rn2(5)``
+                    -> rn2(5); 0 = the whole pack) and the pack walk.
+                    The target prompt is the decision-5 collapse (the
+                    first cval unidentified items in pack order).  The
+                    identification machinery (not_fully_identified /
+                    set_cknown_lknown and the Item bknown / rknown /
+                    lknown flags) lives in core.invent.
+
 STUB: the remaining C seffect_* handlers --
-genocide, gold / food detection, identify, magic mapping,
+genocide, gold / food detection, magic mapping,
 amnesia, stinking cloud -- raise
 NotImplementedError when read (the demo never carries them).  Each lands with the machinery it needs:
 (the gold-detection scroll -- ``seffect_gold_detection`` ->
@@ -278,9 +293,9 @@ phase E's note: C's marking is built on the map-object display
 machinery -- clear_stale_map / map_object / strange_feeling -- which
 the stub ``core.display`` does not have; it lands with that machinery,
 like the other detect scrolls in PLAN-SEARCH),
-monster generation (create / taming / genocide), the identification
-system (identify / magic mapping), the level system (fire / earth /
-light / teleport variants), ...
+monster generation (create / taming / genocide), the map-object
+display half (magic mapping / gold / food detection), the level
+system (fire / earth / light / teleport variants), ...
 
 Simplifications (documented, not bugs):
 
@@ -346,7 +361,6 @@ SKIP: read.c 2008-2012 -- needs blind-variant -- seffect_blank_paper's Blind "do
 SKIP: read.c 2015-2033 -- needs level-system -- seffect_teleportation's confused / cursed level_tele() arm (the demo is single-level; the plain scrolltele collapse)
 SKIP: read.c 2035-2044 -- needs map-display -- seffect_gold_detection -> gold_detect (detect.c 334-475; built on clear_stale_map / map_object / strange_feeling display machinery)
 SKIP: read.c 2046-2053 -- needs map-display -- seffect_food_detection -> food_detect (detect.c 478-594)
-SKIP: read.c 2055-2100 -- needs identification -- seffect_identify (the identification system is the unlock)
 SKIP: read.c 2102-2154 -- needs map-display -- seffect_magic_mapping (the identification system is the unlock)
 SKIP: read.c 2157-2189 -- needs mail -- seffect_mail (no mail / quest-mail system)
 SKIP: read.c 2294-2339 -- needs swallow -- drop_boulder_on_player's u.uswallow head (2305-2308) and its Maybe_Half_Phys life-tube arm
@@ -478,13 +492,15 @@ from .drop import dropy, flooreffects
 from .events import (
     BurnArmorEvent,
     DamageEvent,
+    DiscoveryEvent,
     Event,
     MessageEvent,
     SeenResEvent,
     StatusEvent,
 )
+from .experience import more_experienced
 from .hacklib import is_blind, is_confused, is_hallucinating
-from .invent import addinv, stackobj, useup, useupall
+from .invent import addinv, identify_pack, stackobj, type_name_known, useup, useupall
 from .items import wielded_of
 from .mondata import (
     M_SEEN_FIRE,
@@ -2906,6 +2922,78 @@ def _seffect_teleportation(world: World, mon: Monster, rng) -> List[Event]:
     return teleport_to_floor(world, mon.id, rng)
 
 
+def _learnscrolltyp(world: World, scrolltyp: int, rng=None) -> bool:
+    """C: learnscrolltyp (read.c 57-66): a scroll type the hero reads
+    for the first time is discovered (C's ``makeknown``, through the
+    DiscoveryEvent choke point) and awards 10 experience points
+    (``more_experienced(0, 10)`` -- the score XP).  TRUE when it was
+    news to the hero."""
+    if type_name_known(world, scrolltyp):
+        return False
+    process_events(
+        world,
+        [DiscoveryEvent(otyp=scrolltyp, mark_known=True, mark_encountered=True)],
+        rng,
+    )
+    more_experienced(world, 0, 10)
+    return True
+
+
+def _seffect_identify(world: World, mon: Monster, scroll: Item, rng) -> List[Event]:
+    """C: seffect_identify (read.c 2055-2100), the scroll half.
+
+    C's ``is_scroll`` is always true here (read_scroll never serves a
+    spellbook; the SPE_IDENTIFY spell path of C's seffects is
+    unported).  C's order:
+
+    - ``useup(sobj)`` FIRST, before the disclosure (read.c 2071 -- C's
+      own comment: the scroll is gone before learnscrolltyp's
+      makeknown updates the inventory window), so read_scroll must not
+      useup a second time (the FIRE precedent);
+    - the disclosure: a confused reader OR a cursed scroll whose type
+      was not yet known says "You identify this as an identify
+      scroll."; an unconfused reader who did not know the type says
+      "This is an identify scroll."; the type is then learned
+      (learnscrolltyp) unless it already was.  The confused reader and
+      the cursed-unknown case STOP here -- no identification at all;
+    - otherwise the pack walk: ``cval`` starts at 1; a blessed scroll,
+      or (not cursed AND ``!rn2(5)``), redraws it as ``rn2(5)`` (0 =
+      identify everything); then ``identify_pack(cval, !already_known)``
+      -- or, with an empty pack, "You're not carrying anything else to
+      be identified." (C's ``is_scroll ? " else" : ""``; the spell
+      form is unreachable here).
+
+    SKIP: read.c 2090-2091 -- needs luck -- the ``cval == 1 && sblessed && Luck > 0`` bump (no Luck stat in the port)
+    """
+    sblessed, scursed = scroll.blessed, scroll.cursed
+    confused = is_confused(mon)
+    already_known = scroll.oclass == int(ObjClass.SPBOOK) or type_name_known(
+        world, scroll.otyp
+    )
+
+    events: List[Event] = []
+    useup(world, mon.id, scroll)  # C: useup(sobj); *sobjp = 0 -- it's gone
+    if confused or (scursed and not already_known):
+        events.append(MessageEvent("You identify this as an identify scroll."))
+    elif not already_known:
+        events.append(MessageEvent("This is an identify scroll."))
+    if not already_known:
+        _learnscrolltyp(world, int(scroll.otyp), rng)
+    if confused or (scursed and not already_known):
+        return events
+
+    if mon.inventory:
+        cval = 1
+        if sblessed or (not scursed and _rn2(rng, 5) == 0):
+            cval = _rn2(rng, 5)  # note: if cval == 0, identify all items
+        events += identify_pack(world, mon, cval, not already_known, rng)
+    else:
+        events.append(
+            MessageEvent("You're not carrying anything else to be identified.")
+        )
+    return events
+
+
 # ------------------------------------------------------------
 # The command entry point (C: doread)
 # ------------------------------------------------------------
@@ -2985,6 +3073,11 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
         from .tame import seffect_taming
 
         events += seffect_taming(world, actor, item, rng)
+    elif st is ScrollType.IDENTIFY:
+        # C: seffect_identify uses the scroll up ITSELF (read.c 2071),
+        # so the caller's useup below is skipped (the FIRE precedent).
+        events += _seffect_identify(world, actor, item, rng)
+        return events
     else:
         # STUB: the C seffect_<name> port (see the module docstring;
         # the ledger rows above carry each STUB arm's C span)

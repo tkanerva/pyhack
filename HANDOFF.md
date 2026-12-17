@@ -13,41 +13,57 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 118, `--retired` mode in
-`tools/list_skips.py` -- the `needs` oracle): a TOOL + TESTS wave.**
-Adds `LANDED_SYSTEMS` (a conservative, hand-curated oracle: 15 landed
-tokens = 159 candidate rows), `KNOWN_NEED_TOKENS` (the 408-token `needs`
-vocabulary), `find_retired()` / `render_retired()`, the `--retired` CLI
-flag, and five new tests in `tests/test_skip_markers.py` (ledger size
-pinned at 1628 rows / 408 tokens / 0 malformed; the token-set drift
-tripwire; the oracle-key soundness; the retired render; the `main()`
-wiring).  The oracle was checked against the tree: `polymorph`,
-`alignment`, `prop-system` (core/props.py is only the QUERY half),
-`beliefs` and `tame` were REJECTED on purpose.  Suite 2705 -> 2710
-green, mypy clean (180 files), flake8 + black clean.  Mutation check:
-4 mutations (pinned count, a dropped token, a bogus oracle key, the
-oracle membership flip) -> all 5 new tests fail -> restore -> green.
-Ledger **1628 rows, 408 tokens, 0 malformed** pinned (the tool's own
-count; Wave 117's prose said 1627 -- the pinned number is 1628).
-**This round also RESCUED an interrupted session:** the previous session
-was cut off mid-wave with the tool + tests uncommitted and its oracle
-draft unvalidated (3 tests failing: the token tuple held 322 of 408
-tokens; `polymorph` / `alignment` / `prop-system` / `tame` were wrong;
-one assertion said "1 of 3" not "2 of 3"); all finished and committed.
+**Current tree state (Wave 119, the identification system part 1 --
+the identify scroll + the identify machinery): a FEATURE wave.**
+`core/invent.py` gains the identification group -- `not_fully_identified`
+(objnam.c 1810-1843: the known/dknown/bknown/name hallmarks, the
+container/box cknown/lknown pair, `rknown` for the damageable classes),
+`set_cknown_lknown`, `fully_identify_obj` (a `DiscoveryEvent` intent --
+the choke point is still the single writer), `identify` (fully identify,
+then `prinv`), `count_unidentified`, `identify_pack` (C's three arms;
+the ggetobj/menu_identify prompt is the decision-5 collapse: the first
+`id_limit` unidentified items in pack order) and `type_name_known`.
+`Item.rknown` / `Item.lknown` are new (types.py) and `DiscoveryEvent`
+gains `mark_bknown` / `mark_rknown` / `mark_cknown` (applied in
+`rules.apply_discovery`).  `core/scrolls.py` lands `_seffect_identify`
+(read.c 2055-2100) + `_learnscrolltyp` (read.c 57-66: `makeknown` +
+`more_experienced(0, 10)`): the scroll uses itself up FIRST (the FIRE
+precedent, so the caller's useup is skipped), the confused /
+cursed-unknown disclosure arm with its early return, the cval lottery,
+and the dispatch branch.  `tests/test_identify.py` = 16 new tests.
+Suite 2710 -> 2726 green, mypy clean (181 files), flake8 + black clean.
+Mutation check: 3 mutations (drop the confused/cursed early return;
+ignore the id_limit branch; drop `mark_bknown`) -> 9 new tests fail ->
+restore -> green.  Ledger **1632 rows, 408 tokens, 0 malformed** pinned
+(1628 - the `read.c 2055-2100 -- needs identification` row + 5 new
+verified rows: objnam.c 1828-1829 artifacts, invent.c 2635-2636
+artifacts, invent.c 2640-2641 typed-eggs, invent.c 2772-2784 menu,
+read.c 2090-2091 luck).  `LANDED_SYSTEMS` is UNCHANGED: the token
+`identification` is still used by the four ring-rung rows
+(`charge_ok` 689-725 x2, `recharge` 802-834, `read.c 729-1009`), and
+the oracle's soundness test rejects a key no row uses -- their real
+blocker is the `oc_charged` ring state, not the identify scroll.
 
-**Previous round (Wave 117, `monmove.py` DONE -- BATCH 3 COMPLETE):**
-a COMMENTS-ONLY wave; the survey found `monmove.py` DENSELY marked
-already (Wave 101's 209 rows), NO new row survived the C-check; the
-ledger was unchanged at 1627 rows (now pinned at 1628 by the tool's
-count).
+**Known gap left by this wave (NOT marked with a ledger row -- pre-
+existing, and none of the existing `needs` tokens fits):** `doread`'s
+generic confused-reader line (C read.c 628-634, "Being confused, you
+mispronounce the magic words...") is not printed by `read_scroll` at
+all -- for ANY scroll.  Fixing it will touch every existing confused-
+scroll test's exact event list; it should be its own small wave with a
+new `needs` token (add it to `KNOWN_NEED_TOKENS` + the pinned count).
 
-**Next:** the `--retired` step is DONE.  Go straight to the feature
-queue (ARCHITECTURE.md's "Suggested next steps"): the seven scroll
-`seffects()` STUBs and the identification system are the head; the
-`--retired` list (159 rows across 15 landed tokens) is the candidate
-shortlist (shop-billing 44, display 33, vision 33, containers 16,
-level-system 7, shop-resident 7, edog 5, pet 3, shopkeeper-catch 3,
-pets 2, shop 2, engrave 1, experience 1, occupation 1, track 1).
+**Previous round (Wave 118, `--retired` mode in `tools/list_skips.py`):**
+the `needs` oracle (`LANDED_SYSTEMS` 15 tokens = 159 candidate rows,
+`KNOWN_NEED_TOKENS` 408 tokens, `--retired`, 5 tests; that round also
+rescued an interrupted session).
+
+**Next:** the identification system's remaining half -- the detect.c
+map-object display half (`clear_stale_map` / `map_object` /
+`strange_feeling`) and the appearance layer (`doname`'s BUC gate on
+`bknown` -- core.objnam still reads it "always known"), which unblock
+`seffect_magic_mapping` / gold / food detection.  The candidate
+shortlist is `tools/list_skips.py --retired` (159 rows across 15 landed
+tokens; the histogram is in the previous wave's CHANGES entry).
 Lessons that still bind for the feature waves: check the CURRENT ledger
 rows BEFORE adding a row (Wave 109); a drafted row must be C-CHECKED
 against the symbol index before writing (five consecutive waves lost
@@ -296,16 +312,24 @@ tripwire fails otherwise).
 
 ## 5. Next steps
 
-**The `--retired` step is DONE (Wave 118) and the marking pass is DONE
-(Wave 117) -- go to the feature queue.**  The candidate shortlist is
+**The `--retired` step is DONE (Wave 118), the marking pass is DONE
+(Wave 117) and the identification system part 1 is DONE (Wave 119) --
+stay on the feature queue.**  The candidate shortlist is
 `tools/list_skips.py --retired` (159 rows across 15 landed tokens; the
-histogram is in §2).
+histogram is in Wave 118's CHANGES entry).
 
-1. **The seven scroll `seffects()` STUBs** (`core/scrolls.py`) and the
-   **identification system** are the standing head of the queue
-   (ARCHITECTURE.md's "Suggested next steps" items 2-3).  Pick ONE per
-   wave in dependency order (the identification system unblocks four of
-   the scroll STUBs at once).
+1. **The identification system's remaining half** (ARCHITECTURE.md's
+   "Suggested next steps" item 3): the detect.c map-object display half
+   (`clear_stale_map` / `map_object` / `strange_feeling`, detect.c
+   248-594) + the appearance layer (`doname`'s BUC gate on `bknown`).
+   That unblocks the scroll STUBs `seffect_magic_mapping`,
+   `seffect_gold_detection` and `seffect_food_detection` at once (the
+   Wave-119 machinery -- `not_fully_identified` / `identify_pack` /
+   the `Item` knowledge flags -- is their other half).  Pick ONE per
+   wave in dependency order; the other three scroll STUBs are
+   `seffect_amnesia` (the spell-forget system), `seffect_genocide`
+   (the monster-generation system) and `seffect_stinking_cloud` (the
+   gas-cloud / region machinery).
 2. **Then the rest of the queue**: the polymorph wave, the monster-AI
    residues, the genesis residue, PLAN-SPLEV.md, the endgame surface
    and the gods, one home per C function, and the ring / `#adjust` /
@@ -313,8 +337,8 @@ histogram is in §2).
    as generators) stays deliberately deferred (PLAN-MHITM-PURE.md §6).
 
 **The feature queue is ARCHITECTURE.md's "Suggested next steps"**: the
-seven scroll `seffects()` STUBs (and the identification system they
-wait on), the polymorph wave, the monster-AI residues, the genesis
+six remaining scroll `seffects()` STUBs (and the detect.c display half
+they wait on), the polymorph wave, the monster-AI residues, the genesis
 residue, PLAN-SPLEV.md, the endgame surface and the gods, one home per
 C function, and the ring / `#adjust` / loot-menu residue.  The L3
 trampoline (`mmove` / `_monster_turn` as generators) stays deliberately

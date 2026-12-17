@@ -658,7 +658,7 @@ the identification port), `dounpaid` / `find_unpaid` / `count_unpaid`
 | `World.new_ident` | PLAN-MAKEMON §3 (same commit as PLAN-MKOBJ A) |
 | `mksobj`-made items to display | PLAN-MKOBJ B–D; the *display* works on hand-made items today |
 | `unpaid` / `no_charge` / `costly_alteration` | PLAN-SPECIAL-ROOMS phase 4b |
-| the identification system (`bknown`, `rknown`, `cknown`) | a future identification plan; `xname` takes them as "always known" for now |
+| the identification system (`bknown`, `rknown`, `cknown`) | the identify scroll + the flags landed in Wave 119 (core.invent's identification group); `xname` still takes them as "always known" (the appearance-layer half is open) |
 | `core/occupation.py` (the real one) | for multi-turn `#loot`/`#tip` only — see PLAN-PICKUP §5 |
 
 ---

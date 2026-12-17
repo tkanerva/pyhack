@@ -709,6 +709,14 @@ def apply_discovery(world: World, e: DiscoveryEvent) -> List[Event]:
                 item.dknown = True
             if e.reveal_spe:
                 item.known = True
+            if e.mark_bknown:
+                item.bknown = True
+            if e.mark_rknown:
+                item.rknown = True
+            if e.mark_cknown:
+                from .invent import set_cknown_lknown  # local: invent reads this
+
+                set_cknown_lknown(item)
     return []
 
 

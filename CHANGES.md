@@ -5,6 +5,56 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 119: the identification system, part 1 — the identify scroll + the identify machinery (2726 green)
+
+**Why:** HANDOFF §5 step 1: the feature queue's head is the scroll
+`seffects()` STUBs and the identification system, picked in dependency
+order; the identification system unblocks four of the scroll STUBs at
+once, so it goes first.  This wave lands the identify scroll and the
+machinery it needs (core.invent's identification group); the detect.c
+map-object display half (magic mapping / gold / food detection) and the
+appearance layer stay the next rungs.
+
+**What landed:**
+
+1. **`core/invent.py`'s identification group** (C invent.c 2618-2786 +
+   objnam.c 1810-1843): `not_fully_identified` (the hallmarks: known /
+   dknown / bknown / the type's name; the container / box cknown /
+   lknown pair; `rknown` for the damageable classes; gold always
+   identified), `set_cknown_lknown`, `fully_identify_obj` (a
+   `DiscoveryEvent` intent — the choke point stays the single writer),
+   `identify` (fully identify, then `prinv`), `count_unidentified`,
+   `identify_pack` (C's three arms; the ggetobj / menu_identify prompt
+   is the decision-5 collapse: the first `id_limit` unidentified items
+   in pack order) and `type_name_known` (C's
+   `objects[otyp].oc_name_known`).
+2. **`Item.rknown` / `Item.lknown`** (core/types.py) and the
+   `DiscoveryEvent` `mark_bknown` / `mark_rknown` / `mark_cknown` flags
+   applied in `core.rules.apply_discovery`.
+3. **`core/scrolls.py`**: `_seffect_identify` (read.c 2055-2100) +
+   `_learnscrolltyp` (read.c 57-66: `makeknown` + `more_experienced(0,
+   10)`); the scroll uses itself up FIRST (so the caller's useup is
+   skipped — the FIRE precedent); the confused / cursed-unknown
+   disclosure arm and its early return; the cval lottery; the dispatch
+   branch.  Scrubbed the `needs identification` row for seffect_identify
+   and added five verified SKIP rows (artifacts x2, typed-eggs, menu,
+   luck).  Ledger 1628 -> 1632 rows (408 tokens, 0 malformed).
+4. **`tests/test_identify.py`**: 16 tests — the predicate's hallmarks,
+   the container / tin flags, the scroll's every arm (disclosure,
+   confused stop, cursed-unknown stop, cursed-known proceeds, blessed
+   cval draw, unblessed lottery miss, empty pack, nothing-to-do lines),
+   the XP award and the choke-point ordering of `identify`.
+
+**Verification:** whole suite 2710 -> 2726 green, mypy clean (181
+files), flake8 + black clean.  Mutation check (3 mutations: drop the
+confused/cursed early return; ignore the id_limit branch; drop
+`mark_bknown`) -> 9 new tests fail -> restore -> green.
+
+**Next:** the identification system's remaining half — the detect.c
+map-object display half (`clear_stale_map` / `map_object` /
+`strange_feeling`) and the appearance layer (`doname`'s BUC gate on
+`bknown`), which unblock magic mapping / gold / food detection.
+
 ## Wave 118: `--retired` mode in `tools/list_skips.py` — the `needs` oracle (2710 green)
 
 **Why:** HANDOFF §5 step 1: SKIP_AUDIT §3's "`needs` has no oracle" note

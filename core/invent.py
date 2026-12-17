@@ -74,6 +74,12 @@ is PLAN-INVENT.md §1):
   "That was all." tail), and ``ggetobj`` / ``select_many`` (C
   2201-2369 -- the prompt vocabulary and the class letters the
   front-end parses back through ``class_letters``).
+- the identification group (Wave 119): ``not_fully_identified`` (the
+  "is anything left to learn" test, objnam.c 1810-1843),
+  ``set_cknown_lknown`` / ``fully_identify_obj`` / ``identify`` /
+  ``count_unidentified`` / ``identify_pack`` (invent.c 2618-2786) and
+  ``type_name_known`` (C's objects[otyp].oc_name_known) -- the identify
+  scroll's machinery.
 
 Callers (C: the same functions, the same order).  ``pickup`` ->
 addinv (pickobj), ``worldgen._starting_kit`` -> addinv (u_init's
@@ -141,6 +147,7 @@ from __future__ import annotations
 
 from typing import Callable, List, NamedTuple, Optional
 
+from .events import DiscoveryEvent, Event, MessageEvent
 from .hacklib import ordin
 from .hacklib_inflection import makeplural
 from .mondata import is_reviver
@@ -2162,6 +2169,170 @@ def select_many(
     return SelectMany(picks, lines)
 
 
+# ------------------------------------------------------------
+# The identification group (C: invent.c 2618-2786 + objnam.c 1810-1843)
+# ------------------------------------------------------------
+
+
+def _is_box(item: Item) -> bool:
+    """C: Is_box(o) (obj.h 338) -- LARGE_BOX or CHEST (the ICE_BOX is
+    not a box)."""
+    return item.otyp in (int(ObjType.LARGE_BOX), int(ObjType.CHEST))
+
+
+def type_name_known(world: World, otyp: int) -> bool:
+    """C: objects[otyp].oc_name_known -- the per-game discovered set
+    UNION the table's always-known bit (the merged view core.objnam
+    calls ``_nn``)."""
+    tables = world.obj_tables
+    if tables is not None and otyp in tables.name_known:
+        return True
+    return bool(OBJECTS[otyp].name_known)
+
+
+def set_cknown_lknown(item: Item) -> None:
+    """C: set_cknown_lknown (invent.c 2618-2628): a container or a
+    statue has both its contents AND its lock state known; a tin only
+    its contents."""
+    from .mkobj import is_container  # local import: mkobj imports this
+
+    if is_container(item) or item.otyp == int(ObjType.STATUE):
+        item.cknown = True
+        item.lknown = True
+    elif item.otyp == int(ObjType.TIN):
+        item.cknown = True
+
+
+def not_fully_identified(world: World, item: Item) -> bool:
+    """C: not_fully_identified (objnam.c 1810-1843): does this object
+    still hold something the hero has not learned?  Gold is always
+    fully identified.  The fundamental hallmarks come first (the
+    enchantment known, seen up close, the BUC state known, the TYPE's
+    name known), then the container / box flags, last the erosion-proof
+    flag -- which only matters for the classes whose name shows it.
+
+    SKIP: objnam.c 1828-1829 -- needs artifacts -- undiscovered_artifact(otmp->oartifact) (no artifacts in the port)
+    """
+    from .mkobj import is_container  # local import: mkobj imports this
+    from .weapon import is_weptool  # local import: weapon reads no cycle
+    from .worn import is_damageable  # local import: worn imports this
+
+    if item.oclass == int(ObjClass.COIN):
+        return False  # gold has no interesting attributes
+    if (
+        not item.known
+        or not item.dknown
+        or not item.bknown
+        or not type_name_known(world, item.otyp)
+    ):
+        return True
+    if (
+        not item.cknown and (is_container(item) or item.otyp == int(ObjType.STATUE))
+    ) or (not item.lknown and _is_box(item)):
+        return True
+    # otmp->rknown is the only item of interest once we reach here: the
+    # lack of it matters only for the damageable classes
+    if item.rknown or (
+        item.oclass
+        not in (int(ObjClass.ARMOR), int(ObjClass.WEAPON), int(ObjClass.BALL))
+        and not is_weptool(item)
+    ):
+        return False
+    return is_damageable(item)
+
+
+def fully_identify_obj(world: World, item: Item) -> List[Event]:
+    """C: fully_identify_obj (invent.c 2631-2642): make an object
+    actually be identified -- no display updating.
+
+    The mutation is the DiscoveryEvent intent (core.rules.apply_discovery
+    is the single writer): the TYPE is discovered (C's makeknown) and
+    observed, and the per-item flags are set (known / bknown / rknown,
+    plus set_cknown_lknown's cknown / lknown pair).
+
+    SKIP: invent.c 2635-2636 -- needs artifacts -- discover_artifact(otmp->oartifact) (no artifacts in the port)
+    SKIP: invent.c 2640-2641 -- needs typed-eggs -- learn_egg_type(otmp->corpsenm) (no egg-type knowledge)
+    """
+    return [
+        DiscoveryEvent(
+            otyp=int(item.otyp),
+            item_id=item.id,
+            mark_known=True,
+            mark_encountered=True,
+            reveal_spe=True,
+            mark_bknown=True,
+            mark_rknown=True,
+            mark_cknown=True,
+        )
+    ]
+
+
+def identify(world: World, mon: Monster, item: Item, rng=None) -> List[Event]:
+    """C: identify (invent.c 2645-2651): identify one object and give
+    immediate feedback (prinv -- its pack line).
+
+    The DiscoveryEvent is applied through the core choke point BEFORE
+    the line is rendered, so the line carries the newly-learned name
+    (C's order: fully_identify_obj, then prinv).
+    """
+    from .rules import process_events  # local import: rules reads this
+
+    events = process_events(world, fully_identify_obj(world, item), rng)
+    events.append(MessageEvent(prinv(mon, item)))
+    return events
+
+
+def count_unidentified(world: World, mon: Monster) -> int:
+    """C: count_unidentified (invent.c 2692-2702) -- the items in the
+    pack that are not fully identified."""
+    return sum(1 for it in mon.inventory if not_fully_identified(world, it))
+
+
+def identify_pack(
+    world: World, mon: Monster, id_limit: int, learning_id: bool, rng=None
+) -> List[Event]:
+    """C: identify_pack (invent.c 2751-2786): the identify scroll's
+    target walk.  ``id_limit`` is C's cval (0 = everything);
+    ``learning_id`` is ``!already_known`` ("the rest" vs "all" in the
+    nothing-to-do line).
+
+    C's three arms, in order: nothing left to identify ("You have
+    already identified all / the rest of your possessions."), identify
+    everything (``!id_limit || id_limit >= unid_cnt``), or identify up
+    to ``id_limit`` items -- C's ggetobj / menu_identify prompt loop,
+    which the port collapses to the first ``id_limit`` unidentified
+    items in pack order (decision 5: the prompt is the front-end's).
+
+    SKIP: invent.c 2772-2784 -- needs menu -- identify_pack's ggetobj / menu_identify prompt loop (decision 5 collapse: the first id_limit unidentified items in pack order)
+    """
+    events: List[Event] = []
+    unid_cnt = count_unidentified(world, mon)
+    if not unid_cnt:
+        events.append(
+            MessageEvent(
+                "You have already identified %s of your possessions."
+                % ("the rest" if learning_id else "all")
+            )
+        )
+        return events
+    if not id_limit or id_limit >= unid_cnt:
+        for obj in list(mon.inventory):
+            if not_fully_identified(world, obj):
+                events += identify(world, mon, obj, rng)
+                unid_cnt -= 1
+                if unid_cnt < 1:
+                    break
+    else:
+        left = id_limit
+        for obj in list(mon.inventory):
+            if left <= 0:
+                break
+            if not_fully_identified(world, obj):
+                events += identify(world, mon, obj, rng)
+                left -= 1
+    return events
+
+
 __all__ = [
     "BUC_BLESSED",
     "BUC_CURSED",
@@ -2196,6 +2367,13 @@ __all__ = [
     "silly_thing",
     "this_type_only",
     "collect_obj_classes",
+    "count_unidentified",
+    "fully_identify_obj",
+    "identify",
+    "identify_pack",
+    "not_fully_identified",
+    "set_cknown_lknown",
+    "type_name_known",
     "count_buc",
     "count_contents",
     "display_amulet",

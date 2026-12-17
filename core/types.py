@@ -123,11 +123,11 @@ class PotionType(Enum):
 
 class ScrollType(Enum):
     """C: the SCR_* scroll types (objects.h).  All 22 types a non-MAIL
-    build knows.  `read_scroll()` (core.scrolls) dispatches 15 of them --
+    build knows.  `read_scroll()` (core.scrolls) dispatches 16 of them --
     blank paper, enchant weapon, enchant armor, destroy armor, remove
     curse, confuse monster, scare monster, teleportation, light, create
-    monster, fire, earth, punishment, charging and taming; the remaining
-    seven (genocide, gold detection, food detection, identify, magic
+    monster, fire, earth, punishment, charging, taming and identify; the
+    remaining six (genocide, gold detection, food detection, magic
     mapping, amnesia, stinking cloud) raise NotImplementedError until
     their machinery is ported (the core.scrolls docstring says which).
     core.objects's table includes the mail scroll (SCR_MAIL, 364);
@@ -913,23 +913,35 @@ class Item:
     known: bool = False
     # bless/curse knowledge (C: obj->bknown), the display tallies'
     # reading (invent.count_buc / tally_BUCX, PLAN-INVENT phase F):
-    # C writes it ONLY through the identification system
-    # (set_cknown_lknown / fully_identify_obj), which has not landed
-    # (PLAN-INVENT §7), and C's mkgold forces it for gold (mkobj.c
-    # 2026-2027); the default False is C's freshly-made state.
-    # SKIP: invent.c 3599-3601 -- needs roles -- count_buc's Cleric-arm bknown write (no roles in the port; the identify menu's bknown writes wait on the identification system, PLAN-INVENT §7)
-    # (the BUC prefix in core.objnam reads the state itself with its
-    # own "identification has not landed" note.)
+    # C writes it through the identification system (invent.fully_identify_obj
+    # -> core.rules.apply_discovery, Wave 119) and C's mkgold forces it for
+    # gold (mkobj.c 2026-2027); the default False is C's freshly-made state.
+    # (The BUC prefix in core.objnam still reads "always known" -- that
+    # gate is the named skip in core.objnam._doname.)
+    # SKIP: invent.c 3599-3601 -- needs roles -- count_buc's Cleric-arm bknown write (no roles in the port)
     bknown: bool = False
+    # erosion-proof knowledge (C: obj->rknown): "the oerodeproof state of
+    # this item is known".  Written by the identification system
+    # (invent.fully_identify_obj -> core.rules.apply_discovery); read by
+    # core.invent.not_fully_identified (C objnam.c 1836).  C's
+    # add_erosion_words also gates the "rustproof" word on it -- the port
+    # keeps that word always-known (core.objnam.add_erosion_words' note).
+    rknown: bool = False
     # container-content knowledge (C: obj->cknown): "the contents of this
     # container are known" (set by looking inside / identifying).  Read by
     # the gold-in-a-container walks (invent.contained_gold /
     # hidden_gold, shk.c 3067-3083 / vault.c 1260-1272) and the shop's
-    # contained_cost.  Writer: pickup.look_inside (Wave 37, C 1610 --
+    # contained_cost.  Writers: pickup.look_inside (Wave 37, C 1610 --
     # "we're looking at the contents" sets cknown; the #loot menus read
-    # it).  C's set_cknown_lknown (the shop's side) is still a named
-    # skip.  The C default from zeromonst is False.
+    # it) and invent.set_cknown_lknown (C's identifying path, Wave 119).
+    # The C default from zeromonst is False.
     cknown: bool = False
+    # box-lock knowledge (C: obj->lknown): "this box's lock state is
+    # known".  C's set_cknown_lknown (invent.c 2618-2628) writes it
+    # together with cknown for a container / statue; read by
+    # core.invent.not_fully_identified (C objnam.c 1826).  Written by
+    # core.rules.apply_discovery (the DiscoveryEvent's mark_cknown).
+    lknown: bool = False
     # nutrition already eaten out of this food piece (C: obj->oeaten,
     # the eating-occupation meal bookkeeping, PLAN-OCCUPATION.md):
     # 0 for a full piece; on an interrupted meal the remainder stays

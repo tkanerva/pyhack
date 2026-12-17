@@ -285,17 +285,20 @@ details live in the PLAN-*.md files and the module docstrings):**
   UP_BLOCKED / UP_TEMP / UP_ARTIFACT halves stay STUBs (the props.py
   docstring).
 - Scroll reading (core/scrolls.py, the read.c port): `ReadCommand`
-  (C: 'R'/'r') + `read_scroll()` dispatch 15 of C's `seffects()` —
+  (C: 'R'/'r') + `read_scroll()` dispatch 16 of C's `seffects()` —
   blank paper, enchant weapon, enchant armor, destroy armor, remove
   curse, confuse monster, scare monster, teleportation, light, create
-  monster, fire, earth, punishment, charging and taming (the last
-  three from Waves 55-57, the taming from Wave 68).  The remaining
-  seven — genocide, gold detection, food detection, identify, magic
-  mapping, amnesia and stinking cloud — raise `NotImplementedError`
-  (each names its C provenance and the machinery it waits for in the
-  module docstring).  The teleport collapses C's cursed
-  level-teleport and the blessed getpos destination to the random
-  floor-tile set.
+  monster, fire, earth, punishment, charging, taming (the last three
+  from Waves 55-57, the taming from Wave 68) and identify (Wave 119:
+  `seffect_identify` + the core.invent identification machinery —
+  `not_fully_identified` / `fully_identify_obj` / `identify_pack` /
+  `learnscrolltyp`, through the `DiscoveryEvent` choke point and the
+  new `Item.rknown` / `Item.lknown` flags).  The remaining six —
+  genocide, gold detection, food detection, magic mapping, amnesia and
+  stinking cloud — raise `NotImplementedError` (each names its C
+  provenance and the machinery it waits for in the module docstring).
+  The teleport collapses C's cursed level-teleport and the blessed
+  getpos destination to the random floor-tile set.
 - Rings (PLAN-RING.md, core/rings.py): donning / doffing a ring is a
   *producer* — `ring_on` / `ring_off` emit the `DiscoveryEvent` + the
   attribute messages, and the identity mutation (`Item.dknown` /
@@ -739,19 +742,26 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    `tests/test_dogpurity.py`).  The L3 trampoline (`mmove` /
    `_monster_turn` generators) stays deliberately deferred
    (PLAN-MHITM-PURE.md §6).
-2. **The last seven scroll `seffects()` STUBs** (`core/scrolls.py`):
+2. **The last six scroll `seffects()` STUBs** (`core/scrolls.py`):
    `seffect_amnesia` (the skill-drain / spell-forget system),
-   `seffect_identify` and `seffect_magic_mapping` (the identification
-   system), `seffect_food_detection` and `seffect_gold_detection` (the
+   `seffect_magic_mapping` (the detect.c map-object display half),
+   `seffect_food_detection` and `seffect_gold_detection` (the
    detect.c wave and the map-object display machinery),
    `seffect_genocide` (the monster-generation system) and
    `seffect_stinking_cloud` (C's `create_gas_cloud`, read.c
    3083-3106 -- the gas-cloud / region machinery).  Each needs its
-   machinery first; the docstring says which.
-3. **The identification system** (`identify` / `magic mapping` /
-   gold / food detection): the detect.c map-object display half
-   (`clear_stale_map` / `map_object` / `strange_feeling`) plus the
-   appearance layer.  Unblocks four of the scroll STUBs at once.
+   machinery first; the docstring says which.  (The identify scroll
+   landed in Wave 119.)
+3. **The identification system's remaining half**: the identify scroll
+   and its machinery landed in Wave 119 (core.invent's
+   `not_fully_identified` / `fully_identify_obj` / `identify_pack`,
+   `Item.bknown` / `rknown` / `lknown`, `DiscoveryEvent`'s mark_*
+   flags).  What is left is the detect.c map-object display half
+   (`clear_stale_map` / `map_object` / `strange_feeling`) and the
+   appearance layer (`doname`'s BUC gate on `bknown` -- the port still
+   reads it "always known"), which unblock magic mapping / gold /
+   food detection, plus the `oc_charged` ring rungs of `charge_ok` /
+   `recharge`.
 4. **The polymorph wave** (PLAN-POLYMORPH.md -- still "planned,
    nothing implemented"): the single biggest source of named skips
    (`poly_when_stoned`, `slimer`, the chameleon / mimic rows, the

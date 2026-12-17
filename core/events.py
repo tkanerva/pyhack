@@ -143,7 +143,11 @@ class DiscoveryEvent(Event):
     - ``mark_encountered``: mark the type / item encountered (C:
       observe_object -- the item is dknown);
     - ``reveal_spe``: reveal the enchantment (Item.known) for a charged
-      ring whose type is now known.
+      ring whose type is now known;
+    - ``mark_bknown`` / ``mark_rknown`` / ``mark_cknown``: the rest of
+      C's fully_identify_obj (invent.c 2631-2642, Wave 119) -- BUC
+      known, the erosion-proof state known, and set_cknown_lknown
+      (the container contents / box lock state).
     """
 
     otyp: int
@@ -151,6 +155,9 @@ class DiscoveryEvent(Event):
     mark_known: bool = False
     mark_encountered: bool = False
     reveal_spe: bool = False
+    mark_bknown: bool = False
+    mark_rknown: bool = False
+    mark_cknown: bool = False
 
 
 @dataclass(frozen=True)
