@@ -59,6 +59,7 @@ SHARED_FIELDS = [
     "mfleetim",
     "meating",
     "lastmove",  # C: mtmp->mlstmv (the catchup wave, PLAN-CATCHUP.md)
+    "mtrack",  # C: mtmp->mtrack (the tracking wave, PLAN-TRACK.md)
 ]
 
 MONSTER_FIELDS = [

@@ -148,10 +148,14 @@ STUBs / named skips (each with the machinery it waits for):
     initedog seeds (core.tame).  The catchup machinery LANDED with
     the catchup wave (PLAN-CATCHUP.md): `set_mon_lastmove` /
     `update_mlstmv` / `mon_catchup_elapsed_time` (dog.c 630-727) --
-    the level-revisit hook is core.stairs' getlev half.  Still
-    unported of C's dog code: the `mtrack` backtracking
-    (1248-1254 -- no tracking state), the leash arms (no leash) and
-    `mon_arrive`'s migration half (no migrating monsters).
+    the level-revisit hook is core.stairs' getlev half.  The
+    tracking wave LANDED (PLAN-TRACK.md): the `mtrack` memory
+    (`Monster.mtrack` + `mon_track_add` / `mon_track_clear` /
+    `can_track`) with the m_move goal rewrite (1882-1890) and the
+    backtracking lottery (1961-1967); the hero's footprint track is
+    core.track.  Still unported of C's dog code: the leash arms (no
+    leash) and `mon_arrive`'s migration half (no migrating
+    monsters).
   - C's `check_gear_next_turn` tail of mpickstuff (misc_worn_check |=
     I_SPECIAL) has no port state (the monster worn-check machinery is
     unported) -- a named skip.  C's `mpickobj` is core.invent.addinv.
@@ -222,6 +226,7 @@ from .mondata import (
 )
 from .monst import (
     AT_ENGL,
+    M1_NOEYES,
     M1_NOHANDS,
     MR,
     MONS,
@@ -810,8 +815,15 @@ def m_search_items(
     from .traps import t_at  # local import: traps imports nothing of ours
 
     hero = world.hero
-    hero_pos = goal if goal is not None else hero.pos  # C's mux/muy
-    ggx = hero_pos  # C's *ggx/*ggy (the walk goal, C 1877)
+    # C's mux/muy (the hero's remembered position -- the port's
+    # standing stand-in is the hero's ACTUAL square) and C's *ggx/*ggy
+    # (the walk goal) are SEPARATE: the tracking wave's arm (C
+    # 1882-1890) rewrites ggx BEFORE the gate, and the search reads
+    # mux/muy for the radius test (1347) and the finish rewrite
+    # (1444).  The `goal` parameter is the incoming ggx; hero_pos
+    # stays the hero's square.
+    hero_pos = hero.pos  # C's mux/muy (the standing stand-in)
+    ggx = goal if goal is not None else hero_pos  # C's *ggx/*ggy (1877)
     minr = SQSRCHRADIUS
     omx, omy = mon.pos
 
@@ -1689,7 +1701,8 @@ def wake_nearto_core(
     non-minion ``mtame`` pet in range answers the whistle --
     ``whistletime = world.turn`` (C's ``svm.moves``), which dog_move's
     whappr arm (dogmove.c 1040) then reads for 5 turns.  C's
-    ``mon_track_clear`` (4403) is dead (no tracking state).
+    ``mon_track_clear`` (4403) rides the petcall arm (the tracking
+    wave, PLAN-TRACK.md).
 
     Named skips: C's ``mfrozen`` carve-out (4391-4392 -- the port's
     wake effect clears only ``sleeping``, the standing
@@ -1737,7 +1750,9 @@ def wake_nearto_core(
 
             if other.mdata is not None and not is_minion(other.mdata):
                 edog(other).whistletime = world.turn
-            # C 4403: mon_track_clear -- dead (no tracking state)
+            # C 4403: mon_track_clear -- the pet's backtracking memory
+            # is forgotten on the whistle
+            mon_track_clear(other)
     return events
 
 
@@ -1950,11 +1965,29 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # 1893-1910 and may REWRITE appr through m_search_items' finish
     # tail, C 1441-1449).
     appr = _appr_computation(world, mon, rng)
+    # C 1882-1890: the tracking goal rewrite -- a monster that did
+    # NOT see the hero (C's should_see: dead in the port, no
+    # light-source state, so the arm is always live for a tracker)
+    # walks toward the hero's last FOOTPRINT instead of the hero.  C's
+    # arm sits BEFORE the search gate (1908) and rewrites the SAME
+    # ggx/ggy the search reads, so the port threads the track goal
+    # through monster_search_hook's goal parameter (C's *ggx
+    # out-parameter) and the search's goal answers ride on it.  The
+    # draw-free gettrack (track.c 41-58) answers None when no
+    # footprint is near the monster.
+    from .track import gettrack  # local import: track reads no cycle
+
+    track_goal: Optional[Pos] = None
+    if can_track(mon.mdata):
+        track_goal = gettrack(world, mon.pos[0], mon.pos[1])
     # C 1893-1910: the item search hook (the caller gate) -- the
     # peaceful side's rn2(10) draw, then m_search_items; a found item
     # becomes the walk goal, the own-square hit (done) skips the walk
-    # and goes straight to the pickup tail.
-    search = monster_search_hook(world, mon, rng, appr)
+    # and goes straight to the pickup tail.  C's ggx/ggy at the gate
+    # are the track-rewritten goal when one exists.
+    search = monster_search_hook(
+        world, mon, rng, appr, track_goal if track_goal is not None else hero.pos
+    )
     if search is not None and search[0]:
         # C 1430's MMOVE_DONE caller: postmov runs from the search hit
         # too, so the meat arms run here as well (C 1662's
@@ -1963,11 +1996,14 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
         return MMOVE_DONE, tail_events
     if search is not None:
         _done, goal, appr = search
+    elif track_goal is not None:
+        goal = track_goal
     else:
         goal = hero.pos  # C 1877: the caller's mux/muy init
     # C 1920: the candidate flag set
     flag = mon_allowflags(world, mon)
     poss, info = mfndpos(world, mon, flag)
+    omx, omy = mon.pos  # C 1855-1856's omx/omy (the tracking writer 2064)
     if not poss:
         # C 1928-1932: no candidates -- the defensive-item arms are
         # dead (no monster use-item machinery); MMOVE_NOMOVES
@@ -2003,9 +2039,26 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
             elif not better_with_displacing or _undesirable_disp(world, mon, pos):
                 continue
         if appr != 0:
-            # C 1961-1967: the mtrack avoid arm -- no port tracking
-            # state, dead
-            pass
+            # C 1961-1967: the mtrack avoid arm -- a candidate square
+            # the monster just left is skipped by the
+            # `rn2(4 * (cnt - j))` lottery.  C's guard is
+            # `jcnt = min(MTSZ, cnt - 1)` (1934) -- the walk reads at
+            # most that many memory slots; the die is spent ONLY on a
+            # remembered square, and a ZERO roll falls through to the
+            # next slot (C's nested if -- the square is skipped when
+            # ANY matching slot rolls nonzero).  C's `goto nxti`
+            # (1966) skips the WHOLE candidate: the port's `break`
+            # leaves the memory loop, so the skip rides a flag.
+            skip_sq = False
+            for j in range(min(MTSZ, len(poss) - 1)):
+                if j >= len(mon.mtrack):
+                    # C's zeroed slots never match a live square
+                    break
+                if pos == mon.mtrack[j] and _rn2(rng, 4 * (len(poss) - j)):
+                    skip_sq = True
+                    break
+            if skip_sq:
+                continue  # C 1966: nxti -- the candidate is skipped
         ndist = dist2(pos, goal)  # C 1969
         nearer = ndist < nidist
         # C 1971-1976's disjunction, in C's short-circuit order (the
@@ -2080,6 +2133,9 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # C 2053-2055: the move (remove_monster / place_monster are the
     # port's actor.pos assignment; msg_mon_movement is a named skip)
     mon.pos = (nix, niy)
+    # C 2064: the tracking memory -- the square the monster just left
+    # goes onto its mtrack (the tracking wave, PLAN-TRACK.md)
+    mon_track_add(mon, (omx, omy))
     # C 1509: postmov's mintrap -- the port's walk-onto trigger IS
     # check_traps (the 30% stand-in, the module docstring's named
     # model); its events precede the door arm's (C's order: the trap
@@ -2355,19 +2411,25 @@ def _postmov_door(world: World, mon: Monster, rng) -> List[Event]:
 
 
 def monster_search_hook(
-    world: World, mon: Monster, rng, appr: int = -1
+    world: World, mon: Monster, rng, appr: int = -1, goal: Optional[Pos] = None
 ) -> Optional[Tuple[bool, Pos, int]]:
     """C: monmove.c 1893-1906's caller gate + the walk-toward-the-find:
     the ``(!mpeaceful || !rn2(10))`` draw (HOSTILES SPEND NO DRAW --
     C's `!mtmp->mpeaceful` short-circuits the `!rn2(10)`), then
     ``m_search_items``; the returned goal is the square the monster's
     move logic walks toward (C's `*ggx/*ggy` -- the found item's
-    square, or the hero's square when the search found nothing),
+    square, or the caller's goal when the search found nothing),
     `done` is C's TRUE return (the own-square hit: the caller skips
     the walk and goes straight to the pickup tail), and `appr` is C's
     out-parameter (the finish tail may REWRITE it -- a fleeing
     monster that finds loot marks appr = 1, C 1444-1449; the caller
     passes the 1859-1874 value it computed BEFORE the gate).
+
+    The `goal` parameter is C's `*ggx/*ggy` AT THE GATE (1908): the
+    caller's mux/muy init -- or the tracking wave's track-rewritten
+    goal (C 1882-1890 runs BEFORE the gate and rewrites the same
+    variables).  None falls back to the hero's square (the mux/muy
+    stand-in).
 
     The combat skip LANDED (C 1894-1906): when the monster is LINED UP
     on the hero (`m_lined_up`) within throwing range, an APPROACHING
@@ -2399,7 +2461,11 @@ def monster_search_hook(
     # boulder arms either).
     if appr == 1 and _in_line(world, mon):
         return None
-    done, goal, appr = m_search_items(world, rng, mon, world.hero.pos, appr)
+    # C's *ggx/*ggy at the gate (the track-rewritten goal when one
+    # exists -- the tracking wave); the hero's square is the mux/muy
+    # stand-in
+    gate_goal = goal if goal is not None else world.hero.pos
+    done, goal, appr = m_search_items(world, rng, mon, gate_goal, appr)
     return (done, goal, appr)
 
 
@@ -2478,6 +2544,46 @@ def monster_pickup_hook(world: World, mon: Monster, rng) -> Tuple[List[Event], i
 # C: global.h 135's LARGEST_INT -- the mon_catchup_elapsed_time
 # paranoia clamp (dog.c 646-649).
 LARGEST_INT = 32767
+
+
+# ------------------------------------------------------------
+# the tracking memory (the tracking wave, PLAN-TRACK.md)
+# ------------------------------------------------------------
+
+# C: monst.h 116's MTSZ -- the per-monster track memory depth.
+MTSZ = 4
+
+
+def mon_track_add(mon: Monster, pos: Pos) -> None:
+    """C: mon_track_add (monmove.c 76-86) -- push the square the
+    monster just left onto its memory (newest FIRST, the 4-deep shift;
+    C's loop runs the whole MTSZ array -- the port's list is capped at
+    MTSZ entries, the tail drops off exactly like C's slot 3).
+    Writers: the two walk tails (m_move 2064, dog_move 1315) and
+    (through ``rloc_to``) C's teleport move.  DRAW-FREE."""
+    mon.mtrack.insert(0, pos)
+    del mon.mtrack[MTSZ:]
+
+
+def mon_track_clear(mon: Monster) -> None:
+    """C: mon_track_clear (monmove.c 88-92) -- zero the memory.
+    Writers today: the flee tail (``scrolls._monflee_untimed``) and
+    ``rloc_to`` (C: teleport.c 1683); C's clone (makemon.c 896) and
+    vault (vault.c 230) callers stay named skips (no clone_mon, no
+    vaults).  DRAW-FREE."""
+    mon.mtrack.clear()
+
+
+def can_track(ptr: Optional[PerMonst]) -> bool:
+    """C: can_track (mondata.c 621-628) -- can the monster track well?
+    The Excalibur arm (625) is dead (no artifacts); the live test is
+    the row's EYES.  A flat-stat demo monster (no row) answers True:
+    C's ``haseyes`` reads a real row's flags and the demo kinds all
+    carry eyes (the standing flat-stat rule -- mmove never runs on one
+    anyway).  DRAW-FREE."""
+    if ptr is None:
+        return True
+    return not bool(ptr.mflags1 & M1_NOEYES)
 
 
 def set_mon_lastmove(mon: Monster, turn: int) -> None:
@@ -2659,17 +2765,21 @@ __all__ = [
     "MMOVE_MOVED",
     "MMOVE_NOTHING",
     "MMOVE_NOMOVES",
+    "MTSZ",
     "OPENDOOR",
     "PRACTICAL_CLASSES",
     "SQSRCHRADIUS",
     "UNLOCKDOOR",
     "can_carry",
+    "can_track",
     "can_touch_safely",
     "curr_mon_load",
     "max_mon_load",
     "mfndpos",
     "m_search_items",
     "mon_catchup_elapsed_time",
+    "mon_track_add",
+    "mon_track_clear",
     "mmove",
     "set_mon_lastmove",
     "update_mlstmv",

@@ -102,6 +102,7 @@ from .types import (
 )
 from .vision import m_can_see_u, vision_recalc
 from .weapon import BOLT_LIM
+from .track import settrack
 from .wield import dotwoweapon, dowield, doquiver_core, doswapweapon
 from .worn import can_wear, doddoremarm, dotakeoff, dowear
 from .zap import use_wand
@@ -417,6 +418,13 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
     # monster that acted this turn is refilled for the NEXT one (C's
     # order).  Draw-free for the flat-stat demo monsters (no mdata).
     refill_movement(world, rng)
+
+    # C: settrack() (allmain.c 243, the moveloop's round block --
+    # after the hero's action and the monster phase): the hero's
+    # POST-action square goes onto the footprint track the tracking
+    # wave's readers (core.track.gettrack) answer from.  The
+    # ring-of-stealth gate lives inside (track.c 26-28).  DRAW-FREE.
+    settrack(world)
 
     world.turn += 1
     return _finish(world, events)

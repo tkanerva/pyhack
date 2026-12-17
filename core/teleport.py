@@ -98,6 +98,11 @@ def rloc_to(world: World, mon: Monster, pos: Pos, msg: bool = True) -> List[Even
         # C 1658-1659: "that was easy" -- no move, no message
         return events
     old_pos = mon.pos
+    # C 1683: mon_track_clear -- a teleported monster forgets the
+    # squares it recently left (the tracking wave, PLAN-TRACK.md)
+    from .monmove import mon_track_clear  # local import: cycle breaker
+
+    mon_track_clear(mon)
     name = mon.name
     vanishes = False
     if msg and can_see(world, old_pos):

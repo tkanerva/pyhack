@@ -13,7 +13,49 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 90, the catchup wave): PLAN-CATCHUP.md is
+**Current tree state (Wave 91, the tracking wave): PLAN-TRACK.md is
+LANDED -- C's tracking system landed end to end: the new
+`core/track.py` (`settrack` / `gettrack` / `hastrack`, track.c
+14-72) over the new `World.utrack` (newest LAST) + `World.utpnt`
+(C's NEARDATA globals become World state); `Monster.mtrack` (C's
+`mtmp->mtrack`, monst.h 116-118, MTSZ 4 -- the backtracking memory,
+newest FIRST) with `core.monmove`'s `mon_track_add` /
+`mon_track_clear` / `can_track` (mondata.c 621-628 -- the Excalibur
+arm dead, the eyes test live).  The WRITERS are wired: `settrack` at
+the step's round block (C's allmain.c 243 -- the POST-action square,
+the ring-of-stealth gate reads the worn rings); `mon_track_add` at
+BOTH walk tails (m_move 2064, dog_move 1315); `mon_track_clear` at
+the `monflee` tail (the scare-monster flee, C 528-529), `rloc_to`
+(C teleport.c 1683) and the petcall wake (C 4403).  The READERS are
+wired: the `m_move` goal rewrite (C 1882-1890 -- a tracker that did
+not see the hero walks toward the hero's last FOOTPRINT; C's arm
+rewrites the SAME `ggx/ggy` the search gate reads, so the port
+threads it through `monster_search_hook`'s new `goal` parameter and
+`m_search_items`'s incoming-goal parameter -- the hero's square
+stays the `mux/muy` stand-in), the m_move backtracking lottery
+(C 1961-1967, `rn2(4 * (cnt - j))`), the `dog_goal` gettrack head
+(C 613-643 -- the track square becomes the goal and clears `ogoal`,
+the miss falls through to the Wave-80 reuse arm) and the dog_move
+backtracking lottery (C 1248-1254, `rn2(MTSZ * (k - j))`).  Named
+skips (each with its C span): `initrack` / `save_track` /
+`rest_track` (track.c 74-105 -- no save format), `can_track`'s
+Excalibur arm (mondata.c 625 -- no artifacts), the `mtrack`-slot
+OVERLOADS of the migration system (dog.c 453-459 / 915-927 --
+`mon_arrive` stays unported), the wizard-mode readers (wizcmds.c
+1596-1599).  **The bug the mutation checks caught:** the first port
+of both backtracking lotteries signalled the skip with a `break`
+inside the MEMORY loop -- which only exited the memory loop, never
+the candidate loop (C's `goto nxti` skips the WHOLE candidate); the
+mmove mutation check turned NOTHING and the pin exposed it (the port
+now rides a `skip_sq` flag + `continue`, PLAN-TRACK.md §4).
+**Draw discipline:** the two lotteries are C's own and gated (only a
+remembered square spends a die); `gettrack` / `hastrack` / the
+writers are draw-free; no pinned `SeqRng` budget moved.  Suite
+**2669 -> 2687 green** (18 new pins in tests/test_track.py); mypy
+179 files, flake8, black clean.  Seven mutation checks, each turned
+exactly its pins and was restored.
+
+**Previous round (Wave 90, the catchup wave): PLAN-CATCHUP.md is
 LANDED -- the `mon_catchup_elapsed_time` / `mon_catchup` machinery
 (dog.c 630-727) landed in `core/monmove.py`: `Monster.lastmove`
 (C's `mlstmv`, the move clock) + the catchup trio
@@ -2522,6 +2564,23 @@ TrapType lacks (it lands with the polymorph wave).
   Also: the pytest runner's `paths` are relative to the WORKSPACE
   root, not the project — pass `pyhack/tests/test_x.py` with
   `project_root=pyhack`, or omit `paths` for the whole suite.
+  **UPDATE (Wave 91): the `paths` parameter is BROKEN this round** —
+  `pyhack/tests/test_x.py` resolved to
+  `/Users/topik/llm_workspace/pyhack/tests/test_track.py` (NOT
+  FOUND) and `tests/test_x.py` resolved to
+  `/Users/topik/llm_workspace/tests/test_track.py` (also NOT
+  FOUND); the runner's sandbox root (`/work`) does not match the
+  workspace the file tools see.  **Just omit `paths`** (the whole
+  suite runs in ~19s) and use `keyword=` to narrow (the
+  `keyword=track` run above selected exactly the new pins).  Do NOT
+  burn calls retrying path variants.
+  (8) **The mutation check is the only thing that catches the
+  `goto`-shape bug**: a `break` that exits the WRONG loop (the memory
+  loop instead of the candidate loop) compiles, runs and passes every
+  pre-existing test — only a neutering mutation that turns NOTHING
+  exposes it.  When a mutation check turns nothing, suspect the FIXTURE
+  first (the remembered square may not be the selected one), then the
+  CODE (the loop shape).  PLAN-TRACK.md §4 records the instance.
 
 ## 5. Next steps
 
@@ -2548,10 +2607,12 @@ system (the poison / quest / grow_up / polymorph / cham waves).
 -- `Monster.lastmove` + the catchup trio + the level-revisit hook in
 `core/stairs.py`'s getlev half (C: restore.c 1238-1254).  The
 thrown-food taming caller's dependency is GONE.  `mon_arrive`'s
-migration half stays unported (no migrating monsters).  The next
-writable candidates, in priority order: the monmove follow-ups below,
-the seven scroll `seffects()` STUBs, the small items below, and the
-`mtrack` backtracking arm (the tracking-state wave).
+migration half stays unported (no migrating monsters).  The tracking
+wave LANDED in Wave 91 (see §2 -- PLAN-TRACK.md: `core/track.py` +
+`Monster.mtrack` + the m_move / dog_move readers + the writer
+wiring; the `mtrack` backtracking arm is DONE).  The next writable
+candidates, in priority order: the monmove follow-ups below, the
+seven scroll `seffects()` STUBs, the small items below.
 
 **The hunger wave's follow-ups it did NOT take (named, with owners):**
 C 388's `stop_occupation` (the occupation-interrupt intent -- the
@@ -2692,7 +2753,9 @@ egg / tin food rows of `dogfood` (the typed-egg wave — LANDED as
 Wave 89), the `mon_catchup_elapsed_time` / `mon_catchup` machinery
 (dog.c 630-727 — LANDED as Wave 90, PLAN-CATCHUP.md; the thrown-food
 taming caller's dependency is gone), and the
-`mtrack` backtracking arm (the tracking-state wave — still open).  The meat wave's follow-ups it did NOT
+`mtrack` backtracking arm (LANDED as Wave 91, PLAN-TRACK.md — the
+whole tracking system: `core/track.py`, `Monster.mtrack`, the m_move /
+dog_move readers, the writer wiring).  The meat wave's follow-ups it did NOT
 take (all named skips of the Wave-70 arms): `revive_corpse` (the Rider
 revival — needs the timeout.c / revival machinery), the polyfood /
 mlevelgain / slimer / deadmimic / quickmimic arms (the polymorph +

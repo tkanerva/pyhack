@@ -756,16 +756,18 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    nothing implemented"): the single biggest source of named skips
    (`poly_when_stoned`, `slimer`, the chameleon / mimic rows, the
    polymorph trap), so it keeps costing the most while it is open.
-5. **The monster-AI residues** (the named skips of Waves 60-90): the
+5. **The monster-AI residues** (the named skips of Waves 60-91): the
    `u.uswallow` head of `m_move` (monmove.c 1853-1854 -- needs the
    swallow machinery; porting the gate alone would be dead code),
-   the `mtrack` backtracking (the tracking state), `revive_corpse`
-   (the timeout.c wave), the `mstun` write (no monster-stun field),
-   `domonnoise`, and the `setmangry` anger bookkeeping.  The
-   catchup machinery LANDED with Wave 90 (PLAN-CATCHUP.md --
-   `mon_catchup_elapsed_time` + the `mlstmv` clock writers + the
-   level-revisit hook); `mon_arrive`'s migration half stays unported
-   (no migrating monsters).  The `dogfood` residues of Wave 89 stay
+   `revive_corpse` (the timeout.c wave), the `mstun` write (no
+   monster-stun field), `domonnoise`, and the `setmangry` anger
+   bookkeeping.  The catchup machinery LANDED with Wave 90 (PLAN-
+   CATCHUP.md -- `mon_catchup_elapsed_time` + the `mlstmv` clock
+   writers + the level-revisit hook); the tracking system LANDED
+   with Wave 91 (PLAN-TRACK.md -- `core/track.py` + `Monster.mtrack`
+   + the m_move / dog_move readers + the writer wiring);
+   `mon_arrive`'s migration half stays unported (no migrating
+   monsters).  The `dogfood` residues of Wave 89 stay
    named (the `opoisoned` head, `is_quest_artifact`, the royal jelly's
    `grow_up` half, the polyfood MANFOOD arm, the garlic arm's
    `is_vampshifter` disjunct) -- each waits on its own system (the

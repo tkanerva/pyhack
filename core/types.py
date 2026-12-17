@@ -1347,6 +1347,18 @@ class Monster:
     # C: mtmp->mstrategy -- the STRAT_WAITFORU / STRAT_CLOSE /
     # STRAT_APPEARMSG bits of the M3_* flags
     mstrategy: int = 0
+    # C: mtmp->mtrack (monst.h 116-118, MTSZ = 4) -- the monster's
+    # memory of the squares it recently stood on (newest FIRST), the
+    # backtracking memory: mon_track_add shifts and stamps index 0,
+    # mon_track_clear zeroes it, and the walk arms of m_move (1961-1967)
+    # and dog_move (1248-1254) skip a candidate square the monster just
+    # left (the rn2(4 * (cnt - j)) lottery).  Readers today: the two
+    # walk arms (the tracking wave, PLAN-TRACK.md); C's migration
+    # readers (dog.c 453-459 / 915-927 -- the mtrack-slot overload) stay
+    # unported (no migrating monsters).  C's default is four zeroed
+    # coords -- (0, 0) squares no live walk offers, so the port's empty
+    # list is equivalent.
+    mtrack: List[Pos] = field(default_factory=list)
     # C: mtmp->mgoal (monmove.c 1783-1784 reads it -- the covetous arm's
     # intruder head: a covetous monster attacks whatever monster stands
     # ON its remembered goal square).  The per-monster goal memory (the
@@ -1545,6 +1557,19 @@ class World:
     # invlet_constant behaviour, PLAN-INVENT.md decision 5).  -1 before
     # the first assignment (C: reset_globals).
     lastinvnr: int = -1
+    # C: utrack[] / utpnt (track.c 9-37) -- the HERO's footprint track:
+    # every round the moveloop's settrack() (allmain.c 243) stamps the
+    # hero's post-action square (gated on no ring of stealth).  The
+    # port's list is newest-LAST (C's ring runs utpnt forward and
+    # gettrack walks it backward); utpnt is C's own counter that keeps
+    # counting past UTSZ (the port's list stays capped at UTSZ entries
+    # -- C's index-UTSZ slot is written past the array and never read,
+    # the PLAN-TRACK.md note).  Readers: gettrack / hastrack
+    # (core.track -- the tracking wave, PLAN-TRACK.md): the m_move goal
+    # rewrite (monmove.c 1882-1890) and the dog_goal follow arm
+    # (dogmove.c 613-643).
+    utrack: List[Pos] = field(default_factory=list)
+    utpnt: int = 0
     # the hero's last-seen encumbrance level (C: go.oldcap, the global
     # encumber_msg compares against and updates, pickup.c 1981-2024):
     # core.pickup.encumber_msg reads it against near_capacity() and

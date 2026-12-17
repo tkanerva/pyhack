@@ -912,8 +912,10 @@ def _seffect_scare_monster(world: World, mon: Monster, scroll: Item) -> List[Eve
         monflee subset with C's fleetime 0: the UNTIMED flee (`!first
         || !mflee` is always true for first == FALSE, so the body runs;
         `!fleetime` zeroes mfleetim; fleemsg FALSE so NO "turns to
-        flee" line prints), then mflee = 1.  C's ustuck release, the
-        Vrock gas cloud and the mon_track_clear are named skips.
+        flee" line prints), then mflee = 1 and the tail's
+        mon_track_clear (C 528-529 -- the fleeing monster forgets its
+        recent squares).  C's ustuck release and the Vrock gas cloud
+        are named skips.
       - `!mtmp->mtame`: ct++ -- "pets don't laugh at you" (C 1473-
         1474).  Read off `Monster.mtame` (core.tame.tamedog is the
         writer, Wave 68), so a tame pet no longer counts as a witness:
@@ -976,10 +978,15 @@ def _monflee_untimed(mon: Monster) -> None:
     """C: monflee(mtmp, 0, FALSE, FALSE) (monmove.c 462-530), the
     scroll's fleetime-0 subset: `!first` makes the body run, `!fleetime`
     zeroes mfleetim (C: "don't lose untimed scare"), fleemsg FALSE
-    prints NOTHING, mflee = 1.  C's u.ustuck release / Vrock gas cloud /
-    mon_track_clear are named skips."""
+    prints NOTHING, mflee = 1, and the tail's `mon_track_clear` (C
+    528-529 -- "ignore recently-stepped spaces when made to flee")
+    drops the backtracking memory (the tracking wave, PLAN-TRACK.md).
+    C's u.ustuck release / Vrock gas cloud are named skips."""
+    from .monmove import mon_track_clear  # local import: cycle breaker
+
     mon.mfleetim = 0
     mon.mflee = 1
+    mon_track_clear(mon)
 
 
 def _seffect_remove_curse(world: World, mon: Monster, scroll: Item, rng) -> List[Event]:

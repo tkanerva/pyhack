@@ -5,6 +5,78 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 91: the tracking wave — PLAN-TRACK (2687 green)
+
+**Why:** HANDOFF §5's first writable candidate after the catchup
+wave (the L3 trampoline stays deliberately deferred): C's tracking
+system end to end — the hero's footprint track (src/track.c), the
+per-monster `mtrack` memory (monmove.c 76-92) and every reader C
+has (the `m_move` goal rewrite + backtracking lottery, the
+`dog_goal` gettrack head + the pet backtracking lottery, the
+`monflee` / `rloc_to` tail clears).
+
+**What landed (suite 2669 -> 2687 green — 18 new pins in
+`tests/test_track.py`; mypy 179 files, flake8, black clean):**
+
+1. **`core/track.py`** (new): `settrack` / `gettrack` / `hastrack`
+   (track.c 14-72) over the new `World.utrack` (newest LAST) +
+   `World.utpnt` — C's NEARDATA globals become World state (the
+   architecture's rule).  C's `utpnt++`-past-UTSZ slot (written past
+   the array, never read) is the port's capped list + counter.
+   `initrack` / `save_track` / `rest_track` stay named skips (no
+   save format).
+2. **`Monster.mtrack`** (types.py): C's `mtmp->mtrack` (monst.h
+   116-118, MTSZ 4) — the backtracking memory, newest FIRST.  The
+   shape ledger's SHARED group carries it (the tripwire fired).
+   `core.monmove` gained `mon_track_add` / `mon_track_clear` /
+   `can_track` (mondata.c 621-628 — the Excalibur arm dead, the
+   eyes test live; a flat-stat row answers True).
+3. **The writers wired**: `settrack` at the step's round block
+   (C's allmain.c 243 — after the hero's action and the monster
+   phase, the POST-action square; the ring-of-stealth gate reads the
+   worn rings); `mon_track_add` at BOTH walk tails (m_move 2064,
+   dog_move 1315); `mon_track_clear` at the `monflee` tail (the
+   scroll of scare monster's flee, C 528-529), `rloc_to` (C
+   teleport.c 1683) and the petcall wake (C 4403).
+4. **The readers wired**: the `m_move` goal rewrite (C 1882-1890 —
+   a tracker that did not see the hero walks toward the hero's last
+   FOOTPRINT; C's arm rewrites the SAME `ggx/ggy` the search gate
+   reads, so the port threads it through `monster_search_hook`'s new
+   `goal` parameter and `m_search_items`'s incoming-goal parameter —
+   the hero's square stays the `mux/muy` stand-in); the m_move
+   backtracking lottery (C 1961-1967, `rn2(4 * (cnt - j))`); the
+   `dog_goal` gettrack head (C 613-643 — the track square becomes
+   the goal and clears `ogoal`; the miss falls through to the Wave-80
+   reuse arm); the dog_move backtracking lottery (C 1248-1254,
+   `rn2(MTSZ * (k - j))`).
+
+**The bug the mutation checks caught:** the first port of both
+backtracking lotteries signalled the skip with a `break` inside the
+MEMORY loop — which only exited the memory loop, never the candidate
+loop (C's `goto nxti` skips the WHOLE candidate).  The mmove
+mutation check turned NOTHING and the pin exposed it; the port now
+rides a `skip_sq` flag + `continue` (PLAN-TRACK.md §4).
+
+**Draw discipline held:** the two lotteries are C's own and gated
+(only a remembered square spends a die); `gettrack` / `hastrack` /
+the writers are draw-free.  No pinned `SeqRng` budget moved (the
+whole suite stayed green across the wave).
+
+**Fixture facts the wave forced (PLAN-TRACK.md §6):** the goal
+rewrite rides INTO the search (the `monster_search_hook` `goal`
+parameter); the dog-walk fixture's rng shape (a `_WalkRng`-style rng
+keeps the wander arms silent — the backtracking die is the FIRST die
+a >5-tile walk spends); `MoveCommand(0, 0)` is NOT a wait (the melee
+arm fires — a no-op turn is `WaitCommand()`); the port's `ScrollType`
+member is `SCARE_MONSTER` (no `SCR_` prefix).
+
+**Mutation checks (each restored, re-verified):** the goal-rewrite
+gate -> exactly its pin; the mmove backtracking lottery -> exactly
+its pin; the dog backtracking lottery -> exactly its pin; the
+dog_goal gettrack head -> exactly its pin; the step's settrack
+writer -> exactly its pin; the monflee tail clear -> exactly the
+scare pin; the rloc_to clear -> exactly the rloc pin.
+
 ## Wave 90: the catchup wave — PLAN-CATCHUP (2669 green)
 
 **Why:** HANDOFF §5's first writable candidate after the typed-food

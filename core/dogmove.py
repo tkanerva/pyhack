@@ -1069,8 +1069,7 @@ def dog_goal(
     and the goal tail (612-646: the ``ogoal`` reuse / clear arms, the
     ``in_masters_sight`` read).
 
-    The named skips: the ``gettrack`` head (616-621 -- dead, no
-    tracking state), the ``do_clear_area`` FARAWAY walk (630-641 --
+    The named skips: the ``do_clear_area`` FARAWAY walk (630-641 --
     the memory WRITER: the port's vision ``do_clear_area`` caps its
     radius at MAX_RADIUS, C asks for 9, and the walk would read the
     port's sight model where C reads door / corridor reachability --
@@ -1080,6 +1079,11 @@ def dog_goal(
     IS live (the Wave-79 ``droppables``), but the food rows the arm
     ranks APPORT are unported), the steed head (497-498 -- no steeds),
     the magic-portal closer (594-604 -- dead, no portals).
+
+    The tracking wave (PLAN-TRACK.md) landed the ``gettrack`` head
+    (613-643): a hero track near the dog's own square replaces the
+    hero goal and clears ``ogoal``; the miss falls through to the
+    Wave-80 reuse arm (C's own order).  DRAW-FREE.
     """
     hero = world.hero
     ed = edog(mon)  # C's `struct edog *edog` parameter (MONS edog extra)
@@ -1173,14 +1177,24 @@ def dog_goal(
     if mon.confused:
         appr = 0
     # C 612-646: the goal tail -- when the goal IS the hero's square and
-    # the hero is OUT of the dog's sight, the dog assumes its master has
-    # not moved far and reuses the remembered square (`ogoal`), once.
-    # C's gettrack head (616-621) is dead (no tracking state); the
-    # `do_clear_area` FARAWAY walk (630-641 -- the memory writer) is a
-    # named skip (the docstring), so the fallback is C 635-637's own:
+    # the hero is OUT of the dog's sight, the dog tracks the hero's
+    # FOOTPRINTS (the gettrack head, 613-621 -- the tracking wave,
+    # PLAN-TRACK.md); on a miss it assumes its master has not moved far
+    # and reuses the remembered square (`ogoal`), once (Wave 80).
+    # The `do_clear_area` FARAWAY walk (630-641 -- the memory writer) is
+    # a named skip (the docstring), so the fallback is C 635-637's own:
     # the goal stays the hero's square.
     if goal == hero.pos and not in_masters_sight:
-        if ed.ogoal is not None and ed.ogoal != mon.pos:
+        from .track import gettrack  # local import: track reads no cycle
+
+        omx, omy = mon.pos  # C 616's gettrack(omx, omy)
+        cp = gettrack(world, omx, omy)
+        if cp is not None:
+            # C 617-621: the track square becomes the goal and the
+            # remembered square is dropped
+            goal = cp
+            ed.ogoal = None
+        elif ed.ogoal is not None and ed.ogoal != mon.pos:
             # C 624-628: reuse the remembered square, then clear it
             goal = ed.ogoal
             ed.ogoal = None
@@ -1224,11 +1238,13 @@ def dog_move(
         MMOVE_DONE,
         MMOVE_MOVED,
         MMOVE_NOTHING,
+        MTSZ,
         _postmov_door,
         _should_displace,
         _undesirable_disp,
         mfndpos,
         mon_allowflags,
+        mon_track_add,
         monster_pickup_hook,
     )
     from .mhitm import mattackm  # local import: mhitm reads no cycle
@@ -1454,8 +1470,27 @@ def dog_move(
         # when it saw a cursed item and has an uncursed alternative
         if _cursed_object_at(world, pos) and uncursedcnt > 0 and _rn2(rng, 13):
             continue
-        # C 1243-1254: the mtrack backtracking arm -- dead (no tracking
-        # state)
+        # C 1243-1254: the mtrack backtracking arm -- a candidate the
+        # pet just left is skipped by the `rn2(MTSZ * (k - j))`
+        # lottery (the tracking wave, PLAN-TRACK.md).  C's gate is
+        # `!mleashed && distmin(mon, hero) > 5` (the leash arm dead);
+        # `k` is the edog pet's uncursedcnt else cnt (the port's
+        # len(poss)); C's own walk guard `j < MTSZ && j < k - 1` --
+        # the edog-pet variant can stop at ONE memory slot when
+        # uncursedcnt is 1.  The die is spent ONLY on a remembered
+        # square (C's nested if); a zero roll falls through.
+        if distmin(mon.pos, hero.pos) > 5:
+            k = uncursedcnt if mon.edog is not None else len(poss)
+            skip_sq = False
+            for j in range(min(MTSZ, k - 1)):
+                if j >= len(mon.mtrack):
+                    # C's zeroed slots never match a live square
+                    break
+                if pos == mon.mtrack[j] and _rn2(rng, MTSZ * (k - j)):
+                    skip_sq = True
+                    break
+            if skip_sq:
+                continue  # C 1253: nxti -- the candidate is skipped
         # C 1256-1266: the selection disjunction -- the j > 0 arm's
         # wander dice are guarded by `!whappr` (C 1258, Wave 80): a
         # freshly-whistled pet never takes a step AWAY from its goal on
@@ -1507,7 +1542,8 @@ def dog_move(
         # `wasseen = canseemon(mtmp)` pre-read fed the cursemsg line --
         # dead with it (dog_eat's own ladder reads the sight itself)
         mon.pos = (nix, niy)
-        # C 1315: the mon_track_add -- dead (no tracking state)
+        # C 1315: the tracking memory -- the square the pet just left
+        mon_track_add(mon, (omx, omy))
         if do_eat and eat_item is not None:
             # C 1320-1323: the deferred eat -- the pet eats the food it
             # walked onto (C's dog_eat with the OLD square as <x, y> --
