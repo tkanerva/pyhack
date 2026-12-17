@@ -5,6 +5,63 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 95: the kick encumbrance-clumsy computation — SKIP_AUDIT §1 #5 (2705 green)
+
+**Why:** HANDOFF §5's next-writable candidates point at the
+REMAINING SKIP_AUDIT §1 "reachable NOW" rows in order; #4 closed
+with Wave 94, and #5 is `kick_monster`'s encumbrance clumsy
+computation (dokick.c 225-248) — the audit named `invent.inv_weight`
+/ `weight_cap` (Wave 26) as the machinery that made it reachable.
+
+**What landed (suite 2700 -> 2705 green — 5 new pins in
+`tests/test_kick.py`; mypy 180 files, flake8, black clean):**
+
+1. **`core/kick.py`** gained `_encumbrance_clumsy` — C 225-248
+   verbatim: `i = -inv_weight()` / `j = weight_cap()` (the port's
+   invent group, the same negative-below-cap convention), C's band
+   table as its own comment (70-80% -> 1/4 no-damage then 1/3
+   clumsy; 80-90% -> 1/3 then 1/2; 90-100% -> 1/2 then ALWAYS), the
+   no-damage `return` spends the kick with C's line and NO damage.
+   The `martial()` rescue (`goto doit`) and `passive()` stay named
+   skips (C's false / no counterattack).
+2. **`kick_monster`** threads the flag: the block draw's modulus is
+   C's `rn2(clumsy ? 3 : 4)`, `_can_block` gained the
+   `(clumsy || !bigmonst)` disjunct (C 257 — a clumsy hero's kick is
+   blockable even by a BIG monster), the block line carries C's
+   `"clumsy "` prefix (C 262-264), and `kickdmg` gained the
+   `clumsy: bool = False` parameter with C 45-46's `dmg //= 2`
+   (the default keeps the world-free direct-call shape).
+3. **Draw discipline:** the wave ADDS dice only above the 70%
+   capacity line (the band gate is draw-free); every existing pinned
+   `SeqRng` budget is below the line or unencumbered — byte-
+   identical, no re-grounded pin.
+
+**Mutation checks:** the 70% gate `<` -> `<=` -> exactly the
+boundary pin (i = 195 = j*3/10, the empty budget trips); the j/10
+coin gate `<` -> `<=` -> exactly the j/10 boundary pin; the
+`(clumsy || !bigmonst)` disjunct dropped -> exactly the ogre pin;
+the halving zeroed instead -> exactly the 2 halving pins; the
+no-damage return dropped -> exactly the spend pin (the empty budget
+trips).  The block-modulus `rn2(3 if clumsy else 4)` -> `rn2(4)`
+mutation turned NOTHING — a DOCUMENTED MASKED gate under `SeqRng`:
+`_rnl` goes through `randint(0, n-1)` and SeqRng's `randint` pops
+the preset WITHOUT clamping, so the modulus never changes the
+returned die (a 0 is falsy either way); a real `random.Random` would
+see the difference — recorded for the next round.
+
+**Fixture facts pinned:** C's `i` is POSITIVE below capacity
+(`i = -inv_weight()`), so the band fixtures carry a POSITIVE filler
+weight (i = 650 - carried for the demo hero's cap); the [90-100%)
+band's clumsy coin CANNOT be lost (C 244-245's always-TRUE arm —
+no die); the goblin fixture is FLAT (no PerMonst row) so the block
+check spends no die (the flat-monster pin's shape) — the clumsy-block
+pin carries a real row (the ogre, MZ_LARGE).
+
+**Tooling note:** the pytest runner's `paths` parameter resolved
+BOTH ways this round (`pyhack/tests/...` not found from the pyhack
+root; `tests/...` resolved to the WORKSPACE root) — omit `paths`
+and narrow with `keyword=` (the standing lesson, re-confirmed).
+
 ## Wave 94: the breamm pet-hunger arm — SKIP_AUDIT §1 #4 (2700 green)
 
 **Why:** HANDOFF §5's next-writable candidates point at the

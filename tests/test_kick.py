@@ -19,12 +19,19 @@ spelled out in each docstring):
   - the monster half: "You kick the X.", the unconditional block draw
     (C's leftmost `&&` term), the block line, and kickdmg's
     rnd((STR+DEX+CON)/15) as a DamageEvent intent;
+  - the encumbrance clumsy computation (Wave 95, dokick.c 225-248):
+    the 70% band gate, the no-damage lottery and its spend, the
+    always-clumsy [80%-90%) band (the j/10 BOUNDARY), the kickdmg
+    halving, and the clumsy block terms (the rn2(3) modulus, the
+    big-monster disjunct, the "clumsy " line);
   - the object half: the pit refusal (with find_trap), the boulder
     ouch, "Thump!", the one-off split, the KICKED_WEAPON flight, the
     thitmonst hand-off and the throw landing chain;
   - the choke point: step() runs the events through
     rules.process_events (the dothrow pattern) and spends the turn.
 """
+
+from typing import Optional
 
 from conftest import (
     SeqRng,
@@ -37,8 +44,9 @@ from conftest import (
 )
 from core.commands import KickCommand
 from core.events import DamageEvent, GameOverEvent, MessageEvent, TrapSeenEvent
+from core.invent import weight_cap
 from core.kick import dokick
-from core.monst import MONS, PM_HUMAN
+from core.monst import MONS, PM_HUMAN, PM_OGRE
 from core.objects import ObjClass, ObjType
 from core.step import step
 from core.types import (
@@ -523,6 +531,132 @@ def test_kick_costs_a_turn_and_the_damage_lands():
     assert w.turn == turn0 + 1
     assert w.hero.hp == 25 - 2
     assert any(isinstance(e, MessageEvent) for e in events)
+
+
+# ------------------------------------------------------------
+# the encumbrance clumsy computation (Wave 95 -- SKIP_AUDIT §1 #5;
+# C: kick_monster's 225-248 + kickdmg's halving + the block
+# condition's clumsy terms, dokick.c 257 / 262-264)
+# ------------------------------------------------------------
+
+
+def _loaded(w, i: int, quan: int = 1, owt: Optional[int] = None) -> Item:
+    """Pack the hero with one filler so C's `i` lands on `i`
+    (C 225: ``i = -inv_weight()`` -- POSITIVE below capacity: a
+    carried fraction of the demo hero's 650-unit cap of i = 650 -
+    carried puts him in C's band table; the hand-built filler is the
+    test_pickup_capacity `_carried` shape).  `owt` overrides the
+    per-unit weight (`inv_weight` sums `it.owt` raw)."""
+    cap = weight_cap(w.hero)
+    it = Item(
+        id="filler_0",
+        otype=ObjectType.FOOD,
+        name="filler",
+        quan=quan,
+        owt=owt if owt is not None else (cap - i) // quan,
+    )
+    it.carrier = "player"
+    w.items[it.id] = it
+    w.hero.inventory.append(it)
+    return it
+
+
+def test_over_ninety_percent_can_spend_the_kick_on_no_damage():
+    """C 236-242's [90%-100%) band: j=650, i=32 (95% carried) --
+    the no-damage lottery is rn2(2) and a 0 spends the kick with C's
+    line and NO damage (C's `return` -- the kick never reaches "You
+    kick the X.")."""
+    w = _world(monsters=[make_monster("goblin", pos=(7, 4))])
+    _loaded(w, 32)
+    events = dokick(w, "player", 1, 0, SeqRng(0))
+    assert _messages(events) == ["Your clumsy kick does no damage."]
+    assert not _damages(events)
+
+
+def test_the_no_damage_lottery_can_lose_in_every_band():
+    """C 237's loss arm + C 246-247's clumsy coin, ONE row per band
+    (C's table: [70-80%) -> rn2(4) then rn2(3); [80-90%) -> rn2(3)
+    then rn2(2); [90-100%) -> rn2(2) then the ALWAYS-TRUE clumsy arm
+    -- the coin CANNOT be lost there).  The die SEQUENCE (the modulus
+    per band) is the pin: a mis-read band spends a different die and
+    the budget trips.  (The goblin fixture is FLAT -- no PerMonst row
+    -- so the block check does not run and spends no die, the
+    flat-monster pin's documented shape.)"""
+    # [70%-80%): i=162 (75% carried) -- rn2(4), then rn2(3), clean
+    w = _world(monsters=[make_monster("goblin", pos=(7, 4))])
+    _loaded(w, 162)
+    events = dokick(w, "player", 1, 0, SeqRng(1, 1, 2))
+    assert _messages(events) == ["You kick the Goblin."]
+    assert _damages(events)[0].amount == 2
+    # [80%-90%): i=97 (85%) -- rn2(3), then rn2(2), clean
+    w = _world(monsters=[make_monster("goblin", pos=(7, 4))])
+    _loaded(w, 97)
+    events = dokick(w, "player", 1, 0, SeqRng(1, 1, 2))
+    assert _messages(events) == ["You kick the Goblin."]
+    assert _damages(events)[0].amount == 2
+    # [90%-100%): i=32 (95%) -- rn2(2), then NO coin die (always
+    # clumsy): the halving reads it -- rnd(1) = 1 -> 2//2 = 1
+    w = _world(monsters=[make_monster("goblin", pos=(7, 4))])
+    _loaded(w, 32)
+    events = dokick(w, "player", 1, 0, SeqRng(1, 1))
+    assert _messages(events) == ["You kick the Goblin."]
+    assert _damages(events)[0].amount == 1
+
+
+def test_the_lowest_band_boundary_is_the_j_over_ten_coin():
+    """C 244-247's BOUNDARY (the Wave-93 fixture lesson): i=64 is
+    BELOW j/10 = 65 -- ALWAYS clumsy, the coin spends NO die, and the
+    halving reads it (dmg 2 -> 1, rnd(1) = 1); i=65 is EXACTLY j/10 --
+    the coin RUNS (rn2(2)) and a 1 loses it, so the kick is clean and
+    unhalved (rnd(2) = 2 -> 2).  A `<=` at the boundary would turn the
+    first row's budget (no coin die) and a `>=` the second's."""
+    # i=64: always clumsy -- [lottery rn2(2) loss, rnd(1) = 1]
+    w = _world(monsters=[make_monster("goblin", pos=(7, 4))])
+    _loaded(w, 64)
+    events = dokick(w, "player", 1, 0, SeqRng(1, 1))
+    assert _messages(events) == ["You kick the Goblin."]
+    assert _damages(events)[0].amount == 1  # halved: 2//2 = 1
+    # i=65: the coin runs and loses -- [lottery rn2(3) loss, coin
+    # rn2(2) loss, rnd(2) = 2]
+    w = _world(monsters=[make_monster("goblin", pos=(7, 4))])
+    _loaded(w, 65)
+    events = dokick(w, "player", 1, 0, SeqRng(1, 1, 2))
+    assert _messages(events) == ["You kick the Goblin."]
+    assert _damages(events)[0].amount == 2  # clean
+
+
+def test_the_clumsy_block_draw_is_a_third_and_a_big_monster_blocks():
+    """C 257's clumsy terms: the block draw's modulus is 3 while
+    clumsy (`rn2(clumsy ? 3 : 4)`) and `(clumsy || !bigmonst)` lets a
+    clumsy hero's kick be blocked even by a BIG monster.  The ogre
+    (MZ_LARGE) NEVER blocks an unencumbered kick -- but clumsy, with
+    the block rn2(3) = 0 and the rn2(3) block coin = 0, it does, with
+    C's "clumsy "-prefixed line (262-264).  Draws: the no-damage
+    lottery rn2(2) = 1 (a LOSS -- C runs it in every band, 237), then
+    the always-TRUE clumsy coin spends nothing, then the two block
+    dice."""
+    ogre = make_monster("goblin", pos=(7, 4), name="Ogre", mdata=MONS[PM_OGRE])
+    w = _world(monsters=[ogre])
+    _loaded(w, 64)  # i = 64 < j/10 = 65: the always-clumsy arm
+    events = dokick(w, "player", 1, 0, SeqRng(1, 0, 0))
+    assert _messages(events) == [
+        "You kick the Ogre.",
+        "Ogre blocks your clumsy kick.",
+    ]
+    assert not _damages(events)
+
+
+def test_under_seventy_percent_spends_no_clumsy_die():
+    """C 236's gate BOUNDARY: i = 195 is EXACTLY j*3/10 = 195 -- the
+    gate `i < 195` FAILS and NO clumsy die is spent at all (the
+    unencumbered shape the rest of the suite already pins): the ONLY
+    draw is kickdmg's rnd(2) = 2, and a budget of exactly one draw is
+    the proof the wave spent nothing below the gate."""
+    w = _world(monsters=[make_monster("goblin", pos=(7, 4))])
+    _loaded(w, 195)
+    events = dokick(w, "player", 1, 0, SeqRng(2))
+    assert _messages(events) == ["You kick the Goblin."]
+    assert _damages(events)[0].amount == 2
 
 
 def test_the_kick_question_is_a_direction():

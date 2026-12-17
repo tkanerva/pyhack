@@ -13,7 +13,45 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 94, the breamm pet-hunger arm): the
+**Current tree state (Wave 95, the kick encumbrance-clumsy
+computation): the SKIP_AUDIT §1 #5 row is CLOSED -- THE LAST
+"reachable NOW" row.  `core/kick.py` gained `_encumbrance_clumsy`
+(dokick.c 225-248, C's band table verbatim: `i = -inv_weight()` /
+`j = weight_cap()` (the Wave-26 invent group, the same
+negative-below-cap convention -- C's `i` is POSITIVE below capacity,
+the band fixtures carry a POSITIVE filler); over 70% of the capacity
+the no-damage lottery `(i < j/10) ? 2 : (i < j/5) ? 3 : 4` (a 0
+spends the kick with C's "Your clumsy kick does no damage." line and
+C's RETURN -- no damage), then the clumsy coin: the `i < j/10` band
+is ALWAYS clumsy (no die), the others `!rn2((i < j/5) ? 2 : 3)`.  The
+`martial()` rescue (`goto doit`) and `passive()` stay named skips.
+**`kick_monster` threads the flag:** the block draw's modulus is C's
+`rn2(clumsy ? 3 : 4)`, `_can_block` gained C 257's
+`(clumsy || !bigmonst)` disjunct (a clumsy hero's kick is blockable
+even by a BIG monster), the block line carries C 262-264's
+`"clumsy "` prefix, and `kickdmg` gained the `clumsy: bool = False`
+parameter with C 45-46's `dmg //= 2` (the default keeps the
+world-free direct-call shape).  **Draw discipline:** the wave ADDS
+dice only above the 70% line (the band gate is draw-free); every
+existing pinned `SeqRng` budget is below the line or unencumbered --
+byte-identical, no re-grounded pin.  Suite **2700 -> 2705 green**
+(5 new pins in tests/test_kick.py: the no-damage spend, the
+per-band loss rows, the j/10 BOUNDARY pair (i=64 always-clumsy /
+i=65 coin-runs), the clumsy big-monster block (the ogre, MZ_LARGE),
+the 70%-gate boundary (i=195 = j*3/10, one draw only)); mypy 180
+files, flake8, black clean.  Five mutation checks each turned
+exactly their pins (the 70% `<` -> `<=`, the j/10 `<` -> `<=`, the
+bigmonst disjunct dropped, the halving zeroed, the no-damage return
+dropped) and were restored; the block-modulus `rn2(3 if clumsy else
+4)` -> `rn2(4)` mutation turned NOTHING -- a DOCUMENTED MASKED gate
+under `SeqRng` (`_rnl` goes through `randint(0, n-1)` and SeqRng
+pops WITHOUT clamping, so the modulus never changes the returned
+die; a real `random.Random` would see it -- CHANGES.md Wave 95).
+**Fixture fact:** the goblin fixture is FLAT (no PerMonst row) so
+the block check spends no die (the flat-monster pin's shape) -- the
+clumsy-block pin carries a real row.
+
+**Previous round (Wave 94, the breamm pet-hunger arm): the
 SKIP_AUDIT §1 #4 row is CLOSED -- `core/mthrowu.py`'s `breamm`
 gained C's pet-hunger arm (mthrowu.c 1138-1144): the write rides
 the Wave-88 `EdogEvent` intent (`field="hungrytime"`, applied by
@@ -2704,12 +2742,15 @@ hungrytime gates live, the reachability fact pinned: a pet never
 reaches the search in C or in the port, so no walk stream moved).
 The breamm pet-hunger arm LANDED in Wave 94 (see §2 --
 SKIP_AUDIT §1 #4: the `EdogEvent`-riding `>= 10` / `-= 10` arm,
-the `!utarget` early-out bug found and fixed).  The next writable
-candidates, in priority order: the REMAINING SKIP_AUDIT §1
-"reachable NOW" rows -- #5 (the `kick.py` encumbrance-clumsy
-computation) -- then the monmove follow-ups below (each waits on
-machinery), the seven scroll `seffects()` STUBs and the small items
-below.
+the `!utarget` early-out bug found and fixed) and the kick
+encumbrance-clumsy computation LANDED in Wave 95 (see §2 --
+SKIP_AUDIT §1 #5, the LAST row: `_encumbrance_clumsy` + the
+block / halving flag threading).  **THE SKIP_AUDIT §1 "reachable
+NOW" LIST IS NOW EXHAUSTED** -- the next writable candidates, in
+priority order: the monmove follow-ups below (each waits on
+machinery), the seven scroll `seffects()` STUBs, the
+`named skip`-prose marking pass (SKIP_AUDIT §3's mechanical wave:
+grep `named skip`, module by module), and the small items below.
 
 **The hunger wave's follow-ups it did NOT take (named, with owners):**
 C 388's `stop_occupation` (the occupation-interrupt intent -- the
@@ -2896,10 +2937,11 @@ object ("an uncursed boulder") — C's implicit-uncursed gate
    `nethack_index/tools/generate_index.py` -- INDEX.md is still the
    2026-10-28 run (the generator cannot write from the sandbox's
    read-only mount; run it on a writable checkout).  The skip audit is
-   in `reports/SKIP_AUDIT.md`, its four "reachable now" items are open
-   work, and the `SKIP:` ledger + `tools/list_skips.py` are in (the
-   rest of the `named skip` prose still needs marking module by
-   module).
+   in `reports/SKIP_AUDIT.md` -- **ALL FIVE "reachable now" items are
+   CLOSED (the last with Wave 95, the kick encumbrance-clumsy
+   computation)**, and the `SKIP:` ledger + `tools/list_skips.py` are
+   in (the rest of the `named skip` prose still needs marking module
+   by module).
 2. Keep this file to these 5 sections; keep every PLAN status header
    and `done/README.md`'s tables in sync in the same commit.  The
    per-wave definition of done is ARCHITECTURE.md's "Definition of done

@@ -5,7 +5,9 @@ baseline 1757 tests, mypy clean over 126 files.  Wave 15: phase B,
 `a` / pick_lock -- `core/lock.py`, the key ring's quiet way past a
 locked door.  Wave 43: phase C -- the detect.c remainder
 (`findit()` / `mfind0()` / the autosearch intrinsic), suite 2109
-green, mypy clean over 146 files).
+green, mypy clean over 146 files.  Wave 95: the encumbrance clumsy
+computation of phase A's monster half -- SKIP_AUDIT §1 #5 closed,
+suite 2705 green).
 
 ## 1. Why
 
@@ -55,9 +57,16 @@ present order", dokick.c 1050-1090):
   zeroed for thick skin); the evasion half (`maybe_mnexto`) is a named
   skip — the port's monsters do not move on a kick, so C's "jumps
   aside" resolves as its own no-free-square case and the kick lands;
-  `setmangry` / the hidden reveal / the encumbrance clumsy / the
+  `setmangry` / the hidden reveal / the
   passive counterattack / `exercise` are named (anger bookkeeping,
-  stealth, encumbrance and attribute exercise are all unported);
+  stealth and attribute exercise are unported).  **The encumbrance
+  clumsy computation LANDED in Wave 95** (SKIP_AUDIT §1 #5):
+  `_encumbrance_clumsy` (dokick.c 225-248 -- C's band table: over
+  70% of the capacity the "clumsy kick does no damage." lottery and
+  the clumsy coin-flips) feeds `kick_monster`'s block terms
+  (`rn2(clumsy ? 3 : 4)`, `(clumsy || !bigmonst)`, the `"clumsy "`
+  line) and `kickdmg`'s `dmg //= 2` halving; the `martial()` rescue
+  and `passive()` stay named;
 - **`really_kick_object` reduced**: the pit refusal (with `find_trap` —
   C's `something` is the literal string), the boulder → kick_ouch
   before any message, the range (`STR / 2 - owt / 40`, the stack weight

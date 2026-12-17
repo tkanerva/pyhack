@@ -38,11 +38,14 @@ Included (the whole of the command's shape, in C's order):
   - the no-kick refusals a hero can actually meet (nolimbs / slithy /
     verysmall -- false for the human hero, kept so a polymorphed one
     would answer C's lines);
-  - the monster branch: "You kick the X.", the block roll (C's
-    `!rn2(4) && !bigmonst && ... && mmove >= 12` condition over the
-    port's fields) with "%s blocks your kick.", and `kickdmg`'s
-    `rnd((STR + DEX + CON) / 15)` -- a DamageEvent intent like every
-    other producer;
+  - the monster branch: the ENCUMBRANCE-CLUMSY computation (Wave 95,
+    dokick.c 225-248: over 70% of the capacity the "clumsy kick does
+    no damage." lottery and the clumsy coin-flips, C's table), then
+    "You kick the X.", the block roll (C's `!rn2(clumsy ? 3 : 4) &&
+    (clumsy || !bigmonst) && ... && mmove >= 12` condition over the
+    port's fields) with "%s blocks your %skick.", and `kickdmg`'s
+    `rnd((STR + DEX + CON) / 15)` (+5 boots, HALVED when clumsy) -- a
+    DamageEvent intent like every other producer;
   - the door branch, whole: the D_ISOPEN / D_BROKEN / D_NODOOR ->
     kick_dumb gate, the `rnl(35) < avrg_attrib` roll, the trapped
     door (D_NODOOR + the door-trap line), the STR > 18 shatter, the
@@ -90,6 +93,9 @@ STUBs / named skips (each with its C span; none is silent):
     of the block check (`maybe_mnexto`): the port's monsters do not
     move on a kick (no `mmove()`), so C's "jumps aside" branch
     resolves as its own no-free-square case -- the kick lands.
+    The Fumbling / bulky-armour clumsy arms of dokick.c 250-254 stay
+    named (no Fumbling state, no `oc_bulky` read -- the Wave-95
+    encumbrance clumsy computation itself is LANDED).
   - `kickdmg`'s shade immunity, `special_dmgval` (no artifacts),
     the kicking boots' `spe` bonus IS kept (the boots row exists),
     `u.udaminc` (no increase-damage rings).
@@ -154,7 +160,7 @@ from .detect import find_trap
 from .drop import flooreffects
 from .events import DamageEvent, Event, MessageEvent, StatusEvent
 from .hacklib import is_blind
-from .invent import addinv, currency, money_cnt, stackobj
+from .invent import addinv, currency, inv_weight, money_cnt, stackobj, weight_cap
 from .mklev import cvt_sdoor_to_door
 from .mkobj import place_object, splitobj, weight
 from .mondata import (
@@ -312,24 +318,26 @@ def kick_ouch(world: World, rng) -> List[Event]:
 # ============================================================
 
 
-def _can_block(mon: Monster) -> bool:
-    """C: kick_monster's block condition after the `!rn2(4)` draw --
-    ``(clumsy || !bigmonst) && mcansee && !mtrapped && !thick_skinned
+def _can_block(mon: Monster, clumsy: bool = False) -> bool:
+    """C: kick_monster's block condition after the `!rn2(clumsy ? 3 :
+    4)` draw -- ``(clumsy || !bigmonst) && mcansee && !mtrapped && !thick_skinned
     && mlet != S_EEL && haseyes && mcanmove && !mstun && !mconf
     && !msleeping && mmove >= 12`` (dokick.c 268-275).
 
-    clumsy is always False (no encumbrance), `mtrapped` / `mstun`
-    have no port state (named), and C's `mcansee` / `mcanmove` read
-    the port's `blind` / `stuck` counters -- the closest the flat
-    Monster has.  A flat-stat monster (``mdata is None``) has no
-    PerMonst row for C's condition to read, so the block check does
-    not run for it (named skip).
+    the clumsy disjunct (C 257's `clumsy || !bigmonst` -- a clumsy
+    hero's kick blocks even a BIG monster) is the `clumsy` parameter
+    `kick_monster` computes; `mtrapped` / `mstun` have no port state
+    (named), and C's `mcansee` / `mcanmove` read the port's `blind` /
+    `stuck` counters -- the closest the flat Monster has.  A flat-stat
+    monster (``mdata is None``) has no PerMonst row for C's condition
+    to read, so the block check does not run for it (named skip).
     """
     mdata = mon.mdata
     if mdata is None:
         return False
     return (
-        not bigmonst(mdata)
+        clumsy
+        or not bigmonst(mdata)
         and mon.blind == 0
         and not thick_skinned(mdata)
         and mdata.mlet != S_EEL
@@ -341,12 +349,14 @@ def _can_block(mon: Monster) -> bool:
     )
 
 
-def kickdmg(world: World, mon: Monster, rng) -> List[Event]:
+def kickdmg(world: World, mon: Monster, rng, clumsy: bool = False) -> List[Event]:
     """C: dokick.c#kickdmg -- the kick's damage, as a DamageEvent
     intent (the uhitm / mhitu producer pattern; step applies it).
 
     C: ``dmg = (ACURRSTR + ACURR(A_DEX) + ACURR(A_CON)) / 15`` (+5
-    for kicking boots, halved when clumsy), zeroed for a
+    for kicking boots, HALVED when clumsy -- C 45-46's `dmg /= 2`,
+    the `clumsy` parameter `kick_monster` computes; the default False
+    keeps the world-free direct-call shape), zeroed for a
     thick-skinned monster, rolled ``rnd(dmg)`` only when positive,
     plus the boots' `spe`; the shade / `special_dmgval` /
     `udaminc` / `passive` / martial-reel arms are named skips (the
@@ -357,7 +367,9 @@ def kickdmg(world: World, mon: Monster, rng) -> List[Event]:
     boots = _kicking_boots(hero)
     if boots is not None:
         dmg += 5
-    # clumsy halving: never (no encumbrance)
+    # C 45-46: excessive wt affects dex, so it affects dmg
+    if clumsy:
+        dmg //= 2
     if mon.mdata is not None and thick_skinned(mon.mdata):
         dmg = 0
     # shade immunity / seemimic / check_caitiff / abuse_dog /
@@ -382,30 +394,88 @@ def kickdmg(world: World, mon: Monster, rng) -> List[Event]:
     return events
 
 
+def _encumbrance_clumsy(world: World, mon: Monster, rng) -> Tuple[bool, List[Event]]:
+    """C: dokick.c 225-248 -- the encumbrance clumsy computation
+    (Wave 95, SKIP_AUDIT §1 #5).
+
+    C's comment's table, verbatim::
+
+        At this % of carrycap | Chance of no damage | clumsiness
+                     [70%-80%) |        1/4        |     1/3
+                     [80%-90%) |        1/3        |     1/2
+                    [90%-100%) |        1/2        |      1
+
+    C's `i = -inv_weight()` / `j = weight_cap()` read the port's
+    invent group (the same negative-below-cap convention).  The band
+    gate `i < j * 3 / 10` is C's 70% line; the no-damage lottery is
+    `(i < j / 10) ? 2 : (i < j / 5) ? 3 : 4`; the clumsy coin is
+    `i < j / 10 ? TRUE : !rn2((i < j / 5) ? 2 : 3)`.
+
+    Returns `(clumsy, events)`: the no-damage line (a C `return` --
+    the kick is spent, no damage) rides `events` and the caller stops.
+    The `martial()` rescue (`goto doit`) is C's false (the standing
+    named skip), so the line stands as C's.
+    """
+    i = -inv_weight(world.hero)
+    j = weight_cap(world.hero)
+    if i < (j * 3) // 10:
+        # C 237: the no-damage lottery -- a WIN (die 0) spends the
+        # kick with C's line and its return; the martial() rescue
+        # (`goto doit`, 238-239) is C's false (the standing named
+        # skip), so the line stands
+        if not _rnl(rng, (2 if i < j // 10 else 3 if i < j // 5 else 4)):
+            return False, [MessageEvent("Your clumsy kick does no damage.")]
+        # (void) passive(mon, uarmf, FALSE, 1, AT_KICK, FALSE): named
+        # skip (the module docstring)
+        # C 244-247: the clumsy coin -- the lowest band is ALWAYS
+        # clumsy (no die); the others flip
+        if i < j // 10:
+            return True, []
+        return not _rnl(rng, 2 if i < j // 5 else 3), []
+    return False, []
+
+
 def kick_monster(world: World, mon: Monster, rng) -> List[Event]:
     """C: dokick.c#kick_monster, reduced (the named skips are in the
-    module docstring): "You kick the X.", the block roll, and the
-    damage.
+    module docstring): the encumbrance clumsy computation (Wave 95),
+    "You kick the X.", the block roll, and the damage.
 
-    C's block draw is the LEFTMOST term of its `if` (``!rn2(clumsy
-    ? 3 : 4) && ...``), so it happens for every kick that reaches the
-    check -- even one that cannot block.  The evasion half
-    (``maybe_mnexto``) is a named skip: the port's monsters do not
-    move on a kick, so C's "jumps aside" resolves as its own
-    no-free-square case and the kick lands.
+    C's clumsy computation (225-248) runs BEFORE the "You kick" line
+    -- its no-damage return spends the kick with NO line at all -- so
+    the port's order is the clumsy block, then the line.  C's block
+    draw is the LEFTMOST term of its `if` (``!rn2(clumsy ? 3 : 4) &&
+    ...``), so it happens for every kick that reaches the check --
+    even one that cannot block.  The evasion half (`maybe_mnexto`) is
+    a named skip: the port's monsters do not move on a kick, so C's
+    "jumps aside" resolves as its own no-free-square case and the kick
+    lands.
     """
+    clumsy, events = _encumbrance_clumsy(world, mon, rng)
+    if events:
+        # C 240-242: "clumsy kick does no damage." -- the kick is
+        # spent (no damage line follows)
+        return events
     # setmangry / the Levitation wild miss / the hidden reveal / the
-    # Upolyd AT_KICK loop / the encumbrance-clumsy computation /
-    # Fumbling / the bulky-armour check: named skips
-    events: List[Event] = [MessageEvent(f"You kick the {mon.name}.")]
+    # Upolyd AT_KICK loop / the Fumbling / bulky-armour clumsy arms:
+    # named skips
+    events.append(MessageEvent(f"You kick the {mon.name}."))
     if mon.mdata is not None:
-        # C: the draw is unconditional at this position (leftmost &&)
-        if not _rnl(rng, 4) and _can_block(mon):
+        # C: the draw is unconditional at this position (leftmost &&);
+        # the modulus is clumsy's (C's `rn2(clumsy ? 3 : 4)`)
+        if not _rnl(rng, 3 if clumsy else 4) and _can_block(mon, clumsy):
             if not nohands(mon.mdata) and not _rnl(rng, 3):
-                events.append(MessageEvent(f"{mon.name} blocks your kick."))
+                # C 262-264: "%s blocks your %skick." with the
+                # clumsy-word prefix (C's own string)
+                events.append(
+                    MessageEvent(
+                        f"{mon.name} blocks your "
+                        + ("clumsy " if clumsy else "")
+                        + "kick."
+                    )
+                )
                 return events
             # maybe_mnexto: named skip -- the kick lands (above)
-    events += kickdmg(world, mon, rng)
+    events += kickdmg(world, mon, rng, clumsy)
     return events
 
 
