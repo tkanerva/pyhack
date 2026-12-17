@@ -292,9 +292,34 @@ their C provenance:
                     set_cknown_lknown and the Item bknown / rknown /
                     lknown flags) lives in core.invent.
 
-STUB: the remaining C seffect_* handlers --
-genocide, amnesia, stinking cloud -- raise
-NotImplementedError when read (the demo never carries them).  Each lands with the machinery it needs:
+STUB: the last C seffect_* handler -- stinking cloud (the gas-cloud /
+region machinery, the `gas-clouds` token) -- still raises
+NotImplementedError when read (the demo never carries it).  The
+genocide and amnesia scrolls landed with Wave 129:
+
+- SCR_GENOCIDE      seffect_genocide (src/read.c 1722-1739) +
+                    do_genocide's ported core (read.c 2827-3017): the
+                    disclosure line, the G_GENOD | G_NOCORPSE marking,
+                    kill_genocided_monsters (read.c 2620-2636 -- the
+                    port's mongone stand-in), the cursed "sent in"
+                    summon arm (rnd(3,4) makemons at the hero's feet
+                    and the census-delta line) and the self-genocide
+                    arm (uhp = -1 through the DeathEvent choke point,
+                    the "genocidal confusion" killer string).  The
+                    blessed do_class_genocide stays a named skip; the
+                    getlin prompt collapse is the decision-5 standing
+                    collapse (the first G_GENO species of the level
+                    band for a plain read, a free rndmonst() pass for
+                    the cursed one; "none" and the 5-try refusal stay
+                    unreachable).  C's adjalign / Unchanging /
+                    polyself / rehumanize / done() / livelog arms are
+                    named skips (the ledger rows below).
+- SCR_AMNESIA       seffect_amnesia (src/read.c 1830-1848): the Maud
+                    ladder and the "releases itself" hallucination
+                    override; C's forget() walk is a named skip (no
+                    spells, no skills -- the exercise tail is the
+                    module's standing no-op, PLAN-EXPERIENCE.md).
+
 (the magic-mapping scroll landed with Wave 126's map overlay --
 ``seffect_magic_mapping`` -> core.detect.do_mapping, read.c
 2102-2154; the gold- and food-detection scrolls -- ``seffect_gold_detection``
@@ -365,7 +390,17 @@ SKIP: read.c 1934-1935 -- needs swallow -- seffect_earth's u.uswallow "rumbling.
 SKIP: read.c 1937-1949 -- needs vtense -- the avoid_ceiling avalanche / materialize line arm (upstart + vtense inflection; always-FALSE here, not a quest)
 SKIP: read.c 1951-1952 -- needs sokoban -- gk.known / sokoban_guilt bookkeeping
 SKIP: read.c 1983-1983 -- needs scroll-discovery -- seffect_punishment's gk.known = TRUE
-SKIP: read.c 1991-2003 -- needs cloud -- seffect_stinking_cloud (NotImplementedError today)
+SKIP: read.c 1991-2003 -- needs gas-clouds -- seffect_stinking_cloud (NotImplementedError today)
+SKIP: read.c 2639-2821 -- needs amnesia -- do_class_genocide, the blessed class-genocide getlin prompt (the port declines it: no prompt layer)
+SKIP: read.c 2855-2890 -- needs amnesia -- do_genocide's getlin prompt, the "none" / "?" answers and the 5-try refusal ladder (the decision-5 collapse: the first G_GENO species of the level band)
+SKIP: read.c 2892-2896 -- needs amnesia -- the name_to_mon rejection line (the port's pick is table-chosen and cannot name an unknown species)
+SKIP: read.c 2909-2912 -- needs alignment -- do_genocide's human / demon adjalign arms (no alignment system)
+SKIP: read.c 2914-2928 -- needs alignment -- the thunderous-voice divine refusal (the port's pick filters !G_GENO up front)
+SKIP: read.c 2929-2931 -- needs polymorph -- the Unchanging self-genocide arm (no polymorph state)
+SKIP: read.c 2939-2948 -- needs polymorph -- the hallucination name shuffle (do_hallu)
+SKIP: read.c 2969-2993 -- needs experience -- the killplayer death tail's done(GENOCIDED) / delayed_killer / rehumanize arms (the port dies through the DeathEvent; no cause-of-death table)
+SKIP: read.c 2995-2995 -- needs display -- do_genocide's update_inventory (the renderer redraws every frame)
+SKIP: read.c 3008-3016 -- needs vtense -- the "Sent in" line's plural / singular inflection (the port prints the plural form always)
 SKIP: read.c 2008-2012 -- needs blind-variant -- seffect_blank_paper's Blind "don't remember" line (the port's single line)
 SKIP: read.c 2015-2033 -- needs level-system -- seffect_teleportation's confused / cursed level_tele() arm (the demo is single-level; the plain scrolltele collapse)
 SKIP: detect.c 413-474 -- needs map-display -- gold_detect's outgoldmap arm (cls / per-object map_object / browse_map / map_redisplay; the port repaints through docrt)
@@ -506,6 +541,7 @@ from .drop import dropy, flooreffects
 from .events import (
     BurnArmorEvent,
     DamageEvent,
+    DeathEvent,
     DiscoveryEvent,
     Event,
     MessageEvent,
@@ -514,6 +550,7 @@ from .events import (
 )
 from .experience import more_experienced
 from .hacklib import is_blind, is_confused, is_hallucinating
+from .hacklib_inflection import makeplural
 from .invent import addinv, identify_pack, stackobj, type_name_known, useup, useupall
 from .items import wielded_of
 from .mondata import (
@@ -528,7 +565,15 @@ from .mondata import (
     resists_sleep,
     unsolid,
 )
-from .monst_defs import AT_BOOM, G_GONE, S_HUMAN
+from .monst_defs import (
+    AT_BOOM,
+    G_EXTINCT,
+    G_GENO,
+    G_GONE,
+    G_GENOD,
+    G_NOCORPSE,
+    S_HUMAN,
+)
 from .objects import (
     O,
     ObjClass,
@@ -558,11 +603,11 @@ from .mklev import cvt_sdoor_to_door
 from .vision import can_see, do_clear_area, vision_recalc
 from .types import (
     MM_NOMSG,
+    NO_MINVENT,
     DamageType,
     Item,
     Monster,
     MmFlags,
-    NO_MINVENT,
     ObjectType,
     ScrollType,
     TerrainType,
@@ -3245,6 +3290,203 @@ def _seffect_magic_mapping(
 
 
 # ------------------------------------------------------------
+# The genocide wave (C: seffect_genocide + do_genocide)
+# ------------------------------------------------------------
+
+
+def kill_genocided_monsters(world: World) -> None:
+    """C: kill_genocided_monsters (read.c 2620-2636) -- every live
+    monster of a genocided species is removed at once (the makemon
+    NULL gate keeps new ones out).
+
+    The port's mongone stand-in: C also frees the monster's link and
+    carries its gold / luggage (the port has no carried-gold state),
+    so the removal is the ``alive`` flag alone -- the same death state
+    ``rules.apply_damage`` writes (C's DEADMONSTER reads this field).
+    No corpse: the species is G_NOCORPSE."""
+    from .monst import monsndx
+
+    for mon in world.actors.values():
+        if mon.is_hero or not mon.alive:
+            continue
+        # C: mondata(mtmp) answers &mons[0] for a NULL data -- a
+        # flat-stat demo monster without a table row is not genocidable
+        if mon.mdata is None:
+            continue
+        if world.mon_state.mvitals[monsndx(mon.mdata)].mvflags & G_GENOD:
+            mon.alive = False
+
+
+def _genocide_disclosure(world: World, scroll: Item) -> List[Event]:
+    """C: seffect_genocide's head (read.c 1732-1733): the discovery
+    line -- printed only when the scroll's type was not yet known, and
+    only for the hero (C's You()).  C's ``gk.known = TRUE`` is the
+    scroll-discovery bookkeeping the module's standing skip carries."""
+    if type_name_known(world, scroll.otyp):
+        return []
+    return [MessageEvent("You have found a scroll of genocide!")]
+
+
+def _seffect_genocide(world: World, mon: Monster, scroll: Item, rng) -> List[Event]:
+    """C: seffect_genocide (read.c 1722-1739) + do_genocide's ported
+    core (read.c 2827-3017, the how == 0 and how == 1 arms).
+
+    C's draw order, auditable with SeqRng: the cursed pick's
+    ``rndmonst()`` lottery (the 5-try collapse) is drawn BEFORE the
+    ``rn1(3, 4)`` summon count and every makemon's own draws; the
+    plain pick is draw-free (the table scan).
+
+    The getlin prompt is the decision-5 collapse: the plain read takes
+    the FIRST genocidable (G_GENO, not yet G_GENOD) species of the
+    level's difficulty band -- C's ``name_to_mon`` can only answer a
+    typed name, and the first legal table answer is the pick the prompt
+    would give for any of them; the cursed read takes one free
+    ``rndmonst()`` pass (C's "no free pass" arm, 2878).  "none", the
+    "?" listing and the 5-try refusal stay unreachable (no prompt
+    layer).  C's blessed ``do_class_genocide`` is a named skip (the
+    ledger row); so are the adjalign / Unchanging / polyself /
+    rehumanize / done() / livelog arms of the pick ladder and the
+    singular-form "Sent in" line (the rows below).
+
+    The self-genocide arm (the picked species IS the hero's own) writes
+    ``uhp = -1`` through the DeathEvent choke point with C's "genocidal
+    confusion" killer string -- C's ``done(GENOCIDED)`` equivalent.
+    """
+    from .makemon import (
+        LOW_PM,
+        SPECIAL_PM,
+        makemon,
+        monmax_difficulty,
+        monmin_difficulty,
+        rndmonst,
+        uncommon,
+    )
+    from .monst import MONS, monname, monsndx
+
+    events: List[Event] = _genocide_disclosure(world, scroll)
+    ptr = None
+    if scroll.cursed:
+        # C 2878: a cursed read gets ONE free rndmonst() pass (the
+        # "no free pass" arm keeps C's own draw order: the lottery die
+        # here, before the summon count below)
+        ptr = rndmonst(world, rng)
+        if ptr is None:
+            # C 2849-2853: no free pass and no random monster left --
+            # C's thats_enough_tries is the front-end's; the port stays
+            # silent (a named skip of the prompt ladder)
+            return events
+    else:
+        # the decision-5 pick: the first genocidable species of the
+        # level band (C: name_to_mon answers one typed name)
+        minmlev = monmin_difficulty(world.lev)
+        maxmlev = monmax_difficulty(world.lev, world.hero_ulevel)
+        for mndx in range(LOW_PM, SPECIAL_PM):
+            cand = MONS[mndx]
+            if (
+                cand is not None
+                and not uncommon(world, mndx)
+                and (cand.geno & G_GENO) != 0
+                and minmlev <= cand.difficulty <= maxmlev
+                and not (world.mon_state.mvitals[mndx].mvflags & G_GENOD)
+            ):
+                ptr = cand
+                break
+        if ptr is None:
+            # C 2892-2896: "Such creatures do not exist in this world."
+            # belongs to the typed-name prompt (named skip); the port's
+            # band scan can come up empty on a fully-genocided world --
+            # C would re-prompt, the port stays silent
+            return events
+
+    mndx = monsndx(ptr)
+    if (ptr.geno & G_GENO) == 0 or world.mon_state.mvitals[mndx].mvflags & G_GENOD:
+        # the cursed free pass can land on a species C would have
+        # refused (2914-2928) or an already-genocided one -- C re-prompts
+        # there; the port stays silent (named skips)
+        return events
+
+    buf = monname(ptr)  # C: realbuf = ptr->pmnames[NEUTRAL]
+
+    if scroll.cursed:
+        # C 2996-3016: the "sent in" summon -- rnd(3,4) makemons at the
+        # hero's feet (C's u.ux/u.uy, NO_MINVENT | MM_NOMSG), stopping
+        # on the NULL answer or when the last one made the species
+        # extinct; the line counts the SUMMONED count (C 3011), which
+        # the makemon NULLs make smaller than the attempt count.  C's draw
+        # order: the summon happens BEFORE the marking (C 2965) -- the
+        # port keeps that order because G_GONE (= G_GENOD | G_EXTINCT)
+        # would make makemon's own G_GONE gate refuse the species the
+        # moment it is marked.
+        hero = world.hero_or_none
+        if hero is None:
+            return events
+        cnt = 0
+        cnt_target = rng.randint(4, 6)  # C: rn1(3, 4) == rn2(3) + 4
+        for _ in range(cnt_target):
+            if makemon(world, rng, ptr, hero.pos, NO_MINVENT | MM_NOMSG) is None:
+                break
+            cnt += 1
+            if world.mon_state.mvitals[mndx].mvflags & G_EXTINCT:
+                break
+        # C 2965: the marking -- genocided and no corpses (AFTER the
+        # summon, C's own order)
+        world.mon_state.mvitals[mndx].mvflags |= G_GENOD | G_NOCORPSE
+        if cnt:
+            # C 3011-3013: the line's "some " + plural / an(buf) split
+            # rides the CENSUS delta; the port prints the plural form
+            # always (the vtense row)
+            events.append(MessageEvent(f"Sent in some {makeplural(buf)}."))
+        # else: C's nothing_happens is the front-end's (silent here)
+        return events
+
+    # C 2965: the marking -- genocided and no corpses
+    world.mon_state.mvitals[mndx].mvflags |= G_GENOD | G_NOCORPSE
+    # C 2966: "Wiped out all <species>" (the hero's own species reads
+    # "all humans" in C too -- the which == "all " arm)
+    events.append(MessageEvent(f"Wiped out all {makeplural(buf)}."))
+    if mon.mnum == mndx:
+        # C 2969-2990: self-genocide -- the player picked its own kind
+        # (the cursed free pass or the band scan landing on the hero's
+        # species); uhp = -1 through the death choke point, C's killer
+        # string is "genocidal confusion" (the PLAYER bit is the
+        # confused-scroll path C's seffects cannot pass -- the string
+        # the port prints is the deliberate-pick arm's)
+        mon.hp = -1
+        mon.alive = False
+        events.append(DeathEvent(target=mon.id, by="genocidal confusion"))
+        return events
+    kill_genocided_monsters(world)
+    return events
+
+
+# ------------------------------------------------------------
+# The amnesia wave (C: seffect_amnesia)
+# ------------------------------------------------------------
+
+
+def _seffect_amnesia(world: World, mon: Monster, scroll: Item, rng) -> List[Event]:
+    """C: seffect_amnesia (read.c 1830-1848), the ported subset.
+
+    C's ``forget((!sblessed ? ALL_SPELLS : 0))`` walk is a named skip
+    (no spells, no skills -- the read.c 1020-1041 row); C's ``gk.known``
+    is the scroll-discovery bookkeeping; the ``exercise(A_WIS, FALSE)``
+    tail is the module's standing no-op (PLAN-EXPERIENCE.md).
+
+    The Maud ladder is C's: the hallucination override first, then the
+    player-name "Maud" check (no player-name state -- named skip), then
+    the ``rn2(2)`` coin-flip between the two Maud lines (the wave's ONE
+    draw).
+    """
+    del world, scroll
+    if is_hallucinating(mon):
+        # C 1838-1839: Your("mind releases itself from mundane concerns.")
+        return [MessageEvent("Your mind releases itself from mundane concerns.")]
+    if _rn2(rng, 2):
+        return [MessageEvent("Who was that Maud person anyway?")]
+    return [MessageEvent("Thinking of Maud you forget everything else.")]
+
+
+# ------------------------------------------------------------
 # The command entry point (C: doread)
 # ------------------------------------------------------------
 
@@ -3350,6 +3592,16 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
         # (core.detect.do_mapping, Wave 126).  C's seffects leaves the
         # scroll alive, so the caller's useup consumes it as usual.
         events += _seffect_magic_mapping(world, actor, item, rng)
+    elif st is ScrollType.GENOCIDE:
+        # C: seffect_genocide (read.c 1722-1739) + do_genocide's core
+        # (read.c 2827-3017); the blessed do_class_genocide is a named
+        # skip.  C's seffects leaves the scroll alive, so the caller's
+        # useup below consumes it as usual.
+        events += _seffect_genocide(world, actor, item, rng)
+    elif st is ScrollType.AMNESIA:
+        # C: seffect_amnesia (read.c 1830-1848) -- the Maud ladder;
+        # C's forget() walk is a named skip (no spells / skills)
+        events += _seffect_amnesia(world, actor, item, rng)
     else:
         # STUB: the C seffect_<name> port (see the module docstring;
         # the ledger rows above carry each STUB arm's C span)

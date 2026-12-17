@@ -13,8 +13,45 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 128, the `oc_charged` ring rungs:
-a FEATURE wave).  `core.scrolls`' `_charge_ok` gained C's ring rung
+**Current tree state (Wave 129, the scroll of genocide + the scroll
+of amnesia: a FEATURE wave, finished by a recovery session -- the
+porting session ran out of tool budget mid-wave with the tree
+uncommitted and one failing test; the TODO list in the handoff
+was executed and the wave closed).  `core.scrolls` gained
+`_seffect_genocide` (read.c 1722-1739 + do_genocide's ported core
+2827-3017: the disclosure line, the decision-5 pick collapse --
+plain / blessed the first G_GENO species of the level band, cursed
+one free `rndmonst()` pass; the `G_GENOD | G_NOCORPSE` marking;
+`kill_genocided_monsters` (the mongone stand-in); the cursed "Sent
+in some" summon arm -- the C-ORDER fact being that the marking must
+happen AFTER the summon, because the port's `G_GONE` (= `G_GENOD |
+G_EXTINCT`) makes makemon's own G_GONE gate refuse the species the
+moment it is marked; the summon count is C's `rn1(3, 4)` =
+`rng.randint(4, 6)`; and the self-genocide arm through the
+`DeathEvent` choke point with C's "genocidal confusion" killer
+string) and `_seffect_amnesia` (read.c 1830-1848: the hallucination
+override → `rn2(2)` Maud ladder; C's `forget()` walk a named skip).
+Both dispatch arms landed in `read_scroll`; the module's STUB block
+now names ONLY stinking cloud.  The recovery fixed five defects the
+porting session left: the cursed-summon test's `_PickRng` stand-in
+answered presets verbatim (0-based house rule broken → the summon
+loop ran zero iterations -- the "impossible" failure was the TEST,
+not a stale sandbox); `DeathEvent` missing from scrolls.py's imports
+(a NameError waiting on the untested self-genocide arm); `del ...,
+mon, ...` in `_seffect_amnesia` before `mon` was read;
+the amnesia coin-flip expectations inverted + the fixture setting
+`hallucination` instead of `hallucinating`; the env-gated DIAG
+block + unused `census` removed from the summon loop.  7 new tests;
+suite 2822 → **2829 green**, mypy clean (185 files), flake8 + black
+clean.  Mutation check: 3 of 3 caught (the cursed marking dropped →
+1; the hallucination override neutered → 1; the kill-walk species
+gate neutered → 1); restore → green.  Ledger: 1642 → **1652 rows**,
+tokens UNCHANGED (413).  `LANDED_SYSTEMS` UNCHANGED.  CHANGES.md
+(Wave 129 entry) and ARCHITECTURE.md's queue items 2+3 synced in the
+same commit.
+
+**Wave 128 and earlier (the `oc_charged` ring rungs: a FEATURE wave).
+(Wave 128's record, kept for continuity)**  `core.scrolls`' `_charge_ok` gained C's ring rung
 (read.c 698-700: a RING_CLASS item whose row is `charged`, the item
 `dknown` AND the type's name known -- `type_name_known`, the merged
 per-game view -- joins the SUGGEST ladder; `_charge_pick` /
@@ -488,10 +525,17 @@ tripwire fails otherwise).
 - The pytest runner can serve a STALE copy of a just-edited file (test
   or core): a `filesystem__move_file` rename forces a fresh load, and
   an `inspect.getsource` diagnostic inside a throwaway test settles
-  stale-vs-real.  **Wave 126's correction: the runner is NOT stale --
-  it runs the CURRENT workspace files (the sandbox is /work, synced).
-  When a test "cannot" pass, suspect the TEST's assumption first:
-  the wave's three "impossible" failures were (1) a hand-built scroll
+  stale-vs-real.  **Wave 126's correction (REINFORCED by Wave 129):
+  the runner is NOT stale -- it runs the CURRENT workspace files (the
+  sandbox is /work, synced; Wave 129 settled it with
+  `inspect.getsource` AND a raw `open()` of the live function's
+  `co_filename` in the SAME run -- both showed the just-edited code).
+  Wave 129's "impossible" cursed-summon failure was the TEST's own
+  stand-in answering `randint(4, 6)` with a raw preset 0 (the 0-based
+  house rule broken -- the summon loop ran ZERO iterations and the
+  production code was never reached).  When a test "cannot" pass,
+  suspect the TEST's assumption first: the wave's three "impossible"
+  failures were (1) a hand-built scroll
   fixture carrying NO oclass / otyp (C's `sobj->oclass` read needs the
   table fallback AND the port's scroll_type tag), (2) `tiles[y][x]`
   indexing (y FIRST -- `tiles[0][3]` is row 0, column 3, not column
@@ -553,6 +597,36 @@ tripwire fails otherwise).
   row carries `oc_charged`, so the rung landed whole.**  Re-derive
   the premise from the C and the port's tables before treating a row
   as blocked; the wave's first diagnostic settled it in one run.
+- **A test rng stand-in that answers presets verbatim breaks the
+  0-based house rule in BOTH directions (Wave 129): conftest's
+  `SeqRng` answers `preset % x` (it IS a C `rn2()` stream), so a
+  local stand-in must too -- `rn2(x)` = `preset % x`, `rnd(x)` =
+  `rn2(x) + 1`, `randint(a, b)` = `a + rn2(b - a + 1)`.  A verbatim
+  `randint` answers a C-shape caller (a `rn1(3, 4)` count) with an
+  out-of-band value (0 → a zero-iteration loop) and the production
+  code is NEVER reached -- the failure looks "impossible" because
+  the trace never enters the suspect code.  When a traced line count
+  disagrees with the draw count, check the stand-in's protocol before
+  the production code.
+- **Flake8 is a test (Wave 129): F821 caught `DeathEvent` missing
+  from scrolls.py's imports -- the self-genocide arm had NO test and
+  would have NameError'd at runtime.**  Run flake8 on every changed
+  file BEFORE trusting "the suite is green"; an untested arm's
+  NameError is invisible to pytest.  Related: a `del a, b, c` line
+  meant to mark unused parameters can delete a parameter the body
+  still reads (`_seffect_amnesia`'s `del world, mon, scroll` vs
+  `is_hallucinating(mon)` -- UnboundLocalError).
+- **The hero's hallucination state is the FIELD `hallucinating`
+  (Wave 129), not `hallucination`** -- `is_hallucinating(mon)` reads
+  `m.hallucinating`; a fixture that sets a near-miss name sets a
+  plain attribute and the gate reads FALSE silently (no shape
+  tripwire fires on a non-`You` field).
+- **A tracer must be returned from the top-level call too (Wave 129):
+  a `sys.settrace(tracer)` whose tracer returns None for frames it
+  does not special-case sees ONLY the module-level calls -- the
+  effect function's lines never appear and the trace looks like the
+  code was never entered.**  Return the local tracer from every frame
+  you want to follow.
 
 ## 5. Next steps
 
@@ -565,17 +639,26 @@ the food-detection scroll is DONE (Wave 121), the all-class
 (Wave 124), `object_detect`'s detector-gated arms are DONE (Wave 125)
 and the map-overlay display half (`do_mapping` / `show_map_spot` / the
 magic-mapping scroll) is DONE (Wave 126 -- the `read.c 2102-2154` row
-is CLOSED) and the crystal ball (`use_crystal_ball` /
+is CLOSED), the crystal ball (`use_crystal_ball` /
 `furniture_detect` / `monster_detect` / `crystal_ball_vision`) is
-DONE (Wave 127) -- stay on the feature queue.**
+DONE (Wave 127), the `oc_charged` ring rungs are DONE (Wave 128) and
+the scroll of genocide + the scroll of amnesia are DONE (Wave 129 --
+the self-genocide arm still has NO test, see §5 item 1) -- stay on
+the feature queue.**
 The candidate shortlist is `tools/list_skips.py --retired` (the
 histogram is in Wave 118's CHANGES entry).
 
-1. **The `oc_charged` ring rungs are DONE (Wave 128)** -- see §2.
-   The next rung is **the remaining scroll STUBs**: `seffect_amnesia`
-   (the spell-forget system), `seffect_genocide` (the
-   monster-generation system) and `seffect_stinking_cloud` (the
-   gas-cloud / region machinery).  The potion of seeing's non-hero
+1. **The remaining scroll STUBs are down to ONE**: genocide and
+   amnesia are DONE (Wave 129 -- see §2).  What is left is
+   `seffect_stinking_cloud` (C's `create_gas_cloud`, read.c
+   3083-3106 -- the gas-cloud / region machinery, the `gas-clouds`
+   token).  Before or with that wave, a small gap to close: the
+   genocide SELF-GENOCIDE arm (the picked species IS the hero's own:
+   `hp = -1`, `alive=False`, `DeathEvent(by="genocidal confusion")`)
+   has NO test -- flake8's F821 found its missing `DeathEvent`
+   import; pin it (a hero whose `mnum` matches the band scan's pick,
+   or a cursed free pass landing on the hero's species).  The
+   potion of seeing's non-hero
    drinker arm, a no-op since Wave 123, reopens with a monster-AI
    quaff arm.  The detector arms' dormant leftovers stay named skips
    (strange_feeling's trycall / flags.beginner, observe_object's
@@ -595,8 +678,8 @@ histogram is in Wave 118's CHANGES entry).
    as generators) stays deliberately deferred (PLAN-MHITM-PURE.md §6).
 
 **The feature queue is ARCHITECTURE.md's "Suggested next steps"**: the
-six remaining scroll `seffects()` STUBs (and the detect.c display half
-they wait on), the polymorph wave, the monster-AI residues, the genesis
+LAST scroll `seffects()` STUB (stinking cloud -- the gas-cloud /
+region machinery), the polymorph wave, the monster-AI residues, the genesis
 residue, PLAN-SPLEV.md, the endgame surface and the gods, one home per
 C function, and the ring / `#adjust` / loot-menu residue.  The L3
 trampoline (`mmove` / `_monster_turn` as generators) stays deliberately

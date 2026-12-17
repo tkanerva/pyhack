@@ -742,16 +742,14 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    `tests/test_dogpurity.py`).  The L3 trampoline (`mmove` /
    `_monster_turn` generators) stays deliberately deferred
    (PLAN-MHITM-PURE.md §6).
-2. **The last three scroll `seffects()` STUBs** (`core/scrolls.py`):
-   `seffect_amnesia` (the skill-drain / spell-forget system),
-   `seffect_genocide` (the monster-generation system) and
+2. **The last scroll `seffects()` STUB** (`core/scrolls.py`):
    `seffect_stinking_cloud` (C's `create_gas_cloud`, read.c
-   3083-3106 -- the gas-cloud / region machinery).  Each needs its
-   machinery first; the docstring says which.  (The identify scroll
-   landed in Wave 119; the gold- and food-detection scrolls landed in
-   Waves 120-121; the magic-mapping scroll landed in Wave 126 on the
-   map overlay -- `do_mapping` / `show_map_spot`, detect.c
-   1371-1444.)
+   3083-3106 -- the gas-cloud / region machinery) needs its machinery
+   first; the docstring says which.  (The identify scroll landed in
+   Wave 119; the gold- and food-detection scrolls landed in Waves
+   120-121; the magic-mapping scroll landed in Wave 126 on the map
+   overlay -- `do_mapping` / `show_map_spot`, detect.c 1371-1444; the
+   genocide and amnesia scrolls landed in Wave 129.)
 3. **The identification system's remaining half**: the identify scroll
    and its machinery landed in Wave 119 (core.invent's
    `not_fully_identified` / `fully_identify_obj` / `identify_pack`,
@@ -779,9 +777,12 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    `charge_ok` / `recharge` landed in Wave 128 (read.c 698-700 +
    802-834 -- the ring's destruction lottery / spin arm and the
    identified-ring suggestion rung; the `read.c 689-725` and
-   `read.c 802-834` rows are closed).  What is left is the
-   remaining scroll STUBs (amnesia / genocide / stinking cloud) and
-   the identification system's own leftovers.
+   `read.c 802-834` rows are closed; and the scroll of genocide /
+   amnesia landed in Wave 129 (`_seffect_genocide` -- do_genocide's
+   ported core, read.c 2827-3017, with the cursed "Sent in" summon
+   arm and the self-genocide death -- and `_seffect_amnesia`,
+   read.c 1830-1848, the Maud ladder).  What is left is the
+   stinking-cloud STUB and the identification system's own leftovers.
 4. **The polymorph wave** (PLAN-POLYMORPH.md -- still "planned,
    nothing implemented"): the single biggest source of named skips
    (`poly_when_stoned`, `slimer`, the chameleon / mimic rows, the

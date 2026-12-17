@@ -54,6 +54,7 @@ import pytest
 from core import MoveCommand, ReadCommand, step
 from core.events import MessageEvent
 from core.mondata import M_SEEN_FIRE
+from core.makemon import monmin_difficulty, monmax_difficulty
 from core.monst import (
     MONS,
     PM_ACID_BLOB,
@@ -64,6 +65,8 @@ from core.monst import (
     PM_ORC,
     PM_QUIVERING_BLOB,
 )
+from core.monst_defs import G_GENO, G_GENOD
+from core.invent import type_name_known
 from core.rules import apply_damage, run_effects
 from core.scrolls import explode_monster, mon_explodes
 from core.display import trap_to_glyph
@@ -113,7 +116,7 @@ ELVEN_SUIT = O.ELVEN_MITHRIL_COAT
 ELVEN_HELM = O.ELVEN_LEATHER_HELM
 
 
-def make_scroll(scroll_type, id="scr_0", blessed=False, cursed=False):
+def make_scroll(scroll_type, id="scr_0", blessed=False, cursed=False, otyp=None):
     it = Item(
         id=id,
         otype=ObjectType.SCROLL,
@@ -123,6 +126,8 @@ def make_scroll(scroll_type, id="scr_0", blessed=False, cursed=False):
         scroll_type=scroll_type,
         carrier="player",
     )
+    if otyp is not None:
+        it.otyp = otyp  # the table identity (the already_known gate)
     return it
 
 
@@ -279,11 +284,13 @@ def test_untyped_scroll_rejected():
 
 
 def test_unported_scroll_is_a_stub():
-    """STUB: the remaining C seffect_* handlers raise loudly (the
-    demo never carries such a scroll)."""
+    """STUB: the LAST C seffect_* handler (stinking cloud -- the
+    gas-cloud / region machinery) raises loudly (the demo never
+    carries such a scroll).  The genocide and amnesia scrolls landed
+    with Wave 129."""
     w = make_world()
-    scr = add_scroll(w, make_scroll(ScrollType.GENOCIDE))
-    with pytest.raises(NotImplementedError, match="genocide"):
+    scr = add_scroll(w, make_scroll(ScrollType.STINKING_CLOUD))
+    with pytest.raises(NotImplementedError, match="stinking cloud"):
         read(w, scr, SeqRng())
 
 
@@ -3098,6 +3105,225 @@ def test_charging_chargeable_pick_wins_over_the_scroll_order():
         "Your light glows briefly.",
     ]
     assert wand.spe == 4 and wand.recharged == 1
+
+
+# ------------------------------------------------------------
+# SCR_GENOCIDE / SCR_AMNESIA (Wave 129, read.c 1722-1739 +
+# 2827-3017 / 1830-1848)
+# ------------------------------------------------------------
+
+
+class _PickRng:
+    """A C-shaped dice stand-in (the makemon funnel draws rnd / d too,
+    core.rnd's protocol): the k-th rn2(x) answers `picks[k] % x` (or 0
+    once the presets run out), so an all-zero stream is C's
+    rn2()-answers-0 world; rnd / rn1 / d / randint ride the same
+    stream the way core.rnd does (rnd(x) = rn2(x) + 1, randint(a, b) =
+    a + rn2(b - a + 1) -- the 0-based house rule)."""
+
+    def __init__(self, picks):
+        self.picks = list(picks)
+        self.k = 0
+
+    def _draw(self, x):
+        if self.k < len(self.picks):
+            v = self.picks[self.k]
+        else:
+            v = 0
+        self.k += 1
+        return v % x if x else 0
+
+    def rn2(self, x):
+        return self._draw(x)
+
+    def rnd(self, x):
+        return self.rn2(x) + 1
+
+    def rn1(self, x, y):
+        return self.rn2(x) + y
+
+    def d(self, n, x):
+        return n + sum(self.rn2(x) for _ in range(n))
+
+    def randint(self, a, b):
+        return a + self._draw(b - a + 1)
+
+    def choice(self, seq):
+        return seq[0]
+
+
+def _genocidable_row(w):
+    """The species the port's decision-5 band scan picks (the FIRST
+    genocidable species of the level's difficulty band) -- the same
+    gates the scan runs, so the test cannot drift from it."""
+    minmlev = monmin_difficulty(w.lev)
+    maxmlev = monmax_difficulty(w.lev, w.hero_ulevel)
+    for mndx in range(1, 330):
+        cand = MONS[mndx]
+        if (
+            cand is not None
+            and (cand.geno & G_GENO) != 0
+            and not (w.mon_state.mvitals[mndx].mvflags & G_GENOD)
+            and minmlev <= cand.difficulty <= maxmlev
+        ):
+            return mndx, cand
+    raise AssertionError("no genocidable species in the level band")
+
+
+def _goblin_monster():
+    """A table-carrying goblin (mnum / mdata -- the kill_genocided
+    walk's species read); a flat-stat fixture monster carries no row
+    and is not genocidable (the C mondata(NULL) stand-in)."""
+    return make_monster("goblin", mnum=PM_GOBLIN, mdata=MONS[PM_GOBLIN])
+
+
+def test_genocide_marks_and_wipes_the_species():
+    """C 2965-2966 + 2620-2636: the plain read marks the picked species
+    (G_GENOD | G_NOCORPSE) and removes every live monster of it -- the
+    port's mongone stand-in (the alive flag; C's DEADMONSTER reads it).
+    The scroll is consumed by doread's useup afterwards (C's seffects
+    leaves it alive)."""
+    w = make_world(monsters=[_goblin_monster()])
+    mndx, cand = _genocidable_row(w)
+    scr = add_scroll(w, make_scroll(ScrollType.GENOCIDE))
+    ev = read(w, scr, SeqRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        f"Wiped out all {cand.pmnames[2]}s.",
+    ]
+    assert w.mon_state.mvitals[mndx].mvflags & G_GENOD
+    assert w.hero.alive  # the hero is untouched
+    assert scr not in w.hero.inventory
+    assert_item_locations(w)
+
+
+def test_genocide_wipes_only_the_picked_species():
+    """kill_genocided_monsters touches ONLY the genocided species' row
+    (C 2620-2636's mndx gate).  The band scan's first pick is not the
+    goblin row, so the goblin survives; the hero is never killed by the
+    walk.  (The flat-stat monsters the other fixtures carry no table
+    row at all -- C's mondata(NULL) stand-in, not genocidable.)"""
+    w = make_world(monsters=[_goblin_monster()])
+    mndx, _ = _genocidable_row(w)
+    assert mndx != PM_GOBLIN  # the band's first pick is not the goblin
+    scr = add_scroll(w, make_scroll(ScrollType.GENOCIDE))
+    read(w, scr, SeqRng())
+    goblin = next(a for a in w.actors.values() if a.mnum == PM_GOBLIN)
+    assert goblin.alive
+    assert w.hero.alive
+
+
+def test_genocide_disclosure_prints_for_an_un_discovered_type():
+    """C 1732-1733: the "You have found a scroll of genocide!" line
+    prints when the scroll's type was not yet known.  The fixture
+    scroll carries otyp 0, and a fresh world's discovered set is EMPTY
+    (obj_tables.name_known) -- so the line prints BEFORE the wipe.
+    (A type in the discovered set suppresses it -- the same gate
+    seffect_identify's already_known reads; the fixture's other arms
+    pin the suppressed side through the table's own always-known bit.)"""
+    w = make_world()
+    assert w.obj_tables is not None
+    assert 0 not in w.obj_tables.name_known  # a fresh discovered set
+    # otyp 1 = SCR_MAIL: an un-ported row the table never pre-knows
+    # (the discovered set is empty, so C's gate reads FALSE)
+    scr = add_scroll(w, make_scroll(ScrollType.GENOCIDE, otyp=1))
+    assert not type_name_known(w, 1)  # the un-discovered type (C's gate)
+    mndx, cand = _genocidable_row(w)
+    ev = read(w, scr, SeqRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "You have found a scroll of genocide!",
+        f"Wiped out all {cand.pmnames[2]}s.",
+    ]
+    assert w.mon_state.mvitals[mndx].mvflags & G_GENOD
+
+
+def test_genocide_blessed_still_uses_the_plain_arm():
+    """The blessed scroll's do_class_genocide (read.c 2639-2821) is a
+    NAMED SKIP (no prompt layer) -- the port runs C's plain
+    do_genocide(1) core for a blessed read too (the documented
+    divergence, pinned)."""
+    w = make_world()
+    mndx, cand = _genocidable_row(w)
+    scr = add_scroll(w, make_scroll(ScrollType.GENOCIDE, blessed=True))
+    ev = read(w, scr, SeqRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        f"Wiped out all {cand.pmnames[2]}s.",
+    ]
+    assert w.mon_state.mvitals[mndx].mvflags & G_GENOD
+
+
+def test_genocide_cursed_sends_in_some():
+    """C 2878 + 2996-3016: a cursed read gets ONE free rndmonst() pass
+    (the lottery die BEFORE the summon count -- C's draw order) and
+    then sends rnd(3, 4) makemons of the pick to the hero's square;
+    the line reads "Sent in some <species>." (the port prints the
+    plural form always -- the vtense row)."""
+    w = make_world()
+    # the lottery answers every rn2 with 0, so the FIRST lottery
+    # candidate wins the slot: probe rndmonst with the same stand-in
+    # the read will use (the same world -> the same band), so the test
+    # cannot drift from the lottery.
+    from core.makemon import rndmonst
+
+    probe = _PickRng([0] * 500)  # every lottery answer 0 -> first winner
+    cand = rndmonst(w, probe)
+    assert cand is not None
+    mndx = cand.pmidx
+    scr = add_scroll(w, make_scroll(ScrollType.GENOCIDE, cursed=True))
+    # the lottery answers every rn2 with 0; the summon count is C's
+    # rn1(3, 4) = rn2(3) + 4 -- the default 0 -> 4 sends; every later
+    # draw (the makemon funnel's enexto / gender / newmonhp rolls)
+    # answers 0 through the C-shaped protocol.  The sends land NEAR
+    # the hero's square (the hero occupies it -- makemon's enexto
+    # walk, C's u_at(u.ux, u.uy) "near the hero").
+    rng = _PickRng([0])
+    ev = read(w, scr, rng)
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        f"Sent in some {cand.pmnames[2]}s.",
+    ]
+    assert w.mon_state.mvitals[mndx].mvflags & G_GENOD
+    assert sum(1 for a in w.actors.values() if a.alive) >= 2  # the hero + the sends
+
+
+def test_amnesia_plain_ladder_both_arms():
+    """C 1843-1846: the rn2(2) coin-flip between the two Maud lines
+    (rn2(2) == 0 -> "Thinking of Maud you forget everything else.";
+    rn2(2) == 1 -> "Who was that Maud person anyway?" -- C's
+    `if (rn2(2))` guard).  C's forget() walk is a named skip
+    (no spells / skills)."""
+    w = make_world()
+    scr = add_scroll(w, make_scroll(ScrollType.AMNESIA))
+    ev = read(w, scr, SeqRng(0))
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Thinking of Maud you forget everything else.",
+    ]
+    assert scr not in w.hero.inventory
+
+    w2 = make_world()
+    scr2 = add_scroll(w2, make_scroll(ScrollType.AMNESIA))
+    ev2 = read(w2, scr2, SeqRng(1))  # rn2(2) == 1 -> the first line
+    assert texts(ev2) == [
+        "As you read the scroll, it disappears.",
+        "Who was that Maud person anyway?",
+    ]
+
+
+def test_amnesia_hallucination_override():
+    """C 1838-1839: the hallucinating reader gets the "releases itself"
+    line INSTEAD of the Maud ladder -- and the coin-flip die is NOT
+    drawn on that arm (the empty SeqRng is the tripwire)."""
+    w = make_world()
+    w.hero.hallucinating = 5
+    scr = add_scroll(w, make_scroll(ScrollType.AMNESIA))
+    ev = read(w, scr, SeqRng())  # an empty SeqRng: a draw would raise
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "Your mind releases itself from mundane concerns.",
+    ]
 
 
 def test_charging_empty_pack_getobj_refusal():

@@ -5,6 +5,74 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 129: the scroll of genocide and the scroll of amnesia (2829 green)
+
+**Why:** HANDOFF §5 step 1: the remaining scroll STUBs --
+`seffect_genocide` (the monster-generation system) and
+`seffect_amnesia` (the Maud ladder) -- the last two of the three
+STUBs Wave 128's queue item named.  The wave was handed over
+half-landed from a session that ran out of tool budget with one
+failing test; this session finished it (see "the recovery" below).
+
+**What landed:**
+
+1. **`_seffect_genocide`** (read.c 1722-1739 + do_genocide's ported
+   core 2827-3017): the disclosure line (`_genocide_disclosure` --
+   C's `gk.known` discovery bookkeeping stays a named skip); the
+   decision-5 pick collapse (plain / blessed: the first G_GENO
+   species of the level's difficulty band; cursed: one free
+   `rndmonst()` pass, C 2878); the `G_GENOD | G_NOCORPSE` marking;
+   `kill_genocided_monsters` (2620-2636 -- the port's mongone
+   stand-in, `alive=False`, skipping the `mdata is None` flat-stat
+   monsters); the cursed "Sent in some <species>" summon arm --
+   **the C-order bug the porting session found the hard way**: the
+   marking must happen AFTER the summon, because the port's `G_GONE`
+   (= `G_GENOD | G_EXTINCT`) makes makemon's own G_GONE gate refuse
+   the species the moment it is marked (C summons at 2996-3016,
+   marks at 2965); the summon count is C's `rn1(3, 4)` = `rn2(3) + 4`
+   → `rng.randint(4, 6)`; the self-genocide arm (`hp = -1`,
+   `alive=False`, `DeathEvent(by="genocidal confusion")` -- C's
+   `done(GENOCIDED)` equivalent).  The blessed `do_class_genocide`
+   and the prompt / adjalign / Unchanging / polyself / rehumanize /
+   livelog arms are named skips (the ledger rows below).
+2. **`_seffect_amnesia`** (1830-1848): the hallucination override →
+   `rn2(2)` Maud ladder; C's `forget()` walk is a named skip (no
+   spells / skills), the `exercise` tail the module's standing no-op.
+3. **Dispatch arms** `ScrollType.GENOCIDE` / `ScrollType.AMNESIA` in
+   `read_scroll`; the module docstring's STUB block rewritten (only
+   stinking cloud remains); 10 new one-line SKIP ledger rows
+   (tokens: `amnesia`, `alignment`, `polymorph`, `experience`,
+   `display`, `vtense`, `gas-clouds` -- all already-known).
+
+**The recovery (the previous session's TODO list, executed):**
+
+- The "impossible" cursed-summon failure was NEVER a stale sandbox:
+  the test's `_PickRng` stand-in answered its presets verbatim for
+  EVERY draw (`randint(4, 6)` → the raw preset 0), so the summon
+  loop ran ZERO iterations and makemon was never reached.  The
+  stand-in now follows the 0-based house rule (`randint(a, b)` =
+  `a + rn2(b - a + 1)`, `rn2` answers `preset % x`).
+- `DeathEvent` was not imported into scrolls.py -- the self-genocide
+  arm would NameError (flake8 F821 caught it; no test exercised the
+  arm -- a marker of how thin that coverage is).
+- `del world, mon, scroll` in `_seffect_amnesia` deleted `mon`
+  before `is_hallucinating(mon)` read it (UnboundLocalError).
+- The amnesia test's coin-flip expectations were inverted (C's
+  `if (rn2(2))` → the "Who was that Maud person" arm) and the
+  hallucination fixture set `hallucination` instead of the real
+  `hallucinating` field.
+- The env-gated DIAG block and the unused `census` were removed from
+  the summon loop; both throwaway diagnostics retired to `.trash`.
+
+**Verification:** suite 2822 → **2829 green**, mypy clean (185
+files), flake8 + black clean.  Mutation check: 3 of 3 caught (the
+cursed-arm marking dropped → 1; the amnesia hallucination override
+neutered → 1; `kill_genocided_monsters`' species gate neutered → 1);
+restore → green.  Ledger: 1642 → **1652 rows**, tokens UNCHANGED
+(413 -- every new row's token was already known).  `LANDED_SYSTEMS`
+UNCHANGED (no row closed).  ARCHITECTURE.md's queue items 2+3 synced
+in the same commit.
+
 ## Wave 128: the oc_charged ring rungs of charge_ok / recharge (2822 green)
 
 **Why:** HANDOFF §5 step 1: the `oc_charged` ring rungs of
