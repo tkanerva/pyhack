@@ -5,6 +5,69 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 113: marking pass BATCH 3 remainder -- `mthrowu.py`'s leftover prose (2705 green)
+
+**Why:** HANDOFF §5's ordering: BATCH 3's remainder is the marked
+modules' leftover NON-row prose, one module per round; `mthrowu.py`
+(~12 sites, the smallest) went next after Wave 112's `invent.py`.
+Comments-only wave: no code change, no draw change.
+
+**What landed (comments / docstrings ONLY -- suite 2705 -> 2705
+green, mypy 180 files clean, flake8 + black clean; the 3
+`tests/test_skip_markers.py` tripwires verify every new row parses):**
+
+1. **15 new `SKIP:` rows**, every span read from C / the symbol
+   index, never from prose: `mthrowu.c 107 needs message-gating`
+   and `146-149 needs resistances` (thitu's `gm.mesg_given` gate and
+   the acid "It burns!" + `monstunseesu` -- prose-only deferrals);
+   `mthrowu.c 651-653 needs display` + `676-677 needs vision` (the
+   per-step `tmp_at` glyph and the `observe_object` head);
+   `mthrowu.c 896-897 needs vision` (the tether-securing line) and
+   `924 needs vision` (the arm-hit couldsee gate, code site);
+   `weapon.c 617-625 needs likes-gems` (the gem-sling arm -- the
+   prose's "subsumed" claim anchored), `561` + `594 needs vision`
+   (the two couldsee heads), `663 needs artifacts` (the cursed
+   weapon-in-hand gate's artifact half), `666-670 needs
+   loadstone-awareness` (the loadstone scan's cursed check);
+   `weapon.c 895-897` + `912-916 needs vision` + `918-928 needs
+   artifacts` (mon_wield_item's canseemon lines and the
+   `artifact_light` half).  New tokens: `message-gating`,
+   `likes-gems`, `loadstone-awareness`.
+2. **One row's span re-anchored at its definition:** the monster-
+   targets row said `mthrowu.c 1001-1076` (the mhitm.c 396 caller
+   region); the definition `thrwmm` is `mthrowu.c 968-1012` per the
+   index (the Wave-111 domonnoise lesson).
+3. **TEN stale spans corrected against the index / C:** ohitmon
+   316 -> 320 (section banner, function-map line, docstring),
+   `ucatchgem` 506-531 -> 505-529, `u_catch_thrown_obj` 533-550 ->
+   532-550, `hit_bars` 1417-1496 -> 1416-1495, `hits_bars`
+   1499-1561 -> 1498-1559, `linedup`'s `blocking_terrain` cite
+   1282-1289 -> 1281-1288, `m_lined_up`'s docstring 1398-1402 ->
+   1397-1401 (and its staticfn cite 1375-1395 -> 1375-1393),
+   `select_rwep` 533-676 -> 532-676, `select_hwep` 705-741 ->
+   704-741, `decide_wield` / `mon_wield_item` 801-934 -> 800-934.
+4. **One stale prose claim corrected:** m_throw's docstring said the
+   hero branch's `stop_occupation` (786) "is a named skip" -- it is
+   PORTED (the code calls `occupation.stop_occupation` when
+   `world.occupation` is set); the sentence and the "named skips
+   above" list were corrected (a drafted row for it was DROPPED --
+   there is no deferral).
+5. **Prose re-anchored to existing rows** (the batch-2 rule): the
+   module map's ohitmon "dead -- no marcher" / "rolling-boulder dead
+   code" bullets, `linedup`'s boulder arms, `m_lined_up`'s
+   ignore-boulders / Upolyd arms, ohitmon's miss / potion arms,
+   m_throw's slip / venom rows, return_from_mtoss's rows, thitu's
+   "named skips are in the module docstring", and select_rwep's
+   propellor / mweponly / silver rows all POINT at their rows now.
+   `mthrowu.py`'s leftover-prose survey is now EMPTY.
+   Checked-and-left (already rows elsewhere): the module
+   divergence bullets' vision / nomul / URETREATING / thitu-specials
+   mentions (every one has its row in the same docstring or below).
+
+**Ledger: 1626 rows, 0 malformed** (throwaway-counter recipe, HANDOFF
+§4; the counter moved to `.trash`).  No mutation check --
+comments-only (the batch rule).
+
 ## Wave 112: marking pass BATCH 3 remainder -- `invent.py`'s leftover prose (2705 green)
 
 **Why:** HANDOFF §5's ordering: BATCH 3's remainder is the marked

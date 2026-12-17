@@ -13,38 +13,43 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 112, the marking pass BATCH 3 remainder --
-`invent.py`'s leftover prose DONE): a COMMENTS-ONLY wave.**  2 new
-`SKIP:` rows in `core/invent.py`, both from reading the C not the
-prose: `invent.c 2948-2949 needs containers` (xprname's
-`CONTAINED_SYM` / `HANDS_SYM` pseudo-letter exclusions) and
-`invent.c 1666-1667 needs welded-weapon` (splittable's
-`obj == uwep && welded(uwep)` arm).  One row RE-ANCHORED at its
-definition (doprwep's `dispinv_with_action` menu half moved from
-`display_armor`'s docstring to `display_wielded`'s -- the Wave-111
-domonnoise lesson), one stale span corrected (`display_pickinv`
-3098 -> 3097 per the index), and every leftover "named skip" mention
-(the 7 survey sites + merge_choice's dropped branches) re-anchored
-to its existing row -- `invent.py`'s leftover-prose survey is now
-EMPTY.  Checked-and-left (already rows elsewhere, no new row):
-mergable's `LOST_EXPLODING`, allow_category's `ParanoidAutoAll`,
-splittable's cursed loadstone, KindPick's menu -2/-3.  Suite 2705 ->
-2705 green, mypy 180 files, flake8 + black clean; ledger **1611 rows,
-0 malformed**.  No mutation check -- comments-only (the batch rule).
-New `needs` token: `welded-weapon`; reused: `containers`, `menu`.
+**Current tree state (Wave 113, the marking pass BATCH 3 remainder --
+`mthrowu.py`'s leftover prose DONE): a COMMENTS-ONLY wave.**  15 new
+`SKIP:` rows, every span read from C / the symbol index (new tokens
+`message-gating` / `likes-gems` / `loadstone-awareness`): thitu's
+`gm.mesg_given` gate (107) + the acid "It burns!" line (146-149),
+m_throw's per-step `tmp_at` glyph (651-653) + `observe_object` head
+(676-677), return_from_mtoss's tether line (896-897) + arm-hit
+couldsee gate (924, code site), select_rwep's gem-sling arm (617-625)
++ the two couldsee heads (561 / 594) + the artifact half of the
+cursed gate (663) + the loadstone cursed-check (666-670), and
+mon_wield_item's three canseemon / artifact arms (895-897 /
+912-916 / 918-928).  One row RE-ANCHORED at its definition (the
+monster-targets row 1001-1076 was the mhitm.c-396 caller region; the
+`thrwmm` definition is 968-1012), TEN stale spans corrected against
+the index / C (ohitmon 316 -> 320, ucatchgem 505-529, u_catch_thrown_obj
+532-550, hit_bars 1416-1495, hits_bars 1498-1559, linedup's
+blocking_terrain cite 1281-1288, m_lined_up 1397-1401, select_rwep
+532, select_hwep 704, mon_wield_item 800), and ONE stale prose claim
+corrected: m_throw's hero-branch `stop_occupation` (786) IS PORTED --
+the drafted row for it was DROPPED (C check before writing is the
+guard).  `mthrowu.py`'s leftover-prose survey is now EMPTY.
+Suite 2705 -> 2705 green, mypy 180 files, flake8 + black clean;
+ledger **1626 rows, 0 malformed**.  No mutation check --
+comments-only (the batch rule).
 
-**Previous round (Wave 111, `dogmove.py` DONE):** 10 new rows
-(`track` / `passive-dmg` / `reachability` tokens, `domonnoise`
-re-anchored at `sounds.c 678-1244`), one stale span, six mentions
-re-anchored (CHANGES.md Wave 111).
+**Previous round (Wave 112, `invent.py` DONE):** 2 new rows
+(`containers` / `welded-weapon` tokens), one row re-anchored at its
+definition, one stale span, the rest re-anchored (CHANGES.md
+Wave 112).
 
 **Next:** BATCH 3's remaining work is ONLY the marked modules'
-leftover NON-row prose -- `dogmove.py` is DONE (Wave 111) and
-`invent.py` is DONE (Wave 112), so the remainder is
-`mthrowu.py` ~12, `zap.py` ~15, `throw.py` ~15, `kick.py` ~18,
+leftover NON-row prose -- `dogmove.py` is DONE (Wave 111),
+`invent.py` DONE (Wave 112) and `mthrowu.py` DONE (Wave 113), so the
+remainder is `zap.py` ~15, `throw.py` ~15, `kick.py` ~18,
 `monmove.py` ~25 sites (the 2026-12-17 survey UNDER-counts every
 module -- budget one module per round; `monmove.py` is the biggest,
-`mthrowu.py` the smallest).
+`zap.py` / `throw.py` the smallest).
 When that is empty, batch 3 is DONE and the wave goes straight to the
 feature queue below; SKIP_AUDIT §3's `--retired` mode
 (`tools/list_skips.py`) is due once the ledger is complete.  Batches
@@ -60,6 +65,13 @@ another `.c` file.  Wave 112's confirmation: the survey's site count
 non-row-prose items incl. two prose-only deferrals that were not
 "named skip"-worded -- xprname's pseudo-letters, splittable's welded
 arm); survey with `named skip` AND `dropped|STUB|needs` wordings.
+Wave 113's confirmation: survey ALSO with `unported|deferred|no .* state
+|reduces to|dead` wordings -- mthrowu's real leftover list (15 rows)
+was all prose-only deferrals (thitu's mesg_given / acid-burns, the
+per-step tmp_at / observe_object, mon_wield_item's line arms);
+and a drafted row must be C-CHECKED BEFORE writing -- one (the
+"welded-weapon give-up arm") turned out to be REPRODUCED by the port
+and was dropped.
 
 ## 3. Files to read first (for the next wave)
 
@@ -299,16 +311,18 @@ arm); survey with `named skip` AND `dropped|STUB|needs` wordings.
 
 **The next wave: the marking pass BATCH 3 closes out.**  The BIG
 modules are all marked (`shk.py` Wave 107, `uhitm.py` Wave 110), the
-small leftovers closed with Wave 109, `dogmove.py` with Wave 111 and
-`invent.py` with Wave 112.  What remains, in order: the marked
-modules' leftover NON-row prose -- `mthrowu` / `zap` / `throw` /
-`kick` / `monmove` -- one module per round (recommend
-`mthrowu.py` next, the smallest; `monmove.py` is the biggest), each
-deferral one verified row per §3 item 0 (the
+small leftovers closed with Wave 109, `dogmove.py` with Wave 111,
+`invent.py` with Wave 112 and `mthrowu.py` with Wave 113.  What
+remains, in order: the marked modules' leftover NON-row prose --
+`zap` / `throw` / `kick` / `monmove` -- one module per round
+(recommend `zap.py` next, the smallest with `throw.py`; `monmove.py`
+is the biggest), each deferral one verified row per §3 item 0 (the
 `.c`-only grammar rule applies; check the module's CURRENT rows -- in
 ANY module -- before adding one; re-anchor a call-site row at its
-definition; survey with `named skip` AND `dropped|STUB|needs`
-wordings -- the survey under-counts).  When that is empty the marking pass is DONE:
+definition; survey with `named skip` AND `dropped|STUB|needs` AND
+`unported|deferred|reduces to|dead` wordings -- the survey
+under-counts; C-CHECK every drafted row before writing it).  When
+that is empty the marking pass is DONE:
 SKIP_AUDIT §3's "`needs` has no oracle" note (`--retired` mode in
 `tools/list_skips.py`) becomes due, and the next wave goes straight
 to the feature queue below.

@@ -212,6 +212,20 @@ order.
  rest re-anchored to existing rows; the ledger stands at **1611
  rows, 0 malformed**.  Remaining remainder modules: `kick` /
  `throw` / `monmove` / `zap` / `mthrowu`.
+- **Wave 113 continues with `mthrowu.py` DONE:** its leftover prose
+ (the 7 "named skip" mentions plus the prose-only deferrals in
+ thitu / m_throw / return_from_mtoss / select_rwep / mon_wield_item)
+ became 15 new rows (new tokens `message-gating`, `likes-gems`,
+ `loadstone-awareness`), one row re-anchored at its definition
+ (the monster-targets row 1001-1076 -> `thrwmm` 968-1012), TEN
+ stale spans corrected against the index / C (ohitmon 316 -> 320,
+ ucatchgem / u_catch_thrown_obj / hit_bars / hits_bars / linedup's
+ blocking_terrain cite / m_lined_up 1398-1402 / select_rwep 533 /
+ select_hwep 705 / mon_wield_item 801), and ONE stale prose claim
+ corrected (m_throw's hero-branch `stop_occupation` is PORTED, not a
+ named skip -- the drafted row was dropped); the ledger stands at
+ **1626 rows, 0 malformed**.  Remaining remainder modules: `kick` /
+ `throw` / `monmove` / `zap`.
 - **`needs` has no "is this machinery in the tree yet?" oracle.**  The
   tool only parses and groups.  The next step (a `--retired` mode that
   cross-checks `needs` against a list of landed systems) is worth doing
