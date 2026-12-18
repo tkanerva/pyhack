@@ -142,28 +142,31 @@ def make_monster(kind="goblin", pos=(8, 4), **kw):
     return Monster(**stats)
 
 
-def make_hero_poly(hp=25, mnum=None, you_extra=None, **kw):
+def make_hero_poly(hp=25, mnum=None, you_extra=None, stuck=10, **kw):
     """A POLYMORPHED hero fixture (C: Upolyd TRUE): the form row's
     `mnum` / `mdata`, the `You` extra with a live polymorph timer.
     The death-suite fixtures need it because the polymorph wave's
     decision-6 arm makes a form-death REHUMANIZE at 1 hp instead of
     dying (PLAN-POLYMORPH.md); a human hero's death arm is unchanged.
     `mnum` defaults to a kobold (a low-level form, PM_KOBOLD = 59,
-    monst_defs' anchor)."""
+    monst_defs' anchor).
+
+    `stuck` defaults to 10 (the pit stand-in the death-suite streams
+    feed -- the rehumanize's C pit-timer reset draw, rn1(6, 2),
+    polyself.c 897, the Wave-126/129 draw-order lesson); a caller
+    whose path does NOT draw it (the kick's Upolyd loop, Wave 134)
+    passes `stuck=0` so the SeqRng stream stays clean."""
     from core.monst import MONS as _MONS
     from core.monst_defs import PM_KOBOLD
 
     if mnum is None:
         mnum = PM_KOBOLD
     ptr = _MONS[mnum]
-    kw.setdefault("stuck", 10)
+    kw.setdefault("stuck", stuck)
     hero = make_hero(hp=hp, mnum=mnum, mdata=ptr, you=you_extra, **kw)
     # the timer rides the You extra (C: u.mtimedone); the scanner
     # reads the literal `you(...)` call only, so the fixture writes it
-    # through the accessor.  `stuck=10` is the pit stand-in: the
-    # rehumanize's C pit-timer reset draw (rn1(6, 2), polyself.c 897)
-    # rides the death-path streams, so the death-suite fixtures feed it
-    # (the Wave-126/129 draw-order lesson).
+    # through the accessor.
     you(hero).polymorph_timer = 500
     return hero
 

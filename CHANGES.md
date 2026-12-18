@@ -5,6 +5,87 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 134: the polymorph kick-attack loop -- the Upolyd
+## AT_KICK arm of `kick_monster` (2881 green)
+
+**Why:** HANDOFF §5 item 1, first live row: `kick.py`'s
+`SKIP: dokick.c 183-223 -- needs polymorph` -- the polymorph
+wave's phase-E per-module arm (PLAN-POLYMORPH §4 item 10's rule:
+each arm lands as its caller needs it).  A polymorphed hero whose
+form carries AT_KICK attacks (the centaur family) kicks WITH THE
+FORM's attacks -- C REPLACES the encumbrance / block / kickdmg half,
+it does not add to it.
+
+**What landed:**
+
+1. **The loop** (`kick._poly_kick_monster`, dokick.c 183-223): the
+   to-hit base ONCE for the whole volley (`_poly_kick_roll_to_hit`,
+   the find_roll_to_hit subset -- `1 + abon(Upolyd: form mlevel - 3)
+   + find_mac`, the monster-state +2/+2/+2/+4 arms over the port's
+   `stunned` / `mflee` / `sleeping` / `stuck` stand-ins; the luck /
+   uhitinc / caitiff / role / orc-vs-elf / utrap / encumbrance
+   terms are named skips), then the NATTK-slot scan: per kick
+   attack C's `rnd(20)` FIRST (the draw stays at C's call site even
+   when the shade arm ends the volley), the shade immunity arm
+   (C 205-209: C's own `kick_passes_thru` string with mon_nam,
+   special_dmgval stays 0 -- the artifact-dmgval row), the hit arm
+   (C 210-216: "You kick %s." + the form's dice through
+   `mhitm._mdamagem` -- the stoning head lives there, C's demonpet
+   arm a named skip) and C's `break` when the defender died --
+   WITH the Wave-132 lesson applied: a dead target's second kick is
+   unobservable otherwise, so the volley-break rides C 4873-4874's
+   verbose "You destroy it!" arm (the canspotmon gate as the port's
+   `can_see` stand-in) -- the mutation check caught the masked
+   survival and the pin was strengthened.  The miss arm is
+   `_missum` (uhitm.c 5197-5214 reduced: "You miss it."; the
+   could_seduce / wakeup arms named skips).  `passive()` (158 / 213
+   / 219), `mon_maybe_unparalyze` (189) and `special_dmgval` (203)
+   stay the module's standing named skips.
+2. **The protocol (the wave's architectural point):** the Upolyd
+   branch is the kick command's first GENERATOR producer --
+   `kick_monster` returns a generator, `step`'s KickCommand arm
+   pumps it through `rules.run_effects` (the mhitm pattern), and
+   each kick's damage yields through `mhitm._apply_now` so the next
+   kick reads the applied world.  The non-kick path is unchanged
+   (every existing pin's stream untouched).  C's `Upolyd &&`
+   gate is NOT ported as a flag: the form-row AT_KICK scan answers
+   it (the Wave-133 can_wear reading -- a human hero's row has no
+   kick attack).
+3. **Tests** (7 new in `tests/test_kick.py`, suite 2874 ->
+   **2881 green**): the form's-dice hit (the centaur anchor,
+   `mlevel=3` so abon = 0, base 7 vs the 1-roll), the missum line,
+   the no-kick form's plain path (the kobold -- the snake /
+   leprechaun forms never reach the loop, dokick's own no_kick
+   guards answer them), the death-break (strengthened, above), the
+   shade arm, the two-kick volley (the fixture doubles the
+   centaur's kick row -- `dataclasses.replace`, the wave's one
+   fixture divergence; the minotaur has NO kick row), and the
+   step-protocol pin (an every-draw-1 stand-in + a direct-dokick
+   control: a SeqRng stream through `step()` is ORDER-FRAGILE --
+   the turn's upkeep / monster-turn draws interleave with the
+   kick's, the wave's hardest debugging; the tracer settled it).
+   Mutation check: the gate neutered -> 6/7 caught; the shade arm
+   -> 1; the death-break SURVIVED its first pin (masked -- recorded
+   in the test's docstring), the pin strengthened with the
+   "You destroy it!" line -> caught; restore -> green.  mypy
+   clean (188 files), flake8 + black clean.
+4. **Ledger:** 1663 -> **1673 rows** (the `dokick.c 183-223 --
+   needs polymorph` row CLOSED; nine opened at the loop's call
+   sites -- uhitinc / role / orc-vs-elf / wake are the NEW tokens,
+   luck / caitiff / utrap-type / encumber-msg / seduce / passive /
+   paralysis reused), tokens 419 -> **422**.  `LANDED_SYSTEMS`
+   UNCHANGED -- deliberately: the per-module Upolyd arms (scrolls /
+   monmove / dogmove / mthrowu / invent / zap) are still open rows.
+   `conftest.make_hero_poly` gained a `stuck` parameter (the
+   kick-path fixtures pass `stuck=0` -- the pit-timer die is not
+   drawn on this path).
+
+**Next:** the remaining per-module Upolyd arms (HANDOFF §5 item 1):
+scrolls' Unchanging row, monmove's re-reads, dogmove's polyfood,
+mthrowu's `m_lined_up`, invent's weight_cap arms, zap's unaffected
+arm -- when the LAST closes, `polymorph` / `poly` enter
+`LANDED_SYSTEMS`.
+
 ## Wave 133: the polymorph wave's phase-E item 1 -- the
 ## `worn.can_wear` form checks (2874 green)
 

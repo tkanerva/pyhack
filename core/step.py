@@ -9,7 +9,7 @@ There is no broadcast bus, no global state, and no I/O.
 
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+from typing import Generator, List, Optional, Tuple
 
 from .commands import (
     ApplyCommand,
@@ -272,10 +272,15 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             # C: '#kick' -> dokick (src/dokick.c; PLAN-KICK.md phase A)
             # -- the producer emits its DamageEvent intents (the
             # kickdmg / kick_ouch damage, the thitmonst hand-off), the
-            # choke point applies them (the dothrow pattern)
-            events += process_events(
-                world, dokick(world, "player", cmd.dx, cmd.dy, rng), rng
-            )
+            # choke point applies them (the dothrow pattern).  The
+            # polymorph kick-attack loop (Wave 134) may return a
+            # GENERATOR instead (the _mdamagem reuse needs the
+            # yield-to-apply protocol): run_effects pumps it through
+            # the same choke point (the mhitm pattern)
+            _kick = dokick(world, "player", cmd.dx, cmd.dy, rng)
+            if isinstance(_kick, Generator):
+                _bits, _kick = run_effects(world, _kick, rng)
+            events += process_events(world, _kick, rng)
         elif isinstance(cmd, ApplyCommand):
             # C: 'a' -> doapply -> pick_lock (src/lock.c; PLAN-KICK.md
             # phase B) -- the lock-tool branch: the command turn starts

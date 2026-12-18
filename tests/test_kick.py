@@ -37,6 +37,7 @@ from conftest import (
     SeqRng,
     assert_item_locations,
     make_hero,
+    make_hero_poly,
     make_map,
     make_monster,
     make_trap,
@@ -46,7 +47,7 @@ from core.commands import KickCommand
 from core.events import DamageEvent, GameOverEvent, MessageEvent, TrapSeenEvent
 from core.invent import weight_cap
 from core.kick import dokick
-from core.monst import MONS, PM_HUMAN, PM_OGRE
+from core.monst import MONS, PM_HUMAN, PM_OGRE, PM_NAMES
 from core.objects import ObjClass, ObjType
 from core.step import step
 from core.types import (
@@ -62,15 +63,16 @@ from core.types import (
 from ui import prompts
 
 
-def _world(tiles=None, monsters=(), traps=(), items=(), hero_pos=(6, 4)):
+def _world(tiles=None, monsters=(), traps=(), items=(), hero_pos=(6, 4), hero=None):
     """A 12x8 all-floor level with the hero at (6,4) and the given
-    (pos -> Tile) overrides, monsters, traps and floor items."""
+    (pos -> Tile) overrides, monsters, traps and floor items.  `hero`
+    replaces the default hero fixture (the Wave-134 polymorph pins)."""
     m = make_map(width=12, height=8)
     for (x, y), tile in (tiles or {}).items():
         m.tiles[y][x] = tile
     return make_world(
         map=m,
-        hero=make_hero(pos=hero_pos),
+        hero=hero if hero is not None else make_hero(pos=hero_pos),
         monsters=monsters,
         traps=traps,
         items=items,
@@ -672,3 +674,195 @@ def test_the_kick_question_is_a_direction():
     assert prompts.answer(w, q, "Escape") is None
     reply = prompts.reply(w, q, "h")
     assert reply.command == KickCommand(-1, 0)
+
+
+# ------------------------------------------------------------
+# the polymorph kick-attack loop (Wave 134; C: kick_monster's
+# Upolyd && attacktype(AT_KICK) arm, dokick.c 183-223)
+# ------------------------------------------------------------
+
+
+def _poly_kick_hero(mnum: int, *, ac=None, mlevel=None):
+    """A polymorphed hero in form `mnum` for the Upolyd kick loop
+    (test_worn's `_poly_form` recipe: the row and the index together;
+    `stuck=0` because the kick path draws no pit-timer die).  `ac` /
+    `mlevel` override the form row's columns through
+    `dataclasses.replace` (the frozen-row rule)."""
+    from dataclasses import replace
+
+    hero = make_hero_poly(mnum=mnum, stuck=0, ac=5)
+    fdat = hero.mdata
+    if ac is not None or mlevel is not None:
+        fdat = replace(
+            fdat,
+            ac=fdat.ac if ac is None else ac,
+            mlevel=fdat.mlevel if mlevel is None else mlevel,
+        )
+    hero.mdata = fdat
+    return hero
+
+
+def test_poly_kick_form_hit_uses_the_forms_dice():
+    """C 183-223's hit arm, anchored: a centaur form (AT_KICK 1d6)
+    kicks a goblin (row AC 7, hp 8).  The to-hit base is C's
+    `1 + abon(Upolyd: mlevel 2 - 3 = -1) + find_mac(7)` = 7, the die
+    is C's `rnd(20)` = 1 (hit; `tmp > roll`), and the damage is the
+    FORM's dice through `damageum` -- here d(1, 6) = 5 (SeqRng's
+    presets are the C die values, 1-based: preset 5 -> a 5).  The
+    encumbrance / block / kickdmg half is REPLACED: no clumsy die,
+    no block die, no (STR+DEX+CON)/15 damage -- the single rnd(20)
+    draw plus the one d(1, 6) die is the whole budget."""
+    centaur = PM_NAMES.index("plains centaur")
+    hero = _poly_kick_hero(centaur)
+    goblin = make_monster("goblin", pos=(7, 4), mdata=MONS[hero.mdata.pmidx])
+    w = _world(hero=hero, monsters=[goblin])
+    events = dokick(w, "player", 1, 0, SeqRng(1, 5))
+    assert _messages(events) == ["You kick the Goblin."]
+    assert _damages(events)[0].amount == 5
+    assert goblin.hp == 3
+
+
+def test_poly_kick_miss_line_is_missums():
+    """C 217-219's miss arm: a 20-roll misses the base 7 -- `missum`
+    answers with C's "You miss it." (the `canspotmon && flags.verbose`
+    arm; the could_seduce arm is the named skip) and the volley spends
+    its second kick die the same way.  wouldhavehit is FALSE (the
+    port's armorpenalty is always 0 -- the role row's absent penalty),
+    so no "cumbersome" line rides."""
+    centaur = PM_NAMES.index("plains centaur")
+    hero = _poly_kick_hero(centaur)
+    goblin = make_monster("goblin", pos=(7, 4), mdata=MONS[hero.mdata.pmidx])
+    w = _world(hero=hero, monsters=[goblin])
+    events = dokick(w, "player", 1, 0, SeqRng(20))
+    assert _messages(events) == ["You miss the Goblin."]
+    assert not _damages(events)
+    assert goblin.hp == 8
+
+
+def test_poly_kick_no_kick_form_keeps_the_plain_path():
+    """C 183's gate half: a form WITHOUT an AT_KICK attack (the
+    kobold is hand-bearing, no kick row) answers the human encumbrance
+    path exactly -- the Wave-133 can_wear reading: Upolyd falls out
+    of the form row, no extra code.  (The snake / leprechaun forms
+    never get here: dokick's own no_kick guards answer them with C's
+    "no legs" / "too small to kick" lines, 1267-1289.)"""
+    hero = make_hero_poly(mnum=PM_NAMES.index("kobold"), stuck=0, ac=5)
+    goblin = make_monster("goblin", pos=(7, 4), mdata=MONS[hero.mdata.pmidx])
+    w = _world(hero=hero, monsters=[goblin])
+    events = dokick(w, "player", 1, 0, SeqRng(1, 1))
+    assert _messages(events) == ["You kick the Goblin."]
+    assert _damages(events)[0].amount == 1  # kickdmg's rnd((36)/15) = rnd(2) = 1
+
+
+def test_poly_kick_death_breaks_the_volley():
+    """C 215-216's break, with the Wave-132 lesson applied: the first
+    kick kills (hp 4, d(1, 6) = 5) and the SECOND kick never draws --
+    the draw budget (one rnd(20) plus the one damage die) is the pin.
+    A dead target's second kick is otherwise UNOBSERVABLE (the
+    _mdamagem apply is a no-op on a dead actor -- the mutation
+    survived it), so the pin reads C 4873-4874's verbose "You destroy
+    it!" arm (the canspotmon gate as the port's can_see stand-in --
+    the fixture runs vision_recalc first, the test_traps._seen
+    pattern) and the one-die budget catches the dropped break."""
+    from core.vision import vision_recalc
+
+    centaur = PM_NAMES.index("plains centaur")
+    hero = _poly_kick_hero(centaur, mlevel=3)
+    goblin = make_monster(
+        "goblin", pos=(7, 4), hp=4, max_hp=4, mdata=MONS[hero.mdata.pmidx]
+    )
+    w = _world(hero=hero, monsters=[goblin])
+    vision_recalc(w)  # the test_traps._seen pattern (C's moveloop runs it)
+    events = dokick(w, "player", 1, 0, SeqRng(1, 5))
+    assert not goblin.alive
+    assert _messages(events) == [
+        "You kick the Goblin.",
+        "☠️ Goblin dies!",  # apply_damage's death tail (the driver's batch)
+        "You destroy it!",  # C 4873-4874's verbose arm -- the break's observable
+    ]
+    assert not goblin.hp  # apply_damage floors it
+
+
+def test_poly_kick_shade_arm_passes_through():
+    """C 205-209: a shade target with no special_dmg (the
+    artifact-dmgval row keeps it 0) -- C's own kick_passes_thru
+    string (dokick.c 30) with mon_nam, and the volley BREAKS: the
+    `rnd(20)` at C 202 is STILL drawn (the draw stays at C's call
+    site), but the second kick never runs -- the one-die budget is
+    the pin."""
+    centaur = PM_NAMES.index("plains centaur")
+    hero = _poly_kick_hero(centaur, mlevel=3)
+    sdat = MONS[PM_NAMES.index("shade")]
+    shade = make_monster(
+        "shade",
+        pos=(7, 4),
+        hp=30,
+        max_hp=30,
+        ac=sdat.ac,
+        damage=2,
+        mdata=sdat,
+        name="a shade",
+    )
+    shade.mnum = PM_NAMES.index("shade")
+    w = _world(hero=hero, monsters=[shade])
+    events = dokick(w, "player", 1, 0, SeqRng(1))
+    assert _messages(events) == ["kick passes harmlessly through a shade."]
+    assert not _damages(events)
+
+
+def test_poly_kick_two_kick_forms_kick_twice():
+    """C 191-221's volley: a form whose row carries TWO AT_KICK
+    attacks (a C 181 comment: ">1 kick attack, you get all of them";
+    the fixture doubles the plains centaur's single kick row -- the
+    frozen-row recipe, the wave's one fixture divergence) kicks
+    TWICE -- one rnd(20) + one d(1, 6) die PER kick attack, both
+    dice landing (3 + 5 = 8 damage on the 15-hp orc).  The form's
+    mlevel is overridden to 3 (abon 0) so the base is 1 + 0 +
+    find_mac(5) = 6 and both 1-rolls hit."""
+    from dataclasses import replace
+
+    hero = _poly_kick_hero(PM_NAMES.index("plains centaur"), mlevel=3)
+    kickrow = hero.mdata.mattk[1]  # the centaur's AT_KICK row
+    hero.mdata = replace(hero.mdata, mattk=(hero.mdata.mattk[0], kickrow, kickrow))
+    orc = make_monster("orc", pos=(7, 4), mdata=MONS[hero.mdata.pmidx])
+    w = _world(hero=hero, monsters=[orc])
+    events = dokick(w, "player", 1, 0, SeqRng(1, 3, 1, 5))
+    assert _messages(events) == ["You kick the Orc.", "You kick the Orc."]
+    assert orc.hp == 15 - 8
+
+
+def test_poly_kick_runs_through_step_the_generator_protocol():
+    """The driver half: `step`'s `process_events(dokick)` pump must
+    carry the Upolyd branch's generator through `run_effects` -- the
+    nested yield-to-apply chain (kick -> process_events -> run_effects
+    -> _mdamagem -> process_events).  A TypeError escaping the pump
+    fails here and only here; the applied world is the pin (the
+    goblin takes the form's damage)."""
+    centaur = PM_NAMES.index("plains centaur")
+
+    class _OneRng:
+        """Every draw answers 1 (C's rnd(n) -> 1): the kick's d20 and
+        its d(1, 6) both land at the minimum, whatever upkeep draws
+        the world's turn spends around them (the Wave-134 lesson: a
+        SeqRng stream through step() is order-fragile -- the turn's
+        upkeep / monster-turn draws interleave)."""
+
+        def randint(self, a, b):
+            return 1
+
+    # the control: the SAME world driven through dokick directly --
+    # the pin's reference damage
+    h1 = _poly_kick_hero(centaur, mlevel=3)
+    g1 = make_monster("goblin", pos=(7, 4), mdata=MONS[h1.mdata.pmidx])
+    w1 = _world(hero=h1, monsters=[g1])
+    from core.kick import dokick as _dokick
+
+    _dokick(w1, "player", 1, 0, _OneRng())
+    assert g1.hp == 7  # 8 - 1 (the d(1, 6) minimum)
+    # the world under test, driven through step's pump
+    h2 = _poly_kick_hero(centaur, mlevel=3)
+    g2 = make_monster("goblin", pos=(7, 4), mdata=MONS[h2.mdata.pmidx])
+    w2 = _world(hero=h2, monsters=[g2])
+    step(w2, KickCommand(1, 0), _OneRng())
+    assert g2.hp <= 7  # the kick landed through the nested pump
+    assert g2.alive

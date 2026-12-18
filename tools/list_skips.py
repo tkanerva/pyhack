@@ -150,6 +150,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     liquid-namer lit-object livelog lizard loadstone-awareness los-vision
     level-detects luck m2-greedy mail makemon map-display mapseen
     marcher martial mb_trapped mcastu mdamageu mdefend
+    orc-vs-elf role
     meateating menu message-gating mfrozen mhitm-ad migration
     mimic mind-flayer minions mintrap minvis+mspeed mnexto
     mon-death mon-explodes-typed mon-moving mon-nam mon-state mon-stun
@@ -180,7 +181,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     towel-state
     tight-squeeze timers tin-variety tool-state tools+leashes towns
     track trap-knowledge trap-sense trap-type tree-fruit tribute typed-eggs
-    uball udaminc ugolemeffects uinwater umconf-drain unaware
+    uball udaminc ugolemeffects uhitinc uinwater umconf-drain unaware
     underwater unicorns unported-queries unwield-states urooms-tracking uskin
     utrap-type vaults verbosity vision vtense wake
     wake-nearby watchmen water water-damage weapon-check weapon-group

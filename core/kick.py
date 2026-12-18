@@ -46,6 +46,21 @@ Included (the whole of the command's shape, in C's order):
     port's fields) with "%s blocks your %skick.", and `kickdmg`'s
     `rnd((STR + DEX + CON) / 15)` (+5 boots, HALVED when clumsy) -- a
     DamageEvent intent like every other producer;
+  - the polymorphed hero's KICK-attack loop (dokick.c 183-223, Wave
+    134): when the hero's form carries AT_KICK attacks (`Upolyd &&
+    attacktype`), the form's kicks REPLACE the encumbrance half --
+    one `find_roll_to_hit` to-hit base drawn once for the whole
+    volley, then per kick attack: `rnd(20)`, the hit's "You kick
+    X." + the form's dice through `mhitm._mdamagem` (the stoning
+    head lives there) and the miss's `missum` "You miss it."
+    (`could_seduce`'s arm a named skip); `passive()` stays the
+    module's standing named skip.  The loop yields its damage
+    batches through `mhitm._apply_now`, so the call CHAIN is
+    `step -> process_events(dokick) -> kick_monster generator ->
+    run_effects -> _mdamagem -> process_events` (the nested
+    generator-protocol shape, PLAN-MHITM-PURE.md §4); `kick_monster`
+    returns the plain event list for a non-kick form exactly as
+    before, so every existing pin's stream is unchanged.
   - the door branch, whole: the D_ISOPEN / D_BROKEN / D_NODOOR ->
     kick_dumb gate, the `rnl(35) < avrg_attrib` roll, the trapped
     door (D_NODOOR + the door-trap line), the STR > 18 shatter, the
@@ -206,7 +221,7 @@ Simplifications (documented, not bugs):
 
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+from typing import TYPE_CHECKING, Generator, List, Optional, Tuple
 
 from .bhit import BhitType, bhit, closed_door
 from .detect import find_trap
@@ -217,6 +232,7 @@ from .invent import addinv, currency, inv_weight, money_cnt, stackobj, weight_ca
 from .mklev import cvt_sdoor_to_door
 from .mkobj import place_object, splitobj, weight
 from .mondata import (
+    attacktype,
     bigmonst,
     haseyes,
     is_mercenary,
@@ -228,15 +244,24 @@ from .mondata import (
     verysmall,
 )
 from .monst_defs import (
+    AT_KICK,
+    NATTK,
     PM_CAPTAIN,
     PM_LIEUTENANT,
     PM_SERGEANT,
     PM_SOLDIER,
     S_EEL,
 )
+from .mhitm import M_ATTK_DEF_DIED
+from .mondata_data import PM_SHADE
+from .weapon import abon
+
+if TYPE_CHECKING:
+    from .monst_defs import Attack
 from .objects import OBJECTS, ObjType, W_ARMF
 from .rules import current_ability
 from .throw import thitmonst
+from .worn import find_mac
 from .types import (
     STAIR_DOWN,
     DamageType,
@@ -254,7 +279,11 @@ from .types import (
     is_stwall,
     you,
 )
-from .vision import recalc_block_point, unblock_point
+from .vision import can_see, recalc_block_point, unblock_point
+
+# C's kick_passes_thru (dokick.c 30): the shade arm's wording -- C's
+# own string ("kick passes harmlessly through"), used at C 208 and 59.
+_KICK_PASSES_THRU = "kick passes harmlessly through"
 
 __all__ = ["dokick", "ghitm", "kick_dumb", "kick_monster", "kick_ouch"]
 
@@ -524,10 +553,178 @@ def _encumbrance_clumsy(world: World, mon: Monster, rng) -> Tuple[bool, List[Eve
     return False, []
 
 
-def kick_monster(world: World, mon: Monster, rng) -> List[Event]:
+def _poly_kick_roll_to_hit(world: World, mon: Monster) -> int:
+    """C: find_roll_to_hit (uhitm.c 364-427), the AT_KICK call from
+    kick_monster (dokick.c 187).
+
+    The port's subset, C's order: ``1 + abon() + find_mac(mon)`` --
+    abon carries the Upolyd half (poly_lev = the form's mlevel, C's
+    `maybe_polyd(mlevel, u.ulevel)`), find_mac is the C function --
+    then the monster-state adjustments (mstun / mflee / msleeping /
+    !mcanmove, C 386-394, over the port's `stunned` / `mflee` /
+    `sleeping` / `stuck` stand-ins), the near_capacity encumbrance
+    term (C 407-409), and the u.utrap term (C 410-411; the port's
+    `stuck` is the stand-in -- the same field C's utrap and mcanmove
+    reads diverge on, recorded below).  The AT_KICK branch's
+    `martial_bonus()` term is C's false (the standing martial named
+    skip).
+
+    SKIP: uhitm.c 376 -- needs luck -- the sgn(Luck) * ((abs(Luck) + 2) / 3) term (the port has no luck property)
+    SKIP: uhitm.c 376 -- needs uhitinc -- the u.uhitinc hit-inc ring term
+    SKIP: uhitm.c 383 -- needs caitiff -- check_caitiff (the first-attack knight / samurai adjustment)
+    SKIP: uhitm.c 397-402 -- needs role -- the Role_if(PM_MONK) armor / bare-hand terms
+    SKIP: uhitm.c 403-405 -- needs orc-vs-elf -- the is_orc && maybe_polyd(is_elf) bonus (the human-form hero is never an elf; a polymorphed one keeps Race_if FALSE in the port)
+    SKIP: uhitm.c 410-411 -- needs utrap-type -- the u.utrap term (the port's stuck is mcanmove's stand-in here, not C's utrap)
+    """
+    hero = world.hero
+    fdat = hero.mdata
+    assert fdat is not None, "Upolyd hero without a form row"
+    # SKIP: uhitm.c 407-409 -- needs encumber-msg -- the near_capacity encumbrance penalty (the helpers exist; the term is the encumber-msg row's family)
+    tmp = (
+        1
+        + abon(
+            you(hero).ustr,
+            you(hero).udex,
+            you(hero).ulevel,
+            upolyd=True,
+            poly_lev=fdat.mlevel,
+        )
+        + find_mac(world, mon)
+    )
+    if mon.stunned:
+        tmp += 2
+    if mon.mflee:
+        tmp += 2
+    if mon.sleeping:
+        tmp += 2
+    if mon.stuck:
+        tmp += 4
+    return tmp
+
+
+def _missum(mon: Monster, mattk: "Attack", wouldhavehit: bool) -> List[Event]:
+    """C: missum (uhitm.c 5197-5214), reduced.
+
+    The cumbersome-armor line (5203-5204) stands -- no monk form
+    reaches it in the port (the role term is a named skip); the
+    `could_seduce` friendly-pretend arm is a named skip; `canspotmon
+    && flags.verbose` reads as the port's standing canspotmon-
+    stands-in-visibility divergence, and the hero is never Blind, so
+    the live line is C's "You miss %s."; the `wakeup(mdef, TRUE)`
+    tail is the module's standing wake named skip.
+
+    SKIP: uhitm.c 5206-5207 -- needs seduce -- the could_seduce "pretend to be friendly" arm
+    SKIP: uhitm.c 5212-5213 -- needs wake -- the wakeup(mdef, TRUE) tail
+    """
+    events: List[Event] = []
+    if wouldhavehit:
+        events.append(MessageEvent("Your armor is rather cumbersome..."))
+    events.append(MessageEvent(f"You miss the {mon.name}."))
+    return events
+
+
+def _poly_kick_monster(
+    world: World, mon: Monster, rng
+) -> Generator[List[Event], List[Event], List[Event]]:
+    """C: dokick.c 183-223 -- the Upolyd && attacktype(AT_KICK) loop
+    (Wave 134; the polymorph wave's phase-E item, PLAN-POLYMORPH §4
+    item 10).  A polymorphed hero whose form carries kick attacks
+    kicks WITH THE FORM's attacks: the encumbrance / block / kickdmg
+    half (C 225-onward) is REPLACED, not added to.
+
+    C's shape, in C's order: the to-hit base is computed ONCE for the
+    whole volley (C 187 -- `attk_count` starts 0, so check_caitiff
+    would run once; the port's `_poly_kick_roll_to_hit`), then the
+    NATTK-slot scan takes only the AT_KICK rows.  Per kick: C's
+    `rnd(20)` FIRST (C 202, even when the shade arm ends the volley --
+    the draw stays at C's call site), then the shade immunity arm
+    (C 205-209: a shade target with no special_dmg -- the artifact-
+    dmgval row keeps specialdmg 0 -- prints C's own kick_passes_thru
+    string with mon_nam and BREAKS), then either the hit arm
+    (C 210-216: "You kick %s." + `damageum`'s dice -- the port routes
+    the dice through `mhitm._mdamagem`, which carries the stoning head
+    and the death bits; C's demonpet arm 4848-4852 is a named skip --
+    no pet) or the miss arm (C 217-219: `missum` with C's
+    `tmp + armorpenalty > kickdieroll` wouldhavehit -- the port's
+    armorpenalty is always 0, the role row's absent penalty), and
+    C's `break` when the defender died (215-216).
+
+    The `passive()` counterattacks (158 / 213 / 219),
+    `mon_maybe_unparalyze` (189) and `special_dmgval` (203) stay the
+    module's standing named skips -- the passive row covers the whole
+    dokick.c family and the paralysis system has not landed.
+
+    This is the kick command's first GENERATOR producer (the
+    mhitm._mdamagem reuse needs the yield-to-apply protocol, PLAN-
+    MHITM-PURE.md §4); `kick_monster` runs it through
+    `mhitm._apply_now` so each kick's damage lands before the next
+    kick's hit / death test reads the world.
+    """
+    from .mhitm import _apply_now, _mdamagem
+
+    hero = world.hero
+    fdat = hero.mdata
+    assert fdat is not None, "Upolyd hero without a form row"
+    tmp = _poly_kick_roll_to_hit(world, mon)
+    # SKIP: uhitm.c 189 -- needs paralysis -- mon_maybe_unparalyze(mon)
+    events: List[Event] = []
+    for uattk in fdat.mattk[:NATTK]:
+        if uattk.aatyp != AT_KICK:
+            continue
+        kickdieroll = _rnd(rng, 20)
+        # C 203-204: special_dmgval(&gy.youmonst, mon, W_ARMF, 0) --
+        # the artifact-dmgval named skip keeps it 0
+        if mon.mdata is not None and mon.mdata.pmidx == PM_SHADE:
+            # C 205-209: the shade arm -- C's own kick_passes_thru
+            # string (dokick.c 30) with mon_nam; no passive counterattack
+            events = [MessageEvent(f"{_KICK_PASSES_THRU} {mon.name}.")]
+            yield from _apply_now(events)
+            return events
+        if tmp > kickdieroll:
+            # C 210-216: the hit arm -- the line, then damageum's dice
+            events = [MessageEvent(f"You kick the {mon.name}.")]
+            yield from _apply_now(events)
+            result = yield from _mdamagem(
+                world, hero, mon, uattk, None, kickdieroll, rng, []
+            )
+            # SKIP: dokick.c 213-214 -- needs passive -- the hit's passive(mon, uarmf, sum != MISS, ...)
+            if result & M_ATTK_DEF_DIED:
+                if not mon.mtame and can_see(world, mon.pos):
+                    # C 4873-4874: the verbose "destroy" arm of a
+                    # killed target (C's flags.verbose is always TRUE
+                    # in the port); the port's can_see stands in for
+                    # canspotmon -- the line is the volley-break's
+                    # observable (the Wave-134 masked-mutation lesson)
+                    events = [MessageEvent("You destroy it!")]
+                    yield from _apply_now(events)
+                return events  # C 215-216: the defender died
+        else:
+            # C 217-219: the miss arm -- missum's wouldhavehit is
+            # (tmp + armorpenalty > kickdieroll); the port's
+            # armorpenalty is always 0
+            events = _missum(mon, uattk, tmp > kickdieroll)
+            yield from _apply_now(events)
+            # SKIP: dokick.c 219 -- needs passive -- the miss's passive(mon, uarmf, FALSE, 1, AT_KICK, FALSE)
+    return events
+
+
+def kick_monster(
+    world: World, mon: Monster, rng
+) -> List[Event] | Generator[List[Event], List[Event], List[Event]]:
     """C: dokick.c#kick_monster, reduced (the named skips are in the
-    module docstring): the encumbrance clumsy computation (Wave 95),
-    "You kick the X.", the block roll, and the damage.
+    module docstring): the polymorph kick-attack loop when the hero's
+    form carries AT_KICK (C 183-223, `_poly_kick_monster` below), else
+    the encumbrance clumsy computation (Wave 95), "You kick the X.",
+    the block roll, and the damage.
+
+    The Upolyd branch RETURNS A GENERATOR (the kick command's first:
+    the `_mdamagem` reuse needs the yield-to-apply protocol, PLAN-
+    MHITM-PURE.md §4) -- `step`'s `process_events` pump runs it
+    through `mhitm.run_effects`; the non-kick path stays the plain
+    event list every existing pin reads.  C's gate is `Upolyd &&
+    attacktype(...)`; the port's stand-in is the form-row AT_KICK
+    scan -- a human hero's row has no kick attack, so the branch
+    falls out of the row (the Wave-133 can_wear reading).
 
     C's clumsy computation (225-248) runs BEFORE the "You kick" line
     -- its no-damage return spends the kick with NO line at all -- so
@@ -544,13 +741,21 @@ def kick_monster(world: World, mon: Monster, rng) -> List[Event]:
     SKIP: dokick.c 152 -- needs setmangry -- the unconditional anger of the target
     SKIP: dokick.c 154-160 -- needs levitation -- the wild miss on a verysmall non-flyer
     SKIP: dokick.c 164-175 -- needs hidden-monster -- the mundetected / M_AP_TYPE reveal
-    SKIP: dokick.c 183-223 -- needs polymorph -- the Upolyd && AT_KICK attack loop
     SKIP: dokick.c 241 -- needs passive -- the no-damage return's passive()
     SKIP: dokick.c 250-251 -- needs fumbling -- the Fumbling clumsy term
     SKIP: dokick.c 253-254 -- needs bulky-armor -- the oc_bulky clumsy check
     SKIP: dokick.c 265 -- needs passive -- the block's passive()
     SKIP: dokick.c 268-284 -- needs mnexto -- the evasion half ("... evading your clumsy kick.")
     """
+    from .rules import run_effects
+
+    hero = world.hero
+    fdat = hero.mdata
+    # C 183: Upolyd && attacktype(gy.youmonst.data, AT_KICK)
+    if fdat is not None and attacktype(fdat, AT_KICK):
+        gen = _poly_kick_monster(world, mon, rng)
+        _bits, out = run_effects(world, gen, rng)
+        return out
     clumsy, events = _encumbrance_clumsy(world, mon, rng)
     if events:
         # C 240-242: "clumsy kick does no damage." -- the kick is
@@ -559,7 +764,6 @@ def kick_monster(world: World, mon: Monster, rng) -> List[Event]:
     # SKIP: dokick.c 152 -- needs setmangry -- the unconditional anger
     # SKIP: dokick.c 154-160 -- needs levitation -- the wild miss
     # SKIP: dokick.c 164-175 -- needs hidden-monster -- the reveal
-    # SKIP: dokick.c 183-223 -- needs polymorph -- the Upolyd AT_KICK loop
     # SKIP: dokick.c 250-251 -- needs fumbling -- the Fumbling clumsy term
     # SKIP: dokick.c 253-254 -- needs bulky-armor -- the oc_bulky check
     events.append(MessageEvent(f"You kick the {mon.name}."))
@@ -1126,7 +1330,9 @@ def _kick_nondoor(world: World, pos: Pos, avrg: int, rng) -> List[Event]:
 # ============================================================
 
 
-def dokick(world: World, mon_id: str, dx: int, dy: int, rng) -> List[Event]:
+def dokick(
+    world: World, mon_id: str, dx: int, dy: int, rng
+) -> List[Event] | Generator[List[Event], List[Event], List[Event]]:
     """C: dokick.c#dokick -- the '#kick' command, in C's order.
 
     A producer like `core.throw.dothrow`: the damage comes out as

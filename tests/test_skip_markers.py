@@ -75,15 +75,18 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1663), tokens=%d (pinned 419), malformed=%d" % (
+    facts = "rows=%d (pinned 1673), tokens=%d (pinned 422), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
     )
-    # the polymorph wave's phase E added three rows (worn.py's
-    # can_wear: the cantweararm body check, the foot-trap boots arm
-    # and the Glib / welded-gloves arms) and one token (trap-type).
-    assert len(skips) == 1663 and len(tokens) == 419 and bad == [], facts
+    # Wave 134 (the polymorph kick-attack loop) closed the
+    # `dokick.c 183-223 -- needs polymorph` row and opened nine:
+    # kick.py's _poly_kick_roll_to_hit (uhitinc / role / orc-vs-elf
+    # are the new tokens; luck / caitiff / utrap-type / encumber-msg
+    # already existed) and _missum's wake row, plus the loop's
+    # passive / paralysis call sites.
+    assert len(skips) == 1673 and len(tokens) == 422 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

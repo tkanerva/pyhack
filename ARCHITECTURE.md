@@ -795,8 +795,14 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    open): the `worn.can_wear` polyform checks LANDED in Wave 133
    (the whole-form verysmall / nohands gate + the horn / slithy /
    centaur arms; the Upolyd gate deliberately unported -- the
-   divergence is recorded in `can_wear`'s docstring); what is left
-   is the per-module Upolyd arms + the remaining "no polymorph"
+   divergence is recorded in `can_wear`'s docstring) and the
+   polymorph KICK-attack loop LANDED in Wave 134 (`kick.
+   _poly_kick_monster`, dokick.c 183-223 -- the form's AT_KICK
+   attacks replace the encumbrance half; the kick command's first
+   generator producer, pumped through `rules.run_effects`; the
+   `dokick.c 183-223 -- needs polymorph` row is CLOSED); what is
+   left is the per-module Upolyd arms (scrolls / monmove / dogmove
+   / mthrowu / invent / zap) + the remaining "no polymorph"
    docstring closures (each lands as its caller needs it -- the
    plan's §4 item 10 rule), and the §8 hand-offs (`#monster`
    abilities, the controlled path, the dragon-armor merge).
