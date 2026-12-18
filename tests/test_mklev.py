@@ -580,3 +580,54 @@ def test_mkzoo_records_the_room_type_and_needfill():
     assert claimed is room
     assert room.rtype == RoomType.ZOO
     assert room.needfill == FILL_NORMAL
+
+
+def test_set_levltyp_lit_sets_terrain_and_light():
+    """C: mkmaze.c#set_levltyp_lit (124-145) -- the terrain mutator +
+    the light tri-state: SET_LIT_NOCHANGE (-2) leaves .lit alone, 0/1
+    set it outright, SET_LIT_RANDOM (-1) draws rn2(2), and a LAVA
+    destination is ALWAYS lit (the IS_LAVA arm wins over RANDOM).
+    The write also passes through set_levltyp's own refusals, which
+    propagate as the return value."""
+    from core.mklev import set_levltyp_lit
+
+    m = blank_map(W, H)
+    # the 0/1 arms
+    assert set_levltyp_lit(m, 5, 5, TerrainType.ROOM, 1)
+    assert m.tiles[5][5].typ == TerrainType.ROOM and m.tiles[5][5].lit
+    assert set_levltyp_lit(m, 6, 5, TerrainType.ROOM, 0)
+    assert not m.tiles[5][6].lit
+    # NOCHANGE leaves the light state untouched
+    m.tiles[5][7].lit = True
+    assert set_levltyp_lit(m, 7, 5, TerrainType.CORR, -2)
+    assert m.tiles[5][7].typ == TerrainType.CORR and m.tiles[5][7].lit
+    # the refusal propagates (out of bounds -> no write, no light)
+    assert not set_levltyp_lit(m, -1, 0, TerrainType.ROOM, 1)
+
+
+def test_set_levltyp_lit_lava_is_forced_lit():
+    """C 136-137: IS_LAVA(typ) -> lit = 1, BEFORE the RANDOM check --
+    so even SET_LIT_RANDOM over lava lights it with no draw at all (the
+    empty-rng tripwire: a draw here would raise on the None rng)."""
+    from core.mklev import set_levltyp_lit
+
+    m = blank_map(W, H)
+    assert set_levltyp_lit(m, 3, 3, TerrainType.LAVAPOOL, -1)
+    assert m.tiles[3][3].typ == TerrainType.LAVAPOOL and m.tiles[3][3].lit
+
+
+def test_set_levltyp_lit_random_draws_two():
+    """C 138-139: the RANDOM arm on a non-lava square spends exactly
+    one rn2(2).  The port takes the die as an rng (None raises -- named
+    divergence); a preset-1 rng answers the dark arm."""
+    from core.mklev import set_levltyp_lit
+    from conftest import SeqRng
+
+    m = blank_map(W, H)
+    # conftest.SeqRng's rn2 answers `preset % x`, so preset 0 is the
+    # dark arm of rn2(2)
+    assert set_levltyp_lit(m, 4, 4, TerrainType.ROOM, -1, rng=SeqRng(0))
+    assert m.tiles[4][4].typ == TerrainType.ROOM and not m.tiles[4][4].lit
+    # and with no rng the arm refuses loudly, never silently
+    with pytest.raises(NotImplementedError):
+        set_levltyp_lit(m, 5, 4, TerrainType.ROOM, -1)

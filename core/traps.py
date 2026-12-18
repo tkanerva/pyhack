@@ -391,6 +391,9 @@ TRAP_TTYPS: "dict[TrapType, int]" = {
     TrapType.POLY_TRAP: 14,
 }
 
+# C: sp_lev.c#trap_types (4333-4357) -- the Lua-facing trap names, which
+# coincide with C's own names for the same types; the rows the port's
+# enum already carried keep their original (longer) wording.
 TRAP_NAMES: "dict[TrapType, str]" = {
     TrapType.PIT: "pit",
     TrapType.SPIKED_PIT: "spiked pit",
@@ -406,6 +409,17 @@ TRAP_NAMES: "dict[TrapType, str]" = {
     TrapType.MAGIC_PORTAL: "magic portal",
     TrapType.LEVEL_TELEPORTER: "level teleporter",
     TrapType.POLY_TRAP: "polymorph trap",
+    # the sp_lev representable types (Wave 151's model prerequisites):
+    # C's trap_types[] names -- the trigger arms stay unported
+    TrapType.ROCKTRAP: "falling rock",
+    TrapType.SQKY_BOARD: "board",
+    TrapType.BEAR_TRAP: "bear",
+    TrapType.LANDMINE: "land mine",
+    TrapType.RUST_TRAP: "rust",
+    TrapType.HOLE: "hole",
+    TrapType.STATUE_TRAP: "statue",
+    TrapType.MAGIC_TRAP: "magic",
+    TrapType.VIBRATING_SQUARE: "vibrating square",
 }
 
 

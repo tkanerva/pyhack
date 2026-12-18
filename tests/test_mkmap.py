@@ -29,6 +29,7 @@ from core.types import (
     ROOMOFFSET,
     SHARED,
     Map,
+    Room,
     TerrainType,
     Tile,
     is_wall,
@@ -398,18 +399,61 @@ def test_mkmap_is_deterministic():
     ]
 
 
-def test_remove_rooms_is_a_stub():
-    """`remove_rooms(lx, ly, hx, hy)` (mkmap.c 378-409) works on the
+def _room(m: Map, lx: int, ly: int, hx: int, hy: int) -> int:
+    """Append a room record and stamp its floor with the roomno C's
+    generator would carry (index + ROOMOFFSET)."""
+    room = Room(lx=lx, ly=ly, hx=hx, hy=hy)
+    m.rooms.append(room)
+    no = len(m.rooms) - 1 + ROOMOFFSET
+    for x in range(lx, hx + 1):
+        for y in range(ly, hy + 1):
+            m.tiles[y][x].roomno = no
+    return no
+
+
+def test_remove_rooms_drops_fully_inside_rooms():
+    """`remove_rooms(lx, ly, hx, hy)` (mkmap.c 379-401) works on the
     half-open region lx <= x < hx (likewise y): a room is skipped when
     its box misses the region (`croom->hx < lx || croom->lx >= hx ||
-    ...`), removed when it lies wholly inside (`remove_room`, 411-436 --
-    the last room is copied into the hole and the moved room's squares
-    are re-stamped), and only *reported* when it straddles the edge
-    (impossible() for a regular room, a TODO for a joined one).  In
-    NetHack 5.0 nothing calls it any more: the old MAP-overlay loader
-    did, and sp_lev.c's Lua loader (which can overlay a map too) does
-    not, so the function is dead code that the port keeps as a STUB
-    until special levels need it."""
+    ...`), removed when it lies wholly inside (`remove_room`, 412-436 --
+    the last room is swapped into the hole and the moved room's squares
+    are re-stamped), and a PARTIALLY overlapping one is left alone (C
+    only impossible()s for a regular room and changes nothing -- the
+    port keeps the no-op, named at the site)."""
     m = _blank()
-    with pytest.raises(NotImplementedError):
-        MM.remove_rooms(m, 0, 0, 10, 10)
+    _room(m, 2, 2, 4, 4)  # wholly inside (index 0, stamp 3)
+    _room(m, 20, 2, 22, 4)  # wholly outside (index 1, stamp 4)
+    _room(m, 6, 6, 12, 12)  # straddles the region's right edge (idx 2)
+    MM.remove_rooms(m, 0, 0, 10, 10)
+    # only the straddling + the outside room survive; the LAST room
+    # (the straddler) was swapped into the hole
+    assert [(r.lx, r.ly) for r in m.rooms] == [(6, 6), (20, 2)]
+    # the swapped-in straddler's tiles were re-stamped to the hole's
+    # number (its new index 0)
+    assert m.tiles[6][6].roomno == 0 + ROOMOFFSET
+    # the removed room's tiles keep their STALE roomno -- C's contract
+    # is that the overlay loader (des.map) clears them; the port keeps
+    # it (the stale number equals the hole's new number by construction,
+    # a C property, not a port one)
+    assert m.tiles[2][2].roomno == 3
+    # the untouched outside room keeps its stamp (index 1)
+    assert m.tiles[2][20].roomno == 1 + ROOMOFFSET
+
+
+def test_remove_room_restamps_the_swapped_room():
+    """`remove_room(map_, roomno)` (mkmap.c 412-436): the LAST room is
+    swapped into the hole, and because C re-stamps the moved room's
+    squares with its NEW index, the survivor's stamped roomno follows
+    it -- C's `*croom = *maxroom` struct copy has no list analogue, so
+    the port swaps entries and rewrites `roomno == old_last_index +
+    ROOMOFFSET` to the hole's number (the divergence named in the
+    docstring)."""
+    m = _blank()
+    _room(m, 2, 2, 4, 4)
+    _room(m, 10, 10, 12, 12)
+    _room(m, 20, 2, 22, 4)
+    MM.remove_room(m, 0)  # drop the first of three
+    assert len(m.rooms) == 2
+    # the third room (index 2) took the first room's slot -> index 0
+    assert m.rooms[0] is not None and (m.rooms[0].lx, m.rooms[0].ly) == (20, 2)
+    assert m.tiles[2][20].roomno == 0 + ROOMOFFSET

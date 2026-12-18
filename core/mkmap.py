@@ -512,17 +512,55 @@ def finish_map(
 
 
 def remove_rooms(map_: Map, lx: int, ly: int, hx: int, hy: int) -> None:
-    """C: mkmap.c#remove_rooms -- drop the rooms a special-level MAP was
-    laid over.
+    """C: mkmap.c#remove_rooms (379-401) -- drop the rooms a special
+    level's MAP was laid over.
 
-    STUB: only special levels overlay a generated map, and none exist
-    yet.  C walks the rooms backwards so remove_room()'s swap-with-last
-    cannot skip an entry; the port needs that same order plus the
-    roomno rewrite of the moved room.
+    C walks the rooms BACKWARDS so remove_room()'s swap-with-last
+    cannot skip an entry -- kept.  A room with no overlap is left; a
+    room FULLY inside the region is removed; a PARTIALLY overlapping
+    one is left alone (C only impossible()s for a regular room in a
+    joined map and changes nothing -- the port keeps the no-op and
+    names it).  C's contract (the docstring above): the region's tile
+    roomno fields must already be cleared -- des.map clears them on the
+    squares it loads before calling.
     """
-    raise NotImplementedError(
-        "special-level maps need room removal (C: src/mkmap.c " "remove_rooms())"
-    )
+    for i in range(len(map_.rooms) - 1, -1, -1):
+        room = map_.rooms[i]
+        if room.hx < lx or room.lx >= hx or room.hy < ly or room.ly >= hy:
+            continue  # no overlap
+        if room.lx < lx or room.hx >= hx or room.ly < ly or room.hy >= hy:
+            continue  # partial overlap: C changes nothing (named skip)
+        remove_room(map_, i)
+
+
+def remove_room(map_: Map, roomno: int) -> None:
+    """C: mkmap.c#remove_room (412-436) -- drop room `roomno` from the
+    rooms array: the LAST room is swapped into its slot and the moved
+    room's tile roomno fields are rewritten (C's `*croom = *maxroom`
+    struct copy; the port swaps the list entries -- the Room objects are
+    identity-based, so a copy is not possible).
+
+    Divergences (named): C zeroes the popped slot (`maxroom->hx = -1`
+    -- an array artifact the list does not have), and C re-stamps the
+    moved room's tiles with its NEW array index while the port stamps
+    them with the HOLE's number -- in the port the moved room's index
+    IS the hole (it took the slot), so the port's stamp is the C-faithful
+    one for the list representation.
+    """
+    croom = map_.rooms[roomno]
+    last = map_.rooms[len(map_.rooms) - 1]
+    if croom is not last:
+        map_.rooms[roomno] = last
+        map_.rooms.pop()
+        # the moved room's tiles carry the LAST room's old number
+        oroomno = len(map_.rooms) + ROOMOFFSET  # C: svn.nroom + ROOMOFFSET
+        newno = roomno + ROOMOFFSET  # C: the hole's (new) array index
+        for x in range(last.lx, last.hx + 1):
+            for y in range(last.ly, last.hy + 1):
+                if map_.tiles[y][x].roomno == oroomno:
+                    map_.tiles[y][x].roomno = newno
+    # C: maxroom->hx = -1 -- the zeroed slot; the popped entry just
+    # leaves the list (named divergence above).
 
 
 def mkmap(
@@ -576,5 +614,6 @@ __all__ = [
     "pass_one",
     "pass_three",
     "pass_two",
+    "remove_room",
     "remove_rooms",
 ]

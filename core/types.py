@@ -52,6 +52,20 @@ class TrapType(Enum):
     # so no existing value shifts; the polymorph wave's phase-D caller
     # (PLAN-POLYMORPH.md §4 item 6, trap.c#trapeffect_poly_trap).
     POLY_TRAP = auto()
+    # C: the sp_lev trap_names[] table's remaining types (trap.h 54-79),
+    # appended with auto() so no existing value shifts.  The members make
+    # the types REPRESENTABLE for core.des's des.trap by name; the
+    # trigger arms (monmove's traparm / traps' TRAP_EFFECTS) stay
+    # unported until their own waves (the ledger rows name them).
+    ROCKTRAP = auto()  # C: ROCKTRAP -- the falling rock
+    SQKY_BOARD = auto()  # C: SQKY_BOARD -- the squeaking board
+    BEAR_TRAP = auto()  # C: BEAR_TRAP
+    LANDMINE = auto()  # C: LANDMINE
+    RUST_TRAP = auto()  # C: RUST_TRAP
+    HOLE = auto()  # C: HOLE -- the infloor hole
+    STATUE_TRAP = auto()  # C: STATUE_TRAP
+    MAGIC_TRAP = auto()  # C: MAGIC_TRAP
+    VIBRATING_SQUARE = auto()  # C: VIBRATING_SQUARE
     # C has no TT_STAIRS: stairs are STAIRS TERRAIN (Tile.typ +
     # Tile.stair_dir, PLAN-STAIRS.md decision 1) -- the old
     # STAIRS_DOWN / STAIRS_UP placeholders were the last two members
@@ -419,6 +433,61 @@ class DoorMask(IntFlag):
     CLOSED = 0x4  # D_CLOSED
     LOCKED = 0x8  # D_LOCKED
     TRAPPED = 0x10  # D_TRAPPED
+    # C: rm.h 240 -- D_SECRET (0x20), "only used by sp_lev.c, NOT in
+    # rm-struct": the sel_set_door() input bit that turns the square
+    # into an SDOOR (the port keeps it on the same mask value C passes
+    # around, then strips it before the tile write).
+    SECRET = 0x20  # D_SECRET
+
+
+# C: rm.h 301-302 -- the wall_info property bits (the rm.h 176-215 wall
+# flags table's diggable / passwall half).  Written by core.des's
+# wall_property / non_diggable / non_passwall / solidify_map.
+W_NONDIGGABLE = 0x08
+W_NONPASSWALL = 0x10
+
+
+# C: dungeon.h 35-44 -- the level_region_types enum (the levregion /
+# exclusion zone types).
+class LevelRegionType(IntEnum):
+    LR_DOWNSTAIR = 0
+    LR_UPSTAIR = 1
+    LR_PORTAL = 2
+    LR_BRANCH = 3
+    LR_TELE = 4
+    LR_UPTELE = 5
+    LR_DOWNTELE = 6
+    LR_MONGEN = 7
+
+
+@dataclass
+class ExclusionZone:
+    """C: struct exclusion_zone (dungeon.h 53-59) -- a teleportation
+    (or other) exclusion rectangle on the level.  Written by
+    core.des.exclusion; the readers (the teleport / makemon position
+    searches) come with the phase-6 loader."""
+
+    zonetype: int
+    lx: int
+    ly: int
+    hx: int
+    hy: int
+
+
+@dataclass
+class LevRegion:
+    """C: lev_region (sp_lev.c's lregion parameter set; the gn.lregions
+    array) -- one stair/portal/branch/teleport region description.
+    Written by core.des.levregion / core.des.teleport_region; consumed
+    by the phase-6 post passes (fixup_special)."""
+
+    inarea: Tuple[int, int, int, int]
+    delarea: Tuple[int, int, int, int]
+    rtype: int
+    padding: int = 0
+    rname: Optional[str] = None
+    in_islev: bool = False
+    del_islev: bool = False
 
 
 def is_wall(typ: TerrainType) -> bool:
@@ -680,6 +749,34 @@ class LevelFlags:
     # the default is the C default; PLAN-SPLEV's des.level_flags
     # completion carries it for the special levels.
     nommap: bool = False
+    # --- the des.level_flags completion (PLAN-SPLEV.md §4's table,
+    # decl.h's struct level_flags; Wave 151).  Nothing reads them yet
+    # beyond the level programs that set them; the readers land with
+    # their own systems (the notes name them).
+    # C: hardfloor -- no digging through the floor (dig / passage).
+    hardfloor: bool = False
+    # C: shortsighted -- the monster-approach description arm
+    # (monmove.c 1938-1940, the ledger's `shortsighted` row).
+    shortsighted: bool = False
+    # C: hero_memory -- the "shroud" flag (no map memory).
+    hero_memory: bool = False
+    # C: temperature -- -1 cold / 0 temperate / 1 hot (the fumaroles
+    # arm reads > 0, mkmaze.c 1494).
+    temperature: int = 0
+    # C: rndmongen -- random monster generation on the level; C's
+    # sp_level_coder_init sets it to 1 (sp_lev.c 6380), "nomongen"
+    # clears it.
+    rndmongen: bool = True
+    # C: deathdrops -- dropped inventory on death; coder-init 1
+    # (sp_lev.c 6381), "nodeathdrops" clears it.
+    deathdrops: bool = True
+    # C: fumaroles / stormy -- the hell weather flags (mkmaze.c
+    # 1484-1514 reads temperature > 0; stormy is the display half).
+    fumaroles: bool = False
+    stormy: bool = False
+    # C: sokoban_rules (decl.h) -- the "sokoban" level flag; no
+    # sokoban level exists, the flag is carried for the level program.
+    sokoban_rules: bool = False
 
 
 @dataclass
@@ -757,6 +854,10 @@ class Tile:
     # the floor engraving on this square, if any (C: the engr linked
     # list keyed by (x, y); see Engraving).  Written by core.engrave.
     engr: Optional[Engraving] = None
+    # the wall property bits (C: levl[x][y].wall_info, rm.h's
+    # W_NONDIGGABLE / W_NONPASSWALL half).  Written by core.des's
+    # wall_property / non_diggable / non_passwall and solidify_map.
+    wall_info: int = 0
 
     def is_door_open(self) -> bool:
         """A door is passable unless closed/locked/trapped (C: the
@@ -803,6 +904,12 @@ class Map:
         self.doors: List[Pos] = []
         # C: svl.level.flags (decl.h)
         self.flags = LevelFlags()
+        # C: sve.exclusion_zones (the linked list dungeon.h 53-59)
+        # and gn.lregions -- written by core.des.exclusion /
+        # core.des.levregion / core.des.teleport_region; consumed by
+        # the phase-6 post passes.
+        self.exclusions: List[ExclusionZone] = []
+        self.lregions: List[LevRegion] = []
 
     @property
     def width(self) -> int:

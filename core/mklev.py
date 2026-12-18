@@ -1410,6 +1410,43 @@ def set_levltyp(map_: Map, x: int, y: int, newtyp: TerrainType) -> bool:
     return True
 
 
+def set_levltyp_lit(
+    map_: Map, x: int, y: int, typ: TerrainType, lit: int, rng=None
+) -> bool:
+    """C: mkmaze.c#set_levltyp_lit (124-145) -- the terrain mutator +
+    the light state.
+
+    ``lit`` is C's tri-state: SET_LIT_NOCHANGE (-2, rm.h 318) leaves
+    .lit alone, SET_LIT_RANDOM (-1, rm.h 317) draws rn2(2), 0/1 set it
+    outright; a LAVA destination is always lit.  C's EXTRA_SANITY
+    checks (a lit outside -2..1) are debug-only -- not ported.
+
+    Divergence: the RANDOM arm's rn2(2) needs an rng, which C reads
+    from the global stream; the port takes it as ``rng`` (None raises --
+    every caller today resolves RANDOM before calling, so the arm is
+    table-dead rather than a silent divergence).
+    """
+    ret = set_levltyp(map_, x, y, typ)
+    if ret and map_.in_bounds((x, y)):
+        if lit != _SET_LIT_NOCHANGE:
+            if is_lava(typ):
+                lit = 1
+            elif lit == _SET_LIT_RANDOM:
+                if rng is None:
+                    raise NotImplementedError(
+                        "SET_LIT_RANDOM needs an rng (C: src/mkmaze.c "
+                        "set_levltyp_lit rn2(2))"
+                    )
+                lit = rng.rn2(2)  # C: rn2(2)
+            map_.tiles[y][x].lit = bool(lit)
+    return ret
+
+
+# C: rm.h 317-318 -- the set_levltyp_lit light tri-state.
+_SET_LIT_RANDOM = -1
+_SET_LIT_NOCHANGE = -2
+
+
 def count_level_features(map_: Map) -> None:
     """C: mklev.c#count_level_features -- (re)count the fountains and
     sinks, which several systems read from the level flags."""
@@ -2198,6 +2235,7 @@ __all__ = [
     "mktrap",
     "okdoor",
     "place_niche",
+    "set_levltyp_lit",
     "set_levltyp",
     "sort_rooms",
     "topologize",
