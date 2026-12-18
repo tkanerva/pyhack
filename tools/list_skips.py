@@ -159,7 +159,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     attack-checks attack-substitution attack-table autounlock b-trapped ball-chain
     bear-traps beg beliefs bhit bhitpos bill-sentinel
     blessings blind-feedback blind-variant blood-not-gold bones boomerang
-    beginner-option boulders boundary-grace box-knowledge breathing bulky-armor burn-away-slime burning
+    beginner-option boulders boundary-grace box-knowledge breathing bulky-armor buried-obj burn-away-slime burning
     caitiff cancellation candles ceiling charisma chest-trap
     cloud cold comes-loose command-queue conf-erode-flip
     conflict container-impact containers corpse corpse-look corpses
@@ -195,7 +195,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     mpickobj mseenres msg-pacing mspeed multi multi-turn multi-turn-stun
     muse mute new-epri-allocation newsym noise noteleport
     mineralize
-    obj-migrating occupation occupation-interrupt offmap oid-pricing opoisoned
+    obj-migrating objname occupation occupation-interrupt offmap oid-pricing opoisoned
     option-system options orcus-level paralysis paralyze passive
     passive-dmg passive-objects per-instance-monster pet pet-sadness pet-trap-sense
     petrification pets pick-axe plname poison poison-gas

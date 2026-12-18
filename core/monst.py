@@ -657,7 +657,20 @@ if __name__ == "__main__":
     _validate()
 
 
+def def_char_to_monclass(ch: object) -> int:
+    """C: drawing.c#def_char_to_monclass (108-116) -- the monster class
+    a display character stands for (the FIRST matching class: the
+    DEFCHARS table is the port's def_monsyms[].sym), or MAXMCLASSES
+    when no class draws with that character.  The walk starts at 1:
+    0 is C's "no class" placeholder."""
+    for mcls in sorted(DEFCHARS):
+        if int(mcls) > 0 and ch == DEFCHARS[mcls]:
+            return int(mcls)
+    return MAXMCLASSES
+
+
 __all__ = [
+    "def_char_to_monclass",
     # enum types
     "MonsterClass",
     "AtkType",

@@ -278,8 +278,20 @@ def object_type(otyp: "ObjType | int") -> Object:
     return OBJECTS[otyp]
 
 
+def def_char_to_objclass(ch: object) -> int:
+    """C: drawing.c#def_char_to_objclass (91-99) -- the object class a
+    display character stands for, or MAXOCLASSES when it is not one of
+    the default class glyphs (the walk starts at 1: class 0 is the
+    "random class" placeholder, not a character)."""
+    for i in range(1, MAXOCLASSES):
+        if ch == DEF_OC_SYMS[i].sym:
+            return i
+    return MAXOCLASSES
+
+
 __all__ = [
     "ObjClass",
+    "def_char_to_objclass",
     "Material",
     "Prop",
     "Skill",

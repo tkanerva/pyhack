@@ -13,6 +13,33 @@ still bind.
 
 ## 2. Status
 
+**Wave 154 (PLAN-SPLEV PHASE 5: `des.monster` / `des.object`): LANDED.
+`core/des.py` gains the monster half (`_find_montype` 3143-3165,
+`MonsterSpec` = sp_lev.h's struct monster 138-152, `monster` =
+lspo_monster 3214-3401, `_create_monster` 1924-2188, `_discard_minvent`
+= discard_minvent mkobj.c 2538-2551, `_mdrop_special_objs` = steal.c
+851-871, `_end_moninvent` 3032-3037) and the object half
+(`_find_objtype` 3468-3537, `_int_or_random` 3407-3438, the `buc`
+table 3445-3449, `ObjectSpec` = struct object 154-167, `object_` =
+lspo_object 3557-3765, `_montype_fields` 3668-3731, `_create_object`
+2193-2441, `_pop_container` 3041-3047).  `Des.container_stack` /
+`Des.invent_carrying_monster` carry C's static container_obj[] /
+invent_carrying_monster, so a `contents` callback's nested `des.object`
+lands INSIDE the container and a monster's `inventory` callback's
+objects go into its pack.  `core/mondata.py` gains `name_to_monplus`
+(892-1085) + `name_to_mon` (882-886); `core/objects.py` gains
+`def_char_to_objclass` (drawing.c 91-99) and `core/monst.py`
+`def_char_to_monclass` (108-116); `Monster.mrevived` joined
+`core/types.py` (filed in test_monster_shape's MONSTER_FIELDS).
+
+  Tests: NEW `tests/test_des_monster.py` -- 26 pins.  **4 mutation
+  checks, all caught** (the plural singularizer, the m_lev_adj 49
+  clamp, the container-stack CONTENT bit, the class-prefix strip).
+  Ledger 1661 -> 1674 rows (8 create_monster arms + name_to_monplus's
+  title_to_mon + 4 create_object arms); tokens 422 -> 424 (`objname`,
+  `buried-obj` new).  Suite 3117 -> **3143 green**; mypy clean (201
+  files), flake8 + black clean.
+
 **Wave 153 (PLAN-SPLEV PHASE 4: `core/des.py`'s ROOM half): LANDED.
 `core/des.py` gains the room stack (`Des.tmproomlist` / `failed_room`
 / `n_subroom` / `room_stack`, plus `rects` and `splev_map`), the room
@@ -895,6 +922,33 @@ tripwire fails otherwise).
   WORM_TOOTH / UNICORN_HORN (BONE -> is_damageable refuses them first:
   a MASKED gate).**
 
+- **Wave 154 notes (core/des.py's des.monster / des.object, PLAN-SPLEV
+  phase 5 -- reuse them):** a test rng stand-in for anything that
+  reaches makemon (or mksobj through it) needs `rn2`, `rn1`, `rnd`,
+  `rne(x, y)` and `d(n, sides)` -- conftest's SeqRng has none of the
+  last three (`AttributeError: 'SeqRng' object has no attribute 'd'`),
+  so tests/test_des_monster.py's `_ZeroRng` is the shape (plus
+  `randint`); a des.monster coordinate goes through the frame, so
+  `x=3, y=2` lands at `(4, 2)` (xstart 1).  `name_to_monplus` returns
+  `(mntmp, gender)` in C's shape; the gender is MGender (MALE 0 /
+  FEMALE 1 / NEUTRAL 2), and C's "-1 = unspecified" sentinel is the
+  literal `-1` in the port's check.  The alt-spelling table is resolved
+  through PM_NAMES (the NEUTRAL names); the three human were-forms
+  SHARE their neutral name with the animal form, so those rows use
+  `PM_NAMES.index(name, 200)` (PM_HUMAN_WERERAT = 261 ...).  DEFCHARS
+  maps `~` to S_WORM_TAIL and `!` to NO class: a negative
+  `def_char_to_monclass` pin must use `!` (that one cost a run).
+  `des.object`'s C key "class" is the Python keyword `class_` (both
+  `monster` and `object_`); the object `id` is the OBJECTS name
+  (`OBJECTS[i].name`), so the corpus's "wand of striking" works only
+  through find_objtype's class-prefix strip (the name is "striking").
+  The container stack is `Des.container_stack`: non-empty → the next
+  object_ sets SP_OBJ_CONTENT, `contents=` sets SP_OBJ_CONTAINER, and
+  the pop runs AFTER the callback (a nested object_ inside it lands in
+  the container).  `Monster.mrevived` joined the Monster dataclass -- a
+  new Monster field must be added to test_monster_shape.py's
+  MONSTER_FIELDS in the same wave.
+
 - **Wave 153 notes (core/des.py's ROOM half / PLAN-SPLEV phase 4 --
   reuse them):** `mineralize()` is C's mklev.c 1453-1545 -- the gold /
   gem seeding in the rock around the rooms plus kelp in the water,
@@ -1047,25 +1101,35 @@ PLAN-SPLEV PHASES 1-2 LANDED (Waves 149-150 -- the selection algebra
 `core/selection.py` and the map-fragment reader / legend / coordinate
 frame `core/mapfrag.py`, `selection.match` now LIVE).
 
-**THE NEXT WAVE IS PLAN-SPLEV PHASE 5 -- `core/des.py`'s
-`des.monster` / `des.object` (phases 1-4 LANDED, Wave 149-153):**
-`lspo_monster` / `lspo_object` over the `sp_lev.h` parameter structs
-(138-167) -- the `sp_lev.h` `monster` / `object` tables, the
-`find_montype` / `find_objtype` name resolution (mondata.c 893+ /
-nhlobj.c), `appear_as`, `containment`, `has_invent`, `m_lev_adj`,
-the `contents` callbacks.  Its EXIT is `minetn-1`'s substance: that
-level program uses ONLY landed pieces (level_flags, level_init mines,
-map, teleport_region, region(sel, "lit"), levregion, feature, altar,
-door, replace_terrain, wallify) **plus `des.object` / `des.monster`**.
-The phase-4 leftovers that stay open (each named in the module
-docstring): `lspo_trap`'s create_trap parameter set (spider_on_web /
-seen / victim / launchfrom / teledest, 1812-1846), `lspo_map`'s
-in-room placement arm (6181-6188), and `level_init`'s non-mines styles
-(solidfill / maze / rogue / swamp / mazegrid -- the phase-0 / phase-9
-gaps: the 80x21 `Map` + viewport, lighting, the full trap table).
-Then phase 6 (`core/splev.py`: the `load_special` post passes),
-phase 7 (the level programs one per session), phase 8 (the dungeon
-topology), phase 9 (the fillers and mazes).
+**THE NEXT WAVE IS PLAN-SPLEV PHASE 6 -- `core/splev.py`, the
+`load_special` post passes (phases 1-5 LANDED, Waves 149-154):**
+create_des_coder -> run the program -> link_doors_rooms ->
+remove_boundary_syms -> ensure_way_out (if check_inaccessibles) ->
+map_cleanup -> wallification(1,0,COLNO-1,ROWNO-1) (unless corrmaze) ->
+flip_level_rnd(allow_flips, FALSE) -> count_level_features ->
+solidify_map (if solidify) -> fixup_special -> premap_detect (if
+premapped), with `generate_way_out_method` / `ensure_way_out` and
+`flip_level`'s bookkeeping (PLAN-SPLEV.md §5 phase 6, §8 divergence
+6: the simpler ensure_way_out is allowed, pin the invariant).
+`finalize_level` in core/des.py already carries the ORDER and names
+the passes; `core/splev.py` is the loader that owns them.
+
+The PHASE-5 leftovers (each named in a SKIP: row): the monster arms
+`create_monster` cannot honour (mk_roamer / mk_mplayer / christen_monst
+/ appear_as / minvis / mfrozen / the vampshifter newcham / In_mines
+re-roll) and the object arms (oname / achievement / begin_burn /
+bury_an_obj), plus the Medusa statue case (no u.uz).  The phase-4
+leftovers stay open: `lspo_trap`'s create_trap parameter set
+(1812-1846), `lspo_map`'s in-room placement arm (6181-6188), and
+`level_init`'s non-mines styles (solidfill / maze / rogue / swamp /
+mazegrid -- the phase-0 / phase-9 gaps: the 80x21 `Map` + viewport,
+lighting, the full trap table).  Then phase 7 (the level programs one
+per session), phase 8 (the dungeon topology), phase 9 (the fillers and
+mazes).
+
+**The old next-wave line (now DONE, Wave 154):** PLAN-SPLEV PHASE 5 --
+`core/des.py`'s `des.monster` / `des.object` (see §4's Wave-154
+notes).
 
 **The old next-wave line (now DONE, Wave 153):** PLAN-SPLEV PHASE 4 --
 `core/des.py`'s ROOM methods (`room` / `corridor` /

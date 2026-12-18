@@ -5,6 +5,69 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 154: PLAN-SPLEV phase 5 — `des.monster` / `des.object` (3143 green)
+
+**Why:** the phase-5 wave (PLAN-SPLEV.md §5): the two remaining
+"builder" methods of the des API, so a level program can populate its
+rooms with monsters and objects (the `minetn-1` substance -- the
+exit of phase 5).
+
+**What landed:**
+
+1. **`core/mondata.py`**: `name_to_monplus` (mondata.c 892-1085) +
+   `name_to_mon` (882-886): the leading-article strip, the three
+   plural fixups (vortices / -ies except zombies / -ves), the
+   alternate-spelling table (C's `alt_spl names[]`, resolved through
+   PM_NAMES -- the three human were-forms carry the row INDEX because
+   they share their neutral name with the animal form), and the
+   longest pmnames[] prefix walk with C's trailing s / 's / es rules.
+   C's `title_to_mon` fallback is a SKIP row (`needs roles`).
+2. **the drawing.c draw helpers**: `def_char_to_objclass`
+   (drawing.c 91-99) in `core/objects.py` and `def_char_to_monclass`
+   (drawing.c 108-116) in `core/monst.py`.
+3. **`core/des.py`** — the monster half: `_find_montype` (3143-3165),
+   `MonsterSpec` (sp_lev.h's `struct monster`, 138-152), **`monster`**
+   (`lspo_monster` 3214-3401: the id-or-class-glyph arm, the table
+   fields, the `appear_as` prefixes, the `align` table, the
+   `keep_default_invent` / `inventory` contract) and
+   `_create_monster` (1924-2188: the class gate, the genocide /
+   extinction checks, `mkclass`, the humid location search, the
+   `enexto` shuffle, the room gate, `makemon`, then the attribute
+   block), plus `discard_minvent` (mkobj.c 2538-2551) and
+   `mdrop_special_objs` (steal.c 851-871) and `_end_moninvent`
+   (3032-3037).
+4. **`core/des.py`** — the object half: `_find_objtype` (3468-3537,
+   the class-prefix strip + the name walk + the description walk),
+   `_int_or_random` (3407-3438), `_table_buc` (3442-3453),
+   `ObjectSpec` (sp_lev.h's `struct object`, 154-167), **`object`**
+   (`lspo_object` 3557-3765: the class<->id cross-fill, the
+   statue/egg/corpse/tin/figurine `montype` block, the `quantity`
+   quancnt loop, the `contents` callback), `_create_object`
+   (2193-2441: the three floor paths, the spe / BUC / corpsenm /
+   erosion / lock / trap / grease / quantity fixups, the containment
+   routes, the container push, `stackobj`) and `_pop_container`
+   (3041-3047).
+5. **`core/des.py`** — the containment state: `Des.container_stack`
+   (C's static `container_obj[]` / `container_idx`) and
+   `Des.invent_carrying_monster`, so a `contents` callback's nested
+   `des.object` lands INSIDE the container and a monster's `inventory`
+   callback's objects go into the pack (two-deep containers work).
+6. **`core/types.py`**: `Monster.mrevived` (C's `mtmp->mrevived`,
+   written by create_monster's `revived=`); filed in
+   tests/test_monster_shape.py's MONSTER_FIELDS in the same wave.
+
+**Ledger:** 1661 -> **1674** rows (the eight `create_monster` arms +
+`name_to_monplus`'s title fallback + the four `create_object` arms),
+tokens 422 -> **424** (`objname`, `buried-obj` are new).
+
+**Tests:** NEW `tests/test_des_monster.py` -- **26 pins** (the
+name_to_monplus table, des.monster's fields / errors / inventory
+callback / keep_default_invent, des.object's id walk / quantity /
+buc / montype / erosion / two-deep containers).  **4 mutation checks,
+all caught** (the plural singularizer, the m_lev_adj 49 clamp, the
+container-stack CONTENT bit, the class-prefix strip).  Suite 3117 ->
+**3143 green**; mypy clean (201 files), flake8 + black clean.
+
 ## Wave 153: PLAN-SPLEV phase 4 — `core/des.py`'s ROOM half (3117 green)
 
 **Why:** the phase-4 wave (PLAN-SPLEV.md §5): the room / region /

@@ -45,6 +45,11 @@ from .monst import (  # noqa: F401 -- the header's constant set, kept
     MONS,
     PM_NAMES,
     NUMMONS,
+    NON_PM,
+    LOW_PM,
+    MALE,
+    FEMALE,
+    NEUTRAL,
     SPECIAL_PM,
     G_KNOWN,
     G_GENOD,
@@ -1777,7 +1782,181 @@ def poly_when_stoned(ptr: PerMonst, state: MonState) -> bool:
     )
 
 
+# ------------------------------------------------------------
+# name_to_mon / name_to_monplus (C: mondata.c 882-1085)
+# ------------------------------------------------------------
+
+# C: mondata.c 946-1021 -- the alternate-spelling table (alt_spl
+# names[]).  The C rows name PM_* enum constants; the port resolves
+# each through PM_NAMES, which carries the row's NEUTRAL name.  The
+# three human were-forms share their neutral name with the animal
+# form, so those rows carry the row INDEX (PM_HUMAN_WERERAT = 261,
+# PM_HUMAN_WEREJACKAL = 262, PM_HUMAN_WEREWOLF = 263 -- `.index(name,
+# 200)` picks the human-form row).
+_ALT_NAMES: Tuple[Tuple[str, int, int], ...] = (
+    ("grey dragon", PM_NAMES.index("gray dragon"), NEUTRAL),
+    ("baby grey dragon", PM_NAMES.index("baby gray dragon"), NEUTRAL),
+    ("grey unicorn", PM_NAMES.index("gray unicorn"), NEUTRAL),
+    ("grey ooze", PM_NAMES.index("gray ooze"), NEUTRAL),
+    ("gray-elf", PM_NAMES.index("Grey-elf"), NEUTRAL),
+    ("mindflayer", PM_NAMES.index("mind flayer"), NEUTRAL),
+    ("master mindflayer", PM_NAMES.index("master mind flayer"), NEUTRAL),
+    # priest and priestess are separate monster types, but the
+    # {aligned,high} priests are one row with a gendered name
+    ("aligned priest", PM_NAMES.index("aligned cleric"), MALE),
+    ("aligned priestess", PM_NAMES.index("aligned cleric"), FEMALE),
+    ("high priest", PM_NAMES.index("high cleric"), MALE),
+    ("high priestess", PM_NAMES.index("high cleric"), FEMALE),
+    # Inappropriate singularization by the -ves check above
+    ("master of thief", PM_NAMES.index("Master of Thieves"), NEUTRAL),
+    # misspellings that must not fall back to the rank-title prefix
+    ("master thief", PM_NAMES.index("Master of Thieves"), NEUTRAL),
+    ("master of assassin", PM_NAMES.index("Master Assassin"), NEUTRAL),
+    ("master-lich", PM_NAMES.index("master lich"), NEUTRAL),
+    ("masterlich", PM_NAMES.index("master lich"), NEUTRAL),
+    # outdated names
+    ("invisible stalker", PM_NAMES.index("stalker"), NEUTRAL),
+    ("high-elf", PM_NAMES.index("elven monarch"), NEUTRAL),
+    # other misspellings or incorrect words
+    ("wood-elf", PM_NAMES.index("Woodland-elf"), NEUTRAL),
+    ("wood elf", PM_NAMES.index("Woodland-elf"), NEUTRAL),
+    ("woodland nymph", PM_NAMES.index("wood nymph"), NEUTRAL),
+    ("halfling", PM_NAMES.index("hobbit"), NEUTRAL),
+    ("genie", PM_NAMES.index("djinni"), NEUTRAL),
+    # the prefix used to work around duplicate names for the were-forms
+    ("human wererat", PM_NAMES.index("wererat", 200), NEUTRAL),
+    ("human werejackal", PM_NAMES.index("werejackal", 200), NEUTRAL),
+    ("human werewolf", PM_NAMES.index("werewolf", 200), NEUTRAL),
+    ("rat wererat", PM_NAMES.index("wererat"), NEUTRAL),
+    ("jackal werejackal", PM_NAMES.index("werejackal"), NEUTRAL),
+    ("wolf werewolf", PM_NAMES.index("werewolf"), NEUTRAL),
+    # hyphenated names
+    ("ki rin", PM_NAMES.index("ki-rin"), NEUTRAL),
+    ("kirin", PM_NAMES.index("ki-rin"), NEUTRAL),
+    ("uruk hai", PM_NAMES.index("Uruk-hai"), NEUTRAL),
+    ("orc captain", PM_NAMES.index("orc-captain"), NEUTRAL),
+    ("woodland elf", PM_NAMES.index("Woodland-elf"), NEUTRAL),
+    ("green elf", PM_NAMES.index("Green-elf"), NEUTRAL),
+    ("grey elf", PM_NAMES.index("Grey-elf"), NEUTRAL),
+    ("gray elf", PM_NAMES.index("Grey-elf"), NEUTRAL),
+    ("elf lady", PM_NAMES.index("elf-noble"), FEMALE),
+    ("elf lord", PM_NAMES.index("elf-noble"), MALE),
+    ("elf noble", PM_NAMES.index("elf-noble"), NEUTRAL),
+    ("olog hai", PM_NAMES.index("Olog-hai"), NEUTRAL),
+    ("arch lich", PM_NAMES.index("arch-lich"), NEUTRAL),
+    ("archlich", PM_NAMES.index("arch-lich"), NEUTRAL),
+    # irregular plurals
+    ("incubi", PM_NAMES.index("amorous demon"), MALE),
+    ("succubi", PM_NAMES.index("amorous demon"), FEMALE),
+    ("violet fungi", PM_NAMES.index("violet fungus"), NEUTRAL),
+    ("homunculi", PM_NAMES.index("homunculus"), NEUTRAL),
+    ("baluchitheria", PM_NAMES.index("baluchitherium"), NEUTRAL),
+    ("lurkers above", PM_NAMES.index("lurker above"), NEUTRAL),
+    ("cavemen", PM_NAMES.index("cave dweller"), MALE),
+    ("cavewomen", PM_NAMES.index("cave dweller"), FEMALE),
+    ("watchmen", PM_NAMES.index("watchman"), NEUTRAL),
+    ("djinn", PM_NAMES.index("djinni"), NEUTRAL),
+    ("mumakil", PM_NAMES.index("mumak"), NEUTRAL),
+    ("erinyes", PM_NAMES.index("erinys"), NEUTRAL),
+)
+
+
+def _singular_plural(s: str) -> str:
+    """C: mondata.c 933-941 -- the three plural fixups name_to_monplus
+    applies to the input buffer ("vortices" -> "vortex", a trailing
+    "-ies" -> "-y" except "zombies", a trailing "-ves" -> "-f")."""
+    low = s.lower()
+    at = low.find("vortices")
+    if at >= 0:
+        # C: Strcpy(s + 4, "ex") -- the copy ends the string there
+        return s[:at] + "vortex"
+    if len(s) > 3 and low.endswith("ies") and not low.endswith("zombies"):
+        return s[:-3] + "y"
+    if len(s) > 3 and low.endswith("ves"):
+        return s[:-3] + "f"
+    return s
+
+
+def name_to_monplus(in_str: str, gender_name_var: int = NEUTRAL) -> Tuple[int, int]:
+    """C: mondata.c#name_to_monplus (892-1085) -- the monster type a
+    user-supplied string names, plus the gender the name hints at.
+
+    C's int answer and its *gender_name_var pointer come back as the
+    tuple ``(mntmp, gender)``; NON_PM is C's "no such monster".  The
+    order is C's: strip a leading article, singularize a plural, try
+    the alternate-spelling table, then the longest pmnames[] prefix
+    (the trailing "s" / "'s" / "es" rules included), then
+    title_to_mon.
+
+    SKIP: mondata.c 1074-1075 — needs roles — the title_to_mon fallback (the rank-title table is not ported; an unmatched string answers NON_PM)
+    """
+    s = in_str
+    if s.startswith("a "):
+        s = s[2:]
+    elif s.startswith("an "):
+        s = s[3:]
+    elif s.startswith("the "):
+        s = s[4:]
+    s = _singular_plural(s)
+    slen = len(s)
+    low = s.lower()
+
+    for aname, pm_val, gend in _ALT_NAMES:
+        n = len(aname)
+        if low.startswith(aname) and (slen == n or s[n] in " '"):
+            return pm_val, gend
+
+    mntmp = NON_PM
+    matchlen = 0
+    matchgend = -1
+    exact = False
+    for i in range(LOW_PM, NUMMONS):
+        row = MONS[i]
+        if row is None:
+            continue
+        for mgend in (MALE, FEMALE, NEUTRAL):
+            nm = row.pmnames[mgend]
+            if not nm:
+                continue
+            n = len(nm)
+            if n <= matchlen or slen < n or nm.lower() != low[:n]:
+                continue
+            if slen == n:
+                mntmp, matchlen, matchgend, exact = i, n, mgend, True
+                break
+            rest = low[n:]
+            if (
+                s[n] == " "
+                or rest == "s"
+                or rest.startswith("s ")
+                or rest == "'"
+                or rest.startswith("' ")
+                or rest == "'s"
+                or rest.startswith("'s ")
+                or rest == "es"
+                or rest.startswith("es ")
+            ):
+                mntmp, matchlen, matchgend = i, n, mgend
+        if exact:
+            break
+
+    if matchgend != -1:
+        # C: 1081 -- a neuter name match must not override a gender the
+        # caller already named (the -1 sentinel is C's "unspecified")
+        if gender_name_var == -1 or matchgend != NEUTRAL:
+            gender_name_var = matchgend
+    return mntmp, gender_name_var
+
+
+def name_to_mon(in_str: str, gender_name_var: int = NEUTRAL) -> Tuple[int, int]:
+    """C: mondata.c#name_to_mon (882-886) -- name_to_monplus with the
+    remainder pointer dropped (the port carries no remainder)."""
+    return name_to_monplus(in_str, gender_name_var)
+
+
 __all__ = [
+    "name_to_mon",
+    "name_to_monplus",
     "MonVitals",
     "MonState",
     "mons",

@@ -1532,6 +1532,13 @@ class Monster:
     malign: int = 0
     # C: mtmp->mavenge -- a peaceful monster that was attacked
     mavenge: bool = False
+    # C: mtmp->mrevived -- "this monster was revived" (monst.h 111):
+    # written by des.monster's revived= parameter (the special-level
+    # loader, sp_lev.c 2138-2139) and by the zombie-revival paths in
+    # C (zap.c 792 / 1117); C's readers are the revived-monster
+    # experience (exper.c 143) and the priest/shopkeeper checks
+    # (mon.c 3009-3010), neither ported yet.
+    mrevived: bool = False
     # C: mtmp->mcan -- cancelled (blocks most special attacks)
     mcan: bool = False
     # C: mtmp->seen_resistance (monst.h 126) -- the M_SEEN_* mask of

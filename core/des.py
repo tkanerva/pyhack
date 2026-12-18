@@ -67,6 +67,29 @@ C provenance (spans verified against nethack_index/symbols/sp_lev.json):
                  l_create_stairway      4156-4223
                  good_stair_loc         4148-4154
 
+  phase 5 (monsters / objects):
+
+  src/sp_lev.c   lspo_monster           3214-3401
+                 create_monster         1924-2188
+                 find_montype           3143-3165
+                 get_table_montype      3167-3180
+                 get_table_monclass     3131-3141
+                 spo_end_moninvent      3032-3037
+                 lspo_object            3557-3765
+                 create_object          2193-2441
+                 find_objtype           3468-3537
+                 get_table_objtype      3539-3548
+                 get_table_objclass     3455-3465
+                 get_table_buc          3442-3453
+                 get_table_int_or_random 3407-3438
+                 spo_pop_container      3041-3047
+  src/mondata.c  name_to_monplus        892-1085
+                 name_to_mon            882-886
+  src/drawing.c  def_char_to_objclass   91-99
+                 def_char_to_monclass   108-116
+  src/mkobj.c    discard_minvent        2538-2551
+  src/steal.c    mdrop_special_objs     851-871
+
   src/engrave.c  make_grave (the grave's headstone half; the port's
                  core.mklev.make_grave carries the terrain write)
 
@@ -121,9 +144,14 @@ Documented divergences (planned, not accidental):
     warned / pudding / dishwasher / ring / swarm) has no Tile field
     yet in the port -- the flags are stored-and-ignored (a named
     divergence at the site);
-  - find_montype / find_objtype (the name_to_monplus / objtype-name
-    resolution, mondata.c 893+ / nhlobj.c) are phase 5 (des.monster /
-    des.object) and are NOT in this module;
+  - find_montype / find_objtype / create_monster / create_object are
+    the phase-5 half; the deferred arms each carry a SKIP: row (the
+    lspo_monster / lspo_object docstrings name the C span); the
+    object name (oname), the lamp burn (begin_burn), the buried
+    state and the achievement prize are named at their sites; the
+    container stack is ``Des.container_stack`` (C's static
+    container_obj[] / container_idx), the monster-inventory pointer
+    ``Des.invent_carrying_monster``;
   - C's panics (nhl_error) raise ValueError with C's message text.
 """
 
@@ -156,6 +184,7 @@ from .mapfrag import (
     mapfrag_fromstr,
     mapfrag_get,
     mapfrag_match,
+    pm_to_humidity,
     sp_coord_pack,
     sp_coord_pack_random,
 )
@@ -175,8 +204,54 @@ from .mklev import (
     topologize,
     wallify_map,
 )
+from .invent import addinv, delobj, freeinv, stackobj
+from .makemon import (
+    STRAT_WAITFORU,
+    makemon,
+    mkclass,
+    set_malign,
+)
+from .mkroom import inside_room
 from .mkmap import flood_fill_rm, litstate_rnd
-from .mkobj import mkgold
+from .mkobj import (
+    CORPSTAT_FEMALE,
+    CORPSTAT_HISTORIC,
+    CORPSTAT_MALE,
+    RANDOM_CLASS,
+    add_to_container,
+    bless,
+    blessorcurse,
+    curse,
+    delete_contents,
+    mkobj_at,
+    mkgold,
+    mksobj_at,
+    obj_resists,
+    rndmonnum,
+    set_corpsenm,
+    unbless,
+    uncurse,
+    weight,
+)
+from .mondata import is_female, is_male, name_to_monplus
+from .monst import (
+    DEFCHARS,
+    FEMALE,
+    G_EXTINCT,
+    G_GONE,
+    G_IGNORE,
+    G_NOGEN,
+    G_UNIQ,
+    LOW_PM,
+    MALE,
+    MONS,
+    NEUTRAL,
+    NON_PM,
+    NUMMONS,
+    PM_NAMES,
+    MAXMCLASSES,
+    def_char_to_monclass,
+)
 from .monst_defs import (
     AM_CHAOTIC,
     AM_LAWFUL,
@@ -185,6 +260,15 @@ from .monst_defs import (
     AM_NONE,
     align2amask,
 )
+from .objects import (
+    DEF_OC_SYMS,
+    MAXOCLASSES,
+    OBJECTS,
+    O,
+    ObjClass,
+    def_char_to_objclass,
+)
+from .place import enexto
 from .priest import induced_align
 from .selection import Selection
 from .types import (
@@ -194,8 +278,12 @@ from .types import (
     STAIR_UP,
     DoorMask,
     ExclusionZone,
+    Item,
     LevRegion,
     Map,
+    MmFlags,
+    Monster,
+    NO_MM_FLAGS,
     NO_ROOM,
     Room,
     RoomType,
@@ -209,6 +297,7 @@ from .types import (
     is_obstructed,
     is_stwall,
 )
+from .worn import m_dowear
 
 # C: rm.h 317-318 -- the set_levltyp_lit light tri-state.  mklev keeps
 # its own private copies (_SET_LIT_RANDOM / _SET_LIT_NOCHANGE); the des
@@ -492,6 +581,15 @@ class Des:
     # C: SpLev_Map[][] -- the squares the des layer wrote (lspo_map,
     # l_create_stairway, sel_set_door); the maze walkers read it.
     splev_map: set = field(default_factory=set)
+    # C: sp_lev.c 196-197 -- container_idx / container_obj[MAX_
+    # CONTAINMENT]: the open containers a des.object contents callback
+    # fills (des.object pushes a container, its callback's objects go
+    # inside, spo_pop_container pops it).  The top is [-1].
+    container_stack: List[Optional[Item]] = field(default_factory=list)
+    # C: sp_lev.c 198 -- invent_carrying_monster: the monster whose
+    # pack the next created object goes into (set by create_monster's
+    # CUSTOM_INVENT arm, cleared by spo_end_moninvent).
+    invent_carrying_monster: Optional[Monster] = None
 
     def __post_init__(self) -> None:
         if self.frame.xstart == 1 and self.frame.xsize == 0:
@@ -2068,6 +2166,750 @@ def random_corridors(des: Des) -> None:
     """C: lspo_random_corridors (4567-4584) -- C's makecorridors()
     over every room the level program made (the -1 corridor)."""
     _create_corridor(des, (-1, -1, -1), (-1, -1, -1))
+
+
+# ------------------------------------------------------------
+# monster / object (lspo_monster 3214-3401, create_monster 1924-2188,
+# find_montype 3143-3165, lspo_object 3557-3765, create_object
+# 2193-2441, find_objtype 3468-3537)
+# ------------------------------------------------------------
+
+# C: sp_lev.h 78-80 -- the has_invent flags: the species' own kit,
+# the level program's list, or nothing.
+NO_INVENT = 0
+CUSTOM_INVENT = 0x01
+DEFAULT_INVENT = 0x02
+
+# C: sp_lev.h 54-55 -- the object containment bits.
+SP_OBJ_CONTENT = 0x1
+SP_OBJ_CONTAINER = 0x2
+
+# C: sp_lev.c 195 -- the deepest container nesting the loader allows.
+MAX_CONTAINMENT = 10
+
+# C: display.h -- the appear_as types (M_AP_NOTHING .. M_AP_MONSTER).
+M_AP_NOTHING = 0
+M_AP_FURNITURE = 1
+M_AP_OBJECT = 2
+M_AP_MONSTER = 3
+
+_APPEAR_PREFIXES: Tuple[Tuple[str, int], ...] = (
+    ("obj:", M_AP_OBJECT),
+    ("mon:", M_AP_MONSTER),
+    ("ter:", M_AP_FURNITURE),
+)
+
+# C: sp_lev.c 3445-3449 -- get_table_buc's bucs[] option table.
+_BUC_OPTIONS: Dict[str, int] = {
+    "random": 0,
+    "blessed": 1,
+    "uncursed": 2,
+    "cursed": 3,
+    "not-cursed": 4,
+    "not-uncursed": 5,
+    "not-blessed": 6,
+}
+
+# C: sp_lev.c 3483-3490 -- find_objtype's class prefixes.
+_CLASS_PREFIXES: Tuple[Tuple[str, int], ...] = (
+    ("ring of ", int(ObjClass.RING)),
+    ("potion of ", int(ObjClass.POTION)),
+    ("scroll of ", int(ObjClass.SCROLL)),
+    ("spellbook of ", int(ObjClass.SPBOOK)),
+    ("wand of ", int(ObjClass.WAND)),
+)
+
+# C: pm.h -- the player-type mons[] range (lspo_monster's mk_mplayer
+# arm reads it).
+_PM_ARCHEOLOGIST = PM_NAMES.index("archeologist")
+_PM_WIZARD = PM_NAMES.index("wizard")
+
+# C: the monster-bearing object types whose corpsenm / spe the
+# montype / historic / male / female / laid_by_you fields set.
+_MONPDF_OBJS = (
+    int(O.STATUE),
+    int(O.EGG),
+    int(O.CORPSE),
+    int(O.TIN),
+    int(O.FIGURINE),
+)
+
+
+def _find_montype(des: Des, s: str) -> Tuple[int, int]:
+    """C: find_montype (3143-3165) -- the mons[] index a des ``id``
+    names, with the gender the name implies.
+
+    C answers NON_PM for an unknown name (get_table_montype's
+    nhl_error is the caller's, 3176-3177).  The gender is the
+    species' own when it is one-gender, else the name's hint, else
+    C's rn2(2) roll.
+    """
+    i, mgend = name_to_monplus(s, NEUTRAL)
+    if LOW_PM <= i < NUMMONS:
+        row = MONS[i]
+        assert row is not None
+        if is_male(row) or is_female(row):
+            mgend = FEMALE if is_female(row) else MALE
+        elif mgend not in (FEMALE, MALE):
+            mgend = int(des.rng.rn2(2))  # C: rn2(2) -- 0 MALE, 1 FEMALE
+        return i, int(mgend)
+    return NON_PM, NEUTRAL
+
+
+@dataclass
+class MonsterSpec:
+    """C: struct monster (sp_lev.h 138-152) -- lspo_monster's parameter
+    table.  C's BOOL_RANDOM tri-state is None here (peaceful / asleep /
+    female): None means "the field is left to makemon's own roll"."""
+
+    id: int = NON_PM
+    name: Optional[str] = None
+    appear_as: Optional[str] = None
+    appear: int = M_AP_NOTHING
+    sp_amask: int = AM_SPLEV_RANDOM
+    coord: int = 0
+    class_: Optional[str] = None
+    peaceful: Optional[bool] = None
+    asleep: Optional[bool] = None
+    female: Optional[bool] = None
+    invis: bool = False
+    cancelled: bool = False
+    revived: bool = False
+    avenge: bool = False
+    fleeing: int = 0
+    blinded: int = 0
+    paralyzed: int = 0
+    stunned: bool = False
+    confused: bool = False
+    waiting: bool = False
+    m_lev_adj: int = 0
+    seentraps: int = 0
+    has_invent: int = DEFAULT_INVENT
+    mm_flags: MmFlags = NO_MM_FLAGS
+
+
+def monster(des: Des, **params: Any) -> Optional[Monster]:
+    """C: lspo_monster (3214-3401) -- one monster.
+
+    The Lua stack's overloads collapse into keyword arguments (the
+    PLAN-SPLEV §3.1 convention): ``id`` is the species name or a
+    one-character class glyph (C's monster("D")), ``x`` / ``y`` (or
+    ``coord=``) the square, ``class_`` the class glyph (C's table key
+    "class" is a Python keyword), and the rest of sp_lev.h's
+    ``monster`` struct as the table's own field names: name, appear_as,
+    align (C's get_table_align), peaceful, asleep, female, invisible,
+    cancelled, revived, avenge, fleeing, blinded, paralyzed, stunned,
+    confused, waiting, m_lev_adj, keep_default_invent, tail, group,
+    adjacentok, ignorewater, countbirth, inventory (the contents
+    callback).
+
+    C's BOOL_RANDOM is ``None``: an absent boolean leaves the field to
+    C's default (peaceful / asleep roll in makemon, the mm_flags
+    booleans default to the C table's TRUE, female follows the name's
+    gender hint).  The monster is created in ``des.frame.room`` (C's
+    gc.coder->croom).
+    """
+    m = MonsterSpec()
+    mgend: int = NEUTRAL
+    ident = params.get("id")
+    if ident is not None and len(str(ident)) == 1:
+        m.class_ = str(ident)
+        m.id = NON_PM
+    elif ident is not None:
+        m.id, mgend = _find_montype(des, str(ident))
+        if m.id == NON_PM:
+            raise ValueError("Unknown monster id")  # C: nhl_error 3177
+
+    m.name = params.get("name")
+    m.sp_amask = _table_align(params)
+    m.female = params.get("female")
+    m.invis = bool(params.get("invisible", False))
+    m.cancelled = bool(params.get("cancelled", False))
+    m.revived = bool(params.get("revived", False))
+    m.avenge = bool(params.get("avenge", False))
+    m.fleeing = int(params.get("fleeing", 0))
+    m.blinded = int(params.get("blinded", 0))
+    m.paralyzed = int(params.get("paralyzed", 0))
+    m.stunned = bool(params.get("stunned", False))
+    m.confused = bool(params.get("confused", False))
+    m.waiting = bool(params.get("waiting", False))
+    m.m_lev_adj = int(params.get("m_lev_adj", 0))
+    m.peaceful = params.get("peaceful")
+    m.asleep = params.get("asleep")
+    m.seentraps = 0  # C: 3312 -- "TODO: list of trap names to bitfield"
+
+    if not params.get("tail", True):
+        m.mm_flags |= MmFlags.NOTAIL
+    if not params.get("group", True):
+        m.mm_flags |= MmFlags.NOGRP
+    if params.get("adjacentok", False):
+        m.mm_flags |= MmFlags.ADJACENTOK
+    if params.get("ignorewater", False):
+        m.mm_flags |= MmFlags.IGNOREWATER
+    if not params.get("countbirth", True):
+        m.mm_flags |= MmFlags.NOCOUNTBIRTH
+
+    mappear = params.get("appear_as")
+    if mappear is not None:
+        for prefix, ap in _APPEAR_PREFIXES:
+            if mappear.startswith(prefix):
+                n = len(prefix)
+                m.appear = ap
+                m.appear_as = mappear[n:]
+                break
+        else:
+            raise ValueError("Unknown appear_as type")  # C: nhl_error 3336
+
+    x, y = _xy_or_coord(params)
+    m.coord = des._pack(x, y)
+    if "class_" in params:
+        m.class_ = params["class_"]
+
+    # C: 3350-3357 -- a gendered name overrides an unspecified female
+    # (unless it is a one-gender species); the safety net makes an
+    # unspecified female male.
+    if mgend != NEUTRAL and (
+        m.female is None
+        or (
+            m.id != NON_PM
+            and MONS[m.id] is not None
+            and (is_female(MONS[m.id]) or is_male(MONS[m.id]))  # type: ignore[arg-type]
+        )
+    ):
+        m.female = mgend == FEMALE
+    if m.female is None:
+        m.female = False
+
+    keep_default = params.get("keep_default_invent")
+    inventory = params.get("inventory")
+    if inventory is not None:
+        # C: 3361-3369 -- an inventory table replaces the species' kit
+        m.has_invent = CUSTOM_INVENT
+        if keep_default is True:
+            m.has_invent |= DEFAULT_INVENT
+    elif keep_default is False:
+        m.has_invent = NO_INVENT
+
+    if m.id != NON_PM and m.class_ is None:
+        row = MONS[m.id]
+        assert row is not None
+        m.class_ = DEFCHARS[row.mlet]  # C: monsym(&mons[id])
+
+    mon = _create_monster(des, m)
+    if (m.has_invent & CUSTOM_INVENT) and inventory is not None:
+        if mon is not None:
+            inventory(mon)
+        _end_moninvent(des)
+    return mon
+
+
+def _create_monster(des: Des, m: MonsterSpec) -> Optional[Monster]:
+    """C: create_monster (1924-2188) -- place one monster.
+
+    The class gate (def_char_to_monclass), the genocide / extinction
+    checks on an explicit id, mkclass for a class-only request, the
+    humid location search (pm_to_humidity, then the DRY retreat), the
+    enexto shuffle when the square is taken, the room gate, makemon --
+    then C's attribute block (female / peaceful / asleep / seentraps /
+    cancelled / revived / avenge / stunned / confused / blinded /
+    fleeing / waiting / m_lev_adj / has_invent).
+
+    The arms the port cannot honour, each named:
+
+    SKIP: sp_lev.c 1959-1961 — needs roles — the In_mines your_race re-roll (no u.uz, no hero race)
+    SKIP: sp_lev.c 1983-1984 — needs alignment — mk_roamer (the non-random sp_amask arm)
+    SKIP: sp_lev.c 1985-1986 — needs roles — mk_mplayer (a player-type id)
+    SKIP: sp_lev.c 1994-1995 — needs mon-nam — christen_monst (m->name.str; no monster personal-name field)
+    SKIP: sp_lev.c 2002-2124 — needs mimic — the appear_as arm (M_AP_*; no m_ap_type / mappearance state)
+    SKIP: sp_lev.c 2146-2148 — needs invisibility — the minvis arm (no minvis / perminvis field)
+    SKIP: sp_lev.c 2153-2156 — needs mfrozen — the paralyzed arm (no mcanmove / mfrozen fields)
+    SKIP: sp_lev.c 2166-2167 — needs poly — the waiting arm's vampshifter newcham
+    """
+    world = des.world
+    lev = world.lev
+    croom = des.frame.room
+
+    cls = 0
+    if m.class_ is not None:
+        cls = def_char_to_monclass(m.class_)
+    if cls == MAXMCLASSES:
+        raise ValueError(f"create_monster: unknown monster class '{m.class_}'")
+    if not cls:
+        pm = None
+    elif m.id != NON_PM:
+        pm = MONS[m.id]
+        assert pm is not None
+        mvflags = world.mon_state.mvitals[m.id].mvflags
+        if (pm.geno & G_UNIQ) and (mvflags & G_EXTINCT):
+            return None
+        if mvflags & G_GONE:
+            pm = None  # C: 1952-1953 -- genocided or extinct: random
+    else:
+        pm = mkclass(world, des.rng, cls, G_NOGEN)
+    # C: 1959-1961 -- the In_mines your_race re-roll (named above)
+
+    if pm is not None:
+        loc = pm_to_humidity(pm)
+        x, y = get_location_coord(
+            des.map, loc | NO_LOC_WARN, m.coord, des.frame, des.rng
+        )
+        if x == -1 and y == -1:
+            loc |= DRY
+            x, y = get_location_coord(des.map, loc, m.coord, des.frame, des.rng)
+    else:
+        x, y = get_location_coord(des.map, DRY, m.coord, des.frame, des.rng)
+
+    # C: 1977-1978 -- try a close place when someone else is there
+    if world.monster_at_lev(lev, (x, y)) is not None:
+        cc = enexto(world, des.rng, des.map, lev, (x, y), pm)
+        if cc is not None:
+            x, y = cc
+    if croom is not None and not inside_room(des.map, croom, (x, y)):
+        return None
+
+    if m.sp_amask != AM_SPLEV_RANDOM:
+        raise NotImplementedError(
+            "des.monster: a non-random align needs mk_roamer " "(C: sp_lev.c 1983-1984)"
+        )
+    if m.id != NON_PM and _PM_ARCHEOLOGIST <= m.id <= _PM_WIZARD:
+        raise NotImplementedError(
+            "des.monster: a player-type monster needs mk_mplayer "
+            "(C: sp_lev.c 1985-1986)"
+        )
+    mon = makemon(
+        world, des.rng, pm, (x, y), m.mm_flags, map_=des.map, lev=lev, in_mklev=True
+    )
+    if mon is None:
+        return None
+
+    if m.name is not None:
+        pass  # C: 1994-1995 christen_monst (named above)
+    if m.appear_as is not None:
+        pass  # C: 2002-2124 the appear_as arm (named above)
+    mon.female = bool(m.female)
+    if m.peaceful is not None:
+        mon.mpeaceful = bool(m.peaceful)
+        set_malign(world, mon)  # C: 2127-2131 -- reset malign
+    if m.asleep is not None:
+        mon.sleeping = 1 if m.asleep else 0
+    if m.seentraps:
+        mon.mtrapseen = m.seentraps
+    if m.cancelled:
+        mon.mcan = True
+    if m.revived:
+        mon.mrevived = True
+    if m.avenge:
+        mon.mavenge = True
+    if m.stunned:
+        mon.stunned = 1
+    if m.confused:
+        mon.confused = 1
+    if m.invis:
+        pass  # C: 2146-2148 minvis (named above)
+    if m.blinded:
+        mon.blind = m.blinded % 127  # C: 2149-2152 -- the blindness timer
+    if m.paralyzed:
+        pass  # C: 2153-2156 mcanmove / mfrozen (named above)
+    if m.fleeing:
+        mon.mflee = 1
+        mon.mfleetim = m.fleeing % 127
+    if m.waiting:
+        mon.mstrategy |= STRAT_WAITFORU
+        # C: 2166-2167 the vampshifter newcham (named above)
+    if m.m_lev_adj:
+        if mon.m_lev + m.m_lev_adj > 49:
+            mon.m_lev = 49
+        elif mon.m_lev + m.m_lev_adj < 0:
+            mon.m_lev = 0
+        else:
+            mon.m_lev += m.m_lev_adj
+    if not (m.has_invent & DEFAULT_INVENT):
+        _mdrop_special_objs(des, mon)
+        _discard_minvent(des, mon)
+    if m.has_invent & CUSTOM_INVENT:
+        des.invent_carrying_monster = mon
+    return mon
+
+
+def _discard_minvent(des: Des, mon: Monster) -> None:
+    """C: discard_minvent (mkobj.c 2538-2551) -- throw away everything
+    the monster carries (create_monster's has_invent arm); the port's
+    delobj takes the contents of a container with it."""
+    while mon.inventory:
+        delobj(des.world, mon.inventory[0].id)
+
+
+def _mdrop_special_objs(des: Des, mon: Monster) -> None:
+    """C: mdrop_special_objs (steal.c 851-871) -- drop the objects that
+    must not leave the level with a monster (the Amulet, the invocation
+    tools, the Rider corpses).  C's obj_resists(item, 0, 0) is the
+    gate; the port's obj_resists answers True for exactly those (its
+    docstring), so the walk is live, and mdrop_obj's drop-on-the-square
+    is the port's freeinv."""
+    for item in list(mon.inventory):
+        if item.carrier != mon.id:
+            continue
+        if obj_resists(des.world, item, 0, 0, des.rng):
+            freeinv(des.world, mon.id, item)
+
+
+def _end_moninvent(des: Des) -> None:
+    """C: spo_end_moninvent (3032-3037) -- after a monster's inventory
+    callback: it wears the best of what it got (m_dowear), then the
+    carrying pointer clears."""
+    mon = des.invent_carrying_monster
+    if mon is not None:
+        m_dowear(des.world, mon, True)
+    des.invent_carrying_monster = None
+
+
+def _pop_container(des: Des) -> None:
+    """C: spo_pop_container (3041-3047) -- a container's contents
+    callback is done: pop it off the stack."""
+    if des.container_stack:
+        des.container_stack.pop()
+
+
+@dataclass
+class ObjectSpec:
+    """C: struct object (sp_lev.h 154-167) -- lspo_object's parameter
+    table.  C's -1 sentinels are None (locked / trapped / trap_known)."""
+
+    id: int = int(O.STRANGE_OBJECT)
+    name: Optional[str] = None
+    corpsenm: int = NON_PM
+    spe: int = -127
+    coord: int = 0
+    class_: Optional[str] = None
+    containment: int = 0
+    curse_state: int = 0
+    quan: int = -1
+    buried: bool = False
+    lit: bool = False
+    eroded: int = 0
+    locked: Optional[bool] = None
+    trapped: Optional[bool] = None
+    tknown: Optional[bool] = None
+    recharged: int = 0
+    greased: bool = False
+    broken: bool = False
+    achievement: bool = False
+
+
+def _int_or_random(params: Dict[str, Any], key: str, default: int) -> int:
+    """C: get_table_int_or_random (3407-3438) -- an integer, or the
+    string "random" / an absent key answering `default`; anything else
+    raises C's message."""
+    if key not in params:
+        return default
+    val = params[key]
+    if isinstance(val, bool) or isinstance(val, int):
+        return int(val)
+    if isinstance(val, str) and val.lower() == "random":
+        return default
+    txt = f'"{val}"' if isinstance(val, str) else "<Null>"
+    raise ValueError(f'Expected integer or "random" for "{key}", got {txt}')
+
+
+def _find_objtype(s: Optional[str], oclass: Optional[str]) -> int:
+    """C: find_objtype (3468-3537) -- the object type a des ``id``
+    names: the class-prefix strip ("ring of " / "potion of " ...),
+    then the exact name walk (class-filtered), then the description
+    walk; "Unknown object id" raises, and an empty id answers
+    STRANGE_OBJECT."""
+    if not s:
+        return int(O.STRANGE_OBJECT)
+    cls = def_char_to_objclass(oclass)
+    if cls == MAXOCLASSES:
+        cls = 0
+    low = s.lower()
+    if " of " in low:
+        for prefix, pcls in _CLASS_PREFIXES:
+            if low.startswith(prefix):
+                cls = pcls
+                n = len(prefix)
+                s = s[n:]
+                low = s.lower()
+                break
+    for i, row in enumerate(OBJECTS):
+        if (not cls or cls == int(row.oclass)) and row.name and low == row.name.lower():
+            return i
+    for i, row in enumerate(OBJECTS):
+        if row.descr is not None and low == row.descr.lower():
+            return i
+    raise ValueError("Unknown object id")  # C: nhl_error 3534
+
+
+def _get_table_objtype(params: Dict[str, Any]) -> int:
+    """C: get_table_objtype (3539-3548) -- the ``id`` string through
+    find_objtype with the table's ``class`` hint."""
+    return _find_objtype(params.get("id"), params.get("class_"))
+
+
+def object_(des: Des, **params: Any) -> Optional[Item]:
+    """C: lspo_object (3557-3765) -- one object (a stack, or a
+    container with contents).
+
+    The Lua overloads collapse to keyword arguments: ``id`` (the object
+    name), ``class_`` (a class glyph -- C's table key "class"), ``x`` /
+    ``y`` (or ``coord=``), and the rest of sp_lev.h's ``object``
+    struct: name, montype, quantity, spe, buc, eroded, locked, trapped,
+    trap_known, recharged, buried, lit, greased, broken, achievement,
+    historic, male, female, laid_by_you, and ``contents`` (the
+    callback that fills a container).
+
+    A non-merging object is created `quantity` times (C's quancnt
+    loop, 3744-3748); a container's ``contents`` callback runs with the
+    new container on top of ``Des.container_stack``, so a nested
+    des.object inside it becomes a content (two-deep containers work).
+
+    Named at their sites: the object personal name (C's oname -- the
+    port has no object-name field), the lit lamp (begin_burn), the
+    buried state and the achievement prize.
+    """
+    o = ObjectSpec()
+    o.spe = _int_or_random(params, "spe", -127)
+    o.curse_state = _table_option(params, "buc", "random", _BUC_OPTIONS)
+    o.name = params.get("name")
+    o.quan = _int_or_random(params, "quantity", -1)
+    o.buried = bool(params.get("buried", False))
+    o.lit = bool(params.get("lit", False))
+    o.eroded = int(params.get("eroded", 0))
+    o.locked = params.get("locked")
+    o.trapped = params.get("trapped")
+    o.tknown = params.get("trap_known")
+    o.recharged = int(params.get("recharged", 0))
+    o.greased = bool(params.get("greased", False))
+    o.broken = bool(params.get("broken", False))
+    o.achievement = bool(params.get("achievement", False))
+
+    x, y = _xy_or_coord(params)
+    o.coord = des._pack(x, y)
+    o.id = _get_table_objtype(params)
+    o.class_ = params.get("class_")
+
+    # C: 3663-3666 -- the class <-> id cross-fill
+    if o.class_ is None and o.id > int(O.STRANGE_OBJECT):
+        o.class_ = DEF_OC_SYMS[int(OBJECTS[o.id].oclass)].sym
+    elif o.class_ is not None and o.id == int(O.STRANGE_OBJECT):
+        o.id = -1
+
+    if o.id in _MONPDF_OBJS:  # C: 3668-3731
+        o.corpsenm, o.spe = _montype_fields(des, o, params)
+
+    quancnt = o.quan if o.id > int(O.STRANGE_OBJECT) else 0
+
+    if des.container_stack:
+        o.containment |= SP_OBJ_CONTENT  # C: 3735-3736
+    contents = params.get("contents")
+    if contents is not None:
+        o.containment |= SP_OBJ_CONTAINER  # C: 3738-3742
+
+    otmp: Optional[Item] = None
+    while True:
+        otmp = _create_object(des, o)
+        quancnt -= 1
+        if not (
+            quancnt > 0 and o.id > int(O.STRANGE_OBJECT) and not OBJECTS[o.id].merge
+        ):
+            break
+
+    if contents is not None:
+        contents(otmp)
+    if o.containment & SP_OBJ_CONTAINER:
+        _pop_container(des)
+    return otmp
+
+
+def _montype_fields(des: Des, o: ObjectSpec, params: Dict[str, Any]) -> Tuple[int, int]:
+    """C: lspo_object's statue / egg / corpse / tin / figurine block
+    (3668-3731) -- the montype name (or class glyph) to a monster type,
+    plus the historic / male / female / laid_by_you ``spe`` flags."""
+    montype = params.get("montype")
+    lflags = 0
+    nonpmobj = False
+    pm = None
+    corpsenm = NON_PM
+    spe = o.spe
+
+    if montype is not None:
+        mt = str(montype)
+        low = mt.lower()
+        if (o.id == int(O.TIN) and low in ("spinach", "empty")) or (
+            o.id == int(O.EGG) and low == "empty"
+        ):
+            corpsenm = NON_PM
+            spe = 1 if low == "spinach" else 0
+            nonpmobj = True
+        elif len(mt) == 1 and def_char_to_monclass(mt) != MAXMCLASSES:
+            pm = mkclass(
+                des.world, des.rng, def_char_to_monclass(mt), G_NOGEN | G_IGNORE
+            )
+        else:
+            for i in range(LOW_PM, NUMMONS):
+                row = MONS[i]
+                if row is None:
+                    continue
+                pn = row.pmnames
+                nem, mal, fem = pn[NEUTRAL], pn[MALE], pn[FEMALE]
+                if nem is not None and nem.lower() == low:
+                    pm = row
+                    spe = 0
+                    break
+                if mal is not None and mal.lower() == low:
+                    lflags |= CORPSTAT_MALE
+                    pm = row
+                    break
+                if fem is not None and fem.lower() == low:
+                    lflags |= CORPSTAT_FEMALE
+                    pm = row
+                    break
+        if pm is not None:
+            corpsenm = pm.pmidx
+        elif not nonpmobj:
+            raise ValueError("Unknown montype")  # C: nhl_error 3713
+
+    if o.id in (int(O.STATUE), int(O.FIGURINE), int(O.CORPSE)):
+        if params.get("historic", False):
+            lflags |= CORPSTAT_HISTORIC
+        if params.get("male", False):
+            lflags |= CORPSTAT_MALE
+        if params.get("female", False):
+            lflags |= CORPSTAT_FEMALE
+        if lflags != 0:
+            spe = lflags
+    elif o.id == int(O.EGG):
+        spe = 1 if params.get("laid_by_you", False) else 0
+    elif not nonpmobj:
+        spe = 0
+    return corpsenm, spe
+
+
+def _create_object(des: Des, o: ObjectSpec) -> Optional[Item]:
+    """C: create_object (2193-2441) -- make one object and put it
+    where the containment says.
+
+    The floor path is C's (mkobj_at / mksobj_at / mkgold by class),
+    then the spe / BUC / corpsenm / erosion / lock / trap / grease /
+    quantity fixups, then the containment: a SP_OBJ_CONTENT object (or
+    one created inside a monster's inventory callback) goes into the
+    open container or the monster's pack, and a SP_OBJ_CONTAINER object
+    is pushed on the container stack.  The remaining floor objects
+    stack (C's stackobj).
+
+    Named at their sites (C's oname, begin_burn, bury_an_obj, the
+    achievement prize; the Medusa statue special case needs a u.uz):
+
+    SKIP: sp_lev.c 2267-2273 — needs objname — oname (the object personal name; no Item field)
+    SKIP: sp_lev.c 2392-2421 — needs achievement — the achievement prize record
+    SKIP: sp_lev.c 2426-2427 — needs lamp-state — begin_burn (the lit= flag)
+    SKIP: sp_lev.c 2429-2438 — needs buried-obj — bury_an_obj (the buried= flag)
+    """
+    world = des.world
+    lev = world.lev
+    named = o.name is not None
+
+    x, y = get_location_coord(des.map, DRY, o.coord, des.frame, des.rng)
+
+    c = o.class_
+    if not c:
+        otmp = mkobj_at(world, des.rng, RANDOM_CLASS, (x, y), lev, not named)
+    elif o.id != -1:
+        otmp = mksobj_at(world, des.rng, o.id, (x, y), lev, True, not named)
+    else:
+        oclass = def_char_to_objclass(c)
+        if oclass == MAXOCLASSES:
+            raise ValueError(f"create_object:  unexpected object class '{c}'")
+        if oclass == int(ObjClass.COIN):
+            otmp = mkgold(world, des.rng, 0, (x, y), lev)
+        else:
+            otmp = mkobj_at(world, des.rng, oclass, (x, y), lev, not named)
+
+    if o.spe != -127:  # C: 2231 -- "not RANDOM"
+        otmp.spe = o.spe
+
+    if o.curse_state == 1:
+        bless(otmp)
+    elif o.curse_state == 2:
+        unbless(otmp)
+        uncurse(otmp)
+    elif o.curse_state == 3:
+        curse(otmp)
+    elif o.curse_state == 4:
+        uncurse(otmp)
+    elif o.curse_state == 5:
+        blessorcurse(des.rng, otmp, 1)
+    elif o.curse_state == 6:
+        unbless(otmp)
+
+    if o.corpsenm != NON_PM:  # C: 2259-2264
+        if o.corpsenm == NON_PM - 1:
+            set_corpsenm(world, otmp, rndmonnum(world, des.rng))
+        else:
+            set_corpsenm(world, otmp, o.corpsenm)
+
+    if named:
+        pass  # C: 2267-2273 oname (named above)
+
+    if o.eroded:
+        if o.eroded < 0:
+            otmp.oerodeproof = True
+        else:
+            otmp.oeroded = o.eroded % 4
+            otmp.oeroded2 = (o.eroded >> 2) % 4
+    else:
+        otmp.oeroded = otmp.oeroded2 = 0
+        otmp.oerodeproof = False
+    if o.recharged:
+        otmp.recharged = o.recharged % 8
+    if o.locked is not None:  # C: 2287-2292
+        otmp.olocked = bool(o.locked)
+    elif o.broken:
+        otmp.broken = True
+        otmp.olocked = False
+    if o.trapped is not None:  # C: 2293-2294
+        otmp.otrapped = bool(o.trapped)
+    # C: 2295-2296 -- otmp->tknown: the port's Item has no such field
+    # (core.detect's walking note names the same gap)
+    otmp.greased = bool(o.greased)
+
+    if o.quan > 0 and OBJECTS[otmp.otyp].merge:  # C: 2299-2302
+        otmp.quan = o.quan
+        otmp.owt = weight(world, otmp)
+
+    if (o.containment & SP_OBJ_CONTENT) or des.invent_carrying_monster is not None:
+        if not des.container_stack:
+            if des.invent_carrying_monster is not None:
+                # C: 2317-2323 -- remove_object + mpickobj; the saddle
+                # arm is not ported (no saddles in the port)
+                addinv(world, des.invent_carrying_monster.id, otmp)
+        else:
+            cobj = des.container_stack[-1]
+            if cobj is not None:
+                otmp = add_to_container(world, cobj, otmp)
+            else:
+                delobj(world, otmp.id)  # C: 2332-2339 obfree
+                return None
+
+    if o.containment & SP_OBJ_CONTAINER:  # C: 2344-2351
+        delete_contents(world, otmp)
+        if len(des.container_stack) < MAX_CONTAINMENT:
+            des.container_stack.append(otmp)
+        else:
+            raise ValueError("create_object: too deeply nested containers.")
+
+    if o.achievement:
+        pass  # C: 2392-2421 the prize record (named above)
+    if o.id == int(O.STATUE):
+        pass  # C: 2357-2390 the Medusa statue case (named above)
+
+    if not (o.containment & SP_OBJ_CONTENT):
+        stackobj(world, otmp)
+        if o.lit:
+            pass  # C: 2426-2427 begin_burn (named above)
+        if o.buried:
+            pass  # C: 2429-2438 bury_an_obj (named above)
+    return otmp
 
 
 # ------------------------------------------------------------

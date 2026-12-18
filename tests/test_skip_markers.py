@@ -86,11 +86,20 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1661), tokens=%d (pinned 422), malformed=%d" % (
+    facts = "rows=%d (pinned 1674), tokens=%d (pinned 424), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
     )
+    # Wave 154 (PLAN-SPLEV phase 5: core/des.py's des.monster /
+    # des.object -- the lspo_monster / lspo_object table, create_monster
+    # + create_object, find_montype / find_objtype, name_to_monplus):
+    # NINE rows opened, all with tokens already in the tree -- the eight
+    # create_monster arms (roles x2, alignment, mon-nam, mimic,
+    # invisibility, mfrozen, poly) and name_to_monplus's title_to_mon
+    # fallback (roles).  Then FOUR more for create_object (objname,
+    # achievement, lamp-state, buried-obj): 1661 -> 1674.  TOKENS
+    # 422 -> 424 (`objname` and `buried-obj` are new).
     # Wave 153 (PLAN-SPLEV phase 4: core/des.py's ROOM half -- des.room /
     # region / corridor, create_door, l_create_stairway): TWO rows closed
     # (`sp_lev.c 4157-4230 -- needs create-stairway`: des.stair /
@@ -252,7 +261,7 @@ def test_the_ledger_size_is_pinned():
     # are the new tokens; luck / caitiff / utrap-type / encumber-msg
     # already existed) and _missum's wake row, plus the loop's
     # passive / paralysis call sites.
-    assert len(skips) == 1661 and len(tokens) == 422 and bad == [], facts
+    assert len(skips) == 1674 and len(tokens) == 424 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

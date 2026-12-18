@@ -7,7 +7,8 @@ in Wave 150; phase 3's model prerequisites landed in Wave 151 and
 phase 3 ITSELF (`core/des.py`, the "no rooms" half of the `lspo_*`
 table) LANDED in Wave 152; phase 4 (`des.room` / `region` / `corridor`
 / `create_door` / `stair` + `ladder` + the `Des` room stack) LANDED in
-Wave 153 -- phase 5 (`des.monster` / `des.object`) is next.** Table.txt
+Wave 153; phase 5 (`des.monster` / `des.object`) LANDED in Wave 154 --
+phase 6 (`core/splev.py`, the `load_special` post passes) is next.** Table.txt
 row 8, the one `XL`.
 This is the end-game of level work: the Big Room, the Gnomish Mines and
 their town, Sokoban, Medusa, the Castle, Gehennom, the Quest. It is a
@@ -305,6 +306,24 @@ in-room placement arm (6181-6188), `level_init`'s non-mines styles.
 builds, albeit empty.
 
 ### Phase 5 — monsters and objects (2 sessions; needs PLAN-MAKEMON/MKOBJ)
+
+**LANDED (Wave 154).**  `core/des.py`: `find_montype` (3143-3165) +
+`monster` (`lspo_monster` 3214-3401) + `create_monster` (1924-2188)
+over sp_lev.h's `struct monster` (138-152), and `find_objtype`
+(3468-3537) + `object_` (`lspo_object` 3557-3765) + `create_object`
+(2193-2441) over `struct object` (154-167).  The container stack and
+the monster-inventory pointer live on the `Des` (`container_stack` /
+`invent_carrying_monster`), so both nested `contents` callbacks and
+`inventory` callbacks work.  `core/mondata.py` gained `name_to_monplus`
+(892-1085) + `name_to_mon` (882-886); `def_char_to_objclass`
+(drawing.c 91-99) / `def_char_to_monclass` (108-116) landed in
+`core/objects.py` / `core/monst.py`; `Monster.mrevived` joined
+`core/types.py`.  Deferred, each behind a SKIP: row: the
+`create_monster` arms (mk_roamer / mk_mplayer / christen_monst /
+appear_as / minvis / mfrozen / the vampshifter newcham / the In_mines
+re-roll), the `create_object` arms (oname / achievement / begin_burn /
+bury_an_obj), `name_to_monplus`'s title_to_mon fallback, and the
+Medusa statue case (no u.uz).
 
 `des.monster` / `des.object` as the **single writer of the
 `struct monster` / `struct object` parameter tables** (§1), including

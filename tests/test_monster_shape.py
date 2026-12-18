@@ -68,6 +68,7 @@ MONSTER_FIELDS = [
     "mpeaceful",
     "malign",
     "mavenge",
+    "mrevived",
     "mcan",
     "seen_resistance",
     "mspec_used",
