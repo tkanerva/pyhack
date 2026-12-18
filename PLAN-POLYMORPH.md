@@ -1,6 +1,14 @@
 # PLAN-POLYMORPH.md — the polymorph system (C: src/polyself.c + the callers in potion.c / zap.c / rings / traps)
 
-Status: **planned — nothing implemented yet.**  The tree today carries
+Status: **LANDED (phases A-E; the system `core/polymorph.py`, the
+potion / wand / trap / ring callers, the `step` timer hook and the
+`apply_damage` form-death arm; `tests/test_polymorph.py` pins it).
+Phase E's leftovers stay open and are tracked in HANDOFF §5:** the
+`worn.can_wear` polyform checks, the remaining "no polymorph"
+docstring closures across the tree (the per-module Upolyd arms land
+as their callers need them -- §4 item 10's own rule), the `#monster`
+abilities and the controlled path (§8's hand-offs).  The original
+plan text below is kept as the spec of record; the tree today carries
 the shape of the system in stubs and named skips: `rules.can_polymorph`
 (the demon/golem gate), `potions.quaff`'s POLYMORPH arm (renames the
 actor "Polymorphed <name>"), `zap._zap_polymorph` (the same trick on a

@@ -5,6 +5,82 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 132: the polymorph wave's phase D remainder -- the POLY
+## trap + the RIN_POLYMORPH ring tick (2869 green)
+
+**Why:** HANDOFF §5 named the next task: the two callers the
+polymorph wave (committed as `eab166c`, phases A-D's core) had left --
+`rings.tick_rings`' stale `STUB: RIN_POLYMORPH` premise and the absent
+POLY trap (`TrapType` had no member for it).
+
+**What landed:**
+
+1. **`TrapType.POLY_TRAP`** (types.py, appended `auto()` -- no value
+   shift) + `traps._poly_trap_effect` (trap.c 2456-2528,
+   `trapeffect_poly_trap`): the hero arm (the "step onto a polymorph
+   trap!" line, C's deltrap-BEFORE-polyself order 2495-2498, "a change
+   coming over you.", `polyself(0)`; the Antimagic arm -- "momentarily
+   different.", trap stays -- through the worn / intrinsics query);
+   the monster arm (the `resists_magm` shield, `newcham` with C's
+   `in_sight` seetrap voice stand-in through `can_see`).  The plan's
+   §1.7 `can_polymorph` gate answers BOTH arms (a fixture hero carries
+   the human row, M2_NOPOLY -- C's polyself picks polyok rows only, so
+   the gate is the plan's contract, a documented addition).  Named
+   skips: the two iron-shoes arms (`iron-shoes` token), the steed
+   verbbuf arms.  **Divergence recorded:** C's `is_magical_trap`
+   includes POLY_TRAP (trap.h 118-122) but the port keeps it OUT of
+   `MAGICAL_TRAP_TYPES` -- the walk-onto 30% roll is the port's only
+   trigger, and a magical member would answer the walk with the blast
+   and never reach the registry effect (the dig / cancel destruction
+   callers stay named skips, so the divergence is invisible today).
+   `TRAP_TTYPS[POLY_TRAP] = 14` (the port's own ttyp order, not C's
+   22 -- the bit need only be unique); `TRAP_NAMES` gained the row.
+2. **`rings.tick_rings`' RIN_POLYMORPH arm** (allmain.c 326-339:
+   `Polymorph && !rn2(100)` -> `polyself(POLY_NOFLAGS)`): C's
+   `mvl_change` delay flag is set and consumed in the SAME moveloop
+   block, so the port calls immediately; the Unchanging gate is a
+   named skip.  The module docstring's STUB bullet and the
+   `tick_rings` STUB line closed (the stale premise -- the system IS
+   ported; the Wave-128 lesson re-applied).
+3. **Tests** (4 new in `tests/test_polymorph.py`: the trap's hero arm
+   (the form change + the lines + the deltrap), the trap's monster arm
+   (newcham's NC_SHOW_MSG line + the in_sight voice line -- the pin
+   needed `vision_recalc` first, the bare fixture has no vision
+   matrix), the ring tick's hit + the miss draw-budget guard);
+   `test_rings.test_hunger_and_polymorph_are_stubs` RE-GROUNDED per
+   the fidelity rule to `test_hunger_is_a_stub` (the polymorph ring
+   is no longer a stub).  Suite 2865 -> **2869 green**, mypy clean
+   (188 files), flake8 + black clean.
+4. **Ledger:** 1656 -> **1660 rows** (the two iron-shoes arms + the
+   steed verbbuf arm + the MAGICAL_TRAP_TYPES dighole row), tokens
+   417 -> **418** (`iron-shoes`, added to KNOWN_NEED_TOKENS); the
+   pin updated in the same commit.  Mutation check 3/3 caught (the
+   ring gate's hit value neutered -> 1; the trap's deltrap dropped ->
+   1; the monster arm's newcham dropped -> 1 -- the last only after
+   the pin was STRENGTHENED with the NC_SHOW_MSG line assert: the
+   mnum-only pin was MASKED because the driver applies the producer's
+   batches even when the effect's own call is gone).  `LANDED_SYSTEMS`
+   UNCHANGED -- deliberately: the `polymorph` token stays OUT because
+   live `needs polymorph` / `needs poly` rows remain (kick.py's
+   Upolyd kick loop, the scrolls Unchanging row); `poly` likewise
+   (monmove's re-reads, dogmove's polyfood).  The `--retired` census
+   will show them once those arms land.
+
+**Divergences (the wave's record; the system's own list is in
+core/polymorph.py's module docstring):** the can_polymorph gate on
+the trap's hero arm (above); the `resist(mtmp, WAND_CLASS, 0,
+NOTELL)` monster gate collapses to the port's
+`resists(mon, MAGIC_MISSILE)` (no monster carries the WAND
+resistance bit); the hero arm's refusal skips the deltrap (C's is
+unconditional inside the else -- unreachable for a real hero, C's
+polyself picks polyok rows only).
+
+**Phase E's leftovers stay open** (HANDOFF §5): the `worn.can_wear`
+polyform checks, the per-module Upolyd arms + the remaining "no
+polymorph" docstring closures (each lands as its caller needs it --
+the plan's §4 item 10 rule), the `#monster` abilities / the controlled
+path / the dragon-armor merge (§8's hand-offs).
+
 ## Wave 131: the stinking cloud -- the port's first gas clouds
 ## (core.region) (2835 green)
 

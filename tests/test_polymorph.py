@@ -32,6 +32,7 @@ from conftest import (
     make_hero,
     make_hero_poly,
     make_monster,
+    make_trap,
     make_world,
 )
 from core import polymorph
@@ -58,7 +59,7 @@ from core.objects_defs import W_ARMS, W_ARM, W_ARMU, W_RINGL
 from core.mondata_data import PM_MINOTAUR  # the horn-arm anchor
 from core.rules import apply_damage
 from core.step import step
-from core.types import DamageType, Item, ObjectType, PotionType, you
+from core.types import DamageType, Item, ObjectType, PotionType, TrapType, you
 from core.worn import setworn
 
 
@@ -630,6 +631,69 @@ def test_potion_polymorph_poly_s_the_quaffer():
     assert w.hero.mnum == PM_GIANT_ANT
 
 
+def _polymorph_trap_world(hero=None):
+    """A world with a POLY_TRAP under the hero (6, 4); the hero carries
+    the STALKER row (the human row is M2_NOPOLY -- the plan's §1.7 gate
+    would refuse; same fixture fact as the potion pin above)."""
+    w = make_world(
+        hero=hero if hero is not None else make_hero(),
+        traps=[make_trap(TrapType.POLY_TRAP, pos=(6, 4))],
+    )
+    w.hero.mdata = _form(PM_STALKER)
+    w.hero.mnum = PM_STALKER
+    return w
+
+
+def _drive_traps(w, actor_id, rng):
+    """The test_traps._drive pattern: check_traps is an
+    EFFECT-YIELDING PRODUCER -- run_effects applies every batch."""
+    from core.rules import run_effects
+    from core.traps import check_traps
+
+    _, events = run_effects(w, check_traps(w, actor_id, rng), rng)
+    return events
+
+
+def test_poly_trap_poly_s_the_hero():
+    """PLAN-POLYMORPH.md test 26 (C: trapeffect_poly_trap's hero arm,
+    trap.c 2461-2499): the "step onto a polymorph trap!" line, the
+    deltrap BEFORE the poly (C 2495), "a change coming over you." then
+    polyself(0).  The fixture hero carries the STALKER row (the gate).
+    Draws: the trigger roll (pass), the shock gate (pass), the pick
+    (the ant), the failure roll (pass), the timer, the ant's d(2,8)."""
+    w = _polymorph_trap_world()
+    ev = _drive_traps(w, "player", SeqRng(5, 0, 0, 4, 500, 0, 0))
+    assert w.hero.mnum == PM_GIANT_ANT
+    assert "You step onto a polymorph trap!" in texts(ev)
+    assert "You feel a change coming over you." in texts(ev)
+    assert "trap_0" not in w.traps  # C's deltrap, before the poly
+
+
+def test_poly_trap_monster_newcham_s_the_victim():
+    """C's monster arm (trap.c 2500-2526): newcham on the victim, the
+    in_sight seetrap voice stand-in (C's canseemon gate, 2523).
+    Draws: the trigger roll (pass), the pick (the ant), newcham's HP
+    recompute (one draw), the timer, the ant's d(2,8)."""
+    w = make_world(
+        hero=make_hero(pos=(2, 2)),
+        monsters=[make_monster(pos=(6, 4))],
+        traps=[make_trap(TrapType.POLY_TRAP, pos=(6, 4))],
+    )
+    g = w.actors["goblin_0"]
+    g.mdata = _form(PM_GOBLIN)
+    g.mnum = PM_GOBLIN
+    # the in_sight gate reads C's canseemon: the bare fixture has no
+    # vision matrix, so recalc first (the test_traps._seen pattern)
+    from core.vision import vision_recalc
+
+    vision_recalc(w)
+    ev = _drive_traps(w, g.id, SeqRng(5, 0, 0, 500, 0, 0))
+    assert g.mnum == PM_GIANT_ANT
+    # the NC_SHOW_MSG line (newcham's own) + the in_sight voice line
+    assert any("turns into a" in t for t in texts(ev))
+    assert any("steps onto a polymorph trap" in t for t in texts(ev))
+
+
 def test_newcham_genocided_pick_refuses_silently():
     """C: newcham's own G_GENOD gate refuses WITHOUT a line (C returns
     0; the "cannot be polymorphed" line is the caller's, for the
@@ -669,6 +733,60 @@ def test_step_is_draw_free_for_a_human_hero():
     takes no polymorph draws."""
     w = make_world()
     step(w, WaitCommand(), SeqRng())
+
+
+def test_polymorph_ring_ticks():
+    """PLAN-POLYMORPH.md test 27 (C: allmain.c 326-339's
+    ``Polymorph && !rn2(100)`` arm -> polyself(POLY_NOFLAGS); the
+    mvl_change delay flag is set and consumed in the same block, so
+    the port calls immediately).  A worn RIN_POLYMORPH rolls 1/100 per
+    turn and poly's on a hit.  Draws: the ring roll (a HIT), the shock
+    gate (pass), the pick (the ant), the failure roll (pass), the
+    timer, the ant's d(2,8)."""
+    from core.objects import O
+    from core.rings import tick_rings
+    from core.types import ObjectType
+
+    w = make_world()
+    # the fixture hero carries the STALKER row (the gate; the human
+    # row is M2_NOPOLY -- same fixture fact as the potion pin)
+    w.hero.mdata = _form(PM_STALKER)
+    w.hero.mnum = PM_STALKER
+    ring = Item(
+        id="ring",
+        otype=ObjectType.RING,
+        name="ring of polymorph",
+        otyp=O.RIN_POLYMORPH.value,
+        owornmask=W_RINGL,
+    )
+    w.hero.inventory.append(ring)
+    w.items["ring"] = ring
+    rng = SeqRng(1, 0, 0, 4, 500, 0, 0)  # the ring roll HITS (1/100)
+    tick_rings(w, "player", rng)
+    assert w.hero.mnum == PM_GIANT_ANT
+    assert rng._values == []  # every preset consumed, not one more
+
+
+def test_polymorph_ring_miss_is_draw_free_beyond_the_roll():
+    """The determinism guard: a MISS spends the ring roll and nothing
+    else (the empty-SeqRng tripwire past the 1-in-100 gate)."""
+    from core.objects import O
+    from core.rings import tick_rings
+    from core.types import ObjectType
+
+    w = make_world()
+    ring = Item(
+        id="ring",
+        otype=ObjectType.RING,
+        name="ring of polymorph",
+        otyp=O.RIN_POLYMORPH.value,
+        owornmask=W_RINGL,
+    )
+    w.hero.inventory.append(ring)
+    w.items["ring"] = ring
+    rng = SeqRng(50)  # a miss: the roll is spent, polyself never runs
+    assert tick_rings(w, "player", rng) == []
+    assert rng._values == []
 
 
 # ------------------------------------------------------------

@@ -787,10 +787,16 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    read.c 1830-1848, the Maud ladder).  The stinking cloud landed
    in Wave 131 (queue item 2); what is left is the identification
    system's own leftovers.
-4. **The polymorph wave** (PLAN-POLYMORPH.md -- still "planned,
-   nothing implemented"): the single biggest source of named skips
-   (`poly_when_stoned`, `slimer`, the chameleon / mimic rows, the
-   polymorph trap), so it keeps costing the most while it is open.
+4. **The polymorph wave's phase-E leftovers** (PLAN-POLYMORPH.md --
+   the SYSTEM LANDED: `core/polymorph.py`, the potion / wand / trap /
+   ring callers, the `step` timer hook, the `apply_damage` form-death
+   arm; the wave's own named skips -- `poly_when_stoned`'s
+   minstapetrify arm, the slimer / polyfood / mimic rows -- stay
+   open): the `worn.can_wear` polyform checks, the per-module Upolyd
+   arms + the remaining "no polymorph" docstring closures (each lands
+   as its caller needs it -- the plan's §4 item 10 rule), and the §8
+   hand-offs (`#monster` abilities, the controlled path, the
+   dragon-armor merge).  Tracked in HANDOFF §5.
 5. **The monster-AI residues** (the named skips of Waves 60-91): the
    `u.uswallow` head of `m_move` (monmove.c 1853-1854 -- needs the
    swallow machinery; porting the gate alone would be dead code),

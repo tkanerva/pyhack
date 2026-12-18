@@ -36,7 +36,11 @@ Included (implemented and tested, tests/test_rings.py):
   AC of RIN_PROTECTION is free via uac);
 - ``tick_rings`` -- the per-turn effects, called from core.step for each
   actor after the status tick: RIN_TELEPORTATION (a 1/85 chance to
-  teleport).  RIN_REGENERATION is NOT here: C's ring of regeneration is
+  teleport) and RIN_POLYMORPH (the ``Polymorph && !rn2(100)`` arm of
+  allmain.c 326-339: a 1/100 chance per turn to ``polyself(0)`` --
+  C's DELAYED ``mvl_change`` flag collapses to the immediate call,
+  the flag is set and consumed in the same moveloop block).
+  RIN_REGENERATION is NOT here: C's ring of regeneration is
   the ``Regeneration`` half of ``regen_hp()``'s ``U_CAN_REGEN()``
   (allmain.c 628-671), and the port's regen_hp lives in core.rules (one
   home per C function) -- the ring adds a guaranteed +1 to the ordinary
@@ -61,8 +65,8 @@ type is learned):
   reduction is deferred (the hunger system itself is in core.hunger);
   the property is conveyed by the worn gear but nothing consumes it
   yet;
-- RIN_POLYMORPH / RIN_POLYMORPH_CONTROL / RIN_AGGRAVATE_MONSTER /
-  RIN_CONFLICT -- the polymorph / monster-aggravation systems;
+- RIN_POLYMORPH_CONTROL / RIN_AGGRAVATE_MONSTER /
+  RIN_CONFLICT -- the controlled-poly / monster-aggravation systems;
 - RIN_PROTECTION_FROM_SHAPE_CHAN -- the chameleon (restartcham) system;
 - RIN_INCREASE_ACCURACY / RIN_INCREASE_DAMAGE -- the u.uhitinc /
   u.udaminc melee bonuses (the full uhitm port).
@@ -275,10 +279,13 @@ def tick_rings(world: World, mon_id: str, rng) -> List[Event]:
     the status tick.
 
     Implemented: RIN_TELEPORTATION (a 1/85 chance per turn to teleport,
-    allmain.c ``Teleportation && !rn2(85)``).  The RIN_HUNGER property is
-    consumed by the hunger ticker (core.hunger.tick_hunger, eat.c
-    gethungry); STUB: RIN_POLYMORPH (the polymorph system is unported) --
-    the property is conveyed by the worn gear but nothing consumes it yet.
+    allmain.c ``Teleportation && !rn2(85)``) and RIN_POLYMORPH (allmain.c
+    326-339: ``Polymorph && !rn2(100)`` -> ``polyself(POLY_NOFLAGS)`` --
+    C's ``mvl_change`` delay flag is set and consumed in the SAME
+    moveloop block, so the port calls polyself immediately; the
+    Unchanging / wizard-mode arms around it are named skips).  The
+    RIN_HUNGER property is consumed by the hunger ticker
+    (core.hunger.tick_hunger, eat.c gethungry).
 
     RIN_REGENERATION is NOT ticked here: C's ring of regeneration is the
     ``Regeneration`` arm of ``regen_hp()``'s ``U_CAN_REGEN()`` (allmain.c
@@ -299,10 +306,18 @@ def tick_rings(world: World, mon_id: str, rng) -> List[Event]:
     # RIN_TELEPORTATION: a 1/85 chance (C: !rn2(85)).
     if Prop.TELEPORT in props and rng.randint(1, 85) == 1:
         events += teleport_to_floor(world, mon_id, rng)
+    # RIN_POLYMORPH: a 1/100 chance per turn (C: Polymorph && !rn2(100),
+    # allmain.c 326).  The delay flag (mvl_change) is C's occupation /
+    # input bookkeeping -- set and consumed in the same block (331-339),
+    # so the polyself call is immediate; the Unchanging gate (331) is a
+    # named skip (no amulet of unchanging).
+    if Prop.POLYMORPH in props and rng.randint(1, 100) == 1:
+        from .polymorph import polyself  # local import: the ring edge
+
+        events += polyself(world, mon_id, rng)
     # NOTE: RIN_HUNGER -- the Hunger property is consumed by the hunger
     # ticker (core.hunger.tick_hunger, eat.c gethungry), not here.
     # NOTE: RIN_REGENERATION -- core.rules.regen_hp (C: regen_hp).
-    # STUB: RIN_POLYMORPH -- the polymorph system is unported.
     return events
 
 

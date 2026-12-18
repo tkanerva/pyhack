@@ -56,6 +56,7 @@ from .events import (
 )
 from .mondata import haseyes, is_animal, metallivorous, mindless, mon_learns_traps
 from .mondata_data import PM_BAT
+from .polymorph import can_polymorph, newcham, polyself
 from .rules import resists, roll
 from .types import DamageType, Monster, Trap, TrapType, World
 
@@ -221,6 +222,69 @@ def _teleport_effect(
     yield [StatusEvent(actor_id, "teleport", 0)]
 
 
+def _poly_trap_effect(
+    world: World, trap: Trap, actor_id: str, rng
+) -> Generator[List[Event], List[Event], None]:
+    """C: trapeffect_poly_trap (trap.c 2456-2528).
+
+    The hero arm (2461-2499): C's ``seetrap`` (the port's trigger tail
+    already wrote the knowledge), the "step onto a polymorph trap!"
+    line, then the three-arm ladder -- the iron-shoes arm (no iron
+    shoes in the port, a NAMED SKIP), the ``Antimagic || Unchanging``
+    arm ("You feel momentarily different."; the trap is NOT removed --
+    the port's Antimagic reads ``Prop.ANTIMAGIC`` through the worn /
+    intrinsics query; Unchanging stays a named skip, no amulet of
+    unchanging), else "You feel a change coming over you." + C's
+    deltrap-BEFORE-polyself order (2495-2498) + ``polyself(0)``.
+
+    The monster arm (2500-2526): the iron-shoes arm (named skip), the
+    ``resists_magm`` shield arm, the ``resist(mtmp, WAND_CLASS, 0,
+    NOTELL)`` gate (the port's ``resists(mon, DamageType.MAGIC_MISSILE)``
+    -- no monster carries the WAND resistance bit, so the query
+    collapses to the magic half, a documented approximation), then
+    ``newcham(mtmp, NULL, NC_SHOW_MSG)`` with C's ``in_sight``
+    ``seetrap`` (the port's ``can_see``).
+
+    The port's ``can_polymorph`` gate (the plan's §1.7 contract -- C's
+    newcham refuses a !polyok target) answers BOTH arms; a refusal on
+    the hero arm skips the deltrap, so the trap stays (documented --
+    C's deltrap is unconditional inside the else).
+
+    NAMED SKIPS with their C spans:
+    SKIP: trap.c 2481-2488 -- needs iron-shoes -- the hero's iron-shoes arm (no iron shoes / kicking boots in the port)
+    SKIP: trap.c 2503-2518 -- needs iron-shoes -- the monster's iron-shoes re-equip arm
+    SKIP: trap.c 2462-2479 -- needs steed -- the VIASITTING / steed verbbuf arms (no steed, no sitting)
+    """
+    a = world.actors[actor_id]
+    if a.is_hero:
+        if resists(a, DamageType.MAGIC_MISSILE, world):
+            # C 2489's Antimagic arm (the Unchanging disjunct is a
+            # named skip -- no amulet of unchanging): the trap stays
+            yield [MessageEvent("You feel momentarily different.")]
+            return
+        if not can_polymorph(world, a):
+            # the plan's §1.7 gate (C's polyself picks polyok rows only;
+            # a hand-built fixture hero carries a !polyok row)
+            return
+        # C 2493-2499: the line, the deltrap BEFORE the poly, polyself
+        yield [MessageEvent("You step onto a polymorph trap!")]
+        yield [TrapDestroyedEvent(trap.id)]
+        yield [MessageEvent("You feel a change coming over you.")]
+        yield list(polyself(world, actor_id, rng))
+    else:
+        if resists(a, DamageType.MAGIC_MISSILE):
+            return
+        if not can_polymorph(world, a):
+            return
+        from .vision import can_see  # local import: the vision edge
+
+        in_sight = can_see(world, a.pos)
+        yield list(newcham(world, actor_id, rng))
+        if in_sight:
+            # C 2523-2524's in_sight seetrap: the port's voice stand-in
+            yield [MessageEvent(f"{a.name} steps onto a polymorph trap!")]
+
+
 def _trapdoor_effect(
     world: World, trap: Trap, actor_id: str, rng
 ) -> Generator[List[Event], List[Event], None]:
@@ -271,8 +335,9 @@ def _boulder_effect(
 # zap.c 3625) SETS THEM OFF -- a generic magical explosion centred on
 # the trap's square (explode(x, y, 0, 20 + d(3, 6), TRAP_EXPLODE,
 # EXPL_MAGICAL), dig.c 918-921).  C's list also carries POLY_TRAP --
-# the port's TrapType has no POLY member yet (PLAN-POLYMORPH.md), so
-# it lands with that wave; ANTI_MAGIC is here (the port's
+# the polymorph wave's phase D landed it as TrapType.POLY_TRAP, but the
+# port keeps it OUT of this set (the note on the set below -- the
+# walk-onto trigger is the port's only trigger); ANTI_MAGIC is here (the port's
 # TrapType.ANTI_MAGIC IS C's ANTI_MAGIC, trap.h's MAGIC_TRAP is C's
 # separate anti-magic -- the port has both names, one member each).
 # The port's only trigger of this set today is check_traps (the hero
@@ -285,6 +350,15 @@ MAGICAL_TRAP_TYPES = frozenset(
         TrapType.LEVEL_TELEPORTER,
         TrapType.MAGIC_PORTAL,
         TrapType.ANTI_MAGIC,
+        # C: POLY_TRAP is a magical trap (trap.h 118-122), so C's
+        # dighole / cancellation blast path includes it; the port keeps
+        # it OUT of this set -- the walk-onto trigger (the 30% roll) is
+        # the only trigger the port has, and a magical member here would
+        # answer the walk with the blast and never reach
+        # TRAP_EFFECTS[POLY_TRAP] (the plan's phase-D wiring).  The
+        # dig / cancel destruction callers stay named skips, so the
+        # divergence is invisible today.
+        # SKIP: dig.c 918-921 -- needs dig -- the dighole magical-trap blast (the digging caller; no digging in the port, POLY_TRAP included)
     }
 )
 
@@ -308,6 +382,11 @@ TRAP_TTYPS: "dict[TrapType, int]" = {
     TrapType.ROLLING_BOULDER: 11,
     TrapType.MAGIC_PORTAL: 12,
     TrapType.LEVEL_TELEPORTER: 13,
+    # C's trap.h ttyp (POLY_TRAP = 22) would need bit 22; the port's
+    # ttyp space is the port's OWN order (its comment above), so POLY
+    # takes the next free bit, 14 (C's gap-free numbering is not the
+    # port's -- the bit only has to be unique per type).
+    TrapType.POLY_TRAP: 14,
 }
 
 TRAP_NAMES: "dict[TrapType, str]" = {
@@ -324,6 +403,7 @@ TRAP_NAMES: "dict[TrapType, str]" = {
     TrapType.ROLLING_BOULDER: "rolling boulder trap",
     TrapType.MAGIC_PORTAL: "magic portal",
     TrapType.LEVEL_TELEPORTER: "level teleporter",
+    TrapType.POLY_TRAP: "polymorph trap",
 }
 
 
@@ -358,6 +438,10 @@ TRAP_EFFECTS: "dict[TrapType, TrapEffect]" = {
     TrapType.WEB: _web_effect,
     TrapType.ROLLING_BOULDER: _boulder_effect,
     TrapType.TRAPDOOR: _trapdoor_effect,
+    # C's POLY_TRAP is a magical trap, but the port's walk-onto trigger
+    # is the only trigger it has (MAGICAL_TRAP_TYPES' note), so the
+    # trapeffect_poly_trap port answers the 30% roll here.
+    TrapType.POLY_TRAP: _poly_trap_effect,
 }
 
 

@@ -65,8 +65,10 @@ description (every ring with a ``descr``) starts with
 Deferred with their systems (not tested here, by design): ring
 generation (the mksobj RING branch), the *active* effect of the feel-it
 rings (levitation / stealth / invisibility / see-invisible), per-turn
-hunger and polymorph, conflict routing, and the UI wiring of
-``ring_name`` (the console still shows ``Item.name``).
+hunger, conflict routing, and the UI wiring of ``ring_name`` (the
+console still shows ``Item.name``).  The per-turn POLYMORPH ring is
+landed (the polymorph wave's phase D, allmain.c 326-339) and pinned in
+tests/test_polymorph.py.
 
 The port renderings this file pins, and where they part company with
 C (all of them port-wide, so none is this suite's to change alone):
@@ -847,18 +849,22 @@ def test_tick_rings_draws_only_when_needed():
     assert rng.draws == 1
 
 
-def test_hunger_and_polymorph_are_stubs():
-    """The deferred systems: tick_rings does nothing (and draws nothing)
-    for them, while the worn mask still conveys the property.
+def test_hunger_is_a_stub():
+    """The deferred system: tick_rings does nothing (and draws nothing)
+    for RIN_HUNGER, while the worn mask still conveys the property.
 
-    C spreads the two over other files: RIN_HUNGER's HUNGER property is
-    read by gethungry (eat.c 3166-3240 -- the ``rn2(20)`` accessorytime,
-    HUNGER costs a point on the even half, and the same block bills a
-    worn RING OF REGENERATION too, 3199-3201), RIN_POLYMORPH's POLYMORPH
-    into ``if (Polymorph && !rn2(100)) mvl_change = 1;`` (allmain.c 326)
-    and the polyself below it.  Neither is in the port, so no draw.
+    C reads the HUNGER property in gethungry (eat.c 3166-3240 -- the
+    ``rn2(20)`` accessorytime, HUNGER costs a point on the even half,
+    and the same block bills a worn RING OF REGENERATION too,
+    3199-3201); the port consumes it in core.hunger.tick_hunger,
+    not here, so this ring's own tick draws nothing.
+
+    RE-GROUNDED (the fidelity rule): this test used to pin RIN_POLYMORPH
+    as a stub too -- the polymorph wave's phase D landed the arm
+    (allmain.c 326-339's ``Polymorph && !rn2(100)`` -> polyself), and
+    the ring's pins live in tests/test_polymorph.py now.
     """
-    for otyp in (ObjType.RIN_HUNGER, ObjType.RIN_POLYMORPH):
+    for otyp in (ObjType.RIN_HUNGER,):
         w = make_world()
         hero = w.hero
         _add(w, hero, _ring(otyp, owornmask=W_RINGL))

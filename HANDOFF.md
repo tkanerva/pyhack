@@ -13,35 +13,62 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (the polymorph wave -- UNFINISHED, phases
-A-D COMMITTED as the recovery commit `eab166c`, 2865 green).  The
-previous session died mid-wave with the tree uncommitted; the
-recovery ran the full protocol (verify -> diff -> fix-forward ->
-commit).  LANDED so far: `core/polymorph.py` (is_polymorphed /
+**Current tree state (Wave 132 -- the polymorph wave's phase D
+REMAINDER LANDED + its paperwork, 2869 green).  The session executed
+§5's item 1: the two remaining callers.  (1) The POLY trap:
+`TrapType.POLY_TRAP` (appended `auto()`, no value shift) +
+`traps._poly_trap_effect` (trap.c 2456-2528 `trapeffect_poly_trap` --
+the hero arm: the "step onto a polymorph trap!" line, C's
+deltrap-BEFORE-polyself order, "a change coming over you.",
+`polyself(0)`, the Antimagic "momentarily different." arm through the
+worn / intrinsics query; the monster arm: the `resists_magm` shield +
+`newcham` with the in_sight seetrap voice stand-in through `can_see`).
+The plan's §1.7 `can_polymorph` gate answers BOTH arms (the fixture
+hero carries the human row, M2_NOPOLY -- a documented addition; C's
+polyself picks polyok rows only, so a real hero never hits the
+refusal).  DIVERGENCE: C's `is_magical_trap` includes POLY_TRAP
+(trap.h 118-122) but the port keeps it OUT of `MAGICAL_TRAP_TYPES` --
+the walk-onto 30% roll is the port's only trigger and a magical
+member would answer the walk with the blast, never reaching the
+registry effect (the dig / cancel callers stay named skips; a
+`SKIP: dig.c 918-921` row marks it).  (2) The RIN_POLYMORPH ring tick
+(`rings.tick_rings`, allmain.c 326-339 `Polymorph && !rn2(100)` ->
+`polyself`; C's `mvl_change` delay flag is set and consumed in the
+SAME block, so the port calls immediately; the stale STUB premise
+closed -- the Wave-128 lesson re-applied).  4 new pins in
+`tests/test_polymorph.py` (the trap hero arm, the trap monster arm --
+needing `vision_recalc` first, the bare fixture has no vision matrix
+-- the ring tick hit + the miss draw-budget guard);
+`test_rings.test_hunger_and_polymorph_are_stubs` RE-GROUNDED per the
+fidelity rule to `test_hunger_is_a_stub`.  Mutation check 3/3 caught
+(the ring gate's hit value neutered -> 1; the trap's deltrap dropped
+-> 1; the monster arm's newcham dropped -> 1 -- the last only after
+the pin was STRENGTHENED with the NC_SHOW_MSG line assert: the
+mnum-only pin was MASKED because the driver applies the producer's
+batches even when the effect's own call is gone).  Suite 2865 ->
+**2869 green**, mypy clean (188 files), flake8 + black clean.
+Paperwork landed: CHANGES.md Wave 132, ARCHITECTURE.md queue item 4,
+PLAN-POLYMORPH.md's status header (LANDED; the leftovers tracked
+here), done/README.md's row + the RING / HUNGER rows, the ledger
+1656 -> **1660 rows**, tokens 417 -> **418** (`iron-shoes`; the pin
+updated in the same commit).  `LANDED_SYSTEMS` UNCHANGED --
+deliberately: live `needs polymorph` / `needs poly` rows remain
+(kick.py's Upolyd kick loop, the scrolls Unchanging row, monmove's
+re-reads, dogmove's polyfood), so the token must stay out of the
+oracle.  **Phase E's leftovers stay open (section 5).**
+
+**Wave 131 and the polymorph core (the recovery commit `eab166c`):
+see CHANGES.md.  The system: `core/polymorph.py` (is_polymorphed /
 can_polymorph / set_uasmon / pick_random_form / polymon / polyman /
 rehumanize / break_armor / drop_weapon_poly / polyself / newman /
 newcham / tick_polymorph), `rules.py`'s decision-6 form-death arm
-(the rehumanize-at-1-hp divergence + the local is_polymorphed copy
-for the import cycle; the old demon/golem can_polymorph deleted),
-`mhitu.py`'s per-attack dead-hero gate + the `rehumanized` round-
-end signal (the hit roll drawn before the yield), the `potions` /
-`zap` POLYMORPH arms re-routed to polyself / newcham (the "Polymorph
-ed <name>" rename re-grounded, fidelity), `step.py`'s tick_polymorph
-upkeep, `You.polymorph_timer` + `You.rehumanized` (the shape
-tripwires synced: conftest YOU_FIELDS + make_hero_poly), makemon's
-duck-typed rng adapters.  RECOVERY FIX (the one failing test, `test_
-mattacku_stops_when_hero_falls`): the death arm set `rehumanized`
-BEFORE calling rehumanize, but polyman CLEARS the flag at its head
-(a fresh form change) -- the mark was wiped by the very
-transformation announcing it, so mattacku's round-end gate never
-fired and the loop clawed the rehumanized hero (the 5th rng draw,
-IndexError).  The mark now rides AFTER the rehumanize call. 
-Mutation check on the fix 3/3 caught (hp floor neutered -> 1; the
-mark dropped -> 1; the round-end gate dropped -> 1; the entry-gate
-disjunct alone is MASKED by the post-attack gate -- recorded). 
-Suite 2835 -> **2865 green**, mypy clean (188 files), flake8 +
-black clean.  NO paperwork landed yet (see section 5 for the
-definition of done).
+(the rehumanize-at-1-hp divergence; the mark rides AFTER the
+rehumanize call -- polyman clears `rehumanized` at its head),
+`mhitu.py`'s dead-hero gate + round-end signal, the `potions` / `zap`
+POLYMORPH re-routes (the "Polymorphed <name>" rename re-grounded,
+fidelity), `step.py`'s tick_polymorph upkeep, `You.polymorph_timer` +
+`You.rehumanized` (conftest YOU_FIELDS + make_hero_poly), makemon's
+duck-typed rng adapters.  Suite 2835 -> 2865.**
 
 **Wave 131 and earlier (the stinking cloud -- the port's
 first gas clouds: `core/region.py` landed as the home for C's
@@ -716,6 +743,18 @@ tripwire fails otherwise).
   CycleRng).  And C's `add_region` runs BEFORE the enveloped test
   (1195 vs 1197) -- a port that appends after the test never prints
   the line.
+- **A masked mutation needs a STRENGTHENED pin, not a different
+  mutation (Wave 132): the trap monster arm's newcham-dropped mutation
+  SURVIVED an `mnum`-only pin -- the `run_effects` driver applies each
+  batch the producer yields, and `newcham`'s own mutation is
+  side-effect, so dropping the CALL changed nothing the pin read.  The
+  fix was the pin: assert the effect's OBSERVABLE (the NC_SHOW_MSG
+  "turns into a" line + the in_sight voice line).  Related (Wave 132):
+  a `can_see`-gated line needs `vision_recalc(w)` in the fixture first
+  (the bare world has no vision matrix -- the test_traps._seen
+  pattern); and `TRAP_TTYPS` is the PORT's own ttyp order (its comment
+  says so), so a new trap type takes the next free port bit, not C's
+  trap.h number.
 - **A tracer must be returned from the top-level call too (Wave 129):
   a `sys.settrace(tracer)` whose tracer returns None for frames it
   does not special-case sees ONLY the module-level calls -- the
@@ -725,42 +764,38 @@ tripwire fails otherwise).
 
 ## 5. Next steps
 
-**THE NEXT WAVE IS THE POLYMORPH WAVE'S REMAINDER (committed as
-`eab166c`, phases A-D landed; 2865 green).  What is LEFT, in order
-(PLAN-POLYMORPH.md is the spec; read its §6 tests F26/F27 and §7
-phase E):**
+**THE NEXT WAVE IS THE POLYMORPH WAVE'S PHASE-E LEFTOVERS (the system
++ all four callers LANDED as of Wave 132, 2869 green; CHANGES.md
+carries the wave record).  What is LEFT, in order:**
 
-1. **The two remaining callers (phase D):**
-   - `RIN_POLYMORPH`: `core/rings.tick_rings` still carries
-     `STUB: RIN_POLYMORPH -- the polymorph system is unported` (the
-     stale premise -- the system IS ported now; the Wave-128 lesson:
-     re-derive the premise before trusting a row).  C: allmain.c's
-     `Polyself && !rn2(25)` arm -> `polyself(0)` on the wearer.  Land
-     the arm + test 27 (`test_polymorph_ring_ticks`) + close the STUB
-     lines in rings.py's docstring (module line ~64 + tick_rings).
-   - The POLY trap: `TrapType` has no polymorph member and
-     `core/traps.py`'s `TRAP_EFFECTS` registry has no POLY row (C's
-     note at traps.py ~273 says so).  Land the trap effect ->
-     `polyself` on the victim + test 26 (`test_poly_trap_poly_s_the_
-     victim`).  A hand-built trap fixture needs `TrapType.POLY`;
-     check the trap-type table's shape first.
-2. **Phase E (the paperwork + reachability):** the `worn.can_wear`
-   polyform checks (verysmall / nohands / has_horns arms -- PLAN-
-   ARMOR §5 named them dead-without-polymorph); the ~20 "no
-   polymorph" docstring lines across the tree (worn / wield / kick /
-   doors / hunger / invent / mhitu / uhitm / weapon / pickup /
-   makemon / zap / mthrowu) close -- grep for `polymorph` in core/
-   docstrings; the CHANGES.md wave entry (the divergences list is
-   already in core/polymorph.py's module docstring -- copy it);
-   PLAN-POLYMORPH.md's status header flips from "planned" to landed;
-   `done/README.md`'s row; the ledger check (`tools/list_skips.py`
-   rows that close -- check BEFORE writing, the Wave-109 lesson);
-   `LANDED_SYSTEMS` gains the polymorph entry.
-3. **THEN the rest of the queue**: the monster-AI residues, the
-   genesis residue, PLAN-SPLEV.md, the endgame surface and the gods,
-   one home per C function, and the ring / `#adjust` / loot-menu
-   residue.  The L3 trampoline (`mmove` / `_monster_turn` as
-   generators) stays deliberately deferred (PLAN-MHITM-PURE.md §6).
+1. **The `worn.can_wear` polyform checks** (PLAN-ARMOR §5 named them
+   dead-without-polymorph; they are reachable now): the verysmall /
+   nohands / has_horns arms of C's `canwearobj` (do_wear.c) -- the
+   predicates exist in `core/mondata.py`; the check is a few lines in
+   `worn.can_wear` answering C's "You are too small to wear those." /
+   "You have no hands." / "Your horns get in the way." lines, with
+   pins.  This is the biggest single remaining item and the one the
+   plan's phase E promised (PLAN-POLYMORPH.md §4 item 9).
+2. **The per-module Upolyd arms + the "no polymorph" docstring
+   closures** -- the plan's §4 item 10 rule: each arm lands as its
+   caller needs it, and the docstring line becomes "polymorph is
+   ported; the arm is the caller's".  The live rows to keep an eye on
+   (they are why `LANDED_SYSTEMS` has NO polymorph entry yet): kick
+   .py's `dokick.c 183-223` Upolyd AT_KICK loop, scrolls.py's
+   `read.c 2929-2931` Unchanging self-genocide row, monmove's
+   polymorph re-reads (mon.c 1636-1638 / 1717-1718, monmove.c 1745),
+   dogmove's polyfood / vampshifter rows, mthrowu's
+   `m_lined_up` concealment arm, invent's `hack.c 4313-4323`
+   weight_cap arms, zap.py's `zap.c 4507-4510` unaffected arm.
+   When the LAST of them closes, add the `polymorph` / `poly` entries
+   to `LANDED_SYSTEMS` in the same commit (the oracle-map test fails
+   on a key with no rows -- the Wave-118 rule).
+3. **THEN the rest of the queue** (ARCHITECTURE.md item 4's own
+   hand-offs included): the monster-AI residues, the genesis residue,
+   PLAN-SPLEV.md, the endgame surface and the gods, one home per C
+   function, and the ring / `#adjust` / loot-menu residue.  The L3
+   trampoline (`mmove` / `_monster_turn` as generators) stays
+   deliberately deferred (PLAN-MHITM-PURE.md §6).
 
 **The `--retired` step is DONE (Wave 118), the marking pass is DONE
 (Wave 117), the identification system part 1 is DONE (Wave 119), the
@@ -779,7 +814,8 @@ self-genocide arm's missing test is CLOSED (Wave 130) and the
 stinking cloud -- the LAST scroll STUB, on the port's first gas-cloud
 / region machinery (`core.region`) -- is DONE (Wave 131): the scroll
 `seffects()` queue is EMPTY.  Stay on the feature queue: the
-polymorph wave is THE next wave (ARCHITECTURE.md item 4).**
+polymorph wave's phase-E leftovers are THE next wave (ARCHITECTURE.md
+item 4 -- the system itself LANDED, Wave 132).**
 The candidate shortlist is `tools/list_skips.py --retired` (the
 histogram is in Wave 118's CHANGES entry).
 
@@ -809,17 +845,19 @@ histogram is in Wave 118's CHANGES entry).
    EXCLUDE_SELECTABLE collapse keeps the item reachable -- the
    documented divergence, pinned by
    `test_charging_unidentified_ring_still_charges_when_picked`).
-2. **Then the rest of the queue**: THE polymorph wave (the biggest
-   single source of named skips -- PLAN-POLYMORPH.md), the monster-AI
+2. **Then the rest of the queue**: the polymorph wave's phase-E
+   leftovers (PLAN-POLYMORPH.md -- see the numbered list above), the
+   monster-AI
    residues, the genesis residue, PLAN-SPLEV.md, the endgame surface
    and the gods, one home per C function, and the ring / `#adjust` /
    loot-menu residue.  The L3 trampoline (`mmove` / `_monster_turn`
     as generators) stays deliberately deferred (PLAN-MHITM-PURE.md §6).
 
 **The feature queue is ARCHITECTURE.md's "Suggested next steps"**: the
-polymorph wave (item 4 -- THE next wave), the monster-AI residues, the
-genesis residue, PLAN-SPLEV.md, the endgame surface and the gods, one
-home per C function, and the ring / `#adjust` / loot-menu residue.
+polymorph wave's phase-E leftovers (item 4 -- THE next wave), the
+monster-AI residues, the genesis residue, PLAN-SPLEV.md, the endgame
+surface and the gods, one home per C function, and the ring /
+`#adjust` / loot-menu residue.
 The L3 trampoline (`mmove` / `_monster_turn` as generators) stays
 deliberately deferred (PLAN-MHITM-PURE.md §6).
 
