@@ -1579,6 +1579,7 @@ def level_finalize_topology(map_: Map) -> None:
             topologize(map_, room)
     for room in map_.rooms:
         room.orig_rtype = room.rtype
+    # SKIP: mklev.c 1554 — needs mineralize — mineralize(-1, -1, -1, -1, FALSE): gold and gems seeded in the rock around the rooms (plus kelp in water), mklev.c 1453-1545; nothing reads it yet, so the demo's rock holds no gold
 
 
 # ============================================================

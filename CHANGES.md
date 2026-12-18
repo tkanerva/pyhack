@@ -5,6 +5,49 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 153: PLAN-SPLEV phase 4 — `core/des.py`'s ROOM half (3117 green)
+
+**Why:** the phase-4 wave (PLAN-SPLEV.md §5): the room / region /
+corridor / stairway half of the des API, so a level program can make
+rooms and light regions.
+
+**What landed:**
+
+1. **`core/des.py`**: the `Des` room stack (C's `tmproomlist` /
+   `failed_room` / `n_subroom` / `room_stack`, sp_lev.h 92-94, as `Des`
+   fields next to `rects` and `splev_map`), `update_croom` (6333-6343),
+   `spo_endroom` (4128-4144), `build_room` (2807-2834), **`room`**
+   (`lspo_room` 4037-4126: the x/y/w/h checks, the xalign / yalign /
+   roomtype tables, chance / lit / filled / joined, the `contents`
+   callback, the subroom->parent `irregular` mark), **`region`**
+   (`lspo_region` 5593-5725: the **selection arm** `region(sel, "lit")`
+   and the table arm with type / filled / irregular / joined /
+   arrival_room / contents -> `add_room` + `topologize`), `light_region`
+   (2840-2863), `_sel_set_lit` (5545-5550), `add_doors_to_room`
+   (5553-5565) + `maybe_add_door` (1110-1118) + `shared_with_room`
+   (1089-1105), **`create_door`** (1713-1806: the no-coordinate
+   `des.door` arm, the state lottery, the 100-try wall search) +
+   `search_door` (2492-2541), **`corridor` / `random_corridors`**
+   (`lspo_corridor` 4538-4564 / 4567-4584 over `create_corridor`
+   2671-2726), **`stair` / `ladder`** (`l_create_stairway` 4156-4223 +
+   `good_stair_loc` 4148-4154: the random-square ok_func, the trap
+   removal, SpLev_Map, LADDER terrain + the ladder stairway).
+2. **`core/types.py`**: `Stairway.is_ladder` (C's `stairway.isladder`, no
+   longer dropped) and `core/stairs.rebuild_stairs` now rebuilds a
+   ladder row from the LADDER terrain.
+3. **`core/mklev.py`**: a SKIP row at `level_finalize_topology` for
+   C's `mineralize(-1, -1, -1, -1, FALSE)` call (mklev.c 1554) -- the
+   gold / gem seeding in the rock; there is no port yet.
+4. **Tests:** `tests/test_des.py` 60 -> 78 pins.  **4 mutation checks,
+   all caught** (the subroom->parent irregular mark, light_region's +1
+   widening, create_door's SDOOR arm, room's add_doors_to_room call).
+5. **Ledger:** 1662 -> 1661 rows (the two `create-stairway` rows
+   closed, one `mineralize` row opened); tokens 422 -> 422
+   (`create-stairway` retired into LANDED_SYSTEMS, `mineralize` is new).
+
+Suite 3099 -> **3117 green**; mypy clean (201 files), flake8 + black
+clean.
+
 ## Wave 152: PLAN-SPLEV phase 3 — `core/des.py`, the des API's
 ## "no rooms" half (3099 green)
 

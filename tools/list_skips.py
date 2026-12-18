@@ -134,6 +134,11 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # dog_eat consume delegate instead).  When that row closes the
     # token retires (the same-commit rule).)
     "growth_tables": "core/mondata.py (GROWNUPS / little_to_big / big_to_little) + core/makemon.py (grow_up)",
+    # the stairway half of the des layer (Wave 153: the two
+    # `sp_lev.c 4157-4230 -- needs create-stairway` rows closed when
+    # l_create_stairway landed as core.des.stair / des.ladder, so the
+    # token left KNOWN_NEED_TOKENS in the same commit)
+    "create-stairway": "core/des.py (l_create_stairway: stair / ladder / good_stair_loc)",
     # (NO `poly` / `polymorph` key -- Wave 142's verified finding: see
     # the note above the map; the tokens enter when their LAST row
     # closes.)
@@ -158,7 +163,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     caitiff cancellation candles ceiling charisma chest-trap
     cloud cold comes-loose command-queue conf-erode-flip
     conflict container-impact containers corpse corpse-look corpses
-    credit credit-report cursed-items customer-name create-stairway
+    credit credit-report cursed-items customer-name
     dead-code-arm deafness death-text debt-words debug defchars dig
     discovery disease-state
     displaced displacement display doff-wear door-block-entry door-stance
@@ -189,6 +194,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     monster-sight monster-spawn monster-targets move-context move-counter movement-multipliers
     mpickobj mseenres msg-pacing mspeed multi multi-turn multi-turn-stun
     muse mute new-epri-allocation newsym noise noteleport
+    mineralize
     obj-migrating occupation occupation-interrupt offmap oid-pricing opoisoned
     option-system options orcus-level paralysis paralyze passive
     passive-dmg passive-objects per-instance-monster pet pet-sadness pet-trap-sense

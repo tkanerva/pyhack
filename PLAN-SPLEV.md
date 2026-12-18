@@ -5,8 +5,10 @@
 reader, the legend and the coordinate frame, `core/mapfrag.py`) LANDED
 in Wave 150; phase 3's model prerequisites landed in Wave 151 and
 phase 3 ITSELF (`core/des.py`, the "no rooms" half of the `lspo_*`
-table) LANDED in Wave 152 -- phase 4 (rooms / corridors / regions with
-type) is next.** Table.txt row 8, the one `XL`.
+table) LANDED in Wave 152; phase 4 (`des.room` / `region` / `corridor`
+/ `create_door` / `stair` + `ladder` + the `Des` room stack) LANDED in
+Wave 153 -- phase 5 (`des.monster` / `des.object`) is next.** Table.txt
+row 8, the one `XL`.
 This is the end-game of level work: the Big Room, the Gnomish Mines and
 their town, Sokoban, Medusa, the Castle, Gehennom, the Quest. It is a
 *wave*, not a slice — but it is also the most *parallelisable* piece in
@@ -272,6 +274,25 @@ rm_deadends, icedpools, smoothed/joined/lit/walled) — today pyhack's
 `des.terrain(selection.line(...))`.
 
 ### Phase 4 — rooms, corridors, regions with type (2 sessions)
+
+**LANDED (Wave 153).**  `core/des.py`: the `Des` room stack
+(`tmproomlist` / `failed_room` / `n_subroom` / `room_stack` + `rects`
+/ `splev_map`), `room` (lspo_room 4037-4126: build_room 2807-2834,
+update_croom 6333-6343, spo_endroom 4128-4144, the xalign / yalign /
+roomtype tables, the contents callback, the subroom->parent irregular
+mark), `region` (lspo_region 5593-5725) in BOTH arms -- the selection
+arm `region(sel, "lit")` and the table form with type / filled /
+irregular / joined / arrival_room / contents (light_region 2840-2863,
+sel_set_lit 5545-5550, `add_room` + `topologize`) -- `create_door`
+1713-1806 (closing `des.door`'s no-coordinate arm) + `search_door`
+2492-2541, `add_doors_to_room` 5553-5565, `corridor` /
+`random_corridors` over `create_corridor` 2671-2726, and `stair` /
+`ladder` (l_create_stairway 4156-4223 + `good_stair_loc` 4148-4154);
+`Stairway.is_ladder` joined `core/types.py`.
+
+Still open from this phase (named in the module docstring):
+`lspo_trap`'s create_trap parameter set (1812-1846), `lspo_map`'s
+in-room placement arm (6181-6188), `level_init`'s non-mines styles.
 
 `room` (`build_room`, `update_croom`, `spo_endroom`, the
 `MAX_NESTED_ROOMS` stack + `failed_room[]`), `random_corridors`

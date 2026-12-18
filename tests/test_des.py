@@ -17,8 +17,14 @@ import pytest
 
 from conftest import SeqRng, make_map, make_world
 from core import des as D
+from core.mklev import add_room as mklev_add_room
 from core.types import (
+    FILL_NORMAL,
+    ROOMOFFSET,
+    STAIR_DOWN,
+    STAIR_UP,
     DoorMask,
+    RoomType,
     TerrainType,
     TrapType,
 )
@@ -369,23 +375,80 @@ def test_door_random_state_draws_rnddoor():
     assert tile.door_mask == DoorMask(0)  # D_NODOOR
 
 
-def test_door_without_coordinates_is_a_named_skip():
+def test_door_without_coordinates_needs_an_open_room():
+    """C: create_door (1713-1806) works on gc.coder->croom; a door with
+    no room open raises in the port (C would dereference NULL)."""
     d = _des()
-    with pytest.raises(NotImplementedError, match="create_door"):
+    with pytest.raises(ValueError, match="no open room"):
         D.door(d, state="closed")
 
 
 # ------------------------------------------------------------
-# stair / ladder (named skips)
+# stair / ladder (lspo_stair 4232-4236, lspo_ladder 4241-4245,
+# l_create_stairway 4156-4223)
 # ------------------------------------------------------------
 
 
-def test_stair_and_ladder_are_named_skips():
-    d = _des()
-    with pytest.raises(NotImplementedError, match="l_create_stairway"):
-        D.stair(d, dir="down")
-    with pytest.raises(NotImplementedError, match="l_create_stairway"):
-        D.ladder(d, dir="up")
+def test_stair_places_a_stairway():
+    d = _des(20, 10)
+    D.stair(d, dir="up", x=3, y=4)
+    tile = d.map.tile_at((4, 4))
+    assert tile.typ == TerrainType.STAIRS
+    assert tile.stair_dir == STAIR_UP
+    assert [(s.pos, s.up, s.is_ladder) for s in d.world.stairs] == [
+        ((4, 4), True, False)
+    ]
+
+
+def test_stair_down_is_the_default_direction():
+    """C: l_create_stairway's `int up = 0` ("down" is the default)."""
+    d = _des(20, 10)
+    D.stair(d, x=3, y=4)
+    assert d.map.tile_at((4, 4)).stair_dir == STAIR_DOWN
+    assert d.world.stairs[0].up is False
+
+
+def test_ladder_writes_ladder_terrain_and_a_ladder_stairway():
+    """C: 4201-4217 -- the ladder arm: LADDER terrain, LA_UP / LA_DOWN
+    and a stairway whose isladder is set."""
+    d = _des(20, 10)
+    D.ladder(d, dir="down", x=3, y=4)
+    tile = d.map.tile_at((4, 4))
+    assert tile.typ == TerrainType.LADDER
+    assert tile.stair_dir == STAIR_DOWN
+    assert d.world.stairs[0].is_ladder is True
+
+
+def test_a_stair_removes_a_trap_and_marks_splev_map():
+    """C: 4197-4199 -- a trap on the stair square is deleted and the
+    square joins SpLev_Map."""
+    d = _des(20, 10)
+    D.trap(d, type="pit", x=3, y=4)
+    assert len(d.world.traps) == 1
+    D.stair(d, dir="down", x=3, y=4)
+    assert d.world.traps == {}
+    assert (4, 4) in d.splev_map
+
+
+def test_good_stair_loc_is_room_corr_ice_only():
+    """C: good_stair_loc (4148-4154)."""
+    m = make_map(8, 4)
+    m.tile_at((2, 1)).typ = TerrainType.STONE
+    assert D.good_stair_loc(m, 2, 1) is False
+    m.tile_at((2, 1)).typ = TerrainType.CORR
+    assert D.good_stair_loc(m, 2, 1) is True
+    m.tile_at((2, 1)).typ = TerrainType.ICE
+    assert D.good_stair_loc(m, 2, 1) is True
+
+
+def test_a_random_stair_clears_the_ok_hook_again():
+    """C: 4190-4196 -- set_ok_location_func(good_stair_loc) around the
+    random draw, NULL after it."""
+    d = _des(20, 10)
+    d.rng = _ZeroRng()
+    D.stair(d, dir="down")
+    assert d.frame.ok_func is None
+    assert d.world.stairs and d.world.stairs[0].pos != (0, 0)
 
 
 # ------------------------------------------------------------
@@ -604,4 +667,265 @@ def test_reset_level_wipes_the_map_back_to_rock():
     d = _des()
     D.grave(d, x=3, y=4)
     D.reset_level(d)
+    assert all(t.typ == TerrainType.STONE for row in d.map.tiles for t in row)
+
+
+# ------------------------------------------------------------
+# phase 4: rooms, regions, corridors, room-wall doors
+# (lspo_room 4037-4126, lspo_region 5593-5725, create_corridor
+#  2671-2726, add_doors_to_room 5553-5565, create_door 1713-1806,
+#  search_door 2492-2541)
+# ------------------------------------------------------------
+
+
+def _stone_des(width=24, height=12, rng=None):
+    """An all-STONE map: C's check_room wants bare rock around a room."""
+    walls = [(x, y) for x in range(width) for y in range(height)]
+    m = make_map(width, height, walls=walls)
+    w = make_world(map=m)
+    return D.Des(world=w, map=w.map, rng=rng if rng is not None else _ZeroRng())
+
+
+def test_room_creates_a_walled_room_and_opens_it_for_contents():
+    """C: lspo_room (4037-4126) + build_room (2807-2834): the room is
+    OPEN while its contents callback runs and closed afterwards."""
+    d = _stone_des()
+    seen = {}
+
+    def contents(r):
+        seen["same"] = d.frame.room is r
+
+    r = D.room(
+        d,
+        type="ordinary",
+        lit=1,
+        x=1,
+        y=1,
+        w=7,
+        h=5,
+        xalign="left",
+        yalign="top",
+        contents=contents,
+    )
+    assert r is not None
+    assert seen["same"] is True
+    assert d.map.tile_at((r.lx, r.ly)).typ == TerrainType.ROOM
+    assert d.map.tile_at((r.lx, r.ly - 1)).typ == TerrainType.HWALL
+    assert d.map.tile_at((r.lx - 1, r.ly)).typ == TerrainType.VWALL
+    assert r.needfill == FILL_NORMAL  # C: 4086-4087, `filled` defaults to 1
+    assert d.frame.room is None  # spo_endroom closed it again
+    assert d.n_subroom == 1
+
+
+def test_room_contents_can_call_des_door_and_the_room_owns_it():
+    """C: create_door (1713-1806) over the open room, then
+    add_doors_to_room (5553-5565) records the door for the room."""
+    d = _stone_des()
+
+    def contents(r):
+        # C: create_door wants an open square beyond the wall
+        d.map.tile_at((r.lx + 2, r.ly - 2)).typ = TerrainType.ROOM
+        D.door(d, state="closed", wall="north", pos=2)
+
+    r = D.room(
+        d,
+        type="ordinary",
+        lit=1,
+        x=1,
+        y=1,
+        w=7,
+        h=5,
+        xalign="left",
+        yalign="top",
+        contents=contents,
+    )
+    assert r is not None
+    door = (r.lx + 2, r.ly - 1)
+    assert d.map.tile_at(door).typ == TerrainType.DOOR
+    assert d.map.tile_at(door).door_mask & DoorMask.CLOSED
+    assert door in r.doors
+    assert door in d.map.doors
+
+
+def test_a_secret_wall_door_is_an_sdoor():
+    """C: lspo_door's secret arm sets room_door.secret; create_door writes
+    SDOOR (1803) and the mask VERBATIM (1805) -- D_SECRET included (only
+    sel_set_door strips it, 4664-4668)."""
+    d = _stone_des()
+
+    def contents(r):
+        d.map.tile_at((r.lx + 2, r.ly - 2)).typ = TerrainType.ROOM
+        D.door(d, state="secret", wall="north", pos=2)
+
+    r = D.room(
+        d,
+        type="ordinary",
+        lit=1,
+        x=1,
+        y=1,
+        w=7,
+        h=5,
+        xalign="left",
+        yalign="top",
+        contents=contents,
+    )
+    assert r is not None
+    tile = d.map.tile_at((r.lx + 2, r.ly - 1))
+    assert tile.typ == TerrainType.SDOOR
+    assert tile.door_mask == DoorMask.SECRET
+
+
+def test_a_subroom_makes_its_parent_irregular():
+    """C: 4098-4099 -- adding a subroom makes the parent irregular; the
+    subroom lands in Map.subrooms."""
+    d = _stone_des()
+    sub = {}
+
+    def contents(r):
+        sub["r"] = D.room(
+            d,
+            type="ordinary",
+            lit=1,
+            x=2,
+            y=2,
+            w=3,
+            h=2,
+            xalign="left",
+            yalign="top",
+        )
+
+    parent = D.room(
+        d,
+        type="ordinary",
+        lit=1,
+        x=1,
+        y=1,
+        w=9,
+        h=7,
+        xalign="left",
+        yalign="top",
+        contents=contents,
+    )
+    assert parent is not None and sub["r"] is not None
+    assert sub["r"] in d.map.subrooms
+    assert sub["r"] in [d.map.subrooms[i] for i in parent.sbrooms]
+    assert parent.irregular is True
+
+
+def test_region_lights_a_rectangle_without_making_a_room():
+    """C: lspo_region (5662-5676) -- an ordinary non-irregular region
+    only sets the lit flag (light_region 2840-2863, widened by one)."""
+    d = _stone_des(20, 10)
+    D.region(d, region=(2, 2, 6, 5), lit=1)
+    assert d.map.rooms == []
+    assert d.map.tile_at((4, 3)).lit is True
+    assert d.map.tile_at((2, 2)).lit is True  # the +1 wall ring
+    assert d.map.tile_at((1, 1)).lit is False
+
+
+def test_region_unlit_leaves_terrain_dark_but_lava_lit():
+    """C: light_region's `IS_LAVA(lev->typ) ? 1 : litstate`."""
+    d = _stone_des(20, 10)
+    d.map.tile_at((4, 3)).typ = TerrainType.LAVAPOOL
+    D.region(d, region=(2, 2, 6, 5), lit=0)
+    assert d.map.tile_at((4, 3)).lit is True
+    assert d.map.tile_at((3, 2)).lit is False
+
+
+def test_region_with_a_type_records_a_room_and_topologizes():
+    """C: 5678-5701 -- a typed region becomes a room (add_room +
+    topologize); the room stack closes again afterwards."""
+    d = _stone_des(20, 10)
+    r = D.region(d, region=(2, 2, 6, 5), lit=1, type="morgue", filled=1)
+    assert r is not None and r in d.map.rooms
+    assert r.rtype == RoomType.MORGUE
+    assert r.needfill == 1
+    assert d.map.tile_at((4, 3)).roomno == ROOMOFFSET
+    assert d.frame.room is None
+
+
+def test_region_irregular_floods_the_area_into_the_room():
+    """C: 5685-5693 -- an irregular region flood-fills from (x1, y1) and
+    takes the fill's extents as the room."""
+    d = _stone_des(20, 10)
+    for x in (4, 5):
+        for y in (4, 5):
+            d.map.tile_at((x, y)).typ = TerrainType.ROOM
+    r = D.region(d, region=(3, 4, 4, 5), lit=1, irregular=True)
+    assert r is not None
+    assert r.irregular is True
+    assert (r.lx, r.ly, r.hx, r.hy) == (4, 4, 5, 5)
+
+
+def test_region_selection_arm_sets_the_lit_flag():
+    """C: 5623-5641 -- region(selection, \"lit\"): grow by one square and
+    set the lit flag on every selected square."""
+    from core.selection import Selection
+
+    d = _stone_des(20, 10)
+    sel = Selection(20, 10).area(2, 2, 4, 4)
+    D.region(d, sel, "lit")
+    assert d.map.tile_at((3, 3)).lit is True
+    assert d.map.tile_at((15, 8)).lit is False
+    D.region(d, sel, "unlit")
+    assert d.map.tile_at((3, 3)).lit is False
+
+
+def test_search_door_finds_the_nth_door_along_a_wall():
+    """C: search_door (2492-2541) -- the cnt-th door on the wall."""
+    from core.types import Room
+
+    m = make_map(12, 8)
+    room = Room(lx=3, ly=2, hx=8, hy=5)
+    m.tile_at((4, 1)).typ = TerrainType.DOOR
+    m.tile_at((6, 1)).typ = TerrainType.SDOOR
+    assert D.search_door(m, room, D.W_NORTH, 0) == (4, 1)
+    assert D.search_door(m, room, D.W_NORTH, 1) == (6, 1)
+    assert D.search_door(m, room, D.W_NORTH, 2) is None
+    assert D.search_door(m, room, D.W_SOUTH, 0) is None
+    with pytest.raises(ValueError, match="Bad wall"):
+        D.search_door(m, room, D.W_ANY, 0)
+
+
+def test_corridor_digs_between_two_room_doors():
+    """C: create_corridor (2671-2726) -- the two doors are found by
+    search_door, stepped out of the wall, and dig_corridor joins them."""
+    d = _stone_des(24, 12)
+    mklev_add_room(d.map, 3, 2, 6, 4, False)
+    mklev_add_room(d.map, 12, 2, 15, 4, False)
+    d.map.tile_at((7, 3)).typ = TerrainType.DOOR
+    d.map.tile_at((11, 3)).typ = TerrainType.DOOR
+    D.corridor(
+        d,
+        srcroom=0,
+        srcdoor=0,
+        srcwall="east",
+        destroom=1,
+        destdoor=0,
+        destwall="west",
+    )
+    assert d.map.tile_at((9, 3)).typ == TerrainType.CORR
+
+
+def test_corridor_rejects_a_random_wall():
+    """C: 2684-2688 -- create_corridor's impossible() on a random wall."""
+    d = _stone_des(24, 12)
+    mklev_add_room(d.map, 3, 2, 6, 4, False)
+    with pytest.raises(ValueError, match="random wall"):
+        D.corridor(
+            d,
+            srcroom=0,
+            srcdoor=0,
+            srcwall="all",
+            destroom=-1,
+            destdoor=-1,
+            destwall="west",
+        )
+
+
+def test_random_corridors_with_no_rooms_is_a_noop():
+    """C: lspo_random_corridors (4567-4584) -- the -1 corridor runs
+    makecorridors; a level with no rooms has nothing to join."""
+    d = _stone_des(20, 10)
+    D.random_corridors(d)
     assert all(t.typ == TerrainType.STONE for row in d.map.tiles for t in row)

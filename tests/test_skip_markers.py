@@ -86,11 +86,19 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1661), tokens=%d (pinned 421), malformed=%d" % (
+    facts = "rows=%d (pinned 1661), tokens=%d (pinned 422), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
     )
+    # Wave 153 (PLAN-SPLEV phase 4: core/des.py's ROOM half -- des.room /
+    # region / corridor, create_door, l_create_stairway): TWO rows closed
+    # (`sp_lev.c 4157-4230 -- needs create-stairway`: des.stair /
+    # des.ladder now exist) and ONE opened (core/mklev.py's
+    # level_finalize_topology, `mklev.c 1554 -- needs mineralize` --
+    # C's mineralize() gold/gem seeding has no port yet): 1662 -> 1661.
+    # TOKENS 422 -> 422: `create-stairway` retired (dropped from
+    # KNOWN_NEED_TOKENS, entered LANDED_SYSTEMS) and `mineralize` is new.
     # Wave 150 (PLAN-SPLEV phase 2: core/mapfrag.py -- the map-fragment
     # reader, the char2typ legend and the coordinate frame) CLOSED ONE
     # row: `nhlsel.c 681-720 -- needs special-levels` (`selection.match`
@@ -244,7 +252,7 @@ def test_the_ledger_size_is_pinned():
     # are the new tokens; luck / caitiff / utrap-type / encumber-msg
     # already existed) and _missum's wake row, plus the loop's
     # passive / paralysis call sites.
-    assert len(skips) == 1662 and len(tokens) == 422 and bad == [], facts
+    assert len(skips) == 1661 and len(tokens) == 422 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

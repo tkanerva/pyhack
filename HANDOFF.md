@@ -13,6 +13,33 @@ still bind.
 
 ## 2. Status
 
+**Wave 153 (PLAN-SPLEV PHASE 4: `core/des.py`'s ROOM half): LANDED.
+`core/des.py` gains the room stack (`Des.tmproomlist` / `failed_room`
+/ `n_subroom` / `room_stack`, plus `rects` and `splev_map`), the room
+API (`room` = lspo_room 4037-4126 with build_room 2807-2834 /
+update_croom 6333-6343 / spo_endroom 4128-4144, `region` =
+lspo_region 5593-5725 in BOTH arms -- `region(sel, "lit")` and the
+table form -- with light_region 2840-2863 and the sel_set_lit
+writer), the door half (`create_door` 1713-1806 closing `des.door`'s
+no-coordinate arm, `search_door` 2492-2541, `add_doors_to_room`
+5553-5565 + `maybe_add_door` + `shared_with_room`), the corridor half
+(`corridor` / `random_corridors` over `create_corridor` 2671-2726)
+and the stairway half (`stair` / `ladder` = l_create_stairway
+4156-4223 + `good_stair_loc` 4148-4154).  `Stairway.is_ladder` joined
+`core/types.py` (C's `stairway.isladder`, no longer dropped) and
+`core.stairs.rebuild_stairs` rebuilds a ladder row from LADDER terrain.
+A SKIP row was added at `mklev.level_finalize_topology` for C's
+`mineralize(-1, -1, -1, -1, FALSE)` call (mklev.c 1554) -- see §4's
+mineralize note.
+
+  Tests: `tests/test_des.py` 60 -> 78 pins.  **4 mutation checks, all
+  caught** (the subroom->parent irregular mark, light_region's +1
+  widening, create_door's SDOOR arm, room's add_doors_to_room call).
+  Ledger 1662 -> 1661 rows (two `create-stairway` rows closed, one
+  `mineralize` row opened); tokens 422 -> 422 (`create-stairway`
+  retired into LANDED_SYSTEMS, `mineralize` is new).  Suite 3099 ->
+  **3117 green**; mypy clean (201 files), flake8 + black clean.
+
 **Wave 152 (PLAN-SPLEV PHASE 3: `core/des.py`, the des API's "no rooms"
 half): LANDED.  NEW `core/des.py` (~1,400 lines) carries the `Des`
 coder (C's `gc.coder`, sp_lev.h 87-98, as ONE explicit value -- the
@@ -868,6 +895,46 @@ tripwire fails otherwise).
   WORM_TOOTH / UNICORN_HORN (BONE -> is_damageable refuses them first:
   a MASKED gate).**
 
+- **Wave 153 notes (core/des.py's ROOM half / PLAN-SPLEV phase 4 --
+  reuse them):** `mineralize()` is C's mklev.c 1453-1545 -- the gold /
+  gem seeding in the rock around the rooms plus kelp in the water,
+  called by `level_finalize_topology` (mklev.c 1554) on EVERY level and
+  exposed to Lua as `des.mineralize` (sp_lev.c 3949-3965).  NO shipped
+  dat/*.lua calls `des.mineralize`, so the des method is NOT needed for
+  the level programs (Wave 152's call to skip it was right); the
+  mklev.c 1554 call IS a real gap -- the port's rock holds no gold --
+  and now carries a `needs mineralize` ledger row.  The des room stack:
+  `n_subroom` starts at 1 and `tmproomlist[0]` stays None (the whole
+  level), so the OPEN room is `tmproomlist[n_subroom - 1]` == C's
+  gc.coder->croom == the port's `frame.room` (mapfrag's cvt_to_abscoord
+  reads it).  A room is ONLY open while its `contents` callback runs
+  (C: l_push_mkroom_table + the Lua function): that is where a
+  room-wall `des.door` (create_door) goes -- `des.door` with no
+  coordinates outside a contents callback raises.  `create_door` writes
+  the state mask VERBATIM (C: 1805) -- D_SECRET included; only
+  sel_set_door strips it (4664-4668), so a secret wall door carries
+  door_mask == DoorMask.SECRET.  Two port divergences to remember: the
+  port's `do_room_or_subroom` resets needfill to FILL_NONE, so
+  `des.region` writes needfill / needjoining AFTER add_room (C writes
+  them before), and `core.mklev.topologize` numbers `Map.rooms` only
+  (`map_.room_of` indexes rooms), so `build_room` skips C's topologize
+  call for a SUBROOM (C's `(croom - svr.rooms)` on a gs.subrooms
+  pointer is a C wart); `_roomno_of` answers a subroom's own index +
+  ROOMOFFSET for the same reason.  Test fixture: an all-STONE map
+  (`make_map(w, h, walls=[all squares])`) -- C's check_room wants bare
+  rock around a room -- plus `_ZeroRng` (build_room draws `rn2(100)`
+  for the chance roll, and a plain room draws nothing else when x/y/w/h
+  are all explicit).  `create_room` needs a `RectManager` and a depth:
+  `Des.rects` is created on demand and depth is `world.lev`.
+  `des.corridor`'s random arm hands `makecorridors` a fresh
+  `list(range(len(map.rooms)))` smeq (the rooms carry no gs.smeq[]);
+  with `depth` 1 `maybe_sdoor` short-circuits, so a two-door corridor
+  pin needs no rng presets.  The `_isok` helper is C's isok (x >= 1 --
+  column 0 is off limits); `des.stair` writes `Des.splev_map` (C's
+  SpLev_Map) and deletes a trap on the square.  A ladder is a LADDER
+  terrain tile + `Stairway(..., is_ladder=True)`; `rebuild_stairs`
+  reads the terrain back.
+
 - **Wave 152 notes (core/des.py / PLAN-SPLEV phase 3 -- reuse them):**
   the des layer's coordinate entry is ONE helper (`Des._loc`:
   pack-or-take the crd, `get_location_coord`, answer the ABSOLUTE
@@ -977,22 +1044,33 @@ PLAN-SPLEV PHASES 1-2 LANDED (Waves 149-150 -- the selection algebra
 `core/selection.py` and the map-fragment reader / legend / coordinate
 frame `core/mapfrag.py`, `selection.match` now LIVE).
 
-**THE NEXT WAVE IS PLAN-SPLEV PHASE 4 -- `core/des.py`'s ROOM methods
-(the phase-3 "no rooms" half LANDED in Wave 152):** `room` (build_room,
-update_croom, spo_endroom, the MAX_NESTED_ROOMS stack + failed_room[]),
-`corridor` / `random_corridors` (create_corridor, dig_corridor --
-`mklev.dig_corridor` is ported), `region` with type / filled /
-irregular / joined (-> `mkroom.do_mkroom` + Room.needfill),
-`add_doors_to_room`, `selection.room()` (`selection_from_mkroom`),
-`des.door`'s no-coordinate arm (create_door sp_lev.c 1713-1806 +
-search_door 2492-2541), `stair` / `ladder` (l_create_stairway
-4157-4230 -- the two `create-stairway` ledger rows close when it
-lands), and the `Des` room stack (tmproomlist / room_stack /
-failed_room / n_subroom / croom -- sp_lev.h 87-98).  Its EXIT is
-`minetn-1`'s room skeleton (a walled town with shop doors) building,
-albeit empty (PLAN-SPLEV §5 phase 4).  The phase-0 gaps that still
-BLOCK a real level are the 80x21 `Map` + console viewport, lighting
-and the full trap table -- check PLAN-SPLEV.md §5 phase 0.
+**THE NEXT WAVE IS PLAN-SPLEV PHASE 5 -- `core/des.py`'s
+`des.monster` / `des.object` (phases 1-4 LANDED, Wave 149-153):**
+`lspo_monster` / `lspo_object` over the `sp_lev.h` parameter structs
+(138-167) -- the `sp_lev.h` `monster` / `object` tables, the
+`find_montype` / `find_objtype` name resolution (mondata.c 893+ /
+nhlobj.c), `appear_as`, `containment`, `has_invent`, `m_lev_adj`,
+the `contents` callbacks.  Its EXIT is `minetn-1`'s substance: that
+level program uses ONLY landed pieces (level_flags, level_init mines,
+map, teleport_region, region(sel, "lit"), levregion, feature, altar,
+door, replace_terrain, wallify) **plus `des.object` / `des.monster`**.
+The phase-4 leftovers that stay open (each named in the module
+docstring): `lspo_trap`'s create_trap parameter set (spider_on_web /
+seen / victim / launchfrom / teledest, 1812-1846), `lspo_map`'s
+in-room placement arm (6181-6188), and `level_init`'s non-mines styles
+(solidfill / maze / rogue / swamp / mazegrid -- the phase-0 / phase-9
+gaps: the 80x21 `Map` + viewport, lighting, the full trap table).
+Then phase 6 (`core/splev.py`: the `load_special` post passes),
+phase 7 (the level programs one per session), phase 8 (the dungeon
+topology), phase 9 (the fillers and mazes).
+
+**The old next-wave line (now DONE, Wave 153):** PLAN-SPLEV PHASE 4 --
+`core/des.py`'s ROOM methods (`room` / `corridor` /
+`random_corridors` / `region` with type / `add_doors_to_room`,
+`des.door`'s room-wall arm via create_door 1713-1806 + search_door
+2492-2541, `l_create_stairway` 4157-4230) and the `Des` room stack
+(tmproomlist / room_stack / failed_room / n_subroom / croom); see
+§3/§4's Wave-153 notes.
 
 **The old next-wave line (now DONE, Wave 152):** PLAN-SPLEV PHASE 3 --
 `core/des.py`: the `Des` / `LevelCoder` state (sp_lev.h 87-98) and the

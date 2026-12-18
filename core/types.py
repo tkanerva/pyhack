@@ -973,7 +973,7 @@ class Map:
 class Stairway:
     """A staircase on the current level (C: one entry of the gs.stairs
     list of struct stairway, src/stairs.c; the sx / sy / up /
-    u_traversed half -- isladder is dropped, no ladders, and the
+    u_traversed / isladder half, and the
     destination level is not stored: in the main dungeon it is
     ``world.lev +/- 1``, derivable from the direction, C: tolev).
 
@@ -989,6 +989,10 @@ class Stairway:
     pos: Pos
     up: bool
     traversed: bool = False
+    # C: stairway.isladder -- the ladder half of sp_lev.c's
+    # l_create_stairway (des.ladder writes LADDER terrain and a ladder
+    # stairway, PLAN-SPLEV phase 4).
+    is_ladder: bool = False
 
 
 # ============================================================

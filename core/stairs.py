@@ -49,6 +49,12 @@ def rebuild_stairs(world: World) -> None:
             tile = world.map.tiles[y][x]
             if tile.typ == TerrainType.STAIRS:
                 stairs.append(Stairway(pos=(x, y), up=tile.stair_dir == STAIR_UP))
+            elif tile.typ == TerrainType.LADDER:
+                # C: stairway_add's isladder half (des.ladder, sp_lev.c
+                # 4201-4217)
+                stairs.append(
+                    Stairway(pos=(x, y), up=tile.stair_dir == STAIR_UP, is_ladder=True)
+                )
     world.stairs = stairs
 
 

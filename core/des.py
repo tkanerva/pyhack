@@ -1,14 +1,13 @@
-"""The special-level coder: the `des` API, no rooms (PLAN-SPLEV phase 3).
+"""The special-level coder: the `des` API (PLAN-SPLEV phases 3 + 4).
 
-Port of the "no rooms" half of ``src/sp_lev.c``'s ``lspo_*`` table --
-the methods a level program may call WITHOUT ``des.room`` /
-``des.corridor`` (those are phase 4).  C's ``gc.coder`` (struct
-sp_coder, sp_lev.h 87-98) and the ``lev_init`` parameter set
-(sp_lev.h 112-123) become the ``Des`` dataclass; the Lua stack
-argument shapes (``des.trap("hole", 3, 4)`` / ``des.trap({type=...,
-x=..., y=...})``) collapse into Python keyword arguments -- the
-documented port convention (PLAN-SPLEV.md §3.1: "every des method
-takes plain Python values", never a Lua table).
+Port of ``src/sp_lev.c``'s ``lspo_*`` table: the phase-3 "no rooms"
+half and the phase-4 room / corridor / region / stairway half.  C's
+``gc.coder`` (struct sp_coder, sp_lev.h 87-98) and the ``lev_init``
+parameter set (sp_lev.h 112-123) become the ``Des`` dataclass; the Lua
+stack argument shapes (``des.trap("hole", 3, 4)`` /
+``des.trap({type=..., x=..., y=...})``) collapse into Python keyword
+arguments -- the documented port convention (PLAN-SPLEV.md §3.1:
+"every des method takes plain Python values", never a Lua table).
 
 C provenance (spans verified against nethack_index/symbols/sp_lev.json):
 
@@ -49,6 +48,25 @@ C provenance (spans verified against nethack_index/symbols/sp_lev.json):
                  lspo_map               6084-6329
                  reset_xystart_size     205-212 (via core.mapfrag)
 
+  phase 4 (rooms / corridors / regions / stairways):
+
+  src/sp_lev.c   lspo_room              4037-4126
+                 spo_endroom            4128-4144
+                 update_croom           6333-6343
+                 build_room             2807-2834
+                 maybe_add_door         1110-1118
+                 shared_with_room       1089-1105
+                 add_doors_to_room      5553-5565
+                 lspo_region            5593-5725
+                 light_region           2840-2863
+                 lspo_corridor          4538-4564
+                 lspo_random_corridors  4567-4584
+                 create_corridor        2671-2726
+                 search_door            2492-2541
+                 create_door            1713-1806
+                 l_create_stairway      4156-4223
+                 good_stair_loc         4148-4154
+
   src/engrave.c  make_grave (the grave's headstone half; the port's
                  core.mklev.make_grave carries the terrain write)
 
@@ -77,10 +95,19 @@ Documented divergences (planned, not accidental):
     callable taking (width, height) -- C's l_push_wid_hei_table;
   - lspo_map's in-room placement arm (6181-6188: gx.xstart = x +
     croom->lx ...) needs an open room -- phase 4 (named at the site);
-  - lspo_door's no-coord arm (the room-wall door, create_door 1713-
-    1806 + search_door 2492-2541) is phase 4 -- raises here;
-  - lspo_stair / lspo_ladder (l_create_stairway 4157-4230) are phase
-    4 -- raise here;
+  - lspo_door's no-coord arm is C's create_door (1713-1806) over the
+    open room (frame.room); C's wall="random" is W_ANY there (lspo_door
+    4718-4722) while the corridor's is W_RANDOM (4555);
+  - l_create_stairway's SpLev_Map write is ``Des.splev_map`` (a set of
+    squares; C's char array) -- the maze walkers read it;
+  - des.room / des.region's ``contents`` is a plain Python callable
+    taking the Room (C's l_push_mkroom_table + a Lua function);
+  - build_room skips C's topologize call for a SUBROOM (C's roomno
+    arithmetic on a gs.subrooms pointer is a C wart; the port's
+    core.mklev.topologize numbers Map.rooms only);
+  - lspo_region sets needfill / needjoining AFTER add_room (C writes
+    them before, but the port's do_room_or_subroom resets needfill to
+    FILL_NONE -- the C struct is not reset there);
   - lspo_trap's spider_on_web / seen / victim / launchfrom / teledest
     fields are C's create_trap (1812-1846) parameter set (phase 4);
     the port's trap record carries what core.traps reads today and
@@ -122,6 +149,7 @@ from .mapfrag import (
     Frame,
     MapFragment,
     cvt_to_abscoord,
+    get_location,
     get_location_coord,
     level_frame,
     mapfrag_error,
@@ -131,7 +159,23 @@ from .mapfrag import (
     sp_coord_pack,
     sp_coord_pack_random,
 )
-from .mklev import count_level_features, set_levltyp, set_levltyp_lit, wallify_map
+from .mklev import (
+    RectManager,
+    add_door,
+    add_room,
+    count_level_features,
+    create_room,
+    create_subroom,
+    dig_corridor,
+    makecorridors,
+    mkstairs,
+    okdoor,
+    set_levltyp,
+    set_levltyp_lit,
+    topologize,
+    wallify_map,
+)
+from .mkmap import flood_fill_rm, litstate_rnd
 from .mkobj import mkgold
 from .monst_defs import (
     AM_CHAOTIC,
@@ -144,15 +188,25 @@ from .monst_defs import (
 from .priest import induced_align
 from .selection import Selection
 from .types import (
+    MAXNROFROOMS,
+    ROOMOFFSET,
+    STAIR_DOWN,
+    STAIR_UP,
     DoorMask,
     ExclusionZone,
     LevRegion,
     Map,
     NO_ROOM,
+    Room,
+    RoomType,
+    Stairway,
     TerrainType,
     Trap,
     TrapType,
     World,
+    is_door,
+    is_lava,
+    is_obstructed,
     is_stwall,
 )
 
@@ -295,6 +349,85 @@ _TOP_OR_BOT: Dict[str, int] = {
     "none": -1,
 }
 
+# C: sp_lev.h 49 -- gc.coder->tmproomlist / failed_room are the
+# [MAX_NESTED_ROOMS + 1] arrays.
+MAX_NESTED_ROOMS = 5
+
+# C: sp_lev.c 4050-4062 -- lspo_room's xalign / yalign tables (the
+# "random" name is C's -1 sentinel, which create_room reads as "a
+# random alignment").
+_ROOM_XALIGN: Dict[str, int] = {
+    "left": SPLEV_LEFT,
+    "half-left": SPLEV_H_LEFT,
+    "center": SPLEV_CENTER,
+    "half-right": SPLEV_H_RIGHT,
+    "right": SPLEV_RIGHT,
+    "none": -1,
+    "random": -1,
+}
+_ROOM_YALIGN: Dict[str, int] = {
+    "top": _TOP,
+    "center": SPLEV_CENTER,
+    "bottom": _BOTTOM,
+    "none": -1,
+    "random": -1,
+}
+
+# C: sp_lev.c 3970-3998 -- get_table_roomtype_opt's room_types[].
+_ROOM_TYPES: Dict[str, RoomType] = {
+    "ordinary": RoomType.OROOM,
+    "themed": RoomType.THEMEROOM,
+    "throne": RoomType.COURT,
+    "swamp": RoomType.SWAMP,
+    "vault": RoomType.VAULT,
+    "beehive": RoomType.BEEHIVE,
+    "morgue": RoomType.MORGUE,
+    "barracks": RoomType.BARRACKS,
+    "zoo": RoomType.ZOO,
+    "delphi": RoomType.DELPHI,
+    "temple": RoomType.TEMPLE,
+    "anthole": RoomType.ANTHOLE,
+    "cocknest": RoomType.COCKNEST,
+    "leprehall": RoomType.LEPREHALL,
+    "shop": RoomType.SHOPBASE,
+    "armor shop": RoomType.ARMORSHOP,
+    "scroll shop": RoomType.SCROLLSHOP,
+    "potion shop": RoomType.POTIONSHOP,
+    "weapon shop": RoomType.WEAPONSHOP,
+    "food shop": RoomType.FOODSHOP,
+    "ring shop": RoomType.RINGSHOP,
+    "wand shop": RoomType.WANDSHOP,
+    "tool shop": RoomType.TOOLSHOP,
+    "book shop": RoomType.BOOKSHOP,
+    "health food shop": RoomType.FODDERSHOP,
+    "candle shop": RoomType.CANDLESHOP,
+}
+
+# C: sp_lev.h 9-14 -- the wall-direction bits (the corridor's
+# srcwall / destwall and lspo_door's wall).
+W_RANDOM = -1
+W_NORTH = 1
+W_SOUTH = 2
+W_EAST = 4
+W_WEST = 8
+W_ANY = W_NORTH | W_SOUTH | W_EAST | W_WEST
+
+_WALL_DIRS: Dict[str, int] = {
+    "all": W_ANY,
+    "random": W_RANDOM,
+    "north": W_NORTH,
+    "west": W_WEST,
+    "east": W_EAST,
+    "south": W_SOUTH,
+}
+
+# C: sp_lev.c 4715-4722 -- lspo_door's own table: C spells "random" as
+# W_ANY there ("create_door just wants a mask of acceptable walls").
+_DOOR_WALL_DIRS: Dict[str, int] = dict(_WALL_DIRS, random=W_ANY)
+
+# C: sp_lev.c 4159-4160 -- the stair / ladder direction table.
+_STAIR_DIRS: Dict[str, int] = {"down": 0, "up": 1}
+
 
 # ------------------------------------------------------------
 # The coder state (C: struct sp_coder + the des-layer globals)
@@ -342,6 +475,23 @@ class Des:
     # the last trap's spltrap parameter set (the phase-4 create_trap
     # consumer reads it; see the module docstring)
     last_trap: Optional[Trap] = None
+    # --- the room stack (C: gc.coder->tmproomlist / failed_room /
+    # n_subroom / room_stack, sp_lev.h 92-94, sp_level_coder_init
+    # 6356-6368).  The OPEN room (C: ->croom) is frame.room.
+    tmproomlist: List[Optional[Room]] = field(
+        default_factory=lambda: [None] * (MAX_NESTED_ROOMS + 1)
+    )
+    failed_room: List[bool] = field(
+        default_factory=lambda: [False] * (MAX_NESTED_ROOMS + 1)
+    )
+    n_subroom: int = 1
+    room_stack: int = 0
+    # C: the level's free-rectangle list (rect.c's static rect[]); the
+    # des layer owns no such list, so build_room makes one on demand
+    rects: Optional[RectManager] = None
+    # C: SpLev_Map[][] -- the squares the des layer wrote (lspo_map,
+    # l_create_stairway, sel_set_door); the maze walkers read it.
+    splev_map: set = field(default_factory=set)
 
     def __post_init__(self) -> None:
         if self.frame.xstart == 1 and self.frame.xsize == 0:
@@ -778,9 +928,10 @@ def door(des: Des, **params: Any) -> None:
 
     The parameter set: state (random / open / closed / locked / nodoor
     / broken / secret -- C's doorstates table 4683-4689), x / y (or
-    coord=).  The "random" state draws rnddoor (1148-1153: the 5-state
-    roll).  C's no-coord arm (the room-wall door, create_door 1713-
-    1806 + search_door 2492-2541) is phase 4 and raises here.
+    coord=), and for the no-coordinate arm wall (C's walldirs table
+    4715-4722, where "random" IS W_ANY) and pos.  The "random" state
+    draws rnddoor (1148-1153: the 5-state roll).  The no-coordinate arm
+    is C's create_door (1713-1806): a door in the open room's wall.
 
     The write is C's sel_set_door (4657-4672): the DOOR / SDOOR
     terrain (the D_SECRET bit picks SDOOR), the doormask, and the
@@ -790,10 +941,15 @@ def door(des: Des, **params: Any) -> None:
     state = _table_option(params, "state", "random", _DOOR_STATES)
     x, y = _xy_or_coord(params)
     if x == -1 and y == -1:
-        raise NotImplementedError(
-            "des.door without coordinates needs create_door "
-            "(C: src/sp_lev.c 1713-1806 + search_door 2492-2541; phase 4)"
+        # C: 4714-4730 -- a door in the open room's wall
+        create_door(
+            des,
+            pos=int(params.get("pos", -1)),
+            wall=_table_option(params, "wall", "all", _DOOR_WALL_DIRS),
+            mask=state,
+            secret=1 if state == int(DoorMask.SECRET) else 0,
         )
+        return
     if state == -1:
         # C: rnddoor() (1148-1153) -- the 5-state roll
         states = (
@@ -839,30 +995,69 @@ def _set_door(map_: Map, x: int, y: int, mask: int) -> None:
 
 
 # ------------------------------------------------------------
-# stair / ladder (lspo_stair 4232-4236, lspo_ladder 4241-4245)
+# stair / ladder (lspo_stair 4232-4236, lspo_ladder 4241-4245,
+# l_create_stairway 4156-4223, good_stair_loc 4148-4154)
 # ------------------------------------------------------------
 
 
-def stair(des: Des, **params: Any) -> None:
-    """C: lspo_stair (4232-4236 -> l_create_stairway 4157-4230).
-
-    SKIP: sp_lev.c 4157-4230 — needs create-stairway — l_create_stairway (des.stair / des.ladder; the stairway_add + the level-flag readers consume it)
-    """
-    raise NotImplementedError(
-        "des.stair needs l_create_stairway (C: src/sp_lev.c "
-        "4157-4230; phase 4, PLAN-SPLEV.md §5)"
+def good_stair_loc(map_: Map, x: int, y: int) -> bool:
+    """C: good_stair_loc (4148-4154) -- a RANDOM staircase only goes on
+    ROOM / CORR / ICE (the is_ok_location hook l_create_stairway sets)."""
+    if not map_.in_bounds((x, y)):
+        return False
+    return map_.tile_at((x, y)).typ in (
+        TerrainType.ROOM,
+        TerrainType.CORR,
+        TerrainType.ICE,
     )
+
+
+def _create_stairway(des: Des, params: Dict[str, Any], using_ladder: bool) -> None:
+    """C: l_create_stairway (4156-4223) -- des.stair / des.ladder.
+
+    ``dir`` is C's stairdirs[] ("down" by default, "up"); the
+    coordinate trio is x / y (or coord=), with (-1, -1) meaning a
+    random square drawn under good_stair_loc.  A trap on the square is
+    removed (C: 4197-4198) and the square joins ``Des.splev_map`` (C's
+    SpLev_Map write, 4199).  A ladder writes LADDER terrain and a
+    ladder stairway; a stair runs mkstairs (C's force argument is "the
+    coordinate was EXPLICIT", 4219-4220).
+    """
+    up = _table_option(params, "dir", "down", _STAIR_DIRS)
+    x, y = _xy_or_coord(params)
+    random_xy = x == -1 and y == -1
+    if random_xy:
+        des.frame.ok_func = lambda sx, sy: good_stair_loc(des.map, sx, sy)
+        crd = sp_coord_pack_random(0)
+    else:
+        crd = sp_coord_pack(x, y)
+    ax, ay = get_location_coord(des.map, DRY, crd, des.frame, des.rng)
+    des.frame.ok_func = None
+    for tid in [t for t, tr in des.world.traps.items() if tr.pos == (ax, ay)]:
+        del des.world.traps[tid]
+    des.splev_map.add((ax, ay))
+    if using_ladder:
+        tile = des.map.tile_at((ax, ay))
+        tile.typ = TerrainType.LADDER
+        tile.stair_dir = STAIR_UP if up else STAIR_DOWN
+        des.world.stairs.append(Stairway(pos=(ax, ay), up=bool(up), is_ladder=True))
+    else:
+        mkstairs(des.map, des.world.stairs, ax, ay, bool(up), force=not random_xy)
+
+
+def stair(des: Des, **params: Any) -> None:
+    """C: lspo_stair (4232-4236) -- l_create_stairway, a staircase.
+
+    The parameter set: dir ("down" / "up"), x / y (or coord=) -- and
+    no coordinate at all for a random square.
+    """
+    _create_stairway(des, params, using_ladder=False)
 
 
 def ladder(des: Des, **params: Any) -> None:
-    """C: lspo_ladder (4241-4245 -> l_create_stairway).  See stair().
-
-    SKIP: sp_lev.c 4157-4230 — needs create-stairway — l_create_stairway (the ladder arm of des.stair)
-    """
-    raise NotImplementedError(
-        "des.ladder needs l_create_stairway (C: src/sp_lev.c "
-        "4157-4230; phase 4, PLAN-SPLEV.md §5)"
-    )
+    """C: lspo_ladder (4241-4245) -- l_create_stairway, a ladder (the
+    wizard's tower: the same draws, LADDER terrain)."""
+    _create_stairway(des, params, using_ladder=True)
 
 
 # ------------------------------------------------------------
@@ -1348,6 +1543,531 @@ def map_(des: Des, *args: Any, **params: Any) -> Selection:
         contents(des.frame.xsize, des.frame.ysize)
         des.frame = level_frame(des.map)  # C: 6321 reset_xystart_size
     return sel
+
+
+# ------------------------------------------------------------
+# rooms: the Des room stack, des.room, des.region
+# (lspo_room 4037-4126, spo_endroom 4128-4144, update_croom 6333-6343,
+#  build_room 2807-2834, maybe_add_door 1110-1118, shared_with_room
+#  1089-1105, add_doors_to_room 5553-5565, lspo_region 5593-5725,
+#  light_region 2840-2863, sel_set_lit 5545-5550)
+# ------------------------------------------------------------
+
+
+def _isok(map_: Map, x: int, y: int) -> bool:
+    """C's isok() -- inside the level's drawable area (column 0 is
+    outside, C: isok's x >= 1 test)."""
+    return 1 <= x < map_.width and 0 <= y < map_.height
+
+
+def update_croom(des: Des) -> None:
+    """C: update_croom (6333-6343) -- the open room (C's
+    gc.coder->croom) is the top of the des room stack.  The port keeps
+    it on the frame, which core.mapfrag's cvt_to_abscoord reads."""
+    if des.n_subroom:
+        des.frame.room = des.tmproomlist[des.n_subroom - 1]
+    else:
+        des.frame.room = None
+
+
+def spo_endroom(des: Des) -> None:
+    """C: spo_endroom (4128-4144) -- close the innermost room.
+
+    With no subroom left, C calls reset_xystart_size() so that a level
+    program which never called des.map still has a sane frame; the
+    port takes the four whole-level numbers from core.mapfrag."""
+    if des.n_subroom > 1:
+        des.n_subroom -= 1
+        des.tmproomlist[des.n_subroom] = None
+        des.failed_room[des.n_subroom] = True
+    elif des.frame.xsize <= 1 and des.frame.ysize <= 1:
+        whole = level_frame(des.map)
+        des.frame.xstart = whole.xstart
+        des.frame.ystart = whole.ystart
+        des.frame.xsize = whole.xsize
+        des.frame.ysize = whole.ysize
+    update_croom(des)
+
+
+def build_room(
+    des: Des,
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+    xalign: int,
+    yalign: int,
+    rtype: RoomType,
+    chance: int,
+    rlit: int,
+    needfill: int,
+    joined: bool,
+) -> Optional[Room]:
+    """C: build_room (2807-2834) -- create the room (a subroom of the
+    open room, otherwise a top-level room) and carry the level
+    program's flags onto it.  `chance` is C's coin flip: a failed roll
+    turns the requested type into an ordinary room."""
+    depth = des.world.lev
+    rt = rtype if (not chance or des.rng.rn2(100) < chance) else RoomType.OROOM
+    parent = des.frame.room
+    if parent is not None:
+        aroom = create_subroom(
+            des.map, parent, des.rng, depth, x, y, w, h, int(rt), rlit
+        )
+    else:
+        if des.rects is None:
+            des.rects = RectManager(des.map)
+        aroom = create_room(
+            des.map,
+            des.rects,
+            des.rng,
+            depth,
+            x,
+            y,
+            w,
+            h,
+            xalign,
+            yalign,
+            int(rt),
+            rlit,
+        )
+    if aroom is None:
+        return None
+    if parent is None:
+        # C: 2825-2827 -- topologize(aroom) (a no-op when create_room
+        # already numbered the room).  A SUBROOM is skipped: C's
+        # roomno arithmetic on a gs.subrooms pointer is a C wart, the
+        # port's topologize numbers Map.rooms only (named in the
+        # module docstring).
+        topologize(des.map, aroom)
+    aroom.needfill = needfill
+    aroom.needjoining = joined
+    return aroom
+
+
+def room(des: Des, **params: Any) -> Optional[Room]:
+    """C: lspo_room (4037-4126) -- open a room (a subroom when a room
+    is already open).
+
+    The parameter set: x / y (or coord=) and w / h (both or neither),
+    xalign / yalign (C's left_or_right / top_or_bot tables), type (the
+    room_types[] names), chance, lit, filled, joined, contents (a
+    Python callable taking the Room -- C's l_push_mkroom_table).
+    """
+    if des.n_subroom > MAX_NESTED_ROOMS:
+        raise ValueError("Too deeply nested rooms?!")  # C: panic 4048
+    x, y = _xy_or_coord(params)
+    if (x == -1 or y == -1) and x != y:
+        raise ValueError("Room must have both x and y")  # C: nhl_error 4070
+    w = int(params.get("w", -1))
+    h = int(params.get("h", -1))
+    if (w == -1 or h == -1) and w != h:
+        raise ValueError("Room must have both w and h")  # C: nhl_error 4076
+    xalign = _table_option(params, "xalign", "random", _ROOM_XALIGN)
+    yalign = _table_option(params, "yalign", "random", _ROOM_YALIGN)
+    rtype = _table_option(params, "type", "ordinary", _ROOM_TYPES)
+    chance = int(params.get("chance", 100))
+    rlit = int(params.get("lit", -1))
+    needfill = int(params.get("filled", 1))  # C: 4086-4087
+    joined = bool(params.get("joined", True))
+
+    if not des.failed_room[des.n_subroom - 1]:
+        tmpcr = build_room(
+            des, x, y, w, h, xalign, yalign, rtype, chance, rlit, needfill, joined
+        )
+        if tmpcr is not None:
+            n = des.n_subroom
+            des.tmproomlist[n] = tmpcr
+            des.failed_room[n] = False
+            # C: 4098-4099 -- a subroom makes its parent irregular
+            parent = des.tmproomlist[n - 1]
+            if parent is not None:
+                parent.irregular = True
+            des.n_subroom += 1
+            update_croom(des)
+            contents = params.get("contents")
+            if callable(contents):
+                contents(tmpcr)
+            spo_endroom(des)
+            add_doors_to_room(des, tmpcr)
+            return tmpcr
+    # failed to create the room (or the parent): mark the slot failed
+    des.tmproomlist[des.n_subroom] = None
+    des.failed_room[des.n_subroom] = True
+    des.n_subroom += 1
+    update_croom(des)
+    spo_endroom(des)
+    return None
+
+
+def _roomno_of(map_: Map, room: Room) -> int:
+    """C's ``(croom - svr.rooms) + ROOMOFFSET`` -- the room's index +
+    ROOMOFFSET.  A subroom lives in Map.subrooms, not Map.rooms: C's
+    pointer subtraction is arithmetic on the wrong array there (a C
+    wart), the port answers the subroom's own index + ROOMOFFSET."""
+    if room in map_.rooms:
+        return map_.rooms.index(room) + ROOMOFFSET
+    return map_.subrooms.index(room) + ROOMOFFSET
+
+
+def shared_with_room(des: Des, x: int, y: int, droom: Room) -> bool:
+    """C: shared_with_room (1089-1105) -- is (x, y) right next to
+    `droom`'s squares?"""
+    if not _isok(des.map, x, y):
+        return False
+    rmno = _roomno_of(des.map, droom)
+    tile = des.map.tile_at((x, y))
+    if tile.roomno == rmno and not tile.edge:
+        return False
+    for nx, ny, lim in (
+        (x - 1, y, droom.hx),
+        (x + 1, y, droom.lx),
+        (x, y - 1, droom.hy),
+        (x, y + 1, droom.ly),
+    ):
+        if not _isok(des.map, nx, ny):
+            continue
+        if des.map.tile_at((nx, ny)).roomno == rmno:
+            if (nx <= lim) if nx != x else (ny <= lim):
+                return True
+    return False
+
+
+def maybe_add_door(des: Des, x: int, y: int, droom: Room) -> None:
+    """C: maybe_add_door (1110-1118) -- record the door for the room
+    when the square is in it, next to it, or shares a boundary."""
+    if droom.hx < 0:
+        return
+    from .mkroom import inside_room
+
+    if (
+        (not droom.irregular and inside_room(des.map, droom, (x, y)))
+        or des.map.tile_at((x, y)).roomno == _roomno_of(des.map, droom)
+        or shared_with_room(des, x, y, droom)
+    ):
+        add_door(des.map, x, y, droom)
+
+
+def add_doors_to_room(des: Des, croom: Room) -> None:
+    """C: add_doors_to_room (5553-5565) -- a room owns every door on or
+    around its wall ring (recursing into its subrooms)."""
+    for x in range(croom.lx - 1, croom.hx + 2):
+        for y in range(croom.ly - 1, croom.hy + 2):
+            if not des.map.in_bounds((x, y)):
+                continue
+            tile = des.map.tile_at((x, y))
+            if is_door(tile.typ) or tile.typ == TerrainType.SDOOR:
+                maybe_add_door(des, x, y, croom)
+    for sidx in croom.sbrooms:
+        add_doors_to_room(des, des.map.subrooms[sidx])
+
+
+def light_region(des: Des, x1: int, y1: int, x2: int, y2: int, rlit: bool) -> None:
+    """C: light_region (2840-2863) -- the lit flag over a region that
+    does not become a room: a lit region is widened by one square (the
+    wall ring) and lava is always lit."""
+    lowx, lowy, hix, hiy = x1, y1, x2, y2
+    if rlit:
+        lowx = max(lowx - 1, 1)
+        hix = min(hix + 1, des.map.width - 1)
+        lowy = max(lowy - 1, 0)
+        hiy = min(hiy + 1, des.map.height - 1)
+    for x in range(lowx, hix + 1):
+        for y in range(lowy, hiy + 1):
+            tile = des.map.tile_at((x, y))
+            tile.lit = is_lava(tile.typ) or bool(rlit)
+
+
+def _sel_set_lit(des: Des, x: int, y: int, lit: int) -> None:
+    """C: sel_set_lit (5545-5550) -- the selection_iterate writer of
+    region(selection, "lit")."""
+    tile = des.map.tile_at((x, y))
+    tile.lit = is_lava(tile.typ) or bool(lit)
+
+
+def region(des: Des, *args: Any, **params: Any) -> Optional[Room]:
+    """C: lspo_region (5593-5725) -- light (and maybe record, when the
+    region needs a room) a rectangle.
+
+    Two shapes (C's stack overloads collapse):
+      region(des, sel, "lit" | "unlit")  -- C's argc-2 arm: grow the
+          selection by one square and set the lit flag on it;
+      region(des, x1=..., y1=..., x2=..., y2=..., region=(...),
+             lit=..., type=..., filled=..., irregular=...,
+             joined=..., arrival_room=..., contents=...)  -- the table.
+    """
+    if args and isinstance(args[0], Selection):
+        sel = args[0].clone()
+        lit = 1 if (len(args) > 1 and str(args[1]) == "lit") else 0
+        if lit:
+            sel.grow(des.rng)
+        for sx, sy in sel.iterate():
+            _sel_set_lit(des, sx, sy, lit)
+        return None
+
+    needfill = int(params.get("filled", 0))
+    irregular = bool(params.get("irregular", False))
+    joined = bool(params.get("joined", True))
+    do_arrival_room = bool(params.get("arrival_room", False))
+    rtype = _table_option(params, "type", "ordinary", _ROOM_TYPES)
+    rlit = int(params.get("lit", -1))
+    dx1 = int(params.get("x1", -1))
+    dy1 = int(params.get("y1", -1))
+    dx2 = int(params.get("x2", -1))
+    dy2 = int(params.get("y2", -1))
+    if dx1 == -1 and dy1 == -1 and dx2 == -1 and dy2 == -1:
+        reg = params.get("region")
+        if reg is not None:
+            dx1, dy1, dx2, dy2 = (int(v) for v in reg)
+    if dx1 == -1 and dy1 == -1 and dx2 == -1 and dy2 == -1:
+        raise ValueError("region needs region")  # C: nhl_error 5620
+
+    lit = litstate_rnd(des.rng, rlit, des.world.lev)
+    dx1, dy1 = get_location(des.map, dx1, dy1, ANY_LOC, des.frame, des.rng)
+    dx2, dy2 = get_location(des.map, dx2, dy2, ANY_LOC, des.frame, des.rng)
+
+    room_not_needed = rtype == RoomType.OROOM and not irregular and not do_arrival_room
+    if room_not_needed or len(des.map.rooms) >= MAXNROFROOMS:
+        if not room_not_needed:
+            # C: impossible("Too many rooms on new level!") 5667
+            raise ValueError("Too many rooms on new level!")
+        light_region(des, dx1, dy1, dx2, dy2, lit)
+        return None
+
+    if irregular:
+        filled = flood_fill_rm(
+            des.map, dx1, dy1, len(des.map.rooms) + ROOMOFFSET, lit, True
+        )
+        troom = add_room(
+            des.map,
+            filled.min_rx,
+            filled.min_ry,
+            filled.max_rx,
+            filled.max_ry,
+            False,
+            rtype,
+            True,
+        )
+        troom.rlit = lit
+        troom.irregular = True
+    else:
+        troom = add_room(des.map, dx1, dy1, dx2, dy2, lit, rtype, True)
+        topologize(des.map, troom)
+    # C: 5681-5683 -- the flags (written after add_room: the port's
+    # do_room_or_subroom resets needfill, see the module docstring)
+    troom.needfill = needfill
+    troom.needjoining = joined
+    if des.n_subroom > 1:
+        raise ValueError("region as subroom")  # C: impossible 5705
+    des.tmproomlist[des.n_subroom] = troom
+    des.failed_room[des.n_subroom] = False
+    des.n_subroom += 1
+    update_croom(des)
+    contents = params.get("contents")
+    if callable(contents):
+        contents(troom)
+    spo_endroom(des)
+    add_doors_to_room(des, troom)
+    return troom
+
+
+# ------------------------------------------------------------
+# doors in a room wall and corridors
+# (create_door 1713-1806, search_door 2492-2541, lspo_corridor
+#  4538-4564, lspo_random_corridors 4567-4584, create_corridor
+#  2671-2726)
+# ------------------------------------------------------------
+
+
+def create_door(des: Des, pos: int, wall: int, mask: int, secret: int) -> None:
+    """C: create_door (1713-1806) -- a door on the open room's wall.
+
+    `wall` is C's W_* mask (W_ANY = any wall), `pos` the offset along
+    that wall (-1 for a random one), `mask` the door state (-1 = C's
+    state lottery, 1726-1748) and `secret` 0 / 1.  C's impossible() on
+    a failed 100-try search is a silent return here (the level program
+    gets no door, exactly as in C).
+    """
+    broom = des.frame.room
+    if broom is None:
+        raise ValueError("create_door: no open room")
+    if mask == -1:
+        if not secret:
+            if not des.rng.rn2(3):
+                if not des.rng.rn2(5):
+                    mask = int(DoorMask.ISOPEN)
+                elif not des.rng.rn2(6):
+                    mask = int(DoorMask.LOCKED)
+                else:
+                    mask = int(DoorMask.CLOSED)
+                if mask != int(DoorMask.ISOPEN) and not des.rng.rn2(25):
+                    mask |= int(DoorMask.TRAPPED)
+            else:
+                mask = 0  # C: D_NODOOR
+        else:
+            if not des.rng.rn2(5):
+                mask = int(DoorMask.LOCKED)
+            else:
+                mask = int(DoorMask.CLOSED)
+            if not des.rng.rn2(20):
+                mask |= int(DoorMask.TRAPPED)
+
+    dwall = W_ANY if wall == W_RANDOM else wall
+    x = y = 0
+    trycnt = 0
+    placed = False
+    while trycnt < 100:
+        trycnt += 1
+        roll = des.rng.rn2(4)
+        if roll == 0:
+            if not (dwall & W_NORTH):
+                continue
+            y = broom.ly - 1
+            x = broom.lx + (des.rng.rn2(1 + broom.hx - broom.lx) if pos == -1 else pos)
+            if not _isok(des.map, x, y - 1) or is_obstructed(
+                des.map.tile_at((x, y - 1)).typ
+            ):
+                continue
+        elif roll == 1:
+            if not (dwall & W_SOUTH):
+                continue
+            y = broom.hy + 1
+            x = broom.lx + (des.rng.rn2(1 + broom.hx - broom.lx) if pos == -1 else pos)
+            if not _isok(des.map, x, y + 1) or is_obstructed(
+                des.map.tile_at((x, y + 1)).typ
+            ):
+                continue
+        elif roll == 2:
+            if not (dwall & W_WEST):
+                continue
+            x = broom.lx - 1
+            y = broom.ly + (des.rng.rn2(1 + broom.hy - broom.ly) if pos == -1 else pos)
+            if not _isok(des.map, x - 1, y) or is_obstructed(
+                des.map.tile_at((x - 1, y)).typ
+            ):
+                continue
+        else:
+            if not (dwall & W_EAST):
+                continue
+            x = broom.hx + 1
+            y = broom.ly + (des.rng.rn2(1 + broom.hy - broom.ly) if pos == -1 else pos)
+            if not _isok(des.map, x + 1, y) or is_obstructed(
+                des.map.tile_at((x + 1, y)).typ
+            ):
+                continue
+        if okdoor(des.map, x, y):
+            placed = True
+            break
+    if not placed:
+        return  # C: impossible("create_door: Can't find a proper place!")
+    if not set_levltyp(
+        des.map, x, y, TerrainType.SDOOR if secret else TerrainType.DOOR
+    ):
+        return
+    des.map.tile_at((x, y)).door_mask = DoorMask(mask)
+    des.splev_map.add((x, y))
+
+
+def search_door(
+    map_: Map, croom: Room, wall: int, cnt: int
+) -> Optional[Tuple[int, int]]:
+    """C: search_door (2492-2541) -- the cnt-th door along `wall` of
+    `croom` (C's x / y out-parameters become the answer)."""
+    if wall == W_SOUTH:
+        dx, dy, xx, yy = 1, 0, croom.lx, croom.hy + 1
+    elif wall == W_NORTH:
+        dx, dy, xx, yy = 1, 0, croom.lx, croom.ly - 1
+    elif wall == W_EAST:
+        dx, dy, xx, yy = 0, 1, croom.hx + 1, croom.ly
+    elif wall == W_WEST:
+        dx, dy, xx, yy = 0, 1, croom.lx - 1, croom.ly
+    else:
+        raise ValueError("search_door: Bad wall!")  # C: panic 2527
+    while xx <= croom.hx + 1 and yy <= croom.hy + 1:
+        if 0 <= xx < map_.width and 0 <= yy < map_.height:
+            tile = map_.tile_at((xx, yy))
+            if is_door(tile.typ) or tile.typ == TerrainType.SDOOR:
+                if cnt <= 0:  # C: if (cnt-- <= 0) return TRUE
+                    return (xx, yy)
+                cnt -= 1
+        xx += dx
+        yy += dy
+    return None
+
+
+_STEP_OUT: Dict[int, Tuple[int, int]] = {
+    W_NORTH: (0, -1),
+    W_SOUTH: (0, 1),
+    W_WEST: (-1, 0),
+    W_EAST: (1, 0),
+}
+
+
+def _create_corridor(
+    des: Des, src: Tuple[int, int, int], dest: Tuple[int, int, int]
+) -> None:
+    """C: create_corridor (2671-2726) -- dig between two rooms' doors.
+
+    A srcroom of -1 is C's random-corridors arm (makecorridors).  The
+    port hands makecorridors a fresh smeq list (every room its own
+    component): the level's rooms came from des.room, which does not
+    carry C's gs.smeq[] (a named divergence).
+    """
+    if src[0] == -1:
+        makecorridors(des.map, des.rng, des.world.lev, list(range(len(des.map.rooms))))
+        return
+    if src[2] in (W_ANY, W_RANDOM) or dest[2] in (W_ANY, W_RANDOM):
+        raise ValueError("create_corridor to/from a random wall")  # C: 2686
+    if not 0 <= src[0] < len(des.map.rooms):
+        raise ValueError("create_corridor: no such room")  # C: bad index
+    org = search_door(des.map, des.map.rooms[src[0]], src[2], src[1])
+    if org is None:
+        return
+    if dest[0] != -1:
+        if not 0 <= dest[0] < len(des.map.rooms):
+            raise ValueError("create_corridor: no such room")
+        destp = search_door(des.map, des.map.rooms[dest[0]], dest[2], dest[1])
+        if destp is None:
+            return
+        ox, oy = _STEP_OUT[src[2]]
+        dxo, dyo = _STEP_OUT[dest[2]]
+        org = (org[0] + ox, org[1] + oy)
+        destp = (destp[0] + dxo, destp[1] + dyo)
+        dig_corridor(
+            des.map,
+            des.rng,
+            des.world.lev,
+            org,
+            destp,
+            False,
+            TerrainType.CORR,
+            TerrainType.STONE,
+        )
+
+
+def _corridor_end(params: Dict[str, Any], prefix: str) -> Tuple[int, int, int]:
+    """One end of C's corridor struct (room / door / wall)."""
+    room_key, door_key = prefix + "room", prefix + "door"
+    if room_key not in params or door_key not in params:
+        raise ValueError(f"des.corridor needs {room_key} and {door_key}")
+    return (
+        int(params[room_key]),
+        int(params[door_key]),
+        _table_option(params, prefix + "wall", "all", _WALL_DIRS),
+    )
+
+
+def corridor(des: Des, **params: Any) -> None:
+    """C: lspo_corridor (4538-4564) -- dig a corridor between two
+    rooms: srcroom / srcdoor / srcwall and destroom / destdoor /
+    destwall (C's walldirs table; "all" is the default)."""
+    _create_corridor(des, _corridor_end(params, "src"), _corridor_end(params, "dest"))
+
+
+def random_corridors(des: Des) -> None:
+    """C: lspo_random_corridors (4567-4584) -- C's makecorridors()
+    over every room the level program made (the -1 corridor)."""
+    _create_corridor(des, (-1, -1, -1), (-1, -1, -1))
 
 
 # ------------------------------------------------------------
