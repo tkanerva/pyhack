@@ -18,10 +18,13 @@ the eater; m_move's monmove.c 1745 ptr re-read CLOSED as a
 VERIFIED-NO-OP) LANDED as Wave 138, and the dogfood polyfood MANFOOD
 arm (dog.c 1076-1079 -- a mtame > 1 non-starving pet CONSIDERS a
 polyfood corpse; the cham lands through the Wave-137 delegate) LANDED
-as Wave 139.
+as Wave 139, and m_lined_up's Upolyd-concealment arm (mthrowu.c
+1385-1389 -- a polymorphed hero is NOT lined up on an rn2(25) roll;
+the u.uundetected / U_AP_TYPE disjuncts stay behind the new
+`hero-disguise` token) LANDED as Wave 140.
 The leftovers stay open and are tracked in HANDOFF §5:** the
-remaining per-module Upolyd arms (mthrowu / invent + the dogmove
-vampshifter rows) + the remaining
+remaining per-module Upolyd arms (invent + the dogmove vampshifter
+rows) + the remaining
 "no polymorph" docstring closures
 across the tree (each lands as its caller needs it -- §4 item 10's
 own rule), the `#monster` abilities and the controlled path (§8's

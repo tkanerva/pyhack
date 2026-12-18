@@ -45,7 +45,11 @@ functions of PLAN-THROW.md §1.2 name their owning waves):
   / miss-return arms (the ``rn2(2)`` + ``rnd(3)`` self-damage), the
   loud-snap fail arm and the notcaught floor chain;
 - ``linedup`` (1329-1373) and ``m_lined_up`` / ``lined_up``
-  (1375-1401); the ``linedup_callback`` predicate (1294-1327) and
+  (1375-1401) -- including the Upolyd-concealment arm (1385-1389,
+  Wave 140: the polymorphed hero is NOT lined up on a 24/25 roll;
+  ``u.uundetected`` / ``U_AP_TYPE`` stay named skips -- no hero
+  disguise / undetect state in the port);
+  the ``linedup_callback`` predicate (1294-1327) and
   the ``blocking_terrain`` predicate (1281-1288) live in
   ``core.bhit`` -- the one home (phase A item 3, C has it twice);
 - ``thrwmu`` (1173-1264): the decision -- wield if needed,
@@ -153,7 +157,7 @@ Deliberate divergences (PLAN-THROW.md §5 + phase G's own):
 - **The remembered hero position is the live one** (§3.12 / §5.13):
   ``mux`` / ``muy`` are ``hero.pos``.
   SKIP: mthrowu.c 1255-1259 — needs hero-position-memory — the ``URETREATING`` roll (needs ``u.ux0``, the remembered hero square; a lined-up monster always throws)
-  SKIP: mthrowu.c 1385-1389 — needs poly — ``m_lined_up``'s Upolyd-concealment arm (no polymorph)
+  SKIP: mthrowu.c 1386-1387 — needs hero-disguise — the Upolyd-concealment arm's ``u.uundetected`` / ``U_AP_TYPE`` disjuncts (no hero disguise / undetect state; the polymorphed half landed, Wave 140)
 - **``thitu``'s specials reduce**: the acid-resistance and
   silver-sears lines (no resistances yet -- the damage itself still
   applies), the ``potionhit`` arm (no potion contents; a potion thrown
@@ -194,6 +198,7 @@ from .events import (
 )
 from .hacklib import dist2, distmin, is_blind, sgn
 from .hacklib_inflection import an, makeplural
+from .rules import is_polymorphed  # C: Upolyd (the computed form-row read)
 from .mondata import (
     M_SEEN_REFL,
     bigmonst,
@@ -402,14 +407,27 @@ def linedup(world: World, from_pos: Pos, to_pos: Pos) -> bool:
     return False
 
 
-def m_lined_up(world: World, mon: Monster) -> bool:
+def m_lined_up(world: World, mon: Monster, rng=None) -> bool:
     """C: lined_up (mthrowu.c 1397-1401) over the
     staticfn ``m_lined_up`` 1375-1393: is this monster in position to
     use a ranged attack on the hero?  The ``mux`` / ``muy`` read is the
-    LIVE hero position (§5.13).
+    LIVE hero position (§5.13).  The Upolyd-concealment arm (C
+    1384-1388, Wave 140): a POLYMORPHED hero is NOT lined up on a
+    ``rn2(25)`` roll -- the hero concealment "trumps monst awareness".
+    The ``rng`` parameter carries that die; a caller WITHOUT an rng
+    (the draw-free search hook, monmove's ``_in_line``) answers the
+    arm FALSE (always lined up -- the no-die reading).
     SKIP: mthrowu.c 1380-1383 — needs boulders — the ``ignore_boulders`` head (the throws_rocks / WAN_STRIKING pack test; no rock throwers in the subset)
-    SKIP: mthrowu.c 1385-1389 — needs poly — the Upolyd-concealment arm (the same row as ``m_lined_up``'s).
+    SKIP: mthrowu.c 1386-1387 — needs hero-disguise — the arm's ``u.uundetected`` / ``U_AP_TYPE`` disjuncts (no hero disguise / undetect state in the port; the polymorphed half landed, Wave 140).
     """
+    if world.hero.is_hero and is_polymorphed(world.hero):
+        # C 1385: `utarget && Upolyd && rn2(25)` -- Python's `and`
+        # short-circuits the same way: the die is spent ONLY on a
+        # polymorphed hero.  C's disjunct tail (`u.uundetected ||
+        # (U_AP_TYPE != M_AP_NOTHING && U_AP_TYPE != M_AP_MONSTER)`)
+        # reduces to FALSE (the two named hero-disguise skips).
+        if rng is not None and not _rn2(rng, 25):
+            return False
     return linedup(world, mon.pos, world.hero.pos)
 
 
@@ -674,7 +692,9 @@ def spitmm(
     # None-ness through ``tgt`` so mypy narrows (the breamm pattern)
     tgt = mtarg if mtarg is not None else world.hero
     if not (
-        m_lined_up(world, mon) if mtarg is None else m_lined_up_mon(world, mon, tgt)
+        m_lined_up(world, mon, rng)
+        if mtarg is None
+        else m_lined_up_mon(world, mon, tgt)
     ):
         return
     # C 1037-1049: the adtyp picks the venom; C's default arm (the
@@ -822,7 +842,7 @@ def breamm(
     utarget = mtarg is None
     hero = world.hero
     typ = get_atkdam_type(mattk.adtyp, rng)
-    lined = m_lined_up(world, mon) if utarget else m_lined_up_mon(world, mon, tgt)
+    lined = m_lined_up(world, mon, rng) if utarget else m_lined_up_mon(world, mon, tgt)
     if not lined:
         return M_ATTK_HIT  # C: not lined up -> the tail return
     if mon.mcan:
@@ -1701,7 +1721,9 @@ def thrwmu(
         # SKIP: mthrowu.c 1244 — needs vision — the couldsee(mtmp) disjunct of the aklys range gate (no per-monster sight; the dist2 test stands alone)
         if dist2(mon.pos, hero.pos) > arw.range:
             return
-    if not m_lined_up(world, mon):
+    # C 1255's `lined_up(mtmp)` gate spends the Upolyd-concealment
+    # die (Wave 140) -- the URETREATING roll itself stays a named skip
+    if not m_lined_up(world, mon, rng):
         return
     mwep = mon_wielded(world, mon)  # C 1261: re-read (the wield may
     # have changed hands above)

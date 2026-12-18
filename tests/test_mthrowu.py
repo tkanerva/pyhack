@@ -65,6 +65,7 @@ from conftest import (
     assert_item_locations,
     equip,
     make_hero,
+    make_hero_poly,
     make_monster,
     make_world,
 )
@@ -382,6 +383,67 @@ def test_linedup_straight_diagonal_and_out_of_line():
     g.pos = (10, 4)
     w.hero.pos = (6, 4)
     assert not linedup(w, g.pos, w.hero.pos)
+
+
+def test_upolyd_concealment_the_polymorphed_hero_is_not_lined_up():
+    """C: m_lined_up's Upolyd-concealment arm (1384-1388, Wave 140):
+    `utarget && Upolyd && rn2(25) && (u.uundetected || U_AP_TYPE
+    disguise)` -> FALSE.  The u.uundetected / U_AP_TYPE disjuncts stay
+    named skips (the `hero-disguise` token -- no hero disguise state
+    in the port), so the port's arm fires on the polymorph alone.
+
+    The die is spent ONLY on a polymorphed hero (C's `&&` short-
+    circuits): a human hero answers with an EMPTY rng (the tripwire),
+    and so does the no-rng caller shape (monmove's draw-free search
+    hook reads always-lined-up -- its docstring records the reading).
+    A polymorphed hero at preset 0 of rn2(25) is NOT lined up even
+    though the line is clear; at preset 1 the arm falls through and
+    the clear line answers lined up."""
+    w = make_world(hero=make_hero(pos=(6, 4)))
+    g = _goblin(pos=(10, 4))  # straight east, dist 4, clear line
+    w.actors[g.id] = g
+    # a human hero spends NO die (the short-circuit) and stays lined up
+    assert m_lined_up(w, g, SeqRng())
+    assert m_lined_up(w, g)  # the no-rng caller shape (monmove's hook)
+    # the polymorphed hero: the die is the gate
+    w.hero.mdata = MONS[PM_NAMES.index("kobold")]
+    w.hero.mnum = PM_NAMES.index("kobold")
+    assert not m_lined_up(w, g, SeqRng(0))  # rn2(25) == 0 -> concealed
+    assert m_lined_up(w, g, SeqRng(1))  # the arm falls through
+
+
+def test_thrwmu_concealed_by_the_polymorph_neither_throws_nor_draws():
+    """C: thrwmu's lined_up gate (1255) spends the Upolyd-concealment
+    die -- a polymorphed hero on a preset 0 of rn2(25) is NOT lined up,
+    so the goblin never monshoots.  The empty SeqRng tail is the
+    tripwire: the concealment die is the ONLY draw (a concealed
+    monster draws nothing else -- the volley's announce line never
+    fires).  The dagger is WIELDED (the wielded goblin shape -- a
+    pack-only goblin never reaches the lined_up gate, and that shape
+    SURVIVED the arm-neuter mutation: the Wave-139 masked-pin rule).
+    The same fixture with a preset 1 (the arm falls through) DOES
+    throw -- the control run that pins the gate's other side."""
+    w = make_world(hero=make_hero_poly(pos=(6, 4), hp=100, stuck=0))
+    g = _goblin(pos=(10, 4))
+    w.actors[g.id] = g
+    daggers = equip(w, g, _item(ObjType.DAGGER, quan=3), wield=True)
+    rng = SeqRng(0)
+    ev = _drive(w, rng, thrwmu(w, g, rng))
+    assert ev == []
+    assert not any("throws" in t or "shoots" in t for t in texts(ev))
+    assert daggers.quan == 3  # the pack untouched: never thrown
+    # the control: preset 1 (rn2(25) != 0) falls through the arm --
+    # the goblin DOES throw (the gate's other side, the unmasked half)
+    w2 = make_world(hero=make_hero_poly(pos=(6, 4), hp=100, stuck=0))
+    g2 = _goblin(pos=(10, 4))
+    w2.actors[g2.id] = g2
+    equip(w2, g2, _item(ObjType.DAGGER, quan=3), wield=True)
+    # draws after the concealment die (preset 1): monmulti's rnd(3)
+    # (preset 1 = one shot), then the volley's own draws -- preset 20
+    # is a thitu MISS, the last preset the mulch roll (rn2(3), 0)
+    rng2 = SeqRng(1, 1, 20, 0)
+    ev2 = _drive(w2, rng2, thrwmu(w2, g2, rng2))
+    assert any("throws a dagger at you!" in t for t in texts(ev2))
 
 
 def test_thrwmu_unarmed_goblin_draws_nothing_and_does_nothing():

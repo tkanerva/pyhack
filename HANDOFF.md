@@ -13,101 +13,65 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 139 -- the dogfood polyfood MANFOOD arm
-LANDED + their paperwork, 2892 green).  The session executed §5's
-item 0: dogmove's `SKIP: dog.c 1076-1079 -- needs poly` (C's
-dogfood CORPSE arm's `else if (polyfood(obj) && mon->mtame > 1 &&
-!starving) return MANFOOD;` -- the polyfood corpse a non-starving,
-non-fresh pet CONSIDERS).  **What landed:** `dogfood`'s CORPSE arm
-gained the C 1076-1079 `else if` between the POISON arms and the
-vegan arm -- `monmove._polyfood(item)` (the SAME AD_POLY-row
-predicate mon.c 1421's consume arm cham's on; the port's `_polyfood`
-docstring records the cham-table approximation) + the
-`mon.mtame > 1` gate (C's "abused" half) + `not starving`, returning
-MANFOOD; the cham itself is the Wave-137 delegate's (`dog_eat`'s
-consume arm, C 343 -> `_m_consume_obj` -> newcham behind the
-`can_polymorph` gate).  **Tests (suite 2889 -> 2892 green, three new
-pins in `tests/test_dogeat.py`):** the rank pin (the genetic-engineer
-corpse is MANFOOD for a mtame-2 pet, CADAVER for a fresh mtame-1 pet
-and for a starving one); the end-to-end cham pin (the in-sight shape:
-the `_fill_sight` + IN_SIGHT recipe, the dog cham's into the giant
-ant -- preset 0 -- carrying C's "turns into a giant ant!" NC_SHOW_MSG
-line; the pet SURVIVES -- the ant's m_lev-0 HP floor roll + the
-fraction cap keep it alive, so the tripwire is the cham's WORLD
-state); the refusal twin (the Wave-137 DRAW-FREE-stream shape: the
-whole band genocided, the one-preset stream is the tripwire).  The
-fixture needed a NEW helper (`_pet_resisting_poison`, the
-`dataclasses.replace` shape): the genetic engineer row carries
-M1_POIS too, so C 1073-1074's `poisonous && !resists_poison` POISON
-arm fires FIRST unless the eater's row carries MR_POISON.  **Mutation
-check (the strengthened-pin lesson, twice): the arm-neuter mutation
-was caught by the rank pin alone at first -- the cham pin SURVIVED
-(its `not died` assert is masked: a neutered pet never cham's, and a
-surviving cham is silent on an out-of-sight fixture); the pin was
-STRENGTHENED with the in-sight recipe + the NC_SHOW_MSG line assert;
-the neuter then failed BOTH pins.  Restore -> green.**  Mypy clean
-(188 files), flake8 + black clean.  Ledger: 1659 -> **1657 rows**
-(TWO closed: `dog.c 1076-1079` sat in the function docstring's SKIP
-block AND at the code site), tokens UNCHANGED at 422 (`poly` stays
-alive -- the dogmove vampshifter rows (1093-1096 / 811-820, the
-missing `cham` field -- likely named divergences) + mthrowu's
-`m_lined_up` concealment arm (mthrowu.c 1385-1389, TWO rows: the
-module docstring + the function docstring) + invent's
-`hack.c 4313-4323` weight_cap Upolyd arms are still open).  `LANDED_SYSTEMS`
+**Current tree state (Wave 140 -- the m_lined_up Upolyd-concealment
+arm LANDED + the paperwork, 2894 green).  The session executed §5's
+item 0: mthrowu's `SKIP: mthrowu.c 1385-1389 -- needs poly` (C's
+`m_lined_up`'s Upolyd-concealment arm -- "hero concealment usually
+trumps monst awareness of being lined up").  **What landed:**
+`m_lined_up` gained the C 1384-1388 arm -- the gate reads
+`rules.is_polymorphed(world.hero)` (the computed form-row read) and
+spends `_rn2(rng, 25)` (preset 0 -> NOT lined up); C's disjunct tail
+(`u.uundetected` / `U_AP_TYPE` disguise) reduces to FALSE -- NO hero
+disguise / undetect state in the port, a NEW `hero-disguise` ledger
+token (TWO rows: the module docstring's divergence bullet + the
+function docstring).  `m_lined_up` gained an OPTIONAL `rng`
+parameter: the three rng-carrying callers (`thrwmu` 1255's gate,
+`spitmm` 1032, `breamm` 1098) pass it; the no-rng caller (monmove's
+`_in_line`, the draw-free search hook) answers the arm FALSE --
+ALWAYS lined up, the no-die reading, recorded at the site (C's search
+path spends the die too, but the hook's pins pin the draw-free
+short-circuit -- a named divergence, not silent).  Python's `and`
+short-circuits like C's: the die is spent ONLY on a polymorphed hero,
+every existing human-hero stream is byte-identical (the suite stayed
+green with NO re-ground).  **Tests (suite 2892 -> 2894 green, two new
+pins in `tests/test_mthrowu.py`):** the direct pin (the human hero
+answers with an EMPTY SeqRng -- the short-circuit tripwire -- and
+with no rng; the polymorphed hero at preset 0 of rn2(25) is NOT lined
+up on a CLEAR line, at preset 1 the arm falls through); the
+end-to-end thrwmu pin (the WIELDed-dagger goblin at a polymorphed
+hero: preset 0 -> nothing thrown, the empty stream + the untouched
+pack are the tripwires; the preset-1 CONTROL run DOES throw -- the
+gate's other side).  `make_hero_poly`'s `stuck=0` keeps the stream
+clean (the Wave-134 rule).  **Mutation check (the Wave-139
+masked-pin lesson, again): the arm-neuter mutation was caught by the
+direct pin alone at first -- the end-to-end pin SURVIVED: its goblin
+carried the dagger in its PACK, so the wield gate (C 1184-1189, no
+`weapon_check` set) returned BEFORE the lined_up gate and the arm was
+never reached; the pin was STRENGTHENED with the wielded-goblin shape
+(`equip(..., wield=True)`) + the preset-1 control run; the neuter then
+failed BOTH pins (the second via the IndexError tripwire).  Restore
+-> green.**  Mypy clean (188 files), flake8 + black clean.  Ledger:
+**1657 rows UNCHANGED** (TWO closed: `mthrowu.c 1385-1389 -- needs
+poly`; TWO opened: `mthrowu.c 1386-1387 -- needs hero-disguise`),
+tokens 422 -> **423** (`hero-disguise` added to `KNOWN_NEED_TOKENS`;
+`poly` stays alive -- invent's `hack.c 4313-4323` weight_cap arms +
+the dogmove vampshifter rows (1093-1096 / 811-820, the missing `cham`
+field -- likely named divergences) are the LAST `poly` work).  `LANDED_SYSTEMS`
 UNCHANGED -- deliberately, same rule.  Paperwork: CHANGES.md Wave
-139, PLAN-POLYMORPH's status header, ARCHITECTURE.md queue item 4,
+140, PLAN-POLYMORPH's status header, ARCHITECTURE.md queue item 4,
 done/README.md's PLAN-POLYMORPH row.
 
-**Wave 138 and earlier (the monmove / meatobj polymorph
-re-read arms, 2889 green): the session
-executed §5's item 1's first remaining per-module Upolyd arm:
-monmove's re-read lines -- `SKIP: mon.c 1636-1638 -- needs poly`,
-`SKIP: mon.c 1717-1718 -- needs poly` and `SKIP: monmove.c 1745 --
-needs poly`.  C's `meatobj` saves `original_ptr = mtmp->data` (1549)
-and after EACH devour runs `ptr = mtmp->data; if (ptr != original_ptr)
-return !ptr ? 2 : 1;` (1636-1638); `meatcorpse` carries the identical
-re-read at 1716-1718; `m_move` re-reads `mtmp->data` after mintrap at
-1745.  **What landed:** `meatobj` / `meatcorpse` save `original_ptr =
-mon.mdata` up front and after `_m_consume_obj` return `(events, 2)`
-when `mon.mdata is not None and mon.mdata is not original_ptr` -- C's
-`res == 2` early exit; the postmov caller's `res >= 2` arms (C
-1673-1674, already ported) turn it into MMOVE_DIED.  The `!ptr ? 2 : 1`
-half is a NAMED DIVERGENCE at both sites (the port's `Monster.mdata`
-is never NULLed by a cham -- C's forced-off-level shape is unmodelled).
-The `monmove.c 1745` row closed as a **VERIFIED-NO-OP** (the HANDOFF's
-own hypothesis, confirmed at the C site: C's re-read exists only
-because C carries a stale `ptr` local; the port reads `mon.mdata` live
-at every row-read site -- there is no stale state to re-read; no
-code).  **Tests (suite 2888 -> 2889 green):** the new pin
-`test_polyfood_cham_re_read_exits_the_loop_with_two` (the Wave-137
-cham fixture -- the cube, the genetic-engineer corpse, the ant pick:
-WITHOUT the re-read the loop walks on and returns 1, so the 2 is the
-ONLY observable; the hero is NOT in sight on that fixture, so the
-devour line is C 1630-1632's slurping hear line).  **The two Wave-137
-cham pins were RE-GROUNDED 1 -> 2 in the same commit** (the house
-rule: C wins -- C's meatobj returned 2 on exactly this fixture; the
-pre-Wave-138 pins pinned the port's MISSING arm, documented at the
-sites).  The refusal pin stays at 1 (the refused cham leaves `mdata`
-untouched).  **Mutation check: re-read-neuter -> all THREE cham pins
-caught (the walk-on return 1); restore -> green.**  Mypy clean (188
-files), flake8 + black clean.  Ledger: 1665 -> **1659 rows** (SIX
-closed: `mon.c 1636-1638` and `mon.c 1717-1718` -- prose + function
-docstring + code site each, the standing duplicate-row shape -- and
-`monmove.c 1745` -- prose + code site), tokens UNCHANGED at 422
-(`poly` stays alive -- dogmove / mthrowu / invent are still open).
-`LANDED_SYSTEMS` UNCHANGED -- deliberately, same rule.  Paperwork:
-CHANGES.md Wave 138, PLAN-POLYMORPH's status header, ARCHITECTURE.md
-queue item 4, done/README.md's PLAN-POLYMORPH row.
+**Wave 139 and earlier (the dogfood polyfood MANFOOD arm, 2892
+green; the monmove / meatobj polymorph re-read arms, 2889 green --
+the res == 2 early-exit template; the m_consume_obj polyfood / slimer
+newcham arm, 2888 green -- the gated-delegate template; the genocide
+scroll's Unchanging exemption, 2885 green -- the silent-state-arm
+template; the death ray's form immunity, 2883 green -- the
+MESSAGE-ARM template; the polymorph kick-attack loop, 2881 green --
+the VOLLEY template):** see CHANGES.md's entries.
 
-**Wave 137 and earlier (the m_consume_obj polyfood / slimer newcham
-arm, 2888 green -- the GATED-DELEGATE template: the `can_polymorph`
-gate + the C-parameter-carrying `newcham` (its `mntmp` /
-NC_SHOW_MSG parameters), the DRAW-FREE-stream refusal pin; the
-`newcham` callers; the genocide scroll's Unchanging exemption, 2885
-green -- the SILENT-state-arm template; the death ray's form immunity,
-2883 green -- the MESSAGE-ARM template; the polymorph kick-attack
-loop, 2881 green):** see CHANGES.md's entries.  (Wave 134's short
-form: a polymorphed hero whose
+**Wave 134 and earlier (the polymorph kick-attack loop's short
+form): a polymorphed hero whose
 form carries AT_KICK attacks kicks WITH THE FORM's attacks --
 C REPLACES the encumbrance / block / kickdmg half.  What landed: `kick._poly_kick_monster` (the
 loop: the to-hit base ONCE for the whole volley through
@@ -177,8 +141,9 @@ small wave with a new `needs` token (add it to `KNOWN_NEED_TOKENS` +
 the pinned count).
 
 **Next:** the remaining per-module Upolyd arms --
-monmove / dogmove / mthrowu / invent (§5 item 1's list; zap.py's arm
-CLOSED as Wave 135, scrolls.py's Unchanging row CLOSED as Wave 136) --
+invent + the dogmove vampshifter rows (§5 item 1's list; zap.py's arm
+CLOSED as Wave 135, scrolls.py's Unchanging row CLOSED as Wave 136,
+mthrowu's concealment arm CLOSED as Wave 140) --
 then the rest of the queue.  The candidate
 shortlist is `tools/list_skips.py --retired` (the histogram is in
 Wave 118's CHANGES entry).
@@ -210,8 +175,20 @@ tripwire fails otherwise).
    writing its row (the index's `span` arrays are exact; the module
    docstrings' spans are NOT -- Waves 105/106/107 each found a
    batch of one-line drifts).
-1. The Wave-139 dogfood polyfood MANFOOD arm (`dogfood`'s CORPSE
-   `else if`) is the TEMPLATE for a RANK-arm that only makes an
+1. The Wave-140 Upolyd-concealment arm (`m_lined_up`'s
+   `rn2(25)` gate) is the TEMPLATE for a CONJUNCT-GATE arm whose C
+   tail carries unported STATE: the ported conjunct reads the computed
+   `rules.is_polymorphed`, the unported disjuncts (`u.uundetected` /
+   `U_AP_TYPE`) reduce to FALSE behind a named token, and an OPTIONAL
+   `rng` parameter carries the die -- a no-rng caller answers the arm
+   FALSE (the no-die reading, named at the site).  Its pin is the
+   short-circuit tripwire (a human hero + an EMPTY rng proves the die
+   is spent only on the polymorph) + a CONTROL run of the gate's
+   OTHER side; the end-to-end pin needs the WIELDed-actor shape (a
+   pack-only actor never reaches a post-wield gate -- the Wave-139
+   masked-pin rule, third confirmation).  The Wave-139 dogfood
+   polyfood MANFOOD arm (`dogfood`'s CORPSE `else if`) is the
+   TEMPLATE for a RANK-arm that only makes an
    existing delegate REACHABLE: the gate reads the SAME predicate the
    delegate cham's on (`monmove._polyfood`), so the arm needs no new
    machinery -- and the fixture lesson is the row-priority trap (the
@@ -552,6 +529,19 @@ tripwire fails otherwise).
   the `_pet_resisting_poison` helper in tests/test_dogeat.py is the
   shape (the frozen row through `dataclasses.replace`, mnum / mdata
   set TOGETHER).**
+- **A PACK-only actor never reaches a post-wield gate (Wave 140, the
+   Wave-139 masked-pin rule, third confirmation): the thrwmu
+   concealment pin's first shape carried the dagger in the goblin's
+   PACK with no `weapon_check` set -- the wield gate (C 1184-1189,
+   `mon_wield_item` -> select_rwep -> None -> return) fired BEFORE
+   the lined_up gate, so the arm-neuter mutation SURVIVED.  The fix:
+   the WIELDed shape (`equip(w, g, item, wield=True)` -- the Wave-74
+   throw pin's fixture) + a CONTROL run of the gate's OTHER side (the
+   preset that falls through the arm DOES throw -- the unmasked half).
+   And the short-circuit pin's shape: a HUMAN hero + an EMPTY SeqRng
+   proves the die is spent ONLY on the polymorphed hero (C's `&&`
+   short-circuit) -- the tripwire costs nothing and pins the draw
+   order's precondition.**
 
 ## 5. Next steps
 
@@ -561,22 +551,20 @@ loop (Wave 134) + the death ray's form immunity (Wave 135) + the
 genocide scroll's Unchanging exemption (Wave 136) + the m_consume_obj
 polyfood / slimer newcham arm (Wave 137) + the monmove / meatobj
 polymorph re-read arms (Wave 138) + the dogfood polyfood MANFOOD
-arm (Wave 139) LANDED, 2892 green;
+arm (Wave 139) + the m_lined_up Upolyd-concealment arm (Wave 140)
+LANDED, 2894 green;
  CHANGES.md carries the wave records.  What is LEFT, in order:**
 
-0. **The next arm is mthrowu's `mthrowu.c 1385-1389 -- needs poly`
-   (`m_lined_up`'s Upolyd-concealment arm)** -- C's `m_lined_up`
-   answers FALSE for a polymorphed monster whose form CONCEALS it (the
-   ranged-attack gate).  The port's `core/mthrowu.py` carries the row
-   in BOTH the module docstring AND the `m_lined_up` function
-   docstring -- TWO ledger rows; C-check the span against
-   `nethack_index/symbols/mthrowu.json` before writing.  Then
-   invent's weight_cap Upolyd arms (`hack.c 4313-4323 -- needs poly`,
-   the nymph / cwt / size scaling -- `invent.weight_cap`'s docstring +
-   the module SKIP block carry it).  The dogmove vampshifter rows
+0. **The next arm is invent's `hack.c 4313-4323 -- needs poly`
+   (`weight_cap`'s Upolyd arms)** -- the nymph / cwt / size scaling
+   (C-check the span against `nethack_index/symbols/hack.json` before
+   writing; the row sits in `invent.weight_cap`'s docstring + the
+   module SKIP block).  Then the dogmove vampshifter rows
    (dog.c 1093-1096 / 811-820) need the `cham` field the table still
    lacks -- close them as NAMED DIVERGENCES (no code); that is the
-   LAST `poly`-token work after mthrowu / invent.
+   LAST `poly`-token work after invent.  When the last `poly` row
+   closes, `polymorph` / `poly` enter `LANDED_SYSTEMS` (the Wave-118
+   rule: the oracle-map test fails on a key with no rows).
 1. **The per-module Upolyd arms + the "no polymorph" docstring
    closures** -- the plan's §4 item 10 rule: each arm lands as its
    caller needs it, and the docstring line becomes "polymorph is
@@ -585,8 +573,11 @@ arm (Wave 139) LANDED, 2892 green;
    dogmove's polyfood MANFOOD arm is CLOSED as Wave 139 (the
    `dog.c 1076-1079` rows closed -- the arm reads `monmove._polyfood`
    and the cham lands through the Wave-137 delegate); monmove's
-   re-reads are CLOSED as Wave 138.  So what is left is: mthrowu's
-   `m_lined_up` concealment arm (mthrowu.c 1385-1389, TWO rows),
+   re-reads are CLOSED as Wave 138; mthrowu's `m_lined_up`
+   concealment arm is CLOSED as Wave 140 (the `mthrowu.c 1385-1389`
+   rows closed -- the arm reads `rules.is_polymorphed` + the
+   optional-rng die; the `u.uundetected` / `U_AP_TYPE` disjuncts
+   stay behind the `hero-disguise` token).  So what is left is:
    invent's `hack.c 4313-4323` weight_cap arms, and the dogmove
    vampshifter rows (the 1093-1096 garlic `is_vampshifter` disjunct
    and the 811-820 level-upgrade arm need the `cham` field, which the
@@ -610,6 +601,17 @@ arm (Wave 139) LANDED, 2892 green;
    function, and the ring / `#adjust` / loot-menu residue.  The L3
    trampoline (`mmove` / `_monster_turn` as generators) stays
    deliberately deferred (PLAN-MHITM-PURE.md §6).
+
+**Wave-140 fixture notes (for the next polymorph-adjacent wave):**
+the concealment pin's hero is `make_hero_poly(pos=(6, 4), hp=100,
+stuck=0)` (the `stuck=0` keeps the SeqRng clean -- the pit die is not
+drawn on the thrwmu path); the polymorph on a make_hero hero can also
+be set by hand (`w.hero.mdata = MONS[PM_NAMES.index("kobold")]` +
+`mnum` TOGETHER -- the mnum / mdata pair rule).  The thrower is the
+WIELDed goblin (`equip(w, g, _item(ObjType.DAGGER, quan=3),
+wield=True)`); the stream after the concealment die is monmulti's
+rnd(3) -> dmgval rnd(4) -> thitu rnd(20) -> the mulch roll rn2(3)
+(the Wave-74 throw pin's preset shape).
 
 **Wave-139 fixture notes (for the next polymorph-adjacent wave):**
 the dogfood polyfood fixture is the DOG (mtame 2) eating a GENETIC

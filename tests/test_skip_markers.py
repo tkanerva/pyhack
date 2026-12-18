@@ -75,11 +75,20 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1659), tokens=%d (pinned 422), malformed=%d" % (
+    facts = "rows=%d (pinned 1657), tokens=%d (pinned 423), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
     )
+    # Wave 140 (m_lined_up's Upolyd-concealment arm) CLOSED TWO rows:
+    # `mthrowu.c 1385-1389 -- needs poly` (the module docstring's
+    # divergence bullet + the m_lined_up function docstring) -- the
+    # polymorphed hero is NOT lined up on an rn2(25) roll now.  The
+    # token count went UP by ONE: the arm's u.uundetected / U_AP_TYPE
+    # disjuncts stay behind a NEW `hero-disguise` token (two rows:
+    # the module docstring + the function docstring), and the `poly`
+    # token stays alive through the remaining per-module Upolyd rows
+    # (invent's weight_cap + the dogmove vampshifter rows).
     # Wave 139 (the dogfood polyfood MANFOOD arm) CLOSED TWO rows:
     # `dog.c 1076-1079 -- needs poly` (the function docstring's SKIP
     # block + the code site) -- the arm now reads monmove._polyfood
@@ -119,7 +128,7 @@ def test_the_ledger_size_is_pinned():
     # are the new tokens; luck / caitiff / utrap-type / encumber-msg
     # already existed) and _missum's wake row, plus the loop's
     # passive / paralysis call sites.
-    assert len(skips) == 1657 and len(tokens) == 422 and bad == [], facts
+    assert len(skips) == 1657 and len(tokens) == 423 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

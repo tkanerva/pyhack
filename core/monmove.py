@@ -2809,7 +2809,12 @@ def _in_line(world: World, mon: Monster) -> bool:
     is the arm's intent).  The hero's flat ustr stands for ACURRSTR
     (the standing no-STR18 rule, core.kick's precedent).  The
     `lined_up` half itself lives in core.mthrowu (local import: the
-    mthrowu -> monmove cycle is broken at the call site)."""
+    mthrowu -> monmove cycle is broken at the call site).  C's
+    Upolyd-concealment die (mthrowu.c 1385, Wave 140) is NOT spent
+    here: the search hook's draw-free tripwire (C's lined_up call in
+    the search path spends the die too, but the hook's pins pin the
+    draw-free short-circuit -- a polymorphed hero keeps the search
+    skip; the no-rng reading, the always-lined-up answer)."""
     from .mthrowu import m_lined_up  # local import: mthrowu imports monmove
 
     if not m_lined_up(world, mon):

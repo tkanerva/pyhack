@@ -822,8 +822,12 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    polyfood MANFOOD arm LANDED in Wave 139 (dog.c 1076-1079 -- a
    mtame > 1 non-starving pet CONSIDERS a polyfood corpse; the cham
    lands through the Wave-137 delegate; the `dog.c 1076-1079 -- needs
-   poly` rows are CLOSED); what is
-   left is the per-module Upolyd arms (mthrowu / invent + the dogmove
+   poly` rows are CLOSED), and m_lined_up's Upolyd-concealment arm
+   LANDED in Wave 140 (mthrowu.c 1385-1389 -- a polymorphed hero is
+   NOT lined up on an rn2(25) roll; the `mthrowu.c 1385-1389 -- needs
+   poly` rows are CLOSED, the u.uundetected / U_AP_TYPE disjuncts
+   behind the new `hero-disguise` token); what is
+   left is the per-module Upolyd arms (invent + the dogmove
    vampshifter rows, which close as named divergences -- no `cham`
    field) +
    the remaining "no

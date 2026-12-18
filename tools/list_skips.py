@@ -140,7 +140,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     glob-pricing globby gold-doname gold-drop gold-scatter golem
     grab grab-hold grab-unsolid grave gravesickness grease-state
     grid-bugs growth_tables guard guards half-damage hallucination
-    hero-breaks hero-catch hero-gender hero-position-memory hero-terrain hero-weapon
+    hero-breaks hero-catch hero-disguise hero-gender hero-position-memory hero-terrain hero-weapon
     helpless hidden-monster hiding hit-inc hmon hole-trap holes
     hunger-goal ice-slide identification in-flight-breakage instruments inventory-redraw
     invisibility invisible-state iron-shoes ironbars item-destruction item-drain itemized-pay

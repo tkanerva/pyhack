@@ -5,6 +5,65 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 140: the m_lined_up Upolyd-concealment arm --
+## mthrowu.c 1385-1389 (2894 green)
+
+**Why:** HANDOFF §5 item 0's next arm: mthrowu's
+`SKIP: mthrowu.c 1385-1389 -- needs poly` (C's `m_lined_up`'s
+Upolyd-concealment arm -- "hero concealment usually trumps monst
+awareness of being lined up": a polymorphed hero is NOT lined up on
+an `rn2(25)` roll, so a monster with a ranged attack does not fire).
+
+**What landed:**
+
+1. **The arm** (`core/mthrowu.py`'s `m_lined_up`): C's `utarget &&
+   Upolyd && rn2(25) && (u.uundetected || U_AP_TYPE disguise)` arm --
+   the gate reads `rules.is_polymorphed(world.hero)` (the computed
+   form-row read) and spends `_rn2(rng, 25)`; preset 0 -> NOT lined
+   up.  C's disjunct tail (`u.uundetected` / `U_AP_TYPE` disguise)
+   reduces to FALSE -- NO hero disguise / undetect state in the port,
+   a NEW `hero-disguise` ledger token (two rows, the module +
+   function docstrings).  `m_lined_up` gained an optional `rng`
+   parameter; the three rng-carrying callers (`thrwmu` 1255's gate,
+   `spitmm` 1032, `breamm` 1098) pass it.  The no-rng caller (the
+   draw-free search hook, monmove's `_in_line`) answers the arm FALSE
+   -- ALWAYS lined up, the no-die reading, recorded at the site (C's
+   search path spends the die too, but the hook's pins pin the
+   draw-free short-circuit -- the divergence is named, not silent).
+   Python's `and` short-circuits like C's: the die is spent ONLY on a
+   polymorphed hero, so every existing human-hero stream is
+   byte-identical (the whole suite stayed green with no re-ground).
+2. **Tests** (suite 2892 -> **2894 green**, two new pins in
+   `tests/test_mthrowu.py`): the direct pin (the human hero answers
+   with an EMPTY SeqRng -- the short-circuit tripwire -- and with no
+   rng at all; the polymorphed hero at preset 0 of rn2(25) is NOT
+   lined up on a CLEAR line, at preset 1 the arm falls through);
+   the end-to-end thrwmu pin (the WIELDed-dagger goblin at a
+   polymorphed hero: preset 0 -> nothing thrown, the empty stream +
+   the untouched pack are the tripwires; the preset-1 control run
+   DOES throw -- the gate's other side).  `make_hero_poly`'s `stuck=0`
+   keeps the stream clean (the Wave-134 rule).
+3. **Mutation check (the Wave-139 masked-pin lesson, again):** the
+   arm-neuter mutation (`... and False`) was caught by the direct pin
+   alone at first -- the end-to-end pin SURVIVED: its goblin carried
+   the dagger in its PACK, so the wield gate (C 1184-1189, no
+   `weapon_check` set on the fixture) returned BEFORE the lined_up
+   gate and the arm was never reached.  The pin was STRENGTHENED with
+   the wielded-goblin shape (`equip(..., wield=True)`, the Wave-74
+   throw pin's fixture) + the preset-1 control run; the neuter then
+   failed BOTH pins (the second via the IndexError tripwire -- the
+   goblin threw and ran out of presets).  Restore -> green.
+4. **Ledger: 1657 rows UNCHANGED** (TWO closed: `mthrowu.c
+   1385-1389 -- needs poly`, the module docstring's divergence bullet
+   + the function docstring; TWO opened: `mthrowu.c 1386-1387 --
+   needs hero-disguise`, the same two docstrings), tokens 422 ->
+   **423** (`hero-disguise` added to `KNOWN_NEED_TOKENS`; `poly`
+   stays alive -- invent's weight_cap + the dogmove vampshifter rows
+   are the last `poly` work).  `LANDED_SYSTEMS` UNCHANGED --
+   deliberately, same rule (the `poly` token still has live rows).
+   Paperwork: PLAN-POLYMORPH's status header, ARCHITECTURE.md queue
+   item 4, done/README.md's PLAN-POLYMORPH row.
+
 ## Wave 139: the dogfood polyfood MANFOOD arm --
 ## dog.c 1076-1079 (2892 green)
 
