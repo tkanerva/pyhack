@@ -5,6 +5,67 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 138: the monmove / meatobj polymorph re-read arms --
+## mon.c 1636-1638 / 1717-1718 (2889 green)
+
+**Why:** HANDOFF §5 item 1's first remaining per-module Upolyd arm:
+monmove's re-read lines -- `SKIP: mon.c 1636-1638 -- needs poly`,
+`SKIP: mon.c 1717-1718 -- needs poly` and `SKIP: monmove.c 1745 --
+needs poly`.  C's `meatobj` saves `original_ptr = mtmp->data` (1549)
+and after EACH devour runs `ptr = mtmp->data; if (ptr != original_ptr)
+return !ptr ? 2 : 1;` (1636-1638 -- "in case it polymorphed or died");
+`meatcorpse` carries the identical re-read at 1716-1718; `m_move`
+re-reads `mtmp->data` after mintrap at 1745 ("mintrap() can change
+mtmp->data -dlc").  With the polymorph system landed (Wave 137 made
+the cham arm of `m_consume_obj` live), the re-reads are answerable:
+a devour that CHAMs the eater stops the item loop.
+
+**What landed:**
+
+1. **The re-read arms** (`core/monmove.py`): `meatobj` / `meatcorpse`
+save `original_ptr = mon.mdata` up front (C's order) and after
+`_m_consume_obj` return `(events, 2)` when `mon.mdata is not None and
+mon.mdata is not original_ptr` -- C's `res == 2` early exit.  The
+postmov caller's `res >= 2` arms (C 1673-1674, already ported) turn
+it into the MMOVE_DIED early return.  The `!ptr ? 2 : 1` half is a
+NAMED DIVERGENCE at both sites: the port's `Monster.mdata` is never
+NULLed by a cham, so C's forced-off-level shape (the return 3 / 2
+family) is unmodelled.
+2. **The m_move 1745 closure: VERIFIED-NO-OP** (the HANDOFF's own
+   hypothesis, confirmed at the C site): C's 1745 re-read exists only
+   because C carries a stale `ptr` local through the function; the
+   port reads `mon.mdata` live at every row-read site, so a mintrap
+   cham is already answered -- there is no stale state to re-read.  No
+   code; the row closed with the reason recorded at the site.
+3. **Tests** (suite 2888 -> **2889 green**): the new pin
+   `test_polyfood_cham_re_read_exits_the_loop_with_two` (the Wave-137
+   cham fixture -- the cube, the genetic-engineer corpse, the ant pick:
+   WITHOUT the re-read the loop walks on and returns 1, so the 2 is
+   the ONLY observable; the hero is not in sight, so the devour line
+   is C 1630-1632's slurping hear line).  **The two Wave-137 cham
+   pins were RE-GROUNDED 1 -> 2 in the same commit** (the house rule:
+   C wins -- C's meatobj returned 2 on exactly this fixture; the
+   pre-Wave-138 pins pinned the port's missing arm, documented at the
+   sites).  The refusal pin stays at 1 (the refused cham leaves
+   `mdata` untouched -- the re-read is a no-op there).  **Mutation
+   check: re-read-neuter -> all THREE cham pins caught (the walk-on
+   return 1); restore -> green.**
+4. **Ledger: 1665 -> 1659 rows** (SIX closed: `mon.c 1636-1638` and
+   `mon.c 1717-1718` -- prose + function docstring + code site each,
+   the standing duplicate-row shape -- and `monmove.c 1745` -- prose +
+   code site), tokens UNCHANGED at 422 (`poly` stays alive --
+   dogmove / mthrowu / invent are still open).  `LANDED_SYSTEMS`
+   UNCHANGED -- deliberately, same rule (the per-module arms are not
+   all closed yet).
+5. **Paperwork:** this entry, PLAN-POLYMORPH's status header,
+   ARCHITECTURE.md queue item 4, done/README.md's PLAN-POLYMORPH row.
+
+**Next** (HANDOFF §5): dogmove's polyfood MANFOOD arm (dog.c
+1076-1079 -- now reachable through the Wave-137 arm) / the garlic
+vampshifter disjunct (1093-1096) + the 811-820 level-upgrade arm,
+mthrowu's `m_lined_up` concealment arm, invent's weight_cap arms;
+when the last closes, `polymorph` / `poly` enter `LANDED_SYSTEMS`.
+
 ## Wave 137: the m_consume_obj polyfood / slimer newcham arm --
 ## mon.c 1420-1431 (2888 green)
 

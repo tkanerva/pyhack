@@ -813,9 +813,14 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    approximation) + the `can_polymorph`-gated newcham call; `newcham`
    gained C's `mntmp` / NC_SHOW_MSG parameters; the `mon.c 1421` +
    `mon.c 1427-1431` rows are CLOSED -- five ledger rows, the
-   duplicate docstring pairs); what is
-   left is the per-module Upolyd arms (monmove's re-reads / dogmove /
-   mthrowu / invent) + the remaining "no
+   duplicate docstring pairs), the monmove / meatobj polymorph
+   re-read arms LANDED in Wave 138 (mon.c 1636-1638 / 1717-1718 --
+   `meatobj` / `meatcorpse` return C's res == 2 early exit when the
+   devour CHAMs the eater; m_move's monmove.c 1745 ptr re-read after
+   mintrap CLOSED as a VERIFIED-NO-OP -- the port reads `mon.mdata`
+   live at every row-read site; six ledger rows closed); what is
+   left is the per-module Upolyd arms (dogmove / mthrowu / invent) +
+   the remaining "no
    polymorph"
    docstring closures (each lands as its caller needs it -- the
    plan's §4 item 10 rule), and the §8 hand-offs (`#monster`

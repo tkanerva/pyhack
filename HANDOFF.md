@@ -13,65 +13,56 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 137 -- the m_consume_obj polyfood / slimer
-newcham arm LANDED + its paperwork, 2888 green).  The session executed
-§5's item 1's per-module Upolyd arm: monmove's
-`SKIP: mon.c 1421 -- needs poly` + `SKIP: mon.c 1427-1431 -- needs
-poly` -- C's `m_consume_obj` cham arm: a monster that eats a
-chameleonic corpse (`polyfood(otmp)`, obj.h 321-324) or a green-slime
-glob (`slimer`) runs `newcham(mtmp, slimer ? &mons[PM_GREEN_SLIME] :
-0, vis ? NC_SHOW_MSG : NO_NC_FLAGS)` after `delobj`.  The port's
-`_m_consume_obj` now carries the C 1420-1431 block: the predicates
-read BEFORE the munch (C's order), the call behind the traps.py §1.7
-convention's `can_polymorph` gate (C's newcham refuses a !polyok /
-genocided / same-form target SILENTLY -- the port's refusal arms are
-silent too, so the gate answers the same world without spending the
-pick draw).  **`core/polymorph.py`'s `newcham` gained C's second
-parameter** (`mntmp`: NULL = the random-shape pick, the slimer's
-forced shape) **and the NC_SHOW_MSG answer** (`show_msg`: the refusal
-arms return BEFORE the message, the success tail carries it only when
-set -- C's own message-drop tail, mon.c 5533-5545; the trap / wand
-callers now pass `show_msg=True`, their C ncflags carry NC_SHOW_MSG).
-The new `_polyfood` predicate is the obj.h 321 macro with the
-port's DOCUMENTED APPROXIMATION: no `cham` field, so C's `pm_to_cham`
-half is the table's AD_POLY row bit -- the port's table carries
-exactly ONE AD_POLY row (the genetic engineer, row 211; recorded at
-the site).  **The slimer disjunct is TABLE-DEAD** (no pin, a NOTE at
-the test): the port's food-class rows carry no `otyp`
-(objects_defs._food -- C's GLOB_OF_GREEN_SLIME is a FOOD-class index,
-the typed-eggs gap's same shape), so
-`item.otyp == int(O.GLOB_OF_GREEN_SLIME)` cannot fire; the arm is
-ported and unit-reachable, the pin lands with the typed-foods wave.
-**3 new pins in `tests/test_meat.py`** (the cham pin: the cube
-devours a genetic-engineer corpse -- meatcorpse's vegan gate skips
-the M1_HUMANOID row first, C 1679 -- and newcham's into the band's
-first pick, the giant ant; NO_NC_FLAGS, the observable is the WORLD;
-the in-sight pin: the same fixture + the hero's IN_SIGHT bit at the
-eater's square -- C's "turns into a" line rides; the refusal pin: the
-WHOLE band genocided, the one-preset stream is the draw-free
-tripwire).  **Mutation check: gate-neuter -> the refusal pin caught
-(the cham proceeds, the empty stream raises); restore -> green.**
-Suite 2885 -> **2888 green**, mypy clean (188 files), flake8 + black
-clean.  Ledger: 1670 -> **1665 rows** (FIVE closed: the `mon.c 1421`
-+ `mon.c 1427-1431` pair in the module docstring AND the function
-docstring -- the standing duplicate-row shape -- plus the code-site
-row), tokens UNCHANGED at 422 (`poly` stays alive -- monmove's
-re-read rows, dogmove, mthrowu, invent are still open).  `LANDED_SYSTEMS`
-UNCHANGED -- deliberately, same rule.  Paperwork: CHANGES.md Wave
-137, PLAN-POLYMORPH's status header, ARCHITECTURE.md queue item 4,
-done/README.md's PLAN-POLYMORPH row.
+**Current tree state (Wave 138 -- the monmove / meatobj polymorph
+re-read arms LANDED + their paperwork, 2889 green).  The session
+executed §5's item 1's first remaining per-module Upolyd arm:
+monmove's re-read lines -- `SKIP: mon.c 1636-1638 -- needs poly`,
+`SKIP: mon.c 1717-1718 -- needs poly` and `SKIP: monmove.c 1745 --
+needs poly`.  C's `meatobj` saves `original_ptr = mtmp->data` (1549)
+and after EACH devour runs `ptr = mtmp->data; if (ptr != original_ptr)
+return !ptr ? 2 : 1;` (1636-1638); `meatcorpse` carries the identical
+re-read at 1716-1718; `m_move` re-reads `mtmp->data` after mintrap at
+1745.  **What landed:** `meatobj` / `meatcorpse` save `original_ptr =
+mon.mdata` up front and after `_m_consume_obj` return `(events, 2)`
+when `mon.mdata is not None and mon.mdata is not original_ptr` -- C's
+`res == 2` early exit; the postmov caller's `res >= 2` arms (C
+1673-1674, already ported) turn it into MMOVE_DIED.  The `!ptr ? 2 : 1`
+half is a NAMED DIVERGENCE at both sites (the port's `Monster.mdata`
+is never NULLed by a cham -- C's forced-off-level shape is unmodelled).
+The `monmove.c 1745` row closed as a **VERIFIED-NO-OP** (the HANDOFF's
+own hypothesis, confirmed at the C site: C's re-read exists only
+because C carries a stale `ptr` local; the port reads `mon.mdata` live
+at every row-read site -- there is no stale state to re-read; no
+code).  **Tests (suite 2888 -> 2889 green):** the new pin
+`test_polyfood_cham_re_read_exits_the_loop_with_two` (the Wave-137
+cham fixture -- the cube, the genetic-engineer corpse, the ant pick:
+WITHOUT the re-read the loop walks on and returns 1, so the 2 is the
+ONLY observable; the hero is NOT in sight on that fixture, so the
+devour line is C 1630-1632's slurping hear line).  **The two Wave-137
+cham pins were RE-GROUNDED 1 -> 2 in the same commit** (the house
+rule: C wins -- C's meatobj returned 2 on exactly this fixture; the
+pre-Wave-138 pins pinned the port's MISSING arm, documented at the
+sites).  The refusal pin stays at 1 (the refused cham leaves `mdata`
+untouched).  **Mutation check: re-read-neuter -> all THREE cham pins
+caught (the walk-on return 1); restore -> green.**  Mypy clean (188
+files), flake8 + black clean.  Ledger: 1665 -> **1659 rows** (SIX
+closed: `mon.c 1636-1638` and `mon.c 1717-1718` -- prose + function
+docstring + code site each, the standing duplicate-row shape -- and
+`monmove.c 1745` -- prose + code site), tokens UNCHANGED at 422
+(`poly` stays alive -- dogmove / mthrowu / invent are still open).
+`LANDED_SYSTEMS` UNCHANGED -- deliberately, same rule.  Paperwork:
+CHANGES.md Wave 138, PLAN-POLYMORPH's status header, ARCHITECTURE.md
+queue item 4, done/README.md's PLAN-POLYMORPH row.
 
-**Wave 136 and earlier (the genocide scroll's Unchanging exemption,
-2885 green -- `do_genocide`'s 2929-2931 arm, the self-genocide kill
-gated by `props.has_property(Prop.UNCHANGING)`; the SILENT-state-arm
-template: the observable is the WORLD; the Wave-135 death ray's form
-immunity, 2883 green --
-`zhitu`'s nonliving / is_demon arm, zap.c 4507-4510, the form row
-answers C's `Upolyd &&` gate; the wave's two masked-mutation lessons:
-an event-list assert on a SILENT intent is masked, and a world write
-through a `can_see`-gated writer loop is masked on a bare fixture --
-the `_fill_sight` recipe; the polymorph kick-attack loop, 2881 green):
-see CHANGES.md's entries.  (Wave 134's short form: a polymorphed hero whose
+**Wave 137 and earlier (the m_consume_obj polyfood / slimer newcham
+arm, 2888 green -- the GATED-DELEGATE template: the `can_polymorph`
+gate + the C-parameter-carrying `newcham` (its `mntmp` /
+NC_SHOW_MSG parameters), the DRAW-FREE-stream refusal pin; the
+`newcham` callers; the genocide scroll's Unchanging exemption, 2885
+green -- the SILENT-state-arm template; the death ray's form immunity,
+2883 green -- the MESSAGE-ARM template; the polymorph kick-attack
+loop, 2881 green):** see CHANGES.md's entries.  (Wave 134's short
+form: a polymorphed hero whose
 form carries AT_KICK attacks kicks WITH THE FORM's attacks --
 C REPLACES the encumbrance / block / kickdmg half.  What landed: `kick._poly_kick_monster` (the
 loop: the to-hit base ONCE for the whole volley through
@@ -174,10 +165,17 @@ tripwire fails otherwise).
    writing its row (the index's `span` arrays are exact; the module
    docstrings' spans are NOT -- Waves 105/106/107 each found a
    batch of one-line drifts).
-1. `monmove._m_consume_obj`'s polyfood / slimer newcham arm (the
-   Wave-137 arm) is the TEMPLATE for the next per-module Upolyd arm:
-   a GATED-DELEGATE arm -- the `can_polymorph` gate (the traps.py §1.7
-   convention) answers C's silent refusals, the delegate (`newcham`)
+1. The Wave-138 RE-READ arm (`meatobj` / `meatcorpse`'s
+   `original_ptr` + the `res == 2` early exit) is the TEMPLATE for
+   the next per-module Upolyd arm that must observe a mid-call cham:
+   save the row identity up front, re-read it after the call, return
+   C's early-exit code; the `!ptr` half stays a named divergence
+   unless the wave models forced-off-level.  Its pin is the ONLY-
+   observable shape (the walk-on return value IS the assert).  And
+   `monmove._m_consume_obj`'s polyfood / slimer newcham arm (the
+   Wave-137 arm) remains the TEMPLATE for a GATED-DELEGATE arm:
+   the `can_polymorph` gate (the traps.py §1.7 convention) answers
+   C's silent refusals, the delegate (`newcham`)
    carries the C parameters (`mntmp` / NC_SHOW_MSG), and the
    observable of a NO_NC_FLAGS call is the WORLD (the Wave-135/136
    silent-intent lessons).  Its refusal pin is the DRAW-FREE-stream
@@ -475,7 +473,19 @@ tripwire fails otherwise).
   docstring closes as TWO ledger rows (Wave 137):** the ledger counts
   every `SKIP:` occurrence -- expect the row count to drop by the
   duplicate count, not by one (the pinned-count comment must say so,
-  or the next wave mis-counts).
+  or the next wave mis-counts).  Wave 138's count: the `mon.c
+  1636-1638` / `1717-1718` rows sat in the PROSE bullet list AND the
+  function docstring AND at the code site (THREE occurrences each),
+  and `monmove.c 1745` in the SKIP block AND at the code site (TWO):
+  six rows from three C spans -- count occurrences, never C spans.
+- **A ported arm can re-ground the previous wave's pins (Wave 138):
+  the two Wave-137 cham pins asserted `res == 1` because the re-read
+  arm was missing; when the arm landed, C's true answer on the SAME
+  fixture was 2 -- the pins were re-grounded in the landing commit
+  (the house rule: C wins, documented at the site, never silently).
+  Before declaring a wave green, re-run the PREVIOUS wave's pins for
+  the arm it touches -- a stale pin is a fact about the missing arm,
+  not a defect of the new one.
 
 ## 5. Next steps
 
@@ -483,23 +493,34 @@ tripwire fails otherwise).
 REMAINING (the system + the can_wear checks (Wave 133) + the kick
 loop (Wave 134) + the death ray's form immunity (Wave 135) + the
 genocide scroll's Unchanging exemption (Wave 136) + the m_consume_obj
-polyfood / slimer newcham arm (Wave 137) LANDED, 2888 green;
+polyfood / slimer newcham arm (Wave 137) + the monmove / meatobj
+polymorph re-read arms (Wave 138) LANDED, 2889 green;
 CHANGES.md carries the wave records.  What is LEFT, in order:**
 
+0. **The next arm is dogmove's `dog.c 1076-1079 -- needs poly` (the
+   polyfood MANFOOD arm of `dog_eat`)** -- the polyfood half is now
+   REACHABLE through the Wave-137 `m_consume_obj` arm (a pet that eats
+   a chameleonic corpse cham's through the same delegate; the port's
+   `dog_eat` row is the MANFOOD gate itself).  The vampshifter rows
+   (dog.c 1093-1096 / 811-820) need the `cham` field the table still
+   lacks -- likely close as named divergences, not code.  Then
+   mthrowu's `m_lined_up` arm and invent's weight_cap arms.
 1. **The per-module Upolyd arms + the "no polymorph" docstring
    closures** -- the plan's §4 item 10 rule: each arm lands as its
    caller needs it, and the docstring line becomes "polymorph is
    ported; the arm is the caller's".  The live rows to keep an eye on
    (they are why `LANDED_SYSTEMS` has NO polymorph entry yet):
-   monmove's polymorph re-reads (mon.c 1636-1638 / 1717-1718,
-   monmove.c 1745 -- NOTE: the port reads `mon.mdata` live at every
-   C `ptr` read site, so a mid-call polymorph is already answered;
-   the rows may close as VERIFIED-NO-OP closures -- check the call
-   sites before writing code), dogmove's polyfood / vampshifter rows
-   (the polyfood half is now REACHABLE through the Wave-137 arm --
-   dogmove's own row is the dog.c 1076-1079 MANFOOD arm), mthrowu's
-   `m_lined_up` concealment arm, invent's `hack.c 4313-4323`
-   weight_cap arms.  (kick.py's `dokick.c 183-223` row is CLOSED as
+   monmove's re-reads are CLOSED as Wave 138 (the meatobj /
+   meatcorpse `res == 2` arms LANDED; the monmove.c 1745 row closed
+   as a VERIFIED-NO-OP -- the port reads `mon.mdata` live at every
+   C `ptr` read site), so what is left is: dogmove's polyfood /
+   vampshifter rows (the dog.c 1076-1079 MANFOOD arm -- the
+   polyfood half is now REACHABLE through the Wave-137 arm; the
+   1093-1096 garlic `is_vampshifter` disjunct and the 811-820
+   level-upgrade arm need the `cham` field, which the port's table
+   still lacks -- likely stay open or close as named divergences),
+   mthrowu's `m_lined_up` concealment arm (1385-1389), invent's
+   `hack.c 4313-4323` weight_cap arms.  (kick.py's `dokick.c 183-223` row is CLOSED as
    Wave 134 -- its `_poly_kick_monster` / `_poly_kick_roll_to_hit`
    are the VOLLEY template; zap.py's `zap.c 4507-4510` row is CLOSED
    as Wave 135 -- its zhitu else-branch is the MESSAGE-ARM template;
@@ -518,6 +539,17 @@ CHANGES.md carries the wave records.  What is LEFT, in order:**
    function, and the ring / `#adjust` / loot-menu residue.  The L3
    trampoline (`mmove` / `_monster_turn` as generators) stays
    deliberately deferred (PLAN-MHITM-PURE.md §6).
+
+**Wave-138 fixture notes (for the next polymorph-adjacent wave):**
+the cham re-read pin is the ONLY-observable shape: the Wave-137 cham
+fixture (the cube + the genetic-engineer corpse at the cube's square,
+`SeqRng(99, 0, 1)`) now returns 2 -- WITHOUT the re-read the walk-on
+returns 1, so the return value alone is the tripwire.  On that bare
+fixture the hero is NOT in sight (no vision matrix, no IN_SIGHT bit),
+so the devour line is the "You hear a slurping sound." hear line --
+the in-sight fixture (`_fill_sight` + the IN_SIGHT bit) is the OTHER
+shape.  A refusal leaves `mdata` untouched, so the re-read is a no-op
+and the refusal pin keeps its 1.
 
 **Wave-137 fixture notes (for the next polymorph-adjacent wave):**
 the polyfood fixture is the GELATINOUS CUBE devouring a GENETIC
@@ -590,12 +622,16 @@ self-genocide arm's missing test is CLOSED (Wave 130), the stinking
 cloud -- the LAST scroll STUB, on the port's first gas-cloud / region
 machinery (`core.region`) -- is DONE (Wave 131: the scroll
 `seffects()` queue is EMPTY), the polymorph system + its callers are
-DONE (Waves 131-132), the `worn.can_wear` form checks are DONE (Wave
+DONE (Waves 131-132), the monmove / meatobj re-read arms are DONE
+(Wave 138 -- the `res == 2` early exits LANDED, the monmove.c 1745
+row a VERIFIED-NO-OP), the `worn.can_wear` form checks are DONE (Wave
 133), the polymorph kick-attack loop is DONE (Wave 134 -- the
 `dokick.c 183-223` row is CLOSED), the death ray's form immunity is
-DONE (Wave 135 -- the `zap.c 4507-4510` row is CLOSED) and the
+DONE (Wave 135 -- the `zap.c 4507-4510` row is CLOSED), the
 genocide scroll's Unchanging exemption is DONE (Wave 136 -- the
-`read.c 2929-2931` row is CLOSED).  Stay on
+`read.c 2929-2931` row is CLOSED), the m_consume_obj polyfood /
+slimer newcham arm is DONE (Wave 137) and the monmove / meatobj
+re-read arms are DONE (Wave 138).  Stay on
 the feature queue: the polymorph wave's phase-E per-module arms are
 THE next wave (ARCHITECTURE.md item 4).
 The candidate shortlist is `tools/list_skips.py --retired` (the

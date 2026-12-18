@@ -1386,16 +1386,19 @@ def meatobj(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
     The named skips: the mines / sokoban prizes (1559 -- vacuous), the
     Rider-corpse revive arm (1563-1573 -- no revive_corpse; a Rider
     corpse is therefore SKIPPED, C's ``!revived_it`` continue), the
-    YUM YUM scroll arm (1626-1628 -- no labeled-scroll discovery here),
-    the ``ptr != original_ptr`` polymorph re-read (1636-1638) and the
-    minvis newsym tail (1642-1643, display no-op).
+    YUM YUM scroll arm (1626-1628 -- no labeled-scroll discovery here)
+    and the minvis newsym tail (1642-1643, display no-op).  C's
+    ``ptr != original_ptr`` re-read after each devour (1636-1638) is
+    the ``res == 2`` early exit (Wave 138): the port reads
+    ``mon.mdata`` live at every row-read site, so a mid-loop cham
+    changes nothing else; only the ``!ptr`` half (a forced-off-level
+    shape) is unmodelled.
     SKIP: mon.c 1559-1560 — needs sokoban — the mines / sokoban prize exclusion (vacuous)
     SKIP: mon.c 1563-1573 — needs revival — the Rider-corpse revive arm (no revive_corpse: a Rider corpse is skipped, C's ``!revived_it`` continue)
     SKIP: mon.c 1581 — needs punishment-ball — the uball / uchain disjuncts
     SKIP: mon.c 1592 — needs artifacts — the ``touch_artifact`` disjunct of the engulf arm
     SKIP: mon.c 1597 — needs opoisoned — the ``opoisoned`` disjunct of the engulf arm
     SKIP: mon.c 1626-1628 — needs scroll-discovery — the YUM YUM scroll arm
-    SKIP: mon.c 1636-1638 — needs poly — the ``ptr != original_ptr`` polymorph re-read (``!ptr ? 2 : 1``)
     SKIP: mon.c 1642-1643 — needs display — the minvis newsym tail"""
     from .invent import addinv  # local import
     from .mkobj import obj_resists  # local import: mkobj reads no cycle
@@ -1405,6 +1408,9 @@ def meatobj(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
     # C 1547: a pet's eating is handled in dog.c (the port's dog_eat, Wave 82)
     if mon.mtame:
         return [], 0
+    original_ptr = (
+        mon.mdata
+    )  # C 1549's original_ptr -- the cham re-read's anchor (1637)
     count = 0
     ecount = 0
     buf = ""  # C 1545's buf[0] = '\0' -- the ecount==1 engulf line
@@ -1476,8 +1482,14 @@ def meatobj(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
                 events.append(MessageEvent("You hear a slurping sound."))
             consume_events, _died = _m_consume_obj(world, mon, item, rng)
             events += consume_events
-            # C 1636-1638: the polymorph re-read -- dead (no polymorph)
-            # SKIP: mon.c 1636-1638 — needs poly — the polymorph re-read
+            # C 1636-1638: `ptr = mtmp->data; if (ptr != original_ptr)
+            # return !ptr ? 2 : 1;` -- in case it polymorphed or died.
+            # The port reads mon.mdata live at every row-read site (the
+            # standing rule), so a mid-loop cham changes nothing else;
+            # only the 2 (the !ptr forced-off-level shape) is unmodelled
+            # -- named divergence, Wave 138.
+            if mon.mdata is not None and mon.mdata is not original_ptr:
+                return events, 2
     if ecount > 0:
         # C 1646-1652: the ecount tail -- the buffered line when seen,
         # the hear line otherwise
@@ -1500,8 +1512,10 @@ def meatobj(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
 def meatcorpse(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
     """C: mon.c#meatcorpse (1661-1727) -- a corpse-eater (purple worm,
     ghoul, piranha) eats ONE corpse off its square.  Returns
-    ``(events, res)`` -- C's 0 / 1 (the polymorph re-read at 1717-1718
-    is a named skip, so 2 is unreachable).
+    ``(events, res)`` -- C's 0 / 1 / 2 (the polymorph re-read at
+    1717-1718 is the ``res == 2`` early exit, Wave 138; the ``!ptr``
+    half is the unmodelled forced-off-level shape, the named
+    divergence).
 
     The live subset: the pet early return (1669-1670), the corpse walk
     (C's ``sobj_at(CORPSE, ...)`` -- the port filters the pile), the
@@ -1515,13 +1529,15 @@ def meatcorpse(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
     revive_corpse; a Rider corpse is SKIPPED, C's ``!revived_it``
     continue) and the minvis newsym tail (1721-1722, display no-op).
     SKIP: mon.c 1683-1695 — needs revival — the Rider-corpse revive arm (no revive_corpse)
-    SKIP: mon.c 1717-1718 — needs poly — the polymorph re-read (the docstring's 1335-1336 note)
     SKIP: mon.c 1721-1722 — needs display — the minvis newsym tail"""
     if mon.mdata is None:
         return [], 0
     # C 1669: a pet's eating is handled in dog.c (the port's dog_eat, Wave 82)
     if mon.mtame:
         return [], 0
+    original_ptr = (
+        mon.mdata
+    )  # C 1667's original_ptr -- the cham re-read's anchor (1717)
     from .mkobj import splitobj  # local import
 
     for item in list(world.items_at(mon.pos)):
@@ -1550,8 +1566,13 @@ def meatcorpse(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
             events.append(MessageEvent("You hear a masticating sound."))
         consume_events, _died = _m_consume_obj(world, mon, item, rng)
         events += consume_events
-        # C 1716-1718: the polymorph re-read -- dead (no polymorph)
-        # SKIP: mon.c 1717-1718 — needs poly — the polymorph re-read
+        # C 1716-1718: `ptr = mtmp->data; if (ptr != original_ptr)
+        # return !ptr ? 2 : 1;` -- in case it polymorphed or died (the
+        # Wave-138 reading: live mdata reads mean only the res == 2
+        # early exit is answerable; the !ptr half is the named
+        # divergence).
+        if mon.mdata is not None and mon.mdata is not original_ptr:
+            return events, 2
         return events, 1
     return [], 0
 
@@ -2055,7 +2076,6 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     (2055) is a named skip (the a11y.mon_movement option is off by
     default; the port has no verbosity option).
     SKIP: monmove.c 1753-1756 — needs hiding — the hider ``rn2(10)`` "do not leave hiding place" arm (no hide-under move gate)
-    SKIP: monmove.c 1745 — needs poly — the ``ptr`` re-read after mintrap (mintrap can polymorph)
     SKIP: monmove.c 1747-1752 — needs finish_meating — the ``meating`` head's own ``meating--`` / ``finish_meating`` (the port ticks in core.step's digest arm instead)
     SKIP: monmove.c 1794-1795 — needs worms — the ``gb.bhitpos`` / ``gn.notonhead`` writes of the covetous arm (the long-worm head case)
     SKIP: monmove.c 1831-1840 — needs mail — the MAIL_DAEMON arm (MAIL_STRUCTURES off)
@@ -2082,8 +2102,10 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # and a still-caught monster stands still (C 1742-1743's
     # Trap_Caught_Mon arm -> MMOVE_NOTHING; the port's outcome is
     # read off the stuck counter the effect just set).  C's 1745 ptr
-    # re-read (mintrap can polymorph) is dead -- no polymorph.
-    # SKIP: monmove.c 1745 — needs poly — the ptr re-read after mintrap
+    # re-read (mintrap can polymorph) is a VERIFIED-NO-OP closure
+    # (Wave 138): the port reads mon.mdata live at every row-read
+    # site, so a mintrap cham is already answered -- there is no
+    # stale-ptr state to re-read.
     # mintrap is an EFFECT-YIELDING PRODUCER (PLAN-TRAP-PURE.md): the
     # driver applies every batch BEFORE it returns, so the alive /
     # stuck reads below see the applied world -- the reaction the
@@ -2811,8 +2833,9 @@ def monster_pickup_hook(world: World, mon: Monster, rng) -> Tuple[List[Event], i
 
     Returns ``(events, status)`` -- `status` is C's postmov early
     return: ``MMOVE_DIED`` when a meat arm reported the monster's death
-    (meatmetal's 2; the meatobj / meatcorpse ``>= 2`` arms are
-    unreachable in the live subset -- no polymorph), else 0.
+    (meatmetal's 2; meatobj / meatcorpse can now also return 2 through
+    the Wave-138 cham re-reads -- C's ``>= 2`` arms are live; the 2's
+    ``!ptr`` forced-off-level half stays unmodelled).
 
     The port's stand-in for C's `mcanmove` is the stuck / asleep
     stand-in (the port has no mcanmove/mfrozen pair).  The minvis /

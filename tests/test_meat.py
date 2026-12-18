@@ -702,7 +702,9 @@ def test_polyfood_corpse_newchams_the_eater():
     w = _world(monsters=(cube,))
     _corpse(w, 1, "genetic engineer", (8, 4))
     events, res = monmove.meatobj(w, cube, SeqRng(99, 0, 1))
-    assert res == 1
+    assert res == 2  # C 1636-1638's cham re-read: the form changed -> 2
+    # (the Wave-138 re-read; pre-Wave-138 this pin read 1 -- the arm
+    # was a named skip, the loop walked on and returned 1)
     assert cube.mnum == PM_GIANT_ANT
     assert cube.name == "giant ant"  # newcham's rename
     assert not any("turns into" in t for t in _texts(events))  # NO_NC_FLAGS
@@ -738,7 +740,7 @@ def test_polyfood_corpse_in_sight_carries_the_newcham_line():
     # note above)
     w.vision.could_see[w.hero.pos[1]][w.hero.pos[0]] |= IN_SIGHT
     events, res = monmove.meatobj(w, cube, SeqRng(99, 0, 1))
-    assert res == 1
+    assert res == 2  # C 1636-1638's cham re-read (the Wave-138 arm)
     assert cube.mnum == PM_GIANT_ANT
     assert any("turns into a giant ant" in t for t in _texts(events))
 
@@ -779,3 +781,32 @@ def test_polyfood_corpse_genocided_pick_refuses_silently():
     assert res == 1
     assert cube.mnum == cube.mdata.pmidx  # the refusal: the form stands
     assert not any("turns into" in t for t in _texts(events))
+
+
+def test_polyfood_cham_re_read_exits_the_loop_with_two():
+    """C 1636-1638 (the Wave-138 re-read): `ptr = mtmp->data; if (ptr !=
+    original_ptr) return !ptr ? 2 : 1;` -- a devour that CHAMs the
+    eater stops the item loop.  The SAME fixture as the first cham pin
+    (the cube, the genetic-engineer corpse, the ant pick): WITHOUT the
+    re-read the loop would walk on to the minvis newsym tail and the
+    ecount tail and return 1 -- the 2 is the ONLY observable.  The
+    postmov caller's ``res >= 2`` arm (C 1673-1674) turns it into the
+    MMOVE_DIED early return.
+
+    The neuter mutation (the re-read dropped) lands the walk-on return
+    1 and fails the ``res == 2`` assert -- the tripwire bites (Wave
+    138).  The ``!ptr`` half of C's ``!ptr ? 2 : 1`` is the
+    forced-off-level shape, unmodelled (the named divergence at the
+    site).  The hero is NOT in sight on this fixture, so the devour
+    line is C 1630-1632's "You hear a slurping sound." hear line.
+    Draws: the lottery (99: no resist), the pick (0: the ant),
+    the ant's HP recompute (1)."""
+    from core.monst import PM_GIANT_ANT
+
+    cube = _mon("gelatinous cube")
+    w = _world(monsters=(cube,))
+    _corpse(w, 1, "genetic engineer", (8, 4))
+    events, res = monmove.meatobj(w, cube, SeqRng(99, 0, 1))
+    assert res == 2
+    assert cube.mnum == PM_GIANT_ANT  # the cham landed (same world as pin 1)
+    assert any("slurping" in t for t in _texts(events))
