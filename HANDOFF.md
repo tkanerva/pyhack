@@ -464,7 +464,10 @@ tripwire fails otherwise).
   live in `NetHack/include/*.h`, not in `src/`.
 - `rust__read_source_lines` takes workspace-relative paths
   (`pyhack/...`, `NetHack/...`) with `context_before` /
-  `context_after` up to 200 each.
+  `context_after` up to 200 each -- **a value over 200 is an ERROR, not
+  a clamp** (Wave 149); reading a ~800-line C file whole is three or
+  four calls (`line=200` then `line=400` / `line=600` with 200/200
+  around each).
 - `simplegit__run_git_log` can go stale right after a commit; trust
   `.git/refs/heads/main` or `git show <sha>`.
 - **The shape tripwires are load-bearing and fast: adding a field to
