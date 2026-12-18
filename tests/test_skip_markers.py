@@ -75,11 +75,19 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1670), tokens=%d (pinned 422), malformed=%d" % (
+    facts = "rows=%d (pinned 1665), tokens=%d (pinned 422), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
     )
+    # Wave 137 (the m_consume_obj polyfood / slimer newcham arm)
+    # CLOSED FIVE rows: the `mon.c 1421 -- needs poly` and
+    # `mon.c 1427-1431 -- needs poly` pair in the module docstring AND
+    # the function docstring (the standing duplicate-row shape), plus
+    # the code-site row -- the polymorph system's newcham now answers
+    # C's mntmp / NC_SHOW_MSG parameters; the token count is UNCHANGED
+    # (the `poly` token stays alive through the remaining per-module
+    # Upolyd rows).
     # Wave 135 (the death ray's form immunity) CLOSED the
     # `zap.c 4507-4510 -- needs poly` row (the nonliving / is_demon
     # arm now reads the hero's form row); the token count is
@@ -94,7 +102,7 @@ def test_the_ledger_size_is_pinned():
     # are the new tokens; luck / caitiff / utrap-type / encumber-msg
     # already existed) and _missum's wake row, plus the loop's
     # passive / paralysis call sites.
-    assert len(skips) == 1670 and len(tokens) == 422 and bad == [], facts
+    assert len(skips) == 1665 and len(tokens) == 422 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

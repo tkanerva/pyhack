@@ -5,6 +5,79 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 137: the m_consume_obj polyfood / slimer newcham arm --
+## mon.c 1420-1431 (2888 green)
+
+**Why:** HANDOFF §5 item 1's per-module Upolyd arm list: monmove's
+`SKIP: mon.c 1421 -- needs poly -- the polyfood arm` and
+`SKIP: mon.c 1427-1431 -- needs poly -- the slimer newcham arm`.  C's
+`m_consume_obj` computes `poly = polyfood(otmp)` (obj.h 321-324:
+ofood && the corpse CHAMs or carries AD_POLY) and after `delobj`
+runs `if (poly || slimer) newcham(mtmp, slimer ? &mons[PM_GREEN_SLIME]
+: 0, vis ? NC_SHOW_MSG : NO_NC_FLAGS)` -- a monster that eats a
+chameleonic corpse or a green-slime glob CHAMs.
+
+**What landed:**
+
+1. **The arm** (`core/monmove.py`'s `_m_consume_obj`): the C 1420-1431
+   block -- the `slimer` / `poly` predicates read BEFORE `delobj`
+   (C's order), then `newcham` behind the traps.py §1.7 convention's
+   `can_polymorph` gate (C's newcham refuses a !polyok / genocided /
+   same-form target SILENTLY; the port's refusal arms are silent too,
+   so the gate answers the same world without spending the pick draw).
+   The slimer passes C's `mntmp` (`&mons[PM_GREEN_SLIME]`, found
+   through `PM_NAMES` -- the standing PM-anchor lesson); the polyfood
+   corpse passes `None` (the random-shape walk); `vis ? NC_SHOW_MSG :
+   NO_NC_FLAGS` is the port's `show_msg` (C's own message-drop tail,
+   mon.c 5533-5545).  The new `_polyfood` predicate is the obj.h 321
+   macro with the port's documented approximation: no `cham` field, so
+   C's `pm_to_cham` half is the table's AD_POLY row bit -- the port's
+   table carries exactly ONE AD_POLY row (the genetic engineer, row
+   211; recorded at the site).
+2. **`core/polymorph.py`'s `newcham`** gained C's second parameter
+   (`mntmp`: NULL = the random-shape pick, the slimer's forced shape)
+   and the NC_SHOW_MSG answer (`show_msg`: the refusal arms return
+   BEFORE the message; the success tail carries it only when set --
+   the trap / wand callers now pass `show_msg=True`, their C ncflags
+   carry NC_SHOW_MSG; the two pins that pinned the line were re-
+   grounded in the same commit).
+3. **Tests** (3 new in `tests/test_meat.py`, suite 2885 -> **2888
+   green**): the cham pin (the gelatinous cube devours a genetic-
+   engineer corpse -- meatcorpse's vegan gate skips the M1_HUMANOID
+   row first, C 1679 -- and newcham's into the band's first pick, the
+   giant ant; NO_NC_FLAGS: the observable is the WORLD); the in-sight
+   pin (the same fixture + the hero's IN_SIGHT bit at the eater's
+   square: C's "turns into a" line rides); the refusal pin (the whole
+   band genocided: the can_polymorph gate answers, the one-preset
+   stream is the draw-free tripwire).  **Mutation check: gate-neuter
+   -> the refusal pin caught (the cham proceeds, the empty stream
+   raises); restore -> green.**  The Wave-137 lessons, both recorded
+   at the sites: (a) the FIRST shape of the refusal pin (a leftover
+   preset, never checked) SURVIVED the neuter -- the strengthened
+   shape is the DRAW-FREE stream; (b) the port's `pick_random_form`
+   band walk reads polyok only, NOT the G_GENOD flag (C's own pick
+   walk reads the flag) -- a partial genocide does not steer the
+   port's pick, so the refusal fixture genocides the WHOLE band.
+4. **The slimer disjunct is table-dead** (no pin, a NOTE at the
+   test): the port's food-class rows carry no `otyp`
+   (objects_defs._food -- C's GLOB_OF_GREEN_SLIME is a FOOD-class
+   index, the typed-eggs gap's same shape), so
+   `item.otyp == int(O.GLOB_OF_GREEN_SLIME)` cannot fire; the arm is
+   ported and unit-reachable (newcham's `mntmp` parameter), the pin
+   lands with the typed-foods wave.
+5. **Ledger:** 1670 -> **1665 rows** (FIVE closed: the `mon.c 1421`
+   and `mon.c 1427-1431` pair in the module docstring AND the function
+   docstring -- the standing duplicate-row shape -- plus the code-site
+   row), tokens UNCHANGED at 422 (`poly` stays alive -- monmove's
+   re-read rows, dogmove, mthrowu, invent are still open).  `LANDED_SYSTEMS`
+   UNCHANGED -- deliberately, same rule.
+
+**Next:** the remaining per-module Upolyd arms (HANDOFF §5 item 1):
+monmove's polymorph re-reads (mon.c 1636-1638 / 1717-1718,
+monmove.c 1745), dogmove's polyfood / vampshifter rows, mthrowu's
+`m_lined_up`, invent's weight_cap arms -- when the LAST closes,
+`polymorph` / `poly` enter `LANDED_SYSTEMS`.
+
 ## Wave 136: the genocide scroll's Unchanging exemption --
 ## do_genocide's 2929-2931 arm (2885 green)
 

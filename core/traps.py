@@ -279,7 +279,9 @@ def _poly_trap_effect(
         from .vision import can_see  # local import: the vision edge
 
         in_sight = can_see(world, a.pos)
-        yield list(newcham(world, actor_id, rng))
+        # C 2522's NC_SHOW_MSG (the port's show_msg: the transformation
+        # line; the in_sight voice line below is C's 2523-2524 seetrap)
+        yield list(newcham(world, actor_id, rng, show_msg=True))
         if in_sight:
             # C 2523-2524's in_sight seetrap: the port's voice stand-in
             yield [MessageEvent(f"{a.name} steps onto a polymorph trap!")]

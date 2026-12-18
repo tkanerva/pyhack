@@ -118,12 +118,13 @@ def _corpse(w, i, kind, pos, quan=1) -> Item:
     return _typed(w, i, int(O.CORPSE), pos, quan=quan, corpsenm=PM_NAMES.index(kind))
 
 
-def _world(monsters=(), items=(), hero=None):
+def _world(monsters=(), items=(), hero=None, traps=()):
     w = make_world(
         map=make_map(),
         hero=hero or make_hero(pos=(2, 2)),
         monsters=monsters,
         items=items,
+        traps=traps,
     )
     for m in monsters:
         w.actors[m.id] = m
@@ -136,7 +137,14 @@ def _texts(events):
 
 
 def _fill_sight(w) -> None:
-    """The all-floor fixture's sight (the test_monmove pattern)."""
+    """The all-floor fixture's sight (the test_monmove pattern).
+
+    NOTE (Wave 137): viz_clear is the MAP's tile-visibility matrix --
+    it gates the DISPLAY, not `can_see` (vision.can_see reads the
+    hero's IN_SIGHT view array).  A pin that needs `can_see == True`
+    sets the hero's view directly (the Wave-137 in-sight pin does);
+    the existing meat pins never read can_see, so the old shape
+    stands."""
     from core.vision import vision_recalc
 
     vision_recalc(w)
@@ -664,3 +672,110 @@ def test_step_ticks_meating():
     # the counter is dead: the mmove head no longer stands still
     mmoved, _ = monmove.mmove(w, mole, _WalkRng())
     assert mmoved != monmove.MMOVE_DONE
+
+
+# ------------------------------------------------------------
+# the m_consume_obj polyfood / slimer newcham arm (C: mon.c
+# 1420-1431; the polymorph wave's phase-E per-module arm, Wave 137)
+# ------------------------------------------------------------
+
+
+def test_polyfood_corpse_newchams_the_eater():
+    """C 1421 / 1427-1431: a POLYFOOD corpse -- the port's table
+    carries exactly ONE AD_POLY row, the genetic engineer (row 211;
+    C's polyfood reads pm_to_cham || AD_POLY, obj.h 321-324, and the
+    port's cham half is the AD_POLY bit -- the _polyfood docstring's
+    approximation) -- the purple worm that devours it newcham's into
+    the flat band's first pick (the giant ant, preset 0 -- the SAME
+    fixture fact as the Wave-132 polymorph-trap pin).  The
+    !canseemon shape: C passes NO_NC_FLAGS (1430) and the message is
+    dropped (newcham's C 5533-5545 tail; the port's show_msg=False) --
+    the observable is the WORLD.  Driven through meatobj's devour arm
+    (meatcorpse's vegan gate skips the M1_HUMANOID corpse first, C
+    1679).  Draws: the obj_resists lottery (99: no resist), the pick
+    (0) + newcham's HP recompute (the ant's mlevel-2 d(2,8) -- 1).
+    The corpse row's oc_weight is 0 (C heals 0, invisible at equal
+    hp)."""
+    from core.monst import PM_GIANT_ANT
+
+    cube = _mon("gelatinous cube")
+    w = _world(monsters=(cube,))
+    _corpse(w, 1, "genetic engineer", (8, 4))
+    events, res = monmove.meatobj(w, cube, SeqRng(99, 0, 1))
+    assert res == 1
+    assert cube.mnum == PM_GIANT_ANT
+    assert cube.name == "giant ant"  # newcham's rename
+    assert not any("turns into" in t for t in _texts(events))  # NO_NC_FLAGS
+
+
+# NOTE: C 1420's slimer disjunct (the glob-of-green-slime passes
+# &mons[PM_GREEN_SLIME] as C's `mntmp`, mon.c 1427-1431) has NO pin:
+# the port's food-class rows carry no `otyp` (objects_defs._food --
+# C's GLOB_OF_GREEN_SLIME is a FOOD-class index, the typed-eggs gap's
+# same shape), so `item.otyp == int(O.GLOB_OF_GREEN_SLIME)` is
+# table-dead and the slimer arm cannot fire.  The arm is ported and
+# unit-reachable (newcham's `mntmp` parameter IS pinned by the forced
+# shape); the pin lands with the typed-foods wave that gives the glob
+# its otyp.
+
+
+def test_polyfood_corpse_in_sight_carries_the_newcham_line():
+    """C 1414 / 1430's `vis ? NC_SHOW_MSG : NO_NC_FLAGS`: a SEEN
+    eater's newcham carries C's "The <old> turns into a <new>!" line
+    (the port's rendering, newcham's own message).  The same fixture
+    as the first pin (the cube, the genetic-engineer corpse, the ant
+    pick).  Draws: the lottery (99), the pick (0), the HP recompute
+    (1)."""
+    from core.monst import PM_GIANT_ANT
+    from core.vision import IN_SIGHT
+
+    cube = _mon("gelatinous cube")
+    w = _world(monsters=(cube,), hero=make_hero(pos=(8, 2), hp=25))
+    _corpse(w, 1, "genetic engineer", (8, 4))
+    _fill_sight(w)
+    # the hero's IN_SIGHT view at the eater's square (can_see reads
+    # the view array, NOT the map's viz_clear -- see _fill_sight's
+    # note above)
+    w.vision.could_see[w.hero.pos[1]][w.hero.pos[0]] |= IN_SIGHT
+    events, res = monmove.meatobj(w, cube, SeqRng(99, 0, 1))
+    assert res == 1
+    assert cube.mnum == PM_GIANT_ANT
+    assert any("turns into a giant ant" in t for t in _texts(events))
+
+
+def test_polyfood_corpse_genocided_pick_refuses_silently():
+    """C's G_GENOD refusal (newcham's own gate, mon.c 5333-5337 -- the
+    Wave-132 pin's shape): the band's first pick (the ant) is
+    GENOCIDED on the world, so newcham refuses WITHOUT a line and
+    WITHOUT an HP recompute -- the one-preset stream is the tripwire
+    that proves the refusal is draw-free PAST the lottery (C's
+    can_polymorph gate refuses BEFORE the pick; a cham would spend
+    the pick + HP draws).
+
+    The gate-neuter mutation is caught here (Wave-137's lesson: the
+    first shape of this pin -- the leftover-preset form -- SURVIVED
+    the neuter, because the leftover is never checked; the
+    draw-free shape is the one that bites)."""
+    from core.monst_defs import G_GENOD
+
+    cube = _mon("gelatinous cube")
+    w = _world(monsters=(cube,))
+    # the WHOLE band genocided (the port's newcham random-shape pick
+    # is the polyself-style FLAT BAND WALK -- pick_random_form reads
+    # polyok only, NOT the G_GENOD flag C's own pick walk reads; a
+    # partial genocide would let the walk land a pickable row and the
+    # cham would proceed).  The C-side G_GENOD refusal inside newcham
+    # is pinned in test_polymorph's Wave-132 pin; here the port's
+    # refusal is the caller's can_polymorph gate.
+    for mndx in range(0, 331):
+        w.mon_state.mvitals[mndx].mvflags |= int(G_GENOD)
+    _corpse(w, 1, "genetic engineer", (8, 4))
+    # the ONE-preset rng: the lottery draws it (99: the organic
+    # corpse does NOT resist -- the short-circuit only saves a draw
+    # on a NON-organic candidate, C 1591), then the can_polymorph
+    # gate refuses on the genocided pick -- the pick / HP draws are
+    # never spent (the empty stream is the tripwire).
+    events, res = monmove.meatobj(w, cube, SeqRng(99))
+    assert res == 1
+    assert cube.mnum == cube.mdata.pmidx  # the refusal: the form stands
+    assert not any("turns into" in t for t in _texts(events))

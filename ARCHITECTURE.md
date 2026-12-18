@@ -807,8 +807,14 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    CLOSED), the genocide scroll's Unchanging exemption LANDED in
    Wave 136 (`do_genocide`'s 2929-2931 arm -- the self-genocide
    kill gated by `props.has_property(Prop.UNCHANGING)`; the
-   `read.c 2929-2931 -- needs polymorph` row is CLOSED); what is
-   left is the per-module Upolyd arms (monmove / dogmove /
+   `read.c 2929-2931 -- needs polymorph` row is CLOSED), the
+   m_consume_obj polyfood / slimer newcham arm LANDED in Wave 137
+   (mon.c 1420-1431 -- the `_polyfood` predicate (the port's AD_POLY
+   approximation) + the `can_polymorph`-gated newcham call; `newcham`
+   gained C's `mntmp` / NC_SHOW_MSG parameters; the `mon.c 1421` +
+   `mon.c 1427-1431` rows are CLOSED -- five ledger rows, the
+   duplicate docstring pairs); what is
+   left is the per-module Upolyd arms (monmove's re-reads / dogmove /
    mthrowu / invent) + the remaining "no
    polymorph"
    docstring closures (each lands as its caller needs it -- the

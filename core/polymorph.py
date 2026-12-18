@@ -35,6 +35,9 @@ named here, none is silent -- PLAN-POLYMORPH.md §5):
   state (the poly_when_stoned machinery stays -- no Stoned state to
   read) -- C 800-850;
 - the genocided-self check -- C 234-247 (no find_delayed_killer);
+- newcham's NC_NOMUL / NCFA_ flag machinery + the cham-field level
+  bookkeeping (C 5290-5300 / 5485-5495) -- the port carries no `cham`
+  field, so the flags that read it are not ported;
 - the light source (emits_light / new_light_source) -- C 720-730;
 - the conduct / livelog -- C 750-754;
 - the attribute exercise (exercise A_CON/A_WIS/A_STR) -- C 758, 810,
@@ -814,14 +817,30 @@ def newman(world: "World", mon_id: str, rng) -> List[Event]:
 # ------------------------------------------------------------
 
 
-def newcham(world: "World", mon_id: str, rng) -> List[Event]:
-    """C: newcham(mtmp, NULL, ncflags) -- the MONSTER polymorph (the
-    wand / spell / thrown-potion target).  A mons[] swap + the HP
-    fraction recompute + the message; refuses a genocided / same-form
-    / rider target (C 5302-5352).  Distinct from the hero's polyself /
-    polymon (the hero path is polyself.c's).  The caller keeps the
-    "cannot be polymorphed" line for a !polyok target (the port's
-    can_polymorph gate)."""
+def newcham(
+    world: "World",
+    mon_id: str,
+    rng,
+    mntmp: Optional["PerMonst"] = None,
+    show_msg: bool = False,
+) -> List[Event]:
+    """C: newcham(mtmp, mdat, ncflags) -- the MONSTER polymorph (the
+    wand / spell / thrown-potion / m_consume_obj target).  A mons[]
+    swap + the HP fraction recompute + the message; refuses a
+    genocided / same-form / rider target (C 5302-5352).  Distinct from
+    the hero's polyself / polymon (the hero path is polyself.c's).
+    The caller keeps the "cannot be polymorphed" line for a !polyok
+    target (the port's can_polymorph gate).
+
+    `mntmp` is C's second parameter (the polyfood slimer arm, mon.c
+    1427-1431, passes &mons[PM_GREEN_SLIME]); NULL (the default) is
+    C's random-shape request -- the select_newcham_form walk.
+    `show_msg` is C's NC_SHOW_MSG flag bit; C's other callers
+    (m_consume_obj's polyfood arm) pass NO_NC_FLAGS when the monster
+    is NOT in sight and the message is then dropped at the END of
+    newcham (C 5533-5545) -- the port answers it here: the refusal
+    arms return BEFORE the message, the success tail carries it only
+    when show_msg is set."""
     mon = world.actors[mon_id]
     olddata = mon.mdata
     if olddata is None:
@@ -832,7 +851,8 @@ def newcham(world: "World", mon_id: str, rng) -> List[Event]:
     # mdat = 0 -> the caller wants a random shape (C 5331-5347: the
     # select_newcham_form walk; the port uses the polyself-style flat
     # band pick -- named divergence).
-    mntmp = pick_random_form(world, rng)
+    if mntmp is None:
+        mntmp = pick_random_form(world, rng)
     if mntmp is None:
         return []
     mndx = monsndx(mntmp)
@@ -861,5 +881,9 @@ def newcham(world: "World", mon_id: str, rng) -> List[Event]:
     old_name = mon.name
     mon.name = monname(mntmp)
     # C 5318-5324 / 5406+: the "The <old> turns into a <new>!" line
-    # (NC_SHOW_MSG).  The port's rendering: the old name + the new.
+    # (NC_SHOW_MSG).  The port's rendering: the old name + the new;
+    # the NO_NC_FLAGS callers (m_consume_obj's !in_sight arm, mon.c
+    # 1430) get the silence C's own message-drop tail gives them.
+    if not show_msg:
+        return []
     return [MessageEvent(f"The {old_name} turns into a {mon.name}!")]

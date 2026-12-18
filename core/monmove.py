@@ -130,17 +130,15 @@ STUBs / named skips (each with the machinery it waits for):
     ticked, nothing else reads it), `meatbox`'s ICE_BOX / floor-effects
     half (the contents spill to the floor through the port's
     `flooreffects` / `place_object`; C's icebox rot is the cold-future
-    wave), the `polyfood` / `mlevelgain` / `slimer` / `deadmimic` /
-    `quickmimic` arms of `m_consume_obj` (no polymorph, no grow_up,
-    no mimic machinery -- the `mstoning` and `mhealup` arms and the
-    weight heal ARE live), `revive_corpse` (no Rider revival),
+    wave), the `mlevelgain` / `deadmimic` / `quickmimic` arms of
+    `m_consume_obj` (no grow_up, no mimic machinery -- the `polyfood` /
+    `slimer` newcham arm LANDED with Wave 137, the `mstoning` and
+    `mhealup` arms and the weight heal ARE live), `revive_corpse` (no Rider revival),
     `mon_givit` (no gift arm), the pyrolisk-egg explode (the egg's
     corpsenm is never set to PM_PYROLISK -- typed eggs are later),
     `touch_artifact` (always True -- no artifacts; the standing skip),
     `is_mines_prize` / `is_soko_prize` (vacuous, the standing note).
   SKIP: mon.c 1378-1379 — needs cold — the ICE_BOX ``removed_from_icebox`` half of meatbox (the floor-effects half IS ported)
-  SKIP: mon.c 1421 — needs poly — the ``polyfood`` arm of m_consume_obj
-  SKIP: mon.c 1427-1431 — needs poly — the ``slimer`` newcham arm
   SKIP: mon.c 1417-1419 — needs mimic — the ``deadmimic`` corpse detection
   SKIP: mon.c 1451-1452 — needs mimic — the ``quickmimic`` tail
   SKIP: mon.c 1432-1436 — needs growth_tables — the ``mlevelgain`` grow_up arm (mlevelgain is mon.c 1422)
@@ -318,6 +316,7 @@ from .monst import (
 # C: monmove.c 1843's PM_TENGU -- the anchor lives in core.mondata_data
 # (the standing PM-anchor lesson: not every PM_ is re-exported by core.monst)
 from .mondata_data import PM_TENGU  # noqa: E402
+
 from .objects import (
     O,
     OBJECTS,
@@ -1100,6 +1099,24 @@ def _mhealup(item: Item) -> bool:
     return _ofood(item) and item.corpsenm == PM_NURSE
 
 
+def _polyfood(item: Item) -> bool:
+    """C: obj.h 321-324's polyfood(obj): ofood && corpsenm >= LOW_PM &&
+    (pm_to_cham(corpsenm) != NON_PM || dmgtype(&mons[corpsenm],
+    AD_POLY)) -- a corpse that CHAMs or a CHAMELEON-like corpse (the
+    xorn / chameleon / gremlin / lemon / shambling-mound rows carry
+    AD_POLY; the were-forms cham into their base shape).  The port has
+    no `cham` field, so the C pm_to_cham half (mon.c 535-555's switch)
+    is the table's AD_POLY row bit -- a documented approximation (the
+    cham-only rows answer False in the port)."""
+    from .mondata import dmgtype  # local import: mondata is safe
+    from .monst_defs import AD_POLY, LOW_PM
+
+    if not _ofood(item) or item.corpsenm < LOW_PM:
+        return False
+    row = MONS[item.corpsenm]
+    return row is not None and dmgtype(row, AD_POLY)
+
+
 def _is_organic(item: Item) -> bool:
     """C: objclass.h 193's is_organic(otmp): material <= WOOD."""
     row = OBJECTS[item.otyp] if item.otyp else None
@@ -1166,24 +1183,27 @@ def _m_consume_obj(
     port's rules.heal with nxtra=0 is the same cap-at-max shape), the
     container contents (``_meatbox``), the mhealup full heal (C
     1447-1448), the carrot / mhealup blindness cure (C 1449-1450,
-    ``mcureblindness``'s blind clear) and the mstoning arm (C
-    1437-1445: the poly_when_stoned head is dead -- no polymorph -- so
-    the arm reduces to ``!resists_ston`` + the "turns to stone!" line +
-    ``monstone``, which KILLS via the port's forced-kill shape).
+    ``mcureblindness``'s blind clear), the polyfood / slimer newcham
+    arm (1421 / 1427-1431 -- the slimer passes ``&mons[PM_GREEN_SLIME]``
+    as C's ``mntmp``, the polyfood corpse passes None -- newcham's
+    random pick -- and ``vis ? NC_SHOW_MSG : NO_NC_FLAGS`` is the port's
+    ``show_msg``; the arm is gated on ``can_polymorph`` per the traps.py
+    §1.7 convention -- C's newcham refuses a !polyok target silently,
+    so the port's gate answers the same world), and the mstoning arm
+    (C 1437-1445: the poly_when_stoned head is dead -- no Stoned state
+    -- so the arm reduces to ``!resists_ston`` + the "turns to stone!"
+    line + ``monstone``, which KILLS via the port's forced-kill shape).
 
     The named skips (each with its C span): the uball / uchain arms
     (1407-1411 -- no punishment ball), deadmimic / quickmimic
-    (1417-1419 / 1451-1452 -- no mimic machinery), the polyfood /
-    slimer newcham arm (1421 / 1427-1431 -- no polymorph), the
-    mlevelgain grow_up arm (1422 / 1432-1436), the pyrolisk-egg
-    explode (1453-1454 -- typed eggs are later, a generic egg's
-    corpsenm is NON_PM) and mon_givit (1455-1456 -- no gift arm).
+    (1417-1419 / 1451-1452 -- no mimic machinery), the mlevelgain
+    grow_up arm (1422 / 1432-1436), the pyrolisk-egg explode
+    (1453-1454 -- typed eggs are later, a generic egg's corpsenm is
+    NON_PM) and mon_givit (1455-1456 -- no gift arm).
     ``touch_artifact`` never fires (no artifacts).
     SKIP: mon.c 1407-1411 — needs punishment-ball — the uball / uchain arms
     SKIP: mon.c 1417-1419 — needs mimic — the deadmimic corpse detection
     SKIP: mon.c 1451-1452 — needs mimic — the quickmimic tail
-    SKIP: mon.c 1421 — needs poly — the polyfood arm (the 1421 predicate)
-    SKIP: mon.c 1427-1431 — needs poly — the slimer newcham arm
     SKIP: mon.c 1432-1436 — needs growth_tables — the mlevelgain grow_up arm (its predicate is 1422)
     SKIP: mon.c 1453-1454 — needs typed-eggs — the pyrolisk-egg explode
     SKIP: mon.c 1455-1456 — needs gift — mon_givit"""
@@ -1205,8 +1225,38 @@ def _m_consume_obj(
     healup = _mhealup(item)
     eyes = item.otyp == int(O.CARROT)
     mstone = _mstoning(item)
+    # C 1420-1421: the slimer / polyfood predicates (the slimer is the
+    # glob; polyfood is the corpse predicate -- read BEFORE delobj
+    # consumes the item)
+    slimer = item.otyp == int(O.GLOB_OF_GREEN_SLIME)
+    poly = _polyfood(item)
     delobj(world, item.id)  # C 1426: munch
-    # SKIP: mon.c 1427-1431 — needs poly — the poly / slimer newcham arm
+    if poly or slimer:
+        # C 1427-1431: the newcham arm -- the slimer passes
+        # &mons[PM_GREEN_SLIME] (C's ``mntmp``); the polyfood corpse
+        # passes NULL (the random-shape walk).  The vis flag is C's
+        # ``vis ? NC_SHOW_MSG : NO_NC_FLAGS`` (the canseemon read C
+        # hoisted at 1414).  The can_polymorph gate is the traps.py
+        # §1.7 convention: C's newcham refuses a !polyok / genocided /
+        # same-form target SILENTLY (the port's refusal arms are
+        # silent too), so the gate answers the same world without
+        # spending the pick draw on a doomed target.
+        from .polymorph import can_polymorph, newcham  # local import: the poly edge
+
+        if can_polymorph(world, mon):
+            events += newcham(
+                world,
+                mon.id,
+                rng,
+                # C 1428's &mons[PM_GREEN_SLIME] (the slimer arm's
+                # forced shape; the standing PM-anchor lesson: the row
+                # is found through PM_NAMES, table row 208 -- no
+                # exported constant).  The slimer disjunct is
+                # table-dead today (the food rows carry no otyp, the
+                # test_meat note), so the lookup never runs.
+                MONS[PM_NAMES.index("green slime")] if slimer else None,
+                show_msg=bool(can_see(world, mon.pos)),
+            )
     if mstone:
         # SKIP: mon.c 1438-1439 — needs poly — the poly_when_stoned head (the else arm is live)
         if mon.mdata is not None and not resists_ston(mon.mdata):

@@ -828,7 +828,9 @@ def _zap_polymorph(
     if not can_polymorph(world, target):
         yield [MessageEvent(f"{target.name} cannot be polymorphed!")]
         return
-    yield list(newcham(world, target.id, rng))
+    # C's ncflags carry NC_SHOW_MSG (the wand always shows the
+    # transformation line; the port's show_msg answers it)
+    yield list(newcham(world, target.id, rng, show_msg=True))
 
 
 def _zap_cancellation(
