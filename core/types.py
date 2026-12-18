@@ -777,6 +777,12 @@ class LevelFlags:
     # C: sokoban_rules (decl.h) -- the "sokoban" level flag; no
     # sokoban level exists, the flag is carried for the level program.
     sokoban_rules: bool = False
+    # C: sv.level.flags.premapped (decl.h) -- the "premapped" level flag
+    # (the level's map is known when the hero arrives; Sokoban and the
+    # wizard's tower).  Written by core.des.level_flags and read by
+    # core.splev.premap_detect (PLAN-SPLEV phase 6); no generator sets
+    # it yet.
+    premapped: bool = False
 
 
 @dataclass
@@ -910,6 +916,12 @@ class Map:
         # the phase-6 post passes.
         self.exclusions: List[ExclusionZone] = []
         self.lregions: List[LevRegion] = []
+        # C: svu.updest / svd.dndest (the save variables that carry a
+        # teleport region's destination rectangles to goto_level);
+        # written by core.splev.fixup_special (mkmaze.c 611-636) and
+        # read by the level-change path.  (0, 0, 0, 0) is C's "none".
+        self.updest: Tuple[int, int, int, int] = (0, 0, 0, 0)
+        self.dndest: Tuple[int, int, int, int] = (0, 0, 0, 0)
 
     @property
     def width(self) -> int:

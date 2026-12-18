@@ -261,7 +261,20 @@ def test_the_ledger_size_is_pinned():
     # are the new tokens; luck / caitiff / utrap-type / encumber-msg
     # already existed) and _missum's wake row, plus the loop's
     # passive / paralysis call sites.
-    assert len(skips) == 1674 and len(tokens) == 424 and bad == [], facts
+    # Wave 155 (PLAN-SPLEV phase 6, the `load_special` post passes) OPENED
+    # ONE row and closed none: `sp_lev.c 916-921 -- needs display` (the
+    # extras half of flip_level -- set_wall_state + flip_visuals +
+    # vision_reset; #wizfliplevel only, level creation passes
+    # extras=False).  The token count is UNCHANGED at 424: the row reuses
+    # the STANDING `display` token (the mthrowu.py 824-845 / 1210-1212
+    # newsym rows) rather than adding a near-miss `display-memory`.
+    # Everything else core/splev.py defers is a NAMED DIVERGENCE in the
+    # module docstring or a table-dead arm, not a ledger row: the
+    # escape-item list (Can_fall_thru / ROLL_FROM), the water / air /
+    # medusa / quest / stronghold / baalz / ransacked-mines identity
+    # arms (no u.uz -- phase 8), and the rolling-boulder launch /
+    # conjoined-pit trap arms (the port's Trap carries no launch record).
+    assert len(skips) == 1675 and len(tokens) == 424 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():
