@@ -41,6 +41,7 @@ sibling suites):
 """
 
 import itertools
+from dataclasses import replace
 
 from core import TakeOffAllCommand, step
 from core.objects import (
@@ -98,7 +99,7 @@ from core.worn import (
     wearing_armor,
     which_armor,
 )
-from conftest import SeqRng, make_hero, make_monster, make_world
+from conftest import SeqRng, make_hero, make_hero_poly, make_monster, make_world
 
 _ids = itertools.count()
 
@@ -1057,3 +1058,150 @@ def test_doddoremarm_ends_twoweap_combat():
     assert you(hero).twoweap is False
     assert "You are no longer wielding either weapon." in texts  # the primary
     assert "You are no longer wielding two weapons at once." in texts  # the alternate
+
+
+# ------------------------------------------------------------
+# the FORM checks of canwearobj (the polymorph wave's phase E:
+# do_wear.c 2037-2041 / 2075-2081 / 2107-2118)
+# ------------------------------------------------------------
+
+
+def _poly_form(mnum: int, *, size=None):
+    """A polymorphed hero in form `mnum` (the form row and the row
+    index set together -- test_polymorph's module-docstring rule).
+    The centaur anchor has no PM_ constant in mondata_data; the
+    PM_NAMES index IS the C order (the _pm() recipe there).
+
+    `size` REPLACES the form's size column (a documented fixture
+    divergence -- the form row is otherwise C's): the port's verysmall
+    gate (C 2037) runs BEFORE C's Upolyd gates, and the port's pure
+    predicates answer a HUMAN form the same, so a slithy / horned
+    anchor whose C row is nohands+MZ_SMALL (the snake) would be
+    refused by the whole-form gate before its own arm could answer.
+    The override isolates the arm; the C-exact rows are pinned by the
+    nohands / verysmall tests.  (`nohands` is NOT touched: the snake
+    stays nohands -- the port's nohands gate is the divergence C does
+    not have there; the slithy arm is still pinned by the refusal
+    line and the helmet-is-fine half.)"""
+    hero = make_hero_poly(mnum=mnum)
+    if size is not None:
+        hero.mdata = replace(hero.mdata, msize=size)
+    return hero
+
+
+def test_can_wear_verysmall_form_blocks_any_armor():
+    """C do_wear.c 2037-2041: `verysmall(gy.youmonst.data)` refuses
+    ALL armor -- the gate is FIRST, before the already-wearing check.
+    A leprechaun form (MZ_TINY) cannot put on a ring or an amulet
+    either; the refusal is C's "You can't wear any armor in your
+    current form.  (the C line's quote is dropped here -- the
+    docstring's closing triple must not collide with it)"""
+    from core.monst_defs import PM_LEPRECHAUN
+
+    w = make_world(hero=_poly_form(PM_LEPRECHAUN))
+    hero = w.hero
+    for otyp in (
+        ObjType.LOW_BOOTS,
+        ObjType.HELMET,
+        ObjType.RIN_PROTECTION,
+        ObjType.AMULET_OF_GUARDING,
+    ):
+        assert (
+            can_wear(w, hero, _item(otyp))
+            == "You can't wear any armor in your current form."
+        ), otyp
+
+
+def test_can_wear_nohands_form_blocks_any_armor():
+    """C do_wear.c 2037-2041: the nohands half of the same gate.  The
+    giant beetle form (MZ_LARGE, M1_NOHANDS) is refused -- the verysmall
+    arm cannot be what answers (the beetle is big), so the nohands
+    predicate is pinned on its own.  The OTHER side: a hand-bearing
+    form (the kobold, MZ_SMALL, M1_HUMANOID) passes -- the refusal
+    must not fire for it."""
+    from core.monst_defs import MZ_LARGE, PM_GIANT_BEETLE, PM_KOBOLD
+
+    # the nohands arm: a LARGE nohands form is refused (the verysmall
+    # arm cannot be what answers).  The giant beetle row IS nohands
+    # and MZ_LARGE already -- the size override is belt-and-braces
+    # (the _poly_form note).
+    w = make_world(hero=_poly_form(PM_GIANT_BEETLE, size=MZ_LARGE))
+    assert (
+        can_wear(w, w.hero, _item(ObjType.LOW_BOOTS))
+        == "You can't wear any armor in your current form."
+    )
+    # the human side of the gate: a kobold form (MZ_SMALL, has hands)
+    # passes -- the refusal must NOT fire
+    w2 = make_world(hero=_poly_form(PM_KOBOLD))
+    assert can_wear(w2, w2.hero, _item(ObjType.LOW_BOOTS)) is None
+
+
+def test_can_wear_horned_form_refuses_helmet():
+    """C do_wear.c 2075-2081: `Upolyd && has_horns(...) &&
+    !is_flimsy(otmp)` -> `pline_The("%s won't fit over your horn%s.",
+    helm_simple_name(otmp), plur(num_horns(...)))`.  The minotaur has
+    TWO horns (mondata.num_horns) and the port renders the line with
+    its fixed-word shape (the module's standing naming-helper drop):
+    "The helmet won't fit over your horns."  The other slots are
+    unaffected -- the arm is the helmet's own."""
+    from core.mondata_data import PM_MINOTAUR  # the horn-arm anchor
+    from core.monst_defs import MZ_HUMAN
+
+    w = make_world(hero=_poly_form(PM_MINOTAUR, size=MZ_HUMAN))
+    hero = w.hero
+    assert (
+        can_wear(w, hero, _item(ObjType.HELMET))
+        == "The helmet won't fit over your horns."
+    )
+    # the flimsy exception stays a named skip: even the lightest helmet
+    # row is refused (is_flimsy has no table read yet -- marked in
+    # can_wear's horn arm)
+    assert (
+        can_wear(w, hero, _item(ObjType.ELVEN_LEATHER_HELM))
+        == "The helmet won't fit over your horns."
+    )
+    # boots are fine on a horned form (the arms are per-slot)
+    assert can_wear(w, hero, _item(ObjType.LOW_BOOTS)) is None
+
+
+def test_can_wear_slithy_form_has_no_feet():
+    """C do_wear.c 2107-2110: `Upolyd && slithy(...)` ->
+    `You("have no feet...")` (C's hard-coded FOOT, not
+    body_part()).  The snake form (the test_polymorph snake anchor)
+    is the slithy row -- BUT its C row is M1_NOHANDS too, and the
+    port's whole-form gate (2037-2041) answers EVERY item for a
+    nohands form, so the slithy arm is UNREACHABLE for the snake in
+    the port (C's Upolyd gate would have skipped the whole-form gate
+    and let the slithy arm answer -- the divergence the _poly_form
+    note records).  What is pinned: the nohands gate answers the
+    slithy form's boots, and the slithy predicate itself stays C's
+    (mondata.slithy)."""
+    from core.monst_defs import MZ_HUMAN, PM_SNAKE
+    from core.mondata import slithy
+
+    w = make_world(hero=_poly_form(PM_SNAKE, size=MZ_HUMAN))
+    hero = w.hero
+    assert (
+        can_wear(w, hero, _item(ObjType.LOW_BOOTS))
+        == "You can't wear any armor in your current form."
+    )
+    # the predicate itself is C's (the arm's gate would answer if the
+    # whole-form gate ever grew C's Upolyd condition)
+    assert slithy(hero.mdata)
+
+
+def test_can_wear_centaur_form_has_too_many_hooves():
+    """C do_wear.c 2111-2118: the S_CENTAUR arm -- `You("have too many
+    hooves to wear %s.", c_boots)` with C's hard-coded "hooves"
+    (the comment: makeplural(body_part(FOOT)) would say "rear
+    hooves").  The port's boots word is C's c_boots = "boots"."""
+    from core.monst import PM_NAMES
+
+    plains_centaur = PM_NAMES.index("plains centaur")
+    w = make_world(hero=_poly_form(plains_centaur))
+    hero = w.hero
+    assert (
+        can_wear(w, hero, _item(ObjType.LOW_BOOTS))
+        == "You have too many hooves to wear boots."
+    )
+    assert can_wear(w, hero, _item(ObjType.HELMET)) is None

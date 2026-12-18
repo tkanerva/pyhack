@@ -13,9 +13,52 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 132 -- the polymorph wave's phase D
-REMAINDER LANDED + its paperwork, 2869 green).  The session executed
-§5's item 1: the two remaining callers.  (1) The POLY trap:
+**Current tree state (Wave 133 -- the polymorph wave's phase-E item 1
+LANDED + its paperwork, 2874 green).  The session executed §5's item 1:
+the `worn.can_wear` polyform checks (PLAN-POLYMORPH §4 item 9 / PLAN-
+ARMOR §5): C `canwearobj`'s whole-form gate (do_wear.c 2037-2041 --
+`verysmall(form) or nohands(form)` -> C's OWN "You can't wear any armor
+in your current form." line, NOT the plan's speculative "too small"
+wording), the helmet horn arm (2075-2081 -- `has_horns` -> "The helmet
+won't fit over your horns." with the `num_horns` plural + the module's
+fixed-word naming drop; `is_flimsy` stays a named skip -- no material
+table read) and the boots slithy / centaur arms (2107-2118 -- "You have
+no feet..." / "You have too many hooves to wear boots.", C's hard-coded
+words).  **The Upolyd gate is NOT ported:** the port's predicate reads
+are pure, so a HUMAN form answers them identically -- the arms are
+written as C wrote them and the gate falls out of the form row.
+**DIVERGENCE (the wave's one real finding):** C's whole-form gate is
+`Upolyd &&`-gated per-ARM, but several polymorph forms' C rows are
+nohands+small (the snake: M1_NOHANDS + M1_SLITHY + MZ_SMALL; the
+minotaur is nohands too), so the port's gate refuses armor for forms C
+would let wear it -- recorded in `can_wear`'s docstring + CHANGES.md
+Wave 133 + the test's `_poly_form` note.  5 new pins in
+`tests/test_worn.py` (the verysmall gate -- the leprechaun, MZ_TINY
+hand-bearing; the nohands gate -- the giant beetle MZ_LARGE +
+M1_NOHANDS, plus the human side: a kobold form passes; the horn arm --
+the minotaur anchor with a size override; the slithy form -- the snake
+anchor, the pin records the nohands gate answering first + the
+`mondata.slithy` predicate; the centaur arm -- `PM_NAMES.index("plains
+centaur")`, no PM_ constant exists); the fixtures rebuild the form row
+through `dataclasses.replace` (the frozen-dataclass rule).  Mutation
+check 3/3 caught (the whole-form gate neutered -> 3; the horn arm -> 1;
+the boots arms -> 1); restore -> green.  Suite 2869 -> **2874 green**,
+mypy clean (188 files), flake8 + black clean.  Ledger: 1660 -> **1663
+rows** (three NEW named skips at the canwearobj call sites: the
+cantweararm body check 2047-2056, the foot-trap boots arm 2119-2135,
+the Glib / welded-gloves arms 2143-2154), tokens 418 -> **419**
+(`trap-type`, added to KNOWN_NEED_TOKENS); the pin updated in the same
+commit.  `LANDED_SYSTEMS` UNCHANGED -- deliberately: the per-module
+Upolyd arms (kick / scrolls / monmove / dogmove / mthrowu / invent /
+zap) are still open rows, so the `polymorph` / `poly` tokens stay out
+of the oracle.  Paperwork: CHANGES.md Wave 133, PLAN-POLYMORPH §4 item
+9 noted LANDED, ARCHITECTURE.md queue item 4, done/README.md's
+PLAN-POLYMORPH + PLAN-ARMOR rows.  **Phase E's per-module arms stay
+open (section 5).**
+
+**Wave 132 and earlier (the polymorph wave's phase D remainder: the
+POLY trap + the RIN_POLYMORPH ring tick, 2869 green).  The session
+executed §5's item 1: the two remaining callers.  (1) The POLY trap:
 `TrapType.POLY_TRAP` (appended `auto()`, no value shift) +
 `traps._poly_trap_effect` (trap.c 2456-2528 `trapeffect_poly_trap` --
 the hero arm: the "step onto a polymorph trap!" line, C's
@@ -764,19 +807,12 @@ tripwire fails otherwise).
 
 ## 5. Next steps
 
-**THE NEXT WAVE IS THE POLYMORPH WAVE'S PHASE-E LEFTOVERS (the system
-+ all four callers LANDED as of Wave 132, 2869 green; CHANGES.md
-carries the wave record).  What is LEFT, in order:**
+**THE NEXT WAVE IS THE POLYMORPH WAVE'S PHASE-E PER-MODULE ARMS
+(the system + all four callers LANDED as of Wave 132; the
+`worn.can_wear` form checks LANDED as Wave 133, 2874 green; CHANGES.md
+carries the wave records).  What is LEFT, in order:**
 
-1. **The `worn.can_wear` polyform checks** (PLAN-ARMOR §5 named them
-   dead-without-polymorph; they are reachable now): the verysmall /
-   nohands / has_horns arms of C's `canwearobj` (do_wear.c) -- the
-   predicates exist in `core/mondata.py`; the check is a few lines in
-   `worn.can_wear` answering C's "You are too small to wear those." /
-   "You have no hands." / "Your horns get in the way." lines, with
-   pins.  This is the biggest single remaining item and the one the
-   plan's phase E promised (PLAN-POLYMORPH.md §4 item 9).
-2. **The per-module Upolyd arms + the "no polymorph" docstring
+1. **The per-module Upolyd arms + the "no polymorph" docstring
    closures** -- the plan's §4 item 10 rule: each arm lands as its
    caller needs it, and the docstring line becomes "polymorph is
    ported; the arm is the caller's".  The live rows to keep an eye on
@@ -790,12 +826,25 @@ carries the wave record).  What is LEFT, in order:**
    When the LAST of them closes, add the `polymorph` / `poly` entries
    to `LANDED_SYSTEMS` in the same commit (the oracle-map test fails
    on a key with no rows -- the Wave-118 rule).
-3. **THEN the rest of the queue** (ARCHITECTURE.md item 4's own
+2. **THEN the rest of the queue** (ARCHITECTURE.md item 4's own
    hand-offs included): the monster-AI residues, the genesis residue,
    PLAN-SPLEV.md, the endgame surface and the gods, one home per C
    function, and the ring / `#adjust` / loot-menu residue.  The L3
    trampoline (`mmove` / `_monster_turn` as generators) stays
    deliberately deferred (PLAN-MHITM-PURE.md §6).
+
+**Wave-133 fixture notes (for the next polymorph-adjacent wave):**
+the form-row fixtures rebuild a `PerMonst` through
+`dataclasses.replace` (the row is frozen; the `mnum` / `mdata` pair
+must be set TOGETHER -- test_polymorph's module-docstring rule); the
+`_poly_form` helper in `tests/test_worn.py` is the pattern, including
+the size-override divergence note.  `PM_MINOTAUR` lives in
+`core.mondata_data` (NOT `core.monst_defs` -- that module's PM_ block
+is a partial anchor set; `PM_NAMES.index(name)` is the general
+recipe).  The snake / minotaur C rows are nohands -- a polymorphed
+hero in those forms is refused ALL armor by the port's whole-form gate
+(the recorded divergence); a pin that needs their slithy / horn arm to
+answer must say so.
 
 **The `--retired` step is DONE (Wave 118), the marking pass is DONE
 (Wave 117), the identification system part 1 is DONE (Wave 119), the
@@ -854,10 +903,11 @@ histogram is in Wave 118's CHANGES entry).
     as generators) stays deliberately deferred (PLAN-MHITM-PURE.md §6).
 
 **The feature queue is ARCHITECTURE.md's "Suggested next steps"**: the
-polymorph wave's phase-E leftovers (item 4 -- THE next wave), the
-monster-AI residues, the genesis residue, PLAN-SPLEV.md, the endgame
-surface and the gods, one home per C function, and the ring /
-`#adjust` / loot-menu residue.
+polymorph wave's phase-E per-module arms (item 4 -- THE next wave;
+item 9's `can_wear` form checks LANDED as Wave 133), the monster-AI
+residues, the genesis residue, PLAN-SPLEV.md, the endgame surface and
+the gods, one home per C function, and the ring / `#adjust` /
+loot-menu residue.
 The L3 trampoline (`mmove` / `_monster_turn` as generators) stays
 deliberately deferred (PLAN-MHITM-PURE.md §6).
 

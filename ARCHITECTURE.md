@@ -792,11 +792,15 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    ring callers, the `step` timer hook, the `apply_damage` form-death
    arm; the wave's own named skips -- `poly_when_stoned`'s
    minstapetrify arm, the slimer / polyfood / mimic rows -- stay
-   open): the `worn.can_wear` polyform checks, the per-module Upolyd
-   arms + the remaining "no polymorph" docstring closures (each lands
-   as its caller needs it -- the plan's §4 item 10 rule), and the §8
-   hand-offs (`#monster` abilities, the controlled path, the
-   dragon-armor merge).  Tracked in HANDOFF §5.
+   open): the `worn.can_wear` polyform checks LANDED in Wave 133
+   (the whole-form verysmall / nohands gate + the horn / slithy /
+   centaur arms; the Upolyd gate deliberately unported -- the
+   divergence is recorded in `can_wear`'s docstring); what is left
+   is the per-module Upolyd arms + the remaining "no polymorph"
+   docstring closures (each lands as its caller needs it -- the
+   plan's §4 item 10 rule), and the §8 hand-offs (`#monster`
+   abilities, the controlled path, the dragon-armor merge).
+   Tracked in HANDOFF §5.
 5. **The monster-AI residues** (the named skips of Waves 60-91): the
    `u.uswallow` head of `m_move` (monmove.c 1853-1854 -- needs the
    swallow machinery; porting the gate alone would be dead code),

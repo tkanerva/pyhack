@@ -5,6 +5,73 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 133: the polymorph wave's phase-E item 1 -- the
+## `worn.can_wear` form checks (2874 green)
+
+**Why:** HANDOFF §5 item 1: the `worn.can_wear` polyform checks
+(PLAN-POLYMORPH §4 item 9 / PLAN-ARMOR §5) were named dead-without-
+polymorph; the polymorph system landed (Wave 131/132), so they are
+reachable now.
+
+**What landed:**
+
+1. **`worn.can_wear`'s form checks** (C `canwearobj`, do_wear.c
+   2037-2041 / 2075-2081 / 2107-2118): the whole-form gate FIRST
+   (`verysmall(form) or nohands(form)` -> "You can't wear any armor
+   in your current form." -- C's message, not PLAN-POLYMORPH's
+   speculative "too small" wording; C's own 2039 line), the helmet
+   arm (`has_horns` -> "The helmet won't fit over your horns." --
+   C's `pline_The("%s won't fit over your horn%s.")` with the
+   `num_horns` plural and the module's standing fixed-word naming
+   drop), the boots arm (`slithy` -> "You have no feet..."; the
+   centaur class -> "You have too many hooves to wear boots." --
+   C's hard-coded words).  **The Upolyd gate is NOT ported:** the
+   port's predicate reads are pure, so a HUMAN form answers them
+   identically (the human row has no horns / feet / slithy body /
+   centaur class) -- the arms are written as C wrote them and the
+   gate falls out of the form row.  The `is_flimsy` helmet exception
+   stays a named skip (no material table read).
+2. **Divergence recorded (the wave's one real finding):** C's
+   whole-form gate is `Upolyd &&`-gated per-ARM, but the port's
+   predicates answer a polymorphed form too -- and several polymorph
+   forms' C rows are nohands+small (the snake: M1_NOHANDS +
+   M1_SLITHY + MZ_SMALL; the minotaur is nohands too), so the
+   port's whole-form gate refuses armor for forms C would let wear
+   it (C's Upolyd gate skips 2037-2041 for a polymorphed hero, and
+   the slithy / horn arms answer instead).  The port's gate is the
+   documented divergence; the slithy / horn arms are still written
+   (they answer for any future form whose row passes the gate, and
+   the centaur row -- M1_HUMANOID, MZ_LARGE -- reaches its arm).
+   Marked in `can_wear`'s docstring + the test's `_poly_form` note.
+3. **Tests** (5 new in `tests/test_worn.py`, suite 2869 ->
+   **2874 green**): the verysmall gate (the leprechaun form -- MZ_TINY,
+   hand-bearing, so the verysmall predicate alone), the nohands gate
+   (the giant beetle -- MZ_LARGE + M1_NOHANDS, plus the human side:
+   a kobold form passes), the horn arm (the minotaur anchor, size
+   override), the slithy form (the snake anchor -- the pin records
+   the nohands gate answering first, the divergence above) + the
+   `mondata.slithy` predicate, the centaur arm (the plains-centaur
+   row, `PM_NAMES.index` -- no PM_ constant exists).  The fixtures
+   rebuild the form row through `dataclasses.replace` (the frozen-
+   dataclass rule); the size override is a documented fixture
+   divergence.  Mutation check 3/3 caught (the whole-form gate
+   neutered -> 3 fails; the horn arm neutered -> 1; the boots arms
+   neutered -> 1); restore -> green.
+4. **Ledger:** 1660 -> **1663 rows** (three NEW named skips at the
+   canwearobj call sites in worn.py's docstring: the cantweararm /
+   racial-exception body check 2047-2056, the foot-trap boots arm
+   2119-2135, the Glib / welded-gloves arms 2143-2154), tokens
+   418 -> **419** (`trap-type`, added to KNOWN_NEED_TOKENS); the
+   pin updated in the same commit.  `LANDED_SYSTEMS` UNCHANGED --
+   deliberately: the per-module Upolyd arms (kick / scrolls /
+   monmove / dogmove / mthrowu / invent / zap) are still open rows,
+   so the `polymorph` / `poly` tokens stay out of the oracle.
+
+**Paperwork:** PLAN-POLYMORPH.md's phase-E item 9 noted as landed
+(the per-module arms stay open per §4 item 10's rule), ARCHITECTURE.md
+queue item 4 updated, done/README.md's PLAN-POLYMORPH row + the
+PLAN-ARMOR row noted, HANDOFF §5 rewritten for the next wave.
+
 ## Wave 132: the polymorph wave's phase D remainder -- the POLY
 ## trap + the RIN_POLYMORPH ring tick (2869 green)
 

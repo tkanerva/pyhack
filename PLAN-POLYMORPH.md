@@ -586,6 +586,14 @@ house rule: every skip is named, none is silent.
    a few lines in `can_wear`, answering C's "You are too small to
    wear those." / "You have no hands." / "Your horns get in the way."
    lines).  The `worn.py` docstring's named skips close.
+   **LANDED as Wave 133** — with C's OWN message wording (the
+   2037-2041 gate says "You can't wear any armor in your current
+   form.", not the speculative lines above), the Upolyd gate left
+   unported (the pure predicates answer a human form identically --
+   the divergence is recorded in `can_wear`'s docstring and
+   CHANGES.md Wave 133), and the foot-trap boots arm left a named
+   `trap-type` skip (the port's trap-type stand-in).  The slithy /
+   centaur boots arms landed too (C 2107-2118).
 
 10. **The one-line Upolyd arms** (each module's docstring names this
     wave as its owner; each lands when the arm is reachable):

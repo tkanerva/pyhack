@@ -75,16 +75,15 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1656), tokens=%d (pinned 417), malformed=%d" % (
+    facts = "rows=%d (pinned 1663), tokens=%d (pinned 419), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
     )
-    # the polymorph wave's phase D added four rows (traps.py's
-    # _poly_trap_effect: the two iron-shoes arms + the steed verbbuf
-    # arm, and the MAGICAL_TRAP_TYPES dighole row) and one token
-    # (iron-shoes).
-    assert len(skips) == 1660 and len(tokens) == 418 and bad == [], facts
+    # the polymorph wave's phase E added three rows (worn.py's
+    # can_wear: the cantweararm body check, the foot-trap boots arm
+    # and the Glib / welded-gloves arms) and one token (trap-type).
+    assert len(skips) == 1663 and len(tokens) == 419 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

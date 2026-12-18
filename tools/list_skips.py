@@ -179,7 +179,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     teleport teleport-traps throne-loot throw-food thrown-axe thrwmm
     towel-state
     tight-squeeze timers tin-variety tool-state tools+leashes towns
-    track trap-knowledge trap-sense tree-fruit tribute typed-eggs
+    track trap-knowledge trap-sense trap-type tree-fruit tribute typed-eggs
     uball udaminc ugolemeffects uinwater umconf-drain unaware
     underwater unicorns unported-queries unwield-states urooms-tracking uskin
     utrap-type vaults verbosity vision vtense wake

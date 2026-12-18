@@ -82,11 +82,13 @@ Simplifications (documented, not bugs):
 - Refusal / layering messages quote the WORN item's full name
   ("...over your leather cloak.") where C quotes a simple-name word
   (cloak_simple_name / suit_simple_name).
-- The polyform checks of canwearobj (verysmall / nohands / horns /
-  hooves / foot-traps), the Glib (slippery fingers) checks and the
-  two-weapon checks are dead without polymorph / intrinsics /
-  twoweap -- dropped, not faked.  The gloves-vs-welded-weapon and
-  boot-trap checks of select_off are dead for the same reasons.
+- The form checks of canwearobj (verysmall / nohands / horns / hooves)
+  LANDED with the polymorph wave's phase E (Wave 133; can_wear's
+  docstring).  Still dropped, not faked: C's cantweararm / racial-
+  exception body checks, the Glib (slippery fingers) and two-weapon
+  checks (no intrinsics / twoweap), the foot-trap boots arm and the
+  gloves-vs-welded-weapon arms (no welded weapons since PLAN-DROP
+  phase C) -- see the SKIP rows at the canwearobj call sites.
 - The ``cursed()`` block applies to armor only (C calls cursed() from
   armoroff(); cursed rings are removable in C -- no welded weapons in
   the subset).
@@ -121,6 +123,9 @@ SKIP: do_wear.c 962-1189 -- needs prop-system -- Amulet_on / Amulet_off (ESP / l
 SKIP: do_wear.c 1241-1452 -- needs prop-system -- the unported tails of Ring_on / Ring_off (the ported ring effects live in core.rings via the _type_on / _type_off hooks)
 SKIP: do_wear.c 1687-1727 -- needs occupation -- stop_donning's multi-turn don/doff abort (the port's don/doff are one-turn; PLAN-ARMOR.md phase 5)
 SKIP: do_wear.c 2208-2428 -- needs prop-system -- accessory_or_armor_on's u.uprops[] / extrinsic / blocked bookkeeping around the _type_on / _type_off switch
+SKIP: do_wear.c 2047-2056 -- needs prop-system -- the cantweararm / racial-exception body checks (no intrinsic query yet)
+SKIP: do_wear.c 2119-2135 -- needs trap-type -- the foot-trap boots arm (the beartrap / infloor / lava / buried-ball refusal lines)
+SKIP: do_wear.c 2143-2154 -- needs welded-weapon -- the Glib and welded-gloves arms (welded machinery left with PLAN-DROP phase C)
 """
 
 from __future__ import annotations
@@ -131,6 +136,14 @@ from .events import Event, MessageEvent
 from . import invent
 from .items import wielded_of
 from .objnam import xname
+from .mondata import (
+    S_CENTAUR,
+    has_horns,
+    nohands,
+    num_horns,
+    slithy,
+    verysmall,
+)
 from .objects import (
     ARM_BOOTS,
     ARM_CLOAK,
@@ -479,10 +492,29 @@ def can_wear(world: World, mon: Monster, item) -> Optional[str]:
     accessory checks of accessory_or_armor_on).  Returns the refusal
     message, or None if the item may be worn.
 
-    The polyform checks (verysmall / nohands / horns / hooves /
-    foot-traps), the welded / Glib checks and the two-weapon checks of
-    C are dead in the subset (module docstring).
+    The FORM checks of C's canwearobj landed with the polymorph wave's
+    phase E (do_wear.c 2037-2041 / 2075-2081 / 2107-2118): a polymorphed
+    hero in a verysmall or nohands form cannot wear ANY armor (C's
+    "can't wear any armor in your current form."), a horned form
+    refuses a non-flimsy helmet (C's num_horns plural), and a slithy
+    or centaur form refuses boots (C's slithy / S_CENTAUR arms).
+    C's Upolyd gate is NOT ported: the port's predicate reads are pure,
+    so a HUMAN form answers them identically (the human row has no
+    horns, feet, slith body or centaur class) -- the arms are written
+    as C wrote them and the gate falls out of the form row.
+
+    The remaining C checks stay out of the subset (module docstring):
+    the cantweararm / racial-exception body checks (2047-2053), the
+    welded-weapon arms (the machinery left with PLAN-DROP phase C),
+    the foot-trap boots arm (the trap-type stand-in), the Glib gloves
+    arm and the twoweap shield arm.
     """
+    # C do_wear.c 2037-2041: the form gate -- a verysmall or nohands
+    # form cannot wear any armor at all.  C's Upolyd gate is implicit
+    # (the human form passes both predicates; see the docstring).
+    form = mon.mdata
+    if form is not None and (verysmall(form) or nohands(form)):
+        return "You can't wear any armor in your current form."
     if item.owornmask & (W_ARMOR | W_ACCESSORY):
         return "You are already wearing that."
 
@@ -500,6 +532,27 @@ def can_wear(world: World, mon: Monster, item) -> Optional[str]:
         else:
             if which_armor(world, mon, mask) is not None:
                 return f"You are already wearing {_SLOT_NAME[mask]}."
+            if mask == W_ARMH and form is not None:
+                # C do_wear.c 2075-2081: horns refuse a non-flimsy
+                # helmet (the flimsy exception matches polyself's);
+                # is_flimsy stays a named skip (no material table on
+                # the fixture rows) -- C's horned forms are all
+                # MZ_LARGE non-flimsy monsters anyway.
+                if has_horns(form):
+                    horns = num_horns(form)
+                    # C's plur(num_horns(...)): the "horn"/"horns"
+                    # word (hacklib's makeplural is the standing drop
+                    # -- the word is fixed here, as in the module's
+                    # other refusals).
+                    horn_word = "horns" if horns != 1 else "horn"
+                    return f"The helmet won't fit over your {horn_word}."
+            if mask == W_ARMF and form is not None:
+                # C do_wear.c 2107-2118: slithy forms have no feet and
+                # centaurs have "too many hooves" (C's hard-coded word).
+                if slithy(form):
+                    return "You have no feet..."
+                if form.mlet == S_CENTAUR:
+                    return "You have too many hooves to wear boots."
             if mask == W_ARMS:
                 wep = wielded_of(world, mon.id)
                 if wep is not None and bimanual(wep):
