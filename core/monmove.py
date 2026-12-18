@@ -35,7 +35,14 @@ C provenance (the spans this module owns, verified against the clone):
                 practical[] / magical[] class lists 991-995,
                 mon_would_consume_item() 1034-1050, m_search_items()
                 1329-1450 (SQSRCHRADIUS 5, 1326), the postmov pickup
-                tail 1662-1690, the caller gate 1893-1906
+                tail 1662-1690, the caller gate 1893-1906, the
+                flee primitive monflee() 461-530 (the timed half,
+                Wave 143's peacefuls_respond; the scroll's untimed
+                call stays core.scrolls._monflee_untimed's subset)
+  src/mon.c     setmangry() 4274-4327 + peacefuls_respond()
+                4171-4266 (Wave 143 -- the anger bookkeeping the
+                kick / throw / tame waves left as named skips;
+                the function docstrings carry each arm's rows)
   src/muse.c    searches_for_item() 2705-2792
   src/trap.c    m_harmless_trap() 1106-1190 (the live subset)
   src/dogmove.c could_reach_item() 1363-1371 (ported in core.place)
@@ -258,8 +265,10 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
+from . import engrave
 from .events import Event, MessageEvent, MonsterStoneEvent
 from .hacklib import dist2, distmin, is_asleep, is_blind, is_stuck
+from .makemon import STRAT_WAITMASK  # C: makemon owns the STRAT_* bits
 from .mondata import (
     acidic,
     amorphous,
@@ -286,6 +295,7 @@ from .mondata import (
     passes_walls,
     resists_ston,
     slimeproof,
+    humanoid,
     strongmonst,
     throws_rocks,
     touch_petrifies,
@@ -3099,6 +3109,247 @@ def mon_catchup_elapsed_time(world: World, mon: Monster, nmv: int, rng) -> None:
     set_mon_lastmove(mon, world.turn)
 
 
+def _monnam(m: Monster) -> str:
+    """C: Monnam(m) -- "the <name>" for a wild monster (the port has
+    no per-monster knowledge state; the mhitm / mthrowu precedent).
+    setmangry is a MONSTER-side line, so no hero branch is needed here
+    (C's Monnam on the hero never answers this function)."""
+    return f"the {m.name}"
+
+
+def setmangry(
+    world: World,
+    mon: Monster,
+    via_attack: bool = False,
+    rng=None,
+) -> List[Event]:
+    """C: setmangry (src/mon.c 4274-4327) -- the anger bookkeeping the
+    kick / throw / tame waves left as named `needs setmangry` / `needs
+    anger` skips (Wave 143).
+
+    The live subset, in C's order:
+
+    - the Elbereth hypocrisy head (4276-4294), via_attack only:
+      ``engr_at("Elbereth")`` under the hero AND (onscary OR the
+      target is peaceful) -> the "You feel like a hypocrite."
+      MessageEvent, the engraving erased (C's del_engr_at).  C's
+      adjalign is a NAMED SKIP (the standing alignment token -- no
+      alignment system; every site records it the same way).
+    - ``mstrategy &= ~STRAT_WAITMASK`` (4297) -- UNCONDITIONAL, even
+      for a monster that is not peaceful (C's "Should this be in both
+      places" AIS note; the bit is read by mfndpos's allowflags).
+    - the peaceful flip (4298-4305): a non-peaceful target and a pet
+      both return here (C's mtame early-out -- pets never lose their
+      peace this way).
+    - the message tail (4313-4318): humanoid / shopkeeper -> "the N
+      gets angry!" when the hero can see the monster, ELSE a growl --
+      the port has no sound library, so the growl arm carries the
+      SAME line (the kick._verbalize / region.growl stand-in
+      precedent; the row records it).
+
+    SKIP: mon.c 4289 -- needs alignment -- the adjalign calls of the hypocrisy head and the flip (no alignment system; every anger site records the same row)
+    SKIP: sounds.c 401-423 -- needs setvoice -- growl's voice line (the non-humanoid arm carries C's "gets angry!" line instead; no sound library)
+    SKIP: mon.c 4321-4322 -- needs quests -- the quest-leader qst_guardians_respond arm (no quest system; the standing `quests` token -- dogmove.c 750 / dothrow.c 2160-2206)
+
+    ``peacefuls_respond``'s tail (4325-4326) is deliberately NOT
+    ported yet (the bystander half -- the next anger wave); callers
+    that need it today call it beside setmangry.
+    """
+    events: List[Event] = []
+    if via_attack:
+        hero = world.hero  # C's u.ux / u.uy (the World.hero property)
+        engr = engrave.engr_at(world.map, hero.pos[0], hero.pos[1])
+        # C 4279's onscary reads mtmp->data; a flat-stat demo monster
+        # has none -- C's macro would read garbage, the port answers
+        # the disjunct FALSE (the `|| mon.mpeaceful` half still runs)
+        if (
+            engr is not None
+            and engr.text == "Elbereth"
+            and (
+                (
+                    mon.mdata is not None
+                    and onscary(world, world.map, world.lev, hero.pos, mon.mdata)
+                )
+                or mon.mpeaceful
+            )
+        ):
+            events.append(MessageEvent("You feel like a hypocrite."))
+            # C 4289: adjalign(...) -- NAMED SKIP, needs alignment
+            if not is_blind(hero):
+                events.append(MessageEvent("The engraving beneath you fades."))
+            engrave.del_engr_at(world.map, hero.pos[0], hero.pos[1])
+
+    # C 4297: unconditional strategy clear (mfndpos reads STRAT_WAITMASK)
+    mon.mstrategy &= ~STRAT_WAITMASK
+
+    if not mon.mpeaceful or mon.mtame:
+        return events  # C 4298-4304: only a wild peaceful monster flips
+    mon.mpeaceful = False
+    # C 4306-4312: the priest / adjalign arms -- NAMED SKIP, needs
+    # alignment (the p_coaligned gate is the alignment record's).
+
+    # C 4313-4318: the message tail (the growl arm carries the same
+    # line -- the row above records the setvoice gap)
+    if (mon.mdata is not None and humanoid(mon.mdata)) or mon.isshk:
+        if can_see(world, mon.pos):
+            events.append(MessageEvent(f"{_monnam(mon)} gets angry!"))
+    else:
+        events.append(MessageEvent(f"{_monnam(mon)} gets angry!"))
+    return events
+
+
+def peacefuls_respond(
+    world: World,
+    target: Monster,
+    rng=None,
+) -> List[Event]:
+    """C: peacefuls_respond (src/mon.c 4171-4266, static) -- how the
+    OTHER peaceful monsters on the level react when one of them is
+    made angry.  setmangry's 4325-4326 tail calls it (the caller
+    filters C's ``!svc.context.mon_moving`` -- setmangry's own
+    callers are all hero-action sites, so the filter is FALSE there
+    and the call is unconditional).
+
+    The walk (4177-4265): every living OTHER peaceful monster that
+    is not mindless, is awake (C's ``msleeping`` -- the port's
+    ``sleeping`` counter), and sees BOTH its own square (C's
+    ``couldsee`` / ``mcansee``) and the hero (``m_can_see_u``):
+
+    - humanoid / shopkeeper / priest bystanders (4190-4247): the
+      guard arm (``is_watch`` -- no guards in the port, named row),
+      else the gasp lottery ``rn2(5)`` (SPENT whenever the bystander
+      is not deaf -- C draws the die before ``maybe_gasp``), and the
+      flee arm ``mlevel < rn2(10)`` -> the timed flee
+      ``monflee(mtmp, rn2(50) + 25, TRUE, !exclaimed)`` with the
+      " and then turns to flee." tail.  The exclaim half
+      (``maybe_gasp``'s "gasps" / "exclaims" lines), the shk / priest
+      / quest shrug arms and the quest-guardian disjuncts are named
+      skips below.
+    - the same-species arm (4248-4262): a non-humanoid bystander
+      whose species matches the target's (the port compares the row
+      identity -- no big/little split; named row) spends ``rn2(3)``;
+      on it ``rn2(4)`` (the growl arm -- the port carries NO "And
+      then starts to flee." tail: the growl stand-in does not set
+      ``last_msg``, so C's ``exclaimed`` reads FALSE and the tail
+      would never print -- a documented draw-order divergence) and
+      ``rn2(6)`` (the flee arm, ``rn2(25) + 15``).
+    - the bystander flip (4241-4246): ``mpeaceful = 0``, the
+      STRAT_WAITMASK clear and "the N gets angry!" when it did not
+      exclaim.  C's ``adjalign(-1)`` is the standing alignment skip.
+
+    SKIP: mon.c 4191-4194 -- needs guard -- the is_watch arrest arm (no guards in the port)
+    SKIP: sounds.c 1000 -- needs setvoice -- maybe_gasp's gasp / exclaim lines (the port's bystanders draw and skip the line; the die stream stays C's)
+    SKIP: mon.c 4214-4224 -- needs quests -- the shk / priest shrug arms and the quest-guardian disjuncts (no quest system; shopkeepers still flip)
+    SKIP: mon.c 4248-4262 -- needs mondata-big-little -- big_little_match's big/little species split (the port compares row identity; the rn2(3) / rn2(6) draws stay C's)
+    SKIP: mon.c 4243 -- needs alignment -- the bystander flip's adjalign(-1) (no alignment system)
+    """
+    events: List[Event] = []
+    for other in world.actors.values():
+        if other.is_hero or not other.alive:
+            continue  # C: DEADMONSTER; the hero is not on C's fmon list
+        if other is target or other.lev != world.lev:
+            continue  # C 4180-4181's explicit skip + the level filter
+        if (
+            other.mdata is None
+            or not other.mpeaceful
+            or mindless(other.mdata)
+            or other.sleeping > 0  # C: msleeping
+            or not can_see(world, other.pos)  # C: couldsee + mcansee
+            or not m_can_see_u(world, other)  # C: m_canseeu
+        ):
+            continue
+        if rng is not None and (humanoid(other.mdata) or other.isshk):
+            # C 4196: the gasp die is drawn for EVERY non-deaf
+            # humanoid / shk / priest bystander (Deaf is never ported);
+            # maybe_gasp's line is a named skip, the draw is not.
+            _rn2(rng, 5)
+            if other.mdata is not None and other.mdata.mlevel < _rn2(rng, 10):
+                fleemsg = _flee_bystander(world, other, rng=rng)
+                if fleemsg:
+                    events.append(MessageEvent(f"{_monnam(other)} turns to flee."))
+            if not other.mtame:  # C 4237-4246 (the mtame arm keeps peace)
+                other.mpeaceful = False
+                other.mstrategy &= ~STRAT_WAITMASK
+                # C 4243: adjalign(-1) -- NAMED SKIP, needs alignment
+                events.append(MessageEvent(f"{_monnam(other)} gets angry!"))
+        elif (
+            rng is not None
+            and other.mdata is not None
+            and target.mdata is not None
+            and other.mdata is target.mdata
+            and _rn2(rng, 3) == 0
+        ):
+            # C 4248-4262: the same-species arm (the row-identity
+            # comparison stands in for mlet + big_little_match -- the
+            # named row above)
+            _rn2(rng, 4)  # C's growl arm (the setvoice row above)
+            _rn2(rng, 6)
+            _flee_bystander(world, other, rng=rng, big=True)
+    return events
+
+
+def monflee(
+    mon: Monster, fleetime: int, first: bool = False, fleemsg: bool = False
+) -> None:
+    """C: monflee (src/monmove.c 461-530) -- the flee primitive.
+
+    The ported subset is C's fleetime-accumulation body: `!first ||
+    !mflee` gates the whole arm (an ALREADY-fleeing monster keeps its
+    longer timer, C 479's `fleetime += mfleetim` accumulation), `!flee
+    time` zeroes mfleetim (C: "don't lose untimed scare"), the 127
+    cap (C 484), mflee = 1 (C 526) and the tail's `mon_track_clear`
+    (C 528-529).  The fleemsg message ladder (486-519) is NOT ported
+    here -- the port's message sites print their own lines (the
+    scroll's fleemsg-False call and peacefuls_respond's flee arm
+    both do); C's M_AP_TYPE disguise gate of the ladder has no port
+    state (the standing polymorph divergence).
+
+    C's u.ustuck release (472-473) and the Vrock gas cloud (521-524)
+    are named skips of the scroll wave's row, which still covers the
+    whole function (the port's subset closes none of them).
+
+    SKIP: monmove.c 461-530 -- needs swallow -- monflee's u.ustuck release / Vrock gas-cloud arms (the port's subset covers the flee bookkeeping; the scroll's row stands until a swallow wave)
+    """
+    if first and mon.mflee:
+        if mon.mfleetim:
+            total = fleetime + mon.mfleetim
+            if total == 1:
+                total += 1  # C 482-483: visibly stop fighting
+            mon.mfleetim = min(total, 127)  # C 484
+        return
+    if not fleetime:
+        mon.mfleetim = 0
+    else:
+        mon.mfleetim = min(fleetime, 127)
+    mon.mflee = 1
+    mon_track_clear(mon)  # C 528-529 (same module -- the import is direct)
+
+
+def _flee_bystander(
+    world: World,
+    other: Monster,
+    rng,
+    big: bool = False,
+) -> bool:
+    """C 4222-4234 / 4255-4262's flee half: the timed
+    ``monflee(mtmp, rn2(50) + 25, TRUE, !exclaimed)`` -- the port's
+    monflee above (the fleetime accumulation, the mflee flag and the
+    ``mon_track_clear`` tail), then the "turns to flee" line when
+    fleemsg passed and the hero can see the monster.  Returns True
+    when that line printed.
+
+    C's own message gates (``canseemon`` + the M_AP_TYPE disguise
+    check) reduce to ``can_see`` -- the port has no M_AP_TYPE
+    (the polymorph wave's standing divergence).
+    """
+    fleetime = _rn2(rng, 50) + (15 if big else 25)  # C 4257 / 4226
+    fleemsg = True  # C's !exclaimed: the port never exclaims (the gasp row)
+    flees = other.mflee or other.mfleetim
+
+    monflee(other, fleetime, first=True, fleemsg=fleemsg)
+    return bool(fleemsg and not flees and can_see(world, other.pos))
+
+
 __all__ = [
     "ALLOW_ALL",
     "ALLOW_M",
@@ -3139,6 +3390,9 @@ __all__ = [
     "monster_pickup_hook",
     "monster_search_hook",
     "mpickstuff",
+    "monflee",
+    "peacefuls_respond",
     "searches_for_item",
+    "setmangry",
     "wake_nearto_core",
 ]

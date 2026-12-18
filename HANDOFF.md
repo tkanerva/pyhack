@@ -13,55 +13,54 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 142 -- the dogmove vampshifter rows CLOSED
-as NAMED DIVERGENCES + the paperwork, 2897 green, comments-only).  The
-session executed §5's item 0: the THREE `needs poly` rows in
-`core/dogmove.py` (`dogmove.c 811-820` -- the `is_vampshifter` level
-upgrade in `best_target`, at the module SKIP block; `dog.c 1093-1096`
--- the garlic arm's `is_vampshifter` disjunct in `dogfood`, at the
-function docstring + the code-site comment) were rewritten into
-named-divergence comments: the polymorph system IS ported, but the
-per-monster `cham` field the macros read (`is_vampshifter`, monst.h
-228-230 -- the pre-polymorph identity) is not in the port's table, and
-the port never cham's a pet into a vampirshifter's weak forms -- the
-arms are unreachable BY DESIGN.  The `is_undead` half of the garlic arm
-stays live through the row predicate; the masked-gate note (C 1035's
-diet gate) survived the rewrite.  **THE PLAN'S PREMISE WAS WRONG --
-the wave's own verify gate caught it:** §5 said to verify with
-`keyword=skip_marker` + a grep for `needs poly` before adding the
-`LANDED_SYSTEMS` entries; the grep found FOURTEEN live `poly` rows
-(mthrowu's ucatchgem x2, monmove's + traps' poly_when_stoned, stairs'
-restore_cham, rules' vamp_stone, throw x3, mhitm x6) and EIGHT live
-`polymorph` rows (kick x2, scrolls x5, mhitu, uhitm) -- they wait for
-machinery that is NOT the polymorph system itself (the `cham` field,
-the stone-missile / passes-rocks terms, the hero-catch machinery, the
-gremlin-form lightdamage pair).  So NEITHER token entered
-`LANDED_SYSTEMS` and neither left `KNOWN_NEED_TOKENS` (the Wave-118
-rule + the oracle's false-negative bias; each token enters when ITS
-LAST row closes -- the finding is recorded at the oracle's note, in the
-pin-block comment, in ARCHITECTURE.md queue item 4 and in CHANGES.md
-Wave 142).  Ledger: **1655 -> 1652 rows** (THREE closed), tokens
-UNCHANGED (**423**).  Comments-only: NO mutation check (§4's rule),
-NO re-ground (no code changed); suite **2897 green**, mypy clean,
-flake8 + black clean.  Paperwork: CHANGES.md Wave 142,
-PLAN-POLYMORPH's status header, ARCHITECTURE.md queue items 4 + 5,
-done/README.md's PLAN-POLYMORPH row, this file.**
+**Current tree state (Wave 143 -- the anger bookkeeping LANDED:
+`setmangry` + `peacefuls_respond` + the timed `monflee` in
+`core/monmove.py`, 2912 green).  The session executed §5's item 0
+(ARCHITECTURE.md queue item 5's `setmangry` residue -- the one
+monster-AI residue whose machinery is ENTIRELY ported): C's
+`setmangry` (mon.c 4274-4327) -- the Elbereth hypocrisy head (the
+engraving read + the two feel lines + `del_engr_at`), the
+UNCONDITIONAL `mstrategy &= ~STRAT_WAITMASK` clear, the peaceful flip
+with C's mtame early-out, the message tail (the humanoid / shk arm
+speaks when the hero can see it; the growl arm carries the SAME line
+-- no sound library, the named setvoice row); C's
+`peacefuls_respond` (mon.c 4171-4266) -- the bystander walk (the
+`rn2(5)` gasp die SPENT for every non-deaf humanoid / shk
+bystander, the `mlevel < rn2(10)` flee arm -> the timed
+`monflee(rn2(50) + 25)`, the same-species arm `rn2(3)` / `rn2(4)` /
+`rn2(6)` with the row-identity comparison for `big_little_match`,
+the bystander flip); and the timed `monflee` primitive (monmove.c
+461-530 -- the fleetime accumulation + the 127 cap +
+`mon_track_clear`; the fleemsg ladder stays unported).  The caller
+filter C's `!svc.context.mon_moving` is FALSE at every hero-action
+call site, so `setmangry` does NOT call `peacefuls_respond` yet --
+the WIRING wave calls both from the standing rows' sites.  Ledger:
+**1652 -> 1661 rows** (NINE added: alignment x2, setvoice x2, quests
+x2, guard, mondata-big-little -- the NEW token, and the monflee
+row's relocation), tokens **424** (the quest rows reuse the STANDING
+`quests` token -- the first draft invented `quest` and the drift
+tripwire caught it).  NO row CLOSED (the anger rows close in the
+wiring wave that calls them -- the ledger's rule).  Tests:
+`tests/test_anger.py`, 19 pins; the mutation check caught the see
+gate only through a STRENGTHENED pin (the wall-column fixture -- a
+bare fixture always answers "in sight": `vision_recalc` lazily
+fills the whole open map).  Suite **2912 green**, mypy clean (189
+files), flake8 + black clean.  Paperwork: CHANGES.md Wave 143,
+ARCHITECTURE.md queue item 5, this file.**
 
-**Wave 141 and earlier (the weight_cap Upolyd arms, 2897 green -- the
-pure-compute-arm template + the hand-set-`mdata`-is-the-Upolyd-read
-re-ground; the m_lined_up Upolyd-concealment arm, 2894 green -- the
-optional-`rng` die template; the dogfood polyfood MANFOOD arm, 2892
-green; the monmove / meatobj polymorph re-read arms, 2889 green -- the
-res == 2 early-exit template; the m_consume_obj polyfood / slimer
-newcham arm, 2888 green -- the gated-delegate template; the genocide
-scroll's Unchanging exemption, 2885 green -- the silent-state-arm
-template; the death ray's form immunity, 2883 green -- the
-MESSAGE-ARM template; the polymorph kick-attack loop, 2881 green --
-the VOLLEY template; the `worn.can_wear` polyform checks, 2874 green;
-the POLY trap + the RIN_POLYMORPH ring tick, 2869 green; the polymorph
-core `core/polymorph.py` + all four callers, the recovery commit
-`eab166c`, 2865 green; the stinking cloud, 2835 green; ...): see
-CHANGES.md's entries.**
+**Wave 142 and earlier (the dogmove vampshifter rows CLOSED as NAMED
+DIVERGENCES, 2897 green, comments-only -- the plan's "last `poly`
+row" premise WRONG, the verify gate caught it; the weight_cap
+Upolyd arms, 2897 green -- the pure-compute-arm template; the
+m_lined_up Upolyd-concealment arm, 2894 green; the dogfood polyfood
+MANFOOD arm, 2892 green; the monmove / meatobj polymorph re-read
+arms, 2889 green; the m_consume_obj polyfood / slimer newcham arm,
+2888 green; the genocide scroll's Unchanging exemption, 2885 green;
+the death ray's form immunity, 2883 green; the polymorph kick-attack
+loop, 2881 green; the `worn.can_wear` polyform checks, 2874 green;
+the POLY trap + the RIN_POLYMORPH ring tick, 2869 green; the
+polymorph core + all four callers, 2865 green; ...): see CHANGES.md's
+entries.**
 
 **Known gap (NOT a ledger row -- pre-existing, no `needs` token fits):**
 `doread`'s generic confused-reader line (C read.c 628-634, "Being
@@ -71,15 +70,20 @@ existing confused-scroll test's exact event list; it should be its own
 small wave with a new `needs` token (add it to `KNOWN_NEED_TOKENS` +
 the pinned count).
 
-**Next:** the rest of the queue (the monster-AI residues, the genesis
-residue, PLAN-SPLEV.md, the endgame surface and the gods --
-ARCHITECTURE.md item 4's own hand-offs).  The remaining `poly` /
-`polymorph` token rows (fourteen + eight, §5 item 1) close with the
-`cham` field / rock / hero-catch / gremlin machinery waves -- NOT with
-the polymorph system; when a token's LAST row closes, it enters
-`LANDED_SYSTEMS` + leaves `KNOWN_NEED_TOKENS` in that commit.  The
-candidate shortlist is `tools/list_skips.py --retired` (the histogram
-is in Wave 118's CHANGES entry).
+**Next:** THE ANGER WIRING WAVE (§5 item 0): the standing
+`needs setmangry` / `needs anger` rows close as their callers call
+`monmove.setmangry` -- kick's `kick_monster` (dokick.c 152 + the
+1-in-4 die at 317-318), mthrowu's 491-492, tame's read.c
+1050-1053, traps' madeby_u arm (trap.c 3825-3826), region's
+1144-1145, the wakeup anger rows (dothrow.c 2020-2021, dokick.c
+299-300) -- each closes its row in the SAME commit that wires the
+call; when the LAST `setmangry` / `anger` row closes, the tokens
+enter `LANDED_SYSTEMS` + leave `KNOWN_NEED_TOKENS` together (the
+Wave-118 rule).  After that: the rest of the queue (the genesis
+residue, PLAN-SPLEV.md, the endgame surface and the gods).
+The remaining `poly` / `polymorph` token rows (fourteen + eight,
+§5 item 1) close with the `cham` field / rock / hero-catch /
+gremlin machinery waves -- NOT with the polymorph system.
 Lessons that still bind for the feature waves: check the CURRENT ledger
 rows BEFORE adding a row (Wave 109); a drafted row must be C-CHECKED
 against the symbol index before writing (five consecutive waves lost
@@ -528,27 +532,87 @@ tripwire fails otherwise).
    the token; when its last row closes, the LANDED_SYSTEMS entry + the
    KNOWN_NEED_TOKENS drop go in the SAME commit (the drift tripwire
    fails on either half).**
+ - **The pytest runner CAN serve a stale copy of a just-edited file,
+   and the usual remedies do NOT fix it (Wave 143): a rename of the
+   source file, a rename of the test file, and moving the stale `.pyc`
+   to `.trash` all failed -- the runner kept executing an OLDER
+   version of `core/monmove.py` (its `inspect.getsource` showed a
+   version that was never on disk).  The settle recipe that WORKED:
+   a throwaway diagnostic that reads `inspect.getsource` of the live
+   function AND compares it against a unique token string added to
+   the file in the same edit -- when the token is absent from the
+   runner's view, the run is stale; wait / re-run until it appears.
+   The wave's lesson: when a gate's own terms all read TRUE but the
+   function no-ops, suspect the runner's file view BEFORE the code --
+   the disassembly (`dis.get_instructions`) of the live function is
+   the definitive check.**
+ - **A bare fixture always answers "in sight" (Wave 143): the port's
+   `vision_recalc` lazily fills the WHOLE open map on the first
+   `can_see` query (and a BLIND hero's could-see array is filled too
+   -- C computes it so monsters can see you), so a mutation pin on a
+   `can_see` gate needs the WALL-COLUMN fixture (a stone column
+   spanning the map's whole height between hero and target -- a
+   partial wall leaves a see-around path).  The pin asserts the gate's
+   own answer FIRST (`assert not can_see(w, mon.pos)`), then the
+   observable.**
+ - **`make_monster`'s `mdata` is the ROW-or-None of the kind, and the
+   flat-stat kinds carry NONE (Wave 143): a fixture that needs a
+   row-reading gate (humanoid / mindless / mlevel) must set the REAL
+   row (`MONS[PM_NAMES.index("orc")]`) -- the
+   `make_monster(kind="orc").mdata` shape is None for the flat kinds.
+   And the goblin row's mlevel is 0, the ORC row's is 1: the flee-arm
+   gate `mlevel < rn2(10)` reads the ROW, not the fixture's id or
+   name.  A same-species fixture needs hand-built distinct ids
+   (`make_monster`'s id derives from the kind -- two bats collide).
+   `peacefuls_respond` walks ALL other peacefuls INCLUDING the
+   target's own row (C 4180 skips the target by IDENTITY -- a fixture
+   that wants the target to stay peaceful must NOT pass it as the
+   walk's `target`).**
+ - **Reuse the STANDING token, not a near-miss (Wave 143, the
+   Wave-134 rule again): the anger rows' quest arms wrote `needs
+   quest` while the tree's standing token is `quests` (dogmove.c
+   750, dothrow.c 2160-2206) -- the drift tripwire failed the whole
+   ledger on the first run.  Grep the token BEFORE writing the row.**
 
 ## 5. Next steps
 
-**THE POLYMORPH QUEUE IS DONE (Wave 142 closed the dogmove vampshifter
-rows as NAMED DIVERGENCES).  Everything before that (the system + the
-can_wear checks (Wave 133) + the kick loop (Wave 134) + the death ray's
-form immunity (Wave 135) + the genocide scroll's Unchanging exemption
-(Wave 136) + the m_consume_obj polyfood / slimer newcham arm (Wave 137)
-+ the monmove / meatobj polymorph re-read arms (Wave 138) + the dogfood
-polyfood MANFOOD arm (Wave 139) + the m_lined_up Upolyd-concealment arm
-(Wave 140) + the weight_cap Upolyd arms (Wave 141)) LANDED; CHANGES.md
-carries the wave records.  What is LEFT, in order:**
+**THE POLYMORPH QUEUE IS DONE (Wave 142) and the anger bookkeeping
+LANDED (Wave 143 -- `setmangry` + `peacefuls_respond` + the timed
+`monflee` in `core/monmove.py`; the standing `needs setmangry` /
+`needs anger` rows stay NAMED until their callers wire them in).
+What is LEFT, in order:**
 
-0. **THE REST OF THE QUEUE** (ARCHITECTURE.md item 4's own hand-offs):
-   the monster-AI residues, the genesis residue, PLAN-SPLEV.md, the
-   endgame surface and the gods, one home per C function, and the
-   ring / `#adjust` / loot-menu residue.  The L3 trampoline (`mmove` /
-   `_monster_turn` as generators) stays deliberately deferred
-   (PLAN-MHITM-PURE.md §6).  The candidate shortlist is
-   `tools/list_skips.py --retired` (the histogram is in Wave 118's
-   CHANGES entry).
+0. **THE ANGER WIRING WAVE** (the machinery landed; the rows close
+   at their call sites): wire `monmove.setmangry` (and
+   `peacefuls_respond` beside it -- C's `!svc.context.mon_moving`
+   filter is FALSE at every hero-action site) into the standing
+   rows' sites, closing each row in the SAME commit:
+   - `core/kick.py`: dokick.c 152 (the unconditional anger of the
+     target -- the module row + the two code-site rows), 317-318
+     (the 1-in-4 die, already SPENT -- the anger arm lands behind
+     it), 988 (the wakeup anger / growl bookkeeping);
+   - `core/mthrowu.py`: mthrowu.c 491-492 (the setmangry row);
+   - `core/tame.py`: read.c 1050-1053 (setmangry + the -1 arm --
+     the -1 arm is DEAD in the port, the row says so), read.c 1051;
+   - `core/traps.py`: trap.c 3825-3826 (the madeby_u setmangry
+     arm);
+   - `core/region.py`: region.c 1144-1145 (the standing anger skip);
+   - `core/rules.py` + `core/throw.py`: dothrow.c 2020-2021
+     (wakeup's anger / mavenge bookkeeping).
+   When the LAST `setmangry` / `anger` row closes: add BOTH tokens
+   to `LANDED_SYSTEMS` AND drop them from `KNOWN_NEED_TOKENS` in
+   the SAME commit (the drift tripwire fails on either half), and
+   update the pinned row count.  The `mavenge` FIELD exists
+   (`Monster.mavenge`) -- C's wakeup anger arm writes it; the
+   wiring wave reads mon.c's wakeup() for its shape.
+1. **THE REST OF THE QUEUE** (ARCHITECTURE.md items 5-10):
+   the genesis residue (item 6), PLAN-SPLEV.md (item 7), the
+   endgame surface and the gods (item 8), one home per C function
+   (item 9), the ring / `#adjust` / loot-menu residue (item 10).
+   The L3 trampoline (`mmove` / `_monster_turn` as generators)
+   stays deliberately deferred (PLAN-MHITM-PURE.md §6).  The
+   candidate shortlist is `tools/list_skips.py --retired` (the
+   histogram is in Wave 118's CHANGES entry).
 1. **The remaining `poly` / `polymorph`-token rows -- CLOSED ONLY WITH
    THEIR OWN MACHINERY, NOT WITH THE POLYMORPH SYSTEM.**  Wave 142's
    verify gate (the grep `needs poly`) found the dogmove rows were NOT
@@ -733,18 +797,17 @@ Wave 118's CHANGES entry).
    The detector arms' dormant leftovers stay named skips.  The ring
    rung's own leftovers stay named skips (the `vtense` row, the
    `shop-billing` row, the EXCLUDE_SELECTABLE collapse).
-2. **Then the rest of the queue**: the monster-AI residues, the
-   genesis residue, PLAN-SPLEV.md, the endgame surface and the gods,
-   one home per C function, and the ring / `#adjust` / loot-menu
-   residue.  The L3 trampoline (`mmove` / `_monster_turn` as
-   generators) stays deliberately deferred (PLAN-MHITM-PURE.md §6).
+2. **Then the rest of the queue**: the genesis residue,
+   PLAN-SPLEV.md, the endgame surface and the gods, one home per C
+   function, and the ring / `#adjust` / loot-menu residue.  The L3
+   trampoline (`mmove` / `_monster_turn` as generators) stays
+   deliberately deferred (PLAN-MHITM-PURE.md §6).
 
 **The feature queue is ARCHITECTURE.md's "Suggested next steps"**:
-the polymorph wave's phase-E leftovers (item 4 -- THE next wave: the
-dogmove vampshifter closures + the `LANDED_SYSTEMS` entry), the
-monster-AI residues, the genesis residue, PLAN-SPLEV.md, the endgame
-surface and the gods, one home per C function, and the ring /
-`#adjust` / loot-menu residue.
+the anger wiring wave (§5 item 0 -- THE next wave), then the genesis
+residue (item 6), PLAN-SPLEV.md (item 7), the endgame surface and the
+gods (item 8), one home per C function (item 9) and the ring /
+`#adjust` / loot-menu residue (item 10).
 The L3 trampoline (`mmove` / `_monster_turn` as generators) stays
 deliberately deferred (PLAN-MHITM-PURE.md §6).
 

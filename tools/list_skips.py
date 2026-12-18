@@ -169,6 +169,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     meateating menu message-gating mfrozen mhitm-ad migration
     mimic mind-flayer minions mintrap minvis+mspeed mnexto
     mon-death mon-explodes-typed mon-moving mon-nam mon-state mon-stun
+    mondata-big-little
     mon-worn mon-worn-gear monflee monster-blind monster-items monster-ranged
     monster-sight monster-spawn monster-targets move-context move-counter movement-multipliers
     mpickobj mseenres msg-pacing mspeed multi multi-turn multi-turn-stun

@@ -75,7 +75,7 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1652), tokens=%d (pinned 423), malformed=%d" % (
+    facts = "rows=%d (pinned 1661), tokens=%d (pinned 424), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -153,7 +153,7 @@ def test_the_ledger_size_is_pinned():
     # are the new tokens; luck / caitiff / utrap-type / encumber-msg
     # already existed) and _missum's wake row, plus the loop's
     # passive / paralysis call sites.
-    assert len(skips) == 1652 and len(tokens) == 423 and bad == [], facts
+    assert len(skips) == 1661 and len(tokens) == 424 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

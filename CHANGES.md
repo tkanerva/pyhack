@@ -5,6 +5,94 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 143: the anger bookkeeping LANDED -- setmangry +
+## peacefuls_respond + the timed monflee (2912 green)
+
+**Why:** HANDOFF §5 item 0 / ARCHITECTURE.md queue item 5 (the
+monster-AI residues): the `setmangry` anger bookkeeping is the one
+residue whose machinery is ENTIRELY ported -- the standing
+`needs setmangry` / `needs anger` rows (kick x3, mthrowu, tame x2,
+traps, rules, region, explode) all wait for it, and every field it
+reads (`mpeaceful`, `mstrategy`, `mtame`, `isshk`, the Elbereth
+engraving, the sight gates) exists.  The wave ports C's
+`setmangry` (mon.c 4274-4327) + its bystander tail
+`peacefuls_respond` (mon.c 4171-4266, static) + the timed
+`monflee` primitive (monmove.c 461-530) into `core/monmove.py`.
+
+**What landed:**
+
+1. **`core/monmove.py`:** `setmangry(world, mon, via_attack, rng)`
+   (the Elbereth hypocrisy head -- the engraving read + the
+   "You feel like a hypocrite." / "The engraving beneath you fades."
+   lines + `del_engr_at`; the UNCONDITIONAL STRAT_WAITMASK clear;
+   the peaceful flip with C's mtame early-out; the message tail --
+   the humanoid / shk arm speaks when the hero can see the monster,
+   the growl arm carries the SAME line (no sound library, the named
+   setvoice row)), `peacefuls_respond(world, target, rng)` (the
+   bystander walk: the gasp die `rn2(5)` SPENT for every non-deaf
+   humanoid / shk bystander, the `mlevel < rn2(10)` flee arm -> the
+   timed `monflee(rn2(50) + 25)`, the same-species arm
+   `rn2(3)` / `rn2(4)` / `rn2(6)` with the row-identity comparison
+   for `big_little_match`, the bystander flip) and `monflee(mon,
+   fleetime, first, fleemsg)` (the fleetime accumulation + the 127
+   cap + `mon_track_clear`; the fleemsg ladder stays unported -- the
+   message sites print their own lines).  The caller filter C's
+   `!svc.context.mon_moving` is FALSE at every hero-action call site
+   (the docstring records it), so `setmangry` does NOT call
+   `peacefuls_respond` yet -- the wiring wave calls both.
+2. **The named skips (8 new rows + 1 relocated):** `mon.c 4289 --
+   needs alignment` (the adjalign calls), `sounds.c 401-423 --
+   needs setvoice` (growl), `mon.c 4321-4322 -- needs quests`
+   (qst_guardians_respond), `mon.c 4191-4194 -- needs guard`
+   (is_watch), `sounds.c 1000 -- needs setvoice` (maybe_gasp),
+   `mon.c 4214-4224 -- needs quests` (the shrug arms),
+   `mon.c 4248-4262 -- needs mondata-big-little` (the NEW token:
+   big_little_match's big/little split), `mon.c 4243 -- needs
+   alignment` (the bystander adjalign) and the monflee row's
+   relocation (the scroll's `monmove.c 461-530 -- needs swallow` row
+   STAYS -- the ported subset closes none of its arms).
+3. **Ledger:** 1652 -> **1661 rows** (NINE added), tokens 423 ->
+   **424** (`mondata-big-little` new; the quest rows reuse the
+   STANDING `quests` token -- the first draft invented a `quest`
+   token and the drift tripwire caught it).  No row CLOSED (the
+   anger rows' sites stay named until their caller waves wire
+   `setmangry` in -- the ledger's rule: the marker is the wave's work
+   WHEN THE MACHINERY LANDS; the wiring is the next anger wave).
+4. **Tests:** `tests/test_anger.py`, 19 pins (the flip + the pet /
+   non-peaceful early-outs, the Elbereth head's three shapes, the
+   bystander flee / flip / sleep / same-species arms, the monflee
+   accumulation + the 127 cap + the untimed zero).  Mutation check
+   (§4's rule): the peaceful gate, the see gate (the STRENGTHENED
+   pin -- the wall-column fixture, after the bare-fixture pin
+   SURVIVED: `vision_recalc` lazily fills the whole open map, so a
+   bare fixture always answers "in sight"), the msleeping gate (the
+   empty-rng tripwire) and the mlevel flee gate each turned their
+   pin(s) red; restored, suite green.
+5. **Fixture lessons (this wave's debugging, all recorded):**
+   `make_monster`'s `mdata` is the ROW-or-None of the kind -- a
+   fixture that needs the humanoid gate must set the REAL row
+   (`MONS[PM_NAMES.index("orc")]`; the `make_monster(kind="orc")
+   .mdata` shape is None for the flat-stat kinds); `peacefuls_respond`
+   walks ALL other peacefuls INCLUDING the target's own row (C 4180
+   skips the target by IDENTITY -- a fixture that wants the target
+   to stay peaceful must NOT be the walk's `target` argument); the
+   goblin row's mlevel is 0 and the ORC row's is 1 (the flee-arm
+   gate `mlevel < rn2(10)` reads the ROW, not the id); a same-species
+   fixture needs hand-built distinct ids (`make_monster`'s id derives
+   from the kind -- two bats collide).
+
+**Verification:** suite 2897 -> **2912 green** (19 new), mypy clean
+(189 files), flake8 + black clean.  `nethack_index/INDEX.md` NOT
+regenerated (the standing tooling gap -- §4).
+
+**Next:** the anger WIRING wave: the standing `needs setmangry` /
+`needs anger` rows close as their callers call `setmangry` (kick's
+`kick_monster` + the 1-in-4 die, mthrowu's 491-492, tame's
+read.c 1050-1053, traps' madeby_u arm, region's 1144-1145, the
+wakeup anger rows) -- each closes its row in the SAME commit that
+wires the call; when the LAST `setmangry` / `anger` row closes the
+tokens enter `LANDED_SYSTEMS` + leave `KNOWN_NEED_TOKENS` together.
+
 ## Wave 142: the dogmove vampshifter rows CLOSED as
 ## named divergences (2897 green, comments-only)
 
