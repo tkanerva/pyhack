@@ -5,6 +5,66 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 135: the death ray's form immunity -- zhitu's
+## nonliving / is_demon arm (2883 green)
+
+**Why:** HANDOFF §5 item 1's per-module Upolyd arm list: `zap.py`'s
+`SKIP: zap.c 4507-4510 -- needs poly` -- the death ray (ZT_DEATH,
+non-breath arm) of `zhitu`'s eleven-case switch.  C's first gate of
+the ray arm is `nonliving(gy.youmonst.data) ||
+ is_demon(gy.youmonst.data)` -- a nonliving or demon FORM shrugs the
+ray off with "You seem unaffected."  The row's premise ("the hero is
+always human") died with the polymorph wave; the form row answers it.
+
+**What landed:**
+
+1. **The arm** (`core/zap.py`'s `zhitu`, zap.c 4507-4510): the ray
+   arm's else-branch now reads the hero's FORM row (`hero.mdata`) --
+   `nonliving(fdat) or is_demon(fdat)` (both predicates pre-exist in
+   `core/mondata.py`, verbatim from mondata.h 110 / 219) -> C's own
+   "You seem unaffected." line + `return` (no damage).  C's
+   `Upolyd &&` gate is NOT ported as a flag -- the row answers it (the
+   Wave-133 can_wear reading): a human hero's row is neither
+   predicate, so the existing death pins' streams are untouched.  C
+   4508's `shieldeff` rides the module's standing zap.c 4426 named
+   skip; C 4517's `monstunseesu(M_SEEN_MAGR)` stays AFTER the arm's
+   break exactly as C wrote it.
+2. **Tests** (2 new in `tests/test_breathc.py`, suite 2881 ->
+   **2883 green**): the water-demon form (M2_DEMON) and the ghoul form
+   (M2_UNDEAD -- the `nonliving` disjunct the demon row cannot reach)
+   each survive the ray with C's line, alive at full hp, no
+   DamageEvent, no draws (the empty-SeqRng tripwire).  The demon pin
+   ALSO pins the seen-res bookkeeping: the observer monster starts
+   KNOWING the magic resistance and the bit must SURVIVE (C 4517 is
+   after the break) -- see the lesson below.
+3. **The wave's two masked-mutation lessons (Wave 132's rule, twice
+   over):** (a) a mutation that emits a SeenResEvent from the arm
+   SURVIVED a `not any(SeenResEvent)` assert -- the driver applies the
+   intent silently and `apply_seen_res` speaks NOTHING; (b) the
+   strengthened "observer's bit survives" pin then survived TOO -- the
+   bare fixture has no vision matrix, so `m_can_see_u` reads False and
+   the writer loop never reaches the observer (the
+   `test_monmove._fill_sight` recipe: `vision_recalc` + every square
+   `viz_clear`).  With the observer seeing, the mutation is caught.
+   The gate-neuter mutation: 2/2 caught.  Restore -> green.  mypy
+   clean (188 files), flake8 + black clean.
+4. **Ledger:** 1673 -> **1671 rows** (the `zap.c 4507-4510 -- needs
+   poly` row CLOSED; the pin updated in the same commit), tokens
+   UNCHANGED at 422 (`poly` stays alive through the remaining
+   per-module rows).  **Counting fact:** Wave 134's 1673 included
+   kick.py's `dokick.c 927` PROSE mention (a `SKIP:`-prefixed
+   docstring line, not a ledger row) -- the verified count before this
+   wave's close is 1672 rows, so the row deltas are: Wave 134 opened
+   nine real rows (1663 -> 1672), this wave closed one (-> 1671).
+   `LANDED_SYSTEMS` UNCHANGED -- deliberately: the per-module Upolyd
+   arms (scrolls / monmove / dogmove / mthrowu / invent) are still
+   open rows.
+
+**Next:** the remaining per-module Upolyd arms (HANDOFF §5 item 1):
+scrolls' Unchanging row, monmove's re-reads, dogmove's polyfood,
+mthrowu's `m_lined_up`, invent's weight_cap arms -- when the LAST
+closes, `polymorph` / `poly` enter `LANDED_SYSTEMS`.
+
 ## Wave 134: the polymorph kick-attack loop -- the Upolyd
 ## AT_KICK arm of `kick_monster` (2881 green)
 

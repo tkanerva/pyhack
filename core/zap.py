@@ -221,6 +221,8 @@ from .mondata import (
     M_SEEN_MAGR,
     M_SEEN_REFL,
     M_SEEN_SLEEP,
+    is_demon,
+    nonliving,
 )
 from .objects import W_ARM, W_ARMC, W_ARMS, W_ARMU, Prop
 from .invent import consume_obj_charge, useup
@@ -1295,12 +1297,17 @@ def zhitu(
       -- NOT `worn.disintegrate_arm`'s scroll order (cloak first; the
       plan §4 phase-C item 2's two-orders rule).  C's
       `inventory_resistance_check(AD_DISN)` (the artifact armour) is a
-      named skip (no artifacts in the subset).  The ray arm is the
-      hero's "aren't affected" (`Antimagic`; the human hero is
-      neither nonliving nor a demon, C 4507) then a lethal
-      `DamageEvent` DEATH (C's `done(DIED)` -- apply_damage's kill
-      path); the `ugrave_arise` no-corpse marker is a named skip (no
-      graves in the subset);
+      named skip (no artifacts in the subset).  The ray arm's
+      nonliving / is_demon immunity (C 4507-4510, "You seem
+      unaffected.") reads the hero's form row -- the polymorph
+      per-module arm (Wave 135): a form that is undead / a golem /
+      a vortex / a mane or a demon survives the death ray; C's
+      `Upolyd &&` gate needs no port, the row answers it (the
+      Wave-133 can_wear reading -- a human hero's row is neither).
+      Then the hero's "aren't affected" (`Antimagic`, C 4511) and the
+      lethal `DamageEvent` DEATH (C's `done(DIED)` -- apply_damage's
+      kill path); the `ugrave_arise` no-corpse marker is a named skip
+      (no graves in the subset);
     - poison gas: the port's poison StatusEvent (15 turns is C's
       `poisoned("blast", A_DEX, "poisoned blast", 15)`, 4540); C's
       1-in-3 strength drain inside `poisoned` is a named skip;
@@ -1325,7 +1332,6 @@ def zhitu(
     SKIP: zap.c 4426 — needs display — the ``shieldeff(sx, sy)`` flash (the shielded arms 4438, 4457, 4470, 4508, 4512, 4527)
     SKIP: zap.c 4447-4452 — needs item-destruction — the fire arm's ``burnarmor`` + ``destroy_items`` + ``ignite_items`` (the cold arm 4465-4466 and the lightning arm 4536-4537 are the same call)
     SKIP: zap.c 4480 — needs artifacts — ``inventory_resistance_check(AD_DISN)`` (the artifact armour; the 4486-4487 ``disn_prot`` arm dies with it)
-    SKIP: zap.c 4507-4510 — needs poly — the ``nonliving(...) || is_demon(...)`` "You seem unaffected." arm (the hero is always human)
     SKIP: zap.c 4521 — needs corpses — the ``u.ugrave_arise`` no-corpse marker of the disintegration death (no graves in the subset)
     SKIP: zap.c 4475 — needs sleep-duration — the ``fall_asleep(-d(nd, 25), TRUE)`` sleep draw (the port's flat 25 StatusEvent)
     SKIP: zap.c 4540 — needs poison — C's 1-in-3 strength drain inside ``poisoned("blast", A_DEX, "poisoned blast", 15)``
@@ -1439,7 +1445,17 @@ def zhitu(
             # exists, so the hero's current hp IS the lethal amount)
             dam = hero.hp
         else:
-            # SKIP: zap.c 4507-4510 — needs poly — the nonliving / is_demon "You seem unaffected." arm (the hero is always human)
+            # C 4507-4510: the ray arm's form immunity -- a nonliving
+            # or demon form shrugs the death ray off (the polymorph
+            # per-module arm, Wave 135; C's Upolyd && gate needs no
+            # port, the row answers it)
+            fdat = hero.mdata
+            if fdat is not None and (nonliving(fdat) or is_demon(fdat)):
+                # (C 4508's shieldeff rides the module's standing
+                # zap.c 4426 -- needs display -- named skip)
+                events.append(MessageEvent("You seem unaffected."))
+                yield events
+                return
             if has_property(world, hero, Prop.ANTIMAGIC):
                 events.append(MessageEvent("You aren't affected."))
                 events.append(SeenResEvent(mask=M_SEEN_MAGR, learn=True))

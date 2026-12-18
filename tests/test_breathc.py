@@ -26,7 +26,9 @@ from core import Direction, ZapEffect
 from core.events import DamageEvent, MessageEvent
 from core.hacklib import is_blind
 from core.hunger import eat_food
+from core.mondata import M_SEEN_MAGR, m_seenres
 from core.monst import MONS, PM_BLACK_DRAGON
+from core.monst_data import PM_NAMES
 from core.monst_defs import AD_DISN
 from core.objects import (
     OBJECTS,
@@ -39,6 +41,7 @@ from core.objects import (
     W_ARMU,
 )
 from core.rules import run_effects
+from core.vision import vision_recalc
 from core.types import (
     Item,
     ObjectType,
@@ -442,8 +445,9 @@ def OE_SHIELD():
 
 def test_death_ray_at_the_hero_is_instant():
     """C 4478 + 4507-4523: the RAY arm (abstyp != ZT_BREATH(ZT_DEATH))
-    -- a human hero is neither nonliving nor a demon (4507) and has
-    no Antimagic (4511), so done(DIED): instant death, NO dice (the
+    -- the kobold form is neither nonliving nor a demon (4507; the
+    Wave-135 form-immunity arm reads the form row) and has no
+    Antimagic (4511), so done(DIED): instant death, NO dice (the
     empty-SeqRng tripwire pins "no draws").  The port routes the kill
     through the DamageEvent INTENT; process_events applies it
     (decision 5 -- zhitu never mutates by itself).  The hero is
@@ -469,6 +473,58 @@ def test_death_ray_against_antimagic_says_arent_affected():
     assert w.hero.alive
     assert not any(isinstance(e, DamageEvent) for e in ev)
     assert any("aren't affected" in t for t in _texts(ev))
+
+
+def test_death_ray_against_a_demon_form_says_seem_unaffected():
+    """C 4507-4510 (the polymorph per-module arm, Wave 135): the RAY
+    arm's first gate -- `nonliving(form) || is_demon(form)` -- the
+    water-demon form (M2_DEMON) survives the death ray with C's own
+    "You seem unaffected." line.  C's `Upolyd &&` gate needs no port:
+    the form row answers it (a human hero's row is neither predicate).
+    C 4508's shieldeff is the module's standing display named skip.
+    NO draws (the empty-SeqRng tripwire pins "no dice"); and the
+    seen-res bookkeeping at C 4517 (`monstunseesu(M_SEEN_MAGR)`) does
+    NOT run -- it is AFTER the arm's break.  The pin makes that
+    OBSERVABLE: the observer monster starts KNOWING the magic
+    resistance, and the bit must SURVIVE the beam (a mutation that
+    emits a SeenResEvent from this arm clears it).  An event-list
+    assert is masked -- the driver applies the intent silently and
+    apply_seen_res speaks nothing (this wave's mutation check found
+    both masks)."""
+    demon = PM_NAMES.index("water demon")
+    w = make_world(hero=make_hero_poly(hp=23, mnum=demon))
+    g = _caster(w)  # the observer: a monster that CAN see the hero
+    # (the bare fixture has no vision matrix -- the test_monmove.
+    # _fill_sight recipe: recalc, then every square clear, so
+    # m_can_see_u reads TRUE for the observer)
+    vision_recalc(w)
+    w.map.viz_clear = [[True] * w.map.width for _ in range(w.map.height)]
+    g.seen_resistance |= M_SEEN_MAGR  # the observer KNOWS the resistance
+    _value, ev = run_effects(
+        w, zhitu(w, bz_u_wand(ZT_DEATH), 6, None, SeqRng()), SeqRng()
+    )
+    assert w.hero.alive and w.hero.hp == 23  # the ray never lands
+    assert not any(isinstance(e, DamageEvent) for e in ev)
+    # C 4517 is AFTER the arm's break: the monstunseesu that would
+    # clear the observer's bit NEVER runs, so the bit SURVIVES.
+    assert m_seenres(g, M_SEEN_MAGR)
+    texts = _texts(ev)
+    assert any("seem unaffected" in t for t in texts)
+    assert not any("aren't affected" in t for t in texts)  # C's own line
+
+
+def test_death_ray_against_an_undead_form_says_seem_unaffected():
+    """The `nonliving(...)` disjunct (C 4507, mondata.h 219: undead /
+    golem / vortex / mane): a ghoul form (M2_UNDEAD) survives too --
+    the pin anchors the disjunct the demon row cannot reach."""
+    ghoul = PM_NAMES.index("ghoul")
+    w = make_world(hero=make_hero_poly(hp=21, mnum=ghoul))
+    _value, ev = run_effects(
+        w, zhitu(w, bz_u_wand(ZT_DEATH), 6, None, SeqRng()), SeqRng()
+    )
+    assert w.hero.alive and w.hero.hp == 21
+    assert not any(isinstance(e, DamageEvent) for e in ev)
+    assert any("seem unaffected" in t for t in _texts(ev))
 
 
 def test_half_spell_damage_halves_wand_beams_only():

@@ -800,9 +800,13 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    _poly_kick_monster`, dokick.c 183-223 -- the form's AT_KICK
    attacks replace the encumbrance half; the kick command's first
    generator producer, pumped through `rules.run_effects`; the
-   `dokick.c 183-223 -- needs polymorph` row is CLOSED); what is
-   left is the per-module Upolyd arms (scrolls / monmove / dogmove
-   / mthrowu / invent / zap) + the remaining "no polymorph"
+   `dokick.c 183-223 -- needs polymorph` row is CLOSED), the death
+   ray's form immunity LANDED in Wave 135 (`zhitu`'s nonliving /
+   is_demon arm, zap.c 4507-4510 -- the form row answers C's
+   `Upolyd &&` gate; the `zap.c 4507-4510 -- needs poly` row is
+   CLOSED); what is left is the per-module Upolyd arms (scrolls /
+   monmove / dogmove / mthrowu / invent) + the remaining "no
+   polymorph"
    docstring closures (each lands as its caller needs it -- the
    plan's §4 item 10 rule), and the §8 hand-offs (`#monster`
    abilities, the controlled path, the dragon-armor merge).

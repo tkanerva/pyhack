@@ -13,13 +13,51 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 134 -- the polymorph kick-attack loop
-LANDED + its paperwork, 2881 green).  The session executed §5's item
-1's first live row: the `kick_monster` Upolyd AT_KICK arm (PLAN-
-POLYMORPH §4 item 10; C `kick_monster`'s dokick.c 183-223 loop).  A
-polymorphed hero whose form carries AT_KICK attacks (the centaur
-family) kicks WITH THE FORM's attacks -- C REPLACES the encumbrance /
-block / kickdmg half.  What landed: `kick._poly_kick_monster` (the
+**Current tree state (Wave 135 -- the death ray's form immunity
+LANDED + its paperwork, 2883 green).  The session executed one of
+§5's item 1's per-module Upolyd arms: `zap.py`'s `zhitu` ZT_DEATH
+ray arm's `nonliving(...) || is_demon(...)` gate (zap.c 4507-4510
+-- C's own "You seem unaffected." line for a nonliving / demon FORM;
+the row's "the hero is always human" premise died with the polymorph
+wave).  The arm reads the hero's FORM row (`hero.mdata` ->
+`nonliving(fdat) or is_demon(fdat)`, both predicates pre-existing in
+`core/mondata.py`); C's `Upolyd &&` gate is NOT ported as a flag --
+the row answers it (the Wave-133 can_wear reading: a human hero's row
+is neither predicate, so every existing death pin's stream is
+untouched).  C 4508's `shieldeff` rides the module's standing zap.c
+4426 named skip; C 4517's `monstunseesu(M_SEEN_MAGR)` stays AFTER the
+arm's break exactly as C wrote it.  **The wave's two masked-mutation
+lessons (Wave 132's rule, twice over):** (a) a mutation that emits a
+SeenResEvent from the arm SURVIVED a `not any(SeenResEvent)` assert --
+the driver applies the intent silently and `apply_seen_res` speaks
+NOTHING; (b) the strengthened "observer's seen_resistance bit
+survives" pin then survived TOO -- the bare fixture has NO vision
+matrix, so `m_can_see_u` reads False and the writer loop never reaches
+the observer (the `test_monmove._fill_sight` recipe: `vision_recalc`
++ every square `viz_clear`).  With the observer seeing, the mutation
+is caught.  2 new pins in `tests/test_breathc.py` (the water-demon
+form M2_DEMON + the ghoul form M2_UNDEAD -- the `nonliving` disjunct
+the demon row cannot reach; both: alive at full hp, C's line, no
+DamageEvent, no draws -- the empty-SeqRng tripwire; the demon pin ALSO
+pins the seen-res observable).  Mutation check: gate-neuter -> 2/2
+caught; the SeenResEvent emission -> caught after the vision fix;
+restore -> green.  Suite 2881 -> **2883 green**, mypy clean (188
+files), flake8 + black clean.  Ledger: 1673 -> **1671 rows** (the
+`zap.c 4507-4510 -- needs poly` row CLOSED), tokens UNCHANGED at 422
+(`poly` stays alive through the remaining per-module rows).  **Counting
+fact: Wave 134's 1673 included kick.py's `dokick.c 927` PROSE mention
+(a `SKIP:`-prefixed docstring line, NOT a ledger row) -- the verified
+pre-close count was 1672; real deltas: Wave 134 opened nine rows
+(1663 -> 1672), Wave 135 closed one (-> 1671).**  `LANDED_SYSTEMS`
+UNCHANGED -- deliberately: the per-module Upolyd arms (scrolls /
+monmove / dogmove / mthrowu / invent) are still open rows.  Paperwork:
+CHANGES.md Wave 135, PLAN-POLYMORPH's status header, ARCHITECTURE.md
+queue item 4, done/README.md's PLAN-POLYMORPH row.
+
+**Wave 134 and earlier (the polymorph kick-attack loop, 2881 green):
+see CHANGES.md's entries.  The short form: a polymorphed hero whose
+form carries AT_KICK attacks kicks WITH THE FORM's attacks --
+C REPLACES the encumbrance / block / kickdmg half.  What landed: `kick._poly_kick_monster` (the
 loop: the to-hit base ONCE for the whole volley through
 `_poly_kick_roll_to_hit` -- the find_roll_to_hit subset, `1 +
 abon(Upolyd: form mlevel - 3) + find_mac` + the monster-state
@@ -86,10 +124,11 @@ existing confused-scroll test's exact event list; it should be its own
 small wave with a new `needs` token (add it to `KNOWN_NEED_TOKENS` +
 the pinned count).
 
-**Next:** the remaining per-module Upolyd arms (§5 item 1's list),
-then the rest of the queue.  The candidate shortlist is
-`tools/list_skips.py --retired` (the histogram is in Wave 118's
-CHANGES entry).
+**Next:** the remaining per-module Upolyd arms -- scrolls /
+monmove / dogmove / mthrowu / invent (§5 item 1's list; zap.py's arm
+CLOSED as Wave 135) -- then the rest of the queue.  The candidate
+shortlist is `tools/list_skips.py --retired` (the histogram is in
+Wave 118's CHANGES entry).
 Lessons that still bind for the feature waves: check the CURRENT ledger
 rows BEFORE adding a row (Wave 109); a drafted row must be C-CHECKED
 against the symbol index before writing (five consecutive waves lost
@@ -118,15 +157,15 @@ tripwire fails otherwise).
    writing its row (the index's `span` arrays are exact; the module
    docstrings' spans are NOT -- Waves 105/106/107 each found a
    batch of one-line drifts).
-1. `core/kick.py`'s `_poly_kick_monster` / `_poly_kick_roll_to_hit`
-   are the TEMPLATE for the next per-module Upolyd arm: the form-row
-   scan answers C's `Upolyd &&` gate (no flag port), the dice go
-   through `mhitm._mdamagem` when the arm needs the hero-attack
-   damage application, the volley yields through
-   `mhitm._apply_now` / `rules.run_effects`, and the dead-target
-   observable lesson (the "You destroy it!" arm) is in place.
-   `core/uhitm.py`'s module docstring is still the WHOLE-FILE marking
-   template; `core/worn.py`'s is the ALL-STUB one.
+1. `zap.zhitu`'s ZT_DEATH else-branch (the Wave-135 arm) is the
+   TEMPLATE for the next per-module Upolyd arm: the form-row scan
+   answers C's `Upolyd &&` gate (no flag port), C's own message string
+   is the pin, and the arm returns BEFORE the damage tail.  For a
+   VOLLEY arm, `core/kick.py`'s `_poly_kick_monster` /
+   `_poly_kick_roll_to_hit` add the generator protocol (the
+   `mhitm._apply_now` / `rules.run_effects` pump).  `core/uhitm.py`'s
+   module docstring is still the WHOLE-FILE marking template;
+   `core/worn.py`'s is the ALL-STUB one.
 2. The C clone is at `NetHack/src` RELATIVE TO THE WORKSPACE ROOT
    (`/Users/topik/llm_workspace/NetHack/src`) -- `rust__read_source_lines`
    takes workspace-relative paths and rejects `../NetHack/...`.  Never
@@ -359,11 +398,20 @@ tripwire fails otherwise).
   (the row identity is `mdata`, not `mnum`; `alive` is a FIELD, not
   `hp == 0`) before writing the pin.**
 - **A masked mutation needs a STRENGTHENED pin, not a different
-  mutation (Wave 132, REINFORCED by Wave 134): the trap monster arm's
-  newcham-dropped mutation survived an `mnum`-only pin, and the
-  kick loop's death-break survived an hp-alive pin -- both were
-  unobservable end-states.  The fix is the pin: assert the effect's
-  OBSERVABLE (a C line the mutation would suppress).**
+  mutation (Wave 132, REINFORCED by Wave 134 and TWICE by Wave 135):
+  the trap monster arm's newcham-dropped mutation survived an
+  `mnum`-only pin, the kick loop's death-break survived an hp-alive
+  pin, and the death-ray arm's SeenResEvent mutation survived BOTH an
+  event-list assert AND a seen-resistance assert.  The fix is the pin:
+  assert the effect's OBSERVABLE (a C line the mutation would
+  suppress).  **Wave 135's two masks, both reusable: (a) an EVENT-LIST
+  assert on a SILENT intent is masked -- the driver applies the intent
+  and `apply_seen_res` / `apply_unworn` / ... return NOTHING, so the
+  observable is the WORLD WRITE, never the event list; (b) a world
+  write through a `can_see`-gated writer loop is masked on a bare
+  fixture -- `m_can_see_u` reads False without a vision matrix, so use
+  the `test_monmove._fill_sight` recipe (`vision_recalc` + every
+  square `viz_clear = True`) before asserting the write.**
 - **A tracer must be returned from the top-level call too (Wave 129):
   a `sys.settrace(tracer)` whose tracer returns None for frames it
   does not special-case sees ONLY the module-level calls.**
@@ -372,8 +420,9 @@ tripwire fails otherwise).
 
 **THE NEXT WAVE IS THE POLYMORPH WAVE'S PHASE-E PER-MODULE ARMS,
 REMAINING (the system + the can_wear checks (Wave 133) + the kick
-loop (Wave 134) LANDED, 2881 green; CHANGES.md carries the wave
-records).  What is LEFT, in order:**
+loop (Wave 134) + the death ray's form immunity (Wave 135) LANDED,
+2883 green; CHANGES.md carries the wave records.  What is LEFT, in
+order:**
 
 1. **The per-module Upolyd arms + the "no polymorph" docstring
    closures** -- the plan's §4 item 10 rule: each arm lands as its
@@ -384,9 +433,10 @@ records).  What is LEFT, in order:**
    monmove's polymorph re-reads (mon.c 1636-1638 / 1717-1718,
    monmove.c 1745), dogmove's polyfood / vampshifter rows, mthrowu's
    `m_lined_up` concealment arm, invent's `hack.c 4313-4323`
-   weight_cap arms, zap.py's `zap.c 4507-4510` unaffected arm.
-   (kick.py's `dokick.c 183-223` row is CLOSED as Wave 134 -- its
-   `_poly_kick_monster` / `_poly_kick_roll_to_hit` are the template.)
+   weight_cap arms.  (kick.py's `dokick.c 183-223` row is CLOSED as
+   Wave 134 -- its `_poly_kick_monster` / `_poly_kick_roll_to_hit`
+   are the VOLLEY template; zap.py's `zap.c 4507-4510` row is CLOSED
+   as Wave 135 -- its zhitu else-branch is the SIMPLE-ARM template.)
    When the LAST of them closes, add the `polymorph` / `poly` entries
    to `LANDED_SYSTEMS` in the same commit (the oracle-map test fails
    on a key with no rows -- the Wave-118 rule).
@@ -396,6 +446,15 @@ records).  What is LEFT, in order:**
    function, and the ring / `#adjust` / loot-menu residue.  The L3
    trampoline (`mmove` / `_monster_turn` as generators) stays
    deliberately deferred (PLAN-MHITM-PURE.md §6).
+
+**Wave-135 fixture notes (for the next polymorph-adjacent wave):**
+the form-immunity pin (`tests/test_breathc.py`'s water-demon test) is
+the seen-res observable pattern: an observer `make_monster`, the
+`_fill_sight` vision recipe, the bit PRE-SET on the observer, and the
+assert is that the bit SURVIVES -- never that the event list lacks an
+intent (the silent-intent mask, §4).  A form-row fixture is
+`make_hero_poly(mnum=PM_NAMES.index("water demon"))` -- the demon / ghoul
+rows need no `dataclasses.replace` overrides for predicate pins.
 
 **Wave-134 fixture notes (for the next polymorph-adjacent wave):**
 the form-row fixtures rebuild a `PerMonst` through
@@ -430,10 +489,11 @@ cloud -- the LAST scroll STUB, on the port's first gas-cloud / region
 machinery (`core.region`) -- is DONE (Wave 131: the scroll
 `seffects()` queue is EMPTY), the polymorph system + its callers are
 DONE (Waves 131-132), the `worn.can_wear` form checks are DONE (Wave
-133) and the polymorph kick-attack loop is DONE (Wave 134 -- the
-`dokick.c 183-223` row is CLOSED).  Stay on the feature queue: the
-polymorph wave's phase-E per-module arms are THE next wave
-(ARCHITECTURE.md item 4).
+133), the polymorph kick-attack loop is DONE (Wave 134 -- the
+`dokick.c 183-223` row is CLOSED) and the death ray's form immunity
+is DONE (Wave 135 -- the `zap.c 4507-4510` row is CLOSED).  Stay on
+the feature queue: the polymorph wave's phase-E per-module arms are
+THE next wave (ARCHITECTURE.md item 4).
 The candidate shortlist is `tools/list_skips.py --retired` (the
 histogram is in Wave 118's CHANGES entry).
 
