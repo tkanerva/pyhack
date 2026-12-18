@@ -52,6 +52,16 @@ Included (implemented and tested):
   armor scroll -- called from core.scrolls._seffect_destroy_armor).  The
   AC / damage effect of erosion is free: ``arm_bonus`` caps the bonus by
   ``greatest_erosion`` and ``uac`` is computed on every query.
+- monster armour (Wave 147 -- PLAN-ARMOR.md §5, the last piece of
+  PLAN-MAKEMON phase E): ``m_dowear`` (C worn.c 756-796) +
+  ``_m_dowear_type`` (798-1002) -- a monster puts on the best piece of
+  each armour category its kit holds (the slot bits go through
+  ``setworn``, so ``find_mac`` reads them), with C's form gates, the
+  amulet arm, the mummy-wrapping size rule, the horned-form and
+  racial-exception gates, the auto-curse, and the ``extra_pref``
+  speed-boots bias; plus the obj.h helpers it reads (``is_elven_armor``
+  / ``is_flimsy`` / ``wrapping_allowed``).  The only caller is
+  makemon's funnel (C 1445, creation=TRUE).
 
 STUBs (raise ``NotImplementedError``; the fill-in replaces a stub, not
 a call site -- the C API surface stays visible):
@@ -138,12 +148,20 @@ from .items import wielded_of
 from .objnam import xname
 from .mondata import (
     S_CENTAUR,
+    S_MUMMY,
+    cantweararm,
     has_horns,
+    humanoid,
+    is_animal,
+    mindless,
     nohands,
+    noncorporeal,
     num_horns,
     slithy,
     verysmall,
 )
+from .monst import PM_NAMES
+from .monst_defs import MZ_HUGE, MZ_HUMAN, MZ_SMALL
 from .objects import (
     ARM_BOOTS,
     ARM_CLOAK,
@@ -418,9 +436,10 @@ def find_mac(world: World, mon: Monster) -> int:
     The monster-side twin of ``uac`` (the hero's C find_ac): the same
     gear sum (``ac_bonus``), a different base -- C reads the PerMonst
     row here and ``mons[u.umonnum].ac`` there, and monsters wear no
-    rings / Protection.  Nothing dresses a monster yet (``m_dowear``
-    is a stub, PLAN-ARMOR.md §5), so the gear half is 0 in the tree
-    today and this is the row value.  ``throw.thitmonst``'s to-hit is
+    rings / Protection.  ``m_dowear`` (Wave 147) dresses a monster
+    from its kit, so the gear half is live for every makemon-made
+    monster and the answer is its row minus what it wears.
+    ``throw.thitmonst``'s to-hit is
     its caller (PLAN-THROW.md; the plan's formula spells find_mac
     out); ``zap_hit`` (PLAN-BREATH) is the next one.  The XP half of
     C ``experience()`` reads the hero-side ``uac`` for the same
@@ -446,6 +465,309 @@ def ac_value(ac: int, rng) -> int:
     if ac >= 0:
         return ac
     return -rng.randint(1, -ac)
+
+
+# ------------------------------------------------------------
+# Monster armour (C: src/worn.c m_dowear 756-796 + m_dowear_type
+# 798-1002, extra_pref 1338-1349, racial_exception 1359-1373, and the
+# obj.h helpers is_elven_armor 299-302 / is_flimsy 418-420 /
+# WrappingAllowed 444-447)
+# ------------------------------------------------------------
+
+# C: the species anchors of the m_dowear gates (resolved from PM_NAMES
+# at import time -- the house anchor rule, so a typo fails the import
+# rather than a level)
+_PM_SKELETON = PM_NAMES.index("skeleton")
+_PM_HOBBIT = PM_NAMES.index("hobbit")
+_PM_WINGED_GARGOYLE = PM_NAMES.index("winged gargoyle")
+_PM_MARILITH = PM_NAMES.index("marilith")
+
+# C: is_elven_armor (obj.h 299-302) -- the five elven armour types
+_ELVEN_ARMOR = frozenset(
+    int(o)
+    for o in (
+        O.ELVEN_LEATHER_HELM,
+        O.ELVEN_MITHRIL_COAT,
+        O.ELVEN_CLOAK,
+        O.ELVEN_SHIELD,
+        O.ELVEN_BOOTS,
+    )
+)
+
+# C: the W_AMUL arm's three candidates (worn.c 830-832)
+_AMULET_CHOICES = frozenset(
+    int(o)
+    for o in (
+        O.AMULET_OF_LIFE_SAVING,
+        O.AMULET_OF_REFLECTION,
+        O.AMULET_OF_GUARDING,
+    )
+)
+
+
+def is_elven_armor(item) -> bool:
+    """C: is_elven_armor (include/obj.h 299-302): ELVEN_LEATHER_HELM,
+    ELVEN_MITHRIL_COAT, ELVEN_CLOAK, ELVEN_SHIELD or ELVEN_BOOTS."""
+    return _otyp(item) in _ELVEN_ARMOR
+
+
+def is_flimsy(item) -> bool:
+    """C: is_flimsy (include/obj.h 418-420): the material is LEATHER or
+    lighter (NO_MATERIAL .. LEATHER) or the item is a RUBBER_HOSE.  The
+    horned-form helmet gate reads it (worn.c 869-870)."""
+    row = _row(item)
+    if row is None:
+        return False
+    return row.material <= Material.LEATHER or _otyp(item) == O.RUBBER_HOSE.value
+
+
+def wrapping_allowed(ptr) -> bool:
+    """C: WrappingAllowed (include/obj.h 444-447): a humanoid of size
+    small .. huge that is not noncorporeal, not a centaur and not a
+    winged gargoyle / marilith may wear mummy wrappings -- the one
+    cloak a monster bigger than human may wear (worn.c 780-785)."""
+    return (
+        humanoid(ptr)
+        and MZ_SMALL <= ptr.msize <= MZ_HUGE
+        and not noncorporeal(ptr)
+        and ptr.mlet != S_CENTAUR
+        and ptr.pmidx not in (_PM_WINGED_GARGOYLE, _PM_MARILITH)
+    )
+
+
+def extra_pref(mon: Monster, item) -> int:
+    """C: extra_pref (src/worn.c 1338-1349): the tie-break bias towards
+    gear a monster wants for its side effect -- speed boots (20) for a
+    monster that is not already fast; everything else is 0.
+
+    C gates on ``mon->permspeed != MFAST``; the port has no permspeed
+    field (the mspeed skip of core.monmove.mcalcmove), so the gate
+    reads TRUE -- C's answer for a normal-speed monster.
+    SKIP: worn.c 1345 -- needs mspeed -- the permspeed != MFAST gate of extra_pref (no permspeed field; reads TRUE = not fast)
+    """
+    if item is not None and _otyp(item) == O.SPEED_BOOTS.value:
+        return 20
+    return 0
+
+
+def racial_exception(mon: Monster, item) -> int:
+    """C: racial_exception (src/worn.c 1359-1373): 1 when the
+    race/object combination is acceptable anyway, 0 otherwise (C's -1
+    "unacceptable" arm is empty -- the comment says so).  A hobbit may
+    wear elven armour (1366, the LoTR rule).
+
+    C reads ``raceptr(mon)`` -- the monster's race, or the hero's
+    polymorph form; the port's ``mon.mdata`` is that row (for a
+    polymorphed hero mdata IS the form row)."""
+    ptr = mon.mdata
+    if ptr is None:
+        return 0
+    if ptr.pmidx == _PM_HOBBIT and is_elven_armor(item):
+        return 1
+    return 0
+
+
+def _m_dowear_type(
+    world: World, mon: Monster, flag: int, creation: bool, racialexception: bool
+) -> None:
+    """C: m_dowear_type (src/worn.c 798-1002): put on the BEST object of
+    one armour category (``flag`` is the W_* slot bit).
+
+    The walk (826-903) is C's switch on the slot: the amulet candidates
+    (829-842, with C's ``goto outer_break`` for a life-saving or
+    reflection amulet), then the armor predicates -- a shirt, a cloak
+    (the mummy-wrapping size rule 850-852), a helmet (the opposite-
+    alignment priest gate 865-867 and the horned-form flimsy gate
+    869-870), a shield, gloves, boots, a suit (the racial-exception
+    gate 887-888).  Anything already worn is not a candidate (891-892),
+    and the winner is the higher ``ARM_BONUS + extra_pref`` (899-901) --
+    the incumbent keeps a tie.
+
+    The put-on half is the port's ``setworn`` (C's 921 / 970-971: the
+    displaced item's bit cleared, the new item's set) plus C's
+    auto-curse for a helm of opposite alignment or a dunce cap
+    (909-910 / 972-973).
+
+    The C side effects that ride this function stay named skips, each
+    marked at the site below: the mfrozen guard (813-814), the minvis /
+    isminion disjuncts (855-857 / 866), the m_delay / mfrozen /
+    mcanmove wear time (911-922 / 956-960), the ``update_mon_extrinsics``
+    calls (962 / 992 -- the prop-system), the artifact-light arms
+    (966-967 / 974-991), the !creation "puts on" message block
+    (924-955) and its invisible-monster tail (994-1001).
+    """
+    # C 813-814: if (mon->mfrozen) return; -- the port has no mfrozen /
+    # mcanmove pair (a frozen monster is the `stuck` stand-in elsewhere),
+    # and the creation call site (makemon) is unfrozen.
+    # SKIP: worn.c 813-814 — needs mfrozen — the mfrozen early return of m_dowear_type (no mfrozen / mcanmove pair)
+    from .mkobj import curse  # local import: mkobj imports this module
+
+    ptr = mon.mdata
+    assert ptr is not None  # m_dowear's own gate (C always has mon->data)
+
+    old = which_armor(world, mon, flag)
+    if old is not None and old.cursed:
+        return  # C 820-821: a cursed piece is never taken off
+    if old is not None and flag == W_AMUL and _otyp(old) != O.AMULET_OF_GUARDING.value:
+        return  # C 822-823: no amulet is better than life-saving or reflection
+    best = old
+
+    for obj in mon.inventory:
+        if flag == W_AMUL:
+            if obj.oclass != int(ObjClass.AMULET) or _otyp(obj) not in _AMULET_CHOICES:
+                continue
+            # C 837-841: a guarding amulet is replaced by another guarding
+            # one, but a life-saving or reflection amulet wins outright
+            # (the goto outer_break)
+            if best is None or _otyp(obj) != O.AMULET_OF_GUARDING.value:
+                best = obj
+                if _otyp(best) != O.AMULET_OF_GUARDING.value:
+                    break
+            continue  # C 842: the amulet arm skips the armor handling below
+        elif flag == W_ARMU:
+            if not is_shirt(obj):
+                continue
+        elif flag == W_ARMC:
+            if not is_cloak(obj):
+                continue
+            # C 850-852: mummy wrapping is the only cloak a monster bigger
+            # than human may wear
+            if ptr.msize > MZ_HUMAN and _otyp(obj) != O.MUMMY_WRAPPING.value:
+                continue
+            # C 855-857: the invisible-monster cloak gate (an invisible
+            # monster avoids a cloak that would make it visible)
+            # SKIP: worn.c 855-857 — needs invisibility — the minvis && w_blocks(obj, W_ARMC) == INVIS cloak arm (no minvis state)
+        elif flag == W_ARMH:
+            if not is_helmet(obj):
+                continue
+            # C 865-867: a priest rejects a helm of opposite alignment
+            if _otyp(obj) == O.HELM_OF_OPPOSITE_ALIGNMENT.value and mon.ispriest:
+                continue
+            # SKIP: worn.c 866 — needs minions — the isminion disjunct of the opposite-alignment helm gate (no isminion field)
+            # C 869-870: horns refuse a non-flimsy helmet
+            if has_horns(ptr) and not is_flimsy(obj):
+                continue
+        elif flag == W_ARMS:
+            if not is_shield(obj):
+                continue
+        elif flag == W_ARMG:
+            if not is_gloves(obj):
+                continue
+        elif flag == W_ARMF:
+            if not is_boots(obj):
+                continue
+        elif flag == W_ARM:
+            if not is_suit(obj):
+                continue
+            if racialexception and racial_exception(mon, obj) < 1:
+                continue
+        # C 891-892: anything already worn is not a candidate
+        if obj.owornmask:
+            continue
+        # C 899-901: the ARM_BONUS + extra_pref comparison keeps the
+        # better piece (the incumbent wins a tie)
+        if best is not None and (
+            arm_bonus(best) + extra_pref(mon, best)
+            >= arm_bonus(obj) + extra_pref(mon, obj)
+        ):
+            continue
+        best = obj
+
+    if best is None or best is old:
+        return  # C 905-906: nothing new to wear
+
+    # C 909-910: the auto-cursing pieces
+    autocurse = (
+        _otyp(best) in (O.HELM_OF_OPPOSITE_ALIGNMENT.value, O.DUNCE_CAP.value)
+        and not best.cursed
+    )
+    # C 911-922: the m_delay terms (the cloak re-wear +2 and the
+    # displaced piece's oc_delay) -- all of it is the mfrozen write.
+    # SKIP: worn.c 911-922 — needs mfrozen — the m_delay terms of the wear delay (no mfrozen / mcanmove pair)
+    # C 924-955: the "puts on" message block (creation=FALSE only).
+    # SKIP: worn.c 924-955 — needs mon-nam — the !creation puts-on message block (Monnam / distant_name / the autocurse glow line)
+    # C 956-960: m_delay += oc_delay; mfrozen = m_delay; mcanmove = 0
+    # SKIP: worn.c 956-960 — needs mfrozen — the m_delay -> mfrozen / mcanmove write
+    # C 962: update_mon_extrinsics(mon, old, FALSE, creation)
+    # SKIP: worn.c 962 — needs worn-gear — update_mon_extrinsics(mon, old, FALSE, creation) on the displaced piece
+    # C 966-967: the displaced piece's artifact-light end_burn
+    # SKIP: worn.c 966-967 — needs artifact — the displaced piece's artifact-light end_burn (lamplit && artifact_light)
+    setworn(mon, best, flag)  # C 970-971: the slot bits on mon and on best
+    if autocurse:
+        curse(best)  # C 972-973
+    # C 974-991: the artifact-light begin_burn + vision_recalc + the
+    # four "begins to shine" message arms
+    # SKIP: worn.c 974-991 — needs artifact — the artifact-light begin_burn / vision_recalc / the four shines message arms
+    # C 992: update_mon_extrinsics(mon, best, TRUE, creation)
+    # SKIP: worn.c 992 — needs worn-gear — update_mon_extrinsics(mon, best, TRUE, creation) on the new piece
+    # C 994-1001: the invisible-monster tail ("Suddenly you cannot see ...")
+    # SKIP: worn.c 994-1001 — needs invisibility — the !creation sawmon ^ canseemon invisible tail
+
+
+def m_dowear(world: World, mon: Monster, creation: bool = True) -> None:
+    """C: m_dowear (src/worn.c 756-796) -- a monster puts on the best
+    object of each armour category that it carries.
+
+    The gates (766-773) are C's: a verysmall / nohands / animal monster
+    wears nothing, and a mindless one wears nothing either UNLESS a
+    mummy or a skeleton is being CREATED (768-772: a mummy's wrappings
+    and a skeleton's initial armour).
+
+    Then the categories in C's order (775-795), each through
+    ``_m_dowear_type``: amulet; shirt (only while no suit is worn);
+    cloak (the cantweararm / WrappingAllowed gate); helmet; shield (not
+    while wielding a two-handed weapon -- C's ``MON_WEP`` is the port's
+    ``items.wielded_of``); gloves; boots (not for a slithy or centaur
+    form); suit -- the last with C's RACE_EXCEPTION argument when the
+    monster cannot wear armour at all.
+
+    C's ``mon->misc_worn_check`` is the worn-slot cache; the port reads
+    the slot through the inventory scan (``which_armor``, PLAN-ARMOR.md
+    decision 1) -- the two reads here are C 778 (a suit already worn)
+    and 913 (a cloak over it, inside _m_dowear_type's m_delay).
+
+    ``creation`` is C's boolean: makemon's call (C 1445) passes TRUE --
+    no wear messages, no freeze.  That is the port's only caller: C
+    1285's ``m_dowear(mtmp, FALSE)`` (the I_SPECIAL lost-gear arm,
+    mon.c 1274-1289) needs the worn-slot cache the port does not carry.
+    """
+    ptr = mon.mdata
+    if ptr is None:
+        # the flat-stat demo monsters carry no PerMonst row (C always
+        # has mon->data; the funnel always sets mdata, so this is the
+        # caller-side guard, not a C branch)
+        return
+    if verysmall(ptr) or nohands(ptr) or is_animal(ptr):
+        return  # C 766-767
+    # C 768-773: a mindless monster wears nothing -- except a mummy's
+    # wrappings and a skeleton's initial armour, when CREATED
+    if mindless(ptr) and (
+        not creation or (ptr.mlet != S_MUMMY and ptr.pmidx != _PM_SKELETON)
+    ):
+        return
+
+    _m_dowear_type(world, mon, W_AMUL, creation, False)
+    can_wear_armor = not cantweararm(ptr)
+    # C 777-779: a shirt only while no suit is worn
+    if can_wear_armor and which_armor(world, mon, W_ARM) is None:
+        _m_dowear_type(world, mon, W_ARMU, creation, False)
+    # C 780-785: WrappingAllowed lets a big humanoid wear mummy wrappings
+    if can_wear_armor or wrapping_allowed(ptr):
+        _m_dowear_type(world, mon, W_ARMC, creation, False)
+    _m_dowear_type(world, mon, W_ARMH, creation, False)
+    # C 787-788: no shield while wielding a two-handed weapon
+    wep = wielded_of(world, mon.id)
+    if wep is None or not bimanual(wep):
+        _m_dowear_type(world, mon, W_ARMS, creation, False)
+    _m_dowear_type(world, mon, W_ARMG, creation, False)
+    # C 790-791: no boots for a slithy or centaur form
+    if not slithy(ptr) and ptr.mlet != S_CENTAUR:
+        _m_dowear_type(world, mon, W_ARMF, creation, False)
+    if can_wear_armor:
+        _m_dowear_type(world, mon, W_ARM, creation, False)
+    else:
+        # C's RACE_EXCEPTION: a hobbit's elven armour (1366)
+        _m_dowear_type(world, mon, W_ARM, creation, True)
 
 
 # ------------------------------------------------------------

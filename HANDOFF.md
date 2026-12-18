@@ -13,7 +13,26 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 146 -- THE GENESIS RESIDUE'S PHASE F IS
+**Current tree state (Wave 147 -- THE GENESIS RESIDUE'S `m_dowear`
+LANDED: a monster's kit is now WORN; the ledger +12 rows, tokens
+unchanged (2955 green).**  The session executed §5 item 1 /
+ARCHITECTURE item 6's first remaining piece: `worn.m_dowear` (C
+worn.c 756-796) + `_m_dowear_type` (798-1002) + `extra_pref`
+(1338-1349) + `racial_exception` (1359-1373) + the three obj.h
+helpers (is_elven_armor / is_flimsy / WrappingAllowed), the funnel's
+call at C 1445 (after `m_initinv`, creation=TRUE), and 15 pins in
+`tests/test_dowear.py`.  C's `misc_worn_check` stays absent: the two
+reads are the `which_armor` scan (PLAN-ARMOR.md decision 1).  The
+twelve new ledger rows are the C side effects the port cannot run
+yet (the mfrozen guard + the m_delay terms, the minvis cloak arm,
+the isminion disjunct, the !creation puts-on message block, the two
+`update_mon_extrinsics` calls, the two artifact-light arms, the
+invisible tail, extra_pref's permspeed gate) -- none on a live path,
+because the port's only caller is creation=TRUE.  **12 mutation
+checks, all caught.**  Tests 2940 -> **2955 green**, mypy clean (192
+files), flake8 + black clean.
+
+**Wave 146 (the GENESIS RESIDUE'S PHASE F IS
 DONE: `initgrp` + the funnel's LIVE group gate, `clone_mon`,
 `unmakemon`; the `clone` token RETIRED (1644 -> 1643 rows, 422 ->
 421 tokens); 2940 green).  The session executed §5's item 1 /
@@ -102,9 +121,9 @@ small wave with a new `needs` token (add it to `KNOWN_NEED_TOKENS` +
 the pinned count).
 
 **Next:** THE REST OF THE QUEUE (§5 item 1 / ARCHITECTURE.md items
-6-10): the genesis residue's remainder (`m_dowear`, the erosion
-half, the muse pickers -- phase F's groups / clone / unmakemon are
-DONE with Wave 146), PLAN-SPLEV.md, the endgame surface and
+6-10): the genesis residue's last two pieces (the rust / rot /
+corrode half of `mkobj_erosions`, the muse.c item pickers --
+`m_dowear` landed with Wave 147), PLAN-SPLEV.md, the endgame surface and
 the gods, one home per C function, the ring / `#adjust` /
 loot-menu residue.  The anger wiring is DONE (Wave 144).  The
 remaining `poly` / `polymorph` token rows (fourteen + eight,
@@ -674,6 +693,31 @@ tripwire fails otherwise).
    C-constant comment on each row; a name that is not in PM_NAMES is
    a row the table does not carry (the kops -- drop the row, name the
    divergence, never silently skip).**
+- **A gate's pin needs an UNCONDITIONAL call below it (Wave 147):
+   `m_dowear`'s form gates (verysmall / nohands / is_animal /
+   mindless) return before any category call, so the pin's fixture
+   carries an AMULET -- the W_AMUL call is the one arm that runs for
+   every monster, so the gate is the ONLY thing that can stop the
+   amulet from being worn (the neutered-gate mutation then moves it).
+   A suit-carrying fixture would have been masked by cantweararm.**
+- **m_dowear fixture species (measured, Wave 147 -- reuse them):**
+   a plain humanoid = soldier / watchman (msize 2, cantweararm
+   False); the form gates = homunculus (verysmall, NOT an animal),
+   white unicorn (nohands, not an animal), minotaur (is_animal, has
+   hands); the mindless gate = human mummy (S_MUMMY, creation-only),
+   skeleton (mindless, PM_SKELETON, creation-only -- its mlet is NOT
+   S_MUMMY, so the pmidx check is what saves it), human zombie
+   (mindless, neither -> never); the horned-form helmet gate = horned
+   devil (the only horned species that reaches W_ARMH -- the
+   minotaur is an animal and the unicorns have no hands); the size
+   rule = hill giant (humanoid, MZ_HUGE); the racial exception =
+   hobbit (MZ_SMALL -> cantweararm, PM_HOBBIT + elven armour
+   allowed).  Table facts: HELMET / HELM_OF_OPPOSITE_ALIGNMENT are
+   IRON (not flimsy), ELVEN_LEATHER_HELM / DUNCE_CAP are flimsy;
+   HIGH_BOOTS a_ac 2 vs SPEED_BOOTS 1 (the extra_pref pin's own
+   tripwire); BATTLE_AXE / TWO_HANDED_SWORD are bimanual, DAGGER is
+   not; the plain suits are LEATHER_ARMOR 2 / CHAIN_MAIL 5 /
+   PLATE_MAIL 7 / ELVEN_MITHRIL_COAT 5.**
 
 ## 5. Next steps
 
@@ -694,9 +738,14 @@ What is LEFT, in order:**
 1. **THE GENESIS RESIDUE, CONTINUED (ARCHITECTURE item 6):** the
    rest of PLAN-MAKEMON phase F -- the groups (`m_initgrp` /
    `m_initsgrp` / `m_initlgrp`, makemon.c 78-145), `clone_mon`
-   (makemon.c 836-944), `unmakemon` (1513-1539); `m_dowear` (a
-   monster's kit is carried, not worn -- PLAN-ARMOR.md §5), the rust
-   / rot / corrode half of `mkobj_erosions`, the muse.c item pickers.
+   (makemon.c 836-944), `unmakemon` (1513-1539) LANDED with Wave
+   146; `m_dowear` (a monster's kit is carried, not worn --
+   PLAN-ARMOR.md §5) LANDED with Wave 147 (worn.c 756-1002, the
+   funnel's C 1445 call, 15 pins in tests/test_dowear.py).  What is
+   LEFT of the residue: the rust / rot / corrode half of
+   `mkobj_erosions`, the muse.c item pickers (`rnd_offensive_item` /
+   `rnd_defensive_item` / `rnd_misc_item` -- their rolls are already
+   taken at the two initweap/initinv call sites).
    The `grow_up` half LANDED with Wave 145 (the growth tables +
    `makemon.grow_up` + the m_consume_obj mlevelgain arm); the jelly's
    dog.c 1029-1033 row stays a NAMED DIVERGENCE (C's dogfood() has no

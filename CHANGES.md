@@ -5,6 +5,82 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 147: the genesis residue -- m_dowear (the monster's armour is
+## WORN, the kit's slot bits are real); the ledger +12 rows, tokens
+## unchanged (2955 green)
+
+**Why:** HANDOFF §5 item 1 / ARCHITECTURE.md item 6 (the genesis
+residue's remainder) -- the first of the three left: `m_dowear` (a
+monster's kit was carried, not worn -- PLAN-ARMOR.md §5, the last
+piece of PLAN-MAKEMON phase E).
+
+**What landed:**
+
+1. **`core/worn.py`:** the monster-armour half of `worn.c`:
+   `m_dowear` (756-796: the form gates -- verysmall / nohands /
+   is_animal, then the mindless gate with the mummy / skeleton
+   CREATION exception -- and C's eight-category order 775-795 with
+   its gates: the 778 "a suit already on blocks the shirt" read,
+   the 780-785 WrappingAllowed cloak gate, the 787-788 bimanual
+   shield gate (C's MON_WEP is the port's `items.wielded_of`), the
+   790-791 slithy / centaur boots gate, the RACE_EXCEPTION suit
+   call), `_m_dowear_type` (798-1002: the candidate walk 826-903 --
+   the amulet arm's `goto outer_break`, the mummy-wrapping size rule
+   851, the priest's opposite-alignment helm gate 865-867, the
+   horned-form flimsy gate 869-870, the racial-exception gate
+   887-888, the "already worn is not a candidate" 891-892, the
+   ARM_BONUS + extra_pref comparison 899-901; the cursed-old /
+   amulet early-outs 820-823; the put-on 970-973 through `setworn`
+   plus C's auto-curse of the dunce cap / helm of opposite
+   alignment), `extra_pref` (1338-1349, the speed-boots bias),
+   `racial_exception` (1359-1373, the hobbit's elven armour) and the
+   three obj.h helpers the walk reads (`is_elven_armor` 299-302,
+   `is_flimsy` 418-420, `wrapping_allowed` 444-447).  C's
+   `misc_worn_check` is the port's `which_armor` scan (PLAN-ARMOR.md
+   decision 1): the two reads are 778 and 913.
+2. **`core/makemon.py`:** the funnel's call (C 1445) -- `m_dowear`
+   right after `m_initinv` (the local import of `worn`, the standing
+   cycle rule); the docstring's m_dowear STUB bullet now records the
+   landing.  C 1447-1452's saddle lottery stays unported (no
+   saddles).
+3. **Ledger:** 1643 -> **1655 rows** (twelve OPENED, none closed),
+   tokens unchanged (421): every token the new rows carry was
+   already in the tree (mfrozen / invisibility / minions / mon-nam /
+   worn-gear / artifact / mspeed).  The twelve are the C side
+   effects the port cannot run yet: the mfrozen guard 813-814 and
+   the m_delay terms 911-922 + 956-960, the minvis cloak arm
+   855-857, the isminion disjunct 866, the !creation puts-on
+   message block 924-955, the two `update_mon_extrinsics` calls
+   962 / 992, the two artifact-light arms 966-967 / 974-991, the
+   invisible-monster tail 994-1001 and extra_pref's permspeed gate
+   1345.  The port's only caller is creation=TRUE, so none of them
+   is on a live path -- C 1285's `m_dowear(mtmp, FALSE)` needs the
+   worn-slot cache the port does not carry.
+4. **Tests:** 15 pins in `tests/test_dowear.py` -- the ARM_BONUS
+   choice + the spe tie-break, the eight-category walk, the 778
+   shirt gate (with its control), the bimanual shield gate (with
+   its control), the cursed-old gate, the amulet arm's two arms,
+   the extra_pref bias (the pin asserts the high boots' HIGHER
+   bonus first -- its own tripwire), the horned-form helmet gate,
+   the auto-curse + the priest gate, the three form gates (each
+   fixture carries an amulet -- the W_AMUL call is unconditional, so
+   the gate is the only thing that stops it), the mindless gate +
+   the mummy / skeleton creation exceptions (the human zombie is the
+   arm's own pin), the mummy-wrapping size rule, the hobbit /
+   elven-armour exception, and the funnel wiring (`makemon`'s
+   soldier wears its kit and find_mac drops).  **12 mutation
+   checks, all caught** (the ARM_BONUS comparison, the verysmall
+   gate, the size gate both stricter and deleted, the racial
+   exception, extra_pref, the 778 shirt gate, the bimanual gate,
+   the autocurse, the horns gate, the mindless exception, the
+   funnel wiring).  Suite **2940 -> 2955 green**, mypy clean (192
+   files), flake8 + black clean.
+
+**Tooling note (§4):** the row-count pin (tests/test_skip_markers.py)
+caught the twelve new markers on the first full run -- the ledger's
+pinned count is the tripwire that makes a wave's deferrals visible
+before the paperwork does.
+
 ## Wave 146: the genesis residue -- groups (initgrp + the funnel's
 ## LIVE group gate), clone_mon, unmakemon; the `clone` token retires
 ## (2940 green)

@@ -14,9 +14,9 @@ done as of the converter pass (`tools/convert_monsters.py` rewrote
 `SUBSET_PM` is the whole table and nothing renumbered); **E** landed in
 full with the "genesis residue" session (CHANGES.md): `initweap` is
 C's species switch, `initinv` the class extras, `initthrow` the ammo
-bundle, and the funnel calls them where C does -- what is still missing
-there is `m_dowear` (PLAN-ARMOR.md §5), so the kit exists but is not
-worn; **F** landed with Waves 145-146 (grow_up + the growth tables,
+bundle, and the funnel calls them where C does -- `m_dowear` LANDED
+with Wave 147 (`core.worn.m_dowear`, worn.c 756-1002 + the funnel's
+C 1445 call), so the kit IS worn and `find_mac` reads it; **F** landed with Waves 145-146 (grow_up + the growth tables,
 `initgrp` / the funnel's group gate, `clone_mon`, `unmakemon`);
 before Wave 146 the generator passed MM_NOGRP so the flag was honoured
 rather than faked -- the group gate is now LIVE (C 1430-1439);
@@ -308,7 +308,7 @@ fields unset-but-defaulted for the demo monsters.
 **Exit:** `generator="mklev"` levels are populated from the real table,
 placed legally, and the demo generator is untouched.
 
-### Phase E — inventory ✅ LANDED (minus `m_dowear`)
+### Phase E — inventory ✅ LANDED (m_dowear with Wave 147)
 
 1. [x] `mongets`, `mkmonmoney`; `Monster.inventory` fed through `mksobj`.
    (`mongets` answers the id of the stack the object landed in, not the
@@ -328,9 +328,13 @@ placed legally, and the demo generator is untouched.
    the quantmech box's rot timer -- their rolls are still taken.
 4. [x] Rendering: the console shows a monster's gear nowhere; the
    assertions are on inventory contents (`test_makemon.py`).
-5. [ ] `m_dowear` -- C's `makemon` calls it right after `m_initinv`;
-   it is the monster-side of PLAN-ARMOR.md §5, so a soldier carries
-   mail that does not yet protect it.
+5. [x] `m_dowear` -- C's `makemon` calls it right after `m_initinv`
+   (C 1445); it is the monster-side of PLAN-ARMOR.md §5.  LANDED with
+   Wave 147: `core.worn.m_dowear` + `_m_dowear_type` (worn.c
+   756-1002), `extra_pref`, `racial_exception` and the three obj.h
+   helpers, wired into the funnel; C's `misc_worn_check` cache stays
+   absent (the `which_armor` scan), and the twelve C side effects
+   that need other machinery are named ledger rows at the code sites.
 
 **Exit:** a BARRACKS squad can carry swords and armour; a leprechaun
 carries gold.  ✅ (The squad's *group* is phase F; one soldier carries

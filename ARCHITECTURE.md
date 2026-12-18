@@ -672,13 +672,14 @@ details live in the PLAN-*.md files and the module docstrings):**
   and `weight()` ported whole -- an object is registered in
   `World.items` when `mksobj()` builds it, and `place_object()` /
   `add_to_container()` then set its where-state.  Still STUBs inside
-  them, each named in the module docstrings: monster groups,
-  mimics, shapechangers, the timers (corpse rot / eggs / oil / ice),
-  artifacts, `m_dowear` (a monster's kit is carried, not worn --
-  PLAN-ARMOR.md §5) and `obj_no_longer_held`'s shop half
+  them, each named in the module docstrings: mimics, shapechangers,
+  the timers (corpse rot / eggs / oil / ice), artifacts, and
+  `obj_no_longer_held`'s shop half
   (`costly_alteration`; the crysknife reversion it exists for is
   ported, and `place_object` / `add_to_container` are its two C call
-  sites).  The monster table is
+  sites).  Monster groups (`m_initgrp` + the funnel's group gate,
+  Wave 146) and monster armour (`worn.m_dowear`, Wave 147 -- a kit is
+  now WORN and `find_mac` reads it) landed.  The monster table is
   C's, whole: `tools/convert_monsters.py` parses
   `include/monsters.h` and rewrites `core/monst_data.py` in C order
   (383 rows, one per `MON(...)`, so nothing renumbers), which is what
@@ -882,9 +883,12 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    tables landed with Wave 145, the `growth_tables` token in
    `LANDED_SYSTEMS` with its ONE remaining jelly row kept as a named
    divergence; `split_mon`'s monster arm deferred -- its caller is
-   unported).  What is LEFT of the residue: `m_dowear` (a monster's
-   kit is carried, not worn -- PLAN-ARMOR.md §5), the rust / rot /
-   corrode half of `mkobj_erosions`, and the muse.c item pickers.
+   unported).  `m_dowear` LANDED with Wave 147 (worn.c 756-1002 +
+   the funnel's C 1445 call -- a monster's kit is WORN and find_mac
+   reads it; the twelve new ledger rows are the C side effects the
+   port cannot run yet, all off the creation=TRUE path).  What is
+   LEFT of the residue: the rust / rot / corrode half of
+   `mkobj_erosions`, and the muse.c item pickers.
 7. **PLAN-SPLEV.md** -- nothing implemented: the `des` API
    (`core/des.py`, the selection, the map fragments) plus the
    `dat/*.lua` level programs.  Its prerequisites now exist

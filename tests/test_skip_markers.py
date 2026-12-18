@@ -86,11 +86,22 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1643), tokens=%d (pinned 421), malformed=%d" % (
+    facts = "rows=%d (pinned 1655), tokens=%d (pinned 421), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
     )
+    # Wave 147 (the genesis residue: m_dowear -- the monster's armour)
+    # CLOSED no row and OPENED twelve, all in core/worn.py's new
+    # m_dowear / m_dowear_type / extra_pref code (1643 -> 1655): the
+    # mfrozen guard (worn.c 813-814), the minvis cloak arm (855-857),
+    # the isminion disjunct (866), the m_delay terms (911-922) and its
+    # mfrozen / mcanmove write (956-960), the !creation puts-on message
+    # block (924-955), the two update_mon_extrinsics calls (962 / 992 --
+    # worn-gear), the two artifact-light arms (966-967 / 974-991), the
+    # invisible-monster tail (994-1001 -- invisibility) and extra_pref's
+    # permspeed gate (1345 -- mspeed).  The TOKEN count is UNCHANGED
+    # (421): every token the new rows carry was already in the tree.
     # Wave 146 (the genesis residue: groups / clone_mon / unmakemon)
     # CLOSED ONE row: `makemon.c 896 -- needs clone` (the
     # mon_track_clear docstring's SKIP row -- the clone_mon caller now
@@ -205,7 +216,7 @@ def test_the_ledger_size_is_pinned():
     # are the new tokens; luck / caitiff / utrap-type / encumber-msg
     # already existed) and _missum's wake row, plus the loop's
     # passive / paralysis call sites.
-    assert len(skips) == 1643 and len(tokens) == 421 and bad == [], facts
+    assert len(skips) == 1655 and len(tokens) == 421 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

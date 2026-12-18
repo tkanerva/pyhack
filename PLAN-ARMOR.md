@@ -135,10 +135,14 @@ Already in pyhack that the plan builds on:
    `Monster.wielded` is deleted and the wielded state is
    `owornmask`'s `W_WEP` bit, read by `worn.which_armor`, written only
    by the `setu*` writers of `core/wield.py`.
-9. **Monster armour is out of scope.**  (Monsters now DO carry items --
+9. **Monster armour is out of scope.** ~~(Monsters now DO carry items --
    PLAN-MAKEMON.md phase E landed `minvent` with the species kits -- but
    nothing wears them: `m_dowear` is still unported, so a soldier's mail
-   is carried, not worn, and changes no AC.)  `uac()` is written
+   is carried, not worn, and changes no AC.)~~ SUPERSEDED by Wave 147:
+   `worn.m_dowear` (C worn.c 756-1002) landed and makemon's funnel calls
+   it (C 1445), so a monster's kit IS worn and `find_mac` reads it.  C's
+   `misc_worn_check` cache is still absent -- the port reads the slot
+   through the `which_armor` scan (decision 1).  `uac()` is written
    generically over `Monster` so that port reuses it; `uhitm.known_hitum`
    keeps reading the monster's `PerMonst.ac`.
 10. **Floor gear + a pickup subset.** The demo floor is currently item-free
@@ -330,6 +334,10 @@ the demo? optional) refuses to come off.
   `<Type>_on/off` side effects, cloaks of protection → `ublessed`,
   `magic_negation`'s Protection path.
 - Monster armour (`mon.c` `minvent`, `m_dowear`, `misc_worn_check`).
+  **`m_dowear` LANDED with Wave 147** (worn.c 756-1002 + the funnel's
+  C 1445 call + `extra_pref` / `racial_exception` + the obj.h helpers);
+  the `misc_worn_check` cache and C 1285's non-creation call site
+  (the I_SPECIAL lost-gear arm) stay unported.
 - Multi-turn don/doff (`nomul`/occupations), the `'A'` take-off-all command
   (`takeoff_order`, `count_worn_stuff`, `doddoremarm`).
 - Identification (`known`/`bknown`/`dknown`, enchantment revelation).

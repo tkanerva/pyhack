@@ -45,12 +45,10 @@ raises (PLAN-MAKEMON.md decision 1).
 
 STUBs (announced here, each with the C it waits for):
 
-  - ``m_dowear()`` (C: do_wear.c): the monster putting its own armour
-    on after the kit is handed out.  ``initweap()`` / ``initinv()``
-    fill the pack (PLAN-MAKEMON.md phase E) -- a soldier carries the
-    sword and the mail -- but nothing wears it yet, so a monster's AC
-    is still its ``PerMonst.ac`` (PLAN-ARMOR.md §5 lists the monster
-    armour half).
+  - ``m_dowear()`` (C: worn.c 756-796) LANDED with Wave 147: the
+    funnel calls ``core.worn.m_dowear(world, mon, True)`` right after
+    ``m_initinv`` (C 1445), so the kit ``initweap()`` / ``initinv()``
+    made is WORN -- a soldier's mail now lowers its ``find_mac``.
   - ``m_initgrp()`` / ``m_initsgrp()`` / ``m_initlgrp()`` LANDED with
     Wave 146 (makemon.c 78-145 + the 1430-1439 gate) -- ``initgrp`` and
     the funnel's group hook ``_init_groups``.  The C 103-120
@@ -920,8 +918,8 @@ def mongets(world: World, rng, mon: Monster, otyp: int) -> Optional[str]:
     single-writer rule (a monster's pack carries no letters, so
     addinv's letter half is a hero-only no-op).  C's extra fixups (a
     corpse's corpsenm, the erosion rolls, the "the monster wields it"
-    bookkeeping for an AT_WEAP species) ride on mksobj / m_dowear,
-    which are phase E work.  Returns the id of the stack the object
+    bookkeeping for an AT_WEAP species) ride on mksobj / m_dowear --
+    the latter landed with Wave 147.  Returns the id of the stack the object
     ended up in, or None if there is nothing to make.
 
     That is the *survivor*'s id, not the new object's: a monster's pack
@@ -1128,13 +1126,17 @@ def makemon(
         _init_groups(world, rng, mon, ptr, mmflags, lev)
 
     if allow_minvent:
-        # C: m_initweap (if is_armed), m_initinv, m_dowear.  m_dowear
-        # -- the monster putting its own armour on -- is the armouring
-        # half of monsters, not ported (PLAN-ARMOR.md §5 names it); the
-        # kit itself is real, so a soldier carries its sword.
+        # C 1441-1445: m_initweap (if is_armed), m_initinv, m_dowear.
+        # m_dowear (worn.c 756-796) is the armouring half -- Wave 147:
+        # the best piece of each armour category the kit made is now
+        # WORN (core.worn.m_dowear), so ``find_mac`` reads the gear.
+        # C 1447-1452's saddle lottery is not ported (no saddles).
         if is_armed(ptr):
             initweap(world, rng, mon)
         initinv(world, rng, mon)
+        from .worn import m_dowear  # local import: worn imports invent
+
+        m_dowear(world, mon, True)
     else:
         # no initial inventory is allowed
         mon.inventory = []
