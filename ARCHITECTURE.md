@@ -857,11 +857,13 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    swallow machinery; porting the gate alone would be dead code),
    `revive_corpse` (the timeout.c wave), the `mstun` write (no
    monster-stun field), and `domonnoise`.  The `setmangry` anger
-   bookkeeping LANDED with Wave 143 (`core/monmove.py` --
-   `setmangry` + `peacefuls_respond` + the timed `monflee`; the
-   standing `needs setmangry` / `needs anger` rows close in the
-   WIRING wave that calls them from kick / mthrowu / tame / traps /
-   region / the wakeup arms).  The catchup machinery LANDED with
+   bookkeeping LANDED with Wave 143 and its WIRING LANDED with Wave
+   144 (`core/monmove.py` -- `setmangry` + `peacefuls_respond` +
+   the timed `monflee`; the kick / mthrowu / tame / traps / region /
+   ghitm-wakeup sites now call it, the last `anger` / `setmangry`
+   rows CLOSED and both tokens retired -- the explode rows
+   re-tokened to `engulf` / `wake-nearby`; the `Trap.madeby_u` field
+   exists but no arming system writes it yet).  The catchup machinery LANDED with
    Wave 90 (PLAN-CATCHUP.md -- `mon_catchup_elapsed_time` + the
    `mlstmv` clock writers + the level-revisit hook); the tracking
    system LANDED with Wave 91 (PLAN-TRACK.md -- `core/track.py` +

@@ -210,12 +210,25 @@ def test_the_oracle_map_is_sound():
     A key with no rows is a stale oracle entry (the machinery landed
     and its rows were closed); a key that is not a known token is a
     typo waiting to hide a candidate.
+
+    Wave 144's correction (the retired-token shape): a RETIRED token
+    -- anger / setmangry, the Wave-118 same-commit rule's output: the
+    last row closed, the token dropped from KNOWN_NEED_TOKENS, the map
+    key ENTERED -- has no rows BY DESIGN, and the old "not a known
+    token" half failed it.  The two checks now read: STALE = a key
+    with no rows whose token is STILL known (a live machinery whose
+    rows all vanished -- drift); UNKNOWN = a key WITH rows whose token
+    is NOT known (the original typo intent -- a row's spelling hides
+    behind a map entry).  A retired key (no rows, not known) is sound;
+    the drift tripwire's added / dropped halves guard the tuple.
     """
     mod = _load()
     skips, _bad = mod.iter_markers(ROOT)
     used = {s.need for s in skips}
-    stale = sorted(set(mod.LANDED_SYSTEMS) - used)
-    unknown = sorted(set(mod.LANDED_SYSTEMS) - set(mod.KNOWN_NEED_TOKENS))
+    known = set(mod.KNOWN_NEED_TOKENS)
+    landed = set(mod.LANDED_SYSTEMS)
+    stale = sorted((landed - used) & known)
+    unknown = sorted((landed & used) - known)
     assert not stale and not unknown, "stale=%r unknown=%r" % (stale, unknown)
 
 

@@ -13,53 +13,50 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 143 -- the anger bookkeeping LANDED:
-`setmangry` + `peacefuls_respond` + the timed `monflee` in
-`core/monmove.py`, 2912 green).  The session executed §5's item 0
-(ARCHITECTURE.md queue item 5's `setmangry` residue -- the one
-monster-AI residue whose machinery is ENTIRELY ported): C's
-`setmangry` (mon.c 4274-4327) -- the Elbereth hypocrisy head (the
-engraving read + the two feel lines + `del_engr_at`), the
-UNCONDITIONAL `mstrategy &= ~STRAT_WAITMASK` clear, the peaceful flip
-with C's mtame early-out, the message tail (the humanoid / shk arm
-speaks when the hero can see it; the growl arm carries the SAME line
--- no sound library, the named setvoice row); C's
-`peacefuls_respond` (mon.c 4171-4266) -- the bystander walk (the
-`rn2(5)` gasp die SPENT for every non-deaf humanoid / shk
-bystander, the `mlevel < rn2(10)` flee arm -> the timed
-`monflee(rn2(50) + 25)`, the same-species arm `rn2(3)` / `rn2(4)` /
-`rn2(6)` with the row-identity comparison for `big_little_match`,
-the bystander flip); and the timed `monflee` primitive (monmove.c
-461-530 -- the fleetime accumulation + the 127 cap +
-`mon_track_clear`; the fleemsg ladder stays unported).  The caller
-filter C's `!svc.context.mon_moving` is FALSE at every hero-action
-call site, so `setmangry` does NOT call `peacefuls_respond` yet --
-the WIRING wave calls both from the standing rows' sites.  Ledger:
-**1652 -> 1661 rows** (NINE added: alignment x2, setvoice x2, quests
-x2, guard, mondata-big-little -- the NEW token, and the monflee
-row's relocation), tokens **424** (the quest rows reuse the STANDING
-`quests` token -- the first draft invented `quest` and the drift
-tripwire caught it).  NO row CLOSED (the anger rows close in the
-wiring wave that calls them -- the ledger's rule).  Tests:
-`tests/test_anger.py`, 19 pins; the mutation check caught the see
-gate only through a STRENGTHENED pin (the wall-column fixture -- a
-bare fixture always answers "in sight": `vision_recalc` lazily
-fills the whole open map).  Suite **2912 green**, mypy clean (189
-files), flake8 + black clean.  Paperwork: CHANGES.md Wave 143,
-ARCHITECTURE.md queue item 5, this file.**
+**Current tree state (Wave 144 -- the anger WIRING LANDED: every
+`setmangry` caller wired, the `anger` / `setmangry` tokens RETIRED,
+2917 green).  The session executed §5's item 0: `setmangry` gained
+its C 4325-4326 tail (`peacefuls_respond` runs under C's
+`!svc.context.mon_moving` filter -- FALSE at every hero-action site
+-- when a die is on hand; `bystanders=False` + the no-rng caller are
+the no-die reading, named at the site).  The call sites: kick's
+`kick_monster` (C 151-152's unconditional anger BEFORE the form loop
+/ clumsy / kick line -- the anger_events carry-through fixed the
+clumsy tuple-rebind drop that ate the first draft's
+anger line), kick's `ghitm` (C 317-318's 1-in-4 die now GUARDS
+setmangry; C 301's wakeup arm runs the C 4344-4371 shape -- sleep
+clear + the was_sleeping growl stand-in + setmangry; C's
+ghod_hitsu / hot_pursuit arms are named skips), mthrowu's `ohitmon`
+(C 491-492, after the death test), tame's `maybe_tame` (C
+1050-1053's cursed arm -- setmangry + the -1 arm LIVE; maybe_tame
+returns `(res, events)` so C's inlined pline stream rides
+`seffect_taming`'s walk), traps' `_trigger_trap` (C 3825-3826's
+madeby_u arm behind a NEW `Trap.madeby_u` field -- no arming system
+writes it yet, the standing divergence, the gate reads FALSE today),
+region (C 1144-1145's heros_fault-always-TRUE arm).  Ledger: **1661
+-> 1650 rows** (TEN closed: the last `anger` x8 + `setmangry` x2;
+the two scrolls.py explode rows RE-TOKENED -- explode.c 555-585 ->
+`engulf`, explode.c 693-699 -> `wake-nearby`; the plan's site list
+was INCOMPLETE, the retirement followed the GREP), tokens 424 ->
+**422** -- BOTH tokens entered `LANDED_SYSTEMS` and left
+`KNOWN_NEED_TOKENS` in the same commit, and
+`test_the_oracle_map_is_sound` was CORRECTED for the retired-token
+shape (stale = a key with no rows whose token is STILL known;
+unknown = a key WITH rows whose token is NOT known).  Tests: 4 new
+anger pins (the tail walk / no-die / flag tripwires + the kick site),
+the two tame cursed pins RE-GROUNDED (C wins: -1 + the anger line +
+C 1715's SIGNED vis_results reads -1 truthy -> "is unfriendlier"),
+the throw-gold wake pin re-grounded (the growl) + the catch-die
+control pin.  Suite **2917 green**, mypy clean (189 files), flake8 +
+black clean.  Paperwork: CHANGES.md Wave 144, ARCHITECTURE.md queue
+item 5, this file.**
 
-**Wave 142 and earlier (the dogmove vampshifter rows CLOSED as NAMED
-DIVERGENCES, 2897 green, comments-only -- the plan's "last `poly`
-row" premise WRONG, the verify gate caught it; the weight_cap
-Upolyd arms, 2897 green -- the pure-compute-arm template; the
-m_lined_up Upolyd-concealment arm, 2894 green; the dogfood polyfood
-MANFOOD arm, 2892 green; the monmove / meatobj polymorph re-read
-arms, 2889 green; the m_consume_obj polyfood / slimer newcham arm,
-2888 green; the genocide scroll's Unchanging exemption, 2885 green;
-the death ray's form immunity, 2883 green; the polymorph kick-attack
-loop, 2881 green; the `worn.can_wear` polyform checks, 2874 green;
-the POLY trap + the RIN_POLYMORPH ring tick, 2869 green; the
-polymorph core + all four callers, 2865 green; ...): see CHANGES.md's
+**Wave 143 and earlier (the anger bookkeeping LANDED -- `setmangry` +
+`peacefuls_respond` + the timed `monflee`, 2912 green; the dogmove
+vampshifter rows CLOSED as NAMED DIVERGENCES, 2897 green;
+the weight_cap Upolyd arms, 2897 green -- the pure-compute-arm
+template; the m_lined_up Upolyd-concealment arm, 2894 green; the
+dogfood polyfood MANFOOD arm, 2892 green; ...): see CHANGES.md's
 entries.**
 
 **Known gap (NOT a ledger row -- pre-existing, no `needs` token fits):**
@@ -70,18 +67,11 @@ existing confused-scroll test's exact event list; it should be its own
 small wave with a new `needs` token (add it to `KNOWN_NEED_TOKENS` +
 the pinned count).
 
-**Next:** THE ANGER WIRING WAVE (§5 item 0): the standing
-`needs setmangry` / `needs anger` rows close as their callers call
-`monmove.setmangry` -- kick's `kick_monster` (dokick.c 152 + the
-1-in-4 die at 317-318), mthrowu's 491-492, tame's read.c
-1050-1053, traps' madeby_u arm (trap.c 3825-3826), region's
-1144-1145, the wakeup anger rows (dothrow.c 2020-2021, dokick.c
-299-300) -- each closes its row in the SAME commit that wires the
-call; when the LAST `setmangry` / `anger` row closes, the tokens
-enter `LANDED_SYSTEMS` + leave `KNOWN_NEED_TOKENS` together (the
-Wave-118 rule).  After that: the rest of the queue (the genesis
-residue, PLAN-SPLEV.md, the endgame surface and the gods).
-The remaining `poly` / `polymorph` token rows (fourteen + eight,
+**Next:** THE REST OF THE QUEUE (§5 item 1 / ARCHITECTURE.md items
+6-10): the genesis residue, PLAN-SPLEV.md, the endgame surface and
+the gods, one home per C function, the ring / `#adjust` /
+loot-menu residue.  The anger wiring is DONE (Wave 144).  The
+remaining `poly` / `polymorph` token rows (fourteen + eight,
 §5 item 1) close with the `cham` field / rock / hero-catch /
 gremlin machinery waves -- NOT with the polymorph system.
 Lessons that still bind for the feature waves: check the CURRENT ledger
@@ -354,6 +344,21 @@ tripwire fails otherwise).
   (INDEX.md is still the 2026-10-28 run -- run it on a writable
   checkout).  There is no delete tool: move strays with
   `filesystem__move_file` to `/Users/topik/llm_workspace/.trash`.
+- **conftest's `SeqRng(*values)` takes VARIADIC presets and its
+  `randint(a, b)` returns the preset VERBATIM (Wave 144's trap, twice
+  bitten): `SeqRng([0, 0])` is ONE preset -- a list -- not two;
+  write `SeqRng(0, 0)`.  A 1-based caller (`randint(1, 100)`) is fed
+  the 1-based value; a 0-based `randint(0, n - 1)` caller is fed the
+  0-based one.  The test_anger.py local SeqRng differs (list ctor +
+  `% n` rn2) -- check which stand-in a file uses before presetting.**
+- **The pytest runner's file view can lag the workspace for MINUTES
+  (Wave 144): edits landed and were visible to `filesystem__*` and
+  mypy while the runner executed old bytecode (the §4 disassembly
+  lesson).  The runner is NOT permanently broken -- the full-suite run
+  after the commit saw everything.  Order of operations that worked:
+  write the code, verify with mypy / flake8 (they see the current
+  tree), commit, then run the suite; a keyword run mid-session may
+  show stale results for just-edited functions.**
 - Counting markers without a shell: write a THROWAWAY
   `tests/test_zz_tmp_*.py` that imports `tools/list_skips.py` and
   `assert False` with the counts in the message, then move the file to
@@ -546,6 +551,41 @@ tripwire fails otherwise).
    function no-ops, suspect the runner's file view BEFORE the code --
    the disassembly (`dis.get_instructions`) of the live function is
    the definitive check.**
+ - **`inspect.getsource` LIES about staleness; only the disassembly
+   tells the truth (Wave 144, the rule above's hardening): the runner
+   served stale BYTECODE for `core/kick.py`'s `ghitm` and
+   `core/traps.py`'s `_trigger_trap` while `getsource` showed the
+   CURRENT source (it re-reads the file; the code object is older).
+   The definitive probe: put a marker line INSIDE the function and
+   scan `dis.get_instructions(fn)` for it -- source-current +
+   bytecode-stale is the shape.  Renames, black rewrites and the
+   commit did NOT fix it within the session; the FULL-SUITE run after
+   the commit picked up the current code (the suite went green).
+   Recipe for the next wave: when a freshly-wired arm does not fire,
+   run the disassembly probe FIRST (one throwaway diagnostic), and if
+   stale, commit the work and re-verify with the whole suite -- do
+   not burn turns on more renames.**
+ - **The oracle map's retired-token shape (Wave 144): a token whose
+   LAST row closed leaves `KNOWN_NEED_TOKENS` AND enters
+   `LANDED_SYSTEMS` in the same commit -- so the map key then has NO
+   rows by design, and `test_the_oracle_map_is_sound`'s old halves
+   ("no rows = stale", "not known = typo") reject it.  The corrected
+   reading: stale = a key with no rows whose token is STILL known;
+   unknown = a key WITH rows whose token is NOT known.  When retiring
+   a token, expect this test to need the correction -- it is the
+   Wave-118 rule's own output, not a defect.**
+ - **A wiring wave's site list is a hypothesis -- grep the token
+   (Wave 144): §5's list missed the rules.py wake-choke-point row and
+   the two scrolls.py explode rows; the `anger` token only retired
+   when the grep found them (the explode rows re-tokened to
+   `engulf` / `wake-nearby` -- their machinery's standing tokens).
+   Same rule as Wave 142's `poly` finding, twice confirmed.**
+ - **A producer that DISCARDS a delegate's events drops C's inlined
+   pline stream (Wave 144): `maybe_tame` returned only the int, so
+   setmangry's anger line never reached `seffect_taming`'s walk --
+   the tuple return `(res, events)` is the shape when C's callee
+   speaks inlined (C's maybe_tame plines ride the scroll's stream).
+   Check a delegate's event output BEFORE wiring its caller.**
  - **A bare fixture always answers "in sight" (Wave 143): the port's
    `vision_recalc` lazily fills the WHOLE open map on the first
    `can_see` query (and a BLIND hero's could-see array is filled too
@@ -576,35 +616,20 @@ tripwire fails otherwise).
 
 ## 5. Next steps
 
-**THE POLYMORPH QUEUE IS DONE (Wave 142) and the anger bookkeeping
-LANDED (Wave 143 -- `setmangry` + `peacefuls_respond` + the timed
-`monflee` in `core/monmove.py`; the standing `needs setmangry` /
-`needs anger` rows stay NAMED until their callers wire them in).
+**THE POLYMORPH QUEUE IS DONE (Wave 142), the anger bookkeeping
+LANDED (Wave 143) and the anger WIRING IS DONE (Wave 144 -- every
+`setmangry` caller wired, the last `anger` / `setmangry` rows
+closed, both tokens entered `LANDED_SYSTEMS` and left
+`KNOWN_NEED_TOKENS`, the oracle test corrected for the retired-token
+shape).
 What is LEFT, in order:**
 
-0. **THE ANGER WIRING WAVE** (the machinery landed; the rows close
-   at their call sites): wire `monmove.setmangry` (and
-   `peacefuls_respond` beside it -- C's `!svc.context.mon_moving`
-   filter is FALSE at every hero-action site) into the standing
-   rows' sites, closing each row in the SAME commit:
-   - `core/kick.py`: dokick.c 152 (the unconditional anger of the
-     target -- the module row + the two code-site rows), 317-318
-     (the 1-in-4 die, already SPENT -- the anger arm lands behind
-     it), 988 (the wakeup anger / growl bookkeeping);
-   - `core/mthrowu.py`: mthrowu.c 491-492 (the setmangry row);
-   - `core/tame.py`: read.c 1050-1053 (setmangry + the -1 arm --
-     the -1 arm is DEAD in the port, the row says so), read.c 1051;
-   - `core/traps.py`: trap.c 3825-3826 (the madeby_u setmangry
-     arm);
-   - `core/region.py`: region.c 1144-1145 (the standing anger skip);
-   - `core/rules.py` + `core/throw.py`: dothrow.c 2020-2021
-     (wakeup's anger / mavenge bookkeeping).
-   When the LAST `setmangry` / `anger` row closes: add BOTH tokens
-   to `LANDED_SYSTEMS` AND drop them from `KNOWN_NEED_TOKENS` in
-   the SAME commit (the drift tripwire fails on either half), and
-   update the pinned row count.  The `mavenge` FIELD exists
-   (`Monster.mavenge`) -- C's wakeup anger arm writes it; the
-   wiring wave reads mon.c's wakeup() for its shape.
+0. **THE ANGER WIRING WAVE -- DONE (Wave 144).**  The residue that
+   stays: the `Trap.madeby_u` field exists but NO arming system
+   writes it (the trap-arming wave lands it -- the C 3825-3826 gate
+   reads FALSE until then); C's wakeup() ghod_hitsu / hot_pursuit
+   arms (no temple / shop ownership yet); the explode survivor
+   setmangry (the explode machinery wave, the re-tokened row).
 1. **THE REST OF THE QUEUE** (ARCHITECTURE.md items 5-10):
    the genesis residue (item 6), PLAN-SPLEV.md (item 7), the
    endgame surface and the gods (item 8), one home per C function
@@ -804,7 +829,7 @@ Wave 118's CHANGES entry).
    deliberately deferred (PLAN-MHITM-PURE.md §6).
 
 **The feature queue is ARCHITECTURE.md's "Suggested next steps"**:
-the anger wiring wave (§5 item 0 -- THE next wave), then the genesis
+the anger wiring is DONE (Wave 144); the next waves are the genesis
 residue (item 6), PLAN-SPLEV.md (item 7), the endgame surface and the
 gods (item 8), one home per C function (item 9) and the ring /
 `#adjust` / loot-menu residue (item 10).

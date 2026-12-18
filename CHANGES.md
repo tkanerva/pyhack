@@ -5,6 +5,82 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 144: the anger WIRING -- setmangry's callers land, the
+## anger / setmangry tokens RETIRE (2917 green)
+
+**Why:** HANDOFF §5 item 0 (the wave after Wave 143's bookkeeping
+landed): the standing `needs setmangry` / `needs anger` rows close as
+their callers call `monmove.setmangry`; when the LAST row closes, both
+tokens enter `LANDED_SYSTEMS` and leave `KNOWN_NEED_TOKENS` in the
+same commit (the Wave-118 rule).
+
+**What landed:**
+
+1. **`core/monmove.py`:** `setmangry`'s C 4325-4326 tail --
+   `peacefuls_respond(mtmp)` runs under C's `!svc.context.mon_moving`
+   filter (FALSE at every hero-action site) when a die is on hand;
+   the `bystanders=False` parameter + the no-rng caller are the
+   no-die reading (C's setmangry takes no rng; named at the site, the
+   Wave-140 precedent).
+2. **The call sites:** `kick.kick_monster` (C 151-152's unconditional
+   anger BEFORE the form loop / clumsy / kick line -- the
+   anger_events carry-through fixed the clumsy tuple-rebind drop);
+   `kick.ghitm` (C 317-318's 1-in-4 die now GUARDS setmangry -- the
+   die was already spent; C 301's wakeup arm runs the C 4344-4371
+   shape: sleep clear + the was_sleeping growl stand-in + setmangry,
+   C's ghod_hitsu / hot_pursuit arms named skips);
+   `mthrowu.ohitmon` (C 491-492, after the damage arm's death test);
+   `tame.maybe_tame` (C 1050-1053's cursed arm -- setmangry + the
+   `was_peaceful && !mpeaceful` -1 arm goes LIVE; maybe_tame returns
+   `(res, events)` so C's inlined pline stream rides
+   `seffect_taming`'s walk ahead of the tail line);
+   `traps._trigger_trap` (C 3825-3826's madeby_u arm behind a NEW
+   `Trap.madeby_u` field -- the port's arming systems do not write it
+   yet, the standing divergence, so the gate reads FALSE today);
+   `region` (C 1144-1145's heros_fault-always-TRUE anger arm).
+3. **The ledger:** 1661 -> **1650 rows** (TEN closed: the last
+   `anger` x8 -- mthrowu 491-492, tame 1050-1053 + 1051, traps
+   3825-3826, kick 301, rules' dothrow 2020-2021 -- and `setmangry`
+   x2 -- kick 152 x3, kick 317-318 x2; the two scrolls.py explode
+   rows RE-TOKENED: explode.c 555-585 anger -> `engulf` (its own
+   monster-walk token), explode.c 693-699 anger -> `wake-nearby`
+   (the standing token)).  Tokens 424 -> **422**: BOTH `anger` and
+   `setmangry` enter `LANDED_SYSTEMS` and leave
+   `KNOWN_NEED_TOKENS` in the same commit.  The plan's site list was
+   INCOMPLETE (it missed the rules.py choke-point row and the two
+   explode rows) -- the retirement followed the GREP, not the plan.
+4. **The oracle test's retired-token shape:** `test_the_oracle_map_is_sound`
+   failed the new state by design -- its "a key with no rows is
+   stale" + "a key not in KNOWN_NEED_TOKENS is a typo" halves both
+   reject a RETIRED token (no rows BY DESIGN, dropped from the tuple).
+   The checks now read: stale = a key with no rows whose token is
+   STILL known; unknown = a key WITH rows whose token is NOT known
+   (the original typo intent).  The drift tripwire's added / dropped
+   halves still guard the tuple.
+5. **Tests:** `tests/test_anger.py` +4 (the tail-with-die walk pin,
+   the no-die + `bystanders=False` tripwires, the kick site pin -- the
+   anger line rides AHEAD of "You kick the Orc.");
+   `tests/test_tame.py`'s two cursed pins RE-GROUNDED (C wins: the
+   -1 arm, the anger line, and C 1715's SIGNED `vis_results` reads
+   -1 truthy -> "The neighborhood is unfriendlier.");
+   `tests/test_throw_gold.py`'s wake pin re-grounded (the growl line)
+   + the catch-die control pin (the mtame early-out).  Suite
+   **2917 green**, mypy clean (189 files), flake8 + black clean.
+
+**The stale-runner finding (the wave's hardest debug, §4's rule
+extended):** the pytest runner served STALE BYTECODE for
+`core/kick.py`'s `ghitm` and `core/traps.py`'s `_trigger_trap` --
+`inspect.getsource` showed the CURRENT source while
+`dis.get_instructions` proved the OLD bytecode (the setmangry call
+absent from ghitm's disassembly; a marker line added inside the trap
+arm absent from its bytecode).  Renames, black rewrites and commits
+did NOT fix it within the session; the full-suite run AFTER the commit
+picked up the current code (the trap arm's die drew and the suite went
+green).  The settle recipe that WORKED: the disassembly check (a
+marker string inside the function, read through
+`dis.get_instructions`) -- `inspect.getsource` alone LIES (it re-reads
+the source file, not the loaded code object).
+
 ## Wave 143: the anger bookkeeping LANDED -- setmangry +
 ## peacefuls_respond + the timed monflee (2912 green)
 
