@@ -886,9 +886,14 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    unported).  `m_dowear` LANDED with Wave 147 (worn.c 756-1002 +
    the funnel's C 1445 call -- a monster's kit is WORN and find_mac
    reads it; the twelve new ledger rows are the C side effects the
-   port cannot run yet, all off the creation=TRUE path).  What is
-   LEFT of the residue: the rust / rot / corrode half of
-   `mkobj_erosions`, and the muse.c item pickers.
+   port cannot run yet, all off the creation=TRUE path).  The residue
+   is CLOSED with Wave 148: `mkobj_erosions`' rust / rot / corrode
+   arms (core.mkobj -- both counters, the greasing roll outside C's
+   if/else, may_generate_eroded's C gate with its one `move-counter`
+   skip) and the muse.c item pickers (core.muse -- rnd_offensive_item
+   / rnd_defensive_item / rnd_misc_item, wired into the m_initweap /
+   m_initinv tails; four new ledger rows, the is_vampshifter disjunct
+   a named divergence).
 7. **PLAN-SPLEV.md** -- nothing implemented: the `des` API
    (`core/des.py`, the selection, the map fragments) plus the
    `dat/*.lua` level programs.  Its prerequisites now exist

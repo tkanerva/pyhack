@@ -13,29 +13,34 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 147 -- THE GENESIS RESIDUE'S `m_dowear`
-LANDED: a monster's kit is now WORN; the ledger +12 rows, tokens
-unchanged (2955 green).**  The session executed §5 item 1 /
-ARCHITECTURE item 6's first remaining piece: `worn.m_dowear` (C
-worn.c 756-796) + `_m_dowear_type` (798-1002) + `extra_pref`
-(1338-1349) + `racial_exception` (1359-1373) + the three obj.h
-helpers (is_elven_armor / is_flimsy / WrappingAllowed), the funnel's
-call at C 1445 (after `m_initinv`, creation=TRUE), and 15 pins in
-`tests/test_dowear.py`.  C's `misc_worn_check` stays absent: the two
-reads are the `which_armor` scan (PLAN-ARMOR.md decision 1).  The
-twelve new ledger rows are the C side effects the port cannot run
-yet (the mfrozen guard + the m_delay terms, the minvis cloak arm,
-the isminion disjunct, the !creation puts-on message block, the two
-`update_mon_extrinsics` calls, the two artifact-light arms, the
-invisible tail, extra_pref's permspeed gate) -- none on a live path,
-because the port's only caller is creation=TRUE.  **12 mutation
-checks, all caught.**  Tests 2940 -> **2955 green**, mypy clean (192
-files), flake8 + black clean.
+**Current tree state (Wave 148 -- THE GENESIS RESIDUE IS CLOSED: the
+`mkobj_erosions` rust / rot / corrode half and the muse.c item pickers
+(`core.muse`) landed; the ledger +5 rows, tokens unchanged (2972
+green).**  The session executed §5 item 1 / ARCHITECTURE item 6's last
+two pieces.  `core/mkobj.py`: `mkobj_erosions` is WHOLE (C 196-222 --
+both counter arms, the greasing roll now OUTSIDE the if/else) and
+`may_generate_eroded` is C's gate (proof / erosion_matters /
+is_damageable / the MASKED WORM_TOOTH + UNICORN_HORN pair / the
+artifact term; C's moves<=1 gate is a new `move-counter` SKIP row);
+the `mkbox_cnts` rock->gem and bag-of-holding re-typing loops now
+`delobj` the object they replace (a pre-existing registry orphan the
+draw shift exposed at the barracks chest).  NEW `core/muse.py`:
+`rnd_offensive_item` / `rnd_defensive_item` / `rnd_misc_item` (muse.c
+2035-2081 / 1222-1270 / 2654-2686), four new ledger rows (`noteleport`
+/ `sokoban` / `guard` x2), the is_vampshifter disjunct a named
+divergence.  `core/makemon.py`: the two tails are LIVE calls (C
+570-571 / 826-829).  5 new pins in tests/test_erosion.py + 12 in the
+new tests/test_muse.py, one re-grounding (test_scroll's
+amorphous-punishment ball now supplies its mkobj_erosions presets).
+**11 mutation checks, all caught**, one masked (WORM_TOOTH).  Tests
+2955 -> **2972 green**, mypy clean (193 files -- the new module),
+flake8 + black clean.
 
-**Wave 146 and earlier (the genesis residue's phase F -- `initgrp` +
-the funnel's LIVE group gate, `clone_mon`, `unmakemon`, the `clone`
-token RETIRED (1644 -> 1643 rows, 422 -> 421 tokens, 2940 green) --
-and the GROWTH MACHINERY -- `grow_up` + the
+**Wave 147 and earlier (the genesis residue's `m_dowear` -- the
+monster's kit is WORN, worn.c 756-1002 + the funnel's C 1445 call, 15
+pins, 2955 green; the phase F groups / `clone_mon` / `unmakemon` and
+the `clone` token RETIRED (1644 -> 1643 rows, 422 -> 421 tokens, 2940
+green) -- and the GROWTH MACHINERY (`grow_up` + the
 growth tables, the `m_consume_obj` mlevelgain arm LIVE, the
 `growth_tables` token in `LANDED_SYSTEMS`, 2927 green).  What
 landed:
@@ -86,12 +91,12 @@ existing confused-scroll test's exact event list; it should be its own
 small wave with a new `needs` token (add it to `KNOWN_NEED_TOKENS` +
 the pinned count).
 
-**Next:** THE REST OF THE QUEUE (§5 item 1 / ARCHITECTURE.md items
-6-10): the genesis residue's last two pieces (the rust / rot /
-corrode half of `mkobj_erosions`, the muse.c item pickers --
-`m_dowear` landed with Wave 147), PLAN-SPLEV.md, the endgame surface and
-the gods, one home per C function, the ring / `#adjust` /
-loot-menu residue.  The anger wiring is DONE (Wave 144).  The
+**Next:** THE GENESIS RESIDUE IS CLOSED (Wave 148) -- so the queue is
+ARCHITECTURE.md items 7-10 (§5 item 2): **PLAN-SPLEV.md** (item 7 --
+the `des` API + the `dat/*.lua` level programs; the most parallelisable
+piece left, its prerequisites exist), the endgame surface and the gods
+(item 8), one home per C function (item 9) and the ring / `#adjust` /
+loot-menu residue (item 10).  The anger wiring is DONE (Wave 144).  The
 remaining `poly` / `polymorph` token rows (fourteen + eight,
 §5 item 1) close with the `cham` field / rock / hero-catch /
 gremlin machinery waves -- NOT with the polymorph system.
@@ -325,6 +330,32 @@ tripwire fails otherwise).
   backtick pair; the tool's echo shows the exact line -- copy it
   verbatim.  An edit whose oldText == newText is ALSO a miss (no-op
   edits abort the batch too -- drop them).**
+- **A draw-stream shift EXPOSES pre-existing bugs in branches the old
+  stream never reached (Wave 148): `mkbox_cnts`'s rock->gem and
+  bag-of-holding loops rebuilt an object through `mksobj` where C
+  mutates `otmp->otyp` IN PLACE, leaving the replaced object in
+  `World.items` as a ghost (`test_zoo`'s barracks chest hit it the
+  moment the new mkobj_erosions draws moved the stream).  The rule:
+  when a wave changes a shared rng's consumption, run the WHOLE suite
+  and treat a new failure as a real defect (the fix was
+  `invent.delobj(world, otmp.id)` before the rebuild).**
+- **The SeqRng WIDTH tripwire (Wave 148): conftest's `rn2(x)` answers
+  `preset % x`, so a preset EQUAL to the switch's width wraps to 0 and
+  answers the roll-0 row -- if the width were one wider the same preset
+  would be a DIFFERENT row.  Every `rn2(N + predicates)` width that
+  grows with difficulty got one such preset (muse's 8/9/11/13).**
+- **A wiring pin must budget the DELEGATE's draws after the pick
+  (Wave 148): `mongets(picker(...))` spends the picker's rn2 AND then
+  mksobj's own (a potion's `blessorcurse` rn2(4) is the missing
+  preset).  The two muse tails' pins list them; the `m_lev` 0 (or
+  gate-roll-miss) twin is the gate-OFF control.**
+- **muse.c's pickers read the ROW's `difficulty` (not `m_lev`) and a
+  fixture can band-pin it through `dataclasses.replace(ptr,
+  difficulty=N)` (Wave 148); `noncorporeal` in the port is
+  `mlet == S_GHOST`, so it is MASKED inside rnd_offensive_item's
+  SCR_EARTH arm (a ghost never passes the shared gate) -- recorded at
+  the pin, like the WORM_TOOTH / UNICORN_HORN check (BONE is above
+  WOOD in the material order, so `is_damageable` refuses them first).**
 
 **Tooling (this environment)**
 
@@ -684,15 +715,33 @@ tripwire fails otherwise).
    tripwire); BATTLE_AXE / TWO_HANDED_SWORD are bimanual, DAGGER is
    not; the plain suits are LEATHER_ARMOR 2 / CHAIN_MAIL 5 /
    PLATE_MAIL 7 / ELVEN_MITHRIL_COAT 5.**
+- **Wave 148 fixture notes (muse / erosion -- reuse them):** the muse
+  pickers' species: an orc (difficulty 3 -> the offensive width 8, the
+  defensive width 8), a soldier (difficulty 8 -> the rn2(35) death
+  wand + the offensive width 13), a kobold (difficulty 1, the one-draw
+  S_KOBOLD m_initweap arm, M1_HUMANOID and NOT mindless), Pestilence
+  (the only PM_PESTILENCE), a vampire (undead -> nonliving, not
+  mindless), a freezing sphere (AT_EXPL but ALSO M1_MINDLESS: clear the
+  bit through `dataclasses.replace` to isolate the term), a giant ant
+  (M1_ANIMAL), a human zombie (M1_MINDLESS), the ghost (S_GHOST) and
+  the Keystone Kop (S_KOP).  The difficulty band is pinned through
+  `dataclasses.replace(ptr, difficulty=N)` (mnum unchanged).  The
+  `initinv` tail pin uses an ORC: S_ORC has no m_initinv switch arm
+  and is not the PM_SOLDIER early return, so the tail is the whole
+  call.  Erosion fixtures: LEATHER_ARMOR (flammable + rottable),
+  CHAIN_MAIL (rustprone + corrodeable), CRYSTAL_PLATE_MAIL (crackable
+  only), HEAVY_IRON_BALL (the BALL class -- erosion_matters True),
+  WORM_TOOTH / UNICORN_HORN (BONE -> is_damageable refuses them first:
+  a MASKED gate).**
 
 ## 5. Next steps
 
 **THE POLYMORPH QUEUE IS DONE (Wave 142), the anger bookkeeping
-LANDED (Wave 143), the anger WIRING IS DONE (Wave 144) and the
+LANDED (Wave 143), the anger WIRING IS DONE (Wave 144), the
 GROWTH MACHINERY IS DONE (Wave 145 -- `grow_up` + the growth tables,
 the `m_consume_obj` mlevelgain arm LIVE, the `growth_tables` token
 entered `LANDED_SYSTEMS` with its ONE jelly row kept as a named
-divergence).
+divergence) and THE GENESIS RESIDUE IS CLOSED (Waves 146-148).
 What is LEFT, in order:**
 
 0. **THE ANGER WIRING WAVE -- DONE (Wave 144).**  The residue that
@@ -701,17 +750,18 @@ What is LEFT, in order:**
    reads FALSE until then); C's wakeup() ghod_hitsu / hot_pursuit
    arms (no temple / shop ownership yet); the explode survivor
    setmangry (the explode machinery wave, the re-tokened row).
-1. **THE GENESIS RESIDUE, CONTINUED (ARCHITECTURE item 6):** the
-   rest of PLAN-MAKEMON phase F -- the groups (`m_initgrp` /
-   `m_initsgrp` / `m_initlgrp`, makemon.c 78-145), `clone_mon`
-   (makemon.c 836-944), `unmakemon` (1513-1539) LANDED with Wave
-   146; `m_dowear` (a monster's kit is carried, not worn --
+1. **THE GENESIS RESIDUE -- DONE (Waves 145-148); ARCHITECTURE item 6
+   is CLOSED.**  The rest of PLAN-MAKEMON phase F -- the groups
+   (`m_initgrp` / `m_initsgrp` / `m_initlgrp`, makemon.c 78-145),
+   `clone_mon` (makemon.c 836-944), `unmakemon` (1513-1539) LANDED
+   with Wave 146; `m_dowear` (a monster's kit is carried, not worn --
    PLAN-ARMOR.md §5) LANDED with Wave 147 (worn.c 756-1002, the
-   funnel's C 1445 call, 15 pins in tests/test_dowear.py).  What is
-   LEFT of the residue: the rust / rot / corrode half of
-   `mkobj_erosions`, the muse.c item pickers (`rnd_offensive_item` /
-   `rnd_defensive_item` / `rnd_misc_item` -- their rolls are already
-   taken at the two initweap/initinv call sites).
+   funnel's C 1445 call, 15 pins in tests/test_dowear.py); the last
+   two pieces LANDED with Wave 148 -- the rust / rot / corrode half
+   of `mkobj_erosions` (core.mkobj, both counter arms + C's gate) and
+   the muse.c item pickers (`core.muse`: `rnd_offensive_item` /
+   `rnd_defensive_item` / `rnd_misc_item`, the two initweap / initinv
+   tails now LIVE calls; four new ledger rows, tokens unchanged).
    The `grow_up` half LANDED with Wave 145 (the growth tables +
    `makemon.grow_up` + the m_consume_obj mlevelgain arm); the jelly's
    dog.c 1029-1033 row stays a NAMED DIVERGENCE (C's dogfood() has no

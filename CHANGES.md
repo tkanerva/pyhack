@@ -5,6 +5,86 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 148: the genesis residue's last two pieces -- mkobj_erosions'
+## rust / rot / corrode half + the muse.c item pickers (core.muse);
+## the ledger +5 rows, tokens unchanged (2972 green)
+
+**Why:** HANDOFF §5 item 1 / ARCHITECTURE.md item 6 -- what was LEFT of
+PLAN-MAKEMON phase F after Wave 147's `m_dowear`: PLAN-MKOBJ.md phase
+F's `mkobj_erosions` rust / rot / corrode arms and the muse.c item
+pickers (`rnd_offensive_item` / `rnd_defensive_item` / `rnd_misc_item`),
+whose gate rolls were already taken at the two m_initweap / m_initinv
+call sites.
+
+**What landed:**
+
+1. **`core/mkobj.py`:** `mkobj_erosions` is WHOLE (C mkobj.c 196-222):
+   the erodeproof roll's else branch carries BOTH erosion arms -- the
+   first rn2(80) arms `oeroded` on is_flammable / is_rustprone /
+   is_crackable, the second `oeroded2` on is_rottable / is_corrodeable,
+   each a `do ... while (counter < MAX_ERODE && !rn2(9))` loop whose
+   rn2(9) is SHORT-CIRCUITED at the cap.  The greasing roll now sits
+   OUTSIDE the if/else (the old early `return` after the proof flag
+   skipped the rn2(1000) draw -- a draw-order divergence, fixed).
+   `may_generate_eroded` is C's gate: proof / `erosion_matters` /
+   `is_damageable` / the WORM_TOOTH && UNICORN_HORN pair (MASKED -- both
+   are BONE, above WOOD, so is_damageable refuses them first; kept for
+   C's shape, recorded at the pin) / the artifact term (always 0).
+   C's initial-inventory gate (svm.moves <= 1 && !gi.in_mklev) is a new
+   `move-counter` SKIP row.  **The `mkbox_cnts` orphan repair:** the
+   rock -> gem and the bag-of-holding re-typing loops build a fresh
+   mksobj where C mutates `otmp->otyp` in place, so the replaced object
+   stayed in `World.items` (a ghost the Wave-148 draw shift exposed at
+   the barracks chest: `test_zoo.test_barracks_gets_the_squad_and_the_
+   payroll`); the loops now `invent.delobj` the replaced object (the
+   in-place-vs-rebuild divergence is named at the site).
+2. **`core/muse.py` (NEW):** the three pickers, C's gates and its draw
+   order -- `_no_item` (is_animal / AT_EXPL / mindless / S_GHOST /
+   S_KOP), `rnd_offensive_item` (2035-2081: the difficulty > 7 rn2(35)
+   death wand, the `9 - (d<4) + 4*(d>6)` width, the roll-0
+   scroll-of-earth body -- hard helmet / amorphous / passes-walls /
+   noncorporeal / unsolid -- and its FALLTHROUGH, the 12-row table),
+   `rnd_defensive_item` (1222-1270: the `8 + (d>3) + (d>6) + (d>8)`
+   width, the 6/9 and 8/10 fallthrough rings, the Pestilence twist
+   1257, the digging refusal 1264-1266), `rnd_misc_item` (2654-2686:
+   the difficulty < 6 rn2(30) polymorph lottery, the rn2(40) amulet arm
+   with its nonliving disjunct, the rn2(3) switch, the peaceful +
+   hero-SEE_INVIS gate 2678).  Named skips (four new ledger rows):
+   noteleport_level 1235-1236 (`noteleport`), Sokoban 1261-1262
+   (`sokoban`), the two mtmp->isgd terms 1264-1265 / 2674-2675
+   (`guard`); the is_vampshifter disjunct 2669 is a NAMED DIVERGENCE
+   (no cham field -- the Wave-142 rule).
+3. **`core/makemon.py`:** the two tails are LIVE calls now -- m_initweap
+   570-571 (`if (m_lev > rn2(75)) mongets(rnd_offensive_item)`) and
+   m_initinv 826-829 (rn2(50) / rn2(100) -> the defensive / misc
+   pickers), the picker evaluated first so the draw order is C's.
+4. **Ledger:** 1655 -> **1660 rows** (five OPENED, none closed), tokens
+   unchanged (421) -- every token the new rows carry was already in the
+   tree.
+5. **Tests:** 5 new pins in `tests/test_erosion.py` (the greased proof
+   item -- the outside-the-if/else draw, arm one's three isolating
+   fixtures: leather / chain mail / crystal plate mail, arm two's
+   rottable / corrodeable pair, the cap's short-circuit, and
+   may_generate_eroded's refusals incl. the BALL class) + 12 in the new
+   `tests/test_muse.py` (the shared gate over five species, the
+   offensive rows + their width tripwire, the earth-scroll arm, the
+   death-wand lottery + width 13, the defensive rows + widths 9 / 11,
+   Pestilence + the refusals, the misc lottery / amulet / switch /
+   peaceful + SEE_INVIS, and the two wiring pins with their gate-OFF
+   controls).  Re-grounded: `test_scroll.test_punishment_amorphous_hero_
+   loses_the_ball` now supplies the ball's mkobj_erosions presets (a
+   BALL is C's erosion_matters class), and the erosion suite's `_COARSE`
+   grew BALL / TOOL.  **11 mutation checks, all caught** (is_crackable,
+   is_corrodeable, oerodeproof, the proof return, S_KOP, the death wand,
+   hard_helmet, mpeaceful, the initinv wiring, the defensive width); the
+   WORM_TOOTH check's mutation is MASKED (recorded at the pin).
+   Suite **2955 -> 2972 green**, mypy clean (193 files -- the new
+   module), flake8 + black clean.
+
+**Tooling note (§4):** the ledger pin caught the five new rows on the
+first full run as usual; the new module moved mypy's file count
+(192 -> 193).
+
 ## Wave 147: the genesis residue -- m_dowear (the monster's armour is
 ## WORN, the kit's slot bits are real); the ledger +12 rows, tokens
 ## unchanged (2955 green)

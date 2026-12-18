@@ -77,9 +77,10 @@ STUBs / simplifications (documented, not bugs):
   - `weight()`'s partially-eaten-food scaling (`eaten_stat`) keeps the
     full weight: `oeaten` is 0 for everything mksobj makes, and the
     meal bookkeeping in core.hunger owns the eaten-down case.
-  - `mkobj_erosions` tests only flammability (core.worn.is_flammable):
-    the rust / crack / rot / corrode material tests are not ported, so
-    `oeroded2` is never generated yet.
+  - `mkobj_erosions` is WHOLE (C 196-222: the erodeproof roll, both
+    erosion counters -- burn / rust / crack into `oeroded`, rot /
+    corrode into `oeroded2` -- and the greasing roll); `may_generate_eroded`
+    keeps ONE skip, C's initial-inventory gate (the row below).
   - `mkbox_cnts` builds each item and hands it to `add_to_container`,
     which is where C merges the compatible stacks (`merged()`), so a
     chest's two identical potions are one stack.
@@ -109,7 +110,15 @@ from .monst import (
 from .objects import BASES, OBJECTS, ObjClass, ObjType
 from .place import goodpos  # noqa: F401  (the random-placement check)
 from .types import Item, ObjectType, Pos, World
-from .worn import is_flammable
+from .worn import (
+    erosion_matters,
+    is_crackable,
+    is_corrodeable,
+    is_damageable,
+    is_flammable,
+    is_rottable,
+    is_rustprone,
+)
 
 O = ObjType  # noqa: E741 -- the house alias for the object table
 
@@ -645,35 +654,57 @@ def _corpse_subject(world: World, rng) -> int:
 
 def mkobj_erosions(world: World, rng, item: Item) -> None:
     """A small fraction of gear generates worn-out (C:
-    mkobj.c#mkobj_erosions).
+    mkobj.c#mkobj_erosions, 196-222).
 
-    A tiny fraction is erodeproof *instead*; an erodable item may also
-    generate greased.  STUB: only the flammability test is ported
-    (core.worn.is_flammable), so `oeroded2` (rust / rot / corrode) is
-    never generated yet.  The erodeproof roll follows C's control flow
-    exactly (it is rolled before the other two, and a hit skips them);
-    the flag it sets is Item.oerodeproof, which core.worn.erode_obj
-    honours.
+    C's shape, draw for draw: a `!rn2(100)` item is erodeproof
+    *instead*, and the else branch's two erosion rolls are then
+    skipped.  The first `rn2(80)` arms the burn / rust / crack counter
+    (`oeroded`), the second the rot / corrode counter (`oeroded2`);
+    each counter's `do ... while (counter < 3 && !rn2(9))` loop runs
+    until the counter hits MAX_ERODE or the rn2(9) says stop (the
+    rn2(9) is SHORT-CIRCUITED at the cap -- C's `counter < 3 &&`).
+    The greasing roll (`rn2(1000)`) sits OUTSIDE the if/else, so a
+    proof item can still generate greased.
     """
     del world
     if not may_generate_eroded(item):
         return
     if not rng.rn2(100):
         item.oerodeproof = True  # C: obj->oerodeproof = 1
-        return
-    if not rng.rn2(80) and is_flammable(item):
-        while True:
-            item.oeroded += 1
-            if item.oeroded >= 3 or rng.rn2(9):
-                break
+    else:
+        if not rng.rn2(80) and (
+            is_flammable(item) or is_rustprone(item) or is_crackable(item)
+        ):
+            while True:
+                item.oeroded += 1
+                if item.oeroded >= 3 or rng.rn2(9):
+                    break
+        if not rng.rn2(80) and (is_rottable(item) or is_corrodeable(item)):
+            while True:
+                item.oeroded2 += 1
+                if item.oeroded2 >= 3 or rng.rn2(9):
+                    break
     if not rng.rn2(1000):
         item.greased = True
 
 
 def may_generate_eroded(item: Item) -> bool:
-    """C: may_generate_eroded -- weapons and armour erode; the other
-    classes do not (C also excludes artifacts, which do not exist)."""
-    return item.oclass in (int(ObjClass.WEAPON), int(ObjClass.ARMOR))
+    """C: may_generate_eroded (mkobj.c 177-192) -- can this item be
+    generated eroded?
+
+    C's refusals, in order: the initial hero inventory (the named skip
+    below), an already-proof item, an item whose class or material
+    cannot erode at all (`erosion_matters` / `is_damageable`, the
+    standing objnam.c / obj.h predicates), the two body-part tools
+    (WORM_TOOTH / UNICORN_HORN -- "produced when it dies"), and an
+    artifact (no artifacts here: the field is always 0).
+    """
+    # SKIP: mkobj.c 180-181 — needs move-counter — the hero's initial-inventory gate (svm.moves <= 1 && !gi.in_mklev): the port's starting kit is hand-built, so mksobj is not its path
+    if item.oerodeproof or not erosion_matters(item) or not is_damageable(item):
+        return False
+    if item.otyp in (int(O.WORM_TOOTH), int(O.UNICORN_HORN)):
+        return False
+    return True
 
 
 def set_corpsenm(world: World, item: Item, mndx: int) -> None:
@@ -947,6 +978,10 @@ def mkbox_cnts(world: World, rng, box: Item) -> None:
                 otmp.quan = rng.rnd(rules.level_difficulty(world) + 2) * rng.rnd(75)
             else:
                 while otmp.otyp == int(O.ROCK):
+                    # C mutates otmp->otyp in place (mkobj.c 365-370);
+                    # the port rebuilds through mksobj, so the replaced
+                    # object must leave the registry (the orphan trap).
+                    invent.delobj(world, otmp.id)
                     otmp = mksobj(
                         world,
                         rng,
@@ -958,9 +993,11 @@ def mkbox_cnts(world: World, rng, box: Item) -> None:
                         otmp.quan = 1
             if box.otyp == int(O.BAG_OF_HOLDING):
                 if otmp.otyp == int(O.BAG_OF_HOLDING):
+                    invent.delobj(world, otmp.id)
                     otmp = mksobj(world, rng, int(O.SACK))
                 else:
                     while otmp.otyp == int(O.WAN_CANCELLATION):
+                        invent.delobj(world, otmp.id)
                         otmp = mksobj(
                             world,
                             rng,

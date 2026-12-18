@@ -204,10 +204,11 @@ both apply; `_spawn_monster` is deleted, not extended.
    needs were already ported, so the branch-by-branch port cost little
    more than the subset and keeps C's draw order exact.  What is still
    skipped (each named at the call site) is what belongs to another
-   file: the muse.c tails (`rnd_offensive_item` / `rnd_defensive_item`
-   / `rnd_misc_item` -- their rolls ARE taken, the PLAN-MKLEV
-   draw-order rule), the angel's artifact naming, the orcish arrow's
-   poison, and `m_dowear`.
+   file: the angel's artifact naming, the orcish arrow's poison and
+   `m_dowear`.  The muse.c tails (`rnd_offensive_item` /
+   `rnd_defensive_item` / `rnd_misc_item`) LANDED with Wave 148
+   (`core.muse`, wired into the two tails at makemon.c 570-571 /
+   826-829); `m_dowear` with Wave 147.
 10. **Groups are behind the flag, not deleted.** `m_initgrp` (soldier
     squads, orc bands, ant swarms) is what makes BARRACKS and ANTHOLE
     look right, but it multiplies the monster count on every level. It
@@ -323,9 +324,9 @@ placed legally, and the demo generator is untouched.
 3. [x] `m_initthrow` (ammo with a launcher), `m_initinv` (the
    mercenary AC ladder, shopkeeper, priest, monk, nymph, giant,
    leprechaun, gnome, lich, nazgul, quantmech and demon kits).
-   Skipped, named at the call site: the muse.c tails
-   (`rnd_offensive_item` / `rnd_defensive_item` / `rnd_misc_item`) and
-   the quantmech box's rot timer -- their rolls are still taken.
+   The two muse.c tails (`rnd_defensive_item` / `rnd_misc_item`)
+   LANDED with Wave 148 (core.muse -- the tails now mongets the
+   picker's answer); the quantmech box's rot timer stays skipped.
 4. [x] Rendering: the console shows a monster's gear nowhere; the
    assertions are on inventory contents (`test_makemon.py`).
 5. [x] `m_dowear` -- C's `makemon` calls it right after `m_initinv`

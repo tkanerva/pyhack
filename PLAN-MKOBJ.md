@@ -15,10 +15,12 @@ Since then: `splitobj` / `unsplitobj` (§3.6) and the container *merge*
 rules of phase E both landed with the "genesis residue" session
 (CHANGES.md), so a chest's two identical potions are one stack and a
 stack can be split and put back together.
-Still open: `mkobj_erosions`' rust / rot / corrode material tests, and
-the phase-G residue (the bonus item, the chest `!rn2(nroom*5/2)` and
-the graffiti, whose `make_engr_at` needs the engraving system), whose
-rolls are deliberately not taken yet.  (The `charges` -> `spe` migration of §4.A
+`mkobj_erosions` / `may_generate_eroded` are WHOLE since Wave 148 (both
+counter arms, the greasing roll outside C's if/else, C's gate with its
+one `move-counter` skip).
+Still open: the phase-G residue (the bonus item, the chest
+`!rn2(nroom*5/2)` and the graffiti, whose `make_engr_at` needs the
+engraving system), whose rolls are deliberately not taken yet.  (The `charges` -> `spe` migration of §4.A
 landed with PLAN-INVENT.md phase A: `Item.charges` is deleted and
 `spe` is the only counter -- zap / spells / items / the demo kit all
 read it.  The terrain branches landed after the last session's crash
@@ -67,7 +69,7 @@ hypothesis, the spans are not). Never read `mkobj.c` whole.
 | `splitobj` / `unsplitobj` | 456-503 / 555-622 | stack splitting (throwing one dart out of ten) | `mkobj.splitobj` / `mkobj.unsplitobj` (landed; §3.6) |
 | `place_object` | 2320-~2380 | put an object on the map (`world.items` + position) | `mkobj.place_object` |
 | `rndmonnum` / `rndmonnum_adj` | 241 / 259 | a random monster type (corpse/statue subjects) | `makemon.rndmonst_adj` (PLAN-MAKEMON.md C) |
-| `mkobj_erosions` / `may_generate_eroded` | 148 / 135 | "worn-out gear" generation | `mkobj` (phase F) |
+| `mkobj_erosions` / `may_generate_eroded` | 196 / 177 | "worn-out gear" generation | `mkobj.mkobj_erosions` / `mkobj.may_generate_eroded` (WHOLE, Wave 148) |
 | `stone_object_type` / `stone_furniture_type` | 467 / 481 | stone-to-flesh classification | deferred (needs the polymorph system) |
 
 Data that drives it and already exists in pyhack:
@@ -263,9 +265,10 @@ matches `OBJECTS[otyp].oclass`).
 
 ### Phase F — the odd corners (~1 session)
 
-`mkobj_erosions` / `may_generate_eroded` (worn gear at depth),
-`blessorcurse` refinement, `rnd_treefruit_at` / `is_treefruit`,
-`stone_object_type`, `item_on_ice` (no-op with a comment).
+`mkobj_erosions` / `may_generate_eroded` (worn gear at depth) — LANDED
+with Wave 148 (see CHANGES.md); left: `blessorcurse` refinement,
+`rnd_treefruit_at` / `is_treefruit`, `stone_object_type`, `item_on_ice`
+(no-op with a comment).
 
 ### Phase G — integrate (the payoff, ~1 session)
 

@@ -1242,9 +1242,11 @@ def initweap(world: World, rng, mon: Monster) -> None:
     - ``gi.in_mklev && Is_earthlevel()`` in the elven-monarch and
       minotaur branches (no Gehennom);
     - the poison on an orcish arrow (``Item`` has no ``opoisoned``);
-    - C's tail ``mongets(rnd_offensive_item(mtmp))`` -- that is muse.c's
-      table, not this file's; the ``rn2(75)`` gate is still rolled.
+    - C's tail ``mongets(rnd_offensive_item(mtmp))`` (C 570-571) lands
+      through core.muse.rnd_offensive_item -- the ``rn2(75)`` gate is
+      still this file's own roll.
     """
+    from . import muse  # local import: muse reads worn / props
     from .invent import addinv  # local import: the makemon <- mkobj cycle
     from .mkobj import bless, curse, mksobj  # local import: cycle
 
@@ -1548,9 +1550,12 @@ def initweap(world: World, rng, mon: Monster) -> None:
     else:
         _general_weapon(world, rng, mon, ptr)
 
-    # C: `if ((int) mtmp->m_lev > rn2(75)) mongets(rnd_offensive_item)`.
-    # The roll is taken (the draw-order rule); the item is muse.c's.
-    mon.m_lev > rng.rn2(75)
+    # C 570-571: `if ((int) mtmp->m_lev > rn2(75)) (void) mongets(mtmp,
+    # rnd_offensive_item(mtmp));` -- the gate roll comes first, then the
+    # picker's own draws (core.muse), then mongets (which ignores the
+    # picker's 0 = "nothing" answer).
+    if mon.m_lev > rng.rn2(75):
+        mongets(world, rng, mon, muse.rnd_offensive_item(world, rng, mon))
 
 
 def _general_weapon(world: World, rng, mon: Monster, ptr: PerMonst) -> None:
@@ -1680,10 +1685,11 @@ def initinv(world: World, rng, mon: Monster) -> None:
     The same C order and the same draws.  Skipped (each named):
     ``Is_rogue_level()``; the quantmech's Schroedinger box's rot timer
     (the box and its cat are built, the corpse simply never rots); the
-    gnome's ``begin_burn`` (no lamp system); the two muse.c tails
-    (``rnd_defensive_item`` / ``rnd_misc_item`` -- their rolls are
-    taken, no item is made).
+    gnome's ``begin_burn`` (no lamp system).  The two muse.c tails
+    (``rnd_defensive_item`` / ``rnd_misc_item``, C 826-829) land
+    through core.muse.
     """
+    from . import muse  # local import: muse reads worn / props
     from .invent import addinv  # local import: the makemon <- mkobj cycle
     from .mkobj import (  # local import: the mkobj cycle
         add_to_container,
@@ -1914,10 +1920,14 @@ def initinv(world: World, rng, mon: Monster) -> None:
     if mm == _pm("soldier") and rng.rn2(13):
         return
 
-    # C: the two muse.c tails.  Their rolls are taken (the draw-order
-    # rule); rnd_defensive_item / rnd_misc_item are not ported.
-    mon.m_lev > rng.rn2(50)
-    mon.m_lev > rng.rn2(100)
+    # C 826-829: the two muse.c tails -- `if (m_lev > rn2(50)) mongets(
+    # rnd_defensive_item)` and `if (m_lev > rn2(100)) mongets(
+    # rnd_misc_item)`.  The gate roll comes first, then the picker's own
+    # draws (core.muse), then mongets.
+    if mon.m_lev > rng.rn2(50):
+        mongets(world, rng, mon, muse.rnd_defensive_item(world, rng, mon))
+    if mon.m_lev > rng.rn2(100):
+        mongets(world, rng, mon, muse.rnd_misc_item(world, rng, mon))
     if likes_gold(ptr) and not _has_gold(mon) and not rng.rn2(5):
         mkmonmoney(
             world,

@@ -86,11 +86,24 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1655), tokens=%d (pinned 421), malformed=%d" % (
+    facts = "rows=%d (pinned 1660), tokens=%d (pinned 421), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
     )
+    # Wave 148 (the genesis residue's last two pieces: mkobj_erosions'
+    # rust / rot / corrode half + the muse.c item pickers) CLOSED no row
+    # and OPENED five, all for machinery the port has not built yet, and
+    # the TOKEN count is UNCHANGED (421) -- every one was already in the
+    # tree:
+    #   - core/mkobj.py: may_generate_eroded's initial-inventory gate
+    #     (mkobj.c 180-181 -- `move-counter`);
+    #   - core/muse.py (the new module): rnd_defensive_item's
+    #     noteleport_level retry (muse.c 1235-1236 -- `noteleport`) and
+    #     its Sokoban digging retry (1261-1262 -- `sokoban`), plus the
+    #     two mtmp->isgd terms (1264-1265 and 2674-2675 -- `guard`);
+    #     the is_vampshifter disjunct (2669) stays a NAMED DIVERGENCE
+    #     (no cham field, the Wave-142 rule).
     # Wave 147 (the genesis residue: m_dowear -- the monster's armour)
     # CLOSED no row and OPENED twelve, all in core/worn.py's new
     # m_dowear / m_dowear_type / extra_pref code (1643 -> 1655): the
@@ -216,7 +229,7 @@ def test_the_ledger_size_is_pinned():
     # are the new tokens; luck / caitiff / utrap-type / encumber-msg
     # already existed) and _missum's wake row, plus the loop's
     # passive / paralysis call sites.
-    assert len(skips) == 1655 and len(tokens) == 421 and bad == [], facts
+    assert len(skips) == 1660 and len(tokens) == 421 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

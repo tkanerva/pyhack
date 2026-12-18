@@ -2871,10 +2871,16 @@ def test_punishment_amorphous_hero_loses_the_ball():
     """C: 3037-3046 -- the amorphous / whirly / unsolid hero cannot
     HOLD the ball: "A ball and chain appears, then falls away." and
     the fresh ball is DROPPED (C's ``dropy(mkobj(BALL_CLASS, TRUE))``),
-    never worn.  The fixture form is the acid blob (M1_AMORPHOUS)."""
+    never worn.  The fixture form is the acid blob (M1_AMORPHOUS).
+
+    The ball is made with ``init=TRUE`` (C's mkobj, not mksobj), so its
+    mkobj_erosions rolls fire: rn2(100) 50 (no proof), the two rn2(80)
+    1 (no burn / rot arm), rn2(1000) 1 (not greased).  A ball is a
+    BALL-class iron item -- `erosion_matters` and `is_damageable` both
+    answer TRUE (mkobj.c 183)."""
     w = make_world(hero=_punishment_hero(mdata=MONS[PM_ACID_BLOB]))
     scr = add_scroll(w, make_scroll(ScrollType.PUNISHMENT))
-    ev = read(w, scr, SeqRng())
+    ev = read(w, scr, SeqRng(50, 1, 1, 1))
     assert texts(ev) == [
         "As you read the scroll, it disappears.",
         "You are being punished for your misbehavior!",

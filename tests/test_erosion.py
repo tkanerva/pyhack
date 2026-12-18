@@ -78,6 +78,8 @@ _COARSE = {
     int(ObjClass.WEAPON): ObjectType.WEAPON,
     int(ObjClass.POTION): ObjectType.POTION,
     int(ObjClass.SCROLL): ObjectType.SCROLL,
+    int(ObjClass.BALL): ObjectType.TOOL,
+    int(ObjClass.TOOL): ObjectType.TOOL,
 }
 
 
@@ -363,9 +365,10 @@ def test_mkobj_erosions_generates_the_proof_flag():
     loop], rn2(80), rn2(1000).
 
     may_generate_eroded (mkobj.c 177) is the gate in front of all of
-    that: it also refuses the hero's initial kit (`svm.moves <= 1 &&
-    !gi.in_mklev`), a WORM_TOOTH / UNICORN_HORN and an artifact, none of
-    which the port models.
+    that: it refuses a proof item, an item whose class / material cannot
+    erode (`erosion_matters` / `is_damageable`), the two body-part tools
+    (WORM_TOOTH / UNICORN_HORN) and an artifact (no artifacts here);
+    C's initial-inventory gate is the one named skip.
     """
     w = make_world()
     mail = _add(w, w.hero, _item(ObjType.CHAIN_MAIL))
@@ -391,6 +394,86 @@ def test_mkobj_erosions_generates_the_proof_flag():
     assert not may_generate_eroded(potion)
     mkobj_erosions(w2, SeqRng(), potion)
     assert potion.oeroded == 0
+
+
+def test_mkobj_erosions_proof_item_still_rolls_the_grease():
+    """C 202-220: the greasing roll (rn2(1000)) sits OUTSIDE the
+    if/else, so a proof item can still generate greased.  The two
+    presets are the whole stream: rn2(100) 0 (the proof) and rn2(1000)
+    0 (greased) -- the old early `return` stopped after the first."""
+    w = make_world()
+    mail = _add(w, w.hero, _item(ObjType.CHAIN_MAIL))
+    mkobj_erosions(w, SeqRng(0, 0), mail)
+    assert mail.oerodeproof is True and mail.greased is True
+    assert (mail.oeroded, mail.oeroded2) == (0, 0)
+
+
+def test_mkobj_erosions_arm_one_burns_rusts_or_cracks():
+    """C: mkobj_erosions 205-210 -- the first rn2(80) arms the `oeroded`
+    counter when the item is flammable, rustprone or crackable.  Each
+    fixture isolates ONE disjunct: leather (flammable), chain mail
+    (rustprone), crystal plate mail (crackable).  Draws: rn2(100) 50
+    (no proof), rn2(80) 0 (the hit), the loop's rn2(9) 1 (stop at 1),
+    the second rn2(80) 40 (no rot arm), rn2(1000) 7 (no grease)."""
+    for otyp in (
+        ObjType.LEATHER_ARMOR,
+        ObjType.CHAIN_MAIL,
+        ObjType.CRYSTAL_PLATE_MAIL,
+    ):
+        w = make_world()
+        item = _add(w, w.hero, _item(otyp))
+        mkobj_erosions(w, SeqRng(50, 0, 1, 40, 7), item)
+        assert (item.oeroded, item.oeroded2) == (1, 0), otyp
+        assert item.oerodeproof is False and item.greased is False
+
+
+def test_mkobj_erosions_arm_two_rots_or_corrodes():
+    """C: mkobj_erosions 211-215 -- the SECOND rn2(80) arms `oeroded2`
+    when the item is rottable (leather) or corrodeable (iron).  The
+    leather pin's first roll (40) misses, so `oeroded` stays 0: the two
+    counters are independent.  A chain mail is NOT rottable, so its pin
+    is the is_corrodeable term's own tripwire."""
+    w = make_world()
+    leather = _add(w, w.hero, _item(ObjType.LEATHER_ARMOR))
+    mkobj_erosions(w, SeqRng(50, 40, 0, 0, 1, 7), leather)
+    assert (leather.oeroded, leather.oeroded2) == (0, 2)
+    mail = _add(w, w.hero, _item(ObjType.CHAIN_MAIL))
+    mkobj_erosions(w, SeqRng(50, 40, 0, 1, 7), mail)
+    assert (mail.oeroded, mail.oeroded2) == (0, 1)
+
+
+def test_mkobj_erosions_stops_the_counter_at_the_cap():
+    """C's `do { counter++ } while (counter < 3 && !rn2(9))`: the rn2(9)
+    is SHORT-CIRCUITED at MAX_ERODE, so the stream carries exactly TWO
+    rn2(9) draws for a counter that reaches 3 (a third would eat the
+    later preset and raise)."""
+    w = make_world()
+    item = _add(w, w.hero, _item(ObjType.LEATHER_ARMOR))
+    mkobj_erosions(w, SeqRng(50, 0, 0, 0, 40, 7), item)
+    assert (item.oeroded, item.oeroded2) == (3, 0)
+
+
+def test_may_generate_eroded_c_refusals():
+    """C: may_generate_eroded 177-192 -- the proof refusal (183), the two
+    body-part tools (186-187) and the class / material gate
+    (erosion_matters / is_damageable: the BALL class counts -- C's
+    erosion_matters names WEAPON / ARMOR / BALL / CHAIN).
+
+    A MASKED GATE (recorded, Wave 148): a worm tooth (a BONE weapon) and
+    a unicorn horn (a BONE weptool) are both refused by is_damageable
+    FIRST -- BONE is above WOOD in the material order, so is_flammable /
+    is_rottable both answer false (mkobj.c 2300 / 2308).  The 186-187
+    gate is kept for C's shape; its mutation is masked, which the pins
+    below document rather than detect."""
+    assert may_generate_eroded(_item(ObjType.CHAIN_MAIL))
+    assert not may_generate_eroded(_item(ObjType.CHAIN_MAIL, oerodeproof=True))
+    assert not may_generate_eroded(_item(ObjType.WORM_TOOTH))
+    assert not may_generate_eroded(_item(ObjType.UNICORN_HORN))
+    assert not may_generate_eroded(_item(ObjType.POT_OIL))
+    assert may_generate_eroded(_item(ObjType.HEAVY_IRON_BALL))
+    # a refused item spends NO draw (the empty SeqRng is the tripwire)
+    w = make_world()
+    mkobj_erosions(w, SeqRng(), _item(ObjType.WORM_TOOTH))
 
 
 # ------------------------------------------------------------
