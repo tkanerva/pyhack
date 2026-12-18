@@ -924,7 +924,10 @@ tripwire fails otherwise).
   (`make_map(w, h, walls=[all squares])`) -- C's check_room wants bare
   rock around a room -- plus `_ZeroRng` (build_room draws `rn2(100)`
   for the chance roll, and a plain room draws nothing else when x/y/w/h
-  are all explicit).  `create_room` needs a `RectManager` and a depth:
+  are all explicit).  Note `conftest.py` lives at the pyhack ROOT (not
+  in tests/): `make_map` / `make_world` / `SeqRng` are there, and
+  `make_map` builds an all-ROOM grid (pass the STONE squares in
+  `walls=[...]`).  `create_room` needs a `RectManager` and a depth:
   `Des.rects` is created on demand and depth is `world.lev`.
   `des.corridor`'s random arm hands `makecorridors` a fresh
   `list(range(len(map.rooms)))` smeq (the rooms carry no gs.smeq[]);
