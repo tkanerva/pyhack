@@ -21,9 +21,11 @@ polyfood corpse; the cham lands through the Wave-137 delegate) LANDED
 as Wave 139, and m_lined_up's Upolyd-concealment arm (mthrowu.c
 1385-1389 -- a polymorphed hero is NOT lined up on an rn2(25) roll;
 the u.uundetected / U_AP_TYPE disjuncts stay behind the new
-`hero-disguise` token) LANDED as Wave 140.
+`hero-disguise` token) LANDED as Wave 140, and weight_cap's
+Upolyd arms (hack.c 4313-4323 -- the nymph / cwt / size scaling
+behind `rules.is_polymorphed`) LANDED as Wave 141.
 The leftovers stay open and are tracked in HANDOFF §5:** the
-remaining per-module Upolyd arms (invent + the dogmove vampshifter
+remaining per-module Upolyd arms (the dogmove vampshifter
 rows) + the remaining
 "no polymorph" docstring closures
 across the tree (each lands as its caller needs it -- §4 item 10's

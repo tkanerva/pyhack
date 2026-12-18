@@ -5,6 +5,80 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 141: the weight_cap Upolyd arms --
+## hack.c 4313-4323 (2897 green)
+
+**Why:** HANDOFF §5 item 0's next arm: invent's
+`SKIP: hack.c 4313-4323 -- needs poly` (C's `weight_cap`'s Upolyd
+arms -- the nymph / cwt / size scaling of the carrying capacity for a
+polymorphed hero).  With this row closed, the dogmove vampshifter rows
+(dog.c 1093-1096 / 811-820, the missing `cham` field) are the LAST
+`poly` work.
+
+**What landed:**
+
+1. **The arms** (`core/invent.py`'s `weight_cap`): C 4313-4323's
+   `if (Upolyd)` block -- the gate reads `rules.is_polymorphed(mon)`
+   (the computed form-row read; C's `Upolyd` / `gy.youmonst` is the
+   HERO only, so a plain monster never enters) and the three arms read
+   the form row's `mlet` / `cwt` / `msize`: the S_NYMPH form takes
+   `MAX_CARR_CAP` (C 4315-4316, "consistent with can_carry() in
+   mon.c" -- the same reading as `monmove.max_mon_load`); a corpseless
+   form (`cwt == 0`) takes the SIZE ratio (C 4317-4318); the rest take
+   the cwt ratio unless `strongmonst` says strong AND human-weight
+   (C 4319-4322 -- C's redundant `strongmonst(...) &&` term kept
+   verbatim so the code and the C span read the same).  The scaling
+   happens BEFORE the `MAX_CARR_CAP` ceiling, C's order (a scaled-up
+   form still ends at the ceiling unless Levitation lifts it).
+   Imports: `strongmonst` (mondata) + `MZ_HUMAN` / `S_NYMPH`
+   (monst_defs) at top level; `is_polymorphed` LAZILY inside the
+   function (rules reads invent -- the module's own convention); the
+   `WT_HUMAN` divisor is invent's OWN module constant (line 218, same
+   value as monst_defs' -- a flake8 F811 caught the duplicate import,
+   the Wave-129 lesson).
+2. **Tests** (suite 2894 -> **2897 green**, three new pins in
+   `tests/test_encumbrance.py` + one re-ground): the nymph pin (the
+   wood nymph form at the demo stats answers `MAX_CARR_CAP`, with the
+   268 = the neutered cwt-scaled answer as the in-pin tripwire); the
+   cwt pin (the ettin form, cwt 1700 > WT_HUMAN, scales 650 -> 762);
+   the size pin (the human row through `dataclasses.replace(cwt=0)`
+   -- the table carries no reachable zero-cwt row -- answers the raw
+   cap, and the mis-ordered-chain tripwire is the zero-division).
+   **One RE-GROUND (the house rule, C wins):**
+   `test_inv_weight_free_boulder_for_a_rock_thrower`'s old
+   `inv_weight == -650` assumed the raw cap, but its fixture hand-sets
+   `mdata` to the ettin row -- which IS the Upolyd read
+   (`rules.is_polymorphed` reads `mdata`) -- so C's true answer is
+   `-weight_cap(form) = -762`; the pin now asserts the exemption's
+   real observable (`inv_weight == -weight_cap`, the boulder
+   contributing zero).
+3. **The unpinable arm, named** (no pin): C 4319-4322's ELSE -- a
+   strongmonst form whose cwt <= WT_HUMAN keeps the RAW cap.  Every
+   strongmonst row in the port's table carries cwt > WT_HUMAN (the
+   troll row is strong BUT cwt 800 <= 1450, so it lands in the ELSE
+   and cannot be shaped into the scaling arm either), so no reachable
+   form exercises it -- a comment at the pin block records it so the
+   next wave does not read the missing pin as an oversight.
+4. **Mutation check:** the nymph-arm neuter (`if False:`) failed the
+   nymph pin ALONE (268 vs 1000) -- the arm's own tripwire; the whole-
+   gate neuter failed the nymph AND the cwt pins (the size pin is
+   masked by it: a zero-cwt human-sized row answers the raw cap either
+   way -- recorded, not a pin defect).  Restore -> green.
+5. **Ledger:** 1657 -> **1655 rows** (TWO closed: `hack.c 4313-4323
+   -- needs poly`, invent's module SKIP block + the weight_cap
+   function docstring); tokens UNCHANGED (423 -- the `poly` token
+   stays alive through the dogmove vampshifter rows, the LAST `poly`
+   work).  `LANDED_SYSTEMS` UNCHANGED -- deliberately: the Wave-118
+   rule says a token enters the oracle only when NO row uses it, and
+   the dogmove rows still do; they close as NAMED DIVERGENCES next
+   wave (no code -- the `cham` field the table lacks), and THEN
+   `polymorph` / `poly` enter `LANDED_SYSTEMS` in that commit.
+   Mypy clean (188 files), flake8 + black clean.
+
+**Next:** the dogmove vampshifter rows (dog.c 1093-1096 / 811-820)
+close as named divergences; when the last `poly` row closes,
+`polymorph` / `poly` enter `LANDED_SYSTEMS`.
+
 ## Wave 140: the m_lined_up Upolyd-concealment arm --
 ## mthrowu.c 1385-1389 (2894 green)
 

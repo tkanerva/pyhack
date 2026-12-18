@@ -108,7 +108,6 @@ C source, CHANGES.md Wave 98):
     SKIP: invent.c 1189-1195 — needs timers — carry_obj_effects' cursed-figurine transform timeout (attach_fig_transform_timeout)
     SKIP: invent.c 1341-1342 — needs shop-billing — consume_obj_charge's maybe_unpaid check_unpaid arm
     SKIP: invent.c 1344-1345 — needs menu — consume_obj_charge's update_inventory redraw
-    SKIP: hack.c 4313-4323 — needs poly — weight_cap's Upolyd (nymph / cwt / size) arms
     SKIP: hack.c 4325-4327 — needs airlevel+steed — weight_cap's Is_airlevel / strong-steed disjuncts (the Levitation half is live)
     SKIP: hack.c 4331-4336 — needs wounded-legs — weight_cap's wounded-leg reduction (set_wounded_legs, PLAN-KICK.md)
     SKIP: hack.c 4297-4343 — needs menu — weight_cap's boots-of-levitation sequencing save/restore (ga.afternmv == Boots_on)
@@ -150,9 +149,9 @@ from typing import Callable, List, NamedTuple, Optional
 from .events import DiscoveryEvent, Event, MessageEvent
 from .hacklib import ordin
 from .hacklib_inflection import makeplural
-from .mondata import is_reviver
+from .mondata import is_reviver, strongmonst
 from .monst import LOW_PM, MONS, NUMMONS
-from .monst_defs import M2_ROCKTHROW
+from .monst_defs import M2_ROCKTHROW, MZ_HUMAN, S_NYMPH
 from .objects import (
     DEF_OC_SYMS,
     MAXOCLASSES,
@@ -813,11 +812,21 @@ def weight_cap(mon: Monster) -> int:
     of unported systems -- every one only RAISES or LOWERS the cap in a
     case the demo cannot reach):
 
-    - the ``Upolyd`` arms (the nymph / cwt / size scaling, 4313-4323):
-      the port has no polymorph (the hero is always ``PM_HUMAN``), so
-      the branch is skipped.
-
-      SKIP: hack.c 4313-4323 — needs poly — the Upolyd (nymph / cwt / size) arms
+    - the ``Upolyd`` arms (the nymph / cwt / size scaling, 4313-4323)
+      ARE ported (Wave 141): the gate reads ``rules.is_polymorphed``
+      (the computed form-row read -- C's ``Upolyd`` / ``gy.youmonst``
+      is the HERO only, so the branch never fires for a plain monster),
+      and the three arms read the form row's ``mlet`` / ``cwt`` /
+      ``msize``: the nymph form takes ``MAX_CARR_CAP`` (C 4315-4316,
+      "consistent with can_carry() in mon.c" -- the same reading as
+      ``monmove.max_mon_load``), a corpseless form (``cwt == 0``) takes
+      the SIZE ratio (C 4317-4318), and the rest take the cwt ratio
+      unless ``strongmonst`` says the form is strong AND human-weight
+      (C 4319-4322) -- C's redundant ``strongmonst(...) &&`` term is
+      kept verbatim so the C span and the code read the same.  The
+      cap / clamp order is C's: the scaling happens BEFORE the
+      ``MAX_CARR_CAP`` ceiling, so a scaled-up form (the nymph) still
+      ends at the ceiling unless the Levitation arm lifts it.
 
     - the ``Levitation || Is_airlevel || strong steed`` arm (4325-4327):
       the air-level and steed tests need unported systems and are
@@ -846,6 +855,22 @@ def weight_cap(mon: Monster) -> int:
         * (_current_ability(mon, "str") + _current_ability(mon, "con"))
         + WT_WEIGHTCAP_SPARE
     )
+    # C 4313-4323: the Upolyd arms -- the form row scales the cap
+    # BEFORE the MAX_CARR_CAP ceiling below.  The gate is the HERO only
+    # (rules.is_polymorphed; C's Upolyd / gy.youmonst), so a plain
+    # monster never enters here.  The form row is the hero's mdata
+    # (rules.is_polymorphed TRUE implies it is set).
+    from .rules import is_polymorphed  # local import: rules reads invent
+
+    if is_polymorphed(mon):
+        ptr = mon.mdata
+        assert ptr is not None  # is_polymorphed TRUE means the row is set
+        if ptr.mlet == S_NYMPH:
+            carrcap = MAX_CARR_CAP
+        elif not ptr.cwt:
+            carrcap = (carrcap * int(ptr.msize)) // int(MZ_HUMAN)
+        elif not strongmonst(ptr) or (strongmonst(ptr) and ptr.cwt > WT_HUMAN):
+            carrcap = (carrcap * ptr.cwt) // WT_HUMAN
     if not _has_levitation(mon):
         if carrcap > MAX_CARR_CAP:
             carrcap = MAX_CARR_CAP
@@ -2392,6 +2417,7 @@ __all__ = [
     "OVERLOADED",
     "SLT_ENCUMBER",
     "UNENCUMBERED",
+    "MZ_HUMAN",
     "WT_HUMAN",
     "WT_WEIGHTCAP_SPARE",
     "WT_WEIGHTCAP_STRCON",

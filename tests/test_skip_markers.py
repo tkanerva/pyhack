@@ -75,11 +75,19 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1657), tokens=%d (pinned 423), malformed=%d" % (
+    facts = "rows=%d (pinned 1655), tokens=%d (pinned 423), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
     )
+    # Wave 141 (the weight_cap Upolyd arms) CLOSED TWO rows:
+    # `hack.c 4313-4323 -- needs poly` (invent's module SKIP block +
+    # the weight_cap function docstring) -- the nymph / cwt / size
+    # scaling arms now read the form row behind `rules.is_polymorphed`.
+    # The token count is UNCHANGED (423): the `poly` token stays alive
+    # through the dogmove vampshifter rows (the LAST `poly` work --
+    # they close as named divergences next wave, and THEN `poly` /
+    # `polymorph` enter LANDED_SYSTEMS).
     # Wave 140 (m_lined_up's Upolyd-concealment arm) CLOSED TWO rows:
     # `mthrowu.c 1385-1389 -- needs poly` (the module docstring's
     # divergence bullet + the m_lined_up function docstring) -- the
@@ -128,7 +136,7 @@ def test_the_ledger_size_is_pinned():
     # are the new tokens; luck / caitiff / utrap-type / encumber-msg
     # already existed) and _missum's wake row, plus the loop's
     # passive / paralysis call sites.
-    assert len(skips) == 1657 and len(tokens) == 423 and bad == [], facts
+    assert len(skips) == 1655 and len(tokens) == 423 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

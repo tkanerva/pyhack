@@ -41,7 +41,7 @@ from core.types import (
     ObjectType,
     you,
 )
-from conftest import make_hero, make_world
+from conftest import make_hero, make_hero_poly, make_world
 
 
 # a plain heavy lump of any class -- the otyp is irrelevant to the
@@ -159,7 +159,18 @@ def test_inv_weight_free_boulder_for_a_rock_thrower():
     # carries it free
     ettin = MONS[PM_NAMES.index("ettin")]
     w.hero.mdata = replace(ettin, mflags2=ettin.mflags2 | M2_ROCKTHROW)
-    assert inv_weight(w.hero) == -650
+    # RE-GROUNDED (Wave 141, the house rule -- C wins, documented):
+    # the old assert assumed the raw 650 cap, but C's weight_cap scales
+    # by the FORM row under Upolyd (hack.c 4313-4323) -- and a hand-set
+    # mdata IS the Upolyd read (rules.is_polymorphed reads mdata).  The
+    # ettin form (cwt 1700 > WT_HUMAN, strong) scales to
+    # 650 * 1700 // 1450 = 762, so the free boulder leaves
+    # inv_weight at -762, never -650.  The exemption's observable is
+    # that the boulder contributes ZERO: inv_weight is exactly
+    # -weight_cap, and a counted boulder would add 800.
+    cap = weight_cap(w.hero)
+    assert cap == 762
+    assert inv_weight(w.hero) == -cap
     # the human hero's own form still counts it
     w.hero.mdata = MONS[PM_NAMES.index("human")]
     assert inv_weight(w.hero) == 800 - 650
@@ -235,9 +246,92 @@ def test_max_capacity_is_weight_past_double():
 
 def test_wt_human_matches_the_table():
     """include/weight.h: WT_HUMAN = 1450 (the human body weight the
-    Upolyd cwt scaling divides by -- the port has no polymorph, but the
-    constant is part of the landed group)."""
+    Upolyd cwt scaling divides by -- the scaling arms landed as Wave
+    141, the pins below)."""
     assert WT_HUMAN == 1450
+
+
+# ------------------------------------------------------------
+# the Upolyd arms (hack.c 4313-4323, Wave 141)
+# ------------------------------------------------------------
+
+
+def _poly_hero(mname, **kw):
+    """A polymorphed hero fixture for the Upolyd weight_cap pins:
+    `make_hero_poly` by pmidx, with `stuck=0` (the pit-timer die is not
+    drawn on a pure weight_cap query, and a phantom preset would make
+    the stream lie).  The form row's identity is `mdata` (the mnum /
+    mdata pair rule -- make_hero_poly sets both)."""
+    from core.monst import PM_NAMES
+
+    mnum = PM_NAMES.index(mname)
+    return make_hero_poly(mnum=mnum, stuck=0, **kw)
+
+
+def test_weight_cap_nymph_form_takes_the_ceiling():
+    """C 4315-4316: the S_NYMPH form's cap IS MAX_CARR_CAP ("consistent
+    with can_carry() in mon.c"), and the ceiling below (4329-4330) does
+    not lower it -- the nymph form carries like a levitating actor.
+    The human hero at the SAME stats answers the raw 650.  The arm's
+    short-circuit tripwire is the second assert: a NEUTERED chain
+    (the nymph test falling through to the cwt arm) answers
+    650 * 600 // 1450 = 268, never the ceiling."""
+    w = make_world(hero=_poly_hero("wood nymph", ustr=12, ucon=12))
+    assert weight_cap(w.hero) == MAX_CARR_CAP
+    # the arm's short-circuit tripwire: a NEUTERED arm chain (the nymph
+    # test falling through) would answer the cwt-scaled 650 * 600 //
+    # 1450 = 268, never the ceiling -- so this pin catches the
+    # arm-reorder / arm-drop neuter on its own.
+    assert weight_cap(w.hero) != (650 * 600) // 1450
+
+
+def test_weight_cap_cwt_form_scales_by_the_body_weight():
+    """C 4319-4322's scaling arm: a NOT-strong form scales by
+    cwt / WT_HUMAN -- the ettin form (cwt 1700 > WT_HUMAN 1450, so the
+    strongmonst disjunct's `cwt > WT_HUMAN` term answers TRUE even
+    though the row is not M2_STRONG) at the demo stats:
+    (25 * 24 + 50) * 1700 // 1450 = 650 * 1700 // 1450 = 762.  (The
+    troll form would NOT do: M2_STRONG is set on it AND its cwt 800 is
+    <= WT_HUMAN, so C's ELSE keeps the raw cap -- the row the table
+    cannot shape, see the divergence comment below.)"""
+    from core.monst_data import PM_NAMES
+
+    ettin = PM_NAMES.index("ettin")
+    w = make_world(hero=_poly_hero("ettin", ustr=12, ucon=12))
+    assert w.hero.mdata.pmidx == ettin
+    assert weight_cap(w.hero) == (650 * 1700) // 1450
+    assert weight_cap(w.hero) == 762
+
+
+def test_weight_cap_size_form_scales_by_the_size_ratio():
+    """C 4317-4318: a corpseless form (cwt == 0) scales by msize /
+    MZ_HUMAN.  The kobold form (cwt 50, MZ_SMALL) is NOT corpseless --
+    the arm needs a zero-cwt row, which the table carries only on the
+    placeholder / zombie rows, so the pin probes the arm through the
+    human row with a hand-zeroed cwt (`dataclasses.replace`): the
+    human-sized zero-cwt form answers the RAW cap (650 * MZ_HUMAN //
+    MZ_HUMAN) -- the tripwire against a mis-ordered arm chain is that
+    the cwt arm would divide by 0."""
+    import dataclasses
+
+    from core.monst import MONS, PM_HUMAN
+    from core.monst_defs import MZ_HUMAN
+
+    w = make_world(hero=make_hero(ustr=12, ucon=12))
+    row = dataclasses.replace(MONS[PM_HUMAN], cwt=0)
+    w.hero.mdata = row
+    w.hero.mnum = PM_HUMAN
+    assert weight_cap(w.hero) == (650 * int(MZ_HUMAN)) // int(MZ_HUMAN)
+    assert weight_cap(w.hero) == 650
+
+
+# Named divergence, NO pin (the row the table cannot shape): C 4319-4322
+# has an ELSE arm -- a strongmonst form whose cwt is <= WT_HUMAN keeps
+# the RAW cap (the scaling never happens).  Every strongmonst row in the
+# port's table carries cwt > WT_HUMAN (the giants / trolls / etc.), so
+# no reachable form exercises the ELSE; the arm's only shape is the
+# human-zeroed-cwt probe above, which is NOT strong.  Left as a comment
+# so the next wave does not read the missing pin as an oversight.
 
 
 # ------------------------------------------------------------

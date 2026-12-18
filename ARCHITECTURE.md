@@ -826,10 +826,16 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    LANDED in Wave 140 (mthrowu.c 1385-1389 -- a polymorphed hero is
    NOT lined up on an rn2(25) roll; the `mthrowu.c 1385-1389 -- needs
    poly` rows are CLOSED, the u.uundetected / U_AP_TYPE disjuncts
-   behind the new `hero-disguise` token); what is
-   left is the per-module Upolyd arms (invent + the dogmove
-   vampshifter rows, which close as named divergences -- no `cham`
-   field) +
+   behind the new `hero-disguise` token), and weight_cap's Upolyd
+   arms LANDED in Wave 141 (hack.c 4313-4323 -- the nymph /
+   cwt / size scaling behind `rules.is_polymorphed`, the form row's
+   `mlet` / `cwt` / `msize`; the `hack.c 4313-4323 -- needs poly`
+   rows are CLOSED; C 4319-4322's strong-human-weight ELSE arm is
+   table-unreachable -- named in the pins); what is
+   left is the dogmove
+   vampshifter rows (which close as named divergences -- no `cham`
+   field; when they close, `polymorph` / `poly` enter
+   `LANDED_SYSTEMS`) +
    the remaining "no
    polymorph"
    docstring closures (each lands as its caller needs it -- the
