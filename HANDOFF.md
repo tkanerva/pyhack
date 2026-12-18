@@ -13,6 +13,36 @@ still bind.
 
 ## 2. Status
 
+**Wave 152 (PLAN-SPLEV PHASE 3: `core/des.py`, the des API's "no rooms"
+half): LANDED.  NEW `core/des.py` (~1,400 lines) carries the `Des`
+coder (C's `gc.coder`, sp_lev.h 87-98, as ONE explicit value -- the
+frame, init_present, the message log, the coder fields) + the 24
+"no rooms" methods, each citing its `lspo_*` span: `message`,
+`level_flags` (all 27 C names), `level_init` (MINES runs `mkmap`;
+solidfill / maze / rogue / swamp / mazegrid are the phase-0 / phase-9
+gaps, named at the raise), `engraving`, `grave`, `altar` (+
+`sp_amask_to_amask` 1907-1922 / `noncoalignment` 1852-1860), `trap` (+
+`rndtrap` 1159-1188 with C's exclusions), `gold`, `door` (+ `rnddoor`
+1148-1153, `sel_set_door` 4657-4672), `terrain` / `replace_terrain` /
+`feature`, `wallify` / `wall_property` / `non_diggable` /
+`non_passwall`, `levregion` / `teleport_region` / `exclusion`, `map_`
+(6084-6329: the string + table forms, the halign / valign arm, the
+tile-field clear, the contents callback), `reset_level` /
+`finalize_level`.  The Lua stack overloads collapse to keyword
+arguments (PLAN-SPLEV §3.1); C's `nhl_error` panics raise `ValueError`
+with C's message.  `core/mapfrag.Frame` is no longer FROZEN (the des
+layer mutates it the way C mutates gx.xstart / ystart).
+
+  Tests: NEW `tests/test_des.py` -- 60 pins.  **4 mutation checks, all
+  caught** (the rndtrap exclusion gate, the noteleport gate, the SDOOR
+  secret arm, the grave's t_at gate, the replace_terrain matchwall
+  arm).  Ledger +2 rows (`sp_lev.c 4157-4230 -- needs create-stairway`,
+  des.stair / des.ladder), tokens 421 -> 422 (`create-stairway` is
+  new, registered in KNOWN_NEED_TOKENS); rows 1660 -> 1662.
+
+  Suite 3054 -> **3099 green**; mypy clean (201 files), flake8 + black
+clean.
+
 **Wave 151 (RECOVERY round + model prerequisites): the previous session
 died after writing code but before committing (§4's dead-session rule);
 this round verified the dirty tree fix-forward, closed its two failing
@@ -47,8 +77,12 @@ pins, committed, and resolved its open unknowns.  LANDED (commit a6b776e):
   (199 files), flake8 + black clean.  Ledger UNCHANGED (the two new
   functions carry no SKIP rows; no token moved).
 
-**Next:** `core/des.py` itself (PLAN-SPLEV PHASE 3) -- the model
-prerequisites above are its landing pad; see §5's wave line.
+**Next:** PLAN-SPLEV PHASE 4 -- `core/des.py`'s room methods
+(`room` / `corridor` / `random_corridors` / `region` with type /
+`add_doors_to_room`, `des.door`'s room-wall arm via create_door
+1713-1806 + search_door 2492-2541, `l_create_stairway` 4157-4230) and
+the `Des` room stack (tmproomlist / room_stack / failed_room /
+n_subroom / croom); see §5's wave line.
 
 **Post-wave (user request, not a feature wave):** reading a carried
 SPELLBOOK now works -- `core/scrolls.read_book` is the collapsed
@@ -834,6 +868,32 @@ tripwire fails otherwise).
   WORM_TOOTH / UNICORN_HORN (BONE -> is_damageable refuses them first:
   a MASKED gate).**
 
+- **Wave 152 notes (core/des.py / PLAN-SPLEV phase 3 -- reuse them):**
+  the des layer's coordinate entry is ONE helper (`Des._loc`:
+  pack-or-take the crd, `get_location_coord`, answer the ABSOLUTE
+  pair) -- every lspo_* method routes through it, never through
+  `cvt_to_abscoord` directly (C's get_location_coord is the entry the
+  Lua layer calls).  `Frame` had to lose `frozen=True` for this: C
+  mutates gx.xstart / ystart / xsize / ysize in lspo_map (6153-6235),
+  so the port's frame is a mutable value, not a constant (the
+  dataclass is the explicit-frame convention, not a C struct).  The
+  Lua stack overloads (argc 1/2/3 + the table form) collapse to
+  keyword arguments -- the x=/y=/coord= trio is `_xy_or_coord`, the
+  (-1, -1) random arm is `SP_COORD_PACK_RANDOM(0)` (`Des._pack`).
+  C's `nhl_error` panics raise `ValueError` with C's exact message
+  (the test pins the string).  `rndtrap`'s draw is 1-BASED (C's
+  `rnd(TRAPNUM - 1)`; the port's TrapType enum starts at 1, so
+  `1 + rn2(n)` answers `TrapType(roll)` directly) -- the house
+  0-based rule is for randint callers, and the mine fill's
+  `init_fill` loop (draws until ~40% foreground) makes a CONSTANT
+  stand-in an infinite loop: that one pin uses the real seeded
+  `core.rnd.Rng` (the wiring pin, not the stream).  `reset_level`'s
+  oinit half is a named skip (the port's `o_init.init_objects`
+  needs the world's ObjTables, which the des layer does not own --
+  phase 6's load_special wires it).  The SDOOR secret arm's mutation
+  needed FOUR attempts to confirm (the runner's bytecode lag, the
+  Wave-144 lesson) -- the pin itself was correct every time.
+
 - **Wave 151 notes (des.py prerequisites / recovery round -- reuse
   them):** `core.des` may import mapfrag / selection / mklev / mkmap /
   mkobj / mkroom / traps / engrave / priest / monst_defs / types at
@@ -917,19 +977,31 @@ PLAN-SPLEV PHASES 1-2 LANDED (Waves 149-150 -- the selection algebra
 `core/selection.py` and the map-fragment reader / legend / coordinate
 frame `core/mapfrag.py`, `selection.match` now LIVE).
 
-**THE NEXT WAVE IS PLAN-SPLEV PHASE 3 -- `core/des.py`:** the `Des` /
-`LevelCoder` state (sp_lev.h 87-98) and the "no rooms" API
-(`level_init`, `level_flags`, `message`, `reset_level`, `finalize_level`,
-`terrain`, `replace_terrain`, `feature`, `door`, `stair`, `ladder`,
-`grave`, `altar`, `trap`, `gold`, `engraving`, `mineralize`,
-`non_diggable`, `non_passwall`, `wall_property`, `wallify`,
-`teleport_region` / `levregion`, `exclusion`, `map`).  It threads
-`core.mapfrag.Frame` for the coordinate frame (the open room + the map
-origin) and reads `core.mapfrag` for `des.map`'s fragment.  Its EXIT
-(`bigrm-1`'s substance without rooms) also needs the phase-0 gaps
-the plan still lists: an 80x21 `Map` + console viewport, `set_levltyp`,
-the lighting, the full trap table and `mkmap.remove_rooms` -- check
-PLAN-SPLEV.md §5 phase 0 before starting.
+**THE NEXT WAVE IS PLAN-SPLEV PHASE 4 -- `core/des.py`'s ROOM methods
+(the phase-3 "no rooms" half LANDED in Wave 152):** `room` (build_room,
+update_croom, spo_endroom, the MAX_NESTED_ROOMS stack + failed_room[]),
+`corridor` / `random_corridors` (create_corridor, dig_corridor --
+`mklev.dig_corridor` is ported), `region` with type / filled /
+irregular / joined (-> `mkroom.do_mkroom` + Room.needfill),
+`add_doors_to_room`, `selection.room()` (`selection_from_mkroom`),
+`des.door`'s no-coordinate arm (create_door sp_lev.c 1713-1806 +
+search_door 2492-2541), `stair` / `ladder` (l_create_stairway
+4157-4230 -- the two `create-stairway` ledger rows close when it
+lands), and the `Des` room stack (tmproomlist / room_stack /
+failed_room / n_subroom / croom -- sp_lev.h 87-98).  Its EXIT is
+`minetn-1`'s room skeleton (a walled town with shop doors) building,
+albeit empty (PLAN-SPLEV §5 phase 4).  The phase-0 gaps that still
+BLOCK a real level are the 80x21 `Map` + console viewport, lighting
+and the full trap table -- check PLAN-SPLEV.md §5 phase 0.
+
+**The old next-wave line (now DONE, Wave 152):** PLAN-SPLEV PHASE 3 --
+`core/des.py`: the `Des` / `LevelCoder` state (sp_lev.h 87-98) and the
+"no rooms" API (`level_init`, `level_flags`, `message`,
+`reset_level`, `finalize_level`, `terrain`, `replace_terrain`,
+`feature`, `door`, `stair`, `ladder`, `grave`, `altar`, `trap`,
+`gold`, `engraving`, `mineralize`, `non_diggable`, `non_passwall`,
+`wall_property`, `wallify`, `teleport_region` / `levregion`,
+`exclusion`, `map`).
 
 **THE OLD NEXT-WAVE LINE (now DONE, kept for the spans):** PLAN-SPLEV
 PHASE 2 -- `core/mapfrag.py`: the

@@ -97,6 +97,11 @@ def test_the_ledger_size_is_pinned():
     # now builds the map-fragment selection from core.mapfrag).
     # 1661 -> 1660.  The TOKEN count is UNCHANGED (421): `special-levels`
     # is still live through the priest.py sanctum row.
+    # Wave 152 (PLAN-SPLEV phase 3: core/des.py -- the des API's "no
+    # rooms" half) OPENED TWO rows, both `sp_lev.c 4157-4230 -- needs
+    # create-stairway` (l_create_stairway: des.stair / des.ladder raise
+    # until the stairway machinery lands): 1660 -> 1662.  The TOKEN
+    # count 421 -> 422 (`create-stairway` is new).
     # Wave 149 (PLAN-SPLEV phase 1: the selection algebra, core/selection.py)
     # OPENED ONE row and CLOSED none: selection.match()'s map-fragment
     # constructor (nhlsel.c 681-720 -- `special-levels`, the token already
@@ -239,7 +244,7 @@ def test_the_ledger_size_is_pinned():
     # are the new tokens; luck / caitiff / utrap-type / encumber-msg
     # already existed) and _missum's wake row, plus the loop's
     # passive / paralysis call sites.
-    assert len(skips) == 1660 and len(tokens) == 421 and bad == [], facts
+    assert len(skips) == 1662 and len(tokens) == 422 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

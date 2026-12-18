@@ -5,6 +5,50 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 152: PLAN-SPLEV phase 3 — `core/des.py`, the des API's
+## "no rooms" half (3099 green)
+
+**Why:** PLAN-SPLEV.md §5's phase-3 wave — the `des` API the level
+programs call.  The model prerequisites (Wave 151) are its landing
+pad; this wave lands the methods that need NO room (phase 4 carries
+`room` / `corridor` / `region`-with-type / `des.door`'s room-wall arm
+/ `l_create_stairway`).
+
+**What landed:**
+
+1. **`core/des.py`** (NEW, ~1,400 lines): the `Des` coder (C's
+   `gc.coder`, sp_lev.h 87-98, as ONE explicit value — the frame, the
+   init_present flag, the message log, the coder fields) + the 24
+   "no rooms" methods, each citing its `lspo_*` span: `message`,
+   `level_flags` (all 27 C names), `level_init` (the MINES style runs
+   `mkmap`; solidfill / maze / rogue / swamp / mazegrid are the
+   phase-0 / phase-9 gaps, named at the raise), `engraving`, `grave`,
+   `altar` (+ `sp_amask_to_amask` 1907-1922 / `noncoalignment`
+   1852-1860), `trap` (+ `rndtrap` 1159-1188 with C's exclusions),
+   `gold`, `door` (+ `rnddoor` 1148-1153, `sel_set_door` 4657-4672),
+   `terrain` / `replace_terrain` / `feature`, `wallify` /
+   `wall_property` / `non_diggable` / `non_passwall`, `levregion` /
+   `teleport_region` / `exclusion`, `map_` (6084-6329: the string +
+   table forms, the halign / valign arm, the tile-field clear, the
+   contents callback), `reset_level` / `finalize_level`.  The Lua
+   stack overloads collapse to keyword arguments (PLAN-SPLEV §3.1);
+   C's `nhl_error` panics raise `ValueError` with C's message.
+2. **`core/mapfrag.py`:** `Frame` is no longer frozen (the des layer
+   mutates it the way C mutates gx.xstart / ystart — the dataclass is
+   the port's explicit-frame value, not a C constant).
+3. **Tests:** NEW `tests/test_des.py` — 60 pins (the frame, the flag
+   table, the C's exact error strings, the draw discipline: the
+   1-based rndtrap roll, the noteleport skip, the gold die, the
+   rnddoor roll, the chance gates).  **4 mutation checks, all caught**
+   (the rndtrap exclusion gate, the noteleport gate, the SDOOR secret
+   arm, the grave's t_at gate, the replace_terrain matchwall arm).
+4. **Ledger:** +2 rows (`sp_lev.c 4157-4230 — needs create-stairway`,
+   des.stair / des.ladder), tokens 421 -> 422 (`create-stairway` is
+   new, registered in KNOWN_NEED_TOKENS); rows 1660 -> 1662.
+
+Suite 3054 -> **3099 green**; mypy clean (201 files), flake8 + black
+clean.
+
 ## Wave 151: the des.py model prerequisites + the dead-session
 ## recovery (3054 green)
 

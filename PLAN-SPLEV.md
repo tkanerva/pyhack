@@ -3,12 +3,10 @@
 **Status: IN PROGRESS -- phase 1 (the selection algebra,
 `core/selection.py`) LANDED in Wave 149, phase 2 (the map-fragment
 reader, the legend and the coordinate frame, `core/mapfrag.py`) LANDED
-in Wave 150; phase 3's model prerequisites landed in Wave 151 (the
-sp_lev-representable TrapType members + TRAP_NAMES, DoorMask.SECRET,
-the wall property bits, LevelRegionType / ExclusionZone / LevRegion,
-the LevelFlags completion, Tile.wall_info, Map.exclusions / lregions,
-`mklev.set_levltyp_lit`, `mkmap.remove_rooms` / `remove_room`) --
-`core/des.py` itself is next.** Table.txt row 8, the one `XL`.
+in Wave 150; phase 3's model prerequisites landed in Wave 151 and
+phase 3 ITSELF (`core/des.py`, the "no rooms" half of the `lspo_*`
+table) LANDED in Wave 152 -- phase 4 (rooms / corridors / regions with
+type) is next.** Table.txt row 8, the one `XL`.
 This is the end-game of level work: the Big Room, the Gnomish Mines and
 their town, Sokoban, Medusa, the Castle, Gehennom, the Quest. It is a
 *wave*, not a slice — but it is also the most *parallelisable* piece in

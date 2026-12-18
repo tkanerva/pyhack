@@ -158,8 +158,9 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     caitiff cancellation candles ceiling charisma chest-trap
     cloud cold comes-loose command-queue conf-erode-flip
     conflict container-impact containers corpse corpse-look corpses
-    credit credit-report cursed-items customer-name dead-code-arm deafness
-    death-text debt-words debug defchars dig discovery disease-state
+    credit credit-report cursed-items customer-name create-stairway
+    dead-code-arm deafness death-text debt-words debug defchars dig
+    discovery disease-state
     displaced displacement display doff-wear door-block-entry door-stance
     drawbridge eaten-food-tables eating ecmd-fail edog elbereth
     encumber-msg engrave engulf exercise experience exploding-wands

@@ -336,7 +336,7 @@ def mapfrag_match(mf: MapFragment, map_: Map, x: int, y: int) -> bool:
 # ------------------------------------------------------------
 
 
-@dataclass(frozen=True)
+@dataclass
 class Frame:
     """C: the special-level loader's coordinate frame.
 
