@@ -396,15 +396,18 @@ def test_a_sleeping_monster_cannot_block_but_the_draw_happens():
 def test_kicking_a_monster_through_step_kills_it():
     """The choke point: step() runs dokick's events through
     rules.process_events (the dothrow pattern) -- the DamageEvent
-    lands on the goblin's hp (1 - 2 -> dead, and the level clears) --
-    and spends the turn.  Presets: [rnd(2) = 2]."""
+    lands on the goblin's hp (1 - 2 -> dead) -- and spends the turn.
+    Killing the last monster is NOT an ending any more (the demo rule
+    retired: the ONLY victory is reaching the bottom level), so the
+    pin asserts the kill and the ABSENCE of the GameOver.  Presets:
+    [rnd(2) = 2]."""
     goblin = make_monster("goblin", pos=(7, 4), hp=1, max_hp=1)
     w = _world(monsters=[goblin])
     turn0 = w.turn
     events = step(w, KickCommand(1, 0), SeqRng(2))
     assert w.turn == turn0 + 1
     assert not goblin.alive
-    assert any(isinstance(e, GameOverEvent) for e in events)
+    assert not any(isinstance(e, GameOverEvent) for e in events)
 
 
 # ------------------------------------------------------------

@@ -796,18 +796,23 @@ def _step_toward(
 
 
 def _finish(world: World, events: List[Event]) -> List[Event]:
-    if not world.over:
-        if not world.hero.alive:
-            world.over = True
-            # C: paybill -- a shopkeeper may take the dead hero's pack
-            # (shk.paybill, the death-time inventory inheritance)
-            events += paybill(world, 1)
-            events.append(GameOverEvent(victory=False, reason="You have died!"))
-        else:
-            monsters = [m for m in world.actors.values() if not m.is_hero]
-            if monsters and not any(m.alive for m in monsters):
-                world.over = True
-                events.append(
-                    GameOverEvent(victory=True, reason="All monsters cleared!")
-                )
+    """The ending check at the end of a turn (C: done() runs only from
+    the death / ascension sites, never from "the level is empty":
+    end.c's three endings are ASCENDED / ESCAPED / DIED).
+
+    PORT RULE: the ONLY victory is reaching the bottom level, which
+    core.stairs.goto_level already ended the game with
+    ("You have reached the bottom of the dungeon!").  Killing every
+    monster on a level is NOT an ending -- C has no such ending, and
+    the old "all monsters cleared" demo rule (which ended the game as
+    soon as level 1's monsters were dead) is retired: the demo ends by
+    reaching level ``World.max_lev``.  A death here is still a death
+    everywhere.
+    """
+    if not world.over and not world.hero.alive:
+        world.over = True
+        # C: paybill -- a shopkeeper may take the dead hero's pack
+        # (shk.paybill, the death-time inventory inheritance)
+        events += paybill(world, 1)
+        events.append(GameOverEvent(victory=False, reason="You have died!"))
     return events

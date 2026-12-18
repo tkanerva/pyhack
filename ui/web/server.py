@@ -95,12 +95,15 @@ from core.commands import (
     ListCommand,
     LookCommand,
     MoveCommand,
+    OfferCommand,
     PayCommand,
     PickupCommand,
+    PrayCommand,
     SearchCommand,
     StairsCommand,
     SwapCommand,
     TakeOffAllCommand,
+    TalkCommand,
     TwoWeaponCommand,
     WaitCommand,
 )
@@ -214,12 +217,29 @@ def command_for_key(key: str) -> Optional[Command]:
     if key == "#loot":
         # C: '#loot' -> doloot, src/pickup.c (PLAN-PICKUP.md phase C,
         # decision 5).  The browser's movement set owns `l`, so the
-        # container command rides C's own extended-command spelling;
-        # the action question is the console's (a one-POST frame has no
-        # prompt widget), so this lands on the hero's own square with
-        # the default "look" action -- the look-inside arm, which is
-        # the one that needs no second object
-        return ContainerCommand(action="l")
+        # container command rides C's own extended-command spelling.
+        # The command is not built here: doloot asks C's getdir first
+        # (the shared ladder's question, ui/prompts.ask("#loot") --
+        # '.' the self), and Game.container_command resolves the floor
+        # container at the square the answer names
+        return None
+    if key == "#kick":
+        # C: '#kick' -> dokick, src/dokick.c (PLAN-KICK.md phase A);
+        # the shared ladder's DIRECTION question answers it with a
+        # KickCommand (the same key the console's '#kick' opens)
+        return None
+    if key == "#pray":
+        # C: do_extcmd -> dopray, src/pray.c (the core's do_pray
+        # answers it wherever an altar is missing -- C's misaligned
+        # refusal)
+        return PrayCommand()
+    if key == "#offer":
+        # C: do_extcmd -> dosacrifice, src/pray.c
+        return OfferCommand()
+    if key == "#talk":
+        # C: do_extcmd -> dotal, src/shk.c (the shopkeeper talk; the
+        # lone `t` is C's throw key now)
+        return TalkCommand()
     if key == ">":
         return StairsCommand(up=False)
     if key == "<":
@@ -286,11 +306,13 @@ def map_tiles(world: World) -> List[List[int]]:
 
 def epilogue(world: World) -> str:
     """The last line of the game (main.py's, word for word: the web page
-    shows the same two endings)."""
+    shows the same endings).  The victory line is reached only by the
+    stairs' win -- "all monsters cleared" is no longer an ending (the
+    demo ends by reaching the bottom level)."""
     if world.over and not world.hero.alive:
         return "💀 HERO DEAD — Thanks for playing the NetHack demo!"
     if world.over:
-        return "🎉 ALL MONSTERS CLEARED! You survive the cave."
+        return "🎉 You have reached the bottom of the dungeon!"
     return ""
 
 
@@ -385,6 +407,10 @@ class Game:
         # prompt on the bottom line, which read_command answers with
         # input()); None when the next key is a fresh command
         self.question: Optional[prompts.Question] = None
+        # the container the '#loot' ladder resolved (C's use_container
+        # half works on it: the action question's item_id and the
+        # stash question's container)
+        self._loot_item_id: Optional[str] = None
 
     def state(self) -> Dict[str, object]:
         """The current frame (GET /api/state)."""
@@ -413,6 +439,9 @@ class Game:
         if self.question is not None:
             return self.reply(key)
         self.listing = []
+        # the extended commands that ask a question (C: do_extcmd):
+        # '#loot' is prompts.ask's own row -- the shared doloot getdir
+        # (Game.reply resolves the container when it lands)
         question = prompts.ask(key)
         if question is not None:
             return self.open_question(question)
@@ -448,6 +477,42 @@ class Game:
         self.question = question
         return self.state()
 
+    def container_command(self, dx: int, dy: int) -> Dict[str, object]:
+        """C: doloot (src/pickup.c 2169; PLAN-PICKUP.md phase C):
+        the getdir answer names the square, and the floor container on
+        it is the one C's use_container works on -- then the action
+        question ("look / take out / put in") opens (C's yn_function
+        ladder, 3081-3132, collapsed to the three answers the core
+        has: PLAN-PICKUP §5.1, no menu widget; the console's
+        `_container_command` carries the same three answers behind its
+        `input()`).  An empty square is C's own refusal line (C 2339),
+        and no turn is spent on any of it -- the command runs only
+        when the action is answered.
+        """
+        from core import mkobj
+
+        pos = (self.world.hero.pos[0] + dx, self.world.hero.pos[1] + dy)
+        cont = None
+        for item in self.world.items_at(pos):
+            if mkobj.is_container(item):
+                cont = item
+                break
+        if cont is None:
+            # C's doloot_core answers the empty square itself
+            # (pickup.c 2339)
+            self.log.append("You have to be at a container to loot it.")
+            return self.state()
+        self._loot_item_id = cont.id
+        # C's use_container menu question, as a question on the page
+        # (the prompt module's own text: "What do you want to do with
+        # it?" -- C's "What do you want to do with it? [:oibrs nq or
+        # ?]", 3081-3132, without the menu letters this port has no
+        # widget for)
+        self.question = prompts.Question(
+            key="#loot", want=prompts.ITEM, word="do with it"
+        )
+        return self.state()
+
     def reply(self, key: str) -> Dict[str, object]:
         """Answer the question on screen: the next question, the command
         the answers add up to, or C's refusal line.
@@ -464,6 +529,57 @@ class Game:
         outcome = prompts.reply(self.world, question, key)
         self.question = outcome.question
         self.log.extend(outcome.lines)
+        if question.key == "#loot":
+            # the '#loot' ladder's two questions, told apart by their
+            # word (the direction question is the one prompts.ask
+            # opened; the item question is use_container's menu):
+            if question.want == prompts.DIRECTION:
+                # doloot's getdir landed: the square it names is the
+                # one container_command resolves
+                if outcome.question is None and outcome.command is not None:
+                    if isinstance(outcome.command, MoveCommand):
+                        return self.container_command(
+                            outcome.command.dx, outcome.command.dy
+                        )
+                return self.state()
+            if question.word == "stash":
+                # C's getobj("stash", stash_ok), pickup.c 3183-3192
+                from core.pickup import stash_ok
+
+                cont = (
+                    self.world.items.get(self._loot_item_id)
+                    if self._loot_item_id is not None
+                    else None
+                )
+                put = (
+                    self.world.items.get(outcome.command.item_id)
+                    if isinstance(outcome.command, ContainerCommand)
+                    and outcome.command.item_id
+                    else None
+                )
+                if put is None or cont is None or not stash_ok(self.world, cont, put):
+                    self.log.append("That is a silly thing to stash.")
+                    return self.state()
+                assert self._loot_item_id is not None
+                return self.run(
+                    ContainerCommand(
+                        item_id=self._loot_item_id, action="i", put_id=put.id
+                    )
+                )
+            # the container's action answer (C's use_container menu,
+            # 3081-3132): the command IS the answer, so it runs here --
+            # except "put in", which asks the object to stash first
+            if outcome.command is None:
+                return self.state()
+            assert isinstance(outcome.command, ContainerCommand)
+            assert outcome.command.item_id is not None
+            self._loot_item_id = outcome.command.item_id
+            if outcome.command.action == "i":
+                self.question = prompts.Question(
+                    key="#loot", want=prompts.ITEM, word="stash"
+                )
+                return self.state()
+            return self.run(outcome.command)
         if outcome.command is None:
             return self.state()
         return self.run(outcome.command)
@@ -623,6 +739,9 @@ def serve(
     print("   W wear, T take off, w wield, q quaff, r read, e eat, z zap,")
     print("   Z cast, Q ready, t throw, d drop, c close -- each asks which")
     print("   item (and z / Z / t / c the direction) with clickable buttons;")
+    print("   the extended commands work here too: #kick, #loot, #talk,")
+    print("   #pray, #offer -- type '#', then the name, one key per POST;")
+    print("   #kick and #loot then ask the direction like every getdir;")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

@@ -13,6 +13,18 @@ still bind.
 
 ## 2. Status
 
+**Post-wave (user requests, not a feature wave):** the demo's
+"all monsters cleared" victory arm is GONE from `step._finish` --
+the ONLY victory is reaching the bottom level
+(`stairs.goto_level`'s win); the three old pins were re-grounded as
+its opposite (test_step / test_demo / test_kick).  The extended
+commands now work in BOTH front-ends: `prompts.ask` owns `#loot` and
+`#kick` (DIRECTION rows), the '#loot' use_container menu (l / o / i)
+and its stash getobj are shared questions (`_loot_action_prompt` /
+`_after_item`), and the web port binds `#pray` / `#offer` / `#talk`
+as one-stroke commands and resolves the '#loot' ladder through
+`Game.reply` / `Game.container_command`.  3041 green.
+
 **Current tree state (Wave 150 -- PLAN-SPLEV PHASE 2 LANDED: the
 map-fragment reader, the `char2typ` legend and the coordinate frame,
 `core/mapfrag.py`; the ledger -1 row (1660), tokens unchanged (3038

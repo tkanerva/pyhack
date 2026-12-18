@@ -99,14 +99,16 @@ no new die lands on any pinned stream.
 
 ## 5. Fixture facts the wave forced (for the next round)
 
-- the demo's TWO win stand-ins bite a level-crossing fixture: the
+- the demo's win stand-in bites a level-crossing fixture: the
   bottom-level victory (goto_level, `target_lev == world.max_lev`)
-  ends the game on the first descent (the fixture carries depth 3),
-  and "all monsters cleared" (step._finish) ends it when the only
-  monster is parked on another level (the revisit fixtures carry a
-  flat-stat, ASLEEP level-2 watcher -- asleep it neither walks nor
-  melee-draws, and with no table row the per-turn movement refill
-  skips it draw-free, the standing flat-stat rule).
+  ends the game on the first descent (the fixture carries depth 3).
+  (The second one this list used to carry, "all monsters cleared"
+  in step._finish, has since been RETIRED -- reaching the bottom
+  level is the only victory, so the revisit fixtures' parked watcher
+  no longer ends anything.)  The revisit fixtures carry a flat-stat,
+  ASLEEP level-2 watcher -- asleep it neither walks nor melee-draws,
+  and with no table row the per-turn movement refill skips it
+  draw-free, the standing flat-stat rule).
 - the port's elapsed is `turn - 1 - lastmove` (C's `mlstmv < moves - 1`
   gate, dog.c 494); the revisit heal pin answers 99 // 20 = 4 plus
   the starting hp.

@@ -82,7 +82,7 @@ def main() -> None:
     print("   (start with --mklev or --cavern for a generated level: rooms")
     print("   and corridors with doors, or a cavern)")
     print("   Arrows or the vi keys h j k l y u b n to move (WASD is retired:")
-    print("   w wields, d drops) | g pick up | #loot a container | Q to quit")
+    print("   w wields, d drops) | g pick up | Q to quit")
     print("   > go down the stairs | < climb back up: the dungeon has", depth)
     print("   levels (--depth N picks another depth); level 2+ generates on")
     print("   first visit and stays intact when you come back.  Reaching the")
@@ -92,6 +92,8 @@ def main() -> None:
     print("   unseen trap.  Walk into a found door to open it.  #kick breaks")
     print("   one down when it is locked (C: '#kick' -> dokick: doors,")
     print("   monsters, floor objects -- and your foot, against walls)")
+    print("   #loot works a container: #loot<letter> a carried one,")
+    print("   #loot asks the direction -- '.' the one under your feet)")
     print("   a<letter> applies a tool (C: 'a' -> doapply -> pick_lock, src/lock.c):")
     print("   the skeleton key / lock pick / credit card unlock (and lock!) a door,")
     print("   or pick the lock of a chest under your feet -- '.' is the self;")
@@ -192,7 +194,10 @@ def main() -> None:
     if not world.hero.alive:
         print("💀 HERO DEAD — Thanks for playing the NetHack demo!")
     else:
-        print("🎉 ALL MONSTERS CLEARED! You survive the cave.")
+        # the ONLY victory is reaching the bottom level (the stairs'
+        # goto_level win; "all monsters cleared" is no longer an
+        # ending -- the demo ends at level `depth`)
+        print("🎉 You have reached the bottom of the dungeon!")
 
 
 if __name__ == "__main__":

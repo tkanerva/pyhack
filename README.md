@@ -120,7 +120,7 @@ canvas drawn with NetHack 5.0's own tiles, the map as a grid of tile
 indices (`ui/web/tiles.py` is C's `glyphmap[].tileidx`).  Flags are
 main.py's (`--mklev`, `--cavern`, `--depth N`), plus `--port N` and
 `--tiles PATH`.
-Keys: arrows or `hjklyubn`, `g`, `#loot`, `s`, `>`, `<`, `.`, `x` /
+Keys: arrows or `hjklyubn`, `g`, `#loot`, `#kick`, `s`, `>`, `<`, `.`, `x` /
 `X` / `A`, `p`, and `i` (plus the class glyphs) for the pack.  The
 console port binds the same movement set (`l` is the east move there
 too, and C's loot command rides `#loot` in both ports).

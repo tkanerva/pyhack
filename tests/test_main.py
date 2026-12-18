@@ -68,7 +68,10 @@ def test_main_draws_the_last_frame_when_the_input_ends(play, capsys):
     assert (
         out.count(f"Level 1 of {DEFAULT_DEPTH}") >= 2
     ), "the world screen and the exit"
-    assert "You survive the cave" in out or "Thanks for playing" in out
+    # the quit epilogue names the ONLY victory (reaching the bottom
+    # level); a quit mid-dungeon prints the victory line unearned --
+    # the ending rule itself is pinned in test_step / test_stairs
+    assert "bottom of the dungeon" in out or "Thanks for playing" in out
 
 
 def test_main_shows_an_inventory_listing_without_stepping(play, capsys, monkeypatch):

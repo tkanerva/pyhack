@@ -248,9 +248,13 @@ def _container_command(
             _say(log, prompts.NO_SUCH_OBJECT)
             return WaitCommand()
         return _container_action(world, item.id)
-    # the bare `l`: C's getdir, '.' the self (NHKF_GETDIR_SELF)
-    dir_question = prompts.Question(key="l", want=prompts.DIRECTION)
-    chosen = _ask(world, dir_question, "", log)
+    # the bare `#loot`: C's getdir, '.' the self (NHKF_GETDIR_SELF),
+    # through the SHARED ladder (prompts.ask("#loot") is the same
+    # question the web port's command_for_key opens -- the ladder
+    # answers a movement key with a MoveCommand and the console
+    # resolves the floor container at the square it names)
+    loot_question = prompts.Question(key="#loot", want=prompts.DIRECTION)
+    chosen = _ask(world, loot_question, "", log)
     if not isinstance(chosen, MoveCommand):
         return _or_wait(chosen)
     pos = (world.hero.pos[0] + chosen.dx, world.hero.pos[1] + chosen.dy)
@@ -528,6 +532,9 @@ def read_command(
     # under the feet)
     if raw[:5] == "#loot":
         return _or_wait(_container_command(world, raw[5:], log))
+    # (the shared ladder owns the question: prompts.ask("#loot") is
+    # C's doloot getdir -- the console's grammar above and the web
+    # port's command_for_key both open it through prompts.ask)
     # the inventory listings (C: ddoinv / dotypeinv / doprinuse /
     # doprgold).  Capital 'I' (C: inventtype, cmd.c 1748) keeps its case
     # -- inventory_lines asks the class question for it; the other keys

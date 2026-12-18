@@ -79,6 +79,7 @@ from core.commands import (
     CastCommand,
     CloseCommand,
     Command,
+    ContainerCommand,
     DropCommand,
     EatCommand,
     FireCommand,
@@ -425,6 +426,23 @@ def ask(key: str) -> Optional[Question]:
     if key == "c":
         # C: doclose -> getdir (lock.c 974), with no getobj in front
         return Question(key=key, want=DIRECTION)
+    if key == "#loot":
+        # C: '#loot' -> doloot -> use_container (src/pickup.c 2169;
+        # PLAN-PICKUP.md phase C, decision 5) -- the direction first
+        # (getdir, '.' the self -- the container under the feet); the
+        # front-end resolves the floor container at that square (the
+        # console's _container_command) or asks the container's action
+        # question (the web port's container_action).  C's `l` belongs
+        # to the vi movement set in both ports, so the command rides
+        # C's own extended-command spelling.
+        return Question(key=key, want=DIRECTION)
+    if key == "#kick":
+        # C: '#kick' -> dokick (src/dokick.c; PLAN-KICK.md phase A):
+        # the direction question, answered with a KickCommand (the
+        # console builds the same Question itself -- ask() owns the
+        # one-letter keys and this row keeps the two front-ends on the
+        # same spelling)
+        return Question(key=key, want=DIRECTION)
     if key == "f":
         # C: dofire (dothrow.c 468-586) -- NO getobj (it fires the
         # quiver, refilled by autoquiver), but the throw's own getdir
@@ -442,6 +460,8 @@ def prompt_for(world: World, question: Question) -> Prompt:
     """The question as a front-end draws it (C: the prompt string plus
     the letters it is willing to hear)."""
     if question.want == ITEM:
+        if question.key == "#loot":
+            return _loot_action_prompt(question, world)
         return _item_prompt(world, question)
     return _direction_prompt(question)
 
@@ -476,6 +496,38 @@ def _item_prompt(world: World, question: Question) -> Prompt:
     return Prompt(ITEM, text, tuple(choices))
 
 
+def _loot_action_prompt(question: Question, world: World) -> Prompt:
+    """C's use_container menu question (src/pickup.c 3081-3132: "What
+    do you want to do with it? [:oibrs nq or ?]"), collapsed to the
+    three answers the core has (PLAN-PICKUP decision 5: no menu
+    widget) -- C's own menu letters ``l`` / ``o`` / ``i``.  The stash
+    question ("put in"'s getobj half, 3183-3192) is the plain pack
+    prompt instead: the letters are the carried objects' own."""
+    if question.word == "stash":
+        # C's getobj("stash", stash_ok) answer: the pack's own letters
+        # (the same shape _item_prompt builds; the stash_ok refusal is
+        # the caller's, C 3190-3192's silly_thing)
+        items = list(world.hero.inventory)
+        choices: List[Choice] = [
+            Choice(item.invlet, invent.xprname(world.hero, item, item.invlet))
+            for item in items
+        ]
+        letters = " ".join(item.invlet for item in items)
+        text = (
+            f"What do you want to {question.word}? [{letters} or ?*]"
+            if letters
+            else f"What do you want to {question.word}? [*]"
+        )
+        return Prompt(ITEM, text, tuple(choices))
+    buttons = (
+        Choice("l", "l look inside"),
+        Choice("o", "o take out"),
+        Choice("i", "i put in"),
+    )
+    text = "What do you want to do with it? [l o i]"
+    return Prompt(ITEM, text, buttons)
+
+
 def _direction_prompt(question: Question) -> Prompt:
     """C: getdir's "In what direction?" (cmd.c 3996).
 
@@ -492,7 +544,7 @@ def _direction_prompt(question: Question) -> Prompt:
         choices.append(Choice(THROW_UP, f"{THROW_UP} up"))
         choices.append(Choice(THROW_DOWN, f"{THROW_DOWN} down"))
         text = f"In what direction? [{keys}, {THROW_UP} up, {THROW_DOWN} down]"
-    elif question.key in ("a", "l"):
+    elif question.key in ("a", "l", "#loot"):
         # C's getdir has a SELF answer (NHKF_GETDIR_SELF, cmd.c
         # 4029-4031 -- u.dx = u.dy = 0), and it is how pick_lock's
         # container branch is reached (the box under the hero's feet);
@@ -541,7 +593,25 @@ def _item_answer(world: World, question: Question, key: str) -> Answer:
     """C: the half of getobj() that turns the typed letter into an
     object -- the hands entry, the inventory scan, and the "You don't
     have that object." loop that asks again."""
-    spec = ITEM_COMMANDS[question.key]
+    spec = ITEM_COMMANDS.get(question.key)
+    if spec is None:
+        # the port's own item questions (the '#loot' ladder's action
+        # and stash questions) have no getobj callback of their own:
+        # C's use_container menu / stash getobj are answered by the
+        # command the front-end builds (the web port's Game.reply).
+        # The menu's answers (l / o / i) are C's own menu letters, not
+        # inventory letters, so they pass through here and the caller
+        # validates them; a stash answer IS an inventory letter and
+        # keeps getobj's "You don't have that object." loop
+        if question.word == "stash":
+            chosen: Optional[Item] = (
+                item_by_letter(world, key) if key != HANDS_SYM else None
+            )
+            if key != HANDS_SYM and chosen is None:
+                return Refusal(NO_SUCH_OBJECT, again=True)
+        else:
+            chosen = None
+        return _after_item(question, chosen, key)
     item: Optional[Item] = None
     if key == HANDS_SYM:
         if not spec.hands:
@@ -554,9 +624,34 @@ def _item_answer(world: World, question: Question, key: str) -> Answer:
     return _after_item(question, item)
 
 
-def _after_item(question: Question, item: Optional[Item]) -> Answer:
+def _after_item(question: Question, item: Optional[Item], key: str = "") -> Answer:
     """The object is chosen: C's command function gets on with it --
-    build the command, or ask the direction first."""
+    build the command, or ask the direction first.  ``key`` is the
+    answer letter at the open question (the port's own questions --
+    the '#loot' menu -- answer with a letter of their own, not an
+    inventory letter)."""
+    if question.key == "#loot":
+        # C's use_container (src/pickup.c 3081-3132 / 3183-3192): the
+        # web port's action question is asked under the word "do with
+        # it" and its answers ARE the ContainerCommands -- "look"
+        # ('l') and "take out" ('o') carry the container's id, "put in"
+        # ('i') carries it with no put_id (the Game asks the stash
+        # object next, under the word "stash").  The console asks the
+        # same three answers behind its own input()
+        # (_container_action) and never routes through here.
+        if question.word == "stash":
+            # C's getobj("stash", stash_ok) answer: the object to put
+            # in; the caller (Game.reply) validates it with stash_ok
+            if item is None:
+                return Refusal(silly_thing(question.word))
+            return ContainerCommand(item_id=question.item_id, put_id=item.id)
+        # C's use_container menu (3081-3132), collapsed: the typed
+        # letter IS the action ("l" look inside / "o" take out /
+        # "i" put in); anything else is C's silly_thing refusal
+        action = {"l": "l", "o": "o", "i": "i"}.get(key)
+        if action is None:
+            return Refusal(silly_thing(question.word))
+        return ContainerCommand(item_id=question.item_id, action=action)
     if item is None:
         # C's hands_obj (getobj's '-' entry): the two callbacks that
         # answer SUGGEST for it are wield and quiver, which is the only
@@ -609,7 +704,7 @@ def _direction_answer(world: World, question: Question, key: str) -> Answer:
             return ThrowCommand(question.item_id, 0, 0, UP)
         elif key == THROW_DOWN:
             return ThrowCommand(question.item_id, 0, 0, DOWN)
-    if question.key in ("a", "l") and key == ".":
+    if question.key in ("a", "l", "#loot") and key == ".":
         # C: getdir's SELF answer (NHKF_GETDIR_SELF, cmd.c 4029-4031 --
         # u.dx = u.dy = 0), checked BEFORE the movement keys: '.' is no
         # direction, and it is how pick_lock's container branch is
@@ -618,6 +713,9 @@ def _direction_answer(world: World, question: Question, key: str) -> Answer:
         # console `l`'s self answer)
         if question.key == "a":
             return ApplyCommand(question.item_id, 0, 0)
+        # doloot ('#loot'): MoveCommand(0, 0) is C's self answer, and
+        # the front-end resolves the container at the square the
+        # command names
         return MoveCommand(0, 0)
     direction = DIRECTION_KEYS.get(key)
     if direction is None:
@@ -646,12 +744,15 @@ def _direction_answer(world: World, question: Question, key: str) -> Answer:
         if item is None or item.wand_type is None:
             return Refusal(silly_thing(question.word))
         return ZapCommand(item.wand_type, direction)
-    if question.key == "l":
+    if question.key in ("l", "#loot"):
         # C: doloot -> use_container -- the console's container
         # question (ui/console._container_command) asks the direction
         # under C's own key, and the square it names is the one the
         # core's ContainerCommand carries (the console resolves the
-        # floor container there)
+        # floor container there).  '#loot' is the shared-ladder
+        # spelling of the same question (PLAN-PICKUP.md phase C):
+        # the web port resolves the floor container at the square the
+        # MoveCommand names
         return MoveCommand(dx, dy)
     # 'Z': a beam spell (the self spells never reach a direction prompt)
     return CastCommand(question.item_id, direction)

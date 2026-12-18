@@ -70,7 +70,14 @@ from core.types import (
 )
 from core.vision import set_tile
 from core.worn import uac
-from conftest import SeqRng, make_hero, make_hero_poly, make_map, make_monster, make_world
+from conftest import (
+    SeqRng,
+    make_hero,
+    make_hero_poly,
+    make_map,
+    make_monster,
+    make_world,
+)
 
 
 def test_cannot_move_into_wall():
@@ -372,24 +379,33 @@ def test_hero_death_ends_game():
     assert not w.over
 
 
-def test_port_victory_when_all_monsters_dead():
-    """PORT MODEL.  C has no "you killed everything" ending: a game
-    ends only by ``done(ASCENDED)`` (the Amulet out of the dungeon),
-    ``done(ESCAPED)`` or ``done(DIED)`` (end.c) -- killing the last
-    monster just leaves an empty level.  pyhack treats an empty monster
-    list as a win, which this test pins."""
+def test_no_victory_when_all_monsters_dead():
+    """PORT RULE (the demo rule retired): C has no "you killed
+    everything" ending: a game ends only by ``done(ASCENDED)`` (the
+    Amulet out of the dungeon), ``done(ESCAPED)`` or ``done(DIED)``
+    (end.c) -- killing the last monster just leaves an empty level.
+    The port's demo rule used to end the game on an empty monster list
+    (which made killing level 1's monsters "the ending"); it is gone:
+    the ONLY victory is reaching the bottom level, which
+    ``core.stairs.goto_level`` ends the game with.  An empty level is
+    just an empty level."""
     w = make_world(monsters=[make_monster(pos=(7, 4), hp=1, max_hp=1)])
     ev = step(w, MoveCommand(1, 0), SeqRng(1, 1))  # hero hits for 1
-    assert w.over
-    assert any(isinstance(e, GameOverEvent) and e.victory for e in ev)
+    assert not w.over
+    assert not any(isinstance(e, GameOverEvent) for e in ev)
 
 
 def test_no_steps_after_game_over():
     """``done()`` does not return to the turn loop in C -- it builds the
     tombstone and exits (end.c), which is why the port's ``over`` flag
-    simply refuses further commands."""
-    w = make_world(monsters=[make_monster(pos=(7, 4), hp=1, max_hp=1)])
-    step(w, MoveCommand(1, 0), SeqRng(1, 1))
+    simply refuses further commands (the hero dead here: the death is
+    what ends the game, C's DIED)."""
+    w = make_world(
+        hero=make_hero(hp=1, max_hp=1),
+        monsters=[make_monster(pos=(7, 4), damage=25)],
+    )
+    step(w, WaitCommand(), SeqRng(1, 25))  # the goblin hits for 25
+    assert not w.hero.alive and w.over
     assert step(w, MoveCommand(1, 0), SeqRng()) == []
 
 

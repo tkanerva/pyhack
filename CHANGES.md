@@ -5,6 +5,54 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Post-wave: the demo ends at the BOTTOM level, and the extended
+## commands (#kick / #loot / #talk / #pray / #offer) work in BOTH
+## front-ends (3041 green)
+
+**Why:** two user requests, one commit.  (1) The demo ended as soon
+as every monster on the current level was dead -- killing level 1's
+monsters (with `--mklev`) "won" the game.  The demo should end only
+by REACHING the bottom level (level 20 by default).  (2) The
+extended commands were console-only: the web port's `#loot` collapsed
+to a bare look-inside on the hero's own square and `#kick` /
+`#talk` / `#pray` / `#offer` were unbound there.
+
+**What landed:**
+
+1. **The ending rule (`core/step.py`):** `step._finish` lost its
+   "all monsters cleared" victory arm -- C has no such ending
+   (end.c's three endings are ASCENDED / ESCAPED / DIED), and the
+   ONLY victory left is `core.stairs.goto_level`'s bottom-level win
+   ("You have reached the bottom of the dungeon!").  The death arm
+   is unchanged.  The epilogues in `main.py` and `ui/web/server.py`
+   print the bottom-level line for a surviving hero; the help texts
+   say so.
+2. **The shared ladder owns the extended commands
+   (`ui/prompts.py`):** `ask("#loot")` is C's doloot getdir (the
+   '.'-self answer included), `ask("#kick")` is dokick's getdir,
+   and the '#loot' use_container menu (C 3081-3132, collapsed to
+   l / o / i per PLAN-PICKUP decision 5) plus its stash getobj
+   (3183-3192) are questions of their own -- `_loot_action_prompt`
+   renders them, `_after_item` answers them with ContainerCommands.
+3. **The web port (`ui/web/server.py`):** `command_for_key` binds
+   `#pray` / `#offer` / `#talk` as one-stroke commands (step already
+   answers them); `#kick` and `#loot` open the shared questions
+   through `prompts.ask` (one POST per keystroke, the page's buttons
+   are the answers).  `Game.reply` resolves the '#loot' ladder:
+   getdir -> the floor container at the square (C's 2339 refusal on
+   an empty one) -> the action question -> "put in" asks the stash
+   object (validated by `core.pickup.stash_ok`) -> the ContainerCommand
+   runs.  The console keeps its own `#loot<letter>` carried-container
+   spelling and its `input()` menu; both ports run the same ladder
+   underneath.
+4. **Tests:** the three pins of the old rule are re-grounded as its
+   opposite (`test_step.test_no_victory_when_all_monsters_dead`,
+   `test_demo.test_demo_weapon_kill_is_not_the_ending`,
+   `test_kick`'s step kill asserts NO GameOver); the web suite gains
+   the extended-command pins and the '#loot' round-trip pins (the
+   direction question, the action menu, the empty-square refusal).
+   3038 -> 3041 green, mypy / flake8 / black clean.
+
 ## Wave 150: PLAN-SPLEV phase 2 -- core.mapfrag (the map-fragment
 ## reader, the char2typ legend, the coordinate frame); ledger -1 row,
 ## tokens unchanged (3038 green)

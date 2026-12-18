@@ -914,8 +914,9 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    phase-0 gaps still open: the 80x21 `Map` + console viewport (the
    generators still build 40x20), lighting, the full trap table.
 8. **The endgame surface and the gods**: the Amulet, the planes, and
-   the `core.stairs` win stand-in ("reach depth 20" / "all monsters
-   cleared"); `src/pray.c` (prayer / sacrifice / donation / altar
+   the `core.stairs` win stand-in ("reach depth 20"; the old "all
+   monsters cleared" arm is RETIRED -- reaching the bottom level is
+   the only victory); `src/pray.c` (prayer / sacrifice / donation / altar
    wrath / the priest_talk service economy) -- `#pray` / `#offer`
    still refuse with C's misaligned-altar line.
 9. **One home per C function**: `core/weapon.py` still carries 11

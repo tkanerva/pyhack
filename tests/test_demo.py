@@ -110,7 +110,12 @@ def test_demo_monster_hits_the_hero_vice_versa():
     assert any(isinstance(e, MessageEvent) and e.text == "goblin hits!" for e in ev)
 
 
-def test_demo_weapon_kill_gives_victory():
+def test_demo_weapon_kill_is_not_the_ending():
+    """The retired demo rule, now the opposite pin: killing a monster
+    (even the last one on the level) is NOT a game ending -- the demo
+    ends only by reaching the bottom level (core.stairs.goto_level's
+    win).  C agrees: end.c's endings are ASCENDED / ESCAPED / DIED,
+    and an empty level is just an empty level."""
     hero, sword = _hero_with_sword()
     g = _typed(PM_GOBLIN, hp=1, max_hp=1)
     w = make_world(hero=hero, monsters=[g])
@@ -121,11 +126,11 @@ def test_demo_weapon_kill_gives_victory():
     # ration die (C refills even dead monsters -- allmain.c 234)
     ev = step(w, MoveCommand(1, 0), SeqRng(1, 6, 0))
     assert not g.alive
-    assert w.over
+    assert not w.over
     assert any(
         isinstance(e, DeathEvent) and e.target == g.id and e.by == "player" for e in ev
     )
-    assert any(isinstance(e, GameOverEvent) and e.victory for e in ev)
+    assert not any(isinstance(e, GameOverEvent) for e in ev)
 
 
 # ------------------------------------------------------------

@@ -43,14 +43,18 @@ import pytest
 
 from core import display
 from core.commands import (
+    KickCommand,
     ListCommand,
     MoveCommand,
+    OfferCommand,
     PayCommand,
     PickupCommand,
+    PrayCommand,
     SearchCommand,
     StairsCommand,
     SwapCommand,
     TakeOffAllCommand,
+    TalkCommand,
     TwoWeaponCommand,
     WaitCommand,
 )
@@ -363,12 +367,40 @@ def test_the_key_map(key, expected):
 
 
 def test_an_unbound_key_is_not_a_turn():
-    """None, not a wait: a mistyped key redraws the same frame.  '#pray'
-    is not a typo though -- '#' is C's extended-command prefix
-    (doextcmd(), cmd.c 455/1675) and this front-end wires none of those
-    up yet."""
-    for key in ("Y", "zz", "", "F5", "Escape", "#pray"):
+    """None, not a wait: a mistyped key redraws the same frame.  The
+    '#' extended commands (C: doextcmd(), cmd.c 455/1675) ARE wired up
+    now: '#pray' / '#offer' / '#talk' are one-stroke commands, and
+    '#kick' / '#loot' return None here because their question is the
+    shared ladder's (prompts.ask -- the direction question opens,
+    Game.reply answers it)."""
+    for key in ("Y", "zz", "", "F5", "Escape", "#kick", "#loot"):
         assert server.command_for_key(key) is None
+
+
+def test_the_extended_commands_reach_the_web_port():
+    """The C extended commands (do_extcmd) work in the browser too:
+    #pray / #offer / #talk are one-stroke commands, and #kick opens the
+    shared DIRECTION question (its answer is a KickCommand -- the same
+    ladder the console's '#kick' runs)."""
+    assert server.command_for_key("#pray") == PrayCommand()
+    assert server.command_for_key("#offer") == OfferCommand()
+    assert server.command_for_key("#talk") == TalkCommand()
+    # '#kick' is prompts.ask's row (like '#loot'): the DIRECTION
+    # question the shared ladder answers with a KickCommand
+    q = prompts.ask("#kick")
+    assert q is not None and q.want == prompts.DIRECTION
+    outcome = prompts.reply(make_world(), q, "l")
+    assert outcome.command == KickCommand(1, 0)
+    # and through a real Game: one POST opens the question, the next
+    # kicks (the turn is spent)
+    game = server.Game(DEMO)
+    turn = game.world.turn
+    frame = game.apply("#kick")
+    assert game.world.turn == turn
+    assert frame["prompt"]["kind"] == prompts.DIRECTION
+    frame = game.apply("l")
+    assert game.world.turn == turn + 1
+    assert frame["prompt"] is None
 
 
 # ============================================================
@@ -699,6 +731,68 @@ def test_an_unbound_key_costs_no_turn():
     game.apply("Y")
     assert game.world.turn == turn
     assert game.state()["turn"] == turn
+
+
+def _chest(game: server.Game, pos) -> Item:
+    """A floor chest at ``pos`` (a real OBJECTS row, built like the
+    test_pickup_loot fixtures) -- the ``#loot`` ladder's target.  The
+    fixture's REAL weight is stamped on it (the house rule: an
+    ordinary chest's loot is draw-free, but the capacity check reads
+    owt)."""
+    from core.objects import OBJECTS, ObjType
+    from core.mkobj import coarse_otype, weight
+
+    otyp = int(ObjType.CHEST)
+    row = OBJECTS[otyp]
+    it = Item(
+        id="chest_0",
+        otype=coarse_otype(otyp),
+        name=row.name,
+        otyp=otyp,
+        oclass=int(row.oclass),
+        dknown=True,
+        pos=pos,
+    )
+    it.owt = weight(game.world, it)
+    game.world.items[it.id] = it
+    return it
+
+
+def test_loot_opens_the_direction_then_the_action_question():
+    """C: '#loot' -> doloot (src/pickup.c 2169; PLAN-PICKUP.md phase
+    C): one POST opens C's getdir (the shared ladder's question), the
+    next names the square, and the floor container there opens C's
+    use_container menu -- "look / take out / put in", C's own menu
+    letters.  No turn is spent until the action is answered."""
+    game = server.Game(DEMO)
+    turn = game.world.turn
+    x, y = game.world.hero.pos
+    _chest(game, (x + 1, y))
+    frame = game.apply("#loot")
+    assert game.world.turn == turn
+    assert frame["prompt"]["kind"] == prompts.DIRECTION
+    frame = game.apply("l")
+    assert game.world.turn == turn
+    assert frame["prompt"]["kind"] == prompts.ITEM
+    assert frame["prompt"]["text"].startswith("What do you want to do with it?")
+    assert [c["key"] for c in frame["prompt"]["choices"]] == ["l", "o", "i"]
+    game.apply("l")
+    # the look-inside arm spent the turn (the ECMD_TIME of
+    # use_container) and the question is over
+    assert game.state()["turn"] == turn + 1
+    assert game.state()["prompt"] is None
+
+
+def test_loot_on_an_empty_square_is_refused_and_costs_no_turn():
+    """C: doloot_core answers the empty square itself (pickup.c 2339,
+    "You have to be at a container to loot it.")."""
+    game = server.Game(DEMO)
+    turn = game.world.turn
+    game.apply("#loot")
+    frame = game.apply("h")  # west: no chest there
+    assert game.world.turn == turn
+    assert game.state()["prompt"] is None
+    assert "You have to be at a container to loot it." in frame["messages"]
 
 
 def test_nothing_is_applied_after_the_game_ended():
