@@ -64,6 +64,7 @@ YOU_FIELDS = (
     "uedibility",
     "polymorph_timer",
     "rehumanized",
+    "spells",  # C: svs.spl_book[] (the spellbook study wave, spell.c 393-436)
     "twoweap",
     "skills",
     "intrinsics",

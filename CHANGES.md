@@ -5,6 +5,53 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Post-wave: reading a SPELLBOOK puts its spell in the hero's
+## spell memory (3050 green)
+
+**Why:** user request -- reading a carried spellbook in the demo did
+nothing (the ReadCommand went to `read_scroll`, which refused a
+non-scroll with "You don't have such a scroll.").  C's `doread`
+(read.c 609-611) hands every SPBOOK_CLASS object to `study_book`
+(spell.c 468-620) / `learn()` (356-463) BEFORE seffects / useup:
+the read adds the spell to the hero's spell memory (`svs.spl_book[]`)
+and the book is NEVER used up.
+
+**What landed:**
+
+1. **The spell memory (`core/types.py`):** `SpellMem` (C: struct
+   spl_book, spell.h -- sp_id / sp_lev / known) and `You.spells` --
+   the MAXSPELL (8)-slot list, filed in BOTH frozen lists
+   (test_monster_shape's YOU_FIELDS + conftest's, same-commit rule).
+   `core.spells.known_spells()` is the docast-side read (the 'Z'
+   memorised-spell menu wave will build on it).
+2. **The read route (`core/scrolls.py`):** `read_book()` is the
+   study_book / learn collapse -- the C scan (first slot with the
+   spell, else the first free one), C's lines (`You learn "magic
+   missile".` for slot 0, `You add "cone of cold" to your
+   repertoire, as 'b'.` after), the re-read refresh arm, the
+   makeknown bookkeeping through the discovery choke point, the
+   blank-book line, and the monster-reader silly_thing refusal.
+   The path is DRAW-FREE (the demo hero's read_ability 22 > C's 20;
+   the cursed too-hard arm draws nothing), so the empty-SeqRng
+   tripwire holds.  `read_scroll`'s not-found arm routes a carried
+   BOOK to `read_book` (C's read_ok offers both classes, 315-325 --
+   so the console's `r<letter>` and the web port's read prompt need
+   NO change: the ReadCommand is the same command).  Named skips
+   (no ledger rows -- the port's read_book is the collapsed port):
+   the multi-turn nomul occupation + delay, the spestudied /
+   MAX_SPELL_STUDY fade, the cursed_book arm, the dull-book sleep,
+   the exercise(A_WIS) calls, the spellknow bookkeeping.
+3. **Shape scanner (`tests/test_monster_shape.py`):** the bare-access
+   scan now skips import lines -- a dotted `from .spells import`
+   module path reads as a `.spells` field access otherwise (the
+   scanner's own lesson: the dotted-module false positive).
+4. **Tests:** the NEW tests/test_read_book.py (9 pins: the new-spell
+   arm + no useup + the level record, the 'b' letter arm, the refresh
+   arm, the makeknown book, the blank book, the monster refusal, the
+   step route + the scroll-route control, the prompts-ladder route).
+   One mutation check (the learn-arm write neuted: 4 pins caught).
+   3041 -> 3050 green, mypy / flake8 / black clean.
+
 ## Post-wave: the demo ends at the BOTTOM level, and the extended
 ## commands (#kick / #loot / #talk / #pray / #offer) work in BOTH
 ## front-ends (3041 green)

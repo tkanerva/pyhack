@@ -1,0 +1,213 @@
+"""Tests for the spellbook half of doread (core.scrolls.read_book).
+
+C ground truth: ``doread`` (read.c 330-648) hands EVERY SPBOOK_CLASS
+object to ``study_book`` (609-611) BEFORE seffects / useup, so reading
+a spellbook never consumes it and never runs a scroll effect.
+``study_book`` (spell.c 468-620) sets up the multi-turn study and
+``learn()`` (356-463) does the work:
+
+* the spell-memory scan (393-395 / 562-564): the first slot whose
+  ``spellid(i)`` is the book's type, else the first ``NO_SPELL`` slot;
+* a NEW spell (414-436): ``svs.spl_book[i]`` is filled with the book's
+  otyp + oc_level, and the hero is told -- ``You("learn %s.")`` with no
+  letter for the FIRST spell (430-431), ``You("add %s to your
+  repertoire, as '%c'.")`` for every later slot (434-435);
+* a book whose spell is ALREADY memorised (399-413): the refresh arm
+  ("knowledge ... restored / keener" + incrnknow) -- the port's
+  spellknow bookkeeping is a named skip, so the re-read is the bare
+  re-learn line;
+* ``makeknown((int) booktype)`` (438-448) -- the book's type name is
+  discovered by the read itself.
+
+The port collapses C's multi-turn ``nomul`` occupation and the
+dull-book sleep arm to one turn (documented in read_book's docstring),
+and the whole path is DRAW-FREE for the demo hero (read_ability 22 at
+INT 15 / level 1; the cursed too-hard arm draws nothing) -- the empty
+SeqRng tripwire holds on every arm below.
+"""
+
+from core import ReadCommand, step
+from core.events import MessageEvent
+from core.invent import addinv, type_name_known
+from core.objects import ObjClass, ObjType
+from core.scrolls import read_book
+from core.spells import known_spells
+from core.types import (
+    Item,
+    ObjectType,
+    ScrollType,
+    SpellType,
+    World,
+    you,
+)
+from conftest import SeqRng, make_monster, make_world
+
+
+def _book(
+    w: World, spell, otyp=ObjType.SPE_MAGIC_MISSILE.value, name="book of magic missile"
+):
+    """A real-otyp spellbook in the hero's pack (the demo kit's shape).
+    addinv assigns the inventory letter (the getobj answer the prompt
+    pin reads)."""
+    book = Item(
+        id="book_0",
+        otype=ObjectType.BOOK,
+        name=name,
+        otyp=otyp,
+        oclass=ObjClass.SPBOOK.value,
+        spell_type=spell,
+        spe=5,
+    )
+    addinv(w, "player", book)
+    return book
+
+
+def test_read_book_adds_the_spell_to_the_memory():
+    """C 425-436: a new spell joins the repertoire, the FIRST slot
+    (C's `!i` arm, 430-431) carries no letter."""
+    w = make_world()
+    book = _book(w, SpellType.MAGIC_MISSILE)
+    ev = read_book(w, "player", book.id, SeqRng())  # draw-free path
+    assert ev == [MessageEvent('You learn "magic missile".')], [str(e) for e in ev]
+    mem = you(w.hero).spells
+    assert mem[0] is not None and mem[0].sp_id is SpellType.MAGIC_MISSILE
+    assert mem[0].sp_lev == 2  # the magic missile row's level (SPELL row)
+    assert known_spells(w) == [SpellType.MAGIC_MISSILE]
+    # C: the book is NEVER used up (doread returns through study_book,
+    # 609-611 -- before the useup at 636-646)
+    assert w.items["book_0"] is book and book.carrier == "player"
+    assert book.spe == 5
+
+
+def test_the_second_spell_names_its_letter():
+    """C 434-435: every slot after the first says "add ... as 'b'."
+    (the first spell is always 'a', so no letter is mentioned)."""
+    w = make_world()
+    b1 = _book(w, SpellType.MAGIC_MISSILE)
+    read_book(w, "player", b1.id, SeqRng())
+    b2 = Item(
+        id="book_1",
+        otype=ObjectType.BOOK,
+        name="book of cone of cold",
+        otyp=ObjType.SPE_CONE_OF_COLD.value,
+        oclass=ObjClass.SPBOOK.value,
+        spell_type=SpellType.CONE_OF_COLD,
+        spe=5,
+    )
+    addinv(w, "player", b2)
+    ev = read_book(w, "player", b2.id, SeqRng())
+    assert ev == [
+        MessageEvent("You add \"cone of cold\" to your repertoire, as 'b'.")
+    ], [str(e) for e in ev]
+    assert known_spells(w) == [SpellType.MAGIC_MISSILE, SpellType.CONE_OF_COLD]
+
+
+def test_rereading_a_known_book_is_the_refresh_arm():
+    """C 399-413: the spell is already in memory -- the refresh arm.
+    The port's spellknow bookkeeping is a named skip, so the line is
+    the bare re-learn; the memory does NOT grow a second slot."""
+    w = make_world()
+    book = _book(w, SpellType.HEALING)
+    read_book(w, "player", book.id, SeqRng())
+    ev = read_book(w, "player", book.id, SeqRng())
+    assert ev == [MessageEvent("You learn healing again.")], [str(e) for e in ev]
+    assert known_spells(w) == [SpellType.HEALING]
+    # and still no useup (C: doread never consumes a book)
+    assert book.carrier == "player"
+
+
+def test_the_read_discovers_the_book_type():
+    """C 438-448: makeknown((int) booktype) -- the read itself marks
+    the book's type name known (the discovery choke point's book)."""
+    w = make_world()
+    book = _book(w, SpellType.MAGIC_MISSILE)
+    assert not type_name_known(w, book.otyp)
+    read_book(w, "player", book.id, SeqRng())
+    assert type_name_known(w, book.otyp)
+
+
+def test_a_book_without_a_spell_is_blank():
+    """C 506-510: "This spellbook is all blank." -- the port's
+    SpellType carries no blank-paper member, so an untagged book is
+    the blank one; the memory stays empty."""
+    w = make_world()
+    book = _book(w, None, name="blank book")
+    ev = read_book(w, "player", book.id, SeqRng())
+    assert ev == [MessageEvent("This spellbook is all blank.")], [str(e) for e in ev]
+    assert known_spells(w) == []
+
+
+def test_a_monster_reader_gets_the_silly_thing():
+    """C's read_ok getobj callback is the hero's own (read.c
+    315-325); a monster never studies -- a direct call gets the
+    silly_thing line (558-561) and the memory is untouched."""
+    w = make_world(monsters=[make_monster("goblin")])
+    goblin = w.actors["goblin_0"]
+    book = Item(
+        id="book_g",
+        otype=ObjectType.BOOK,
+        name="book of magic missile",
+        otyp=ObjType.SPE_MAGIC_MISSILE.value,
+        oclass=ObjClass.SPBOOK.value,
+        spell_type=SpellType.MAGIC_MISSILE,
+        carrier=goblin.id,
+    )
+    w.items[book.id] = book
+    w.actors[goblin.id].inventory.append(book)
+    ev = read_book(w, goblin.id, book.id, SeqRng())
+    assert ev == [MessageEvent("That is a silly thing to read.")], [str(e) for e in ev]
+    assert known_spells(w) == []
+
+
+def test_the_step_read_command_routes_a_book():
+    """The demo's read dispatch: ReadCommand over a CARRIED book goes
+    through read_book (the step's ReadCommand arm -> read_scroll ->
+    the SPBOOK_CLASS route, read.c 609-611) -- the spell lands and no
+    scroll message is printed."""
+    w = make_world()
+    book = _book(w, SpellType.MAGIC_MISSILE)
+    ev = step(w, ReadCommand(book.id), SeqRng())
+    assert MessageEvent('You learn "magic missile".') in ev, [str(e) for e in ev]
+    assert not any(
+        "scroll" in str(e).lower() for e in ev if isinstance(e, MessageEvent)
+    ), [str(e) for e in ev]
+    assert known_spells(w) == [SpellType.MAGIC_MISSILE]
+    assert book.carrier == "player" and book.spe == 5
+
+
+def test_the_step_read_command_keeps_the_scroll_route():
+    """The control: the same ReadCommand over a carried scroll still
+    reads the scroll (the route above is book-only)."""
+    w = make_world()
+    scroll = Item(
+        id="scr_0",
+        otype=ObjectType.SCROLL,
+        name="blank paper",
+        otyp=ObjType.SCR_BLANK_PAPER.value,
+        oclass=ObjClass.SCROLL.value,
+        # the port's read dispatch reads ScrollType (C: the otyp switch);
+        # a hand-built item without the tag answers "nothing to read"
+        scroll_type=ScrollType.BLANK_PAPER,
+    )
+    addinv(w, "player", scroll)
+    ev = step(w, ReadCommand(scroll.id), SeqRng())
+    assert MessageEvent("This scroll seems to be blank.") in ev, [str(e) for e in ev]
+    assert known_spells(w) == []
+
+
+def test_the_prompt_letter_routes_a_book_to_read():
+    """The shared getobj ladder (ui.prompts): the 'r' read prompt
+    accepts the spellbook (read_ok offers SCROLL_CLASS + SPBOOK_CLASS,
+    read.c 315-325) and its answer IS the ReadCommand -- the front-end
+    needs no change for the book route to reach the core."""
+    from ui import prompts
+
+    w = make_world()
+    book = _book(w, SpellType.MAGIC_MISSILE)
+    question = prompts.ask("r")
+    assert question is not None
+    outcome = prompts.reply(w, question, book.invlet)
+    assert outcome.command == ReadCommand(book.id), outcome
+    # the cast prompt's callback still offers the same book (the 'Z'
+    # menu wave reads the memorised list, not the pack)
+    assert prompts.cast_ok(book)

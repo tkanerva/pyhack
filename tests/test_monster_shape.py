@@ -123,6 +123,7 @@ YOU_FIELDS = [
     "uedibility",  # C: u.uedibility (the food-detection wave, detect.c 519)
     "polymorph_timer",  # C: u.mtimedone (the polymorph wave, polyself.c 813)
     "rehumanized",  # the form-death rehumanize flag (the polymorph wave, decision 6)
+    "spells",  # C: svs.spl_book[] (the spellbook study wave, spell.c 393-436)
     "twoweap",
     "skills",
     "intrinsics",
@@ -257,6 +258,15 @@ def _bare_hero_field_accesses(path: pathlib.Path):
     # `=` that follows its closing paren (the Wave-121 lesson's
     # inverse -- an alias is data flow the tokenizer cannot see, so the
     # assignment site is the only place it can be checked).
+    # the import lines: a dotted module path (`from .spells import`,
+    # `import core.spells`) puts a `.FIELD` token pair on the line
+    # without a hero field being read -- the line is not an access.
+    # (A real `.spells` access never shares a line with `import`.)
+    import_lines = {
+        t.start[0]
+        for t in toks
+        if t.type == tokenize.NAME and t.string in ("import", "from")
+    }
     aliases = set()
     for i, t in enumerate(toks):
         if not (t.type == tokenize.NAME and t.string == "you"):
@@ -289,12 +299,10 @@ def _bare_hero_field_accesses(path: pathlib.Path):
             continue
         if not (toks[i - 2].type == tokenize.OP and toks[i - 2].string == ")"):
             # the alias arm: the receiver is a local aliased from you()
-            if (
-                toks[i - 2].type == tokenize.NAME
-                and toks[i - 2].string in aliases
-            ):
+            if toks[i - 2].type == tokenize.NAME and toks[i - 2].string in aliases:
                 continue
-            bad.append((t.start[0], t.string))
+            if t.start[0] not in import_lines:
+                bad.append((t.start[0], t.string))
             continue
         depth = 0
         j = i - 2
@@ -307,7 +315,8 @@ def _bare_hero_field_accesses(path: pathlib.Path):
                     break
             j -= 1
         if j < 1 or toks[j - 1].type != tokenize.NAME or toks[j - 1].string != "you":
-            bad.append((t.start[0], t.string))
+            if t.start[0] not in import_lines:
+                bad.append((t.start[0], t.string))
     return bad
 
 

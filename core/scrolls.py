@@ -535,6 +535,18 @@ SKIP: wield.c 922-1053 -- needs worm-crysk -- chwepon's worm-tooth / crysknife t
   `hcolor(NH_RED / NH_PURPLE)` colour words are literals here (fixed
   colours, not object-dependent): "glow purple" / "red glow" / "red"
 
+- spellbooks: reading one goes to `study_book` (spell.c 468-620 --
+  C's `doread` hands every SPBOOK_CLASS object to it, read.c 609-611)
+  instead of seffects(): the `read_book` entry below adds the spell to
+  the hero's spell memory (`You.spells`, C: svs.spl_book[]), collapsed
+  to C's `learn()` (spell.c 356-463) -- one study per read, the
+  spellbook is NEVER used up, the `spestudied` counter / the
+  MAX_SPELL_STUDY fade / the cursed `cursed_book` / the polymorphed
+  books are named skips, and C's multi-turn `nomul` occupation and the
+  dull-book sleep arm collapse to one turn (no occupations in the demo
+  read path yet).  A monster reader gets C's silly_thing refusal
+  (read.c 558-561: the getobj prompt is the hero's)
+
 Draw-order discipline: every rng draw is an inline `_rn2()` / the
 `rules.roll` rnd() site, in C order, so SeqRng tests audit the C
 branches one for one.  No draw happens for a scroll that produces no
@@ -625,6 +637,9 @@ from .types import (
     MmFlags,
     ObjectType,
     ScrollType,
+    SpellMem,
+    SpellType,
+    MAXSPELL,
     TerrainType,
     World,
     is_obstructed,
@@ -654,6 +669,20 @@ def _find_scroll(world: World, monster_id: str, item_id: str) -> Optional[Item]:
     if item is None or item.otype != ObjectType.SCROLL or item.carrier != monster_id:
         return None
     return item
+
+
+def _book_name(book: Item) -> str:
+    """C: OBJ_NAME(objects[book->otyp]) in splname's quoted form.
+
+    The port's `Item.name` carries the row's name (the demo kit's books
+    are named "book of magic missile"), so the quoted form drops a
+    leading "book of" -- splname reads C's own "spellbook of magic
+    missile", and the C line would double the word (the objnam.c 269
+    precedent).  A hand-built fixture name stays as-is."""
+    name = book.name
+    if name.startswith("book of "):
+        name = name[8:]
+    return f'"{name}"'
 
 
 def _yname(mon: Monster, item: Item) -> str:
@@ -3591,16 +3620,130 @@ def _seffect_stinking_cloud(
 # ------------------------------------------------------------
 
 
+def read_book(world: World, monster_id: str, item_id: str, rng) -> List[Event]:
+    """C: doread's spellbook half -- the `study_book` / `learn`
+    collapse (spell.c 468-620 / 356-463; doread 609-611 hands every
+    SPBOOK_CLASS object to study_book).
+
+    The read adds the book's spell to the hero's spell memory
+    (`You.spells`, C: svs.spl_book[]) and the book is NEVER used up --
+    C's doread returns through study_book before the useup at 636-646,
+    which is why the scroll's own consume below is skipped for it.
+
+    The demo collapses (documented, not bugs):
+
+    - one read = one study (C's multi-turn `nomul` occupation, the
+      `delay` countdown of C 364-382 / 537-559 / 605-610, and the
+      `nomovemsg` resume line are not ported -- there is no book
+      occupation in the demo read path yet);
+    - the cursed `cursed_book` too-hard arm (605-620) and the
+      `spestudied` counter's MAX_SPELL_STUDY fade are named skips
+      (no Item.spestudied); the refresh question of C 565-573 stays
+      C's yes-answer -- re-study, no draw (the spell is already in
+      memory, so a re-read is the "knowledge ... restored" arm);
+    - the dull-book sleep arm (474-494) and the `exercise(A_WIS)`
+      calls (383 / 412) are named skips (no exercise system);
+    - `makeknown(booktype)` (438-448) rides the discovery choke point
+      as a DiscoveryEvent, exactly like the stinking-cloud disclosure
+      line's learnscrolltyp.
+
+    Draw-free on every reachable arm (the demo hero's INT 15 + level 1
+    gives a read_ability of 22, above C's 20; a cursed book is the one
+    too_hard arm and it draws nothing) -- the empty-SeqRng tripwire
+    stays intact.  A monster reader never reaches here: C's getobj
+    prompt is the hero's, and the port's front-ends only ask for the
+    hero's pack (a direct call gets C's silly_thing refusal, 558-561)."""
+    item = world.items.get(item_id)
+    if item is None or item.otype != ObjectType.BOOK or item.carrier != monster_id:
+        return [MessageEvent("You don't have such a book.")]
+    mon = world.actors[monster_id]
+    if not mon.is_hero:
+        # C: the read_ok getobj callback is the hero's own (read.c
+        # 315-325, 558-561) -- a monster is never asked what to read
+        return [MessageEvent("That is a silly thing to read.")]
+    spell = item.spell_type
+    if spell is None:
+        # C 506-510: "This spellbook is all blank."  (the port's
+        # SpellType carries no blank-paper member -- an untagged book
+        # IS the blank one)
+        return [MessageEvent("This spellbook is all blank.")]
+    events: List[Event] = []
+    mem = you(mon).spells
+    # C's spell-memory scan (learn 393-395 / study_book 562-564):
+    # the first slot with the spell already, else the first free one
+    idx: Optional[int] = None
+    found = False
+    for i, entry in enumerate(mem):
+        if entry is not None and entry.sp_id == spell:
+            idx = i
+            found = True
+            break
+        if entry is None and idx is None:
+            idx = i
+    if idx is None or idx >= MAXSPELL:
+        # C: impossible("Too many spells memorized!") -- unreachable
+        # while MAXSPELL == len(You.spells) (the port's own tripwire)
+        return [MessageEvent("You have too many spells memorized!")]
+    if found:
+        # C 399-413: already memorized -- the refresh arm (the
+        # "keener / restored" know-state has no spellknow bookkeeping
+        # yet: the bare re-learn line is the port's)
+        events.append(MessageEvent(f"You learn {spell_name(spell)} again."))
+    else:
+        # C 425-436: a NEW spell joins the repertoire
+        mem[idx] = SpellMem(sp_id=spell, sp_lev=spell_level(spell))
+        # C 430-435: the first is always 'a' -- no letter mentioned
+        letter = chr(ord("a") + idx) if idx > 0 else ""
+        events.append(
+            MessageEvent(
+                f"You learn {_book_name(item)}."
+                if idx == 0
+                else f"You add {_book_name(item)} to your repertoire, as '{letter}'."
+            )
+        )
+    # C 438-448: makeknown((int) booktype) -- the discovery choke point
+    if not type_name_known(world, item.otyp):
+        process_events(
+            world,
+            [DiscoveryEvent(otyp=item.otyp, mark_known=True, mark_encountered=True)],
+            rng,
+        )
+    return events
+
+
+def spell_name(st: SpellType) -> str:
+    """The spell's name as the learn lines spell it (magic missile)."""
+    return st.name.lower().replace("_", " ")
+
+
+def spell_level(st: SpellType) -> int:
+    """C: objects[booktype].oc_level -- the book row's spell level
+    (the SPELL() macro's `level` slot, objects_defs._spell's oc2)."""
+    from .spells import SPELL_LEVELS  # local import: spells imports this module
+
+    return SPELL_LEVELS.get(st, 1)
+
+
 def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]:
     """C: doread (src/read.c): read a scroll and apply its effect.
 
     The scroll is consumed except SCR_BLANK_PAPER (C: doread skips
-    useup for it).  Returns the events (the "you read the scroll"
-    line, the effect's message lines, and any status / teleport
-    events the effect produces).
+    useup for it) -- and except a spellbook, which never goes through
+    here at all: C's doread hands the SPBOOK_CLASS object to
+    study_book (609-611) before seffects, so a carried book routes to
+    `read_book` above (the port's read dispatch; C's read_ok getobj
+    callback offers both classes).  Returns the events (the "you read
+    the scroll" line, the effect's message lines, and any status /
+    teleport events the effect produces).
     """
     item = _find_scroll(world, monster_id, item_id)
     if item is None:
+        # C: doread's SPBOOK_CLASS arm (read.c 609-611) -- the demo
+        # front-ends route a carried book here with the same command
+        # (read_ok offers scrolls AND spellbooks, 315-325)
+        book = world.items.get(item_id)
+        if book is not None and book.otype == ObjectType.BOOK:
+            return read_book(world, monster_id, item_id, rng)
         return [MessageEvent("You don't have such a scroll.")]
     st = item.scroll_type
     if st is None:

@@ -13,6 +13,23 @@ still bind.
 
 ## 2. Status
 
+**Post-wave (user request, not a feature wave):** reading a carried
+SPELLBOOK now works -- `core/scrolls.read_book` is the collapsed
+`study_book` / `learn()` (spell.c 468-620 / 356-463; doread's
+SPBOOK_CLASS route, read.c 609-611): the spell joins the hero's
+spell memory (`You.spells`, the new MAXSPELL(8) `SpellMem` slot
+list -- filed in test_monster_shape's YOU_FIELDS + conftest's in
+the same wave) and the book is NEVER used up; the path is DRAW-FREE
+(read_ability 22 at the demo's INT 15 / level 1) so the empty-SeqRng
+tripwire holds.  `read_scroll`'s not-found arm routes a carried BOOK
+to it, so BOTH front-ends' read prompt (`r<letter>` / the web read
+question -- read_ok offers scrolls AND spellbooks) needed NO change.
+`core.spells.known_spells()` is the docast-side read the next 'Z'
+memorised-spell-menu wave builds on.  The bare-access shape scanner
+gained the import-line skip (a dotted `from .spells import` read as
+a `.spells` field access).  9 new pins (tests/test_read_book.py),
+one mutation check (4 caught).  3041 -> **3050 green**.
+
 **Post-wave (user requests, not a feature wave):** the demo's
 "all monsters cleared" victory arm is GONE from `step._finish` --
 the ONLY victory is reaching the bottom level

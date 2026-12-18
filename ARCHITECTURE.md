@@ -298,7 +298,12 @@ details live in the PLAN-*.md files and the module docstrings):**
   stinking cloud — raise `NotImplementedError` (each names its C
   provenance and the machinery it waits for in the module docstring).
   The teleport collapses C's cursed level-teleport and the blessed
-  getpos destination to the random floor-tile set.
+  getpos destination to the random floor-tile set.  Reading a carried
+  SPELLBOOK routes to `read_book()` (the collapsed `study_book` /
+  `learn()`, spell.c): the spell joins the hero's spell memory
+  (`You.spells`, the `SpellMem` slot list) and the book survives —
+  C's doread never uses a book up (read.c 609-611); the draw-free
+  demo collapse is documented in the module docstring.
 - Rings (PLAN-RING.md, core/rings.py): donning / doffing a ring is a
   *producer* — `ring_on` / `ring_off` emit the `DiscoveryEvent` + the
   attribute messages, and the identity mutation (`Item.dknown` /

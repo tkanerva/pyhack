@@ -181,6 +181,22 @@ class SpellType(Enum):
     HEALING = auto()
 
 
+@dataclass
+class SpellMem:
+    """One memorised spell (C: struct spl_book, spell.h -- the
+    svs.spl_book[] entry a spellbook's study_book fills).
+
+    ``sp_id`` is the spell's type (C: sp_id, an otyp -- the port's
+    SpellType), ``sp_lev`` the spell's level as the book row carries it
+    (C: sp_lev, objects[booktype].oc_level -- read by docast's Pw
+    cost).  The ``known`` know-state (C: spellknow / incrnknow) is not
+    ported yet: a fresh study leaves it at C's 0."""
+
+    sp_id: "SpellType"
+    sp_lev: int = 1
+    known: int = 0
+
+
 class HungerState(IntEnum):
     """C: the hunger_state_types enum (include/hack.h, values kept
     exactly) -- the hero's hunger state `u.uhs`, computed by the
@@ -1041,6 +1057,10 @@ class Item:
 # (MAXULEV + 8 - ulevel).
 MAXULEV = 30
 
+# C: global.h / spell.h -- the hero's spell-memory size (C's
+# svs.spl_book[] is MAXSPELL entries; You.spells keeps the same count).
+MAXSPELL = 8
+
 
 @dataclass
 class Epri:
@@ -1269,6 +1289,15 @@ class You:
     # the same turn; a 0-hp hero is C's done(DIED) state either way.
     # Cleared by the next polymon / polyman (a fresh form change).
     rehumanized: bool = False
+    # C: svs.spl_book[] -- the hero's spell memory (the memorised
+    # spells a spellbook's study_book adds; spell.h's MAXSPELL slots).
+    # The port keeps the list ON the You extra (C holds it in the
+    # save-bag global, but the hero is the only reader: docast's
+    # spell menu, the Pw cost of the cast).  Written by
+    # core.scrolls.read_book (the doread study arm); read by
+    # core.spells.cast_spell's memorised-spell menu (the 'Z' menu
+    # wave).  The slot list starts all-empty.
+    spells: List[Optional[SpellMem]] = field(default_factory=lambda: [None] * MAXSPELL)
     # two-weapon combat mode (C: u.twoweap): the hero attacks with the
     # alternate weapon as well.  Written by core.wield (set_twoweap /
     # dotwoweapon) and silently cleared by core.worn.setworn when the

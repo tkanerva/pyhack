@@ -325,3 +325,20 @@ def cast_spell(
     # untouched) and processes only `pending` (the fireball's damage,
     # the heal) -- exactly once, never the applied stream.
     return events + process_events(world, pending, rng)
+
+
+# C: docast (spell.c 818-829) picks a *memorised* spell out of
+# svs.spl_book[] -- the port's You.spells, written by
+# core.scrolls.read_book (the doread study arm).  The hero-side menu
+# (`C` / 'c' over the memorised list, C's getspell) is the next wave's
+# work; the reader below is the menu's whole data source and is the
+# pin's observable that the study landed.
+def known_spells(world: World) -> List[SpellType]:
+    """C: docast's svs.spl_book[] walk -- the hero's memorised spells,
+    in slot order (empty slots skipped; C's spellid(i) == NO_SPELL
+    test)."""
+    hero = world.hero
+    # the walk reads the memory through the accessor (the shape
+    # scanner's bare-access rule: a .spells read must sit on a literal
+    # you(...) call, never an alias)
+    return [m.sp_id for m in you(hero).spells if m is not None]
