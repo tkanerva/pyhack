@@ -5,6 +5,72 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 139: the dogfood polyfood MANFOOD arm --
+## dog.c 1076-1079 (2892 green)
+
+**Why:** HANDOFF §5 item 0's next arm: dogmove's
+`SKIP: dog.c 1076-1079 -- needs poly` (the polyfood MANFOOD arm of
+C's `dogfood`, dog.c 1076-1079: `else if (polyfood(obj) &&
+mon->mtame > 1 && !starving) return MANFOOD;` -- "avoid polymorph
+unless starving or abused (in which case the pet will consider it for
+a chance to become more powerful)").  The arm was the LAST gate that
+kept a pet from ever CHOOSING a polyfood corpse; with the Wave-137
+`_m_consume_obj` newcham delegate live, a pet that ranks the corpse
+MANFOOD eats it -- and CHAMs through the same delegate (C 343 ->
+mon.c 1421 / 1427-1431).
+
+**What landed:**
+
+1. **The arm** (`core/dogmove.py`'s `dogfood`): the C 1076-1079
+   `else if` between the POISON arms and the vegan arm --
+   `monmove._polyfood(item)` (the SAME AD_POLY-row predicate
+   mon.c 1421's consume arm cham's on; the port's `_polyfood`
+   docstring records the cham-table approximation) + the
+   `mon.mtame > 1` (C's "abused" half -- a freshly tamed pet does
+   NOT consider it) + `not starving` gates, returning MANFOOD.
+   The cham itself is the delegate's: `dog_eat`'s consume arm
+   (C 343) runs `_m_consume_obj`, whose polyfood arm (Wave 137)
+   CHAMs the pet behind the `can_polymorph` gate.
+2. **Tests** (suite 2889 -> **2892 green**, three new pins in
+   `tests/test_dogeat.py`): the rank pin (the genetic-engineer
+   corpse is MANFOOD for a mtame-2 pet, CADAVER for a fresh mtame-1
+   pet and for a starving one -- C's own disjuncts); the end-to-end
+   cham pin (the in-sight shape: the `_fill_sight` + IN_SIGHT recipe,
+   the dog cham's into the giant ant -- preset 0, the same fixture
+   fact as test_meat's cham pins -- carrying C's "turns into a giant
+   ant!" NC_SHOW_MSG line; the pet SURVIVES: the ant's m_lev-0 HP
+   floor roll + the fraction cap keep it alive, so the tripwire is
+   the cham's WORLD state, not the death break); the refusal twin
+   (the Wave-137 DRAW-FREE-stream shape: the whole band genocided,
+   the one-preset stream is the tripwire).  The fixture needed a
+   NEW helper (`_pet_resisting_poison`, the `dataclasses.replace`
+   shape): the genetic engineer row carries M1_POIS too, so C
+   1073-1074's `poisonous && !resists_poison` POISON arm fires FIRST
+   unless the eater's row carries MR_POISON.
+3. **Mutation check (the Wave-134/132 strengthened-pin lesson,
+   twice):** the arm-neuter mutation (`if False and ...`) was caught
+   by the rank pin alone at first -- the cham pin SURVIVED (its
+   `not died` assert is masked: a neutered pet never cham's, and a
+   cham that survives is silent too on the out-of-sight fixture).
+   The pin was STRENGTHENED with the in-sight recipe + the NC_SHOW_MSG
+   line assert; the neuter then failed BOTH pins.  Restore -> green.
+4. **Ledger: 1659 -> 1657 rows** (TWO closed: `dog.c 1076-1079 --
+   needs poly` sat in the function docstring's SKIP block AND at the
+   code site -- count occurrences, never C spans), tokens UNCHANGED
+   at 422 (`poly` stays alive -- the dogmove vampshifter rows
+   (1093-1096 / 811-820, the missing `cham` field -- likely named
+   divergences) + mthrowu / invent are still open).  `LANDED_SYSTEMS`
+   UNCHANGED -- deliberately, same rule (the per-module arms are not
+   all closed yet).
+5. **Paperwork:** this entry, PLAN-POLYMORPH's status header,
+   ARCHITECTURE.md queue item 4, done/README.md's PLAN-POLYMORPH row.
+
+**Next** (HANDOFF §5): mthrowu's `m_lined_up` concealment arm
+(monmove.c 1385-1389) and invent's weight_cap arms (hack.c
+4313-4323); the dogmove vampshifter rows close as named divergences
+(no `cham` field in the table); when the last closes, `polymorph` /
+`poly` enter `LANDED_SYSTEMS`.
+
 ## Wave 138: the monmove / meatobj polymorph re-read arms --
 ## mon.c 1636-1638 / 1717-1718 (2889 green)
 

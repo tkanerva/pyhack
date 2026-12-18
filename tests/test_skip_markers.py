@@ -80,6 +80,13 @@ def test_the_ledger_size_is_pinned():
         len(tokens),
         len(bad),
     )
+    # Wave 139 (the dogfood polyfood MANFOOD arm) CLOSED TWO rows:
+    # `dog.c 1076-1079 -- needs poly` (the function docstring's SKIP
+    # block + the code site) -- the arm now reads monmove._polyfood
+    # and the cham itself lands through the Wave-137 _m_consume_obj
+    # delegate.  The token count is UNCHANGED (the `poly` token stays
+    # alive through the remaining per-module Upolyd rows: the
+    # dogmove vampshifter rows / mthrowu / invent).
     # Wave 138 (the monmove / meatobj polymorph re-read arms) CLOSED
     # SIX rows: `mon.c 1636-1638 -- needs poly` (meatobj's cham
     # re-read: prose + function docstring + code site) and
@@ -112,7 +119,7 @@ def test_the_ledger_size_is_pinned():
     # are the new tokens; luck / caitiff / utrap-type / encumber-msg
     # already existed) and _missum's wake row, plus the loop's
     # passive / paralysis call sites.
-    assert len(skips) == 1659 and len(tokens) == 422 and bad == [], facts
+    assert len(skips) == 1657 and len(tokens) == 422 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

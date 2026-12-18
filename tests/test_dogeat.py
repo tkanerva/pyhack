@@ -60,6 +60,24 @@ def _mon(kind: str, pos=(8, 4), **kw) -> Monster:
     )
 
 
+def _pet_resisting_poison(kind: str, **kw) -> Monster:
+    """A pet whose ROW carries MR_POISON (the dataclasses.replace shape
+    -- the row is frozen; mnum / mdata must be set TOGETHER, the
+    test_polymorph module-docstring rule).  The polyfood corpse pins
+    need it: the genetic engineer row carries M1_POIS too (C 1087's
+    own row), so C 1073-1074's `poisonous && !resists_poison` POISON
+    arm fires FIRST unless the eater resists."""
+    import dataclasses
+
+    from core.monst_defs import MR_POISON
+
+    ptr = dataclasses.replace(_row(kind), mresists=_row(kind).mresists | MR_POISON)
+    mon = _mon(kind, **kw)
+    mon.mnum = ptr.pmidx
+    mon.mdata = ptr
+    return mon
+
+
 def _typed(w, i, otyp: int, pos, quan=1, corpsenm=None) -> Item:
     """A real-OBJECTS-row floor item (the test_dogmove typed() shape)."""
     from core.mkobj import coarse_otype
@@ -454,6 +472,117 @@ def test_dog_move_walk_onto_tail_spends_three_lotteries():
     assert dog.pos == (9, 4)  # the food square
     assert "The Dog eats meatball." in _texts(events)
     assert meatball.id not in w.items
+
+
+# ------------------------------------------------------------
+# the dogfood polyfood MANFOOD arm (C: dog.c 1076-1079; the
+# polymorph wave's phase-E per-module arm, Wave 139)
+# ------------------------------------------------------------
+
+
+def test_polyfood_corpse_is_manfood_for_a_non_starving_pet():
+    """C 1076-1079: `else if (polyfood(obj) && mon->mtame > 1 &&
+    !starving) return MANFOOD;` -- a pet that has eaten at least twice
+    (mtame > 1, C's "abused" half) CONSIDERS a polyfood corpse even
+    though it is neither vegan nor its own race (the genetic-engineer
+    corpse is M1_HUMANOID -- the generic CADAVER arm would answer
+    otherwise for a carnivore).  The fixture is the SAME corpse row
+    the Wave-137/138 m_consume_obj cham pins use (the port's table
+    carries exactly ONE AD_POLY row -- the genetic engineer, row 211;
+    `_polyfood`'s AD_POLY-row approximation, mon.c 1421's predicate).
+    The starving disjunct: a starved pet (mhpmax_penalty > 0) skips
+    the arm and falls to the generic CADAVER (C 1088-1089) -- C's own
+    comment says a starving pet "will consider it for a chance to
+    become more powerful" through the OTHER arms.  Draws: ONE
+    obj_resists die each (the lottery; 99: no resist)."""
+    w = _world()
+    # the eater RESISTS poison (the row's MR_POISON): C 1073-1074's
+    # `poisonous(fptr) && !resists_poison(mon)` POISON arm must stay
+    # quiet -- the genetic engineer row carries M1_POIS too (the same
+    # row's AD_POLY attack is what polyfood reads)
+    dog = _pet_resisting_poison("dog", mtame=2)
+    corpse = _typed(
+        w, 1, int(O.CORPSE), (8, 5), corpsenm=PM_NAMES.index("genetic engineer")
+    )
+    assert dogmove.dogfood(w, dog, corpse, SeqRng(99)) == dogmove.MANFOOD
+    # a fresh pet (mtame == 1, C's gate is STRICTLY greater) falls
+    # through to the generic corpse arm
+    fresh = _pet_resisting_poison("dog", mtame=1)
+    assert dogmove.dogfood(w, fresh, corpse, SeqRng(99)) == dogmove.CADAVER
+    # a starving pet skips the arm too (the generic arm: CADAVER)
+    starving = _pet_resisting_poison("dog", mtame=2, mhpmax_penalty=2)
+    assert dogmove.dogfood(w, starving, corpse, SeqRng(99)) == dogmove.CADAVER
+
+
+def test_eat_polyfood_corpse_chams_the_pet():
+    """The end-to-end Wave-139 shape: a dog (mtame 2) eats a polyfood
+    corpse through `dog_eat` -- the reward-arm lottery ranks it
+    MANFOOD (dog.c 1078), the DOGFOOD reward arm stays quiet (the
+    invlet gate), and the consume's `_m_consume_obj` delegate (C 343 --
+    the Wave-137 GATED-DELEGATE arm) CHAMs the pet into the flat
+    band's first pick (the giant ant, preset 0 -- the same fixture
+    fact as test_meat's cham pins).  The hero SEES the pet (the
+    _fill_sight + IN_SIGHT recipe), so C's `vis ? NC_SHOW_MSG :
+    NO_NC_FLAGS` (mon.c 1414 / 1430) carries the "turns into a
+    giant ant!" line.  Draws: the reward lottery (99), the pick (0),
+    the ant's HP recompute (m_lev 0 -> the d(4,8) floor roll: 1, then
+    the all-ones boost -> 2; the fraction cap keeps the pet alive --
+    the extra presets are the newmonhp die's shape)."""
+    from core.monst_defs import PM_GIANT_ANT
+    from core.vision import IN_SIGHT
+
+    w = _world(hero=make_hero(pos=(8, 2), hp=25))
+    _fill_sight(w)
+    # the hero's IN_SIGHT view at the pet's square: the cham's
+    # canseemon read (mon.c 1414) sees the pet
+    w.vision.could_see[w.hero.pos[1]][w.hero.pos[0]] |= IN_SIGHT
+    dog = _pet_resisting_poison("dog", mtame=2)
+    w.actors[dog.id] = dog
+    corpse = _typed(
+        w, 1, int(O.CORPSE), (8, 4), corpsenm=PM_NAMES.index("genetic engineer")
+    )
+    events, died = dogmove.dog_eat(w, dog, corpse, 8, 4, SeqRng(99, 0, 1, 0, 1, 0, 1))
+    # the cham lands: newcham's HP recompute rolls the ant's d(m_lev, 8)
+    # (the m_lev-0 boost makes max_hp 2) and the fraction cap (the
+    # pet's full 8 over its old full 8) scales it to 2 -- the pet
+    # SURVIVES (the test_meat cham pin's shape).  The death-break is
+    # the same C 346 re-read the Wave-137/138 meatobj pins read through
+    # `res` (the port's dog_eat returns it as `died`); the cham is the
+    # ONLY observable that survives the arm-neuter mutation (a
+    # neutered pet never cham's -- the mnum assert is the tripwire)
+    assert not died
+    assert corpse.id not in w.items  # consumed
+    assert dog.mnum == PM_GIANT_ANT  # the cham landed
+    assert dog.name == "giant ant"  # newcham's rename
+    # the in-sight cham carries C's NC_SHOW_MSG line (the Wave-137/138
+    # in-sight shape -- the NO_NC_FLAGS refusal twin below is the
+    # out-of-sight fixture)
+    assert any("turns into a giant ant" in t for t in _texts(events))
+
+
+def test_eat_polyfood_corpse_genocided_pick_refuses_silently():
+    """The refusal twin (the Wave-137 DRAW-FREE-stream shape -- the
+    leftover-preset form SURVIVED that wave's neuter): the WHOLE band
+    is genocided, so the consume's `can_polymorph` gate refuses BEFORE
+    the pick draw -- the ONE-preset stream (the reward lottery only)
+    is the tripwire: a cham would spend the pick + HP draws and
+    IndexError.  The port's pick walk reads polyok only (NOT the
+    G_GENOD flag -- the Wave-137 lesson), so the genocide must cover
+    the whole band (range(0, 331))."""
+    from core.monst_defs import G_GENOD
+
+    w = _world(hero=make_hero(pos=(2, 2)))
+    dog = _pet_resisting_poison("dog", mtame=2)
+    w.actors[dog.id] = dog
+    for mndx in range(0, 331):
+        w.mon_state.mvitals[mndx].mvflags |= int(G_GENOD)
+    corpse = _typed(
+        w, 1, int(O.CORPSE), (8, 4), corpsenm=PM_NAMES.index("genetic engineer")
+    )
+    events, died = dogmove.dog_eat(w, dog, corpse, 8, 4, SeqRng(99))
+    assert not died
+    assert dog.mnum == dog.mdata.pmidx  # the refusal: the form stands
+    assert not any("turns into" in t for t in _texts(events))
 
 
 class _WalkRng:

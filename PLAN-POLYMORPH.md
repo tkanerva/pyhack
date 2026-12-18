@@ -12,12 +12,16 @@ exemption (`do_genocide`'s 2929-2931 arm, the self-genocide kill
 gated by `props.has_property(Prop.UNCHANGING)`) LANDED as Wave 136,
 and the m_consume_obj polyfood / slimer newcham arm (mon.c 1420-1431;
 `newcham` gained C's `mntmp` / NC_SHOW_MSG parameters) LANDED as
-Wave 137, and the monmove / meatobj polymorph re-read arms (mon.c
+Wave 137, the monmove / meatobj polymorph re-read arms (mon.c
 1636-1638 / 1717-1718 -- the res == 2 early exit when a devour CHAMs
 the eater; m_move's monmove.c 1745 ptr re-read CLOSED as a
-VERIFIED-NO-OP) LANDED as Wave 138.
+VERIFIED-NO-OP) LANDED as Wave 138, and the dogfood polyfood MANFOOD
+arm (dog.c 1076-1079 -- a mtame > 1 non-starving pet CONSIDERS a
+polyfood corpse; the cham lands through the Wave-137 delegate) LANDED
+as Wave 139.
 The leftovers stay open and are tracked in HANDOFF §5:** the
-remaining per-module Upolyd arms (dogmove / mthrowu / invent) + the remaining
+remaining per-module Upolyd arms (mthrowu / invent + the dogmove
+vampshifter rows) + the remaining
 "no polymorph" docstring closures
 across the tree (each lands as its caller needs it -- §4 item 10's
 own rule), the `#monster` abilities and the controlled path (§8's

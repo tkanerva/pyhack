@@ -818,8 +818,14 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    `meatobj` / `meatcorpse` return C's res == 2 early exit when the
    devour CHAMs the eater; m_move's monmove.c 1745 ptr re-read after
    mintrap CLOSED as a VERIFIED-NO-OP -- the port reads `mon.mdata`
-   live at every row-read site; six ledger rows closed); what is
-   left is the per-module Upolyd arms (dogmove / mthrowu / invent) +
+   live at every row-read site; six ledger rows closed), the dogfood
+   polyfood MANFOOD arm LANDED in Wave 139 (dog.c 1076-1079 -- a
+   mtame > 1 non-starving pet CONSIDERS a polyfood corpse; the cham
+   lands through the Wave-137 delegate; the `dog.c 1076-1079 -- needs
+   poly` rows are CLOSED); what is
+   left is the per-module Upolyd arms (mthrowu / invent + the dogmove
+   vampshifter rows, which close as named divergences -- no `cham`
+   field) +
    the remaining "no
    polymorph"
    docstring closures (each lands as its caller needs it -- the
@@ -839,9 +845,10 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    `mon_arrive`'s migration half stays unported (no migrating
    monsters).  The `dogfood` residues of Wave 89 stay
    named (the `opoisoned` head, `is_quest_artifact`, the royal jelly's
-   `grow_up` half, the polyfood MANFOOD arm, the garlic arm's
+   `grow_up` half, the garlic arm's
    `is_vampshifter` disjunct) -- each waits on its own system (the
-   poison / quest / grow_up / polymorph / cham waves).
+   poison / quest / grow_up / cham waves); the polyfood MANFOOD arm
+   LANDED with Wave 139 (the cham wave's delegate).
 6. **The genesis residue**: PLAN-MAKEMON phase F's groups / `grow_up` /
    `clone_mon` / `create_critters`, `m_dowear` (a monster's kit is
    carried, not worn -- PLAN-ARMOR.md §5), the rust / rot / corrode

@@ -587,8 +587,12 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
     (1038-1042 -- LIVE now: the per-otyp switch reads both), the ghoul
     arm (1047-1056 -- LIVE), and the full per-otyp switch (1058-1114:
     the meat rows, EGG with the pyrolisk arm, CORPSE with the
-    aged / acidic / poisonous POISON arm + the polyfood MANFOOD arm +
-    the humanoid-cannibal TABU arm, GLOB_OF_GREEN_SLIME, CLOVE_OF_GARLIC
+    aged / acidic / poisonous POISON arm + the polyfood MANFOOD arm
+    (Wave 139: LIVE through ``monmove._polyfood`` -- the arm reads
+    the predicate only; the cham itself lands inside the
+    ``_m_consume_obj`` delegate of ``dog_eat``'s consume arm, C
+    mon.c 1421 / 1427-1431) + the humanoid-cannibal TABU arm,
+    GLOB_OF_GREEN_SLIME, CLOVE_OF_GARLIC
     with the vampshifter arm dead, TIN, APPLE, CARROT, BANANA and the
     ``> SLIME_MOLD`` default with the starving ACCFOOD upgrade).
     The non-food default tail (1115-1137): the strangulation-amulett /
@@ -602,7 +606,6 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
     SKIP: dog.c 1006 — needs poison — the ``opoisoned`` head (no Item.opoisoned field)
     SKIP: dog.c 1008 — needs quest-artifacts — the is_quest_artifact disjunct (the obj_resists half IS C's and is live)
     SKIP: dog.c 1027-1033 — needs growth_tables — the royal jelly's ``grow_up`` half (the DOGFOOD answer stands, but nothing GROWS a bee into a queen; the queen-bee TEST is live)
-    SKIP: dog.c 1076-1079 — needs poly — the polyfood MANFOOD arm (no polyfood / polymorph machinery, the standing m_consume_obj note)
     SKIP: dog.c 1093-1096 — needs poly — the garlic arm's ``is_vampshifter`` disjunct (no cham field; the ``is_undead`` half is live through the row predicate)
     C's ``peek_at_iced_corpse_age`` reduces to ``Item.age`` (no ice:
     the port never ices a corpse), and ``stale_egg`` reads
@@ -728,7 +731,15 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
             or (fptr is not None and poisonous(fptr) and not resists_poison(ptr))
         ):
             return POISON
-        # SKIP: dog.c 1076-1079 — needs poly — the polyfood MANFOOD arm (no polyfood / polymorph machinery)
+        # C 1076-1079: the polyfood MANFOOD arm (Wave 139): a polyfood
+        # corpse a non-starving pet (mtame > 1) still CONSIDERS -- the
+        # port reads monmove._polyfood (the same AD_POLY-row predicate
+        # mon.c 1421's consume arm cham's on; the cham itself lands
+        # inside _m_consume_obj, C 1427-1431)
+        from .monmove import _polyfood  # local import: monmove reads no cycle
+
+        if _polyfood(item) and mon.mtame > 1 and not starving:
+            return MANFOOD
         # C 1080-1081: a vegan corpse
         if fptr is not None and vegan(fptr):
             return CADAVER if herbi else MANFOOD
