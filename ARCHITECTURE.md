@@ -876,15 +876,15 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    139 (the cham wave's delegate), and the garlic arm's
    `is_vampshifter` disjunct CLOSED as a NAMED DIVERGENCE with Wave
    142 (the per-monster `cham` field is not ported).
-6. **The genesis residue**: PLAN-MAKEMON phase F's groups /
-   `clone_mon` (`grow_up` + the growth tables LANDED with Wave 145 --
-   `core/mondata.py`'s `_GROWNUPS_ROWS` + `little_to_big` /
-   `big_to_little`, `core/makemon.py`'s `grow_up`, the `m_consume_obj`
-   mlevelgain arm; the `growth_tables` token enters `LANDED_SYSTEMS`
-   with its ONE remaining jelly row kept as a named divergence),
-   `m_dowear` (a monster's kit is
-   carried, not worn -- PLAN-ARMOR.md §5), the rust / rot / corrode
-   half of `mkobj_erosions`, and the muse.c item pickers.
+6. **The genesis residue**: PLAN-MAKEMON phase F is DONE (Wave 146 --
+   `initgrp` + the funnel's LIVE group gate, `clone_mon`,
+   `unmakemon`; the `clone` token retired; `grow_up` + the growth
+   tables landed with Wave 145, the `growth_tables` token in
+   `LANDED_SYSTEMS` with its ONE remaining jelly row kept as a named
+   divergence; `split_mon`'s monster arm deferred -- its caller is
+   unported).  What is LEFT of the residue: `m_dowear` (a monster's
+   kit is carried, not worn -- PLAN-ARMOR.md §5), the rust / rot /
+   corrode half of `mkobj_erosions`, and the muse.c item pickers.
 7. **PLAN-SPLEV.md** -- nothing implemented: the `des` API
    (`core/des.py`, the selection, the map fragments) plus the
    `dat/*.lua` level programs.  Its prerequisites now exist

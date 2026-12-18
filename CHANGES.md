@@ -5,6 +5,75 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 146: the genesis residue -- groups (initgrp + the funnel's
+## LIVE group gate), clone_mon, unmakemon; the `clone` token retires
+## (2940 green)
+
+**Why:** HANDOFF §5 item 1 / ARCHITECTURE.md item 6 -- the rest of
+PLAN-MAKEMON phase F after Wave 145's growth machinery: the groups
+(m_initgrp / m_initsgrp / m_initlgrp), clone_mon (makemon.c
+836-944), unmakemon (1513-1539).
+
+**What landed:**
+
+1. **`core/makemon.py`:** `initgrp` (the C m_initgrp 78-145 --
+   the rnd(n) count, the C 106 level tuning /4 <3 /2 <5 with the
+   113-114 floor, the peace_minded gate drawn EVERY iteration (C's
+   `continue` skips the placement, not the draw), the
+   enexto_gpflags placement, the member makemon with MM_NOGRP, the
+   135-137 hostile force; the C 103-120 HP-UX/DG-UX `#ifdef` debug
+   arms stay unported) + the funnel's group hook `_init_groups`
+   (C 1430-1439: G_SGROUP rn2(2), G_LGROUP rn2(3) large / small) --
+   the gate is LIVE for anymon creations (the MM_NOGRP callers keep
+   the flag honoured).  `clone_mon` (836-944: the hp<=1 / G_EXTINCT
+   gate, the isok paranoia, the MON_AT / enexto adjacency, the struct
+   copy through `dataclasses.replace` with the mextra extras reset
+   (epri / eshk / edog -> None, C 868), the fresh id, the hp halving
+   with the odd point to the ORIGINAL (885-887), the 875-879 / 878
+   clears, the mon_track_clear (896 -- the local import, the
+   standing circular-import rule), the peaceful lottery (910-915 --
+   the port's flat rn2(2), NO uluck: a NAMED DIVERGENCE; the
+   isminion / tamedog arms stay unported, named at the site; the
+   newsym no-op).  `unmakemon` (1513-1539: the born decrement with
+   the 255-suppression reading, the G_UNIQ extinction clear, the
+   hp=0 mark, the direct alive=False mongone; the C 1535
+   discard_minvent half is a NAMED DIVERGENCE -- no artifacts).
+   The module docstring records the `split_mon` deferral (its caller
+   -- apply_hit's split-potion arm -- is unported, so clone_mon has
+   no live in-game caller yet; the tests are).
+2. **`core/monmove.py`:** the mon_track_clear docstring's
+   `makemon.c 896 -- needs clone` row CLOSED (the clone caller now
+   exists and clears the copied memory inline); the vault row stays.
+3. **Ledger:** 1644 → **1643 rows**, tokens 422 → **421** -- the
+   `clone` token RETIRES (its last row closed; the mhitm
+   pudding-splitting arm is `clone-mon`, a DIFFERENT token -- the
+   standing near-miss rule), dropped from KNOWN_NEED_TOKENS in the
+   same commit (the drift tripwire's same-commit rule).
+4. **Tests:** 13 pins in `tests/test_genesis_v4.py` (the group
+   loop's hostile spawn + the draw-per-iteration tripwire, the C 106
+   tuning division, the NOGRP tripwire, the clone's halving /
+   gates / clears / lottery / pet arms, unmakemon's decrement /
+   NOCOUNTBIRTH / 255 / G_UNIQ arms).  **4 mutation checks, all
+   caught:** the C 106 tuning division, the peace gate, the clone hp
+   halving, the born decrement.
+
+**The wave's debug (recorded in HANDOFF §4):** the first commit's
+initgrp pins FAILED -- the draw budgets were guessed from the C
+shape instead of measured.  The TraceRng probe (thrown away) settled
+the real streams: the enexto lottery lands on `rng.rn2` (NOT
+`randint`); the kitten's adj_lev is 1 at BOTH a level-1 and a
+level-5 hero (mlevel 2 drops one at depth 1, the hero bonus never
+lifts it -- ONE d8 die); peace_minded's chance arm is
+`rn2(16) and rn2(2 + abs(mal))` -- the second die SHORT-CIRCUITS
+when the first is 0 (ONE die per gate for a neutral row); and the
+FIXTURE RULE: makemon REFUSES an OCCUPIED square with NO draws (the
+monster_at gate, C 1193-1200) -- a pin that spawns through the
+funnel must spawn on an EMPTY square, or the call answers None
+before any die is spent.  The test file moved to
+`tests/test_genesis_v4.py` (the rename also forces a fresh runner
+load -- the §4 staleness recipe).  Suite **2940 green**, mypy clean
+(191 files), flake8 + black clean.
+
 ## Wave 145: the growth machinery -- grow_up + the growth tables,
 ## the mlevelgain arm LIVE, the `growth_tables` token enters
 ## LANDED_SYSTEMS (2927 green)
