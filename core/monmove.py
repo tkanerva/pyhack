@@ -2944,11 +2944,11 @@ def mon_track_add(mon: Monster, pos: Pos) -> None:
 
 def mon_track_clear(mon: Monster) -> None:
     """C: mon_track_clear (monmove.c 88-92) -- zero the memory.
-    Writers today: the flee tail (``scrolls._monflee_untimed``) and
-    ``rloc_to`` (C: teleport.c 1683); C's clone (makemon.c 896) and
-    vault (vault.c 230) callers stay named skips (no clone_mon, no
-    vaults).  DRAW-FREE.
-    SKIP: makemon.c 896 — needs clone — the ``clone_mon`` caller (no clone_mon)
+    Writers today: the flee tail (``scrolls._monflee_untimed``),
+    ``rloc_to`` (C: teleport.c 1683) and ``makemon.clone_mon`` (Wave
+    146 closed the makemon.c 896 row -- the clone clears the copied
+    memory inline, the port's ``mtrack = []``); C's vault caller stays
+    a named skip (no vaults).  DRAW-FREE.
     SKIP: vault.c 230 — needs vaults — the vault-guard caller (no vaults)"""
     mon.mtrack.clear()
 

@@ -1,6 +1,6 @@
 # Plan: Wave 4a — the monster genesis layer (`makemon`)
 
-**Status: phases A, B, C, D and E landed; F and G are partly open.**
+**Status: phases A, B, C, D, E and F landed; G is partly open.**
 Written after Wave 3 landed
 (PLAN-MKLEV.md: rooms + corridors + doors, 521 tests green, mypy clean).
 Landed as `core/makemon.py` + `core/place.py` (see CHANGES.md "Wave
@@ -16,8 +16,10 @@ full with the "genesis residue" session (CHANGES.md): `initweap` is
 C's species switch, `initinv` the class extras, `initthrow` the ammo
 bundle, and the funnel calls them where C does -- what is still missing
 there is `m_dowear` (PLAN-ARMOR.md §5), so the kit exists but is not
-worn; **F** (groups, grow_up, clone_mon) is untouched and the
-generator passes MM_NOGRP so the flag is honoured rather than faked;
+worn; **F** landed with Waves 145-146 (grow_up + the growth tables,
+`initgrp` / the funnel's group gate, `clone_mon`, `unmakemon`);
+before Wave 146 the generator passed MM_NOGRP so the flag was honoured
+rather than faked -- the group gate is now LIVE (C 1430-1439);
 **G** retired the demo spawn and added the object half of
 fill_ordinary_room (gold / statue / final object), while the trap-type
 table, `mktrap_victim` and the special-room fillers are still STUBs.

@@ -51,17 +51,27 @@ STUBs (announced here, each with the C it waits for):
     sword and the mail -- but nothing wears it yet, so a monster's AC
     is still its ``PerMonst.ac`` (PLAN-ARMOR.md §5 lists the monster
     armour half).
-  - ``m_initgrp()`` / ``m_initsgrp()`` / ``m_initlgrp()``: monster
-    groups (soldier squads, orc bands) -- phase F.  The generator passes
-    MM_NOGRP meanwhile, so the flag is honoured, not faked.
+  - ``m_initgrp()`` / ``m_initsgrp()`` / ``m_initlgrp()`` LANDED with
+    Wave 146 (makemon.c 78-145 + the 1430-1439 gate) -- ``initgrp`` and
+    the funnel's group hook ``_init_groups``.  The C 103-120
+    HP-UX/DG-UX ``#ifdef`` debug arms stay unported (compiler-specific
+    diagnostics).
   - ``set_mimic_sym()``: a mimic needs the display glyph machinery, and
     ``hideunder()`` (a spider / eel under a wall) needs concealment.
-  - ``clone_mon()`` / ``unmakemon()``: phase F.  ``grow_up()`` LANDED
+  - ``clone_mon()`` (makemon.c 836-944) and ``unmakemon()``
+    (1513-1539) LANDED with Wave 146, each with a named divergence
+    (see the functions' docstrings: the `u.uluck` clone lottery and the
+    discard_minvent half of unmakemon).  ``grow_up()`` LANDED
     with Wave 145 (the growth_tables machinery -- makemon.c 2050-2178;
     the ``cham`` update arm is a NAMED DIVERGENCE, no `cham` field).
     ``create_critters()`` landed with the create-monster scroll
     (read.c's ``seffect_create_monster``, the wand / spell callers
     share it).
+  - ``split_mon()``'s monster arm (potion.c 2899-2913, the split
+    potion / gelatinous cube / mold) is DEFERRED: its caller
+    (``apply_hit``'s split-potion arm) is unported, so the wave's
+    ``clone_mon`` has no live in-game caller yet (the tests are).
+    The hero form (``cloneu()``) is a separate divergence.
   - ``christen_monst()`` and the "A kobold appears!" message: there is
     no monster message layer yet, so MM_NOMSG is effectively always on.
   - the ``mtmp->cham`` (shapechanger) and ``iswiz`` halves: no
@@ -95,6 +105,7 @@ Deliberate divergences (documented, not bugs):
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Dict, List, Optional, Tuple
 
 from . import rules
@@ -132,9 +143,12 @@ from .monst import (
     A_NONE,
     G_FREQ,
     G_GENOD,
+    G_EXTINCT,
     G_GONE,
     G_HELL,
     G_NOGEN,
+    G_SGROUP,
+    G_LGROUP,
     G_UNIQ,
     LOW_PM,
     M2_LORD,
@@ -199,7 +213,7 @@ from .monst import (
     monsndx,
 )
 from .objects import OBJECTS, ObjClass, ObjType, Skill
-from .place import enexto_core, goodpos
+from .place import enexto, enexto_core, enexto_gpflags, goodpos
 from .vision import can_see
 from .types import (
     Edog,
@@ -1106,9 +1120,12 @@ def makemon(
 
     set_malign(world, mon)
 
-    # --- groups (C: `if (anymon && !(mmflags & MM_NOGRP))`) --- phase F
-    # (m_initsgrp / m_initlgrp); the flag is honoured below by not
-    # drawing the group rolls at all.
+    # --- groups (C: `if (anymon && !(mmflags & MM_NOGRP))`, 1430-1439) ---
+    # Wave 146: the gate is live; the MM_NOGRP callers (initgrp's own
+    # members, the generator) keep the flag honoured by not drawing the
+    # group rolls at all.
+    if anymon and not (mmflags & MmFlags.NOGRP):
+        _init_groups(world, rng, mon, ptr, mmflags, lev)
 
     if allow_minvent:
         # C: m_initweap (if is_armed), m_initinv, m_dowear.  m_dowear
@@ -2144,6 +2161,234 @@ def grow_up(
     return ptr, events
 
 
+# ------------------------------------------------------------
+# groups, cloning, un-creation (PLAN-MAKEMON.md phase F, Wave 146)
+# ------------------------------------------------------------
+
+
+def _init_groups(
+    world: World,
+    rng,
+    mon: Monster,
+    ptr: PerMonst,
+    mmflags: MmFlags,
+    lev: int,
+) -> None:
+    """The funnel's group gate (C: makemon.c 1430-1439):
+
+    - G_SGROUP + ``rn2(2)``  -> the small group (C's m_initsgrp, n=3);
+    - G_LGROUP: ``rn2(3)`` -> the large group (m_initlgrp, n=10),
+      otherwise the small one.
+
+    The two dice are spent in C's order, and the group members' own
+    makemon calls pass MM_NOGRP so a nested group never spawns.
+    """
+    if ptr.geno & G_SGROUP and _rn2(rng, 2):
+        initgrp(world, rng, mon, mon.pos, 3, mmflags, lev)
+    elif ptr.geno & G_LGROUP:
+        if _rn2(rng, 3):
+            initgrp(world, rng, mon, mon.pos, 10, mmflags, lev)
+        else:
+            initgrp(world, rng, mon, mon.pos, 3, mmflags, lev)
+
+
+def initgrp(
+    world: World,
+    rng,
+    mon: Monster,
+    pos: Pos,
+    n: int,
+    mmflags: MmFlags,
+    lev: Optional[int] = None,
+) -> None:
+    """C: makemon.c#m_initgrp (78-145) -- make a group just like `mon`.
+
+    `pos` is C's (x, y) origin; the C 29-30 macros m_initsgrp (n=3) /
+    m_initlgrp (n=10) are the port's ``n`` argument.  The group count
+    is ``rnd(n)`` (1-based), cut by the hero's level (C 106's tuning:
+    /4 below level 3, /2 below 5) with a floor of 1 (C 113-114).  The
+    C 103-120 HP-UX/DG-UX ``#ifdef`` debug arms are compiler-specific
+    diagnostics and stay unported.
+
+    Draws per member: ``enexto_gpflags``'s placement lottery, then the
+    member's own ``makemon`` stream.  The peace_minded gate (C 125) is
+    drawn for EVERY iteration (C's ``continue`` skips the placement,
+    not the draw -- the SeqRng tripwire counts the draws); a
+    peaceful-sounding row therefore never spawns a group.  The members
+    are forced hostile (C 135-137: mpeaceful = FALSE / mavenge = 0 /
+    set_malign; the port's mavenge is already False at spawn).
+
+    The member's makemon runs on the CURRENT level (`lev` defaults to
+    ``world.lev`` -- C's makemon has no level parameter); a group
+    spawn during level GENERATION on a not-yet-current level is the
+    generator's concern and passes MM_NOGRP.
+    """
+    cnt = _rnd(rng, n)
+    # C 106: Tuning: cut down on swarming at low character levels [mrs]
+    cnt //= 4 if world.hero_ulevel < 3 else (2 if world.hero_ulevel < 5 else 1)
+    if not cnt:
+        cnt += 1
+    ptr = mon.mdata
+    assert ptr is not None, "initgrp needs a table row (C: mtmp->data)"
+    lev = world.lev if lev is None else lev
+    for _ in range(cnt):
+        # C 125-131: no groups of peaceful monsters -- the die is drawn
+        # per iteration (the continue skips the placement, not the draw)
+        if peace_minded(world, ptr, rng):
+            continue
+        spot = enexto_gpflags(world, rng, world.map, lev, pos, ptr, GP_AVOID_MONPOS)
+        if spot is not None:
+            member = makemon(world, rng, ptr, spot, mmflags | MmFlags.NOGRP, lev=lev)
+            if member is not None:
+                member.mpeaceful = False  # C 135
+                # C 136: mon->mavenge = 0 -- the port's default is False
+                # (a fresh monster never carries mavenge)
+                set_malign(world, member)  # C 137
+
+
+def clone_mon(
+    world: World,
+    mon: Monster,
+    rng=None,
+    pos: Optional[Pos] = None,
+) -> Optional[Monster]:
+    """C: makemon.c#clone_mon (836-944) -- split a monster in two.
+
+    The C 845-847 population-control gate (``mhp <= 1`` or G_EXTINCT),
+    the isok paranoia (856-860), the MON_AT / enexto adjacency (861-864),
+    the struct copy (``replace(mon)`` -- the mextra extras do NOT clone:
+    epri / eshk / edog are reset to None, the C 868's mextra = 0), the
+    fresh id, the halved hit points (885-887: the clone keeps
+    ``mhp // 2`` and the ORIGINAL keeps the odd point), the cleared
+    mundetected / mtrapped / mleashed (the port has no mtrapped / mleashed
+    field), the mon_track_clear (896), the place_monster (898 -- the port
+    sets pos at construction; no separate map placement), the light
+    source (899-901 -- no light-source machinery) and the christen arm
+    (903-907 -- no given names yet) are all named in the code below.
+
+    DIVERGENCES (each named at its site):
+
+    - C 910-915's player-caused peaceful/tame lottery reads ``u.uluck``,
+      which the port does not carry yet; the roll degenerates to a flat
+      ``rn2(2)`` (C's ``max(2 + u.uluck, 2)`` is 2 for an unluckless
+      hero -- the port's only reachable shape today).
+    - C 916-939's isminion (emin) / tamedog (edog copy) arms: no emin
+      field and the clone's edog is reset, so a pet clone arrives
+      untamed (C's re-tame path needs the thrown-food obj the port does
+      not carry); the pet lottery at 911-912 still runs (it is the
+      observable that decides whether the clone stays tame at all).
+    - C 941's newsym is a display no-op in the port.
+
+    DRAW-FREE when the parent is not peaceful (C's 910 gate); the
+    lottery die is spent only on a peaceful parent the hero caused.
+    """
+    # C 845-847: may be too weak or have been extinguished for population
+    # control
+    mndx = monsndx(mon.mdata) if mon.mdata is not None else -1
+    if mon.hp <= 1 or (
+        mon.mdata is not None and (world.mon_state.mvitals[mndx].mvflags & G_EXTINCT)
+    ):
+        return None
+    # C 849-855: the preferred location, or the parent's own square
+    if pos is None:
+        pos = mon.pos
+    # C 856-860: the isok paranoia -- the port's impossible() is a bare
+    # out-of-bounds None (no impossible machinery)
+    if not world.map.in_bounds(pos):
+        return None
+    # C 861-864: MON_AT is always true for the default square (the
+    # parent stands on it); enexto moves the clone to a good adjacent
+    # square.  C's enexto carries no gpflags -- the port's enexto() is
+    # the no-flags form (GP_CHECKSCARY first, then without).
+    # NAMED DIVERGENCE: the port's enexto never returns an OCCUPIED
+    # square (its goodpos gate reads monster_at), so C's post-enexto
+    # MON_AT re-check is vacuous here.
+    if world.monster_at_lev(mon.lev, pos) is not None:
+        near = enexto(world, rng, world.map, mon.lev, pos, mon.mdata)
+        if near is None:
+            return None
+        pos = near
+    # C 866-873: the struct copy + the fresh id.  The mextra extras are
+    # reset (C 868: m2->mextra = 0) -- a clone is not a priest / shop /
+    # pet extra carrier.
+    clone = replace(mon, id=world.new_id("mon"), pos=pos, alive=True)
+    clone.epri = None
+    clone.eshk = None
+    clone.edog = None
+    # C 875-879: the per-monster state a clone does not carry
+    clone.mundetected = False
+    clone.mavenge = False
+    clone.inventory = []  # C 878: objects don't clone
+    # C 885-887: max HP the same, current HP halved; the ORIGINAL keeps
+    # the odd point (the parent is guaranteed hp > 1 above, so both end
+    # up with at least 1)
+    clone.hp = mon.hp // 2
+    mon.hp -= clone.hp
+    # C 896: the clone shouldn't be reluctant to move on spots the
+    # parent just moved on.  Local import: monmove imports makemon at
+    # module level (the standing circular-import rule -- monmove's own
+    # grow_up edge is a local import too).
+    from .monmove import mon_track_clear
+
+    mon_track_clear(clone)  # C: mon_track_clear(m2)
+    world.actors[clone.id] = clone  # C 869-870: linked into fmon
+    # C 898: place_monster -- the port's pos at construction IS the
+    # placement.  C 899-901: the light source needs the light machinery.
+    # C 902-907: the christen arm -- no given names yet.
+    # C 910: svc.context.mon_moving -- the port has no svc context; the
+    # lottery always runs (every clone in the port is player-caused
+    # today -- the split potion / cube arms).
+    if mon.mpeaceful:
+        # C 910-915: not all clones caused by the player are tame or
+        # peaceful.  DIVERGENCE: C reads u.uluck (max(2 + u.uluck, 2));
+        # the port has no uluck, so the lottery is a flat rn2(2) (the
+        # unluckless-hero shape).
+        if clone.mtame:
+            clone.mtame = clone.mtame if _rn2(rng, 2) else 0
+        elif clone.mpeaceful:
+            clone.mpeaceful = bool(_rn2(rng, 2))
+    # C 916-939: the isminion / tamedog arms -- no emin field; the pet
+    # clone arrives untamed (the edog was reset at the copy).
+    # C 940: set_malign(m2)
+    set_malign(world, clone)
+    # C 941: newsym -- display no-op in the port
+    return clone
+
+
+def unmakemon(world: World, mon: Monster, mmflags: MmFlags = NO_MM_FLAGS) -> None:
+    """C: makemon.c#unmakemon (1513-1539) -- the caller rejects
+    makemon()'s result; ALWAYS returns None (C's NULL).
+
+    The born-count decrement (1525-1527, the 255-suppression comment's
+    reading) and the G_UNIQ extinction clear (1528-1529) are C's; the
+    port's ``mon.mhp = 0`` mark (1531) and the mongone (1537 -- the
+    port's direct ``alive = False`` mark, the same shape grow_up's
+    G_GENOD arm uses) ride here.
+
+    DIVERGENCE: C 1535's ``discard_minvent(mon, TRUE)`` -- un-creating
+    any artifact the monster carried -- is NOT ported (no
+    discard_minvent hook; the port has no artifacts).  A rejected
+    monster keeps its pack in the port; the caller handles special items
+    (C's own comment: the Amulet is not protected here).
+    """
+    if mon.mdata is None:
+        return  # C: monsndx(mon->data) -- no row, no vitals
+    countbirth = not (mmflags & MmFlags.NOCOUNTBIRTH)
+    mndx = monsndx(mon.mdata)
+    # C 1521-1527: if the count has reached the limit of 255, assume the
+    # threshold had already been reached (further increments suppressed)
+    if countbirth and 0 < world.mon_state.mvitals[mndx].born < 255:
+        world.mon_state.mvitals[mndx].born -= 1
+    # C 1528-1529: a unique's rejection clears its extinction
+    if mon.mdata.geno & G_UNIQ:
+        world.mon_state.mvitals[mndx].mvflags &= ~G_EXTINCT
+    mon.hp = 0  # C 1531: let discard_minvent() know mon isn't kept
+    # C 1532-1535: discard_minvent(mon, TRUE) -- NAMED DIVERGENCE (no
+    # discard_minvent hook; the port has no artifacts)
+    mon.alive = False  # C 1537: mongone(mon)
+    # C 1538: return (struct monst *) 0 -- the port returns None
+
+
 __all__ = [
     "MAXMONNO",
     "MongenOrder",
@@ -2154,10 +2399,12 @@ __all__ = [
     "STRAT_WAITMASK",
     "adj_lev",
     "align_shift",
+    "clone_mon",
     "create_critters",
     "grow_up",
     "golemhp",
     "gen_ok",
+    "initgrp",
     "initinv",
     "initthrow",
     "initweap",
@@ -2180,5 +2427,6 @@ __all__ = [
     "rndmonst_adj",
     "set_malign",
     "temperature_shift",
+    "unmakemon",
     "uncommon",
 ]
