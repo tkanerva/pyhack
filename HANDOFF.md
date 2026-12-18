@@ -543,7 +543,10 @@ tripwire fails otherwise).
   that duplicates a module-level constant (Wave 141's F811: invent
   already defines `WT_HUMAN` locally -- import the OTHER symbols only).**
 - `mypy_check__run_black` REFORMATS the files it is given: run flake8
-  and the tests AFTER black.
+  and the tests AFTER black.  **Wave 154: black formats a slice whose
+  bound is a CALL as `x[len(p) :]` and the flake8 run then reports E203
+  (only E501 is ignored) -- bind the bound to a name first
+  (`n = len(p)` then `x[n:]`), never write the call inline.**
 - `filesystem__edit_file`: exact match of the whole line(s) in oldText
   (copy the tool's "closest text" echo when it misses); ONE bad edit
   aborts the WHOLE list (nothing written -- re-send fixed); edits apply
