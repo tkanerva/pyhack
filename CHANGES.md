@@ -5,6 +5,84 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 145: the growth machinery -- grow_up + the growth tables,
+## the mlevelgain arm LIVE, the `growth_tables` token enters
+## LANDED_SYSTEMS (2927 green)
+
+**Why:** HANDOFF §5 item 1 / ARCHITECTURE.md item 6 (the genesis
+residue, PLAN-MAKEMON phase F's first piece): the `growth_tables`
+rows wait for the growth tables + `grow_up`; the wave lands both and
+the `m_consume_obj` mlevelgain arm, and retires the token's rows
+(the ONE remaining row -- the jelly's dog.c 1029-1033 -- is kept as a
+NAMED DIVERGENCE: C's dogfood() has no grow call).
+
+**What landed:**
+
+1. **`core/mondata.py`:** the C grownups[] table (1228-1300) as
+   `_GROWNUPS_ROWS` -- resolved from PM_NAMES at import time (the
+   standing anchor-recipe lesson; the table's NEUTRAL names differ
+   from the C enum's -- "orc-captain", "elf-noble", "gnome leader",
+   "dwarf leader", "ogre leader", "vampire leader", "Wizard of
+   Yendor" -- each row carries its C-constant comment); the kops
+   (C 1296-1298) stay UNPORTED (no kop row in the table, the
+   sparse-table rule); `little_to_big` / `big_to_little` (1302-1326;
+   the dict keeps the FIRST occurrence -- C's linear-scan semantics,
+   the duplicate orc / elf little forms); `same_race`'s 843-857 walk
+   is LIVE (the row closed).
+2. **`core/makemon.py`:** `grow_up` (2050-2178) -- the victim arm
+   (the hp_threshold / lev_limit / the rnd(victim.m_lev+1) +
+   rn2(max_increase) draws) and the corpse / jelly arm (rnd(8));
+   the G_GENOD death arm (2125-2132 -- the port's direct
+   alive=False mark, no forced-kill hook, named at the site); the
+   growth line (2133-2152 -- C's verb arms: changes into / becomes /
+   grows up into; the port's old-name + an()-article rendering);
+   the sanity tail (2165-2175); returns `(ptr, events)` -- the
+   producer→event convention (the Wave-144 tuple lesson: the grow
+   line rides the caller's stream).  NAMED DIVERGENCE: C 2154-2155's
+   `cham` arm (no per-monster `cham` field, the standing divergence).
+3. **`core/monmove.py`:** `_mlevelgain` (obj.h 325 -- ofood &&
+   corpsenm == PM_WRAITH) + the m_consume_obj grow arm (C 1432-1436:
+   the pet gate `ispet && m_lev < data->mlevel + 15 || !ispet`,
+   C's `(struct monst *)0` corpse arm); the events ride the consume
+   arm's list.
+4. **The jelly rows (dogmove.py):** the dog.c 1027-1033 row STAYS as
+   a NAMED DIVERGENCE (C's dogfood() has no grow call -- the grow
+   rides the dog_eat consume delegate's _m_consume_obj, whose
+   mlevelgain gate is FALSE for the jelly); the STALE dogmove.c
+   255-259 row (the newsym no-op, never a grow arm) is REMOVED.
+5. **Ledger:** 1650 → **1644 rows** (six closed: the mondata.c
+   843-857 walk + the mon.c 1432-1436 pair x2 + the two jelly rows),
+   tokens 422 → **422** (the `growth_tables` token STAYS known --
+   one row carries it) and ENTERS `LANDED_SYSTEMS` (the oracle test
+   accepts a key WITH rows whose token IS known -- the retired-key
+   shape is for no-row keys; when the jelly row closes the token
+   retires, the same-commit rule).
+6. **Tests:** 10 new pins in `tests/test_growup.py` (the table
+   chains, the duplicate-orc first-keeps, the walk pin -- the §4
+   masked-mutation rule: the kitten/housecat pair, NOT the kobold
+   pair, because C 795-798's S_KOBOLD mlet arm MASKS the walk; the
+   grow_up corpse / victim-threshold / G_GENOD / dead arms; the
+   consume arm's grow + the pet-cap refusal with the empty-SeqRng
+   tripwire).  The draw lesson: the port's `_rnd` is `_rn2 + 1`, so
+   a C rnd(8)=5 is preset 4 (the 0-based SeqRng lesson, both
+   directions).
+
+**Verification:** suite 2917 → 2927 green, mypy clean, flake8 +
+black clean.  Mutation checks (4, all caught): little_to_big →
+identity (5 tests fail); the consume grow arm neutered (the grow
+pin); the G_GENOD gate neutered (the death pin); the same_race walk
+neutered (the walk pin -- AFTER strengthening it from the masked
+kobold pair to the kitten/housecat pair, the §4 rule).
+
+**Tooling note (§4):** the pytest runner served STALE bytecode for
+`tests/test_growup.py` mid-session (the Wave-144 shape again): the
+first green-run's constants did not match the file on disk.  The
+disassembly probe (`co_consts` scan of the live code object) settled
+it -- the test bytecode was current; the discrepancy was the
+production `_rnd` adapter (`_rn2 + 1`), not staleness.  Lesson: when
+a draw-count pin is off by exactly one, check the port's rnd adapter
+BEFORE suspecting the runner.
+
 ## Wave 144: the anger WIRING -- setmangry's callers land, the
 ## anger / setmangry tokens RETIRE (2917 green)
 

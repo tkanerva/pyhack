@@ -137,9 +137,11 @@ STUBs / named skips (each with the machinery it waits for):
     ticked, nothing else reads it), `meatbox`'s ICE_BOX / floor-effects
     half (the contents spill to the floor through the port's
     `flooreffects` / `place_object`; C's icebox rot is the cold-future
-    wave), the `mlevelgain` / `deadmimic` / `quickmimic` arms of
-    `m_consume_obj` (no grow_up, no mimic machinery -- the `polyfood` /
-    `slimer` newcham arm LANDED with Wave 137, the `mstoning` and
+    wave), the `deadmimic` / `quickmimic` arms of
+    `m_consume_obj` (no mimic machinery -- the `polyfood` /
+    `slimer` newcham arm LANDED with Wave 137, the `mlevelgain`
+    grow_up arm LANDED with Wave 145 -- the growth_tables machinery,
+    the `mstoning` and
     `mhealup` arms and the weight heal ARE live), `revive_corpse` (no Rider revival),
     `mon_givit` (no gift arm), the pyrolisk-egg explode (the egg's
     corpsenm is never set to PM_PYROLISK -- typed eggs are later),
@@ -148,7 +150,6 @@ STUBs / named skips (each with the machinery it waits for):
   SKIP: mon.c 1378-1379 — needs cold — the ICE_BOX ``removed_from_icebox`` half of meatbox (the floor-effects half IS ported)
   SKIP: mon.c 1417-1419 — needs mimic — the ``deadmimic`` corpse detection
   SKIP: mon.c 1451-1452 — needs mimic — the ``quickmimic`` tail
-  SKIP: mon.c 1432-1436 — needs growth_tables — the ``mlevelgain`` grow_up arm (mlevelgain is mon.c 1422)
   SKIP: mon.c 1563-1573 — needs revival — the Rider-corpse ``revive_corpse`` arm of meatobj
   SKIP: mon.c 1683-1695 — needs revival — the Rider-corpse ``revive_corpse`` arm of meatcorpse
   SKIP: mon.c 1455-1456 — needs gift — ``mon_givit``
@@ -1109,6 +1110,14 @@ def _mhealup(item: Item) -> bool:
     return _ofood(item) and item.corpsenm == PM_NURSE
 
 
+def _mlevelgain(item: Item) -> bool:
+    """C: obj.h 325's mlevelgain(obj): ofood && corpsenm == PM_WRAITH
+    (a wraith corpse -- the grow_up arm's predicate, C mon.c 1422).
+    The anchor resolves through PM_NAMES (the standing anchor-recipe
+    lesson: the monst re-export set stops short of it)."""
+    return _ofood(item) and item.corpsenm == PM_NAMES.index("wraith")
+
+
 def _polyfood(item: Item) -> bool:
     """C: obj.h 321-324's polyfood(obj): ofood && corpsenm >= LOW_PM &&
     (pm_to_cham(corpsenm) != NON_PM || dmgtype(&mons[corpsenm],
@@ -1204,17 +1213,20 @@ def _m_consume_obj(
     -- so the arm reduces to ``!resists_ston`` + the "turns to stone!"
     line + ``monstone``, which KILLS via the port's forced-kill shape).
 
+    The mlevelgain grow_up arm (C 1422 / 1432-1436) is LIVE (Wave 145,
+    the growth_tables machinery): a wraith corpse grows the eater
+    (``grow_up(mtmp, (struct monst *)0)``, the pet gate C 1433-1434's
+    ``m_lev < data->mlevel + 15`` included; the grower's events ride
+    this list -- the Wave-144 producer lesson).
     The named skips (each with its C span): the uball / uchain arms
     (1407-1411 -- no punishment ball), deadmimic / quickmimic
-    (1417-1419 / 1451-1452 -- no mimic machinery), the mlevelgain
-    grow_up arm (1422 / 1432-1436), the pyrolisk-egg explode
-    (1453-1454 -- typed eggs are later, a generic egg's corpsenm is
-    NON_PM) and mon_givit (1455-1456 -- no gift arm).
+    (1417-1419 / 1451-1452 -- no mimic machinery), the pyrolisk-egg
+    explode (1453-1454 -- typed eggs are later, a generic egg's
+    corpsenm is NON_PM) and mon_givit (1455-1456 -- no gift arm).
     ``touch_artifact`` never fires (no artifacts).
     SKIP: mon.c 1407-1411 — needs punishment-ball — the uball / uchain arms
     SKIP: mon.c 1417-1419 — needs mimic — the deadmimic corpse detection
     SKIP: mon.c 1451-1452 — needs mimic — the quickmimic tail
-    SKIP: mon.c 1432-1436 — needs growth_tables — the mlevelgain grow_up arm (its predicate is 1422)
     SKIP: mon.c 1453-1454 — needs typed-eggs — the pyrolisk-egg explode
     SKIP: mon.c 1455-1456 — needs gift — mon_givit"""
     from .invent import delobj  # local import
@@ -1233,6 +1245,7 @@ def _m_consume_obj(
     # C 1407-1411: the uball / uchain arms -- DEAD (no punishment ball)
     # SKIP: mon.c 1407-1411 — needs punishment-ball — the uball / uchain arms (dead, no punishment ball)
     healup = _mhealup(item)
+    grow = _mlevelgain(item)  # C 1422: the wraith-corpse grow predicate
     eyes = item.otyp == int(O.CARROT)
     mstone = _mstoning(item)
     # C 1420-1421: the slimer / polyfood predicates (the slimer is the
@@ -1267,6 +1280,20 @@ def _m_consume_obj(
                 MONS[PM_NAMES.index("green slime")] if slimer else None,
                 show_msg=bool(can_see(world, mon.pos)),
             )
+    if grow:
+        # C 1432-1436: the wraith-corpse grow arm -- a pet grows only
+        # below data->mlevel + 15, a non-pet always; C passes
+        # (struct monst *)0 (the corpse arm of grow_up, Wave 145).
+        from .makemon import grow_up  # local import: the genesis edge
+
+        ptr = mon.mdata
+        if mon.mdata is not None and (
+            mon.mtame
+            and mon.m_lev < (ptr.mlevel if ptr is not None else 0) + 15
+            or not mon.mtame
+        ):
+            _grow_row, grow_events = grow_up(world, mon, None, rng)
+            events += grow_events
     if mstone:
         # SKIP: mon.c 1438-1439 — needs poly — the poly_when_stoned head (the else arm is live)
         if mon.mdata is not None and not resists_ston(mon.mdata):

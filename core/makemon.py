@@ -56,7 +56,9 @@ STUBs (announced here, each with the C it waits for):
     MM_NOGRP meanwhile, so the flag is honoured, not faked.
   - ``set_mimic_sym()``: a mimic needs the display glyph machinery, and
     ``hideunder()`` (a spider / eel under a wall) needs concealment.
-  - ``grow_up()`` / ``clone_mon()`` / ``unmakemon()``: phase F.
+  - ``clone_mon()`` / ``unmakemon()``: phase F.  ``grow_up()`` LANDED
+    with Wave 145 (the growth_tables machinery -- makemon.c 2050-2178;
+    the ``cham`` update arm is a NAMED DIVERGENCE, no `cham` field).
     ``create_critters()`` landed with the create-monster scroll
     (read.c's ``seffect_create_monster``, the wand / spell callers
     share it).
@@ -93,10 +95,12 @@ Deliberate divergences (documented, not bugs):
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from . import rules
+from .events import Event, MessageEvent
 from .hacklib import sgn
+from .hacklib_inflection import an
 from .mondata import (
     always_hostile,
     always_peaceful,
@@ -114,10 +118,13 @@ from .mondata import (
     is_mercenary,
     is_minion,
     is_neuter,
+    is_mplayer,
     is_placeholder,
     is_prince,
     is_rider,
+    little_to_big,
     likes_gold,
+    nonliving,
     set_mon_data,
     strongmonst,
 )
@@ -146,11 +153,13 @@ from .monst import (
     PM_ERINYS,
     PM_GRAY_DRAGON,
     PM_IRON_GOLEM,
+    PM_KILLER_BEE,
     PM_MORDOR_ORC,
     PM_NAMES,
     PM_NAZGUL,
     PM_ORC_CAPTAIN,
     PM_ORC_SHAMAN,
+    PM_QUEEN_BEE,
     PM_STONE_GOLEM,
     PM_URUK_HAI,
     PM_WIZARD_OF_YENDOR,
@@ -191,6 +200,7 @@ from .monst import (
 )
 from .objects import OBJECTS, ObjClass, ObjType, Skill
 from .place import enexto_core, goodpos
+from .vision import can_see
 from .types import (
     Edog,
     Epri,
@@ -1973,6 +1983,167 @@ def create_critters(
     return known
 
 
+def grow_up(
+    world: World,
+    mon: Monster,
+    victim: Optional[Monster] = None,
+    rng=None,
+) -> Tuple[Optional[PerMonst], List[Event]]:
+    """C: makemon.c#grow_up (2050-2178) -- a monster earned experience
+    and gains hit points; it may also grow into a bigger monster (baby
+    to adult, soldier to sergeant).  Returns ``(ptr, events)`` -- C's
+    ``struct permonst *`` (NULL when the monster dies of the growth,
+    C 2132) and the port's event list (the C 2127-2129 / 2133-2152
+    pline stream -- the producer→event convention, the
+    ``_m_consume_obj`` shape: the caller walks the events).
+
+    `victim` is C's second parameter: the monster the eater KILLED (the
+    growth-from-a-kill arm) or None (the wraith-corpse / royal-jelly arm
+    -- C's ``grow_up(mtmp, (struct monst *)0)``).
+
+    The draws stay at C's call sites (C 2095-2103): the victim arm
+    spends ``rnd(victim.m_lev + 1)`` then ``rn2(max_increase)`` (the
+    latter only when max_increase > 1); the corpse / jelly arm spends
+    ``rnd(8)``.  A no-rng caller on a draw path raises (the standing
+    SeqRng tripwire convention).
+
+    NAMED DIVERGENCE (C 2154-2155): the ``mtmp->cham == oldtype &&
+    is_shapeshifter`` arm (the vampire growing into a vampire lord keeps
+    its weak form) is NOT ported -- the port has no per-monster `cham`
+    field (the standing cham-field divergence, monst.h 228-230).  C's
+    ``newsym`` (2156) and ``update_inventory`` (2161-2162) are display /
+    window no-ops in the port (the standing convention).  C's 2125-2132
+    G_GENOD death arm marks the grower dead directly (the port has no
+    forced-kill death hook; the mstoning arm's shape is the precedent).
+    """
+    events: List[Event] = []
+    ptr = mon.mdata
+    if ptr is None:
+        # C: a flat-stat demo monster has no mons[] row to grow from --
+        # C's grow_up always reads a real row; the port answers C's
+        # NULL (the demo's standing no-row rule).
+        return None, events
+    # C 2059-2060: DEADMONSTER -- the monster died after the kill but
+    # before this call (the gas-spore arm); no growth.
+    if not mon.alive:
+        return None, events
+    # C 2065-2067: the new type -- the royal-jelly arm (a killer bee
+    # with NO victim becomes a queen) or the table's next form.
+    oldtype = monsndx(ptr)
+    if oldtype == PM_KILLER_BEE and victim is None:
+        newtype = PM_QUEEN_BEE
+    else:
+        newtype = little_to_big(oldtype)
+    newrow = MONS[newtype]
+    assert newrow is not None
+    # C 2074-2106: the growth limits (the victim arm vs the corpse arm)
+    if victim is not None:
+        # C 2082-2088: the HP threshold
+        hp_threshold = mon.m_lev * 8
+        if not mon.m_lev:
+            hp_threshold = 4
+        elif is_golem(ptr):
+            hp_threshold = ((mon.max_hp // 10) + 1) * 10 - 1
+        elif is_home_elemental(ptr):
+            hp_threshold *= 3
+        # C 2089-2092: the level limit (adj_lev's shape + the grow-up
+        # row's level)
+        lev_limit = 3 * ptr.mlevel // 2
+        if oldtype != newtype and newrow.mlevel > lev_limit:
+            lev_limit = newrow.mlevel
+        # C 2095-2098: the hit-point gain (the victim's level die)
+        max_increase = _rnd(rng, victim.m_lev + 1)
+        if mon.max_hp + max_increase > hp_threshold + 1:
+            max_increase = max(hp_threshold + 1 - mon.max_hp, 0)
+        cur_increase = _rn2(rng, max_increase) if max_increase > 1 else 0
+    else:
+        # C 2103-2105: the wraith-corpse / royal-jelly arm -- always up
+        # a level unless already at the cap (rnd(8), no threshold)
+        max_increase = cur_increase = _rnd(rng, 8)
+        hp_threshold = 0
+        lev_limit = 50
+
+    # C 2108-2111: the hit points move; the level only if the threshold
+    # was passed.
+    mon.max_hp += max_increase
+    mon.hp += cur_increase
+    if mon.max_hp <= hp_threshold:
+        return ptr, events
+
+    # C 2113-2118: the level-limit floors
+    if is_mplayer(ptr):
+        lev_limit = 30
+    elif lev_limit < 5:
+        lev_limit = 5
+    elif lev_limit > 49:
+        lev_limit = 50 if ptr.mlevel > 49 else 49
+
+    # C 2120-2163: the level-up and the possible form change
+    mon.m_lev += 1
+    if mon.m_lev >= newrow.mlevel and newtype != oldtype:
+        ptr = newrow
+        # C 2123: the new form may force a gender change
+        fem = False if is_male(ptr) else True if is_female(ptr) else mon.female
+        if world.mon_state.mvitals[newtype].mvflags & G_GENOD:
+            # C 2125-2132: a genocided growth form KILLS the grower
+            # (G_EXTINCT is allowed -- C's own comment).  C's
+            # canspotmon-gated "expires / dies" line runs here too
+            # (the standing canspotmon == can_see reading); the port
+            # marks the grower dead directly (no forced-kill hook).
+            if can_see(world, mon.pos):
+                word = "expires" if nonliving(ptr) else "dies"
+                events.append(
+                    MessageEvent(
+                        f"As {mon.name} grows up into {an(monname(ptr))}, "
+                        f"it {word}!"
+                    )
+                )
+            mon.mdata = ptr  # C 2130: set_mon_data (keeps mvitals true)
+            mon.mnum = newtype
+            mon.name = monname(ptr)
+            mon.alive = False  # C 2131: mondied -> the port's direct mark
+            return None, events
+        if can_see(world, mon.pos):
+            # C 2133-2152: the growth line.  The port's rendering: the
+            # old name + the new (the standing pline_mon / YMonnam
+            # divergence); the verb is C's (changes into / becomes /
+            # grows up into).  C's buf / gender word ("male ") rides
+            # `an()`'s article of the new name -- a documented
+            # simplification of C's Sprintf.
+            old_name = mon.name
+            if fem != mon.female:
+                verb = "changes into"
+            elif humanoid(ptr):
+                verb = "becomes"
+            else:
+                verb = "grows up into"
+            events.append(MessageEvent(f"The {old_name} {verb} {an(monname(ptr))}!"))
+        # C 2154-2155: the cham arm -- NAMED DIVERGENCE (no cham field)
+        # C 2156: newsym -- display no-op
+        # C 2157: lev_limit = m_lev (never undo the increment)
+        lev_limit = mon.m_lev
+        # C 2159: the gender write (C 2161-2162's leash window update is
+        # a window no-op in the port)
+        mon.female = fem
+
+    # C 2165-2175: the sanity checks
+    if mon.m_lev > lev_limit:
+        mon.m_lev -= 1
+        if mon.max_hp == hp_threshold + 1:
+            mon.max_hp -= 1
+    if mon.max_hp > 50 * 8:
+        mon.max_hp = 50 * 8
+    if mon.hp > mon.max_hp:
+        mon.hp = mon.max_hp
+
+    # C 2153: set_mon_data -- the port writes mdata / mnum directly
+    # (set_mon_data prorates movement, which grow_up does not touch).
+    mon.mdata = ptr
+    mon.mnum = monsndx(ptr)
+    mon.name = monname(ptr)
+    return ptr, events
+
+
 __all__ = [
     "MAXMONNO",
     "MongenOrder",
@@ -1984,6 +2155,7 @@ __all__ = [
     "adj_lev",
     "align_shift",
     "create_critters",
+    "grow_up",
     "golemhp",
     "gen_ok",
     "initinv",

@@ -36,7 +36,7 @@ Dropped / deferred (documented, not bugs):
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
+from typing import Dict, Optional, Tuple
 
 from .monst import (  # noqa: F401 -- the header's constant set, kept
     PerMonst,
@@ -519,6 +519,140 @@ def set_mon_data(mon, data: PerMonst, movement: int) -> int:
     mon.mdata = data
     mon.mnum = monsndx(data)
     return movement
+
+
+# ------------------------------------------------------------
+# The growth tables (C: mondata.c grownups[], 1228-1326)
+# ------------------------------------------------------------
+
+# C: mondata.c 1228-1300's grownups[][2] -- the little -> big adjacency
+# of every growing species.  Resolved from PM_NAMES at import time (the
+# standing anchor-recipe lesson: the PM_ anchor set stops short of most
+# of these rows), the DEFERRED shimmering-dragon pair (C 1266-1268's
+# #if 0) excluded, the NON_PM sentinel dropped.  C's rows carry DUPLICATE
+# little forms (every orc sub-breed grows into the orc captain; four
+# elves into the elf noble) -- C's lookups take the FIRST match, so the
+# dict below keeps the first too (`dict()` keeps the LAST; this loop does
+# not).
+_GROWNUPS_ROWS: Tuple[Tuple[str, str], ...] = (
+    ("chickatrice", "cockatrice"),
+    ("little dog", "dog"),
+    ("dog", "large dog"),
+    ("hell hound pup", "hell hound"),
+    ("winter wolf cub", "winter wolf"),
+    ("kitten", "housecat"),
+    ("housecat", "large cat"),
+    ("pony", "horse"),
+    ("horse", "warhorse"),
+    ("kobold", "large kobold"),
+    ("large kobold", "kobold leader"),
+    (
+        "gnome",
+        "gnome leader",
+    ),  # C: (GNOME, GNOME_LEADER) -- the table's neutral name is "gnome leader"
+    ("gnome leader", "gnome ruler"),
+    (
+        "dwarf",
+        "dwarf leader",
+    ),  # C: (DWARF, DWARF_LEADER) -- the table's neutral name is "dwarf leader"
+    ("dwarf leader", "dwarf ruler"),
+    ("mind flayer", "master mind flayer"),
+    (
+        "orc",
+        "orc-captain",
+    ),  # C: (ORC, ORC_CAPTAIN) -- the table's neutral name is "orc-captain"
+    ("hill orc", "orc-captain"),
+    ("Mordor orc", "orc-captain"),
+    ("Uruk-hai", "orc-captain"),
+    ("sewer rat", "giant rat"),
+    ("cave spider", "giant spider"),
+    (
+        "ogre",
+        "ogre leader",
+    ),  # C: (OGRE, OGRE_LEADER) -- the table's neutral name is "ogre leader"
+    ("ogre leader", "ogre tyrant"),
+    ("elf", "elf-noble"),
+    ("Woodland-elf", "elf-noble"),
+    ("Green-elf", "elf-noble"),
+    ("Grey-elf", "elf-noble"),
+    ("elf-noble", "elven monarch"),
+    ("lich", "demilich"),
+    ("demilich", "master lich"),
+    ("master lich", "arch-lich"),
+    (
+        "vampire",
+        "vampire leader",
+    ),  # C: (VAMPIRE, VAMPIRE_LEADER) -- the table's neutral name is "vampire leader"
+    ("bat", "giant bat"),
+    ("baby gray dragon", "gray dragon"),
+    ("baby gold dragon", "gold dragon"),
+    ("baby silver dragon", "silver dragon"),
+    ("baby red dragon", "red dragon"),
+    ("baby white dragon", "white dragon"),
+    ("baby orange dragon", "orange dragon"),
+    ("baby black dragon", "black dragon"),
+    ("baby blue dragon", "blue dragon"),
+    ("baby green dragon", "green dragon"),
+    ("baby yellow dragon", "yellow dragon"),
+    ("red naga hatchling", "red naga"),
+    ("black naga hatchling", "black naga"),
+    ("golden naga hatchling", "golden naga"),
+    ("guardian naga hatchling", "guardian naga"),
+    ("small mimic", "large mimic"),
+    ("large mimic", "giant mimic"),
+    ("baby long worm", "long worm"),
+    ("baby purple worm", "purple worm"),
+    ("baby crocodile", "crocodile"),
+    ("soldier", "sergeant"),
+    ("sergeant", "lieutenant"),
+    ("lieutenant", "captain"),
+    ("watchman", "watch captain"),
+    ("aligned cleric", "high cleric"),
+    ("student", "archeologist"),
+    ("attendant", "healer"),
+    ("page", "knight"),
+    ("acolyte", "cleric"),
+    ("apprentice", "Wizard of Yendor"),  # C: (APPRENTICE, WIZARD)
+    ("manes", "lemure"),
+    # C 1296-1298: the kops (PM_KEYSTONE_KOP -> PM_KOP_SERGEANT ->
+    # PM_KOP_LIEUTENANT -> PM_KOP_KAPTAIN) stay UNPORTED -- the table
+    # carries no kop row (the standing sparse-table rule: a missing row
+    # is a species that does not exist yet).
+)
+
+
+def _grownups() -> Dict[int, int]:
+    """little -> big as a dict, keeping the FIRST occurrence of each
+    little form (C's linear-scan semantics).  Raises at import time on a
+    name that is not in PM_NAMES -- the table is C's, the names are
+    checked once (the kops were dropped above, not silently skipped)."""
+    out: Dict[int, int] = {}
+    for little, big in _GROWNUPS_ROWS:
+        li = PM_NAMES.index(little)
+        bi = PM_NAMES.index(big)
+        if li not in out:
+            out[li] = bi
+    return out
+
+
+_GROWNUPS: Dict[int, int] = _grownups()
+
+
+def little_to_big(montype: int) -> int:
+    """C: mondata.c#little_to_big (1302-1313) -- the next growth form of
+    a species (identity when the species has none)."""
+    return _GROWNUPS.get(montype, montype)
+
+
+def big_to_little(montype: int) -> int:
+    """C: mondata.c#big_to_little (1315-1326) -- the previous growth form
+    of a species (identity when it has none).  The table's duplicate
+    little forms mean two bigs can share a little (C's scan takes the
+    FIRST row whose second column matches)."""
+    for little, big in _GROWNUPS_ROWS:
+        if PM_NAMES.index(big) == montype:
+            return PM_NAMES.index(little)
+    return montype
 
 
 # ------------------------------------------------------------
@@ -1095,15 +1229,12 @@ def same_race(pm1: PerMonst, pm2: PerMonst) -> bool:
     pair, the killer-bee / queen-bee pair and the long-worm group (the
     C `is_longworm` arm handles the tail).
 
-    The one C tail the port SKIPS (the mondata docstring's deferred
-    half): the big_to_little / little_to_big growth-table walk (849-
-    857) -- the growth tables live with the unported grow_up /
-    polymorph machinery (PLAN-MAKEMON phase F).  The skip is
-    unobservable for every same-mlet pair that is NOT a growth pair:
-    every ported species with a growth partner (the bee / gargoyle /
-    long-worm groups) has its own explicit arm ABOVE the walk, and
-    C's walk only fires when `let1 == let2` AND the pair is a genuine
-    little/big pair -- which no ported same-mlet pair is."""
+    The big_to_little / little_to_big growth-table walk (843-857) is
+    LIVE (Wave 145, the growth_tables machinery): a same-mlet pair that
+    is a genuine little/big pair matches through the walk.  The port's
+    `GROWNUPS` is the complete C table, so the walk's answers are C's;
+    the explicit gargoyle / bee / long-worm arms below still run FIRST
+    (C's own order -- the walk is C's 843-857 tail)."""
     let1 = pm1.mlet
     let2 = pm2.mlet
     if pm1 is pm2 or pm1.pmidx == pm2.pmidx:
@@ -1175,9 +1306,24 @@ def same_race(pm1: PerMonst, pm2: PerMonst) -> bool:
             return let2 == S_GHOST
     elif is_undead(pm2):
         return False
-    # SKIP: mondata.c 843-857 — needs growth_tables — the big_to_little / little_to_big walk (the grow_up machinery, PLAN-MAKEMON phase F)
-    # C 859-861: the gargoyle pair (not caught by the little/big walk
-    # above -- the port skips the walk, so this arm is explicit)
+    # C 843-857: the growth-table walk (Wave 145, the growth_tables
+    # machinery) -- a same-mlet pair that is a genuine little/big pair
+    # matches; the loop stops when the walk returns to its own row
+    if let1 == let2:
+        prv = pm1.pmidx
+        nxt = big_to_little(prv)
+        while nxt != prv:
+            if nxt == pm2.pmidx:
+                return True
+            prv, nxt = nxt, big_to_little(nxt)
+        prv = pm1.pmidx
+        nxt = little_to_big(prv)
+        while nxt != prv:
+            if nxt == pm2.pmidx:
+                return True
+            prv, nxt = nxt, little_to_big(nxt)
+    # C 859-861: the gargoyle pair (C's own explicit arm -- the walk
+    # above already covers the pair; C's order stands)
     if pm1.pmidx in (PM_GARGOYLE, PM_WINGED_GARGOYLE):
         return pm2.pmidx in (PM_GARGOYLE, PM_WINGED_GARGOYLE)
     # C 862-863: the bee pair

@@ -86,11 +86,24 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1650), tokens=%d (pinned 422), malformed=%d" % (
+    facts = "rows=%d (pinned 1644), tokens=%d (pinned 422), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
     )
+    # Wave 145 (the growth_tables machinery) CLOSED SIX rows: the
+    # `mondata.c 843-857` growth-walk row (same_race's SKIP block --
+    # the walk is LIVE now) and the `mon.c 1432-1436 -- needs
+    # growth_tables` pair (the module docstring + the
+    # _m_consume_obj docstring -- the mlevelgain grow arm is LIVE).
+    # The token count is UNCHANGED (422): ONE `growth_tables` row
+    # stays -- dog.c 1029-1033, the jelly's grow-half in dogfood(),
+    # kept as a NAMED DIVERGENCE (C's dogfood() has no grow call; the
+    # grow rides the dog_eat consume delegate) -- so the token stays in
+    # KNOWN_NEED_TOKENS and enters LANDED_SYSTEMS while still known
+    # (the oracle test's retired-key shape: no rows would be STALE;
+    # this key HAS one row, so it is sound).  When that row closes the
+    # token retires (the same-commit rule).
     # Wave 144 (the anger WIRING) CLOSED TEN rows -- the last
     # `anger` (eight) + `setmangry` (two) rows, so BOTH tokens enter
     # LANDED_SYSTEMS and leave KNOWN_NEED_TOKENS in the same commit
@@ -184,7 +197,7 @@ def test_the_ledger_size_is_pinned():
     # are the new tokens; luck / caitiff / utrap-type / encumber-msg
     # already existed) and _missum's wake row, plus the loop's
     # passive / paralysis call sites.
-    assert len(skips) == 1650 and len(tokens) == 422 and bad == [], facts
+    assert len(skips) == 1644 and len(tokens) == 422 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

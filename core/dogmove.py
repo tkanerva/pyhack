@@ -613,7 +613,11 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
     against the clone):
     SKIP: dog.c 1006 — needs poison — the ``opoisoned`` head (no Item.opoisoned field)
     SKIP: dog.c 1008 — needs quest-artifacts — the is_quest_artifact disjunct (the obj_resists half IS C's and is live)
-    SKIP: dog.c 1027-1033 — needs growth_tables — the royal jelly's ``grow_up`` half (the DOGFOOD answer stands, but nothing GROWS a bee into a queen; the queen-bee TEST is live)
+    The royal-jelly arm (1027-1033): the queen-bee TEST is live and the
+    ``grow_up`` half LANDED with Wave 145 (the growth_tables machinery
+    -- the jelly is not mlevelgain, so the grow rides the dog_eat
+    consume arm's ``_m_consume_obj`` delegate, makemon.grow_up's
+    bee-into-queen arm).
     (dog.c 1093-1096's garlic ``is_vampshifter`` disjunct is a NAMED
     DIVERGENCE -- the per-monster ``cham`` field is not ported; the
     ``is_undead`` half is live through the row predicate.)
@@ -681,8 +685,10 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
     ):
         return POISON
     # C 1027-1034: the killer-bee royal-jelly arm -- the queen-bee
-    # TEST is live (find_pmmonst: the port's world scan)
-    # SKIP: dog.c 1029-1033 — needs growth_tables — the grow-into-a-queen half of the arm (the docstring's marker)
+    # TEST is live (find_pmmonst: the port's world scan); the grow-half
+    # (Wave 145) rides the dog_eat consume arm's _m_consume_obj
+    # delegate -- grow_up's bee-into-queen arm (the jelly is not
+    # mlevelgain, mon.c 1432's gate stays FALSE for it).
     if item.otyp == int(O.LUMP_OF_ROYAL_JELLY) and ptr.pmidx == PM_KILLER_BEE:
         return TABU if _find_monster(world, PM_QUEEN_BEE) else DOGFOOD
     # C 1035-1036: a non-carnivore / non-herbivore eats food as APPORT
@@ -1905,7 +1911,6 @@ def dog_eat(
         mon.mtame += 1
     # C 251-254: the newsym pair (moved & ate on the same turn) -- the
     # port's display no-op (the newsym convention)
-    # SKIP: dogmove.c 255-259 — needs growth_tables — the killer-bee royal-jelly arm (needs grow_up; a bee is M2_HOSTILE and never tame)
     # C 262-263: a food stack is eaten ONE at a time
     if item.quan > 1 and int(item.oclass) == int(ObjClass.FOOD):
         from .mkobj import splitobj  # local import: mkobj reads no cycle

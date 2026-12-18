@@ -125,6 +125,15 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # sites now call monmove.setmangry)
     "anger": "core/monmove.py (setmangry / peacefuls_respond / monflee)",
     "setmangry": "core/monmove.py (setmangry / peacefuls_respond / monflee)",
+    # the growth tables (Wave 145: the machinery LANDED -- mondata's
+    # grownups[] + little_to_big / big_to_little, the m_consume_obj
+    # mlevelgain arm and grow_up's royal-jelly arm are live.  The token
+    # STAYS in KNOWN_NEED_TOKENS: ONE row still carries it -- dog.c
+    # 1029-1033, the jelly's grow-half in dogfood(), kept as a NAMED
+    # DIVERGENCE (C's dogfood() has no grow call -- the grow rides the
+    # dog_eat consume delegate instead).  When that row closes the
+    # token retires (the same-commit rule).)
+    "growth_tables": "core/mondata.py (GROWNUPS / little_to_big / big_to_little) + core/makemon.py (grow_up)",
     # (NO `poly` / `polymorph` key -- Wave 142's verified finding: see
     # the note above the map; the tokens enter when their LAST row
     # closes.)

@@ -13,51 +13,49 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 144 -- the anger WIRING LANDED: every
-`setmangry` caller wired, the `anger` / `setmangry` tokens RETIRED,
-2917 green).  The session executed §5's item 0: `setmangry` gained
-its C 4325-4326 tail (`peacefuls_respond` runs under C's
-`!svc.context.mon_moving` filter -- FALSE at every hero-action site
--- when a die is on hand; `bystanders=False` + the no-rng caller are
-the no-die reading, named at the site).  The call sites: kick's
-`kick_monster` (C 151-152's unconditional anger BEFORE the form loop
-/ clumsy / kick line -- the anger_events carry-through fixed the
-clumsy tuple-rebind drop that ate the first draft's
-anger line), kick's `ghitm` (C 317-318's 1-in-4 die now GUARDS
-setmangry; C 301's wakeup arm runs the C 4344-4371 shape -- sleep
-clear + the was_sleeping growl stand-in + setmangry; C's
-ghod_hitsu / hot_pursuit arms are named skips), mthrowu's `ohitmon`
-(C 491-492, after the death test), tame's `maybe_tame` (C
-1050-1053's cursed arm -- setmangry + the -1 arm LIVE; maybe_tame
-returns `(res, events)` so C's inlined pline stream rides
-`seffect_taming`'s walk), traps' `_trigger_trap` (C 3825-3826's
-madeby_u arm behind a NEW `Trap.madeby_u` field -- no arming system
-writes it yet, the standing divergence, the gate reads FALSE today),
-region (C 1144-1145's heros_fault-always-TRUE arm).  Ledger: **1661
--> 1650 rows** (TEN closed: the last `anger` x8 + `setmangry` x2;
-the two scrolls.py explode rows RE-TOKENED -- explode.c 555-585 ->
-`engulf`, explode.c 693-699 -> `wake-nearby`; the plan's site list
-was INCOMPLETE, the retirement followed the GREP), tokens 424 ->
-**422** -- BOTH tokens entered `LANDED_SYSTEMS` and left
-`KNOWN_NEED_TOKENS` in the same commit, and
-`test_the_oracle_map_is_sound` was CORRECTED for the retired-token
-shape (stale = a key with no rows whose token is STILL known;
-unknown = a key WITH rows whose token is NOT known).  Tests: 4 new
-anger pins (the tail walk / no-die / flag tripwires + the kick site),
-the two tame cursed pins RE-GROUNDED (C wins: -1 + the anger line +
-C 1715's SIGNED vis_results reads -1 truthy -> "is unfriendlier"),
-the throw-gold wake pin re-grounded (the growl) + the catch-die
-control pin.  Suite **2917 green**, mypy clean (189 files), flake8 +
-black clean.  Paperwork: CHANGES.md Wave 144, ARCHITECTURE.md queue
-item 5, this file.**
+**Current tree state (Wave 145 -- the GROWTH MACHINERY LANDED:
+`grow_up` + the growth tables, the `m_consume_obj` mlevelgain arm
+LIVE, the `growth_tables` token enters `LANDED_SYSTEMS`, 2927 green).
+The session executed §5's item 1 / ARCHITECTURE item 6 (the genesis
+residue, PLAN-MAKEMON phase F's first piece).  What landed:
+`core/mondata.py`'s `_GROWNUPS_ROWS` (the C grownups[] 1228-1300,
+resolved from PM_NAMES -- the table's NEUTRAL names differ from the C
+enum's: "orc-captain" / "elf-noble" / "gnome leader" / "dwarf leader"
+/ "ogre leader" / "vampire leader" / "Wizard of Yendor", each row
+carries its C-constant comment; the kops C 1296-1298 stay UNPORTED --
+no kop row, the sparse-table rule) + `little_to_big` /
+`big_to_little` (the dict keeps the FIRST occurrence -- C's
+linear-scan semantics, the duplicate orc / elf little forms) +
+`same_race`'s 843-857 walk LIVE; `core/makemon.py`'s `grow_up`
+(2050-2178 -- the victim arm's hp_threshold / lev_limit / rnd draws,
+the corpse / jelly rnd(8) arm, the G_GENOD death arm's direct
+alive=False mark -- no forced-kill hook, named at the site, the
+sanity tail; returns `(ptr, events)` -- the Wave-144 tuple lesson;
+C 2154-2155's `cham` arm is a NAMED DIVERGENCE, no `cham` field);
+`core/monmove.py`'s `_mlevelgain` (obj.h 325) + the m_consume_obj
+grow arm (C 1432-1436's pet gate, the events ride the consume list).
+The JELLY rows: dog.c 1027-1033 STAYS as a NAMED DIVERGENCE (C's
+dogfood() has no grow call -- the grow rides the dog_eat consume
+delegate, whose mlevelgain gate is FALSE for the jelly); the STALE
+dogmove.c 255-259 row (the newsym no-op) REMOVED.  Ledger: **1650 ->
+1644 rows** (six closed), tokens 422 -> **422** -- the `growth_tables`
+token STAYS in `KNOWN_NEED_TOKENS` (one row carries it) and ENTERS
+`LANDED_SYSTEMS` (the oracle test accepts a key WITH rows whose token
+IS known; when the jelly row closes, the token retires -- the
+same-commit rule).  Tests: 10 new pins in `tests/test_growup.py`
+(the table chains / the duplicate-orc first-keeps / the walk pin --
+the §4 masked-mutation rule: the kitten/housecat pair, NOT the kobold
+pair, C 795-798's S_KOBOLD mlet arm MASKS the walk / the grow_up
+corpse / victim-threshold / G_GENOD / dead arms / the consume arm's
+grow + the pet-cap refusal with the empty-SeqRng tripwire).  Suite
+**2927 green**, mypy clean, flake8 + black clean.  Paperwork:
+CHANGES.md Wave 145, ARCHITECTURE.md queue item 6, this file.**
 
-**Wave 143 and earlier (the anger bookkeeping LANDED -- `setmangry` +
-`peacefuls_respond` + the timed `monflee`, 2912 green; the dogmove
-vampshifter rows CLOSED as NAMED DIVERGENCES, 2897 green;
-the weight_cap Upolyd arms, 2897 green -- the pure-compute-arm
-template; the m_lined_up Upolyd-concealment arm, 2894 green; the
-dogfood polyfood MANFOOD arm, 2892 green; ...): see CHANGES.md's
-entries.**
+**Wave 144 and earlier (the anger WIRING LANDED -- every `setmangry`
+caller wired, the `anger` / `setmangry` tokens RETIRED, 2917 green;
+the anger bookkeeping, 2912 green; the dogmove vampshifter rows
+CLOSED as NAMED DIVERGENCES, 2897 green; the weight_cap Upolyd arms,
+2897 green; ...): see CHANGES.md's entries.**
 
 **Known gap (NOT a ledger row -- pre-existing, no `needs` token fits):**
 `doread`'s generic confused-reader line (C read.c 628-634, "Being
@@ -613,15 +611,40 @@ tripwire fails otherwise).
    quest` while the tree's standing token is `quests` (dogmove.c
    750, dothrow.c 2160-2206) -- the drift tripwire failed the whole
    ledger on the first run.  Grep the token BEFORE writing the row.**
+- **An mlet-arm pair MASKS a growth-walk pin (Wave 145, the §4
+   masked-mutation rule, fourth confirmation): `same_race`'s
+   S_KOBOLD mlet arm (C 795-798) answers BEFORE the 843-857 growth
+   walk, so a kobold/large-kobold pair pin SURVIVED the walk-neuter
+   mutation.  The unmasked pair is kitten/housecat (both S_FELINE, no
+   earlier mlet arm) -- the walk's own pin must be a pair whose mlet
+   has NO arm above the walk.**
+- **The port's rnd adapters are 0-BASED duck-types (Wave 145): core
+   .makemon's `_rnd(rng, x)` is `_rn2(rng, x) + 1` (randint(1, x)
+   answered VERBATIM by conftest.SeqRng), so a C `rnd(8)=5` is preset
+   4 and a C `rnd(3)=3` is preset 2 -- the 0-based SeqRng lesson, the
+   _rnd direction.  When a draw-count pin is off by exactly one, check
+   the port's rnd adapter BEFORE suspecting the runner's bytecode (the
+   Wave-144 disassembly probe settled this one: the test bytecode was
+   current; the discrepancy was the adapter).**
+- **A table resolved from PM_NAMES must use the table's NEUTRAL names,
+   not the C enum's (Wave 145): the grownups[] rows carry C constants
+   (PM_ORC_CAPTAIN / PM_ELF_NOBLE / PM_GNOME_LEADER / ...) whose
+   pyhack NEUTRAL names differ ("orc-captain" / "elf-noble" /
+   "gnome leader" / "dwarf leader" / "ogre leader" / "vampire leader"
+   / "Wizard of Yendor").  Build the dict from the neutral names (the
+   import-time `PM_NAMES.index` is the typo tripwire) and carry the
+   C-constant comment on each row; a name that is not in PM_NAMES is
+   a row the table does not carry (the kops -- drop the row, name the
+   divergence, never silently skip).**
 
 ## 5. Next steps
 
 **THE POLYMORPH QUEUE IS DONE (Wave 142), the anger bookkeeping
-LANDED (Wave 143) and the anger WIRING IS DONE (Wave 144 -- every
-`setmangry` caller wired, the last `anger` / `setmangry` rows
-closed, both tokens entered `LANDED_SYSTEMS` and left
-`KNOWN_NEED_TOKENS`, the oracle test corrected for the retired-token
-shape).
+LANDED (Wave 143), the anger WIRING IS DONE (Wave 144) and the
+GROWTH MACHINERY IS DONE (Wave 145 -- `grow_up` + the growth tables,
+the `m_consume_obj` mlevelgain arm LIVE, the `growth_tables` token
+entered `LANDED_SYSTEMS` with its ONE jelly row kept as a named
+divergence).
 What is LEFT, in order:**
 
 0. **THE ANGER WIRING WAVE -- DONE (Wave 144).**  The residue that
@@ -630,8 +653,19 @@ What is LEFT, in order:**
    reads FALSE until then); C's wakeup() ghod_hitsu / hot_pursuit
    arms (no temple / shop ownership yet); the explode survivor
    setmangry (the explode machinery wave, the re-tokened row).
-1. **THE REST OF THE QUEUE** (ARCHITECTURE.md items 5-10):
-   the genesis residue (item 6), PLAN-SPLEV.md (item 7), the
+1. **THE GENESIS RESIDUE, CONTINUED (ARCHITECTURE item 6):** the
+   rest of PLAN-MAKEMON phase F -- the groups (`m_initgrp` /
+   `m_initsgrp` / `m_initlgrp`, makemon.c 78-145), `clone_mon`
+   (makemon.c 836-944), `unmakemon` (1513-1539); `m_dowear` (a
+   monster's kit is carried, not worn -- PLAN-ARMOR.md §5), the rust
+   / rot / corrode half of `mkobj_erosions`, the muse.c item pickers.
+   The `grow_up` half LANDED with Wave 145 (the growth tables +
+   `makemon.grow_up` + the m_consume_obj mlevelgain arm); the jelly's
+   dog.c 1029-1033 row stays a NAMED DIVERGENCE (C's dogfood() has no
+   grow call -- the grow rides the dog_eat consume delegate); when it
+   closes, the `growth_tables` token retires (the same-commit rule).
+2. **THE REST OF THE QUEUE** (ARCHITECTURE.md items 7-10):
+   PLAN-SPLEV.md (item 7), the
    endgame surface and the gods (item 8), one home per C function
    (item 9), the ring / `#adjust` / loot-menu residue (item 10).
    The L3 trampoline (`mmove` / `_monster_turn` as generators)
