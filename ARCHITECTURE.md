@@ -570,7 +570,11 @@ details live in the PLAN-*.md files and the module docstrings):**
   hands `core.rnd.Rng` to `--mklev` / `--cavern`, and
   `worldgen.require_c_rng()` refuses the wrong one at the entrance to
   the generators instead of letting it fail in the middle of
-  `makelevel`.
+  `makelevel`.  The special-level work's FIRST piece landed in Wave
+  149: `core/selection.py` is the point-set algebra `src/selvar.c` is
+  (the 26 functions + the `nhlsel.c` API the `dat/*.lua` level programs
+  call), over a `wid` x `hei` grid, with the `TerrainType.MAX_TYPE` /
+  `MATCH_WALL` wildcards in `core/types.py` -- PLAN-SPLEV.md phase 1.
 - The tiled web port (`ui/web/`, the win/X11 window in place of the tty
   one, `python -m ui.web`): the display layer already splits "what is at
   a square" (`Tile.glyph`, the hero's memory) from "how a port draws
@@ -894,11 +898,18 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    / rnd_defensive_item / rnd_misc_item, wired into the m_initweap /
    m_initinv tails; four new ledger rows, the is_vampshifter disjunct
    a named divergence).
-7. **PLAN-SPLEV.md** -- nothing implemented: the `des` API
-   (`core/des.py`, the selection, the map fragments) plus the
-   `dat/*.lua` level programs.  Its prerequisites now exist
-   (`des.room` -> `fill_special_room`, `des.object` -> `mksobj`), so
-   it is the most parallelisable piece left.
+7. **PLAN-SPLEV.md** -- **phase 1 LANDED (Wave 149)**: the selection
+   algebra, `core/selection.py` (the 26 `selvar.c` functions + the
+   `nhlsel.c` API, the `TerrainType.MAX_TYPE` / `MATCH_WALL` wildcards,
+   31 pins; one named skip: `selection.match` needs `core.mapfrag`).
+   What is left: phase 2 (`core/mapfrag.py` -- the `char2typ` legend,
+   the fragment match and `get_location` / the coordinate frame), then
+   phase 3 (`core/des.py`, the 34 `des` methods), the post passes
+   (`core/splev.py`) and the `dat/*.lua` level programs.  Its
+   prerequisites exist (`des.room` -> `fill_special_room`, `des.object`
+   -> `mksobj`), so it is the most parallelisable piece left.  The
+   phase-0 gaps still open: the 80x21 `Map` + console viewport (the
+   generators still build 40x20), lighting, the full trap table.
 8. **The endgame surface and the gods**: the Amulet, the planes, and
    the `core.stairs` win stand-in ("reach depth 20" / "all monsters
    cleared"); `src/pray.c` (prayer / sacrifice / donation / altar

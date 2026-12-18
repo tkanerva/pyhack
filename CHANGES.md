@@ -5,6 +5,68 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 149: PLAN-SPLEV phase 1 -- the selection algebra
+## (core.selection); the ledger +1 row, tokens unchanged (3002 green)
+
+**Why:** HANDOFF §5 item 2 / ARCHITECTURE.md item 7 -- PLAN-SPLEV.md's
+phase 1 is the ONE piece of the special-level work with no prerequisites
+("no map mutation, no ``des`` dependency"): ``src/selvar.c`` (26
+functions) plus the ``src/nhlsel.c`` Lua wrappers, whose argument shapes
+ARE the API every ``dat/*.lua`` level program calls as
+``selection.area(...)`` / ``sel:rndcoord()``.
+
+**What landed:**
+
+1. **``core/selection.py`` (NEW):** the 26 ``selvar.c`` functions
+   (``Selection``: the flat point bitmap, the cached ``bounds`` /
+   ``bounds_dirty`` pair, getpoint/setpoint/clear/clone, recalc_bounds /
+   getbounds, the four-operator set algebra, ``percentage`` /
+   ``filter_mapchar``, ``rndcoord``, ``grow``, ``floodfill``, the shapes
+   ``line`` / ``rect`` / ``fillrect`` (== ``area``) / ``randline`` /
+   ``ellipse`` / ``circle`` / ``gradient``, ``iterate`` /
+   ``is_irregular`` / ``size_description`` / ``force_newsyms``) with the
+   ``nhlsel.c`` wrappers' clone-vs-mutate split kept exactly (the
+   operators read the CACHED bounds, as C does; ``circle`` / ``ellipse``
+   / ``gradient`` / ``set`` mutate the receiver, the rest clone).  The
+   helpers the C code calls are folded in with their spans:
+   ``match_maptyps`` (sp_lev.c 217-224), ``random_wdir`` (4588-4592),
+   the two flood predicates (4596-4615), ``dist2`` (hacklib.c 672-678),
+   ``line_dist_coord`` (selvar.c 541-566), the W_* / SEL_GRADIENT_*
+   constants (sp_lev.h 9-14 / 63-64), ``isok``'s extent (cmd.c
+   4334-4338: column 0 is the reserved border).
+2. **``core/types.py``:** ``TerrainType.MAX_TYPE`` (37) and
+   ``MATCH_WALL`` (38) (rm.h 94-96) -- the ``match_maptyps`` wildcards
+   (``MATCH_WALL`` = any wall-or-stone square, the des.map ``w``
+   character; ``MAX_TYPE`` / above = C's transparency).
+3. **The ledger:** ONE new row -- ``selection.match()`` (nhlsel.c
+   681-720, ``needs special-levels``: the map-fragment reader is
+   ``core.mapfrag``, PLAN-SPLEV phase 2).  The token was already in the
+   tree, so the token count is unchanged.
+
+**Documented divergences (the module docstring):** the C bitmap's +1
+bias is dropped (the port stores 0/1); ``force_newsyms`` calls
+``core.display.newsym`` (C's ``newsym_force`` glyph buffer has no port);
+``line_dist_coord``'s ``float lu`` is a double (the coordinates are small
+integers in an 80x21 box); the two ambient C hooks (``gc.coder->croom``
+in ``selection_from_mkroom``, the flood check function pointer) are
+explicit parameters; ``rndcoord`` answers ``None`` for C's ``(-1,-1)``;
+``iterate`` yields what C passes to a callback.  Coordinates are
+ABSOLUTE: the frame conversion (C's ``get_location_coord``) is
+``core.mapfrag``'s phase-2 work.
+
+**Verification:** 31 new pins in ``tests/test_selection.py`` (the
+cached-bounds contract, the operator algebra, line / rect / fillrect /
+randline extents, McIlroy's ellipse outline 12 + fill 21 points, the
+gradient band's short-circuited rn2(dofs), the floodfill seam with and
+without diagonals, filter_mapchar's MATCH_WALL / lit arms, rndcoord,
+the grow mask + the W_RANDOM draw, the draw-free streams).  **6 mutation
+checks: 5 caught** (match_maptyps' MATCH_WALL arm, grow's W_WEST|W_NORTH
+diagonal arm, percentage's ``<`` boundary, rndcoord's ``removeit``, the
+floodfill's ``diagonals`` arm), **1 masked** (the floodfill's ``_isok``
+pair -- the push gate and the pop write mask each other; recorded at the
+function).  Suite 2971 -> **3002 green**, mypy clean (196 files),
+flake8 + black clean.
+
 ## Wave 148: the genesis residue's last two pieces -- mkobj_erosions'
 ## rust / rot / corrode half + the muse.c item pickers (core.muse);
 ## the ledger +5 rows, tokens unchanged (2972 green)

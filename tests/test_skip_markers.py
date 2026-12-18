@@ -86,11 +86,15 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1660), tokens=%d (pinned 421), malformed=%d" % (
+    facts = "rows=%d (pinned 1661), tokens=%d (pinned 421), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
     )
+    # Wave 149 (PLAN-SPLEV phase 1: the selection algebra, core/selection.py)
+    # OPENED ONE row and CLOSED none: selection.match()'s map-fragment
+    # constructor (nhlsel.c 681-720 -- `special-levels`, the token already
+    # in the tree, so the TOKEN count is UNCHANGED (421)).
     # Wave 148 (the genesis residue's last two pieces: mkobj_erosions'
     # rust / rot / corrode half + the muse.c item pickers) CLOSED no row
     # and OPENED five, all for machinery the port has not built yet, and
@@ -229,7 +233,7 @@ def test_the_ledger_size_is_pinned():
     # are the new tokens; luck / caitiff / utrap-type / encumber-msg
     # already existed) and _missum's wake row, plus the loop's
     # passive / paralysis call sites.
-    assert len(skips) == 1660 and len(tokens) == 421 and bad == [], facts
+    assert len(skips) == 1661 and len(tokens) == 421 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

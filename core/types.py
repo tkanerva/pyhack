@@ -379,9 +379,17 @@ class TerrainType(IntEnum):
     DRAWBRIDGE_DOWN = 34
     AIR = 35
     CLOUD = 36
-    # C also has MAX_TYPE = 37, MATCH_WALL = 38 (special levels) and the
-    # xFLOOR..xSEA feedback indices (39..46) -- not tile types; they
-    # come with the work that needs them.
+    # C: rm.h 94 -- the first type PAST the real ones: match_maptyps()
+    # (core.selection) reads "typ < MAX_TYPE" as "a concrete terrain" and
+    # anything above it (MAX_TYPE itself / INVALID_TYPE) as the
+    # transparency wildcard.
+    MAX_TYPE = 37
+    # C: rm.h 96 -- "for special levels": the match_maptyps() wildcard
+    # that matches any wall-or-stone square (des.map's `w` character).
+    MATCH_WALL = 38
+    # C also has the xFLOOR..xSEA status-feedback indices (39..46) --
+    # not tile types; they come with the status-line work that needs
+    # them.
 
 
 class DoorMask(IntFlag):

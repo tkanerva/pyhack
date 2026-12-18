@@ -1,6 +1,7 @@
 # Plan: Wave 6 — special levels (`sp_lev.c` + the `dat/*.lua` level programs)
 
-**Status: proposed, nothing implemented.** Table.txt row 8, the one `XL`.
+**Status: IN PROGRESS -- phase 1 (the selection algebra,
+`core/selection.py`) LANDED in Wave 149.** Table.txt row 8, the one `XL`.
 This is the end-game of level work: the Big Room, the Gnomish Mines and
 their town, Sokoban, Medusa, the Castle, Gehennom, the Quest. It is a
 *wave*, not a slice — but it is also the most *parallelisable* piece in
@@ -177,6 +178,16 @@ the L plan can start at all.
 
 `selvar.c` in full + the `nhlsel.c` wrappers folded into the same
 functions (the Python API is the Lua one).
+
+**LANDED (Wave 149).**  `core/selection.py` carries the 26 `selvar.c`
+functions as `Selection` plus the module helpers (`match_maptyps`,
+`random_wdir`, the two flood predicates, `line_dist_coord`); the
+`nhlsel.c` wrappers' clone-vs-mutate split is kept exactly and the
+operators are Python's `&` `|` `^` `-` `~`.  `TerrainType.MAX_TYPE` /
+`MATCH_WALL` joined `core/types.py`.  Coordinates are ABSOLUTE: the
+frame conversion (C's `get_location_coord`) is phase 2's
+`core.mapfrag` (the plan's "explicit frame, never a global").  One
+named skip: `selection.match()` needs `core.mapfrag` (phase 2).
 
 - `Selection`: bounds + a row-bitmask (C: `UCHAR_PTR` bitmap, one bit
   per square), `setpoint`, `getpoint`, `not`, `and`, `or`, `xor`,
@@ -459,8 +470,9 @@ planes with their own level flags and Amulet mechanics.
 
 ## 11. Definition of done (first delivery, not the whole row)
 
-- [ ] `core/selection.py`: the 26 `selvar` operations + the `nhlsel`
+- [x] `core/selection.py`: the 26 `selvar` operations + the `nhlsel`
       constructors, fully tested, no map or Lua dependency
+      (Wave 149; `selection.match` a named skip until phase 2)
 - [ ] `core/mapfrag.py`: the 34-character legend + fragment matching +
       `get_location`, tested against the corpus
 - [ ] `core/des.py`: the 34 `des` methods, each citing its
