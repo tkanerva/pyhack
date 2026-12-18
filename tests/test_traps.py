@@ -41,6 +41,7 @@ from core.types import TrapType
 from conftest import (
     SeqRng,
     make_hero,
+    make_hero_poly,
     make_map,
     make_monster,
     make_trap,
@@ -81,7 +82,13 @@ def _mon(kind, pos=(8, 4), **kw):
 
 
 def world_on_trap(trap_type):
-    return make_world(traps=[make_trap(trap_type, pos=(6, 4))])
+    # the hero is POLYMORPHED: the polymorph wave's decision-6 arm
+    # rehumanizes a form-death at 1 hp, so the death path stays pinned
+    # through the form (PLAN-POLYMORPH.md); the trap tests that kill
+    # the hero rely on it.
+    return make_world(
+        hero=make_hero_poly(hp=25), traps=[make_trap(trap_type, pos=(6, 4))]
+    )
 
 
 def test_pit_applies_its_damage_once():
@@ -242,7 +249,8 @@ def test_teleport_trap_does_not_teleport_the_actor():
     # the blast: "Boom!" + the caught-in line, the full 26 damage
     assert "Boom!" in texts(ev)
     assert "You are caught in the explosion!" in texts(ev)
-    assert w.hero.hp == 0  # 25 - 26
+    # the form-death rehumanized (decision 6): alive at 1 hp.
+    assert w.hero.alive and w.hero.hp == 1  # 25 - 26 -> 1
     # C's deltrap: the trap is GONE, not merely triggered
     assert "trap_0" not in w.traps
 
@@ -258,11 +266,13 @@ def test_magical_trap_hero_triggers_the_blast():
     full blast and dies (the death line is apply_damage's unconditional
     tail)."""
     w = world_on_trap(TrapType.ANTI_MAGIC)
-    ev = _drive(w, "player", SeqRng(3, 2, 1))  # 20 + (3+2+1) = 26
+    # 20 + (3+2+1) = 26.
+    ev = _drive(w, "player", SeqRng(3, 2, 1))
     assert w.hero.pos == (6, 4)  # no teleport, no move
     assert "Boom!" in texts(ev)
     assert "You are caught in the explosion!" in texts(ev)
-    assert w.hero.hp == 0  # 25 - 26
+    # the form-death rehumanized (decision 6): alive at 1 hp.
+    assert w.hero.alive and w.hero.hp == 1  # 25 - 26 -> 1
     assert "trap_0" not in w.traps  # C's deltrap
 
 
@@ -513,12 +523,17 @@ def test_magical_trap_blasts_and_deletes_itself():
     "anti magic trap cancels your items" was an invention; the
     cancellation machinery (items.cancel_items) belongs to C's
     cancellation ZAP (zap.c 745), not to this trap."""
-    w = make_world(traps=[make_trap(TrapType.ANTI_MAGIC, pos=(6, 4))])
+    w = make_world(
+        hero=make_hero_poly(hp=25),
+        traps=[make_trap(TrapType.ANTI_MAGIC, pos=(6, 4))],
+    )
+    # 20 + (3+2+1) = 26.
     ev = _drive(w, "player", SeqRng(3, 2, 1))
     assert w.hero.pos == (6, 4)  # no effect of its own
     assert "Boom!" in texts(ev)
     assert "You are caught in the explosion!" in texts(ev)
-    assert w.hero.hp == 0  # 25 - 26
+    # the form-death rehumanized (decision 6): alive at 1 hp.
+    assert w.hero.alive and w.hero.hp == 1  # 25 - 26 -> 1
     assert "trap_0" not in w.traps  # C's deltrap
 
 
@@ -575,7 +590,10 @@ def test_magical_trap_magic_resistor_takes_no_damage():
     )
     w = _seen(
         make_world(
-            hero=make_hero(pos=(6, 3)),  # adjacent -- on a blast square
+            # adjacent -- on a blast square; POLYMORPHED so the
+            # decision-6 form-death rehumanize keeps the death path
+            # pinned (PLAN-POLYMORPH.md).
+            hero=make_hero_poly(hp=25, pos=(6, 3)),
             monsters=[dragon],
             traps=[make_trap(TrapType.TELEPORTATION, pos=(6, 4))],
         )
@@ -585,6 +603,6 @@ def test_magical_trap_magic_resistor_takes_no_damage():
     assert w.actors[dragon.id].hp == 30
     assert not any("resists" in t for t in texts(ev))
     assert "gray dragon is caught in the explosion!" in texts(ev)
-    # the adjacent hero is on a blast square and takes the full blast
-    assert w.hero.hp == 0  # 25 - 26
+    # the adjacent hero took the blast and rehumanized (decision 6).
+    assert w.hero.alive and w.hero.hp == 1
     assert "trap_0" not in w.traps

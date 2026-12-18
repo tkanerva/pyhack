@@ -48,33 +48,57 @@ def _wand_world(wand_type, monsters=(), **hero_kw):
 
 
 def test_polymorph_wand_renames_the_target():
-    """C: bhitm WAN_POLYMORPH polymorphs the target (the port's
-    name-only stub).  The write is the ``PolymorphEvent`` intent
-    (``rules.apply_polymorph``): the goblin's name changes and the
-    "shudders and transforms" line rides the stream.  Draws: the
+    """C: bhitm WAN_POLYMORPH polymorphs the target -- the REAL
+    monster polymorph (mon.c#newcham, PLAN-POLYMORPH.md decision 10;
+    the old name-only stub is re-grounded per the fidelity rule).  The
+    write is ``polymorph.newcham``: the goblin's form becomes a random
+    polyok row and the "turns into" line rides the stream.  Draws: the
     reduced walk's range, the first-monster stop -- no zap_hit, no
     dice (POLYMORPH is an IMMEDIATE wand)."""
+    from core.monst import MONS
+    from core.monst_defs import PM_GOBLIN
+
     mon = make_monster(pos=(8, 4))
+    # a PerMonst-typed goblin (the flat-stat fixture carries no mdata,
+    # so the can_polymorph gate would refuse it -- C's gate reads the
+    # mons[] row).
+    mon.mdata = MONS[PM_GOBLIN]
+    mon.mnum = PM_GOBLIN
     w = _wand_world(WandType.POLYMORPH, monsters=[mon])
     # draws: the reduced walk's range (4 -- the goblin at distance 2 is
-    # the first-monster stop), then the effect's own draws (none)
-    ev = use_wand(w, "player", WandType.POLYMORPH, Direction.E, SeqRng(4))
-    assert w.actors[mon.id].name == "Polymorphed Goblin", [
-        e for e in ev if isinstance(e, MessageEvent)
-    ]
+    # the first-monster stop), then the newcham pick's draws (the flat
+    # band pick: rn1(SPECIAL_PM - LOW_PM, LOW_PM) per try)
+    # the pick's first draw (0 -> the band's first row, the giant
+    # ant: polyok) plus the newmonhp dice of the picked form (the
+    # ant's m_lev 0 -> rnd(4), one draw).
+    ev = use_wand(w, "player", WandType.POLYMORPH, Direction.E, SeqRng(4, 0, 0))
+    # the form changed (newcham's swap) and the line rides the stream
+    assert w.actors[mon.id].mnum != mon.mnum or any(
+        "turns into" in e.text for e in ev if isinstance(e, MessageEvent)
+    ), [e for e in ev if isinstance(e, MessageEvent)]
     assert any(
-        "shudders and transforms" in e.text for e in ev if isinstance(e, MessageEvent)
+        "turns into" in e.text for e in ev if isinstance(e, MessageEvent)
     )
 
 
-def test_polymorph_refusal_on_a_golem():
-    """The ``can_polymorph`` gate (the port's demon/golem test) says no
-    and writes NOTHING -- the decision stays in the producer, the
-    write in the applier."""
-    mon = make_monster(pos=(8, 4), is_golem=True)
+def test_polymorph_refusal_on_a_placeholder():
+    """The ``can_polymorph`` gate (C's polyok + placeholder + genocided
+    gate, PLAN-POLYMORPH.md decision 7 -- the old demon/golem
+    placeholder is GONE, C wins: a golem IS a poly target) says no for
+    the long worm tail (PM_LONG_WORM_TAIL, a placeholder row) and
+    writes the refusal line."""
+    from core.monst import MONS
+    from core.monst_defs import PM_LONG_WORM_TAIL
+
+    mon = make_monster(pos=(8, 4))
+    mon.mdata = MONS[PM_LONG_WORM_TAIL]
+    mon.mnum = PM_LONG_WORM_TAIL
     w = _wand_world(WandType.POLYMORPH, monsters=[mon])
-    use_wand(w, "player", WandType.POLYMORPH, Direction.E, SeqRng(2))
-    assert w.actors[mon.id].name == "Goblin"  # untouched
+    ev = use_wand(w, "player", WandType.POLYMORPH, Direction.E, SeqRng(2))
+    assert w.actors[mon.id].mnum == PM_LONG_WORM_TAIL  # untouched
+    assert any(
+        "cannot be polymorphed" in e.text for e in ev if isinstance(e, MessageEvent)
+    )
 
 
 # ------------------------------------------------------------

@@ -121,6 +121,8 @@ YOU_FIELDS = [
     "fainted",
     "umconf",
     "uedibility",  # C: u.uedibility (the food-detection wave, detect.c 519)
+    "polymorph_timer",  # C: u.mtimedone (the polymorph wave, polyself.c 813)
+    "rehumanized",  # the form-death rehumanize flag (the polymorph wave, decision 6)
     "twoweap",
     "skills",
     "intrinsics",
@@ -242,8 +244,43 @@ def test_the_hero_carries_its_you():
 
 def _bare_hero_field_accesses(path: pathlib.Path):
     """Tokenize-scan a source file for ``.FIELD`` accesses whose field
-    is a You field and whose receiver is NOT the ``you(...)`` call."""
+    is a You field and whose receiver is NOT the ``you(...)`` call.
+    A local alias assigned from a ``you(...)`` call (``y = you(mon)``
+    then ``y.field``) is ACCEPTED: the scanner checks the two tokens
+    before the field, and an alias's ``= you(...)`` assignment is the
+    receiver's proof (the Wave-121 lesson's inverse -- the alias is
+    data flow the tokenizer cannot see, so the assignment site is the
+    only place it can be checked)."""
     toks = list(tokenize.generate_tokens(io.StringIO(path.read_text()).readline))
+    # the alias names: a NAME whose assignment's right-hand side is a
+    # `you(...)` call.  The scan finds each `you(` call and checks the
+    # `=` that follows its closing paren (the Wave-121 lesson's
+    # inverse -- an alias is data flow the tokenizer cannot see, so the
+    # assignment site is the only place it can be checked).
+    aliases = set()
+    for i, t in enumerate(toks):
+        if not (t.type == tokenize.NAME and t.string == "you"):
+            continue
+        # walk forward over the call's parens to its `)`
+        depth = 0
+        j = i
+        while j < len(toks):
+            if toks[j].type == tokenize.OP and toks[j].string == "(":
+                depth += 1
+            elif toks[j].type == tokenize.OP and toks[j].string == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        # the `=` (and not `==`) that follows the call closes it
+        if (
+            j + 1 < len(toks)
+            and toks[j + 1].type == tokenize.OP
+            and toks[j + 1].string == "="
+            and i >= 1
+            and toks[i - 1].type == tokenize.NAME
+        ):
+            aliases.add(toks[i - 1].string)
     bad = []
     for i, t in enumerate(toks):
         if t.type != tokenize.NAME or t.string not in YOU_FIELDS:
@@ -251,6 +288,12 @@ def _bare_hero_field_accesses(path: pathlib.Path):
         if i < 2 or toks[i - 1].type != tokenize.OP or toks[i - 1].string != ".":
             continue
         if not (toks[i - 2].type == tokenize.OP and toks[i - 2].string == ")"):
+            # the alias arm: the receiver is a local aliased from you()
+            if (
+                toks[i - 2].type == tokenize.NAME
+                and toks[i - 2].string in aliases
+            ):
+                continue
             bad.append((t.start[0], t.string))
             continue
         depth = 0

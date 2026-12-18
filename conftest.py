@@ -8,6 +8,7 @@ Kept at the repo root so that `pytest` puts the root on sys.path
 from core.monst import MONS, PM_HUMAN
 from core.objects import W_QUIVER, W_WEP
 from core.types import (
+    you,
     Edog,
     Item,
     Map,
@@ -61,6 +62,8 @@ YOU_FIELDS = (
     "fainted",
     "umconf",
     "uedibility",
+    "polymorph_timer",
+    "rehumanized",
     "twoweap",
     "skills",
     "intrinsics",
@@ -137,6 +140,32 @@ def make_monster(kind="goblin", pos=(8, 4), **kw):
         kw["edog"] = extra
     stats.update(kw)
     return Monster(**stats)
+
+
+def make_hero_poly(hp=25, mnum=None, you_extra=None, **kw):
+    """A POLYMORPHED hero fixture (C: Upolyd TRUE): the form row's
+    `mnum` / `mdata`, the `You` extra with a live polymorph timer.
+    The death-suite fixtures need it because the polymorph wave's
+    decision-6 arm makes a form-death REHUMANIZE at 1 hp instead of
+    dying (PLAN-POLYMORPH.md); a human hero's death arm is unchanged.
+    `mnum` defaults to a kobold (a low-level form, PM_KOBOLD = 59,
+    monst_defs' anchor)."""
+    from core.monst import MONS as _MONS
+    from core.monst_defs import PM_KOBOLD
+
+    if mnum is None:
+        mnum = PM_KOBOLD
+    ptr = _MONS[mnum]
+    kw.setdefault("stuck", 10)
+    hero = make_hero(hp=hp, mnum=mnum, mdata=ptr, you=you_extra, **kw)
+    # the timer rides the You extra (C: u.mtimedone); the scanner
+    # reads the literal `you(...)` call only, so the fixture writes it
+    # through the accessor.  `stuck=10` is the pit stand-in: the
+    # rehumanize's C pit-timer reset draw (rn1(6, 2), polyself.c 897)
+    # rides the death-path streams, so the death-suite fixtures feed it
+    # (the Wave-126/129 draw-order lesson).
+    you(hero).polymorph_timer = 500
+    return hero
 
 
 def make_world(map=None, hero=None, monsters=(), traps=(), items=()):

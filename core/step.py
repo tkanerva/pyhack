@@ -47,6 +47,7 @@ from .detect import autosearch, dosearch
 from .doors import close_door, open_door
 from .drop import doddrop
 from .energy import tick_energy
+from .polymorph import tick_polymorph
 from .events import Event, GameOverEvent, MessageEvent
 from .hacklib import (
     dist2,
@@ -159,6 +160,10 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
     # block) -- the gas clouds age, expire and hurt BEFORE the hero's
     # action (the port's per-turn upkeep; the Wave-131 gas-cloud wave)
     events += run_regions(world, rng)
+    # C: nh_timeout's polymorph timer half (timeout.c 641-648): the
+    # mtimedone decrement + the rehumanize at 0 (PLAN-POLYMORPH.md
+    # phase D item 8).  Draw-free for a non-polymorphed hero.
+    events += tick_polymorph(world, "player", rng)
     events += tick_actor(world, "player", rng)
     # the hero's per-turn hit-point regeneration (C: allmain.c 288-296's
     # "maybe heal" block -> regen_hp, after nh_timeout and before

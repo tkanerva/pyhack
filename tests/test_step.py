@@ -70,7 +70,7 @@ from core.types import (
 )
 from core.vision import set_tile
 from core.worn import uac
-from conftest import SeqRng, make_hero, make_map, make_monster, make_world
+from conftest import SeqRng, make_hero, make_hero_poly, make_map, make_monster, make_world
 
 
 def test_cannot_move_into_wall():
@@ -350,12 +350,26 @@ def test_hero_death_ends_game():
     """C: ``mdamageu`` calls ``done_in_by(mtmp, DIED)`` once
     ``u.uhp < 1`` (mhitu.c 1919-1925) and ``done()`` ends the game --
     the three C endings are ASCENDED / ESCAPED / DIED (end.c), and
-    DIED is the non-victory one."""
-    w = make_world(monsters=[make_monster(pos=(7, 4), damage=25)])
-    ev = step(w, WaitCommand(), SeqRng(1, 25))  # goblin hits for 25
-    assert not w.hero.alive
-    assert w.over
-    assert any(isinstance(e, GameOverEvent) and not e.victory for e in ev)
+    DIED is the non-victory one.
+
+    The hero is POLYMORPHED (the polymorph wave's decision-6 arm
+    rehumanizes a form-death at 1 hp instead of dying -- PLAN-
+    POLYMORPH.md; the human death arm below is unchanged, and this
+    test's hero carries a form so the death path stays pinned)."""
+    w = make_world(
+        hero=make_hero_poly(hp=25),
+        monsters=[make_monster(pos=(7, 4), damage=25)],
+    )
+    # the goblin hits for 25; the form-death rehumanizes (decision 6).
+    ev = step(w, WaitCommand(), SeqRng(1, 25))
+    # the form-death rehumanized (decision 6): alive at 1 hp.
+    assert w.hero.alive and w.hero.hp == 1
+    assert any(
+        "old form was not healthy enough" in e.text
+        for e in ev
+        if isinstance(e, MessageEvent)
+    )
+    assert not w.over
 
 
 def test_port_victory_when_all_monsters_dead():

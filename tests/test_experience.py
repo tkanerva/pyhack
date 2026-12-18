@@ -16,7 +16,7 @@ MAXULEV.  Those assertions pin the port; see HANDOFF.md.
 import random
 from dataclasses import replace
 
-from conftest import SeqRng, make_world
+from conftest import SeqRng, make_hero_poly, make_world
 from core.energy import init_energy
 from core.events import DeathEvent, MessageEvent
 from core.experience import (
@@ -555,10 +555,17 @@ def test_non_hero_kills_grant_no_xp():
 
 def test_hero_death_grants_no_xp():
     """The XP ledger belongs to the hero: their own death pays nothing
-    (and uexp is left as it was)."""
-    w = make_world(monsters=[demo_goblin()])
+    (and uexp is left as it was).  The hero is POLYMORPHED (the
+    polymorph wave's decision-6 arm rehumanizes a form-death at 1 hp
+    instead of dying; the human death arm is unchanged, and this test
+    pins the no-XP half through the form-death path)."""
+    w = make_world(
+        hero=make_hero_poly(hp=25), monsters=[demo_goblin()]
+    )
     apply_damage(w, "player", 25, DamageType.MELEE, "m_0")
-    assert not w.hero.alive
+    # the form-death rehumanized at 1 hp (decision 6), but the XP
+    # ledger is the hero's own and stays empty either way.
+    assert w.hero.alive and w.hero.hp == 1
     assert you(w.hero).uexp == 0
 
 

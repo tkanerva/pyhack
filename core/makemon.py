@@ -679,6 +679,25 @@ def monhp_per_lvl(mon: Monster, rng) -> int:
     return hp
 
 
+def _rn2(rng, n: int) -> int:
+    """C: rn2 -- duck-typed (the demo cave's random.Random and the
+    test stand-ins have no C rng family; core.rnd.Rng's rn2 IS C's).
+    The polymorph wave's newcham caller runs on conftest.SeqRng, which
+    answers randint(a, b) as a VERBATIM preset (the Wave-129 lesson --
+    a rn2-priority check would skip the presets)."""
+    return rng.randint(0, n - 1)
+
+
+def _rnd(rng, n: int) -> int:
+    """C: rnd -- 1..n."""
+    return _rn2(rng, n) + 1
+
+
+def _d(rng, ndice: int, sides: int) -> int:
+    """C: d -- ndice dice of `sides` sides, summed."""
+    return sum(_rnd(rng, sides) for _ in range(ndice))
+
+
 def newmonhp(world: World, rng, mon: Monster, mndx: int) -> None:
     """Set a new monster's instance level and hit points (C:
     makemon.c#newmonhp; newcham() uses it too).
@@ -699,7 +718,7 @@ def newmonhp(world: World, rng, mon: Monster, mndx: int) -> None:
     elif is_rider(ptr):
         # low HP but a high m_lev so they can attack well
         basehp = 10
-        mon.max_hp = mon.hp = rng.d(basehp, 8)
+        mon.max_hp = mon.hp = _d(rng, basehp, 8)
     elif ptr.mlevel > 49:
         # "special" fixed-HP monster: the hit points are encoded in the
         # mlevel column (2 * (mlevel - 6))
@@ -709,13 +728,13 @@ def newmonhp(world: World, rng, mon: Monster, mndx: int) -> None:
         # C: S_DRAGON; adult dragons roll N*(4+d4) (N*8 in the endgame,
         # which is not modelled)
         basehp = mon.m_lev
-        mon.max_hp = mon.hp = 4 * basehp + rng.d(basehp, 4)
+        mon.max_hp = mon.hp = 4 * basehp + _d(rng, basehp, 4)
     elif not mon.m_lev:
         basehp = 1  # minimum is 1, raised to 2 below
-        mon.max_hp = mon.hp = rng.rnd(4)
+        mon.max_hp = mon.hp = _rnd(rng, 4)
     else:
         basehp = mon.m_lev  # at least one per level
-        mon.max_hp = mon.hp = rng.d(basehp, 8)
+        mon.max_hp = mon.hp = _d(rng, basehp, 8)
         if is_home_elemental(ptr):
             mon.max_hp = mon.hp = mon.hp * 3
 

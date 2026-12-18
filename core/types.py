@@ -1239,6 +1239,21 @@ class You:
     # shares the function); the field is filed now so the wave adds no
     # shape.  Never reset within a level -- C clears it at new-game time.
     uedibility: int = 0
+    # C: u.mtimedone -- the polymorph TIMER (polyself.c 813): turns
+    # until rehumanize; rn1(500, 500) on every form change, prorated
+    # by the level ratio.  Written by core.polymorph.polymon / polyman,
+    # ticked down by core.polymorph.tick_polymorph (step's hero
+    # upkeep; C: nh_timeout's timer half, timeout.c 641-648).  0 while
+    # human (C's mtimedone is only live while Upolyd).
+    polymorph_timer: int = 0
+    # C: the form-death rehumanize flag (the polymorph wave's decision
+    # 6): set by core.polymorph.rehumanize when a form-death rehumanizes
+    # the hero at 1 hp.  The mhitu attack loop reads it as C's
+    # mdamageu -> done_in_by "the round is over" signal -- a hero that
+    # SURVIVES its form death (hp 1, alive) must not be clawed again
+    # the same turn; a 0-hp hero is C's done(DIED) state either way.
+    # Cleared by the next polymon / polyman (a fresh form change).
+    rehumanized: bool = False
     # two-weapon combat mode (C: u.twoweap): the hero attacks with the
     # alternate weapon as well.  Written by core.wield (set_twoweap /
     # dotwoweapon) and silently cleared by core.worn.setworn when the

@@ -83,7 +83,7 @@ from core.objects import (
 from core.rules import process_events, run_effects
 from core.types import DamageType, Item, Monster, ObjectType
 from core.worn import uac
-from conftest import SeqRng, make_hero, make_world
+from conftest import SeqRng, make_hero, make_hero_poly, make_world
 
 
 def _attacku(w, mon_id: str, rng):
@@ -402,20 +402,34 @@ def test_mattacku_stops_when_hero_falls():
 
     The second and third attacks would roll rnd(21) / rnd(22) and are
     never reached, so the presets stop after the first damage roll.
+
+    The hero is POLYMORPHED: the polymorph wave's decision-6 arm
+    rehumanizes a form-death at 1 hp, so the death path is pinned
+    through the form (PLAN-POLYMORPH.md).  The rehumanize (and the
+    whole polyman path) is DRAW-FREE in the port -- the C pit-timer
+    reset of polymon does not ride the rehumanize -- so the preset
+    stream is unchanged.  The `rehumanized` flag (set by the
+    decision-6 arm, read by the loop's per-attack gate) ends the
+    round after the fatal claw.
     """
-    w = make_world(hero=make_hero(hp=2))
+    w = make_world(hero=make_hero_poly(hp=2, stuck=10))
     z = _typed(PM_ZRUTY)  # 3 melee attacks (3d4 / 3d4 / 3d6)
     w.actors[z.id] = z
-    # roll 5 -> hit; the first claw's 3d4 = 1+1+1 = 3 kills the 2-hp hero,
-    # so only ONE attack's worth of events is produced.  The driver
-    # (run_effects) applies the hit at the yield point: the applied
-    # stream carries the DamageEvent plus the death tail (the driver's
-    # apply_damage message=False: the DeathEvent and the death line).
+    # roll 5 -> hit; the first claw's 3d4 = 1+1+1 = 3 kills the 2-hp
+    # hero, so only ONE attack's worth of events is produced.  The
+    # driver (run_effects) applies the hit at the yield point: the
+    # applied stream carries the DamageEvent plus the death tail (the
+    # driver's apply_damage message=False: the DeathEvent and the
+    # death line), and the rehumanize's "the round is over" flag ends
+    # the attack loop (the mhitu per-attack gate).
+    # 5 -> the hit roll; 1,1,1 -> the 3d4 claw (= 3, the lethal hit);
+    # the rehumanize is draw-free, so nothing follows.
     rng = SeqRng(5, 1, 1, 1)
     ev = _attacku(w, z.id, rng)
     assert sum(1 for e in ev if isinstance(e, DamageEvent)) == 1
     assert any(isinstance(e, DeathEvent) for e in ev)
-    assert not w.hero.alive
+    # the form-death rehumanized (decision 6): alive at 1 hp.
+    assert w.hero.alive and w.hero.hp == 1
 
 
 def test_mattacku_reads_the_live_hero_hp_not_a_shadow_projection():
@@ -515,8 +529,11 @@ def test_process_events_applies_damage_and_status():
 
 def test_process_events_lethal_damage_kills_the_hero():
     """C: mdamageu() -> done_in_by() -> done(DIED) once u.uhp < 1
-    (uhitm.c 1918-1926).  The port turns that into a DeathEvent."""
-    w = make_world()
+    (uhitm.c 1918-1926).  The port turns that into a DeathEvent.
+    The hero is POLYMORPHED: the decision-6 arm rehumanizes a
+    form-death at 1 hp instead (PLAN-POLYMORPH.md -- the human death
+    arm is unchanged and pinned by the starvation suites)."""
+    w = make_world(hero=make_hero_poly(hp=2))
     w.hero.hp = 2
     out = process_events(
         w,
@@ -527,8 +544,15 @@ def test_process_events_lethal_damage_kills_the_hero():
         ],
         SeqRng(),
     )
-    assert not w.hero.alive
+    # the form-death rehumanized (decision 6): alive at 1 hp, the
+    # DeathEvent bookkeeping rides (C's done(DIED) killer).
+    assert w.hero.alive and w.hero.hp == 1
     assert any(isinstance(e, DeathEvent) and e.target == "player" for e in out)
+    assert any(
+        "old form was not healthy enough" in e.text
+        for e in out
+        if isinstance(e, MessageEvent)
+    )
 
 
 # ------------------------------------------------------------

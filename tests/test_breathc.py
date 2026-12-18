@@ -59,7 +59,7 @@ from core.zap import (
     use_wand,
     zhitu,
 )
-from conftest import SeqRng, make_hero, make_monster, make_world
+from conftest import SeqRng, make_hero, make_hero_poly, make_monster, make_world
 
 OT = ObjType  # (E741-safe alias for the C objects table rows)
 
@@ -381,10 +381,13 @@ def test_disintegration_with_no_armour_kills():
     hero DIES (done(DIED)).  The port kills through the DamageEvent
     path: apply_damage's kill path, the lethal amount being the
     hero's current hp (no life-saving exists in the subset).
+    The hero is POLYMORPHED: the polymorph wave's decision-6 arm
+    rehumanizes a form-death at 1 hp, so the death path is pinned
+    through the form (PLAN-POLYMORPH.md).
     Draws: range 4, chance 1."""
     from core.objects_enum import ObjType as OE
 
-    w = make_world(hero=make_hero(hp=40))
+    w = make_world(hero=make_hero_poly(hp=40))
     cloak = _wear(w, OE.DWARVISH_CLOAK, W_ARMC, "cloak")
     shirt = _wear(w, OE.CLOAK_OF_DISPLACEMENT, W_ARMU, "shirt")
     g = _caster(w)
@@ -396,7 +399,8 @@ def test_disintegration_with_no_armour_kills():
         _disint_spec(),
         SeqRng(4, 1),
     )
-    assert not w.hero.alive
+    # the form-death rehumanized (decision 6): alive at 1 hp.
+    assert w.hero.alive and w.hero.hp == 1
     assert not cloak.owornmask  # wiped (in case of life-saving)
     assert not shirt.owornmask
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
@@ -442,12 +446,15 @@ def test_death_ray_at_the_hero_is_instant():
     no Antimagic (4511), so done(DIED): instant death, NO dice (the
     empty-SeqRng tripwire pins "no draws").  The port routes the kill
     through the DamageEvent INTENT; process_events applies it
-    (decision 5 -- zhitu never mutates by itself)."""
-    w = make_world(hero=make_hero(hp=17))
+    (decision 5 -- zhitu never mutates by itself).  The hero is
+    POLYMORPHED: the decision-6 arm rehumanizes a form-death at 1 hp
+    (PLAN-POLYMORPH.md)."""
+    w = make_world(hero=make_hero_poly(hp=17))
     _value, ev = run_effects(
         w, zhitu(w, bz_u_wand(ZT_DEATH), 6, None, SeqRng()), SeqRng()
     )
-    assert not w.hero.alive
+    # the form-death rehumanized (decision 6): alive at 1 hp.
+    assert w.hero.alive and w.hero.hp == 1
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
     assert dmg and dmg[0].amount == 17
 

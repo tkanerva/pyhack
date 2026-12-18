@@ -62,6 +62,24 @@ from .types import (
     you,
 )
 
+
+def is_polymorphed(mon: Monster) -> bool:
+    """C: Upolyd -- the hero is NOT in human form (the computed read,
+    PLAN-POLYMORPH.md decision 1; core.polymorph's canonical copy).
+    Local re-implementation: core.polymorph imports this module, so a
+    top-level import would cycle (the grant_kill_xp precedent).  The
+    read is the FORM ROW's identity (`mdata`, C's `gy.youmonst.data`
+    -- the same shape as core.polymorph's copy; a hand-built fixture
+    hero carries mdata but leaves mnum at -1).  The PM_HUMAN row is
+    imported lazily (the value is monst_data's anchor, verified
+    there)."""
+    if not mon.is_hero:
+        return False
+    from .monst import MONS, PM_HUMAN
+
+    return mon.mdata is not MONS[PM_HUMAN]
+
+
 ORTHOGONAL: List[Pos] = [(0, 1), (0, -1), (1, 0), (-1, 0)]
 
 
@@ -200,10 +218,6 @@ def resists(
     return False
 
 
-def can_polymorph(monster: Monster) -> bool:
-    return not (monster.is_demon or monster.is_golem)
-
-
 # ------------------------------------------------------------
 # State mutation choke points
 # ------------------------------------------------------------
@@ -257,6 +271,36 @@ def apply_damage(
         else:
             events.append(MessageEvent(f"{target.name} takes {amount} damage!"))
     if target.hp <= 0:
+        # The polymorph death arm (PLAN-POLYMORPH.md decision 6): a
+        # POLYMORPHED hero whose form dies REHUMANIZES at 1 hp instead
+        # of dying (C: mhitu.c's mh < 1 arm reaches rehumanize() only
+        # through lifesaving or Polymorph_control -- without either,
+        # mh <= 0 IS death; the port picks survivability for the demo,
+        # the recorded divergence).  The first form-death survives;
+        # the human form's death arm below is unchanged.
+        if target.is_hero and is_polymorphed(target):
+            from .polymorph import _mark_rehumanized, rehumanize
+
+            target.alive = True
+            # C's death bookkeeping rides the rehumanize: the killer
+            # event (the source, C's done(DIED) killer) then the line.
+            events.append(DeathEvent(target=target_id, by=source))
+            events.append(MessageEvent("You die..."))
+            events.append(
+                MessageEvent("Your old form was not healthy enough to survive.")
+            )
+            events += rehumanize(world, target_id)
+            # the flag is set AFTER the rehumanize on purpose: polyman
+            # clears `rehumanized` at its head (a fresh form change),
+            # so a mark placed before the call is wiped by the very
+            # transformation that announces it -- the round-end gate
+            # (mhitu's per-attack loop) would never see it.
+            _mark_rehumanized(target)
+            # the decision-6 floor: the port has no u.mh to die in, so
+            # the first form-death rehumanizes at 1 hp (C's
+            # lifesaved-after-done(DIED) state).
+            target.hp = 1
+            return events
         target.alive = False
         events.append(DeathEvent(target=target_id, by=source))
         events.append(

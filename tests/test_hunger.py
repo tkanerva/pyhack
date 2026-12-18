@@ -57,7 +57,12 @@ from core.types import (
     ObjectType,
     you,
 )
-from conftest import SeqRng, assert_item_locations, make_world
+from conftest import (
+    SeqRng,
+    assert_item_locations,
+    make_hero_poly,
+    make_world,
+)
 
 O = ObjType  # noqa: E741 -- the house alias for the object table
 SATIATED = HungerState.SATIATED
@@ -359,12 +364,22 @@ def test_newuhs_starvation():
     "You die from starvation.", done(STARVING) with killer
     "starvation".  CON 12 -> floor -220 (strict <), so -221 dies -- but
     only after the faint roll failed (rn2(42) == 1 here)."""
-    w = make_world()
+    # the hero is POLYMORPHED: the polymorph wave's decision-6 arm
+    # rehumanizes a form-death at 1 hp, so the human death path is
+    # pinned through the form (PLAN-POLYMORPH.md).
+    w = make_world(hero=make_hero_poly(hp=25))
     set_hunger(w, -221, uhs=FAINTING)  # div -22 -> rn2(42)
     ev = newuhs(w, "player", True, SeqRng(1))
-    assert texts(ev) == ["You die from starvation.", "💀 You are dead!"]
+    # the form-death rehumanizes (decision 6): the starvation line
+    # rides, then the rehumanize's two lines; the hero survives at 1.
+    assert texts(ev) == [
+        "You die from starvation.",
+        "You die...",
+        "Your old form was not healthy enough to survive.",
+        "You return to human form!",
+    ]
     assert you(w.hero).uhs == STARVED
-    assert not w.hero.alive and w.hero.hp == 0
+    assert w.hero.alive and w.hero.hp == 1
     deaths = [e for e in ev if isinstance(e, DeathEvent)]
     assert len(deaths) == 1 and deaths[0].by == "starvation"
 
@@ -710,12 +725,19 @@ def test_lesshungry_choke_dies_nineteen_in_twenty():
     """C: the else branch (eat.c 267-287) -- any NONZERO rn2(20) chokes,
     so choking is fatal 19 times in 20 unless the hero is Breathless or
     has the Hunger property."""
-    w = make_world()
+    w = make_world(hero=make_hero_poly(hp=25))
     set_hunger(w, 1950, uhs=SATIATED)
     ev = lesshungry(w, "player", 50, SeqRng(2))
-    # C: choke(0) -- no food pointer -> "You choke over it."
-    assert texts(ev) == ["You choke over it.", "You die...", "💀 You are dead!"]
-    assert not w.hero.alive
+    # C: choke(0) -- no food pointer -> "You choke over it."; the
+    # form-death rehumanizes (decision 6) after the death lines.
+    assert texts(ev) == [
+        "You choke over it.",
+        "You die...",
+        "You die...",
+        "Your old form was not healthy enough to survive.",
+        "You return to human form!",
+    ]
+    assert w.hero.alive and w.hero.hp == 1
     assert you(w.hero).uhs == SATIATED
 
 
@@ -939,17 +961,20 @@ def test_eat_food_choke_says_food():
     """C: choke() with the food -- "choke over your <foodword>", and
     foodword is the flat class word "food" for every FOOD_CLASS item
     (not the food's name)."""
-    w = make_world()
+    w = make_world(hero=make_hero_poly(hp=25))
     ap = add_food(w, make_food(O.APPLE))
     set_hunger(w, 1950, uhs=SATIATED)
     ev = eat_food(w, "player", ap.id, SeqRng(2))
+    # the form-death rehumanizes (decision 6) after the death lines.
     assert texts(ev) == [
         "This apple is delicious!",
         "You choke over your food.",
         "You die...",
-        "💀 You are dead!",
+        "You die...",
+        "Your old form was not healthy enough to survive.",
+        "You return to human form!",
     ]
-    assert not w.hero.alive
+    assert w.hero.alive and w.hero.hp == 1
 
 
 # ------------------------------------------------------------
@@ -1039,7 +1064,7 @@ def test_step_fainted_hero_starves_if_not_fed():
     """The faint deepens while fainted (the ticker runs under the
     gate): the CON 12 floor is -220 (the C strict <), the metabolism
     rolls succeed (a ZERO draw each round), the faint rolls fail (1)."""
-    w = make_world()
+    w = make_world(hero=make_hero_poly(hp=25))
     set_hunger(w, -219, uhs=FAINTED, fainted=100)
     # metabolism (rn2(10) = 0: decrement) + the faint roll (1: fail);
     # -220 is not < -220, so the hero survives this round
@@ -1049,8 +1074,14 @@ def test_step_fainted_hero_starves_if_not_fed():
     assert texts(ev) == []
     # one point deeper: -221 < -220, the starvation elif fires
     ev = step(w, MoveCommand(1, 0), SeqRng(0, 1))
-    assert texts(ev) == ["You die from starvation.", "💀 You are dead!"]
-    assert not w.hero.alive
+    # the form-death rehumanizes (decision 6) after the death lines.
+    assert texts(ev) == [
+        "You die from starvation.",
+        "You die...",
+        "Your old form was not healthy enough to survive.",
+        "You return to human form!",
+    ]
+    assert w.hero.alive and w.hero.hp == 1
     assert you(w.hero).uhs == STARVED
 
 
@@ -1067,15 +1098,22 @@ def test_choke_direct_survive_and_die():
     killer_xname ("Choked on <the apple>") and whose message is
     "You choke over your food." (foodword() is the flat class word for
     every FOOD_CLASS item)."""
-    w = make_world()
+    w = make_world(hero=make_hero_poly(hp=25))
     set_hunger(w, 1950, uhs=SATIATED)
     ap = make_food(O.APPLE)
     ev = choke(w, "player", ap, SeqRng(0))
     assert texts(ev) == ["You stuff yourself and then vomit voluminously."]
     assert you(w.hero).uhunger == 950  # 1950 - 1000
     assert you(w.hero).uhs == NOT_HUNGRY
-    w = make_world()
+    w = make_world(hero=make_hero_poly(hp=25))
     set_hunger(w, 1950, uhs=SATIATED)
     ev = choke(w, "player", ap, SeqRng(13))
-    assert texts(ev) == ["You choke over your food.", "You die...", "💀 You are dead!"]
-    assert not w.hero.alive
+    # the form-death rehumanizes (decision 6) after the death lines.
+    assert texts(ev) == [
+        "You choke over your food.",
+        "You die...",
+        "You die...",
+        "Your old form was not healthy enough to survive.",
+        "You return to human form!",
+    ]
+    assert w.hero.alive and w.hero.hp == 1

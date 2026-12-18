@@ -209,7 +209,7 @@ from .objects import (
     W_ARMS,
     W_ARMU,
 )
-from .types import DamageType, Monster, World
+from .types import DamageType, Monster, World, you
 from .worn import ERODE_CORRODE, ac_value, erode_armor, uac, which_armor
 
 # ------------------------------------------------------------
@@ -621,7 +621,16 @@ def mattacku(
     # and the real hp never moves.)
 
     for i in range(NATTK):
-        if hero.hp <= 0:
+        # The dead-hero gate is checked PER ATTACK, not only at entry:
+        # C's mdamageu -> done_in_by never returns, so a fatal first
+        # claw ends the round.  The gate reads the hero's HP (C's
+        # u.uhp < 1), not the alive flag: the polymorph wave's
+        # decision-6 arm rehumanizes a form-death at 1 hp -- a hero
+        # that SURVIVES its form death is hp 1, ALIVE, and must not be
+        # clawed again the same round; a 0-hp hero is C's done(DIED)
+        # state either way.  The `rehumanized` flag (the form-death
+        # rehumanize's "the round is over" signal) ends the loop too.
+        if hero.hp <= 0 or (hero.you is not None and you(hero).rehumanized):
             break
         mattk = getmattk(mdat, i, prev)
         aatyp = mattk.aatyp
@@ -697,14 +706,41 @@ def mattacku(
             yield from thrwmu(world, mon, rng)
             continue
 
+        # The dead-hero gate is checked PER ATTACK, not only at entry:
+        # C's mdamageu -> done_in_by never returns, so a fatal first
+        # claw ends the round.  The gate reads the hero's HP (C's
+        # u.uhp < 1), not the alive flag: the polymorph wave's
+        # decision-6 arm rehumanizes a form-death at 1 hp -- a hero
+        # that SURVIVES its form death is hp 1, ALIVE, and must not be
+        # clawed again the same round; a 0-hp hero is C's done(DIED)
+        # state either way.
+        if hero.hp <= 0:
+            break
+        # the hit roll + the damage dice are drawn BEFORE the yield
+        # (C's mhitu draws them inline), so the driver's apply step
+        # (which runs the form-death rehumanize) cannot interleave
+        # between them -- the Wave-127 draw-order lesson, in the
+        # generator's own frame.
         j = _rnd(rng, 20 + i)
-        if tmp > j:
+        hit = tmp > j
+        if hit:
             prev[i] = M_ATTK_HIT
             hit_events, _dmg = hitmu(world, mdat, mon, hero, mattk, rng)
             yield hit_events
         else:
             prev[i] = M_ATTK_MISS
             yield missmu(mon, mattk, nearmiss=(tmp == j))
+        # the round ends once the hero's form has been rehumanized
+        # (the polymorph wave's decision-6 arm): C's mdamageu ->
+        # done_in_by never returns, so the fatal claw ends the round
+        # -- the rehumanize IS the port's "the round is over" signal
+        # for a form-death (the hero SURVIVES at 1 hp, but the round
+        # is done; a second claw the same turn would be C's
+        # post-done() attack).
+        # the flag rides the hero's `You` extra (a hand-built Monster
+        # fixture may carry no extra at all -- the getattr guard).
+        if hero.you is not None and you(hero).rehumanized:
+            break
 
     return
 

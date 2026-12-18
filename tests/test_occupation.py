@@ -52,7 +52,7 @@ from core.types import (
     ObjectType,
     you,
 )
-from conftest import SeqRng, make_monster, make_world
+from conftest import SeqRng, make_hero_poly, make_monster, make_world
 
 OT = ObjType  # (E741-safe alias for the C objects table rows)
 SATIATED = 0  # HungerState.SATIATED (C enum value)
@@ -387,10 +387,14 @@ def test_choke_death_during_a_meal_tick():
     C also puts its "Continue eating?" prompt on that first bite
     (`canchoke && reqtime - usedtime > 1`, eat.c 3325-3333, and
     paranoid_query asks even with the option off); the port prints the
-    warning only, i.e. it answers yes."""
+    warning only, i.e. it answers yes.
+
+    The hero is POLYMORPHED: the polymorph wave's decision-6 arm
+    rehumanizes a form-death at 1 hp, so the human death path is
+    pinned through the form (PLAN-POLYMORPH.md)."""
     from core.hunger import hunger_state
 
-    w = make_world()
+    w = make_world(hero=make_hero_poly(hp=25))
     r = add_food(w, make_food(OT.FOOD_RATION))
     set_hunger(w, 1800, hunger_state(1800))
     assert you(w.hero).uhs == SATIATED  # the canchoke snapshot, eat.c 3082
@@ -399,7 +403,8 @@ def test_choke_death_during_a_meal_tick():
     assert w.occupation is not None
     ev = run_occupation(w, SeqRng(13))
     assert "You choke over your food." in texts(ev)
-    assert not w.hero.alive
+    # the form-death rehumanizes (decision 6): alive at 1 hp.
+    assert w.hero.alive and w.hero.hp == 1
     assert w.occupation is None
     assert r in w.hero.inventory
 

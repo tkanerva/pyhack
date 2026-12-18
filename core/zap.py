@@ -203,7 +203,6 @@ from .events import (
     ErodeArmorEvent,
     Event,
     MessageEvent,
-    PolymorphEvent,
     SecretDoorEvent,
     SeenResEvent,
     StatusEvent,
@@ -226,8 +225,8 @@ from .mondata import (
 from .objects import W_ARM, W_ARMC, W_ARMS, W_ARMU, Prop
 from .invent import consume_obj_charge, useup
 from .props import has_property
+from .polymorph import can_polymorph, newcham
 from .rules import (
-    can_polymorph,
     find_target_in_line,
     resists,
     roll,
@@ -817,14 +816,17 @@ def _zap_polymorph(
 
     SKIP: zap.c 290-297 — needs corpses — the system-shock arm (``mtmp->cham == NON_PM && !rn2(25)`` -> ``xkilled(..., XKILL_NOCORPSE)``)
     """
-    if not can_polymorph(target):
+    # C: bhitm's WAN_POLYMORPH arm calls newcham(mtmp, NULL, ncflags)
+    # on the TARGET -- the MONSTER polymorph (mon.c#newcham), NOT the
+    # hero's polyself; a hero target is impossible (the wand cannot hit
+    # its caster).  The "cannot be polymorphed" line is the port's
+    # can_polymorph gate answering C's !polyok refusal (PLAN-POLYMORPH
+    # .md decision 7; the old PolymorphEvent name stub is re-grounded
+    # per the fidelity rule).
+    if not can_polymorph(world, target):
         yield [MessageEvent(f"{target.name} cannot be polymorphed!")]
         return
-    new_name = f"Polymorphed {target.name}"
-    yield [
-        PolymorphEvent(target=target.id, new_name=new_name),
-        MessageEvent(f"{new_name} shudders and transforms!"),
-    ]
+    yield list(newcham(world, target.id, rng))
 
 
 def _zap_cancellation(

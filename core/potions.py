@@ -15,7 +15,8 @@ from .events import Event, MessageEvent
 from .invent import useup
 from .items import cancel_items
 from .objects import ObjType
-from .rules import apply_confusion, can_polymorph, heal, put_to_sleep
+from .polymorph import can_polymorph, polyself
+from .rules import apply_confusion, heal, put_to_sleep
 from .types import Item, ObjectType, PotionType, World
 
 # The C potion rows the port's quaff dispatches.  A table-known otyp
@@ -119,7 +120,12 @@ def quaff(world: World, monster_id: str, item_id: str, rng) -> List[Event]:
     elif ptype == PotionType.SLEEPING_SICKNESS:
         events += put_to_sleep(world, monster_id, 15)
     elif ptype == PotionType.POLYMORPH:
-        if not can_polymorph(actor):
+        # C: peffect_polymorph (potion.c 1318) calls polyself(0) on the
+        # quaffer -- the REAL polymorph (PLAN-POLYMORPH.md decision 10;
+        # the old "Polymorphed <name>" rename is re-grounded per the
+        # fidelity rule).  The !can_polymorph gate is C's polyok +
+        # placeholder + genocided gate (decision 7).
+        if not can_polymorph(world, actor):
             events.append(
                 MessageEvent(
                     "You are unaffected."
@@ -128,14 +134,7 @@ def quaff(world: World, monster_id: str, item_id: str, rng) -> List[Event]:
                 )
             )
         else:
-            actor.name = f"Polymorphed {actor.name}"
-            events.append(
-                MessageEvent(
-                    "You shudder and transform!"
-                    if actor.is_hero
-                    else f"{actor.name} shudders and transforms!"
-                )
-            )
+            events += polyself(world, actor.id, rng)
     elif ptype == PotionType.CANCELLATION:
         events += cancel_items(world, actor)
     elif ptype == PotionType.INCREASE_AC:
