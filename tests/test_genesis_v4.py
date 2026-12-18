@@ -20,17 +20,18 @@ The C spans pinned here (verified against the clone):
     half is a NAMED DIVERGENCE).
 
 Draw budgets (MEASURED against the code with a TraceRng probe, not
-guessed -- the probe settled the enexto lottery's call shape: it
-lands on ``rng.rn2``, NOT ``randint``): initgrp spends rnd(n) (ONE
-preset, 1-based -- the port's ``_rnd`` is ``_rn2 + 1``), then per
-iteration ONE peace_minded die (always-peaceful / always-hostile rows
-answer it draw-free, C's own short-circuit) + enexto_gpflags' lottery
-(ONE ``rn2``) + the member's own makemon stream: adj_lev (draw-free),
-newmonhp's d(m_lev, 8) (the kitten's adj_lev is 1 at BOTH a level-1
-and a level-5 hero -- mlevel 2 drops one at depth 1, the hero bonus
-never lifts it -- so ONE d8 die), the gender rn2(2),
-the mood, and -- because makemon's allow_minvent half runs -- the
-initweap tail (is_armed rows: the rn2(75) muse roll -- the
+guessed -- the probe settled the call shapes: the enexto lottery
+lands on ``rng.rn2``, NOT ``randint``; the kitten's adj_lev is 1 at
+BOTH a level-1 and a level-5 hero -- mlevel 2 drops one at depth 1,
+the hero bonus never lifts it -- so newmonhp spends ONE d8 die):
+initgrp spends rnd(n) (ONE preset, 1-based -- the port's ``_rnd`` is
+``_rn2 + 1``), then per iteration the peace_minded gate (ONE die for
+a neutral row -- the chance arm is ``rn2(16) and rn2(2 + abs(mal))``,
+and the second die is SHORT-CIRCUITED when the first is 0) +
+enexto_gpflags' lottery (ONE ``rn2``) + the member's own makemon
+stream: adj_lev (draw-free), newmonhp's d(m_lev, 8), the gender
+rn2(2), the mood, and -- because makemon's allow_minvent half runs --
+the initweap tail (is_armed rows: the rn2(75) muse roll -- the
 KOBOLD / ORC / GNOME / GIANT rows are armed; the FELINE / INSECT
 rows are not) and the initinv tails (rn2(50) + rn2(100); the
 leprechaun / gnome / soldier rows carry object rolls, the rest do
@@ -45,12 +46,16 @@ and the 0-based ones the 0-based.
     cannot answer (no ``rne`` / ``rnd`` / ``rn1`` methods) -- so the
     group pins run on the KITTEN row (S_FELINE: no kit arm).  NOTE:
     M2_DOMESTIC is NOT the port's always-peaceful flag (M2_PEACEFUL):
-    a kitten answers peace_minded's CHANCE die -- and the chance arm is
-    TWO dice when the first (rn2(16)) is nonzero (C's `&&` does not
-    short-circuit on 0 only): preset 0 answers NOT peaceful (the
-    short-circuit False) and SPAWNS a member; the peaceful answer needs
-    two truthy dice (e.g. presets 1, 1).  No orc row rides a preset pin
-    this wave (the kit lottery needs the SeqRng's missing methods).
+    a kitten answers peace_minded's CHANCE die; preset 0 on the first
+    die answers NOT peaceful (the short-circuit False) and SPAWNS a
+    member.  No orc row rides a preset pin this wave (the kit lottery
+    needs the SeqRng's missing methods).
+
+    FIXTURE RULE (the probe's lesson): makemon REFUSES an OCCUPIED
+    square with NO draws (the monster_at gate, C 1193-1200) -- a pin
+    that spawns through the funnel must spawn on an EMPTY square (the
+    fixture owns its own), or the call answers None before any die is
+    spent.
 """
 
 from conftest import SeqRng, make_hero, make_map, make_monster, make_world
@@ -97,8 +102,8 @@ def _world(monsters=(), hero=None):
 
 def test_initgrp_hostile_roll_spawns_a_member():
     """C 124-143: the count loop's hostile answer (the port's
-    peace_minded chance die, preset 1 -> not peaceful) places a member:
-    the enexto lottery + the member's own makemon stream (hp d(3,8) at
+    peace_minded chance die, preset 0 -> not peaceful) places a member:
+    the enexto lottery + the member's own makemon stream (hp d(1,8) at
     a level-1 hero, gender, mood, initinv).  The C 125-131 "never a
     group of peacefuls" guarantee is the OTHER answer's pin (the
     always-peaceful rows skip the placement but still draw -- the
@@ -106,11 +111,11 @@ def test_initgrp_hostile_roll_spawns_a_member():
     kitten = _mon("kitten", pos=(4, 3), hp=4, max_hp=4)
     w = _world(monsters=(kitten,), hero=make_hero(pos=(2, 2), ulevel=1))
     # rnd(3) count die (preset 1 -> C's rnd(3)=2), then iteration 1's
-    # peace die (preset 1 -> NOT peaceful): the enexto lottery (0),
-    # the member's hp d(3,8) (3, 3, 3), gender (0), mood draw-free,
-    # initinv (0, 0); iteration 2's peace die (0 -> peaceful ->
-    # continue, the empty tail is the tripwire)
-    rng = SeqRng(1, 1, 0, 3, 3, 3, 0, 0, 0)
+    # peace die (0 -> NOT peaceful): the enexto lottery (0), the
+    # member's hp d(1,8) (0), gender (0), mood (0), initinv (0, 0);
+    # iteration 2's peace die (0 -> peaceful -> continue, the empty
+    # tail is the tripwire)
+    rng = SeqRng(1, 0, 0, 0, 0, 0, 0, 0)
     initgrp(w, rng, kitten, (4, 3), 3, NO_MM_FLAGS)
     spawned = [m for m in w.actors.values() if m is not kitten and not m.is_hero]
     assert len(spawned) == 1  # C 124-143: one hostile iteration
@@ -130,10 +135,10 @@ def test_initgrp_low_level_tuning_divides_the_count():
     iteration's dice would raise IndexError)."""
     kitten = _mon("kitten", pos=(4, 3), hp=4, max_hp=4)
     w = _world(monsters=(kitten,), hero=make_hero(pos=(2, 2), ulevel=1))
-    # ONE iteration: its peace dice (1, 0 -> the second die answers
-    # False -> NOT peaceful -> the placement runs: the enexto lottery
-    # + the member's hp d(1,8) / gender / initinv rn2(50) + rn2(100))
-    rng = SeqRng(2, 1, 0, 3, 0, 0, 0)
+    # ONE iteration: its peace die (0 -> NOT peaceful -> the placement
+    # runs: the enexto lottery + the member's hp d(1,8) / gender /
+    # initinv rn2(50) + rn2(100))
+    rng = SeqRng(2, 0, 0, 0, 0, 0, 0, 0)
     initgrp(w, rng, kitten, (4, 3), 3, NO_MM_FLAGS)
     # player + kitten + ONE member (the divided count, floored at 1)
     assert len(w.actors) == 3
@@ -150,15 +155,15 @@ def test_makemon_group_gate_nogroup_draws_nothing():
     module docstring's row-choice note)."""
     kitten = _mon("kitten", pos=(4, 3), hp=4, max_hp=4)
     w = _world(monsters=(kitten,), hero=make_hero(pos=(2, 2), ulevel=5))
-    # the kitten's own stream (the module docstring's budget): hp
-    # d(1,8) -- the kitten's adj_lev is 1 at BOTH hero levels (the
-    # module docstring's measurement), gender rn2, mood draw-free,
-    # initinv rn2(50) + rn2(100)
-    rng = SeqRng(3, 0, 0, 0)
-    mon = makemon.makemon(w, rng, _row("kitten"), (4, 3), MM_NOGRP)
+    # the kitten's own stream (the module docstring's budget), on an
+    # EMPTY square (the fixture rule): hp d(1,8) (the kitten's adj_lev
+    # is 1 at BOTH hero levels), gender rn2, mood, initinv rn2(50) +
+    # rn2(100)
+    rng = SeqRng(0, 0, 0, 0, 0)
+    mon = makemon.makemon(w, rng, _row("kitten"), (5, 3), MM_NOGRP)
     assert mon is not None
-    assert mon.pos == (4, 3)
-    assert len([m for m in w.actors.values() if not m.is_hero]) == 1  # no group
+    assert mon.pos == (5, 3)
+    assert len([m for m in w.actors.values() if not m.is_hero]) == 2  # no group
 
 
 # ------------------------------------------------------------
