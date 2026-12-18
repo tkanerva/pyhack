@@ -5,6 +5,72 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 155: PLAN-SPLEV phase 6 — `core/splev.py`, the `load_special` post passes (3193 green)
+
+**Why:** the phase-6 wave (PLAN-SPLEV.md §5): the passes that run AROUND
+a level program, so a `des.*` program's output becomes a finished level.
+This closes the last prerequisite of phase 7 (the level programs).
+
+**What landed:** NEW `core/splev.py` (~1,090 lines), every function
+citing its `lspo_*` / `mkmaze.c` span:
+
+1. **the door→room link** (`link_doors_rooms` sp_lev.c 1121-1142) with
+   `set_door_orientation` (1041-1085), `shared_with_room` (1088-1106),
+   `maybe_add_door` (1109-1118) and `is_doorjoin` (rm.h 122).
+2. **`remove_boundary_syms`** (1015-1038): a CROSSWALL the des layer
+   wrote becomes ROOM once the regions are laid out.
+3. **`map_cleanup`** (327-356) and **`solidify_map`** (314-323).
+4. **the wallification family** (mkmaze.c 44-294): `iswall` /
+   `iswall_or_stone` / `is_solid` / `extend_spine` / `wall_cleanup` /
+   `fix_wall_spines` / `wallification`, with C's `spine_array[16]` and
+   C's `if (bits)` free-standing-wall gate.  C's `gb.bughack.inarea`
+   (the Baalz insect legs) has no port equivalent, so `iswall_or_stone`
+   stands for every square.
+5. **`get_level_extends`** (mkmaze.c 1353-1427) and **`flip_level`**
+   (sp_lev.c 532-922) + `flip_level_rnd` / `flip_encoded_dir_bits`:
+   the level's own records move (stairs / traps / items / monsters /
+   engravings / level regions / gas regions / rooms / doors /
+   exclusion zones) and the tiles swap.  C's per-square
+   `svl.level.objects[x][y]` chain swaps have no port equivalent -- the
+   World's dicts ARE the chains.
+6. **the way-out pair** (`generate_way_out_method` 5155-5224 +
+   `ensure_way_out` 5226-5265): the secret door → hole/trapdoor →
+   escape-item cascade, over `core.selection`'s floodfill.
+7. **`fixup_special`** (mkmaze.c 569-704, the levregion walk only) and
+   **`premap_detect`** (detect.c 2133-2159).
+
+`core/types.py` gains `LevelFlags.premapped` and `Map.updest` /
+`Map.dndest` (the `svu` / `svd` teleport destinations `fixup_special`
+records for `goto_level`).
+
+**Three defects the PINS found, none found by reading C:**
+
+- **`ensure_way_out` dropped `Selection.floodfill`'s return value.**
+  C's `selection_floodfill(ov, ...)` ADDS to the caller's selection; the
+  port's `floodfill` returns a NEW one.  The region never grew, so the
+  scan looped forever — the symptom was a 100 s pytest TIMEOUT, not a
+  failed assert.  The fix is `_merge_region`, the explicit point copy
+  (NOT `Selection.__or__`, whose `_bounds_with` reads C's cached/stale
+  box).  Because the mutation's only observable is a hang, the seam got
+  its OWN unit pin.
+- **`set_door_orientation`'s neighbour test** read `IS_DOOR || SDOOR`
+  only; C 1064-1075 reads **`IS_WALL` too**.  Two different tests:
+  `IS_DOORJOIN` appears only in the out-of-bounds fallback.
+- **the wall-spine `locale` orientation is measured, not derived.**  A
+  ROOM to the WEST alone gives `bits == 0` (for the N arm
+  `locale[0][1]` is the `(x-1, y-1)` CORNER).  Three consecutive wrong
+  fixture guesses cost more than one four-shape diagnostic.
+
+**Tests:** NEW `tests/test_splev.py` — 51 pins.  **3 mutation checks, all
+caught** (the `if bits` gate — 2 pins; the `IS_WALL` neighbour term —
+2 pins; the `solidify_map` `SpLev_Map` gate — 2 pins).  Ledger 1674 →
+**1675** rows; tokens **UNCHANGED at 424** (the one new row reuses the
+STANDING `display` token rather than adding `display-memory` — the
+Wave-143 reuse rule).  Suite 3143 → **3193 green**; mypy clean (204
+files), flake8 + black clean.
+
+**Next:** PLAN-SPLEV phase 7 — the level programs (`bigrm-1` first).
+
 ## Wave 154: PLAN-SPLEV phase 5 — `des.monster` / `des.object` (3143 green)
 
 **Why:** the phase-5 wave (PLAN-SPLEV.md §5): the two remaining

@@ -7,8 +7,10 @@ in Wave 150; phase 3's model prerequisites landed in Wave 151 and
 phase 3 ITSELF (`core/des.py`, the "no rooms" half of the `lspo_*`
 table) LANDED in Wave 152; phase 4 (`des.room` / `region` / `corridor`
 / `create_door` / `stair` + `ladder` + the `Des` room stack) LANDED in
-Wave 153; phase 5 (`des.monster` / `des.object`) LANDED in Wave 154 --
-phase 6 (`core/splev.py`, the `load_special` post passes) is next.** Table.txt
+Wave 153; phase 5 (`des.monster` / `des.object`) LANDED in Wave 154;
+phase 6 (`core/splev.py`, the `load_special` post passes) LANDED in
+Wave 155 -- **phase 7 (the level programs, one per session; `bigrm-1`
+first) is next.** Table.txt
 row 8, the one `XL`.
 This is the end-game of level work: the Big Room, the Gnomish Mines and
 their town, Sokoban, Medusa, the Castle, Gehennom, the Quest. It is a

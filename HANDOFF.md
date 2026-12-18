@@ -13,6 +13,54 @@ still bind.
 
 ## 2. Status
 
+**Wave 155 (PLAN-SPLEV PHASE 6: `core/splev.py`, the `load_special`
+post passes): LANDED (commit d3d5007).
+NEW `core/splev.py` (~1,090 lines) carries `load_special` (sp_lev.c
+6463-6512) over an EXPLICIT `Des` coder (C's `create_des_coder` is the
+caller's job -- PLAN-SPLEV §9) and the passes it calls: `link_doors_rooms`
+1121-1142 with `set_door_orientation` 1041-1085 / `shared_with_room` /
+`maybe_add_door` / `is_doorjoin` (rm.h 122), `remove_boundary_syms`
+1015-1038, `map_cleanup` 327-356, `solidify_map` 314-323, the whole
+wallification family (mkmaze.c `iswall` 44-55 / `iswall_or_stone` /
+`is_solid` / `extend_spine` 165-194 / `wall_cleanup` / `fix_wall_spines`
+/ `wallification` 289-294 + C's `spine_array[16]`), `get_level_extends`
+(mkmaze.c 1353-1427), `flip_level` 532-922 + `flip_level_rnd` +
+`flip_encoded_dir_bits`, the way-out pair (`generate_way_out_method`
+5155-5224 + `ensure_way_out` 5226-5265), `fixup_special` (mkmaze.c
+569-704, the levregion walk ONLY -- no `u.uz`), and `premap_detect`
+(detect.c 2133-2159).  `core/types.py` gains `LevelFlags.premapped` and
+`Map.updest` / `Map.dndest` (the `svu` / `svd` teleport destinations
+`fixup_special` records for `goto_level`).
+
+  **Three REAL defects the pins found (none found by reading C):**
+
+  1. `ensure_way_out` DROPPED `Selection.floodfill`'s RETURN value.  C's
+     `selection_floodfill(ov, ...)` ADDS to the caller's selection; the
+     port's `floodfill` returns a NEW one -- so the region never grew and
+     the scan **LOOPED FOREVER** (a 100 s pytest timeout, not a failure).
+     The fix is `_merge_region` (the explicit point copy -- NOT
+     `Selection.__or__`, whose `_bounds_with` reads C's CACHED/stale box).
+     **A hang is not a pin: the seam got its OWN unit pin**
+     (`test_merge_region_adds_the_flooded_squares_to_the_region`), because
+     the mutation that drops it can only be observed as a timeout.
+  2. `set_door_orientation`'s neighbour test read `IS_DOOR || SDOOR` only.
+     C 1064-1075 reads **`IS_WALL` TOO**, so a secret door beside a plain
+     wall was never oriented.  (The first draft of this module had the
+     same bug; the pin caught it.)
+  3. The wall-spine `locale` / `spine_array` orientation is MEASURED, not
+     derived: a ROOM to the WEST alone gives `bits == 0` (for the N arm
+     `locale[0][1]` is the `(x-1, y-1)` CORNER, not the west neighbour).
+     The pin's comment records the measurement.
+
+  Tests: NEW `tests/test_splev.py` -- 51 pins.  **3 mutation checks, ALL
+  CAUGHT** (the free-standing-wall `if bits` gate -- 2 pins, the
+  `IS_WALL` neighbour term -- 2 pins, the `solidify_map` `SpLev_Map` gate
+  -- 2 pins).  Ledger 1674 -> **1675** rows; tokens **UNCHANGED at 424**
+  (the one new row reuses the STANDING `display` token -- the Wave-143
+  "reuse the standing token" rule -- rather than adding a near-miss
+  `display-memory`).  Suite 3143 -> **3193 green**; mypy clean (204
+  files), flake8 + black clean.
+
 **Wave 154 (PLAN-SPLEV PHASE 5: `des.monster` / `des.object`): LANDED.
 `core/des.py` gains the monster half (`_find_montype` 3143-3165,
 `MonsterSpec` = sp_lev.h's struct monster 138-152, `monster` =
@@ -131,12 +179,12 @@ pins, committed, and resolved its open unknowns.  LANDED (commit a6b776e):
   (199 files), flake8 + black clean.  Ledger UNCHANGED (the two new
   functions carry no SKIP rows; no token moved).
 
-**Next:** PLAN-SPLEV PHASE 4 -- `core/des.py`'s room methods
-(`room` / `corridor` / `random_corridors` / `region` with type /
-`add_doors_to_room`, `des.door`'s room-wall arm via create_door
-1713-1806 + search_door 2492-2541, `l_create_stairway` 4157-4230) and
-the `Des` room stack (tmproomlist / room_stack / failed_room /
-n_subroom / croom); see §5's wave line.
+**Next:** PLAN-SPLEV PHASE 7 -- the LEVEL PROGRAMS: the first real
+`des.*` level (the corpus's `dat/*.lua` shapes, expressed as direct
+`core.des` calls against `core.splev.load_special`).  Phases 1-6 are all
+LANDED (Waves 149-155): the selection algebra, the map-fragment reader /
+legend / frame, the "no rooms" des API, the room half, monsters /
+objects, and now the `load_special` post passes.  See §5's wave line.
 
 **Post-wave (user request, not a feature wave):** reading a carried
 SPELLBOOK now works -- `core/scrolls.read_book` is the collapsed
@@ -925,6 +973,49 @@ tripwire fails otherwise).
   WORM_TOOTH / UNICORN_HORN (BONE -> is_damageable refuses them first:
   a MASKED gate).**
 
+- **Wave 155 notes (core/splev.py / PLAN-SPLEV phase 6 -- reuse them):**
+  **`Selection.floodfill` RETURNS a new selection; C's
+  `selection_floodfill(ov, ...)` ADDS to the caller's.**  Any ported C
+  walk that floods repeatedly (the way-out search, the region builders)
+  must merge the result back or it silently does nothing -- and when the
+  caller's loop is `while <something never becomes true>`, the symptom is
+  a 100 s pytest TIMEOUT, not a failed assert.  A timeout in this repo
+  means "an infinite loop", so the FIRST move is to find the loop, not to
+  add pins.  The merge is `_merge_region` (the explicit point copy); do
+  NOT reach for `Selection.__or__` -- its `_bounds_with` reads C's
+  CACHED/stale `bounds` box, which is a different C-faithfulness question
+  than accumulating a region.  **A mutation whose only observable is a
+  hang needs a DIRECT unit pin on the seam** (the Wave-132/134
+  "strengthened pin" rule's new shape).
+  `set_door_orientation`'s C 1064-1075 neighbour test is
+  `IS_WALL(typ) || IS_DOOR(typ) || typ == SDOOR` -- **IS_WALL is in it**;
+  the out-of-bounds FALLBACK (1076-1083) is the only place `IS_DOORJOIN`
+  (rm.h 122: `IS_OBSTRUCTED || IRONBARS`) appears.  Two different tests;
+  conflating them silently mis-orients every secret door.
+  `fix_wall_spines`'s `locale[3][3]` is indexed **`[column][row]`** and
+  the four `extend_spine` arms read it in a way that is easy to get
+  backwards: MEASURE the bits with a throwaway diagnostic (one call,
+  four fixture shapes) instead of deriving them -- three consecutive
+  wrong guesses cost more than the measurement.  `spine_array[0]` is
+  VWALL but is NEVER written (C 284's `if (bits)` leaves a free-standing
+  wall alone), so that gate's mutation rewrites a lone HWALL to VWALL and
+  two pins catch it.
+  `Stairway` is a FROZEN dataclass (C's `stairway` is a mutable list
+  node): `flip_level` rebuilds `world.stairs` with `dataclasses.replace`
+  rather than assigning `.pos` (mypy's `Property "pos" ... is read-only`
+  is the tell).
+  `Map.tiles` is `[y][x]`; a test that writes `m.tiles[4][2]` is setting
+  (2, 4) -- the `_put(m, x, y, typ)` helper in test_splev.py is the shape.
+  `conftest.make_map` builds an all-ROOM grid, so an all-STONE map needs
+  `walls=[...]` over every square (`_stone_map`).
+  `ensure_way_out`'s secret-door arm needs BOTH halves of C's test: the
+  wall at `(x-1, y)` OUTSIDE the reachable region AND the far side
+  `(x-2, y)` INSIDE it.  A pocket whose wall is not adjacent to reachable
+  territory gets a TRAPDOOR, not a secret door -- fixture accordingly.
+  `premap_detect` walks from **x = 1** (C's `isok`), so column 0 is never
+  mapped; it calls `display.map_background` / `map_trap` for real (they
+  exist) instead of hand-rolling the glyph.
+
 - **Wave 154 notes (core/des.py's des.monster / des.object, PLAN-SPLEV
   phase 5 -- reuse them):** a test rng stand-in for anything that
   reaches makemon (or mksobj through it) needs `rn2`, `rn1`, `rnd`,
@@ -1100,35 +1191,53 @@ GROWTH MACHINERY IS DONE (Wave 145 -- `grow_up` + the growth tables,
 the `m_consume_obj` mlevelgain arm LIVE, the `growth_tables` token
 entered `LANDED_SYSTEMS` with its ONE jelly row kept as a named
 divergence) and THE GENESIS RESIDUE IS CLOSED (Waves 146-148);
-PLAN-SPLEV PHASES 1-2 LANDED (Waves 149-150 -- the selection algebra
-`core/selection.py` and the map-fragment reader / legend / coordinate
-frame `core/mapfrag.py`, `selection.match` now LIVE).
+**PLAN-SPLEV PHASES 1-6 ARE ALL LANDED (Waves 149-155):** the selection
+algebra `core/selection.py`, the map-fragment reader / legend /
+coordinate frame `core/mapfrag.py`, the "no rooms" des API + the room
+half + monsters / objects (`core/des.py`), and the `load_special` post
+passes (`core/splev.py`).
 
-**THE NEXT WAVE IS PLAN-SPLEV PHASE 6 -- `core/splev.py`, the
-`load_special` post passes (phases 1-5 LANDED, Waves 149-154):**
-create_des_coder -> run the program -> link_doors_rooms ->
-remove_boundary_syms -> ensure_way_out (if check_inaccessibles) ->
-map_cleanup -> wallification(1,0,COLNO-1,ROWNO-1) (unless corrmaze) ->
-flip_level_rnd(allow_flips, FALSE) -> count_level_features ->
-solidify_map (if solidify) -> fixup_special -> premap_detect (if
-premapped), with `generate_way_out_method` / `ensure_way_out` and
-`flip_level`'s bookkeeping (PLAN-SPLEV.md §5 phase 6, §8 divergence
-6: the simpler ensure_way_out is allowed, pin the invariant).
-`finalize_level` in core/des.py already carries the ORDER and names
-the passes; `core/splev.py` is the loader that owns them.
+**THE NEXT WAVE IS PLAN-SPLEV PHASE 7 -- THE LEVEL PROGRAMS:** the
+first real special level, expressed as direct `core.des` calls run
+against `core.splev.load_special` (the port has no Lua; C's
+`load_lua(name)` is exactly the half the caller owns -- see
+`core/splev.py`'s module docstring).  Read PLAN-SPLEV.md §5's phase-7
+list and the C corpus at `NetHack/win32/dat/*.lua` (or wherever the
+clone keeps it) for the level shapes.  The recommended first target is
+the simplest corpus level that exercises the whole stack: a room, a
+door, a monster, an object, a stair -- so `link_doors_rooms`,
+`remove_boundary_syms`, `map_cleanup`, `wallification`, `flip_level_rnd`
+and `count_level_features` all run over a real layout.
 
-The PHASE-5 leftovers (each named in a SKIP: row): the monster arms
-`create_monster` cannot honour (mk_roamer / mk_mplayer / christen_monst
-/ appear_as / minvis / mfrozen / the vampshifter newcham / In_mines
-re-roll) and the object arms (oname / achievement / begin_burn /
-bury_an_obj), plus the Medusa statue case (no u.uz).  The phase-4
-leftovers stay open: `lspo_trap`'s create_trap parameter set
-(1812-1846), `lspo_map`'s in-room placement arm (6181-6188), and
-`level_init`'s non-mines styles (solidfill / maze / rogue / swamp /
-mazegrid -- the phase-0 / phase-9 gaps: the 80x21 `Map` + viewport,
-lighting, the full trap table).  Then phase 7 (the level programs one
-per session), phase 8 (the dungeon topology), phase 9 (the fillers and
-mazes).
+The wiring the phase-7 wave inherits: `Des(world=..., map=..., rng=...)`
+builds the coder (PLAN-SPLEV §9 -- the coder is an explicit value, so
+`create_des_coder` is the caller's job), the `des.*` methods write it, and
+`load_special(world, map, rng, des)` runs C's passes in C's order and
+calls `finalize_level(des)` last.  `Des.splev_map` must carry every
+square the program wrote (the maze walkers / `remove_boundary_syms` /
+`solidify_map` read it); `des.level_flags` writes `premapped` /
+`solidify` / `check_inaccessibles` / `allow_flips`.
+
+The phase-0 gaps that still BLOCK a real level are the 80x21 `Map` +
+console viewport (the generators build 40x20), lighting and the full
+trap table.  The phase-5 leftovers (each named in a SKIP: row): the
+monster arms `create_monster` cannot honour (mk_roamer / mk_mplayer /
+christen_monst / appear_as / minvis / mfrozen / the vampshifter newcham /
+In_mines re-roll) and the object arms (oname / achievement / begin_burn /
+bury_an_obj), plus the Medusa statue case (no u.uz).  The phase-6
+leftovers stay named: `fixup_special`'s level-identity half (no `u.uz` --
+the water / air / medusa / quest / stronghold / baalz / ransacked-mines
+arms are phase 8, the dungeon topology), `flip_level`'s `extras` half
+(`#wizfliplevel` only) and its rolling-boulder launch / conjoined-pit
+trap arms.  The phase-4 leftovers stay open: `lspo_trap`'s create_trap
+parameter set (1812-1846), `lspo_map`'s in-room placement arm (6181-6188),
+and `level_init`'s non-mines styles (solidfill / maze / rogue / swamp /
+mazegrid -- the phase-0 / phase-9 gaps).  Then phase 8 (the dungeon
+topology), phase 9 (the fillers and mazes).
+
+**The old next-wave line (now DONE, Wave 155):** PLAN-SPLEV PHASE 6 --
+`core/splev.py`, the `load_special` post passes (see §4's Wave-155
+notes).
 
 **The old next-wave line (now DONE, Wave 154):** PLAN-SPLEV PHASE 5 --
 `core/des.py`'s `des.monster` / `des.object` (see §4's Wave-154
