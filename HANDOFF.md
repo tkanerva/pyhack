@@ -13,77 +13,55 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 141 -- the weight_cap Upolyd arms LANDED +
-the paperwork, 2897 green).  The session executed §5's item 0: invent's
-`SKIP: hack.c 4313-4323 -- needs poly` (C's `weight_cap`'s Upolyd
-arms -- the nymph / cwt / size scaling of the carrying capacity for a
-polymorphed hero).  **What landed:**
-`weight_cap` gained C 4313-4323's `if (Upolyd)` block -- the gate
-reads `rules.is_polymorphed(mon)` (the computed form-row read; C's
-`Upolyd` / `gy.youmonst` is the HERO only, so a plain monster never
-enters) and the three arms read the form row's `mlet` / `cwt` /
-`msize`: the S_NYMPH form takes `MAX_CARR_CAP` (C 4315-4316,
-"consistent with can_carry() in mon.c" -- the same reading as
-`monmove.max_mon_load`); a corpseless form (`cwt == 0`) takes the SIZE
-ratio (C 4317-4318); the rest take the cwt ratio unless `strongmonst`
-says strong AND human-weight (C 4319-4322 -- C's redundant
-`strongmonst(...) &&` term kept VERBATIM so the code and the C span
-read the same).  The scaling happens BEFORE the `MAX_CARR_CAP`
-ceiling, C's order.  Imports: `strongmonst` (mondata) + `MZ_HUMAN` /
-`S_NYMPH` (monst_defs) at top level; `is_polymorphed` LAZILY inside
-the function (rules reads invent -- the module's own convention); the
-`WT_HUMAN` divisor is invent's OWN module constant (line ~218, same
-value as monst_defs' -- a flake8 F811 caught the duplicate import).
-**C 4319-4322's ELSE arm (a strongmonst form with cwt <= WT_HUMAN
-keeps the RAW cap) is TABLE-UNREACHABLE and gets NO pin**: every
-strongmonst row in the port's table carries cwt > WT_HUMAN (the troll
-row is strong BUT cwt 800 <= 1450, so it lands in the ELSE and cannot
-be shaped into the scaling arm either) -- a comment at the pin block
-records it (the Wave-139-style named divergence).  **Tests (suite 2894
--> 2897 green, three new pins in `tests/test_encumbrance.py`):** the
-nymph pin (the wood nymph form at the demo stats answers
-`MAX_CARR_CAP`; the in-pin tripwire is `!= 268` -- the neutered
-cwt-scaled answer); the cwt pin (the ettin form, cwt 1700 > WT_HUMAN,
-scales 650 -> 762); the size pin (the human row through
-`dataclasses.replace(cwt=0)` -- the table carries no reachable
-zero-cwt row -- answers the raw cap; the mis-ordered-chain tripwire is
-the zero-division).  **One RE-GROUND (the house rule, C wins):**
-`test_inv_weight_free_boulder_for_a_rock_thrower`'s old
-`inv_weight == -650` assumed the raw cap, but its fixture hand-sets
-`mdata` to the ettin row -- which IS the Upolyd read
-(`rules.is_polymorphed` reads `mdata`) -- so C's true answer is
-`-weight_cap(form) = -762`; the pin now asserts the exemption's real
-observable (`inv_weight == -weight_cap`, the boulder contributing
-zero).  **Mutation check:** the nymph-arm neuter (`if False:`) failed
-the nymph pin ALONE (268 vs 1000); the whole-gate neuter failed the
-nymph AND the cwt pins (the size pin is MASKED by it: a zero-cwt
-human-sized row answers the raw cap either way -- recorded, not a pin
-defect).  Restore -> green.  Ledger: **1657 -> 1655 rows** (TWO
-closed: `hack.c 4313-4323 -- needs poly`, invent's module SKIP block +
-the weight_cap function docstring); tokens UNCHANGED (423 -- the `poly`
-token stays alive through the dogmove vampshifter rows, the LAST
-`poly` work).  `LANDED_SYSTEMS` UNCHANGED -- deliberately: the
-Wave-118 rule says a token enters the oracle only when NO row uses it,
-and the dogmove rows still do; they close as NAMED DIVERGENCES next
-wave (no code -- the `cham` field the table lacks), and THEN
-`polymorph` / `poly` enter `LANDED_SYSTEMS` in that commit.  Mypy
-clean (188 files), flake8 + black clean.  Paperwork: CHANGES.md Wave
-141, PLAN-POLYMORPH's status header, ARCHITECTURE.md queue item 4,
-done/README.md's PLAN-POLYMORPH row.**
+**Current tree state (Wave 142 -- the dogmove vampshifter rows CLOSED
+as NAMED DIVERGENCES + the paperwork, 2897 green, comments-only).  The
+session executed §5's item 0: the THREE `needs poly` rows in
+`core/dogmove.py` (`dogmove.c 811-820` -- the `is_vampshifter` level
+upgrade in `best_target`, at the module SKIP block; `dog.c 1093-1096`
+-- the garlic arm's `is_vampshifter` disjunct in `dogfood`, at the
+function docstring + the code-site comment) were rewritten into
+named-divergence comments: the polymorph system IS ported, but the
+per-monster `cham` field the macros read (`is_vampshifter`, monst.h
+228-230 -- the pre-polymorph identity) is not in the port's table, and
+the port never cham's a pet into a vampirshifter's weak forms -- the
+arms are unreachable BY DESIGN.  The `is_undead` half of the garlic arm
+stays live through the row predicate; the masked-gate note (C 1035's
+diet gate) survived the rewrite.  **THE PLAN'S PREMISE WAS WRONG --
+the wave's own verify gate caught it:** §5 said to verify with
+`keyword=skip_marker` + a grep for `needs poly` before adding the
+`LANDED_SYSTEMS` entries; the grep found FOURTEEN live `poly` rows
+(mthrowu's ucatchgem x2, monmove's + traps' poly_when_stoned, stairs'
+restore_cham, rules' vamp_stone, throw x3, mhitm x6) and EIGHT live
+`polymorph` rows (kick x2, scrolls x5, mhitu, uhitm) -- they wait for
+machinery that is NOT the polymorph system itself (the `cham` field,
+the stone-missile / passes-rocks terms, the hero-catch machinery, the
+gremlin-form lightdamage pair).  So NEITHER token entered
+`LANDED_SYSTEMS` and neither left `KNOWN_NEED_TOKENS` (the Wave-118
+rule + the oracle's false-negative bias; each token enters when ITS
+LAST row closes -- the finding is recorded at the oracle's note, in the
+pin-block comment, in ARCHITECTURE.md queue item 4 and in CHANGES.md
+Wave 142).  Ledger: **1655 -> 1652 rows** (THREE closed), tokens
+UNCHANGED (**423**).  Comments-only: NO mutation check (§4's rule),
+NO re-ground (no code changed); suite **2897 green**, mypy clean,
+flake8 + black clean.  Paperwork: CHANGES.md Wave 142,
+PLAN-POLYMORPH's status header, ARCHITECTURE.md queue items 4 + 5,
+done/README.md's PLAN-POLYMORPH row, this file.**
 
-**Wave 140 and earlier (the m_lined_up Upolyd-concealment arm, 2894
-green -- the optional-`rng` die template; the dogfood polyfood MANFOOD
-arm, 2892 green; the monmove / meatobj polymorph re-read arms, 2889
-green -- the res == 2 early-exit template; the m_consume_obj polyfood /
-slimer newcham arm, 2888 green -- the gated-delegate template; the
-genocide scroll's Unchanging exemption, 2885 green -- the
-silent-state-arm template; the death ray's form immunity, 2883 green
--- the MESSAGE-ARM template; the polymorph kick-attack loop, 2881
-green -- the VOLLEY template; the `worn.can_wear` polyform checks,
-2874 green; the POLY trap + the RIN_POLYMORPH ring tick, 2869 green;
-the polymorph core `core/polymorph.py` + all four callers, the
-recovery commit `eab166c`, 2865 green; the stinking cloud, 2835
-green; ...): see CHANGES.md's entries.**
+**Wave 141 and earlier (the weight_cap Upolyd arms, 2897 green -- the
+pure-compute-arm template + the hand-set-`mdata`-is-the-Upolyd-read
+re-ground; the m_lined_up Upolyd-concealment arm, 2894 green -- the
+optional-`rng` die template; the dogfood polyfood MANFOOD arm, 2892
+green; the monmove / meatobj polymorph re-read arms, 2889 green -- the
+res == 2 early-exit template; the m_consume_obj polyfood / slimer
+newcham arm, 2888 green -- the gated-delegate template; the genocide
+scroll's Unchanging exemption, 2885 green -- the silent-state-arm
+template; the death ray's form immunity, 2883 green -- the
+MESSAGE-ARM template; the polymorph kick-attack loop, 2881 green --
+the VOLLEY template; the `worn.can_wear` polyform checks, 2874 green;
+the POLY trap + the RIN_POLYMORPH ring tick, 2869 green; the polymorph
+core `core/polymorph.py` + all four callers, the recovery commit
+`eab166c`, 2865 green; the stinking cloud, 2835 green; ...): see
+CHANGES.md's entries.**
 
 **Known gap (NOT a ledger row -- pre-existing, no `needs` token fits):**
 `doread`'s generic confused-reader line (C read.c 628-634, "Being
@@ -93,12 +71,15 @@ existing confused-scroll test's exact event list; it should be its own
 small wave with a new `needs` token (add it to `KNOWN_NEED_TOKENS` +
 the pinned count).
 
-**Next:** the dogmove vampshifter rows (dog.c 1093-1096 / 811-820)
-close as NAMED DIVERGENCES -- the LAST `poly`-token work; when the
-last row closes, `polymorph` / `poly` enter `LANDED_SYSTEMS` in the
-same commit (§5 item 0).  Then the rest of the queue.  The candidate
-shortlist is `tools/list_skips.py --retired` (the histogram is in
-Wave 118's CHANGES entry).
+**Next:** the rest of the queue (the monster-AI residues, the genesis
+residue, PLAN-SPLEV.md, the endgame surface and the gods --
+ARCHITECTURE.md item 4's own hand-offs).  The remaining `poly` /
+`polymorph` token rows (fourteen + eight, §5 item 1) close with the
+`cham` field / rock / hero-catch / gremlin machinery waves -- NOT with
+the polymorph system; when a token's LAST row closes, it enters
+`LANDED_SYSTEMS` + leaves `KNOWN_NEED_TOKENS` in that commit.  The
+candidate shortlist is `tools/list_skips.py --retired` (the histogram
+is in Wave 118's CHANGES entry).
 Lessons that still bind for the feature waves: check the CURRENT ledger
 rows BEFORE adding a row (Wave 109); a drafted row must be C-CHECKED
 against the symbol index before writing (five consecutive waves lost
@@ -533,68 +514,69 @@ tripwire fails otherwise).
    an arm the TABLE cannot shape (Wave 141: C 4319-4322's
    strong-human-weight ELSE -- every strongmonst row carries
    cwt > WT_HUMAN) gets a COMMENT at the pin block, not a pin and not
-   a ledger row: the next wave reads it as a named divergence.**
+   a ledger row: the next wave reads it as a named divergence.
+- **A plan's "this is the LAST row" premise is a hypothesis -- run the
+   plan's own verify gate (Wave 142): the HANDOFF said the dogmove
+   vampshifter rows were the last `poly` rows and that closing them
+   would retire the token; the grep found FOURTEEN more `poly` rows +
+   EIGHT `polymorph` rows still live (they wait for the `cham` field /
+   rock / hero-catch / gremlin machinery, NOT for the polymorph
+   system).  The `LANDED_SYSTEMS` step was correctly SKIPPED: a key
+   whose token still has live rows is a false retirement (the oracle's
+   own rule -- it errs toward false negatives), and the oracle-map test
+   fails on a key with no rows.  Rule: before retiring a token, grep
+   the token; when its last row closes, the LANDED_SYSTEMS entry + the
+   KNOWN_NEED_TOKENS drop go in the SAME commit (the drift tripwire
+   fails on either half).**
 
 ## 5. Next steps
 
-**THE NEXT WAVE IS THE LAST `poly`-TOKEN WORK: the dogmove
-vampshifter rows close as NAMED DIVERGENCES (no code), and then
-`polymorph` / `poly` enter `LANDED_SYSTEMS` in the SAME commit.
-Everything before that (the system + the can_wear checks (Wave 133) +
-the kick loop (Wave 134) + the death ray's form immunity (Wave 135) +
-the genocide scroll's Unchanging exemption (Wave 136) + the
-m_consume_obj polyfood / slimer newcham arm (Wave 137) + the monmove /
-meatobj polymorph re-read arms (Wave 138) + the dogfood polyfood
-MANFOOD arm (Wave 139) + the m_lined_up Upolyd-concealment arm (Wave
-140) + the weight_cap Upolyd arms (Wave 141)) LANDED, 2897 green;
-CHANGES.md carries the wave records.  What is LEFT, in order:**
+**THE POLYMORPH QUEUE IS DONE (Wave 142 closed the dogmove vampshifter
+rows as NAMED DIVERGENCES).  Everything before that (the system + the
+can_wear checks (Wave 133) + the kick loop (Wave 134) + the death ray's
+form immunity (Wave 135) + the genocide scroll's Unchanging exemption
+(Wave 136) + the m_consume_obj polyfood / slimer newcham arm (Wave 137)
++ the monmove / meatobj polymorph re-read arms (Wave 138) + the dogfood
+polyfood MANFOOD arm (Wave 139) + the m_lined_up Upolyd-concealment arm
+(Wave 140) + the weight_cap Upolyd arms (Wave 141)) LANDED; CHANGES.md
+carries the wave records.  What is LEFT, in order:**
 
-0. **The dogmove vampshifter rows** (`core/dogmove.py`: the
-   `dog.c 1093-1096 -- needs poly` row -- the garlic arm's
-   `is_vampshifter` disjunct, THREE occurrences: the module docstring
-   line 96, the dogfood function docstring line 609, the code-site
-   comment line 765 -- and the `dogmove.c 811-820 -- needs poly` row
-   at line 96's module SKIP block, the level-upgrade arm).  Both need
-   the `cham` field the port's table still lacks (a vampirshifter's
-   pre-polymorph identity): the HANDOFF's standing decision is to
-   CLOSE them as NAMED DIVERGENCES -- rewrite each marker into a
-   named-divergence comment (NO `SKIP:` row left behind, so the
-   ledger count drops by the occurrence count -- count occurrences,
-   never C spans, the Wave-137 rule) and record the divergence in the
-   function docstring.  When the LAST `poly` row closes (verify with
-   `keyword=skip_marker` + a grep for `needs poly`), add the
-   `polymorph` / `poly` entries to `LANDED_SYSTEMS`
-   (`tools/list_skips.py`) IN THE SAME COMMIT (the Wave-118 rule: the
-   oracle-map test fails on a key with no rows; the token must also
-   leave `KNOWN_NEED_TOKENS` if no row uses it -- check the drift
-   tripwire's wording first).  NO mutation check needed (a
-   comments-only wave -- §4's rule), but run the whole suite: the
-   pinned ledger count moves and the oracle test must stay green.
-1. **The per-module Upolyd arms + the "no polymorph" docstring
-   closures** -- the plan's §4 item 10 rule: each arm lands as its
-   caller needs it, and the docstring line becomes "polymorph is
-   ported; the arm is the caller's".  With Wave 141 the ONLY live
-   `poly` rows are the dogmove vampshifter rows above (item 0);
-   mthrowu's `m_lined_up` concealment arm CLOSED as Wave 140, invent's
-   `hack.c 4313-4323` weight_cap arms CLOSED as Wave 141, dogmove's
-   polyfood MANFOOD arm CLOSED as Wave 139, monmove's re-reads CLOSED
-   as Wave 138, kick's `dokick.c 183-223` CLOSED as Wave 134, zap's
-   `zap.c 4507-4510` CLOSED as Wave 135, scrolls' `read.c
-   2929-2931` CLOSED as Wave 136.  (The OTHER `polymorph`-token rows
-   -- mhitm's AD_DGST / vampirshifter / poly_when_stoned rows,
-   mhitu's passiveum row, uhitm's hmonas table, throw's stone_missile
-   rows, scrolls' lightdamage / gremlins rows, zap's `ubreatheu`
-   row -- wait for machinery that is NOT the polymorph system itself;
-   they stay out of `LANDED_SYSTEMS`' `polymorph` key... CHECK the
-   oracle test's key wording before adding the entry: `LANDED_SYSTEMS`
-   is keyed by TOKEN, so a `polymorph` key retires the `polymorph`
-   rows ONLY, and the `poly` key the `poly` rows only.)
-2. **THEN the rest of the queue** (ARCHITECTURE.md item 4's own
-   hand-offs included): the monster-AI residues, the genesis residue,
-   PLAN-SPLEV.md, the endgame surface and the gods, one home per C
-   function, and the ring / `#adjust` / loot-menu residue.  The L3
-   trampoline (`mmove` / `_monster_turn` as generators) stays
-   deliberately deferred (PLAN-MHITM-PURE.md §6).
+0. **THE REST OF THE QUEUE** (ARCHITECTURE.md item 4's own hand-offs):
+   the monster-AI residues, the genesis residue, PLAN-SPLEV.md, the
+   endgame surface and the gods, one home per C function, and the
+   ring / `#adjust` / loot-menu residue.  The L3 trampoline (`mmove` /
+   `_monster_turn` as generators) stays deliberately deferred
+   (PLAN-MHITM-PURE.md §6).  The candidate shortlist is
+   `tools/list_skips.py --retired` (the histogram is in Wave 118's
+   CHANGES entry).
+1. **The remaining `poly` / `polymorph`-token rows -- CLOSED ONLY WITH
+   THEIR OWN MACHINERY, NOT WITH THE POLYMORPH SYSTEM.**  Wave 142's
+   verify gate (the grep `needs poly`) found the dogmove rows were NOT
+   the last ones: FOURTEEN live `poly` rows -- mthrowu's `ucatchgem`
+   rows x2 (the hero-catch machinery, mthrowu.c 505-529 / 689-693),
+   monmove's `poly_when_stoned` head (mon.c 1438-1439), traps'
+   `poly_when_stoned` arm (trap.c 3865-3868), stairs' `restore_cham`
+   (restore.c 1256-1258, PLAN-CATCHUP §2), rules' `vamp_stone` head
+   (mon.c 3300-3301), throw x3 (the stone_missile / passes_rocks +
+   harmless + maybe_polyd terms, dothrow.c 1346-1347 / 1417-1418 /
+   2092-2093), mhitm x6 (the AD_DGST / vampirshifter /
+   poly_when_stoned rows, mhitm.c 224-227 / 875-890 / 1046-1049 /
+   1098-1116) -- and EIGHT live `polymorph` rows -- kick x2 (the
+   Upolyd kick loop's leftovers, dokick.c 183-223 / 927), scrolls x5
+   (the gremlin-form lightdamage pair + do_hallu, read.c 1749-1756 /
+   2620-2634 / 2939-2948), mhitu's passiveum row (mhitu.c
+   2434-2613), uhitm's hmonas table (uhitm.c 5423-5860) -- plus zap's
+   `ubreatheu` row (the `polyself` token).  They wait for the `cham`
+   field / rock / hero-catch / gremlin machinery waves.  When a token's
+   LAST row closes: add the token to `LANDED_SYSTEMS` AND drop it from
+   `KNOWN_NEED_TOKENS` IN THE SAME COMMIT (the drift tripwire fails on
+   either half), and update the pinned row count.  `LANDED_SYSTEMS` is
+   keyed by TOKEN: a `polymorph` key retires the `polymorph` rows
+   ONLY, a `poly` key the `poly` rows only -- and the oracle test FAILS
+   on a key with no rows, so never add a key while rows still use the
+   token (Wave 142's lesson: the plan said the dogmove closures were
+   the last `poly` work; they were not -- the plan's premise lost to
+   the grep, the house rule "a drafted claim must be verified").
 
 **Wave-141 fixture notes (for the next polymorph-adjacent wave):**
 the Upolyd weight_cap pins are `make_hero_poly`-shaped through the
@@ -728,12 +710,16 @@ slimer newcham arm is DONE (Wave 137), the dogfood polyfood MANFOOD
 arm is DONE (Wave 139 -- the `dog.c 1076-1079` rows are CLOSED), the
 m_lined_up Upolyd-concealment arm is DONE (Wave 140 -- the
 `mthrowu.c 1385-1389` rows are CLOSED) and the weight_cap Upolyd arms
-are DONE (Wave 141 -- the `hack.c 4313-4323` rows are CLOSED).
+are DONE (Wave 141 -- the `hack.c 4313-4323` rows are CLOSED), the
+dogmove vampshifter rows are CLOSED (Wave 142 -- the
+`dogmove.c 811-820` + `dog.c 1093-1096` rows closed as NAMED
+DIVERGENCES; the `poly` / `polymorph` tokens stay live through the
+remaining machinery rows, item 1 above).
 Stay on
-the feature queue: the dogmove vampshifter closures + the
-`LANDED_SYSTEMS` entry are THE next wave (ARCHITECTURE.md item 4).
-The candidate shortlist is `tools/list_skips.py --retired` (the
-histogram is in Wave 118's CHANGES entry).
+the feature queue: the rest of ARCHITECTURE.md item 4's hand-offs are
+THE next wave (the monster-AI residues first).  The candidate
+shortlist is `tools/list_skips.py --retired` (the histogram is in
+Wave 118's CHANGES entry).
 
 1. **The scroll STUB queue is EMPTY (Wave 131)**: every ported
    `seffect_*` handler has landed.  The wave's named skips that a

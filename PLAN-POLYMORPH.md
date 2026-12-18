@@ -23,10 +23,18 @@ as Wave 139, and m_lined_up's Upolyd-concealment arm (mthrowu.c
 the u.uundetected / U_AP_TYPE disjuncts stay behind the new
 `hero-disguise` token) LANDED as Wave 140, and weight_cap's
 Upolyd arms (hack.c 4313-4323 -- the nymph / cwt / size scaling
-behind `rules.is_polymorphed`) LANDED as Wave 141.
+behind `rules.is_polymorphed`) LANDED as Wave 141, and the dogmove
+vampshifter rows (dogmove.c 811-820 / dog.c 1093-1096 -- the
+`is_vampshifter` level upgrade + the garlic arm's disjunct) CLOSED as
+NAMED DIVERGENCES as Wave 142 (the per-monster `cham` field the
+macros read, monst.h 228-230, is not in the port's table and no pet
+ever cham's into a vampirshifter's weak form -- unreachable by design;
+Wave 142's verify gate also found the dogmove rows were NOT the last
+`poly` rows: fourteen `poly` + eight `polymorph` rows are still live,
+waiting for the `cham` / rock / hero-catch / gremlin machinery --
+neither token enters `LANDED_SYSTEMS` until its LAST row closes).
 The leftovers stay open and are tracked in HANDOFF §5:** the
-remaining per-module Upolyd arms (the dogmove vampshifter
-rows) + the remaining
+remaining per-module Upolyd arms (the `poly_when_stoned` rows etc.) + the remaining
 "no polymorph" docstring closures
 across the tree (each lands as its caller needs it -- §4 item 10's
 own rule), the `#monster` abilities and the controlled path (§8's

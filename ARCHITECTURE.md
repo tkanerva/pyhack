@@ -831,11 +831,21 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    cwt / size scaling behind `rules.is_polymorphed`, the form row's
    `mlet` / `cwt` / `msize`; the `hack.c 4313-4323 -- needs poly`
    rows are CLOSED; C 4319-4322's strong-human-weight ELSE arm is
-   table-unreachable -- named in the pins); what is
-   left is the dogmove
-   vampshifter rows (which close as named divergences -- no `cham`
-   field; when they close, `polymorph` / `poly` enter
-   `LANDED_SYSTEMS`) +
+   table-unreachable -- named in the pins), and the dogmove
+   vampshifter rows CLOSED in Wave 142 as NAMED DIVERGENCES (no code:
+   the per-monster `cham` field the macros read, monst.h 228-230, is
+   not in the port's table and no pet ever cham's into a
+   vampirshifter's weak form -- the `dogmove.c 811-820` +
+   `dog.c 1093-1096` rows are CLOSED); what is
+   left is the remaining `poly` / `polymorph`-token rows (Wave 142's
+   verified finding: the dogmove rows were NOT the last ones --
+   fourteen `poly` rows (mthrowu's ucatchgem, monmove /
+   traps' poly_when_stoned, stairs' restore_cham, rules'
+   vamp_stone, throw x3, mhitm x6) and eight `polymorph` rows
+   (kick x2, scrolls x5, mhitu, uhitm) are still live, waiting for
+   the `cham` field / rock / hero-catch / gremlin machinery, NOT for
+   the polymorph system -- neither token enters `LANDED_SYSTEMS`
+   until its LAST row closes) +
    the remaining "no
    polymorph"
    docstring closures (each lands as its caller needs it -- the
@@ -855,10 +865,11 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    `mon_arrive`'s migration half stays unported (no migrating
    monsters).  The `dogfood` residues of Wave 89 stay
    named (the `opoisoned` head, `is_quest_artifact`, the royal jelly's
-   `grow_up` half, the garlic arm's
-   `is_vampshifter` disjunct) -- each waits on its own system (the
-   poison / quest / grow_up / cham waves); the polyfood MANFOOD arm
-   LANDED with Wave 139 (the cham wave's delegate).
+   `grow_up` half) -- each waits on its own system (the poison /
+   quest / grow_up waves); the polyfood MANFOOD arm LANDED with Wave
+   139 (the cham wave's delegate), and the garlic arm's
+   `is_vampshifter` disjunct CLOSED as a NAMED DIVERGENCE with Wave
+   142 (the per-monster `cham` field is not ported).
 6. **The genesis residue**: PLAN-MAKEMON phase F's groups / `grow_up` /
    `clone_mon` / `create_critters`, `m_dowear` (a monster's kit is
    carried, not worn -- PLAN-ARMOR.md §5), the rust / rot / corrode

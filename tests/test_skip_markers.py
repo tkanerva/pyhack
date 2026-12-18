@@ -75,11 +75,28 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1655), tokens=%d (pinned 423), malformed=%d" % (
+    facts = "rows=%d (pinned 1652), tokens=%d (pinned 423), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
     )
+    # Wave 142 (the dogmove vampshifter closures) CLOSED THREE rows:
+    # `dogmove.c 811-820 -- needs poly` (the module docstring's SKIP
+    # block) and `dog.c 1093-1096 -- needs poly` (the dogfood function
+    # docstring + the garlic code-site comment) -- the `is_vampshifter`
+    # arms close as NAMED DIVERGENCES (no code): the polymorph system
+    # is ported, but the per-monster `cham` field the macros read
+    # (monst.h 228-230) is not in the port's table and no pet ever
+    # cham's into a vampirshifter's weak form, so the arms are
+    # unreachable by design.  The token count is UNCHANGED (423): the
+    # plan's premise that the dogmove rows were the LAST `poly` rows
+    # was WRONG (Wave 142's verify gate -- grep `needs poly`): fourteen
+    # `poly` rows (mthrowu x2, monmove, stairs, rules, traps, throw x3,
+    # mhitm x6) and eight `polymorph` rows (kick x2, scrolls x5, mhitu,
+    # uhitm) are still live, waiting for the `cham` field / rock /
+    # hero-catch / gremlin machinery -- NOT for the polymorph system.
+    # NEITHER token gets a LANDED_SYSTEMS key yet (the oracle errs
+    # toward false negatives); each enters when its LAST row closes.
     # Wave 141 (the weight_cap Upolyd arms) CLOSED TWO rows:
     # `hack.c 4313-4323 -- needs poly` (invent's module SKIP block +
     # the weight_cap function docstring) -- the nymph / cwt / size
@@ -136,7 +153,7 @@ def test_the_ledger_size_is_pinned():
     # are the new tokens; luck / caitiff / utrap-type / encumber-msg
     # already existed) and _missum's wake row, plus the loop's
     # passive / paralysis call sites.
-    assert len(skips) == 1655 and len(tokens) == 423 and bad == [], facts
+    assert len(skips) == 1652 and len(tokens) == 423 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

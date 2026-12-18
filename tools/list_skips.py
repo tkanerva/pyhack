@@ -74,10 +74,22 @@ MAYBE_RE = re.compile(r"^\s*(?:#\s*)?SKIP:")
 # tripwires are tests/test_skip_markers.py, which pins the token set,
 # the row count and this map's keys against the ledger.
 #
-# Every entry was checked against the tree (Wave 118).  Checked and
-# REJECTED on purpose -- they read like a module name, but the rows
-# wait for a half that is NOT in the tree: `polymorph` (PLAN-POLYMORPH
-# is "planned, nothing implemented"), `alignment` (core/types.py:
+# Every entry was checked against the tree (Wave 118).  Wave 142's
+# CHECK (the HANDOFF §5 item 0's own verify gate -- grep `needs poly`
+# after closing the dogmove vampshifter rows) found the plan's premise
+# WRONG: the dogmove rows were NOT the last `poly` rows -- FOURTEEN
+# `poly` rows are still live (mthrowu's ucatchgem x2, monmove's
+# poly_when_stoned, stairs' restore_cham, rules' vamp_stone, traps'
+# poly_when_stoned, throw x3, mhitm x6) and EIGHT `polymorph` rows
+# (kick x2, scrolls x5, mhitu, uhitm), and they wait for machinery
+# that is NOT the polymorph system itself: the per-monster `cham`
+# field (restore_cham / vamp_stone / the vampirshifter rows), the
+# stone-missile / passes-rocks terms, the hero-catch machinery, the
+# gremlin-form lightdamage pair.  So NEITHER token enters the map yet
+# (the oracle errs toward false negatives); each enters when ITS LAST
+# row closes.  Checked and REJECTED on purpose -- they read like a
+# module name, but the rows wait for a half that is NOT in the tree:
+# `alignment` (core/types.py:
 # "there is no alignment system"; hero_align is the constant A_NEUTRAL),
 # `prop-system` (core/props.py is only the QUERY half -- worn_properties
 # / has_property; the worn.py rows wait for the u.uprops[] WRITE half),
@@ -108,6 +120,9 @@ LANDED_SYSTEMS: Dict[str, str] = {
     "experience": "core/experience.py",
     # tracking
     "track": "core/track.py (Monster.mtrack + the writers/readers)",
+    # (NO `poly` / `polymorph` key -- Wave 142's verified finding: see
+    # the note above the map; the tokens enter when their LAST row
+    # closes.)
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:

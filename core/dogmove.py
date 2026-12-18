@@ -84,8 +84,12 @@ stand-ins):
     port's ``Monster.epri.shralign`` for the priest half and are
     FALSE for a minion (no emin -- a minion's ``faith1`` is FALSE,
     the 760 arm; C's minion alignment needs no emin state here);
-    ``is_vampshifter`` (811-820) is dead (no ``cham`` field, no
-    polymorph); ``Is_qstart`` (750) is dead (no quest levels);
+    ``is_vampshifter`` (811-820) is dead -- a NAMED DIVERGENCE: the
+    polymorph system is ported, but the per-monster ``cham`` field
+    (the pre-polymorph identity the macro reads, monst.h 228-230) is
+    not in the port's table, and the port never cham's a pet into a
+    vampirshifter's weak forms, so the arm is unreachable;
+    ``Is_qstart`` (750) is dead (no quest levels);
     ``max_passive_dmg`` stays dead (the Wave-73 skip; no passive-damage machinery -- C 1125's disjunct);
     ``mon_reflects`` disjunct of the 1132-1135 floating-eye arm is
     dead (no reflection model); ``domonnoise`` (967) is a named skip
@@ -93,7 +97,9 @@ stand-ins):
       SKIP: mondata.c 719-767 — needs passive-dmg — the ``max_passive_dmg`` helper itself (no passive-damage machinery; its only dogmove call site is C 1125's disjunct, the best_target score)
       SKIP: dogmove.c 755-766 — needs minions — the isminion alignment heads (the port's ``epri.shralign`` carries the priest half; a minion is FALSE, no emin)
       SKIP: dogmove.c 750 — needs quests — the ``Is_qstart(&u.uz)`` safe-breathing disjunct (no quest levels)
-      SKIP: dogmove.c 811-820 — needs poly — the ``is_vampshifter`` level upgrade (no ``cham`` field, no polymorph)
+      (dogmove.c 811-820's ``is_vampshifter`` level upgrade is a NAMED
+      DIVERGENCE -- the per-monster ``cham`` field is not ported; the
+      Wave-142 closure recorded in CHANGES.md.)
       SKIP: dogmove.c 1132-1135 — needs reflection — the floating-eye arm's ``mon_reflects`` disjunct (no reflection model)
       SKIP: sounds.c 678-1244 — needs setvoice — ``domonnoise`` itself (sounds.c's whole speech / noise family; the port has no sound library and no SetVoice)
     The ``score_targ`` arms read the INSTANCE levels
@@ -376,7 +382,8 @@ def score_targ(world: World, mon: Monster, mtarg: Monster, rng) -> int:
     the adjacent -3000 (778-781); the tame / hero -3000 (783-787);
     the find_friends -3000 (789-792); the hostile +10 (794-795); the
     passive -1000 (797-798); the weak-pet / low-level -25 (801-804);
-    the vampshifter lev bump (811-820 -- DEAD, no cham field);
+    the vampshifter lev bump (811-820 -- DEAD: a named divergence, no
+    cham field);
     the vastly-stronger -20/lev (823-824); the beefiest bonus
     (828); the rnd(5) fuzz (832); the confused -1000 (834-835).
 
@@ -442,7 +449,8 @@ def score_targ(world: World, mon: Monster, mtarg: Monster, rng) -> int:
             m_lev > 12 and t_lev < m_lev - 9 and u_lev > 8 and t_lev < u_lev - 7
         ):
             score -= 25
-        # C 811-820: the vampshifter lev bump -- DEAD (no cham field)
+        # C 811-820: the vampshifter lev bump -- DEAD (named divergence:
+        # the per-monster cham field is not ported)
         # C 823-824: a pet hesitates before a vastly stronger foe
         if t_lev > m_lev + 4:
             score -= (t_lev - m_lev) * 20
@@ -606,7 +614,9 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
     SKIP: dog.c 1006 — needs poison — the ``opoisoned`` head (no Item.opoisoned field)
     SKIP: dog.c 1008 — needs quest-artifacts — the is_quest_artifact disjunct (the obj_resists half IS C's and is live)
     SKIP: dog.c 1027-1033 — needs growth_tables — the royal jelly's ``grow_up`` half (the DOGFOOD answer stands, but nothing GROWS a bee into a queen; the queen-bee TEST is live)
-    SKIP: dog.c 1093-1096 — needs poly — the garlic arm's ``is_vampshifter`` disjunct (no cham field; the ``is_undead`` half is live through the row predicate)
+    (dog.c 1093-1096's garlic ``is_vampshifter`` disjunct is a NAMED
+    DIVERGENCE -- the per-monster ``cham`` field is not ported; the
+    ``is_undead`` half is live through the row predicate.)
     C's ``peek_at_iced_corpse_age`` reduces to ``Item.age`` (no ice:
     the port never ices a corpse), and ``stale_egg`` reads
     ``world.turn - item.age`` (obj.h 316-317).
@@ -762,10 +772,15 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
         # C 1090-1092: turning into slime is preferable to starvation
         return ACCFOOD if starving or slimeproof(ptr) else POISON
     if item.otyp == int(O.CLOVE_OF_GARLIC):
-        # SKIP: dog.c 1093-1096 — needs poly — the is_vampshifter disjunct (no cham field; the is_undead half reads the row).  NOTE: the
-        # TABU arm is a DOCUMENTED MASKED GATE -- C 1035's diet gate
-        # runs first and no ported undead row carries a diet flag, so
-        # no fixture can reach it (the unrepresented-row rule)
+        # C 1093-1096's is_vampshifter disjunct is a NAMED DIVERGENCE:
+        # the polymorph system is ported, but the per-monster `cham`
+        # field (the pre-polymorph identity the macro reads, monst.h
+        # 228-230) is not in the port's table, and the port never cham's
+        # a pet into a vampirshifter's weak forms -- the disjunct is
+        # unreachable.  The is_undead half reads the row.
+        # NOTE: the TABU arm is a DOCUMENTED MASKED GATE -- C 1035's
+        # diet gate runs first and no ported undead row carries a diet
+        # flag, so no fixture can reach it (the unrepresented-row rule)
         if is_undead(ptr) or (fptr is not None and is_vampire(fptr)):
             return TABU
         return ACCFOOD if herbi or starving else MANFOOD

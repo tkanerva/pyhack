@@ -5,6 +5,59 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 142: the dogmove vampshifter rows CLOSED as
+## named divergences (2897 green, comments-only)
+
+**Why:** HANDOFF §5 item 0: the dogmove `SKIP: ... -- needs poly`
+rows (`dogmove.c 811-820` -- the `is_vampshifter` level upgrade in
+`best_target`; `dog.c 1093-1096` -- the garlic arm's `is_vampshifter`
+disjunct in `dogfood`) close as NAMED DIVERGENCES, and -- the plan
+said -- when the LAST `poly` row closes, `polymorph` / `poly` enter
+`LANDED_SYSTEMS` in the same commit.
+
+**What landed (comments-only -- NO mutation check, §4's rule):**
+
+1. **The closures:** the THREE ledger rows (`dogmove.c 811-820` at
+   dogmove's module SKIP block; `dog.c 1093-1096` at the dogfood
+   function docstring + the garlic code-site comment) were rewritten
+   into named-divergence comments (no `SKIP:` row left behind):
+   the polymorph system IS ported, but the per-monster `cham` field
+   the macros read (`is_vampshifter`, monst.h 228-230 -- the
+   pre-polymorph identity) is not in the port's table, and the port
+   never cham's a pet into a vampirshifter's weak forms -- the arms
+   are unreachable BY DESIGN.  The `is_undead` half of the garlic arm
+   stays live through the row predicate; the existing masked-gate note
+   (C 1035's diet gate) survives the rewrite.
+2. **The plan's premise was WRONG -- the verify gate caught it.**
+   HANDOFF §5 item 0 said to verify with `keyword=skip_marker` + a
+   grep for `needs poly` before adding the `LANDED_SYSTEMS` entries;
+   the grep found FOURTEEN live `poly` rows (mthrowu's ucatchgem x2,
+   monmove's + traps' poly_when_stoned, stairs' restore_cham, rules'
+   vamp_stone, throw x3, mhitm x6) and EIGHT live `polymorph` rows
+   (kick x2, scrolls x5, mhitu, uhitm) -- they wait for machinery
+   that is NOT the polymorph system itself (the `cham` field, the
+   stone-missile / passes-rocks terms, the hero-catch machinery, the
+   gremlin-form lightdamage pair).  So NEITHER token entered
+   `LANDED_SYSTEMS` and neither left `KNOWN_NEED_TOKENS` (the oracle
+   errs toward false negatives; each token enters when ITS LAST row
+   closes).  The finding is recorded at the oracle's note, in the
+   pin-block comment, and in ARCHITECTURE.md's queue item 4.
+3. **Ledger:** 1655 -> **1652 rows** (THREE closed), tokens UNCHANGED
+   (**423** -- `poly` + `polymorph` stay live through the rows above).
+   `LANDED_SYSTEMS` UNCHANGED -- deliberately (the Wave-118 rule: a
+   token enters the oracle only when NO row uses it).
+4. **Suite:** 2897 green, NO re-ground (no code changed); mypy clean,
+   flake8 + black clean.  Paperwork: PLAN-POLYMORPH's status header,
+   ARCHITECTURE.md queue items 4 + 5, done/README.md's
+   PLAN-POLYMORPH row, HANDOFF.md rewritten (§2's state, §5's next
+   steps).
+
+**Next:** the rest of the queue (ARCHITECTURE.md item 4's hand-offs:
+the monster-AI residues, the genesis residue, PLAN-SPLEV.md, the
+endgame surface and the gods).  The `poly` / `polymorph` token rows
+stay tracked in HANDOFF §5 -- they close with the `cham` field / rock /
+hero-catch / gremlin machinery waves, NOT with the polymorph system.
+
 ## Wave 141: the weight_cap Upolyd arms --
 ## hack.c 4313-4323 (2897 green)
 
