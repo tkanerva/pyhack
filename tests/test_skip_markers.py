@@ -80,7 +80,7 @@ def test_the_ledger_size_is_pinned():
         len(tokens),
         len(bad),
     )
-    assert len(skips) == 1652 and len(tokens) == 413 and bad == [], facts
+    assert len(skips) == 1656 and len(tokens) == 417 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

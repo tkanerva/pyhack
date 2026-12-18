@@ -13,7 +13,28 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 130, the genocide self-genocide arm pinned
+**Current tree state (Wave 131, the stinking cloud -- the port's
+first gas clouds: `core/region.py` landed as the home for C's
+region.c GAS-CLOUD subset (`create_gas_cloud` with C's Fisher-Yates-
+Knuth shuffle draws and the constrained-space ttl scaling /
+`valid_cloud_pos` / `inside_gas_cloud`'s hero + monster ladders /
+`expire_gas_cloud`'s thick-cloud dissipate step / `run_regions`' per-
+turn driver with the gg.gas_cloud_diss_* summary); `World.regions` +
+the two dissipation scratch flags; `step()` runs `run_regions` at the
+top of the hero's turn; `core.scrolls` gained
+`_seffect_stinking_cloud` (the disclosure gate + the bcsign sizes) +
+the dispatch arm + `can_center_cloud`.  The getpos prompt is the
+decision-5 collapse (the hero's own square).  6 new tests (the stub
+test replaced); suite 2830 -> **2835 green**, mypy clean (186
+files), flake8 + black clean.  Mutation check 3/3 caught (the
+dissipate step neutered -> 1; the monster damage dropped -> 1; the
+whole dispatch arm neutered -> 3); restore -> green.  Ledger: 1652 ->
+**1656 rows**, tokens 413 -> **417** (`region-rects` / `fog-cloud` /
+`towel-state` / `breathing`); `LANDED_SYSTEMS` UNCHANGED.  The
+scroll `seffects()` queue is now EMPTY.  CHANGES.md's Wave-131 entry
+and ARCHITECTURE.md's queue item 2 in the same commit.**
+
+**Wave 130 and earlier (the genocide self-genocide arm pinned
 + two C-order fixes: the dead-code `mnum` compare became C's ROW
 identity `mon.mdata is ptr` (read.c 2991's `ptr ==
  gy.youmonst.data`; the port's hero carries its species in `mdata`,
@@ -653,6 +674,18 @@ tripwire fails otherwise).
   hero's row.  Related: C's `if (killplayer) {...done()}` arm
   FALLS THROUGH to `kill_genocided_monsters()` (2994) -- an early
   return in the port skips a walk C runs on both arms.
+- **C's `run_regions` ageing pass decrements a ttl the expire pass
+  JUST reset (Wave 131): C 436's `if (ttl > 0) ttl--` runs on the
+  SAME turn the expire pass reset the ttl to 2, and the hero-in-cloud
+  effect call runs too -- the "here's the trick" reset survives one
+  turn less than it reads.  The port keeps C's arithmetic exactly; a
+  "cleaner" reading (the reset survives the turn) failed the pin.
+  Related: a whole-map growth loop (the cloud's BFS) draws once per
+  direction per square -- `SeqRng(0)` is ONE preset and the shuffle's
+  fourth draw IndexErrors; use an every-draw stand-in (ZeroRng /
+  CycleRng).  And C's `add_region` runs BEFORE the enveloped test
+  (1195 vs 1197) -- a port that appends after the test never prints
+  the line.
 - **A tracer must be returned from the top-level call too (Wave 129):
   a `sys.settrace(tracer)` whose tracer returns None for frames it
   does not special-case sees ONLY the module-level calls -- the
@@ -673,27 +706,28 @@ and the map-overlay display half (`do_mapping` / `show_map_spot` / the
 magic-mapping scroll) is DONE (Wave 126 -- the `read.c 2102-2154` row
 is CLOSED), the crystal ball (`use_crystal_ball` /
 `furniture_detect` / `monster_detect` / `crystal_ball_vision`) is
-DONE (Wave 127), the `oc_charged` ring rungs are DONE (Wave 128) and
-the scroll of genocide + the scroll of amnesia are DONE (Wave 129)
-and the self-genocide arm's missing test is CLOSED (Wave 130 -- see
-§2) -- stay on the feature queue.**
+DONE (Wave 127), the `oc_charged` ring rungs are DONE (Wave 128), the
+scroll of genocide + the scroll of amnesia are DONE (Wave 129), the
+self-genocide arm's missing test is CLOSED (Wave 130) and the
+stinking cloud -- the LAST scroll STUB, on the port's first gas-cloud
+/ region machinery (`core.region`) -- is DONE (Wave 131): the scroll
+`seffects()` queue is EMPTY.  Stay on the feature queue: the
+polymorph wave is THE next wave (ARCHITECTURE.md item 4).**
 The candidate shortlist is `tools/list_skips.py --retired` (the
 histogram is in Wave 118's CHANGES entry).
 
-1. **The remaining scroll STUBs are down to ONE**: genocide and
-   amnesia are DONE (Wave 129), and the self-genocide arm's missing
-   test is CLOSED (Wave 130 -- see §2; the wave also fixed the
-   arm's dead-code `mnum` compare -> C's ROW identity, and made the
-   kill_genocided walk run on both arms per C 2994).  What is left
-   is `seffect_stinking_cloud` (C's `create_gas_cloud`, read.c
-   3083-3106 -- the gas-cloud / region machinery, the `gas-clouds`
-   token): THE next wave.  Note for that wave: the `gas-clouds`
-   token must be in KNOWN_NEED_TOKENS (check the ledger before
-   drafting its row); C's `create_gas_cloud` calls `region_names` /
-   `make_gas_cloud` -- the region machinery (region.c) has NO port
-   home yet, so the wave either lands a minimal region stand-in or
-   marks the rest (C's stinking cloud also wakes monsters and erodes
-   rust -- the port's wake arm is a named skip elsewhere).
+1. **The scroll STUB queue is EMPTY (Wave 131)**: every ported
+   `seffect_*` handler has landed -- the stinking cloud was the last
+   (see §2; `core.region` is its home, the gas-cloud subset of
+   region.c).  The wave's named skips that a LATER wave may want to
+   revisit: the region-rects / monster-list machinery (the port scans
+   squares -- fine until a level carries many clouds), the
+   `clear_regions`-on-level-change hook (World.regions is a World
+   field today; a goto_level hook must clear it -- the field's
+   comment says so), the fog-cloud ttl arm, the towel halving, the
+   `region_dialogue` per-turn lines (the breathing wave), and the
+   getpos prompt layer itself (the decision-5 collapse -- the hero's
+   own square -- would reopen every prompt collapse with it).
    The
    potion of seeing's non-hero
    drinker arm, a no-op since Wave 123, reopens with a monster-AI
@@ -708,19 +742,19 @@ histogram is in Wave 118's CHANGES entry).
    EXCLUDE_SELECTABLE collapse keeps the item reachable -- the
    documented divergence, pinned by
    `test_charging_unidentified_ring_still_charges_when_picked`).
-2. **Then the rest of the queue**: the polymorph wave, the monster-AI
+2. **Then the rest of the queue**: THE polymorph wave (the biggest
+   single source of named skips -- PLAN-POLYMORPH.md), the monster-AI
    residues, the genesis residue, PLAN-SPLEV.md, the endgame surface
    and the gods, one home per C function, and the ring / `#adjust` /
    loot-menu residue.  The L3 trampoline (`mmove` / `_monster_turn`
-   as generators) stays deliberately deferred (PLAN-MHITM-PURE.md §6).
+    as generators) stays deliberately deferred (PLAN-MHITM-PURE.md §6).
 
 **The feature queue is ARCHITECTURE.md's "Suggested next steps"**: the
-LAST scroll `seffects()` STUB (stinking cloud -- the gas-cloud /
-region machinery), the polymorph wave, the monster-AI residues, the genesis
-residue, PLAN-SPLEV.md, the endgame surface and the gods, one home per
-C function, and the ring / `#adjust` / loot-menu residue.  The L3
-trampoline (`mmove` / `_monster_turn` as generators) stays deliberately
-deferred (PLAN-MHITM-PURE.md §6).
+polymorph wave (item 4 -- THE next wave), the monster-AI residues, the
+genesis residue, PLAN-SPLEV.md, the endgame surface and the gods, one
+home per C function, and the ring / `#adjust` / loot-menu residue.
+The L3 trampoline (`mmove` / `_monster_turn` as generators) stays
+deliberately deferred (PLAN-MHITM-PURE.md §6).
 
 **Housekeeping (every wave):**
 - keep this file to these 5 sections; §2 carries the CURRENT wave (and

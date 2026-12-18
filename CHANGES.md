@@ -5,6 +5,89 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 131: the stinking cloud -- the port's first gas clouds
+## (core.region) (2835 green)
+
+**Why:** HANDOFF §5 item 1 named THE next wave: the last scroll
+`seffects()` STUB, `seffect_stinking_cloud` (read.c 1991-2003 +
+do_stinking_cloud 3083-3106), waiting on the gas-cloud / region
+machinery (region.c) that had no port home yet.
+
+**What landed:**
+
+1. **`core/region.py`** -- the port's first home for C's region.c,
+   the GAS-CLOUD subset only:
+   - `create_gas_cloud` (region.c 1213-1309 + make_gas_cloud
+     1181-1205): the breadth-first growth with C's primitive
+     Fisher-Yates-Knuth direction shuffle (four `rn2(i)` draws per
+     visited square), the already-picked de-dup, the open-space
+     `nvalid == 4 && !rn2(2)` disruption, the `rn1(3, 4)` ttl scaled
+     by the constrained-space bonus `(ttl * cloudsize) // newidx`,
+     and the enveloped line (add_region BEFORE the test -- C's order;
+     the port's first draft had it after and the line never fired).
+   - `valid_cloud_pos` (read.c 1069-1075): the terrain gate
+     (ACCESSIBLE / pool / lava).
+   - `inside_gas_cloud` (region.c 1091-1165): the per-turn hero
+     ladder (blind / "burning your lungs" / "cough and spit blood" /
+     `wake_nearto(2)` / `rnd(dam) + 5` through the DamageEvent
+     choke point) and the monster ladder (cough / blind / `rnd(dam)
+     + 5`); `m_poisongas_ok`'s hero half is the poison-resistance
+     read, the monster half the nonliving / breathless rows (the
+     flat-stat `mdata is None` stand-in answers OK -- C's rows always
+     exist).
+   - `expire_gas_cloud` (1046-1087): the thick-cloud dissipate step
+     (damage /= 2, ttl reset to 2, "still there") and the seen-square
+     tally -- the port's vision is recomputed from scratch, so C's
+     unblock passes collapse to `vision_recalc`.
+   - `run_regions` (413-458 + the 460-470 tail): the per-turn driver
+     -- the gg.gas_cloud_diss_* flag reset, the backward expire pass,
+     the ageing + effect pass, the dissipation summary.  C's
+     per-region monster LIST becomes a square scan (membership
+     follows position for free -- a named skip, the region-rects
+     family).
+2. **`World.regions`** (the current level's clouds, C's gr.regions --
+   a level change must clear it: a named skip, no goto_level hook
+   yet) + the `gas_cloud_diss_within` / `gas_cloud_diss_seen`
+   per-turn scratch flags; **`step()`** runs `run_regions` at the top
+   of the hero's turn (C: nh_timeout's region block).
+3. **`core/scrolls.py`**: `_seffect_stinking_cloud` (the
+   disclosure line through the `type_name_known` gate, the genocide
+   precedent; `15 + 10 * bcsign` / `8 + 4 * bcsign`) + the dispatch
+   arm; `can_center_cloud` (read.c 1080-1086, valid_cloud_pos +
+   cansee + the squared distu < 32 cap).  The getpos prompt is the
+   decision-5 collapse (the hero's own square -- the fire scroll's
+   1898-1906 precedent); the "Never mind" / "whiff of rotten eggs"
+   / hallucinating "cut the cheese" arms are unreachable (the ledger
+   row).
+4. **The ledger**: 1652 -> **1656 rows**, tokens 413 -> **417**
+   (`region-rects` / `fog-cloud` / `towel-state` / `breathing`);
+   the `read.c 1069-1113` row narrowed to the highlight walk
+   (1088-1113), the `read.c 1991-2003` gas-clouds row replaced by
+   the `read.c 3087-3102` getpos row.  `LANDED_SYSTEMS` UNCHANGED
+   (the gas-cloud rows' needs are the NEW tokens; the `cloud` /
+   `region` tokens keep their other rows).  The M_SEEN_POISON
+   bookkeeping LANDED (the SeenResEvent choke point already existed).
+5. **6 new tests** in `tests/test_scroll.py` (the stub test
+   replaced): the creation pins (15 squares / damage 8 / ttl 4 /
+   the enveloped line / the scroll consumed), the per-turn hero
+   ladder (the exact die: SeqRng(2) -> 7), the harmless vapor, the
+   thick-cloud dissipation walk (C's ttl-reset arithmetic kept
+   exactly -- the ageing pass decrements the reset ttl the SAME turn
+   and hurts once more), the monster arm (the table-carrying goblin,
+   the cough / blind / damage pins), the disclosure suppression.
+   Suite 2830 -> **2835 green**, mypy clean (186 files), flake8 +
+   black clean.  Mutation check 3/3 caught (the dissipate step
+   neutered -> 1; the monster damage dropped -> 1; the whole dispatch
+   arm neutered -> 3); restore -> green.
+
+**Lessons:** C's `run_regions` ageing pass decrements a ttl the
+expire pass JUST reset (`if (ttl > 0) ttl--`) -- the "here's the
+trick" reset survives one turn less than it reads, and the hero takes
+the ladder on that turn too; the port keeps C's arithmetic exactly
+(the first draft's "cleaner" reading failed the pin).  A whole-map
+growth loop needs an every-draw rng stand-in (ZeroRng / CycleRng --
+SeqRng(0) is ONE preset, the shuffle's fourth draw IndexErrors).
+
 ## Wave 130: the genocide self-genocide arm pinned + two C-order
 ## fixes (2830 green)
 

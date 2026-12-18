@@ -74,6 +74,7 @@ from .occupation import run_occupation
 from .pickup import after_hero_move, dolook, doloot, encumber_msg, pickup, use_container
 from .potions import quaff
 from .priest import do_offer, do_pray, intemple
+from .region import run_regions
 from .rings import tick_rings
 from .scrolls import read_scroll
 from .shk import block_door, do_pay, paybill, talk, track_shop
@@ -154,6 +155,10 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
     events: List[Event] = []
 
     # --- player turn ---
+    # C: run_regions() from nh_timeout (allmain.c's moveloop timeout
+    # block) -- the gas clouds age, expire and hurt BEFORE the hero's
+    # action (the port's per-turn upkeep; the Wave-131 gas-cloud wave)
+    events += run_regions(world, rng)
     events += tick_actor(world, "player", rng)
     # the hero's per-turn hit-point regeneration (C: allmain.c 288-296's
     # "maybe heal" block -> regen_hp, after nh_timeout and before

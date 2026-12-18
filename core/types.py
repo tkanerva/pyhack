@@ -19,6 +19,7 @@ from .rnd import Rng
 
 if TYPE_CHECKING:  # annotation only -- no runtime import cycle
     from .monst import PerMonst
+    from .region import Region
     from .objects import Prop
     from .occupation import Occupation
     from .vision import HeroVision
@@ -1537,6 +1538,22 @@ class World:
     # the CURRENT level's stairways (C: gs.stairs); rebuilt on every
     # level entry by core.stairs.rebuild_stairs
     stairs: "list[Stairway]" = field(default_factory=list)
+    # the CURRENT level's gas clouds (C: gr.regions / svn.n_regions,
+    # region.c -- the gas-cloud subset of the region machinery).
+    # C's regions belong to the LEVEL (clear_regions on a level
+    # change); the port's list is a World field like stairs, so a
+    # level change must clear it (named skip -- no goto_level hook
+    # yet).  Written by core.region (the Wave-131 gas-cloud wave),
+    # aged by core.region.run_regions at the top of the hero's turn.
+    regions: List["Region"] = field(default_factory=list)
+    # C: gg.gas_cloud_diss_within / gg.gas_cloud_diss_seen (region.c
+    # 419-421 / 1074-1079 / 460-470) -- the expiring cloud's messaging
+    # flags: run_regions resets them at the top of the turn, the
+    # expire walk sets them, and the tail reads them for the
+    # dissipation lines.  Per-turn scratch, so the defaults are the
+    # reset state.
+    gas_cloud_diss_within: bool = False
+    gas_cloud_diss_seen: int = 0
     actors: "dict[str, Monster]" = field(default_factory=dict)
     traps: "dict[str, Trap]" = field(default_factory=dict)
     items: "dict[str, Item]" = field(default_factory=dict)

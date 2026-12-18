@@ -292,10 +292,11 @@ their C provenance:
                     set_cknown_lknown and the Item bknown / rknown /
                     lknown flags) lives in core.invent.
 
-STUB: the last C seffect_* handler -- stinking cloud (the gas-cloud /
-region machinery, the `gas-clouds` token) -- still raises
-NotImplementedError when read (the demo never carries it).  The
-genocide and amnesia scrolls landed with Wave 129:
+The stinking-cloud scroll landed with Wave 131 (the gas-cloud /
+region machinery: core.region -- create_gas_cloud / run_regions /
+inside_gas_cloud / expire_gas_cloud + the read.c do_stinking_cloud
+core, the getpos prompt the decision-5 collapse of the hero's own
+square).  The genocide and amnesia scrolls landed with Wave 129:
 
 - SCR_GENOCIDE      seffect_genocide (src/read.c 1722-1739) +
                     do_genocide's ported core (read.c 2827-3017): the
@@ -319,6 +320,19 @@ genocide and amnesia scrolls landed with Wave 129:
                     override; C's forget() walk is a named skip (no
                     spells, no skills -- the exercise tail is the
                     module's standing no-op, PLAN-EXPERIENCE.md).
+- SCR_STINKING_CLOUD seffect_stinking_cloud (src/read.c 1991-2003) +
+                    do_stinking_cloud (3083-3106) + core.region's gas
+                    cloud (region.c 1181-1309's creation, 1046-1165's
+                    expiry / per-turn effect, 413-458's run_regions):
+                    the disclosure line, the blessed / cursed size and
+                    damage (15 + 10 * bcsign / 8 + 4 * bcsign), the
+                    breadth-first growth with C's shuffle draws, the
+                    enveloped line, the per-turn hero / monster ladders
+                    and the thick-cloud dissipation.  The getpos prompt
+                    is the decision-5 collapse (the hero's own square);
+                    C's can_center_cloud / display_stinking_cloud_
+                    positions helpers landed as can_center_cloud (the
+                    highlight half is the display's).
 
 (the magic-mapping scroll landed with Wave 126's map overlay --
 ``seffect_magic_mapping`` -> core.detect.do_mapping, read.c
@@ -354,7 +368,7 @@ SKIP: read.c 896-976 -- needs tool-state -- recharge's six state-hungry tool cas
 SKIP: read.c 1002-1005 -- needs tool-state -- recharge's not_chargable feeling-of-loss line (the port's live fall-through IS this arm)
 SKIP: read.c 1020-1041 -- needs experience -- seffects' forget() STUB dispatch arm (the amnesia scroll; NotImplementedError today)
 SKIP: read.c 1044-1064 -- needs edog -- maybe_tame's SLEEP_RES gate is ported in core.tame; the edog / hunger-state halves of the tame walk are not
-SKIP: read.c 1069-1113 -- needs cloud -- seffects' stinking-cloud helpers (valid_cloud_pos / can_center_cloud / display_stinking_cloud_positions)
+SKIP: read.c 1088-1113 -- needs cloud -- display_stinking_cloud_positions' getpos highlight walk (valid_cloud_pos / can_center_cloud landed with the Wave-131 gas cloud in core.region / core.scrolls)
 SKIP: read.c 1200-1290 -- needs conf-erode-flip -- seffect_enchant_armor's confused erodeproof flip branch (the module's documented drop)
 SKIP: read.c 1352-1353 -- needs scroll-discovery -- seffect_destroy_armor's gk.known / trycall identify split
 SKIP: read.c 1367-1380 -- needs getobj-prompt -- the blessed getobj("destroy armor") choice collapse (decision 5: the first-piece disintegration)
@@ -390,7 +404,7 @@ SKIP: read.c 1934-1935 -- needs swallow -- seffect_earth's u.uswallow "rumbling.
 SKIP: read.c 1937-1949 -- needs vtense -- the avoid_ceiling avalanche / materialize line arm (upstart + vtense inflection; always-FALSE here, not a quest)
 SKIP: read.c 1951-1952 -- needs sokoban -- gk.known / sokoban_guilt bookkeeping
 SKIP: read.c 1983-1983 -- needs scroll-discovery -- seffect_punishment's gk.known = TRUE
-SKIP: read.c 1991-2003 -- needs gas-clouds -- seffect_stinking_cloud (NotImplementedError today)
+SKIP: read.c 3087-3102 -- needs getpos -- do_stinking_cloud's getpos prompt (the decision-5 collapse: the hero's own square) and the "Never mind" / "whiff of rotten eggs" / hallucinating "cut the cheese" refusal arms
 SKIP: read.c 2639-2821 -- needs amnesia -- do_class_genocide, the blessed class-genocide getlin prompt (the port declines it: no prompt layer)
 SKIP: read.c 2855-2890 -- needs amnesia -- do_genocide's getlin prompt, the "none" / "?" answers and the 5-try refusal ladder (the decision-5 collapse: the first G_GENO species of the level band)
 SKIP: read.c 2892-2896 -- needs amnesia -- the name_to_mon rejection line (the port's pick is table-chosen and cannot name an unknown species)
@@ -549,7 +563,7 @@ from .events import (
     StatusEvent,
 )
 from .experience import more_experienced
-from .hacklib import is_blind, is_confused, is_hallucinating
+from .hacklib import dist2, is_blind, is_confused, is_hallucinating
 from .hacklib_inflection import makeplural
 from .invent import addinv, identify_pack, stackobj, type_name_known, useup, useupall
 from .items import wielded_of
@@ -3495,6 +3509,68 @@ def _seffect_amnesia(world: World, mon: Monster, scroll: Item, rng) -> List[Even
 
 
 # ------------------------------------------------------------
+# The stinking-cloud wave (C: seffect_stinking_cloud +
+# do_stinking_cloud + core.region's gas cloud)
+# ------------------------------------------------------------
+
+
+def can_center_cloud(world: World, x: int, y: int) -> bool:
+    """C: can_center_cloud (read.c 1080-1086) -- can a cloud be
+    CENTERED here?  valid_cloud_pos plus the hero's sight and the 32-
+    square distance cap (C's distu is squared-distance: < 32 means
+    within 5 squares + diagonals)."""
+    from .region import valid_cloud_pos
+
+    if not valid_cloud_pos(world, x, y):
+        return False
+    return can_see(world, (x, y)) and dist2(world.hero.pos, (x, y)) < 32
+
+
+def _seffect_stinking_cloud(
+    world: World, mon: Monster, scroll: Item, rng
+) -> List[Event]:
+    """C: seffect_stinking_cloud (read.c 1991-2003) + do_stinking_cloud
+    (read.c 3083-3106), the ported subset.
+
+    C's draw order: the cloud's growth shuffles and the ttl draw all
+    happen inside core.region.create_gas_cloud (its own docstring).
+
+    The getpos prompt is the decision-5 collapse (the fire scroll's
+    1898-1906 precedent): the hero's OWN square is the centre -- the
+    prompt layer does not exist, and the hero's square always answers
+    can_center_cloud (the hero stands on accessible terrain in range
+    of itself).  C's "Never mind" refusal arm and the out-of-range
+    "whiff of rotten eggs" arm are therefore unreachable (the
+    ledger row); the hallucinating "someone cut the cheese" line
+    belongs to that arm.
+
+    C's ``gk.known`` is the scroll-discovery bookkeeping (the module's
+    standing skip); the disclosure line is the type_name_known gate
+    (the genocide scroll's precedent -- C's SPBOOK_CLASS arm is
+    unreachable, the port has no spellbook)."""
+    from .mkobj import bcsign
+    from .region import create_gas_cloud
+
+    events: List[Event] = []
+    if not type_name_known(world, scroll.otyp):
+        # C 1999-2000: "You have found a scroll of stinking cloud!"
+        events.append(MessageEvent("You have found a scroll of stinking cloud!"))
+    # C 3104-3105: create_gas_cloud(cc.x, cc.y, 15 + 10 * bcsign(sobj),
+    # 8 + 4 * bcsign(sobj)) -- the hero's own square (decision 5)
+    bc = bcsign(scroll)
+    cloud, cloud_events = create_gas_cloud(
+        world,
+        mon.pos[0],
+        mon.pos[1],
+        15 + 10 * bc,
+        8 + 4 * bc,
+        rng,
+    )
+    events += cloud_events
+    return events
+
+
+# ------------------------------------------------------------
 # The command entry point (C: doread)
 # ------------------------------------------------------------
 
@@ -3610,6 +3686,13 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
         # C: seffect_amnesia (read.c 1830-1848) -- the Maud ladder;
         # C's forget() walk is a named skip (no spells / skills)
         events += _seffect_amnesia(world, actor, item, rng)
+    elif st is ScrollType.STINKING_CLOUD:
+        # C: seffect_stinking_cloud (read.c 1991-2003) +
+        # do_stinking_cloud (3083-3106) + core.region's gas cloud
+        # (Wave 131); the getpos prompt is the decision-5 collapse
+        # (the hero's own square).  C's seffects leaves the scroll
+        # alive, so the caller's useup below consumes it as usual.
+        events += _seffect_stinking_cloud(world, actor, item, rng)
     else:
         # STUB: the C seffect_<name> port (see the module docstring;
         # the ledger rows above carry each STUB arm's C span)

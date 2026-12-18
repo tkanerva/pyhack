@@ -742,14 +742,17 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    `tests/test_dogpurity.py`).  The L3 trampoline (`mmove` /
    `_monster_turn` generators) stays deliberately deferred
    (PLAN-MHITM-PURE.md §6).
-2. **The last scroll `seffects()` STUB** (`core/scrolls.py`):
-   `seffect_stinking_cloud` (C's `create_gas_cloud`, read.c
-   3083-3106 -- the gas-cloud / region machinery) needs its machinery
-   first; the docstring says which.  (The identify scroll landed in
-   Wave 119; the gold- and food-detection scrolls landed in Waves
-   120-121; the magic-mapping scroll landed in Wave 126 on the map
-   overlay -- `do_mapping` / `show_map_spot`, detect.c 1371-1444; the
-   genocide and amnesia scrolls landed in Wave 129.)
+2. **The scroll `seffects()` queue is EMPTY** (`core/scrolls.py`):
+   every ported scroll effect has landed -- the identify scroll in
+   Wave 119; the gold- and food-detection scrolls in Waves 120-121;
+   the magic-mapping scroll in Wave 126 on the map overlay
+   (`do_mapping` / `show_map_spot`, detect.c 1371-1444); the genocide
+   and amnesia scrolls in Wave 129; and the stinking cloud in Wave
+   131 (`_seffect_stinking_cloud` -> `core.region` -- the port's
+   first gas-cloud / region home: `create_gas_cloud` / `run_regions` /
+   `inside_gas_cloud` / `expire_gas_cloud`, region.c's gas-cloud
+   subset, plus `do_stinking_cloud`'s read.c core; the getpos prompt
+   is the decision-5 collapse of the hero's own square).
 3. **The identification system's remaining half**: the identify scroll
    and its machinery landed in Wave 119 (core.invent's
    `not_fully_identified` / `fully_identify_obj` / `identify_pack`,
@@ -781,8 +784,9 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    amnesia landed in Wave 129 (`_seffect_genocide` -- do_genocide's
    ported core, read.c 2827-3017, with the cursed "Sent in" summon
    arm and the self-genocide death -- and `_seffect_amnesia`,
-   read.c 1830-1848, the Maud ladder).  What is left is the
-   stinking-cloud STUB and the identification system's own leftovers.
+   read.c 1830-1848, the Maud ladder).  The stinking cloud landed
+   in Wave 131 (queue item 2); what is left is the identification
+   system's own leftovers.
 4. **The polymorph wave** (PLAN-POLYMORPH.md -- still "planned,
    nothing implemented"): the single biggest source of named skips
    (`poly_when_stoned`, `slimer`, the chameleon / mimic rows, the

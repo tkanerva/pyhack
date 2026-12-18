@@ -49,8 +49,6 @@ a future fix has a target):
   for (a state C cannot reach: otyp is always a table row).
 """
 
-import pytest
-
 from core import MoveCommand, ReadCommand, step
 from core.events import MessageEvent
 from core.mondata import M_SEEN_FIRE
@@ -284,15 +282,186 @@ def test_untyped_scroll_rejected():
     assert scr in w.hero.inventory
 
 
-def test_unported_scroll_is_a_stub():
-    """STUB: the LAST C seffect_* handler (stinking cloud -- the
-    gas-cloud / region machinery) raises loudly (the demo never
-    carries such a scroll).  The genocide and amnesia scrolls landed
-    with Wave 129."""
+# ------------------------------------------------------------
+# SCR_STINKING_CLOUD (Wave 131: seffect_stinking_cloud +
+# do_stinking_cloud + core.region's gas cloud)
+# ------------------------------------------------------------
+
+
+def test_stinking_cloud_creates_the_cloud_and_envelopes():
+    """C: seffect_stinking_cloud (1991-2003) + do_stinking_cloud's
+    create_gas_cloud call (3104-3105): the plain scroll's size is
+    ``15 + 10 * bcsign`` = 15 squares, damage ``8 + 4 * bcsign`` = 8;
+    the getpos prompt collapses to the hero's OWN square (decision 5),
+    so the hero IS inside the new cloud and C's make_gas_cloud
+    enveloped line (region.c 1197-1204) prints.  The scroll is
+    consumed by doread's useup afterwards (C's seffects leaves it
+    alive)."""
+    from core.region import GasCloud
+
     w = make_world()
-    scr = add_scroll(w, make_scroll(ScrollType.STINKING_CLOUD))
-    with pytest.raises(NotImplementedError, match="stinking cloud"):
-        read(w, scr, SeqRng())
+    scr = add_scroll(w, make_scroll(ScrollType.STINKING_CLOUD, otyp=1))
+    # ZeroRng: every shuffle / disruption / ttl draw is 0 -- the dirs
+    # keep C's order and the ttl draw is rn1(3, 4) == 4
+    ev = read(w, scr, ZeroRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "You have found a scroll of stinking cloud!",
+        "You are enveloped in a cloud of noxious gas!",
+    ]
+    assert len(w.regions) == 1
+    cloud = w.regions[0]
+    assert isinstance(cloud, GasCloud)
+    assert w.hero.pos in cloud.squares  # the decision-5 centre
+    assert len(cloud.squares) == 15  # C: 15 + 10 * bcsign(plain)
+    assert cloud.damage == 8  # C: 8 + 4 * bcsign(plain)
+    # C 1303-1305: ttl = rn1(3, 4) == 4, scaled by the constrained-
+    # space bonus (ttl * 15) // 15 == 4 on the open map
+    assert cloud.ttl == 4
+    assert scr not in w.hero.inventory
+    assert_item_locations(w)
+
+
+def test_stinking_cloud_hero_takes_the_ladder_each_turn():
+    """C: inside_gas_cloud's hero arm (region.c 1110-1133), driven by
+    run_regions (413-458) from step()'s per-turn upkeep: the eyes go
+    bad (make_blinded(1L) -- the port's blind status), the lungs burn,
+    the hero coughs and spits blood, and ``rnd(dam) + 5`` (SeqRng(2) ->
+    rn2(8) == 2, so 7) rides the DamageEvent choke point.  The draw
+    order is the cloud's growth FIRST (the shuffle draws + the ttl
+    draw), then the per-turn damage die -- the same rng stream the C
+    draws in that order."""
+    from core.region import GasCloud
+
+    w = make_world()
+    # the growth: 15 squares on the open map (ZeroRng: every shuffle /
+    # disruption draw 0 -- the C order: dirs stay (0,-1),(0,1),(-1,0),
+    # (1,0), and the nvalid==4 disruption skips direction 2, (-1, 0));
+    # the ttl draw is rn1(3, 4) -> 4.  The damage die comes later.
+    scr = add_scroll(w, make_scroll(ScrollType.STINKING_CLOUD, otyp=1))
+    read(w, scr, ZeroRng())
+    assert len(w.regions) == 1
+    cloud = w.regions[0]
+    assert isinstance(cloud, GasCloud)
+    assert (-1, 4) not in cloud.squares  # the disruption skipped it
+    # now the per-turn ladder: SeqRng(2) -> the hero's rnd(dam) + 5
+    # == 7 (rn2(8) == 2)
+    from core.region import run_regions
+
+    before = w.hero.hp
+    ev = run_regions(w, SeqRng(2))
+    assert "Something is burning your lungs!" in texts(ev)
+    assert "You cough and spit blood!" in texts(ev)
+    assert w.hero.blind == 1  # C: make_blinded(1L)
+    assert w.hero.hp == before - 7  # C 1122: rnd(8) + 5 == 7
+
+
+def test_stinking_cloud_harmless_vapor_does_nothing():
+    """C: inside_gas_cloud 1107-1108 -- a damage-0 cloud (the steam
+    vapor) is harmless: no ladder, no damage; make_gas_cloud prints
+    the "steam" enveloped line instead of "noxious gas" (1197-1204)."""
+    from core.region import GasCloud, create_gas_cloud, run_regions
+
+    w = make_world()
+    cloud, ev = create_gas_cloud(w, w.hero.pos[0], w.hero.pos[1], 5, 0, ZeroRng())
+    assert texts(ev) == ["You are enveloped in a cloud of steam!"]
+    assert isinstance(cloud, GasCloud)
+    before = w.hero.hp
+    assert texts(run_regions(w, ZeroRng())) == []
+    assert w.hero.hp == before
+
+
+def test_stinking_cloud_thick_cloud_dissipates_a_little_first():
+    """C: expire_gas_cloud (region.c 1046-1087): a THICK cloud
+    (damage >= 5) does not vanish on its last turn -- the damage
+    halves, the ttl resets to 2 and the cloud stays ("still there",
+    C's FALSE return); the NEXT expiry is the gone one, and the hero
+    standing in it gets C's "The gas cloud around you dissipates."
+    (run_regions' tail, 460-461)."""
+    from core.region import GasCloud, run_regions
+
+    w = make_world()
+    # a hand-built thick cloud over the hero's square (C's expire walk
+    # reads reg->arg.a_int / reg->ttl directly).  C's pass order:
+    # the expire pass reads ttl == 0 only, the ageing pass decrements
+    # and hurts -- so the hero is hurt on the turn the ttl reaches 0,
+    # NOT on the expiry turn.
+    cloud = GasCloud(squares=frozenset([w.hero.pos]), damage=8, ttl=1)
+    w.regions.append(cloud)
+    # SeqRng(0): every rnd(8) answers rn2(8) == 0, so the ladder's
+    # rnd(8) + 5 == 5 on every hurt turn
+    run_regions(w, SeqRng(0))  # ttl 1 -> 0, the hero takes the ladder
+    assert w.hero.hp == w.hero.max_hp - 5  # rnd(8) + 5 == 5
+    assert cloud in w.regions  # not expired yet
+    ev = run_regions(w, SeqRng(0))
+    # the expire pass: damage 8 >= 5 -> dissipate a little (the damage
+    # halves to 4, the ttl resets to 2, the cloud stays)
+    assert cloud.damage == 4
+    assert cloud.ttl == 1  # C 1060 resets the ttl to 2, and C 436's
+    # ageing pass (`if (ttl > 0) ttl--`) decrements it the SAME turn --
+    # C's "here's the trick" reset survives one turn less than it reads
+    assert cloud.dissipated
+    # the ageing pass's effect call DOES run this turn (C 439-441: the
+    # hero inside the reset cloud takes the ladder once more -- C's
+    # own arithmetic, the port keeps it)
+    assert "Something is burning your lungs!" in texts(ev)
+    assert w.hero.hp == w.hero.max_hp - 10  # a second rnd(8) + 5
+    ev = run_regions(w, SeqRng(0))
+    ev += run_regions(w, SeqRng(0))
+    # two more turns: the ttl 1 -> 0 (the last hurt), then the expire
+    # pass runs the GONE cloud (damage 4 < 5): the dissipation line
+    # (the hero is inside it) and the cloud leaves
+    assert cloud not in w.regions
+    assert "The gas cloud around you dissipates." in texts(ev)
+
+
+def test_stinking_cloud_hurts_a_monster_in_it():
+    """C: inside_gas_cloud's monster arm (region.c 1134-1162), driven
+    by run_regions' per-region monster walk (443-456): the goblin in
+    the cloud coughs (the cansee / distu < 8 gate), its eyes go bad,
+    and ``rnd(dam) + 5`` hits it (SeqRng(0) -> rn2(8) == 0, so 5).
+    The hero is NOT in the cloud (the centre is a neighbour square),
+    so no hero line prints."""
+    from core.region import GasCloud
+
+    # a table-carrying goblin (mdata -- C's m_poisongas_ok reads the
+    # row; a flat-stat fixture has none and would answer M_POISONGAS_OK)
+    goblin = make_monster(
+        "goblin", pos=(7, 4), sleeping=2, lev=1, mdata=MONS[PM_GOBLIN]
+    )
+    # the hero stands BESIDE the cloud (C's walk would hurt both; the
+    # pin is the MONSTER arm)
+    w = make_world(hero=make_hero(pos=(8, 4)), monsters=[goblin])
+    cloud = GasCloud(squares=frozenset([(7, 4)]), damage=8, ttl=5)
+    w.regions.append(cloud)
+    from core.region import run_regions
+
+    before = goblin.hp
+    # ZeroRng: the ladder's rnd(8) answers 0 -> 5
+    ev = run_regions(w, ZeroRng())
+    assert "Goblin coughs!" in texts(ev)
+    assert goblin.blind == 1  # C 1146-1149: mblinded = 1 / mcansee = 0
+    assert goblin.hp == before - 5  # C 1152: rnd(8) + 5 == 5
+    # C 443-456: the sleeping goblin woke in the cloud (the wake arm
+    # of the cough, mon.c's wake_nearto) -- the port's wake status
+    assert goblin.sleeping == 0
+
+
+def test_stinking_cloud_disclosure_suppressed_for_a_known_type():
+    """C 1996-2000: the "You have found a scroll of stinking cloud!"
+    line prints only for an UN-discovered type (the already_known
+    gate -- the genocide scroll's precedent); a discovered otyp
+    suppresses it and the read goes straight to the cloud."""
+    w = make_world()
+    otyp = int(ObjType.SCR_STINKING_CLOUD)
+    w.obj_tables.name_known.add(otyp)
+    scr = add_scroll(w, make_scroll(ScrollType.STINKING_CLOUD, otyp=otyp))
+    ev = read(w, scr, ZeroRng())
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "You are enveloped in a cloud of noxious gas!",
+    ]
+    assert len(w.regions) == 1
 
 
 def test_read_line_precedes_the_effect():

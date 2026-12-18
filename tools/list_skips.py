@@ -125,7 +125,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     attack-checks attack-substitution attack-table autounlock b-trapped ball-chain
     bear-traps beg beliefs bhit bhitpos bill-sentinel
     blessings blind-feedback blind-variant blood-not-gold bones boomerang
-    beginner-option boulders boundary-grace box-knowledge bulky-armor burn-away-slime burning
+    beginner-option boulders boundary-grace box-knowledge breathing bulky-armor burn-away-slime burning
     caitiff cancellation candles ceiling charisma chest-trap
     clone cloud cold comes-loose command-queue conf-erode-flip
     conflict container-impact containers corpse corpse-look corpses
@@ -135,7 +135,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     drawbridge eaten-food-tables eating ecmd-fail edog elbereth
     encumber-msg engrave engulf exercise experience exploding-wands
     feel-map finish_meating flashburn fly-state flying follow-msg
-    free-epri frozen full-olet fumbling garlic gas-clouds
+    fog-cloud free-epri frozen full-olet fumbling garlic gas-clouds
     gender-state genocide getobj-prompt getpos gift glass-gem
     glob-pricing globby gold-doname gold-drop gold-scatter golem
     grab grab-hold grab-unsolid grave gravesickness grease-state
@@ -165,7 +165,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     pray-system prayer price-quotes priest-names priest-ranged priest-talk
     pronoun prop-system propellor protection-source punishment-ball quest-artifacts
     quests quiver reachability rebound reflection region
-    repair repo-loc resistances resume-context revisit-stream revival
+    region-rects repair repo-loc resistances resume-context revisit-stream revival
     riders rock-throwers rogue-level roles roles+justpicked rolling-boulders
     rotting rust-traps saleable sanctuary sanctum-endgame save-format
     scroll-discovery seduce seduction setmangry setvoice shade
@@ -177,6 +177,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     stamina stashed-gold statue-trap steed stoning strategy
     stun summoning swallow swallowed-hero swallowed-monster telekinesis
     teleport teleport-traps throne-loot throw-food thrown-axe thrwmm
+    towel-state
     tight-squeeze timers tin-variety tool-state tools+leashes towns
     track trap-knowledge trap-sense tree-fruit tribute typed-eggs
     uball udaminc ugolemeffects uinwater umconf-drain unaware
