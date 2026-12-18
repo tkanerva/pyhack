@@ -32,44 +32,10 @@ because the port's only caller is creation=TRUE.  **12 mutation
 checks, all caught.**  Tests 2940 -> **2955 green**, mypy clean (192
 files), flake8 + black clean.
 
-**Wave 146 (the GENESIS RESIDUE'S PHASE F IS
-DONE: `initgrp` + the funnel's LIVE group gate, `clone_mon`,
-`unmakemon`; the `clone` token RETIRED (1644 -> 1643 rows, 422 ->
-421 tokens); 2940 green).  The session executed §5's item 1 /
-ARCHITECTURE item 6 (the rest of PLAN-MAKEMON phase F).  What
-landed: `core/makemon.py`'s `initgrp` (the C m_initgrp 78-145 --
-the rnd(n) count, the C 106 level tuning /4 <3 /2 <5 with the
-113-114 floor, the peace_minded gate drawn EVERY iteration (C's
-`continue` skips the placement, not the draw), the enexto_gpflags
-placement, the member makemon with MM_NOGRP, the 135-137 hostile
-force; the C 103-120 HP-UX/DG-UX `#ifdef` debug arms stay unported)
-+ the funnel's group hook `_init_groups` (C 1430-1439 -- the gate
-is LIVE for anymon creations); `clone_mon` (836-944 -- the hp<=1 /
-G_EXTINCT gate, the MON_AT / enexto adjacency, the struct copy
-through `dataclasses.replace` with the mextra extras reset, the hp
-halving with the odd point to the ORIGINAL, the peaceful lottery
--- the port's flat rn2(2), NO uluck: a NAMED DIVERGENCE; the
-isminion / tamedog arms stay unported, named); `unmakemon`
-(1513-1539 -- the born decrement, the G_UNIQ extinction clear, the
-direct alive=False mongone; the C 1535 discard_minvent half is a
-NAMED DIVERGENCE).  `split_mon`'s monster arm (potion.c
-2899-2913) is DEFERRED -- its caller (apply_hit's split-potion
-arm) is unported, so clone_mon has no live in-game caller yet.  The
-`makemon.c 896 -- needs clone` ledger row CLOSED; the `clone`
-token retired (the mhitm pudding arm is `clone-mon`, a DIFFERENT
-token).  Tests: 13 pins in `tests/test_genesis_v4.py`, **4
-mutation checks, all caught** (the C 106 tuning division, the peace
-gate, the clone hp halving, the born decrement).  The wave's debug
-(the §4 lessons below): the first commit's initgrp pins FAILED --
-the draw budgets were GUESSED; the TraceRng probe settled the real
-streams (the enexto lottery lands on `rng.rn2`, NOT `randint`; the
-kitten's adj_lev is 1 at BOTH hero levels; peace_minded's chance
-arm short-circuits to ONE die when the first is 0; and the FIXTURE
-RULE -- makemon refuses an OCCUPIED square with NO draws).  Paperwork:
-CHANGES.md Wave 146, ARCHITECTURE.md queue item 6, this file, the
-PLAN-MAKEMON status header (phase F landed).
-
-**Wave 145 and earlier (the GROWTH MACHINERY -- `grow_up` + the
+**Wave 146 and earlier (the genesis residue's phase F -- `initgrp` +
+the funnel's LIVE group gate, `clone_mon`, `unmakemon`, the `clone`
+token RETIRED (1644 -> 1643 rows, 422 -> 421 tokens, 2940 green) --
+and the GROWTH MACHINERY -- `grow_up` + the
 growth tables, the `m_consume_obj` mlevelgain arm LIVE, the
 `growth_tables` token in `LANDED_SYSTEMS`, 2927 green).  What
 landed:
