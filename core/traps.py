@@ -515,7 +515,18 @@ def _trigger_trap(
     # forcetrap gates): the triggering actor REMEMBERS the trap type
     # and every watching monster learns it too.  The port's 30% stand-in
     # IS the trigger (the module docstring), so both writers run here.
-    # SKIP: trap.c 3825-3826 — needs anger — the madeby_u setmangry anger arm (no anger bookkeeping -- the standing skip of the kick / throw / taming waves)
+    actor = world.actors[actor_id]
+    # C 3825-3826: the madeby_u anger arm (Wave 144).  The port's
+    # trap-arming systems do not write `madeby_u` yet (the standing
+    # divergence at types.Trap), so the gate reads FALSE and C's
+    # rnl(5) die is NEVER drawn here (C draws it only inside the gate
+    # -- `madeby_u && rnl(5)`, so a fixture that sets the field is the
+    # draw tripwire).
+    if trap.madeby_u:
+        from .monmove import setmangry  # local import: cycle breaker
+
+        if rng.randint(0, 4):  # C 3825: rnl(5) == 0
+            yield setmangry(world, actor, via_attack=False, rng=rng)
     yield [TrapKnowledgeEvent(trap.id, actor_id)]
     effect = TRAP_EFFECTS.get(trap.trap_type)
     if effect is not None:

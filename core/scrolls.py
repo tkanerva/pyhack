@@ -449,10 +449,10 @@ SKIP: explode.c 454-588 -- needs engulf -- explode's monster walk: engulfing_u /
 SKIP: explode.c 490-501 -- needs hallucination -- explode's per-square do_hallu explosion-name shuffle (rndmonnam)
 SKIP: explode.c 503-504 -- needs engulf -- engulfer_explosion_msg (explode.c 117-179) on an engulfing monster
 SKIP: explode.c 511-515 -- needs item-destruction -- explode's destroy_items (zap.c 5978-6111) / burnarmor / ignite_items (trap.c 7163-7175) on a blast monster
-SKIP: explode.c 555-585 -- needs anger -- explode's DEADMONSTER xkilled / monkilled arms (the port rides apply_damage's death path) and the survivor setmangry (mon.c 4273-4327; no anger system)
+SKIP: explode.c 555-585 -- needs engulf -- explode's DEADMONSTER xkilled / monkilled arms (the port rides apply_damage's death path); the survivor setmangry (mon.c 4273-4327) is PORTED (Wave 144, monmove.setmangry) -- the explode wiring lands with the monster walk
 SKIP: explode.c 590-683 -- needs option-system -- explode's hero arm: Maybe_Half_Phys life-tube halving (611-612), destroy_items / ugolemeffects (617-619), the grabbing double-damage (620-625) and monstseesu_ad bookkeeping (636-639)
 SKIP: explode.c 641-680 -- needs death-text -- explode's killer-text / "It is fatal." / done() arms (the port rides apply_damage's death path with the source string)
-SKIP: explode.c 693-699 -- needs anger -- explode's trailing wake_nearto (the port's sleep-clear stand-in; C's wake_msg / strategy halves are display / strategy)
+SKIP: explode.c 693-699 -- needs wake-nearby -- explode's trailing wake_nearto (the port's sleep-clear stand-in; C's wake_msg / strategy halves are display / strategy)
 SKIP: do_wear.c 3318-3336 -- needs worn-learn -- disintegrate_cursed_armor's makeknown half of adj_abon (the port's adj_abon carries no knowledge bookkeeping)
 SKIP: wield.c 922-1053 -- needs worm-crysk -- chwepon's worm-tooth / crysknife transformation, the cursed tin-opener weld branch and the artifact / magicbane clues (the module's documented drops)
 

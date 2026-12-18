@@ -22,7 +22,7 @@ here).
 
 from __future__ import annotations
 
-from typing import List
+from typing import List, Tuple
 
 from . import rules, weapon
 from .events import Event, MessageEvent, StatusEvent
@@ -217,13 +217,19 @@ def tamedog(
     return True
 
 
-def maybe_tame(world: World, mon: Monster, scroll, rng) -> int:
+def maybe_tame(world: World, mon: Monster, scroll, rng) -> Tuple[int, List[Event]]:
     """C: maybe_tame (src/read.c 1043-1064): the scroll's per-monster
     result -- +1 tamed / made peaceful, -1 an angry ex-peaceful, 0
     nothing happened.
 
-    The cursed arm (1050-1053):
-    SKIP: read.c 1050-1053 — needs anger — setmangry and its `was_peaceful && !mpeaceful` -1 arm (no anger bookkeeping -- the same standing skip as the kick / throw waves; the -1 arm is DEAD in the port and only recorded here).  The blessed arm
+    Returns C's (res, events) pair: the result (+1 / -1 / 0) and the
+    pline stream C's maybe_tame speaks inlined (C's setmangry anger
+    lines -- the walk folds them ahead of its tail line).  The cursed
+    arm (1050-1053, Wave 144): ``setmangry(mtmp, FALSE)`` runs and
+    C's ``was_peaceful && !mpeaceful`` -1 arm goes LIVE.  C's
+    setmangry takes NO rng here, so its peacefuls_respond tail
+    answers the arm FALSE (the no-die reading -- a documented
+    draw-order divergence, the Wave-140 precedent).  The blessed arm
     (1054-1062): C's `resist(mtmp, sobj->oclass, 0, NOTELL)` routes
     SCROLL_CLASS to the SLEEP_RES bit (att.c, the scare scroll's
     precedent), so a sleep-resister resists the scroll and is NOT
@@ -235,8 +241,17 @@ def maybe_tame(world: World, mon: Monster, scroll, rng) -> int:
     was_tame = mon.mtame
     was_peaceful = mon.mpeaceful
     if scroll.cursed:
-        # SKIP: read.c 1051 — needs anger — setmangry (C 1052-1053's -1 arm needs it, so nothing happens)
-        return 0
+        from .monmove import (
+            setmangry,
+        )  # local import: monmove imports this module lazily
+
+        anger = setmangry(
+            world, mon, via_attack=False
+        )  # C 1051: no rng (the no-die reading)
+        if was_peaceful and not mon.mpeaceful:
+            return -1, anger  # C 1052-1053: the -1 arm (LIVE since Wave 144)
+        return 0, anger
+    events: List = []
     if not _resists_scroll(world, mon) or mon.isshk:
         tamedog(
             world,
@@ -246,8 +261,8 @@ def maybe_tame(world: World, mon: Monster, scroll, rng) -> int:
             blessed_scroll=bool(scroll.blessed),
         )
         if (not was_peaceful and mon.mpeaceful) or was_tame != mon.mtame:
-            return 1
-    return 0
+            return 1, events
+    return 0, events
 
 
 def seffect_taming(world: World, mon: Monster, scroll, rng) -> List[Event]:
@@ -277,6 +292,7 @@ def seffect_taming(world: World, mon: Monster, scroll, rng) -> List[Event]:
     candidates = 0
     results = 0
     vis_results = 0
+    events: List = []  # C's pline stream (the setmangry anger lines ride it, Wave 144)
     for i in range(-bd, bd + 1):
         for j in range(-bd, bd + 1):
             pos = (mon.pos[0] + i, mon.pos[1] + j)
@@ -287,23 +303,29 @@ def seffect_taming(world: World, mon: Monster, scroll, rng) -> List[Event]:
                 continue  # C: m_at answers monsters only (and the hero
                 # stands on his own square -- the steed arm is the skip)
             candidates += 1
-            res = maybe_tame(world, mtmp, scroll, rng)
+            # C 1703-1706: maybe_tame's pline stream (C's setmangry
+            # anger lines -- Wave 144) rides the walk's event stream
+            # BEFORE the tail line
+            res, tame_events = maybe_tame(world, mtmp, scroll, rng)
+            events.extend(tame_events)
             results += res
             if _canspotmon(world, mtmp):
                 vis_results += res
     if not results:
-        return [
+        events.append(
             MessageEvent(
                 "Nothing interesting "
                 f"{'happens' if not candidates else 'seems to happen'}."
             )
-        ]
-    return [
+        )
+        return events
+    events.append(
         MessageEvent(
             f"The neighborhood {'is' if vis_results else 'seems'} "
             f"{'un' if results < 0 else ''}friendlier."
         )
-    ]
+    )
+    return events
 
 
 def _resists_scroll(world: World, mon: Monster) -> bool:

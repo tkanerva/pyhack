@@ -384,3 +384,122 @@ def test_monflee_zero_fleetime_is_untimed():
 
     assert mon.mfleetim == 0
     assert mon.mflee == 1
+
+
+# ------------------------------------------------ the Wave-144 WIRING
+#
+# The tail: setmangry's C 4325-4326 `if (!svc.context.mon_moving)
+# peacefuls_respond(mtmp)` -- the filter is FALSE at every hero-action
+# site, so the walk runs INSIDE setmangry when a die is on hand.
+
+
+def test_setmangry_calls_the_bystanders_walk_when_handed_a_die():
+    """C 4325-4326 wired (Wave 144): a peaceful target flipped with an
+    rng walks the bystanders too -- the second peaceful humanoid loses
+    its peace through the walk's flip arm (the draws: the target's own
+    rn2(5) gasp + rn2(10) flee gate, then the bystander's same pair)."""
+    orc_row = MONS[PM_NAMES.index("orc")]
+    goblin_row = MONS[PM_NAMES.index("goblin")]
+    w = make_world(
+        hero=make_hero(pos=(4, 4)),
+        monsters=[
+            make_monster(kind="goblin", pos=(6, 4), mpeaceful=True),  # the target
+            make_monster(kind="orc", pos=(8, 4), mpeaceful=True),  # the bystander
+        ],
+    )
+    target = w.actors["goblin_0"]
+    target.mdata = goblin_row
+    bystander = w.actors["orc_0"]
+    bystander.mdata = orc_row
+    _sight(w)
+
+    # draws: the target rn2(5) + rn2(10) (1 -> no flee), the
+    # bystander rn2(5) + rn2(10) (0 -> 1 < 0 FALSE, no flee either)
+    events = setmangry(w, target, via_attack=False, rng=SeqRng([0, 1, 0, 1]))
+
+    assert target.mpeaceful is False
+    assert bystander.mpeaceful is False  # the walk's flip arm
+    assert _texts(events) == ["the Goblin gets angry!", "the Orc gets angry!"]
+
+
+def test_setmangry_no_die_answers_the_walk_false():
+    """The no-die reading (C's setmangry takes no rng; the port's
+    maybe_tame call shape): without a die the bystander walk answers
+    FALSE -- the target still flips and speaks, the bystander does not
+    move (the EMPTY rng is the tripwire: a walk that drew would raise
+    IndexError)."""
+    goblin_row = MONS[PM_NAMES.index("goblin")]
+    w = make_world(
+        hero=make_hero(pos=(4, 4)),
+        monsters=[
+            make_monster(kind="goblin", pos=(6, 4), mpeaceful=True),  # the target
+            make_monster(kind="orc", pos=(8, 4), mpeaceful=True),  # the bystander
+        ],
+    )
+    target = w.actors["goblin_0"]
+    target.mdata = goblin_row
+    bystander = w.actors["orc_0"]
+    bystander.mdata = MONS[PM_NAMES.index("orc")]
+    _sight(w)
+
+    events = setmangry(w, target, via_attack=False)
+
+    assert target.mpeaceful is False
+    assert bystander.mpeaceful is True
+    assert _texts(events) == ["the Goblin gets angry!"]
+
+
+def test_setmangry_bystanders_flag_off_skips_the_walk():
+    """The explicit `bystanders=False` caller shape (the no-die
+    reading made explicit): the walk does not run even with a die --
+    the EMPTY rng is the tripwire."""
+    w = make_world(
+        hero=make_hero(pos=(4, 4)),
+        monsters=[
+            make_monster(kind="goblin", pos=(6, 4), mpeaceful=True),  # the target
+            make_monster(kind="orc", pos=(8, 4), mpeaceful=True),  # the bystander
+        ],
+    )
+    target = w.actors["goblin_0"]
+    target.mdata = MONS[PM_NAMES.index("goblin")]
+    bystander = w.actors["orc_0"]
+    bystander.mdata = MONS[PM_NAMES.index("orc")]
+    _sight(w)
+
+    events = setmangry(w, target, via_attack=False, rng=SeqRng([]), bystanders=False)
+
+    assert target.mpeaceful is False
+    assert bystander.mpeaceful is True
+    assert _texts(events) == ["the Goblin gets angry!"]
+
+
+# ------------------------------------------------ the kick site (Wave 144)
+
+
+def test_kick_angers_a_peaceful_target_before_the_kick_line():
+    """C 151-152 (wired Wave 144): kick_monster's FIRST act is
+    `setmangry(mon, TRUE)` -- "anger target even if wild miss will
+    occur" -- so the anger line rides AHEAD of "You kick the Orc.".
+    The fixture is a peaceful wild humanoid (the orc ROW; the human
+    hero's kick damage zeroes on a thick-skinned row, so the flip is
+    the observable, not the damage)."""
+    from conftest import SeqRng as _SeqRng
+
+    from core.kick import dokick
+    from core.monst import MONS, PM_NAMES
+
+    w = make_world(
+        hero=make_hero(pos=(6, 4)),
+        monsters=[make_monster(kind="orc", pos=(7, 4))],
+    )
+    orc = w.actors["orc_0"]
+    orc.mdata = MONS[PM_NAMES.index("orc")]  # the humanoid gate reads the ROW
+    orc.mpeaceful = True
+    _sight(w)
+
+    events = dokick(w, "player", 1, 0, _SeqRng(0, 0))
+
+    assert orc.mpeaceful is False
+    texts = _texts(events)
+    assert texts[0] == "the Orc gets angry!"  # C 152: BEFORE the kick line
+    assert "You kick the Orc." in texts

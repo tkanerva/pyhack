@@ -512,7 +512,6 @@ def ohitmon(
       SKIP: mthrowu.c 383 — needs sound-effects — the ``Soundeffect(se_splat_egg)`` (§5.1's no-op)
       SKIP: mthrowu.c 403-417 — needs opoisoned — the poison arm (``Item`` has no ``opoisoned`` field, the thitu docstring's rule)
       SKIP: mthrowu.c 444-449 — needs stoning — the petrifying-egg arm (no stoning machinery, the thitu docstring's rule)
-      SKIP: mthrowu.c 491-492 — needs anger — ``setmangry`` (unported; the standing anger wave)
       SKIP: mthrowu.c 495-498 — needs rolling-boulders — the ``range == -1`` re-free arm (the rolling-boulder dead code -- the port always returns 1).
 
     The ``Soundeffect`` (383) is §5.1's no-op.
@@ -626,7 +625,13 @@ def ohitmon(
                 MessageEvent(f"{mtmp.name} is blinded by the venom."),
                 StatusEvent(target=mtmp.id, effect="blind", duration=blindinc),
             ]
-    # C 491-492: setmangry -- NAMED skip (unported)
+    # C 491-492: setmangry (Wave 144; C's !svc.context.mon_moving
+    # filter is FALSE at every hero-action site) -- after the damage
+    # arm's death test, at C's position before the landing
+    from .monmove import setmangry  # local import: monmove imports this module lazily
+
+    if mtmp.alive:
+        yield setmangry(world, mtmp, via_attack=True, rng=rng)
     # C 494-499: the landing at the monster's square (the range == -1
     # re-free arm is the rolling-boulder dead code -- always 1)
     drop_throw(world, thrower, otmp, True, mtmp.pos[0], mtmp.pos[1], rng)

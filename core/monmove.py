@@ -3122,6 +3122,7 @@ def setmangry(
     mon: Monster,
     via_attack: bool = False,
     rng=None,
+    bystanders: bool = True,
 ) -> List[Event]:
     """C: setmangry (src/mon.c 4274-4327) -- the anger bookkeeping the
     kick / throw / tame waves left as named `needs setmangry` / `needs
@@ -3151,9 +3152,12 @@ def setmangry(
     SKIP: sounds.c 401-423 -- needs setvoice -- growl's voice line (the non-humanoid arm carries C's "gets angry!" line instead; no sound library)
     SKIP: mon.c 4321-4322 -- needs quests -- the quest-leader qst_guardians_respond arm (no quest system; the standing `quests` token -- dogmove.c 750 / dothrow.c 2160-2206)
 
-    ``peacefuls_respond``'s tail (4325-4326) is deliberately NOT
-    ported yet (the bystander half -- the next anger wave); callers
-    that need it today call it beside setmangry.
+    The tail (4325-4326): ``peacefuls_respond(mtmp)`` under C's
+    ``!svc.context.mon_moving`` filter -- FALSE at every hero-action
+    call site, so the walk runs here (Wave 144).  The walk's draws
+    ride ``rng``; a caller with no die (``maybe_tame``) answers the
+    arm FALSE -- a documented draw-order divergence, named at the
+    site (the Wave-140 no-die reading).
     """
     events: List[Event] = []
     if via_attack:
@@ -3195,6 +3199,12 @@ def setmangry(
             events.append(MessageEvent(f"{_monnam(mon)} gets angry!"))
     else:
         events.append(MessageEvent(f"{_monnam(mon)} gets angry!"))
+
+    # C 4325-4326: make the other peaceful monsters react (the
+    # !svc.context.mon_moving filter is FALSE at every hero-action
+    # call site; `bystanders=False` is the no-die caller's answer)
+    if bystanders and rng is not None:
+        events += peacefuls_respond(world, mon, rng)
     return events
 
 

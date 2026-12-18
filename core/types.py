@@ -1520,6 +1520,11 @@ class Trap:
     triggered: bool = False
     disarmed: bool = False
     seen: bool = False
+    # C: trap->madeby_u -- the hero's trap (the mintrap anger arm's
+    # gate, trap.c 3825-3826).  The port's trap-arming systems do not
+    # write it yet (the standing divergence at traps._trigger_trap),
+    # so every trap reads FALSE today.
+    madeby_u: bool = False
 
 
 # ============================================================

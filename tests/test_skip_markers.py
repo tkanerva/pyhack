@@ -24,15 +24,26 @@ def _load():
 
     The module is registered in sys.modules before it runs: the
     ``@dataclass`` decorator looks its own module up there.
+
+    Wave 144: ``sys.dont_write_bytecode`` around the exec -- the
+    runner's sandbox once served a STALE __pycache__ bytecode of this
+    module (the drift tripwire saw the current file while the oracle
+    test saw the pre-Wave-144 map from a stale .pyc); the guard makes
+    every run compile from source.
     """
     name = "list_skips_tool"
-    spec = importlib.util.spec_from_file_location(
-        name, ROOT / "tools" / "list_skips.py"
-    )
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
+    old_dwb = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec = importlib.util.spec_from_file_location(
+            name, ROOT / "tools" / "list_skips.py"
+        )
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = old_dwb
     return module
 
 
@@ -75,11 +86,31 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1661), tokens=%d (pinned 424), malformed=%d" % (
+    facts = "rows=%d (pinned 1650), tokens=%d (pinned 422), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
     )
+    # Wave 144 (the anger WIRING) CLOSED TEN rows -- the last
+    # `anger` (eight) + `setmangry` (two) rows, so BOTH tokens enter
+    # LANDED_SYSTEMS and leave KNOWN_NEED_TOKENS in the same commit
+    # (the drift tripwire fails on either half):
+    # `dokick.c 152 -- needs setmangry` x3 (the module docstring, the
+    # kick_monster docstring, the code site) and
+    # `dokick.c 317-318 -- needs setmangry` x2 (the ghitm docstring,
+    # the code site); `mthrowu.c 491-492 -- needs anger` x1;
+    # `read.c 1050-1053 -- needs anger` x1 + `read.c 1051 -- needs
+    # anger` x1 (maybe_tame's docstring + the code site);
+    # `trap.c 3825-3826 -- needs anger` x1; `dokick.c 301 -- needs
+    # anger` x1 (the ghitm wakeup arm -- C's wakeup anger bookkeeping
+    # lands through setmangry); `rules.py dothrow.c 2020-2021 -- needs
+    # anger` x1 (the wake choke point -- C 4359's via_attack arm lives
+    # at the hero-action sites); the two `scrolls.py` explode rows
+    # RE-TOKENED (explode.c 555-585 anger -> engulf -- its own monster
+    # walk token; explode.c 693-699 anger -> wake-nearby -- the
+    # standing token of the wake_nearto machinery; they stay rows, so
+    # the net row drop is ten, not twelve) -- the anger token retires
+    # by the GREP, not by the plan's site list.
     # Wave 142 (the dogmove vampshifter closures) CLOSED THREE rows:
     # `dogmove.c 811-820 -- needs poly` (the module docstring's SKIP
     # block) and `dog.c 1093-1096 -- needs poly` (the dogfood function
@@ -153,7 +184,7 @@ def test_the_ledger_size_is_pinned():
     # are the new tokens; luck / caitiff / utrap-type / encumber-msg
     # already existed) and _missum's wake row, plus the loop's
     # passive / paralysis call sites.
-    assert len(skips) == 1661 and len(tokens) == 424 and bad == [], facts
+    assert len(skips) == 1650 and len(tokens) == 422 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

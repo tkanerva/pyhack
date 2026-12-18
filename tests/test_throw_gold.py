@@ -22,7 +22,7 @@ import itertools
 
 from core.events import MessageEvent, StatusEvent
 from core.mkobj import mksobj, splitobj, weight
-from core.monst import MONS, PM_GOBLIN, PM_LEPRECHAUN, PM_SOLDIER
+from core.monst import MONS, PM_GOBLIN, PM_LEPRECHAUN, PM_NAMES, PM_SOLDIER
 from core.objects import ObjType, W_ARMH
 from core.throw import dothrow, throw_gold
 from core.types import DoorMask, Item, TerrainType, Tile
@@ -191,13 +191,17 @@ def test_the_leprechaun_catches_the_gold():
     assert_item_locations(w)
 
 
-def test_the_non_lover_forced_wake_and_miss_are_draw_free():
-    """C 299-301 + 404-406: a monster that does not like gold does
-    NOT catch it -- `wakeup(mtmp, TRUE)` (the FORCED wake: the sleep
-    counter clears through the wake StatusEvent, NOT tmiss's rn2(3))
-    and C's miss() line (zap.c 3585-3590, draw-free).  The gold keeps
-    flying and lands; an empty SeqRng pins both draws out.  The goblin
-    row carries no M2_GREEDY, so it is C's not-a-lover arm."""
+def test_the_non_lover_forced_wake_growl_and_miss():
+    """C 299-301 + 404-406 (RE-GROUNDED Wave 144): a monster that does
+    not like gold does NOT catch it -- `wakeup(mtmp, TRUE)` (C
+    mon.c 4344-4371: the sleep counter clears through the wake
+    StatusEvent, NOT tmiss's rn2(3); the was_sleeping growl arm carries
+    the port's no-sound line; the anger arm runs through setmangry --
+    the hostile goblin prints nothing, C 4298-4299's early-out) and
+    C's miss() line (zap.c 3585-3590, draw-free).  The gold keeps
+    flying and lands; the whole path is still DRAW-FREE (an empty
+    SeqRng is the tripwire).  The goblin row carries no M2_GREEDY, so
+    it is C's not-a-lover arm."""
     w = make_world(map=make_map(walls=((9, 4),)))
     goblin = _named_monster(w, "Goblin", mdata=MONS[PM_GOBLIN], sleeping=5)
     gold = _hero_gold(w, quan=10)
@@ -207,7 +211,34 @@ def test_the_non_lover_forced_wake_and_miss_are_draw_free():
     assert gold.pos == (7, 4) and gold.carrier is None
     wakes = [e for e in ev if isinstance(e, StatusEvent) and e.effect == "wake"]
     assert len(wakes) == 1 and wakes[0].target == goblin.id
+    # C 4362-4363: the was_sleeping growl (the port's no-sound
+    # stand-in carries the line)
+    assert "the Goblin growls!" in _texts(ev)
     assert "The gold piece misses the Goblin." in _texts(ev)
+    assert_item_locations(w)
+
+
+def test_the_catch_die_angers_a_peaceful_target():
+    """C 317-318 (wired Wave 144): `if (!isgd && !rn2(4))
+    setmangry(mtmp, TRUE)` -- the die is drawn BEFORE the check and a
+    PEACEFUL pet that loses the die loses nothing (the mtame
+    early-out, C 4303-4304); the observable is the catch arm itself
+    (the pet catches).  The fixture is a wild peaceful humanoid (the
+    orc ROW): the die answer 1 (`!rn2(4)` FALSE) keeps it peaceful and
+    the anger line never prints -- the CONTROL; the die-0 twin in
+    test_anger covers the flip."""
+    w = make_world(map=make_map(walls=((9, 4),)))
+    orc = _named_monster(w, "Orc", mdata=MONS[PM_NAMES.index("orc")], mtame=2)
+    orc.mpeaceful = True  # a peaceful pet (C 4303-4304's mtame early-out)
+    gold = _hero_gold(w, quan=10)
+    ev = dothrow(w, "player", gold.id, 1, 0, 0, SeqRng(1))
+    assert gold.carrier == orc.id  # the pet caught it
+    # the die was drawn (one draw, C's position) and the pet kept its
+    # peace (C 4303-4304's mtame early-out -- the mutation pin: a
+    # neutered early-out flips the pet and this assert turns red)
+    assert orc.mpeaceful is True
+    assert "the Orc gets angry!" not in _texts(ev)
+    assert "Orc catches the gold." in _texts(ev)
     assert_item_locations(w)
 
 

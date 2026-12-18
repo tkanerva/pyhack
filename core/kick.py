@@ -112,8 +112,7 @@ branch; every C span read against the clone, Wave 104):
     SKIP: dokick.c 82-86 -- needs martial -- kickdmg's damage bonus and P_MARTIAL_ARTS skill pick
     SKIP: dokick.c 96-114 -- needs martial -- the kickdmg reel-back (goodpos hop, mintrap, the newsym pair)
     SKIP: dokick.c 121-122 -- needs martial -- use_skill proficiency exercise
-  - kick_monster's remaining arms (anger, mimicry, polymorph, clumsy state, passive):
-    SKIP: dokick.c 152 -- needs setmangry -- the unconditional anger of the target
+  - kick_monster's remaining arms (mimicry, polymorph, clumsy state, passive; the anger of C 152 landed in Wave 144):
     SKIP: dokick.c 154-160 -- needs levitation -- the wild miss on a verysmall non-flyer
     SKIP: dokick.c 164-175 -- needs hidden-monster -- the mundetected / M_AP_TYPE reveal (seemimic, map_invisible)
     SKIP: dokick.c 183-223 -- needs polymorph -- the Upolyd && attacktype(AT_KICK) loop
@@ -738,7 +737,6 @@ def kick_monster(
     the old "the port's monsters do not move on a kick" phrasing read
     as an mmove absence, which is not true).
 
-    SKIP: dokick.c 152 -- needs setmangry -- the unconditional anger of the target
     SKIP: dokick.c 154-160 -- needs levitation -- the wild miss on a verysmall non-flyer
     SKIP: dokick.c 164-175 -- needs hidden-monster -- the mundetected / M_AP_TYPE reveal
     SKIP: dokick.c 241 -- needs passive -- the no-damage return's passive()
@@ -747,21 +745,29 @@ def kick_monster(
     SKIP: dokick.c 265 -- needs passive -- the block's passive()
     SKIP: dokick.c 268-284 -- needs mnexto -- the evasion half ("... evading your clumsy kick.")
     """
+    from .monmove import setmangry  # local import: monmove imports this module lazily
     from .rules import run_effects
 
+    # C 151-152: anger the target EVEN IF a wild miss will occur --
+    # before the levitation / reveal heads and before the form loop
+    # (Wave 144); C's !svc.context.mon_moving filter is FALSE at every
+    # hero-action site, so setmangry's peacefuls_respond tail runs
+    anger_events = setmangry(world, mon, via_attack=True, rng=rng)
     hero = world.hero
     fdat = hero.mdata
     # C 183: Upolyd && attacktype(gy.youmonst.data, AT_KICK)
     if fdat is not None and attacktype(fdat, AT_KICK):
         gen = _poly_kick_monster(world, mon, rng)
         _bits, out = run_effects(world, gen, rng)
-        return out
-    clumsy, events = _encumbrance_clumsy(world, mon, rng)
-    if events:
+        return anger_events + out
+    events = anger_events
+    clumsy, clumsy_events = _encumbrance_clumsy(world, mon, rng)
+    events += clumsy_events
+    if clumsy_events:
         # C 240-242: "clumsy kick does no damage." -- the kick is
-        # spent (no damage line follows)
+        # spent (no damage line follows); C's anger line (152) already
+        # rode ahead of it
         return events
-    # SKIP: dokick.c 152 -- needs setmangry -- the unconditional anger
     # SKIP: dokick.c 154-160 -- needs levitation -- the wild miss
     # SKIP: dokick.c 164-175 -- needs hidden-monster -- the reveal
     # SKIP: dokick.c 250-251 -- needs fumbling -- the Fumbling clumsy term
@@ -951,17 +957,18 @@ def ghitm(world: World, mon: Monster, gold: Item, rng) -> Tuple[bool, List[Event
 
     - not a gold-lover (``likes_gold`` / shopkeeper / priest / guard /
       mercenary) -> ``wakeup(mtmp, TRUE)`` -- a FORCED wake, NOT
-      tmiss's ``rn2(3)``: the sleep counter clears through the wake
-      StatusEvent (C's anger / growl / mavenge bookkeeping is the
-      module's named skip), then C's ``miss(xname(gold), mtmp)`` --
-      draw-free, "The gold piece misses the goblin."; return FALSE;
+      tmiss's ``rn2(3)`` (Wave 144: C 4344-4371 -- the sleep counter
+      clears, the anger arm runs, the was_sleeping growl carries the
+      port's no-sound line, and C's ghod_hitsu / hot_pursuit priest /
+      shk arms are named skips), then C's ``miss(xname(gold), mtmp)``
+      -- draw-free, "The gold piece misses the goblin."; return FALSE;
     - ``!mcanmove`` (the port's stand-in: ``stuck > 0``): "The gold
       piece harmlessly hits the goblin." when the hero can see the
       monster; return FALSE (the gold keeps flying);
     - the catch: ``value = quan * oc_cost`` (the gold piece's cost is
       1, so the value IS the count); clear sleeping; the 1-in-4
-      ``setmangry`` die is SPENT even though anger is a named skip
-      (C draws it before the check, ``!isgd && !rn2(4)``); the catch
+      ``setmangry`` arm (Wave 144: C draws the die BEFORE the check,
+      ``!isgd && !rn2(4)``, and the anger runs through setmangry); the catch
       line; ``mpickobj`` -- the port's ``addinv`` (the merge walk may
       absorb the pile); then the verbalize ladder.
 
@@ -985,10 +992,8 @@ def ghitm(world: World, mon: Monster, gold: Item, rng) -> Tuple[bool, List[Event
     hear the contribution line where C gives "Thanks, scum!".
 
     SKIP: dokick.c 299-300 -- needs guard -- the mtmp->isgd term of the gold-lover gate (no guard extra)
-    SKIP: dokick.c 301 -- needs anger -- the wakeup(mtmp, TRUE) anger / growl bookkeeping (the wake StatusEvent rides)
     SKIP: dokick.c 305-306 -- needs mon-nam -- pline_The / otense / mon_nam of the harmless-hit line (the port spells the monster out)
     SKIP: dokick.c 316 -- needs eating -- finish_meating
-    SKIP: dokick.c 317-318 -- needs setmangry -- setmangry on the 1-in-4 die (the die is SPENT even though anger is not ported)
     SKIP: dokick.c 320-322 -- needs monster-sight -- C's cansee(mtmp->mx, mtmp->my) (the port reads the HERO's sight of the monster)
     SKIP: dokick.c 323 -- needs mpickobj -- C's mpickobj (the port uses addinv, the merge walk may absorb the pile)
     SKIP: dokick.c 338 -- needs setvoice -- SetVoice before the keeper's credit line
@@ -1008,9 +1013,18 @@ def ghitm(world: World, mon: Monster, gold: Item, rng) -> Tuple[bool, List[Event
         and not is_mercenary(mdata)
     ):
         # C 299-301 + 404-406: wakeup(mtmp, TRUE) -- the FORCED wake
-        # (the anger / growl bookkeeping a named skip), then miss():
-        # C's zap.c 3585-3590 is draw-free
+        # (C 4344-4371, Wave 144: msleeping clears, the anger arm
+        # runs; C's was_sleeping growl carries the same no-sound line;
+        # C's ghod_hitsu / hot_pursuit arms are named skips), then
+        # miss(): C's zap.c 3585-3590 is draw-free
+        from .monmove import setmangry  # local import: monmove imports this lazily
+
         events.append(StatusEvent(target=mon.id, effect="wake", duration=0))
+        if mon.sleeping > 0:
+            # C 4362-4363: the growl arm (the port has no sound library
+            # -- the setvoice row's stand-in carries the line)
+            events.append(MessageEvent(f"the {mon.name} growls!"))
+        events += setmangry(world, mon, via_attack=True, rng=rng)
         events.append(MessageEvent(f"The {gold.name} misses the {mon.name}."))
         return False, events
     if mon.stuck > 0:
@@ -1030,11 +1044,13 @@ def ghitm(world: World, mon: Monster, gold: Item, rng) -> Tuple[bool, List[Event
     value = gold.quan * int(OBJECTS[gold.otyp].cost)
     mon.sleeping = 0  # C 313: end indeterminate sleep
     # C 317-318: `if (!mtmp->isgd && !rn2(4)) setmangry(mtmp, TRUE)`
-    # -- the die is SPENT even though anger is not ported (the isgd
-    # term is named out with the guard arm):
+    # -- the die is drawn BEFORE the check (the isgd term is named out
+    # with the guard arm):
     # SKIP: dokick.c 316 -- needs eating -- finish_meating
-    # SKIP: dokick.c 317-318 -- needs setmangry -- setmangry on the die
-    _rnl(rng, 4)
+    if _rnl(rng, 4):
+        from .monmove import setmangry  # local import: monmove imports this lazily
+
+        events += setmangry(world, mon, via_attack=True, rng=rng)
     if not is_blind(world.hero):
         # C 320-322: cansee(mtmp->mx, mtmp->my) -- the monster's own
         # square; the port's canseemon stand-in (the hero's sight of

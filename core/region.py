@@ -52,10 +52,11 @@ Named skips (ledger rows below):
 - the fog-cloud ttl maintenance (1104-1105 -- no fog cloud);
 - the ``Half_gas_damage`` worn-towel halving (1123-1124 -- no
   towel-wearing state);
-- C's ``set_heros_fault`` (the anger bookkeeping): the standing
-  anger skip -- the port has no setmangry (the kick / throw / tame
-  waves carry the same row); C's full fault tracking (the scroll
-  left behind, level faults) is not ported either;
+- C's ``set_heros_fault`` (the anger bookkeeping): the port has no
+  fault flag -- its only creator family is the scroll (the hero's
+  fault), so the monster arm's ``heros_fault`` gate reads always-TRUE
+  (Wave 144 wires the anger through setmangry); C's full fault
+  tracking (the scroll left behind, level faults) is not ported;
 - ``region_dialogue`` (timeout.c 554-570, the per-turn "You are
   clouded over / begin to cough" lines) -- lands with the
   breathing wave.
@@ -379,8 +380,15 @@ def inside_gas_cloud(world: World, reg: GasCloud, mon_id: str, rng) -> List[Even
         from .monmove import wake_nearto_core
 
         events += wake_nearto_core(world, mon.pos, 2 * 2)
-    # C 1144-1145: setmangry -- the standing anger skip (no setmangry
-    # in the port; the kick / throw / tame waves carry the same row)
+    # C 1144-1145: setmangry (Wave 144).  C's heros_fault(reg) reads
+    # the cloud's REG_NOT_HEROS flag, which the port does not model --
+    # its only creator family is the scroll (the hero's fault), so the
+    # gate is always TRUE here (the divergence the module docstring
+    # records).  C 1143's wake_nearto already cleared msleeping, so C
+    # 4344's was_sleeping growl never fires on this path.
+    from .monmove import setmangry
+
+    events += setmangry(world, mon, via_attack=True, rng=rng)
     # C 1146-1149: the eyes go bad (C's mblinded = 1 / mcansee = 0 --
     # the port's blind status, set silently: C's write carries no line)
     events += process_events(

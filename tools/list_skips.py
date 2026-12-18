@@ -120,6 +120,11 @@ LANDED_SYSTEMS: Dict[str, str] = {
     "experience": "core/experience.py",
     # tracking
     "track": "core/track.py (Monster.mtrack + the writers/readers)",
+    # the anger bookkeeping (Wave 144: the LAST `anger` / `setmangry`
+    # rows closed -- the kick / monster-throw / tame / trap / gas-cloud
+    # sites now call monmove.setmangry)
+    "anger": "core/monmove.py (setmangry / peacefuls_respond / monflee)",
+    "setmangry": "core/monmove.py (setmangry / peacefuls_respond / monflee)",
     # (NO `poly` / `polymorph` key -- Wave 142's verified finding: see
     # the note above the map; the tokens enter when their LAST row
     # closes.)
@@ -135,7 +140,7 @@ LANDED_SYSTEMS: Dict[str, str] = {
 KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     abuse-dog achievement achievements acid-damage acid-weapon-damage addinv-before
     adtyp-arms after-shk-move air-levels airlevel+steed alignment altar-wrath
-    altars amnesia anger annoyance-throttle appearance appeasement
+    altars amnesia annoyance-throttle appearance appeasement
     apply-branches archon artifact artifact-dmgval artifact-immovable artifacts
     attack-checks attack-substitution attack-table autounlock b-trapped ball-chain
     bear-traps beg beliefs bhit bhitpos bill-sentinel
@@ -185,7 +190,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     region-rects repair repo-loc resistances resume-context revisit-stream revival
     riders rock-throwers rogue-level roles roles+justpicked rolling-boulders
     rotting rust-traps saleable sanctuary sanctum-endgame save-format
-    scroll-discovery seduce seduction setmangry setvoice shade
+    scroll-discovery seduce seduction setvoice shade
     shades shkgone shop shop-billing shop-damage shop-networking
     shop-object shop-replace shop-resident shop-room-tracking shop-sellobj shop-shipobj
     shopkeeper-catch shortsighted silver-haters sink sleep-duration slime

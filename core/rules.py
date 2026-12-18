@@ -937,9 +937,12 @@ def _apply_status_event(world: World, e: StatusEvent, rng) -> List[Event]:
     if e.effect == "teleport":
         return teleport_to_floor(world, e.target, rng)
     if e.effect == "wake":
-        # the throw wave's tmiss wake (C: wakeup(mon) in dothrow.c
-        # 2021): the sleep counter clears.
-        # SKIP: dothrow.c 2020-2021 — needs anger — wakeup's anger / mavenge bookkeeping (PLAN-THROW.md phase B)
+        # The wake intent (C: wakeup(mon, FALSE) in dothrow.c 2021 and
+        # its other sleep-clear callers): the sleep counter clears.
+        # C 4359's via_attack anger arm (mon.c 4344-4371) lives at the
+        # HERO-ACTION call sites (kick.ghitm, Wave 144 -- C's own
+        # ghitm calls setmangry directly); the choke point stays the
+        # sleep-clear half (the Wave-143 wake_nearto family).
         target = world.actors.get(e.target)
         if target is not None:
             target.sleeping = 0

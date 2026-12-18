@@ -10,8 +10,10 @@ line reads the summed results ("Nothing interesting happens." /
 "... seems to happen." / "The neighborhood is / seems un- / -friendlier.").
 
 Port renderings pinned here (each docstring quotes C's own text):
-- the cursed scroll's `setmangry` is a named skip (no anger state), so
-  the cursed arm does NOTHING and returns 0 (C's -1 arm is dead);
+- the cursed scroll's `setmangry` LANDED (Wave 144): the cursed arm
+  makes the target angry and C's `was_peaceful && !mpeaceful` -1 arm
+  is LIVE (the port's setmangry takes no die here, so the bystander
+  walk answers FALSE -- the no-die reading);
 - a sleep-resister (the gray dragon, MR_SLEEP) resists the scroll and
   is not tamed (maybe_tame's resist gate);
 - the already-tame-below-10 lottery spends exactly one `rnd(10)` (C
@@ -111,21 +113,30 @@ def test_maybe_tame_tames_a_hostile_animal():
     w = _world()
     ant = _mon("giant ant", (6, 3))
     w.actors[ant.id] = ant
-    assert maybe_tame(w, ant, _scroll(), SeqRng()) == 1
+    assert maybe_tame(w, ant, _scroll(), SeqRng())[0] == 1
     assert ant.mtame == 1
     assert ant.mpeaceful == 1
 
 
-def test_maybe_tame_cursed_scroll_is_a_named_skip():
-    """C 1050-1053: the cursed arm is setmangry (the port's named
-    skip -- no anger state), so the -1 arm is unreachable and the
-    monster is untouched (the result stays 0)."""
+def test_maybe_tame_cursed_scroll_angers_and_returns_minus_one():
+    """C 1050-1053 (RE-GROUNDED Wave 144 -- the house rule: C wins):
+    the cursed arm runs setmangry, the peaceful giant ant loses its
+    peace and C's `was_peaceful && !mpeaceful` arm answers -1.  The
+    port's setmangry takes NO die here (C's own call passes none), so
+    the bystander walk answers FALSE -- the EMPTY SeqRng is the
+    tripwire for the walk."""
     w = _world()
-    ant = _mon("giant ant", (6, 3))
+    ant = _mon("giant ant", (6, 3), mpeaceful=1)
     w.actors[ant.id] = ant
-    assert maybe_tame(w, ant, _scroll(cursed=True), SeqRng()) == 0
+    res, events = maybe_tame(w, ant, _scroll(cursed=True), SeqRng())
+    assert res == -1
     assert ant.mtame == 0
     assert ant.mpeaceful == 0
+    # C 4316-4317's growl arm carries the line (the port's no-sound
+    # stand-in); the events ride the walk's stream (Wave 144)
+    assert [e.text for e in events if isinstance(e, MessageEvent)] == [
+        "the Giant ant gets angry!"
+    ]
 
 
 def test_maybe_tame_sleep_resister_resists():
@@ -152,7 +163,7 @@ def test_maybe_tame_sleep_resister_resists():
     )
     w.actors[dragon.id] = dragon
     scroll = _scroll()
-    assert maybe_tame(w, dragon, scroll, SeqRng()) == 0
+    assert maybe_tame(w, dragon, scroll, SeqRng())[0] == 0
     assert dragon.mtame == 0
 
 
@@ -166,7 +177,7 @@ def test_maybe_tame_already_tame_pet_gets_the_rnd10_lottery():
     w = _world()
     ant = _mon("giant ant", (6, 3), mtame=1)
     w.actors[ant.id] = ant
-    assert maybe_tame(w, ant, _scroll(), SeqRng(1)) == 1
+    assert maybe_tame(w, ant, _scroll(), SeqRng(1))[0] == 1
     assert ant.mtame == 1  # rnd(10) == 1: 1 < 1 fails, no tamer
 
 
@@ -178,7 +189,7 @@ def test_maybe_tame_blessed_scroll_caps_the_tamer():
     w = _world()
     ant = _mon("giant ant", (6, 3), mtame=9)
     w.actors[ant.id] = ant
-    assert maybe_tame(w, ant, _scroll(blessed=True), SeqRng(9)) == 1
+    assert maybe_tame(w, ant, _scroll(blessed=True), SeqRng(9))[0] == 1
     assert ant.mtame == 10
 
 
@@ -194,7 +205,7 @@ def test_maybe_tame_human_is_refused():
     w = _world()
     human = _mon("human", (6, 3))
     w.actors[human.id] = human
-    assert maybe_tame(w, human, _scroll(), SeqRng()) == 1
+    assert maybe_tame(w, human, _scroll(), SeqRng())[0] == 1
     assert human.mtame == 0
     assert human.mpeaceful == 1  # C 1178: "at least it'll be peaceful"
 
@@ -206,7 +217,7 @@ def test_maybe_tame_orc_tames():
     w = _world()
     orc = _mon("orc", (6, 3))
     w.actors[orc.id] = orc
-    assert maybe_tame(w, orc, _scroll(), SeqRng()) == 1
+    assert maybe_tame(w, orc, _scroll(), SeqRng())[0] == 1
     assert orc.mtame == 1
     assert orc.mpeaceful == 1
 
@@ -217,7 +228,7 @@ def test_maybe_tame_medusa_is_refused_upfront():
     w = _world()
     medusa = _mon("Medusa", (6, 3))
     w.actors[medusa.id] = medusa
-    assert maybe_tame(w, medusa, _scroll(), SeqRng()) == 0
+    assert maybe_tame(w, medusa, _scroll(), SeqRng())[0] == 0
     assert medusa.mtame == 0
     assert medusa.mpeaceful == 0
 
@@ -258,7 +269,7 @@ def test_maybe_tame_stuck_monster_is_refused():
     w = _world()
     ant = _mon("giant ant", (6, 3), stuck=3)
     w.actors[ant.id] = ant
-    assert maybe_tame(w, ant, _scroll(), SeqRng()) == 1
+    assert maybe_tame(w, ant, _scroll(), SeqRng())[0] == 1
     assert ant.mtame == 0
     assert ant.mpeaceful == 1
     # C 1161-1162: the frozen counter was halved before the gate
@@ -396,17 +407,26 @@ def test_seffect_taming_confused_reader_widens_the_net():
     assert _texts(ev) == ["The neighborhood is friendlier."]
 
 
-def test_seffect_taming_cursed_scroll_changes_nothing():
-    """C 1050-1053: the cursed arm is the named-skip setmangry, so a
-    cursed scroll near a monster changes NOTHING -- "seems to happen"
-    (the candidate was reached)."""
+def test_seffect_taming_cursed_scroll_unfriendlies():
+    """C 1050-1053 + 1713-1716 (RE-GROUNDED Wave 144): the cursed arm
+    makes the SEEN peaceful ant angry -- the -1 result folds into the
+    total (results = -1) and C's pline_The picks the "un" arm; C 1715's
+    `vis_results ? "is" : "seems"` reads the NEGATIVE total as FALSE,
+    so the port's line (C's own shape, 1714-1716) is "seems
+    unfriendlier.".  The ant's anger line prints too (the giant ant
+    row is non-humanoid -- C 4316-4317's growl arm carries the line
+    unconditionally, the port's no-sound stand-in)."""
     w = _world()
-    ant = _mon("giant ant", (6, 3))
+    ant = _mon("giant ant", (6, 3), mpeaceful=1)
     w.actors[ant.id] = ant
+    _fill_sight(w)
     ev = seffect_taming(w, w.hero, _scroll(cursed=True), SeqRng())
-    assert _texts(ev) == ["Nothing interesting seems to happen."]
     assert ant.mtame == 0
     assert ant.mpeaceful == 0
+    texts = _texts(ev)
+    assert "the Giant ant gets angry!" in texts  # C 4316-4317's growl arm
+    # C 1715 reads the SIGNED vis_results: -1 is truthy, so "is"
+    assert texts[-1] == "The neighborhood is unfriendlier."
 
 
 # ------------------------------------------------------------
