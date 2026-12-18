@@ -13,6 +13,43 @@ still bind.
 
 ## 2. Status
 
+**Wave 151 (RECOVERY round + model prerequisites): the previous session
+died after writing code but before committing (§4's dead-session rule);
+this round verified the dirty tree fix-forward, closed its two failing
+pins, committed, and resolved its open unknowns.  LANDED (commit a6b776e):
+
+  - `core/types.py`: the 9 sp_lev-representable `TrapType` members
+    (ROCKTRAP / SQKY_BOARD / BEAR_TRAP / LANDMINE / RUST_TRAP / HOLE /
+    STATUE_TRAP / MAGIC_TRAP / VIBRATING_SQUARE -- sp_lev.c's
+    trap_types[] 4333-4357), `DoorMask.SECRET` (D_SECRET, rm.h 240),
+    `W_NONDIGGABLE` / `W_NONPASSWALL` (rm.h 301-302),
+    `LevelRegionType` + `ExclusionZone` + `LevRegion` (dungeon.h
+    35-59), the `LevelFlags` completion (hardfloor / shortsighted /
+    hero_memory / temperature / rndmongen / deathdrops / fumaroles /
+    stormy / sokoban_rules), `Tile.wall_info`, `Map.exclusions` /
+    `Map.lregions`;
+  - `core/mklev.py`: `set_levltyp_lit` (mkmaze.c 124-145) with the
+    SET_LIT tri-state (`_SET_LIT_RANDOM` / `_SET_LIT_NOCHANGE`);
+  - `core/mkmap.py`: `remove_rooms` (379-401) + `remove_room`
+    (412-436) replace the STUB (the partial-overlap no-op and the
+    roomno restamp direction are named divergences);
+  - `core/traps.py`: `TRAP_NAMES` completed with C's trap_types[] names
+    (the every-trap-named shape tripwire demanded);
+  - tests: the stale `remove_rooms` stub-pin re-grounded as two
+    behaviour pins; three `set_levltyp_lit` pins + one mutation check
+    (the IS_LAVA-forced-lit gate, caught).
+
+  **The previous round's open unknown is RESOLVED: `rndmongen=True` /
+  `deathdrops=True` are the C defaults** -- mklev.c 899-900 sets them
+  to 1 on ORDINARY levels too (only tut-*.lua's "nomongen" /
+  "nodeathdrops" clear them; sp_level_coder_init 6380-6381 is a second
+  writer, not the only one).  Suite 3051 -> **3054 green**; mypy clean
+  (199 files), flake8 + black clean.  Ledger UNCHANGED (the two new
+  functions carry no SKIP rows; no token moved).
+
+**Next:** `core/des.py` itself (PLAN-SPLEV PHASE 3) -- the model
+prerequisites above are its landing pad; see §5's wave line.
+
 **Post-wave (user request, not a feature wave):** reading a carried
 SPELLBOOK now works -- `core/scrolls.read_book` is the collapsed
 `study_book` / `learn()` (spell.c 468-620 / 356-463; doread's
@@ -482,6 +519,14 @@ tripwire fails otherwise).
 
 - `simplegit__run_git_log` can go stale right after a commit; trust
   `.git/refs/heads/main` or `git show <sha>`.
+- **Never re-issue an identical query, even after a non-empty result
+  you have already seen (Wave-151 recovery round's tooling note, from
+  the dead session): the previous round burned most of its budget on
+  degenerate repeated import-probing greps.  Batch import-graph probes
+  into ONE grep with an alternation of module names, or read the file's
+  import block once.  And `filesystem__read_text_file` returned
+  `core/mapfrag.py` whole in one call -- prefer whole-file reads for
+  port-side modules under ~700 lines over span reads.**
 - **The shape tripwires are load-bearing and fast: adding a field to
   `You` fails `test_monster_shape.py`'s YOU_FIELDS pin and the
   tokenizer's bare-access scan -- file the field in BOTH that list and
@@ -788,6 +833,24 @@ tripwire fails otherwise).
   only), HEAVY_IRON_BALL (the BALL class -- erosion_matters True),
   WORM_TOOTH / UNICORN_HORN (BONE -> is_damageable refuses them first:
   a MASKED gate).**
+
+- **Wave 151 notes (des.py prerequisites / recovery round -- reuse
+  them):** `core.des` may import mapfrag / selection / mklev / mkmap /
+  mkobj / mkroom / traps / engrave / priest / monst_defs / types at
+  MODULE level with no cycle (verified by the previous round's
+  dependency check: mkroom -> priest -> ... never reaches des).  The
+  `rndmongen` / `deathdrops` dataclass defaults are True (mklev.c
+  899-900 -- ordinary levels set them too).  C's trap names for the
+  sp_lev table are the SHORT forms ("falling rock" / "board" / "bear" /
+  "land mine" / "rust" / "hole" / "statue" / "magic" / "vibrating
+  square") -- they now live in traps.TRAP_NAMES; the every-trap-named
+  shape tripwire (test_detect's `set(TRAP_NAMES) == set(TrapType)`) is
+  the gate to satisfy whenever a TrapType member is added.  The
+  `remove_room` restamp direction: the port stamps the moved room's
+  tiles with the HOLE's number, which IS the moved room's new list
+  index -- C-faithful for the list representation (named in the
+  docstring).  `set_levltyp_lit`'s RANDOM arm raises on `rng=None`
+  (named, table-dead) -- the empty-SeqRng tripwire shape.
 
 - **Wave 150 notes (core.mapfrag / PLAN-SPLEV phase 2 -- reuse them):**
   `core/mapfrag.py` imports `match_maptyps` from `core.selection` at

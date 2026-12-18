@@ -5,6 +5,46 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 151: the des.py model prerequisites + the dead-session
+## recovery (3054 green)
+
+**Why:** the previous session died after writing the PLAN-SPLEV phase-3
+model prerequisites but before committing (§4's dead-session rule);
+this round detected the dirty tree, verified it fix-forward (two stale
+pins failed, both re-grounded), resolved the round's open unknowns and
+committed.  `core/des.py` itself is the next wave.
+
+**What landed (commit a6b776e):**
+
+1. **`core/types.py`** (all additive, no value shifts): the 9
+   sp_lev-representable `TrapType` members (ROCKTRAP / SQKY_BOARD /
+   BEAR_TRAP / LANDMINE / RUST_TRAP / HOLE / STATUE_TRAP / MAGIC_TRAP /
+   VIBRATING_SQUARE -- trap.h 54-79); `DoorMask.SECRET` (D_SECRET,
+   rm.h 240); `W_NONDIGGABLE` / `W_NONPASSWALL` (rm.h 301-302);
+   `LevelRegionType` (dungeon.h 35-44) + `ExclusionZone` / `LevRegion`
+   (dungeon.h 53-59); the `LevelFlags` completion (hardfloor /
+   shortsighted / hero_memory / temperature / rndmongen / deathdrops /
+   fumaroles / stormy / sokoban_rules); `Tile.wall_info`;
+   `Map.exclusions` / `Map.lregions`.  The `rndmongen` / `deathdrops`
+   `True` defaults are C-VERIFIED: mklev.c 899-900 sets them on
+   ordinary levels too (the previous round's open unknown).
+2. **`core/traps.py`:** `TRAP_NAMES` completed with C's sp_lev
+   trap_types[] names (4333-4357) -- the every-trap-named shape
+   tripwire (test_detect) demanded the names the moment the members
+   landed.
+3. **`core/mklev.py`:** `set_levltyp_lit` (mkmaze.c 124-145) + the
+   SET_LIT tri-state; the RANDOM arm's rng=None refusal is named.
+4. **`core/mkmap.py`:** `remove_rooms` (379-401) + `remove_room`
+   (412-436) replace the STUB; the partial-overlap no-op and the
+   roomno restamp direction are named divergences.
+5. **Tests:** the stale `remove_rooms` stub-pin re-grounded as two
+   behaviour pins (the swap + restamp, the stale-stamp contract);
+   three `set_levltyp_lit` pins + one mutation check (the IS_LAVA
+   forced-lit gate, caught).
+
+Ledger unchanged (no SKIP rows, no token moved).  Suite 3051 -> 3054
+green; mypy clean (199 files); flake8 + black clean.
+
 ## Post-wave: reading a SPELLBOOK puts its spell in the hero's
 ## spell memory (3050 green)
 
