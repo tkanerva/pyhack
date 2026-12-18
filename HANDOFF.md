@@ -13,99 +13,64 @@ still bind.
 
 ## 2. Status
 
-**Current tree state (Wave 149 -- PLAN-SPLEV PHASE 1 LANDED: the
-selection algebra, `core/selection.py`; the ledger +1 row, tokens
-unchanged (3002 green).**  The session executed §5 item 2 /
-ARCHITECTURE.md item 7's FIRST phase -- the one piece of the
-special-level work with no prerequisites.  NEW `core/selection.py` is
-`src/selvar.c` (the 26 functions: the flat point bitmap with C's
-cached `bounds` / `bounds_dirty` contract, the four-operator set
-algebra, the two filters, `rndcoord`, `grow`, `floodfill`, the shape
-constructors line / rect / fillrect == area / randline / ellipse /
-circle / gradient, `iterate` / `is_irregular` / `size_description` /
-`force_newsyms`, `selection_from_mkroom`) WITH the `nhlsel.c` wrappers
-folded in as the Python API (the Lua one: each wrapper's
-clone-vs-mutate split kept exactly -- `set` / `circle` / `ellipse` /
-`gradient` mutate the receiver, the rest return a clone; the
-operators are Python's `&` `|` `^` `-` `~`).  `core/types.py` gained
-`TerrainType.MAX_TYPE` (37) and `MATCH_WALL` (38) (rm.h 94-96).  ONE
-new ledger row (`selection.match` -> `needs special-levels`: the
-map-fragment reader is `core.mapfrag`, phase 2), the token count
-UNCHANGED (421).  31 pins in the NEW tests/test_selection.py;
-**6 mutation checks: 5 caught, 1 masked** (the floodfill's `_isok`
-pair -- the push gate and the pop write mask each other, recorded at
-the function).  Suite 2971 -> **3002 green**, mypy clean (196 files),
-flake8 + black clean.
+**Current tree state (Wave 150 -- PLAN-SPLEV PHASE 2 LANDED: the
+map-fragment reader, the `char2typ` legend and the coordinate frame,
+`core/mapfrag.py`; the ledger -1 row (1660), tokens unchanged (3038
+green).**  The session executed §5's next-wave line / ARCHITECTURE.md
+item 7's SECOND phase.  NEW `core/mapfrag.py` carries four pieces:
 
-**Wave 148 (the previous wave -- THE GENESIS RESIDUE IS CLOSED: the
-`mkobj_erosions` rust / rot / corrode half and the muse.c item pickers
-(`core.muse`) landed; the ledger +5 rows, tokens unchanged (2972
-green).**  The session executed §5 item 1 / ARCHITECTURE item 6's last
-two pieces.  `core/mkobj.py`: `mkobj_erosions` is WHOLE (C 196-222 --
-both counter arms, the greasing roll now OUTSIDE the if/else) and
-`may_generate_eroded` is C's gate (proof / erosion_matters /
-is_damageable / the MASKED WORM_TOOTH + UNICORN_HORN pair / the
-artifact term; C's moves<=1 gate is a new `move-counter` SKIP row);
-the `mkbox_cnts` rock->gem and bag-of-holding re-typing loops now
-`delobj` the object they replace (a pre-existing registry orphan the
-draw shift exposed at the barracks chest).  NEW `core/muse.py`:
-`rnd_offensive_item` / `rnd_defensive_item` / `rnd_misc_item` (muse.c
-2035-2081 / 1222-1270 / 2654-2686), four new ledger rows (`noteleport`
-/ `sokoban` / `guard` x2), the is_vampshifter disjunct a named
-divergence.  `core/makemon.py`: the two tails are LIVE calls (C
-570-571 / 826-829).  5 new pins in tests/test_erosion.py + 12 in the
-new tests/test_muse.py, one re-grounding (test_scroll's
-amorphous-punishment ball now supplies its mkobj_erosions presets).
-**11 mutation checks, all caught**, one masked (WORM_TOOTH).  Tests
-2955 -> **2972 green**, mypy clean (193 files -- the new module),
-flake8 + black clean.
+  - the legend (nhlua.c 334-403): `CHAR2TYP` (34 rows, C's order --
+    the eleven `-` wall entries, the boundary hack `B`, the `w` / `x`
+    match_maptyps wildcards), `splev_chr2typ` (first match, else
+    INVALID_TYPE), `check_mapchr`, `splev_typ2chr` (first occurrence
+    below MAX_TYPE, the `x` fallback);
+  - the fragment (sp_lev.c 226-312): `MapFragment` (wid/hei/rows),
+    `mapfrag_fromstr` (stripdigits + str_lines_maxlen + C's
+    `hei > MAP_Y_LIM` off-by-one: 22 lines pass, 23 is None),
+    `mapfrag_get` (the ragged right edge pads as STONE -- a documented
+    divergence from C's raw-buffer read-across), `mapfrag_canmatch`
+    (odd wid AND hei), `mapfrag_error` (C's three exact strings; a
+    `w` centre IS usable -- TYP_CANNOT_MATCH refuses only MAX_TYPE /
+    INVALID_TYPE), `mapfrag_match` (the centred test over
+    `core.selection.match_maptyps`; a square outside the map reads as
+    STONE);
+  - the FRAME: `Frame` -- C's gx.xstart / ystart / xsize / ysize,
+    x_maze_max / y_maze_max, gc.coder->croom, the is_ok_location_func
+    hook and the sobj_at(BOULDER) hook as ONE explicit value
+    (`level_frame` builds the reset_xystart_size frame) -- with
+    `cvt_to_abscoord` / `cvt_to_relcoord`;
+  - the location family: `is_ok_location` (the humidity flags),
+    `pm_to_humidity` / `pm_good_location`, `get_unpacked_coord`
+    (SP_COORD_PACK / SP_COORD_IS_RANDOM), `get_location` (the 100-try
+    random walk -- 200 rn2 calls -- + the exhaustive fallback),
+    `get_location_coord` (the NO_LOC_WARN double call), `get_room_loc`,
+    `get_free_room_loc`.
 
-**Wave 147 and earlier (the genesis residue's `m_dowear` -- the
-monster's kit is WORN, worn.c 756-1002 + the funnel's C 1445 call, 15
-pins, 2955 green; the phase F groups / `clone_mon` / `unmakemon` and
-the `clone` token RETIRED (1644 -> 1643 rows, 422 -> 421 tokens, 2940
-green) -- and the GROWTH MACHINERY (`grow_up` + the
-growth tables, the `m_consume_obj` mlevelgain arm LIVE, the
-`growth_tables` token in `LANDED_SYSTEMS`, 2927 green).  What
-landed:
-`core/mondata.py`'s `_GROWNUPS_ROWS` (the C grownups[] 1228-1300,
-resolved from PM_NAMES -- the table's NEUTRAL names differ from the C
-enum's: "orc-captain" / "elf-noble" / "gnome leader" / "dwarf leader"
-/ "ogre leader" / "vampire leader" / "Wizard of Yendor", each row
-carries its C-constant comment; the kops C 1296-1298 stay UNPORTED --
-no kop row, the sparse-table rule) + `little_to_big` /
-`big_to_little` (the dict keeps the FIRST occurrence -- C's
-linear-scan semantics, the duplicate orc / elf little forms) +
-`same_race`'s 843-857 walk LIVE; `core/makemon.py`'s `grow_up`
-(2050-2178 -- the victim arm's hp_threshold / lev_limit / rnd draws,
-the corpse / jelly rnd(8) arm, the G_GENOD death arm's direct
-alive=False mark -- no forced-kill hook, named at the site, the
-sanity tail; returns `(ptr, events)` -- the Wave-144 tuple lesson;
-C 2154-2155's `cham` arm is a NAMED DIVERGENCE, no `cham` field);
-`core/monmove.py`'s `_mlevelgain` (obj.h 325) + the m_consume_obj
-grow arm (C 1432-1436's pet gate, the events ride the consume list).
-The JELLY rows: dog.c 1027-1033 STAYS as a NAMED DIVERGENCE (C's
-dogfood() has no grow call -- the grow rides the dog_eat consume
-delegate, whose mlevelgain gate is FALSE for the jelly); the STALE
-dogmove.c 255-259 row (the newsym no-op) REMOVED.  Ledger: **1650 ->
-1644 rows** (six closed), tokens 422 -> **422** -- the `growth_tables`
-token STAYS in `KNOWN_NEED_TOKENS` (one row carries it) and ENTERS
-`LANDED_SYSTEMS` (the oracle test accepts a key WITH rows whose token
-IS known; when the jelly row closes, the token retires -- the
-same-commit rule).  Tests: 10 new pins in `tests/test_growup.py`
-(the table chains / the duplicate-orc first-keeps / the walk pin --
-the §4 masked-mutation rule: the kitten/housecat pair, NOT the kobold
-pair, C 795-798's S_KOBOLD mlet arm MASKS the walk / the grow_up
-corpse / victim-threshold / G_GENOD / dead arms / the consume arm's
-grow + the pet-cap refusal with the empty-SeqRng tripwire).  Suite
-**2927 green**, mypy clean, flake8 + black clean.  Paperwork:
-CHANGES.md Wave 145, ARCHITECTURE.md queue item 6, this file.**
+`core/types.py` gained `TerrainType.INVALID_TYPE` (127, rm.h 109).
+`core/selection.py`'s `Selection.match()` is LIVE: the phase-1 SKIP
+row CLOSED, the ledger row count 1661 -> 1660, the token count
+UNCHANGED (421 -- `special-levels` still lives in priest.py).  35 new
+pins in the NEW tests/test_mapfrag.py + 2 in tests/test_selection.py
+(replacing the skip pin); **7 mutation checks, all caught**.
+Suite 3002 -> **3038 green**, mypy clean (198 files), flake8 + black
+clean.
 
-**Wave 144 and earlier (the anger WIRING LANDED -- every `setmangry`
-caller wired, the `anger` / `setmangry` tokens RETIRED, 2917 green;
-the anger bookkeeping, 2912 green; the dogmove vampshifter rows
-CLOSED as NAMED DIVERGENCES, 2897 green; the weight_cap Upolyd arms,
-2897 green; ...): see CHANGES.md's entries.**
+**Wave 149 (the previous wave -- PLAN-SPLEV PHASE 1: the selection
+algebra, `core/selection.py`; the ledger +1 row, tokens unchanged
+(3002 green).**  `core/selection.py` is `src/selvar.c` (the 26
+functions -- the flat point bitmap with C's cached `bounds` /
+`bounds_dirty` contract, the operator algebra, the filters, `rndcoord`
+/ `grow` / `floodfill`, the shapes, `iterate` / `is_irregular` /
+`size_description` / `force_newsyms` / `selection_from_mkroom`) WITH
+the `nhlsel.c` wrappers folded in as the Python API (each wrapper's
+clone-vs-mutate split kept).  `TerrainType.MAX_TYPE` (37) /
+`MATCH_WALL` (38) joined `core/types.py`.  31 pins, 6 mutation checks
+(5 caught, 1 masked -- the floodfill's `_isok` pair).
+
+**Wave 148 and earlier (the genesis residue CLOSED at Wave 148 with
+`mkobj_erosions`'s rust / rot / corrode half + `core.muse`; the
+`m_dowear` / `grow_up` / groups / clone_mon / unmakemon waves before
+it; the anger wiring at Wave 144): see CHANGES.md's entries.**
 
 **Known gap (NOT a ledger row -- pre-existing, no `needs` token fits):**
 `doread`'s generic confused-reader line (C read.c 628-634, "Being
@@ -115,15 +80,21 @@ existing confused-scroll test's exact event list; it should be its own
 small wave with a new `needs` token (add it to `KNOWN_NEED_TOKENS` +
 the pinned count).
 
-**Next:** PLAN-SPLEV PHASE 2 -- `core/mapfrag.py` (the map-fragment
-reader + the `char2typ` legend of nhlua.c 337-392, and `get_location` /
-`set_ok_location_func` / `is_ok_location` / `pm_good_location` /
-`get_room_loc` / `get_free_room_loc` / `get_unpacked_coord`: the
-coordinate FRAME that `core.selection` deliberately left out).  After
-that PLAN-SPLEV phase 3 (`core/des.py`, the 34 `des` methods) and the
-post passes (`core/splev.py`) -- then the endgame surface and the gods
-(item 8), one home per C function (item 9) and the ring / `#adjust` /
-loot-menu residue (item 10).  The anger wiring is DONE (Wave 144).  The
+**Next:** PLAN-SPLEV PHASE 3 -- `core/des.py` (the `Des` / `LevelCoder`
+state of sp_lev.h 87-98 + the "no rooms" API: `level_init`,
+`level_flags`, `message`, `reset_level`, `finalize_level`, `terrain`,
+`replace_terrain`, `feature`, `door`, `stair`, `ladder`, `grave`,
+`altar`, `trap`, `gold`, `engraving`, `mineralize`, `non_diggable`,
+`non_passwall`, `wall_property`, `wallify`, `teleport_region` /
+`levregion`, `exclusion`, `map`).  `core.mapfrag.Frame` is the coordinate
+frame it threads (the open room + the map origin).  The phase-0 gaps
+that still BLOCK a real level are the 80x21 `Map` + console viewport
+(the generators build 40x20), lighting and the full trap table.  After
+that PLAN-SPLEV phase 4 (rooms / corridors / regions), phase 5
+(monsters / objects), the post passes (`core/splev.py`), the level
+programs -- then the endgame surface and the gods (item 8), one home
+per C function (item 9) and the ring / `#adjust` / loot-menu residue
+(item 10).  The anger wiring is DONE (Wave 144).  The
 remaining `poly` / `polymorph` token rows (fourteen + eight,
 §5 item 1) close with the `cham` field / rock / hero-catch /
 gremlin machinery waves -- NOT with the polymorph system.
@@ -229,19 +200,21 @@ tripwire fails otherwise).
    mutation needs a STRENGTHENED pin (Wave 134, Wave 132's rule):
    ask what the mutation makes UNOBSERVABLE and pin C's line that
    exposes it.**  (Comments-only marking waves do no mutation check.)
-4. **PLAN-SPLEV phase 2 (`core/mapfrag.py`) reads:** `src/nhlua.c`
-   337-392 (`char2typ[]` / `splev_chr2typ` / `check_mapchr` -- the
-   34-char legend), `src/sp_lev.c` 226-312 (`mapfrag_fromstr` /
-   `mapfrag_get` / `mapfrag_canmatch` / `mapfrag_error` /
-   `mapfrag_match` -- all of it reads `match_maptyps`, which
-   `core.selection` ALREADY carries) and sp_lev.c's `get_location`
-   family (`get_location_coord` / `cvt_to_abscoord` 4782 /
-   `get_room_loc` / `get_free_room_loc` / `get_unpacked_coord`).
-   `core/selection.py` is the template for the port shape: the C
-   provenance table with spans at the top, the wrapper's clone-vs-
-   mutate split kept, the divergences listed, one SKIP row at its
-   code site, and the draw discipline pinned with SeqRng / an
-   every-draw stand-in.
+4. **PLAN-SPLEV phase 3 (`core/des.py`) reads:** `include/sp_lev.h`
+   87-206 (the `sp_coder` state and the `monster` / `object` / `room` /
+   `region` / `lev_init` parameter structs -- the API contract), and
+   `src/sp_lev.c`'s `lspo_*` table (the 34 `des` methods: `splev_initlev`
+   2982-3019, `lspo_map` 6084-6329, `lspo_terrain` / `lspo_feature` /
+   `lspo_door` / `lspo_stair` ...).  `core/mapfrag.Frame` IS the
+   coordinate frame the des layer threads (`cvt_to_abscoord`,
+   `get_location_coord`, `is_ok_location`'s humidity flags, the
+   `ok_func` hook for `good_stair_loc`); `core/selection.py` and
+   `core/mapfrag.py` are the templates for the port shape: the C
+   provenance table with spans at the top, the divergences listed, and
+   the draw discipline pinned with SeqRng / an every-draw stand-in.
+   The PLAN-SPLEV.md phase-0 prerequisites are still open (the 80x21
+   `Map` + console viewport, lighting, the full trap table,
+   `remove_rooms`) -- read §5's list before starting.
 
 ## 4. Key discoveries (lessons that still bind)
 
@@ -468,6 +441,16 @@ tripwire fails otherwise).
   a clamp** (Wave 149); reading a ~800-line C file whole is three or
   four calls (`line=200` then `line=400` / `line=600` with 200/200
   around each).
+- **The symbol JSON's grep LINE NUMBER is not the C line (Wave 150):**
+  `simplegrep__grep` on `nethack_index/symbols/<file>.json` reports the
+  JSON line; read the record's `span` array (`[first, last]`) for the
+  real C span (a `pm_to_humidity` grep line 669 vs its span 1883-1899).
+- `mypy_check__run_pytest` keyword runs are fast (~2.5 s) and the
+  whole suite ~15 s; consecutive keyword runs + the final no-paths run
+  stay cheap, so the mutation checks stay affordable.
+- `mypy_check__run_black` reformats: it also touches the test file
+  (line joins), so read its diff before the flake8 run.
+
 - `simplegit__run_git_log` can go stale right after a commit; trust
   `.git/refs/heads/main` or `git show <sha>`.
 - **The shape tripwires are load-bearing and fast: adding a field to
@@ -777,6 +760,39 @@ tripwire fails otherwise).
   WORM_TOOTH / UNICORN_HORN (BONE -> is_damageable refuses them first:
   a MASKED gate).**
 
+- **Wave 150 notes (core.mapfrag / PLAN-SPLEV phase 2 -- reuse them):**
+  `core/mapfrag.py` imports `match_maptyps` from `core.selection` at
+  module level and `core.selection.match()` imports mapfrag INSIDE the
+  method -- that one-direction module import is what avoids the cycle
+  (do not hoist the local import).  The legend is C's FIRST-MATCH
+  table: `-` appears 11 times (HWALL + the ten wall variants), `|` is
+  VWALL, and `splev_typ2chr` is the first-occurrence inverse, so the
+  wall family folds to `-` / HWALL (a `typ -> chr -> typ` round trip
+  is NOT the identity for the other walls -- pin the many-to-one
+  shape).  `x` (MAX_TYPE) is the only TYP_CANNOT_MATCH wildcard a
+  `mapfrag_error` centre refuses besides an unknown char: a `w`
+  (MATCH_WALL) centre is LEGAL.  `mapfrag_fromstr`'s height gate is
+  C's off-by-one: `hei > MAP_Y_LIM` is tested BEFORE the increment, so
+  22 lines parse and 23 is None.  The ragged-row rule is the port's
+  divergence: C reads its raw buffer at `y*(wid+1)+x` and would read
+  across the `\n`; the port pads with ' ' (STONE) -- the test names
+  that divergence at the pin.  `is_ok_location` checks in C's ORDER:
+  the `ok_func` hook first, then ANY_LOC (which must answer True even
+  for an OUT-OF-MAP square -- the in-bounds guard comes after it),
+  then the tile flags; the `sobj_at(BOULDER)` hook is
+  `Frame.boulder_at` (None = no boulder, like `place._boulder_at`).
+  The 100-try loop's draw count is a cheap exact pin: a counting
+  zero-rng sees 200 `rn2` calls (100 attempts x 2 axes), and the
+  random-with-no-NO_LOC_WARN tail leaves the LAST scanned square
+  (= the frame's bottom-right corner), NOT the maze corner -- the
+  maze-corner fallback only fires for a coordinate that is not isok.
+  `get_room_loc` draws via `somexy` -> `somex`/`somey`, which use
+  `rng.rn1` (conftest's `SeqRng` has no `rn1` -- a local `_Rng` with
+  `rn2` + `rn1` is the stand-in the file defines).  `get_free_room_loc`
+  retries `get_room_loc` with the CALLER's x, y (C's `try_x = *x`),
+  not the converted pair.  C's `somex` is `rn1(width, lx)` = preset %
+  width + lx (check the direction before presetting).
+
 - **Wave 149 notes (core.selection / PLAN-SPLEV phase 1 -- reuse
   them):** a `Selection` takes its grid size (`Selection(wid, hei)`),
   never a global COLNO/ROWNO -- the caller passes `map.width` /
@@ -805,9 +821,26 @@ GROWTH MACHINERY IS DONE (Wave 145 -- `grow_up` + the growth tables,
 the `m_consume_obj` mlevelgain arm LIVE, the `growth_tables` token
 entered `LANDED_SYSTEMS` with its ONE jelly row kept as a named
 divergence) and THE GENESIS RESIDUE IS CLOSED (Waves 146-148);
-PLAN-SPLEV PHASE 1 LANDED (Wave 149).
+PLAN-SPLEV PHASES 1-2 LANDED (Waves 149-150 -- the selection algebra
+`core/selection.py` and the map-fragment reader / legend / coordinate
+frame `core/mapfrag.py`, `selection.match` now LIVE).
 
-**THE NEXT WAVE IS PLAN-SPLEV PHASE 2 -- `core/mapfrag.py`:** the
+**THE NEXT WAVE IS PLAN-SPLEV PHASE 3 -- `core/des.py`:** the `Des` /
+`LevelCoder` state (sp_lev.h 87-98) and the "no rooms" API
+(`level_init`, `level_flags`, `message`, `reset_level`, `finalize_level`,
+`terrain`, `replace_terrain`, `feature`, `door`, `stair`, `ladder`,
+`grave`, `altar`, `trap`, `gold`, `engraving`, `mineralize`,
+`non_diggable`, `non_passwall`, `wall_property`, `wallify`,
+`teleport_region` / `levregion`, `exclusion`, `map`).  It threads
+`core.mapfrag.Frame` for the coordinate frame (the open room + the map
+origin) and reads `core.mapfrag` for `des.map`'s fragment.  Its EXIT
+(`bigrm-1`'s substance without rooms) also needs the phase-0 gaps
+the plan still lists: an 80x21 `Map` + console viewport, `set_levltyp`,
+the lighting, the full trap table and `mkmap.remove_rooms` -- check
+PLAN-SPLEV.md §5 phase 0 before starting.
+
+**THE OLD NEXT-WAVE LINE (now DONE, kept for the spans):** PLAN-SPLEV
+PHASE 2 -- `core/mapfrag.py`: the
 34-char `char2typ` legend (nhlua.c 337-392), `mapfrag_fromstr` /
 `mapfrag_get` / `mapfrag_canmatch` / `mapfrag_error` / `mapfrag_match`
 (sp_lev.c 226-312, over the `match_maptyps` that core.selection
@@ -840,9 +873,10 @@ The rest of the queue, in order (each item says what is done):
    grow call -- the grow rides the dog_eat consume delegate); when it
    closes, the `growth_tables` token retires (the same-commit rule).
 2. **THE REST OF THE QUEUE** (ARCHITECTURE.md items 7-10):
-   PLAN-SPLEV.md phase 1 DONE (Wave 149 -- the selection algebra,
-   `core/selection.py`; phases 2-7 are the rest of item 7: mapfrag,
-   the `des` API, the post passes, the level programs), the
+   PLAN-SPLEV.md phases 1-2 DONE (Wave 149 the selection algebra,
+   `core/selection.py`; Wave 150 the map-fragment reader / legend /
+   coordinate frame, `core/mapfrag.py`; phases 3-7 are the rest of item
+   7: the `des` API, the post passes, the level programs), the
    endgame surface and the gods (item 8), one home per C function
    (item 9), the ring / `#adjust` / loot-menu residue (item 10).
    The L3 trampoline (`mmove` / `_monster_turn` as generators)

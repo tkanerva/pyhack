@@ -60,10 +60,10 @@ an explicit frame argument of ``core.mapfrag.get_location_coord``
 (PLAN-SPLEV.md phase 2, "never an ambient variable") so the des layer
 (phase 3) converts once and hands this module absolute points.
 
-Named skips (ledger rows at their code sites):
-
-  - ``selection.match()`` (nhlsel.c 681-720) -- needs the map-fragment
-    reader ``core.mapfrag`` (PLAN-SPLEV.md phase 2).
+The map-fragment constructor ``Selection.match()`` (nhlsel.c 681-720)
+is LIVE: it reads ``core.mapfrag`` (PLAN-SPLEV.md phase 2), imported
+inside the method because ``core.mapfrag`` itself imports
+``match_maptyps`` from this module.
 
 Documented divergences (planned, not accidental):
 
@@ -601,11 +601,26 @@ class Selection:
         """C: nhlsel.c#l_selection_match (681-720) -- the map-fragment
         constructor.
 
-        SKIP: nhlsel.c 681-720 — needs special-levels — the selection.match map-fragment constructor (needs core.mapfrag, PLAN-SPLEV phase 2)
+        A NEW selection over the whole map (C's ``l_selection_new`` ->
+        ``selection_new``: COLNO x ROWNO) whose set points are the
+        squares where the fragment MATCHES (each point is the fragment's
+        centre).  An invalid fragment raises ValueError with C's own
+        message (``core.mapfrag.mapfrag_error``).
         """
-        raise NotImplementedError(
-            "selection.match needs core.mapfrag (PLAN-SPLEV phase 2)"
-        )
+        from .mapfrag import mapfrag_error, mapfrag_fromstr, mapfrag_match
+
+        mf = mapfrag_fromstr(pattern)
+        err = mapfrag_error(mf)
+        if err is not None:
+            raise ValueError(err)
+        assert mf is not None  # mapfrag_error answered None
+        sel = Selection(map_.width, map_.height)
+        for y in range(sel.hei):
+            for x in range(1, sel.wid):
+                sel.setpoint(x, y, 1 if mapfrag_match(mf, map_, x, y) else 0)
+        # C: selection_recalc_bounds -- the bounds sentinel fix-up
+        sel.recalc_bounds()
+        return sel
 
     # ------------------------------------------------------------
     # Walk / describe (selvar.c 725-778)

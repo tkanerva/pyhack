@@ -1,7 +1,9 @@
 # Plan: Wave 6 — special levels (`sp_lev.c` + the `dat/*.lua` level programs)
 
 **Status: IN PROGRESS -- phase 1 (the selection algebra,
-`core/selection.py`) LANDED in Wave 149.** Table.txt row 8, the one `XL`.
+`core/selection.py`) LANDED in Wave 149, phase 2 (the map-fragment
+reader, the legend and the coordinate frame, `core/mapfrag.py`) LANDED
+in Wave 150.** Table.txt row 8, the one `XL`.
 This is the end-game of level work: the Big Room, the Gnomish Mines and
 their town, Sokoban, Medusa, the Castle, Gehennom, the Quest. It is a
 *wave*, not a slice — but it is also the most *parallelisable* piece in
@@ -187,7 +189,8 @@ operators are Python's `&` `|` `^` `-` `~`.  `TerrainType.MAX_TYPE` /
 `MATCH_WALL` joined `core/types.py`.  Coordinates are ABSOLUTE: the
 frame conversion (C's `get_location_coord`) is phase 2's
 `core.mapfrag` (the plan's "explicit frame, never a global").  One
-named skip: `selection.match()` needs `core.mapfrag` (phase 2).
+named skip: `selection.match()` needs `core.mapfrag` (phase 2) --
+CLOSED in Wave 150.
 
 - `Selection`: bounds + a row-bitmask (C: `UCHAR_PTR` bitmap, one bit
   per square), `setpoint`, `getpoint`, `not`, `and`, `or`, `xor`,
@@ -210,6 +213,25 @@ named skip: `selection.match()` needs `core.mapfrag` (phase 2).
 mutation and no `des` dependency.
 
 ### Phase 2 — `core/mapfrag.py` (1 session)
+
+**LANDED (Wave 150).**  `core/mapfrag.py` carries the 34-row
+`CHAR2TYP` legend (nhlua.c 334-403: `splev_chr2typ` / `check_mapchr` /
+`splev_typ2chr`), `MapFragment` + `mapfrag_fromstr` / `mapfrag_get` /
+`mapfrag_canmatch` / `mapfrag_error` / `mapfrag_match` (sp_lev.c
+226-312, over `core.selection.match_maptyps`), and the coordinate
+FRAME as one explicit value: `Frame` (C's gx.xstart / ystart / xsize /
+ysize, x_maze_max / y_maze_max, gc.coder->croom, the
+is_ok_location_func hook and the sobj_at(BOULDER) hook) with
+`cvt_to_abscoord` / `cvt_to_relcoord`, `is_ok_location` (the humidity
+flags), `pm_to_humidity` / `pm_good_location`, `get_unpacked_coord`,
+`get_location`, `get_location_coord`, `get_room_loc`,
+`get_free_room_loc`.  `TerrainType.INVALID_TYPE` (127, rm.h 109) joined
+`core/types.py`, and `selection.match()` -- phase 1's one SKIP row -- is
+LIVE (the ledger row count 1661 -> 1660, the token count unchanged).
+The "ragged right edge" rule is a documented divergence: C reads its
+raw buffer across the newline, the port pads with STONE.  The corpus
+round-trip waits for the phase-3 `des.map` consumer (there is no level
+program reader yet).
 
 - `char2typ[]` as a 34-row table (nhlua.c 337-373) and its inverse
   `typ2chr`; `splev_chr2typ` / `check_mapchr`.
@@ -472,9 +494,10 @@ planes with their own level flags and Amulet mechanics.
 
 - [x] `core/selection.py`: the 26 `selvar` operations + the `nhlsel`
       constructors, fully tested, no map or Lua dependency
-      (Wave 149; `selection.match` a named skip until phase 2)
-- [ ] `core/mapfrag.py`: the 34-character legend + fragment matching +
-      `get_location`, tested against the corpus
+      (Wave 149; `selection.match` was a named skip until Wave 150)
+- [x] `core/mapfrag.py`: the 34-character legend + fragment matching +
+      `get_location` (Wave 150; the corpus round-trip comes with the
+      phase-3 `des.map` consumer)
 - [ ] `core/des.py`: the 34 `des` methods, each citing its
       `lspo_*` span; the parameter tables of `sp_lev.h` implemented
       field-complete (or field-stored-and-ignored with a note)

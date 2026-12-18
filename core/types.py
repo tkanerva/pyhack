@@ -387,6 +387,9 @@ class TerrainType(IntEnum):
     # C: rm.h 96 -- "for special levels": the match_maptyps() wildcard
     # that matches any wall-or-stone square (des.map's `w` character).
     MATCH_WALL = 38
+    # C: rm.h 109 -- the failed lookup value (splev_chr2typ's answer for
+    # an unknown map character; also one of TYP_CANNOT_MATCH's two).
+    INVALID_TYPE = 127
     # C also has the xFLOOR..xSEA status-feedback indices (39..46) --
     # not tile types; they come with the status-line work that needs
     # them.

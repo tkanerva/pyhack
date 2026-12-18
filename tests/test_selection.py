@@ -521,6 +521,31 @@ def test_force_newsyms_updates_only_the_set_points_memory():
     assert w.map.tile_at((7, 4)).glyph == GLYPH_UNEXPLORED
 
 
-def test_match_is_the_phase_2_skip():
-    with pytest.raises(NotImplementedError):
-        _sel().match(make_map(WID, HEI), "...")
+def test_match_builds_a_selection_of_the_matching_centres():
+    """C: nhlsel.c#l_selection_match (681-720) -- a NEW selection over the
+    whole map; each set point is a square where the fragment matches
+    with its CENTRE there (C's mapfrag_match)."""
+    walls = [
+        (4, 3),
+        (5, 3),
+        (6, 3),
+        (4, 4),
+        (6, 4),
+        (4, 5),
+        (5, 5),
+        (6, 5),
+    ]
+    m = make_map(WID, HEI, walls=walls)
+    sel = _sel().match(m, "www\nw.w\nwww")
+    assert list(sel.iterate()) == [(5, 4)]
+    # no match at all: the empty selection (C's whole-map bounds sentinel)
+    assert _sel().match(m, "#").numpoints() == 0
+
+
+def test_match_rejects_an_even_fragment_with_cs_message():
+    """C's nhl_error(mapfrag_error(mf)): the two fragments C refuses."""
+    m = make_map(WID, HEI)
+    with pytest.raises(ValueError, match="odd height and width"):
+        _sel().match(m, "..\n..")
+    with pytest.raises(ValueError, match="center must be valid terrain"):
+        _sel().match(m, "xxx")

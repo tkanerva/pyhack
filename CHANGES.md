@@ -5,6 +5,70 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 150: PLAN-SPLEV phase 2 -- core.mapfrag (the map-fragment
+## reader, the char2typ legend, the coordinate frame); ledger -1 row,
+## tokens unchanged (3038 green)
+
+**Why:** HANDOFF §5 / ARCHITECTURE.md item 7 -- PLAN-SPLEV.md phase 2:
+the 34-row `char2typ[]` legend (nhlua.c 334-403), the `mapfrag_*`
+reader (sp_lev.c 226-312) and the `get_location` family (1201-1404 +
+cvt_to_abscoord 4781-4812): the map grammar every `des.map` string
+goes through, and the coordinate FRAME `core.selection` deliberately
+left out.
+
+**What landed:**
+
+1. **`core/mapfrag.py` (NEW):**
+   - the legend: `CHAR2TYP` (34 rows, C's order -- the eleven `-` wall
+     entries, the boundary hack `B`, the `w` / `x` match_maptyps
+     wildcards), `splev_chr2typ` (first match, else INVALID_TYPE),
+     `check_mapchr` (the one-char gate), `splev_typ2chr` (first
+     occurrence below MAX_TYPE, the `x` fallback);
+   - `MapFragment` + `mapfrag_fromstr` (stripdigits, str_lines_maxlen,
+     the line count with C's `hei > MAP_Y_LIM` off-by-one: 22 lines
+     pass, 23 is None), `mapfrag_get` (the ragged right edge pads as
+     STONE -- a documented divergence from C's raw-buffer
+     read-across), `mapfrag_canmatch` (odd wid AND hei),
+     `mapfrag_error` (C's three exact strings; a `w` centre IS
+     usable), `mapfrag_match` (the centred test over
+     `core.selection.match_maptyps`; an outside square reads as
+     STONE);
+   - `Frame` -- C's gx.xstart / ystart / xsize / ysize, x_maze_max /
+     y_maze_max, gc.coder->croom, is_ok_location_func and
+     sobj_at(BOULDER) as ONE explicit value (`level_frame` builds the
+     reset_xystart_size frame), with `cvt_to_abscoord` /
+     `cvt_to_relcoord`;
+   - the location family: `is_ok_location` (the humidity flags, the
+     ok_func hook, the boulder hook), `pm_to_humidity` /
+     `pm_good_location`, `get_unpacked_coord` (SP_COORD_PACK /
+     SP_COORD_IS_RANDOM), `get_location` (the 100-try random walk --
+     200 rn2 calls -- + the exhaustive fallback), `get_location_coord`
+     (the NO_LOC_WARN double call), `get_room_loc`,
+     `get_free_room_loc`.
+2. **`core/types.py`:** `TerrainType.INVALID_TYPE` (127, rm.h 109).
+3. **`core/selection.py`:** `Selection.match()` is LIVE (it was the
+   phase-1 SKIP row): a new selection over the map whose set points
+   are the fragment's matching centres; the ledger ROW count 1661 ->
+   1660, the TOKEN count UNCHANGED (421: `special-levels` is still
+   live through priest.py's sanctum row).
+
+**Documented divergences (the module docstring):** the two ambient C
+hooks are Frame fields; Is_waterlevel is the constant False;
+is_pool / is_lava are the terrain tests; the ragged right edge is
+STONE; mapfrag_error does not free (the GC does); C's panics raise
+IndexError / RuntimeError; impossible() is not logged;
+get_location_coord returns the pair (C's x/y inputs are ignored);
+somexy's None falls back to (lx, ly); an out-of-map square answers
+False (after the ok_func / ANY_LOC checks).
+
+**Verification:** 35 new pins in `tests/test_mapfrag.py` + 2 in
+`tests/test_selection.py` (replacing the phase-1 skip pin).  **7
+mutation checks, all caught:** `_typ_cannot_match`'s INVALID_TYPE
+half, canmatch's `and`, fromstr's `>` height check, the 100-try loop
+bound (the 200-draw pin), get_location_coord's retry call,
+mapfrag_get's ragged pad and is_ok_location's SOLID arm.  Suite 3002
+-> **3038 green**, mypy clean (198 files), flake8 + black clean.
+
 ## Wave 149: PLAN-SPLEV phase 1 -- the selection algebra
 ## (core.selection); the ledger +1 row, tokens unchanged (3002 green)
 

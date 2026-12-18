@@ -898,12 +898,15 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    / rnd_defensive_item / rnd_misc_item, wired into the m_initweap /
    m_initinv tails; four new ledger rows, the is_vampshifter disjunct
    a named divergence).
-7. **PLAN-SPLEV.md** -- **phase 1 LANDED (Wave 149)**: the selection
-   algebra, `core/selection.py` (the 26 `selvar.c` functions + the
-   `nhlsel.c` API, the `TerrainType.MAX_TYPE` / `MATCH_WALL` wildcards,
-   31 pins; one named skip: `selection.match` needs `core.mapfrag`).
-   What is left: phase 2 (`core/mapfrag.py` -- the `char2typ` legend,
-   the fragment match and `get_location` / the coordinate frame), then
+7. **PLAN-SPLEV.md** -- **phases 1-2 LANDED (Waves 149-150)**: the
+   selection algebra, `core/selection.py` (the 26 `selvar.c` functions
+   + the `nhlsel.c` API, the `TerrainType.MAX_TYPE` / `MATCH_WALL`
+   wildcards, 33 pins) and the map-fragment reader, the `char2typ`
+   legend and the coordinate frame, `core/mapfrag.py` (the 34 legend
+   rows, `mapfrag_fromstr` / `canmatch` / `error` / `match`, the
+   `Frame` + `get_location` family + `cvt_to_abscoord`,
+   `TerrainType.INVALID_TYPE`; the phase-1 `selection.match` skip row
+   CLOSED -- rows 1661 -> 1660, tokens unchanged).  What is left:
    phase 3 (`core/des.py`, the 34 `des` methods), the post passes
    (`core/splev.py`) and the `dat/*.lua` level programs.  Its
    prerequisites exist (`des.room` -> `fill_special_room`, `des.object`
