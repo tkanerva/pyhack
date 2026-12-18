@@ -77,6 +77,7 @@ from core.objects import (
     W_ARMC,
     W_ARM,
     W_ARMH,
+    W_AMUL,
     W_BALL,
     W_CHAIN,
     W_RINGL,
@@ -103,6 +104,7 @@ from conftest import (
     SeqRng,
     assert_item_locations,
     make_hero,
+    make_hero_poly,
     make_map,
     make_monster,
     make_world,
@@ -3494,6 +3496,78 @@ def test_genocide_self_genocide_kills_the_hero():
     # species, so it survives the walk.
     goblin = next(a for a in w.actors.values() if a.mnum == PM_GOBLIN)
     assert goblin.alive
+
+
+def _unchanging_amulet(id="amu_0"):
+    """An amulet of unchanging (the OBJECTS row's oprop is
+    Prop.UNCHANGING, objects_data's _amulet arm); worn, it answers
+    C's ``Unchanging`` through props.has_property's extrinsic half."""
+    it = Item(
+        id=id,
+        otype=ObjectType.AMULET,
+        name=object_type(O.AMULET_OF_UNCHANGING).name,
+        otyp=O.AMULET_OF_UNCHANGING.value,
+        oclass=ObjClass.AMULET.value,
+        carrier="player",
+    )
+    return it
+
+
+def test_genocide_unchanging_spares_the_own_form():
+    """C 2929-2931 ("Unchanging prevents rehumanization"): a hero
+    wearing an amulet of unchanging whose picked species IS its own
+    FORM does NOT die -- C's arm sits in the pick loop's tail and
+    guards `ptr == gy.youmonst.data`; the port rides the same row
+    identity the self-genocide kill compares.  The exemption is a
+    SILENT state read (no C line prints), so the observable is the
+    world: alive at full hp, no DeathEvent -- while the marking (C
+    2965) and the "Wiped out" line (2966) still happen.  The fixture
+    is a POLYMORPHED hero (C's arm guards gy.youmonst.data, the form
+    row; make_hero_poly's default is the kobold form)."""
+    mndx, cand = _genocidable_row(make_world())
+    # the FORM is the pick (C: gy.youmonst.data); stuck=0 -- the arm
+    # draws no pit-timer die, the empty SeqRng stays the tripwire
+    w = make_world(
+        hero=make_hero_poly(mnum=cand.pmidx, hp=25, stuck=0),
+        monsters=[_goblin_monster()],
+    )
+    w.hero.mdata = cand
+    amu = _unchanging_amulet()
+    # the wear recipe: carrier + pack + the W_AMUL mask (conftest's
+    # equip() has no amulet slot; props.worn_properties reads the ITEM's
+    # owornmask, core.props' extrinsic half)
+    w.items[amu.id] = amu
+    w.hero.inventory.append(amu)
+    amu.carrier = "player"
+    amu.owornmask = W_AMUL
+    scr = add_scroll(w, make_scroll(ScrollType.GENOCIDE, otyp=1))
+    ev = read(w, scr, SeqRng())  # an empty SeqRng: the arm spends no die
+    assert texts(ev) == [
+        "As you read the scroll, it disappears.",
+        "You have found a scroll of genocide!",
+        f"Wiped out all {cand.pmnames[2]}s.",
+    ]
+    assert not [e for e in ev if isinstance(e, DeathEvent)]
+    assert w.hero.alive and w.hero.hp == 25
+    assert w.mon_state.mvitals[mndx].mvflags & G_GENOD
+
+
+def test_genocide_no_unchanging_still_kills_the_own_form():
+    """The gate-OFF control (the masked-gate rule): the SAME own-form
+    fixture WITHOUT the amulet -- the self-genocide kill still lands
+    (the pin above would pass on a dead arm)."""
+    mndx, cand = _genocidable_row(make_world())
+    w = make_world(
+        hero=make_hero_poly(mnum=cand.pmidx, hp=25, stuck=0),
+        monsters=[_goblin_monster()],
+    )
+    w.hero.mdata = cand
+    scr = add_scroll(w, make_scroll(ScrollType.GENOCIDE, otyp=1))
+    ev = read(w, scr, SeqRng())
+    deaths = [e for e in ev if isinstance(e, DeathEvent)]
+    assert [d.target for d in deaths] == ["player"]
+    assert w.hero.hp == -1 and not w.hero.alive
+    assert w.mon_state.mvitals[mndx].mvflags & G_GENOD
 
 
 def test_amnesia_plain_ladder_both_arms():

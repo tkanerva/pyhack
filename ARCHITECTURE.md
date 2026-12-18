@@ -804,8 +804,12 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    ray's form immunity LANDED in Wave 135 (`zhitu`'s nonliving /
    is_demon arm, zap.c 4507-4510 -- the form row answers C's
    `Upolyd &&` gate; the `zap.c 4507-4510 -- needs poly` row is
-   CLOSED); what is left is the per-module Upolyd arms (scrolls /
-   monmove / dogmove / mthrowu / invent) + the remaining "no
+   CLOSED), the genocide scroll's Unchanging exemption LANDED in
+   Wave 136 (`do_genocide`'s 2929-2931 arm -- the self-genocide
+   kill gated by `props.has_property(Prop.UNCHANGING)`; the
+   `read.c 2929-2931 -- needs polymorph` row is CLOSED); what is
+   left is the per-module Upolyd arms (monmove / dogmove /
+   mthrowu / invent) + the remaining "no
    polymorph"
    docstring closures (each lands as its caller needs it -- the
    plan's §4 item 10 rule), and the §8 hand-offs (`#monster`

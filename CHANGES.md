@@ -5,6 +5,59 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 136: the genocide scroll's Unchanging exemption --
+## do_genocide's 2929-2931 arm (2885 green)
+
+**Why:** HANDOFF §5 item 1's per-module Upolyd arm list: `scrolls.py`'s
+`SKIP: read.c 2929-2931 -- needs polymorph -- the Unchanging
+self-genocide arm`.  C's arm sits in `do_genocide`'s pick-loop tail:
+`/* KMH -- Unchanging prevents rehumanization */ if (Unchanging &&
+ptr == gy.youmonst.data) killplayer++;` -- a hero whose picked species
+IS its own form does NOT die while Unchanging holds.  The row's
+premise ("no polymorph state") died with the polymorph wave.
+
+**What landed:**
+
+1. **The arm** (`core/scrolls.py`'s `_seffect_genocide`): the plain
+   read's self-genocide kill (`mon.mdata is ptr` -- the port's row
+   identity for C's `ptr == gy.youmonst.data`) is now gated
+   `and has_property(world, mon, Prop.UNCHANGING)` (the port's
+   `Unchanging`: the intrinsic set or a worn amulet's oprop --
+   `core/props.has_property`, the amulet row pre-exists in
+   `objects_data`).  C's `Unchanging &&` conjunct is NOT ported as a
+   flag -- `has_property` answers it.  C's arm lives in the PICK LOOP
+   and its `killplayer++` is also reachable from the PLAYER / role /
+   race arms (2905-2908); the port's decision-5 collapse has no loop
+   and no PLAYER / role / race arms at all (the typed-name prompt is
+   a standing skip), so the identity-guarded arm below carries the
+   same condition with the same answer -- recorded at the site.  C
+   2985-2992's tails (the polymorphed-else `delayed_killer` /
+   `rehumanize`) stay named skips (the 2969-2993 row).
+2. **Tests** (2 new in `tests/test_scroll.py`, suite 2883 ->
+   **2885 green**): the exemption pin -- a POLYMORPHED hero (the form
+   row IS the band's first genocidable pick; `make_hero_poly`,
+   `stuck=0`, the empty-SeqRng tripwire -- the arm spends no die)
+   wearing an amulet of unchanging (the wear recipe: carrier + pack +
+   `W_AMUL`; `equip()` has no amulet slot) survives the own-species
+   read: C's "Wiped out all ..." line still prints, the marking still
+   lands, but alive at full hp and NO DeathEvent.  The observable is
+   the WORLD (Wave 135's silent-intent lesson -- the exemption prints
+   nothing), and the gate-OFF control pin (same fixture, no amulet --
+   the kill lands) guards against a dead arm.  **Mutation check:
+   gate-neuter -> the exemption pin caught (the DeathEvent lands); 
+   gate-force-on -> the Wave-129 self-genocide pin caught (the death
+   vanishes); restore -> green.**
+3. **Ledger:** 1671 -> **1670 rows** (the `read.c 2929-2931 -- needs
+   polymorph` row CLOSED), tokens UNCHANGED at 422 (`polymorph` /
+   `poly` stay alive -- the per-module Upolyd arms of monmove /
+   dogmove / mthrowu / invent are still open rows).  `LANDED_SYSTEMS`
+   UNCHANGED -- deliberately, same rule.
+
+**Next:** the remaining per-module Upolyd arms (HANDOFF §5 item 1):
+monmove's re-reads, dogmove's polyfood, mthrowu's `m_lined_up`,
+invent's weight_cap arms -- when the LAST closes, `polymorph` /
+`poly` enter `LANDED_SYSTEMS`.
+
 ## Wave 135: the death ray's form immunity -- zhitu's
 ## nonliving / is_demon arm (2883 green)
 

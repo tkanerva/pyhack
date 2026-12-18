@@ -312,9 +312,11 @@ square).  The genocide and amnesia scrolls landed with Wave 129:
                     collapse (the first G_GENO species of the level
                     band for a plain read, a free rndmonst() pass for
                     the cursed one; "none" and the 5-try refusal stay
-                    unreachable).  C's adjalign / Unchanging /
-                    polyself / rehumanize / done() / livelog arms are
-                    named skips (the ledger rows below).
+                    unreachable).  The self-genocide arm's Unchanging
+                    exemption (read.c 2929-2931) landed with Wave 136.
+                    C's adjalign / polyself / rehumanize / done() /
+                    livelog arms are named skips (the ledger rows
+                    below).
 - SCR_AMNESIA       seffect_amnesia (src/read.c 1830-1848): the Maud
                     ladder and the "releases itself" hallucination
                     override; C's forget() walk is a named skip (no
@@ -410,7 +412,6 @@ SKIP: read.c 2855-2890 -- needs amnesia -- do_genocide's getlin prompt, the "non
 SKIP: read.c 2892-2896 -- needs amnesia -- the name_to_mon rejection line (the port's pick is table-chosen and cannot name an unknown species)
 SKIP: read.c 2909-2912 -- needs alignment -- do_genocide's human / demon adjalign arms (no alignment system)
 SKIP: read.c 2914-2928 -- needs alignment -- the thunderous-voice divine refusal (the port's pick filters !G_GENO up front)
-SKIP: read.c 2929-2931 -- needs polymorph -- the Unchanging self-genocide arm (no polymorph state)
 SKIP: read.c 2939-2948 -- needs polymorph -- the hallucination name shuffle (do_hallu)
 SKIP: read.c 2969-2993 -- needs experience -- the killplayer death tail's done(GENOCIDED) / delayed_killer / rehumanize arms (the port dies through the DeathEvent; no cause-of-death table)
 SKIP: read.c 2995-2995 -- needs display -- do_genocide's update_inventory (the renderer redraws every frame)
@@ -3365,6 +3366,8 @@ def _seffect_genocide(world: World, mon: Monster, scroll: Item, rng) -> List[Eve
     The self-genocide arm (the picked species IS the hero's own) writes
     ``uhp = -1`` through the DeathEvent choke point with C's "genocidal
     confusion" killer string -- C's ``done(GENOCIDED)`` equivalent.
+    An Unchanging hero is exempt (C 2929-2931: Unchanging prevents
+    rehumanization -- no death for its own species).
     """
     from .makemon import (
         LOW_PM,
@@ -3376,6 +3379,8 @@ def _seffect_genocide(world: World, mon: Monster, scroll: Item, rng) -> List[Eve
         uncommon,
     )
     from .monst import MONS, monname, monsndx
+    from .objects import Prop
+    from .props import has_property
 
     events: List[Event] = _genocide_disclosure(world, scroll)
     ptr = None
@@ -3458,7 +3463,18 @@ def _seffect_genocide(world: World, mon: Monster, scroll: Item, rng) -> List[Eve
     # C 2966: "Wiped out all <species>" (the hero's own species reads
     # "all humans" in C too -- the which == "all " arm)
     events.append(MessageEvent(f"Wiped out all {makeplural(buf)}."))
-    if mon.mdata is ptr:
+    if mon.mdata is ptr and has_property(world, mon, Prop.UNCHANGING):
+        # C 2929-2931: "Unchanging prevents rehumanization" -- an
+        # Unchanging hero whose picked species IS its own form does NOT
+        # die (killplayer never gets set).  C's arm sits in the pick
+        # loop's tail and guards `ptr == gy.youmonst.data`; the port's
+        # decision-5 pick has no loop, so the guard rides the identity
+        # compare below (same condition, same answer -- the C arm is
+        # the gate-OFF path of the self-genocide kill).  C's 2985-2992
+        # tails (the polymorphed-else rehumanize) stay named skips.
+        # (The exemption is a silent state read -- no C line prints.)
+        pass
+    elif mon.mdata is ptr:
         # C 2969-2990: self-genocide -- the player picked its own kind
         # (the typed prompt's Your_Own_Role / Your_Own_Race check, C
         # 2905-2908, decides at SELECTION time; the port's band-scan

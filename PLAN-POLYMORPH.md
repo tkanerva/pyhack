@@ -5,11 +5,14 @@ potion / wand / trap / ring callers, the `step` timer hook and the
 `apply_damage` form-death arm; `tests/test_polymorph.py` pins it).
 Phase E's progress: the `worn.can_wear` polyform checks LANDED as
 Wave 133, the polymorph KICK-attack loop (`kick_monster`'s Upolyd
-AT_KICK arm, dokick.c 183-223) LANDED as Wave 134, and the death
+AT_KICK arm, dokick.c 183-223) LANDED as Wave 134, the death
 ray's form immunity (`zhitu`'s nonliving / is_demon arm, zap.c
-4507-4510) LANDED as Wave 135.  The leftovers stay open and are
-tracked in HANDOFF §5:** the remaining per-module Upolyd arms
-(scrolls / monmove / dogmove / mthrowu / invent) + the remaining
+4507-4510) LANDED as Wave 135, and the genocide scroll's Unchanging
+exemption (`do_genocide`'s 2929-2931 arm, the self-genocide kill
+gated by `props.has_property(Prop.UNCHANGING)`) LANDED as Wave 136.
+The leftovers stay open and are tracked in HANDOFF §5:** the
+remaining per-module Upolyd arms (monmove / dogmove / mthrowu /
+invent) + the remaining
 "no polymorph" docstring closures
 across the tree (each lands as its caller needs it -- §4 item 10's
 own rule), the `#monster` abilities and the controlled path (§8's
