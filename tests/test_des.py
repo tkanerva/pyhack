@@ -185,10 +185,14 @@ def test_level_init_mines_runs_mkmap_and_sets_init_present():
     assert any(t.typ != TerrainType.ROOM for row in m.tiles for t in row)
 
 
-def test_level_init_solidfill_is_a_named_skip():
+def test_level_init_solidfill_is_live():
+    """RE-GROUNDED at Wave 156 (PLAN-SPLEV phase 7): the phase-0
+    named-skip became the fill -- C: splev_initlev 2991-2995 +
+    lvlfill_solid (sp_lev.c 374-388).  The behaviour pins live in
+    tests/test_levels.py."""
     d = _des()
-    with pytest.raises(NotImplementedError, match="lvlfill_solid"):
-        D.level_init(d, style="solidfill")
+    D.level_init(d, style="solidfill", lit=0)
+    assert d.init_present is True
 
 
 def test_level_init_unknown_style_raises():

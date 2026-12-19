@@ -1,0 +1,55 @@
+"""The level programs (PLAN-SPLEV phase 7, §3.1: the front end is an
+interface, not a dependency).
+
+One Python module per ``dat/*.lua`` level program (option D -- the
+hand port; PLAN-SPLEV.md §2), each carrying the same ``des.*`` calls in
+the same order as its Lua source.  ``build_level`` is C's
+``create_des_coder`` + ``load_lua`` + ``load_special`` chain made
+explicit: the caller hands over the level's Map + rng, the helper builds
+the ``Des``, runs the program, then runs ``core.splev.load_special``'s
+post passes.
+
+STOPGAP (phase 8): the dungeon topology that answers "which program for
+which level?" (C's ``dlevel`` -> ``dat/dungeon.lua``) is not ported yet;
+the plan's scaffold is ``World.level_plan: Dict[int, str]`` -- deferred
+to the topology wave.  Until then ``build_level`` is the entry point.
+"""
+
+from typing import Any, Callable, Dict
+
+from ..des import Des
+from ..splev import load_special
+from ..types import Map, World
+
+# C: the level programs, keyed by their dat/<name>.lua stem.  A level
+# module exposes ``build(des)`` (PLAN-SPLEV.md §3.1's interface).
+LevelProgram = Callable[[Des], None]
+
+LEVELS: Dict[str, LevelProgram] = {}
+
+
+def register(name: str) -> Callable[[LevelProgram], LevelProgram]:
+    """Decorator: add a level program to the registry under its
+    ``dat/<name>.lua`` stem."""
+
+    def deco(fn: LevelProgram) -> LevelProgram:
+        LEVELS[name] = fn
+        return fn
+
+    return deco
+
+
+def build_level(world: World, map_: Map, rng: Any, name: str = "bigrm-1") -> Des:
+    """C's ``load_special`` head made explicit: build the coder, run the
+    level program, run the post passes.  Returns the ``Des`` (a caller
+    that needs the coder's own fields -- ``splev_map`` and friends --
+    reads it back)."""
+    from . import bigrm1  # noqa: F401  (registers the program)
+
+    program = LEVELS.get(name)
+    if program is None:
+        raise KeyError(f"no level program '{name}'")
+    des = Des(world=world, map=map_, rng=rng)
+    program(des)
+    load_special(world, map_, rng, des)
+    return des

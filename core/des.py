@@ -633,6 +633,33 @@ def _xy_or_coord(params: Dict[str, Any]) -> Tuple[int, int]:
     return mx, my
 
 
+def lvlfill_solid(des: Des, filling: str, lit: int) -> None:
+    """C: lvlfill_solid (sp_lev.c 374-388) -- fill the playable level
+    with one terrain type.
+
+    The bounds are C's exactly: x = 2..gx.x_maze_max, y = 0..
+    gy.y_maze_max (the port's level_frame computes both as
+    (n-1) & ~1), and every square set_levltyp_lit accepts has its
+    flags / horizontal / roomno / edge cleared (C's TODO-commented
+    consolidation with lspo_map; the port writes the same four fields
+    map_ does).  C's set_levltyp_lit returns FALSE when the terrain
+    cannot be written (stairs / out of range) -- the port's
+    set_levltyp_lit answers the same bool, so the ``continue`` is
+    C's."""
+    from .mapfrag import splev_chr2typ
+
+    typ = splev_chr2typ(filling)
+    for x in range(2, des.frame.x_maze_max + 1):
+        for y in range(0, des.frame.y_maze_max + 1):
+            if not set_levltyp_lit(des.map, x, y, typ, lit, des.rng):
+                continue
+            tile = des.map.tiles[y][x]
+            tile.door_mask = DoorMask(0)
+            tile.horizontal = False
+            tile.roomno = NO_ROOM
+            tile.edge = False
+
+
 def _table_option(
     params: Dict[str, Any], key: str, default: str, table: Dict[str, Any]
 ) -> Any:
@@ -780,13 +807,12 @@ def level_init(des: Des, **params: Any) -> None:
         )
         return
     if style == LVLINIT_SOLIDFILL:
-        # C: splev_initlev 2991-2995 -- lvlfill_solid(filling, lit)
-        # (mkmaze.c 77-122).  Phase-0 gap: the port has no
-        # lvlfill_solid yet.
-        raise NotImplementedError(
-            "level_init style 'solidfill' needs lvlfill_solid "
-            "(C: src/mkmaze.c 77-122; phase-0 gap, PLAN-SPLEV.md §5)"
-        )
+        # C: splev_initlev 2991-2995 -- lit resolves with rn2(2) BEFORE
+        # the fill (C's BOOL_RANDOM default).
+        if lit == SET_LIT_RANDOM:
+            lit = des.rng.rn2(2)
+        lvlfill_solid(des, filling, lit)
+        return
     raise NotImplementedError(
         f"level_init style '{params.get('style')}' is not ported "
         "(maze / rogue / swamp / mazegrid: phase 0 / phase 9, "

@@ -5,6 +5,57 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 156: PLAN-SPLEV phase 7 — the level programs, `bigrm-1` first (3209 green)
+
+**Why:** the phase-7 wave (PLAN-SPLEV.md §5): the first real `des.*`
+level program.  Two pieces: the phase-0 gap that blocked it
+(`lvlfill_solid`) and the `core/levels/` package (option D — the hand
+port, PLAN-SPLEV.md §2).
+
+**What landed:**
+
+- **`core/des.py`**: `lvlfill_solid` (sp_lev.c 374-388) — the
+  x = 2..x_maze_max / y = 0..y_maze_max walk with the field-clear
+  (door_mask / horizontal / roomno / edge), and `level_init`'s
+  SOLIDFILL arm is LIVE (the BOOL_RANDOM `rn2(2)` resolve before the
+  fill, C: splev_initlev 2991-2995).  The old named-skip pin in
+  `tests/test_des.py` is RE-GROUNDED (house rule, documented at the
+  site).
+- **NEW `core/levels/__init__.py`**: the registry (`LEVELS` +
+  `register`) and `build_level` (C's `create_des_coder` + `load_lua` +
+  `load_special` chain made explicit; the phase-8 stopgap note —
+  `World.level_plan` is the topology wave's scaffold).
+- **NEW `core/levels/bigrm1.py`**: the hand port of
+  `dat/bigrm-1.lua` — solidfill + mazelevel/noflip + the 75×17
+  fragment (NO leading newline: C's `mapfrag_fromstr` counts it as a
+  line) + the `percent(80)` decoration block (`percent` is
+  `dat/nhlib.lua` 43-45, no C file; Lua's 1-based `terrains[tidx]` is
+  `terrains[tidx - 1]`) + the lit region + both stairs +
+  `non_diggable` + 15 / 6 / 28 objects / traps / monsters.
+
+**Pins:** NEW `tests/test_levels.py` — 16 pins.  **3 mutation checks,
+ALL CAUGHT**: the lvlfill bounds (`x = 1` start — the field-clear is
+the observable), the percent gate (`<` → `<=` — the FIRST high-side pin
+with a 99 roll SURVIVED; only the boundary preset roll == 80
+distinguishes the operators, the pin was re-grounded to 80), the
+terrain-index mapping (0-based read → IRONBARS instead of HWALL, 2
+pins).
+
+**Fixture notes:** the bare `des.monster()` tail can spawn GROUPS
+(C's mkclass mcount arm) — the count pin is `>= 28, all typed`; the
+hero's starting kit rides in its pack, so the object count filters
+`carrier is None`.  A constant rng can STALL the makers' random walks
+(the 100 s timeout, the Wave-155 rule) — the gate pins run ONLY the
+decoration block through a recording `_SeqRng`.
+
+Ledger UNCHANGED (1675 rows / 424 tokens — no new SKIP row: the
+solidfill gap was never a ledger row; no new token).  Suite 3193 →
+**3209 green**; mypy clean (207 files), flake8 + black clean.
+
+**Next:** PLAN-SPLEV phase 7 continued — `bigrm-2 … bigrm-13` (the 12
+free variations, one session), then the value-order table (§6): the
+Gnomish Mines, Sokoban, Medusa, the Castle.
+
 ## Wave 155: PLAN-SPLEV phase 6 — `core/splev.py`, the `load_special` post passes (3193 green)
 
 **Why:** the phase-6 wave (PLAN-SPLEV.md §5): the passes that run AROUND

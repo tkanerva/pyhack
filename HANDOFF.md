@@ -13,6 +13,50 @@ still bind.
 
 ## 2. Status
 
+**Wave 156 (PLAN-SPLEV PHASE 7: the level programs, `bigrm-1` first):
+LANDED.
+`core/des.py` gains `lvlfill_solid` (sp_lev.c 374-388 -- the
+x = 2..x_maze_max / y = 0..y_maze_max walk + the field-clear) and
+`level_init`'s SOLIDFILL arm is LIVE (the BOOL_RANDOM `rn2(2)` resolve
+before the fill, splev_initlev 2991-2995); the old named-skip pin in
+tests/test_des.py is RE-GROUNDED.  NEW `core/levels/__init__.py` (the
+`LEVELS` registry + `register` + `build_level` = C's
+create_des_coder / load_lua / load_special chain made explicit; the
+phase-8 stopgap note -- `World.level_plan` is the topology wave's
+scaffold) and NEW `core/levels/bigrm1.py` (the hand port of
+dat/bigrm-1.lua, option D).
+
+  **Three facts the pins/measurement settled (none obvious from C):
+  1. the Lua fragment string's LEADING NEWLINE IS DATA: C's
+     `mapfrag_fromstr` (sp_lev.c 239-251) counts it as an empty line
+     (hei 18, every row shifts) -- the ported `_MAP` has none.
+     2. Lua's global `selection` is ABSOLUTE (whole map), so the
+     decoration coordinates and the lit region are map-absolute, NOT
+     fragment-relative.  3. the bare `des.monster()` tail goes through
+     C's mkclass and can spawn GROUPS -- the count pin is `>= 28, all
+     typed`; the hero's kit rides in its pack, so the object count
+     filters `carrier is None`.
+
+  **The percent-gate mutation check is the wave's lesson:** the
+  `<` -> `<=` mutation SURVIVED the first high-side pin (a 99-roll
+  preset passes BOTH operators); only the BOUNDARY preset (roll ==
+  threshold, 80) distinguishes them -- the pin was re-grounded to 80
+  and the mutation then failed loudly (the mutated gate even drew
+  tidx out of range).  The other two mutations (the lvlfill x = 1
+  bounds start -- the field-clear is the observable; the 0-based
+  terrain index -- IRONBARS instead of HWALL, 2 pins) were caught
+  first try.
+
+  A CONSTANT rng stand-in can STALL the makers' random walks (a 100 s
+  pytest timeout -- the Wave-155 rule): the gate pins run ONLY the
+  decoration block through a recording `_SeqRng` (presets then a
+  fixed value, full duck-type).
+
+  Tests: NEW `tests/test_levels.py` -- 16 pins.  Ledger UNCHANGED
+  (1675 rows / 424 tokens -- the solidfill gap was never a ledger row).
+  Suite 3193 -> **3209 green**; mypy clean (207 files), flake8 + black
+clean.
+
 **Wave 155 (PLAN-SPLEV PHASE 6: `core/splev.py`, the `load_special`
 post passes): LANDED (commit d3d5007).
 NEW `core/splev.py` (~1,090 lines) carries `load_special` (sp_lev.c
@@ -179,12 +223,15 @@ pins, committed, and resolved its open unknowns.  LANDED (commit a6b776e):
   (199 files), flake8 + black clean.  Ledger UNCHANGED (the two new
   functions carry no SKIP rows; no token moved).
 
-**Next:** PLAN-SPLEV PHASE 7 -- the LEVEL PROGRAMS: the first real
-`des.*` level (the corpus's `dat/*.lua` shapes, expressed as direct
-`core.des` calls against `core.splev.load_special`).  Phases 1-6 are all
-LANDED (Waves 149-155): the selection algebra, the map-fragment reader /
-legend / frame, the "no rooms" des API, the room half, monsters /
-objects, and now the `load_special` post passes.  See §5's wave line.
+**Next:** PLAN-SPLEV PHASE 7 CONTINUED -- `bigrm-2 … bigrm-13` (the 12
+free variations of the same shape, ONE session per PLAN-SPLEV §6 row 2:
+`selection.match`, `fillrect`, `randline`, `replace_terrain` -- each a
+~40-line module + pins in the tests/test_levels.py pattern), then the
+value-order table (§6): the Gnomish Mines (row 3), Sokoban, Medusa,
+the Castle.  The template is `core/levels/bigrm1.py`: one module per
+dat/*.lua, the same `des` calls in the same order, `@register("<name>")`,
+the Lua->Python notes in the module docstring (percent / math.random /
+the global selection / 1-based tables).  See §4's Wave-156 notes.
 
 **Post-wave (user request, not a feature wave):** reading a carried
 SPELLBOOK now works -- `core/scrolls.read_book` is the collapsed
@@ -972,6 +1019,30 @@ tripwire fails otherwise).
   only), HEAVY_IRON_BALL (the BALL class -- erosion_matters True),
   WORM_TOOTH / UNICORN_HORN (BONE -> is_damageable refuses them first:
   a MASKED gate).**
+
+- **Wave 156 notes (core/levels / PLAN-SPLEV phase 7 -- reuse them):**
+  **a Lua `[[...]]` fragment's LEADING NEWLINE IS DATA** -- C's
+  `mapfrag_fromstr` counts it as an empty line (hei + 1, every row
+  shifts by one), so a hand-ported `_MAP` must start on the `"""` line
+  itself.  **Lua's global `selection` is ABSOLUTE** (a whole-map
+  selection; `line` / `rect` / `fillrect` are clone methods on it), so
+  a dat file's decoration coordinates are map coordinates, NOT
+  fragment-relative -- the fragment's own origin (3, 3) on an 80x21
+  map moves only the fragment, never the selection calls.  **The
+  boundary-preset rule for `<` gates (the wave's mutation lesson):** a
+  `<=` mutation SURVIVES any preset strictly inside the gate's side;
+  the distinguishing preset is roll == threshold (C's `percent(80)`:
+  preset 80).  Pin gates at their boundary, not at an extreme.  **A
+  constant rng stand-in can STALL a level program's maker tail** (the
+  100 s timeout -- mkclass / mkobj random walks): run the gated block
+  ALONE through a recording stand-in (presets, then a fixed value,
+  full duck-type rn2/rn1/rnd/d/randint) and leave the tail to a real
+  seeded `Rng` end-to-end pin.  **A bare `des.monster()` may spawn a
+  GROUP** (C's mkclass mcount): count pins are `>= N, all typed`.
+  `build_level(world, map_, rng, name)` is the one-call entry (Des +
+  program + load_special); `Des` has NO methods -- the level program
+  calls the `core.des` module functions with `des` as the first
+  argument (PLAN-SPLEV §3.1's interface is `build(des)`).
 
 - **Wave 155 notes (core/splev.py / PLAN-SPLEV phase 6 -- reuse them):**
   **`Selection.floodfill` RETURNS a new selection; C's
