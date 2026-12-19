@@ -2974,10 +2974,14 @@ def finalize_level(des: Des) -> None:
     order.
 
     The port carries the ORDER and runs the passes that exist
-    (count_level_features, level_finalize_topology); the rest are the
-    phase-6 loader's rows (link_doors_rooms / remove_boundary_syms /
-    ensure_way_out / map_cleanup / wallification / flip_level_rnd /
-    solidify_map / fixup_special / premap_detect / fill_special_room).
+    (count_level_features, level_finalize_topology, fill_special_room);
+    the rest are the phase-6 loader's rows (link_doors_rooms /
+    remove_boundary_syms / ensure_way_out / map_cleanup /
+    wallification / flip_level_rnd / solidify_map / fixup_special /
+    premap_detect).  The fill_special_room tail landed with PLAN-SPLEV
+    row 5 (the Gnomish Mines town): C runs it for EVERY level -- its
+    makelevel tail (mklev.c 1417-1421, "regardless of whether this is a
+    special level, proto level, or ordinary level") and lspo_finalize_level's own loop (6067-6069) -- so the end-of-level shop stocking the town programs create is what stocks it.
     """
     # C: 6032-6033 -- link_doors_rooms() / remove_boundary_syms()
     # (phase 6; no rooms yet)
@@ -2994,7 +2998,15 @@ def finalize_level(des: Des) -> None:
     from .mklev import level_finalize_topology
 
     level_finalize_topology(des.map)
-    # C: 6067-6069 -- fill_special_room(&svr.rooms[i]) (phase 4; no
-    # rooms yet)
+    # C: 6067-6069 -- fill_special_room(&svr.rooms[i]): the
+    # end-of-level stocking loop (PLAN-SPLEV row 5).  C's makelevel
+    # tail (mklev.c 1417-1421) runs the SAME loop after load_special;
+    # the port's makelevel carries it for ordinary levels
+    # (core.mklev.makelevel step 9), this is the proto-level half.
+    from .mkroom import fill_special_room
+
+    traps = [t for t in des.world.traps.values() if t.lev == des.world.lev]
+    for room in list(des.map.rooms):
+        fill_special_room(des.world, des.rng, des.map, traps, room, des.world.lev)
     # C: 6071-6072 -- makemap_prepost(FALSE) / iflags.lua_testing (the
     # test harness's save/restore; named skip above)

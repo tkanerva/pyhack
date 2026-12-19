@@ -13,6 +13,36 @@ still bind.
 
 ## 2. Status
 
+**Wave 160 (PLAN-SPLEV PHASE 7, §6 ROW 5 PREP: the
+`fill_special_room` end-of-level tail): LANDED (commit pending ->
+see CHANGES.md).  The row-5 reconnaissance round landed ONE C-verified
+prerequisite, not a level program:
+
+  **`core.des.finalize_level`'s stale "C: 6067-6069 --
+  fill_special_room (phase 4; no rooms yet)" comment is now the LIVE
+  loop: every top-level room goes through
+  `core.mkroom.fill_special_room` after `level_finalize_topology`,
+  the proto-level half of C's end-of-level stocking.  C runs the loop
+  for EVERY level -- makelevel's tail (mklev.c 1417-1421, "regardless
+  of whether this is a special level, proto level, or ordinary
+  level") AND lspo_finalize_level's own loop (sp_lev.c 6067-6069);
+  the port's makelevel already carried the ordinary-level half (step
+  9), so this is the missing half for the special-level (proto)
+  programs -- row 5's shops (minetn-2 … minetn-7 all create shop
+  rooms through des.room / des.region with filled=1) are the plan's
+  own "real test of fill_special_room".
+
+  **The wiring is a NO-OP for all 16 pre-row-5 programs** (verified by
+  the whole suite staying green): every bigrm / tut / oracle room is
+  OROOM, which fill_special_room refuses before any stocking
+  (mkroom.py 739-740), and oracle's delphi SUBROOM is not in
+  Map.rooms (C's loop walks svr.rooms only) -- the pins: NEW
+  tests/test_fill_tail.py (2 pins: a FILL_NORMAL shop room lands
+  has_shop through finalize_level; an OROOM room lands nothing).
+  Suite 3274 -> **3276 green + 2 skipped**; mypy clean (225 files),
+  flake8 + black clean.  Ledger UNCHANGED (1681 rows / 426 tokens --
+  no new SKIP rows).
+
 **Wave 159 (PLAN-SPLEV PHASE 7, §6 ROW 4: the `oracle` level):
 LANDED.
 NEW `core/levels/oracle.py` (the hand port of dat/oracle.lua, the
@@ -358,13 +388,55 @@ pins, committed, and resolved its open unknowns.  LANDED (commit a6b776e):
   functions carry no SKIP rows; no token moved).
 
 **Next:** PLAN-SPLEV PHASE 7's value-order table (§6): row 5
-the Gnomish Mines town (`minetn-1 … minetn-7` -- `des.room` + shops +
-fire traps / iron bars + `selection.floodfill`; needs the topology
-stopgap or phase 8 -- a MUCH bigger wave than oracle: read
-PLAN-SPLEV.md §6's row-5 prerequisites before starting, and expect
-the shop machinery (`core/shk.py` exists from the special-rooms
-waves) + `World.level_plan`'s first real use).  Then minend, medusa,
-the Castle.  The template for a level program is
+the Gnomish Mines town (`minetn-1 … minetn-7`).  Wave 160 landed the
+fill_special_room tail (the shops now stock); the row itself is still
+open and is a BIG wave.  What the reconnaissance established (all
+C-verified, all reusable next round):
+
+  - the seven programs: minetn-1 (Orcish Town: a 37x19 fragment on the
+    MINES level_init -- the only variant with no des.room at all;
+    iron bars, 11 random doors, the shuffled `place[]` corpse / candle
+    / wand block, the orc army behind `selection.floodfill(18,8)` +
+    `area & inside`, wallify), minetn-2 (Town Square: the 31x15 room +
+    ~17 subrooms), minetn-3 (Alley Town: 16 subrooms), minetn-4
+    (College Town: 12 subrooms), minetn-5 (Grotto Town: a 75x21
+    fragment + the region-form shops), minetn-6 (Bustling Town: TWO
+    level_init calls -- solidfill then mines -- + a 40x20 fragment +
+    region-form shops), minetn-7 (Bazaar Town: 18 subrooms).  All
+    read; the ports are mechanical once the two traps below are
+    handled.
+  - **TRAP 1 (the frame double-add): C's `selection:rndcoord` / `:floodfill`
+    / `:area` Lua wrappers (nhlsel.c 406-428, 540-584, 723-754) run
+    their coords through get_location_coord and RETURN FRAME-RELATIVE
+    values (rndcoord subtracts croom->lx / gx.xstart, 413-421); the
+    `des.monster({coord=...})` then ADDS them back.  The port's
+    Selection methods are ABSOLUTE (selection.py's module docstring)
+    -- so a ported minetn-1 must convert: floodfill at the ABSOLUTE
+    coord (xstart + lua_x), and pass `rndcoord` results through
+    `cvt_to_relcoord(des.frame, x, y)` before `coord=`.  No existing
+    level program uses rndcoord / floodfill (grep: empty), so the trap
+    has no earlier caller -- the Wave-159 `room_of`-subroom shape.
+  - **TRAP 2 (minetn-1's fragment frame): the 37-wide string form
+    CENTRES at xstart = 2 + ((78 - 2 - 37)//2) = 21 (odd, no bump);
+    the Lua's coords are fragment-relative, so the floodfill seed
+    (18,8) is ABSOLUTE (39, 11) -- floodfilling from the raw (18,8)
+    would start in the cavern's solid rock and select nothing.
+    minetn-6's fragment is 40 wide (xstart = 2 + ((78-2-40)//2) = 19
+    -> EVEN -> the odd-bump -> 20).
+  - the shop stocking is now wired (Wave 160): a des.room({type="shop"})
+    room stocks through finalize_level's tail; a region-form shop
+    (minetn-5/6) carries filled=1 through des.region -> the same loop.
+  - `monkfoodshop()` (nhlib.lua 47-52): the port reads the hero's name
+    (the tut1 `_hero_role` stand-in -- "Hero" matches neither Monk nor
+    Knight), so the default answer is "food shop".
+  - the monster names all resolve through the port's MONS table
+    (name_to_monplus reads pmnames, mondata.c 1038-1072: "gnome lord"
+    / "gnome king" / "gnomish wizard" / "orc shaman" / "Uruk-hai" /
+    "Mordor orc" / "hill orc" / "watch captain" / "kobold shaman" /
+    "aligned cleric" / "shopkeeper" all carried; the class glyphs
+    "G" / "f" / "n" go through mkclass).
+
+  Then minend, medusa, the Castle.  The template for a level program is
 `core/levels/oracle.py` (the subroom / contents-callback / init-free
 shape) + `core/levels/bigrm1.py` (the fragment shape) + `tut1.py` (the
 engraving / pinned-coordinate shape): one module per dat/*.lua, the
@@ -759,6 +831,17 @@ tripwire fails otherwise).
   WOOD in the material order, so `is_damageable` refuses them first).**
 
 **Tooling (this environment)**
+
+- **The degenerate repeat-query loop is real and costly (Wave 160):
+  this round re-issued the SAME empty grep ("gnome king" in
+  NetHack/src/mondata.c) a dozen+ times -- the §4 "an empty grep
+  result is a fact" rule exists for exactly this, and the discipline
+  broke under the pressure of a long reconnaissance.  The answer was
+  on the PORT side the whole time (monst_data.py's MONS rows carry
+  the _nams() triples; name_to_monplus reads pmnames).  Rule:
+  when a C-side grep comes back empty, state the fact once, note the
+  port-side source that already answers the question, and MOVE ON --
+  never re-issue the query in any later batch either.
 
 - `mypy_check__run_pytest`: omit `paths` (the runner's sandbox root
   does not match the workspace, so `paths=` usually reports "file or

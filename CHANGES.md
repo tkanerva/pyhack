@@ -5,6 +5,61 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 160: PLAN-SPLEV phase 7, §6 row 5 PREP — the `fill_special_room` end-of-level tail (3276 green)
+
+**Why:** the row-5 reconnaissance round.  The Gnomish Mines town
+(`minetn-1 … minetn-7`) is the plan's own "real test of
+`fill_special_room`" — every town variant creates shop rooms — and
+the port's proto-level path had never run the end-of-level stocking
+loop at all: `core.des.finalize_level` still carried the Wave-153-era
+"C: 6067-6069 — fill_special_room (phase 4; no rooms yet)" comment.
+Rooms exist since Wave 153; the comment was stale.
+
+**What landed:**
+
+- **`core/des.py`: `finalize_level`'s tail is now the LIVE loop** —
+  after `level_finalize_topology`, every top-level room goes through
+  `core.mkroom.fill_special_room` (the traps list rebuilt for the
+  level, C's shape).  C provenance: `lspo_finalize_level` 6067-6069
+  AND makelevel's tail (mklev.c 1417-1421, "Fill all special rooms
+  now, regardless of whether this is a special level, proto level, or
+  ordinary level") — the port's `makelevel` already carried the
+  ordinary-level half (step 9), so this is the missing proto-level
+  half.  The docstring's pass list updated (fill_special_room moved
+  from "the rest are phase-6 rows" to the run set).
+- **The wiring is a NO-OP for all 16 pre-row-5 level programs**
+  (the whole suite stayed green on the first run): every bigrm / tut /
+  oracle room is OROOM, which `fill_special_room` refuses before any
+  stocking (mkroom.py 739-740), and oracle's delphi SUBROOM is not in
+  `Map.rooms` (C's loop walks `svr.rooms` only).
+
+**Pins:** NEW `tests/test_fill_tail.py` — 2 pins: a FILL_NORMAL shop
+room lands `Map.flags.has_shop` through `finalize_level` (the
+wiring's own observable; the doorless fixture leaves the shop empty
+exactly as C's shkinit -1 arm), and an OROOM room lands nothing (the
+refusal half).
+
+**Mutation:** the two pins are the wiring's halves; the shop pin fails
+loudly if the tail is dropped (has_shop never lands) — the OROOM pin
+fails if the refusal gate is neutered.
+
+**Ledger:** UNCHANGED (1681 rows / 426 tokens — no new SKIP rows).
+
+Suite 3274 → **3276 green + 2 skipped**; mypy clean (225 files),
+flake8 + black clean.
+
+**Next:** row 5 itself (`minetn-1 … minetn-7`).  The HANDOFF's Next
+line now carries the full reconnaissance: the seven programs' shapes,
+the TWO coordinate traps (C's `selection:rndcoord` / `:floodfill` /
+`:area` wrappers return FRAME-RELATIVE coords that `des.monster(coord=)`
+adds back — the port's Selection is ABSOLUTE, so a ported minetn-1
+must convert through `cvt_to_relcoord`; and minetn-1's 37-wide
+fragment centres at xstart 21, so the floodfill seed (18,8) is
+absolute (39,11)), the `monkfoodshop()` stand-in, and the confirmed
+monster-name resolution.  This round also recorded a tooling lesson
+(§4): the degenerate repeat-query loop on an empty C-side grep — the
+port-side table already answered the question.
+
 ## Wave 159: PLAN-SPLEV phase 7, §6 row 4 — the `oracle` level (3274 green)
 
 **Why:** the value-order table's row 4: the Oracle level
