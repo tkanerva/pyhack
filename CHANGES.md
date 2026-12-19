@@ -5,6 +5,82 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 168: PLAN-SPLEV phase 7, §6 row 12 — the Quest part 1 (the Healer role) (3522 green)
+
+**Why:** the row-12 wave, first half.  The Quest row is sixty-five dat
+files (13 roles × 5: `-strt` / `-loca` / `-fila` / `-filb` / `-goal`);
+this wave lands the HEALER role's five as the row's shape-setter —
+the `-strt` (the solidfill fragment + the quest leader + the
+inventory callback), the `-loca` (the solidfill + the fragment + the
+temple room + the chaos shrine), the `-fila` / `-filb` (the
+init-free mines fillers), and the `-goal` (the fragment + the quest
+artefact + the Cyclops guard).  The other twelve roles are the same
+shapes with different fragments / leaders / crowds and land in the
+following waves.
+
+**What landed:**
+
+- **Five level programs** — `core/levels/heatstrt.py` /
+  `healoca.py` / `heafila.py` / `heafilb.py` / `heagoal.py`,
+  registered under their dat stems (`Hea-strt` … `Hea-goal` — the stem
+  KEEPS the capitalisation and the hyphen: C builds the level name
+  from `gu.urole.filecode` + the level name, dungeon.c 1151-1152; the
+  module names drop the hyphen, the soko rule).  The registry import
+  list in `core/levels/__init__.py` carries all five.
+  - heatstrt: the 76x20 fragment (origin **(3,1)** MEASURED — the
+    valley / sanctum shape, the Python-floor-division ystart), the
+    `chance=10` P→. `replace_terrain` (the region arm, C 5060-5153 —
+    the mutation-checked gate), the lit region, the down stair, the
+    branch levregion, the neutral altar, the twelve doors, Hippocrates
+    (PM_HIPPOCRATES — OUTSIDE the port's player-type raise range, so
+    the quest leaders go through plain `des.monster`; the silver
+    dagger through the `inventory=` callback), the treasure chest,
+    the eight attendants, the whole-fragment non_diggable wall, the
+    six random traps, and the siege crowd (10 rabid rats / the giant
+    eel / the shark / the `;` + `D` + `S` class rows).
+  - healoca: the 31x10 fragment (origin **(25,7)** MEASURED), the
+    temple room + the chaos shrine altar, the four doors, the up / down
+    stairs, the non_diggable pocket, the fifteen random objects, the
+    six random traps, the underwater siege crowd.
+  - heafila / heafilb: the init-free mines fillers (the double
+    `level_init` pattern — see the lesson below), the random stairs /
+    objects / traps, the underwater crowds.
+  - heagoal: the 41x12 fragment (origin **(19,5)** MEASURED), the up
+    stair, the whole-fragment non_diggable wall, the Staff of
+    Aesculapius + the wand of lightning at the Cyclops' square, the
+    fifteen random objects, the six random traps, the siege crowd.
+- **The double-level_init lesson (NEW):** the quest dat files call
+  `des.level_init` TWICE — a solidfill first, then the mines style (the
+  upstream "kludge to init the level as a lit field" pattern, the
+  Kni-strt shape).  C runs BOTH (lspo_level_init 3846-3885 just
+  re-fills); the SECOND (mines) is the observable shape (mkmap through
+  `core.mkmap`), so the port DROPS the first solidfill call with a
+  note — the named divergence (a solidfill fill that mkmap
+  immediately overwrites).  Recorded in the three modules' docstrings.
+- **The class-glyph lesson (NEW):** C's `def_monsyms` maps `S` to the
+  SNAKE class and `;` to the EEL class (NOT the spider / snake the
+  dat-file reader expects) — the port's DEFCHARS IS C's table, so the
+  `des.monster("S")` / `des.monster(";")` rows are SNAKE / EEL;
+  pinned through the mlet counts (the test's class-row pins).
+- **The quest leaders are NOT mk_mplayer:** Hippocrates /
+  King Arthur / … are mons[] entries OUTSIDE the port's
+  archeologist..wizard player-type raise range (des.py 2613), so they
+  go through plain `des.monster` with the `inventory=` callback (the
+  port's `invent_carrying_monster` arm, des.py 2522-2541).
+- **No new SKIP rows** — the ledger stays 1688 / 426 (the altar
+  shrine halves + the oname personal names are the standing des.py
+  skips).
+- **Tests:** NEW `tests/test_quest_healer.py` — 35 pins (the registry,
+  the three fragments' byte-exactness through the `tests/_dat_tmp/`
+  copies, the MEASURED origins, the replace_terrain gate,
+  the stairs / lregions / altars / doors / non_diggable walls, the
+  quest leader + the inventory callback, the chests, the traps, the
+  object counts, the siege crowds + the class rows, the fila / filb
+  shapes, the end-to-end builds); 1 mutation check (the
+  `replace_terrain` chance gate: chance=100 FAILS the
+  all-P-left pin — unmasked).  Suite 3485 → **3522 green + 2
+  skipped**; mypy clean (264 files), flake8 + black clean.
+
 ## Wave 167: PLAN-SPLEV phase 7, §6 row 11 — Gehennom part 1 (valley + sanctum) (3485 green)
 
 **Why:** the row-11 wave, first half.  The Gehennom row is eleven dat

@@ -15,8 +15,10 @@ first) is IN PROGRESS -- rows 1-10 LANDED through Wave 166 (`bigrm-1 …
 … -4`, `castle`, `knox`, `soko1-1 … soko4-2`); row 11 (Gehennom) is
 PARTIALLY LANDED through Wave 167 (`valley` + `sanctum` -- the two
 solidfill-shaped files; the other nine need the mazegrid init +
-mazewalk + hell_tweaks, a phase-0/9 wave), row 12 (the Quest) is
-next.**
+mazewalk + hell_tweaks, a phase-0/9 wave); row 12 (the Quest) is
+PARTIALLY LANDED through Wave 168 (the Healer role's five programs
+`Hea-strt` … `Hea-goal`; the other twelve roles are the same shapes
+with different fragments / leaders / crowds).**
 Table.txt row 8, the one `XL`.
 This is the end-game of level work: the Big Room, the Gnomish Mines and
 their town, Sokoban, Medusa, the Castle, Gehennom, the Quest. It is a
