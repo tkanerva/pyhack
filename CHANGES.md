@@ -5,6 +5,66 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 172: PLAN-SPLEV phase 7, §6 row 12 part 4 — the Quest, the Caveman role (3605 green)
+
+**Why:** the fourth of the Quest row's thirteen roles — the same five
+shapes the Healer / Archeologist / Barbarian set, plus the row's first
+`align="coaligned", type="shrine"` altar (the standing SHRINE named
+skip), its first coordinate-less `des.stair("up")` (C's random arm),
+and the first `{class="h"}` HUMANOID / `{class="H"}` GIANT class rows.
+
+**What landed:**
+
+- **Five level programs** — `core/levels/cavstrt.py` / `cavloca.py` /
+  `cavfila.py` / `cavfilb.py` / `cavgoal.py`, registered under
+  `Cav-strt` … `Cav-goal` (the stem keeps the capitalisation + the
+  hyphen; the module name drops it: cavstrt).
+  - cavstrt: the 76x20 SPACE-PADDED fragment (origin **(3,1)**
+    MEASURED), the eight region rows (the whole-fragment unlit area,
+    the `temple` irregular room with filled=1, the six irregular
+    ordinary rooms), the down stair, the branch levregion, the locked
+    door, the `align="coaligned", type="shrine"` altar (AM_SPLEV_CO ->
+    the hero's alignment; the SHRINE arm is the standing named skip),
+    Shaman Karnov (leather armor spe 5 + club spe 5 through the
+    `inventory=` callback), the chest, the eight neanderthal guards,
+    the non_diggable wall, the two `pit` traps + four random traps,
+    the twelve siege bugbears, and `des.wallify()` (640 walls).
+  - cavloca: the 76x20 SPACE-PADDED fragment (longest stripped row
+    74), the two region rows, the locked door, the up / down stairs,
+    the fifteen random objects, the six random traps, and the 27
+    monster rows (13 placed bugbears + 4 random, the `{class="h"}`
+    HUMANOID row, the `{class="H"}` GIANT row, 3 placed hill giants +
+    4 random, the closing `{class="H"}`); `des.wallify()` (387 HWALL /
+    61 VWALL around 594 ROOM).
+  - cavfila / cavfilb: the double-`level_init` mines fillers (first
+    solidfill dropped with a note) — the mines init carries NO `lit`
+    (C's BOOL_RANDOM -> rn2(2)), so the port omits it; `bg=" "`,
+    `walled=true` (441 HWALL / 76 VWALL around 568 ROOM); 7 / 12
+    objects, 4 traps, 5 bugbears + 1 'h' + 1 hill giant / 4 bugbears
+    + 2 'h' + 2 hill giants.
+  - cavgoal: the 76x20 SPACE-PADDED fragment (longest stripped row
+    56), the lit region, the coordinate-less `des.stair("up")` (C's
+    random arm -> seeded (24,7)), the non_diggable wall, the Sceptre
+    of Might (a blessed +0 mace — the oname standing skip), 14 random
+    objects, the ASLEEP Chromatic Dragon on the mace square
+    (`asleep=1`), the three shriekers, and `des.wallify()` (118
+    walls).
+- Tests: NEW `tests/test_quest_cav.py` — 35 pins.  Suite **3605
+  green + 23 skipped** (the three Cav byte-exact gates skip without
+  the `_dat_tmp` copies; with them 3608 run); mypy clean (282 files),
+  flake8 + black clean.
+- Mutation checks (all caught): the altar align coaligned -> chaos;
+  the strt / loca / goal `wallify()` dropped (640 / 448 / 118 -> 0);
+  the strt pit type dropped; the strt temple `irregular` False; the
+  closing `{class="H"}` row dropped (GIANT 9 -> 8); the `{class="h"}`
+  row dropped; the dragon `asleep=0`; the goal stair given an
+  explicit coordinate; the artefact `buc=cursed`; the fila
+  `walled=False`; and the fila mines init given an explicit `lit=0`
+  (the rng stream shifts: 441 -> 412 HWALL).
+- Housekeeping: the working tree was CLEAN at session start (no dead
+  round to recover); the probe + the `_dat_tmp` copies were moved to
+  `.trash`.
+
 ## Wave 171: PLAN-SPLEV phase 7, §6 row 12 part 3 — the Quest, the Barbarian role (3573 green)
 
 **Why:** the third of the Quest row's thirteen roles -- the same five
