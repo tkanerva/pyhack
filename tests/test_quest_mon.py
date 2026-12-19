@@ -226,6 +226,9 @@ def test_strt_temple_region_and_altar():
     tile = w.map.tile_at((29, 10))
     assert tile.typ == TerrainType.ALTAR
     assert tile.altarmask == 0
+    # the dat row carries NO ``filled``: the temple room's needfill
+    # stays 0 (the Kni-strt throne row's filled=2 is the contrast).
+    assert temples[0].needfill == 0
 
 
 def test_strt_doors():
@@ -311,6 +314,11 @@ def test_strt_pinned_objects():
     assert len(tins) == 1
     assert tins[0].pos == (30, 10)
     assert tins[0].quan == 2
+    # the montype arm's observable (C's tin/spinach nonpmobj arm,
+    # sp_lev.c 3683-3688 via _montype_fields): the spinach tin is
+    # spe 1 (C: spe = 1 for spinach), corpsenm stays NON_PM.
+    assert tins[0].spe == 1
+    assert tins[0].corpsenm == -1
     rations = [i for i in _items(w) if i.otyp == int(O.FOOD_RATION)]
     assert len(rations) == 1
     assert rations[0].pos == (47, 5)
@@ -353,23 +361,29 @@ def test_loca_stairs():
 
 def test_loca_tin_and_engraving():
     """The blessed spinach tin (quantity 2) at the seeded
-    negated-mapchar-filtered pick (31,10) with the Elbereth engraving
-    on the SAME square (the ``:rndcoord(0)`` pick -- the flag FALSE,
-    the Wave-171 correction)."""
+    negated-mapchar-filtered pick with the Elbereth engraving on the
+    SAME square (the ``:rndcoord(0)`` pick -- the flag FALSE, the
+    Wave-171 correction)."""
     w, _des = _build(monloca)
     # the seeded random objects can carry a plain tin too -- the
     # PROGRAM's tin is the one at the pick square, carrying the
-    # Elbereth engraving (the dat's own anti-xorn marker).
-    tins = [i for i in _items(w) if i.otyp == int(O.TIN) and i.pos == (31, 10)]
+    # Elbereth engraving (the dat's own anti-xorn marker).  The
+    # ``selection.negate()`` pick is ABSOLUTE and the seeded pick
+    # (1,18) falls OUTSIDE the fragment (xstart 3): its
+    # cvt_to_relcoord pair (-2,18) carries a negative x, which C's
+    # get_location (1225-1256) reads as the RANDOM-location arm --
+    # the faithful landing is the map corner (78,20) (MEASURED).
+    tins = [i for i in _items(w) if i.otyp == int(O.TIN) and i.pos == (78, 20)]
     assert len(tins) == 1
     assert tins[0].quan == 2
+    assert tins[0].blessed
     engrs = [
         (x, y, engr_at(w.map, x, y).text)
         for y in range(w.map.height)
         for x in range(w.map.width)
         if engr_at(w.map, x, y) is not None
     ]
-    assert engrs == [(31, 10, "Elbereth")]
+    assert engrs == [(78, 20, "Elbereth")]
 
 
 def test_loca_objects_traps_and_crowd():

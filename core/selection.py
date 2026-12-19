@@ -347,12 +347,16 @@ class Selection:
         for x in range(out.wid):
             for y in range(out.hei):
                 out.setpoint(x, y, 0 if out.getpoint(x, y) else 1)
-        # C's selection_not settles the dirty bounds with a FULL
-        # recalc; the port's setpoint cache cannot see the flipped
-        # 0->1 points (only 1->0 sets bounds_dirty), so force the
-        # recalc -- WITHOUT it a negated FULL selection answers an
-        # EMPTY bounds rect and every later walk reads zero points
-        # (the Wave-174 Mon-loca tinplace bug).
+        # C's selection_not (selvar.c 210-221) ends with
+        # selection_getbounds, which RECALCULATES whenever bounds_dirty
+        # is set -- and C's selection_setpoint (selvar.c 201-205) marks
+        # the bounds dirty on a 1->0 flip.  The port's setpoint cache
+        # only marks dirty on a 1->0 flip too, but a flip of a FULL
+        # selection turns every point 1->0 and the LAST such flip
+        # leaves the box covering only that one square; C's recalc
+        # rescans the whole map instead.  Force the same full recalc
+        # (the Wave-174 Mon-loca tinplace bug: the negated selection
+        # answered an empty bounds rect).
         out.bounds_dirty = True
         out.getbounds()
         return out

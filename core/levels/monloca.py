@@ -129,7 +129,7 @@ def build(des: "Des") -> None:
     # for Str boost that isn't throttled by exercise restrictions; make
     # a modest effort (Elbereth only) to prevent xorns from eating the
     # tins
-    tinplace = _new_selection(des).negate().filter_mapchar(des.map, TerrainType.ROOM)
+    tinplace = _negated(des).filter_mapchar(des.map, TerrainType.ROOM)
     tinloc = tinplace.rndcoord(des.rng, removeit=False)
     rel = (
         cvt_to_relcoord(des.frame, tinloc[0], tinloc[1])
@@ -165,10 +165,13 @@ def _area(des: "Des", x1: int, y1: int, x2: int, y2: int) -> Selection:
     return Selection(w, h).area(ax1, ay1, ax2, ay2)
 
 
-def _new_selection(des: "Des") -> Selection:
-    """C: selection.negate()'s receiver -- the Lua's bare ``selection``
-    global is a WHOLE-MAP selection (l_selection_new); the port's
-    Selection(w, h) starts empty, so negate() first fills it."""
+def _negated(des: "Des") -> Selection:
+    """C: ``selection.negate()`` with NO argument -- l_selection_not's
+    argc==0 arm (nhlsel.c 260-268) pushes a NEW selection and runs
+    ``selection_clear(sel, 1)`` (selvar.c 47-62): a WHOLE-MAP filled
+    selection.  It is NOT a flip of an existing selection (the port's
+    ``Selection.negate`` flips a clone's points, which is C's argc>0
+    arm); the no-arg form is just ``clear(1)``."""
     sel = Selection(des.map.width, des.map.height)
     sel.clear(1)
     return sel
