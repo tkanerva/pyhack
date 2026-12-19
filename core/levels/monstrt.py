@@ -24,7 +24,9 @@ Lua -> Python notes:
     xstart = 2 + ((78 - 2 - 76) // 2) = 2 -> EVEN -> the Wave-158
     odd-bump -> 3; ystart = 2 + ((20 - 2 - 20) // 2) = 2 + (-1) = 1
     (PYTHON FLOOR DIVISION of a negative -- 1 is ODD, no bump).  The
-    final origin is (3, 1) -- MEASURED.  Every Lua coordinate is
+    final origin is (3, 1) by the hand derivation, but the MEASURED
+    origin is (1, 1) (the probe: the xstart lands on the 77-wide frame
+    -- the lspo_map clamping arm).  Every Lua coordinate is
     FRAGMENT-RELATIVE.
 
   - The registry key KEEPS the dat stem's case (``Mon-strt``); the

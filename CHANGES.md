@@ -5,6 +5,74 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 174: PLAN-SPLEV phase 7, §6 row 12 part 6 — the Quest, the Monk role + the Selection.negate fix (3672 green)
+
+**Why:** the sixth of the Quest row's thirteen roles — the same five
+shapes the Healer / Archeologist / Barbarian / Caveman / Knight set.
+The wave also surfaced (and fixed) a latent ``Selection.negate``
+bounds bug the Mon-loca tinplace pick exposed.
+
+**What landed:**
+
+- **Five level programs** — `core/levels/monstrt.py` / `monloca.py` /
+  `mongoal.py` / `monfila.py` / `monfilb.py`, registered under
+  `Mon-strt` … `Mon-goal`:
+  - monstrt: the single solidfill `level_init` (NO second init — the
+    Kni-strt double-init lesson does NOT apply), the 76x20 fragment
+    (origin **(1,1)** MEASURED — the hand derivation says (3,1); the
+    xstart lands on the 77-wide frame), the two `replace_terrain`
+    chance-10 forest gates (the Bar-strt region-form shape), the
+    `spacelocs = selection.floodfill(05,04)` + the `:rndcoord(1)`
+    removeit picks (the dart traps + the 8 earth elementals + the 4
+    xorns), the `des.terrain({05,04}, ".")` arrival write, the branch
+    levregion, the temple table row (NO `filled` — the needfill pin),
+    the unaligned altar (AM_NONE), the Grand Master (robe spe 6 — NO
+    chest), the eight positional-form abbot guards, the non_diggable
+    wall (532 squares), the spinach tin (quantity 2 — the spe-1
+    nonpmobj observable) + the food rations (quantity 4).
+  - monloca: the double-`level_init` mines shell (`fg="L"`, `lit=0`),
+    the 76x21 fragment (origin **(3,0)** MEASURED), the lit area, the
+    coordinate-less up / down stairs, the whole-fragment non_diggable
+    wall, 15 objects, the `selection.negate():filter_mapchar('.')` tin
+    pick (C's NO-ARG `l_selection_not` arm — a whole-map `clear(1)`,
+    NOT a flip; the seeded pick (1,18) falls OUTSIDE the fragment so
+    its negative relative x takes C's get_location RANDOM arm and the
+    faithful landing is the map corner **(78,20)** — MEASURED), the
+    Elbereth engraving on the same square, 6 traps, the 14 + 9 crowd.
+  - mongoal: the single mines `level_init` (`fg="L"`, `lit=0`), the
+    26x11 fragment (origin **(27,5)**), the `math.random(1, #place)`
+    pick (1-based; the unlit region row's litstate rn2(2) draws FIRST,
+    so the pick MOVES between seeds — the two-seed guard), the Eyes of
+    the Overworld (a blessed +0 lens strip — the oname standing skip),
+    Master Kaen + the unaligned altar on the picked square, the 4 fire
+    + 2 random traps, the 9 + 9 crowd.
+  - monfila / monfilb: the six-room no-`level_init` fillers (the
+    Arc-fila shape) with the 'E' (ELEMENTAL) / 'X' (XORN) class rows
+    swapped between the pair.
+- **`core/selection.py`** — `Selection.negate` now forces a full
+  bounds recalc after the flip loop (C's `selection_not` ends with
+  `selection_getbounds`, which recalculates when dirty; the port's
+  setpoint cache only marks dirty on a 1→0 flip, so a negated FULL
+  selection answered an EMPTY bounds rect — the Wave-174 Mon-loca
+  bug).  The `test_negate_flips_every_point_of_a_clone` pin still
+  passes (the recalc is a no-op there).
+- Tests: NEW `tests/test_quest_mon.py` — 34 pins (+ the 3 byte-exact
+  gates).  Suite **3672 green + 29 skipped**; mypy clean (295 files),
+  flake8 + black clean; ledger UNCHANGED (1689 rows / 426 tokens — no
+  new SKIP rows; the wave added none).
+- Mutation checks (all caught, restored afterwards): the goal's
+  `math.random` pick made constant (the two-seed pin fails); the goal
+  unlit region row dropped (the lit-count pin); the goal fire traps ->
+  random; the goal altar dropped; the strt first forest gate dropped;
+  the strt `rndcoord` removeit flag off (the dart positions move);
+  the strt altar noalign -> law; the Grand Master inventory dropped;
+  the tin montype dropped (the strengthened spe-1 pin catches it);
+  half the abbot guards dropped; the strt temple `filled=2` added (the
+  needfill pin catches it); the loca xorn crowd one short; the fila
+  'X' class row -> earth elemental.
+- Housekeeping: docs in the same commit (PLAN-SPLEV header, done/README
+  row, HANDOFF §2-§5); the throwaway probe moved to `.trash`.
+
 ## Wave 173: PLAN-SPLEV phase 7, §6 row 12 part 5 — the Quest, the Knight role, and the mk_mplayer arm (3638 green)
 
 **Why:** the fifth of the Quest row's thirteen roles — the same five

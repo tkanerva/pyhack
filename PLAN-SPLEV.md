@@ -16,13 +16,14 @@ first) is IN PROGRESS -- rows 1-10 LANDED through Wave 166 (`bigrm-1 …
 PARTIALLY LANDED through Wave 167 (`valley` + `sanctum` -- the two
 solidfill-shaped files; the other nine need the mazegrid init +
 mazewalk + hell_tweaks, a phase-0/9 wave); row 12 (the Quest) is
-PARTIALLY LANDED through Wave 173 (the Healer role's five programs
+PARTIALLY LANDED through Wave 174 (the Healer role's five programs
 `Hea-strt` … `Hea-goal`, the Archeologist's `Arc-strt` … `Arc-goal`,
 the Barbarian's `Bar-strt` … `Bar-goal`, the Caveman's `Cav-strt` …
-`Cav-goal` and the Knight's `Kni-strt` … `Kni-goal`; the Knight's
-`des.monster({id="knight"})` guards ported the create_monster
-mk_mplayer arm as `core/mplayer.py`; the other eight roles are
-the same shapes with different fragments / leaders / crowds).**
+`Cav-goal`, the Knight's `Kni-strt` … `Kni-goal` and the Monk's
+`Mon-strt` … `Mon-goal`; the Knight's `des.monster({id="knight"})`
+guards ported the create_monster mk_mplayer arm as `core/mplayer.py`;
+the other seven roles are the same shapes with different fragments /
+leaders / crowds).**
 Table.txt row 8, the one `XL`.
 This is the end-game of level work: the Big Room, the Gnomish Mines and
 their town, Sokoban, Medusa, the Castle, Gehennom, the Quest. It is a

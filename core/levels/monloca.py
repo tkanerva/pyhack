@@ -22,22 +22,29 @@ Lua -> Python notes:
     The string form CENTRES it: xstart = 2 + ((78 - 2 - 76) // 2) = 2
     -> EVEN -> the Wave-158 odd-bump -> 3; ystart = 2 + ((20 - 2 - 21)
     // 2) = 2 + (-3 // 2) = 2 + (-1) = 1 (PYTHON FLOOR DIVISION of a
-    negative -- 1 is ODD, no bump; the Wave-167 lesson).  The final
-    origin is (3, 1) -- MEASURED.  Every Lua coordinate is
-    FRAGMENT-RELATIVE.
+    negative -- 1 is ODD, no bump; the Wave-167 lesson).  The hand
+    derivation says (3, 1); the MEASURED origin is (3, 0) (the probe --
+    the ystart clamping arm runs after the bump).  Every Lua
+    coordinate is FRAGMENT-RELATIVE.
 
   - The registry key KEEPS the dat stem's case (``Mon-loca``); the
     module name drops the hyphen (the soko rule): monloca.
 
-  - ``selection.negate():filter_mapchar('.')``: a whole-map NEW
-    selection (l_selection_new), flipped square by square, then kept
-    where the tile matches the '.' map char (ROOM) -- the negation and
-    the filter draw NOTHING.  ``:rndcoord(0)`` is the METHOD form but
-    its removeit flag reads FALSE (the flag is the ARG, not the method
-    -- Wave 171's correction: only a truthy arg 2 removes).  The pick
-    is ABSOLUTE: convert back through ``cvt_to_relcoord`` before the
-    relative ``coord=`` des calls (the tin + its engraving share the
-    square).
+  - ``selection.negate():filter_mapchar('.')``: C's l_selection_not
+    NO-ARG arm (nhlsel.c 260-268) -- a NEW whole-map selection with
+    ``selection_clear(sel, 1)`` (selvar.c 47-62), NOT a flip of an
+    existing selection; the port's ``_negated`` is ``clear(1)`` (the
+    Wave-174 correction: the first port flipped a filled selection to
+    EMPTY).  The filter keeps the '.' (ROOM) squares and draws NOTHING.
+    ``:rndcoord(0)`` is the METHOD form but its removeit flag reads
+    FALSE (the flag is the ARG, not the method -- Wave 171's
+    correction: only a truthy arg 2 removes).  The pick is ABSOLUTE:
+    convert back through ``cvt_to_relcoord`` before the relative
+    ``coord=`` des calls (the tin + its engraving share the square).
+    The seeded pick (1,18) falls OUTSIDE the fragment (xstart 3), so
+    its relative pair (-2,18) carries a negative x -- C's
+    get_location (1225-1256) reads that as the RANDOM-location arm and
+    the faithful landing is the map corner (78,20) (MEASURED).
 
   - The tin's ``montype="spinach"`` (the corpusenm arm, C create_object
     3668-3731) and ``quantity=2`` / ``buc="blessed"`` are the port's
