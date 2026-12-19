@@ -21,7 +21,7 @@ Lua -> Python notes:
   - The registry key KEEPS the dat stem's case (``Hea-strt``): C builds
     the level name from ``gu.urole.filecode`` ("Hea") + the level name
     (dungeon.c 1151-1152), and the quest dat stems are capitalised.
-    The module name drops the hyphen (the soko rule): heatstrt.
+    The module name drops the hyphen (the soko rule): heastrt.
 
   - The ``chance=10`` replace_terrain is C's own region arm
     (lspo_replace_terrain 5060-5153): the region's corners go through

@@ -68,7 +68,7 @@ def build_level(world: World, map_: Map, rng: Any, name: str = "bigrm-1") -> Des
         heafila,
         heagoal,
         healoca,
-        heatstrt,
+        heastrt,
         knox,
         medusa1,
         medusa2,

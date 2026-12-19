@@ -1,7 +1,7 @@
 """PLAN-SPLEV phase 7, §6 row 12: the Healer's quest levels.
 
 The pins for ``dat/Hea-strt.lua`` / ``Hea-loca.lua`` / ``Hea-goal.lua``
-(``core/levels/heatstrt.py`` / ``healoca.py`` / ``heagoal.py``): the
+(``core/levels/heastrt.py`` / ``healoca.py`` / ``heagoal.py``): the
 registry, the fragments' byte-exactness (through the Lua copies under
 ``tests/_dat_tmp/``), the frame origins (MEASURED -- the probe, never
 derived), the replace_terrain gate, the lit regions, the stairs, the
@@ -34,7 +34,7 @@ from core.levels import (
     heafila,
     healoca,
     heagoal,
-    heatstrt,
+    heastrt,
 )  # noqa: F401  (the registry pin)
 from core.monst_defs import AM_CHAOTIC, AM_NEUTRAL
 from core.objects import O
@@ -97,7 +97,7 @@ def test_registry_carries(name):
 
 @pytest.mark.parametrize(
     "mod,name",
-    [(heatstrt, "Hea-strt.lua"), (healoca, "Hea-loca.lua"), (heagoal, "Hea-goal.lua")],
+    [(heastrt, "Hea-strt.lua"), (healoca, "Hea-loca.lua"), (heagoal, "Hea-goal.lua")],
 )
 @pytest.mark.skipif(
     not (TMP / "Hea-strt.lua").exists(),
@@ -126,7 +126,7 @@ def test_fragment_byte_exact(mod, name):
 
 @pytest.mark.parametrize(
     "mod,origin",
-    [(heatstrt, (3, 1)), (healoca, (25, 7)), (heagoal, (19, 5))],
+    [(heastrt, (3, 1)), (healoca, (25, 7)), (heagoal, (19, 5))],
 )
 def test_fragment_origin(mod, origin):
     """The MEASURED origin (the probe's dump, the Wave-167 rule:
@@ -143,7 +143,7 @@ def test_fragment_origin(mod, origin):
 def test_strt_origin_and_frame():
     """The 76x20 fragment at origin (3,1) (the valley / sanctum shape:
     the Python-floor-division ystart)."""
-    w, des = _build(heatstrt, b"strt-frame")
+    w, des = _build(heastrt, b"strt-frame")
     assert (des.frame.xstart, des.frame.ystart) == (3, 1)
     assert (des.frame.xsize, des.frame.ysize) == (76, 20)
 
@@ -153,7 +153,7 @@ def test_strt_replace_terrain():
     SOME P->. conversions and SOME P squares left (the gate is live --
     the boundary-preset rule's counterpart: an all-or-nothing fill
     would mask the gate)."""
-    w, _des = _build(heatstrt, b"strt-terrain")
+    w, _des = _build(heastrt, b"strt-terrain")
     pools = 0
     for y in range(2, 19):  # fragment rows 1..17 (origin y=1)
         for x in range(4, 78):  # fragment cols 1..74 (origin x=3)
@@ -166,7 +166,7 @@ def test_strt_replace_terrain():
 def test_strt_stair_and_lregion():
     """The down stair at fragment (37,9) -> absolute (40,10); the
     branch levregion at fragment (4,12) -> absolute (7,13)."""
-    w, des = _build(heatstrt, b"strt-stair")
+    w, des = _build(heastrt, b"strt-stair")
     stair = [s for s in w.stairs if not s.up]
     assert len(stair) == 1
     assert stair[0].pos == (40, 10)
@@ -180,7 +180,7 @@ def test_strt_altar():
     """The neutral altar at fragment (32,9) -> absolute (35,10): the
     ALTAR terrain + the AM_NEUTRAL mask (the type="altar" half; the
     shrine half is the standing named skip)."""
-    w, _des = _build(heatstrt, b"strt-altar")
+    w, _des = _build(heastrt, b"strt-altar")
     tile = w.map.tile_at((35, 10))
     assert tile.typ == TerrainType.ALTAR
     assert tile.altarmask & AM_NEUTRAL, tile.altarmask
@@ -189,7 +189,7 @@ def test_strt_altar():
 def test_strt_doors():
     """The twelve doors: fragment (24,10) -> absolute (27,11) locked,
     (26,8) -> (29,9) closed, (50,10) -> (53,11) locked."""
-    w, _des = _build(heatstrt, b"strt-doors")
+    w, _des = _build(heastrt, b"strt-doors")
     # fragment (24,10) -> absolute (27,11): locked
     tile = w.map.tile_at((27, 11))
     assert tile.typ in (TerrainType.DOOR, TerrainType.SDOOR)
@@ -207,7 +207,7 @@ def test_strt_doors():
 def test_strt_non_diggable():
     """The whole-fragment non_diggable wall: area(0,0,75,19) ->
     absolute (3,1)-(78,20)."""
-    w, _des = _build(heatstrt, b"strt-nd")
+    w, _des = _build(heastrt, b"strt-nd")
     nd = [
         (x, y)
         for y in range(w.map.height)
@@ -223,7 +223,7 @@ def test_strt_quest_leader():
     """Hippocrates at fragment (37,10) -> absolute (40,11), carrying
     his silver dagger (the inventory callback), with the treasure
     chest on the same square."""
-    w, _des = _build(heatstrt, b"strt-leader")
+    w, _des = _build(heastrt, b"strt-leader")
     hippo = [m for m in _mons(w) if m.name == "Hippocrates"]
     assert len(hippo) == 1
     assert hippo[0].pos == (40, 11)
@@ -237,7 +237,7 @@ def test_strt_quest_leader():
 def test_strt_attendants_and_traps():
     """The eight attendants + the six random traps + the siege crowd's
     named rows (10 rabid rats, the giant eel, the shark)."""
-    w, _des = _build(heatstrt, b"strt-crowd")
+    w, _des = _build(heastrt, b"strt-crowd")
     names = [m.name for m in _mons(w)]
     assert names.count("attendant") == 8
     assert names.count("rabid rat") == 10
@@ -251,7 +251,7 @@ def test_strt_class_rows():
     (DRAGON) + the five 'S' (SNAKE -- C's def_monsyms maps 'S' to the
     snake class, NOT the spider) -- the class glyph form (the
     Wave-163 arm)."""
-    w, _des = _build(heatstrt, b"strt-classes")
+    w, _des = _build(heastrt, b"strt-classes")
     from core.monst import MonsterClass
 
     def _count(mlet):
