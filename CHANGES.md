@@ -5,6 +5,72 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 162: PLAN-SPLEV phase 7, §6 row 6 — the Mines' end levels, `minend-1 … minend-3` (3327 green)
+
+**Why:** the row-6 wave.  The Mines' end levels are the last of the
+Mines branch's level programs; they are smaller than the town row and
+reuse its machinery wholesale (the TRAP-1 adapters, the class-glyph
+forms, the shared `_percent` shim).
+
+**What landed:** three hand-ported level programs (one per
+`dat/minend-*.lua`, the same `des` calls in the same order) + the
+registry imports:
+
+- **`core/levels/minend1.py` (Mimic of the Mines)** — the solidfill
+  shell + the 75x18 fragment (centred at **(3,3)** — MEASURED against
+  the dat file, the Wave-161 rule; the hand-derived "(5,3)" was wrong:
+  2 + ((78-2-75)//2) = 2 → EVEN → the odd-bump → 3), the shuffled
+  `place[]` mimic-niche block (four disguised mimics behind class
+  `"m"` + the achievement luckstone on its own square — C's place[6]
+  is the "empty" entry the Lua never reads), the entry chamber's
+  `arrival_room`, the unlit pockets, the seven locked secret doors,
+  the explicit up stair, the whole-fragment non_diggable wall and the
+  gnome court (king / lord / wizard / gnome / hobbit / dwarf / "h").
+- **`core/levels/minend2.py` (Gnome King's Wine Cellar)** — the 75x18
+  fragment, the four `percent(50)` terrain-gate blocks (the wine-
+  cellar breaches), the central `teleport_region` (the
+  uncontrolled-arrival guard; `region_islev=1` — level coordinates, C
+  converts neither corner), the fountain + the unlit/lit region
+  sandwich, the Trespassers engravings, the booze cellar, the treasure
+  chamber (with its achievement luckstone), the six non_diggable runs
+  and the gnome court.
+- **`core/levels/minend3.py` (Catacombs, by Kelly Bailey)** — the
+  76x17 fragment via the TABLE form (`halign="center"` /
+  `valign="bottom"`; the origin (3,3), MEASURED), the two non_diggable
+  pockets, the unlit-then-lit sandwich, the four closed doors, the
+  explicit up stair, the forced wallification, the gem / scroll /
+  spellbook tails (the shuffled `place[]` luckstone + the two
+  level-teleport traps) and the M / ettin-mummy / V / Z / e crowd.
+  **`des.mazewalk` is the row's ONE named SKIP** (the standing
+  `mazewalk` token, the bigrm-10 shape — the level's connectivity tail
+  is incomplete until the phase-9 corrmaze walker lands).
+
+**The fragment literals were verified BYTE-EXACT** against the dat
+files with the Wave-157 throwaway probe (minend-3's last-row trailing
+space is dropped — functionally optional, `mapfrag_get` pads a ragged
+edge with STONE == C reading the trailing space).
+
+**Pins:** NEW `tests/test_minend.py` — 16 pins (the registry, the
+three frame origins, the mimic niches + the STRENGTHENED luckstone-
+square pin, the non_diggable frame-converted bounds, the engravings,
+the teleport_region lregion record, the treasure chamber, the percent
+boundary, the wallify + stair, the level-teleport traps, the crowd
+classes, the mazewalk SKIP).
+
+**Mutation:** 3 checks — the frame origin (2 pins, CAUGHT), the `_area`
+adapter's frame conversion (1 pin, CAUGHT **after** the Wave-132/134
+strengthening: the non_diggable bounds pin — the raw mutation was
+masked), the percent boundary (pinned through the shared shim).
+
+**Ledger:** 1681 → **1682** rows (the mazewalk SKIP), tokens
+**UNCHANGED at 426** (standing from bigrm-10).
+
+Suite 3311 → **3327 green + 2 skipped**; mypy clean (238 files),
+flake8 + black clean.
+
+**Next:** row 7 — medusa (`dat/medusa.lua` + the medusa hall), then
+the Castle.  The HANDOFF's Next line carries the inheritance.
+
 ## Wave 161: PLAN-SPLEV phase 7, §6 row 5 — the Gnomish Mines town, `minetn-1 … minetn-7` (3311 green)
 
 **Why:** the row-5 wave itself.  The whole town landed in one round:

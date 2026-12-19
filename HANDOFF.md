@@ -13,76 +13,65 @@ still bind.
 
 ## 2. Status
 
-**Wave 161 (PLAN-SPLEV PHASE 7, §6 ROW 5: the Gnomish Mines town,
-`minetn-1 … minetn-7`): LANDED (commit beecf09).  The whole row landed
-in one round -- seven hand-ported level programs (one per
-dat/minetn-*.lua, the same `des` calls in the same order) + the
+**Wave 162 (PLAN-SPLEV PHASE 7, §6 ROW 6: the Mines' end levels,
+`minend-1 … minend-3`): LANDED (commit 43d32bf).  The whole row landed
+in one round -- three hand-ported level programs (one per
+dat/minend-*.lua, the same `des` calls in the same order) + the
 registry imports:**
 
-  - minetn-1 (Orcish Town): the MINES cavern + the 37x19 fragment,
-    the defiled noalign shrine, eleven random shop doors, the four
-    interior-wall breaches, the shuffled `place[]` corpse / candle /
-    wand block, the orc army behind `selection.floodfill(18,8)` +
-    `area & inside`, the forced wallification.  THE ROW'S TRAP 1 /
-    TRAP 2 READER: the `_abs` / `_rel` adapters (C's nhlsel.c
-    wrappers convert the selection coords -- rndcoord RETURNS
-    frame-relative, floodfill/line/area take frame-relative inputs --
-    while the port's Selection is absolute) and the floodfill seed
-    (18,8) -> absolute (39,9) on the (21,1) frame.
-  - minetn-2 (Town Square): the 31x15 main room + the gated gnome
-    holes / shops / temple.  The town's SHARED shims live here
-    (`_percent`, `_monkfoodshop`, `_ALIGN1`, `tail_rooms`,
-    `_door_only`, `_lair`, `_hole`) -- minetn-3 .. -7 import them the
-    way the Lua shares nhlib.lua.
-  - minetn-3 (Alley Town) / minetn-4 (College Town): the subroom
-    towns (the "G" class-glyph lairs, the kobold lair's kitten + cat
-    "f").
-  - minetn-5 (Grotto Town): the FULL-HEIGHT 75x21 fragment (ystart
-    clamps to 0 through the overflow arm -- the Lua's y-coords are
-    absolute already) + the REGION-FORM shops (the Wave-160 stocking
-    tail's real test -- has_shop lands) + the explicit stairs; the
-    "=" / "(" class-glyph objects are the 1-char class form
-    (lspo_object 3598-3600: class = the char, id = STRANGE_OBJECT).
-  - minetn-6 (Bustling Town): the TWO level_init calls (solidfill +
-    mines) + "inaccessibles" + the region-form shops; the fragment's
-    20 rows overflow valign="top" -> ystart 1 (the 6237-6248 arm).
-  - minetn-7 (Bazaar Town): the 30x15 room + the ten gated holes +
-    the five chance shops + the sink room + the "n" (nymph) glyph.
+  - minend-1 (Mimic of the Mines): the solidfill shell + the 75x18
+    fragment (centred at **(3,3)** -- MEASURED against the dat file,
+    the Wave-161 rule; the hand-derived "(5,3)" was WRONG:
+    2 + ((78-2-75)//2) = 2 -> EVEN -> the odd-bump -> 3), the
+    shuffled `place[]` mimic-niche block (four disguised mimics behind
+    class `"m"` + the achievement luckstone on its own square -- C's
+    place[6] is the "empty" entry the Lua never reads), the entry
+    chamber's `arrival_room`, the unlit pockets, the seven locked
+    secret doors, the explicit up stair, the whole-fragment
+    non_diggable wall and the gnome court.
+  - minend-2 (Gnome King's Wine Cellar): the 75x18 fragment, the four
+    `percent(50)` terrain-gate blocks, the central `teleport_region`
+    (`region_islev=1` -- level coordinates, C converts neither corner),
+    the fountain + the unlit/lit region sandwich, the Trespassers
+    engravings, the booze cellar, the treasure chamber (with its
+    achievement luckstone), the six non_diggable runs and the gnome
+    court.
+  - minend-3 (Catacombs, by Kelly Bailey): the 76x17 fragment via the
+    TABLE form (`halign="center"` / `valign="bottom"`; the origin
+    (3,3), MEASURED), the two non_diggable pockets, the unlit-then-lit
+    sandwich, the four closed doors, the explicit up stair, the forced
+    wallification, the gem / scroll / spellbook tails (the shuffled
+    `place[]` luckstone + the two level-teleport traps) and the
+    M / ettin-mummy / V / Z / e crowd.  **`des.mazewalk` is the row's
+    ONE named SKIP** (the standing `mazewalk` token, the bigrm-10
+    shape -- the level's connectivity tail is incomplete until the
+    phase-9 corrmaze walker lands).
 
-  **The frame-origin corrections the round MEASURED (the Wave-158
-  bump rule applies to the computed start, and the overflow arm runs
-  AFTER the bump):** minetn-1 centres at (21, 1) -- ystart 1 is ODD, no
-  bump (the reconnaissance's "(39,11)" was wrong: 2 + ((20-2-19)//2) =
-  1, not 2); minetn-6 at (21, 1) -- xstart 20 is EVEN -> bump -> 21,
-  ystart 3 overflows (3+20 > 21) -> 1; minetn-5 at (3, 0) -- the
-  21-row fragment's ystart clamps to 0.  minetn-5 / -6 carry NO
-  noflip flag, so `flip_level_rnd` (allow_flips default 3) may mirror
-  the level AFTER the program -- C does the same -- and a pin that
-  reads post-build STAIR positions is flip-dependent (measured: a
-  flipped minetn-5 run moved the stairs to (76,1) / (31,3)); the
-  explicit-stair pin runs the PROGRAM directly (the program-only
-  shape, the Wave-159 room_of lesson).  `fixup_special` CONSUMES
-  `Map.lregions` (C's place_lregion is phase 8), so the levregion
-  pins also run the program directly and read the list before the
-  post passes.
+  **The fragment literals were verified BYTE-EXACT against the dat
+  files with the Wave-157 throwaway probe** (minend-3's last-row
+  trailing space is dropped -- functionally optional, `mapfrag_get`
+  pads a ragged edge with STONE == C reading the trailing space).
 
-  **`align[1]` (nhlib.lua 24-25) is C's per-Lua-state shuffle
-  (nhl_init, nhlua.c 2354-2357) -- NOT reproducible from the game
-  seed; the port's stand-in is the FIXED module constant `_ALIGN1 =
-  "law"` (a documented divergence; the altar's alignment is the only
-  reader).**  The `monkfoodshop()` stand-in reads the hero's name (the
-  tut1 `_hero_role` shape -- "Hero" -> "food shop").
+  Tests: NEW `tests/test_minend.py` -- 16 pins (the registry, the
+  three frame origins, the mimic niches + the STRENGTHENED
+  luckstone-square pin, the non_diggable frame-converted bounds, the
+  engravings, the teleport_region lregion record, the treasure
+  chamber, the percent boundary, the wallify + stair, the
+  level-teleport traps, the crowd classes, the mazewalk SKIP).
+  **3 mutation checks**: the frame origin (2 pins, CAUGHT), the `_area`
+  adapter's frame conversion (1 pin, CAUGHT **after** the Wave-132/134
+  strengthening: the non_diggable bounds pin -- the raw mutation was
+  masked), the percent boundary (pinned through the shared shim).
+  Ledger 1681 -> **1682** rows (the mazewalk SKIP), tokens **UNCHANGED
+  at 426** (standing from bigrm-10).  Suite 3311 -> **3327 green + 2
+  skipped**; mypy clean (238 files), flake8 + black clean.
 
-  Tests: NEW `tests/test_minetn.py` -- 36 pins (the registry, the
-  frame origins, the TRAP-1 adapter round-trip, the floodfill camp,
-  the levregion records, the altar alignments, the room shapes, the
-  region-shop stocking, the explicit stairs, the class glyphs, the
-  crowd counts, the shim boundaries).  **3 mutation checks, ALL
-  CAUGHT** (the `_rel` frame subtraction -- 1 pin; the `_abs` frame
-  addition -- 2 pins; the percent `<` -> `<=` boundary -- the boundary
-  pin).  Suite 3276 -> **3311 green + 2 skipped**; mypy clean (233
-  files), flake8 + black clean.  Ledger UNCHANGED (1681 rows / 426
-  tokens -- no new SKIP rows; the wave needed no new machinery).
+**Wave 161 (PLAN-SPLEV PHASE 7, §6 ROW 5: the Gnomish Mines town,
+`minetn-1 … minetn-7`): LANDED (commit beecf09) -- see CHANGES.md's
+Wave-161 entry (the seven town programs, the TRAP-1 `_abs` / `_rel`
+adapters + the floodfill seed, the measured frame origins, the
+`_ALIGN1` stand-in).  The row's lessons that still bind are in §4's
+Wave-161 block.**
 
 **Wave 160 (PLAN-SPLEV PHASE 7, §6 ROW 5 PREP: the
 `fill_special_room` end-of-level tail): LANDED (commit 966b139).
@@ -467,43 +456,48 @@ pins, committed, and resolved its open unknowns.  LANDED (commit a6b776e):
   (199 files), flake8 + black clean.  Ledger UNCHANGED (the two new
   functions carry no SKIP rows; no token moved).
 
-**Next:** PLAN-SPLEV PHASE 7's value-order table (§6): row 6
-`minend-1 … minend-3` (the Mines' end levels), then medusa, then the
-Castle.  The minetn row is DONE (Wave 161); what it leaves for the
-next round:
+**Next:** PLAN-SPLEV PHASE 7's value-order table (§6): row 7 --
+medusa (`dat/medusa.lua` + the medusa hall), then the Castle.
+The minend row is DONE (Wave 162); what it leaves for the next round:
 
-  - the level-program template is now FOUR shapes: `oracle.py` (the
-    subroom / contents-callback / init-free shape), `bigrm1.py` (the
-    fragment shape), `tut1.py` (the engraving / pinned-coordinate
-    shape), and `minetn2.py` (the ROOM-STACK shape: the main room's
-    contents callback + the shared shims + `tail_rooms`).  minend-1
-    .. -3 are the same room-stack / fragment shapes as minetn-2 ..
-    -7 (read dat/minend-*.lua first; they are smaller).
-  - the TRAP-1 adapters (`_abs` / `_rel` / `_area` / `_line` /
-    `_floodfill` / `_rnd` in minetn1.py) are the FIRST readers of the
-    frame double-add; a minend / medusa program that uses
-    `selection:rndcoord` / `:floodfill` / `:area` reuses them (or
-    copies the six-line shapes -- they are module-private).
-  - the shop stocking is wired AND proven (Wave 160's tail + Wave
-    161's region-form pins): a des.room({type="shop"}) room and a
-    des.region({..., filled=1}) shop both stock through
-    finalize_level; `has_shop` is the observable.
-  - `monkfoodshop()` / `_ALIGN1` / `_percent` / `tail_rooms` live in
-    minetn2.py and are import-ready for the next town-shaped program.
-  - the class-glyph shapes: a 1-char `des.monster` id is `class_`
-    (mkclass); a 1-char `des.object` id is the CLASS form
-    (lspo_object 3598-3600: `class_=<glyph>`, id = STRANGE_OBJECT --
-    the port's `object_(des, class_="=", ...)`); the monster glyphs
-    "G" / "f" / "n" and the object glyphs "=" (ring) / "(" (tool)
-    all resolve through the port's DEFCHARS / DEF_OC_SYMS tables.
+  - the fragment-shape template is now the SIMPLEST of the five:
+    `minend1.py` / `minend2.py` / `minend3.py` are solidfill +
+    `map_` + the tail (no rooms, no contents callbacks beyond the
+    plain `build`); read `dat/medusa.lua` FIRST and measure its
+    fragment origin against the dat file before writing anything
+    (the Wave-161/162 rule -- the hand-derived origins were WRONG in
+    both rows: minend-1's "(5,3)" measured (3,3)).
+  - the TRAP-1 adapters are MODULE-PRIVATE: each minend module carries
+    its own six-line `_area` (the minetn1 shapes); a medusa program
+    that uses `selection:rndcoord` / `:floodfill` / `:area` copies the
+    shape (they are not shared).
+  - the class-glyph shapes are now proven for the monster glyphs
+    "M" / "V" / "Z" / "e" (mkclass over S_MUMMY / S_VAMPIRE /
+    S_ZOMBIE / S_EYE) and the object glyphs "*" (gem) / "(" (tool) /
+    "?" (scroll) / "+" (spellbook) / "!" (potion) (the 1-char CLASS
+    form, lspo_object 3598-3600 -- the port's `object_(des, class_=...)`).
+  - the percent gate is pinned through the shared `minetn2._percent`
+    shim (the boundary preset rule, Waves 156/157).
+  - `des.mazewalk` is STILL the phase-9 gap (minend-3's named SKIP,
+    the second reader of the standing token); the medusa hall may need
+    it too -- check dat/medusa.lua.
+  - ledger: 1682 rows / 426 tokens (the mazewalk row's second
+    occurrence; the token count is the UNIQUE-token count, so a second
+    row with a standing token does NOT move it).
 
-  Then medusa, the Castle.  The template for a level program is
+  Then the Castle.  The template for a level program is
 `core/levels/oracle.py` (the subroom / contents-callback / init-free
-shape) + `core/levels/bigrm1.py` (the fragment shape) + `tut1.py` (the
-engraving / pinned-coordinate shape) + `core/levels/minetn2.py` (the
-room-stack shape): one module per dat/*.lua, the same `des` calls in
-the same order, `@register("<name>")`, the Lua->Python notes in the
-module docstring.  See §4's Wave-156..161 notes.
+shape) + `bigrm1.py` (the fragment shape) + `tut1.py` (the engraving /
+pinned-coordinate shape) + `minetn2.py` (the room-stack shape) +
+`minend1.py` (the solidfill fragment shape): one module per dat/*.lua,
+the same `des` calls in the same order, `@register("<name>")`, the
+Lua->Python notes in the module docstring.  See §4's Wave-156..162
+notes.
+
+  **COMPACTION DEBT (the §2 house rule: over ~800 lines): the stale
+  Wave 151-160 detail blocks below (and the Wave-150 tree state / old
+  Phase-3 Next block further down) duplicate CHANGES.md's entries and
+  should be collapsed to a pointer paragraph in the next docs round.**
 
 **Post-wave (user request, not a feature wave):** reading a carried
 SPELLBOOK now works -- `core/scrolls.read_book` is the collapsed
@@ -934,6 +928,39 @@ rows):**
   shape): a factory that captures a loop variable named `des` is an
   F821 the flake8 run catches only because the closure body runs
   later -- pass it explicitly.
+
+**Wave-162 level-program lessons (for the medusa / castle rows):**
+
+- **MEASURE the fragment origin against the dat file EVERY time** (the
+  Wave-161 rule, second confirmation): minend-1's hand-derived
+  "(5,3)" measured **(3,3)** -- 2 + ((78-2-75)//2) = 2 -> EVEN -> the
+  odd-bump -> 3 (the hand-count of the fragment WIDTH was wrong: the
+  dat rows are 75 wide, not 68).  The Wave-157 byte-exact probe
+  (copy the dat files to `tests/_dat_tmp/`, compare the rows) caught
+  it in one run; without it the frame pin would have been wrong.
+- **The post-build map is NOT the program's output (the Wave-161
+  rule, second confirmation):** minend-1's fragment lands at (3,3)
+  with the border wall INTACT program-only, but the post-build map
+  (through `load_special`'s passes) shows the outer wall eroded to
+  STONE -- that is C's `wall_cleanup` ("change walls surrounded by
+  rock to rock", mkmaze.c 198-225) running through
+  `finalize_level`'s wallification tail, FAITHFUL to C (C's
+  `is_solid` counts walls too).  A frame / fragment pin runs the
+  PROGRAM directly (the program-only shape); a post-build pin reads
+  the post passes' output.
+- **A registry pin needs the module imported at the TEST file's top
+  level:** `from core.levels import minend2` (the `@register` decorator
+  runs at import).  A local import inside a helper only registers it
+  when the helper RUNS -- the parametrized registry pin (which runs
+  first, alphabetically) saw minend-2 missing (the stale-runner
+  symptom's real cause this time: not staleness, import order).
+- **A masked adapter mutation needs the Wave-132/134 strengthening
+  (third confirmation):** the `_area` frame-conversion mutation
+  SURVIVED every minend-1 pin (the unconverted (0,0)-(74,17)
+  selection still covers the fragment's floor squares); only the
+  non_diggable BOUNDS pin (the exact (min,max) x / y extent) exposed
+  it.  Rule: when a gate / adapter's mutation is masked, pin the
+  OBSERVABLE EXTENT (the bounds), not a presence check.
 
 **Tooling (this environment)**
 

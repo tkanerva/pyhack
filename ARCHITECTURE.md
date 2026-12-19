@@ -911,14 +911,14 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    34 `des` methods, the room stack, `des.monster` / `des.object`);
    `core/splev.py` (phase 6: the `load_special` post passes);
    the level programs (phase 7: `bigrm-1 … -13`, `tut-1` / `tut-2`,
-   `oracle`, `minetn-1 … -7` -- 23 programs registered in
-   `core/levels/__init__.py`, the registry + `build_level` the phase-8
-   stopgap).  What is left: phase 8 (the dungeon topology -- which
-   program for which level; `World.level_plan` is the scaffold),
-   phase 9 (`mazewalk` / the corrmaze walker -- bigrm-10's named skip),
-   phase 10 (Sokoban / Gehennom / the Quest / the Planes), and the §6
-   queue's rows 6-13 (`minend`, `medusa`, `castle`, `knox`, the soko
-   levels, Gehennom, the Quest, the Planes).  The phase-0 gaps still
+   `oracle`, `minetn-1 … -7`, `minend-1 … -3` -- 26 programs
+   registered in `core/levels/__init__.py`, the registry +
+   `build_level` the phase-8 stopgap).  What is left: phase 8 (the
+   dungeon topology -- which program for which level; `World.level_plan`
+   is the scaffold), phase 9 (`mazewalk` / the corrmaze walker --
+   bigrm-10's + minend-3's named skip), phase 10 (Sokoban / Gehennom /
+   the Quest / the Planes), and the §6 queue's rows 7-13 (`medusa`,
+   `castle`, `knox`, the soko levels, Gehennom, the Quest, the Planes).  The phase-0 gaps still
    open: the 80x21 `Map` + console viewport (the generators still build
    40x20), lighting, the full trap table.
 8. **The endgame surface and the gods**: the Amulet, the planes, and
