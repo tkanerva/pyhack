@@ -347,6 +347,13 @@ class Selection:
         for x in range(out.wid):
             for y in range(out.hei):
                 out.setpoint(x, y, 0 if out.getpoint(x, y) else 1)
+        # C's selection_not settles the dirty bounds with a FULL
+        # recalc; the port's setpoint cache cannot see the flipped
+        # 0->1 points (only 1->0 sets bounds_dirty), so force the
+        # recalc -- WITHOUT it a negated FULL selection answers an
+        # EMPTY bounds rect and every later walk reads zero points
+        # (the Wave-174 Mon-loca tinplace bug).
+        out.bounds_dirty = True
         out.getbounds()
         return out
 
