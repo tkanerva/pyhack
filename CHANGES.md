@@ -5,6 +5,74 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 165: PLAN-SPLEV phase 7, §6 row 9 — knox (3383 green)
+
+**Why:** the row-9 wave.  Croesus's Fort Knox: the first level with
+a `selection:iterate` treasure callback, the first solidfill +
+irregular-zoo + arrival_room combination on a non-mines level, and
+the first program whose throne room is stocked by C's own
+`fill_special_room` tail (the COURT arm plants a SECOND monarch --
+the maze-level IS_THRONE scan finds no pre-placed throne, so
+`mk_zoo_thronemon` always runs; a faithful post-build outcome).
+
+**What landed:**
+
+- **`core/levels/knox.py`** -- the hand port of `dat/knox.lua`: the
+  76x20 fragment (origin **(3,1)** -- the medusa-1 shape: xstart = 2
+  + ((78-2-76)//2) = 2 -> EVEN -> the Wave-158 odd-bump -> 3;
+  ystart = 1, MEASURED against the dat file, the byte-exact probe
+  PASSED first try), the whole-fragment non_diggable wall
+  (area(0,0,75,19) -> absolute (3,1)-(78,20)), the portal branch
+  levregion + the two teleport regions (all FRAGMENT-RELATIVE -- no
+  region_islev), the throne room + the three percent(50) gates (the
+  throne variant, the entry secret door at (47,09), the vault
+  entrance at (36,10)), the treasure vault (the `treasure_spot`
+  iterate callback: 60 gold piles of 600..900 + the 1/4 spiked-pit /
+  land-mine trap gate, C's draw order kept), the four corner-tower
+  light regions, the irregular lit zoo + the arrival_room chamber +
+  the two unlit wall strips, the irregular barracks, the eleven
+  doors, the 16 soldiers + lieutenant, the stone giant, the four 'D'
+  dragons, the four moat eels, and the twelve corner-room gems.
+  **No SKIP rows** -- knox needs no unported machinery (the ledger
+  stays 1688 rows / 426 tokens).
+- **The `_rel` lesson struck again:** `Selection.iterate` yields
+  ABSOLUTE points but C's `treasure_spot` callback is
+  FRAGMENT-RELATIVE (C's des.gold x,y arm converts them again) -- the
+  port converts each absolute pick BACK through `cvt_to_relcoord`
+  before the relative des call (the castle `_rel` shape).  The first
+  draft double-added the frame (the vault gold landed one square
+  south-east, 36/60 inside the pinned rectangle); the test caught it
+  and the mutation check (the conversion neutered -> the gold + trap
+  pins FAIL) confirmed the fix is load-bearing.
+- **`core/levels/__init__.py`**: the `knox` registry import.
+- **`tests/test_knox.py`** -- 18 pins: the registry, the byte-exact
+  fragment (skipif-gated on the `tests/_dat_tmp/` copy), the frame
+  origin, the solidfill init shape (the column-1 STONE, the flags),
+  the lregions (the branch + the two teleports), the non_diggable
+  bounds (the mutation-check pin), the two Croesus variants + the
+  entry secret door + the vault-entrance gate (the boundary-preset
+  rule), the zoo / barracks / throne / arrival rooms (the flood-ring
+  pin, MEASURED), the vault gold (60 piles, 600..900) + traps (the
+  boundary: a forced gate roll of 1 opens no trap), the eleven doors,
+  the crowd, the twelve gems, the end-to-end build_level run.
+  Mutation checks: the `_area` frame-conversion mutation FAILS four
+  pins (the non_diggable bounds + the vault trio -- unmasked);
+  the `cvt_to_relcoord` mutation FAILS two (unmasked).
+- **The gate-value rng stand-in** (`_ForcedRng`): the percent / trap
+  gates are pinned through GATE VALUES, not raw draws -- the
+  monster-creation draws interleave between the gates (Croesus /
+  soldier / giant / eel / dragon makemon walks), so a positional raw
+  stream cannot be pinned; every width-100 / width-3 draw pops the
+  next gate value, every other draw goes to the inner seeded Rng.
+- **Docs synced**: PLAN-SPLEV.md's status header (rows 1-9 landed,
+  row 10 soko next), done/README.md's PLAN-SPLEV row (32 programs,
+  `test_knox.py` added), HANDOFF.md §2/§3/§5.
+
+**Green across the board**: 3383 passed + 2 skipped, mypy clean
+(247 files), flake8 + black clean.  The throwaway probe moved to
+`.trash`; the tree is clean except the intentional `tests/_dat_tmp/`
+dat copies.
+
 ## Wave 164: PLAN-SPLEV phase 7, §6 row 8 — the castle (3365 green)
 
 **Why:** the row-8 wave.  The castle is the first level that needs
