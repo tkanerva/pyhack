@@ -107,9 +107,12 @@ _ATTENDANTS = (
     (40, 13),
 )
 
-# C: the siege crowd's class rows, in the Lua's order (the positional
-# ";" id, then the {class="D"} x5 and {class="S"} x5 table rows).
-_CLASS_ROWS = (";", "D", "D", "D", "D", "D", "S", "S", "S", "S", "S")
+# C: the siege crowd's class rows, in the Lua's order: the positional
+# ";" string row (NO peaceful= -- C's BOOL_RANDOM default), then the
+# {class="D", peaceful=0} x5 and {class="S", peaceful=0} x5 table rows
+# (C: 2127-2131 -- an explicit peaceful overrides makemon's default and
+# re-runs set_malign).
+_CLASS_ROWS = ("D", "D", "D", "D", "D", "S", "S", "S", "S", "S")
 
 
 @register("Hea-strt")
@@ -157,8 +160,9 @@ def build(des: "Des") -> None:
         D.monster(des, id="rabid rat")
     D.monster(des, id="giant eel")
     D.monster(des, id="shark")
+    D.monster(des, id=";")
     for cls in _CLASS_ROWS:
-        D.monster(des, id=cls)
+        D.monster(des, id=cls, peaceful=0)
 
 
 def _area(des: "Des", x1: int, y1: int, x2: int, y2: int) -> Selection:

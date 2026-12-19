@@ -264,6 +264,22 @@ def test_strt_class_rows():
     assert _count(MonsterClass.SNAKE) >= 5
     assert _count(MonsterClass.EEL) >= 1
     assert _count(MonsterClass.DRAGON) >= 5
+    # C's {class="D", peaceful=0} / {class="S", peaceful=0} rows force
+    # mpeaceful 0 (sp_lev.c 2127-2131 -- an explicit peaceful overrides
+    # makemon's default and re-runs set_malign).  Wave 168 had dropped
+    # the peaceful=0 here; the Wave-169 verification re-grounded it.
+    dragons = [
+        m
+        for m in _mons(w)
+        if m.mdata is not None and m.mdata.mlet == int(MonsterClass.DRAGON)
+    ]
+    snakes = [
+        m
+        for m in _mons(w)
+        if m.mdata is not None and m.mdata.mlet == int(MonsterClass.SNAKE)
+    ]
+    assert all(not m.mpeaceful for m in dragons), "the 'D' rows must be hostile"
+    assert all(not m.mpeaceful for m in snakes), "the 'S' rows must be hostile"
 
 
 # ------------------------------------------------------------

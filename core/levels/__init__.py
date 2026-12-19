@@ -45,6 +45,11 @@ def build_level(world: World, map_: Map, rng: Any, name: str = "bigrm-1") -> Des
     that needs the coder's own fields -- ``splev_map`` and friends --
     reads it back)."""
     from . import (  # noqa: F401  (registers the programs)
+        arcfila,
+        arcfilb,
+        arcgoal,
+        arcloca,
+        arcstrt,
         bigrm1,
         bigrm2,
         bigrm3,
