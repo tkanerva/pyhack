@@ -123,8 +123,6 @@ fragment shape), `tut1.py` (the engraving / pinned-coordinate shape)
 and `oracle.py` (the subroom / contents-callback / init-free shape);
 the shop stocking tail lives in `core/des.py`'s `finalize_level`.**
 
-<!-- COMPACTED: waves 151-160's detail is in CHANGES.md.
-
 **Wave 159 (PLAN-SPLEV PHASE 7, §6 ROW 4: the `oracle` level):
 LANDED.
 NEW `core/levels/oracle.py` (the hand port of dat/oracle.lua, the
@@ -594,7 +592,6 @@ clone-vs-mutate split kept).  `TerrainType.MAX_TYPE` (37) /
 `mkobj_erosions`'s rust / rot / corrode half + `core.muse`; the
 `m_dowear` / `grow_up` / groups / clone_mon / unmakemon waves before
 it; the anger wiring at Wave 144): see CHANGES.md's entries.**
--->
 
 **Known gap (NOT a ledger row -- pre-existing, no `needs` token fits):**
 `doread`'s generic confused-reader line (C read.c 628-634, "Being
