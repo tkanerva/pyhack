@@ -36,10 +36,12 @@ Lua -> Python notes:
     ``monster[n - 1]``.
 
   - ``place`` is C's ``selection.new()`` with four ``:set`` points;
-    ``place:rndcoord(1)`` picks WITHOUT removing (C's second argument
-    is 0 -- the medusa-3/-4 shape differs).  The absolute pick is
-    converted BACK through cvt_to_relcoord (nhlsel.c 413-421) before
-    it becomes a ``coord=``.
+    ``place:rndcoord(1)`` is a LUA METHOD call -- C's arg 2 is the
+    ``removeit`` flag (nhlsel.c 407-412: the self is arg 1, the
+    literal 1 is arg 2), so the pick REMOVES the square (unobservable
+    here: the selection is not read again after the one pick).  The
+    absolute pick is converted BACK through cvt_to_relcoord (nhlsel.c
+    413-421) before it becomes a ``coord=``.
 
   - ``des.drawbridge({dir="east", state="closed", x=05, y=08})`` is
     the row's new machinery (core.des.drawbridge): the bridge square
@@ -268,7 +270,7 @@ def build(des: "Des") -> None:
                 D.object_(des, class_=objects[objidx], x=x, y=y)
 
     # THE WAND OF WISHING in 1 of the 4 towers
-    loc = _rel(des, place.rndcoord(des.rng))
+    loc = _rel(des, place.rndcoord(des.rng, removeit=True))
 
     def _chest_contents(_o):
         D.object_(des, id="wishing")
