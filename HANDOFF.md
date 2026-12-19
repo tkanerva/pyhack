@@ -14,9 +14,9 @@ still bind.
 ## 2. Status
 
 **Wave 160 (PLAN-SPLEV PHASE 7, §6 ROW 5 PREP: the
-`fill_special_room` end-of-level tail): LANDED (commit pending ->
-see CHANGES.md).  The row-5 reconnaissance round landed ONE C-verified
-prerequisite, not a level program:
+`fill_special_room` end-of-level tail): LANDED (commit 966b139).
+The row-5 reconnaissance round landed ONE C-verified prerequisite, not
+a level program:
 
   **`core.des.finalize_level`'s stale "C: 6067-6069 --
   fill_special_room (phase 4; no rooms yet)" comment is now the LIVE
