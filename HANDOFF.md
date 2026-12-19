@@ -13,6 +13,62 @@ still bind.
 
 ## 2. Status
 
+**Wave 169 (PLAN-SPLEV PHASE 7, §6 ROW 12 PART 2: THE QUEST -- THE
+ARCHAEOLOGIST ROLE): LANDED.**  Five level programs --
+`core/levels/arcstrt.py` / `arcloca.py` / `arcfila.py` / `arcfilb.py`
+/ `arcgoal.py`, registered under `Arc-strt` … `Arc-goal` (the stem
+keeps the capitalisation + the hyphen, the module name drops the
+hyphen -- the Wave-168 rule).  What the Archeologist added to the
+Healer's five shapes:
+
+- `arcstrt.py`: the 76x20 fragment (origin **(3,1)** MEASURED), the
+  sixteen lit / unlit regions, the down stair, the branch levregion,
+  the twelve doors, Lord Carnarvon (the fedora + bullwhip through the
+  `inventory=` callback), the chest, the eight student guards, the two
+  watchmen, the three moat eels, the non_diggable wall, the six random
+  traps, the twelve PINNED 'S' / 'M' siege class rows.
+- `arcloca.py`: the 76x20 fragment (3,1), the fourteen region rows --
+  the row's first THREE TEMPLE rooms and its first four IRREGULAR
+  ordinary rooms (C's `flood_fill_rm` arm), the sixteen doors, the
+  up / down stairs, the three `align[1..3]` altars (`_ALIGNS`, the
+  minetn2 `_ALIGN1` stand-in), the non_diggable wall, the fifteen
+  objects, the four "X marks the spot." engravings (no coordinate --
+  C's random arm), the twenty-three traps, the twenty-seven monster
+  rows.
+- `arcfila.py` / `arcfilb.py`: SIX `des.room` blocks with contents
+  callbacks + `des.random_corridors` -- the row's first
+  NO-`level_init` programs (C's `clear_level_structures` slate: the
+  caller supplies an all-STONE `Map`).
+- `arcgoal.py`: the 76x20 fragment (3,1) whose dat rows are
+  SPACE-PADDED to the full 76 columns -- the port re-pads them with
+  `ljust(76)` so the source carries no trailing whitespace while the
+  wid stays 76 (the longest STRIPPED row is 57; a stripped fragment
+  centres at (11,1), not (3,1) -- the mutation-checked pin), the
+  twenty-three region rows, the up stair, the chaos altar, the Orb of
+  Detection (a blessed +5 crystal ball -- the oname standing skip),
+  the fourteen objects, the six random traps + the rolling boulder,
+  the Minion of Huhetotl, the 18 'S' / 8 human mummies / 'M' rows.
+- **The Wave-168 correction**: `heatstrt.py` had DROPPED the
+  `peaceful=0` on the `{class="D"}` x5 / `{class="S"}` x5 siege rows
+  (C: sp_lev.c 2127-2131 -- an explicit peaceful overrides makemon's
+  default and re-runs set_malign; the `;` string row has no peaceful=
+  in the Lua and keeps C's BOOL_RANDOM).  Fixed + pinned + mutation-
+  checked (drop it -> `test_strt_class_rows` fails).
+- Tests: NEW `tests/test_quest_arc.py` -- 36 pins (the registry, the
+  three fragments' byte-exactness through `tests/_dat_tmp/`, the three
+  MEASURED origins, the goal width re-pad, the regions / temples /
+  irregular rooms / altars / doors / stairs / lregions / non_diggable
+  walls, the leader + the inventory callback, the Orb, the traps, the
+  engravings, the object counts, the class rows, the two fillers'
+  six-room shape, the end-to-end builds).  Suite **3543 green + 17
+  skipped** (the byte-exact gates skip without the `_dat_tmp` copies;
+  with them 3560 run); mypy clean (270 files), flake8 + black clean.
+- **The previous round died before committing**: it had left
+  `tests/test_zz_tmp_w170_probe.py` (a Bar-fragment probe) and
+  `tests/_dat_tmp/` (27 Lua copies) untracked -- both moved to
+  `.trash`; nothing else was pending (the tree was the wave-168
+  commit).
+
 **Wave 168 (PLAN-SPLEV PHASE 7, §6 ROW 12 PART 1: THE QUEST -- THE
 HEALER ROLE): LANDED.**  Five level programs -- `core/levels/heatstrt.py`
 / `healoca.py` / `heafila.py` / `heafilb.py` / `heagoal.py`, registered
@@ -99,28 +155,29 @@ existing confused-scroll test's event list; it wants its own small wave
 + a new `needs` token (add it to `KNOWN_NEED_TOKENS` + the pinned
 count).
 
-**Now: 3522 green + 2 skipped; mypy clean (264 files); flake8 + black
+**Now: 3543 green + 17 skipped; mypy clean (270 files); flake8 + black
 clean; ledger 1688 rows / 426 tokens.**
 
 ## 3. Files to read first (for the next wave)
 
-1. **The next wave is PLAN-SPLEV phase 7, §6 row 12 PART 2 -- THE
-   QUEST, the next role (the Archeologist: `Arc-strt` … `Arc-goal`).**
+1. **The next wave is PLAN-SPLEV phase 7, §6 row 12 PART 3 -- THE
+   QUEST, the next role (the Barbarian: `Bar-strt` … `Bar-goal`).**
    Read the role's five dat files FIRST, then the templates:
-   `core/levels/heatstrt.py` / `healoca.py` / `heagoal.py` (the
-   Wave-168 quest shapes -- the fragment + the quest leader + the
-   inventory callback + the artefact guard), `heafila.py` / `heafilb.py`
-   (the init-free mines fillers), `valley.py` / `sanctum.py` (the
-   Wave-167 solidfill shape), `knox.py` (the percent gates + the
-   irregular rooms), `soko11.py` (the place selection + the reward
-   tail), `oracle.py` (the contents callback).  `core/des.py` and
-   `core/splev.py` are the machinery every program calls.  NOTE: the
-   quest leaders (PM_HIPPOCRATES and friends) are OUTSIDE the port's
-   player-type raise range (des.py 2613) -- they go through plain
-   `des.monster`; but a `des.monster({id="knight"})` / `"barbarian"`
-   row (the Kni / Bar guards) IS in the range and RAISES (the mk_mplayer
-   standing skip) -- check each role's guard list before promising the
-   role.
+   `core/levels/arcstrt.py` / `arcloca.py` / `arcgoal.py` (the
+   Wave-169 quest shapes) + `heatstrt.py` / `healoca.py` / `heagoal.py`
+   (the Wave-168 originals), `arcfila.py` / `arcfilb.py` (the
+   room-block fillers -- note the Wave-169 pair has NO `level_init`),
+   `valley.py` / `sanctum.py` (the Wave-167 solidfill shape), `knox.py`
+   (the percent gates + the irregular rooms), `soko11.py` (the place
+   selection + the reward tail), `oracle.py` (the contents callback).
+   `core/des.py` and `core/splev.py` are the machinery every program
+   calls.  NOTE: the quest leaders (PM_HIPPOCRATES / PM_LORD_CARNARVON
+   and friends) are OUTSIDE the port's player-type raise range (des.py
+   2613) -- they go through plain `des.monster`; but a
+   `des.monster({id="knight"})` / `"barbarian"` row (the Kni / Bar
+   guards) IS in the range and RAISES (the mk_mplayer standing skip) --
+   check each role's guard list before promising the role (Arc's
+   students / watchmen / Pelias's chieftains are all plain mons[] rows).
 2. **The C clone is at `NetHack/src` relative to the workspace root**
    (`/Users/topik/llm_workspace/NetHack/src`); `rust__read_source_lines`
    takes workspace-relative paths and rejects `../NetHack/...`.  Never
@@ -256,7 +313,7 @@ clean; ledger 1688 rows / 426 tokens.**
 - The polymorph queue's per-wave fixture notes (Waves 134-148) are
   historical -- see CHANGES.md.
 
-**Level-program lessons (Waves 156-168 -- for the soko / gehennom / quest rows)**
+**Level-program lessons (Waves 156-169 -- for the soko / gehennom / quest rows)**
 
 - **The double-`level_init` lesson (Wave 168):** the quest dat files
   call `des.level_init` TWICE -- a solidfill first, then the mines
@@ -447,8 +504,43 @@ clean; ledger 1688 rows / 426 tokens.**
 - (Waves 149-155 notes: see CHANGES.md -- the selection algebra,
   `core/mapfrag.py`, `core/des.py`, `core/splev.py` per-wave detail.)
 
+- **A dat `{class="D", peaceful=0}` row is NOT the same as a bare
+  `des.monster("D")` (Wave 169):** C's table form defaults `peaceful`
+  to BOOL_RANDOM, and an EXPLICIT 0 forces mpeaceful 0 + set_malign
+  (sp_lev.c 2127-2131).  Wave 168's heatstrt dropped the `peaceful=0`
+  on the `D`/`S` siege rows and every pin passed anyway (the mlet
+  count pin cannot see it) -- pin `mpeaceful` for the rows that carry
+  it.  A 1-char STRING row (`des.monster(";")`) never has it.
+- **A SPACE-PADDED fragment keeps its width (Wave 169):** Arc-goal's
+  dat rows are all padded to 76 columns, so C's `str_lines_maxlen`
+  reads wid 76 -- strip the padding and the fragment becomes 57 wide
+  and centres at (11,1) instead of (3,1).  The port keeps the (indent,
+  text) pairs and re-pads with `ljust(76)` (no trailing whitespace in
+  the source, wid intact); the origin + width pins are the guard.
+- **An all-SPACE fragment row is only droppable when it is TRAILING
+  padding you replace with `ljust`** -- Arc-goal's first and last rows
+  are the Lua's own padding and they ARE the fragment's height (20);
+  dropping them would move ystart.
+- **A role's `-fila` / `-filb` may carry NO `level_init` at all**
+  (Arc's pair: six `des.room` blocks + `des.random_corridors` on C's
+  empty slate) -- do not copy Hea's mines `level_init` there.
+- **`align[1..3]` is the nhlib.lua SHUFFLED table** (nhlib.lua 24-25);
+  a dat file that uses all three (Arc-loca, astral) still gets the
+  three alignments -- the port's `_ALIGNS = ("law", "neutral",
+  "chaos")` stand-in (the minetn2 `_ALIGN1` note).
+- **A second round can die after a probe but before any code:** check
+  `git status` for untracked `tests/test_zz_tmp_*` / `tests/_dat_tmp/`
+  leftovers FIRST (the Wave-170 probe + the 27 Lua copies were the
+  only trace of the dead round) and move them to `.trash`.
+
 **Tooling (this environment)**
 
+- `filesystem__edit_file`: the `dryRun` parameter PREVIEWS and writes
+  NOTHING -- a printed diff is not a write (Wave 169 lost two edits
+  that way: the diff looked applied and the file was unchanged; mypy
+  caught it).  Omit `dryRun` (or pass false) on every real edit, and
+  re-read the file when a later edit says "could not find exact
+  match".
 - **Never re-issue an identical query** (even after a non-empty result
   you already saw); an empty grep result is a fact -- note the
   port-side source that answers and MOVE ON.  Batch import probes into
@@ -529,33 +621,42 @@ clean; ledger 1688 rows / 426 tokens.**
 
 ## 5. Next steps
 
-**THE NEXT WAVE IS PLAN-SPLEV PHASE 7, §6 ROW 12 PART 2 -- THE QUEST,
-THE NEXT ROLE (the Archeologist: `Arc-strt.lua` … `Arc-goal.lua`).**
-The Healer role (Wave 168) is the shape-setter; the remaining twelve
-roles are the same five shapes with different fragments / leaders /
-crowds.  The templates are `core/levels/heatstrt.py` / `healoca.py` /
-`heagoal.py` (the fragment + the quest leader + the inventory
-callback + the artefact guard), `heafila.py` / `heafilb.py` (the
-init-free mines fillers), `valley.py` / `sanctum.py` (the Wave-167
-solidfill shape), `knox.py` (the percent gates + irregular rooms),
-`soko11.py` (the place selection + the reward tail), `oracle.py` (the
-contents callback).  `@register("<stem>")` keeps the dat stem VERBATIM
-(`Hea-strt` -- the capitalisation + the hyphen; C's filecode
-convention, dungeon.c 1151-1152); the module name drops the hyphen
-(`heatstrt.py`, the soko rule).  New machinery the next roles will
-touch (surveyed in §2): Kni-strt's `nh.rn2(3)` + `percent(50)`
-saddle inventory; Bar-strt's three `replace_terrain` forest gates +
-the `selection.floodfill & selection.area` ogre-pick + the `randline`
-path guarantee; Ran-strt's `halign/valign` table-form map; Wiz-strt's
-two `replace_terrain` cloud gates; Tou-strt's `name=` / `male=` /
-`female=` / `keep_default_invent=false` monster arms + the
+**THE NEXT WAVE IS PLAN-SPLEV PHASE 7, §6 ROW 12 PART 3 -- THE QUEST,
+THE NEXT ROLE (the Barbarian: `Bar-strt.lua` … `Bar-goal.lua`).**
+The Healer (Wave 168) and the Archeologist (Wave 169) are the
+shape-setters; the remaining eleven roles are the same five shapes
+with different fragments / leaders / crowds.  The templates are
+`core/levels/arcstrt.py` / `arcloca.py` / `arcgoal.py` and
+`heatstrt.py` / `healoca.py` / `heagoal.py` (the fragment + the quest
+leader + the inventory callback + the artefact guard),
+`arcfila.py` / `arcfilb.py` (the room-block fillers) and
+`heafila.py` / `heafilb.py` (the mines fillers), `valley.py` /
+`sanctum.py` (the Wave-167 solidfill shape), `knox.py` (the percent
+gates + irregular rooms), `soko11.py` (the place selection + the
+reward tail), `oracle.py` (the contents callback).
+`@register("<stem>")` keeps the dat stem VERBATIM (`Bar-strt` -- the
+capitalisation + the hyphen; C's filecode convention, dungeon.c
+1151-1152); the module name drops the hyphen (`barstrt.py`, the soko
+rule).  New machinery the next roles will touch (surveyed): Bar-strt's
+three `replace_terrain` forest gates (`.` -> `T` at chance 5 / 10 / 20)
++ `des.terrain(selection.randline(selection.new(), 37,7, 62,02, 7),
+".")` (the randline path guarantee) + the
+`selection.floodfill(37,7) & selection.area(40,03, 45,20)` ogre-pick
+(both the `selection.new()` and the bare `floodfill(x,y)` / `area(...)`
+forms go through get_location -> FRAME-RELATIVE; the previous round's
+probe was measuring exactly that); Kni-strt's `nh.rn2(3)` +
+`percent(50)` saddle inventory; Ran-strt's `halign/valign` table-form
+map; Wiz-strt's two `replace_terrain` cloud gates; Tou-strt's `name=`
+/ `male=` / `female=` / `keep_default_invent=false` monster arms + the
 `historic=1` statues; Rog-loca / Rog-goal's 76x21 fragments + the
 `region_islev` stair-up levregion.  CAUTION: a `des.monster` row whose
 id is a PLAYER-TYPE class ("knight" / "barbarian" / "rogue" guards)
 HITS the port's mk_mplayer raise (the standing skip, des.py 2613) --
 check each role's guard list before promising the role; the quest
-LEADERS (PM_HIPPOCRATES and friends) are OUTSIDE the range and go
-through plain `des.monster`.
+LEADERS (PM_HIPPOCRATES / PM_LORD_CARNARVON / PM_PELIAS and friends)
+are OUTSIDE the range and go through plain `des.monster`, and the
+guards seen so far (attendant / student / watchman / chieftain) are
+plain mons[] rows too.
 
 **After the Quest roles (PLAN-SPLEV §6 rows 12-13, then phases 8-10):**
 

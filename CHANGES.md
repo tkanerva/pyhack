@@ -5,6 +5,62 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 169: PLAN-SPLEV phase 7, §6 row 12 part 2 — the Quest, the Archeologist role (3543 green)
+
+**Why:** the second of the Quest row's thirteen roles (the same five
+shapes the Healer set), plus the row's first temple triple, its first
+IRREGULAR ordinary regions, its first uncoordinated engravings and
+its first `align[1..3]` altar table.  The session also re-verified
+Wave 168 and found one real divergence there (see the fix below).
+
+**What landed:**
+
+- **Five level programs** — `core/levels/arcstrt.py` / `arcloca.py` /
+  `arcfila.py` / `arcfilb.py` / `arcgoal.py`, registered under
+  `Arc-strt` … `Arc-goal` (the stem keeps the capitalisation + the
+  hyphen; the module name drops the hyphen, the soko rule).
+  - arcstrt: the 76x20 fragment (origin **(3,1)** MEASURED), the
+    sixteen lit / unlit regions, the down stair, the branch levregion
+    at fragment (63,6), the twelve doors, Lord Carnarvon (fedora spe 5
+    + bullwhip spe 4 through the `inventory=` callback), the chest,
+    the eight student guards, the two watchmen, the three moat eels,
+    the non_diggable wall, the six random traps, the twelve pinned
+    'S' / 'M' siege class rows.
+  - arcloca: the 76x20 fragment (3,1), the fourteen region rows (the
+    three TEMPLE rooms, the four irregular ordinary rooms through C's
+    `flood_fill_rm`), the sixteen doors, the up / down stairs, the
+    three `align[1..3]` altars (`_ALIGNS` stand-in), the non_diggable
+    wall, 15 objects, the four "X marks the spot." engravings (C's
+    random-coordinate arm), 23 traps, 27 monster rows.
+  - arcfila / arcfilb: six `des.room` blocks with contents callbacks +
+    `des.random_corridors` — the row's first NO-`level_init` programs
+    (C's `clear_level_structures` slate).
+  - arcgoal: the 76x20 fragment (3,1) whose dat rows are SPACE-PADDED
+    to the full 76 columns (the port re-pads with `ljust(76)` — the
+    wid IS 76; the longest stripped row is 57), 23 region rows, the
+    up stair, the non_diggable wall, the chaos altar, the Orb of
+    Detection (blessed +5 crystal ball — the oname standing skip), 14
+    objects, 6 random traps + the rolling boulder, the Minion of
+    Huhetotl, 18 'S' / 8 human mummies / 'M'.
+- **The Wave-168 fix** — `heatstrt.py`'s `{class="D", peaceful=0}` x5
+  and `{class="S", peaceful=0}` x5 rows now pass `peaceful=0` (C:
+  sp_lev.c 2127-2131 — an explicit peaceful overrides makemon's
+  default and re-runs set_malign); the `;` string row keeps C's
+  BOOL_RANDOM (the Lua has no peaceful= there).  The mlet-count pin
+  could not see the dropped peaceful — a `mpeaceful` pin was added.
+- Tests: NEW `tests/test_quest_arc.py` — 36 pins; the Healer's
+  `test_strt_class_rows` gained the two `mpeaceful` assertions.  Suite
+  **3543 green + 17 skipped** (the byte-exact gates skip without
+  `tests/_dat_tmp/`; with the copies 3560 run); mypy clean (270
+  files), flake8 + black clean.
+- Mutation checks: (1) give the Arc-goal fragment no `ljust(76)` — the
+  origin becomes (11,1) and six pins fail; (2) drop heatstrt's
+  `peaceful=0` again — `test_strt_class_rows` fails.  Both unmasked.
+- Housekeeping: the previous round died before committing — it had
+  left `tests/test_zz_tmp_w170_probe.py` (a Bar-fragment probe) and
+  `tests/_dat_tmp/` (27 Lua copies) untracked; both moved to
+  `.trash`.  Nothing else was pending.
+
 ## Wave 168: PLAN-SPLEV phase 7, §6 row 12 — the Quest part 1 (the Healer role) (3522 green)
 
 **Why:** the row-12 wave, first half.  The Quest row is sixty-five dat
