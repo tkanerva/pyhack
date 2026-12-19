@@ -1301,6 +1301,10 @@ def replace_terrain(des: Des, **params: Any) -> None:
             for x in range(max(rx1, 0), min(rx2, des.map.width - 1) + 1):
                 for y in range(max(ry1, 0), min(ry2, des.map.height - 1) + 1):
                     sel.setpoint(x, y, 1)
+        else:
+            # C: 5118-5119 -- no region AND no selection: the WHOLE
+            # map is selected (selection_clear(sel, 1), 51-62)
+            sel.clear(1)
     rect = sel.getbounds()
     for x in range(max(1, rect.lx), rect.hx + 1):
         for y in range(rect.ly, rect.hy + 1):

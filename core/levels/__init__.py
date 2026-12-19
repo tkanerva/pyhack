@@ -44,7 +44,21 @@ def build_level(world: World, map_: Map, rng: Any, name: str = "bigrm-1") -> Des
     level program, run the post passes.  Returns the ``Des`` (a caller
     that needs the coder's own fields -- ``splev_map`` and friends --
     reads it back)."""
-    from . import bigrm1  # noqa: F401  (registers the program)
+    from . import (  # noqa: F401  (registers the programs)
+        bigrm1,
+        bigrm2,
+        bigrm3,
+        bigrm4,
+        bigrm5,
+        bigrm6,
+        bigrm7,
+        bigrm8,
+        bigrm9,
+        bigrm10,
+        bigrm11,
+        bigrm12,
+        bigrm13,
+    )
 
     program = LEVELS.get(name)
     if program is None:

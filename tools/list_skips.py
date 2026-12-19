@@ -184,7 +184,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     levitation lich-quests lifesaving likes-gems likes_gems lined-up-stand-in
     liquid-namer lit-object livelog lizard loadstone-awareness los-vision
     level-detects luck m2-greedy mail makemon map-display mapseen
-    marcher martial mb_trapped mcastu mdamageu mdefend
+    marcher martial mazewalk mb_trapped mcastu mdamageu mdefend
     orc-vs-elf role
     meateating menu message-gating mfrozen mhitm-ad migration
     mimic mind-flayer minions mintrap minvis+mspeed mnexto

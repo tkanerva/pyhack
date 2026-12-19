@@ -13,6 +13,61 @@ still bind.
 
 ## 2. Status
 
+**Wave 157 (PLAN-SPLEV PHASE 7 CONTINUED: `bigrm-2 … bigrm-13`, the
+twelve free variations): LANDED.
+NEW `core/levels/bigrm2.py` … `bigrm13.py` (twelve hand ports, one per
+`dat/bigrm-*.lua`, the same `des` calls in the same order) +
+`core/des.py`'s `replace_terrain` whole-map arm (C 5114-5119's
+`selection_clear(sel, 1)` -- no region AND no selection selects the
+WHOLE map; bigrm-4 / -12 rely on it, the old arm silently painted
+nothing) + the registry import covers all thirteen.
+
+  **The distinctive blocks (each pinned in tests/test_levels.py):
+  bigrm-2's darkness layouts + the `percent(25)` ICE gate (Lua's
+  `selection:grow()` default is W_ANY -- NO die, nhlsel.c 643 -- the
+  port passes `W_ANY` explicitly, unlike `Selection.grow`'s W_RANDOM
+  default); bigrm-3's `[.w.]` wall match (the `[` / `]` are INVALID_TYPE
+  wildcards) + the 28 PINNED monster coordinates (frame-relative:
+  (1,1) -> (4,4) on the centred frame); bigrm-4's 10-way lava swap +
+  four fountains; bigrm-5's `percentage(2)` + grow ICE/CLOUD gate;
+  bigrm-7 / -8 / -10's region-form `replace_terrain`; bigrm-9's
+  unlit/lit sandwich (C's argc-2 region arm grows ONLY when lit);
+  bigrm-10's fog-maze swaps + `teleport_region` / `levregion` (the
+  `des.mazewalk` call is the wave's ONE named SKIP -- `sp_lev.c
+  5779-5879 -- needs mazewalk`, the corrmaze walker, phase 9);
+  bigrm-11's boulder maze (the `maze` level_init style is the phase-0
+  gap -- the program raises loudly, pinned); bigrm-12's hexagon gate
+  ladder + `noflipy`; bigrm-13's eight pillar filters + the per-pillar
+  `des.map` coord arm.
+
+  **The wave's lesson (the Wave-156 boundary rule, REINFORCED): the
+  `<` -> `<=` percent-gate mutation SURVIVED bigrm-2's first run -- its
+gate pins lacked a BOUNDARY preset (roll == threshold).  The boundary
+  pins (bigrm-2 percent(25) @ 25, bigrm-3 @ 66, bigrm-8 @ 40, bigrm-10
+  @ 40, bigrm-12 @ 20) were added and the mutation then failed loudly
+  on every module (the bigrm-10 one even drew tidx out of range -- the
+  Wave-156 shape).  **Every `<`-gate pin must carry a boundary preset;
+a high-side or low-side preset alone does not distinguish the
+  operators.**
+
+  **The map-fragment measurement (the wave's other lesson): the hand-
+  ported `_MAP` literals were verified BYTE-EXACT against the dat files
+  with a throwaway row-comparison probe.  Trailing spaces are
+  FUNCTIONALLY OPTIONAL (the port's `mapfrag_get` pads a ragged edge
+  with STONE == C reading trailing spaces; `wid` is preserved by any
+  full-width row), so the literals keep them stripped (flake8 W291);
+  but a DROPPED ROW or a WRONG ROW WIDTH is a real data bug (bigrm-9's
+  rows were 1-2 chars too long, bigrm-12 / -13 each dropped a row --
+  all three fixed).  bigrm-12's all-SPACE margin rows are a NAMED
+  DIVERGENCE (dropped: they are STONE, which `level_init` already
+  fills, and keeping them trips W291/W293).
+
+  Tests: tests/test_levels.py 16 -> **50 pins**.  **4 mutation checks,
+  ALL CAUGHT** (the whole-map `replace_terrain` arm; the `<` -> `<=`
+  gate on bigrm-2 / -10 / -12).  Ledger 1675 -> **1676** rows, 424 ->
+  **425** tokens (`mazewalk` is new, in KNOWN_NEED_TOKENS).  Suite
+  3209 -> **3251 green**; mypy clean (221 files), flake8 + black clean.
+
 **Wave 156 (PLAN-SPLEV PHASE 7: the level programs, `bigrm-1` first):
 LANDED.
 `core/des.py` gains `lvlfill_solid` (sp_lev.c 374-388 -- the
@@ -223,15 +278,15 @@ pins, committed, and resolved its open unknowns.  LANDED (commit a6b776e):
   (199 files), flake8 + black clean.  Ledger UNCHANGED (the two new
   functions carry no SKIP rows; no token moved).
 
-**Next:** PLAN-SPLEV PHASE 7 CONTINUED -- `bigrm-2 … bigrm-13` (the 12
-free variations of the same shape, ONE session per PLAN-SPLEV §6 row 2:
-`selection.match`, `fillrect`, `randline`, `replace_terrain` -- each a
-~40-line module + pins in the tests/test_levels.py pattern), then the
-value-order table (§6): the Gnomish Mines (row 3), Sokoban, Medusa,
-the Castle.  The template is `core/levels/bigrm1.py`: one module per
+**Next:** PLAN-SPLEV PHASE 7's value-order table (§6): the Gnomish
+Mines (row 3), Sokoban, Medusa, the Castle -- then the phase-8
+topology (`World.level_plan` -> `dat/dungeon.lua`, which answers
+"which program for which level?").  The template for a level program
+is `core/levels/bigrm1.py` (and the bigrm-2..13 set): one module per
 dat/*.lua, the same `des` calls in the same order, `@register("<name>")`,
 the Lua->Python notes in the module docstring (percent / math.random /
-the global selection / 1-based tables).  See §4's Wave-156 notes.
+the global selection / 1-based tables / the W_ANY grow default).  See
+§4's Wave-156 + Wave-157 notes.
 
 **Post-wave (user request, not a feature wave):** reading a carried
 SPELLBOOK now works -- `core/scrolls.read_book` is the collapsed
@@ -650,6 +705,20 @@ tripwire fails otherwise).
 - `filesystem__read_file` cannot take `head` and `tail` together;
   `filesystem__append_file` can leak its own tool markup into the file
   -- avoid it, use edit_file / write_file, end files with a newline.
+  **Wave 157: `append_file` with content "\n" STRIPS the newline** (the
+  W292 "no newline at end of file" survives the append); `black` adds
+  the trailing newline -- run black on a file that needs one.
+- **The pytest sandbox CANNOT see the NetHack clone** (`/work` is the
+  workspace root inside the runner and it is READ-ONLY for writes; the
+  `NetHack/` tree is not mounted at all -- a probe that opens
+  `../NetHack/dat/*.lua` gets FileNotFoundError).  To measure dat-file
+  data (a map fragment's exact rows), COPY the files into
+  `pyhack/tests/_dat_tmp/` first and read them relative to `__file__`;
+  move them to `.trash` when done (`delete_directory` refuses a
+  non-empty directory without confirmation -- move the files one by
+  one, the empty dir can stay).  A probe whose assert message is huge
+  gets TRUNCATED AT THE HEAD -- print the facts in the order that
+  matters, or split the probe per file.
 - The workspace the tools see is `/Users/topik/llm_workspace` (NOT
   `/home/topi/llm_workspace`, which a user prompt may quote -- every
   `filesystem__*` / `simplegit__*` / `simplegrep__*` call resolves
@@ -1043,6 +1112,43 @@ tripwire fails otherwise).
   program + load_special); `Des` has NO methods -- the level program
   calls the `core.des` module functions with `des` as the first
   argument (PLAN-SPLEV §3.1's interface is `build(des)`).
+
+- **Wave 157 notes (core/levels bigrm-2..13 / PLAN-SPLEV phase 7 --
+  reuse them):**
+  **The map-fragment measurement (the wave's hardest debugging):** a
+  hand-ported `_MAP` must be verified BYTE-EXACT against the dat file
+  with a throwaway row-comparison probe (read the dat's `[[...]]` body,
+  split on "\n", drop the leading empty row, compare every row).  Three
+  real data bugs hid in the first draft (bigrm-9's rows 1-2 chars too
+  long, bigrm-12 / -13 each dropped a row).  **Trailing spaces are
+  FUNCTIONALLY OPTIONAL** -- the port's `mapfrag_get` pads a ragged
+  edge with STONE, the same as C reading trailing spaces, and `wid`
+  (str_lines_maxlen) is preserved by any full-width row -- so keep them
+  STRIPPED (flake8 W291 fires on trailing space INSIDE a string
+  literal).  An all-SPACE row (bigrm-12's margins) is also droppable
+  (it is STONE, which `level_init` already fills) -- a NAMED DIVERGENCE.
+  **Lua's `selection:grow()` default is W_ANY (nhlsel.c 643's
+  `luaL_checkoption(L, 2, "all", ...)`) -- NO die** -- unlike the port's
+  `Selection.grow` default W_RANDOM (which draws random_wdir's rn2(4));
+  a ported `sel:grow()` passes `W_ANY` explicitly.
+  **`Selection.match` is an INSTANCE method** (`Selection(w, h).match(
+  map, pattern)`), not a classmethod -- C's global `selection.match(...)`
+  builds a whole-map selection from an empty base.  **The `[.w.]` match
+  pattern's `[` / `]` are NOT in the legend (INVALID_TYPE), and
+  `match_maptyps` answers TRUE for a non-concrete type -- the brackets
+  are wildcards; the `.` (ROOM) / `w` (MATCH_WALL) do the real work.**
+  **`des.monster({x=, y=})` coordinates are FRAME-RELATIVE** (C's
+  get_location 1201-1269: x >= 0 is relative to the open room or the map
+  origin) -- bigrm-3's (1, 1) lands at (4, 4) on the centred (3, 3)
+  frame.  **`replace_terrain` with NO region AND NO selection selects
+  the WHOLE map** (C 5114-5119's `selection_clear(sel, 1)`) -- the port
+  grew the same arm; the old empty-selection arm silently painted
+  nothing.  **The boundary-preset rule is now DOUBLY confirmed:** the
+  `<` -> `<=` mutation SURVIVED a gate pin without a boundary preset
+  (bigrm-2's first run); every `<`-gate pin carries roll == threshold.
+  **A `SKIP:` marker's span must match the ledger comment's span** (the
+  bigrm-10 mazewalk row: 5779-5879, not 5779-5900 -- the grammar
+  parses either, but the two must agree or the count comment lies).
 
 - **Wave 155 notes (core/splev.py / PLAN-SPLEV phase 6 -- reuse them):**
   **`Selection.floodfill` RETURNS a new selection; C's

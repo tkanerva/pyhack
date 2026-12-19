@@ -274,7 +274,12 @@ def test_the_ledger_size_is_pinned():
     # medusa / quest / stronghold / baalz / ransacked-mines identity
     # arms (no u.uz -- phase 8), and the rolling-boulder launch /
     # conjoined-pit trap arms (the port's Trap carries no launch record).
-    assert len(skips) == 1675 and len(tokens) == 424 and bad == [], facts
+    # Wave 157 (PLAN-SPLEV phase 7 continued: the bigrm-2..13 level
+    # programs) OPENED ONE row: `sp_lev.c 5779-5879 -- needs mazewalk`
+    # (core/levels/bigrm10.py's des.mazewalk call -- C's lspo_mazewalk /
+    # walkfrom / fill_empty_maze are the corrmaze walker, phase 9).
+    # The token count went UP by ONE: `mazewalk` is new.
+    assert len(skips) == 1676 and len(tokens) == 425 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

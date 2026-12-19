@@ -5,6 +5,56 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 157: PLAN-SPLEV phase 7 continued — `bigrm-2 … bigrm-13` (3251 green)
+
+**Why:** the phase-7 wave's second half (PLAN-SPLEV.md §6 row 2): the
+twelve free variations of the Big Room shape, one module per
+`dat/bigrm-*.lua`, the same `des.*` calls in the same order.
+
+**What landed:**
+
+- **NEW `core/levels/bigrm2.py` … `bigrm13.py`** (twelve modules): the
+  hand ports.  Each carries its Lua's calls in order — `level_init`
+  (solidfill / maze), `level_flags` (the noflip / noflipy variants),
+  the `des.map` fragment (byte-exact, NO leading newline — the
+  Wave-156 rule), the decoration / gate blocks, the lit region, both
+  stairs, `non_diggable`, `wallify` where C calls it, and the 15 / 6 /
+  28 tails.  The distinctive blocks: bigrm-2's darkness layouts + the
+  `percent(25)` ICE gate (`selection:grow()` is Lua's W_ANY default —
+  NO die, nhlsel.c 643), bigrm-3's `[.w.]` wall match + the 28 PINNED
+  monster coordinates (frame-relative), bigrm-4's 10-way lava swap +
+  the four fountains, bigrm-5's `percentage(2)` + grow ICE/CLOUD gate,
+  bigrm-7 / -8 / -10's region-form `replace_terrain`, bigrm-9's
+  unlit/lit sandwich, bigrm-10's fog-maze swaps + `teleport_region` /
+  `levregion` (the `mazewalk` call is the one named SKIP), bigrm-11's
+  boulder maze (the `maze` level_init style is the phase-0 gap — the
+  program raises loudly), bigrm-12's hexagon gate ladder + `noflipy`,
+  bigrm-13's eight pillar filters + the per-pillar `des.map` coord arm.
+- **`core/des.py`**: `replace_terrain`'s no-region / no-selection arm
+  is now the WHOLE MAP (C 5114-5119's `selection_clear(sel, 1)`) —
+  bigrm-4 / -12 rely on it; the old arm silently painted nothing.
+- **`core/levels/__init__.py`**: the registry import covers all
+  thirteen programs.
+
+**Pins:** `tests/test_levels.py` 16 → 50 pins.  **4 mutation checks,
+ALL CAUGHT**: the whole-map `replace_terrain` arm (reverted → the
+whole-map pin failed), and the `<` → `<=` percent-gate mutation on
+bigrm-2 / -10 / -12 (each caught by its BOUNDARY pin — the first
+bigrm-2 run SURVIVED because the gate pins lacked a boundary preset;
+the boundary pins were added and the mutation then failed loudly, the
+bigrm-10 one even drew tidx out of range — the Wave-156 shape).
+
+**Ledger:** 1675 → **1676** rows, 424 → **425** tokens — ONE new row
+(`sp_lev.c 5779-5879 — needs mazewalk`, bigrm-10's `des.mazewalk`
+call) and ONE new token (`mazewalk`, in `KNOWN_NEED_TOKENS`).
+
+Suite 3209 → **3251 green**; mypy clean (221 files), flake8 + black
+clean.
+
+**Next:** PLAN-SPLEV phase 7's value-order table (§6): the Gnomish
+Mines (row 3), Sokoban, Medusa, the Castle — then the phase-8
+topology (`World.level_plan` → `dat/dungeon.lua`).
+
 ## Wave 156: PLAN-SPLEV phase 7 — the level programs, `bigrm-1` first (3209 green)
 
 **Why:** the phase-7 wave (PLAN-SPLEV.md §5): the first real `des.*`
