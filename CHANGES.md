@@ -5,6 +5,58 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 158: PLAN-SPLEV phase 7, §6 row 3 — the tutorial levels `tut-1` / `tut-2` (3266 green)
+
+**Why:** the value-order table's row 3 (PLAN-SPLEV.md §6): `tut-1` and
+`tut-2`, the two tiny tutorial programs — the first level programs
+that exercise `des.engraving` / `des.door` / pinned-coordinate traps
+and objects, and the first whose RNG stream is almost entirely
+deterministic (five `percent(50)` coin flips + six `math.random`
+quantity / shuffle draws).
+
+**What landed:**
+
+- **NEW `core/levels/tut1.py`** — the hand port of `dat/tut-1.lua`,
+  the same `des` calls in the same order: the 75x17 fragment (the
+  `#` / `S` / `+` / `T` / `F` legend squares), the five newbie-friendly
+  level flags, the lit region + the `match("#")` / `match(" ")` unlit
+  arms, `teleport_region`, the ~60 engraving / door / trap / object /
+  monster lessons, the shuffled four-trap block (`rng.shuffle`, C's
+  nhlib draw widths), the rock-fall quantity rolls and the down stair.
+  The Lua's `tut_key` / `nh.eckey` render through a FROZEN default-key
+  table (`_ECKEY_DEFAULTS`, from cmd.c's extcmdlist + commands_init +
+  reset_commands' "hykulnjb><" string) — the live binding system is a
+  named SKIP (`needs commands`, the new token).  `u.role` reads the
+  hero's NAME (no role system — the Knight / Monk arms are table-dead,
+  named SKIP `needs roles`); the three `nh.parse_config` option lines
+  are named SKIPs (`needs options`, standing).
+- **NEW `core/levels/tut2.py`** — the 14x8 tutorial room: fully
+  deterministic (NO draws), the up stair + its burn engraving + the
+  portal, reusing tut1's `_eckey`.
+- **`core/levels/__init__.py`**: the registry import covers both.
+
+**Pins:** NEW `tests/test_tut.py` — 19 pins (the registry, the
+byte-exact fragment pins — one-time, skipif-gated on the `_dat_tmp`
+copies, both PASSED this wave, the level flags, the lit / unlit arms,
+the frame-relative engraving / trap / stair / door / monster
+positions, the rock-quantity band, the `percent(50)` coin flips at the
+BOUNDARY).  **1 mutation check, CAUGHT** (the `<` → `<=` percent gate
+on the boundary pin — the Wave-156/157 rule, third confirmation).
+
+**Ledger:** 1676 → **1681** rows, 425 → **426** tokens — FIVE new rows
+(the three `nhlua.c 1879 — needs options` parse_config lines, the
+`nhlua.c 1637-1651 — needs commands` key-binding lookup, the
+`nhlua.c 2006-2008 — needs roles` u.role read) and ONE new token
+(`commands`, in `KNOWN_NEED_TOKENS`).
+
+Suite 3251 → **3266 green + 2 skipped**; mypy clean (222 files),
+flake8 + black clean.
+
+**Next:** PLAN-SPLEV phase 7's value-order table (§6): row 4 `oracle`
+(`des.levregion` / `des.teleport_region` / special rooms), then row 5
+the Gnomish Mines town (`minetn-1 … minetn-7` — needs the topology
+stopgap or phase 8).
+
 ## Wave 157: PLAN-SPLEV phase 7 continued — `bigrm-2 … bigrm-13` (3251 green)
 
 **Why:** the phase-7 wave's second half (PLAN-SPLEV.md §6 row 2): the

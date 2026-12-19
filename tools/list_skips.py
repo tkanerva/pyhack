@@ -161,7 +161,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     blessings blind-feedback blind-variant blood-not-gold bones boomerang
     beginner-option boulders boundary-grace box-knowledge breathing bulky-armor buried-obj burn-away-slime burning
     caitiff cancellation candles ceiling charisma chest-trap
-    cloud cold comes-loose command-queue conf-erode-flip
+    cloud cold comes-loose commands command-queue conf-erode-flip
     conflict container-impact containers corpse corpse-look corpses
     credit credit-report cursed-items customer-name
     dead-code-arm deafness death-text debt-words debug defchars dig

@@ -13,6 +13,43 @@ still bind.
 
 ## 2. Status
 
+**Wave 158 (PLAN-SPLEV PHASE 7, §6 ROW 3: the tutorial levels
+`tut-1` / `tut-2`): LANDED.
+NEW `core/levels/tut1.py` + `core/levels/tut2.py` (the hand ports, the
+same `des` calls in the same order) + the registry import.  tut-1 is
+the 75x17 tutorial dungeon with ~60 engraving / door / trap / object /
+monster lessons; its RNG stream is almost entirely DETERMINISTIC (five
+`percent(50)` coin flips + six `math.random` quantity / shuffle draws),
+so the whole program runs end-to-end on a plain seeded Rng -- unlike
+the bigrm tails whose makers' random walks stall a constant stand-in.
+
+  **The three C hooks the Lua reaches for, each a named SKIP:**
+  `nh.eckey` / `tut_key` (nhlua.c 1637-1651, `needs commands` -- the
+  NEW token) renders through a FROZEN default-key table
+  (`_ECKEY_DEFAULTS`, from cmd.c's extcmdlist + commands_init +
+  reset_commands' "hykulnjb><" movement string; visctrl renders C('d')
+  as "^D", M('x') as "M-x"); `u.role` (nhlua.c 2006-2008, `needs
+  roles`, standing) reads the hero's NAME (no role system -- the
+  Knight / Monk arms are table-dead, the default hero is "Hero");
+  the three `nh.parse_config` option lines (nhlua.c 1879, `needs
+  options`, standing) are named SKIPs.
+
+  **The frame origin is (3, 3) for tut-1** (the 75-wide fragment
+centres at xstart 3, the 17-tall at ystart 3 -- both odd after the
+bump), so the Lua's `{x, y}` coords land at +3,+3; tut-2's 14x8
+  fragment centres at (33, 7) (ystart 6 is EVEN -> the odd-bump
+  rule, lspo_map 6229-6232) -- a pin that forgets the bump lands one
+  row off.
+
+  Tests: NEW `tests/test_tut.py` -- 19 pins; the byte-exact fragment
+  pins are ONE-TIME (skipif-gated on the `tests/_dat_tmp/` copies --
+  both PASSED this wave, then the copies moved to .trash).  **1
+  mutation check, CAUGHT** (the `<` -> `<=` percent gate on the
+  boundary pin -- the Wave-156/157 rule, third confirmation).
+  Ledger 1676 -> **1681** rows, 425 -> **426** tokens (`commands` is
+  new, in KNOWN_NEED_TOKENS).  Suite 3251 -> **3266 green + 2
+  skipped**; mypy clean (222 files), flake8 + black clean.
+
 **Wave 157 (PLAN-SPLEV PHASE 7 CONTINUED: `bigrm-2 … bigrm-13`, the
 twelve free variations): LANDED.
 NEW `core/levels/bigrm2.py` … `bigrm13.py` (twelve hand ports, one per
@@ -278,15 +315,18 @@ pins, committed, and resolved its open unknowns.  LANDED (commit a6b776e):
   (199 files), flake8 + black clean.  Ledger UNCHANGED (the two new
   functions carry no SKIP rows; no token moved).
 
-**Next:** PLAN-SPLEV PHASE 7's value-order table (§6): the Gnomish
-Mines (row 3), Sokoban, Medusa, the Castle -- then the phase-8
-topology (`World.level_plan` -> `dat/dungeon.lua`, which answers
-"which program for which level?").  The template for a level program
-is `core/levels/bigrm1.py` (and the bigrm-2..13 set): one module per
-dat/*.lua, the same `des` calls in the same order, `@register("<name>")`,
-the Lua->Python notes in the module docstring (percent / math.random /
-the global selection / 1-based tables / the W_ANY grow default).  See
-§4's Wave-156 + Wave-157 notes.
+**Next:** PLAN-SPLEV PHASE 7's value-order table (§6): row 4
+`oracle` (`des.levregion` / `des.teleport_region` / the special rooms
+-- DELPHI -- `des.door`; needs phase 4, which is LANDED), then row 5
+the Gnomish Mines town (`minetn-1 … minetn-7` -- `des.room` + shops +
+fire traps / iron bars + `selection.floodfill`; needs the topology
+stopgap or phase 8), then minend, medusa, the Castle.  The template
+for a level program is `core/levels/bigrm1.py` (and the bigrm-2..13
+set, and tut1.py for the engraving / pinned-coordinate shape): one
+module per dat/*.lua, the same `des` calls in the same order,
+`@register("<name>")`, the Lua->Python notes in the module docstring
+(percent / math.random / the global selection / 1-based tables / the
+W_ANY grow default).  See §4's Wave-156 + Wave-157 + Wave-158 notes.
 
 **Post-wave (user request, not a feature wave):** reading a carried
 SPELLBOOK now works -- `core/scrolls.read_book` is the collapsed
@@ -1112,6 +1152,44 @@ tripwire fails otherwise).
   program + load_special); `Des` has NO methods -- the level program
   calls the `core.des` module functions with `des` as the first
   argument (PLAN-SPLEV §3.1's interface is `build(des)`).
+
+- **Wave 158 notes (core/levels tut-1 / tut-2 / PLAN-SPLEV phase 7
+  §6 row 3 -- reuse them):**
+  **A level program whose RNG stream is deterministic (tut-1: five
+  percent(50) flips + six quantity / shuffle draws) runs END-TO-END on
+  a plain seeded Rng** -- the Wave-156 constant-stand-in stall only
+  bites the bigrm tails' mkclass / mkobj random walks.  The gate pins
+  still use the recording stand-in (the boundary rule), but the shape
+  pins are full `build_level` runs.
+  **The lspo_map odd-bump rule (6229-6232) applies to ystart too:**
+  tut-2's 14x8 fragment centres at (33, 7), NOT (33, 6) -- 2 +
+  (y_maze_max - 2 - hei) // 2 = 6 is EVEN, so the bump moves it to 7;
+  every absolute coordinate in the pins is +1 from the naive reading
+  (the stair (2,2) lands at (35,9), not (35,8)).  tut-1's 75x17
+  fragment lands at (3, 3) (both axes odd already).
+  **`nh.eckey` (nhlua.c 1637-1651 -> cmd_from_ecname -> cmd_from_func
+  + visctrl) is the binding-system read; the port's stand-in is a
+  FROZEN table of the default bindings** (cmd.c's extcmdlist ef_key
+  column + commands_init's bind_key calls + reset_commands' movement
+  string "hykulnjb><").  visctrl renders a meta as "M-x" and a
+  control as "^X" -- tut_key's Lua patterns (`^([A-Z])$` / `^M%-([A-Z])$`)
+  only fire for those, and the port's defaults never do, so the
+  Ctrl-/Alt- note arms are table-dead (named at the site).
+  **`u.role` (nhlua.c 2006-2008) is `gu.urole.name.m`** -- the port
+  has no role system; reading `world.hero.name` ("Hero") is the
+  stand-in and the role gates are table-dead FALSE (named SKIP,
+  `needs roles`).  **`u.uenmax` IS ported** (`you(hero).uenmax`, the
+  You extra) -- the spellcasting energy gate is LIVE.
+  **The ledger pin's baseline is the PREVIOUS pinned number, not the
+  prose's:** Wave 157's CHANGES entry said 1676 but the test's pin
+  comment trail had gone stale at 1674 -- when updating the pin, run
+  the test FIRST to read the measured count, then set both numbers
+  (the failure message prints them).
+  **A byte-exact fragment pin needs the dat copies under
+  `tests/_dat_tmp/` (the sandbox cannot see the NetHack clone) -- make
+  it skipif-gated on the copies' existence** so the suite stays green
+  after the copies move to .trash (the one-time verification is the
+  wave's record, not a standing test).
 
 - **Wave 157 notes (core/levels bigrm-2..13 / PLAN-SPLEV phase 7 --
   reuse them):**

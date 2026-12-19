@@ -86,11 +86,19 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1674), tokens=%d (pinned 424), malformed=%d" % (
+    facts = "rows=%d (pinned 1681), tokens=%d (pinned 426), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
     )
+    # Wave 158 (PLAN-SPLEV phase 7, §6 row 3: the tutorial level
+    # programs, core/levels/tut1.py / tut2.py): FIVE rows opened --
+    # tut-1's three nh.parse_config lines (`nhlua.c 1879 -- needs
+    # options`, the options token is standing) and two more (the
+    # `nhlua.c 1637-1651 -- needs commands` key-binding lookup and
+    # the `nhlua.c 2006-2008 -- needs roles` u.role read -- the roles
+    # token is standing, `commands` is NEW): 1676 -> 1681 rows,
+    # tokens 425 -> 426 (`commands`, in KNOWN_NEED_TOKENS).
     # Wave 154 (PLAN-SPLEV phase 5: core/des.py's des.monster /
     # des.object -- the lspo_monster / lspo_object table, create_monster
     # + create_object, find_montype / find_objtype, name_to_monplus):
@@ -279,7 +287,7 @@ def test_the_ledger_size_is_pinned():
     # (core/levels/bigrm10.py's des.mazewalk call -- C's lspo_mazewalk /
     # walkfrom / fill_empty_maze are the corrmaze walker, phase 9).
     # The token count went UP by ONE: `mazewalk` is new.
-    assert len(skips) == 1676 and len(tokens) == 425 and bad == [], facts
+    assert len(skips) == 1681 and len(tokens) == 426 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():
