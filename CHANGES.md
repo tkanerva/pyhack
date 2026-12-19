@@ -225,8 +225,10 @@ selection reward tail (`selection.new()` + `set()` +
   the MEASURED fragment (origins: (27,3), (27,3), (31,5), (29,5),
   (25,5), (27,5), (33,5), (33,5) — the lspo_map 6153-6235 string
   form: xstart = 2 + ((78-2-wid)//2) -> odd bump; ystart = 2 +
-  ((20-2-hei)//2) with the PORT's y_maze_max = 20 (the level_frame's
-  (height-1) & ~1; C's maze bound is 19) -> odd bump; every ystart
+  ((20-2-hei)//2) with y_maze_max = 20 (the level_frame's
+  (height-1) & ~1; C's is (ROWNO-1) & ~1 = 20 too, decl.c 853 -- the
+  Wave-169 verification corrected an earlier note here that said 19)
+  -> odd bump; every ystart
   lands ODD), the lit / non_diggable / non_passwall
   area, the boulders, the monster-generation exclusion, the trap row
   (rolling boulder + holes; soko4: pits), the random objects, and
