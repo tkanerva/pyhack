@@ -40,7 +40,7 @@ port of `dat/knox.lua` (`core/levels/knox.py`, registry import):
   `cvt_to_relcoord` mutation FAILS two -- both unmasked).  The
   gate-value rng stand-in (`_ForcedRng`) pins the percent / trap
   gates through GATE VALUES (the maker draws interleave).  Suite
-  3365 -> **3383 green + 2 skipped**; mypy clean (247 files), flake8
+  3365 -> **3383 green + 2 skipped**; mypy clean (246 files), flake8
   + black clean.
 
 **Wave 164 (PLAN-SPLEV PHASE 7, §6 ROW 8: the castle): LANDED.**
@@ -146,7 +146,7 @@ existing confused-scroll test's event list; it wants its own small wave
 + a new `needs` token (add it to `KNOWN_NEED_TOKENS` + the pinned
 count).
 
-**Now: 3383 green + 2 skipped; mypy clean (247 files); flake8 + black
+**Now: 3383 green + 2 skipped; mypy clean (246 files); flake8 + black
 clean; ledger 1688 rows / 426 tokens.**
 
 ## 3. Files to read first (for the next wave)

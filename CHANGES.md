@@ -69,7 +69,7 @@ the maze-level IS_THRONE scan finds no pre-placed throne, so
   `test_knox.py` added), HANDOFF.md §2/§3/§5.
 
 **Green across the board**: 3383 passed + 2 skipped, mypy clean
-(247 files), flake8 + black clean.  The throwaway probe moved to
+(246 files), flake8 + black clean.  The throwaway probe moved to
 `.trash`; the tree is clean except the intentional `tests/_dat_tmp/`
 dat copies.
 
