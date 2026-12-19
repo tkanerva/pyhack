@@ -86,11 +86,17 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1682), tokens=%d (pinned 426), malformed=%d" % (
+    facts = "rows=%d (pinned 1686), tokens=%d (pinned 426), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
     )
+    # Wave 163 (PLAN-SPLEV phase 7, §6 row 7: the Medusa hall levels,
+    # core/levels/medusa1.py .. medusa4.py): FOUR rows opened -- the
+    # Perseus statue's personal name, one per level program (sp_lev.c
+    # 3699-3713 -- needs objname, the STANDING token from the des.py
+    # lspo_object row, so the TOKEN count is UNCHANGED at 426): 1682 ->
+    # 1686 rows.
     # Wave 162 (PLAN-SPLEV phase 7, §6 row 6: the Mines' end levels,
     # core/levels/minend1.py / minend2.py / minend3.py): ONE row opened
     # -- minend-3's `des.mazewalk` (sp_lev.c 5779-5879 -- needs
@@ -292,7 +298,7 @@ def test_the_ledger_size_is_pinned():
     # (core/levels/bigrm10.py's des.mazewalk call -- C's lspo_mazewalk /
     # walkfrom / fill_empty_maze are the corrmaze walker, phase 9).
     # The token count went UP by ONE: `mazewalk` is new.
-    assert len(skips) == 1682 and len(tokens) == 426 and bad == [], facts
+    assert len(skips) == 1686 and len(tokens) == 426 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

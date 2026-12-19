@@ -5,6 +5,97 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 163: PLAN-SPLEV phase 7, §6 row 7 — the Medusa hall levels, `medusa-1 … medusa-4` (3352 green)
+
+**Why:** the row-7 wave.  The four Medusa hall programs are the
+first water/moat terrain row and the first `place` / `rndcoord(1,1)`
+random-pick shape (medusa-3/-4); they reuse the minend solidfill
+fragment shape and the class-glyph forms wholesale.
+
+**What landed:** four hand-ported level programs (one per
+`dat/medusa-*.lua`, the same `des` calls in the same order) + the
+registry imports:
+
+- **`core/levels/medusa1.py` (Medusa's island)** — the 75x20 fragment
+  (origin **(3,1)** MEASURED — the first medusa origin that is not
+  (3,3)), the lit/unlit region pair, the `arrival_room` downstairs
+  room, the two teleport regions, the up/down stairs, the four doors,
+  the branch levregion with the Medusa-building exclusion, the
+  non_diggable wall, the Perseus statue (percent-gated contents),
+  the seven empty statues, the random objects, the random + board
+  traps, and the monster crowd (Medusa asleep on the down stair, the
+  eels / jellyfish / water trolls, the two 'S' class guards).
+- **`core/levels/medusa2.py` (the maze island)** — the 75x20
+  fragment, the `irregular=1` leaderboard-statue room, the
+  arrival room, the two teleport regions (LR_UPTELE / LR_DOWNTELE —
+  teleport_region forces padding=0 / name=NULL), the locked door,
+  the branch levregion, the two non_diggable walls, the Perseus
+  statue, the eight leaderboard statues, the boulder + the '/'
+  1-char CLASS GLYPH wand object (lspo_object 3625-3631), the magic
+  trap, and the crowd (the gremlin / titan / eels / jellyfish, the
+  asleep stone golems + cobras, the 'A' angel class glyph).
+- **`core/levels/medusa3.py` (the raven island)** — the 76x20
+  fragment, the three `place` points + the three `rndcoord(1,1)`
+  picks (medloc / altloc / othloc, each REMOVING its member; the
+  absolute pick converted BACK through `cvt_to_relcoord` —
+  nhlsel.c 413-421), the arrival room, the three non_diggable
+  walls, the teleport region + the stair-up levregion, the down
+  stair on medloc, the four doors, the fountain on othloc,
+  the Perseus statue on medloc, the altloc + six empty statues,
+  the two blank-paper scrolls, the rust / board traps, Medusa
+  asleep on medloc, the water crowd, and the thirty ravens
+  (`peaceful=0`).  The `shortsighted` flag.
+- **`core/levels/medusa4.py` (the palace)** — the 76x21 FULL-HEIGHT
+  fragment (origin **(3,0)**: the overflow arm + the ysize == ROWNO
+  "start at 0" arm, MEASURED), the four `place` points + the two
+  picks, the irregular leaderboard room, the two teleport regions +
+  the stair-up levregion, the seven locked doors, the branch
+  levregion, the crystal ball (on a MOAT square — C's map_cleanup
+  DELETES it post-build, a faithful outcome pinned program-only),
+  the Perseus statue on medloc, the altloc + six empty statues,
+  the seven random traps, Medusa asleep on medloc, the kraken, the
+  nesting yellow dragon (+ the percent-gated baby dragons and
+  eggs), the water crowd, the fourteen 'S' snake guards and the
+  naga hatchling / adult pairs.
+
+**`core/des.py` fixes the wave surfaced:** two lspo_object arms
+were wrong and the medusa row exposed both:
+
+1. **the 1-char `id` arm (C: 3598-3604 / 3625-3631)** — a 1-char
+   `id` IS the class glyph (id STRANGE_OBJECT, class = the glyph);
+   the port read it through `find_objtype` before.  medusa-2's
+   `des.object("/",52,09)` (a random WAND) and medusa-4's
+   `des.monster("S")` x14 needed it (the monster arm already had
+   the shape at 2345).
+2. **the `contents` flag arm (C: 3738-3742 / 3750-3755)** — ANY
+   non-nil `contents` (a function OR the Lua's "explicit contents
+   forces them to be empty" 0) sets the container flag; only a
+   FUNCTION is invoked.  The port gated both on callability before,
+   so `contents=0` statues were never emptied (C's
+   `delete_contents`).
+
+The fragment literals were verified BYTE-EXACT against the dat files
+(the Wave-163 probe caught a real bug: medusa-4's row 18 was 78 wide
+instead of 76 — a WRONG ROW WIDTH, the exact bug class the pin
+exists for; the 78-wide fragment also re-centred x to 0 -> 1, so
+the origin pin read (1,0) until the width was fixed).
+
+**Pins:** NEW `tests/test_medusa.py` — 26 pins (the registry x4, the
+byte-exact fragments x4, the origins x4, the percent boundary x4,
+the per-level shapes x10).  Mutation check: the `_area`
+frame-conversion mutation in medusa1 FAILS the non_diggable bounds
+pin (33,49,7,14 -> 30,46,6,13) — the Wave-132/134 strengthened pin
+shape, unmasked.
+
+**Ledger:** 1682 → **1686** rows (the Perseus statue's personal
+name, one `needs objname` row per program — the STANDING token from
+des.py's lspo_object row, so the TOKEN count is UNCHANGED at **426**).
+Suite 3327 → **3352 green + 2 skipped**; mypy clean (242 files),
+flake8 + black clean.
+
+**Next:** row 8 — `castle` (the drawbridge + portcullis, the wand
+of wishing, levregion), then knox / soko / Gehennom / the Quest.
+
 ## Wave 162: PLAN-SPLEV phase 7, §6 row 6 — the Mines' end levels, `minend-1 … minend-3` (3327 green)
 
 **Why:** the row-6 wave.  The Mines' end levels are the last of the

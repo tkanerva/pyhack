@@ -13,6 +13,39 @@ still bind.
 
 ## 2. Status
 
+**Wave 163 (PLAN-SPLEV PHASE 7, §6 ROW 7: the Medusa hall levels,
+`medusa-1 … medusa-4`): LANDED.**  Four hand-ported level programs
+(one per dat/medusa-*.lua, the same `des` calls in the same order) +
+the registry imports, and TWO `core/des.py` lspo_object fixes the row
+surfaced:
+
+- the **1-char `id` arm** (C: 3598-3604 / 3625-3631) -- a 1-char id
+  IS the class glyph (id STRANGE_OBJECT, class = the glyph); the port
+  read it through `find_objtype` before (medusa-2's `des.object("/")`
+  wand and medusa-4's fourteen `des.monster("S")` guards needed it;
+  the monster arm already had the shape);
+- the **`contents` flag arm** (C: 3738-3742 / 3750-3755) -- ANY
+  non-nil `contents` (a function OR the Lua's `contents = 0`
+  "forces them to be empty") sets the container flag; only a FUNCTION
+  is invoked.  The port gated both on callability, so `contents=0`
+  statues were never emptied.
+
+The fragments were verified BYTE-EXACT (the probe caught a REAL bug:
+medusa-4's row 18 was 78 wide instead of 76 -- the WRONG-ROW-WIDTH
+bug class; the 78-wide fragment also re-centred x, so the origin read
+(1,0) until fixed).  Origins: (3,1) for the 75x20 / 76x20 fragments,
+(3,0) for the full-height 76x21 -- all MEASURED.  medusa-3/-4 carry
+the `place` / `rndcoord(1,1)` pick shape (the absolute pick converted
+BACK through `cvt_to_relcoord`, nhlsel.c 413-421).  medusa-4's
+crystal ball lands on a MOAT square -- C's `map_cleanup` DELETES it
+post-build (a faithful outcome; pinned program-only).  Tests: NEW
+`tests/test_medusa.py` -- 26 pins; 1 mutation check (the medusa1
+`_area` frame-conversion mutation FAILS the non_diggable bounds pin --
+unmasked).  Ledger 1682 -> **1686** rows (the Perseus statue's
+personal name, one `needs objname` row per program -- the STANDING
+token, so tokens stay **426**).  Suite 3327 -> **3352 green + 2
+skipped**; mypy clean (242 files), flake8 + black clean.
+
 **Wave 162 (PLAN-SPLEV PHASE 7, §6 ROW 6: the Mines' end levels,
 `minend-1 … minend-3`): LANDED (commit 43d32bf).**  Three hand-ported
 level programs (one per dat/minend-*.lua, the same `des` calls in the
@@ -67,19 +100,19 @@ existing confused-scroll test's event list; it wants its own small wave
 + a new `needs` token (add it to `KNOWN_NEED_TOKENS` + the pinned
 count).
 
-**Now: 3327 green + 2 skipped; mypy clean (238 files); flake8 + black
-clean; ledger 1682 rows / 426 tokens.**
+**Now: 3352 green + 2 skipped; mypy clean (242 files); flake8 + black
+clean; ledger 1686 rows / 426 tokens.**
 
 ## 3. Files to read first (for the next wave)
 
-1. **The next wave is PLAN-SPLEV phase 7, §6 row 7 -- `medusa-1 … -4`
-   (`dat/medusa.lua` + the medusa hall), then row 8 the Castle.**  Read
-   `dat/medusa.lua` FIRST and MEASURE its fragment origin against the
-   dat file (see §4's level-program lessons).  Then the templates:
-   `core/levels/minend1.py` (solidfill fragment), `oracle.py` (subroom /
-   contents callback / init-free), `minetn2.py` (room stack), `tut1.py`
-   (pinned coordinates), `bigrm1.py` (fragment shape).  `core/des.py`
-   and `core/splev.py` are the machinery every program calls.
+1. **The next wave is PLAN-SPLEV phase 7, §6 row 8 -- `castle`
+   (`dat/castle.lua`).**  Read `dat/castle.lua` FIRST and MEASURE its
+   fragment origin against the dat file (see §4's level-program
+   lessons).  Then the templates: `core/levels/medusa1.py` (solidfill
+   fragment), `oracle.py` (subroom / contents callback / init-free),
+   `minetn2.py` (room stack), `tut1.py` (pinned coordinates),
+   `bigrm1.py` (fragment shape).  `core/des.py` and `core/splev.py`
+   are the machinery every program calls.
 2. **The C clone is at `NetHack/src` relative to the workspace root**
    (`/Users/topik/llm_workspace/NetHack/src`); `rust__read_source_lines`
    takes workspace-relative paths and rejects `../NetHack/...`.  Never
@@ -386,35 +419,36 @@ clean; ledger 1682 rows / 426 tokens.**
 
 ## 5. Next steps
 
-**THE NEXT WAVE IS PLAN-SPLEV PHASE 7, §6 ROW 7 -- `medusa-1 … -4`
-(`dat/medusa.lua` + the medusa hall), then ROW 8 the Castle.**  Read
-`dat/medusa.lua` FIRST and measure its fragment origin against the dat
-file before writing anything (the Wave-161/162 rule -- the hand-derived
-origins were wrong in both rows).
+**THE NEXT WAVE IS PLAN-SPLEV PHASE 7, §6 ROW 8 -- `castle`
+(`dat/castle.lua`: the drawbridge + portcullis `des.drawbridge`, the
+wand of wishing, `des.levregion`).**  Read `dat/castle.lua` FIRST and
+MEASURE its fragment origin against the dat file (the Wave-161 rule).
 
-What the minend row leaves for the next round:
+What the medusa row leaves for the next round:
 
-- the fragment-shape template is now the SIMPLEST: `minend1.py` /
-  `minend2.py` / `minend3.py` are solidfill + `map_` + the tail (no
-  rooms, no contents callbacks beyond plain `build`);
-- the TRAP-1 adapters are MODULE-PRIVATE (each minend module carries
-  its own six-line `_area`; a medusa program that uses
-  `selection:rndcoord` / `:floodfill` / `:area` copies the shape -- they
-  are not shared);
-- the class-glyph shapes are proven for monster glyphs `M` / `V` / `Z` /
-  `e` (mkclass over S_MUMMY / S_VAMPIRE / S_ZOMBIE / S_EYE) and object
-  glyphs `*` (gem) / `(` (tool) / `?` (scroll) / `+` (spellbook) / `!`
-  (potion) (the 1-char CLASS form, lspo_object 3598-3600);
-- the percent gate is pinned through the shared `minetn2._percent` shim
+- the fragment-shape template: `medusa1.py … medusa4.py` are
+  solidfill + `map_` + the tail; medusa-3/-4 add the `place` /
+  `rndcoord(1,1)` pick shape (`_rel` through `cvt_to_relcoord`,
+  nhlsel.c 413-421);
+- the 1-char `id` / `class_` arms are now LIVE in `core/des.py` for
+  BOTH monster and object (the Wave-163 fix) -- the castle's
+  `des.object("/")`-style calls (if any) work through them;
+- `contents=0` (the empty-container form) now sets the container flag
+  and empties the statue (C: 3738-3742) -- the castle's wishing-wand
+  statue / container calls (if any) work;
+- `des.drawbridge` is NOT ported yet -- check `core/des.py` for it;
+  the castle row will need it (C: lspo_drawbridge; a NEW ledger row
+  or a standing token -- check before drafting);
+- the percent gate: each medusa module carries its own `_percent`
   (the boundary-preset rule, Waves 156/157);
-- `des.mazewalk` is STILL the phase-9 gap (minend-3's named SKIP); the
-  medusa hall may need it too -- check dat/medusa.lua;
-- ledger: 1682 rows / 426 tokens (the token count is UNIQUE).
+- `des.mazewalk` is STILL the phase-9 gap (bigrm-10 + minend-3);
+- ledger: 1686 rows / 426 tokens (the token count is UNIQUE).
 
-Then the Castle.  The level-program template is `core/levels/oracle.py`
+Then knox (row 9), soko (row 10), Gehennom (row 11), the Quest
+(row 12).  The level-program template is `core/levels/oracle.py`
 (subroom / contents-callback / init-free) + `bigrm1.py` (fragment) +
 `tut1.py` (pinned coordinates) + `minetn2.py` (room stack) +
-`minend1.py` (solidfill fragment): one module per dat/*.lua, the same
+`medusa1.py` (solidfill fragment): one module per dat/*.lua, the same
 `des` calls in the same order, `@register("<name>")`, Lua->Python notes
 in the module docstring.  See §4's level-program lessons.
 

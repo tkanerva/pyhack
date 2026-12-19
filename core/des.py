@@ -2715,8 +2715,15 @@ def object_(des: Des, **params: Any) -> Optional[Item]:
 
     x, y = _xy_or_coord(params)
     o.coord = des._pack(x, y)
-    o.id = _get_table_objtype(params)
-    o.class_ = params.get("class_")
+    ident = params.get("id")
+    if ident is not None and len(str(ident)) == 1:
+        # C: 3598-3604 / 3625-3631 -- a 1-char id IS the class glyph
+        # (the lspo_object arm; id STRANGE_OBJECT, class = the glyph)
+        o.class_ = str(ident)
+        o.id = int(O.STRANGE_OBJECT)
+    else:
+        o.id = _get_table_objtype(params)
+        o.class_ = params.get("class_")
 
     # C: 3663-3666 -- the class <-> id cross-fill
     if o.class_ is None and o.id > int(O.STRANGE_OBJECT):
@@ -2733,7 +2740,10 @@ def object_(des: Des, **params: Any) -> Optional[Item]:
         o.containment |= SP_OBJ_CONTENT  # C: 3735-3736
     contents = params.get("contents")
     if contents is not None:
-        o.containment |= SP_OBJ_CONTAINER  # C: 3738-3742
+        # C: 3738-3742 -- ANY non-nil contents (a function OR the Lua's
+        # "explicit contents forces them to be empty" 0) sets the
+        # container flag; only a FUNCTION is invoked (3750-3755).
+        o.containment |= SP_OBJ_CONTAINER
 
     otmp: Optional[Item] = None
     while True:
@@ -2744,7 +2754,7 @@ def object_(des: Des, **params: Any) -> Optional[Item]:
         ):
             break
 
-    if contents is not None:
+    if callable(contents):
         contents(otmp)
     if o.containment & SP_OBJ_CONTAINER:
         _pop_container(des)
