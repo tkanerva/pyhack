@@ -5,6 +5,78 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 171: PLAN-SPLEV phase 7, §6 row 12 part 3 — the Quest, the Barbarian role (3573 green)
+
+**Why:** the third of the Quest row's thirteen roles -- the same five
+shapes the Healer / Archeologist set, plus the row's first forest
+`replace_terrain` gates, its first `selection.randline` path and its
+first `selection.floodfill & selection.area` pick loop.
+
+**What landed:**
+
+- **Five level programs** — `core/levels/barstrt.py` / `barloca.py` /
+  `barfila.py` / `barfilb.py` / `bargoal.py`, registered under
+  `Bar-strt` … `Bar-goal` (the stem keeps the capitalisation + the
+  hyphen; the module name drops it: barstrt).
+  - barstrt: the 76x20 fragment (origin **(3,1)** MEASURED), the three
+    forest gates (`.` → `T` at chance 5 / 10 / 20 across the three
+    x-bands), the guaranteed path `selection.randline(selection.new(),
+    37,7, 62,02, 7)` + the portal square, the ten lit / unlit regions,
+    the down stair, the branch levregion, the eight doors, Pelias
+    (runesword spe 5 + chain mail spe 5 through the `inventory=`
+    callback), the chest, the eight chieftain guards, the
+    non_diggable wall, the spiked-pit trap, the three river eels, and
+    the twelve siege ogres picked from `floodfill(37,7) &
+    area(40,03, 45,20)` with `:rndcoord(1)` (the removeit flag).
+  - barloca: the 76x20 SPACE-PADDED fragment (the `ljust(76)` arm; the
+    longest stripped row is 74), the seven region rows, the ten
+    doors, the up / down stairs, the fifteen placed objects, the four
+    pinned spiked pits + the four random traps, and the 28 monster
+    rows (14 placed ogres + 3 random + the 'O' class row, 5 placed
+    rock trolls + 2 random + the closing 'T').
+  - barfila / barfilb: the double-`level_init` mines fillers (the
+    first solidfill dropped with a note) -- fila walled=false (no
+    walls), filb walled=true (412 HWALL / 73 VWALL around 593 ROOM);
+    8 / 11 objects, 4 traps, the ogre / rock-troll crowds.
+  - bargoal: the 76x20 SPACE-PADDED fragment (longest stripped row
+    68), the whole-fragment unlit region, the two locked secret
+    doors, the up stair, the `noncoaligned` altar (the AM_SPLEV_NONCO
+    rn2(2) flip), the non_diggable wall, the Heart of Ahriman (a
+    blessed +0 luckstone -- the oname standing skip), 14 objects, 6
+    traps, Thoth Amon on the altar square, the 18 ogre-class / 9
+    troll-class rows, and `des.wallify()` (383 wall squares).
+- Tests: NEW `tests/test_quest_bar.py` -- 33 pins (the registry, the
+  three fragments' byte-exactness through `tests/_dat_tmp/`, the three
+  MEASURED origins, the two padded-width pins, the forest gates, the
+  path guarantee, the doors / stairs / lregion / non_diggable walls,
+  the leader + the inventory callback, the chest, the guards / eels /
+  trap, the twelve distinct siege ogres (pinned exactly), the loca
+  regions / objects / crowd, the goal altar / artefact / wallify, the
+  two fillers' fill shapes, the end-to-end builds).  Suite **3573
+  green + 20 skipped** (the three Bar byte-exact gates skip without
+  the `_dat_tmp` copies; with them 3593 run); mypy clean (276 files),
+  flake8 + black clean.
+- Mutation checks: (1) the forest `chance` -> 100: the tree bands
+  become (390, 97, 220) and the gate pin fails; (2) the randline
+  terrain dropped: the forest ROOM count 679 -> 677; (3) the
+  `rndcoord(1)` removeit flag -> False: the exact ogre positions move
+  (a distinctness-only pin was MASKED -- enexto re-seats the
+  duplicates -- so the seeded list is pinned); (4) the loca `ljust(76)`
+  dropped: the wid drops to 74 and the origin pin fails; (5) the goal
+  `wallify()` dropped: 0 walls; (6) the filb `walled=True` -> False:
+  0 walls.  MASKED, recorded: the `des.terrain({62,02}, ".")` row is
+  redundant (the randline already sets its own endpoint) and the
+  `peaceful=0` rows on always-hostile species (makemon's peace_minded
+  answers False anyway).
+- **The `:rndcoord(1)` correction** — the Wave-166 note claiming
+  `place:rndcoord(1)` does NOT remove was wrong: it is a Lua METHOD
+  call, so C's arg 2 (the removeit flag) is the literal 1 (nhlsel.c
+  407-412).  `castle.py` now passes `removeit=True` (unobservable:
+  the selection is not read again) and its docstring is corrected.
+- Housekeeping: the working tree was CLEAN at session start (no dead
+  round to recover); the probe + the `_dat_tmp` copies were moved to
+  `.trash`.
+
 ## Wave 170: the Healer module-name fix — `heatstrt.py` → `heastrt.py`
 
 **Why:** the Wave-168 module name broke the naming rule (HANDOFF §4:
