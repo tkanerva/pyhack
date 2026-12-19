@@ -5,6 +5,26 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 170: the Healer module-name fix — `heatstrt.py` → `heastrt.py`
+
+**Why:** the Wave-168 module name broke the naming rule (HANDOFF §4:
+the module name is the dat stem with the hyphen dropped and the case
+folded — `Hea-strt` → `heastrt`, h‑e‑a‑s‑t‑r‑t).  Wave 168 typed
+`heatstrt` — a duplicated `t` (8 chars instead of 7), the exact
+character-level bug the rule exists for.  The other four Hea modules
+(`heafila` / `heafilb` / `heagoal` / `healoca`) were checked against
+the same rule and are correct.
+
+**What landed:** the file rename (`core/levels/heatstrt.py` →
+`core/levels/heastrt.py`) + every reference rewritten by a one-off
+script (`tools/fix_heastrt_name.py`, moved to `.trash` after): the
+module's own docstring note, the `core/levels/__init__.py` registry
+import, `tests/test_quest_healer.py` (13 sites), CHANGES.md (4) and
+HANDOFF.md (7).  The historical wave entries were renamed in place (the
+module they describe is the module under its correct name now); no
+test pins changed behaviour — the suite is the same 3543 green + 17
+skipped, mypy clean.
+
 ## Wave 169: PLAN-SPLEV phase 7, §6 row 12 part 2 — the Quest, the Archeologist role (3543 green)
 
 **Why:** the second of the Quest row's thirteen roles (the same five
@@ -42,7 +62,7 @@ Wave 168 and found one real divergence there (see the fix below).
     Detection (blessed +5 crystal ball — the oname standing skip), 14
     objects, 6 random traps + the rolling boulder, the Minion of
     Huhetotl, 18 'S' / 8 human mummies / 'M'.
-- **The Wave-168 fix** — `heatstrt.py`'s `{class="D", peaceful=0}` x5
+- **The Wave-168 fix** — `heastrt.py`'s `{class="D", peaceful=0}` x5
   and `{class="S", peaceful=0}` x5 rows now pass `peaceful=0` (C:
   sp_lev.c 2127-2131 — an explicit peaceful overrides makemon's
   default and re-runs set_malign); the `;` string row keeps C's
@@ -54,7 +74,7 @@ Wave 168 and found one real divergence there (see the fix below).
   `tests/_dat_tmp/`; with the copies 3560 run); mypy clean (270
   files), flake8 + black clean.
 - Mutation checks: (1) give the Arc-goal fragment no `ljust(76)` — the
-  origin becomes (11,1) and six pins fail; (2) drop heatstrt's
+  origin becomes (11,1) and six pins fail; (2) drop heastrt's
   `peaceful=0` again — `test_strt_class_rows` fails.  Both unmasked.
 - Housekeeping: the previous round died before committing — it had
   left `tests/test_zz_tmp_w170_probe.py` (a Bar-fragment probe) and
@@ -76,14 +96,14 @@ following waves.
 
 **What landed:**
 
-- **Five level programs** — `core/levels/heatstrt.py` /
+- **Five level programs** — `core/levels/heastrt.py` /
   `healoca.py` / `heafila.py` / `heafilb.py` / `heagoal.py`,
   registered under their dat stems (`Hea-strt` … `Hea-goal` — the stem
   KEEPS the capitalisation and the hyphen: C builds the level name
   from `gu.urole.filecode` + the level name, dungeon.c 1151-1152; the
   module names drop the hyphen, the soko rule).  The registry import
   list in `core/levels/__init__.py` carries all five.
-  - heatstrt: the 76x20 fragment (origin **(3,1)** MEASURED — the
+  - heastrt: the 76x20 fragment (origin **(3,1)** MEASURED — the
     valley / sanctum shape, the Python-floor-division ystart), the
     `chance=10` P→. `replace_terrain` (the region arm, C 5060-5153 —
     the mutation-checked gate), the lit region, the down stair, the

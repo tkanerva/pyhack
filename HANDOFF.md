@@ -48,7 +48,7 @@ Healer's five shapes:
   Detection (a blessed +5 crystal ball -- the oname standing skip),
   the fourteen objects, the six random traps + the rolling boulder,
   the Minion of Huhetotl, the 18 'S' / 8 human mummies / 'M' rows.
-- **The Wave-168 correction**: `heatstrt.py` had DROPPED the
+- **The Wave-168 correction**: `heastrt.py` had DROPPED the
   `peaceful=0` on the `{class="D"}` x5 / `{class="S"}` x5 siege rows
   (C: sp_lev.c 2127-2131 -- an explicit peaceful overrides makemon's
   default and re-runs set_malign; the `;` string row has no peaceful=
@@ -70,14 +70,14 @@ Healer's five shapes:
   commit).
 
 **Wave 168 (PLAN-SPLEV PHASE 7, §6 ROW 12 PART 1: THE QUEST -- THE
-HEALER ROLE): LANDED.**  Five level programs -- `core/levels/heatstrt.py`
+HEALER ROLE): LANDED.**  Five level programs -- `core/levels/heastrt.py`
 / `healoca.py` / `heafila.py` / `heafilb.py` / `heagoal.py`, registered
 under their dat stems (`Hea-strt` … `Hea-goal` -- the stem KEEPS the
 capitalisation + the hyphen, C's filecode convention, dungeon.c
 1151-1152; the module names drop the hyphen, the soko rule).  The
 Healer role is the row's shape-setter:
 
-- `heatstrt.py`: the 76x20 fragment (origin **(3,1)** MEASURED -- the
+- `heastrt.py`: the 76x20 fragment (origin **(3,1)** MEASURED -- the
   valley / sanctum shape), the `chance=10` P->. `replace_terrain`
   (the region arm -- the mutation-checked gate), the lit region, the
   down stair, the branch levregion, the neutral altar, the twelve
@@ -164,7 +164,7 @@ clean; ledger 1688 rows / 426 tokens.**
    QUEST, the next role (the Barbarian: `Bar-strt` … `Bar-goal`).**
    Read the role's five dat files FIRST, then the templates:
    `core/levels/arcstrt.py` / `arcloca.py` / `arcgoal.py` (the
-   Wave-169 quest shapes) + `heatstrt.py` / `healoca.py` / `heagoal.py`
+   Wave-169 quest shapes) + `heastrt.py` / `healoca.py` / `heagoal.py`
    (the Wave-168 originals), `arcfila.py` / `arcfilb.py` (the
    room-block fillers -- note the Wave-169 pair has NO `level_init`),
    `valley.py` / `sanctum.py` (the Wave-167 solidfill shape), `knox.py`
@@ -344,7 +344,7 @@ clean; ledger 1688 rows / 426 tokens.**
   capitalised (`Hea-strt`); C builds the level name from
   `gu.urole.filecode` + the level name (dungeon.c 1151-1152), so the
   registry key is the dat stem verbatim.  The module name drops the
-  hyphen (the soko rule): heatstrt.
+  hyphen (the soko rule): heastrt.
 - **The `makemon` kit drop is pre-existing (Wave 168):** a bare
   `makemon` of a species with a kit (the garter snake) drops the kit
   item ON THE FLOOR at the monster's square (the probe5 measurement) --
@@ -507,7 +507,7 @@ clean; ledger 1688 rows / 426 tokens.**
 - **A dat `{class="D", peaceful=0}` row is NOT the same as a bare
   `des.monster("D")` (Wave 169):** C's table form defaults `peaceful`
   to BOOL_RANDOM, and an EXPLICIT 0 forces mpeaceful 0 + set_malign
-  (sp_lev.c 2127-2131).  Wave 168's heatstrt dropped the `peaceful=0`
+  (sp_lev.c 2127-2131).  Wave 168's heastrt dropped the `peaceful=0`
   on the `D`/`S` siege rows and every pin passed anyway (the mlet
   count pin cannot see it) -- pin `mpeaceful` for the rows that carry
   it.  A 1-char STRING row (`des.monster(";")`) never has it.
@@ -627,7 +627,7 @@ The Healer (Wave 168) and the Archeologist (Wave 169) are the
 shape-setters; the remaining eleven roles are the same five shapes
 with different fragments / leaders / crowds.  The templates are
 `core/levels/arcstrt.py` / `arcloca.py` / `arcgoal.py` and
-`heatstrt.py` / `healoca.py` / `heagoal.py` (the fragment + the quest
+`heastrt.py` / `healoca.py` / `heagoal.py` (the fragment + the quest
 leader + the inventory callback + the artefact guard),
 `arcfila.py` / `arcfilb.py` (the room-block fillers) and
 `heafila.py` / `heafilb.py` (the mines fillers), `valley.py` /
