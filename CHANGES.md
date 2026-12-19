@@ -5,6 +5,66 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 166: PLAN-SPLEV phase 7, §6 row 10 — the Sokoban levels (3458 green)
+
+**Why:** the row-10 wave.  The eight Sokoban branch levels
+(`dat/soko1-1.lua` … `dat/soko4-2.lua`): the first `sokoban` level
+flag + `premapped` + `solidify` + `hardfloor` combination, the first
+boulder / pit / rolling-boulder-trap levels, and the first `place`
+selection reward tail (`selection.new()` + `set()` +
+`rndcoord` + a percent gate).
+
+**What landed:**
+
+- **Eight level programs** — `core/levels/soko11.py` … `soko42.py`,
+  registered under their dat STEMS (`soko1-1` … `soko4-2`, the
+  hyphenated keys; the module names drop the hyphen because Python
+  module names may not contain one).  Each is the solidfill shell +
+  the MEASURED fragment (origins: (27,3), (27,3), (31,5), (29,5),
+  (25,5), (27,5), (33,5), (33,5) — the lspo_map 6153-6235 string
+  form: xstart = 2 + ((78-2-wid)//2) -> odd bump; ystart = 2 +
+  ((20-2-hei)//2) with the PORT's y_maze_max = 20 (the level_frame's
+  (height-1) & ~1; C's maze bound is 19) -> odd bump; every ystart
+  lands ODD), the lit / non_diggable / non_passwall
+  area, the boulders, the monster-generation exclusion, the trap row
+  (rolling boulder + holes; soko4: pits), the random objects, and
+  (soko1) the mimics + doors + irregular zoo + the percent(75/25)
+  reward gate (bag of holding / amulet of reflection + the Elbereth
+  engraving + the cursed scare-monster scroll on the picked square);
+  (soko4) the `hardfloor` flag + the branch levregion at the
+  up-stair square + the two scrolls of earth.  **No SKIP rows** —
+  the ledger stays 1688 / 426 (the mimics' `appear_as` arm is the
+  standing Wave-154 skip; `achievement=1` is the LIVE kwarg).
+- **The `_rel` lesson struck a THIRD time:** `Selection.rndcoord`
+  yields ABSOLUTE points but `des.object(coord=)` ADDS the frame
+  back — the reward pick must go BACK through `cvt_to_relcoord`
+  first (the first draft double-added the frame: the reward landed
+  at (70,19) instead of a set point; the pin caught it, and the
+  mutation check confirmed the fix is load-bearing — the mutation
+  FAILS both reward pins).
+- **The byte-exact probe caught three mis-transcribed rows** (the
+  Wave-164/165 bug class): soko1-1 rows 4/5/10/11/12, soko1-2 rows
+  8-16, soko4-1 rows 9-11 had a `|`-shifted / space-short row; the
+  probe's row dump fixed them all before the suite ran.
+- Tests: NEW `tests/test_soko.py` — 75 pins (parametrized over the
+  eight levels: registry, byte-exact fragments, origins, flags,
+  boulders, trap rows, non_diggable wall, exclusions; plus the soko1
+  reward-gate boundary pins through the `_ForcedRng` gate-value
+  stand-in, the soko2/3 stairs + locked doors, the soko4 branch
+  levregions + the scroll-of-earth mutation pin, and the end-to-end
+  build).  2 mutation checks (the `cvt_to_relcoord` mutation FAILS
+  two pins; the non_diggable mutation FAILS one — both unmasked).
+  Suite 3383 -> **3458 green + 2 skipped**; mypy clean (255 files),
+  flake8 + black clean.
+
+**Tooling facts:** the pytest runner's file view lagged the workspace
+again this wave — the first suite run executed STALE bytecode (the
+registry pin failed with the modules imported but not registered);
+a re-run after the edits settled told the truth.  Also: `ObjType`
+member names are C's (`SCR_EARTH`, not `SCROLL_OF_EARTH`; there is
+no `MAGIC_CONTAINER` / `POTION` / `SCROLL` class member — the class
+bands live in `objects_defs.ObjClass` + `OBJECTS[otyp].oclass`).
+
 ## Wave 165: PLAN-SPLEV phase 7, §6 row 9 — knox (3383 green)
 
 **Why:** the row-9 wave.  Croesus's Fort Knox: the first level with

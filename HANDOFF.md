@@ -13,6 +13,45 @@ still bind.
 
 ## 2. Status
 
+**Wave 166 (PLAN-SPLEV PHASE 7, §6 ROW 10: the SOKOBAN levels): LANDED.**
+The eight hand-ported `dat/soko*.lua` programs (`core/levels/soko11.py`
+… `soko42.py`, registered under their dat STEMS `soko1-1` … `soko4-2`
+-- the module names drop the hyphen; Python module names may not
+contain one):
+
+- every level: the solidfill shell + the MEASURED fragment (origins
+  (27,3), (27,3), (31,5), (29,5), (25,5), (27,5), (33,5), (33,5) --
+  the PORT's y_maze_max is 20 (the level_frame's (height-1) & ~1;
+  C's maze bound is 19), so the xstart = 2 + ((78-2-wid)//2) and the
+  ystart = 2 + ((20-2-hei)//2) BOTH compute EVEN -> the odd-bump ->
+  ODD), the lit /
+  non_diggable / non_passwall area, the boulders, the
+  monster-generation exclusion, the trap row (rolling boulder +
+  holes; soko4: pits), the random objects (`%` x4 + `=` + `/`);
+- soko1-1 / soko1-2: the two giant mimics (the `appear_as` arm is
+  the standing Wave-154 skip), the reward doors, the irregular lit
+  zoo, and the percent(75/25) reward gate (bag of holding /
+  amulet of reflection + the Elbereth engraving + the cursed
+  scare-monster scroll on the picked square);
+- soko2-x / soko3-x: the up / down stairs + the locked door(s);
+- soko4-x: the `hardfloor` flag, the branch levregion at the
+  up-stair square, the two scrolls of earth.
+  **NO SKIP rows** (the ledger stays 1688 / 426; `achievement=1` is
+  the LIVE kwarg -- minend1's shape).
+- **The `_rel` lesson struck a THIRD time**: `Selection.rndcoord`
+  yields ABSOLUTE points but `des.object(coord=)` ADDS the frame
+  back -- convert the pick BACK through `cvt_to_relcoord` (the
+  first draft double-added: the reward landed at (70,19); the pin
+  caught it, the mutation check confirmed the fix -- the mutation
+  FAILS both reward pins).
+- Tests: NEW `tests/test_soko.py` -- 75 pins (parametrized over the
+  eight levels); 2 mutation checks (the `cvt_to_relcoord` mutation
+  FAILS two pins, the non_diggable mutation FAILS one -- both
+  unmasked).  The byte-exact probe caught THREE mis-transcribed rows
+  (soko1-1 / soko1-2 / soko4-1 -- the Wave-164 bug class).  Suite
+  3383 -> **3458 green + 2 skipped**; mypy clean (255 files), flake8
+  + black clean.
+
 **Wave 165 (PLAN-SPLEV PHASE 7, §6 ROW 9: knox): LANDED.**  The hand
 port of `dat/knox.lua` (`core/levels/knox.py`, registry import):
 
@@ -43,7 +82,8 @@ port of `dat/knox.lua` (`core/levels/knox.py`, registry import):
   3365 -> **3383 green + 2 skipped**; mypy clean (246 files), flake8
   + black clean.
 
-**Wave 164 (PLAN-SPLEV PHASE 7, §6 ROW 8: the castle): LANDED.**
+**Wave 164 (PLAN-SPLEV PHASE 7, §6 ROW 8: the castle): LANDED -- see
+CHANGES.md.**
 The hand port of `dat/castle.lua` (`core/levels/castle.py`) + the
 `core.des.drawbridge` machinery (C: lspo_drawbridge 5729-5773 +
 create_drawbridge, dbridge.c 234-283) + the `Tile.drawbridgemask`
@@ -146,24 +186,23 @@ existing confused-scroll test's event list; it wants its own small wave
 + a new `needs` token (add it to `KNOWN_NEED_TOKENS` + the pinned
 count).
 
-**Now: 3383 green + 2 skipped; mypy clean (246 files); flake8 + black
+**Now: 3458 green + 2 skipped; mypy clean (255 files); flake8 + black
 clean; ledger 1688 rows / 426 tokens.**
 
 ## 3. Files to read first (for the next wave)
 
-1. **The next wave is PLAN-SPLEV phase 7, §6 row 10 -- the SOKOBAN
-   levels (`dat/soko1-1.lua` … `dat/soko4-2.lua`, eight programs).**
-   Read the soko dat files FIRST (they are small; the `sokoban`
-   level flag + the icedpools globals are ALREADY in `level_flags` /
-   `Des`).  Then the templates: `core/levels/knox.py` (the iterate
-   callback + the percent gates + the irregular rooms),
-   `castle.py` (the drawbridge + the shuffled registers),
-   `medusa1.py` (solidfill fragment), `oracle.py` (subroom / contents
-   callback / init-free), `minetn2.py` (room stack).  `core/des.py`
-   and `core/splev.py` are the machinery every program calls.  NOTE:
-   the soko levels need the `sokoban` level flag's consumers (the
-   push rules) -- check what `core.splev` / `core.mklev` do with
-   `Map.flags.sokoban_rules` before promising the row.
+1. **The next wave is PLAN-SPLEV phase 7, §6 row 11 -- GEHENNOOM
+   (`valley of the dead`, `sanctum`, ..., `tower1-3`).**  Read the
+   gehennom dat files FIRST, then the templates: `core/levels/castle.py`
+   (the drawbridge + the shuffled registers), `knox.py` (the iterate
+   callback + the percent gates + the irregular rooms), `soko11.py`
+   (the reward-tail / place-selection shape), `medusa1.py` (solidfill
+   fragment), `oracle.py` (subroom / contents callback / init-free),
+   `minetn2.py` (room stack).  `core/des.py` and `core/splev.py` are
+   the machinery every program calls.  NOTE: Gehennom's lava /
+   `icedpools`-style flags and the `Inhell` predicates are NOT ported
+   (the makemon docstring's named gap) -- check what `core.des` /
+   `core.makemon` do with the level flags before promising the row.
 2. **The C clone is at `NetHack/src` relative to the workspace root**
    (`/Users/topik/llm_workspace/NetHack/src`); `rust__read_source_lines`
    takes workspace-relative paths and rejects `../NetHack/...`.  Never
@@ -488,7 +527,10 @@ clean; ledger 1688 rows / 426 tokens.**
 - **The pytest runner's file view can lag the workspace for minutes** (a
   just-edited file executes as old bytecode; `inspect.getsource` lies --
   only `dis.get_instructions` tells the truth).  Recipe: write the code,
-  verify with mypy / flake8, commit, then run the suite.
+  verify with mypy / flake8, commit, then run the suite.  Wave 166 saw
+  it again: a freshly-added module ran as STALE bytecode (the registry
+  pin failed although the import list carried it) -- when a run
+  contradicts the tree, RE-RUN before debugging.
 - **The shape tripwires are load-bearing**: adding a field to `You`
   fails `test_monster_shape.py`'s YOU_FIELDS pin and the bare-access
   scan -- file it in BOTH that list and conftest's YOU_FIELDS.  Every
@@ -508,54 +550,55 @@ clean; ledger 1688 rows / 426 tokens.**
 
 ## 5. Next steps
 
-**THE NEXT WAVE IS PLAN-SPLEV PHASE 7, §6 ROW 10 -- THE SOKOBAN LEVELS
-(`dat/soko1-1.lua` … `dat/soko4-2.lua`).**  Read the soko dat files
-FIRST; they are small and self-contained.
+**THE NEXT WAVE IS PLAN-SPLEV PHASE 7, §6 ROW 11 -- GEHENNOOM.**
 
-What the knox row leaves for the next round:
+What the soko row leaves for the next round:
 
-- the iterate-callback template: `knox.py`'s `_treasure_spot` loop --
-  `Selection.iterate` yields ABSOLUTE points, C's callback is
-  FRAGMENT-RELATIVE, convert BACK through `cvt_to_relcoord` (the
-  `_rel` lesson, twice now);
-- the GATE-VALUE rng stand-in (`tests/test_knox.py`'s `_ForcedRng`):
-  pin percent / trap gates through gate VALUES (every width-100 /
-  width-3 draw pops the next preset; everything else goes to the
-  inner seeded Rng) -- the maker draws interleave, so a positional
-  raw stream cannot be pinned;
-- the percent gate: each level module carries its own `_percent`
-  (the boundary-preset rule, Waves 156/157);
-- the irregular-room flood pin: the zoo's ring squares carry the
-  room's roomno + the edge bit (C's flood_fill_rm anyroom wall ring,
-  mkmap.c 180-195); a corridor adjacent to the ring keeps NO_ROOM;
-- the throne room's post-build tail: C's `fill_special_room` COURT arm
-  plants a SECOND monarch (`mk_zoo_thronemon`) whenever the maze-level
-  IS_THRONE scan finds none (mkroom.c 290-303) -- knox's Croesus + a
-  gnome/dwarf/elven/ogre ruler; pin the PROGRAM-ONLY shape for the
-  program's own monster;
-- `des.drawbridge` IS ported (the Wave-164 castle) -- soko has no
-  drawbridge, but the machinery is there for row 11 (Gehennom) if
-  needed;
-- `des.mazewalk` is STILL the phase-9 gap (bigrm-10 + minend-3 +
-  castle x2 -- THREE standing rows, token `mazewalk`);
-- ledger: 1688 rows / 426 tokens (knox added NONE; the token count
-  is UNIQUE).
+- **the module-name rule**: a dat stem with a hyphen (`soko1-1`,
+  `medusa-1`) registers under its stem but the MODULE drops the
+  hyphen (`soko11.py` / `medusa1.py`) -- the registry key is the
+  dat stem, never the module name;
+- **the `_rel` lesson, third occurrence**: `Selection.rndcoord`
+  yields ABSOLUTE points; `des.object(coord=)` adds the frame back,
+  so convert the pick BACK through `cvt_to_relcoord` before the
+  call (`soko11.py`'s reward tail; knox's iterate + castle's
+  rndcoord before it);
+- **the ObjType member names are C's**: `O.SCR_EARTH` (not
+  `SCROLL_OF_EARTH`); there is NO `MAGIC_CONTAINER` / `POTION` /
+  `SCROLL` member -- the class bands are `objects_defs.ObjClass` +
+  `OBJECTS[otyp].oclass` (the `test_soko._of_class` helper); a
+  `"bag of holding"` pins through `item.name`;
+- **the exclusion rectangles are ABSOLUTE** (C's lspo_exclusion runs
+  the corners through get_location -- no region_islev); pin them
+  frame-offset, not fragment-relative;
+- **the '%' random-object draw is NOT class-gated** (a random object
+  of the WHOLE table) -- pin the '=' / '/' draws (class-gated) and
+  the counts loosely, never "four potions";
+- **the byte-exact probe is load-bearing**: it caught three
+  mis-transcribed rows this wave (soko1-1 / soko1-2 / soko4-1) --
+  ALWAYS run the probe BEFORE the suite, and let its full fact dump
+  (not a `[:6]` slice) name every bad row;
+- the soko levels' `sokoban` flag is CARRIED (`Map.flags.sokoban_rules`
+  + `Des.sokoban`) but its CONSUMERS (the boulder push rules,
+  `In_sokoban`) are phase 8+ -- generation != play (PLAN-SPLEV §6
+  row 10's own note); the standing `sokoban` SKIP tokens stay;
+- ledger: 1688 rows / 426 tokens (soko added NONE).
 
-Then Gehennom (row 11), the Quest (row 12).  The level-program
+Then the Quest (row 12).  The level-program
 template is `core/levels/oracle.py` (subroom / contents-callback /
 init-free) + `bigrm1.py` (fragment) + `tut1.py` (pinned coordinates) +
 `minetn2.py` (room stack) + `medusa1.py` (solidfill fragment) +
 `castle.py` (drawbridge + shuffled registers) + `knox.py` (iterate
-callback + percent gates + irregular rooms): one module per dat/*.lua,
+callback + percent gates + irregular rooms) + `soko11.py` (the
+reward tail / place selection): one module per dat/*.lua,
 the same `des` calls in the same order, `@register("<name>")`,
 Lua->Python notes in the module docstring.  See §4's level-program
 lessons.
 
-**After that (PLAN-SPLEV §6 rows 10-13, then phases 8-10):**
+**After that (PLAN-SPLEV §6 rows 11-13, then phases 8-10):**
 
-- row 10 `soko1-1 … soko4-2`; row 11 Gehennom (`valley`,
-  `sanctum`, ..., `tower1-3`); row 12 the Quest; row 13 the Planes (out
-  of scope);
+- row 11 Gehennom (`valley`, `sanctum`, ..., `tower1-3`); row 12 the
+  Quest; row 13 the Planes (out of scope);
 - phase 8 the dungeon topology (`World.level_plan` is the scaffold;
   which program for which level);
 - phase 9 the fillers and mazes (`mazewalk` / the corrmaze walker).
