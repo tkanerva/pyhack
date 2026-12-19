@@ -16,10 +16,12 @@ first) is IN PROGRESS -- rows 1-10 LANDED through Wave 166 (`bigrm-1 …
 PARTIALLY LANDED through Wave 167 (`valley` + `sanctum` -- the two
 solidfill-shaped files; the other nine need the mazegrid init +
 mazewalk + hell_tweaks, a phase-0/9 wave); row 12 (the Quest) is
-PARTIALLY LANDED through Wave 172 (the Healer role's five programs
+PARTIALLY LANDED through Wave 173 (the Healer role's five programs
 `Hea-strt` … `Hea-goal`, the Archeologist's `Arc-strt` … `Arc-goal`,
-the Barbarian's `Bar-strt` … `Bar-goal` and the Caveman's `Cav-strt` …
-`Cav-goal`; the other nine roles are
+the Barbarian's `Bar-strt` … `Bar-goal`, the Caveman's `Cav-strt` …
+`Cav-goal` and the Knight's `Kni-strt` … `Kni-goal`; the Knight's
+`des.monster({id="knight"})` guards ported the create_monster
+mk_mplayer arm as `core/mplayer.py`; the other eight roles are
 the same shapes with different fragments / leaders / crowds).**
 Table.txt row 8, the one `XL`.
 This is the end-game of level work: the Big Room, the Gnomish Mines and
@@ -331,11 +333,13 @@ the monster-inventory pointer live on the `Des` (`container_stack` /
 (drawing.c 91-99) / `def_char_to_monclass` (108-116) landed in
 `core/objects.py` / `core/monst.py`; `Monster.mrevived` joined
 `core/types.py`.  Deferred, each behind a SKIP: row: the
-`create_monster` arms (mk_roamer / mk_mplayer / christen_monst /
+`create_monster` arms (mk_roamer / christen_monst /
 appear_as / minvis / mfrozen / the vampshifter newcham / the In_mines
 re-roll), the `create_object` arms (oname / achievement / begin_burn /
 bury_an_obj), `name_to_monplus`'s title_to_mon fallback, and the
-Medusa statue case (no u.uz).
+Medusa statue case (no u.uz).  (The `mk_mplayer` arm landed in Wave
+173 as `core/mplayer.py` -- its special=TRUE endgame arm is the named
+skip.)
 
 `des.monster` / `des.object` as the **single writer of the
 `struct monster` / `struct object` parameter tables** (§1), including

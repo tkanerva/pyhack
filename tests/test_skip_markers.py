@@ -86,11 +86,20 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1688), tokens=%d (pinned 426), malformed=%d" % (
+    facts = "rows=%d (pinned 1689), tokens=%d (pinned 426), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
     )
+    # Wave 173 (PLAN-SPLEV phase 7, §6 row 12 part 5: the Knight role,
+    # core/levels/knistrt.py .. knigoal.py + core/mplayer.py): ONE row
+    # CLOSED -- the create_monster mk_mplayer arm (sp_lev.c 1985-1986,
+    # des.py) is LIVE now (core/mplayer.py's mk_mplayer) -- and TWO
+    # opened in the new core/mplayer.py: the special (endgame) mplayer
+    # arm (mplayer.c 137-304 -- needs sanctum-endgame, the standing
+    # token) and the is_art(ART_MAGICBANE) spe reset (mplayer.c
+    # 273-274 -- needs artifacts, also standing): 1688 -> 1687 -> 1689.
+    # The TOKEN count is UNCHANGED (426).
     # Wave 164 (PLAN-SPLEV phase 7, §6 row 8: the castle,
     # core/levels/castle.py + core.des.drawbridge): TWO rows opened --
     # castle's two `des.mazewalk` calls (sp_lev.c 5779-5879 -- needs
@@ -303,7 +312,7 @@ def test_the_ledger_size_is_pinned():
     # (core/levels/bigrm10.py's des.mazewalk call -- C's lspo_mazewalk /
     # walkfrom / fill_empty_maze are the corrmaze walker, phase 9).
     # The token count went UP by ONE: `mazewalk` is new.
-    assert len(skips) == 1688 and len(tokens) == 426 and bad == [], facts
+    assert len(skips) == 1689 and len(tokens) == 426 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

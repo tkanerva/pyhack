@@ -5,6 +5,85 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 173: PLAN-SPLEV phase 7, §6 row 12 part 5 — the Quest, the Knight role, and the mk_mplayer arm (3638 green)
+
+**Why:** the fifth of the Quest row's thirteen roles — the same five
+shapes the Healer / Archeologist / Barbarian / Caveman set — plus the
+FIRST ``des.monster({id="knight"})`` player-type guard rows: they hit
+C's ``create_monster`` mk_mplayer arm (sp_lev.c 1985-1986), which was a
+standing skip that raised.  The wave ports ``mk_mplayer`` (the
+special=FALSE arm) as ``core/mplayer.py`` and wires it in.
+
+**What landed:**
+
+- **`core/mplayer.py` (NEW)** — the port of `src/mplayer.c`'s
+  `mk_mplayer` (117-317), the special=FALSE arm: the `is_mplayer` gate,
+  the `MON_AT` rloc insurance, `makemon`, the `rnd(16)` instance level
+  + `d(m_lev,10)+30` hit points, `mpeaceful = 0` + `set_malign`, the
+  five default equipment picks (`!rn2(2)`/`!rn2(8)` gates feeding
+  `rnd_class`), the thirteen-role switch, the weapon block (mksobj,
+  `rn2(4)` spe, the erosion-proof / greased pair, the stackable-weapon
+  `quan += rn2(is_spear ? 4 : 8)`, `owt = weight`, `addinv`), and the
+  three `rnd(3)`-count item pickers (muse.rnd_offensive_item /
+  rnd_defensive_item / rnd_misc_item through `mongets`).  Named skips:
+  `mplayer.c 137-304 — needs sanctum-endgame` (the special endgame
+  arm) and `mplayer.c 273-274 — needs artifacts` (the
+  `is_art(ART_MAGICBANE)` spe reset).  The token count is UNCHANGED.
+- **`core/des.py`** — `_create_monster`'s player-type arm now calls
+  `mk_mplayer` instead of raising; the `sp_lev.c 1985-1986 — needs
+  roles` ledger row is CLOSED (ledger 1688 -> 1687 + 2 new -> 1689).
+- **Five level programs** — `core/levels/knistrt.py` / `kniloca.py` /
+  `knifila.py` / `knifilb.py` / `knigoal.py`, registered under
+  `Kni-strt` … `Kni-goal`:
+  - knistrt: the double-`level_init` mines shell (the first solidfill
+    dropped with a note; `bg="."`, `lit=1`, `walled=false`), the 50x16
+    fragment (origin **(15,3)** MEASURED), the four region rows (lit /
+    unlit areas + the `throne` table row with `filled=2`), the down
+    stair, the branch levregion, the fifteen doors, King Arthur
+    (Excalibur long sword spe 4 blessed + plate mail spe 4 through the
+    inventory callback), the chest, the FOUR knight guards (`mk_mplayer`
+    — m_lev 10/15/11/13, hp 80/93/80/79, equipped), the six pages, the
+    non_diggable wall (800 squares), the two `sleep gas` traps + four
+    random traps, the twelve siege quasits, and the `2 + nh.rn2(3)`
+    warhorse loop with the `percent(50)` saddle callback.
+  - kniloca: the double-`level_init` mines shell (`bg="P"`), the 40x12
+    fragment (origin **(21,5)** MEASURED — the even xstart takes the
+    odd-bump), the lit area + the `temple` table row (`filled=2`), the
+    up / down stairs, the `align="neutral", type="shrine"` altar, 15
+    objects, the 45 `magic` traps + 7 random `anti magic` sinkholes, and
+    the 27-row crowd (17 quasits, `{class="i"}` IMP, `{class="j"}`
+    JELLY, 7 ochre jellies, the closing `{class="j"}`).
+  - knifila / knifilb: the double-`level_init` mines fillers (`bg="P"`,
+    `lit=1`) — 8 / 11 objects, 4 traps each, 4 quasits + the 'i' class
+    row + 1 / 3 ochre jellies.
+  - knigoal: the 76x20 SPACE-PADDED fragment (longest stripped row 71,
+    origin **(3,1)**), the lit / unlit areas, the pinned up stair, the
+    non_diggable wall (1520 squares), the Magic Mirror of Merlin (a
+    blessed +0 mirror — the oname standing skip), the 15 pinned
+    objects (the 33..35 x 01..05 grid) + 6 random, the 3 `spiked pit`
+    traps + 5 random, Ixoth on the mirror square, 16 quasits, two
+    `{class="i"}` rows, 8 ochre jellies and the closing `{class="j"}`.
+- Tests: NEW `tests/test_quest_kni.py` — 33 pins (+ the 3 byte-exact
+  gates).  Suite **3638 green + 26 skipped** (the three Kni byte-exact
+  gates skip without the `_dat_tmp` copies; with them 3641 run); mypy
+  clean (289 files), flake8 + black clean; ledger **1689 rows / 426
+  tokens**.
+- Mutation checks (all caught, restored afterwards): the knight
+  `peaceful=1` dropped (mpeaceful False); the warhorse loop made
+  constant 2 (the three-seed pin fails 3 tests — the single-seed
+  `2 + rn2(3)` arm is MASKED because seed `probe` rolls 0, hence the new
+  `test_strt_warhorse_loop_draws_rn2`); the saddle condition forced
+  False (the saddle pin, with the draw kept); the loca altar
+  neutral -> chaos; the loca `{class="i"}` row dropped (26 vs 27); the
+  goal artefact blessed -> cursed; one goal `{class="i"}` row dropped
+  (27 vs 28); `mk_mplayer`'s `m_lev` forced to 5; `_create_monster`'s
+  mk_mplayer arm disabled (knights back to plain makemon: m_lev 9); the
+  strt throne region's `filled` 2 -> 0; the first loca magic trap moved;
+  the last goal pinned-object coordinate moved.
+- Housekeeping: docs in the same commit (PLAN-SPLEV header, done/README
+  row, HANDOFF §2-§5); the probe + the `_dat_tmp` copies moved to
+  `.trash`.
+
 ## Wave 172: PLAN-SPLEV phase 7, §6 row 12 part 4 — the Quest, the Caveman role (3605 green)
 
 **Why:** the fourth of the Quest row's thirteen roles — the same five

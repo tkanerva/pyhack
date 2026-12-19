@@ -13,86 +13,87 @@ still bind.
 
 ## 2. Status
 
-**Wave 172 (PLAN-SPLEV PHASE 7, §6 ROW 12 PART 4: THE QUEST -- THE
-CAVEMAN ROLE): LANDED.**  Five level programs -- `core/levels/cavstrt.py`
-/ `cavloca.py` / `cavfila.py` / `cavfilb.py` / `cavgoal.py`, registered
-under `Cav-strt` … `Cav-goal` (the stem keeps the capitalisation + the
-hyphen, the module name drops the hyphen -- the Wave-168 rule:
-C-a-v-s-t-r-t = cavstrt).  What the Caveman added to the Healer /
-Archeologist / Barbarian shapes:
+**Wave 173 (PLAN-SPLEV PHASE 7, §6 ROW 12 PART 5: THE QUEST -- THE
+KNIGHT ROLE, + THE mk_mplayer ARM): LANDED.**  Five level programs --
+`core/levels/knistrt.py` / `kniloca.py` / `knifila.py` / `knifilb.py` /
+`knigoal.py`, registered under `Kni-strt` … `Kni-goal` -- plus the NEW
+`core/mplayer.py` (C's `create_monster` mk_mplayer arm, the standing
+skip that raised), wired into `core/des.py`'s `_create_monster`.
 
-- `cavstrt.py`: the 76x20 SPACE-PADDED fragment (origin **(3,1)**
-  MEASURED; rows rstrip + `ljust(76)`, longest stripped 75 -- the
-  Arc-goal shape), the eight region rows (the whole-fragment unlit
-  area, the `temple` irregular room with `filled=1`, the six irregular
-  ordinary rooms), the down stair, the branch levregion, the locked
-  door, the `align="coaligned", type="shrine"` altar (AM_SPLEV_CO ->
-  the hero's alignment; the SHRINE arm is the standing named skip),
-  Shaman Karnov (leather armor spe 5 + club spe 5 through the
-  `inventory=` callback), the chest, the eight neanderthal guards, the
-  non_diggable wall, the two `pit` traps + four random traps, the
-  twelve siege bugbears, and `des.wallify()` (640 walls).
-- `cavloca.py`: the 76x20 SPACE-PADDED fragment (longest stripped row
-  74), the two region rows (area + the irregular ordinary room), the
-  locked door, the up / down stairs, the fifteen random objects, the
-  six random traps, and the 27 monster rows (13 placed bugbears + 4
-  random, the `{class="h"}` HUMANOID row, the `{class="H"}` GIANT row,
-  3 placed hill giants + 4 random, the closing `{class="H"}`);
-  `des.wallify()` (387 HWALL / 61 VWALL around 594 ROOM).
-- `cavfila.py` / `cavfilb.py`: the double-`level_init` mines fillers
-  (first solidfill dropped with a note); the mines init carries NO
-  `lit` (C's BOOL_RANDOM -> rn2(2)) so the port omits it; `bg=" "`,
-  `walled=true` (441 HWALL / 76 VWALL around 568 ROOM); 7 / 12
-  objects, 4 traps each, 5 bugbears + 1 'h' + 1 hill giant / 4
-  bugbears + 2 'h' + 2 hill giants.
-- `cavgoal.py`: the 76x20 SPACE-PADDED fragment (longest stripped row
-  56), the lit region, the coordinate-less `des.stair("up")` (C's
-  random arm -> seeded (24,7)), the non_diggable wall, the Sceptre of
-  Might (a blessed +0 mace -- the oname standing skip), 14 random
-  objects, the ASLEEP Chromatic Dragon on the mace square
-  (`asleep=1`), the three shriekers, and `des.wallify()` (118 walls).
-- **NO new SKIP rows** (the ledger stays 1688 / 426).
-- Tests: NEW `tests/test_quest_cav.py` -- 35 pins.  Suite **3605 green
-  + 23 skipped** (the three Cav byte-exact gates skip without the
-  `_dat_tmp` copies; with them 3608 run); mypy clean (282 files),
-  flake8 + black clean.
-- Mutation checks (all caught): the altar align coaligned -> chaos;
-  the strt / loca / goal `wallify()` dropped (640 / 448 / 118 -> 0);
-  the strt pit type dropped; the strt temple `irregular` False; the
-  closing `{class="H"}` row dropped (GIANT 9 -> 8); the `{class="h"}`
-  row dropped; the dragon `asleep=0`; the goal stair given an explicit
-  coordinate; the artefact `buc=cursed`; the fila `walled=False`; the
-  fila mines init given an explicit `lit=0` (the rng stream shifts:
-  441 -> 412 HWALL).
+- `core/mplayer.py`: C's `mk_mplayer` (mplayer.c 117-317) special=FALSE
+  arm -- the `is_mplayer` gate, the `MON_AT` rloc insurance, `makemon`,
+  the `rnd(16)` m_lev + `d(m_lev,10)+30` hp, `mpeaceful = 0` +
+  `set_malign`, the five default equipment picks (`!rn2(2)` / `!rn2(8)`
+  feeding `rnd_class`), the thirteen-role switch, the weapon block
+  (mksobj, `rn2(4)` spe, the oerodeproof / greased pair, the stackable
+  `quan += rn2(is_spear ? 4 : 8)`, `weight`, `addinv`), the three
+  `rnd(3)`-count muse pickers through `mongets`.  Named skips (ledger):
+  `mplayer.c 137-304 — needs sanctum-endgame` (the special endgame arm)
+  and `mplayer.c 273-274 — needs artifacts` (the `is_art(ART_MAGICBANE)`
+  spe reset).  The `sp_lev.c 1985-1986` row is CLOSED: ledger
+  1688 -> 1689 rows, 426 tokens (unchanged).
+- `knistrt.py`: the double-`level_init` mines shell (first solidfill
+  dropped; `bg="."`, `lit=1`, `walled=false`), the 50x16 fragment
+  (origin **(15,3)** MEASURED), the four region rows (lit / unlit + the
+  `throne` table row `filled=2`), the down stair, the branch levregion,
+  the fifteen doors, King Arthur (Excalibur spe 4 blessed + plate mail
+  spe 4), the chest, the FOUR knight guards (mk_mplayer: m_lev
+  10/15/11/13, hp 80/93/80/79), the six pages, the non_diggable wall
+  (800 squares), the two `sleep gas` traps + 4 random, the twelve siege
+  quasits, the `2 + nh.rn2(3)` warhorse loop + the `percent(50)` saddle
+  callback.
+- `kniloca.py`: the 40x12 fragment (origin **(21,5)** -- the even
+  xstart takes the odd-bump), the lit area + the `temple` row
+  (`filled=2`), the up / down stairs, the `align="neutral",
+  type="shrine"` altar, 15 objects, 45 `magic` + 7 `anti magic` traps,
+  the 27-row crowd (17 quasits, `{class="i"}`, `{class="j"}`, 7 ochre
+  jellies, closing `{class="j"}`).
+- `knifila.py` / `knifilb.py`: the `bg="P"` mines fillers (POOL 999 /
+  ROOM 658 / STONE 21); 8 / 11 objects, 4 traps, 4 quasits + 'i' + 1/3
+  ochre jellies.
+- `knigoal.py`: the 76x20 SPACE-PADDED fragment (longest stripped 71,
+  origin **(3,1)**), the lit / unlit areas, the pinned up stair, the
+  non_diggable wall (1520 squares), the Magic Mirror of Merlin (a
+  blessed +0 mirror), 15 pinned objects + 6 random, the 3 `spiked pit`
+  + 5 random traps, Ixoth on the mirror square, 16 quasits, 2 'i' rows,
+  8 ochre jellies, the closing 'j'.
+- Tests: NEW `tests/test_quest_kni.py` -- 33 pins (+3 byte-exact
+  gates).  Suite **3638 green + 26 skipped**; mypy clean (289 files);
+  flake8 + black clean; ledger **1689 rows / 426 tokens**.
+- Mutation checks (all caught): the knight `peaceful=1` dropped; the
+  warhorse loop made constant (the 3-seed pin -- the single-seed arm is
+  MASKED, seed `probe` rolls 0); the saddle gate forced False (draw
+  kept); the loca altar neutral -> chaos; the loca 'i' row dropped; the
+  goal artefact blessed -> cursed; a goal 'i' row dropped; mk_mplayer's
+  m_lev forced 5; the des.py mk_mplayer arm disabled (m_lev 9); the
+  strt throne `filled` 2 -> 0; a loca magic trap moved; a goal pinned
+  coordinate moved.
 
-**Wave 171 (the Barbarian role): LANDED** -- see CHANGES.md's per-wave
-entry (five programs `Bar-strt` … `Bar-goal`; the forest gates, the
-randline path, the `:rndcoord(1)` correction).  The remaining Quest
-roles are the same five shapes; the next is the Knight (see §3 / §5 --
-its `des.monster({id="knight"})` guard rows HIT the mk_mplayer raise).
+**Wave 172 (the Caveman role): LANDED** -- see CHANGES.md's wave-172
+entry (five programs `Cav-strt` … `Cav-goal`; the coaligned shrine
+altar, the coordinate-less up stair, the asleep Chromatic Dragon, the
+`{class="h"}` / `{class="H"}` rows, the `wallify()` counts).
 
-**Waves 168-169 (the Healer + the Archeologist roles): LANDED** -- see
-CHANGES.md's per-wave entries.  The level-program templates they left
-are `core/levels/heastrt.py` / `arcstrt.py` (the solidfill fragment +
-the quest leader + the inventory callback), `healoca.py` / `arcloca.py`
-(the temples + the irregular rooms + the `align[1..3]` altars),
-`heafila.py` / `heafilb.py` (the mines fillers) and `arcfila.py` /
-`arcfilb.py` (the SIX `des.room` blocks + `random_corridors`, the
-row's only NO-`level_init` pair).
+**Waves 168-171 (the Healer, Archeologist, Barbarian roles): LANDED**
+-- see CHANGES.md.  Track: 5 roles landed (Hea / Arc / Bar / Cav /
+Kni), 8 of the 13 Quest roles left.
 
-**Row 12 is NOT complete**: the other ten roles' fifty dat files
-(`Cav-` … `Wiz-`) are the same five shapes with different fragments /
-leaders / crowds -- the next waves.  The per-role quirks the next
-waves will hit (surveyed, NOT ported): Kni-strt's `nh.rn2(3)` warhorse
-count + the `percent(50)` saddle inventory; Ran-strt's
-`halign/valign` table-form map (the left/center arms); Wiz-strt's two
-`replace_terrain` cloud gates; Tou-strt's `name=` / `male=` / `female=`
-/ `keep_default_invent=false` monster arms + the `historic=1`
-statues; Rog-loca / Rog-goal's 76x21 fragments + the `region_islev`
-stair-up levregion; Cav-strt's `align="coaligned", type="shrine"`
-altar + `wallify`; Cav-goal's coordinate-less `des.stair("up")` + the
-`asleep=1` Chromatic Dragon; the `-loca` / `-goal` files' `name=`
-personal object names (the standing oname skip).
+**Row 12 is NOT complete**: the remaining eight roles' forty dat files
+(`Mon-` `Pri-` `Ran-` `Rog-` `Sam-` `Tou-` `Val-` `Wiz-`) are the same
+five shapes with different fragments / leaders / crowds.  The per-role
+quirks still unported (surveyed): **Mon-strt's** `replace_terrain`
+chance gates (`.` -> `T` at chance 10) + `selection.floodfill(05,04)`
+feeding `spacelocs:rndcoord(1)` (dart traps + earth elementals + xorns)
++ `des.terrain({05,04}, ".")` (the table-coord form) + the
+`align="noalign"` altar + the tin `{id="tin", quantity=2,
+montype="spinach"}` + the food ration `quantity=4` + the 8 abbot guards
++ the positional `des.monster("abbot", 32, 07)` form;
+**Ran-strt's** `halign/valign` table-form map; **Wiz-strt's** two
+`replace_terrain` cloud gates; **Tou-strt's** `name=` / `male=` /
+`female=` / `keep_default_invent=false` monster arms + the `historic=1`
+statues; **Rog-loca / Rog-goal's** 76x21 fragments + the `region_islev`
+stair-up levregion; the `-loca` / `-goal` files' `name=` personal
+object names (the standing oname skip).
 
 **Wave 167 (PLAN-SPLEV PHASE 7, §6 ROW 11 PART 1: GEHENNOOM --
 valley + sanctum): LANDED** -- see CHANGES.md's wave-167 entry; the
@@ -124,65 +125,49 @@ existing confused-scroll test's event list; it wants its own small wave
 + a new `needs` token (add it to `KNOWN_NEED_TOKENS` + the pinned
 count).
 
-**Now: 3605 green + 23 skipped; mypy clean (282 files); flake8 + black
-clean; ledger 1688 rows / 426 tokens.**
+**Now: 3638 green + 26 skipped; mypy clean (289 files); flake8 + black
+clean; ledger 1689 rows / 426 tokens.**
 
 ## 3. Files to read first (for the next wave)
 
-1. **The next wave is PLAN-SPLEV phase 7, §6 row 12 PART 5 -- THE
-   QUEST, the next role (the Knight: `Kni-strt` … `Kni-goal`).**
+1. **The next wave is PLAN-SPLEV phase 7, §6 row 12 PART 6 -- THE
+   QUEST, the next role (the Monk: `Mon-strt` … `Mon-goal`).**
    Read the role's five dat files FIRST, then the templates:
-   `core/levels/cavstrt.py` / `cavloca.py` / `cavgoal.py` (the Wave-172
-   quest shapes), `barstrt.py` / `barloca.py` / `bargoal.py` (the
-   Wave-171 originals), `arcstrt.py` / `arcloca.py` / `arcgoal.py`
-   (the Wave-169 originals) + `heastrt.py` / `healoca.py` / `heagoal.py`
-   (the Wave-168 originals), `barfila.py` / `barfilb.py` / `cavfila.py`
-   / `cavfilb.py` (the mines fillers), `arcfila.py` / `arcfilb.py` (the
-   room-block fillers -- NO `level_init`), `valley.py` / `sanctum.py`
-   (the Wave-167 solidfill shape), `knox.py` (the percent gates + the
-   irregular rooms), `soko11.py` (the place selection), `oracle.py` (the
-   contents callback).  `core/des.py` and `core/splev.py` are the
-   machinery every program calls.  The SURVEYED Knight quirks (NOT
-   ported yet, from the dat scan):
-   - **Kni-strt**: the DOUBLE `level_init` (solidfill fg="." then mines
-     fg="." bg="." smoothed=false joined=false lit=1 walled=false -- the
-     second (mines) is the observable, drop the first with a note); a
-     50x16 map fragment (origin MEASURE -- NOT the 76x20 shape); 4
-     region rows (2 area + `type="throne", filled=2` table + 1 area);
-     a branch levregion + one down stair; 15 doors; King Arthur
-     (inventory callback: long sword spe 4 buc blessed name Excalibur +
-     plate mail spe 4); the chest; FOUR `des.monster({id="knight",
-     ..., peaceful=1})` guard rows -- `knight` IS a player type inside
-     archeologist..wizard -> the port's mk_mplayer raise (des.py 2613,
-     the standing skip)!; 6 pages; the two `sleep gas` traps + 4 random;
-     12 quasits; and the `for i = 1, 2 + nh.rn2(3) do ... end` warhorse
-     loop whose body carries `if percent(50) then des.object("saddle");
-     end` inside the `inventory=` callback (no `nh.rn2` stand-in in the
-     port -- draw `des.rng.rn2(3)`; `percent` is minetn2.py's `_percent`
-     helper shape).
-   - **Kni-loca**: double `level_init` (mines fg="." bg="P" lit=1);
-     a 40x12 map fragment; a `type="temple", filled=2` table row; an
-     `align="neutral", type="shrine"` altar; 15 random objects; 45
-     `des.trap("magic", ...)` + 7 `des.trap("anti magic")`; 17 quasits +
-     class i / class j rows + 7 ochre jellies.
-   - **Kni-fila / Kni-filb**: the double `level_init` mines fillers
-     (solidfill fg="." then mines fg="." bg="P" lit=1 walled=false);
-     8 / 11 objects; 4 random traps each; 4 quasits + class i + 1 / 3
-     ochre jellies.
-   - **Kni-goal**: the 76x20 SPACE-PADDED fragment (longest stripped row
-     71 -- ljust(76)); the lit / unlit area regions; a pinned up stair;
-     the `mirror` artefact (blessed +0, name "The Magic Mirror of
-     Merlin" -- the oname standing skip) + 15 coordinate-pinned objects
-     (the 33..35 x 01..05 grid) + 6 random; 3 `spiked pit` + 5 random
-     traps; Ixoth; 16 quasits; class i x2; 8 ochre jellies; class j.
-   NOTE: the quest leaders (PM_HIPPOCRATES / PM_LORD_CARNARVON /
-   PM_PELIAS / PM_SHAMAN_KARNOV / PM_KING_ARTHUR) are OUTSIDE the
-   port's player-type raise range (des.py 2613) -- they go through
-   plain `des.monster`; but a `des.monster({id="knight"})` /
-   `"barbarian"` / `"caveman"` row IS in the range and RAISES (the
-   mk_mplayer standing skip) -- the Knight is the FIRST role whose
-   guard list is a player type, so the wave must either port the
-   mk_mplayer arm or record the role's blocker.
+   `core/levels/knistrt.py` / `kniloca.py` / `knigoal.py` (the Wave-173
+   quest shapes) + `core/mplayer.py` (the mk_mplayer port), `cavstrt.py`
+   / `cavloca.py` / `cavgoal.py` (Wave 172), `barstrt.py` / `barloca.py`
+   / `bargoal.py` (Wave 171), `arcstrt.py` / `arcloca.py` / `arcgoal.py`
+   (Wave 169) + `heastrt.py` / `healoca.py` / `heagoal.py` (Wave 168),
+   `knifila.py` / `knifilb.py` / `cavfila.py` / `cavfilb.py` /
+   `barfila.py` / `barfilb.py` (the mines fillers), `arcfila.py` /
+   `arcfilb.py` (the room-block fillers -- NO `level_init`), `valley.py`
+   / `sanctum.py` (the Wave-167 solidfill shape), `knox.py` (the percent
+   gates + the irregular rooms), `soko11.py` (the place selection),
+   `oracle.py` (the contents callback).  `core/des.py` and
+   `core/splev.py` are the machinery every program calls.  The SURVEYED
+   Monk quirks (NOT ported yet, from the dat scan):
+   - **Mon-strt**: ONE `level_init({style="solidfill", fg=" "})`; a
+     76x20 fragment (MEASURE the origin); `des.region(area(00,00,75,19),
+     "lit")` + `{region={24,06,33,13}, lit=1, type="temple"}` (NO
+     `filled`, NO `irregular`); TWO `des.replace_terrain({region=...,
+     fromterrain=".", toterrain="T", chance=10})` gates (the x 00..10
+     and 65..75 bands); `local spacelocs = selection.floodfill(05,04)`
+     whose `:rndcoord(1)` REMOVES (the Wave-171 rule) and feeds the two
+     `dart` traps + the 8 earth elementals + the 4 xorns;
+     `des.terrain({05,04}, ".")` (the array-coord form -- the port's
+     `terrain(des, x, y, typ)` shape); the branch levregion; one down
+     stair; 18 doors; the `align="noalign", type="altar"` altar; the
+     Grand Master (`coord={28,10}`, inventory callback: robe spe 6); the
+     eight abbot guards written `des.monster("abbot", 32, 07)` (the
+     POSITIONAL id,x,y form -- the port's `monster()` is kwargs-only:
+     write id= / x= / y=); the non_diggable area(18,03,55,16); the tin
+     `{id="tin", quantity=2, montype="spinach"}` (the montype arm) and
+     the food ration `{id="food ration", quantity=4}` (the quantity arm).
+   - **Mon-loca / Mon-goal / Mon-fila / Mon-filb**: read them first --
+     the survey stopped at strt.
+   NOTE: the player-type guard rows (`des.monster({id="knight"})` etc.)
+   now go through `core/mplayer.py`'s mk_mplayer (Wave 173) -- no
+   blocker; the quest leaders stay plain mons[] rows.
 2. **The C clone is at `NetHack/src` relative to the workspace root**
    (`/Users/topik/llm_workspace/NetHack/src`); `rust__read_source_lines`
    takes workspace-relative paths and rejects `../NetHack/...`.  Never
@@ -339,12 +324,12 @@ clean; ledger 1688 rows / 426 tokens.**
   (`m.mdata.mlet == int(MonsterClass.X)`).
 - **The quest leaders are NOT mk_mplayer (Wave 168):** Hippocrates /
   King Arthur / … are mons[] entries OUTSIDE the port's
-  archeologist..wizard player-type raise range (des.py 2613), so they
+  archeologist..wizard player-type range (des.py 2613), so they
   go through plain `des.monster` with the `inventory=` callback (the
-  port's `invent_carrying_monster` arm, des.py 2522-2541).  But a
+  port's `invent_carrying_monster` arm, des.py 2522-2541).  A
   `des.monster({id="knight"})` / `"barbarian"` GUARD row IS in the
-  range and RAISES (the mk_mplayer standing skip) -- check each role's
-  guard list.
+  range and goes through `core/mplayer.py`'s `mk_mplayer` (the Wave-173
+  port) -- check each role's guard list.
 - **The registry stem KEEPS the case (Wave 168):** the quest stems are
   capitalised (`Hea-strt`); C builds the level name from
   `gu.urole.filecode` + the level name (dungeon.c 1151-1152), so the
@@ -592,16 +577,48 @@ clean; ledger 1688 rows / 426 tokens.**
 - **`align="coaligned"` reads `world.hero_align`** (default A_NEUTRAL
   -> AM_NEUTRAL): the altar-mask pin is `align2amask(w.hero_align)`,
   not a literal (the cavstrt shrine altar).
-- **The Knight (Wave 173) is the FIRST quest role whose guard list is
-  a PLAYER TYPE** (`des.monster({id="knight", peaceful=1})` x4 in
-  Kni-strt) -> the standing mk_mplayer raise (des.py 2613) fires; the
-  wave must port the mk_mplayer arm or record the blocker.  Kni-strt
-  also carries a Lua `for i = 1, 2 + nh.rn2(3) do ... end` loop with
-  `percent(50)` inside an `inventory=` callback (no `nh.rn2` port
-  stand-in -- draw `des.rng.rn2(3)`; `_percent` is minetn2.py's).
+- **The Knight guards went through mk_mplayer (Wave 173)** -- the
+  player-type `des.monster({id="knight", peaceful=1})` rows (x4 in
+  Kni-strt) are C's create_monster mk_mplayer arm (sp_lev.c 1985-1986)
+  and now call `core/mplayer.py`'s `mk_mplayer` (the special=FALSE arm).
+  Two order facts to remember: C's `mk_mplayer` sets `mpeaceful = 0`
+  and re-runs `set_malign`, then create_monster's attribute block sets
+  the row's own `peaceful=1` and re-runs `set_malign` again (so the
+  guard IS peaceful); and `mk_mplayer` has its own `makemon` call, so
+  the port's `_create_monster` must NOT also call makemon for that arm.
+  The observable pins: the m_lev / hp pair (`rnd(16)` then
+  `d(m_lev,10)+30`) and the equipment (the two `!rn2(2)` / `!rn2(8)`
+  default picks, the PM_KNIGHT arm, the `rn2(4)` spe, the
+  oerodeproof/greased pair, the three muse pickers).
+- **Kni-strt also carries a Lua `for i = 1, 2 + nh.rn2(3)` warhorse
+  loop** with `percent(50)` inside an `inventory=` callback (no
+  `nh.rn2` stand-in -- draw `des.rng.rn2(3)`; `_percent` is
+  minetn2.py's shape).  ONE SEED CAN MASK THE LOOP: seed `probe` rolls
+  rn2(3) == 0, so `2 + rn2(3)` == a constant 2 and a mutation to a
+  constant SURVIVES the single-seed pin -- hence
+  `test_strt_warhorse_loop_draws_rn2` pins three seeds (b"probe" 2,
+  b"c" 3, b"a" 4).
+- **The mapfrag legend's `\\` is a THRONE** (Kni-strt's fragment row 7):
+  a fragment '\' square writes TerrainType.THRONE (mapfrag.py 161) --
+  do not read it as a corridor.
+- **A `des.region({type="throne", filled=2})` row is 1 COURT room with
+  needfill 2** (no irregular flood): the port's `add_room` + the
+  `needfill` write.  The two `selection.area(...)` rows (lit / unlit)
+  only write the lit flags (no room records).
+- **`des.monster("abbot", 32, 07)` (the positional Lua form) has no
+  port shape** -- `des.monster` is kwargs-only: write id= / x= / y=.
+- **A `bg="P"` mines init gives POOL squares** (the mapfrag legend's
+  'P'): the Kni-loca / -fila / -filb fills are POOL 809 / 999 around
+  ROOM 847 / 658 and the 21 STONE squares of row 0 (no wallify()).
 
 **Tooling (this environment)**
 
+- **`mypy_check__run_python` reads and writes workspace files**
+  (`read_text(rel)` / `write_text(rel, s)`, workspace-relative paths):
+  the cheapest way to do a LARGE block replacement in HANDOFF.md / a
+  docstring -- slice by `t.index(anchor)` and write back, no fragile
+  long `oldText`.  There is no top-level `write_text` TOOL (calling it
+  as a tool fails with `KeyError('write_text')`).
 - `filesystem__edit_file`: the `dryRun` parameter PREVIEWS and writes
   NOTHING -- a printed diff is not a write (Wave 169 lost two edits
   that way: the diff looked applied and the file was unchanged; mypy
@@ -691,46 +708,44 @@ clean; ledger 1688 rows / 426 tokens.**
 
 ## 5. Next steps
 
-**THE NEXT WAVE IS PLAN-SPLEV PHASE 7, §6 ROW 12 PART 5 -- THE QUEST,
-THE NEXT ROLE (the Knight: `Kni-strt.lua` … `Kni-goal.lua`).**
+**THE NEXT WAVE IS PLAN-SPLEV PHASE 7, §6 ROW 12 PART 6 -- THE QUEST,
+THE NEXT ROLE (the Monk: `Mon-strt.lua` … `Mon-goal.lua`).**
 The Healer (Wave 168), the Archeologist (Wave 169), the Barbarian
-(Wave 171) and the Caveman (Wave 172) are the shape-setters; the
-remaining nine roles are the same five shapes with different fragments
-/ leaders / crowds.  The templates are `core/levels/cavstrt.py` /
-`cavloca.py` / `cavgoal.py`, `barstrt.py` / `barloca.py` / `bargoal.py`,
-`arcstrt.py` / `arcloca.py` / `arcgoal.py` and `heastrt.py` /
-`healoca.py` / `heagoal.py` (the fragment + the quest leader + the
-inventory callback + the artefact guard), `arcfila.py` / `arcfilb.py`
-(the room-block fillers) and `barfila.py` / `barfilb.py` / `cavfila.py`
-/ `cavfilb.py` / `heafila.py` / `heafilb.py` (the mines fillers),
-`valley.py` / `sanctum.py` (the Wave-167 solidfill shape), `knox.py`
-(the percent gates + irregular rooms), `soko11.py` (the place
-selection), `oracle.py` (the contents callback).
-`@register("<stem>")` keeps the dat stem VERBATIM (`Kni-strt` -- the
-capitalisation + the hyphen; C's filecode convention, dungeon.c
-1151-1152); the module name drops the hyphen (`knistrt.py`, the soko
-rule).  The Knight's OWN machinery (surveyed, see §3): the double
-`level_init` (solidfill then mines -- the Kni-strt / -loca / -fila /
--filb four carry it), a 50x16 / 40x12 map fragment (MEASURE the
-origins; NOT the 76x20 shape), the `type="throne", filled=2` region,
-the `nh.rn2(3)` warhorse loop + the `percent(50)` saddle callback, and
--- the blocker -- the four `des.monster({id="knight", peaceful=1})`
-guard rows: `knight` IS a player type inside archeologist..wizard, so
-the standing mk_mplayer raise (des.py 2613) fires; the wave must
-port the mk_mplayer arm or record the role's blocker.  Beyond the
-Knight, the Quest machinery still unported is Ran-strt's
-`halign/valign` table-form map, Wiz-strt's two `replace_terrain`
-cloud gates, Tou-strt's `name=` / `male=` / `female=` /
-`keep_default_invent=false` monster arms + the `historic=1` statues,
-and Rog-loca / Rog-goal's 76x21 fragments + the `region_islev` stair-up
-levregion.  CAUTION: a `des.monster` row whose id is a PLAYER-TYPE class
-("knight" / "barbarian" / "rogue" / "caveman" guards) HITS the port's
-mk_mplayer raise (the standing skip, des.py 2613) -- check each role's
-guard list before promising the role; the quest LEADERS
-(PM_HIPPOCRATES / PM_LORD_CARNARVON / PM_PELIAS / PM_SHAMAN_KARNOV /
-PM_KING_ARTHUR and friends) are OUTSIDE the range and go through plain
-`des.monster`, and the guards seen so far (attendant / student /
-watchman / chieftain / neanderthal) are plain mons[] rows too.
+(Wave 171), the Caveman (Wave 172) and the Knight (Wave 173) are the
+shape-setters; the remaining eight roles are the same five shapes with
+different fragments / leaders / crowds.  The templates are
+`core/levels/knistrt.py` / `kniloca.py` / `knigoal.py` (the latest),
+`cavstrt.py` / `cavloca.py` / `cavgoal.py`, `barstrt.py` / `barloca.py`
+/ `bargoal.py`, `arcstrt.py` / `arcloca.py` / `arcgoal.py` and
+`heastrt.py` / `healoca.py` / `heagoal.py` (the fragment + the quest
+leader + the inventory callback + the artefact guard), `arcfila.py` /
+`arcfilb.py` (the room-block fillers) and `knifila.py` / `knifilb.py` /
+`cavfila.py` / `cavfilb.py` / `barfila.py` / `barfilb.py` / `heafila.py`
+/ `heafilb.py` (the mines fillers), `valley.py` / `sanctum.py` (the
+Wave-167 solidfill shape), `knox.py` (the percent gates + irregular
+rooms), `soko11.py` (the place selection), `oracle.py` (the contents
+callback).  `@register("<stem>")` keeps the dat stem VERBATIM
+(`Mon-strt` -- the capitalisation + the hyphen; C's filecode
+convention, dungeon.c 1151-1152); the module name drops the hyphen
+(`monstrt.py`, the soko rule).  `core/mplayer.py` (Wave 173) is the
+mk_mplayer port the player-type guard rows now take (no blocker).
+The Monk's OWN machinery (surveyed, see §3): Mon-strt's two
+`replace_terrain` chance-10 gates, the `selection.floodfill(05,04)`
+`spacelocs` picks (dart traps + earth elementals + xorns,
+`:rndcoord(1)` = removeit), the `des.terrain({05,04}, ".")`
+array-coord form, the `align="noalign"` altar, the tin `quantity=2 /
+montype="spinach"` and the food ration `quantity=4` object arms, the
+positional `des.monster("abbot", 32, 07)` rows.  Beyond the Monk, the
+Quest machinery still unported is Ran-strt's `halign/valign`
+table-form map, Wiz-strt's two `replace_terrain` cloud gates,
+Tou-strt's `name=` / `male=` / `female=` / `keep_default_invent=false`
+monster arms + the `historic=1` statues, and Rog-loca / Rog-goal's
+76x21 fragments + the `region_islev` stair-up levregion.  The quest
+LEADERS (PM_HIPPOCRATES / PM_LORD_CARNARVON / PM_PELIAS /
+PM_SHAMAN_KARNOV / PM_KING_ARTHUR and friends) are OUTSIDE the
+player-type range and go through plain `des.monster`; a
+`des.monster({id="knight"})`-style guard row IS in the range and now
+goes through `core/mplayer.py`'s mk_mplayer.
 
 **After the Quest roles (PLAN-SPLEV §6 rows 12-13, then phases 8-10):**
 

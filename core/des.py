@@ -217,6 +217,7 @@ from .makemon import (
 )
 from .mkroom import inside_room
 from .mkmap import flood_fill_rm, litstate_rnd
+from .mplayer import mk_mplayer
 from .mkobj import (
     CORPSTAT_FEMALE,
     CORPSTAT_HISTORIC,
@@ -2557,7 +2558,6 @@ def _create_monster(des: Des, m: MonsterSpec) -> Optional[Monster]:
 
     SKIP: sp_lev.c 1959-1961 — needs roles — the In_mines your_race re-roll (no u.uz, no hero race)
     SKIP: sp_lev.c 1983-1984 — needs alignment — mk_roamer (the non-random sp_amask arm)
-    SKIP: sp_lev.c 1985-1986 — needs roles — mk_mplayer (a player-type id)
     SKIP: sp_lev.c 1994-1995 — needs mon-nam — christen_monst (m->name.str; no monster personal-name field)
     SKIP: sp_lev.c 2002-2124 — needs mimic — the appear_as arm (M_AP_*; no m_ap_type / mappearance state)
     SKIP: sp_lev.c 2146-2148 — needs invisibility — the minvis arm (no minvis / perminvis field)
@@ -2610,14 +2610,14 @@ def _create_monster(des: Des, m: MonsterSpec) -> Optional[Monster]:
         raise NotImplementedError(
             "des.monster: a non-random align needs mk_roamer " "(C: sp_lev.c 1983-1984)"
         )
-    if m.id != NON_PM and _PM_ARCHEOLOGIST <= m.id <= _PM_WIZARD:
-        raise NotImplementedError(
-            "des.monster: a player-type monster needs mk_mplayer "
-            "(C: sp_lev.c 1985-1986)"
+    if m.id != NON_PM and _PM_ARCHEOLOGIST <= m.id <= _PM_WIZARD and pm is not None:
+        # C: 1985-1986 -- a player-type id goes through mk_mplayer (the
+        # Wave-173 port, core/mplayer.py)
+        mon = mk_mplayer(world, des.rng, pm, x, y, map_=des.map, lev=lev, in_mklev=True)
+    else:
+        mon = makemon(
+            world, des.rng, pm, (x, y), m.mm_flags, map_=des.map, lev=lev, in_mklev=True
         )
-    mon = makemon(
-        world, des.rng, pm, (x, y), m.mm_flags, map_=des.map, lev=lev, in_mklev=True
-    )
     if mon is None:
         return None
 
