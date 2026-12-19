@@ -10,9 +10,9 @@ table) LANDED in Wave 152; phase 4 (`des.room` / `region` / `corridor`
 Wave 153; phase 5 (`des.monster` / `des.object`) LANDED in Wave 154;
 phase 6 (`core/splev.py`, the `load_special` post passes) LANDED in
 Wave 155; phase 7 (the level programs, one per session; `bigrm-1`
-first) is IN PROGRESS -- rows 1-7 LANDED through Wave 163 (`bigrm-1 …
+first) is IN PROGRESS -- rows 1-8 LANDED through Wave 164 (`bigrm-1 …
 -13`, `tut-1/-2`, `oracle`, `minetn-1 … -7`, `minend-1 … -3`, `medusa-1
-… -4`), row 8 (`castle`) is next.** Table.txt
+… -4`, `castle`), row 9 (`knox`) is next.** Table.txt
 row 8, the one `XL`.
 This is the end-game of level work: the Big Room, the Gnomish Mines and
 their town, Sokoban, Medusa, the Castle, Gehennom, the Quest. It is a

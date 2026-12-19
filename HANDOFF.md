@@ -13,6 +13,40 @@ still bind.
 
 ## 2. Status
 
+**Wave 164 (PLAN-SPLEV PHASE 7, §6 ROW 8: the castle): LANDED.**  The
+hand port of `dat/castle.lua` (`core/levels/castle.py`) + the NEW
+`core.des.drawbridge` machinery (C: lspo_drawbridge 5729-5773 +
+create_drawbridge, dbridge.c 234-283) + the `Tile.drawbridgemask`
+field and the `DB_*` constants (rm.h 282-295):
+
+- the drawbridge pair write: the bridge square (DRAWBRIDGE_UP /
+  DRAWBRIDGE_DOWN) + the wall square one step in `dir` (a non-diggable
+  DBWALL closed, or a D_NODOOR DOOR open), both squares' `horizontal`
+  bits, the bridge square's `drawbridgemask` (the DB_* dir bits + the
+  DB_LAVA bit on LAVAPOOL); C's `isok` / `IS_WALL` refusals raise
+  ValueError with C's text; C's SpLev_Map write is `Des.splev_map`;
+- the castle program: the 63x17 fragment (origin **(9,3)** MEASURED
+  -- the probe caught a REAL bug: row 0 was 62 wide instead of 63, the
+  WRONG-ROW-WIDTH bug class), the two shuffled registers (the
+  storeroom classes `[ ) * %` + the court species `L N E H M O R T X
+  Z`), the four `place` points + the `rndcoord(1)` pick (WITHOUT
+  removing -- C's second argument is 0), the two teleport regions +
+  the stair-up levregion (region_islev=1, the excludes converted
+  through the frame), the fountain, the eighteen doors, THE
+  DRAWBRIDGE, the four storerooms, the wand-of-wishing chest (locked,
+  the contents callback + the Elbereth engraving + the cursed
+  scare-monster scroll on the pick), the lord's chest, the five trap
+  doors, the guards, the four 'D' dragons, the moat crowd, the
+  27-monster throne-room court, and the two `des.mazewalk` calls (the
+  standing phase-9 gap -- TWO new ledger rows, the `mazewalk` token is
+  standing so tokens stay **426**: 1686 -> **1688** rows).
+
+Tests: NEW `tests/test_castle.py` -- 13 pins; 1 mutation check (the
+DBWALL terrain write neutered -> the closed-pair pin FAILED --
+unmasked; the wall_info write is MASKED by the whole-fragment
+non_diggable -- recorded, not a failure).  Suite 3352 -> **3365 green
++ 2 skipped**; mypy clean (244 files), flake8 + black clean.
+
 **Wave 163 (PLAN-SPLEV PHASE 7, §6 ROW 7: the Medusa hall levels,
 `medusa-1 … medusa-4`): LANDED.**  Four hand-ported level programs
 (one per dat/medusa-*.lua, the same `des` calls in the same order) +
@@ -100,19 +134,20 @@ existing confused-scroll test's event list; it wants its own small wave
 + a new `needs` token (add it to `KNOWN_NEED_TOKENS` + the pinned
 count).
 
-**Now: 3352 green + 2 skipped; mypy clean (242 files); flake8 + black
-clean; ledger 1686 rows / 426 tokens.**
+**Now: 3365 green + 2 skipped; mypy clean (244 files); flake8 + black
+clean; ledger 1688 rows / 426 tokens.**
 
 ## 3. Files to read first (for the next wave)
 
-1. **The next wave is PLAN-SPLEV phase 7, §6 row 8 -- `castle`
-   (`dat/castle.lua`).**  Read `dat/castle.lua` FIRST and MEASURE its
+1. **The next wave is PLAN-SPLEV phase 7, §6 row 9 -- `knox`
+   (`dat/knox.lua`).**  Read `dat/knox.lua` FIRST and MEASURE its
    fragment origin against the dat file (see §4's level-program
-   lessons).  Then the templates: `core/levels/medusa1.py` (solidfill
-   fragment), `oracle.py` (subroom / contents callback / init-free),
-   `minetn2.py` (room stack), `tut1.py` (pinned coordinates),
-   `bigrm1.py` (fragment shape).  `core/des.py` and `core/splev.py`
-   are the machinery every program calls.
+   lessons).  Then the templates: `core/levels/castle.py` (the
+   drawbridge + the shuffled-register + the place/rndcoord shape),
+   `medusa1.py` (solidfill fragment), `oracle.py` (subroom / contents
+   callback / init-free), `minetn2.py` (room stack), `tut1.py`
+   (pinned coordinates), `bigrm1.py` (fragment shape).  `core/des.py`
+   and `core/splev.py` are the machinery every program calls.
 2. **The C clone is at `NetHack/src` relative to the workspace root**
    (`/Users/topik/llm_workspace/NetHack/src`); `rust__read_source_lines`
    takes workspace-relative paths and rejects `../NetHack/...`.  Never
@@ -248,7 +283,7 @@ clean; ledger 1686 rows / 426 tokens.**
 - The polymorph queue's per-wave fixture notes (Waves 134-148) are
   historical -- see CHANGES.md.
 
-**Level-program lessons (Waves 156-162 -- for the medusa / castle rows)**
+**Level-program lessons (Waves 156-164 -- for the knox / soko rows)**
 
 - **MEASURE the fragment origin against the dat file EVERY time.**  A
   hand-derived origin was wrong in both rows (minetn-1's "(39,11)";
@@ -316,10 +351,21 @@ clean; ledger 1686 rows / 426 tokens.**
 - **A masked adapter mutation needs the OBSERVABLE EXTENT pinned** (the
   bounds), not a presence check (the `_area` frame-conversion mutation).
 - `des.mazewalk` is the phase-9 gap (standing token, bigrm-10 +
-  minend-3).  `Selection.grow()` default is W_ANY in Lua (NO die) -- pass
-  `W_ANY` explicitly (the port's default is W_RANDOM).  `Selection.match`
-  is an INSTANCE method.  The `[` / `]` of a `[.w.]` match are wildcards
-  (INVALID_TYPE).
+  minend-3 + castle x2).  `Selection.grow()` default is W_ANY in Lua (NO
+  die) -- pass `W_ANY` explicitly (the port's default is W_RANDOM).
+  `Selection.match` is an INSTANCE method.  The `[` / `]` of a `[.w.]`
+  match are wildcards (INVALID_TYPE).
+- **`place:rndcoord(1)` (ONE argument) does NOT remove** (C's second
+  argument is 0); `place:rndcoord(1, 1)` removes (medusa-3/-4).  The
+  castle's wishing-chest pick is the no-remove shape.  A bare `Des`
+  (no `map_` yet) has the whole-level frame at (1,0) and `get_location`
+  ADDS it to an explicit coordinate -- a direct `des.drawbridge(x=5,
+  y=8)` on a bare Des lands on (6,8), not (5,8).
+- **A level program's `des.level_init` style may be a phase-9 gap**
+  (castle's `mazegrid`): the program runs on C's
+  `clear_level_structures` slate instead (the all-STONE Map the caller
+  supplies -- the minetn-6 / no-init shape).  The `level_init` call is
+  DROPPED with a comment naming the gap (do NOT call it -- it raises).
 - `replace_terrain` with NO region AND NO selection selects the WHOLE
   map.  `Selection.floodfill` RETURNS a new selection (C ADDS to the
   caller's); merge with `_merge_region`, not `Selection.__or__`.  A
@@ -419,43 +465,43 @@ clean; ledger 1686 rows / 426 tokens.**
 
 ## 5. Next steps
 
-**THE NEXT WAVE IS PLAN-SPLEV PHASE 7, §6 ROW 8 -- `castle`
-(`dat/castle.lua`: the drawbridge + portcullis `des.drawbridge`, the
-wand of wishing, `des.levregion`).**  Read `dat/castle.lua` FIRST and
-MEASURE its fragment origin against the dat file (the Wave-161 rule).
+**THE NEXT WAVE IS PLAN-SPLEV PHASE 7, §6 ROW 9 -- `knox`
+(`dat/knox.lua`).**  Read `dat/knox.lua` FIRST and MEASURE its fragment
+origin against the dat file (the Wave-161 rule).
 
-What the medusa row leaves for the next round:
+What the castle row leaves for the next round:
 
-- the fragment-shape template: `medusa1.py … medusa4.py` are
-  solidfill + `map_` + the tail; medusa-3/-4 add the `place` /
-  `rndcoord(1,1)` pick shape (`_rel` through `cvt_to_relcoord`,
-  nhlsel.c 413-421);
-- the 1-char `id` / `class_` arms are now LIVE in `core/des.py` for
-  BOTH monster and object (the Wave-163 fix) -- the castle's
-  `des.object("/")`-style calls (if any) work through them;
-- `contents=0` (the empty-container form) now sets the container flag
-  and empties the statue (C: 3738-3742) -- the castle's wishing-wand
-  statue / container calls (if any) work;
-- `des.drawbridge` is NOT ported yet -- check `core/des.py` for it;
-  the castle row will need it (C: lspo_drawbridge; a NEW ledger row
-  or a standing token -- check before drafting);
-- the percent gate: each medusa module carries its own `_percent`
+- the fragment-shape template: `castle.py` is the 63x17 fragment +
+  the two shuffled registers + the place/rndcoord(1) pick + the
+  drawbridge tail; the `_rel` / `_area` adapters are the standing
+  shape;
+- **`des.drawbridge` IS ported** (`core/des.py`, C: lspo_drawbridge
+  5729-5773 + create_drawbridge dbridge.c 234-283) -- the pair write
+  (DRAWBRIDGE_UP/DOWN + the DBWALL/DOOR wall square), the
+  `drawbridgemask`, the `splev_map` write; `Tile.drawbridgemask` +
+  the `DB_*` constants are in `core/types.py`;
+- the 1-char `id` / `class_` arms are LIVE for BOTH monster and object
+  (the Wave-163 fix) -- knox's class-form calls work through them;
+- `contents=0` (the empty-container form) sets the container flag and
+  empties the statue (C: 3738-3742);
+- the percent gate: each level module carries its own `_percent`
   (the boundary-preset rule, Waves 156/157);
-- `des.mazewalk` is STILL the phase-9 gap (bigrm-10 + minend-3);
-- ledger: 1686 rows / 426 tokens (the token count is UNIQUE).
+- `des.mazewalk` is STILL the phase-9 gap (bigrm-10 + minend-3 +
+  castle x2 -- THREE standing rows, token `mazewalk`);
+- ledger: 1688 rows / 426 tokens (the token count is UNIQUE).
 
-Then knox (row 9), soko (row 10), Gehennom (row 11), the Quest
-(row 12).  The level-program template is `core/levels/oracle.py`
-(subroom / contents-callback / init-free) + `bigrm1.py` (fragment) +
-`tut1.py` (pinned coordinates) + `minetn2.py` (room stack) +
-`medusa1.py` (solidfill fragment): one module per dat/*.lua, the same
-`des` calls in the same order, `@register("<name>")`, Lua->Python notes
-in the module docstring.  See §4's level-program lessons.
+Then soko (row 10), Gehennom (row 11), the Quest (row 12).  The
+level-program template is `core/levels/oracle.py` (subroom /
+contents-callback / init-free) + `bigrm1.py` (fragment) + `tut1.py`
+(pinned coordinates) + `minetn2.py` (room stack) + `medusa1.py`
+(solidfill fragment) + `castle.py` (drawbridge + shuffled registers):
+one module per dat/*.lua, the same `des` calls in the same order,
+`@register("<name>")`, Lua->Python notes in the module docstring.  See
+§4's level-program lessons.
 
-**After that (PLAN-SPLEV §6 rows 8-13, then phases 8-10):**
+**After that (PLAN-SPLEV §6 rows 9-13, then phases 8-10):**
 
-- row 8 `castle` (drawbridge + portcullis, wand of wishing, levregion);
-  row 9 `knox`; row 10 `soko1-1 … soko4-2`; row 11 Gehennom (`valley`,
+- row 9 `knox`; row 10 `soko1-1 … soko4-2`; row 11 Gehennom (`valley`,
   `sanctum`, ..., `tower1-3`); row 12 the Quest; row 13 the Planes (out
   of scope);
 - phase 8 the dungeon topology (`World.level_plan` is the scaffold;

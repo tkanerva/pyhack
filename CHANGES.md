@@ -5,6 +5,72 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 164: PLAN-SPLEV phase 7, §6 row 8 — the castle (3365 green)
+
+**Why:** the row-8 wave.  The castle is the first level that needs
+the drawbridge machinery (`des.drawbridge` / `create_drawbridge`),
+the first `des.levregion`-with-`region_islev` + converted-exclude
+shape on a non-mines level, and the first program whose
+`des.level_init` style (`mazegrid`) is a phase-9 gap -- it runs on
+C's `clear_level_structures` slate instead.
+
+**What landed:**
+
+- **`core/des.py`'s `drawbridge`** (C: lspo_drawbridge 5729-5773 +
+  create_drawbridge, dbridge.c 234-283) -- the pair write: the bridge
+  square (DRAWBRIDGE_UP / DRAWBRIDGE_DOWN) + the wall square one step
+  in `dir` (a non-diggable DBWALL closed, or a D_NODOOR DOOR open);
+  both squares' `horizontal` bits and the bridge square's
+  `drawbridgemask` (the DB_* dir bits + the DB_LAVA bit when the
+  square was LAVAPOOL).  C's `isok` + `IS_WALL` refusals raise
+  ValueError with C's message text; C's SpLev_Map write (5770) is the
+  port's `Des.splev_map`.  C's `dir="random"` (-1) falls through the
+  switch's `default:` arm (DB_WEST + an impossible); the port keeps
+  the west write and drops the impossible.  The unknown-name arm (-2)
+  is unreachable -- the port's `_table_option` raises on an unknown
+  name (the module's documented divergence).
+- **`core/types.py`**: the `DB_*` constants (rm.h 282-295) + the
+  `Tile.drawbridgemask` field (the Tile docstring's STUB note loses
+  the drawbridgemask entry; icedpool / diggable stay).
+- **`core/levels/castle.py`** -- the hand port of `dat/castle.lua`:
+  the 63x17 fragment (origin **(9,3)** MEASURED -- the probe caught
+  a REAL bug: row 0 was 62 wide instead of 63, the WRONG-ROW-WIDTH
+  bug class), the two shuffled registers (the storeroom object
+  classes `[ ) * %` and the throne-room court species
+  `L N E H M O R T X Z`), the four `place` points + the `rndcoord(1)`
+  pick (WITHOUT removing -- C's second argument is 0), the two
+  teleport regions (region_islev=1, the excludes converted through
+  the frame) + the stair-up levregion, the fountain, the eighteen
+  doors, THE DRAWBRIDGE, the four storerooms (fourteen class-form
+  objects each), the wand-of-wishing chest (locked, untrapped, the
+  contents callback + the Elbereth engraving + the cursed
+  scare-monster scroll on the pick), the lord's treasure chest, the
+  five trap doors, the soldier / lieutenant guards, the four 'D'
+  dragons, the moat crowd, the throne-room court (27 monsters from
+  the shuffled register), and the two `des.mazewalk` calls (the
+  standing phase-9 gap -- TWO new ledger rows, the `mazewalk` token
+  is standing so the TOKEN count stays 426: 1686 -> **1688** rows).
+- **`core/levels/__init__.py`**: the `castle` registry import.
+- **`tests/test_castle.py`** -- 13 pins: the registry, the
+  byte-exact fragment (skipif-gated on the `tests/_dat_tmp/` copy),
+  the frame origin, the drawbridge closed pair (the DBWALL write --
+  the mutation-check pin), the open-state arm, the wall refusal, the
+  wishing chest (contents + engraving + scroll), the four storerooms
+  (the four-class register), the throne room + barracks, the crowd
+  (16 soldiers / 4 dragons / eels / sharks / the 27-monster court),
+  the traps + fountain, the teleport regions, and the non_diggable +
+  flags.  The mutation check: the DBWALL terrain write neutered ->
+  the closed-pair pin FAILED (unmasked); restored.  (The wall_info
+  write is MASKED by the whole-fragment non_diggable -- recorded, not
+  a failure.)
+
+**Verification:** the fragment byte-exact against the dat file (the
+Wave-157 probe shape); the origin MEASURED (9,3); the drawbridge
+pair / open arm / refusal pinned against dbridge.c; the whole suite
+3365 green + 2 skipped; mypy clean (244 files); flake8 + black clean.
+
+**Next:** PLAN-SPLEV §6 row 9 -- `knox`.
+
 ## Wave 163: PLAN-SPLEV phase 7, §6 row 7 — the Medusa hall levels, `medusa-1 … medusa-4` (3352 green)
 
 **Why:** the row-7 wave.  The four Medusa hall programs are the

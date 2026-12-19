@@ -447,6 +447,22 @@ W_NONDIGGABLE = 0x08
 W_NONPASSWALL = 0x10
 
 
+# C: rm.h 282-286 -- the drawbridge directions (the DB_* values are the
+# low bits of levl[x][y].drawbridgemask; DB_DIR is the direction mask).
+DB_NORTH = 0
+DB_SOUTH = 1
+DB_EAST = 2
+DB_WEST = 3
+DB_DIR = 3
+
+# C: rm.h 291-295 -- what is UNDER a drawbridge (the DB_UNDER mask).
+DB_MOAT = 0
+DB_LAVA = 4
+DB_ICE = 8
+DB_FLOOR = 16
+DB_UNDER = 28
+
+
 # C: dungeon.h 35-44 -- the level_region_types enum (the levregion /
 # exclusion zone types).
 class LevelRegionType(IntEnum):
@@ -808,11 +824,11 @@ class Engraving:
 class Tile:
     """One level location (C: struct rm, reduced).
 
-    STUB: the remaining rm fields (drawbridgemask, icedpool, diggable)
-    are not ported yet -- they come with the drawbridge and ice work.
-    door_mask is only meaningful for DOOR/SDOOR tiles; altarmask only
-    for ALTAR tiles (the C `altarmask` overload of the flags field);
-    stair_dir only for STAIRS tiles.
+    STUB: the remaining rm fields (icedpool, diggable) are not ported
+    yet -- they come with the ice work.  door_mask is only meaningful
+    for DOOR/SDOOR tiles; altarmask only for ALTAR tiles (the C
+    `altarmask` overload of the flags field); stair_dir only for
+    STAIRS tiles.
     """
 
     typ: TerrainType = TerrainType.ROOM
@@ -864,6 +880,12 @@ class Tile:
     # W_NONDIGGABLE / W_NONPASSWALL half).  Written by core.des's
     # wall_property / non_diggable / non_passwall and solidify_map.
     wall_info: int = 0
+    # C: levl[x][y].drawbridgemask (rm.h 279-295): the DB_* direction
+    # bits (DB_NORTH..DB_WEST over DB_DIR) plus the DB_UNDER bits (what
+    # is under the bridge: DB_MOAT / DB_LAVA / DB_ICE / DB_FLOOR).
+    # Written by core.des.create_drawbridge (the des layer) and the
+    # drawbridge raising/lowering systems; 0 for every other tile.
+    drawbridgemask: int = 0
 
     def is_door_open(self) -> bool:
         """A door is passable unless closed/locked/trapped (C: the

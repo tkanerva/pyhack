@@ -58,6 +58,7 @@ def build_level(world: World, map_: Map, rng: Any, name: str = "bigrm-1") -> Des
         bigrm11,
         bigrm12,
         bigrm13,
+        castle,
         medusa1,
         medusa2,
         medusa3,

@@ -42,6 +42,7 @@ C provenance (spans verified against nethack_index/symbols/sp_lev.json):
                  lspo_non_passwall      5955-5960
                  lspo_levregion         5481-5504
                  lspo_teleport_region   5452-5470
+                 lspo_drawbridge        5729-5773
                  levregion_add          5380-5412
                  l_get_lregion          5419-5446
                  lspo_exclusion         5507-5542
@@ -92,6 +93,7 @@ C provenance (spans verified against nethack_index/symbols/sp_lev.json):
 
   src/engrave.c  make_grave (the grave's headstone half; the port's
                  core.mklev.make_grave carries the terrain write)
+  src/dbridge.c  create_drawbridge      234-283
 
 The level programs' parameter sets are sp_lev.h's structs (monster
 138-152, object 154-167, altar 169-174, region 176-179, terrain
@@ -173,6 +175,7 @@ from .engrave import (
 from .mapfrag import (
     ANY_LOC,
     DRY,
+    HOT,
     NO_LOC_WARN,
     Frame,
     MapFragment,
@@ -187,6 +190,7 @@ from .mapfrag import (
     pm_to_humidity,
     sp_coord_pack,
     sp_coord_pack_random,
+    WET,
 )
 from .mklev import (
     RectManager,
@@ -272,6 +276,12 @@ from .place import enexto
 from .priest import induced_align
 from .selection import Selection
 from .types import (
+    DB_DIR,
+    DB_EAST,
+    DB_LAVA,
+    DB_NORTH,
+    DB_SOUTH,
+    DB_WEST,
     MAXNROFROOMS,
     ROOMOFFSET,
     STAIR_DOWN,
@@ -291,11 +301,13 @@ from .types import (
     TerrainType,
     Trap,
     TrapType,
+    W_NONDIGGABLE,
     World,
     is_door,
     is_lava,
     is_obstructed,
     is_stwall,
+    is_wall,
 )
 from .worn import m_dowear
 
@@ -400,6 +412,17 @@ _REGION_TYPES: Dict[str, int] = {
 
 # C: sp_lev.c 5455-5456 -- the teleport_region dirs.
 _TELE_DIRS: Dict[str, int] = {"both": 4, "down": 6, "up": 5}
+
+# C: sp_lev.c 5732-5741 -- lspo_drawbridge's own tables (the dir and
+# state names; "random" is C's -1 sentinel that draws rn2(2)).
+_DB_DIRS: Dict[str, int] = {
+    "north": DB_NORTH,
+    "south": DB_SOUTH,
+    "west": DB_WEST,
+    "east": DB_EAST,
+    "random": -1,
+}
+_DB_STATES: Dict[str, int] = {"open": 1, "closed": 0, "random": -1}
 
 # C: sp_lev.c 5510-5514 -- the exclusion types.
 _EZ_TYPES: Dict[str, int] = {
@@ -1530,6 +1553,92 @@ def teleport_region(des: Des, **params: Any) -> None:
     params["padding"] = 0
     params["name"] = None
     levregion(des, **params)
+
+
+def drawbridge(des: Des, **params: Any) -> None:
+    """C: lspo_drawbridge (5729-5773) + create_drawbridge (dbridge.c
+    234-283) -- a drawbridge at a coordinate.
+
+    The parameter set: dir (north / south / east / west / random --
+    C's -1 sentinel draws rn2(2) over the DB_DIR bits... actually
+    C's mwdirs2i[-1] is -1 and -2, see below), state (open / closed /
+    random -- C's random arm is `!rn2(2)`), x / y (or coord=).
+
+    C's tables are literal: mwdirs2i = {0, 1, 3, 2, -1, -2} indexed by
+    the name's table position, so dir="random" is -1 and an UNKNOWN
+    name (position 5) is -2 -- create_drawbridge's `default:` arm
+    treats both as DB_WEST (with an impossible() for -2).  The port's
+    _table_option RAISES on an unknown name (the module's documented
+    get_table_option divergence), so -2 is unreachable and the raise
+    IS the loud typo; dir="random" (-1) keeps C's west fall-through
+    (the impossible message dropped -- the port's raises are for the
+    arm C itself refuses).
+
+    create_drawbridge writes the pair: the bridge square (x, y) and
+    the wall square one step in `dir` (x2, y2).  The wall square MUST
+    be a wall (C's IS_WALL test, 265-266 -- the port's is_wall); an
+    open square makes C answer FALSE + impossible("Cannot create
+    drawbridge."), which the port raises (C's panics are ValueError
+    with C's message text).  The open state lays DRAWBRIDGE_DOWN + a
+    DOOR (D_NODOOR) on the pair; the closed state lays DRAWBRIDGE_UP +
+    DBWALL (non-diggable).  Both squares' `horizontal` bits and the
+    bridge square's drawbridgemask (dir + the DB_LAVA bit when the
+    square was LAVAPOOL) are C's.  Finally C writes SpLev_Map[x][y] = 1
+    (5770) -- the port's ``Des.splev_map``.
+    """
+    x, y = _xy_or_coord(params)
+    direction = _table_option(params, "dir", "random", _DB_DIRS)
+    db_open = _table_option(params, "state", "random", _DB_STATES)
+    crd = des._pack(x, y)
+    ax, ay = des._loc(x, y, DRY | WET | HOT, crd)
+    if not (0 <= ax < des.map.width and 0 <= ay < des.map.height):
+        raise ValueError("drawbridge coord not ok")  # C: nhl_error 5762
+    if direction == -1:
+        # C's dir -1 ("random") falls through the switch's `default:`
+        # (impossible + DB_WEST); the port keeps the west write.
+        direction = DB_WEST
+    if db_open == -1:
+        db_open = 1 if not des.rng.rn2(2) else 0
+    _create_drawbridge(des, ax, ay, direction, bool(db_open))
+    des.splev_map.add((ax, ay))
+
+
+def _create_drawbridge(des: Des, x: int, y: int, dir_: int, flag: bool) -> None:
+    """C: create_drawbridge (dbridge.c 234-283) -- the pair write."""
+    map_ = des.map
+    lava = map_.tile_at((x, y)).typ == TerrainType.LAVAPOOL  # C: 239
+    x2, y2 = x, y
+    horiz = False
+    if dir_ == DB_NORTH:
+        horiz = True
+        y2 -= 1
+    elif dir_ == DB_SOUTH:
+        horiz = True
+        y2 += 1
+    elif dir_ == DB_EAST:
+        horiz = False
+        x2 += 1
+    else:
+        # C: `default:` (the impossible arm) falls through to DB_WEST
+        horiz = False
+        x2 -= 1
+    if not is_wall(map_.tile_at((x2, y2)).typ):
+        raise ValueError("Cannot create drawbridge.")  # C: impossible 5769
+    if flag:
+        map_.tile_at((x, y)).typ = TerrainType.DRAWBRIDGE_DOWN
+        map_.tile_at((x2, y2)).typ = TerrainType.DOOR
+        map_.tile_at((x2, y2)).door_mask = DoorMask(0)  # D_NODOOR
+    else:
+        map_.tile_at((x, y)).typ = TerrainType.DRAWBRIDGE_UP
+        map_.tile_at((x2, y2)).typ = TerrainType.DBWALL
+        # Drawbridges are non-diggable.
+        map_.tile_at((x2, y2)).wall_info |= W_NONDIGGABLE
+    map_.tile_at((x, y)).horizontal = not horiz
+    map_.tile_at((x2, y2)).horizontal = horiz
+    mask = dir_ & DB_DIR
+    if lava:
+        mask |= DB_LAVA  # C: drawbridgemask |= DB_LAVA (280-281)
+    map_.tile_at((x, y)).drawbridgemask = mask
 
 
 def exclusion(des: Des, **params: Any) -> None:
