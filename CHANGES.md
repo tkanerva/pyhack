@@ -5,6 +5,63 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 159: PLAN-SPLEV phase 7, §6 row 4 — the `oracle` level (3274 green)
+
+**Why:** the value-order table's row 4: the Oracle level
+(`dat/oracle.lua`) — the first level program with a SUBROOM (`delphi`)
+and the first whose Lua has NO `des.level_init` call.
+
+**What landed:**
+
+- **NEW `core/levels/oracle.py`** — the hand port of
+  `dat/oracle.lua`, the same `des` calls in the same order:
+  `level_flags("noflip")`, the 11x9 lit ordinary room on the 5x5
+  grid's centre cell with the eight historic class-C statues at the
+  pinned room-relative coordinates, the nested 3x3 `delphi` subroom
+  (four fountains + `des.monster("Oracle", 1, 1)` +
+  `des.door({state="nodoor", wall="all"})`), two random monsters,
+  five fully random rooms (up-stair, down-stair + trap, three mixes),
+  and `random_corridors`.  The init-free shape is C's: `makelevel`
+  runs `clear_level_structures` (mklev.c 850-868) before
+  `makemaz(slev->proto)` reaches `load_special`, so the program runs
+  on a clean STONE slate the caller supplies — documented in the
+  module docstring, no init call.
+- **`core/types.py`: `Map.room_of` gained the SUBROOM fallback** —
+  the port splits C's flat `svr.rooms[]` into `Map.rooms` +
+  `Map.subrooms`, so a subroom's number is its own
+  `Map.subrooms.index` + ROOMOFFSET (the same reading
+  `core.des._roomno_of` carries).  REAL DEFECT found by the level's
+  first end-to-end run: `link_doors_rooms` → `maybe_add_door` called
+  `room_of` on a subroom and crashed (`Room ... is not in list`).
+- **`core/levels/__init__.py`**: the registry import covers `oracle`.
+
+**Pins:** NEW `tests/test_oracle.py` — 9 pins (the registry, noflip,
+the 11x9 room + the eight statues' pinned coordinates / corpsenm /
+CORPSTAT_HISTORIC, the delphi subroom's type / lit / fountains, the
+Oracle at the subroom centre (female, no draw), the doorless door on
+the subroom's wall ring (mask 0), the stairs + six rooms + the
+corridor pass, the random tail).  The coordinate pins derive from the
+ACTUAL room rectangle (C is the ground truth for where create_room
+lands, not the test's arithmetic).
+
+**Mutations:** 3 checked — the `noflip` arm (CAUGHT, 2 pins), the
+`random_corridors` call (CAUGHT, the corridor-count pin), the
+`create_door` mask-0 arm (MASKED — every random room's own
+`add_doors_to_room` doors also carry CLOSED on this map; recorded,
+the pin's `door_mask == 0` assert is the unmasked reading).
+
+**Ledger:** UNCHANGED (1681 rows / 426 tokens — the level needed
+nothing beyond Waves 153-155's landed systems; no new SKIP rows).
+
+Suite 3266 → **3274 green + 2 skipped**; mypy clean (224 files),
+flake8 + black clean.
+
+**Next:** PLAN-SPLEV phase 7's value-order table (§6): row 5 the
+Gnomish Mines town (`minetn-1 … minetn-7` — `des.room` + shops +
+fire traps / iron bars + `selection.floodfill`; needs the topology
+stopgap or phase 8 — a much bigger wave), then minend, medusa, the
+Castle.
+
 ## Wave 158: PLAN-SPLEV phase 7, §6 row 3 — the tutorial levels `tut-1` / `tut-2` (3266 green)
 
 **Why:** the value-order table's row 3 (PLAN-SPLEV.md §6): `tut-1` and

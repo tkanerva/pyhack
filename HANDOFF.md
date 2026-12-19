@@ -13,6 +13,48 @@ still bind.
 
 ## 2. Status
 
+**Wave 159 (PLAN-SPLEV PHASE 7, §6 ROW 4: the `oracle` level):
+LANDED.
+NEW `core/levels/oracle.py` (the hand port of dat/oracle.lua, the
+same `des` calls in the same order) + the registry import.  The
+level's shape: `level_flags("noflip")` only; one 11x9 lit ordinary
+room on the 5x5 grid's centre cell with the eight historic class-C
+statues at pinned room-relative coordinates; the nested 3x3 `delphi`
+subroom (4 fountains + `des.monster("Oracle", 1, 1)` +
+`des.door({state="nodoor", wall="all"})`); two random monsters; five
+fully random rooms; `random_corridors`.
+
+  **The init-free shape is C's (the wave's open question, resolved):
+  oracle.lua has NO `des.level_init`, and in C `makelevel` runs
+  `clear_level_structures()` (mklev.c 850-868 -- every square the
+  zeroed `struct rm`) BEFORE `makemaz(slev->proto)` reaches
+  `load_special`, so the program runs on a clean STONE slate.  The
+  port's module makes NO init call either; the `build_level` caller
+  supplies the all-STONE Map (the docstring carries the C spans).**
+
+  **REAL DEFECT the first end-to-end run found: `Map.room_of`
+  scanned only `Map.rooms`, so `link_doors_rooms` ->
+  `maybe_add_door` CRASHED on the delphi SUBROOM (`Room ... is not
+  in list`).  The fix: the subroom fallback -- a subroom's number is
+  its own `Map.subrooms.index` + ROOMOFFSET (the same reading
+  `core.des._roomno_of` already carried; C's pointer subtraction on a
+  gs.subrooms entry is the wart the port's split made visible).
+  This is the FIRST level program with a subroom, so the gap had no
+  earlier caller.**
+
+  Tests: NEW `tests/test_oracle.py` -- 9 pins; the coordinate pins
+  DERIVE from the actual room rectangle (C is the ground truth for
+  where create_room's grid + clamps land, not the test's arithmetic --
+  the first draft hardcoded lx/ly and was rewritten).  **3 mutation
+  checks: 2 CAUGHT** (the noflip arm -- 2 pins; the
+  random_corridors call -- the corridor-count pin), **1 MASKED** (the
+  create_door mask-0 arm: every random room's own
+  add_doors_to_room doors also carry CLOSED on this map -- recorded,
+  the pin's `door_mask == 0` assert is the unmasked reading).  Ledger
+  UNCHANGED (1681 rows / 426 tokens -- the level needed nothing
+  beyond Waves 153-155's systems).  Suite 3266 -> **3274 green + 2
+  skipped**; mypy clean (224 files), flake8 + black clean.
+
 **Wave 158 (PLAN-SPLEV PHASE 7, §6 ROW 3: the tutorial levels
 `tut-1` / `tut-2`): LANDED.
 NEW `core/levels/tut1.py` + `core/levels/tut2.py` (the hand ports, the
@@ -315,18 +357,20 @@ pins, committed, and resolved its open unknowns.  LANDED (commit a6b776e):
   (199 files), flake8 + black clean.  Ledger UNCHANGED (the two new
   functions carry no SKIP rows; no token moved).
 
-**Next:** PLAN-SPLEV PHASE 7's value-order table (§6): row 4
-`oracle` (`des.levregion` / `des.teleport_region` / the special rooms
--- DELPHI -- `des.door`; needs phase 4, which is LANDED), then row 5
+**Next:** PLAN-SPLEV PHASE 7's value-order table (§6): row 5
 the Gnomish Mines town (`minetn-1 … minetn-7` -- `des.room` + shops +
 fire traps / iron bars + `selection.floodfill`; needs the topology
-stopgap or phase 8), then minend, medusa, the Castle.  The template
-for a level program is `core/levels/bigrm1.py` (and the bigrm-2..13
-set, and tut1.py for the engraving / pinned-coordinate shape): one
-module per dat/*.lua, the same `des` calls in the same order,
-`@register("<name>")`, the Lua->Python notes in the module docstring
-(percent / math.random / the global selection / 1-based tables / the
-W_ANY grow default).  See §4's Wave-156 + Wave-157 + Wave-158 notes.
+stopgap or phase 8 -- a MUCH bigger wave than oracle: read
+PLAN-SPLEV.md §6's row-5 prerequisites before starting, and expect
+the shop machinery (`core/shk.py` exists from the special-rooms
+waves) + `World.level_plan`'s first real use).  Then minend, medusa,
+the Castle.  The template for a level program is
+`core/levels/oracle.py` (the subroom / contents-callback / init-free
+shape) + `core/levels/bigrm1.py` (the fragment shape) + `tut1.py` (the
+engraving / pinned-coordinate shape): one module per dat/*.lua, the
+same `des` calls in the same order, `@register("<name>")`, the
+Lua->Python notes in the module docstring.  See §4's Wave-156..159
+notes.
 
 **Post-wave (user request, not a feature wave):** reading a carried
 SPELLBOOK now works -- `core/scrolls.read_book` is the collapsed
@@ -1152,6 +1196,30 @@ tripwire fails otherwise).
   program + load_special); `Des` has NO methods -- the level program
   calls the `core.des` module functions with `des` as the first
   argument (PLAN-SPLEV §3.1's interface is `build(des)`).
+
+- **Wave 159 notes (core/levels oracle / PLAN-SPLEV phase 7 §6 row 4
+  -- reuse them):**
+  **A level program with NO `des.level_init` runs on C's
+  `clear_level_structures` slate** (mklev.c 850-868: every square the
+  zeroed `struct rm` = STONE / unlit / no rooms) -- the port's module
+  makes NO init call; the `build_level` caller supplies the all-STONE
+  Map (oracle.py's docstring carries the spans).  The first level
+  program with a SUBROOM exposed the `Map.room_of` gap (it scanned
+  only `Map.rooms`; `link_doors_rooms` -> `maybe_add_door` crashed on
+  the delphi subroom) -- the fix is the `Map.subrooms.index` fallback
+  in `room_of` (matching `core.des._roomno_of`).  **Check every
+  `room_of` caller when a subroom first appears.**
+  **The coordinate pins DERIVE from the actual room rectangle:**
+  create_room's 5x5 grid + clamp arithmetic is C's, and the test must
+  not re-derive it (the first draft hardcoded lx/ly and was rewritten;
+  the room-rectangle-relative pins survive any future placement
+  fix).  `Monster.name` is the capitalised neutral species name
+  ("Oracle"); `Monster` has NO `kind` field (the hero is `is_hero`).
+  **A masked mutation on a SHARED writer needs the per-square pin:**
+  the create_door mask-0 mutation survived because the random rooms'
+  own add_doors_to_room doors also carry CLOSED; the pin's
+  `door_mask == 0` on the delphi ring square is the unmasked reading
+  (recorded, not re-tried).
 
 - **Wave 158 notes (core/levels tut-1 / tut-2 / PLAN-SPLEV phase 7
   §6 row 3 -- reuse them):**

@@ -977,8 +977,18 @@ class Map:
 
     def room_of(self, room: Room) -> int:
         """The Tile.roomno value of `room`'s inside squares (C: the
-        (sroom - svr.rooms) + ROOMOFFSET idiom)."""
-        return self.rooms.index(room) + ROOMOFFSET
+        (sroom - svr.rooms) + ROOMOFFSET idiom).
+
+        The port splits C's flat svr.rooms[] into Map.rooms and
+        Map.subrooms, so a SUBROOM falls back to its own index in
+        Map.subrooms + ROOMOFFSET -- the same reading
+        core.des._roomno_of carries (C's pointer subtraction on a
+        gs.subrooms entry is a C wart; the port answers the subroom's
+        own number, which is the value topologize stamps)."""
+        try:
+            return self.rooms.index(room) + ROOMOFFSET
+        except ValueError:
+            return self.subrooms.index(room) + ROOMOFFSET
 
 
 @dataclass(frozen=True)
