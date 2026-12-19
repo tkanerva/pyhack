@@ -13,170 +13,78 @@ still bind.
 
 ## 2. Status
 
-**Wave 166 (PLAN-SPLEV PHASE 7, §6 ROW 10: the SOKOBAN levels): LANDED.**
-The eight hand-ported `dat/soko*.lua` programs (`core/levels/soko11.py`
-… `soko42.py`, registered under their dat STEMS `soko1-1` … `soko4-2`
--- the module names drop the hyphen; Python module names may not
-contain one):
+**Wave 167 (PLAN-SPLEV PHASE 7, §6 ROW 11 PART 1: GEHENNOOM --
+valley + sanctum): LANDED.**  Two of the row's eleven dat files are
+solidfill-shaped and therefore portable now:
 
-- every level: the solidfill shell + the MEASURED fragment (origins
-  (27,3), (27,3), (31,5), (29,5), (25,5), (27,5), (33,5), (33,5) --
-  the PORT's y_maze_max is 20 (the level_frame's (height-1) & ~1;
-  C's maze bound is 19), so the xstart = 2 + ((78-2-wid)//2) and the
-  ystart = 2 + ((20-2-hei)//2) BOTH compute EVEN -> the odd-bump ->
-  ODD), the lit /
-  non_diggable / non_passwall area, the boulders, the
-  monster-generation exclusion, the trap row (rolling boulder +
-  holes; soko4: pits), the random objects (`%` x4 + `=` + `/`);
-- soko1-1 / soko1-2: the two giant mimics (the `appear_as` arm is
-  the standing Wave-154 skip), the reward doors, the irregular lit
-  zoo, and the percent(75/25) reward gate (bag of holding /
-  amulet of reflection + the Elbereth engraving + the cursed
-  scare-monster scroll on the picked square);
-- soko2-x / soko3-x: the up / down stairs + the locked door(s);
-- soko4-x: the `hardfloor` flag, the branch levregion at the
-  up-stair square, the two scrolls of earth.
-  **NO SKIP rows** (the ledger stays 1688 / 426; `achievement=1` is
-  the LIVE kwarg -- minend1's shape).
-- **The `_rel` lesson struck a THIRD time**: `Selection.rndcoord`
-  yields ABSOLUTE points but `des.object(coord=)` ADDS the frame
-  back -- convert the pick BACK through `cvt_to_relcoord` (the
-  first draft double-added: the reward landed at (70,19); the pin
-  caught it, the mutation check confirmed the fix -- the mutation
-  FAILS both reward pins).
-- Tests: NEW `tests/test_soko.py` -- 75 pins (parametrized over the
-  eight levels); 2 mutation checks (the `cvt_to_relcoord` mutation
-  FAILS two pins, the non_diggable mutation FAILS one -- both
-  unmasked).  The byte-exact probe caught THREE mis-transcribed rows
-  (soko1-1 / soko1-2 / soko4-1 -- the Wave-164 bug class).  Suite
-  3383 -> **3458 green + 2 skipped**; mypy clean (255 files), flake8
-  + black clean.
+- `core/levels/valley.py`: the 76x20 fragment (origin **(3,1)**
+  MEASURED), the five live level flags (mazelevel / noteleport /
+  hardfloor / nommap / **temperate** -- all LIVE in the port's
+  level_flags), the THREE percent(50) path-unpredictability gates
+  (the `des.terrain(selection.line(...), ch)` shape -- the `_line`
+  adapter, the minetn-5 shape), the Moloch shrine temple + the three
+  irregular unlit morgues, the down stair, the branch levregion +
+  the teleport region, the three locked doors (SDOOR + LOCKED), the
+  Moloch altar (AM_NONE; the shrine half is the standing named skip),
+  the whole-fragment non_diggable wall, the twenty-two role corpses,
+  the random weapons / armor / loot, the (not so) random traps, and
+  the undead crowd (6 ghosts / 3 vampire bats / L / 3V / 4Z / 4M).
+- `core/levels/sanctum.py`: the 76x20 fragment (origin **(3,1)**
+  MEASURED), the PRE-MAP non_passwall barrier strip (the Lua's own
+  comment: the call runs BEFORE des.map, so its coordinates are
+  ABSOLUTE), the temple region with its secret-door contents
+  callback, the Moloch sanctum altar, the irregular unlit morgue, the
+  whole-fragment non_diggable wall + the invisible barrier, the four
+  doors, the 34-trap fire moat, the random traps / objects, the demon
+  horde + the NINE Moloch-aligned clerics (C's mk_roamer arm -- the
+  port's `_create_monster` RAISES on a non-random sp_amask, the
+  standing skip, so the program calls `core.makemon.makemon`
+  directly with C's roamer flags + `mon_learns_traps(mon, ALL_TRAPS)`
+  + `set_malign`; the min_align / renegade / isminion fields are
+  unported, named at the site), the 2L / 3V nasties, the up stair,
+  and the region_islev teleport region.
+- **NO new SKIP rows** (the ledger stays 1688 / 426 -- the altar
+  shrine halves + the mk_roamer arms are the standing des.py skips).
+- **The Python-floor-division lesson (NEW, cost 17 pins):** a
+  fragment TALLER than the maze area computes a NEGATIVE ystart --
+  `2 + ((20 - 2 - 20) // 2)` is `2 + (-1)` = **1** in Python (floor
+  division rounds toward -inf), which is ODD -> NO odd-bump.  The
+  "bump the even" hand-derivation gives (3,3); the MEASURED origin is
+  **(3,1)** -- the knox / medusa-1 shape.  The byte-exact probe
+  passed, but the first test run derived (3,3) by hand anyway and 17
+  pins failed; the fix was to MEASURE every pin square through the
+  probe's dump, not re-derive the arithmetic.  Related: the gate
+  terrain writes '-' -> **HWALL** (not CORR), 'B' -> CROSSWALL, '|' ->
+  VWALL (the mapfrag legend's first-match order).
+- Tests: NEW `tests/test_gehennom.py` -- 27 pins (parametrized over
+  both levels); 2 mutation checks (the `_area` frame-conversion
+  mutation FAILS the non_diggable pin, the `_percent` gate mutation
+  FAILS the all-false-gates pin -- both unmasked).  Suite 3458 ->
+  **3485 green + 2 skipped**; mypy clean (258 files), flake8 + black
+  clean.
 
-**Wave 165 (PLAN-SPLEV PHASE 7, §6 ROW 9: knox): LANDED.**  The hand
-port of `dat/knox.lua` (`core/levels/knox.py`, registry import):
+**Row 11 is NOT complete**: the remaining nine dat files (`juiblex`,
+`orcus`, `asmodeus`, `baalz`, `wizard1-3`, `fakewiz1-2`, `tower1-3`)
+ALL open with `des.level_init({style="mazegrid"})` -- the standing
+  phase-0/9 gap -- and need `mazewalk` + `hell_tweaks` + the `Inhell`
+  predicates (unported; the makemon docstring's named gap).  They are a
+  phase-0/9 wave, NOT a row-11 completion.  tower1-3 also needs
+`shuffled niches` + the waiting-arm vampshifter skip; wizard1-3 need
+the secret-door wall draws + the beehive region; the three fakewiz /
+wizard levels need the `portal` levregion name arm.
 
-- the 76x20 fragment (origin **(3,1)** -- the medusa-1 shape: xstart
-  = 2 -> EVEN -> the Wave-158 odd-bump -> 3; ystart = 1, MEASURED;
-  the byte-exact probe PASSED first try), the whole-fragment
-  non_diggable wall, the portal branch levregion + the two teleport
-  regions (all FRAGMENT-RELATIVE -- no region_islev), the throne room
-  + the three percent(50) gates (the throne variant, the entry secret
-  door (47,09), the vault entrance (36,10)), the treasure vault (the
-  `treasure_spot` iterate callback: 60 gold piles 600..900 + the 1/4
-  spiked-pit / land-mine trap gate), the four corner-tower light
-  regions, the irregular lit zoo + the arrival_room chamber + the two
-  unlit wall strips, the irregular barracks, the eleven doors, the
-  crowd (16 soldiers / lieutenant / stone giant / 4 'D' dragons / 4
-  eels), and the twelve corner-room gems.  **NO SKIP rows** (knox
-  needs no unported machinery -- the ledger stays 1688 / 426).
-- **The `_rel` lesson struck again**: `Selection.iterate` yields
-  ABSOLUTE points, C's callback is FRAGMENT-RELATIVE -- convert BACK
-  through `cvt_to_relcoord` before the relative des call (the first
-  draft double-added the frame; the test caught it, the mutation
-  check confirmed the fix).
-- Tests: NEW `tests/test_knox.py` -- 18 pins; 2 mutation checks (the
-  `_area` frame-conversion mutation FAILS four pins, the
-  `cvt_to_relcoord` mutation FAILS two -- both unmasked).  The
-  gate-value rng stand-in (`_ForcedRng`) pins the percent / trap
-  gates through GATE VALUES (the maker draws interleave).  Suite
-  3365 -> **3383 green + 2 skipped**; mypy clean (246 files), flake8
-  + black clean.
-
-**Wave 164 (PLAN-SPLEV PHASE 7, §6 ROW 8: the castle): LANDED -- see
-CHANGES.md.**
-The hand port of `dat/castle.lua` (`core/levels/castle.py`) + the
-`core.des.drawbridge` machinery (C: lspo_drawbridge 5729-5773 +
-create_drawbridge, dbridge.c 234-283) + the `Tile.drawbridgemask`
-field and the `DB_*` constants (rm.h 282-295):
-
-- the drawbridge pair write: the bridge square (DRAWBRIDGE_UP /
-  DRAWBRIDGE_DOWN) + the wall square one step in `dir` (a non-diggable
-  DBWALL closed, or a D_NODOOR DOOR open), both squares' `horizontal`
-  bits, the bridge square's `drawbridgemask` (the DB_* dir bits + the
-  DB_LAVA bit on LAVAPOOL); C's `isok` / `IS_WALL` refusals raise
-  ValueError with C's text; C's SpLev_Map write is `Des.splev_map`;
-- the castle program: the 63x17 fragment (origin **(9,3)** MEASURED
-  -- the probe caught a REAL bug: row 0 was 62 wide instead of 63, the
-  WRONG-ROW-WIDTH bug class), the two shuffled registers (the
-  storeroom classes `[ ) * %` + the court species `L N E H M O R T X
-  Z`), the four `place` points + the `rndcoord(1)` pick (WITHOUT
-  removing -- C's second argument is 0), the two teleport regions +
-  the stair-up levregion (region_islev=1, the excludes converted
-  through the frame), the fountain, the eighteen doors, THE
-  DRAWBRIDGE, the four storerooms, the wand-of-wishing chest (locked,
-  the contents callback + the Elbereth engraving + the cursed
-  scare-monster scroll on the pick), the lord's chest, the five trap
-  doors, the guards, the four 'D' dragons, the moat crowd, the
-  27-monster throne-room court, and the two `des.mazewalk` calls (the
-  standing phase-9 gap -- TWO new ledger rows, the `mazewalk` token is
-  standing so tokens stay **426**: 1686 -> **1688** rows).
-
-Tests: NEW `tests/test_castle.py` -- 13 pins; 1 mutation check.  Suite
-3352 -> 3365 green + 2 skipped.
-
-**Wave 163 (PLAN-SPLEV PHASE 7, §6 ROW 7: the Medusa hall levels,
-`medusa-1 … medusa-4`): LANDED.**  Four hand-ported level programs
-(one per dat/medusa-*.lua, the same `des` calls in the same order) +
-the registry imports, and TWO `core/des.py` lspo_object fixes the row
-surfaced:
-
-- the **1-char `id` arm** (C: 3598-3604 / 3625-3631) -- a 1-char id
-  IS the class glyph (id STRANGE_OBJECT, class = the glyph); the port
-  read it through `find_objtype` before (medusa-2's `des.object("/")`
-  wand and medusa-4's fourteen `des.monster("S")` guards needed it;
-  the monster arm already had the shape);
-- the **`contents` flag arm** (C: 3738-3742 / 3750-3755) -- ANY
-  non-nil `contents` (a function OR the Lua's `contents = 0`
-  "forces them to be empty") sets the container flag; only a FUNCTION
-  is invoked.  The port gated both on callability, so `contents=0`
-  statues were never emptied.
-
-The fragments were verified BYTE-EXACT.  Origins: (3,1) for the 75x20
-/ 76x20 fragments, (3,0) for the full-height 76x21 -- all MEASURED.
-Tests: NEW `tests/test_medusa.py` -- 26 pins.  Suite 3327 -> 3352
-green + 2 skipped.
-
-**Wave 162 (PLAN-SPLEV PHASE 7, §6 ROW 6: the Mines' end levels,
-`minend-1 … minend-3`): LANDED (commit 43d32bf).**  Three hand-ported
-level programs (one per dat/minend-*.lua, the same `des` calls in the
-same order) + the registry imports:
-
-- **minend-1** (Mimic of the Mines): solidfill shell + the 75x18
-  fragment (origin **(3,3)**, MEASURED -- the hand-derived "(5,3)" was
-  wrong: 2 + ((78-2-75)//2) = 2 -> EVEN -> the odd-bump -> 3), the
-  shuffled `place[]` mimic-niche block (four disguised mimics + the
-  achievement luckstone), the entry chamber's `arrival_room`, unlit
-  pockets, seven locked secret doors, the up stair, the whole-fragment
-  non_diggable wall, the gnome court.
-- **minend-2** (Gnome King's Wine Cellar): the 75x18 fragment, four
-  `percent(50)` terrain-gate blocks, the central `teleport_region`
-  (`region_islev=1` -- level coordinates, C converts neither corner),
-  the fountain + unlit/lit sandwich, the Trespassers engravings, the
-  booze cellar, the treasure chamber, six non_diggable runs, the gnome
-  court.
-- **minend-3** (Catacombs): the 76x17 TABLE-form fragment (`halign`
-  "center" / `valign` "bottom"; origin (3,3), MEASURED), two
-  non_diggable pockets, the unlit-then-lit sandwich, four closed doors,
-  the up stair, forced wallification, the gem / scroll / spellbook
-  tails, the M / ettin-mummy / V / Z / e crowd.  **`des.mazewalk` is
-  the row's ONE named SKIP** (standing `mazewalk` token, the bigrm-10
-  shape; the connectivity tail is incomplete until the phase-9
-  corrmaze walker lands).
-
-The fragment literals were verified BYTE-EXACT against the dat files.
-Tests: NEW `tests/test_minend.py` -- 16 pins.  Suite 3311 -> 3327
-green + 2 skipped.
-
-**Waves 151-161 (PLAN-SPLEV PHASES 2-7: `core/selection.py`,
-`core/mapfrag.py`, `core/des.py`, `core/splev.py`, and the `bigrm` /
-`tut` / `oracle` / `minetn` level programs): LANDED -- see CHANGES.md's
-per-wave entries.**  The level-program templates they left are
-`core/levels/bigrm1.py` (fragment shape), `tut1.py` (engraving /
-pinned-coordinate shape), `oracle.py` (subroom / contents-callback /
-init-free shape), `minetn2.py` (room-stack shape) and `minend1.py`
-(solidfill fragment shape); the shop stocking tail lives in
-`core/des.py`'s `finalize_level`.  Waves 149 and earlier are in
-CHANGES.md too.
+**Waves 162-166 (PLAN-SPLEV PHASE 7, §6 rows 6-10: minend / medusa /
+castle / knox / sokoban): LANDED -- see CHANGES.md's per-wave
+entries.**  The level-program templates they left are
+`core/levels/knox.py` (iterate callback + percent gates + irregular
+rooms), `soko11.py` (the reward tail / place selection),
+`castle.py` (drawbridge + shuffled registers), `medusa1.py`
+(solidfill fragment), `minend1.py` (solidfill fragment shape) +
+`core/levels/oracle.py` (subroom / contents-callback / init-free) +
+`bigrm1.py` (fragment) + `tut1.py` (engraving / pinned coordinates) +
+`minetn2.py` (room stack); the shop stocking tail lives in
+`core/des.py`'s `finalize_level`.  Waves 149-161 are in CHANGES.md
+too.
 
 **Known gap (NOT a ledger row -- pre-existing, no `needs` token fits):**
 `doread`'s generic confused-reader line (C read.c 628-634, "Being
@@ -338,15 +246,40 @@ clean; ledger 1688 rows / 426 tokens.**
 - The polymorph queue's per-wave fixture notes (Waves 134-148) are
   historical -- see CHANGES.md.
 
-**Level-program lessons (Waves 156-165 -- for the soko rows)**
+**Level-program lessons (Waves 156-167 -- for the soko / gehennom rows)**
 
 - **MEASURE the fragment origin against the dat file EVERY time.**  A
-  hand-derived origin was wrong in both rows (minetn-1's "(39,11)";
-  minend-1's "(5,3)" measured (3,3)).  The `lspo_map` 6153-6235 arithmetic
+  hand-derived origin was wrong in three rows now (minetn-1's "(39,11)";
+  minend-1's "(5,3)" measured (3,3); valley/sanctum's "(3,3)"
+  measured (3,1)).  The `lspo_map` 6153-6235 arithmetic
   is C's: the ODD-BUMP applies to the COMPUTED start on BOTH axes
   (tut-2's 14x8 centres at (33,7), not (33,6); minend-1's ystart is 3),
   and the overflow/clamp arm runs AFTER the bump.  When a fragment is
   taller than the maze area, measure -- never derive.
+- **The Python-floor-division lesson (Wave 167):** a fragment TALLER
+  than the maze area computes a NEGATIVE ystart -- `2 + ((20 - 2 -
+  20) // 2)` is `2 + (-1)` = **1** in Python (floor division rounds
+  toward -inf), which is ODD -> NO odd-bump.  The "bump the even"
+  hand-derivation gives (3,3); the MEASURED origin is **(3,1)** -- the
+  knox / medusa-1 shape.  The byte-exact probe PASSED, but the first
+  test run derived (3,3) by hand anyway and 17 pins failed; the fix
+  was to MEASURE every pin square through the probe's dump, not
+  re-derive the arithmetic.  The frame is 76x20 (the Lua's `[[...]]`
+  leading newline is dropped -- the Wave-156 rule, the knox shape).
+- **The gate-terrain mapping (Wave 167):** valley's percent gates
+  write '-' -> **HWALL** (not CORR), 'B' -> CROSSWALL, '|' -> VWALL
+  (the mapfrag legend's first-match order); the all-false pins read
+  the fragment's own terrain (ROOM / STONE).
+- **The mk_roamer stand-in (Wave 167, sanctum):** a non-random
+  `align=` monster hits the port's `_create_monster` RAISE (the
+  standing skip, des.py 1983-1984) -- call `core.makemon.makemon`
+  directly with C's roamer flags (`MmFlags.ADJACENTOK | EMIN | NOMSG`)
+  + `mon_learns_traps(mon, ALL_TRAPS)` + `set_malign`, and set
+  `mon.mpeaceful` from the Lua's `peaceful=`; the min_align / renegade
+  / isminion fields stay unported (named at the site).
+- **The pre-map call (Wave 167, sanctum):** a des call that runs
+  BEFORE `des.map` (the Lua's own comment) uses ABSOLUTE map
+  coordinates -- the port keeps C's order and the absolute numbers.
 - **A level program's POST-BUILD map is not the program's output:**
   `flip_level_rnd` (allow_flips default 3) may mirror the level AFTER
   the program, and `fixup_special` CONSUMES `Map.lregions`.  Read the
@@ -550,55 +483,84 @@ clean; ledger 1688 rows / 426 tokens.**
 
 ## 5. Next steps
 
-**THE NEXT WAVE IS PLAN-SPLEV PHASE 7, §6 ROW 11 -- GEHENNOOM.**
+**THE NEXT WAVE IS PLAN-SPLEV PHASE 7, §6 ROW 12 -- THE QUEST**
+(the 65 role level programs `Hea-strt.lua` … `Wiz-goal.lua`).  The
+solidfill shape is PROVEN portable (Wave 167's valley / sanctum):
+one module per dat/*.lua, the same `des` calls in the same order,
+`@register("<stem>")` (the stem KEEPS the hyphen -- `hea-strt`; the
+module drops it -- `heatstrt.py`, the soko rule), Lua->Python notes
+in the module docstring.  The quest templates:
+`core/levels/valley.py` / `sanctum.py` (the Wave-167 solidfill
+shape), `knox.py` (the percent gates + irregular rooms), `soko11.py`
+(the place selection + the reward tail), `oracle.py` (the contents
+callback).  New machinery the quest row will touch:
+`des.replace_terrain`'s region arm (Hea-strt's `chance=10` P->.
+fill -- the port's replace_terrain carries it, des.py 1273),
+`des.monster(inventory=...)` (the leader's silver dagger -- the port's
+inventory callback is LIVE, des.py 2522-2541), the 1-char class rows
+(`des.monster({class="D"})` -- the Wave-163 arm), and the quest-text
+consumers (quest.lua is a TEXT file, `dat/quest_data.py` upstream --
+the level PROGRAMS are the *-strt/-loca/-fila/-filb/-goal files).
 
-What the soko row leaves for the next round:
+What the Gehennom row leaves for the next round:
 
-- **the module-name rule**: a dat stem with a hyphen (`soko1-1`,
-  `medusa-1`) registers under its stem but the MODULE drops the
-  hyphen (`soko11.py` / `medusa1.py`) -- the registry key is the
-  dat stem, never the module name;
-- **the `_rel` lesson, third occurrence**: `Selection.rndcoord`
-  yields ABSOLUTE points; `des.object(coord=)` adds the frame back,
-  so convert the pick BACK through `cvt_to_relcoord` before the
-  call (`soko11.py`'s reward tail; knox's iterate + castle's
-  rndcoord before it);
-- **the ObjType member names are C's**: `O.SCR_EARTH` (not
-  `SCROLL_OF_EARTH`); there is NO `MAGIC_CONTAINER` / `POTION` /
-  `SCROLL` member -- the class bands are `objects_defs.ObjClass` +
-  `OBJECTS[otyp].oclass` (the `test_soko._of_class` helper); a
-  `"bag of holding"` pins through `item.name`;
-- **the exclusion rectangles are ABSOLUTE** (C's lspo_exclusion runs
-  the corners through get_location -- no region_islev); pin them
-  frame-offset, not fragment-relative;
-- **the '%' random-object draw is NOT class-gated** (a random object
-  of the WHOLE table) -- pin the '=' / '/' draws (class-gated) and
-  the counts loosely, never "four potions";
-- **the byte-exact probe is load-bearing**: it caught three
-  mis-transcribed rows this wave (soko1-1 / soko1-2 / soko4-1) --
-  ALWAYS run the probe BEFORE the suite, and let its full fact dump
-  (not a `[:6]` slice) name every bad row;
-- the soko levels' `sokoban` flag is CARRIED (`Map.flags.sokoban_rules`
-  + `Des.sokoban`) but its CONSUMERS (the boulder push rules,
-  `In_sokoban`) are phase 8+ -- generation != play (PLAN-SPLEV §6
-  row 10's own note); the standing `sokoban` SKIP tokens stay;
-- ledger: 1688 rows / 426 tokens (soko added NONE).
+- **the Python-floor-division lesson (Wave 167):** a fragment taller
+  than the maze area computes a NEGATIVE ystart -- `2 + ((20 - 2 -
+  20) // 2)` = `2 + (-1)` = **1** in Python (floor division rounds
+  toward -inf), ODD -> NO odd-bump.  MEASURE the origin through the
+  probe's dump -- never hand-derive it (the (3,3) mistake cost 17
+  pins).  The frame is 76x20 (the leading-newline row, the knox
+  shape).
+- **the gate-terrain mapping:** valley's percent gates write '-' ->
+  **HWALL** (not CORR), 'B' -> CROSSWALL, '|' -> VWALL (the mapfrag
+  legend's first-match order); the all-false pins read the fragment's
+  own terrain (ROOM / STONE).
+- **the mk_roamer stand-in shape (sanctum):** a non-random
+  `align=` monster hits the port's `_create_monster` RAISE (the
+  standing skip) -- call `core.makemon.makemon` directly with C's
+  roamer flags (`MmFlags.ADJACENTOK | EMIN | NOMSG`) +
+  `mon_learns_traps(mon, ALL_TRAPS)` + `set_malign`, and set
+  `mon.mpeaceful` from the Lua's `peaceful=`; the min_align / isminion
+  fields stay unported (named at the site).
+- **the pre-map call shape (sanctum):** a des call that runs BEFORE
+  `des.map` (the Lua's own comment) uses ABSOLUTE map coordinates --
+  the port keeps C's order and the absolute numbers.
+- **the `_line` adapter** (valley): `des.terrain(selection.line(...),
+  ch)` -- both corners through `cvt_to_abscoord` (the minetn-5
+  shape); the selection is ABSOLUTE.
+- **the byte-exact probe is load-bearing**: it passed FIRST TRY this
+  wave, but the ORIGIN it prints must be CHECKED, not re-derived --
+  the first test run hand-derived (3,3) and failed 17 pins; ALWAYS
+  read the probe's origin dump and pin it verbatim.
+- ledger: 1688 rows / 426 tokens (valley + sanctum added NONE -- the
+  altar shrine halves + the mk_roamer arms are the standing des.py
+  skips).
 
-Then the Quest (row 12).  The level-program
-template is `core/levels/oracle.py` (subroom / contents-callback /
-init-free) + `bigrm1.py` (fragment) + `tut1.py` (pinned coordinates) +
-`minetn2.py` (room stack) + `medusa1.py` (solidfill fragment) +
-`castle.py` (drawbridge + shuffled registers) + `knox.py` (iterate
-callback + percent gates + irregular rooms) + `soko11.py` (the
-reward tail / place selection): one module per dat/*.lua,
-the same `des` calls in the same order, `@register("<name>")`,
+**Row 11's remaining nine files (juiblex / orcus / asmodeus / baalz /
+wizard1-3 / fakewiz1-2 / tower1-3) are NOT a row-11 completion**: they
+ALL open with `des.level_init({style="mazegrid"})` -- the standing
+phase-0/9 gap -- and need `mazewalk` + `hell_tweaks` + the `Inhell`
+predicates (unported; the makemon docstring's named gap).  They are a
+phase-0/9 wave.  tower1-3 also needs the shuffled niches + the
+waiting-arm vampshifter skip; wizard1-3 need the secret-door wall
+draws + the beehive region; the three fakewiz / wizard levels need
+the `portal` levregion name arm.
+
+The level-program templates: `core/levels/oracle.py`
+(subroom / contents-callback / init-free) + `bigrm1.py` (fragment) +
+`tut1.py` (pinned coordinates) + `minetn2.py` (room stack) +
+`medusa1.py` (solidfill fragment) + `castle.py` (drawbridge +
+shuffled registers) + `knox.py` (iterate callback + percent gates +
+irregular rooms) + `soko11.py` (the reward tail / place selection) +
+`valley.py` / `sanctum.py` (the Wave-167 solidfill shape + the
+percent-gate terrain lines + the mk_roamer stand-in): one module per
+dat/*.lua, the same `des` calls in the same order, `@register("<name>")`,
 Lua->Python notes in the module docstring.  See §4's level-program
 lessons.
 
-**After that (PLAN-SPLEV §6 rows 11-13, then phases 8-10):**
+**After that (PLAN-SPLEV §6 rows 12-13, then phases 8-10):**
 
-- row 11 Gehennom (`valley`, `sanctum`, ..., `tower1-3`); row 12 the
-  Quest; row 13 the Planes (out of scope);
+- row 12 the Quest (65 programs); row 13 the Planes (out of scope);
 - phase 8 the dungeon topology (`World.level_plan` is the scaffold;
   which program for which level);
 - phase 9 the fillers and mazes (`mazewalk` / the corrmaze walker).

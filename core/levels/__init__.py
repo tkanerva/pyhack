@@ -83,8 +83,10 @@ def build_level(world: World, map_: Map, rng: Any, name: str = "bigrm-1") -> Des
         soko32,
         soko41,
         soko42,
+        sanctum,
         tut1,
         tut2,
+        valley,
     )
 
     program = LEVELS.get(name)

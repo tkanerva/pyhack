@@ -5,6 +5,76 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 167: PLAN-SPLEV phase 7, §6 row 11 — Gehennom part 1 (valley + sanctum) (3485 green)
+
+**Why:** the row-11 wave, first half.  The Gehennom row is eleven dat
+files; only TWO are solidfill-shaped (`valley.lua`, `sanctum.lua`) and
+therefore phase-7-portable now — the other nine (`juiblex`, `orcus`,
+`asmodeus`, `baalz`, `wizard1-3`, `fakewiz1-2`, `tower1-3`) all open
+with `des.level_init({style="mazegrid"})`, the standing phase-0/9 gap,
+and the rest of the row waits on it (plus `hell_tweaks`, `mazewalk`,
+and the `Inhell` predicates).
+
+**What landed:**
+
+- **Two level programs** — `core/levels/valley.py` +
+  `core/levels/sanctum.py`, registered under their dat stems.
+  - valley: the 76x20 fragment (origin **(3,1)** MEASURED — the
+    Python-floor-division lesson below), the five live level flags
+    (mazelevel / noteleport / hardfloor / nommap / **temperate**),
+    the THREE percent(50) path-unpredictability gates (the
+    `des.terrain(selection.line(...), ch)` shape — the `_line`
+    adapter, the minetn-5 shape), the Moloch shrine temple + the
+    three irregular unlit morgues, the down stair, the branch
+    levregion + the teleport region, the three locked doors, the
+    Moloch altar (the shrine half is the standing named skip), the
+    whole-fragment non_diggable wall, the twenty-two role corpses,
+    the random weapons / armor / loot, the (not so) random traps, and
+    the undead crowd (6 ghosts / 3 vampire bats / L / 3V / 4Z / 4M).
+  - sanctum: the 76x20 fragment (origin **(3,1)** MEASURED), the
+    PRE-MAP non_passwall barrier strip (the Lua's own comment: the
+    call runs BEFORE des.map, so its coordinates are ABSOLUTE), the
+    temple region with its secret-door contents callback, the Moloch
+    sanctum altar, the irregular unlit morgue, the whole-fragment
+    non_diggable wall + the invisible barrier, the four doors, the
+    34-trap fire moat, the random traps / objects, the demon horde +
+    the NINE Moloch-aligned clerics (C's mk_roamer arm — the port's
+    `_create_monster` raises on a non-random sp_amask, the standing
+    skip, so the program calls `makemon` directly with C's roamer
+    flags + `mon_learns_traps` + `set_malign`; the min_align / isminion
+    fields are unported, named at the site), the 2L / 3V nasties, the
+    up stair, and the region_islev teleport region.
+  - **No new SKIP rows** — the ledger stays 1688 / 426 (the altar
+    shrine halves + the mk_roamer arms are the standing des.py skips).
+- **The Python-floor-division lesson (NEW):** a fragment TALLER than
+  the maze area computes a NEGATIVE ystart — `2 + ((20 - 2 - 20) //
+  2)` is `2 + (-1)` = **1** in Python (floor division rounds toward
+  -inf), which is ODD → NO odd-bump.  Both Gehennom fragments are
+  76x20 (the port's literal; the Lua's `[[...]]` leading newline is
+  dropped — the Wave-156 rule, the knox shape) and land at origin
+  (3,1) — the knox / medusa-1 shape, NOT the (3,3) the C-style "bump
+  the even" hand-derivation gives.  The byte-exact probe PASSED but
+  the first test run still derived (3,3) by hand and the pins failed
+  17-wide; the fix was to MEASURE (the probe's dump) every pin
+  square, not re-derive the arithmetic.
+- **The gate-terrain mapping:** valley's percent gates write '-' →
+  **HWALL** (not CORR), 'B' → **CROSSWALL**, '|' → VWALL (the
+  mapfrag legend's first-match order); the all-false pins read the
+  fragment's own terrain (ROOM / STONE).
+- **Tests:** NEW `tests/test_gehennom.py` — 27 pins (parametrized
+  over both levels for the registry / fragment / origin); 2 mutation
+  checks (the `_area` frame-conversion mutation FAILS the
+  non_diggable pin, the `_percent` gate mutation FAILS the
+  all-false-gates pin — both unmasked).  The byte-exact probe passed
+  FIRST TRY (no mis-transcribed rows this wave).  Suite 3458 →
+  **3485 green + 2 skipped**; mypy clean (258 files), flake8 + black
+  clean.
+
+**Row-11 status:** valley + sanctum DONE; the remaining nine dat
+files (juiblex / orcus / asmodeus / baalz / wizard1-3 / fakewiz1-2 /
+tower1-3) are the mazegrid-init + mazewalk + hell_tweaks gap — a
+phase-0/9 wave, not a row-11 completion.
+
 ## Wave 166: PLAN-SPLEV phase 7, §6 row 10 — the Sokoban levels (3458 green)
 
 **Why:** the row-10 wave.  The eight Sokoban branch levels

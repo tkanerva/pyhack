@@ -12,7 +12,10 @@ phase 6 (`core/splev.py`, the `load_special` post passes) LANDED in
 Wave 155; phase 7 (the level programs, one per session; `bigrm-1`
 first) is IN PROGRESS -- rows 1-10 LANDED through Wave 166 (`bigrm-1 …
 -13`, `tut-1/-2`, `oracle`, `minetn-1 … -7`, `minend-1 … -3`, `medusa-1
-… -4`, `castle`, `knox`, `soko1-1 … soko4-2`), row 11 (Gehennom) is
+… -4`, `castle`, `knox`, `soko1-1 … soko4-2`); row 11 (Gehennom) is
+PARTIALLY LANDED through Wave 167 (`valley` + `sanctum` -- the two
+solidfill-shaped files; the other nine need the mazegrid init +
+mazewalk + hell_tweaks, a phase-0/9 wave), row 12 (the Quest) is
 next.**
 Table.txt row 8, the one `XL`.
 This is the end-game of level work: the Big Room, the Gnomish Mines and
