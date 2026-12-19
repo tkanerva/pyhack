@@ -5,6 +5,84 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 161: PLAN-SPLEV phase 7, §6 row 5 — the Gnomish Mines town, `minetn-1 … minetn-7` (3311 green)
+
+**Why:** the row-5 wave itself.  The whole town landed in one round:
+seven hand-ported level programs (one per `dat/minetn-*.lua`, the same
+`des` calls in the same order) + the registry imports.  The row's two
+reconnaissance traps (Wave 160's HANDOFF) both landed as code, not
+notes.
+
+**What landed:**
+
+- **`core/levels/minetn1.py` (Orcish Town)** — the MINES cavern + the
+  37x19 fragment, the defiled noalign shrine, eleven random shop
+  doors, the four interior-wall breaches, the shuffled `place[]`
+  corpse / candle / wand block, the orc army behind
+  `selection.floodfill(18,8)` + `area & inside`, the forced
+  wallification.  **The TRAP-1 readers:** the `_abs` / `_rel` adapters
+  (C's nhlsel.c wrappers convert the selection coords — rndcoord
+  RETURNS frame-relative, floodfill / line / area take frame-relative
+  inputs — while the port's Selection is absolute) and the floodfill
+  seed (18,8) → absolute (39,9) on the (21,1) frame.
+- **`core/levels/minetn2.py` (Town Square)** — the 31x15 main room +
+  the gated gnome holes / shops / temple.  **The town's SHARED shims
+  live here** (`_percent`, `_monkfoodshop`, `_ALIGN1`, `tail_rooms`,
+  `_door_only`, `_lair`, `_hole`) — minetn-3 … -7 import them the way
+  the Lua shares nhlib.lua.
+- **`minetn3.py` (Alley Town) / `minetn4.py` (College Town)** — the
+  subroom towns (the "G" class-glyph lairs, the kobold lair's kitten +
+  cat "f").
+- **`minetn5.py` (Grotto Town)** — the FULL-HEIGHT 75x21 fragment
+  (ystart clamps to 0 through the overflow arm) + the REGION-FORM
+  shops (the Wave-160 stocking tail's real test — `has_shop` lands) +
+  the explicit stairs; the "=" / "(" class-glyph objects are the 1-char
+  class form (lspo_object 3598-3600).
+- **`minetn6.py` (Bustling Town)** — the TWO level_init calls
+  (solidfill + mines) + "inaccessibles" + the region-form shops; the
+  fragment's 20 rows overflow valign="top" → ystart 1.
+- **`minetn7.py` (Bazaar Town)** — the 30x15 room + the ten gated
+  holes + the five chance shops + the sink room + the "n" (nymph)
+  glyph.
+
+**The frame-origin corrections the round MEASURED** (the Wave-158 bump
+rule applies to the COMPUTED start, and the overflow arm runs AFTER
+the bump): minetn-1 centres at (21, 1) — ystart 1 is ODD, no bump (the
+reconnaissance's "(39,11)" was wrong: 2 + ((20-2-19)//2) = 1, not 2);
+minetn-6 at (21, 1) — xstart 20 is EVEN → bump → 21, ystart 3
+overflows → 1; minetn-5 at (3, 0).  minetn-5 / -6 carry NO noflip
+flag, so `flip_level_rnd` may mirror the level AFTER the program — C
+does the same — and a pin that reads post-build STAIR positions is
+flip-dependent; the explicit-stair and levregion pins run the PROGRAM
+directly (the program-only shape, the Wave-159 room_of lesson).
+
+**`align[1]`** (nhlib.lua 24-25) is C's per-Lua-state shuffle (nhl_init,
+nhlua.c 2354-2357) — NOT reproducible from the game seed; the port's
+stand-in is the FIXED module constant `_ALIGN1 = "law"` (a documented
+divergence; the altar's alignment is the only reader).
+
+**Pins:** NEW `tests/test_minetn.py` — 36 pins (the registry, the
+frame origins, the TRAP-1 adapter round-trip, the floodfill camp, the
+levregion records, the altar alignments, the room shapes, the
+region-shop stocking, the explicit stairs, the class glyphs, the crowd
+counts, the shim boundaries).
+
+**Mutation:** 3 checks, ALL CAUGHT — the `_rel` frame subtraction
+(1 pin), the `_abs` frame addition (2 pins), the percent `<` → `<=`
+boundary (the boundary pin, the Wave-156 rule).
+
+**Ledger:** UNCHANGED (1681 rows / 426 tokens — no new SKIP rows; the
+wave needed no new machinery).
+
+Suite 3276 → **3311 green + 2 skipped**; mypy clean (233 files),
+flake8 + black clean.
+
+**Next:** row 6 — `minend-1 … minend-3` (the Mines' end levels), then
+medusa, then the Castle.  The HANDOFF's Next line carries the
+inheritance: the four level-program template shapes (oracle /
+bigrm1 / tut1 / **minetn2's room-stack**), the TRAP-1 adapters, the
+proven shop stocking, and the class-glyph shapes.
+
 ## Wave 160: PLAN-SPLEV phase 7, §6 row 5 PREP — the `fill_special_room` end-of-level tail (3276 green)
 
 **Why:** the row-5 reconnaissance round.  The Gnomish Mines town

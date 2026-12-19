@@ -903,21 +903,24 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    / rnd_defensive_item / rnd_misc_item, wired into the m_initweap /
    m_initinv tails; four new ledger rows, the is_vampshifter disjunct
    a named divergence).
-7. **PLAN-SPLEV.md** -- **phases 1-2 LANDED (Waves 149-150)**: the
+7. **PLAN-SPLEV.md** -- **phases 1-7 LANDED (Waves 149-161)**: the
    selection algebra, `core/selection.py` (the 26 `selvar.c` functions
    + the `nhlsel.c` API, the `TerrainType.MAX_TYPE` / `MATCH_WALL`
-   wildcards, 33 pins) and the map-fragment reader, the `char2typ`
-   legend and the coordinate frame, `core/mapfrag.py` (the 34 legend
-   rows, `mapfrag_fromstr` / `canmatch` / `error` / `match`, the
-   `Frame` + `get_location` family + `cvt_to_abscoord`,
-   `TerrainType.INVALID_TYPE`; the phase-1 `selection.match` skip row
-   CLOSED -- rows 1661 -> 1660, tokens unchanged).  What is left:
-   phase 3 (`core/des.py`, the 34 `des` methods), the post passes
-   (`core/splev.py`) and the `dat/*.lua` level programs.  Its
-   prerequisites exist (`des.room` -> `fill_special_room`, `des.object`
-   -> `mksobj`), so it is the most parallelisable piece left.  The
-   phase-0 gaps still open: the 80x21 `Map` + console viewport (the
-   generators still build 40x20), lighting, the full trap table.
+   wildcards); the map-fragment reader, the `char2typ` legend and the
+   coordinate frame, `core/mapfrag.py`; `core/des.py` (phases 3-5: the
+   34 `des` methods, the room stack, `des.monster` / `des.object`);
+   `core/splev.py` (phase 6: the `load_special` post passes);
+   the level programs (phase 7: `bigrm-1 … -13`, `tut-1` / `tut-2`,
+   `oracle`, `minetn-1 … -7` -- 23 programs registered in
+   `core/levels/__init__.py`, the registry + `build_level` the phase-8
+   stopgap).  What is left: phase 8 (the dungeon topology -- which
+   program for which level; `World.level_plan` is the scaffold),
+   phase 9 (`mazewalk` / the corrmaze walker -- bigrm-10's named skip),
+   phase 10 (Sokoban / Gehennom / the Quest / the Planes), and the §6
+   queue's rows 6-13 (`minend`, `medusa`, `castle`, `knox`, the soko
+   levels, Gehennom, the Quest, the Planes).  The phase-0 gaps still
+   open: the 80x21 `Map` + console viewport (the generators still build
+   40x20), lighting, the full trap table.
 8. **The endgame surface and the gods**: the Amulet, the planes, and
    the `core.stairs` win stand-in ("reach depth 20"; the old "all
    monsters cleared" arm is RETIRED -- reaching the bottom level is
