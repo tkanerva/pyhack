@@ -652,7 +652,10 @@ clean; ledger 1688 rows / 426 tokens.**
   cannot be run (the validator is `tests/test_skip_markers.py`,
   `keyword=skip_marker`) and `nethack_index/tools/generate_index.py`
   cannot be run (`INDEX.md` is stale).  No delete tool: move strays with
-  `filesystem__move_file` to `/Users/topik/llm_workspace/.trash`.
+  `filesystem__move_file` to `/Users/topik/llm_workspace/.trash`;
+  `filesystem__delete_directory` cannot get the interactive
+  confirmation, so an empty `tests/_dat_tmp/` dir is left behind
+  after the dat copies are moved (git ignores it; harmless).
 - `simplegrep__grep`: `max_matches` is a hard cap (pass an explicit
   40 / 60 / 120); no multiline regex; matches inside `__pycache__/*.pyc`;
   works on the C clone.  C macros live in `NetHack/include/*.h`, not
