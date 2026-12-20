@@ -13,52 +13,50 @@ still bind.
 
 ## 2. Status
 
+**Wave 187 (PLAN-SPLEV PHASE 9's REMAINDER -- THE PER-DUNGEON FILLERS):
+LANDED.**  Phase 9's last item: C's two `lvlfill` level programs
+(`dat/dungeon.lua` 94 / 176 -> `core.dungeon_data`'s "hellfill" /
+"minefill"; the `mklev.c 1276-1277` `makemaz(fill_lvl)` target).  With
+them PHASE 9 IS COMPLETE.
+
+- `core/levels/minefill.py` (NEW) -- `dat/minefill.lua`: the TWO
+  level_inits (the solidfill " " with C's BOOL_RANDOM lit draw, then
+  the MINES fill `walled=true joined=true`), the `mazelevel` / `noflip`
+  flags (the mines fill's walled+joined arm CLEARS is_maze_lev and sets
+  is_cavernous_lev -- C: mkmap.c 481-484), the up + down stairs, the
+  object rows (2..5 gems, one tool, 2..4 random, the 75%-gated 1..2
+  boulders), the monster rows (6..8 gnomes, the gnome lord, two
+  dwarves, the two 'G' class rows + the 50%-gated 'h' / 'G' row) and
+  the six random traps.
+- `core/levels/hellfill.py` (NEW) -- `dat/hellfill.lua`: the SEVEN
+  `hells` variants (mines-with-lava / mazegrid+mazewalk+hell_tweaks /
+  plain maze / lava-or-bars maze / thick-wall maze / cold maze / open
+  cavern), the TEN `hell_prefabs` entries (the repeatable table entries
+  + the FUNCTION entries -- the repeat/until with the
+  `math.random(0, nloops * 2)` re-roll and the nloops > 5 cap), the
+  eleven map fragments, the up stair + the down stair (or a VIBRATING
+  SQUARE trap when `u.invocation_level`) and `populatemaze`.
+- `core/nhlib.py` (NEW) -- the `dat/nhlib.lua` helpers the programs
+  call: `percent` (43-45), `whole_map` (the NO-ARG
+  `selection.negate()`, nhlsel.c 265-268) and `hell_tweaks` (57-131).
+- `core/dungeon.py` -- `invocation_lev` (C: dungeon.c 2027-2032), the
+  reader behind `u.invocation_level` (nhlua.c 2018-2019).
+- `core/des.py` -- the `deadends` INVERSION fixed: C's
+  `lspo_level_init` 3875 is `rm_deadends = !get_table_boolean_opt(L,
+  "deadends", TRUE)`.
+- `core/mkmaze.py` -- `makemaz`'s `create_maze` gate fixed to C's
+  1200-1204 (the missing `rn2(2)` gate + the inverted `!rn2(5)`).
+- `tests/test_fill_levels.py` (NEW, 21 tests).
+- Suite: **4017 passed, ZERO skips** with the dat copies restored (they
+  are back in `.trash/_dat_tmp_w187dir/`); the committed tree runs
+  **3965 green + 52 skipped**.  mypy / flake8 / black clean.
+  Mutation checks: 3 run, 3 caught.
+
 **Wave 186 (THE QUEST-ROLE AUDIT PART 2 -- THE SEVEN LATER ROLES):
-LANDED.**  Wave 185 audited the six early quest roles (Hea / Arc / Bar /
-Cav / Kni / Mon) by monster / object / trap COUNTS.  This wave ran a
-THREE-WAY probe over ALL 65 quest programs against their `dat/*.lua`
-(the 83 dat copies restored to `tests/_dat_tmp/` so the byte-exact
-fragment gates ran too): (a) the des-call COUNT table (for-loops
-expanded), (b) the IDENTIFIER table (monster id / object id / trap type
-/ door state / stair dir, per call), (c) the PINNED-COORDINATE table
-(every dat call that carries an explicit x,y).  `level_flags` strings
-were compared for all 65; the `level_init` sequences were verified in
-Wave 185.  The probe's noise was exactly four shapes: dat `for` loops
-(not expanded by the identifier table), `if percent(...)` gates,
-`rndcoord` / `place[idx]` picks, and the Pri-loca `_roamer_cleric`
-stand-in (the aligned cleric is created through `makemon`, not
-`des.monster`).
-
-Three real transcription bugs found and fixed:
-
-- `core/levels/roggoal.py`: the crowd counts were TRANSPOSED --
-  `_LEPRECHAUNS = 17` (the dat has 16) and `_GUARDIAN_NAGAS = 7` (8),
-  and `_RANDOM_OBJECTS = 14` (13 `des.object()` rows).  Re-measured:
-  18 leprechauns (16 + the two 'l' rows), 8 guardian nagas (11
-  NAGA-class with the three 'N' rows), 15 floor items, still 39
-  monsters.  Pins re-grounded in `tests/test_quest_rog.py`.
-- `core/levels/ranstrt.py`: the three "random traps" are NOT bare
-  `des.trap()` rows -- the dat has `des.trap("spiked pit")` +
-  `des.trap("bear")` x2 (typed, coordinate-less: C's random-location
-  arm KEEPS the type).  `_LOOSE_TRAPS` replaces `_RANDOM_TRAPS = 3`;
-  the seeded stream moved (plains centaurs / scorpions re-measured) and
-  a NEW trap-type pin catches the regression.
-- `core/levels/samloca.py`: the thirty-two coordinate-pinned
-  random-class objects had LOST their coordinates (`D.object_(des,
-  id=ch)` with no x/y) -- the dat rows are `des.object("*", 25, 05)`
-  etc.  `_OBJECTS` now carries the dat's own (class, x, y) triples; the
-  pin is the four 4x2 class blocks through the (3,1) frame, and the
-  crowd re-measured 33 -> 32 (the 'd' draw is now a coyote; one of the
-  nine stalker rows fails to place -- the Wave-185 lesson).
-
-Also: `pristrt.py`'s docstring still carried the pre-Wave-185 Mon-strt
-origin (1, 1) -- corrected to (3, 1).
-
-Suite: **3996 passed, ZERO skips** with the dat copies in place (they
-are back in `.trash/_dat_tmp_w186/`); the committed tree runs **3945
-green + 51 skipped**.  mypy / flake8 / black clean.  Mutation checks:
-3 run, 3 caught (the leprechaun count, the loose-trap types, the object
-coordinates).
+LANDED** -- all 65 quest programs probed against their dats (counts /
+identifiers / pinned coordinates); three transcription bugs fixed
+(`roggoal` counts, `ranstrt`'s typed traps, `samloca`'s lost object
+coordinates); see CHANGES.md's Wave-186 entry.
 
 **Wave 185 (THE QUEST-ROLE VERIFICATION FIXES): LANDED.**  The
 previous session's audit of Waves 168-174 (the six quest roles Hea /
@@ -111,65 +109,42 @@ left are in §3's file list.
 
 ## 3. Files to read first (for the next wave)
 
-1. **The next wave is PLAN-SPLEV PHASE 9's REMAINDER -- THE PER-DUNGEON
-   FILLERS** (`minefill.lua` / `hellfill.lua`; C's `mkmap.c` fill
-   shape).  The maze half of phase 9 LANDED in Wave 184
-   (`create_maze` / `walkfrom` / `mazexy` (mkmaze.c 1316) / `corrmaze`
-   / the `mazewalk` API in `core/mkmaze.py` + `core/des.py`; the
-   bigrm-10 / minend-3 / castle named skips closed).  Phase 8 LANDED
-   (part 1 Wave 182: `core/dungeon.py` + `core/dungeon_data.py`;
-   part 2 Wave 183: `place_branch` + `mkportal` in `core/mklev.py`,
-   the stairway `tolev` + the tolev-driven `go_stairs` in
-   `core/stairs.py`, `branch_codes` in `core/dungeon.py`).  Read
-   `core/mklev.py` (the makelevel order + the new `place_branch` /
-   `mkportal`), `core/stairs.py` (the tolev resolution + the
-   go_stairs arms), `core/dungeon.py` (`branch_codes` + the two
-   remaining named SKIP rows: the knox reposition + the save-format
-   half), `core/worldgen.py` (the `_generated_level` dispatch + the
-   `_cavern_level` shape) and C's `create_maze` / `walkfrom` /
-   `mazexy` + `place_lregion` (`NetHack/src/mkmaze.c` -- the C
-   `dlevel` table is the ground truth).  The level programs' templates
-   (for the phase-9 waves' level selection):
-   `core/levels/wizstrt.py` / `wizloca.py` / `wizgoal.py` /
-   `wizfila.py` / `wizfilb.py` (the Wave-181 quest shapes -- the
-   ALL-single-init map files, the `replace_terrain` cloud gates,
-   the irregular-ordinary room records + the secret-door contents
-   callbacks, the no-init fillers),
-   `core/levels/toustrt.py` / `touloca.py` / `tougoal.py` /
-   `toufila.py` / `toufilb.py` (the Wave-180 quest shapes -- the
-   ALL-single-init map files (the per-FILE rule), the `historic=1` /
-   `keep_default_invent=false` / `male=` / `female=` monster arms,
-   the `type="ordinary"` room_not_needed regions, the trap loops
-   (filter_mapchar + the shop-minus + the `:rndcoord(1)` removeit),
-   the `percent(10)` / `percent(50)` NPC gates),
-   `core/levels/ranstrt.py` / `ranloca.py` / `rangoal.py` /
-   `ranfila.py` / `ranfilb.py` (the Wave-179 quest shapes -- the
-   DOUBLE-init -strt, the `halign="left"` / `valign="center"`
-   TABLE-form map, the `region_islev` levregion),
-   `core/levels/valstrt.py` / `valloca.py` / `valgoal.py` /
-   `valfila.py` / `valfilb.py` (the Wave-178 quest shapes),
-   `core/levels/samstrt.py` / `samloca.py` / `samgoal.py` /
-   `samfila.py` / `samfilb.py` (the Wave-177 quest shapes),
-   `core/levels/rogstrt.py` / `rogloca.py` / `roggoal.py` /
-   `rogfila.py` / `rogfilb.py` (the Wave-176 quest shapes),
-   `pristrt.py` / `priloca.py` / `prigoal.py` / `prifila.py` /
-   `prifilb.py` (the Wave-175 quest shapes), `monstrt.py` /
-   `monloca.py` / `mongoal.py` (Wave 174), `knistrt.py` /
-   `kniloca.py` / `knigoal.py` (Wave 173) + `core/mplayer.py` (the
-   mk_mplayer port), `cavstrt.py` / `cavloca.py` / `cavgoal.py`
-   (Wave 172), `barstrt.py` / `barloca.py` / `bargoal.py` (Wave 171),
-   `arcstrt.py` / `arcloca.py` / `arcgoal.py` (Wave 169) +
-   `heastrt.py` / `healoca.py` / `heagoal.py` (Wave 168),
-   `arcfila.py` / `arcfilb.py` (the room-block fillers -- NO
-   `level_init`), `valley.py` / `sanctum.py` (the Wave-167 solidfill
-   shape), `knox.py` (the percent gates + the irregular rooms),
-   `soko11.py` (the place selection), `oracle.py` (the contents
-   callback).  `core/des.py` and `core/splev.py` are the machinery
-   every program calls.  The SURVEYED standing skips that may surface:
-   the `-loca` / `-goal` files' `name=` personal object names (the
-   standing oname skip), the `appear_as` arm (the standing mimic skip,
-   des.py) and the `christen_monst` monster `name=` arm (the standing
-   mon-nam skip, des.py).
+1. **PLAN-SPLEV PHASE 9 IS COMPLETE (Wave 187).**  The last item was
+   the per-dungeon fillers: `core/levels/minefill.py` (the Gnomish
+   Mines' fill) + `core/levels/hellfill.py` (Gehennom's fill: the 7
+   `hells` variants + the 10 `hell_prefabs` + the 11 map fragments) +
+   the new `core/nhlib.py` (the `dat/nhlib.lua` helpers: `percent`,
+   `whole_map`, `hell_tweaks`).  `core/dungeon.py` gained
+   `invocation_lev`.  THE NEXT WAVE IS A CHOICE (ask, or take the
+   first):
+
+   a) PLAN-SPLEV §6 row 11 -- THE GEHENNOM BATCH (`juiblex` / `orcus` /
+      `asmodeus` / `baalz` / `wizard1-3` / `fakewiz1-2` / `tower1-3`;
+      nine of the eleven need the mazegrid init; `hell_tweaks` + the
+      prefab machinery are now in `core/nhlib.py` /
+      `core/levels/hellfill.py`);
+   b) the standing BUGS Wave 187 found and left (§4): `valstrt.py`'s
+      `selection.set(selection.new())` drops its random point (the
+      whole Val-strt rng stream is off);
+   c) ARCHITECTURE.md's items 8-10 (the endgame surface + the gods;
+      one home per C function; the ring / `#adjust` / loot-menu
+      residue);
+   d) PLAN-SKELETON.md (PROPOSED: the source-group gap closure) --
+      the user deferred it until the Quest work was done; the Quest IS
+      done now (Waves 181 + 185-186).
+
+   Read first: the new `core/levels/hellfill.py` (the prefab
+   repeat/until + the map fragment tables), `core/nhlib.py` (the
+   selection-algebra frame rules + `hell_tweaks`), `tests/
+   test_fill_levels.py`, `core/des.py`'s `level_init` maze arm,
+   `core/mkmaze.py` (`create_maze` / `makemaz`) and C's
+   `mklev.c 1270-1310` (the makelevel level-program chain: Is_special /
+   proto / fill_lvl / In_quest / In_hell).  The SURVEYED standing skips
+   that may surface: the `-loca` / `-goal` files' `name=` personal
+   object names (the standing oname skip), the `appear_as` arm (the
+   standing mimic skip, des.py), the `christen_monst` monster `name=`
+   arm (the standing mon-nam skip, des.py), and the makemaz protofile
+   registry (`mkmaze.c 1129-1195 -- needs proto-registry`).
 
 2. **The C clone is at `NetHack/src` relative to the workspace root**
    (`/Users/topik/llm_workspace/NetHack/src`); `rust__read_source_lines`
@@ -206,6 +181,55 @@ left are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 187 (the fillers) lessons**
+
+- **`core/levels/valstrt.py` STILL HAS THE BUG Wave 187 found:**
+  `selection.set(selection.new())` is NOT an empty selection -- the
+  argc==1 arm of `l_selection_setpoint` (nhlsel.c 167-196) packs the
+  (-1,-1) RANDOM coordinate and draws a square (two rn2 draws through
+  get_location_coord).  The valstrt pool block calls
+  `des._loc(-1, -1, ANY_LOC)` with NO `crd=` -> `sp_coord_pack(-1,
+  -1)` = the (255,255) coordinate, not the random sentinel: its 13
+  pool seeds are all no-ops and the whole Val-strt rng stream is off.
+  Fixing it MOVES the test_quest_val seeded pins (re-measure).
+  ALWAYS pass `des._pack(-1, -1)` (sp_coord_pack_random) for a random
+  coordinate.
+- **`selection.negate()` with NO argument** is the argc==0 arm of
+  `l_selection_not` (nhlsel.c 265-268): a NEW ALL-ONES selection (the
+  whole map) -- `core.nhlib.whole_map`.
+- **The frame rule, three ways:** C's `rndcoord` answer is
+  FRAME-RELATIVE (the wrapper subtracts xstart) but the port's is
+  ABSOLUTE; `randline`'s coordinates go back through get_location_coord
+  (so the port's absolute pair passes straight through);
+  `sel:iterate()` hands the callback a FRAME-RELATIVE pair while the
+  port's iterate yields ABSOLUTE -- convert back with `cvt_to_relcoord`
+  before a des call (now also in `hell_tweaks`' boulders loop).
+  `selection.area` / `fillrect` / `rect` convert EVERY corner through
+  get_location_coord -> FRAGMENT-RELATIVE (`_area(des, ...)`); in
+  hellfill variant 2 the whole-level frame's xstart = 1 IS added to the
+  bounds' absolute lx (C's shift, keep it).
+- **`des.level_init`'s `deadends` field is NEGATED** into create_maze's
+  rmdeadends (C `lspo_level_init` 3875: `rm_deadends =
+  !get_table_boolean_opt(L, "deadends", TRUE)`); the default is
+  rm_deadends FALSE.
+- **`makemaz`'s create_maze gate** is C 1200-1204:
+  `if (!Invocation_lev && rn2(2)) create_maze(-1,-1,!rn2(5)); else
+  create_maze(1, 1, FALSE)` -- the rn2(2) draw and the `!` were both
+  missing in the Wave-184 port.
+- **A mines fill with `walled and joined` CLEARS is_maze_lev** and sets
+  is_cavernous_lev (mkmap.c 481-484): a "mazelevel" flag set BEFORE the
+  mines init is gone afterwards.  C's `lvlfill_solid(filling, 0)` that
+  splev_initlev runs first is overwritten by `init_map(bg_typ)` two
+  lines later -- a no-op.
+- **Lua's `for i = 1, math.random(a, b)` evaluates the bound ONCE** (the
+  port: `for _ in range(rng.randint(a, b))`); `math.random(n)` (1 arg)
+  is `1 + rn2(n)` (`rng.rnd(n)`); the 0-based `math.random(0, n)` is
+  `rn2(n + 1)`.
+- **A Lua `and` short-circuits**: `wallterrain[1] == "F" and
+  percent(80)` draws nothing when the first half is false (then the
+  `elseif`'s percent(25) DOES draw) -- Python's `if ... elif` is the
+  same shape.
 
 **House rules**
 
@@ -985,6 +1009,10 @@ left are in §3's file list.
   `pyhack/tests/_dat_tmp/` and read relative to `__file__`; move them to
   `.trash` when done.  A probe's assert message is truncated at the
   HEAD -- print facts in order.
+- **The Monty sandbox's `rename_file` is BROKEN** (Wave 187): it raises
+  `NameError: name 'shutil' is not defined`.  Use the
+  `filesystem__move_file` tool for a whole directory (below), and
+  `read_text` / `write_text` (workspace-relative) to copy files in.
 - **`filesystem__move_file` moves a DIRECTORY too** (Wave 186): the
   whole 83-file `tests/_dat_tmp/` goes to `.trash/_dat_tmp_wNNN/` in ONE
   call (no 83 move calls, no leftover empty dir); restore it the same
@@ -1331,52 +1359,30 @@ left are in §3's file list.
 
 ## 5. Next steps
 
-**THE NEXT WAVE IS PLAN-SPLEV PHASE 9's REMAINDER -- THE PER-DUNGEON
-FILLERS** (`minefill.lua` / `hellfill.lua`; C's `mkmap.c` fill shape).
-Phase 8 LANDED (part 1 Wave 182: the topology; part 2 Wave 183: the
-branch stairs / portals); phase 9's maze half LANDED in Wave 184
-(`core/mkmaze.py` + `des.mazewalk` + the MAZE / MAZEGRID inits).
-Row 12 (the Quest) is COMPLETE and VERIFIED: the 13 roles landed in
-Waves 168-181; the verification audit ran in Wave 185 (the six early
-roles, by counts, plus the shared bug classes) and Wave 186 (the
-seven later roles, and all 65 through the count / identifier / pinned-
-coordinate probes).  The templates are `core/levels/wizstrt.py` /
-`wizloca.py` / `wizgoal.py` / `wizfila.py` / `wizfilb.py` (the
-Wave-181 quest shapes -- the ALL-single-init map files, the
-`replace_terrain` cloud gates, the irregular-ordinary room records +
-the secret-door contents callbacks, the no-init fillers),
-`core/levels/toustrt.py` / `touloca.py` / `tougoal.py` / `toufila.py`
-/ `toufilb.py` (the Wave-180 quest shapes -- the
-ALL-single-init map files (the per-FILE rule), the `historic=1` /
-`keep_default_invent=false` / `male=` / `female=` monster arms, the
-`type="ordinary"` room_not_needed regions, the trap loops + the
-percent NPC gates are the newest), `core/levels/ranstrt.py` /
-`ranloca.py` / `rangoal.py` / `ranfila.py` / `ranfilb.py` (the
-Wave-179 quest shapes), `core/levels/valstrt.py` / `valloca.py` /
-`valgoal.py` / `valfila.py` / `valfilb.py` (the Wave-178 quest shapes),
-`core/levels/samstrt.py` / `samloca.py` / `samgoal.py` /
-`samfila.py` / `samfilb.py` (the Wave-177 quest shapes),
-`core/levels/rogstrt.py` / `rogloca.py` / `roggoal.py` /
-`rogfila.py` / `rogfilb.py` (the Wave-176 quest shapes), then
-`pristrt.py` / `priloca.py` / `prigoal.py` / `prifila.py` /
-`prifilb.py` (Wave 175), `monstrt.py` / `monloca.py` / `mongoal.py`
-(Wave 174), `knistrt.py` / `kniloca.py` / `knigoal.py` (Wave 173) +
-`core/mplayer.py` (the mk_mplayer port), `cavstrt.py` / `cavloca.py`
-/ `cavgoal.py` (Wave 172), `barstrt.py` / `barloca.py` / `bargoal.py`
-(Wave 171), `arcstrt.py` / `arcloca.py` / `arcgoal.py` (Wave 169) +
-`heastrt.py` / `healoca.py` / `heagoal.py` (Wave 168), `arcfila.py` /
-`arcfilb.py` (the room-block fillers -- NO `level_init`), `valley.py`
-/ `sanctum.py` (the Wave-167 solidfill shape), `knox.py` (the percent
-gates + the irregular rooms), `soko11.py` (the place selection),
-`oracle.py` (the contents callback).  `core/des.py` and `core/splev.py`
-are the machinery every program calls.  `@register("<stem>")` keeps
-the dat stem VERBATIM (`Tou-strt`); the module name drops the hyphen
-(`toustrt.py`, the soko rule).
+**PLAN-SPLEV PHASE 9 IS COMPLETE (Wave 187 closed its last item).**
+The chronology: phase 8 (the topology) Waves 182-183; phase 9's maze
+half Wave 184 (`core/mkmaze.py` + `des.mazewalk` + the MAZE /
+MAZEGRID inits); the per-dungeon FILLERS Wave 187
+(`core/levels/minefill.py` / `hellfill.py` + `core/nhlib.py` +
+`core.dungeon.invocation_lev`).  Row 12 (the Quest) is COMPLETE and
+VERIFIED (landed Waves 168-181, audited against the dats in Waves
+185-186).
 
-**After phase 9 (PLAN-SPLEV §6 row 13, then phase 10):**
+**THE NEXT WAVE IS A CHOICE (§3.1):** (a) PLAN-SPLEV §6 row 11 -- the
+Gehennom batch (`juiblex` / `orcus` / `asmodeus` / `baalz` /
+`wizard1-3` / `fakewiz1-2` / `tower1-3`; nine of the eleven need the
+mazegrid init; `hell_tweaks` + the prefab machinery now exist in
+`core/nhlib.py` / `core/levels/hellfill.py`); (b) the standing
+`valstrt.py` bug (the `selection.set(selection.new())` random point
+dropped -- fixing it re-seeds the test_quest_val pins); (c)
+ARCHITECTURE.md's items 8-10; (d) PLAN-SKELETON.md (PROPOSED: the
+source-group gap closure -- the user deferred it until the Quest work
+was done, and the Quest IS done).
 
-- row 13 the Planes (out of scope);
-- phase 10 Sokoban / Gehennom / the Quest / the Planes.
+**Still open in PLAN-SPLEV:** §6 row 13 the Planes (out of scope);
+phase 10 (Sokoban / Gehennom / the Quest / the Planes); the makemaz
+protofile registry (its named skip, `mkmaze.c 1129-1195 -- needs
+proto-registry`) rides the proto-level dispatch work.
 
 **Then ARCHITECTURE.md's remaining items:** the endgame surface and
 the gods (item 8); one home per C function (item 9: `core/weapon.py`'s
@@ -1391,25 +1397,20 @@ SKIPs): the 80x21 `Map` + console viewport (the generators still build
 40x20), lighting, the full trap table; `lspo_trap`'s create_trap
 parameter set (1812-1846); `lspo_map`'s in-room placement arm
 (6181-6188); `level_init`'s non-mines styles (solidfill / maze /
-rogue / swamp / mazegrid -- solidfill is LIVE as of Wave 156; the
-rest are the phase-0/phase-9 gaps); `fixup_special`'s level-identity
-half (no `u.uz` -- the water / air / medusa / quest / stronghold /
-baalz / ransacked-mines arms are phase 8); `flip_level`'s `extras`
-half (`#wizfliplevel` only) and its rolling-boulder launch /
-conjoined-pit trap arms; the phase-5 monster arms (`create_monster`
-cannot honour mk_roamer / christen_monst / appear_as / minvis /
-mfrozen / the vampshifter newcham / In_mines re-roll) and object arms
-(oname / achievement / begin_burn / bury_an_obj), plus the Medusa
-statue case (no `u.uz`); and `mineralize` (mklev.c 1554 row).
-(`level_init`'s maze / mazegrid styles are LIVE as of Wave 184 --
-`core/mkmaze.py`; rogue / swamp / none stay named.)
-
-**The next wave is PLAN-SPLEV §6 row 13 (the Planes -- out of scope)
-or the phase-9 per-dungeon fillers (`minefill.lua` / `hellfill.lua`).**
-Phase 9 (the fillers and mazes) LANDED in Wave 184 (`core/mkmaze.py` +
-`des.mazewalk` + the `level_init` maze arms); the makemaz protofile
-registry (its named skip, `mkmaze.c 1129-1195 -- needs
-proto-registry`) rides the proto-level dispatch work.
+rogue / swamp / mazegrid -- solidfill is LIVE as of Wave 156, maze /
+mazegrid as of Wave 184; rogue / swamp / none stay named);
+`fixup_special`'s level-identity half (no `u.uz` -- the water / air /
+medusa / quest / stronghold / baalz / ransacked-mines arms are phase
+8); `flip_level`'s `extras` half (`#wizfliplevel` only) and its
+rolling-boulder launch / conjoined-pit trap arms; the phase-5 monster
+arms (`create_monster` cannot honour mk_roamer / christen_monst /
+appear_as / minvis / mfrozen / the vampshifter newcham / In_mines
+re-roll) and object arms (oname / achievement / begin_burn /
+bury_an_obj), plus the Medusa statue case (no `u.uz`); and
+`mineralize` (mklev.c 1554 row).  The `u.invocation_level` reader
+now exists (`core.dungeon.invocation_lev`) but C's
+`pick_vibrasquare_location` / the vibrating-square position is still
+unported (`core/mkmaze.makemaz`'s second stair always lands).
 
 **Housekeeping (every wave):**
 

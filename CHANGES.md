@@ -5,6 +5,82 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 187: PLAN-SPLEV phase 9's remainder — the per-dungeon fillers (3965 green + 52 skipped)
+
+**Why:** phase 9 (the fillers and mazes) landed in Wave 184 except its
+last item — the two per-dungeon FILLER level programs the dungeon table
+points at through `lvlfill` (`dat/dungeon.lua` 94 / 176 ->
+`core.dungeon_data`): `minefill.lua` (The Gnomish Mines) and
+`hellfill.lua` (Gehennom).  With them phase 9 is COMPLETE.
+
+**What landed:**
+
+- **`core/levels/minefill.py`** (NEW) — `dat/minefill.lua`: the two
+  level_inits (the solidfill " " with C's BOOL_RANDOM lit draw, then
+  the MINES fill `walled=true joined=true`), the `mazelevel` /
+  `noflip` flags (the mines fill's walled+joined arm then CLEARS
+  is_maze_lev and sets is_cavernous_lev — C: mkmap.c 481-484), the up
+  + down stairs, the object rows (2..5 gems, one tool, 2..4 random,
+  the 75%-gated 1..2 boulders), the monster rows (6..8 gnomes, the
+  gnome lord, two dwarves, two 'G' class rows + the 50%-gated 'h' /
+  'G' row) and the six random traps.
+- **`core/levels/hellfill.py`** (NEW) — `dat/hellfill.lua`: the SEVEN
+  `hells` level-shape variants (mines-with-lava / mazegrid+mazewalk+
+  hell_tweaks / plain maze / lava-or-bars maze / thick-wall maze /
+  cold maze / open cavern), the TEN `hell_prefabs` entries (the
+  repeatable table entries + the FUNCTION entries — the repeat/until
+  with the `math.random(0, nloops * 2)` re-roll and the nloops > 5
+  cap), the eleven map fragments, the up stair + the down stair (or a
+  VIBRATING SQUARE trap when `u.invocation_level`) and `populatemaze`.
+  Also the three dat-file-dead helpers (`hellobjects` / `hellmonsters` /
+  `helltraps`), kept for the one-to-one reading of the file.
+- **`core/nhlib.py`** (NEW) — the hand-port of `dat/nhlib.lua`'s
+  helpers the level programs call: `percent` (43-45), `whole_map` (the
+  NO-ARG `selection.negate()`, nhlsel.c 265-268: a NEW all-ones
+  selection) and `hell_tweaks` (57-131: the lava pools / the lava
+  river / the walls->boulders / the walls->iron bars gates).
+- **`core/dungeon.py`** — `invocation_lev` (C: `Invocation_lev`,
+  dungeon.c 2027-2032: In_hell && dlevel == num_dunlevs - 1), the
+  reader behind `u.invocation_level` (nhlua.c 2018-2019).
+- **`core/des.py`** — the `deadends` INVERSION fixed: C's
+  `lspo_level_init` 3875 is `init_lev.rm_deadends =
+  !get_table_boolean_opt(L, "deadends", TRUE)`, so the table field
+  is NEGATED into rm_deadends (the port passed the field straight
+  through; the default is rm_deadends FALSE).
+- **`core/mkmaze.py`** — `makemaz`'s `create_maze` gate fixed to C's
+  1200-1204: the missing `rn2(2)` gate and the inverted `!rn2(5)`
+  (the port had `rn2(5) != 0`).  C's `create_maze(1, 1, FALSE)`
+  else-arm added; the Invocation_lev arm's `pick_vibrasquare_location`
+  half stays unported (the port has no invocation position).
+- **`tests/test_fill_levels.py`** (NEW, 21 tests) — the registry, the
+  eleven hellfill fragments BYTE-EXACT against the dat copy (skipped
+  when the copy is absent), the minefill shape / seeded counts /
+  monster rows, the seven hells variants, the hellfill build's variant
+  pick (one rn2(7)) + the invocation-level vibrating square, and the
+  nhlib helpers (percent's boundary, whole_map, the random-point
+  `selection.set(selection.new())` shape, u.depth).
+- **Suite:** 4017 passed, ZERO skips with the dat copies restored to
+  `tests/_dat_tmp/` (they are back in `.trash/_dat_tmp_w187dir/`); the
+  committed tree runs 3965 green + 52 skipped.  mypy / flake8 / black
+  clean.
+- **Mutation checks: 3 run, 3 caught** — percent's `<` -> `<=`, the
+  `selection.set` random point dropped, `invocation_lev` forced False.
+
+**Lessons:**
+
+- `selection.set(selection.new())` is NOT an empty selection: the
+  argc==1 arm of `l_selection_setpoint` (nhlsel.c 167-196) packs the
+  (-1,-1) RANDOM coordinate and draws a square (two rn2 draws).
+  (`core/levels/valstrt.py` still drops this — see HANDOFF §4.)
+- a `des._loc(-1, -1, ANY_LOC)` call with NO explicit `crd=` packs
+  `sp_coord_pack(-1, -1)` = the 255,255 coordinate, NOT the random
+  pack — pass `des._pack(-1, -1)` (the `sp_coord_pack_random` sentinel).
+- `des.level_init`'s `deadends` field is NEGATED into create_maze's
+  rmdeadends (C 3875).
+- C's `lspo_level_init`/`splev_initlev`'s mines `lvlfill_solid(filling,
+  0)` is overwritten by `init_map(bg_typ)` two lines later — a no-op
+  the port skips.
+
 ## Wave 186: the quest-role audit part 2 — the seven later roles (3945 green + 51 skipped)
 
 **Why:** Wave 185 audited the six early quest roles by monster /

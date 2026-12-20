@@ -903,7 +903,7 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    / rnd_defensive_item / rnd_misc_item, wired into the m_initweap /
    m_initinv tails; four new ledger rows, the is_vampshifter disjunct
    a named divergence).
-7. **PLAN-SPLEV.md** -- **phases 1-8 LANDED (Waves 149-183)**: the
+7. **PLAN-SPLEV.md** -- **phases 1-9 COMPLETE (Waves 149-187)**: the
    selection algebra, `core/selection.py` (the
    26 `selvar.c` functions + the `nhlsel.c` API, the `TerrainType.MAX_TYPE`
    / `MATCH_WALL` wildcards); the map-fragment reader, the `char2typ`
@@ -924,8 +924,11 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    `maze_remove_deadends` / `populate_maze` / `makemaz` / `mktrap_maze`
    / `lvlfill_maze_grid` / `maze1xy` / `fill_empty_maze` -- +
    `core/des.py`'s `mazewalk` + `level_init`'s MAZE / MAZEGRID arms;
-   the four standing `mazewalk` SKIP rows closed).  What is left: the
-   per-dungeon fillers (`minefill.lua` / `hellfill.lua`), the makemaz
+   the four standing `mazewalk` SKIP rows closed).  Wave 187 closed the phase's
+   last item, the per-dungeon fillers: `core/levels/minefill.py` +
+   `core/levels/hellfill.py` + the new `core/nhlib.py` (`percent` /
+   `whole_map` / `hell_tweaks`) + `core.dungeon.invocation_lev`.
+   What is left: the makemaz
    protofile registry (the named skip, `mkmaze.c 1129-1195 -- needs
    proto-registry`), phase 10 (Sokoban / Gehennom / the Quest /
    the Planes), and the §6 queue's rows 11-13 (Gehennom: 9 of 11

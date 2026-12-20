@@ -687,12 +687,26 @@ def makemaz(world: "World", map_: "Map", frame: Frame, rng: Any, lev: int) -> No
     map_.flags.is_maze_lev = True
     map_.flags.corrmaze = bool(rng.rn2(3) == 0)  # C: !rn2(3)
 
-    create_maze(map_, frame, rng, -1, -1, rng.rn2(5) != 0)  # C: !rn2(5)
+    # C: 1200-1204: ``if (!Invocation_lev(&u.uz) && rn2(2))
+    # create_maze(-1, -1, !rn2(5)); else create_maze(1, 1, FALSE);``.
+    # The rn2(2) gate and the ``!rn2(5)`` were both missing in the
+    # Wave-184 port (Wave 187 fix).  The Invocation_lev arm's second
+    # half -- pick_vibrasquare_location + the VIBRATING_SQUARE trap
+    # (1211-1217) -- is a NAMED SKIP below.
+    from .dungeon import invocation_lev
+
+    if not invocation_lev(world) and rng.rn2(2):
+        create_maze(map_, frame, rng, -1, -1, rng.rn2(5) == 0)
+    else:
+        create_maze(map_, frame, rng, 1, 1, False)
 
     if not map_.flags.corrmaze:
         wallification(map_, 2, 2, frame.x_maze_max, frame.y_maze_max)
 
     # stairs up / down at maze squares
+    # (C's Invocation_lev arm -- pick_vibrasquare_location + the
+    # VIBRATING_SQUARE trap, 1211-1217 -- is not ported: the port has
+    # no invocation-position machinery; the down stair always lands.)
     mmx, mmy = mazexy(map_, frame, rng)
     mklev.mkstairs(map_, world.stairs, mmx, mmy, True)
     mmx, mmy = mazexy(map_, frame, rng)

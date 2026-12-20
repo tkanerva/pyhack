@@ -861,10 +861,13 @@ def level_init(des: Des, **params: Any) -> None:
         return
     if style == LVLINIT_MAZE:
         # C: splev_initlev 2999-3001 -- create_maze(linit->corrwid,
-        # linit->wallthick, linit->rm_deadends).  C's lev_init defaults
-        # are corrwid / wallthick -1 and deadends TRUE; the port reads
-        # the same defaults here (lspo_level_init 3846-3885 passes the
-        # struct through untouched).
+        # linit->wallthick, linit->rm_deadends).  C's lspo_level_init
+        # 3873-3875: corrwid / wallthick default -1, and
+        # ``init_lev.rm_deadends = !get_table_boolean_opt(L,
+        # "deadends", TRUE)`` -- the ``deadends`` table field is
+        # NEGATED into rm_deadends (so the default leaves rm_deadends
+        # FALSE -- Wave 187's C-fidelity fix: the port passed the field
+        # straight through).
         from .mkmaze import create_maze
 
         create_maze(
@@ -873,7 +876,7 @@ def level_init(des: Des, **params: Any) -> None:
             des.rng,
             int(params.get("corrwid", -1)),
             int(params.get("wallthick", -1)),
-            bool(params.get("deadends", True)),
+            not bool(params.get("deadends", True)),
         )
         return
     raise NotImplementedError(

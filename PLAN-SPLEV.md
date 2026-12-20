@@ -429,14 +429,19 @@ program name, so the Big Room and the Mines can be *reached* without
 the full topology. Say so in the docstring; it is a scaffold, not a
 design.
 
-### Phase 9 — the fillers and mazes (LANDED, Wave 184)
+### Phase 9 — the fillers and mazes (COMPLETE: Waves 184 + 187)
 
 `LVLINIT_MAZE` → `create_maze`/`walkfrom`/`mazexy` (mkmaze.c),
 `corrmaze`, the `mazewalk` API (`core/mkmaze.py` + `core/des.py`'s
 `mazewalk` + `level_init`'s MAZE / MAZEGRID arms).  The four standing
-`mazewalk` SKIP rows closed (bigrm-10 / minend-3 / castle x2).
-REMAINING in this phase: the per-dungeon fillers (`minefill.lua` /
-`hellfill.lua`) and `setup_waterlevel` (only if the Plane of Water is
+`mazewalk` SKIP rows closed (bigrm-10 / minend-3 / castle x2).  Wave
+187 closed the phase's last item: the per-dungeon fillers
+(`core/levels/minefill.py` = `dat/minefill.lua`, `core/levels/
+hellfill.py` = `dat/hellfill.lua` with its 7 `hells` variants + 10
+`hell_prefabs`) and their shared helper library `core/nhlib.py`
+(`percent` / `whole_map` / `hell_tweaks`), plus
+`core.dungeon.invocation_lev` (the `u.invocation_level` reader).
+OUT of this phase: `setup_waterlevel` (only if the Plane of Water is
 ever attempted — it is not, in this plan); the makemaz protofile
 registry is a named skip (`mkmaze.c 1129-1195 -- needs
 proto-registry`).

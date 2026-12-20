@@ -927,6 +927,19 @@ def in_hell(world: World) -> bool:
     return world.uz.dnum == _dname_to_dnum(world, HELL_NAME)
 
 
+def invocation_lev(world: World) -> bool:
+    """C: Invocation_lev (dungeon.c 2027-2032) -- is the hero on the
+    invocation level (Gehennom's second-to-last level, where the
+    vibrating square is)?
+
+    C: ``In_hell(lev) && lev->dlevel == dungeons[lev->dnum].num_dunlevs
+    - 1``.  Read by ``u.invocation_level`` (nhlua.c 2018-2019) -- the
+    hellfill filler's vibrating-square arm (core/levels/hellfill.py)."""
+    if not in_hell(world):
+        return False
+    return world.uz.dlevel == world.dungeons[world.uz.dnum].num_dunlevs - 1
+
+
 def in_endgame(world: World) -> bool:
     """C: In_endgame (dungeon.h 227-231) -- is the hero on one of the
     Elemental Planes (the astral / water / fire / air / earth levels)?"""
@@ -1008,6 +1021,7 @@ __all__ = [
     "in_mines",
     "in_sokoban",
     "in_hell",
+    "invocation_lev",
     "in_endgame",
     "in_v_tower",
     "on_w_tower_level",
