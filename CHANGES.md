@@ -5,6 +5,66 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 183: PLAN-SPLEV phase 8 part 2 — the branch stairs / portals (3945 green)
+
+**Why:** the second phase-8 wave — the branch STAIRS / portals half of
+the topology: C's `place_branch` (mklev.c 1694-1751) + `mkportal`
+(mkmaze.c 1463-1479), the stairway record's `tolev` (C's
+`stway->tolev`, stairs.c 7-24) and the `next_level` / `prev_level`
+reads of it (dungeon.c 1507-1554).  Phase 8 part 1 (the topology)
+landed in Wave 182; the branch records + the `Stairway.tolev` seam
+were already in place.
+
+**What landed:**
+
+- **`core/mklev.py`**: `place_branch` (C 1694-1751 — the
+  `!br || gm.made_branch` guard, the end1 / end2 selection through
+  `Is_branchlev`, the portal arm, the stair arm with the `tolev`
+  write) + `mkportal` (C 1463-1479 — the MAGIC_PORTAL trap whose
+  `dst` IS the destination d_level; C's maketrap NULL gate is here,
+  the splev._maketrap shape).  `makelevel` resets
+  `world.made_branch` (C's mklev.c 919) and calls `place_branch`
+  after the ordinary-room fill (C's skip0: label, 1381-1390).  The
+  C `u.uz` read becomes the `world.uz` dnum + the `lev` parameter
+  (a lazy level is generated while the hero stands on the previous
+  one).
+- **`core/stairs.py`**: `rebuild_stairs` resolves every staircase's
+  `tolev` when the world carries a topology — the branch pairing
+  rides the branch's OWN direction (C 1737-1738), else the linear
+  `dlevel +/- 1` derivation; `go_stairs` becomes the tolev-driven
+  `next_level` / `prev_level` (the up-dungeon-branch arm, the
+  level-1 escape check's stand-in refusal); `goto_level` accepts the
+  DLevel target form and moves `world.uz`'s dnum WITH the dlevel
+  (the plain-int form keeps the dnum — the pre-phase-8 callers).
+- **`core/dungeon.py`**: `branch_codes` (C's `correct_branch_type`,
+  438-454 — the NO_END codes ride the direction pair) + the branch
+  records' `id` (C's `branch_id++`, 526) + the `brc` field; the
+  `dungeon.c 1507-1554` skip row CLOSED; the knox row reworded to
+  name `mk_knox_portal` (mklev.c 2628-2663).
+- **`core/types.py`**: `Branch.id` / `Branch.brc`, `Trap.dst`,
+  `World.made_branch`.
+- **Tests:** NEW `tests/test_branch_stairs.py` — 16 pins (the BR_
+  codes, the record ids, place_branch's stair / portal / guard /
+  no-room arms, mkportal's refusals, the tolev resolution, the
+  go_stairs branch arms, the goto_level dnum move).
+- **Mutation checks: 8 run, 8 caught** — the `goes_up` direction
+  flip, the `made_branch` guard drop, the portal-arm drop, the tolev
+  write drop, the `branch_codes` NO_END mirror (the exact mistake
+  the first draft made), the `prev_level` branch-arm drop, the
+  `next_level` tolev-arm drop, the `goto_level` dnum-keep, the
+  `_stair_tolev` linear sign flip (all CAUGHT).
+- **Ledger:** the `dungeon.c 1507-1554` row CLOSED (the portal token
+  stays STANDING on the reworded knox row); rows 1692 → 1691, tokens
+  stay 426.
+- **Docs synced in the same commit:** HANDOFF §2-§3, PLAN-SPLEV
+  header (phase 8 part 2 LANDED), done/README row, ARCHITECTURE item
+  7.
+
+**Next round:** PLAN-SPLEV §6 row 13 (the Planes — out of scope) or
+the phase-9 fillers and mazes (`mazewalk` / the corrmaze walker);
+the knox reposition + the quest role substitution ride their own
+waves (the standing skips).
+
 ## Wave 182: PLAN-SPLEV phase 8 part 1 — the dungeon topology (3929 green)
 
 **Why:** the first phase-8 wave — C's `dlevel` → `dat/dungeon.lua` →

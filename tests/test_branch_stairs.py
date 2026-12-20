@@ -246,19 +246,44 @@ def test_mkportal_refuses_stair_and_door_squares():
 
 
 def test_rebuild_stairs_resolves_tolev_on_a_branch_end():
-    """C: the staircase on a branch-end level leads to the branch's
-    OTHER end (Is_branchlev's record); a plain staircase keeps the
-    linear dlevel +/- 1 derivation in the current dungeon."""
+    """C: the branch staircase on a branch-end level leads to the
+    branch's OTHER end (Is_branchlev's record).  The branch pairing
+    rides the branch's OWN direction (C 1737-1738: end1_up False ->
+    the end1 branch staircase goes DOWN); EVERY staircase in that
+    direction carries the pairing -- the port cannot tell the branch
+    stair from the regular one on the tile alone (the named divergence
+    at rebuild_stairs' site; C's records know)."""
     w = _branch_world()  # branch (0,3) <-> (2,1); uz = (0,3)
     m = make_map(12, 8)
     w.map = m
     w.max_lev = 5
-    _put(w, 5, 4, TerrainType.STAIRS, STAIR_DOWN)  # the branch end1
+    _put(w, 5, 4, TerrainType.STAIRS, STAIR_DOWN)  # the branch end1 stair
     _put(w, 8, 4, TerrainType.STAIRS, STAIR_DOWN)  # a plain stair
     rebuild_stairs(w)
     by_pos = {s.pos: s for s in w.stairs}
+    # BOTH down staircases carry the branch pairing: the port cannot
+    # tell the branch stair from the regular one on the tile alone
+    # (the named divergence -- C's records know), so the direction
+    # match rides every staircase in the branch's direction
     assert by_pos[(5, 4)].tolev == DLevel(dnum=2, dlevel=1)
-    assert by_pos[(8, 4)].tolev == DLevel(dnum=0, dlevel=4)  # lev + 1
+    assert by_pos[(8, 4)].tolev == DLevel(dnum=2, dlevel=1)
+
+
+def test_rebuild_stairs_branch_stair_rides_the_direction():
+    """The mirror: with end1_up TRUE the branch pairing rides the UP
+    staircase on end1 (C 1737: goes_up = end1_up); the DOWN one keeps
+    the linear answer (the direction match is the branch's own)."""
+    w = _branch_world()
+    w.branches[0].end1_up = True
+    m = make_map(12, 8)
+    w.map = m
+    w.max_lev = 5
+    _put(w, 5, 4, TerrainType.STAIRS, STAIR_UP)  # the branch end1 stair
+    _put(w, 8, 4, TerrainType.STAIRS, STAIR_DOWN)  # the opposite direction
+    rebuild_stairs(w)
+    by_pos = {s.pos: s for s in w.stairs}
+    assert by_pos[(5, 4)].tolev == DLevel(dnum=2, dlevel=1)
+    assert by_pos[(8, 4)].tolev == DLevel(dnum=0, dlevel=4)  # linear
 
 
 def test_rebuild_stairs_linear_without_topology():

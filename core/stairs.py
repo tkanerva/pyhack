@@ -82,12 +82,12 @@ def rebuild_stairs(world: World) -> None:
     (the one place_branch made) AND the regular stairs -- the branch
     pairing applies to the branch staircase only.  The port cannot tell
     the two apart from the tile alone (C's records know), so the
-    branch pairing rides the UP staircase when the level is end1 and
-    the DOWN one when it is end2 (the branch's own direction: end1_up
-    False -> the end1 staircase goes down; True -> up).  The demo's
-    hand-built stairs (the fixed level-1 down staircase) and the
-    generated regular stairs keep the linear answer -- the named
-    divergence at the site.
+    branch pairing rides the staircase in the branch's OWN direction
+    (C 1737-1738: goes_up = end1_up on end1, !end1_up on end2 -- the
+    end1_up False branch's staircase goes DOWN, its True branch's goes
+    UP).  The demo's hand-built stairs (the fixed level-1 down
+    staircase) and the generated regular stairs keep the linear answer
+    -- the named divergence at the site.
     """
     stairs: List[Stairway] = []
     topo = bool(world.dungeons)

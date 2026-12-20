@@ -40,8 +40,15 @@ rank-title walk + the role.c rank-title table).  ROW 12 IS COMPLETE
 (13 of 13 roles).  Phase 8 PART 1 LANDED in Wave 182
 (`core/dungeon.py` + `core/dungeon_data.py`: the `d_level` pair,
 the `Dungeon` / `TopoLevel` / `Branch` records, the placement walk,
-the accessors, the `In_*` predicates; the branch STAIRS / portals are
-phase 8 part 2 -- the four named skips at their sites).**
+the accessors, the `In_*` predicates).  Phase 8 PART 2 LANDED in
+Wave 183 -- the BRANCH STAIRS / PORTALS: `place_branch` (mklev.c
+1694-1751) + `mkportal` (mkmaze.c 1463-1479) in `core/mklev.py`,
+the stairway `tolev` (C's `stway->tolev`) resolved per staircase in
+`core/stairs.py` + the tolev-driven `go_stairs` (next_level /
+prev_level, dungeon.c 1507-1554), `branch_codes` (correct_branch_type,
+dungeon.c 438-454) + the branch ids in `core/dungeon.py`; the
+`dungeon.c 1507-1554` skip row CLOSED, the knox row reworded (it
+names `mk_knox_portal`, mklev.c 2628-2663).**
 Table.txt row 8, the one `XL`.
 This is the end-game of level work: the Big Room, the Gnomish Mines and
 their town, Sokoban, Medusa, the Castle, Gehennom, the Quest. It is a

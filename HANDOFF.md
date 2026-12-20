@@ -13,94 +13,82 @@ still bind.
 
 ## 2. Status
 
-**Wave 182 (PLAN-SPLEV PHASE 8 PART 1: THE DUNGEON TOPOLOGY): LANDED.**
-Two NEW modules -- `core/dungeon.py` (C's `init_dungeons` 1215-1330 +
-its readers + the accessors + the `In_*` predicates) and
-`core/dungeon_data.py` (the hand-port of `dat/dungeon.lua`: the nine
-dungeon records, the `*_data.py` convention) -- plus the `types.py`
-topology records (`DLevel` / `Dungeon` / `TopoLevel` / `Branch` + the
-dungeon.h flag bits + the `World` fields `uz` / `dungeons` /
-`sp_levchn` / `branches` + the five dnum constants + `Stairway.tolev`
-the part-2 seam), the `stairs.py` wiring (`goto_level` moves `world.uz`
-with `world.lev` + updates `dunlev_ureached`, C do.c 1685-1692: the
-non-builds-up arm records the MAXIMUM, the builds-up arm the MINIMUM)
-and the `rules.py` delegation (`level_difficulty` reads the topology
-when the world carries one).
+**Wave 183 (PLAN-SPLEV PHASE 8 PART 2: THE BRANCH STAIRS / PORTALS):
+LANDED.**  `core/mklev.py` gained `place_branch` (C mklev.c
+1694-1751 -- the `!br || gm.made_branch` guard, the end1 / end2
+selection through `Is_branchlev`, the portal arm, the stair arm with
+the `tolev` write) + `mkportal` (C mkmaze.c 1463-1479 -- the
+MAGIC_PORTAL trap whose `dst` IS the destination d_level; C's maketrap
+NULL gate lives here, the splev._maketrap shape); `makelevel` resets
+`world.made_branch` (C's mklev.c 919) and calls `place_branch` after
+the ordinary-room fill (C's skip0: label, 1381-1390).  `core/stairs.py`:
+`rebuild_stairs` resolves every staircase's `tolev` when the world
+carries a topology (the branch pairing rides the branch's OWN direction,
+C 1737-1738 -- the port cannot tell the branch stair from the regular
+one on the tile alone, the named divergence at the site), `go_stairs`
+became the tolev-driven `next_level` / `prev_level` (dungeon.c
+1507-1554 -- the up-dungeon-branch arm; the level-1 escape check's
+stand-in refusal), and `goto_level` accepts the DLevel target form and
+moves `world.uz`'s dnum WITH the dlevel (the plain-int form keeps the
+dnum -- the pre-phase-8 callers).  `core/dungeon.py`: `branch_codes`
+(C's `correct_branch_type`, 438-454 -- the NO_END codes ride the
+direction pair) + the branch records' `id` (C's `branch_id++`, 526) +
+the `brc` field.  `core/types.py`: `Branch.id` / `Branch.brc`,
+`Trap.dst`, `World.made_branch`.
 
-- The topology is DATA + pure functions: `init_dungeons(world, rng)`
-  takes the rng (C's global seed) as a PARAMETER; every draw (the
-  dungeon chance gates, the per-level chance gates, the `num_dunlevs`
-  rolls, the placement picks, the branch end1 walk) rides it in C's
-  order (the module docstring's draw-order notes).
-- The branch records' end1 / end2 placement runs AFTER the placement
-  walk (C's own order: `add_branch` is reached through
-  `init_dungeon_set_depth`, the depth computation's caller); the
-  `parent_dlevel` walk keeps C's rn2 + the branch-collision do-while.
-- The demo / mklev worlds keep the pre-phase-8 linear behaviour:
-  dnum 0 IS The Dungeons of Doom, `depth` / `level_difficulty` reduce
-  to `world.lev`, and `world.uz` tracks `world.lev`.
-- Tests: NEW `tests/test_dungeon.py` -- 21 pins.  Suite **3929 green
-  + 29 skipped**; mypy clean (341 files); flake8 + black clean.
-- Mutation checks (8 run, 6 caught, 2 masked-and-recorded): the
-  `builds_up` multi-level arm, the dummy-level depth shift, the
-  `_depth_start_via_branch` step sign, the `_pick_level` nth
-  decrement, the `ledger_start` accumulation, the `goto_level`
-  ureached max arm (all CAUGHT).  MASKED: the `parent_dlevel`
-  branch-collision scan (the probe seed's branch bases never collide)
-  and the `_read_entry` positive clamp (no data record carries a
-  positive entry above its depth).
-- Ledger: FOUR rows opened, all STANDING tokens (`portal` x2,
-  `save-format`, `roles`): `dungeon.c 1507-1554` (next_level /
-  prev_level), `dungeon.c 148-263` (the bones / save-restore half),
-  `dungeon.c 1143-1171` (the knox branch reposition), `dungeon.c
-  1147-1152` (the x- prefix quest substitution).  Rows 1688 -> 1692;
-  tokens stay 426.
-- Docs synced in the same commit: CHANGES.md wave-182 entry, HANDOFF
-  §2-§3 (§3 now points at phase 8 part 2), PLAN-SPLEV header (phase 8
-  part 1 LANDED), done/README row, ARCHITECTURE item 7, `core/levels/
-  __init__.py`'s docstring (the STOPGAP note replaced).
+- The C `u.uz` read inside place_branch becomes the `world.uz` dnum +
+  the `lev` PARAMETER (a lazy level is generated while the hero stands
+  on the previous one; goto_level sets world.lev BEFORE the generate
+  call).
+- The `dungeon.c 1507-1554` skip row CLOSED; the knox row
+  (`dungeon.c 1143-1171`) REWORDED to name `mk_knox_portal` (mklev.c
+  2628-2663 -- the knox level program is a phase-9 gap, the reposition
+  lands with it).  The `portal` token stays STANDING; rows 1692 ->
+  1691, tokens stay 426.
+- Tests: NEW `tests/test_branch_stairs.py` -- 16 pins.  Suite **3945
+  green + 29 skipped**; mypy clean (341 files); flake8 + black clean.
+- Mutation checks (8 run, 8 CAUGHT): the `goes_up` direction flip, the
+  `made_branch` guard drop, the portal-arm drop, the tolev write drop,
+  the `branch_codes` NO_END mirror (the exact mistake the first draft
+  made -- C 445-448 read it right), the `prev_level` branch-arm drop,
+  the `next_level` tolev-arm drop, the `goto_level` dnum-keep, the
+  `_stair_tolev` linear sign flip.
+- Docs synced in the same commit: CHANGES.md wave-183 entry, HANDOFF
+  §2-§3, PLAN-SPLEV header (phase 8 part 2 LANDED), done/README row,
+  ARCHITECTURE item 7.
 
-**THE NEXT WAVE IS PLAN-SPLEV PHASE 8 PART 2 -- THE BRANCH STAIRS /
-PORTALS** (§3): `place_branch` + mklev's branch-stair half; the
-`stway->tolev` writes; the four named skips in `core/dungeon.py` close
-when they land.
+**THE NEXT WAVE IS PLAN-SPLEV PHASE 9 -- THE FILLERS AND MAZES**
+(`mazewalk` / the corrmaze walker; §3).  Phase 8 (the topology + the
+branch stairs / portals) is COMPLETE.
 
-**Wave 181 (PLAN-SPLEV PHASE 7, §6 ROW 12 PART 13: THE QUEST -- THE
-WIZARD ROLE, THE LAST OF ROW 12): LANDED.**  Five level programs --
-`core/levels/wizstrt.py` / `wizloca.py` / `wizgoal.py` / `wizfila.py`
-/ `wizfilb.py`, registered under `Wiz-strt` … `Wiz-goal` (the full
-record is CHANGES.md's wave-181 entry; the lessons that still bind are
-in §4).
-
-**ROW 12 (THE QUEST) IS COMPLETE**: all thirteen roles' five dat files
-(`Hea-` … `Wiz-`) are ported.
-
-**Waves 149-181 (PLAN-SPLEV PHASES 1-7, rows 1-12): LANDED** -- see
-CHANGES.md's per-wave entries; the level-program templates they left
-are in §3's file list.
+**Waves 149-182 (PLAN-SPLEV PHASES 1-7 + phase 8 part 1): LANDED** --
+see CHANGES.md's per-wave entries; the level-program templates they
+left are in §3's file list.
 
 ## 3. Files to read first (for the next wave)
 
-1. **The next wave is PLAN-SPLEV PHASE 8 PART 2 -- THE BRANCH STAIRS
-   / PORTALS** (`place_branch` + mklev's branch-stair half; the
-   `stway->tolev` writes; the four named skips in `core/dungeon.py`
-   close when they land).  Phase 8 part 1 LANDED in Wave 182
-   (`core/dungeon.py` + `core/dungeon_data.py`: the `d_level` pair,
-   the `Dungeon` / `TopoLevel` / `Branch` records, the placement walk,
-   the accessors, the `In_*` predicates).  Read `core/dungeon.py`
-   (the topology + its four named SKIP rows), `core/dungeon_data.py`
-   (the dat/dungeon.lua hand-port), `core/types.py` (the `DLevel` /
-   `Dungeon` / `TopoLevel` / `Branch` records + the `World` topology
-   fields + `Stairway.tolev`), `core/stairs.py` (goto_level's uz +
-   ureached wiring), `core/rules.py` (the level_difficulty
-   delegation) and C's `place_branch` + the branch-stair half of
-   `mklev` (`NetHack/src/dungeon.c` + `NetHack/src/mklev.c` -- the C
+1. **The next wave is PLAN-SPLEV PHASE 9 -- THE FILLERS AND MAZES**
+   (`minefill.lua` / `hellfill.lua` the per-dungeon fillers,
+   `LVLINIT_MAZE` -> `create_maze` / `walkfrom` / `mazexy` (mkmaze.c
+   1316), `corrmaze`, the `mazewalk` API; the bigrm-10 / minend-3 /
+   castle named skips close when `mazewalk` lands).  Phase 8 LANDED
+   (part 1 Wave 182: `core/dungeon.py` + `core/dungeon_data.py`;
+   part 2 Wave 183: `place_branch` + `mkportal` in `core/mklev.py`,
+   the stairway `tolev` + the tolev-driven `go_stairs` in
+   `core/stairs.py`, `branch_codes` in `core/dungeon.py`).  Read
+   `core/mklev.py` (the makelevel order + the new `place_branch` /
+   `mkportal`), `core/stairs.py` (the tolev resolution + the
+   go_stairs arms), `core/dungeon.py` (`branch_codes` + the two
+   remaining named SKIP rows: the knox reposition + the save-format
+   half), `core/worldgen.py` (the `_generated_level` dispatch + the
+   `_cavern_level` shape) and C's `create_maze` / `walkfrom` /
+   `mazexy` + `place_lregion` (`NetHack/src/mkmaze.c` -- the C
    `dlevel` table is the ground truth).  The level programs' templates
-   (for the part-2 wave's level selection):
+   (for the phase-9 waves' level selection):
    `core/levels/wizstrt.py` / `wizloca.py` / `wizgoal.py` /
    `wizfila.py` / `wizfilb.py` (the Wave-181 quest shapes -- the
-   ALL-single-init map files, the `replace_terrain` cloud gates, the
-   irregular-ordinary room records + the secret-door contents
+   ALL-single-init map files, the `replace_terrain` cloud gates,
+   the irregular-ordinary room records + the secret-door contents
    callbacks, the no-init fillers),
    `core/levels/toustrt.py` / `touloca.py` / `tougoal.py` /
    `toufila.py` / `toufilb.py` (the Wave-180 quest shapes -- the
@@ -132,14 +120,11 @@ are in §3's file list.
    shape), `knox.py` (the percent gates + the irregular rooms),
    `soko11.py` (the place selection), `oracle.py` (the contents
    callback).  `core/des.py` and `core/splev.py` are the machinery
-   every program calls.  The Wiz- role's OWN machinery is NOT yet
-   surveyed -- read the five dat files first (§2's row-12 paragraph
-   names the two `replace_terrain` cloud gates).  The SURVEYED
-   standing skips that may surface: the `-loca` / `-goal` files'
-   `name=` personal object names (the standing oname skip), the
-   `appear_as` arm (the standing mimic skip, des.py) and the
-   `christen_monst` monster `name=` arm (the standing mon-nam skip,
-   des.py -- Wave 180's Tou- rows hit it).
+   every program calls.  The SURVEYED standing skips that may surface:
+   the `-loca` / `-goal` files' `name=` personal object names (the
+   standing oname skip), the `appear_as` arm (the standing mimic skip,
+   des.py) and the `christen_monst` monster `name=` arm (the standing
+   mon-nam skip, des.py).
 
 2. **The C clone is at `NetHack/src` relative to the workspace root**
    (`/Users/topik/llm_workspace/NetHack/src`); `rust__read_source_lines`
@@ -809,6 +794,25 @@ are in §3's file list.
   bat makemon kit drops land on the floor (the Wave-168 lesson);
   the count pin must budget them.
 
+- **The branch pairing rides the branch's OWN direction, and EVERY
+  staircase in that direction carries it (Wave 183):** the port's
+  `rebuild_stairs` cannot tell the branch stair from the regular one
+  on the tile alone (C's records know), so the tolev branch pairing
+  matches the staircase DIRECTION against the branch's (C 1737-1738:
+  `goes_up = end1_up` on end1, `!end1_up` on end2) -- every staircase
+  in that direction gets the pairing (the named divergence at the
+  site).  The first draft paired by LEVEL (every stair on a branch-end
+  level led to the other end) and the pin caught it; the direction
+  match is the C-faithful stand-in.
+
+- **`correct_branch_type`'s NO_END arms are DIRECTION-selected
+  (Wave 183):** C 445-448 reads `TBR_NO_UP: up ? BR_NO_END1 :
+  BR_NO_END2` and `TBR_NO_DOWN: up ? BR_NO_END2 : BR_NO_END1` -- the
+  first draft had the two arms MIRRORED (the docstring said so too);
+  the C read corrected it and the mutation check (the mirror) is
+  caught by the four-type pin.  Never write a direction-selected code
+  from intuition -- read the C arm.
+
 **Tooling (this environment)**
 
 - **`mypy_check__run_python` reads and writes workspace files**
@@ -924,6 +928,15 @@ are in §3's file list.
   working probe shape is `assert False, "\n".join(facts)` (the facts
   ride the failure message).  One probe test per level (the runner
   shows the FIRST failure only), keyword-run each.
+
+- **The sandbox's `list_files` / `read_text` read the WORKSPACE
+  ROOT, not the project (Wave 183):** `read_text("nethack_index/
+  symbols/dungeon.json")` works; `read_text("pyhack/...")` is the
+  project-relative form; `../nethack_index/...` is REFUSED ("path
+  outside project root").  The symbol index JSONs are `{"functions":
+  [{name, span, ...}]}` -- walk `d["functions"]` for a name -> span
+  lookup (the cheapest C-span source; grep line numbers are the JSON
+  line, not the C line).
 
 - **`filesystem__edit_file` MANGLED a fragment row TWICE in a row
   (Wave 180):** an edit whose oldText / newText differ only in a
@@ -1159,20 +1172,20 @@ are in §3's file list.
 
 ## 5. Next steps
 
-**THE NEXT WAVE IS PLAN-SPLEV PHASE 8 PART 2 -- THE BRANCH STAIRS /
-PORTALS.**  Phase 8 part 1 (the dungeon topology) LANDED in Wave 182
-(`core/dungeon.py` + `core/dungeon_data.py`); the branch STAIRS /
-portals (`place_branch` + mklev's branch-stair half; the
-`stway->tolev` writes) are the remaining half -- the four named skips
-in `core/dungeon.py` close when they land.  Row 12 (the Quest) is
-COMPLETE (the Healer through the Wizard, Waves 168-181).  The
-templates are `core/levels/wizstrt.py` / `wizloca.py` /
-`wizgoal.py` / `wizfila.py` / `wizfilb.py` (the Wave-181 quest shapes
--- the ALL-single-init map files, the `replace_terrain` cloud gates,
-the irregular-ordinary room records + the secret-door contents
-callbacks, the no-init fillers), `core/levels/toustrt.py` /
-`touloca.py` / `tougoal.py` / `toufila.py` / `toufilb.py` (the
-Wave-180 quest shapes -- the
+**THE NEXT WAVE IS PLAN-SPLEV PHASE 9 -- THE FILLERS AND MAZES**
+(`minefill.lua` / `hellfill.lua` the per-dungeon fillers,
+`LVLINIT_MAZE` -> `create_maze` / `walkfrom` / `mazexy` (mkmaze.c
+1316), `corrmaze`, the `mazewalk` API).  Phase 8 LANDED (part 1 Wave
+182: the topology; part 2 Wave 183: the branch stairs / portals --
+`place_branch` + `mkportal`, the stairway `tolev`, the tolev-driven
+`go_stairs`).  Row 12 (the Quest) is COMPLETE (the Healer through the
+Wizard, Waves 168-181).  The templates are `core/levels/wizstrt.py` /
+`wizloca.py` / `wizgoal.py` / `wizfila.py` / `wizfilb.py` (the
+Wave-181 quest shapes -- the ALL-single-init map files, the
+`replace_terrain` cloud gates, the irregular-ordinary room records +
+the secret-door contents callbacks, the no-init fillers),
+`core/levels/toustrt.py` / `touloca.py` / `tougoal.py` / `toufila.py`
+/ `toufilb.py` (the Wave-180 quest shapes -- the
 ALL-single-init map files (the per-FILE rule), the `historic=1` /
 `keep_default_invent=false` / `male=` / `female=` monster arms, the
 `type="ordinary"` room_not_needed regions, the trap loops + the
@@ -1199,10 +1212,10 @@ are the machinery every program calls.  `@register("<stem>")` keeps
 the dat stem VERBATIM (`Tou-strt`); the module name drops the hyphen
 (`toustrt.py`, the soko rule).
 
-**After phase 8 (PLAN-SPLEV §6 row 13, then phases 9-10):**
+**After phase 9 (PLAN-SPLEV §6 row 13, then phase 10):**
 
 - row 13 the Planes (out of scope);
-- phase 9 the fillers and mazes (`mazewalk` / the corrmaze walker).
+- phase 10 Sokoban / Gehennom / the Quest / the Planes.
 
 **Then ARCHITECTURE.md's remaining items:** the endgame surface and
 the gods (item 8); one home per C function (item 9: `core/weapon.py`'s

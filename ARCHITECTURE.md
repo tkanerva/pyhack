@@ -903,8 +903,8 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    / rnd_defensive_item / rnd_misc_item, wired into the m_initweap /
    m_initinv tails; four new ledger rows, the is_vampshifter disjunct
    a named divergence).
-7. **PLAN-SPLEV.md** -- **phases 1-7 + phase 8 part 1 LANDED
-   (Waves 149-182)**: the selection algebra, `core/selection.py` (the
+7. **PLAN-SPLEV.md** -- **phases 1-8 LANDED (Waves 149-183)**: the
+   selection algebra, `core/selection.py` (the
    26 `selvar.c` functions + the `nhlsel.c` API, the `TerrainType.MAX_TYPE`
    / `MATCH_WALL` wildcards); the map-fragment reader, the `char2typ`
    legend and the coordinate frame, `core/mapfrag.py`; `core/des.py`
@@ -915,15 +915,16 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    `core/dungeon.py` + `core/dungeon_data.py` (phase 8 part 1: the
    dungeon topology -- the `d_level` pair, the `Dungeon` / `TopoLevel`
    / `Branch` records, the placement walk, the accessors, the `In_*`
-   predicates).  What is left: phase 8 part 2 (the branch stairs /
-   portals -- `place_branch` + mklev's branch-stair half; the four
-   named skips in `core/dungeon.py`), phase 9 (`mazewalk` / the
-   corrmaze walker -- bigrm-10's + minend-3's + castle's named skip),
-   phase 10 (Sokoban / Gehennom / the Quest / the Planes), and the
-   §6 queue's rows 11-13 (Gehennom: 9 of 11 files need the mazegrid
-   init; the Quest: COMPLETE; the Planes).  The phase-0 gaps still
-   open: the 80x21 `Map` + console viewport (the generators still build
-   40x20), lighting, the full trap table.
+   predicates); the branch stairs / portals (phase 8 part 2, Wave 183:
+   `place_branch` + `mkportal` in `core/mklev.py`, the stairway
+   `tolev` + the tolev-driven `go_stairs` in `core/stairs.py`,
+   `branch_codes` in `core/dungeon.py`).  What is left: phase 9
+   (`mazewalk` / the corrmaze walker -- bigrm-10's + minend-3's +
+   castle's named skip), phase 10 (Sokoban / Gehennom / the Quest /
+   the Planes), and the §6 queue's rows 11-13 (Gehennom: 9 of 11
+   files need the mazegrid init; the Quest: COMPLETE; the Planes).
+   The phase-0 gaps still open: the 80x21 `Map` + console viewport
+   (the generators still build 40x20), lighting, the full trap table.
 8. **The endgame surface and the gods**: the Amulet, the planes, and
    the `core.stairs` win stand-in ("reach depth 20"; the old "all
    monsters cleared" arm is RETIRED -- reaching the bottom level is
