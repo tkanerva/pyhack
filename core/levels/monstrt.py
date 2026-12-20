@@ -24,10 +24,17 @@ Lua -> Python notes:
     xstart = 2 + ((78 - 2 - 76) // 2) = 2 -> EVEN -> the Wave-158
     odd-bump -> 3; ystart = 2 + ((20 - 2 - 20) // 2) = 2 + (-1) = 1
     (PYTHON FLOOR DIVISION of a negative -- 1 is ODD, no bump).  The
-    final origin is (3, 1) by the hand derivation, but the MEASURED
-    origin is (1, 1) (the probe: the xstart lands on the 77-wide frame
-    -- the lspo_map clamping arm).  Every Lua coordinate is
-    FRAGMENT-RELATIVE.
+    origin is (3, 1) -- the hand derivation, and the same origin the
+    byte-identical Pri-strt fragment gets.
+
+    Wave 185: row 15 (0-based 14) carried a STRAY ``|`` (``|..|----``
+    where the dat has ``|..----``), which made the fragment 77 wide.
+    That is a C-parity bug twice over: ``mapfrag_fromstr``'s wid
+    becomes 77, so C's truncating ``2 + ((78 - 2 - 77) / 2)`` = 2
+    (the odd-bump -> 3) whereas the port's floor division answered
+    1, and the whole fragment sat two columns left.  The byte-exact
+    pin (tests/test_quest_mon.py, the tests/_dat_tmp copy) is the
+    guard that catches it.  Every Lua coordinate is FRAGMENT-RELATIVE.
 
   - The registry key KEEPS the dat stem's case (``Mon-strt``); the
     module name drops the hyphen (the soko rule): monstrt.
@@ -90,7 +97,7 @@ _MAP_ROWS = (
     "..................---..|..........|......|...|...|.....|....................",
     "....................|..|..........|..|+-----+---+---+--|....................",
     "....................|..|..........|..|.................|....................",
-    "....................|..|------------..|--+-----+-----+--|....................",
+    "....................|..------------..|--+-----+-----+--|....................",
     "....................|................|.....|.....|.....|....................",
     "....................------------------------------------....................",
     "............................................................................",

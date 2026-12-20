@@ -65,7 +65,7 @@ _SEED = b"probe"
 # rn2(2) draws of the random monsters / traps move the pick's landing
 # square between seeds -- the two-seed guard against the masked pick
 # (the Wave-173 / 174 lessons).
-_GOAL_PICK = {b"a": (41, 9), b"probe": (40, 12)}
+_GOAL_PICK = {b"a": (40, 12), b"probe": (41, 9)}
 
 # the Mitre of Holiness: C's id "helm of brilliance" resolves through
 # the port's name walk to MEASURED otyp 96 (the probe).
@@ -451,47 +451,53 @@ def test_loca_nondiggable():
 
 
 def test_goal_pick_seed_a():
-    """Seed b"a": math.random(1,2) -> the SECOND place square,
-    fragment (13,7) -> absolute (41,9): the Mitre of Holiness (a
-    blessed +0 crystal-helmet strip, eroded=-1 -> oerodeproof -- the
+    """Seed b"a": math.random(1,2) -> the FIRST place square,
+    fragment (13,7) -> absolute (40,12): the Mitre of Holiness
+    (a blessed +0 crystal-helmet strip, eroded=-1 -> oerodeproof -- the
     oname standing skip), Nalzok on the picked square; the up stair at
     fragment (20,5) -> absolute (47,10)."""
     w, _des = _build(prigoal, b"a")
-    assert _GOAL_PICK[b"a"] == (41, 9)
+    assert _GOAL_PICK[b"a"] == (40, 12)
     # the Mitre is the crystal helmet ON THE PICKED SQUARE (a random
     # class-'[' object elsewhere may also be one -- the position is
     # the pin).
-    mitre = [i for i in _items(w) if i.otyp == _MITRE_OTYP and i.pos == (41, 9)]
+    mitre = [i for i in _items(w) if i.otyp == _MITRE_OTYP and i.pos == (40, 12)]
     assert len(mitre) == 1
     assert mitre[0].spe == 0
     assert mitre[0].blessed and not mitre[0].cursed
     assert mitre[0].oerodeproof
     nal = [m for m in _mons(w) if m.name == "Nalzok"]
     assert len(nal) == 1
-    assert nal[0].pos == (41, 9)
+    assert nal[0].pos == (40, 12)
     up = [s for s in w.stairs if s.up]
     assert up[0].pos == (47, 10)
 
 
 def test_goal_pick_seed_probe():
-    """Seed b"probe": the FIRST place square, fragment (14,4) ->
-    absolute (40,12) -- the two-seed guard against the masked
+    """Seed b"probe": the SECOND place square, fragment (14,4) ->
+    absolute (41,9) -- the two-seed guard against the masked
     ``math.random`` pick (the Wave-173 / 174 lessons)."""
     w, _des = _build(prigoal)
-    assert _GOAL_PICK[b"probe"] == (40, 12)
-    mitre = [i for i in _items(w) if i.otyp == _MITRE_OTYP and i.pos == (40, 12)]
+    assert _GOAL_PICK[b"probe"] == (41, 9)
+    mitre = [i for i in _items(w) if i.otyp == _MITRE_OTYP and i.pos == (41, 9)]
     assert len(mitre) == 1
     nal = [m for m in _mons(w) if m.name == "Nalzok"]
-    assert nal[0].pos == (40, 12)
+    assert nal[0].pos == (41, 9)
 
 
 def test_goal_objects_traps_and_crowd():
     """The Mitre + the fourteen random objects = fifteen floor items;
     the four fire traps + the two random traps = six; the sixteen
-    human zombies, the two 'Z' (ZOMBIE) class rows (18 mlet-ZOMBIE
-    total), the nine wraiths + the closing 'W' (WRAITH) row (the seeded
-    'W' draw is itself a wraith -- 10 wraiths / 10 mlet-WRAITH total).
-    """
+    human zombies, the two 'Z' (ZOMBIE) class rows, the eight wraiths
+    and the closing 'W' (WRAITH) row.
+
+    The seeded draws: the first 'Z' row answers a kobold zombie and the
+    second finds every square taken (create_monster's enexto fails and
+    C's makemon answers NULL for an occupied square without MM_ADJACENTOK
+    -- sp_lev.c 1977-1978 + makemon.c 1193-1200), so mlet-ZOMBIE is 17;
+    the 'W' row answers a barrow wight (WRAITH class), so mlet-WRAITH
+    is 9 with 8 wraiths by name.  The Wave-185 fix corrected the dat's
+    eight wraith rows (the port had nine)."""
     w, _des = _build(prigoal)
     assert len(_items(w)) == 15
     assert len(w.traps) == 6
@@ -499,19 +505,20 @@ def test_goal_objects_traps_and_crowd():
     zoms = [m for m in _mons(w) if m.name == "human zombie"]
     assert len(zoms) == 16
     wr = [m for m in _mons(w) if m.name == "wraith"]
-    assert len(wr) == 10
+    assert len(wr) == 8
+    assert [m for m in _mons(w) if m.name == "barrow wight"]
     zm = [
         m
         for m in _mons(w)
         if m.mdata is not None and m.mdata.mlet == int(MonsterClass.ZOMBIE)
     ]
-    assert len(zm) == 18
+    assert len(zm) == 17
     wm = [
         m
         for m in _mons(w)
         if m.mdata is not None and m.mdata.mlet == int(MonsterClass.WRAITH)
     ]
-    assert len(wm) == 10
+    assert len(wm) == 9
 
 
 def test_goal_unlit_region():
@@ -527,7 +534,7 @@ def test_goal_unlit_region():
         for x in range(w.map.width)
         if int(w.map.tile_at((x, y)).lit)
     )
-    assert lit == 561
+    assert lit == 503
 
 
 # ------------------------------------------------------------

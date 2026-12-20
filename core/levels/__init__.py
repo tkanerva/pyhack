@@ -116,7 +116,7 @@ def build_level(world: World, map_: Map, rng: Any, name: str = "bigrm-1") -> Des
         pristrt,
         rogfila,
         rogfilb,
-        rogoal,
+        roggoal,
         rogloca,
         rogstrt,
         samfila,

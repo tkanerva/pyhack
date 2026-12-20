@@ -126,9 +126,9 @@ _CAPTIVES: Tuple[Tuple[str, int, int, bool, bool], ...] = (
 _CAPTIVE_NAMES = {"rogue": "Pug", "wizard": "Newt"}
 
 _RANDOM_TRAPS = 6
-_B_CLASS_ROWS = 12
+_B_CLASS_ROWS = 11
 _I_CLASS_ROWS = 7
-_VAMPIRE_BATS = 7
+_VAMPIRE_BATS = 8
 
 
 def _shape(des: "Des") -> None:

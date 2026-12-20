@@ -2,7 +2,8 @@
 
 The Tourist's quest filler level B: the DOUBLE ``level_init`` mines
 shell (the same parameter set as -fila -- NO ``lit``, C's BOOL_RANDOM;
-the first solidfill DROPPED with a note), the coordinate-less up /
+the first solidfill's own rn2(2) draw is kept, the Wave-185 fix), the
+coordinate-less up /
 down stairs, the eleven random objects, the four random traps and the
 crowd: the ``peaceful=0`` soldier + captain pair, the two ``H`` + the
 ``C`` class rows and the closing ``"s"`` STRING row (the SPIDER class).
@@ -10,8 +11,9 @@ crowd: the ``peaceful=0`` soldier + captain pair, the two ``H`` + the
 Lua -> Python notes:
 
   - The dat file calls des.level_init TWICE (solidfill fg=" " first,
-    then the mines init); the port DROPS the first with a note (the
-    Wave-172 double-init lesson).
+    then the mines init).  C runs BOTH, and the first is NOT free:
+    splev_initlev 2992-2993 resolves its omitted ``lit`` with rn2(2).
+    The port runs the call too (the Wave-185 fix).
 
   - The mines init carries NO ``lit`` field -- the Wave-172 lesson.
 
@@ -51,9 +53,9 @@ def _shape(des: "Des") -> None:
 def build(des: "Des") -> None:
     """The whole program: same calls, same order as dat/Tou-filb.lua."""
     # C: des.level_init({ style = "solidfill", fg = " " });  -- the
-    # FIRST of the file's two level_init calls; the second (mines) is
-    # the observable shape and overwrites this fill, so the port drops
-    # it (the named divergence, the Cav-fila pattern).
+    # FIRST of the file's two level_init calls (Wave 185: the port used
+    # to drop it; its rn2(2) lit draw is not free).
+    D.level_init(des, style="solidfill", fg=" ")
     D.level_flags(des, "mazelevel", "noflip")
     # The mines init (the file's second level_init -- NO lit field:
     # C's BOOL_RANDOM draw, the Wave-172 lesson).

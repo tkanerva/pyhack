@@ -11,9 +11,13 @@ the quest leader + the inventory callback, the artefacts, the traps,
 the object / monster counts, the class-glyph rows, and the two
 fillers' six-room shape.
 
-Every fragment origin is MEASURED (the Wave-174 probe): Mon-strt's
-76x20 fragment centres at (1, 1) -- the xstart lands on the 77-wide
-frame (the lspo_map clamping, NOT the (3,1) hand-derivation);
+Every fragment origin is MEASURED (the Wave-174 probe, re-measured in
+the Wave-185 fix): Mon-strt's 76x20 fragment centres at (3, 1) -- the
+hand derivation is right (xstart = 2 + ((78 - 2 - 76) / 2) = 2 -> the
+odd bump -> 3; ystart = 2 + ((20 - 2 - 20) / 2) = 1 -> odd, no bump).
+The Wave-174 (1, 1) reading came from a 77-wide transcription (an extra
+`|` on row 15), which ALSO shifted the whole fragment two columns
+left; the byte-exact pin against the dat is the guard.
 Mon-loca's 76x21 at (3, 0); Mon-goal's 26x11 at (27, 5).  The
 coordinate pins DERIVE from the actual frame rectangle (the
 oracle / Wave-158 rule); all three programs read the PROGRAM-ONLY
@@ -54,8 +58,9 @@ from core.types import (
 
 TMP = Path(__file__).resolve().parent / "_dat_tmp"
 
-# the three fragment origins: MEASURED (the Wave-174 probe).
-_ORIGINS = {"strt": (1, 1), "loca": (3, 0), "goal": (27, 5)}
+# the three fragment origins: MEASURED (the Wave-174 probe, re-measured
+# after the Wave-185 Mon-strt fragment fix: (3, 1), the hand derivation).
+_ORIGINS = {"strt": (3, 1), "loca": (3, 0), "goal": (27, 5)}
 
 # the seed the rng-dependent pins use (the probe seed)
 _SEED = b"probe"
@@ -150,9 +155,9 @@ def test_fragment_byte_exact(mod, name):
     ids=["strt", "loca", "goal"],
 )
 def test_fragment_origin(mod, key):
-    """The three fragment origins, MEASURED (the probe's dump; the
-    Mon-strt (1,1) / Mon-loca (3,0) arms are the clamping surprises
-    the hand-derivation missed)."""
+    """The three fragment origins, MEASURED (the probe's dump).
+    Mon-strt's (3,1) is the hand derivation and Pri-strt's (3,1) (the
+    same 76x20 fragment); Mon-loca (3,0) is the y-clamp arm."""
     _w, des = _build(mod)
     assert (des.frame.xstart, des.frame.ystart) == _ORIGINS[key]
 
@@ -166,10 +171,10 @@ def test_loca_fragment_is_76x21():
 
 
 def test_strt_fragment_width():
-    """Mon-strt's fragment is 76 wide (the xstart lands on the 77-wide
-    frame -- measured, not derived)."""
+    """Mon-strt's fragment is 76 wide, 20 tall -- the same 76x20 keep as
+    Pri-strt's (the two dat files' fragments are byte-identical)."""
     _w, des = _build(monstrt)
-    assert (des.frame.xsize, des.frame.ysize) == (77, 20)
+    assert (des.frame.xsize, des.frame.ysize) == (76, 20)
 
 
 # ------------------------------------------------------------
@@ -178,25 +183,28 @@ def test_strt_fragment_width():
 
 
 def test_strt_stair_and_lregion():
-    """The down stair at fragment (52,9) -> absolute (53,10); the branch
-    levregion at fragment (5,4) -> absolute (6,5)."""
+    """The down stair at fragment (52,9) -> absolute (55,10); the branch
+    levregion at fragment (5,4) -> absolute (8,5)."""
     w, des = _build(monstrt)
     down = [s for s in w.stairs if not s.up]
     assert len(down) == 1
-    assert down[0].pos == (53, 10)
+    assert down[0].pos == (55, 10)
     branch = [r for r in des.map.lregions if r.rtype == LevelRegionType.LR_BRANCH]
     assert len(branch) == 1
-    assert branch[0].inarea == (6, 5, 6, 5)
+    assert branch[0].inarea == (8, 5, 8, 5)
     assert branch[0].in_islev is False
 
 
 def test_strt_forest_gates():
     """The two replace_terrain gates: region (0,0)-(10,19) -> absolute
-    x 1..11 at chance 10 and (65,0)-(75,19) -> absolute 66..76 at 10.
-    The seeded tree counts per band (14 / 16) and NO tree between the
-    bands (the gate rectangles are the only TREE writers)."""
+    x 3..13 at chance 10 and (65,0)-(75,19) -> absolute 68..78 at 10.
+    The seeded per-band counts (left x<=11: 12, right x>=66: 16) plus
+    the two middle trees (12,9) / (12,16) -- the left gate's region
+    (absolute x 3..13) overshoots the x<=11 band by exactly those two
+    squares (the Pri-strt pin, byte-identical fragment and seed)."""
     w, _des = _build(monstrt)
     left = right = middle = 0
+    midtrees = []
     for y in range(w.map.height):
         for x in range(w.map.width):
             if w.map.tile_at((x, y)).typ != TerrainType.TREE:
@@ -207,23 +215,25 @@ def test_strt_forest_gates():
                 right += 1
             else:
                 middle += 1
-    assert (left, right, middle) == (14, 16, 0)
+                midtrees.append((x, y))
+    assert (left, right, middle) == (12, 16, 2)
+    assert midtrees == [(12, 9), (12, 16)]
 
 
 def test_strt_temple_region_and_altar():
-    """The temple table row (NO filled): room (25,7)-(34,14); the
-    unaligned altar at fragment (28,9) -> absolute (29,10) with the
+    """The temple table row (NO filled): room (27,7)-(36,14); the
+    unaligned altar at fragment (28,9) -> absolute (31,10) with the
     AM_NONE mask (the player must align it)."""
     w, _des = _build(monstrt)
     temples = [r for r in w.map.rooms if r.rtype == RoomType.TEMPLE]
     assert len(temples) == 1
     assert (temples[0].lx, temples[0].ly, temples[0].hx, temples[0].hy) == (
-        25,
+        27,
         7,
-        34,
+        36,
         14,
     )
-    tile = w.map.tile_at((29, 10))
+    tile = w.map.tile_at((31, 10))
     assert tile.typ == TerrainType.ALTAR
     assert tile.altarmask == 0
     # the dat row carries NO ``filled``: the temple room's needfill
@@ -232,30 +242,30 @@ def test_strt_temple_region_and_altar():
 
 
 def test_strt_doors():
-    """The eighteen doors: fragment (18,9) -> absolute (19,10) DOOR
+    """The eighteen doors: fragment (18,9) -> absolute (21,10) DOOR
     locked (the map's '+' square -- C's door-orientation follow-through
     re-orientates it; the pin is the mask, not the terrain),
-    (34,9) -> (35,10) closed, (52,5) -> (53,6) closed."""
+    (34,9) -> (37,10) closed, (52,5) -> (55,6) closed."""
     w, _des = _build(monstrt)
-    tile = w.map.tile_at((19, 10))
+    tile = w.map.tile_at((21, 10))
     assert tile.typ in (TerrainType.DOOR, TerrainType.SDOOR)
     assert tile.door_mask & DoorMask.LOCKED
-    tile = w.map.tile_at((35, 10))
+    tile = w.map.tile_at((37, 10))
     assert tile.typ in (TerrainType.DOOR, TerrainType.SDOOR)
     assert tile.door_mask & DoorMask.CLOSED
-    tile = w.map.tile_at((53, 6))
+    tile = w.map.tile_at((55, 6))
     assert tile.typ in (TerrainType.DOOR, TerrainType.SDOOR)
     assert tile.door_mask & DoorMask.CLOSED
 
 
 def test_strt_quest_leader():
-    """The Grand Master at fragment (28,10) -> absolute (29,11),
+    """The Grand Master at fragment (28,10) -> absolute (31,11),
     carrying his robe (spe 6) through the inventory callback (the
     dat file's own comment: NO treasure chest)."""
     w, _des = _build(monstrt)
     leader = [m for m in _mons(w) if m.name == "Grand Master"]
     assert len(leader) == 1
-    assert leader[0].pos == (29, 11)
+    assert leader[0].pos == (31, 11)
     inv = {O(i.otyp).name: i for i in leader[0].inventory}
     assert inv["ROBE"].spe == 6
     chests = [it for it in _items(w) if it.otyp == int(O.CHEST)]
@@ -265,54 +275,54 @@ def test_strt_quest_leader():
 def test_strt_guards():
     """The eight abbot guards at their pinned squares (the positional
     des.monster form): fragment x 32..33, y 07..12 -> absolute
-    (33..34, 8..13)."""
+    (35..36, 8..13)."""
     w, _des = _build(monstrt)
     abbot = sorted(m.pos for m in _mons(w) if m.name == "abbot")
     assert abbot == [
-        (33, 8),
-        (33, 9),
-        (33, 12),
-        (33, 13),
-        (34, 8),
-        (34, 9),
-        (34, 12),
-        (34, 13),
+        (35, 8),
+        (35, 9),
+        (35, 12),
+        (35, 13),
+        (36, 8),
+        (36, 9),
+        (36, 12),
+        (36, 13),
     ]
 
 
 def test_strt_floodfill_picks():
     """The spacelocs picks: TWO dart traps at the EXACT seeded
-    ``spacelocs:rndcoord(1)`` squares (absolute (17,18) / (24,1) --
+    ``spacelocs:rndcoord(1)`` squares (absolute (19,18) / (26,1) --
     the removeit METHOD form), then the eight earth elementals and the
     four xorns on their own seeded picks.  The removal chain is the
     pin: neutering removeit re-draws from the undiminished selection
     and the whole position list moves."""
     w, _des = _build(monstrt)
     darts = sorted(t.pos for t in w.traps.values() if t.trap_type.name == "DART_TRAP")
-    assert darts == [(17, 18), (24, 1)]
+    assert darts == [(19, 18), (26, 1)]
     ee = sorted(m.pos for m in _mons(w) if m.name == "earth elemental")
     assert ee == [
-        (2, 19),
-        (7, 12),
-        (10, 8),
-        (51, 2),
-        (59, 1),
-        (63, 19),
-        (71, 8),
-        (73, 4),
+        (19, 7),
+        (24, 3),
+        (44, 2),
+        (47, 1),
+        (58, 3),
+        (70, 13),
+        (74, 13),
+        (76, 17),
     ]
     xorns = sorted(m.pos for m in _mons(w) if m.name == "xorn")
-    assert xorns == [(14, 16), (57, 16), (72, 7), (73, 3)]
+    assert xorns == [(11, 14), (13, 2), (40, 20), (71, 20)]
 
 
 def test_strt_pinned_objects():
     """The spinach tin (quantity 2) at fragment (29,9) -> absolute
-    (30,10) and the food rations (quantity 4) at fragment (46,4) ->
-    absolute (47,5)."""
+    (32,10) and the food rations (quantity 4) at fragment (46,4) ->
+    absolute (49,5)."""
     w, _des = _build(monstrt)
     tins = [i for i in _items(w) if i.otyp == int(O.TIN)]
     assert len(tins) == 1
-    assert tins[0].pos == (30, 10)
+    assert tins[0].pos == (32, 10)
     assert tins[0].quan == 2
     # the montype arm's observable (C's tin/spinach nonpmobj arm,
     # sp_lev.c 3683-3688 via _montype_fields): the spinach tin is
@@ -321,13 +331,13 @@ def test_strt_pinned_objects():
     assert tins[0].corpsenm == -1
     rations = [i for i in _items(w) if i.otyp == int(O.FOOD_RATION)]
     assert len(rations) == 1
-    assert rations[0].pos == (47, 5)
+    assert rations[0].pos == (49, 5)
     assert rations[0].quan == 4
 
 
 def test_strt_traps_and_nondiggable():
     """Six traps total (the two darts + the four random); the
-    non_diggable wall area(18,3)-(55,16) -> absolute (19,4)-(56,17):
+    non_diggable wall area(18,3)-(55,16) -> absolute (21,4)-(58,17):
     532 squares."""
     w, _des = _build(monstrt)
     assert len(w.traps) == 6
@@ -340,7 +350,7 @@ def test_strt_traps_and_nondiggable():
     assert len(nd) == 532
     xs = [x for x, _ in nd]
     ys = [y for _, y in nd]
-    assert (min(xs), max(xs), min(ys), max(ys)) == (19, 56, 4, 17)
+    assert (min(xs), max(xs), min(ys), max(ys)) == (21, 58, 4, 17)
 
 
 # ------------------------------------------------------------
@@ -350,13 +360,14 @@ def test_strt_traps_and_nondiggable():
 
 def test_loca_stairs():
     """The coordinate-less stairs: the up stair at the seeded
-    (42,15), the down at (58,6) (the (−1,−1) random arm -- the
-    Wave-172 Cav-goal shape, pinned EXACTLY)."""
+    (53,12), the down at (15,16) (the (-1,-1) random arm -- the
+    Wave-172 Cav-goal shape, pinned EXACTLY).  The Wave-185 init fix
+    (solidfill, not the invented mines init) moved the stream."""
     w, _des = _build(monloca)
     up = [s for s in w.stairs if s.up]
     down = [s for s in w.stairs if not s.up]
-    assert up[0].pos == (42, 15)
-    assert down[0].pos == (58, 6)
+    assert up[0].pos == (53, 12)
+    assert down[0].pos == (15, 16)
 
 
 def test_loca_tin_and_engraving():
@@ -368,12 +379,11 @@ def test_loca_tin_and_engraving():
     # the seeded random objects can carry a plain tin too -- the
     # PROGRAM's tin is the one at the pick square, carrying the
     # Elbereth engraving (the dat's own anti-xorn marker).  The
-    # ``selection.negate()`` pick is ABSOLUTE and the seeded pick
-    # (1,18) falls OUTSIDE the fragment (xstart 3): its
-    # cvt_to_relcoord pair (-2,18) carries a negative x, which C's
-    # get_location (1225-1256) reads as the RANDOM-location arm --
-    # the faithful landing is the map corner (78,20) (MEASURED).
-    tins = [i for i in _items(w) if i.otyp == int(O.TIN) and i.pos == (78, 20)]
+    # ``selection.negate()`` pick is an ABSOLUTE square of the
+    # negated mapchar filter (the whole map's '.' squares, which under
+    # the dat's solidfill ' ' is just the fragment's floor); the seeded
+    # pick is (10,19) (MEASURED).
+    tins = [i for i in _items(w) if i.otyp == int(O.TIN) and i.pos == (10, 19)]
     assert len(tins) == 1
     assert tins[0].quan == 2
     assert tins[0].blessed
@@ -383,7 +393,7 @@ def test_loca_tin_and_engraving():
         for x in range(w.map.width)
         if engr_at(w.map, x, y) is not None
     ]
-    assert engrs == [(78, 20, "Elbereth")]
+    assert engrs == [(10, 19, "Elbereth")]
 
 
 def test_loca_objects_traps_and_crowd():
@@ -415,6 +425,23 @@ def test_loca_nondiggable():
     xs = [x for x, _ in nd]
     ys = [y for _, y in nd]
     assert (min(xs), max(xs), min(ys), max(ys)) == (3, 78, 0, 20)
+
+
+def test_loca_is_a_solidfill_shell():
+    """The dat's ONLY level_init is ``solidfill fg=" "`` (STONE): the
+    level is rock with the 76x21 fragment laid on it.  The Wave-174
+    port had invented a ``mines fg="L" bg="."`` init here (a lava
+    cavern around the fragment); the Wave-185 fix restored the dat's
+    call.  The MEASURED tile census pins it: 547 STONE squares (the
+    columns outside the fragment), NO LAVAPOOL / POOL at all."""
+    w, _des = _build(monloca)
+    counts: dict = {}
+    for row in w.map.tiles:
+        for tile in row:
+            counts[tile.typ.name] = counts.get(tile.typ.name, 0) + 1
+    assert counts.get("STONE") == 547
+    assert counts.get("LAVAPOOL", 0) == 0
+    assert counts.get("POOL", 0) == 0
 
 
 # ------------------------------------------------------------

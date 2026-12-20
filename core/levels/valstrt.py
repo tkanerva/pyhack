@@ -175,13 +175,14 @@ def build(des: "Des") -> None:
 
     # Lava pools surrounded by water (C's comment; the chars are the
     # mapfrag legend: "P" the POOL ring, "L" the LAVAPOOL interior).
-    # The ring write is UNOBSERVABLE (the Wave-178 masked fact): the
-    # solidfill "I" init runs AFTER it and overwrites every square --
-    # C's own order leaves the same nothing.
+    # C's order: the solidfill ran BEFORE these writes, so the POOL /
+    # LAVAPOOL squares SURVIVE everywhere the fragment does not cover
+    # (the Wave-185 fix: the port used to re-run the solidfill here --
+    # through ``_shape`` -- which wiped them).
     D.terrain(des, pools.clone().grow(des.rng, W_ANY), "P")
     D.terrain(des, pools, "L")
 
-    _shape(des)
+    D.map_(des, _MAP)
 
     # Dungeon Description
     D.region(des, _area(des, 0, 0, 75, 19), "lit")

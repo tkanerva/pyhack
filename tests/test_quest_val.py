@@ -330,21 +330,21 @@ def test_loca_objects_traps():
     items = _items(w)
     assert len(items) == 15
     assert sorted(it.pos for it in items) == [
-        (25, 9),
-        (26, 6),
-        (32, 12),
-        (32, 14),
-        (34, 11),
-        (35, 9),
-        (35, 11),
-        (36, 10),
-        (39, 12),
-        (40, 12),
-        (41, 14),
-        (44, 10),
-        (48, 8),
-        (52, 14),
-        (54, 9),
+        (25, 5),
+        (28, 11),
+        (32, 13),
+        (35, 13),
+        (36, 9),
+        (38, 7),
+        (38, 7),
+        (38, 12),
+        (41, 7),
+        (42, 14),
+        (47, 8),
+        (48, 14),
+        (50, 11),
+        (52, 10),
+        (57, 9),
     ]
     assert len(w.traps) == 6
     fires = [t for t in w.traps.values() if t.trap_type == TrapType.FIRE_TRAP]
@@ -352,41 +352,42 @@ def test_loca_objects_traps():
 
 
 def test_loca_crowd():
-    """The twenty-nine-monster crowd: the seventeen fire ants at their
-    pinned squares, the two ``{class="H"}`` rows (the SEEDED draws
-    land on two stone giants -- BOTH GIANT class), the ``"a"`` row
-    (the SEEDED soldier ant -- ANT class) and the nine
-    ``peaceful=0`` fire giants at their seeded squares."""
+    """The twenty-six-monster crowd: the fire ants at their pinned
+    squares (16 of the 17 rows placed -- one random placement found
+    every square taken and C's makemon answers NULL for an occupied
+    square), the two ``{class="H"}`` rows (the SEEDED draws land on a
+    stone giant + an ettin -- BOTH GIANT class), the ``"a"`` row
+    (the SEEDED giant ant -- ANT class) and the seven ``peaceful=0``
+    fire giants at their seeded squares.  The Wave-185 fix restored
+    the dat's seven fire-giant rows (the port had nine)."""
     w, _des = _build(valloca)
-    assert len(_mons(w)) == 29
+    assert len(_mons(w)) == 26
     ants = sorted(m.pos for m in _mons(w) if m.name == "fire ant")
     assert ants == [
-        (23, 12),
-        (25, 6),
-        (26, 6),
-        (26, 9),
-        (27, 17),
-        (28, 14),
-        (30, 9),
-        (30, 13),
-        (31, 15),
+        (21, 8),
+        (21, 11),
+        (27, 14),
+        (29, 15),
+        (30, 15),
+        (33, 14),
         (33, 15),
-        (34, 7),
-        (37, 10),
-        (43, 8),
-        (44, 7),
-        (51, 5),
-        (52, 14),
-        (54, 11),
+        (36, 15),
+        (37, 9),
+        (40, 7),
+        (44, 12),
+        (45, 7),
+        (46, 15),
+        (49, 13),
+        (52, 9),
+        (52, 10),
     ]
     giants = _class_mons(w, MonsterClass.GIANT)
-    assert len(giants) == 11  # the nine fire giants + the two 'H' rows
-    assert sorted(m.name for m in giants) == ["fire giant"] * 9 + [
-        "stone giant",
+    assert len(giants) == 9  # the seven fire giants + the two 'H' rows
+    assert sorted(m.name for m in giants) == ["ettin"] + ["fire giant"] * 7 + [
         "stone giant",
     ]
     antclass = _class_mons(w, MonsterClass.ANT)
-    assert sorted(m.name for m in antclass) == ["fire ant"] * 17 + ["soldier ant"]
+    assert sorted(m.name for m in antclass) == ["fire ant"] * 16 + ["giant ant"]
     assert all(not m.mpeaceful for m in giants)
 
 
@@ -424,8 +425,8 @@ def test_goal_replace_terrain_and_stair():
     position lists move; the seed b"probe" / b"a" pins are the
     two-seed guard against the constant-clearing mutation)."""
     for seed, room in (
-        (_SEED, 15),
-        (b"a", 15),
+        (_SEED, 26),
+        (b"a", 19),
     ):
         w, _des = _build(valgoal, seed)
         up = [s for s in w.stairs if s.up]
@@ -445,9 +446,9 @@ def test_goal_drawbridges():
     (40,5) dir south (the wall square one step SOUTH) and the
     southern (17,14) -> (40,17) dir north (one step NORTH, the DOOR
     square of the open state).  The states are SEEDED: seed b"probe"
-    rolls BOTH bridges OPEN (DRAWBRIDGE_DOWN x2), seed b"a" rolls
-    BOTH CLOSED (DRAWBRIDGE_UP x2) -- the southern row's
-    ``percent(75)`` gate took its open arm for b"probe"."""
+    rolls BOTH bridges CLOSED (DRAWBRIDGE_UP x2), seed b"a" rolls the
+    southern one OPEN and the northern one CLOSED -- the Wave-185
+    init fix (the solidfill's own rn2(2) draw) moved the stream."""
     w, _des = _build(valgoal)
     down = sorted(
         (x, y)
@@ -455,8 +456,7 @@ def test_goal_drawbridges():
         for x in range(w.map.width)
         if w.map.tile_at((x, y)).typ == TerrainType.DRAWBRIDGE_DOWN
     )
-    assert down == [(40, 5), (40, 17)]
-    w, _des = _build(valgoal, b"a")
+    assert down == []
     up = sorted(
         (x, y)
         for y in range(w.map.height)
@@ -464,6 +464,21 @@ def test_goal_drawbridges():
         if w.map.tile_at((x, y)).typ == TerrainType.DRAWBRIDGE_UP
     )
     assert up == [(40, 5), (40, 17)]
+    w, _des = _build(valgoal, b"a")
+    down = sorted(
+        (x, y)
+        for y in range(w.map.height)
+        for x in range(w.map.width)
+        if w.map.tile_at((x, y)).typ == TerrainType.DRAWBRIDGE_DOWN
+    )
+    assert down == [(40, 17)]
+    up = sorted(
+        (x, y)
+        for y in range(w.map.height)
+        for x in range(w.map.width)
+        if w.map.tile_at((x, y)).typ == TerrainType.DRAWBRIDGE_UP
+    )
+    assert up == [(40, 5)]
 
 
 def test_goal_orb_and_surtur():
@@ -487,30 +502,33 @@ def test_goal_traps():
     """The two pinned bear traps at fragment (13,8) / (21,8) ->
     absolute (36,11) / (44,11) (the random traps may roll MORE board
     traps -- the Wave-175 lesson: pin the PINNED squares) + the four
-    fire + the random board / trap rows = ten traps; the SEEDED random
+    fire + the random board / trap rows = nine traps; the SEEDED random
     draws rolled ONE MORE fire trap (five fire total -- the Wave-175
-    "a random draw can land on any class member" lesson)."""
+    "a random draw can land on any class member" lesson) and one
+    landmine."""
     w, _des = _build(valgoal)
     for pos in ((36, 11), (44, 11)):
         boards = [t for t in w.traps.values() if t.pos == pos]
         assert len(boards) == 1
         assert boards[0].trap_type.name == "SQKY_BOARD"
-    assert len(w.traps) == 10
-    assert len([t for t in w.traps.values() if t.trap_type == TrapType.FIRE_TRAP]) == 5
+    assert len(w.traps) == 9
+    assert len([t for t in w.traps.values() if t.trap_type == TrapType.FIRE_TRAP]) == 4
 
 
 def test_goal_crowd():
-    """The twenty-one-monster crowd: Lord Surtur, the five fire ants
-    at their seeded squares, the two ``"a"`` rows (the SEEDED draws
-    land on a giant ant + a killer bee -- BOTH ANT class), the ten
+    """The twenty-monster crowd: Lord Surtur, the four fire ants at
+    their seeded squares, the two ``"a"`` rows (the SEEDED draws land
+    on a giant ant + a killer bee -- BOTH ANT class), the ten
     positional ``peaceful=0`` fire giants at the x 10 / 24 columns
     (-> absolute 33 / 47, the y 6..10 rows -> 9..13) + the two random
     ones and the closing ``{class="H"}`` row (the SEEDED stone giant).
+    The Wave-185 fix restored the dat's four fire-ant rows (the port
+    had five).
     """
     w, _des = _build(valgoal)
-    assert len(_mons(w)) == 21
+    assert len(_mons(w)) == 20
     ants = sorted(m.pos for m in _mons(w) if m.name == "fire ant")
-    assert ants == [(23, 12), (26, 15), (27, 7), (31, 3), (40, 5)]
+    assert ants == [(35, 19), (44, 3), (49, 16), (56, 7)]
     giants = sorted(m.pos for m in _mons(w) if m.name == "fire giant")
     assert giants == [
         (33, 9),
@@ -518,8 +536,8 @@ def test_goal_crowd():
         (33, 11),
         (33, 12),
         (33, 13),
-        (37, 3),
-        (39, 19),
+        (36, 11),
+        (41, 7),
         (47, 9),
         (47, 10),
         (47, 11),
@@ -537,9 +555,8 @@ def test_goal_crowd():
         "fire ant",
         "fire ant",
         "fire ant",
-        "fire ant",
         "giant ant",
-        "killer bee",
+        "soldier ant",
     ]
 
 

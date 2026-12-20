@@ -664,12 +664,14 @@ def test_goal_captives():
 
 
 def test_goal_crowd():
-    """The crowd: the twelve ``B`` rows -> the SEEDED bats (four bat +
-    five giant bat) + the seven ``i`` rows -> the SEEDED imps (imp +
-    homunculus + manes + the tengu -- an IMP-class SEEDED draw) + the
-    seven vampire bats -- all hostile -- + the Dark One; 36 monsters
-    total (the BAT mlet count sees the vampire bats too -- the
-    Wave-180 class-sharing lesson)."""
+    """The crowd: the eleven ``B`` rows -> the SEEDED bats (six bat +
+    four giant bat) + the eight ``i`` rows -> the SEEDED imps (four
+    homunculus + imp + manes + two tengu -- IMP-class SEEDED draws) +
+    the eight vampire bats -- all hostile -- + the Dark One; 36
+    monsters total (the BAT mlet count sees the vampire bats too -- the
+    Wave-180 class-sharing lesson).  The Wave-185 fix restored the dat's
+    eleven 'B' rows and eight vampire bats (the port had twelve and
+    seven)."""
     w, _des = _build(wizgoal)
     assert len(_mons(w)) == 36
     bat_class = [
@@ -688,12 +690,11 @@ def test_goal_crowd():
             "giant bat",
             "giant bat",
             "giant bat",
-            "giant bat",
             # the raven's mlet rides the BAT block (the measured port
             # fact -- the strt siege pin's mirror).
             "raven",
         ]
-        + ["vampire bat"] * 7
+        + ["vampire bat"] * 8
     )
     imp_class = [
         m for m in _mons(w) if m.mdata is not None and m.mdata.mlet == int(IMP)
@@ -704,8 +705,8 @@ def test_goal_crowd():
         "homunculus",
         "homunculus",
         "imp",
-        "imp",
         "manes",
+        "tengu",
         "tengu",
     ]
     vamps = sorted(m.pos for m in _mons(w) if m.name == "vampire bat")
@@ -714,6 +715,7 @@ def test_goal_crowd():
         (26, 14),
         (27, 5),
         (30, 8),
+        (32, 5),
         (32, 10),
         (47, 7),
         (56, 7),

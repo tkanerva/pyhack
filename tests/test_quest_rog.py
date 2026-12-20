@@ -1,7 +1,7 @@
 """PLAN-SPLEV phase 7, §6 row 12: the Rogue's quest levels.
 
 The pins for ``dat/Rog-strt.lua`` / ``Rog-loca.lua`` / ``Rog-goal.lua``
-(``core/levels/rogstrt.py`` / ``rogloca.py`` / ``rogoal.py``) and the
+(``core/levels/rogstrt.py`` / ``rogloca.py`` / ``roggoal.py``) and the
 two room fillers ``Rog-fila.lua`` / ``Rog-filb.lua``
 (``rogfila.py`` / ``rogfilb.py``): the registry, the fragments'
 byte-exactness (through the Lua copies under ``tests/_dat_tmp/``), the
@@ -35,7 +35,7 @@ from core.levels import LEVELS, build_level
 from core.levels import (
     rogfila,
     rogfilb,
-    rogoal,
+    roggoal,
     rogloca,
     rogstrt,
 )  # noqa: F401  (the registry pin)
@@ -115,7 +115,7 @@ def test_registry_carries(name):
 
 @pytest.mark.parametrize(
     "mod,name",
-    [(rogstrt, "Rog-strt.lua"), (rogloca, "Rog-loca.lua"), (rogoal, "Rog-goal.lua")],
+    [(rogstrt, "Rog-strt.lua"), (rogloca, "Rog-loca.lua"), (roggoal, "Rog-goal.lua")],
 )
 @pytest.mark.skipif(
     not (TMP / "Rog-strt.lua").exists(),
@@ -145,7 +145,7 @@ def test_fragment_byte_exact(mod, name):
 
 
 @pytest.mark.parametrize(
-    "mod", [rogstrt, rogloca, rogoal], ids=["strt", "loca", "goal"]
+    "mod", [rogstrt, rogloca, roggoal], ids=["strt", "loca", "goal"]
 )
 def test_fragment_origin(mod):
     """The three fragment origins, MEASURED: all three 76x21 fragments
@@ -156,7 +156,7 @@ def test_fragment_origin(mod):
 
 def test_fragment_sizes():
     """All three fragments are 76 wide, 21 tall."""
-    for mod in (rogstrt, rogloca, rogoal):
+    for mod in (rogstrt, rogloca, roggoal):
         _w, des = _build(mod)
         assert (des.frame.xsize, des.frame.ysize) == (76, 21)
 
@@ -447,7 +447,7 @@ def test_goal_stair_up_levregion():
     ``region_islev=1`` -- the region corners stay LEVEL coordinates
     (1,0,15,20) while the exclude corners go through the frame
     ((1,18) -> (4,18), (4,20) -> (7,20))."""
-    _w, des = _build(rogoal)
+    _w, des = _build(roggoal)
     up = [r for r in des.map.lregions if r.rtype == int(LevelRegionType.LR_UPSTAIR)]
     assert len(up) == 1
     assert up[0].inarea == (1, 0, 15, 20)
@@ -461,7 +461,7 @@ def test_goal_master_key_and_tin():
     (41,10) with the Master Assassin on the SAME square, and the
     chameleon tin (corpsenm = MEASURED chameleon 327) at fragment
     (26,12) -> absolute (29,12)."""
-    w, _des = _build(rogoal)
+    w, _des = _build(roggoal)
     key = [it for it in _items(w) if it.otyp == _MASTER_KEY_OTYP and it.pos == (41, 10)]
     assert len(key) == 1
     assert key[0].blessed and not key[0].cursed
@@ -480,7 +480,7 @@ def test_goal_trap_and_objects():
     lesson: pin the PINNED square, not the class count), the fourteen
     random objects + the key + the tin = sixteen floor items, and
     eleven random traps (twelve trap squares total)."""
-    w, _des = _build(rogoal)
+    w, _des = _build(roggoal)
     pit = [t for t in w.traps.values() if t.pos == (40, 7)]
     assert len(pit) == 1
     assert pit[0].trap_type.name == "SPIKED_PIT"
@@ -493,7 +493,7 @@ def test_goal_crowd_and_sharks():
     leprechauns + the two 'l' rows (19 leprechaun-class), seven
     guardian nagas + three 'N' rows (10 naga-class), five chameleons
     and the four POSITIONAL shark guards (the exact seeded squares)."""
-    w, _des = _build(rogoal)
+    w, _des = _build(roggoal)
     assert len(_mons(w)) == 39
     lepr = [m for m in _mons(w) if m.name == "leprechaun"]
     assert len(lepr) == 19
@@ -514,7 +514,7 @@ def test_goal_crowd_and_sharks():
 def test_goal_lit_and_nondiggable():
     """The lit region row's seeded 1596 lit squares + the
     whole-fragment non_diggable wall (1596 squares)."""
-    w, _des = _build(rogoal)
+    w, _des = _build(roggoal)
     lit = sum(
         1
         for y in range(w.map.height)

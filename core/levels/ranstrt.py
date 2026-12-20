@@ -1,8 +1,9 @@
 """``dat/Ran-strt.lua`` hand-ported (PLAN-SPLEV.md §6 row 12, option D).
 
 The Ranger's quest START level: the DOUBLE ``level_init`` (the first
-solidfill DROPPED with a note, the second -- mines -- IS the observable
-shape) + the ``chance=5`` forest ``replace_terrain`` scatter, the
+solidfill, the second -- mines -- IS the observable shape; both run
+-- the Wave-185 fix) + the ``chance=5`` forest ``replace_terrain``
+scatter, the
 76x21 fragment (the besieged forest clearing; the ``halign="left",
 valign="center"`` TABLE form -- the file's own quirk, C's 6204-6205 /
 6224-6234 arms), the lit whole-fragment area, the branch levregion
@@ -16,13 +17,11 @@ centaurs + the two ``peaceful=0`` scorpions.
 
 Lua -> Python notes:
 
-  - The dat file calls des.level_init TWICE (solidfill fg="." first,
-    then the mines init).  C runs both (lspo_level_init 3846-3885 just
-    re-fills); the SECOND (mines) is the observable shape, so the port
-    DROPS the first solidfill call with a note -- the named divergence
-    (the Wave-172 double-init lesson; the Kni-strt shape -- the
-    HANDOFF's per-role survey said Ran-strt does NOT carry the pair,
-    the survey was wrong: read the dat file itself).
+  - The dat file calls des.level_init TWICE (the solidfill first, then
+    the mines init).  C runs BOTH, and the first is NOT free:
+    splev_initlev 2992-2993 resolves its omitted ``lit`` with rn2(2).
+    The port runs the call too (the Wave-185 fix); the SECOND (mines)
+    is the observable shape and overwrites the first fill.
 
   - The fragment is 76 wide, 21 tall (MEASURED against the dat file --
     the byte comparison; the Lua's [[...]] leading newline is dropped
@@ -180,14 +179,13 @@ def _shape(des: "Des") -> None:
 @register("Ran-strt")
 def build(des: "Des") -> None:
     """The whole program: same calls, same order as dat/Ran-strt.lua."""
-    D.level_flags(des, "mazelevel", "noteleport", "hardfloor", "arboreal")
     # C: des.level_init({ style = "solidfill", fg = "." });  -- the
-    # FIRST of the file's two level_init calls; the second (mines) is
-    # the observable shape and overwrites this fill, so the port drops
-    # it (the named divergence, the Cav-fila pattern).  C still sets
-    # splev_init_present (3862) -- the map's halign="left" arm reads it
-    # (6205); the port's map_ reads its own init_present, set by the
-    # mines init below, so the frame math is kept.
+    # FIRST of the file's two level_init calls (Wave 185: the port used
+    # to drop it; its rn2(2) lit draw is not free).  splev_init_present
+    # is set (3862) -- the map's halign="left" arm reads it (6205) --
+    # and it is set either way by the mines init below.
+    D.level_init(des, style="solidfill", fg=".")
+    D.level_flags(des, "mazelevel", "noteleport", "hardfloor", "arboreal")
     # The mines init (the file's second level_init).
     D.level_init(
         des,
@@ -210,7 +208,7 @@ def build(des: "Des") -> None:
         chance=5,
     )
 
-    _shape(des)
+    D.map_(des, _MAP, halign="left", valign="center")
 
     # Dungeon Description
     D.region(des, _area(des, 0, 0, 40, 20), "lit")

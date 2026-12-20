@@ -20,11 +20,9 @@ count sees it too -- pin the SEEDED name lists).
 
 Lua -> Python notes:
 
-  - The dat file calls des.level_init TWICE (solidfill fg=" " first,
-    then the mines init).  C runs both (lspo_level_init 3846-3885);
-    the SECOND (mines) is the observable shape, so the port DROPS the
-    first solidfill call with a note -- the named divergence (the
-    Wave-172 double-init lesson).
+  - The dat file calls des.level_init ONCE (solidfill fg=" ") -- no
+    mines init at all (the Wave-185 fix: the port had run a mines init
+    twice and never the solidfill).
 
   - The fragment is 55 wide, 20 tall (MEASURED against the dat file --
     every row padded to 55 columns; the source keeps the rows
@@ -102,16 +100,7 @@ _SNAKE_ROWS = 2
 
 def _shape(des: "Des") -> None:
     """The map-only prefix (the probe's measurement shape)."""
-    D.level_init(
-        des,
-        style="mines",
-        fg=".",
-        bg=".",
-        smoothed=True,
-        joined=False,
-        lit=1,
-        walled=False,
-    )
+    D.level_init(des, style="solidfill", fg=" ")
     D.map_(des, _MAP)
 
 
@@ -119,24 +108,12 @@ def _shape(des: "Des") -> None:
 def build(des: "Des") -> None:
     """The whole program: same calls, same order as dat/Ran-loca.lua."""
     # C: des.level_init({ style = "solidfill", fg = " " });  -- the
-    # FIRST of the file's two level_init calls; the second (mines) is
-    # the observable shape and overwrites this fill, so the port drops
-    # it (the named divergence, the Cav-fila pattern).
+    # file's ONLY level_init (the Wave-185 fix: the port ran a mines
+    # init twice instead).
+    D.level_init(des, style="solidfill", fg=" ")
     D.level_flags(des, "mazelevel", "hardfloor")
-    # The mines init (the file's second level_init).
-    D.level_init(
-        des,
-        style="mines",
-        fg=".",
-        bg=".",
-        smoothed=True,
-        joined=False,
-        lit=1,
-        walled=False,
-    )
 
-    _shape(des)
-
+    D.map_(des, _MAP)
     # Dungeon Description
     D.region(des, _area(des, 0, 0, 54, 19), "lit")
     # Stairs

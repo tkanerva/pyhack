@@ -5,6 +5,109 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 185: the quest-role verification FIXES (3945 green + 51 skipped)
+
+**Why:** the previous session's audit of Waves 168-174 (the six quest
+roles Hea / Arc / Bar / Cav / Kni / Mon) against `../NetHack/src` +
+`../NetHack/dat` found transcription and C-parity problems.  This wave
+fixes them -- and the same classes of bug the re-scan turned up in the
+later role waves (175-181).
+
+**What landed:**
+
+- **`core/levels/monstrt.py` -- the 77-wide fragment.** Row 15 carried
+  a stray `|` (`|..|----` where `dat/Mon-strt.lua` has `|..----`), so
+  the fragment measured 77 columns: the whole level sat two columns
+  left (never the `(3,1)` of the hand derivation).  Fixed; the
+  origin is (3,1), the same as the byte-identical Pri-strt fragment.
+  All the Mon-strt coordinate pins re-measured (the stair (55,10), the
+  branch levregion (8,5), the temple (27,7)-(36,14), the leader
+  (31,11), the floodfill picks, the tin (32,10), the rations (49,5)
+  and the non_diggable (21,4)-(58,17)).
+- **`core/levels/heagoal.py` -- one SNAKE-class monster short.** The
+  dat has TEN `{class="S", peaceful=0}` rows; `_MONSTERS` said 9.
+  Fixed (+ the new `test_goal_class_rows` pin: the SNAKE count is
+  EXACTLY 10, all hostile, 32 monsters in all).
+- **The DROPPED first `des.level_init`.** 24 dat files call
+  `level_init` twice (solidfill, then mines).  The port dropped the
+  solidfill as "the named divergence" -- but C's `splev_initlev`
+  2992-2993 resolves the omitted `lit` with `rn2(2)`, so the port's
+  stream was offset by one draw at the very start of those levels.
+  The port now runs the call in all 24: barfila / barfilb / cavfila /
+  cavfilb / heafila / heafilb / heagoal / healoca / knifila / knifilb /
+  kniloca / knistrt / prigoal / priloca / ranfila / ranfilb / ranstrt /
+  samfila / toufila / toufilb / valfila / valfilb / valgoal / valloca
+  -- plus the DOUBLE-INIT bugs below.
+- **Three more `level_init` divergences the re-scan found:**
+  - `monloca` invented a `mines fg="L" bg="."` init (the dat has ONE
+    `solidfill fg=" "`): the level was a lava cavern around the
+    fragment instead of rock.  Fixed (+ `test_loca_is_a_solidfill_shell`).
+  - `valgoal` / `valloca` / `ranstrt` called `_shape(des)` (which
+    re-runs `level_init`) on top of their own `level_init`: the MINES
+    init ran TWICE and the solidfill never.  `ranloca` ran a mines
+    init twice with no solidfill at all; `valstrt` ran the solidfill
+    twice (which also wiped the ice-pool terrain writes the dat
+    makes AFTER its init).
+  - Fixed: every quest program's `level_init` sequence now matches its
+    dat's, call for call (verified by a probe over all 65 files).
+- **The monster / object / trap COUNT audit** (the probe: spy the
+  `des.monster` / `des.object_` / `des.trap` calls, expand the dats'
+  `for` loops): six more transcription errors --
+  - `healoca`: `_MONSTERS` was an ENUMERATION read as counts
+    (`("rabid rat", 1) ... ("rabid rat", 8)`) -- 36 rabid rats for the
+    dat's 8 (also 15 giant eels for 5, 3 electric eels for 2, 3 sharks
+    for 2, three `";"` rows for two).
+  - `ranfila`: `_FOREST_CENTAURS = 2`, the dat has 3.
+  - `prigoal`: `_WRAITHS = 9`, the dat has 8.
+  - `valgoal`: `_FIRE_ANTS = 5`, the dat has 4; `_RANDOM_TRAPS = 3`,
+    the dat has 2.
+  - `valloca`: `_FIRE_GIANTS = 9`, the dat has 7.
+  - `wizgoal`: `_B_CLASS_ROWS = 12` (11), `_VAMPIRE_BATS = 7` (8).
+- **`core/des.py`: `map_`'s centring now uses C's TRUNCATING division**
+  (`_cdiv`) instead of Python's floor `//` -- the two diverge exactly
+  when the numerator is negative (a fragment wider than
+  `x_maze_max - 2`: C answers 2 + ((78 - 2 - 77) / 2) = 2 -> the odd
+  bump -> 3, floor division answers 1).  NEW pin
+  `test_map_centring_uses_cs_truncating_division`.
+- **Tests re-grounded** (the seeded pins the RNG shift moved): the
+  Mon-strt monotonic shifts, the Hea-goal S count, the Kni warhorse
+  loop / knight levels / POOL counts, the Pri goal pick (the two
+  seeds swapped), the Ran / Val / Tou / Wiz crowds and tile counts.
+  Suite **3945 green + 51 skipped**; mypy clean, flake8 + black clean.
+- **The byte-exact guard re-armed for the run**: all 83 dat copies (the
+  65 quest dats + the 18 earlier ones: castle / knox / medusa / sanctum
+  / soko / tut / valley) were restored to `tests/_dat_tmp/`, so every
+  fragment pin RAN -- **3996 passed, ZERO skips** (they had been
+  skipping since Wave 175 -- which is how the 77-wide Mon-strt slipped
+  in).  The copies are back in `.trash/_dat_tmp_w185/` afterwards (the
+  repo does not carry the dat files -- the Wave-157 rule): the
+  committed tree runs 3945 green + 51 skipped.
+- **Three stray TRACKED dat copies removed**: `tests/_dat_tmp/Pri-strt.lua` /
+  `Pri-loca.lua` / `Pri-goal.lua` had been committed in Wave 175 (the
+  only dat files ever in the repo -- the other twelve roles' copies
+  were never tracked, and the three themselves lack the final newline
+  the dat has).  Deleted: the Wave-157 rule is that the repo does not
+  carry the NetHack dat files, so the three Pri byte-exact gates now
+  skip like the other 36 (the skipif reason says exactly that).
+- **`core/levels/rogoal.py` -> `roggoal.py`** (the Wave-170 naming
+  rule): the dat stem `Rog-goal` minus the hyphen is `roggoal` -- the
+  Wave-179 module had a single `g`.  Renamed + the 16 reference sites
+  rewritten (the module docstring, `core/levels/__init__.py`,
+  `tests/test_quest_rog.py`, CHANGES, HANDOFF).  A sweep of every
+  level module's `@register` name against its filename finds no other
+  deviation.
+
+**Lessons:**
+
+- a fragment's `wid` is load-bearing (`lspo_map`'s centring): a stray
+  character is not a cosmetic typo, it moves the whole level;
+- the byte-exact `tests/_dat_tmp/` pins must be RUN, not skipped -- a
+  skipped guard is no guard;
+- `level_init` is never free: the omitted `lit` draws `rn2(2)`;
+- a `(name, n)` tuple means COUNT -- an enumerated `(name, 1..n)` list
+  multiplies the spawn;
+- C's `/` truncates, Python's `//` floors.
+
 ## Wave 184: PLAN-SPLEV phase 9 — the fillers and mazes (3964 green)
 
 **Why:** the phase-9 wave — C's maze machinery: `create_maze` /
@@ -702,7 +805,7 @@ Priest set, with the Rogue's own fragment / leader / crowd quirks.
 **What landed:**
 
 - **Five level programs** — `core/levels/rogstrt.py` / `rogloca.py` /
-  `rogoal.py` / `rogfila.py` / `rogfilb.py`, registered under
+  `roggoal.py` / `rogfila.py` / `rogfilb.py`, registered under
   `Rog-strt` … `Rog-goal`:
   - rogstrt: the single solidfill `level_init` (NO double init — the
     Rogue's -strt is the Pri-strt shape), the 76x21 fragment (origin
@@ -731,7 +834,7 @@ Priest set, with the Rogue's own fragment / leader / crowd quirks.
     six random traps, the seventeen leprechaun + 'l' (LEPRECHAUN
     class) + seven guardian naga + three 'N' (NAGA class) + five
     chameleon crowd, every row with the dat's explicit `peaceful=0`.
-  - rogoal: the single solidfill init, the 76x21 fragment, the
+  - roggoal: the single solidfill init, the 76x21 fragment, the
     **`region_islev=1` stair-up levregion** (the surveyed Rogue
     quirk — the region corners stay LEVEL coordinates (1,0,15,20)
     while the exclude corners go through the frame), the pinned

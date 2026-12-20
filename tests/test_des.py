@@ -662,6 +662,20 @@ def test_map_cleared_tile_fields():
     assert not tile.edge
 
 
+def test_map_centring_uses_cs_truncating_division():
+    """C's ``/`` truncates toward ZERO, Python's ``//`` floors -- and
+    the centring numerator goes negative for a fragment wider than
+    ``x_maze_max - 2`` (sp_lev.c 6211).  A 77-wide fragment on the
+    80-column map (x_maze_max 78): C answers 2 + ((78 - 2 - 77) / 2)
+    = 2 + 0 = 2 -> the odd bump -> 3; floor division would answer
+    2 + (-1) = 1 (the Wave-185 Mon-strt lesson: a 77-wide
+    transcription sat two columns left)."""
+    d = _des(80, 21)
+    wide = "\n".join("." * 77 for _ in range(3))
+    D.map_(d, wide)
+    assert (d.frame.xstart, d.frame.xsize) == (3, 77)
+
+
 # ------------------------------------------------------------
 # reset_level (lspo_reset_level 6002-6020)
 # ------------------------------------------------------------

@@ -18,9 +18,11 @@ Lua -> Python notes:
     derive).  Every Lua coordinate is FRAGMENT-RELATIVE.
 
   - The dat file calls des.level_init TWICE (solidfill fg="P" first,
-    then mines -- the upstream "lit field" pattern).  C runs both;
-    the SECOND (mines) is the observable shape, so the port DROPS the
-    first with a note -- the named divergence (the Hea-loca pattern).
+    then mines -- the upstream "lit field" pattern).  C runs BOTH,
+    and the first is not free: splev_initlev 2992-2993 resolves its
+    omitted ``lit`` with rn2(2) (the port keeps the call and the draw
+    -- the Wave-185 fix).  The SECOND (mines) is the observable shape
+    and overwrites the first fill.
 
   - The Cyclops (PM_CYCLOPS) is OUTSIDE the port's player-type raise
     range (archeologist..wizard -- des.py 2613), so it goes through
@@ -62,7 +64,7 @@ PPP..................................PPP.
 # C: the siege crowd, in the Lua's order (the Cyclops at the artefact
 # square, the three rabid rats, the two "r" rows, the six giant eels,
 # the two electric eels, the two sharks, the ";" row, the five "D"
-# rows, the nine "S" rows).
+# rows, the ten "S" rows).
 _MONSTERS = (
     ("rabid rat", 3),
     ("r", 2),
@@ -71,7 +73,7 @@ _MONSTERS = (
     ("shark", 2),
     (";", 1),
     ("D", 5),
-    ("S", 9),
+    ("S", 10),
 )
 
 
@@ -79,9 +81,11 @@ _MONSTERS = (
 def build(des: "Des") -> None:
     """The whole program: same calls, same order as dat/Hea-goal.lua."""
     # C: des.level_init({ style = "solidfill", fg = "P" });  -- the
-    # FIRST of the file's two level_init calls; the second (mines) is
-    # the observable shape and overwrites this fill, so the port drops
-    # it (the named divergence, the Hea-loca pattern).
+    # FIRST of the file's two level_init calls.  Its fill is overwritten
+    # by the mines init, but the call is NOT free: splev_initlev 2992-
+    # 2993 resolves the omitted ``lit`` with rn2(2), so C's stream has
+    # one draw here.  The port runs it (the Wave-185 fix).
+    D.level_init(des, style="solidfill", fg="P")
     D.level_flags(des, "mazelevel")
     # The mines init (the file's second level_init).
     D.level_init(

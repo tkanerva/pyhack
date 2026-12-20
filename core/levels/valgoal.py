@@ -11,16 +11,17 @@ non_diggable wall, the TWO drawbridge rows (the northern one
 the ``name=`` is C's oname -- the standing named skip) + the fourteen
 random objects, the two pinned bear traps + the four random fire
 traps + the random board / trap rows and the crowd: Lord Surtur on the
-orb's square, the five fire ants, the two ``a`` class rows, the ten
+orb's square, the four fire ants, the two ``a`` class rows, the ten
 positional ``peaceful=0`` fire giants + two random ones and the closing
 ``{class="H", peaceful=0}`` row.
 
 Lua -> Python notes:
 
-  - The dat file calls des.level_init TWICE (solidfill fg="L" first,
-    then the mines init).  C runs both; the SECOND (mines) is the
-    observable shape, so the port DROPS the first solidfill call with a
-    note -- the named divergence (the Wave-172 double-init lesson).
+  - The dat file calls des.level_init TWICE (the solidfill first, then
+    the mines init).  C runs BOTH, and the first is NOT free:
+    splev_initlev 2992-2993 resolves its omitted ``lit`` with rn2(2).
+    The port runs the call too (the Wave-185 fix); the SECOND (mines)
+    is the observable shape and overwrites the first fill.
 
   - The fragment is 35 wide, 17 tall (MEASURED against the dat file --
     the probe; the Lua's [[...]] leading newline is dropped -- the
@@ -101,9 +102,9 @@ _PINNED_TRAPS: Tuple[Tuple[int, int], ...] = (
 )
 
 _FIRE_TRAPS = 4
-_RANDOM_TRAPS = 3
+_RANDOM_TRAPS = 2
 _RANDOM_OBJECTS = 14
-_FIRE_ANTS = 5
+_FIRE_ANTS = 4
 _FIRE_GIANTS = 2
 
 
@@ -126,9 +127,9 @@ def _shape(des: "Des") -> None:
 def build(des: "Des") -> None:
     """The whole program: same calls, same order as dat/Val-goal.lua."""
     # C: des.level_init({ style = "solidfill", fg = "L" });  -- the
-    # FIRST of the file's two level_init calls; the second (mines) is
-    # the observable shape and overwrites this fill, so the port drops
-    # it (the named divergence, the Cav-fila pattern).
+    # FIRST of the file's two level_init calls (Wave 185: the port used
+    # to drop it -- and to run the mines init twice through _shape).
+    D.level_init(des, style="solidfill", fg="L")
     D.level_flags(des, "mazelevel", "icedpools")
     # The mines init (the file's second level_init).
     D.level_init(
@@ -142,7 +143,7 @@ def build(des: "Des") -> None:
         walled=False,
     )
 
-    _shape(des)
+    D.map_(des, _MAP)
 
     # Dungeon Description
     D.region(des, _area(des, 0, 0, 34, 16), "lit")

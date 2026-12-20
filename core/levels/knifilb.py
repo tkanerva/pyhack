@@ -5,8 +5,9 @@ The Knight's quest filler level B: the same mines fill as Kni-fila with
 quasits, the ``{class="i"}`` INVISIBLE class row, three ochre jellies).
 
 Lua -> Python notes: the file is Kni-fila's shape with the counts
-changed -- the double ``level_init`` (the first solidfill dropped with a
-note), the coordinate-less stairs, the ``peaceful=0`` on every monster
+changed -- the double ``level_init`` (both calls run: the solidfill's
+omitted ``lit`` draws rn2(2), the Wave-185 fix), the coordinate-less
+stairs, the ``peaceful=0`` on every monster
 row, and the ``{class="i"}`` class-glyph row (the ``class_=`` kwarg).
 """
 
@@ -36,9 +37,12 @@ _TRAPS = 4
 def build(des: "Des") -> None:
     """The whole program: same calls, same order as dat/Kni-filb.lua."""
     # C: des.level_init({ style = "solidfill", fg = "." });  -- the
-    # FIRST of the file's two level_init calls; the second (mines) is
-    # the observable shape and overwrites this fill, so the port drops
-    # it (the named divergence, the Hea-fila / Cav-fila pattern).
+    # FIRST of the file's two level_init calls.  C's fill is
+    # overwritten by the mines init, but the call is NOT free:
+    # splev_initlev 2992-2993 resolves the omitted ``lit`` with
+    # rn2(2), so C's stream has one draw here.  The port runs
+    # the call (the Wave-185 fix).
+    D.level_init(des, style="solidfill", fg=".")
     D.level_flags(des, "mazelevel", "noflip")
     # The mines init (the file's second level_init).
     D.level_init(

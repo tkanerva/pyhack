@@ -682,9 +682,10 @@ def test_fila_shape():
     coordinate-less stairs, the seven random objects, the four traps,
     the five ``peaceful=0`` soldiers + the ``H`` row's SEEDED draw (a
     stone giant) + the ``C`` row's SEEDED draw (a plains centaur --
-    the CENTAUR class, NOT the spider) + the three dwarves (BOTH
-    percent(50) gates OPEN on the probe seed, peaceful, each carrying
-    its species kit)."""
+    the CENTAUR class, NOT the spider) + the dwarf (the dwarf gate
+    rolled FALSE on the probe seed; the rock-troll gate rolled TRUE
+    and gave the pair) -- every percent(50) NPC is peaceful and
+    carries its species kit."""
     w, _des = _build(toufila)
     assert len(w.stairs) == 2
     assert len(w.traps) == 4
@@ -695,10 +696,13 @@ def test_fila_shape():
     assert len([m for m in mons if m.name == "stone giant"]) == 1
     assert len([m for m in mons if m.name == "plains centaur"]) == 1
     dwarves = [m for m in mons if m.name == "dwarf"]
-    assert len(dwarves) == 3
+    assert len(dwarves) == 1
     assert all(m.mpeaceful for m in dwarves)
     assert all(m.inventory for m in dwarves)
-    assert all(not m.mpeaceful for m in mons if m.name != "dwarf")
+    trolls = [m for m in mons if m.name == "rock troll"]
+    assert len(trolls) == 2
+    assert all(m.mpeaceful for m in trolls)
+    assert all(not m.mpeaceful for m in mons if m.name not in ("dwarf", "rock troll"))
     assert _lit(w) == 0
 
 
@@ -706,9 +710,10 @@ def test_filb_shape():
     """Tou-filb: the mines double-init shape (the seeded roll lit the
     level UNLIT), the coordinate-less stairs, the eleven random
     objects + the ``C`` row's kit drop (the floor count 12), the four
-    traps and the crowd (the soldier + the two captains + the two
-    ``H`` rows' SEEDED draws -- stone giants + the ``s`` STRING row's
-    SEEDED draw -- a centipede, the SPIDER class; ALL hostile)."""
+    traps and the crowd (the soldier + the two captains + the ``H``
+    rows' SEEDED draws -- a stone giant + a hill giant + the ``s``
+    STRING row's SEEDED draw -- a cave spider, the SPIDER class + the
+    ``C`` row's centaur-class plains centaur; ALL hostile)."""
     w, _des = _build(toufilb)
     assert len(w.stairs) == 2
     assert len(w.traps) == 4
@@ -717,11 +722,13 @@ def test_filb_shape():
     assert len(mons) == 7
     assert len([m for m in mons if m.name == "soldier"]) == 1
     assert len([m for m in mons if m.name == "captain"]) == 2
-    assert len([m for m in mons if m.name == "stone giant"]) == 2
+    assert len([m for m in mons if m.name == "stone giant"]) == 1
+    assert len([m for m in mons if m.name == "hill giant"]) == 1
+    assert len([m for m in mons if m.name == "plains centaur"]) == 1
     spider_class = [
         m for m in mons if m.mdata is not None and m.mdata.mlet == int(SPIDER)
     ]
-    assert sorted(m.name for m in spider_class) == ["centipede"]
+    assert sorted(m.name for m in spider_class) == ["cave spider"]
     # the ``C`` row's draw is a CENTAUR-class plains centaur: 'C' is
     # the SPIDER glyph (the port's DEFCHARS, the Wave-179 measurement)
     # but the SEEDED mkclass draw landed on the CENTAUR class -- the

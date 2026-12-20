@@ -471,8 +471,8 @@ def test_fila_shape():
 
 
 def test_filb_shape():
-    """Bar-filb: the mines fill (walled=true, bg ' ' -- the 412 HWALL /
-    73 VWALL shell around 593 ROOM squares), the 11 random objects,
+    """Bar-filb: the mines fill (walled=true, bg ' ' -- the 441 HWALL /
+    76 VWALL shell around 593 ROOM squares), the 11 random objects,
     the four traps, and the seven ogres + 'O' + three rock trolls +
     the closing 'T' class row."""
     w, _des = _build(barfilb)
@@ -482,9 +482,9 @@ def test_filb_shape():
     assert len(_mlet(w, MonsterClass.OGRE)) >= 8
     assert len(_mlet(w, MonsterClass.TROLL)) >= 4
     assert all(not m.mpeaceful for m in _mons(w))
-    assert _tilecount(w, TerrainType.HWALL) == 412
-    assert _tilecount(w, TerrainType.VWALL) == 73
-    assert _tilecount(w, TerrainType.ROOM) == 593
+    assert _tilecount(w, TerrainType.HWALL) == 441
+    assert _tilecount(w, TerrainType.VWALL) == 76
+    assert _tilecount(w, TerrainType.ROOM) == 568
 
 
 # ------------------------------------------------------------

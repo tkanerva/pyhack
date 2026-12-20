@@ -647,6 +647,17 @@ class Des:
         return sp_coord_pack(x, y)
 
 
+def _cdiv(a: int, b: int) -> int:
+    """C's integer division: truncates toward ZERO (Python's ``//``
+    floors).  The distinction is live wherever the numerator can be
+    negative -- lspo_map's centring arithmetic when a fragment is wider
+    than ``x_maze_max - 2`` (C: 2 + ((78 - 2 - 77) / 2) = 2, the odd
+    bump -> 3; Python's floor division answers 1 and the fragment sits
+    two columns left -- the Wave-185 Mon-strt lesson)."""
+    q = abs(a) // abs(b)
+    return q if (a >= 0) == (b >= 0) else -q
+
+
 def _xy_or_coord(params: Dict[str, Any]) -> Tuple[int, int]:
     """C: get_table_xy_or_coord (3188-3205) -- the x= / y= pair, or a
     coord= pair; (-1, -1) when neither is given (the random arm)."""
@@ -1746,21 +1757,22 @@ def map_(des: Des, *args: Any, **params: Any) -> Selection:
         des.frame.xsize = mf.wid
         des.frame.ysize = mf.hei
     else:
-        # C: 6201-6235 -- the halign / valign arm
+        # C: 6201-6235 -- the halign / valign arm (the divisions are
+        # C's TRUNCATING ``/``: _cdiv, not Python's floor ``//``).
         if lr == SPLEV_LEFT:
             des.frame.xstart = 1 if des.init_present else 3
         elif lr == SPLEV_H_LEFT:
-            des.frame.xstart = 2 + ((des.frame.x_maze_max - 2 - mf.wid) // 4)
+            des.frame.xstart = 2 + _cdiv(des.frame.x_maze_max - 2 - mf.wid, 4)
         elif lr == SPLEV_CENTER:
-            des.frame.xstart = 2 + ((des.frame.x_maze_max - 2 - mf.wid) // 2)
+            des.frame.xstart = 2 + _cdiv(des.frame.x_maze_max - 2 - mf.wid, 2)
         elif lr == SPLEV_H_RIGHT:
-            des.frame.xstart = 2 + ((des.frame.x_maze_max - 2 - mf.wid) * 3 // 4)
+            des.frame.xstart = 2 + _cdiv((des.frame.x_maze_max - 2 - mf.wid) * 3, 4)
         elif lr == SPLEV_RIGHT:
             des.frame.xstart = des.frame.x_maze_max - mf.wid - 1
         if tb == _TOP:
             des.frame.ystart = 3
         elif tb == SPLEV_CENTER:
-            des.frame.ystart = 2 + ((des.frame.y_maze_max - 2 - mf.hei) // 2)
+            des.frame.ystart = 2 + _cdiv(des.frame.y_maze_max - 2 - mf.hei, 2)
         elif tb == _BOTTOM:
             des.frame.ystart = des.frame.y_maze_max - mf.hei - 1
         if not (des.frame.xstart % 2):

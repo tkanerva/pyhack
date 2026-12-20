@@ -463,9 +463,9 @@ def test_fila_shape():
     assert all(not m.mpeaceful for m in mons)
     assert len(_mlet(w, MonsterClass.HUMANOID)) == 6
     assert len(_mlet(w, MonsterClass.GIANT)) == 1
-    assert _tilecount(w, TerrainType.HWALL) == 441
-    assert _tilecount(w, TerrainType.VWALL) == 76
-    assert _tilecount(w, TerrainType.ROOM) == 568
+    assert _tilecount(w, TerrainType.HWALL) == 413
+    assert _tilecount(w, TerrainType.VWALL) == 67
+    assert _tilecount(w, TerrainType.ROOM) == 601
 
 
 def test_filb_shape():
@@ -481,9 +481,9 @@ def test_filb_shape():
     assert all(not m.mpeaceful for m in mons)
     assert len(_mlet(w, MonsterClass.HUMANOID)) == 6
     assert len(_mlet(w, MonsterClass.GIANT)) == 2
-    assert _tilecount(w, TerrainType.HWALL) == 441
-    assert _tilecount(w, TerrainType.VWALL) == 76
-    assert _tilecount(w, TerrainType.ROOM) == 568
+    assert _tilecount(w, TerrainType.HWALL) == 413
+    assert _tilecount(w, TerrainType.VWALL) == 67
+    assert _tilecount(w, TerrainType.ROOM) == 601
 
 
 # ------------------------------------------------------------

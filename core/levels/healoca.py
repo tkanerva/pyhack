@@ -20,13 +20,13 @@ Lua -> Python notes:
     (The xstart arithmetic: 2 + ((78 - 2 - 31) // 2) = 24 -> EVEN ->
     bump -> 25 -- the port's x_maze_max is 78, not 76.)
 
-  - The dat file calls des.level_init TWICE (solidfill first, then
-    mines -- the upstream "kludge to init the level as a lit field"
-    pattern, the Kni-strt shape).  C runs both (lspo_level_init 3846-
-    3885 just re-fills); the SECOND (mines) is the observable shape
-    (mkmap through core.mkmap), so the port DROPS the first solidfill
-    call with a note -- the named divergence (a solidfill fill that
-    mkmap immediately overwrites).
+  - The dat file calls des.level_init TWICE (the solidfill first, then
+    the mines init -- the upstream "lit field" pattern; the Wave-172
+    double-init lesson).  C runs BOTH, and the first is NOT free:
+    splev_initlev 2992-2993 resolves its omitted ``lit`` with rn2(2)
+    (lspo_level_init 3870 defaults a missing lit to BOOL_RANDOM).  The
+    port runs the call too (the Wave-185 fix); the SECOND (mines) is
+    the observable shape and overwrites the first fill.
 
   - The 1-char ``{class="r"}`` / ``{class=";"}`` / ``{class="D"}`` /
     ``{class="S"}`` rows are the CLASS glyph form (the Wave-163 arm):
@@ -69,29 +69,22 @@ _DOORS = (
 
 # C: the underwater siege crowd, in the Lua's order (the eight rabid
 # rats, the "r" row, the five giant eels, the two electric eels, the
-# kraken, the two sharks, the ";" row, the five "D" rows, the nine
-# "S" rows).
+# kraken, the two sharks, the two ";" rows, the five "D" rows, the
+# nine "S" rows).
+#
+# Wave 185: this tuple was transcribed as ``("rabid rat", 1), ("rabid
+# rat", 2), ... ("rabid rat", 8)`` -- an ENUMERATION read as COUNTS, so
+# the build spawned 1+2+...+8 = 36 rabid rats instead of the dat's 8
+# (and 15 giant eels for 5, 3 electric eels for 2, 3 sharks for 2, three
+# ";" rows for two).  The tuple is (name, COUNT) like every other level
+# program's; the byte-exact dat is the judge.
 _MONSTERS = (
-    ("rabid rat", 1),
-    ("rabid rat", 2),
-    ("rabid rat", 3),
-    ("rabid rat", 4),
-    ("rabid rat", 5),
-    ("rabid rat", 6),
-    ("rabid rat", 7),
     ("rabid rat", 8),
     ("r", 1),
-    ("giant eel", 1),
-    ("giant eel", 2),
-    ("giant eel", 3),
-    ("giant eel", 4),
     ("giant eel", 5),
-    ("electric eel", 1),
     ("electric eel", 2),
     ("kraken", 1),
-    ("shark", 1),
     ("shark", 2),
-    (";", 1),
     (";", 2),
     ("D", 5),
     ("S", 9),
@@ -102,9 +95,12 @@ _MONSTERS = (
 def build(des: "Des") -> None:
     """The whole program: same calls, same order as dat/Hea-loca.lua."""
     # C: des.level_init({ style = "solidfill", fg = " " });  -- the
-    # FIRST of the file's two level_init calls; the second (mines) is
-    # the observable shape and overwrites this fill, so the port drops
-    # it (the named divergence, the Kni-strt pattern).
+    # FIRST of the file's two level_init calls.  C's fill is
+    # overwritten by the mines init, but the call is NOT free:
+    # splev_initlev 2992-2993 resolves the omitted ``lit`` with
+    # rn2(2), so C's stream has one draw here.  The port runs
+    # the call (the Wave-185 fix).
+    D.level_init(des, style="solidfill", fg=" ")
     D.level_flags(des, "mazelevel", "hardfloor")
     # The mines init (the file's second level_init -- the "lit field"
     # shape; C runs both, mkmap wins).

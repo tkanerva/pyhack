@@ -13,6 +13,49 @@ still bind.
 
 ## 2. Status
 
+**Wave 185 (THE QUEST-ROLE VERIFICATION FIXES): LANDED.**  The
+previous session's audit of Waves 168-174 (the six quest roles Hea /
+Arc / Bar / Cav / Kni / Mon) against `../NetHack/src` + `../NetHack/dat`
+landed as fixes, plus the same bug classes the re-scan found in the
+later role waves:
+
+- `core/levels/monstrt.py`: the fragment was 77 wide (a stray `|` on
+  row 15) -- the whole level sat two columns left.  Fixed -> origin
+  (3,1); every Mon-strt pin re-measured.
+- `core/levels/heagoal.py`: 9 SNAKE rows for the dat's 10 (NEW pin
+  `test_goal_class_rows`).
+- The DROPPED first `des.level_init` (the solidfill's omitted `lit`
+  draws rn2(2) -- C's stream was offset): all 24 double-init files
+  now run the call, plus the OTHER init divergences the re-scan found
+  (`monloca` had INVENTED a mines init where the dat has one solidfill;
+  `valgoal` / `valloca` / `ranstrt` ran the mines init TWICE through
+  `_shape`; `ranloca` ran mines twice with no solidfill; `valstrt` ran
+  the solidfill twice, wiping the ice pools).  Every quest program's
+  `level_init` sequence now matches its dat, call for call.
+- The monster / object / trap COUNT audit found six more transcription
+  errors: `healoca`'s `_MONSTERS` was an enumeration read as counts
+  (36 rabid rats for 8 ...), `ranfila` 2 forest centaurs for 3,
+  `prigoal` 9 wraiths for 8, `valgoal` 5 fire ants for 4 and 3 random
+  traps for 2, `valloca` 9 fire giants for 7, `wizgoal` 12 'B' rows
+  for 11 and 7 vampire bats for 8.
+- `core/des.py`: `map_`'s centring uses C's TRUNCATING division
+  (`_cdiv`) -- the floor `//` diverged on a negative numerator (a
+  fragment wider than `x_maze_max - 2`).
+- The `tests/_dat_tmp/` copies were restored for the run (all 83: the
+  65 quest dats + the castle / knox / sanctum / medusa / soko / tut /
+  valley set), so the byte-exact fragment pins RAN -- **3996 passed,
+  ZERO skips**; mypy clean; flake8 + black clean.  The copies are back
+  in `.trash/_dat_tmp_w185/` afterwards (the repo does not carry the
+  dat files -- the Wave-157 rule): the committed tree runs **3945
+  green + 51 skipped**.  Three stray TRACKED copies (`tests/_dat_tmp/
+  Pri-strt.lua` / `Pri-loca.lua` / `Pri-goal.lua`, committed in Wave
+  175) are deleted too -- they were the only dat files in the repo.
+- `core/levels/rogoal.py` -> `roggoal.py`: the `Rog-goal` dat stem
+  minus the hyphen is `roggoal` (the Wave-170 naming rule) -- the
+  Wave-179 module had a single `g`.  Renamed + the 16 reference sites
+  rewritten; a sweep of every level module's registry name against its
+  filename finds no other deviation.
+
 **Wave 184 (PLAN-SPLEV PHASE 9: THE FILLERS AND MAZES): LANDED.**
 NEW `core/mkmaze.py` -- the maze machinery (`create_maze` /
 `walkfrom` / `mazexy` / `okay` / `maze0xy` / `maze_inbounds` /
@@ -124,7 +167,7 @@ left are in §3's file list.
    `valfila.py` / `valfilb.py` (the Wave-178 quest shapes),
    `core/levels/samstrt.py` / `samloca.py` / `samgoal.py` /
    `samfila.py` / `samfilb.py` (the Wave-177 quest shapes),
-   `core/levels/rogstrt.py` / `rogloca.py` / `rogoal.py` /
+   `core/levels/rogstrt.py` / `rogloca.py` / `roggoal.py` /
    `rogfila.py` / `rogfilb.py` (the Wave-176 quest shapes),
    `pristrt.py` / `priloca.py` / `prigoal.py` / `prifila.py` /
    `prifilb.py` (the Wave-175 quest shapes), `monstrt.py` /
@@ -282,17 +325,23 @@ left are in §3's file list.
 
 **Level-program lessons (Waves 156-169 -- for the soko / gehennom / quest rows)**
 
-- **The double-`level_init` lesson (Wave 168):** the quest dat files
-  call `des.level_init` TWICE -- a solidfill first, then the mines
-  style (the upstream "kludge to init the level as a lit field"
-  pattern, the Kni-strt shape).  C runs BOTH (lspo_level_init
-  3846-3885 just re-fills); the SECOND (mines) is the observable shape
-  (mkmap through `core.mkmap`), so the port DROPS the first solidfill
-  call with a note -- the named divergence (a solidfill fill that
-  mkmap immediately overwrites).  The `-fila` / `-filb` / `-loca` /
-  `-goal` files ALL carry the pattern; the `-strt` files mostly do
-  not (Hea / Arc / Bar / Cav / Mon / Pri / Sam / Tou / Wiz do not;
-  Kni / Ran do).
+- **The double-`level_init` lesson (Wave 168, CORRECTED in Wave 185):**
+  the quest dat files call `des.level_init` TWICE -- a solidfill
+  first, then the mines style (the upstream "kludge to init the level
+  as a lit field" pattern, the Kni-strt shape).  C runs BOTH, and the
+  first is NOT free: `splev_initlev` 2992-2993 resolves the omitted
+  `lit` with `rn2(2)` (lspo_level_init 3870 defaults it to
+  BOOL_RANDOM), so a port that DROPS the call loses one draw at the
+  very start of the level and every seeded pin sits on the wrong
+  stream.  Wave 168-184 dropped it as "the named divergence" -- Wave
+  185 runs the call in all 24 affected files.  The SECOND (mines) is
+  the observable shape (mkmap through `core.mkmap`) and overwrites the
+  first fill.  ALSO: the init calls are per-FILE, never per-role --
+  Mon-loca / Ran-loca have ONE solidfill and NO mines init at all
+  (the Wave-174 port invented one for Mon-loca: a lava cavern around
+  the fragment instead of rock), and the `_shape(des)` "map-only
+  prefix" helpers can DOUBLE an init when `build()` also calls one
+  (valgoal / valloca / ranstrt ran the mines init twice).
 - **The class-glyph lesson (Wave 168):** C's `def_monsyms` maps `S` to
   the SNAKE class and `;` to the EEL class -- the port's DEFCHARS IS
   C's table (monst_defs.py 176-237), so the `des.monster("S")` /
@@ -832,6 +881,45 @@ left are in §3's file list.
   caught by the four-type pin.  Never write a direction-selected code
   from intuition -- read the C arm.
 
+- **A fragment's WIDTH is load-bearing (Wave 185):** one stray `|` on
+  Mon-strt's row 15 made the fragment 77 wide, `mapfrag_fromstr`'s
+  `wid` became 77 and C's centring (`2 + ((78 - 2 - 77) / 2)` = 2, the
+  odd bump -> 3) sat TWO COLUMNS RIGHT of the port's floor-division
+  answer (1) -- every absolute coordinate on the level moved.  A
+  fragment character is never cosmetic; the byte-exact
+  `tests/_dat_tmp/` gate is the only pin that sees it.
+- **A SKIPPED guard is no guard (Wave 185):** the `test_fragment_byte_exact`
+  pins are skipif-gated on the `tests/_dat_tmp/` copies; the copies
+  were absent from Wave 175 on, so the gate had been SKIPPING -- which
+  is exactly how the 77-wide Mon-strt slipped in.  Copy the dat files
+  back and RUN them before trusting a role wave.  The copies are NOT
+  committed (the Wave-157 rule -- the repo does not carry the dat
+  files): restore them, run, then move them to `.trash/_dat_tmp_wNNN/`
+  and record BOTH suite numbers (with and without the copies).
+- **A `(name, n)` tuple means COUNT, not an enumerated index (Wave
+  185):** `healoca._MONSTERS` had been written as `("rabid rat", 1),
+  ("rabid rat", 2) ... ("rabid rat", 8)` -- an enumeration read as
+  counts, so the level spawned 1+2+...+8 = 36 rabid rats for the dat's
+  8.  A per-name count audit against the dat (expand the dats' `for`
+  loops) is the check; every role's tuple must be
+  `(name, COUNT)`.
+- **C's `/` truncates, Python's `//` floors (Wave 185):** `lspo_map`'s
+  centring (`sp_lev.c 6208-6225`) uses C division; the two agree for a
+  fragment that fits, and diverge for one wider than `x_maze_max - 2`
+  (a negative numerator).  `core.des._cdiv` now answers C's value in
+  every centring arm.
+- **A class draw can FAIL TO PLACE (Wave 185):** `des.monster` with a
+  random coordinate runs `get_location_coord` + an `enexto` when the
+  square is occupied; if `enexto` finds nothing, C's `makemon` answers
+  NULL for an occupied square without MM_ADJACENTOK (makemon.c
+  1193-1200) and NO monster is created.  A seeded count pin must
+  allow for it (Pri-goal's second 'Z' row, Val-loca's 17th fire ant).
+- **The `_shape(des)` "map-only prefix" helper is a PROBE shape, not a
+  build step (Wave 185):** calling it from `build()` in addition to
+  the build's own `level_init` doubles the init (valgoal / valloca /
+  ranstrt ran the mines init twice; valstrt ran the solidfill twice,
+  wiping the terrain writes the dat makes after its init).
+
 **Tooling (this environment)**
 
 - **`mypy_check__run_python` reads and writes workspace files**
@@ -1249,7 +1337,7 @@ Wave-179 quest shapes), `core/levels/valstrt.py` / `valloca.py` /
 `valgoal.py` / `valfila.py` / `valfilb.py` (the Wave-178 quest shapes),
 `core/levels/samstrt.py` / `samloca.py` / `samgoal.py` /
 `samfila.py` / `samfilb.py` (the Wave-177 quest shapes),
-`core/levels/rogstrt.py` / `rogloca.py` / `rogoal.py` /
+`core/levels/rogstrt.py` / `rogloca.py` / `roggoal.py` /
 `rogfila.py` / `rogfilb.py` (the Wave-176 quest shapes), then
 `pristrt.py` / `priloca.py` / `prigoal.py` / `prifila.py` /
 `prifilb.py` (Wave 175), `monstrt.py` / `monloca.py` / `mongoal.py`

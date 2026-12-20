@@ -20,7 +20,7 @@ Lua -> Python notes:
     -- the Wave-156 rule).  Every Lua coordinate is FRAGMENT-RELATIVE.
 
   - The registry key KEEPS the dat stem's case (``Rog-goal``); the
-    module name drops the hyphen (the soko rule): rogoal.
+    module name drops the hyphen (the soko rule): roggoal.
 
   - ``des.levregion({ region={01,00,15,20}, region_islev=1,
     exclude={01,18,04,20}, type="stair-up" })``: ``region_islev``

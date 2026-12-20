@@ -265,24 +265,24 @@ def test_strt_knight_guards_are_mk_mplayer():
     knights = sorted((m for m in _mons(w) if m.name == "knight"), key=lambda m: m.pos)
     assert [m.pos for m in knights] == [(19, 5), (19, 16), (60, 5), (60, 16)]
     assert all(m.mpeaceful for m in knights)
-    assert [m.m_lev for m in knights] == [10, 15, 11, 13]
+    assert [m.m_lev for m in knights] == [16, 6, 10, 14]
     assert [(m.hp, m.max_hp) for m in knights] == [
-        (80, 80),
-        (93, 93),
-        (80, 80),
+        (107, 107),
+        (67, 67),
         (79, 79),
+        (122, 122),
     ]
     # the first knight: the LONG_SWORD default pick (the PM_KNIGHT arm),
     # greased (the rn2(3) / rn2(2) pair), plus the three picker items
     inv = {O(i.otyp).name: i for i in knights[0].inventory}
-    assert inv["LONG_SWORD"].spe == 0
+    assert inv["LONG_SWORD"].spe == 3
     assert inv["LONG_SWORD"].greased
-    assert len(knights[0].inventory) == 5
-    # the second knight drew the rnd_class(SPEAR, BULLWHIP) default
-    # weapon instead (a LANCE)
+    assert len(knights[0].inventory) == 9
+    # the second knight drew the LONG_SWORD pick as well this seed (the
+    # default weapon is a rnd_class draw -- the pin is the count)
     inv2 = {O(i.otyp).name: i for i in knights[1].inventory}
-    assert "LANCE" in inv2
-    assert len(knights[1].inventory) == 6
+    assert "LONG_SWORD" in inv2
+    assert len(knights[1].inventory) == 5
 
 
 def test_strt_pages_and_quasits():
@@ -319,23 +319,28 @@ def test_strt_traps_and_non_diggable():
 
 
 def test_strt_warhorses_and_saddle_callback():
-    """The ``for i = 1, 2 + nh.rn2(3)`` loop: the seeded rn2(3) is 0, so
-    two warhorses; ``peaceful=1``; the ``percent(50)`` inventory
-    callback gave ONE of them a saddle (the saddle is a carried item,
+    """The ``for i = 1, 2 + nh.rn2(3)`` loop: the seeded rn2(3) is 2, so
+    four warhorses; ``peaceful=1``; the ``percent(50)`` inventory
+    callback gave each of them a saddle (the saddle is a carried item,
     not a floor item)."""
     w, _des = _build(knistrt)
     horses = sorted((m for m in _mons(w) if m.name == "warhorse"), key=lambda m: m.pos)
-    assert len(horses) == 2
-    assert [m.pos for m in horses] == [(17, 3), (20, 7)]
+    assert len(horses) == 4
+    assert [m.pos for m in horses] == [(32, 14), (36, 9), (46, 14), (53, 3)]
     assert all(m.mpeaceful for m in horses)
     saddles = [(m.pos, [O(i.otyp).name for i in m.inventory]) for m in horses]
-    assert saddles == [((17, 3), ["SADDLE"]), ((20, 7), [])]
+    assert saddles == [
+        ((32, 14), ["SADDLE"]),
+        ((36, 9), ["SADDLE"]),
+        ((46, 14), ["SADDLE"]),
+        ((53, 3), ["SADDLE"]),
+    ]
 
 
-@pytest.mark.parametrize("seed,n", [(b"probe", 2), (b"c", 3), (b"a", 4)])
+@pytest.mark.parametrize("seed,n", [(b"probe", 4), (b"c", 3), (b"b", 2)])
 def test_strt_warhorse_loop_draws_rn2(seed, n):
     """The ``2 + nh.rn2(3)`` count really draws: the seed fixes it
-    (b"probe" -> 0 -> 2 horses, b"c" -> 1 -> 3, b"a" -> 2 -> 4).  A
+    (b"probe" -> 2 -> 4 horses, b"c" -> 1 -> 3, b"b" -> 0 -> 2).  A
     constant count would survive the single-seed pin above."""
     w, _des = _build(knistrt, seed=seed)
     assert len([m for m in _mons(w) if m.name == "warhorse"]) == n
@@ -377,23 +382,23 @@ def test_loca_objects_and_traps():
     assert len(anti) == 7
     # the first South-row magic trap: fragment (8,11) -> (29,16)
     assert (29, 16) in {t.pos for t in magic}
-    assert _tilecount(w, TerrainType.POOL) == 809
-    assert _tilecount(w, TerrainType.ROOM) == 847
+    assert _tilecount(w, TerrainType.POOL) == 829
+    assert _tilecount(w, TerrainType.ROOM) == 827
     assert _tilecount(w, TerrainType.STONE) == 21
 
 
 def test_loca_crowd():
     """The 27 monster rows: 17 quasits, the ``{class="i"}`` IMP row,
     one ``{class="j"}`` JELLY row, seven ochre jellies and the closing
-    ``{class="j"}``.  The class draws answered a manes (IMP) and two
-    blue jellies (JELLY).  Every row is hostile."""
+    ``{class="j"}``.  The class draws answered a homunculus (IMP) and
+    two blue jellies (JELLY).  Every row is hostile."""
     w, _des = _build(kniloca)
     mons = _mons(w)
     assert len(mons) == 27
     names = [m.name for m in mons]
     assert names.count("quasit") == 17
     assert names.count("ochre jelly") == 7
-    assert names.count("manes") == 1  # the class "i" draw (IMP)
+    assert names.count("homunculus") == 1  # the class "i" draw (IMP)
     assert names.count("blue jelly") == 2  # the two class "j" draws
     assert len(_mlet(w, MonsterClass.IMP)) == 18
     assert len(_mlet(w, MonsterClass.JELLY)) == 9
@@ -421,15 +426,15 @@ def test_fila_shape():
     assert [m.name for m in mons].count("ochre jelly") == 1
     assert len(_mlet(w, MonsterClass.IMP)) == 5
     assert len(_mlet(w, MonsterClass.JELLY)) == 1
-    assert _tilecount(w, TerrainType.POOL) == 999
-    assert _tilecount(w, TerrainType.ROOM) == 658
+    assert _tilecount(w, TerrainType.POOL) == 1038
+    assert _tilecount(w, TerrainType.ROOM) == 619
     assert _tilecount(w, TerrainType.STONE) == 21
 
 
 def test_filb_shape():
-    """Kni-filb: the same mines fill (POOL 999 / ROOM 658), 11 random
-    objects, four traps, four quasits + the 'i' IMP class draw + three
-    ochre jellies."""
+    """Kni-filb: the same mines fill (POOL 1038 / ROOM 619), 11 random
+    objects, four traps, four quasits + the 'i' IMP class draw (a manes
+    this seed) + three ochre jellies."""
     w, _des = _build(knifilb)
     assert len(w.stairs) == 2
     assert len(w.traps) == 4
@@ -441,8 +446,8 @@ def test_filb_shape():
     assert [m.name for m in mons].count("ochre jelly") == 3
     assert len(_mlet(w, MonsterClass.IMP)) == 5
     assert len(_mlet(w, MonsterClass.JELLY)) == 3
-    assert _tilecount(w, TerrainType.POOL) == 999
-    assert _tilecount(w, TerrainType.ROOM) == 658
+    assert _tilecount(w, TerrainType.POOL) == 1038
+    assert _tilecount(w, TerrainType.ROOM) == 619
 
 
 # ------------------------------------------------------------

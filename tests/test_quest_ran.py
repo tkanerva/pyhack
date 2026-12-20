@@ -183,20 +183,20 @@ def test_fragment_origin(mod, origin, size):
 
 
 def test_strt_forest_scatter_is_masked():
-    """The ``chance=5`` forest scatter runs BEFORE the fragment and its
-    TREE squares are ALL overwritten: the fragment rectangle (76x21 at
-    (3,0)) covers the scatter's whole walk rect (the (1,0)..(77,20)
-    frame-converted corners), so the level carries NO TREE squares
-    (MEASURED; C's own order leaves the same nothing -- the masked
-    fact recorded at the port's site, the Wave-178 "P"-ring lesson)."""
+    """The ``chance=5`` forest scatter runs BEFORE the fragment (C's
+    order) and almost every TREE it lays is overwritten by the 76x21
+    fragment (halign="left" -> xstart 1).  ONE TREE survives at (1,6):
+    that fragment cell is a BLANK (a space is not a terrain write --
+    mapfrag_get answers INVALID_TYPE and lspo_map skips the square), so
+    the scatter's forest floor shows through there (MEASURED)."""
     w, _des = _build(ranstrt)
-    trees = sum(
-        1
+    trees = [
+        (x, y)
         for y in range(w.map.height)
         for x in range(w.map.width)
         if w.map.tile_at((x, y)).typ == TerrainType.TREE
-    )
-    assert trees == 0
+    ]
+    assert trees == [(1, 6)]
 
 
 def test_strt_lregion_stairs():
@@ -279,9 +279,9 @@ def test_strt_siege_and_traps():
         (24, 17),
     ]
     plains = sorted(m.pos for m in _mons(w) if m.name == "plains centaur")
-    assert plains == [(7, 15), (9, 14), (10, 17), (17, 3), (17, 7)]
+    assert plains == [(4, 7), (9, 7), (9, 13), (40, 1), (42, 4), (42, 17)]
     scorps = sorted(m.pos for m in _mons(w) if m.name == "scorpion")
-    assert scorps == [(4, 3), (34, 19)]
+    assert scorps == [(31, 3), (40, 11)]
     # the peaceful states are SEEDED (MEASURED): the eight positional
     # hunter guards + Orion carry NO peaceful field -- C's table form
     # defaults it to BOOL_RANDOM and the seeded rolls made ALL NINE
@@ -295,10 +295,10 @@ def test_strt_siege_and_traps():
         for m in _mons(w)
         if m.name in ("minotaur", "forest centaur", "plains centaur", "scorpion")
     )
-    assert len(_mons(w)) == 35
+    assert len(_mons(w)) == 36
     assert len(w.traps) == 6
     arrows = [t for t in w.traps.values() if t.trap_type == TrapType.ARROW_TRAP]
-    assert sorted(t.pos for t in arrows) == [(33, 9), (33, 10), (38, 9)]
+    assert sorted(t.pos for t in arrows) == [(33, 9), (33, 10)]
     lit = sum(
         1
         for y in range(w.map.height)
@@ -339,20 +339,20 @@ def test_loca_objects_traps():
     items = _items(w)
     assert len(items) == 14
     assert sorted(it.pos for it in items) == [
-        (13, 9),
-        (13, 12),
-        (16, 12),
-        (17, 6),
-        (21, 2),
-        (38, 8),
+        (22, 18),
+        (29, 12),
+        (36, 13),
         (42, 8),
-        (45, 16),
-        (49, 9),
-        (51, 12),
-        (51, 13),
-        (52, 13),
-        (58, 18),
+        (42, 9),
+        (42, 18),
+        (46, 6),
+        (47, 6),
+        (48, 7),
+        (52, 6),
+        (57, 6),
         (64, 11),
+        (65, 18),
+        (67, 13),
     ]
     assert len(w.traps) == 6
     types = sorted(t.trap_type.name for t in w.traps.values())
@@ -379,7 +379,7 @@ def test_loca_crowd():
     assert len(wumpus) == 1
     assert wumpus[0].pos == (40, 19)
     bats = sorted(m.pos for m in _mons(w) if m.name == "giant bat")
-    assert bats == [(19, 2), (23, 19), (28, 5), (38, 10)]
+    assert bats == [(16, 12), (21, 15), (43, 10), (51, 6)]
     centaurs = _class_mons(w, MonsterClass.CENTAUR)
     assert len(centaurs) == 12
     assert (
@@ -402,16 +402,17 @@ def test_loca_crowd():
         "scorpion",
     ]
     assert sorted(m.pos for m in spiders if m.name == "cave spider") == [
-        (17, 6),
-        (45, 16),
+        (42, 9),
+        (47, 6),
     ]
     assert all(not m.mpeaceful for m in _mons(w))
 
 
 def test_loca_nondiggable_and_lit():
     """The whole-fragment non_diggable wall (MEASURED: 1100 -- the
-    fragment's own square set) + the lit region row's seeded 1659 lit
-    squares."""
+    fragment's own square set) + the lit region row's seeded 1100 lit
+    squares, around the dat's SOLIDFILL shell (1084 STONE squares --
+    the Wave-185 fix: the port used to run a mines init here, twice)."""
     w, _des = _build(ranloca)
     nd = sum(
         1
@@ -426,7 +427,14 @@ def test_loca_nondiggable_and_lit():
         for x in range(w.map.width)
         if int(w.map.tile_at((x, y)).lit)
     )
-    assert lit == 1659
+    assert lit == 1100
+    stone = sum(
+        1
+        for y in range(w.map.height)
+        for x in range(w.map.width)
+        if w.map.tile_at((x, y)).typ == TerrainType.STONE
+    )
+    assert stone == 1084
 
 
 # ------------------------------------------------------------
@@ -607,16 +615,17 @@ def test_fila_shape():
     BOOL_RANDOM draw; the seeded roll lit the level UNLIT), the
     coordinate-less stairs, the seven random objects (the eighth floor
     item is a kit drop -- the Wave-168 kit lesson), the four traps,
-    the six-monster crowd (the two mountain + the two forest centaurs
-    + the ``C`` row's SEEDED draw -- a scorpion, SPIDER class -- +
-    the scorpion row)."""
+    the seven-monster crowd (the two mountain + the three forest centaurs
+    + the ``C`` row's SEEDED draw -- a mountain centaur, CENTAUR class --
+    + the scorpion row).  The Wave-185 fix restored the dat's third
+    forest centaur (the port had two)."""
     w, _des = _build(ranfila)
     assert len(w.stairs) == 2
     assert len(w.traps) == 4
     assert len(_items(w)) == 8
     mons = _mons(w)
-    assert len(mons) == 6
-    assert len([m for m in mons if m.name == "mountain centaur"]) == 2
+    assert len(mons) == 7
+    assert len([m for m in mons if m.name == "mountain centaur"]) == 3
     assert len([m for m in mons if m.name == "forest centaur"]) == 3
     spider = _class_mons(w, SPIDER)
     assert sorted(m.name for m in spider) == ["scorpion"]
@@ -634,16 +643,16 @@ def test_filb_shape():
     """Ran-filb: the mines double-init shape (the seeded roll lit the
     level UNLIT), the coordinate-less stairs, the eleven random
     objects, the four traps, the seven-monster crowd (the four
-    mountain centaurs + the ``C`` row's SEEDED draw -- a scorpion,
-    SPIDER class -- + the two scorpion rows)."""
+    mountain centaurs + the ``C`` row's SEEDED draw -- a mountain
+    centaur, CENTAUR class -- + the two scorpion rows)."""
     w, _des = _build(ranfilb)
     assert len(w.stairs) == 2
     assert len(w.traps) == 4
     assert len(_items(w)) == 13
     mons = _mons(w)
     assert len(mons) == 7
-    assert len([m for m in mons if m.name == "mountain centaur"]) == 4
-    assert len([m for m in mons if m.name == "forest centaur"]) == 1
+    assert len([m for m in mons if m.name == "mountain centaur"]) == 5
+    assert len([m for m in mons if m.name == "forest centaur"]) == 0
     spider = _class_mons(w, SPIDER)
     assert sorted(m.name for m in spider) == ["scorpion", "scorpion"]
     assert len([m for m in mons if m.name == "scorpion"]) == 2

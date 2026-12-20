@@ -14,12 +14,13 @@ them in (a named skip, phase 8).
 
 Lua -> Python notes:
 
-  - The dat file calls des.level_init TWICE (solidfill fg=" " first,
-    then mines fg="." bg="." smoothed=false joined=false lit=1
-    walled=false -- the Wave-172 double-init lesson).  C runs both
-    (lspo_level_init 3846-3885 just re-fills); the SECOND (mines) is
-    the observable shape, so the port DROPS the first solidfill call
-    with a note -- the named divergence.
+  - The dat file calls des.level_init TWICE (the solidfill first, then
+    the mines init -- the upstream "lit field" pattern; the Wave-172
+    double-init lesson).  C runs BOTH, and the first is NOT free:
+    splev_initlev 2992-2993 resolves its omitted ``lit`` with rn2(2)
+    (lspo_level_init 3870 defaults a missing lit to BOOL_RANDOM).  The
+    port runs the call too (the Wave-185 fix); the SECOND (mines) is
+    the observable shape and overwrites the first fill.
 
   - The fragment is 40 wide, 14 tall (MEASURED against the dat file --
     the byte comparison; the Lua's [[...]] leading newline is dropped
@@ -125,9 +126,12 @@ _RANDOM_TRAPS = 2
 def build(des: "Des") -> None:
     """The whole program: same calls, same order as dat/Pri-loca.lua."""
     # C: des.level_init({ style = "solidfill", fg = " " });  -- the
-    # FIRST of the file's two level_init calls; the second (mines) is
-    # the observable shape and overwrites this fill, so the port drops
-    # it (the named divergence, the Wave-172 double-init lesson).
+    # FIRST of the file's two level_init calls.  C's fill is
+    # overwritten by the mines init, but the call is NOT free:
+    # splev_initlev 2992-2993 resolves the omitted ``lit`` with
+    # rn2(2), so C's stream has one draw here.  The port runs
+    # the call (the Wave-185 fix).
+    D.level_init(des, style="solidfill", fg=" ")
     D.level_flags(des, "mazelevel", "hardfloor", "noflip")
     # This is a kludge to init the level as a lit field.
     D.level_init(

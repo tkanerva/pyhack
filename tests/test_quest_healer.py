@@ -416,6 +416,32 @@ def test_goal_crowd_and_traps():
     assert len(w.traps) == 6
 
 
+def test_goal_class_rows():
+    """The class-glyph rows, counted EXACTLY: the dat has TEN
+    ``{class="S", peaceful=0}`` rows (and five 'D' / one ';' / two
+    'r').  Wave 174 transcribed nine 'S' rows -- one siege monster
+    short, and no pin counted the class (the Wave-185 fix).  The
+    SNAKE class is not shared by any other row, so the count is
+    exact; every 'S' row carries peaceful=0 (sp_lev.c 2127-2131)."""
+    w, _des = _build(heagoal, b"goal-classes")
+    from core.monst import MonsterClass
+
+    def _mlet(mlet):
+        return [
+            m for m in _mons(w) if m.mdata is not None and m.mdata.mlet == int(mlet)
+        ]
+
+    snakes = _mlet(MonsterClass.SNAKE)
+    assert len(snakes) == 10
+    assert all(not m.mpeaceful for m in snakes), "the 'S' rows are hostile"
+    assert len(_mlet(MonsterClass.DRAGON)) == 5
+    assert len(_mlet(MonsterClass.RODENT)) >= 2
+    assert len(_mlet(MonsterClass.EEL)) >= 1
+    # 1 Cyclops + 3 rats + 2 'r' + 6 giant eels + 2 electric eels
+    # + 2 sharks + 1 ';' + 5 'D' + 10 'S' = 32
+    assert len(_mons(w)) == 32
+
+
 # ------------------------------------------------------------
 # the end-to-end shape (post-build)
 # ------------------------------------------------------------

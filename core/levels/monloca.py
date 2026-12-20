@@ -9,12 +9,11 @@ twenty-three-strong earth elemental / xorn crowd.
 
 Lua -> Python notes:
 
-  - The dat file calls des.level_init TWICE (solidfill fg=" " first,
-    then mines fg="L" bg="." smoothed=false joined=false lit=0
-    walled=false -- the Wave-172 double-init lesson).  C runs both
-    (lspo_level_init 3846-3885 just re-fills); the SECOND (mines) is
-    the observable shape, so the port DROPS the first solidfill call
-    with a note -- the named divergence.
+  - The dat file calls des.level_init ONCE (solidfill fg=" ") -- no
+    mines init: the level is STONE with the 76x21 fragment on it.  (The
+    Wave-174 port invented a second (mines fg="L" bg=".") init here
+    and dropped the solidfill -- a cavern of lava around the fragment
+    instead of rock; Wave 185 restored the dat's single call.)
 
   - The fragment is 76 wide, 21 tall (MEASURED against the dat file --
     the probe; the Lua's [[...]] leading newline is dropped -- the
@@ -104,21 +103,10 @@ _XORNS = 9
 def build(des: "Des") -> None:
     """The whole program: same calls, same order as dat/Mon-loca.lua."""
     # C: des.level_init({ style = "solidfill", fg = " " });  -- the
-    # FIRST of the file's two level_init calls; the second (mines) is
-    # the observable shape and overwrites this fill, so the port drops
-    # it (the named divergence, the Wave-172 double-init lesson).
+    # file's ONLY level_init (the Wave-185 fix: the port had invented a
+    # mines init here, which is not in the dat at all).
+    D.level_init(des, style="solidfill", fg=" ")
     D.level_flags(des, "mazelevel")
-    # The mines init (the file's second level_init).
-    D.level_init(
-        des,
-        style="mines",
-        fg="L",
-        bg=".",
-        smoothed=False,
-        joined=False,
-        lit=0,
-        walled=False,
-    )
 
     D.map_(des, _MAP)
 

@@ -35,9 +35,12 @@ _MONSTERS = (
 def build(des: "Des") -> None:
     """The whole program: same calls, same order as dat/Hea-filb.lua."""
     # C: des.level_init({ style = "solidfill", fg = "P" });  -- the
-    # FIRST of the file's two level_init calls; the second (mines) is
-    # the observable shape and overwrites this fill, so the port drops
-    # it (the named divergence, the Hea-loca pattern).
+    # FIRST of the file's two level_init calls.  C's fill is
+    # overwritten by the mines init, but the call is NOT free:
+    # splev_initlev 2992-2993 resolves the omitted ``lit`` with
+    # rn2(2), so C's stream has one draw here.  The port runs
+    # the call (the Wave-185 fix).
+    D.level_init(des, style="solidfill", fg="P")
     D.level_flags(des, "mazelevel", "noflip")
     # The mines init (the file's second level_init).
     D.level_init(
