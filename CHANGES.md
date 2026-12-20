@@ -5,6 +5,67 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 191: PLAN-SPLEV §6 row 11's third slice -- the Wizard's tower (wizard1-3) (4023 green + 60 skipped)
+
+**Why:** the remaining Gehennom row-11 files; `wizard1` / `wizard2` /
+`wizard3` are the moat-ring shape `fakewiz` introduced (29x13
+fragments) plus the ladder / `non_passwall` / secret-door region
+contents callbacks.
+
+**What landed:**
+
+- **`core/levels/wizard1.py`** -- the mazegrid shell, the 29x13
+  fragment (the `x` see-through column, the moat ring), `bounds2`, the
+  four lregions, the morgue region with its SECRET-DOOR contents
+  callback (`sdwall[math.random(1, 3)]`), the ordinary arrival room,
+  the east mazewalk, the down ladder, the four non_diggable /
+  non_passwall areas, the Wizard of Yendor (`asleep=1`) + the guards,
+  the Book of the Dead, the sea-monster ring, the class rows, the four
+  board traps, four random traps, the loot, `hell_tweaks(protected)`.
+- **`core/levels/wizard2.py`** -- the arrival room + ZOO region, two
+  closed doors, the ladder pair, the non_diggable / non_passwall
+  rectangle, four random traps, five loot rows, the `"` treasure.
+- **`core/levels/wizard3.py`** -- the `portal` levregion named
+  fakewiz1, the morgue + beehive regions, the arrival chamber with its
+  `percent(50)` secret-door callback, a closed door, the up ladder,
+  the four non_diggable / non_passwall areas, the monsters, four board
+  traps, the loot, the `"` treasure.
+- **`tests/test_gehennom_wizard.py`** -- 23 pins: the registry, the
+  byte-exact fragments, the MEASURED origin (25, 5) through the moat
+  rings, the terrain counts, the lregions / rooms / ladders / doors /
+  walls / monsters / traps, the secret-door masks (D_SECRET = 32),
+  and the protected-area capture (769).
+- **Suite:** 4023 passed + 60 skipped (4003 + 20 new + 3 byte-exact
+  skips; the three dat copies went to `.trash/_dat_tmp_w191/` after
+  the gates passed); the wizard suite alone with the copies: 23
+  passed.  mypy / flake8 / black clean.  **Mutation checks: 2 run, 2
+  caught** -- the Wizard's `asleep=True` dropped (the sleeping pin)
+  and the morgue `contents=_morgue` dropped (the terrain counts +
+  the monster count).
+- **A row-11 count correction:** the Gehennom dat set is 14 files
+  (`valley`, `sanctum`, `juiblex`, `orcus`, `asmodeus`, `baalz`,
+  `wizard1-3`, `fakewiz1-2`, `tower1-3`), not 13 -- the earlier waves'
+  "5 of 13" / "7 of 13" read one low.  **Row 11 is now 10 of 14**;
+  the four left are `juiblex`, `orcus`, `asmodeus`, `baalz`.
+
+**Lessons:**
+
+- **`des.door({ state="secret", wall=w })` keeps the D_SECRET bit in
+  the mask:** C's create_door writes `levl[x][y].doormask = dd->mask`
+  (sp_lev.c 1805) with mask = D_SECRET (32) -- unlike the
+  `sel_set_door` path, which strips the SECRET bit (Wave-167 rule).
+  Pin `DoorMask.SECRET` for a create_door secret door.
+- **The wizard fragments' `x` column is MAX_TYPE -> SKIPPED by `map_`:**
+  `map_sel` = 29*13 - 13 = 364 squares -> the protected capture is
+  769 = 405 + 364 (the same `bounds2` 1275 as fakewiz).
+- the moat-ring bbox measures the origin: wizard1 (38,7)-(44,13),
+  wizard3 (33,9)-(39,15) -> both (25, 5); `xstart = 2 + (78-2-29)/2
+  = 25` and `ystart = 2 + (20-2-13)/2 = 4` -> the odd-bump -> 5.
+- the wizard3 `percent(50)` arrival-chamber gate FAILED on the `probe`
+  seed -> the secret door is on the room's NORTH wall (45,10).
+- `des.ladder(dir=..., x=, y=)` writes LADDER terrain + a ladder
+  stairway (des.py 1228-1232) -- pin `s.is_ladder` + `s.up`.
+
 ## Wave 190: PLAN-SPLEV §6 row 11's second slice -- the Wizard's fake tower (fakewiz1-2) (4003 green + 57 skipped)
 
 **Why:** the remaining Gehennom row-11 files; `fakewiz1` / `fakewiz2`
