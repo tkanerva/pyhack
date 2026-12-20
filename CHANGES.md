@@ -5,6 +5,86 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 192: PLAN-SPLEV §6 row 11's fourth slice -- Orcus' ghost town + Asmodeus' lair (orcus, asmodeus) (4050 green + 50 skipped with the dat copies; 4038 + 62 without)
+
+**Why:** the row-11 remainder's two `mazegrid` + `hell_tweaks` files
+(`orcus`, `asmodeus`) -- the same shell as `wizard1` / `fakewiz1` but
+with bigger fragments and contents callbacks that use
+`selection.area(...)` regions.
+
+**What landed:**
+
+- **`core/levels/orcus.py`** -- the mazegrid shell (bg `-`), the 45x17
+  `right`/`center` fragment at MEASURED origin (33, 3), `bounds2`, the
+  contents (the west mazewalk, `des.region(selection.area(01,00,44,16),
+  "unlit")` (C's `lspo_region` argc-2 arm), the down stair at (66,18),
+  24 boulders, 16 doors incl. the two `nodoor` rows, the sanctum altar
+  (mask 0 -- no temple room, C's create_altar 2477), the morgue + two
+  shop regions, 8 random traps + 10 random objects, the
+  `math.random(0, 1)` magic-marker / magic-lamp gate, Orcus + the 7
+  named companions + 23 random companions + 5 random rows), the three
+  `region_islev` lregions and `hell_tweaks(protected)` (1170 = 405 +
+  765).
+- **`core/levels/asmodeus.py`** -- the mazegrid shell, TWO fragments:
+  `asmo1` the 21x12 `half-left`/`center` lair at (15, 5) and `asmo2`
+  the 33x5 `half-right`/`center` entry corridor at (35, 9); the three
+  lregions BETWEEN the two maps; asmo1's contents (3 doors, the stair
+  down at (28,12), the non_diggable selection, the
+  `region(selection.area(...), "unlit")` non-room region, Asmodeus at
+  (27,12), 10 objects, 7 traps (two positioned), ghost / horned devil
+  / `L` / 3 `V`) and asmo2's (the east mazewalk, its non_diggable
+  selection, the closed door at (67,11), 3 `&` class rows, 3 traps);
+  `hell_tweaks(protected)` (817 = 405 + 252 + 165 - the 5-square
+  column-35 overlap).
+- **`core/levels/__init__.py`** -- the two registrations.
+- **`tests/test_gehennom_orcus_asmodeus.py`** -- 17 pins: the registry,
+  the byte-exact fragments (orcus 1 / asmodeus 2), the MEASURED origins
+  (through the `des.map` return selection's bbox), the terrain counts
+  after `hell_tweaks`, the rooms / lregions / altar / stairs / doors /
+  traps / monsters, the two-seed magic-marker gate (probe -> marker,
+  b -> lamp) and the protected-area captures.
+- **Suite:** 4050 passed + 50 skipped WITH the `tests/_dat_tmp/` copies
+  (the 14 dat files restored for the gate run); the orcus+asmodeus
+  suite alone: 17 passed.  mypy / flake8 / black clean.  **Mutation
+  checks: 2 run, 2 caught** -- orcus `halign="right"` -> `"center"`
+  (6 pins fail: bbox, terrain, rooms, doors, traps, the gate seed) and
+  asmodeus's positioned spiked pit moved (5,2) -> (5,3) (the new
+  position pin failed; added in the same wave).
+
+**Lessons:**
+
+- **A `des.map` WITHOUT a contents callback leaves `des.frame` on the
+  fragment** (C's `lspo_map` 6318-6322 resets `reset_xystart_size()`
+  only for `has_contents`): every later `des.*` call on that level is
+  FRAGMENT-RELATIVE.  `orcus` / `asmodeus` both reset it (both carry
+  contents callbacks), but `juiblex`'s three map fragments do NOT --
+  its `place:set(04,02)` / `des.region({region={00,00,50,17}})` /
+  `des.feature` run against the LAST fragment's frame (the 51x18
+  `center` fragment at (15,3) after the odd-bump / overflow arm).
+- **`des.region(selection.area(...), "unlit")` is the argc-2 arm**
+  (lspo_region 5623-5641): it writes ONLY the lit flags (no room
+  record) and does NOT grow (only `"lit"` grows).
+- **`selection.area` converts through `get_location_coord`** -> the
+  frame's xstart/ystart IS added; the per-file `_area` helper (the
+  wizard1 shape) is the wrapper (`Selection(...).area(ax1, ay1, ax2,
+  ay2)`).
+- **A `des.door("nodoor", x, y)` row still becomes a DOOR tile with
+  mask 0** (C's sel_set_door writes the terrain).
+- **A `"sanctum"` altar outside a TEMPLE room gets NO AM_SHRINE /
+  AM_SANCTUM bit** (create_altar 2477 returns early): the port's
+  named shrine skip is a no-op here -- pin altarmask 0.
+- **`fill_empty_maze` (the stocked mazewalk) inflates the counts:** the
+  probe-seed orcus has 21 traps (8 dat + 13 fill), 57 monsters (31 dat
+  + 26 fill) and 114 floor objects; asmodeus 19 traps / 15 monsters.
+  Pin the MEASURED totals (a dat-row count pin would fail).
+- **The protected selection ORs overlap:** asmo1 (15..35) and asmo2
+  (35..67) share column 35 -> 405 + 252 + 165 - 5 = 817 (not 822).
+- **`TrapType` is not orderable** (`sorted` raises TypeError) -- the
+  Wave-189 lesson, re-confirmed on the trap-type count pins.
+- **`test_zz_tmp_probe.py`'s `assert False, facts` is the cheap
+  measurement shape:** one probe per module, run with `keyword=`, and
+  put the facts LAST (the runner cuts the message at the HEAD).
+
 ## Wave 191: PLAN-SPLEV §6 row 11's third slice -- the Wizard's tower (wizard1-3) (4023 green + 60 skipped)
 
 **Why:** the remaining Gehennom row-11 files; `wizard1` / `wizard2` /

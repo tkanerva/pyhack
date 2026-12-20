@@ -13,6 +13,24 @@ still bind.
 
 ## 2. Status
 
+**Wave 192 (PLAN-SPLEV §6 ROW 11's FOURTH SLICE -- ORCUS' GHOST TOWN
++ ASMODEUS' LAIR orcus, asmodeus): LANDED.**  `core/levels/orcus.py` +
+`asmodeus.py` (+ the registrations) + `tests/test_gehennom_orcus_asmodeus.py`
+(17 pins).  orcus: the 45x17 `right`/`center` fragment (origin MEASURED
+(33, 3)), `bounds2`, the contents (the west mazewalk, the
+`region(selection.area(...), "unlit")` argc-2 region, the down stair,
+24 boulders, 16 doors incl. the two `nodoor` rows, the sanctum altar
+(mask 0), the morgue + 2 shop regions, 8 random traps, 10 random
+objects, the `math.random(0,1)` magic-marker gate (2 seeds), Orcus +
+the companions) and `hell_tweaks(protected)` (1170 = 405 + 765);
+asmodeus: TWO fragments (21x12 `half-left` at (15,5) + 33x5
+`half-right` at (35,9)), the three lregions BETWEEN them, both contents
+callbacks, `hell_tweaks(protected)` (817 = 405 + 252 + 165 - 5).
+Suite: 4050 green + 50 skipped WITH the dat copies (4038 + 62 without);
+2 mutations run, 2 caught.  **Row 11 is 12 of 14**; the two left are
+`juiblex` (the swamp level_init style) and `baalz` (the solidfill +
+mazewalk lair).
+
 **Wave 191 (PLAN-SPLEV §6 ROW 11's THIRD SLICE -- THE WIZARD'S TOWER
 wizard1-3): LANDED.**  `core/levels/wizard1.py` + `wizard2.py` +
 `wizard3.py` (+ the registrations) + `tests/test_gehennom_wizard.py`
@@ -24,22 +42,12 @@ chamber door + the `portal` levregion named fakewiz1, the ladder
 pair, the `non_diggable` / `non_passwall` areas, the Wizard of Yendor
 (`asleep=1`), the Book of the Dead, the sea ring, the loot and the
 protected-area capture (769 = 405 + 364).  Suite: 4023 green + 60
-skipped; 2 mutations run, 2 caught.  **Row 11 is 10 of 14** (a count
-correction: the dat set is 14 files, not 13); the four left are
-`juiblex`, `orcus`, `asmodeus`, `baalz`.
+skipped; 2 mutations run, 2 caught.
 
-**Wave 190 (THE WIZARD'S FAKE TOWER fakewiz1-2): LANDED.**  The FIRST
-mazegrid + `hell_tweaks` pair: `core/levels/fakewiz1.py` /
-`fakewiz2.py` + `tests/test_gehennom_fakewiz.py` (16 pins) -- the 9x9
-moat-ring fragment at (35, 7), the lregions, the irregular room, the
-post-hell_tweaks terrain counts, the protected-area capture (486).
-Suite: 4003 green + 57 skipped; 2 mutations, 1 caught + 1 masked and
-caught by the strengthened pin.
-
-**Waves 149-189 (PLAN-SPLEV phases 1-9 + the Quest's 65 programs and
+**Waves 149-190 (PLAN-SPLEV phases 1-9 + the Quest's 65 programs and
 their audits + the per-dungeon fillers + the Val-strt fix + Vlad's
-Tower):** see CHANGES.md's per-wave entries; the level-program
-templates they left are in §3's file list.
+Tower + the fake tower):** see CHANGES.md's per-wave entries; the
+level-program templates they left are in §3's file list.
 
 ## 3. Files to read first (for the next wave)
 
@@ -117,6 +125,44 @@ templates they left are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 192 (orcus + asmodeus) lessons**
+
+- **A ``des.map`` WITHOUT a contents callback leaves ``des.frame`` on
+  the fragment** -- C's ``lspo_map`` resets ``reset_xystart_size()``
+  ONLY for ``has_contents`` (sp_lev.c 6318-6322).  Every later des call
+  on that level is therefore FRAGMENT-RELATIVE.  orcus / asmodeus both
+  reset it (contents callbacks); **juiblex's three map fragments do
+  NOT**: its ``place:set(04,02)`` / ``des.region({region={00,00,50,17}})``
+  / ``des.feature`` run against the LAST fragment's frame (the 51x18
+  ``center`` fragment -> xstart 15, ystart 3 by the odd-bump + the
+  y-overflow arm).
+- **``des.region(selection.area(...), "unlit")`` is C's argc-2 arm**
+  (lspo_region 5623-5641): it writes ONLY the lit flags (NO room
+  record) and does not grow (only ``"lit"`` grows).
+- **``selection.area`` goes through ``get_location_coord``** -> the
+  frame's xstart/ystart IS added; copy wizard1's per-file ``_area``
+  helper (``Selection(...).area(ax1, ay1, ax2, ay2)`` after
+  ``cvt_to_abscoord``).
+- **A ``des.door("nodoor", x, y)`` row still writes a DOOR tile with
+  mask 0** (C's sel_set_door writes the terrain).
+- **A ``"sanctum"`` altar outside a TEMPLE room gets NO AM_SHRINE /
+  AM_SANCTUM bit** (create_altar 2477 returns early) -- pin altarmask
+  0; the port's named shrine skip is a no-op here.
+- **``fill_empty_maze`` (the stocked mazewalk) inflates the counts:**
+  probe-seed orcus = 21 traps (8 dat + 13 fill) / 57 monsters (31 dat
+  + 26 fill) / 114 floor objects; asmodeus = 19 traps / 15 monsters.
+  Pin the MEASURED totals (a dat-row count would fail).
+- **The protected selection ORs overlap:** asmo1 (15..35) and asmo2
+  (35..67) share column 35 (rows 9..13) -> 405 + 252 + 165 - 5 = 817.
+- **``TrapType`` is not orderable** (``sorted`` raises TypeError) --
+  count through a list + ``.count``.
+- **The cheap measurement shape for a new level program:** a
+  throwaway ``tests/test_zz_tmp_probe.py`` with ``assert False,
+  "\n".join(facts)`` (facts LAST -- the runner cuts the message's
+  HEAD), run with ``keyword=``; wrap ``core.des.map_`` to record the
+  returned selection's bbox (the origin pin) and ``nhlib.hell_tweaks``
+  to record the protected selection's numpoints.
 
 **Wave 191 (the wizard tower) lessons**
 
@@ -1397,32 +1443,44 @@ templates they left are in §3's file list.
 ## 5. Next steps
 
 **PLAN-SPLEV PHASE 9 IS COMPLETE (Wave 187); THE QUEST IS CLOSED (Wave
-188); §6 ROW 11 IS 10 OF 14 (Waves 189-191).**  Row 12 (the Quest) is
+188); §6 ROW 11 IS 12 OF 14 (Waves 189-192).**  Row 12 (the Quest) is
 COMPLETE and VERIFIED (landed Waves 168-181, audited in Waves 185-186,
 its last defect fixed in Wave 188).  Row 11 (Gehennom): `valley` +
 `sanctum` (Wave 167), `tower1` / `tower2` / `tower3` (Wave 189),
-`fakewiz1` / `fakewiz2` (Wave 190) and `wizard1` / `wizard2` /
-`wizard3` (Wave 191) are LANDED.  The FOUR left:
+`fakewiz1` / `fakewiz2` (Wave 190), `wizard1` / `wizard2` / `wizard3`
+(Wave 191) and `orcus` / `asmodeus` (Wave 192) are LANDED.  The TWO
+left:
 
-- `orcus` -- one big 45x17 fragment with contents (mazewalk, region,
-  stair, ~22 boulders, 16 doors, altar, three special regions, traps,
-  monsters, a `math.random(0, 1)` magic-marker/lamp gate);
-- `asmodeus` -- two map fragments with contents callbacks (the
-  `half-left` / `half-right` alignments) + `hell_tweaks`;
-- `baalz` -- solidfill + `mazewalk` + `non_diggable` + levregions with
-  `exclude_islev` (C's `baalz_fixup` is a `fixup_special`
-  level-identity arm -- named gap, no u.uz);
+- `baalz` -- solidfill (`fg=" "`, `lit=0`) + `level_flags("mazelevel",
+  "corrmaze")` + ONE 49x13 `right`/`center` fragment (NO contents
+  callback, so the frame STAYS on the fragment for the rest of the
+  program: the `non_diggable(selection.area(00,00,47,12))`, the west
+  `mazewalk(00,06)`, the stair/door at (44,06)/(00,06), Baalzebub and
+  the monsters all read FRAGMENT coordinates) + the three
+  `region_islev` levregions + `exclude_islev` (C's `baalz_fixup` is a
+  `fixup_special` level-identity arm -- named gap, no u.uz).  No
+  `hell_tweaks` call.  The fragment rows carry TRAILING SPACES (wid
+  49) -> keep them by `ljust(49)` (the Wave-169 padded-fragment rule);
 - `juiblex` -- the `swamp` level_init style (phase-0 gap:
-  `lvlfill_swamp`, sp_lev.c 391-425) + `selection.set`-point goals +
-  3 `appear_as` giant mimics (the standing mimic skip).
+  `lvlfill_swamp`, sp_lev.c 391-425 + `splev_initlev`'s SWAMP arm
+  3013-3016, `lit=0` given in the dat so no rn2(2) draw) + THREE
+  `des.map` fragments (8x5 `left`/`bottom`, 8x5 `right`/`top`, then
+  the 51x18 `center`/`center` string form -- every later call is in
+  that last frame) + `shuffle(monster)` (the nhlib Knuth shuffle:
+  `randint(2, i) - 1` draws) + `place = selection.new()` with four
+  `place:set(x, y)` points (coordinates through `get_location_coord`
+  -> the fragment frame) + the `region` swamp filled=2 + the five
+  levregions / teleport regions + `des.feature("fountain", place:
+  rndcoord(1))` (a METHOD call -> removeit) + 3 `appear_as="ter:
+  fountain"` giant mimics (the standing mimic skip) + the monsters /
+  objects / traps.
 
-**THE NEXT WAVE IS A CHOICE (§3.1):** (a) the last four Gehennom dats
-(`orcus` / `asmodeus` are mazegrid + hell_tweaks with map contents
-callbacks; `baalz` is a solidfill + mazewalk; `juiblex` needs the
-swamp style ported first); (b) ARCHITECTURE.md's items 8-10; (c) a
-further Quest-fidelity sweep; (d) PLAN-SKELETON.md (the user deferred
-it; the Quest is done, so it is live again for a user decision -- the
-last four rounds kept it deferred).
+**THE NEXT WAVE IS A CHOICE (§3.1):** (a) the last two Gehennom dats
+(`baalz` is a solidfill + mazewalk fragment with no contents callback;
+`juiblex` needs the swamp style ported first); (b) ARCHITECTURE.md's
+items 8-10; (c) a further Quest-fidelity sweep; (d) PLAN-SKELETON.md
+(the user deferred it; the Quest is done, so it is live again for a
+user decision -- the last five rounds kept it deferred).
 
 **Still open in PLAN-SPLEV:** §6 row 13 the Planes (out of scope);
 phase 10 (Sokoban / Gehennom / the Quest / the Planes); the makemaz
