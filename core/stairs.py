@@ -7,10 +7,16 @@ documented simplifications are PLAN-STAIRS.md):
                  u_on_* placement helpers
   src/do.c       dodown() / doup() -> go_stairs(), the transition
                  goto_level(), the arrival collision u_collide_m()
-  src/dungeon.c  next_level() / prev_level() -- the demo derives the
-                 destination as world.lev +/- 1 (C: stway->tolev)
+  src/dungeon.c  next_level() / prev_level() (1507-1554) -- the
+                 destination is the stairway's stway->tolev; a world
+                 WITHOUT a topology keeps the linear world.lev +/- 1
+                 derivation (the pre-phase-8 shape)
   src/mklev.c    mkstairs() / generate_stairs() -- the stair half
-                 lives in core.worldgen.generate_level
+                 lives in core.worldgen.generate_level; the BRANCH
+                 stair / portal (place_branch mklev.c 1694-1751 +
+                 mkportal mkmaze.c 1463-1479) lives in core.mklev and
+                 writes the stairway's tolev through the generation
+                 list (phase 8 part 2)
 
 Stairs are TERRAIN (Tile.typ == STAIRS + Tile.stair_dir, C:
 levl[x][y].typ == STAIRS + the levl[x][y].ladder LA_UP/LA_DOWN mask)
@@ -30,8 +36,22 @@ from typing import List, Optional
 
 from .events import Event, GameOverEvent, LevelChangeEvent, MessageEvent
 from .hacklib import is_stuck
-from .types import DLevel, Monster, Pos, STAIR_UP, Stairway, TerrainType, World
+from .types import (
+    DLevel,
+    Branch,
+    Monster,
+    Pos,
+    STAIR_UP,
+    Stairway,
+    TerrainType,
+    World,
+)
 from .vision import vision_recalc, vision_reset
+
+# local import (cycle: dungeon <- stairs would cycle through worldgen;
+# the branch readers are pure topology functions): Is_branchlev +
+# on_level, the tolev resolution of rebuild_stairs / go_stairs
+from .dungeon import is_branchlev, on_level
 
 
 def rebuild_stairs(world: World) -> None:
@@ -42,20 +62,78 @@ def rebuild_stairs(world: World) -> None:
     calls of mkstairs (new level) / getlev's restore (old level).
     The demo rebuilds it by scanning the map (the stair_dir carries
     the up/down half of the C record).
+
+    When the world carries a topology (world.dungeons), every staircase
+    gets its C stway->tolev (phase 8 part 2), resolved PER STAIRCASE
+    the way C's own callers do (C's gs.stairs is rebuilt on every
+    level entry and every record carries its own dest):
+
+      - the BRANCH staircase: the branch record whose end1 or end2 IS
+        this level (Is_branchlev, dungeon.c 1474-1484) -- the
+        staircase leads to the branch's OTHER end (C's mkstairs passes
+        the branch's dest to stairway_add, mklev.c 2162-2201; C's
+        stairway_find_from, do.c 1614-1629, reads the SAME pairing on
+        the way back up);
+      - a PLAIN staircase: the linear dlevel +/- 1 derivation in the
+        CURRENT dungeon (C's mklev's own up / down mkstairs calls pass
+        the hero's level).
+
+    A level that IS a branch end has BOTH kinds: the branch staircase
+    (the one place_branch made) AND the regular stairs -- the branch
+    pairing applies to the branch staircase only.  The port cannot tell
+    the two apart from the tile alone (C's records know), so the
+    branch pairing rides the UP staircase when the level is end1 and
+    the DOWN one when it is end2 (the branch's own direction: end1_up
+    False -> the end1 staircase goes down; True -> up).  The demo's
+    hand-built stairs (the fixed level-1 down staircase) and the
+    generated regular stairs keep the linear answer -- the named
+    divergence at the site.
     """
     stairs: List[Stairway] = []
+    topo = bool(world.dungeons)
+    br: Optional[Branch] = None
+    if topo:
+        br = is_branchlev(world, DLevel(dnum=world.uz.dnum, dlevel=world.lev))
     for y in range(world.map.height):
         for x in range(world.map.width):
             tile = world.map.tiles[y][x]
             if tile.typ == TerrainType.STAIRS:
-                stairs.append(Stairway(pos=(x, y), up=tile.stair_dir == STAIR_UP))
+                up = tile.stair_dir == STAIR_UP
+                stair = Stairway(pos=(x, y), up=up)
+                if topo:
+                    stair = replace(stair, tolev=_stair_tolev(world, br, up))
+                stairs.append(stair)
             elif tile.typ == TerrainType.LADDER:
                 # C: stairway_add's isladder half (des.ladder, sp_lev.c
                 # 4201-4217)
-                stairs.append(
-                    Stairway(pos=(x, y), up=tile.stair_dir == STAIR_UP, is_ladder=True)
+                stair = Stairway(
+                    pos=(x, y), up=tile.stair_dir == STAIR_UP, is_ladder=True
                 )
+                if topo:
+                    stair = replace(stair, tolev=_stair_tolev(world, br, stair.up))
+                stairs.append(stair)
     world.stairs = stairs
+
+
+def _stair_tolev(world: World, br: Optional[Branch], up: bool) -> Optional[DLevel]:
+    """The staircase's destination (C: stway->tolev), resolved per
+    staircase: the branch pairing when this staircase IS the branch's
+    (the up one on end1 when end1_up, the down one on end2 -- the
+    branch's own direction), else the linear derivation (dlevel +/- 1
+    in the current dungeon, C's mklev up / down mkstairs)."""
+    if br is not None:
+        on_end1 = on_level(world.uz, DLevel(br.dnum1, br.dlevel1))
+        is_branch_stair = (on_end1 and up == br.end1_up) or (
+            not on_end1 and up != br.end1_up
+        )
+        if is_branch_stair:
+            if on_end1:
+                return DLevel(br.dnum2, br.dlevel2)
+            return DLevel(br.dnum1, br.dlevel1)
+    dlevel = world.lev + 1 if not up else world.lev - 1
+    if 1 <= dlevel <= world.max_lev:
+        return DLevel(dnum=world.uz.dnum, dlevel=dlevel)
+    return None
 
 
 def _stairway_at(world: World, pos: Pos) -> Optional[Stairway]:
@@ -116,7 +194,7 @@ def _u_collide_m(world: World, mon: Monster, rng) -> None:
         mon.alive = False
 
 
-def goto_level(world: World, target_lev: int, at_stairs: bool, rng) -> List[Event]:
+def goto_level(world: World, target, at_stairs: bool, rng) -> List[Event]:
     """C: do.c goto_level (demo subset) -- the level transition.
 
     Order mirrors C: (1) the on_level / range guard, (2) save the
@@ -140,7 +218,19 @@ def goto_level(world: World, target_lev: int, at_stairs: bool, rng) -> List[Even
     events: List[Event] = []
     # C: if (on_level(newlevel, &u.uz)) return; the stair checks of
     # go_stairs keep the destination in range -- this is the belt
-    if not 1 <= target_lev <= world.max_lev or target_lev == world.lev:
+    # C: newlevel is a d_level (dnum + dlevel); the port accepts the
+    # DLevel form (the branch-aware transitions, next_level / prev_level
+    # dungeon.c 1507-1554) AND the plain dlevel (the demo / mklev
+    # callers -- the pre-phase-8 shape, dnum stays world.uz.dnum).
+    if isinstance(target, DLevel):
+        target_lev = target.dlevel
+        target_dnum = target.dnum
+    else:
+        target_lev = target
+        target_dnum = world.uz.dnum
+    if not 1 <= target_lev <= world.max_lev or (
+        target_dnum == world.uz.dnum and target_lev == world.lev
+    ):
         return events
 
     # local import: core.worldgen imports this module (rebuild_stairs)
@@ -163,11 +253,13 @@ def goto_level(world: World, target_lev: int, at_stairs: bool, rng) -> List[Even
     # Without this the first visit to level N would be stocked as if it
     # were level N-1.
     world.lev = target_lev
-    # C: u.uz.dlevel = newlevel (the topology pair, dungeon.h 27-30;
-    # the dnum stays -- the branch transitions are phase 8 part 2, the
-    # named skip at core.dungeon's module docstring).  world.lev is
-    # the dlevel of uz.dnum, so the pair moves together.
-    world.uz = DLevel(dnum=world.uz.dnum, dlevel=target_lev)
+    # C: u.uz = newlevel (the topology pair, dungeon.h 27-30) -- the
+    # branch transitions move the dnum WITH the dlevel (phase 8 part
+    # 2).  world.lev stays the CURRENT dungeon's dlevel (every level
+    # keyed system -- world.levels, the actors, the traps -- keys on
+    # the plain number; the port's stand-in for C's per-dungeon level
+    # arrays, named divergence).
+    world.uz = DLevel(dnum=target_dnum, dlevel=target_lev)
     world.hero.lev = target_lev
     # C: do.c 1685-1692 -- the deepest level reached marker (the
     # dungeon's dunlev_ureached, read by deepest_lev_reached / the
@@ -275,7 +367,10 @@ def goto_level(world: World, target_lev: int, at_stairs: bool, rng) -> List[Even
 def go_stairs(world: World, up: bool, rng) -> List[Event]:
     """C: do.c dodown() (up=False, the '>' command) / doup()
     (up=True, the '<' command) -- the demo subset: the stair lookup
-    + the refusals, then the transition.
+    + the refusals, then the transition through C's next_level /
+    prev_level (dungeon.c 1507-1554): the destination is the
+    stairway's stway->tolev; a world WITHOUT a topology keeps the
+    linear world.lev +/- 1 derivation (the pre-phase-8 shape).
 
     A refused stair command still consumes a turn (house rule:
     step() always advances the turn -- C distinguishes ECMD_OK from
@@ -294,14 +389,43 @@ def go_stairs(world: World, up: bool, rng) -> List[Event]:
     # C: u_stuck_cannot_go
     if is_stuck(hero):
         return [MessageEvent("You are stuck and can't use the stairs.")]
-    # C: next_level / prev_level -- in the main dungeon the
-    # destination is lev +/- 1 (C: stway->tolev)
-    target = world.lev - 1 if up else world.lev + 1
+    if up:
+        # C: prev_level (1528-1554) -- the up-dungeon-branch arm
+        # (1537-1547): an up staircase whose tolev is in ANOTHER
+        # dungeon takes the branch; the level-1 escape check
+        # (done(ESCAPED), 1541-1542) is the endgame, unported (the
+        # amulet / escape do not exist yet); the port's stand-in
+        # refuses the transition instead.
+        if stair.tolev is not None and stair.tolev.dnum != world.uz.dnum:
+            if (
+                world.uz.dnum == 0
+                and world.uz.dlevel == 1
+                and not _u_have_amulet(world)
+            ):
+                # C: done(ESCAPED) -- the port refuses (named at the
+                # site: the endgame is out of scope)
+                return [MessageEvent("You can't go up here.")]
+            return goto_level(world, stair.tolev, True, rng)
+        target = world.lev - 1
+        if not 1 <= target <= world.max_lev:
+            return [MessageEvent("You can't go up here.")]
+        return goto_level(world, target, True, rng)
+    # C: next_level (1507-1525) -- the tolev arm (1516-1519): the
+    # destination is the staircase's tolev; the linear arm (1520-1524)
+    # is dlevel + 1 in the current dungeon.
+    if stair.tolev is not None:
+        return goto_level(world, stair.tolev, True, rng)
+    target = world.lev + 1
     if not 1 <= target <= world.max_lev:
         # C: the bottom level has no down stairs and level 1 no up
         # stairs, so the lookup above already refuses in the main
         # dungeon; this keeps the guard total for constructed worlds
-        return [
-            MessageEvent("You can't go up here." if up else "You can't go down here.")
-        ]
+        return [MessageEvent("You can't go down here.")]
     return goto_level(world, target, True, rng)
+
+
+def _u_have_amulet(world: World) -> bool:
+    """C: u.uhave.amulet -- the amulet of Yendor does not exist yet
+    (the endgame is out of scope), so the port answers False (the
+    prev_level escape-check's stand-in, named at the site)."""
+    return False

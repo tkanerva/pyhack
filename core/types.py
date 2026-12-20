@@ -1142,8 +1142,19 @@ class Branch:
     dlevel1: int = 1
     dlevel2: int = 1
     end1_up: bool = False
-    btype: str = "stairs"  # "stairs" / "portal" / "no_down"
+    btype: str = "stairs"  # "stairs" / "portal" / "no_down" / "no_up"
     chainlevel: str = ""  # the proto the base is relative to (level_range)
+    # C: struct branch's id + type (dungeon.h 81-96, add_branch
+    # 513-536): the id is the insertion order (branch_id++), the type
+    # is the C-side BR_* code (core.dungeon's BR_STAIR / BR_NO_END1 /
+    # BR_NO_END2 / BR_PORTAL -- correct_branch_type, dungeon.c
+    # 438-454).  The port derives them from `btype` through
+    # dungeon.branch_codes (the "no_down" / "no_up" direction pair
+    # picks the NO_END code the way C's `tbr->up` does); the fields
+    # exist so the records are C-shaped and the knox reposition
+    # (mklev.c 2628-2663) can re-insert like C's insert_branch.
+    id: int = 0
+    brc: int = 0  # BR_* (core.dungeon, dungeon.h 91-96)
 
 
 @dataclass(frozen=True)
@@ -1866,6 +1877,13 @@ class Trap:
     # write it yet (the standing divergence at traps._trigger_trap),
     # so every trap reads FALSE today.
     madeby_u: bool = False
+    # C: ttmp->dst (d_level, mkportal mkmaze.c 1463-1479) -- a magic
+    # portal's DESTINATION: the trap's trigger moves the hero there
+    # (the portal's destination is a d_level, not a depth).  None for
+    # every non-portal trap (C's dst is zero-filled -- dnum 0 IS The
+    # Dungeons of Doom, so the pair (0, 0) is C's "unset"; the port
+    # keeps None so a real (0, 0) destination stays representable).
+    dst: Optional[DLevel] = None
 
 
 # ============================================================
@@ -1911,6 +1929,13 @@ class World:
     # branch STAIRS themselves are phase 8 part 2 (the named skip at
     # core.dungeon.place_branch).
     branches: List[Branch] = field(default_factory=list)
+    # C: gm.made_branch (decl.h 619, reset per mklev at mklev.c 919,
+    # read by place_branch mklev.c 1709-1750) -- the generation scratch
+    # "this level already got its branch stair / portal".  C keeps it on
+    # the per-level generation state; the port's level generation is one
+    # call, so the flag is a World field reset by core.mklev.makelevel
+    # (C's own reset site) and read by core.mklev.place_branch.
+    made_branch: bool = False
     # C: fixup_level_locations' dnum constants (dungeon.c 1175-1179:
     # quest_dnum / sokoban_dnum / mines_dnum / tower_dnum /
     # tutorial_dnum) -- resolved by core.dungeon.init_dungeons.  -1

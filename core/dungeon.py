@@ -26,15 +26,12 @@ Port of src/dungeon.c's topology half (PLAN-SPLEV.md phase 8's
   - ``fixup_level_locations`` (1132-1193): the dnum constants + the
     dummy level's depth_start shift.
 
-WHAT IS NOT HERE (phase 8 part 2, each a named skip at its site):
+WHAT IS NOT HERE (each a named skip at its site):
 
-  - the branch STAIRS / portals: ``place_branch`` + mklev's
-    branch-stair half (the ``stway->tolev`` writes; until then
-    ``rebuild_stairs`` keeps the linear ``world.lev +/- 1``
-    derivation) -- the SKIP rows below;
-  - ``next_level`` / ``prev_level`` (1507-1554): the stair transitions
-    stay in core.stairs (goto_level / go_stairs) -- the SKIP row
-    below;
+  - the knox branch reposition (fixup_level_locations' floating-Knox
+    arm, 1143-1171 + mk_knox_portal mklev.c 2628-2663: the Ludios
+    portal is planted in the level the hero stands on, 2/3 of the time
+    deferred) -- the SKIP row below;
   - the bones / ledger / save-restore half (save_dungeon 148-206,
     restore_dungeon 210-263, ledger_to_dnum/dlev 1412-1437) -- the
     SKIP row below;
@@ -44,6 +41,14 @@ WHAT IS NOT HERE (phase 8 part 2, each a named skip at its site):
     1147-1152 -- the quest dungeon's protos stay x-strt / x-loca /
     x-goal; the role filecode rewrite rides the quest-portal wave) --
     the SKIP row below.
+
+The branch STAIRS / portals themselves (``place_branch`` mklev.c
+1694-1751 + mklev's branch-stair half 1381-1390 + ``mkportal``
+mkmaze.c 1463-1479 + the ``stway->tolev`` reads of next_level /
+prev_level dungeon.c 1507-1554) LANDED in phase 8 part 2: they live in
+core.mklev (place_branch / mkportal) and core.stairs (the tolev-driven
+go_stairs), reading the branch records + the BR_* codes this module
+derives (``branch_codes``).
 
 The topology is DATA + pure functions over the World: ``init_dungeons``
 takes the rng (C's global) as a parameter, every predicate reads
@@ -231,7 +236,6 @@ def init_dungeons(world: World, rng: Any) -> None:
     the topology rides ``rng`` in C's order (the module docstring's
     draw-order notes).
 
-    SKIP: dungeon.c 1507-1554 — needs portal — next_level / prev_level's branch-aware destinations (the stair transitions stay in core.stairs' linear world.lev +/- 1 until the branch stairs land)
     SKIP: dungeon.c 148-263 — needs save-format — the bones / ledger / save-restore half (save_dungeon / restore_dungeon / ledger_to_dnum / ledger_to_dlev)
     """
     from .dungeon_data import DUNGEONS
@@ -334,8 +338,20 @@ def init_dungeons(world: World, rng: Any) -> None:
         # observable order: every branch record is complete before the
         # depth computation and the fixup).
         for br_rec in br_recs:
+            # C 526: branch_id++ -- the id IS the insertion order, so
+            # the port reads the list length at insert time (the
+            # records are appended in record order).
             world.branches.append(
-                _make_branch(rng, world, br_rec, dngidx, rec, protos, DUNGEONS)
+                _make_branch(
+                    rng,
+                    world,
+                    br_rec,
+                    dngidx,
+                    rec,
+                    protos,
+                    DUNGEONS,
+                    branch_id=len(world.branches),
+                )
             )
         # -- 6. depth_start (init_dungeon_set_depth 959-994)
         if dgn.is_unconnected:
@@ -354,6 +370,7 @@ def _make_branch(
     rec: Dict,
     protos: List[Optional[TopoLevel]],
     dungeons_data: List[Dict],
+    branch_id: int,
 ) -> Branch:
     """C: init_dungeon_branches (866-930) + add_branch (513-536) --
     one branch record:
@@ -421,16 +438,53 @@ def _make_branch(
         raise ValueError(f"unknown branch dungeon {name!r}")
     br_rec2 = dungeons_data[br_dnum]
     br_num = _read_num_dunlevs_noroll(br_rec2)
+    brc = branch_codes(btype, end1_up)
     return Branch(
         name=name,
+        # C 526: new_branch->id = branch_id++ (the insertion order)
+        id=branch_id,
         dnum1=parent_dnum,
         dnum2=br_dnum,
         dlevel1=base,
         dlevel2=_read_entry(br_rec2, br_num),
         end1_up=end1_up,
         btype=btype,
+        brc=brc,
         chainlevel=chain,
     )
+
+
+def branch_codes(btype: str, end1_up: bool) -> int:
+    """C: correct_branch_type (dungeon.c 438-454) + the BR_* codes
+    (dungeon.h 91-96).
+
+    C's table (878) maps the dat strings through TBR_*: "stair" ->
+    TBR_STAIR, "portal" -> TBR_PORTAL, "no_down" -> TBR_NO_DOWN, "no_up"
+    -> TBR_NO_UP; correct_branch_type (438-454) then reads ``tbr->up``
+    (the direction) to pick the NO_END code (C 445-448, verbatim):
+
+      - TBR_NO_UP   + up   -> BR_NO_END1   (no stair from end1 up)
+      - TBR_NO_UP   + down -> BR_NO_END2
+      - TBR_NO_DOWN + up   -> BR_NO_END2
+      - TBR_NO_DOWN + down -> BR_NO_END1
+
+    (The first draft had the two arms mirrored -- the C read corrected
+    it; the direction pair is what selects the code.)
+    """
+    if btype == "portal":
+        return BR_PORTAL
+    if btype == "no_up":
+        return BR_NO_END1 if end1_up else BR_NO_END2
+    if btype == "no_down":
+        return BR_NO_END2 if end1_up else BR_NO_END1
+    return BR_STAIR
+
+
+# C: the BR_* branch-type codes (dungeon.h 91-96)
+BR_STAIR = 0
+BR_NO_END1 = 1
+BR_NO_END2 = 2
+BR_PORTAL = 3
 
 
 def _chain_dlevel(protos: List[Optional[TopoLevel]], chain: str) -> int:
@@ -677,7 +731,7 @@ def _fixup_level_locations(world: World) -> None:
     constants (quest / sokoban / mines / tower / tutorial) and apply
     the two fixups.
 
-    SKIP: dungeon.c 1143-1171 — needs portal — the level_map resolution's knox branch (the floating Knox entrance's insert_branch reposition; the dat data's knox is placed by the placement walk, the reposition is unobservable until the branch stairs land)
+    SKIP: dungeon.c 1143-1171 — needs portal — the level_map resolution's knox branch (the floating Knox entrance's mk_knox_portal reposition, mklev.c 2628-2663 -- the knox level program is a phase-9 gap, the reposition lands with it)
     SKIP: dungeon.c 1147-1152 — needs roles — the x- prefix quest substitution (the quest protos stay x-strt / x-loca / x-goal; the role filecode rewrite rides the quest-portal wave)
 
     The two fixups:
@@ -926,6 +980,11 @@ def at_dgn_entrance(world: World, dnum: int) -> bool:
 
 
 __all__ = [
+    "BR_STAIR",
+    "BR_NO_END1",
+    "BR_NO_END2",
+    "BR_PORTAL",
+    "branch_codes",
     "QUEST_NAME",
     "SOKOBAN_NAME",
     "MINES_NAME",

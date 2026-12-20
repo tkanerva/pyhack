@@ -86,7 +86,7 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1689), tokens=%d (pinned 426), malformed=%d" % (
+    facts = "rows=%d (pinned 1691), tokens=%d (pinned 426), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -332,7 +332,16 @@ def test_the_ledger_size_is_pinned():
     # portal` (fixup_level_locations' knox branch reposition) and
     # `dungeon.c 1147-1152 -- needs roles` (the x- prefix quest
     # substitution).  Rows 1688 -> 1692.
-    assert len(skips) == 1692 and len(tokens) == 426 and bad == [], facts
+    # Wave 183 (PLAN-SPLEV phase 8 part 2: the branch stairs /
+    # portals, core/mklev.py's place_branch + mkportal, core/stairs.py's
+    # tolev-driven go_stairs) CLOSED ONE row -- `dungeon.c 1507-1554 --
+    # needs portal` (next_level / prev_level's branch-aware
+    # destinations are LIVE: the stairway's tolev drives the
+    # transition) -- and REWORDed `dungeon.c 1143-1171 -- needs
+    # portal` (the knox reposition now names mk_knox_portal, mklev.c
+    # 2628-2663, as its machinery).  The token stays STANDING (the
+    # reworded knox row still carries it); rows 1692 -> 1691.
+    assert len(skips) == 1691 and len(tokens) == 426 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

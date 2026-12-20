@@ -97,7 +97,7 @@ Simplifications (documented, not bugs):
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import List, Optional, Tuple
 
 from .mkmap import litstate_rnd
@@ -129,6 +129,7 @@ from .types import (
     Stairway,
     TerrainType,
     Tile,
+    DLevel,
     Trap,
     TrapType,
     World,
@@ -140,6 +141,11 @@ from .types import (
     is_room,
     is_wall,
 )
+
+# local import (cycle: dungeon <- mklev through worldgen): the branch
+# records' BR_* codes + the on_level / is_branchlev readers of
+# place_branch (C: correct_branch_type's output + Is_branchlev)
+from .dungeon import BR_NO_END1, BR_NO_END2, BR_PORTAL, is_branchlev, on_level
 
 # C: sp_lev.c -- the minimum distance kept between a room and anything
 # else / the level edge, and the alignment codes of create_room().
@@ -1602,6 +1608,119 @@ DEMO_TRAP_KINDS: Tuple[TrapType, ...] = (
 )
 
 
+def mkportal(
+    world: World, rng, x: int, y: int, todnum: int, todlevel: int
+) -> Optional[Trap]:
+    """C: mkportal (mkmaze.c 1463-1479) -- a magic portal: a
+    MAGIC_PORTAL trap whose ``dst`` is the destination d_level (the
+    portal's trigger moves the hero there; the trap's own dst field is
+    the C ttmp->dst write, 1476-1477).
+
+    C's maketrap refuses a trap on a stair / door square and answers
+    NULL there (the impossible("portal on top of portal?") arm,
+    1470-1472); the port's mktrap does not gate, so the gate is here
+    (the same shape as splev._maketrap's own gate) and the refusal is
+    the named return C's impossible() leaves the caller with."""
+    tile = world.map.tile_at((x, y))
+    if tile.typ in (
+        TerrainType.STAIRS,
+        TerrainType.LADDER,
+        TerrainType.DOOR,
+        TerrainType.SDOOR,
+    ):
+        return None  # C: maketrap's NULL -> the impossible arm
+    trap = mktrap(world, rng, world.lev, 0, (x, y), TrapType.MAGIC_PORTAL)
+    trap.dst = DLevel(dnum=todnum, dlevel=todlevel)
+    return trap
+
+
+def place_branch(
+    world: World,
+    map_: Map,
+    stairs: List[Stairway],
+    traps: List[Trap],
+    rng,
+    lev: int,
+    x: int,
+    y: int,
+) -> Optional[Stairway]:
+    """C: place_branch (mklev.c 1694-1751) -- place the branch stair or
+    portal of the level being generated.
+
+    C's shape, kept:
+
+      - the ``!br || gm.made_branch`` guard (1709-1710): the routine
+        can be called twice (a special level that names an SSTAIR spot
+        as a favored branch spot); the second call is a no-op.  The
+        made_branch flag is set TRUE even when no stairwell was made
+        (1744-1750's comment: one branch per level, a second call
+        would fail again);
+      - the location: an explicit (x, y) keeps it (C's pos_to_room arm
+        is a no-op here -- the room it looks up is unused); a (0, 0)
+        call finds a random spot through find_branch_room (1663-1677:
+        generate_stairs_find_room + somexyspace, the room the regular
+        stairs did NOT take; the mazexy no-room arm is the phase-9 maze
+        gap -- a no-room level skips the placement, named at the site);
+      - the end selection (1721-1729): on end1 (the hero's dungeon --
+        the generation level IS end1 for every data branch) the stair
+        is gated by ``br->type != BR_NO_END1`` and leads to end2; on
+        end2 the gate is ``!= BR_NO_END2`` and it leads to end1;
+      - the portal arm (1731-1735): mkportal(x, y, dest) -- the
+        debug_fuzzer's u.ucamefrom arm is unported (named here);
+      - the stair arm (1736-1743): goes_up = end1_up when on end1,
+        !end1_up when on end2; the stairway record's tolev IS the
+        destination (C's stairway_add dest, stairs.c 7-24), the tile is
+        STAIRS + the ladder half (the port's Tile.stair_dir).
+
+    The C caller's u.uz read (``on_level(&br->end1, &u.uz)``) becomes
+    the ``world.uz`` dnum + the ``lev`` parameter read: a lazy level is
+    generated while the hero stands on the previous one (goto_level
+    sets world.lev BEFORE the generate call), and the branch end the
+    NEW level carries is end1 for every data branch (the parent's
+    record).
+    """
+    br = is_branchlev(world, DLevel(dnum=world.uz.dnum, dlevel=lev))
+    if br is None or world.made_branch:
+        return None
+    if not x and not y:
+        # C: find_branch_room (1663-1677) -- the mazexy no-room arm is
+        # the phase-9 maze gap; a no-room level skips the placement
+        if not map_.rooms:
+            return None
+        room = _stairs_find_room(map_, stairs, rng)
+        if room is None:
+            return None
+        pos = somexyspace(map_, traps, room, rng)
+        if pos is None:
+            # C: impossible("Can't place branch!") -- the port leaves
+            # the level without its branch stair (the named skip)
+            return None
+        x, y = pos
+    on_end1 = on_level(DLevel(world.uz.dnum, lev), DLevel(br.dnum1, br.dlevel1))
+    if on_end1:
+        # we're on end1
+        make_stairs = br.brc != BR_NO_END1
+        dest = DLevel(br.dnum2, br.dlevel2)
+    else:
+        # we're on end2
+        make_stairs = br.brc != BR_NO_END2
+        dest = DLevel(br.dnum1, br.dlevel1)
+    if br.brc == BR_PORTAL:
+        # C 1732-1733: the debug_fuzzer's u.ucamefrom arm is unported
+        mkportal(world, rng, x, y, dest.dnum, dest.dlevel)
+    elif make_stairs:
+        goes_up = br.end1_up if on_end1 else (not br.end1_up)
+        stair = mkstairs(map_, stairs, x, y, goes_up)
+        if stair is not None:
+            # C: stairway_add's dest (stairs.c 21) -- the record's
+            # tolev IS the destination the transition reads.  Stairway
+            # is frozen: C's post-add field write becomes the rebuild.
+            stairs[stairs.index(stair)] = replace(stair, tolev=dest)
+    # C 1750: made_branch = TRUE even when no stairwell was made
+    world.made_branch = True
+    return None
+
+
 def mktrap(
     world: World, rng, lev: int, depth: int, pos: Pos, kind: Optional[TrapType] = None
 ) -> Trap:
@@ -2137,6 +2256,9 @@ def makelevel(world: World, map_: Map, rng, lev: int, specials: bool = False) ->
     makelevel() and mklev(); filling does not need the room numbers.
     """
     clear_level_structures(world, map_, lev)
+    # C: mklev.c 919 -- gm.made_branch = FALSE (the per-generation
+    # scratch reset; the port keeps the flag on the World)
+    world.made_branch = False
     depth = lev
     rects = RectManager(map_)
     smeq: List[int] = []
@@ -2173,6 +2295,11 @@ def makelevel(world: World, map_: Map, rng, lev: int, specials: bool = False) ->
     traps = [t for t in world.traps.values() if t.lev == lev]
     for room in list(map_.rooms):
         fill_special_room(world, rng, map_, traps, room, lev)
+    # C: mklev.c 1381-1390 -- the branch stair / portal placement runs
+    # AFTER the ordinary-room fill (C's skip0: label, the same call
+    # site).  The port's makelevel folds C's mklev() tail in, so the
+    # call sits here, before the topology stamp.
+    place_branch(world, map_, stairs, traps, rng, lev, 0, 0)
     level_finalize_topology(map_)
     count_level_features(map_)
     return map_
@@ -2234,7 +2361,9 @@ __all__ = [
     "mksink",
     "mkstairs",
     "mktrap",
+    "mkportal",
     "okdoor",
+    "place_branch",
     "place_niche",
     "set_levltyp_lit",
     "set_levltyp",
