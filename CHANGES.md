@@ -5,6 +5,96 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 179: PLAN-SPLEV phase 7, §6 row 12 part 11 — the Quest, the Ranger role (3847 green)
+
+**Why:** the eleventh of the Quest row's thirteen roles — the same
+five shapes the ten previous roles set, with the Ranger's own quirks
+(the `halign="left"` / `valign="center"` TABLE-form map — the file's
+own quirk the HANDOFF's survey named, the `chance=5` forest
+`replace_terrain` scatter, the `-fila` mines init's `bg="T"` TREE
+fill).
+
+**What landed:**
+
+- **Five level programs** — `core/levels/ranstrt.py` / `ranloca.py` /
+  `rangoal.py` / `ranfila.py` / `ranfilb.py`, registered under
+  `Ran-strt` … `Ran-goal`:
+  - ranstrt: the DOUBLE init (the first solidfill `fg="."` dropped
+    with a note — the HANDOFF's per-role survey said Ran-strt does
+    NOT carry the pair; the survey was wrong, the dat file wins), the
+    `chance=5` forest scatter BEFORE the fragment (its TREE squares
+    are ALL overwritten by the fragment rectangle — the MASKED fact,
+    the Wave-178 "P"-ring lesson), the 76x21 fragment through the
+    `halign="left"` / `valign="center"` TABLE form (origin **(3,0)**
+    MEASURED — `splev_init_present` is TRUE so SPLEV_LEFT answers 1;
+    ystart 1 through the floor-division odd ystart), the lit
+    whole-fragment area, the branch levregion (`region_islev=1` — the
+    corners are LEVEL coordinates, carried verbatim), the down stair,
+    Orion (leather armor spe 4 + yumi spe 4 + the `quantity=50`
+    arrows) with his treasure CHEST on the SAME square, the eight
+    positional hunter guards (the seeded rolls made ALL NINE no-field
+    rows PEACEFUL — the C-table-form BOOL_RANDOM default), the
+    whole-fragment non_diggable wall (861 squares), the two pinned
+    arrow traps + the pinned pit trap + the three random traps (the
+    seeded draws rolled one MORE arrow) and the siege: the sleeping
+    minotaur (the explicit `peaceful=0` MASKED — peace-incapable),
+    the eighteen positional forest centaurs, the six random plains
+    centaurs + the two scorpions.
+  - ranloca: the DOUBLE init (the mines `bg="."` / `joined=false` /
+    `lit=1` / `walled=false`), the 55x20 SPACE-PADDED fragment
+    (origin **(13,1)** MEASURED — the probe corrected the hand-derived
+    54-wide reading; the `ljust(55)` shape), the pinned up / down
+    stairs, the whole-fragment non_diggable wall (1100 squares), the
+    eight random objects (the floor count is 14 — the kit drops), the
+    six traps (two spiked pit + two teleport + two arrow) and the
+    crowd: the sleeping wumpus, the four giant bats, the twelve
+    centaurs, the four scorpions and the two `{class="s"}` rows (the
+    SEEDED draws land on TWO CAVE SPIDERS — 's' is the SPIDER class,
+    NOT the snake; the scorpions share the class).
+  - rangoal: the SINGLE solidfill init (no second mines init — the
+    per-FILE rule), the 76x20 SPACE-PADDED fragment (origin **(3,1)**
+    MEASURED), the up stair, the whole-fragment non_diggable wall
+    (1520 squares), the Longbow of Diana (a blessed +0 bow; the
+    `name=` is C's oname — the standing named skip) + the chest +
+    the eight `coord=` random-object rows + the five bare random
+    objects, the six random traps, the fourteen door rows (FOURTEEN
+    door squares, all four locked rows carry LOCKED — the clean
+    Wave-176 case), the crowd (Scorpius on the bow's square, the
+    nine positional + four corner + two random centaurs, the two
+    `{class="C"}` rows — ONE cave spider + one plains centaur — the
+    closing `{class="s"}` row — a plains centaur — and the six
+    positional + two random scorpions) and the closing
+    `des.wallify()` (the post-wallify STONE count 425).
+  - ranfila / ranfilb: the DOUBLE-init mines fillers (`bg="T"` /
+    `bg=" "`, `walled=true`, NO `lit` — the C BOOL_RANDOM draw, the
+    Wave-172 lesson; the seeded rolls left BOTH levels UNLIT), the
+    coordinate-less stairs, the seven / eleven random objects, the
+    four traps and the centaur / spider / scorpion crowds (the
+    `{class="C"}` rows' seeded draws land on SCORPIONS — SPIDER
+    class).
+- **Tests**: NEW `tests/test_quest_ran.py` — 31 pins (incl. 4
+  byte-exact gates).  Suite **3847 green + 29 skipped**; mypy clean
+  (325 files); flake8 + black clean; the ledger UNCHANGED (no new
+  SKIP rows — every Ran- shape reused a standing skip: the oname
+  skip, the mk_mplayer range, the kit drops).
+- **Mutation checks: 7 run, 6 caught, 1 masked-and-recorded** (the
+  Ran-strt forest-scatter `chance` — the fragment overwrites every
+  TREE square; C's own order leaves the same nothing).  Caught: the
+  Orion coord (the draw-stream shift also moves the siege — the
+  pins bite twice), the Ran-goal locked-door row, the Ran-loca
+  wumpus coord, the Ran-goal `wallify` drop (STONE 1120 vs 425), the
+  Ran-filb `lit=1` addition (the rng shift moves the mkmap tiles),
+  the Ran-loca fragment row mutation (CAUGHT ONLY by the byte-exact
+  gate — the in-game origin is `ljust`-masked; the gate is the
+  load-bearing pin for the padded fragments).
+
+**Next round**: PLAN-SPLEV §6 row 12 part 12 — the **Tourist** role
+(`Tou-strt` … `Tou-goal`); its five dat files
+are NOT yet ported.  HANDOFF §5 says start there; §2's row-12
+paragraph names the Tou- quirks (the `name=` / `male=` /
+`female=` / `keep_default_invent=false` monster arms + the
+`historic=1` statues).
+
 ## Wave 178: PLAN-SPLEV phase 7, §6 row 12 part 10 — the Quest, the Valkyrie role (3816 green)
 
 **Why:** the tenth of the Quest row's thirteen roles — the same five
