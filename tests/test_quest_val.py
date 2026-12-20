@@ -173,36 +173,55 @@ def test_fragment_origin(mod, origin, size):
 
 
 def test_strt_ice_pool_machinery():
-    """The ice-pool machinery's observable shape (the Wave-178
-    survey): the thirteen random seeds + the three grows (the "random"
-    grow's rn2(4) draw) run BEFORE the fragment; the "P" ring write
-    lands on SOLID squares (the whole map is solidfill "I" rock --
-    C's sel_set_ter writes the terrain, the square stays rock), so
-    the level carries NO POOL / LAVAPOOL squares at all; the "L"
-    write is equally a no-op.  The ICE count is the solidfill's own
-    (the level flag's fg)."""
+    """The ice-pool machinery (dat/Val-strt.lua 16-28): the thirteen
+    ``pools:set()`` calls each draw ONE random ANY_LOC square (two
+    rn2 draws through get_location_coord -- the Wave-187 lesson), the
+    three ``selection.grow(selection.set(selection.new()), dir)``
+    seeds each make a NEW random-point selection and grow it one
+    square (the ``random`` one draws random_wdir's rn2(4) first); the
+    "P" ring is ``pools:clone():grow("all")``, the "L" write covers
+    the seeds themselves.  The fragment then overwrites whatever
+    falls inside its 76x20 box, so the surviving shape is the
+    MEASURED ``probe``-seed one: 15 LAVAPOOL squares (the pin list),
+    103 POOL ring squares and 1232 ICE squares."""
     w, _des = _build(valstrt)
+    lavas = sorted(
+        (x, y)
+        for y in range(w.map.height)
+        for x in range(w.map.width)
+        if w.map.tile_at((x, y)).typ == TerrainType.LAVAPOOL
+    )
+    assert lavas == [
+        (5, 13),
+        (11, 5),
+        (16, 17),
+        (28, 19),
+        (29, 19),
+        (31, 18),
+        (37, 3),
+        (47, 0),
+        (50, 13),
+        (52, 7),
+        (53, 15),
+        (76, 12),
+        (77, 5),
+        (77, 16),
+        (77, 17),
+    ]
     pool = sum(
         1
         for y in range(w.map.height)
         for x in range(w.map.width)
         if w.map.tile_at((x, y)).typ == TerrainType.POOL
     )
-    lava = sum(
-        1
-        for y in range(w.map.height)
-        for x in range(w.map.width)
-        if w.map.tile_at((x, y)).typ == TerrainType.LAVAPOOL
-    )
-    assert pool == 0
-    assert lava == 0
+    assert pool == 103
     ice = sum(
         1
         for y in range(w.map.height)
         for x in range(w.map.width)
         if w.map.tile_at((x, y)).typ == TerrainType.ICE
     )
-    assert ice == 1350
+    assert ice == 1232
 
 
 def test_strt_lregion_fountain_and_doors():
@@ -267,7 +286,7 @@ def test_strt_norn_and_warriors():
 def test_strt_siege_and_traps():
     """The twelve-row siege (the ten fire ants at their pinned squares
     + the two positional ``peaceful=0`` fire giants), the six random
-    fire traps, the lit region's seeded 1520 lit squares and the
+    fire traps, the lit region's seeded 1521 lit squares and the
     whole-fragment non_diggable wall (the 18x7 area -> 126 squares)."""
     w, _des = _build(valstrt)
     ants = sorted(m.pos for m in _mons(w) if m.name == "fire ant")
@@ -297,7 +316,7 @@ def test_strt_siege_and_traps():
         for x in range(w.map.width)
         if int(w.map.tile_at((x, y)).lit)
     )
-    assert lit == 1520
+    assert lit == 1521
     nd = sum(
         1
         for y in range(w.map.height)

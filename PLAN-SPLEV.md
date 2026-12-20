@@ -39,7 +39,11 @@ rows hit the same arm; the Valkyrie's wave closed the
 rank-title walk + the role.c rank-title table).  ROW 12 IS COMPLETE
 (13 of 13 roles) and VERIFIED against the dat files: Wave 185 audited
 the six early roles by counts, Wave 186 the seven later roles and all
-65 by the count / identifier / pinned-coordinate probes.  Phase 8 PART 1 LANDED in Wave 182
+65 by the count / identifier / pinned-coordinate probes; Wave 188
+fixed the last Quest defect (Val-strt's ice-pool block: the
+`pools:set()` + `selection.grow(selection.set(selection.new()), dir)`
+random points were dropped -- the level now carries 15 LAVAPOOL +
+103 POOL + 1232 ICE squares).  Phase 8 PART 1 LANDED in Wave 182
 (`core/dungeon.py` + `core/dungeon_data.py`: the `d_level` pair,
 the `Dungeon` / `TopoLevel` / `Branch` records, the placement walk,
 the accessors, the `In_*` predicates).  Phase 8 PART 2 LANDED in

@@ -70,18 +70,18 @@ def whole_map(des: "Des") -> Selection:
     return sel
 
 
-def _random_square(des: "Des") -> Any:
+def random_square(des: "Des") -> Any:
     """C: ``sel:set()`` / ``selection.set(selection.new())`` -- one
     RANDOM point packed as SP_COORD_PACK_RANDOM and drawn through
     get_location_coord's ANY_LOC arm (two rn2 draws: x and y)."""
     return des._loc(-1, -1, ANY_LOC, des._pack(-1, -1))
 
 
-def _set_new_grow(des: "Des", dir_: int) -> Selection:
+def set_new_grow(des: "Des", dir_: int) -> Selection:
     """C: ``selection.grow(selection.set(selection.new()), dir)`` -- a
     NEW selection holding ONE random point, grown one square."""
     sel = Selection(des.map.width, des.map.height)
-    x, y = _random_square(des)
+    x, y = random_square(des)
     sel.setpoint(x, y, 1)
     return sel.grow(des.rng, dir_)
 
@@ -150,11 +150,11 @@ def hell_tweaks(des: "Des", protected_area: Selection) -> None:
         pools = Selection(w, h)
         maxpools = 5 + des.rng.rn2(_u_depth(des))  # 5 + math.random(u.depth)
         for _ in range(maxpools):
-            rx, ry = _random_square(des)
+            rx, ry = random_square(des)
             pools.setpoint(rx, ry, 1)
-        pools = pools | _set_new_grow(des, W_WEST)
-        pools = pools | _set_new_grow(des, W_NORTH)
-        pools = pools | _set_new_grow(des, W_RANDOM)
+        pools = pools | set_new_grow(des, W_WEST)
+        pools = pools | set_new_grow(des, W_NORTH)
+        pools = pools | set_new_grow(des, W_RANDOM)
 
         pools = pools & prot
 
@@ -223,4 +223,4 @@ def hell_tweaks(des: "Des", protected_area: Selection) -> None:
         D.terrain(des, fwalls, "F")
 
 
-__all__ = ["hell_tweaks", "percent", "whole_map"]
+__all__ = ["hell_tweaks", "percent", "random_square", "set_new_grow", "whole_map"]

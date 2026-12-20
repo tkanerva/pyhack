@@ -25,19 +25,20 @@ Lua -> Python notes:
     ODD -> no bump: the MEASURED origin is (3, 1).  Every Lua
     coordinate is FRAGMENT-RELATIVE.
 
-  - The ice-pool machinery (the file's NEW shape): C's bare
-    ``pools:set()`` is l_selection_setpoint's argc==0 arm (nhlsel.c
-    167-196) -- a NEW selection with ONE RANDOM point (the (-1,-1)
-    arm packs SP_COORD_PACK_RANDOM and get_location_coord draws a
-    random DRY square -- the whole map is solidfill "I" rock at that
-    moment, so the draw lands anywhere).  ``selection.grow(sel, dir)``
-    is the FUNCTION form (l_selection_grow clones arg 1); the "west" /
-    "north" grows are no-ops on an EMPTY selection (the bounds
-    sentinel answers the whole map, the neighbour scan finds nothing),
-    and the "random" grow draws random_wdir's rn2(4) BEFORE the (also
-    empty) scan -- one rng draw the port keeps.  C's ``pools | ...``
-    is the __bor operator; ``pools:clone():grow("all")`` the method
-    form (the port's grow returns a clone, C's mutates its clone).
+  - The ice-pool machinery (the file's NEW shape): C's ``pools:set()``
+    (the method form -> l_selection_setpoint's argc==1 arm, nhlsel.c
+    167-196) packs the (-1,-1) RANDOM coordinate (SP_COORD_PACK_RANDOM)
+    and get_location_coord draws a random ANY_LOC square (two rn2
+    draws over the whole-level frame: x = 1 + rn2(79), y = rn2(21)).
+    ``selection.grow(selection.set(selection.new()), dir)`` makes a NEW
+    selection holding ONE RANDOM point (the same draw) and grows it one
+    square -- the FUNCTION form (l_selection_grow clones arg 1).  The
+    three grows are the core.nhlib.set_new_grow helper; the thirteen
+    seeds are core.nhlib.random_square.  ``pools | ...`` is the __bor
+    operator; ``pools:clone():grow("all")`` the method form (the port's
+    grow returns a clone, C's mutates its clone).  The fragment then
+    OVERWRITES whatever falls inside its 76x20 box: the MEASURED probe
+    seed leaves 15 LAVAPOOL + 103 POOL + 1232 ICE squares.
 
   - The ``"P"`` ring is written with ``des.terrain(sel, "P")`` BEFORE
     the pools' own "L" write (C's order): the pool squares end as
@@ -68,7 +69,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Tuple
 
 from .. import des as D
-from ..mapfrag import ANY_LOC, cvt_to_abscoord
+from .. import nhlib
+from ..mapfrag import cvt_to_abscoord
 from ..selection import Selection, W_ANY, W_NORTH, W_RANDOM, W_WEST
 from . import register
 
@@ -157,21 +159,23 @@ def build(des: "Des") -> None:
     # C: local pools = selection.new(); for i = 1,13: pools:set();
     pools = Selection(des.map.width, des.map.height)
     for _ in range(_POOL_SEEDS):
-        # C: the argc==0 arm -- a NEW selection with one RANDOM point,
-        # OR-ed into the receiver (the point's humidity is ANY_LOC: the
-        # whole map is solidfill rock at this moment).
-        x, y = des._loc(-1, -1, ANY_LOC)
+        # C: ``pools:set()`` -- the argc==1 arm of l_selection_setpoint
+        # (nhlsel.c 167-196) packs the (-1,-1) RANDOM coordinate and
+        # get_location_coord draws a random ANY_LOC square (two rn2
+        # draws; ``des._pack(-1, -1)`` is the random sentinel -- a bare
+        # ``des._loc(-1, -1, ANY_LOC)`` packs (255, 255) instead: the
+        # Wave-187 bug).  core.nhlib.random_square is that one point.
+        x, y = nhlib.random_square(des)
         pools.setpoint(x, y, 1)
     # C: pools = pools | selection.grow(selection.set(selection.new()),
-    # "west") -- the empty receiver's west grow adds NOTHING (the
-    # bounds sentinel answers the whole map, the neighbour scan finds
-    # no point); the port keeps C's calls.
-    empty = Selection(des.map.width, des.map.height)
-    pools = pools | empty.grow(des.rng, W_WEST)
-    pools = pools | empty.grow(des.rng, W_NORTH)
-    # the "random" grow DOES draw: random_wdir()'s rn2(4) runs BEFORE
-    # the (still empty) scan (C's selection_do_grow 332-333).
-    pools = pools | empty.grow(des.rng, W_RANDOM)
+    # "west") -- each call makes a NEW selection holding one RANDOM
+    # point (nhlsel.c 167-196: selection.set(selection.new()) packs
+    # SP_COORD_PACK_RANDOM and draws a square -- the Wave-187 lesson)
+    # and grows it one square in that direction.  The helper is
+    # core.nhlib.set_new_grow (the same shape hell_tweaks uses).
+    pools = pools | nhlib.set_new_grow(des, W_WEST)
+    pools = pools | nhlib.set_new_grow(des, W_NORTH)
+    pools = pools | nhlib.set_new_grow(des, W_RANDOM)
 
     # Lava pools surrounded by water (C's comment; the chars are the
     # mapfrag legend: "P" the POOL ring, "L" the LAVAPOOL interior).

@@ -396,12 +396,12 @@ def test_set_new_grow_is_a_random_point():
 
     w = _stone_world()
     des = Des(world=w, map=w.map, rng=RND.Rng(b"nhlib-grow"))
-    sel = nhlib._set_new_grow(des, W_WEST)
+    sel = nhlib.set_new_grow(des, W_WEST)
     # the seed point + its western neighbour (unless it sits at x = 0)
     assert sel.numpoints() in (1, 2)
     # the draw is deterministic: the same seed answers the same square
     des2 = Des(world=w, map=w.map, rng=RND.Rng(b"nhlib-grow"))
-    sel2 = nhlib._set_new_grow(des2, W_WEST)
+    sel2 = nhlib.set_new_grow(des2, W_WEST)
     assert list(sel.iterate()) == list(sel2.iterate())
 
 

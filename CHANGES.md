@@ -5,6 +5,56 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 188: the Val-strt ice-pool fix — the Quest bug Wave 187 left (3965 green + 52 skipped)
+
+**Why:** Wave 187 closed PLAN-SPLEV phase 9 and left ONE standing
+defect, in the Quest's last role file: `core/levels/valstrt.py`'s
+ice-pool block (dat/Val-strt.lua 16-28).  Two halves of the same bug
+class:
+
+- `pools:set()` is the METHOD form of `selection.set(pools)` ->
+  C's `l_selection_setpoint` argc==1 arm (nhlsel.c 167-196): it packs
+  the (-1,-1) RANDOM coordinate (SP_COORD_PACK_RANDOM) and
+  get_location_coord draws a random ANY_LOC square.  The port had
+  called `des._loc(-1, -1, ANY_LOC)` with NO `crd=` -> the (255,255)
+  coordinate, so all thirteen seeds were no-ops.
+- the three `selection.grow(selection.set(selection.new()), dir)` calls
+  each get a NEW selection holding ONE RANDOM point in C; the port had
+  grown an EMPTY selection (`empty.grow(...)`) -- which adds nothing.
+
+**What landed:**
+
+- **`core/levels/valstrt.py`** -- the thirteen seeds now call
+  `nhlib.random_square(des)` (the SP_COORD_PACK_RANDOM arm) and the
+  three grows `nhlib.set_new_grow(des, W_WEST / W_NORTH / W_RANDOM)`
+  (C's `selection.grow(selection.set(selection.new()), dir)`).  The
+  level now really carries the pools: the MEASURED `probe`-seed shape
+  is 15 LAVAPOOL + 103 POOL + 1232 ICE squares (was 0 / 0 / 1350);
+  the lit count moved 1520 -> 1521.
+- **`core/nhlib.py`** -- `random_square` / `set_new_grow` became
+  PUBLIC (they were hell_tweaks' `_random_square` / `_set_new_grow`);
+  `__all__` updated.
+- **`tests/test_quest_val.py`** -- the ice-pool pin re-grounded: the
+  15 LAVAPOOL squares' position list (the seeded guard), the 103
+  POOL ring count, the 1232 ICE count; the lit pin 1520 -> 1521.
+- **Suite:** 3965 passed + 52 skipped (the dat-copy gates -- no copy
+  restored this wave).  mypy / flake8 / black clean.
+- **Mutation checks: 2 run, 2 caught** -- the missing `des._pack(-1,
+  -1)` in `random_square` (3 pins fail) and the empty-receiver grow
+  (the LAVAPOOL list fails).
+
+**Lessons:**
+
+- `pools:set()` in a dat file is the method form of `selection.set(
+  pools)` -> C's argc==1 arm: the same random-point draw as
+  `selection.set(selection.new())`; `core.nhlib.random_square(des)`.
+- `selection.grow(selection.set(selection.new()), dir)` is NOT a grow
+  from an empty selection -- the arg is a fresh ONE-POINT selection
+  (`core.nhlib.set_new_grow(des, dir)`).
+- a "no-op by construction" reading of a Lua block is a hypothesis:
+  after Wave 187 fixed the setpoint arm, Val-strt's "the grows add
+  nothing" reading was wrong too (the same lesson, one call deeper).
+
 ## Wave 187: PLAN-SPLEV phase 9's remainder — the per-dungeon fillers (3965 green + 52 skipped)
 
 **Why:** phase 9 (the fillers and mazes) landed in Wave 184 except its
