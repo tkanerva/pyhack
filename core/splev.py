@@ -64,13 +64,14 @@ The port's shape (PLAN-SPLEV.md §9 -- "the coder must be a value"):
     the topology (``world.uz`` + core.dungeon's predicates, Wave 196):
     the ``Is_stronghold`` graveyard flag, the Baalzebub arm
     (core.mkmaze.baalz_fixup) and the Mine Town ``has_town`` flag are
-    LIVE.  The arms that still wait carry SKIP rows: the water / air
-    level's ``setup_waterlevel`` (the Elemental Planes), the medusa
-    leaderboard statues (``mk_tt_object``), the quest cleric's graveyard
-    flag (no role selection) and the ransacked Mines' ``stolen_booty``
-    (the orc gang).  The ``place_lregion`` / ``place_branch`` machinery
-    the LR_BRANCH / LR_PORTAL / LR_UPSTAIR / LR_DOWNSTAIR arms call is
-    phase 8 (the branch stairs).
+    LIVE, and Wave 197 added the medusa level's scoreboard statues
+    (``_medusa_statues`` -> ``mkobj.mk_tt_object`` -> ``core.topten``).
+    The arms that still wait carry SKIP rows: the water / air level's
+    ``setup_waterlevel`` (the Elemental Planes), the quest cleric's
+    graveyard flag (no role selection) and the ransacked Mines'
+    ``stolen_booty`` (the orc gang).  The ``place_lregion`` /
+    ``place_branch`` machinery the LR_BRANCH / LR_PORTAL / LR_UPSTAIR /
+    LR_DOWNSTAIR arms call is phase 8 (the branch stairs).
   - ``gb.bughack`` (the two Baalzebub boxes the wall passes read) is
     the one C global the port keeps as a module-level value
     (``BUGHACK``, C's decl.c 227-229 initial value): baalz_fixup
@@ -1032,7 +1033,9 @@ def fixup_special(world: World, map_: Map, rng: Any) -> None:
     destinations, the port's ``Map.updest`` / ``Map.dndest``); the
     ``Is_stronghold`` graveyard flag (689-690); the Baalzebub arm
     (691-693 -> core.mkmaze.baalz_fixup); the Mine Town ``has_town``
-    flag (698-699).
+    flag (698-699).  PORTED (Wave 197): the medusa level's scoreboard
+    statues (649-685 -> ``_medusa_statues``, through
+    ``mkobj.mk_tt_object`` and ``core.topten.tt_oname``).
 
     The identity is C's ``u.uz``: ``world.uz`` (the topology's
     (dnum, dlevel) pair), read through core.dungeon's predicates --
@@ -1042,12 +1045,11 @@ def fixup_special(world: World, map_: Map, rng: Any) -> None:
 
     STILL NAMED SKIPS (each carries its ledger row below): the water /
     air level's ``setup_waterlevel`` (the Elemental Planes are out of
-    scope); the medusa leaderboard statues (need ``mk_tt_object`` +
-    the scoreboard names); the quest cleric's graveyard flag (no role
-    selection); the ransacked Mines' ``stolen_booty`` (the orc gang +
-    migration); the ``place_lregion`` / ``place_branch`` machinery the
-    LR_BRANCH / LR_PORTAL / LR_UPSTAIR / LR_DOWNSTAIR arms call is
-    phase 8 (the branch stairs).
+    scope); the quest cleric's graveyard flag (no role selection); the
+    ransacked Mines' ``stolen_booty`` (the orc gang + migration); the
+    ``place_lregion`` / ``place_branch`` machinery the LR_BRANCH /
+    LR_PORTAL / LR_UPSTAIR / LR_DOWNSTAIR arms call is phase 8 (the
+    branch stairs).
 
     ``rng`` is C's ``rnd()`` source for the arms that draw (the medusa
     statues; the baalz arm's ``rloc``).
@@ -1071,9 +1073,9 @@ def fixup_special(world: World, map_: Map, rng: Any) -> None:
     # C 643-646: place a dungeon branch if not placed above (phase 8)
     # C 648-696: the level-identity chain -- C's if / else if order.
     if dungeon.is_medusa_level(world):
-        # C 649-685: the leaderboard statues in the first room.
-        # SKIP: mkmaze.c 649-685 — needs leaderboard — the medusa leaderboard statues (mk_tt_object's tt_oname + the three statue draws + the stone-resistance rerolls)
-        pass
+        # C 649-685: the leaderboard statues in the first room defined
+        # on the medusa level (the dat files' own "fixup_special hack")
+        _medusa_statues(world, map_, rng)
     elif _role_is_cleric(world) and dungeon.in_quest(world):
         # C 686-688: less chance for undead corpses (lured from lower
         # morgues) -- Role_if(PM_CLERIC) && In_quest.
@@ -1095,6 +1097,91 @@ def fixup_special(world: World, map_: Map, rng: Any) -> None:
     if sp is not None and sp.town:
         map_.flags.has_town = True
     map_.lregions = []
+
+
+def _medusa_statues(world: World, map_: Map, rng: Any) -> None:
+    """C: mkmaze.c 649-685 -- the medusa level's scoreboard statues.
+
+    ``croom`` is C's ``svr.rooms[0]``: the FIRST room defined on the
+    medusa level (the dat files' own comment: the arrival-room / the
+    ``irregular = 1`` region row is there to force one).  The count is
+    ``rnd(4)`` statues -- each placed at somex / somey, skipped by
+    goodpos, and then REROLLED while its subject could not be a statue
+    (C's ``poly_when_stoned`` / ``MR_STONE`` pair, at most 99 tries:
+    ``while (++tryct2 < 100 && ...)``) -- and then ONE more, which is a
+    scoreboard statue when ``rn2(2)`` says so and C's plain
+    ``mkcorpstat`` otherwise (its comment: "Medusa statues don't
+    contain books"), rerolled by the same 99-try loop (C's
+    ``while (++tryct < 100 && ...)``).
+
+    The subject is ``mkobj.mk_tt_object`` -> ``core.topten.tt_oname``;
+    a fresh game's scoreboard (``World.toptens``) is empty, so C's own
+    fallback applies: a random player-type subject.
+
+    ``goodpos(x, y, (struct monst *) 0, 0)`` is the port's goodpos with
+    no mdat (C's "for an object" shape) and no flags.
+    """
+    from .mkobj import mk_tt_object, mkcorpstat, rndmonnum, set_corpsenm
+    from .mkroom import somex, somey
+    from .mondata import pm_resistance, poly_when_stoned
+    from .monst import MONS
+    from .monst_defs import MR_STONE
+    from .objects import ObjType
+    from .place import goodpos
+
+    croom = map_.rooms[0]
+    lev = world.lev
+    statute = int(ObjType.STATUE)
+
+    def _unfit(item: Any) -> bool:
+        """C's subject test: a golem that would turn to stone, or a
+        species that resists stoning, cannot be a statue.  (C writes
+        the two disjuncts in opposite orders in the two loops; both are
+        pure, so the order is not observable.)"""
+        ptr = MONS[item.corpsenm]
+        return poly_when_stoned(ptr, world.mon_state) or pm_resistance(ptr, MR_STONE)
+
+    for _ in range(rng.rnd(4)):
+        x = somex(croom, rng)
+        y = somey(croom, rng)
+        if not goodpos(world, rng, map_, lev, (x, y)):
+            continue
+        tryct2 = 0
+        otmp = mk_tt_object(world, rng, statute, (x, y), lev)
+        while True:
+            tryct2 += 1  # C: ++tryct2 in the condition
+            if tryct2 >= 100 or not _unfit(otmp):
+                break
+            set_corpsenm(world, otmp, rndmonnum(world, rng))
+
+    if rng.rn2(2):
+        otmp = mk_tt_object(
+            world,
+            rng,
+            statute,
+            (somex(croom, rng), somey(croom, rng)),
+            lev,
+        )
+    else:
+        # C: mkcorpstat(STATUE, 0, 0, somex(croom), somey(croom),
+        # CORPSTAT_NONE) -- no mtmp / ptr, and CORPSTAT_NONE means
+        # init FALSE (no contents) and spe 0
+        otmp = mkcorpstat(
+            world,
+            rng,
+            statute,
+            None,
+            None,
+            (somex(croom, rng), somey(croom, rng)),
+            lev,
+            init=False,
+        )
+    tryct = 0
+    while True:
+        tryct += 1  # C: ++tryct in the condition
+        if tryct >= 100 or not _unfit(otmp):
+            break
+        set_corpsenm(world, otmp, rndmonnum(world, rng))
 
 
 def _role_is_cleric(world: World) -> bool:

@@ -148,6 +148,11 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # walkfrom / fill_empty_maze, so the token left
     # KNOWN_NEED_TOKENS in the same commit)
     "mazewalk": "core/mkmaze.py (walkfrom / maze1xy / fill_empty_maze) + core/des.py (lspo_mazewalk)",
+    # the scoreboard (Wave 197: the medusa level's leaderboard statues --
+    # fixup_special mkmaze.c 649-685 -- landed as core.topten (classmon /
+    # get_rnd_toptenentry / tt_oname + World.toptens) + mkobj.mk_tt_object,
+    # so the token left KNOWN_NEED_TOKENS in the same commit)
+    "leaderboard": "core/topten.py (classmon / get_rnd_toptenentry / tt_oname) + World.toptens + core/mkobj.py (mk_tt_object)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -186,7 +191,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     hunger-goal ice-slide identification in-flight-breakage instruments inventory-redraw
     invisibility invisible-state iron-shoes ironbars item-destruction item-drain itemized-pay
     justpicked kicked kicked-location kickstr killed knockback
-    kops lamp-state large-stacks leaderboard leash leprechauns level-system
+    kops lamp-state large-stacks leash leprechauns level-system
     levitation lich-quests lifesaving likes-gems likes_gems lined-up-stand-in
     liquid-namer lit-object livelog lizard loadstone-awareness los-vision
     level-detects luck m2-greedy mail makemon map-display mapseen

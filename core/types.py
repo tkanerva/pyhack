@@ -1895,6 +1895,35 @@ class Trap:
 
 
 # ============================================================
+# The scoreboard (C: topten.c / struct toptenentry)
+# ============================================================
+
+
+@dataclass
+class TopTenEntry:
+    """One record of the high-score table (C: ``struct toptenentry``,
+    topten.c 38-55), reduced to the fields the ported readers use.
+
+    ``tt_oname`` (topten.c 1422-1441) reads the name / the role
+    filecode / the gender letter; ``points`` is the "this is a real
+    record" test (C's ``tt->points == 0`` says the read ran off the end
+    of the record file).
+
+    A fresh game carries NO entries: C opens the record FILE and the
+    port has no file, so ``World.toptens`` starts empty -- which is C's
+    empty-scoreboard answer (get_rnd_toptenentry NULL, then
+    mkobj.mk_tt_object's random player-type fallback).
+    """
+
+    points: int = 0
+    name: str = ""
+    # C: the record's plrole column -- a role filecode ("Arc" .. "Wiz")
+    plrole: str = ""
+    # C: the plgend column -- "F" / "M" (a one-letter string in the file)
+    plgend: str = ""
+
+
+# ============================================================
 # World -- the single state object
 # ============================================================
 
@@ -1949,6 +1978,11 @@ class World:
     # "kludge"), and fixup_special reads it for the stolen-booty arm
     # (694-696).  Nothing sets it yet -- the orc-town wave does.
     ransacked: bool = False
+    # C: the high-score table (topten.c) the tt_oname / tt_doppel
+    # readers walk: the port has no record file, so the scoreboard is a
+    # World list of TopTenEntry records, empty on a fresh game (C's
+    # "empty scoreboard" path).  Readers: core.topten (Wave 197).
+    toptens: List[TopTenEntry] = field(default_factory=list)
     # C: fixup_level_locations' dnum constants (dungeon.c 1175-1179:
     # quest_dnum / sokoban_dnum / mines_dnum / tower_dnum /
     # tutorial_dnum) -- resolved by core.dungeon.init_dungeons.  -1

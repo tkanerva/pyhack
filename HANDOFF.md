@@ -13,60 +13,61 @@ still bind.
 
 ## 2. Status
 
-**Wave 196 (`fixup_special`'s LEVEL-IDENTITY ARMS -- `baalz_fixup` +
-the `gb.bughack` box + the stronghold graveyard / Mine Town flags +
-the `fix_wall_spines` locale fix): LANDED.**
-`core/dungeon.py`'s `on_special_proto` + `is_medusa_level` /
-`is_stronghold` / `is_baal_level` (C: the Lcheck macros, resolved
-through `find_level`); `core/splev.py`'s `gb.bughack` pair (`BugHack` /
-`BUGHACK`, C's decl.c 227-229 initial value) + `within_bounded_area`,
-read by `wall_cleanup` (the box skip) and `fix_wall_spines` (`iswall`
-inside); `fixup_special(world, map_, rng)`'s identity chain (the
-stronghold graveyard, the baalz arm, the Mine Town `has_town`; four new
-SKIP rows for the water / air, medusa, quest-cleric and ransacked
-arms); `core/mkmaze.py`'s `baalz_fixup` (mkmaze.c 474-566 verbatim:
-the inarea / delarea boxes, the POOL -> HWALL writes, the IRONBARS
-eyes, the padded wallification, the two rear-leg corner fixups with
-`m_at` + `rloc`, the reset); `LevelFlags.has_town` + `World.ransacked`.
-**AND the C-fidelity fix: `fix_wall_spines`' `locale` is C's
-`[column][row]`** (it had been built row-major since Wave 155; one pin
-had measured the transposed answer and is re-grounded).
-`tests/test_fixup_special.py`: 15 new pins (the predicates, the two
-flags, the baalz delegation + the MEASURED baalz run, the synthetic
-baalz_fixup incl. the corner arm / rloc / ironbars eyes, the two
-bughack effects).  Suite: 4072 green + 64 skipped (was 4057 + 64);
-5 mutations, 5 caught.  Ledger: +4 rows, +1 token (`leaderboard`).
 
-**Wave 195 (THE INVOCATION LEVEL'S VIBRATING SQUARE --
-`pick_vibrasquare_location` + makemaz's Invocation_lev arm): LANDED.**
-`core/mkmaze.py`'s `pick_vibrasquare_location` (mkmaze.c 1041-1093: the
-`rn1(67, 7)` / `rn1(11, 6)` margin draw, the 1000-try give-up, the
-do/while's six disjuncts, the `map_.inv_pos` write) + `invocation_pos`
-(hack.c 981-986) + makemaz's invocation arm (1211-1217),
-`core/stairs.py`'s `stairway_find_dir`, `Map.inv_pos`, and
-`core.dungeon.invocation_lev(world, dlev=None)`.  Suite: 4057 green +
-64 skipped; 4 mutations, 4 caught.  **THE GEHENNOM ARC'S LAST NAMED
-GAP CLOSED.**
+**Wave 197 (THE MEDUSA LEVEL'S LEADERBOARD STATUES -- `core/topten.py`
++ `mkobj.mk_tt_object` + `fixup_special`'s medusa arm): LANDED.**
+`core/topten.py` (NEW: `classmon` -- topten.c 1355-1375, C's
+`!strncmp(plch, filecode, ROLESZ)` + the "E" arm + the impossible()
+fallback; `get_rnd_toptenentry` 1380-1414 -- the
+`rnd(tt_oname_maxrank=10)` draw, the rank walk, the zero-points stop,
+the rewind; `tt_oname` 1422-1441 -- `set_corpsenm(classmon(plrole))` +
+the gender letter into `spe`); `core/types.py`'s `TopTenEntry` +
+`World.toptens` (the port has NO record file: the scoreboard is a
+World list, EMPTY on a fresh game = C's empty-scoreboard path);
+`core/mkobj.py`'s `mk_tt_object` (mkobj.c 2241-2263: `initialize_it`
+FALSE for a statue, the `tt_oname` call, C's fallback
+`rn1(PM_WIZARD - PM_ARCHEOLOGIST + 1, PM_ARCHEOLOGIST)`);
+`core/splev.py`'s `_medusa_statues` (mkmaze.c 649-685: `map_.rooms[0]`,
+the `rnd(4)` loop with its somex / somey / goodpos gate and the 99-try
+`poly_when_stoned` / `MR_STONE` reroll, the trailing `rn2(2)` pair --
+an mk_tt_object or C's plain `mkcorpstat` -- and its own reroll).
+`tests/test_medusa_statues.py`: 25 new pins (the top-ten readers, the
+mk_tt_object shapes, the MEASURED arm on all four medusa programs, the
+synthetic arm structure).  Suite: 4097 green + 64 skipped (was 4072 +
+64); 7 mutations, 7 caught.  Ledger: rows 1692 -> 1692 (one row closed,
+one `objname` row opened), tokens 427 -> 426 (`leaderboard` retired to
+LANDED_SYSTEMS).
 
-**Waves 149-194 (PLAN-SPLEV phases 1-9 + the Quest's 65 programs and
+**Wave 196 (`fixup_special`'s level-identity chain + the
+`fix_wall_spines` locale fix): LANDED.**  `core/dungeon.py`'s
+`on_special_proto` + `is_medusa_level` / `is_stronghold` /
+`is_baal_level`; the `gb.bughack` box (`core.splev.BUGHACK`);
+`core.mkmaze.baalz_fixup` (mkmaze.c 474-566); the stronghold graveyard
+flag + the Mine Town `has_town` (`LevelFlags.has_town`, `World.ransacked`);
+**and the C-fidelity fix: `fix_wall_spines`' `locale` is C's
+`[column][row]`** (row-major since Wave 155).  Suite: 4072 green + 64
+skipped.
+
+**Waves 149-196 (PLAN-SPLEV phases 1-9 + the Quest's 65 programs and
 their audits + the per-dungeon fillers + the Val-strt fix + Vlad's
 Tower + the fake tower + the wizard tower + orcus / asmodeus + baalz +
-the swamp lair `juiblex` = §6 row 11's 14 of 14):** see CHANGES.md's
-per-wave entries; the level-program templates they left are in §3's
-file list.
+the swamp lair `juiblex` -- §6 row 11's 14 of 14 -- + the invocation
+level's vibrating square (195) + `fixup_special`'s identity chain
+(196)):** see CHANGES.md's per-wave entries; the level-program
+templates they left are in §3's file list.
 
 ## 3. Files to read first (for the next wave)
 
 1. **THE QUEST IS CLOSED (Wave 188 fixed its last defect); §6 row 11
-   (Gehennom) IS COMPLETE (Wave 194, 14 of 14); its last named gap --
-   the invocation level's vibrating square -- landed in Wave 195
-   (`core.mkmaze.pick_vibrasquare_location` + makemaz's Invocation_lev
-   arm + `Map.inv_pos`); and Wave 196 made `fixup_special`'s
-   level-identity chain LIVE (`core.dungeon.on_special_proto` +
-   `is_medusa_level` / `is_stronghold` / `is_baal_level`,
-   `core.splev.BUGHACK`, `core.mkmaze.baalz_fixup`, the stronghold
-   graveyard and the Mine Town `has_town`; four identity arms keep
-   their SKIP rows).**  PLAN-SPLEV phase 9 is COMPLETE (Wave 187);
+   (Gehennom) IS COMPLETE (Wave 194, 14 of 14); `fixup_special`'s
+   level-identity chain is LIVE and three of its six arms have landed
+   (Wave 196: the stronghold graveyard, the baalz arm, the Mine Town
+   `has_town`; Wave 197: the medusa level's scoreboard statues --
+   `core.topten.py` + `mkobj.mk_tt_object` + `core.splev._medusa_statues`).
+   THREE identity arms keep their SKIP rows: the ransacked Mines'
+   `stolen_booty` (token `towns`), the quest cleric's graveyard flag
+   (token `roles`), the water / air level's `setup_waterlevel` (token
+   `sanctum-endgame`).**  PLAN-SPLEV phase 9 is COMPLETE (Wave 187);
    phase 10 (Sokoban / Gehennom / the Quest / the Planes) is not
    started.  THE NEXT WAVE IS A CHOICE (ask, or take the first):
 
@@ -82,31 +83,31 @@ file list.
       done; the Quest IS done (Wave 188 closed it), so it is live again
       for a user decision (the last session kept it deferred);
    d) the remaining named gaps a level program can hit: `fixup_special`'s
-      LAST FOUR identity arms (the medusa leaderboard statues -- needs
-      `mk_tt_object` + the scoreboard names, token `leaderboard`; the
-      ransacked Mines' `stolen_booty` -- the orc gang, token `towns`;
-      the quest cleric's graveyard flag -- token `roles`; the water /
-      air level's `setup_waterlevel` -- token `sanctum-endgame`), the
-      makemaz protofile registry, makemaz's production caller,
-      `mkinvokearea`, or the phase-10 leftovers.
+      LAST THREE identity arms (the ransacked Mines' `stolen_booty` --
+      the orc gang / `migr_booty_item` migration, token `towns`; the
+      quest cleric's graveyard flag -- needs a role selection, token
+      `roles`; the water / air level's `setup_waterlevel` -- token
+      `sanctum-endgame`), the makemaz protofile registry, makemaz's
+      production caller, `mkinvokearea`, or the phase-10 leftovers.
 
    Read first for (a): ARCHITECTURE.md 742-955 (the queue), and
    `core/priest.py` (`do_pray` / `do_offer`'s refusals; the STANDING
    `pray-system` token), `core/worn.py` / `core/weapon.py` (the stub
    lists in their docstrings), `core/rings.py` +
    `done/README.md`'s PLAN-RING row.  Read first for (d):
-   `core/splev.py`'s `fixup_special` (the Wave-196 identity chain + its
-   four remaining SKIP rows), `core/mkmaze.py` (`baalz_fixup` /
-   `create_maze` / `makemaz` / `pick_vibrasquare_location`),
-   `core/dungeon.py`'s predicates, `core/mkobj.py`'s `mkcorpstat`
-   (the medusa arm's `mk_tt_object` shape), C's `mkmaze.c` 649-685
-   (the medusa statues) and 694-696 (`stolen_booty`, 798-870), and
-   `mklev.c` 2413-2501 (`mkinvokearea`).  The SURVEYED standing skips that may
-   surface: the `name=` personal object names (the standing oname
-   skip), the `appear_as` arm (the standing mimic skip, des.py), the
-   `christen_monst` monster `name=` arm (the standing mon-nam skip,
-   des.py), and the makemaz protofile registry (`mkmaze.c 1129-1195 --
-   needs proto-registry`).
+   `core/splev.py`'s `fixup_special` (the identity chain + the three
+   remaining SKIP rows), `core/splev.py`'s `_medusa_statues` (the
+   Wave-197 arm's shape), `core/topten.py`, `core/mkmaze.py`
+   (`baalz_fixup` / `create_maze` / `makemaz` /
+   `pick_vibrasquare_location`), `core/dungeon.py`'s predicates, and
+   C's `mkmaze.c` 694-696 (`stolen_booty`, 798-870), `mklev.c`
+   2413-2501 (`mkinvokearea`).  The SURVEYED standing skips that may
+   surface: the `name=` personal object names (the standing `objname`
+   token -- Wave 197 added a row for it at `topten.tt_oname`'s
+   `oname` line), the `appear_as` arm (the standing mimic skip,
+   des.py), the `christen_monst` monster `name=` arm (the standing
+   mon-nam skip, des.py), and the makemaz protofile registry
+   (`mkmaze.c 1129-1195 -- needs proto-registry`).
 
 2. **The C clone is at `NetHack/src` relative to the workspace root**
    (`/Users/topik/llm_workspace/NetHack/src`); `rust__read_source_lines`
@@ -143,6 +144,48 @@ file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 197 (the medusa level's leaderboard statues: `core.topten.py` +
+`mkobj.mk_tt_object` + the `fixup_special` medusa arm) lessons**
+
+- **C's `while (++tryct2 < 100 && ...)` increments IN the condition**:
+  `tryct2 = 0` then the test sees 1..99, so the body runs at most **99**
+  times.  The Python `while tryct2 < 100: ...; tryct2 += 1` is one
+  iteration too many; write the increment first (the pin is 99).
+- **An empty scoreboard IS the port's normal path**: there is no record
+  file, so `tt_oname` answers NULL and `mk_tt_object` spends C's
+  `rn1(PM_WIZARD - PM_ARCHEOLOGIST + 1, PM_ARCHEOLOGIST)` (width 13,
+  base 331 -- the archeologist).  Model the scoreboard as DATA
+  (`World.toptens`, empty by default) so the readers stay live code:
+  the tests drive both halves (empty -> the fallback; a record -> the
+  role/gender write).
+- **`goodpos(x, y, NULL, 0)` tests the TERRAIN only** (C's `if (mtmp)`
+  guards the monster / object tests): medusa-3's arm stacks THREE
+  statues on one square (54,17) on the probe seed, and medusa-1's
+  trailing pair lands on a square that already holds a statue.  Pin the
+  MEASURED list, never "one statue per square".
+- **`svr.rooms[0]` is the FIRST room the dat DEFINES**: medusa-1's is
+  the arrival room (38,10)-(44,11); medusa-2's is the irregular
+  leaderboard-statue region (64,4)-(75,17), most of which is not
+  accessible -- the goodpos gate skips BOTH loop tries there and only
+  the trailing pair lands (the measured `goodpos` skip).
+- **The medusa dats place their own statues** (a dozen of them): diff
+  `world.items` before / after `fixup_special` to see the ARM's own
+  (the Wave-196 baalz lesson shape).  `new` dict-order is creation
+  order, which makes the measured list pinnable.
+- **A `set_corpsenm` test stand-in that WRITES the corpsenm ends a
+  reroll loop after one iteration** -- the 99-try pin needs a no-op
+  recorder; the fake `rndmonnum` + no-op `set_corpsenm` pair is the
+  shape.
+- **`classmon` compares with C's `strncmp(plch, filecode, ROLESZ)`**
+  (`ROLESZ = 3`, topten.c 36): `plch[:3] == code` (a prefix match --
+  "Arcxyz" answers the archeologist) and a column shorter than 3 never
+  matches.  The `"E"` 3.2.x record and the `impossible()` fallback
+  (PM_HUMAN_MUMMY) are the two non-table arms.
+- **`mksobj`'s "regardless of !init" switch is what gives an
+  uninitialised statue its subject and gender** (C 1212-1229): the
+  `mk_tt_object` statue is built with `init = FALSE` (no books) and
+  still carries a `corpsenm` -- the `rn1` fallback only OVERWRITES it.
 
 **Wave 196 (fixup_special's level-identity arms: baalz_fixup, the gb.bughack box, the locale fix) lessons**
 
@@ -190,241 +233,11 @@ file list.
   arm and `rloc` in the baalz arm): every caller passes it
   (`load_special`); the two old test call sites were updated.
 
-**Wave 195 (pick_vibrasquare_location + the invocation-level makemaz arm) lessons**
-
-- **C's do/while condition has the staircase test INSIDE it**
-  (mkmaze.c 1081: `while ((stway = stairway_find_dir(TRUE)) && ...)`):
-  with NO up staircase the loop exits after ONE draw (the first draw is
-  the answer).  The port's `break` on `stway is None` comes AFTER the
-  trycnt bump and BEFORE the validity test; the give-up bound is 1001
-  candidates -> 2 * 1001 rn2 calls.
-- **`invocation_lev` now takes C's d_level argument** (`dlev=None` =
-  the hero's level, world.uz): makemaz asks about the level it is
-  BUILDING (`DLevel(dnum=world.uz.dnum, dlevel=lev)`) while the hero
-  may stand elsewhere.  hellfill's `_invocation_level(des)` keeps the
-  default.
-- **A Gehennom level-1 maze gets TWO up stairs** -- makemaz's own plus
-  the branch staircase place_branch makes (the branch enters Gehennom
-  downward, so its Gehennom end is an up stair).  The invocation level
-  is NOT a branch end, so its pin is the "one up stair, no down stair"
-  one.
-- **An rn1-driven search needs a local `_Draws` stand-in** (rn2 pops a
-  preset, rn1 = rn2(x) + y, `calls` counts them): conftest.SeqRng has no
-  rn1, and the draw count is what catches the give-up bound.
-
-**Wave 194 (juiblex + the swamp level_init) lessons**
-
-- **`lvlfill_swamp`'s `c == 3` is ALWAYS true** on a fresh solid fill
-  (the 2-step blocks never overlap -- a cell's three neighbours are
-  never written before its own block) -> the `c == 3` -> `c >= 2`
-  mutation is EQUIVALENT; mutate the `rn2(3)` switch arms instead.
-- **C's swamp loop bounds clip via min():** `min(y_maze_max, ROWNO-2)`
-  = 19 (y_maze_max is 20) -> the last y is 18.
-- **`place:set(04,02)` is the argc==2 arm of `l_selection_setpoint`
-  (nhlsel.c 171-176): a NEW selection + a `get_location_coord`
-  setpoint** -> the port builds `Selection(w, h)` and does
-  `cvt_to_abscoord` per point.  `place:rndcoord(1)` is the METHOD form
-  -> `removeit=True`, and its Lua answer is FRAME-RELATIVE (413-421) ->
-  `cvt_to_relcoord` before the des call.
-- **`do_room_or_subroom` CLAMPS the room rectangle** (`hy >= ROWNO-1`
-  -> `ROWNO-2`): juiblex's region (0,0,50,17) with the lair frame
-  (15,3) lands as the room record (15,3,65,19), not ...20.
-- **nhlib's `shuffle` is `core.nhlib.shuffle(rng, seq)`** (the Knuth
-  downward loop with `math.random(i)` = `1 + rn2(i)`); do NOT reuse the
-  port's `Rng.shuffle` (a different algorithm).
-- **The `level_init` styles now live: solidfill / mines / mazegrid /
-  maze / swamp** -- only `rogue` (and `none`) stay named phase-0 gaps.
-
-**Wave 193 (baalz) lessons**
-
-- **`des.frame` STAYS on the fragment after a `des.map` WITHOUT a
-  contents callback** (C's `lspo_map` resets `reset_xystart_size()`
-  only when `has_contents`, sp_lev.c 6318-6322).  baalz is the FIRST
-  landed program that relies on it: `non_diggable(selection.area(...))`
-  / `mazewalk(00,06)` / `stair(44,06)` / `door(00,06)` / the monster
-  rows all read FRAGMENT coordinates -> (29,5) + (x,y).  Pin the frame
-  itself (wrap `core.des.map_` and read `des.frame` right after).
-- **The byte-exact gate should compare WIDTHS too** for a padded
-  fragment: `ljust(N)` keeps C's `str_lines_maxlen` wid (49 here);
-  compare `len(lr) == len(pr)` as well as the rstrip compare.
-- `des.door("locked", 00, 06)` with x=0 is a FRAGMENT coordinate (the
-  port's bounds gate is `1 <= ax < width`, 29 passes).
-
-**Wave 192 (orcus + asmodeus) lessons**
-
-- **A ``des.map`` WITHOUT a contents callback leaves ``des.frame`` on
-  the fragment** -- C's ``lspo_map`` resets ``reset_xystart_size()``
-  ONLY for ``has_contents`` (sp_lev.c 6318-6322).  Every later des call
-  on that level is therefore FRAGMENT-RELATIVE.  orcus / asmodeus both
-  reset it (contents callbacks); **juiblex's three map fragments do
-  NOT**: its ``place:set(04,02)`` / ``des.region({region={00,00,50,17}})``
-  / ``des.feature`` run against the LAST fragment's frame (the 51x18
-  ``center`` fragment -> xstart 15, ystart 3 by the odd-bump + the
-  y-overflow arm).
-- **``des.region(selection.area(...), "unlit")`` is C's argc-2 arm**
-  (lspo_region 5623-5641): it writes ONLY the lit flags (NO room
-  record) and does not grow (only ``"lit"`` grows).
-- **``selection.area`` goes through ``get_location_coord``** -> the
-  frame's xstart/ystart IS added; copy wizard1's per-file ``_area``
-  helper (``Selection(...).area(ax1, ay1, ax2, ay2)`` after
-  ``cvt_to_abscoord``).
-- **A ``des.door("nodoor", x, y)`` row still writes a DOOR tile with
-  mask 0** (C's sel_set_door writes the terrain).
-- **A ``"sanctum"`` altar outside a TEMPLE room gets NO AM_SHRINE /
-  AM_SANCTUM bit** (create_altar 2477 returns early) -- pin altarmask
-  0; the port's named shrine skip is a no-op here.
-- **``fill_empty_maze`` (the stocked mazewalk) inflates the counts:**
-  probe-seed orcus = 21 traps (8 dat + 13 fill) / 57 monsters (31 dat
-  + 26 fill) / 114 floor objects; asmodeus = 19 traps / 15 monsters.
-  Pin the MEASURED totals (a dat-row count would fail).
-- **The protected selection ORs overlap:** asmo1 (15..35) and asmo2
-  (35..67) share column 35 (rows 9..13) -> 405 + 252 + 165 - 5 = 817.
-- **``TrapType`` is not orderable** (``sorted`` raises TypeError) --
-  count through a list + ``.count``.
-- **The cheap measurement shape for a new level program:** a
-  throwaway ``tests/test_zz_tmp_probe.py`` with ``assert False,
-  "\n".join(facts)`` (facts LAST -- the runner cuts the message's
-  HEAD), run with ``keyword=``; wrap ``core.des.map_`` to record the
-  returned selection's bbox (the origin pin) and ``nhlib.hell_tweaks``
-  to record the protected selection's numpoints.
-
-**Wave 191 (the wizard tower) lessons**
-
-- **`des.door({ state="secret", wall=w })` keeps the D_SECRET bit in
-  the mask:** C's create_door writes `levl[x][y].doormask = dd->mask`
-  (sp_lev.c 1805) with mask = D_SECRET (32) -- UNLIKE the sel_set_door
-  path (the Wave-167 rule), which strips the SECRET bit (mask 0).
-  Pin `DoorMask.SECRET` for a create_door secret door.
-- **The wizard fragments' `x` column is MAX_TYPE -> SKIPPED by
-  `map_`:** `map_sel` = 29*13 - 13 = 364 -> the protected capture is
-  769 = 405 + 364 (the same `bounds2` 1275 as fakewiz).
-- the moat-ring bbox measures the origin: wizard1 (38,7)-(44,13),
-  wizard3 (33,9)-(39,15) -> both (25, 5) (xstart 2 + (78-2-29)/2 = 25;
-  ystart 4 -> the odd-bump -> 5).
-- the wizard3 `percent(50)` arrival-chamber gate FAILED on the
-  `probe` seed -> the secret door sits on the room's NORTH wall
-  (45,10), not the west.
-- `des.ladder(dir=, x=, y=)` writes LADDER terrain + a ladder
-  stairway (des.py 1228-1232) -- pin `s.is_ladder` + `s.up`.
-- **the Gehennom dat set is 14 files** (valley, sanctum, juiblex,
-  orcus, asmodeus, baalz, wizard1-3, fakewiz1-2, tower1-3) -- the
-  earlier §2/§5 "13" count read one low (corrected in Wave 191).
-
-**Wave 190 (the fakewiz pair) lessons**
-
-- **`hell_tweaks` needs the dungeon topology:** it reads `u.depth`
-  (`core.dungeon.depth` -> `world.dungeons[...]`); a bare `make_world`
-  world raises IndexError.  Use the Wave-187 shape:
-  `init_dungeons(w, RND.Rng(seed))` then `w.uz = DLevel(dnum=<the
-  Gehennom dnum>, dlevel=3)`.
-- **`LevRegion.rtype` is an INT, not the enum** (`LevelRegionType(r.rtype)`
-  to compare).  And the lregion ORDER is the Lua's call order:
-  `stair-up` -> LR_UPSTAIR = 1, `stair-down` -> LR_DOWNSTAIR = 0,
-  branch, tele, portal.
-- **A masked `protected`-area mutation needs a CAPTURE pin:** the
-  terrain-count pins cannot see a wrong `hell_tweaks` argument when
-  the seed's pools never land on the difference.  Wrap
-  `core.nhlib.hell_tweaks` with `monkeypatch`, record
-  `sel.numpoints()` + `sel.getpoint(x, y)`, and pin the MEASURED
-  number (fakewiz: 486 = 1680 - 1275 + 81; the `| map_sel` mutation
-  leaves 405).
-- the mazegrid `match("-")` bounds -> `fillrect` is the Wave-187
-  `_hell2` shape (whole-level frame, `cvt_to_abscoord`).
-
-**Wave 189 (Vlad's Tower) lessons**
-
-- **`D.map_(des, _MAP, halign=..., valign=...)` is NOT the table form:**
-  the positional STRING arm wins and the kwargs are IGNORED (the port
-  sets `lr = tb = SPLEV_CENTER`) -- a 15-wide half-left fragment landed
-  at xstart 33 instead of 17 (the Wave-189 first draft; the MEASURED
-  frame caught it).  Use `map=_MAP` for the table form.
-- **MEASURED origins:** half-left + center is (17, 5) for a 15-wide
-  11-tall fragment AND for a 19-wide 13-tall one (xstart 16 -> the
-  odd-bump -> 17; ystart 4 -> the odd-bump -> 5).
-- **`nh.is_genocided(name)`** (nhlua.c 962-980) is name_to_mon then
-  `world.mon_state.mvitals[i].mvflags & G_GENOD` (the helper is
-  `core/levels/tower1._is_genocided`).
-- **`waiting=1` sets STRAT_WAITFORU** (des.py 2697-2699); a `&` demon
-  (Vlad) carries it too from makemon's own strategy
-  (STRAT_APPEARMSG | STRAT_WAITFORU) -- a WAITFORU pin must budget it.
-- **`des.monster({ x=, y= })` with NO id is a RANDOM species** (C
-  leaves id and class at NON_PM -> makemon(None)).
-- the mapfrag legend's `\` is THRONE (tower1 row 5) and `S` is SDOOR
-  (after sel_set_door's SECRET strip the door_mask is 0) -- the tower1
-  fragment uses both.
-- **`TrapType` is NOT orderable** -- sort a trap pin by `pos`
-  (`sorted((t.trap_type, t.pos))` raises TypeError).
-
-**Wave 188 (the Val-strt fix) lessons**
-
-- **`pools:set()` in a dat file is C's argc==1 setpoint arm** (nhlsel.c
-  167-196): the method form of `selection.set(pools)` -- it packs the
-  (-1,-1) RANDOM coordinate (SP_COORD_PACK_RANDOM) and draws a random
-  ANY_LOC square (two rn2 draws through get_location_coord:
-  x = 1 + rn2(79), y = rn2(21) on the whole-level frame).  ALWAYS pass
-  `des._pack(-1, -1)` (sp_coord_pack_random) for a random coordinate;
-  a bare `des._loc(-1, -1, ANY_LOC)` packs `sp_coord_pack(-1, -1)` =
-  the (255,255) coordinate -- a no-op setpoint (the Wave-187 bug).
-  `core.nhlib.random_square(des)` IS that random point (public now).
-- **`selection.grow(selection.set(selection.new()), dir)` is NOT a
-  grow from an empty selection:** the arg is a FRESH ONE-POINT
-  selection (one random square) -- the grow adds that point + its
-  neighbour.  `core.nhlib.set_new_grow(des, dir)` (public now -- the
-  same helper `hell_tweaks` uses).  Wave 178's "an empty selection's
-  west / north grow adds nothing" reading was true of the PORT's
-  `empty` stand-in only, never of C.
-- **A "no-op by construction" reading of a Lua block is a
-  hypothesis:** after Wave 187 corrected the setpoint arm, the
-  Val-strt block's "the grows add nothing" conclusion was wrong too
-  (the same lesson, one call deeper).  Re-measure a block after any
-  correction to a helper it calls.
-- **The `probe` seed's Val-strt pool shape** (the re-grounded pin):
-  15 LAVAPOOL squares (the position list), a 103-square POOL ring and
-  1232 ICE squares (was 0 / 0 / 1350); the lit count moved 1520 ->
-  1521 (the extra draws shift the stream for everything after).
-
-**Wave 187 (the fillers) lessons**
-
-- **`selection.set(selection.new())` is NOT an empty selection** --
-  the argc==1 arm of `l_selection_setpoint` (nhlsel.c 167-196) packs
-  the (-1,-1) RANDOM coordinate and draws a square (two rn2 draws
-  through get_location_coord).  (The valstrt leak it found is FIXED --
-  Wave 188 above.)
-- **`selection.negate()` with NO argument** is the argc==0 arm of
-  `l_selection_not` (nhlsel.c 265-268): a NEW ALL-ONES selection (the
-  whole map) -- `core.nhlib.whole_map`.
-- **The frame rule, three ways:** C's `rndcoord` answer is
-  FRAME-RELATIVE (the wrapper subtracts xstart) but the port's is
-  ABSOLUTE; `randline`'s coordinates go back through get_location_coord
-  (so the port's absolute pair passes straight through);
-  `sel:iterate()` hands the callback a FRAME-RELATIVE pair while the
-  port's iterate yields ABSOLUTE -- convert back with `cvt_to_relcoord`
-  before a des call (now also in `hell_tweaks`' boulders loop).
-  `selection.area` / `fillrect` / `rect` convert EVERY corner through
-  get_location_coord -> FRAGMENT-RELATIVE (`_area(des, ...)`); in
-  hellfill variant 2 the whole-level frame's xstart = 1 IS added to the
-  bounds' absolute lx (C's shift, keep it).
-- **`des.level_init`'s `deadends` field is NEGATED** into create_maze's
-  rmdeadends (C `lspo_level_init` 3875: `rm_deadends =
-  !get_table_boolean_opt(L, "deadends", TRUE)`); the default is
-  rm_deadends FALSE.
-- **`makemaz`'s create_maze gate** is C 1200-1204:
-  `if (!Invocation_lev && rn2(2)) create_maze(-1,-1,!rn2(5)); else
-  create_maze(1, 1, FALSE)` -- the rn2(2) draw and the `!` were both
-  missing in the Wave-184 port.
-- **A mines fill with `walled and joined` CLEARS is_maze_lev** and sets
-  is_cavernous_lev (mkmap.c 481-484): a "mazelevel" flag set BEFORE the
-  mines init is gone afterwards.  C's `lvlfill_solid(filling, 0)` that
-  splev_initlev runs first is overwritten by `init_map(bg_typ)` two
-  lines later -- a no-op.
-- **Lua's `for i = 1, math.random(a, b)` evaluates the bound ONCE** (the
-  port: `for _ in range(rng.randint(a, b))`); `math.random(n)` (1 arg)
-  is `1 + rn2(n)` (`rng.rnd(n)`); the 0-based `math.random(0, n)` is
-  `rn2(n + 1)`.
-- **A Lua `and` short-circuits**: `wallterrain[1] == "F" and
-  percent(80)` draws nothing when the first half is false (then the
-  `elseif`'s percent(25) DOES draw) -- Python's `if ... elif` is the
-  same shape.
+**Waves 187-195 (the fillers / Val-strt / Vlad's Tower / fakewiz /
+wizard tower / orcus-asmodeus / baalz / juiblex / the vibrating
+square) lessons: archived to `done/HANDOFF-lessons-187-195.md`**
+(Wave 197's compaction: the waves are DONE -- read CHANGES.md for
+the per-wave detail).
 
 **House rules**
 
@@ -1163,6 +976,13 @@ file list.
   silent no-op.
 
 
+- **`mypy_check__run_python`'s `list_files(rel)` is NOT recursive** (it returns only the
+  top-level entries of the directory) and `os` / pathlib are disabled in the sandbox:
+  for a repo-wide "which files mention X" walk use `simplegrep__grep` (it takes a path
+  and returns line numbers), not a Python loop.
+- **A huge pytest `assert False, facts` message is cut from the HEAD**, not the tail
+  (the runner keeps the LAST ~8k chars): print the summary lines LAST, and keep a
+  recording-rng log SHORT (`log[:14]` + a count) -- a full draw log buries the facts.
 - **The flake8 tool is `mypy_check__run_pyflakes`** -- there is no `mypy_check__run_flake8` (a call to it answers "Unknown tool").  It takes `paths` (workspace-relative).
 - **`mypy_check__run_python`'s `write_text` is LIVE immediately**, even when a later line of the SAME script raises (a NameError at the trailing print still left the writes in place) -- re-read to confirm rather than re-running the write.
 - **`mypy_check__run_python` reads and writes workspace files**
@@ -1594,16 +1414,18 @@ audited in Waves 185-186, its last defect fixed in Wave 188).
 `level_init`'s styles: solidfill / mines / mazegrid / maze / swamp are
 LIVE; only `rogue` (and `none`) stay named phase-0 gaps.
 
-**Wave 196 landed `fixup_special`'s level-identity chain:** the
+**Waves 196-197 landed `fixup_special`'s level-identity chain**: the
 predicates (`core.dungeon.on_special_proto` + `is_medusa_level` /
 `is_stronghold` / `is_baal_level`), the `gb.bughack` box
 (`core.splev.BUGHACK`, read by `wall_cleanup` / `fix_wall_spines`),
-`core.mkmaze.baalz_fixup`, the stronghold graveyard flag and the Mine
-Town `has_town`.  What is STILL a named skip in `fixup_special`: the
-water / air level's `setup_waterlevel` (`sanctum-endgame`), the medusa
-leaderboard statues (`leaderboard` -- needs `mk_tt_object`'s
-`tt_oname` scoreboard pin + the three statue draws), the quest
-cleric's graveyard flag (`roles`), the ransacked Mines'
+`core.mkmaze.baalz_fixup`, the stronghold graveyard flag, the Mine Town
+`has_town`, and (Wave 197) the medusa level's scoreboard statues
+(`core.topten.py`'s `classmon` / `get_rnd_toptenentry` / `tt_oname` +
+`World.toptens` + `core.mkobj.mk_tt_object` +
+`core.splev._medusa_statues`; the `leaderboard` token retired).
+What is STILL a named skip in `fixup_special`: the water / air level's
+`setup_waterlevel` (`sanctum-endgame`), the quest cleric's graveyard
+flag (`roles` -- needs a role selection), the ransacked Mines'
 `stolen_booty` (`towns` -- the orc gang names, migr_booty_item's
 migration, the orc captain + shiny_orc_stuff), and the
 `place_lregion` / `place_branch` machinery of the LR_BRANCH /
@@ -1616,12 +1438,10 @@ fidelity sweep (cheap -- the Wave-186 dat-audit probe is the reusable
 shape); (c) PLAN-SKELETON.md (the user deferred it; it is live again
 for a user decision -- the last nine rounds kept it deferred); (d) the
 remaining named gaps a level program can hit: `fixup_special`'s LAST
-FOUR identity arms (the medusa leaderboard statues -- the closest: it
-needs `mk_tt_object` / `tt_oname` + the three statue draws; the
-ransacked Mines' `stolen_booty`; the quest cleric's graveyard flag;
-the water / air level), the `makemaz` protofile registry,
-`mkinvokearea`, or the phase-10 leftovers (the makemaz CALLER, the
-Planes).
+THREE identity arms (the ransacked Mines' `stolen_booty`; the quest
+cleric's graveyard flag; the water / air level), the `makemaz`
+protofile registry, `mkinvokearea`, or the phase-10 leftovers (the
+makemaz CALLER, the Planes).
 
 **Still open in PLAN-SPLEV:** §6 row 13 the Planes (out of scope);
 phase 10 (Sokoban / Gehennom / the Quest / the Planes); the makemaz
@@ -1645,9 +1465,10 @@ parameter set (1812-1846); `lspo_map`'s in-room placement arm
 (6181-6188); `level_init`'s non-mines styles (solidfill / maze /
 rogue / swamp / mazegrid -- solidfill is LIVE as of Wave 156, maze /
 mazegrid Wave 184, swamp Wave 194; rogue / none stay named);
-`fixup_special`'s last four identity arms (Wave 196 landed the
-stronghold / baalz / Mine Town arms; the water / air, medusa,
-quest-cleric and ransacked arms keep their SKIP rows); `flip_level`'s
+`fixup_special`'s last three identity arms (Wave 196 landed the
+stronghold / baalz / Mine Town arms and Wave 197 the medusa statues;
+the water / air, quest-cleric and ransacked arms keep their SKIP
+rows); `flip_level`'s
 `extras` half (`#wizfliplevel` only) and its
 rolling-boulder launch / conjoined-pit trap arms; the phase-5 monster
 arms (`create_monster` cannot honour mk_roamer / christen_monst /
@@ -1670,4 +1491,8 @@ in the signature).
   in the same commit; the per-wave definition of done is
   ARCHITECTURE.md's "Definition of done for a wave";
 - `nethack_index/INDEX.md` is regenerated when the wave changed the
-  pyhack tree (still open -- see §4's tooling note).
+  pyhack tree (still open -- see §4's tooling note);
+- this file is ~1500 lines: Wave 197 archived the Waves 187-195
+  lesson blocks to `done/HANDOFF-lessons-187-195.md`.  The next
+  compaction candidates are the Waves 156-169 level-program block
+  (§4) and the tooling block.

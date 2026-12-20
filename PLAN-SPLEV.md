@@ -65,7 +65,7 @@ lvlfill_maze_grid / maze1xy / fill_empty_maze) + `core/des.py`'s
 arms; the FOUR standing `mazewalk` SKIP rows CLOSED (bigrm-10 /
 minend-3 / castle x2); the makemaz protofile registry is a named skip
 (`mkmaze.c 1129-1195 -- needs proto-registry`); the per-dungeon
-fillers (`minefill.lua` / `hellfill.lua`) remain in this phase.**
+fillers (`minefill.lua` / `hellfill.lua`) remain in this phase.**  The `fixup_special` level-identity chain (mkmaze.c 648-699) is LIVE: Wave 196 landed the stronghold graveyard flag, the Baalzebub arm (`core.mkmaze.baalz_fixup`) and the Mine Town `has_town`; Wave 197 the medusa level's scoreboard statues (`mkobj.mk_tt_object` + `core/topten.py`'s classmon / get_rnd_toptenentry / tt_oname + `World.toptens`).  Still named skips: the water / air `setup_waterlevel` (the Planes), the quest cleric's graveyard flag (`roles`) and the ransacked Mines' `stolen_booty` (`towns`).
 Table.txt row 8, the one `XL`.
 This is the end-game of level work: the Big Room, the Gnomish Mines and
 their town, Sokoban, Medusa, the Castle, Gehennom, the Quest. It is a

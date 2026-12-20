@@ -359,7 +359,14 @@ def test_the_ledger_size_is_pinned():
     # token `leaderboard`; the quest cleric's graveyard flag -- `roles`,
     # standing; the ransacked Mines' stolen_booty -- `towns`, standing):
     # 1688 -> 1692 rows, tokens 426 -> 427.
-    assert len(skips) == 1692 and len(tokens) == 427 and bad == [], facts
+    # Wave 197 (the medusa level's leaderboard statues: core/topten.py +
+    # mkobj.mk_tt_object + fixup_special's medusa arm) CLOSED that row
+    # (`mkmaze.c 649-685 -- needs leaderboard`) and OPENED ONE in
+    # core/topten.py (`topten.c 1438 -- needs objname`, the record's name
+    # on the object -- the STANDING objname token, the des.py row's).
+    # Rows 1692 -> 1692; the TOKEN count 427 -> 426 (`leaderboard`
+    # retired to LANDED_SYSTEMS in the same commit).
+    assert len(skips) == 1692 and len(tokens) == 426 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

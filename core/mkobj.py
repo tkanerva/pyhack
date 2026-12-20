@@ -18,6 +18,8 @@ C provenance (all src/mkobj.c unless noted):
   mkbox_cnts()                   mkbox_cnts()
   mkgold()                       mkgold()
   mkcorpstat()                   mkcorpstat()
+  mk_tt_object()                 mk_tt_object() (Wave 197 -- the
+                                 scoreboard statue; core.topten)
   set_corpsenm()                 set_corpsenm()
   weight()                       weight()
   bless()/unbless()/curse()/uncurse()/blessorcurse()/bcsign()
@@ -105,6 +107,7 @@ from .monst import (
     NON_PM,
     NUMMONS,
     PM_HUMAN,
+    PM_NAMES,
     SPECIAL_PM,
 )
 from .objects import BASES, OBJECTS, ObjClass, ObjType
@@ -1255,6 +1258,43 @@ def rndmonnum(world: World, rng) -> int:
     return rndmonnum_adj(world, rng, 0, 0)
 
 
+# C: the player-type range a "scoreboard" statue / corpse falls back on
+# when there is no scoreboard entry to name it after (mkobj.c 2256:
+# rn1(PM_WIZARD - PM_ARCHEOLOGIST + 1, PM_ARCHEOLOGIST)).
+_PM_ARCHEOLOGIST = PM_NAMES.index("archeologist")
+_PM_WIZARD = PM_NAMES.index("wizard")
+
+
+def mk_tt_object(
+    world: World, rng, otyp: int, pos: Pos, lev: Optional[int] = None
+) -> Item:
+    """C: mkobj.c#mk_tt_object (2241-2263) -- a statue or a corpse
+    named after somebody listed in the scoreboard.
+
+    C's ``initialize_it`` is FALSE for a statue ("player statues never
+    contain books"), so a statue is built WITHOUT mksobj_init: its
+    subject comes from mksobj's "regardless of !init" switch (the
+    random subject, the gender in ``spe``, the weight).  A CORPSE is
+    initialised like any other.
+
+    ``tt_oname`` (core.topten) answers None on an empty scoreboard --
+    the port's fresh game is exactly C's empty-record-file case -- and
+    then C forces the subject to a random PLAYER type with
+    ``rn1(PM_WIZARD - PM_ARCHEOLOGIST + 1, PM_ARCHEOLOGIST)``: every
+    statue on the medusa level is of an adventurer.
+    """
+    from .topten import tt_oname  # local: topten imports mkobj for set_corpsenm
+
+    lev = world.lev if lev is None else lev
+    initialize_it = otyp != int(O.STATUE)
+    otmp = mksobj_at(world, rng, otyp, pos, lev, initialize_it, False)
+    if tt_oname(world, rng, otmp) is None:
+        pm = rng.rn1(_PM_WIZARD - _PM_ARCHEOLOGIST + 1, _PM_ARCHEOLOGIST)
+        # C: set_corpsenm() updates the weight for either shape
+        set_corpsenm(world, otmp, pm)
+    return otmp
+
+
 def obj_resists(world: World, item: Item, ochance: int, achance: int, rng) -> bool:
     """Whether an object resists destruction (C: zap.c 1471-1487).
 
@@ -1346,6 +1386,7 @@ __all__ = [
     "mksobj",
     "mksobj_at",
     "mksobj_init",
+    "mk_tt_object",
     "obj_no_longer_held",
     "obj_resists",
     "place_object",

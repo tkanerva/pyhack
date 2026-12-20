@@ -61,7 +61,7 @@ hypothesis, the spans are not). Never read `mkobj.c` whole.
 | `mkbox_cnts` | 304-384 | fill a container (box / chest / sack / ice box) | `mkobj.mkbox_cnts` |
 | `mkgold(amount, x, y)` | 2018-2035 | a gold pile (or add to the pile already there) | `mkobj.mkgold` |
 | `mkcorpstat` | 2082-2240 | corpse / statue of a monster type (or of the hero) | `mkobj.mkcorpstat` |
-| `mk_tt_object` / `mk_named_object` | 2242 / 2268 | corpse/statue at random-or-given spot / a named object | `mkobj.mk_tt_object`, `mkobj.mk_named_object` |
+| `mk_tt_object` / `mk_named_object` | 2242 / 2268 | corpse/statue named after a scoreboard record / a named object | `mkobj.mk_tt_object` (Wave 197: `core.topten.py`'s `tt_oname` + the `rn1` player-type fallback); `mkobj.mk_named_object` not yet |
 | `set_corpsenm` | 1318-~1380 | corpsenm write with the timer + weight fixups | `mkobj.set_corpsenm` |
 | `weight` | 1903-2017 | `owt` from `oc_weight × quan` + contents + corpses | `mkobj.weight` |
 | `bless` / `unbless` / `curse` / `uncurse` / `blessorcurse` | 1856-1902 ff. | the BUC lottery | `mkobj.blessorcurse` (+ the four primitives) |

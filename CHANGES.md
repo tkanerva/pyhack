@@ -5,6 +5,96 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 197: the medusa level's leaderboard statues -- `core/topten.py` + `mkobj.mk_tt_object` + `fixup_special`'s medusa arm (4097 green + 64 skipped)
+
+**Why:** HANDOFF §5's choice (d) again, and the CLOSEST of
+`fixup_special`'s four remaining identity arms (mkmaze.c 649-685): the
+medusa levels' dat files set their first region as a room with the
+comment "first room defined on a Medusa level gets some leaderboard
+statues" -- and the port's arm was a `pass` + a SKIP row.  The arm needs
+`mk_tt_object` (mkobj.c 2241-2263) and the scoreboard readers in
+topten.c.
+
+**What landed:**
+
+- **`core/topten.py` (NEW)** -- `classmon` (topten.c 1355-1375: the
+  roles[] filecode lookup, C's `!strncmp(plch, filecode, ROLESZ)` with
+  ROLESZ = 3, the 3.2.x "E" -> PM_RANGER arm, the impossible() ->
+  PM_HUMAN_MUMMY fallback), `get_rnd_toptenentry` (1380-1414: the
+  `rnd(sysopt.tt_oname_maxrank)` draw -- sys.c 71, the ceiling 10 -- the
+  rank walk, the zero-points stop and the rewind to record 1) and
+  `tt_oname` (1422-1441: `set_corpsenm(classmon(plrole))`, the gender
+  letter into `spe`).  `ROLE_MNUMS` is role.c's filecode -> mnum column
+  in roles[] order.
+- **`core/types.py`** -- `TopTenEntry` (C: struct toptenentry, the
+  subset the readers use) + `World.toptens`: the port has no record
+  FILE, so the scoreboard is a World list, EMPTY on a fresh game -- C's
+  empty-scoreboard path (tt_oname answers None, then mk_tt_object's
+  random player-type fallback).
+- **`core/mkobj.py`** -- `mk_tt_object(world, rng, otyp, pos, lev)`
+  (mkobj.c 2241-2263): `initialize_it` FALSE for a statue ("player
+  statues never contain books"), the `tt_oname` call, and C's fallback
+  `rn1(PM_WIZARD - PM_ARCHEOLOGIST + 1, PM_ARCHEOLOGIST)` + set_corpsenm.
+- **`core/splev.py`** -- `_medusa_statues` (mkmaze.c 649-685): `croom =
+  map_.rooms[0]`, the `rnd(4)` loop (somex / somey, the goodpos gate,
+  the 99-try stone-resistance reroll: C's `while (++tryct2 < 100 && ...)`
+  -- the `++` is in the condition), the trailing `rn2(2)` pair
+  (mk_tt_object or C's plain `mkcorpstat(..., CORPSTAT_NONE)`) and its
+  own 99-try reroll.  `fixup_special`'s medusa arm now calls it; its
+  SKIP row is CLOSED.
+- **`tests/test_medusa_statues.py`** (25 new pins): classmon (all 13
+  filecodes + the strncmp width + "E" + the fallback), the four
+  get_rnd_toptenentry shapes (empty / ranked / rewound / zero-points
+  stop), tt_oname (None / the empty scoreboard / the role + gender
+  writes + the name stays the type's), mk_tt_object (the rn1 width and
+  base, the init flag per otyp, the scoreboard arm), the MEASURED arm on
+  all four medusa programs (medusa-1 3 statues, medusa-3 5, medusa-4 3,
+  medusa-2 the goodpos skip -> 1), the stronghold control, and the
+  synthetic arm pins (the rnd(4) count, both rn2(2) arms, the 99-try
+  rerolls for poly_when_stoned AND MR_STONE plus the trailing pair's
+  loop, the goodpos question).
+- **Ledger:** the `mkmaze.c 649-685 -- needs leaderboard` row CLOSED and
+  ONE row opened (`topten.c 1438 -- needs objname`: C's
+  `oname(otmp, tt->name)` -- the standing `objname` token): 1692 -> 1692
+  rows; `leaderboard` retired to LANDED_SYSTEMS and dropped from
+  KNOWN_NEED_TOKENS: 427 -> 426 tokens.
+- **Suite:** 4072 -> **4097 passed** + 64 skipped.  mypy / flake8 / black
+  clean.  **Mutation checks: 7 run, 7 caught** -- the rewind disabled;
+  the strncmp width dropped; `initialize_it` forced True; both reroll
+  bounds (`>= 100` -> `> 100`); the rn2(2) branch flipped; the goodpos
+  gate removed.
+
+**Lessons:**
+
+- **C's `while (++tryct2 < 100 && ...)` puts the increment IN the
+  condition**: `tryct2 = 0` then the test sees 1..99, so the body runs
+  at most **99** times, not 100.  A Python `while tryct < 100: ...;
+  tryct += 1` is one iteration too many (the pin is the 99).
+- **`mk_tt_object` with an empty scoreboard is the port's NORMAL path**
+  (there is no record file): `tt_oname` -> NULL -> C's
+  `rn1(PM_WIZARD - PM_ARCHEOLOGIST + 1, PM_ARCHEOLOGIST)` draw (width
+  13, base the archeologist).  The scoreboard itself is modelled as
+  `World.toptens` (empty by default) so the readers are LIVE code, not a
+  stub -- the tests drive both halves (empty = the fallback; a record =
+  the role/gender write).
+- **`goodpos(x, y, NULL, 0)` does NOT test the monsters or the floor
+  objects** (C's `if (mtmp)` guards those): medusa-3's arm stacks THREE
+  statues on one square (54,17) on the probe seed, and medusa-1 puts the
+  trailing pair on a square that already holds a statue.  Pin the
+  MEASURED list, not a "one statue per square" expectation.
+- **`svr.rooms[0]` is the FIRST room the dat defines** -- medusa-1's is
+  the arrival room (38,10)-(44,11), medusa-2's the irregular
+  leaderboard-statue region (64,4)-(75,17) (which is mostly NOT
+  accessible: the goodpos gate skips BOTH loop tries there and only the
+  trailing pair lands).
+- **The medusa levels' own dat statues are NOT the arm's**: the
+  dat rows already place a dozen statues; diff `world.items` before /
+  after `fixup_special` to see the arm's own (the Wave-196 baalz lesson
+  shape).
+- **A `set_corpsenm` test stand-in that WRITES the corpsenm stops a
+  reroll loop after one iteration** -- the 99-try pin needs a no-op
+  recorder (the loop's own exit is the count under test).
+
 ## Wave 196: `fixup_special`'s level-identity arms -- `baalz_fixup`, the `gb.bughack` box, the stronghold graveyard / Mine Town flags, and the `fix_wall_spines` locale fix (4072 green + 64 skipped)
 
 **Why:** HANDOFF §5's choice (d): the remaining named gap a level
