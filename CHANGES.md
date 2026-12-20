@@ -5,6 +5,72 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 175: PLAN-SPLEV phase 7, §6 row 12 part 7 — the Quest, the Priest role (3710 green)
+
+**Why:** the seventh of the Quest row's thirteen roles — the same five
+shapes the Healer / Archeologist / Barbarian / Caveman / Knight / Monk
+set, with the Priest's own fragment / leader / crowd quirks.
+
+**What landed:**
+
+- **Five level programs** — `core/levels/pristrt.py` / `priloca.py` /
+  `prigoal.py` / `prifila.py` / `prifilb.py`, registered under
+  `Pri-strt` … `Pri-goal`:
+  - pristrt: the single solidfill `level_init`, the 76x20 fragment
+    (byte-identical to Mon-strt's EXCEPT row 15's `|..----` vs
+    `|..|----`; origin **(3,1)** MEASURED — NOT Mon-strt's (1,1), the
+    same harness measures both at (3,1) this round), the temple row
+    WITH `filled=2` (the Mon-strt contrast), the two chance-10 forest
+    gates, the `terrain(05,04)` write BEFORE the floodfill (the dat's
+    own order — the reverse of Mon-strt's), the branch levregion, the
+    Arch Priest (robe spe 4 + mace spe 4) with his treasure CHEST at
+    (27,10), the eight positional acolyte guards, the 532-square
+    non_diggable wall, the 2 dart + 4 random traps, the 12 human
+    zombie siege.
+  - priloca: the double-`level_init` mines shell (`fg="."` / `bg="."`
+    / `lit=1`), the 40x14 fragment (origin **(21,5)** — the hand
+    derivation agrees), the FOUR `morgue` rows (`filled=1`) + the
+    `temple` row (`filled=1, irregular=1`), the noalign shrine altar +
+    the mk_roamer-shaped aligned cleric (the sanctum.py stand-in), the
+    six locked doors, the INTENTIONALLY off-fragment up stair (43,05),
+    the 15 coordinate-pinned objects, the 4 pinned + 2 random traps;
+    NO monsters of its own (the morgue generation is phase 8 — named
+    at the site).
+  - prigoal: the double-`level_init` mines shell (`fg="L"`, `lit=0`),
+    the 26x11 fragment (byte-identical to Mon-goal's, origin (27,5)),
+    the `math.random(1, #place)` pick (two-seed guarded — the litstate
+    draws move the landing between seeds), the Mitre of Holiness (a
+    blessed +0 `helm of brilliance` strip, `eroded=-1` →
+    `oerodeproof`; the oname standing skip; the id RESOLVES through
+    the port's name walk — MEASURED otyp 96, an early "unresolvable"
+    reading was a regex miscount), Nalzok on the picked square, the 16
+    human zombies + the 2 'Z' (ZOMBIE) class rows + the 9 wraiths +
+    the closing 'W' (WRAITH) row.
+  - prifila / prifilb: the six-room no-`level_init` fillers with the
+    `type="morgue"` rooms (2 in fila, 3 in filb) and the plain
+    `human zombie` / `wraith` rows (no class rows — the Mon contrast).
+- Tests: NEW `tests/test_quest_pri.py` — 38 pins (+3 byte-exact
+  gates).  Suite **3710 green + 29 skipped**; mypy clean (301 files),
+  flake8 + black clean; ledger UNCHANGED (no new skips — the aligned
+  cleric's mk_roamer raise is the standing named skip at the site).
+- Mutation checks (17 caught, 2 masked-and-recorded): the temple
+  `filled=2` dropped (the needfill pin); the `rndcoord` removeit flag
+  off; the mace / chest / forest gate / acolyte half / non_diggable
+  area dropped; the cleric's `peaceful=0` dropped; the irregular
+  temple made regular; the up stair moved; the Mitre's `eroded=-1`
+  dropped; the `math.random` pick made constant (the two-seed pair);
+  the fire traps → random; the 'W' row / a 'Z' row dropped; the filler
+  morgue → ordinary / wraith → zombie / a wraith pair halved; the
+  altar `noalign` → law; the loca locked doors → closed (the NEW
+  doors pin caught it — the first run survived, a strengthened pin).
+  MASKED (recorded, not fixed): the `noflip` level flag (a post-build
+  flag — invisible to the program-only shape) and the Mitre's
+  `buc="blessed"` (a random armor draw can land blessed anyway).
+
+**Next:** PLAN-SPLEV §6 row 12 part 8 — the **Rogue** role
+(`Rog-strt` … `Rog-goal`; the surveyed quirks: the 76x21 fragments +
+the `region_islev` stair-up levregion in -loca / -goal).
+
 ## Wave 174: PLAN-SPLEV phase 7, §6 row 12 part 6 — the Quest, the Monk role + the Selection.negate fix (3672 green)
 
 **Why:** the sixth of the Quest row's thirteen roles — the same five
