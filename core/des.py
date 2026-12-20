@@ -697,6 +697,45 @@ def lvlfill_solid(des: Des, filling: str, lit: int) -> None:
             tile.edge = False
 
 
+def lvlfill_swamp(des: Des, fg: str, bg: str, lit: int) -> None:
+    """C: lvlfill_swamp (sp_lev.c 391-425) -- the level_init's swamp
+    style: a solid bg fill, then Jamis Buck's "relaxed blockwise
+    maze" walk (every other square of the 2-step grid becomes fg; a
+    cell whose three neighbours are still bg draws rn2(3) and flips
+    one of them to fg too).
+
+    C's loop bounds: x = 2..min(x_maze_max, COLNO-2) step 2 and
+    y = 0..min(y_maze_max, ROWNO-2) step 2 -- the min() matters: on
+    the 80x21 map y_maze_max (20) is CLIPPED to ROWNO-2 (19), so the
+    last y is 18.  ``set_levltyp_lit``'s return is ignored (C's
+    ``(void)``)."""
+    from .mapfrag import splev_chr2typ
+
+    lvlfill_solid(des, bg, lit)
+    fg_typ = splev_chr2typ(fg)
+    bg_typ = splev_chr2typ(bg)
+    xmax = min(des.frame.x_maze_max, des.map.width - 2)
+    ymax = min(des.frame.y_maze_max, des.map.height - 2)
+    for x in range(2, xmax + 1, 2):
+        for y in range(0, ymax + 1, 2):
+            c = 0
+            set_levltyp_lit(des.map, x, y, fg_typ, lit, des.rng)
+            if des.map.tiles[y][x + 1].typ == bg_typ:
+                c += 1
+            if des.map.tiles[y + 1][x].typ == bg_typ:
+                c += 1
+            if des.map.tiles[y + 1][x + 1].typ == bg_typ:
+                c += 1
+            if c == 3:
+                k = des.rng.rn2(3)
+                if k == 0:
+                    set_levltyp_lit(des.map, x + 1, y, fg_typ, lit, des.rng)
+                elif k == 1:
+                    set_levltyp_lit(des.map, x, y + 1, fg_typ, lit, des.rng)
+                elif k == 2:
+                    set_levltyp_lit(des.map, x + 1, y + 1, fg_typ, lit, des.rng)
+
+
 def _table_option(
     params: Dict[str, Any], key: str, default: str, table: Dict[str, Any]
 ) -> Any:
@@ -802,10 +841,11 @@ def level_init(des: Des, **params: Any) -> None:
     INVALID_TYPE -> STONE / MOAT for the swamp, lit BOOL_RANDOM,
     filling = fg, corrwid / wallthick -1, deadends TRUE).
 
-    The styles: SOLIDFILL / MINES / MAZEGRID / MAZE run here (MINES
-    through core.mkmap, MAZEGRID / MAZE through core.mkmaze); the
-    rogue / swamp / NONE styles are the phase-0 gaps (each names its C
-    at the raise).
+    The styles: SOLIDFILL / MINES / MAZEGRID / MAZE / SWAMP run here
+    (MINES through core.mkmap, MAZEGRID / MAZE through core.mkmaze,
+    SWAMP through lvlfill_swamp -- the Wave-194 port of sp_lev.c
+    391-425); the rogue / NONE styles are the phase-0 gaps (each
+    names its C at the raise).
     """
     from .mapfrag import splev_chr2typ
 
@@ -879,9 +919,17 @@ def level_init(des: Des, **params: Any) -> None:
             not bool(params.get("deadends", True)),
         )
         return
+    if style == LVLINIT_SWAMP:
+        # C: splev_initlev 3013-3016 -- the BOOL_RANDOM lit resolves
+        # FIRST, then lvlfill_swamp(fg, bg, lit); fg defaults to ROOM
+        # and bg to MOAT (the default above, C: 3879-3880).
+        if lit == SET_LIT_RANDOM:
+            lit = des.rng.rn2(2)
+        lvlfill_swamp(des, fg, bg, lit)
+        return
     raise NotImplementedError(
         f"level_init style '{params.get('style')}' is not ported "
-        "(rogue / swamp / none: phase 0, PLAN-SPLEV.md §5)"
+        "(rogue / none: phase 0, PLAN-SPLEV.md §5)"
     )
 
 

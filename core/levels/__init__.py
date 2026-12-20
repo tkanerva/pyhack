@@ -88,6 +88,7 @@ def build_level(world: World, map_: Map, rng: Any, name: str = "bigrm-1") -> Des
         healoca,
         heastrt,
         hellfill,
+        juiblex,
         knifila,
         knifilb,
         knigoal,

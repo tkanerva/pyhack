@@ -5,6 +5,74 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 194: PLAN-SPLEV §6 row 11's LAST slice -- Juiblex' swamp lair (juiblex) + the swamp level_init style (4065 green + 50 skipped with the dat copies; 4051 + 64 without)
+
+**Why:** the last of the 14 Gehennom dat files; it needed the
+`level_init` `swamp` style (`lvlfill_swamp`) ported first -- the last
+of the phase-0 `level_init` gaps bar the rogue style.
+
+**What landed:**
+
+- **`core/des.py`** -- `lvlfill_swamp(des, fg, bg, lit)` (sp_lev.c
+  391-425: the solid `bg` fill then Jamis Buck's "relaxed blockwise
+  maze" -- every other cell of the 2-step grid to `fg`, and each cell
+  whose three neighbours are still `bg` draws `rn2(3)` and flips one of
+  them too) + `level_init`'s `LVLINIT_SWAMP` arm (splev_initlev
+  3013-3016: the BOOL_RANDOM `lit` resolves with `rn2(2)` first; `fg`
+  defaults ROOM, `bg` MOAT, 3879-3880).  C's loop bounds use
+  `min(x_maze_max, COLNO-2)` / `min(y_maze_max, ROWNO-2)` -- the y
+  min() CLIPS 20 to 19, so the last y is 18.
+- **`core/nhlib.py`** -- `shuffle(rng, seq)` (nhlib.lua 15-21: the
+  Knuth downward loop; `math.random(i)` is the 1-arg shim `1 + rn2(i)`).
+- **`core/levels/juiblex.py`** -- the four flags (mazelevel /
+  shortsighted / noflip / temperate), the swamp init (`lit=0` -> no
+  rn2 draw), the THREE fragments (two 8x5 corner reaches at (1,15) /
+  (69,3) -- only their 7 `.` squares are mapped, the `x` is MAX_TYPE --
+  and the 51x18 lair at (15,3), the string form), the `shuffle`d
+  `{"j","b","P","F"}` registers, the `selection.new()` + four
+  `place:set` points (frame-relative -> absolute), the swamp region
+  `filled=2`, the five levregions / teleport regions (`dir="up"` /
+  `"down"`), the `place:rndcoord(1)` fountain + 3 `appear_as="ter:
+  fountain"` giant mimics (the standing mimic skip), Juiblex + the
+  lemures + the register rows + the class rows + the objects / traps.
+- **`core/levels/__init__.py`** -- the registration.
+- **`tests/test_gehennom_juiblex.py`** -- 8 pins: the registry, the
+  three byte-exact fragments (rows + widths), the MEASURED frames and
+  the frame staying on the lair, the flags + the swamp fill counts
+  (MOAT 836 / ROOM 774 / POOL 6 / FOUNTAIN 1 / STONE 63), the room
+  record + five lregions, the fountain + pools, the monsters / traps /
+  objects and the two-seed `shuffle` pin.
+- **Suite:** 4065 passed + 50 skipped WITH the dat copies; 4051 + 64
+  without.  mypy / flake8 / black clean.  **Mutation checks: 2 run, 1
+  caught + 1 EQUIVALENT** -- the swamp `c == 3` -> `c >= 2` mutation
+  is a NO-OP (c is ALWAYS 3: the 2-step blocks never overlap, so a
+  cell's three neighbours are never touched before its own block) and
+  the real one -- swapping the `rn2(3)` switch arms -- failed 4 pins;
+  `place.rndcoord(removeit=True)` -> `False` failed the mimic pin.
+- **ROW 11 IS COMPLETE: 14 of 14 Gehennom dat files.**
+
+**Lessons:**
+
+- **`lvlfill_swamp`'s `c == 3` is always true** on a fresh solid fill
+  (the 2-step blocks never overlap -- a cell's three neighbours are
+  never written before its own block) -> a `c >= 2` mutation is
+  equivalent; mutate the `rn2(3)` switch arms instead.
+- **C's swamp loop bounds clip via min():** `min(y_maze_max, ROWNO-2)`
+  = 19 (y_maze_max 20) -> the last y is 18, not 20.
+- **The `place:set(04,02)` argc-2 arm is a NEW selection + a
+  frame-converted setpoint** (nhlsel.c 171-176 + get_location_coord):
+  the port builds a `Selection(w, h)` and does `cvt_to_abscoord` per
+  point.
+- **`place:rndcoord(1)` removes the pick** (the METHOD form -> arg 2
+  = removeit) and its Lua answer is FRAME-RELATIVE -> `cvt_to_relcoord`
+  before the des call.  A `removeit=False` mutation moves the fountain
+  to the wrong square.
+- **C's `do_room_or_subroom` clamps the room rectangle:** `hy >=
+  ROWNO-1` -> `ROWNO-2`, so juiblex's region (0,0,50,17) + frame
+  (15,3) lands as the room record (15,3,65,19), not ...20.
+- **`shuffle` needs its own helper** (nhlib.lua's Knuth downward loop
+  uses `math.random(i)` = `1 + rn2(i)`), not the port's `Rng.shuffle`.
+
 ## Wave 193: PLAN-SPLEV §6 row 11's fifth slice -- Baalzebub's lair (baalz) (4057 green + 50 skipped with the dat copies)
 
 **Why:** the row-11 remainder: `baalz` is the cheapest of the last two

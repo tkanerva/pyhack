@@ -2,7 +2,9 @@
 
 Only the pieces the ported level programs actually call live here:
 
-  dat/nhlib.lua  43-45   percent(threshold)   -- the rn2(100) gate
+  dat/nhlib.lua  15-21   shuffle(list)        -- the Knuth downward
+                         shuffle (juiblex's random registers)
+                 43-45   percent(threshold)   -- the rn2(100) gate
                  57-131  hell_tweaks(protected_area) -- the Gehennom
                          tweaks (random lava pools, a lava river, walls
                          turned to boulders / iron bars)
@@ -223,4 +225,21 @@ def hell_tweaks(des: "Des", protected_area: Selection) -> None:
         D.terrain(des, fwalls, "F")
 
 
-__all__ = ["hell_tweaks", "percent", "random_square", "set_new_grow", "whole_map"]
+def shuffle(rng: Any, seq: list) -> None:
+    """C: dat/nhlib.lua 15-21 -- ``shuffle(list)``: the Knuth downward
+    loop ``for i = #list, 2, -1 do j = math.random(i) ... end``.  The
+    nhlib ``math.random(i)`` is the 1-arg shim ``1 + rn2(i)``, so the
+    port's ``1 + rn2(i)`` is the 1-based j (the draw IS ``rn2(i)``)."""
+    for i in range(len(seq), 1, -1):
+        j = 1 + rng.rn2(i)
+        seq[i - 1], seq[j - 1] = seq[j - 1], seq[i - 1]
+
+
+__all__ = [
+    "hell_tweaks",
+    "percent",
+    "random_square",
+    "set_new_grow",
+    "shuffle",
+    "whole_map",
+]

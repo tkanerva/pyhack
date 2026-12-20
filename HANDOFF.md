@@ -13,6 +13,20 @@ still bind.
 
 ## 2. Status
 
+**Wave 194 (PLAN-SPLEV §6 ROW 11's LAST SLICE -- JUIBLEX' SWAMP LAIR
+juiblex + the `swamp` level_init style): LANDED.  ROW 11 IS COMPLETE
+(14 of 14).**  `core/des.py`'s `lvlfill_swamp` + the `LVLINIT_SWAMP`
+arm (sp_lev.c 391-425 / splev_initlev 3013-3016), `core/nhlib.py`'s
+`shuffle`, `core/levels/juiblex.py` (+ the registration) and
+`tests/test_gehennom_juiblex.py` (8 pins): the swamp fill counts (MOAT
+836 / ROOM 774 / POOL 6 / FOUNTAIN 1 / STONE 63 on the probe seed), the
+three fragments at (1,15) / (69,3) / (15,3) with the frame STAYING on
+the lair, the room record (15,3,65,19) + five lregions, the
+`place:rndcoord(1)` fountain at (61,5) + the three `appear_as` mimics,
+the `shuffle`d registers (two seeds).  Suite: 4065 green + 50 skipped
+with the dat copies (4051 + 64 without); 2 mutations: 1 caught + 1
+equivalent (`c >= 2` is a no-op).
+
 **Wave 193 (PLAN-SPLEV §6 ROW 11's FIFTH SLICE -- BAALZEBUB'S LAIR
 baalz): LANDED.**  `core/levels/baalz.py` (+ the registration) +
 `tests/test_gehennom_baalz.py` (7 pins).  The solidfill shell (`fg=" "`,
@@ -22,31 +36,13 @@ space-padded -- `ljust(49)`), the FRAME STAYING on the fragment after
 `des.map` (no contents callback), the three `region_islev` lregions
 with `exclude_islev`, the 624-square `non_diggable` selection, the west
 mazewalk, the down stair (73,11), the locked door (29,11), Baalzebub
-and the monster rows, the two `P` pools.  Suite: 4057 green + 50
-skipped (with the dat copies); 1 mutation, 1 caught.  **Row 11 is 13
-of 14**; the ONE left is `juiblex` (the swamp level_init style).
+and the monster rows, the two `P` pools.  1 mutation, 1 caught.
 
-**Wave 192 (PLAN-SPLEV §6 ROW 11's FOURTH SLICE -- ORCUS' GHOST TOWN
-+ ASMODEUS' LAIR orcus, asmodeus): LANDED.**  `core/levels/orcus.py` +
-`asmodeus.py` (+ the registrations) + `tests/test_gehennom_orcus_asmodeus.py`
-(17 pins).  orcus: the 45x17 `right`/`center` fragment (origin MEASURED
-(33, 3)), `bounds2`, the contents (the west mazewalk, the
-`region(selection.area(...), "unlit")` argc-2 region, the down stair,
-24 boulders, 16 doors incl. the two `nodoor` rows, the sanctum altar
-(mask 0), the morgue + 2 shop regions, 8 random traps, 10 random
-objects, the `math.random(0,1)` magic-marker gate (2 seeds), Orcus +
-the companions) and `hell_tweaks(protected)` (1170 = 405 + 765);
-asmodeus: TWO fragments (21x12 `half-left` at (15,5) + 33x5
-`half-right` at (35,9)), the three lregions BETWEEN them, both contents
-callbacks, `hell_tweaks(protected)` (817 = 405 + 252 + 165 - 5).
-Suite: 4050 green + 50 skipped WITH the dat copies (4038 + 62 without);
-2 mutations run, 2 caught.
-
-**Waves 149-191 (PLAN-SPLEV phases 1-9 + the Quest's 65 programs and
+**Waves 149-192 (PLAN-SPLEV phases 1-9 + the Quest's 65 programs and
 their audits + the per-dungeon fillers + the Val-strt fix + Vlad's
-Tower + the fake tower + the wizard tower):** see CHANGES.md's
-per-wave entries; the level-program templates they left are in §3's
-file list.
+Tower + the fake tower + the wizard tower + orcus / asmodeus):** see
+CHANGES.md's per-wave entries; the level-program templates they left
+are in §3's file list.
 
 ## 3. Files to read first (for the next wave)
 
@@ -124,6 +120,29 @@ file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 194 (juiblex + the swamp level_init) lessons**
+
+- **`lvlfill_swamp`'s `c == 3` is ALWAYS true** on a fresh solid fill
+  (the 2-step blocks never overlap -- a cell's three neighbours are
+  never written before its own block) -> the `c == 3` -> `c >= 2`
+  mutation is EQUIVALENT; mutate the `rn2(3)` switch arms instead.
+- **C's swamp loop bounds clip via min():** `min(y_maze_max, ROWNO-2)`
+  = 19 (y_maze_max is 20) -> the last y is 18.
+- **`place:set(04,02)` is the argc==2 arm of `l_selection_setpoint`
+  (nhlsel.c 171-176): a NEW selection + a `get_location_coord`
+  setpoint** -> the port builds `Selection(w, h)` and does
+  `cvt_to_abscoord` per point.  `place:rndcoord(1)` is the METHOD form
+  -> `removeit=True`, and its Lua answer is FRAME-RELATIVE (413-421) ->
+  `cvt_to_relcoord` before the des call.
+- **`do_room_or_subroom` CLAMPS the room rectangle** (`hy >= ROWNO-1`
+  -> `ROWNO-2`): juiblex's region (0,0,50,17) with the lair frame
+  (15,3) lands as the room record (15,3,65,19), not ...20.
+- **nhlib's `shuffle` is `core.nhlib.shuffle(rng, seq)`** (the Knuth
+  downward loop with `math.random(i)` = `1 + rn2(i)`); do NOT reuse the
+  port's `Rng.shuffle` (a different algorithm).
+- **The `level_init` styles now live: solidfill / mines / mazegrid /
+  maze / swamp** -- only `rogue` (and `none`) stay named phase-0 gaps.
 
 **Wave 193 (baalz) lessons**
 
@@ -1457,39 +1476,25 @@ file list.
 ## 5. Next steps
 
 **PLAN-SPLEV PHASE 9 IS COMPLETE (Wave 187); THE QUEST IS CLOSED (Wave
-188); §6 ROW 11 IS 13 OF 14 (Waves 189-193).**  Row 12 (the Quest) is
-COMPLETE and VERIFIED (landed Waves 168-181, audited in Waves 185-186,
-its last defect fixed in Wave 188).  Row 11 (Gehennom): `valley` +
-`sanctum` (Wave 167), `tower1` / `tower2` / `tower3` (Wave 189),
-`fakewiz1` / `fakewiz2` (Wave 190), `wizard1` / `wizard2` / `wizard3`
-(Wave 191), `orcus` / `asmodeus` (Wave 192) and `baalz` (Wave 193) are
-LANDED.  The ONE left:
+188); §6 ROW 11 (GEHENNOM) IS COMPLETE -- 14 OF 14 (Waves 167, 189-194:
+`valley` + `sanctum` (167), `tower1` / `tower2` / `tower3` (189),
+`fakewiz1` / `fakewiz2` (190), `wizard1` / `wizard2` / `wizard3`
+(191), `orcus` / `asmodeus` (192), `baalz` (193), `juiblex` (194)).**
+Row 12 (the Quest) is COMPLETE and VERIFIED (landed Waves 168-181,
+audited in Waves 185-186, its last defect fixed in Wave 188).
+`level_init`'s styles: solidfill / mines / mazegrid / maze / swamp are
+LIVE; only `rogue` (and `none`) stay named phase-0 gaps.
 
-- `juiblex` -- the `swamp` level_init style (phase-0 gap: `lvlfill_swamp`
-  sp_lev.c 391-425 + `splev_initlev`'s SWAMP arm 3013-3016; the dat
-  passes `lit=0`, so no rn2(2) draw; `fg` defaults to ROOM and `bg`
-  resolves to MOAT, sp_lev.c 3879-3880) + the flags (mazelevel /
-  shortsighted / noflip / temperate) + THREE `des.map` fragments (8x5
-  `left`/`bottom`, 8x5 `right`/`top`, then the 51x18 `center`/`center`
-  string form -- NO contents callback, so every later call is in the
-  LAST fragment's frame, e.g. `place:set(04,02)` / `des.region({region=
-  {00,00,50,17}})` / `des.feature("fountain", place:rndcoord(1))`) +
-  `shuffle(monster)` (nhlib.lua's Knuth downward shuffle: for i = #list,
-  2, -1: j = math.random(i) -> the port's `randint(2, i) - 1` draws) +
-  `place = selection.new()` with four `place:set(x, y)` points (the
-  method form of setpoint, coordinates through `get_location_coord` ->
-  the fragment frame) + the `region` swamp `filled=2` + the five
-  levregions / teleport regions (incl. `dir="up"` / `"down"`) + 3
-  `appear_as="ter:fountain"` giant mimics (the standing mimic skip) +
-  the monsters / objects / traps.  The dat also has `des.object(
-  "boulder")` rows right after the two 8x5 maps.
-
-**THE NEXT WAVE IS A CHOICE (§3.1):** (a) the last Gehennom dat
-(`juiblex`: port `lvlfill_swamp` + the SWAMP arm of `des.level_init`,
-then the program); (b) ARCHITECTURE.md's items 8-10; (c) a further
-Quest-fidelity sweep; (d) PLAN-SKELETON.md (the user deferred it; the
-Quest is done, so it is live again for a user decision -- the last six
-rounds kept it deferred).
+**THE NEXT WAVE IS A CHOICE (§3.1):** (a) ARCHITECTURE.md's items 8-10
+(the endgame surface + the gods; one home per C function; the ring /
+`#adjust` / loot-menu residue); (b) a further Quest / Gehennom
+fidelity sweep (cheap -- the Wave-186 dat-audit probe is the reusable
+shape); (c) PLAN-SKELETON.md (the user deferred it; it is live again
+for a user decision -- the last seven rounds kept it deferred); (d) the
+remaining named gaps a level program can hit: the `hell_tweaks`-adjacent
+`fixup_special` level-identity arms (the `baalz_fixup` fake pools, the
+`invocation_level` / vibrating square), the `makemaz` protofile
+registry, or the phase-10 leftovers.
 
 **Still open in PLAN-SPLEV:** §6 row 13 the Planes (out of scope);
 phase 10 (Sokoban / Gehennom / the Quest / the Planes); the makemaz
@@ -1510,7 +1515,7 @@ SKIPs): the 80x21 `Map` + console viewport (the generators still build
 parameter set (1812-1846); `lspo_map`'s in-room placement arm
 (6181-6188); `level_init`'s non-mines styles (solidfill / maze /
 rogue / swamp / mazegrid -- solidfill is LIVE as of Wave 156, maze /
-mazegrid as of Wave 184; rogue / swamp / none stay named);
+mazegrid Wave 184, swamp Wave 194; rogue / none stay named);
 `fixup_special`'s level-identity half (no `u.uz` -- the water / air /
 medusa / quest / stronghold / baalz / ransacked-mines arms are phase
 8); `flip_level`'s `extras` half (`#wizfliplevel` only) and its
