@@ -5,6 +5,74 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 195: the invocation level's vibrating square -- `pick_vibrasquare_location` + makemaz's Invocation_lev arm (4057 green + 64 skipped)
+
+**Why:** the last named gap of the Gehennom arc: C's `makemaz` replaces
+the down staircase with a VIBRATING_SQUARE trap on the invocation level
+(mkmaze.c 1211-1217), and the square comes from
+`pick_vibrasquare_location` (1041-1093).
+
+**What landed:**
+
+- **`core/mkmaze.py`** -- `pick_vibrasquare_location(world, map_, frame,
+  rng)` (mkmaze.c 1041-1093): the margin draw (`rn1(67, 7)` / `rn1(11,
+  6)` on the 80x21 map), the 1000-try give-up (keeping the last draw),
+  C's do/while condition (the up stair's row / column / diagonal,
+  `distmin <= 11`, `SPACE_POS`, `occupied`) and the write to
+  `map_.inv_pos` (C: svi.inv_pos).  C's "maze is too small!" debugpline
+  is dropped (a debug line, no observable).  `invocation_pos(world,
+  map_, pos)` (hack.c 981-986) sits beside the writer.  `makemaz` now
+  reads the level BEING BUILT (`DLevel(dnum=world.uz.dnum, dlevel=lev)`)
+  for Invocation_lev, and the invocation arm skips the down staircase
+  for `pick_vibrasquare_location` + a VIBRATING_SQUARE trap.
+- **`core/stairs.py`** -- `stairway_find_dir(stairs, up)` (stairs.c
+  78-86), the first stairway in the generation list going that way.
+- **`core/dungeon.py`** -- `invocation_lev(world, dlev=None)` takes
+  C's d_level argument (None = the hero's own level, world.uz);
+  makemaz passes the pair it is building.
+- **`core/types.py`** -- `Map.inv_pos` (C: svi.inv_pos; (0, 0) is the
+  sentinel).
+- **`core/mkroom.py`** -- `occupied`'s docstring records that the
+  invocation-position disjunct is still unported (no World to test
+  `invocation_lev` with; pick_vibrasquare_location resets inv_pos to
+  (0, 0) so C's own test is false there too).
+- **`tests/test_mkmaze.py`** -- six new pins: the four seeded answers
+  on an all-ROOM map with the stair at (37,11) (+ the constraint
+  checks), the no-up-stair first-draw arm, the per-disjunct rejects
+  (column / row / diagonal / distance / STONE / trap) with a
+  draw-count pin, the 1000-try give-up (2 * 1001 draws), the
+  invocation-level makemaz (up stair (17,13), NO down stair, the
+  VIBRATING_SQUARE at (38,11), `invocation_pos`) and the normal maze
+  level (two ups -- one is the branch staircase -- + a down, no
+  vibrating square, inv_pos stays (0, 0)).
+- **Suite:** 4057 passed + 64 skipped (was 4051 + 64).  mypy / flake8 /
+  black clean.  **Mutation checks: 4 run, 4 caught** -- dropping the
+  `y == sy` disjunct; `if not inv:` -> `if True:` in makemaz (no
+  vibrating square); the give-up 1000 -> 500; the SPACE_POS test
+  removed.
+
+**Lessons:**
+
+- **C's do/while condition has the staircase test INSIDE it**
+  (mkmaze.c 1081): `while ((stway = stairway_find_dir(TRUE)) && ...)`.
+  With NO up staircase the loop exits after ONE draw -- the first draw
+  is the answer, and the port's `break` on `stway is None` must come
+  AFTER the trycnt bump and BEFORE the validity test.
+- **`invocation_lev` needed C's d_level argument:** makemaz asks about
+  the level it is BUILDING while the hero stands elsewhere, so the
+  port's world.uz-only reader was the wrong question for the
+  Invocation_lev arm (the same `DLevel(dnum=world.uz.dnum,
+  dlevel=lev)` pair `place_branch` already built).  The optional
+  `dlev` keeps the old callers (`hellfill`) unchanged.
+- **A Gehennom level-1 maze gets TWO up stairs:** makemaz's own plus
+  the branch staircase `place_branch` makes (the branch enters
+  Gehennom downward, so its Gehennom end is an up stair).  A pin that
+  counts "one up stair" must be the INVOCATION-level pin (that level
+  is not a branch end).
+- **The `_Draws` stand-in (rn2 pops a preset, rn1 = rn2 + y, counts the
+  calls) is the cheap shape for a draw-count pin** on an rn1-driven
+  search -- conftest.SeqRng has no rn1.
+
 ## Wave 194: PLAN-SPLEV §6 row 11's LAST slice -- Juiblex' swamp lair (juiblex) + the swamp level_init style (4065 green + 50 skipped with the dat copies; 4051 + 64 without)
 
 **Why:** the last of the 14 Gehennom dat files; it needed the

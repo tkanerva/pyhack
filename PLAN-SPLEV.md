@@ -447,6 +447,12 @@ hellfill.py` = `dat/hellfill.lua` with its 7 `hells` variants + 10
 `hell_prefabs`) and their shared helper library `core/nhlib.py`
 (`percent` / `whole_map` / `hell_tweaks`), plus
 `core.dungeon.invocation_lev` (the `u.invocation_level` reader).
+Wave 195 landed the invocation level's vibrating square:
+`core.mkmaze.pick_vibrasquare_location` (mkmaze.c 1041-1093) +
+`invocation_pos` (hack.c 981-986) + `Map.inv_pos` (C: svi.inv_pos) +
+`makemaz`'s Invocation_lev arm (1211-1217, the down staircase replaced
+by the VIBRATING_SQUARE trap) + `core.stairs.stairway_find_dir`
+(stairs.c 78-86); `invocation_lev` gained C's d_level argument.
 OUT of this phase: `setup_waterlevel` (only if the Plane of Water is
 ever attempted — it is not, in this plan); the makemaz protofile
 registry is a named skip (`mkmaze.c 1129-1195 -- needs

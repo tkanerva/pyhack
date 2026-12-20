@@ -202,8 +202,12 @@ def occupied(map_: Map, traps: Iterable, pos: Pos) -> bool:
 
     C checks traps, furniture terrain, lava, pools and the invocation
     position; it does *not* check monsters or objects (the callers add
-    those tests themselves).  The invocation position is unported (no
-    invocation level), so the test stops after the pools.
+    those tests themselves).  The invocation-position disjunct (C calls
+    invocation_pos(x, y), hack.c 981-986 -> core.mkmaze.invocation_pos)
+    is NOT tested here: the port's occupied takes no World (the
+    invocation_lev test needs one), and the one caller that could see
+    it -- pick_vibrasquare_location -- resets svi.inv_pos to (0, 0)
+    before its loop, so C's own test is false throughout too.
     """
     tile = map_.tile_at(pos)
     if is_furniture(tile.typ) or is_pool(tile.typ) or is_lava(tile.typ):

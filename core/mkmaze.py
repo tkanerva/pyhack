@@ -12,6 +12,7 @@ Ported spans (C ground truth, re-derived from the symbol index):
                 maze_inbounds         893-901
                 maze_remove_deadends  903-944
                 create_maze           949-1039
+                pick_vibrasquare_location 1041-1093
                 populate_maze         1096-1124
                 makemaz               1126-1223
                 walkfrom              1231-1275 (the MICRO arm -- the
@@ -43,8 +44,10 @@ The C globals this module's functions read become explicit parameters
     scaled bounds (the same shape).
   - ``svl.level.flags.corrmaze`` is ``map_.flags.corrmaze``.
   - ``SpLev_Map[][]`` is ``Des.splev_map`` (a set of squares).
-  - ``svi.inv_pos`` (pick_vibrasquare_location) is NOT ported -- no
-    invocation level; makemaz's Invocation_lev arm is table-dead.
+  - ``svi.inv_pos`` is ``map_.inv_pos`` (pick_vibrasquare_location,
+    1041-1093).  ``invocation_pos`` (hack.c 981-986) lives beside
+    the writer; makemaz's Invocation_lev arm (1211-1217) lays the
+    VIBRATING_SQUARE trap there instead of the down staircase.
   - ``u.uz`` / Is_special / rndlevs / the SPLEVTYPE env var / the
     protofile registry: makemaz's protofile half (1129-1195) is a named
     skip -- the port has no proto-level registry, so makemaz always
@@ -654,6 +657,89 @@ def populate_maze(des: "Des") -> None:
 
 
 # ------------------------------------------------------------
+# pick_vibrasquare_location (C: mkmaze.c 1041-1093) -- the vibrating
+# square of the invocation level
+# ------------------------------------------------------------
+
+
+def pick_vibrasquare_location(
+    world: "World", map_: "Map", frame: Frame, rng: Any
+) -> Pos:
+    """C: pick_vibrasquare_location (mkmaze.c 1041-1093) -- choose the
+    square where the stairs down to Moloch's Sanctum will ultimately be
+    created (the invocation level's "vibrating square").
+
+    The answer lands in ``map_.inv_pos`` (C: svi.inv_pos).  C's do/while
+    draws a candidate in the margins (ran1(x_range, x_maze_min +
+    INVPOS_X_MARGIN + 1) = 7.. on the standard 80x21 map), gives up
+    after 1000 tries (keeping the last draw), and loops while the
+    CANDIDATE is bad: on the up staircase's row / column / diagonal,
+    within INVPOS_DISTANCE (11) of it, on terrain that is not SPACE_POS,
+    or already ``occupied`` (a trap / furniture / pool / lava).  With no
+    up staircase at all the while reads false on its first test -- the
+    FIRST draw is the answer.
+
+    The position is picked BEFORE the down staircase would be made (C
+    1214-1217), so the pick cannot see the stairs down.
+
+    C's "maze is too small!" debugpline (1068-1072) is not reprinted (a
+    debug line: no observable).
+    """
+    from .hacklib import distmin
+    from .mkroom import occupied
+    from .stairs import stairway_find_dir
+    from .types import space_pos
+
+    x_maze_min = 2  # C: 1049
+    y_maze_min = 2  # C: 1050
+    invpos_x_margin = 6 - 2  # C: 1062
+    invpos_y_margin = 5 - 2  # C: 1063
+    invpos_distance = 11  # C: 1064
+    x_range = frame.x_maze_max - x_maze_min - 2 * invpos_x_margin - 1
+    y_range = frame.y_maze_max - y_maze_min - 2 * invpos_y_margin - 1
+
+    map_.inv_pos = (0, 0)  # C: 1073
+    traps = [t for t in world.traps.values() if t.lev == world.lev]
+    trycnt = 0
+    x = y = 0
+    while True:
+        x = rng.rn1(x_range, x_maze_min + invpos_x_margin + 1)  # C: 1075
+        y = rng.rn1(y_range, y_maze_min + invpos_y_margin + 1)  # C: 1076
+        trycnt += 1
+        if trycnt > 1000:  # C: 1079-1080
+            break
+        stway = stairway_find_dir(world.stairs, True)  # C: 1081
+        if stway is None:
+            break
+        sx, sy = stway.pos
+        if not (
+            x == sx  # C: 1082 -- the direct line
+            or y == sy
+            or abs(x - sx) == abs(y - sy)
+            or distmin((x, y), (sx, sy)) <= invpos_distance
+            or not space_pos(map_.tile_at((x, y)).typ)
+            or occupied(map_, traps, (x, y))
+        ):
+            break
+    map_.inv_pos = (x, y)  # C: 1086-1087
+    return (x, y)
+
+
+def invocation_pos(world: "World", map_: "Map", pos: Pos) -> bool:
+    """C: invocation_pos (hack.c 981-986) -- is ``pos`` the vibrating
+    square on the invocation LEVEL?
+
+    C's two globals (Invocation_lev(&u.uz) and svi.inv_pos) become the
+    explicit world + map pair.  C's callers (apply.c 1212 / 1364,
+    spell.c 241, hack.c 3067, artifact.c 2516, getpos.c 427) are
+    unported; the port's home is beside the writer.
+    """
+    from .dungeon import invocation_lev
+
+    return invocation_lev(world) and pos == map_.inv_pos
+
+
+# ------------------------------------------------------------
 # makemaz (C: mkmaze.c 1126-1223) -- the maze-level generator tail
 # ------------------------------------------------------------
 
@@ -671,18 +757,27 @@ def makemaz(world: "World", map_: "Map", frame: Frame, rng: Any, lev: int) -> No
     The rest is C's verbatim:
 
       - is_maze_lev = 1; corrmaze = !rn2(3) (1197-1198);
-      - create_maze(-1, -1, !rn2(5)) (the Invocation_lev else arm's
-        create_maze(1, 1, FALSE) is table-dead -- no invocation level);
+      - create_maze(-1, -1, !rn2(5)) unless Invocation_lev (then
+        create_maze(1, 1, FALSE)) (1200-1204);
       - wallification(2, 2, x_maze_max, y_maze_max) when NOT a corrmaze
         (1206-1207);
-      - an up staircase at a mazexy square, then a down staircase at
-        another (1209-1213);
+      - an up staircase at a mazexy square; then a down staircase at
+        another -- or, ON the invocation level, pick_vibrasquare_location
+        + the VIBRATING_SQUARE trap instead (1209-1217);
       - place_branch (1220) through core.mklev.place_branch -- the
         maze-level find_branch_room arm (no rooms) is C's mazexy
         square, pre-picked here and passed as the explicit (x, y);
       - populate_maze (1222).
     """
+    from .dungeon import invocation_lev, is_branchlev
     from .splev import wallification
+    from .types import DLevel
+
+    # C's u.uz is the level being BUILT; the port passes the level in
+    # hand (the hero may still stand on another level), so every
+    # u.uz-reading predicate takes the DLevel pair the callers build.
+    dlev = DLevel(dnum=world.uz.dnum, dlevel=lev)
+    inv = invocation_lev(world, dlev)
 
     map_.flags.is_maze_lev = True
     map_.flags.corrmaze = bool(rng.rn2(3) == 0)  # C: !rn2(3)
@@ -690,12 +785,8 @@ def makemaz(world: "World", map_: "Map", frame: Frame, rng: Any, lev: int) -> No
     # C: 1200-1204: ``if (!Invocation_lev(&u.uz) && rn2(2))
     # create_maze(-1, -1, !rn2(5)); else create_maze(1, 1, FALSE);``.
     # The rn2(2) gate and the ``!rn2(5)`` were both missing in the
-    # Wave-184 port (Wave 187 fix).  The Invocation_lev arm's second
-    # half -- pick_vibrasquare_location + the VIBRATING_SQUARE trap
-    # (1211-1217) -- is a NAMED SKIP below.
-    from .dungeon import invocation_lev
-
-    if not invocation_lev(world) and rng.rn2(2):
+    # Wave-184 port (Wave 187 fix).
+    if not inv and rng.rn2(2):
         create_maze(map_, frame, rng, -1, -1, rng.rn2(5) == 0)
     else:
         create_maze(map_, frame, rng, 1, 1, False)
@@ -703,22 +794,23 @@ def makemaz(world: "World", map_: "Map", frame: Frame, rng: Any, lev: int) -> No
     if not map_.flags.corrmaze:
         wallification(map_, 2, 2, frame.x_maze_max, frame.y_maze_max)
 
-    # stairs up / down at maze squares
-    # (C's Invocation_lev arm -- pick_vibrasquare_location + the
-    # VIBRATING_SQUARE trap, 1211-1217 -- is not ported: the port has
-    # no invocation-position machinery; the down stair always lands.)
+    # C: 1209-1217 -- an up staircase at a mazexy square; on the
+    # invocation level the down staircase is replaced by the vibrating
+    # square (pick_vibrasquare_location + the VIBRATING_SQUARE trap).
     mmx, mmy = mazexy(map_, frame, rng)
     mklev.mkstairs(map_, world.stairs, mmx, mmy, True)
-    mmx, mmy = mazexy(map_, frame, rng)
-    mklev.mkstairs(map_, world.stairs, mmx, mmy, False)
+    if not inv:
+        mmx, mmy = mazexy(map_, frame, rng)
+        mklev.mkstairs(map_, world.stairs, mmx, mmy, False)
+    else:
+        pick_vibrasquare_location(world, map_, frame, rng)
+        mklev.mktrap(world, rng, lev, 0, map_.inv_pos, TrapType.VIBRATING_SQUARE)
 
     # C: place_branch(Is_branchlev(&u.uz), 0, 0) -- the maze-level
     # find_branch_room arm (no rooms) picks a mazexy square.
-    from .dungeon import is_branchlev
     from .mklev import place_branch
-    from .types import DLevel
 
-    if is_branchlev(world, DLevel(dnum=world.uz.dnum, dlevel=lev)) is not None:
+    if is_branchlev(world, dlev) is not None:
         mmx, mmy = mazexy(map_, frame, rng)
         place_branch(
             world, map_, world.stairs, list(world.traps.values()), rng, lev, mmx, mmy

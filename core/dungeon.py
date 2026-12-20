@@ -927,17 +927,23 @@ def in_hell(world: World) -> bool:
     return world.uz.dnum == _dname_to_dnum(world, HELL_NAME)
 
 
-def invocation_lev(world: World) -> bool:
-    """C: Invocation_lev (dungeon.c 2027-2032) -- is the hero on the
+def invocation_lev(world: World, dlev: Optional[DLevel] = None) -> bool:
+    """C: Invocation_lev (dungeon.c 2027-2032) -- is the level the
     invocation level (Gehennom's second-to-last level, where the
     vibrating square is)?
 
     C: ``In_hell(lev) && lev->dlevel == dungeons[lev->dnum].num_dunlevs
     - 1``.  Read by ``u.invocation_level`` (nhlua.c 2018-2019) -- the
-    hellfill filler's vibrating-square arm (core/levels/hellfill.py)."""
-    if not in_hell(world):
+    hellfill filler's vibrating-square arm (core/levels/hellfill.py) --
+    and by core.mkmaze.makemaz, which asks about the level it is
+    BUILDING (C passes the d_level; the hero may still stand on another
+    level).  ``dlev`` is that C argument; None is the hero's own level
+    (world.uz)."""
+    if dlev is None:
+        dlev = world.uz
+    if dlev.dnum != _dname_to_dnum(world, HELL_NAME):
         return False
-    return world.uz.dlevel == world.dungeons[world.uz.dnum].num_dunlevs - 1
+    return dlev.dlevel == world.dungeons[dlev.dnum].num_dunlevs - 1
 
 
 def in_endgame(world: World) -> bool:

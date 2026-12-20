@@ -13,9 +13,10 @@ from conftest import make_world
 from core import rnd as RND
 from core import mkmaze
 from core.des import Des
+from core.dungeon import init_dungeons
 from core.levels import bigrm10, castle, minend3
 from core.mapfrag import Frame
-from core.types import Map, TerrainType, Tile
+from core.types import DLevel, Map, Stairway, TerrainType, Tile, Trap, TrapType
 
 
 def _stone_world(width=80, height=21):
@@ -367,3 +368,170 @@ def test_populate_maze_stocks():
     items = [it for it in w.items.values() if it.carrier is None]
     mons = [m for m in w.actors.values() if not m.is_hero]
     assert items and mons
+
+
+# ------------------------------------------------------------
+# pick_vibrasquare_location + the invocation-level makemaz arm
+# ------------------------------------------------------------
+
+
+class _Draws:
+    """A tiny rng stand-in for the per-draw pins: rn2 pops the next
+    preset (SeqRng has no rn1), rn1 is rn2(x) + y and the count tells
+    how many draws the walk took."""
+
+    def __init__(self, *values):
+        self.values = list(values)
+        self.calls = 0
+
+    def rn2(self, x):
+        self.calls += 1
+        return self.values.pop(0) % x
+
+    def rn1(self, x, y):
+        return self.rn2(x) + y
+
+
+def _room_world(up=(37, 11)):
+    """An all-ROOM 80x21 world with ONE up staircase at ``up``."""
+    tiles = [[Tile(typ=TerrainType.ROOM) for _ in range(80)] for _ in range(21)]
+    w = make_world(map=Map(tiles))
+    w.stairs = [Stairway(pos=up, up=True)]
+    return w
+
+
+def test_pick_vibrasquare_location_seeded_answers():
+    """pick_vibrasquare_location (mkmaze.c 1041-1093) on an all-ROOM
+    map with the up stair at (37,11): the seeded answers, each honouring
+    C's constraints (off the stair's row / column / diagonal, more than
+    INVPOS_DISTANCE 11 away, SPACE_POS terrain, not occupied) and
+    written into map_.inv_pos (C: svi.inv_pos)."""
+    from core.hacklib import distmin
+    from core.types import space_pos
+
+    for seed, expect in (
+        (b"probe", (12, 14)),
+        (b"a", (64, 7)),
+        (b"b", (57, 9)),
+        (b"c", (9, 10)),
+    ):
+        w = _room_world((37, 11))
+        pos = mkmaze.pick_vibrasquare_location(w, w.map, _frame(w), RND.Rng(seed))
+        assert pos == expect
+        assert w.map.inv_pos == expect
+        x, y = pos
+        assert not (x == 37 or y == 11 or abs(x - 37) == abs(y - 11))
+        assert distmin(pos, (37, 11)) > 11
+        assert space_pos(w.map.tile_at(pos).typ)
+
+
+def test_pick_vibrasquare_location_without_an_up_stair_answers_first_draw():
+    """C's do/while tests stairway_find_dir(TRUE) IN THE CONDITION
+    (1081), so with no up staircase the loop exits after ONE draw:
+    rn1(67, 7) = 7 + rn2(67) and rn1(11, 6) = 6 + rn2(11)."""
+    w = make_world(
+        map=Map([[Tile(typ=TerrainType.ROOM) for _ in range(80)] for _ in range(21)])
+    )
+    raw = RND.Rng(b"probe")
+    assert (raw.rn2(67), raw.rn2(11)) == (27, 3)
+    pos = mkmaze.pick_vibrasquare_location(w, w.map, _frame(w), RND.Rng(b"probe"))
+    assert pos == (7 + 27, 6 + 3) == (34, 9)
+    assert w.map.inv_pos == pos
+
+
+def test_pick_vibrasquare_location_rejects_the_bad_candidates():
+    """Each of C's while-condition disjuncts (1082-1085) sends the draw
+    back: same column, same row, the diagonal, the distance (<= 11),
+    the terrain (not SPACE_POS) and occupied().  One preset candidate
+    per arm, then the good one -- the answer is the last pair."""
+    w = _room_world((37, 11))
+    rng = _Draws(
+        30,
+        0,  # x = 37 (same column as the stair), y = 6
+        3,
+        5,  # x = 10, y = 11 (same row)
+        26,
+        1,  # x = 33, y = 7 (abs(4) == abs(-4): the diagonal)
+        23,
+        9,  # x = 30, y = 15: distmin 7 <= INVPOS_DISTANCE
+        3,
+        9,  # x = 10, y = 15: the answer
+    )
+    assert mkmaze.pick_vibrasquare_location(w, w.map, _frame(w), rng) == (10, 15)
+    assert rng.calls == 10
+    assert rng.values == []
+    # the two remaining disjuncts: a STONE square (not SPACE_POS) and an
+    # occupied square (a trap) are both skipped for the next draw
+    w = _room_world((37, 11))
+    w.map.tile_at((10, 15)).typ = TerrainType.STONE
+    assert mkmaze.pick_vibrasquare_location(
+        w, w.map, _frame(w), _Draws(3, 9, 3, 8)
+    ) == (
+        10,
+        14,
+    )
+    w = _room_world((37, 11))
+    w.traps["t1"] = Trap(id="t1", trap_type=TrapType.PIT, pos=(10, 15), lev=w.lev)
+    assert mkmaze.pick_vibrasquare_location(
+        w, w.map, _frame(w), _Draws(3, 9, 3, 8)
+    ) == (
+        10,
+        14,
+    )
+
+
+def test_pick_vibrasquare_location_gives_up_after_1000_tries():
+    """C's ``if (++trycnt > 1000) break;`` (1079-1080) keeps the LAST
+    draw: a stand-in answering the same bad candidate every time draws
+    1001 candidates (2 * 1001 rn2 calls) and leaves the last one."""
+    w = _room_world((7, 11))  # the stair sits in the x = 7 column
+    rng = _Draws(*([0] * (2 * 1001)))  # rn2(67) == 0 -> x = 7 every time
+    pos = mkmaze.pick_vibrasquare_location(w, w.map, _frame(w), rng)
+    assert pos == (7, 6)
+    assert rng.calls == 2 * 1001
+
+
+def _gehennom_world(dlevel):
+    """A Gehennom world at ``dlevel`` (init_dungeons gives the
+    num_dunlevs the invocation level is measured against)."""
+    w = _stone_world()
+    init_dungeons(w, RND.Rng(b"topo-probe"))
+    dnum = 0
+    for i, d in enumerate(w.dungeons):
+        if d.name == "Gehennom":
+            dnum = i
+            break
+    w.uz = DLevel(dnum=dnum, dlevel=dlevel)
+    w.lev = dlevel
+    return w, dnum
+
+
+def test_makemaz_invocation_level_lays_the_vibrating_square():
+    """C 1211-1217: on the invocation level (Invocation_lev) the down
+    staircase is replaced by pick_vibrasquare_location + the
+    VIBRATING_SQUARE trap; the maze still gets its up staircase."""
+    w0, dnum = _gehennom_world(1)
+    num = w0.dungeons[dnum].num_dunlevs
+    w, _ = _gehennom_world(num - 1)
+    mkmaze.makemaz(w, w.map, _frame(w), RND.Rng(b"probe"), num - 1)
+    assert [tuple(s.pos) for s in w.stairs if s.up] == [(17, 13)]
+    assert [s.pos for s in w.stairs if not s.up] == []
+    vibs = [t for t in w.traps.values() if t.trap_type == TrapType.VIBRATING_SQUARE]
+    assert [tuple(t.pos) for t in vibs] == [(38, 11)]
+    assert w.map.inv_pos == (38, 11)
+    assert mkmaze.invocation_pos(w, w.map, (38, 11)) is True
+    assert mkmaze.invocation_pos(w, w.map, (38, 12)) is False
+
+
+def test_makemaz_normal_maze_level_gets_both_stairs_no_vibrating_square():
+    """The non-invocation arm (C 1212-1213) keeps the down staircase
+    and lays no vibrating square: a Gehennom level 1 maze gets its own
+    up + down stairs plus the branch staircase (two ups), inv_pos
+    stays (0, 0) and no VIBRATING_SQUARE trap is made."""
+    w, _dnum = _gehennom_world(1)
+    mkmaze.makemaz(w, w.map, _frame(w), RND.Rng(b"probe"), 1)
+    assert [tuple(s.pos) for s in w.stairs if s.up] == [(7, 8), (61, 16)]
+    assert [tuple(s.pos) for s in w.stairs if not s.up] == [(45, 9)]
+    assert not [t for t in w.traps.values() if t.trap_type == TrapType.VIBRATING_SQUARE]
+    assert w.map.inv_pos == (0, 0)
+    assert mkmaze.invocation_pos(w, w.map, (45, 9)) is False

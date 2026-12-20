@@ -13,6 +13,24 @@ still bind.
 
 ## 2. Status
 
+**Wave 195 (THE INVOCATION LEVEL'S VIBRATING SQUARE --
+`pick_vibrasquare_location` + makemaz's Invocation_lev arm): LANDED.**
+`core/mkmaze.py`'s `pick_vibrasquare_location` (mkmaze.c 1041-1093: the
+`rn1(67, 7)` / `rn1(11, 6)` margin draw, the 1000-try give-up, the
+do/while's six disjuncts -- the up stair's row / column / diagonal,
+`distmin <= 11`, `SPACE_POS`, `occupied` -- and the `map_.inv_pos`
+write) + `invocation_pos` (hack.c 981-986) + makemaz's invocation arm
+(1211-1217: no down staircase; `pick_vibrasquare_location` + the
+VIBRATING_SQUARE trap), `core/stairs.py`'s `stairway_find_dir`
+(stairs.c 78-86), `Map.inv_pos` (C: svi.inv_pos) in `core/types.py`,
+and `core.dungeon.invocation_lev(world, dlev=None)` (C's d_level
+argument: makemaz asks about the level it is BUILDING).
+`tests/test_mkmaze.py`: 6 new pins (the four seeded picks, the
+no-up-stair first draw, the per-disjunct rejects + the draw count, the
+1000-try give-up, the invocation-level makemaz, the normal maze
+level).  Suite: 4057 green + 64 skipped (was 4051 + 64); 4 mutations,
+4 caught.  **THE GEHENNOM ARC'S LAST NAMED GAP CLOSES.**
+
 **Wave 194 (PLAN-SPLEV §6 ROW 11's LAST SLICE -- JUIBLEX' SWAMP LAIR
 juiblex + the `swamp` level_init style): LANDED.  ROW 11 IS COMPLETE
 (14 of 14).**  `core/des.py`'s `lvlfill_swamp` + the `LVLINIT_SWAMP`
@@ -27,63 +45,55 @@ the `shuffle`d registers (two seeds).  Suite: 4065 green + 50 skipped
 with the dat copies (4051 + 64 without); 2 mutations: 1 caught + 1
 equivalent (`c >= 2` is a no-op).
 
-**Wave 193 (PLAN-SPLEV §6 ROW 11's FIFTH SLICE -- BAALZEBUB'S LAIR
-baalz): LANDED.**  `core/levels/baalz.py` (+ the registration) +
-`tests/test_gehennom_baalz.py` (7 pins).  The solidfill shell (`fg=" "`,
-`lit=0`), the `mazelevel` + `corrmaze` flags, the 49x13
-`right`/`center` fragment at MEASURED origin (29, 5) (the dat rows are
-space-padded -- `ljust(49)`), the FRAME STAYING on the fragment after
-`des.map` (no contents callback), the three `region_islev` lregions
-with `exclude_islev`, the 624-square `non_diggable` selection, the west
-mazewalk, the down stair (73,11), the locked door (29,11), Baalzebub
-and the monster rows, the two `P` pools.  1 mutation, 1 caught.
-
-**Waves 149-192 (PLAN-SPLEV phases 1-9 + the Quest's 65 programs and
+**Waves 149-193 (PLAN-SPLEV phases 1-9 + the Quest's 65 programs and
 their audits + the per-dungeon fillers + the Val-strt fix + Vlad's
-Tower + the fake tower + the wizard tower + orcus / asmodeus):** see
-CHANGES.md's per-wave entries; the level-program templates they left
-are in §3's file list.
+Tower + the fake tower + the wizard tower + orcus / asmodeus +
+baalz):** see CHANGES.md's per-wave entries; the level-program
+templates they left are in §3's file list.
 
 ## 3. Files to read first (for the next wave)
 
-1. **THE QUEST IS CLOSED (Wave 188 fixed its last defect).**  PLAN-SPLEV
-   phase 9 is COMPLETE (Wave 187); §6 row 12 (the Quest, 65 programs)
-   is COMPLETE + VERIFIED (Waves 181, 185-186, 188).  THE NEXT WAVE IS
-   A CHOICE (ask, or take the first):
+1. **THE QUEST IS CLOSED (Wave 188 fixed its last defect); §6 row 11
+   (Gehennom) IS COMPLETE (Wave 194, 14 of 14) and its last named gap --
+   the invocation level's vibrating square -- landed in Wave 195
+   (`core.mkmaze.pick_vibrasquare_location` + makemaz's Invocation_lev
+   arm + `Map.inv_pos`).**  PLAN-SPLEV phase 9 is COMPLETE (Wave 187);
+   phase 10 (Sokoban / Gehennom / the Quest / the Planes) is not
+   started.  THE NEXT WAVE IS A CHOICE (ask, or take the first):
 
-   a) PLAN-SPLEV §6 row 11 -- THE GEHENNOM BATCH (`juiblex` / `orcus` /
-      `asmodeus` / `baalz` / `wizard1-3` / `fakewiz1-2` / `tower1-3`:
-      13 dat files, 45-160 lines each; `valley` + `sanctum` landed in
-      Wave 167.  Nine of the eleven need the mazegrid init; the
-      `hell_tweaks` + prefab machinery is in `core/nhlib.py` /
-      `core/levels/hellfill.py`);
-   b) ARCHITECTURE.md's items 8-10 (the endgame surface + the gods;
-      one home per C function; the ring / `#adjust` / loot-menu
-      residue);
-   c) a further Quest-fidelity sweep (cheap): every level program's
-      random-coordinate `_loc` / selection use was swept in Wave 188
-      (only `core.nhlib.random_square` calls `_loc` with a negative
-      coordinate now) -- the same sweep for the other Wave-187 bug
-      classes;
-   d) PLAN-SKELETON.md -- the user deferred it until the Quest work
-      was done; the Quest IS done now (Wave 188 closed it), so it is
-      live again for a user decision.
+   a) ARCHITECTURE.md's items 8-10: the endgame surface and the gods
+      (item 8: the Amulet, the planes, `src/pray.c` -- `#pray` /
+      `#offer` still answer the misaligned-shrine refusal); one home
+      per C function (item 9: `core/weapon.py`'s 11 stubs,
+      `core/worn.py`'s 16 `<Type>_on` / `<Type>_off` stubs); the ring /
+      `#adjust` / loot-menu residue (item 10);
+   b) a further Quest / Gehennom fidelity sweep (cheap -- the Wave-186
+      dat-audit probe is the reusable shape);
+   c) PLAN-SKELETON.md -- the user deferred it until the Quest work is
+      done; the Quest IS done (Wave 188 closed it), so it is live again
+      for a user decision (the last session kept it deferred);
+   d) the remaining named gaps a level program can hit: `fixup_special`'s
+      level-identity arms (`baalz_fixup` + the wall_cleanup bughack box,
+      the medusa statue arm, the quest / stronghold / ransacked-mines
+      arms), the makemaz protofile registry, makemaz's production
+      caller, `mkinvokearea`, or the phase-10 leftovers.
 
-   Read first for (a): `core/levels/hellfill.py` (the prefab
-   repeat/until + the map fragment tables), `core/nhlib.py` (the
-   selection-algebra frame rules + `hell_tweaks`), `core/levels/
-   valley.py` / `sanctum.py` (the two row-11 files already landed),
-   `tests/test_fill_levels.py`, `tests/test_gehennom.py`,
-   `core/des.py`'s `level_init` maze arm, `core/mkmaze.py`
-   (`create_maze` / `makemaz`) and C's `mklev.c 1270-1310` (the
-   makelevel level-program chain: Is_special / proto / fill_lvl /
-   In_quest / In_hell).  The SURVEYED standing skips that may surface:
-   the `name=` personal object names (the standing oname skip), the
-   `appear_as` arm (the standing mimic skip, des.py), the
+   Read first for (a): ARCHITECTURE.md 742-955 (the queue), and
+   `core/priest.py` (`do_pray` / `do_offer`'s refusals; the STANDING
+   `pray-system` token), `core/worn.py` / `core/weapon.py` (the stub
+   lists in their docstrings), `core/rings.py` +
+   `done/README.md`'s PLAN-RING row.  Read first for (d):
+   `core/splev.py`'s `fixup_special` / `wall_cleanup` /
+   `fix_wall_spines` (the bughack box is NOT ported), `core/mkmaze.py`
+   (`create_maze` / `makemaz` / `pick_vibrasquare_location`),
+   `core/dungeon.py`'s predicates, C's `mkmaze.c` 474-566
+   (`baalz_fixup`) and 569-704 (`fixup_special`), and `mklev.c`
+   2413-2501 (`mkinvokearea`).  The SURVEYED standing skips that may
+   surface: the `name=` personal object names (the standing oname
+   skip), the `appear_as` arm (the standing mimic skip, des.py), the
    `christen_monst` monster `name=` arm (the standing mon-nam skip,
-   des.py), the makemaz protofile registry (`mkmaze.c 1129-1195 --
-   needs proto-registry`), and the invocation-level vibrating square
-   (`pick_vibrasquare_location` is still unported -- see §5).
+   des.py), and the makemaz protofile registry (`mkmaze.c 1129-1195 --
+   needs proto-registry`).
 
 2. **The C clone is at `NetHack/src` relative to the workspace root**
    (`/Users/topik/llm_workspace/NetHack/src`); `rust__read_source_lines`
@@ -120,6 +130,28 @@ are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 195 (pick_vibrasquare_location + the invocation-level makemaz arm) lessons**
+
+- **C's do/while condition has the staircase test INSIDE it**
+  (mkmaze.c 1081: `while ((stway = stairway_find_dir(TRUE)) && ...)`):
+  with NO up staircase the loop exits after ONE draw (the first draw is
+  the answer).  The port's `break` on `stway is None` comes AFTER the
+  trycnt bump and BEFORE the validity test; the give-up bound is 1001
+  candidates -> 2 * 1001 rn2 calls.
+- **`invocation_lev` now takes C's d_level argument** (`dlev=None` =
+  the hero's level, world.uz): makemaz asks about the level it is
+  BUILDING (`DLevel(dnum=world.uz.dnum, dlevel=lev)`) while the hero
+  may stand elsewhere.  hellfill's `_invocation_level(des)` keeps the
+  default.
+- **A Gehennom level-1 maze gets TWO up stairs** -- makemaz's own plus
+  the branch staircase place_branch makes (the branch enters Gehennom
+  downward, so its Gehennom end is an up stair).  The invocation level
+  is NOT a branch end, so its pin is the "one up stair, no down stair"
+  one.
+- **An rn1-driven search needs a local `_Draws` stand-in** (rn2 pops a
+  preset, rn1 = rn2(x) + y, `calls` counts them): conftest.SeqRng has no
+  rn1, and the draw count is what catches the give-up bound.
 
 **Wave 194 (juiblex + the swamp level_init) lessons**
 
@@ -1492,16 +1524,19 @@ LIVE; only `rogue` (and `none`) stay named phase-0 gaps.
 `#adjust` / loot-menu residue); (b) a further Quest / Gehennom
 fidelity sweep (cheap -- the Wave-186 dat-audit probe is the reusable
 shape); (c) PLAN-SKELETON.md (the user deferred it; it is live again
-for a user decision -- the last seven rounds kept it deferred); (d) the
-remaining named gaps a level program can hit: the `hell_tweaks`-adjacent
-`fixup_special` level-identity arms (the `baalz_fixup` fake pools, the
-`invocation_level` / vibrating square), the `makemaz` protofile
-registry, or the phase-10 leftovers.
+for a user decision -- the last eight rounds kept it deferred); (d) the
+remaining named gaps a level program can hit: the `fixup_special`
+level-identity arms (`baalz_fixup` + the wall_cleanup bughack box, the
+medusa statue arm, the quest / stronghold / ransacked-mines arms), the
+`makemaz` protofile registry, or the phase-10 leftovers (the makemaz
+CALLER, `mkinvokearea`, the Planes).
 
 **Still open in PLAN-SPLEV:** §6 row 13 the Planes (out of scope);
 phase 10 (Sokoban / Gehennom / the Quest / the Planes); the makemaz
 protofile registry (its named skip, `mkmaze.c 1129-1195 -- needs
-proto-registry`) rides the proto-level dispatch work.
+proto-registry`) rides the proto-level dispatch work; and makemaz still
+has NO production caller -- `core.worldgen.generate_level` does not run
+it for a mazelike level yet (the phase-10 wiring).
 
 **Then ARCHITECTURE.md's remaining items:** the endgame surface and
 the gods (item 8); one home per C function (item 9: `core/weapon.py`'s
@@ -1526,10 +1561,14 @@ arms (`create_monster` cannot honour mk_roamer / christen_monst /
 appear_as / minvis / mfrozen / the vampshifter newcham / In_mines
 re-roll) and object arms (oname / achievement / begin_burn /
 bury_an_obj), plus the Medusa statue case (no `u.uz`); and
-`mineralize` (mklev.c 1554 row).  The `u.invocation_level` reader
-now exists (`core.dungeon.invocation_lev`) but C's
-`pick_vibrasquare_location` / the vibrating-square position is still
-unported (`core/mkmaze.makemaz`'s second stair always lands).
+`mineralize` (mklev.c 1554 row).  THE VIBRATING SQUARE LANDED (Wave
+195): `core.dungeon.invocation_lev` + core.mkmaze's
+pick_vibrasquare_location / invocation_pos / `Map.inv_pos` + makemaz's
+invocation arm (the down staircase replaced by the VIBRATING_SQUARE
+trap).  What stays unported around it: `mkinvokearea` (mklev.c
+2413-2501 -- the invocation-area carve, and its `do_invoke` caller does
+not exist yet) and `occupied`'s invocation-position disjunct (no World
+in the signature).
 
 **Housekeeping (every wave):**
 

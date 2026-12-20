@@ -32,7 +32,7 @@ restores everything exactly).
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import List, Optional
+from typing import Iterable, List, Optional
 
 from .events import Event, GameOverEvent, LevelChangeEvent, MessageEvent
 from .hacklib import is_stuck
@@ -113,6 +113,20 @@ def rebuild_stairs(world: World) -> None:
                     stair = replace(stair, tolev=_stair_tolev(world, br, stair.up))
                 stairs.append(stair)
     world.stairs = stairs
+
+
+def stairway_find_dir(stairs: Iterable[Stairway], up: bool) -> Optional[Stairway]:
+    """C: stairway_find_dir (stairs.c 78-86) -- the first stairway in the
+    generation list going the given direction (None when there is none).
+
+    C walks the gs.stairs linked list and answers the first record whose
+    ``up`` matches; the port's world.stairs is the list in the same
+    order.
+    """
+    for stair in stairs:
+        if stair.up == up:
+            return stair
+    return None
 
 
 def _stair_tolev(world: World, br: Optional[Branch], up: bool) -> Optional[DLevel]:

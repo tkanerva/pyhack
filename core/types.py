@@ -969,6 +969,11 @@ class Map:
         # read by the level-change path.  (0, 0, 0, 0) is C's "none".
         self.updest: Tuple[int, int, int, int] = (0, 0, 0, 0)
         self.dndest: Tuple[int, int, int, int] = (0, 0, 0, 0)
+        # C: svi.inv_pos -- the invocation level's vibrating square
+        # (written by core.mkmaze.pick_vibrasquare_location, read by
+        # core.mkmaze.invocation_pos).  (0, 0) is C's "not picked yet"
+        # sentinel.
+        self.inv_pos: Pos = (0, 0)
 
     @property
     def width(self) -> int:
