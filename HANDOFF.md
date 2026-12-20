@@ -985,6 +985,10 @@ left are in §3's file list.
   `pyhack/tests/_dat_tmp/` and read relative to `__file__`; move them to
   `.trash` when done.  A probe's assert message is truncated at the
   HEAD -- print facts in order.
+- **`filesystem__move_file` moves a DIRECTORY too** (Wave 186): the
+  whole 83-file `tests/_dat_tmp/` goes to `.trash/_dat_tmp_wNNN/` in ONE
+  call (no 83 move calls, no leftover empty dir); restore it the same
+  way.  `filesystem__delete_file` refuses (no interactive confirmation).
 - The workspace the tools see is `/Users/topik/llm_workspace` (NOT
   `/home/topi/...`); `simplegit__run_git_status` wants
   `project_root="pyhack"`.  No shell-execution tool: `tools/list_skips.py`
