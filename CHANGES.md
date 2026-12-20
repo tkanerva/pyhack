@@ -5,6 +5,82 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 176: PLAN-SPLEV phase 7, §6 row 12 part 8 — the Quest, the Rogue role (3748 green)
+
+**Why:** the eighth of the Quest row's thirteen roles — the same five
+shapes the Healer / Archeologist / Barbarian / Caveman / Knight / Monk /
+Priest set, with the Rogue's own fragment / leader / crowd quirks.
+
+**What landed:**
+
+- **Five level programs** — `core/levels/rogstrt.py` / `rogloca.py` /
+  `rogoal.py` / `rogfila.py` / `rogfilb.py`, registered under
+  `Rog-strt` … `Rog-goal`:
+  - rogstrt: the single solidfill `level_init` (NO double init — the
+    Rogue's -strt is the Pri-strt shape), the 76x21 fragment (origin
+    **(3,0)** MEASURED — the probe harness's clamped arm), the
+    `streets = selection.floodfill(0,12)`, the FOUR exits with the
+    down stair + the three mimic guards (the `appear_as` arm — the
+    standing named skip; the mimics are created, the appearance is
+    not), the `shuffle(place)` Knuth loop (nhlib.lua's own function —
+    `for i = #list, 2, -1: j = math.random(i)` = the port's
+    `randint(2, i) - 1` draws), the branch levregion, the fourteen
+    locked + thirty-two closed doors (the dat's DUPLICATE (23,14)
+    row kept — C runs both), the Master of Thieves (leather armor
+    spe 5 + silver dagger spe 4 + the `d(2,4)`-quantity daggers —
+    two seeded draws, 2..8) with his treasure CHEST, the nine
+    positional thug guards, the whole-fragment non_diggable wall,
+    the sixteen random traps, the four exit sieges (leprechaun /
+    water nymph pairs, explicit `peaceful=0`) and the two
+    `math.random`-counted wandering loops (`math.random(4,7)` =
+    `rn2(8)+4`, `math.random(7,10)` = `rn2(4)+7` — the nhlib
+    `math.random(a,b)` shim is `nh.random(a, b+1-a)`).
+  - rogloca: the single solidfill init (the Rogue's -loca carries NO
+    second mines init — the single-init contrast to most roles' -loca),
+    the 76x21 fragment, the lit whole-fragment area, the
+    coordinate-less up / down stairs (the random arm), the pinned
+    cursed + spe-0 teleport scroll + the fourteen random objects, the
+    six random traps, the seventeen leprechaun + 'l' (LEPRECHAUN
+    class) + seven guardian naga + three 'N' (NAGA class) + five
+    chameleon crowd, every row with the dat's explicit `peaceful=0`.
+  - rogoal: the single solidfill init, the 76x21 fragment, the
+    **`region_islev=1` stair-up levregion** (the surveyed Rogue
+    quirk — the region corners stay LEVEL coordinates (1,0,15,20)
+    while the exclude corners go through the frame), the pinned
+    spiked pit, the Master Key of Thievery (a blessed +0 skeleton
+    key; the oname standing skip) + the chameleon tin (`montype=`
+    the corpusenm arm) + the fourteen random objects, the eleven
+    random traps, the Master Assassin, the seventeen leprechaun +
+    two 'l' rows + seven guardian naga + three 'N' rows + five
+    chameleon crowd + the four positional shark guards.
+  - rogfila / rogfilb: BYTE-IDENTICAL six-room no-`level_init`
+    fillers (verified against the dat pair) — filb imports fila's
+    `_ROOMS` / `_run` (the Arc-filb import shape); all six rooms
+    `type="ordinary"`, the room-4 `{class="l"}` row draws a
+    leprechaun at both seeds.
+- **Tests**: NEW `tests/test_quest_rog.py` — 38 pins + 3 byte-exact
+  gates.  Suite **3748 green + 29 skipped**; mypy clean (308 files);
+  flake8 + black clean; ledger UNCHANGED (no new skips).
+- Mutation checks (10 caught, 1 masked-and-recorded): the shuffle
+  made constant (the exit squares + the dagger stream all move);
+  the `d(2,4)` made constant (the two-seed quantity pair catches
+  it); the `region_islev` flag dropped; the 'N' class rows swapped
+  for 'n' (NYMPH); the siege halved; a chameleon dropped; the key's
+  `buc` dropped; the tin's `montype` dropped; the scroll's `buc`
+  dropped; the sharks halved.  MASKED (recorded): the duplicate
+  (23,14) door row dropped — idempotent on one square; the
+  strengthened door-square-count pin (45 vs 46 rows) does NOT catch
+  it either (the duplicate's square is one of the seven rows that
+  never become door squares — see the HANDOFF §4 lesson).
+- **Docs synced in the same commit**: CHANGES.md wave-176 entry,
+  HANDOFF §2–§5 (now points at the **Samurai** role), PLAN-SPLEV
+  header, done/README row.  The three throwaway probes moved to
+  `.trash`.
+
+**Next round**: PLAN-SPLEV §6 row 12 part 9 — the **Samurai** role
+(`Sam-strt` … `Sam-goal`); its five dat files are not yet surveyed —
+HANDOFF §5 says read them first.
+
 ## Wave 175: PLAN-SPLEV phase 7, §6 row 12 part 7 — the Quest, the Priest role (3710 green)
 
 **Why:** the seventh of the Quest row's thirteen roles — the same five

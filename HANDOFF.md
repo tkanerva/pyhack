@@ -13,82 +13,76 @@ still bind.
 
 ## 2. Status
 
-**Wave 175 (PLAN-SPLEV PHASE 7, §6 ROW 12 PART 7: THE QUEST -- THE
-PRIEST ROLE): LANDED.**  Five level programs --
-`core/levels/pristrt.py` / `priloca.py` / `prigoal.py` / `prifila.py`
-/ `prifilb.py`, registered under `Pri-strt` … `Pri-goal`.
+**Wave 176 (PLAN-SPLEV PHASE 7, §6 ROW 12 PART 8: THE QUEST -- THE
+ROGUE ROLE): LANDED.**  Five level programs --
+`core/levels/rogstrt.py` / `rogloca.py` / `rogoal.py` / `rogfila.py`
+/ `rogfilb.py`, registered under `Rog-strt` … `Rog-goal`.
 
-- `pristrt.py`: the single solidfill `level_init`, the 76x20 fragment
-  (byte-identical to Mon-strt's EXCEPT row 15's `|..----` vs
-  `|..|----`; origin **(3,1)** MEASURED -- NOT Mon-strt's (1,1): the
-  same harness measures both at (3,1) this round, so the (1,1) reading
-  was harness-dependent), the temple row WITH `filled=2` (the Mon-strt
-  contrast), the two chance-10 forest gates (the seeded band counts
-  12/16 + the two middle trees at (12,9) / (12,16) -- the left gate's
-  region overshoots the x<=11 band), the `terrain(05,04)` write BEFORE
-  the floodfill (the dat's own order -- the reverse of Mon-strt's), the
-  branch levregion, the Arch Priest (robe spe 4 + mace spe 4) with his
-  treasure CHEST at (27,10), the eight positional acolyte guards, the
-  532-square non_diggable wall, the 2 dart + 4 random traps, the 12
-  human zombie siege.
-- `priloca.py`: the double-`level_init` mines shell (`fg="."` /
-  `bg="."` / `lit=1`), the 40x14 fragment (origin **(21,5)** -- the
-  hand derivation agrees), the FOUR `morgue` rows (`filled=1`) + the
-  `temple` row (`filled=1, irregular=1`), the noalign shrine altar +
-  the mk_roamer-shaped aligned cleric (the sanctum.py stand-in -- the
-  standing mk_roamer named skip), the six locked doors, the
-  INTENTIONALLY off-fragment up stair (43,05 -> absolute (64,10)), the
-  15 coordinate-pinned objects, the 4 pinned + 2 random traps; NO
-  monsters of its own (the morgue generation is phase 8 -- named at
-  the site).
-- `prigoal.py`: the double-`level_init` mines shell (`fg="L"`, `lit=0`),
-  the 26x11 fragment (byte-identical to Mon-goal's, origin (27,5)), the
-  `math.random(1, #place)` pick (two-seed guarded -- the litstate draws
-  move the landing between seeds: b"a" (41,9), b"probe" (40,12)), the
-  Mitre of Holiness (a blessed +0 `helm of brilliance` strip,
-  `eroded=-1` -> `oerodeproof`; the oname standing skip; the id
-  RESOLVES through the port's name walk -- MEASURED otyp 96), Nalzok on
-  the picked square, the 16 human zombies + the 2 'Z' (ZOMBIE) class
-  rows + the 9 wraiths + the closing 'W' (WRAITH) row (the seeded 'W'
-  draw is itself a wraith -- 10/10).
-- `prifila.py` / `prifilb.py`: the six-room no-`level_init` fillers
-  with the `type="morgue"` rooms (2 in fila, 3 in filb) and the plain
-  `human zombie` / `wraith` rows (no class rows -- the Mon contrast).
-- Tests: NEW `tests/test_quest_pri.py` -- 38 pins (+3 byte-exact
-  gates).  Suite **3710 green + 29 skipped**; mypy clean (301 files);
-  flake8 + black clean; ledger UNCHANGED (no new skips).
-- Mutation checks (17 caught, 2 masked-and-recorded): the temple
-  `filled=2` dropped; the `rndcoord` removeit flag off; the mace /
-  chest / forest gate / acolyte half / non_diggable area dropped; the
-  cleric's `peaceful=0` dropped; the irregular temple made regular;
-  the up stair moved; the Mitre's `eroded=-1` dropped; the
-  `math.random` pick made constant (the two-seed pair); the fire traps
-  -> random; the 'W' row / a 'Z' row dropped; the filler morgue ->
-  ordinary / wraith -> zombie / a wraith pair halved; the altar
-  `noalign` -> law; the loca locked doors -> closed (the NEW doors pin
-  caught it -- a strengthened pin).  MASKED (recorded): the `noflip`
-  level flag (a post-build flag -- invisible to the program-only
-  shape) and the Mitre's `buc="blessed"` (a random armor draw can land
-  blessed anyway).
+- `rogstrt.py`: the single solidfill `level_init` (NO double init),
+  the 76x21 fragment (origin **(3,0)** MEASURED), the
+  `streets = selection.floodfill(0,12)`, the FOUR exits with the
+  down stair + the three mimic guards (the `appear_as` arm -- the
+  standing named skip), the `shuffle(place)` Knuth loop (nhlib.lua's
+  own function: `randint(2, i) - 1` draws), the branch levregion,
+  the fourteen locked + thirty-two closed doors (the dat's DUPLICATE
+  (23,14) row kept), the Master of Thieves (leather armor spe 5 +
+  silver dagger spe 4 + the `d(2,4)`-quantity daggers -- two seeded
+  draws) with his treasure CHEST, the nine positional thug guards,
+  the whole-fragment non_diggable wall, the sixteen random traps,
+  the four exit sieges + the two `math.random`-counted wandering
+  loops (`math.random(a,b)` = `rn2(b+1-a)+a` -- the nhlib shim).
+- `rogloca.py`: the single solidfill init (the Rogue's -loca carries
+  NO second mines init), the 76x21 fragment, the lit area, the
+  coordinate-less stairs (the random arm), the pinned cursed + spe-0
+  teleport scroll + the fourteen random objects, the six random
+  traps, the seventeen leprechaun + 'l' (LEPRECHAUN class) + seven
+  guardian naga + three 'N' (NAGA class) + five chameleon crowd,
+  every row with the dat's explicit `peaceful=0`.
+- `rogoal.py`: the single solidfill init, the 76x21 fragment, the
+  **`region_islev=1` stair-up levregion** (the surveyed Rogue quirk
+  -- the region corners stay LEVEL coordinates while the exclude
+  corners go through the frame), the pinned spiked pit, the Master
+  Key of Thievery (a blessed +0 skeleton key; the oname standing
+  skip) + the chameleon tin (`montype=` the corpusenm arm) + the
+  fourteen random objects, the eleven random traps, the Master
+  Assassin, the seventeen leprechaun + two 'l' rows + seven guardian
+  naga + three 'N' rows + five chameleon crowd + the four positional
+  shark guards.
+- `rogfila.py` / `rogfilb.py`: BYTE-IDENTICAL six-room no-`level_init`
+  fillers (verified against the dat pair) -- filb imports fila's
+  `_ROOMS` / `_run` (the Arc-filb import shape); the room-4
+  `{class="l"}` row draws a leprechaun at both seeds.
+- Tests: NEW `tests/test_quest_rog.py` -- 38 pins (+3 byte-exact
+  gates).  Suite **3748 green + 29 skipped**; mypy clean (308
+  files); flake8 + black clean; ledger UNCHANGED (no new skips).
+- Mutation checks (10 caught, 1 masked-and-recorded): the shuffle
+  made constant; the `d(2,4)` made constant (the two-seed quantity
+  pair); the `region_islev` flag dropped; the 'N' class rows swapped
+  for 'n'; the siege halved; a chameleon dropped; the key's `buc`
+  dropped; the tin's `montype` dropped; the scroll's `buc` dropped;
+  the sharks halved.  MASKED (recorded): the duplicate (23,14) door
+  row dropped -- idempotent on one square AND its square is one of
+  the seven door rows that never become door squares (the
+  door-square-count pin, 45 vs 46 rows, does not catch it either).
 
 **Waves 172-174 (the Caveman, Knight + Monk roles): LANDED** -- see
 CHANGES.md (the Knight wave also ported `core/mplayer.py`, the
 create_monster mk_mplayer arm; the Monk wave fixed
 `Selection.negate`'s bounds recalc).
 
-**Waves 168-175 (the Healer, Archeologist, Barbarian, Caveman, Knight,
-Monk, Priest roles): LANDED** -- see CHANGES.md.  Track: 7 roles landed
-(Hea / Arc / Bar / Cav / Kni / Mon / Pri), 6 of the 13 Quest roles left.
+**Waves 168-176 (the Healer, Archeologist, Barbarian, Caveman, Knight,
+Monk, Priest, Rogue roles): LANDED** -- see CHANGES.md.  Track: 8 roles
+landed (Hea / Arc / Bar / Cav / Kni / Mon / Pri / Rog), 5 of the 13
+Quest roles left.
 
-**Row 12 is NOT complete**: the remaining six roles' thirty dat files
-(`Ran-` `Rog-` `Sam-` `Tou-` `Val-` `Wiz-`) are the same five shapes
+**Row 12 is NOT complete**: the remaining five roles' twenty-five dat
+files (`Ran-` `Sam-` `Tou-` `Val-` `Wiz-`) are the same five shapes
 with different fragments / leaders / crowds.  The per-role quirks still
 unported (surveyed): **Ran-strt's** `halign/valign` table-form map;
 **Wiz-strt's** two `replace_terrain` cloud gates; **Tou-strt's**
 `name=` / `male=` / `female=` / `keep_default_invent=false` monster
-arms + the `historic=1` statues; **Rog-loca / Rog-goal's** 76x21
-fragments + the `region_islev` stair-up levregion; the `-loca` /
-`-goal` files' `name=` personal object names (the standing oname skip).
+arms + the `historic=1` statues; the `-loca` / `-goal` files' `name=`
+personal object names (the standing oname skip).
 
 **Wave 167 (PLAN-SPLEV PHASE 7, §6 ROW 11 PART 1: GEHENNOOM --
 valley + sanctum): LANDED** -- see CHANGES.md's wave-167 entry; the
@@ -120,33 +114,38 @@ existing confused-scroll test's event list; it wants its own small wave
 + a new `needs` token (add it to `KNOWN_NEED_TOKENS` + the pinned
 count).
 
-**Now: 3710 green + 29 skipped; mypy clean (301 files); flake8 + black
+**Now: 3748 green + 29 skipped; mypy clean (308 files); flake8 + black
 clean; ledger 1689 rows / 426 tokens.**
 
 ## 3. Files to read first (for the next wave)
 
-1. **The next wave is PLAN-SPLEV phase 7, §6 row 12 PART 8 -- THE
-   QUEST, the next role (the Rogue: `Rog-strt` … `Rog-goal`).**
+1. **The next wave is PLAN-SPLEV phase 7, §6 row 12 PART 9 -- THE
+   QUEST, the next role (the Samurai: `Sam-strt.lua` … `Sam-goal.lua`).**
    Read the role's five dat files FIRST, then the templates:
-   `core/levels/pristrt.py` / `priloca.py` / `prigoal.py` / `prifila.py`
-   / `prifilb.py` (the Wave-175 quest shapes -- the -loca
+   `core/levels/rogstrt.py` / `rogloca.py` / `rogoal.py` / `rogfila.py`
+   / `rogfilb.py` (the Wave-176 quest shapes -- the single-init -loca /
+   -goal + the `region_islev` levregion + the nhlib `shuffle` /
+   `math.random(a,b)` / `d()` adapters are the newest),
+   `pristrt.py` / `priloca.py` / `prigoal.py` / `prifila.py` /
+   `prifilb.py` (the Wave-175 quest shapes -- the -loca
    morgue/irregular-temple rows + the off-map up stair + the
-   mk_roamer stand-in are the newest), `monstrt.py` / `monloca.py` /
-   `mongoal.py` / `monfila.py` / `monfilb.py` (the Wave-174 quest
-   shapes), `knistrt.py` / `kniloca.py` / `knigoal.py` (Wave 173) +
-   `core/mplayer.py` (the mk_mplayer port), `cavstrt.py` / `cavloca.py`
-   / `cavgoal.py` (Wave 172), `barstrt.py` / `barloca.py` / `bargoal.py`
-   (Wave 171), `arcstrt.py` / `arcloca.py` / `arcgoal.py` (Wave 169) +
-   `heastrt.py` / `healoca.py` / `heagoal.py` (Wave 168), `arcfila.py` /
-   `arcfilb.py` (the room-block fillers -- NO `level_init`), `valley.py`
-   / `sanctum.py` (the Wave-167 solidfill shape), `knox.py` (the
-   percent gates + the irregular rooms), `soko11.py` (the place
-   selection), `oracle.py` (the contents callback).  `core/des.py` and
-   `core/splev.py` are the machinery every program calls.  The SURVEYED
-   Rogue quirks (HANDOFF §5): the Rog-loca / Rog-goal 76x21 fragments +
-   the `region_islev` stair-up levregion; the -loca / -goal `name=`
-   personal object names stay the standing oname skip.  The five dat
-   files are NOT yet surveyed -- read them first.
+   mk_roamer stand-in), `monstrt.py` / `monloca.py` / `mongoal.py` /
+   `monfila.py` / `monfilb.py` (the Wave-174 quest shapes),
+   `knistrt.py` / `kniloca.py` / `knigoal.py` (Wave 173) +
+   `core/mplayer.py` (the mk_mplayer port), `cavstrt.py` /
+   `cavloca.py` / `cavgoal.py` (Wave 172), `barstrt.py` / `barloca.py`
+   / `bargoal.py` (Wave 171), `arcstrt.py` / `arcloca.py` / `arcgoal.py`
+   (Wave 169) + `heastrt.py` / `healoca.py` / `heagoal.py` (Wave 168),
+   `arcfila.py` / `arcfilb.py` (the room-block fillers -- NO
+   `level_init`), `valley.py` / `sanctum.py` (the Wave-167 solidfill
+   shape), `knox.py` (the percent gates + the irregular rooms),
+   `soko11.py` (the place selection), `oracle.py` (the contents
+   callback).  `core/des.py` and `core/splev.py` are the machinery
+   every program calls.  The Samurai's OWN machinery is NOT yet
+   surveyed -- read the five dat files first.  The SURVEYED standing
+   skips that may surface: the `-loca` / `-goal` files' `name=`
+   personal object names (the standing oname skip) and the
+   `appear_as` arm (the standing mimic skip, des.py).
 2. **The C clone is at `NetHack/src` relative to the workspace root**
    (`/Users/topik/llm_workspace/NetHack/src`); `rust__read_source_lines`
    takes workspace-relative paths and rejects `../NetHack/...`.  Never
@@ -662,6 +661,45 @@ clean; ledger 1689 rows / 426 tokens.**
   draw landed on a wraith (10 wraiths, not 9) -- pin the exact seeded
   counts, not the program's row counts.
 
+- **A dat file's door rows are NOT all door squares (Wave 176):**
+  Rog-strt's 46 door rows become only **45 door squares** -- one
+  coordinate falls off the map edge ((75,2) -> absolute (78,2), the
+  76-wide fragment's own last column, clamped) and six land on
+  squares that are NOT doors in the fragment (the dat's rows assume
+  the pre-map state; C's sel_set_door just writes what it can).  A
+  door-row-count pin therefore needs the MEASURED door-square count,
+  not the row count.
+
+- **A duplicate door row is UNOBSERVABLE (Wave 176, masked):** the
+  dat's `des.door("closed", 23,14)` listed TWICE lands on one square
+  -- dropping the duplicate changes nothing (idempotent), and the
+  duplicate's square is one of the seven rows that never become door
+  squares, so even the door-square-count pin cannot see it.  Keep
+  the duplicate (C runs both rows) and record the masked mutation.
+
+- **The nhlib `math.random(a, b)` shim is `nh.random(a, b + 1 - a)`
+  (Wave 176):** the 2-arg form is `rn2(b+1-a) + a`, NOT a uniform
+  [a,b] walk of a different width -- `math.random(4,7)` is
+  `rn2(8)+4` (the port's `randint(0, 7) + 4`), `math.random(7,10)`
+  is `rn2(4)+7`.  The 1-arg form is `1 + rn2(arg)`.  The nhlib
+  `shuffle(list)` is the Knuth downward loop `for i = #list, 2, -1:
+  j = math.random(i)` -> the port's `randint(2, i) - 1` draws (the
+  port's `Rng.shuffle` is a DIFFERENT shuffle -- do not reuse it).
+  The nhlib `d(dice, faces)` is `dice` draws of `randint(1, faces)`
+  summed.
+
+- **The Rogue's -loca / -goal carry NO second (mines) level_init
+  (Wave 176):** the single solidfill IS the observable shape -- the
+  double-init lesson applies per-file, never per-role; read each
+  dat file's own init calls (the Hea / Mon / Pri -loca files DO carry
+  the pair; the Rogue's do not).
+
+- **`region_islev=1` keeps the region corners as LEVEL coordinates
+  (Wave 176):** C's `l_get_lregion` (sp_lev.c 5437-5445) skips the
+  `get_location` frame conversion for a flagged region (and forces
+  `del_islev` when no exclude is given); the port's `des.levregion`
+  already carries the flags -- pass them through verbatim.
+
 **Tooling (this environment)**
 
 - **`mypy_check__run_python` reads and writes workspace files**
@@ -780,33 +818,33 @@ clean; ledger 1689 rows / 426 tokens.**
 
 ## 5. Next steps
 
-**THE NEXT WAVE IS PLAN-SPLEV PHASE 7, §6 ROW 12 PART 8 -- THE QUEST,
-THE NEXT ROLE (the Rogue: `Rog-strt.lua` … `Rog-goal.lua`).**
+**THE NEXT WAVE IS PLAN-SPLEV PHASE 7, §6 ROW 12 PART 9 -- THE QUEST,
+THE NEXT ROLE (the Samurai: `Sam-strt.lua` … `Sam-goal.lua`).**
 The Healer (Wave 168), the Archeologist (Wave 169), the Barbarian
 (Wave 171), the Caveman (Wave 172), the Knight (Wave 173), the Monk
-(Wave 174) and the Priest (Wave 175) are the shape-setters; the
-remaining six roles are the same five shapes with different fragments /
-leaders / crowds.  The templates are `core/levels/pristrt.py` /
-`priloca.py` / `prigoal.py` / `prifila.py` / `prifilb.py` (the
-Wave-175 quest shapes -- the -loca morgue/irregular-temple rows + the
-off-map up stair + the mk_roamer stand-in are the newest), then
-`monstrt.py` / `monloca.py` / `mongoal.py` / `monfila.py` / `monfilb.py`
-(Wave 174), `knistrt.py` / `kniloca.py` / `knigoal.py` (Wave 173) +
-`core/mplayer.py` (the mk_mplayer port), `cavstrt.py` / `cavloca.py` /
-`cavgoal.py` (Wave 172), `barstrt.py` / `barloca.py` / `bargoal.py`
-(Wave 171), `arcstrt.py` / `arcloca.py` / `arcgoal.py` (Wave 169) +
-`heastrt.py` / `healoca.py` / `heagoal.py` (Wave 168), `arcfila.py` /
-`arcfilb.py` (the room-block fillers -- NO `level_init`), `valley.py` /
-`sanctum.py` (the Wave-167 solidfill shape), `knox.py` (the percent
-gates + the irregular rooms), `soko11.py` (the place selection),
-`oracle.py` (the contents callback).  `core/des.py` and `core/splev.py`
-are the machinery every program calls.  `@register("<stem>")` keeps the
-dat stem VERBATIM (`Rog-strt`); the module name drops the hyphen
-(`rogstrt.py`, the soko rule).  The Rogue's OWN machinery (NOT yet
-surveyed -- read the five dat files FIRST): the surveyed quirks on
-record are the **Rog-loca / Rog-goal 76x21 fragments + the
-`region_islev` stair-up levregion** (the -loca / -goal files' `name=`
-personal object names stay the standing oname skip).
+(Wave 174), the Priest (Wave 175) and the Rogue (Wave 176) are the
+shape-setters; the remaining five roles are the same five shapes with
+different fragments / leaders / crowds.  The templates are
+`core/levels/rogstrt.py` / `rogloca.py` / `rogoal.py` / `rogfila.py` /
+`rogfilb.py` (the Wave-176 quest shapes -- the single-init -loca /
+-goal, the `region_islev` stair-up levregion, the nhlib `shuffle` /
+`math.random(a,b)` / `d()` adapters and the duplicate-door-row fact
+are the newest), then `pristrt.py` / `priloca.py` / `prigoal.py` /
+`prifila.py` / `prifilb.py` (Wave 175), `monstrt.py` / `monloca.py` /
+`mongoal.py` (Wave 174), `knistrt.py` / `kniloca.py` / `knigoal.py`
+(Wave 173) + `core/mplayer.py` (the mk_mplayer port), `cavstrt.py` /
+`cavloca.py` / `cavgoal.py` (Wave 172), `barstrt.py` / `barloca.py` /
+`bargoal.py` (Wave 171), `arcstrt.py` / `arcloca.py` / `arcgoal.py`
+(Wave 169) + `heastrt.py` / `healoca.py` / `heagoal.py` (Wave 168),
+`arcfila.py` / `arcfilb.py` (the room-block fillers -- NO
+`level_init`), `valley.py` / `sanctum.py` (the Wave-167 solidfill
+shape), `knox.py` (the percent gates + the irregular rooms),
+`soko11.py` (the place selection), `oracle.py` (the contents
+callback).  `core/des.py` and `core/splev.py` are the machinery every
+program calls.  `@register("<stem>")` keeps the dat stem VERBATIM
+(`Sam-strt`); the module name drops the hyphen (`samstrt.py`, the
+soko rule).  The Samurai's OWN machinery is NOT yet surveyed -- read
+the five dat files first (HANDOFF §3 item 1).
 
 **After the Quest roles (PLAN-SPLEV §6 rows 12-13, then phases 8-10):**
 
