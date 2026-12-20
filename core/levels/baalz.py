@@ -24,9 +24,11 @@ Lua -> Python notes:
     added (the per-file ``_area`` helper).
   - the two ``P`` squares in the fragment are the fake pools
     (``des.map``'s legend: 'P' -> POOL); C's ``baalz_fixup``
-    (``fixup_special``'s level-identity arm, no ``u.uz`` here) is the
-    phase-8 gap that turns them into the wall fixups -- a named gap
-    with no port counterpart (the tiles stay POOL).
+    (``fixup_special``'s level-identity arm, mkmaze.c 691-693) turns
+    them into the beetle's leg joints AFTER the program -- the port's
+    ``core.mkmaze.baalz_fixup`` landed in Wave 196, so the PROGRAM-ONLY
+    shape (this module's own output) still shows the two POOL squares
+    while the post-build map has the walls.
   - NO ``hell_tweaks`` call in this dat file.
 """
 

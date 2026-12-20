@@ -13,51 +13,60 @@ still bind.
 
 ## 2. Status
 
+**Wave 196 (`fixup_special`'s LEVEL-IDENTITY ARMS -- `baalz_fixup` +
+the `gb.bughack` box + the stronghold graveyard / Mine Town flags +
+the `fix_wall_spines` locale fix): LANDED.**
+`core/dungeon.py`'s `on_special_proto` + `is_medusa_level` /
+`is_stronghold` / `is_baal_level` (C: the Lcheck macros, resolved
+through `find_level`); `core/splev.py`'s `gb.bughack` pair (`BugHack` /
+`BUGHACK`, C's decl.c 227-229 initial value) + `within_bounded_area`,
+read by `wall_cleanup` (the box skip) and `fix_wall_spines` (`iswall`
+inside); `fixup_special(world, map_, rng)`'s identity chain (the
+stronghold graveyard, the baalz arm, the Mine Town `has_town`; four new
+SKIP rows for the water / air, medusa, quest-cleric and ransacked
+arms); `core/mkmaze.py`'s `baalz_fixup` (mkmaze.c 474-566 verbatim:
+the inarea / delarea boxes, the POOL -> HWALL writes, the IRONBARS
+eyes, the padded wallification, the two rear-leg corner fixups with
+`m_at` + `rloc`, the reset); `LevelFlags.has_town` + `World.ransacked`.
+**AND the C-fidelity fix: `fix_wall_spines`' `locale` is C's
+`[column][row]`** (it had been built row-major since Wave 155; one pin
+had measured the transposed answer and is re-grounded).
+`tests/test_fixup_special.py`: 15 new pins (the predicates, the two
+flags, the baalz delegation + the MEASURED baalz run, the synthetic
+baalz_fixup incl. the corner arm / rloc / ironbars eyes, the two
+bughack effects).  Suite: 4072 green + 64 skipped (was 4057 + 64);
+5 mutations, 5 caught.  Ledger: +4 rows, +1 token (`leaderboard`).
+
 **Wave 195 (THE INVOCATION LEVEL'S VIBRATING SQUARE --
 `pick_vibrasquare_location` + makemaz's Invocation_lev arm): LANDED.**
 `core/mkmaze.py`'s `pick_vibrasquare_location` (mkmaze.c 1041-1093: the
 `rn1(67, 7)` / `rn1(11, 6)` margin draw, the 1000-try give-up, the
-do/while's six disjuncts -- the up stair's row / column / diagonal,
-`distmin <= 11`, `SPACE_POS`, `occupied` -- and the `map_.inv_pos`
-write) + `invocation_pos` (hack.c 981-986) + makemaz's invocation arm
-(1211-1217: no down staircase; `pick_vibrasquare_location` + the
-VIBRATING_SQUARE trap), `core/stairs.py`'s `stairway_find_dir`
-(stairs.c 78-86), `Map.inv_pos` (C: svi.inv_pos) in `core/types.py`,
-and `core.dungeon.invocation_lev(world, dlev=None)` (C's d_level
-argument: makemaz asks about the level it is BUILDING).
-`tests/test_mkmaze.py`: 6 new pins (the four seeded picks, the
-no-up-stair first draw, the per-disjunct rejects + the draw count, the
-1000-try give-up, the invocation-level makemaz, the normal maze
-level).  Suite: 4057 green + 64 skipped (was 4051 + 64); 4 mutations,
-4 caught.  **THE GEHENNOM ARC'S LAST NAMED GAP CLOSES.**
+do/while's six disjuncts, the `map_.inv_pos` write) + `invocation_pos`
+(hack.c 981-986) + makemaz's invocation arm (1211-1217),
+`core/stairs.py`'s `stairway_find_dir`, `Map.inv_pos`, and
+`core.dungeon.invocation_lev(world, dlev=None)`.  Suite: 4057 green +
+64 skipped; 4 mutations, 4 caught.  **THE GEHENNOM ARC'S LAST NAMED
+GAP CLOSED.**
 
-**Wave 194 (PLAN-SPLEV §6 ROW 11's LAST SLICE -- JUIBLEX' SWAMP LAIR
-juiblex + the `swamp` level_init style): LANDED.  ROW 11 IS COMPLETE
-(14 of 14).**  `core/des.py`'s `lvlfill_swamp` + the `LVLINIT_SWAMP`
-arm (sp_lev.c 391-425 / splev_initlev 3013-3016), `core/nhlib.py`'s
-`shuffle`, `core/levels/juiblex.py` (+ the registration) and
-`tests/test_gehennom_juiblex.py` (8 pins): the swamp fill counts (MOAT
-836 / ROOM 774 / POOL 6 / FOUNTAIN 1 / STONE 63 on the probe seed), the
-three fragments at (1,15) / (69,3) / (15,3) with the frame STAYING on
-the lair, the room record (15,3,65,19) + five lregions, the
-`place:rndcoord(1)` fountain at (61,5) + the three `appear_as` mimics,
-the `shuffle`d registers (two seeds).  Suite: 4065 green + 50 skipped
-with the dat copies (4051 + 64 without); 2 mutations: 1 caught + 1
-equivalent (`c >= 2` is a no-op).
-
-**Waves 149-193 (PLAN-SPLEV phases 1-9 + the Quest's 65 programs and
+**Waves 149-194 (PLAN-SPLEV phases 1-9 + the Quest's 65 programs and
 their audits + the per-dungeon fillers + the Val-strt fix + Vlad's
-Tower + the fake tower + the wizard tower + orcus / asmodeus +
-baalz):** see CHANGES.md's per-wave entries; the level-program
-templates they left are in §3's file list.
+Tower + the fake tower + the wizard tower + orcus / asmodeus + baalz +
+the swamp lair `juiblex` = §6 row 11's 14 of 14):** see CHANGES.md's
+per-wave entries; the level-program templates they left are in §3's
+file list.
 
 ## 3. Files to read first (for the next wave)
 
 1. **THE QUEST IS CLOSED (Wave 188 fixed its last defect); §6 row 11
-   (Gehennom) IS COMPLETE (Wave 194, 14 of 14) and its last named gap --
+   (Gehennom) IS COMPLETE (Wave 194, 14 of 14); its last named gap --
    the invocation level's vibrating square -- landed in Wave 195
    (`core.mkmaze.pick_vibrasquare_location` + makemaz's Invocation_lev
-   arm + `Map.inv_pos`).**  PLAN-SPLEV phase 9 is COMPLETE (Wave 187);
+   arm + `Map.inv_pos`); and Wave 196 made `fixup_special`'s
+   level-identity chain LIVE (`core.dungeon.on_special_proto` +
+   `is_medusa_level` / `is_stronghold` / `is_baal_level`,
+   `core.splev.BUGHACK`, `core.mkmaze.baalz_fixup`, the stronghold
+   graveyard and the Mine Town `has_town`; four identity arms keep
+   their SKIP rows).**  PLAN-SPLEV phase 9 is COMPLETE (Wave 187);
    phase 10 (Sokoban / Gehennom / the Quest / the Planes) is not
    started.  THE NEXT WAVE IS A CHOICE (ask, or take the first):
 
@@ -73,22 +82,26 @@ templates they left are in §3's file list.
       done; the Quest IS done (Wave 188 closed it), so it is live again
       for a user decision (the last session kept it deferred);
    d) the remaining named gaps a level program can hit: `fixup_special`'s
-      level-identity arms (`baalz_fixup` + the wall_cleanup bughack box,
-      the medusa statue arm, the quest / stronghold / ransacked-mines
-      arms), the makemaz protofile registry, makemaz's production
-      caller, `mkinvokearea`, or the phase-10 leftovers.
+      LAST FOUR identity arms (the medusa leaderboard statues -- needs
+      `mk_tt_object` + the scoreboard names, token `leaderboard`; the
+      ransacked Mines' `stolen_booty` -- the orc gang, token `towns`;
+      the quest cleric's graveyard flag -- token `roles`; the water /
+      air level's `setup_waterlevel` -- token `sanctum-endgame`), the
+      makemaz protofile registry, makemaz's production caller,
+      `mkinvokearea`, or the phase-10 leftovers.
 
    Read first for (a): ARCHITECTURE.md 742-955 (the queue), and
    `core/priest.py` (`do_pray` / `do_offer`'s refusals; the STANDING
    `pray-system` token), `core/worn.py` / `core/weapon.py` (the stub
    lists in their docstrings), `core/rings.py` +
    `done/README.md`'s PLAN-RING row.  Read first for (d):
-   `core/splev.py`'s `fixup_special` / `wall_cleanup` /
-   `fix_wall_spines` (the bughack box is NOT ported), `core/mkmaze.py`
-   (`create_maze` / `makemaz` / `pick_vibrasquare_location`),
-   `core/dungeon.py`'s predicates, C's `mkmaze.c` 474-566
-   (`baalz_fixup`) and 569-704 (`fixup_special`), and `mklev.c`
-   2413-2501 (`mkinvokearea`).  The SURVEYED standing skips that may
+   `core/splev.py`'s `fixup_special` (the Wave-196 identity chain + its
+   four remaining SKIP rows), `core/mkmaze.py` (`baalz_fixup` /
+   `create_maze` / `makemaz` / `pick_vibrasquare_location`),
+   `core/dungeon.py`'s predicates, `core/mkobj.py`'s `mkcorpstat`
+   (the medusa arm's `mk_tt_object` shape), C's `mkmaze.c` 649-685
+   (the medusa statues) and 694-696 (`stolen_booty`, 798-870), and
+   `mklev.c` 2413-2501 (`mkinvokearea`).  The SURVEYED standing skips that may
    surface: the `name=` personal object names (the standing oname
    skip), the `appear_as` arm (the standing mimic skip, des.py), the
    `christen_monst` monster `name=` arm (the standing mon-nam skip,
@@ -130,6 +143,52 @@ templates they left are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 196 (fixup_special's level-identity arms: baalz_fixup, the gb.bughack box, the locale fix) lessons**
+
+- **C's `locale[3][3]` in `fix_wall_spines` is `[column][row]`**
+  (mkmaze.c 266-275): the port had built it ROW-major since Wave 155
+  while `extend_spine` read C's `[col][row]` indices, so every
+  wallification read the wrong neighbours.  NO terrain-count pin saw
+  it; the single `fix_wall_spines` unit test had "measured" the
+  transposed answer.  When a C 2-D table is `[col][row]` and the Python
+  is a list comprehension over rows, the transpose is one line away --
+  re-read C's assignment order, and when a pin is "measured, not
+  derived" make sure the MEASUREMENT is against C's reading.
+- **C's `gb.bughack` initial value is `{COLNO, ROWNO, 0, 0}`** (decl.c
+  227-229) -- a box whose low corner is PAST the map (so
+  `within_bounded_area` fails on its first test), and the sentinel
+  `delarea.x1 == COLNO` that says "no corner recorded yet".  Zeros
+  would swallow the first pool.  The port's maps vary in size, so
+  `baalz_fixup` re-seeds the delarea sentinel from the map's own
+  COLNO / ROWNO at its head (documented at the site).
+- **The rear-leg corner fixup does NOT fire on the real baalz level**
+  (measured on the probe seed: the two delarea squares come out TLWALL
+  with a TDWALL below and a TLWALL with a TUWALL above -- neither
+  matches C 542-552).  It is only observable through a SYNTHETIC map:
+  monkeypatch `core.splev.wallification` with a fake writing the shape
+  C's condition expects (TLWALL over TUWALL / TRWALL over TDWALL) and
+  pin the corner + the `rloc` (C's RLOC_NOMSG is the port's
+  `msg=False`; `m_at` is `world.monster_at` + the hero filter).
+- **`build_level(w, w.map, rng, "baalz")` MIRRORS the level** for the
+  probe seed (`flip_level_rnd`'s two `rn2(2)` rolls) -- the end-to-end
+  boxes become (5,6,50,16) / (12,8,12,14) instead of (30,6,75,16) /
+  (68,8,68,14).  Pin the PROGRAM-ONLY shape (+ `fixup_special`) for the
+  box arithmetic (the Wave-161 lesson, again).
+- **`world.uz` is the identity, `world.lev` the level's records:**
+  the topology predicates read `world.uz`; `world.monster_at` (the
+  port's `m_at`) filters on `world.lev`.  A fixture that sets only
+  `uz` sees NO monsters on the level.
+- **The port's `m_at` returns the hero** (it scans world.actors) --
+  every C `m_at` site filters `is_hero`; `baalz_fixup`'s two do.
+- **A C `if/else if` chain over level identity must be kept as a
+  chain:** `fixup_special`'s arms are exclusive (medusa / quest cleric
+  / stronghold / baalz / ransacked); an `if`-per-arm rewrite would let
+  two fire.  The port keeps C's order with the unported arms as
+  `pass` + a SKIP row.
+- **`fixup_special` now takes `rng`** (C reads `rnd()` in the medusa
+  arm and `rloc` in the baalz arm): every caller passes it
+  (`load_special`); the two old test call sites were updated.
 
 **Wave 195 (pick_vibrasquare_location + the invocation-level makemaz arm) lessons**
 
@@ -1095,6 +1154,15 @@ templates they left are in §3's file list.
 
 **Tooling (this environment)**
 
+- **`black` RE-WRAPS long lines**, so an exact-match edit prepared
+  before a black run can miss afterwards (Wave 196: a mutation
+  restore's `assert t.count(old) == 1` answered 0 because black had
+  split `loc_f = iswall if ... else iswall_or_stone` over three lines).
+  Re-read the region after black before an exact-match edit; the
+  count-assert is what turns the miss into a named failure instead of a
+  silent no-op.
+
+
 - **The flake8 tool is `mypy_check__run_pyflakes`** -- there is no `mypy_check__run_flake8` (a call to it answers "Unknown tool").  It takes `paths` (workspace-relative).
 - **`mypy_check__run_python`'s `write_text` is LIVE immediately**, even when a later line of the SAME script raises (a NameError at the trailing print still left the writes in place) -- re-read to confirm rather than re-running the write.
 - **`mypy_check__run_python` reads and writes workspace files**
@@ -1520,23 +1588,40 @@ templates they left are in §3's file list.
 188); §6 ROW 11 (GEHENNOM) IS COMPLETE -- 14 OF 14 (Waves 167, 189-194:
 `valley` + `sanctum` (167), `tower1` / `tower2` / `tower3` (189),
 `fakewiz1` / `fakewiz2` (190), `wizard1` / `wizard2` / `wizard3`
-(191), `orcus` / `asmodeus` (192), `baalz` (193), `juiblex` (194)).**
+(191), `orcus` / `asmodeus` (192), `baalz` (193), `juiblex` (194)).
 Row 12 (the Quest) is COMPLETE and VERIFIED (landed Waves 168-181,
 audited in Waves 185-186, its last defect fixed in Wave 188).
 `level_init`'s styles: solidfill / mines / mazegrid / maze / swamp are
 LIVE; only `rogue` (and `none`) stay named phase-0 gaps.
+
+**Wave 196 landed `fixup_special`'s level-identity chain:** the
+predicates (`core.dungeon.on_special_proto` + `is_medusa_level` /
+`is_stronghold` / `is_baal_level`), the `gb.bughack` box
+(`core.splev.BUGHACK`, read by `wall_cleanup` / `fix_wall_spines`),
+`core.mkmaze.baalz_fixup`, the stronghold graveyard flag and the Mine
+Town `has_town`.  What is STILL a named skip in `fixup_special`: the
+water / air level's `setup_waterlevel` (`sanctum-endgame`), the medusa
+leaderboard statues (`leaderboard` -- needs `mk_tt_object`'s
+`tt_oname` scoreboard pin + the three statue draws), the quest
+cleric's graveyard flag (`roles`), the ransacked Mines'
+`stolen_booty` (`towns` -- the orc gang names, migr_booty_item's
+migration, the orc captain + shiny_orc_stuff), and the
+`place_lregion` / `place_branch` machinery of the LR_BRANCH /
+LR_PORTAL / LR_UPSTAIR / LR_DOWNSTAIR arms (phase 8's branch stairs).
 
 **THE NEXT WAVE IS A CHOICE (§3.1):** (a) ARCHITECTURE.md's items 8-10
 (the endgame surface + the gods; one home per C function; the ring /
 `#adjust` / loot-menu residue); (b) a further Quest / Gehennom
 fidelity sweep (cheap -- the Wave-186 dat-audit probe is the reusable
 shape); (c) PLAN-SKELETON.md (the user deferred it; it is live again
-for a user decision -- the last eight rounds kept it deferred); (d) the
-remaining named gaps a level program can hit: the `fixup_special`
-level-identity arms (`baalz_fixup` + the wall_cleanup bughack box, the
-medusa statue arm, the quest / stronghold / ransacked-mines arms), the
-`makemaz` protofile registry, or the phase-10 leftovers (the makemaz
-CALLER, `mkinvokearea`, the Planes).
+for a user decision -- the last nine rounds kept it deferred); (d) the
+remaining named gaps a level program can hit: `fixup_special`'s LAST
+FOUR identity arms (the medusa leaderboard statues -- the closest: it
+needs `mk_tt_object` / `tt_oname` + the three statue draws; the
+ransacked Mines' `stolen_booty`; the quest cleric's graveyard flag;
+the water / air level), the `makemaz` protofile registry,
+`mkinvokearea`, or the phase-10 leftovers (the makemaz CALLER, the
+Planes).
 
 **Still open in PLAN-SPLEV:** §6 row 13 the Planes (out of scope);
 phase 10 (Sokoban / Gehennom / the Quest / the Planes); the makemaz
@@ -1560,15 +1645,15 @@ parameter set (1812-1846); `lspo_map`'s in-room placement arm
 (6181-6188); `level_init`'s non-mines styles (solidfill / maze /
 rogue / swamp / mazegrid -- solidfill is LIVE as of Wave 156, maze /
 mazegrid Wave 184, swamp Wave 194; rogue / none stay named);
-`fixup_special`'s level-identity half (no `u.uz` -- the water / air /
-medusa / quest / stronghold / baalz / ransacked-mines arms are phase
-8); `flip_level`'s `extras` half (`#wizfliplevel` only) and its
+`fixup_special`'s last four identity arms (Wave 196 landed the
+stronghold / baalz / Mine Town arms; the water / air, medusa,
+quest-cleric and ransacked arms keep their SKIP rows); `flip_level`'s
+`extras` half (`#wizfliplevel` only) and its
 rolling-boulder launch / conjoined-pit trap arms; the phase-5 monster
 arms (`create_monster` cannot honour mk_roamer / christen_monst /
 appear_as / minvis / mfrozen / the vampshifter newcham / In_mines
 re-roll) and object arms (oname / achievement / begin_burn /
-bury_an_obj), plus the Medusa statue case (no `u.uz`); and
-`mineralize` (mklev.c 1554 row).  THE VIBRATING SQUARE LANDED (Wave
+bury_an_obj); and `mineralize` (mklev.c 1554 row).  THE VIBRATING SQUARE LANDED (Wave
 195): `core.dungeon.invocation_lev` + core.mkmaze's
 pick_vibrasquare_location / invocation_pos / `Map.inv_pos` + makemaz's
 invocation arm (the down staircase replaced by the VIBRATING_SQUARE

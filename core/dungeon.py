@@ -845,6 +845,44 @@ def is_special(world: World, lev: DLevel) -> Optional[TopoLevel]:
     return None
 
 
+def on_special_proto(world: World, proto: str, dlev: Optional[DLevel] = None) -> bool:
+    """C: Lcheck(x, &<level>) (dungeon.h 106-137) -- is the level the one
+    the topology placed for the dat level program ``proto``?
+
+    C compares against the d_level globals ``fixup_level_locations``
+    (dungeon.c 1143-1146) resolved from level_map's names ("medusa",
+    "castle", "baalz", ...); the port answers the same question through
+    find_level (the proto's placed d_level).  ``dlev`` is the level to
+    test; None is the hero's own (world.uz), which is what C's macros
+    read.  A proto that is not placed answers False (the demo worlds
+    carry no topology).
+    """
+    tl = find_level(world, proto)
+    if tl is None:
+        return False
+    if dlev is None:
+        dlev = world.uz
+    return on_level(dlev, DLevel(tl.dnum, tl.dlevel))
+
+
+def is_medusa_level(world: World, dlev: Optional[DLevel] = None) -> bool:
+    """C: Is_medusa_level (dungeon.h 118) -- the medusa chain's level
+    (level_map's "medusa", dungeon.c 721)."""
+    return on_special_proto(world, "medusa", dlev)
+
+
+def is_stronghold(world: World, dlev: Optional[DLevel] = None) -> bool:
+    """C: Is_stronghold (dungeon.h 130) -- the castle (level_map's
+    "castle", dungeon.c 715)."""
+    return on_special_proto(world, "castle", dlev)
+
+
+def is_baal_level(world: World, dlev: Optional[DLevel] = None) -> bool:
+    """C: Is_baal_level (dungeon.h 123) -- Baalzebub's lair (level_map's
+    "baalz", dungeon.c 713)."""
+    return on_special_proto(world, "baalz", dlev)
+
+
 def is_branchlev(world: World, lev: DLevel) -> Optional[Branch]:
     """C: Is_branchlev (1474-1484) -- the branch record whose end1 or
     end2 IS this level, or None."""
@@ -1020,6 +1058,10 @@ __all__ = [
     "on_level",
     "find_level",
     "is_special",
+    "on_special_proto",
+    "is_medusa_level",
+    "is_stronghold",
+    "is_baal_level",
     "is_branchlev",
     "builds_up",
     "level_difficulty",

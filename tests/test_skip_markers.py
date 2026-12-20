@@ -352,7 +352,14 @@ def test_the_ledger_size_is_pinned():
     # token): 1691 -> 1689 -> 1690 -> 1689 -> 1688.  The TOKEN count
     # stays 426 (`mazewalk` retired to LANDED_SYSTEMS, `proto-registry`
     # new).
-    assert len(skips) == 1688 and len(tokens) == 426 and bad == [], facts
+    # Wave 196 (fixup_special's level-identity arms + baalz_fixup + the
+    # bughack box + the fix_wall_spines locale fix): FOUR rows opened in
+    # core/splev.py's fixup_special (the water / air level arm -- the
+    # standing `sanctum-endgame`; the medusa leaderboard statues -- NEW
+    # token `leaderboard`; the quest cleric's graveyard flag -- `roles`,
+    # standing; the ransacked Mines' stolen_booty -- `towns`, standing):
+    # 1688 -> 1692 rows, tokens 426 -> 427.
+    assert len(skips) == 1692 and len(tokens) == 427 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

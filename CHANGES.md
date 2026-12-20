@@ -5,6 +5,108 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 196: `fixup_special`'s level-identity arms -- `baalz_fixup`, the `gb.bughack` box, the stronghold graveyard / Mine Town flags, and the `fix_wall_spines` locale fix (4072 green + 64 skipped)
+
+**Why:** HANDOFF §5's choice (d): the remaining named gap a level
+program can hit.  C's `fixup_special` (mkmaze.c 569-704) reads `u.uz`
+for six level-identity arms; the port's copy answered FALSE for all of
+them ("the port has one dungeon and no u.uz" -- true in Wave 155, false
+since the Wave-182 topology).  The Gehennom arc's level programs
+(Waves 167, 189-194) end in `load_special`, so their post-build map was
+missing the baalz fixup, the stronghold graveyard and the Mine Town
+flag.
+
+**What landed:**
+
+- **`core/dungeon.py`** -- `on_special_proto(world, proto, dlev=None)`
+  (C: `Lcheck(x, &<level>)`, dungeon.h 106-137: the d_level globals
+  fixup_level_locations resolves from level_map's names, dungeon.c
+  1143-1146 -- the port answers through `find_level`) plus the three
+  named wrappers `is_medusa_level` (118) / `is_stronghold` (130) /
+  `is_baal_level` (123).  `dlev` defaults to `world.uz` (C reads u.uz).
+- **`core/splev.py`** -- the `gb.bughack` pair (C: decl.h 210, decl.c
+  227-229): `BugHack` / `BUGHACK` (C's initial value (COLNO, ROWNO, 0,
+  0) = "no box") + `within_bounded_area` (dungeon.h 144-145).
+  `wall_cleanup` skips the box (C 211-214); `fix_wall_spines` reads
+  `iswall` instead of `iswall_or_stone` inside it (C 261-265).
+  `fixup_special(world, map_, rng)` now runs the level-identity chain:
+  the `Is_stronghold` graveyard flag (689-690), the Baalzebub arm
+  (691-693 -> core.mkmaze.baalz_fixup) and the Mine Town `has_town`
+  flag (698-699: `Is_special` + `sp->flags.town`).  Four arms carry new
+  SKIP rows (water / air `setup_waterlevel`; the medusa leaderboard
+  statues; the quest cleric's graveyard flag; the ransacked Mines'
+  `stolen_booty`).
+- **`core/mkmaze.py`** -- `baalz_fixup(world, map_, rng)` (mkmaze.c
+  474-566) verbatim: the inarea box from the middle row's W_NONDIGGABLE
+  walls and the column at its low x; the two POOL -> HWALL writes with
+  the delarea corners; the IRONBARS "eyes" clearing the W_NONDIGGABLE
+  in front of them; the padded `wallification` (INSIDE the box); the two
+  rear-leg corner fixups with `m_at` + `rloc`; the box reset.
+- **`core/types.py`** -- `LevelFlags.has_town` (C:
+  svl.level.flags.has_town) and `World.ransacked` (C: gr.ransacked --
+  check_ransacked's orc-town flag; nothing sets it yet).
+- **THE `fix_wall_spines` LOCALE FIX (C fidelity).**  C's `locale[3][3]`
+  is indexed `[column][row]` (mkmaze.c 266-275); the port built it
+  row-major while `extend_spine` read C's `[col][row]` indices, so the
+  predicate read the WRONG neighbours on every wallification since
+  Wave 155.  Only ONE pin saw it (the `fix_wall_spines` unit test had
+  measured the transposed answer).  RE-GROUNDED: C's own comment shape
+  (a wall with a wall north and a ROOM south) gives bits == 0 -> the
+  HWALL is left alone; the new pin uses the shape that DOES extend.
+- **`tests/test_fixup_special.py`** (15 new pins): the three topology
+  predicates + the "no topology" control; the stronghold graveyard and
+  the Mine Town `has_town` (+ the minend "no TOWN flag" control); the
+  baalz arm's delegation and its non-delegation; the MEASURED baalz
+  run (box (30,6,75,16), delarea (68,8,68,14), the padded wallification
+  box (28,4,77,18), the two pools HWALL by then, the post terrain
+  counts, the two corner squares, the box reset); the synthetic
+  `baalz_fixup` (the box, the two corner fixups incl. the
+  TRWALL -> BLCORNER arm, the `m_at` + `rloc` relocation, the IRONBARS
+  eyes); the two `gb.bughack` effects in the wall passes.
+- **Ledger:** +4 rows (core/splev.py's four deferred identity arms) and
+  ONE new token (`leaderboard`, the medusa statues' tt_oname
+  scoreboard): 1688 -> 1692 rows, 426 -> 427 tokens.
+- **Suite:** 4057 -> **4072 passed** + 64 skipped.  mypy / flake8 /
+  black clean.  **Mutation checks: 5 run, 5 caught** -- the locale
+  transposition restored; the `wall_cleanup` box skip dropped; `loc_f`
+  always `iswall_or_stone`; the BRCORNER / BLCORNER ternary swapped;
+  the graveyard write dropped.
+
+**Lessons:**
+
+- **A transposed `locale` reads the wrong neighbours and is INVISIBLE
+  to every "count the terrain" pin** -- the fix_wall_spines unit test
+  was the only pin that could see it, and it had been written from the
+  transposed measurement ("measured, not derived" is only as good as
+  the reading you measure against).  When a C table is `[col][row]` and
+  a Python list comprehension builds rows, the transpose is one line
+  away; the C assignment order (266-275) is the ground truth.
+- **C's `gb.bughack` initial value is NOT (0,0,0,0):** decl.c 227-229
+  seeds it to `{COLNO, ROWNO, 0, 0}` -- a box whose low corner is past
+  the map, so `within_bounded_area` fails on its first test.  A port
+  that used zeros would make the "unset" sentinel (`delarea.x1 ==
+  COLNO`) false and swallow the FIRST pool.  Because the port's maps
+  are not always 80x21, `baalz_fixup` re-seeds that sentinel from the
+  map's own size (documented at the site).
+- **The rear-leg corner fixup does NOT fire on the real baalz level**
+  (measured: the two delarea squares come out TLWALL with a TDWALL
+  below / a TUWALL above -- neither matches C 542-552's condition).
+  The arm needs the synthetic map (a fake `wallification` writing the
+  shape C's condition is written for) to be observable at all.
+- **C's `m_at` is the port's `world.monster_at` + the hero filter**
+  (the port's scan includes the hero, C's never does) -- and the
+  `RLOC_NOMSG` half is the port's `rloc(..., msg=False)`.
+  `baalz_fixup` sits in core.mkmaze (C's own file) and imports
+  core.splev locally (splev's fixup_special imports it back).
+- **`build_level(w, w.map, rng, "baalz")` MIRRORS the level** for the
+  probe seed (flip_level_rnd's two `rn2(2)` rolls) -- the end-to-end
+  boxes become (5,6,50,16) / (12,8,12,14).  Pin the PROGRAM-ONLY shape
+  (+ fixup_special) for the box arithmetic, never the post-build map.
+- **`world.uz` is the identity, `world.lev` the level's records.**  The
+  topology predicates read `world.uz`; `world.monster_at` (which
+  baalz_fixup's `m_at` uses) filters on `world.lev`.  A test fixture
+  that sets only `uz` sees no monsters on the level.
+
 ## Wave 195: the invocation level's vibrating square -- `pick_vibrasquare_location` + makemaz's Invocation_lev arm (4057 green + 64 skipped)
 
 **Why:** the last named gap of the Gehennom arc: C's `makemaz` replaces

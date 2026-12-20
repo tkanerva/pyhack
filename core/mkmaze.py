@@ -67,6 +67,7 @@ from . import mklev
 from .mapfrag import DRY, Frame, _isok_map, is_ok_location
 from .types import (
     NO_MM_FLAGS,
+    W_NONDIGGABLE,
     Pos,
     TerrainType,
     Trap,
@@ -817,6 +818,167 @@ def makemaz(world: "World", map_: "Map", frame: Frame, rng: Any, lev: int) -> No
         )
 
     populate_maze_from_map(world, map_, frame, rng)
+
+
+# ------------------------------------------------------------
+# baalz_fixup (mkmaze.c 474-566)
+# ------------------------------------------------------------
+
+
+def baalz_fixup(world: "World", map_: "Map", rng: Any) -> None:
+    """C: baalz_fixup (mkmaze.c 474-566) -- fix up Baalzebub's lair, which
+    depicts a level-sized beetle whose legs are walls within solid rock
+    (regular wallification would classify them as superfluous and get
+    rid of them).
+
+    Called from fixup_special's level-identity arm (mkmaze.c 691-693)
+    when the level being fixed up IS Baalzebub's.  C's two ``gb.bughack``
+    boxes (core.splev.BUGHACK) are the whole point: the ``inarea`` box
+    is the rectangle the wall passes must leave alone (wall_cleanup
+    skips it, fix_wall_spines reads iswall instead of iswall_or_stone
+    inside), and the two ``delarea`` corners are the squares the two
+    temporary POOL marks sat on -- they get the "separated legs" corner
+    fixup after the wallification.
+
+    C's order, verbatim:
+
+      1. inarea.x1 / x2 from the W_NONDIGGABLE walls on the middle row
+         (ROWNO / 2); inarea.y1 / y2 from the column inarea.x1 (492-508);
+      2. the two POOLs become HWALL (the delarea corners), the IRONBARS
+         "eyes" lose the W_NONDIGGABLE in front of them (510-531);
+      3. wallification over the box padded by 2 (533-536) -- with the
+         box installed, so the legs survive;
+      4. the two corner fixups (541-557): a TLWALL / TRWALL above a
+         TUWALL (and below a TDWALL) becomes BRCORNER / BLCORNER (and
+         TRCORNER / TLCORNER) with the square below / above turned into
+         HWALL, and a monster caught on the temporary pool square is
+         relocated (C's rloc);
+      5. the boxes are reset to C's "no box" value (559-565).
+
+    C's ``gb.bughack`` pair is reset by this function's own tail (C
+    559-565), so a level built after Baalzebub's sees the empty box --
+    the port does the same through core.splev.BUGHACK.
+    """
+    from . import splev
+    from .teleport import rloc
+
+    rowno = map_.height
+    colno = map_.width
+
+    # C 491-499: the low and high x of the to-be-wallified portion.
+    # C's `if (!lastx)` is its "first hit" sentinel (a hit at x == 0
+    # re-arms it -- C's own quirk, kept).
+    y = rowno // 2
+    lastx = 0
+    x1 = colno
+    for x in range(colno):
+        if map_.tile_at((x, y)).wall_info & W_NONDIGGABLE:
+            if not lastx:
+                x1 = x + 1
+            lastx = x
+    # C: ((lastx > inarea.x1) ? lastx : x) - 1, with x == COLNO after the loop
+    x2 = (lastx if lastx > x1 else colno) - 1
+
+    # C 500-508: the low and high y from the column inarea.x1.  A level
+    # with NO nondiggable square on its middle row leaves x1 == COLNO --
+    # C then reads levl[COLNO][*] (its array has the slack); the port
+    # skips the scan and keeps the empty box (the same answer).
+    y1 = rowno
+    y2 = 0
+    if x1 < colno:
+        lasty = 0
+        for y in range(rowno):
+            if map_.tile_at((x1, y)).wall_info & W_NONDIGGABLE:
+                if not lasty:
+                    y1 = y + 1
+                lasty = y
+        y2 = (lasty if lasty > y1 else rowno) - 1
+
+    splev.BUGHACK.inarea = (x1, y1, x2, y2)
+
+    # C 509-531: the two temporary pools (and the iron-bar "eyes").
+    # delarea starts at C's reset value -- its x1 == COLNO is the
+    # "unset" sentinel (the port re-seeds it here because its maps are
+    # not always 80x21, so the module default cannot carry C's value).
+    delarea = [colno, rowno, 0, 0]
+    for x in range(x1, x2 + 1):
+        for y in range(y1, y2 + 1):
+            tile = map_.tile_at((x, y))
+            if tile.typ == TerrainType.POOL:
+                tile.typ = TerrainType.HWALL
+                if delarea[0] == colno:
+                    delarea[0], delarea[1] = x, y
+                else:
+                    delarea[2], delarea[3] = x, y
+            elif tile.typ == TerrainType.IRONBARS:
+                # C 518-531: the novelty "eyes" -- allow digging in
+                # front of the bars (the nondiggable bit is cleared)
+                if _isok_map(map_, x - 1, y) and (
+                    map_.tile_at((x - 1, y)).wall_info & W_NONDIGGABLE
+                ):
+                    map_.tile_at((x - 1, y)).wall_info &= ~W_NONDIGGABLE
+                    if _isok_map(map_, x - 2, y):
+                        map_.tile_at((x - 2, y)).wall_info &= ~W_NONDIGGABLE
+                elif _isok_map(map_, x + 1, y) and (
+                    map_.tile_at((x + 1, y)).wall_info & W_NONDIGGABLE
+                ):
+                    map_.tile_at((x + 1, y)).wall_info &= ~W_NONDIGGABLE
+                    if _isok_map(map_, x + 2, y):
+                        map_.tile_at((x + 2, y)).wall_info &= ~W_NONDIGGABLE
+    splev.BUGHACK.delarea = (delarea[0], delarea[1], delarea[2], delarea[3])
+
+    # C 533-536: the wallification of the padded box (inside the bughack
+    # box, so the legs are protected)
+    splev.wallification(
+        map_,
+        max(x1 - 2, 1),
+        max(y1 - 2, 0),
+        min(x2 + 2, colno - 1),
+        min(y2 + 2, rowno - 1),
+    )
+
+    # C 538-557: the "rear-most legs" fixup -- the first joint on the top
+    # and on the bottom got a bogus extra connection to the room area.
+    dx1, dy1 = delarea[0], delarea[1]
+    if _isok_map(map_, dx1, dy1) and map_.tile_at((dx1, dy1)).typ in (
+        TerrainType.TLWALL,
+        TerrainType.TRWALL,
+    ):
+        if _isok_map(map_, dx1, dy1 + 1) and (
+            map_.tile_at((dx1, dy1 + 1)).typ == TerrainType.TUWALL
+        ):
+            map_.tile_at((dx1, dy1)).typ = (
+                TerrainType.BRCORNER
+                if map_.tile_at((dx1, dy1)).typ == TerrainType.TLWALL
+                else TerrainType.BLCORNER
+            )
+            map_.tile_at((dx1, dy1 + 1)).typ = TerrainType.HWALL
+            mon = world.monster_at((dx1, dy1))
+            if mon is not None and not mon.is_hero:  # C: m_at (no hero)
+                rloc(world, mon, rng, msg=False)
+
+    dx2, dy2 = delarea[2], delarea[3]
+    if _isok_map(map_, dx2, dy2) and map_.tile_at((dx2, dy2)).typ in (
+        TerrainType.TLWALL,
+        TerrainType.TRWALL,
+    ):
+        if _isok_map(map_, dx2, dy2 - 1) and (
+            map_.tile_at((dx2, dy2 - 1)).typ == TerrainType.TDWALL
+        ):
+            map_.tile_at((dx2, dy2)).typ = (
+                TerrainType.TRCORNER
+                if map_.tile_at((dx2, dy2)).typ == TerrainType.TLWALL
+                else TerrainType.TLCORNER
+            )
+            map_.tile_at((dx2, dy2 - 1)).typ = TerrainType.HWALL
+            mon = world.monster_at((dx2, dy2))
+            if mon is not None and not mon.is_hero:  # C: m_at (no hero)
+                rloc(world, mon, rng, msg=False)
+
+    # C 559-565: reset the boxes (C's "no box" value, the low corner
+    # past the map so within_bounded_area fails on its first test)
+    splev.BUGHACK.inarea = (colno, rowno, 0, 0)
+    splev.BUGHACK.delarea = (colno, rowno, 0, 0)
 
 
 def populate_maze_from_map(world: "World", map_: "Map", frame: Frame, rng: Any) -> None:

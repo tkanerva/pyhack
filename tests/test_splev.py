@@ -331,20 +331,43 @@ def test_fix_wall_spines_leaves_a_free_standing_wall_alone():
 
 
 def test_fix_wall_spines_extends_a_spine_onto_a_gap():
-    # C 278-281's four bits are N << 3 | S << 2 | E << 1 | W.  The wall
-    # at (4, 4) has another wall to its NORTH and an OPEN square to its
-    # SOUTH: the north extension reads locale[0][1] / locale[2][1] (the
-    # north and south neighbours of the pair) and the north one is a
-    # wall but the south one is not, so it EXTENDS -> bits == 8 and
-    # spine_array[8] == VWALL.  (Measured, not derived: a ROOM to the
-    # WEST alone gives bits == 0 -- locale[0][1] is the (x-1, y-1) CORNER
-    # for the N arm, not the west neighbour.)
+    # C 278-281's four bits are N << 3 | S << 2 | E << 1 | W.  locale is
+    # indexed [column][row] (C 266-275): the SOUTH extension of the wall
+    # at (5, 4) reads locale[0][1] / [2][1] (the west and east
+    # neighbours, both walls here) and locale[0][ny] / [2][ny] with
+    # ny = 1 + dy = 2 -- the two SOUTH diagonals.  The west one is a ROOM
+    # (an OPEN square), so the spine EXTENDS -> the S bit (4); the WEST
+    # extension reads its own pair: the east neighbour is a wall and the
+    # south-east diagonal is a wall, but the north-west diagonal is open
+    # STONE==wall_or_stone... so the W bit (1) sits too -> bits == 5 ->
+    # spine_array[5] == TRCORNER.
+    #
+    # Wave 196 RE-GROUNDING: the port's locale used to be built
+    # row-major (locale[row][col]) while C's is [column][row], so this
+    # pin measured the transposed answer.  C's reading of the OLD
+    # scenario (a wall at (4, 4) with a wall north and a ROOM south) is
+    # bits == 0 -- the HWALL is left alone -- which the second half of
+    # this test pins as the control.
     m = _stone_map()
+    _put(m, 5, 4, TerrainType.HWALL)
     _put(m, 4, 4, TerrainType.HWALL)
-    _put(m, 4, 3, TerrainType.HWALL)
+    _put(m, 6, 4, TerrainType.HWALL)
+    _put(m, 5, 5, TerrainType.HWALL)
+    _put(m, 6, 5, TerrainType.HWALL)
     _put(m, 4, 5, TerrainType.ROOM)
     S.fix_wall_spines(m, 1, 0, 11, 7)
-    assert m.tile_at((4, 4)).typ == TerrainType.VWALL
+    # the pre-existing walls are rewritten in the same pass; the pin is
+    # the CENTRE square's own bits (5)
+    assert m.tile_at((5, 4)).typ == TerrainType.TRCORNER
+
+    # the control: C's own "a wall with a wall north and a ROOM south"
+    # gives bits == 0, so the type is LEFT ALONE (C 284)
+    m2 = _stone_map()
+    _put(m2, 4, 4, TerrainType.HWALL)
+    _put(m2, 4, 3, TerrainType.HWALL)
+    _put(m2, 4, 5, TerrainType.ROOM)
+    S.fix_wall_spines(m2, 1, 0, 11, 7)
+    assert m2.tile_at((4, 4)).typ == TerrainType.HWALL
 
 
 def test_wallification_runs_cleanup_then_spines():
@@ -632,7 +655,7 @@ def test_fixup_special_records_the_teleport_destinations_and_clears():
         LevRegion(inarea=(2, 1, 4, 2), delarea=(2, 1, 4, 2), rtype=5),
         LevRegion(inarea=(6, 3, 8, 4), delarea=(6, 3, 8, 4), rtype=6),
     ]
-    S.fixup_special(w, m)
+    S.fixup_special(w, m, _ZeroRng())
     assert m.updest == (2, 1, 4, 2)  # LR_UPTELE
     assert m.dndest == (6, 3, 8, 4)  # LR_DOWNTELE
     assert m.lregions == []
@@ -641,7 +664,7 @@ def test_fixup_special_records_the_teleport_destinations_and_clears():
 def test_fixup_special_leaves_the_destinations_at_c_none_when_there_are_none():
     m = _map()
     w = make_world(map=m)
-    S.fixup_special(w, m)
+    S.fixup_special(w, m, _ZeroRng())
     assert m.updest == (0, 0, 0, 0)
     assert m.dndest == (0, 0, 0, 0)
 

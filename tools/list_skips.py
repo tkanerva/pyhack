@@ -186,7 +186,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     hunger-goal ice-slide identification in-flight-breakage instruments inventory-redraw
     invisibility invisible-state iron-shoes ironbars item-destruction item-drain itemized-pay
     justpicked kicked kicked-location kickstr killed knockback
-    kops lamp-state large-stacks leash leprechauns level-system
+    kops lamp-state large-stacks leaderboard leash leprechauns level-system
     levitation lich-quests lifesaving likes-gems likes_gems lined-up-stand-in
     liquid-namer lit-object livelog lizard loadstone-awareness los-vision
     level-detects luck m2-greedy mail makemon map-display mapseen

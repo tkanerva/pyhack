@@ -60,13 +60,21 @@ The port's shape (PLAN-SPLEV.md §9 -- "the coder must be a value"):
     position, ``flip_visuals``, ``vision_reset``) is NOT ported -- level
     creation is the only caller in this wave, so ``extras`` is False
     throughout and the ``extras``-only arms carry SKIP: rows.
-  - ``fixup_special``'s level-identity half (the water / air level,
-    the medusa statues, the quest / stronghold / baalz / ransacked
-    mines) is NOT ported: the port has one dungeon and no ``u.uz``, so
-    every identity test answers FALSE and only the levregion walk and
-    the ``gn.lregions`` clear are left.  The ``place_lregion`` /
-    ``place_branch`` machinery those arms need is phase 8 (the dungeon
-    topology).
+  - ``fixup_special``'s level-identity half reads C's ``u.uz`` through
+    the topology (``world.uz`` + core.dungeon's predicates, Wave 196):
+    the ``Is_stronghold`` graveyard flag, the Baalzebub arm
+    (core.mkmaze.baalz_fixup) and the Mine Town ``has_town`` flag are
+    LIVE.  The arms that still wait carry SKIP rows: the water / air
+    level's ``setup_waterlevel`` (the Elemental Planes), the medusa
+    leaderboard statues (``mk_tt_object``), the quest cleric's graveyard
+    flag (no role selection) and the ransacked Mines' ``stolen_booty``
+    (the orc gang).  The ``place_lregion`` / ``place_branch`` machinery
+    the LR_BRANCH / LR_PORTAL / LR_UPSTAIR / LR_DOWNSTAIR arms call is
+    phase 8 (the branch stairs).
+  - ``gb.bughack`` (the two Baalzebub boxes the wall passes read) is
+    the one C global the port keeps as a module-level value
+    (``BUGHACK``, C's decl.c 227-229 initial value): baalz_fixup
+    installs the boxes, runs the wallification and resets them.
 
 Divergences (planned, not accidental):
 
@@ -130,6 +138,9 @@ __all__ = [
     "iswall_or_stone",
     "is_solid",
     "extend_spine",
+    "BugHack",
+    "BUGHACK",
+    "within_bounded_area",
     "wall_cleanup",
     "fix_wall_spines",
     "wallification",
@@ -441,6 +452,34 @@ _SPINE_ARRAY = (
 )
 
 
+# C: gb.bughack (decl.h 210, decl.c 227-229) -- the two boxes
+# baalz_fixup (core.mkmaze) installs around Baalzebub's "beetle" so that
+# the wall passes leave its legs alone: wall_cleanup skips the box and
+# fix_wall_spines reads iswall (not iswall_or_stone) inside it.  C's
+# initial value is the "no box" rectangle {COLNO, ROWNO, 0, 0} (its low
+# corner is past the map, so within_bounded_area fails on the first
+# test) -- the same pair baalz_fixup resets them to (mkmaze.c 559-565).
+# The port keeps the pair as one module-level value: the box is read
+# three frames down inside the wall passes, and a parameter would be a
+# lie about C's own shape (the one place a C global IS the right shape).
+@dataclasses.dataclass
+class BugHack:
+    """C: gb.bughack (mkmaze.c 474-566's two boxes)."""
+
+    inarea: Tuple[int, int, int, int] = (80, 21, 0, 0)
+    delarea: Tuple[int, int, int, int] = (80, 21, 0, 0)
+
+
+BUGHACK = BugHack()
+
+
+def within_bounded_area(x: int, y: int, box: Tuple[int, int, int, int]) -> bool:
+    """C: within_bounded_area (dungeon.h 144-145) -- the box test the
+    baalz bughack box and the exclusion zones both read."""
+    x1, y1, x2, y2 = box
+    return x1 <= x <= x2 and y1 <= y <= y2
+
+
 def wall_cleanup(map_: Map, x1: int, y1: int, x2: int, y2: int) -> None:
     """C: wall_cleanup (mkmaze.c 197-225) -- a wall totally surrounded
     by rock becomes rock."""
@@ -450,6 +489,9 @@ def wall_cleanup(map_: Map, x1: int, y1: int, x2: int, y2: int) -> None:
     y2 = min(y2, map_.height - 1)
     for y in range(y1, y2 + 1):
         for x in range(x1, x2 + 1):
+            # C 211-214: the baalz "insect" box is protected from cleanup
+            if within_bounded_area(x, y, BUGHACK.inarea):
+                continue
             typ = map_.tile_at((x, y)).typ
             if not is_wall(typ) or typ == TerrainType.DBWALL:
                 continue
@@ -470,9 +512,12 @@ def fix_wall_spines(map_: Map, x1: int, y1: int, x2: int, y2: int) -> None:
     """C: fix_wall_spines (mkmaze.c 228-287) -- correct the wall types
     so they extend and connect to each other.
 
-    C's ``gb.bughack.inarea`` (the Baalzebub insect legs) swaps the
-    location predicate to ``iswall`` inside that box; the port has no
-    bughack box, so ``iswall_or_stone`` stands for every square.
+    C's ``loc_f`` (261-265): inside the ``gb.bughack.inarea`` box (the
+    Baalzebub insect legs) the location predicate is ``iswall`` -- rock
+    does not count as a wall there, so the beetle's legs keep their
+    shape -- and ``iswall_or_stone`` everywhere else.  ``locale[3][3]``
+    is indexed ``[column][row]`` (C 266-275), the same order
+    ``extend_spine`` reads.
     """
     x1 = max(x1, 0)
     y1 = max(y1, 0)
@@ -483,22 +528,25 @@ def fix_wall_spines(map_: Map, x1: int, y1: int, x2: int, y2: int) -> None:
             typ = map_.tile_at((x, y)).typ
             if not is_wall(typ) or typ == TerrainType.DBWALL:
                 continue
-            # C's locale[3][3] is indexed [column][row]
+            loc_f = (
+                iswall if within_bounded_area(x, y, BUGHACK.inarea) else iswall_or_stone
+            )
+            # C's locale[3][3] is indexed [column][row] (mkmaze.c 266-275)
             locale: List[List[bool]] = [
                 [
-                    iswall_or_stone(map_, x - 1, y - 1),
-                    iswall_or_stone(map_, x, y - 1),
-                    iswall_or_stone(map_, x + 1, y - 1),
+                    loc_f(map_, x - 1, y - 1),
+                    loc_f(map_, x - 1, y),
+                    loc_f(map_, x - 1, y + 1),
                 ],
                 [
-                    iswall_or_stone(map_, x - 1, y),
+                    loc_f(map_, x, y - 1),
                     False,
-                    iswall_or_stone(map_, x + 1, y),
+                    loc_f(map_, x, y + 1),
                 ],
                 [
-                    iswall_or_stone(map_, x - 1, y + 1),
-                    iswall_or_stone(map_, x, y + 1),
-                    iswall_or_stone(map_, x + 1, y + 1),
+                    loc_f(map_, x + 1, y - 1),
+                    loc_f(map_, x + 1, y),
+                    loc_f(map_, x + 1, y + 1),
                 ],
             ]
             bits = (
@@ -975,35 +1023,89 @@ def _merge_region(dst: Selection, src: Selection) -> None:
 # ------------------------------------------------------------
 
 
-def fixup_special(world: World, map_: Map) -> None:
-    """C: fixup_special (mkmaze.c 569-704), the port's subset.
+def fixup_special(world: World, map_: Map, rng: Any) -> None:
+    """C: fixup_special (mkmaze.c 569-704) -- the post-pass fixups the
+    level compiler cannot do: the levregion walk, then the level-identity
+    arms (which read the level's place in the dungeon topology).
 
-    The level-identity half is NOT ported: the port has one dungeon and
-    no ``u.uz``, so ``Is_waterlevel`` / ``Is_airlevel`` /
-    ``Is_medusa_level`` / ``Is_stronghold`` / the quest / the baalz level
-    / the ransacked mines all answer FALSE and their arms are table-dead
-    (the medusa statues need ``mk_tt_object`` + ``u.uz``, phase 8+).
-    What is left is the levregion walk (the port's ``Map.lregions``),
-    which records the teleport destinations for ``goto_level`` and clears
-    the region list afterwards -- C's ``place_lregion`` /
-    ``place_branch`` are phase 8 (the dungeon topology).
+    PORTED (Wave 196): the levregion walk (585-641: the teleport
+    destinations, the port's ``Map.updest`` / ``Map.dndest``); the
+    ``Is_stronghold`` graveyard flag (689-690); the Baalzebub arm
+    (691-693 -> core.mkmaze.baalz_fixup); the Mine Town ``has_town``
+    flag (698-699).
+
+    The identity is C's ``u.uz``: ``world.uz`` (the topology's
+    (dnum, dlevel) pair), read through core.dungeon's predicates --
+    ``Is_medusa_level`` / ``Is_stronghold`` / ``Is_baal_level`` are
+    Lcheck on the level_map proto (core.dungeon.on_special_proto), and
+    ``Is_special`` is the placed sp_levchn record.
+
+    STILL NAMED SKIPS (each carries its ledger row below): the water /
+    air level's ``setup_waterlevel`` (the Elemental Planes are out of
+    scope); the medusa leaderboard statues (need ``mk_tt_object`` +
+    the scoreboard names); the quest cleric's graveyard flag (no role
+    selection); the ransacked Mines' ``stolen_booty`` (the orc gang +
+    migration); the ``place_lregion`` / ``place_branch`` machinery the
+    LR_BRANCH / LR_PORTAL / LR_UPSTAIR / LR_DOWNSTAIR arms call is
+    phase 8 (the branch stairs).
+
+    ``rng`` is C's ``rnd()`` source for the arms that draw (the medusa
+    statues; the baalz arm's ``rloc``).
     """
-    # C: 579-584 -- the water / air level (setup_waterlevel) -- table-dead
-    # C: 585-641 -- the levregion walk: LR_BRANCH / LR_PORTAL /
-    # LR_UPSTAIR / LR_DOWNSTAIR place a lregion (phase 8), LR_TELE /
-    # LR_UPTELE / LR_DOWNTELE record svu.updest / svd.dndest for
-    # goto_level().  The port has no u.uz, so the destinations are
-    # recorded on the level itself (Map.updest / Map.dndest).
+    from . import dungeon
+    from .mkmaze import baalz_fixup  # local: mkmaze imports this module
+
+    # C 579-584: the water / air level -- hero_memory = 0 plus
+    # setup_waterlevel() before place_lregions.
+    # SKIP: mkmaze.c 579-584 — needs sanctum-endgame — the water / air level arm (hero_memory = 0 + setup_waterlevel before place_lregions; the Elemental Planes are PLAN-SPLEV §6 row 13)
+    # C 585-641: the levregion walk.  LR_BRANCH / LR_PORTAL /
+    # LR_UPSTAIR / LR_DOWNSTAIR call place_lregion (phase 8, the branch
+    # stairs); LR_TELE / LR_UPTELE / LR_DOWNTELE record svu.updest /
+    # svd.dndest for goto_level -- the port keeps the pair on the level
+    # itself (Map.updest / Map.dndest).
     for lreg in map_.lregions:
         if lreg.rtype in (4, 5):  # LR_TELE / LR_UPTELE
             map_.updest = lreg.inarea
         elif lreg.rtype in (4, 6):  # LR_TELE / LR_DOWNTELE
             map_.dndest = lreg.inarea
-    # C: 643-646 -- place a dungeon branch if not placed above (phase 8)
-    # C: 648-696 -- the medusa / quest / stronghold / baalz / ransacked
-    # arms (all table-dead: no u.uz)
-    # C: 698-699 -- the Mine Town flag (phase 8: no dungeon topology)
+    # C 643-646: place a dungeon branch if not placed above (phase 8)
+    # C 648-696: the level-identity chain -- C's if / else if order.
+    if dungeon.is_medusa_level(world):
+        # C 649-685: the leaderboard statues in the first room.
+        # SKIP: mkmaze.c 649-685 — needs leaderboard — the medusa leaderboard statues (mk_tt_object's tt_oname + the three statue draws + the stone-resistance rerolls)
+        pass
+    elif _role_is_cleric(world) and dungeon.in_quest(world):
+        # C 686-688: less chance for undead corpses (lured from lower
+        # morgues) -- Role_if(PM_CLERIC) && In_quest.
+        # SKIP: mkmaze.c 686-688 — needs roles — the quest cleric's graveyard flag (Role_if(PM_CLERIC) && In_quest; no role selection)
+        pass
+    elif dungeon.is_stronghold(world):
+        # C 689-690: the castle's graveyard flag
+        map_.flags.graveyard = True
+    elif dungeon.is_baal_level(world):
+        # C 691-693: custom wallify the "beetle" portion of the level
+        baalz_fixup(world, map_, rng)
+    elif world.uz.dnum == world.mines_dnum and world.ransacked:
+        # C 694-696: the Orc town's stolen booty (gr.ransacked is
+        # check_ransacked's "this level is minetn-1")
+        # SKIP: mkmaze.c 694-696 — needs towns — the ransacked Mines' stolen_booty (the orc gang names, migr_booty_item's migration, the orc captain + shiny_orc_stuff)
+        pass
+    # C 698-699: the Mine Town flag
+    sp = dungeon.is_special(world, world.uz)
+    if sp is not None and sp.town:
+        map_.flags.has_town = True
     map_.lregions = []
+
+
+def _role_is_cleric(world: World) -> bool:
+    """C: Role_if(PM_CLERIC) -- the hero's role is the Cleric.
+
+    The port has no role selection yet (the demo hero is a Wizard-
+    flavoured human), so the answer is False -- the named skip at
+    fixup_special's quest-cleric row (mkmaze.c 686-688).  The helper
+    exists so the arm's shape is the C one once the role lands."""
+    del world
+    return False
 
 
 # ------------------------------------------------------------
@@ -1081,7 +1183,7 @@ def load_special(world: World, map_: Map, rng: Any, des: Any) -> None:
     count_level_features(map_)
     if des.solidify:
         solidify_map(map_, des.splev_map)
-    fixup_special(world, map_)
+    fixup_special(world, map_, rng)
     if des.premapped:
         premap_detect(world, map_)
     # C: lspo_finalize_level's own tail (the level_finalize_topology

@@ -767,6 +767,9 @@ class LevelFlags:
     has_barracks: bool = False
     has_temple: bool = False
     has_swamp: bool = False
+    # C: svl.level.flags.has_town (decl.h) -- fixup_special sets it for
+    # the Mine Town levels (mkmaze.c 698-699: Is_special + sp->flags.town)
+    has_town: bool = False
     noteleport: bool = False
     is_maze_lev: bool = False
     is_cavernous_lev: bool = False
@@ -1941,6 +1944,11 @@ class World:
     # call, so the flag is a World field reset by core.mklev.makelevel
     # (C's own reset site) and read by core.mklev.place_branch.
     made_branch: bool = False
+    # C: gr.ransacked (decl.h) -- check_ransacked sets it when the level
+    # being loaded is the Orc town (mkmaze.c 706-711: the mines' minetn-1
+    # "kludge"), and fixup_special reads it for the stolen-booty arm
+    # (694-696).  Nothing sets it yet -- the orc-town wave does.
+    ransacked: bool = False
     # C: fixup_level_locations' dnum constants (dungeon.c 1175-1179:
     # quest_dnum / sokoban_dnum / mines_dnum / tower_dnum /
     # tutorial_dnum) -- resolved by core.dungeon.init_dungeons.  -1
