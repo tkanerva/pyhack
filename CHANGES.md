@@ -5,6 +5,62 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 190: PLAN-SPLEV §6 row 11's second slice -- the Wizard's fake tower (fakewiz1-2) (4003 green + 57 skipped)
+
+**Why:** the remaining Gehennom row-11 files; `fakewiz1` / `fakewiz2`
+are the cheapest (44 lines each, the same 9x9 moat-ring fragment) and
+the first mazegrid + `hell_tweaks` pair.
+
+**What landed:**
+
+- **`core/levels/fakewiz1.py`** / **`fakewiz2.py`** -- the mazegrid
+  shell (`lvlfill_maze_grid` bg="-"), the 9x9 ``center``/``center``
+  fragment (the 28-square ``}`` MOAT ring), the ``bounds2`` protected
+  area (`match("-")` + `getbounds` + `fillrect` through the
+  whole-level frame), the map contents (3 ``region_islev`` levregions
+  + the teleport region + fakewiz1's ``portal`` named wizard3, the
+  east `mazewalk`, fakewiz1's irregular ordinary arrival room, three
+  monsters, four board traps, fakewiz2's ``"`` treasure) and the
+  ``hell_tweaks(protected)`` tail with ``protected = bounds2.negate()
+  | map_sel``.  `core/levels/__init__.py` registers both.
+- **`tests/test_gehennom_fakewiz.py`** -- 16 pins: the registry, the
+  byte-exact fragment, the MEASURED origin (35, 7) through the moat
+  ring, the lregions (inarea / delarea / rname in file order), the
+  irregular room, the post-hell_tweaks terrain counts, the named
+  monsters + the 24-strong maze-fill crowd, the board traps, the
+  treasure, and the protected-area capture (486 points).
+- **Suite:** 4003 passed + 57 skipped (3989 + 14 new + 2 byte-exact
+  skips; the two dat copies were copied to `tests/_dat_tmp/` and moved
+  to `.trash/_dat_tmp_w190/` after the byte-exact gates passed); the
+  fakewiz suite alone with the copies: 16 passed.  mypy / flake8 /
+  black clean.  **Mutation checks: 2 run, 1 caught, 1 MASKED (and a
+  strengthened pin added)** -- the portal `name=None` (caught by the
+  lregion pin), and dropping `| map_sel` from `protected` (SURVIVED the
+  terrain-count pins -- the probe seed's pools never touch the
+  fragment -- so the new `test_fakewiz_protected_area` captures the
+  protected selection and pins 486 = 1680 - 1275 + 81; the mutation
+  now fails it).
+
+**Lessons:**
+
+- **`hell_tweaks` needs the dungeon topology:** it reads `u.depth`
+  (`core.dungeon.depth` -> `world.dungeons[...]`); a bare
+  `make_world` world raises IndexError.  Use the Wave-187 shape:
+  `init_dungeons(w, Rnd(seed))` then `w.uz = DLevel(dnum=<Gehennom>,
+  dlevel=3)`.
+- **`LevRegion.rtype` is an int, not the enum** -- wrap it
+  (`LevelRegionType(r.rtype)`).  And C's ``stair-up`` is
+  ``LR_UPSTAIR = 1`` (the lregion ORDER is the Lua's call order: up,
+  down, branch, tele, portal).
+- **A masked `protected`-area mutation needs a CAPTURE pin:** the
+  terrain-count pins cannot see a wrong ``hell_tweaks`` argument when
+  the seed's pools never land on the difference.  Wrap
+  ``core.nhlib.hell_tweaks`` with ``monkeypatch``, record
+  ``sel.numpoints()`` + ``sel.getpoint(x, y)``, and assert the
+  MEASURED value (486).
+- the mazegrid's ``match("-")`` bounds -> ``fillrect`` is the Wave-187
+  ``_hell2`` shape (whole-level frame, ``cvt_to_abscoord``).
+
 ## Wave 189: PLAN-SPLEV §6 row 11's first slice -- Vlad's Tower (tower1-3) (3989 green + 55 skipped)
 
 **Why:** HANDOFF §5's choice (a): the Gehennom batch.  Thirteen dat

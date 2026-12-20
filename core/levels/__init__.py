@@ -78,6 +78,8 @@ def build_level(world: World, map_: Map, rng: Any, name: str = "bigrm-1") -> Des
         cavgoal,
         cavloca,
         cavstrt,
+        fakewiz1,
+        fakewiz2,
         heafilb,
         heafila,
         heagoal,
