@@ -15,8 +15,8 @@ import pytest
 from conftest import make_map, make_world
 from core import des as D
 from core.makemon import STRAT_WAITFORU
-from core.mondata import name_to_monplus
-from core.monst import FEMALE, MONS, PM_NAMES, def_char_to_monclass
+from core.mondata import name_to_monplus, title_to_mon
+from core.monst import FEMALE, MONS, NEUTRAL, PM_NAMES, def_char_to_monclass
 from core.monst_defs import S_DRAGON, S_GIANT
 from core.objects import OBJECTS, O, ObjClass, def_char_to_objclass
 
@@ -319,6 +319,41 @@ def test_def_char_class_tables():
     assert def_char_to_objclass("~") >= 18  # MAXOCLASSES: not a class glyph
     assert def_char_to_monclass("D") == int(S_DRAGON)
     assert def_char_to_monclass("!") == 61  # MAXMCLASSES
+
+
+def test_title_to_mon_resolves_the_rank_titles():
+    """C: botl.c 367-399 -- the rank-title fallback (the Wave-178
+    port): the first hit wins, the female form is tested after the
+    male, a NULL female form never matches, no hit answers NON_PM."""
+    assert title_to_mon("Warrior")[0] == PM_NAMES.index("valkyrie")
+    # the prefix walk (str_start_is): a partial title still hits
+    assert title_to_mon("warriors")[0] == PM_NAMES.index("valkyrie")
+    assert title_to_mon("CHAMPION")[0] == PM_NAMES.index("valkyrie")
+    assert title_to_mon("Heroine")[0] == PM_NAMES.index("valkyrie")
+    assert title_to_mon("Kunoichi")[0] == PM_NAMES.index("samurai")
+    assert title_to_mon("Digger")[0] == PM_NAMES.index("archeologist")
+    assert title_to_mon("Thief")[0] == PM_NAMES.index("rogue")
+    assert title_to_mon("Shogun")[0] == PM_NAMES.index("samurai")
+    assert title_to_mon("zzz not a title")[0] == -1
+
+
+def test_name_to_monplus_falls_back_to_the_rank_titles():
+    """C: mondata.c 1074-1075 -- the title_to_mon arm of
+    name_to_monplus (the Wave-178 port; C's FIXME 1073: the gender
+    does NOT propagate).
+
+    "warrior" does NOT exercise the fallback: C's mons[] row 381 IS
+    "warrior" (monsters.h 3897, NAM -> pmnames[NEUTRAL]), so the
+    pmnames[] prefix loop answers it FIRST and the title arm never
+    runs (the port's PM_NAMES carries the same row -- the same
+    answer).  The fallback's own pin is a title that is NOT a species
+    name (the Wave-178 measurement: "Warrior" -> 381, "Digger" ->
+    the archeologist)."""
+    i, g = name_to_monplus("warrior")
+    assert i == PM_NAMES.index("warrior")  # C: 381, the pmnames arm
+    assert g == NEUTRAL
+    assert name_to_monplus("Digger")[0] == PM_NAMES.index("archeologist")
+    assert name_to_monplus("zzz not a monster")[0] == -1
 
 
 def test_monster_uses_the_mdata_row_of_the_named_species():

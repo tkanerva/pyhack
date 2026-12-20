@@ -312,7 +312,16 @@ def test_the_ledger_size_is_pinned():
     # (core/levels/bigrm10.py's des.mazewalk call -- C's lspo_mazewalk /
     # walkfrom / fill_empty_maze are the corrmaze walker, phase 9).
     # The token count went UP by ONE: `mazewalk` is new.
-    assert len(skips) == 1689 and len(tokens) == 426 and bad == [], facts
+    # Wave 178 (PLAN-SPLEV phase 7, §6 row 12 part 10: the Valkyrie
+    # quest) CLOSED ONE row: `mondata.c 1074-1075 -- needs roles` (the
+    # title_to_mon fallback of name_to_monplus -- the botl.c 367-399
+    # rank-title walk + the role.c 30-576 rank-title table are ported
+    # in core/mondata.py; the rest of roles[] stays unported and keeps
+    # the STANDING `roles` token for its other rows).  Rows 1689 ->
+    # 1688; the token count stays 426 (the `roles` token's last row
+    # did NOT close -- the des.py 1959-1961 In_mines re-roll and the
+    # invent / pickup / throw / lock rows still carry it).
+    assert len(skips) == 1688 and len(tokens) == 426 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

@@ -1877,6 +1877,231 @@ def _singular_plural(s: str) -> str:
     return s
 
 
+# C: botl.c#title_to_mon (367-399) reads the roles[] rank-title table
+# (role.c 30-576): every role's nine rank titles, each with an optional
+# female form.  The port keeps the TABLE (the title -> mnum pairs, in
+# C's role order -- Rogue precedes Ranger, C's own comment) and the
+# walk; the rest of roles[] (the role selection, the deities, the
+# quest / monster arms) stays unported -- the rank-title half is the
+# only piece name_to_monplus's fallback needs (the Wave-178 port).
+_RoleTitles = Tuple[Tuple[str, str], ...]
+_ROLE_RANK_TITLES: Tuple[Tuple[_RoleTitles, int], ...] = (
+    (
+        (
+            ("Digger", ""),
+            ("Field Worker", ""),
+            ("Investigator", ""),
+            ("Exhumer", ""),
+            ("Excavator", ""),
+            ("Spelunker", ""),
+            ("Speleologist", ""),
+            ("Collector", ""),
+            ("Curator", ""),
+        ),
+        PM_NAMES.index("archeologist"),
+    ),
+    (
+        (
+            ("Plunderer", "Plunderess"),
+            ("Pillager", ""),
+            ("Bandit", ""),
+            ("Brigand", ""),
+            ("Raider", ""),
+            ("Reaver", ""),
+            ("Slayer", ""),
+            ("Chieftain", "Chieftainess"),
+            ("Conqueror", "Conqueress"),
+        ),
+        PM_NAMES.index("barbarian"),
+    ),
+    (
+        (
+            ("Troglodyte", ""),
+            ("Aborigine", ""),
+            ("Wanderer", ""),
+            ("Vagrant", ""),
+            ("Wayfarer", ""),
+            ("Roamer", ""),
+            ("Nomad", ""),
+            ("Rover", ""),
+            ("Pioneer", ""),
+        ),
+        PM_NAMES.index("cave dweller"),
+    ),
+    (
+        (
+            ("Rhizotomist", ""),
+            ("Empiric", ""),
+            ("Embalmer", ""),
+            ("Dresser", ""),
+            ("Medicus ossium", "Medica ossium"),
+            ("Herbalist", ""),
+            ("Magister", "Magistra"),
+            ("Physician", ""),
+            ("Chirurgeon", ""),
+        ),
+        PM_NAMES.index("healer"),
+    ),
+    (
+        (
+            ("Gallant", ""),
+            ("Esquire", ""),
+            ("Bachelor", ""),
+            ("Sergeant", ""),
+            ("Knight", ""),
+            ("Banneret", ""),
+            ("Chevalier", "Chevaliere"),
+            ("Seignieur", "Dame"),
+            ("Paladin", ""),
+        ),
+        PM_NAMES.index("knight"),
+    ),
+    (
+        (
+            ("Candidate", ""),
+            ("Novice", ""),
+            ("Initiate", ""),
+            ("Student of Stones", ""),
+            ("Student of Waters", ""),
+            ("Student of Metals", ""),
+            ("Student of Winds", ""),
+            ("Student of Fire", ""),
+            ("Master", ""),
+        ),
+        PM_NAMES.index("monk"),
+    ),
+    (
+        (
+            ("Aspirant", ""),
+            ("Acolyte", ""),
+            ("Adept", ""),
+            ("Priest", "Priestess"),
+            ("Curate", ""),
+            ("Canon", "Canoness"),
+            ("Lama", ""),
+            ("Patriarch", "Matriarch"),
+            ("High Priest", "High Priestess"),
+        ),
+        PM_NAMES.index("cleric"),  # C: PM_CLERIC
+    ),
+    (
+        (
+            ("Footpad", ""),
+            ("Cutpurse", ""),
+            ("Rogue", ""),
+            ("Pilferer", ""),
+            ("Robber", ""),
+            ("Burglar", ""),
+            ("Filcher", ""),
+            ("Magsman", "Magswoman"),
+            ("Thief", ""),
+        ),
+        PM_NAMES.index("rogue"),
+    ),
+    (
+        (
+            ("Tenderfoot", ""),
+            ("Lookout", ""),
+            ("Trailblazer", ""),
+            ("Reconnoiterer", "Reconnoiteress"),
+            ("Scout", ""),
+            ("Arbalester", ""),
+            ("Archer", ""),
+            ("Sharpshooter", ""),
+            ("Marksman", "Markswoman"),
+        ),
+        PM_NAMES.index("ranger"),
+    ),
+    (
+        (
+            ("Hatamoto", ""),
+            ("Ronin", ""),
+            ("Ninja", "Kunoichi"),
+            ("Joshu", ""),
+            ("Ryoshu", ""),
+            ("Kokushu", ""),
+            ("Daimyo", ""),
+            ("Kuge", ""),
+            ("Shogun", ""),
+        ),
+        PM_NAMES.index("samurai"),
+    ),
+    (
+        (
+            ("Rambler", ""),
+            ("Sightseer", ""),
+            ("Excursionist", ""),
+            ("Peregrinator", "Peregrinatrix"),
+            ("Traveler", ""),
+            ("Journeyer", ""),
+            ("Voyager", ""),
+            ("Explorer", ""),
+            ("Adventurer", ""),
+        ),
+        PM_NAMES.index("tourist"),
+    ),
+    (
+        (
+            ("Stripling", ""),
+            ("Skirmisher", ""),
+            ("Fighter", ""),
+            ("Man-at-arms", "Woman-at-arms"),
+            ("Warrior", ""),
+            ("Swashbuckler", ""),
+            ("Hero", "Heroine"),
+            ("Champion", ""),
+            ("Lord", "Lady"),
+        ),
+        PM_NAMES.index("valkyrie"),
+    ),
+    (
+        (
+            ("Evoker", ""),
+            ("Conjurer", ""),
+            ("Thaumaturge", ""),
+            ("Magician", ""),
+            ("Enchanter", "Enchantress"),
+            ("Sorcerer", "Sorceress"),
+            ("Necromancer", ""),
+            ("Wizard", ""),
+            ("Mage", ""),
+        ),
+        PM_NAMES.index("wizard"),
+    ),
+)
+
+
+def title_to_mon(s: str) -> Tuple[int, int]:
+    """C: botl.c#title_to_mon (367-399) -- the mons[] index a rank
+    title names, plus the title's length (C's *title_length out-param;
+    0 for no match).
+
+    C's walk is C's: every role in order, the nine rank titles in
+    order, the MALE form tested first (``rank[j].m``) then the female
+    (``rank[j].f`` -- a NULL female form never matches), each through
+    ``str_start_is(str, title, TRUE)`` (hacklib.c 213-237: a
+    case-blind prefix test that ALSO matches an EMPTY string -- C's
+    ``!*chkstr`` arm answers TRUE, so a NULL-form title is skipped by
+    C's own ``if (rank[j].f)`` guard before the call).  The first hit
+    wins; no hit answers NON_PM + 0.
+
+    C's FIXME (mondata.c 1073): the gender is NOT propagated -- the
+    answer carries NEUTRAL like C's caller sees.
+    """
+    low = s.lower()
+    for titles, mnum in _ROLE_RANK_TITLES:
+        for male, female in titles:
+            for title in (male, female):
+                if not title:
+                    continue  # C: the NULL-form guard (role.c's 0)
+                if low.startswith(title.lower()):
+                    # C: title_length = Strlen(rank[j].m) -- the FULL
+                    # title's length, even for a partial (prefix) hit
+                    # (the remainder_p callers rely on it).
+                    return mnum, len(title)
+    return NON_PM, 0
+
+
 def name_to_monplus(in_str: str, gender_name_var: int = NEUTRAL) -> Tuple[int, int]:
     """C: mondata.c#name_to_monplus (892-1085) -- the monster type a
     user-supplied string names, plus the gender the name hints at.
@@ -1886,9 +2111,10 @@ def name_to_monplus(in_str: str, gender_name_var: int = NEUTRAL) -> Tuple[int, i
     order is C's: strip a leading article, singularize a plural, try
     the alternate-spelling table, then the longest pmnames[] prefix
     (the trailing "s" / "'s" / "es" rules included), then
-    title_to_mon.
+    title_to_mon (botl.c 367-399 -- the roles[] rank-title fallback,
+    ported in Wave 178; C's FIXME 1073: the gender is NOT
+    propagated).
 
-    SKIP: mondata.c 1074-1075 — needs roles — the title_to_mon fallback (the rank-title table is not ported; an unmatched string answers NON_PM)
     """
     s = in_str
     if s.startswith("a "):
@@ -1940,6 +2166,13 @@ def name_to_monplus(in_str: str, gender_name_var: int = NEUTRAL) -> Tuple[int, i
         if exact:
             break
 
+    if mntmp == NON_PM:
+        # C: 1074-1075 -- the rank-title fallback (the FIXME 1073: the
+        # gender does NOT propagate; the port's title_to_mon answers
+        # (mnum, len) -- the length is C's *title_length, used by the
+        # remainder_p callers this port does not carry).
+        mntmp, _tlen = title_to_mon(s)
+
     if matchgend != -1:
         # C: 1081 -- a neuter name match must not override a gender the
         # caller already named (the -1 sentinel is C's "unspecified")
@@ -1957,6 +2190,7 @@ def name_to_mon(in_str: str, gender_name_var: int = NEUTRAL) -> Tuple[int, int]:
 __all__ = [
     "name_to_mon",
     "name_to_monplus",
+    "title_to_mon",
     "MonVitals",
     "MonState",
     "mons",

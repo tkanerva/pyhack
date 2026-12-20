@@ -132,6 +132,11 @@ def build_level(world: World, map_: Map, rng: Any, name: str = "bigrm-1") -> Des
         tut1,
         tut2,
         valley,
+        valfila,
+        valfilb,
+        valgoal,
+        valloca,
+        valstrt,
     )
 
     program = LEVELS.get(name)

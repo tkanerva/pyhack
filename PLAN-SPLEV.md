@@ -16,17 +16,20 @@ first) is IN PROGRESS -- rows 1-10 LANDED through Wave 166 (`bigrm-1 …
 PARTIALLY LANDED through Wave 167 (`valley` + `sanctum` -- the two
 solidfill-shaped files; the other nine need the mazegrid init +
 mazewalk + hell_tweaks, a phase-0/9 wave); row 12 (the Quest) is
-PARTIALLY LANDED through Wave 177 (the Healer role's five programs
+PARTIALLY LANDED through Wave 178 (the Healer role's five programs
 `Hea-strt` … `Hea-goal`, the Archeologist's `Arc-strt` … `Arc-goal`,
 the Barbarian's `Bar-strt` … `Bar-goal`, the Caveman's `Cav-strt` …
 `Cav-goal`, the Knight's `Kni-strt` … `Kni-goal`, the Monk's
 `Mon-strt` … `Mon-goal`, the Priest's `Pri-strt` … `Pri-goal`, the
-Rogue's `Rog-strt` … `Rog-goal` and the Samurai's `Sam-strt` …
-`Sam-goal`; the Knight's
+Rogue's `Rog-strt` … `Rog-goal`, the Samurai's `Sam-strt` …
+`Sam-goal` and the Valkyrie's `Val-strt` … `Val-goal`; the Knight's
 `des.monster({id="knight"})` guards ported the create_monster
 mk_mplayer arm as `core/mplayer.py` -- the Samurai's ninja / samurai
-rows hit the same arm; the other four roles are the same shapes with
-different fragments / leaders / crowds).**
+rows hit the same arm; the Valkyrie's wave closed the
+`title_to_mon` SKIP (`core/mondata.py` -- the botl.c 367-399
+rank-title walk + the role.c rank-title table); the other three roles
+(Ran- / Tou- / Wiz-) are the same shapes with different fragments /
+leaders / crowds).**
 Table.txt row 8, the one `XL`.
 This is the end-game of level work: the Big Room, the Gnomish Mines and
 their town, Sokoban, Medusa, the Castle, Gehennom, the Quest. It is a

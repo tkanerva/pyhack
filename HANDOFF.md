@@ -13,103 +13,95 @@ still bind.
 
 ## 2. Status
 
-**Wave 177 (PLAN-SPLEV PHASE 7, §6 ROW 12 PART 9: THE QUEST -- THE
-SAMURAI ROLE): LANDED.**  Five level programs --
-`core/levels/samstrt.py` / `samloca.py` / `samgoal.py` / `samfila.py`
-/ `samfilb.py`, registered under `Sam-strt` … `Sam-goal`.
+**Wave 178 (PLAN-SPLEV PHASE 7, §6 ROW 12 PART 10: THE QUEST -- THE
+VALKYRIE ROLE): LANDED.**  Five level programs --
+`core/levels/valstrt.py` / `valloca.py` / `valgoal.py` / `valfila.py`
+/ `valfilb.py`, registered under `Val-strt` … `Val-goal`.
 
-- `samstrt.py`: the single solidfill init (NO double init), the 76x20
-  fragment (origin **(3,1)** MEASURED), the lit + throne (`filled=2`)
-  region rows (the COURT room record with needfill 2), the branch
-  levregion, the ten doors (the dat's rows assume the pre-map state:
-  only FOUR locked + TEN door squares become measurable -- the
-  Wave-176 lesson), Lord Sato (splint mail spe 5 + katana spe 4, the
-  `eroded=-1` / `buc="not-cursed"` fields) with his treasure CHEST,
-  the eight roshi guards, the whole-fragment non_diggable wall, the
-  six random traps and the thirteen-row siege (nine `peaceful=0`
-  ninjas -- the PLAYER-TYPE rows through `mk_mplayer`, four wolves,
-  one closing stalker).
-- `samloca.py`: the single solidfill init, the 76x20 fragment (origin
-  (3,1)), the twenty-four doors (all become door squares: sixteen
-  locked + twenty-four door squares), the pinned up / down stairs,
-  the thirty-two coordinate-pinned random-class objects (eight `*` +
-  eight `[` + eight `)` + eight `(` -- the dat's `id = "["` STRING
-  form passes `id=ch`, NOT `class_=ch`), the six random traps, the
-  eighteen-row ninja / wolf / 'd' siege, the nine closing stalkers
-  and the six positional `peaceful=0` samurai courtyard guards (the
-  mk_mplayer arm).
-- `samgoal.py`: the single solidfill init, the 52x20 SPACE-PADDED
-  fragment (origin **(15,1)** MEASURED -- the `ljust(52)` re-padding
-  shape), the unlit whole-fragment region (the SEEDED lit count: 0 at
-  b"probe", 717 at b"a" -- the `litstate_rnd` draw BEFORE the region's
-  own writes), the four closed doors, the `math.random(1, #place)`-
-  picked up stair (BOTH seeds pick place[0] -> (17,12) -- the
-  two-seed guard), the three `math.random`-picked ring-wall holes,
-  the whole-fragment non_diggable wall, the Tsurugi of Muramasa (a
-  blessed +0 tsurugi; the `name=` is C's oname -- the standing named
-  skip) + the fourteen random objects, the three pinned bear traps +
-  the six random traps and the twenty-six-monster crowd (Ashikaga
-  Takauji, five `peaceful=0` samurai + five `peaceful=0` ninjas --
-  BOTH the mk_mplayer arm, four wolves, the two 'd' rows (the SEEDED
-  draws land on a fox + a jackal -- BOTH DOG class), nine stalkers;
-  the coordinate-less rows' position lists pinned for BOTH seeds).
-- `samfila.py`: the DOUBLE `level_init` (the first solidfill dropped
-  with a note; the mines init `bg="P"` smoothed / joined / walled
-  with NO `lit` field -- C's BOOL_RANDOM -> rn2(2), the Cav-fila
-  shape; the seeded roll is 0 -- the whole level UNLIT), the
-  coordinate-less stairs, the nine random objects, the four traps and
-  the seven-monster crowd (the 'd' row's SEEDED jackal + five wolves
-  + one stalker).
-- `samfilb.py`: the single solidfill init + the 60x16 SPACE-PADDED
-  fragment (origin **(11,3)** MEASURED -- the `ljust(60)`
-  re-padding), the unlit fragment region, the four closed doors (all
-  eight squares), the coordinate-less stairs, the nine random
-  objects, the four traps and the eight-monster crowd (the 'd' row's
-  SEEDED jackal + four wolves + three stalkers).
-- **The ninja / samurai PLAYER-TYPE rows** (`{id = "ninja",
-  peaceful=0}` / `{id = "samurai", peaceful=0}`) are INSIDE the
-  port's archeologist..wizard range (PM_NINJA / PM_SAMURAI), so C's
-  create_monster mk_mplayer arm (sp_lev.c 1985-1986) runs for them --
-  the Wave-173 port's first non-knight use; the observable pins are
-  the m_lev / hp pair, the equipment inventory and the `peaceful=0`.
-- Tests: NEW `tests/test_quest_sam.py` -- 34 pins (+4 byte-exact
-  gates).  Suite **3782 green + 29 skipped**; mypy clean (313
-  files); flake8 + black clean; ledger UNCHANGED (no new skips).
-- Mutation checks (9 run, 7 caught, 2 masked-and-recorded): the
-  throne needfill; the leader's katana spe; the chest square; the
-  tsurugi's `buc`; the pinned board-trap squares; the filb region's
-  lit/unlit arm; the fila mines init's `lit=1` (the no-`lit`-field
-  lesson).  MASKED (recorded): (1) the explicit `peaceful=0` on the
-  ninja / samurai rows -- mk_mplayer sets `mpeaceful = 0` itself and
-  the rows' species are always-hostile, so dropping it changes
-  nothing (the Wave-171 masked lesson, now on the mk_mplayer arm);
-  (2) the samfilb door rows -- the four closed door squares carry NO
-  observable bit (a closed door's mask is 0), so the door-square-count
-  pin cannot see a dropped row; (3) the samloca object rows' ORDER --
-  every random draw's `get_location` walks the same open squares, so
-  the thirty-two seeded squares are a SET the order cannot change
-  (a DROPPED row IS caught by the count pin).
+- `valstrt.py`: the single solidfill init (`fg="I"`), the ICE-POOL
+  machinery (the thirteen random `pools:set()` seeds -- C's
+  `l_selection_setpoint` argc==0 arm, one random ANY_LOC point each --
+  + the three `selection.grow` picks; the "random" grow draws
+  `random_wdir`'s `rn2(4)` BEFORE its (empty) scan), the `grow("all")`
+  "P" ring + the "L" lava writes (BOTH unobservable -- the solidfill
+  init runs after and overwrites; the masked fact recorded at the
+  site), the 76x20 fragment (origin **(3,1)** MEASURED), the lit
+  whole-fragment area, the branch levregion (the single square
+  (69,18)), the down stair, the FOUNTAIN feature, the two locked doors
+  (both fragment door squares, both carry LOCKED), the Norn (banded
+  mail spe 5 + long sword spe 4) with her treasure CHEST, the eight
+  warrior guards (C's mons[] row 381 -- a S_HUMAN species named
+  "warrior"; the pmnames[] arm answers it, NOT the rank-title
+  fallback), the 18x7 non_diggable area (126 squares), the six random
+  fire traps and the twelve-row siege (ten fire ants + two positional
+  `peaceful=0` fire giants).
+- `valloca.py`: the DOUBLE init (the first solidfill dropped with a
+  note; the mines `bg="I"` / `joined=false` / `lit=1` /
+  `walled=false`), the 40x13 fragment (origin **(21,5)** MEASURED --
+  the EVEN-ystart odd-bump), the pinned up / down stairs (the off-map
+  up stair lands clamped at (69,19)), the whole-fragment non_diggable
+  wall (520 squares), the fifteen random objects, the six traps and
+  the crowd (the seventeen fire ants, the `"a"` row's SEEDED soldier
+  ant -- ANT class, the two `{class="H"}` rows' SEEDED stone giants --
+  GIANT class, the nine `peaceful=0` fire giants -- the explicit field
+  MASKED).
+- `valgoal.py`: the DOUBLE init (the mines `bg="L"` / `joined=true` /
+  `lit=1`), the 35x17 fragment (origin **(23,3)** MEASURED), the
+  `replace_terrain` clearing (the off-map up stair's room: the
+  region's LAVAPOOL squares each roll `rn2(100) < 50` and become ROOM
+  -- the seeded clearing differs between the two seeds, both 15
+  squares), the up stair (68,13), the whole-fragment non_diggable wall
+  (595 squares), the TWO drawbridge rows (the southern
+  `percent(75)`-gated; the seeded states: b"probe" BOTH OPEN, b"a"
+  BOTH CLOSED), the Orb of Fate (a blessed +5 crystal ball; the
+  `name=` is C's oname -- the standing named skip) + the fourteen
+  random objects, the two pinned bear traps + the random traps (the
+  seeded draws rolled ONE MORE fire trap) and the crowd (Lord Surtur
+  -- a GIANT-class species the mlet count sees -- the five fire ants,
+  the two `"a"` rows' SEEDED giant ant + killer bee, the ten
+  positional fire giants + two random, the closing `{class="H"}`
+  row's SEEDED stone giant).
+- `valfila.py` / `valfilb.py`: the DOUBLE-init mines fillers
+  (`bg="I"` / `bg="L"`, `lit=1`), the coordinate-less stairs, the nine
+  / eleven random objects, the seven-monster crowds (the `"a"` row's
+  SEEDED giant ant + the `peaceful=0` fire giants) and the seven
+  traps.
+- **`title_to_mon` PORTED** (`core/mondata.py`): C's botl.c 367-399
+  rank-title walk + the role.c 30-576 rank-title TABLE (the thirteen
+  roles x nine titles, the female forms included) close the standing
+  SKIP `mondata.c 1074-1075 -- needs roles` (the ledger 1689 -> 1688;
+  the `roles` token stays -- its other rows are live).  C's FIXME
+  1073 kept: the title's gender does NOT propagate.  The unit pins
+  live in `tests/test_des_monster.py` (the fallback's own pin is a
+  title that is NOT a species name; "warrior" itself resolves through
+  the pmnames[] arm to C's row 381).
+- Tests: NEW `tests/test_quest_val.py` -- 32 pins (+4 byte-exact
+  gates).  Suite **3816 green + 29 skipped**; mypy clean (319 files);
+  flake8 + black clean; ledger 1688 rows / 426 tokens.
+- Mutation checks (8 run, 6 caught, 2 masked-and-recorded): the
+  `title_to_mon` fallback; the Val-goal drawbridge states; the
+  `replace_terrain` clearing; the Norn inventory callback; the valloca
+  "H" row; the valfila "a" row.  MASKED (recorded): (1) the Val-strt
+  "P" ring write -- the solidfill init runs after and overwrites every
+  square (C's own order leaves the same nothing); (2) the explicit
+  `peaceful=0` on the fire-giant rows -- the fire giant is
+  peace-incapable (the Wave-171 / 177 lesson).
 
-**Waves 168-176 (the Healer, Archeologist, Barbarian, Caveman, Knight,
-Monk, Priest, Rogue roles): LANDED** -- see CHANGES.md (the Knight
-wave also ported `core/mplayer.py`, the create_monster mk_mplayer
-arm; the Monk wave fixed `Selection.negate`'s bounds recalc; the
-Rogue wave added the nhlib `shuffle` / `math.random(a,b)` / `d()`
-adapters + the `region_islev` levregion).
+**Waves 168-177 (the Healer, Archeologist, Barbarian, Caveman, Knight,
+Monk, Priest, Rogue, Samurai roles): LANDED** -- see CHANGES.md (the
+Knight wave also ported `core/mplayer.py`, the create_monster
+mk_mplayer arm; the Monk wave fixed `Selection.negate`'s bounds
+recalc; the Rogue wave added the nhlib `shuffle` / `math.random(a,b)`
+/ `d()` adapters + the `region_islev` levregion).
 
-**Row 12 is NOT complete**: the remaining four roles' twenty dat
-files (`Ran-` `Tou-` `Val-` `Wiz-`) are the same five shapes with
-different fragments / leaders / crowds.  The per-role quirks still
-unported (surveyed): **Ran-strt's** `halign/valign` table-form map;
-**Wiz-strt's** two `replace_terrain` cloud gates; **Tou-strt's**
-`name=` / `male=` / `female=` / `keep_default_invent=false` monster
-arms + the `historic=1` statues; **Val-strt's** ice-pool
-`selection.grow` machinery (`pools:set()` x13 + the west/north/random
-grows + the `terrain(pools:grow("all"), "P")` lava ring -- the
-`icedpools` flag); **Val-goal's** `replace_terrain` percent-gate
-(`chance=50`, fromterrain/toterrain) + the two drawbridge rows + the
-Orb of Fate; the `-loca` / `-goal` files' `name=` personal object
-names (the standing oname skip).
+**Row 12 is NOT complete**: the remaining three roles' fifteen dat
+files (`Ran-` `Tou-` `Wiz-`) are the same five shapes with different
+fragments / leaders / crowds.  The per-role quirks still unported
+(surveyed): **Ran-strt's** `halign/valign` table-form map; **Wiz-strt's**
+two `replace_terrain` cloud gates; **Tou-strt's** `name=` / `male=` /
+`female=` / `keep_default_invent=false` monster arms + the
+`historic=1` statues; the `-loca` / `-goal` files' `name=` personal
+object names (the standing oname skip).
 
 **Wave 167 (PLAN-SPLEV PHASE 7, §6 ROW 11 PART 1: GEHENNOOM --
 valley + sanctum): LANDED** -- see CHANGES.md's wave-167 entry; the
@@ -130,57 +122,56 @@ irregular rooms), `soko11.py` (the reward tail / place selection),
 `core/levels/oracle.py` (subroom / contents-callback / init-free) +
 `bigrm1.py` (fragment) + `tut1.py` (engraving / pinned coordinates) +
 `minetn2.py` (room stack); the shop stocking tail lives in
-`core/des.py`'s `finalize_level`.  Waves 149-161 are in CHANGES.md
-too.
+`core/des.py`'s `finalize_level`.  Waves 149-161 are in CHANGES.md too.
 
 **Known gap (NOT a ledger row -- pre-existing, no `needs` token fits):**
 `doread`'s generic confused-reader line (C read.c 628-634, "Being
 confused, you mispronounce the magic words...") is not printed by
 `read_scroll` at all -- for ANY scroll.  Fixing it touches every
-existing confused-scroll test's event list; it wants its own small wave
-+ a new `needs` token (add it to `KNOWN_NEED_TOKENS` + the pinned
+existing confused-scroll test's event list; it wants its own small
+wave + a new `needs` token (add it to `KNOWN_NEED_TOKENS` + the pinned
 count).
 
-**Now: 3782 green + 29 skipped; mypy clean (313 files); flake8 + black
-clean; ledger 1689 rows / 426 tokens.**
+**Now: 3816 green + 29 skipped; mypy clean (319 files); flake8 + black
+clean; ledger 1688 rows / 426 tokens.**
 
 ## 3. Files to read first (for the next wave)
 
-1. **The next wave is PLAN-SPLEV phase 7, §6 row 12 PART 10 -- THE
-   QUEST, the next role (the Valkyrie: `Val-strt.lua` … `Val-goal.lua`).**
+1. **The next wave is PLAN-SPLEV phase 7, §6 row 12 PART 11 -- THE
+   QUEST, the next role (the Ranger: `Ran-strt.lua` … `Ran-goal.lua`).**
    Read the role's five dat files FIRST (they are NOT yet surveyed --
    the survey in §2's row-12 paragraph is the starting point), then
    the templates:
-   `core/levels/samstrt.py` / `samloca.py` / `samgoal.py` / `samfila.py`
-   / `samfilb.py` (the Wave-177 quest shapes -- the single-init -strt /
-   -loca / -goal + the `ljust` space-padded fragments + the ninja /
-   samurai mk_mplayer rows are the newest),
-   `core/levels/rogstrt.py` / `rogloca.py` / `rogoal.py` / `rogfila.py`
-   / `rogfilb.py` (the Wave-176 quest shapes -- the single-init -loca /
-   -goal + the `region_islev` levregion + the nhlib `shuffle` /
-   `math.random(a,b)` / `d()` adapters),
+   `core/levels/valstrt.py` / `valloca.py` / `valgoal.py` /
+   `valfila.py` / `valfilb.py` (the Wave-178 quest shapes -- the
+   single-init -strt + the DOUBLE-init -loca / -goal / -fila / -filb,
+   the ice-pool `selection.grow` machinery, the `replace_terrain`
+   percent gate + the drawbridge rows),
+   `core/levels/samstrt.py` / `samloca.py` / `samgoal.py` /
+   `samfila.py` / `samfilb.py` (the Wave-177 quest shapes),
+   `core/levels/rogstrt.py` / `rogloca.py` / `rogoal.py` /
+   `rogfila.py` / `rogfilb.py` (the Wave-176 quest shapes),
    `pristrt.py` / `priloca.py` / `prigoal.py` / `prifila.py` /
-   `prifilb.py` (the Wave-175 quest shapes -- the -loca
-   morgue/irregular-temple rows + the off-map up stair + the
-   mk_roamer stand-in), `monstrt.py` / `monloca.py` / `mongoal.py` /
-   `monfila.py` / `monfilb.py` (the Wave-174 quest shapes),
-   `knistrt.py` / `kniloca.py` / `knigoal.py` (Wave 173) +
-   `core/mplayer.py` (the mk_mplayer port), `cavstrt.py` /
-   `cavloca.py` / `cavgoal.py` (Wave 172), `barstrt.py` / `barloca.py`
-   / `bargoal.py` (Wave 171), `arcstrt.py` / `arcloca.py` / `arcgoal.py`
-   (Wave 169) + `heastrt.py` / `healoca.py` / `heagoal.py` (Wave 168),
+   `prifilb.py` (the Wave-175 quest shapes), `monstrt.py` /
+   `monloca.py` / `mongoal.py` (Wave 174), `knistrt.py` /
+   `kniloca.py` / `knigoal.py` (Wave 173) + `core/mplayer.py` (the
+   mk_mplayer port), `cavstrt.py` / `cavloca.py` / `cavgoal.py`
+   (Wave 172), `barstrt.py` / `barloca.py` / `bargoal.py` (Wave 171),
+   `arcstrt.py` / `arcloca.py` / `arcgoal.py` (Wave 169) +
+   `heastrt.py` / `healoca.py` / `heagoal.py` (Wave 168),
    `arcfila.py` / `arcfilb.py` (the room-block fillers -- NO
    `level_init`), `valley.py` / `sanctum.py` (the Wave-167 solidfill
    shape), `knox.py` (the percent gates + the irregular rooms),
    `soko11.py` (the place selection), `oracle.py` (the contents
    callback).  `core/des.py` and `core/splev.py` are the machinery
-   every program calls.  The Valkyrie's OWN machinery is NOT yet
+   every program calls.  The Ran- role's OWN machinery is NOT yet
    surveyed -- read the five dat files first (§2's row-12 paragraph
-   names the ice-pool / `replace_terrain` / drawbridge quirks).
-   The SURVEYED standing skips that may surface: the `-loca` /
-   `-goal` files' `name=` personal object names (the standing oname
-   skip), the `appear_as` arm (the standing mimic skip, des.py) and
-   the `des.feature` row (Val-strt's fountain -- NOT yet surveyed).
+   names the `halign/valign` table-form map quirk).  The SURVEYED
+   standing skips that may surface: the `-loca` / `-goal` files'
+   `name=` personal object names (the standing oname skip), the
+   `appear_as` arm (the standing mimic skip, des.py) and the
+   `historic=1` / `keep_default_invent` monster arms (Tou-'s, if the
+   wave reaches them).
 2. **The C clone is at `NetHack/src` relative to the workspace root**
    (`/Users/topik/llm_workspace/NetHack/src`); `rust__read_source_lines`
    takes workspace-relative paths and rejects `../NetHack/...`.  Never
@@ -202,8 +193,8 @@ clean; ledger 1689 rows / 426 tokens.**
    fits.  A new token goes in `KNOWN_NEED_TOKENS`; a token whose last
    row closes goes to `LANDED_SYSTEMS` (keyed by token) and out of
    `KNOWN_NEED_TOKENS` in the SAME commit (the drift tripwire fails on
-   either half).  Survey wordings: `named skip` / `dropped|STUB|needs` /
-   `unported|deferred|reduces to|dead`.
+   either half).  Survey wordings: `named skip` / `dropped|STUB|needs`
+   / `unported|deferred|reduces to|dead`.
 4. **The mutation-check discipline (§4) applies to every new gate**:
    neuter it, run the keyword, restore, re-run.  Run the WHOLE new
    suite's keyword for the check, and finish with the no-paths
@@ -213,7 +204,7 @@ clean; ledger 1689 rows / 426 tokens.**
 5. (Historical) The polymorph-adjacent templates of Waves 134-141
    (weight_cap / concealment / dogfood / re-read / gated-delegate
    shapes) were for the now-DONE polymorph queue -- see CHANGES.md if a
-   future arm ever needs them.
+   future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
 
@@ -735,6 +726,58 @@ clean; ledger 1689 rows / 426 tokens.**
   `del_islev` when no exclude is given); the port's `des.levregion`
   already carries the flags -- pass them through verbatim.
 
+- **The ice-pool dat shape (Wave 178, Val-strt):** C's bare
+  `pools:set()` is `l_selection_setpoint`'s argc==0 arm (nhlsel.c
+  167-196) -- a NEW selection with ONE RANDOM point (the (-1,-1) arm
+  packs SP_COORD_PACK_RANDOM; get_location_coord draws a random ANY_LOC
+  square).  The three `selection.grow(sel, dir)` picks are the FUNCTION
+  form (l_selection_grow clones arg 1); an EMPTY selection's west /
+  north grow adds NOTHING (the bounds sentinel answers the whole map,
+  the neighbour scan finds no point) and the "random" grow draws
+  random_wdir's rn2(4) BEFORE the (still empty) scan.  The "P" / "L"
+  terrain writes that FOLLOW are UNOBSERVABLE when a solidfill
+  `level_init` runs after them (the whole map is overwritten -- C's own
+  order leaves the same nothing; the masked mutation recorded at the
+  site).
+
+- **The `-loca` / `-goal` / `-fila` / `-filb` files of the Valkyrie DO
+  carry the double init (Wave 178):** the single-init lesson is
+  per-FILE, never per-role (the Wave-176 rule, re-confirmed: the
+  Rogue's -loca / -goal carry NO second init, the Valkyrie's all four
+  do -- read each dat file's own init calls).
+
+- **The `title_to_mon` fallback is ported (Wave 178):** C's
+  `name_to_monplus` answers an unmatched string through the roles[]
+  rank-title table (botl.c 367-399 + role.c 30-576, ported in
+  `core/mondata.py` -- the SKIP mondata.c 1074-1075 closed).  C's
+  FIXME 1073 kept: the title's gender does NOT propagate.  NOTE:
+  "warrior" itself is NOT a title-only name -- C's mons[] row 381 IS
+  "warrior" (monsters.h 3897, NAM -> pmnames[NEUTRAL]), so the
+  pmnames[] prefix loop answers it FIRST and the title arm never runs
+  (the port's PM_NAMES carries the same row).  A rank-title pin must
+  use a title that is NOT a species name ("Digger" -> the
+  archeologist).
+
+- **A class-glyph row's SEEDED species can share the class with the
+  named rows (Wave 178):** the `"a"` rows' draws landed on a soldier
+  ant / giant ant / killer bee (ANT class, alongside the fire ants)
+  and the `{class="H"}` rows on stone giants (GIANT class, alongside
+  the fire giants); Lord Surtur is himself GIANT class, so a GIANT
+  mlet count sees him too.  Pin the SEEDED name lists, not the row
+  counts (the Wave-175 lesson, re-confirmed).
+
+- **The `replace_terrain` clearing's seeded shape differs between
+  seeds but can COINCIDE in count (Wave 178, Val-goal):** the
+  region's LAVAPOOL squares each roll `rn2(100) < chance` -- the
+  seeded clearing was 15 ROOM squares for BOTH seeds (a different
+  square SET each).  A count-only pin cannot see a re-rolled set;
+  pin the SET (the position list) for the boundary seeds.
+
+- **The explicit `peaceful=0` on a fire-giant row is MASKED (Wave
+  178):** the fire giant is peace-incapable, so dropping the field
+  changes nothing (the Wave-171 / 177 lesson, now on the fire-giant
+  rows -- keep the field, expect the mutation to survive).
+
 **Tooling (this environment)**
 
 - **`mypy_check__run_python` reads and writes workspace files**
@@ -898,40 +941,41 @@ clean; ledger 1689 rows / 426 tokens.**
 
 ## 5. Next steps
 
-**THE NEXT WAVE IS PLAN-SPLEV PHASE 7, §6 ROW 12 PART 10 -- THE QUEST,
-THE NEXT ROLE (the Valkyrie: `Val-strt.lua` … `Val-goal.lua`).**
+**THE NEXT WAVE IS PLAN-SPLEV PHASE 7, §6 ROW 12 PART 11 -- THE QUEST,
+THE NEXT ROLE (the Ranger: `Ran-strt.lua` … `Ran-goal.lua`).**
 The Healer (Wave 168), the Archeologist (Wave 169), the Barbarian
 (Wave 171), the Caveman (Wave 172), the Knight (Wave 173), the Monk
-(Wave 174), the Priest (Wave 175), the Rogue (Wave 176) and the
-Samurai (Wave 177) are the shape-setters; the remaining four roles
-are the same five shapes with different fragments / leaders / crowds.
-The templates are
-`core/levels/samstrt.py` / `samloca.py` / `samgoal.py` / `samfila.py`
-/ `samfilb.py` (the Wave-177 quest shapes -- the single-init -strt /
--loca / -goal, the `ljust` space-padded fragments, the ninja / samurai
-mk_mplayer rows and the masked closed-door / object-order facts are
-the newest), `core/levels/rogstrt.py` / `rogloca.py` / `rogoal.py` /
-`rogfila.py` / `rogfilb.py` (the Wave-176 quest shapes -- the
-single-init -loca / -goal, the `region_islev` stair-up levregion, the
-nhlib `shuffle` / `math.random(a,b)` / `d()` adapters and the
-duplicate-door-row fact), then `pristrt.py` / `priloca.py` /
-`prigoal.py` /
-`prifila.py` / `prifilb.py` (Wave 175), `monstrt.py` / `monloca.py` /
-`mongoal.py` (Wave 174), `knistrt.py` / `kniloca.py` / `knigoal.py`
-(Wave 173) + `core/mplayer.py` (the mk_mplayer port), `cavstrt.py` /
-`cavloca.py` / `cavgoal.py` (Wave 172), `barstrt.py` / `barloca.py` /
-`bargoal.py` (Wave 171), `arcstrt.py` / `arcloca.py` / `arcgoal.py`
-(Wave 169) + `heastrt.py` / `healoca.py` / `heagoal.py` (Wave 168),
-`arcfila.py` / `arcfilb.py` (the room-block fillers -- NO
-`level_init`), `valley.py` / `sanctum.py` (the Wave-167 solidfill
-shape), `knox.py` (the percent gates + the irregular rooms),
-`soko11.py` (the place selection), `oracle.py` (the contents
-callback).  `core/des.py` and `core/splev.py` are the machinery every
-program calls.  `@register("<stem>")` keeps the dat stem VERBATIM
-(`Val-strt`); the module name drops the hyphen (`valstrt.py`, the
-soko rule).  The Valkyrie's OWN machinery is NOT yet surveyed -- read
-the five dat files first (HANDOFF §3 item 1; §2's row-12 paragraph
-names the ice-pool / `replace_terrain` / drawbridge quirks).
+(Wave 174), the Priest (Wave 175), the Rogue (Wave 176), the Samurai
+(Wave 177) and the Valkyrie (Wave 178) are the shape-setters; the
+remaining three roles are the same five shapes with different
+fragments / leaders / crowds.  The templates are
+`core/levels/valstrt.py` / `valloca.py` / `valgoal.py` / `valfila.py`
+/ `valfilb.py` (the Wave-178 quest shapes -- the single-init -strt +
+the DOUBLE-init -loca / -goal / -fila / -filb, the ice-pool
+`selection.grow` machinery, the `replace_terrain` percent gate + the
+drawbridge rows and the masked "P"-ring / fire-giant-peaceful facts
+are the newest), `core/levels/samstrt.py` / `samloca.py` /
+`samgoal.py` / `samfila.py` / `samfilb.py` (the Wave-177 quest shapes
+-- the `ljust` space-padded fragments, the ninja / samurai mk_mplayer
+rows), `core/levels/rogstrt.py` / `rogloca.py` / `rogoal.py` /
+`rogfila.py` / `rogfilb.py` (the Wave-176 quest shapes), then
+`pristrt.py` / `priloca.py` / `prigoal.py` / `prifila.py` /
+`prifilb.py` (Wave 175), `monstrt.py` / `monloca.py` / `mongoal.py`
+(Wave 174), `knistrt.py` / `kniloca.py` / `knigoal.py` (Wave 173) +
+`core/mplayer.py` (the mk_mplayer port), `cavstrt.py` / `cavloca.py`
+/ `cavgoal.py` (Wave 172), `barstrt.py` / `barloca.py` / `bargoal.py`
+(Wave 171), `arcstrt.py` / `arcloca.py` / `arcgoal.py` (Wave 169) +
+`heastrt.py` / `healoca.py` / `heagoal.py` (Wave 168), `arcfila.py` /
+`arcfilb.py` (the room-block fillers -- NO `level_init`), `valley.py`
+/ `sanctum.py` (the Wave-167 solidfill shape), `knox.py` (the percent
+gates + the irregular rooms), `soko11.py` (the place selection),
+`oracle.py` (the contents callback).  `core/des.py` and `core/splev.py`
+are the machinery every program calls.  `@register("<stem>")` keeps
+the dat stem VERBATIM (`Ran-strt`); the module name drops the hyphen
+(`ranstrt.py`, the soko rule).  The Ran- role's OWN machinery is NOT
+yet surveyed -- read the five dat files first (HANDOFF §3 item 1;
+§2's row-12 paragraph names the `halign/valign` table-form map
+quirk).
 
 **After the Quest roles (PLAN-SPLEV §6 rows 12-13, then phases 8-10):**
 
@@ -942,26 +986,27 @@ names the ice-pool / `replace_terrain` / drawbridge quirks).
 
 **Then ARCHITECTURE.md's remaining items:** the endgame surface and
 the gods (item 8); one home per C function (item 9: `core/weapon.py`'s
-11 stubs whose implementations live in `core/mthrowu.py`; `core/worn.py`'s
-16 `<Type>_on` / `<Type>_off` stubs); the ring / `#adjust` / loot-menu
-residue (item 10).  The L3 trampoline (`mmove` / `_monster_turn` as
-generators) stays deliberately deferred (PLAN-MHITM-PURE.md §6).
+11 stubs whose implementations live in `core/mthrowu.py`;
+`core/worn.py`'s 16 `<Type>_on` / `<Type>_off` stubs); the ring /
+`#adjust` / loot-menu residue (item 10).  The L3 trampoline (`mmove`
+/ `_monster_turn` as generators) stays deliberately deferred
+(PLAN-MHITM-PURE.md §6).
 
-The still-open phase-0/4/5/6 gaps a level program can hit (named SKIPs):
-the 80x21 `Map` + console viewport (the generators still build 40x20),
-lighting, the full trap table; `lspo_trap`'s create_trap parameter set
-(1812-1846); `lspo_map`'s in-room placement arm (6181-6188);
-`level_init`'s non-mines styles (solidfill / maze / rogue / swamp /
-mazegrid -- solidfill is LIVE as of Wave 156; the rest are the
-phase-0/phase-9 gaps); `fixup_special`'s level-identity half (no `u.uz`
--- the water / air / medusa / quest / stronghold / baalz /
-ransacked-mines arms are phase 8); `flip_level`'s `extras` half
-(`#wizfliplevel` only) and its rolling-boulder launch / conjoined-pit
-trap arms; the phase-5 monster arms (`create_monster` cannot honour
-mk_roamer / mk_mplayer / christen_monst / appear_as / minvis / mfrozen /
-the vampshifter newcham / In_mines re-roll) and object arms (oname /
-achievement / begin_burn / bury_an_obj), plus the Medusa statue case
-(no `u.uz`); and `mineralize` (mklev.c 1554 row).
+The still-open phase-0/4/5/6 gaps a level program can hit (named
+SKIPs): the 80x21 `Map` + console viewport (the generators still build
+40x20), lighting, the full trap table; `lspo_trap`'s create_trap
+parameter set (1812-1846); `lspo_map`'s in-room placement arm
+(6181-6188); `level_init`'s non-mines styles (solidfill / maze /
+rogue / swamp / mazegrid -- solidfill is LIVE as of Wave 156; the
+rest are the phase-0/phase-9 gaps); `fixup_special`'s level-identity
+half (no `u.uz` -- the water / air / medusa / quest / stronghold /
+baalz / ransacked-mines arms are phase 8); `flip_level`'s `extras`
+half (`#wizfliplevel` only) and its rolling-boulder launch /
+conjoined-pit trap arms; the phase-5 monster arms (`create_monster`
+cannot honour mk_roamer / christen_monst / appear_as / minvis /
+mfrozen / the vampshifter newcham / In_mines re-roll) and object arms
+(oname / achievement / begin_burn / bury_an_obj), plus the Medusa
+statue case (no `u.uz`); and `mineralize` (mklev.c 1554 row).
 
 **Housekeeping (every wave):**
 

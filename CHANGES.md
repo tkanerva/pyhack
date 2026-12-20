@@ -5,6 +5,104 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 178: PLAN-SPLEV phase 7, §6 row 12 part 10 — the Quest, the Valkyrie role (3816 green)
+
+**Why:** the tenth of the Quest row's thirteen roles — the same five
+shapes the nine previous roles set, with the Valkyrie's own quirks (the
+ice-pool `selection.grow` machinery, the `replace_terrain` percent
+gate + the two drawbridges of Val-goal) — plus one genuine pre-existing
+gap the wave's own probe exposed: `name_to_monplus`'s `title_to_mon`
+fallback (the standing SKIP, mondata.c 1074-1075).
+
+**What landed:**
+
+- **Five level programs** — `core/levels/valstrt.py` / `valloca.py` /
+  `valgoal.py` / `valfila.py` / `valfilb.py`, registered under
+  `Val-strt` … `Val-goal`:
+  - valstrt: the single solidfill init (`fg="I"`), the ICE-POOL
+    machinery (the thirteen random `pools:set()` seeds — C's
+    `l_selection_setpoint` argc==0 arm, one random ANY_LOC point each
+    — + the three `selection.grow` picks; the "random" grow draws
+    `random_wdir`'s `rn2(4)` BEFORE its (empty) scan), the `grow("all")`
+    "P" ring + the "L" lava writes (BOTH unobservable — the solidfill
+    init runs after and overwrites; the masked fact recorded at the
+    site), the 76x20 fragment (origin **(3,1)** MEASURED), the lit
+    whole-fragment area, the branch levregion (the single square
+    (69,18)), the down stair, the FOUNTAIN feature, the two locked
+    doors (both fragment door squares, both carry LOCKED), the Norn
+    (banded mail spe 5 + long sword spe 4) with her treasure CHEST,
+    the eight warrior guards (C's mons[] row 381 — a S_HUMAN species
+    named "warrior"; the pmnames[] arm answers it, NOT the rank-title
+    fallback), the 18x7 non_diggable area (126 squares), the six
+    random fire traps and the twelve-row siege (ten fire ants + two
+    positional `peaceful=0` fire giants).
+  - valloca: the DOUBLE init (the first solidfill `fg=" "` dropped with
+    a note; the mines `bg="I"` / `smoothed` / `joined=false` / `lit=1`
+    / `walled=false`), the 40x13 fragment (origin **(21,5)** MEASURED
+    — the EVEN-ystart odd-bump), the pinned up / down stairs (the
+    off-map up stair lands clamped at (69,19)), the whole-fragment
+    non_diggable wall (520 squares), the fifteen random objects, the
+    six traps (four fire + two random) and the crowd: the seventeen
+    fire ants, the `"a"` row (the SEEDED soldier ant — ANT class), the
+    two `{class="H"}` rows (the SEEDED stone giants — GIANT class) and
+    the nine `peaceful=0` fire giants (the explicit field MASKED — the
+    fire giant is peace-incapable).
+  - valgoal: the DOUBLE init (the mines `bg="L"` / `joined=true` /
+    `lit=1`), the 35x17 fragment (origin **(23,3)** MEASURED), the lit
+    whole-fragment area, the `replace_terrain` clearing (the off-map
+    up stair's room: the region's LAVAPOOL squares each roll
+    `rn2(100) < 50` and become ROOM — the seeded clearing differs
+    between the two seeds, both 15 squares), the up stair (68,13),
+    the whole-fragment non_diggable wall (595 squares), the TWO
+    drawbridge rows (the northern `state="random"`; the southern
+    `percent(75)`-gated open/random — the seeded states: b"probe" BOTH
+    OPEN (DRAWBRIDGE_DOWN x2), b"a" BOTH CLOSED), the Orb of Fate (a
+    blessed +5 crystal ball; the `name=` is C's oname — the standing
+    named skip) + the fourteen random objects, the two pinned bear
+    traps + the four fire + the random board / trap rows (the seeded
+    draws rolled ONE MORE fire trap), and the crowd: Lord Surtur (a
+    GIANT-class species — the mlet count sees him), the five fire
+    ants, the two `"a"` rows (the SEEDED giant ant + killer bee — BOTH
+    ANT class), the ten positional `peaceful=0` fire giants + the two
+    random ones and the closing `{class="H"}` row (the SEEDED stone
+    giant).
+  - valfila / valfilb: the DOUBLE-init mines fillers (`bg="I"` /
+    `bg="L"`, `lit=1`), the coordinate-less stairs, the nine / eleven
+    random objects, the seven-monster crowds (the five / three fire
+    ants + the `"a"` row's SEEDED giant ant + the one / three
+    `peaceful=0` fire giants) and the seven traps (filb: five fire +
+    two random).
+- **`title_to_mon` PORTED** (`core/mondata.py`): C's botl.c 367-399
+  rank-title walk + the role.c 30-576 rank-title TABLE (the thirteen
+  roles x nine titles, the female forms included) close the standing
+  SKIP `mondata.c 1074-1075 — needs roles` (the ledger 1689 → 1688;
+  the `roles` token stays — its other rows are live).  C's FIXME 1073
+  kept: the title's gender does NOT propagate.  NEW unit pins in
+  `tests/test_des_monster.py` (the rank-title table + the
+  `name_to_monplus` fallback arm — the fallback's own pin is a title
+  that is NOT a species name; "warrior" itself resolves through the
+  pmnames[] arm to C's row 381).
+- **Tests**: NEW `tests/test_quest_val.py` — 32 pins (+4 byte-exact
+  gates).  Suite **3816 green + 29 skipped**; mypy clean (319 files);
+  flake8 + black clean; ledger 1688 rows / 426 tokens.
+- **Mutation checks (8 run, 6 caught, 2 masked-and-recorded):** the
+  `title_to_mon` fallback (caught — "warrior" → 381 without it);
+  the Val-goal drawbridge states (caught — the closed mutation leaves
+  one DRAWBRIDGE_DOWN); the `replace_terrain` clearing (caught — 14
+  ROOM squares without it); the Norn inventory callback (caught);
+  the valloca "H" row (caught — 28 monsters); the valfila "a" row
+  (caught — 6 monsters).  MASKED (recorded): (1) the Val-strt "P"
+  ring write — the solidfill init runs after and overwrites every
+  square (C's own order leaves the same nothing); (2) the explicit
+  `peaceful=0` on the fire-giant rows (valloca + valgoal) — the fire
+  giant is peace-incapable, so dropping the field changes nothing
+  (the Wave-171 / 177 lesson, now on the fire-giant rows).
+
+**Docs synced in the same commit:** HANDOFF §2–§5 (now points at the
+**Ranger** role — §2's row-12 paragraph carries the surveyed
+Ran-strt `halign/valign` table-form map quirk), PLAN-SPLEV header,
+done/README row.
+
 ## Wave 177: PLAN-SPLEV phase 7, §6 row 12 part 9 — the Quest, the Samurai role (3782 green)
 
 **Why:** the ninth of the Quest row's thirteen roles — the same five
