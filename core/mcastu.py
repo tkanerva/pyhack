@@ -1,0 +1,975 @@
+"""C: src/mcastu.c -- the monster spellcasting system (Wave 198).
+
+``mcastu.c`` is the source group 8 ("Ranged & spellcasting") file the
+port did not have: the monster-wizard / monster-cleric spells a
+spellcasting monster (an ``AT_MAGC`` attack, ``AD_SPEL`` / ``AD_CLRC``
+damage type) casts at the hero.  The C file's 26 functions:
+
+  cursetxt                62-85     the "points at you, then curses" line
+  choose_monster_spell    88-123    the spell-list pick
+  castmu                 129-305    the entry point (mhitu.c 926-931)
+  m_cure_self            307-318
+  touch_of_death         322-354
+  death_inflicted_by     357-382
+  mcast_death_touch      388-408
+  mcast_clone_wiz        410-418
+  mcast_summon_mons      420-447
+  mcast_destroy_armor    449-463
+  mcast_weaken_you       465-487
+  mcast_disappear        489-501
+  mcast_stun_you         503-520
+  mcast_geyser           522-537
+  mcast_fire_pillar      539-563
+  mcast_lightning        565-598
+  mcast_psi_bolt         600-621
+  mcast_open_wounds      623-642
+  mcast_insects          644-726
+  mcast_blind_you        728-743
+  mcast_paralyze         745-768
+  mcast_confuse_you      770-790
+  mcast_spell            800-897    the dispatch
+  is_undirected_spell    899-905
+  spell_would_be_useless 908-985
+  buzzmu                 988-1012   the ranged beam spell (mhitu.c 927-928)
+
+The tables (include/mcastu.h) are transcribed: ``MCastSpell`` is the
+``enum mcast_spells`` numbering, ``MCAST_DATA`` the ``mcast_data[]``
+level / flag pairs, and ``MON_CLERIC_SPELLS`` / ``MON_WIZARD_SPELLS``
+the two caster lists (mcastu.c 27-36).
+
+Two shapes to know:
+
+- ``castmu`` / ``mcast_spell`` / ``buzzmu`` are EFFECT-YIELDING
+  PRODUCERS (generators yielding ``List[Event]``) -- the
+  ``mhitu.mattacku`` driver pumps them with ``rules.run_effects``.
+  ``castmu`` and ``buzzmu`` RETURN C's ``sum[i]`` (``M_ATTK_HIT`` /
+  ``M_ATTK_MISS``); the state C writes inline rides intents: the
+  cooldown is a ``CooldownEvent``, the seen-resistance bookkeeping a
+  ``SeenResEvent``, the hero's damage a ``DamageEvent`` and a status a
+  ``StatusEvent``.
+- the port has no ``nomul()`` (no movement multipliers), no
+  invisibility / displacement state for the message arms, no ``iswiz``
+  and no ``minvis`` field: those branches carry the ledger rows (the
+  standing ``movement-multipliers`` / ``invisibility`` / ``mspeed`` /
+  ``item-destruction`` / ``flashburn`` tokens).
+
+Named divergences (the port's standing rules, not ledger rows): C's
+``perceives()`` / ``Displaced`` / ``undetected`` message distinctions
+fold into one line; a monster's hit points are ``Monster.hp`` /
+``max_hp`` (C's ``mhp`` / ``mhpmax``) and its level ``Monster.m_lev``
+(C's ``m_lev``); the C ``MCAST_CLONE_WIZ`` spell needs the Wizard of
+Yendor (``iswiz``) which no port monster carries, so the arm is
+unreachable (``spell_would_be_useless`` answers TRUE, as C does for a
+non-wizard).
+"""
+
+from __future__ import annotations
+
+from enum import IntEnum
+from typing import TYPE_CHECKING, Generator, List, Tuple
+
+from .events import (
+    CooldownEvent,
+    DamageEvent,
+    Event,
+    MessageEvent,
+    SeenResEvent,
+)
+from .hacklib import is_asleep, is_blind, is_hallucinating, sgn
+from .mhitu import M_ATTK_HIT, M_ATTK_MISS
+from .mondata import (
+    M_SEEN_COLD,
+    M_SEEN_ELEC,
+    M_SEEN_FIRE,
+    M_SEEN_MAGR,
+    cvt_adtyp_to_mseenres,
+    m_seenres,
+)
+from .monst_defs import (
+    AD_CLRC,
+    AD_COLD,
+    AD_FIRE,
+    AD_MAGM,
+    AD_SPEL,
+    Attack,
+    DmgType,
+)
+from .objects_defs import Prop
+from .types import DamageType
+
+if TYPE_CHECKING:  # pragma: no cover
+    from .types import Monster, World
+
+__all__ = [
+    "MCF_NONE",
+    "MCF_INDIRECT",
+    "MCF_SIGHT",
+    "MCF_HOSTILE",
+    "MCastSpell",
+    "MCAST_PSI_BOLT",
+    "MCAST_OPEN_WOUNDS",
+    "MCAST_CURE_SELF",
+    "MCAST_HASTE_SELF",
+    "MCAST_CONFUSE_YOU",
+    "MCAST_STUN_YOU",
+    "MCAST_DISAPPEAR",
+    "MCAST_PARALYZE",
+    "MCAST_BLIND_YOU",
+    "MCAST_WEAKEN_YOU",
+    "MCAST_DESTRY_ARMR",
+    "MCAST_INSECTS",
+    "MCAST_CURSE_ITEMS",
+    "MCAST_LIGHTNING",
+    "MCAST_FIRE_PILLAR",
+    "MCAST_GEYSER",
+    "MCAST_AGGRAVATION",
+    "MCAST_SUMMON_MONS",
+    "MCAST_CLONE_WIZ",
+    "MCAST_DEATH_TOUCH",
+    "MCAST_DATA",
+    "MON_CLERIC_SPELLS",
+    "MON_WIZARD_SPELLS",
+    "is_undirected_spell",
+    "spell_would_be_useless",
+    "choose_monster_spell",
+    "cursetxt",
+    "castmu",
+    "mcast_spell",
+    "buzzmu",
+]
+
+
+# ------------------------------------------------------------
+# C: include/mcastu.h -- the spell table
+# ------------------------------------------------------------
+
+MCF_NONE = 0x0000
+MCF_INDIRECT = 0x0001  # untargeted / indirect spell
+MCF_SIGHT = 0x0002  # the monster needs to see the hero
+MCF_HOSTILE = 0x0004  # cast by hostile monsters only
+
+
+class MCastSpell(IntEnum):
+    """C: include/mcastu.h ``enum mcast_spells`` -- the spell numbering.
+
+    The order IS the C ``mcast_data[]`` index order (mcastu.c 20-22
+    includes the same header for both), so ``MCAST_DATA[spellnum]`` is
+    C's ``mcast_data[spellnum]``.
+    """
+
+    PSI_BOLT = 0
+    OPEN_WOUNDS = 1
+    CURE_SELF = 2
+    HASTE_SELF = 3
+    CONFUSE_YOU = 4
+    STUN_YOU = 5
+    DISAPPEAR = 6
+    PARALYZE = 7
+    BLIND_YOU = 8
+    WEAKEN_YOU = 9
+    DESTRY_ARMR = 10
+    INSECTS = 11
+    CURSE_ITEMS = 12
+    LIGHTNING = 13
+    FIRE_PILLAR = 14
+    GEYSER = 15
+    AGGRAVATION = 16
+    SUMMON_MONS = 17
+    CLONE_WIZ = 18
+    DEATH_TOUCH = 19
+
+
+# the C-style aliases the transcribed code reads by name
+MCAST_PSI_BOLT = MCastSpell.PSI_BOLT
+MCAST_OPEN_WOUNDS = MCastSpell.OPEN_WOUNDS
+MCAST_CURE_SELF = MCastSpell.CURE_SELF
+MCAST_HASTE_SELF = MCastSpell.HASTE_SELF
+MCAST_CONFUSE_YOU = MCastSpell.CONFUSE_YOU
+MCAST_STUN_YOU = MCastSpell.STUN_YOU
+MCAST_DISAPPEAR = MCastSpell.DISAPPEAR
+MCAST_PARALYZE = MCastSpell.PARALYZE
+MCAST_BLIND_YOU = MCastSpell.BLIND_YOU
+MCAST_WEAKEN_YOU = MCastSpell.WEAKEN_YOU
+MCAST_DESTRY_ARMR = MCastSpell.DESTRY_ARMR
+MCAST_INSECTS = MCastSpell.INSECTS
+MCAST_CURSE_ITEMS = MCastSpell.CURSE_ITEMS
+MCAST_LIGHTNING = MCastSpell.LIGHTNING
+MCAST_FIRE_PILLAR = MCastSpell.FIRE_PILLAR
+MCAST_GEYSER = MCastSpell.GEYSER
+MCAST_AGGRAVATION = MCastSpell.AGGRAVATION
+MCAST_SUMMON_MONS = MCastSpell.SUMMON_MONS
+MCAST_CLONE_WIZ = MCastSpell.CLONE_WIZ
+MCAST_DEATH_TOUCH = MCastSpell.DEATH_TOUCH
+
+# C: mcastu.c 20-22 -- the mcast_data[] table (level, flags) in the
+# enum order of include/mcastu.h 18-37
+MCAST_DATA: Tuple[Tuple[int, int], ...] = (
+    (0, MCF_HOSTILE | MCF_SIGHT),  # PSI_BOLT
+    (0, MCF_HOSTILE | MCF_SIGHT),  # OPEN_WOUNDS
+    (1, MCF_INDIRECT),  # CURE_SELF
+    (2, MCF_INDIRECT),  # HASTE_SELF
+    (2, MCF_HOSTILE | MCF_SIGHT),  # CONFUSE_YOU
+    (3, MCF_HOSTILE | MCF_SIGHT),  # STUN_YOU
+    (4, MCF_INDIRECT),  # DISAPPEAR
+    (4, MCF_HOSTILE | MCF_SIGHT),  # PARALYZE
+    (6, MCF_HOSTILE | MCF_SIGHT),  # BLIND_YOU
+    (6, MCF_HOSTILE | MCF_SIGHT),  # WEAKEN_YOU
+    (8, MCF_HOSTILE | MCF_SIGHT),  # DESTRY_ARMR
+    (8, MCF_HOSTILE | MCF_INDIRECT | MCF_SIGHT),  # INSECTS
+    (10, MCF_HOSTILE | MCF_SIGHT),  # CURSE_ITEMS
+    (11, MCF_HOSTILE | MCF_SIGHT),  # LIGHTNING
+    (12, MCF_HOSTILE | MCF_SIGHT),  # FIRE_PILLAR
+    (13, MCF_HOSTILE | MCF_SIGHT),  # GEYSER
+    (13, MCF_INDIRECT | MCF_HOSTILE | MCF_SIGHT),  # AGGRAVATION
+    (15, MCF_HOSTILE | MCF_INDIRECT | MCF_SIGHT),  # SUMMON_MONS
+    (18, MCF_HOSTILE | MCF_INDIRECT | MCF_SIGHT),  # CLONE_WIZ
+    (20, MCF_HOSTILE | MCF_SIGHT),  # DEATH_TOUCH
+)
+
+# C: mcastu.c 27-31 -- the cleric list (ascending level order)
+MON_CLERIC_SPELLS: Tuple[int, ...] = (
+    MCAST_OPEN_WOUNDS,
+    MCAST_CURE_SELF,
+    MCAST_CONFUSE_YOU,
+    MCAST_PARALYZE,
+    MCAST_BLIND_YOU,
+    MCAST_INSECTS,
+    MCAST_CURSE_ITEMS,
+    MCAST_LIGHTNING,
+    MCAST_FIRE_PILLAR,
+    MCAST_GEYSER,
+)
+
+# C: mcastu.c 32-36 -- the wizard list
+MON_WIZARD_SPELLS: Tuple[int, ...] = (
+    MCAST_PSI_BOLT,
+    MCAST_CURE_SELF,
+    MCAST_HASTE_SELF,
+    MCAST_STUN_YOU,
+    MCAST_DISAPPEAR,
+    MCAST_WEAKEN_YOU,
+    MCAST_DESTRY_ARMR,
+    MCAST_CURSE_ITEMS,
+    MCAST_AGGRAVATION,
+    MCAST_SUMMON_MONS,
+    MCAST_CLONE_WIZ,
+    MCAST_DEATH_TOUCH,
+)
+
+
+# ------------------------------------------------------------
+# Small helpers (the RNG adapters + the name / property queries)
+# ------------------------------------------------------------
+
+
+def _rn2(rng, n: int) -> int:
+    """C ``rn2(n)``: a roll in 0..n-1 (the port's 0-based convention)."""
+    return rng.randint(0, n - 1)
+
+
+def _dice(rng, n: int, x: int) -> int:
+    """C ``d(n, x)``: the sum of ``n`` dice of ``x`` sides."""
+    if n <= 0 or x <= 0:
+        return 0
+    return sum(rng.randint(1, x) for _ in range(n))
+
+
+def _monnam(mon: "Monster") -> str:
+    """C: Monnam(m) -- "the <name>" for a wild monster (the mhitm
+    precedent; the port has no per-monster knowledge state)."""
+    if mon.is_hero:
+        return "you"
+    return f"the {mon.name}"
+
+
+def _hero_has(world: "World", prop: Prop) -> bool:
+    """C: the hero's ``hasprop()`` (the u.uprops[] query half)."""
+    from .props import has_property
+
+    return has_property(world, world.hero, prop)
+
+
+def _canseemon(world: "World", mon: "Monster") -> bool:
+    """C: canseemon(mon) -- the hero can see the monster.
+
+    The port's view model is core.vision's hero-view ``can_see`` of
+    the monster's square (the stand-in the monmove / mthrowu lines
+    use; C's canseemon also tests the hero's blindness, which the
+    port's vision walk already applies)."""
+    from .vision import can_see as vision_can_see
+
+    return vision_can_see(world, mon.pos)
+
+
+# ------------------------------------------------------------
+# The predicates (mcastu.c 899-985)
+# ------------------------------------------------------------
+
+
+def is_undirected_spell(spellnum: int) -> bool:
+    """C: mcastu.c#is_undirected_spell (899-905) -- the MCF_INDIRECT
+    flag: a spell the monster may cast without a target (cure self,
+    haste self, disappear)."""
+    return bool(MCAST_DATA[spellnum][1] & MCF_INDIRECT)
+
+
+def spell_would_be_useless(world: "World", mon: "Monster", spellnum: int, rng) -> bool:
+    """C: mcastu.c#spell_would_be_useless (908-985) -- would this spell
+    be wasted on the current situation?
+
+    C's order, draw for draw: the MCF_HOSTILE gate (a peaceful caster
+    never picks a hostile spell), the MCF_SIGHT gate (the caster's
+    square must be in the hero's view -- C's ``couldsee(mx, my)``),
+    then the per-spell tests.  The ``rn2`` draws of the DEATH_TOUCH,
+    GEYSER and AGGRAVATION arms are C's and are spent in C's order.
+
+    SKIP: mcastu.c 957 — needs mspeed — the HASTE_SELF ``permspeed == MFAST`` gate (no per-move speed state)
+    SKIP: mcastu.c 962 — needs invisibility — the DISAPPEAR ``minvis || invis_blkd`` gate (no invisibility field)
+    """
+    flags = MCAST_DATA[spellnum][1]
+    if flags & MCF_HOSTILE and mon.mpeaceful:
+        return True
+    if flags & MCF_SIGHT:
+        from .vision import can_see as vision_can_see
+
+        # C: couldsee(mtmp->mx, mtmp->my) -- the HERO'S view of the
+        # caster's square
+        if not vision_can_see(world, mon.pos):
+            return True
+
+    hero = world.hero
+    if spellnum == MCAST_DEATH_TOUCH:
+        if (_hero_has(world, Prop.ANTIMAGIC) or is_hallucinating(hero)) and not _rn2(
+            rng, 2
+        ):
+            return True
+    elif spellnum == MCAST_GEYSER:
+        if not _rn2(rng, 5):
+            return True
+    elif spellnum == MCAST_CLONE_WIZ:
+        # C: only the Wizard may clone himself.  The port has no iswiz
+        # field and no Wizard of Yendor, so the arm is unreachable (a
+        # named divergence, the module docstring).
+        return True
+    elif spellnum == MCAST_AGGRAVATION:
+        if not has_aggravatables(world, mon):
+            return bool(_rn2(rng, 100))
+    elif spellnum == MCAST_HASTE_SELF:
+        # the docstring's `needs mspeed` row
+        pass
+    elif spellnum == MCAST_DISAPPEAR:
+        # the docstring's `needs invisibility` row
+        if mon.mpeaceful and not _hero_has(world, Prop.SEE_INVIS):
+            return True
+    elif spellnum == MCAST_CURE_SELF:
+        if mon.hp == mon.max_hp:
+            return True
+    elif spellnum == MCAST_BLIND_YOU:
+        if is_blind(hero):
+            return True
+    return False
+
+
+def has_aggravatables(world: "World", mon: "Monster") -> bool:
+    """C: wizard.c#has_aggravatables (474-491) -- is there any monster
+    this caster could aggravate?
+
+    The live half: a live monster that is waiting for the hero
+    (``STRAT_WAITFORU``) or is helpless (C's ``msleeping || !mcanmove``;
+    the port's frozen stand-in is the ``stuck`` counter).  C's
+    ``In_W_tower`` locale tests are dead -- the port has no tower
+    levels."""
+    from .makemon import STRAT_WAITFORU
+
+    for other in world.actors.values():
+        if other.is_hero or not other.alive:
+            continue
+        if other.mstrategy & STRAT_WAITFORU or is_asleep(other) or other.stuck > 0:
+            return True
+    return False
+
+
+def choose_monster_spell(world: "World", mon: "Monster", adtyp: DmgType, rng) -> int:
+    """C: mcastu.c#choose_monster_spell (88-123) -- pick a spell.
+
+    The list is chosen by the attack's damage type: AD_SPEL the wizard
+    list, AD_CLRC the cleric list; anything else is C's 104-105
+    fallback ``MCAST_PSI_BOLT``.
+
+    C's draws, in order: ``rn2(mtmp->m_lev)`` for the spell level; if
+    that exceeds the list's top level and ``rn2(maxlev)`` is nonzero, a
+    second (and third) ``rn2(maxlev)``.  The walk then takes the HIGHEST
+    spell in the list whose level fits and which is not useless, else
+    the list's first entry (C 116-122).
+
+    C reaches this only with ``ml != 0`` (castmu 152's ``&& ml``), so
+    the ``rn2(0)`` shape is not guarded here (as in C).
+    """
+    if adtyp == AD_SPEL:
+        spells: Tuple[int, ...] = MON_WIZARD_SPELLS
+    elif adtyp == AD_CLRC:
+        spells = MON_CLERIC_SPELLS
+    else:
+        spells = ()
+    if not spells:
+        return int(MCAST_PSI_BOLT)
+
+    maxlev = MCAST_DATA[spells[-1]][0]
+    spellval = _rn2(rng, mon.m_lev)
+    if spellval > maxlev and _rn2(rng, maxlev):
+        spellval = _rn2(rng, maxlev)
+
+    for i in range(len(spells) - 1, -1, -1):
+        if MCAST_DATA[spells[i]][0] <= spellval and not spell_would_be_useless(
+            world, mon, spells[i], rng
+        ):
+            return int(spells[i])
+    return int(spells[0])
+
+
+# ------------------------------------------------------------
+# castmu -- the entry point (mcastu.c 129-305)
+# ------------------------------------------------------------
+
+
+def cursetxt(world: "World", mon: "Monster", undirected: bool, rng) -> List[Event]:
+    """C: mcastu.c#cursetxt (62-85) -- the frustrated caster's line.
+
+    The hero sees the caster: "<Monnam> points at you, then curses."
+    (the undirected arm: "all around, then curses").  Otherwise C
+    sometimes murmurs a curse the hero only hears (``!Deaf``), on the
+    ``!(svm.moves % 4) || !rn2(4)`` gate -- the ``rn2(4)`` is spent
+    only when the moves test fails (C's short-circuit).
+
+    SKIP: mcastu.c 70-77 — needs invisibility — the Invis / Displaced / undetected "general direction" / "displaced image" arms (the message reads "at you")
+    """
+    hero = world.hero
+    if _canseemon(world, mon):
+        if undirected:
+            point_msg = "all around, then curses"
+        else:
+            point_msg = "at you, then curses"
+        return [MessageEvent(f"{_monnam(mon)} points {point_msg}.")]
+    if not world.turn % 4 or not _rn2(rng, 4):
+        if not _hero_has(world, Prop.DEAF):
+            return [MessageEvent("You hear a mumbled curse.")]
+    _ = hero
+    return []
+
+
+def castmu(
+    world: "World",
+    mon: "Monster",
+    mattk: Attack,
+    thinks_it_foundyou: bool,
+    foundyou: bool,
+    rng,
+) -> Generator[List[Event], List[Event], int]:
+    """C: mcastu.c#castmu (129-305) -- a monster casts a spell at the
+    hero.  Returns C's ``sum[i]``: ``M_ATTK_HIT`` / ``M_ATTK_MISS``.
+
+    The three C cases (comment 140-151): the monster is attacking the
+    hero (search for a useful spell); it thinks it is (same, but a
+    directed spell then fails with cursetxt); it is not trying to
+    attack (one pick, undirected only).
+
+    C's draw order, faithfully: the choose loop's ``choose_monster_spell``
+    draws (up to 40 tries, the ``--cnt > 0 &&`` pre-decrement in the
+    condition), the ``m_seenres`` short-circuit (no draw), the cooldown
+    write (``mspec_used = 10 - m_lev`` / 2 -- a ``CooldownEvent``), the
+    "at thin air" arm, the fumble ``rn2(ml * 10)`` against 20 (100 when
+    confused), the damage dice ``d(m_lev/2 + damn, damd)`` or
+    ``d(m_lev/2 + 1, 6)``, the ``Half_spell_damage`` halving, then the
+    damage-type switch.
+
+    SKIP: mcastu.c 202-203 — needs water — the ``is_waterwall`` "empty water" arm (no water-wall terrain)
+    SKIP: mcastu.c 207 — needs movement-multipliers — ``nomul(0)`` after the fumble gate (pyhack has no movement multipliers)
+    SKIP: mcastu.c 220-225 — needs invisibility — the Invis / Displaced "at a spot near you" / "at your displaced image" message arms (always " at you")
+    SKIP: mcastu.c 263 — needs burn-away-slime — ``burn_away_slime()`` of the AD_FIRE arm
+    SKIP: mcastu.c 265 — needs item-destruction — ``mon_spell_hits_spot(mtmp, AD_FIRE, ...)``
+    SKIP: mcastu.c 280 — needs item-destruction — ``mon_spell_hits_spot(mtmp, AD_COLD, ...)``
+    SKIP: mcastu.c 294 — needs item-destruction — ``mon_spell_hits_spot(mtmp, AD_MAGM, ...)``
+    """
+    ml = mon.m_lev
+    spellnum = 0
+    if mattk.adtyp in (AD_SPEL, AD_CLRC) and ml:
+        cnt = 40
+        while True:
+            spellnum = choose_monster_spell(world, mon, mattk.adtyp, rng)
+            # not trying to attack?  don't allow directed spells
+            if not thinks_it_foundyou:
+                if not is_undirected_spell(spellnum) or spell_would_be_useless(
+                    world, mon, spellnum, rng
+                ):
+                    return M_ATTK_MISS
+                break
+            cnt -= 1
+            if not (cnt > 0 and spell_would_be_useless(world, mon, spellnum, rng)):
+                break
+        if cnt == 0:
+            return M_ATTK_MISS
+
+    # monster unable to cast spells?
+    if (
+        mon.mcan
+        or mon.mspec_used
+        or not ml
+        or m_seenres(mon, cvt_adtyp_to_mseenres(mattk.adtyp))
+    ):
+        yield cursetxt(world, mon, is_undirected_spell(spellnum), rng)
+        return M_ATTK_MISS
+
+    if mattk.adtyp in (AD_SPEL, AD_CLRC):
+        # C 185: mtmp->mspec_used = (m_lev < 8) ? (10 - m_lev) : 2
+        cooldown = (10 - ml) if ml < 8 else 2
+        yield [CooldownEvent(target=mon.id, turns=cooldown)]
+
+    # a directed spell at the wrong place
+    if not foundyou and thinks_it_foundyou and not is_undirected_spell(spellnum):
+        yield [
+            MessageEvent(
+                "%s casts a spell at thin air!"
+                % (_monnam(mon) if _canseemon(world, mon) else "Something")
+            )
+        ]
+        return M_ATTK_MISS
+
+    if _rn2(rng, ml * 10) < (100 if mon.confused else 20):
+        # the fumbled attack (C 208-215)
+        if _canseemon(world, mon):
+            yield [MessageEvent(f"The air crackles around {_monnam(mon)}.")]
+        return M_ATTK_MISS
+
+    if _canseemon(world, mon) or not is_undirected_spell(spellnum):
+        suffix = "" if is_undirected_spell(spellnum) else " at you"
+        yield [
+            MessageEvent(
+                "%s casts a spell%s!"
+                % (
+                    _monnam(mon) if _canseemon(world, mon) else "Something",
+                    suffix,
+                )
+            )
+        ]
+
+    # the damage dice (C 232-245)
+    if not foundyou:
+        dmg = 0
+        if mattk.adtyp not in (AD_SPEL, AD_CLRC):
+            # C's impossible() arm -- only a spell may be cast without
+            # the target
+            return M_ATTK_MISS
+    elif mattk.damd:
+        dmg = _dice(rng, (ml // 2) + mattk.damn, mattk.damd)
+    else:
+        dmg = _dice(rng, (ml // 2) + 1, 6)
+    if _hero_has(world, Prop.HALF_SPDAM):
+        dmg = (dmg + 1) // 2
+
+    if mattk.adtyp == AD_FIRE:
+        yield [MessageEvent("You're enveloped in flames.")]
+        if _hero_has(world, Prop.FIRE_RES):
+            yield [MessageEvent("But you resist the effects.")]
+            yield [SeenResEvent(mask=M_SEEN_FIRE, learn=True)]
+            dmg = 0
+        else:
+            yield [SeenResEvent(mask=M_SEEN_FIRE, learn=False)]
+    elif mattk.adtyp == AD_COLD:
+        yield [MessageEvent("You're covered in frost.")]
+        if _hero_has(world, Prop.COLD_RES):
+            yield [MessageEvent("But you resist the effects.")]
+            yield [SeenResEvent(mask=M_SEEN_COLD, learn=True)]
+            dmg = 0
+        else:
+            yield [SeenResEvent(mask=M_SEEN_COLD, learn=False)]
+    elif mattk.adtyp == AD_MAGM:
+        yield [MessageEvent("You are hit by a shower of missiles!")]
+        if _hero_has(world, Prop.ANTIMAGIC):
+            yield [MessageEvent("The missiles bounce off!")]
+            yield [SeenResEvent(mask=M_SEEN_MAGR, learn=True)]
+            dmg = 0
+        else:
+            dmg = _dice(rng, ml // 2 + 1, 6)
+            yield [SeenResEvent(mask=M_SEEN_MAGR, learn=False)]
+    elif mattk.adtyp in (AD_SPEL, AD_CLRC):
+        yield from mcast_spell(world, mon, dmg, spellnum, rng)
+        dmg = 0
+    if dmg:
+        yield [_hero_damage(world, mon, dmg, mattk.adtyp)]
+    return M_ATTK_HIT
+
+
+_AD_DAMAGE_TYPE = {
+    AD_MAGM: DamageType.MAGIC_MISSILE,
+    AD_FIRE: DamageType.FIRE,
+    AD_COLD: DamageType.COLD,
+}
+
+
+def _hero_damage(world: "World", mon: "Monster", dmg: int, adtyp) -> DamageEvent:
+    """C: mdamageu(mtmp, dmg) -- the hero's raw spell damage (the
+    DamageEvent intent; mhitu.adtyp_to_damage's table is the type for
+    the spell-damage arms)."""
+    from .mhitu import adtyp_to_damage
+
+    return DamageEvent(
+        target=world.hero.id,
+        amount=dmg,
+        damage_type=_AD_DAMAGE_TYPE.get(adtyp, adtyp_to_damage(adtyp)),
+        source=mon.id,
+    )
+
+
+# ------------------------------------------------------------
+# mcast_spell + the per-spell bodies (mcastu.c 307-897)
+# ------------------------------------------------------------
+
+
+def mcast_spell(
+    world: "World", mon: "Monster", dmg: int, spellnum: int, rng
+) -> Generator[List[Event], List[Event], None]:
+    """C: mcastu.c#mcast_spell (800-897) -- cast one wizard / cleric
+    spell.  C's dispatch switch, arm for arm; the spells whose
+    machinery is not in the tree are the SKIP rows below (C's
+    ``dmg = 0`` arms yield nothing here).
+
+    SKIP: mcastu.c 420-447 — needs summoning — ``mcast_summon_mons`` (nasty() is unported)
+    SKIP: mcastu.c 826-830 — needs aggravate — the AGGRAVATION ``aggravate()`` call
+    SKIP: mcastu.c 831-835 — needs cursed-items — the CURSE_ITEMS ``rndcurse()`` call
+    SKIP: mcastu.c 465-487 — needs attrib — ``mcast_weaken_you``'s losestr (attrib.c)
+    SKIP: mcastu.c 489-501 — needs invisibility — ``mcast_disappear`` (no minvis field)
+    SKIP: mcastu.c 852-855 — needs mspeed — ``mon_adjust_speed(mtmp, 1, 0)``
+    SKIP: mcastu.c 644-726 — needs monster-spawn — ``mcast_insects`` (mkclass / enexto / makemon / monster_census)
+    SKIP: mcastu.c 745-768 — needs movement-multipliers — ``mcast_paralyze``'s nomul(-dmg)
+    """
+    if dmg < 0:
+        # C: impossible() arm
+        return
+    if dmg == 0 and not is_undirected_spell(spellnum):
+        # C: impossible() arm -- a directed spell needs a target
+        return
+
+    if spellnum == MCAST_DEATH_TOUCH:
+        yield from _mcast_death_touch(world, mon, rng)
+        dmg = 0
+    elif spellnum == MCAST_CLONE_WIZ:
+        dmg = 0
+    elif spellnum == MCAST_SUMMON_MONS:
+        dmg = 0
+    elif spellnum == MCAST_AGGRAVATION:
+        dmg = 0
+    elif spellnum == MCAST_CURSE_ITEMS:
+        dmg = 0
+    elif spellnum == MCAST_DESTRY_ARMR:
+        yield from _mcast_destroy_armor(world, rng)
+        dmg = 0
+    elif spellnum == MCAST_WEAKEN_YOU:
+        dmg = 0
+    elif spellnum == MCAST_DISAPPEAR:
+        dmg = 0
+    elif spellnum == MCAST_STUN_YOU:
+        yield from _mcast_stun_you(world, mon, dmg, rng)
+        dmg = 0
+    elif spellnum == MCAST_HASTE_SELF:
+        dmg = 0
+    elif spellnum == MCAST_CURE_SELF:
+        dmg, events = _m_cure_self(world, mon, dmg, rng)
+        yield events
+    elif spellnum == MCAST_PSI_BOLT:
+        dmg, events = _mcast_psi_bolt(world, dmg)
+        yield events
+    elif spellnum == MCAST_GEYSER:
+        dmg, events = _mcast_geyser(world, dmg, rng)
+        yield events
+    elif spellnum == MCAST_FIRE_PILLAR:
+        dmg, events = _mcast_fire_pillar(world, dmg, rng)
+        yield events
+    elif spellnum == MCAST_LIGHTNING:
+        dmg, events = _mcast_lightning(world, dmg, rng)
+        yield events
+    elif spellnum == MCAST_INSECTS:
+        dmg = 0
+    elif spellnum == MCAST_BLIND_YOU:
+        yield from _mcast_blind_you(world, rng)
+        dmg = 0
+    elif spellnum == MCAST_PARALYZE:
+        dmg = 0
+    elif spellnum == MCAST_CONFUSE_YOU:
+        yield from _mcast_confuse_you(world, mon, rng)
+        dmg = 0
+    elif spellnum == MCAST_OPEN_WOUNDS:
+        dmg, events = _mcast_open_wounds(world, dmg)
+        yield events
+    else:
+        # C 889-892: impossible() arm
+        dmg = 0
+
+    if dmg:
+        yield [_hero_damage(world, mon, dmg, None)]
+
+
+def _m_cure_self(world: "World", mon: "Monster", dmg: int, rng):
+    """C: mcastu.c#m_cure_self (307-318) -- heal the caster 3d6.
+
+    Returns ``(dmg, events)``: ``dmg`` is zeroed when the heal happened
+    (C sets ``dmg = 0``); an undamaged caster leaves it alone."""
+    events: List[Event] = []
+    if mon.hp < mon.max_hp:
+        if _canseemon(world, mon):
+            events.append(MessageEvent(f"{_monnam(mon)} looks better."))
+        amount = _dice(rng, 3, 6)
+        from .rules import heal
+
+        events += heal(world, mon.id, amount, message=False)
+        dmg = 0
+    return dmg, events
+
+
+def _mcast_psi_bolt(world: "World", dmg: int):
+    """C: mcastu.c#mcast_psi_bolt (600-621) -- the mental blast."""
+    events: List[Event] = []
+    if _hero_has(world, Prop.ANTIMAGIC):
+        events.append(SeenResEvent(mask=M_SEEN_MAGR, learn=True))
+        dmg = (dmg + 1) // 2
+    else:
+        events.append(SeenResEvent(mask=M_SEEN_MAGR, learn=False))
+    if dmg <= 5:
+        events.append(MessageEvent("You get a slight headache."))
+    elif dmg <= 10:
+        events.append(MessageEvent("Your brain is on fire!"))
+    elif dmg <= 20:
+        events.append(MessageEvent("Your head suddenly aches painfully!"))
+    else:
+        events.append(MessageEvent("Your head suddenly aches very painfully!"))
+    return dmg, events
+
+
+def _mcast_open_wounds(world: "World", dmg: int):
+    """C: mcastu.c#mcast_open_wounds (623-642)."""
+    events: List[Event] = []
+    if _hero_has(world, Prop.ANTIMAGIC):
+        events.append(SeenResEvent(mask=M_SEEN_MAGR, learn=True))
+        dmg = (dmg + 1) // 2
+    else:
+        events.append(SeenResEvent(mask=M_SEEN_MAGR, learn=False))
+    if dmg <= 5:
+        events.append(MessageEvent("Your skin itches badly for a moment."))
+    elif dmg <= 10:
+        events.append(MessageEvent("Wounds appear on your body!"))
+    elif dmg <= 20:
+        events.append(MessageEvent("Severe wounds appear on your body!"))
+    else:
+        events.append(MessageEvent("Your body is covered with painful wounds!"))
+    return dmg, events
+
+
+def _mcast_geyser(world: "World", dmg: int, rng):
+    """C: mcastu.c#mcast_geyser (522-537) -- the geyser: 8d6 physical
+    (C's own comment: force, not heat; Half_physical_damage halves it)."""
+    events: List[Event] = [MessageEvent("A sudden geyser slams into you from nowhere!")]
+    dmg = _dice(rng, 8, 6)
+    if _hero_has(world, Prop.HALF_PHDAM):
+        dmg = (dmg + 1) // 2
+    return dmg, events
+
+
+def _mcast_fire_pillar(world: "World", dmg: int, rng):
+    """C: mcastu.c#mcast_fire_pillar (539-563) -- the pillar of fire.
+
+    SKIP: mcastu.c 555 — needs burn-away-slime — ``burn_away_slime()``
+    SKIP: mcastu.c 557-561 — needs item-destruction — ``destroy_items(AD_FIRE)`` / ``ignite_items`` / ``mon_spell_hits_spot``
+    """
+    events: List[Event] = [MessageEvent("A pillar of fire strikes all around you!")]
+    orig_dmg = dmg = _dice(rng, 8, 6)
+    if _hero_has(world, Prop.FIRE_RES):
+        events.append(SeenResEvent(mask=M_SEEN_FIRE, learn=True))
+        dmg = 0
+    else:
+        events.append(SeenResEvent(mask=M_SEEN_FIRE, learn=False))
+    if _hero_has(world, Prop.HALF_SPDAM):
+        dmg = (dmg + 1) // 2
+    from .worn import burnarmor
+
+    events += burnarmor(world, world.hero, rng)
+    _ = orig_dmg
+    return dmg, events
+
+
+def _mcast_lightning(world: "World", dmg: int, rng):
+    """C: mcastu.c#mcast_lightning (565-598) -- the bolt from above.
+
+    SKIP: mcastu.c 573-581 — needs reflection — ``ureflects`` / the reflection arm (no reflected bolt in the port)
+    SKIP: mcastu.c 589 — needs item-destruction — ``destroy_items(mon, AD_ELEC, orig_dmg)``
+    SKIP: mcastu.c 594 — needs item-destruction — ``mon_spell_hits_spot(mtmp, AD_ELEC, ...)``
+    SKIP: mcastu.c 596 — needs flashburn — ``flashburn((long) rnd(100), TRUE)``
+    """
+    events: List[Event] = [
+        MessageEvent("A bolt of lightning strikes down at you from above!")
+    ]
+    dmg = _dice(rng, 8, 6)
+    if _hero_has(world, Prop.SHOCK_RES):
+        events.append(SeenResEvent(mask=M_SEEN_ELEC, learn=True))
+        dmg = 0
+    else:
+        events.append(SeenResEvent(mask=M_SEEN_ELEC, learn=False))
+    if _hero_has(world, Prop.HALF_SPDAM):
+        dmg = (dmg + 1) // 2
+    return dmg, events
+
+
+def _mcast_confuse_you(world: "World", mon: "Monster", rng):
+    """C: mcastu.c#mcast_confuse_you (770-790)."""
+    if _hero_has(world, Prop.ANTIMAGIC):
+        yield [MessageEvent("You feel momentarily dizzy.")]
+        yield [SeenResEvent(mask=M_SEEN_MAGR, learn=True)]
+        return
+    hero = world.hero
+    oldprop = hero.confused > 0
+    dmg = mon.m_lev
+    if _hero_has(world, Prop.HALF_SPDAM):
+        dmg = (dmg + 1) // 2
+    from .rules import apply_confusion
+
+    yield apply_confusion(world, hero.id, (hero.confused or 0) + dmg)
+    if is_hallucinating(hero):
+        feel = "trippier" if oldprop else "trippy"
+        yield [MessageEvent(f"You feel {feel}!")]
+    else:
+        yield [MessageEvent(f"You feel {'more ' if oldprop else ''}confused!")]
+    yield [SeenResEvent(mask=M_SEEN_MAGR, learn=False)]
+
+
+def _mcast_stun_you(world: "World", mon: "Monster", dmg: int, rng):
+    """C: mcastu.c#mcast_stun_you (503-520)."""
+    hero = world.hero
+    from .rules import apply_stun, current_ability
+
+    if _hero_has(world, Prop.ANTIMAGIC) or _hero_has(world, Prop.FREE_ACTION):
+        yield [SeenResEvent(mask=M_SEEN_MAGR, learn=True)]
+        if hero.stunned <= 0:
+            yield [MessageEvent("You feel momentarily disoriented.")]
+        yield apply_stun(world, hero.id, 1)
+        return
+    yield [
+        MessageEvent(
+            "You struggle to keep your balance." if hero.stunned > 0 else "You reel..."
+        )
+    ]
+    dmg = _dice(rng, 6 if current_ability(hero, "dex") < 12 else 4, 4)
+    if _hero_has(world, Prop.HALF_SPDAM):
+        dmg = (dmg + 1) // 2
+    yield apply_stun(world, hero.id, hero.stunned + dmg)
+    yield [SeenResEvent(mask=M_SEEN_MAGR, learn=False)]
+
+
+def _mcast_blind_you(world: "World", rng):
+    """C: mcastu.c#mcast_blind_you (728-743)."""
+    hero = world.hero
+    if hero.blind > 0:
+        return  # C: impossible() arm
+    yield [MessageEvent("Scales cover your eyes!")]
+    duration = 100 if _hero_has(world, Prop.HALF_SPDAM) else 200
+    from .rules import apply_blind
+
+    yield apply_blind(world, hero.id, duration)
+
+
+def _mcast_destroy_armor(world: "World", rng):
+    """C: mcastu.c#mcast_destroy_armor (449-463)."""
+    if _hero_has(world, Prop.ANTIMAGIC):
+        yield [SeenResEvent(mask=M_SEEN_MAGR, learn=True)]
+        yield [MessageEvent("A field of force surrounds you!")]
+        return
+    from .worn import destroy_arm
+
+    events = destroy_arm(world, "player", rng)
+    if not events:
+        yield [MessageEvent("Your skin itches.")]
+        return
+    yield events
+    yield [SeenResEvent(mask=M_SEEN_MAGR, learn=False)]
+
+
+def _mcast_death_touch(world: "World", mon: "Monster", rng):
+    """C: mcastu.c#mcast_death_touch (388-408) -- the touch of death.
+
+    The live half is the nonliving / demon immunity and the
+    Antimagic / rn2(m_lev) gates; the actual drain is
+    ``touch_of_death``'s -- attrib.c's minuhpmax / setuhpmax /
+    adjuhploss machinery, the SKIP row below.
+
+    SKIP: mcastu.c 322-354 — needs attrib — ``touch_of_death``'s drain (minuhpmax / setuhpmax / adjuhploss)
+    """
+    from .mondata import is_demon, nonliving
+
+    hero = world.hero
+    yield [MessageEvent(f"Oh no, {mon.name}'s using the touch of death!")]
+    if hero.mdata is not None and (nonliving(hero.mdata) or is_demon(hero.mdata)):
+        yield [MessageEvent("You seem no deader than before.")]
+        return
+    if not _hero_has(world, Prop.ANTIMAGIC) and _rn2(rng, mon.m_lev) > 12:
+        if is_hallucinating(hero):
+            yield [MessageEvent("You have an out of body experience.")]
+        else:
+            yield [MessageEvent("You feel drained...")]
+        yield [SeenResEvent(mask=M_SEEN_MAGR, learn=False)]
+        return
+    if _hero_has(world, Prop.ANTIMAGIC):
+        yield [SeenResEvent(mask=M_SEEN_MAGR, learn=True)]
+    yield [MessageEvent("Lucky for you, it didn't work!")]
+
+
+# ------------------------------------------------------------
+# buzzmu -- the ranged spell (mcastu.c 988-1012)
+# ------------------------------------------------------------
+
+
+def buzzmu(
+    world: "World", mon: "Monster", mattk: Attack, rng
+) -> Generator[List[Event], List[Event], int]:
+    """C: mcastu.c#buzzmu (988-1012) -- the monster's ranged beam spell
+    (``mhitu.mattacku``'s AT_MAGC arm at range 2+).
+
+    C's gates: ``BZ_VALID_ADTYP(mattk->adtyp)`` (an AD_FIRE / AD_COLD /
+    AD_MAGM beam; an AD_SPEL / AD_CLRC attack is not a beam -> MISS),
+    the cancelled / seen-resistance short-circuit (cursetxt), then
+    ``lined_up(mtmp) && rn2(3)``: the "X zaps you with a <flash>!" line
+    and ``buzz(BZ_M_SPELL(BZ_OFS_AD(adtyp)), mattk->damn, ...)`` --
+    the port's ``zap.dobuzz`` (the beam engine).
+
+    C's ``gb.buzzer`` is the port's ``caster_id``; the direction is
+    ``sgn(hero - mon)`` through the mthrowu ``_DIRECTIONS`` map.
+
+    SKIP: mcastu.c 1001 — needs movement-multipliers — ``nomul(0)`` before the beam
+    SKIP: mcastu.c 1002 — needs vision — the ``canseemon`` gate of the "zaps you with a" line (the line is always spoken)
+    """
+    from .mthrowu import _BREATH_EFFECTS, _DIRECTIONS, m_lined_up
+    from .zap import ZapSpec, bz_m_spell, bz_ofs_ad, bz_valid_adtyp, dobuzz
+
+    if not bz_valid_adtyp(mattk.adtyp):
+        return M_ATTK_MISS
+    if mon.mcan or m_seenres(mon, cvt_adtyp_to_mseenres(mattk.adtyp)):
+        yield cursetxt(world, mon, False, rng)
+        return M_ATTK_MISS
+    if m_lined_up(world, mon, rng) and _rn2(rng, 3):
+        if _canseemon(world, mon):
+            yield [MessageEvent(f"{_monnam(mon)} zaps you with a bolt!")]
+        hero = world.hero
+        direction = _DIRECTIONS[
+            (
+                sgn(hero.pos[0] - mon.pos[0]),
+                sgn(hero.pos[1] - mon.pos[1]),
+            )
+        ]
+        yield from dobuzz(
+            world,
+            bz_m_spell(bz_ofs_ad(mattk.adtyp)),
+            mattk.damn,
+            mon.pos,
+            direction,
+            ZapSpec(effect=_BREATH_EFFECTS[mattk.adtyp], power=mattk.damn),
+            rng,
+            caster_id=mon.id,
+        )
+        return M_ATTK_HIT
+    return M_ATTK_MISS

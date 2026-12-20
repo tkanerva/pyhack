@@ -181,7 +181,6 @@ docstrings point at them):
   SKIP: zap.c 202 — needs bhit — the force bolt's own ``rnd(20) < 10 + find_mac(mtmp)`` hit check (bhitm's WAN_STRIKING arm; the reduced _zap_immediate walk has no hit test)
   SKIP: zap.c 1170-1236 — needs revival — ``unturn_dead`` (the carried corpse / egg revival of WAN_UNDEAD_TURNING)
   SKIP: zap.c 3445-3490 — needs weffects — the unported ``weffects()`` wand cases: WAN_MAKE_INVISIBLE (bhitm 348-369), WAN_LOCKING / WAN_OPENING (370-432), WAN_PROBING (376-381), WAN_SLOW_MONSTER / SPEED_MONSTER (218-242), zapnodir (2553-2616), zap_dig (3473-3474)
-  SKIP: mcastu.c 1006 — needs mcastu — the monster spell's ``buzz(BZ_M_SPELL(...))`` call (the mcastu.c wave)
   SKIP: priest.c 870 — needs priest-ranged — the priest's divine lightning ``buzz(BZ_M_SPELL(BZ_OFS_AD(AD_ELEC)), 6, ...)``
   SKIP: timeout.c 1872 — needs air-levels — the Plane of Air thunderstorm ``buzz(...)``
   SKIP: music.c 634 — needs instruments — the fire / frost horns' ``ubuzz(BZ_U_WAND(type), rn1(6, 6))``

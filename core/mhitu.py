@@ -124,7 +124,6 @@ the C clone and `nethack_index/symbols/mhitu.json`):
   SKIP: mhitu.c 447-463 — needs los-vision — calc_mattacku_vars' foundyou / youseeit / ranged halves (the port keeps the range2 test)
   SKIP: mhitu.c 873-877 — needs multi — nomul(0), C's "breamu takes care of displacement"
   SKIP: mhitu.c 878-881 — needs multi — nomul(0), C's "spitmu takes care of displacement"
-  SKIP: mhitu.c 926-928 — needs los-vision — the AT_MAGC range2 route (buzzmu; rides the mcastu.c wave)
   SKIP: mhitu.c 955-1030 — needs summoning — summonmu (the STUB: msummon / were_summon, night, Inhell)
   SKIP: mhitu.c 1032-1043 — needs disease-state — diseasemu (the diseasem / Disease_chk bookkeeping)
   SKIP: mhitu.c 1046-1085 — needs grease-state — u_slip_free's live call site (the port exists; no demo monster hugs / wraps / drains yet)
@@ -184,6 +183,7 @@ from .monst import (
     AT_EXPL,
     AT_HUGS,
     AT_KICK,
+    AT_MAGC,
     AT_NONE,
     AT_SPIT,
     AT_STNG,
@@ -668,10 +668,21 @@ def mattacku(
                 # SPIT, so HIT is the conservative default C's loop
                 # itself does not distinguish here.
                 continue
-            # magic / gaze are not ported yet (STUBs); AT_MAGC's
-            # range2 route (buzzmu) and the AT_GAZE case ride the
-            # mcastu.c wave.
-            # SKIP: mhitu.c 926-928 — needs los-vision — the AT_MAGC range2 route (buzzmu; rides the mcastu.c wave)
+            if aatyp == AT_MAGC:
+                # C 926-931: the AT_MAGC arm -- buzzmu at range,
+                # castmu at melee (the mcastu.c port, Wave 198).
+                # ``foundyou`` is the port's assume-sighted stand-in
+                # (calc_mattacku_vars' LO5 half stays a named skip).
+                from .mcastu import buzzmu, castmu
+
+                if range2:
+                    result = yield from buzzmu(world, mon, mattk, rng)
+                else:
+                    result = yield from castmu(world, mon, mattk, True, True, rng)
+                prev[i] = result
+                continue
+            # the gaze arm is not ported yet (a STUB); AT_GAZE rides
+            # the vision / polymorph ports
             continue
         if aatyp in (AT_CLAW, AT_KICK, AT_BITE, AT_STNG, AT_TUCH, AT_BUTT, AT_TENT):
             if range2:

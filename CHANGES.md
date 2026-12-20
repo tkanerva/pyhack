@@ -5,6 +5,82 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 198: the monster spellcasting port -- `core/mcastu.py` + the mhitu AT_MAGC arm (4132 green + 64 skipped)
+
+**Why:** PLAN-SKELETON.md's group 8 ("Ranged & spellcasting") had no
+mcastu module: a monster whose attack table carries an ``AT_MAGC``
+attack (AD_SPEL / AD_CLRC) did nothing at all (``mhitu.mattacku``'s
+``distance_atk_type`` arm skipped it).  This wave ports the mcastu.c
+API surface -- the pick, the entry point, the per-spell bodies and the
+ranged beam -- and wires the mhitu arm.
+
+**What landed:**
+
+- **`core/mcastu.py` (NEW)** -- the ``include/mcastu.h`` tables
+  (``MCastSpell`` = the enum numbering, ``MCAST_DATA`` = C's
+  ``mcast_data[]`` level/flag pairs, ``MON_CLERIC_SPELLS`` /
+  ``MON_WIZARD_SPELLS``) + ``is_undirected_spell`` (899-905),
+  ``spell_would_be_useless`` (908-985, the HOSTILE / SIGHT gates and
+  the DEATH_TOUCH / GEYSER / AGGRAVATION ``rn2`` draws),
+  ``has_aggravatables`` (wizard.c 474-491's live half),
+  ``choose_monster_spell`` (88-123, the ``rn2(m_lev)`` level pick and
+  its ``rn2(maxlev)`` retry), ``cursetxt`` (62-85), ``castmu``
+  (129-305, the entry point), ``mcast_spell`` (800-897) with the
+  per-spell bodies (``m_cure_self``, ``mcast_psi_bolt``,
+  ``mcast_open_wounds``, ``mcast_geyser``, ``mcast_fire_pillar``,
+  ``mcast_lightning``, ``mcast_confuse_you``, ``mcast_stun_you``,
+  ``mcast_blind_you``, ``mcast_destroy_armor``, ``mcast_death_touch``)
+  and ``buzzmu`` (988-1012, the ranged ``BZ_M_SPELL`` beam through
+  ``zap.dobuzz``).  ``castmu`` / ``mcast_spell`` / ``buzzmu`` are
+  effect-yielding producers; the cooldown is a ``CooldownEvent``, the
+  seen-resistance bookkeeping a ``SeenResEvent``, the damage a
+  ``DamageEvent``.
+- **`core/mhitu.py`** -- the ``AT_MAGC`` arm (C 926-931): ``buzzmu`` at
+  range, ``castmu`` at melee (the two ``mhitu.c 926-928 -- needs
+  los-vision`` ledger rows CLOSED).
+- **`tests/test_mcastu.py`** -- 35 pins: the table, the two caster
+  lists, ``is_undirected_spell``, the useless-spell gates and their
+  draws, ``choose_monster_spell`` (the wizard/cleric walks, the retry,
+  the first-entry fallback), ``castmu`` (the no-/cancel-``ml`` cursing,
+  the cooldown, the fumble roll, the fire arm with and without
+  resistance, the thin-air arm), the per-spell bodies and ``buzzmu``
+  plus the mhitu AT_MAGC wiring.
+- **Ledger:** three rows CLOSED (the two ``mhitu.c 926-928`` copies and
+  ``mcastu.c 1006 -- needs mcastu``) and 27 opened in core/mcastu.py
+  (all with STANDING tokens except two new: ``attrib`` and
+  ``aggravate``): rows 1692 -> 1716, tokens 426 -> 427; ``mcastu``
+  retired to LANDED_SYSTEMS in the same commit.
+- **Suite:** 4097 -> **4132 passed** + 64 skipped.  mypy / flake8 /
+  black clean.  **Mutation checks: 3 run, 3 caught** --
+  ``is_undirected_spell`` inverted; the cooldown value zeroed; the
+  mhitu AT_MAGC arm disabled.
+
+**Lessons:**
+
+- **``rn2(m_lev)`` needs ``ml != 0``** (castmu 152's ``&& ml``): the
+  ``rn2(0)`` shape is undefined in C and is not guarded (C's own
+  contract).  ``choose_monster_spell`` is documented so.
+- **The ``MCF_SIGHT`` gate is the HERO's view** (C's ``couldsee(mx,
+  my)``): a bare fixture world has no sight, so a test of any
+  sight-gated spell needs ``vision_recalc`` + the all-clear
+  ``viz_clear`` (the ``test_monmove._fill_sight`` shape), or the gate
+  answers "useless" on every spell.
+- **``monstseesu`` skips a monster off the hero's level** (``mon.lev !=
+  world.lev``): a ``make_monster`` fixture defaults ``lev`` to 0, so a
+  test that asserts the SeenResEvent observable must pass ``lev=1``.
+- **A ``CooldownEvent`` / ``SeenResEvent`` has NO event-stream
+  observable** -- the appliers return ``[]``; assert the world fields
+  (``mon.mspec_used``, ``mon.seen_resistance``) instead.
+- **A directed spell needs a nonzero dmg** (C's mcast_spell 808-811
+  impossible guard): a ``mcast_spell`` test of a directed spell must
+  pass ``dmg > 0`` or the whole call is a no-op.
+- **``castmu`` vs ``buzzmu`` is the ``range2`` gate**: an adjacent
+  ``AT_MAGC`` monster casts (castmu), a distant one beams (buzzmu) --
+  a wiring test must put the monster NEXT to the hero.
+- **The ``distance_atk_type`` tuple includes ``AT_MAGC``**: the old
+  ``continue`` swallowed the attack silently; the new arm sits before
+  the fall-through.
+
 ## Wave 197: the medusa level's leaderboard statues -- `core/topten.py` + `mkobj.mk_tt_object` + `fixup_special`'s medusa arm (4097 green + 64 skipped)
 
 **Why:** HANDOFF §5's choice (d) again, and the CLOSEST of

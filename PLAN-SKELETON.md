@@ -4,6 +4,14 @@
 (HEAD `ee6e53b`): **3945 tests green + 51 skipped**, `mypy` clean over
 343 files, 1679 `SKIP:` rows over 425 tokens.
 
+**Update (Wave 198):** group 8's missing module LANDED --
+`core/mcastu.py` (the mcastu.c port: the `mcastu.h` tables,
+`choose_monster_spell`, `castmu`, `mcast_spell`, the per-spell bodies,
+`buzzmu`) + the `mhitu.py` AT_MAGC arm; the group-8 gap is CLOSED (the
+port is at 4132 green + 64 skipped, 1716 SKIP rows over 427 tokens).
+The other groups (3, 4, 5, 6, 7) remain open -- see HANDOFF.md §5's
+groups 3-8 queue.
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by
@@ -88,7 +96,7 @@ substantial part has none; **MISSING** = no module at all;
 | 5 | Combat | uhitm, mhitu, mhitm, weapon, wield, ball, explode | 250 | 42.8 | 89.6 | `uhitm.py`, `mhitu.py`, `mhitm.py`, `weapon.py`, `wield.py` | DEEP — `ball.c`, `explode.c` missing |
 | 6 | Monster system | monst, mon, makemon, monmove, mondata, were, worm | 321 | 28.0 | 59.2 | `monst*.py`, `makemon.py`, `monmove.py`, `mondata.py` | PARTIAL — `were.c`, `worm.c` missing |
 | 7 | Special monster AI | dog, dogmove, steed, minion, muse, mplayer | 121 | 20.7 | 43.8 | `dogmove.py`, `tame.py`, `muse.py`, `mplayer.py` | PARTIAL — `steed.c`, `minion.c` missing |
-| 8 | Ranged & spellcasting | mcastu, mthrowu, mplayer | 60 | 35.0 | 60.0 | `mthrowu.py`, `bhit.py`, `zap.py` | PARTIAL — `mcastu.c` missing |
+| 8 | Ranged & spellcasting | mcastu, mthrowu, mplayer | 60 | 35.0 | 60.0 | `mthrowu.py`, `bhit.py`, `zap.py`, `mcastu.py` | DEEP — `mcastu.c` landed (Wave 198); the deferred mcastu arms are ledger rows |
 | 9 | Items & objects | mkobj, o_init, objects, potion, spell, zap, read, write, engrave | 422 | 16.1 | 45.7 | `mkobj.py`, `o_init.py`, `objects*.py`, `zap.py`, `scrolls.py`, `spells.py`, `potions.py`, `engrave.py` | PARTIAL — `write.c` missing; potion/spell thin |
 | 10 | Equipment & wearables | do_wear, worn, do_name, artifact | 239 | 18.0 | 45.6 | `worn.py`, `rings.py`, `props.py` | PARTIAL — `artifact.c`, `do_name.c` missing |
 | 11 | Traps & terrain | trap, dig, dbridge, fountain, lock | 227 | 5.3 | 27.8 | `traps.py`, `lock.py`, `doors.py` | PARTIAL — `dig.c`, `fountain.c` missing |

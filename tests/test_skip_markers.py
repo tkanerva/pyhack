@@ -366,7 +366,19 @@ def test_the_ledger_size_is_pinned():
     # on the object -- the STANDING objname token, the des.py row's).
     # Rows 1692 -> 1692; the TOKEN count 427 -> 426 (`leaderboard`
     # retired to LANDED_SYSTEMS in the same commit).
-    assert len(skips) == 1692 and len(tokens) == 426 and bad == [], facts
+    # Wave 198 (the monster spellcasting port: core/mcastu.py + the
+    # mhitu AT_MAGC arm) CLOSED THREE rows -- the two `mhitu.c
+    # 926-928 -- needs los-vision` copies (the module docstring +
+    # the code site: the AT_MAGC arm is LIVE now) and the
+    # `mcastu.c 1006 -- needs mcastu` row (buzzmu calls dobuzz) --
+    # and OPENED 27 in the new core/mcastu.py (the deferred branches
+    # of the 26 mcastu.c functions).  Rows 1692 -> 1716.  The TOKEN
+    # count 426 -> 427: `mcastu` retired to LANDED_SYSTEMS (its last
+    # row closed) and two new tokens entered KNOWN_NEED_TOKENS --
+    # `attrib` (touch_of_death's minuhpmax / setuhpmax / adjuhploss,
+    # mcast_weaken_you's losestr) and `aggravate` (the AGGRAVATION
+    # spell's aggravate() call).
+    assert len(skips) == 1716 and len(tokens) == 427 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

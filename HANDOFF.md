@@ -14,6 +14,32 @@ still bind.
 ## 2. Status
 
 
+**Wave 198 (THE MONSTER SPELLCASTING PORT -- `core/mcastu.py` + the
+mhitu AT_MAGC arm): LANDED.**  `core/mcastu.py` (NEW): the
+`include/mcastu.h` tables (`MCastSpell` numbering, `MCAST_DATA`
+level/flags, `MON_CLERIC_SPELLS` / `MON_WIZARD_SPELLS`),
+`is_undirected_spell` 899-905, `spell_would_be_useless` 908-985,
+`has_aggravatables` (wizard.c 474-491's live half),
+`choose_monster_spell` 88-123, `cursetxt` 62-85, `castmu` 129-305,
+`mcast_spell` 800-897 with the per-spell bodies (`m_cure_self`,
+`mcast_psi_bolt`, `mcast_open_wounds`, `mcast_geyser`,
+`mcast_fire_pillar`, `mcast_lightning`, `mcast_confuse_you`,
+`mcast_stun_you`, `mcast_blind_you`, `mcast_destroy_armor`,
+`mcast_death_touch`) and `buzzmu` 988-1012 (the ranged
+`BZ_M_SPELL` beam through `zap.dobuzz`).  `core/mhitu.py`'s AT_MAGC
+arm (C 926-931): `buzzmu` at range, `castmu` at melee -- the two
+`mhitu.c 926-928` ledger rows are CLOSED and `zap.py`'s
+`mcastu.c 1006 -- needs mcastu` row closed with them; 27 rows opened
+in core/mcastu.py (two new tokens: `attrib`, `aggravate`; `mcastu`
+retired to LANDED_SYSTEMS).  `tests/test_mcastu.py`: 35 new pins.
+Suite: 4097 -> 4132 green + 64 skipped; 3 mutations, 3 caught.
+PLAN-SKELETON.md group 8 now has its `core/mcastu.py` home: the
+remaining group-8 gap is the deferred arms (see `core/mcastu.py`'s
+ledger rows) -- `mcast_insects`, `mcast_weaken_you`,
+`mcast_disappear`, `mcast_summon_mons`, `mcast_clone_wiz`, the
+aggravate / rndcurse arms and the `flashburn` / `destroy_items`
+tails.
+
 **Wave 197 (THE MEDUSA LEVEL'S LEADERBOARD STATUES -- `core/topten.py`
 + `mkobj.mk_tt_object` + `fixup_special`'s medusa arm): LANDED.**
 `core/topten.py` (NEW: `classmon` -- topten.c 1355-1375, C's
@@ -144,6 +170,29 @@ templates they left are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 198 (monster spellcasting: core/mcastu.py) lessons**
+
+- **`rn2(m_lev)` needs `ml != 0`** (castmu 152's `&& ml`): the
+  `rn2(0)` shape is undefined and unguarded (C's own contract).
+- **`spell_would_be_useless`'s MCF_SIGHT gate is the HERO's view of the
+  caster's square** (C's `couldsee(mx, my)`): a bare fixture world has
+  no sight, so every sight-gated spell answers "useless" until
+  `vision_recalc` + the all-clear `viz_clear` (the `_fill_sight`
+  shape in tests/test_monmove.py).
+- **`monstseesu` skips a monster whose `lev != world.lev`**: a
+  `make_monster` fixture defaults `lev` to 0 -- pass `lev=1` for any
+  test asserting the seen-resistance observable.
+- **`CooldownEvent` / `SeenResEvent` have NO event-stream observable**
+  (their appliers return `[]`): assert the world fields
+  (`mon.mspec_used`, `mon.seen_resistance`).
+- **A directed spell needs a nonzero dmg** (mcast_spell 808-811's
+  impossible guard): a `mcast_spell` test must pass `dmg > 0` or the
+  call is a no-op.
+- **`castmu` vs `buzzmu` is the `range2` gate**: adjacent -> castmu,
+  distant -> buzzmu; a wiring test puts the monster NEXT to the hero.
+- **A new hero-field read in a test must use `you(w.hero)`** (the
+  `test_monster_shape` bare-access tripwire).
 
 **Wave 197 (the medusa level's leaderboard statues: `core.topten.py` +
 `mkobj.mk_tt_object` + the `fixup_special` medusa arm) lessons**
@@ -800,6 +849,48 @@ the per-wave detail).
   level_difficulty` delegates on `world.dungeons`).
 
 ## 5. Next steps
+
+**THE GROUPS 3-8 QUEUE (Wave 198; the user's directive: work the
+PLAN-SKELETON groups 3-8 to C parity).**  Group 8's missing module is
+DONE (Wave 198: `core/mcastu.py`); the rest of the group-by-group
+PLAN-SKELETON gap list, cheapest-first:
+
+1. **Group 6 -- `core/were.py`** (were.c, 8 fn, 237 C lines):
+   `were_change`, `counter_were`, `were_beastie`, `new_were`,
+   `were_summon`, `you_were`, `you_unwere`, `set_ulycn`.  Needs
+   `You.ulycn` + a moonphase field (`World` has `midnight` but no
+   `moonphase`); `is_were` / `is_human` / `set_mon_data` /
+   `rehumanize` / `polymon` / `set_uasmon` are in the tree; `monflee`,
+   `possibly_unwield`, `makemon`, `tamedog` are in the tree.
+2. **Group 7 -- `core/minion.py`** (minion.c, 14 fn): `ndemon` is
+   already in `makemon.py`; `msummon`, `summon_minion`, `demon_talk`,
+   `bribe`, `dprince` / `dlord` / `llord` / `lminion`,
+   `gain/lose_guardian_angel` (needs an `emin` extra).
+3. **Group 6 -- `core/worm.py`** (worm.c, 28 fn): the long-worm
+   segments; the `monmove.py` rows `worm_move` / `worm_nomove` are
+   the standing `needs worms` skips.
+4. **Group 7 -- `core/steed.py`** (steed.c, 15 fn) + the `#ride`
+   command; 23 `needs steed` rows wait on it (the `u.usteed` state).
+5. **Group 5 -- `ball.c` (21 fn) + `explode.c` residue**: the
+   punishment ball / chain (`needs ball-chain` / `punishment-ball`);
+   `explode_fire` / `explode_monster` / `mon_explodes` already live in
+   `core/scrolls.py`.
+6. **Group 4 -- the hero teleport half of `teleport.c`** (`tele` /
+   `dotele` / `level_tele`; `core/teleport.py` is the monster
+   `rloc` / `mnexto` subset) and `core/getpos.py` (22 fn -- the
+   coordinate prompt; many `needs getpos` rows).
+7. **Group 3 -- `core/attrib.py` (34 fn) / `u_init.c` (17) /
+   `botl.c` (77)**: the attribute-exercise system (23 `needs
+   exercise` rows + the new `needs attrib` rows from Wave 198);
+   `experience.newhp` is already there.  `botl.c` is the status-line
+   data model (the console draws it today).
+8. **The deferred mcastu arms** (core/mcastu.py's own ledger rows):
+   `mcast_insects` (`needs monster-spawn`), `mcast_weaken_you`
+   (`needs attrib`), `mcast_disappear` / the message arms (`needs
+   invisibility`), `mcast_summon_mons` (`needs summoning`),
+   `mcast_paralyze` (`needs movement-multipliers`), the `aggravate` /
+   `rndcurse` arms, and the `flashburn` / `destroy_items` /
+   `mon_spell_hits_spot` tails (`needs item-destruction`).
 
 **PLAN-SPLEV PHASE 9 IS COMPLETE (Wave 187); THE QUEST IS CLOSED (Wave
 188); §6 ROW 11 (GEHENNOM) IS COMPLETE -- 14 OF 14 (Waves 167, 189-194:

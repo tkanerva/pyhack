@@ -153,6 +153,11 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # get_rnd_toptenentry / tt_oname + World.toptens) + mkobj.mk_tt_object,
     # so the token left KNOWN_NEED_TOKENS in the same commit)
     "leaderboard": "core/topten.py (classmon / get_rnd_toptenentry / tt_oname) + World.toptens + core/mkobj.py (mk_tt_object)",
+    # monster spellcasting (Wave 198: core/mcastu.py -- the six
+    # functions mcastu.c's callers needed, the mhitu AT_MAGC arm and
+    # the `mcastu.c 1006 -- needs mcastu` row's buzzmu call; the
+    # token left KNOWN_NEED_TOKENS in the same commit)
+    "mcastu": "core/mcastu.py (choose_monster_spell / castmu / mcast_spell / buzzmu) + core/mhitu.py (the AT_MAGC arm)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -164,10 +169,10 @@ LANDED_SYSTEMS: Dict[str, str] = {
 # record of what the tree waits for.
 KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     abuse-dog achievement achievements acid-damage acid-weapon-damage addinv-before
-    adtyp-arms after-shk-move air-levels airlevel+steed alignment altar-wrath
+    adtyp-arms after-shk-move aggravate air-levels airlevel+steed alignment altar-wrath
     altars amnesia annoyance-throttle appearance appeasement
     apply-branches archon artifact artifact-dmgval artifact-immovable artifacts
-    attack-checks attack-substitution attack-table autounlock b-trapped ball-chain
+    attrib attack-checks attack-substitution attack-table autounlock b-trapped ball-chain
     bear-traps beg beliefs bhit bhitpos bill-sentinel
     blessings blind-feedback blind-variant blood-not-gold bones boomerang
     beginner-option boulders boundary-grace box-knowledge breathing bulky-armor buried-obj burn-away-slime burning
@@ -195,7 +200,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     levitation lich-quests lifesaving likes-gems likes_gems lined-up-stand-in
     liquid-namer lit-object livelog lizard loadstone-awareness los-vision
     level-detects luck m2-greedy mail makemon map-display mapseen
-    marcher martial mb_trapped mcastu mdamageu mdefend
+    marcher martial mb_trapped mdamageu mdefend
     proto-registry
     orc-vs-elf role
     meateating menu message-gating mfrozen mhitm-ad migration
