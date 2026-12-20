@@ -5,6 +5,102 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 180: PLAN-SPLEV phase 7, §6 row 12 part 12 — the Quest, the Tourist role (3877 green)
+
+**Why:** the twelfth of the Quest row's thirteen roles — the same
+five shapes the eleven previous roles set, with the Tourist's own
+quirks (the SINGLE-init -strt / -loca / -goal files — the per-FILE
+rule again, the `name=` / `male=` / `female=` /
+`keep_default_invent=false` monster arms and the `historic=1`
+statues the HANDOFF's survey named, and the -loca / -goal trap loops
+(`filter_mapchar` + the shop-minus selection + the `:rndcoord(1)`
+removeit walk) and the `percent(10)` / `percent(50)` NPC gates).
+
+**What landed:**
+
+- **Five level programs** — `core/levels/toustrt.py` / `touloca.py` /
+  `tougoal.py` / `toufila.py` / `toufilb.py`, registered under
+  `Tou-strt` … `Tou-goal`:
+  - toustrt: the SINGLE solidfill init (the file carries NO second
+    mines init — the per-FILE rule), the 76x20 SPACE-PADDED fragment
+    (origin **(3,1)** MEASURED), the lit whole-fragment area (1382
+    lit — the solidfill's seeded unlit roll + the nine region rows),
+    the morgue room record (`filled=1`, unlit), the down stair, the
+    branch levregion (the corners through get_location — NO
+    `region_islev` — the file does not carry it; the Ran-strt
+    contrast), the whole-fragment non_diggable wall (1520), the
+    nineteen door rows → EIGHTEEN door squares (the Wave-176 lesson:
+    one row lands on a non-door square), Twoflower (the walking
+    shoes + hawaiian shirt, both spe 3, through the inventory
+    callback) with his treasure CHEST on the SAME square, the eleven
+    positional guides (each carrying its species kit), the two named
+    watchmen (the `name=` is C's christen_monst — the standing skip),
+    the five river monsters, the four Discworld NPCs (the
+    `keep_default_invent=false` rows spawn WITHOUT their species kit
+    — C 3374-3375 + create_monster's discard_minvent tail; the
+    barbarian / rogue rows go through mk_mplayer, the Wave-173 arm),
+    the four historic wumpus statues (the `montype=` /
+    `historic=1` / `contents=0` arms — the spe lands as
+    CORPSTAT_HISTORIC 4) and the nine random traps.
+  - touloca: the SINGLE solidfill init, the 76x20 padded fragment
+    (origin (3,1)), the eight filled room records (morgue / two
+    shops / three barracks / zoo / temple), the twenty
+    `type="ordinary"` region rows (C's room_not_needed arm — light
+    only, NO room record), the up / down stairs, the thirty-seven
+    door rows → THIRTY-FIVE door squares, the fourteen random
+    objects + the two toilet-paper rolls (the kit drops bring the
+    floor count to 34; both paper rows stack on the down stair's
+    square), the nine trap-loop picks (the `filter_mapchar('.')`
+    selection minus the two shops, `:rndcoord(1)` REMOVES each pick)
+    and the crowd: the sixteen giant spiders + the two `{class="s"}`
+    rows (the SEEDED draws: a cave spider + ANOTHER giant spider —
+    17 spiders total) and the ten `percent(10)` NPC gates (the probe
+    seed opened ONE: Cohen → the barbarian, peaceful, kit-less).
+  - tougoal: the SINGLE solidfill init, the 76x20 padded fragment
+    (origin (3,1); the interior column-34 SPACE pair is fragment
+    content, not padding), the six filled room records, the up stair,
+    the twenty-nine door rows → TWENTY-SIX door squares (the nine
+    locked rows carry LOCKED), the Platinum Yendorian Express Card
+    (blessed spe 0; the `name=` is C's oname — the standing skip) +
+    the fourteen random objects, the six trap-loop picks (ONE shop
+    rectangle minus), the Master of Thieves + the sixteen giant
+    spiders + the two `{class="s"}` rows (a cave spider + a
+    centipede) + the six amorous demons (the succubus / incubus
+    species' neutral name) + the nine police rows (ALL hostile — the
+    explicit peaceful=0 on the peace-capable Kops IS observable) +
+    the three PEACEFUL prisoners (no peaceful field — C's table-form
+    BOOL_RANDOM; the seeded rolls) + the watchman, and the closing
+    `des.wallify()` (the post-wallify STONE count 175).
+  - toufila / toufilb: the mines DOUBLE-init fillers (`fg="."` /
+    `bg=" "`, NO `lit` — the BOOL_RANDOM draw, both seeded levels
+    UNLIT), the coordinate-less stairs, the seven / eleven random
+    objects (the -filb floor count is 12 — the `C` row's kit drop),
+    the four traps and the crowds (the -fila `H` row → a stone
+    giant, the `C` row → a plains centaur (the CENTAUR class — the
+    seeded class draw); the -filb `s` STRING row → a centipede; the
+    two `percent(50)` citizen gates BOTH OPEN on the probe seed —
+    three dwarves, each carrying its kit).
+- **Tests**: NEW `tests/test_quest_tou.py` — 30 pins (incl. 4
+  byte-exact gates).  Suite **3877 green + 29 skipped**; mypy clean
+  (331 files); flake8 + black clean; the ledger UNCHANGED (the
+  christen_monst / oname arms hit their STANDING rows — no new SKIP
+  rows).
+- **Mutation checks (6 run, 4 caught, 2 masked-and-recorded):** the
+  statue `historic=1` drop (caught by the spe-4 pin), the credit
+  card's `buc="blessed"` drop, the Twoflower chest square (the
+  position-is-the-pin shape), the Tou-loca fragment row (CAUGHT ONLY
+  by the byte-exact gate — the padded-fragment lesson, re-proven).
+  MASKED (recorded, the boundary-preset lesson): the Tou-loca
+  `percent(10)` → 11 and the Tou-fila first `percent(50)` → 49 —
+  the probe seed's draws are 1 away from BOTH thresholds, so a
+  ±1 threshold mutation survives the single-seed pin; the gate
+  VALUES are pinned through the code itself.
+- **Docs synced in the same commit**: CHANGES.md (this entry),
+  HANDOFF §2–§5 (now points at the **Wizard** role — the last one of
+  row 12; §2's row-12 paragraph re-names the remaining Wiz- quirks:
+  the two `replace_terrain` cloud gates), PLAN-SPLEV header (row 12:
+  12 of 13 roles), done/README row (102 programs).
+
 ## Wave 179: PLAN-SPLEV phase 7, §6 row 12 part 11 — the Quest, the Ranger role (3847 green)
 
 **Why:** the eleventh of the Quest row's thirteen roles — the same
