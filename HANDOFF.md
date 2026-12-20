@@ -924,6 +924,16 @@ templates they left are in §3's file list.
   docstring -- slice by `t.index(anchor)` and write back, no fragile
   long `oldText`.  There is no top-level `write_text` TOOL (calling it
   as a tool fails with `KeyError('write_text')`).
+- **`filesystem__read_text_file` TRUNCATES at ~14k characters** (the
+  1400-line HANDOFF.md came back cut off, "This is all you will get"):
+  for a big file use `mypy_check__run_python`'s `read_text` + slice
+  (print `f"{i+1}: {line}"` for the range you need) -- Wave 188 did
+  that for HANDOFF §2-§5 and the C dat files.
+- **`mypy_check__run_pytest`'s `keyword=` is a pytest -k EXPRESSION**
+  (`keyword="quest_val or fill_levels"` works -- Wave 188 chained two
+  suites in one mutation run).
+- **`filesystem__edit_file` survives `\u2014` escapes** (a JSON edit
+  can carry an em dash as `\u2014`; the written text is the character).
 - `filesystem__edit_file`: the `dryRun` parameter PREVIEWS and writes
   NOTHING -- a printed diff is not a write (Wave 169 lost two edits
   that way: the diff looked applied and the file was unchanged; mypy
