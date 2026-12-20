@@ -5,6 +5,113 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 177: PLAN-SPLEV phase 7, §6 row 12 part 9 — the Quest, the Samurai role (3782 green)
+
+**Why:** the ninth of the Quest row's thirteen roles — the same five
+shapes the eight previous roles set, with the Samurai's own fragment /
+leader / crowd quirks (the ninja + samurai PLAYER-TYPE rows hit the
+mk_mplayer arm for the first time at scale).
+
+**What landed:**
+
+- **Five level programs** — `core/levels/samstrt.py` / `samloca.py` /
+  `samgoal.py` / `samfila.py` / `samfilb.py`, registered under
+  `Sam-strt` … `Sam-goal`:
+  - samstrt: the single solidfill `level_init` (NO double init), the
+    76x20 fragment (origin **(3,1)** MEASURED), the lit + throne
+    (`filled=2`) region rows (the COURT room record with needfill 2),
+    the branch levregion, the ten doors (the dat's rows assume the
+    pre-map state: only FOUR locked + TEN door squares become
+    measurable — the Wave-176 lesson), Lord Sato (splint mail spe 5 +
+    katana spe 4, the `eroded=-1` / `buc="not-cursed"` fields) with
+    his treasure CHEST, the eight roshi guards, the whole-fragment
+    non_diggable wall, the six random traps and the thirteen-row
+    siege (nine `peaceful=0` ninjas — the PLAYER-TYPE rows through
+    `mk_mplayer`, four wolves, one closing stalker).
+  - samloca: the single solidfill init, the 76x20 fragment (origin
+    (3,1)), the twenty-four doors (all become door squares: sixteen
+    locked + twenty-four door squares), the pinned up / down stairs,
+    the thirty-two coordinate-pinned random-class objects (eight `*` +
+    eight `[` + eight `)` + eight `(` — the dat's `id = "["` STRING
+    form passes `id=ch`, NOT `class_=ch`: C's `find_objtype` answers
+    STRANGE_OBJECT for a class-glyph id), the six random traps, the
+    eighteen-row ninja / wolf / 'd' siege, the nine closing stalkers
+    and the six positional `peaceful=0` samurai courtyard guards (the
+    mk_mplayer arm).
+  - samgoal: the single solidfill init, the 52x20 SPACE-PADDED
+    fragment (origin **(15,1)** MEASURED — the `ljust(52)` re-padding
+    shape), the unlit whole-fragment region (the SEEDED lit count: 0
+    at b"probe", 717 at b"a" — the `litstate_rnd` draw BEFORE the
+    region's own writes, the Wave-174 lesson), the four closed doors,
+    the `math.random(1, #place)`-picked up stair (BOTH seeds pick
+    place[0] -> (17,12) — the two-seed guard), the three
+    `math.random`-picked ring-wall holes (`des.terrain`), the
+    whole-fragment non_diggable wall, the Tsurugi of Muramasa (a
+    blessed +0 tsurugi; the `name=` is C's oname — the standing named
+    skip) + the fourteen random objects, the three pinned bear traps
+    + the six random traps and the twenty-six-monster crowd (Ashikaga
+    Takauji, five `peaceful=0` samurai + five `peaceful=0` ninjas —
+    BOTH the mk_mplayer arm, four wolves, the two 'd' rows (the
+    SEEDED draws land on a fox + a jackal — BOTH DOG class), nine
+    stalkers; the coordinate-less rows' position lists pinned for
+    BOTH seeds).
+  - samfila: the DOUBLE `level_init` (the first solidfill dropped with
+    a note; the mines init `bg="P"` smoothed / joined / walled with NO
+    `lit` field — C's BOOL_RANDOM -> rn2(2), the Cav-fila shape; the
+    seeded roll is 0 — the whole level UNLIT), the coordinate-less
+    stairs, the nine random objects, the four traps and the
+    seven-monster crowd (the 'd' row's SEEDED jackal + five wolves +
+    one stalker).
+  - samfilb: the single solidfill init + the 60x16 SPACE-PADDED
+    fragment (origin **(11,3)** MEASURED — the `ljust(60)`
+    re-padding), the unlit fragment region, the four closed doors (all
+    eight squares), the coordinate-less stairs, the nine random
+    objects, the four traps and the eight-monster crowd (the 'd' row's
+    SEEDED jackal + four wolves + three stalkers).
+- **The ninja / samurai PLAYER-TYPE rows** (`{id = "ninja",
+  peaceful=0}` / `{id = "samurai", peaceful=0}`) are INSIDE the
+  port's archeologist..wizard range (PM_NINJA / PM_SAMURAI), so C's
+  create_monster mk_mplayer arm (sp_lev.c 1985-1986) runs for them —
+  the Wave-173 port's first non-knight use.  The observable pins:
+  the m_lev / hp pair, the equipment inventory and the `peaceful=0`
+  (mk_mplayer's own `mpeaceful = 0` + the row's field).
+- **The 'd' class-glyph rows** (`des.monster("d")`) are the DOG class
+  in the port's DEFCHARS (S_DOG — NOT the Dragon class; the
+  Wave-168 class-glyph lesson): the seeded draws land on jackals
+  (the fillers), a little dog (loca) and a fox + a jackal (goal).
+- **The 1-char `des.object` id is the `id=` STRING, NOT the
+  `class_` kwarg** (the Wave-177 survey): the dat's `des.object("*")`
+  / `"{"` / `"["` / `")"` / `"("` rows pass the glyph as C's `id`
+  string; C's `find_objtype` answers STRANGE_OBJECT for a class-glyph
+  id (the class hint is the separate `class` table key), so the port
+  passes `id=ch` (the samloca rows -- the class-glyph `class_=`
+  kwarg is a different path; the seeded draws came out identical,
+  so the fact is recorded, not a measured divergence).  The MONSTER
+  side is the opposite: the 1-char `des.monster("d")` STRING row IS
+  the `class_=` form (mkclass).
+- Tests: NEW `tests/test_quest_sam.py` — 34 pins (+4 byte-exact
+  gates).  Suite **3782 green + 29 skipped**; mypy clean (313
+  files); flake8 + black clean; ledger UNCHANGED (no new skips).
+- Mutation checks (9 run, 7 caught, 2 masked-and-recorded): the
+  throne needfill; the leader's katana spe; the chest square; the
+  tsurugi's `buc`; the pinned board-trap squares; the filb region's
+  lit/unlit arm; the fila mines init's `lit=1` (the no-`lit`-field
+  lesson).  MASKED (recorded): (1) the explicit `peaceful=0` on the
+  ninja / samurai rows — mk_mplayer sets `mpeaceful = 0` itself and
+  the rows' species are always-hostile, so dropping it changes
+  nothing; (2) the samfilb door rows — the four closed door squares
+  carry NO observable bit (a closed door's mask is 0), so the
+  door-square-count pin cannot see a dropped row; (3) the samloca
+  object rows' ORDER — every random draw's `get_location` walks the
+  same open squares, so the thirty-two seeded squares are a SET the
+  order cannot change (a DROPPED row IS caught by the count pin).
+- **Docs synced in the same commit**: CHANGES.md wave-177 entry,
+  HANDOFF §2–§5 (now points at the **Valkyrie** role, with the new
+  §4 lessons: the 1-char `id` STRING vs the `class_` kwarg, the
+  DOG-class 'd' glyph, the `ljust` space-padded fragment origins),
+  PLAN-SPLEV header, done/README row.  The throwaway probe moved to
+  `.trash`.
+
 ## Wave 176: PLAN-SPLEV phase 7, §6 row 12 part 8 — the Quest, the Rogue role (3748 green)
 
 **Why:** the eighth of the Quest row's thirteen roles — the same five
