@@ -101,8 +101,7 @@ def build(des: "Des") -> None:
     D.door(des, state="closed", x=73, y=5)
     D.door(des, state="closed", x=2, y=15)
 
-    # SKIP: sp_lev.c 5779-5879 — needs mazewalk — des.mazewalk({x=36, y=8, dir="west", stocked=false})
-    # (C's lspo_mazewalk: the corrmaze walker; phase 9, the bigrm-10 shape)
+    D.mazewalk(des, x=36, y=8, dir="west", stocked=False)
 
     D.stair(des, dir="up", x=42, y=8)
     D.wallify(des)

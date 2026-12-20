@@ -5,6 +5,64 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 184: PLAN-SPLEV phase 9 — the fillers and mazes (3964 green)
+
+**Why:** the phase-9 wave — C's maze machinery: `create_maze` /
+`walkfrom` / `mazexy` / `okay` / `maze0xy` / `maze_inbounds` /
+`maze_remove_deadends` / `populate_maze` / `makemaz` (mkmaze.c),
+`lvlfill_maze_grid` / `maze1xy` / `fill_empty_maze` / `splev_initlev`'s
+MAZEGRID+MAZE arms / `lspo_mazewalk` (sp_lev.c), and the
+`MKTRAP_MAZEFLAG` mktrap arm (mklev.c).  This closes the FOUR
+standing `mazewalk` SKIP rows (bigrm-10 ×1, minend-3 ×1, castle ×2).
+
+**What landed:**
+
+- **NEW `core/mkmaze.py`** — the maze machinery: `mz_move` (the
+  0/1/2/3 direction macro, NOT the W_* bits), `okay` (the double-step
+  STONE gate), `maze0xy`, `maze_inbounds`, `maze_remove_deadends`,
+  `create_maze` (the two rnd(4) draws, the clamps, the scale-up loop,
+  the bounds save/restore on the Frame), `walkfrom` (the MICRO arm's
+  explicit stack), `mazexy` (100 rnd attempts + the systematic scan),
+  `lvlfill_maze_grid`, `maze1xy` (the 2000-try odd/odd picker),
+  `fill_empty_maze` (the mapcount/mapfact stock), `mktrap_maze` (the
+  MKTRAP_MAZEFLAG arm), `populate_maze`, and `makemaz` (the
+  maze-level generator tail — the protofile naming half is a NAMED
+  SKIP, `mkmaze.c 1129-1195 -- needs proto-registry`).
+- **`core/des.py`**: `mazewalk` (C's lspo_mazewalk 5778-5879 — the
+  3-arg positional + table forms, the SP_COORD_PACK + ANY_LOC arm,
+  the W_RANDOM → random_wdir draw, the one step, the IS_DOOR-guarded
+  write, the PARITY bumps, walkfrom, fill_empty_maze when stocked);
+  `level_init`'s MAZEGRID + MAZE arms (the maze / mazegrid gaps
+  closed; rogue / swamp / none stay named).
+- **Level programs**: bigrm-10 / minend-3 / castle now CALL
+  `des.mazewalk` (the four SKIP rows closed); the three programs'
+  pins re-grounded on the measured stocked shape (castle's court /
+  trapdoor / storeroom pins read the fill_empty_maze stock).
+- **Tests:** NEW `tests/test_mkmaze.py` — 19 pins (walkfrom's carve,
+  mazewalk's stock / parity / positional / typ arms, level_init's
+  maze / mazegrid arms, the three programs' live mazewalk calls,
+  fill_empty_maze / maze1xy / mktrap_maze / populate_maze).
+- **Mutation checks: 6 run, 6 caught** — the `okay` STONE-gate drop
+  (11 failures), the mazewalk x-parity direction flip (the first
+  draft's loose corridor pin SURVIVED it — STRENGTHENED to the
+  parity-bump write square), the `stocked` default flip, the
+  `fill_empty_maze` mapcount threshold flip (the first seed sat below
+  BOTH thresholds — STRENGTHENED to a boundary seed above both), the
+  `lvlfill_maze_grid` odd/odd and→or flip, the `maze1xy` odd-gate
+  flip (the first pin used humidity=0 on an all-STONE map, which
+  never satisfies DRY — STRENGTHENED to carved ROOM squares).
+- **Ledger:** the four `sp_lev.c 5779-5879 -- needs mazewalk` rows
+  CLOSED (`mazewalk` retired to LANDED_SYSTEMS); ONE new row
+  (`mkmaze.c 1129-1195 -- needs proto-registry`, NEW token): rows
+  1691 → 1688, tokens stay 426.
+- **Docs synced in the same commit:** HANDOFF §2-§3, PLAN-SPLEV
+  header (phase 9 LANDED), done/README row.
+
+**Next round:** PLAN-SPLEV §6 row 13 (the Planes — out of scope) or
+the phase-9 per-dungeon fillers (`minefill.lua` / `hellfill.lua`);
+the protofile registry (makemaz's named skip) + the knox reposition +
+the quest role substitution ride their own waves (the standing skips).
+
 ## Wave 183: PLAN-SPLEV phase 8 part 2 — the branch stairs / portals (3945 green)
 
 **Why:** the second phase-8 wave — the branch STAIRS / portals half of

@@ -90,8 +90,7 @@ def build(des: "Des") -> None:
     for _i in range(28):
         D.monster(des)
 
-    # SKIP: sp_lev.c 5779-5879 — needs mazewalk — des.mazewalk({x=4, y=2, dir="south", stocked=0})
-    # (C's lspo_mazewalk: the corrmaze walker; phase 9, PLAN-SPLEV.md §5)
+    D.mazewalk(des, x=4, y=2, dir="south", stocked=0)
 
     # C: "Stairs up, not in the fog maze"
     D.levregion(des, region=(0, 0, 70, 18), exclude=(2, 3, 68, 15), type="stair-up")

@@ -43,6 +43,8 @@ C provenance (spans verified against nethack_index/symbols/sp_lev.json):
                  lspo_levregion         5481-5504
                  lspo_teleport_region   5452-5470
                  lspo_drawbridge        5729-5773
+                 lspo_mazewalk          5778-5879 (phase 9; the walker
+                                                is core.mkmaze)
                  levregion_add          5380-5412
                  l_get_lregion          5419-5446
                  lspo_exclusion         5507-5542
@@ -789,10 +791,10 @@ def level_init(des: Des, **params: Any) -> None:
     INVALID_TYPE -> STONE / MOAT for the swamp, lit BOOL_RANDOM,
     filling = fg, corrwid / wallthick -1, deadends TRUE).
 
-    The styles: SOLIDFILL and MINES run here (MINES through
-    core.mkmap, whose keyword set IS the lev_init collapse); the maze
-    / rogue / swamp / mazegrid / NONE styles are the phase-0 / phase-9
-    gaps (each names its C at the raise).
+    The styles: SOLIDFILL / MINES / MAZEGRID / MAZE run here (MINES
+    through core.mkmap, MAZEGRID / MAZE through core.mkmaze); the
+    rogue / swamp / NONE styles are the phase-0 gaps (each names its C
+    at the raise).
     """
     from .mapfrag import splev_chr2typ
 
@@ -837,10 +839,35 @@ def level_init(des: Des, **params: Any) -> None:
             lit = des.rng.rn2(2)
         lvlfill_solid(des, filling, lit)
         return
+    if style == LVLINIT_MAZEGRID:
+        # C: splev_initlev 2996-2998 -- lvlfill_maze_grid(2, 0,
+        # gx.x_maze_max, gy.y_maze_max, linit->bg).
+        from .mkmaze import lvlfill_maze_grid
+
+        lvlfill_maze_grid(
+            des.map, 2, 0, des.frame.x_maze_max, des.frame.y_maze_max, splev_chr2typ(bg)
+        )
+        return
+    if style == LVLINIT_MAZE:
+        # C: splev_initlev 2999-3001 -- create_maze(linit->corrwid,
+        # linit->wallthick, linit->rm_deadends).  C's lev_init defaults
+        # are corrwid / wallthick -1 and deadends TRUE; the port reads
+        # the same defaults here (lspo_level_init 3846-3885 passes the
+        # struct through untouched).
+        from .mkmaze import create_maze
+
+        create_maze(
+            des.map,
+            des.frame,
+            des.rng,
+            int(params.get("corrwid", -1)),
+            int(params.get("wallthick", -1)),
+            bool(params.get("deadends", True)),
+        )
+        return
     raise NotImplementedError(
         f"level_init style '{params.get('style')}' is not ported "
-        "(maze / rogue / swamp / mazegrid: phase 0 / phase 9, "
-        "PLAN-SPLEV.md §5)"
+        "(rogue / swamp / none: phase 0, PLAN-SPLEV.md §5)"
     )
 
 
@@ -2783,6 +2810,93 @@ def _get_table_objtype(params: Dict[str, Any]) -> int:
     """C: get_table_objtype (3539-3548) -- the ``id`` string through
     find_objtype with the table's ``class`` hint."""
     return _find_objtype(params.get("id"), params.get("class_"))
+
+
+# ------------------------------------------------------------
+# mazewalk (lspo_mazewalk 5778-5879; the walker is core.mkmaze)
+# ------------------------------------------------------------
+
+
+# C: sp_lev.c 5781-5786 -- the mwdirs / mwdirs2i tables (the Lua name
+# -> the W_* bit; "random" is W_RANDOM, the sentinel the walker turns
+# into a random_wdir draw).
+_MAZE_WALK_DIRS: Dict[str, int] = {
+    "north": W_NORTH,
+    "south": W_SOUTH,
+    "east": W_EAST,
+    "west": W_WEST,
+    "random": W_RANDOM,
+}
+
+
+def mazewalk(des: Des, *args: Any, **params: Any) -> None:
+    """C: lspo_mazewalk (5778-5879) -- carve a corridor walk into a
+    maze / solid level and stock it.
+
+    The Lua overloads collapse: the 3-arg positional form
+    ``mazewalk(x, y, dir)`` and the table form ``mazewalk(des,
+    x=, y=, coord=, typ=, stocked=, dir=)``.  C's defaults: typ ROOM
+    (a value < 1 resolves to corrmaze ? CORR : ROOM), stocked 1 (TRUE;
+    a Lua 0 / false is stocked=0), dir "random".
+
+    C's shape, kept: the SP_COORD_PACK + get_location_coord(ANY_LOC)
+    arm (an out-of-bounds answer raises -- C's nhl_error), the W_RANDOM
+    -> random_wdir draw, the ONE step in the direction, the
+    IS_DOOR-guarded write, the PARITY bumps (x even -> +1 iff EAST else
+    -1 WITH a write; y even -> +-1 WITHOUT a write), walkfrom, then
+    fill_empty_maze when stocked.
+    """
+    from . import mkmaze
+    from .selection import random_wdir
+
+    if len(args) == 3:
+        x, y = int(args[0]), int(args[1])
+        params.setdefault("dir", str(args[2]).lower())
+    else:
+        x, y = _xy_or_coord(params)
+    dir_ = _table_option(params, "dir", "random", _MAZE_WALK_DIRS)
+    ftyp = int(params.get("typ", int(TerrainType.ROOM)))
+    stocked = bool(params.get("stocked", True))
+
+    crd = des._pack(x, y)
+    ax, ay = get_location_coord(des.map, ANY_LOC, crd, des.frame, des.rng)
+    if not (1 <= ax < des.map.width and 0 <= ay < des.map.height):
+        raise ValueError("mazewalk coord not ok")  # C: nhl_error 5816
+
+    if ftyp < 1:
+        ftyp = int(TerrainType.CORR if des.map.flags.corrmaze else TerrainType.ROOM)
+
+    if dir_ == W_RANDOM:
+        dir_ = random_wdir(des.rng)
+
+    # don't use move() - it doesn't use W_NORTH, etc.
+    if dir_ == W_NORTH:
+        ay -= 1
+    elif dir_ == W_SOUTH:
+        ay += 1
+    elif dir_ == W_EAST:
+        ax += 1
+    elif dir_ == W_WEST:
+        ax -= 1
+    else:
+        raise ValueError("mazewalk: Bad direction")  # C: impossible
+
+    if not is_door(des.map.tile_at((ax, ay)).typ):
+        des.map.tile_at((ax, ay)).typ = TerrainType(ftyp)
+        # C: levl[x][y].flags = 0 -- the port's Tile has no generic
+        # flags field (core.mkmaze._write's named divergence)
+
+    # the parity of walkfrom's start must be odd, accounting for dir
+    if not (ax % 2):
+        ax = ax + 1 if dir_ == W_EAST else ax - 1
+        # no need for IS_DOOR check; out of map bounds
+        des.map.tile_at((ax, ay)).typ = TerrainType(ftyp)
+    if not (ay % 2):
+        ay = ay + 1 if dir_ == W_SOUTH else ay - 1
+
+    mkmaze.walkfrom(des.map, des.frame, des.rng, ax, ay, ftyp)
+    if stocked:
+        mkmaze.fill_empty_maze(des)
 
 
 def object_(des: Des, **params: Any) -> Optional[Item]:

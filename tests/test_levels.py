@@ -686,19 +686,26 @@ def test_bigrm10_fog_maze_swap_region_form():
 
 
 # ------------------------------------------------------------
-# bigrm-11: the maze style raises (the phase-0 gap, named)
+# bigrm-11: the maze style is PORTED (phase 9)
 # ------------------------------------------------------------
 
 
-def test_bigrm11_maze_style_is_the_named_gap():
-    """bigrm-11's level_init style="maze" is the phase-0 / phase-9 gap:
-    the port raises NotImplementedError naming it (C's maze generator).
-    The registry pin above proves the program is wired; this proves the
-    gap is LOUD, not silent."""
+def test_bigrm11_maze_style_landed():
+    """bigrm-11's level_init style="maze" is C's create_maze (phase 9):
+    the port carves a ROOM maze (corrwid=4 / wallthick=1 -> scale 5,
+    the HWALL grid + the walkfrom carve).  The pin: the build runs and
+    the map carries ROOM squares (the maze corridors) out of the
+    all-STONE slate."""
     w = _stone_world()
     d = D.Des(world=w, map=w.map, rng=RND.Rng(b"bigrm11"))
-    with pytest.raises(NotImplementedError, match="maze"):
-        D.level_init(d, style="maze", corrwid=4, wallthick=1, deadends=True)
+    D.level_init(d, style="maze", corrwid=4, wallthick=1, deadends=True)
+    rooms = [
+        (x, y)
+        for y in range(w.map.height)
+        for x in range(w.map.width)
+        if w.map.tile_at((x, y)).typ == TerrainType.ROOM
+    ]
+    assert len(rooms) >= 20
 
 
 # ------------------------------------------------------------

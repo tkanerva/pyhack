@@ -918,9 +918,16 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    predicates); the branch stairs / portals (phase 8 part 2, Wave 183:
    `place_branch` + `mkportal` in `core/mklev.py`, the stairway
    `tolev` + the tolev-driven `go_stairs` in `core/stairs.py`,
-   `branch_codes` in `core/dungeon.py`).  What is left: phase 9
-   (`mazewalk` / the corrmaze walker -- bigrm-10's + minend-3's +
-   castle's named skip), phase 10 (Sokoban / Gehennom / the Quest /
+   `branch_codes` in `core/dungeon.py`); the fillers and mazes
+   (phase 9, Wave 184: `core/mkmaze.py` -- `create_maze` / `walkfrom`
+   / `mazexy` / `okay` / `maze0xy` / `maze_inbounds` /
+   `maze_remove_deadends` / `populate_maze` / `makemaz` / `mktrap_maze`
+   / `lvlfill_maze_grid` / `maze1xy` / `fill_empty_maze` -- +
+   `core/des.py`'s `mazewalk` + `level_init`'s MAZE / MAZEGRID arms;
+   the four standing `mazewalk` SKIP rows closed).  What is left: the
+   per-dungeon fillers (`minefill.lua` / `hellfill.lua`), the makemaz
+   protofile registry (the named skip, `mkmaze.c 1129-1195 -- needs
+   proto-registry`), phase 10 (Sokoban / Gehennom / the Quest /
    the Planes), and the §6 queue's rows 11-13 (Gehennom: 9 of 11
    files need the mazegrid init; the Quest: COMPLETE; the Planes).
    The phase-0 gaps still open: the 80x21 `Map` + console viewport

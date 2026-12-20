@@ -13,6 +13,25 @@ still bind.
 
 ## 2. Status
 
+**Wave 184 (PLAN-SPLEV PHASE 9: THE FILLERS AND MAZES): LANDED.**
+NEW `core/mkmaze.py` -- the maze machinery (`create_maze` /
+`walkfrom` / `mazexy` / `okay` / `maze0xy` / `maze_inbounds` /
+`maze_remove_deadends` / `populate_maze` / `makemaz` / `mktrap_maze` /
+`lvlfill_maze_grid` / `maze1xy` / `fill_empty_maze`; C mkmaze.c +
+sp_lev.c).  `core/des.py` gained `mazewalk` (C's lspo_mazewalk
+5778-5879) + `level_init`'s MAZEGRID / MAZE arms.  The FOUR standing
+`mazewalk` SKIP rows CLOSED (bigrm-10 / minend-3 / castle x2 -- the
+three programs now CALL `des.mazewalk`); `mazewalk` retired to
+LANDED_SYSTEMS, ONE new row (`mkmaze.c 1129-1195 -- needs
+proto-registry`, makemaz's protofile-naming half): rows 1691 -> 1688,
+tokens stay 426.  Tests: NEW `tests/test_mkmaze.py` (19 pins); suite
+**3964 green + 29 skipped**; mypy clean; flake8 + black clean.
+Mutation checks 6 run, 6 caught (three pins STRENGTHENED after a
+surviving mutation -- the parity write square, the threshold boundary
+seed, the carved-ROOM maze1xy seed).  The makemaz protofile registry
++ the knox reposition + the quest role substitution ride their own
+waves (the standing skips).
+
 **Wave 183 (PLAN-SPLEV PHASE 8 PART 2: THE BRANCH STAIRS / PORTALS):
 LANDED.**  `core/mklev.py` gained `place_branch` (C mklev.c
 1694-1751 -- the `!br || gm.made_branch` guard, the end1 / end2
@@ -1156,6 +1175,41 @@ left are in §3's file list.
   record's entry is either 0, negative, or within its depth.  Same
   shape: the mutation is unobservable in the DATA, not in the code.
 
+- **The maze walkers' `flags = 0` half is unobservable (Wave 184):**
+  C's `walkfrom` / `mazewalk` write `levl[x][y].flags = 0` alongside
+  the typ; the port's `Tile` has NO generic `flags` field (C's rm.flags
+  is the altarmask / wall_info overload, split into `Tile.altarmask` /
+  `Tile.wallprop`), so the maze walkers carry the typ write only (the
+  named divergence at `core.mkmaze._write`).  C's `okay()` only admits
+  a move into a STONE square, so a carved square is never re-admitted
+  -- the IS_DOOR guard is belt-and-braces, NOT a loop terminator.
+- **`fill_empty_maze` reads the GLOBAL `gx.x_maze_max` / `gy.y_maze_max`
+  (decl.c 840/853: `(COLNO-1) & ~1` / `(ROWNO-1) & ~1`), NOT the des
+  frame's maze bounds (Wave 184):** `lspo_map`'s fragment placement does
+  NOT touch the globals, so on a small test map the frame's bounds make
+  `mapfact` huge and the stock loops run forever (the port's first draft
+  hung on exactly that).  The port reads `(map_.width - 1) & ~1` /
+  `(map_.height - 1) & ~1` -- the C truth.
+- **`maze1xy` on an all-STONE map ALWAYS gives up (Wave 184):** C's
+  `is_ok_location(x, y, DRY)` needs `space_pos(typ)` (typ > DOOR), and
+  STONE is NOT space_pos -- so a solid level's stock picker exhausts its
+  2000 tries and answers the LAST draw (an even square is possible).
+  A `maze1xy` pin must CARVE ROOM squares first (the real mazewalk
+  callers run on a carved level); a humidity=0 pin on a solid map tests
+  the give-up path, not the picker.
+- **A loose "corridor near the start" pin MASKS the mazewalk parity
+  bump (Wave 184):** walkfrom from an odd/odd start reaches only
+  odd/odd cells (2-square steps), so the parity-bump WRITE square
+  (odd/even, e.g. (35,8) for a west walk from (36,8)) is written ONLY
+  by the bump -- pin THAT square's terrain to catch the bump's
+  direction.  The first draft's `any(|rx-35|<=4 ...)` corridor pin
+  SURVIVED the x-bump direction flip.
+- **The `fill_empty_maze` threshold pin needs a seed ABOVE BOTH
+  thresholds (Wave 184):** the C gate is `mapcount > mapcountmax//10`
+  (140 on an 80x21 map); a `//2` mutation threshold is 702 -- a seed
+  between them (e.g. mapcount 644) survives the mutation.  Unmark a
+  region large enough to sit above BOTH (the port's pin unmarks y<=12,
+  mapcount 988).
 - **The topology is rng-parameterised, never a global (Wave 182):**
   `init_dungeons(world, rng)` takes C's global seed as a parameter;
   every draw (chance gates, num_dunlevs rolls, placement picks, the
@@ -1240,6 +1294,15 @@ cannot honour mk_roamer / christen_monst / appear_as / minvis /
 mfrozen / the vampshifter newcham / In_mines re-roll) and object arms
 (oname / achievement / begin_burn / bury_an_obj), plus the Medusa
 statue case (no `u.uz`); and `mineralize` (mklev.c 1554 row).
+(`level_init`'s maze / mazegrid styles are LIVE as of Wave 184 --
+`core/mkmaze.py`; rogue / swamp / none stay named.)
+
+**The next wave is PLAN-SPLEV §6 row 13 (the Planes -- out of scope)
+or the phase-9 per-dungeon fillers (`minefill.lua` / `hellfill.lua`).**
+Phase 9 (the fillers and mazes) LANDED in Wave 184 (`core/mkmaze.py` +
+`des.mazewalk` + the `level_init` maze arms); the makemaz protofile
+registry (its named skip, `mkmaze.c 1129-1195 -- needs
+proto-registry`) rides the proto-level dispatch work.
 
 **Housekeeping (every wave):**
 

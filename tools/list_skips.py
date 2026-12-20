@@ -142,6 +142,12 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # (NO `poly` / `polymorph` key -- Wave 142's verified finding: see
     # the note above the map; the tokens enter when their LAST row
     # closes.)
+    # the maze walkers (Wave 184: PLAN-SPLEV phase 9 -- the four
+    # `sp_lev.c 5779-5879 -- needs mazewalk` rows closed when
+    # lspo_mazewalk landed as core.des.mazewalk + core.mkmaze's
+    # walkfrom / fill_empty_maze, so the token left
+    # KNOWN_NEED_TOKENS in the same commit)
+    "mazewalk": "core/mkmaze.py (walkfrom / maze1xy / fill_empty_maze) + core/des.py (lspo_mazewalk)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -184,7 +190,8 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     levitation lich-quests lifesaving likes-gems likes_gems lined-up-stand-in
     liquid-namer lit-object livelog lizard loadstone-awareness los-vision
     level-detects luck m2-greedy mail makemon map-display mapseen
-    marcher martial mazewalk mb_trapped mcastu mdamageu mdefend
+    marcher martial mb_trapped mcastu mdamageu mdefend
+    proto-registry
     orc-vs-elf role
     meateating menu message-gating mfrozen mhitm-ad migration
     mimic mind-flayer minions mintrap minvis+mspeed mnexto

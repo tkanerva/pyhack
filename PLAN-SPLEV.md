@@ -48,7 +48,16 @@ the stairway `tolev` (C's `stway->tolev`) resolved per staircase in
 prev_level, dungeon.c 1507-1554), `branch_codes` (correct_branch_type,
 dungeon.c 438-454) + the branch ids in `core/dungeon.py`; the
 `dungeon.c 1507-1554` skip row CLOSED, the knox row reworded (it
-names `mk_knox_portal`, mklev.c 2628-2663).**
+names `mk_knox_portal`, mklev.c 2628-2663).  Phase 9 LANDED in Wave
+184 -- THE FILLERS AND MAZES: `core/mkmaze.py` (create_maze /
+walkfrom / mazexy / okay / maze0xy / maze_inbounds /
+maze_remove_deadends / populate_maze / makemaz / mktrap_maze /
+lvlfill_maze_grid / maze1xy / fill_empty_maze) + `core/des.py`'s
+`mazewalk` (lspo_mazewalk 5778-5879) + `level_init`'s MAZE / MAZEGRID
+arms; the FOUR standing `mazewalk` SKIP rows CLOSED (bigrm-10 /
+minend-3 / castle x2); the makemaz protofile registry is a named skip
+(`mkmaze.c 1129-1195 -- needs proto-registry`); the per-dungeon
+fillers (`minefill.lua` / `hellfill.lua`) remain in this phase.**
 Table.txt row 8, the one `XL`.
 This is the end-game of level work: the Big Room, the Gnomish Mines and
 their town, Sokoban, Medusa, the Castle, Gehennom, the Quest. It is a
@@ -418,12 +427,17 @@ program name, so the Big Room and the Mines can be *reached* without
 the full topology. Say so in the docstring; it is a scaffold, not a
 design.
 
-### Phase 9 — the fillers and mazes (2-3 sessions)
+### Phase 9 — the fillers and mazes (LANDED, Wave 184)
 
-`minefill.lua` / `hellfill.lua` (the per-dungeon fillers),
-`LVLINIT_MAZE` → `create_maze`/`walkfrom`/`mazexy` (mkmaze.c 1316),
-`corrmaze`, the `mazewalk` API, and `setup_waterlevel` (only if the
-Plane of Water is ever attempted — it is not, in this plan).
+`LVLINIT_MAZE` → `create_maze`/`walkfrom`/`mazexy` (mkmaze.c),
+`corrmaze`, the `mazewalk` API (`core/mkmaze.py` + `core/des.py`'s
+`mazewalk` + `level_init`'s MAZE / MAZEGRID arms).  The four standing
+`mazewalk` SKIP rows closed (bigrm-10 / minend-3 / castle x2).
+REMAINING in this phase: the per-dungeon fillers (`minefill.lua` /
+`hellfill.lua`) and `setup_waterlevel` (only if the Plane of Water is
+ever attempted — it is not, in this plan); the makemaz protofile
+registry is a named skip (`mkmaze.c 1129-1195 -- needs
+proto-registry`).
 
 ### Phase 10 — Sokoban, Gehennom, the Quest, the Planes (**not in this wave**)
 

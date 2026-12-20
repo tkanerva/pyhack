@@ -292,18 +292,14 @@ def test_minend3_crowd_classes():
     assert "ettin mummy" in names
 
 
-def test_minend3_mazewalk_is_the_named_skip():
+def test_minend3_mazewalk_landed():
     """des.mazewalk is C's lspo_mazewalk (phase 9, the bigrm-10 shape):
-    the program does NOT call it -- the level's connectivity tail is
-    incomplete until the corrmaze walker lands.  The pin is the absence
-    (the build runs without raising) plus the SKIP row's presence in
-    the module source."""
-    import inspect  # noqa: PLC0415
-    from pathlib import Path  # noqa: PLC0415
-
-    src = Path(inspect.getsourcefile(minend3)).read_text(encoding="utf-8")
-    assert "needs mazewalk" in src
-    # and the build runs (the skip is a comment, not a call)
-    w = _stone_world()
-    des = Des(world=w, map=w.map, rng=RND.Rng(b"minend3-mazewalk"))
-    minend3.build(des)
+    the program calls it at (36, 8) heading west, stocked=false.  The
+    pin: the build runs, and the walk carved ROOM squares out of the
+    all-STONE slate (stocked=false -> no fill_empty_maze stock)."""
+    w, d = _run(b"minend3-mazewalk", "minend-3")
+    rooms = _tiles(w, TerrainType.ROOM)
+    assert len(rooms) >= 20
+    # the walk's start (36, 8) frame-relative -> absolute through the
+    # fragment frame; the carve must include a square near it
+    assert any(abs(rx - 37) <= 6 and abs(ry - 8) <= 6 for rx, ry in rooms)

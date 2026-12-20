@@ -86,7 +86,7 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1691), tokens=%d (pinned 426), malformed=%d" % (
+    facts = "rows=%d (pinned 1688), tokens=%d (pinned 426), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -341,7 +341,18 @@ def test_the_ledger_size_is_pinned():
     # portal` (the knox reposition now names mk_knox_portal, mklev.c
     # 2628-2663, as its machinery).  The token stays STANDING (the
     # reworded knox row still carries it); rows 1692 -> 1691.
-    assert len(skips) == 1691 and len(tokens) == 426 and bad == [], facts
+    # Wave 184 (PLAN-SPLEV phase 9: the fillers and mazes,
+    # core/mkmaze.py + core/des.py's mazewalk / level_init maze arms)
+    # CLOSED FOUR rows -- the three `des.mazewalk` programs' rows
+    # (bigrm-10 x1, minend-3 x1, castle x2, all `sp_lev.c 5779-5879 --
+    # needs mazewalk`; lspo_mazewalk is LIVE now: core.des.mazewalk +
+    # core.mkmaze's walkfrom / fill_empty_maze) -- and OPENED ONE in
+    # core/mkmaze.py's makemaz (`mkmaze.c 1129-1195 -- needs
+    # proto-registry`, the protofile naming / load_special arm; NEW
+    # token): 1691 -> 1689 -> 1690 -> 1689 -> 1688.  The TOKEN count
+    # stays 426 (`mazewalk` retired to LANDED_SYSTEMS, `proto-registry`
+    # new).
+    assert len(skips) == 1688 and len(tokens) == 426 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

@@ -317,9 +317,9 @@ def build(des: "Des") -> None:
     for monidx, x, y in _COURT:
         D.monster(des, id=monsters[monidx - 1], x=x, y=y)
 
-    # MazeWalks
-    # SKIP: sp_lev.c 5779-5879 — needs mazewalk — des.mazewalk(00,10,"west")
-    # SKIP: sp_lev.c 5779-5879 — needs mazewalk — des.mazewalk(62,06,"east")
+    # MazeWalks (C's 3-arg positional form: mazewalk(x, y, dir))
+    D.mazewalk(des, 0, 10, "west")
+    D.mazewalk(des, 62, 6, "east")
 
     # Non diggable walls
     D.non_diggable(des, _area(des, 0, 0, 62, 16))
