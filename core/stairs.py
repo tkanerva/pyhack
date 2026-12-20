@@ -30,7 +30,7 @@ from typing import List, Optional
 
 from .events import Event, GameOverEvent, LevelChangeEvent, MessageEvent
 from .hacklib import is_stuck
-from .types import Monster, Pos, STAIR_UP, Stairway, TerrainType, World
+from .types import DLevel, Monster, Pos, STAIR_UP, Stairway, TerrainType, World
 from .vision import vision_recalc, vision_reset
 
 
@@ -163,7 +163,30 @@ def goto_level(world: World, target_lev: int, at_stairs: bool, rng) -> List[Even
     # Without this the first visit to level N would be stocked as if it
     # were level N-1.
     world.lev = target_lev
+    # C: u.uz.dlevel = newlevel (the topology pair, dungeon.h 27-30;
+    # the dnum stays -- the branch transitions are phase 8 part 2, the
+    # named skip at core.dungeon's module docstring).  world.lev is
+    # the dlevel of uz.dnum, so the pair moves together.
+    world.uz = DLevel(dnum=world.uz.dnum, dlevel=target_lev)
     world.hero.lev = target_lev
+    # C: do.c 1685-1692 -- the deepest level reached marker (the
+    # dungeon's dunlev_ureached, read by deepest_lev_reached / the
+    # amulet difficulty arm): a NON-builds-up dungeon records the
+    # MAXIMUM dlevel reached; a builds-up dungeon records the MINIMUM
+    # (the deepest point of the climb).  The port updates it on every
+    # level entry (C updates it in goto_level's own tail); the
+    # builds_up read goes through core.dungeon (the topology's own
+    # predicate -- imported lazily: stairs <- dungeon would cycle).
+    if world.dungeons:
+        from .dungeon import builds_up
+
+        d = world.dungeons[world.uz.dnum]
+        if not builds_up(world, world.uz):
+            if target_lev > d.dunlev_ureached:
+                d.dunlev_ureached = target_lev
+        else:
+            if d.dunlev_ureached == 0 or target_lev < d.dunlev_ureached:
+                d.dunlev_ureached = target_lev
     first_visit = target_lev not in world.levels
     m = world.levels.get(target_lev)
     if m is None:

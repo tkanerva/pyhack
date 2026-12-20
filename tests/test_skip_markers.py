@@ -321,7 +321,18 @@ def test_the_ledger_size_is_pinned():
     # 1688; the token count stays 426 (the `roles` token's last row
     # did NOT close -- the des.py 1959-1961 In_mines re-roll and the
     # invent / pickup / throw / lock rows still carry it).
-    assert len(skips) == 1688 and len(tokens) == 426 and bad == [], facts
+    # Wave 182 (PLAN-SPLEV phase 8 part 1: the dungeon topology,
+    # core/dungeon.py + core/dungeon_data.py) OPENED FOUR rows -- all
+    # STANDING tokens, so the count stays 426:
+    # `dungeon.c 1507-1554 -- needs portal` (next_level / prev_level's
+    # branch-aware destinations -- the stair transitions stay in
+    # core.stairs' linear world.lev +/- 1 until the branch stairs
+    # land), `dungeon.c 148-263 -- needs save-format` (the bones /
+    # ledger / save-restore half), `dungeon.c 1143-1171 -- needs
+    # portal` (fixup_level_locations' knox branch reposition) and
+    # `dungeon.c 1147-1152 -- needs roles` (the x- prefix quest
+    # substitution).  Rows 1688 -> 1692.
+    assert len(skips) == 1692 and len(tokens) == 426 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

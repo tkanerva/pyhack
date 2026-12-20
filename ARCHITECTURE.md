@@ -903,22 +903,25 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    / rnd_defensive_item / rnd_misc_item, wired into the m_initweap /
    m_initinv tails; four new ledger rows, the is_vampshifter disjunct
    a named divergence).
-7. **PLAN-SPLEV.md** -- **phases 1-7 LANDED (Waves 149-161)**: the
-   selection algebra, `core/selection.py` (the 26 `selvar.c` functions
-   + the `nhlsel.c` API, the `TerrainType.MAX_TYPE` / `MATCH_WALL`
-   wildcards); the map-fragment reader, the `char2typ` legend and the
-   coordinate frame, `core/mapfrag.py`; `core/des.py` (phases 3-5: the
-   34 `des` methods, the room stack, `des.monster` / `des.object`);
-   `core/splev.py` (phase 6: the `load_special` post passes);
-   the level programs (phase 7: `bigrm-1 … -13`, `tut-1` / `tut-2`,
-   `oracle`, `minetn-1 … -7`, `minend-1 … -3` -- 26 programs
-   registered in `core/levels/__init__.py`, the registry +
-   `build_level` the phase-8 stopgap).  What is left: phase 8 (the
-   dungeon topology -- which program for which level; `World.level_plan`
-   is the scaffold), phase 9 (`mazewalk` / the corrmaze walker --
-   bigrm-10's + minend-3's named skip), phase 10 (Sokoban / Gehennom /
-   the Quest / the Planes), and the §6 queue's rows 7-13 (`medusa`,
-   `castle`, `knox`, the soko levels, Gehennom, the Quest, the Planes).  The phase-0 gaps still
+7. **PLAN-SPLEV.md** -- **phases 1-7 + phase 8 part 1 LANDED
+   (Waves 149-182)**: the selection algebra, `core/selection.py` (the
+   26 `selvar.c` functions + the `nhlsel.c` API, the `TerrainType.MAX_TYPE`
+   / `MATCH_WALL` wildcards); the map-fragment reader, the `char2typ`
+   legend and the coordinate frame, `core/mapfrag.py`; `core/des.py`
+   (phases 3-5: the 34 `des` methods, the room stack, `des.monster` /
+   `des.object`); `core/splev.py` (phase 6: the `load_special` post
+   passes); the level programs (phase 7: 103 programs registered in
+   `core/levels/__init__.py`, the registry + `build_level`);
+   `core/dungeon.py` + `core/dungeon_data.py` (phase 8 part 1: the
+   dungeon topology -- the `d_level` pair, the `Dungeon` / `TopoLevel`
+   / `Branch` records, the placement walk, the accessors, the `In_*`
+   predicates).  What is left: phase 8 part 2 (the branch stairs /
+   portals -- `place_branch` + mklev's branch-stair half; the four
+   named skips in `core/dungeon.py`), phase 9 (`mazewalk` / the
+   corrmaze walker -- bigrm-10's + minend-3's + castle's named skip),
+   phase 10 (Sokoban / Gehennom / the Quest / the Planes), and the
+   §6 queue's rows 11-13 (Gehennom: 9 of 11 files need the mazegrid
+   init; the Quest: COMPLETE; the Planes).  The phase-0 gaps still
    open: the 80x21 `Map` + console viewport (the generators still build
    40x20), lighting, the full trap table.
 8. **The endgame surface and the gods**: the Amulet, the planes, and

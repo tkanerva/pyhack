@@ -37,7 +37,11 @@ mk_mplayer arm as `core/mplayer.py` -- the Samurai's ninja / samurai
 rows hit the same arm; the Valkyrie's wave closed the
 `title_to_mon` SKIP (`core/mondata.py` -- the botl.c 367-399
 rank-title walk + the role.c rank-title table).  ROW 12 IS COMPLETE
-(13 of 13 roles); the next phase is phase 8 (the dungeon topology).**
+(13 of 13 roles).  Phase 8 PART 1 LANDED in Wave 182
+(`core/dungeon.py` + `core/dungeon_data.py`: the `d_level` pair,
+the `Dungeon` / `TopoLevel` / `Branch` records, the placement walk,
+the accessors, the `In_*` predicates; the branch STAIRS / portals are
+phase 8 part 2 -- the four named skips at their sites).**
 Table.txt row 8, the one `XL`.
 This is the end-game of level work: the Big Room, the Gnomish Mines and
 their town, Sokoban, Medusa, the Castle, Gehennom, the Quest. It is a

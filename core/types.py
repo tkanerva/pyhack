@@ -604,6 +604,31 @@ MAXNROFROOMS = 40  # C: global.h
 MAX_SUBROOMS = 24  # C: global.h
 
 
+# ============================================================
+# The dungeon topology (C: include/dungeon.h)
+# ============================================================
+#
+# The dungeon / level flag bits of dungeon.h 46-51 (the dat/dungeon.lua
+# "flags" strings, read by get_dgn_flags, dungeon.c 743-778) and the
+# D_ALIGN_* alignment codes (dungeon.h 130-136, get_dgn_align 780-794).
+# The topology itself (DUNGEONS, init_dungeons, the predicates) lives in
+# core.dungeon / core.dungeon_data (PLAN-SPLEV phase 8).
+
+TOWN = 1  # C: TOWN (dungeon.h 46) -- a town level (minetn)
+HELLISH = 2  # C: HELLISH (dungeon.h 47)
+MAZELIKE = 4  # C: MAZELIKE (dungeon.h 48)
+ROGUELIKE = 8  # C: ROGUELIKE (dungeon.h 49)
+UNCONNECTED = 16  # C: UNCONNECTED (dungeon.h 50)
+
+D_ALIGN_NONE = 0  # C: D_ALIGN_NONE (dungeon.h 130)
+D_ALIGN_LAWFUL = 1  # C: D_ALIGN_LAWFUL (dungeon.h 131)
+D_ALIGN_NEUTRAL = 2  # C: D_ALIGN_NEUTRAL (dungeon.h 132)
+D_ALIGN_CHAOTIC = 3  # C: D_ALIGN_CHAOTIC (dungeon.h 133)
+
+# C: MAXLEVEL (dungeon.h 33) -- the highest dlevel a dungeon may reach.
+MAXLEVEL = 30
+
+
 class RoomType(IntEnum):
     """Room types (C: mkroom.h roomtype_types, values kept exactly).
 
@@ -1014,6 +1039,114 @@ class Map:
 
 
 @dataclass(frozen=True)
+class DLevel:
+    """C: struct d_level (dungeon.h 27-30) -- the (dnum, dlevel) pair
+    that names a level inside the dungeon topology (core.dungeon_data).
+
+    The port's pre-topology worlds keep ``DLevel(dnum=0)`` on every
+    level: ``world.lev`` IS the dlevel of dungeon 0 (The Dungeons of
+    Doom), so ``depth`` / ``ledger_no`` / the predicates all reduce to
+    the linear ``world.lev +/- 1`` behaviour they replace.
+    """
+
+    dnum: int = 0
+    dlevel: int = 1
+
+
+@dataclass
+class Dungeon:
+    """C: struct dungeon (dungeon.h 100-125) -- one dungeon's topology
+    row: the dat/dungeon.lua record (core.dungeon_data's DUNGEONS)
+    plus the per-game numbers init_dungeons computes (num_dunlevs,
+    ledger_start, depth_start, entry_lev, the ureached marker).
+    """
+
+    name: str
+    bonetag: str = ""
+    protofile: str = ""
+    lvlfill: str = ""
+    themerms: str = ""
+    align: int = 0  # D_ALIGN_* (dungeon.h 130-136)
+    flags: int = 0  # TOWN / HELLISH / MAZELIKE / ROGUELIKE / UNCONNECTED
+    base: int = 0
+    rand: int = 0
+    chance: int = 100
+    entry_lev: int = 1
+    num_dunlevs: int = 1
+    ledger_start: int = 0
+    depth_start: int = 0
+    # C: dunlev_ureached (dungeon.h 117) -- the deepest dlevel the hero
+    # has reached in THIS dungeon (0 until he enters it; deepest_lev_reached
+    # reads it).  The port updates it in core.dungeon.enter_dungeon.
+    dunlev_ureached: int = 0
+
+    @property
+    def is_hellish(self) -> bool:
+        return bool(self.flags & HELLISH)
+
+    @property
+    def is_maze_like(self) -> bool:
+        return bool(self.flags & MAZELIKE)
+
+    @property
+    def is_rogue_like(self) -> bool:
+        return bool(self.flags & ROGUELIKE)
+
+    @property
+    def is_unconnected(self) -> bool:
+        return bool(self.flags & UNCONNECTED)
+
+
+@dataclass
+class TopoLevel:
+    """C: struct s_level (dungeon.h 78-97) -- one special level of the
+    topology: the dat/dungeon.lua "levels" record (proto = the level
+    program stem, the level_plan key) plus the placed (dnum, dlevel)
+    pair init_dungeons' place_level picked."""
+
+    proto: str
+    dnum: int = 0
+    dlevel: int = 0
+    boneid: str = ""
+    flags: int = 0  # TOWN / HELLISH / MAZELIKE / ROGUELIKE (+ align in the high bits)
+    rndlevs: int = 0  # the record's range (the C randc)
+    # C: tmplevel's lev.base / lev.rand / chain (the level_range
+    # inputs, dungeon.c 379-412): the record's base dlevel, range and
+    # chainlevel name ("" when unset).
+    base_dlevel: int = 1
+    chain: str = ""
+    chance: int = 100
+    # C: s_level's town / hellish / maze_like / rogue_like flag bits
+    # (init_level 584-591): the port reads them through these fields.
+    town: bool = False
+    hellish: bool = False
+    maze_like: bool = False
+    rogue_like: bool = False
+    align: int = 0  # D_ALIGN_* (the level's own, else the dungeon's)
+
+
+@dataclass
+class Branch:
+    """C: struct branch (dungeon.h 150-160) -- the connection between
+    two dungeons: end1 lives in the PARENT dungeon, end2 in the branch
+    dungeon; end1_up says which direction the branch builds.
+
+    The port carries the branch records (init_dungeon_branches) but the
+    BRANCH STAIRS / portals (place_branch, mklev's branch-stair half)
+    are phase 8 part 2 -- the named skip at core.dungeon.place_branch.
+    """
+
+    name: str
+    dnum1: int = 0  # the parent dungeon (end1's dnum)
+    dnum2: int = 0  # the branch dungeon (end2's dnum)
+    dlevel1: int = 1
+    dlevel2: int = 1
+    end1_up: bool = False
+    btype: str = "stairs"  # "stairs" / "portal" / "no_down"
+    chainlevel: str = ""  # the proto the base is relative to (level_range)
+
+
+@dataclass(frozen=True)
 class Stairway:
     """A staircase on the current level (C: one entry of the gs.stairs
     list of struct stairway, src/stairs.c; the sx / sy / up /
@@ -1037,6 +1170,12 @@ class Stairway:
     # l_create_stairway (des.ladder writes LADDER terrain and a ladder
     # stairway, PLAN-SPLEV phase 4).
     is_ladder: bool = False
+    # C: stway->tolev (d_level) -- the DESTINATION of this staircase,
+    # written by core.stairs.rebuild_stairs from the topology (C:
+    # mkstairs' stairway_add + the branch-stair half of mklev).  None
+    # while the topology is not consulted (the demo worlds keep the
+    # linear ``world.lev +/- 1`` derivation -- the pre-phase-8 shape).
+    tolev: Optional[DLevel] = None
 
 
 # ============================================================
@@ -1749,6 +1888,39 @@ class World:
     # level (C: num_dunlevs) -- reaching it wins (decision 4.8)
     lev: int = 1
     max_lev: int = 1
+    # C: u.uz (the hero's dungeon + dlevel pair, dungeon.h 27-30) --
+    # the topology's answer to "where am I?".  ``world.lev`` stays the
+    # dlevel of ``uz.dnum`` (the port's one-level-in-memory model, C:
+    # svl.level); the pair is what depth() / ledger_no() / the In_*
+    # predicates read (core.dungeon, PLAN-SPLEV phase 8).  The demo
+    # worlds keep DLevel(dnum=0): dnum 0 IS The Dungeons of Doom, so
+    # every topology read reduces to the linear world.lev behaviour.
+    uz: DLevel = field(default_factory=DLevel)
+    # C: svn.n_dgns / svb.dungeons (the topology rows, dungeon.h
+    # 100-125) -- one per dat/dungeon.lua dungeon, built by
+    # core.dungeon.init_dungeons.  Empty until a topology-bearing world
+    # is built (the demo / mklev worlds: worldgen fills it from the
+    # default seed, core.dungeon.default_dungeons).
+    dungeons: List[Dungeon] = field(default_factory=list)
+    # C: svs.sp_levchn (the special-level chain, dungeon.h 78-97) --
+    # every placed "levels" record of the topology (init_dungeons'
+    # place_level output).  find_level / Is_special read it.
+    sp_levchn: List[TopoLevel] = field(default_factory=list)
+    # C: svb.branches (the branch chain, dungeon.h 150-160) -- the
+    # dat/dungeon.lua "branches" records (init_dungeon_branches).  The
+    # branch STAIRS themselves are phase 8 part 2 (the named skip at
+    # core.dungeon.place_branch).
+    branches: List[Branch] = field(default_factory=list)
+    # C: fixup_level_locations' dnum constants (dungeon.c 1175-1179:
+    # quest_dnum / sokoban_dnum / mines_dnum / tower_dnum /
+    # tutorial_dnum) -- resolved by core.dungeon.init_dungeons.  -1
+    # answers False for every In_* predicate (the demo / mklev worlds
+    # carry no topology: the linear world.lev behaviour).
+    quest_dnum: int = -1
+    sokoban_dnum: int = -1
+    mines_dnum: int = -1
+    tower_dnum: int = -1
+    tutorial_dnum: int = -1
     # the midnight state (C: midnight(), calendar.c): main.py samples
     # the wall clock once per game and keeps it fixed for the whole
     # game (the deterministic rule); mattacku's undead double damage

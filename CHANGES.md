@@ -5,6 +5,88 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 182: PLAN-SPLEV phase 8 part 1 — the dungeon topology (3929 green)
+
+**Why:** the first phase-8 wave — C's `dlevel` → `dat/dungeon.lua` →
+the level programs.  The topology half of `src/dungeon.c`: the
+`d_level` pair, the `Dungeon` / `TopoLevel` / `Branch` records, the
+placement walk, the accessors and the `In_*` predicates.  The branch
+STAIRS / portals (the `stway->tolev` writes, `place_branch`) are
+phase 8 part 2 — the four named skips at their sites.
+
+**What landed:**
+
+- **`core/dungeon_data.py`** (NEW): the hand-port of
+  `dat/dungeon.lua` — the nine dungeon records (The Dungeons of Doom
+  / Gehennom / The Gnomish Mines / The Quest / Sokoban / Fort Ludios
+  / Vlad's Tower / The Elemental Planes / The Tutorial) with the Lua's
+  own fields verbatim (name / bonetag / protofile / lvlfill /
+  themerms / alignment / flags / branches / levels / base / range /
+  chance / entry / chainlevel / nlevels), the `*_data.py` convention.
+  The Lua's own comments kept where they carry a rule (the minend
+  no-bones note, the x- prefix quest substitution, the dummy level).
+- **`core/dungeon.py`** (NEW): C's `init_dungeons` (1215-1330) and
+  its readers — the chance gates (the dungeon's + the per-level's,
+  both keeps the DRAW), the prototype records, the branch records
+  (the end1 / end2 placement through `add_branch`'s shape: the parent
+  dungeon at the branch's base, chained when `chainlevel` is set, the
+  `parent_dlevel` walk's rn2 + the branch-collision do-while), the
+  per-game numbers (`num_dunlevs` = `rn1(range, base)`,
+  `ledger_start`, `entry_lev`, `depth_start` through the branch),
+  the backtracking placement walk (`place_level` / `possible_places`
+  / `pick_level` / `level_range`), `fixup_level_locations` (the dnum
+  constants + the dummy level's depth_start shift), the accessors
+  (`dunlev` / `dunlevs_in_dungeon` / `deepest_lev_reached` /
+  `ledger_no` / `depth` / `on_level` / `find_level` / `is_special` /
+  `is_branchlev` / `builds_up` / `level_difficulty`) and the
+  predicates (`in_quest` / `in_mines` / `in_sokoban` / `in_hell` /
+  `in_endgame` / `in_v_tower` / `on_w_tower_level` / `in_w_tower` /
+  `in_tutorial` / `dungeon_branch` / `at_dgn_entrance`).  The rng is
+  a PARAMETER (C's global seed); every draw rides it in C's order.
+- **`core/types.py`**: `DLevel` (the `d_level` pair — the port's
+  pre-topology worlds keep `DLevel(dnum=0)`), `Dungeon`, `TopoLevel`,
+  `Branch`, the dungeon.h flag bits (`TOWN` / `HELLISH` / `MAZELIKE`
+  / `ROGUELIKE` / `UNCONNECTED` + `D_ALIGN_*` + `MAXLEVEL`), the
+  `World` fields (`uz` / `dungeons` / `sp_levchn` / `branches` + the
+  five dnum constants), `Stairway.tolev` (the phase-8 part-2 seam).
+- **`core/stairs.py`**: `goto_level` moves `world.uz` with
+  `world.lev` and updates the dungeon's `dunlev_ureached` (C's
+  do.c 1685-1692: the non-builds-up arm records the MAXIMUM, the
+  builds-up arm the MINIMUM).
+- **`core/rules.py`**: `level_difficulty` delegates to
+  `core.dungeon.level_difficulty` when the world carries a topology
+  (the demo / mklev worlds keep the linear `world.lev` answer).
+- **Tests**: NEW `tests/test_dungeon.py` — 21 pins (the data shape,
+  the init shape + the seeded placements, the branch records, the
+  depth_start arithmetic, the accessors, the predicates, the
+  goto_level wiring, the rules delegation).  Suite **3929 green + 29
+  skipped**; mypy clean (341 files); flake8 + black clean.
+- **Mutation checks: 8 run, 6 caught, 2 masked-and-recorded**: the
+  `builds_up` multi-level arm (2 pins), the dummy-level depth shift
+  (2 pins), the `_depth_start_via_branch` step sign (2 pins), the
+  `_pick_level` nth decrement (20 pins — the pick loop breaks
+  loudly), the `ledger_start` accumulation (1 pin), the `goto_level`
+  ureached max arm (1 pin) — all CAUGHT.  MASKED: the
+  `parent_dlevel` branch-collision scan (the probe seed's branch
+  bases never collide — the scan's first pick is always clean) and
+  the `_read_entry` positive clamp (no data record carries a
+  positive entry above its depth — the clamp is unobservable in this
+  data).  Both recorded at the site's test.
+- **Ledger**: FOUR rows opened, all STANDING tokens (`portal` x2,
+  `save-format`, `roles`): `dungeon.c 1507-1554` (next_level /
+  prev_level's branch-aware destinations), `dungeon.c 148-263` (the
+  bones / ledger / save-restore half), `dungeon.c 1143-1171` (the
+  knox branch reposition), `dungeon.c 1147-1152` (the x- prefix quest
+  substitution).  Rows 1688 → 1692; tokens stay 426.
+- **Docs synced in the same commit**: this entry, HANDOFF §2–§3
+  (§3 now points at phase 8 part 2 — the branch stairs), PLAN-SPLEV
+  header (phase 8 part 1 LANDED), done/README row (phase 8 part 1),
+  ARCHITECTURE item 7.
+
+**Next round**: PLAN-SPLEV phase 8 part 2 — the branch stairs / portals
+(`place_branch` + mklev's branch-stair half; the `stway->tolev`
+writes; the four named skips close when they land).
+
 ## Wave 181: PLAN-SPLEV phase 7, §6 row 12 part 13 — the Quest, the Wizard role (3908 green)
 
 **Why:** the LAST of the Quest row's thirteen roles — the same five

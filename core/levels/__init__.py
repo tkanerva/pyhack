@@ -9,10 +9,14 @@ explicit: the caller hands over the level's Map + rng, the helper builds
 the ``Des``, runs the program, then runs ``core.splev.load_special``'s
 post passes.
 
-STOPGAP (phase 8): the dungeon topology that answers "which program for
-which level?" (C's ``dlevel`` -> ``dat/dungeon.lua``) is not ported yet;
-the plan's scaffold is ``World.level_plan: Dict[int, str]`` -- deferred
-to the topology wave.  Until then ``build_level`` is the entry point.
+TOPOLOGY (phase 8 part 1, Wave 182): the dungeon topology that answers
+"which program for which level?" (C's ``dlevel`` ->
+``dat/dungeon.lua``) lives in ``core.dungeon`` (``init_dungeons`` +
+the ``Dungeon`` / ``TopoLevel`` / ``Branch`` records + the
+``find_level`` / ``is_special`` lookups; the data is
+``core.dungeon_data``).  The BRANCH STAIRS / portals (which
+``stway->tolev`` points where) are phase 8 part 2 -- the named skips
+at ``core.dungeon``'s sites.  ``build_level`` stays the entry point.
 """
 
 from typing import Any, Callable, Dict

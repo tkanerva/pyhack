@@ -84,15 +84,22 @@ ORTHOGONAL: List[Pos] = [(0, 1), (0, -1), (1, 0), (-1, 0)]
 
 
 def level_difficulty(world: World) -> int:
-    """The current level's difficulty (C: dungeon.c#level_difficulty).
+    """The current level's difficulty (C: dungeon.c#level_difficulty,
+    2037-2095; the port lives in core.dungeon.level_difficulty).
 
     Every depth-sensitive rule reads depth through this helper
     (rndmonst_adj, mkclass, mkgold, the object genesis), so the day the
     dungeon grows a real topology -- branches, the Amulet's adjustment,
     the build-up on the way back up (PLAN-SPLEV.md) -- one edit moves
-    them all.  pyhack's dungeon is linear today, so it is the level
-    number.
+    them all.  The topology-bearing worlds (core.dungeon.init_dungeons
+    ran) read the C formula through core.dungeon (depth(&u.uz) + the
+    builds_up adjustment, 2053-2054); the pre-topology worlds keep the
+    linear answer (world.lev -- dnum 0, depth_start 1, the demo shape).
     """
+    if world.dungeons:
+        from .dungeon import level_difficulty as _topo_difficulty
+
+        return _topo_difficulty(world)
     return world.lev
 
 
