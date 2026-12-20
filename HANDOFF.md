@@ -1015,9 +1015,11 @@ templates they left are in §3's file list.
   not match the workspace); select with `keyword=` (a SUBSTRING match
   across the whole suite -- a throwaway diagnostic also matches, retire
   it before the final run).  Always finish with the no-paths whole-suite
-  run (~15-20 s).  Failure output truncates the TAIL of a long assert:
-  collect facts into a small scalar list, `assert not facts,
-  str(facts)`, important facts first.  Keyword runs ~2.5 s.
+  run (~15-20 s).  A long failure message is cut at the HEAD: the
+  runner shows the LAST ~8000 chars ("... showing the last 8000")
+  -- so put the facts you need LAST, or collect them into a small
+  scalar list and `assert not facts, str(facts)` (Wave 191 lost a
+  probe's terrain/monster lines that way).  Keyword runs ~2.5 s.
 - `mypy_check__run_pyflakes`: runs from the workspace root (no project
   config), ignores E501 only -- pass the CHANGED files.  Pre-existing
   E203 noise in `core/hacklib_inflection.py`, `core/isaac64.py`,
