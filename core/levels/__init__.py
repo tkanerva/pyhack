@@ -142,6 +142,11 @@ def build_level(world: World, map_: Map, rng: Any, name: str = "bigrm-1") -> Des
         valgoal,
         valloca,
         valstrt,
+        wizfila,
+        wizfilb,
+        wizgoal,
+        wizloca,
+        wizstrt,
     )
 
     program = LEVELS.get(name)

@@ -23,19 +23,21 @@ the Barbarian's `Bar-strt` … `Bar-goal`, the Caveman's `Cav-strt` …
 `Mon-strt` … `Mon-goal`, the Priest's `Pri-strt` … `Pri-goal`, the
 Rogue's `Rog-strt` … `Rog-goal`, the Samurai's `Sam-strt` …
 `Sam-goal`, the Valkyrie's `Val-strt` … `Val-goal`, the Ranger's
-`Ran-strt` … `Ran-goal` and the Tourist's `Tou-strt` … `Tou-goal`
-(the Tourist's wave ran the ALL-single-init map files + the
-`historic=1` statues + the `keep_default_invent=false` kit-less NPCs
-+ the `filter_mapchar` / shop-minus / `:rndcoord(1)` trap loops + the
-`percent(10)` / `percent(50)` NPC gates -- all three fragments
-MEASURED at origin (3,1)); the Knight's
+`Ran-strt` … `Ran-goal`, the Tourist's `Tou-strt` … `Tou-goal` and
+the Wizard's `Wiz-strt` … `Wiz-goal` (the Wizard's wave -- the LAST
+of row 12 -- ran the ALL-single-init map files + the TWO
+`replace_terrain` cloud gates + the -loca file's THREE gates (the
+'}' glyph is the MOAT terrain) + the irregular-ordinary room records
++ the `math.random(1, #walls)` secret-door contents callbacks + the
+no-init -fila / -filb fillers; the three fragments MEASURED --
+Wiz-strt / Wiz-goal at (3,1), Wiz-loca's 76x21 at (3,0)); the
+Knight's
 `des.monster({id="knight"})` guards ported the create_monster
 mk_mplayer arm as `core/mplayer.py` -- the Samurai's ninja / samurai
 rows hit the same arm; the Valkyrie's wave closed the
 `title_to_mon` SKIP (`core/mondata.py` -- the botl.c 367-399
-rank-title walk + the role.c rank-title table); the LAST role
-(Wiz-) is the same shape with different fragments / leaders / crowds
-(its two `replace_terrain` cloud gates are the named quirk).**
+rank-title walk + the role.c rank-title table).  ROW 12 IS COMPLETE
+(13 of 13 roles); the next phase is phase 8 (the dungeon topology).**
 Table.txt row 8, the one `XL`.
 This is the end-game of level work: the Big Room, the Gnomish Mines and
 their town, Sokoban, Medusa, the Castle, Gehennom, the Quest. It is a

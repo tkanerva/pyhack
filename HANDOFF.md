@@ -13,6 +13,58 @@ still bind.
 
 ## 2. Status
 
+**Wave 181 (PLAN-SPLEV PHASE 7, §6 ROW 12 PART 13: THE QUEST -- THE
+WIZARD ROLE, THE LAST OF ROW 12): LANDED.**  Five level programs --
+`core/levels/wizstrt.py` / `wizloca.py` / `wizgoal.py` / `wizfila.py`
+/ `wizfilb.py`, registered under `Wiz-strt` … `Wiz-goal`.
+
+- The three MAP files are ALL SINGLE solidfill inits (the per-FILE
+  rule -- no second mines init) with 76-wide fragments; the -fila /
+  -filb pair carry NO `level_init` at all (the Arc-fila shape: six
+  `des.room` blocks + `des.random_corridors()` on C's empty slate).
+- The MEASURED origins: Wiz-strt / Wiz-goal (76x20) centre at
+  **(3,1)**; Wiz-loca (76x**21**) centres at **(3,0)** -- the hand
+  derivation said (3,1) and was WRONG (the Wave-167
+  measure-never-derive rule, re-confirmed).  Wiz-strt's row 19 keeps
+  its interior double-space verbatim (the Tou-goal col-34 lesson);
+  Wiz-goal's four all-SPACE rows are 76-wide padding, its sixteen
+  hall rows are 62 wide (the RSTRIPPED + `ljust(76)` shape).
+- The TWO `replace_terrain` cloud gates (Wiz-strt) + the THREE gates
+  (Wiz-loca: the west cloud / the east '}' scatter / the keep
+  clearing) are the ported `replace_terrain` arm running C's order;
+  the '}' glyph is the **MOAT** terrain (the mapfrag legend's
+  first-match order -- NOT a wall; the Wave-181 lesson, §4).
+- The irregular ordinary region rows CREATE room records
+  (`irregular=1` keeps them -- the Wave-180 room_not_needed lesson's
+  MIRROR); the -loca file's five secret-door contents callbacks
+  (`wall="random"` + the two `math.random(1, #walls)` wall picks --
+  the nhlib 2-arg shim) land on the MEASURED five SDOOR squares.
+- The seeded facts the pins carry: Neferet the Green's inventory
+  callback (elven cloak + quarterstaff, spe 5; C's enexto moved her
+  one square OFF her treasure chest -- the chest square is the pin);
+  the apprentices carry NO `peaceful` field and the probe seed's
+  BOOL_RANDOM rolls made them PEACEFUL (the Wave-179 field-absence
+  lesson); the 'B' rows are the BAT class (incl. the vampire bat),
+  the 'W' rows the WRAITH class, the 'i' rows the IMP class (the
+  block carries manes / homunculus / imp / tengu), the filb 'X' rows
+  the XORN class; the -goal captives are ALL peaceful (the explicit
+  `peaceful=1`) with the three `asleep=1` rows sleeping.
+- Tests: NEW `tests/test_quest_wiz.py` -- 31 pins (incl. 4
+  byte-exact gates).  Suite **3908 green + 29 skipped**; mypy clean
+  (337 files); flake8 + black clean; the ledger UNCHANGED.
+- Mutation checks (6 run, 5 caught, 1 masked-and-recorded): the
+  Neferet inventory callback, the cloud gate's `chance=10` → 11, the
+  captives' `asleep` drop, the amulet's `spe` drop, the filb 'X' →
+  'i' class drop (all CAUGHT).  MASKED: the Wiz-loca third gate's
+  `chance=2` → 20 (the probe seed's draws sit 18+ away from the
+  threshold -- the Wave-180 boundary lesson, the mutation side); the
+  STRENGTHENED pin (the MOAT-count 138 + the keep-rectangle survivors
+  101) catches it on re-measure.
+
+**ROW 12 (THE QUEST) IS COMPLETE**: all thirteen roles' five dat files
+(`Hea-` … `Wiz-`) are ported.  The next wave is PLAN-SPLEV PHASE 8 --
+the dungeon topology (§5).
+
 **Wave 180 (PLAN-SPLEV PHASE 7, §6 ROW 12 PART 12: THE QUEST -- THE
 TOURIST ROLE): LANDED.**  Five level programs --
 `core/levels/toustrt.py` / `touloca.py` / `tougoal.py` / `toufila.py`
@@ -53,23 +105,14 @@ TOURIST ROLE): LANDED.**  Five level programs --
   percent(50)->49 threshold mutations -- the probe seed's draws sit 1
   away from BOTH thresholds (the boundary-preset lesson, §4).
 
-**Wave 179 (the Ranger role): LANDED** -- see CHANGES.md (the
-ran* programs; the `halign="left"` / `valign="center"` TABLE-form
-map, the masked `chance=5` forest scatter, the `region_islev=1`
-levregion).
-
-**Waves 168-179 (the Healer, Archeologist, Barbarian, Caveman,
-Knight, Monk, Priest, Rogue, Samurai, Valkyrie, Ranger roles):
-LANDED** -- see CHANGES.md (the Knight wave also ported
+**Waves 168-180 (the Healer, Archeologist, Barbarian, Caveman,
+Knight, Monk, Priest, Rogue, Samurai, Valkyrie, Ranger, Tourist
+roles): LANDED** -- see CHANGES.md (the Knight wave also ported
 `core/mplayer.py`, the create_monster mk_mplayer arm; the Valkyrie
-wave ported `title_to_mon`, `core/mondata.py`).
-
-**Row 12 is NOT complete**: the remaining ONE role's five dat files
-(`Wiz-`) are the same five shapes with different fragments / leaders /
-crowds.  The per-role quirks still unported (surveyed):
-**Wiz-strt's** two `replace_terrain` cloud gates; the `-loca` /
-`-goal` files' `name=` personal object names (the standing oname
-skip).
+wave ported `title_to_mon`, `core/mondata.py`; the Tourist wave ran
+the ALL-single-init map files + the `historic=1` statues + the
+`keep_default_invent=false` kit-less NPCs + the trap loops + the
+percent NPC gates).
 
 **Wave 167 (PLAN-SPLEV PHASE 7, §6 ROW 11 PART 1: GEHENNOOM --
 valley + sanctum): LANDED** -- see CHANGES.md's wave-167 entry; the
@@ -100,15 +143,27 @@ existing confused-scroll test's event list; it wants its own small
 wave + a new `needs` token (add it to `KNOWN_NEED_TOKENS` + the pinned
 count).
 
-**Now: 3877 green + 29 skipped; mypy clean (331 files); flake8 + black
-clean; ledger 1688 rows / 426 tokens (UNCHANGED -- Wave 180 added no
+**Now: 3908 green + 29 skipped; mypy clean (337 files); flake8 + black
+clean; ledger 1688 rows / 426 tokens (UNCHANGED -- Wave 181 added no
 rows).**
 
 ## 3. Files to read first (for the next wave)
 
-1. **The next wave is PLAN-SPLEV phase 7, §6 row 12 PART 13 -- THE
-   QUEST, the LAST role (the Wizard: `Wiz-strt.lua` … `Wiz-goal.lua`).**
-   Read the role's five dat files FIRST, then the templates:
+1. **The next wave is PLAN-SPLEV PHASE 8 -- THE DUNGEON TOPOLOGY**
+   (`World.level_plan` is the scaffold; which program for which
+   level; C's `dlevel` → `dat/dungeon.lua` → the level programs).
+   Row 12 (the Quest) is COMPLETE (Wave 181 closed it with the
+   Wizard role).  Read `core/levels/__init__.py` (the registry +
+   `build_level`), the `World.level_plan` field, C's `dlevel`
+   (`NetHack/src/dungeon.c` + `dat/dungeon.lua` / `dat/wizlog.lua` /
+   `dat/oracle.lua` / `dat/knox.lua` / `dat/mines.lua` / `dat/quest.lua`
+   / `dat/planes.lua` / `dat/endgame.lua` -- the C `dlevel` table is
+   the ground truth) and the level programs' templates:
+   `core/levels/wizstrt.py` / `wizloca.py` / `wizgoal.py` /
+   `wizfila.py` / `wizfilb.py` (the Wave-181 quest shapes -- the
+   ALL-single-init map files, the `replace_terrain` cloud gates, the
+   irregular-ordinary room records + the secret-door contents
+   callbacks, the no-init fillers),
    `core/levels/toustrt.py` / `touloca.py` / `tougoal.py` /
    `toufila.py` / `toufilb.py` (the Wave-180 quest shapes -- the
    ALL-single-init map files (the per-FILE rule), the `historic=1` /
@@ -949,6 +1004,20 @@ rows).**
   `inspect.getsource`).  When a probe contradicts an edit, re-run
   ONCE, then suspect the model (the Wave-174 rule), not the sandbox.
 
+- **A mutation-check RESTORE can silently fail (Wave 181):** a
+  two-edit restore call (restore edit A + apply mutation edit B) left
+  edit B APPLIED and edit A's restore LOOKED applied in the diff --
+  the next full-suite run showed the mutation's failures.  After
+  EVERY mutation restore, re-read the mutated line (`rust__read_source_lines`)
+  before trusting the restore; a failed restore shows up as a
+  full-suite failure that looks like a NEW bug.
+
+- **`filesystem__edit_file` aborts the WHOLE list on one bad edit
+  (re-confirmed Wave 181):** a multi-edit call where one oldText
+  missed wrote NOTHING (the tool's echo showed the closest text);
+  re-send with the echo's exact text.  The same call's earlier
+  edits are NOT applied -- re-check the file state after any miss.
+
 - **The 1-char `des.object` id is the `id=` STRING, NOT the `class_`
   kwarg** (Wave 177): the dat's `des.object("*")` / `"{"` / `"["` /
   `")"` / `"("` rows pass the glyph as C's `id` string; C's
@@ -1043,15 +1112,90 @@ rows).**
   through `m.name == "amorous demon"` (the port's PM_NAMES neutral
   table -- the C enum constants differ, the §4 neutral-names rule).
 
+- **The '}' mapfrag glyph is the MOAT terrain, NOT a wall (Wave 181,
+  MEASURED):** C's nhlua.c legend maps '}' to the moat type (the
+  port's CHAR2TYP `("}", TerrainType.MOAT)`, mapfrag.py 163) -- the
+  first-match order makes '-' the HWALL family and '}' its own type.
+  A dat file's '}' field (Wiz-loca's keep walls) is therefore MOAT
+  squares, and a `replace_terrain` `fromterrain="}"` gate matches
+  them.  Read the legend (`CHAR2TYP`) before naming a glyph's
+  terrain -- the Wave-167 gate-terrain lesson's mirror.
+
+- **A 76x21 fragment's MEASURED origin is (3,0), NOT the derived
+  (3,1) (Wave 181, Wiz-loca):** the hand derivation (the ystart = 0
+  EVEN -> the odd-bump -> 1) was WRONG again -- the port centres a
+  21-tall fragment at ystart 0 (the frame's own clamp / the
+  Wave-167 floor-division arm).  The measure-never-derive rule
+  stands: MEASURE every origin through the probe, never derive it
+  (the rule has now caught THREE hand-derivations).
+
+- **An irregular ordinary region row CREATES a room record (Wave
+  181):** C's lspo_region `irregular=1` arm runs `flood_fill_rm` +
+  `add_room` (the port's `region` irregular branch) -- the room
+  record IS observable (the room-list pin).  This is the MIRROR of
+  the Wave-180 room_not_needed lesson: `type="ordinary"` WITHOUT
+  irregular is light-only; WITH irregular=1 it is a room.  The
+  contents callbacks run with the room OPEN (C's gc.coder->croom).
+
+- **A quest leader's monster square can move OFF its object square
+  (Wave 181, Wiz-strt):** Neferet's `coord=(23,5)` landed at absolute
+  (26,6) while her treasure chest at fragment (24,5) stayed at
+  (27,6) -- C's `enexto` moved the monster one square when the
+  requested square was taken / unsuitable.  Pin the monster's SEEDED
+  square and the object's square SEPARATELY (never assume they
+  coincide -- the Wave-180 Twoflower chest DID coincide; the fact is
+  seed- and square-dependent).
+
+- **The class-glyph rows' SEEDED species share the class with the
+  named rows AND with each other (Wave 181):** the 'B' rows (the BAT
+  class) landed on bat / giant bat / vampire bat -- the vampire bat
+  is ITSELF BAT class, so the mlet count sees the seven named
+  vampire-bat rows too (19 BAT-class monsters on Wiz-loca's probe
+  seed, not 12); the 'i' rows (the IMP class) landed on homunculus /
+  imp / manes / tengu (the port's IMP block, monst_data.py 414-419);
+  the 'W' rows (the WRAITH class) landed on barrow wight + raven.
+  Pin the SEEDED name lists with the class-sharing budget (the
+  Wave-175 / 178 / 180 lessons, re-confirmed three times).
+
+- **A no-`peaceful`-field row's seeded roll can be PEACEFUL (Wave
+  181, Wiz-strt's apprentices):** the eight apprentice guards carry
+  NO `peaceful=` field; C's table form rolls `rn2(2)` per row and
+  the probe seed's rolls made ALL EIGHT PEACEFUL (the Wave-179
+  field-absence lesson, re-confirmed).  Pin the SEEDED peaceful
+  states, never a blanket "all hostile".
+
+- **The `asleep=1` field is observable through `mon.sleeping`
+  (Wave 181, Wiz-goal's captives):** C's lspo_monster attribute
+  block sets the sleeping flag; the port's `monster(asleep=1)` ->
+  `mon.sleeping = 1` (des.py 2632-2633).  The `asleep` drop mutation
+  is CAUGHT by the sleeping pin (the field is NOT masked on these
+  rows -- unlike the peaceful=0-on-hostile-species case).
+
+- **The replace_terrain chance-gate mutation is MASKED when the
+  probe seed's draws sit far from the threshold (Wave 181):** the
+  Wiz-loca third gate's `chance=2` -> 20 mutation SURVIVED every
+  pin -- the seed's rolls on the 104 '}' squares all sat >= 20 (the
+  Wave-180 boundary lesson, the mutation side).  The STRENGTHENED
+  pin (the MOAT-count 138 + the keep-rectangle survivors 101) DOES
+  catch it on re-measure -- but a single-seed pin cannot see a
+  ±threshold change whose draws are interior; record the masked
+  mutation (the 3-seed pin shape would need a boundary seed).
+
 ## 5. Next steps
 
-**THE NEXT WAVE IS PLAN-SPLEV PHASE 7, §6 ROW 12 PART 13 -- THE QUEST,
-THE LAST ROLE (the Wizard: `Wiz-strt.lua` … `Wiz-goal.lua`).**
-The Healer (Wave 168) through the Tourist (Wave 180) are the
-shape-setters; the remaining ONE role is the same five shapes with
-different fragments / leaders / crowds.  The templates are
-`core/levels/toustrt.py` / `touloca.py` / `tougoal.py` /
-`toufila.py` / `toufilb.py` (the Wave-180 quest shapes -- the
+**THE NEXT WAVE IS PLAN-SPLEV PHASE 8 -- THE DUNGEON TOPOLOGY.**
+Row 12 (the Quest) is COMPLETE (the Healer through the Wizard,
+Waves 168-181).  Phase 8 answers "which program for which level?"
+(C's `dlevel` → `dat/dungeon.lua` + the role / oracle / knox / mines
+/ quest / planes / endgame tables); `World.level_plan` is the
+scaffold (`core/levels/__init__.py`'s docstring names the STOPGAP).
+The templates are `core/levels/wizstrt.py` / `wizloca.py` /
+`wizgoal.py` / `wizfila.py` / `wizfilb.py` (the Wave-181 quest shapes
+-- the ALL-single-init map files, the `replace_terrain` cloud gates,
+the irregular-ordinary room records + the secret-door contents
+callbacks, the no-init fillers), `core/levels/toustrt.py` /
+`touloca.py` / `tougoal.py` / `toufila.py` / `toufilb.py` (the
+Wave-180 quest shapes -- the
 ALL-single-init map files (the per-FILE rule), the `historic=1` /
 `keep_default_invent=false` / `male=` / `female=` monster arms, the
 `type="ordinary"` room_not_needed regions, the trap loops + the
@@ -1076,15 +1220,11 @@ gates + the irregular rooms), `soko11.py` (the place selection),
 `oracle.py` (the contents callback).  `core/des.py` and `core/splev.py`
 are the machinery every program calls.  `@register("<stem>")` keeps
 the dat stem VERBATIM (`Tou-strt`); the module name drops the hyphen
-(`toustrt.py`, the soko rule).  The Wiz- role's OWN machinery is NOT
-yet surveyed -- read the five dat files first (HANDOFF §3 item 1;
-§2's row-12 paragraph names the two `replace_terrain` cloud gates).
+(`toustrt.py`, the soko rule).
 
-**After the Quest roles (PLAN-SPLEV §6 rows 12-13, then phases 8-10):**
+**After phase 8 (PLAN-SPLEV §6 row 13, then phases 9-10):**
 
 - row 13 the Planes (out of scope);
-- phase 8 the dungeon topology (`World.level_plan` is the scaffold;
-  which program for which level);
 - phase 9 the fillers and mazes (`mazewalk` / the corrmaze walker).
 
 **Then ARCHITECTURE.md's remaining items:** the endgame surface and

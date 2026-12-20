@@ -5,6 +5,103 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 181: PLAN-SPLEV phase 7, §6 row 12 part 13 — the Quest, the Wizard role (3908 green)
+
+**Why:** the LAST of the Quest row's thirteen roles — the same five
+shapes the twelve previous roles set, with the Wizard's own quirks
+(the ALL-single-init map files — the per-FILE rule again; the TWO
+`replace_terrain` cloud gates the HANDOFF's survey named; the -loca
+file's THREE gates + the `math.random(1, #walls)` secret-door
+contents callbacks; the -goal file's noncoaligned altar + the
+`asleep=1` captives; the -fila / -filb pair's Arc-fila NO-init
+shape).
+
+**What landed:**
+
+- **Five level programs** — `core/levels/wizstrt.py` / `wizloca.py` /
+  `wizgoal.py` / `wizfila.py` / `wizfilb.py`, registered under
+  `Wiz-strt` … `Wiz-goal`:
+  - wizstrt: the SINGLE solidfill init (the file carries NO second
+    mines init — the per-FILE rule), the 76x20 SPACE-PADDED fragment
+    (origin **(3,1)** MEASURED; row 19's interior double-space kept
+    verbatim — the Tou-goal col-34 lesson), the TWO
+    `replace_terrain` cloud gates (the whole-fragment '.' → 'C' at
+    `chance=10` → the MEASURED 167 CLOUD squares; the tower-interior
+    'C' → '.' at `chance=100` — NO cloud inside the tower), the
+    irregular ordinary tower region (a room record IS created —
+    `irregular=1` keeps it, the Wave-180 lesson's mirror), the down
+    stair, the branch levregion (NO `region_islev`), the whole-
+    fragment non_diggable wall (1520), the eight door rows → EIGHT
+    door squares (four locked), Neferet the Green (elven cloak +
+    quarterstaff, both spe 5, through the inventory callback; C's
+    enexto moved her one square off her treasure CHEST — the chest
+    square IS the pin), the eight positional apprentice guards (the
+    `name=`-free rows; the probe seed's BOOL_RANDOM rolls made them
+    PEACEFUL — the Wave-179 field-absence lesson), the three pond
+    eels and the fifteen `peaceful=0` siege rows ('B' the BAT class →
+    six bat + one giant bat; 'W' the WRAITH class → barrow wight +
+    raven; 'i' the IMP class → homunculus + manes) + the six random
+    traps.
+  - wizloca: the SINGLE solidfill init, the 76x**21** fragment
+    (origin **(3,0)** MEASURED — the hand derivation said (3,1) and
+    was WRONG, the Wave-167 measure-never-derive rule re-confirmed;
+    the keep's interior space runs are FRAGMENT CONTENT), the THREE
+    `replace_terrain` gates (the west '.' → 'C' at `chance=15` → the
+    MEASURED 109 CLOUD; the east '.' → '}' at `chance=25` → the
+    MEASURED 138 MOAT — the '}' glyph is the MOAT terrain, the
+    mapfrag legend's first-match order; the keep '}' → '.' at
+    `chance=2` → the MEASURED 101 MOAT survivors inside the keep
+    rectangle), the lit whole-fragment area, the SIX irregular
+    ordinary region rows (room records; the two `lit=1` rows carry
+    rlit) with the FIVE secret-door contents callbacks (the three
+    `wall="random"` rows + the two `math.random(1, #walls)` wall
+    picks — the nhlib 2-arg shim), the four locked door rows → the
+    MEASURED door squares (the five SDOOR + the four locked), the
+    up / down stairs, the whole-fragment non_diggable wall (1596),
+    the fifteen random objects, the twenty-one trap rows and the
+    crowd: the twelve `B` + the seven `i` rows + the seven vampire
+    bats — ALL hostile (the explicit `peaceful=0`).
+  - wizgoal: the SINGLE solidfill init, the 76x20 fragment (origin
+    **(3,1)** MEASURED; the four all-SPACE rows are 76-wide padding,
+    the sixteen hall rows are 62 wide — the RSTRIPPED + `ljust(76)`
+    shape), the temple region record (`filled=2`, unlit, the
+    MEASURED flood rectangle), the seventeen lit / unlit area rows,
+    the sixteen locked door rows → SIXTEEN door squares, ALL locked,
+    the up stair, the whole-fragment non_diggable wall (1520), the
+    noncoaligned altar (the MEASURED mask 4) + the Amulet of ESP
+    (blessed, spe 0 — the `name=` "The Eye of the Aethiopica" is C's
+    oname, the standing skip) + the fourteen random objects, the six
+    random traps, the Dark One on the altar's square, the crowd (the
+    twelve `B` + the seven `i` rows + the seven vampire bats) and
+    the eight captive prisoners (ALL peaceful — the explicit
+    `peaceful=1`; the three `asleep=1` rows sleep; the two `name=`
+    rows "Pug" / "Newt" are C's christen_monst — the standing skip).
+  - wizfila / wizfilb: the Arc-fila NO-init shape (six `des.room`
+    blocks + `des.random_corridors()` on C's empty slate — NO
+    `level_init` at all); the `i` rows → homunculus / manes / tengu
+    (the IMP class block), the filb `X` rows → the SEEDED xorns (the
+    XORN class), the vampire bats; ALL hostile.
+- **Tests**: NEW `tests/test_quest_wiz.py` — 31 pins (incl. 4
+  byte-exact gates).  Suite **3908 green + 29 skipped**; mypy clean
+  (337 files); flake8 + black clean; the ledger UNCHANGED (the
+  christen_monst / oname arms hit their STANDING rows).
+- **Mutation checks: 6 run, 5 caught, 1 masked-and-recorded**: the
+  Neferet inventory callback, the cloud gate's `chance=10` → 11,
+  the captives' `asleep` drop, the amulet's `spe` drop and the
+  filb `X` → `i` class drop (all CAUGHT).  MASKED: the Wiz-loca
+  third gate's `chance=2` → 20 — the probe seed's draws sit 18+ away
+  from the threshold (the Wave-180 boundary-preset lesson, the
+  mutation side); the STRENGTHENED pin (the MOAT-count 138 + the
+  keep-rectangle survivors 101) catches it on re-measure.
+- **Docs synced in the same commit**: this entry, HANDOFF §2–§5
+  (§5 now points at PLAN-SPLEV phase 8 — the dungeon topology; row 12
+  is COMPLETE), PLAN-SPLEV header (row 12: 13 of 13 roles),
+  done/README row (103 programs).
+
+**Next round**: PLAN-SPLEV phase 8 — the dungeon topology (`World.level_plan`
+the scaffold; which program for which level; C's `dlevel` →
+`dat/dungeon.lua`).
+
 ## Wave 180: PLAN-SPLEV phase 7, §6 row 12 part 12 — the Quest, the Tourist role (3877 green)
 
 **Why:** the twelfth of the Quest row's thirteen roles — the same
