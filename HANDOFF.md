@@ -1063,6 +1063,8 @@ are in §3's file list.
 
 **Tooling (this environment)**
 
+- **The flake8 tool is `mypy_check__run_pyflakes`** -- there is no `mypy_check__run_flake8` (a call to it answers "Unknown tool").  It takes `paths` (workspace-relative).
+- **`mypy_check__run_python`'s `write_text` is LIVE immediately**, even when a later line of the SAME script raises (a NameError at the trailing print still left the writes in place) -- re-read to confirm rather than re-running the write.
 - **`mypy_check__run_python` reads and writes workspace files**
   (`read_text(rel)` / `write_text(rel, s)`, workspace-relative paths):
   the cheapest way to do a LARGE block replacement in HANDOFF.md / a
