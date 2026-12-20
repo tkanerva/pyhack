@@ -1,0 +1,415 @@
+# PLAN-SKELETON.md — the source-group skeleton (the gap-closure plan)
+
+**Status: PROPOSED — not started.**  Written 2026-12-20 against Wave 185
+(HEAD `ee6e53b`): **3945 tests green + 51 skipped**, `mypy` clean over
+343 files, 1679 `SKIP:` rows over 425 tokens.
+
+**Why this plan exists.**  The per-system `PLAN-*.md` files are deep
+where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
+`PLAN-BREATH.md`, ...), but the *surface* measured by
+`nethack_index/NETHACK-SOURCE-GROUPS.md` (131 C files in 24 groups) is
+very uneven: some groups are faithful down to the RNG draw, others have
+no module at all (`save.c`, `options.c`, `role.c`, `cmd.c`, `dig.c`,
+`mcastu.c`, `quest.c`, `pray.c`, `artifact.c`, `pline.c`, ...).
+
+The goal of this plan is **not** to close the 1679 named skips.  It is
+to give **every source group a home**: a module, its state, an entry
+point, a way to reach it, a test, and a `SKIP:` ledger row for what it
+defers.  Once every group has an address, the deep work can be
+scheduled per system without re-discovering the map.
+
+---
+
+## 1. Scope
+
+**In scope**
+
+- a `core/<c-file>.py` module (or a named home in an existing module)
+  for every C file in the 24 groups that has none today;
+- the state fields the group needs on `World` / `Monster` / `You` /
+  `Item` / `Map` (`core/types.py`);
+- the entry points — the C function names, or the port's rename named in
+  the docstring (the repo's existing convention, e.g. `core/zap.py`);
+- a reachable call path (a `step()` arm, a `Command` in
+  `core/commands.py`, or a documented caller);
+- a `tests/test_<module>.py` with at least one pin per entry point;
+- a `SKIP:` row per deferred branch (the ledger grammar,
+  `HANDOFF.md` §3.3), and the `KNOWN_NEED_TOKENS` bookkeeping;
+- the doc sync: `ARCHITECTURE.md`'s map, `nethack_index/INDEX.md`
+  regeneration, `CHANGES.md` wave entries.
+
+**Out of scope (stays named)**
+
+- the semantics of the 1679 standing skips — each belongs to its own
+  system's plan;
+- the remaining special levels (PLAN-SPLEV phase 10: the 9 Gehennom
+  files, the fillers, the Planes);
+- the deliberate Python replacements: **group 23** (the Lua binding
+  layer `nhlua.c` / `nhlobj.c` — replaced by `core/des.py` +
+  `core/selection.py`) and **`windows.c`** (the platform layer — the
+  `ui/` package).
+
+---
+
+## 2. The measurement (what is "already ported")
+
+The index's own ledger (`nethack_index/ledger/port_status.json`,
+2026-10-28) predates Waves 149-185 — it still reports 100 `none` files.
+The numbers below were **re-measured on 2026-12-20** from
+`nethack_index/symbols/_index.json` (5,235 C function names in 131
+files) against the current tree (199 Python files under `core/`,
+`core/levels/`, `ui/` plus `main.py`; 2,035 `def`s):
+
+- **exact** — share of the C file's function names that exist as a
+  Python `def` of the *same name* (strong evidence, low recall — the
+  port deliberately renames: C `dobuzz` → `zap.py`, `dungeon.c` →
+  `core/dungeon.py`'s own names);
+- **any** — share that appear as an identifier anywhere in pyhack
+  (docstring cross-references count: an **upper bound**, not proof of
+  behaviour).
+
+Treat the two columns as ends of a range; the **home** column is the
+verdict that matters (a module that exists and is tested).
+
+## 3. The gap matrix (24 groups + the 3 unfiled files = 131)
+
+`fn` = C functions; `ex` = exact-name match %; `any` = identifier match %.
+Verdict: **DEEP** = the group's main systems exist and are tested (named
+skips only); **PARTIAL** = a home exists for part of the group, a
+substantial part has none; **MISSING** = no module at all;
+**N/A** = deliberately replaced.
+
+| # | group | C files | fn | ex% | any% | home today | verdict |
+|---|---|---|---|---|---|---|---|
+| 1 | Core Game Loop & Entry | allmain, decl | 21 | 9.5 | 33 | `main.py`, `core/step.py`, `core/worldgen.py` | PARTIAL — no `newgame` / `moveloop_core` |
+| 2 | RNG & utilities | rnd, isaac64, hacklib, strutil, alloc | 92 | 20.7 | 57.6 | `core/rnd.py`, `isaac64.py`, `hacklib.py`, `hacklib_inflection.py` | PARTIAL — `strutil.c` (pmatch) missing |
+| 3 | Player & attributes | u_init, attrib, invent, objnam, botl, display | 412 | 20.1 | 43.4 | `invent.py`, `objnam.py`, `display.py`, `vision.py`, `energy.py` | PARTIAL — no `u_init` / `attrib` / `botl` |
+| 4 | Movement & navigation | hack, do, stairs, teleport, getpos, detect | 258 | 17.8 | 42.6 | `step.py`, `stairs.py`, `teleport.py`, `detect.py`, `doors.py` | PARTIAL — no hero teleport, no `getpos` |
+| 5 | Combat | uhitm, mhitu, mhitm, weapon, wield, ball, explode | 250 | 42.8 | 89.6 | `uhitm.py`, `mhitu.py`, `mhitm.py`, `weapon.py`, `wield.py` | DEEP — `ball.c`, `explode.c` missing |
+| 6 | Monster system | monst, mon, makemon, monmove, mondata, were, worm | 321 | 28.0 | 59.2 | `monst*.py`, `makemon.py`, `monmove.py`, `mondata.py` | PARTIAL — `were.c`, `worm.c` missing |
+| 7 | Special monster AI | dog, dogmove, steed, minion, muse, mplayer | 121 | 20.7 | 43.8 | `dogmove.py`, `tame.py`, `muse.py`, `mplayer.py` | PARTIAL — `steed.c`, `minion.c` missing |
+| 8 | Ranged & spellcasting | mcastu, mthrowu, mplayer | 60 | 35.0 | 60.0 | `mthrowu.py`, `bhit.py`, `zap.py` | PARTIAL — `mcastu.c` missing |
+| 9 | Items & objects | mkobj, o_init, objects, potion, spell, zap, read, write, engrave | 422 | 16.1 | 45.7 | `mkobj.py`, `o_init.py`, `objects*.py`, `zap.py`, `scrolls.py`, `spells.py`, `potions.py`, `engrave.py` | PARTIAL — `write.c` missing; potion/spell thin |
+| 10 | Equipment & wearables | do_wear, worn, do_name, artifact | 239 | 18.0 | 45.6 | `worn.py`, `rings.py`, `props.py` | PARTIAL — `artifact.c`, `do_name.c` missing |
+| 11 | Traps & terrain | trap, dig, dbridge, fountain, lock | 227 | 5.3 | 27.8 | `traps.py`, `lock.py`, `doors.py` | PARTIAL — `dig.c`, `fountain.c` missing |
+| 12 | Player actions & commands | cmd, apply, eat, pickup, dothrow, dokick, sit, iactions | 444 | 14.2 | 30.2 | `pickup.py`, `throw.py`, `kick.py`, `hunger.py`, `commands.py` | PARTIAL — no `cmd.py`, `apply.c`, `sit.c`, `iactions.c` |
+| 13 | Dungeons & level gen | dungeon, mklev, mkmap, mkmaze, mkroom, extralev, sp_lev, region, vault, rect | 480 | 36.5 | 68.8 | `dungeon.py`, `mklev.py`, `mkmap.py`, `mkmaze.py`, `mkroom.py`, `des.py`, `splev.py`, `selection.py`, `mapfrag.py`, `region.py` | DEEP — `extralev.c` missing; vault guard named skip |
+| 14 | Quest system | quest, questpgr | 44 | 0.0 | 2.3 | — | **MISSING** (the 65 level programs exist; the system does not) |
+| 15 | Prayer, religion, rumors | pray, priest, rumors, music | 99 | 6.1 | 30.3 | `core/priest.py` | PARTIAL — `pray.c`, `rumors.c`, `music.c` |
+| 16 | Messages & UI display | pline, rip, track, pager, drawing, symbols, glyphs, coloratt, sounds | 225 | 2.2 | 15.1 | `events.MessageEvent`, `glyph.py`, `track.py` | **MOSTLY MISSING** |
+| 17 | Shop & economy | shk, shknam | 157 | 24.2 | 70.1 | `shk.py`, `shknam_data.py` | DEEP |
+| 18 | Player state & status | exper, timeout, polyself, light, bones | 142 | 9.9 | 26.1 | `experience.py`, `polymorph.py`, `energy.py` | PARTIAL — `timeout.c`, `light.c`, `bones.c` missing |
+| 19 | Save / load | save, restore, revision, sfbase, sfstruct, dlb | 208 | 0.0 | 1.0 | — | **MISSING** |
+| 20 | Config & platform | options, sys, cfgfiles, files, earlyarg, windows | 508 | 0.0 | 0.4 | — (`windows.c` → `ui/`) | **MISSING** |
+| 21 | Endgame & special modes | wizard, wizcmds, end, report, topten | 133 | 0.0 | 6.0 | `events.GameOverEvent` only | **MISSING** |
+| 22 | Role & alignment data | role, calendar, date | 60 | 16.7 | 20.0 | `calendar.py` | **MISSING** (`role.c`, `date.c`) |
+| 23 | Lua integration | nhlua, nhlobj, nhlsel, selvar | 179 | 2.2 | 28.5 | `selection.py` (nhlsel/selvar) | **N/A** — Lua is replaced |
+| 24 | Minor utilities | mdlib, mail, nhmd4, version, utf8map | 53 | 0.0 | 1.9 | — | **MISSING** |
+| — | (unfiled) | vision.c | 24 | 66.7 | 83.3 | `core/vision.py` | DEEP |
+| — | (unfiled) | insight.c | 46 | 0.0 | 4.3 | — | **MISSING** |
+| — | (unfiled) | steal.c | 16 | 12.5 | 50.0 | `uhitm.py` (partial) | PARTIAL |
+
+**Read the numbers with care.**  `exact` under-reads where the port
+renamed (`dungeon.c` 13 % exact — `core/dungeon.py` exists; `uhitm.c`
+22 % exact but 98 % any).  `any` over-reads — a docstring mention counts
+as a hit (`trap.c` 29 %, `eat.c` 35 %).  And a single C file can span
+several pyhack modules, or several C files may share one (the port's
+"one C function, one home" rule is a *goal*, not yet a fact:
+`ARCHITECTURE.md` item 9).
+
+---
+
+## 4. What "skeleton" means (the acceptance bar)
+
+A source group is **skeleton-complete** when all seven hold:
+
+1. **A home.**  Every C file in the group is named in the docstring of a
+   `core/*.py` module (the existing "port of src/x.c" convention: e.g.
+   `core/traps.py` names `src/trap.c`).
+2. **The data.**  The types / constants / tables the C file owns live in
+   `core/types.py`, `core/*_defs.py` or the module itself (the
+   `*_defs` / `*_data` / API split the repo already uses).
+3. **The entry points.**  The module exposes the C file's main entry
+   points as functions (same names where practical; a rename says so).
+   A "skeleton" function is one that does the common path for real and
+   returns the C-shaped answer — not a `NotImplementedError`.
+4. **The state.**  Any state the group needs has a field on
+   `World` / `Monster` / `You` / `Item` / `Map` (no module-level
+   globals — the architecture rule).
+5. **The call path.**  It is reachable: a `step()` arm, a `Command`
+   dataclass in `core/commands.py`, or a documented caller from a
+   landed system.  A dead module is not a skeleton.
+6. **A pin.**  `tests/test_<module>.py` exists and pins each entry
+   point's observable (the die boundaries where a draw is involved —
+   the repo's mutation-check discipline, HANDOFF §3.4).
+7. **The ledger.**  Every branch the skeleton does not implement has a
+   one-line `SKIP: <c file> <span> — needs <token> — <what>` marker;
+   a new token goes into `KNOWN_NEED_TOKENS` in
+   `tools/list_skips.py`.
+
+A wave that lands a skeleton MUST also: `mypy` clean, `flake8` /
+`black` clean, whole suite green, no `NotImplementedError` stubs
+without a reason, `nethack_index/INDEX.md` regenerated, `ARCHITECTURE.md`
+module map and `CHANGES.md` updated.
+
+---
+
+## 5. The plan — Wave 0 plus eight skeleton waves, dependency-ordered
+
+The ordering follows `NETHACK-SOURCE-GROUPS.md`'s own
+"Suggested Conversion Order", collapsed onto what is actually missing.
+Effort is about sessions: **S** ≈ a small wave, **M** ≈ a normal wave,
+**L** ≈ 2-3 waves.
+
+### Wave 0 — re-measure the index  (S, docs only)
+
+The committed ledger (`nethack_index/ledger/port_status.json`) predates
+Waves 149-185: it still says 100 files `none`, 30 `partial-subset`,
+1 `stub-complete`.  Re-run `python nethack_index/tools/generate_index.py`
+and commit the refreshed `INDEX.md` / ledger / `drift.md` (and add this
+plan's `PLAN-SKELETON.md` row to `done/README.md` only when a plan is
+archived — a new plan lives in the repo root).  No code change.
+
+### Wave 1 — Foundation utilities and the role data  (S/M)
+
+*Groups 2, 22, 3 (part), 24 (part).*  Everything else reads these.
+
+| new module | C file | entry points to skeleton | why first |
+|---|---|---|---|
+| `core/strutil.py` | `strutil.c` (9 fn) | `pmatch`, `pmatchi`, `pmatch_internal`, `strbuf_*` | pattern matching for prompts / option names / `do_name` / `cmd` — today **zero** occurrences of `pmatch` in the tree |
+| `core/role.py` | `role.c` (47 fn) | the role/race/align/gender tables, `ok_role`/`ok_race`/`ok_align`/`ok_gend`, `pick_*`/`rand*`, `genl_player_selection`, `plnamesuffix` | `World.hero_align` exists but is a constant `A_NEUTRAL` — there is no role/race system at all; `u_init`, prayer, quest, botl, options all need it |
+| `core/u_init.py` | `u_init.c` (17 fn) | `u_init_role`, `u_init_race`, `u_init_skills_discoveries`, `u_init_misc`, `u_init_inventory_attrs`, `skills_for_role`, `ini_inv*`, `knows_class`/`knows_object`, `pauper_reinit`, `restricted_spell_discipline` | the starting-kit path is hard-coded in `core/worldgen.py` (`_starting_kit`) today |
+| `core/version.py` | `version.c` + `date.c` + `mdlib.c` | `VERSION_STRING` etc. | trivial; `date.c` and `mdlib.c` are otherwise homeless |
+| `core/utf8map.py` | `utf8map.c` (6 fn) | the utf8 map | tiny |
+| `core/nhmd4.py` | `nhmd4.c` (4 fn) | md4 hash | tiny (names/locks) |
+
+State: `You.urole` / `You.urace` / `You.ualign` records; `Role` / `Race`
+records; `World.hero_role` (currently absent — `hero_align` only).
+Tests: `tests/test_role.py`, `test_u_init.py`, `test_strutil.py`.
+
+### Wave 2 — Attributes, status, messages, time  (M/L)
+
+*Groups 3 (rest), 18, 16, and the message half of everything.*
+
+| new module | C file | entry points to skeleton |
+|---|---|---|
+| `core/attrib.py` | `attrib.c` (34 fn) | `acurr`/`acurrstr`, `exercise`/`exerchk`/`exerper`, `adjattrib`, `gainstr`/`losestr`, `adjalign`/`uchangealign`, `setuhpmax`/`minuhpmax`, `set_moreluck`/`stone_luck`, `init_attr`, `role_abil`, `restore_attrib` |
+| `core/botl.py` | `botl.c` (77 fn) | the status-line data (`blstats`): `do_statusline1`/`2`, `describe_level`, `exp_percent*`, the condition bits (`conditionbitmask2str`, `parse_condition`), `botl_score` — the status line lives in `ui/console.py` today; `core` has no data model for it |
+| `core/timeout.py` | `timeout.c` (54 fn) | the timer queue: `insert_timer`/`remove_timer`/`peek_timer`, `run_timers`/`nh_timeout`, the object timers (`begin_burn`/`end_burn`, `burn_object`, `hatch_egg`, `attach_egg_hatch_timeout`, `attach_fig_transform_timeout`), the dialogue table, `save_timers`/`restore_timers` |
+| `core/light.py` | `light.c` (29 fn) | `new_light_source`/`del_light_source`, `do_light_sources`, `obj_sheds_light`/`obj_is_burning`, `candle_light_range`, `show_transient_light` |
+| `core/pline.py` | `pline.c` (31 fn) | the message layer: `pline`/`vpline`/`You`/`You_hear`/`You_see`/`You_cant`/`pline_The`/`verbalize`/`impossible`, message history, `Norep` |
+| `core/insight.py` | `insight.c` (46 fn) | `enlightenment`, `show_achievements`, `achieve_rank`, `attrval`, `cause_known` |
+| `core/sounds.py` | `sounds.c` (44 fn) | `domonnoise`, `dotalk`, `dosounds`, `maybe_gasp`, `growl`, `beg`, the sound-effect names |
+
+State: `World.timers` (the C timer list), `World.light_sources`,
+`You` attribute-exercise counters (`exer`/`exerper`), message history.
+`core/pline.py` is the natural home for the `MessageEvent` producer
+(one event per `pline` call, the C formatting vocabulary).
+
+### Wave 3 — Commands and the missing player actions  (M/L)
+
+*Group 12 (rest), 11 (rest), 4 (part).*
+
+| new module | C file | entry points to skeleton |
+|---|---|---|
+| `core/cmd.py` | `cmd.c` (148 fn) | the command table (`cmdlist` / `extcmdlist`: key → command), `get_count`, the command queue, `cmdname_from_func`/`key2txt`, the extended-command names (`#kick`, `#loot`, ...) — the key→Command mapping lives in `ui/console.py` and `ui/web/server.py` today (twice); a shared table is the "one home" win |
+| `core/apply.py` | `apply.c` (76 fn) | `doapply` — the tool dispatcher: `use_pick_axe` → `dig`, the instrument → `music`, the leash, the camera, the bag of tricks, the horn, ... (`ApplyCommand` exists but only routes lockpicks) |
+| `core/dig.py` | `dig.c` (38 fn) | `use_pick_axe`/`use_pick_axe2`, `dig`, `dig_check`, `digactualhole`, `dighole`, `holetime`, `bury_an_obj`/`bury_objs`/`bury_you`, `dig_up_grave`, `liquid_flow`, `mdig_tunnel`, `zap_dig`, `unearth_objs` |
+| `core/fountain.py` | `fountain.c` (16 fn) | `drinkfountain`, `dipfountain`, `dowaternymph`, `dowatersnakes`, `dowaterdemon`, `dofindgem`, `dogushforth`, `dryup`, `breaksink`, `drinksink`, `dipsink` |
+| `core/dbridge.py` | `dbridge.c` (28 fn) | the drawbridge/portcullis state machine (`open_drawbridge`, `close_drawbridge`, `open_portcullis`, `close_portcullis`, `destroy_drawbridge`, `is_opening`, ...) — `des.drawbridge` writes the map square; the mechanic is unported |
+| `core/sit.py` | `sit.c` (7 fn) | `dosit`, `throne_sit_effect`, `special_throne_effect`, `take_gold`, `lay_an_egg`, `rndcurse`, `attrcurse` (a 5.0 feature) |
+| `core/iactions.py` | `iactions.c` (5 fn) | `itemactions`, `ia_addmenu`, the two classification helpers (a 5.0 feature) |
+
+Also in this wave: the **hero teleport** half of `teleport.c` (`dotele`,
+`tele`, `level_tele`, the teleport-trap destination) — `core/teleport.py`
+today is the monster `rloc`/`rloc_to`/`mnexto` subset only; and
+`core/getpos.py` (the 22-function `getpos.c` "pick a coordinate"
+dialog — the port has no `getpos` at all; the `ui/` prompt layer is
+where it would be rendered, `core` is where the answer is consumed).
+
+### Wave 4 — Items, equipment, artifacts  (M)
+
+*Groups 9 (rest), 10 (rest), 5 (rest).*
+
+| new module | C file | entry points to skeleton |
+|---|---|---|
+| `core/artifact.py` | `artifact.c` (76 fn) | `init_artifacts` + the artifact table, `artifact_hit`, `artifact_light`/`arti_light_radius`, `arti_reflects`/`arti_immune`/`confers_luck`, `arti_speak`, `doinvoke`/`arti_invoke`, `artifact_name`/`artiname`, `exists_artifact`/`find_artifact`/`get_artifact`, `artifact_origin`, `disp_artifact_discoveries` |
+| `core/do_name.py` | `do_name.c` (57 fn) | `do_oname`/`oname`/`alreadynamed`/`name_from_player` (object naming), `do_mname` (monster naming), `new_mgivenname`/`new_oname`, `corpse_xname`'s input half, `shk_name` |
+| `core/write.py` | `write.c` (4 fn) | `dowrite`, `write_ok`, `cost`, `new_book_description` — the writing command has no entry point at all today |
+| `core/ball.py` | `ball.c` (21 fn) | `placebc`/`unplacebc`, `drag_ball`, `move_bc`, `ballfall`, `drop_ball`, `bc_order`, `set_bc`, `litter`, `drag_down`, `check_restriction` |
+| `core/explode.py` | `explode.c` (8 fn) | `explode`, `explosionmask`, the radius/damage helpers (today `core/scrolls.py` has one `explode_fire` arm) |
+
+And the **thin homes to fill in**, not new modules:
+
+- `core/potions.py` (185 lines) vs `potion.c` (66 fn, 1.5 % exact) — the
+  quaff path only; the dip/mix/misc entries (`dip_into`, `H2Opotion_dip`,
+  `drink_ok`, `make_hallucinated`, `split_mon`, `toggle_blindness`, ...)
+  are the skeleton to add;
+- `core/spells.py` (344 lines) vs `spell.c` (43 fn, 0 % exact) — the
+  caster half is in `zap.py`; add the `spelleffects` / spell-memory /
+  `study_book` entry points;
+- `core/zap.py` (1,969 lines) vs `zap.c` (85 fn, 12.9 % exact) — ported
+  deep by name-different functions; the remaining zap-case entries are
+  skeleton rows;
+- `core/scrolls.py` (3,863 lines) vs `read.c` (62 fn, 19.4 % exact) —
+  the 15-of-22 scroll effects are in; name the rest;
+- `core/engrave.py` (99 lines) vs `engrave.c` (34 fn, 14.7 % exact) —
+  the minimal create/look-up/delete model; add the writing/reading
+  entry points (`engr_at`, `make_engr_at`, `del_engr_at`, `read_engr`).
+
+### Wave 5 — Monsters: the missing special types  (M)
+
+*Groups 6 (rest), 7 (rest), 8 (rest).*
+
+| new module | C file | entry points to skeleton |
+|---|---|---|
+| `core/were.py` | `were.c` (8 fn) | `were_change`, `you_were`/`you_unwere`, `were_summon`, `set_ulycn`, `new_were`, `counter_were`, `were_beastie` |
+| `core/worm.py` | `worm.c` (28 fn) | the long-worm segments: `initworm`, `worm_move`/`worm_nomove`, `place_wsegs`, `cutworm`, `shrink_worm`, `wormgone`, `wormhitu`, `toss_wsegs`, `count_wsegs`, `wseg_at`, `detect_wsegs`, `see_wsegs` |
+| `core/mcastu.py` | `mcastu.c` (26 fn) | `castmu`, `choose_monster_spell`, `mcast_spell`, the 16 `mcast_*` effect entries (`mcast_lightning`, `mcast_fire_pillar`, `mcast_geyser`, `mcast_summon_mons`, `mcast_clone_wiz`, `touch_of_death`, ...), `buzzmu` |
+| `core/steed.py` | `steed.c` (15 fn) | `mount_steed`/`dismount_steed`, `doride`, `can_ride`, `can_saddle`, `use_saddle`, `put_saddle_on_mon`, `landing_spot`, `exercise_steed`, `kick_steed`, `stucksteed` |
+| `core/minion.py` | `minion.c` (14 fn) | `summon_minion`, `demon_talk`, `bribe`, `dlord`/`dprince`/`llord`/`lminion`, `ndemon`, `gain_guardian_angel`, `lose_guardian_angel`, `monster_census` |
+| `core/muse.py` | `muse.c` (45 fn, 9 % today) | the item-use AI: `m_use_offensive`, `m_use_defensive`, `m_use_misc`, the `use_*` entries |
+
+### Wave 6 — The world: extra levels, vault guard, quests, prayer, music  (M/L)
+
+*Groups 13 (rest), 14, 15 (rest).*
+
+| new module | C file | entry points to skeleton |
+|---|---|---|
+| `core/extralev.py` | `extralev.c` (6 fn) | `makeroguerooms`, `makerogueghost`, `miniwalk`, `roguecorr`, `roguejoin`, `corr` (the classic Rogue level) |
+| `core/vault.py` | `vault.c` (25 fn) | the vault guard: `gd_move`, the `fakecorr` corridor bookkeeping, `paygd`, `clear_fcorr`, `restfakecorr`, `setgd`, `in_vault`, `gd_sound` — the *level* side (the 2×2 room, `makevtele`) is already in `core/mklev.py` |
+| `core/quest.py` | `quest.c` (22 fn) | `quest_talk`/`quest_chat`, `leader_speaks`, `nemesis_speaks`, `chat_with_guardian`, `prisoner_speaks`, `on_start`/`on_locate`/`on_goal`, `finish_quest`, `is_pure`, `ok_to_quest`, `expulsion` |
+| `core/questpgr.py` | `questpgr.c` (22 fn) | the quest text expansion — `nethack_index/NETHACK-CONVERSION-QUEST-PLAN.md` is the data/template plan (quest.lua → table + `%X` substitution) |
+| `core/rumors.py` | `rumors.c` (17 fn) | `outrumor`, `outoracle`, `getrumor`, `doconsult`, `init_rumors`, `rumor_check` |
+| `core/music.py` | `music.c` (14 fn) | `do_play_instrument`, `do_improvisation`, `charm_snakes`, `charm_monsters`, `calm_nymphs`, `awaken_monsters`, `put_monsters_to_sleep`, `do_earthquake`, `do_pit`, `obj_to_instr` |
+| `core/pray.py` | `pray.c` (45 fn) | the prayer surface behind the existing `core/priest.py` `do_pray`/`do_offer` (today 6 landed names): `can_pray`, `prayer_done`, `critically_low_hp`, `stuck_in_wall`, the altar-wrath arms |
+
+Also: generalise `core/region.py` (507 lines, the gas-cloud subset of
+`region.c`'s 38 fn) — regions as first-class level state (the
+`World.regions` list exists; the generic region create/remove/expire
+entry points are the skeleton).
+
+### Wave 7 — Persistence, options, endgame, and the loop  (L)
+
+*Groups 19, 20, 21, 1, 24 (rest).*
+
+| new module | C file | entry points to skeleton |
+|---|---|---|
+| `core/save.py` + `core/restore.py` | `save.c` (26), `restore.c` (33) | a **Python-native** serializer (`world → dict → json`) — the C binary `sfbase.c`/`sfstruct.c` field layer is *not* the target (a Python rewrite: no version uplift, no `revision.c`); the contract is "save → restore round-trips the full World" |
+| `core/options.py` | `options.c` (238 fn) + `cfgfiles.c` (103) + `sys.c` + `earlyarg.c` + `files.c` (70) | the option table + defaults (`opt_*`), the rc-file parser (a small subset), the `--flag` table; `World.options` (today: a handful of ad-hoc `World` fields such as `autopickup`, `pickup_types`) |
+| `core/end.py` | `end.c` (30) + `report.c` (10) + `topten.c` (24) | game over: `done`, `done_intro`/`done_stuff`, the death report, the score/`topten` record (the `GameOverEvent` exists; the rest has no home) |
+| `core/wizard.py` | `wizard.c` (21) + `wizcmds.c` (48) | wizard mode: `wiz_*` commands, `wiz_level_tele`, `wiz_kill`, `wiz_identify`, `wiz_genesis`, `wiz_flip_level`, the sanity checks |
+| `core/allmain.py` | `allmain.c` (17 fn) | `newgame`, `moveloop_core` (the turn clock: `svm.moves`, movement, `gethungry`, timers), `welcome` — `main.py` is a 40-line loop; `step()` is one turn |
+| `core/mail.py` | `mail.c` (10 fn) | the mail daemon skeleton |
+
+Also: `core/bones.py` (`bones.c`, 16 fn — `savebones`, `getbones`,
+`can_make_bones`, `resetobjs`; the small `bones.c` skeleton can ride
+with save/restore), and the `decl.c` mapping (4 fn — the C global-state
+declarations belong to the `World` fields of `core/types.py`; document
+the mapping).
+
+### Wave 8 — Wiring, docs, and the ledger gate  (S, after each wave)
+
+- `core/__init__.py` exports; the `step()` arms for the new commands;
+  the `ui/console.py` + `ui/web/server.py` key bindings (driven by the
+  Wave-3 `core/cmd.py` table, not duplicated);
+- `ARCHITECTURE.md`: the "Old file -> new home" map and the "Suggested
+  next steps" queue;
+- regenerate `nethack_index/INDEX.md` (`python
+  nethack_index/tools/generate_index.py`) — today's committed ledger is
+  from 2026-10-28 and stale;
+- `CHANGES.md` wave entry; `HANDOFF.md` §2 the current wave only;
+- **optional cleanup** (ARCHITECTURE item 9): the `NotImplementedError`
+  stubs whose real implementation lives elsewhere (`core/weapon.py`'s 11
+  moved functions; `core/worn.py`'s 16 `<Type>_on`/`<Type>_off`);
+  one C function, one home.
+
+---
+
+## 6. Order and dependencies
+
+```
+Wave 1  strutil, role, u_init, version/date/mdlib, utf8map, nhmd4
+   │
+   ├─► Wave 2  attrib, botl, timeout, light, pline, insight, sounds
+   │        │
+   │        ├─► Wave 3  cmd, apply, dig, fountain, dbridge, sit, iactions,
+   │        │           hero teleport, getpos
+   │        │
+   │        ├─► Wave 4  artifact, do_name, write, ball, explode
+   │        │           (+ potion / spell / zap / read / engrave entry points)
+   │        │
+   │        ├─► Wave 5  were, worm, mcastu, steed, minion, muse
+   │        │
+   │        └─► Wave 6  extralev, vault guard, quest, questpgr,
+   │                    rumors, music, pray, region
+   │
+   └─► Wave 7  save/restore, options, end/report/topten, wizard,
+               allmain (newgame / moveloop_core), mail, bones
+```
+
+Hard prerequisites (the only real ordering constraints):
+
+- **role.c → u_init.c** (`u_init_role` reads the role table);
+- **attrib.c → timeout.c / light.c** (both read the ability and the
+  `You` fields);
+- **artifact.c → do_name.c / objnam.c** (the artifact name goes through
+  the naming layer);
+- **mcastu.c → mcastu's `mcast_*` need `zap.dobuzz`'s beam engine**
+  (already landed: `core/zap.py` has the `dobuzz` walk);
+- **quest.c → role.c** (the leader/nemesis are per-role) and
+  **questpgr → the quest text data** (the conversion plan in
+  `nethack_index/NETHACK-CONVERSION-QUEST-PLAN.md`);
+- **save/restore → every state field** (do it last: the serializer has
+  to see the final `World` shape).
+
+Cheapest wins first: Wave 1 (role/strutil) and Wave 5 (were/worm/mcastu)
+are tiny; Waves 2-4 and 6 are the bulk; Wave 7 is the long one and
+should follow the rest.
+
+---
+
+## 7. Cross-cutting rules (the repo's law — do not re-learn)
+
+- **Pure core, events out**: no I/O, no globals; state lives on
+  `World` / `Monster` / `You` / `Item` / `Map`; side effects are
+  `Event`s returned from `step()` (see `ARCHITECTURE.md` §"The rule").
+- **State changes go through the producer → event pattern**; a pure
+  compute arm is the exception (no rng, no events).
+- **C is ground truth**: where C and a pinned test disagree, C wins and
+  the test is re-grounded, with the C span documented at the site.
+- **RNG parity**: use `core.rnd.Rng` (`rn2`/`rnd`/`rn1`/`d`, the
+  `_rn2` adapters); never `random.Random` on a path C draws through.
+  New gated branches are pinned at their die boundary.
+- **The skip ledger** (`tools/list_skips.py`, `tests/test_skip_markers.py`):
+  one line per deferred branch, single-token `needs`; a new token goes
+  into `KNOWN_NEED_TOKENS`; a token whose last row closes goes into
+  `LANDED_SYSTEMS` and out of `KNOWN_NEED_TOKENS` in the same commit.
+- **A wave is not done** until: suite green, `mypy` clean, `flake8` /
+  `black` clean, the mutation check run, docstrings updated,
+  `ARCHITECTURE.md` queue still true, `INDEX.md` regenerated,
+  `PLAN-*.md` status header in sync.
+
+## 8. Verification gates for this plan
+
+1. Per-wave: `pytest` (whole suite), `mypy`, `flake8`, `black`; the
+   mutation check for every new gate.
+2. A **skeleton tripwire** (new test, `tests/test_skeleton_coverage.py`):
+   every C file of the 24 groups is named in some `core/**/*.py`
+   docstring, or is on an explicit `REPLACED` list (group 23's Lua,
+   `windows.c`).  This is the mechanical definition of "every group has
+   a home" — run it at the end of each wave.
+3. `python nethack_index/tools/generate_index.py --check` after the
+   ledger is regenerated (Wave 0).
+4. `python tools/list_skips.py --check` — no malformed marker.
+
+## 9. What is explicitly NOT in this plan
+
+- Closing the 1679 `SKIP:` rows (Wave 185 baseline) — the per-system
+  plans own those (`PLAN-SPLEV.md` phase 10, `PLAN-RING.md`,
+  `PLAN-ARMOR.md`, `PLAN-HUNGER.md`, ...);
+- the remaining level programs (the Gehennom set, the fillers, the
+  Planes — PLAN-SPLEV §6 rows 11-13);
+- replacing the demo's pinned 40×20 layout (the generators still build
+  40×20; the 80×21 `Map` is a phase-0 item of PLAN-SPLEV);
+- a Lua runtime (group 23 is replaced, not ported).
