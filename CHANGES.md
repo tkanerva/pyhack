@@ -5,6 +5,74 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 189: PLAN-SPLEV §6 row 11's first slice -- Vlad's Tower (tower1-3) (3989 green + 55 skipped)
+
+**Why:** HANDOFF §5's choice (a): the Gehennom batch.  Thirteen dat
+files are left in row 11 (valley / sanctum landed in Wave 167); the
+first slice is Vlad's Tower -- `tower1` / `tower2` / `tower3`: three
+`solidfill` shells (no mazegrid, no mazewalk, no hell_tweaks).
+
+**What landed:**
+
+- **`core/levels/tower1.py`** -- the 15x11 `halign="half-left"`
+  fragment (the `\.` THRONE square at (23,10)), the shuffled six
+  niches (the nhlib Knuth shuffle), the down ladder, Vlad + the three
+  `V` class rows + the three `vampire lady` rows (`waiting=1` ->
+  STRAT_WAITFORU; `name=` is the standing mon-nam skip), the seven
+  doors (the fragment's six `S` SDOORs + the explicit rows), the seven
+  chests (the two candle contents: `math.random(4, 8)` = `randint(4,
+  8)`), the non_diggable 15x11 wall, and the new `_is_genocided`
+  helper (`nh.is_genocided`, nhlua.c 962-980: name_to_mon +
+  `world.mon_state.mvitals[i].mvflags & G_GENOD`).
+- **`core/levels/tower2.py`** -- the 15x11 fragment, the shuffled ten
+  niches, the ladder pair, the two locked doors, the monster / chest /
+  item rows on the shuffled niches, the shuffled spellbook pick, the
+  non_diggable wall.
+- **`core/levels/tower3.py`** -- the 19x13 fragment, the UNSHUFFLED
+  ten niches, the branch levregion (region_islev ABSENT -> the corners
+  go through get_location), the up ladder, the locked entry door, the
+  dragon + the two coordinate-only random monsters + six plain random
+  ones, the four object + trap pairs, the non_diggable wall.
+- **`core/levels/__init__.py`** -- the three modules registered.
+- **`tests/test_gehennom_tower.py`** -- 27 pins: the registry, the
+  byte-exact fragments (through `tests/_dat_tmp/`), the MEASURED origin
+  (17, 5) for all three, the flags + `des.solidify`, the per-terrain
+  counts, the monsters, the doors, the chests + candle contents, the
+  ladders, the branch levregion, the non_diggable walls, and the
+  `_is_genocided` helper.
+- **Suite:** 3989 passed + 55 skipped (the dat-copy gates, +3: the
+  three tower dats were copied into `tests/_dat_tmp/`, the byte-exact
+  gates PASSED, the copies went to `.trash/_dat_tmp_w189/`); the
+  tower suite alone with the copies: 27 passed.  mypy / flake8 / black
+  clean.  **Mutation checks: 3 run, 3 caught** -- the tower1 shuffle
+  no-op (2 pins fail), the tower3 branch `region_islev=True` (the
+  levregion pin fails), the tower1 candle `quantity=4` (the wax pin
+  fails).
+
+**Lessons:**
+
+- **`D.map_(des, _MAP, halign=..., valign=...)` is NOT the table
+  form:** the positional string arm wins and the kwargs are IGNORED
+  (the port reads `lr = tb = SPLEV_CENTER`) -- a 15-wide fragment
+  landed at xstart 33 instead of 17.  Use `map=_MAP` for the table
+  form (the Wave-189 first draft had it wrong; the MEASURED frame
+  caught it).
+- the MEASURED origins: half-left + center is (17, 5) for the 15-wide
+  11-tall fragments AND for the 19-wide 13-tall one (xstart 16 -> the
+  odd-bump -> 17; ystart 4 -> the odd-bump -> 5).
+- `nh.is_genocided(name)` (nhlua.c 962-980) is name_to_mon +
+  `world.mon_state.mvitals[i].mvflags & G_GENOD`.
+- `waiting=1` sets STRAT_WAITFORU; a `&` demon (Vlad) carries it too
+  from makemon's own strategy (STRAT_APPEARMSG | STRAT_WAITFORU) -- a
+  WAITFORU pin must budget it.
+- `des.monster({ x=, y= })` with NO id is a RANDOM species (C leaves
+  id and class at NON_PM -> makemon(None)).
+- the mapfrag legend's `\` is THRONE and `S` is SDOOR (after the
+  sel_set_door SECRET strip the mask is 0) -- the tower1 fragment
+  uses both.
+- `TrapType` is NOT orderable: sort a trap pin by `pos` (the Wave-189
+  `sorted((t.trap_type, t.pos))` raised TypeError).
+
 ## Wave 188: the Val-strt ice-pool fix — the Quest bug Wave 187 left (3965 green + 52 skipped)
 
 **Why:** Wave 187 closed PLAN-SPLEV phase 9 and left ONE standing

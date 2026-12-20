@@ -13,34 +13,40 @@ still bind.
 
 ## 2. Status
 
+**Wave 189 (PLAN-SPLEV §6 ROW 11's FIRST SLICE -- VLAD'S TOWER
+tower1-3): LANDED.**  `core/levels/tower1.py` + `tower2.py` +
+`tower3.py` (+ the three registrations in `core/levels/__init__.py`) +
+`tests/test_gehennom_tower.py` (27 pins).  Three solidfill shells (no
+mazegrid / mazewalk / hell_tweaks): the MEASURED origin (17, 5) for
+the 15x11 and the 19x13 half-left fragments, tower1's `\.` THRONE
+square, the shuffled niches, Vlad + the `V` class rows + the three
+`vampire lady` rows (`waiting=1` -> STRAT_WAITFORU; `name=` is the
+standing mon-nam skip), the new `_is_genocided` helper
+(`nh.is_genocided`, nhlua.c 962-980), the two candle-content chests
+(`math.random(4, 8)`), tower2's spellbook shuffle, tower3's
+UNSHUFFLED niches + coordinate-only random monsters + branch levregion
++ the object/trap pairs.  Suite: 3989 green + 55 skipped (the three
+dat copies restored for the byte-exact run -> `.trash/_dat_tmp_w189/`;
+the tower suite alone with copies: 27 green).  mypy / flake8 / black
+clean; 3 mutations run, 3 caught (see CHANGES.md).  **Row 11 now: 5 of
+13 landed** (valley / sanctum + tower1-3); the eight left are
+`juiblex` (needs the `swamp` level_init style -- a phase-0 gap:
+lvlfill_swamp, sp_lev.c 391-425), `orcus` / `asmodeus` / `wizard1-3`
+/ `fakewiz1-2` (mazegrid + hell_tweaks / mazewalk), `baalz`
+(solidfill + mazewalk).
+
 **Wave 188 (THE VAL-STRT ICE-POOL FIX -- the last Quest item Wave 187
-left): LANDED.**  `core/levels/valstrt.py`'s ice-pool block was drawing
-nothing: the thirteen `pools:set()` seeds called
-`des._loc(-1, -1, ANY_LOC)` with NO `crd=` (the (255,255) pack -> a
-no-op setpoint) and the three `selection.grow(selection.set(
-selection.new()), dir)` calls grew an EMPTY selection.  C's argc==1
-setpoint arm (nhlsel.c 167-196) packs SP_COORD_PACK_RANDOM and draws a
-random ANY_LOC square, and `selection.set(selection.new())` is a fresh
-ONE-POINT selection.  Both halves now go through `core.nhlib`
-(`random_square` / `set_new_grow` -- made PUBLIC this wave).  MEASURED
+left): LANDED.**  `core/levels/valstrt.py`'s ice-pool block now draws
+its 13 `pools:set()` seeds + 3 `set_new_grow` points through
+`core.nhlib.random_square` / `set_new_grow` (made PUBLIC); MEASURED
 `probe`-seed shape: 15 LAVAPOOL + 103 POOL + 1232 ICE (was 0 / 0 /
 1350), lit 1520 -> 1521.  `tests/test_quest_val.py` re-grounded.
-Suite: 3965 green + 52 skipped (the dat-copy gates; no copy restored
-this wave).  mypy / flake8 / black clean; 2 mutations run, 2 caught.
-**THE QUEST IS CLOSED** -- no open Quest item is left.
+Suite: 3965 green + 52 skipped; 2 mutations run, 2 caught.  **THE
+QUEST IS CLOSED** -- no open Quest item is left.
 
-**Wave 187 (PLAN-SPLEV PHASE 9's REMAINDER -- THE PER-DUNGEON FILLERS):
-LANDED.**  `core/levels/minefill.py` + `core/levels/hellfill.py` +
-`core/nhlib.py` + `core.dungeon.invocation_lev`; the `level_init`
-`deadends` negation and `makemaz`'s `create_maze` gate fixed;
-`tests/test_fill_levels.py`.  Suite: 4017 passed, ZERO skips with the
-dat copies (`tests/_dat_tmp/`, back in `.trash/_dat_tmp_w187dir/`);
-committed tree 3965 green + 52 skipped.  3 mutations, 3 caught.  See
-CHANGES.md.
-
-**Waves 149-186 (PLAN-SPLEV phases 1-9 + the Quest's 65 programs and
-their audits):** see CHANGES.md's per-wave entries; the level-program
-templates they left are in §3's file list.
+**Waves 149-187 (PLAN-SPLEV phases 1-9 + the Quest's 65 programs and
+their audits + the per-dungeon fillers):** see CHANGES.md's per-wave
+entries; the level-program templates they left are in §3's file list.
 
 ## 3. Files to read first (for the next wave)
 
@@ -118,6 +124,30 @@ templates they left are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 189 (Vlad's Tower) lessons**
+
+- **`D.map_(des, _MAP, halign=..., valign=...)` is NOT the table form:**
+  the positional STRING arm wins and the kwargs are IGNORED (the port
+  sets `lr = tb = SPLEV_CENTER`) -- a 15-wide half-left fragment landed
+  at xstart 33 instead of 17 (the Wave-189 first draft; the MEASURED
+  frame caught it).  Use `map=_MAP` for the table form.
+- **MEASURED origins:** half-left + center is (17, 5) for a 15-wide
+  11-tall fragment AND for a 19-wide 13-tall one (xstart 16 -> the
+  odd-bump -> 17; ystart 4 -> the odd-bump -> 5).
+- **`nh.is_genocided(name)`** (nhlua.c 962-980) is name_to_mon then
+  `world.mon_state.mvitals[i].mvflags & G_GENOD` (the helper is
+  `core/levels/tower1._is_genocided`).
+- **`waiting=1` sets STRAT_WAITFORU** (des.py 2697-2699); a `&` demon
+  (Vlad) carries it too from makemon's own strategy
+  (STRAT_APPEARMSG | STRAT_WAITFORU) -- a WAITFORU pin must budget it.
+- **`des.monster({ x=, y= })` with NO id is a RANDOM species** (C
+  leaves id and class at NON_PM -> makemon(None)).
+- the mapfrag legend's `\` is THRONE (tower1 row 5) and `S` is SDOOR
+  (after sel_set_door's SECRET strip the door_mask is 0) -- the tower1
+  fragment uses both.
+- **`TrapType` is NOT orderable** -- sort a trap pin by `pos`
+  (`sorted((t.trap_type, t.pos))` raises TypeError).
 
 **Wave 188 (the Val-strt fix) lessons**
 
@@ -1329,24 +1359,37 @@ templates they left are in §3's file list.
 ## 5. Next steps
 
 **PLAN-SPLEV PHASE 9 IS COMPLETE (Wave 187); THE QUEST IS CLOSED (Wave
-188).**  The chronology: phase 8 (the topology) Waves 182-183; phase
-9's maze half Wave 184; the per-dungeon FILLERS Wave 187
-(`core/levels/minefill.py` / `hellfill.py` + `core/nhlib.py` +
-`core.dungeon.invocation_lev`); the Val-strt ice-pool fix Wave 188.
-Row 12 (the Quest) is COMPLETE and VERIFIED (landed Waves 168-181,
-audited against the dats in Waves 185-186, its last defect fixed in
-Wave 188).
+188); §6 ROW 11 IS 5 OF 13 (Wave 189).**  The chronology: phase 8 (the
+topology) Waves 182-183; phase 9's maze half Wave 184; the per-dungeon
+FILLERS Wave 187 (`core/levels/minefill.py` / `hellfill.py` +
+`core/nhlib.py` + `core.dungeon.invocation_lev`); the Val-strt ice-pool
+fix Wave 188; Vlad's Tower Wave 189 (`core/levels/tower1-3.py` +
+`tests/test_gehennom_tower.py`).  Row 12 (the Quest) is COMPLETE and
+VERIFIED (landed Waves 168-181, audited against the dats in Waves
+185-186, its last defect fixed in Wave 188).  Row 11 (Gehennom):
+`valley` + `sanctum` (Wave 167) and `tower1` / `tower2` / `tower3`
+(Wave 189) are LANDED; the EIGHT left are `juiblex` (needs the
+`swamp` level_init style -- a phase-0 gap, `lvlfill_swamp` sp_lev.c
+391-425; also 3 `appear_as` mimics -> the standing mimic skip),
+`orcus` / `asmodeus` / `wizard1-3` / `fakewiz1-2` (mazegrid init +
+`hell_tweaks` + `mazewalk`; wizard3 also carries a `portal` levregion
+named "fakewiz1") and `baalz` (solidfill + mazewalk; C's `baalz_fixup`
+is a `fixup_special` level-identity arm -- named gap, no u.uz).
 
-**THE NEXT WAVE IS A CHOICE (§3.1):** (a) PLAN-SPLEV §6 row 11 -- the
-Gehennom batch (`juiblex` / `orcus` / `asmodeus` / `baalz` /
-`wizard1-3` / `fakewiz1-2` / `tower1-3`; 13 dat files, 45-160 lines
-each; `valley` + `sanctum` are done; nine of the eleven need the
-mazegrid init; `hell_tweaks` + the prefab machinery live in
-`core/nhlib.py` / `core/levels/hellfill.py`); (b) ARCHITECTURE.md's
-items 8-10; (c) a further Quest-fidelity sweep (the Wave-188 sweep
-left only `core.nhlib.random_square` calling `_loc` with a negative
-coordinate); (d) PLAN-SKELETON.md (the user deferred it until the
-Quest work was done, and the Quest IS done now).
+**THE NEXT WAVE IS A CHOICE (§3.1):** (a) the REST of PLAN-SPLEV §6
+row 11 -- the 8 remaining Gehennom dats.  The cheapest slice next:
+`fakewiz1` + `fakewiz2` (44 lines each, the same 9x9 fragment + the
+`hell_tweaks(protected)` call; wizard's-moat `}` glyphs) and then
+`wizard1-3` (29x13 fragments, moat ring, `des.ladder`,
+`non_passwall`, `des.door({wall=..., state="secret"})` in a region
+contents callback); then `asmodeus` (two map fragments with contents
+callbacks + hell_tweaks), `orcus`, and `baalz`; `juiblex` needs the
+swamp style ported first.  (b) ARCHITECTURE.md's items 8-10; (c) a
+further Quest-fidelity sweep (the Wave-188 sweep left only
+`core.nhlib.random_square` calling `_loc` with a negative coordinate);
+(d) PLAN-SKELETON.md (the user deferred it; the Quest is done, so it is
+live again for a user decision -- the last two rounds kept it
+deferred).
 
 **Still open in PLAN-SPLEV:** §6 row 13 the Planes (out of scope);
 phase 10 (Sokoban / Gehennom / the Quest / the Planes); the makemaz
