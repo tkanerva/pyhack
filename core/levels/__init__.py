@@ -55,6 +55,7 @@ def build_level(world: World, map_: Map, rng: Any, name: str = "bigrm-1") -> Des
         arcloca,
         arcstrt,
         asmodeus,
+        baalz,
         barfila,
         barfilb,
         bargoal,

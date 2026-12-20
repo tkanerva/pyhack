@@ -13,6 +13,19 @@ still bind.
 
 ## 2. Status
 
+**Wave 193 (PLAN-SPLEV §6 ROW 11's FIFTH SLICE -- BAALZEBUB'S LAIR
+baalz): LANDED.**  `core/levels/baalz.py` (+ the registration) +
+`tests/test_gehennom_baalz.py` (7 pins).  The solidfill shell (`fg=" "`,
+`lit=0`), the `mazelevel` + `corrmaze` flags, the 49x13
+`right`/`center` fragment at MEASURED origin (29, 5) (the dat rows are
+space-padded -- `ljust(49)`), the FRAME STAYING on the fragment after
+`des.map` (no contents callback), the three `region_islev` lregions
+with `exclude_islev`, the 624-square `non_diggable` selection, the west
+mazewalk, the down stair (73,11), the locked door (29,11), Baalzebub
+and the monster rows, the two `P` pools.  Suite: 4057 green + 50
+skipped (with the dat copies); 1 mutation, 1 caught.  **Row 11 is 13
+of 14**; the ONE left is `juiblex` (the swamp level_init style).
+
 **Wave 192 (PLAN-SPLEV §6 ROW 11's FOURTH SLICE -- ORCUS' GHOST TOWN
 + ASMODEUS' LAIR orcus, asmodeus): LANDED.**  `core/levels/orcus.py` +
 `asmodeus.py` (+ the registrations) + `tests/test_gehennom_orcus_asmodeus.py`
@@ -27,27 +40,13 @@ asmodeus: TWO fragments (21x12 `half-left` at (15,5) + 33x5
 `half-right` at (35,9)), the three lregions BETWEEN them, both contents
 callbacks, `hell_tweaks(protected)` (817 = 405 + 252 + 165 - 5).
 Suite: 4050 green + 50 skipped WITH the dat copies (4038 + 62 without);
-2 mutations run, 2 caught.  **Row 11 is 12 of 14**; the two left are
-`juiblex` (the swamp level_init style) and `baalz` (the solidfill +
-mazewalk lair).
+2 mutations run, 2 caught.
 
-**Wave 191 (PLAN-SPLEV §6 ROW 11's THIRD SLICE -- THE WIZARD'S TOWER
-wizard1-3): LANDED.**  `core/levels/wizard1.py` + `wizard2.py` +
-`wizard3.py` (+ the registrations) + `tests/test_gehennom_wizard.py`
-(23 pins).  The 29x13 moat-ring fragments (origin MEASURED (25, 5)
-through the rings; the `x` see-through column is skipped by map_),
-the `bounds2` protected area, the morgue SECRET-DOOR contents
-callback (mask D_SECRET = 32), the wizard3 `percent(50)` arrival
-chamber door + the `portal` levregion named fakewiz1, the ladder
-pair, the `non_diggable` / `non_passwall` areas, the Wizard of Yendor
-(`asleep=1`), the Book of the Dead, the sea ring, the loot and the
-protected-area capture (769 = 405 + 364).  Suite: 4023 green + 60
-skipped; 2 mutations run, 2 caught.
-
-**Waves 149-190 (PLAN-SPLEV phases 1-9 + the Quest's 65 programs and
+**Waves 149-191 (PLAN-SPLEV phases 1-9 + the Quest's 65 programs and
 their audits + the per-dungeon fillers + the Val-strt fix + Vlad's
-Tower + the fake tower):** see CHANGES.md's per-wave entries; the
-level-program templates they left are in §3's file list.
+Tower + the fake tower + the wizard tower):** see CHANGES.md's
+per-wave entries; the level-program templates they left are in §3's
+file list.
 
 ## 3. Files to read first (for the next wave)
 
@@ -125,6 +124,21 @@ level-program templates they left are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 193 (baalz) lessons**
+
+- **`des.frame` STAYS on the fragment after a `des.map` WITHOUT a
+  contents callback** (C's `lspo_map` resets `reset_xystart_size()`
+  only when `has_contents`, sp_lev.c 6318-6322).  baalz is the FIRST
+  landed program that relies on it: `non_diggable(selection.area(...))`
+  / `mazewalk(00,06)` / `stair(44,06)` / `door(00,06)` / the monster
+  rows all read FRAGMENT coordinates -> (29,5) + (x,y).  Pin the frame
+  itself (wrap `core.des.map_` and read `des.frame` right after).
+- **The byte-exact gate should compare WIDTHS too** for a padded
+  fragment: `ljust(N)` keeps C's `str_lines_maxlen` wid (49 here);
+  compare `len(lr) == len(pr)` as well as the rstrip compare.
+- `des.door("locked", 00, 06)` with x=0 is a FRAGMENT coordinate (the
+  port's bounds gate is `1 <= ax < width`, 29 passes).
 
 **Wave 192 (orcus + asmodeus) lessons**
 
@@ -1443,44 +1457,39 @@ level-program templates they left are in §3's file list.
 ## 5. Next steps
 
 **PLAN-SPLEV PHASE 9 IS COMPLETE (Wave 187); THE QUEST IS CLOSED (Wave
-188); §6 ROW 11 IS 12 OF 14 (Waves 189-192).**  Row 12 (the Quest) is
+188); §6 ROW 11 IS 13 OF 14 (Waves 189-193).**  Row 12 (the Quest) is
 COMPLETE and VERIFIED (landed Waves 168-181, audited in Waves 185-186,
 its last defect fixed in Wave 188).  Row 11 (Gehennom): `valley` +
 `sanctum` (Wave 167), `tower1` / `tower2` / `tower3` (Wave 189),
 `fakewiz1` / `fakewiz2` (Wave 190), `wizard1` / `wizard2` / `wizard3`
-(Wave 191) and `orcus` / `asmodeus` (Wave 192) are LANDED.  The TWO
-left:
+(Wave 191), `orcus` / `asmodeus` (Wave 192) and `baalz` (Wave 193) are
+LANDED.  The ONE left:
 
-- `baalz` -- solidfill (`fg=" "`, `lit=0`) + `level_flags("mazelevel",
-  "corrmaze")` + ONE 49x13 `right`/`center` fragment (NO contents
-  callback, so the frame STAYS on the fragment for the rest of the
-  program: the `non_diggable(selection.area(00,00,47,12))`, the west
-  `mazewalk(00,06)`, the stair/door at (44,06)/(00,06), Baalzebub and
-  the monsters all read FRAGMENT coordinates) + the three
-  `region_islev` levregions + `exclude_islev` (C's `baalz_fixup` is a
-  `fixup_special` level-identity arm -- named gap, no u.uz).  No
-  `hell_tweaks` call.  The fragment rows carry TRAILING SPACES (wid
-  49) -> keep them by `ljust(49)` (the Wave-169 padded-fragment rule);
-- `juiblex` -- the `swamp` level_init style (phase-0 gap:
-  `lvlfill_swamp`, sp_lev.c 391-425 + `splev_initlev`'s SWAMP arm
-  3013-3016, `lit=0` given in the dat so no rn2(2) draw) + THREE
-  `des.map` fragments (8x5 `left`/`bottom`, 8x5 `right`/`top`, then
-  the 51x18 `center`/`center` string form -- every later call is in
-  that last frame) + `shuffle(monster)` (the nhlib Knuth shuffle:
-  `randint(2, i) - 1` draws) + `place = selection.new()` with four
-  `place:set(x, y)` points (coordinates through `get_location_coord`
-  -> the fragment frame) + the `region` swamp filled=2 + the five
-  levregions / teleport regions + `des.feature("fountain", place:
-  rndcoord(1))` (a METHOD call -> removeit) + 3 `appear_as="ter:
-  fountain"` giant mimics (the standing mimic skip) + the monsters /
-  objects / traps.
+- `juiblex` -- the `swamp` level_init style (phase-0 gap: `lvlfill_swamp`
+  sp_lev.c 391-425 + `splev_initlev`'s SWAMP arm 3013-3016; the dat
+  passes `lit=0`, so no rn2(2) draw; `fg` defaults to ROOM and `bg`
+  resolves to MOAT, sp_lev.c 3879-3880) + the flags (mazelevel /
+  shortsighted / noflip / temperate) + THREE `des.map` fragments (8x5
+  `left`/`bottom`, 8x5 `right`/`top`, then the 51x18 `center`/`center`
+  string form -- NO contents callback, so every later call is in the
+  LAST fragment's frame, e.g. `place:set(04,02)` / `des.region({region=
+  {00,00,50,17}})` / `des.feature("fountain", place:rndcoord(1))`) +
+  `shuffle(monster)` (nhlib.lua's Knuth downward shuffle: for i = #list,
+  2, -1: j = math.random(i) -> the port's `randint(2, i) - 1` draws) +
+  `place = selection.new()` with four `place:set(x, y)` points (the
+  method form of setpoint, coordinates through `get_location_coord` ->
+  the fragment frame) + the `region` swamp `filled=2` + the five
+  levregions / teleport regions (incl. `dir="up"` / `"down"`) + 3
+  `appear_as="ter:fountain"` giant mimics (the standing mimic skip) +
+  the monsters / objects / traps.  The dat also has `des.object(
+  "boulder")` rows right after the two 8x5 maps.
 
-**THE NEXT WAVE IS A CHOICE (§3.1):** (a) the last two Gehennom dats
-(`baalz` is a solidfill + mazewalk fragment with no contents callback;
-`juiblex` needs the swamp style ported first); (b) ARCHITECTURE.md's
-items 8-10; (c) a further Quest-fidelity sweep; (d) PLAN-SKELETON.md
-(the user deferred it; the Quest is done, so it is live again for a
-user decision -- the last five rounds kept it deferred).
+**THE NEXT WAVE IS A CHOICE (§3.1):** (a) the last Gehennom dat
+(`juiblex`: port `lvlfill_swamp` + the SWAMP arm of `des.level_init`,
+then the program); (b) ARCHITECTURE.md's items 8-10; (c) a further
+Quest-fidelity sweep; (d) PLAN-SKELETON.md (the user deferred it; the
+Quest is done, so it is live again for a user decision -- the last six
+rounds kept it deferred).
 
 **Still open in PLAN-SPLEV:** §6 row 13 the Planes (out of scope);
 phase 10 (Sokoban / Gehennom / the Quest / the Planes); the makemaz

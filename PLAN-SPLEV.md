@@ -13,12 +13,11 @@ Wave 155; phase 7 (the level programs, one per session; `bigrm-1`
 first) is IN PROGRESS -- rows 1-10 LANDED through Wave 166 (`bigrm-1 …
 -13`, `tut-1/-2`, `oracle`, `minetn-1 … -7`, `minend-1 … -3`, `medusa-1
 … -4`, `castle`, `knox`, `soko1-1 … soko4-2`); row 11 (Gehennom) is
-PARTIALLY LANDED through Wave 192 (`valley` + `sanctum`, Wave 167;
+PARTIALLY LANDED through Wave 193 (`valley` + `sanctum`, Wave 167;
 `tower1` / `tower2` / `tower3`, Wave 189; `fakewiz1` / `fakewiz2`,
 Wave 190; `wizard1` / `wizard2` / `wizard3`, Wave 191; `orcus` /
-`asmodeus`, Wave 192 -- 12 of the 14 Gehennom dats; the two left are
-`juiblex` (the swamp level_init style) / `baalz` (the solidfill +
-mazewalk lair), plus the `hell_tweaks` tail of the mazegrid files); row 12 (the Quest) is
+`asmodeus`, Wave 192; `baalz`, Wave 193 -- 13 of the 14 Gehennom dats;
+the one left is `juiblex` (the swamp level_init style)); row 12 (the Quest) is
 PARTIALLY LANDED through Wave 180 (the Healer role's five programs
 `Hea-strt` … `Hea-goal`, the Archeologist's `Arc-strt` … `Arc-goal`,
 the Barbarian's `Bar-strt` … `Bar-goal`, the Caveman's `Cav-strt` …

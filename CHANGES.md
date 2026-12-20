@@ -5,6 +5,52 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 193: PLAN-SPLEV §6 row 11's fifth slice -- Baalzebub's lair (baalz) (4057 green + 50 skipped with the dat copies)
+
+**Why:** the row-11 remainder: `baalz` is the cheapest of the last two
+(a solidfill shell + ONE fragment with no contents callback).
+
+**What landed:**
+
+- **`core/levels/baalz.py`** -- the solidfill shell (`fg=" "`, `lit=0`),
+  the two flags (`mazelevel` + `corrmaze`), the 49x13 `right`/`center`
+  fragment at MEASURED origin (29, 5) (the dat's rows are space-padded
+  to the 49-column wid: the source keeps them stripped and the literal
+  re-pads with `ljust(49)`), the three `region_islev` levregions with
+  `exclude_islev`, the `non_diggable(selection.area(00,00,47,12))`
+  selection, the west `mazewalk` (stocked -> `fill_empty_maze`), the
+  down stair at (73,11), the locked door at (29,11), Baalzebub, the 10
+  object rows, the 7 random traps, ghost / horned devil / barbed devil
+  / `L` / 3 `V`.  No `hell_tweaks` call.
+- **`core/levels/__init__.py`** -- the registration.
+- **`tests/test_gehennom_baalz.py`** -- 7 pins: the registry, the
+  byte-exact fragment (rows AND widths -- the padded rows), the MEASURED
+  origin + the FRAME STAYING on the fragment (29,5,49,13), the flags +
+  terrain counts, the lregions + the 624-square `non_diggable`
+  selection, the locked door + 4 SDOORs + the stair + the two `P`
+  pools, the traps / 17 monsters / 65 floor items.
+- **Suite:** 4057 passed + 50 skipped with the dat copies; the baalz
+  suite alone 7 passed.  mypy / flake8 / black clean.  **Mutation
+  check: 1 run, 1 caught** -- `halign="right"` -> `"center"` (5 pins
+  fail: the origin bbox, the terrain counts, the non_diggable bbox,
+  the door list and the trap count).
+
+**Lessons:**
+
+- **`des.frame` STAYS on the fragment after a `des.map` WITHOUT a
+  contents callback** (C's `lspo_map` resets `reset_xystart_size()`
+  only when `has_contents`, sp_lev.c 6318-6322).  baalz is the first
+  landed program that relies on it: `non_diggable(selection.area(...))`
+  / `mazewalk(00,06)` / `stair(44,06)` / `door(00,06)` / the monster
+  rows all read FRAGMENT coordinates -> (29,5) + (x,y).  Pin the frame
+  itself (a wrap of `core.des.map_` reads `des.frame` right after).
+- **The dat's space-padded fragment rows (`ljust(49)`):** the byte-exact
+  gate should compare WIDTHS too (a stripped row would silently change
+  C's `str_lines_maxlen` wid -- the Wave-169 rule).
+- **`des.door("locked", 00, 06)` with x=0 is a FRAGMENT coordinate**
+  (`get_location_coord` adds xstart 29 -> (29,11)); the port's door
+  bounds gate is `1 <= ax < width` -- 29 passes.
+
 ## Wave 192: PLAN-SPLEV §6 row 11's fourth slice -- Orcus' ghost town + Asmodeus' lair (orcus, asmodeus) (4050 green + 50 skipped with the dat copies; 4038 + 62 without)
 
 **Why:** the row-11 remainder's two `mazegrid` + `hell_tweaks` files
