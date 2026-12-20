@@ -10,8 +10,9 @@ valign="center"`` TABLE form -- the file's own quirk, C's 6204-6205 /
 (``region_islev=1``), the down stair, the Orion (leather armor spe 4 +
 yumi spe 4 + the ``quantity=50`` arrows) with his treasure CHEST, the
 eight positional hunter guards, the whole-fragment non_diggable wall,
-the two pinned arrow traps + the pinned pit trap + the three random
-traps and the siege: the sleeping minotaur, the eighteen positional
+the two pinned arrow traps + the pinned pit trap + the three TYPED
+random-location traps (``spiked pit`` + two ``bear``) and the siege:
+the sleeping minotaur, the eighteen positional
 ``peaceful=0`` forest centaurs, the six random ``peaceful=0`` plains
 centaurs + the two ``peaceful=0`` scorpions.
 
@@ -126,7 +127,7 @@ _HUNTERS: Tuple[Tuple[int, int], ...] = (
 )
 
 # C: the two pinned arrow traps + the pinned pit trap, in the Lua's
-# order (the three bare des.trap(...) rows follow).
+# order (the three TYPED random-coordinate rows follow).
 _PINNED_TRAPS: Tuple[Tuple[str, int, int], ...] = (
     ("arrow", 30, 9),
     ("arrow", 30, 10),
@@ -156,7 +157,9 @@ _CENTAURS: Tuple[Tuple[int, int], ...] = (
     (21, 17),
 )
 
-_RANDOM_TRAPS = 3
+# C: des.trap("spiked pit") / des.trap("bear") x2 -- types WITHOUT a
+# coordinate (C's random-location arm keeps the type).
+_LOOSE_TRAPS: Tuple[str, ...] = ("spiked pit", "bear", "bear")
 _PLAINSA_CENTAURS = 6
 _SCORPIONS = 2
 
@@ -236,8 +239,8 @@ def build(des: "Des") -> None:
     # Traps
     for ttype, x, y in _PINNED_TRAPS:
         D.trap(des, type=ttype, x=x, y=y)
-    for _ in range(_RANDOM_TRAPS):
-        D.trap(des)
+    for ttype in _LOOSE_TRAPS:
+        D.trap(des, type=ttype)
     # Monsters on siege duty.
     D.monster(des, id="minotaur", x=33, y=9, peaceful=0, asleep=1)
     for x, y in _CENTAURS:

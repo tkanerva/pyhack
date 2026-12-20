@@ -20,9 +20,10 @@ Lua -> Python notes:
 
   - The fragment is 76 wide, 20 tall (MEASURED against the dat file --
     the byte comparison; the Lua's [[...]] leading newline is dropped
-    -- the Wave-156 rule).  Same origin as Mon-strt's (1, 1) (the
-    MEASURED clamping arm -- the hand derivation says (3, 1)).  Every
-    Lua coordinate is FRAGMENT-RELATIVE.
+    -- the Wave-156 rule).  The MEASURED origin is (3, 1) -- the SAME as
+    Mon-strt's (Wave 185 fixed Mon-strt's 77-wide row 15 and re-measured
+    it; the (1, 1) reading was the Wave-175 harness's).  Every Lua
+    coordinate is FRAGMENT-RELATIVE.
 
   - The registry key KEEPS the dat stem's case (``Pri-strt``); the
     module name drops the hyphen (the soko rule): pristrt.

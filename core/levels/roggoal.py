@@ -5,9 +5,9 @@ the only one), the 76x21 fragment (the Rogue's own city map), the lit
 whole-fragment area, the STAIR-UP levregion (the ``region_islev=1``
 form -- the surveyed Rogue quirk), the spiked-pit trap + the
 Master-Keystone objects (the Master Key of Thievery + the chameleon
-tin), the fourteen random objects, the eleven random traps, the
-Master Assassin, the seventeen leprechaun + two 'l' class rows + the
-seven guardian naga + three 'N' class rows + five chameleon crowd and
+tin), the thirteen random objects, the eleven random traps, the
+Master Assassin, the sixteen leprechaun + two 'l' class rows + the
+eight guardian naga + three 'N' class rows + five chameleon crowd and
 the four positional shark guards.
 
 Lua -> Python notes:
@@ -78,15 +78,15 @@ _MAP_ROWS = (
 
 _MAP = "\n".join(_MAP_ROWS) + "\n"
 
-_RANDOM_OBJECTS = 14
+_RANDOM_OBJECTS = 13
 _RANDOM_TRAPS = 11
 
 # C: the crowd, in the Lua's order: the Master Assassin at the key's
-# square, seventeen leprechauns, two 'l' rows, seven guardian nagas,
+# square, sixteen leprechauns, two 'l' rows, eight guardian nagas,
 # three 'N' rows, five chameleons, four positional sharks.
-_LEPRECHAUNS = 17
+_LEPRECHAUNS = 16
 _LEPRECHAUN_CLASS_ROWS = 2
-_GUARDIAN_NAGAS = 7
+_GUARDIAN_NAGAS = 8
 _NAGA_CLASS_ROWS = 3
 _CHAMELEONS = 5
 _SHARKS: tuple = ((51, 14), (53, 9), (55, 15), (58, 10))

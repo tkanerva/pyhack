@@ -308,65 +308,64 @@ def test_loca_stairs():
 
 
 def test_loca_objects_traps():
-    """The thirty-two coordinate-pinned random-class objects (the
-    SEEDED squares -- the class-glyph draws move the whole list when
-    neutered) + the six random traps.
+    """The thirty-two coordinate-pinned random-class objects at the
+    DAT'S OWN squares -- the four 4x2 class blocks through the (3,1)
+    frame: '*' fragment 25..28 x 5..6, '[' 40..43 x 5..6, ')' 27..30 x
+    13..14, '(' 37..40 x 13..14 -- plus the six random traps.
 
-    MASKED (recorded, the Wave-176 duplicate-door-row class): a
-    re-ORDERED object row is UNOBSERVABLE -- every random draw's
-    `get_location` walks the same open squares, so the thirty-two
-    seeded squares are a SET the order cannot change (the
-    position-list pin is the set pin).  A DROPPED row is caught by the
-    count pin (31 vs 32)."""
+    The Wave-186 audit fix: the first port passed the class glyphs with
+    NO coordinate (``D.object_(des, id=ch)``), so every draw landed on a
+    RANDOM square; the dat's rows are ``des.object("*", 25, 05)``."""
     w, _des = _build(samloca)
     items = _items(w)
     assert len(items) == 32
     assert len(w.traps) == 6
     assert sorted(it.pos for it in items) == [
-        (3, 3),
-        (4, 10),
-        (5, 2),
-        (7, 18),
-        (9, 6),
-        (10, 9),
-        (12, 7),
-        (13, 9),
-        (14, 16),
-        (16, 14),
-        (24, 7),
-        (31, 11),
-        (32, 12),
-        (36, 10),
-        (38, 11),
-        (41, 4),
+        (28, 6),
+        (28, 7),
+        (29, 6),
+        (29, 7),
+        (30, 6),
+        (30, 7),
+        (30, 14),
+        (30, 15),
+        (31, 6),
+        (31, 7),
+        (31, 14),
+        (31, 15),
+        (32, 14),
+        (32, 15),
+        (33, 14),
+        (33, 15),
+        (40, 14),
+        (40, 15),
+        (41, 14),
+        (41, 15),
+        (42, 14),
         (42, 15),
-        (43, 19),
-        (44, 1),
-        (50, 11),
-        (50, 19),
-        (52, 15),
-        (53, 3),
-        (55, 1),
-        (55, 4),
-        (57, 8),
-        (62, 13),
-        (63, 18),
-        (69, 19),
-        (71, 3),
-        (74, 17),
-        (77, 13),
+        (43, 6),
+        (43, 7),
+        (43, 14),
+        (43, 15),
+        (44, 6),
+        (44, 7),
+        (45, 6),
+        (45, 7),
+        (46, 6),
+        (46, 7),
     ]
 
 
 def test_loca_crowd_and_guards():
-    """The thirty-three-monster crowd: the eighteen-row ninja / wolf /
-    'd' siege (the nine ninjas at their pinned squares, the ten
-    DOG-class rows -- nine wolves + the 'd' row's SEEDED little dog),
-    the nine closing stalkers and the six positional samurai guards
-    (the mk_mplayer arm: the m_lev / hp rolls + the equipment
+    """The thirty-two-monster crowd: the eighteen-row ninja / wolf /
+    'd' siege (the eight ninjas at their pinned squares, the ten
+    DOG-class rows -- nine wolves + the 'd' row's SEEDED coyote), the
+    nine closing stalker rows (one of them fails to place -- the
+    Wave-185 class-draw-may-fail lesson) and the six positional samurai
+    guards (the mk_mplayer arm: the m_lev / hp rolls + the equipment
     inventory)."""
     w, _des = _build(samloca)
-    assert len(_mons(w)) == 33
+    assert len(_mons(w)) == 32
     ninjas = sorted(m.pos for m in _mons(w) if m.name == "ninja")
     assert ninjas == [
         (18, 6),
@@ -385,8 +384,8 @@ def test_loca_crowd_and_guards():
     # the 'd' row's SEEDED draw landed on a little dog (the Wave-175
     # "a random draw can land on any class member" lesson: the exact
     # seeded name IS the pin).
-    assert sorted(m.name for m in dogs) == ["little dog"] + ["wolf"] * 9
-    assert len([m for m in _mons(w) if m.name == "stalker"]) == 9
+    assert sorted(m.name for m in dogs) == ["coyote"] + ["wolf"] * 9
+    assert len([m for m in _mons(w) if m.name == "stalker"]) == 8
     guards = [m for m in _mons(w) if m.name == "samurai"]
     assert sorted(m.pos for m in guards) == [
         (33, 6),

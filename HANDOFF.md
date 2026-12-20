@@ -13,6 +13,53 @@ still bind.
 
 ## 2. Status
 
+**Wave 186 (THE QUEST-ROLE AUDIT PART 2 -- THE SEVEN LATER ROLES):
+LANDED.**  Wave 185 audited the six early quest roles (Hea / Arc / Bar /
+Cav / Kni / Mon) by monster / object / trap COUNTS.  This wave ran a
+THREE-WAY probe over ALL 65 quest programs against their `dat/*.lua`
+(the 83 dat copies restored to `tests/_dat_tmp/` so the byte-exact
+fragment gates ran too): (a) the des-call COUNT table (for-loops
+expanded), (b) the IDENTIFIER table (monster id / object id / trap type
+/ door state / stair dir, per call), (c) the PINNED-COORDINATE table
+(every dat call that carries an explicit x,y).  `level_flags` strings
+were compared for all 65; the `level_init` sequences were verified in
+Wave 185.  The probe's noise was exactly four shapes: dat `for` loops
+(not expanded by the identifier table), `if percent(...)` gates,
+`rndcoord` / `place[idx]` picks, and the Pri-loca `_roamer_cleric`
+stand-in (the aligned cleric is created through `makemon`, not
+`des.monster`).
+
+Three real transcription bugs found and fixed:
+
+- `core/levels/roggoal.py`: the crowd counts were TRANSPOSED --
+  `_LEPRECHAUNS = 17` (the dat has 16) and `_GUARDIAN_NAGAS = 7` (8),
+  and `_RANDOM_OBJECTS = 14` (13 `des.object()` rows).  Re-measured:
+  18 leprechauns (16 + the two 'l' rows), 8 guardian nagas (11
+  NAGA-class with the three 'N' rows), 15 floor items, still 39
+  monsters.  Pins re-grounded in `tests/test_quest_rog.py`.
+- `core/levels/ranstrt.py`: the three "random traps" are NOT bare
+  `des.trap()` rows -- the dat has `des.trap("spiked pit")` +
+  `des.trap("bear")` x2 (typed, coordinate-less: C's random-location
+  arm KEEPS the type).  `_LOOSE_TRAPS` replaces `_RANDOM_TRAPS = 3`;
+  the seeded stream moved (plains centaurs / scorpions re-measured) and
+  a NEW trap-type pin catches the regression.
+- `core/levels/samloca.py`: the thirty-two coordinate-pinned
+  random-class objects had LOST their coordinates (`D.object_(des,
+  id=ch)` with no x/y) -- the dat rows are `des.object("*", 25, 05)`
+  etc.  `_OBJECTS` now carries the dat's own (class, x, y) triples; the
+  pin is the four 4x2 class blocks through the (3,1) frame, and the
+  crowd re-measured 33 -> 32 (the 'd' draw is now a coyote; one of the
+  nine stalker rows fails to place -- the Wave-185 lesson).
+
+Also: `pristrt.py`'s docstring still carried the pre-Wave-185 Mon-strt
+origin (1, 1) -- corrected to (3, 1).
+
+Suite: **3996 passed, ZERO skips** with the dat copies in place (they
+are back in `.trash/_dat_tmp_w186/`); the committed tree runs **3945
+green + 51 skipped**.  mypy / flake8 / black clean.  Mutation checks:
+3 run, 3 caught (the leprechaun count, the loose-trap types, the object
+coordinates).
+
 **Wave 185 (THE QUEST-ROLE VERIFICATION FIXES): LANDED.**  The
 previous session's audit of Waves 168-174 (the six quest roles Hea /
 Arc / Bar / Cav / Kni / Mon) against `../NetHack/src` + `../NetHack/dat`
@@ -56,72 +103,7 @@ later role waves:
   rewritten; a sweep of every level module's registry name against its
   filename finds no other deviation.
 
-**Wave 184 (PLAN-SPLEV PHASE 9: THE FILLERS AND MAZES): LANDED.**
-NEW `core/mkmaze.py` -- the maze machinery (`create_maze` /
-`walkfrom` / `mazexy` / `okay` / `maze0xy` / `maze_inbounds` /
-`maze_remove_deadends` / `populate_maze` / `makemaz` / `mktrap_maze` /
-`lvlfill_maze_grid` / `maze1xy` / `fill_empty_maze`; C mkmaze.c +
-sp_lev.c).  `core/des.py` gained `mazewalk` (C's lspo_mazewalk
-5778-5879) + `level_init`'s MAZEGRID / MAZE arms.  The FOUR standing
-`mazewalk` SKIP rows CLOSED (bigrm-10 / minend-3 / castle x2 -- the
-three programs now CALL `des.mazewalk`); `mazewalk` retired to
-LANDED_SYSTEMS, ONE new row (`mkmaze.c 1129-1195 -- needs
-proto-registry`, makemaz's protofile-naming half): rows 1691 -> 1688,
-tokens stay 426.  Tests: NEW `tests/test_mkmaze.py` (19 pins); suite
-**3964 green + 29 skipped**; mypy clean; flake8 + black clean.
-Mutation checks 6 run, 6 caught (three pins STRENGTHENED after a
-surviving mutation -- the parity write square, the threshold boundary
-seed, the carved-ROOM maze1xy seed).  The makemaz protofile registry
-+ the knox reposition + the quest role substitution ride their own
-waves (the standing skips).
-
-**Wave 183 (PLAN-SPLEV PHASE 8 PART 2: THE BRANCH STAIRS / PORTALS):
-LANDED.**  `core/mklev.py` gained `place_branch` (C mklev.c
-1694-1751 -- the `!br || gm.made_branch` guard, the end1 / end2
-selection through `Is_branchlev`, the portal arm, the stair arm with
-the `tolev` write) + `mkportal` (C mkmaze.c 1463-1479 -- the
-MAGIC_PORTAL trap whose `dst` IS the destination d_level; C's maketrap
-NULL gate lives here, the splev._maketrap shape); `makelevel` resets
-`world.made_branch` (C's mklev.c 919) and calls `place_branch` after
-the ordinary-room fill (C's skip0: label, 1381-1390).  `core/stairs.py`:
-`rebuild_stairs` resolves every staircase's `tolev` when the world
-carries a topology (the branch pairing rides the branch's OWN direction,
-C 1737-1738 -- the port cannot tell the branch stair from the regular
-one on the tile alone, the named divergence at the site), `go_stairs`
-became the tolev-driven `next_level` / `prev_level` (dungeon.c
-1507-1554 -- the up-dungeon-branch arm; the level-1 escape check's
-stand-in refusal), and `goto_level` accepts the DLevel target form and
-moves `world.uz`'s dnum WITH the dlevel (the plain-int form keeps the
-dnum -- the pre-phase-8 callers).  `core/dungeon.py`: `branch_codes`
-(C's `correct_branch_type`, 438-454 -- the NO_END codes ride the
-direction pair) + the branch records' `id` (C's `branch_id++`, 526) +
-the `brc` field.  `core/types.py`: `Branch.id` / `Branch.brc`,
-`Trap.dst`, `World.made_branch`.
-
-- The C `u.uz` read inside place_branch becomes the `world.uz` dnum +
-  the `lev` PARAMETER (a lazy level is generated while the hero stands
-  on the previous one; goto_level sets world.lev BEFORE the generate
-  call).
-- The `dungeon.c 1507-1554` skip row CLOSED; the knox row
-  (`dungeon.c 1143-1171`) REWORDED to name `mk_knox_portal` (mklev.c
-  2628-2663 -- the knox level program is a phase-9 gap, the reposition
-  lands with it).  The `portal` token stays STANDING; rows 1692 ->
-  1691, tokens stay 426.
-- Tests: NEW `tests/test_branch_stairs.py` -- 16 pins.  Suite **3945
-  green + 29 skipped**; mypy clean (341 files); flake8 + black clean.
-- Mutation checks (8 run, 8 CAUGHT): the `goes_up` direction flip, the
-  `made_branch` guard drop, the portal-arm drop, the tolev write drop,
-  the `branch_codes` NO_END mirror (the exact mistake the first draft
-  made -- C 445-448 read it right), the `prev_level` branch-arm drop,
-  the `next_level` tolev-arm drop, the `goto_level` dnum-keep, the
-  `_stair_tolev` linear sign flip.
-- Docs synced in the same commit: CHANGES.md wave-183 entry, HANDOFF
-  §2-§3, PLAN-SPLEV header (phase 8 part 2 LANDED), done/README row,
-  ARCHITECTURE item 7.
-
-**THE NEXT WAVE IS PLAN-SPLEV PHASE 9 -- THE FILLERS AND MAZES**
-(`mazewalk` / the corrmaze walker; §3).  Phase 8 (the topology + the
-branch stairs / portals) is COMPLETE.
+**Waves 183-184 (PLAN-SPLEV phase 8 part 2 + phase 9): LANDED** -- the branch stairs / portals (`place_branch` / `mkportal` / the tolev-driven `go_stairs`) and the fillers and mazes (`core/mkmaze.py`, `des.mazewalk`, the MAZE / MAZEGRID inits); see CHANGES.md's Wave-183 / Wave-184 entries.
 
 **Waves 149-182 (PLAN-SPLEV PHASES 1-7 + phase 8 part 1): LANDED** --
 see CHANGES.md's per-wave entries; the level-program templates they
@@ -129,11 +111,12 @@ left are in §3's file list.
 
 ## 3. Files to read first (for the next wave)
 
-1. **The next wave is PLAN-SPLEV PHASE 9 -- THE FILLERS AND MAZES**
-   (`minefill.lua` / `hellfill.lua` the per-dungeon fillers,
-   `LVLINIT_MAZE` -> `create_maze` / `walkfrom` / `mazexy` (mkmaze.c
-   1316), `corrmaze`, the `mazewalk` API; the bigrm-10 / minend-3 /
-   castle named skips close when `mazewalk` lands).  Phase 8 LANDED
+1. **The next wave is PLAN-SPLEV PHASE 9's REMAINDER -- THE PER-DUNGEON
+   FILLERS** (`minefill.lua` / `hellfill.lua`; C's `mkmap.c` fill
+   shape).  The maze half of phase 9 LANDED in Wave 184
+   (`create_maze` / `walkfrom` / `mazexy` (mkmaze.c 1316) / `corrmaze`
+   / the `mazewalk` API in `core/mkmaze.py` + `core/des.py`; the
+   bigrm-10 / minend-3 / castle named skips closed).  Phase 8 LANDED
    (part 1 Wave 182: `core/dungeon.py` + `core/dungeon_data.py`;
    part 2 Wave 183: `place_branch` + `mkportal` in `core/mklev.py`,
    the stairway `tolev` + the tolev-driven `go_stairs` in
@@ -920,6 +903,36 @@ left are in §3's file list.
   ranstrt ran the mines init twice; valstrt ran the solidfill twice,
   wiping the terrain writes the dat makes after its init).
 
+- **The dat-vs-port audit probe (Wave 186) is the reusable shape:**
+  three Counter comparisons over all 65 quest programs against their
+  `tests/_dat_tmp/*.lua` copies (restored for the run): (a) the
+  des-call COUNT per function (for-loops with numeric bounds expanded),
+  (b) the IDENTIFIER per call (monster id / object id / trap type /
+  door state / stair dir), (c) the PINNED COORDINATE per call (the
+  dat's positional `des.door("locked",18,09)` = state + two ints; the
+  table `x=`/`y=` or `coord={x,y}`).  Port-side: wrap the `core.des`
+  attributes and record `id` / `class_` / `type` / `state` / `dir` and
+  `x`/`y`/`coord`; the level programs look `D.<fn>` up at call time, so
+  the monkeypatch sticks.  The `if percent(...)` gates, the `rndcoord`
+  / `place[idx]` picks and the `_roamer_cleric` stand-in are the ONLY
+  expected noise -- everything else is a transcription bug (three
+  were).  `level_flags` strings compare cleanly the same way.
+- **`des.trap("bear")` with NO coordinate is NOT a bare `des.trap()`**
+  (Wave 186, Ran-strt): C's lspo_trap keeps the TYPE on the
+  random-location arm; the port had called three bare traps.
+- **A 1-char `des.object("*", 25, 05)` row carries a COORDINATE too**
+  (Wave 186, Sam-loca): the class-glyph port had dropped the x,y and
+  the thirty-two objects went to random squares.  The class rows are
+  pinned squares in the dat -- a count-only pin cannot see it.
+- **A quest `des.monster` count can be TRANSPOSED** (Wave 186,
+  Rog-goal): 17 leprechauns for the dat's 16 AND 7 guardian nagas for
+  its 8 (plus 14 random objects for 13).  Re-read every dat row count;
+  the pinned seed usually exposes it (`len(_mons(w))` happened to stay
+  39, so the per-name pins are the guard).
+- **The `dat/Tou-loca.lua` line 166 ends with `end=`** in the real
+  NetHack data (a typo upstream) -- the port reads it as `end`.  Not a
+  port bug; do not "fix" the dat.
+
 **Tooling (this environment)**
 
 - **`mypy_check__run_python` reads and writes workspace files**
@@ -1314,14 +1327,16 @@ left are in §3's file list.
 
 ## 5. Next steps
 
-**THE NEXT WAVE IS PLAN-SPLEV PHASE 9 -- THE FILLERS AND MAZES**
-(`minefill.lua` / `hellfill.lua` the per-dungeon fillers,
-`LVLINIT_MAZE` -> `create_maze` / `walkfrom` / `mazexy` (mkmaze.c
-1316), `corrmaze`, the `mazewalk` API).  Phase 8 LANDED (part 1 Wave
-182: the topology; part 2 Wave 183: the branch stairs / portals --
-`place_branch` + `mkportal`, the stairway `tolev`, the tolev-driven
-`go_stairs`).  Row 12 (the Quest) is COMPLETE (the Healer through the
-Wizard, Waves 168-181).  The templates are `core/levels/wizstrt.py` /
+**THE NEXT WAVE IS PLAN-SPLEV PHASE 9's REMAINDER -- THE PER-DUNGEON
+FILLERS** (`minefill.lua` / `hellfill.lua`; C's `mkmap.c` fill shape).
+Phase 8 LANDED (part 1 Wave 182: the topology; part 2 Wave 183: the
+branch stairs / portals); phase 9's maze half LANDED in Wave 184
+(`core/mkmaze.py` + `des.mazewalk` + the MAZE / MAZEGRID inits).
+Row 12 (the Quest) is COMPLETE and VERIFIED: the 13 roles landed in
+Waves 168-181; the verification audit ran in Wave 185 (the six early
+roles, by counts, plus the shared bug classes) and Wave 186 (the
+seven later roles, and all 65 through the count / identifier / pinned-
+coordinate probes).  The templates are `core/levels/wizstrt.py` /
 `wizloca.py` / `wizgoal.py` / `wizfila.py` / `wizfilb.py` (the
 Wave-181 quest shapes -- the ALL-single-init map files, the
 `replace_terrain` cloud gates, the irregular-ordinary room records +

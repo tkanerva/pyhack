@@ -477,34 +477,34 @@ def test_goal_master_key_and_tin():
 def test_goal_trap_and_objects():
     """The pinned spiked pit at fragment (37,7) -> absolute (40,7)
     (the random traps may roll MORE spiked pits -- the Wave-175
-    lesson: pin the PINNED square, not the class count), the fourteen
-    random objects + the key + the tin = sixteen floor items, and
+    lesson: pin the PINNED square, not the class count), the thirteen
+    random objects + the key + the tin = fifteen floor items, and
     eleven random traps (twelve trap squares total)."""
     w, _des = _build(roggoal)
     pit = [t for t in w.traps.values() if t.pos == (40, 7)]
     assert len(pit) == 1
     assert pit[0].trap_type.name == "SPIKED_PIT"
-    assert len(_items(w)) == 16
+    assert len(_items(w)) == 15
     assert len(w.traps) == 12
 
 
 def test_goal_crowd_and_sharks():
-    """The thirty-nine-monster crowd: the Master Assassin, seventeen
-    leprechauns + the two 'l' rows (19 leprechaun-class), seven
-    guardian nagas + three 'N' rows (10 naga-class), five chameleons
+    """The thirty-nine-monster crowd: the Master Assassin, sixteen
+    leprechauns + the two 'l' rows (18 leprechaun-class), eight
+    guardian nagas + three 'N' rows (11 naga-class), five chameleons
     and the four POSITIONAL shark guards (the exact seeded squares)."""
     w, _des = _build(roggoal)
     assert len(_mons(w)) == 39
     lepr = [m for m in _mons(w) if m.name == "leprechaun"]
-    assert len(lepr) == 19
+    assert len(lepr) == 18
     gn = [m for m in _mons(w) if m.name == "guardian naga"]
-    assert len(gn) == 7
+    assert len(gn) == 8
     naga = [
         m
         for m in _mons(w)
         if m.mdata is not None and m.mdata.mlet == int(MonsterClass.NAGA)
     ]
-    assert len(naga) == 10
+    assert len(naga) == 11
     cham = [m for m in _mons(w) if m.name == "chameleon"]
     assert len(cham) == 5
     sharks = sorted(m.pos for m in _mons(w) if m.name == "shark")

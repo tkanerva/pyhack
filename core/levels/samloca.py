@@ -112,9 +112,45 @@ _DOORS: Tuple[Tuple[str, int, int], ...] = (
     ("closed", 60, 10),
 )
 
-# C: the thirty-two random-class objects, in the Lua's order (eight
-# '*' rows, eight '[', eight ')', eight '(').
-_OBJECT_CLASSES: str = "*" * 8 + "[" * 8 + ")" * 8 + "(" * 8
+# C: the thirty-two coordinate-pinned random-class objects, in the
+# Lua's order (eight '*' rows, eight '[', eight ')', eight '('), each
+# carrying the dat's own (x, y) -- the coordinate is PART of the row
+# (the Wave-186 audit: the class-only port dropped them and the draws
+# went to random squares instead).
+_OBJECTS: Tuple[Tuple[str, int, int], ...] = (
+    ("*", 25, 5),
+    ("*", 26, 5),
+    ("*", 27, 5),
+    ("*", 28, 5),
+    ("*", 25, 6),
+    ("*", 26, 6),
+    ("*", 27, 6),
+    ("*", 28, 6),
+    ("[", 40, 5),
+    ("[", 41, 5),
+    ("[", 42, 5),
+    ("[", 43, 5),
+    ("[", 40, 6),
+    ("[", 41, 6),
+    ("[", 42, 6),
+    ("[", 43, 6),
+    (")", 27, 13),
+    (")", 28, 13),
+    (")", 29, 13),
+    (")", 30, 13),
+    (")", 27, 14),
+    (")", 28, 14),
+    (")", 29, 14),
+    (")", 30, 14),
+    ("(", 37, 13),
+    ("(", 38, 13),
+    ("(", 39, 13),
+    ("(", 40, 13),
+    ("(", 37, 14),
+    ("(", 38, 14),
+    ("(", 39, 14),
+    ("(", 40, 14),
+)
 
 _RANDOM_TRAPS = 6
 
@@ -179,8 +215,8 @@ def build(des: "Des") -> None:
     # Non diggable walls
     D.non_diggable(des, _area(des, 0, 0, 75, 19))
     # Objects
-    for ch in _OBJECT_CLASSES:
-        D.object_(des, id=ch)
+    for ch, x, y in _OBJECTS:
+        D.object_(des, id=ch, x=x, y=y)
     # Random traps
     for _ in range(_RANDOM_TRAPS):
         D.trap(des)

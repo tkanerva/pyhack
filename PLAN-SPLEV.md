@@ -37,7 +37,9 @@ mk_mplayer arm as `core/mplayer.py` -- the Samurai's ninja / samurai
 rows hit the same arm; the Valkyrie's wave closed the
 `title_to_mon` SKIP (`core/mondata.py` -- the botl.c 367-399
 rank-title walk + the role.c rank-title table).  ROW 12 IS COMPLETE
-(13 of 13 roles).  Phase 8 PART 1 LANDED in Wave 182
+(13 of 13 roles) and VERIFIED against the dat files: Wave 185 audited
+the six early roles by counts, Wave 186 the seven later roles and all
+65 by the count / identifier / pinned-coordinate probes.  Phase 8 PART 1 LANDED in Wave 182
 (`core/dungeon.py` + `core/dungeon_data.py`: the `d_level` pair,
 the `Dungeon` / `TopoLevel` / `Branch` records, the placement walk,
 the accessors, the `In_*` predicates).  Phase 8 PART 2 LANDED in

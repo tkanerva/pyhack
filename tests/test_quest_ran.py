@@ -248,10 +248,10 @@ def test_strt_siege_and_traps():
     forest centaurs at their pinned squares, the six random
     ``peaceful=0`` plains centaurs + the two ``peaceful=0`` scorpions
     at their SEEDED squares, the three pinned traps (two arrow + one
-    pit) + the three random traps (the SEEDED draws rolled one MORE
-    arrow trap -- the Wave-175 lesson), the lit region's seeded 1659
-    lit squares and the whole-fragment non_diggable wall (MEASURED:
-    861 -- the fragment's own square set)."""
+    pit) + the three TYPED random-location traps (one ``spiked pit`` +
+    two ``bear`` -- the Wave-186 audit: the dat's rows carry a type),
+    the lit region's seeded 1659 lit squares and the whole-fragment
+    non_diggable wall (MEASURED: 861 -- the fragment's own square set)."""
     w, _des = _build(ranstrt)
     mino = [m for m in _mons(w) if m.name == "minotaur"]
     assert len(mino) == 1
@@ -279,9 +279,9 @@ def test_strt_siege_and_traps():
         (24, 17),
     ]
     plains = sorted(m.pos for m in _mons(w) if m.name == "plains centaur")
-    assert plains == [(4, 7), (9, 7), (9, 13), (40, 1), (42, 4), (42, 17)]
+    assert plains == [(9, 13), (14, 3), (14, 5), (40, 12), (42, 4), (42, 17)]
     scorps = sorted(m.pos for m in _mons(w) if m.name == "scorpion")
-    assert scorps == [(31, 3), (40, 11)]
+    assert scorps == [(9, 7), (13, 1)]
     # the peaceful states are SEEDED (MEASURED): the eight positional
     # hunter guards + Orion carry NO peaceful field -- C's table form
     # defaults it to BOOL_RANDOM and the seeded rolls made ALL NINE
@@ -299,6 +299,17 @@ def test_strt_siege_and_traps():
     assert len(w.traps) == 6
     arrows = [t for t in w.traps.values() if t.trap_type == TrapType.ARROW_TRAP]
     assert sorted(t.pos for t in arrows) == [(33, 9), (33, 10)]
+    # the three TYPED loose traps keep their type (the Wave-186 audit
+    # fix -- the port had called the bare des.trap() three times)
+    types = sorted(t.trap_type.name for t in w.traps.values())
+    assert types == [
+        "ARROW_TRAP",
+        "ARROW_TRAP",
+        "BEAR_TRAP",
+        "BEAR_TRAP",
+        "PIT",
+        "SPIKED_PIT",
+    ]
     lit = sum(
         1
         for y in range(w.map.height)

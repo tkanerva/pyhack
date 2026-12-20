@@ -5,6 +5,61 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 186: the quest-role audit part 2 — the seven later roles (3945 green + 51 skipped)
+
+**Why:** Wave 185 audited the six early quest roles by monster /
+object / trap COUNTS only.  This wave ran a THREE-WAY audit probe over
+ALL 65 quest programs against their `dat/*.lua` (the 83 dat copies
+restored to `tests/_dat_tmp/`, so the byte-exact fragment gates ran
+too): the des-call COUNT table (numeric for-loops expanded), the
+IDENTIFIER table (monster id / object id / trap type / door state /
+stair dir per call) and the PINNED-COORDINATE table (every dat call
+that carries an explicit x,y); plus a `level_flags` string comparison
+for all 65.
+
+**What landed:**
+
+- **`core/levels/roggoal.py`** — the crowd counts were TRANSPOSED:
+  `_LEPRECHAUNS = 17` (the dat has 16), `_GUARDIAN_NAGAS = 7` (8) and
+  `_RANDOM_OBJECTS = 14` (13).  Re-measured: 18 leprechauns (16 + the
+  two 'l' rows), 8 guardian nagas (11 NAGA-class with the three 'N'
+  rows), 15 floor items, 39 monsters in all.  `tests/test_quest_rog.py`
+  re-grounded.
+- **`core/levels/ranstrt.py`** — the three "random traps" were NOT
+  bare `des.trap()` rows: the dat has `des.trap("spiked pit")` and
+  `des.trap("bear")` twice (typed, coordinate-less — C's
+  random-location arm keeps the type).  NEW `_LOOSE_TRAPS`; the seeded
+  stream moved (the plains centaurs / scorpions re-measured) and a NEW
+  trap-type pin was added (ARROW x2, BEAR x2, PIT, SPIKED_PIT).
+- **`core/levels/samloca.py`** — the thirty-two coordinate-pinned
+  random-class objects had LOST their coordinates (`D.object_(des,
+  id=ch)` with no x/y; the dat rows are `des.object("*", 25, 05)`).
+  NEW `_OBJECTS` with the dat's (class, x, y) triples; the pin is the
+  four 4x2 class blocks through the (3,1) frame; the crowd re-measured
+  33 -> 32 (the 'd' draw is now a coyote and one of the nine stalker
+  rows fails to place — the Wave-185 lesson).
+- **`core/levels/pristrt.py`** — the docstring still carried the
+  pre-Wave-185 Mon-strt origin (1, 1); corrected to (3, 1).
+- **Tests:** 3996 passed, ZERO skips with the dat copies in place
+  (they are back in `.trash/_dat_tmp_w186/`); the committed tree runs
+  3945 green + 51 skipped.  mypy / flake8 / black clean.
+- **Mutation checks: 3 run, 3 caught** — the leprechaun count
+  (17 -> 40 monsters / the pin fails), the loose-trap types (the
+  seeded positions move + the type pin), the object coordinates
+  (the pinned-square list fails).
+- **The audit probes** (`tests/test_zz_tmp_audit{,2,3}.py` +
+  `test_zz_tmp_probe.py`) were throwaway and are in `.trash/*_w186.py`.
+
+**Lessons:**
+
+- a `des.trap("bear")` without a coordinate is NOT a bare `des.trap()`
+  — the type survives the random-location arm;
+- a 1-char `des.object` class-glyph row also carries the dat's x,y;
+- a quest monster count can be TRANSPOSED (17/16 and 7/8 here) — the
+  per-name pins, not the total, are the guard;
+- the dat-vs-port count / identifier / coordinate probes are the cheap
+  way to re-verify a level program against its dat file.
+
 ## Wave 185: the quest-role verification FIXES (3945 green + 51 skipped)
 
 **Why:** the previous session's audit of Waves 168-174 (the six quest
