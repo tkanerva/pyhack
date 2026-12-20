@@ -1103,6 +1103,13 @@ templates they left are in §3's file list.
   docstring -- slice by `t.index(anchor)` and write back, no fragile
   long `oldText`.  There is no top-level `write_text` TOOL (calling it
   as a tool fails with `KeyError('write_text')`).
+- **A `filesystem__edit_file` miss whose "closest text" looks IDENTICAL is a
+  one-character transcription slip** (Wave 195: the file's
+  `core/mkmaze.makemaz` was in the oldText as `core.mkmaze.makemaz`).  For
+  HANDOFF / doc edits use `mypy_check__run_python` + `assert t.count(old) == 1`
+  + `t.replace(old, new, 1)` + `write_text`: the assert names the broken
+  edit before anything is written (a list of edits that fails writes
+  NOTHING, so nothing is half-applied).
 - **`filesystem__read_text_file` TRUNCATES at ~14k characters** (the
   1400-line HANDOFF.md came back cut off, "This is all you will get"):
   for a big file use `mypy_check__run_python`'s `read_text` + slice
