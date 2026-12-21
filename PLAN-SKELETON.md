@@ -212,6 +212,25 @@ half (the `?` help, the PICK_ONE menu, auto_describe, the hilite
 selection -- `menu` / `map-display` rows).  The next queue head is the
 rest of the `roles` sweep (13 rows) or the deferred `mcastu` arms.
 
+**Update (Wave 218):** the first deferred `mcastu` arm LANDED --
+`core/mcastu.py`'s `_mcast_insects` (mcastu.c 644-726: the ant/snake
+swarm, the enexto+mkclass+makemon loop with `i <= quan` and the floor
+at 3, and C's message ladder), plus `_you_hear` (pline.c 436-452, the
+first You_hear port) and `_unaware`; `core/hacklib_inflection.py`
+gained `upstart` (hacklib.c 114-119) and `vtense` (objnam.c
+2592-2682).  One `monster-spawn` row closed, one `hallucination` row
+opened: 1811 rows / 430 tokens (unchanged).  Whole suite 4611 green.
+Also fixed a latent `_highc` mask bug (C's is octal ~040 == 0x20).
+
+**Update (Wave 219):** the AGGRAVATION and CURSE_ITEMS arms LANDED --
+`core/mcastu.py`'s `aggravate` (wizard.c 493-511) and `rndcurse`
+(sit.c 567-638) plus their two dispatch arms.  Two rows closed, five
+sit.c rows opened; `aggravate` retired to LANDED_SYSTEMS: 1811 -> 1814
+rows, 430 -> 429 tokens.  Whole suite 4622 green.  What is left of the
+deferred mcastu arms: `mcast_summon_mons` + `nasty()` / `pick_nasty()`
+(the natural next wave), then `mcast_disappear` (needs `minvis`), the
+`nomul` arms, `mon_adjust_speed`, and the item-destruction tails.
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by

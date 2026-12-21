@@ -14,35 +14,39 @@ still bind.
 ## 2. Status
 
 
-**Wave 217 (THE GETPOS PRE-ASK WIRING -- the last five `getpos` rows):
-LANDED AND VERIFIED.**  The coordinate prompt is now WIRED to the three
-scrolls that ask it: `core/scrolls.py` gained `scroll_coord_prompt`
-(the pure prompt line both front-ends ask) and a `coord` parameter on
-`read_scroll` / `_seffect_fire` / `_seffect_stinking_cloud` /
-`_seffect_teleportation` -- the blessed scroll of fire's explosion
-centre (the answer IS cc; C's `can_center_cloud` re-check 1902-1906
-resets an out-of-range / ESC answer to the hero; the "tower of flame"
-line only prints when `u_at(cc)`; `explode_fire` gained `centre` and
-`_blast_covers` is the `uhurt` gate), the stinking cloud (Never mind /
-whiff of rotten eggs / hallucinating cut-the-cheese, 3092-3103) and the
-controlled teleport; `core/teleport.py` gained `scrolltele_prompt`
-(Teleport_control or a blessed scroll, not stunned; the steed-named
-line) and `scrolltele(..., coord=None)` (abort returns; teleok ->
-teleds; else "Sorry..." + safe_teleds); `ReadCommand.coord` rides
-`step()` into `read_scroll`; the console (`_read_coord_command`) and
-the web port (`Game.open_read_coord` + the COORD reply arm) ask the
-shared COORD question (`prompts.coordinate_question`).  Ledger: FIVE
-`getpos` rows CLOSED and the sixth (level_tele's text prompt)
-re-tokenised to a NEW token `getlin`; `getpos` retired to
-LANDED_SYSTEMS -> **1811 rows, 430 tokens**.  **Suite 4599 passed, 64
-skipped; mypy 391 files clean; flake8 clean; black re-checked; eight
-mutation checks caught.**  What is NEXT: HANDOFF §5 item 2.
+**Wave 219 (`aggravate` + `rndcurse` -- the AGGRAVATION and CURSE_ITEMS
+arms of mcastu): LANDED AND VERIFIED.**  `core/mcastu.py` gained
+`aggravate(world, rng)` (wizard.c 493-511: the mstrategy clear, the
+wake, the `stuck` stand-in's `!rn2(5)` shake-off; C's `In_W_tower`
+filter is dead -- no tower levels) and `rndcurse(world, rng)` (sit.c
+567-638: the "malignant aura" line, the `cnt = rnd(6 / (!!Antimagic +
+!!Half_spell_damage + 1))` pack draws, the steed-saddle tail with the
+`bknown` write and the hcolor colour word dropped); the two dispatch
+arms speak C's `You_feel` lines then call them.  Ledger: TWO rows
+CLOSED (`mcastu.c 826-830 -- needs aggravate`, `831-835 -- needs
+cursed-items`), FIVE sit.c rows OPENED (2 `artifact`, 3 `display`);
+**`aggravate` retired to LANDED_SYSTEMS -> 1814 rows / 429 tokens**.
+**Suite 4622 passed, 64 skipped; mypy 391 files clean; flake8 clean;
+black re-checked; three mutation checks (two caught, the `otmp->cursed`
+skip survived and is recorded as masked).**
 
-**Wave 216 (the coordinate question -- the getpos prompt loop): LANDED
-AND VERIFIED** -- `core.getpos.getpos_begin` / `getpos_key` (getpos.c
-841-854 / 859-1150) + `ui/prompts.py`'s `COORD` want; the ledger's
-`getpos.c 770-1167` row closed (1817 -> 1816).  See CHANGES.md Wave
-216.
+**Wave 218 (`mcast_insects` -- the first deferred mcastu arm): LANDED
+AND VERIFIED.**  `core/mcastu.py` `_mcast_insects(world, mon, rng)`
+(mcastu.c 644-726: the `mkclass(S_ANT)` / snakes fallback, the
+`enexto`+`mkclass`+`makemon(MM_ANGRY|MM_NOMSG)` loop with `i <= quan`
+and the floor at 3, `set_malign`, and C's message ladder), plus the
+two helpers it needed: `_unaware` (C's Unaware stand-in) and
+`_you_hear` (pline.c 436-452 -- the FIRST `You_hear` port: the deaf
+silence, the dream prefix).  `core/hacklib_inflection.py` gained
+`upstart` (hacklib.c 114-119) and `vtense` (objnam.c 2592-2682),
+re-exported through `core.hacklib`.  **Latent bug fixed:** `_highc`
+used `~0x40`; C's mask is OCTAL `~040` == 0x20 ('a' -> ')' instead of
+'A': `makeplural("He")` was "4hey").  Ledger unchanged (1811 / 430:
+one `monster-spawn` row closed, one `hallucination` row opened).
+
+**Wave 217 (the getpos pre-ask wiring) and Wave 216 (the getpos prompt
+loop) are in CHANGES.md -- VERIFIED; their closed ledger rows stand
+(`getpos` retired to LANDED_SYSTEMS, `getlin` the new token).**
 
 **Waves 213-215 are archived to `done/HANDOFF-status-213-215.md`**;
 their CHANGES.md entries stand.
@@ -168,51 +172,57 @@ are in §3's file list.
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 217 (the getpos pre-ask wiring) lessons**
+**Waves 218-219 (the first mcastu arms: mcast_insects, aggravate,
+rndcurse) lessons**
 
-- **C's `seffect_fire` IGNORES getpos's return value** (read.c 1901 is
-  `(void) getpos(&cc, TRUE, ...)`): ESC leaves cc at the (-10,-10)
-  marker, `can_center_cloud` refuses it, and the blast is centred on
-  the hero's own square.  The stinking cloud is the scroll that checks
-  `< 0` ("Never mind." + no cloud, 3092-3094).  The two scrolls differ
-  on ESC -- do not give them one shared abort rule.
-- **C's `mention_stinking` is `already_known`**: a KNOWN stinking-cloud
-  scroll asks "the stinking cloud?" (the disclosure line just told the
-  reader), an unknown one "the cloud?" -- the port's
-  `type_name_known(world, scroll.otyp)`.
-- **The 15-square cloud growth reaches ~3 squares from the centre**:
-  the (9,4) centre enveloped the hero at (6,4) (the ZeroRng disruption
-  skips only each square's 4th direction).  A "centre away from the
-  hero" pin needs ~4 squares of distance (the (2,4) centre).
-- **`uhurt` is a blast-coverage gate**: moving the centre off the hero
-  must gate `_hero_fire_intents` too, not only the "tower of flame"
-  line -- `_blast_covers(world, centre, pos)` is that test (inside the
-  3x3, in bounds, not a stone wall: C's EXPL_SKIP).
-- **The `getpos` ledger token had SIX rows in four places** -- the fire
-  pair was a docstring row PLUS a ledger-list duplicate (delete both);
-  `test_the_ledger_size_is_pinned` counts occurrences.  The last row
-  (level_tele's text prompt) was re-tokenised `getlin`, `getpos` went
-  to LANDED_SYSTEMS and out of KNOWN_NEED_TOKENS in the same commit.
-- **The pre-ask shape**: the PURE helpers `scroll_coord_prompt` /
-  `scrolltele_prompt` name the line (both front-ends ask it); the
-  answer is a `GetposResult` riding `ReadCommand.coord` -> `step()` ->
-  `read_scroll(..., coord)` -> the effect.  The console pre-asks in
-  `read_command` after `_ask` (the `#loot` / ApplyCommand precedent);
-  the web port in `Game.open_read_coord` + a `question.want ==
-  prompts.COORD` arm that must sit BEFORE `reply`'s `outcome.command
-  is None` early return (a coord Reply carries neither question nor
-  command).
-- **`scrolltele` re-checks the gate** (`scrolltele_prompt(world,
-  scroll) is not None`): a stunned hero's coord is ignored and the
-  random teleport runs -- pinned.
-- **Tooling: `mypy_check__run_pytest(last_failed=True)` is rejected**
-  (`unrecognized arguments: --last-failed` -- no cacheprovider); call
-  it without `last_failed`.
-- **Tooling: `rust__read_source_lines` served a STALE copy of
-  `tests/test_teleport_hero.py`** (per-test docstrings the real file
-  does not have -- a ~25-line offset, so a `marker` copied from it
-  fails `t.count(old) == 1`).  Take exact source text from the Monty
-  sandbox `read_text` before editing; the sandbox and pytest agree.
+- **`_highc` had the wrong mask**: C's `highc` masks `~040` -- OCTAL 40
+  = 0x20.  The port used hex `0x40`, so 'a' -> ')' (not 'A') and
+  `makeplural("He")` came out "4hey".  Fixed + pinned.  When a C mask
+  is an octal literal, write `0x20` and say so in the comment.
+- **black vs flake8 E203**: `run_black` re-spaces a complex slice
+  (`a[spot - 3 : spot + 1]`) and flake8 then reports E203 (there is NO
+  repo flake8 config ignoring it).  Fix: bind the bounds to simple
+  names first (`end = start + len(lit)` then `a[start:end]`) -- black
+  leaves a simple-name slice alone.  And `run_commit_python` refuses a
+  file with ANY flake8 hit, so a pre-existing E203 in a file you touch
+  has to be fixed in the same commit (two in hacklib_inflection.py
+  were).
+- **The masked gates of this wave (recorded, not failures)**: (a)
+  mcast_insects' `msleeping = mpeaceful = mtame = 0` trio -- makemon's
+  own `MM_ANGRY` already leaves the beast hostile, awake and untamed;
+  (b) rndcurse's `otmp->cursed` skip -- the port's `curse()` is the
+  flag flip only (C's guards the artifact "resists" line and its
+  curse() side effects).
+- **`_you_hear` (pline.c 436-452) is the first `You_hear` port**:
+  `(Deaf && !Unaware)` is silent, Unaware is "You dream that you
+  hear ...", else "You hear ...".  C's Underwater arm is a named skip.
+  Use it for new "you hear" lines rather than a bare MessageEvent.
+- **`Item.bknown` is a `bool`** (not the C 0/1 int): assigning `1` is
+  a mypy error -- write `True` / `False`.
+- **The port has no telepathy**: mcast_insects' `seecaster` is
+  `canseemon() || the DETECT_MONSTERS prop`; C's `tp_sensemon()`
+  disjunct is dropped (the detect.py / step.py reading) and named in
+  the module docstring.
+- **A "seen caster, unseen monsters" fixture**: `vision_recalc` +
+  `m.viz_clear` all-True (the `_sight` helper) then clear ONE square
+  (`w.vision.could_see[y][x] = 0`); `monster_census(world, True)` is
+  `_canspotmon` = `can_see` of the monster's square, so the census
+  then grows while `_canseemon(caster)` is False.
+- **A new monster fixture whose `kind` is not in conftest's
+  MONSTER_STATS needs explicit `hp / max_hp / ac`** (`make_monster`
+  raises TypeError otherwise).
+- **Retiring a token**: when the LAST row of a token closes, delete it
+  from `KNOWN_NEED_TOKENS`, add a `LANDED_SYSTEMS` entry with a short
+  rationale, and update the pin in `test_the_ledger_size_is_pinned`
+  arithmetically (rows delta = closed - opened; tokens delta from the
+  retirement) -- all in the same commit (Wave 219 retired `aggravate`).
+- **`monster_census` / `has_aggravatables` conventions**: `stuck` is
+  the port's `!mcanmove` stand-in (a `stuck` monster is what
+  aggravate's `!rn2(5)` wake roll clears); `mstrategy` carries the
+  real C `STRAT_*` bits (core.makemon).
+
+**The Wave 217 lesson block is archived to `done/HANDOFF-lessons-217.md`**
+(Wave 219's compaction: the wave is DONE -- read CHANGES.md).
 
 **The Waves 213-216 lesson blocks are archived to `done/HANDOFF-lessons-213-216.md`** (Wave 217's compaction).
 
@@ -621,41 +631,53 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **The suite is GREEN** (Wave 217: **4599 passed, 64 skipped**;
-   mypy 391 files clean; flake8 clean): Waves 212-217 are VERIFIED.
+0. **The suite is GREEN** (Wave 219: **4622 passed, 64 skipped**;
+   mypy 391 files clean; flake8 clean): Waves 212-219 are VERIFIED.
    Still call `mypy_check__run_pytest` (no paths) first as the cheap
-   gate -- the ledger pin is now **1811 rows / 430 tokens** (the
-   `getpos` token RETIRED to LANDED_SYSTEMS; the new `getlin` token
-   stands for level_tele's text prompt).  If the pytest tool is ever
+   gate -- the ledger pin is now **1814 rows / 429 tokens** (Wave 218:
+   one `monster-spawn` row closed, one `hallucination` row opened, no
+   net change; Wave 219: two rows closed, five sit.c rows opened,
+   `aggravate` RETIRED to LANDED_SYSTEMS).  If the pytest tool is ever
    down again: one probe call is enough (the XPC error answers
    instantly); mypy / flake8 / black / the Monty sandbox still work.
 1. **Read first:** `done/HANDOFF-tooling.md` (the field guide), this
-   file's §4 lessons (Wave 217's block is the latest), and the queue in
-   §3 ("THE GROUPS 3-8 QUEUE").  Group 3 is COMPLETE; **group 4's
-   `getpos` queue is EMPTY** -- Wave 211 the data model, Wave 216 the
-   prompt loop, Wave 217 the pre-ask wiring (the last five `getpos`
-   rows) -- so group 4 is DONE except its window half (the `?` help,
-   the PICK_ONE menu, auto_describe, the hilite selection: `menu` /
-   `map-display` ledger rows).
-2. **The wave to do: the deferred `mcastu` arms** (group 8; the next
-   entry in §3).  `core/mcastu.py`'s own ledger rows (grep `SKIP:` in
-   the file):
-   - `mcast_insects` (mcastu.c 644-726, `needs monster-spawn`) --
-     `mkclass` / `enexto` / `makemon` / `monster_census` all exist now
-     (`core.makemon`, `core.minion.monster_census`), so the blocker is
-     likely gone: read the C span first.
-   - `mcast_summon_mons` (420-447, `needs summoning`): `msummon` exists
-     (Wave 200), the missing half is `nasty()` (wizard.c 591+).
-   - `mcast_disappear` (489-501, `needs invisibility`): no `minvis`
-     field on the port's Monster yet.
-   - `mcast_paralyze`'s `nomul(-dmg)` (745-768) and `nomul(0)` at 207 /
-     1001 (`needs movement-multipliers`) -- the port has no multi-turn
-     movement occupation.
-   - `aggravate` (826-830) / `rndcurse` (831-835) (`needs aggravate` /
-     `cursed-items`).
+   file's §4 lessons (Waves 218-219's block is the latest), and the
+   queue in §3 ("THE GROUPS 3-8 QUEUE").  Group 3 is COMPLETE; group 4
+   is DONE except its window half (the `?` help, the PICK_ONE menu,
+   auto_describe, the hilite selection: `menu` / `map-display` rows).
+2. **The wave to do: the rest of the deferred `mcastu` arms** (group
+   8; `core/mcastu.py`'s own `SKIP:` rows).  DONE so far: `mcast_insects`
+   (218), `aggravate` + `rndcurse` + their two arms (219).  What is
+   left, in the cheapest-first order:
+   - **`mcast_summon_mons` (mcastu.c 420-447) + `nasty()` + `pick_nasty()`
+     (wizard.c 537-581 / 591-711)** -- the biggest remaining piece and
+     the natural next wave.  The blockers are GONE: `msummon` (Wave
+     200), `attacktype` (core.mondata), `unmakemon` + `set_malign`
+     (core.makemon), `monster_census` (core.minion), `big_to_little`
+     (core.mondata), `in_hell` / `in_endgame` (core.dungeon), and
+     `Monster.mspec_used` / `mstrategy` already exist; `difficulty` and
+     `maligntyp` are `PerMonst` fields.  The ONE new table is
+     `nasties[]` (wizard.c 31-50, 44 entries): spell them through
+     `PM_NAMES.index("<neutral name>")` -- the port has NO PM_ anchors
+     for most of them (only 108 anchors in monst_defs for 383 rows), so
+     copy the C names character-for-character (system_rules.md 1) and
+     check each against `PM_NAMES`.  C's `iswiz` arm (`verbalize
+     ("Destroy the thief, my pet%s!")`) is unreachable in the port (no
+     iswiz field: the CLONE_WIZ precedent -- name the divergence); the
+     Invis / Displaced "around a spot near you" arms fold into the
+     plain "A monster appears from nowhere!" / "Monsters appear from
+     nowhere!" line (the standing invisibility divergence).
+   - `mcast_disappear` (489-501, `needs invisibility`): needs a
+     `minvis` field on `Monster` + `mon_set_minvis` + the map_invisible
+     tail (display).
+   - `mcast_paralyze`'s `nomul(-dmg)` (745-768), `nomul(0)` at 207 /
+     1001 (`needs movement-multipliers`) -- no multi-turn movement
+     occupation in the port.
+   - `MCAST_HASTE_SELF` `mon_adjust_speed` (852-855 / 957): no
+     per-monster `mspeed` state.
    - the `flashburn` / `destroy_items` / `mon_spell_hits_spot` tails
      (`needs item-destruction` / `flashburn` / `reflection`).
-   - `mspeed` (957 / 852-855): no per-monster speed state.
+   - `buzzmu`'s `canseemon` gate (mcastu.c 1002) and its `nomul(0)`.
    **Alternative if the session wants a cheap, self-contained wave:
    the rest of the `roles` sweep (item 3 below, 13 rows).**
    - **The `getlin` token** is now the marker for a TEXT prompt
@@ -667,6 +689,12 @@ in the signature).
    - The getpos follow-ups stay (item 4): `getpos_menu` (the PICK_ONE
      menu -- no menu widget), the `?` help window, `auto_describe`
      (`do_screen_description`).
+   - **`vtense` / `upstart` landed in Wave 218** (core.hacklib, the
+     hacklib_inflection module): the five `needs vtense` rows in
+     core/scrolls.py (read.c 1937-1949 x3, 3008-3016, 809-810) can now
+     be re-read -- each also wants its own surrounding arm, so expect
+     partial closes rather than a token retirement.
+
 3. **The rest of the `roles` sweep is still open** (13 rows; Wave 214
    closed the volley bonus, the lock Rogue bonus and the Mines
    re-roll): `core/invent.py`'s Cleric `bknown` block (8 rows: the
@@ -739,3 +767,14 @@ in the signature).
    Parser-jolting note: a `filesystem__edit_file` oldText that spans a
    numbered list item can silently eat its first line -- re-read the
    region after any multi-line list edit.
+   (Wave 218) **`run_black` and `run_pyflakes` DISAGREE on slices**:
+   black re-spaces a "complex" slice (`a[spot - 3 : spot + 1]`) and
+   flake8 then reports E203 (no repo config ignores it; two
+   pre-existing E203 lines in hacklib_inflection.py blocked the commit
+   gate until fixed).  Bind the slice bounds to simple names first
+   (`end = start + len(lit)`; `a[start:end]`) -- black leaves those
+   alone.  `run_commit_python` runs flake8 on every .py in `paths`, so
+   a touched file must be E203-clean.  The Monty sandbox has no
+   `next(gen)` (a `for i, l in enumerate(lines)` scan is the idiom) and
+   caps long loops (`suspension limit 1000`) -- read the core files
+   into a dict ONCE rather than re-reading per needle.
