@@ -5,6 +5,82 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 202: the riding system -- `core/steed.py` (the steed.c port) + the #ride command (4279 green + 64 skipped)
+
+**Why:** PLAN-SKELETON.md's group 7 ("Special monster AI") still had no
+`steed` module: `u.usteed` was unrepresentable and 19 `needs steed`
+ledger rows waited on it (the dogmove pet head, can_carry's steed arm,
+mcalcmove's gallop, the zap intercept, the joust, the engulf arms, ...).
+This wave ports steed.c whole (15 functions) + the state + the `#ride`
+command + the two `step` wirings C has.
+
+**What landed:**
+
+- **`core/steed.py` (NEW)** -- the steed.c functions: `rider_cant_reach`
+  (16-20), `can_saddle` (25-33), `use_saddle` (35-139),
+  `put_saddle_on_mon` (141-163), `can_ride` (168-174), `doride`
+  (177-193), `mount_steed` (196-383), `exercise_steed` (386-398),
+  `kick_steed` (401-450), `landing_spot` (459-572), `dismount_steed`
+  (575-822), `maybewakesteed` (826-848), `poly_steed` (851-873),
+  `stucksteed` (877-895) and `place_monster` (897-943), plus
+  `steed_vs_stealth` (polyself.c 156-164, a documented STUB) and
+  `current_steed` (C's `u.usteed` reader).  The `DISMOUNT_*` codes
+  (hack.h 348-355), the `STEEDS` class table (steed.c 8-10) and C's
+  direction order for `landing_spot` live in the module.
+- **State (`core/types.py`)**: `You.usteed` (the ridden monster's id,
+  None = not riding), `You.urideturns` and `You.ugallop` -- filed in
+  `tests/test_monster_shape.py`'s YOU_FIELDS and `conftest.py`'s list.
+  The steed stays in `World.actors`, parked on the hero's square (C
+  removes it from `level.monsters`; the port has no monster grid).
+- **Wiring**: `core.commands.RideCommand` + `core.step`'s dispatch arm
+  (`doride`); `core.step._do_move` -- while riding the steed follows the
+  hero's square and `exercise_steed` runs (C: hack.c 2879-2884); and
+  `core.step`'s monster loop skips the steed (C: the steed is in fmon
+  but NOT on the map, mon.c 273-275 -- it never takes its own turn).
+- **`tests/test_steed.py`** -- 43 pins: can_saddle's class/size/
+  humanoid cases, can_ride, current_steed, rider_cant_reach,
+  maybewakesteed, mount_steed's gates (already riding / unsaddled / wild
+  / encumbered / the long-worm tail / the rnd(20) slip boundary / the
+  rn1(5,10) slip damage / the mount success), doride's two directions,
+  the RideCommand dispatch + the steed's skipped monster turn,
+  exercise_steed's 100-turn advance, kick_steed's gallop / throw /
+  rn2(2) rouse boundary, landing_spot's direction order / tie-break /
+  known-trap pass, dismount_steed's cursed-saddle refusal / BYCHOICE /
+  no-spot / FELL / THROWN / POLY arms, poly_steed, stucksteed,
+  place_monster, use_saddle's chance boundary (23 vs 24) and
+  put_saddle_on_mon's fresh-saddle arm.
+- **Ledger**: 18 rows OPENED in core/steed.py (wounded-legs x2,
+  petrification x2, roles, leash x2, underwater, half-damage x2,
+  unwield-states x2, utrap-type, water, sokoban, levitation,
+  prop-system), all STANDING tokens -> rows 1743 -> 1761, tokens 427.
+- **Suite**: 4236 -> 4279 green + 64 skipped.
+
+**Lessons:**
+
+- **The `u.usteed` id model**: the steed IS an actor (in `World.actors`);
+  C removes it from `level.monsters` instead.  Two consequences: the
+  monster loop must skip it (step.py) and every C `m_at(u.ux, u.uy)`
+  test must filter the hero AND the steed out of `world.monster_at`.
+- **`h = you(hero)` is NOT accepted by the bare-access scanner** (its
+  alias detector wants a NAME before `you`, not `=`): write
+  `you(hero).field` at every read (the hunger.py idiom).
+- **`landing_spot`'s `distance` is `dist2`** (C's `distu` = dist2): the
+  orthogonal squares are 1 and the diagonals 2, so the tie-break
+  (`distance == min_distance`) only ever fires between orthogonals --
+  a zero-`rn2(viable)` stream ends on S, not SW.
+- **A masked mutation needs a stronger pin**: dropping the `mlet in
+  STEEDS` term SURVIVED the first `can_saddle` pin (kobold is rejected by
+  `humanoid`, giant ant by the size term); the pin that catches it is a
+  big solid non-humanoid non-steed (giant spider / long worm).
+- **C's `landing_spot` NODIAG gate is dead code**: `(j % 1) != 0` is
+  always false; the port keeps the shape with a comment.
+- **The port's `_Rng` adapter shape**: the steed adapters call
+  `rng.randint(0, n-1)` (the port convention), so a test stand-in needs
+  `randint(a, b)` (not `rn2`); a queued v answers `rn2(n)` as v and
+  `rnd(n)` as v+1.
+- **`_helpless(mon)`** is `is_asleep(mon) or mon.stuck > 0` (the
+  mcanmove stand-in); the C `mfrozen` half is the `frozen` token.
+
 ## Wave 201: the long-worm system -- `core/worm.py` (the worm.c port) + the monmove wiring (4236 green + 64 skipped)
 
 **Why:** PLAN-SKELETON.md's group 6 ("Monster system") had no `worm`

@@ -14,6 +14,25 @@ still bind.
 ## 2. Status
 
 
+**Wave 202 (THE RIDING SYSTEM -- `core/steed.py`, the steed.c port +
+the #ride command + the step wiring): LANDED.**  `core/steed.py` (NEW):
+the 15 steed.c functions -- `rider_cant_reach` 16-20, `can_saddle`
+25-33, `use_saddle` 35-139, `put_saddle_on_mon` 141-163, `can_ride`
+168-174, `doride` 177-193, `mount_steed` 196-383, `exercise_steed`
+386-398, `kick_steed` 401-450, `landing_spot` 459-572, `dismount_steed`
+575-822, `maybewakesteed` 826-848, `poly_steed` 851-873, `stucksteed`
+877-895, `place_monster` 897-943 -- plus `steed_vs_stealth` (polyself.c
+156-164, a STUB) and `current_steed` (C's `u.usteed`).  State:
+`You.usteed` / `You.urideturns` / `You.ugallop` (YOU_FIELDS + conftest).
+Wiring: `core.commands.RideCommand` + `core.step`'s dispatch arm
+(`doride`), `core.step._do_move`'s steed-follow + `exercise_steed`
+(hack.c 2879-2884) and the monster-loop steed skip (mon.c 273-275).
+`tests/test_steed.py`: 43 pins; 2 mutations -- one SURVIVED (the
+`mlet in STEEDS` term is masked by the humanoid / size terms) -> a
+STRENGTHENED pin (giant spider / long worm), then caught; the second
+caught.  Ledger: 18 rows OPENED (all standing tokens) -> rows 1743 ->
+1761, tokens 427.  Suite: 4236 -> 4279 green + 64 skipped.
+
 **Wave 201 (THE LONG-WORM SYSTEM -- `core/worm.py`, the worm.c port +
 the monmove / makemon / rules wiring): LANDED.**  `core/worm.py`
 (NEW): the 28 worm.c functions -- `get_wormno` 95-106, `initworm`
@@ -46,32 +65,6 @@ standing tokens) -> rows 1746 -> 1743, tokens 427.  Suite: 4201 ->
 4236 green + 64 skipped.  Five level-gen pins re-grounded (C wins):
 `test_gehennom_orcus_asmodeus.py` x2, `test_gehennom_wizard.py` x2,
 `test_medusa_statues.py`'s medusa2 arm.
-
-**Wave 200 (THE MINION SYSTEM -- `core/minion.py`, the minion.c
-port + the mhitu `summonmu` arm): LANDED.**  `core/minion.py` (NEW):
-the 14 minion.c functions -- `newemin` 17-26 / `free_emin` 29-36,
-`monster_census` 40-53, `msummon` 57-193 (the dispatch ladder with
-its rn2(20)/rn2(50)/rn2(6)/rn2(4) rolls + the `MM_EMIN | MM_NOMSG`
-makemon loop), `summon_minion` 196-255, `demon_talk` 261-357 (its
-`answer` parameter is C's getlin line) + `bribe` 360-387,
-`dprince` 390-401 / `dlord` 404-415 / `llord` 419-425 / `lminion`
-428-440 / `ndemon` 443-463 (a NON_PM wrapper over
-`core.makemon.ndemon`), `lose_guardian_angel` 467-493 and
-`gain_guardian_angel` 497-564 (`fervent` = C's `u.ualign.record >
-8`).  Also `mon_aligntyp` (priest.c 280-289), `mk_roamer`
-(priest.c 723-752) and the `is_lminion` macro (monst.h 295-296).
-State: the `Emin` dataclass + `Monster.emin` / `Monster.isminion`
-(the MONSTER_FIELDS tripwire), `MM_EMIN` alias, and `makemon`'s
-MM_EMIN now allocates the extra; `core/mondata.msummon_environ`
-(mondata.c 1449-1495).  Wiring: `core/mhitu.summonmu` is LIVE
-(mhitu.c 955-1030) and `mattacku` runs C's 726-741 gate
-(not cancelled, not at range, demon or were) before the attack
-loop -- the `mhitu.c 955-1030 -- needs summoning` STUB row is
-CLOSED.  `tests/test_minion.py`: 36 pins; 3 mutations, 3 caught
-(one MASKED at first -> a strengthened coaligned pin).  Ledger:
-1 row closed / 24 opened (21 minion.py + 3 mhitu.py), all
-STANDING tokens -> rows 1723 -> 1746, tokens 427.  Suite: 4167 ->
-4201 green + 64 skipped.
 
 **(Waves 198-199 -- `core/mcastu.py` and `core/were.py` -- are archived to
 `done/HANDOFF-status-198-199.md`; their CHANGES.md entries stand.)**
@@ -172,6 +165,39 @@ are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 202 (the riding system: core/steed.py + the #ride command)
+lessons**
+
+- **`u.usteed` is an id, and the steed IS a `World.actors` entry parked
+  on the hero's square** (C removes the steed from `level.monsters` but
+  keeps it in fmon).  Two consequences: `core.step`'s monster loop must
+  skip it (mon.c 273-275), and every C `m_at(u.ux, u.uy)` test must
+  filter the hero AND the steed out of `world.monster_at`.
+- **`h = you(hero)` is NOT accepted by the bare-access scanner** (its
+  alias detector looks for a NAME right before `you`, not `=`): write
+  `you(hero).field` at every read (the hunger.py idiom).  And `mypy`
+  will not narrow `you(hero).skills is not None` across two calls --
+  bind `skills = you(hero).skills` first.
+- **`landing_spot`'s `distance` is `dist2`** (C's `distu` == dist2):
+  orthogonal is 1, diagonal is 2, so C's `distance == min_distance`
+  tie-break only fires between orthogonals -- an all-zero
+  `rn2(viable)` stream ends on S (6,5), not the last of the eight.
+- **A masked mutation needs a stronger pin**: dropping `mlet in STEEDS`
+  SURVIVED the first `can_saddle` pin (kobold is rejected by
+  `humanoid`, giant ant by the size term); the pin that catches it is a
+  big solid non-humanoid non-steed (giant spider, long worm).
+- **C's `landing_spot` NODIAG gate is dead code** (`(j % 1) != 0` is
+  always false); the port keeps the shape with a comment.
+- **The port's rng adapters call `rng.randint(0, n - 1)`**, so a test
+  stand-in needs `randint(a, b)` (not `rn2`); a queued v answers
+  `rn2(n)` as v and `rnd(n)` as v + 1 (the worm `_Rng` shape, plus
+  `randint`).
+- **`_helpless(mon)` is `is_asleep(mon) or mon.stuck > 0`** (the
+  mcanmove stand-in; C's mfrozen half stays the `frozen` token).
+- **A dismount's landing_spot consumes rng draws BEFORE the damage
+  roll** -- a dismount pin must not expect the first queued answer to
+  be the losehp die (assert the range, or count the draws).
 
 **Wave 200 (the minion system: core/minion.py + the mhitu summonmu arm)
 lessons**
@@ -902,26 +928,24 @@ the per-wave detail).
 **THE GROUPS 3-8 QUEUE (Wave 200; the user's directive: work the
 PLAN-SKELETON groups 3-8 to C parity).**  Group 8's missing module
 (Wave 198: `core/mcastu.py`), group 6's `core/were.py` (Wave 199),
-group 7's `core/minion.py` (Wave 200) and group 6's `core/worm.py`
-(Wave 201) are DONE; the rest of the group-by-group PLAN-SKELETON gap
-list, cheapest-first:
+group 7's `core/minion.py` (Wave 200), group 6's `core/worm.py`
+(Wave 201) and group 7's `core/steed.py` (Wave 202) are DONE; the rest
+of the group-by-group PLAN-SKELETON gap list, cheapest-first:
 
-1. **Group 7 -- `core/steed.py`** (steed.c, 15 fn) + the `#ride`
-   command; 23 `needs steed` rows wait on it (the `u.usteed` state).
-2. **Group 5 -- `ball.c` (21 fn) + `explode.c` residue**: the
+1. **Group 5 -- `ball.c` (21 fn) + `explode.c` residue**: the
    punishment ball / chain (`needs ball-chain` / `punishment-ball`);
    `explode_fire` / `explode_monster` / `mon_explodes` already live in
    `core/scrolls.py`.
-3. **Group 4 -- the hero teleport half of `teleport.c`** (`tele` /
+2. **Group 4 -- the hero teleport half of `teleport.c`** (`tele` /
    `dotele` / `level_tele`; `core/teleport.py` is the monster
    `rloc` / `mnexto` subset) and `core/getpos.py` (22 fn -- the
    coordinate prompt; many `needs getpos` rows).
-4. **Group 3 -- `core/attrib.py` (34 fn) / `u_init.c` (17) /
+3. **Group 3 -- `core/attrib.py` (34 fn) / `u_init.c` (17) /
    `botl.c` (77)**: the attribute-exercise system (23 `needs
    exercise` rows + the `needs attrib` rows from Waves 198-201);
    `experience.newhp` is already there.  `botl.c` is the status-line
    data model (the console draws it today).
-5. **The deferred mcastu arms** (core/mcastu.py's own ledger rows):
+4. **The deferred mcastu arms** (core/mcastu.py's own ledger rows):
    `mcast_insects` (`needs monster-spawn`), `mcast_weaken_you`
    (`needs attrib`), `mcast_disappear` / the message arms (`needs
    invisibility`), `mcast_summon_mons` (`needs summoning` -- NOTE:
@@ -930,6 +954,33 @@ list, cheapest-first:
    `aggravate` / `rndcurse` arms, and the `flashburn` /
    `destroy_items` / `mon_spell_hits_spot` tails (`needs
    item-destruction`).
+
+**Wave 202 left these steed follow-ups** (cheap; the `needs steed`
+ledger rows are now UNBLOCKED -- the state exists):
+
+- the 19 `needs steed` rows (they stayed open: this wave wired only the
+  two hooks C's core path has): `core.dogmove`'s four (`dogmove.c`
+  497-498 / 966-967 / 1018-1023, `steal.c` 828-833); `core.monmove`'s
+  three (`mon.c` 2036-2037 can_carry's steed arm x2, `mon.c` 1148-1153
+  mcalcmove's gallop -- needs the hero's `ugallop`, so mcalcmove would
+  take a world / hero argument); `core.zap`'s `zap.c` 4973-4975 (the
+  steed takes the beam); `core.traps`' `trap.c` 2462-2479; `core.tame`'s
+  `read.c` 1701; `core.throw`'s `dothrow.c` 1592-1596; `core.scrolls`'
+  `read.c` 1581-1597 x2 + `detect.c` 351-400; `core.uhitm`'s joust
+  (2097-2129) + the two engulf arms; `core.mhitm`'s `mhitm.c` 520-523;
+  `core.shk`'s `shk.c` 4982; `core.kick`'s `dokick.c` 1273-1280 x3
+  (`kick_steed` is live; the "Kick your steed?" y/n prompt needs a
+  confirm parameter on `dokick` / the KickCommand).
+- the `#ride` UI binding: `ui/console.py` + `ui/prompts.py` (a
+  DIRECTION question -> `RideCommand(dx, dy)`), the C key is `#ride`
+  (cmd.c 1840).
+- `poly_steed`'s C caller: mon.c 5527-5528 (newcham's steed arm);
+  `dismount_steed(DISMOUNT_GENERIC)` at mon.c 2805-2806 (the steed
+  dies); `dismount_steed(DISMOUNT_POLY)` at dogmove.c 1489-1490.
+- `dismount_steed(DISMOUNT_KNOCKED)`'s `knock_dir` (the knockback
+  direction is a parameter today; joust / knockback is unported).
+- `steed_vs_stealth` is a STUB (the `prop-system` row); the stealth
+  messages after mount / dismount therefore cannot fire yet.
 
 **Wave 201 left these worm follow-ups** (cheap, in the module's or the
 caller's own ledger rows):

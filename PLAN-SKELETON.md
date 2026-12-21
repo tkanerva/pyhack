@@ -29,6 +29,15 @@ over 427 tokens.  Group 7's remaining missing file is `steed.c`;
 groups 3, 4, 5 and group 6's `worm.c` remain open -- see HANDOFF.md
 §5's groups 3-8 queue.
 
+**Update (Wave 202):** group 7's `steed.c` LANDED -- `core/steed.py`
+(the 15 steed.c functions + `steed_vs_stealth` + `current_steed`) +
+`You.usteed` / `You.urideturns` / `You.ugallop`, the
+`core.commands.RideCommand` + the step dispatch arm, the steed-follow +
+`exercise_steed` hook in `step._do_move` and the monster-loop steed
+skip.  The port is at 4279 green + 64 skipped, 1761 SKIP rows over 427
+tokens.  Group 7's missing files are CLOSED; groups 3, 4 and 5 remain
+open -- see HANDOFF.md §5's groups 3-8 queue.
+
 **Update (Wave 201):** group 6's `worm.c` LANDED -- `core/worm.py`
 (the 28 worm.c functions + `rnd_nextto_goodpos` + `worm_at`) +
 `Wseg` / `WormTail` / `World.worms` / `Monster.wormno` and the
@@ -123,7 +132,7 @@ substantial part has none; **MISSING** = no module at all;
 | 4 | Movement & navigation | hack, do, stairs, teleport, getpos, detect | 258 | 17.8 | 42.6 | `step.py`, `stairs.py`, `teleport.py`, `detect.py`, `doors.py` | PARTIAL — no hero teleport, no `getpos` |
 | 5 | Combat | uhitm, mhitu, mhitm, weapon, wield, ball, explode | 250 | 42.8 | 89.6 | `uhitm.py`, `mhitu.py`, `mhitm.py`, `weapon.py`, `wield.py` | DEEP — `ball.c`, `explode.c` missing |
 | 6 | Monster system | monst, mon, makemon, monmove, mondata, were, worm | 321 | 28.0 | 59.2 | `monst*.py`, `makemon.py`, `monmove.py`, `mondata.py`, `were.py`, `worm.py` | DEEP — `were.c` (Wave 199) and `worm.c` (Wave 201) landed; named skips only |
-| 7 | Special monster AI | dog, dogmove, steed, minion, muse, mplayer | 121 | 20.7 | 43.8 | `dogmove.py`, `tame.py`, `muse.py`, `mplayer.py`, `minion.py` | PARTIAL — `minion.c` landed (Wave 200); `steed.c` missing |
+| 7 | Special monster AI | dog, dogmove, steed, minion, muse, mplayer | 121 | 20.7 | 43.8 | `dogmove.py`, `tame.py`, `muse.py`, `mplayer.py`, `minion.py`, `steed.py` | DEEP — `minion.c` (Wave 200) and `steed.c` (Wave 202) landed; named skips only |
 | 8 | Ranged & spellcasting | mcastu, mthrowu, mplayer | 60 | 35.0 | 60.0 | `mthrowu.py`, `bhit.py`, `zap.py`, `mcastu.py` | DEEP — `mcastu.c` landed (Wave 198); the deferred mcastu arms are ledger rows |
 | 9 | Items & objects | mkobj, o_init, objects, potion, spell, zap, read, write, engrave | 422 | 16.1 | 45.7 | `mkobj.py`, `o_init.py`, `objects*.py`, `zap.py`, `scrolls.py`, `spells.py`, `potions.py`, `engrave.py` | PARTIAL — `write.c` missing; potion/spell thin |
 | 10 | Equipment & wearables | do_wear, worn, do_name, artifact | 239 | 18.0 | 45.6 | `worn.py`, `rings.py`, `props.py` | PARTIAL — `artifact.c`, `do_name.c` missing |
