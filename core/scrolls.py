@@ -219,7 +219,7 @@ their C provenance:
                      caller (the only one that ever hits the reuse
                      arm -- no scroll reaches it) are named skips
 
-    SKIP: read.c 3019-3063 -- needs ball-chain -- punish's reuse_ball HEAVY_IRON_BALL arms (3043's dropy), placebc floor / display half (ball.c 192-209) and the swallow deferral (3057)
+    SKIP: read.c 3019-3063 -- needs punishment-ball -- punish's reuse_ball HEAVY_IRON_BALL arm (3023-3024, 3043's dropy) and the u.uswallow deferral (3057)
 
 - SCR_CHARGING      seffect_charging (src/read.c 1789-1828) +
                     recharge (read.c 730-1009) + stripspe / p_glow1 /
@@ -386,7 +386,7 @@ SKIP: read.c 1553-1553 -- needs leash -- the in-use-leash wornmask arm (the port
 SKIP: read.c 1554-1569 -- needs shop-billing -- the shop water repricing arms (alter_cost / costly_alteration)
 SKIP: read.c 1575-1576 -- needs scroll-discovery -- the learnscrolltyp(SCR_REMOVE_CURSE) bookkeeping
 SKIP: read.c 1581-1597 -- needs steed -- the steed-saddle BUC arms (no steed)
-SKIP: read.c 1599-1604 -- needs ball-chain -- the Punished / unpunish() and buried-ball tails (read.c 3066-3078; the port keeps the ball in the pack, no buried-ball state)
+SKIP: read.c 1601-1604 -- needs utrap-type -- seffect_remove_curse's buried-ball clasp tail (buried_ball_to_freedom; no TT_BURIEDBALL state)
 SKIP: read.c 1605-1605 -- needs display -- seffect_remove_curse's update_inventory() (invent.c 2822-2851; the renderer redraws every frame)
 SKIP: read.c 1621-1621 -- needs scroll-discovery -- seffect_create_monster's gk.known = TRUE on a sighting
 SKIP: read.c 1627-1677 -- needs shop-billing -- seffect_enchant_weapon's billed-item reprice (chwepon's alter_cost is ported in core.shk; the scroll's own bill arms are not)
@@ -435,7 +435,7 @@ SKIP: read.c 2504-2542 -- needs swallow -- litroom's darkening uswallow arms and
 SKIP: read.c 2543-2567 -- needs display -- litroom's blessed artifact-light walk (Sunsword / gold scales) and the uswallow arms
 SKIP: read.c 2578-2617 -- needs ball-chain -- litroom's Punished ball-and-chain arms and the rogue-level whole-room loop / Sunsword spot-light arm
 SKIP: read.c 2620-2634 -- needs polymorph -- litroom's gremlins list walk (the light-damages-gremlins tail that pairs with lightdamage)
-SKIP: read.c 3019-3063 -- needs ball-chain -- punish's reuse_ball HEAVY_IRON_BALL arms (3043's dropy), placebc floor / display half (ball.c 192-209) and the swallow deferral (3057)
+SKIP: read.c 3019-3063 -- needs punishment-ball -- punish's reuse_ball HEAVY_IRON_BALL arm (3023-3024, 3043's dropy) and the u.uswallow deferral (3057)
 SKIP: teleport.c 848-915 -- needs level-system -- scrolltele's learnscroll disclosure half and the level-teleport callers (the port rides rules.teleport_to_floor)
 SKIP: mon.c 3197-3202 -- needs lich-quests -- corpse_chance's Vlad / LICH "body crumbles into dust" arm (no lich quest rows in the port)
 SKIP: mon.c 3214-3236 -- needs swallow -- corpse_chance's swallowed-AT_BOOM arms ("There is an explosion in your stomach!" / the engulfer's indigestion)
@@ -563,7 +563,7 @@ from __future__ import annotations
 
 from typing import Any, Generator, List, Optional, Tuple
 
-from . import mkobj, objects_defs, weapon
+from . import ball, mkobj, objects_defs, weapon
 from .drop import dropy, flooreffects
 from .events import (
     BurnArmorEvent,
@@ -578,7 +578,14 @@ from .events import (
 from .experience import more_experienced
 from .hacklib import dist2, is_blind, is_confused, is_hallucinating
 from .hacklib_inflection import makeplural
-from .invent import addinv, identify_pack, stackobj, type_name_known, useup, useupall
+from .invent import (
+    delobj,
+    identify_pack,
+    stackobj,
+    type_name_known,
+    useup,
+    useupall,
+)
 from .items import wielded_of
 from .mondata import (
     M_SEEN_FIRE,
@@ -1310,16 +1317,17 @@ def _seffect_remove_curse(world: World, mon: Monster, scroll: Item, rng) -> List
       1837-1852) -- for a cursed item; the `learnscrolltyp` bookkeeping
       (1575-1576) a named skip (no scroll discovery).
 
-    The saddle/steed arm (1580-1597), the `Punished` / `unpunish` and
-    the buried-ball tails (1599-1604) and `update_inventory` (1605) are
-    named skips (no steed, no ball & chain, no display system).
+    The saddle/steed arm (1580-1597) and the buried-ball clasp tail
+    (1601-1604) and `update_inventory` (1605) are named skips; the
+    `Punished` arm (1599-1600) IS live: the port calls
+    ``unpunish()`` (read.c 3066-3078, Wave 203).
 
     SKIP: read.c 1515-1579 -- needs quiver -- the uswapwep / uquiver auxiliary-slot arms (1526-1548; no quiver)
     SKIP: read.c 1553-1553 -- needs leash -- the in-use-leash wornmask arm
     SKIP: read.c 1554-1569 -- needs shop-billing -- the shop water repricing arms
     SKIP: read.c 1575-1576 -- needs scroll-discovery -- the learnscrolltyp(SCR_REMOVE_CURSE) bookkeeping
     SKIP: read.c 1581-1597 -- needs steed -- the steed-saddle BUC arms
-    SKIP: read.c 1599-1604 -- needs ball-chain -- the Punished / unpunish() and buried-ball tails (unpunish read.c 3066-3078)
+    SKIP: read.c 1601-1604 -- needs utrap-type -- seffect_remove_curse's buried-ball clasp tail (buried_ball_to_freedom; no TT_BURIEDBALL state)
     SKIP: read.c 1605-1605 -- needs display -- update_inventory() (invent.c 2822-2851; the renderer redraws every frame)
     """
     confused = is_confused(mon)
@@ -1363,6 +1371,9 @@ def _seffect_remove_curse(world: World, mon: Monster, scroll: Item, rng) -> List
             # C 1567-1570: uncurse(), silent; the learnscrolltyp half
             # (1575-1576) a named skip
             mkobj.uncurse(item)
+    # C 1599-1600: a non-confused reading ends the punishment
+    if ball.punished(world) and not confused:
+        unpunish(world, mon)
     return events
 
 
@@ -2613,55 +2624,78 @@ def punish(world: World, mon: Monster, scroll: Optional[Item], rng) -> List[Even
 
     The fresh-punishment arms (3030-3062): the "being punished" line,
     the chain and the heavy iron ball made and ``setworn`` (C's
-    W_CHAIN / W_BALL slot bits, prop.h 126-127).  C's ``placebc``
-    (ball.c 120-144) puts both on the hero's square while the slot
-    pointers persist; the port keeps both objects IN THE PACK with
-    their slot bits (the worn state is derived from the pack scan --
-    a floor-placed ball would answer the ``Punished`` read with None
-    and strand the levy arm), so ``placebc``'s floor / display half
-    (the blind felt-glyph variables, ``bcrestriction``, ``newsym``) and
-    the swallow deferral are named skips.
+    W_CHAIN / W_BALL slot bits, prop.h 126-127), the two globals
+    (you.h 508-509) recorded as You.uchain / You.uball, and C's
+    ``placebc`` (ball.c 120-144, Wave 203) putting both on the hero's
+    square -- the pair lives on the FLOOR, exactly as C leaves it, with
+    ``ball.punished`` as the ``uball != 0`` read.  A blind hero then
+    sets up the "felt" state (``set_bc(1)``, 3059-3060).
 
-    SKIP: read.c 3019-3063 -- needs ball-chain -- the reuse_ball HEAVY_IRON_BALL arms (3043's dropy), placebc floor / display half (ball.c 192-209) and the swallow deferral (3057)
+    SKIP: read.c 3019-3063 -- needs punishment-ball -- the reuse_ball HEAVY_IRON_BALL arm (3023-3024, 3043's dropy) and the u.uswallow deferral (3057)
     """
     events: List[Event] = []
     cursed_levy = 1 if (scroll is not None and scroll.cursed) else 0
     # C 3030-3031: the line prints for every non-reuse call
     events.append(MessageEvent("You are being punished for your misbehavior!"))
-    uball = worn.which_armor(None, mon, W_BALL)
-    if uball is not None:
+    if ball.punished(world):
         # C 3032-3036: already punished -- the levy
+        uball = ball.current_ball(world)
         events.append(MessageEvent("Your iron ball gets heavier."))
-        uball.owt += WT_IRON_BALL_INCR * (1 + cursed_levy)
+        if uball is not None:
+            uball.owt += WT_IRON_BALL_INCR * (1 + cursed_levy)
         return events
     if mon.mdata is not None and (
         amorphous(mon.mdata) or is_whirly(mon.mdata) or unsolid(mon.mdata)
     ):
         # C 3037-3046: the incorporeal form cannot hold the ball
         events.append(MessageEvent("A ball and chain appears, then falls away."))
-        ball = mkobj.mksobj(world, rng, int(O.HEAVY_IRON_BALL))
-        return events + dropy(world, mon, ball, rng)
+        fresh = mkobj.mksobj(world, rng, int(O.HEAVY_IRON_BALL))
+        return events + dropy(world, mon, fresh, rng)
     # C 3047-3051: setworn the chain, then the ball.  C's uball / uchain
-    # are PERSISTENT pointers -- the objects lie on the floor under the
-    # hero (placebc, ball.c 120-144) while the slots keep answering
-    # ``Punished``.  The port's worn state is DERIVED from the pack scan
-    # (PLAN-ARMOR decision 1), so a floor-placed ball would answer the
-    # W_BALL scan with None and the levy arm (3032-3036) would be
-    # unreachable on the second punishment scroll.  The faithful
-    # stand-in: the two objects STAY IN THE PACK carrying their slot
-    # bits -- C's setworn slots and the object list are one object seen
-    # twice; the port keeps the one view that answers the scan.  C's
-    # placebc floor placement is the display / blind-felt-glyph half
-    # (u.bglyph / u.cglyph / newsym / bcrestriction), a named skip with
-    # the display system; the swallow deferral (3057) skips with the
-    # swallow state.
+    # are the two globals (you.h 508-509) and setworn's worn[] table
+    # holds the same pointers (worn.c 32-33): the port's setworn marks the
+    # W_CHAIN / W_BALL bits and the ids go on the hero's You extra
+    # (core.ball.punished is C's ``uball != 0``).  The objects are NOT
+    # put in the pack: C's placebc puts them on the hero's square.
     chain = mkobj.mksobj(world, rng, int(O.IRON_CHAIN), init=False)
-    addinv(world, mon.id, chain)
     worn.setworn(mon, chain, W_CHAIN)
-    ball = mkobj.mksobj(world, rng, int(O.HEAVY_IRON_BALL), init=False)
-    addinv(world, mon.id, ball)
-    worn.setworn(mon, ball, W_BALL)
+    you(mon).uchain = chain.id
+    fresh_ball = mkobj.mksobj(world, rng, int(O.HEAVY_IRON_BALL), init=False)
+    worn.setworn(mon, fresh_ball, W_BALL)
+    you(mon).uball = fresh_ball.id
+    # C 3053-3062: place ball & chain if not swallowed -- the port has
+    # no swallow state (ledger row) -- and a blind hero then sets up the
+    # "felt" state (set_bc(1)).  C's newsym(u.ux, u.uy) is placebc's own.
+    ball.placebc(world)
+    if is_blind(mon):
+        ball.set_bc(world, True)
     return events
+
+
+def unpunish(world: World, mon: Monster) -> None:
+    """C: unpunish (src/read.c 3066-3078) -- remove the ball and chain.
+
+    C: the chain goes away -- ``setworn(0, W_CHAIN)`` (which nulls the
+    global) then ``delobj(savechain)``, which unhides / newsyms the
+    square it lay on; the ball then loses its slot but PERSISTS (C's
+    own comment: "the chain is gone but the no longer attached ball
+    persists") and stays where it lies.
+
+    The two slot bits are cleared on the objects themselves: the port's
+    ``worn.setworn(mon, None, mask)`` scan walks ``mon.inventory``
+    (which reads no cycle here) and the pair lies on the FLOOR, so the
+    scan would find nothing to clear -- C's worn[] table holds the
+    pointers directly (worn.c 32-33).
+    """
+    chain = ball.current_chain(world)
+    you(mon).uchain = None
+    if chain is not None:
+        chain.owornmask &= ~W_CHAIN
+        delobj(world, chain.id)
+    ball_obj = ball.current_ball(world)
+    you(mon).uball = None
+    if ball_obj is not None:
+        ball_obj.owornmask &= ~W_BALL
 
 
 def _seffect_charging(world: World, mon: Monster, scroll: Item, rng) -> List[Event]:

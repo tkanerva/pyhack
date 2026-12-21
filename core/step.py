@@ -45,6 +45,7 @@ from .commands import (
     ZapCommand,
 )
 from .detect import autosearch, dosearch
+from .ball import drag_ball, move_bc, punished
 from .doors import close_door, open_door
 from .drop import doddrop
 from .energy import tick_energy
@@ -496,6 +497,13 @@ def _do_move(world: World, actor_id: str, dx: int, dy: int, rng) -> List[Event]:
         # around them until the monmove.c port (see core.doors)
         return []
     target = world.monster_at(dest)
+    drag = None
+    if actor.is_hero and punished(world):
+        # C: hack.c 2860-2864 -- the ball and chain move with the hero (the
+        # drag rules of core.ball.drag_ball); a refused drag ends the move
+        drag_events, drag = drag_ball(world, dest[0], dest[1], rng)
+        if not drag.keep_going:
+            return drag_events
     if target is not None:
         # bumping a monster attacks it (NetHack behaviour)
         return _melee_combat(world, actor_id, target.id, rng)
@@ -512,6 +520,12 @@ def _do_move(world: World, actor_id: str, dx: int, dy: int, rng) -> List[Event]:
         if steed is not None:
             steed.pos = dest
             move_events += exercise_steed(world, rng)
+        if drag is not None:
+            # C: hack.c 2976-2977 + 2984-2987 -- put the ball and chain
+            # back down (move_bc(0, ...)) and, when the drag cost time,
+            # nomul(-2) "dragging an iron ball" (the ledger row)
+            # SKIP: hack.c 2984-2987 — needs movement-multipliers — the nomul(-2) "dragging an iron ball" delay of a cause_delay drag
+            move_bc(world, 0, drag.control, drag.ball, drag.chain)
     # check_traps is an EFFECT-YIELDING PRODUCER (PLAN-TRAP-PURE.md):
     # the driver applies its batches before the move's hooks read the
     # world

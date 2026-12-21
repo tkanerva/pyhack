@@ -69,7 +69,7 @@ from __future__ import annotations
 from typing import Callable, Dict, List, Optional, Tuple
 
 from .events import Event, MessageEvent
-from . import invent, mkobj, wield
+from . import ball, invent, mkobj, wield
 from .mondata import touch_petrifies
 from .monst import LOW_PM, MONS, NUMMONS
 from .objects import (
@@ -335,8 +335,12 @@ def dropz(world: World, mon: Monster, item: Item, rng=None) -> List[Event]:
     if flooreffects(world, item, x, y, "drop"):
         return []  # C: `if (flooreffects(...)) return;` -- the item is gone
     mkobj.place_object(world, item, (x, y), mon.lev, rng)
+    events: List[Event] = []
+    if ball.punished(world) and ball.current_ball(world) is item:
+        # C: do.c 833-834 -- a dropped iron ball pulls the hero after it
+        events += ball.drop_ball(world, x, y)
     invent.stackobj(world, item)  # C: the floor pile merge (the id may go)
-    return []
+    return events
 
 
 # ------------------------------------------------------------

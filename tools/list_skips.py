@@ -229,6 +229,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     shopkeeper-catch shortsighted silver-haters sink sleep-duration slime
     sling snuff-candle sokoban sound sound-effect sound-effects
     special-levels special-rooms special-stock speed-system spell-skill splitting
+    spot-effects
     stamina stashed-gold statue-trap steed stoning strategy
     stun summoning swallow swallowed-hero swallowed-monster telekinesis
     teleport teleport-traps throne-loot throw-food thrown-axe thrwmm

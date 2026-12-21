@@ -1708,6 +1708,30 @@ class You:
     # C: u.ugallop (you.h 495) -- turns the steed will run after being
     # kicked (core.steed.kick_steed: rn1(20, 30); cleared on dismount)
     ugallop: int = 0
+    # C: the punishment ball & chain (src/ball.c).  uball / uchain are
+    # C's GLOBAL pointers (you.h 508-509): the port holds the two
+    # objects' ids in the World.items registry.  C's ``Punished`` macro
+    # is ``uball != 0`` -- core.ball.punished reads these ids.  The
+    # objects themselves live where C puts them: on the FLOOR under the
+    # hero once placebc() runs (ball.c 120-144), in the pack while the
+    # hero carries / wields the ball.  The W_BALL / W_CHAIN worn bits
+    # still mark the two slots (C: the worn[] table, worn.c 32-33); the
+    # ids are the globals C keeps beside them.  Written by
+    # core.scrolls.punish / unpunish and core.ball (Wave 203).
+    uball: Optional[str] = None
+    uchain: Optional[str] = None
+    # C: u.bc_order (you.h 436) -- the stacking of the pair while the
+    # hero is blind: BCPOS_DIFFER / BCPOS_CHAIN / BCPOS_BALL
+    # (core.ball's constants; the disabled-blind value 0 is
+    # BCPOS_DIFFER too).
+    bc_order: int = 0
+    # C: u.bc_felt (you.h 438) -- which of the pair the blind hero
+    # currently feels, the BC_BALL / BC_CHAIN bits of core.ball.
+    bc_felt: int = 0
+    # C: u.bglyph / u.cglyph (you.h 434-435) -- the glyphs that lay
+    # under the ball / chain when the blind hero felt them.
+    bglyph: int = 0
+    cglyph: int = 0
 
 
 @dataclass
@@ -2115,6 +2139,13 @@ class World:
     # set_uasmon refresh; the port calls set_uasmon at the write sites,
     # so the counter is parity bookkeeping (and a test observable).
     were_changes: int = 0
+    # C: ball.c 17's file-static ``bcrestriction`` -- the "the ball and
+    # chain are in a restricted state" pin the covet / placebc calls
+    # carry (core.ball's check_restriction, ball.c 180-189).  0 = free
+    # (C's zeroed static); a nonzero value is the pin rnd(400) minted by
+    # unplacebc_and_covet_placebc.  The port keeps it on the World (the
+    # all-state-in-the-World rule).
+    bcrestriction: int = 0
     # the game's birth time in epoch seconds (C: ubirthday, the hero's
     # birth time): antholemon() reads % 3 of it for the per-level ant
     # species (same species on a level, different ones between levels

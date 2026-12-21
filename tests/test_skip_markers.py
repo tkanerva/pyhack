@@ -86,7 +86,7 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1743), tokens=%d (pinned 427), malformed=%d" % (
+    facts = "rows=%d (pinned 1776), tokens=%d (pinned 428), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -413,7 +413,18 @@ def test_the_ledger_size_is_pinned():
     # drop, sokoban_guilt, float_down, and the steed_vs_stealth prop-system
     # row at polyself.c), all STANDING tokens (the TOKEN count stays 427).
     # Rows 1743 + 18 = 1761.
-    assert len(skips) == 1761 and len(tokens) == 427 and bad == [], facts
+    # Wave 203 (the ball & chain: core/ball.py, the ball.c port + the
+    # punish / unpunish / drag_ball / drop_ball wiring) OPENED 15 rows --
+    # the 14 in the new core/ball.py (half-damage, the two swallow arms,
+    # the three maybe_unhide_at arms, the nomul(0), the jerk-back arm
+    # (hmon), the drop_ball trap / region / spoteffects tails, the two
+    # exercise arms) and the hack.c 2984-2987 nomul(-2) in core/step.py --
+    # with ONE NEW token (`spot-effects`: drop_ball's spoteffects tail) and
+    # CLOSED ZERO (the ball-chain rows it narrows stayed rows: the
+    # read.c 3019-3063 punish rows became `punishment-ball` rows and the
+    # read.c 1599-1604 unpunish rows became `utrap-type` ones).
+    # Rows 1761 + 15 = 1776, tokens 427 -> 428 (`spot-effects`).
+    assert len(skips) == 1776 and len(tokens) == 428 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

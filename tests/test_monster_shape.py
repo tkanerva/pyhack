@@ -135,6 +135,12 @@ YOU_FIELDS = [
     "usteed",  # C: u.usteed (the riding wave, steed.c)
     "urideturns",  # C: u.urideturns (the riding wave, steed.c 386-398)
     "ugallop",  # C: u.ugallop (the riding wave, steed.c 448)
+    "uball",  # C: uball -- the punishment ball's id (ball.c, Wave 203)
+    "uchain",  # C: uchain -- the punishment chain's id (ball.c, Wave 203)
+    "bc_order",  # C: u.bc_order -- the blind ball & chain stacking
+    "bc_felt",  # C: u.bc_felt -- what the blind hero feels
+    "bglyph",  # C: u.bglyph -- the glyph under the felt ball
+    "cglyph",  # C: u.cglyph -- the glyph under the felt chain
 ]
 
 GROUPS = {

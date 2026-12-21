@@ -35,6 +35,7 @@ from dataclasses import replace
 from typing import Iterable, List, Optional
 
 from .events import Event, GameOverEvent, LevelChangeEvent, MessageEvent
+from .ball import placebc, punished, unplacebc
 from .hacklib import is_stuck
 from .types import (
     DLevel,
@@ -258,6 +259,10 @@ def goto_level(world: World, target, at_stairs: bool, rng) -> List[Event]:
     from .monmove import update_mlstmv  # local import: cycle (monmove <- stairs)
 
     update_mlstmv(world)
+    if punished(world):
+        # C: do.c 1624 -- the ball and chain come off the map before the
+        # level is saved (they are placed again on arrival, 1820-1821)
+        unplacebc(world)
     world.levels[old_lev] = world.map  # C: savelev
     # C sets u.uz BEFORE it makes the level (`u.uz.dlevel = newlevel...`
     # then the getlev()-fails-so-mklev() path), which matters because the
@@ -344,6 +349,11 @@ def goto_level(world: World, target, at_stairs: bool, rng) -> List[Event]:
     mon = _monster_at(world, world.hero.pos)
     if mon is not None:
         _u_collide_m(world, mon, rng)
+
+    if punished(world):
+        # C: do.c 1820-1821 -- the ball and chain are put back down on
+        # the new level (they were unplaced by the level change)
+        placebc(world)
 
     # C: vision_reset() + docrt() (the full recalc)
     vision_reset(world)
