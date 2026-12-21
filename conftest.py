@@ -78,6 +78,16 @@ YOU_FIELDS = (
     "bc_felt",  # C: u.bc_felt -- what the blind hero feels
     "bglyph",  # C: u.bglyph -- the glyph under the felt ball
     "cglyph",  # C: u.cglyph -- the glyph under the felt chain
+    # ---- the attribute-modification state (src/attrib.c, Wave 205) ----
+    "amax",  # C: u.amax.a[] -- the peak of each characteristic
+    "aexe",  # C: u.aexe.a[] -- the exercise accumulation
+    "atemp",  # C: u.atemp.a[] -- the temporary adjustment
+    "atime",  # C: u.atime.a[] -- its countdown
+    "uhppeak",  # C: u.uhppeak -- the highest max HP reached
+    "uluck",  # C: u.uluck -- the luck counter
+    "moreluck",  # C: u.moreluck -- the luckstone bonus
+    "ualign_record",  # C: u.ualign.record -- the alignment record
+    "ualign_abuse",  # C: u.ualign.abuse -- the abuse counter
 )
 
 

@@ -75,6 +75,22 @@ The port is at 4236 green + 64 skipped, 1743 SKIP rows over 427
 tokens.  Group 6's missing file is CLOSED; groups 3, 4, 5 and group
 7's `steed.c` remain open -- see HANDOFF.md §5's groups 3-8 queue.
 
+**Update (Wave 205):** group 3's `attrib.c` LANDED --
+`core/attrib.py` (the attribute system: `adjattrib`, `acurr` /
+`acurrstr` / `extremeattr`, `gainstr` / `losestr` / `poison_strdmg` /
+`poisontell`, `change_luck` / `stone_luck` / `set_moreluck`,
+`restore_attrib`, `exercise` / `exerper` / `exerchk`, `redist_attr` /
+`vary_init_attr`, `minuhpmax` / `setuhpmax` / `adjuhploss`, `adjalign`)
++ the `You` attribute arrays (`amax` / `aexe` / `atemp` / `atime`,
+`uhppeak`, `uluck`, `moreluck`, `ualign_record`, `ualign_abuse`) +
+`World.next_attrib_check`, the `step()` exerchk hook, the hunger
+`atemp[A_STR]` write, `rules.current_ability` -> `attrib.acurr`, and
+the mcastu `mcast_weaken_you` / `touch_of_death` arms.  The `attrib`
+token retired.  The port is at 4449 green + 64 skipped, 1825 SKIP rows
+over 428 tokens.  Group 3's remaining files are `u_init.c` and
+`botl.c`; the 26 `exercise` call-site rows wait for their suites'
+draw-stream re-grounding -- see HANDOFF.md §4's groups 3-8 queue.
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by

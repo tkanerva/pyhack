@@ -1737,6 +1737,34 @@ class You:
     # under the ball / chain when the blind hero felt them.
     bglyph: int = 0
     cglyph: int = 0
+    # ---- the attribute-modification state (src/attrib.c, Wave 205) ----
+    # C: u.amax.a[] -- the PEAK value each characteristic has reached
+    # (adjattrib's max-tracking: a loss that pushes the base below the
+    # race minimum eats the peak instead).  The six defaults are the
+    # demo hero's base values (ustr 12, uint 15, uwis 12, udex 12,
+    # ucon 12, ucha 12) in C's A_STR..A_CHA order (init_attr sets
+    # ABASE == AMAX).
+    amax: List[int] = field(default_factory=lambda: [12, 15, 12, 12, 12, 12])
+    # C: u.aexe.a[] -- the exercise / abuse accumulation (core.attrib's
+    # exercise / exerper / exerchk "law of diminishing returns").
+    aexe: List[int] = field(default_factory=lambda: [0] * 6)
+    # C: u.atemp.a[] -- the TEMPORARY adjustment (hunger's -1 STR while
+    # WEAK, wounded legs' -1 DEX); acurr() sums ABON + ATEMP + ABASE.
+    atemp: List[int] = field(default_factory=lambda: [0] * 6)
+    # C: u.atime.a[] -- the countdown of a temporary adjustment
+    # (core.attrib.restore_attrib; 0 = none).
+    atime: List[int] = field(default_factory=lambda: [0] * 6)
+    # C: u.uhppeak -- the highest max HP ever reached (setuhpmax).
+    uhppeak: int = 0
+    # C: u.uluck / u.moreluck -- the luck counter and the luckstone
+    # bonus (the Luck macro is their sum: core.attrib.luck).
+    uluck: int = 0
+    moreluck: int = 0
+    # C: u.ualign.record / u.ualign.abuse -- the alignment record and
+    # the abuse counter (core.attrib.adjalign; the archetype
+    # u.ualign.type is World.hero_align).
+    ualign_record: int = 0
+    ualign_abuse: int = 0
 
 
 @dataclass
@@ -2217,6 +2245,10 @@ class World:
     # aligned monster is hostile (PLAN-MAKEMON.md divergence 1);
     # peace_minded() reads it.
     hero_align: int = A_NEUTRAL
+    # C: svc.context.next_attrib_check (allmain.c 793: the "arbitrary
+    # first setting" 600L) -- the move number of the next exerchk
+    # attribute test; core.attrib.exerchk bumps it by rn1(200, 800).
+    next_attrib_check: int = 600
     # C: worm.c 77-79's wheads[] / wtails[] / wgrowtime[] -- the
     # long-worm segment registry, one slot per wormno (index 0 unused,
     # as in C).  The C arrays are file-level statics the comment at

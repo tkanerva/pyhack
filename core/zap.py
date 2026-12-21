@@ -1327,7 +1327,7 @@ def zhitu(
       hero's DEATH resistance was tested in the switch, and the other
       types' damage only arrives unresisted.
 
-    SKIP: zap.c 4431 — needs exercise — the ``exercise(A_STR, FALSE)`` call of the magic-missile arm (the lightning arm's 4533 and the acid arm's 4550 are the same call)
+    SKIP: zap.c 4431 — needs exercise — the ``exercise(A_STR, FALSE)`` call of the magic-missile arm (core.attrib is in the tree, Wave 205; the call site waits for the test re-grounding)
     SKIP: zap.c 4441 — needs ugolemeffects — the fire arm's ``ugolemeffects(AD_FIRE, orig_dam)`` (the cold / lightning arms 4460 / 4530 are the same call)
     SKIP: zap.c 4446 — needs burn-away-slime — ``burn_away_slime()`` in the fire arm
     SKIP: zap.c 4426 — needs display — the ``shieldeff(sx, sy)`` flash (the shielded arms 4438, 4457, 4470, 4508, 4512, 4527)

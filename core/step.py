@@ -47,6 +47,7 @@ from .commands import (
 )
 from .detect import autosearch, dosearch
 from .ball import drag_ball, move_bc, punished
+from .attrib import exerchk
 from .teleport import dotele
 from .doors import close_door, open_door
 from .drop import doddrop
@@ -195,6 +196,12 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
     # round -- it runs while fainted / asleep too, that is how a
     # faint deepens into starvation)
     events += tick_hunger(world, "player", rng)
+    # C: exerchk() from the per-turn block (allmain.c 357, after the
+    # gethungry at 355): the attribute-exercise accumulation (exerper)
+    # and the every-800-1000-move attribute test (core.attrib, Wave
+    # 205).  Draw-free while no exercise has accumulated and the
+    # status checks are quiet.
+    events += exerchk(world, rng)
     # C: the moveloop clears u.umoved before the next command is read
     # (allmain.c 514); regen_hp above has just read the finished turn's
     # value (the encumbrance gate at allmain.c 636)

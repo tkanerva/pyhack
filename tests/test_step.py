@@ -80,6 +80,24 @@ from conftest import (
 )
 
 
+class _LowRng:
+    """An every-draw stand-in answering the LOW end of the range.
+
+    The Wave-205 ``exerchk`` hook adds a periodic rn2(19) draw to the
+    per-turn upkeep, so a long step loop is no longer a fixed-length
+    SeqRng stream; a stand-in that always answers the low end keeps the
+    pin (every roll hits) valid."""
+
+    def randint(self, a, b):
+        return a
+
+    def choice(self, seq):
+        return seq[0]
+
+    def rn2(self, x):
+        return 0
+
+
 def test_cannot_move_into_wall():
     """C: ``test_move`` refuses an ``IS_OBSTRUCTED`` target (hack.c
     1011, 1048-1072) -- and with ``flags.mention_walls`` OFF, which is
@@ -628,12 +646,15 @@ def test_step_regenerates_a_hurt_hero():
 
     Regression pin: the per-turn upkeep ticked the statuses, Pw, the
     rings and the hunger but NEVER the hero's hit points, so a hurt
-    hero healed nothing at all (not even after 200 turns).  ``SeqRng(0)``
-    makes every roll hit (0 < 13): one hp a turn."""
+    hero healed nothing at all (not even after 200 turns).  A
+    zero-answering rng makes every roll hit (0 < 13): one hp a turn.
+    (Wave 205: the per-turn ``exerchk`` adds an rn2(19) draw every
+    tenth move -- the stream is no longer a pure ``regen_hp`` stream,
+    so the stand-in answers EVERY draw at the low end.)"""
     w = make_world(hero=make_hero(hp=25))
     w.hero.hp = 5
     for _ in range(20):
-        step(w, WaitCommand(), SeqRng(0))
+        step(w, WaitCommand(), _LowRng())
     assert w.hero.hp == 25  # capped at max_hp
 
 

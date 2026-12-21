@@ -158,6 +158,11 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # the `mcastu.c 1006 -- needs mcastu` row's buzzmu call; the
     # token left KNOWN_NEED_TOKENS in the same commit)
     "mcastu": "core/mcastu.py (choose_monster_spell / castmu / mcast_spell / buzzmu) + core/mhitu.py (the AT_MAGC arm)",
+    # the attribute system (Wave 205: core/attrib.py -- the attrib.c port --
+    # closed the two last `attrib` rows, mcastu's mcast_weaken_you
+    # losestr and touch_of_death's drain, so the token left
+    # KNOWN_NEED_TOKENS in the same commit)
+    "attrib": "core/attrib.py (adjattrib / acurr / exercise / exerchk / losestr / setuhpmax / adjuhploss)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -172,7 +177,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     adtyp-arms after-shk-move aggravate air-levels airlevel+steed alignment altar-wrath
     altars amnesia annoyance-throttle appearance appeasement
     apply-branches archon artifact artifact-dmgval artifact-immovable artifacts
-    attrib attack-checks attack-substitution attack-table autounlock b-trapped ball-chain
+    attack-checks attack-substitution attack-table autounlock b-trapped ball-chain
     bear-traps beg beliefs bhit bhitpos bill-sentinel
     blessings blind-feedback blind-variant blood-not-gold bones boomerang
     beginner-option boulders boundary-grace box-knowledge breathing bulky-armor buried-obj burn-away-slime burning

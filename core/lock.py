@@ -287,7 +287,7 @@ def _picklock(
             # C: if (gx.xlock.usedtime++ >= 50 || nohands(...))
             mdata = hero.mdata
             if usedtime >= 50 or (mdata is not None and nohands(mdata)):
-                # SKIP: lock.c 94 — needs exercise — C's exercise(A_DEX, TRUE) ("even if you don't succeed")
+                # SKIP: lock.c 94 — needs exercise — C's exercise(A_DEX, TRUE) ("even if you don't succeed") -- core.attrib is in the tree (Wave 205); the call site waits for the test re-grounding
                 ev.append(MessageEvent(f"You give up your attempt at {action}."))
                 return ev
             usedtime += 1

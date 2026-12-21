@@ -5,6 +5,62 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 205: the attribute system -- `core/attrib.py` (the attrib.c port) + the per-turn exerchk hook (4449 green + 64 skipped)
+
+**Why:** PLAN-SKELETON.md's group 3 ("Player & attributes") had no
+attribute module: the six characteristics were fixed fields with a
+computed ring bonus (`rules.current_ability`), `exercise()` was a
+ledger token on 26 rows across kick / lock / throw / zap / ball /
+steed, and `attrib.c` had none of its 34 functions.
+
+**What landed:**
+
+- **`core/attrib.py` (new)** -- the attrib.c port: constants (`A_STR`
+  .. `A_CHA`, `AVAL`, `LUCK*`, `ATTRMIN` 3 / `ATTRMAX` 18 -- the human
+  race row), the `abase` / `amax` / `aexe` / `atemp` / `atime` /
+  `abon` accessors, `acurr` (ABON + ATEMP + ABASE with C's special
+  cases: gauntlets of power pin STR 125, a dunce cap pins Int / Wis 6,
+  the nymph / amorous-demon CHA 18), `acurrstr`, `extremeattr`,
+  `adjattrib` (the one adjuster: the peak/heap bookkeeping, the
+  messages, the AEXE reset, `encumber_msg`), `gainstr`, `losestr`
+  (the below-minimum HP damage loop + `setuhpmax`), `poison_strdmg`,
+  `poisontell`, `change_luck` / `stone_luck` / `set_moreluck` / `luck`,
+  `restore_attrib`, `exercise` / `exerper` / `exerchk` (C's law of
+  diminishing returns), `redist_attr`, `vary_init_attr`, `minuhpmax`,
+  `setuhpmax`, `adjuhploss`, `adjalign` + `alignlim`.
+- **State (You)**: `amax` / `aexe` / `atemp` / `atime` (the four
+  attribute arrays), `uhppeak`, `uluck`, `moreluck`, `ualign_record`,
+  `ualign_abuse`; **World**: `next_attrib_check` (C allmain.c 793's
+  600).  `You.uhppeak` is initialised by `experience.init_experience`
+  (C u_init.c 996).
+- **Wiring**: `core.step` calls `exerchk(world, rng)` in the per-turn
+  block (C allmain.c 357, after gethungry); `core.rules.current_ability`
+  delegates to `attrib.acurr` (now sums `atemp` too); `core.hunger`'s
+  WEAK state sets `atemp[A_STR] = -1` (C eat.c 3456-3471 -- the
+  hunger module's old "no ability base/temp split" note is retired);
+  `core.mcastu`'s `mcast_weaken_you` calls `losestr` and
+  `touch_of_death` is ported (`_touch_of_death`: the drain,
+  `setuhpmax` / `adjuhploss`, the polymorph and the death arms).
+- **Ledger**: the `attrib` token RETIRED (its last two rows -- the
+  mcastu ones -- closed; moved to `LANDED_SYSTEMS`); 14 new `attrib.c`
+  rows opened (`roles` x10, `artifacts` x2, `alignment`, `poison`);
+  rows 1813 -> 1825, tokens 429 -> 428.
+- **`tests/test_attrib.py`** (new): 41 pins over the ported functions
+  and the step wiring; two existing pins re-grounded for the new
+  per-turn draw stream (`test_step_regenerates_a_hurt_hero` -> an
+  every-draw `_LowRng`; SeqRng streams unchanged elsewhere).
+- **Deferred** (named rows): the role / race ability tables
+  (`role_abil` / `check_innate_abil` / `innately` / `is_innate` /
+  `from_what` / `adjabil` / `postadjabil` -- `roles`), the role-table
+  initialisers (`rnd_attr` / `init_attr` / `init_attr_role_redist`),
+  `poisoned` (`poison`), `uchangealign` (`alignment`), the OGRESMASHER
+  arms (`artifacts`).
+- **Left open on purpose**: the 26 `exercise` call-site rows (kick /
+  lock / throw / zap / ball / steed).  Each adds an `rn2(19)` draw to
+  a pinned SeqRng stream (about 20 tests need re-grounding); the
+  machinery is in the tree and the next wave wires them one system at
+  a time.
+
 ## Wave 204: the hero teleport half -- `core/teleport.py` (the teleport.c hero port) + the wiring (4345 green + 64 skipped)
 
 **Why:** PLAN-SKELETON.md's group 4 ("Movement & navigation") still

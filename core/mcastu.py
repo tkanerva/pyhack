@@ -267,6 +267,11 @@ def _rn2(rng, n: int) -> int:
     return rng.randint(0, n - 1)
 
 
+def _rnd(rng, n: int) -> int:
+    """C ``rnd(n)``: a roll in 1..n."""
+    return _rn2(rng, n) + 1
+
+
 def _dice(rng, n: int, x: int) -> int:
     """C ``d(n, x)``: the sum of ``n`` dice of ``x`` sides."""
     if n <= 0 or x <= 0:
@@ -636,7 +641,6 @@ def mcast_spell(
     SKIP: mcastu.c 420-447 — needs summoning — ``mcast_summon_mons`` (nasty() is unported)
     SKIP: mcastu.c 826-830 — needs aggravate — the AGGRAVATION ``aggravate()`` call
     SKIP: mcastu.c 831-835 — needs cursed-items — the CURSE_ITEMS ``rndcurse()`` call
-    SKIP: mcastu.c 465-487 — needs attrib — ``mcast_weaken_you``'s losestr (attrib.c)
     SKIP: mcastu.c 489-501 — needs invisibility — ``mcast_disappear`` (no minvis field)
     SKIP: mcastu.c 852-855 — needs mspeed — ``mon_adjust_speed(mtmp, 1, 0)``
     SKIP: mcastu.c 644-726 — needs monster-spawn — ``mcast_insects`` (mkclass / enexto / makemon / monster_census)
@@ -664,6 +668,7 @@ def mcast_spell(
         yield from _mcast_destroy_armor(world, rng)
         dmg = 0
     elif spellnum == MCAST_WEAKEN_YOU:
+        yield from _mcast_weaken_you(world, mon, rng)
         dmg = 0
     elif spellnum == MCAST_DISAPPEAR:
         dmg = 0
@@ -893,12 +898,9 @@ def _mcast_destroy_armor(world: "World", rng):
 def _mcast_death_touch(world: "World", mon: "Monster", rng):
     """C: mcastu.c#mcast_death_touch (388-408) -- the touch of death.
 
-    The live half is the nonliving / demon immunity and the
-    Antimagic / rn2(m_lev) gates; the actual drain is
-    ``touch_of_death``'s -- attrib.c's minuhpmax / setuhpmax /
-    adjuhploss machinery, the SKIP row below.
-
-    SKIP: mcastu.c 322-354 — needs attrib — ``touch_of_death``'s drain (minuhpmax / setuhpmax / adjuhploss)
+    The gates are the nonliving / demon immunity and the Antimagic /
+    rn2(m_lev) roll; the drain itself is ``_touch_of_death`` (mcastu.c
+    322-354).
     """
     from .mondata import is_demon, nonliving
 
@@ -911,12 +913,92 @@ def _mcast_death_touch(world: "World", mon: "Monster", rng):
         if is_hallucinating(hero):
             yield [MessageEvent("You have an out of body experience.")]
         else:
-            yield [MessageEvent("You feel drained...")]
+            yield from _touch_of_death(world, mon, rng)
         yield [SeenResEvent(mask=M_SEEN_MAGR, learn=False)]
         return
     if _hero_has(world, Prop.ANTIMAGIC):
         yield [SeenResEvent(mask=M_SEEN_MAGR, learn=True)]
     yield [MessageEvent("Lucky for you, it didn't work!")]
+
+
+def _touch_of_death(world: "World", mon: "Monster", rng):
+    """C: mcastu.c#touch_of_death (322-354) -- the touch-of-death drain.
+
+    ``dmg = 50 + d(8, 6)``, ``drain = dmg / 2``: a polymorphed hero drops
+    to 0 (rehumanize); a hero whose max HP is at or below ``drain``
+    dies; otherwise the max HP drops by ``drain`` (floored at
+    ``minuhpmax(3)``), the pending loss is adjusted (``adjuhploss``)
+    and then applied (C's losehp).
+
+    The hp change goes through ``rules.apply_damage`` directly (C's
+    losehp lives inside the function) -- the DamageEvent it returns is
+    already applied, so only the other events ride the yield
+    (``run_effects`` would apply a yielded DamageEvent a second time).
+    """
+    from .attrib import adjuhploss, minuhpmax, setuhpmax
+    from .events import DamageEvent
+    from .rules import apply_damage, is_polymorphed
+
+    hero = world.hero
+    yield [MessageEvent("You feel drained...")]
+    dmg = 50 + _dice(rng, 8, 6)
+    drain = dmg // 2
+    kbuf = "the touch of death"
+    if is_polymorphed(hero):
+        # C: u.mh = 0; rehumanize() -- fatal iff Unchanging
+        hero.hp = 0
+        from .polymorph import rehumanize
+
+        yield rehumanize(world, hero.id)
+        return
+    if drain >= hero.max_hp:
+        # C: done(DIED) -- the death bookkeeping is apply_damage's
+        yield [
+            e
+            for e in apply_damage(
+                world, hero.id, hero.hp, DamageType.DEATH, kbuf, message=False
+            )
+            if not isinstance(e, DamageEvent)
+        ]
+        return
+    olduhp = hero.hp
+    uhpmin = minuhpmax(hero, 3)
+    setuhpmax(world, hero, max(hero.max_hp - drain, uhpmin), False)
+    dmg = adjuhploss(world, hero, dmg, olduhp)
+    yield [
+        e
+        for e in apply_damage(
+            world, hero.id, dmg, DamageType.DEATH, kbuf, message=False
+        )
+        if not isinstance(e, DamageEvent)
+    ]
+
+
+def _mcast_weaken_you(world: "World", mon: "Monster", rng):
+    """C: mcastu.c#mcast_weaken_you (465-487) -- the weakening spell.
+
+    Antimagic shields it; otherwise ``dmg = m_lev - 6`` (floored at 1,
+    halved by Half_spell_damage) and ``losestr(rnd(dmg), ...)`` (C:
+    attrib.c 220-270).  ``losestr`` applies its own hp damage through
+    ``rules.apply_damage`` (C's losehp sits inside losestr), so the
+    DamageEvent that returns is dropped from the yield.
+    """
+    from .attrib import losestr
+    from .events import DamageEvent
+
+    if _hero_has(world, Prop.ANTIMAGIC):
+        yield [SeenResEvent(mask=M_SEEN_MAGR, learn=True)]
+        yield [MessageEvent("You feel momentarily weakened.")]
+        return
+    yield [MessageEvent("You suddenly feel weaker!")]
+    dmg = mon.m_lev - 6
+    if dmg < 1:
+        dmg = 1
+    if _hero_has(world, Prop.HALF_SPDAM):
+        dmg = (dmg + 1) // 2
+    events = losestr(world, _rnd(rng, dmg), "strength loss", 0, rng)
+    yield [e for e in events if not isinstance(e, DamageEvent)]
+    yield [SeenResEvent(mask=M_SEEN_MAGR, learn=False)]
 
 
 # ------------------------------------------------------------

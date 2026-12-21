@@ -100,8 +100,6 @@ SKIP: ball.c 794-829 — needs hmon — drag_ball's jerk-back arm: the ball's HM
 SKIP: ball.c 900-931 — needs utrap-type — drop_ball's trapped-hero pull-out arm (the TT_* switch, set_wounded_legs, reset_utrap, fill_pit)
 SKIP: ball.c 935-946 — needs region — drop_ball's in_out_region gates on the hero's landing square
 SKIP: ball.c 963 — needs spot-effects — drop_ball's spoteffects(TRUE) after the pull
-SKIP: ball.c 1025 — needs exercise — drag_down's exercise(A_STR, FALSE) on the smack
-SKIP: ball.c 1032 — needs exercise — drag_down's exercise(A_STR, FALSE) on the drag
 """
 
 from __future__ import annotations
@@ -1005,14 +1003,14 @@ def drag_down(world: World, rng) -> List[Event]:
         if _rn2(rng, 2):
             events.append(MessageEvent("The iron ball smacks into you!"))
             events += _losehp(world, hero, _rnd(rng, 20), "iron ball collision", rng)
-            # C: exercise(A_STR, FALSE) -- ledger row (exercise)
+            # SKIP: ball.c 1025 — needs exercise — drag_down's exercise(A_STR, FALSE) on the smack (core.attrib exists, Wave 205; the call site waits for the test re-grounding)
             dragchance -= 2
         if dragchance >= _rnd(rng, 6):
             events.append(MessageEvent("The iron ball drags you downstairs!"))
             events += _losehp(
                 world, hero, _rnd(rng, 3), "dragged downstairs by an iron ball", rng
             )
-            # C: exercise(A_STR, FALSE) -- ledger row (exercise)
+            # SKIP: ball.c 1032 — needs exercise — drag_down's exercise(A_STR, FALSE) on the drag
             events += litter(world, rng)
     return events
 

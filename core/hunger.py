@@ -71,9 +71,10 @@ Simplifications (documented, not bugs):
   fruit / rations; the fprefx subset is the FOOD_RATION and
   TRIPE_RATION cases + the give_feedback default (the ration
   "bland." line included)
-- the ATEMP(A_STR) weak penalty is dropped (no ability base/temp
-  split yet, PLAN-HUNGER.md 5.1); the WEAK state is tracked and
-  messaged
+- the ATEMP(A_STR) weak penalty is the C one (Wave 205): entering
+  WEAK sets ``You.atemp[A_STR] = -1``, leaving it clears it -- the
+  value ``core.attrib.acurr`` sums (the old "no ability base/temp
+  split" note is obsolete); the WEAK state is tracked and messaged
 - no EProtection extrinsics in the ring cases (the +0-ring-of-
   protection "only source" clause is dropped; the ported test is
   `spe != 0 or not oc_charged`), no deafness (the faint's HDeaf half),
@@ -226,10 +227,16 @@ def newuhs(world: World, actor_id: str, incr: bool, rng) -> List[Event]:
             return events
 
     if newhs != you(mon).uhs:
-        # C: ATEMP(A_STR) = -1 entering WEAK / 0 leaving it -- no
-        # ability base/temp split in pyhack yet (PLAN-HUNGER.md 5.1);
-        # the state change is tracked and messaged, the STR effect
-        # deferred
+        # C eat.c 3456-3471: the ATEMP(A_STR) switch -- entering WEAK or
+        # worse sets the temporary -1 STR penalty (it overrides
+        # Fixed_abil), leaving it clears it (the ring-of-sustain-ability
+        # abuse C's comment describes).  core.attrib.acurr reads it.
+        from .attrib import A_STR
+
+        if newhs >= HungerState.WEAK and you(mon).uhs < HungerState.WEAK:
+            you(mon).atemp[A_STR] = -1
+        elif newhs < HungerState.WEAK and you(mon).uhs >= HungerState.WEAK:
+            you(mon).atemp[A_STR] = 0
         if newhs == HungerState.HUNGRY:
             if not incr:
                 text = "You only feel hungry now."

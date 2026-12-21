@@ -92,7 +92,7 @@ def test_the_ledger_size_is_pinned():
     # 37 rows OPENED, all in core/teleport.py, one NEW token (`spells`,
     # the dotele teleport-away spell arm) and 36 with standing tokens:
     # 1776 -> 1813 rows, 428 -> 429 tokens.
-    facts = "rows=%d (pinned 1813), tokens=%d (pinned 429), malformed=%d" % (
+    facts = "rows=%d (pinned 1825), tokens=%d (pinned 428), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -430,7 +430,7 @@ def test_the_ledger_size_is_pinned():
     # read.c 3019-3063 punish rows became `punishment-ball` rows and the
     # read.c 1599-1604 unpunish rows became `utrap-type` ones).
     # Rows 1761 + 15 = 1776, tokens 427 -> 428 (`spot-effects`).
-    assert len(skips) == 1813 and len(tokens) == 429 and bad == [], facts
+    assert len(skips) == 1825 and len(tokens) == 428 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

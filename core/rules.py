@@ -50,7 +50,7 @@ from .hacklib import (
     is_stuck,
     is_stunned,
 )
-from .objects import FIRST_OBJECT, O, W_RING
+from .objects import FIRST_OBJECT
 from .types import (
     DamageType,
     Direction,
@@ -673,51 +673,31 @@ def regen_hp(world: World, rng) -> List[Event]:
 
 
 # ------------------------------------------------------------
-# Abilities (C: ACURR + the do_wear.c RIN_* adjust_attrib cases)
+# Abilities (C: ACURR -- the attrib.c acurr() port)
 # ------------------------------------------------------------
-
-# C: the ability a ring's adjust_attrib(A_*, spe) changes.  Only the
-# three do_wear.c cases exist; dexterity / wisdom / intelligence have no
-# ring in the C table.  Keyed by otyp: Item.otyp is a plain int (like
-# every otyp in the table-driven code), and the ObjType members below
-# are IntEnum values, so they key the dict as their numbering.
-_ABILITY_RING: Dict[int, str] = {
-    O.RIN_GAIN_STRENGTH: "str",
-    O.RIN_GAIN_CONSTITUTION: "con",
-    O.RIN_ADORNMENT: "cha",
-}
-
-# C: the base-ability field on the Monster (you.h uchain[]), per the
-# ``which`` key.
-_ABILITY_BASE = {
-    "str": "ustr",
-    "con": "ucon",
-    "dex": "udex",
-    "wis": "uwis",
-    "int": "uint",
-    "cha": "ucha",
-}
 
 
 def current_ability(mon: Monster, which: str) -> int:
-    """The actor's current value of the ability ``which`` (C: ACURR):
-    the base (ustr / ucon / udex / uwis / uint / ucha) plus the spe of
-    every WORN ability ring (RIN_GAIN_STRENGTH / RIN_GAIN_CONSTITUTION /
-    RIN_ADORNMENT).
+    """The actor's current value of the ability ``which`` (C: ACURR).
+
+    Thin string-keyed front door over ``core.attrib.acurr`` (the
+    attrib.c port): the base (ustr / ucon / udex / uwis / uint / ucha)
+    plus the worn ability rings' spe (the COMPUTED ABON) plus the
+    temporary atemp adjustment, with C's special cases (gauntlets of
+    power pin STR 125, a dunce cap pins Int / Wis 6, ...) and the
+    3..25 / 3..125 clamps.
 
     Computed on every query and never cached (the core.worn.uac style):
-    donning / doffing changes the worn mask (Item.owornmask) and the next
-    query agrees, so no per-ability bonus is stored.  ``which`` is one of
-    ``str`` / ``con`` / ``dex`` / ``wis`` / ``int`` / ``cha``.
+    donning / doffing changes the worn mask (Item.owornmask) and the
+    next query agrees, so no per-ability bonus is stored.  ``which`` is
+    one of ``str`` / ``con`` / ``dex`` / ``wis`` / ``int`` / ``cha``.
     """
-    which = which.lower()
-    if which not in _ABILITY_BASE:
+    from .attrib import ABILITY_INDEX, acurr
+
+    key = which.lower()
+    if key not in ABILITY_INDEX:
         raise ValueError(f"unknown ability: {which!r}")
-    value = getattr(you(mon), _ABILITY_BASE[which])
-    for it in mon.inventory:
-        if it.owornmask & W_RING and _ABILITY_RING.get(it.otyp) == which:
-            value += it.spe
-    return value
+    return acurr(mon, ABILITY_INDEX[key])
 
 
 def find_target_in_line(

@@ -298,6 +298,10 @@ def init_experience(world: World) -> None:
     """
     hero = world.hero
     you(hero).uhpinc[0] = max(1, 2 + _con_bonus(you(hero).ucon))
+    # C: u_init.c 996 -- `u.uhp = u.uhpmax = u.uhppeak = newhp();` -- the
+    # hero's hp peak starts at the starting max HP (core.attrib.setuhpmax
+    # keeps it up to date).
+    you(hero).uhppeak = hero.max_hp
 
 
 # ------------------------------------------------------------

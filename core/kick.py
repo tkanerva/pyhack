@@ -128,7 +128,7 @@ branch; every C span read against the clone, Wave 104):
     SKIP: dokick.c 65-66 -- needs hidden-monster -- seemimic on a M_AP_TYPE monster
     SKIP: dokick.c 68 -- needs caitiff -- check_caitiff
     SKIP: dokick.c 71-77 -- needs abuse-dog -- abuse_dog and the pet-flee branch (monflee, mflee = 0)
-    SKIP: dokick.c 88 -- needs exercise -- exercise(A_DEX, TRUE) on a good kick (PLAN-EXPERIENCE)
+    SKIP: dokick.c 88 -- needs exercise -- exercise(A_DEX, TRUE) on a good kick (core.attrib exists; the call site is Wave 206's)
     SKIP: dokick.c 90 -- needs artifact-dmgval -- dmg += specialdmg
     SKIP: dokick.c 93 -- needs udaminc -- u.udaminc (no increase-damage rings)
     SKIP: dokick.c 116 -- needs passive -- the kickdmg passive(mon, uarmf, TRUE, ...) counterattack
@@ -495,6 +495,8 @@ def kickdmg(world: World, mon: Monster, rng, clumsy: bool = False) -> List[Event
         dmg = _rnd(rng, dmg)
         # SKIP: dokick.c 82-86 -- needs martial -- the damage bonus
         # SKIP: dokick.c 88 -- needs exercise -- exercise(A_DEX, TRUE)
+        # (core.attrib landed in Wave 205; the call site waits for the
+        # draw-stream re-grounding of tests/test_kick.py)
     if boots is not None:
         dmg += boots.spe  # C: uarmf->spe (blessed / silver boots)
     # SKIP: dokick.c 93 -- needs udaminc -- u.udaminc

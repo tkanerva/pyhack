@@ -14,6 +14,26 @@ still bind.
 ## 2. Status
 
 
+**Wave 205 (THE ATTRIBUTE SYSTEM -- `core/attrib.py`, the attrib.c
+port): LANDED.**  `core/attrib.py` (new): `adjattrib`, `acurr` /
+`acurrstr` / `extremeattr` (ABON + ATEMP + ABASE; gauntlets / dunce
+cap / nymph-CHA special cases), `gainstr`, `losestr`, `poison_strdmg`,
+`poisontell`, `change_luck` / `stone_luck` / `set_moreluck` / `luck`,
+`restore_attrib`, `exercise` / `exerper` / `exerchk`, `redist_attr`,
+`vary_init_attr`, `minuhpmax` / `setuhpmax` / `adjuhploss`, `adjalign`
++ `alignlim`.  State: `You.amax` / `aexe` / `atemp` / `atime` /
+`uhppeak` / `uluck` / `moreluck` / `ualign_record` / `ualign_abuse` +
+`World.next_attrib_check` (600).  Wiring: `core.step` calls `exerchk`
+in the per-turn block (C allmain.c 357); `rules.current_ability` ->
+`attrib.acurr` (atemp included); `core.hunger`'s WEAK state sets
+`atemp[A_STR] = -1` (C eat.c 3456-3471); `core.mcastu`'s
+`mcast_weaken_you` (losestr) and `_touch_of_death` (minuhpmax /
+setuhpmax / adjuhploss) ported.  Ledger: the `attrib` token RETIRED
+(LANDED_SYSTEMS); 14 new `attrib.c` rows (`roles` x10, `artifacts`
+x2, `alignment`, `poison`); rows 1813 -> 1825, tokens 429 -> 428.
+`tests/test_attrib.py`: 41 pins.  Suite: 4345 -> **4449 green + 64
+skipped**; mypy / flake8 / black clean.
+
 **Wave 204 (THE HERO TELEPORT HALF -- `core/teleport.py`, the
 teleport.c hero port + the rewired callers): LANDED.**  The hero
 teleport functions: `noteleport_level` 30-47, `tele_restrict`
@@ -141,6 +161,29 @@ are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 205 (the attribute system: core/attrib.py + the exerchk hook)
+lessons**
+
+- **A new per-turn draw shifts EVERY pinned SeqRng stream.**  Hooking
+  `exerchk` into `step()` adds `rn2(19)` on every 10th move (the
+  hunger exercise), so a long `step` loop with a fixed `SeqRng` runs
+  out (`test_step_regenerates_a_hurt_hero` now uses an every-draw
+  `_LowRng`; the `exercise` call sites' own draws are why the 26
+  `exercise` rows are still open -- each needs its suite re-grounded).
+- **A generator's `yield` of an already-applied `DamageEvent` is
+  applied TWICE** (`run_effects` -> `process_events` -> `apply_damage`):
+  a producer that calls a direct mutator (`losestr` / `apply_damage`)
+  must yield `[e for e in events if not isinstance(e, DamageEvent)]`.
+- **`acurr(A_STR)` has NO 25 clamp** (C returns `max(tmp, 3)` for the
+  3..125 encoding); the other five clamp at 25.
+- **`u.uhppeak` starts at the starting max HP** (C u_init.c 996); the
+  port seeds it in `experience.init_experience` (a fixture that sets
+  `max_hp` by hand must set `uhppeak` too or `setuhpmax` records the
+  NEW value as the peak).
+- **`ALIGNLIM` is `10 + svm.moves / 200` in 5.0** (align.h 17), not
+  the 3.6 `10 + ulevel/3`; the port's `alignlim(world)` reads
+  `world.turn + 1`.
 
 **Wave 204 (the hero teleport half: core/teleport.py + the rewiring)
 lessons**
@@ -540,11 +583,14 @@ group 7's `core/minion.py` (Wave 200), group 6's `core/worm.py`
 `core/teleport.py`) are DONE; the rest of the group-by-group
 PLAN-SKELETON gap list, cheapest-first:
 
-1. **Group 3 -- `core/attrib.py` (34 fn) / `u_init.c` (17) /
-   `botl.c` (77)**: the attribute-exercise system (23 `needs
-   exercise` rows + the `needs attrib` rows from Waves 198-204);
-   `experience.newhp` is already there.  `botl.c` is the status-line
-   data model (the console draws it today).
+1. **Group 3 -- `core/attrib.py` DONE (Wave 205); NEXT: the 26
+   `exercise` call-site rows** (kick / lock / throw / zap / ball /
+   steed) -- each adds an `rn2(19)` to a pinned SeqRng stream, so one
+   suite per wave: wire `exercise(world, A_*, ..., rng)` at the site,
+   add the extra preset to that suite's streams, close the rows (the
+   token retires with the LAST row: move `exercise` to
+   LANDED_SYSTEMS + out of KNOWN_NEED_TOKENS).  THEN `u_init.c` (17)
+   / `botl.c` (77): the status-line data model.
 2. **Group 4's remaining file -- `core/getpos.py`** (22 fn -- the
    coordinate prompt; many `needs getpos` rows: the scrolls' blessed
    explosion centre, scrolltele's controlled destination, level_tele's
