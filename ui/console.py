@@ -117,7 +117,7 @@ ARROW_DIRECTIONS = {
 LIST_KEYS = 'iI)["=(*$'
 
 
-def _answer_key(line: str) -> str:
+def _answer_key(line: str, kind: str = "") -> str:
     """One typed answer as a key the shared questions understand (C:
     the keystroke getobj / getdir would have read).
 
@@ -125,10 +125,14 @@ def _answer_key(line: str) -> str:
     of the web's Escape key -- and an arrow's escape sequence is the
     getdir movement key it stands for.  Everything else is the key the
     player typed.
-    """
+
+    A coordinate answer (``ui.prompts.COORD``, C's getpos) keeps the
+    CASE: its keys are case-sensitive (``m``/``M``, ``o``/``O`` ...)."""
     text = line.strip()
     if not text or text == "\x1b" or text.lower() in ("esc", "escape"):
         return prompts.CANCEL
+    if kind == prompts.COORD:
+        return ARROW_DIRECTIONS.get(text.lower(), text)
     # a getdir key is typed in either case, as every selection letter is
     # (the arrow sequences are lower case, so this does not disturb them)
     return ARROW_DIRECTIONS.get(text.lower(), text.lower())
@@ -189,7 +193,7 @@ class _Console:
             line, self.typed = self.typed, ""
         else:
             line = input(prompt.text + " ")
-        return _answer_key(line)
+        return _answer_key(line, prompt.kind)
 
     def tell(self, text: str) -> None:
         _say(self.log, text)

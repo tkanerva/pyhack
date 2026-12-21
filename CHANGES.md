@@ -5,6 +5,45 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 216: the coordinate question -- the getpos prompt loop
+
+**Why:** the PLAN-SKELETON groups 3-8 queue head (HANDOFF §5 item 2):
+group 3 is complete and `core/getpos.py`'s data model landed (Wave
+211), so the `getpos.c 770-1167` cursor loop was the last `getpos` row
+of the file.  It lands as a pure step machine in core; the shared
+question ladder (`ui/prompts.py`) gains its third want, `COORD`.
+
+**What landed:**
+
+- `core/getpos.py`: `GetposResult` (C's `getpos` return value + the
+  `cc` it fills), `GetposStep` (one loop pass as data), `getpos_begin`
+  (getpos.c 841-854) and `getpos_key` (the loop, 859-1150): ESC's -1 /
+  (-10,-10) marker, the four `PICK_KEYS`' `LOOK_*` modes, the movement
+  keys through `truncate_to_map`, the run / rush prefix (`G` / `g` ->
+  the 8-square jump or the glyph-matching moveskip walk), `?` / ^R
+  redraw, `$` hilite toggle, `#` autodescribe, `"` view filter, `!`
+  menu toggle, `@` self, `*` moveskip, the twelve `GLOC_KEYS`
+  gather-list cycling, the terrain-symbol walk (`_matching_cmaps` /
+  `_find_matching_square`), the unknown-direction line and the
+  "Done." arm.  The loop's scratch lives on `GetposState`
+  (`gloc_lists` / `gloc_index` / `getloc_filter` / `getloc_usemenu` /
+  `getloc_moveskip` / `autodescribe` / `rushrun`).
+- `ui/prompts.py`: the `COORD` want, `CoordAsk`, `Question.coord`,
+  `StillOpen`, `_coord_prompt` ("Move cursor to %s: (x,y)" with the
+  movement + pick buttons), `_coord_answer`, `coordinate_question`
+  (getpos_begin's lines + the Question), `Reply.coord` and
+  `coordinate` (the `interview` of the loop for a Host).
+- `ui/console.py`: `_answer_key` keeps the CASE for a `COORD` prompt
+  (the getpos keys are case-sensitive: `m`/`M` ... `z`/`Z`).
+- **Ledger**: the `getpos.c 770-1167` row CLOSED -> **1816 rows**, 430
+  tokens (the `getpos` token still stands: the six caller rows).
+
+**Verification:** whole suite **4581 passed, 64 skipped**; mypy 391
+files clean; flake8 clean; black reformatted four files (re-checked);
+two mutation checks (`FAST_MOVE_DISTANCE` 8 -> 7 caught by the
+run-prefix pin; the ESC result -1 -> 0 caught by both the loop and the
+prompts pins).
+
 ## Wave 215: the Wave-214 verification fix-forward (the pytest tool is BACK)
 
 **Why:** `mypy_check__run_pytest` answered again after the three-session

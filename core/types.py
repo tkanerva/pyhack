@@ -1828,7 +1828,16 @@ class GetposState:
     The readers/writers are core.getpos; ``getvalid`` is the caller's
     "is this a legal target square?" callback (the scrolls' explosion
     centre, the teleport destination), which C installs through
-    getpos_sethilite()."""
+    getpos_sethilite().
+
+    The prompt loop's own state (getpos.c 859-1150) rides here too:
+    ``gloc_lists`` / ``gloc_index`` are C's ``garr[]`` / ``gidx[]``
+    gather caches and their cycle positions (one slot per ``GLOC_*``
+    class), ``getloc_filter`` / ``getloc_usemenu`` / ``getloc_moveskip``
+    / ``autodescribe`` are the ``iflags.*`` options the loop's toggle
+    keys flip (the port has no option system), and ``rushrun`` is the
+    pending run / rush prefix (C reads the next key inside the same
+    pass; a key-at-a-time ladder remembers it instead)."""
 
     getvalid: Optional[Callable[[int, int], bool]] = None
     hilitefunc: Optional[Callable[[bool], None]] = None
@@ -1838,6 +1847,13 @@ class GetposState:
     gloc_filter_map: Optional["Selection"] = None
     getposx: int = 0
     getposy: int = 0
+    gloc_lists: List[Optional[List[Pos]]] = field(default_factory=lambda: [None] * 6)
+    gloc_index: List[int] = field(default_factory=lambda: [0] * 6)
+    getloc_filter: int = 0
+    getloc_usemenu: bool = False
+    getloc_moveskip: bool = False
+    autodescribe: bool = False
+    rushrun: bool = False
 
 
 @dataclass

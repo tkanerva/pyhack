@@ -20,11 +20,13 @@ botl.c took):
   ``gather_locs``, ``mapxy_valid``, the hilite state pair
   ``getpos_sethilite`` / ``getpos_toggle_hilite_state``,
   ``getpos_getvalids_selection`` and ``getpos_refresh``;
-- the **prompt** -- ``getpos``'s 398-line ``readchar_poskey`` cursor
-  loop (770-1167), the ``?`` help window, the candidate menu and the
-  cursor's automatic description.  Those are ledger rows below: the
-  port's question ladder is ``ui/prompts.py`` (getobj / getdir), and a
-  coordinate question joins it there.
+- the **prompt** -- also this module: ``getpos_begin`` / ``getpos_key``,
+  the ``readchar_poskey`` cursor loop's key handling (getpos.c
+  770-1167) as a pure step machine (one key in, one ``GetposStep``
+  out); ``ui/prompts.py``'s ``COORD`` question drives it and both
+  front-ends answer through the shared ladder.  The ``?`` help window,
+  the candidate menu and the cursor's automatic description stay
+  ledger rows below.
 
 The state is ``core.types.GetposState`` (``World.getpos_state``): C's
 file-level statics -- the two callbacks (``getpos_hilitefunc`` /
@@ -64,17 +66,18 @@ The ledger rows for the deferred half (the prompt loop and the windows):
   SKIP: getpos.c 136-307 — needs menu — getpos_help_keyxhelp / getpos_help (the '?' help window text)
   SKIP: getpos.c 639-662 — needs map-display — auto_describe (do_screen_description's what-is text for the cursor square)
   SKIP: getpos.c 664-725 — needs menu — getpos_menu (the PICK_ONE menu of candidate locations)
-  SKIP: getpos.c 770-1167 — needs getpos — getpos (the readchar_poskey cursor loop: the port's question ladder is ui/prompts.py)
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import IntEnum
 from functools import cmp_to_key
 from typing import Callable, List, Optional, Tuple
 
 from .display import back_to_glyph, docrt, glyph_at, trap_at
 from .glyph import (
+    CMAP_CHARS,
     Cmap,
     glyph_is_cmap,
     glyph_is_monster,
@@ -85,9 +88,11 @@ from .glyph import (
     is_cmap_corr,
     is_cmap_door,
     is_cmap_drawbridge,
+    is_cmap_engraving,
     is_cmap_furniture,
     is_cmap_lava,
     is_cmap_room,
+    is_cmap_trap,
     is_cmap_wall,
     is_cmap_water,
     objclass_to_glyph,
@@ -717,3 +722,334 @@ def getpos_refresh(world: World, bgcolors: bool = False) -> None:
     docrt(world)
     if state.hilitefunc and state.hilite_state == HiliteState.BACKGROUND:
         getpos_sethilite(world, state.hilitefunc, state.getvalid, bgcolors)
+
+
+# ============================================================
+# The prompt loop (C: getpos.c 770-1167)
+# ============================================================
+
+# C: cmd.c 1843-1846 -- the run / rush prefix keys (do_run / do_rush).
+# getpos reads the NEXT key after one of them and makes it an 8x move
+# (or a moveskip walk when iflags.getloc_moveskip is on).
+GETPOS_RUN_KEY = "G"
+GETPOS_RUSH_KEY = "g"
+
+# C: getpos.c 945 -- redraw_cmd(c): control-R.
+GETPOS_REDRAW_KEY = "\x12"
+
+# C: getpos.c 1040 -- quitchars: the keys that end the loop ("Done.")
+# when the caller passed force FALSE.
+QUIT_CHARS = " \r\n"
+
+# C: getpos.c 1122-1128 -- the four move keys the unknown-direction
+# note names (do_move_west / south / north / east, the port's vi
+# MOVE_KEYS) and the pick key it offers last.
+GETPOS_NOTE_KEYS: Tuple[str, ...] = ("h", "j", "k", "l")
+
+# C: getpos.c 972-976 -- view_filters[]: the '"' limit-view cycle.
+VIEW_FILTERS: Tuple[str, ...] = (
+    "Not limiting targets",
+    "Limiting targets to those in sight",
+    "Limiting targets to those in same area",
+)
+
+# the two spellings of ESC the two front-ends send (ui.prompts.CANCEL
+# and the bare byte); C's NHKF_ESC.
+GETPOS_ESC_KEYS = frozenset({"Escape", "\x1b"})
+
+
+@dataclass(frozen=True)
+class GetposResult:
+    """C: ``getpos(coord *ccp, boolean force, const char *goal)``'s answer
+    -- the int it returns and the ``coord *ccp`` it fills.
+
+    ``result`` is C's int: the LOOK_* mode of the pick key (0..3), or -1
+    for an aborted prompt (ESC -- with x == y == -10, C's own marker),
+    or 0 with x == -1, y == 0 for the "Done." arm (a quitchar with
+    ``force`` FALSE)."""
+
+    result: int = -1
+    x: int = 0
+    y: int = 0
+
+    @property
+    def ok(self) -> bool:
+        """C's ``getpos(...) >= 0``: a location came back."""
+        return self.result >= 0
+
+
+@dataclass(frozen=True)
+class GetposStep:
+    """One key at the coordinate prompt: one pass of C's loop as data.
+
+    ``result`` is None while the loop goes on; ``lines`` are what C
+    would print this pass (a refusal, a toggle's confirmation, the
+    "Can't find dungeon feature" line, "Done.")."""
+
+    result: Optional[GetposResult] = None
+    lines: Tuple[str, ...] = ()
+
+
+def getpos_begin(world: World, x: int, y: int, verbose: bool = True) -> List[str]:
+    """C: getpos's entry (getpos.c 841-854): the cursor starts at
+    (x, y) -- the caller's ``cc`` -- and the "(For instructions type a
+    '?')" line is printed (when ``flags.verbose``).
+
+    The goal (C's ``goal``, the ``Move cursor to %s:`` prompt) is the
+    question's text in ui.prompts, not loop state."""
+    state = world.getpos_state
+    state.getposx = x
+    state.getposy = y
+    lines: List[str] = []
+    if verbose:
+        lines.append(f"(For instructions type a '{GETPOS_HELP_KEY}')")
+    return lines
+
+
+def _getpos_finish(
+    world: World, result: int, x: int, y: int, lines: Tuple[str, ...] = ()
+) -> GetposStep:
+    """C's exitgetpos (getpos.c 1151-1160): ``ccp->x = cx; ccp->y = cy``
+    and the cursor square back to (0, 0)."""
+    state = world.getpos_state
+    state.getposx = 0
+    state.getposy = 0
+    return GetposStep(result=GetposResult(result=result, x=x, y=y), lines=lines)
+
+
+def getpos_key(
+    world: World, key: str, force: bool = True, verbose: bool = True
+) -> GetposStep:
+    """C: one pass of getpos's readchar_poskey loop (getpos.c 859-1150).
+
+    The keys, in C's own order: ESC aborts (``result`` -1, the cursor
+    left at C's (-10, -10) marker); the four ``PICK_KEYS`` answer their
+    ``LOOK_*`` mode; a movement key walks (a pending run / rush prefix
+    turns it into C's rushrun: eight squares, or the glyph-matching
+    walk when ``getloc_moveskip`` is set); ``?`` / ^R redraw; ``$``
+    toggles the valid-location highlight; ``#`` the automatic
+    description; ``"`` the view filter; ``!`` the candidate menu; ``@``
+    jumps to the hero; ``*`` the moveskip option; the twelve
+    ``GLOC_KEYS`` cycle the gather lists; anything else is the terrain
+    symbol walk, the "Unknown direction" line or the "Done." arm.
+
+    The two windows the loop opens are still ledger rows: the ``?``
+    help text (136-307), the candidate menu (664-725) and the cursor's
+    auto-description (639-662) -- the ``!`` toggle and the menu arm
+    keep C's message but open nothing."""
+    state = world.getpos_state
+    map_ = world.map
+    cx, cy = state.getposx, state.getposy
+    lines: List[str] = []
+
+    def cont(x: int, y: int) -> GetposStep:
+        """C's ``nxtc`` (1143-1149): the cursor moves, the loop goes on."""
+        state.getposx = x
+        state.getposy = y
+        return GetposStep(lines=tuple(lines))
+
+    # C 898-901: the run / rush prefix reads the next key in the same
+    # pass; a key-at-a-time ladder remembers the prefix instead
+    if state.rushrun:
+        rushrun = True
+        state.rushrun = False
+    elif key in (GETPOS_RUN_KEY, GETPOS_RUSH_KEY):
+        state.rushrun = True
+        return GetposStep()
+    else:
+        rushrun = False
+
+    # C 892-897: ESC aborts and leaves cc at C's (-10, -10) marker
+    if key in GETPOS_ESC_KEYS:
+        return _getpos_finish(world, -1, -10, -10)
+
+    # C 910-913: the pick keys answer the LOOK_* mode of their index
+    if key in PICK_KEYS:
+        return _getpos_finish(world, PICK_KEYS.index(key), cx, cy)
+
+    # C 914-943: the movement keys (the rush / run prefix goes to the
+    # rushrun arm: 8 squares, or the glyph-matching walk)
+    if key in MOVE_KEYS:
+        dx, dy = MOVE_KEYS[key]
+        if rushrun:
+            if state.getloc_moveskip:
+                glyph = glyph_at(world, (cx, cy))
+                stepx, stepy = dx, dy
+                while (
+                    _isok(map_, cx + stepx, cy + stepy)
+                    and glyph == glyph_at(world, (cx + stepx, cy + stepy))
+                    and _isok(map_, cx + stepx + dx, cy + stepy + dy)
+                    and glyph == glyph_at(world, (cx + stepx + dx, cy + stepy + dy))
+                ):
+                    stepx += dx
+                    stepy += dy
+                dx, dy = stepx, stepy
+            else:
+                dx *= FAST_MOVE_DISTANCE
+                dy *= FAST_MOVE_DISTANCE
+        nx, ny = truncate_to_map(cx, cy, dx, dy, map_)
+        return cont(nx, ny)
+
+    if key == GETPOS_HELP_KEY or key == GETPOS_REDRAW_KEY:
+        # C 945-954: the '?' help window is a ledger row (needs menu);
+        # the redraw itself is getpos_refresh
+        getpos_refresh(world)
+        return cont(cx, cy)
+    if key == GETPOS_SHOWVALID_KEY:
+        # C 955-961: '$' toggles the valid-location highlight
+        if state.hilitefunc is not None:
+            getpos_toggle_hilite_state(world)
+        return cont(cx, cy)
+    if key == GETPOS_AUTODESC_KEY:
+        # C 962-970: '#' toggles the automatic description
+        state.autodescribe = not state.autodescribe
+        lines.append(
+            "Automatic description "
+            f"{'of features under cursor ' if verbose else ''}is "
+            f"{'on' if state.autodescribe else 'off'}."
+        )
+        return cont(cx, cy)
+    if key == GETPOS_LIMITVIEW_KEY:
+        # C 971-988: '"' cycles the view filter and drops the caches
+        state.getloc_filter = (state.getloc_filter + 1) % NUM_GFILTER
+        for i in range(NUM_GLOCS):
+            state.gloc_lists[i] = None
+            state.gloc_index[i] = 0
+        lines.append(f"{VIEW_FILTERS[state.getloc_filter]}.")
+        return cont(cx, cy)
+    if key == GETPOS_MENU_KEY:
+        # C 989-996: '!' toggles the candidate-menu option
+        state.getloc_usemenu = not state.getloc_usemenu
+        lines.append(
+            "Using a menu to show possible targets for 'm|M', 'o|O', 'd|D', "
+            "and 'x|X'."
+            if state.getloc_usemenu
+            else "Not using a menu to show possible targets."
+        )
+        return cont(cx, cy)
+    if key == GETPOS_SELF_KEY:
+        # C 997-1004: '@' resets the cycles and jumps to the hero
+        for i in range(NUM_GLOCS):
+            state.gloc_index[i] = 0
+        hx, hy = world.hero.pos
+        return cont(hx, hy)
+    if key == GETPOS_MOVESKIP_KEY:
+        # C 1005-1010: '*' toggles fast-move skips over similar terrain
+        state.getloc_moveskip = not state.getloc_moveskip
+        lines.append(
+            f"{'S' if state.getloc_moveskip else 'Not s'}kipping over "
+            "similar terrain when fastmoving the cursor."
+        )
+        return cont(cx, cy)
+    if key in GLOC_KEYS:
+        # C 1011-1038: the twelve next / previous keys
+        gtmp = GLOC_KEYS.index(key)
+        gloc = gtmp >> 1
+        if state.getloc_usemenu:
+            # C's getpos_menu (664-725) is the ledger row: the menu
+            # opens nothing, the cursor stays put
+            return cont(cx, cy)
+        if state.gloc_lists[gloc] is None:
+            state.gloc_lists[gloc] = gather_locs(world, gloc, state.getloc_filter)
+            state.gloc_index[gloc] = 0
+        locs = state.gloc_lists[gloc]
+        assert locs is not None  # just gathered
+        idx = state.gloc_index[gloc]
+        if not (gtmp & 1):
+            idx = (idx + 1) % len(locs)
+        else:
+            idx -= 1
+            if idx < 0:
+                idx = len(locs) - 1
+        state.gloc_index[gloc] = idx
+        nx, ny = locs[idx]
+        return cont(nx, ny)
+
+    # C 1039-1142: the terrain-symbol walk, the unknown-direction line
+    # and (without force) the "Done." arm
+    if key not in QUIT_CHARS:
+        matching = _matching_cmaps(key)
+        if matching:
+            found = _find_matching_square(world, matching, key, cx, cy)
+            if found is not None:
+                return cont(found[0], found[1])
+            lines.append(f"Can't find dungeon feature '{key}'.")
+            return cont(cx, cy)
+        if force:
+            note = (
+                f"use '{GETPOS_NOTE_KEYS[0]}', '{GETPOS_NOTE_KEYS[1]}', "
+                f"'{GETPOS_NOTE_KEYS[2]}', '{GETPOS_NOTE_KEYS[3]}' or "
+                f"'{PICK_KEYS[0]}'"
+            )
+        else:
+            note = "aborted"
+        lines.append(f"Unknown direction: '{key}' ({note}).")
+        return cont(cx, cy)
+    if force:
+        return cont(cx, cy)
+    lines.append("Done.")
+    return _getpos_finish(world, 0, -1, 0, tuple(lines))
+
+
+def _matching_cmaps(key: str) -> List[int]:
+    """C: getpos.c 1045-1062 -- the cmap indices a terrain key stands for
+    (the walls, rooms, corridors and doors are skipped: they are never
+    a 'dungeon feature'; '^' also matches any trap and the engraving
+    symbol the engraved corridors).
+
+    C compares against both ``defsyms[sidx].sym`` and ``gs.showsyms``;
+    the port has one symbol table (``CMAP_CHARS``, the default
+    showsyms), so the two tests collapse into one."""
+    matching: List[int] = []
+    for sidx in range(len(CMAP_CHARS)):
+        if (
+            is_cmap_wall(sidx)
+            or is_cmap_room(sidx)
+            or is_cmap_corr(sidx)
+            or is_cmap_door(sidx)
+            or sidx == int(Cmap.S_ndoor)
+        ):
+            continue
+        if (
+            key == CMAP_CHARS[sidx]
+            or (key == "^" and is_cmap_trap(sidx))
+            or (key == CMAP_CHARS[int(Cmap.S_engroom)] and is_cmap_engraving(sidx))
+        ):
+            matching.append(sidx)
+    return matching
+
+
+def _find_matching_square(
+    world: World, matching: List[int], key: str, cx: int, cy: int
+) -> Optional[Pos]:
+    """C: getpos.c 1063-1113 -- the two-pass scan for the next square
+    showing one of the ``matching`` cmaps: from just past the cursor to
+    the lower right, then from the upper left down to the cursor.
+
+    Each square is tested three ways, in C's order: what is visible now
+    (``glyph_at``), the remembered glyph (C's ``levl[x][y].glyph``:
+    the port's memory is always on, C's ``flags.hero_memory``, and it
+    has no ``iflags.terrainmode``), and -- once ``seenv`` -- the actual
+    terrain's glyph (``back_to_glyph``).  C's '~' arm answers the known
+    vibrating square."""
+    map_ = world.map
+    for pass_ in (0, 1):
+        lo_y = cy if pass_ == 0 else 0
+        hi_y = map_.height - 1 if pass_ == 0 else cy
+        for ty in range(lo_y, hi_y + 1):
+            lo_x = cx + 1 if (pass_ == 0 and ty == lo_y) else 1
+            hi_x = cx if (pass_ == 1 and ty == hi_y) else map_.width - 1
+            for tx in range(lo_x, hi_x + 1):
+                k = glyph_at(world, (tx, ty))
+                if glyph_is_cmap(k) and glyph_to_cmap(k) in matching:
+                    return (tx, ty)
+                k = map_.tile_at((tx, ty)).glyph
+                if glyph_is_cmap(k) and glyph_to_cmap(k) in matching:
+                    return (tx, ty)
+                if key == "~" and known_vibrating_square_at(world, tx, ty):
+                    return (tx, ty)
+                if map_.tile_at((tx, ty)).seenv:
+                    k = back_to_glyph(world, (tx, ty))
+                    if glyph_is_cmap(k) and glyph_to_cmap(k) in matching:
+                        return (tx, ty)
+    return None

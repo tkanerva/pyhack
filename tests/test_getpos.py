@@ -566,3 +566,225 @@ def test_the_area_filter_gather_uses_the_hero_area():
     assert locs[0] == (6, 4)
     # the selection is dropped after the gather
     assert w.getpos_state.gloc_filter_map is None
+
+
+# ============================================================
+# The prompt loop (C: getpos.c 770-1150)
+# ============================================================
+
+
+def test_the_loop_starts_at_the_callers_square_with_the_help_hint():
+    """C: getpos's entry (841-854): ``cx = gg.getposx = ccp->x`` and
+    the "(For instructions type a '?')" line (flags.verbose)."""
+    w = make_world()
+    lines = getpos.getpos_begin(w, 3, 2)
+    assert (w.getpos_state.getposx, w.getpos_state.getposy) == (3, 2)
+    assert lines == ["(For instructions type a '?')"]
+    assert getpos.getpos_begin(w, 3, 2, verbose=False) == []
+
+
+def test_a_movement_key_walks_the_cursor_and_clamps_at_the_edge():
+    """C 914-920: a movement keystroke is truncate_to_map on the cursor
+    (x runs 1..COLNO-1, y 0..ROWNO-1)."""
+    w = make_world()
+    getpos.getpos_begin(w, 6, 4)
+    step = getpos.getpos_key(w, "l")
+    assert step.result is None
+    assert (w.getpos_state.getposx, w.getpos_state.getposy) == (7, 4)
+    # h at x == 1 stays (column 0 is the never-drawn left edge)
+    getpos.getpos_begin(w, 1, 4)
+    getpos.getpos_key(w, "h")
+    assert w.getpos_state.getposx == 1
+    # a diagonal at the bottom row loses the x half too (C 742-744:
+    # dx += sgn(dx) * (ROWNO-1 - (cy+dy)) eats the step)
+    getpos.getpos_begin(w, 6, 7)
+    getpos.getpos_key(w, "n")
+    assert (w.getpos_state.getposx, w.getpos_state.getposy) == (6, 7)
+
+
+def test_a_pick_key_answers_its_look_mode_and_the_cursor_square():
+    """C 910-913: the four pick keys answer LOOK_TRADITIONAL ..
+    LOOK_VERBOSE by their index, and the loop ends with the cursor
+    square reset to (0, 0) (exitgetpos 1158-1160)."""
+    w = make_world()
+    for key, mode in zip(getpos.PICK_KEYS, range(4)):
+        getpos.getpos_begin(w, 4, 2)
+        step = getpos.getpos_key(w, key)
+        assert step.result == getpos.GetposResult(result=mode, x=4, y=2)
+        assert step.result is not None and step.result.ok
+        assert (w.getpos_state.getposx, w.getpos_state.getposy) == (0, 0)
+
+
+def test_escape_aborts_at_cs_minus_ten_marker():
+    """C 892-897: ESC sets cx = cy = -10 and result -1."""
+    w = make_world()
+    for key in ("Escape", "\x1b"):
+        getpos.getpos_begin(w, 4, 2)
+        step = getpos.getpos_key(w, key)
+        assert step.result == getpos.GetposResult(result=-1, x=-10, y=-10)
+        assert step.result is not None and not step.result.ok
+
+
+def test_the_run_prefix_makes_the_next_move_eight_squares():
+    """C 898-901 / 921-943: the run / rush prefix reads the next key
+    and moves eight squares (truncate_to_map clamps)."""
+    w = make_world(map=make_map(width=30, height=8))
+    getpos.getpos_begin(w, 2, 4)
+    step = getpos.getpos_key(w, "G")
+    assert step.result is None and step.lines == ()
+    assert w.getpos_state.rushrun is True
+    getpos.getpos_key(w, "l")
+    assert (w.getpos_state.getposx, w.getpos_state.getposy) == (10, 4)
+    # the 'g' rush prefix is the same arm
+    getpos.getpos_begin(w, 2, 4)
+    getpos.getpos_key(w, "g")
+    getpos.getpos_key(w, "j")
+    assert (w.getpos_state.getposx, w.getpos_state.getposy) == (2, 7)
+
+
+def test_the_moveskip_option_walks_to_the_similar_glyphs_edge():
+    """C 923-943: with iflags.getloc_moveskip on, the rushrun walks
+    while the glyph matches the next two squares -- on an all-same map
+    that is the map edge (not the 8-square jump)."""
+    w = make_world()
+    getpos.getpos_begin(w, 6, 4)
+    step = getpos.getpos_key(w, "*")
+    assert step.lines == ("Skipping over similar terrain when fastmoving the cursor.",)
+    assert w.getpos_state.getloc_moveskip is True
+    getpos.getpos_key(w, "G")
+    getpos.getpos_key(w, "l")
+    assert w.getpos_state.getposx == w.map.width - 1
+    # off again: C's "Not s" spelling
+    assert getpos.getpos_key(w, "*").lines == (
+        "Not skipping over similar terrain when fastmoving the cursor.",
+    )
+
+
+def test_the_toggle_keys_print_their_c_lines():
+    """C 962-1010: '#', '"', '!' and '*' each flip an iflags option and
+    print C's confirmation line."""
+    w = make_world()
+    getpos.getpos_begin(w, 6, 4)
+    assert getpos.getpos_key(w, "#").lines == (
+        "Automatic description of features under cursor is on.",
+    )
+    assert w.getpos_state.autodescribe is True
+    assert getpos.getpos_key(w, "#").lines == (
+        "Automatic description of features under cursor is off.",
+    )
+    assert w.getpos_state.autodescribe is False
+    # the view filter cycles through C's view_filters[]
+    assert getpos.getpos_key(w, '"').lines == ("Limiting targets to those in sight.",)
+    assert w.getpos_state.getloc_filter == getpos.GFILTER_VIEW
+    assert getpos.getpos_key(w, '"').lines == (
+        "Limiting targets to those in same area.",
+    )
+    assert getpos.getpos_key(w, '"').lines == ("Not limiting targets.",)
+    assert w.getpos_state.getloc_filter == getpos.GFILTER_NONE
+    # the candidate-menu toggle
+    assert getpos.getpos_key(w, "!").lines == (
+        "Using a menu to show possible targets for 'm|M', 'o|O', 'd|D', " "and 'x|X'.",
+    )
+    assert getpos.getpos_key(w, "!").lines == (
+        "Not using a menu to show possible targets.",
+    )
+
+
+def test_the_self_key_jumps_to_the_hero():
+    """C 997-1004: '@' resets the cycles and puts the cursor on the
+    hero's square."""
+    w = make_world()
+    getpos.getpos_begin(w, 2, 2)
+    getpos.getpos_key(w, "@")
+    assert (w.getpos_state.getposx, w.getpos_state.getposy) == (6, 4)
+
+
+def test_the_next_and_previous_keys_cycle_the_gather_lists():
+    """C 1011-1038: 'm' gathers the monsters once and cycles forward
+    from the hero's own square (index 0), 'M' backwards; wrapping is
+    modulo the count."""
+    w = make_world(
+        monsters=[
+            make_monster("goblin", pos=(8, 4)),
+            make_monster("orc", pos=(6, 6)),
+        ]
+    )
+    _fill_sight(w)
+    getpos.getpos_begin(w, 6, 4)
+    getpos.getpos_key(w, "m")
+    assert (w.getpos_state.getposx, w.getpos_state.getposy) == (8, 4)
+    getpos.getpos_key(w, "m")
+    assert (w.getpos_state.getposx, w.getpos_state.getposy) == (6, 6)
+    getpos.getpos_key(w, "m")  # wraps to the hero's square
+    assert (w.getpos_state.getposx, w.getpos_state.getposy) == (6, 4)
+    getpos.getpos_key(w, "M")
+    assert (w.getpos_state.getposx, w.getpos_state.getposy) == (6, 6)
+
+
+def test_an_unknown_key_prints_cs_line_and_keeps_the_cursor():
+    """C 1117-1132: a key that is no terrain symbol is "Unknown
+    direction: 'x' (use 'h', 'j', 'k', 'l' or '.')." -- and, with force
+    (the scroll callers), the loop goes on."""
+    w = make_world()
+    getpos.getpos_begin(w, 6, 4)
+    step = getpos.getpos_key(w, "q")
+    assert step.result is None
+    assert step.lines == ("Unknown direction: 'q' (use 'h', 'j', 'k', 'l' or '.').",)
+    assert (w.getpos_state.getposx, w.getpos_state.getposy) == (6, 4)
+
+
+def test_a_quitchar_without_force_prints_done_and_answers_cs_minus_one():
+    """C 1134-1141: a quitchar (space / newline) with force FALSE
+    prints "Done." and returns result 0 with cc (-1, 0); with force
+    TRUE it is just another pass."""
+    w = make_world()
+    getpos.getpos_begin(w, 6, 4)
+    step = getpos.getpos_key(w, " ")
+    assert step.result is None
+    assert (w.getpos_state.getposx, w.getpos_state.getposy) == (6, 4)
+    step = getpos.getpos_key(w, " ", force=False)
+    assert step.lines == ("Done.",)
+    assert step.result == getpos.GetposResult(result=0, x=-1, y=0)
+
+
+def test_a_terrain_symbol_walks_to_the_next_matching_square():
+    """C 1045-1114: a terrain symbol finds the next square whose glyph
+    is one of its cmaps, scanning from just past the cursor; the pass-1
+    scan includes the cursor's own square, so asking again at a matching
+    square stays put.  A cmap that is nowhere on the map answers "Can't
+    find dungeon feature '%c'."""
+    m = make_map()
+    m.tile_at((3, 1)).glyph = cmap_to_glyph(Cmap.S_fountain)
+    w = make_world(map=m)
+    getpos.getpos_begin(w, 6, 4)
+    step = getpos.getpos_key(w, "{")  # CMAP_CHARS[Cmap.S_fountain]
+    assert step.result is None
+    assert (w.getpos_state.getposx, w.getpos_state.getposy) == (3, 1)
+    # asking again re-finds the square the cursor is on (pass 1 includes it)
+    step = getpos.getpos_key(w, "{")
+    assert step.lines == ()
+    assert (w.getpos_state.getposx, w.getpos_state.getposy) == (3, 1)
+    # the altar symbol matches the S_altar cmap -- and there is no altar
+    step = getpos.getpos_key(w, "_")
+    assert step.lines == ("Can't find dungeon feature '_'.",)
+
+
+def test_a_wall_symbol_is_no_dungeon_feature():
+    """C 1048-1051: the walls, rooms, corridors and doors are skipped,
+    so a symbol that only stands for those matches nothing and falls
+    through to the unknown-direction line ('-' is the wall pair plus a
+    door, both skipped)."""
+    w = make_world()
+    getpos.getpos_begin(w, 6, 4)
+    step = getpos.getpos_key(w, "-")
+    assert step.lines == ("Unknown direction: '-' (use 'h', 'j', 'k', 'l' or '.').",)
+
+
+def test_a_trap_symbol_matches_any_trap_cmap():
+    """C 1056: '^' matches a trap cmap whatever its drawn glyph is."""
+    m = make_map()
+    m.tile_at((2, 2)).glyph = cmap_to_glyph(Cmap.S_fire_trap)
+    w = make_world(map=m)
+    getpos.getpos_begin(w, 6, 4)
+    getpos.getpos_key(w, "^")
+    assert (w.getpos_state.getposx, w.getpos_state.getposy) == (2, 2)

@@ -28,6 +28,7 @@ from core.commands import (
     WieldCommand,
     ZapCommand,
 )
+from core import getpos
 from core.objects import ObjClass, ObjType
 from core.types import Direction, Item, ObjectType, PotionType, WandType
 from ui import prompts
@@ -466,3 +467,76 @@ def test_each_command_suggests_only_its_own_class():
     # and a suggested letter is only a suggestion: any carried letter is
     # an answer, and the core has the last word (QuaffCommand("cloak"))
     assert prompts.reply(world, prompts.ask("q"), "a").command == QuaffCommand("cloak")
+
+
+# ============================================================
+# The coordinate question (C: getpos, core.getpos.getpos_key)
+# ============================================================
+
+
+def test_the_coordinate_question_puts_the_cursor_square_in_the_prompt():
+    """C: getpos's "Move cursor to %s:" text (getpos.c 861) with the
+    port's cursor square; the buttons are the movement keys and the
+    four pick keys."""
+    world = _world()
+    question, lines = prompts.coordinate_question(
+        world, "r", 6, 4, goal="the desired position"
+    )
+    assert lines == ("(For instructions type a '?')",)
+    assert question.want == prompts.COORD
+    prompt = prompts.prompt_for(world, question)
+    assert prompt.kind == prompts.COORD
+    assert prompt.text == "Move cursor to the desired position: (6,4)"
+    keys = [c.key for c in prompt.choices]
+    for key in ("h", "j", "k", "l", ".", ",", ";", ":"):
+        assert key in keys
+
+
+def test_the_coordinate_ladder_walks_then_answers_the_pick():
+    """One key per pass through the shared ladder: two steps east then
+    `.` -- the answer is the LOOK_TRADITIONAL GetposResult the pick
+    square names."""
+    world = _world()
+    question, _lines = prompts.coordinate_question(
+        world, "r", 6, 4, goal="the desired position"
+    )
+    host = Scripted("l", "l", ".")
+    result = prompts.coordinate(world, question, host)
+    assert result is not None and result.ok
+    assert (result.x, result.y) == (8, 4)
+    assert result.result == getpos.LOOK_TRADITIONAL
+    assert host.prompts[0] == "Move cursor to the desired position: (6,4)"
+    assert host.prompts[1] == "Move cursor to the desired position: (7,4)"
+    assert host.prompts[2] == "Move cursor to the desired position: (8,4)"
+
+
+def test_a_coordinate_toggle_rides_the_reply_lines():
+    """The loop's toggles print C's line and keep the SAME question
+    open -- the Reply carries both the question and the line."""
+    world = _world()
+    question, _lines = prompts.coordinate_question(world, "r", 6, 4)
+    rep = prompts.reply(world, question, "#")
+    assert rep.question is question
+    assert rep.coord is None
+    assert rep.lines == ("Automatic description of features under cursor is on.",)
+
+
+def test_escape_at_the_coordinate_question_aborts_without_never_mind():
+    """C's getpos reads ESC itself: it answers result -1 with cc at
+    (-10, -10) -- it is NOT getobj / getdir's "Never mind." cancel."""
+    world = _world()
+    question, _lines = prompts.coordinate_question(world, "r", 6, 4)
+    host = Scripted("Escape")
+    result = prompts.coordinate(world, question, host)
+    assert result is not None and not result.ok
+    assert (result.x, result.y) == (-10, -10)
+    assert host.lines == []
+
+
+def test_the_console_keeps_the_case_of_a_coordinate_answer():
+    """The getpos keys are case-sensitive (m/M, o/O ...); the console
+    lowercases an ordinary selection letter but not a coordinate one."""
+    from ui import console as console_ui
+
+    assert console_ui._answer_key("M") == "m"
+    assert console_ui._answer_key("M", prompts.COORD) == "M"

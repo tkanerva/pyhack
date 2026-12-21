@@ -107,7 +107,7 @@ def test_the_ledger_size_is_pinned():
     # 37 rows OPENED, all in core/teleport.py, one NEW token (`spells`,
     # the dotele teleport-away spell arm) and 36 with standing tokens:
     # 1776 -> 1813 rows, 428 -> 429 tokens.
-    facts = "rows=%d (pinned 1817), tokens=%d (pinned 430), malformed=%d" % (
+    facts = "rows=%d (pinned 1816), tokens=%d (pinned 430), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -509,7 +509,9 @@ def test_the_ledger_size_is_pinned():
     # chance bonus is live) and core/des.py's one sp_lev.c 1959-1961
     # row (the In_mines your_race re-roll is live): 1819 -> 1817 rows,
     # tokens 430.
-    assert len(skips) == 1817 and len(tokens) == 430 and bad == [], facts
+    # ...core/getpos.py's one `getpos.c 770-1167` row (the prompt loop
+    # is live -- getpos_begin / getpos_key): 1817 -> 1816 rows, tokens 430.
+    assert len(skips) == 1816 and len(tokens) == 430 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

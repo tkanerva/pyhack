@@ -179,6 +179,20 @@ DOWN again -- run the suite first next session.  The queue head is
 unchanged: the coordinate question (the getpos prompt loop in
 `ui/prompts.py` + the six `needs getpos` caller rows).
 
+**Update (Wave 216):** the coordinate question's prompt loop LANDED --
+`core/getpos.py` gained `GetposResult` / `GetposStep`, `getpos_begin`
+and `getpos_key` (getpos.c 841-854 / 859-1150: the pick keys, the
+movement keys, the run-rush prefix, the `$` `#` `"` `!` `@` `*`
+toggles, the twelve `GLOC_KEYS` cycles, the terrain-symbol walk, the
+unknown-direction line, the "Done." arm), and `ui/prompts.py` the
+`COORD` want (`CoordAsk`, `_coord_prompt`, `_coord_answer`,
+`coordinate_question`, `coordinate`, `Reply.coord`); the console keeps
+the case of a coordinate answer.  The `getpos.c 770-1167` row CLOSED:
+1817 -> 1816 rows, 430 tokens (the `getpos` token stands: the six
+caller rows are next).  Whole suite 4581 green, mypy / flake8 clean.
+The queue head is unchanged in name: the six `needs getpos` caller rows
+(the pre-ask wiring in core/scrolls.py and core/teleport.py).
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by

@@ -73,7 +73,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Protocol, Tuple, Union
 
-from core import invent
+from core import getpos, invent
 from core.commands import (
     ApplyCommand,
     CastCommand,
@@ -112,6 +112,9 @@ from core.worn import W_ACCESSORY, W_ARMOR
 ITEM = "item"
 DIRECTION = "direction"
 THROW = "throw"
+# the coordinate question (C: getpos) -- the third want beside the two
+# C's getobj / getdir ask; the answer is a core.getpos.GetposResult
+COORD = "coord"
 
 # C's HANDS_SYM: the "no object" entry of getobj() (invent.c getobj's
 # hands_obj), and the key both front-ends send for it (`-` typed, or a
@@ -151,6 +154,16 @@ class Choice:
 
 
 @dataclass(frozen=True)
+class CoordAsk:
+    """The loop-invariant arguments of a coordinate question (C:
+    getpos's ``goal`` and ``force``); the cursor square itself is
+    ``World.getpos_state``'s (C's ``gg.getposx`` / ``gg.getposy``)."""
+
+    goal: str = "desired location"
+    force: bool = True
+
+
+@dataclass(frozen=True)
 class Question:
     """A command that is halfway through (C: the getobj() / getdir()
     prompt sitting at the bottom of the screen).
@@ -162,9 +175,10 @@ class Question:
     """
 
     key: str  # the command letter that asked: "W", "z", "c", ...
-    want: str  # ITEM / DIRECTION / THROW
+    want: str  # ITEM / DIRECTION / THROW / COORD
     word: str = ""  # C's getobj word: "wear", "zap", ...
     item_id: str = ""  # the object already chosen, once there is one
+    coord: Optional[CoordAsk] = None  # the coordinate question's args
 
 
 @dataclass(frozen=True)
@@ -199,9 +213,19 @@ class Prompt:
         }
 
 
+@dataclass(frozen=True)
+class StillOpen:
+    """The question stays open AND this pass printed lines (the getpos
+    loop's toggles: C's plines between two keystrokes)."""
+
+    question: Question
+    lines: Tuple[str, ...] = ()
+
+
 # what answering a Question produces: the next question, the command the
-# answers add up to, a refusal -- or None for "never mind"
-Answer = Union[Question, Command, Refusal, None]
+# answers add up to, a refusal, a still-open question with lines, the
+# finished coordinate -- or None for "never mind"
+Answer = Union[Question, Command, Refusal, StillOpen, getpos.GetposResult, None]
 
 
 # ============================================================
@@ -471,7 +495,25 @@ def prompt_for(world: World, question: Question) -> Prompt:
         if question.key == "#loot":
             return _loot_action_prompt(question, world)
         return _item_prompt(world, question)
+    if question.want == COORD:
+        return _coord_prompt(world, question)
     return _direction_prompt(question)
+
+
+def _coord_prompt(world: World, question: Question) -> Prompt:
+    """C: getpos's "Move cursor to %s:" prompt (getpos.c 861) with the
+    cursor square -- the port has no map cursor, so the square rides in
+    the text -- and the movement keys plus the four pick keys as
+    buttons."""
+    state = world.getpos_state
+    goal = question.coord.goal if question.coord is not None else ""
+    choices: List[Choice] = [
+        Choice(key, f"{arrow} {name} ({key})") for key, name, arrow in COMPASS
+    ]
+    for key in getpos.PICK_KEYS:
+        choices.append(Choice(key, f"{key} pick here"))
+    text = f"Move cursor to {goal}: ({state.getposx},{state.getposy})"
+    return Prompt(COORD, text, tuple(choices))
 
 
 def _item_prompt(world: World, question: Question) -> Prompt:
@@ -574,11 +616,46 @@ def answer(world: World, question: Question, key: str) -> Answer:
     """One key at an open question: the next question, the finished
     command, a refusal -- or None for "never mind" (C: ESC at either
     prompt prints Never_mind and cancels)."""
+    if question.want == COORD:
+        # C's getpos reads ESC itself (it aborts with result -1, leaving
+        # cc at (-10,-10)) -- the cancel check below is getobj / getdir's
+        return _coord_answer(world, question, key)
     if key in CANCEL_KEYS:
         return None
     if question.want == ITEM:
         return _item_answer(world, question, key)
     return _direction_answer(world, question, key)
+
+
+def _coord_answer(world: World, question: Question, key: str) -> Answer:
+    """One key at the coordinate prompt: C's getpos loop pass
+    (core.getpos.getpos_key).  A finished loop answers its
+    GetposResult; otherwise the question stays open and the pass's
+    lines (a toggle's confirmation, the unknown-direction line) ride a
+    StillOpen."""
+    ask = question.coord if question.coord is not None else CoordAsk()
+    step = getpos.getpos_key(world, key, force=ask.force)
+    if step.result is not None:
+        return step.result
+    if step.lines:
+        return StillOpen(question, step.lines)
+    return question
+
+
+def coordinate_question(
+    world: World,
+    key: str,
+    x: int,
+    y: int,
+    goal: str = "desired location",
+    force: bool = True,
+) -> Tuple[Question, Tuple[str, ...]]:
+    """Open a coordinate question: the Question a front-end asks and the
+    lines C prints at getpos's entry (``getpos_begin``: the cursor square
+    and the "(For instructions ...)" line)."""
+    lines = tuple(getpos.getpos_begin(world, x, y))
+    question = Question(key=key, want=COORD, coord=CoordAsk(goal=goal, force=force))
+    return question, lines
 
 
 def item_by_letter(world: World, letter: str) -> Optional[Item]:
@@ -780,11 +857,13 @@ class Reply:
     """What one key at an open question did (C: one pass of the getobj /
     getdir loop), as data: either the question is still open, or a
     command came out, or the question gave up -- plus the lines C prints
-    on the way (a refusal, or "Never mind.")."""
+    on the way (a refusal, or "Never mind.") and, for a coordinate
+    question, its finished answer."""
 
     question: Optional[Question] = None
     command: Optional[Command] = None
     lines: Tuple[str, ...] = ()
+    coord: Optional[getpos.GetposResult] = None
 
 
 def reply(world: World, question: Question, key: str) -> Reply:
@@ -803,6 +882,10 @@ def reply(world: World, question: Question, key: str) -> Reply:
         return Reply(
             question=question if outcome.again else None, lines=(outcome.text,)
         )
+    if isinstance(outcome, StillOpen):
+        return Reply(question=outcome.question, lines=outcome.lines)
+    if isinstance(outcome, getpos.GetposResult):
+        return Reply(coord=outcome)
     if isinstance(outcome, Question):
         return Reply(question=outcome)
     return Reply(command=outcome)
@@ -841,6 +924,27 @@ def interview(world: World, question: Question, host: Host) -> Optional[Command]
             host.tell(line)
         if outcome.command is not None:
             return outcome.command
+        if outcome.question is None:
+            return None
+        question = outcome.question
+
+
+def coordinate(
+    world: World, question: Question, host: Host
+) -> Optional[getpos.GetposResult]:
+    """Ask a coordinate question out on a host that can hold the whole
+    conversation in one call (the ``interview`` of C's getpos loop).
+
+    The answer is the finished ``GetposResult`` -- its ``result`` is
+    C's int (the ``LOOK_*`` mode of the pick key, or -1 for an aborted
+    prompt) and x / y the square.  None only if the loop gave up
+    without one (it cannot: C's loop always ends on a result)."""
+    while True:
+        outcome = reply(world, question, host.ask(prompt_for(world, question)))
+        for line in outcome.lines:
+            host.tell(line)
+        if outcome.coord is not None:
+            return outcome.coord
         if outcome.question is None:
             return None
         question = outcome.question
