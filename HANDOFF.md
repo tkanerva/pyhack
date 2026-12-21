@@ -41,64 +41,8 @@ CAUGHT.  **Suite: 4507 green + 64 skipped.**  mypy / flake8 / black
 clean.  NOW: group 3 is COMPLETE; the queue head is group 4's last
 file, `core/getpos.py`.
 
-**Wave 209 (THE STARTING KIT -- `core/u_init.py`, the u_init.c port;
-the `roles` token still stands): LANDED.**  `core/u_init.py` (new):
-the 13 role `TrObj` tables + the 12 optional rows, `INV_SUBS` and the
-13 `DefSkill` tables (generated from the C source, row for row), and
-the 16 inventory-side functions -- `knows_object` / `knows_class`,
-`u_init_role` (all 13 arms, the optional-extra rn2 gates, the two
-umoney0 writes), `u_init_race` (the elf instrument + the race
-knowledge), `pauper_reinit`, `u_init_carry_attr_boost`,
-`skills_for_role` / `restricted_spell_discipline` / `spell_skilltype`,
-`trquan`, `ini_inv_mkobj_filter` (the nocreate re-roll loop + the
-pancake), `ini_inv_obj_substitution`, `ini_inv_adjust_obj`,
-`ini_inv_use_obj`, `ini_inv`, `u_init_inventory_attrs` (the role kit
-+ `init_attr(75)` + `vary_init_attr` + the carry boost) and
-`u_init_skills_discoveries` (`skill_init` with the role's table + the
-"one spell means enough Pw" bump).  State: `You.umoney0`,
-`You.uroleplay` (`RolePlay`: pauper / nudist / blind) and
-`World.u_init` (`UInitState`: the four `gn.nocreate*` slots) -- both
-filed in the two YOU_FIELDS tripwires.  `core/attrib.py` gained the
-**`init_attr` trio** (`rnd_attr` / `init_attr_role_redist` /
-`init_attr`, attrib.c 681-737) now that role.c's `attrbase` /
-`attrdist` exist: THREE `roles` rows closed.  Ledger: 3 closed + 5
-opened (4 standing tokens: `objname` / `opoisoned` / `spells` /
-`options`; ONE NEW token `newgame` for `u_init_misc`) -> 1816 ->
-**1818 rows**, 428 -> **429 tokens**.  `tests/test_u_init.py`: 33
-pins; 2 mutations, both CAUGHT.  **Suite: 4473 green + 64 skipped.**
-mypy / flake8 / black clean.  NOT wired: `core.worldgen._starting_kit`
-is still the demo's pinned kit (short sword / chain mail / cloak /
-gloves / ring -- every earlier wave's tests pin it); the caller is
-C's `newgame` (allmain.c 812 / 834 / 867), which the port has not
-ported yet.  See the queue below.
-
-**Wave 208 (THE ROLE SYSTEM -- `core/role.py`, the role.c port; the
-`roles` token still stands): LANDED.**  `core/role.py` (new): the
-four tables (`ROLES` 13 / `RACES` 5 / `GENDERS` 4 / `ALIGNS` 4) +
-`validrole` / `validrace` / `validgend` / `validalign`, the `str2*`
-parsers, `ok_role` / `ok_race` / `ok_gend` / `ok_align`, `pick_role`
-/ `pick_race` / `pick_gend` / `pick_align`, `randrole` /
-`randrole_filtered` / `randrace` / `randgend` / `randalign`,
-`rigid_role_checks`, `setrolefilter` / `gotrolefilter` /
-`rolefilterstring` / `clearrolefilter`, `promptsep`,
-`role_gendercount` / `race_alignmentcount`,
-`root_plselection_prompt` / `build_plselection_prompt`,
-`plnamesuffix`, `role_init`, `hero_gods`, `Hello` / `Goodbye`,
-`character_race`, `role_if` / `race_if`.  State: `World.hero_role` /
-`hero_race` / `World.role_state` (`RoleState`: initrole / initrace /
-initgend / initalign / pantheon, pl_character, the rfilter, the
-role_pa slots).  Wiring: `worldgen._role_init_demo` (the fixed
-Wizard / human / male / neutral selection, draw-free),
-`experience.losexp` -> `Goodbye(world)`, `steed._role_if_knight` ->
-`role_if(world, PM_KNIGHT)` (the steed.c 308-316 `roles` SKIP row
-CLOSED).  Fixed a C-fidelity miss: `strstri` is case-blind, so the
-`priest/priestess'` possessive fix must be too.  Ledger: 1 closed +
-18 opened -> **1816 rows**, ONE new token `role-menu` -> **428
-tokens**.  `tests/test_role.py`: 52 pins.  Suite: **4440 green + 64
-skipped**; mypy / flake8 / black clean.  (The wave was an interrupted
-round: the previous session died after writing the module with 25
-lowercase `_pm` spellings -- an import-time crash -- and no tests;
-this session finished it.)
+**Waves 208-209 (the role system, the starting kit) are archived to
+`done/HANDOFF-status-208-209.md`; their CHANGES.md entries stand.**
 
 **(Waves 204-208 -- the hero teleport, the attribute system, the
 exercise call sites, the role system -- are archived to
@@ -249,78 +193,8 @@ are in §3's file list.
   =False)` / `do_statusline2(showexp=False, showtime=True)` keep the
   two lines pure.
 
-**Wave 209 (the starting kit: core/u_init.py + attrib's init_attr) lessons**
-
-- **Generate the big C tables with the sandbox, never by hand**: the
-  C source IS readable from `mypy_check__run_python`
-  (`read_text("NetHack/src/u_init.c")` -- workspace-root relative), so
-  the 26 trobj tables / INV_SUBS / 13 def_skill tables were parsed with
-  a brace-matching script and WRITTEN into the module at an
-  `# @@TABLES@@` marker.  Hand-typing 700 lines of table data across 13
-  roles is how a transcription bug gets in.
-- **The CamelCase -> UPPER_SNAKE conversion doubles underscores**
-  (`Skill_A` -> `SKILL__A`): grep the emitted names against the
-  references afterwards (mypy's "did you mean" catches it at once).
-- **C's `{0,...}` terminator row is dropped in Python** (sequences
-  know their length) -- but `UNDEF_TYP` (also 0) is a REAL trotyp and
-  must not be rewritten into `O.UNDEF_TYP.value` by the generator.
-- **A frozen dataclass does NOT satisfy `weapon.ObjLike`** (it wants
-  settable `otyp` / `oclass` / `spe` / `blessed`): C's local
-  `struct obj odummy` of `knows_class` is a plain (mutable) dataclass
-  `_ObjRef` with those four fields.
-- **`trquan` draws even for a quan of 1** (`1 + rn2(1)`): a SeqRng pin
-  that reaches `ini_inv_adjust_obj` must budget that draw BEFORE the
-  `rn2(4)` of the magic marker's `spe` bump.
-- **`RACES` order is human / elf / dwarf / gnome / orc** (role.c): an
-  orc fixture is `hero_race = 4`, not 3 (the gnome is the no-op arm).
-- **`mksobj(..., init=False)` is the fixture's object builder** (no
-  draws for a plain weapon); the full `mksobj(..., init=True)` path
-  (mkobj_erosions) draws `rn2(100)` -- use a seeded `core.rnd.Rng` for
-  an end-to-end kit pin, SeqRng only for the small unit gates.
-- **A `SKIP:` row's token must already exist or be added in the same
-  commit**: `newgame` (u_init_misc) is the new token; `objname` /
-  `opoisoned` / `spells` / `options` were standing ones.
-
-**Wave 208 (the role system: core/role.py) lessons**
-
-- **`PM_NAMES`'s capitalisation, again**: the quest leaders / nemeses
-  are capitalised ("Arch Priest", "Lord Carnarvon", "King Arthur",
-  "Master of Thieves", ...); a lowercase `_pm("arch priest")` dies at
-  IMPORT time (core.types imports core.role), killing the whole suite
-  at conftest.  Resolve the names from PM_NAMES case-insensitively in
-  one script, not by hand.
-- **C's `strstri` is case-BLIND** (hacklib.c 740): the
-  `priest/priestess'` possessive fix in build_plselection_prompt must
-  be a case-insensitive match (`buf.lower().endswith(...)`) -- the
-  role names are capitalised ("Priest/Priestess"), so the port's
-  case-sensitive test could never fire.
-- **`validalign` / `validgend` intersect the ROLE and the RACE masks**:
-  elf allows only CHAOTIC, dwarf only LAWFUL, gnome only NEUTRAL, orc
-  only CHAOTIC (RACES[i].allow carries the alignment bits).  So
-  "elf + lawful" is impossible for EVERY role -- a pin premise that
-  looks obvious and is wrong (the `_prefix_match` / `pick_*` drafts
-  hit it).  A PICK_RIGID test needs a genuinely unique (race, gender,
-  align) -- filter the other candidates out with `filter_roles`.
-- **`randrace` divides a `rn2(n * 100)` by 100** (C's guard against
-  bad rngs): a SeqRng preset for a 4-race role is 0..399, so preset
-  250 is the FOURTH candidate (index 3), not index 2.
-- **`str2gend` / `str2align` loop only ROLE_GENDERS / ROLE_ALIGNS
-  rows** (C's own loops): "neuter" and "unaligned" never parse (the
-  "group" / A_NONE rows are unreachable from the parsers).
-- **The demo hero's role_init is draw-free** because every facet of
-  the fixed Wizard / human / male / neutral selection is valid (and
-  the Wizard has gods, so the pantheon loop does not draw): a
-  `SeqRng()` (empty) is the tripwire for role_init's explicit path.
-  The random path takes exactly THREE draws: randrole_filtered,
-  randrace, randalign (the gender follows flags.female).
-- **A prompt-pin needs the caller's state**: build_plselection_prompt
-  reads `role_state.initrole` / initrace / initalign / initgend for its
-  mutual-exclusion fallback (role.c 1623-1635); with an all-ROLE_NONE
-  state and a complete argument tuple the four post-attribute slots are
-  re-added after the prompt.
-
-**The Waves 204-208 lesson blocks are archived to
-`done/HANDOFF-lessons-204-207.md`** -- the waves are DONE; read
+**The Waves 208-209 lesson blocks are archived to
+`done/HANDOFF-lessons-208-209.md`** -- the waves are DONE; read
 CHANGES.md for the per-wave detail.
 
 **Wave 203 (the ball & chain: core/ball.py + the punishment wiring)
