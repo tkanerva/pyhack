@@ -60,13 +60,15 @@ fold into one line; a monster's hit points are ``Monster.hp`` /
 (C's ``m_lev``); the C ``MCAST_CLONE_WIZ`` spell needs the Wizard of
 Yendor (``iswiz``) which no port monster carries, so the arm is
 unreachable (``spell_would_be_useless`` answers TRUE, as C does for a
-non-wizard).
+non-wizard); the port has no telepathy sensing, so ``mcast_insects``'s
+``seecaster`` is ``canseemon()`` / the DETECT_MONSTERS property only
+(C's ``tp_sensemon()`` disjunct is dropped, the detect.py reading).
 """
 
 from __future__ import annotations
 
 from enum import IntEnum
-from typing import TYPE_CHECKING, Generator, List, Tuple
+from typing import TYPE_CHECKING, Generator, List, Optional, Tuple
 
 from .events import (
     CooldownEvent,
@@ -75,7 +77,7 @@ from .events import (
     MessageEvent,
     SeenResEvent,
 )
-from .hacklib import is_asleep, is_blind, is_hallucinating, sgn
+from .hacklib import is_asleep, is_blind, is_fainted, is_hallucinating, sgn
 from .mhitu import M_ATTK_HIT, M_ATTK_MISS
 from .mondata import (
     M_SEEN_COLD,
@@ -304,6 +306,29 @@ def _canseemon(world: "World", mon: "Monster") -> bool:
     from .vision import can_see as vision_can_see
 
     return vision_can_see(world, mon.pos)
+
+
+def _unaware(world: "World") -> bool:
+    """C: Unaware (youprop.h 399: ``multi < 0 && (unconscious() ||
+    is_fainted())``) -- the hero's unconsciousness stand-in (the
+    were._unaware / hunger.py reading: asleep or fainted)."""
+    hero = world.hero
+    return is_asleep(hero) or is_fainted(hero)
+
+
+def _you_hear(world: "World", text: str) -> Optional[MessageEvent]:
+    """C: pline.c#You_hear (436-452) -- the "You hear ..." prefix ladder.
+
+    A deaf hero hears nothing (C's ``(Deaf && !Unaware) ||
+    !flags.acoustics``; the port has no acoustics flag); an unaware
+    hero's line is the dream form.  C's Underwater arm ("You barely
+    hear ") is a named skip -- the port has no underwater state.
+    """
+    unaware = _unaware(world)
+    if _hero_has(world, Prop.DEAF) and not unaware:
+        return None
+    prefix = "You dream that you hear " if unaware else "You hear "
+    return MessageEvent(prefix + text)
 
 
 # ------------------------------------------------------------
@@ -643,7 +668,6 @@ def mcast_spell(
     SKIP: mcastu.c 831-835 — needs cursed-items — the CURSE_ITEMS ``rndcurse()`` call
     SKIP: mcastu.c 489-501 — needs invisibility — ``mcast_disappear`` (no minvis field)
     SKIP: mcastu.c 852-855 — needs mspeed — ``mon_adjust_speed(mtmp, 1, 0)``
-    SKIP: mcastu.c 644-726 — needs monster-spawn — ``mcast_insects`` (mkclass / enexto / makemon / monster_census)
     SKIP: mcastu.c 745-768 — needs movement-multipliers — ``mcast_paralyze``'s nomul(-dmg)
     """
     if dmg < 0:
@@ -693,6 +717,7 @@ def mcast_spell(
         dmg, events = _mcast_lightning(world, dmg, rng)
         yield events
     elif spellnum == MCAST_INSECTS:
+        yield from _mcast_insects(world, mon, rng)
         dmg = 0
     elif spellnum == MCAST_BLIND_YOU:
         yield from _mcast_blind_you(world, rng)
@@ -877,6 +902,94 @@ def _mcast_blind_you(world: "World", rng):
     from .rules import apply_blind
 
     yield apply_blind(world, hero.id, duration)
+
+
+def _mcast_insects(world: "World", mon: "Monster", rng):
+    """C: mcastu.c#mcast_insects (644-726) -- the insect swarm.
+
+    Ants first (``mkclass(S_ANT)``); when none are left the caster
+    "sticks to" snakes.  C's loop is ``i <= quan`` (``quan`` is
+    ``rnd(m_lev / 2)`` for a caster of level 2+, floored at 3): an
+    ``enexto`` failure ends the function with no message (C's
+    ``return``), otherwise a fresh ``mkclass(let)`` +
+    ``makemon(MM_ANGRY | MM_NOMSG)`` per iteration -- each one woken,
+    made hostile, un-tamed and ``set_malign``'d.  (The sleep / peace /
+    tame trio is MASKED: makemon's own MM_ANGRY already leaves the new
+    monster hostile, awake and untamed -- a mutation check confirmed it.)
+
+
+    The message ladder is C's.  An unseen caster's line is heard (the
+    ``You_hear`` prefix rules of ``_you_hear``): the plain "someone
+    summoning <what>." when the census did not grow (or the hero is
+    unaware -- the dream form), else "someone summoning something, and
+    <arg> appears." with the ``Deaf`` "X appears." form.  A seen caster
+    gets the sticks / snakes / summons lines.
+
+    SKIP: mcastu.c 677-678 — needs hallucination — the ``bogusmon()`` name shuffle of the insect word
+    """
+    from .hacklib_inflection import an, makesingular, upstart, vtense
+    from .makemon import makemon, mkclass, set_malign
+    from .minion import monster_census
+    from .monst_defs import S_ANT, S_SNAKE
+    from .place import enexto
+    from .types import MmFlags
+
+    events: List[Event] = []
+    pm = mkclass(world, rng, S_ANT)
+    let = S_ANT if pm is not None else S_SNAKE
+    oldseen = monster_census(world, True)
+    quan = 1 if mon.m_lev < 2 else _rnd(rng, mon.m_lev // 2)
+    if quan < 3:
+        quan = 3
+    success = False
+    for _ in range(quan + 1):
+        bypos = enexto(world, rng, world.map, world.lev, mon.pos, mon.mdata)
+        if bypos is None:
+            return events
+        pm = mkclass(world, rng, let)
+        if pm is None:
+            continue
+        mtmp2 = makemon(world, rng, pm, bypos, MmFlags.ANGRY | MmFlags.NOMSG)
+        if mtmp2 is not None:
+            success = True
+            mtmp2.sleeping = 0
+            mtmp2.mpeaceful = False
+            mtmp2.mtame = 0
+            set_malign(world, mtmp2)
+    newseen = monster_census(world, True)
+
+    seecaster = _canseemon(world, mon) or _hero_has(world, Prop.DETECT_MONSTERS)
+    what = "snakes" if let == S_SNAKE else "insects"
+    if not seecaster:
+        if newseen <= oldseen or _unaware(world):
+            heard = _you_hear(world, f"someone summoning {what}.")
+            if heard is not None:
+                events.append(heard)
+        else:
+            arg = an(makesingular(what)) if newseen == oldseen + 1 else what
+            if not _hero_has(world, Prop.DEAF):
+                heard = _you_hear(
+                    world,
+                    f"someone summoning something, and {arg} "
+                    f"{vtense(arg, 'appear')}.",
+                )
+                if heard is not None:
+                    events.append(heard)
+            else:
+                events.append(MessageEvent(f"{upstart(arg)} {vtense(arg, 'appear')}."))
+    elif not success:
+        events.append(
+            MessageEvent(
+                f"{_monnam(mon)} casts at a clump of sticks, but nothing happens."
+            )
+        )
+    elif let == S_SNAKE:
+        events.append(
+            MessageEvent(f"{_monnam(mon)} transforms a clump of sticks into {what}!")
+        )
+    else:
+        events.append(MessageEvent(f"{_monnam(mon)} summons {what}!"))
+    return events
 
 
 def _mcast_destroy_armor(world: "World", rng):

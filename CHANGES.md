@@ -5,6 +5,48 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 218: `mcast_insects` -- the insect swarm (the first deferred mcastu arm)
+
+**Why:** the queue head (HANDOFF §5 item 2): the deferred `mcastu` arms.
+The `mcast_insects` row (`needs monster-spawn`) was the one whose
+blocker was already gone -- `mkclass` / `enexto` / `makemon` /
+`monster_census` all exist -- so the C span (mcastu.c 644-726) could be
+ported whole.
+
+**What landed:**
+
+- `core/mcastu.py`: `_mcast_insects(world, mon, rng)` -- C's swarm:
+  `mkclass(S_ANT)` picks the class (snakes when the ants are gone),
+  `enexto` + `mkclass(let)` + `makemon(MM_ANGRY | MM_NOMSG)` per
+  iteration (the loop is `i <= quan`, quan = rnd(m_lev / 2) floored at
+  3), the three resets (masked by MM_ANGRY -- a recorded fact) and
+  `set_malign`; then C's message ladder: the unseen caster's `You_hear`
+  lines (plain / "something, and <x> appears." / the Deaf "X appears."
+  form), the seen caster's sticks / snakes / summons lines.  The
+  `MCAST_INSECTS` dispatch arm now calls it (dmg = 0, as C).
+- `core/mcastu.py` gained `_unaware` (C's Unaware stand-in: asleep or
+  fainted, the were.py reading) and `_you_hear` (pline.c 436-452: the
+  deaf silence, the dream prefix; C's Underwater arm is a named skip) --
+  the first `You_hear` port in the tree.
+- `core/hacklib_inflection.py`: `upstart` (hacklib.c 114-119) and
+  `vtense` (objnam.c 2592-2682, the special_subjs[] / compound-marker /
+  are-have/es-ies ladder), re-exported from `core.hacklib`.  Both were
+  standing `vtense` token rows elsewhere; the token stays (other rows
+  wait).
+- **A latent bug fixed:** `_highc` used the hex mask `~0x40`; C's is
+  the OCTAL `~040` == 0x20.  'a' mapped to ')' not 'A' -- `makeplural`
+  of a pronoun ("He" -> "They") was "4hey".  Pinned.
+- **Ledger**: one row CLOSED (`mcastu.c 644-726 -- needs
+  monster-spawn`) and one OPENED (`mcastu.c 677-678 -- needs
+  hallucination`, the bogusmon() name shuffle): 1811 rows / 430 tokens
+  (unchanged).
+
+**Verification:** whole suite **4611 passed, 64 skipped**; mypy 391
+files clean; flake8 clean; black re-checked; **six mutation checks**
+(quan floor, the snake fallback, the dream prefix, highc's mask, the
+special_subjs guard -- all caught; the sleep/peace/tame trio SURVIVED
+and is recorded as masked by MM_ANGRY).
+
 ## Wave 217: the getpos pre-ask wiring -- the last five `getpos` rows
 
 **Why:** the queue head (HANDOFF §5 item 2): the `getpos` prompt loop

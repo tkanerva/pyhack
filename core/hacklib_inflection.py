@@ -36,7 +36,17 @@ strings, which is all the callers need.
 
 from __future__ import annotations
 
-__all__ = ("an", "ing_suffix", "makesingular", "makeplural", "s_suffix")
+from typing import Optional
+
+__all__ = (
+    "an",
+    "ing_suffix",
+    "makesingular",
+    "makeplural",
+    "s_suffix",
+    "upstart",
+    "vtense",
+)
 
 # vowels[] (decl.c) is "aeiouAEIOU"; every use site lowercases first.
 _VOWELS = "aeiou"
@@ -267,8 +277,12 @@ _NO_MAN = (
 
 
 def _highc(c: str) -> str:
-    """C highc(): force one character into uppercase."""
-    return chr(ord(c) & ~0x40) if "a" <= c <= "z" else c
+    """C highc() (hacklib.c 76-79): force one character into uppercase.
+
+    C's mask is ``~040`` -- OCTAL 40 = 0x20.  (Wave 218 fixed a wrong
+    hex ``0x40`` here, which mapped 'a' to ')' instead of 'A' -- the
+    ``_upstart_if`` pronoun arm and upstart() both read it.)"""
+    return chr(ord(c) & ~0x20) if "a" <= c <= "z" else c
 
 
 def _letter(c: str) -> bool:
@@ -342,11 +356,8 @@ def _badman(word: str, to_plural: bool) -> bool:
     for pfx in (_NO_MEN if to_plural else _NO_MAN):
         al = len(pfx)
         spot = len(low) - al - 3
-        if (
-            spot >= 0
-            and low[spot : spot + al] == pfx
-            and (spot == 0 or low[spot - 1] == " ")
-        ):
+        end = spot + al
+        if spot >= 0 and low[spot:end] == pfx and (spot == 0 or low[spot - 1] == " "):
             return True
     return False
 
@@ -404,7 +415,8 @@ def _singplur_lookup(word: str, to_plural: bool, alt_as_is):
         other = (sing if to_plural else plur).lower()
         if low.endswith(other):
             target = plur if to_plural else sing
-            return word[: -len(other)] + _case_swap(word[-len(other) :], target)
+            n = len(other)
+            return word[:-n] + _case_swap(word[-n:], target)
     return None
 
 
@@ -709,3 +721,106 @@ def an(s: str) -> str:
     if c0 in _VOWELS and not consonant_sound:
         return "an " + s
     return "a " + s
+
+
+# ------------------------------------------------------------
+# upstart / vtense (hacklib.c 114-119, objnam.c 2592-2682)
+# ------------------------------------------------------------
+
+
+def upstart(s: str) -> str:
+    """C upstart() (hacklib.c 114-119): force the first character into
+    uppercase.
+
+    C edits its buffer in place; the port returns a new string (the
+    house style)."""
+    if not s:
+        return s
+    return _highc(s[0]) + s[1:]
+
+
+def _bstrncmpeq(text: str, start: int, lit: str) -> bool:
+    """C's BSTRNCMPI(text, text + start, lit, len(lit)) == 0: a
+    case-insensitive compare of an in-bounds window of `text`.  A
+    window that runs off either end does not match (C's guarded compare
+    answers 1 -- "they differ" -- then)."""
+    end = start + len(lit)
+    if start < 0 or end > len(text):
+        return False
+    return text[start:end].lower() == lit.lower()
+
+
+def vtense(subj: Optional[str], verb: str) -> str:
+    """C vtense() (objnam.c 2592-2682): the present-tense third-person
+    form of `verb` (given in the plural, without its trailing s) that
+    agrees with `subj`; a None subj gives the singular form.
+
+    C's plural test, in its exact order: a leading "a " / "an " is
+    singular; the head word (the text before a compound marker: " of ",
+    " from ", " called ", " named ", " labeled ") ending in 's' -- but
+    not '*us' / '*ss' -- or in "eeth" / "feet" / "ia" / "ae" is plural,
+    unless the head is one of special_subjs[]; "they" / "you" take the
+    plural form as well.  Everything else gets the singular verb: "are"
+    -> "is", "have" -> "has", the z/x/s/ch/sh/o "es" rule, the
+    consonant-y "ies" rule, else +"s" (strcasecpy's case pattern kept).
+    """
+    if subj:
+        low = subj.lower()
+        if not (low.startswith("a ") or low.startswith("an ")):
+            spot = len(subj) - 1
+            for i, ch in enumerate(subj):
+                if ch != " ":
+                    continue
+                rest = subj[i:].lower()
+                if rest.startswith(
+                    (" of ", " from ", " called ", " named ", " labeled ")
+                ):
+                    # C: if (sp != subj) spot = sp - 1;
+                    if i != 0:
+                        spot = i - 1
+                    break
+            plural = (
+                (
+                    subj[spot].lower() == "s"
+                    and spot != 0
+                    and subj[spot - 1].lower() not in "us"
+                )
+                or _bstrncmpeq(subj, spot - 3, "eeth")
+                or _bstrncmpeq(subj, spot - 3, "feet")
+                or _bstrncmpeq(subj, spot - 1, "ia")
+                or _bstrncmpeq(subj, spot - 1, "ae")
+            )
+            if plural:
+                headlen = spot + 1
+                special = False
+                for spec in _SPECIAL_SUBJS:
+                    ltmp = len(spec)
+                    if headlen == ltmp and subj[:headlen].lower() == spec.lower():
+                        special = True
+                    tail = spot - ltmp + 1
+                    if (
+                        headlen > ltmp
+                        and subj[spot - ltmp] == " "
+                        and subj[tail:headlen].lower() == spec.lower()
+                    ):
+                        special = True
+                if not special:
+                    return verb
+            elif low in ("they", "you"):
+                return verb
+    # sing: the third-person singular form
+    low = verb.lower()
+    if low == "are":
+        return _case_swap(verb, "is")
+    if low == "have":
+        return verb[:-2] + _case_swap(verb[-2], "s")
+    last = verb[-1].lower()
+    if (
+        last in "zxs"
+        or (len(verb) >= 2 and last == "h" and verb[-2].lower() in "cs")
+        or (len(verb) == 2 and last == "o")
+    ):
+        return verb + _case_swap(verb[-1], "es")
+    if len(verb) >= 2 and last == "y" and verb[-2].lower() not in _VOWELS:
+        return verb[:-1] + _case_swap(verb[-1], "ies")
+    return verb + _case_swap(verb[-1], "s")

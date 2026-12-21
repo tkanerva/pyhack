@@ -17,8 +17,12 @@ from core.monst_defs import (
     AD_FIRE,
     AD_SPEL,
     AT_MAGC,
+    S_ANT,
+    S_SNAKE,
     Attack,
+    G_GENOD,
 )
+from core.rnd import Rng
 from core.objects_defs import Prop
 from core.rules import run_effects
 from core.types import DamageType, Monster, you
@@ -430,3 +434,154 @@ def test_the_mhitu_at_magc_arm_casts_a_spell():
 
     result, events = run_effects(w, mattacku(w, mon.id, rng), rng)
     assert any("casts a spell" in e.text for e in events if isinstance(e, MessageEvent))
+
+
+# ------------------------------------------------------------
+# mcast_insects (mcastu.c 644-726)
+# ------------------------------------------------------------
+
+
+def _insect_world(sighted=True):
+    """A typed caster (a shaman) on a fresh 12x8 floor map."""
+    mon = Monster(
+        id="shaman_0",
+        name="Kobold shaman",
+        pos=(8, 4),
+        hp=20,
+        max_hp=20,
+        ac=10,
+        lev=1,
+        mdata=MONS[PM_KOBOLD_SHAMAN],
+        m_lev=6,
+    )
+    w = make_world(hero=make_hero(pos=(6, 4)), monsters=[mon])
+    if sighted:
+        _sight(w)
+    return w, mon
+
+
+def _genocide_class(w, cls) -> None:
+    """Genocide every species of a monster class (the mvitals GENOD bit
+    ``mkclass`` honours)."""
+    for ptr in MONS:
+        if ptr is not None and ptr.mlet == cls:
+            w.mon_state.mvitals[ptr.pmidx].mvflags |= G_GENOD
+
+
+def _new_actors(w, before):
+    return [m for k, m in w.actors.items() if k not in before]
+
+
+def test_mcast_insects_summons_ants_and_says_so():
+    # C 661-671: quan + 1 iterations (quan = rnd(m_lev / 2), floored at
+    # 3), each one an enexto square + mkclass(let) + makemon(ANGRY |
+    # NOMSG); the new monsters are woken, made hostile and un-tamed.
+    w, mon = _insect_world()
+    before = set(w.actors)
+    events = mcastu._mcast_insects(w, mon, Rng(b"mcast-insects"))
+    summoned = _new_actors(w, before)
+    assert summoned, "the insect spell should create ants"
+    assert all(m.mdata is not None and m.mdata.mlet == S_ANT for m in summoned)
+    assert len(summoned) <= 4  # i <= quan, quan == 3 for m_lev 6
+    assert all(not m.mpeaceful and m.sleeping == 0 and m.mtame == 0 for m in summoned)
+    assert [e.text for e in events] == ["the Kobold shaman summons insects!"]
+
+
+def test_mcast_insects_quan_is_floored_at_three():
+    # C 658-660: quan is 1 for a caster below level 2, else rnd(m_lev/2),
+    # and the floor pushes it to 3.  The loop walks i = 0..quan (four
+    # attempts); this seeded stream lands three ants.  Without the floor
+    # quan stays 1: two attempts, at most two ants.
+    w, mon = _insect_world()
+    mon.m_lev = 1
+    before = set(w.actors)
+    mcastu._mcast_insects(w, mon, Rng(b"mcast-insects"))
+    assert len(_new_actors(w, before)) == 3
+
+
+def test_mcast_insects_falls_back_to_snakes_when_the_ants_are_gone():
+    # C 649-651: mkclass(S_ANT) failing makes let S_SNAKE, and the
+    # message ladder then says "transforms a clump of sticks into
+    # snakes!" (the 711-712 arm).
+    w, mon = _insect_world()
+    _genocide_class(w, S_ANT)
+    before = set(w.actors)
+    events = mcastu._mcast_insects(w, mon, Rng(b"mcast-insects-snake"))
+    summoned = _new_actors(w, before)
+    assert all(m.mdata is not None and m.mdata.mlet == S_SNAKE for m in summoned)
+    assert [e.text for e in events] == [
+        "the Kobold shaman transforms a clump of sticks into snakes!"
+    ]
+
+
+def test_mcast_insects_with_nothing_left_casts_at_a_clump_of_sticks():
+    # C 708-710: the caster is seen but every mkclass(let) fails.
+    w, mon = _insect_world()
+    _genocide_class(w, S_ANT)
+    _genocide_class(w, S_SNAKE)
+    events = mcastu._mcast_insects(w, mon, Rng(b"mcast-insects-none"))
+    assert [e.text for e in events] == [
+        "the Kobold shaman casts at a clump of sticks, but nothing happens."
+    ]
+
+
+def test_mcast_insects_an_unseen_caster_is_only_heard():
+    # C 681-685: !seecaster and the spotted census did not grow ->
+    # You_hear("someone summoning %s.", what).
+    w, mon = _insect_world(sighted=False)
+    events = mcastu._mcast_insects(w, mon, Rng(b"mcast-insects"))
+    assert [e.text for e in events] == ["You hear someone summoning insects."]
+
+
+def test_mcast_insects_an_unaware_hero_dreams_the_summoning():
+    # C 682 + pline.c 446-447: Unaware turns the heard line into the
+    # dream form.
+    w, mon = _insect_world(sighted=False)
+    w.hero.sleeping = 5
+    events = mcastu._mcast_insects(w, mon, Rng(b"mcast-insects"))
+    assert [e.text for e in events] == [
+        "You dream that you hear someone summoning insects."
+    ]
+
+
+def _hide_caster(w, mon) -> None:
+    """The caster's square is unseen while every other square stays in
+    view (the seeded sight, with one square cleared)."""
+    w.vision.could_see[mon.pos[1]][mon.pos[0]] = 0
+
+
+def test_mcast_insects_a_hidden_caster_reports_the_seen_ants():
+    # C 686-700: !seecaster but the spotted census grew -> the "someone
+    # summoning something, and <arg> appears." line (Deaf: "X appears.").
+    w, mon = _insect_world()
+    _hide_caster(w, mon)
+    events = mcastu._mcast_insects(w, mon, Rng(b"mcast-insects"))
+    assert [e.text for e in events] == [
+        "You hear someone summoning something, and insects appear."
+    ]
+
+
+def test_mcast_insects_a_deaf_hero_gets_the_bare_appear_line():
+    # C 698-700: the Deaf caster branch is pline("%s %s.", upstart(arg),
+    # vtense(arg, "appear")) -- no You_hear prefix.
+    w, mon = _insect_world()
+    _hide_caster(w, mon)
+    you(w.hero).intrinsics.add(Prop.DEAF)
+    events = mcastu._mcast_insects(w, mon, Rng(b"mcast-insects"))
+    assert [e.text for e in events] == ["Insects appear."]
+
+
+def test_mcast_insects_an_enexto_failure_ends_the_spell_silently():
+    # C 662-663: !enexto(...) returns at once -- no swarm, no message.
+    from core.types import Tile, TerrainType
+
+    w, mon = _insect_world()
+    # every square but the hero's is stone: no good position exists
+    for y, row in enumerate(w.map.tiles):
+        for x in range(len(row)):
+            if (x, y) != w.hero.pos:
+                row[x] = Tile(typ=TerrainType.STONE)
+    before = set(w.actors)
+    events = mcastu._mcast_insects(w, mon, Rng(b"mcast-insects"))
+    assert events == []
+    assert _new_actors(w, before) == []

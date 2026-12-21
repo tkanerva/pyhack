@@ -148,6 +148,46 @@ def test_ing_suffix():
     assert h.ing_suffix("walk with") == "walking with"
 
 
+def test_upstart_capitalises_the_first_character():
+    # C: hacklib.c 114-119 -- *s = highc(*s); nothing else is touched.
+    assert h.upstart("insect") == "Insect"
+    assert h.upstart("Insect") == "Insect"
+    assert h.upstart("") == ""
+
+
+def test_highc_is_the_octal_mask_not_hex():
+    # C highc() (hacklib.c 76-79) masks with ~040 -- OCTAL 40 == 0x20.
+    # The pronoun arm of makeplural() (objnam.c: "He" -> "They") reads
+    # it, so the wrong hex 0x40 would have shown up as "4hey".
+    assert h.makeplural("He") == "They"
+    assert h.makeplural("he") == "they"
+
+
+def test_vtense_agrees_with_the_subject():
+    # C: objnam.c 2592-2682.  A leading "a " / "an " is singular; the
+    # head word before a compound marker ending in 's' (but not
+    # '*us' / '*ss') or in eeth/feet/ia/ae is plural unless it is a
+    # special_subjs[] entry (objnam.c 2579-2584); "they" / "you" take
+    # the plural form; the singular verb gets the z/x/s/ch/sh/o "es"
+    # rule, the consonant-y "ies" rule and the are/have irregulars.
+    assert h.vtense(None, "appear") == "appears"
+    assert h.vtense("an insect", "appear") == "appears"
+    assert h.vtense("insects", "appear") == "appear"
+    assert h.vtense("they", "appear") == "appear"
+    assert h.vtense("you", "appear") == "appear"
+    assert h.vtense("erinys", "appear") == "appears"  # special_subjs[]
+    assert h.vtense("the erinys", "appear") == "appears"  # prefix + special
+    assert h.vtense("a potion of healing", "appear") == "appears"
+    assert h.vtense("potions of healing", "appear") == "appear"
+    assert h.vtense("a box", "go") == "goes"  # the two-letter -o rule
+    assert h.vtense("a dish", "crash") == "crashes"
+    assert h.vtense("a fly", "carry") == "carries"
+    assert h.vtense(None, "play") == "plays"  # vowel + y -> +s
+    assert h.vtense(None, "are") == "is"
+    assert h.vtense(None, "have") == "has"
+    assert h.vtense(None, "ARE") == "IS"  # strcasecpy's case pattern
+
+
 def test_ordin():
     # C: hacklib.c 624-631
     #     dd = n % 10;

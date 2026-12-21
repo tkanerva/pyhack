@@ -24,7 +24,9 @@ NetHack C (see ``hacklib_inflection.py``).
    ``makesingular`` /
    ``s_suffix`` /
    ``ing_suffix`` /
-   ``an``            -> direct port of the NetHack C in
+   ``an`` /
+   ``upstart`` /
+   ``vtense``        -> direct port of the NetHack C in
    ``hacklib_inflection`` (no inflection library)
 
 What remains in this module are the pieces that are genuinely
@@ -47,6 +49,8 @@ from .hacklib_inflection import (  # noqa: F401  (re-export; see the docstring)
     makesingular,
     makeplural,
     s_suffix,
+    upstart,
+    vtense,
 )
 from .types import (
     Monster,
