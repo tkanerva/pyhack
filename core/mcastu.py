@@ -419,6 +419,28 @@ def has_aggravatables(world: "World", mon: "Monster") -> bool:
     return False
 
 
+def aggravate(world: "World", rng) -> None:
+    """C: wizard.c#aggravate (493-511) -- wake the whole level.
+
+    Every live monster on the hero's level (C's fmon) has its wait /
+    appear-message strategy bits cleared and is woken; a monster that
+    cannot move (the port's ``stuck`` stand-in for C's ``!mcanmove``)
+    shakes it off on a ``!rn2(5)`` roll.
+
+    C's ``In_W_tower()`` locale filter is dead: the port has no tower
+    levels (the has_aggravatables reading).
+    """
+    from .makemon import STRAT_APPEARMSG, STRAT_WAITFORU
+
+    for other in world.actors.values():
+        if other.is_hero or not other.alive or other.lev != world.lev:
+            continue
+        other.mstrategy &= ~(STRAT_WAITFORU | STRAT_APPEARMSG)
+        other.sleeping = 0
+        if other.stuck > 0 and not _rn2(rng, 5):
+            other.stuck = 0
+
+
 def choose_monster_spell(world: "World", mon: "Monster", adtyp: DmgType, rng) -> int:
     """C: mcastu.c#choose_monster_spell (88-123) -- pick a spell.
 
@@ -664,8 +686,6 @@ def mcast_spell(
     ``dmg = 0`` arms yield nothing here).
 
     SKIP: mcastu.c 420-447 — needs summoning — ``mcast_summon_mons`` (nasty() is unported)
-    SKIP: mcastu.c 826-830 — needs aggravate — the AGGRAVATION ``aggravate()`` call
-    SKIP: mcastu.c 831-835 — needs cursed-items — the CURSE_ITEMS ``rndcurse()`` call
     SKIP: mcastu.c 489-501 — needs invisibility — ``mcast_disappear`` (no minvis field)
     SKIP: mcastu.c 852-855 — needs mspeed — ``mon_adjust_speed(mtmp, 1, 0)``
     SKIP: mcastu.c 745-768 — needs movement-multipliers — ``mcast_paralyze``'s nomul(-dmg)
@@ -685,8 +705,12 @@ def mcast_spell(
     elif spellnum == MCAST_SUMMON_MONS:
         dmg = 0
     elif spellnum == MCAST_AGGRAVATION:
+        yield [MessageEvent("You feel that monsters are aware of your presence.")]
+        aggravate(world, rng)
         dmg = 0
     elif spellnum == MCAST_CURSE_ITEMS:
+        yield [MessageEvent("You feel as if you need some help.")]
+        yield rndcurse(world, rng)
         dmg = 0
     elif spellnum == MCAST_DESTRY_ARMR:
         yield from _mcast_destroy_armor(world, rng)
@@ -989,6 +1013,77 @@ def _mcast_insects(world: "World", mon: "Monster", rng):
         )
     else:
         events.append(MessageEvent(f"{_monnam(mon)} summons {what}!"))
+    return events
+
+
+def rndcurse(world: "World", rng) -> List[Event]:
+    """C: sit.c#rndcurse (567-638) -- curse a few inventory items at
+    random.
+
+    The hero's own pack first: ``cnt = rnd(6 / (!!Antimagic +
+    !!Half_spell_damage + 1))`` draws, each one ``rnd(nobj)`` over the
+    non-gold items; an already-cursed pick is skipped, a blessed one
+    unblessed, anything else cursed.  Then (C 623-637) the steed's
+    saddle as "extended inventory": an ``rn2(4)`` gate, the same
+    curse/unbless, the glow line (the hcolor colour word dropped, the
+    port's rule) and the ``bknown`` write.
+
+    C's ``otmp->cursed`` skip is MASKED here (a mutation check
+    confirmed): the port's ``curse()`` is the flag flip only, so
+    re-cursing an already-cursed item is a no-op -- in C it guards the
+    artifact "resists" message and the curse() side effects (welded
+    weapon / luckstone / figurine timer), none of which the port has.
+
+    SKIP: sit.c 576-579 — needs artifact — the ``u_wield_art(ART_MAGICBANE)`` refusal
+    SKIP: sit.c 581-583 — needs display — the Antimagic ``shieldeff(u.ux, u.uy)`` flash
+    SKIP: sit.c 609-613 — needs artifact — the ``SPFX_INTEL`` artifact "resists" arm
+    SKIP: sit.c 620 — needs display — ``update_inventory()`` (the renderer redraws every frame)
+    SKIP: sit.c 630-633 — needs display — the ``hcolor()`` colour word of the saddle glow line
+    """
+    from .mkobj import curse, unbless
+    from .objects import ObjClass
+    from .objects_defs import W_SADDLE
+    from .steed import current_steed
+    from .worn import which_armor
+
+    hero = world.hero
+    events: List[Event] = []
+    antimagic = _hero_has(world, Prop.ANTIMAGIC)
+    half_spdam = _hero_has(world, Prop.HALF_SPDAM)
+    events.append(MessageEvent("You feel a malignant aura surround you."))
+    inv = list(hero.inventory)
+    nobj = sum(1 for it in inv if it.oclass != int(ObjClass.COIN))
+    cnt = _rnd(rng, 6 // ((1 if antimagic else 0) + (1 if half_spdam else 0) + 1))
+    if nobj:
+        for _ in range(cnt):
+            onum = _rnd(rng, nobj)
+            target = None
+            for it in inv:
+                if it.oclass == int(ObjClass.COIN):
+                    continue
+                onum -= 1
+                if onum == 0:
+                    target = it
+                    break
+            if target is None or target.cursed:
+                continue
+            if target.blessed:
+                unbless(target)
+            else:
+                curse(target)
+    steed = current_steed(world)
+    if steed is not None and not _rn2(rng, 4):
+        saddle = which_armor(world, steed, W_SADDLE)
+        if saddle is not None and not saddle.cursed:
+            if saddle.blessed:
+                unbless(saddle)
+            else:
+                curse(saddle)
+            if not is_blind(hero):
+                events.append(MessageEvent("The saddle glows."))
+                saddle.bknown = not is_hallucinating(hero)
+            else:
+                saddle.bknown = False
     return events
 
 

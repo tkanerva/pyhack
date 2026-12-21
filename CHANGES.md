@@ -5,6 +5,42 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 219: `aggravate` + `rndcurse` -- the AGGRAVATION and CURSE_ITEMS arms
+
+**What landed:**
+
+- `core/mcastu.py` `aggravate(world, rng)` -- wizard.c 493-511: every
+  live monster on the hero's level loses its STRAT_WAITFORU /
+  STRAT_APPEARMSG bits and is woken; a ``stuck`` monster (the port's
+  ``!mcanmove`` stand-in) shakes it off on a ``!rn2(5)``.  C's
+  ``In_W_tower`` filter is dead (no tower levels -- the
+  has_aggravatables reading).  The MCAST_AGGRAVATION arm speaks "You
+  feel that monsters are aware of your presence." then calls it.
+- `core/mcastu.py` `rndcurse(world, rng)` -- sit.c 567-638: the
+  "You feel a malignant aura surround you." line, the ``cnt = rnd(6 /
+  (!!Antimagic + !!Half_spell_damage + 1))`` draws over the non-gold
+  pack (already-cursed skipped, blessed unblessed, else cursed), then
+  the steed's saddle as extended inventory (``rn2(4)`` gate, the
+  curse/unbless, "The saddle glows." with the hcolor colour word
+  dropped, the ``bknown`` write).  The MCAST_CURSE_ITEMS arm speaks
+  "You feel as if you need some help." then calls it.
+- **Ledger**: two rows CLOSED (``mcastu.c 826-830 -- needs
+  aggravate``, ``mcastu.c 831-835 -- needs cursed-items``) and five
+  sit.c rows OPENED (2 ``artifact``: the MAGICBANE refusal and the
+  SPFX_INTEL "resists" arm; 3 ``display``: the Antimagic shieldeff
+  flash, update_inventory(), the hcolor colour word).  ``aggravate``
+  retired to LANDED_SYSTEMS (its LAST row closed) and left
+  KNOWN_NEED_TOKENS in the same commit: **1814 rows / 429 tokens**.
+- **Masked fact (recorded):** rndcurse's ``otmp->cursed`` skip is
+  masked in the port -- the port's ``curse()`` is the flag flip only,
+  so the mutation survived; in C it guards the artifact resist message
+  and curse()'s side effects.
+
+**Verification:** whole suite **4622 passed, 64 skipped**; mypy 391
+files clean; flake8 clean; black re-checked; three mutation checks
+(the strategy clear, the antimagic divisor -- caught; the cursed skip
+-- survived, recorded).
+
 ## Wave 218: `mcast_insects` -- the insect swarm (the first deferred mcastu arm)
 
 **Why:** the queue head (HANDOFF §5 item 2): the deferred `mcastu` arms.

@@ -519,7 +519,19 @@ def test_the_ledger_size_is_pinned():
     # `getlin`.  `getpos` retired to LANDED_SYSTEMS and left
     # KNOWN_NEED_TOKENS in the same commit: 1816 - 5 = 1811 rows,
     # tokens 430 (getpos out, getlin in).
-    assert len(skips) == 1811 and len(tokens) == 430 and bad == [], facts
+    # Wave 218 (mcast_insects) CLOSED the one `monster-spawn` row
+    # (mcastu.c 644-726) and OPENED one `hallucination` row (the
+    # bogusmon() name shuffle, mcastu.c 677-678): rows and tokens
+    # unchanged (monster-spawn still has other rows; hallucination is
+    # a standing token) -- 1811 rows, 430 tokens.
+    # Wave 219 (aggravate + rndcurse) CLOSED the two last rows of the
+    # mcast_spell docstring: `mcastu.c 826-830 -- needs aggravate` and
+    # `mcastu.c 831-835 -- needs cursed-items`, and OPENED five sit.c
+    # rows in the new core.mcastu.rndcurse (2 `artifact`, 3 `display`).
+    # `aggravate` retired to LANDED_SYSTEMS and left KNOWN_NEED_TOKENS
+    # in the same commit (`cursed-items` still has other rows):
+    # 1811 - 2 + 5 = 1814 rows, tokens 430 - 1 = 429.
+    assert len(skips) == 1814 and len(tokens) == 429 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

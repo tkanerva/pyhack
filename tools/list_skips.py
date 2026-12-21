@@ -176,6 +176,11 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # (level_tele's text prompt) is re-tokenised `getlin`.  The token
     # therefore left KNOWN_NEED_TOKENS in the same commit
     "getpos": "core/getpos.py (getpos_begin / getpos_key) + ui/prompts.py (COORD) + core/scrolls.py (scroll_coord_prompt) + core/teleport.py (scrolltele_prompt)",
+    # the aggravation spell (Wave 219: core.mcastu.aggravate -- the
+    # wizard.c 493-511 port + the MCAST_AGGRAVATION arm): the LAST
+    # `aggravate` row closed, so the token left KNOWN_NEED_TOKENS in
+    # the same commit
+    "aggravate": "core/mcastu.py (aggravate) + the MCAST_AGGRAVATION arm",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -187,7 +192,7 @@ LANDED_SYSTEMS: Dict[str, str] = {
 # record of what the tree waits for.
 KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     abuse-dog achievement achievements acid-damage acid-weapon-damage addinv-before
-    adtyp-arms after-shk-move aggravate air-levels airlevel+steed alignment altar-wrath
+    adtyp-arms after-shk-move air-levels airlevel+steed alignment altar-wrath
     altars amnesia annoyance-throttle appearance appeasement
     apply-branches archon artifact artifact-dmgval artifact-immovable artifacts
     attack-checks attack-substitution attack-table autounlock b-trapped ball-chain

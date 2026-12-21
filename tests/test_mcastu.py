@@ -22,7 +22,10 @@ from core.monst_defs import (
     Attack,
     G_GENOD,
 )
+from core.objects import ObjClass
 from core.rnd import Rng
+from core.types import Item, ObjectType
+from conftest import equip
 from core.objects_defs import Prop
 from core.rules import run_effects
 from core.types import DamageType, Monster, you
@@ -585,3 +588,202 @@ def test_mcast_insects_an_enexto_failure_ends_the_spell_silently():
     events = mcastu._mcast_insects(w, mon, Rng(b"mcast-insects"))
     assert events == []
     assert _new_actors(w, before) == []
+
+
+# ------------------------------------------------------------
+# aggravate (wizard.c 493-511) + the AGGRAVATION arm (mcastu.c 826-830)
+# ------------------------------------------------------------
+
+
+def test_mcast_spell_aggravation_wakes_the_level():
+    from core.makemon import STRAT_APPEARMSG, STRAT_WAITFORU
+
+    w, mon = _world(dict(m_lev=10))
+    sleeper = make_monster(kind="orc", pos=(9, 4), id="orc_0", sleeping=5)
+    waiter = make_monster(kind="orc", pos=(10, 4), id="orc_1")
+    waiter.mstrategy = STRAT_WAITFORU | STRAT_APPEARMSG
+    stuck = make_monster(kind="orc", pos=(9, 5), id="orc_2", stuck=3)
+    w.actors[sleeper.id] = sleeper
+    w.actors[waiter.id] = waiter
+    w.actors[stuck.id] = stuck
+    # the only rn2(5) draw is the stuck monster's wake-up roll
+    result, events = _cast(w, mon, mcastu.MCAST_AGGRAVATION, 0, SeqRng(0))
+    assert [e.text for e in events] == [
+        "You feel that monsters are aware of your presence."
+    ]
+    assert sleeper.sleeping == 0
+    assert waiter.mstrategy & (STRAT_WAITFORU | STRAT_APPEARMSG) == 0
+    assert stuck.stuck == 0  # rn2(5) == 0 -> the freeze is shaken off
+
+
+def test_aggravate_keeps_a_monster_that_cannot_shake_it_off():
+    w, mon = _world(dict(m_lev=10))
+    stuck = make_monster(kind="orc", pos=(9, 5), id="orc_2", stuck=3)
+    w.actors[stuck.id] = stuck
+    mcastu.aggravate(w, SeqRng(1))
+    assert stuck.stuck == 3
+
+
+def test_aggravate_leaves_monsters_on_other_levels_alone():
+    w, mon = _world(dict(m_lev=10))
+    far = make_monster(kind="orc", pos=(9, 5), id="orc_3", sleeping=5, lev=2)
+    w.actors[far.id] = far
+    mcastu.aggravate(w, SeqRng(0))
+    assert far.sleeping == 5
+
+
+# ------------------------------------------------------------
+# rndcurse (sit.c 567-638) + the CURSE_ITEMS arm (mcastu.c 831-835)
+# ------------------------------------------------------------
+
+
+def _pack(id, name, **kw):
+    """A pack item of the weapon class (the Coin class is the one
+    rndcurse skips)."""
+    return Item(
+        id=id,
+        otype=ObjectType.WEAPON,
+        name=name,
+        oclass=int(ObjClass.WEAPON),
+        **kw,
+    )
+
+
+def _gold_item(id="gold_0"):
+    return Item(
+        id=id,
+        otype=ObjectType.COIN,
+        name="gold piece",
+        oclass=int(ObjClass.COIN),
+        quan=100,
+    )
+
+
+class _RecordingRng:
+    """Answers the queued 0-based draws and records each randint's
+    bounds (the test_steed._Rng shape)."""
+
+    def __init__(self, *answers):
+        self.calls = []
+        self._answers = list(answers)
+
+    def randint(self, a, b):
+        self.calls.append((a, b))
+        v = self._answers.pop(0) if self._answers else a
+        return max(a, min(v, b))
+
+
+def test_mcast_spell_curse_items_speaks_then_curses_an_item():
+    w, mon = _world(dict(m_lev=10))
+    sword = _pack("sword_0", "sword")
+    equip(w, w.hero, sword)
+    # cnt = rnd(6): preset 0 -> 1; onum = rnd(1): preset 0 -> 1
+    result, events = _cast(w, mon, mcastu.MCAST_CURSE_ITEMS, 10, SeqRng(0, 0))
+    assert [e.text for e in events] == [
+        "You feel as if you need some help.",
+        "You feel a malignant aura surround you.",
+    ]
+    assert sword.cursed and not sword.blessed
+
+
+def test_rndcurse_unblesses_a_blessed_pick_instead_of_cursing_it():
+    w, mon = _world(dict(m_lev=10))
+    dagger = _pack("dagger_0", "dagger", blessed=True)
+    equip(w, w.hero, dagger)
+    mcastu.rndcurse(w, SeqRng(0, 0))
+    assert not dagger.blessed and not dagger.cursed
+
+
+def test_rndcurse_skips_a_cursed_pick():
+    w, mon = _world(dict(m_lev=10))
+    a = _pack("a_0", "dagger", cursed=True)
+    b = _pack("b_0", "sword")
+    equip(w, w.hero, a)
+    equip(w, w.hero, b)
+    # cnt = rnd(6) -> 1; onum = rnd(2) -> 1 -> the already-cursed dagger
+    mcastu.rndcurse(w, SeqRng(0, 0))
+    assert b.cursed is False
+
+
+def test_rndcurse_counts_gold_out_of_the_nobj_tally():
+    w, mon = _world(dict(m_lev=10))
+    gold = _gold_item()
+    dagger = _pack("dagger_0", "dagger")
+    equip(w, w.hero, gold)
+    equip(w, w.hero, dagger)
+    # nobj is 1 (the coin is skipped): rnd(1) has the (0, 0) bounds
+    rng = _RecordingRng(0, 0)
+    mcastu.rndcurse(w, rng)
+    assert rng.calls == [(0, 5), (0, 0)]  # rnd(6), then rnd(1)
+    assert dagger.cursed
+
+
+def test_rndcurse_halves_the_cnt_roll_under_antimagic_and_half_spell_damage():
+    w, mon = _world(dict(m_lev=10))
+    dagger = _pack("dagger_0", "dagger")
+    equip(w, w.hero, dagger)
+    you(w.hero).intrinsics.add(Prop.ANTIMAGIC)
+    rng = _RecordingRng(0, 0)
+    mcastu.rndcurse(w, rng)
+    # 6 / (1 + 0 + 1) == 3 -> the rnd(3) bounds
+    assert rng.calls[0] == (0, 2)
+    you(w.hero).intrinsics.add(Prop.HALF_SPDAM)
+    rng = _RecordingRng(0, 0)
+    mcastu.rndcurse(w, rng)
+    # 6 / (1 + 1 + 1) == 2 -> the rnd(2) bounds
+    assert rng.calls[0] == (0, 1)
+
+
+def test_rndcurse_curses_the_steeds_saddle_and_says_it_glows():
+    from core.objects_defs import W_SADDLE
+
+    pony = make_monster(kind="pony", pos=(6, 4), id="pony_0", hp=20, max_hp=20, ac=5)
+    saddle = Item(
+        id="saddle_0",
+        otype=ObjectType.TOOL,
+        name="saddle",
+        owornmask=W_SADDLE,
+        blessed=True,
+    )
+    hero = make_hero(pos=(6, 4), usteed=pony.id)
+    w = make_world(hero=hero, monsters=[pony], items=[saddle])
+    pony.inventory.append(saddle)
+    # empty pack: no onum draw; cnt = rnd(6) -> 1; then rn2(4) -> 0
+    events = mcastu.rndcurse(w, SeqRng(0, 0))
+    assert not saddle.blessed and not saddle.cursed  # unblessed, not cursed
+    assert [e.text for e in events][-1] == "The saddle glows."
+    assert saddle.bknown is True
+
+
+def test_rndcurse_a_blind_hero_is_not_told_the_saddle_glows():
+    from core.objects_defs import W_SADDLE
+
+    pony = make_monster(kind="pony", pos=(6, 4), id="pony_0", hp=20, max_hp=20, ac=5)
+    saddle = Item(
+        id="saddle_0", otype=ObjectType.TOOL, name="saddle", owornmask=W_SADDLE
+    )
+    hero = make_hero(pos=(6, 4), usteed=pony.id, blind=5)
+    w = make_world(hero=hero, monsters=[pony], items=[saddle])
+    pony.inventory.append(saddle)
+    events = mcastu.rndcurse(w, SeqRng(0, 0))
+    assert saddle.cursed
+    assert [e.text for e in events] == ["You feel a malignant aura surround you."]
+    assert saddle.bknown is False
+
+
+def test_rndcurse_leaves_an_already_cursed_saddle_alone():
+    from core.objects_defs import W_SADDLE
+
+    pony = make_monster(kind="pony", pos=(6, 4), id="pony_0", hp=20, max_hp=20, ac=5)
+    saddle = Item(
+        id="saddle_0",
+        otype=ObjectType.TOOL,
+        name="saddle",
+        owornmask=W_SADDLE,
+        cursed=True,
+    )
+    hero = make_hero(pos=(6, 4), usteed=pony.id)
+    w = make_world(hero=hero, monsters=[pony], items=[saddle])
+    pony.inventory.append(saddle)
+    events = mcastu.rndcurse(w, SeqRng(0, 0))
+    assert [e.text for e in events] == ["You feel a malignant aura surround you."]
