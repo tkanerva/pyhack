@@ -472,7 +472,14 @@ def test_the_ledger_size_is_pinned():
     # guardian / nemesis fixes + godgend) and ONE `spells` row (the
     # Cleric SPE_LIGHT oc_skill write).  ONE NEW token: `role-menu` (the
     # selection UI).  1799 - 1 + 18 = 1816 rows, tokens 427 -> 428.
-    assert len(skips) == 1833 and len(tokens) == 430 and bad == [], facts
+    # Wave 211 (the coordinate prompt: core/getpos.py, the getpos.c
+    # port) OPENED 5 rows in the new module -- the prompt loop itself
+    # (`getpos`, getpos.c 770-1167), the help window and the candidate
+    # menu (2 `menu` rows: getpos_help / getpos_menu), the automatic
+    # cursor description and the hilite selection refresh (2
+    # `map-display` rows: auto_describe / getpos_sethilite's selection
+    # half).  No new token.  1833 + 5 = 1838 rows, tokens 430.
+    assert len(skips) == 1838 and len(tokens) == 430 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

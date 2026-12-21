@@ -127,6 +127,22 @@ showvers arm.  The port is at 4507 green + 64 skipped, 1833 SKIP rows
 over 430 tokens.  **GROUP 3 IS COMPLETE**; group 4's remaining file is
 `core/getpos.py` -- the queue head (HANDOFF.md §5 item 2).
 
+**Update (Wave 211):** group 4's last file `getpos.c` LANDED --
+`core/getpos.py` (the `GLOC_*` / `GFILTER_*` / `GPCOORDS_*` tables, the
+default getpos keys, `xytodir` / `directionname`, `dxdy_to_dist_descr`,
+`coord_desc`, `truncate_to_map`, `cmp_coord_distu`, the area filter's
+`gloc_filter_*` flood fill, `known_vibrating_square_at`,
+`gather_locs_interesting` / `gather_locs`, `mapxy_valid`, the hilite
+state pair and `getpos_refresh`) + `GetposState` (`World.getpos_state`)
++ `core.glyph`'s `glyph_to_cmap` / `glyph_is_monster` /
+`GLYPH_MONSTER` / the ten `is_cmap_*` predicates + `core.display.glyph_at`.
+The prompt loop (`getpos.c 770-1167`), the help / menu windows and
+`auto_describe` are 5 ledger rows.  The port is at 4538 green + 64
+skipped, 1838 SKIP rows over 430 tokens.  **GROUP 4's file home is
+CLOSED**; the coordinate question (the prompt loop as a third `want` in
+`ui/prompts.py` + the six `needs getpos` caller rows) is the queue head
+-- see HANDOFF.md §5 item 2.
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by
@@ -207,7 +223,7 @@ substantial part has none; **MISSING** = no module at all;
 | 1 | Core Game Loop & Entry | allmain, decl | 21 | 9.5 | 33 | `main.py`, `core/step.py`, `core/worldgen.py` | PARTIAL — no `newgame` / `moveloop_core` |
 | 2 | RNG & utilities | rnd, isaac64, hacklib, strutil, alloc | 92 | 20.7 | 57.6 | `core/rnd.py`, `isaac64.py`, `hacklib.py`, `hacklib_inflection.py` | PARTIAL — `strutil.c` (pmatch) missing |
 | 3 | Player & attributes | u_init, attrib, invent, objnam, botl, display | 412 | 20.1 | 43.4 | `invent.py`, `objnam.py`, `display.py`, `vision.py`, `energy.py`, `u_init.py`, `attrib.py`, `botl.py` | DEEP — `u_init.c` (Wave 209) and `botl.c` (Wave 210) landed; named skips only |
-| 4 | Movement & navigation | hack, do, stairs, teleport, getpos, detect | 258 | 17.8 | 42.6 | `step.py`, `stairs.py`, `teleport.py`, `detect.py`, `doors.py` | PARTIAL — the hero teleport landed (Wave 204); `getpos` still missing |
+| 4 | Movement & navigation | hack, do, stairs, teleport, getpos, detect | 258 | 17.8 | 42.6 | `step.py`, `stairs.py`, `teleport.py`, `getpos.py`, `detect.py`, `doors.py` | PARTIAL — the hero teleport landed (Wave 204) and `core/getpos.py` the coordinate prompt's data model (Wave 211); the prompt loop (`getpos`) + its six caller rows are the open piece |
 | 5 | Combat | uhitm, mhitu, mhitm, weapon, wield, ball, explode | 250 | 42.8 | 89.6 | `uhitm.py`, `mhitu.py`, `mhitm.py`, `weapon.py`, `wield.py`, `ball.py` | DEEP — `ball.c` landed (Wave 203); named skips only |
 | 6 | Monster system | monst, mon, makemon, monmove, mondata, were, worm | 321 | 28.0 | 59.2 | `monst*.py`, `makemon.py`, `monmove.py`, `mondata.py`, `were.py`, `worm.py` | DEEP — `were.c` (Wave 199) and `worm.c` (Wave 201) landed; named skips only |
 | 7 | Special monster AI | dog, dogmove, steed, minion, muse, mplayer | 121 | 20.7 | 43.8 | `dogmove.py`, `tame.py`, `muse.py`, `mplayer.py`, `minion.py`, `steed.py` | DEEP — `minion.c` (Wave 200) and `steed.c` (Wave 202) landed; named skips only |

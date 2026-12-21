@@ -262,6 +262,14 @@ GLYPH_NOTHING = GLYPH_UNEXPLORED + 1
 MAX_GLYPH = GLYPH_NOTHING + 1
 NO_GLYPH = MAX_GLYPH
 
+# The port's monster block is ONE sentinel.  C's glyph space has a glyph
+# per monster species (mon_to_glyph); pyhack's display still overlays a
+# single 'M' over the memory (see the module docstring), so the one
+# question the display layer asks -- "is a monster shown on this
+# square?" (core.display.glyph_at) -- is answered by this glyph.  It is
+# negative so it can never collide with a cmap / object / marker glyph.
+GLYPH_MONSTER = -1
+
 
 # ============================================================
 # Predicates and conversions
@@ -313,3 +321,82 @@ def glyph_is_nothing(glyph: int) -> bool:
     """C: glyph_is_nothing -- background only (magic mapping's and
     farlook's "there is really nothing to draw here" marker)."""
     return glyph == GLYPH_NOTHING
+
+
+def glyph_is_monster(glyph: int) -> bool:
+    """C: glyph_is_monster (display.h 770) -- a monster's glyph.  The
+    port's monster block is the single GLYPH_MONSTER sentinel (see the
+    glyph space above)."""
+    return glyph == GLYPH_MONSTER
+
+
+def glyph_to_cmap(glyph: int) -> int:
+    """C: glyph_to_cmap (display.h) -- the S_* cmap index of a cmap
+    glyph.  A glyph that is not in the cmap block answers S_stone (0),
+    the same "nothing" fallback glyph_to_objclass gives."""
+    if not glyph_is_cmap(glyph):
+        return Cmap.S_stone
+    return glyph - GLYPH_CMAP_OFF
+
+
+# ============================================================
+# The cmap class predicates (C: include/sym.h 98-108)
+# ============================================================
+#
+# C's is_cmap_* macros are range tests over the S_* indices; the caller
+# passes a cmap index (glyph_to_cmap's answer), not a glyph.
+
+# C: sym.h 92 -- TRAPNUM - 1 (trap.h 93: TRAPNUM = 26): the trap glyph
+# block S_arrow_trap .. S_trapped_chest (49..73, the port's whole block).
+MAXTCHARS = 25
+
+
+def is_cmap_trap(i: int) -> bool:
+    """C: is_cmap_trap (sym.h 98)."""
+    return Cmap.S_arrow_trap <= i < Cmap.S_arrow_trap + MAXTCHARS
+
+
+def is_cmap_drawbridge(i: int) -> bool:
+    """C: is_cmap_drawbridge (sym.h 99)."""
+    return Cmap.S_vodbridge <= i <= Cmap.S_hcdbridge
+
+
+def is_cmap_door(i: int) -> bool:
+    """C: is_cmap_door (sym.h 100)."""
+    return Cmap.S_vodoor <= i <= Cmap.S_hcdoor
+
+
+def is_cmap_wall(i: int) -> bool:
+    """C: is_cmap_wall (sym.h 101) -- stone through the wall corners."""
+    return Cmap.S_stone <= i <= Cmap.S_trwall
+
+
+def is_cmap_room(i: int) -> bool:
+    """C: is_cmap_room (sym.h 102)."""
+    return Cmap.S_room <= i <= Cmap.S_darkroom
+
+
+def is_cmap_corr(i: int) -> bool:
+    """C: is_cmap_corr (sym.h 103) -- the corridor pair (the room
+    engraving symbol S_engrcorr is NOT a corridor, as in C)."""
+    return Cmap.S_corr <= i <= Cmap.S_litcorr
+
+
+def is_cmap_furniture(i: int) -> bool:
+    """C: is_cmap_furniture (sym.h 104) -- stairs through the fountain."""
+    return Cmap.S_upstair <= i <= Cmap.S_fountain
+
+
+def is_cmap_water(i: int) -> bool:
+    """C: is_cmap_water (sym.h 105)."""
+    return i == Cmap.S_pool or i == Cmap.S_water
+
+
+def is_cmap_lava(i: int) -> bool:
+    """C: is_cmap_lava (sym.h 106)."""
+    return i == Cmap.S_lava or i == Cmap.S_lavawall
+
+
+def is_cmap_engraving(i: int) -> bool:
+    """C: is_cmap_engraving (sym.h 108)."""
+    return i == Cmap.S_engroom or i == Cmap.S_engrcorr

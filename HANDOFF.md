@@ -14,32 +14,33 @@ still bind.
 ## 2. Status
 
 
-**Wave 210 (THE STATUS LINE -- `core/botl.py`, the botl.c port; the
-`options` token still stands): LANDED.**  `core/botl.py` (new): the
-tables (generated from the C source) -- `BlField` (BL_TITLE..BL_VERS,
-MAXBLSTATS), `AnyType`, `BlCondition` (30 ids) + the `BL_MASK_*` bits,
-`CONDITIONS` (30 rows), `CONDITION_ALIASES` (6 groups), `CONDTESTS`,
-`BLSTATS` (the 27 `initblstats` rows), `FIELDIDS_ALIAS`,
-`TERRAIN_DESCR` (47) -- and the pure helpers `get_strength_str`,
-`xlev_to_rank` / `rank_to_xlev` / `rank_of` / `hero_rank` /
-`max_rank_sz`, `percentage` / `exp_percentage`, `stat_cap_indx` /
-`stat_hunger_indx`, `bl_idx_to_fldname` / `fldname_to_bl_indx`,
-`repad_with_dashes`, `conditionbitmask2str` /
-`match_str2conditionbitmask` / `str2conditionbitmask`,
-`botl_score`, `describe_level`, plus the two tty status lines
-**`do_statusline1`** / **`do_statusline2`** (C's COLNO reorder +
-`mungspaces`, the condition texts worst-first, HD for a polymorphed
-hero).  `core/dungeon.py` gained `is_knox` / `single_level_branch` /
-`endgamelevelname` (the dungeon.c helpers `describe_level` reads).
-**Wiring**: `ui/console.render` paints `do_statusline1` + 
-`do_statusline2` instead of the demo's emoji line (two pins
-re-grounded: test_console's Pw, test_encumbrance's burden word).
-Ledger: 15 rows opened (10 `options` + 3 `menu` + `poison` + ONE NEW
-token `version` for the showvers arm) -> 1818 -> **1833 rows**,
-429 -> **430 tokens**.  `tests/test_botl.py`: 34 pins; 3 mutations, all
-CAUGHT.  **Suite: 4507 green + 64 skipped.**  mypy / flake8 / black
-clean.  NOW: group 3 is COMPLETE; the queue head is group 4's last
-file, `core/getpos.py`.
+**Wave 211 (THE COORDINATE PROMPT -- `core/getpos.py`, the getpos.c
+port): LANDED; the `getpos` token STILL STANDS (the prompt loop and the
+six `needs getpos` caller rows).**  `core/getpos.py` (new): the data
+model and the pure half -- the six `GLOC_*` classes + `GLOC_DESCR` /
+`GLOC_FILTERTXT`, the three `GFILTER_*` filters, the five `GPCOORDS_*`
+codes, the four look modes, the default key bindings (`PICK_KEYS` /
+`GLOC_KEYS` / the `GETPOS_*_KEY` set), `xytodir` / `directionname`
+(cmd.c 3855 / 4321), `dxdy_to_dist_descr`, `coord_desc`,
+`truncate_to_map`, `cmp_coord_distu`, `gloc_filter_classify_glyph` +
+the `gloc_filter_*` flood fill, `known_vibrating_square_at`,
+`gather_locs_interesting` / `gather_locs`, `mapxy_valid`,
+`getpos_getvalids_selection`, `getpos_sethilite` /
+`getpos_toggle_hilite_state` and `getpos_refresh`.  `core/types.py`
+gained `GetposState` (`World.getpos_state`); `core/glyph.py` gained
+`glyph_to_cmap`, `glyph_is_monster` + the `GLYPH_MONSTER` sentinel and
+the ten `is_cmap_*` predicates (sym.h 98-108, `MAXTCHARS` = 25);
+`core/display.py` gained `glyph_at` (display.c 2519-2523).
+Ledger: 5 rows opened (the prompt loop, 2 `menu`, 2 `map-display`) ->
+1833 -> **1838 rows**, 430 tokens (no new token).
+`tests/test_getpos.py`: 31 pins; 4 mutations, all CAUGHT.
+**Suite: 4538 green + 64 skipped.**  mypy / flake8 / black clean.
+NOW: group 4's file home is CLOSED; the queue head is the coordinate
+question ITSELF (the prompt loop in `ui/prompts.py` + the six
+`needs getpos` caller rows).
+
+**Wave 210 (the status line -- `core/botl.py`) is in CHANGES.md
+(Wave 210); group 3 is COMPLETE (Wave 210).**
 
 **Waves 208-209 (the role system, the starting kit) are archived to
 `done/HANDOFF-status-208-209.md`; their CHANGES.md entries stand.**
@@ -150,48 +151,63 @@ are in §3's file list.
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 210 (the status line: core/botl.py) lessons**
+**Wave 211 (the coordinate prompt: core/getpos.py) lessons**
 
-- **C's `initblstats[]` array order is NOT the `BL_*` enum order**: the
-  optional "version" row sits at array slot 23 (between condition 22
-  and weapon 24) while its enum id is `BL_VERS` = 26 (weapon 23, armor
-  24, terrain 25 -> slots 24 / 25 / 26).  `bl_idx_to_fldname(idx)`
-  indexes the ARRAY (`initblstats[idx].fldname`), so 23 answers
-  "version" and 25 answers "armor".  C is the ground truth -- keep the
-  quirk, do not "fix" it.
-- **The double spaces of the status line are C's `%-2d` / `%-2ld`**: 
-  `describe_level(w)` (dflgs 0) is `"Dlvl:1 "` (already trailing), dflgs 1
-  appends ANOTHER space (do_statusline2's argument), the gold field
-  `"$:0 "` is left-justified 2, and the format's own separators add the
-  rest.  The demo line is exactly
-  `"Dlvl:1  $:0  HP:25(25) Pw:0(0) AC:5  Xp:1 T:0 "`.
-- **do_statusline1's pad counts the two spaces already appended**: C
-  computes `j = strlen(newbot1)` AFTER the `"  "`, so the visible gap
-  between the rank and `"St:"` is `2 + (max_rank_sz + 15 - j)`.  A pin
-  written as `name + " " * pad + "St:"` is off by two.
-- **`fuzzymatch` drops the ignored chars, not the length**: "hit-points"
-  matches `hitpoints` (HP), NOT `hitpoints-max`; the max row needs
-  "hit-points-max".
-- **`repad_with_dashes` walks in TWOS**: an odd trailing space stays a
-  space ("abc   " -> "abc  -").
-- **C's integer division truncates toward zero** (Python's `//` floors):
-  `percentage(-1, 1000)` is 0 -> bumped to 1 by the non-zero rule, while
-  `percentage(-5, 100)` is -5.  botl._cdiv is the shared helper.
-- **`DLevel` is FROZEN**: a test that moves the hero writes `w.uz =
-  DLevel(dnum, dlevel)`, not `w.uz.dlevel = n`.
-- **`w.hero.you.ulevel` trips the bare-hero-field scanner** (the
-  receiver is the NAME `you`, not a `you(...)` call): write
-  `you(w.hero).ulevel` in tests too.
-- **The demo world has NO dungeon topology** (`world.dungeons == []`):
-  `depth(world, world.uz)` raises and `deepest_lev_reached` answers 0.
-  botl's `_depth` / `_deepest_reached` fall back to the linear
-  `world.lev` (core.teleport._depth's convention); a test that wants the
-  real answer calls `init_dungeons(w, Rng(b"seed"))` first (the
-  planes' depth_start is shifted so earth reads -1, astral -5).
-- **options are keyword arguments, not globals**: the port has no
-  option system (the `options` token), so `do_statusline1(showscore
-  =False)` / `do_statusline2(showexp=False, showtime=True)` keep the
-  two lines pure.
+- **The port's glyph space has no monster block, so `glyph_at` needed a
+  sentinel**: `core.glyph.GLYPH_MONSTER = -1` + `glyph_is_monster`.
+  The negative value keeps every range test safe (`glyph_is_cmap` is
+  `0 <= g < MAXPCHARS`).  `display.glyph_at` answers the sentinel for a
+  VISIBLE monster (`mon_visible` -> needs `can_see`, i.e. a
+  `vision_recalc` + `_fill_sight` fixture) and the memory `Tile.glyph`
+  otherwise.
+- **C's `switch (gloc) { default: case GLOC_MONS: ... }` shares the
+  monster arm**: a naive `if gloc == GLOC_MONS` ladder would drop the
+  default.  And `GLOC_VALID` with NO getvalid callback FALLS THROUGH
+  into GLOC_INTERESTING (keep both).
+- **`GLOC_EXPLORE`'s `!glyph_is_nothing(glyph_to_cmap(glyph))` is dead**
+  (a cmap index is never GLYPH_NOTHING) -- the port keeps the shape,
+  with a comment (the Wave-202 dead-clause rule).
+- **The port's object glyph block is per CLASS**: C's `GLOC_OBJS`
+  boulder / rock exclusion becomes the ROCK class's own glyph
+  (`objclass_to_glyph(ObjClass.ROCK)`), so the whole class drops out
+  with them and the gem-class `ROCK` cannot be told from any gem.
+  Documented in the module docstring, not "fixed".
+- **The port's worm tails are a Wseg chain, not Monsters**:
+  `world.monster_at` answers the worm on a tail square, so C's
+  long-worm-tail glyph exclusion is `mon.wormno and mon.pos != pos`
+  (`_worm_tail_at`).  A test builds the chain by hand:
+  `wm.wormno = worm.get_wormno(w)`, `worm.initworm(w, wm, 0)`, then
+  link `Wseg`s tail-first onto `slot.tail` (the test_worm `_chain`
+  shape).
+- **`is_cmap_corr` stops at `S_litcorr`** (C's range): the room
+  engraving symbol `S_engrcorr` is NOT a corridor; `is_cmap_engraving`
+  is the separate pair.
+- **`Selection.floodfill` returns a NEW Selection** (C's
+  `selection_floodfill` floods in place): `state.gloc_filter_map =
+  state.gloc_filter_map.floodfill(world.map, x, y, False, check=...)`.
+  Its `_isok` is x `1..wid-1` (column 0 unused) -- the same convention
+  as C's `isok`, which is why `gather_locs` loops `x` from 1.
+- **The area filter's `seenv` gate is what keeps never-seen squares
+  out**: a fixture must run `vision_recalc` + `docrt` first (docrt sets
+  `Tile.seenv` and the memory glyphs), and clearing one square's
+  `seenv` afterwards is the pin for the gate.
+- **`cmp_coord_distu`'s tie-break makes "equidistant" compare
+  NONZERO** when the two y differ: two Chebyshev-distance-1 points
+  `(7,5)` and `(7,4)` compare 1, not 0.  Write the pin with the
+  tie-break in mind (the first draft claimed 0 and failed).
+- **The State is a World field** (`World.getpos_state`, a `GetposState`
+  in core/types.py, the `role_state` / `u_init` pattern) -- C's
+  file-level statics (the two callbacks, the hilite state pair, the
+  area filter scratch, `gg.getposx` / `getposy`); core/getpos.py is
+  its only reader/writer.
+- **`getpos_sethilite`'s reset rule**: changing the valid-target
+  callback resets `hilite_state` to the default (which is
+  `HiliteState.BACKGROUND` when `bgcolors`); passing the SAME callback
+  leaves the state alone.  The toggle cycles modulo 2 (or 3 with
+  bgcolors) and calls the hilite callback TRUE / FALSE around
+  `GOODPOS_SYMBOL`.
+
+**The Wave 210 lesson block is archived to `done/HANDOFF-lessons-210.md`** (Wave 211's compaction).
 
 **The Waves 208-209 lesson blocks are archived to
 `done/HANDOFF-lessons-208-209.md`** -- the waves are DONE; read
@@ -283,116 +299,7 @@ lessons**
   list of `tests/test_monster_shape.py`** (the emin / isminion pair
   landed there).
 
-**Wave 198 (monster spellcasting: core/mcastu.py) lessons**
-
-- **`rn2(m_lev)` needs `ml != 0`** (castmu 152's `&& ml`): the
-  `rn2(0)` shape is undefined and unguarded (C's own contract).
-- **`spell_would_be_useless`'s MCF_SIGHT gate is the HERO's view of the
-  caster's square** (C's `couldsee(mx, my)`): a bare fixture world has
-  no sight, so every sight-gated spell answers "useless" until
-  `vision_recalc` + the all-clear `viz_clear` (the `_fill_sight`
-  shape in tests/test_monmove.py).
-- **`monstseesu` skips a monster whose `lev != world.lev`**: a
-  `make_monster` fixture defaults `lev` to 0 -- pass `lev=1` for any
-  test asserting the seen-resistance observable.
-- **`CooldownEvent` / `SeenResEvent` have NO event-stream observable**
-  (their appliers return `[]`): assert the world fields
-  (`mon.mspec_used`, `mon.seen_resistance`).
-- **A directed spell needs a nonzero dmg** (mcast_spell 808-811's
-  impossible guard): a `mcast_spell` test must pass `dmg > 0` or the
-  call is a no-op.
-- **`castmu` vs `buzzmu` is the `range2` gate**: adjacent -> castmu,
-  distant -> buzzmu; a wiring test puts the monster NEXT to the hero.
-- **A new hero-field read in a test must use `you(w.hero)`** (the
-  `test_monster_shape` bare-access tripwire).
-
-**Wave 197 (the medusa level's leaderboard statues: `core.topten.py` +
-`mkobj.mk_tt_object` + the `fixup_special` medusa arm) lessons**
-
-- **C's `while (++tryct2 < 100 && ...)` increments IN the condition**:
-  `tryct2 = 0` then the test sees 1..99, so the body runs at most **99**
-  times.  The Python `while tryct2 < 100: ...; tryct2 += 1` is one
-  iteration too many; write the increment first (the pin is 99).
-- **An empty scoreboard IS the port's normal path**: there is no record
-  file, so `tt_oname` answers NULL and `mk_tt_object` spends C's
-  `rn1(PM_WIZARD - PM_ARCHEOLOGIST + 1, PM_ARCHEOLOGIST)` (width 13,
-  base 331 -- the archeologist).  Model the scoreboard as DATA
-  (`World.toptens`, empty by default) so the readers stay live code:
-  the tests drive both halves (empty -> the fallback; a record -> the
-  role/gender write).
-- **`goodpos(x, y, NULL, 0)` tests the TERRAIN only** (C's `if (mtmp)`
-  guards the monster / object tests): medusa-3's arm stacks THREE
-  statues on one square (54,17) on the probe seed, and medusa-1's
-  trailing pair lands on a square that already holds a statue.  Pin the
-  MEASURED list, never "one statue per square".
-- **`svr.rooms[0]` is the FIRST room the dat DEFINES**: medusa-1's is
-  the arrival room (38,10)-(44,11); medusa-2's is the irregular
-  leaderboard-statue region (64,4)-(75,17), most of which is not
-  accessible -- the goodpos gate skips BOTH loop tries there and only
-  the trailing pair lands (the measured `goodpos` skip).
-- **The medusa dats place their own statues** (a dozen of them): diff
-  `world.items` before / after `fixup_special` to see the ARM's own
-  (the Wave-196 baalz lesson shape).  `new` dict-order is creation
-  order, which makes the measured list pinnable.
-- **A `set_corpsenm` test stand-in that WRITES the corpsenm ends a
-  reroll loop after one iteration** -- the 99-try pin needs a no-op
-  recorder; the fake `rndmonnum` + no-op `set_corpsenm` pair is the
-  shape.
-- **`classmon` compares with C's `strncmp(plch, filecode, ROLESZ)`**
-  (`ROLESZ = 3`, topten.c 36): `plch[:3] == code` (a prefix match --
-  "Arcxyz" answers the archeologist) and a column shorter than 3 never
-  matches.  The `"E"` 3.2.x record and the `impossible()` fallback
-  (PM_HUMAN_MUMMY) are the two non-table arms.
-- **`mksobj`'s "regardless of !init" switch is what gives an
-  uninitialised statue its subject and gender** (C 1212-1229): the
-  `mk_tt_object` statue is built with `init = FALSE` (no books) and
-  still carries a `corpsenm` -- the `rn1` fallback only OVERWRITES it.
-
-**Wave 196 (fixup_special's level-identity arms: baalz_fixup, the gb.bughack box, the locale fix) lessons**
-
-- **C's `locale[3][3]` in `fix_wall_spines` is `[column][row]`**
-  (mkmaze.c 266-275): the port had built it ROW-major since Wave 155
-  while `extend_spine` read C's `[col][row]` indices, so every
-  wallification read the wrong neighbours.  NO terrain-count pin saw
-  it; the single `fix_wall_spines` unit test had "measured" the
-  transposed answer.  When a C 2-D table is `[col][row]` and the Python
-  is a list comprehension over rows, the transpose is one line away --
-  re-read C's assignment order, and when a pin is "measured, not
-  derived" make sure the MEASUREMENT is against C's reading.
-- **C's `gb.bughack` initial value is `{COLNO, ROWNO, 0, 0}`** (decl.c
-  227-229) -- a box whose low corner is PAST the map (so
-  `within_bounded_area` fails on its first test), and the sentinel
-  `delarea.x1 == COLNO` that says "no corner recorded yet".  Zeros
-  would swallow the first pool.  The port's maps vary in size, so
-  `baalz_fixup` re-seeds the delarea sentinel from the map's own
-  COLNO / ROWNO at its head (documented at the site).
-- **The rear-leg corner fixup does NOT fire on the real baalz level**
-  (measured on the probe seed: the two delarea squares come out TLWALL
-  with a TDWALL below and a TLWALL with a TUWALL above -- neither
-  matches C 542-552).  It is only observable through a SYNTHETIC map:
-  monkeypatch `core.splev.wallification` with a fake writing the shape
-  C's condition expects (TLWALL over TUWALL / TRWALL over TDWALL) and
-  pin the corner + the `rloc` (C's RLOC_NOMSG is the port's
-  `msg=False`; `m_at` is `world.monster_at` + the hero filter).
-- **`build_level(w, w.map, rng, "baalz")` MIRRORS the level** for the
-  probe seed (`flip_level_rnd`'s two `rn2(2)` rolls) -- the end-to-end
-  boxes become (5,6,50,16) / (12,8,12,14) instead of (30,6,75,16) /
-  (68,8,68,14).  Pin the PROGRAM-ONLY shape (+ `fixup_special`) for the
-  box arithmetic (the Wave-161 lesson, again).
-- **`world.uz` is the identity, `world.lev` the level's records:**
-  the topology predicates read `world.uz`; `world.monster_at` (the
-  port's `m_at`) filters on `world.lev`.  A fixture that sets only
-  `uz` sees NO monsters on the level.
-- **The port's `m_at` returns the hero** (it scans world.actors) --
-  every C `m_at` site filters `is_hero`; `baalz_fixup`'s two do.
-- **A C `if/else if` chain over level identity must be kept as a
-  chain:** `fixup_special`'s arms are exclusive (medusa / quest cleric
-  / stronghold / baalz / ransacked); an `if`-per-arm rewrite would let
-  two fire.  The port keeps C's order with the unported arms as
-  `pass` + a SKIP row.
-- **`fixup_special` now takes `rng`** (C reads `rnd()` in the medusa
-  arm and `rloc` in the baalz arm): every caller passes it
-  (`load_special`); the two old test call sites were updated.
+**The Waves 196-198 lesson blocks are archived to `done/HANDOFF-lessons-196-198.md`** (Wave 211's compaction).
 
 **Waves 187-195 (the fillers / Val-strt / Vlad's Tower / fakewiz /
 wizard tower / orcus-asmodeus / baalz / juiblex / the vibrating
@@ -571,10 +478,16 @@ PLAN-SKELETON gap list, cheapest-first:
    `do_statusline1` / `do_statusline2` -- now painted by
    `ui/console.py`; the windowport / hilite half is 13 ledger rows).
    **GROUP 3 IS COMPLETE.**
-2. **Group 4's remaining file -- `core/getpos.py`** (22 fn -- the
-   coordinate prompt; many `needs getpos` rows: the scrolls' blessed
-   explosion centre, scrolltele's controlled destination, level_tele's
-   getlin prompt).  THE QUEUE HEAD.
+2. **Group 4's file home is CLOSED (Wave 211: `core/getpos.py`, the
+   getpos.c DATA MODEL + the pure half) -- THE QUEUE HEAD IS NOW THE
+   COORDINATE QUESTION ITSELF**: the prompt loop (getpos.c 770-1167,
+   the `needs getpos` row in core/getpos.py) as a third `want` in
+   `ui/prompts.py` beside ITEM / DIRECTION / THROW, plus the six
+   `needs getpos` caller rows (core/scrolls.py's blessed explosion
+   centre + stinking cloud, core/teleport.py's scrolltele +
+   level_tele).  When the LAST `needs getpos` row closes the token
+   retires: add it to `LANDED_SYSTEMS` AND drop it from
+   `KNOWN_NEED_TOKENS` in the SAME commit.
 3. **The deferred mcastu arms** (core/mcastu.py's own ledger rows):
    `mcast_insects` (`needs monster-spawn`), `mcast_weaken_you`
    (`needs attrib`), `mcast_disappear` / the message arms (`needs
@@ -746,17 +659,14 @@ migration, the orc captain + shiny_orc_stuff), and the
 `place_lregion` / `place_branch` machinery of the LR_BRANCH /
 LR_PORTAL / LR_UPSTAIR / LR_DOWNSTAIR arms (phase 8's branch stairs).
 
-**THE NEXT WAVE IS A CHOICE (§3.1):** (a) ARCHITECTURE.md's items 8-10
-(the endgame surface + the gods; one home per C function; the ring /
-`#adjust` / loot-menu residue); (b) a further Quest / Gehennom
-fidelity sweep (cheap -- the Wave-186 dat-audit probe is the reusable
-shape); (c) PLAN-SKELETON.md (the user deferred it; it is live again
-for a user decision -- the last nine rounds kept it deferred); (d) the
-remaining named gaps a level program can hit: `fixup_special`'s LAST
-THREE identity arms (the ransacked Mines' `stolen_booty`; the quest
-cleric's graveyard flag; the water / air level), the `makemaz`
-protofile registry, `mkinvokearea`, or the phase-10 leftovers (the
-makemaz CALLER, the Planes).
+**THE NEXT WAVE IS NOT A CHOICE ANY MORE:** the user's Wave-200
+directive made the PLAN-SKELETON groups 3-8 queue (§3's list
+above) the work order.  The older candidates -- ARCHITECTURE.md
+items 8-10 (the endgame surface + the gods; one home per C
+function; the ring / `#adjust` / loot-menu residue), a Quest /
+Gehennom fidelity sweep, the phase-10 leftovers (the makemaz
+CALLER, the Planes) -- stay parked until the groups 3-8 queue is
+empty.
 
 **Still open in PLAN-SPLEV:** §6 row 13 the Planes (out of scope);
 phase 10 (Sokoban / Gehennom / the Quest / the Planes); the makemaz
@@ -807,7 +717,7 @@ in the signature).
   ARCHITECTURE.md's "Definition of done for a wave";
 - `nethack_index/INDEX.md` is regenerated when the wave changed the
   pyhack tree (still open -- see §4's tooling note);
-- this file is ~870 lines: Wave 197 archived the Waves 187-195 lesson
+- this file is ~790 lines: Wave 197 archived the Waves 187-195 lesson
   blocks to `done/HANDOFF-lessons-187-195.md`; Wave 201's compaction
   archived the Quest's (Waves 168-181, 185, 186) to
   `done/HANDOFF-lessons-quest.md`; Wave 202's archived the Waves
@@ -816,33 +726,53 @@ in the signature).
   TOOLING block to `done/HANDOFF-tooling.md` (read it first); Wave
   209's compaction archived the Waves 204-208 status blocks to
   `done/HANDOFF-status-204-208.md` and their lesson blocks to
-  `done/HANDOFF-lessons-204-207.md`.
-
+  `done/HANDOFF-lessons-204-207.md`; Wave 211's archived the Wave
+  210 lessons to `done/HANDOFF-lessons-210.md` and the Waves
+  196-198 lessons to `done/HANDOFF-lessons-196-198.md`.
 ## 5. Next session -- start here
 
 1. **Read first:** `done/HANDOFF-tooling.md` (the field guide), this
-   file's §4 "Wave 210" lessons, and the queue in §3 ("THE GROUPS 3-8
-   QUEUE").  Group 3 is COMPLETE (Wave 210: botl.py); the head of the
-   queue is group 4's last file.
-2. **The wave to do:** `core/getpos.py` (getpos.c, 22 fn -- the
-   coordinate prompt).  Read the C spans from
-   `nethack_index/symbols/getpos.json` (walk `d["functions"]` for the
-   `span` pair).  C's file splits in two: the PURE half
-   (`dxdy_to_dist_descr` 556-589, `coord_desc` 594-635,
-   `truncate_to_map` 728-748, `cmp_coord_distu` 311-329,
-   `gather_locs_interesting` 437-507, `gather_locs` 512-554,
-   `gloc_filter_classify_glyph` 340-361, `known_vibrating_square_at`
-   421-433, `mapxy_valid` 93-99, the `gloc_descr` / `gloc_filtertxt`
-   tables) and the PROMPT half (`getpos` 770-1167 -- a 398-line
-   `readchar_poskey` command loop -- plus `getpos_menu`, `getpos_help`,
-   `auto_describe`, `getpos_sethilite` and the hilite-state machinery).
-   Port the pure half for real and model the prompt the way the port
-   already models getobj / getdir: `ui/prompts.py`'s `Question` /
-   `reply` ladder (a third `want` beside ITEM / DIRECTION / THROW -- it
-   is a coordinate answer, so the front-ends get a movement-key cursor).
-   The standing `needs getpos` ledger rows are its callers
-   (`core/teleport.py`'s scrolltele/level_tele arm, `core/scrolls.py`'s
-   blessed explosion centre + stinking cloud).
+   file's §4 "Wave 211" lessons, and the queue in §3 ("THE GROUPS 3-8
+   QUEUE").  Group 3 is COMPLETE; group 4's file home is CLOSED (Wave
+   211: `core/getpos.py`); the head of the queue is the coordinate
+   question ITSELF.
+2. **The wave to do: the coordinate question.**  `getpos`'s cursor
+   loop as a third `want` in `ui/prompts.py` beside ITEM / DIRECTION /
+   THROW, then the six `needs getpos` caller rows.
+   - `core/getpos.py` already holds the whole data model the loop
+     needs: `PICK_KEYS` + the `LOOK_*` modes, `GLOC_KEYS` (the twelve
+     `m/M o/O d/D x/X a/A z/Z` keys), the `GETPOS_*_KEY` defaults,
+     `MOVE_KEYS`, `truncate_to_map`, `gather_locs` /
+     `gather_locs_interesting`, `mapxy_valid`,
+     `getpos_toggle_hilite_state` / `getpos_refresh`, `coord_desc` /
+     `dxdy_to_dist_descr`, `GLOC_DESCR` / `GLOC_FILTERTXT`,
+     `GetposState` (the cursor square `getposx` / `getposy`).
+   - C's loop is `getpos.c 770-1167`: ESC -> `result = -1`; the four
+     pick keys (`PICK_KEYS` index -> `LOOK_TRADITIONAL` .. `VERBOSE`);
+     a walk move -> `truncate_to_map`; run / rush (`8 * u.dx` or the
+     moveskip walk); `?` help + redraw; `$` showvalid; `#`
+     autodescribe; `"` limitview (cycle `GFILTER_*`, clear the cached
+     gather lists); `!` menu; `*` moveskip; `@` self; the twelve
+     `mMoOdDxX` next/previous keys (`gather_locs` + the per-class
+     `gidx` cycling); the terrain-symbol walk (`matching[]`); the
+     unknown-direction and the Done. / abort arms.
+   - The lines C prints: `"(For instructions type a '%s')"`,
+     `"Move cursor to %s:"` (the goal), `"Type a ... when you are at
+     the right place."`, `"Automatic description %sis %s."`, the
+     `view_filters[]` pair, `"Can't find dungeon feature '%c'."`,
+     `"Unknown direction: '%s' (%s)."`, `"Done."` -- the port's ladder
+     (`ui/prompts.py`'s `Question` / `reply` / `interview`) is where
+     the two front-ends share them.
+   - Callers to close (grep `needs getpos`): `core/scrolls.py`'s
+     blessed explosion centre (read.c 1898-1906) and stinking cloud
+     (read.c 3087-3102), its blessed controlled destination (read.c
+     2026-2033); `core/teleport.py`'s scrolltele controlled destination
+     (teleport.c 872-905) and level_tele's Teleport_control prompt
+     (teleport.c 1190-1291).
+   - **The token retire rule:** when the LAST `needs getpos` row
+     closes, add `getpos` to `LANDED_SYSTEMS` AND drop it from
+     `KNOWN_NEED_TOKENS` in the SAME commit (the drift tripwire fails
+     on either half).
 3. **Cheap closes now open** (the `roles` token still stands, but
    role.c exists): the remaining `needs roles` rows are unblocked --
    `core/attrib.py`'s role_abil / check_innate_abil / innately /
@@ -852,23 +782,29 @@ in the signature).
    `core/lock.py`'s 634 Rogue bonus, `core/invent.py`'s three Cleric
    `bknown` rows, `core/des.py`'s In_mines your_race re-roll.  A
    "roles sweep" wave would close ~15 rows (a good half-session).
-4. **The botl follow-ups** (the windowport half, all ledger rows now):
+4. **The getpos follow-ups the data model left** (all ledger rows):
+   `getpos_menu` (the PICK_ONE candidate menu -- no menu widget yet)
+   and the `?` help window need the `menu` token's machinery;
+   `auto_describe` needs `do_screen_description` (the pager's what-is),
+   which the port does not have; `getpos_sethilite`'s selection /
+   map_frame_color half is the window port's highlight.
+5. **The botl follow-ups** (the windowport half, all ledger rows now):
    `weapon_status` / `armor_status` (botl.c 480-615) are the
    BL_WEAPON / BL_ARMOR strings the 5.0 windowport status shows and the
    tty line does not -- they need `weapon_descr` / the worn-slot scan
-   and are cheap once a second status line is wanted; the
-   `blstats` double buffer + the hilite parser wait for the `options`
-   token (`core/options.py`, Wave 7 of PLAN-SKELETON).
-5. **The u_init follow-up** (cheap when `newgame` exists): call
+   and are cheap once a second status line is wanted; the `blstats`
+   double buffer + the hilite parser wait for the `options` token
+   (`core/options.py`, Wave 7 of PLAN-SKELETON).
+6. **The u_init follow-up** (cheap when `newgame` exists): call
    `core.u_init.u_init_inventory_attrs` +
    `u_init_skills_discoveries` from the future `core/allmain.newgame`
    (allmain.c 812 / 834 / 867); then `core.worldgen._starting_kit`
    (the demo's pinned kit) becomes the explicit demo divergence.  The
    `newgame` ledger token is the marker.
-6. **Tooling notes:** `mypy_check__run_python` CAN read the C clone --
-   `read_text("NetHack/src/botl.c")` -- so a big C table (the
-   conditions / initblstats / terrain_descr rows this wave, the u_init
-   trobj rows last wave) is parsed there and pasted into the module
-   rather than transcribed by hand.  The sandbox also has
-   `write_text(rel_path, content)` (use it, not a parallel
-   append_file), and `list_files` returns ONE directory level.
+7. **Tooling notes:** `mypy_check__run_python` CAN read the C clone --
+   `read_text("NetHack/src/getpos.c")` -- so a C span or table is read
+   there rather than transcribed by hand.  The sandbox also has
+   `write_text(rel_path, content)` (use it, not a parallel append_file)
+   and `read_text` + `assert t.count(old) == 1` + `replace(old, new, 1)`
+   is the safe way to edit this file and CHANGES.md; `list_files`
+   returns ONE directory level.

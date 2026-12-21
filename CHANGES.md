@@ -5,6 +5,81 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 211: the coordinate prompt -- `core/getpos.py` (the getpos.c port)
+
+**Why:** group 4's last file (HANDOFF §3's queue head).  C's `getpos()`
+is the map-cursor question the scrolls' controlled destinations, the
+blessed scroll of fire's explosion centre and the farlook cursor ask
+through.  The port had no home for any of it: the callers collapsed to
+"the hero's own square" (the `needs getpos` ledger rows).  This wave
+ports the file's **data model and pure half**; the 398-line
+`readchar_poskey` cursor loop joins `ui/prompts.py`'s question ladder
+next (its ledger row keeps the `getpos` token standing).
+
+**What landed:**
+
+- `core/getpos.py` (new, the getpos.c port):
+  - the tables: the six `GLOC_*` location classes + `GLOC_DESCR[][]`
+    (getpos.c 117-128) and `GLOC_FILTERTXT[]` (130-134), the three
+    `GFILTER_*` target filters, the five `GPCOORDS_*` whatis_coord
+    codes (flag.h 177-181), the four look modes a pick key answers
+    (hack.h 543-546), and the default getpos key bindings
+    (`PICK_KEYS` = `. , ; :`, `GLOC_KEYS` = the twelve `m/M o/O d/D
+    x/X a/A z/Z` next/previous keys, and `@ ? $ # " * !`; cmd.c
+    3176-3198);
+  - the direction pair `xytodir` / `directionname` (cmd.c 3855 / 4321
+    with decl.c's `xdir[]` / `ydir[]` and the ten direction names);
+  - `dxdy_to_dist_descr` (556-589: "here" / "east" / "2n,4w" /
+    "2 north,4 west", the 9999 clamp), `coord_desc` (594-635: the five
+    whatis_coord formats), `truncate_to_map` (728-748: the diagonal
+    edge clamp), `cmp_coord_distu` (311-329: nearest first, ties by y
+    then x);
+  - the area filter: `gloc_filter_classify_glyph` (340-361),
+    `gloc_filter_floodfill_matcharea` / `gloc_filter_floodfill` /
+    `gloc_filter_init` / `gloc_filter_done` (363-419), with C's
+    `u.dx` / `u.dy` doorway rule as parameters;
+  - `known_vibrating_square_at` (421-433), `gather_locs_interesting`
+    (437-507: all six classes, C's `default:` == GLOC_MONS and the
+    GLOC_VALID fall-through into GLOC_INTERESTING), `gather_locs`
+    (512-554: the hero's square always in the list, nearest-first),
+    `mapxy_valid` (93-99), `getpos_getvalids_selection` (101-115), the
+    hilite state pair `getpos_sethilite` / `getpos_toggle_hilite_state`
+    (40-91) and `getpos_refresh` (752-766).
+- The state: `core/types.py`'s `GetposState` (`World.getpos_state`) --
+  C's two callback globals, the hilite state pair, the area filter's
+  selection and match glyph, and the cursor square.
+- `core/glyph.py` gained what the classifier reads: `glyph_to_cmap`,
+  `glyph_is_monster` + the `GLYPH_MONSTER` sentinel (the port's monster
+  block is still the single 'M'), and the ten `is_cmap_*` predicates of
+  sym.h 98-108 (with `MAXTCHARS` = TRAPNUM - 1 = 25).
+- `core/display.py` gained `glyph_at` (display.c 2519-2523): the glyph
+  the map SHOWS (a visible monster -> `GLYPH_MONSTER`, else the memory
+  `Tile.glyph`).
+- **Ledger**: 5 rows opened in the new module -- the prompt loop
+  (`getpos`, one `getpos` row), the help window + candidate menu (2
+  `menu` rows), the cursor's automatic description + the hilite
+  selection refresh (2 `map-display` rows).  No new token:
+  1833 -> **1838 rows**, 430 tokens.
+- **Tests**: `tests/test_getpos.py` (31 pins): the tables, the
+  direction pair, all five coordinate formats, the edge clamping
+  (including the diagonal loss), the comparator, the cmap predicates +
+  the classifier, `glyph_at` (visible monster / memory / no sight), the
+  six `gather_locs` classes, the worm-tail exclusion, the view filter,
+  the area filter's flood (same class / unseen squares / the doorway
+  side), the valid-target callback, the hilite state machine and the
+  refresh.  4 mutations (the diagonal clamp, the seenv gate, the
+  worm-tail test, the wall exclusion) -- all CAUGHT.
+- Suite: **4538 green + 64 skipped**; mypy / flake8 / black clean.
+
+**Honest gaps recorded:** the prompt loop (`getpos.c 770-1167`, `needs
+getpos`), `getpos_help` / `getpos_help_keyxhelp` and `getpos_menu`
+(`needs menu`), `auto_describe` (`needs map-display` -- there is no
+`do_screen_description` yet), `getpos_sethilite`'s selection /
+map_frame_color half (`needs map-display`); the six `needs getpos`
+caller rows (the scrolls' explosion centre + stinking cloud, scrolltele
++ level_tele) stand until the coordinate question lands in
+`ui/prompts.py`.
+
 ## Wave 210: the status line -- `core/botl.py` (the botl.c port) + the console's C status lines
 
 **Why:** group 3's last file.  The status line was the one piece of

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum, IntEnum, IntFlag, auto
-from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Tuple
 
 from .glyph import GLYPH_UNEXPLORED
 from .o_init import ObjTables
@@ -23,6 +23,7 @@ if TYPE_CHECKING:  # annotation only -- no runtime import cycle
     from .region import Region
     from .objects import Prop
     from .occupation import Occupation
+    from .selection import Selection
     from .vision import HeroVision
     from .weapon import Skills
 
@@ -1812,6 +1813,34 @@ class UInitState:
 
 
 @dataclass
+class GetposState:
+    """C: getpos.c's file-level statics -- the coordinate prompt's state
+    (``World.getpos_state``, the all-state-in-the-World rule).
+
+    ``getvalid`` / ``hilitefunc`` are C's two callback globals
+    (getpos_getvalid / getpos_hilitefunc, getpos.c 27-29);
+    ``hilite_state`` / ``default_hilite_state`` are the
+    ``enum getposHiliteState`` pair (30-38); ``floodfill_match_glyph``
+    and ``gloc_filter_map`` are the area filter's scratch (363-419);
+    ``getposx`` / ``getposy`` are the cursor square (``gg.getposx`` /
+    ``gg.getposy``, 848-849).
+
+    The readers/writers are core.getpos; ``getvalid`` is the caller's
+    "is this a legal target square?" callback (the scrolls' explosion
+    centre, the teleport destination), which C installs through
+    getpos_sethilite()."""
+
+    getvalid: Optional[Callable[[int, int], bool]] = None
+    hilitefunc: Optional[Callable[[bool], None]] = None
+    hilite_state: int = 0
+    default_hilite_state: int = 0
+    floodfill_match_glyph: int = 0
+    gloc_filter_map: Optional["Selection"] = None
+    getposx: int = 0
+    getposy: int = 0
+
+
+@dataclass
 class Monster:
     id: str
     name: str
@@ -2379,6 +2408,10 @@ class World:
     # clear_splitobjs()); so does this.  None = no split yet.
     split_parent: Optional[str] = None
     split_child: Optional[str] = None
+    # C: getpos.c's file-level statics (the coordinate prompt's callbacks,
+    # hilite state, area-filter selection and cursor square) -- GetposState,
+    # the role_state / u_init pattern.  Read and written by core.getpos.
+    getpos_state: GetposState = field(default_factory=GetposState)
 
     def new_id(self, prefix: str = "obj") -> str:
         """Allocate a fresh unique id (C: next_ident())."""

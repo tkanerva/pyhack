@@ -79,6 +79,7 @@ from typing import Dict, Optional
 from .glyph import (
     CMAP_CHARS,
     GLYPH_CMAP_OFF,
+    GLYPH_MONSTER,
     GLYPH_NOTHING,
     GLYPH_OBJ_OFF,
     Cmap,
@@ -424,6 +425,25 @@ def trap_at(world: World, pos: Pos) -> Optional[Trap]:
         if trap.pos == pos and trap.lev == world.lev:
             return trap
     return None
+
+
+def glyph_at(world: World, pos: Pos) -> int:
+    """C: glyph_at(x, y) (display.c 2519-2523) -- the glyph the map
+    SHOWS at a location: the monster's glyph when one stands there in
+    the hero's sight, else the remembered glyph (``Tile.glyph``, C's
+    ``levl[x][y].glyph``).
+
+    The port has no screen buffer and no per-species monster glyphs
+    (core.glyph's docstring: the window port overlays a single 'M' over
+    the memory), so a visible monster answers the GLYPH_MONSTER
+    sentinel; every other square answers the memory, as C's display
+    buffer does.  The hero's own square is one of these (C's
+    ``gy.youmonst`` is a monster too) -- its callers test the hero's
+    position separately (core.getpos.gather_locs)."""
+    mon = world.monster_at(pos)
+    if mon is not None and mon_visible(world, mon):
+        return GLYPH_MONSTER
+    return world.map.tile_at(pos).glyph
 
 
 def unmap_object(world: World, pos: Pos) -> None:
