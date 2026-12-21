@@ -544,12 +544,11 @@ def poisontell(world: World, typ: int, exclaim: bool) -> List[Event]:
 def change_luck(mon: Monster, n: int) -> None:
     """C: change_luck(n) -- add ``n`` to the hero's luck, clamped to
     LUCKMIN..LUCKMAX."""
-    u = you(mon)
-    u.uluck += n
-    if u.uluck < 0 and u.uluck < LUCKMIN:
-        u.uluck = LUCKMIN
-    if u.uluck > 0 and u.uluck > LUCKMAX:
-        u.uluck = LUCKMAX
+    you(mon).uluck += n
+    if you(mon).uluck < 0 and you(mon).uluck < LUCKMIN:
+        you(mon).uluck = LUCKMIN
+    if you(mon).uluck > 0 and you(mon).uluck > LUCKMAX:
+        you(mon).uluck = LUCKMAX
 
 
 def confers_luck(item) -> bool:
@@ -895,22 +894,21 @@ def adjalign(world: World, n: int) -> None:
     growing abuse count) is not ported (no demon-lord machinery).
     """
     hero = world.hero
-    u = you(hero)
     if n == 0:
         return
-    newalign = u.ualign_record + n
+    newalign = you(hero).ualign_record + n
     if n < 0:
-        newabuse = u.ualign_abuse - n
-        if newalign < u.ualign_record:
-            u.ualign_record = newalign
-        if newabuse > u.ualign_abuse:
-            u.ualign_abuse = newabuse
+        newabuse = you(hero).ualign_abuse - n
+        if newalign < you(hero).ualign_record:
+            you(hero).ualign_record = newalign
+        if newabuse > you(hero).ualign_abuse:
+            you(hero).ualign_abuse = newabuse
             # C: adj_erinys(newabuse) -- no demon-lord system yet
-    elif newalign > u.ualign_record:
-        u.ualign_record = newalign
+    elif newalign > you(hero).ualign_record:
+        you(hero).ualign_record = newalign
         lim = alignlim(world)
-        if u.ualign_record > lim:
-            u.ualign_record = lim
+        if you(hero).ualign_record > lim:
+            you(hero).ualign_record = lim
 
 
 def alignlim(world: World) -> int:

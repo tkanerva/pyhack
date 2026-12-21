@@ -497,7 +497,7 @@ def test_kick_angers_a_peaceful_target_before_the_kick_line():
     orc.mpeaceful = True
     _sight(w)
 
-    events = dokick(w, "player", 1, 0, _SeqRng(0, 0))
+    events = dokick(w, "player", 1, 0, _SeqRng(0, 0, 0))
 
     assert orc.mpeaceful is False
     texts = _texts(events)

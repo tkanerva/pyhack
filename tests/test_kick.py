@@ -59,6 +59,7 @@ from core.types import (
     TerrainType,
     Tile,
     TrapType,
+    you,
 )
 from ui import prompts
 
@@ -119,9 +120,10 @@ def test_kicking_a_locked_door_crashes_it_open():
     """C: kick_door's `rnl(35) < avrg_attrib` -- the demo hero is
     12/12/12, so avrg is 12 and a roll of 0 succeeds.  The door comes
     out D_BROKEN ("crashes open") and is walkable -- the dead-end is
-    gone.  One draw, at C's call site."""
+    gone.  Wave 207's exercise draws bracket the roll: the A_DEX
+    rn2(19) before the rnl(35), the A_STR rn2(19) on the crash."""
     w = _world(_door(DoorMask.LOCKED))
-    events = dokick(w, "player", 1, 0, SeqRng(0))
+    events = dokick(w, "player", 1, 0, SeqRng(0, 0, 0))
     assert _messages(events) == ["As you kick the door, it crashes open!"]
     tile = w.map.tile_at((7, 4))
     assert tile.door_mask == DoorMask.BROKEN
@@ -132,13 +134,14 @@ def test_kicking_a_locked_door_can_miss():
     """C's miss: `pline("%s!!", (Deaf || !rn2(3)) ? "Thwack" : "Whammm")`
     -- no Deaf in the port, so the rn2(3) decides: 0 is "Thwack!!"
     (1-in-3), anything else "Whammm!!".  The door stays locked.
-    Draws: the rnl(35) (34 fails) then the rn2(3)."""
+    Draws: the A_DEX exercise rn2(19), the rnl(35) (34 fails), the
+    miss's A_STR exercise rn2(19), then the rn2(3)."""
     w = _world(_door(DoorMask.LOCKED))
-    events = dokick(w, "player", 1, 0, SeqRng(34, 0))
+    events = dokick(w, "player", 1, 0, SeqRng(0, 34, 0, 0))
     assert _messages(events) == ["Thwack!!"]
     assert w.map.tile_at((7, 4)).door_mask == DoorMask.LOCKED
     w = _world(_door(DoorMask.LOCKED))
-    events = dokick(w, "player", 1, 0, SeqRng(34, 2))
+    events = dokick(w, "player", 1, 0, SeqRng(0, 34, 0, 2))
     assert _messages(events) == ["Whammm!!"]
     assert w.map.tile_at((7, 4)).door_mask == DoorMask.LOCKED
 
@@ -148,7 +151,7 @@ def test_kicking_a_closed_door_uses_the_same_roll():
     D_BROKEN crash-open.  C's gate only filters the ISOPEN / BROKEN /
     NODOOR masks -- CLOSED and LOCKED both come to kick_door."""
     w = _world(_door(DoorMask.CLOSED))
-    events = dokick(w, "player", 1, 0, SeqRng(0))
+    events = dokick(w, "player", 1, 0, SeqRng(0, 0, 0))
     assert _messages(events) == ["As you kick the door, it crashes open!"]
     assert w.map.tile_at((7, 4)).door_mask == DoorMask.BROKEN
 
@@ -159,10 +162,10 @@ def test_kicking_an_open_door_is_a_dumb_kick():
     the hero's DEX is 12, so the draw decides: nonzero is "You kick at
     empty space." (2-in-3), 0 is the strained muscle."""
     w = _world(_door(DoorMask.ISOPEN))
-    events = dokick(w, "player", 1, 0, SeqRng(1))
+    events = dokick(w, "player", 1, 0, SeqRng(0, 1))
     assert _messages(events) == ["You kick at empty space."]
     w = _world(_door(DoorMask.ISOPEN))
-    events = dokick(w, "player", 1, 0, SeqRng(0))
+    events = dokick(w, "player", 1, 0, SeqRng(0, 0, 0))
     assert _messages(events) == ["Dumb move!  You strain a muscle."]
     # the door is untouched either way
     assert w.map.tile_at((7, 4)).door_mask == DoorMask.ISOPEN
@@ -175,7 +178,7 @@ def test_kicking_a_trapped_door_destroys_it_and_springs_it():
     core.doors.open_door uses).  One draw (the rnl(35)); the STR > 18
     shatter arm is dead for the 12-STR demo hero."""
     w = _world(_door(DoorMask.CLOSED | DoorMask.TRAPPED))
-    events = dokick(w, "player", 1, 0, SeqRng(0))
+    events = dokick(w, "player", 1, 0, SeqRng(0, 0, 0))
     assert _messages(events) == [
         "You kick the door.",
         "A trap on the door goes off!",
@@ -195,13 +198,13 @@ def test_kicking_a_locked_secret_door_uncovers_it():
     the lock.  The dead-end story in one test: uncover it, then kick
     the DOOR square again to crash it open."""
     w = _world({(7, 4): Tile(typ=TerrainType.SDOOR, door_mask=DoorMask.LOCKED)})
-    events = dokick(w, "player", 1, 0, SeqRng(0))
+    events = dokick(w, "player", 1, 0, SeqRng(0, 0))
     assert _messages(events) == ["Crash!  Your kick uncovers a secret door!"]
     tile = w.map.tile_at((7, 4))
     assert tile.typ == TerrainType.DOOR
     assert tile.door_mask == DoorMask.LOCKED  # the lock survived
     # ... and the second kick is kick_door's: it crashes open
-    events = dokick(w, "player", 1, 0, SeqRng(0))
+    events = dokick(w, "player", 1, 0, SeqRng(0, 0, 0))
     assert _messages(events) == ["As you kick the door, it crashes open!"]
     assert w.map.tile_at((7, 4)).door_mask == DoorMask.BROKEN
 
@@ -211,7 +214,7 @@ def test_kicking_an_unlocked_secret_door_kicks_it_open():
     D_CLOSED, the arm's `doormask != D_NODOOR && !(doormask &
     D_LOCKED)` sets D_ISOPEN, and the square is walkable."""
     w = _world({(7, 4): Tile(typ=TerrainType.SDOOR, door_mask=DoorMask.CLOSED)})
-    events = dokick(w, "player", 1, 0, SeqRng(0))
+    events = dokick(w, "player", 1, 0, SeqRng(0, 0))
     assert _messages(events) == ["Crash!  You kick open a secret door!"]
     tile = w.map.tile_at((7, 4))
     assert tile.typ == TerrainType.DOOR
@@ -224,7 +227,7 @@ def test_kicking_a_trapped_secret_door_springs_it():
     == D_LOCKED), so the line is "kick open"; then the trapped arm
     destroys the door (D_NODOOR) and springs it."""
     w = _world({(7, 4): Tile(typ=TerrainType.SDOOR, door_mask=DoorMask.TRAPPED)})
-    events = dokick(w, "player", 1, 0, SeqRng(0))
+    events = dokick(w, "player", 1, 0, SeqRng(0, 0))
     assert _messages(events) == [
         "Crash!  You kick open a secret door!",
         "A trap on the door goes off!",
@@ -239,7 +242,7 @@ def test_kicking_a_secret_door_can_miss_into_ouch():
     position: the presets are [rn2(30) fail, rn2(3), rnd(5)].  The
     SDOOR stays secret."""
     w = _world({(7, 4): Tile(typ=TerrainType.SDOOR)})
-    events = dokick(w, "player", 1, 0, SeqRng(29, 0, 5))
+    events = dokick(w, "player", 1, 0, SeqRng(29, 0, 0, 0, 5))
     assert _messages(events) == ["Ouch!  That hurts!"]
     damages = _damages(events)
     assert len(damages) == 1
@@ -251,7 +254,7 @@ def test_kicking_a_secret_passage_opens_it():
     """C: the SCORR arm, the same rn2(30) roll: "Crash!  You kick open
     a secret passage!", the square becomes CORR and is walkable."""
     w = _world({(7, 4): Tile(typ=TerrainType.SCORR)})
-    events = dokick(w, "player", 1, 0, SeqRng(0))
+    events = dokick(w, "player", 1, 0, SeqRng(0, 0))
     assert _messages(events) == ["Crash!  You kick open a secret passage!"]
     assert w.map.tile_at((7, 4)).typ == TerrainType.CORR
     assert w.map.is_walkable((7, 4))
@@ -261,7 +264,7 @@ def test_kicking_a_wall_hurts():
     """C: the stone-wall arm is kick_ouch (the line + the rnd(5)
     self-damage as a DamageEvent intent)."""
     w = _world({(7, 4): Tile(typ=TerrainType.STONE)})
-    events = dokick(w, "player", 1, 0, SeqRng(0, 3))
+    events = dokick(w, "player", 1, 0, SeqRng(0, 0, 0, 3))
     assert _messages(events) == ["Ouch!  That hurts!"]
     assert _damages(events)[0].amount == 3
 
@@ -271,11 +274,11 @@ def test_kicking_empty_space():
     rn2(3) (DEX 12 < 16, no martial): nonzero "You kick at empty
     space.", 0 the strained muscle."""
     w = _world()
-    assert _messages(dokick(w, "player", 1, 0, SeqRng(1))) == [
+    assert _messages(dokick(w, "player", 1, 0, SeqRng(0, 1))) == [
         "You kick at empty space."
     ]
     w = _world()
-    assert _messages(dokick(w, "player", 1, 0, SeqRng(0))) == [
+    assert _messages(dokick(w, "player", 1, 0, SeqRng(0, 0, 0))) == [
         "Dumb move!  You strain a muscle."
     ]
 
@@ -285,11 +288,11 @@ def test_kicking_a_down_stairway_is_a_dumb_kick():
     staircase is kick_ouch (the hero can kick nowhere else on a
     stairway)."""
     w = _world({(7, 4): Tile(typ=TerrainType.STAIRS, stair_dir=STAIR_DOWN)})
-    assert _messages(dokick(w, "player", 1, 0, SeqRng(1))) == [
+    assert _messages(dokick(w, "player", 1, 0, SeqRng(0, 1))) == [
         "You kick at empty space."
     ]
     w = _world({(7, 4): Tile(typ=TerrainType.STAIRS, stair_dir=STAIR_UP)})
-    events = dokick(w, "player", 1, 0, SeqRng(0, 1))
+    events = dokick(w, "player", 1, 0, SeqRng(0, 0, 0, 1))
     assert _messages(events) == ["Ouch!  That hurts!"]
     assert _damages(events)[0].amount == 1
 
@@ -300,9 +303,9 @@ def test_kicking_an_altar_keeps_the_line_and_the_one_in_three():
     ported).  Presets: [rn2(3)] for the no-ouch case, [rn2(3)=0,
     rn2(3), rnd(5)] for the ouch."""
     w = _world({(7, 4): Tile(typ=TerrainType.ALTAR)})
-    assert _messages(dokick(w, "player", 1, 0, SeqRng(1))) == ["You kick the altar."]
+    assert _messages(dokick(w, "player", 1, 0, SeqRng(1, 0))) == ["You kick the altar."]
     w = _world({(7, 4): Tile(typ=TerrainType.ALTAR)})
-    events = dokick(w, "player", 1, 0, SeqRng(0, 0, 3))
+    events = dokick(w, "player", 1, 0, SeqRng(0, 0, 0, 0, 3))
     assert _messages(events) == [
         "You kick the altar.",
         "Ouch!  That hurts!",
@@ -328,7 +331,7 @@ def test_kicking_off_the_map_hurts():
     """C: `if (!isok(x, y)) { gm.maploc = &gn.nowhere; kick_ouch; }`
     -- the hero at the west edge kicks the void and hurts his foot."""
     w = _world(hero_pos=(0, 4))
-    events = dokick(w, "player", -1, 0, SeqRng(0, 1))
+    events = dokick(w, "player", -1, 0, SeqRng(0, 0, 0, 1))
     assert _messages(events) == ["Ouch!  That hurts!"]
     assert _damages(events)[0].amount == 1
 
@@ -345,7 +348,7 @@ def test_kicking_a_flat_monster_has_no_block_draw():
     rnd((STR+DEX+CON)/15) = rnd(2)."""
     goblin = make_monster("goblin", pos=(7, 4))
     w = _world(monsters=[goblin])
-    events = dokick(w, "player", 1, 0, SeqRng(1))
+    events = dokick(w, "player", 1, 0, SeqRng(1, 0))
     assert _messages(events) == ["You kick the Goblin."]
     damages = _damages(events)
     assert len(damages) == 1
@@ -368,13 +371,13 @@ def test_a_wide_monster_blocks_the_kick():
 
     human = make_monster("goblin", pos=(7, 4), name="Human", mdata=MONS[PM_HUMAN])
     w = _world(monsters=[human])
-    events = dokick(w, "player", 1, 0, SeqRng(0, 1, 1))
+    events = dokick(w, "player", 1, 0, SeqRng(0, 1, 1, 0))
     assert _messages(events) == ["You kick the Human."]
     assert _damages(events)[0].amount == 1
 
     human = make_monster("goblin", pos=(7, 4), name="Human", mdata=MONS[PM_HUMAN])
     w = _world(monsters=[human])
-    events = dokick(w, "player", 1, 0, SeqRng(1, 2))
+    events = dokick(w, "player", 1, 0, SeqRng(1, 2, 0))
     assert _messages(events) == ["You kick the Human."]
     assert _damages(events)[0].amount == 2
 
@@ -388,7 +391,7 @@ def test_a_sleeping_monster_cannot_block_but_the_draw_happens():
         "goblin", pos=(7, 4), name="Human", mdata=MONS[PM_HUMAN], sleeping=2
     )
     w = _world(monsters=[human])
-    events = dokick(w, "player", 1, 0, SeqRng(0, 1))
+    events = dokick(w, "player", 1, 0, SeqRng(0, 1, 0))
     assert _messages(events) == ["You kick the Human."]
     assert _damages(events)[0].amount == 1
 
@@ -404,10 +407,37 @@ def test_kicking_a_monster_through_step_kills_it():
     goblin = make_monster("goblin", pos=(7, 4), hp=1, max_hp=1)
     w = _world(monsters=[goblin])
     turn0 = w.turn
-    events = step(w, KickCommand(1, 0), SeqRng(2))
+    events = step(w, KickCommand(1, 0), SeqRng(2, 0))
     assert w.turn == turn0 + 1
     assert not goblin.alive
     assert not any(isinstance(e, GameOverEvent) for e in events)
+
+
+def test_a_good_kick_exercises_dexterity():
+    """C dokick.c 88: a good kick calls exercise(A_DEX, TRUE) after the
+    damage die (Wave 207).  Presets: rnd(2) = 1, then the exercise
+    rn2(19) = 18 -- 18 > DEX (12), so the aexe counter climbs by one."""
+    from core.attrib import A_DEX
+
+    goblin = make_monster("goblin", pos=(7, 4))
+    w = _world(monsters=[goblin])
+    events = dokick(w, "player", 1, 0, SeqRng(1, 18))
+    assert _messages(events) == ["You kick the Goblin."]
+    assert you(w.hero).aexe[A_DEX] == 1
+
+
+def test_kick_ouch_abuses_dexterity_and_strength():
+    """C dokick.c 887-888: kick_ouch calls exercise(A_DEX, FALSE) and
+    exercise(A_STR, FALSE) right after the line (Wave 207).  Presets:
+    the A_DEX rn2(2) = 1 (aexe -1), the A_STR rn2(2) = 1 (aexe -1),
+    the wounded-legs rn2(3) = 1, then rnd(5) = 1."""
+    from core.attrib import A_DEX, A_STR
+
+    w = _world({(7, 4): Tile(typ=TerrainType.STONE)})
+    events = dokick(w, "player", 1, 0, SeqRng(1, 1, 1, 1))
+    assert _messages(events) == ["Ouch!  That hurts!"]
+    assert you(w.hero).aexe[A_DEX] == -1
+    assert you(w.hero).aexe[A_STR] == -1
 
 
 # ------------------------------------------------------------
@@ -443,7 +473,7 @@ def test_kicking_a_heavy_item_thumps():
 
     heavy = _item(id="block_0", name="granite block", owt=200)
     w = _world(items=[heavy])
-    events = dokick(w, "player", 1, 0, SeqRng(2, 0, 4))
+    events = dokick(w, "player", 1, 0, SeqRng(2, 0, 0, 0, 4))
     assert _messages(events) == [
         "You kick the granite block.",
         "Thump!",
@@ -477,7 +507,7 @@ def test_kicking_a_boulder_hurts_the_foot():
     -- and the boulder stays put."""
     boulder = _item(id="boulder_0", name="big stone block", otyp=ObjType.BOULDER)
     w = _world(items=[boulder])
-    events = dokick(w, "player", 1, 0, SeqRng(0, 2))
+    events = dokick(w, "player", 1, 0, SeqRng(0, 0, 0, 2))
     assert _messages(events) == ["Ouch!  That hurts!"]
     assert _damages(events)[0].amount == 2
     assert boulder.pos == (7, 4)
@@ -533,7 +563,7 @@ def test_kick_costs_a_turn_and_the_damage_lands():
     the preset 2.  Presets: [rn2(3) = 0, rnd(5) = 2]."""
     w = _world({(7, 4): Tile(typ=TerrainType.STONE)})
     turn0 = w.turn
-    events = step(w, KickCommand(1, 0), SeqRng(0, 2))
+    events = step(w, KickCommand(1, 0), SeqRng(0, 0, 0, 2))
     assert w.turn == turn0 + 1
     assert w.hero.hp == 25 - 2
     assert any(isinstance(e, MessageEvent) for e in events)
@@ -591,20 +621,20 @@ def test_the_no_damage_lottery_can_lose_in_every_band():
     # [70%-80%): i=162 (75% carried) -- rn2(4), then rn2(3), clean
     w = _world(monsters=[make_monster("goblin", pos=(7, 4))])
     _loaded(w, 162)
-    events = dokick(w, "player", 1, 0, SeqRng(1, 1, 2))
+    events = dokick(w, "player", 1, 0, SeqRng(1, 1, 2, 0))
     assert _messages(events) == ["You kick the Goblin."]
     assert _damages(events)[0].amount == 2
     # [80%-90%): i=97 (85%) -- rn2(3), then rn2(2), clean
     w = _world(monsters=[make_monster("goblin", pos=(7, 4))])
     _loaded(w, 97)
-    events = dokick(w, "player", 1, 0, SeqRng(1, 1, 2))
+    events = dokick(w, "player", 1, 0, SeqRng(1, 1, 2, 0))
     assert _messages(events) == ["You kick the Goblin."]
     assert _damages(events)[0].amount == 2
     # [90%-100%): i=32 (95%) -- rn2(2), then NO coin die (always
     # clumsy): the halving reads it -- rnd(1) = 1 -> 2//2 = 1
     w = _world(monsters=[make_monster("goblin", pos=(7, 4))])
     _loaded(w, 32)
-    events = dokick(w, "player", 1, 0, SeqRng(1, 1))
+    events = dokick(w, "player", 1, 0, SeqRng(1, 1, 0))
     assert _messages(events) == ["You kick the Goblin."]
     assert _damages(events)[0].amount == 1
 
@@ -619,14 +649,14 @@ def test_the_lowest_band_boundary_is_the_j_over_ten_coin():
     # i=64: always clumsy -- [lottery rn2(2) loss, rnd(1) = 1]
     w = _world(monsters=[make_monster("goblin", pos=(7, 4))])
     _loaded(w, 64)
-    events = dokick(w, "player", 1, 0, SeqRng(1, 1))
+    events = dokick(w, "player", 1, 0, SeqRng(1, 1, 0))
     assert _messages(events) == ["You kick the Goblin."]
     assert _damages(events)[0].amount == 1  # halved: 2//2 = 1
     # i=65: the coin runs and loses -- [lottery rn2(3) loss, coin
     # rn2(2) loss, rnd(2) = 2]
     w = _world(monsters=[make_monster("goblin", pos=(7, 4))])
     _loaded(w, 65)
-    events = dokick(w, "player", 1, 0, SeqRng(1, 1, 2))
+    events = dokick(w, "player", 1, 0, SeqRng(1, 1, 2, 0))
     assert _messages(events) == ["You kick the Goblin."]
     assert _damages(events)[0].amount == 2  # clean
 
@@ -660,7 +690,7 @@ def test_under_seventy_percent_spends_no_clumsy_die():
     the proof the wave spent nothing below the gate."""
     w = _world(monsters=[make_monster("goblin", pos=(7, 4))])
     _loaded(w, 195)
-    events = dokick(w, "player", 1, 0, SeqRng(2))
+    events = dokick(w, "player", 1, 0, SeqRng(2, 0))
     assert _messages(events) == ["You kick the Goblin."]
     assert _damages(events)[0].amount == 2
 

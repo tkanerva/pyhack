@@ -163,6 +163,11 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # losestr and touch_of_death's drain, so the token left
     # KNOWN_NEED_TOKENS in the same commit)
     "attrib": "core/attrib.py (adjattrib / acurr / exercise / exerchk / losestr / setuhpmax / adjuhploss)",
+    # the exercise call sites (Wave 206 + 207: the kick / lock / ball /
+    # throw / zap / steed calls wired): the LAST `exercise` rows --
+    # kick.py's dokick.c arms -- closed, so the token left
+    # KNOWN_NEED_TOKENS in the same commit
+    "exercise": "core/attrib.py (exercise / exerper / exerchk) + the kick / lock / ball / throw / zap / steed call sites",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -189,7 +194,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     discovery disease-state
     displaced displacement display doff-wear door-block-entry door-stance
     drawbridge eaten-food-tables eating ecmd-fail edog elbereth
-    encumber-msg engrave engulf exercise experience exploding-wands
+    encumber-msg engrave engulf experience exploding-wands
     feel-map finish_meating flashburn fly-state flying follow-msg
     fog-cloud free-epri frozen full-olet fumbling garlic gas-clouds
     gender-state genocide getobj-prompt getpos gift glass-gem

@@ -438,9 +438,14 @@ def test_the_ledger_size_is_pinned():
     # steed.c 79 (use_saddle's exercise(A_WIS, FALSE)), dothrow.c 2267
     # (thitmonst's exercise(A_DEX, TRUE); the 2292 / 2296 / 2306 / 2308
     # arms rode the same row) and zap.c 4431 (zhitu's magic-missile
-    # exercise(A_STR, FALSE)).  1825 - 7 = 1818 rows; the token count
-    # stays 428 -- the `exercise` token still has its kick.py rows.
-    assert len(skips) == 1818 and len(tokens) == 428 and bad == [], facts
+    # exercise(A_STR, FALSE); the 4533 / 4550 arms ride it too).
+    # 1825 - 7 = 1818 rows, tokens 428.
+    # Wave 207 (the exercise call sites, part 2: core/kick.py) CLOSED
+    # the last 19 `exercise` rows -- dokick.c 88 (x3 rows), 866 (x2),
+    # 873 (x2), 887-888, 926, 937, 943, 948, 962, 985 (x2), 1006 (x2),
+    # 1076, 1095 -- so the token RETIRED to LANDED_SYSTEMS.
+    # 1818 - 19 = 1799 rows, tokens 428 -> 427.
+    assert len(skips) == 1799 and len(tokens) == 427 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

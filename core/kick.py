@@ -128,7 +128,6 @@ branch; every C span read against the clone, Wave 104):
     SKIP: dokick.c 65-66 -- needs hidden-monster -- seemimic on a M_AP_TYPE monster
     SKIP: dokick.c 68 -- needs caitiff -- check_caitiff
     SKIP: dokick.c 71-77 -- needs abuse-dog -- abuse_dog and the pet-flee branch (monflee, mflee = 0)
-    SKIP: dokick.c 88 -- needs exercise -- exercise(A_DEX, TRUE) on a good kick (core.attrib exists; the call site is Wave 206's)
     SKIP: dokick.c 90 -- needs artifact-dmgval -- dmg += specialdmg
     SKIP: dokick.c 93 -- needs udaminc -- u.udaminc (no increase-damage rings)
     SKIP: dokick.c 116 -- needs passive -- the kickdmg passive(mon, uarmf, TRUE, ...) counterattack
@@ -222,6 +221,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Generator, List, Optional, Tuple
 
+from .attrib import A_DEX, A_STR, exercise
 from .bhit import BhitType, bhit, closed_door
 from .detect import find_trap
 from .drop import flooreffects
@@ -354,22 +354,23 @@ def kick_dumb(world: World, rng) -> List[Event]:
     ``set_wounded_legs`` -- the wound is a named skip (no state), but
     the roll stays in C's position so the stream matches.
 
-    SKIP: dokick.c 866 -- needs exercise -- exercise(A_DEX, FALSE)
     SKIP: dokick.c 867 -- needs martial -- the martial term of the success condition
     SKIP: dokick.c 869-870 -- needs feel-map -- the Blind feel_location(x, y)
-    SKIP: dokick.c 873 -- needs exercise -- exercise(A_STR, FALSE)
     SKIP: dokick.c 874 -- needs wounded-legs -- set_wounded_legs(RIGHT_SIDE, 5 + rnd(5)) -- the roll stays drawn at C's position
     SKIP: dokick.c 876-877 -- needs levitation -- the air-level / Levitation hurtle(-u.dx, -u.dy, 1, TRUE) recoil
     """
     hero = world.hero
-    # SKIP: dokick.c 866 -- needs exercise -- exercise(A_DEX, FALSE)
+    events: List[Event] = []
+    events += exercise(world, A_DEX, False, rng)  # C: 866
     # SKIP: dokick.c 869-870 -- needs feel-map -- feel_location when Blind
-    # SKIP: dokick.c 873 -- needs exercise -- exercise(A_STR, FALSE)
     # SKIP: dokick.c 874 -- needs wounded-legs -- set_wounded_legs
     if you(hero).udex >= 16 or _rnl(rng, 3):
-        return [MessageEvent("You kick at empty space.")]
+        events.append(MessageEvent("You kick at empty space."))
+    else:
+        events.append(MessageEvent("Dumb move!  You strain a muscle."))
+        events += exercise(world, A_STR, False, rng)  # C: 873
     # SKIP: dokick.c 876-877 -- needs levitation -- the hurtle recoil
-    return [MessageEvent("Dumb move!  You strain a muscle.")]
+    return events
 
 
 def kick_ouch(world: World, rng) -> List[Event]:
@@ -382,7 +383,6 @@ def kick_ouch(world: World, rng) -> List[Event]:
     runs it through `rules.process_events` (the producer pattern),
     never a direct hp write.
 
-    SKIP: dokick.c 887-888 -- needs exercise -- exercise(A_DEX, FALSE) and exercise(A_STR, FALSE)
     SKIP: dokick.c 890-891 -- needs feel-map -- the Blind feel_location(x, y)
     SKIP: dokick.c 892-897 -- needs drawbridge -- "The drawbridge is unaffected." and find_drawbridge
     SKIP: dokick.c 898 -- needs wake-nearby -- wake_nearto(x, y, 5 * 5)
@@ -392,6 +392,8 @@ def kick_ouch(world: World, rng) -> List[Event]:
     """
     hero = world.hero
     events: List[Event] = [MessageEvent("Ouch!  That hurts!")]
+    events += exercise(world, A_DEX, False, rng)  # C: 887
+    events += exercise(world, A_STR, False, rng)  # C: 888
     # SKIP: dokick.c 890-891 -- needs feel-map -- feel_location when Blind
     # SKIP: dokick.c 892-897 -- needs drawbridge -- the drawbridge line
     # SKIP: dokick.c 898 -- needs wake-nearby -- wake_nearto(x, y, 5 * 5)
@@ -468,7 +470,6 @@ def kickdmg(world: World, mon: Monster, rng, clumsy: bool = False) -> List[Event
     SKIP: dokick.c 68 -- needs caitiff -- check_caitiff
     SKIP: dokick.c 71-77 -- needs abuse-dog -- abuse_dog and the pet-flee branch
     SKIP: dokick.c 82-86 -- needs martial -- the damage bonus and the P_MARTIAL_ARTS skill pick
-    SKIP: dokick.c 88 -- needs exercise -- exercise(A_DEX, TRUE)
     SKIP: dokick.c 90 -- needs artifact-dmgval -- dmg += specialdmg
     SKIP: dokick.c 93 -- needs udaminc -- u.udaminc
     SKIP: dokick.c 96-114 -- needs martial -- the reel-back hop
@@ -494,9 +495,7 @@ def kickdmg(world: World, mon: Monster, rng, clumsy: bool = False) -> List[Event
     if dmg > 0:
         dmg = _rnd(rng, dmg)
         # SKIP: dokick.c 82-86 -- needs martial -- the damage bonus
-        # SKIP: dokick.c 88 -- needs exercise -- exercise(A_DEX, TRUE)
-        # (core.attrib landed in Wave 205; the call site waits for the
-        # draw-stream re-grounding of tests/test_kick.py)
+        events += exercise(world, A_DEX, True, rng)  # C: 88
     if boots is not None:
         dmg += boots.spe  # C: uarmf->spe (blessed / silver boots)
     # SKIP: dokick.c 93 -- needs udaminc -- u.udaminc
@@ -1181,19 +1180,14 @@ def _kick_door(world: World, pos: Pos, avrg: int, rng) -> List[Event]:
     ``!rn2(3)`` (no Deaf in the port).
 
     SKIP: dokick.c 921-924 -- needs levitation -- the kick_ouch on a levitating kick at a door
-    SKIP: dokick.c 926 -- needs exercise -- exercise(A_DEX, TRUE)
     SKIP: dokick.c 927 -- needs polymorph -- the Upolyd && is_giant doorbuster term
     SKIP: dokick.c 930 -- needs martial -- the + ACURR(A_DEX) martial bonus to avrg_attrib
     SKIP: dokick.c 935 -- needs verbosity -- the flags.verbose gate of "You kick the door." (the port is never quiet)
-    SKIP: dokick.c 937 -- needs exercise -- exercise(A_STR, FALSE) on the trapped door
     SKIP: dokick.c 940 -- needs shop-damage -- the !shopdoor guard of the STR > 18 shatter
-    SKIP: dokick.c 943 -- needs exercise -- exercise(A_STR, TRUE) on the shatter
-    SKIP: dokick.c 948 -- needs exercise -- exercise(A_STR, TRUE) on the crash-open
     SKIP: dokick.c 951 -- needs feel-map -- feel_newsym
     SKIP: dokick.c 953-956 -- needs shop-damage -- add_damage / pay_for_damage on a shop door
     SKIP: dokick.c 957-958 -- needs watchmen -- watchman_thief_arrest
     SKIP: dokick.c 960-961 -- needs feel-map -- the Blind feel_location on the miss
-    SKIP: dokick.c 962 -- needs exercise -- exercise(A_STR, TRUE) on the miss
     SKIP: dokick.c 966 -- needs deafness -- the Deaf term of the "Thwack" / "Whammm" pick (the port always rolls)
     SKIP: dokick.c 967-968 -- needs watchmen -- watchman_door_damage
     """
@@ -1202,29 +1196,35 @@ def _kick_door(world: World, pos: Pos, avrg: int, rng) -> List[Event]:
     # C's gate is C's exact equalities: an open / broken / doorless
     # doorway is kick_dumb's business (the caller handles those)
     hero = world.hero
+    events: List[Event] = []
+    events += exercise(world, A_DEX, True, rng)  # C: 926
     if _rnl(rng, 35) < avrg:
-        events: List[Event] = []
         if mask & DoorMask.TRAPPED:
             # C: verbose-gated "You kick the door." (the port is
             # never quiet), then D_NODOOR and the trap:
             # SKIP: dokick.c 935 -- needs verbosity -- the flags.verbose gate
             # SKIP: dokick.c 939 -- needs b-trapped -- b_trapped("door", FOOT)
             events.append(MessageEvent("You kick the door."))
+            events += exercise(world, A_STR, False, rng)  # C: 937
             tile.door_mask = DoorMask(0)  # D_NODOOR: blown away
             events.append(MessageEvent("A trap on the door goes off!"))
         elif you(hero).ustr > 18 and not _rnl(rng, 5):
             # C: the STR > 18 shatter:
             # SKIP: dokick.c 940 -- needs shop-damage -- the !shopdoor guard
             events.append(MessageEvent("As you kick the door, it shatters to pieces!"))
+            events += exercise(world, A_STR, True, rng)  # C: 943
             tile.door_mask = DoorMask(0)
         else:
             events.append(MessageEvent("As you kick the door, it crashes open!"))
+            events += exercise(world, A_STR, True, rng)  # C: 948
             tile.door_mask = DoorMask.BROKEN
         recalc_block_point(world, pos)  # C: vision
         return events
     # the miss: C's (Deaf || !rn2(3)) ? "Thwack" : "Whammm"
+    events += exercise(world, A_STR, True, rng)  # C: 962
     word = "Thwack" if not _rnl(rng, 3) else "Whammm"
-    return [MessageEvent(f"{word}!!")]
+    events.append(MessageEvent(f"{word}!!"))
+    return events
 
 
 # ============================================================
@@ -1247,20 +1247,16 @@ def _kick_nondoor(world: World, pos: Pos, avrg: int, rng) -> List[Event]:
 
     SKIP: dokick.c 977 -- needs levitation -- the SDOOR arm's !Levitation gate
     SKIP: dokick.c 979 -- needs sound -- Soundeffect(se_crash_door)
-    SKIP: dokick.c 985 -- needs exercise -- exercise(A_DEX, TRUE) on the uncover
     SKIP: dokick.c 988 -- needs b-trapped -- b_trapped("door", FOOT) (the port's door-trap line is shorter)
     SKIP: dokick.c 992 -- needs feel-map -- feel_newsym
     SKIP: dokick.c 1003 -- needs levitation -- the SCORR arm's !Levitation gate
     SKIP: dokick.c 1004 -- needs sound -- Soundeffect(se_crash_door)
-    SKIP: dokick.c 1006 -- needs exercise -- exercise(A_DEX, TRUE) on the passage
     SKIP: dokick.c 1008 -- needs feel-map -- feel_newsym
     SKIP: dokick.c 1016-1064 -- needs throne-loot -- the throne arms (resolve as kick_ouch)
     SKIP: dokick.c 1066-1068 -- needs levitation -- the altar arm's kick_dumb gate
     SKIP: dokick.c 1071 -- needs prayer -- altar_wrath
-    SKIP: dokick.c 1076 -- needs exercise -- exercise(A_DEX, TRUE) on the altar
     SKIP: dokick.c 1080-1082 -- needs levitation -- the fountain arm's kick_dumb gate
     SKIP: dokick.c 1090-1094 -- needs water-damage -- the wet boots
-    SKIP: dokick.c 1095 -- needs exercise -- exercise(A_DEX, TRUE) on the fountain
     SKIP: dokick.c 1098-1130 -- needs grave -- the grave arms
     SKIP: dokick.c 1135-1195 -- needs tree-fruit -- the tree arms
     SKIP: dokick.c 1196-1243 -- needs sink -- the sink arms
@@ -1282,7 +1278,7 @@ def _kick_nondoor(world: World, pos: Pos, avrg: int, rng) -> List[Event]:
                 ]
             else:
                 events = [MessageEvent("Crash!  You kick open a secret door!")]
-            # SKIP: dokick.c 985 -- needs exercise -- exercise(A_DEX, TRUE) on the uncover
+            events += exercise(world, A_DEX, True, rng)  # C: 985
             if tile.door_mask & DoorMask.TRAPPED:
                 tile.door_mask = DoorMask(0)  # D_NODOOR
                 events.append(MessageEvent("A trap on the door goes off!"))
@@ -1298,8 +1294,9 @@ def _kick_nondoor(world: World, pos: Pos, avrg: int, rng) -> List[Event]:
         if _rnl(rng, 30) < avrg:
             tile.typ = TerrainType.CORR
             unblock_point(world, pos)  # C: vision
-            # SKIP: dokick.c 1006 -- needs exercise -- exercise(A_DEX, TRUE) on the passage
-            return [MessageEvent("Crash!  You kick open a secret passage!")]
+            events = [MessageEvent("Crash!  You kick open a secret passage!")]
+            events += exercise(world, A_DEX, True, rng)  # C: 1006
+            return events
         return kick_ouch(world, rng)
     if tile.typ in (
         TerrainType.THRONE,
@@ -1320,6 +1317,8 @@ def _kick_nondoor(world: World, pos: Pos, avrg: int, rng) -> List[Event]:
         events = [MessageEvent("You kick the altar.")]
         if not _rnl(rng, 3):
             events += kick_ouch(world, rng)
+            return events
+        events += exercise(world, A_DEX, True, rng)  # C: 1076
         return events
     if tile.typ == TerrainType.FOUNTAIN:
         # C: "You kick the fountain." + the 1-in-3 ouch:
@@ -1327,6 +1326,8 @@ def _kick_nondoor(world: World, pos: Pos, avrg: int, rng) -> List[Event]:
         events = [MessageEvent("You kick the fountain.")]
         if not _rnl(rng, 3):
             events += kick_ouch(world, rng)
+            return events
+        events += exercise(world, A_DEX, True, rng)  # C: 1095
         return events
     if tile.typ == TerrainType.IRONBARS:
         return kick_ouch(world, rng)

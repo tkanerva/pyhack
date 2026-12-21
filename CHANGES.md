@@ -5,6 +5,36 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 207: the exercise call sites, part 2 -- `core/kick.py` (the `exercise` token retired)
+
+**Why:** the last 19 `exercise` rows were the dokick.c arms in
+`core/kick.py` (Wave 206 had wired lock / ball / steed / throw / zap).
+
+**What landed:**
+
+- `core/kick.py` -- `exercise()` wired at every dokick.c call site:
+  88 (`kickdmg`'s good-kick A_DEX TRUE), 866 + 873 (`kick_dumb`: the
+  A_DEX FALSE before the roll, the A_STR FALSE on the strained
+  muscle), 887-888 (`kick_ouch`: A_DEX FALSE + A_STR FALSE), 926 /
+  937 / 943 / 948 / 962 (`_kick_door`: A_DEX TRUE before the rnl(35),
+  A_STR FALSE on the trapped arm, A_STR TRUE on the shatter / the
+  crash-open / the miss), 985 / 1006 / 1076 / 1095 (`_kick_nondoor`:
+  A_DEX TRUE on the SDOOR uncover, the SCORR passage, the altar and
+  the fountain -- the altar / fountain arms now RETURN the kick_ouch
+  branch early, C's `if (!rn2(3)) { kick_ouch; return; }`).
+- **Ledger**: 19 rows closed -> 1799 rows; the `exercise` token
+  RETIRED (moved to `LANDED_SYSTEMS`, out of `KNOWN_NEED_TOKENS`) --
+  tokens 428 -> 427.
+- **Tests re-grounded** for the extra draws (each new preset is the
+  no-op 0: `rn2(19) = 0 > acurr` false; `rn2(2) = 0` subtracts 0):
+  `test_kick.py` (25 streams) and `test_anger.py` (1).  Two NEW pins:
+  `test_a_good_kick_exercises_dexterity` (the rn2(19) = 18 beats the
+  hero's DEX 12 -> `aexe[A_DEX] == 1`) and
+  `test_kick_ouch_abuses_dexterity_and_strength`.
+- **Full suite measured in one call**: 4388 passed, 64 skipped (the
+  Wave-205 "4449 green" figure was recorded from a session that could
+  not complete a full run -- 4388 is the real number).
+
 ## Wave 206: the exercise call sites, part 1 -- lock / ball / steed / throw / zap
 
 **Why:** Wave 205 landed `core/attrib.py` but left its 26 `exercise`

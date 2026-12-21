@@ -14,6 +14,18 @@ still bind.
 ## 2. Status
 
 
+**Wave 207 (THE EXERCISE CALL SITES, PART 2 -- core/kick.py; the
+`exercise` token RETIRED): LANDED.**  `exercise(world, A_*, ..., rng)`
+wired at the last 19 rows -- dokick.c 88 (kickdmg's good-kick A_DEX
+TRUE), 866 + 873 (kick_dumb), 887-888 (kick_ouch), 926 / 937 / 943 /
+948 / 962 (`_kick_door`), 985 / 1006 / 1076 / 1095 (`_kick_nondoor`).
+Ledger: rows 1818 -> **1799**; tokens 428 -> **427** (`exercise` moved
+to LANDED_SYSTEMS).  Pins re-grounded for the extra draw (test_kick.py
+25 streams, test_anger.py 1) + 2 new pins (the good kick's DEX
+exercise; kick_ouch's A_DEX / A_STR abuse).  **FULL SUITE MEASURED:
+4388 passed, 64 skipped** (one call, ~30 s).  mypy / flake8 / black
+clean.
+
 **Wave 206 (THE EXERCISE CALL SITES, PART 1 -- lock / ball / steed /
 throw / zap): LANDED.**  `exercise(world, A_*, ..., rng)` wired at the
 five systems' call sites and their rows closed: lock.c 94 + 157
@@ -177,6 +189,28 @@ are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 206-207 (the exercise call sites: lock / ball / steed / throw /
+zap / kick) lessons**
+
+- **`tests/test_monster_shape.py::test_no_bare_hero_field_access_anywhere`
+  rejects a local alias for `you(...)`**: `u = you(mon); u.uluck = 0`
+  is reported as a bare hero-field access -- the detector only accepts
+  `you(mon).field` spelled out (its alias arm looks for the NAME before
+  the `you(` call, not after).  So hero-field writes must repeat
+  `you(...)`; do not "tidy" them into a local.
+- **Every wired `exercise()` call shifts that suite's SeqRng stream by
+  one draw**: `exercise(..., True)` reads `rn2(19)` (`> acurr` gains),
+  `exercise(..., False)` reads `rn2(2)` (subtracts `rn2(2)` from the
+  aexe counter).  The no-op preset is 0 for both (0 > acurr is false;
+  subtracting 0 changes nothing), so re-grounding is usually one extra
+  0 -- but mind the call's POSITION: `kick_door`'s A_DEX exercise is
+  drawn BEFORE the `rnl(35)` (the stream's first preset), not after.
+- **The full suite DOES complete in one call now** (~30 s for 4388
+  passed + 64 skipped): the earlier "the runner times out at 100 s"
+  note is stale.  Run the whole suite (`run_pytest` with no paths)
+  before declaring a wave green; the Wave-205 "4449 green" figure was
+  a miscount from a run that never finished (the real total is 4388).
 
 **Wave 205 (the attribute system: core/attrib.py + the exerchk hook)
 lessons**
@@ -599,14 +633,10 @@ group 7's `core/minion.py` (Wave 200), group 6's `core/worm.py`
 `core/teleport.py`) are DONE; the rest of the group-by-group
 PLAN-SKELETON gap list, cheapest-first:
 
-1. **Group 3 -- `core/attrib.py` DONE (Wave 205); NEXT: the 26
-   `exercise` call-site rows** (kick / lock / throw / zap / ball /
-   steed) -- each adds an `rn2(19)` to a pinned SeqRng stream, so one
-   suite per wave: wire `exercise(world, A_*, ..., rng)` at the site,
-   add the extra preset to that suite's streams, close the rows (the
-   token retires with the LAST row: move `exercise` to
-   LANDED_SYSTEMS + out of KNOWN_NEED_TOKENS).  THEN `u_init.c` (17)
-   / `botl.c` (77): the status-line data model.
+1. **Group 3 -- `core/attrib.py` DONE (Wave 205); the 26 `exercise`
+   call-site rows DONE (Wave 206 lock / ball / steed / throw / zap +
+   Wave 207 kick; the `exercise` token retired).  NEXT: `u_init.c` (17)
+   / `botl.c` (77): the status-line data model.**
 2. **Group 4's remaining file -- `core/getpos.py`** (22 fn -- the
    coordinate prompt; many `needs getpos` rows: the scrolls' blessed
    explosion centre, scrolltele's controlled destination, level_tele's
