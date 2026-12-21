@@ -5,6 +5,43 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 206: the exercise call sites, part 1 -- lock / ball / steed / throw / zap
+
+**Why:** Wave 205 landed `core/attrib.py` but left its 26 `exercise`
+call-site rows open: every wired call adds a draw (`exercise` rolls
+`rn2(19)` on a gain / `rn2(2)` on an abuse) to the `SeqRng` streams
+the suites pinned.  This wave wires five systems and re-grounds
+their pins.
+
+**What landed:**
+
+- `core/lock.py` -- `_picklock`'s `exercise(A_DEX, TRUE)` on the
+  give-up arm (lock.c 94) and the success tail (157).
+- `core/ball.py` -- `drag_down`'s two `exercise(A_STR, FALSE)` calls
+  (ball.c 1025, 1032).
+- `core/steed.py` -- `use_saddle`'s `exercise(A_WIS, FALSE)` on the
+  amorous-demon arm (steed.c 79).
+- `core/throw.py` -- `thitmonst`'s `exercise(A_DEX, TRUE)` on a hit
+  (dothrow.c 2267) and the ball / boulder arms' `exercise(A_STR, TRUE)`
+  (2292 / 2306) plus the DEX one riding the hit (2296 / 2308).
+- `core/zap.py` -- `zhitu`'s `exercise()` calls: the magic-missile arm
+  (zap.c 4431, A_STR), the lightning arm (4533, A_CON) and the acid
+  arm (4550, A_STR).
+- **Ledger**: SEVEN rows closed, none opened -- lock.c 94 + 157,
+  ball.c 1025 + 1032, steed.c 79, dothrow.c 2267 (its 2292 / 2296 /
+  2306 / 2308 arms ride the same row) and zap.c 4431 (with the 4533 /
+  4550 arms of the same call).  Rows 1825 -> 1818, tokens 428 (the
+  `exercise` token still has its kick.py rows).
+- **Tests re-grounded** (the extra draw only): `test_lock.py` (10
+  streams), `test_ball.py` (1), `test_breathe.py` /
+  `test_breathhunger.py` (the dragon breath's zhitu stream),
+  `test_throw.py` (7), `test_kick.py` (1: the kicked-item thitmonst
+  hand-off), `test_catchup.py` (`_EveryDrawRng` for the long step
+  loops -- the Wave-205 exerchk draw), `test_breathc.py` (the acid
+  arm's stream; the suit is now PLATE_MAIL so the corrosion lands and
+  the pin asserts `oeroded2`; a NEW pin for the lightning arm's
+  `exercise(A_CON, FALSE)`).
+
 ## Wave 205: the attribute system -- `core/attrib.py` (the attrib.c port) + the per-turn exerchk hook (4449 green + 64 skipped)
 
 **Why:** PLAN-SKELETON.md's group 3 ("Player & attributes") had no

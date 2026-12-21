@@ -108,6 +108,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, List, Optional, Tuple
 
 from . import display, invent, mkobj, traps, wield, worn
+from .attrib import A_STR, exercise
 from .events import DamageEvent, Event, MessageEvent
 from .hacklib import dist2, distmin, is_blind
 from .objects_defs import W_ARMH, W_BALL, W_CHAIN, W_QUIVER, W_SWAPWEP, W_WEP, Prop
@@ -1003,14 +1004,14 @@ def drag_down(world: World, rng) -> List[Event]:
         if _rn2(rng, 2):
             events.append(MessageEvent("The iron ball smacks into you!"))
             events += _losehp(world, hero, _rnd(rng, 20), "iron ball collision", rng)
-            # SKIP: ball.c 1025 — needs exercise — drag_down's exercise(A_STR, FALSE) on the smack (core.attrib exists, Wave 205; the call site waits for the test re-grounding)
+            events += exercise(world, A_STR, False, rng)  # C: 1025
             dragchance -= 2
         if dragchance >= _rnd(rng, 6):
             events.append(MessageEvent("The iron ball drags you downstairs!"))
             events += _losehp(
                 world, hero, _rnd(rng, 3), "dragged downstairs by an iron ball", rng
             )
-            # SKIP: ball.c 1032 — needs exercise — drag_down's exercise(A_STR, FALSE) on the drag
+            events += exercise(world, A_STR, False, rng)  # C: 1032
             events += litter(world, rng)
     return events
 

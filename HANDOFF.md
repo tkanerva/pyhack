@@ -14,6 +14,22 @@ still bind.
 ## 2. Status
 
 
+**Wave 206 (THE EXERCISE CALL SITES, PART 1 -- lock / ball / steed /
+throw / zap): LANDED.**  `exercise(world, A_*, ..., rng)` wired at the
+five systems' call sites and their rows closed: lock.c 94 + 157
+(`_picklock`'s A_DEX), ball.c 1025 + 1032 (`drag_down`'s A_STR),
+steed.c 79 (`use_saddle`'s A_WIS), dothrow.c 2267 + 2292 / 2296 /
+2306 / 2308 (`thitmonst`'s A_DEX / A_STR), zap.c 4431 + 4533 + 4550
+(`zhitu`'s A_STR / A_CON / A_STR).  Ledger: rows 1825 -> **1818**,
+tokens 428 (the `exercise` token keeps its kick.py rows).  Pins
+re-grounded for the extra draw only: test_lock (10 streams),
+test_ball (1), test_breathe + test_breathhunger (the dragon breath
+zhitu stream), test_throw (7), test_kick (1), test_catchup
+(`_EveryDrawRng`), test_breathc (the acid arm's stream; the suit is
+now PLATE_MAIL so the corrosion lands and the pin asserts `oeroded2`;
+a NEW pin for the lightning arm's `exercise(A_CON, FALSE)`).  A
+22-file targeted chunk (511 tests) green; mypy / flake8 / black clean.
+
 **Wave 205 (THE ATTRIBUTE SYSTEM -- `core/attrib.py`, the attrib.c
 port): LANDED.**  `core/attrib.py` (new): `adjattrib`, `acurr` /
 `acurrstr` / `extremeattr` (ABON + ATEMP + ABASE; gauntlets / dunce

@@ -194,6 +194,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, Generator, List, Optional, Tuple
 
 from . import hacklib
+from .attrib import A_CON, A_STR, exercise
 from .doors import closed_door
 from .events import (
     CancelItemsEvent,
@@ -1286,7 +1287,9 @@ def zhitu(
       LEARN) happens per arm, in C's order -- the fire / cold /
       lightning arms roll the dice FIRST, even when resisted (C's
       `orig_dam = d(nd, 6)` precedes the resistance test); the
-      `exercise()` calls, `ugolemeffects`, `burn_away_slime`,
+      `exercise()` calls are wired (Wave 206: the magic-missile 4431,
+      the lightning 4533 and the acid 4550 arms); the
+      `ugolemeffects`, `burn_away_slime`,
       `shieldeff` and the `destroy_items` / `ignite_items` halves are
       named skips (§5.2/§5.3, no item-destruction machinery yet);
     - sleep: the port's sleep StatusEvent, duration C's `d(nd, 25)`
@@ -1327,7 +1330,6 @@ def zhitu(
       hero's DEATH resistance was tested in the switch, and the other
       types' damage only arrives unresisted.
 
-    SKIP: zap.c 4431 — needs exercise — the ``exercise(A_STR, FALSE)`` call of the magic-missile arm (core.attrib is in the tree, Wave 205; the call site waits for the test re-grounding)
     SKIP: zap.c 4441 — needs ugolemeffects — the fire arm's ``ugolemeffects(AD_FIRE, orig_dam)`` (the cold / lightning arms 4460 / 4530 are the same call)
     SKIP: zap.c 4446 — needs burn-away-slime — ``burn_away_slime()`` in the fire arm
     SKIP: zap.c 4426 — needs display — the ``shieldeff(sx, sy)`` flash (the shielded arms 4438, 4457, 4470, 4508, 4512, 4527)
@@ -1351,6 +1353,7 @@ def zhitu(
             events.append(SeenResEvent(mask=M_SEEN_MAGR, learn=True))
         else:
             dam = roll(rng, 6, nd)
+            events += exercise(world, A_STR, False, rng)  # C: 4431
             events.append(SeenResEvent(mask=M_SEEN_MAGR, learn=False))
     elif case == ZT_FIRE:
         dam = roll(rng, 6, nd)  # C 4436: the roll PRECEDES the check
@@ -1471,6 +1474,7 @@ def zhitu(
             events.append(MessageEvent("You aren't affected."))
             events.append(SeenResEvent(mask=M_SEEN_ELEC, learn=True))
         else:
+            events += exercise(world, A_CON, False, rng)  # C: 4533
             events.append(SeenResEvent(mask=M_SEEN_ELEC, learn=False))
     elif case == ZT_POISON_GAS:
         # C 4540: poisoned("blast", A_DEX, "poisoned blast", 15)
@@ -1482,6 +1486,7 @@ def zhitu(
         else:
             events.append(MessageEvent("The acid burns!"))
             dam = roll(rng, 6, nd)
+            events += exercise(world, A_STR, False, rng)  # C: 4550
             events.append(SeenResEvent(mask=M_SEEN_ACID, learn=False))
             if rng.randint(0, 5) == 0:
                 # C 4558: `!rn2(6)` -> erode_armor(ERODE_CORRODE) -- the

@@ -239,7 +239,7 @@ def test_a_key_unlocks_a_locked_door():
     assert events == []
     assert w.occupation is not None
     assert w.occupation.text == "unlocking the door"
-    events = run_occupation(w, SeqRng(0))
+    events = run_occupation(w, SeqRng(0, 0))
     assert _messages(events) == ["You succeed in unlocking the door."]
     assert _mask(w) == DoorMask.CLOSED
     assert w.occupation is None
@@ -251,7 +251,7 @@ def test_the_key_chance_boundary():
     but the boundary pins the arithmetic -- the throw wave's lesson)."""
     w = _world(_door(DoorMask.LOCKED), items=[_key()])
     pick_lock(w, "player", "key_0", 1, 0, SeqRng())
-    assert run_occupation(w, SeqRng(81)) != []
+    assert run_occupation(w, SeqRng(81, 0)) != []
     assert _mask(w) == DoorMask.CLOSED
     w = _world(_door(DoorMask.LOCKED), items=[_key()])
     pick_lock(w, "player", "key_0", 1, 0, SeqRng())
@@ -268,7 +268,7 @@ def test_a_lock_pick_is_picking_the_lock():
     w = _world(_door(DoorMask.LOCKED), items=[_pick()])
     pick_lock(w, "player", "pick_0", 1, 0, SeqRng())
     assert w.occupation.text == "picking the lock"
-    events = run_occupation(w, SeqRng(35))
+    events = run_occupation(w, SeqRng(35, 0))
     assert _messages(events) == ["You succeed in picking the lock."]
     assert _mask(w) == DoorMask.CLOSED
     w = _world(_door(DoorMask.LOCKED), items=[_pick()])
@@ -282,7 +282,7 @@ def test_a_card_on_a_locked_door_is_picking_the_lock():
     w = _world(_door(DoorMask.LOCKED), items=[_card()])
     pick_lock(w, "player", "card_0", 1, 0, SeqRng())
     assert w.occupation.text == "picking the lock"
-    events = run_occupation(w, SeqRng(23))
+    events = run_occupation(w, SeqRng(23, 0))
     assert _messages(events) == ["You succeed in picking the lock."]
     assert _mask(w) == DoorMask.CLOSED
 
@@ -294,7 +294,7 @@ def test_a_key_locks_an_unlocked_door_too():
     w = _world(_door(DoorMask.CLOSED), items=[_key()])
     pick_lock(w, "player", "key_0", 1, 0, SeqRng())
     assert w.occupation.text == "locking the door"
-    events = run_occupation(w, SeqRng(0))
+    events = run_occupation(w, SeqRng(0, 0))
     assert _messages(events) == ["You succeed in locking the door."]
     assert _mask(w) == DoorMask.LOCKED
 
@@ -305,7 +305,7 @@ def test_a_trapped_door_goes_off():
     doors.py PORT MODEL's third caller, the port's shorter trap line."""
     w = _world(_door(DoorMask.LOCKED | DoorMask.TRAPPED), items=[_key()])
     pick_lock(w, "player", "key_0", 1, 0, SeqRng())
-    events = run_occupation(w, SeqRng(0))
+    events = run_occupation(w, SeqRng(0, 0))
     assert _messages(events) == [
         "You succeed in unlocking the door.",
         "A trap on the door goes off!",
@@ -324,7 +324,7 @@ def test_the_attempt_gives_up_after_fifty_ticks():
     rng = SeqRng(*([99] * 50))
     for _ in range(50):
         assert run_occupation(w, rng) == []  # still busy
-    events = run_occupation(w, SeqRng())
+    events = run_occupation(w, SeqRng(0))
     assert _messages(events) == ["You give up your attempt at picking the lock."]
     assert w.occupation is None
     assert _mask(w) == DoorMask.LOCKED
@@ -368,7 +368,7 @@ def test_a_key_unlocks_a_locked_chest():
     events = pick_lock(w, "player", "key_0", 0, 0, SeqRng())
     assert events == []
     assert w.occupation.text == "unlocking the chest"
-    events = run_occupation(w, SeqRng(0))
+    events = run_occupation(w, SeqRng(0, 0))
     assert _messages(events) == ["You succeed in unlocking the chest."]
     assert w.items["chest_0"].olocked is False
 
@@ -379,7 +379,7 @@ def test_a_key_locks_an_unlocked_chest():
     w = _world(items=[_key(), _box(olocked=False)])
     pick_lock(w, "player", "key_0", 0, 0, SeqRng())
     assert w.occupation.text == "locking the chest"
-    events = run_occupation(w, SeqRng(0))
+    events = run_occupation(w, SeqRng(0, 0))
     assert _messages(events) == ["You succeed in locking the chest."]
     assert w.items["chest_0"].olocked is True
 
@@ -390,13 +390,13 @@ def test_the_chest_chance_boundary_and_the_cursed_halving():
     42 / 43."""
     w = _world(items=[_key(), _box()])
     pick_lock(w, "player", "key_0", 0, 0, SeqRng())
-    assert run_occupation(w, SeqRng(86)) != []
+    assert run_occupation(w, SeqRng(86, 0)) != []
     w = _world(items=[_key(), _box()])
     pick_lock(w, "player", "key_0", 0, 0, SeqRng())
     assert run_occupation(w, SeqRng(87)) == []  # still busy
     w = _world(items=[_key(), _box(cursed=True)])
     pick_lock(w, "player", "key_0", 0, 0, SeqRng())
-    assert run_occupation(w, SeqRng(42)) != []
+    assert run_occupation(w, SeqRng(42, 0)) != []
     w = _world(items=[_key(), _box(cursed=True)])
     pick_lock(w, "player", "key_0", 0, 0, SeqRng())
     assert run_occupation(w, SeqRng(43)) == []  # still busy
@@ -408,7 +408,7 @@ def test_a_pick_picks_a_chest_lock():
     w = _world(items=[_pick(), _box()])
     pick_lock(w, "player", "pick_0", 0, 0, SeqRng())
     assert w.occupation.text == "picking the lock"
-    events = run_occupation(w, SeqRng(47))
+    events = run_occupation(w, SeqRng(47, 0))
     assert _messages(events) == ["You succeed in picking the lock."]
     assert w.items["chest_0"].olocked is False
 

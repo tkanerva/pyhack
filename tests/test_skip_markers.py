@@ -430,7 +430,17 @@ def test_the_ledger_size_is_pinned():
     # read.c 3019-3063 punish rows became `punishment-ball` rows and the
     # read.c 1599-1604 unpunish rows became `utrap-type` ones).
     # Rows 1761 + 15 = 1776, tokens 427 -> 428 (`spot-effects`).
-    assert len(skips) == 1825 and len(tokens) == 428 and bad == [], facts
+    # Wave 205 (the attribute system: core/attrib.py) retired `attrib`
+    # and opened 14 `attrib.c` rows -> 1825 rows, 428 tokens.
+    # Wave 206 (the exercise call sites, part 1) CLOSED SEVEN rows and
+    # opened none: lock.c 94 + 157 (picklock's exercise(A_DEX, TRUE)),
+    # ball.c 1025 + 1032 (drag_down's exercise(A_STR, FALSE)),
+    # steed.c 79 (use_saddle's exercise(A_WIS, FALSE)), dothrow.c 2267
+    # (thitmonst's exercise(A_DEX, TRUE); the 2292 / 2296 / 2306 / 2308
+    # arms rode the same row) and zap.c 4431 (zhitu's magic-missile
+    # exercise(A_STR, FALSE)).  1825 - 7 = 1818 rows; the token count
+    # stays 428 -- the `exercise` token still has its kick.py rows.
+    assert len(skips) == 1818 and len(tokens) == 428 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

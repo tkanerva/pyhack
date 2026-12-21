@@ -78,7 +78,6 @@ Named divergences (the port's standing rules, not ledger rows):
 The ledger rows this module opens (all standing tokens):
 
 SKIP: steed.c 67-76 — needs petrification — use_saddle's touch_petrifies / instapetrify arm
-SKIP: steed.c 79 — needs exercise — the amorous-demon exercise(A_WIS, FALSE) line (core.attrib exists, Wave 205; the call site waits for the test re-grounding)
 SKIP: steed.c 229-239 — needs wounded-legs — the Wounded_legs heal prompt (legs_in_no_shape / heal_legs)
 SKIP: steed.c 288-295 — needs petrification — mount_steed's touch_petrifies / instapetrify arm
 SKIP: steed.c 308-316 — needs roles — the Role_if(PM_KNIGHT) mount-resistance exemption
@@ -101,6 +100,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, List, Optional, Tuple
 
+from .attrib import A_WIS, exercise
 from .events import DamageEvent, Event, MessageEvent
 from .hacklib import (
     dist2,
@@ -389,7 +389,7 @@ def use_saddle(world: "World", otmp: "Item", dx: int, dy: int, rng) -> List[Even
         pass
     if ptr is not None and mtmp.mnum == PM_AMOROUS_DEMON:
         events.append(MessageEvent("Shame on you!"))
-        # (ledger row) steed.c 79 — needs exercise — the exercise(A_WIS, FALSE) call
+        events += exercise(world, A_WIS, False, rng)  # C: 79
         return events
     if mtmp.isminion or mtmp.isshk or mtmp.ispriest:
         # C also tests isgd / iswiz; the port has no vault guard / wizard

@@ -88,7 +88,7 @@ def test_pet_dragon_breath_hunger_clock_drops_by_ten():
 
     vision_recalc(w)
     mattk = d.mdata.mattk[0]
-    rng = SeqRng(1, 0, 1, 3, 3, 3, 3, 2, 5)
+    rng = SeqRng(1, 0, 1, 3, 3, 3, 3, 0, 2, 5)
     result, ev = _drive(w, rng, breamu(w, d, mattk, rng))
     assert result == 1  # M_ATTK_HIT
     assert w.hero.hp == 13  # 25 - 12
@@ -112,7 +112,7 @@ def test_pet_dragon_below_ten_hungrytime_is_left_alone():
 
     vision_recalc(w)
     mattk = d.mdata.mattk[0]
-    rng = SeqRng(1, 0, 1, 3, 3, 3, 3, 2, 5)
+    rng = SeqRng(1, 0, 1, 3, 3, 3, 3, 0, 2, 5)
     result, ev = _drive(w, rng, breamu(w, d, mattk, rng))
     assert result == 1
     assert d.edog is not None and d.edog.hungrytime == 9  # untouched
@@ -130,7 +130,7 @@ def test_pet_dragon_at_ten_boundary_drops_to_zero():
 
     vision_recalc(w)
     mattk = d.mdata.mattk[0]
-    rng = SeqRng(1, 0, 1, 3, 3, 3, 3, 2, 5)
+    rng = SeqRng(1, 0, 1, 3, 3, 3, 3, 0, 2, 5)
     result, _ev = _drive(w, rng, breamu(w, d, mattk, rng))
     assert result == 1
     assert d.edog is not None and d.edog.hungrytime == 0  # 10 - 10
@@ -150,7 +150,7 @@ def test_wild_dragon_breath_no_hunger_arm():
 
     vision_recalc(w)
     mattk = d.mdata.mattk[0]
-    rng = SeqRng(1, 0, 1, 3, 3, 3, 3, 2, 5)
+    rng = SeqRng(1, 0, 1, 3, 3, 3, 3, 0, 2, 5)
     result, ev = _drive(w, rng, breamu(w, d, mattk, rng))
     assert result == 1
     assert d.edog.hungrytime == 1050  # untouched
@@ -170,7 +170,7 @@ def test_pet_dragon_cooldown_locked_still_hungers():
 
     vision_recalc(w)
     mattk = d.mdata.mattk[0]
-    rng = SeqRng(1, 0, 1, 3, 3, 3, 3, 0)
+    rng = SeqRng(1, 0, 1, 3, 3, 3, 3, 0, 0)
     result, _ev = _drive(w, rng, breamu(w, d, mattk, rng))
     assert result == 1  # M_ATTK_HIT -- the breath flew
     assert d.mspec_used == 0  # the cooldown roll failed: no set

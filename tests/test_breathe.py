@@ -86,6 +86,8 @@ def test_dragon_three_squares_away_breathes_fragments():
       `ac_value` draw);
     - `zhitu`'s magic-missile arm `d(4,6)` (4270): four dice, presets
       3,3,3,3 = 12;
+    - the arm's `exercise(A_STR, FALSE)` (zap.c 4431, Wave 206): the
+      `rn2(19)` preset 0 (0 > STR?  no -> the aexe counter stays put);
     - the cooldown gate `rn2(3)` (1131): preset 2 (nonzero -> set);
     - `8 + rn2(18)` (1132): preset 5 -> 13.
 
@@ -99,7 +101,7 @@ def test_dragon_three_squares_away_breathes_fragments():
 
     vision_recalc(w)  # the m_lined_up gate reads clear_path
     mattk = d.mdata.mattk[0]  # Attack(AT_BREA, AD_MAGM, 4, 6)
-    rng = SeqRng(1, 0, 1, 3, 3, 3, 3, 2, 5)
+    rng = SeqRng(1, 0, 1, 3, 3, 3, 3, 0, 2, 5)
     result, ev = _drive(w, rng, breamu(w, d, mattk, rng))
     assert result == 1  # M_ATTK_HIT
     assert w.hero.hp == 13  # 25 - 12
@@ -253,7 +255,7 @@ def test_mattacku_routes_at_brea_to_breamu_at_range():
     d = _dragon(pos=(9, 4))
     w.actors[d.id] = d
     vision_recalc(w)
-    rng = SeqRng(1, 0, 1, 3, 3, 3, 3, 2, 5)
+    rng = SeqRng(1, 0, 1, 3, 3, 3, 3, 0, 2, 5)
     _value, ev = _drive(w, rng, mattacku(w, d.id, rng))
     # phase 4: mattacku `yield from`s the breamu generator, so the
     # breath's applied DamageEvent now rides the returned stream
@@ -308,7 +310,7 @@ def test_step_dragon_at_range_attacks_instead_of_walking():
     vision_recalc(w)  # the dragon must SEE the hero (m_can_see_u)
     # the breath's nine draws, then the dragon's end-of-turn movement
     # ration (Wave 63: its speed-9 row rounds on one rn2(12) draw)
-    step(w, WaitCommand(), SeqRng(1, 0, 1, 3, 3, 3, 3, 2, 5, 0))
+    step(w, WaitCommand(), SeqRng(1, 0, 1, 3, 3, 3, 3, 0, 2, 5, 0))
     assert w.hero.hp == 88  # 100 - 12
     assert d.pos == (11, 4)  # the dragon did NOT walk closer
     assert d.mspec_used == 13

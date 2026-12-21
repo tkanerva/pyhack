@@ -551,25 +551,51 @@ def test_acid_breath_burns_and_the_corrosion_roll_fires():
     """C 4542-4560: the acid arm -- "The acid burns!" + d(nd,6), then
     the 1-in-6 `!rn2(6)` corrosion roll (4558) -> erode_armor
     (ERODE_CORRODE).  The corrosion preset is 0 (fires); the erode
-    walk then draws its slot pick.  The hero wears a suit so the
-    erosion has a target.  Draws: d6 (preset 4), the corrosion roll
-    (0), then erode_armor's slot die."""
+    walk then draws its slot pick.  The hero wears an IRON suit (the
+    mithril coat is not corrodeable) so the erosion lands.  Draws: d6
+    (preset 4), the acid arm's exercise(A_STR, FALSE) rn2(2) (preset 0,
+    C 4550 / Wave 206), the corrosion roll (0), then erode_armor's slot
+    die (1 -> the torso tier: the suit)."""
     from core.objects_enum import ObjType as OE
 
     w = make_world(hero=make_hero(hp=100))
-    suit = _wear(w, OE.DWARVISH_MITHRIL_COAT, W_ARM, "suit")
+    suit = _wear(w, OE.PLATE_MAIL, W_ARM, "suit")
     # ONE rng threaded through producer AND driver (PLAN-ZAP-PURE:
     # the ErodeArmorEvent's slot walk draws from the driver's rng --
     # the same stream position the old inline erode_armor call had)
-    rng = SeqRng(4, 0, 1)
+    rng = SeqRng(4, 0, 0, 1)
     _value, ev = run_effects(w, zhitu(w, bz_m_breath(7), 1, None, rng), rng)
     texts = _texts(ev)
     assert any("acid burns" in t for t in texts)
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
     assert dmg and dmg[0].amount == 4
-    # the corrosion roll fired; the suit is still carried (eroded, not
-    # destroyed -- ERODE_CORRODE on a mithril coat does not crumble)
+    # the corrosion roll fired: the iron suit has corroded (oeroded2,
+    # C's secondary counter) and is still carried (not destroyed)
     assert suit in w.hero.inventory
+    assert suit.oeroded2 == 1  # the corrosion counter moved (C's oeroded2)
+    assert any("corrodes" in t for t in texts)
+
+
+def test_lightning_breath_abuses_the_constitution():
+    """C 4524-4538: the lightning arm -- Shock_resistance says "You
+    aren't affected.", else d(nd, 6) + exercise(A_CON, FALSE) (4533,
+    Wave 206).  Draws: d6 (preset 5), the exercise rn2(2) (preset 1 ->
+    the aexe penalty counts down by one)."""
+    from core.attrib import A_CON
+
+    w = make_world(hero=make_hero(hp=100))
+    rng = SeqRng(5, 1)
+    _value, ev = run_effects(w, zhitu(w, bz_u_wand(ZT_LIGHTNING), 1, None, rng), rng)
+    dmg = [e for e in ev if isinstance(e, DamageEvent)]
+    assert dmg and dmg[0].amount == 5
+    assert you(w.hero).aexe[A_CON] == -1
+    # the resistant arm takes NO exercise draw
+    w2 = make_world(hero=make_hero(hp=100, intrinsics={Prop.SHOCK_RES}))
+    _value2, ev2 = run_effects(
+        w2, zhitu(w2, bz_u_wand(ZT_LIGHTNING), 1, None, SeqRng(5)), SeqRng()
+    )
+    assert any("aren't affected" in t for t in _texts(ev2))
+    assert you(w2.hero).aexe[A_CON] == 0
 
 
 def test_killer_text_carries_the_verb_ladder():

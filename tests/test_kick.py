@@ -507,12 +507,13 @@ def test_a_kicked_item_can_hit_a_monster():
     gk.kickedobj)`, the same function the throw uses (the to-hit
     arithmetic is the throw wave's; here only the wiring is pinned).
     Presets: [rnd(20) = 1] hits whatever the to-hit reads, then
-    dmgval's rnd(4) = 3; the item lands ON the monster's square (C's
-    bhitpos)."""
+    dmgval's rnd(4) = 3, then thitmonst's exercise(A_DEX, TRUE)
+    rn2(19) = 0 (Wave 206: 0 > DEX false -> no aexe change); the item
+    lands ON the monster's square (C's bhitpos)."""
     goblin = make_monster("goblin", pos=(9, 4), mdata=MONS[PM_HUMAN])
     dagger = _item()
     w = _world(monsters=[goblin], items=[dagger])
-    events = dokick(w, "player", 1, 0, SeqRng(1, 3))
+    events = dokick(w, "player", 1, 0, SeqRng(1, 3, 0))
     assert _messages(events) == [
         "You kick the dagger.",
         "The dagger hits the Goblin for 3 damage.",

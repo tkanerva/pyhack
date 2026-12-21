@@ -396,7 +396,7 @@ def test_a_forced_hit_emits_the_tables_wsdam():
     )
     _basic_skill(w.hero, Skill.P_DAGGER)
     dagger = equip(w, w.hero, _item(ObjType.DAGGER))
-    ev = dothrow(w, "player", dagger.id, 1, 0, 0, SeqRng(1, 3))
+    ev = dothrow(w, "player", dagger.id, 1, 0, 0, SeqRng(1, 3, 0))
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
     assert len(dmg) == 1
     assert dmg[0] == DamageEvent(
@@ -440,7 +440,7 @@ def test_the_to_hit_die_boundary_pins_the_arithmetic():
     +2, omon_adj's +3 (size -1, sleep +2, hitval +2), the +2 for a
     throwing weapon, the P_BASIC skill's 0."""
     w, dagger = _sleeping_goblin_fixture()
-    hit = dothrow(w, "player", dagger.id, 1, 0, 0, SeqRng(17, 3))
+    hit = dothrow(w, "player", dagger.id, 1, 0, 0, SeqRng(17, 3, 0))
     assert "The dagger hits the Goblin for 3 damage." in _texts(hit)
 
     w2, dagger2 = _sleeping_goblin_fixture()
@@ -467,7 +467,7 @@ def test_the_targets_armour_moves_the_to_hit_boundary():
     armour2 = _item(ObjType.LEATHER_ARMOR)
     armour2.owornmask = W_ARM
     equip(w2, goblin2, armour2)
-    hit = dothrow(w2, "player", dagger2.id, 1, 0, 0, SeqRng(15, 3))
+    hit = dothrow(w2, "player", dagger2.id, 1, 0, 0, SeqRng(15, 3, 0))
     assert "The dagger hits the Goblin for 3 damage." in _texts(hit)
 
 
@@ -487,7 +487,7 @@ def test_the_hit_applies_through_the_choke_point():
     dagger = equip(w, w.hero, _item(ObjType.DAGGER))
     # the trailing 0 is the goblin's end-of-turn movement ration (the
     # goblin row's speed 6 rounds on one rn2(12) draw, Wave 63)
-    ev = step(w, ThrowCommand(dagger.id, 1, 0, 0), SeqRng(1, 3, 0))
+    ev = step(w, ThrowCommand(dagger.id, 1, 0, 0), SeqRng(1, 3, 0, 0))
     assert goblin.hp == 8 - 3
     assert "The dagger hits the Goblin for 3 damage." in _texts(ev)
     applied = [e for e in ev if isinstance(e, DamageEvent)]
@@ -1048,7 +1048,7 @@ def test_the_projected_hp_abort_stops_the_volley():
     # the draw order per shot: the to-hit die (1, far below the 17),
     # then the damage die (3, then 5 -- the presets are verbatim),
     # then the miss wake roll (never drawn: both shots hit)
-    ev = dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(3, 1, 3, 1, 5))
+    ev = dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(3, 1, 3, 0, 1, 5, 0))
     texts = _texts(ev)
     assert "You throw 3 daggers." in texts
     assert "You stop throwing after the 2nd toss." in texts
@@ -1450,7 +1450,7 @@ def test_fire_is_one_command_one_turn_over_the_choke_point():
     # arm has its own test below).
     # the trailing 0: the goblin's end-of-turn movement ration (the
     # speed-6 row's rounding die, Wave 63, allmain.c 235)
-    ev = step(w, FireCommand(dx=1, dy=0, dz=0), SeqRng(13, 3, 0, 0))
+    ev = step(w, FireCommand(dx=1, dy=0, dz=0), SeqRng(13, 3, 0, 0, 0))
     assert w.turn == turn0 + 1
     assert "The arrow hits the Goblin for 3 damage." in _texts(ev)
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
@@ -1809,7 +1809,7 @@ def test_a_hit_arrow_is_used_up_by_should_mulch_missile():
     equip(w, w.hero, _item(ObjType.BOW), wield=True)
     arrow = equip(w, w.hero, _item(ObjType.ARROW))
     _basic_skill(w.hero, Skill.P_BOW)
-    ev = dothrow(w, "player", arrow.id, 1, 0, 0, SeqRng(13, 3, 1))
+    ev = dothrow(w, "player", arrow.id, 1, 0, 0, SeqRng(13, 3, 0, 1))
     assert "hits the Goblin" in " ".join(_texts(ev))
     # C 2281-2282: obfree, return 1 -- no landing chain ran; the
     # delobj'd arrow is out of world.items (a carried item's pos

@@ -474,7 +474,9 @@ def test_drag_down_backwards_smacks_the_hero():
     """C 1019-1034: a ball on the floor (not carried) is the backwards
     arm: the rn2(2) smack then the rnd(6) drag chance."""
     w, b, c = _punished(hero_kw={"hp": 60})
-    events = ball.drag_down(w, SeqRng(1, 5, 0, 0))
+    # the draws: rn2(2) smack 1, rnd(20) 5, the exercise rn2(2) 0,
+    # rnd(6) 0, rnd(3) 0, the drag's exercise rn2(2) 0
+    events = ball.drag_down(w, SeqRng(1, 5, 0, 0, 0, 0))
     assert "The iron ball smacks into you!" in _texts(events)
     assert "The iron ball drags you downstairs!" in _texts(events)
     assert w.hero.hp == 60 - (5 + 1) - 1

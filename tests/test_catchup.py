@@ -34,6 +34,24 @@ from core.types import TerrainType, Tile
 from core.types import STAIR_DOWN, STAIR_UP
 
 
+class _EveryDrawRng:
+    """An every-draw stand-in (the tests/test_step.py ``_LowRng`` shape).
+
+    Since Wave 205 ``step()`` calls ``exerchk`` (C allmain.c 357), which
+    draws ``rn2(19)`` on the periodic hunger / encumbrance checks: a long
+    step loop is no longer a fixed-length SeqRng stream, so the stand-in
+    answers the LOW end of every range (the pin's own rolls all hit)."""
+
+    def randint(self, a, b):
+        return a
+
+    def choice(self, seq):
+        return seq[0]
+
+    def rn2(self, x):
+        return 0
+
+
 def _row(kind: str):
     ptr = MONS[PM_NAMES.index(kind)]
     assert ptr is not None
@@ -294,7 +312,7 @@ def test_revisit_catches_up_the_parked_monsters():
     from core import WaitCommand, step
 
     for _ in range(100):
-        step(w, WaitCommand(), SeqRng())
+        step(w, WaitCommand(), _EveryDrawRng())
     assert w.turn == 100
     # come back UP: the goblin (stamped at 0 on the way out) catches
     # up for the elapsed time -> heals 5
@@ -337,7 +355,7 @@ def test_revisit_shifts_the_pet_hunger_clock_first():
     )
     w.actors[watcher.id] = watcher
     for _ in range(600):
-        step(w, WaitCommand(), SeqRng())
+        step(w, WaitCommand(), _EveryDrawRng())
     # the clock shifts down by the elapsed (~600): 1000 -> ~400.  The
     # pin: the clock MOVED (C 1252-1253) and the pet is still tame
     # (the shifted clock is still ahead of world.turn for the +500 /

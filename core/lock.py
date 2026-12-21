@@ -127,6 +127,7 @@ from __future__ import annotations
 
 from typing import Generator, List, Optional
 
+from .attrib import A_DEX, exercise
 from .events import Event, MessageEvent
 from .hacklib_inflection import an
 from .mondata import nohands
@@ -287,8 +288,8 @@ def _picklock(
             # C: if (gx.xlock.usedtime++ >= 50 || nohands(...))
             mdata = hero.mdata
             if usedtime >= 50 or (mdata is not None and nohands(mdata)):
-                # SKIP: lock.c 94 — needs exercise — C's exercise(A_DEX, TRUE) ("even if you don't succeed") -- core.attrib is in the tree (Wave 205); the call site waits for the test re-grounding
                 ev.append(MessageEvent(f"You give up your attempt at {action}."))
+                ev.extend(exercise(world, A_DEX, True, rng))  # C: 94
                 return ev
             usedtime += 1
             if _rn2(rng, 100) >= chance:
@@ -315,7 +316,7 @@ def _picklock(
                     box.olocked = not box.olocked
                     # SKIP: lock.c 153 — needs box-knowledge — C's lknown = 1 write (no box-knowledge state)
                     # SKIP: lock.c 154-155 — needs chest-trap — C's chest_trap(box, FINGER, FALSE) if otrapped (the door's b_trapped sibling; trap.c's box-trap machinery)
-            # SKIP: lock.c 157 — needs exercise — C's exercise(A_DEX, TRUE) on the success tail
+            ev.extend(exercise(world, A_DEX, True, rng))  # C: 157
             return ev  # C: usedtime = 0; return 0 -- the attempt ends
     except OccupationStopped:
         # C: reset_pick() -- the context (this frame) is cleared; the

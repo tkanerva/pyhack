@@ -298,7 +298,6 @@ docstrings point at them):
   SKIP: dothrow.c 2223-2224 — needs artifacts — the ``spec_abon(uwep, mon)`` arm
   SKIP: dothrow.c 2230-2237 — needs roles — the elf / samurai bow +1 arms
   SKIP: dothrow.c 2263-2266 — needs hmon — the ``hmon(mon, obj, hmode, dieroll)`` call and its ``cutworm`` (the port's ``_hit_line`` is the reduced dmgval value)
-  SKIP: dothrow.c 2267 — needs exercise — the ``exercise(A_DEX, TRUE)`` call (and 2292 / 2296 / 2306 / 2308)
   SKIP: dothrow.c 2279-2280 — needs shop-billing — the ``check_shop_obj`` call inside the mulch arm
   SKIP: dothrow.c 2284 — needs passive-objects — ``passive_obj(mon, obj, 0)``
   SKIP: dothrow.c 2287-2288 — needs wake — the ``HMON_APPLIED`` miss ``wakeup(mon, TRUE)``
@@ -337,6 +336,7 @@ from math import isqrt
 from typing import Callable, Dict, List, Optional, Tuple
 
 from . import drop, invent, mkobj, weapon, wield
+from .attrib import A_DEX, A_STR, exercise
 from .bhit import BhitType, bhit, closed_door
 from .drop import canletgo, flooreffects
 from .events import DamageEvent, Event, MessageEvent, StatusEvent
@@ -2386,6 +2386,7 @@ def thitmonst(
             )
         if tmp >= dieroll:
             events += _hit_line(mon, target, item, rng)
+            events += exercise(world, A_DEX, True, rng)  # C: 2267
             # C 2275-2283: the projectile sometimes disappears on a
             # hit (should_mulch_missile); obfree, then return 1 so the
             # caller does not place it (C's check_shop_obj half is
@@ -2397,9 +2398,11 @@ def thitmonst(
             events += tmiss(item, target, True, rng, shot, shots, item.otyp)
         return events, False
     if item.otyp == int(O.HEAVY_IRON_BALL) or item.otyp == int(O.BOULDER):
-        # C 2291-2312: the ball and the boulder (the exercise(A_STR)
-        # half is named -- no skill exercise in the port)
+        # C 2291-2312: the ball and the boulder -- the strength exercise
+        # is unconditional, the dexterity one rides the hit
+        events += exercise(world, A_STR, True, rng)  # C: 2292 / 2306
         if tmp >= dieroll:
+            events += exercise(world, A_DEX, True, rng)  # C: 2296 / 2308
             events += _hit_line(mon, target, item, rng)
         else:
             events += tmiss(item, target, True, rng, shot, shots, item.otyp)
