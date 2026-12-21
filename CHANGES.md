@@ -5,6 +5,88 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 200: the minion system -- `core/minion.py` (the minion.c port) + the mhitu `summonmu` arm (4201 green + 64 skipped)
+
+**Why:** PLAN-SKELETON.md's group 7 ("Special monster AI") had no
+`minion` module: no demon or angel could be called up (`msummon`),
+the mhitu `summonmu` arm was a `NotImplementedError` STUB, and the
+monster had no `emin` extra / `isminion` flag.  This wave ports
+minion.c whole (14 functions) and wires the C call path that
+exists in the port.
+
+**What landed:**
+
+- **`core/minion.py` (NEW)** -- the 14 minion.c functions: `newemin`
+  (17-26) / `free_emin` (29-36); `monster_census` (40-53); `msummon`
+  (57-193, the prince / lord / major-demon / lawful-minion / angel
+  dispatch with the rn2(20)/rn2(50)/rn2(6)/rn2(4) rolls and the
+  `MM_EMIN | MM_NOMSG` makemon loop); `summon_minion` (196-255);
+  `demon_talk` (261-357) and `bribe` (360-387, the `answer`
+  parameter is C's getlin line); `dprince` (390-401) / `dlord`
+  (404-415) / `llord` (419-425) / `lminion` (428-440) / `ndemon`
+  (443-463, a NON_PM wrapper over core.makemon.ndemon);
+  `lose_guardian_angel` (467-493) and `gain_guardian_angel`
+  (497-564, its `fervent` parameter is C's `u.ualign.record > 8`).
+  Also two priest.c pieces the minion callers needed:
+  `mon_aligntyp` (280-289), `mk_roamer` (723-752), and the
+  `is_lminion` macro (monst.h 295-296).
+- **State (`core/types.py`)**: the `Emin` dataclass (`min_align` /
+  `parentmid` / `renegade`), `Monster.emin` and `Monster.isminion`
+  (filed in `tests/test_monster_shape.py`'s MONSTER_FIELDS);
+  `MM_EMIN` alias; `makemon`'s `MM_EMIN` now allocates the extra.
+- **`core/mondata.py`**: `msummon_environ` (mondata.c 1449-1495) + its
+  table.
+- **Wiring**: `core/mhitu.summonmu` is LIVE (mhitu.c 955-1030: the
+  demon's 1-in-16 | 1-in-10-in-Gehennom `msummon`, the were-creature's
+  moon gate + 1-in-10 `were_summon` horde) and `mattacku` now runs
+  C's 726-741 gate (not cancelled, not at range, demon or were) before
+  the attack loop.  The `mhitu.c 955-1030 -- needs summoning` STUB row
+  is CLOSED.
+- **`tests/test_minion.py`** -- 36 pins: the extra, the census, the
+  alignments, the picks (the rn1 ranges), msummon's skeleton / angel /
+  elemental arms, summon_minion, bribe's four answers + the gold move,
+  demon_talk's demand / paid-off / angry / demon-hero arms, mk_roamer,
+  the guardian-angel pair, msummon_environ and summonmu.
+- **Ledger:** 1 row CLOSED (the mhitu summonmu STUB), 21 rows OPENED
+  in core/minion.py and 3 in core/mhitu.py, all STANDING tokens
+  (`artifacts`, `lamp-state`, `deafness`, `role`, `setvoice`,
+  `movement-multipliers`, `invisibility`, `noteleport`, `livelog`,
+  `conflict`, `pets`, `mpickobj`, `polymorph`, `sound`).
+  Rows 1723 -> 1746, tokens 427 (no new token, no retirement).
+- **Suite:** 4167 -> **4201 passed** + 64 skipped.  mypy / flake8 /
+  black clean.  **Mutation checks: 3 run, 3 caught** -- the demon_talk
+  demand's coalesced-alignment denominator (a MASKED mutation first:
+  the neutral-hero pin could not see it, so the coaligned pin was
+  added), the bribe's `offer >= umoney -> umoney` clamp, and the
+  census's level filter.
+
+**Lessons:**
+
+- **A masked mutation needs a STRENGTHENED pin**: the demon_talk pin
+  used an A_NEUTRAL hero, so `sgn(hero_align) == sgn(maligntyp)` was
+  always False and the `1 + ...` denominator never doubled.  Set
+  `world.hero_align = A_LAWFUL` for the coaligned arm; the demand then
+  halves (500 * 10 // 200 = 25).
+- **`PM_NAMES` entries are CASE-SENSITIVE and not always the obvious
+  spelling**: "Angel" (123), "Archon" (125), "Juiblex", "Wizard of
+  Yendor" are capitalised; "guard" / "skeleton" / "air elemental"
+  are not.  `PM_NAMES.index` raises ValueError at import time on a
+  wrong one (the whole suite dies at `core.types` import).
+- **`core.mondata._pm(name)` is the local anchor helper** (it wraps
+  `PM_NAMES.index`) -- use it for any table keyed by a monster index.
+- **`makemon`'s `byyou` is the `pos == hero.pos` test**: passing the
+  hero's square is C's "near the hero" (enexto's ring walk) -- the
+  minion / were summons all need a real map (a bare fixture world has
+  no walkable goodpos squares).
+- **A `_ThenRng` helper (first draw forced, the rest seeded) is the
+  cheap way to pin a gate on top of a full makemon draw stream.**
+- **Tests must use `core.types.ObjectType` (not `core.objects`) for an
+  Item's coarse `otype`; `ObjType` is the fine enum.**
+- **A ledger row in the docstring list AND a `# SKIP:` comment at the
+  code site DOUBLE-COUNTS** (the scanner counts occurrences): list the
+  row once in the docstring and write `# (ledger row) ...` at the
+  site (the Wave-200 minion.py shape).
+
 ## Wave 199: the were-creature system -- `core/were.py` (the were.c port) (4167 green + 64 skipped)
 
 **Why:** PLAN-SKELETON.md's group 6 ("Monster system") had no `were`
@@ -1731,7 +1813,7 @@ mk_mplayer arm for the first time at scale).
   so the fact is recorded, not a measured divergence).  The MONSTER
   side is the opposite: the 1-char `des.monster("d")` STRING row IS
   the `class_=` form (mkclass).
-- Tests: NEW `tests/test_quest_sam.py` — 34 pins (+4 byte-exact
+- Tests: NEW `tests/test_quest_sam.py` — 36 pins (+4 byte-exact
   gates).  Suite **3782 green + 29 skipped**; mypy clean (313
   files); flake8 + black clean; ledger UNCHANGED (no new skips).
 - Mutation checks (9 run, 7 caught, 2 masked-and-recorded): the
@@ -1947,7 +2029,7 @@ bounds bug the Mon-loca tinplace pick exposed.
   selection answered an EMPTY bounds rect — the Wave-174 Mon-loca
   bug).  The `test_negate_flips_every_point_of_a_clone` pin still
   passes (the recalc is a no-op there).
-- Tests: NEW `tests/test_quest_mon.py` — 34 pins (+ the 3 byte-exact
+- Tests: NEW `tests/test_quest_mon.py` — 36 pins (+ the 3 byte-exact
   gates).  Suite **3672 green + 29 skipped**; mypy clean (295 files),
   flake8 + black clean; ledger UNCHANGED (1689 rows / 426 tokens — no
   new SKIP rows; the wave added none).

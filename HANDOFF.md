@@ -14,6 +14,32 @@ still bind.
 ## 2. Status
 
 
+**Wave 200 (THE MINION SYSTEM -- `core/minion.py`, the minion.c
+port + the mhitu `summonmu` arm): LANDED.**  `core/minion.py` (NEW):
+the 14 minion.c functions -- `newemin` 17-26 / `free_emin` 29-36,
+`monster_census` 40-53, `msummon` 57-193 (the dispatch ladder with
+its rn2(20)/rn2(50)/rn2(6)/rn2(4) rolls + the `MM_EMIN | MM_NOMSG`
+makemon loop), `summon_minion` 196-255, `demon_talk` 261-357 (its
+`answer` parameter is C's getlin line) + `bribe` 360-387,
+`dprince` 390-401 / `dlord` 404-415 / `llord` 419-425 / `lminion`
+428-440 / `ndemon` 443-463 (a NON_PM wrapper over
+`core.makemon.ndemon`), `lose_guardian_angel` 467-493 and
+`gain_guardian_angel` 497-564 (`fervent` = C's `u.ualign.record >
+8`).  Also `mon_aligntyp` (priest.c 280-289), `mk_roamer`
+(priest.c 723-752) and the `is_lminion` macro (monst.h 295-296).
+State: the `Emin` dataclass + `Monster.emin` / `Monster.isminion`
+(the MONSTER_FIELDS tripwire), `MM_EMIN` alias, and `makemon`'s
+MM_EMIN now allocates the extra; `core/mondata.msummon_environ`
+(mondata.c 1449-1495).  Wiring: `core/mhitu.summonmu` is LIVE
+(mhitu.c 955-1030) and `mattacku` runs C's 726-741 gate
+(not cancelled, not at range, demon or were) before the attack
+loop -- the `mhitu.c 955-1030 -- needs summoning` STUB row is
+CLOSED.  `tests/test_minion.py`: 36 pins; 3 mutations, 3 caught
+(one MASKED at first -> a strengthened coaligned pin).  Ledger:
+1 row closed / 24 opened (21 minion.py + 3 mhitu.py), all
+STANDING tokens -> rows 1723 -> 1746, tokens 427.  Suite: 4167 ->
+4201 green + 64 skipped.
+
 **Wave 199 (THE WERE-CREATURE SYSTEM -- `core/were.py`, the were.c
 port): LANDED.**  `core/were.py` (NEW): the 8 were.c functions --
 `counter_were` 47-66 / `were_beastie` 69-93 (pure tables),
@@ -162,6 +188,31 @@ are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 200 (the minion system: core/minion.py + the mhitu summonmu arm)
+lessons**
+
+- **A ledger row written in BOTH the docstring list and a `# SKIP:`
+  code comment DOUBLE-COUNTS** (the scanner counts occurrences, not
+  spans).  List each row once (the module docstring) and write
+  `# (ledger row) ...` at the code site.
+- **`PM_NAMES` is case-sensitive and not always the obvious
+  spelling** ("Angel", "Archon", "Juiblex", "Wizard of Yendor" are
+  capitalised; "guard" / "air elemental" are not).  A wrong
+  `PM_NAMES.index` raises at IMPORT time -- `core.types` is imported
+  by conftest, so the whole suite dies.  `core.mondata._pm(name)` is
+  the local anchor helper.
+- **`makemon`'s `byyou` is `pos == hero.pos`**: passing the hero's
+  square IS C's "near the hero" (enexto's ring walk), so the summon
+  tests need a real map (a bare fixture world has no goodpos squares)
+  and a seeded `Rng`, not a `SeqRng`.
+- **`_ThenRng(rng, first)` (first draw forced, the rest seeded)** is
+  the cheap way to pin a gate on top of a full makemon draw stream.
+- **An Item's coarse `otype` is `core.types.ObjectType`** (the fine
+  enum is `core.objects.ObjType`); `ObjClass.COIN` is the coin class.
+- **A new Monster field must be filed in the frozen MONSTER_FIELDS
+  list of `tests/test_monster_shape.py`** (the emin / isminion pair
+  landed there).
 
 **Wave 198 (monster spellcasting: core/mcastu.py) lessons**
 
@@ -842,60 +893,60 @@ the per-wave detail).
 
 ## 5. Next steps
 
-**THE GROUPS 3-8 QUEUE (Wave 199; the user's directive: work the
+**THE GROUPS 3-8 QUEUE (Wave 200; the user's directive: work the
 PLAN-SKELETON groups 3-8 to C parity).**  Group 8's missing module
-(Wave 198: `core/mcastu.py`) and group 6's `core/were.py` (Wave 199)
-are DONE; the rest of the group-by-group PLAN-SKELETON gap list,
-cheapest-first:
+(Wave 198: `core/mcastu.py`), group 6's `core/were.py` (Wave 199)
+and group 7's `core/minion.py` (Wave 200) are DONE; the rest of the
+group-by-group PLAN-SKELETON gap list, cheapest-first:
 
-1. **Group 7 -- `core/minion.py`** (minion.c, 14 fn): `ndemon` is
-   already in `makemon.py`; `msummon`, `summon_minion`, `demon_talk`,
-   `bribe`, `dprince` / `dlord` / `llord` / `lminion`,
-   `gain/lose_guardian_angel` (needs an `emin` extra).  NOTE: the
-   mhitu `summonmu` STUB (`mhitu.c 955-1030 -- needs summoning`) is
-   waiting on `msummon` -- its were half is `core.were.were_summon`
-   now (Wave 199 landed it cheaply).
-   RECON (Wave 199, one read of minion.c -- 566 lines, 14 fn):
-   `newemin` 17-26 / `free_emin` 29-36 (the `emin` extra:
-   `min_align` + `parentmid`), `monster_census` 40-53, `msummon`
-   57-194 (the big one: the prince/lord/ndemon/minion/angel dispatch
-   with its rn2(20)/rn2(4)/rn2(50)/rn2(6) rolls, then makemon +
-   mnexto), `summon_minion` 196-259, `demon_talk` 261-358,
-   `bribe` 360-388, `dprince` 390-402, `dlord` 404-417, `llord`
-   419-426, `lminion` 428-441, `ndemon` 443-465 (ALREADY PORTED:
-   core.makemon.ndemon), `lose_guardian_angel` 467-495,
-   `gain_guardian_angel` 497-566.  In the tree already:
-   mondata.is_lord / is_ndemon / is_dlord / is_dprince / is_minion;
-   `is_lminion` is NOT (a C macro over is_minion + lawful), the
-   `emin` extra does not exist (the Epri / Eshk / Edog extra
-   precedent -- a new Monster extra is a shape change, filed like
-   `edog`), and msummon's `u_wield_art(ART_DEMONBANE)` term is the
-   standing `artifact` token (the alignment reads are `alignment`).
-2. **Group 6 -- `core/worm.py`** (worm.c, 28 fn): the long-worm
+1. **Group 6 -- `core/worm.py`** (worm.c, 28 fn): the long-worm
    segments; the `monmove.py` rows `worm_move` / `worm_nomove` are
-   the standing `needs worms` skips.
-3. **Group 7 -- `core/steed.py`** (steed.c, 15 fn) + the `#ride`
+   the standing `needs worms` skips.  RECON NOTE (Wave 200, none of
+   it read yet): read `nethack_index/symbols/worm.json` for the
+   spans; C's entry points are `initworm`, `worm_move` /
+   `worm_nomove`, `place_wsegs`, `cutworm`, `shrink_worm`,
+   `wormgone`, `wormhitu`, `toss_wsegs`, `count_wsegs`, `wseg_at`,
+   `detect_wsegs`, `see_wsegs`.  The state is the head monster's
+   `wormno` + the global `wsegs` array; the port's `Monster` has NO
+   `wormno` field yet (a new Monster field is the shape change), and
+   `PM_LONG_WORM` / `PM_LONG_WORM_TAIL` are PM_NAMES anchors
+   ("long worm" / "long worm tail").  `makemon`'s
+   `mndx == PM_LONG_WORM` arm (makemon.c 1405-1409) is the C
+   creation hook.
+2. **Group 7 -- `core/steed.py`** (steed.c, 15 fn) + the `#ride`
    command; 23 `needs steed` rows wait on it (the `u.usteed` state).
-4. **Group 5 -- `ball.c` (21 fn) + `explode.c` residue**: the
+3. **Group 5 -- `ball.c` (21 fn) + `explode.c` residue**: the
    punishment ball / chain (`needs ball-chain` / `punishment-ball`);
    `explode_fire` / `explode_monster` / `mon_explodes` already live in
    `core/scrolls.py`.
-5. **Group 4 -- the hero teleport half of `teleport.c`** (`tele` /
+4. **Group 4 -- the hero teleport half of `teleport.c`** (`tele` /
    `dotele` / `level_tele`; `core/teleport.py` is the monster
    `rloc` / `mnexto` subset) and `core/getpos.py` (22 fn -- the
    coordinate prompt; many `needs getpos` rows).
-6. **Group 3 -- `core/attrib.py` (34 fn) / `u_init.c` (17) /
+5. **Group 3 -- `core/attrib.py` (34 fn) / `u_init.c` (17) /
    `botl.c` (77)**: the attribute-exercise system (23 `needs
-   exercise` rows + the `needs attrib` rows from Waves 198-199);
+   exercise` rows + the `needs attrib` rows from Waves 198-200);
    `experience.newhp` is already there.  `botl.c` is the status-line
    data model (the console draws it today).
-7. **The deferred mcastu arms** (core/mcastu.py's own ledger rows):
+6. **The deferred mcastu arms** (core/mcastu.py's own ledger rows):
    `mcast_insects` (`needs monster-spawn`), `mcast_weaken_you`
    (`needs attrib`), `mcast_disappear` / the message arms (`needs
-   invisibility`), `mcast_summon_mons` (`needs summoning`),
-   `mcast_paralyze` (`needs movement-multipliers`), the `aggravate` /
-   `rndcurse` arms, and the `flashburn` / `destroy_items` /
-   `mon_spell_hits_spot` tails (`needs item-destruction`).
+   invisibility`), `mcast_summon_mons` (`needs summoning` -- NOTE:
+   `nasty` (wizard.c 591+) is the unported half; `msummon` now
+   exists), `mcast_paralyze` (`needs movement-multipliers`), the
+   `aggravate` / `rndcurse` arms, and the `flashburn` /
+   `destroy_items` / `mon_spell_hits_spot` tails (`needs
+   item-destruction`).
+
+**Wave 200 left three next-step hooks in the minion system itself**
+(cheap follow-ups, in the module's own ledger rows): `demon_talk`'s
+C caller is monmove.c's dochug 802-825 (the demonic-blackmail arm --
+the port's `core.step._monster_turn` has no MS_BRIBE arm yet);
+`summon_minion`'s callers are pray.c's (group 15);
+`gain_guardian_angel`'s is do.c 2059 (the Astral entry).  And
+`makemon.c 1414-1428`'s default-emin arm (an angel / cleric created
+without MM_EMIN becomes a minion) is still unported (a ledger row to
+open when makemon.c is next swept).
 
 **PLAN-SPLEV PHASE 9 IS COMPLETE (Wave 187); THE QUEST IS CLOSED (Wave
 188); §6 ROW 11 (GEHENNOM) IS COMPLETE -- 14 OF 14 (Waves 167, 189-194:
