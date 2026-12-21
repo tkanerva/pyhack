@@ -51,6 +51,12 @@ flake8 / black are clean, and the suite run is the next session's step 0.
 display layer; `adjabil(0, 1)` at creation stays inside u_init_misc
 (the `newgame` row); the demo's `u_init` does not build `You.skills`
 yet, so the weapon-skill half is pinned through a hand-set `Skills()`.
+The coordinate question (the queue head) was scouted, not landed: the
+next session's design notes are HANDOFF §5 item 2.
+
+**Bookkeeping:** HANDOFF compacted (Wave 212's lesson block archived to
+`done/HANDOFF-lessons-212.md`, the Waves 200-204 follow-up lists to
+`done/HANDOFF-followups-200-204.md`).
 
 ## Wave 212: the reachable ride + the tele_restrict gates
 
