@@ -855,6 +855,22 @@ cheapest-first:
    mhitu `summonmu` STUB (`mhitu.c 955-1030 -- needs summoning`) is
    waiting on `msummon` -- its were half is `core.were.were_summon`
    now (Wave 199 landed it cheaply).
+   RECON (Wave 199, one read of minion.c -- 566 lines, 14 fn):
+   `newemin` 17-26 / `free_emin` 29-36 (the `emin` extra:
+   `min_align` + `parentmid`), `monster_census` 40-53, `msummon`
+   57-194 (the big one: the prince/lord/ndemon/minion/angel dispatch
+   with its rn2(20)/rn2(4)/rn2(50)/rn2(6) rolls, then makemon +
+   mnexto), `summon_minion` 196-259, `demon_talk` 261-358,
+   `bribe` 360-388, `dprince` 390-402, `dlord` 404-417, `llord`
+   419-426, `lminion` 428-441, `ndemon` 443-465 (ALREADY PORTED:
+   core.makemon.ndemon), `lose_guardian_angel` 467-495,
+   `gain_guardian_angel` 497-566.  In the tree already:
+   mondata.is_lord / is_ndemon / is_dlord / is_dprince / is_minion;
+   `is_lminion` is NOT (a C macro over is_minion + lawful), the
+   `emin` extra does not exist (the Epri / Eshk / Edog extra
+   precedent -- a new Monster extra is a shape change, filed like
+   `edog`), and msummon's `u_wield_art(ART_DEMONBANE)` term is the
+   standing `artifact` token (the alignment reads are `alignment`).
 2. **Group 6 -- `core/worm.py`** (worm.c, 28 fn): the long-worm
    segments; the `monmove.py` rows `worm_move` / `worm_nomove` are
    the standing `needs worms` skips.
