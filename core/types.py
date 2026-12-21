@@ -1696,6 +1696,18 @@ class You:
     # read by you_were / you_unwere and the step's lycanthropy
     # lottery (were.c 191-237, Wave 199).
     ulycn: int = -1
+    # C: u.usteed (you.h 492) -- the mounted monster's id, None when the
+    # hero is not riding (C's ``Riding`` macro is ``u.usteed != NULL``).
+    # Written by core.steed.mount_steed / dismount_steed (Wave 202); the
+    # steed's Monster stays in World.actors, parked on the hero's square
+    # (C removes it from level.monsters: the port has no monster grid).
+    usteed: Optional[str] = None
+    # C: u.urideturns (you.h 496) -- turns spent riding, for the riding
+    # skill (core.steed.exercise_steed: every 100 turns advance P_RIDING)
+    urideturns: int = 0
+    # C: u.ugallop (you.h 495) -- turns the steed will run after being
+    # kicked (core.steed.kick_steed: rn1(20, 30); cleared on dismount)
+    ugallop: int = 0
 
 
 @dataclass

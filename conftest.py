@@ -69,6 +69,9 @@ YOU_FIELDS = (
     "skills",
     "intrinsics",
     "ulycn",  # C: u.ulycn (the were-creature wave, were.c 191-237)
+    "usteed",  # C: u.usteed (the riding wave, steed.c)
+    "urideturns",  # C: u.urideturns (the riding wave, steed.c 386-398)
+    "ugallop",  # C: u.ugallop (the riding wave, steed.c 448)
 )
 
 

@@ -406,7 +406,14 @@ def test_the_ledger_size_is_pinned():
     # checks -- `wizard-debug`; the MCORPSENM reset -- `poly`), all
     # STANDING tokens (the TOKEN count stays 427).
     # Rows 1746 - 8 + 5 = 1743.
-    assert len(skips) == 1743 and len(tokens) == 427 and bad == [], facts
+    # Wave 202 (the riding system: core/steed.py, the steed.c port) OPENED
+    # 18 rows in the new module (the Wounded_legs prompt, the two
+    # touch_petrifies arms, the roles/leash/underwater gates, half-damage
+    # x2, unwield-states x2, the utrap-type mtrapped arm, the water/lava
+    # drop, sokoban_guilt, float_down, and the steed_vs_stealth prop-system
+    # row at polyself.c), all STANDING tokens (the TOKEN count stays 427).
+    # Rows 1743 + 18 = 1761.
+    assert len(skips) == 1761 and len(tokens) == 427 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

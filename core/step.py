@@ -31,6 +31,7 @@ from .commands import (
     QuaffCommand,
     QuiverCommand,
     ReadCommand,
+    RideCommand,
     SearchCommand,
     StairsCommand,
     SwapCommand,
@@ -80,6 +81,7 @@ from .rings import tick_rings
 from .scrolls import read_scroll
 from .shk import block_door, do_pay, paybill, talk, track_shop
 from .stairs import go_stairs
+from .steed import current_steed, doride, exercise_steed
 from .throw import dofire, dothrow
 from .uhitm import uhitm
 from .rules import (
@@ -279,6 +281,10 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             # C: 's' -> dosearch (src/detect.c; core.detect) -- the 3x3
             # ring: secret doors, secret corridors, unseen traps
             events += dosearch(world, rng)
+        elif isinstance(cmd, RideCommand):
+            # C: '#ride' -> doride (src/steed.c 177-193) -- mount the
+            # adjacent monster, or dismount when already riding
+            events += doride(world, cmd.dx, cmd.dy, rng)
         elif isinstance(cmd, KickCommand):
             # C: '#kick' -> dokick (src/dokick.c; PLAN-KICK.md phase A)
             # -- the producer emits its DamageEvent intents (the
@@ -379,6 +385,10 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
         if mon.lev != world.lev:
             # frozen: a monster on another level (C: it lives in the
             # saved level and only acts when the hero is there)
+            continue
+        if mon.id == you(world.hero).usteed:
+            # C: the steed is in fmon but NOT on the map (mon.c 273-275)
+            # -- it acts WITH the hero, never on its own (core.steed)
             continue
         if not world.hero.alive:
             break
@@ -490,15 +500,23 @@ def _do_move(world: World, actor_id: str, dx: int, dy: int, rng) -> List[Event]:
         # bumping a monster attacks it (NetHack behaviour)
         return _melee_combat(world, actor_id, target.id, rng)
     actor.pos = dest
+    move_events: List[Event] = []
     if actor.is_hero:
         # C: domove sets u.umoved when the hero's square actually changes
         # (hack.c 2968); regen_hp's encumbrance gate reads it next turn
         # (allmain.c 636)
         world.hero_moved = True
+        # C: hack.c 2879-2884 -- the steed moves with the hero and the
+        # riding skill is exercised (core.steed, Wave 202)
+        steed = current_steed(world)
+        if steed is not None:
+            steed.pos = dest
+            move_events += exercise_steed(world, rng)
     # check_traps is an EFFECT-YIELDING PRODUCER (PLAN-TRAP-PURE.md):
     # the driver applies its batches before the move's hooks read the
     # world
     _, events = run_effects(world, check_traps(world, actor_id, rng), rng)
+    events = move_events + events
     if actor.is_hero:
         # C: the spoteffects() -> check_special_room() half of a hero
         # move (hack.c) -- the special-room entry message

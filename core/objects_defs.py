@@ -327,8 +327,9 @@ W_TOOL = 0x00080000  # Eyewear
 W_ACCESSORY = W_RING | W_AMUL | W_TOOL
 
 W_SADDLE = 0x00100000  # KMH -- for riding monsters (prop.h 125; C's
-# tool_being_used reads it, invent.c 4756).  No steed exists in the
-# port, so nothing ever SETS this bit; the read stays C's.
+# tool_being_used reads it, invent.c 4756).  core.steed.put_saddle_on_mon
+# SETS it (Wave 202, the riding wave); core.steed.dismount_steed reads
+# it for the cursed-saddle refusal.
 
 W_BALL = 0x00200000  # Punishment ball (prop.h 126; C's uball slot)
 W_CHAIN = 0x00400000  # Punishment chain (prop.h 127; C's uchain slot)

@@ -354,6 +354,22 @@ class TakeOffAllCommand:
 
 
 @dataclass(frozen=True)
+class RideCommand:
+    """Mount the adjacent monster, or dismount (C: '#ride' -> doride,
+    src/steed.c 177-193; Wave 202).
+
+    C asks a direction (getdir) unless the hero is already riding, in
+    which case the direction is ignored and the hero dismounts
+    (DISMOUNT_BYCHOICE).  ``(dx, dy)`` is the direction answer; (0, 0)
+    with no steed is C's ECMD_CANCEL (no target).  A turn is spent, as
+    in C (the ECMD_TIME of doride).
+    """
+
+    dx: int = 0
+    dy: int = 0
+
+
+@dataclass(frozen=True)
 class LookCommand:
     """Look at what is here (C: ':' -> dolook, src/invent.c
     4370-4383; PLAN-PICKUP.md phase E).
@@ -429,4 +445,5 @@ Command = Union[
     TakeOffAllCommand,
     ContainerCommand,
     LookCommand,
+    RideCommand,
 ]
