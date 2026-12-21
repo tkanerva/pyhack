@@ -5,6 +5,69 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 217: the getpos pre-ask wiring -- the last five `getpos` rows
+
+**Why:** the queue head (HANDOFF §5 item 2): the `getpos` prompt loop
+landed in Wave 216 (`core.getpos.getpos_key` + `ui.prompts.COORD`), so
+what was left was the six `needs getpos` caller rows -- the pre-ask
+wiring the three coordinate-prompting scrolls ask BEFORE the effect
+runs: the blessed scroll of fire's explosion centre (read.c 1898-1906),
+the scroll of stinking cloud (3087-3102) and the controlled teleport
+(read.c 2026-2033 -> teleport.c 872-905); the sixth row is `level_tele`'s
+text prompt, which is a getlin, not this loop.
+
+**What landed:**
+
+- `core/scrolls.py`: `scroll_coord_prompt(world, scroll)` -- the PURE
+  prompt-line helper both front-ends call after getobj chose the scroll
+  (the fire line "Where do you want to center the explosion?" -- blessed
+  and not confused; the stinking-cloud line with C's `mention_stinking`
+  = the already-known type: "the stinking cloud" vs "the cloud").
+  `_seffect_fire` / `_seffect_stinking_cloud` / `_seffect_teleportation`
+  / `read_scroll` gained a `coord` parameter (a `GetposResult`; None
+  keeps the documented collapse to the hero's own square):
+  - fire: the answer IS cc; C's `can_center_cloud` re-check (1902-1906)
+    resets an out-of-range / ESC answer to the hero's square; the
+    "tower of flame" line only prints when `u_at(cc)` (1908); the 3x3
+    explosion is centred on cc -- `explode_fire` gained `centre`, and
+    `_blast_covers` is the `uhurt` gate (the hero is hurt only when the
+    hero's own square is a blast square); the noise wake rides the
+    centre too;
+  - stinking cloud: an aborted prompt prints C's "Never mind." and makes
+    no cloud (3092-3094); a `can_center_cloud` refusal prints the whiff
+    line -- "The scroll crumbles with a whiff of rotten eggs." or the
+    hallucinating "Ugh... someone cut the cheese." (3095-3103);
+  - teleportation: `_seffect_teleportation` now passes the scroll
+    (`scrolltele`'s blessed gate needs it) and the coord.
+- `core/teleport.py`: `scrolltele_prompt(world, scroll=None)` -- the
+  PURE gate (Teleport_control or a blessed scroll, and not stunned) and
+  C's "Where do %s want to be teleported?" line (the steed named when
+  riding: "you and the <steed>"); `scrolltele(..., coord=None)`: an
+  aborted prompt returns without teleporting (892-893), a `teleok`
+  square is teleds'd (896-901), a refused one prints "Sorry..." and
+  falls to safe_teleds (903).  The `level_tele` row re-tokenised
+  `getpos` -> `getlin` (its prompt is C's getlin text box).
+- `core/commands.py`: `ReadCommand.coord` (Optional[GetposResult], a
+  TYPE_CHECKING import); `core/step.py` threads it into `read_scroll`.
+- `ui/console.py`: `_read_coord_command` -- after getobj chose the
+  scroll the console prints the core's prompt line and asks the shared
+  COORD question (`prompts.coordinate`, starting on the hero's own
+  square, C's goal "the desired position"), handing the answer down.
+- `ui/web/server.py`: `Game.open_read_coord` + the COORD reply arm --
+  the same two helpers, the same COORD question on the page.
+- **Ledger**: FIVE `getpos` rows CLOSED (core/scrolls.py's two fire
+  rows + the stinking-cloud row + the seffect_teleportation row,
+  core/teleport.py's scrolltele row); the sixth (level_tele)
+  re-tokenised to a NEW token `getlin`; `getpos` retired to
+  LANDED_SYSTEMS and left KNOWN_NEED_TOKENS in the same commit ->
+  **1811 rows**, 430 tokens.
+
+**Verification:** whole suite **4599 passed, 64 skipped**; mypy 391
+files clean; flake8 clean; black reformatted tests/test_scroll.py
+(re-checked); eight mutation checks, all caught (the blessed gate, the
+coord assignment, the cloud refusal, the scrolltele gate, the Stunned
+gate, the `_blast_covers` guard, the console wiring, the web wiring).
+
 ## Wave 216: the coordinate question -- the getpos prompt loop
 
 **Why:** the PLAN-SKELETON groups 3-8 queue head (HANDOFF §5 item 2):

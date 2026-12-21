@@ -193,6 +193,25 @@ caller rows are next).  Whole suite 4581 green, mypy / flake8 clean.
 The queue head is unchanged in name: the six `needs getpos` caller rows
 (the pre-ask wiring in core/scrolls.py and core/teleport.py).
 
+**Update (Wave 217):** the getpos pre-ask wiring LANDED -- the six
+`needs getpos` caller rows are CLOSED.  `core/scrolls.py` gained
+`scroll_coord_prompt` (the pure prompt line) and the `coord` argument
+of `read_scroll` / `_seffect_fire` / `_seffect_stinking_cloud` /
+`_seffect_teleportation` (the fire explosion centre, the stinking-cloud
+centre with C's Never mind / whiff / cut-the-cheese ladder, the
+controlled teleport); `core/teleport.py` gained `scrolltele_prompt` +
+the `coord` argument of `scrolltele` (Teleport_control / blessed /
+!Stunned, the steed-named line, teleok, "Sorry..."); `ReadCommand.coord`
+rides `step()` into the core; the console and the web port ask the
+shared COORD question (ui.prompts.coordinate_question).  Five `getpos`
+rows closed, the sixth (level_tele's text prompt) re-tokenised to a NEW
+token `getlin`; `getpos` retired to LANDED_SYSTEMS: 1816 -> 1811 rows,
+430 tokens.  Whole suite 4599 green, mypy / flake8 clean.  Group 4's
+`getpos` queue is EMPTY: what stays in core/getpos.py is the window
+half (the `?` help, the PICK_ONE menu, auto_describe, the hilite
+selection -- `menu` / `map-display` rows).  The next queue head is the
+rest of the `roles` sweep (13 rows) or the deferred `mcastu` arms.
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by

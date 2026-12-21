@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional, Tuple, Union
+from typing import TYPE_CHECKING, Optional, Tuple, Union
 
 from .types import Direction, WandType
+
+if TYPE_CHECKING:
+    from .getpos import GetposResult
 
 
 @dataclass(frozen=True)
@@ -44,9 +47,18 @@ class CastCommand:
 
 @dataclass(frozen=True)
 class ReadCommand:
-    """Read a scroll (C: 'R' / 'r' -- doread)."""
+    """Read a scroll (C: 'R' / 'r' -- doread).
+
+    ``coord`` is C's getpos answer for the three coordinate-prompting
+    scrolls (the blessed scroll of fire, the stinking cloud and the
+    controlled teleport): the front-end asked after getobj chose the
+    scroll (``scrolls.scroll_coord_prompt`` /
+    ``teleport.scrolltele_prompt``) and hands the ``GetposResult``
+    down to ``scrolls.read_scroll``; None keeps each effect's
+    documented collapse to the hero's own square."""
 
     item_id: str
+    coord: Optional["GetposResult"] = None
 
 
 @dataclass(frozen=True)

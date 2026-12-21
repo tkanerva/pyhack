@@ -14,68 +14,38 @@ still bind.
 ## 2. Status
 
 
-**Wave 216 (THE COORDINATE QUESTION -- the getpos prompt loop): LANDED
-AND VERIFIED.**  `core/getpos.py` gained the loop half: `GetposResult`
-/ `GetposStep`, `getpos_begin` (getpos.c 841-854) and `getpos_key`
-(859-1150) -- ESC's -1 / (-10,-10) marker, the four pick keys'
-`LOOK_*` modes, the movement keys, the `G` / `g` run-rush prefix (8
-squares or the moveskip walk), the `$` `#` `"` `!` `@` `*` toggles,
-`?` / ^R redraw, the twelve `GLOC_KEYS` gather-list cycles, the
-terrain-symbol walk, the unknown-direction line and the "Done." arm.
-`ui/prompts.py` gained the `COORD` want (`CoordAsk`, `StillOpen`,
-`_coord_prompt`, `_coord_answer`, `coordinate_question`, `Reply.coord`,
-`coordinate`) and `ui/console.py`'s `_answer_key` now keeps the CASE
-for a coordinate answer (m/M ... z/Z).  Ledger: the `getpos.c
-770-1167` row CLOSED -> **1816 rows, 430 tokens** (the `getpos` token
-still stands: the six caller rows).  **Suite 4581 passed, 64 skipped;
-mypy clean; flake8 clean; two mutation checks.**  What is NEXT: the
-six `needs getpos` caller rows (HANDOFF §5 item 2) -- the pre-ask
-wiring.
+**Wave 217 (THE GETPOS PRE-ASK WIRING -- the last five `getpos` rows):
+LANDED AND VERIFIED.**  The coordinate prompt is now WIRED to the three
+scrolls that ask it: `core/scrolls.py` gained `scroll_coord_prompt`
+(the pure prompt line both front-ends ask) and a `coord` parameter on
+`read_scroll` / `_seffect_fire` / `_seffect_stinking_cloud` /
+`_seffect_teleportation` -- the blessed scroll of fire's explosion
+centre (the answer IS cc; C's `can_center_cloud` re-check 1902-1906
+resets an out-of-range / ESC answer to the hero; the "tower of flame"
+line only prints when `u_at(cc)`; `explode_fire` gained `centre` and
+`_blast_covers` is the `uhurt` gate), the stinking cloud (Never mind /
+whiff of rotten eggs / hallucinating cut-the-cheese, 3092-3103) and the
+controlled teleport; `core/teleport.py` gained `scrolltele_prompt`
+(Teleport_control or a blessed scroll, not stunned; the steed-named
+line) and `scrolltele(..., coord=None)` (abort returns; teleok ->
+teleds; else "Sorry..." + safe_teleds); `ReadCommand.coord` rides
+`step()` into `read_scroll`; the console (`_read_coord_command`) and
+the web port (`Game.open_read_coord` + the COORD reply arm) ask the
+shared COORD question (`prompts.coordinate_question`).  Ledger: FIVE
+`getpos` rows CLOSED and the sixth (level_tele's text prompt)
+re-tokenised to a NEW token `getlin`; `getpos` retired to
+LANDED_SYSTEMS -> **1811 rows, 430 tokens**.  **Suite 4599 passed, 64
+skipped; mypy 391 files clean; flake8 clean; black re-checked; eight
+mutation checks caught.**  What is NEXT: HANDOFF §5 item 2.
 
-**Wave 215 (the Wave-214 VERIFICATION FIX-FORWARD -- the pytest tool is
-BACK): LANDED AND VERIFIED.**  The first whole-suite run since Wave 211
-found 4 failures in the unverified Waves 213-214; all four were fixed
-(CHANGES.md Wave 215): the des test's `_race_index` walked ROLES not
-RACES; `Innate.ulevel` was renamed `level` (the bare-hero-access
-scanner guards that FIELD NAME); `thitmonst`'s orc-vs-elf +1 now reads
-the TARGET's row (C 2131-2133) not the hero's; the volley-line pins
-carry C's `xname(obj)` name.  **THE SUITE IS GREEN: 4562 passed, 64
-skipped; mypy 391 files clean; flake8 clean; black unchanged.  Waves
-212, 213 AND 214 are VERIFIED.**
+**Wave 216 (the coordinate question -- the getpos prompt loop): LANDED
+AND VERIFIED** -- `core.getpos.getpos_begin` / `getpos_key` (getpos.c
+841-854 / 859-1150) + `ui/prompts.py`'s `COORD` want; the ledger's
+`getpos.c 770-1167` row closed (1817 -> 1816).  See CHANGES.md Wave
+216.
 
-**Wave 214 (THE `roles` SWEEP, PART 1 -- the volley bonus): LANDED,
-VERIFIED by the Wave-215 run.**
-`core/throw.py` gained C's `multishot_class_bonus` (dothrow.c 38-83),
-the whole weakmultishot term (Wizard / Cleric / Healer-off-the-knife /
-Tourist-off-the-dart + DEX), the race-bow switch (193-214), the gnome
-crossbow-strength threshold (230), the thitmonst orc-vs-elf +1
-(2131-2133) and the elf / samurai bow training (2230-2237);
-`core/mthrowu.py`'s `monmulti` the class + racial bonus (241-250);
-`core/role.py` the `your_race` macro + `PM_NINJA`; `core/lock.py` the
-Rogue chance bonus (634 / 637); `core/des.py` the create_monster
-In_mines re-roll (sp_lev.c 1959-1961).  Ledger: 12 + 2 rows CLOSED ->
-1831 -> **1817 rows**, 430 tokens (`roles` now has 13 rows).
-**THE TEST RE-GROUNDING MATTERS:** the demo hero is a Wizard, and C's
-Wizard weakmultishot term now suppresses the skill ladder -- the
-`_skilled` helper in tests/test_throw.py sets the hero's role to a
-non-weak role (Valkyrie); every other `roles` user is rogu/cleric-gated
-so the Wizard demo is unchanged.  **RUN THE SUITE FIRST next session**
-(`mypy_check__run_pytest`, no paths): Waves 212, 213 AND 214 are all
-unverified.
-
-**Wave 213 (THE INNATE ABILITIES -- attrib.c's role/race tables +
-`adjabil`): LANDED, VERIFIED (Wave 215).**  `core/attrib.py` gained the `Innate` row type, the 18 C
-tables (attrib.c 23-105: `ARC_ABIL` .. `WIZ_ABIL` + `DWA_ABIL` ..
-`HUM_ABIL`), `ROLE_ABILS` / `RACE_ABILS`, `role_abil` (788-815),
-`check_innate_abil` (817-851) and `adjabil` (1005-1074: the level-up /
-level-loss intrinsic grants, the "You feel <word>!" lines, the
-"another row still grants it" test, the weapon-skill delta).
-`core.experience.pluslvl` / `losexp` now CALL it (exper.c 356 / 230).
-Ledger: 3 rows CLOSED (attrib.c 788-815, 817-851, 1005-1074) + 4
-re-tokenised (`prop-system` x3 for innately / is_innate / from_what,
-`map-display` for postadjabil) -> 1834 -> **1831 rows**, 430 tokens.
-`tests/test_attrib.py` gained 12 pins (Wave 215 fixed one: the `Innate`
-field is `level`, not `ulevel`).
+**Waves 213-215 are archived to `done/HANDOFF-status-213-215.md`**;
+their CHANGES.md entries stand.
 
 **Wave 212 (the reachable ride + the tele_restrict gates) is in
 CHANGES.md (Wave 212) -- VERIFIED by the Wave-215 whole-suite run; its
@@ -83,8 +53,8 @@ CHANGES.md (Wave 212) -- VERIFIED by the Wave-215 whole-suite run; its
 
 **Wave 211 (the coordinate prompt: `core/getpos.py`, the getpos.c
 data model + pure half) is in CHANGES.md (Wave 211) -- its suite run
-passed (4538 green); the `getpos` token STILL STANDS (the prompt loop
-and the six `needs getpos` caller rows).**
+passed (4538 green); Waves 216-217 closed the rest of the `getpos`
+token (the prompt loop, then the six caller rows).**
 
 **Wave 210 (the status line -- `core/botl.py`) is in CHANGES.md
 (Wave 210); group 3 is COMPLETE (Wave 210).**
@@ -198,102 +168,53 @@ are in §3's file list.
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 216 (the coordinate question) lessons**
+**Wave 217 (the getpos pre-ask wiring) lessons**
 
-- **C's `truncate_to_map` EATS the perpendicular step at the edge**
-  (getpos.c 742-744: `dx += sgn(dx) * (ROWNO-1 - (cy+dy))`): a diagonal
-  step into the last row lands on the SAME column.  Do not assume the
-  x step survives.
-- **The terrain-symbol walk's pass 1 includes the cursor square**
-  (hi_x = cx on the cy row), so asking for the glyph you are standing
-  on stays put -- it does NOT print "Can't find dungeon feature".
-- **`CMAP_CHARS[34]` (S_grave) is `|` and `CMAP_CHARS[18]` (S_tree) is
-  `#`** -- a wall-symbol test must pick a character that only stands
-  for skipped cmaps (`-`: the wall pair plus a vodoor; `|` matches the
-  grave, `#` the tree/bars).
-- **A finish step must carry the pass's lines** (`_getpos_finish(...)`
-  takes `lines`): the "Done." arm prints and ends in the same pass.
-- **The getpos keys are case-sensitive** (`m`/`M` ... `z`/`Z`) while
-  the console's `_answer_key` lowercases every ordinary answer: the
-  console now passes `prompt.kind` and keeps the case for COORD.
-- **The coordinate ladder never returns None for ESC**: C's getpos
-  reads ESC itself (result -1, cc (-10,-10)) -- `answer()` dispatches
-  COORD BEFORE the `CANCEL_KEYS -> None` (Never_mind) check.
-- **`Reply` gained a `coord` field** and `Answer` the `StillOpen` /
-  `GetposResult` members; `coordinate(world, question, host)` is the
-  `interview` of the loop (the console/web callers' shape).
+- **C's `seffect_fire` IGNORES getpos's return value** (read.c 1901 is
+  `(void) getpos(&cc, TRUE, ...)`): ESC leaves cc at the (-10,-10)
+  marker, `can_center_cloud` refuses it, and the blast is centred on
+  the hero's own square.  The stinking cloud is the scroll that checks
+  `< 0` ("Never mind." + no cloud, 3092-3094).  The two scrolls differ
+  on ESC -- do not give them one shared abort rule.
+- **C's `mention_stinking` is `already_known`**: a KNOWN stinking-cloud
+  scroll asks "the stinking cloud?" (the disclosure line just told the
+  reader), an unknown one "the cloud?" -- the port's
+  `type_name_known(world, scroll.otyp)`.
+- **The 15-square cloud growth reaches ~3 squares from the centre**:
+  the (9,4) centre enveloped the hero at (6,4) (the ZeroRng disruption
+  skips only each square's 4th direction).  A "centre away from the
+  hero" pin needs ~4 squares of distance (the (2,4) centre).
+- **`uhurt` is a blast-coverage gate**: moving the centre off the hero
+  must gate `_hero_fire_intents` too, not only the "tower of flame"
+  line -- `_blast_covers(world, centre, pos)` is that test (inside the
+  3x3, in bounds, not a stone wall: C's EXPL_SKIP).
+- **The `getpos` ledger token had SIX rows in four places** -- the fire
+  pair was a docstring row PLUS a ledger-list duplicate (delete both);
+  `test_the_ledger_size_is_pinned` counts occurrences.  The last row
+  (level_tele's text prompt) was re-tokenised `getlin`, `getpos` went
+  to LANDED_SYSTEMS and out of KNOWN_NEED_TOKENS in the same commit.
+- **The pre-ask shape**: the PURE helpers `scroll_coord_prompt` /
+  `scrolltele_prompt` name the line (both front-ends ask it); the
+  answer is a `GetposResult` riding `ReadCommand.coord` -> `step()` ->
+  `read_scroll(..., coord)` -> the effect.  The console pre-asks in
+  `read_command` after `_ask` (the `#loot` / ApplyCommand precedent);
+  the web port in `Game.open_read_coord` + a `question.want ==
+  prompts.COORD` arm that must sit BEFORE `reply`'s `outcome.command
+  is None` early return (a coord Reply carries neither question nor
+  command).
+- **`scrolltele` re-checks the gate** (`scrolltele_prompt(world,
+  scroll) is not None`): a stunned hero's coord is ignored and the
+  random teleport runs -- pinned.
+- **Tooling: `mypy_check__run_pytest(last_failed=True)` is rejected**
+  (`unrecognized arguments: --last-failed` -- no cacheprovider); call
+  it without `last_failed`.
+- **Tooling: `rust__read_source_lines` served a STALE copy of
+  `tests/test_teleport_hero.py`** (per-test docstrings the real file
+  does not have -- a ~25-line offset, so a `marker` copied from it
+  fails `t.count(old) == 1`).  Take exact source text from the Monty
+  sandbox `read_text` before editing; the sandbox and pytest agree.
 
-**Wave 215 (the verification fix-forward) lessons**
-
-- **The bare-hero-access scanner guards the NAME, not the receiver**:
-  any `.ulevel` not sitting on a `you(...)` call is an offender, so a
-  dataclass field that happens to share a `You` field's name trips it
-  (`Innate.ulevel` -> `Innate.level`).  Name a new field something
-  outside `YOU_FIELDS` rather than adding a scanner exception.
-- **C's `thitmonst(mon, obj)` takes the TARGET as its first argument**
-  and reads the HERO through `gy.youmonst`: the port's `thitmonst(world,
-  mon, target, item, rng)` has them the other way round, so every C
-  `mon->data` read there is `target.mdata` and every
-  `gy.youmonst.data` read is `mon.mdata` (the orc-vs-elf +1 was written
-  off the hero's row and never fired).
-- **The volley line is C's `xname(obj)`** (dothrow.c 245-247): "You
-  shoot 2 elven arrows.", "You throw 3 knives." -- a pin must assert
-  the item's own name, not a bare "arrows".
-- **`tests/test_des_monster.py`'s `_race_index` walks `RACES`** (the
-  hero race index), not `ROLES` -- the Wave-214 re-roll pin called it
-  with `PM_DWARF` and died in `StopIteration`.
-
-**Wave 214 (the `roles` sweep, part 1) lessons**
-
-- **The demo hero is a Wizard, and C's weakmultishot term is a ROLE
-  read** (dothrow.c 170-172): landing `Role_if(PM_WIZARD)` in
-  `_multishot` suppressed the skill ladder for EVERY existing volley
-  pin.  The re-grounding is the `_skilled` helper in tests/test_throw.py
-  setting `world.hero_role` to a role outside C's weakmultishot list
-  (Valkyrie, also C's default 0 in `multishot_class_bonus`).  Before
-  wiring any `Role_if(...)` on a shared demo path, ask what the demo
-  hero (a Wizard) does.
-- **`Role_if` / `Race_if` are `role_if(world, mnum)` / `race_if(world,
-  mnum)`** (core.role); `your_race(ptr)` is now `your_race(world, ptr)`
-  (the race record's `selfmask` against the row's `mflags2`; MH_* ARE
-  the M2_* bits).  `ROLES[world.hero_role].mnum` is C's `Role_switch`.
-- **The port's `oc_skill` is `OBJECTS[otyp].subtyp`** (negative for
-  ammo: `-P_BOW` etc.); `weapon.weapon_type()` returns the positive
-  skill.  C's `skill != P_KNIFE` / `skill != -P_DART` reads the RAW
-  subtyp.
-- **`is_ammo` is the `-P_CROSSBOW .. -P_BOW` subtyp band** (weapon.c):
-  darts / shurikens are NOT ammo (they pass the non-ammo weapon gate),
-  sling stones / gems are (`-P_SLING`, GEM_CLASS).
-- **a thitmonst to-hit pin measures the SCORE, not a lucky die**:
-  `_hit_boundary` in tests/test_throw.py sweeps die 1..20 and returns
-  the largest die that lands the blow (C's `tmp >= dieroll`), so a
-  +1 / +2 modifier is pinned without re-deriving the whole arithmetic.
-  `_DieRng` answers the to-hit die first and then the LOW end of every
-  later range.
-- **SeqRng answers presets VERBATIM** (`rnd(1)` can answer 2): the
-  gnome-threshold pin needs the extra-draw arm to consume a preset
-  (`SeqRng(1, 2)`) or the count would not discriminate.
-
-
-**Wave 213 (the innate abilities) lessons**
-
-- **The port's property model has ONE intrinsic set** (`You.intrinsics`,
-  a set of `Prop`, no FROM_* source bits): C's "does any INTRINSIC bit
-  survive?" test (`adjabil` 1056) has to be re-read as "does another
-  table row still grant the prop at the new level?" -- a plain
-  `discard` would strip an elf monk's SLEEP_RES when level 4 is lost
-  although the monk's level-1 row still grants it.
-- **`world.hero_role` / `world.hero_race` are INDICES** into
-  `core.role.ROLES` / `RACES`; C's `Role_switch` / `Race_switch` are the
-  `mnum` (`ROLES[i].mnum`) -- the innate tables key on the mnum.
-- **The innate tables live in `attrib.c` in NetHack 5.0** (not
-  `role.c`): grep the C source before assuming a table's home.
-- **`you(hero).skills` is None in the demo** (`u_init_skills_discoveries`
-  is the `newgame` row): `adjabil`'s weapon-skill half must be guarded
-  and is pinned through a hand-set `Skills()`.
-- **The demo hero is Wizard / human**, whose innate tables have no
-  level-1 row: wiring `adjabil` at pluslvl / losexp shifts no existing
-  demo draw or message stream (the first Wizard ability is level 15).
+**The Waves 213-216 lesson blocks are archived to `done/HANDOFF-lessons-213-216.md`** (Wave 217's compaction).
 
 **The Wave 212 lesson block is archived to `done/HANDOFF-lessons-212.md`** (Wave 213's compaction: the pytest outage, the ledger-count recipe, the `#`-extended-question shape, the newcham steed hook, the `tele_restrict` tuple).
 
@@ -570,15 +491,17 @@ PLAN-SKELETON gap list, cheapest-first:
    **GROUP 3 IS COMPLETE** -- and Wave 213 closed attrib.c's last
    `roles` rows (the innate-ability tables + `role_abil` /
    `check_innate_abil` / `adjabil`, wired into `pluslvl` / `losexp`).
-2. **Group 4's file home is CLOSED (Wave 211: `core/getpos.py`) and
-   its prompt loop IS LANDED (Wave 216: `getpos_begin` / `getpos_key`
-   + the `COORD` want in `ui/prompts.py`).  THE QUEUE HEAD IS NOW THE
-   SIX `needs getpos` CALLER ROWS (core/scrolls.py's blessed explosion
-   centre + stinking cloud + blessed controlled destination,
-   core/teleport.py's scrolltele + level_tele).  When the LAST `needs
-   getpos` row closes the token retires: add it to `LANDED_SYSTEMS`
-   AND drop it from `KNOWN_NEED_TOKENS` in the SAME commit (the
-   level_tele row is really a getlin prompt and is re-tokenised).
+2. **Group 4 is DONE -- `core/getpos.py` (Wave 211 the data model),
+   the prompt loop (Wave 216: `getpos_begin` / `getpos_key` + the
+   `COORD` want in `ui/prompts.py`) and the PRE-ASK WIRING (Wave 217:
+   `scroll_coord_prompt` / `scrolltele_prompt`, `ReadCommand.coord`,
+   the console `_read_coord_command` + the web `Game.open_read_coord`).
+   The five last `getpos` rows CLOSED and `getpos` RETIRED to
+   LANDED_SYSTEMS; the sixth (level_tele's text prompt) was
+   re-tokenised to a NEW token `getlin` (the port has no text-input
+   prompt want yet).  What stays in `core/getpos.py` is the window
+   half (the `?` help, the PICK_ONE menu, auto_describe, the hilite
+   selection: `menu` / `map-display` rows).
 3. **The deferred mcastu arms** (core/mcastu.py's own ledger rows):
    `mcast_insects` (`needs monster-spawn`), `mcast_weaken_you`
    (`needs attrib`), `mcast_disappear` / the message arms (`needs
@@ -698,56 +621,52 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **The suite is GREEN** (Wave 216: **4581 passed, 64 skipped**;
-   mypy 391 files clean; flake8 clean): Waves 212-216 are VERIFIED.
+0. **The suite is GREEN** (Wave 217: **4599 passed, 64 skipped**;
+   mypy 391 files clean; flake8 clean): Waves 212-217 are VERIFIED.
    Still call `mypy_check__run_pytest` (no paths) first as the cheap
-   gate -- the ledger pin is now **1816 rows / 430 tokens**.  If the
-   pytest tool is ever down again: one probe call is enough (the XPC
-   error answers instantly); mypy / flake8 / black / the Monty sandbox
-   still work.
+   gate -- the ledger pin is now **1811 rows / 430 tokens** (the
+   `getpos` token RETIRED to LANDED_SYSTEMS; the new `getlin` token
+   stands for level_tele's text prompt).  If the pytest tool is ever
+   down again: one probe call is enough (the XPC error answers
+   instantly); mypy / flake8 / black / the Monty sandbox still work.
 1. **Read first:** `done/HANDOFF-tooling.md` (the field guide), this
-   file's §4 lessons (Wave 216's block is the latest), and the queue in
-   §3 ("THE GROUPS 3-8 QUEUE").  Group 3 is COMPLETE; group 4's file
-   home is CLOSED (Wave 211: `core/getpos.py`) and its prompt loop IS
-   LANDED (Wave 216: `core.getpos.getpos_key` / `getpos_begin`,
-   `ui.prompts.COORD`); the queue head is now the six `needs getpos`
-   caller rows (item 2 below).  (Waves 212-214 closed the `#ride` UI
-   binding, the `tele_restrict` gates, attrib.c's innate abilities, the
-   volley bonus + the lock Rogue bonus + the Mines re-roll; Wave 215
-   verified them all.)
-2. **The wave to do: the six `needs getpos` caller rows.**  The loop
-   IS LANDED (Wave 216: `core.getpos.getpos_key` / `getpos_begin`,
-   `ui.prompts.COORD` + `coordinate_question` / `coordinate`).  What is
-   left is the pre-ask wiring: the blessed scroll of fire's explosion
-   centre (read.c 1898-1906), the stinking cloud (read.c 3087-3102),
-   the blessed scroll of teleportation's controlled destination
-   (read.c 2026-2033 -> teleport.c 872-905) -- each currently a
-   decision-5 collapse to the hero's own square -- and the
-   `level_tele` row (teleport.c 1190-1291), which is really a **getlin**
-   text prompt and needs its own token, NOT this loop.
-   - The shape (the Wave-213 scout's design, still valid): the core
-     effects are generators, so the UI pre-asks AFTER the item is
-     chosen (the `#loot` / "Unlock it?" precedent) and hands the result
-     down as a new optional parameter (`target` / a `GetposResult`) on
-     `ReadCommand`, `read_scroll`, the `_seffect_*` arms, `explode_fire`
-     and `scrolltele`; default None keeps every existing call/test on
-     today's collapse.
-   - The pre-ask gate must be a PURE helper the UI can call (e.g.
-     `scrolls.scroll_coord_prompt(world, item) -> Optional[str]` giving
-     C's "Where do you want to center the explosion?" line) so both
-     front-ends ask the same question; the console's `read_command`
-     then runs `prompts.coordinate(...)` and passes the result in.
-   - `teleport.scrolltele` needs the Teleport_control / blessed /
-     `!Stunned` gate (and C's "Where do %s want to be teleported?"
-     line with the steed name).
-   - **The token retire rule:** when the LAST `needs getpos` row
-     closes, add `getpos` to `LANDED_SYSTEMS` AND drop it from
-     `KNOWN_NEED_TOKENS` in the SAME commit (the drift tripwire fails
-     on either half).  (The `level_tele` getlin row is re-tokenised to
-     a NEW token instead -- e.g. `getlin`.)
-   - The getpos follow-ups stay: `getpos_menu` (the PICK_ONE menu -- no
-     menu widget), the `?` help window, `auto_describe` (`do_screen_
-     description`).
+   file's §4 lessons (Wave 217's block is the latest), and the queue in
+   §3 ("THE GROUPS 3-8 QUEUE").  Group 3 is COMPLETE; **group 4's
+   `getpos` queue is EMPTY** -- Wave 211 the data model, Wave 216 the
+   prompt loop, Wave 217 the pre-ask wiring (the last five `getpos`
+   rows) -- so group 4 is DONE except its window half (the `?` help,
+   the PICK_ONE menu, auto_describe, the hilite selection: `menu` /
+   `map-display` ledger rows).
+2. **The wave to do: the deferred `mcastu` arms** (group 8; the next
+   entry in §3).  `core/mcastu.py`'s own ledger rows (grep `SKIP:` in
+   the file):
+   - `mcast_insects` (mcastu.c 644-726, `needs monster-spawn`) --
+     `mkclass` / `enexto` / `makemon` / `monster_census` all exist now
+     (`core.makemon`, `core.minion.monster_census`), so the blocker is
+     likely gone: read the C span first.
+   - `mcast_summon_mons` (420-447, `needs summoning`): `msummon` exists
+     (Wave 200), the missing half is `nasty()` (wizard.c 591+).
+   - `mcast_disappear` (489-501, `needs invisibility`): no `minvis`
+     field on the port's Monster yet.
+   - `mcast_paralyze`'s `nomul(-dmg)` (745-768) and `nomul(0)` at 207 /
+     1001 (`needs movement-multipliers`) -- the port has no multi-turn
+     movement occupation.
+   - `aggravate` (826-830) / `rndcurse` (831-835) (`needs aggravate` /
+     `cursed-items`).
+   - the `flashburn` / `destroy_items` / `mon_spell_hits_spot` tails
+     (`needs item-destruction` / `flashburn` / `reflection`).
+   - `mspeed` (957 / 852-855): no per-monster speed state.
+   **Alternative if the session wants a cheap, self-contained wave:
+   the rest of the `roles` sweep (item 3 below, 13 rows).**
+   - **The `getlin` token** is now the marker for a TEXT prompt
+     (level_tele's Teleport_control "To what level do you want to
+     teleport?" -- teleport.c 1190-1291).  The port's prompt ladder
+     (`ui/prompts.py`) has no text-input want yet: a future wave adds
+     one (a `TEXT` want / `getlin`) beside ITEM / DIRECTION / THROW /
+     COORD.
+   - The getpos follow-ups stay (item 4): `getpos_menu` (the PICK_ONE
+     menu -- no menu widget), the `?` help window, `auto_describe`
+     (`do_screen_description`).
 3. **The rest of the `roles` sweep is still open** (13 rows; Wave 214
    closed the volley bonus, the lock Rogue bonus and the Mines
    re-roll): `core/invent.py`'s Cleric `bknown` block (8 rows: the

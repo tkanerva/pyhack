@@ -54,7 +54,7 @@ from __future__ import annotations
 from typing import List, Optional, Tuple
 
 from .events import Event, MessageEvent
-from .hacklib import distmin, is_blind, is_confused, is_hallucinating
+from .hacklib import distmin, is_blind, is_confused, is_hallucinating, is_stunned
 from .events import TrapDestroyedEvent
 from .place import GP_ALLOW_U, GP_CHECKSCARY, enexto, goodpos
 from .types import DLevel, Monster, Pos, TerrainType, TrapType, World, you
@@ -615,20 +615,52 @@ def _on_w_tower_level(world: World) -> bool:
     return on_w_tower_level(world)
 
 
-def scrolltele(world: World, rng, scroll=None) -> List[Event]:
+def scrolltele_prompt(world: World, scroll=None) -> Optional[str]:
+    """C: scrolltele's controlled-teleport prompt line (teleport.c
+    879-882), or None when this teleport is not controllable.
+
+    C's gate (872): Teleport_control or a blessed scroll, and the hero
+    not stunned.  The line names the steed when the hero is riding
+    (C's ``whobuf``: "you" / "you and the <steed>").  A PURE helper
+    the front-ends call before asking the COORD question, so both ask
+    the same line (the ``lock.apply_question`` precedent); the
+    ``GetposResult`` answer rides ``ReadCommand.coord`` to scrolltele.
+
+    C's ``unconscious()`` guard (874-875) is unported -- the port has
+    no unconscious state -- and the wizard override is out of scope.
+    """
+    hero = world.hero
+    controlled = _has_prop(world, hero, "TELEPORT_CONTROL") or (
+        scroll is not None and scroll.blessed
+    )
+    if not (controlled and not is_stunned(hero)):
+        return None
+    who = "you"
+    from .steed import current_steed
+
+    steed = current_steed(world)
+    if steed is not None:
+        who = f"you and the {steed.name}"
+    return f"Where do {who} want to be teleported?"
+
+
+def scrolltele(world: World, rng, scroll=None, coord=None) -> List[Event]:
     """C: teleport.c#scrolltele (848-915) -- the hero's teleport,
     usually via the scroll of teleportation.
 
     Live: the noteleport refusal, the Amulet / Wizard's-tower
     disorientation lottery (rn2(3)), the unblinding (make_blinded(0)),
-    and the random teleport through safe_teleds(TELEDS_TELEPORT).
+    the controlled teleport (Teleport_control or a blessed scroll, not
+    stunned -- the front-end asked through ``scrolltele_prompt`` and
+    hands the answer in as ``coord``: an aborted prompt returns
+    without teleporting, a teleok square is teleds'd, anything else
+    says "Sorry..." and falls to the random teleport; ``coord`` None
+    keeps the decision-5 collapse to the random teleport), and the
+    random teleport through safe_teleds(TELEDS_TELEPORT).
 
-    Named skips: the Teleport_control / blessed-scroll controlled
-    destination (C's getpos prompt -- the port has no core prompt, the
-    standing decision-5 collapse to the random teleport), the
-    learnscroll disclosure, and the wizard-mode override.
+    Named skips: the learnscroll disclosure, the wizard-mode override
+    and C's travelcc pre-suggested cursor square (887-891).
 
-    SKIP: teleport.c 872-905 -- needs getpos -- scrolltele's controlled-destination getpos prompt (Teleport_control / blessed scroll)
     SKIP: teleport.c 856-858 -- needs scroll-discovery -- scrolltele's learnscroll(scroll) disclosure (both arms)
     """
     hero = world.hero
@@ -639,8 +671,21 @@ def scrolltele(world: World, rng, scroll=None) -> List[Event]:
         hero.blind = 0
     if (_uhave_amulet(world) or _on_w_tower_level(world)) and not _rn2(rng, 3):
         return [MessageEvent("You feel disoriented for a moment.")]
-    _ok, events = safe_teleds(world, rng, TELEDS_TELEPORT)
-    return events
+    events: List[Event] = []
+    # C 872-905: the controlled teleport -- the COORD answer the
+    # front-end asked (scrolltele_prompt; coord None keeps the
+    # collapse to the random teleport below)
+    if coord is not None and scrolltele_prompt(world, scroll) is not None:
+        if coord.result < 0:
+            # C 892-893: an aborted getpos aborts the teleport
+            return events
+        if teleok(world, rng, coord.x, coord.y, False):
+            # C 896-901: teleok -- teleds(cc.x, cc.y, TELEDS_TELEPORT)
+            return teleds(world, rng, coord.x, coord.y, TELEDS_TELEPORT)
+        # C 903: the square teleok refused
+        events.append(MessageEvent("Sorry..."))
+    _ok, tel_events = safe_teleds(world, rng, TELEDS_TELEPORT)
+    return events + tel_events
 
 
 def tele_trap(world: World, trap, rng) -> List[Event]:
@@ -842,16 +887,17 @@ def level_tele(world: World, rng) -> List[Event]:
     is a dlevel, so a main-dungeon depth IS the dlevel) and the level
     change (core.stairs.goto_level at_stairs=False).
 
-    Named skips: the Teleport_control prompt (C's getlin -- the port
-    has no core prompt), the heaven arms (newlev < 0), the invocation
-    / quest / medusa / endgame destination fixups, next_to_u and the
-    buried-ball tail.
+    Named skips: the Teleport_control getlin text prompt (1190-1291 --
+    the ``getlin`` ledger token: the prompt layer has no text-input
+    prompt yet), the heaven arms (newlev < 0), the invocation / quest /
+    medusa / endgame destination fixups, next_to_u and the buried-ball
+    tail.
     """
     from . import stairs
 
     if _uhave_amulet(world) or _in_endgame(world) or _in_sokoban(world):
         return [MessageEvent("You feel very disoriented for a moment.")]
-    # SKIP: teleport.c 1190-1291 -- needs getpos -- level_tele's Teleport_control getlin prompt (the port's prompt layer lives in ui/)
+    # SKIP: teleport.c 1190-1291 -- needs getlin -- level_tele's Teleport_control text prompt ("To what level do you want to teleport?")
     newlev = random_teleport_level(world, rng)
     if newlev == _depth(world, world.uz):
         return [MessageEvent("You shudder for a moment.")]

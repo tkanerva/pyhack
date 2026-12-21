@@ -618,6 +618,34 @@ def test_a_prompt_with_nothing_suggested_lists_the_whole_pack():
     assert "You cannot wear that!" in game.log
 
 
+def test_the_blessed_fire_scroll_asks_the_coordinate_on_the_page():
+    """C: the blessed scroll of fire asks getpos for the explosion
+    centre after getobj chose the scroll (read.c 1898-1906) -- the web
+    port asks the same COORD question the console asks
+    (ui.prompts.coordinate_question) and runs the ReadCommand with the
+    answer (the prompt line is core.scrolls.scroll_coord_prompt's)."""
+    scr = Item(
+        id="fire",
+        otype=ObjectType.SCROLL,
+        name="scroll of fire",
+        oclass=ObjClass.SCROLL.value,
+        scroll_type=ScrollType.FIRE,
+        blessed=True,
+        invlet="a",
+    )
+    game = _game_with([scr])
+    frame = game.apply("r")
+    assert frame["prompt"]["kind"] == prompts.ITEM
+    frame = game.apply("a")
+    assert frame["prompt"]["kind"] == prompts.COORD
+    assert "Where do you want to center the explosion?" in game.log
+    assert "(For instructions type a '?')" in game.log
+    # "." picks the cursor square -- the hero's own
+    frame = game.apply(".")
+    assert frame["prompt"] is None
+    assert game.world.turn == 1
+
+
 def test_zap_asks_the_item_and_then_the_direction():
     """C: dozap -> getobj("zap", zap_ok) -> getdir (zap.c 2652-2667).
     Two questions, two round trips, and only then a turn: the wand's

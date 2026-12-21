@@ -235,7 +235,9 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
         elif isinstance(cmd, CastCommand):
             events += cast_spell(world, "player", cmd.book_id, cmd.direction, rng)
         elif isinstance(cmd, ReadCommand):
-            events += read_scroll(world, "player", cmd.item_id, rng)
+            # C: doread; ``cmd.coord`` is the getpos answer the
+            # front-end asked for a coordinate-prompting scroll
+            events += read_scroll(world, "player", cmd.item_id, rng, cmd.coord)
         elif isinstance(cmd, WearCommand):
             events += dowear(world, "player", cmd.item_id, rng)
         elif isinstance(cmd, TakeOffCommand):

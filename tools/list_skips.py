@@ -168,6 +168,14 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # kick.py's dokick.c arms -- closed, so the token left
     # KNOWN_NEED_TOKENS in the same commit
     "exercise": "core/attrib.py (exercise / exerper / exerchk) + the kick / lock / ball / throw / zap / steed call sites",
+    # the coordinate prompt (Wave 211 the getpos.c data model + loop,
+    # Wave 216 the COORD question, Wave 217 the scroll pre-ask wiring):
+    # the five last `getpos` rows -- the fire / stinking-cloud /
+    # teleport-scroll getpos prompts -- closed when scroll_coord_prompt /
+    # scrolltele_prompt + ui.prompts.COORD went live; the sixth
+    # (level_tele's text prompt) is re-tokenised `getlin`.  The token
+    # therefore left KNOWN_NEED_TOKENS in the same commit
+    "getpos": "core/getpos.py (getpos_begin / getpos_key) + ui/prompts.py (COORD) + core/scrolls.py (scroll_coord_prompt) + core/teleport.py (scrolltele_prompt)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -197,7 +205,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     encumber-msg engrave engulf experience exploding-wands
     feel-map finish_meating flashburn fly-state flying follow-msg
     fog-cloud free-epri frozen full-olet fumbling garlic gas-clouds
-    gender-state genocide getobj-prompt getpos gift glass-gem
+    gender-state genocide getlin getobj-prompt gift glass-gem
     glob-pricing globby gold-doname gold-drop gold-scatter golem
     grab grab-hold grab-unsolid grave gravesickness grease-state
     grid-bugs growth_tables guard guards half-damage hallucination

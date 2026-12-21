@@ -99,6 +99,7 @@ from core.commands import (
     PayCommand,
     PickupCommand,
     PrayCommand,
+    ReadCommand,
     SearchCommand,
     StairsCommand,
     SwapCommand,
@@ -433,6 +434,9 @@ class Game:
         # half works on it: the action question's item_id and the
         # stash question's container)
         self._loot_item_id: Optional[str] = None
+        # the scroll whose getpos question is open (the COORD question
+        # the coordinate-prompting scrolls ask after getobj, Wave 217)
+        self._read_item_id: Optional[str] = None
 
     def state(self) -> Dict[str, object]:
         """The current frame (GET /api/state)."""
@@ -551,6 +555,14 @@ class Game:
         outcome = prompts.reply(self.world, question, key)
         self.question = outcome.question
         self.log.extend(outcome.lines)
+        if question.want == prompts.COORD:
+            # the coordinate question's answer (C: getpos returned): the
+            # scroll that asked it builds its ReadCommand now
+            item_id = self._read_item_id
+            self._read_item_id = None
+            if outcome.coord is None or item_id is None:
+                return self.state()
+            return self.run(ReadCommand(item_id, outcome.coord))
         if question.key == "#loot":
             # the '#loot' ladder's two questions, told apart by their
             # word (the direction question is the one prompts.ask
@@ -604,7 +616,41 @@ class Game:
             return self.run(outcome.command)
         if outcome.command is None:
             return self.state()
+        if isinstance(outcome.command, ReadCommand):
+            asked = self.open_read_coord(outcome.command)
+            if asked is not None:
+                return asked
         return self.run(outcome.command)
+
+    def open_read_coord(self, cmd: ReadCommand) -> Optional[Dict[str, object]]:
+        """C: the coordinate-prompting scrolls ask getpos after getobj
+        chose the scroll (the blessed scroll of fire's explosion centre,
+        read.c 1898-1906; the stinking cloud, 3087-3102; the controlled
+        teleport, teleport.c 872-905).
+
+        The prompt line is the core's pure helper (the console asks the
+        same one), and the question on the page is the shared COORD
+        question.  None when this scroll asks nothing -- the ReadCommand
+        runs as-is (its collapse to the hero's own square)."""
+        from core import scrolls, teleport
+
+        item = self.world.items.get(cmd.item_id)
+        if item is None:
+            return None
+        line = scrolls.scroll_coord_prompt(self.world, item)
+        if line is None:
+            line = teleport.scrolltele_prompt(self.world, item)
+        if line is None:
+            return None
+        self.log.append(line)
+        hero = self.world.hero
+        question, lines = prompts.coordinate_question(
+            self.world, "r", hero.pos[0], hero.pos[1], goal="the desired position"
+        )
+        self.log.extend(lines)
+        self.question = question
+        self._read_item_id = cmd.item_id
+        return self.state()
 
     def run(self, command: Command) -> Dict[str, object]:
         """Step the world once (the console loop's body)."""

@@ -33,6 +33,7 @@ from core.teleport import (
     random_teleport_level,
     safe_teleds,
     scrolltele,
+    scrolltele_prompt,
     tele,
     tele_jump_ok,
     tele_restrict,
@@ -42,7 +43,18 @@ from core.teleport import (
     teleport_pet,
     u_teleport_mon,
 )
-from core.types import DLevel, Dungeon, TerrainType, Tile, TrapType, you
+from core.getpos import GetposResult
+from core.types import (
+    DLevel,
+    Dungeon,
+    Item,
+    ObjectType,
+    ScrollType,
+    TerrainType,
+    Tile,
+    TrapType,
+    you,
+)
 
 
 class RecRng:
@@ -304,6 +316,94 @@ def test_tele_is_scrolltele_without_a_scroll():
     ev = tele(w, SeqRng(2, 1))
     assert w.hero.pos == (3, 1)
     assert "You materialize in a different location!" in _msgs(ev)
+
+
+# ------------------------------------------------------------
+# the controlled teleport (Wave 217: scrolltele_prompt + the coord
+# argument -- teleport.c 872-905)
+# ------------------------------------------------------------
+
+
+def _tele_scroll(blessed=False):
+    return Item(
+        id="tele_0",
+        otype=ObjectType.SCROLL,
+        name="scroll of teleportation",
+        scroll_type=ScrollType.TELEPORTATION,
+        blessed=blessed,
+    )
+
+
+def test_scrolltele_prompt_needs_teleport_control_or_a_blessed_scroll():
+    """C 872: the controlled-teleport gate -- Teleport_control or a
+    blessed scroll, and the hero not stunned.  A plain scroll with no
+    intrinsic answers None (no getpos is asked)."""
+    w = _world()
+    assert scrolltele_prompt(w, _tele_scroll()) is None
+    assert scrolltele_prompt(w) is None
+    assert scrolltele_prompt(w, _tele_scroll(blessed=True)) == (
+        "Where do you want to be teleported?"
+    )
+    you(w.hero).intrinsics.add(Prop.TELEPORT_CONTROL)
+    assert scrolltele_prompt(w) == "Where do you want to be teleported?"
+    w.hero.stunned = 3
+    assert scrolltele_prompt(w, _tele_scroll(blessed=True)) is None
+
+
+def test_scrolltele_prompt_names_the_steed():
+    """C 879-882: the ``whobuf`` -- "you" or "you and <steed>"."""
+    steed = make_monster("goblin", pos=(6, 4), lev=1)
+    steed.id = "steed_0"
+    steed.name = "pony"
+    hero = make_hero(pos=(6, 4))
+    you(hero).usteed = "steed_0"
+    w = make_world(hero=hero, monsters=[steed])
+    assert scrolltele_prompt(w, _tele_scroll(blessed=True)) == (
+        "Where do you and the pony want to be teleported?"
+    )
+
+
+def test_scrolltele_controlled_destination_is_the_getpos_answer():
+    """C 896-901: a teleok square is the destination -- teleds moves
+    the hero there (no safe_teleds draw at all: the empty SeqRng is
+    the tripwire)."""
+    w = _world()
+    res = GetposResult(result=0, x=2, y=2)
+    ev = scrolltele(w, SeqRng(), _tele_scroll(blessed=True), res)
+    assert w.hero.pos == (2, 2)
+    assert "You materialize in a different location!" in _msgs(ev)
+
+
+def test_scrolltele_aborted_prompt_does_not_teleport():
+    """C 892-893: an aborted getpos (result < 0) returns without
+    teleporting -- the hero stays put."""
+    w = _world()
+    res = GetposResult(result=-1, x=-10, y=-10)
+    ev = scrolltele(w, SeqRng(), _tele_scroll(blessed=True), res)
+    assert w.hero.pos == (6, 4)
+    assert ev == []
+
+
+def test_scrolltele_refused_answer_says_sorry_then_teleports():
+    """C 896-903: teleok refuses the answer -- "Sorry..." and the
+    random teleport (safe_teleds) still runs."""
+    m = make_map(width=12, height=8, walls=[(2, 2)])
+    w = make_world(map=m, hero=make_hero(pos=(6, 4)))
+    res = GetposResult(result=0, x=2, y=2)  # a wall: teleok refuses
+    ev = scrolltele(w, SeqRng(2, 1), _tele_scroll(blessed=True), res)
+    assert "Sorry..." in _msgs(ev)
+    assert w.hero.pos == (3, 1)  # the safe_teleds answer
+
+
+def test_scrolltele_stunned_hero_ignores_the_answer():
+    """C 872: the Stunned gate -- a stunned hero cannot control the
+    teleport, so the getpos answer is ignored and safe_teleds runs."""
+    w = _world()
+    w.hero.stunned = 5
+    res = GetposResult(result=0, x=2, y=2)
+    ev = scrolltele(w, SeqRng(2, 1), _tele_scroll(blessed=True), res)
+    assert w.hero.pos == (3, 1)  # not (2, 2)
+    assert "Sorry..." not in _msgs(ev)
 
 
 def test_tele_restrict_reports_the_noteleport_gate():

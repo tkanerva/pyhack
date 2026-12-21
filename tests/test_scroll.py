@@ -1265,6 +1265,17 @@ def test_step_wires_read_command():
     )
 
 
+def test_step_threads_the_read_coord_through():
+    """The console's ReadCommand.coord rides step() into read_scroll:
+    a blessed scroll of fire aimed three squares east leaves the hero
+    (at (6,4)) untouched -- no "tower of flame" line and no damage."""
+    w = _fire_world()
+    scr = add_scroll(w, make_scroll(ScrollType.FIRE, blessed=True))
+    ev = step(w, ReadCommand(scr.id, _coord(9, 4)), FireRng(0))
+    assert "The scroll erupts in a tower of flame!" not in texts(ev)
+    assert w.hero.hp == 25
+
+
 # ------------------------------------------------------------
 # SCR_CONFUSE_MONSTER (seffect_confuse_monster, read.c 1400-1452)
 # ------------------------------------------------------------
@@ -2340,6 +2351,133 @@ def test_fire_read_line_is_the_nodisappear_form():
     scr = add_scroll(w, make_scroll(ScrollType.FIRE))
     ev = read(w, scr, FireRng(0))
     assert ev[0].text == "You read the scroll."
+
+
+# ------------------------------------------------------------
+# the getpos pre-ask (Wave 217: scroll_coord_prompt + the coord
+# argument of the three coordinate-prompting scrolls)
+# ------------------------------------------------------------
+
+
+def _coord(x, y, result=0):
+    """A finished getpos answer (core.getpos.GetposResult)."""
+    from core.getpos import GetposResult
+
+    return GetposResult(result=result, x=x, y=y)
+
+
+def test_scroll_coord_prompt_names_the_fire_and_cloud_lines():
+    """C: the two scroll prompts -- the blessed scroll of fire's
+    explosion centre (read.c 1898) and the stinking cloud's
+    (3087-3088: "the stinking cloud" once its type is known, "the
+    cloud" for the just-discovered scroll).  The confused reader never
+    reaches the fire prompt (1870-1890); every other scroll asks
+    nothing."""
+    from core.scrolls import scroll_coord_prompt
+
+    w = make_world()
+    blessed = make_scroll(ScrollType.FIRE, blessed=True)
+    assert scroll_coord_prompt(w, blessed) == (
+        "Where do you want to center the explosion?"
+    )
+    assert scroll_coord_prompt(w, make_scroll(ScrollType.FIRE)) is None
+    w.hero.confused = 10
+    assert scroll_coord_prompt(w, blessed) is None
+    w.hero.confused = 0
+    cloud = make_scroll(ScrollType.STINKING_CLOUD, otyp=1)
+    assert scroll_coord_prompt(w, cloud) == ("Where do you want to center the cloud?")
+    known = make_scroll(ScrollType.STINKING_CLOUD)
+    w.obj_tables.name_known.add(known.otyp)
+    assert scroll_coord_prompt(w, known) == (
+        "Where do you want to center the stinking cloud?"
+    )
+    assert scroll_coord_prompt(w, make_scroll(ScrollType.LIGHT)) is None
+
+
+def test_fire_blessed_centre_is_the_getpos_answer():
+    """C: the blessed scroll's getpos answer IS the explosion centre
+    (read.c 1901-1915).  A centre three squares east puts the goblin
+    on a blast square and the hero (at (6,4)) OUTSIDE the 3x3 -- so
+    the "tower of flame" line is suppressed (1908's u_at(cc) gate) and
+    the hero takes no damage, while the goblin takes the blessed 15."""
+    w = _fire_world(monsters=[make_monster("goblin", pos=(9, 4), hp=20, max_hp=20)])
+    scr = add_scroll(w, make_scroll(ScrollType.FIRE, blessed=True))
+    ev = read_scroll(w, "player", scr.id, FireRng(0), _coord(9, 4))
+    assert "The scroll erupts in a tower of flame!" not in texts(ev)
+    assert "Boom!" in texts(ev)
+    goblin = w.actors["goblin_0"]
+    assert goblin.hp == 5  # 20 - 15 (the blessed lottery: die 0 -> 3 * 5)
+    assert w.hero.hp == 25  # the hero stands outside the 3x3
+
+
+def test_fire_blessed_centre_out_of_range_falls_back_to_the_hero():
+    """C 1902-1906: a centre can_center_cloud refuses is the "try to
+    reach too far, get burned" reset to the hero's own square -- the
+    tower-of-flame line prints and the hero takes the blast."""
+    w = _fire_world()
+    scr = add_scroll(w, make_scroll(ScrollType.FIRE, blessed=True))
+    ev = read_scroll(w, "player", scr.id, FireRng(0), _coord(11, 0))
+    assert "The scroll erupts in a tower of flame!" in texts(ev)
+    assert w.hero.hp == 10  # 25 - 15
+
+
+def test_fire_blessed_aborted_prompt_also_falls_back_to_the_hero():
+    """C: the getpos return value is ignored (``(void) getpos(...)``,
+    1901) -- an ESC answer leaves cc at the (-10, -10) marker, which
+    can_center_cloud refuses, so the hero's own square is the centre."""
+    w = _fire_world()
+    scr = add_scroll(w, make_scroll(ScrollType.FIRE, blessed=True))
+    ev = read_scroll(w, "player", scr.id, FireRng(0), _coord(-10, -10, result=-1))
+    assert "The scroll erupts in a tower of flame!" in texts(ev)
+    assert w.hero.hp == 10
+
+
+def test_stinking_cloud_uses_the_getpos_answer():
+    """C: do_stinking_cloud's getpos answer is the cloud's centre
+    (read.c 3104-3105) -- a centre four squares west leaves the hero
+    (at (6,4)) outside the 15-square growth (no enveloped line) and
+    the cloud centred on the answer."""
+    from core.region import GasCloud
+
+    w = _seen(make_world())
+    scr = add_scroll(w, make_scroll(ScrollType.STINKING_CLOUD, otyp=1))
+    ev = read_scroll(w, "player", scr.id, ZeroRng(), _coord(2, 4))
+    assert "You are enveloped in a cloud of noxious gas!" not in texts(ev)
+    assert len(w.regions) == 1
+    cloud = w.regions[0]
+    assert isinstance(cloud, GasCloud)
+    assert (2, 4) in cloud.squares
+    assert w.hero.pos not in cloud.squares
+
+
+def test_stinking_cloud_aborted_prompt_is_never_mind():
+    """C 3092-3094: ``getpos(...) < 0`` -- pline1(Never_mind) and no
+    cloud is created."""
+    w = make_world()
+    scr = add_scroll(w, make_scroll(ScrollType.STINKING_CLOUD, otyp=1))
+    ev = read_scroll(w, "player", scr.id, ZeroRng(), _coord(-10, -10, result=-1))
+    assert "Never mind." in texts(ev)
+    assert w.regions == []
+
+
+def test_stinking_cloud_out_of_range_centre_is_the_whiff_line():
+    """C 3095-3103: can_center_cloud refuses the answer -- the scroll
+    crumbles with a whiff of rotten eggs and no cloud is made."""
+    w = make_world()
+    scr = add_scroll(w, make_scroll(ScrollType.STINKING_CLOUD, otyp=1))
+    ev = read_scroll(w, "player", scr.id, ZeroRng(), _coord(11, 0))
+    assert "The scroll crumbles with a whiff of rotten eggs." in texts(ev)
+    assert w.regions == []
+
+
+def test_stinking_cloud_out_of_range_hallucinating_cut_the_cheese():
+    """C 3096-3097: the hallucinating refusal line."""
+    w = make_world()
+    w.hero.hallucinating = 10
+    scr = add_scroll(w, make_scroll(ScrollType.STINKING_CLOUD, otyp=1))
+    ev = read_scroll(w, "player", scr.id, ZeroRng(), _coord(11, 0))
+    assert "Ugh... someone cut the cheese." in texts(ev)
+    assert w.regions == []
 
 
 # ------------------------------------------------------------

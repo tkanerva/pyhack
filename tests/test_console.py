@@ -906,6 +906,52 @@ def test_the_hands_entry_is_getobj_s_dash(monkeypatch):
     assert seen[-1] == "What do you want to wield? [- b or ?*] "
 
 
+def test_the_blessed_fire_scroll_asks_for_the_explosion_centre(monkeypatch):
+    """C: the blessed scroll of fire asks getpos for the explosion
+    centre after getobj chose the scroll (read.c 1898-1906) -- the
+    console asks the shared COORD question (ui.prompts.coordinate) and
+    hands the answer down as ReadCommand.coord; the prompt line is
+    C's (core.scrolls.scroll_coord_prompt)."""
+    scr = _carried(
+        "fire_0",
+        "a",
+        "scroll of fire",
+        ObjectType.SCROLL,
+        ObjClass.SCROLL.value,
+        scroll_type=ScrollType.FIRE,
+        blessed=True,
+    )
+    press, seen, log = _ready(monkeypatch, [scr])
+    cmd = press("ra", "l", ".")
+    assert isinstance(cmd, ReadCommand)
+    assert cmd.coord is not None and cmd.coord.ok
+    assert (cmd.coord.x, cmd.coord.y) == (7, 4)
+    assert seen[0] == "Move cursor to the desired position: (6,4) "
+    assert seen[1] == "Move cursor to the desired position: (7,4) "
+    assert log == [
+        "Where do you want to center the explosion?",
+        "(For instructions type a '?')",
+    ]
+
+
+def test_a_plain_fire_scroll_asks_no_coordinate(monkeypatch):
+    """C 1894: only the blessed scroll asks getpos -- a plain one
+    explodes on the hero's own square (the coord stays None)."""
+    scr = _carried(
+        "fire_0",
+        "a",
+        "scroll of fire",
+        ObjectType.SCROLL,
+        ObjClass.SCROLL.value,
+        scroll_type=ScrollType.FIRE,
+    )
+    press, seen, _log = _ready(monkeypatch, [scr])
+    cmd = press("ra")
+    assert isinstance(cmd, ReadCommand)
+    assert cmd.coord is None
+    assert seen == []
+
+
 def test_the_direction_prompt_is_the_vi_set(monkeypatch):
     """C: getdir reads a movement keystroke (gc.Cmd.dirchars, sdir[] at
     cmd.c 3354), so a direction is h j k l y u b n -- not the old

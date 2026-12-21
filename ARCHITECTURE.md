@@ -297,8 +297,10 @@ details live in the PLAN-*.md files and the module docstrings):**
   genocide, gold detection, food detection, magic mapping, amnesia and
   stinking cloud — raise `NotImplementedError` (each names its C
   provenance and the machinery it waits for in the module docstring).
-  The teleport collapses C's cursed level-teleport and the blessed
-  getpos destination to the random floor-tile set.  Reading a carried
+  The teleport collapses C's cursed level-teleport to the random
+  floor-tile set; the blessed scroll's getpos destination is asked
+  through the COORD question (Wave 217: `scrolltele_prompt` +
+  `scroll_coord_prompt`).  Reading a carried
   SPELLBOOK routes to `read_book()` (the collapsed `study_book` /
   `learn()`, spell.c): the spell joins the hero's spell memory
   (`You.spells`, the `SpellMem` slot list) and the book survives —
@@ -762,7 +764,7 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    first gas-cloud / region home: `create_gas_cloud` / `run_regions` /
    `inside_gas_cloud` / `expire_gas_cloud`, region.c's gas-cloud
    subset, plus `do_stinking_cloud`'s read.c core; the getpos prompt
-   is the decision-5 collapse of the hero's own square).
+   is live (Wave 217: `scroll_coord_prompt` + the COORD question)).
 3. **The identification system's remaining half**: the identify scroll
    and its machinery landed in Wave 119 (core.invent's
    `not_fully_identified` / `fully_identify_obj` / `identify_pack`,

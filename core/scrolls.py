@@ -126,8 +126,9 @@ their C provenance:
                     arm with its monstunseesu and the losehp 1), and
                     the not-confused tower of flame -- the damage
                     lottery `dam = (2 * (rn1(3, 3) + 2 * cval) + 1) / 3`
-                    (blessed x5, the getpos prompt a named collapse to
-                    the hero's own square, decision 5), the scroll
+                    (blessed x5, the getpos prompt -- the front-end
+                    asks through scroll_coord_prompt and the answer
+                    rides ReadCommand.coord), the scroll
                     consumed FIRST (C's useup(otmp) before the effect --
                     the port's useupall inside the effect, the caller
                     skips the second useup), and the 3x3 explosion:
@@ -197,7 +198,6 @@ their C provenance:
     SKIP: read.c 1871-1873 -- needs water -- seffect_fire's Underwater vaporize arms (confused AND not-confused)
     SKIP: read.c 1875-1875 -- needs display -- seffect_fire's shieldeff(u.ux, u.uy) glyph
     SKIP: read.c 1894-1896 -- needs scroll-discovery -- the blessed "This is a scroll of fire!" disclosure (and learnscrolltyp at 1868-1869)
-    SKIP: read.c 1898-1906 -- needs getpos -- the blessed getpos explosion-centre prompt (decision 5: the hero's own square)
     SKIP: read.c 1911-1911 -- needs slime -- burn_away_slime (timeout.c 447-453) on the tower-of-flame arm
     SKIP: read.c 1983-1983 -- needs scroll-discovery -- seffect_punishment's gk.known = TRUE
 
@@ -331,7 +331,7 @@ square).  The genocide and amnesia scrolls landed with Wave 129:
                     breadth-first growth with C's shuffle draws, the
                     enveloped line, the per-turn hero / monster ladders
                     and the thick-cloud dissipation.  The getpos prompt
-                    is the decision-5 collapse (the hero's own square);
+                    is live (scroll_coord_prompt + the COORD question);
                     C's can_center_cloud / display_stinking_cloud_
                     positions helpers landed as can_center_cloud (the
                     highlight half is the display's).
@@ -399,14 +399,12 @@ SKIP: read.c 1830-1848 -- needs amnesia -- seffect_amnesia's forget() walk (NotI
 SKIP: read.c 1871-1873 -- needs water -- seffect_fire's Underwater vaporize arms (both the confused and the not-confused ones)
 SKIP: read.c 1875-1875 -- needs display -- seffect_fire's shieldeff(u.ux, u.uy) glyph
 SKIP: read.c 1894-1896 -- needs scroll-discovery -- the blessed "This is a scroll of fire!" disclosure (and learnscrolltyp at 1868-1869)
-SKIP: read.c 1898-1906 -- needs getpos -- the blessed getpos explosion-centre prompt (decision 5 collapse: the hero's own square)
 SKIP: read.c 1911-1911 -- needs slime -- burn_away_slime (timeout.c 447-453) on the tower-of-flame arm
 SKIP: read.c 1928-1929 -- needs level-system -- seffect_earth's Is_rogue_level / has_ceiling / In_endgame gate (every level answers has-ceiling; the throw.py toss_up precedent)
 SKIP: read.c 1934-1935 -- needs swallow -- seffect_earth's u.uswallow "rumbling." arm
 SKIP: read.c 1937-1949 -- needs vtense -- the avoid_ceiling avalanche / materialize line arm (upstart + vtense inflection; always-FALSE here, not a quest)
 SKIP: read.c 1951-1952 -- needs sokoban -- gk.known / sokoban_guilt bookkeeping
 SKIP: read.c 1983-1983 -- needs scroll-discovery -- seffect_punishment's gk.known = TRUE
-SKIP: read.c 3087-3102 -- needs getpos -- do_stinking_cloud's getpos prompt (the decision-5 collapse: the hero's own square) and the "Never mind" / "whiff of rotten eggs" / hallucinating "cut the cheese" refusal arms
 SKIP: read.c 2639-2821 -- needs amnesia -- do_class_genocide, the blessed class-genocide getlin prompt (the port declines it: no prompt layer)
 SKIP: read.c 2855-2890 -- needs amnesia -- do_genocide's getlin prompt, the "none" / "?" answers and the 5-try refusal ladder (the decision-5 collapse: the first G_GENO species of the level band)
 SKIP: read.c 2892-2896 -- needs amnesia -- the name_to_mon rejection line (the port's pick is table-chosen and cannot name an unknown species)
@@ -472,9 +470,10 @@ SKIP: wield.c 922-1053 -- needs worm-crysk -- chwepon's worm-tooth / crysknife t
   "This is a scroll of fire!" (1895-1896) skip with them, and C's
   ``already_known`` otyp test collapses to the port's "demo items are
   fully known" rule;
-- fire / explode: the blessed scroll's controlled centre (C's getpos
-  prompt) collapses to the hero's own square (decision 5, the
-  teleport scroll's precedent); C's ``shieldeff`` glyph display, the
+- fire / explode: the blessed scroll's controlled centre is asked
+  through the COORD question (scroll_coord_prompt); an out-of-range
+  answer is C's "try to reach too far, get burned" reset to the
+  hero's own square (1902-1906); C's ``shieldeff`` glyph display, the
   ``tmp_at`` explosion glyphs, ``burn_away_slime`` (no slime),
   ``ignite_items`` / ``destroy_items`` / ``golemeffects`` (no
   item-destruction machinery yet -- the zap.py named skips), the
@@ -489,9 +488,9 @@ SKIP: wield.c 922-1053 -- needs worm-crysk -- chwepon's worm-tooth / crysknife t
   arm only.  C's ``Half_physical_damage`` (the life-tube option) is
   a named skip -- no option system (the wand_explode precedent):
   Maybe_Half_Phys is the plain damage.
-- the blessed teleport's controlled destination (C: getpos) collapses
-  to the plain random teleport -- the console UI has no prompt
-  machinery mid-step
+- the blessed teleport's controlled destination is asked through the
+  COORD question (teleport.scrolltele_prompt); C's travelcc pre-
+  suggested cursor square (887-891) is a named skip (no iflags.travelcc)
 - no conduct / livelog / discovery bookkeeping (makeknown / exercise /
   trycall); demo items are fully known
 - enchant weapon: the worm-tooth <-> crysknife transformation, the
@@ -643,6 +642,7 @@ from .types import (
     Monster,
     MmFlags,
     ObjectType,
+    Pos,
     ScrollType,
     SpellMem,
     SpellType,
@@ -1572,7 +1572,7 @@ def _seffect_create_monster(
 
 
 def _seffect_fire(
-    world: World, mon: Monster, scroll: Item, rng
+    world: World, mon: Monster, scroll: Item, rng, coord=None
 ) -> Generator[List[Event], List[Event], None]:
     """C: seffect_fire (src/read.c 1851-1917).
 
@@ -1594,11 +1594,14 @@ def _seffect_fire(
     Not confused (1891-1916): the tower of flame.  A blessed scroll
     prints C's disclosure line (a named skip -- no scroll-discovery
     system, the destroy-armor precedent), multiplies ``dam`` by 5 and
-    prompts for the explosion centre; the port collapses the getpos to
-    the hero's own square (decision 5 -- the blessed teleport's
-    precedent), so the ``u_at(cc)`` test (1908) always fires and the
-    "tower of flame" line always prints (C's ``burn_away_slime`` a
-    named skip -- no slime).  Then the 3x3 ``explode`` below.
+    prompts for the explosion centre: the front-end asks through
+    ``scroll_coord_prompt`` and hands the answer in as ``coord`` (None
+    keeps the hero's own square).  C's ``can_center_cloud`` re-check
+    (1902-1906) resets an out-of-range answer to the hero's square,
+    and only a centre on the hero's own square (``u_at(cc)``, 1908)
+    prints the "tower of flame" line (C's ``burn_away_slime`` a named
+    skip -- no slime).  Then the 3x3 ``explode`` below, centred on
+    ``cc``.
 
     AN EFFECT-YIELDING PRODUCER (PLAN-EXPLODE-PURE.md): the seen-res
     bookkeeping is a ``SeenResEvent``, the burn a bare ``DamageEvent``
@@ -1642,31 +1645,53 @@ def _seffect_fire(
         ]
         return
 
+    # C 1862-1863: cc starts on the hero's own square
+    cc: Pos = mon.pos
     # C 1894-1896: the blessed disclosure is a named skip (the
     # destroy-armor precedent); C 1897: dam *= 5
     if scroll.blessed:
         dam *= 5
-    # C 1898-1906: the blessed getpos prompt collapses to the hero's
-    # own square (decision 5), so C's u_at(cc) test (1908) always
-    # fires and the tower-of-flame line always prints; C's
-    # burn_away_slime (1911) a named skip (no slime).
-    yield [MessageEvent("The scroll erupts in a tower of flame!")]
+        # C 1898-1906: the blessed getpos prompt -- the answer the
+        # front-end asked (scroll_coord_prompt; None keeps the hero's
+        # own square); an answer can_center_cloud refuses is C's "try
+        # to reach too far, get burned" reset (1902-1906)
+        if coord is not None:
+            cc = (coord.x, coord.y)
+        if not can_center_cloud(world, cc[0], cc[1]):
+            cc = mon.pos
+    # C 1908-1911: only a centre on the hero's own square prints the
+    # tower-of-flame line (C's burn_away_slime a named skip -- no slime)
+    if cc == mon.pos:
+        yield [MessageEvent("The scroll erupts in a tower of flame!")]
     # C 1914-1915: explode(cc.x, cc.y, ZT_SPELL_O_FIRE, dam, SCROLL_CLASS,
     # EXPL_FIERY) -- the fire-scroll explosion subset (a producer)
-    yield from explode_fire(world, mon, dam, rng)
+    yield from explode_fire(world, mon, dam, rng, cc)
+
+
+def _blast_covers(world: World, centre: Pos, pos: Pos) -> bool:
+    """C: whether explode's 3x3 walk around ``centre`` reaches ``pos``
+    -- the square is inside the blast AND passes the ``!isok``
+    skip (explode.c 461-464 skips an off-map / stone-wall square)."""
+    if abs(pos[0] - centre[0]) > 1 or abs(pos[1] - centre[1]) > 1:
+        return False
+    if not world.map.in_bounds(pos):
+        return False
+    return not is_stwall(world.map.tile_at(pos).typ)
 
 
 def explode_fire(
-    world: World, hero: Monster, dam: int, rng
+    world: World, hero: Monster, dam: int, rng, centre: Optional[Pos] = None
 ) -> Generator[List[Event], List[Event], None]:
     """C: explode (src/explode.c 199-700), the SCROLL_CLASS / AD_FIRE
     subset -- the scroll of fire is the port's only explode caller
     today (the gas spore, the exploding traps and burning oil are
     named skips with their own waves).
 
-    The centre is the hero's own square (the blessed getpos collapse
-    in ``_seffect_fire``), so C's ``u_at(cc)`` test (465-466) always
-    sets ``uhurt`` and the hero's injury always runs.
+    ``centre`` is C's explosion (x, y): the blessed scroll's getpos
+    answer (the hero's own square when the caller passes none).  C's
+    ``u_at(xx, yy)`` test (465-466) sets ``uhurt`` during the 3x3
+    walk, so the hero's injury runs only when the hero's own square
+    is a blast square.
 
     C's shape, kept: the 3x3 walk (row-major, i then j) with the
     out-of-bounds squares skipped (``!isok`` -> EXPL_SKIP); C does the
@@ -1706,12 +1731,14 @@ def explode_fire(
     earlier victim's APPLIED world (C's shape: every effect is
     complete before the walk steps on, explode.c 454-456).
     """
+    if centre is None:
+        centre = hero.pos
     # C 451-452: the noise (the Soundeffect arm is scroll-exempt)
     yield [MessageEvent("Boom!")]
     # C 454-588: the monster half first, in the row-major walk
     for i in range(3):
         for j in range(3):
-            pos = (hero.pos[0] + i - 1, hero.pos[1] + j - 1)
+            pos = (centre[0] + i - 1, centre[1] + j - 1)
             if not world.map.in_bounds(pos) or is_stwall(world.map.tile_at(pos).typ):
                 continue  # C: !isok(xx, yy) -> EXPL_SKIP
             mtmp = world.monster_at(pos)
@@ -1757,16 +1784,17 @@ def explode_fire(
                     source=hero.id,
                 )
             ]
-    # C 590-683: the hero's injury LAST (uhurt is always set -- the
-    # centre IS the hero's square)
-    yield _hero_fire_intents(world, hero, dam)
+    # C 590-683: the hero's injury LAST (uhurt: the walk reached the
+    # hero's own square, 465-466)
+    if _blast_covers(world, centre, hero.pos):
+        yield _hero_fire_intents(world, hero, dam)
     # C 693-699: explosions are noisy -- wake_nearto(x, y, max(50,
     # dam*dam)) with C's distance in SQUARED units (mon.c 4390:
     # dist2 < distance); the port's stand-in is the sleep clear (the
     # wake StatusEvent, kick.ghitm's precedent -- C's wake_msg / the
     # STRAT_WAITMASK meditation wake are display / strategy, skipped)
     noise = max(50, dam * dam)
-    yield _wake_nearto_intents(world, hero, hero.pos, noise)
+    yield _wake_nearto_intents(world, hero, centre, noise)
 
 
 def _resists_magic_blast(world: World, mtmp: Monster, rng, alev: int = 9) -> bool:
@@ -3145,21 +3173,24 @@ def recharge(
     return [MessageEvent("You have a feeling of loss.")]
 
 
-def _seffect_teleportation(world: World, mon: Monster, rng) -> List[Event]:
-    """C: seffect_teleportation (src/read.c) -> scrolltele (src/
-    teleport.c 848-915; Wave 204).
+def _seffect_teleportation(
+    world: World, mon: Monster, scroll: Item, rng, coord=None
+) -> List[Event]:
+    """C: seffect_teleportation (src/read.c 2015-2033) -> scrolltele
+    (src/teleport.c 848-915; Wave 204).
 
     The hero reads the scroll: C's scrolltele (the noteleport refusal,
-    the disorientation lottery, then safe_teleds).  A monster reader
-    (no C caller) keeps the plain random teleport applier.
+    the disorientation lottery, the controlled-destination getpos --
+    the front-end asked through ``teleport.scrolltele_prompt`` and
+    hands the answer in as ``coord`` -- then safe_teleds).  A monster
+    reader (no C caller) keeps the plain random teleport applier.
 
     SKIP: read.c 2015-2033 -- needs level-system -- the confused / cursed level_tele() arm (the demo is single-level)
-    SKIP: read.c 2026-2033 -- needs getpos -- the blessed scroll's controlled destination (scrolltele's getpos prompt)
     """
     from .teleport import scrolltele  # local import: cycle
 
     if mon.is_hero:
-        return scrolltele(world, rng, None)
+        return scrolltele(world, rng, scroll, coord)
     return teleport_to_floor(world, mon.id, rng)
 
 
@@ -3597,6 +3628,35 @@ def _seffect_amnesia(world: World, mon: Monster, scroll: Item, rng) -> List[Even
 # ------------------------------------------------------------
 
 
+def scroll_coord_prompt(world: World, scroll: Item) -> Optional[str]:
+    """C: the prompt line a scroll's getpos pre-ask prints, or None when
+    this scroll asks for no coordinate.
+
+    Two scrolls prompt: the blessed scroll of fire's explosion centre
+    (read.c 1898, ``"Where do you want to center the explosion?"``)
+    and the scroll of stinking cloud's (3087-3088, ``"Where do you
+    want to center the %scloud?"`` -- C's ``mention_stinking`` is the
+    already-known type, since the disclosure line just told the
+    reader).  A PURE helper the front-ends call after getobj chose the
+    scroll, so both ask the same question (the ``lock.apply_question``
+    precedent); the ``GetposResult`` answer rides ``ReadCommand.coord``
+    down to the effect.
+
+    C's gates: the confused reader never reaches the fire prompt
+    (1870-1890), and the not-confused Underwater arm is the standing
+    ``water`` skip -- the port has no water state.
+    """
+    if scroll.otype != ObjectType.SCROLL:
+        return None
+    st = scroll.scroll_type
+    if st is ScrollType.FIRE and scroll.blessed and not is_confused(world.hero):
+        return "Where do you want to center the explosion?"
+    if st is ScrollType.STINKING_CLOUD:
+        which = "stinking " if type_name_known(world, scroll.otyp) else ""
+        return f"Where do you want to center the {which}cloud?"
+    return None
+
+
 def can_center_cloud(world: World, x: int, y: int) -> bool:
     """C: can_center_cloud (read.c 1080-1086) -- can a cloud be
     CENTERED here?  valid_cloud_pos plus the hero's sight and the 32-
@@ -3610,22 +3670,23 @@ def can_center_cloud(world: World, x: int, y: int) -> bool:
 
 
 def _seffect_stinking_cloud(
-    world: World, mon: Monster, scroll: Item, rng
+    world: World, mon: Monster, scroll: Item, rng, coord=None
 ) -> List[Event]:
     """C: seffect_stinking_cloud (read.c 1991-2003) + do_stinking_cloud
-    (read.c 3083-3106), the ported subset.
+    (read.c 3083-3106).
 
     C's draw order: the cloud's growth shuffles and the ttl draw all
     happen inside core.region.create_gas_cloud (its own docstring).
 
-    The getpos prompt is the decision-5 collapse (the fire scroll's
-    1898-1906 precedent): the hero's OWN square is the centre -- the
-    prompt layer does not exist, and the hero's square always answers
-    can_center_cloud (the hero stands on accessible terrain in range
-    of itself).  C's "Never mind" refusal arm and the out-of-range
-    "whiff of rotten eggs" arm are therefore unreachable (the
-    ledger row); the hallucinating "someone cut the cheese" line
-    belongs to that arm.
+    The getpos prompt is live: the front-end asks through
+    ``scroll_coord_prompt`` and hands the answer in as ``coord`` (None
+    keeps the hero's own square -- the old decision-5 collapse).  C's
+    refusal ladder: an aborted prompt (``getpos(...) < 0``) prints
+    "Never mind." and makes no cloud; an answer ``can_center_cloud``
+    refuses prints the whiff line -- "Ugh... someone cut the cheese."
+    when hallucinating, else "The scroll crumbles with a whiff of
+    rotten eggs." (3095-3103, the scroll-class wording).  Only a valid
+    centre reaches create_gas_cloud (3104-3105).
 
     C's ``gk.known`` is the scroll-discovery bookkeeping (the module's
     standing skip); the disclosure line is the type_name_known gate
@@ -3638,13 +3699,32 @@ def _seffect_stinking_cloud(
     if not type_name_known(world, scroll.otyp):
         # C 1999-2000: "You have found a scroll of stinking cloud!"
         events.append(MessageEvent("You have found a scroll of stinking cloud!"))
+    # C 3085-3103: the getpos answer is the cloud's centre (the
+    # hero's own square when the caller passed none -- the old
+    # decision-5 collapse; C's cc starts there, 3089-3090)
+    cc: Pos = mon.pos
+    if coord is not None:
+        if coord.result < 0:
+            # C 3092-3094: getpos aborted -- pline1(Never_mind)
+            events.append(MessageEvent("Never mind."))
+            return events
+        cc = (coord.x, coord.y)
+        if not can_center_cloud(world, cc[0], cc[1]):
+            # C 3095-3103: the out-of-range refusal ladder
+            if is_hallucinating(mon):
+                events.append(MessageEvent("Ugh... someone cut the cheese."))
+            else:
+                events.append(
+                    MessageEvent("The scroll crumbles with a whiff of rotten eggs.")
+                )
+            return events
     # C 3104-3105: create_gas_cloud(cc.x, cc.y, 15 + 10 * bcsign(sobj),
-    # 8 + 4 * bcsign(sobj)) -- the hero's own square (decision 5)
+    # 8 + 4 * bcsign(sobj))
     bc = bcsign(scroll)
     cloud, cloud_events = create_gas_cloud(
         world,
-        mon.pos[0],
-        mon.pos[1],
+        cc[0],
+        cc[1],
         15 + 10 * bc,
         8 + 4 * bc,
         rng,
@@ -3762,8 +3842,17 @@ def spell_level(st: SpellType) -> int:
     return SPELL_LEVELS.get(st, 1)
 
 
-def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]:
+def read_scroll(
+    world: World, monster_id: str, item_id: str, rng, coord=None
+) -> List[Event]:
     """C: doread (src/read.c): read a scroll and apply its effect.
+
+    ``coord`` is C's getpos answer for the three coordinate-prompting
+    scrolls (the blessed scroll of fire, the stinking cloud and the
+    controlled teleport): the front-end asked after getobj chose the
+    scroll (``scroll_coord_prompt`` / ``teleport.scrolltele_prompt``)
+    and passes the ``GetposResult`` down; None keeps each effect's
+    documented collapse to the hero's own square.
 
     The scroll is consumed except SCR_BLANK_PAPER (C: doread skips
     useup for it) -- and except a spellbook, which never goes through
@@ -3818,7 +3907,7 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
     elif st is ScrollType.SCARE_MONSTER:
         events += _seffect_scare_monster(world, actor, item)
     elif st is ScrollType.TELEPORTATION:
-        events += _seffect_teleportation(world, actor, rng)
+        events += _seffect_teleportation(world, actor, item, rng, coord)
     elif st is ScrollType.LIGHT:
         events += _seffect_light(world, actor, item, rng)
     elif st is ScrollType.CREATE_MONSTER:
@@ -3830,7 +3919,7 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
         # the entry point DRIVES it -- the applied stream rides the
         # read's events, exactly like C's seffects() applying inline.
         _value, fire_events = run_effects(
-            world, _seffect_fire(world, actor, item, rng), rng
+            world, _seffect_fire(world, actor, item, rng, coord), rng
         )
         events += fire_events
         return events
@@ -3889,7 +3978,7 @@ def read_scroll(world: World, monster_id: str, item_id: str, rng) -> List[Event]
         # (Wave 131); the getpos prompt is the decision-5 collapse
         # (the hero's own square).  C's seffects leaves the scroll
         # alive, so the caller's useup below consumes it as usual.
-        events += _seffect_stinking_cloud(world, actor, item, rng)
+        events += _seffect_stinking_cloud(world, actor, item, rng, coord)
     else:
         # STUB: the C seffect_<name> port (see the module docstring;
         # the ledger rows above carry each STUB arm's C span)

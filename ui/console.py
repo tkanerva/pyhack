@@ -30,6 +30,7 @@ from core.commands import (
     PayCommand,
     PickupCommand,
     PrayCommand,
+    ReadCommand,
     SearchCommand,
     StairsCommand,
     SwapCommand,
@@ -203,6 +204,43 @@ def _or_wait(command: Optional[Command]) -> Command:
     """A cancelled or refused question is a wait (C: the ECMD_CANCEL of
     a getobj / getdir that returned nothing)."""
     return WaitCommand() if command is None else command
+
+
+def _read_coord_command(
+    world: World, cmd: ReadCommand, log: Optional[List[str]] = None
+) -> Optional[ReadCommand]:
+    """C: the getpos pre-ask a coordinate-prompting scroll makes after
+    getobj chose it: the blessed scroll of fire's explosion centre
+    (read.c 1898-1906), the stinking cloud (3087-3102) and the
+    controlled teleport -- Teleport_control or a blessed scroll, not
+    stunned (teleport.c 872-905).
+
+    The prompt line is the core's pure helper (``scroll_coord_prompt``
+    / ``scrolltele_prompt``: both front-ends ask the same question);
+    the square is the shared COORD question (``prompts.coordinate``),
+    starting on the hero's own square (C's ``cc.x = u.ux``) with C's
+    goal text.  The answer rides the returned ReadCommand's ``coord``;
+    a scroll that asks nothing comes back unchanged."""
+    from core import scrolls, teleport
+
+    item = world.items.get(cmd.item_id)
+    if item is None:
+        return cmd
+    line = scrolls.scroll_coord_prompt(world, item)
+    if line is None:
+        line = teleport.scrolltele_prompt(world, item)
+    if line is None:
+        return cmd
+    _say(log, line)
+    question, lines = prompts.coordinate_question(
+        world, "r", world.hero.pos[0], world.hero.pos[1], goal="the desired position"
+    )
+    for text in lines:
+        _say(log, text)
+    result = prompts.coordinate(world, question, _Console("", log))
+    if result is None:
+        return None
+    return ReadCommand(item_id=cmd.item_id, coord=result)
 
 
 def _apply_confirm(world: World, cmd: ApplyCommand) -> Optional[ApplyCommand]:
@@ -662,6 +700,12 @@ def read_command(
         # is a chest here; unlock its lock?" -- C's qbuf, lock.c
         # 470-474 / 540-545), whichever way the tool was chosen
         return _or_wait(_apply_confirm(world, chosen))
+    if isinstance(chosen, ReadCommand):
+        # C: the coordinate-prompting scrolls ask getpos after getobj
+        # read the letter (read.c 1898-1906 / 3087-3102, teleport.c
+        # 872-905) -- the core's pure helpers name the line, the
+        # shared COORD question reads the square
+        return _or_wait(_read_coord_command(world, chosen, log))
     return _or_wait(chosen)
 
 

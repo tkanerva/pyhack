@@ -511,7 +511,15 @@ def test_the_ledger_size_is_pinned():
     # tokens 430.
     # ...core/getpos.py's one `getpos.c 770-1167` row (the prompt loop
     # is live -- getpos_begin / getpos_key): 1817 -> 1816 rows, tokens 430.
-    assert len(skips) == 1816 and len(tokens) == 430 and bad == [], facts
+    # Wave 217 (the getpos pre-ask wiring) CLOSED FIVE `getpos` rows --
+    # core/scrolls.py's two fire-scroll rows (the module docstring and
+    # the ledger list), its stinking-cloud row, the seffect_teleportation
+    # docstring row, and core/teleport.py's scrolltele row -- and
+    # RE-TOKENISED the sixth (level_tele's text prompt) to a NEW token
+    # `getlin`.  `getpos` retired to LANDED_SYSTEMS and left
+    # KNOWN_NEED_TOKENS in the same commit: 1816 - 5 = 1811 rows,
+    # tokens 430 (getpos out, getlin in).
+    assert len(skips) == 1811 and len(tokens) == 430 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():
