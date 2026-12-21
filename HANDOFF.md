@@ -14,51 +14,33 @@ still bind.
 ## 2. Status
 
 
-**Wave 203 (THE BALL & CHAIN -- `core/ball.py`, the ball.c port +
-the punish / unpunish / drag / drop wiring): LANDED.**  `core/ball.py`
-(NEW): the ball.c functions -- `ballrelease` 23-39, `ballfall` 43-67,
-`placebc_core` 120-144, `unplacebc_core` 147-177, `check_restriction`
-180-189, `placebc` 193-209, `unplacebc` 212-219,
-`unplacebc_and_covet_placebc` 222-233, `lift_covet_and_placebc`
-236-254, `bc_order` 354-371, `set_bc` 380-424, `move_bc` 437-556,
-`drag_ball` 560-874, `drop_ball` 886-966, `litter` 970-988, `drag_down`
-991-1036 and `bc_sanity_check` 1039-1107 -- plus `punished` /
-`current_ball` / `current_chain` (C's two globals) and the BC_* /
-BCPOS_* / OVERRIDE_RESTRICTION constants.  State: `You.uball` /
-`You.uchain` (ids), `You.bc_order` / `bc_felt` / `bglyph` / `cglyph`
-(YOU_FIELDS + conftest) and `World.bcrestriction`.  THE WHERE-STATE
-CHANGE: `punish` now puts the pair on the FLOOR under the hero (C's
-placebc) instead of in the pack -- `Punished` is `you(hero).uball is
-not None` (C's ``uball != 0``), the W_BALL / W_CHAIN bits still mark
-the slots; three tests/test_scroll.py pins re-grounded (C wins).
-Wiring: `core.scrolls.punish` rewrite + `unpunish` (read.c 3066-3078)
-into `_seffect_remove_curse`; `core.step._do_move`'s `drag_ball` /
-`move_bc(0, ...)` (hack.c 2860-2864 / 2976-2977); `core.stairs.goto_level`'s
-`unplacebc` / `placebc` (do.c 1624 / 1820-1821); `core.drop.dropz`'s
-`drop_ball` (do.c 833-834).  `tests/test_ball.py`: 31 pins; 2
-mutations, both CAUGHT.  Ledger: 15 rows OPENED, 1 new token
-(`spot-effects`); the punish rows narrowed to `punishment-ball` and the
-unpunish rows to `utrap-type` -> rows 1761 -> 1776, tokens 427 -> 428.
-Suite: 4279 -> 4310 green + 64 skipped; mypy clean over 380 files.
+**Wave 204 (THE HERO TELEPORT HALF -- `core/teleport.py`, the
+teleport.c hero port + the rewired callers): LANDED.**  The hero
+teleport functions: `noteleport_level` 30-47, `tele_restrict`
+1949-1959, `tele_jump_ok` 386-417, `teleok` 420-445, `collect_coords`
+578-713, `safe_teleds` 716-770, `teleds` 447-573, `teleport_pet`
+785-810, `tele_to_rnd_pet` 813-838, `tele` 841-845, `scrolltele`
+848-915, `tele_trap` 1491-1535, `level_tele_trap` 1537-1571,
+`domagicportal` 1443-1489, `mtele_trap` 1962-2002,
+`random_teleport_level` 2190-2258, `level_tele` 1164-1441, `dotele`
+1033-1162, `u_teleport_mon` 2261-2292 + the `CC_*` / `TELEDS_*`
+constants.  State: `Map.updest_nogo` / `Map.dndest_nogo` (the
+levregion delarea boxes; written by `splev.fixup_special`).
+Wiring: `rules.teleport_to_floor` = C's `tele()` / `u_teleport_mon`;
+`scrolls._seffect_teleportation` -> `scrolltele`; `traps`'
+`_teleport_effect` / `_level_teleporter_effect` / `_magic_portal_effect`
+(the three types left `MAGICAL_TRAP_TYPES` -> the new
+`WALK_BLAST_TRAPS` set); `commands.TeleportCommand` + `step` dispatch
++ `#teleport` in ui/console.py + ui/web/server.py.  Re-grounded pins
+(C wins): `test_teleport_trap_does_not_teleport_the_actor` (C's
+trapeffect_selector DOES have a TELEP_TRAP arm, trap.c 2972-2973), the
+two magical-blast trap tests (now ANTI_MAGIC), the scroll / ring /
+wand teleport draw streams.  `tests/test_teleport_hero.py`: 35 pins; 2
+mutations, both CAUGHT.  Ledger: 37 rows OPENED, 1 new token
+(`spells`) -> rows 1776 -> 1813, tokens 428 -> 429.  Suite: 4310 ->
+4345 green + 64 skipped; mypy clean.
 
-**Wave 202 (THE RIDING SYSTEM -- `core/steed.py`, the steed.c port +
-the #ride command + the step wiring): LANDED.**  `core/steed.py` (NEW):
-the 15 steed.c functions -- `rider_cant_reach` 16-20, `can_saddle`
-25-33, `use_saddle` 35-139, `put_saddle_on_mon` 141-163, `can_ride`
-168-174, `doride` 177-193, `mount_steed` 196-383, `exercise_steed`
-386-398, `kick_steed` 401-450, `landing_spot` 459-572, `dismount_steed`
-575-822, `maybewakesteed` 826-848, `poly_steed` 851-873, `stucksteed`
-877-895, `place_monster` 897-943 -- plus `steed_vs_stealth` (polyself.c
-156-164, a STUB) and `current_steed` (C's `u.usteed`).  State:
-`You.usteed` / `You.urideturns` / `You.ugallop` (YOU_FIELDS + conftest).
-Wiring: `core.commands.RideCommand` + `core.step`'s dispatch arm
-(`doride`), `core.step._do_move`'s steed-follow + `exercise_steed`
-(hack.c 2879-2884) and the monster-loop steed skip (mon.c 273-275).
-`tests/test_steed.py`: 43 pins; 2 mutations -- one SURVIVED (the
-`mlet in STEEDS` term is masked by the humanoid / size terms) -> a
-STRENGTHENED pin (giant spider / long worm), then caught; the second
-caught.  Ledger: 18 rows OPENED (all standing tokens) -> rows 1743 ->
-1761, tokens 427.  Suite: 4236 -> 4279 green + 64 skipped.
+**Wave 203 (the ball & chain -- `core/ball.py`) LANDED** (its status block archived to `done/HANDOFF-status-198-199.md`; the CHANGES.md entry and the §5 follow-ups stand).
 
 **(Waves 198-199 -- `core/mcastu.py` and `core/were.py` -- are archived to
 `done/HANDOFF-status-198-199.md`; their CHANGES.md entries stand.)**
@@ -159,6 +141,48 @@ are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 204 (the hero teleport half: core/teleport.py + the rewiring)
+lessons**
+
+- **C's `trapeffect_selector` DOES have TELEP_TRAP / LEVEL_TELEP /
+  MAGIC_PORTAL arms** (trap.c 2968-2973).  The port had "no arm for
+  them" pinned in tests/test_traps.py since an old wave (wrongly: the
+  selector lists all three).  Read the selector BEFORE trusting a
+  pinned claim about C.
+- **`goodpos(x, y, &gy.youmonst, 0)` ALLOWS the hero's own square**
+  (goodpos's `mtmp != &gy.youmonst` guard, teleport.c 108): teleok's
+  hero call wants the port's `GP_ALLOW_U`; and C's `m_at` monster test
+  is the port's `_mon_at` (world.monster_at_lev returns the HERO too
+  -- filter `is_hero`).
+- **`u_teleport_mon`'s C boolean is not the event list's truthiness**:
+  `rloc(...)` returns `[]` for a move with no message (can_see false
+  on a bare map) -- judge success by the monster's position, not by
+  `if events`.
+- **`_rn2(rng, n) + 1` is C's `rnd(n)`; SeqRng returns the preset
+  VERBATIM**, so a test preset must be 0-based (2 -> x = 3).  A
+  preset tuple in a safe_teleds test is a TypeError ("can only
+  concatenate tuple") -- the old `choice`-preset shape is gone.
+- **`world.dungeons` is EMPTY on the demo/bare worlds**: any C
+  `depth()` / `dunlevs_in_dungeon()` read needs a fallback (the port's
+  `_depth` answers the plain dlevel, `_dunlevs` `world.max_lev`).
+  `in_endgame` / `in_sokoban` answer False on a bare world (dnum -1).
+- **`world.map.flags.noteleport` IS live** (des sets it) -- the
+  noteleport gate is no longer "constantly FALSE": `noteleport_level`
+  reads it (a covetous mdata bypasses it via `is_covetous`).
+- **A trap effect producer may call a direct mutator** (`tele_trap` /
+  `mtele_trap` / `level_tele_trap` / `domagicportal` return event
+  lists while moving the hero): the purity AST gate only scans the
+  named producer functions' own assignments/calls (the `polyself`
+  precedent), so a new name is not flagged -- document the shape.
+- **The sandbox's `mypy_check__run_python` RESETS globals between
+  calls**: a write-after-edit sequence must re-`read_text` the file in
+  the same call (a stale `orig` variable raised NameError and once
+  left a mutation in the tree -- restore from a fresh read).
+- **`Map.updest` / `dndest` are the inarea 4-tuples only**; C's
+  `tele_jump_ok` reads the `.nlx` box (the levregion delarea) -- the
+  port added `updest_nogo` / `dndest_nogo` beside them (the existing
+  test_splev pin of the 4-tuples stays).
 
 **Wave 203 (the ball & chain: core/ball.py + the punishment wiring)
 lessons**
@@ -511,19 +535,20 @@ limits, the mutation-check traps).
 PLAN-SKELETON groups 3-8 to C parity).**  Group 8's missing module
 (Wave 198: `core/mcastu.py`), group 6's `core/were.py` (Wave 199),
 group 7's `core/minion.py` (Wave 200), group 6's `core/worm.py`
-(Wave 201), group 7's `core/steed.py` (Wave 202) and group 5's
-`core/ball.py` (Wave 203) are DONE; the rest of the group-by-group
+(Wave 201), group 7's `core/steed.py` (Wave 202), group 5's
+`core/ball.py` (Wave 203) and group 4's hero teleport half (Wave 204:
+`core/teleport.py`) are DONE; the rest of the group-by-group
 PLAN-SKELETON gap list, cheapest-first:
 
-1. **Group 4 -- the hero teleport half of `teleport.c`** (`tele` /
-   `dotele` / `level_tele`; `core/teleport.py` is the monster
-   `rloc` / `mnexto` subset) and `core/getpos.py` (22 fn -- the
-   coordinate prompt; many `needs getpos` rows).
-2. **Group 3 -- `core/attrib.py` (34 fn) / `u_init.c` (17) /
+1. **Group 3 -- `core/attrib.py` (34 fn) / `u_init.c` (17) /
    `botl.c` (77)**: the attribute-exercise system (23 `needs
-   exercise` rows + the `needs attrib` rows from Waves 198-203);
+   exercise` rows + the `needs attrib` rows from Waves 198-204);
    `experience.newhp` is already there.  `botl.c` is the status-line
    data model (the console draws it today).
+2. **Group 4's remaining file -- `core/getpos.py`** (22 fn -- the
+   coordinate prompt; many `needs getpos` rows: the scrolls' blessed
+   explosion centre, scrolltele's controlled destination, level_tele's
+   getlin prompt).
 3. **The deferred mcastu arms** (core/mcastu.py's own ledger rows):
    `mcast_insects` (`needs monster-spawn`), `mcast_weaken_you`
    (`needs attrib`), `mcast_disappear` / the message arms (`needs
@@ -533,6 +558,43 @@ PLAN-SKELETON gap list, cheapest-first:
    `aggravate` / `rndcurse` arms, and the `flashburn` /
    `destroy_items` / `mon_spell_hits_spot` tails (`needs
    item-destruction`).
+
+**Wave 204 left these hero-teleport follow-ups** (cheap; the hero
+teleport machinery now exists):
+
+- **`tele_restrict` now EXISTS** (`core.teleport.tele_restrict` +
+  `noteleport_level`, reading `Map.flags.noteleport`): the standing
+  `needs noteleport` rows whose gate is exactly this function are now
+  closable -- `monmove.py`'s tengu arm (monmove.c 1843-1844), and
+  `minion.py`'s tele_restrict gate (minion.c 304-305).  The unicorn
+  NOTONL arms and the stasis-field rows stay.
+- **`trap->teledest` / `trap->once`**: the port's Trap carries neither
+  -- `tele_trap` / `mtele_trap`'s fixed-destination and once-only
+  vault arms are ledger rows (`teleport-traps` / `vaults`).  Adding
+  the two fields (des's `lspo_trap` teledest param set) closes four
+  rows at once.
+- **`mlevel_tele_trap` (the monster level teleport, `migration`)** --
+  the monster arm of `_level_teleporter_effect` / `_magic_portal_effect`
+  waits on `migrate_to_level`.
+- **`level_tele`'s heaven arms** (newlev < 0: the death / escape /
+  lifesaving ladder) and its destination fixups (medusa find_hell,
+  the Quest clamp, the uninvoked-Sanctum clamp, `get_level`) --
+  ledger rows (`lifesaving` / `quests` / `sanctum-endgame`).
+- **`dotele`'s spell arm** (C's `castit` -> `spelleffects(
+  SPE_TELEPORT_AWAY)`; the new `spells` token) and its y/n prompts
+  (`getobj-prompt`).
+- **`teleds`'s remaining arms**: switch_terrain (`hero-terrain`),
+  fill_pit (`boulders`), the vault guard (`vaults`), nomul(0)
+  (`movement-multipliers`), swallowing / mimichide (`swallow` /
+  `hiding`), update_player_regions (`region`).
+- **`teleport_pet`'s leash arm** -- needs a `Monster.mleashed` field
+  (the `leash` token); `u_teleport_mon`'s stasis gate (`noteleport`)
+  and engulfing arm (`swallow`).
+- **the `in_out_region` gates** of `teleok` / `drop_ball`: the
+  `region` token.
+- **`rules.teleport_to_floor` is now a misnomer** (it dispatches to
+  `tele()` / `u_teleport_mon`): a rename (and its two callers'
+  docstrings) is a cheap cleanup.
 
 **Wave 203 left these ball & chain follow-ups** (cheap; the ball-chain
 machinery now exists):

@@ -5,6 +5,71 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 204: the hero teleport half -- `core/teleport.py` (the teleport.c hero port) + the wiring (4345 green + 64 skipped)
+
+**Why:** PLAN-SKELETON.md's group 4 ("Movement & navigation") still
+had only the monster half of teleport.c (`rloc` / `rloc_to` /
+`mnexto`): the hero's teleport was the demo's `rules.teleport_to_floor`
+-- "pick a random floor tile" -- behind the scroll, the teleport trap,
+the ring of teleportation and the teleportation wand.  This wave ports
+the hero half of teleport.c (the `tele` / `teleds` / `safe_teleds` /
+`collect_coords` / `teleok` / `tele_trap` / `level_tele` ... set),
+adds the `#teleport` command, and re-grounds the callers.
+
+**What landed:**
+
+- **`core/teleport.py` (+ the hero half)** -- `noteleport_level`
+  (30-47), `tele_restrict` (1949-1959), `tele_jump_ok` (386-417),
+  `teleok` (420-445), `collect_coords` (578-713), `safe_teleds`
+  (716-770), `teleds` (447-573), `teleport_pet` (785-810),
+  `tele_to_rnd_pet` (813-838), `tele` (841-845), `scrolltele`
+  (848-915), `tele_trap` (1491-1535), `level_tele_trap` (1537-1571),
+  `domagicportal` (1443-1489), `mtele_trap` (1962-2002),
+  `random_teleport_level` (2190-2258), `level_tele` (1164-1441),
+  `dotele` (1033-1162) and `u_teleport_mon` (2261-2292), plus the
+  `CC_*` / `TELEDS_*` constants (hack.h 1222-1226 / 1441-1443).
+- **State**: `Map.updest_nogo` / `Map.dndest_nogo` (the levregion
+  delarea boxes `tele_jump_ok` reads, written by
+  `core.splev.fixup_special`).
+- **Wiring**: `core.rules.teleport_to_floor` is now C's `tele()` for
+  the hero and `u_teleport_mon` for a monster; `core.scrolls`
+  `_seffect_teleportation` calls `scrolltele`; `core.traps`' three
+  teleport trap types answer their own trapeffect arms
+  (`_teleport_effect` -> `tele_trap` / `mtele_trap`,
+  `_level_teleporter_effect`, `_magic_portal_effect`) and leave the
+  walk-blast set (`WALK_BLAST_TRAPS` = `MAGICAL_TRAP_TYPES` minus the
+  three); `core.commands.TeleportCommand` + `core.step` dispatch +
+  the `#teleport` name in `ui/console.py` / `ui/web/server.py`.
+- **Re-grounded pins (C wins)**: tests/test_traps.py's
+  `test_teleport_trap_does_not_teleport_the_actor` (C's
+  trapeffect_selector DOES have a TELEP_TRAP arm, trap.c 2972-2973 --
+  the trap teleports the hero now), the two magical-blast traps now
+  use ANTI_MAGIC, the scroll / ring / wand teleport draw streams
+  (safe_teleds' `rnd(COLNO-1)` + `rn2(ROWNO)` pair, u_teleport_mon's
+  rloc pair).
+- **`tests/test_teleport_hero.py`** -- 35 pins (the ring order and
+  shuffle draw counts, the 40-try budget, the trap backup spot, the
+  materialize messages, the noteleport gates, the wand-to-monster
+  rloc, the temple-priest refusal).
+- **Ledger**: 37 rows opened (all in core/teleport.py), one new token
+  (`spells`); 1776 -> 1813 rows, 428 -> 429 tokens.  **Suite**:
+  4310 -> 4345 passed + 64 skipped; mypy clean; flake8 / black clean.
+  2 mutation checks (the teleok trap gate, the collect_coords
+  CC_SKIP_MONS gate), both caught.
+
+**Documented skips (each a ledger row at its site):** the buried ball
+(u.utraptype), the swallow / ustuck state, the mimic hideunder,
+fill_pit, update_player_regions, switch_terrain, nomul(0), the vault
+guard, the getpos / getlin controlled-destination prompts, the
+scroll-discovery halves, the `trap->teledest` / `trap->once` traps
+(no port state), mlevel_tele_trap (migration), the heaven arms of
+level_tele, the dotele spell arm, and the in_out_region gates.
+
+Files: core/{teleport,types,splev,rules,scrolls,traps,step,commands}.py,
+ui/console.py, ui/web/server.py, tests/{test_teleport_hero,test_traps,
+test_scroll,test_rings,test_zap_intents,test_skip_markers}.py,
+tools/list_skips.py.
+
 ## Wave 203: the ball & chain -- `core/ball.py` (the ball.c port) + the punishment wiring (4310 green + 64 skipped)
 
 **Why:** PLAN-SKELETON.md's group 5 ("Combat") still had no `ball`

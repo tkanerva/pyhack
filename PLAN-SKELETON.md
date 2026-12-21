@@ -39,6 +39,22 @@ and the `step` / `stairs` / `dropz` wiring.  The port is at 4310 green
 are CLOSED (`explode.c`'s live half already lived in core/scrolls.py);
 groups 3 and 4 remain open -- see HANDOFF.md §5's groups 3-8 queue.
 
+**Update (Wave 204):** group 4's hero teleport half LANDED --
+`core/teleport.py` now carries teleport.c's hero side too:
+`noteleport_level`, `tele_restrict`, `tele_jump_ok`, `teleok`,
+`collect_coords`, `safe_teleds`, `teleds`, `teleport_pet`,
+`tele_to_rnd_pet`, `tele`, `scrolltele`, `tele_trap`,
+`level_tele_trap`, `domagicportal`, `mtele_trap`,
+`random_teleport_level`, `level_tele`, `dotele` and
+`u_teleport_mon`, plus the `Map.updest_nogo` / `dndest_nogo` boxes and
+the `#teleport` command.  `rules.teleport_to_floor` is now C's `tele()`
+/ `u_teleport_mon`; the scroll / trap / ring / wand callers ride the
+new code.  The port is at 4345 green + 64 skipped, 1813 SKIP rows over
+429 tokens.  Group 4's remaining missing file is `core/getpos.py`
+(the coordinate prompt); groups 3 (attrib / u_init / botl) and the
+deferred mcastu arms remain open -- see HANDOFF.md §5's groups 3-8
+queue.
+
 **Update (Wave 202):** group 7's `steed.c` LANDED -- `core/steed.py`
 (the 15 steed.c functions + `steed_vs_stealth` + `current_steed`) +
 `You.usteed` / `You.urideturns` / `You.ugallop`, the
@@ -139,7 +155,7 @@ substantial part has none; **MISSING** = no module at all;
 | 1 | Core Game Loop & Entry | allmain, decl | 21 | 9.5 | 33 | `main.py`, `core/step.py`, `core/worldgen.py` | PARTIAL — no `newgame` / `moveloop_core` |
 | 2 | RNG & utilities | rnd, isaac64, hacklib, strutil, alloc | 92 | 20.7 | 57.6 | `core/rnd.py`, `isaac64.py`, `hacklib.py`, `hacklib_inflection.py` | PARTIAL — `strutil.c` (pmatch) missing |
 | 3 | Player & attributes | u_init, attrib, invent, objnam, botl, display | 412 | 20.1 | 43.4 | `invent.py`, `objnam.py`, `display.py`, `vision.py`, `energy.py` | PARTIAL — no `u_init` / `attrib` / `botl` |
-| 4 | Movement & navigation | hack, do, stairs, teleport, getpos, detect | 258 | 17.8 | 42.6 | `step.py`, `stairs.py`, `teleport.py`, `detect.py`, `doors.py` | PARTIAL — no hero teleport, no `getpos` |
+| 4 | Movement & navigation | hack, do, stairs, teleport, getpos, detect | 258 | 17.8 | 42.6 | `step.py`, `stairs.py`, `teleport.py`, `detect.py`, `doors.py` | PARTIAL — the hero teleport landed (Wave 204); `getpos` still missing |
 | 5 | Combat | uhitm, mhitu, mhitm, weapon, wield, ball, explode | 250 | 42.8 | 89.6 | `uhitm.py`, `mhitu.py`, `mhitm.py`, `weapon.py`, `wield.py`, `ball.py` | DEEP — `ball.c` landed (Wave 203); named skips only |
 | 6 | Monster system | monst, mon, makemon, monmove, mondata, were, worm | 321 | 28.0 | 59.2 | `monst*.py`, `makemon.py`, `monmove.py`, `mondata.py`, `were.py`, `worm.py` | DEEP — `were.c` (Wave 199) and `worm.c` (Wave 201) landed; named skips only |
 | 7 | Special monster AI | dog, dogmove, steed, minion, muse, mplayer | 121 | 20.7 | 43.8 | `dogmove.py`, `tame.py`, `muse.py`, `mplayer.py`, `minion.py`, `steed.py` | DEEP — `minion.c` (Wave 200) and `steed.c` (Wave 202) landed; named skips only |

@@ -55,3 +55,35 @@ ledger rows) -- `mcast_insects`, `mcast_weaken_you`,
 `mcast_disappear`, `mcast_summon_mons`, `mcast_clone_wiz`, the
 aggravate / rndcurse arms and the `flashburn` / `destroy_items`
 tails.
+
+---
+
+## Wave 203 status block (archived by Wave 204's compaction)
+
+**Wave 203 (THE BALL & CHAIN -- `core/ball.py`, the ball.c port +
+the punish / unpunish / drag / drop wiring): LANDED.**  `core/ball.py`
+(NEW): the ball.c functions -- `ballrelease` 23-39, `ballfall` 43-67,
+`placebc_core` 120-144, `unplacebc_core` 147-177, `check_restriction`
+180-189, `placebc` 193-209, `unplacebc` 212-219,
+`unplacebc_and_covet_placebc` 222-233, `lift_covet_and_placebc`
+236-254, `bc_order` 354-371, `set_bc` 380-424, `move_bc` 437-556,
+`drag_ball` 560-874, `drop_ball` 886-966, `litter` 970-988, `drag_down`
+991-1036 and `bc_sanity_check` 1039-1107 -- plus `punished` /
+`current_ball` / `current_chain` (C's two globals) and the BC_* /
+BCPOS_* / OVERRIDE_RESTRICTION constants.  State: `You.uball` /
+`You.uchain` (ids), `You.bc_order` / `bc_felt` / `bglyph` / `cglyph`
+(YOU_FIELDS + conftest) and `World.bcrestriction`.  THE WHERE-STATE
+CHANGE: `punish` now puts the pair on the FLOOR under the hero (C's
+placebc) instead of in the pack -- `Punished` is `you(hero).uball is
+not None` (C's ``uball != 0``), the W_BALL / W_CHAIN bits still mark
+the slots; three tests/test_scroll.py pins re-grounded (C wins).
+Wiring: `core.scrolls.punish` rewrite + `unpunish` (read.c 3066-3078)
+into `_seffect_remove_curse`; `core.step._do_move`'s `drag_ball` /
+`move_bc(0, ...)` (hack.c 2860-2864 / 2976-2977); `core.stairs.goto_level`'s
+`unplacebc` / `placebc` (do.c 1624 / 1820-1821); `core.drop.dropz`'s
+`drop_ball` (do.c 833-834).  `tests/test_ball.py`: 31 pins; 2
+mutations, both CAUGHT.  Ledger: 15 rows OPENED, 1 new token
+(`spot-effects`); the punish rows narrowed to `punishment-ball` and the
+unpunish rows to `utrap-type` -> rows 1761 -> 1776, tokens 427 -> 428.
+Suite: 4279 -> 4310 green + 64 skipped; mypy clean over 380 files.
+
