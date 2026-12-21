@@ -68,6 +68,7 @@ YOU_FIELDS = (
     "twoweap",
     "skills",
     "intrinsics",
+    "ulycn",  # C: u.ulycn (the were-creature wave, were.c 191-237)
 )
 
 

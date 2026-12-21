@@ -510,7 +510,15 @@ def _starting_kit(world: World) -> None:
 # ============================================================
 
 
-def _new_world_demo(rng, width: int, height: int, levels: int, midnight: bool) -> World:
+def _new_world_demo(
+    rng,
+    width: int,
+    height: int,
+    levels: int,
+    midnight: bool,
+    night: bool = False,
+    moonphase: int = 0,
+) -> World:
     """The pinned demo cave (the old new_world body): byte for byte the
     layout every earlier session's tests pin.  All seeded draws are in
     the same order; the midnight flag (the calendar port) and the
@@ -539,6 +547,11 @@ def _new_world_demo(rng, width: int, height: int, levels: int, midnight: bool) -
     # the midnight state (C: midnight()) for mattacku's undead double
     # damage; the caller (main.py) samples the wall clock once per game
     world.midnight = midnight
+    # the night / moon phase pair (C: night(), flags.moonphase) -- the
+    # were-creature gate (core.were.were_change) reads them; sampled
+    # once per game alongside midnight
+    world.night = night
+    world.moonphase = moonphase
 
     world.actors["player"] = _make_hero()
 
@@ -737,7 +750,14 @@ def _generated_level(world: World, map_: Map, rng, lev: int) -> None:
         _cavern_level(world, map_, rng, lev)
 
 
-def _new_world_generated(rng, generator: str, levels: int, midnight: bool) -> World:
+def _new_world_generated(
+    rng,
+    generator: str,
+    levels: int,
+    midnight: bool,
+    night: bool = False,
+    moonphase: int = 0,
+) -> World:
     """The mklev / cavern world (WAVE3.md): a generated level 1 (rooms
     + corridors + doors, or the cavern -- with its stairs and the demo
     fill), the hero ON the down staircase (the C newgame staircase
@@ -753,6 +773,8 @@ def _new_world_generated(rng, generator: str, levels: int, midnight: bool) -> Wo
     world = World(map=blank_map(40, 20))
     world.max_lev = levels
     world.midnight = midnight
+    world.night = night
+    world.moonphase = moonphase
     world.generator = generator
     _generated_level(world, world.map, rng, 1)
     rebuild_stairs(world)
@@ -788,6 +810,8 @@ def new_world(
     levels: int = DEFAULT_DEPTH,
     midnight: bool = False,
     generator: str = DEMO,
+    night: bool = False,
+    moonphase: int = 0,
 ) -> World:
     """The world factory behind the generator switch (WAVE3.md).
 
@@ -817,9 +841,9 @@ def new_world(
             "unknown generator %r (want one of %s)" % (generator, ", ".join(GENERATORS))
         )
     if generator == DEMO:
-        world = _new_world_demo(rng, width, height, levels, midnight)
+        world = _new_world_demo(rng, width, height, levels, midnight, night, moonphase)
     else:
-        world = _new_world_generated(rng, generator, levels, midnight)
+        world = _new_world_generated(rng, generator, levels, midnight, night, moonphase)
     world.generator = generator
     return world
 

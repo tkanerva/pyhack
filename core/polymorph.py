@@ -90,6 +90,7 @@ from .mondata import (
     is_floater,
     is_placeholder,
     is_swimmer,
+    is_were,
     nohands,
     passes_walls,
     perceives,
@@ -661,6 +662,13 @@ def tick_polymorph(world: "World", mon_id: str, rng) -> List[Event]:
     you(mon).polymorph_timer -= 1
     if you(mon).polymorph_timer > 0:
         return []
+    if mon.mdata is not None and is_were(mon.mdata):
+        # C 644-645: a lycanthrope's timer expiry runs you_unwere(FALSE)
+        # (the were-creature wave, core.were); an ordinary polymorph
+        # rehumanizes.
+        from .were import you_unwere
+
+        return you_unwere(world, mon_id, False, rng)
     return rehumanize(world, mon_id, rng)
 
 

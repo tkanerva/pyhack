@@ -86,7 +86,7 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1688), tokens=%d (pinned 426), malformed=%d" % (
+    facts = "rows=%d (pinned 1723), tokens=%d (pinned 427), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -378,7 +378,15 @@ def test_the_ledger_size_is_pinned():
     # `attrib` (touch_of_death's minuhpmax / setuhpmax / adjuhploss,
     # mcast_weaken_you's losestr) and `aggravate` (the AGGRAVATION
     # spell's aggravate() call).
-    assert len(skips) == 1716 and len(tokens) == 427 and bad == [], facts
+    # Wave 199 (the were-creature system: core/were.py, the were.c port)
+    # OPENED SEVEN rows in the new module, all STANDING tokens (so the
+    # TOKEN count stays 427): the howl gate's !Deaf half (`deafness`),
+    # the se_canine_howl Soundeffect (`sound`), the mfrozen / mcanmove
+    # half of the wake (`frozen`), mon_break_armor (`mon-worn-gear`),
+    # possibly_unwield (`unwield-states`), the svc.context.mon_moving
+    # guard (`move-context`) and the onscary gate (`elbereth`).  Rows
+    # 1716 -> 1723.
+    assert len(skips) == 1723 and len(tokens) == 427 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

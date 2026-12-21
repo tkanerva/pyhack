@@ -70,7 +70,7 @@ from .monmove import (
     refill_movement,
     set_mon_lastmove,
 )
-from .monst import AT_WEAP
+from .monst import AT_WEAP, LOW_PM
 from .occupation import run_occupation
 from .pickup import after_hero_move, dolook, doloot, encumber_msg, pickup, use_container
 from .potions import quaff
@@ -84,6 +84,7 @@ from .throw import dofire, dothrow
 from .uhitm import uhitm
 from .rules import (
     apply_damage,
+    is_polymorphed,
     melee_attack,
     process_events,
     regen_hp,
@@ -101,6 +102,7 @@ from .types import (
     TrapType,
     World,
     is_door,
+    you,
 )
 from .vision import m_can_see_u, vision_recalc
 from .weapon import BOLT_LIM
@@ -108,6 +110,7 @@ from .track import settrack
 from .wield import dotwoweapon, dowield, doquiver_core, doswapweapon
 from .worn import can_wear, doddoremarm, dotakeoff, dowear
 from .zap import use_wand
+from .were import were_change, you_were
 
 
 def step(world: World, cmd: Command, rng) -> List[Event]:
@@ -175,6 +178,14 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
     # per-turn ring effects (C: the RIN_* cases of allmain.c) -- the ring
     # half of the upkeep, after the status tick
     events += tick_rings(world, "player", rng)
+    # C: allmain.c 328-330 -- the lycanthropy-change lottery: a hero
+    # whose u.ulycn is set (and who is not polymorphed) has a
+    # 1-in-(80 - 20*night) chance per turn to change (core.were).
+    # DRAW-FREE while u.ulycn is NON_PM (the demo hero), so the pinned
+    # draw streams are untouched.
+    if you(hero).ulycn >= LOW_PM and not is_polymorphed(hero):
+        if rng.randint(1, 80 - (20 if world.night else 0)) == 1:
+            events += you_were(world, "player", rng)
     # per-turn hunger (C: gethungry() from the main loop, once per
     # round -- it runs while fainted / asleep too, that is how a
     # faint deepens into starvation)
@@ -406,6 +417,11 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             continue
         if not world.hero.alive:
             break
+        # C: m_calcdistress's were_change(mtmp) (mon.c 1198) -- the
+        # were-creature's moon-gated form change, once a turn for every
+        # monster.  DRAW-FREE for a non-were (were.c 11-12's early
+        # return: no demo monster is a were-creature).
+        events += were_change(world, mon_id, rng, mon_moving=True)
         # per-turn ring effects (uniform for monsters, PLAN-ARMOR.md
         # decision 1; a no-op for the ring-less demo monsters)
         events += tick_rings(world, mon_id, rng)

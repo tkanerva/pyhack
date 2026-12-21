@@ -14,6 +14,32 @@ still bind.
 ## 2. Status
 
 
+**Wave 199 (THE WERE-CREATURE SYSTEM -- `core/were.py`, the were.c
+port): LANDED.**  `core/were.py` (NEW): the 8 were.c functions --
+`counter_were` 47-66 / `were_beastie` 69-93 (pure tables),
+`were_change` 8-45 (the moon gate: `rn2(night ? (full ? 3 : 30) :
+(full ? 10 : 50))` in the human form, `rn2(30)` in the beast, the
+canine-howl line + `wake_nearto` 4*4), `new_were` 95-138 (the form
+swap, the wake, the quarter heal, the dead `onscary` flee arm),
+`were_summon` 141-189 (`rnd(5)` tries, the three family rolls, a
+`WereSummon(total, visible, generic)` NamedTuple for C's out-params),
+`you_were` 191-210 / `you_unwere` 212-228 (the `confirm` parameter is
+C's `paranoid_query` answer; `you_were_question` /
+`you_unwere_question` carry the prompt text) and `set_ulycn` 231-237.
+State: `You.ulycn` (both YOU_FIELDS tripwires) + the World fields
+`night` / `moonphase` / `were_changes`; `main.py` + `ui/web/server.py`
+sample `calendar.night()` / `phase_of_the_moon()` once per game.
+Wiring: `core/step.py`'s monster loop runs `were_change` (C:
+m_calcdistress mon.c 1198 -- DRAW-FREE for a non-were) and the hero
+block runs the lycanthropy lottery (C: allmain.c 328-330);
+`core/polymorph.tick_polymorph` routes a were-form expiry to
+`you_unwere(FALSE)` (C: timeout.c 644-645).  `tests/test_were.py`:
+35 pins; 3 mutations, 3 caught.  Ledger: 7 rows opened in core/were.py
+(all standing tokens: deafness / sound / frozen / mon-worn-gear /
+unwield-states / move-context / elbereth) -> rows 1716 -> 1723, tokens
+427 (no new token, no retirement).  Suite: 4132 -> 4167 green + 64
+skipped.
+
 **Wave 198 (THE MONSTER SPELLCASTING PORT -- `core/mcastu.py` + the
 mhitu AT_MAGC arm): LANDED.**  `core/mcastu.py` (NEW): the
 `include/mcastu.h` tables (`MCastSpell` numbering, `MCAST_DATA`
@@ -40,47 +66,13 @@ ledger rows) -- `mcast_insects`, `mcast_weaken_you`,
 aggravate / rndcurse arms and the `flashburn` / `destroy_items`
 tails.
 
-**Wave 197 (THE MEDUSA LEVEL'S LEADERBOARD STATUES -- `core/topten.py`
-+ `mkobj.mk_tt_object` + `fixup_special`'s medusa arm): LANDED.**
-`core/topten.py` (NEW: `classmon` -- topten.c 1355-1375, C's
-`!strncmp(plch, filecode, ROLESZ)` + the "E" arm + the impossible()
-fallback; `get_rnd_toptenentry` 1380-1414 -- the
-`rnd(tt_oname_maxrank=10)` draw, the rank walk, the zero-points stop,
-the rewind; `tt_oname` 1422-1441 -- `set_corpsenm(classmon(plrole))` +
-the gender letter into `spe`); `core/types.py`'s `TopTenEntry` +
-`World.toptens` (the port has NO record file: the scoreboard is a
-World list, EMPTY on a fresh game = C's empty-scoreboard path);
-`core/mkobj.py`'s `mk_tt_object` (mkobj.c 2241-2263: `initialize_it`
-FALSE for a statue, the `tt_oname` call, C's fallback
-`rn1(PM_WIZARD - PM_ARCHEOLOGIST + 1, PM_ARCHEOLOGIST)`);
-`core/splev.py`'s `_medusa_statues` (mkmaze.c 649-685: `map_.rooms[0]`,
-the `rnd(4)` loop with its somex / somey / goodpos gate and the 99-try
-`poly_when_stoned` / `MR_STONE` reroll, the trailing `rn2(2)` pair --
-an mk_tt_object or C's plain `mkcorpstat` -- and its own reroll).
-`tests/test_medusa_statues.py`: 25 new pins (the top-ten readers, the
-mk_tt_object shapes, the MEASURED arm on all four medusa programs, the
-synthetic arm structure).  Suite: 4097 green + 64 skipped (was 4072 +
-64); 7 mutations, 7 caught.  Ledger: rows 1692 -> 1692 (one row closed,
-one `objname` row opened), tokens 427 -> 426 (`leaderboard` retired to
-LANDED_SYSTEMS).
-
-**Wave 196 (`fixup_special`'s level-identity chain + the
-`fix_wall_spines` locale fix): LANDED.**  `core/dungeon.py`'s
-`on_special_proto` + `is_medusa_level` / `is_stronghold` /
-`is_baal_level`; the `gb.bughack` box (`core.splev.BUGHACK`);
-`core.mkmaze.baalz_fixup` (mkmaze.c 474-566); the stronghold graveyard
-flag + the Mine Town `has_town` (`LevelFlags.has_town`, `World.ransacked`);
-**and the C-fidelity fix: `fix_wall_spines`' `locale` is C's
-`[column][row]`** (row-major since Wave 155).  Suite: 4072 green + 64
-skipped.
-
-**Waves 149-196 (PLAN-SPLEV phases 1-9 + the Quest's 65 programs and
-their audits + the per-dungeon fillers + the Val-strt fix + Vlad's
-Tower + the fake tower + the wizard tower + orcus / asmodeus + baalz +
-the swamp lair `juiblex` -- §6 row 11's 14 of 14 -- + the invocation
-level's vibrating square (195) + `fixup_special`'s identity chain
-(196)):** see CHANGES.md's per-wave entries; the level-program
-templates they left are in §3's file list.
+**Waves 149-198 (PLAN-SPLEV phases 1-9 + the Quest's 65 programs and
+their audits + the per-dungeon fillers + Vlad's Tower + the wizard
+tower + the invocation level's vibrating square (195) +
+`fixup_special`'s identity chain (196) + the medusa leaderboard
+statues (197) + the monster spellcasting port (198)):** see
+CHANGES.md's per-wave entries; the level-program templates they left
+are in §3's file list.
 
 ## 3. Files to read first (for the next wave)
 
@@ -850,41 +842,38 @@ the per-wave detail).
 
 ## 5. Next steps
 
-**THE GROUPS 3-8 QUEUE (Wave 198; the user's directive: work the
-PLAN-SKELETON groups 3-8 to C parity).**  Group 8's missing module is
-DONE (Wave 198: `core/mcastu.py`); the rest of the group-by-group
-PLAN-SKELETON gap list, cheapest-first:
+**THE GROUPS 3-8 QUEUE (Wave 199; the user's directive: work the
+PLAN-SKELETON groups 3-8 to C parity).**  Group 8's missing module
+(Wave 198: `core/mcastu.py`) and group 6's `core/were.py` (Wave 199)
+are DONE; the rest of the group-by-group PLAN-SKELETON gap list,
+cheapest-first:
 
-1. **Group 6 -- `core/were.py`** (were.c, 8 fn, 237 C lines):
-   `were_change`, `counter_were`, `were_beastie`, `new_were`,
-   `were_summon`, `you_were`, `you_unwere`, `set_ulycn`.  Needs
-   `You.ulycn` + a moonphase field (`World` has `midnight` but no
-   `moonphase`); `is_were` / `is_human` / `set_mon_data` /
-   `rehumanize` / `polymon` / `set_uasmon` are in the tree; `monflee`,
-   `possibly_unwield`, `makemon`, `tamedog` are in the tree.
-2. **Group 7 -- `core/minion.py`** (minion.c, 14 fn): `ndemon` is
+1. **Group 7 -- `core/minion.py`** (minion.c, 14 fn): `ndemon` is
    already in `makemon.py`; `msummon`, `summon_minion`, `demon_talk`,
    `bribe`, `dprince` / `dlord` / `llord` / `lminion`,
-   `gain/lose_guardian_angel` (needs an `emin` extra).
-3. **Group 6 -- `core/worm.py`** (worm.c, 28 fn): the long-worm
+   `gain/lose_guardian_angel` (needs an `emin` extra).  NOTE: the
+   mhitu `summonmu` STUB (`mhitu.c 955-1030 -- needs summoning`) is
+   waiting on `msummon` -- its were half is `core.were.were_summon`
+   now (Wave 199 landed it cheaply).
+2. **Group 6 -- `core/worm.py`** (worm.c, 28 fn): the long-worm
    segments; the `monmove.py` rows `worm_move` / `worm_nomove` are
    the standing `needs worms` skips.
-4. **Group 7 -- `core/steed.py`** (steed.c, 15 fn) + the `#ride`
+3. **Group 7 -- `core/steed.py`** (steed.c, 15 fn) + the `#ride`
    command; 23 `needs steed` rows wait on it (the `u.usteed` state).
-5. **Group 5 -- `ball.c` (21 fn) + `explode.c` residue**: the
+4. **Group 5 -- `ball.c` (21 fn) + `explode.c` residue**: the
    punishment ball / chain (`needs ball-chain` / `punishment-ball`);
    `explode_fire` / `explode_monster` / `mon_explodes` already live in
    `core/scrolls.py`.
-6. **Group 4 -- the hero teleport half of `teleport.c`** (`tele` /
+5. **Group 4 -- the hero teleport half of `teleport.c`** (`tele` /
    `dotele` / `level_tele`; `core/teleport.py` is the monster
    `rloc` / `mnexto` subset) and `core/getpos.py` (22 fn -- the
    coordinate prompt; many `needs getpos` rows).
-7. **Group 3 -- `core/attrib.py` (34 fn) / `u_init.c` (17) /
+6. **Group 3 -- `core/attrib.py` (34 fn) / `u_init.c` (17) /
    `botl.c` (77)**: the attribute-exercise system (23 `needs
-   exercise` rows + the new `needs attrib` rows from Wave 198);
+   exercise` rows + the `needs attrib` rows from Waves 198-199);
    `experience.newhp` is already there.  `botl.c` is the status-line
    data model (the console draws it today).
-8. **The deferred mcastu arms** (core/mcastu.py's own ledger rows):
+7. **The deferred mcastu arms** (core/mcastu.py's own ledger rows):
    `mcast_insects` (`needs monster-spawn`), `mcast_weaken_you`
    (`needs attrib`), `mcast_disappear` / the message arms (`needs
    invisibility`), `mcast_summon_mons` (`needs summoning`),

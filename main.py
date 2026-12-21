@@ -13,7 +13,7 @@ import sys
 from typing import List, Union
 
 from core import GameOverEvent, ListCommand, MessageEvent, step
-from core.calendar import getnow, midnight
+from core.calendar import getnow, midnight, night, phase_of_the_moon
 from core.rnd import Rng
 from core.worldgen import CAVERN, DEFAULT_DEPTH, DEMO, MKLEV, new_world
 from ui import inventory_lines, read_command, render
@@ -73,8 +73,17 @@ def main() -> None:
     rng = make_rng(generator)
     # the wall clock enters the game exactly here (C: midnight() /
     # ubirthday); World.midnight and World.birth stay fixed for the
-    # whole game (deterministic step)
-    world = new_world(rng, midnight=midnight(), generator=generator, levels=depth)
+    # whole game (deterministic step).  The night / moon-phase pair
+    # (C: night(), flags.moonphase) is sampled the same way -- the
+    # were-creature moon gate (core.were.were_change) reads it
+    world = new_world(
+        rng,
+        midnight=midnight(),
+        generator=generator,
+        levels=depth,
+        night=night(),
+        moonphase=phase_of_the_moon(),
+    )
     world.birth = getnow()
     log: List[str] = []
 

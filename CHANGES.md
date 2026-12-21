@@ -5,6 +5,68 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 199: the were-creature system -- `core/were.py` (the were.c port) (4167 green + 64 skipped)
+
+**Why:** PLAN-SKELETON.md's group 6 ("Monster system") had no `were`
+module: a were-creature never changed form, never called its horde,
+and the hero could not catch or cure lycanthropy (there was no
+`u.ulycn` at all).  This wave ports were.c whole (8 functions) and
+wires the three C call paths.
+
+**What landed:**
+
+- **`core/were.py` (NEW)** -- the 8 were.c functions: `counter_were`
+  (47-66) and `were_beastie` (69-93) as pure tables; `were_change`
+  (8-45, the moon gate: `rn2(night ? (full ? 3 : 30) : (full ? 10 : 50))`
+  for a human form, `rn2(30)` for a beast, the howl line + wake_nearto
+  4*4); `new_were` (95-138, the form swap, the wake, the quarter heal,
+  the dead onscary flee arm); `were_summon` (141-189, `rnd(5)` tries
+  with the three family rolls, a `WereSummon(total, visible, generic)`
+  NamedTuple in place of C's out-params); `you_were` (191-210) /
+  `you_unwere` (212-228) (the `confirm` parameter is C's
+  `paranoid_query` answer; `you_were_question` / `you_unwere_question`
+  carry the prompt text) and `set_ulycn` (231-237).
+  The PM anchors are resolved from `PM_NAMES` at import time
+  (PM_WERERAT 91 / PM_HUMAN_WERERAT 261 and the two other families).
+- **State (`core/types.py`)**: `You.ulycn` (C: u.ulycn) and the three
+  World fields `night` / `moonphase` / `were_changes` (C: night(),
+  flags.moonphase, gw.were_changes).  `You.ulycn` is filed in BOTH
+  `conftest.YOU_FIELDS` and `tests/test_monster_shape.py`'s YOU_FIELDS.
+- **The sampling**: `main.py` and `ui/web/server.py` sample
+  `calendar.night()` / `calendar.phase_of_the_moon()` once per game
+  into `new_world(night=, moonphase=)` -- the World.midnight pattern.
+- **The wiring**: `core/step.py`'s monster loop calls `were_change`
+  (C: m_calcdistress, mon.c 1198 -- DRAW-FREE for a non-were, so every
+  pinned demo stream is untouched) and the per-turn hero block runs the
+  lycanthropy lottery (C: allmain.c 328-330, `rn2(80 - 20*night())`);
+  `core/polymorph.tick_polymorph` routes a were-form expiry to
+  `you_unwere(FALSE)` (C: timeout.c 644-645).
+- **`tests/test_were.py`** -- 35 pins: the two tables + the anchor
+  sanity, the moon gate's four (night, moon) boundaries via a
+  recording rng, the protection short-circuit, the beast arm's
+  always-drawn rn2(30), the howl / change lines, new_were's heal /
+  wake / protection, were_summon's family / generic / protection /
+  tame arms, you_were / you_unwere / set_ulycn, and the three wirings.
+- **Ledger:** 7 rows OPENED in core/were.py, all STANDING tokens
+  (`deafness`, `sound`, `frozen`, `mon-worn-gear`, `unwield-states`,
+  `move-context`, `elbereth`): rows 1716 -> 1723, tokens 427 (no new
+  token, no retirement).
+- **Suite:** 4132 -> **4167 passed** + 64 skipped.  mypy / flake8 /
+  black clean.  **Mutation checks: 3 run, 3 caught** -- the night gate's
+  non-full threshold (30 -> 50); the beast arm's `|| Protection`
+  dropped; the wolf family's winter-wolf-cub row dropped.
+
+**Lessons:**
+
+- `conftest.SeqRng.randint(a, b)` is a VERBATIM preset (not reduced
+  modulo b+1) -- the were.py gate adapters call `rng.randint(0, n-1)`,
+  so a preset of 0 is C's `rn2(n) == 0` and a preset of 1 is "nonzero".
+- The step monster loop also spends a `refill_movement` (mcalcmove)
+  draw for a typed monster at the end of the round -- a step-level pin
+  needs one more preset after the gate.
+- A derived `MONS[pm]` is `Optional[PerMonst]` to mypy: the `_mons(pm)`
+  assert helper (the monmove precedent) is the house fix.
+
 ## Wave 198: the monster spellcasting port -- `core/mcastu.py` + the mhitu AT_MAGC arm (4132 green + 64 skipped)
 
 **Why:** PLAN-SKELETON.md's group 8 ("Ranged & spellcasting") had no

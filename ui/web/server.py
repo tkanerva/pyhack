@@ -88,7 +88,7 @@ from typing import Dict, List, Optional, Sequence, Tuple, Type
 from urllib.parse import urlparse
 
 from core import GameOverEvent, MessageEvent, display, invent, step
-from core.calendar import getnow, midnight
+from core.calendar import getnow, midnight, night, phase_of_the_moon
 from core.commands import (
     Command,
     ContainerCommand,
@@ -398,7 +398,12 @@ class Game:
 
         self.rng = make_rng(generator)
         self.world = new_world(
-            self.rng, midnight=midnight(), generator=generator, levels=depth
+            self.rng,
+            midnight=midnight(),
+            generator=generator,
+            levels=depth,
+            night=night(),
+            moonphase=phase_of_the_moon(),
         )
         self.world.birth = getnow()
         self.log: List[str] = []

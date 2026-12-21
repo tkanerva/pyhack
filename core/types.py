@@ -1624,6 +1624,13 @@ class You:
     # potions).  The worn-gear contribution is computed, never stored
     # (core.props.worn_properties / has_property).
     intrinsics: "set[Prop]" = field(default_factory=set)
+    # C: u.ulycn -- the hero's were-beast form index: the ANIMAL-form
+    # PM index lycanthropy turns the hero into (PM_WERERAT /
+    # PM_WEREJACKAL / PM_WEREWOLF), NON_PM (-1) when the hero is not a
+    # lycanthrope.  Written by core.were.set_ulycn (caught / cured);
+    # read by you_were / you_unwere and the step's lycanthropy
+    # lottery (were.c 191-237, Wave 199).
+    ulycn: int = -1
 
 
 @dataclass
@@ -1998,6 +2005,19 @@ class World:
     # game (the deterministic rule); mattacku's undead double damage
     # reads it (C: hitmu)
     midnight: bool = False
+    # the night state (C: night(), calendar.c 214-220): main.py samples
+    # the wall clock once per game alongside midnight (the same rule);
+    # core.were.were_change's moon gate reads it
+    night: bool = False
+    # the moon phase (C: flags.moonphase, calendar.c phase_of_the_moon:
+    # 0 = NEW_MOON .. 4 = FULL_MOON): main.py samples it once at game
+    # start (the midnight pattern); core.were.were_change's gate reads it
+    moonphase: int = 0
+    # C: gw.were_changes -- the "a were-creature changed form" counter
+    # (were.c 19 / 43 / 208).  C's reader is allmain.c 348-351's
+    # set_uasmon refresh; the port calls set_uasmon at the write sites,
+    # so the counter is parity bookkeeping (and a test observable).
+    were_changes: int = 0
     # the game's birth time in epoch seconds (C: ubirthday, the hero's
     # birth time): antholemon() reads % 3 of it for the per-level ant
     # species (same species on a level, different ones between levels
