@@ -30,6 +30,17 @@ const ZOOM = 2;
 
 let atlas = null; // the nhtiles.bmp image, or null while it is missing
 let frame = null; // the last frame from /api/state
+// the '#' sequence being typed (null when no extended command is
+// halfway through; extcmdKey owns it)
+let extcmdBuffer = null;
+// The extended commands (C: do_extcmd, cmd.c 455/1675): the browser
+// reads one keystroke per keydown, so the '#' and the rest of the
+// name arrive one POST at a time and the server never sees the '#kick'
+// token command_for_key looks for.  The client accumulates them here:
+// a '#' starts an extended command, and a known name completes it.
+// C reads the name the same way (every letter typed after the '#'),
+// so typing a letter that starts no name is a refusal there and here.
+const EXTCMD = ["#kick", "#loot", "#talk", "#pray", "#offer", "#teleport"];
 
 // The canvas is created here rather than in index.html: it is the one
 // thing this port is about, and a page with a <canvas> tag would hide
@@ -139,6 +150,14 @@ function line(parent, text) {
 }
 
 function renderStatus() {
+  // C's two tty status lines (botl.c do_statusline1 / do_statusline2,
+  // the same two ui/console.py paints under the map): the server
+  // builds them, the page shows them
+  const statusLines = document.getElementById("statuslines");
+  statusLines.textContent = "";
+  line(statusLines, frame.statusline1);
+  line(statusLines, frame.statusline2);
+
   const hero = frame.hero;
   const parts = [
     "HP " + hero.hp + "/" + hero.max_hp,
@@ -234,7 +253,49 @@ function onKeyDown(event) {
     return; // Shift, F5, ...
   }
   event.preventDefault();
-  sendKey(key).catch(reportError);
+  const toSend = extcmdKey(key);
+  if (toSend === null) {
+    return; // swallowed: the '#' sequence is still being typed
+  }
+  sendKey(toSend).catch(reportError);
+}
+
+// One keydown -> the key (or extended-command token) to POST, or null
+// when the key only feeds the '#' sequence being typed (in which case
+// nothing is sent yet).  C's do_extcmd reads the command name letter by
+// letter after the '#', so the client does the same: '#' alone waits,
+// and the letters that follow build one of EXTCMD -- a '#' or a letter
+// that starts no name abandons the sequence (C's "That is not a known
+// command."), and a completed name goes out as one POST.
+//
+// The '#' sequence is only read while the map is taking commands: at a
+// question every key is the answer (C reads the answer, not a command),
+// so the prompt buttons' own "#loot" / "#kick" keys are never eaten.
+function extcmdKey(key) {
+  if (frame !== null && frame.prompt !== null) {
+    return key;
+  }
+  if (key === "#") {
+    extcmdBuffer = "#";
+    return null;
+  }
+  if (extcmdBuffer !== null && extcmdBuffer !== "") {
+    extcmdBuffer += key;
+    for (const name of EXTCMD) {
+      if (name === extcmdBuffer) {
+        extcmdBuffer = null;
+        return name;
+      }
+      if (name.startsWith(extcmdBuffer)) {
+        return null; // still typing: no command yet
+      }
+    }
+    // a letter that completes no known name (C: extcmd's
+    // "That is not a known command.") -- give up on the sequence
+    extcmdBuffer = null;
+    return key;
+  }
+  return key;
 }
 
 /* ============================================================

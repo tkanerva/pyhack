@@ -319,6 +319,38 @@ def test_the_log_keeps_the_last_ten_lines():
     assert frame["messages"] == [f"line {i}" for i in range(15, 25)]
 
 
+def test_the_two_status_lines_come_from_botl():
+    """C's two tty status lines (botl.c do_statusline1 / do_statusline2
+    -- the same two ui/console.py paints under the map) ride in the
+    frame, so the page can show what the console shows."""
+    from core import botl
+
+    world = _demo_world()
+    frame = server.view(world, [])
+    assert frame["statusline1"] == botl.do_statusline1(world)
+    assert frame["statusline2"] == botl.do_statusline2(world)
+    # the first line is the hero's name and rank, the second the level
+    # and the hitpoints (botl.c 47-250)
+    assert " the " in frame["statusline1"]
+    assert "St:" in frame["statusline1"]
+    assert "HP:" in frame["statusline2"]
+
+
+def test_the_client_types_the_extended_commands_one_key_at_a_time():
+    """The browser reads one keystroke per keydown, so the '#kick' token
+    command_for_key looks for never arrives from the keyboard: game.js
+    accumulates the '#' sequence client-side (EXTCMD / extcmdKey) and
+    POSTs the completed name.  Pinned here because the server side of
+    the token cannot be exercised from the keyboard at all."""
+    script = (server.ASSETS / "game.js").read_text(encoding="utf-8")
+    assert "#kick" in script  # the EXTCMD table knows the names
+    assert "extcmdBuffer" in script  # the sequence being typed
+    assert "extcmdKey" in script  # the accumulator the keydown calls
+    # and the page carries the status lines the frame now sends
+    page = (server.ASSETS / "index.html").read_text(encoding="utf-8")
+    assert 'id="statuslines"' in page
+
+
 # ============================================================
 # Keys -> commands
 # ============================================================
@@ -925,6 +957,8 @@ def test_the_page_and_its_assets_are_served(web):
     status, script = get(web, "/game.js")
     assert status == 200 and b"drawImage" in script
     assert b"renderPrompt" in script
+    assert b"extcmdKey" in script  # the '#' sequence accumulator
+    assert b"statusline1" in script  # the two botl.c status lines
     status, css = get(web, "/style.css")
     assert status == 200 and b"canvas" in css
     assert b"#prompt button" in css

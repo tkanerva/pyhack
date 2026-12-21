@@ -108,6 +108,7 @@ from core.commands import (
     TwoWeaponCommand,
     WaitCommand,
 )
+from core import botl
 from core.hunger import HU_STAT
 from core.items import wielded_of
 from core.types import (
@@ -348,6 +349,13 @@ def view(
         "level": world.lev,
         "max_level": world.max_lev,
         "turn": world.turn,
+        # C's two tty status lines (botl.c do_statusline1 /
+        # do_statusline2 -- the same two ui/console.py paints under the
+        # map): the hero's name, rank and characteristics, then the
+        # level, gold, HP / Pw / AC, Xp, the move counter and the
+        # status conditions
+        "statusline1": botl.do_statusline1(world),
+        "statusline2": botl.do_statusline2(world),
         "hero": {
             "hp": hero.hp,
             "max_hp": hero.max_hp,

@@ -17,6 +17,10 @@
     <header>
       <h1>PyHack <span class="sub">tiles of NetHack 5.0</span></h1>
       <p id="status">loading…</p>
+      <!-- C's two tty status lines (botl.c do_statusline1 /
+           do_statusline2), the same two ui/console.py paints under the
+           map; game.js fills them from every frame -->
+      <ul id="statuslines"></ul>
     </header>
 
     <main>
@@ -51,10 +55,10 @@
       <kbd>Z</kbd> cast, <kbd>Q</kbd> ready, <kbd>c</kbd> close -- each
       asks which item (and the beam ones the direction) with the buttons
       under the map ·
+      the extended commands: type <kbd>#</kbd> then the name --
       <kbd>#</kbd>kick the square one step over (asks the direction),
       <kbd>#</kbd>loot a container, <kbd>#</kbd>talk / <kbd>#</kbd>pray /
-      <kbd>#</kbd>offer the extended commands (type <kbd>#</kbd>, then
-      the name)
+      <kbd>#</kbd>offer (the name completes on the last letter)
     </footer>
 
     <script src="/game.js"></script>

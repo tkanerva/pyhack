@@ -36,8 +36,23 @@ header .sub {
 }
 
 #status {
-  margin: 0 0 0.75rem;
+  margin: 0 0 0.25rem;
   color: var(--accent);
+}
+
+/* C's two tty status lines (botl.c do_statusline1 / do_statusline2):
+   the hero's name / rank / characteristics and the level / gold /
+   HP / Xp / conditions -- game.js fills #statuslines from every frame */
+#statuslines {
+  margin: 0 0 0.75rem;
+  padding-left: 0;
+  list-style: none;
+  color: var(--fg);
+}
+
+#statuslines li {
+  white-space: pre;
+  overflow-x: auto;
 }
 
 main {
