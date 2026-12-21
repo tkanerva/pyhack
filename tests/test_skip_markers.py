@@ -531,7 +531,14 @@ def test_the_ledger_size_is_pinned():
     # `aggravate` retired to LANDED_SYSTEMS and left KNOWN_NEED_TOKENS
     # in the same commit (`cursed-items` still has other rows):
     # 1811 - 2 + 5 = 1814 rows, tokens 430 - 1 = 429.
-    assert len(skips) == 1814 and len(tokens) == 429 and bad == [], facts
+    # Wave 220 (mcast_summon_mons + nasty / pick_nasty) CLOSED the
+    # one `summoning` row (mcastu.c 420-447 -- the MCAST_SUMMON_MONS
+    # arm is live) and OPENED one `rogue-level` row (wizard.c 549-551,
+    # the Is_rogue_level uppercase-symbol re-roll in pick_nasty).
+    # `summoning` retired to LANDED_SYSTEMS and left
+    # KNOWN_NEED_TOKENS in the same commit: 1814 - 1 + 1 = 1814 rows
+    # (net zero), tokens 429 - 1 = 428.
+    assert len(skips) == 1814 and len(tokens) == 428 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

@@ -227,9 +227,15 @@ Also fixed a latent `_highc` mask bug (C's is octal ~040 == 0x20).
 (sit.c 567-638) plus their two dispatch arms.  Two rows closed, five
 sit.c rows opened; `aggravate` retired to LANDED_SYSTEMS: 1811 -> 1814
 rows, 430 -> 429 tokens.  Whole suite 4622 green.  What is left of the
-deferred mcastu arms: `mcast_summon_mons` + `nasty()` / `pick_nasty()`
-(the natural next wave), then `mcast_disappear` (needs `minvis`), the
+deferred mcastu arms: `mcast_disappear` (needs `minvis`), the
 `nomul` arms, `mon_adjust_speed`, and the item-destruction tails.
+
+**Update (Wave 220):** the SUMMON_MONS arm LANDED --
+`core/mcastu.py`'s `NASTIES` table (wizard.c 31-50, 44 entries via
+PM_NAMES), `pick_nasty` (wizard.c 537-581), `nasty` (wizard.c 590-711)
+and `_mcast_summon_mons` (mcastu.c 420-447).  The `summoning` row
+closed, one `rogue-level` row opened (the Is_rogue_level re-roll):
+1814 rows (net zero), 428 tokens.  Whole suite 4637 green.
 
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,

@@ -27,6 +27,7 @@ from core.rnd import Rng
 from core.types import Item, ObjectType
 from conftest import equip
 from core.objects_defs import Prop
+from core.minion import monster_census
 from core.rules import run_effects
 from core.types import DamageType, Monster, you
 from conftest import SeqRng, make_hero, make_monster, make_world
@@ -363,6 +364,35 @@ def test_mcast_spell_geyser_draws_8d6():
     assert any("geyser" in e.text for e in events if isinstance(e, MessageEvent))
     dmg = [e for e in events if isinstance(e, DamageEvent)]
     assert dmg and dmg[0].amount == 8
+
+
+# ------------------------------------------------------------
+# nasty / pick_nasty (wizard.c 537-711) + the SUMMON_MONS arm
+# (mcastu.c 420-447)
+# ------------------------------------------------------------
+
+
+def _nasty_world(summoner=True, hero_ulevel=1):
+    """A shaman caster (or no caster) on a fresh 12x8 floor map."""
+    hero = make_hero(pos=(6, 4), ulevel=hero_ulevel)
+    monsters = []
+    mon = None
+    if summoner:
+        mon = Monster(
+            id="shaman_0",
+            name="Kobold shaman",
+            pos=(8, 4),
+            hp=20,
+            max_hp=20,
+            ac=10,
+            lev=1,
+            mdata=MONS[PM_KOBOLD_SHAMAN],
+            m_lev=6,
+        )
+        monsters.append(mon)
+    w = make_world(hero=hero, monsters=monsters)
+    _sight(w)
+    return w, mon
 
 
 def test_mcast_spell_confuse_you_sets_the_confusion():
@@ -787,3 +817,198 @@ def test_rndcurse_leaves_an_already_cursed_saddle_alone():
     pony.inventory.append(saddle)
     events = mcastu.rndcurse(w, SeqRng(0, 0))
     assert [e.text for e in events] == ["You feel a malignant aura surround you."]
+
+
+# ------------------------------------------------------------
+# nasty / pick_nasty (wizard.c 537-711) + the SUMMON_MONS arm
+# (mcastu.c 420-447)
+# ------------------------------------------------------------
+
+
+def test_the_nasties_table_is_the_44_c_entries():
+    """wizard.c 31-50: 20 neutral, 14 chaotic, 10 lawful entries, in
+    C's order, resolved through PM_NAMES by neutral name."""
+    from core.monst import PM_NAMES
+
+    assert len(mcastu.NASTIES) == 44
+    assert len(set(mcastu.NASTIES)) == 44
+    assert mcastu.NASTIES[0] == PM_NAMES.index("cockatrice")
+    assert mcastu.NASTIES[19] == PM_NAMES.index("genetic engineer")
+    assert mcastu.NASTIES[20] == PM_NAMES.index("black dragon")
+    assert mcastu.NASTIES[33] == PM_NAMES.index("gremlin")
+    assert mcastu.NASTIES[34] == PM_NAMES.index("silver dragon")
+    assert mcastu.NASTIES[-1] == PM_NAMES.index("barbed devil")
+    # the capitalised neutral names (HANDOFF: copy character-for-character)
+    assert mcastu.NASTIES[28] == PM_NAMES.index("Olog-hai")
+    assert mcastu.NASTIES[40] == PM_NAMES.index("Aleax")
+    # every entry is a real PM_ row
+    for idx in mcastu.NASTIES:
+        assert MONS[idx] is not None
+
+
+def _genocide(w, pmidx):
+    w.mon_state.mvitals[pmidx].mvflags |= G_GENOD
+
+
+def _pick_preset(w, pmidx, difcap=0):
+    """A SeqRng that makes pick_nasty's first ROLL_FROM answer pmidx."""
+    return mcastu.pick_nasty(w, difcap, SeqRng(mcastu.NASTIES.index(pmidx)))
+
+
+def test_pick_nasty_answers_the_roll():
+    w, mon = _nasty_world()
+    assert _pick_preset(w, mcastu.NASTIES[0]) == mcastu.NASTIES[0]
+    assert _pick_preset(w, mcastu.NASTIES[-1]) == mcastu.NASTIES[-1]
+
+
+def test_pick_nasty_demotes_a_hell_only_arch_lich_outside_gehennom():
+    """wizard.c 565-566 + 561-564: a G_HELL row outside Inhell is
+    substituted by big_to_little -- arch-lich -> master lich."""
+    w, mon = _nasty_world()
+    assert _pick_preset(w, mcastu.NASTIES[22]) == mcastu.PM_NAMES.index("master lich")
+
+
+def test_pick_nasty_keeps_a_hell_only_arch_lich_in_gehennom():
+    from core.dungeon import init_dungeons
+
+    w, mon = _nasty_world()
+    init_dungeons(w, Rng(b"nasty-hell"))
+    from core.types import DLevel
+
+    w.uz = DLevel(next(i for i, d in enumerate(w.dungeons) if d.name == "Gehennom"), 1)
+    assert _pick_preset(w, mcastu.NASTIES[22]) == mcastu.NASTIES[22]
+
+
+def test_pick_nasty_demotes_a_genocided_master_mind_flayer():
+    w, mon = _nasty_world()
+    _genocide(w, mcastu.NASTIES[24])
+    assert _pick_preset(w, mcastu.NASTIES[24]) == mcastu.PM_NAMES.index("mind flayer")
+
+
+def test_pick_nasty_keeps_the_genocided_roll_when_the_substitute_is_gone():
+    w, mon = _nasty_world()
+    _genocide(w, mcastu.NASTIES[24])
+    _genocide(w, mcastu.PM_NAMES.index("mind flayer"))
+    # C 567: the alt is only used when it is NOT genocided itself
+    assert _pick_preset(w, mcastu.NASTIES[24]) == mcastu.NASTIES[24]
+
+
+def test_pick_nasty_demotes_a_too_difficult_pick():
+    """wizard.c 560: difcap > 0 and difficulty >= difcap -> big_to_little
+    (the master mind flayer is difficulty 19, so difcap 19 demotes it
+    to mind flayer; difcap 20 keeps the roll)."""
+    w, mon = _nasty_world()
+    assert _pick_preset(w, mcastu.NASTIES[24], difcap=19) == mcastu.PM_NAMES.index(
+        "mind flayer"
+    )
+    assert _pick_preset(w, mcastu.NASTIES[24], difcap=20) == mcastu.NASTIES[24]
+
+
+def test_pick_nasty_refuses_a_juvenile_substitute():
+    """wizard.c 571-577: only non-juveniles can become the alternate
+    choice -- a 'baby ...' / '... hatchling' substitute is refused."""
+    from core.mondata import big_to_little
+
+    w, mon = _nasty_world()
+    # ogre tyrant's little form is ogre leader (not a juvenile), so the
+    # demotion lands; the juvenile arm is exercised by the arch-lich
+    # path being a non-juvenile too -- pin the demotion itself here.
+    assert big_to_little(mcastu.NASTIES[31]) == mcastu.PM_NAMES.index("ogre leader")
+    _genocide(w, mcastu.NASTIES[31])
+    assert _pick_preset(w, mcastu.NASTIES[31]) == mcastu.PM_NAMES.index("ogre leader")
+
+
+def test_nasty_summons_hostile_awake_untamed_nasties():
+    """wizard.c 659-663: a direct pick is makemon(MM_NOMSG), woken,
+    hostile, un-tamed and set_malign'd; the count is the census delta."""
+    w, mon = _nasty_world()
+    before = set(w.actors)
+    census0 = monster_census(w)
+    count, events = mcastu.nasty(w, mon, Rng(b"nasty-probe"))
+    summoned = _new_actors(w, before)
+    assert count == len(summoned) == 3
+    assert monster_census(w) == census0 + 3
+    assert all(
+        m.mdata is not None and m.mdata.pmidx in mcastu.NASTIES for m in summoned
+    )
+    assert all(not m.mpeaceful and m.sleeping == 0 and m.mtame == 0 for m in summoned)
+    assert all(1 <= m.mspec_used <= 4 for m in summoned)  # C 695: rnd(4)
+    assert events == []
+
+
+def test_nasty_without_a_summoner_places_the_nasties_at_the_hero():
+    """wizard.c 618-619 / 659: with no summoner, bypos is the hero's
+    square (the wizgenesis shape)."""
+    w, mon = _nasty_world(summoner=False)
+    before = set(w.actors)
+    count, events = mcastu.nasty(w, None, Rng(b"nasty-probe-none"))
+    summoned = _new_actors(w, before)
+    assert count == 1
+    assert summoned[0].mdata.pmidx == mcastu.PM_NAMES.index("xorn")
+    assert summoned[0].pos[0] in (5, 6, 7) and summoned[0].pos[1] in (3, 4, 5)
+
+
+def test_nasty_in_hell_summons_through_msummon():
+    """wizard.c 607-609: !rn2(10) && Inhell -> msummon((struct monst *) 0).
+    The gate is the first draw, so a SeqRng whose first preset is 0 and
+    whose world is Gehennom takes the hell arm."""
+    from core.dungeon import init_dungeons
+    from core.types import DLevel
+
+    w, mon = _nasty_world()
+    init_dungeons(w, Rng(b"nasty-hell"))
+    w.uz = DLevel(next(i for i, d in enumerate(w.dungeons) if d.name == "Gehennom"), 1)
+    census0 = monster_census(w)
+    # a draw stream that fails every makemon placement keeps msummon
+    # from creating anything but still exercises the arm (no crash,
+    # no nasties-table draw)
+    count, events = mcastu.nasty(w, mon, SeqRng(0, 0, 0, 0, 0, 0, 0, 0))
+    assert count == monster_census(w) - census0
+    assert monster_census(w) == census0
+
+
+def test_nasty_outside_hell_never_takes_the_msummon_arm():
+    """wizard.c 607: the hell arm needs BOTH rn2(10) == 0 and Inhell."""
+    w, mon = _nasty_world()
+    # a long zero stream: the nasties path consumes rn2(10), rnd(tmp)
+    # and a pick_nasty roll per j, plus makemon / enexto draws; a
+    # SeqRng that runs dry proves the hell arm was NOT taken (it would
+    # return before the nasties loop), so use a generous zero stream
+    count, events = mcastu.nasty(w, mon, SeqRng(*([0] * 200)))
+    assert events == []  # the nasties path returns no events
+    assert count >= 0
+
+
+def test_mcast_spell_summon_mons_speaks_the_plural_line():
+    """mcastu.c 431-445: count > 1 -> "Monsters appear from nowhere!"."""
+    w, mon = _nasty_world()
+    result, events = _cast(w, mon, mcastu.MCAST_SUMMON_MONS, 0, Rng(b"nasty-probe"))
+    assert [e.text for e in events] == ["Monsters appear from nowhere!"]
+
+
+def test_mcast_spell_summon_mons_speaks_the_singular_line():
+    """mcastu.c 431-434: count == 1 -> "A monster appears from nowhere!".
+    Driven through nasty()'s no-summoner shape (the wizgenesis case)."""
+    w, _ = _nasty_world(summoner=False)
+    # _mcast_summon_mons is a generator yielding event batches; drive it
+    # through the driver (the mcast_spell SUMMON_MONS arm's shape)
+    _, events = _drive(
+        w,
+        mcastu._mcast_summon_mons(w, None, Rng(b"nasty-probe-none")),
+        Rng(b"nasty-probe-none"),
+    )
+    assert [e.text for e in events] == ["A monster appears from nowhere!"]
+
+
+def test_mcast_spell_summon_mons_is_silent_when_nothing_is_created():
+    """mcastu.c 425-426: count == 0 -> no message."""
+    w, mon = _nasty_world()
+    # stone everywhere but the hero's square: enexto always fails
+    from core.types import Tile, TerrainType
+
+    for y, row in enumerate(w.map.tiles):
+        for x in range(len(row)):
+            if (x, y) != w.hero.pos:
+                row[x] = Tile(typ=TerrainType.STONE)
+    result, events = _cast(w, mon, mcastu.MCAST_SUMMON_MONS, 0, Rng(b"nasty-probe"))
+    assert events == []

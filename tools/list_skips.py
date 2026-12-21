@@ -181,6 +181,11 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # `aggravate` row closed, so the token left KNOWN_NEED_TOKENS in
     # the same commit
     "aggravate": "core/mcastu.py (aggravate) + the MCAST_AGGRAVATION arm",
+    # the summon-nasties spell (Wave 220: core.mcastu's NASTIES table
+    # + pick_nasty + nasty + the MCAST_SUMMON_MONS arm): the LAST
+    # `summoning` row closed, so the token left KNOWN_NEED_TOKENS in
+    # the same commit
+    "summoning": "core/mcastu.py (pick_nasty / nasty) + the MCAST_SUMMON_MONS arm",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -254,7 +259,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     special-levels special-rooms special-stock speed-system spell-skill spells splitting
     spot-effects
     stamina stashed-gold statue-trap steed stoning strategy
-    stun summoning swallow swallowed-hero swallowed-monster telekinesis
+    stun swallow swallowed-hero swallowed-monster telekinesis
     teleport teleport-traps throne-loot throw-food thrown-axe thrwmm
     towel-state
     tight-squeeze timers tin-variety tool-state tools+leashes towns

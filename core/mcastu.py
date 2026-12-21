@@ -87,6 +87,8 @@ from .mondata import (
     cvt_adtyp_to_mseenres,
     m_seenres,
 )
+from .mondata import attacktype, big_to_little
+from .monst import MONS, PM_NAMES
 from .monst_defs import (
     AD_CLRC,
     AD_COLD,
@@ -95,6 +97,9 @@ from .monst_defs import (
     AD_SPEL,
     Attack,
     DmgType,
+    G_GENOD,
+    G_HELL,
+    G_NOHELL,
 )
 from .objects_defs import Prop
 from .types import DamageType
@@ -138,6 +143,9 @@ __all__ = [
     "castmu",
     "mcast_spell",
     "buzzmu",
+    "NASTIES",
+    "pick_nasty",
+    "nasty",
 ]
 
 
@@ -441,6 +449,247 @@ def aggravate(world: "World", rng) -> None:
             other.stuck = 0
 
 
+# ------------------------------------------------------------
+# nasty / pick_nasty -- the summon-nasties spell (wizard.c)
+# ------------------------------------------------------------
+
+# C: wizard.c 31-50 -- nasties[]: 20 neutral, 14 chaotic, 10 lawful.
+# The port has PM_ anchors for only 108 of 383 rows, so each entry is
+# resolved through PM_NAMES by its NEUTRAL name (the standing
+# anchor-recipe lesson -- the names are copied character-for-character
+# from wizard.c: "Olog-hai" and "Aleax" are capitalised in the table).
+NASTIES: Tuple[int, ...] = (
+    # neutral
+    PM_NAMES.index("cockatrice"),
+    PM_NAMES.index("ettin"),
+    PM_NAMES.index("stalker"),
+    PM_NAMES.index("minotaur"),
+    PM_NAMES.index("owlbear"),
+    PM_NAMES.index("purple worm"),
+    PM_NAMES.index("xan"),
+    PM_NAMES.index("umber hulk"),
+    PM_NAMES.index("xorn"),
+    PM_NAMES.index("zruty"),
+    PM_NAMES.index("leocrotta"),
+    PM_NAMES.index("baluchitherium"),
+    PM_NAMES.index("carnivorous ape"),
+    PM_NAMES.index("fire elemental"),
+    PM_NAMES.index("jabberwock"),
+    PM_NAMES.index("iron golem"),
+    PM_NAMES.index("ochre jelly"),
+    PM_NAMES.index("green slime"),
+    PM_NAMES.index("displacer beast"),
+    PM_NAMES.index("genetic engineer"),
+    # chaotic
+    PM_NAMES.index("black dragon"),
+    PM_NAMES.index("red dragon"),
+    PM_NAMES.index("arch-lich"),
+    PM_NAMES.index("vampire leader"),
+    PM_NAMES.index("master mind flayer"),
+    PM_NAMES.index("disenchanter"),
+    PM_NAMES.index("winged gargoyle"),
+    PM_NAMES.index("storm giant"),
+    PM_NAMES.index("Olog-hai"),
+    PM_NAMES.index("elf-noble"),
+    PM_NAMES.index("elven monarch"),
+    PM_NAMES.index("ogre tyrant"),
+    PM_NAMES.index("captain"),
+    PM_NAMES.index("gremlin"),
+    # lawful
+    PM_NAMES.index("silver dragon"),
+    PM_NAMES.index("orange dragon"),
+    PM_NAMES.index("green dragon"),
+    PM_NAMES.index("yellow dragon"),
+    PM_NAMES.index("guardian naga"),
+    PM_NAMES.index("fire giant"),
+    PM_NAMES.index("Aleax"),
+    PM_NAMES.index("couatl"),
+    PM_NAMES.index("horned devil"),
+    PM_NAMES.index("barbed devil"),
+)
+
+_PM_ARCH_LICH = PM_NAMES.index("arch-lich")
+_PM_ARCHON = PM_NAMES.index("Archon")
+
+MAXNASTIES = 10  # wizard.c 601: "more than this can be created"
+
+
+def pick_nasty(world: "World", difcap: int, rng) -> int:
+    """C: wizard.c#pick_nasty (537-581) -- one nasties[] entry, with
+    the substitution half (genocided / too difficult / out of place ->
+    ``big_to_little``, unless the substitute is itself genocided or a
+    juvenile).
+
+    The rogue-level re-roll is a named skip: the port has no rogue
+    level (``Is_rogue_level`` is the standing ``rogue-level`` token's
+    gate; ``monsym`` is the row's class display char -- ``defch``).
+
+    SKIP: wizard.c 549-551 — needs rogue-level — the ``Is_rogue_level`` uppercase-symbol re-roll (no rogue level)
+    """
+    from .dungeon import in_hell
+
+    res = NASTIES[_rn2(rng, len(NASTIES))]
+    row = MONS[res]
+    assert row is not None  # every NASTIES entry is a real PM_ row
+    alt = res
+    if (
+        (world.mon_state.mvitals[res].mvflags & G_GENOD) != 0
+        or (difcap > 0 and row.difficulty >= difcap)
+        or (row.geno & (G_NOHELL if in_hell(world) else G_HELL)) != 0
+    ):
+        alt = big_to_little(res)
+    if alt != res and (world.mon_state.mvitals[alt].mvflags & G_GENOD) == 0:
+        alt_row = MONS[alt]
+        assert alt_row is not None
+        mnam = alt_row.pmnames[2]  # C: pmnames[NEUTRAL] (the neutral name)
+        lastspace = mnam.rfind(" ")
+        if not mnam.startswith("baby ") and (
+            lastspace < 0 or mnam[lastspace:] not in (" hatchling", " pup", " cub")
+        ):
+            res = alt
+    return res
+
+
+def nasty(
+    world: "World", summoner: Optional["Monster"], rng
+) -> Tuple[int, List[Event]]:
+    """C: wizard.c#nasty (590-711) -- summon a crowd of nasties.
+
+    Returns ``(count, events)``: the census delta (the count of
+    monsters actually created -- group spawns make the makemon count
+    inadequate) and the event list of the hell arm's ``msummon`` call
+    (the port's msummon returns events, not a count).
+
+    C's draw order, faithfully: the hell arm's ``rn2(10)`` gate, then
+    ``rnd(tmp)`` outer iterations of up to 20 ``j`` iterations, each
+    picking a nasty through ``pick_nasty`` (10 tries, rejecting a
+    too-difficult spellcaster / a demon<->angel clash), the ``enexto``
+    square, ``makemon`` (``MM_NOMSG`` when there is a summoner,
+    ``NO_MM_FLAGS`` without one -- the wizgenesis caller is
+    unported; nasty()'s only live caller is mcast_summon_mons), the
+    substitute arm for a genocided selection, the arch-lich / Archon
+    difficulty cap, and the ``mspec_used`` delay.  The loop breaks when
+    the count hits MAXNASTIES or the new monster's alignment is neutral
+    or matches the caster's (``sgn``).
+
+    Divergences (named, not ledger rows): the port's ``enexto``
+    answers None for "no square" (C's boolean + coord out-param), and
+    the port has no ``mux`` / ``muy`` "spot the summoner thinks she is
+    at" -- ``enexto`` walks from the summoner's own square.  The
+    ``sleeping`` / ``mpeaceful`` / ``mtame`` trio on a direct pick is
+    MASKED (makemon's own MM_ANGRY handling leaves the new monster
+    hostile, awake and untamed -- the mcast_insects reading).  The
+    trio / set_malign touch only the makemon RETURNED head, as in C;
+    group members makemon spawns internally keep their own state.
+
+    """
+    from .dungeon import in_endgame, in_hell
+    from .makemon import NO_MM_FLAGS, makemon, set_malign, unmakemon
+    from .minion import monster_census, msummon
+    from .monst_defs import AT_MAGC, S_ANGEL, S_DEMON
+    from .place import enexto
+    from .types import MmFlags
+
+    census = monster_census(world)
+    if not _rn2(rng, 10) and in_hell(world):
+        events = msummon(world, None if summoner is None else summoner.id, rng)
+        count = monster_census(world) - census
+        return count, events
+
+    count = 0
+    mmflags = MmFlags.NOMSG if summoner is not None else NO_MM_FLAGS
+    if summoner is not None and summoner.mdata is not None:
+        s_cls: int = summoner.mdata.mlet
+        difcap = summoner.mdata.difficulty
+        castalign = sgn(summoner.mdata.maligntyp)
+    else:
+        s_cls = 0  # C: no summoner -> class 0, which matches no S_* gate
+        difcap = 0
+        castalign = 0
+    tmp = world.hero_ulevel // 3 if world.hero_ulevel > 3 else 1
+    for _i in range(_rnd(rng, tmp)):
+        if count >= MAXNASTIES:
+            break
+        for _j in range(20):
+            trylimit = 11  # C: 10 + 1 ("10 tries")
+            makeindex = 0
+            while True:
+                if not trylimit:
+                    # C's `goto nextj` -- the next j iteration
+                    makeindex = -1
+                    break
+                trylimit -= 1
+                makeindex = pick_nasty(world, difcap, rng)
+                prow = MONS[makeindex]
+                assert prow is not None  # pick_nasty answers a NASTIES index
+                m_cls: int = prow.mlet
+                if not (
+                    (
+                        difcap > 0
+                        and prow.difficulty >= difcap
+                        and attacktype(prow, AT_MAGC)
+                    )
+                    or (s_cls == S_DEMON and m_cls == S_ANGEL)
+                    or (s_cls == S_ANGEL and m_cls == S_DEMON)
+                ):
+                    break
+            if makeindex < 0:
+                continue
+            if summoner is not None:
+                bypos = enexto(
+                    world, rng, world.map, world.lev, summoner.pos, MONS[makeindex]
+                )
+                if bypos is None:
+                    continue
+            else:
+                bypos = world.hero.pos
+            mtmp = makemon(world, rng, MONS[makeindex], bypos, mmflags)
+            if mtmp is not None:
+                mtmp.sleeping = 0
+                mtmp.mpeaceful = False
+                mtmp.mtame = 0
+                set_malign(world, mtmp)
+            else:
+                # random monster to substitute for a genocided selection
+                mtmp = makemon(world, rng, None, bypos, mmflags)
+                if mtmp is not None:
+                    m_cls = mtmp.mdata.mlet if mtmp.mdata is not None else 0
+                    if mtmp.mdata is not None and (
+                        (
+                            difcap > 0
+                            and mtmp.mdata.difficulty >= difcap
+                            and _rn2(rng, 3 if in_endgame(world) else 7)
+                            and attacktype(mtmp.mdata, AT_MAGC)
+                        )
+                        or (s_cls == S_DEMON and m_cls == S_ANGEL)
+                        or (s_cls == S_ANGEL and m_cls == S_DEMON)
+                    ):
+                        unmakemon(world, mtmp, NO_MM_FLAGS)
+                        mtmp = None
+            if mtmp is not None:
+                if mtmp.mdata is not None and (
+                    mtmp.mdata.pmidx == _PM_ARCH_LICH or mtmp.mdata.pmidx == _PM_ARCHON
+                ):
+                    archon = MONS[_PM_ARCHON]
+                    arch_lich = MONS[_PM_ARCH_LICH]
+                    assert archon is not None and arch_lich is not None
+                    tmp = min(archon.difficulty, arch_lich.difficulty)
+                    if not difcap or difcap > tmp:
+                        difcap = tmp
+                mtmp.mspec_used = _rnd(rng, 4)
+                count += 1
+                if (
+                    count >= MAXNASTIES
+                    or mtmp.mdata is None
+                    or mtmp.mdata.maligntyp == 0
+                    or sgn(mtmp.mdata.maligntyp) == castalign
+                ):
+                    break
+    if count:
+        count = monster_census(world) - census
+    return count, []
+
+
 def choose_monster_spell(world: "World", mon: "Monster", adtyp: DmgType, rng) -> int:
     """C: mcastu.c#choose_monster_spell (88-123) -- pick a spell.
 
@@ -685,7 +934,6 @@ def mcast_spell(
     machinery is not in the tree are the SKIP rows below (C's
     ``dmg = 0`` arms yield nothing here).
 
-    SKIP: mcastu.c 420-447 — needs summoning — ``mcast_summon_mons`` (nasty() is unported)
     SKIP: mcastu.c 489-501 — needs invisibility — ``mcast_disappear`` (no minvis field)
     SKIP: mcastu.c 852-855 — needs mspeed — ``mon_adjust_speed(mtmp, 1, 0)``
     SKIP: mcastu.c 745-768 — needs movement-multipliers — ``mcast_paralyze``'s nomul(-dmg)
@@ -703,6 +951,7 @@ def mcast_spell(
     elif spellnum == MCAST_CLONE_WIZ:
         dmg = 0
     elif spellnum == MCAST_SUMMON_MONS:
+        yield from _mcast_summon_mons(world, mon, rng)
         dmg = 0
     elif spellnum == MCAST_AGGRAVATION:
         yield [MessageEvent("You feel that monsters are aware of your presence.")]
@@ -1085,6 +1334,27 @@ def rndcurse(world: "World", rng) -> List[Event]:
             else:
                 saddle.bknown = False
     return events
+
+
+def _mcast_summon_mons(world: "World", mon: "Monster", rng):
+    """C: mcastu.c#mcast_summon_mons (420-447) -- the summon-nasties
+    message ladder.
+
+    ``nasty()`` returns the census delta; zero means nothing was
+    created (no message).  C's ``iswiz`` arm (the verbalized
+    "Destroy the thief, my pet%s!" order) is unreachable in the port
+    (no iswiz field -- the CLONE_WIZ precedent, a named divergence).
+    C's Invis / Displaced "at a spot near you" / "by your displaced
+    image" arms fold into the plain "from nowhere!" line (the standing
+    invisibility divergence, the mcast_spell / cursetxt reading).
+    """
+    count, events = nasty(world, mon, rng)
+    yield events
+    if not count:
+        return
+    one = count == 1
+    mappear = "A monster appears" if one else "Monsters appear"
+    yield [MessageEvent(f"{mappear} from nowhere!")]
 
 
 def _mcast_destroy_armor(world: "World", rng):

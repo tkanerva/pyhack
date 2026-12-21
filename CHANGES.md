@@ -5,6 +5,54 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 220: `mcast_summon_mons` + `nasty()` / `pick_nasty()` -- the SUMMON_MONS arm
+
+**What landed:**
+
+- `core/mcastu.py` `NASTIES` (wizard.c 31-50: the 44-entry table, 20
+  neutral / 14 chaotic / 10 lawful, resolved through `PM_NAMES` by
+  neutral name -- the port has PM_ anchors for only 108 of 383 rows;
+  "Olog-hai" and "Aleax" are capitalised in the table).
+- `core/mcastu.py` `pick_nasty(world, difcap, rng)` (wizard.c 537-581):
+  the ROLL_FROM pick, then the substitution half -- genocided / too
+  difficult / out of place (`G_HELL` outside `Inhell`, `G_NOHELL`
+  inside) -> `big_to_little`, unless the substitute is itself
+  genocided or a juvenile ("baby ..." / "... hatchling" / " pup" /
+  " cub").  The `Is_rogue_level` uppercase-symbol re-roll is one new
+  `rogue-level` ledger row (no rogue level in the port).
+- `core/mcastu.py` `nasty(world, summoner, rng)` (wizard.c 590-711):
+  returns `(count, events)` -- the census delta (group spawns make the
+  makemon count inadequate) and the hell arm's `msummon` events.  The
+  `!rn2(10) && Inhell` arm calls `msummon(world, None, rng)`; the main
+  loop is C's `rnd(tmp)` outer / 20-j inner, 10 tries per pick rejecting
+  a too-difficult spellcaster and a demon<->angel clash, `enexto` from
+  the summoner (the port has no `mux`/`muy` -- a named divergence),
+  `makemon` (MM_NOMSG with a summoner), the genocided-substitute arm
+  with the `rn2(3 if In_endgame else 7)` spellcaster cap, the
+  arch-lich/Archon difficulty cap and the `mspec_used = rnd(4)` delay,
+  breaking on MAXNASTIES / neutral / castalign match.
+- `core/mcastu.py` `_mcast_summon_mons(world, mon, rng)` (mcastu.c
+  420-447): the message ladder -- zero is silent, else "A monster
+  appears" / "Monsters appear" + " from nowhere!".  C's `iswiz`
+  "Destroy the thief" arm is unreachable (no iswiz field -- the
+  CLONE_WIZ precedent); the Invis/Displaced "spot near you" arms fold
+  into "from nowhere!" (the standing invisibility divergence).
+- **Ledger**: the one `summoning` row (`mcastu.c 420-447`) CLOSED and
+  one `rogue-level` row OPENED (wizard.c 549-551): rows net zero
+  (1814), `summoning` retired to LANDED_SYSTEMS and left
+  KNOWN_NEED_TOKENS: **1814 rows / 428 tokens**.
+- **Masked facts (recorded):** the census-delta return (dropping it
+  survived -- the seeded run's head count equals its census delta, no
+  group spawn); the sleeping/mpeaceful/mtame trio + set_malign on a
+  direct pick (makemon's own MM_ANGRY handling leaves the new monster
+  hostile, awake and untamed -- the mcast_insects reading; the trio
+  touches only the makemon-returned head, as in C).
+
+**Verification:** whole suite **4637 passed, 64 skipped**; mypy clean
+(4 files); flake8 clean; black re-checked; four mutation checks
+(the HELL/NOHELL flip, the `mspec_used` write, the alignment break --
+caught; the census-delta return -- survived, recorded).
+
 ## Wave 219: `aggravate` + `rndcurse` -- the AGGRAVATION and CURSE_ITEMS arms
 
 **What landed:**

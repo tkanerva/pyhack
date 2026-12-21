@@ -14,6 +14,25 @@ still bind.
 ## 2. Status
 
 
+**Wave 220 (`mcast_summon_mons` + `nasty()` / `pick_nasty()` -- the
+SUMMON_MONS arm): LANDED AND VERIFIED.**  `core/mcastu.py` gained the
+`NASTIES` table (wizard.c 31-50, 44 entries via `PM_NAMES` by neutral
+name), `pick_nasty(world, difcap, rng)` (wizard.c 537-581: the
+genocided / too-difficult / out-of-place `big_to_little` substitution,
+the juvenile refusal), `nasty(world, summoner, rng)` (wizard.c
+590-711: returns `(count, events)` -- the census delta, the
+`!rn2(10) && Inhell` `msummon` arm, the `rnd(tmp)` x 20-j loop with
+10 tries per pick, `enexto` + `makemon(MM_NOMSG)`, the genocided
+substitute arm, the arch-lich/Archon difficulty cap, `mspec_used =
+rnd(4)`) and `_mcast_summon_mons` (mcastu.c 420-447: the "A monster /
+Monsters appear from nowhere!" ladder).  Ledger: the one `summoning`
+row CLOSED, one `rogue-level` row OPENED (wizard.c 549-551);
+**`summoning` retired to LANDED_SYSTEMS -> 1814 rows / 428 tokens**
+(pin + `KNOWN_NEED_TOKENS` updated in the same commit).  Suite
+**4637 passed, 64 skipped**; mypy clean; flake8 clean; black
+re-checked; four mutation checks (three caught; the census-delta
+return survived and is recorded as masked).
+
 **Wave 219 (`aggravate` + `rndcurse` -- the AGGRAVATION and CURSE_ITEMS
 arms of mcastu): LANDED AND VERIFIED.**  `core/mcastu.py` gained
 `aggravate(world, rng)` (wizard.c 493-511: the mstrategy clear, the
@@ -172,54 +191,38 @@ are in §3's file list.
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Waves 218-219 (the first mcastu arms: mcast_insects, aggravate,
-rndcurse) lessons**
+**Wave 220 (mcast_summon_mons + nasty / pick_nasty) lessons**
 
-- **`_highc` had the wrong mask**: C's `highc` masks `~040` -- OCTAL 40
-  = 0x20.  The port used hex `0x40`, so 'a' -> ')' (not 'A') and
-  `makeplural("He")` came out "4hey".  Fixed + pinned.  When a C mask
-  is an octal literal, write `0x20` and say so in the comment.
-- **black vs flake8 E203**: `run_black` re-spaces a complex slice
-  (`a[spot - 3 : spot + 1]`) and flake8 then reports E203 (there is NO
-  repo flake8 config ignoring it).  Fix: bind the bounds to simple
-  names first (`end = start + len(lit)` then `a[start:end]`) -- black
-  leaves a simple-name slice alone.  And `run_commit_python` refuses a
-  file with ANY flake8 hit, so a pre-existing E203 in a file you touch
-  has to be fixed in the same commit (two in hacklib_inflection.py
-  were).
-- **The masked gates of this wave (recorded, not failures)**: (a)
-  mcast_insects' `msleeping = mpeaceful = mtame = 0` trio -- makemon's
-  own `MM_ANGRY` already leaves the beast hostile, awake and untamed;
-  (b) rndcurse's `otmp->cursed` skip -- the port's `curse()` is the
-  flag flip only (C's guards the artifact "resists" line and its
-  curse() side effects).
-- **`_you_hear` (pline.c 436-452) is the first `You_hear` port**:
-  `(Deaf && !Unaware)` is silent, Unaware is "You dream that you
-  hear ...", else "You hear ...".  C's Underwater arm is a named skip.
-  Use it for new "you hear" lines rather than a bare MessageEvent.
-- **`Item.bknown` is a `bool`** (not the C 0/1 int): assigning `1` is
-  a mypy error -- write `True` / `False`.
-- **The port has no telepathy**: mcast_insects' `seecaster` is
-  `canseemon() || the DETECT_MONSTERS prop`; C's `tp_sensemon()`
-  disjunct is dropped (the detect.py / step.py reading) and named in
-  the module docstring.
-- **A "seen caster, unseen monsters" fixture**: `vision_recalc` +
-  `m.viz_clear` all-True (the `_sight` helper) then clear ONE square
-  (`w.vision.could_see[y][x] = 0`); `monster_census(world, True)` is
-  `_canspotmon` = `can_see` of the monster's square, so the census
-  then grows while `_canseemon(caster)` is False.
-- **A new monster fixture whose `kind` is not in conftest's
-  MONSTER_STATS needs explicit `hp / max_hp / ac`** (`make_monster`
-  raises TypeError otherwise).
-- **Retiring a token**: when the LAST row of a token closes, delete it
-  from `KNOWN_NEED_TOKENS`, add a `LANDED_SYSTEMS` entry with a short
-  rationale, and update the pin in `test_the_ledger_size_is_pinned`
-  arithmetically (rows delta = closed - opened; tokens delta from the
-  retirement) -- all in the same commit (Wave 219 retired `aggravate`).
-- **`monster_census` / `has_aggravatables` conventions**: `stuck` is
-  the port's `!mcanmove` stand-in (a `stuck` monster is what
-  aggravate's `!rn2(5)` wake roll clears); `mstrategy` carries the
-  real C `STRAT_*` bits (core.makemon).
+- **The census-delta return is a masked gate in the seeded run**:
+  `nasty`'s `count = monster_census(world) - census` survived
+  dropping -- the seeded summon's head count (3) equals its census
+  delta (no group spawn).  A pin that only asserts `count == len(new
+  actors)` cannot catch it; record it as masked, do not force a
+  group-spawn seed.
+- **The sleeping / mpeaceful / mtame trio + `set_malign` on a direct
+  pick are masked, and they touch only the `makemon`-returned head**
+  (as in C): `makemon` itself calls `set_malign` (makemon.py 1144)
+  and its own MM_ANGRY handling leaves the head hostile / awake /
+  untamed; group members makemon spawns internally keep their own
+  state (a leocrotta group member had `malign == 0` despite the
+  second `set_malign` call).  Do not pin `malign != 0` on all
+  summoned monsters.
+- **`MONS[i]` is typed `PerMonst | None`** -- guard with an `assert`
+  at the first deref (mypy), and use the literal neutral index `2`
+  for `pmnames[NEUTRAL]` (the `NEUTRAL` constant is not exported
+  from `core.monst`).
+- **A mutation restore can silently fail in a parallel call**: the
+  `mspec_used` restore raced a `run_black` and never landed; the
+  next suite run showed the mutation's failure.  Restore and verify
+  with a read-back (`assert t.count(...) == 1`) in the SAME script,
+  never in parallel with another tool call.
+- **`init_dungeons(world, Rng(seed))` + `world.uz = DLevel(dnum, 1)`**
+  is the cheap Gehennom fixture (test_dungeon.py's `_topo` /
+  `_dnum` shape) -- `in_hell(world)` then reads the topology.
+
+**The Waves 218-219 lesson blocks are archived to
+`done/HANDOFF-lessons-218-219.md`** (Wave 220's compaction: the
+waves are DONE -- read CHANGES.md).
 
 **The Wave 217 lesson block is archived to `done/HANDOFF-lessons-217.md`**
 (Wave 219's compaction: the wave is DONE -- read CHANGES.md).
@@ -513,14 +516,12 @@ PLAN-SKELETON gap list, cheapest-first:
    half (the `?` help, the PICK_ONE menu, auto_describe, the hilite
    selection: `menu` / `map-display` rows).
 3. **The deferred mcastu arms** (core/mcastu.py's own ledger rows):
-   `mcast_insects` (`needs monster-spawn`), `mcast_weaken_you`
-   (`needs attrib`), `mcast_disappear` / the message arms (`needs
-   invisibility`), `mcast_summon_mons` (`needs summoning` -- NOTE:
-   `nasty` (wizard.c 591+) is the unported half; `msummon` now
-   exists), `mcast_paralyze` (`needs movement-multipliers`), the
-   `aggravate` / `rndcurse` arms, and the `flashburn` /
-   `destroy_items` / `mon_spell_hits_spot` tails (`needs
-   item-destruction`).
+   `mcast_disappear` / the message arms (`needs invisibility`),
+   `mcast_paralyze` (`needs movement-multipliers`), and the
+   `flashburn` / `destroy_items` / `mon_spell_hits_spot` tails
+   (`needs item-destruction`).  DONE: `mcast_insects` (218),
+   `aggravate` + `rndcurse` (219), `mcast_summon_mons` +
+   `nasty()` / `pick_nasty()` (220).
 
 **The Wave 200-204 follow-up lists are archived to
 `done/HANDOFF-followups-200-204.md`** (Wave 213's compaction) -- the
@@ -631,42 +632,25 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **The suite is GREEN** (Wave 219: **4622 passed, 64 skipped**;
-   mypy 391 files clean; flake8 clean): Waves 212-219 are VERIFIED.
-   Still call `mypy_check__run_pytest` (no paths) first as the cheap
-   gate -- the ledger pin is now **1814 rows / 429 tokens** (Wave 218:
-   one `monster-spawn` row closed, one `hallucination` row opened, no
-   net change; Wave 219: two rows closed, five sit.c rows opened,
-   `aggravate` RETIRED to LANDED_SYSTEMS).  If the pytest tool is ever
-   down again: one probe call is enough (the XPC error answers
-   instantly); mypy / flake8 / black / the Monty sandbox still work.
+0. **The suite is GREEN** (Wave 220: **4637 passed, 64 skipped**;
+   mypy clean; flake8 clean): Waves 212-220 are VERIFIED.  Still call
+   `mypy_check__run_pytest` (no paths) first as the cheap gate -- the
+   ledger pin is now **1814 rows / 428 tokens** (Wave 220: the one
+   `summoning` row closed, one `rogue-level` row opened, rows net
+   zero; `summoning` RETIRED to LANDED_SYSTEMS).  If the pytest tool
+   is ever down again: one probe call is enough (the XPC error
+   answers instantly); mypy / flake8 / black / the Monty sandbox
+   still work.
 1. **Read first:** `done/HANDOFF-tooling.md` (the field guide), this
-   file's §4 lessons (Waves 218-219's block is the latest), and the
-   queue in §3 ("THE GROUPS 3-8 QUEUE").  Group 3 is COMPLETE; group 4
-   is DONE except its window half (the `?` help, the PICK_ONE menu,
+   file's §4 lessons (Wave 220's block is the latest), and the queue
+   in §3 ("THE GROUPS 3-8 QUEUE").  Group 3 is COMPLETE; group 4 is
+   DONE except its window half (the `?` help, the PICK_ONE menu,
    auto_describe, the hilite selection: `menu` / `map-display` rows).
 2. **The wave to do: the rest of the deferred `mcastu` arms** (group
    8; `core/mcastu.py`'s own `SKIP:` rows).  DONE so far: `mcast_insects`
-   (218), `aggravate` + `rndcurse` + their two arms (219).  What is
+   (218), `aggravate` + `rndcurse` + their two arms (219),
+   `mcast_summon_mons` + `nasty()` / `pick_nasty()` (220).  What is
    left, in the cheapest-first order:
-   - **`mcast_summon_mons` (mcastu.c 420-447) + `nasty()` + `pick_nasty()`
-     (wizard.c 537-581 / 591-711)** -- the biggest remaining piece and
-     the natural next wave.  The blockers are GONE: `msummon` (Wave
-     200), `attacktype` (core.mondata), `unmakemon` + `set_malign`
-     (core.makemon), `monster_census` (core.minion), `big_to_little`
-     (core.mondata), `in_hell` / `in_endgame` (core.dungeon), and
-     `Monster.mspec_used` / `mstrategy` already exist; `difficulty` and
-     `maligntyp` are `PerMonst` fields.  The ONE new table is
-     `nasties[]` (wizard.c 31-50, 44 entries): spell them through
-     `PM_NAMES.index("<neutral name>")` -- the port has NO PM_ anchors
-     for most of them (only 108 anchors in monst_defs for 383 rows), so
-     copy the C names character-for-character (system_rules.md 1) and
-     check each against `PM_NAMES`.  C's `iswiz` arm (`verbalize
-     ("Destroy the thief, my pet%s!")`) is unreachable in the port (no
-     iswiz field: the CLONE_WIZ precedent -- name the divergence); the
-     Invis / Displaced "around a spot near you" arms fold into the
-     plain "A monster appears from nowhere!" / "Monsters appear from
-     nowhere!" line (the standing invisibility divergence).
    - `mcast_disappear` (489-501, `needs invisibility`): needs a
      `minvis` field on `Monster` + `mon_set_minvis` + the map_invisible
      tail (display).
