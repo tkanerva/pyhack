@@ -215,6 +215,7 @@ from .place import enexto, enexto_core, enexto_gpflags, goodpos
 from .vision import can_see
 from .types import (
     Edog,
+    Emin,
     Epri,
     Eshk,
     GP_AVOID_MONPOS,
@@ -1090,6 +1091,11 @@ def makemon(
         # C: newedog() -- a zeroed struct; the parentmid is the C
         # clobber-detection field, which the port does not carry yet
         mon.edog = Edog()
+    if mmflags & MmFlags.EMIN:
+        # C: newemin() (minion.c 17-26) -- a zeroed struct whose
+        # parentmid is the owner's id; the caller fills min_align /
+        # renegade (core.minion's msummon / summon_minion / mk_roamer)
+        mon.emin = Emin(parentmid=mon.id)
 
     newmonhp(world, rng, mon, mndx)
 

@@ -2371,4 +2371,41 @@ __all__ = [
     "mon_learns_traps",
     "get_atkdam_type",
     "poly_when_stoned",
+    "msummon_environ",
 ]
+
+
+# C: msummon_environ (mondata.c 1449-1495) -- the "cloud of <what>" a
+# summoned creature is announced in.  The table is keyed by the mons[]
+# index the function resolves (any 'A'-class reads as PM_ANGEL, any
+# 'y'-class as PM_YELLOW_LIGHT); the value is (what, cloud).
+_MSUMMON_ENVIRON = {
+    _pm("Angel"): ("light", "flash"),
+    _pm("yellow light"): ("light", "flash"),
+    _pm("water demon"): ("vapor", "cloud"),
+    _pm("air elemental"): ("vapor", "cloud"),
+    _pm("water elemental"): ("vapor", "cloud"),
+    _pm("fog cloud"): ("vapor", "cloud"),
+    _pm("ice vortex"): ("vapor", "cloud"),
+    _pm("freezing sphere"): ("vapor", "cloud"),
+    _pm("steam vortex"): ("steam", "cloud"),
+    _pm("energy vortex"): ("sparks", "shower"),
+    _pm("shocking sphere"): ("sparks", "shower"),
+    _pm("earth elemental"): ("dust", "cloud"),
+    _pm("dust vortex"): ("dust", "cloud"),
+    _pm("fire elemental"): ("flame", "ball"),
+    _pm("fire vortex"): ("flame", "ball"),
+    _pm("flaming sphere"): ("flame", "ball"),
+}
+
+
+def msummon_environ(mptr: PerMonst) -> "tuple[str, str]":
+    """C: msummon_environ (mondata.c 1449-1495) -- what a summoned
+    creature appears in: returns (what, cloud), C's return value plus
+    the string the out-pointer carries ("cloud" is the default)."""
+    mndx = (
+        _pm("Angel")
+        if mptr.mlet == S_ANGEL
+        else _pm("yellow light") if mptr.mlet == S_LIGHT else monsndx(mptr)
+    )
+    return _MSUMMON_ENVIRON.get(mndx, ("smoke", "cloud"))

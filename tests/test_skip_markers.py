@@ -86,7 +86,7 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1723), tokens=%d (pinned 427), malformed=%d" % (
+    facts = "rows=%d (pinned 1746), tokens=%d (pinned 427), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -386,7 +386,15 @@ def test_the_ledger_size_is_pinned():
     # possibly_unwield (`unwield-states`), the svc.context.mon_moving
     # guard (`move-context`) and the onscary gate (`elbereth`).  Rows
     # 1716 -> 1723.
-    assert len(skips) == 1723 and len(tokens) == 427 and bad == [], facts
+    # Wave 200 (the minion system: core/minion.py, the minion.c port)
+    # CLOSED ONE row -- `mhitu.c 955-1030 -- needs summoning` (the
+    # summonmu STUB is LIVE now: msummon / were_summon / new_were) --
+    # and OPENED 21 in the new core/minion.py plus THREE in core/mhitu.py
+    # (the summonmu gate's cham disjunct -- `polymorph`; the were_summon
+    # report's growl_sound line -- `sound`; its Deaf disjunct --
+    # `deafness`), all STANDING tokens (the TOKEN count stays 427).
+    # Rows 1723 - 1 + 24 = 1746.
+    assert len(skips) == 1746 and len(tokens) == 427 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

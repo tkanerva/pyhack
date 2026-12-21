@@ -87,6 +87,8 @@ MONSTER_FIELDS = [
     "isshk",
     "epri",
     "eshk",
+    "emin",  # the C emin extra (struct emin, mextra.h -- the minion wave)
+    "isminion",  # C: mtmp->isminion (the minion wave)
     "in_shop",
 ]
 

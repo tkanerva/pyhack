@@ -339,6 +339,7 @@ MM_NOTAIL = MmFlags.NOTAIL
 MM_MALE = MmFlags.MALE
 MM_FEMALE = MmFlags.FEMALE
 MM_NOMSG = MmFlags.NOMSG
+MM_EMIN = MmFlags.EMIN
 MM_IGNORELAVA = MmFlags.IGNORELAVA
 
 NO_MINVENT = MmFlags.NO_MINVENT
@@ -1402,6 +1403,25 @@ class Epri:
 
 
 @dataclass
+class Emin:
+    """The minion extra (C: struct emin, mextra.h 110-118).
+
+    Allocated by makemon()'s MM_EMIN (the C newemin() half of
+    core.minion), and by the default-emin arm of a randomly generated
+    angel / cleric; every other monster has ``Monster.emin`` None.
+    ``min_align`` is the minion's alignment +-1, 0 (see
+    core.minion.mon_aligntyp); ``parentmid`` is the owner's monster id
+    (C's newemin seed, a clobber-detection field the port records and
+    does not read); ``renegade`` is a minion that is hostile although
+    it shares the hero's alignment (the demon_talk / msummon flag).
+    """
+
+    min_align: int = A_NEUTRAL  # the minion's alignment
+    parentmid: str = ""  # C: emin.parentmid -- the owner's monster id
+    renegade: bool = False  # same alignment, but not peaceful
+
+
+@dataclass
 class BillEntry:
     """One line of a shopkeeper's bill (C: struct bill_x, mextra.h).
 
@@ -1848,6 +1868,17 @@ class Monster:
     # are set together by shkinit (C does the same: makemon only
     # allocates, shkinit() decides).
     eshk: Optional[Eshk] = None
+    # the minion extra (C: mextra->emin via newemin, core.minion):
+    # allocated by makemon()'s MM_EMIN, and by the default-emin arm that
+    # gives a random angel / cleric its own extra; set by core.minion's
+    # msummon / summon_minion / mk_roamer.  None for every non-minion.
+    emin: Optional[Emin] = None
+    # C: struct monst's isminion boolean -- the monster is a minion (a
+    # god-sent angel, a roaming cleric, an angel summoned by msummon).
+    # Written by core.minion (newemin's callers) and cleared by
+    # free_emin; read by the "not a minion" checks of the ported
+    # callers (the standing `minions` token's rows).
+    isminion: bool = False
     # the shop room the hero stands in (C: the u.ushops string of shop
     # rooms the hero is in, reduced to ONE int -- the hero occupies one
     # square, hence at most one shop room; PLAN-SPECIAL-ROOMS.md §5.6).

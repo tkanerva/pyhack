@@ -82,8 +82,6 @@ call site -- the C API surface stays visible):
 - ``gazemu`` -- gazes (needs LOS, stone resistance, polymorph);
 - ``doseduce`` / ``mayberem`` -- seduction (needs equipment, money,
   alignment);
-- ``summonmu`` -- demon / were-creature summoning (needs ``msummon`` /
-  ``were_summon``, night, Inhell);
 - ``mon_avoiding_this_attack`` / ``ranged_attk_available`` -- ranged
   attack availability (needs the ``m_seenres`` bookkeeping; PLAN-BREATH
   phase E's step arm uses the pure ``mondata.ranged_attk`` as its
@@ -124,7 +122,6 @@ the C clone and `nethack_index/symbols/mhitu.json`):
   SKIP: mhitu.c 447-463 — needs los-vision — calc_mattacku_vars' foundyou / youseeit / ranged halves (the port keeps the range2 test)
   SKIP: mhitu.c 873-877 — needs multi — nomul(0), C's "breamu takes care of displacement"
   SKIP: mhitu.c 878-881 — needs multi — nomul(0), C's "spitmu takes care of displacement"
-  SKIP: mhitu.c 955-1030 — needs summoning — summonmu (the STUB: msummon / were_summon, night, Inhell)
   SKIP: mhitu.c 1032-1043 — needs disease-state — diseasemu (the diseasem / Disease_chk bookkeeping)
   SKIP: mhitu.c 1046-1085 — needs grease-state — u_slip_free's live call site (the port exists; no demo monster hugs / wraps / drains yet)
   SKIP: mhitu.c 1088-1137 — needs protection-source — magic_negation's generic +1 protection increment (no prop-system Protection source beyond the guarding amulet)
@@ -151,7 +148,7 @@ from typing import Generator, List, Optional, Tuple
 
 from .events import DamageEvent, Event, MessageEvent, StatusEvent
 from .hacklib import can_see, distmin, is_hallucinating, is_stuck
-from .mondata import is_animal, is_undead
+from .mondata import is_animal, is_demon, is_undead, is_were
 from .monst import (
     AD_ACID,
     AD_BLND,
@@ -611,6 +608,23 @@ def mattacku(
     if tmp <= 0:
         tmp = 1
 
+    # C 726-741: a demon or a were-creature may summon help before it
+    # swings (only when not cancelled and not at range).  summonmu is a
+    # plain producer -- it calls makemon (a world mutation) and answers
+    # its messages -- so its batch rides the next yield.
+    # SKIP: mhitu.c 729 — needs polymorph — the mtmp->cham == NON_PM disjunct (no cham field)
+    if not mon.mcan and not range2 and (is_demon(mdat) or is_were(mdat)):
+        already_fleeing = mon.mflee != 0
+        summon_events = summonmu(world, mon, True, rng)
+        if summon_events:
+            yield summon_events
+        # a were-creature might have changed to beast form and become
+        # afraid (C 734-739): the attack round is over
+        if mon.mflee and not already_fleeing:
+            return
+        if mon.mdata is not None:
+            mdat = mon.mdata
+
     prev = [M_ATTK_MISS] * NATTK
     # C stops the attack loop once the hero is down (mhitu.c 768-930 has
     # no "hero died" test because mdamageu() never returns).  The driver
@@ -808,11 +822,90 @@ def mayberem(mon: Monster, hero: Monster, item, what: str) -> None:
     raise NotImplementedError("mayberem: seduction is not ported yet")
 
 
-def summonmu(mon: Monster, youseeit: bool, rng) -> List[Event]:
-    """STUB (C: summonmu): a demon or were-creature calls for help.
-    Needs ``msummon`` / ``were_summon``, night and Inhell -- the mon.c
-    port."""
-    raise NotImplementedError("summonmu: summoning is not ported yet")
+def summonmu(world: World, mon: Monster, youseeit: bool, rng) -> List[Event]:
+    """C: summonmu (mhitu.c 955-1030) -- a demon or were-creature calls
+    for help against the hero.
+
+    A demon has a 1-in-16 chance (1-in-10 in Gehennom) of msummon
+    (core.minion; the balrog and the amorous demon never call).  A
+    were-creature re-runs the moon gate by hand (new_were, core.were --
+    Protection_from_shape_changers blocks only the human -> beast
+    direction) and then has a 1-in-10 chance of a were_summon horde.
+
+    The caller (mattacku, C 726-741) has already checked the not-
+    cancelled / not-at-range gates.  ``youseeit`` is C's argument; the
+    port's mattacku passes its assume-sighted stand-in (True).
+    """
+    from .mondata import is_demon, is_human, is_were
+
+    mdat = mon.mdata
+    events: List[Event] = []
+    if mdat is None:
+        return events
+
+    if is_demon(mdat):
+        # C 966-972: a demon's chance to call for help; no such thing as
+        # a demon were creature, so we're done either way
+        from .dungeon import in_hell
+        from .minion import PM_AMOROUS_DEMON, PM_BALROG, msummon
+
+        if mdat.pmidx not in (PM_BALROG, PM_AMOROUS_DEMON):
+            if not _rn2(rng, 10 if in_hell(world) else 16):
+                events += msummon(world, mon.id, rng)
+        return events
+
+    if is_were(mdat):
+        # C 974-985: the moon gate, repeated here for clarity (the same
+        # criteria core.were.were_change uses)
+        from .objects_defs import Prop
+        from .props import has_property
+        from .were import new_were, were_summon
+
+        protected = has_property(world, world.hero, Prop.PROT_FROM_SHAPE_CHANGERS)
+        if is_human(mdat):
+            if not protected and not _rn2(rng, 5 - (2 if world.night else 0)):
+                events += new_were(world, mon.id, rng, mon_moving=True)
+        else:
+            if protected or not _rn2(rng, 30):
+                events += new_were(world, mon.id, rng, mon_moving=True)
+        mdat = mon.mdata
+        if mdat is None:
+            return events
+
+        # C 987-1027: maybe summon compatible critters (not blocked by
+        # Protection_from_shape_changers)
+        if not _rn2(rng, 10):
+            from .hacklib_inflection import an, makeplural
+
+            genericwere = "creature"
+            if youseeit:
+                events.append(MessageEvent(f"the {mon.name} summons help!"))
+            got = were_summon(world, mdat, False, rng)
+            numhelp, numseen = got.total, got.visible
+            genericwere = got.generic
+            if youseeit:
+                if numhelp > 0:
+                    if numseen == 0:
+                        events.append(MessageEvent("You feel hemmed in."))
+                else:
+                    events.append(MessageEvent("But none comes."))
+            else:
+                # SKIP: mhitu.c 1007-1010 — needs sound — the !Deaf growl_sound line (no sound library)
+                # SKIP: mhitu.c 1007-1010 — needs deafness — the Deaf from_nowhere disjunct
+                from_nowhere = ""
+                if numhelp > 0:
+                    if numseen < 1:
+                        events.append(MessageEvent("You feel hemmed in."))
+                    else:
+                        if numseen == 1:
+                            buf = f"{an(genericwere)} appears"
+                        else:
+                            buf = f"{makeplural(genericwere)} appear"
+                        events.append(
+                            MessageEvent(f"{buf[:1].upper()}{buf[1:]}{from_nowhere}!")
+                        )
+        return events
+    return events
 
 
 def u_slip_free(
