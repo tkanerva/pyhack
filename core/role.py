@@ -142,6 +142,7 @@ from .monst_defs import (
 from .objects import O
 
 if TYPE_CHECKING:  # pragma: no cover
+    from .monst_defs import PerMonst
     from .types import Monster, World
 
 # ------------------------------------------------------------
@@ -447,6 +448,7 @@ PM_MONK = _pm("monk")
 PM_NALZOK = _pm("Nalzok")
 PM_NEANDERTHAL = _pm("neanderthal")
 PM_NEFERET_THE_GREEN = _pm("Neferet the Green")
+PM_NINJA = _pm("ninja")
 PM_NORN = _pm("Norn")
 PM_OCHRE_JELLY = _pm("ochre jelly")
 PM_OGRE = _pm("ogre")
@@ -2234,6 +2236,14 @@ def race_if(world: World, mnum: int) -> bool:
     return RACES[world.hero_race].mnum == mnum
 
 
+def your_race(world: World, ptr: "PerMonst") -> bool:
+    """C: mondata.h 102 -- ``your_race(ptr)``: is this monster row one
+    of the hero's own race?  The macro is the race record's
+    ``selfmask`` against the row's ``mflags2`` (MH_* are the M2_* bits,
+    core.monst_defs)."""
+    return bool(ptr.mflags2 & RACES[world.hero_race].selfmask)
+
+
 __all__ = [
     "NUM_ROLES",
     "NUM_RACES",
@@ -2277,6 +2287,7 @@ __all__ = [
     "PL_CSIZ",
     "ROLE_WIZARD",
     "RACE_HUMAN",
+    "your_race",
     "RoleName",
     "RoleAdvance",
     "Role",

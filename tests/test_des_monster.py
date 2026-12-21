@@ -19,6 +19,7 @@ from core.mondata import name_to_monplus, title_to_mon
 from core.monst import FEMALE, MONS, NEUTRAL, PM_NAMES, def_char_to_monclass
 from core.monst_defs import S_DRAGON, S_GIANT
 from core.objects import OBJECTS, O, ObjClass, def_char_to_objclass
+from core.role import PM_DWARF, PM_ELF, ROLES
 
 
 class _ZeroRng:
@@ -110,6 +111,52 @@ def test_monster_class_glyph_draws_a_species_of_the_class():
     mon2 = D.monster(d, class_="H", x=5, y=2)
     assert mon2 is not None and mon2.mdata is not None
     assert int(mon2.mdata.mlet) == int(S_GIANT)
+
+
+class _RollRng(_ZeroRng):
+    """_ZeroRng, but rn2(3) answers 1 (the In_mines re-roll fires)."""
+
+    def rn2(self, x):
+        return 1 if x == 3 else 0
+
+
+def _race_index(mnum):
+    return next(i for i, r in enumerate(ROLES) if r.mnum == mnum)
+
+
+def test_monster_in_the_mines_rerolls_your_own_race():
+    """C sp_lev.c 1959-1961: In_mines && your_race(pm) &&
+    (Race_if(PM_DWARF) || Race_if(PM_GNOME)) && rn2(3) clears the
+    species (a random monster instead).  The control: the same dwarf
+    hero OUTSIDE the mines, and a non-dwarf hero inside them, both
+    keep the dwarf."""
+    # the control: a dwarf hero, not in the mines
+    w = make_world(map=make_map(12, 8))
+    w.hero_race = _race_index(PM_DWARF)
+    d = D.Des(world=w, map=w.map, rng=_RollRng())
+    mon = D.monster(d, id="dwarf", x=3, y=2)
+    assert mon is not None and mon.mnum == PM_DWARF
+    # a dwarf hero IN the mines, rn2(3) == 0: still a dwarf
+    w = make_world(map=make_map(12, 8))
+    w.hero_race = _race_index(PM_DWARF)
+    w.mines_dnum = w.uz.dnum
+    d = D.Des(world=w, map=w.map, rng=_ZeroRng())
+    mon = D.monster(d, id="dwarf", x=3, y=2)
+    assert mon is not None and mon.mnum == PM_DWARF
+    # ...rn2(3) == 1: the species is cleared and a random monster comes
+    w = make_world(map=make_map(12, 8))
+    w.hero_race = _race_index(PM_DWARF)
+    w.mines_dnum = w.uz.dnum
+    d = D.Des(world=w, map=w.map, rng=_RollRng())
+    mon = D.monster(d, id="dwarf", x=3, y=2)
+    assert mon is None or mon.mnum != PM_DWARF
+    # an ELF hero in the mines: your_race fails, so the dwarf stays
+    w = make_world(map=make_map(12, 8))
+    w.hero_race = _race_index(PM_ELF)
+    w.mines_dnum = w.uz.dnum
+    d = D.Des(world=w, map=w.map, rng=_RollRng())
+    mon = D.monster(d, id="dwarf", x=3, y=2)
+    assert mon is not None and mon.mnum == PM_DWARF
 
 
 def test_monster_rejects_an_unknown_id_with_cs_message():

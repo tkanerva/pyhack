@@ -107,7 +107,7 @@ def test_the_ledger_size_is_pinned():
     # 37 rows OPENED, all in core/teleport.py, one NEW token (`spells`,
     # the dotele teleport-away spell arm) and 36 with standing tokens:
     # 1776 -> 1813 rows, 428 -> 429 tokens.
-    facts = "rows=%d (pinned 1834), tokens=%d (pinned 430), malformed=%d" % (
+    facts = "rows=%d (pinned 1817), tokens=%d (pinned 430), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -495,7 +495,21 @@ def test_the_ledger_size_is_pinned():
     # prop-system's FROM_* source bits, postadjabil needs the display
     # layer's see_monsters (map-display).  No token moved (roles still
     # has 25 rows): 1834 -> 1831 rows, tokens 430.
-    assert len(skips) == 1831 and len(tokens) == 430 and bad == [], facts
+    # Wave 214 (the `roles` sweep, part 1 -- the volley bonus): CLOSED
+    # TWELVE `roles` rows -- core/throw.py's seven docstring rows
+    # (dothrow.c 38-83 multishot_class_bonus, 170-172 the weakmultishot
+    # role terms, 190 the class-bonus call, 193-214 the race-bow
+    # switch, 230 the gnome crossbow threshold, 2131-2133 the
+    # orc-vs-elf +1, 2230-2237 the elf / samurai bow) plus the three
+    # `# SKIP:` code comments that duplicated three of them, and
+    # core/mthrowu.py's two (mthrowu.c 241 the class-bonus call,
+    # 244-250 the racial +1).  No token moved (roles still has 14
+    # rows): 1831 -> 1819 rows, tokens 430.
+    # ...core/lock.py's one `lock.c 634` row (the Role_if(PM_ROGUE)
+    # chance bonus is live) and core/des.py's one sp_lev.c 1959-1961
+    # row (the In_mines your_race re-roll is live): 1819 -> 1817 rows,
+    # tokens 430.
+    assert len(skips) == 1817 and len(tokens) == 430 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

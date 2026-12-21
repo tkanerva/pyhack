@@ -14,6 +14,26 @@ still bind.
 ## 2. Status
 
 
+**Wave 214 (THE `roles` SWEEP, PART 1 -- the volley bonus): LANDED,
+UNVERIFIED -- the pytest tool was DOWN again this session.**
+`core/throw.py` gained C's `multishot_class_bonus` (dothrow.c 38-83),
+the whole weakmultishot term (Wizard / Cleric / Healer-off-the-knife /
+Tourist-off-the-dart + DEX), the race-bow switch (193-214), the gnome
+crossbow-strength threshold (230), the thitmonst orc-vs-elf +1
+(2131-2133) and the elf / samurai bow training (2230-2237);
+`core/mthrowu.py`'s `monmulti` the class + racial bonus (241-250);
+`core/role.py` the `your_race` macro + `PM_NINJA`; `core/lock.py` the
+Rogue chance bonus (634 / 637); `core/des.py` the create_monster
+In_mines re-roll (sp_lev.c 1959-1961).  Ledger: 12 + 2 rows CLOSED ->
+1831 -> **1817 rows**, 430 tokens (`roles` now has 13 rows).
+**THE TEST RE-GROUNDING MATTERS:** the demo hero is a Wizard, and C's
+Wizard weakmultishot term now suppresses the skill ladder -- the
+`_skilled` helper in tests/test_throw.py sets the hero's role to a
+non-weak role (Valkyrie); every other `roles` user is rogu/cleric-gated
+so the Wizard demo is unchanged.  **RUN THE SUITE FIRST next session**
+(`mypy_check__run_pytest`, no paths): Waves 212, 213 AND 214 are all
+unverified.
+
 **Wave 213 (THE INNATE ABILITIES -- attrib.c's role/race tables +
 `adjabil`): LANDED, UNVERIFIED -- the pytest tool was DOWN again this
 session.**  `core/attrib.py` gained the `Innate` row type, the 18 C
@@ -150,6 +170,38 @@ are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 214 (the `roles` sweep, part 1) lessons**
+
+- **The demo hero is a Wizard, and C's weakmultishot term is a ROLE
+  read** (dothrow.c 170-172): landing `Role_if(PM_WIZARD)` in
+  `_multishot` suppressed the skill ladder for EVERY existing volley
+  pin.  The re-grounding is the `_skilled` helper in tests/test_throw.py
+  setting `world.hero_role` to a role outside C's weakmultishot list
+  (Valkyrie, also C's default 0 in `multishot_class_bonus`).  Before
+  wiring any `Role_if(...)` on a shared demo path, ask what the demo
+  hero (a Wizard) does.
+- **`Role_if` / `Race_if` are `role_if(world, mnum)` / `race_if(world,
+  mnum)`** (core.role); `your_race(ptr)` is now `your_race(world, ptr)`
+  (the race record's `selfmask` against the row's `mflags2`; MH_* ARE
+  the M2_* bits).  `ROLES[world.hero_role].mnum` is C's `Role_switch`.
+- **The port's `oc_skill` is `OBJECTS[otyp].subtyp`** (negative for
+  ammo: `-P_BOW` etc.); `weapon.weapon_type()` returns the positive
+  skill.  C's `skill != P_KNIFE` / `skill != -P_DART` reads the RAW
+  subtyp.
+- **`is_ammo` is the `-P_CROSSBOW .. -P_BOW` subtyp band** (weapon.c):
+  darts / shurikens are NOT ammo (they pass the non-ammo weapon gate),
+  sling stones / gems are (`-P_SLING`, GEM_CLASS).
+- **a thitmonst to-hit pin measures the SCORE, not a lucky die**:
+  `_hit_boundary` in tests/test_throw.py sweeps die 1..20 and returns
+  the largest die that lands the blow (C's `tmp >= dieroll`), so a
+  +1 / +2 modifier is pinned without re-deriving the whole arithmetic.
+  `_DieRng` answers the to-hit die first and then the LOW end of every
+  later range.
+- **SeqRng answers presets VERBATIM** (`rnd(1)` can answer 2): the
+  gnome-threshold pin needs the extra-draw arm to consume a preset
+  (`SeqRng(1, 2)`) or the count would not discriminate.
+
 
 **Wave 213 (the innate abilities) lessons**
 
@@ -575,26 +627,33 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **RUN THE SUITE FIRST.**  BOTH Wave 212 and Wave 213 landed WITHOUT
-   a test run: the `mypy_check__run_pytest` tool was down for both
+0. **RUN THE SUITE FIRST.**  Waves 212, 213 AND 214 all landed WITHOUT
+   a test run: the `mypy_check__run_pytest` tool was down for three
    sessions ("XPC connection error: Connection invalid ... container
    system start" on every call).  Call it with no paths
-   (`project_root="pyhack"`) before anything else.  If a Wave-213
-   assert fails, suspect `core/attrib.py`'s innate block (the tables /
-   `role_abil` / `check_innate_abil` / `adjabil`), the two
-   `core/experience.py` call sites, or the ledger pin in
-   `tests/test_skip_markers.py` (now **1831 rows / 430 tokens**).  If a
-   Wave-212 assert fails, suspect `ui/prompts.py`'s `#ride` rows (`ask`
-   / `_direction_answer`), the console's `#ride` parse,
-   `core.monmove.mmove`'s tengu gate, `core.minion.demon_talk`'s gate
-   and `core.polymorph.newcham`'s steed arm.
+   (`project_root="pyhack"`) before anything else.  If a Wave-214
+   assert fails, suspect the throw.py multishot rewrite (now the demo
+   Wizard's weakmultishot term IS live: any volley pin that used
+   `_skilled` must go through the helper, which sets a Valkyrie role),
+   the new `multishot_class_bonus`, the thitmonst to-hit boundary
+   pins (`_hit_boundary`), the monmulti class/racial bonus, the lock
+   Rogue chance (door chance 3*DEX + 30 = 66) and the des In_mines
+   re-roll, or the ledger pin in `tests/test_skip_markers.py` (now
+   **1817 rows / 430 tokens**).  If a Wave-213 assert fails, suspect
+   `core/attrib.py`'s innate block (the tables / `role_abil` /
+   `check_innate_abil` / `adjabil`), the two `core/experience.py` call
+   sites.  If a Wave-212 assert fails, suspect `ui/prompts.py`'s
+   `#ride` rows (`ask` / `_direction_answer`), the console's `#ride`
+   parse, `core.monmove.mmove`'s tengu gate, `core.minion.demon_talk`'s
+   gate and `core.polymorph.newcham`'s steed arm.
 1. **Read first:** `done/HANDOFF-tooling.md` (the field guide), this
-   file's §4 "Wave 213" and "Wave 212" lessons, and the queue in §3
-   ("THE GROUPS 3-8 QUEUE").  Group 3 is COMPLETE; group 4's file home
-   is CLOSED (Wave 211: `core/getpos.py`); the head of the queue is the
-   coordinate question ITSELF.  (Wave 212 closed two group-4/7
+   file's §4 lessons (Wave 213's block is the latest), and the queue in
+   §3 ("THE GROUPS 3-8 QUEUE").  Group 3 is COMPLETE; group 4's file
+   home is CLOSED (Wave 211: `core/getpos.py`); the head of the queue
+   is the coordinate question ITSELF.  (Wave 212 closed two group-4/7
    follow-ups: the `#ride` UI binding and the `tele_restrict` gates;
-   Wave 213 closed attrib.c's innate-ability rows.)
+   Wave 213 closed attrib.c's innate-ability rows; Wave 214 closed the
+   volley-bonus cluster + the lock Rogue bonus + the Mines re-roll.)
 2. **The wave to do: the coordinate question.**  `getpos`'s cursor
    loop as a third `want` in `ui/prompts.py` beside ITEM / DIRECTION /
    THROW, then the six `needs getpos` caller rows.
@@ -659,14 +718,23 @@ in the signature).
      `core.display.CMAP_CHARS` (the port's `showsyms`); the `!` menu
      toggle, the `?` help window and `auto_describe` stay ledger rows
      (open one row each for the loop's own arms at their C spans).
-3. **The rest of the `roles` sweep is still open** (25 rows; Wave 213
-   closed attrib.c's seven): `core/throw.py`'s `multishot_class_bonus`
-   rows (dothrow.c 38-83, 163-230), `core/mthrowu.py`'s 241-250,
-   `core/lock.py`'s 634 Rogue bonus, `core/invent.py`'s three Cleric
-   `bknown` rows, `core/des.py`'s In_mines your_race re-roll, `shk`'s
-   DUNCE_CAP / shirt rows, `splev`'s In_quest graveyard flag, `dungeon`'s
-   x- prefix.  The three attrib rows Wave 213 re-tokenised now wait on
-   `prop-system` (the FROM_* source bits) and `map-display` (see_monsters).
+3. **The rest of the `roles` sweep is still open** (13 rows; Wave 214
+   closed the volley bonus, the lock Rogue bonus and the Mines
+   re-roll): `core/invent.py`'s Cleric `bknown` block (8 rows: the
+   docstring + code-comment pairs for invent.c 4478-4479, 3600-3601,
+   pickup.c 538-539, plus the `roles+justpicked` tally_BUCX row at
+   3640-3643, which also needs the pickup_prev counter), `core/shk.py`'s
+   DUNCE_CAP / tourist-shirt / shirtless x4/3 (shk.c 2969-2973 -- needs
+   the worn-slot scan for uarmh / uarmu / uarm / uarmc AND the
+   charisma table next to it), `core/splev.py`'s In_quest graveyard
+   flag (mkmaze.c 686-688), `core/dungeon.py`'s x- prefix quest
+   substitution (dungeon.c 1147-1152 -- the quest proto filecode
+   rewrite), `core/types.py`'s count_buc Cleric comment and
+   `core/levels/tut1.py`'s nhlua u.role read.  NOTE: the demo hero is a
+   Wizard, so the Cleric-gated arms are all inert for the demo; a
+   `roles` pin has to set the role explicitly.  The three attrib rows
+   Wave 213 re-tokenised now wait on `prop-system` (the FROM_* source
+   bits) and `map-display` (see_monsters).
 4. **The getpos follow-ups the data model left** (all ledger rows):
    `getpos_menu` (the PICK_ONE candidate menu -- no menu widget yet)
    and the `?` help window need the `menu` token's machinery;

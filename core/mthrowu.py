@@ -207,8 +207,10 @@ from .mondata import (
     is_animal,
     is_elf,
     is_giant,
+    is_gnome,
     is_lord,
     is_mplayer,
+    is_orc,
     is_prince,
     m_seenres,
     mindless,
@@ -1095,15 +1097,12 @@ def monmulti(world: World, mon: Monster, otmp: Item, mwep: Optional[Item], rng) 
     ``spe`` third (C's ``rounddiv(spe, 3)``), then C's
     ``rnd(multishot)`` draw -- SPENT here, at C's call site, so the
     SeqRng suites count it -- and the clamps (253-256).
-    ``multishot_class_bonus`` (241) and the racial bows are the
-    named skips / live arms as in throw.py: the port has no role
-    selection (the default arm answers no bonus); the elf / orc /
-    gnome arms ARE live (the species exist) but need the matching
-    ammo + launcher pair, which the entry gate already required for
-    ammo -- the elven-arrow arm (226-227) and the elven-bow arm
-    (231-233) are ported.
-    SKIP: mthrowu.c 241 — needs roles — ``multishot_class_bonus`` (no role selection; the default arm answers no bonus)
-    SKIP: mthrowu.c 244-250 — needs roles — the racial +1 (its condition duplicates the elven arms' and C's own comment notes the overlap)
+    After the draw, C adds the class bonus (241) --
+    ``throw.multishot_class_bonus(monsndx(mtmp->data), otmp, mwep)``
+    -- and the racial +1 (244-250: an elf with an elven arrow and
+    elven bow, an orc with an orcish pair, a gnome with a
+    crossbow bolt and crossbow).  The racial arm overlaps the
+    elven-arrow / elven-bow arms above, as C's own comment notes.
     """
     multishot = 1
     if (
@@ -1136,6 +1135,33 @@ def monmulti(world: World, mon: Monster, otmp: Item, mwep: Optional[Item], rng) 
             # nearest ((2*spe + 3) // 6 is C's integer form)
             multishot += (mwep.spe * 2 + 3) // 6
         multishot = _rnd(rng, multishot)
+        # C 241: the class bonus (the draw came first, as in C)
+        from .throw import multishot_class_bonus  # local: throw's module scope
+
+        if mon.mdata is not None:
+            multishot += multishot_class_bonus(mon.mdata.pmidx, otmp, mwep)
+            # C 244-250: the racial bonus
+            if (
+                (
+                    is_elf(mon.mdata)
+                    and int(otmp.otyp) == int(O.ELVEN_ARROW)
+                    and mwep is not None
+                    and int(mwep.otyp) == int(O.ELVEN_BOW)
+                )
+                or (
+                    is_orc(mon.mdata)
+                    and int(otmp.otyp) == int(O.ORCISH_ARROW)
+                    and mwep is not None
+                    and int(mwep.otyp) == int(O.ORCISH_BOW)
+                )
+                or (
+                    is_gnome(mon.mdata)
+                    and int(otmp.otyp) == int(O.CROSSBOW_BOLT)
+                    and mwep is not None
+                    and int(mwep.otyp) == int(O.CROSSBOW)
+                )
+            ):
+                multishot += 1
     if otmp.quan < multishot:
         multishot = otmp.quan
     if multishot < 1:

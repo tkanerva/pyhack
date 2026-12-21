@@ -65,6 +65,24 @@ from core.events import DamageEvent, MessageEvent, StatusEvent
 from core.invent import mshot_xname
 from core.mkobj import weight
 from core.mondata import nohands, notake
+from core.role import (
+    PM_CAVE_DWELLER,
+    PM_CLERIC,
+    PM_ELF,
+    PM_GNOME,
+    PM_HEALER,
+    PM_MONK,
+    PM_NINJA,
+    PM_ORC,
+    PM_RANGER,
+    PM_ROGUE,
+    PM_SAMURAI,
+    PM_TOURIST,
+    PM_VALKYRIE,
+    PM_WIZARD,
+    RACES,
+    ROLES,
+)
 from core.monst import MONS, PM_GOBLIN, PM_HUMAN
 from core.objects import (
     OBJECTS,
@@ -86,7 +104,9 @@ from core.throw import (
     dothrow,
     endmultishot,
     find_launcher,
+    multishot_class_bonus,
     ok_to_throw,
+    thitmonst,
     omon_adj,
     throw_ok,
 )
@@ -833,7 +853,15 @@ def test_throw_ok_ranks_the_ladder():
 # ------------------------------------------------------------
 
 
-def _skilled(hero, skill: Skill, level: int) -> None:
+# The volley pins' hero role.  The demo hero is a Wizard, whose
+# weakmultishot role term (dothrow.c 170-172) suppresses the skill
+# ladder -- so these pins re-ground the role to one outside C's
+# weakmultishot list: a Valkyrie, whose multishot_class_bonus arm is
+# C's default 0 (dothrow.c 78-79).
+_VOLLEY_ROLE = next(i for i, r in enumerate(ROLES) if r.mnum == PM_VALKYRIE)
+
+
+def _skilled(world, skill: Skill, level: int) -> None:
     """Set one weapon skill level (P_BASIC / P_SKILLED / P_EXPERT) on
     a fresh Skills, the _basic_skill shape with the level the multishot
     ladder reads (dothrow.c 180-192: P_SKILL(weapon_type(obj))).
@@ -842,7 +870,14 @@ def _skilled(hero, skill: Skill, level: int) -> None:
     (u_init.c's starting state) instead of the port Skills() default
     P_ISRESTRICTED -- a restricted row scores -4 in weapon_hit_bonus
     (weapon.c 1564-1570), which would silently move every to-hit the
-    skill is supposed to pin."""
+    skill is supposed to pin.
+
+    The hero's ROLE is set to a non-weakmultishot role (see
+    _VOLLEY_ROLE): the demo hero is a Wizard and C's Wizard arm
+    (dothrow.c 170-172) would suppress the +1 this helper is used to
+    produce."""
+    world.hero_role = _VOLLEY_ROLE
+    hero = world.hero
     skills = Skills()
     for i in range(len(skills.skill)):
         skills.skill[i] = P_BASIC
@@ -884,7 +919,7 @@ def test_the_volley_count_ladder_and_the_clamps():
     # missile survives, the pile is absorbed -- test_the_landing_
     # merges_into_a_floor_pile), so the floor holds ONE stack of 2.
     w = make_world(map=make_map(walls=((10, 4),)))
-    _skilled(w.hero, Skill.P_DAGGER, P_SKILLED)
+    _skilled(w, Skill.P_DAGGER, P_SKILLED)
     stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
     ev = dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(2))
     assert "You throw 2 daggers." in _texts(ev)
@@ -897,20 +932,20 @@ def test_the_volley_count_ladder_and_the_clamps():
     # survives, quan 2), so the stack is gone from the pack and its id
     # is the floor pile's
     w = make_world(map=make_map(walls=((10, 4),)))
-    _skilled(w.hero, Skill.P_DAGGER, P_EXPERT)
+    _skilled(w, Skill.P_DAGGER, P_EXPERT)
     stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=2))
     ev = dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(3))
     assert "You throw 2 daggers." in _texts(ev)
     assert stack.carrier is None and stack.pos == (9, 4) and stack.quan == 2
     # the shotlimit clamp: `3t` throws at most 3 of the ladder-2 volley
     w = make_world(map=make_map(walls=((10, 4),)))
-    _skilled(w.hero, Skill.P_DAGGER, P_SKILLED)
+    _skilled(w, Skill.P_DAGGER, P_SKILLED)
     stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
     ev = dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(2), shotlimit=3)
     assert "You throw 2 daggers." in _texts(ev)  # rnd said 2; limit does not raise
     # ...and a ladder-3 volley clamps to the limit
     w = make_world(map=make_map(walls=((10, 4),)))
-    _skilled(w.hero, Skill.P_DAGGER, P_EXPERT)
+    _skilled(w, Skill.P_DAGGER, P_EXPERT)
     stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
     ev = dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(3), shotlimit=2)
     assert "You throw 2 daggers." in _texts(ev)
@@ -920,7 +955,7 @@ def test_the_volley_count_ladder_and_the_clamps():
     # NOTHING for the volley of one (243-248's gate), so the line the
     # run carries is the PORT's single-throw line, not a C count line
     w = make_world(map=make_map(walls=((10, 4),)))
-    _skilled(w.hero, Skill.P_DAGGER, P_EXPERT)
+    _skilled(w, Skill.P_DAGGER, P_EXPERT)
     you(w.hero).udex = 6
     stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
     ev = dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(1))
@@ -928,7 +963,7 @@ def test_the_volley_count_ladder_and_the_clamps():
     assert stack.quan == 4
     # a confused hero does not volley (C 178: the Confusion term)
     w = make_world(map=make_map(walls=((10, 4),)))
-    _skilled(w.hero, Skill.P_DAGGER, P_EXPERT)
+    _skilled(w, Skill.P_DAGGER, P_EXPERT)
     w.hero.confused = 3
     stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
     dothrow(w, "player", stack.id, 1, 0, 0, SeqRng())  # no draw: the gate
@@ -944,7 +979,7 @@ def test_ammo_volleys_with_its_launcher_and_not_without():
     w = make_world(map=make_map(width=16, walls=((13, 4),)))
     equip(w, w.hero, _item(ObjType.BOW), wield=True)
     arrows = equip(w, w.hero, _item(ObjType.ARROW, quan=5))
-    _skilled(w.hero, Skill.P_BOW, P_SKILLED)
+    _skilled(w, Skill.P_BOW, P_SKILLED)
     ev = dothrow(w, "player", arrows.id, 1, 0, 0, SeqRng(3))
     assert "You shoot 3 arrows." in _texts(ev)
     assert arrows.quan == 2
@@ -966,7 +1001,7 @@ def test_the_crossbow_strength_rule_spends_its_extra_draw():
     w = make_world(map=make_map(width=16, walls=((13, 4),)))
     equip(w, w.hero, _item(ObjType.CROSSBOW), wield=True)
     bolts = equip(w, w.hero, _item(ObjType.CROSSBOW_BOLT, quan=5))
-    _skilled(w.hero, Skill.P_CROSSBOW, P_EXPERT)
+    _skilled(w, Skill.P_CROSSBOW, P_EXPERT)
     you(w.hero).ustr = 12
     ev = dothrow(w, "player", bolts.id, 1, 0, 0, SeqRng(3, 2))
     assert "You shoot 2 crossbow bolts." in _texts(ev)  # the second rnd chose
@@ -974,10 +1009,232 @@ def test_the_crossbow_strength_rule_spends_its_extra_draw():
     w = make_world(map=make_map(width=16, walls=((13, 4),)))
     equip(w, w.hero, _item(ObjType.CROSSBOW), wield=True)
     bolts = equip(w, w.hero, _item(ObjType.CROSSBOW_BOLT, quan=5))
-    _skilled(w.hero, Skill.P_CROSSBOW, P_EXPERT)
+    _skilled(w, Skill.P_CROSSBOW, P_EXPERT)
     you(w.hero).ustr = 18
     ev = dothrow(w, "player", bolts.id, 1, 0, 0, SeqRng(3))
     assert "You shoot 3 crossbow bolts." in _texts(ev)
+
+
+def _role_of(mnum: int) -> int:
+    """The ROLES index whose mnum is `mnum` (the port's hero_role)."""
+    return next(i for i, r in enumerate(ROLES) if r.mnum == mnum)
+
+
+def _race_of(mnum: int) -> int:
+    """The RACES index whose mnum is `mnum` (the port's hero_race)."""
+    return next(i for i, r in enumerate(RACES) if r.mnum == mnum)
+
+
+def test_multishot_class_bonus_is_the_c_role_table():
+    """C: multishot_class_bonus (dothrow.c 38-83): the per-role volley
+    bonus, read off the ammo's oc_skill (the port's subtyp).  A Cave
+    Dweller gets it for a sling missile (the -P_SLING rocks / gems) or
+    a spear; a Monk for a shuriken; a Ranger for anything but a dagger;
+    a Rogue for a dagger; a Ninja FALLS THROUGH to the samurai arm
+    (C 68-77), so its shuriken / dart arm and the yumi + ya arm both
+    apply; every other role reads C's default arm: 0."""
+    dagger = _item(ObjType.DAGGER)
+    shuriken = _item(ObjType.SHURIKEN)
+    dart = _item(ObjType.DART)
+    spear = _item(ObjType.SPEAR)
+    flint = _item(ObjType.FLINT)  # a GEM_CLASS sling missile (-P_SLING)
+    ya = _item(ObjType.YA)
+    yumi = _item(ObjType.YUMI)
+
+    assert multishot_class_bonus(PM_CAVE_DWELLER, spear, None) == 1
+    assert multishot_class_bonus(PM_CAVE_DWELLER, flint, None) == 1
+    assert multishot_class_bonus(PM_CAVE_DWELLER, dagger, None) == 0
+    assert multishot_class_bonus(PM_MONK, shuriken, None) == 1
+    assert multishot_class_bonus(PM_MONK, dagger, None) == 0
+    assert multishot_class_bonus(PM_RANGER, shuriken, None) == 1
+    assert multishot_class_bonus(PM_RANGER, dagger, None) == 0
+    assert multishot_class_bonus(PM_ROGUE, dagger, None) == 1
+    assert multishot_class_bonus(PM_ROGUE, shuriken, None) == 0
+    assert multishot_class_bonus(PM_NINJA, shuriken, None) == 1
+    assert multishot_class_bonus(PM_NINJA, dart, None) == 1
+    assert multishot_class_bonus(PM_NINJA, dagger, None) == 0
+    assert multishot_class_bonus(PM_SAMURAI, ya, yumi) == 1
+    assert multishot_class_bonus(PM_SAMURAI, ya, None) == 0
+    assert multishot_class_bonus(PM_SAMURAI, dagger, yumi) == 0
+    # the ninja FALLTHROUGH reaches the samurai arm too (C 68-77)
+    assert multishot_class_bonus(PM_NINJA, ya, yumi) == 1
+    # every other role: C's default arm (no bonus)
+    assert multishot_class_bonus(PM_WIZARD, dagger, None) == 0
+    assert multishot_class_bonus(PM_VALKYRIE, shuriken, None) == 0
+
+
+def test_weakmultishot_is_the_c_role_terms():
+    """C 170-174: weakmultishot is Role_if(PM_WIZARD) ||
+    Role_if(PM_CLERIC) || (Role_if(PM_HEALER) && skill != P_KNIFE) ||
+    (Role_if(PM_TOURIST) && skill != -P_DART) || ACURR(A_DEX) <= 6.
+
+    A Wizard or a Cleric never gets the skill ladder's +1 (an expert
+    dagger stack stays at one); a Healer's knife is outside the term (so
+    the ladder applies) while a Healer's dagger is inside it; a
+    Tourist's dart is outside and a Tourist's dagger is inside."""
+    # Wizard / Cleric: the +1 is suppressed -> one dagger flies
+    for role_mnum in (PM_WIZARD, PM_CLERIC):
+        w = make_world(map=make_map(walls=((10, 4),)))
+        _skilled(w, Skill.P_DAGGER, P_EXPERT)
+        w.hero_role = _role_of(role_mnum)
+        stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
+        ev = dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(1))
+        assert _texts(ev) == ["You throw the dagger."]
+        assert stack.quan == 4
+    # a Healer: a P_EXPERT knife -> the ladder-3 volley (the term
+    # exempts the knife: the skill IS P_KNIFE)
+    w = make_world(map=make_map(walls=((10, 4),)))
+    _skilled(w, Skill.P_KNIFE, P_EXPERT)
+    w.hero_role = _role_of(PM_HEALER)
+    knife = equip(w, w.hero, _item(ObjType.KNIFE, quan=5))
+    ev = dothrow(w, "player", knife.id, 1, 0, 0, SeqRng(3))
+    assert "You throw 3 knives." in _texts(ev)
+    # ...but the Healer's dagger IS weakmultishot (skill != P_KNIFE)
+    w = make_world(map=make_map(walls=((10, 4),)))
+    _skilled(w, Skill.P_DAGGER, P_EXPERT)
+    w.hero_role = _role_of(PM_HEALER)
+    stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
+    ev = dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(1))
+    assert _texts(ev) == ["You throw the dagger."]
+    # a Tourist: the dart is exempt, the dagger is not
+    w = make_world(map=make_map(walls=((10, 4),)))
+    _skilled(w, Skill.P_DART, P_EXPERT)
+    w.hero_role = _role_of(PM_TOURIST)
+    dart = equip(w, w.hero, _item(ObjType.DART, quan=5))
+    ev = dothrow(w, "player", dart.id, 1, 0, 0, SeqRng(3))
+    assert "You throw 3 darts." in _texts(ev)
+    w = make_world(map=make_map(walls=((10, 4),)))
+    _skilled(w, Skill.P_DAGGER, P_EXPERT)
+    w.hero_role = _role_of(PM_TOURIST)
+    stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
+    ev = dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(1))
+    assert _texts(ev) == ["You throw the dagger."]
+
+
+def test_the_race_bow_bonus_and_the_gnome_threshold():
+    """C 193-214: a race's own bow is +1 (only when not weakmultishot):
+    an elf with an elven arrow and an elven bow, an orc with the orcish
+    pair, a gnome with any crossbow-skill stack.  C 230: the crossbow
+    strength threshold drops to 16 for a gnome."""
+    # elf: the elven pair gives +1 on top of the ladder-0 count of 1
+    w = make_world(map=make_map(width=16, walls=((13, 4),)))
+    _skilled(w, Skill.P_BOW, P_BASIC)
+    w.hero_race = _race_of(PM_ELF)
+    equip(w, w.hero, _item(ObjType.ELVEN_BOW), wield=True)
+    arrows = equip(w, w.hero, _item(ObjType.ELVEN_ARROW, quan=5))
+    ev = dothrow(w, "player", arrows.id, 1, 0, 0, SeqRng(2))
+    assert "You shoot 2 arrows." in _texts(ev)
+    # the same pair with a HUMAN hero: no race bonus, so the count is
+    # the ladder's 1 (SeqRng(1)) -- one arrow leaves the stack
+    w = make_world(map=make_map(width=16, walls=((13, 4),)))
+    _skilled(w, Skill.P_BOW, P_BASIC)
+    equip(w, w.hero, _item(ObjType.ELVEN_BOW), wield=True)
+    arrows = equip(w, w.hero, _item(ObjType.ELVEN_ARROW, quan=5))
+    ev = dothrow(w, "player", arrows.id, 1, 0, 0, SeqRng(1))
+    assert arrows.quan == 4
+    assert "You shoot" not in " ".join(_texts(ev))
+    # an orc: the orcish pair
+    w = make_world(map=make_map(width=16, walls=((13, 4),)))
+    _skilled(w, Skill.P_BOW, P_BASIC)
+    w.hero_race = _race_of(PM_ORC)
+    equip(w, w.hero, _item(ObjType.ORCISH_BOW), wield=True)
+    arrows = equip(w, w.hero, _item(ObjType.ORCISH_ARROW, quan=5))
+    ev = dothrow(w, "player", arrows.id, 1, 0, 0, SeqRng(2))
+    assert "You shoot 2 arrows." in _texts(ev)
+    # a gnome: the crossbow skill is the +1, and the strength threshold
+    # drops to 16 (C 230) -- STR 16 spends NO extra draw
+    w = make_world(map=make_map(width=16, walls=((13, 4),)))
+    _skilled(w, Skill.P_CROSSBOW, P_BASIC)
+    w.hero_race = _race_of(PM_GNOME)
+    equip(w, w.hero, _item(ObjType.CROSSBOW), wield=True)
+    bolts = equip(w, w.hero, _item(ObjType.CROSSBOW_BOLT, quan=5))
+    you(w.hero).ustr = 16
+    ev = dothrow(w, "player", bolts.id, 1, 0, 0, SeqRng(2))
+    assert "You shoot 2 crossbow bolts." in _texts(ev)
+    # STR 15 (below the gnome 16): the extra rnd(2) IS spent -- preset 1
+    # takes the count to one, then the final rnd(1) answers the second
+    # preset (2), so the volley is two (a human threshold would spend
+    # no draw here and SeqRng would run out on the first preset)
+    w = make_world(map=make_map(width=16, walls=((13, 4),)))
+    _skilled(w, Skill.P_CROSSBOW, P_BASIC)
+    w.hero_race = _race_of(PM_GNOME)
+    equip(w, w.hero, _item(ObjType.CROSSBOW), wield=True)
+    bolts = equip(w, w.hero, _item(ObjType.CROSSBOW_BOLT, quan=5))
+    you(w.hero).ustr = 15
+    ev = dothrow(w, "player", bolts.id, 1, 0, 0, SeqRng(1, 2))
+    assert "You shoot 2 crossbow bolts." in _texts(ev)
+
+
+class _DieRng:
+    """The to-hit die first, then the LOW end of every later range."""
+
+    def __init__(self, die: int):
+        self.die = die
+        self.used = False
+
+    def randint(self, a: int, b: int) -> int:
+        if not self.used:
+            self.used = True
+            return self.die
+        return a
+
+
+def _hit_boundary(setup) -> int:
+    """The largest to-hit die (1..20) that still lands the blow -- the
+    to-hit score itself (C's `tmp >= dieroll`)."""
+    hit = 0
+    for die in range(1, 21):
+        w, target, item = setup()
+        ev, _gone = thitmonst(w, w.hero, target, item, _DieRng(die))
+        if any("hits" in text for text in _texts(ev)):
+            hit = die
+    return hit
+
+
+def test_thitmonst_reads_the_hero_race_and_the_elf_bow_training():
+    """C 2131-2133: an orc target is +1 when the hero is an elf
+    (maybe_polyd: the form's row when polymorphed, else Race_if);
+    C 2230-2237: an elf (or a samurai) with a bow is +1, and +2 with
+    their own bow.  The pin measures the to-hit score itself: the
+    largest to-hit die that still lands the blow."""
+    orc_row = MONS[PM_ORC]
+
+    def aklys_setup(race_index):
+        def setup():
+            w = make_world(
+                map=make_map(walls=((9, 4),)),
+                monsters=(make_monster(pos=(7, 4), mdata=orc_row, sleeping=5),),
+            )
+            w.hero_race = race_index
+            aklys = equip(w, w.hero, _item(ObjType.AKLYS))
+            return w, w.actors["goblin_0"], aklys
+
+        return setup
+
+    def bow_setup(race_index, bow, arrow):
+        def setup():
+            w = make_world(
+                map=make_map(walls=((9, 4),)),
+                monsters=(make_monster(pos=(7, 4), mdata=orc_row, sleeping=5),),
+            )
+            w.hero_race = race_index
+            equip(w, w.hero, _item(bow), wield=True)
+            ammo = equip(w, w.hero, _item(arrow))
+            return w, w.actors["goblin_0"], ammo
+
+        return setup
+
+    human = _race_of(PM_HUMAN)
+    elf = _race_of(PM_ELF)
+    # the orc-vs-elf arm: exactly +1 for the elf's aklys throw
+    assert _hit_boundary(aklys_setup(elf)) == _hit_boundary(aklys_setup(human)) + 1
+    # the bow training: a plain bow is +1 (elf) and the elven bow +1
+    # more -- over a human's plain-bow throw that is +2 and +3
+    plain_human = _hit_boundary(bow_setup(human, ObjType.BOW, ObjType.ARROW))
+    plain_elf = _hit_boundary(bow_setup(elf, ObjType.BOW, ObjType.ARROW))
+    elven_elf = _hit_boundary(bow_setup(elf, ObjType.ELVEN_BOW, ObjType.ELVEN_ARROW))
+    assert plain_elf == plain_human + 2  # bow +1, orc +1
+    assert elven_elf == plain_elf + 1  # the elf's own bow
 
 
 def test_the_volley_is_one_turn_and_conserves_quan():
@@ -986,7 +1243,7 @@ def test_the_volley_is_one_turn_and_conserves_quan():
     is exactly what is on the floor (nothing merges here, the floor is
     empty), the parent keeps its letter."""
     w = make_world(map=make_map(width=16, walls=((13, 4),)))
-    _skilled(w.hero, Skill.P_DAGGER, P_SKILLED)
+    _skilled(w, Skill.P_DAGGER, P_SKILLED)
     stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
     stack.invlet = "a"
     turn0 = w.turn
@@ -1012,7 +1269,7 @@ def test_the_volley_miss_line_carries_the_ordinal():
         map=make_map(width=16, walls=((13, 4),)),
         monsters=(make_monster(pos=(12, 4), mdata=MONS[PM_GOBLIN]),),
     )
-    _skilled(w.hero, Skill.P_DAGGER, P_SKILLED)
+    _skilled(w, Skill.P_DAGGER, P_SKILLED)
     stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
     # to-hit is 16 at distance 2 (the miss fixture's arithmetic); a die
     # of 20 misses, twice -- then the two wake rolls (0/0 wake, but the
@@ -1043,7 +1300,7 @@ def test_the_projected_hp_abort_stops_the_volley():
         monsters=(make_monster(pos=(7, 4), mdata=MONS[PM_GOBLIN], sleeping=5),),
     )
     goblin = w.actors["goblin_0"]
-    _skilled(w.hero, Skill.P_DAGGER, P_EXPERT)
+    _skilled(w, Skill.P_DAGGER, P_EXPERT)
     stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
     # the draw order per shot: the to-hit die (1, far below the 17),
     # then the damage die (3, then 5 -- the presets are verbatim),
@@ -1204,7 +1461,7 @@ def test_f_fires_the_quiver_with_the_bow_wielded():
     equip(w, w.hero, _item(ObjType.BOW), wield=True)
     arrows = equip(w, w.hero, _item(ObjType.ARROW, quan=3))
     arrows.owornmask |= W_QUIVER  # the quiver slot, on the whole stack
-    _skilled(w.hero, Skill.P_BOW, P_SKILLED)  # ladder 2 -> rnd(2), clamped
+    _skilled(w, Skill.P_BOW, P_SKILLED)  # ladder 2 -> rnd(2), clamped
     ev = dofire(w, "player", None, 1, 0, 0, SeqRng(3))
     assert "You shoot 3 arrows." in _texts(ev)
     assert arrows.carrier is None  # the whole stack left the pack
@@ -2150,7 +2407,7 @@ def test_the_slip_roll_is_per_shot_of_a_volley():
     ``rnd(2)`` FIRST (throw_obj's block, before the loop), then per
     shot the slip roll and its re-aim pair."""
     w = make_world(map=make_map(walls=((10, 4),)))
-    _skilled(w.hero, Skill.P_DAGGER, P_SKILLED)
+    _skilled(w, Skill.P_DAGGER, P_SKILLED)
     stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=2), wield=True)
     stack.greased = True
     ev = dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(2, 0, 2, 0, 6))

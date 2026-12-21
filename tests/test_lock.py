@@ -38,6 +38,7 @@ from core.events import MessageEvent
 from core.lock import apply_question, lock_action, pick_lock
 from core.occupation import run_occupation
 from core.objects import ObjClass, ObjType
+from core.role import PM_ROGUE, ROLES
 from core.step import step
 from core.types import DoorMask, Item, ObjectType, TerrainType, Tile
 from ui import prompts
@@ -285,6 +286,24 @@ def test_a_card_on_a_locked_door_is_picking_the_lock():
     events = run_occupation(w, SeqRng(23, 0))
     assert _messages(events) == ["You succeed in picking the lock."]
     assert _mask(w) == DoorMask.CLOSED
+
+
+def test_a_rogue_gets_the_role_bonus_on_the_chance():
+    """C 632-644: the Role_if(PM_ROGUE) term adds 30 to a lock pick's
+    door chance (3*DEX + 30 = 66 for the demo hero's DEX 12) -- the
+    boundary pair 65 / 66."""
+    rogue = next(i for i, r in enumerate(ROLES) if r.mnum == PM_ROGUE)
+    w = _world(_door(DoorMask.LOCKED), items=[_pick()])
+    w.hero_role = rogue
+    pick_lock(w, "player", "pick_0", 1, 0, SeqRng())
+    events = run_occupation(w, SeqRng(65, 0))
+    assert _messages(events) == ["You succeed in picking the lock."]
+    assert _mask(w) == DoorMask.CLOSED
+    w = _world(_door(DoorMask.LOCKED), items=[_pick()])
+    w.hero_role = rogue
+    pick_lock(w, "player", "pick_0", 1, 0, SeqRng())
+    assert run_occupation(w, SeqRng(66)) == []  # still busy
+    assert _mask(w) == DoorMask.LOCKED
 
 
 def test_a_key_locks_an_unlocked_door_too():

@@ -92,14 +92,11 @@ STUBs / named skips (each with its C span; none is silent):
     door's b_trapped sibling), the shop billing (add_damage /
     stolen_value -- the shop goods keep their bill, the same named
     skip as the kick wave's), the `exercise()` calls (no attribute
-    exercise -- PLAN-EXPERIENCE), the `Role_if(PM_ROGUE)` bonuses in
-    both chance tables (no role system; the demo hero is human, so
-    the bonus is 0), and the newsym / recalc_block_point of the
+    exercise -- PLAN-EXPERIENCE), and the newsym / recalc_block_point of the
     locked / unlocked transitions (a locked door blocks exactly as a
     closed one did -- only the trapped door's destruction changes the
     vision, and that keeps its unblock_point).
     SKIP: lock.c 408-412 — needs swallow — the u.uswallow refusal ("You can't lock or unlock <the> ...")
-    SKIP: lock.c 634 — needs roles — the Role_if(PM_ROGUE) bonus terms (the door table's 634 / 637, the container table's 522 / 525; the demo hero is human, the bonus is 0)
 
 Simplifications (documented, not bugs):
 
@@ -133,6 +130,7 @@ from .hacklib_inflection import an
 from .mondata import nohands
 from .objects import ObjType
 from .occupation import OccupationStopped, start_occupation
+from .role import PM_ROGUE, role_if
 from .types import (
     DoorMask,
     Item,
@@ -211,28 +209,27 @@ def _top_box(world: World, pos: Pos) -> Optional[Item]:
     return box
 
 
-def _door_chance(hero: Monster, picktyp: int) -> int:
-    """C: pick_lock's door table (lock.c 520-529): card 2*DEX, pick
-    3*DEX, key 70+DEX, each ``+ 20/30 * Role_if(PM_ROGUE)`` (the
-    module docstring's `SKIP: lock.c 634` roles marker covers the
-    terms -- no role system; the demo hero is human)."""
+def _door_chance(world: World, hero: Monster, picktyp: int) -> int:
+    """C: pick_lock's door table (lock.c 632-644): card 2*DEX + 20*rogue,
+    pick 3*DEX + 30*rogue, key 70+DEX (the Role_if(PM_ROGUE) term is
+    the +20 / +30 -- C 634 / 637)."""
+    rogue = role_if(world, PM_ROGUE)
     if picktyp == ObjType.CREDIT_CARD.value:
-        return 2 * you(hero).udex
+        return 2 * you(hero).udex + 20 * rogue
     if picktyp == ObjType.LOCK_PICK.value:
-        return 3 * you(hero).udex
+        return 3 * you(hero).udex + 30 * rogue
     return 70 + you(hero).udex
 
 
-def _box_chance(hero: Monster, picktyp: int) -> int:
-    """C: pick_lock's container table (lock.c 296-306): card DEX,
-    pick 4*DEX, key 75+DEX, each ``+ 20/25 * Role_if(PM_ROGUE)``
-    (the module docstring's `SKIP: lock.c 634` roles marker, as
-    above).  The cursed halving (``otmp->cursed``) is applied by the
-    caller, as in C."""
+def _box_chance(world: World, hero: Monster, picktyp: int) -> int:
+    """C: pick_lock's container table (lock.c 520-532): card DEX +
+    20*rogue, pick 4*DEX + 25*rogue, key 75+DEX.  The cursed halving
+    (``otmp->cursed``) is applied by the caller, as in C."""
+    rogue = role_if(world, PM_ROGUE)
     if picktyp == ObjType.CREDIT_CARD.value:
-        return you(hero).udex
+        return you(hero).udex + 20 * rogue
     if picktyp == ObjType.LOCK_PICK.value:
-        return 4 * you(hero).udex
+        return 4 * you(hero).udex + 25 * rogue
     return 75 + you(hero).udex
 
 
@@ -448,7 +445,7 @@ def _pick_door(
         return [MessageEvent("You can't lock a door with a credit card.")]
     # C: ynq("Unlock it?" / "Lock it?") -- the console asked; False
     # never reaches here (pick_lock returned above)
-    chance = _door_chance(hero, picktyp)
+    chance = _door_chance(world, hero, picktyp)
     action = lock_action(locked, None, picktyp)
     start_occupation(
         world,
@@ -486,7 +483,7 @@ def _pick_box(world: World, hero: Monster, item: Item) -> List[Event]:
     if picktyp == ObjType.CREDIT_CARD.value and not box.olocked:
         # C: You_cant("do that with %s.", an(simple_typename(picktyp)))
         return [MessageEvent("You can't do that with a credit card.")]
-    chance = _box_chance(hero, picktyp)
+    chance = _box_chance(world, hero, picktyp)
     if box.cursed:
         chance //= 2  # C: if (otmp->cursed) ch /= 2
     action = lock_action(None, box, picktyp)

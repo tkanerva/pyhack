@@ -5,6 +5,73 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 214: the `roles` sweep, part 1 -- the volley bonus + the Rogue lock bonus + the Mines re-roll
+
+**Why:** the PLAN-SKELETON groups 3-8 queue (HANDOFF §5 item 3): with
+`core/role.py` landed (Wave 208) the standing `roles` rows are now plain
+`Role_if` / `Race_if` reads.  This wave closes the largest cluster --
+dothrow's volley bonus (group 5, combat) -- plus the lock.c Rogue
+chance bonus (group 11) and the create_monster In_mines re-roll
+(group 13).  **No test run this session**: `mypy_check__run_pytest` is
+still down ("XPC connection error: Connection invalid ... container
+system start" on every call); mypy / flake8 / black are clean and the
+suite run is the next session's step 0.
+
+**What landed:**
+
+- `core/throw.py`: the C function `multishot_class_bonus(pm, ammo,
+  launcher)` (dothrow.c 38-83: the Cave Dweller / Monk / Ranger / Rogue
+  arms, the Ninja FALLTHROUGH into the samurai yumi + ya arm);
+  `_multishot` now reads C's whole weakmultishot term (Wizard / Cleric
+  / Healer-off-the-knife / Tourist-off-the-dart + the DEX rule, the
+  Fumbling half still a named skip), calls the class bonus with
+  `Role_switch` (ROLES[world.hero_role].mnum), runs the race-bow
+  switch (elf + elven pair, orc + orcish pair, gnome + a crossbow
+  skill) under C's `!weakmultishot`, and reads the gnome's 16
+  crossbow-strength threshold; `thitmonst` gained the orc-vs-elf +1
+  (maybe_polyd: the form's row when polymorphic, else Race_if) and the
+  elf / samurai bow training (C 2230-2237, `your_race` for the
+  polymorphed half).
+- `core/mthrowu.py`: `monmulti` now calls `multishot_class_bonus(
+  monsndx(mtmp->data), otmp, mwep)` after the rnd draw (C 241) and adds
+  the racial +1 (C 244-250: the elf / orc / gnome launcher-and-ammo
+  pair).
+- `core/role.py`: the `your_race(world, ptr)` macro (mondata.h 102:
+  the race record's `selfmask` against the row's `mflags2`) and the
+  `PM_NINJA` anchor.
+- `core/lock.py`: the `Role_if(PM_ROGUE)` chance terms of both pick_lock
+  tables (C 634 / 637: +20 / +30 door, +20 / +25 container) -- the
+  two chance helpers now take `world`.
+- `core/des.py`: the create_monster In_mines your_race re-roll
+  (sp_lev.c 1959-1961: a dwarf / gnome hero's own kin is cleared on
+  `rn2(3)`), wired to `core.dungeon.in_mines` + `core.role.your_race`.
+- **Ledger**: TWELVE rows CLOSED -- core/throw.py's seven docstring rows
+  (dothrow.c 38-83, 170-172, 190, 193-214, 230, 2131-2133, 2230-2237)
+  plus the three `# SKIP:` code comments that duplicated three of them,
+  and core/mthrowu.py's two (mthrowu.c 241, 244-250) -- PLUS one
+  lock.c 634 row and one sp_lev.c 1959-1961 row: 1831 -> **1817 rows**,
+  430 tokens (`roles` now has 13 rows: invent x8, dungeon, types,
+  splev, shk, tut1).
+- **Tests**: `tests/test_throw.py` RE-GROUNDED the `_skilled` helper
+  (the demo hero is a Wizard, and C's Wizard weakmultishot term now
+  suppresses the skill ladder -- the helper sets the hero's role to a
+  non-weak role, Valkyrie) and gained five pins (`multishot_class_bonus`
+  table, the weakmultishot role terms, the race-bow switch + the gnome
+  threshold, and the thitmonst to-hit boundary for the orc-vs-elf + the
+  bow training); `tests/test_mthrowu.py` gained the monmulti class /
+  racial bonus pin; `tests/test_lock.py` the Rogue chance boundary;
+  `tests/test_des_monster.py` the In_mines re-roll.
+
+**Honest gaps recorded:** the quest-artifact launcher +1 (dothrow.c
+220-222) stays the `quest-artifacts` row; the `Fumbling` half of
+weakmultishot stays the `fumbling` row; the remaining 13 `roles` rows
+are invent.c's Cleric bknown block (x8), dungeon.c's x- prefix
+substitution, splev's quest-cleric graveyard flag, shk's DUNCE_CAP,
+tut1's nhlua u.role read and the `roles+justpicked` tally_BUCX row.
+
+**Bookkeeping:** PLAN-SKELETON.md's Wave-214 update; HANDOFF §2/§5
+refreshed (the ledger pin is now 1817 rows).
+
 ## Wave 213: the innate abilities -- the role/race tables + `adjabil`
 
 **Why:** the PLAN-SKELETON groups 3-8 queue's cheap half (HANDOFF §5

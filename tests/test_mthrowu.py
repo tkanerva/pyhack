@@ -53,6 +53,7 @@ from core.mthrowu import (
     thrwmu,
 )
 from core.monst import MONS, PM_GOBLIN, PM_NAMES
+from core.role import PM_ELF, PM_GNOME, PM_ROGUE
 from core.monst_defs import AT_SPIT, Attack, DmgType
 from core.rules import run_effects
 from core.objects import ObjType, W_WEP
@@ -292,6 +293,41 @@ def test_monmulti_gates_and_the_draw():
     # stack with the preset 3 keeps 3
     big = _item(ObjType.DAGGER, quan=5)
     assert monmulti(w, g, big, None, SeqRng(3)) == 3
+
+
+def test_monmulti_adds_the_class_and_the_racial_bonus():
+    """C 241-250: AFTER the rnd draw monmulti adds
+    multishot_class_bonus(monsndx(mtmp->data), otmp, mwep) and the
+    racial +1 (an elf's elven arrow + elven bow, an orc's orcish pair,
+    a gnome's crossbow bolt + crossbow).
+
+    The draw comes first, as in C: the class bonus is added on top of
+    it (a rogue goblin's dagger draw of 1 becomes 2)."""
+    # a rogue's dagger: the class bonus +1 (dothrow.c 63-67)
+    w = make_world()
+    rogue = make_monster("goblin", pos=(10, 4), mdata=MONS[PM_ROGUE])
+    w.actors[rogue.id] = rogue
+    stack = _item(ObjType.DAGGER, quan=5)
+    assert monmulti(w, rogue, stack, None, SeqRng(1)) == 2
+    # a plain goblin: the same draw, no bonus
+    w = make_world()
+    g = _goblin()
+    w.actors[g.id] = g
+    assert monmulti(w, g, _item(ObjType.DAGGER, quan=5), None, SeqRng(1)) == 1
+    # an elf with the elven pair: the draw (1) plus the racial +1
+    w = make_world()
+    elf = make_monster("goblin", pos=(10, 4), mdata=MONS[PM_ELF])
+    w.actors[elf.id] = elf
+    arrows = _item(ObjType.ELVEN_ARROW, quan=5)
+    bow = _item(ObjType.ELVEN_BOW)
+    assert monmulti(w, elf, arrows, bow, SeqRng(1)) == 2
+    # a gnome with a crossbow bolt and its crossbow
+    w = make_world()
+    gnome = make_monster("goblin", pos=(10, 4), mdata=MONS[PM_GNOME])
+    w.actors[gnome.id] = gnome
+    bolts = _item(ObjType.CROSSBOW_BOLT, quan=5)
+    crossbow = _item(ObjType.CROSSBOW)
+    assert monmulti(w, gnome, bolts, crossbow, SeqRng(1)) == 2
 
 
 # ------------------------------------------------------------

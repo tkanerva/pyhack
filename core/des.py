@@ -220,6 +220,7 @@ from .makemon import (
 from .mkroom import inside_room
 from .mkmap import flood_fill_rm, litstate_rnd
 from .mplayer import mk_mplayer
+from .dungeon import in_mines
 from .mkobj import (
     CORPSTAT_FEMALE,
     CORPSTAT_HISTORIC,
@@ -277,6 +278,7 @@ from .objects import (
 )
 from .place import enexto
 from .priest import induced_align
+from .role import PM_DWARF, PM_GNOME, race_if, your_race
 from .selection import Selection
 from .types import (
     DB_DIR,
@@ -2646,7 +2648,6 @@ def _create_monster(des: Des, m: MonsterSpec) -> Optional[Monster]:
 
     The arms the port cannot honour, each named:
 
-    SKIP: sp_lev.c 1959-1961 — needs roles — the In_mines your_race re-roll (no u.uz, no hero race)
     SKIP: sp_lev.c 1983-1984 — needs alignment — mk_roamer (the non-random sp_amask arm)
     SKIP: sp_lev.c 1994-1995 — needs mon-nam — christen_monst (m->name.str; no monster personal-name field)
     SKIP: sp_lev.c 2002-2124 — needs mimic — the appear_as arm (M_AP_*; no m_ap_type / mappearance state)
@@ -2675,7 +2676,16 @@ def _create_monster(des: Des, m: MonsterSpec) -> Optional[Monster]:
             pm = None  # C: 1952-1953 -- genocided or extinct: random
     else:
         pm = mkclass(world, des.rng, cls, G_NOGEN)
-    # C: 1959-1961 -- the In_mines your_race re-roll (named above)
+    # C: 1959-1961 -- In_mines: a dwarf or gnome hero's own kin are
+    # re-rolled (a 1-in-3 chance of a random monster instead)
+    if (
+        pm is not None
+        and in_mines(world)
+        and your_race(world, pm)
+        and (race_if(world, PM_DWARF) or race_if(world, PM_GNOME))
+        and des.rng.rn2(3)
+    ):
+        pm = None
 
     if pm is not None:
         loc = pm_to_humidity(pm)

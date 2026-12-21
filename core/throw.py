@@ -206,19 +206,14 @@ verified against the C clone; the prose above and the function
 docstrings point at them):
 
   SKIP: dothrow.c 33 — needs artifacts — the AutoReturn macro's Mjollnir (Valkyrie) arm (only the wielded aklys arm is live)
-  SKIP: dothrow.c 38-83 — needs roles — ``multishot_class_bonus`` (the per-role volley bonus table; the hero's role reads None)
   SKIP: dothrow.c 122-126 — needs artifacts — the ``is_art(obj, ART_MJOLLNIR) && obj != uwep`` "must be wielded" refusal
   SKIP: dothrow.c 127-132 — needs artifacts — the Mjollnir ``ACURR(A_STR) < STR19(25)`` half of "It's too heavy." (the BOULDER half IS ported)
   SKIP: dothrow.c 138 — needs engrave — ``u_wipe_engr(2)`` (the engrave module has no wipe)
   SKIP: dothrow.c 139-149 — needs stoning — the bare-handed cockatrice-corpse ``instapetrify`` arm
   SKIP: dothrow.c 150-154 — needs weldmsg — the ``welded(obj)`` ``weldmsg`` refusal (canletgo's second arm refuses it first)
   SKIP: dothrow.c 168 — needs stun — the ``Stunned`` term of the multishot entry gate (the Confusion half IS read)
-  SKIP: dothrow.c 170-172 — needs roles — the weakmultishot role terms (Wizard / Cleric / Healer / Tourist; C's ``if`` opens 163, the gate is 163-168)
   SKIP: dothrow.c 174 — needs fumbling — the ``Fumbling`` term of weakmultishot (the ``A_DEX <= 6`` rule IS live)
-  SKIP: dothrow.c 190 — needs roles — the ``multishot_class_bonus(Role_switch, obj, uwep)`` call
-  SKIP: dothrow.c 193-214 — needs roles — the race-bow switch (elf / orc / gnome, ``Race_switch``)
   SKIP: dothrow.c 220-222 — needs quest-artifacts — the ``is_quest_artifact(uwep)`` launcher +1
-  SKIP: dothrow.c 230 — needs roles — the gnome crossbow-strength threshold (16 vs the port's human 18)
   SKIP: dothrow.c 271 — needs encumber-msg — the volley loop's ``encumber_msg()`` call (also 1734 / 1750 / 1963)
   SKIP: dothrow.c 322 — needs beliefs — the ``obj->bknown && welded(obj)`` downplay arm (the welded check stands alone)
   SKIP: dothrow.c 325-328 — needs artifacts — throw_ok's ``AutoReturn`` / ``ART_MJOLLNIR`` STR gate
@@ -290,13 +285,11 @@ docstrings point at them):
   SKIP: dothrow.c 2092-2093 — needs luck — the ``Luck`` term of thitmonst's base to-hit
   SKIP: dothrow.c 2092-2093 — needs hit-inc — the ``u.uhitinc`` term of thitmonst's base to-hit
   SKIP: dothrow.c 2092-2093 — needs poly — the ``maybe_polyd(mlevel, u.ulevel)`` term of thitmonst's base to-hit
-  SKIP: dothrow.c 2131-2133 — needs roles — the orc-vs-elf +1 (``Race_if(PM_ELF)`` / ``is_elf``)
   SKIP: dothrow.c 2143-2155 — needs unicorns — the gem-to-unicorn arm (``gem_accept``, 2366-2440)
   SKIP: dothrow.c 2160-2206 — needs quests — the ``special_obj_hits_leader`` arm (``is_quest_artifact`` / oc_unique / the leader)
   SKIP: dothrow.c 2210 — needs caitiff — ``check_caitiff(mon)``
   SKIP: dothrow.c 2214-2216 — needs kicked — the ``hmode == HMON_KICKED`` adjustments (the port only throws)
   SKIP: dothrow.c 2223-2224 — needs artifacts — the ``spec_abon(uwep, mon)`` arm
-  SKIP: dothrow.c 2230-2237 — needs roles — the elf / samurai bow +1 arms
   SKIP: dothrow.c 2263-2266 — needs hmon — the ``hmon(mon, obj, hmode, dieroll)`` call and its ``cutworm`` (the port's ``_hit_line`` is the reduced dmgval value)
   SKIP: dothrow.c 2279-2280 — needs shop-billing — the ``check_shop_obj`` call inside the mulch arm
   SKIP: dothrow.c 2284 — needs passive-objects — ``passive_obj(mon, obj, 0)``
@@ -349,10 +342,30 @@ from .hacklib import (
     ordin,
 )
 from .hacklib_inflection import an, makeplural
-from .mondata import nohands, notake, throws_rocks
+from .mondata import is_elf, is_orc, nohands, notake, throws_rocks
 from .monst_defs import MZ_MEDIUM
 from .objects import OBJECTS, Material, ObjClass, ObjType, Skill
-from .rules import current_ability
+from .role import (
+    PM_CAVE_DWELLER,
+    PM_CLERIC,
+    PM_ELF,
+    PM_GNOME,
+    PM_HEALER,
+    PM_MONK,
+    PM_NINJA,
+    PM_ORC,
+    PM_RANGER,
+    PM_ROGUE,
+    PM_SAMURAI,
+    PM_TOURIST,
+    PM_WIZARD,
+    RACES,
+    ROLES,
+    race_if,
+    role_if,
+    your_race,
+)
+from .rules import current_ability, is_polymorphed
 from .types import (
     DamageType,
     Item,
@@ -2304,11 +2317,11 @@ def thitmonst(
       only those four);
     - ``omon_adj`` (2130): the size / sleep / immobilized / object
       arms;
-    - the orc-vs-elf (2131-2133), the guaranteed_hit swallow
-      (2134-2136), the gem-to-unicorn (2143-2155; §5.5), the
-      special_obj_hits_leader (2157-2206; no quest) and
-      ``check_caitiff`` (2210; no alignment / caitiff record) arms are
-      out.
+    - the orc-vs-elf (2131-2133) is live (the hero's race / form);
+      the guaranteed_hit swallow (2134-2136), the gem-to-unicorn
+      (2143-2155; §5.5), the special_obj_hits_leader (2157-2206; no
+      quest) and ``check_caitiff`` (2210; no alignment / caitiff
+      record) arms are out.
 
     The die: C's ``dieroll = rnd(20)`` (2208), the hit is
     ``tmp >= dieroll``.  The damage is ``dmgval(item, target.mdata)``
@@ -2350,6 +2363,15 @@ def thitmonst(
         # two break arms)
     adj, events = omon_adj(world, target, item, True, rng)
     tmp += adj
+    # C 2131-2133: elves hate orcs -- maybe_polyd(is_elf(youmonst.data),
+    # Race_if(PM_ELF)): a polymorphed hero reads the form's row
+    hero_data = mon.mdata
+    if hero_data is not None and is_orc(hero_data):
+        hero_is_elf = (
+            is_elf(hero_data) if is_polymorphed(mon) else race_if(world, PM_ELF)
+        )
+        if hero_is_elf:
+            tmp += 1
     dieroll = _rnd(rng, 20)
     if (
         item.oclass == int(ObjClass.WEAPON)
@@ -2367,8 +2389,22 @@ def thitmonst(
                 tmp += weapon.weapon_hit_bonus(
                     skills, wep, twoweap=you(mon).twoweap, in_hands=True
                 )
-                # C 2223-2237: the artifact spec_abon and the elf /
-                # samurai bow halves (no artifacts, no role) -- named
+                # C 2223-2224: the artifact spec_abon -- named skip
+                # (needs artifacts).  C 2230-2237: elves and samurai are
+                # trained with bows, especially their own special types.
+                if (
+                    (race_if(world, PM_ELF) or role_if(world, PM_SAMURAI))
+                    and (
+                        not is_polymorphed(mon)
+                        or (mon.mdata is not None and your_race(world, mon.mdata))
+                    )
+                    and weapon.weapon_type(wep) == int(Skill.P_BOW)
+                ):
+                    tmp += 1
+                    if (
+                        race_if(world, PM_ELF) and int(wep.otyp) == int(O.ELVEN_BOW)
+                    ) or (role_if(world, PM_SAMURAI) and int(wep.otyp) == int(O.YUMI)):
+                        tmp += 1
         else:
             # C 2239-2249: the thrown non-ammo weapon
             if item.otyp == int(O.BOOMERANG):
@@ -2585,6 +2621,7 @@ __all__ = [
     "harmless_missile",
     "hero_breaks",
     "hitfloor",
+    "multishot_class_bonus",
     "ok_to_throw",
     "omon_adj",
     "should_mulch_missile",
@@ -2603,6 +2640,49 @@ __all__ = [
 # The volley count (C: the multishot block inside throw_obj,
 # dothrow.c 171-260; phase C)
 # ------------------------------------------------------------
+
+
+def multishot_class_bonus(pm: int, ammo: Item, launcher: Optional[Item]) -> int:
+    """C: multishot_class_bonus (dothrow.c 38-83): the role's volley bonus.
+
+    ``pm`` is C's ``Role_switch`` (the role's mnum --
+    ``ROLES[world.hero_role].mnum``); ``launcher`` is C's ``uwep``
+    (nullable).  The skill is the ammo's ``oc_skill`` (the port's
+    ``OBJECTS[otyp].subtyp``).  A ninja FALLS THROUGH to the samurai
+    arm (C 68-77), so a ninja shuriken / dart stack with a yumi and ya
+    also collects the samurai bonus.
+    """
+    skill = OBJECTS[int(ammo.otyp)].subtyp
+    multishot = 0
+    if pm == PM_CAVE_DWELLER:
+        # give bonus for low-tech gear
+        if skill == -int(Skill.P_SLING) or skill == int(Skill.P_SPEAR):
+            multishot += 1
+    elif pm == PM_MONK:
+        # allow higher volley count despite the skill limitation
+        if skill == -int(Skill.P_SHURIKEN):
+            multishot += 1
+    elif pm == PM_RANGER:
+        # encourage use of other missiles besides daggers
+        if skill != int(Skill.P_DAGGER):
+            multishot += 1
+    elif pm == PM_ROGUE:
+        if skill == int(Skill.P_DAGGER):
+            multishot += 1
+    elif pm in (PM_NINJA, PM_SAMURAI):
+        if pm == PM_NINJA and skill in (
+            -int(Skill.P_SHURIKEN),
+            -int(Skill.P_DART),
+        ):
+            multishot += 1
+        # role-specific launcher and its ammo (C's fallthrough arm)
+        if (
+            int(ammo.otyp) == int(O.YA)
+            and launcher is not None
+            and int(launcher.otyp) == int(O.YUMI)
+        ):
+            multishot += 1
+    return multishot
 
 
 def _multishot(
@@ -2625,20 +2705,22 @@ def _multishot(
 
     - the skill bonus (177-188): P_SKILL(weapon_type(obj)) -- expert
       is +1 and falls through to skilled's +1, basic or unskilled is
-      nothing, and weakmultishot suppresses the +1; the port's
-      weakmultishot is the dexterity rule alone (``ACURR(A_DEX) <=
-      6``; the Role_if wizard / cleric / healer / tourist terms are
-      named skips -- the port has no role selection);
-    - ``multishot_class_bonus`` (190; C 38-83): NAMED SKIP -- the
-      port has no role selection (the hero's role reads None, C's
-      default arm: no bonus), so it is not called;
-    - the race bow / quest-artifact arms (193-222): NAMED SKIP -- no
-      race, no artifacts;
+      nothing, and weakmultishot suppresses the +1; weakmultishot is
+      C's whole term -- Role_if(PM_WIZARD) || Role_if(PM_CLERIC) ||
+      (Role_if(PM_HEALER) && skill != P_KNIFE) ||
+      (Role_if(PM_TOURIST) && skill != -P_DART) || ACURR(A_DEX) <= 6
+      (the ``Fumbling`` term is a named skip);
+    - ``multishot_class_bonus`` (190; C 38-83): the per-role volley
+      bonus, called with ``Role_switch`` (``ROLES[world.hero_role]
+      .mnum``), the ammo and the launcher;
+    - the race bow (193-214): ``Race_switch`` -- elf + elven arrow and
+      elven bow, orc + orcish arrow and orcish bow, gnome + a
+      crossbow-skill stack -- only when not weakmultishot; the
+      quest-artifact launcher +1 (220-222) is a named skip;
     - the crossbow-strength rule (228-231): a crossbow volley at
-      C's human threshold (``ACURRSTR < 18``; the gnome 16 is a named
-      skip -- no race) spends one extra ``rnd(multishot)`` draw --
-      C's own double draw for that arm, kept so the draw stream stays
-      C's;
+      C's human threshold (``ACURRSTR < 18``, 16 for a gnome race)
+      spends one extra ``rnd(multishot)`` draw -- C's own double draw
+      for that arm, kept so the draw stream stays C's;
     - the final ``rnd(multishot)`` (233), the ``quan`` clamp (234-235)
       and the ``shotlimit`` clamp (236-237).
 
@@ -2657,9 +2739,15 @@ def _multishot(
         return multishot
     if is_confused(mon):
         return multishot  # C's Stunned term is a named skip
-    # SKIP: dothrow.c 190 — needs roles — the multishot_class_bonus call
-    # SKIP: dothrow.c 193-214 — needs roles — the race-bow switch
-    weakmultishot = current_ability(mon, "dex") <= 6
+    skill = OBJECTS[int(item.otyp)].subtyp
+    # C 170-174: the weakmultishot term (the Fumbling half is a named skip)
+    weakmultishot = (
+        role_if(world, PM_WIZARD)
+        or role_if(world, PM_CLERIC)
+        or (role_if(world, PM_HEALER) and skill != int(Skill.P_KNIFE))
+        or (role_if(world, PM_TOURIST) and skill != -int(Skill.P_DART))
+        or current_ability(mon, "dex") <= 6
+    )
     hero_skills = you(mon).skills
     skills = hero_skills if hero_skills is not None else Skills()
     level = skills.skill[weapon.weapon_type(item)]
@@ -2671,13 +2759,37 @@ def _multishot(
     elif level == P_SKILLED:
         if not weakmultishot:
             multishot += 1
-    skill = OBJECTS[int(item.otyp)].subtyp
-    # SKIP: dothrow.c 230 — needs roles — the gnome 16 crossbow-strength threshold
+    # C 190: ...or is using a special weapon for their role
+    multishot += multishot_class_bonus(ROLES[world.hero_role].mnum, item, wep)
+    # C 193-214: ...or using their race's special bow; no bonus for spears.
+    # The quest-artifact launcher +1 (220-222) is a named skip.
+    if not weakmultishot:
+        race = RACES[world.hero_race].mnum
+        if race == PM_ELF:
+            if (
+                int(item.otyp) == int(O.ELVEN_ARROW)
+                and wep is not None
+                and int(wep.otyp) == int(O.ELVEN_BOW)
+            ):
+                multishot += 1
+        elif race == PM_ORC:
+            if (
+                int(item.otyp) == int(O.ORCISH_ARROW)
+                and wep is not None
+                and int(wep.otyp) == int(O.ORCISH_BOW)
+            ):
+                multishot += 1
+        elif race == PM_GNOME:
+            # arbitrary; there isn't any gnome-specific gear
+            if skill == -int(Skill.P_CROSSBOW):
+                multishot += 1
+        # PM_HUMAN / PM_DWARF / default: no bonus
+    # C 228-231: crossbows are slow to load -- high strength is needed
     if (
         multishot > 1
         and skill == -int(Skill.P_CROSSBOW)
         and weapon.ammo_and_launcher(item, wep)
-        and current_ability(mon, "str") < 18
+        and current_ability(mon, "str") < (16 if race_if(world, PM_GNOME) else 18)
     ):
         multishot = _rnd(rng, multishot)
     multishot = _rnd(rng, multishot)

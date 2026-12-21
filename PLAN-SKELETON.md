@@ -166,6 +166,19 @@ re-tokenised (`prop-system` x3, `map-display` x1); 1834 -> 1831 rows,
 The queue head is unchanged: the coordinate question (the getpos prompt
 loop in `ui/prompts.py` + the six `needs getpos` caller rows).
 
+**Update (Wave 214):** the `roles` sweep, part 1 -- the volley bonus.
+`core/throw.py` gained C's `multishot_class_bonus` (dothrow.c 38-83),
+the whole weakmultishot term, the race-bow switch, the gnome crossbow
+threshold, the thitmonst orc-vs-elf +1 and the elf / samurai bow
+training; `core/mthrowu.py`'s `monmulti` the class + racial bonus
+(mthrowu.c 241-250); `core/role.py` the `your_race` macro.  Also the
+lock.c Rogue chance bonus (`core/lock.py`) and the create_monster
+In_mines re-roll (`core/des.py`).  TWELVE + 2 rows closed: 1831 -> 1817
+rows, 430 tokens (`roles` still has 13 rows).  NB: the pytest tool was
+DOWN again -- run the suite first next session.  The queue head is
+unchanged: the coordinate question (the getpos prompt loop in
+`ui/prompts.py` + the six `needs getpos` caller rows).
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by
