@@ -636,7 +636,16 @@ PLAN-SKELETON gap list, cheapest-first:
 1. **Group 3 -- `core/attrib.py` DONE (Wave 205); the 26 `exercise`
    call-site rows DONE (Wave 206 lock / ball / steed / throw / zap +
    Wave 207 kick; the `exercise` token retired).  NEXT: `u_init.c` (17)
-   / `botl.c` (77): the status-line data model.**
+   / `botl.c` (77): the status-line data model.**  NOTE: there is no
+   `core/role.py` yet and PLAN-SKELETON's dependency graph puts
+   `role.c` BEFORE `u_init.c` (`u_init_role` reads the role table) --
+   so the next concrete module is `core/role.py` (role / race /
+   align / gender tables + `ok_*` predicates + `pick_*`), then
+   `core/u_init.py`.  `botl.c`'s 77 functions are mostly the
+   status-hilight / cond-menu display machinery (options-driven); the
+   core data model (`init_blstats`, `percentage`, `exp_percentage`,
+   `bl_idx_to_fldname`, `conditionbitmask2str` / `parse_condition`,
+   `botl_score`) is the slice worth porting first.
 2. **Group 4's remaining file -- `core/getpos.py`** (22 fn -- the
    coordinate prompt; many `needs getpos` rows: the scrolls' blessed
    explosion centre, scrolltele's controlled destination, level_tele's
