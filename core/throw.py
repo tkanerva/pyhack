@@ -2363,12 +2363,15 @@ def thitmonst(
         # two break arms)
     adj, events = omon_adj(world, target, item, True, rng)
     tmp += adj
-    # C 2131-2133: elves hate orcs -- maybe_polyd(is_elf(youmonst.data),
-    # Race_if(PM_ELF)): a polymorphed hero reads the form's row
+    # C 2131-2133: elves hate orcs -- the TARGET is an orc and the hero
+    # is an elf: maybe_polyd(is_elf(youmonst.data), Race_if(PM_ELF)) --
+    # a polymorphed hero reads the form's row
     hero_data = mon.mdata
-    if hero_data is not None and is_orc(hero_data):
+    if target.mdata is not None and is_orc(target.mdata):
         hero_is_elf = (
-            is_elf(hero_data) if is_polymorphed(mon) else race_if(world, PM_ELF)
+            hero_data is not None and is_elf(hero_data)
+            if is_polymorphed(mon)
+            else race_if(world, PM_ELF)
         )
         if hero_is_elf:
             tmp += 1

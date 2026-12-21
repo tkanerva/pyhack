@@ -1123,7 +1123,7 @@ def test_the_race_bow_bonus_and_the_gnome_threshold():
     equip(w, w.hero, _item(ObjType.ELVEN_BOW), wield=True)
     arrows = equip(w, w.hero, _item(ObjType.ELVEN_ARROW, quan=5))
     ev = dothrow(w, "player", arrows.id, 1, 0, 0, SeqRng(2))
-    assert "You shoot 2 arrows." in _texts(ev)
+    assert "You shoot 2 elven arrows." in _texts(ev)
     # the same pair with a HUMAN hero: no race bonus, so the count is
     # the ladder's 1 (SeqRng(1)) -- one arrow leaves the stack
     w = make_world(map=make_map(width=16, walls=((13, 4),)))
@@ -1140,7 +1140,7 @@ def test_the_race_bow_bonus_and_the_gnome_threshold():
     equip(w, w.hero, _item(ObjType.ORCISH_BOW), wield=True)
     arrows = equip(w, w.hero, _item(ObjType.ORCISH_ARROW, quan=5))
     ev = dothrow(w, "player", arrows.id, 1, 0, 0, SeqRng(2))
-    assert "You shoot 2 arrows." in _texts(ev)
+    assert "You shoot 2 orcish arrows." in _texts(ev)
     # a gnome: the crossbow skill is the +1, and the strength threshold
     # drops to 16 (C 230) -- STR 16 spends NO extra draw
     w = make_world(map=make_map(width=16, walls=((13, 4),)))

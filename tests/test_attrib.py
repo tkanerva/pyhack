@@ -694,14 +694,14 @@ def test_role_abil_is_the_roles_innate_table():
 
 def test_the_innate_tables_are_the_c_rows():
     """C: attrib.c 27-105 -- spot-check the table data both ways."""
-    assert [(r.ulevel, r.ability) for r in WIZ_ABIL] == [
+    assert [(r.level, r.ability) for r in WIZ_ABIL] == [
         (15, Prop.WARNING),
         (17, Prop.TELEPORT_CONTROL),
     ]
     assert WIZ_ABIL[0].gainstr == "sensitive"
     assert WIZ_ABIL[1].losestr == "uncontrolled"
     # the monk's long table carries the "perceptive" / "unaware" pair
-    mon = {(r.ulevel, r.ability): (r.gainstr, r.losestr) for r in MON_ABIL}
+    mon = {(r.level, r.ability): (r.gainstr, r.losestr) for r in MON_ABIL}
     assert mon[(9, Prop.SEARCHING)] == ("perceptive", "unaware")
     assert mon[(1, Prop.SLEEP_RES)] == ("", "")
 
@@ -780,14 +780,14 @@ def test_check_innate_abil_reads_the_heroes_level_and_tables():
     assert check_innate_abil(w, Prop.WARNING, FROMEXPER) is None
     you(w.hero).ulevel = 15
     row = check_innate_abil(w, Prop.WARNING, FROMEXPER)
-    assert row is not None and row.ulevel == 15
+    assert row is not None and row.level == 15
     # a human has no race table row at all (hum_abil is empty)
     assert check_innate_abil(w, Prop.INFRAVISION, FROMRACE) is None
     # an elf gets SLEEP_RES from the race table at level 4
     w2 = _role_world(PM_WIZARD, PM_ELF)
     you(w2.hero).ulevel = 4
     elf_row = check_innate_abil(w2, Prop.SLEEP_RES, FROMRACE)
-    assert elf_row is not None and elf_row.ulevel == 4
+    assert elf_row is not None and elf_row.level == 4
     # a source that is neither table reads nothing
     assert check_innate_abil(w, Prop.WARNING, 0) is None
 

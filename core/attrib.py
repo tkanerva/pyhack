@@ -1016,7 +1016,7 @@ class Innate:
     ability, the property it grants, and the two words the gain and the
     loss print ("You feel <gainstr>!" / "You feel <losestr>!")."""
 
-    ulevel: int
+    level: int
     ability: Prop
     gainstr: str = ""
     losestr: str = ""
@@ -1178,7 +1178,7 @@ def check_innate_abil(world: World, prop: Prop, source: int) -> Optional[Innate]
     else:
         table = ()
     for abil in table:
-        if abil.ability == prop and you(world.hero).ulevel >= abil.ulevel:
+        if abil.ability == prop and you(world.hero).ulevel >= abil.level:
             return abil
     return None
 
@@ -1224,20 +1224,20 @@ def adjabil(world: World, oldlevel: int, newlevel: int) -> List[Event]:
         level-1 SLEEP_RES against the elf's level-4 row) keeps it."""
         for table in tables:
             for other in table:
-                if other.ability == prop and level >= other.ulevel:
+                if other.ability == prop and level >= other.level:
                     return True
         return False
 
     for table in tables:
         for row in table:
-            if oldlevel < row.ulevel <= newlevel:
+            if oldlevel < row.level <= newlevel:
                 # C 1046-1053: a level-1 row also sets FROMOUTSIDE; the
                 # gain line prints only when nothing else granted it
                 was_innate = row.ability in intrinsics
                 intrinsics.add(row.ability)
                 if not was_innate and row.gainstr:
                     events.append(MessageEvent(f"You feel {row.gainstr}!"))
-            elif newlevel < row.ulevel <= oldlevel:
+            elif newlevel < row.level <= oldlevel:
                 if still_innate(row.ability, newlevel):
                     continue  # C's other-source INTRINSIC bit survives
                 intrinsics.discard(row.ability)

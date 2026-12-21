@@ -19,7 +19,7 @@ from core.mondata import name_to_monplus, title_to_mon
 from core.monst import FEMALE, MONS, NEUTRAL, PM_NAMES, def_char_to_monclass
 from core.monst_defs import S_DRAGON, S_GIANT
 from core.objects import OBJECTS, O, ObjClass, def_char_to_objclass
-from core.role import PM_DWARF, PM_ELF, ROLES
+from core.role import PM_DWARF, PM_ELF, RACES
 
 
 class _ZeroRng:
@@ -121,7 +121,7 @@ class _RollRng(_ZeroRng):
 
 
 def _race_index(mnum):
-    return next(i for i, r in enumerate(ROLES) if r.mnum == mnum)
+    return next(i for i, r in enumerate(RACES) if r.mnum == mnum)
 
 
 def test_monster_in_the_mines_rerolls_your_own_race():

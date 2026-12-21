@@ -14,8 +14,19 @@ still bind.
 ## 2. Status
 
 
+**Wave 215 (the Wave-214 VERIFICATION FIX-FORWARD -- the pytest tool is
+BACK): LANDED AND VERIFIED.**  The first whole-suite run since Wave 211
+found 4 failures in the unverified Waves 213-214; all four were fixed
+(CHANGES.md Wave 215): the des test's `_race_index` walked ROLES not
+RACES; `Innate.ulevel` was renamed `level` (the bare-hero-access
+scanner guards that FIELD NAME); `thitmonst`'s orc-vs-elf +1 now reads
+the TARGET's row (C 2131-2133) not the hero's; the volley-line pins
+carry C's `xname(obj)` name.  **THE SUITE IS GREEN: 4562 passed, 64
+skipped; mypy 391 files clean; flake8 clean; black unchanged.  Waves
+212, 213 AND 214 are VERIFIED.**
+
 **Wave 214 (THE `roles` SWEEP, PART 1 -- the volley bonus): LANDED,
-UNVERIFIED -- the pytest tool was DOWN again this session.**
+VERIFIED by the Wave-215 run.**
 `core/throw.py` gained C's `multishot_class_bonus` (dothrow.c 38-83),
 the whole weakmultishot term (Wizard / Cleric / Healer-off-the-knife /
 Tourist-off-the-dart + DEX), the race-bow switch (193-214), the gnome
@@ -35,8 +46,7 @@ so the Wizard demo is unchanged.  **RUN THE SUITE FIRST next session**
 unverified.
 
 **Wave 213 (THE INNATE ABILITIES -- attrib.c's role/race tables +
-`adjabil`): LANDED, UNVERIFIED -- the pytest tool was DOWN again this
-session.**  `core/attrib.py` gained the `Innate` row type, the 18 C
+`adjabil`): LANDED, VERIFIED (Wave 215).**  `core/attrib.py` gained the `Innate` row type, the 18 C
 tables (attrib.c 23-105: `ARC_ABIL` .. `WIZ_ABIL` + `DWA_ABIL` ..
 `HUM_ABIL`), `ROLE_ABILS` / `RACE_ABILS`, `role_abil` (788-815),
 `check_innate_abil` (817-851) and `adjabil` (1005-1074: the level-up /
@@ -46,13 +56,12 @@ level-loss intrinsic grants, the "You feel <word>!" lines, the
 Ledger: 3 rows CLOSED (attrib.c 788-815, 817-851, 1005-1074) + 4
 re-tokenised (`prop-system` x3 for innately / is_innate / from_what,
 `map-display` for postadjabil) -> 1834 -> **1831 rows**, 430 tokens.
-`tests/test_attrib.py` gained 12 pins (untested: the tool was down).
-**RUN THE SUITE FIRST next session** (`mypy_check__run_pytest`, no
-paths): BOTH Wave 212 and Wave 213 are unverified.
+`tests/test_attrib.py` gained 12 pins (Wave 215 fixed one: the `Innate`
+field is `level`, not `ulevel`).
 
 **Wave 212 (the reachable ride + the tele_restrict gates) is in
-CHANGES.md (Wave 212) -- also landed WITHOUT a suite run (the same
-pytest outage); its 4 closed ledger rows stand.**
+CHANGES.md (Wave 212) -- VERIFIED by the Wave-215 whole-suite run; its
+4 closed ledger rows stand.**
 
 **Wave 211 (the coordinate prompt: `core/getpos.py`, the getpos.c
 data model + pure half) is in CHANGES.md (Wave 211) -- its suite run
@@ -170,6 +179,26 @@ are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 215 (the verification fix-forward) lessons**
+
+- **The bare-hero-access scanner guards the NAME, not the receiver**:
+  any `.ulevel` not sitting on a `you(...)` call is an offender, so a
+  dataclass field that happens to share a `You` field's name trips it
+  (`Innate.ulevel` -> `Innate.level`).  Name a new field something
+  outside `YOU_FIELDS` rather than adding a scanner exception.
+- **C's `thitmonst(mon, obj)` takes the TARGET as its first argument**
+  and reads the HERO through `gy.youmonst`: the port's `thitmonst(world,
+  mon, target, item, rng)` has them the other way round, so every C
+  `mon->data` read there is `target.mdata` and every
+  `gy.youmonst.data` read is `mon.mdata` (the orc-vs-elf +1 was written
+  off the hero's row and never fired).
+- **The volley line is C's `xname(obj)`** (dothrow.c 245-247): "You
+  shoot 2 elven arrows.", "You throw 3 knives." -- a pin must assert
+  the item's own name, not a bare "arrows".
+- **`tests/test_des_monster.py`'s `_race_index` walks `RACES`** (the
+  hero race index), not `ROLES` -- the Wave-214 re-roll pin called it
+  with `PM_DWARF` and died in `StopIteration`.
 
 **Wave 214 (the `roles` sweep, part 1) lessons**
 
@@ -627,25 +656,14 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **RUN THE SUITE FIRST.**  Waves 212, 213 AND 214 all landed WITHOUT
-   a test run: the `mypy_check__run_pytest` tool was down for three
-   sessions ("XPC connection error: Connection invalid ... container
-   system start" on every call).  Call it with no paths
-   (`project_root="pyhack"`) before anything else.  If a Wave-214
-   assert fails, suspect the throw.py multishot rewrite (now the demo
-   Wizard's weakmultishot term IS live: any volley pin that used
-   `_skilled` must go through the helper, which sets a Valkyrie role),
-   the new `multishot_class_bonus`, the thitmonst to-hit boundary
-   pins (`_hit_boundary`), the monmulti class/racial bonus, the lock
-   Rogue chance (door chance 3*DEX + 30 = 66) and the des In_mines
-   re-roll, or the ledger pin in `tests/test_skip_markers.py` (now
-   **1817 rows / 430 tokens**).  If a Wave-213 assert fails, suspect
-   `core/attrib.py`'s innate block (the tables / `role_abil` /
-   `check_innate_abil` / `adjabil`), the two `core/experience.py` call
-   sites.  If a Wave-212 assert fails, suspect `ui/prompts.py`'s
-   `#ride` rows (`ask` / `_direction_answer`), the console's `#ride`
-   parse, `core.monmove.mmove`'s tengu gate, `core.minion.demon_talk`'s
-   gate and `core.polymorph.newcham`'s steed arm.
+0. **The suite is GREEN** (Wave 215: **4562 passed, 64 skipped**;
+   mypy 391 files clean; flake8 clean): Waves 212, 213 and 214 are
+   VERIFIED.  Still call `mypy_check__run_pytest` (no paths) first as
+   the cheap gate -- but the Wave-214 pitfalls are handled (the
+   `_skilled` helper's Valkyrie role, the ledger pin 1817 rows / 430
+   tokens).  If the pytest tool is ever down again: one probe call is
+   enough (the XPC error answers instantly); mypy / flake8 / black /
+   the Monty sandbox still work.
 1. **Read first:** `done/HANDOFF-tooling.md` (the field guide), this
    file's §4 lessons (Wave 213's block is the latest), and the queue in
    §3 ("THE GROUPS 3-8 QUEUE").  Group 3 is COMPLETE; group 4's file

@@ -5,6 +5,31 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 215: the Wave-214 verification fix-forward (the pytest tool is BACK)
+
+**Why:** `mypy_check__run_pytest` answered again after the three-session
+outage; the first whole-suite run since Wave 211 surfaced four failures
+in the unverified Waves 213-214.  All four were test / wiring defects
+around the new `roles` reads, not C-parity regressions; each fixed at
+its C span:
+
+- `tests/test_des_monster.py`: `_race_index` walked `ROLES` instead of
+  `RACES` (`StopIteration` on `PM_DWARF`).
+- `core/attrib.py`: the `Innate` dataclass field `ulevel` collided with
+  the `You.ulevel` name the bare-hero-access scanner guards (any
+  `.ulevel` not on a `you(...)` call is an offender) -> renamed the
+  field to `level` (and the four test reads).
+- `core/throw.py` `thitmonst`: the orc-vs-elf +1 (dothrow.c 2131-2133)
+  is `is_orc(TARGET->data) && maybe_polyd(is_elf(youmonst.data),
+  Race_if(PM_ELF))` -- the Wave-214 draft read the HERO's row for the
+  `is_orc` test, so the bonus never fired; now reads `target.mdata`.
+- `tests/test_throw.py`: the volley line carries C's `xname(obj)`
+  name (C 245-247) -- "You shoot 2 elven arrows.", not "...2 arrows.".
+
+**Verification:** whole suite **4562 passed, 64 skipped**; mypy 391
+files clean; flake8 clean; black unchanged.  **Waves 212, 213 AND 214
+are VERIFIED.**
+
 ## Wave 214: the `roles` sweep, part 1 -- the volley bonus + the Rogue lock bonus + the Mines re-roll
 
 **Why:** the PLAN-SKELETON groups 3-8 queue (HANDOFF §5 item 3): with
