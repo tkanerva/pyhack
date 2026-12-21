@@ -248,7 +248,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     track trap-knowledge trap-sense trap-type tree-fruit tribute typed-eggs
     uball udaminc ugolemeffects uhitinc uinwater umconf-drain unaware
     underwater unicorns unported-queries unwield-states urooms-tracking uskin
-    utrap-type vaults verbosity vision vtense wake
+    utrap-type vaults verbosity version vision vtense wake
     wake-nearby watchmen water water-damage weapon-check weapon-group
     weapon-skill web weffects welded-weapon weldmsg wizard
     wizard-debug worm-crysk worm-tail worms worn-curse worn-gear

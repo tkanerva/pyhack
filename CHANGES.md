@@ -5,6 +5,77 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 210: the status line -- `core/botl.py` (the botl.c port) + the console's C status lines
+
+**Why:** group 3's last file.  The status line was the one piece of
+player-facing state the port had no data model for: `ui/console.py`
+printed a hand-built emoji line ("🩹 HP: 25/25 | ⭐ Lvl: 1 | ...").  botl.c's
+77 functions are mostly the option-driven status-hilite machinery; this
+wave ports the **data model** and the **two tty status lines**, and the
+console now paints those two lines.
+
+**What landed:**
+
+- `core/botl.py` (new, the botl.c port): the tables (generated from the
+  C source with the sandbox -- `read_text("NetHack/src/botl.c")`) -- the
+  `BlField` enum (`BL_TITLE`..`BL_VERS`, `MAXBLSTATS`), `AnyType`, the 30
+  `BlCondition` ids + their `BL_MASK_*` bits, `CONDITIONS[]` (ranking /
+  mask / id / the three texts), `CONDITION_ALIASES[]` (6 groups),
+  `CONDTESTS[]`, `BLSTATS[]` (the 27 `initblstats` rows), `FIELDIDS_ALIAS[]`
+  and `TERRAIN_DESCR[]` (47 names); and the pure helpers:
+  `get_strength_str`, `xlev_to_rank` / `rank_to_xlev` / `rank_of` /
+  `hero_rank` / `max_rank_sz`, `percentage` / `exp_percentage`,
+  `stat_cap_indx` / `stat_hunger_indx`, `bl_idx_to_fldname` /
+  `fldname_to_bl_indx`, `repad_with_dashes`, `conditionbitmask2str` /
+  `match_str2conditionbitmask` / `str2conditionbitmask` (with C's
+  `splitsubfields`), `botl_score`, `describe_level`.
+- The two status lines: **`do_statusline1`** (name + rank or the
+  polymorphed form's name, the pad to `max_rank_sz + 15`, the six
+  characteristics, the alignment, the optional score) and
+  **`do_statusline2`** (level + gold, HP/Pw/AC, Xp or HD, the move
+  counter, the status conditions worst-first, and C's COLNO-driven
+  reorder + `mungspaces` squeeze when the line does not fit).  The C
+  options (`flags.showscore` / `showexp` / `time`) are keyword
+  arguments -- the port has no option system yet.
+- `core/dungeon.py`: the two dungeon.c helpers `describe_level` reads --
+  `is_knox` (dungeon.h's `Lcheck(x, &knox_level)` through
+  `on_special_proto`), `single_level_branch`, and `endgamelevelname`
+  (3421-3448: the Astral Plane + the four Elemental Planes).
+- **Wiring**: `ui/console.render` now appends `botl.do_statusline1` and
+  `botl.do_statusline2` instead of the emoji line (the weapon's name is
+  on the inventory line already, as in C); the occupation text stays as
+  its own line.  Two pins re-grounded: `test_console`'s Pw pin
+  ("⚡ Pw: 7/8" -> "HP:25(25) Pw:7(8) AC:5") and
+  `test_encumbrance`'s burden word ("🏋️ Burdened" -> " Burdened").
+- **Ledger**: 15 rows opened in core/botl.py -- the windowport / option
+  half (10 `options` rows: bot/timebot, weapon_status/armor_status,
+  bot_via_windowport, the blstats buffers, compare_blstats + the
+  anything formatters, exp_percent_changing, the hilite eval, the
+  hilite option parser, parse_condition; 3 `menu` rows: cond_menu,
+  query_conditions, the status_hilite_menu_* set), the do_statusline2
+  Sick-text row (`poison`) and its showvers arm (ONE new token
+  `version`) -> 1818 -> **1833 rows**, 429 -> **430 tokens**.
+- **Tests**: `tests/test_botl.py` (34 pins): the table shapes and the
+  condition/alias alignment, the rank bands (`xlev_to_rank` /
+  `rank_to_xlev`), the female rank forms, `get_strength_str`'s scale,
+  the percentage floor rule + `exp_percentage`'s drain special case,
+  the name lookups (canonical / alias / prefix / ambiguity),
+  `conditionbitmask2str` + `str2conditionbitmask` round trips,
+  `botl_score`, `describe_level` (demo cave, topology, Quest, the
+  planes), and the exact text of both status lines (the flags, the
+  conditions, HD for a polymorphed hero, the too-wide reorder).
+  3 mutations (the rank band, the percentage floor, the COLNO test),
+  all CAUGHT.
+- Suite: **4507 green + 64 skipped**; mypy / flake8 / black clean.
+
+**Honest gaps recorded:** the whole status-hilite option machinery, the
+`gb.blstats` double buffer and `bot_via_windowport` (BL_WEAPON /
+BL_ARMOR / BL_TERRAIN fields) stay ledger rows; the gold prefix is C's
+plain `$` (no `encglyph`), the name is the hero's Monster name (no
+`plname`), and C's `usick_type` split of the Sick condition needs a
+`poison`-token field.
+
+
 ## Wave 209: the starting kit -- `core/u_init.py` (the u_init.c port) + `attrib`'s init_attr trio
 
 **Why:** group 3's queue head.  Wave 208 landed role.c, so the role

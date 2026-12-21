@@ -1022,6 +1022,37 @@ def in_tutorial(world: World) -> bool:
     return world.uz.dnum == world.tutorial_dnum
 
 
+def is_knox(world: World, dlev: Optional[DLevel] = None) -> bool:
+    """C: Is_knox (dungeon.h 135) = Lcheck(x, &knox_level) -- is the level
+    the one the topology placed for the ``knox`` level program (Fort
+    Ludios)?
+
+    ``knox_level`` is the placed proto; the port answers through
+    on_special_proto (the is_medusa_level / is_stronghold shape).  A
+    world without a topology (the demo cave) answers False."""
+    return on_special_proto(world, "knox", dlev)
+
+
+def single_level_branch(world: World, lev: Optional[DLevel] = None) -> bool:
+    """C: single_level_branch (dungeon.c 1978-1985) -- is ``lev`` the only
+    level in its branch?  C's own TODO: it assumes Fort Ludios is the only
+    such branch, so the answer is Is_knox(lev) and nothing else."""
+    return is_knox(world, lev)
+
+
+def endgamelevelname(indx: int) -> str:
+    """C: endgamelevelname (dungeon.c 3421-3448) -- the name of an endgame
+    level: -5 is the Astral Plane, -1..-4 the four Elemental Planes (the
+    printed order is Earth / Air / Fire / Water for -1..-4), and anything
+    else C's own ``unknown plane #%d``."""
+    if indx == -5:
+        return "Astral Plane"
+    planename = {-4: "Water", -3: "Fire", -2: "Air", -1: "Earth"}.get(indx)
+    if planename is not None:
+        return f"Plane of {planename}"
+    return f"unknown plane #{indx}"
+
+
 def dungeon_branch(world: World, br: Branch) -> DLevel:
     """C: dungeon_branch (1880-1897) -- the branch's end2 (the branch
     dungeon's entry level)."""
@@ -1075,6 +1106,9 @@ __all__ = [
     "on_w_tower_level",
     "in_w_tower",
     "in_tutorial",
+    "is_knox",
+    "single_level_branch",
+    "endgamelevelname",
     "dungeon_branch",
     "at_dgn_entrance",
 ]

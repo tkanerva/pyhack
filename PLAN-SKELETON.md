@@ -114,6 +114,19 @@ row (the `newgame` token).  The port is at 4473 green + 64 skipped,
 `core/botl.py`; group 4's remaining file is `core/getpos.py` -- see
 HANDOFF.md's groups 3-8 queue.
 
+**Update (Wave 210):** group 3's LAST file `botl.c` LANDED --
+`core/botl.py` (the `BlField` / `BlCondition` / `BLSTATS` /
+`CONDITIONS` / `CONDITION_ALIASES` / `CONDTESTS` / `TERRAIN_DESCR`
+tables, the rank / percentage / condition-name helpers,
+`botl_score`, `describe_level`, and the two tty status lines
+`do_statusline1` / `do_statusline2`) + `core.dungeon`'s `is_knox` /
+`single_level_branch` / `endgamelevelname`; `ui/console.py` now paints
+C's two status lines.  The windowport / status-hilite half is 13 ledger
+rows (the `options` / `menu` tokens) plus the `version` token for the
+showvers arm.  The port is at 4507 green + 64 skipped, 1833 SKIP rows
+over 430 tokens.  **GROUP 3 IS COMPLETE**; group 4's remaining file is
+`core/getpos.py` -- the queue head (HANDOFF.md §5 item 2).
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by
@@ -193,7 +206,7 @@ substantial part has none; **MISSING** = no module at all;
 |---|---|---|---|---|---|---|---|
 | 1 | Core Game Loop & Entry | allmain, decl | 21 | 9.5 | 33 | `main.py`, `core/step.py`, `core/worldgen.py` | PARTIAL — no `newgame` / `moveloop_core` |
 | 2 | RNG & utilities | rnd, isaac64, hacklib, strutil, alloc | 92 | 20.7 | 57.6 | `core/rnd.py`, `isaac64.py`, `hacklib.py`, `hacklib_inflection.py` | PARTIAL — `strutil.c` (pmatch) missing |
-| 3 | Player & attributes | u_init, attrib, invent, objnam, botl, display | 412 | 20.1 | 43.4 | `invent.py`, `objnam.py`, `display.py`, `vision.py`, `energy.py` | PARTIAL — no `u_init` / `attrib` / `botl` |
+| 3 | Player & attributes | u_init, attrib, invent, objnam, botl, display | 412 | 20.1 | 43.4 | `invent.py`, `objnam.py`, `display.py`, `vision.py`, `energy.py`, `u_init.py`, `attrib.py`, `botl.py` | DEEP — `u_init.c` (Wave 209) and `botl.c` (Wave 210) landed; named skips only |
 | 4 | Movement & navigation | hack, do, stairs, teleport, getpos, detect | 258 | 17.8 | 42.6 | `step.py`, `stairs.py`, `teleport.py`, `detect.py`, `doors.py` | PARTIAL — the hero teleport landed (Wave 204); `getpos` still missing |
 | 5 | Combat | uhitm, mhitu, mhitm, weapon, wield, ball, explode | 250 | 42.8 | 89.6 | `uhitm.py`, `mhitu.py`, `mhitm.py`, `weapon.py`, `wield.py`, `ball.py` | DEEP — `ball.c` landed (Wave 203); named skips only |
 | 6 | Monster system | monst, mon, makemon, monmove, mondata, were, worm | 321 | 28.0 | 59.2 | `monst*.py`, `makemon.py`, `monmove.py`, `mondata.py`, `were.py`, `worm.py` | DEEP — `were.c` (Wave 199) and `worm.c` (Wave 201) landed; named skips only |
@@ -304,7 +317,7 @@ Tests: `tests/test_role.py`, `test_u_init.py`, `test_strutil.py`.
 | new module | C file | entry points to skeleton |
 |---|---|---|
 | `core/attrib.py` | `attrib.c` (34 fn) | `acurr`/`acurrstr`, `exercise`/`exerchk`/`exerper`, `adjattrib`, `gainstr`/`losestr`, `adjalign`/`uchangealign`, `setuhpmax`/`minuhpmax`, `set_moreluck`/`stone_luck`, `init_attr`, `role_abil`, `restore_attrib` |
-| `core/botl.py` | `botl.c` (77 fn) | the status-line data (`blstats`): `do_statusline1`/`2`, `describe_level`, `exp_percent*`, the condition bits (`conditionbitmask2str`, `parse_condition`), `botl_score` — the status line lives in `ui/console.py` today; `core` has no data model for it |
+| `core/botl.py` | `botl.c` (77 fn) | the status-line data (`blstats`): `do_statusline1`/`2`, `describe_level`, `exp_percent*`, the condition bits (`conditionbitmask2str`, `parse_condition`), `botl_score` — the status line lives in `ui/console.py` today; `core` has no data model for it (**LANDED Wave 210**: the field / condition tables, the rank / percentage / condition-name helpers, `botl_score`, `describe_level`, `do_statusline1` / `do_statusline2` — painted by `ui/console.py`; the windowport status update + the hilite option parser are ledger rows) |
 | `core/timeout.py` | `timeout.c` (54 fn) | the timer queue: `insert_timer`/`remove_timer`/`peek_timer`, `run_timers`/`nh_timeout`, the object timers (`begin_burn`/`end_burn`, `burn_object`, `hatch_egg`, `attach_egg_hatch_timeout`, `attach_fig_transform_timeout`), the dialogue table, `save_timers`/`restore_timers` |
 | `core/light.py` | `light.c` (29 fn) | `new_light_source`/`del_light_source`, `do_light_sources`, `obj_sheds_light`/`obj_is_burning`, `candle_light_range`, `show_transient_light` |
 | `core/pline.py` | `pline.c` (31 fn) | the message layer: `pline`/`vpline`/`You`/`You_hear`/`You_see`/`You_cant`/`pline_The`/`verbalize`/`impossible`, message history, `Norep` |

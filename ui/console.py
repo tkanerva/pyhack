@@ -17,7 +17,6 @@ from __future__ import annotations
 from typing import List, Optional, Tuple
 
 from core import display, drop, invent, lock, objnam
-from core.invent import UNENCUMBERED, ENC_STAT, near_capacity
 from core.commands import (
     ApplyCommand,
     Command,
@@ -42,18 +41,15 @@ from core.commands import (
     WaitCommand,
     WieldCommand,
 )
-from core.hunger import HU_STAT
-from core.items import wielded_of
+from core import botl
 from core.objects import DEF_OC_SYMS, ObjClass
 from core.types import (
-    HungerState,
     Item,
     Monster,
     World,
-    you,
 )
 from core.vision import can_see
-from core.worn import W_ACCESSORY, W_ARMOR, uac
+from core.worn import W_ACCESSORY, W_ARMOR
 
 from . import prompts
 
@@ -877,31 +873,16 @@ def render(world: World, log: List[str]) -> str:
                 row.append(display.glyph_to_char(world.map.tile_at(pos).glyph))
         lines.append("".join(row))
 
-    hero = world.hero
-    weapon = wielded_of(world, hero.id)
-    weapon_name = weapon.name if weapon is not None else "bare hands"
-    # the hunger text on the bottom line (C: the hu_stat[] table of
-    # eat.c, printed by botl.c when uhs != NOT_HUNGRY)
-    hu = (
-        " | 🍖 " + HU_STAT[int(you(hero).uhs)].strip()
-        if you(hero).uhs != HungerState.NOT_HUNGRY
-        else ""
-    )
+    # C's two tty status lines (botl.c do_statusline1 / do_statusline2):
+    # the hero's name, rank and characteristics, then the level, gold,
+    # HP / Pw / AC, Xp, the move counter and the status conditions.
+    # These replaced the demo's emoji line (the weapon's name is on the
+    # inventory line below, as C's is).
+    lines.append(botl.do_statusline1(world))
+    lines.append(botl.do_statusline2(world))
     # the running occupation text (C: the go.occtxt bottom line)
-    occ = " | 🍽️ " + world.occupation.text if world.occupation is not None else ""
-    # the burden word (C: the botl BL_CAP slot prints enc_stat[],
-    # botl.c 11-13, from SLT_ENCUMBER up -- UNENCUMBERED prints nothing,
-    # so the segment stays hidden until the pack weighs in; PLAN-INVENT
-    # phase D)
-    enc = near_capacity(hero)
-    burden = f" | 🏋️ {ENC_STAT[enc]}" if enc > UNENCUMBERED else ""
-    # the effective AC is the computed core.worn.uac (base - worn gear);
-    # the experience level + XP (C: the botl u.uexp / the level in the
-    # hero name field -- the demo shows both, always on, like the rest of
-    # the status line; PLAN-EXPERIENCE.md decision 8)
-    lines.append(
-        f"🩸 HP: {hero.hp}/{hero.max_hp} | ⭐ Lvl: {you(hero).ulevel} | 📈 XP: {you(hero).uexp} | ⚡ Pw: {you(hero).uen}/{you(hero).uenmax} | 🛡️ AC: {uac(world, hero)} | ⚔️ {weapon_name} | 💥 Damage Taken: {hero.max_hp - hero.hp}{hu}{burden}{occ}"
-    )
+    if world.occupation is not None:
+        lines.append(world.occupation.text)
     lines.append(_inventory_line(world))
     lines.append("")
     lines.append("📜 Log:")

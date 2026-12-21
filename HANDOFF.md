@@ -14,6 +14,33 @@ still bind.
 ## 2. Status
 
 
+**Wave 210 (THE STATUS LINE -- `core/botl.py`, the botl.c port; the
+`options` token still stands): LANDED.**  `core/botl.py` (new): the
+tables (generated from the C source) -- `BlField` (BL_TITLE..BL_VERS,
+MAXBLSTATS), `AnyType`, `BlCondition` (30 ids) + the `BL_MASK_*` bits,
+`CONDITIONS` (30 rows), `CONDITION_ALIASES` (6 groups), `CONDTESTS`,
+`BLSTATS` (the 27 `initblstats` rows), `FIELDIDS_ALIAS`,
+`TERRAIN_DESCR` (47) -- and the pure helpers `get_strength_str`,
+`xlev_to_rank` / `rank_to_xlev` / `rank_of` / `hero_rank` /
+`max_rank_sz`, `percentage` / `exp_percentage`, `stat_cap_indx` /
+`stat_hunger_indx`, `bl_idx_to_fldname` / `fldname_to_bl_indx`,
+`repad_with_dashes`, `conditionbitmask2str` /
+`match_str2conditionbitmask` / `str2conditionbitmask`,
+`botl_score`, `describe_level`, plus the two tty status lines
+**`do_statusline1`** / **`do_statusline2`** (C's COLNO reorder +
+`mungspaces`, the condition texts worst-first, HD for a polymorphed
+hero).  `core/dungeon.py` gained `is_knox` / `single_level_branch` /
+`endgamelevelname` (the dungeon.c helpers `describe_level` reads).
+**Wiring**: `ui/console.render` paints `do_statusline1` + 
+`do_statusline2` instead of the demo's emoji line (two pins
+re-grounded: test_console's Pw, test_encumbrance's burden word).
+Ledger: 15 rows opened (10 `options` + 3 `menu` + `poison` + ONE NEW
+token `version` for the showvers arm) -> 1818 -> **1833 rows**,
+429 -> **430 tokens**.  `tests/test_botl.py`: 34 pins; 3 mutations, all
+CAUGHT.  **Suite: 4507 green + 64 skipped.**  mypy / flake8 / black
+clean.  NOW: group 3 is COMPLETE; the queue head is group 4's last
+file, `core/getpos.py`.
+
 **Wave 209 (THE STARTING KIT -- `core/u_init.py`, the u_init.c port;
 the `roles` token still stands): LANDED.**  `core/u_init.py` (new):
 the 13 role `TrObj` tables + the 12 optional rows, `INV_SUBS` and the
@@ -178,6 +205,49 @@ are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 210 (the status line: core/botl.py) lessons**
+
+- **C's `initblstats[]` array order is NOT the `BL_*` enum order**: the
+  optional "version" row sits at array slot 23 (between condition 22
+  and weapon 24) while its enum id is `BL_VERS` = 26 (weapon 23, armor
+  24, terrain 25 -> slots 24 / 25 / 26).  `bl_idx_to_fldname(idx)`
+  indexes the ARRAY (`initblstats[idx].fldname`), so 23 answers
+  "version" and 25 answers "armor".  C is the ground truth -- keep the
+  quirk, do not "fix" it.
+- **The double spaces of the status line are C's `%-2d` / `%-2ld`**: 
+  `describe_level(w)` (dflgs 0) is `"Dlvl:1 "` (already trailing), dflgs 1
+  appends ANOTHER space (do_statusline2's argument), the gold field
+  `"$:0 "` is left-justified 2, and the format's own separators add the
+  rest.  The demo line is exactly
+  `"Dlvl:1  $:0  HP:25(25) Pw:0(0) AC:5  Xp:1 T:0 "`.
+- **do_statusline1's pad counts the two spaces already appended**: C
+  computes `j = strlen(newbot1)` AFTER the `"  "`, so the visible gap
+  between the rank and `"St:"` is `2 + (max_rank_sz + 15 - j)`.  A pin
+  written as `name + " " * pad + "St:"` is off by two.
+- **`fuzzymatch` drops the ignored chars, not the length**: "hit-points"
+  matches `hitpoints` (HP), NOT `hitpoints-max`; the max row needs
+  "hit-points-max".
+- **`repad_with_dashes` walks in TWOS**: an odd trailing space stays a
+  space ("abc   " -> "abc  -").
+- **C's integer division truncates toward zero** (Python's `//` floors):
+  `percentage(-1, 1000)` is 0 -> bumped to 1 by the non-zero rule, while
+  `percentage(-5, 100)` is -5.  botl._cdiv is the shared helper.
+- **`DLevel` is FROZEN**: a test that moves the hero writes `w.uz =
+  DLevel(dnum, dlevel)`, not `w.uz.dlevel = n`.
+- **`w.hero.you.ulevel` trips the bare-hero-field scanner** (the
+  receiver is the NAME `you`, not a `you(...)` call): write
+  `you(w.hero).ulevel` in tests too.
+- **The demo world has NO dungeon topology** (`world.dungeons == []`):
+  `depth(world, world.uz)` raises and `deepest_lev_reached` answers 0.
+  botl's `_depth` / `_deepest_reached` fall back to the linear
+  `world.lev` (core.teleport._depth's convention); a test that wants the
+  real answer calls `init_dungeons(w, Rng(b"seed"))` first (the
+  planes' depth_start is shifted so earth reads -1, astral -5).
+- **options are keyword arguments, not globals**: the port has no
+  option system (the `options` token), so `do_statusline1(showscore
+  =False)` / `do_statusline2(showexp=False, showtime=True)` keep the
+  two lines pure.
 
 **Wave 209 (the starting kit: core/u_init.py + attrib's init_attr) lessons**
 
@@ -621,15 +691,16 @@ PLAN-SKELETON gap list, cheapest-first:
    inventory functions, `u_init_inventory_attrs` /
    `u_init_skills_discoveries`, `You.umoney0` / `You.uroleplay` /
    `World.u_init`) and `attrib`'s `init_attr` trio DONE (Wave 209).
-   NEXT: `core/botl.py` (botl.c, 77 fn): the status-line data model.**  `botl.c`'s 77 functions are mostly the
-   status-hilight / cond-menu display machinery (options-driven); the
-   core data model (`init_blstats`, `percentage`, `exp_percentage`,
-   `bl_idx_to_fldname`, `conditionbitmask2str` / `parse_condition`,
-   `botl_score`) is the slice worth porting first.
+   NEXT: `core/botl.py` (botl.c, 77 fn): the status-line data model.**  `core/botl.py` DONE
+   (Wave 210: the field / condition tables, the rank / percentage /
+   condition-name helpers, `botl_score`, `describe_level`,
+   `do_statusline1` / `do_statusline2` -- now painted by
+   `ui/console.py`; the windowport / hilite half is 13 ledger rows).
+   **GROUP 3 IS COMPLETE.**
 2. **Group 4's remaining file -- `core/getpos.py`** (22 fn -- the
    coordinate prompt; many `needs getpos` rows: the scrolls' blessed
    explosion centre, scrolltele's controlled destination, level_tele's
-   getlin prompt).
+   getlin prompt).  THE QUEUE HEAD.
 3. **The deferred mcastu arms** (core/mcastu.py's own ledger rows):
    `mcast_insects` (`needs monster-spawn`), `mcast_weaken_you`
    (`needs attrib`), `mcast_disappear` / the message arms (`needs
@@ -876,19 +947,28 @@ in the signature).
 ## 5. Next session -- start here
 
 1. **Read first:** `done/HANDOFF-tooling.md` (the field guide), this
-   file's §4 "Wave 209" lessons, and the queue in §3 ("THE GROUPS 3-8
-   QUEUE").
-2. **The wave to do:** group 3's LAST file -- `core/botl.py` (botl.c,
-   77 fn).  Start with the data model, not the display machinery:
-   `init_blstats`, `percentage`, `exp_percentage`, `bl_idx_to_fldname`,
-   `conditionbitmask2str` / `parse_condition`, `botl_score` (the
-   status-line strings are the options-driven half and stay ledger
-   rows).  Read the C spans from
-   `nethack_index/symbols/botl.json` (walk `d["functions"]` for the
-   `span` pair) and the existing status-line code in `ui/console.py`.
-   Then group 4's last file: `core/getpos.py` (getpos.c, 22 fn -- the
-   coordinate prompt; the standing `getpos` ledger rows are its
-   callers).
+   file's §4 "Wave 210" lessons, and the queue in §3 ("THE GROUPS 3-8
+   QUEUE").  Group 3 is COMPLETE (Wave 210: botl.py); the head of the
+   queue is group 4's last file.
+2. **The wave to do:** `core/getpos.py` (getpos.c, 22 fn -- the
+   coordinate prompt).  Read the C spans from
+   `nethack_index/symbols/getpos.json` (walk `d["functions"]` for the
+   `span` pair).  C's file splits in two: the PURE half
+   (`dxdy_to_dist_descr` 556-589, `coord_desc` 594-635,
+   `truncate_to_map` 728-748, `cmp_coord_distu` 311-329,
+   `gather_locs_interesting` 437-507, `gather_locs` 512-554,
+   `gloc_filter_classify_glyph` 340-361, `known_vibrating_square_at`
+   421-433, `mapxy_valid` 93-99, the `gloc_descr` / `gloc_filtertxt`
+   tables) and the PROMPT half (`getpos` 770-1167 -- a 398-line
+   `readchar_poskey` command loop -- plus `getpos_menu`, `getpos_help`,
+   `auto_describe`, `getpos_sethilite` and the hilite-state machinery).
+   Port the pure half for real and model the prompt the way the port
+   already models getobj / getdir: `ui/prompts.py`'s `Question` /
+   `reply` ladder (a third `want` beside ITEM / DIRECTION / THROW -- it
+   is a coordinate answer, so the front-ends get a movement-key cursor).
+   The standing `needs getpos` ledger rows are its callers
+   (`core/teleport.py`'s scrolltele/level_tele arm, `core/scrolls.py`'s
+   blessed explosion centre + stinking cloud).
 3. **Cheap closes now open** (the `roles` token still stands, but
    role.c exists): the remaining `needs roles` rows are unblocked --
    `core/attrib.py`'s role_abil / check_innate_abil / innately /
@@ -897,16 +977,24 @@ in the signature).
    (dothrow.c 38-83, 163-230), `core/mthrowu.py`'s 241-250,
    `core/lock.py`'s 634 Rogue bonus, `core/invent.py`'s three Cleric
    `bknown` rows, `core/des.py`'s In_mines your_race re-roll.  A
-   "roles sweep" wave would close ~15 rows.
-4. **The u_init follow-up** (cheap when `newgame` exists): call
+   "roles sweep" wave would close ~15 rows (a good half-session).
+4. **The botl follow-ups** (the windowport half, all ledger rows now):
+   `weapon_status` / `armor_status` (botl.c 480-615) are the
+   BL_WEAPON / BL_ARMOR strings the 5.0 windowport status shows and the
+   tty line does not -- they need `weapon_descr` / the worn-slot scan
+   and are cheap once a second status line is wanted; the
+   `blstats` double buffer + the hilite parser wait for the `options`
+   token (`core/options.py`, Wave 7 of PLAN-SKELETON).
+5. **The u_init follow-up** (cheap when `newgame` exists): call
    `core.u_init.u_init_inventory_attrs` +
    `u_init_skills_discoveries` from the future `core/allmain.newgame`
    (allmain.c 812 / 834 / 867); then `core.worldgen._starting_kit`
    (the demo's pinned kit) becomes the explicit demo divergence.  The
    `newgame` ledger token is the marker.
-5. **Tooling note (Wave 209, new):** `mypy_check__run_python` CAN read
-   the C clone -- `read_text("NetHack/src/u_init.c")` -- so a big C
-   table (trobj rows, def_skill rows, fragment maps) should be parsed
-   there and written into a Python module at an `# @@TABLES@@` marker
-   rather than transcribed by hand.  Confirmed this wave for 26 trobj
-   tables + 13 skill tables + INV_SUBS.
+6. **Tooling notes:** `mypy_check__run_python` CAN read the C clone --
+   `read_text("NetHack/src/botl.c")` -- so a big C table (the
+   conditions / initblstats / terrain_descr rows this wave, the u_init
+   trobj rows last wave) is parsed there and pasted into the module
+   rather than transcribed by hand.  The sandbox also has
+   `write_text(rel_path, content)` (use it, not a parallel
+   append_file), and `list_files` returns ONE directory level.

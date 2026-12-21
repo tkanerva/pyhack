@@ -153,9 +153,13 @@ def test_render_floor_glyph_follows_pickup():
 
 
 def test_render_status_line_shows_power_points():
-    """The status line carries the hero's spell power, Pw uen/uenmax."""
+    """The status line is C's (botl.c do_statusline2): the Pw field
+    reads ``Pw:uen(uenmax)`` -- the demo hero's 7(8) -- between the HP
+    and the AC columns."""
     w = make_world(hero=make_hero(uen=7, uenmax=8))
-    assert "⚡ Pw: 7/8" in render(w, [])
+    out = render(w, [])
+    assert "Pw:7(8)" in out
+    assert "HP:25(25) Pw:7(8) AC:5" in out
 
 
 def test_inventory_line_uses_the_stored_letters():

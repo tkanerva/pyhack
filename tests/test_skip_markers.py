@@ -86,6 +86,14 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
+    # Wave 210 (the status line data model -- core/botl.py: the botl.c
+    # port: the field / condition tables, the rank / percentage /
+    # condition-name helpers, botl_score, describe_level,
+    # do_statusline1 / do_statusline2): 15 rows OPENED in core/botl.py --
+    # the windowport / option half (12 `options` + 3 `menu` rows, all
+    # standing tokens), plus the do_statusline2 Sick-text row (`poison`,
+    # standing) and its showvers arm, one NEW token `version`:
+    # 1818 -> 1833 rows, 429 -> 430 tokens.
     # Wave 209 (the starting kit -- core/u_init.py: the u_init.c port:
     # the 13 role trobj tables, INV_SUBS, the 13 skill tables, the 16
     # inventory functions): 5 rows OPENED in core/u_init.py (4 with
@@ -99,7 +107,7 @@ def test_the_ledger_size_is_pinned():
     # 37 rows OPENED, all in core/teleport.py, one NEW token (`spells`,
     # the dotele teleport-away spell arm) and 36 with standing tokens:
     # 1776 -> 1813 rows, 428 -> 429 tokens.
-    facts = "rows=%d (pinned 1818), tokens=%d (pinned 429), malformed=%d" % (
+    facts = "rows=%d (pinned 1833), tokens=%d (pinned 430), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -464,7 +472,7 @@ def test_the_ledger_size_is_pinned():
     # guardian / nemesis fixes + godgend) and ONE `spells` row (the
     # Cleric SPE_LIGHT oc_skill write).  ONE NEW token: `role-menu` (the
     # selection UI).  1799 - 1 + 18 = 1816 rows, tokens 427 -> 428.
-    assert len(skips) == 1818 and len(tokens) == 429 and bad == [], facts
+    assert len(skips) == 1833 and len(tokens) == 430 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

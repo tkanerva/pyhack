@@ -342,16 +342,18 @@ def test_weight_cap_size_form_scales_by_the_size_ratio():
 def test_status_line_shows_the_burden_word():
     """C: the botl BL_CAP slot prints enc_stat[near_capacity] from
     SLT_ENCUMBER up (botl.c 2902-2906); UNENCUMBERED prints nothing, so
-    the segment is hidden until the pack weighs in."""
+    the segment is hidden until the pack weighs in.  The status line is
+    now C's own do_statusline2 (core.botl), so the word is the bare
+    enc_stat text with the space C puts before it."""
     from core.invent import ENC_STAT
     from ui import render
 
     w = make_world(hero=make_hero())
-    assert "🏋️" not in render(w, [])
+    assert ENC_STAT[SLT_ENCUMBER] not in render(w, [])
     _lump(w, "lump", 651)
-    assert f"🏋️ {ENC_STAT[SLT_ENCUMBER]}" in render(w, [])
+    assert f" {ENC_STAT[SLT_ENCUMBER]}" in render(w, [])
     _lump(w, "lump2", 100000)
-    assert f"🏋️ {ENC_STAT[OVERLOADED]}" in render(w, [])
+    assert f" {ENC_STAT[OVERLOADED]}" in render(w, [])
 
 
 def test_worn_leather_boots_do_not_lift_the_cap_by_themselves():
