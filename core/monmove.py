@@ -87,8 +87,8 @@ STUBs / named skips (each with the machinery it waits for):
     Monster has no isgd field and there are no vaults) and the tengu
     teleport arm (1843-1851) LANDED with Wave 76 (the dispatch below;
     `rloc` / `rloc_to` / `rloc_pos_ok` / `mnexto` live in
-    core.teleport -- C's `tele_restrict` gate is DEAD: no
-    noteleport_level).
+    core.teleport and the `tele_restrict` gate is live as of Wave
+    212).
   - C's worm / boulder / dig / garlic / bars / region / sanctuary arms
     of the selection block (1941-1946, 1955-1967, 2041-2047) and of
     mfndpos: no boulders, no digging, no garlic, no iron
@@ -2141,7 +2141,6 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     SKIP: monmove.c 1747-1752 — needs finish_meating — the ``meating`` head's own ``meating--`` / ``finish_meating`` (the port ticks in core.step's digest arm instead)
     SKIP: monmove.c 1794-1795 — needs worms — the ``gb.bhitpos`` / ``gn.notonhead`` writes of the covetous arm (the long-worm head case)
     SKIP: monmove.c 1831-1840 — needs mail — the MAIL_DAEMON arm (MAIL_STRUCTURES off)
-    SKIP: monmove.c 1843-1844 — needs noteleport — the ``tele_restrict`` gate of the tengu arm (no noteleport_level)
     SKIP: monmove.c 1882-1890 — needs vision — the ``should_see`` gate of the track rewrite (the arm itself is live: no should_see state in the port)
     SKIP: monmove.c 1928-1930 — needs monster-items — the ``find_defensive`` / ``use_defensive`` arms (no monster use-item machinery)
     SKIP: monmove.c 1938-1940 — needs shortsighted — the ``svl.level.flags.shortsighted`` appr==0 arm
@@ -2301,20 +2300,28 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # C 1843-1851: the tengu teleport arm (Wave 76) -- a tengu that
     # wins the `!rn2(5)` draw and is not cancelled teleports away
     # (core.teleport.rloc / mnexto, the Wave-76 machinery) and its
-    # turn ends through postmov.  C's `tele_restrict` gate is DEAD
-    # (noteleport_level: no such level -- the standing unicorn note).
-    # SKIP: monmove.c 1843-1844 — needs noteleport — the tele_restrict gate of the tengu arm
+    # turn ends through postmov.  C's `tele_restrict` gate is LIVE as
+    # of Wave 212 (core.teleport.tele_restrict reads noteleport_level):
+    # the gate's line rides the events and a restricted tengu falls
+    # through to the generic walk.
     # C's draw order: the `PM_TENGU` test SHORT-CIRCUITS first (a
     # non-tengu spends NO draw), then the `rn2(5)` lottery, then
     # `mcan` (a cancelled tengu spends the rn2(5) draw and keeps its
     # square -- C 1843's disjunction order).
-    if (
+    tengu_arm = (
         mon.mdata is not None
         and mon.mdata.pmidx == PM_TENGU
         and not nospecial
         and not _rn2(rng, 5)
         and not mon.mcan
-    ):
+    )
+    if tengu_arm:
+        from .teleport import tele_restrict  # local import: no cycle
+
+        restricted, restrict_events = tele_restrict(world, mon)
+        events += restrict_events
+        tengu_arm = not restricted
+    if tengu_arm:
         from .rules import run_effects
         from .teleport import mnexto, rloc  # local import: no cycle
         from .traps import check_traps  # local import: traps imports no cycle

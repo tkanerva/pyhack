@@ -88,6 +88,7 @@ from core.commands import (
     QuaffCommand,
     QuiverCommand,
     ReadCommand,
+    RideCommand,
     TakeOffCommand,
     ThrowCommand,
     WearCommand,
@@ -443,6 +444,13 @@ def ask(key: str) -> Optional[Question]:
         # one-letter keys and this row keeps the two front-ends on the
         # same spelling)
         return Question(key=key, want=DIRECTION)
+    if key == "#ride":
+        # C: '#ride' -> doride (src/steed.c 177-193; Wave 202): C asks
+        # getdir (the monster one step away; the dismount half ignores
+        # the answer), answered with a RideCommand.  The port's two
+        # front-ends reach it through this shared row (the '#kick'
+        # spelling)
+        return Question(key=key, want=DIRECTION)
     if key == "f":
         # C: dofire (dothrow.c 468-586) -- NO getobj (it fires the
         # quiver, refilled by autoquiver), but the throw's own getdir
@@ -728,6 +736,10 @@ def _direction_answer(world: World, question: Question, key: str) -> Answer:
         # C: dokick -- getdir and then the kick at that square
         # (src/dokick.c; PLAN-KICK.md phase A)
         return KickCommand(dx, dy)
+    if question.key == "#ride":
+        # C: doride -- getdir and then mount_steed at that square (or
+        # dismount_steed when already riding; steed.c 177-193)
+        return RideCommand(dx, dy)
     if question.key == "t":
         return ThrowCommand(question.item_id, dx, dy, 0)
     if question.key == "f":

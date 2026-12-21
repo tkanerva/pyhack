@@ -892,6 +892,14 @@ def newcham(
     # (NC_SHOW_MSG).  The port's rendering: the old name + the new;
     # the NO_NC_FLAGS callers (m_consume_obj's !in_sight arm, mon.c
     # 1430) get the silence C's own message-drop tail gives them.
-    if not show_msg:
-        return []
-    return [MessageEvent(f"The {old_name} turns into a {mon.name}!")]
+    events: List[Event] = []
+    if show_msg:
+        events.append(MessageEvent(f"The {old_name} turns into a {mon.name}!"))
+    if you(world.hero).usteed == mon.id:
+        # C 5527-5528: a steed that has polymorphed re-checks the
+        # saddle (the dismount when the new shape cannot be ridden, the
+        # saddle adjust otherwise; core.steed.poly_steed, Wave 212)
+        from .steed import poly_steed  # local import: no cycle
+
+        events += poly_steed(world, mon, olddata, rng)
+    return events

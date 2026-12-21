@@ -40,7 +40,7 @@ let extcmdBuffer = null;
 // a '#' starts an extended command, and a known name completes it.
 // C reads the name the same way (every letter typed after the '#'),
 // so typing a letter that starts no name is a refusal there and here.
-const EXTCMD = ["#kick", "#loot", "#talk", "#pray", "#offer", "#teleport"];
+const EXTCMD = ["#kick", "#loot", "#talk", "#pray", "#offer", "#teleport", "#ride"];
 
 // The canvas is created here rather than in index.html: it is the one
 // thing this port is about, and a page with a <canvas> tag would hide

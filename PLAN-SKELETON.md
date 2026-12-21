@@ -143,6 +143,18 @@ CLOSED**; the coordinate question (the prompt loop as a third `want` in
 `ui/prompts.py` + the six `needs getpos` caller rows) is the queue head
 -- see HANDOFF.md §5 item 2.
 
+**Update (Wave 212):** the reachable ride + the tele_restrict gates --
+`#ride` got its UI binding (`ui/prompts.py`'s `#ride` DIRECTION question
+-> `RideCommand`, the console's `#ride<dir>` and the web `EXTCMD` row),
+`core.monmove`'s tengu arm + `core.minion.demon_talk` now call
+`core.teleport.tele_restrict`, and `core.polymorph.newcham` calls
+`core.steed.poly_steed` for the steed (C: mon.c 5527-5528).  Four
+ledger rows closed (1838 -> 1834 rows, 430 tokens).  NB: the pytest
+tool was DOWN that session -- the wave's suite run is the next
+session's first step.  The queue head is unchanged: the coordinate
+question itself (the getpos prompt loop + the six `needs getpos`
+caller rows).
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by

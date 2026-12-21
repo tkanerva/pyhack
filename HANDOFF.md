@@ -14,6 +14,25 @@ still bind.
 ## 2. Status
 
 
+**Wave 212 (THE REACHABLE RIDE + THE tele_restrict GATES): LANDED,
+UNVERIFIED -- the pytest tool was DOWN this session.**  `#ride` now has
+its UI binding: `ui/prompts.py`'s `#ride` DIRECTION question answers
+with a `RideCommand` (the `#kick` spelling), `ui/console.py`'s
+`#ride<dir>` and the web `EXTCMD` list reach it; `core.monmove.mmove`'s
+tengu arm and `core.minion.demon_talk`'s "Good hunting" arm now call
+`core.teleport.tele_restrict` (the gate's line rides the events);
+`core.polymorph.newcham` calls `core.steed.poly_steed` when the
+polymorphed monster is the hero's steed (C: mon.c 5527-5528).  Ledger:
+4 rows CLOSED (monmove's docstring + code rows, minion's docstring row,
+the stale core/teleport.py tele_restrict docstring row) -> 1838 ->
+**1834 rows**, 430 tokens (no token moved).
+`tests/test_steed.py` / `test_console.py` / `test_web.py` gained the
+pins.  mypy / flake8 / black clean.  **THE SUITE HAS NOT BEEN RUN**:
+`mypy_check__run_pytest` answered "XPC connection error: Connection
+invalid ... container system start" on every call (both project_root
+forms, with and without paths/keyword) -- RUN IT FIRST next session
+(`mypy_check__run_pytest` with no paths) and fix anything it finds.
+
 **Wave 211 (THE COORDINATE PROMPT -- `core/getpos.py`, the getpos.c
 port): LANDED; the `getpos` token STILL STANDS (the prompt loop and the
 six `needs getpos` caller rows).**  `core/getpos.py` (new): the data
@@ -151,61 +170,39 @@ are in §3's file list.
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 211 (the coordinate prompt: core/getpos.py) lessons**
+**Wave 212 (the reachable ride + the tele_restrict gates) lessons**
 
-- **The port's glyph space has no monster block, so `glyph_at` needed a
-  sentinel**: `core.glyph.GLYPH_MONSTER = -1` + `glyph_is_monster`.
-  The negative value keeps every range test safe (`glyph_is_cmap` is
-  `0 <= g < MAXPCHARS`).  `display.glyph_at` answers the sentinel for a
-  VISIBLE monster (`mon_visible` -> needs `can_see`, i.e. a
-  `vision_recalc` + `_fill_sight` fixture) and the memory `Tile.glyph`
-  otherwise.
-- **C's `switch (gloc) { default: case GLOC_MONS: ... }` shares the
-  monster arm**: a naive `if gloc == GLOC_MONS` ladder would drop the
-  default.  And `GLOC_VALID` with NO getvalid callback FALLS THROUGH
-  into GLOC_INTERESTING (keep both).
-- **`GLOC_EXPLORE`'s `!glyph_is_nothing(glyph_to_cmap(glyph))` is dead**
-  (a cmap index is never GLYPH_NOTHING) -- the port keeps the shape,
-  with a comment (the Wave-202 dead-clause rule).
-- **The port's object glyph block is per CLASS**: C's `GLOC_OBJS`
-  boulder / rock exclusion becomes the ROCK class's own glyph
-  (`objclass_to_glyph(ObjClass.ROCK)`), so the whole class drops out
-  with them and the gem-class `ROCK` cannot be told from any gem.
-  Documented in the module docstring, not "fixed".
-- **The port's worm tails are a Wseg chain, not Monsters**:
-  `world.monster_at` answers the worm on a tail square, so C's
-  long-worm-tail glyph exclusion is `mon.wormno and mon.pos != pos`
-  (`_worm_tail_at`).  A test builds the chain by hand:
-  `wm.wormno = worm.get_wormno(w)`, `worm.initworm(w, wm, 0)`, then
-  link `Wseg`s tail-first onto `slot.tail` (the test_worm `_chain`
-  shape).
-- **`is_cmap_corr` stops at `S_litcorr`** (C's range): the room
-  engraving symbol `S_engrcorr` is NOT a corridor; `is_cmap_engraving`
-  is the separate pair.
-- **`Selection.floodfill` returns a NEW Selection** (C's
-  `selection_floodfill` floods in place): `state.gloc_filter_map =
-  state.gloc_filter_map.floodfill(world.map, x, y, False, check=...)`.
-  Its `_isok` is x `1..wid-1` (column 0 unused) -- the same convention
-  as C's `isok`, which is why `gather_locs` loops `x` from 1.
-- **The area filter's `seenv` gate is what keeps never-seen squares
-  out**: a fixture must run `vision_recalc` + `docrt` first (docrt sets
-  `Tile.seenv` and the memory glyphs), and clearing one square's
-  `seenv` afterwards is the pin for the gate.
-- **`cmp_coord_distu`'s tie-break makes "equidistant" compare
-  NONZERO** when the two y differ: two Chebyshev-distance-1 points
-  `(7,5)` and `(7,4)` compare 1, not 0.  Write the pin with the
-  tie-break in mind (the first draft claimed 0 and failed).
-- **The State is a World field** (`World.getpos_state`, a `GetposState`
-  in core/types.py, the `role_state` / `u_init` pattern) -- C's
-  file-level statics (the two callbacks, the hilite state pair, the
-  area filter scratch, `gg.getposx` / `getposy`); core/getpos.py is
-  its only reader/writer.
-- **`getpos_sethilite`'s reset rule**: changing the valid-target
-  callback resets `hilite_state` to the default (which is
-  `HiliteState.BACKGROUND` when `bgcolors`); passing the SAME callback
-  leaves the state alone.  The toggle cycles modulo 2 (or 3 with
-  bgcolors) and calls the hilite callback TRUE / FALSE around
-  `GOODPOS_SYMBOL`.
+- **`mypy_check__run_pytest` can be DOWN for a whole session**: every
+  call answered `Error: interrupted: "XPC connection error: Connection
+  invalid" ... container system start` (an Apple-container problem, not
+  the repo's).  The other tools (mypy, flake8, black, the Monty sandbox)
+  worked.  What to do: keep working carefully, mypy + flake8 + black
+  after every edit (they catch the name / signature / syntax classes),
+  write the tests anyway, record the outage in §2 and §5, and HAVE THE
+  NEXT SESSION RUN THE SUITE FIRST.
+- **The ledger count can be re-derived without pytest**: read every
+  `core/**/*.py` + `ui/**/*.py` + `main.py` with the Monty sandbox's
+  `read_text`, apply `tools/list_skips.py`'s `MAYBE_RE` THEN its
+  `MARKER_RE` (a `- SKIP:` bullet line is NOT a ledger row -- MAYBE_RE
+  requires the line to START with `SKIP:`/`# SKIP:`), and count rows and
+  tokens.  `list_files(dir)` is one level -> walk `core/levels` too.
+  The pin to update is `tests/test_skip_markers.py`'s `assert
+  len(skips) == N and len(tokens) == M` (and the `facts` string).
+- **`ui/prompts.ask()` is the shared home for `#`-extended questions**:
+  a new extended command (like `#ride`) goes in `prompts.ask` (returns
+  the Question), `_direction_answer` (builds the Command), the console's
+  `read_command` (`raw[:5] == "#name"` + `_ask`), `web/server.command_for_key`
+  (returns None, with a comment) and `ui/web/game.js`'s `EXTCMD` array.
+- **A steed hook in `newcham` is guarded by
+  `you(world.hero).usteed == mon.id`** (`usteed` is an id, not a Monster)
+  and sits AFTER the turn-into message (C prints 5481 then calls
+  poly_steed at 5528) and BEFORE the `show_msg` short-circuit.
+- **C's `tele_restrict` is a bool + a line**, so the port's gate is a
+  `(restricted, events)` tuple: add its events, then skip the arm when
+  restricted -- do not fold it into the `and` chain of the `if`
+  (a short-circuit would drop the message).
+
+**The Wave 211 lesson block is archived to `done/HANDOFF-lessons-211.md`** (Wave 212's compaction).
 
 **The Wave 210 lesson block is archived to `done/HANDOFF-lessons-210.md`** (Wave 211's compaction).
 
@@ -717,7 +714,7 @@ in the signature).
   ARCHITECTURE.md's "Definition of done for a wave";
 - `nethack_index/INDEX.md` is regenerated when the wave changed the
   pyhack tree (still open -- see §4's tooling note);
-- this file is ~790 lines: Wave 197 archived the Waves 187-195 lesson
+- this file is ~820 lines: Wave 197 archived the Waves 187-195 lesson
   blocks to `done/HANDOFF-lessons-187-195.md`; Wave 201's compaction
   archived the Quest's (Waves 168-181, 185, 186) to
   `done/HANDOFF-lessons-quest.md`; Wave 202's archived the Waves
@@ -728,14 +725,27 @@ in the signature).
   `done/HANDOFF-status-204-208.md` and their lesson blocks to
   `done/HANDOFF-lessons-204-207.md`; Wave 211's archived the Wave
   210 lessons to `done/HANDOFF-lessons-210.md` and the Waves
-  196-198 lessons to `done/HANDOFF-lessons-196-198.md`.
+  196-198 lessons to `done/HANDOFF-lessons-196-198.md`; Wave 212's
+  compaction archived the Wave 211 lessons to
+  `done/HANDOFF-lessons-211.md`.
 ## 5. Next session -- start here
 
+0. **RUN THE SUITE FIRST.**  Wave 212 landed WITHOUT a test run: the
+   `mypy_check__run_pytest` tool was down for the whole session ("XPC
+   connection error: Connection invalid ... container system start").
+   Call it with no paths (`project_root="pyhack"`) before anything
+   else.  If a Wave-212 assert fails, suspect the Wave-212 code:
+   `ui/prompts.py`'s `#ride` rows (`ask` / `_direction_answer`), the
+   console's `#ride` parse, `core/monmove.mmove`'s tengu gate,
+   `core.minion.demon_talk`'s gate, `core.polymorph.newcham`'s steed
+   arm, and the ledger pin in `tests/test_skip_markers.py` (now 1834
+   rows / 430 tokens).
 1. **Read first:** `done/HANDOFF-tooling.md` (the field guide), this
-   file's §4 "Wave 211" lessons, and the queue in §3 ("THE GROUPS 3-8
+   file's §4 "Wave 212" lessons, and the queue in §3 ("THE GROUPS 3-8
    QUEUE").  Group 3 is COMPLETE; group 4's file home is CLOSED (Wave
    211: `core/getpos.py`); the head of the queue is the coordinate
-   question ITSELF.
+   question ITSELF.  (Wave 212 closed two group-4/7 follow-ups: the
+   `#ride` UI binding and the `tele_restrict` gates.)
 2. **The wave to do: the coordinate question.**  `getpos`'s cursor
    loop as a third `want` in `ui/prompts.py` beside ITEM / DIRECTION /
    THROW, then the six `needs getpos` caller rows.
@@ -801,7 +811,12 @@ in the signature).
    (allmain.c 812 / 834 / 867); then `core.worldgen._starting_kit`
    (the demo's pinned kit) becomes the explicit demo divergence.  The
    `newgame` ledger token is the marker.
-7. **Tooling notes:** `mypy_check__run_python` CAN read the C clone --
+7. **Tooling notes:** (Wave 212) `mypy_check__run_pytest` can be DOWN
+   for a whole session -- an "XPC connection error: Connection invalid
+   ... container system start" on EVERY call.  mypy / flake8 / black /
+   the Monty sandbox still work; verify statically, write the tests, and
+   flag the unverified wave in §2 so the next session runs the suite
+   first.  `mypy_check__run_python` CAN read the C clone --
    `read_text("NetHack/src/getpos.c")` -- so a C span or table is read
    there rather than transcribed by hand.  The sandbox also has
    `write_text(rel_path, content)` (use it, not a parallel append_file)

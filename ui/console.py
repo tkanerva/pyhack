@@ -420,7 +420,9 @@ def read_command(
     detect.c: a secret door, a secret corridor, an unseen trap),
     `#pray` / `#offer` are the shrine commands (C: do_extcmd),
     `#kick` is C's kick (dokick, src/dokick.c -- the direction is a
-    getdir answer, typed ahead or asked), `a<letter>` applies a tool
+    getdir answer, typed ahead or asked), `#ride` is C's ride (doride,
+    src/steed.c 177-193 -- the same getdir spelling; when already riding
+    the answer is ignored and the hero dismounts), `a<letter>` applies a tool
     (C: 'a' -> doapply -> pick_lock, src/lock.c -- the skeleton key,
     the lock pick and the credit card; the direction is a getdir
     answer, '.' the self -- the box under the feet -- and C's "Unlock
@@ -564,6 +566,13 @@ def read_command(
     if raw[:5] == "#kick":
         kick_question = prompts.Question(key="#kick", want=prompts.DIRECTION)
         chosen = _ask(world, kick_question, raw[5:], log)
+        return _or_wait(chosen)
+    # the ride (C: '#ride' -> doride, src/steed.c 177-193; Wave 202):
+    # C's own extended-command spelling, the direction typed ahead of
+    # the prompt exactly like '#kick' (the dismount half ignores it)
+    if raw[:5] == "#ride":
+        ride_question = prompts.Question(key="#ride", want=prompts.DIRECTION)
+        chosen = _ask(world, ride_question, raw[5:], log)
         return _or_wait(chosen)
     # the pay command (C: 'p' -> dopay, src/shk.c): pay the bill of the
     # shop you stand in (PLAN-SPECIAL-ROOMS.md phase 4b)

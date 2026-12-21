@@ -107,7 +107,7 @@ def test_the_ledger_size_is_pinned():
     # 37 rows OPENED, all in core/teleport.py, one NEW token (`spells`,
     # the dotele teleport-away spell arm) and 36 with standing tokens:
     # 1776 -> 1813 rows, 428 -> 429 tokens.
-    facts = "rows=%d (pinned 1833), tokens=%d (pinned 430), malformed=%d" % (
+    facts = "rows=%d (pinned 1834), tokens=%d (pinned 430), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -479,7 +479,16 @@ def test_the_ledger_size_is_pinned():
     # cursor description and the hilite selection refresh (2
     # `map-display` rows: auto_describe / getpos_sethilite's selection
     # half).  No new token.  1833 + 5 = 1838 rows, tokens 430.
-    assert len(skips) == 1838 and len(tokens) == 430 and bad == [], facts
+    # Wave 212 (the reachable ride + the tele_restrict gates): the
+    # `#ride` UI binding (ui/prompts.py's `#ride` DIRECTION question ->
+    # RideCommand, console + web + game.js EXTCMD) CLOSED nothing; the
+    # tele_restrict gates CLOSED FOUR rows -- monmove's tengu arm (the
+    # docstring row + its `# SKIP:` code comment, monmove.c 1843-1844),
+    # the minion demon_talk row (minion.c 304-305) and the stale
+    # core/teleport.py docstring row for tele_restrict itself
+    # (teleport.c 1950-1959, live since Wave 204).  No token moved
+    # (`noteleport` still has 11 rows): 1838 -> 1834 rows, tokens 430.
+    assert len(skips) == 1834 and len(tokens) == 430 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

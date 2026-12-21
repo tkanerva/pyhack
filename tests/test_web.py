@@ -50,6 +50,7 @@ from core.commands import (
     PayCommand,
     PickupCommand,
     PrayCommand,
+    RideCommand,
     SearchCommand,
     StairsCommand,
     SwapCommand,
@@ -433,6 +434,19 @@ def test_the_extended_commands_reach_the_web_port():
     frame = game.apply("l")
     assert game.world.turn == turn + 1
     assert frame["prompt"] is None
+
+
+def test_the_ride_command_reaches_the_web_port():
+    """C: '#ride' -> doride (src/steed.c 177-193; the Wave 212 binding):
+    the shared DIRECTION question answers with a RideCommand, and the
+    server's key table leaves it to prompts.ask (the '#kick' spelling)."""
+    assert server.command_for_key("#ride") is None
+    q = prompts.ask("#ride")
+    assert q is not None and q.want == prompts.DIRECTION
+    assert prompts.reply(make_world(), q, "l").command == RideCommand(1, 0)
+    game = server.Game(DEMO)
+    frame = game.apply("#ride")
+    assert frame["prompt"]["kind"] == prompts.DIRECTION
 
 
 # ============================================================

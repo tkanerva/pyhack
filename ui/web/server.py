@@ -230,6 +230,11 @@ def command_for_key(key: str) -> Optional[Command]:
         # the shared ladder's DIRECTION question answers it with a
         # KickCommand (the same key the console's '#kick' opens)
         return None
+    if key == "#ride":
+        # C: '#ride' -> doride, src/steed.c 177-193 (Wave 202); the
+        # shared ladder's DIRECTION question answers it with a
+        # RideCommand (the same key the console's '#ride' opens)
+        return None
     if key == "#pray":
         # C: do_extcmd -> dopray, src/pray.c (the core's do_pray
         # answers it wherever an altar is missing -- C's misaligned
@@ -757,8 +762,8 @@ def serve(
     print("   Z cast, Q ready, t throw, d drop, c close -- each asks which")
     print("   item (and z / Z / t / c the direction) with clickable buttons;")
     print("   the extended commands work here too: #kick, #loot, #talk,")
-    print("   #pray, #offer -- type '#', then the name, one key per POST;")
-    print("   #kick and #loot then ask the direction like every getdir;")
+    print("   #pray, #offer, #teleport, #ride -- type '#', then the name,")
+    print("   one key per POST; #kick, #ride and #loot then ask the direction")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

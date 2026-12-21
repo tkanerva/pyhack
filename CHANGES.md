@@ -5,6 +5,47 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 212: the reachable ride + the tele_restrict gates
+
+**Why:** the PLAN-SKELETON groups 3-8 queue: two cheap group-4 / group-7
+follow-ups Waves 202/204 left.  The `#ride` command (ported in Wave 202:
+`RideCommand` + `doride` + the step dispatch) had NO UI binding in
+either front-end, and `tele_restrict` (landed Wave 204) left the two
+`needs noteleport` gates that read it open.  **No test run this
+session**: the `mypy_check__run_pytest` tool answered "XPC connection
+error: Connection invalid ... container system start" on every call
+(see HANDOFF §5's tooling note) -- mypy / flake8 / black are clean, but
+the suite has NOT been verified; run it first next session.
+
+**What landed:**
+
+- the `#ride` UI binding (`ui/prompts.py`, `ui/console.py`,
+  `ui/web/server.py`, `ui/web/game.js`): `prompts.ask("#ride")` is the
+  shared DIRECTION question (C: `doride`'s getdir, steed.c 177-193) and
+  its answer is a `RideCommand(dx, dy)`; the console's `#ride<dir>`
+  spelling and the web page's EXTCMD list reach it.  A cancelled
+  question is the port's wait (C: ECMD_CANCEL).
+- the `tele_restrict` gates (C: monmove.c 1843-1844, minion.c 304-305):
+  `core.monmove.mmove`'s tengu arm and `core.minion.demon_talk`'s
+  "Good hunting" arm now call `core.teleport.tele_restrict` (the gate's
+  line rides the events; a restricted monster skips the teleport).
+- `core.steed.poly_steed`'s C caller: `core.polymorph.newcham` calls it
+  when the polymorphed monster is the hero's steed (C: mon.c 5527-5528),
+  after the turn-into message (C prints that at 5481, before 5528).
+- **Ledger**: FOUR rows CLOSED -- monmove's tengu-arm docstring row + its
+  `# SKIP:` code comment (monmove.c 1843-1844), the minion demon_talk
+  row (minion.c 304-305) and the stale `core/teleport.py` docstring row
+  for `tele_restrict` itself (teleport.c 1950-1959, live since Wave
+  204).  1838 -> **1834 rows**, 430 tokens (no token moved).
+- **Tests**: `tests/test_steed.py` (the `#ride` question + the newcham
+  steed arm), `tests/test_console.py` (`#ride` presses), `tests/test_web.py`
+  (`#ride` through the web port).
+
+**Honest gaps recorded:** the `dismount_steed(DISMOUNT_GENERIC)` death
+hook (mon.c 2805-2806) and the dogmove.c 1489-1490 `DISMOUNT_POLY` are
+still unwired (the Wave-202 follow-up), and the suite has not been run
+yet (the pytest tool outage above).
+
 ## Wave 211: the coordinate prompt -- `core/getpos.py` (the getpos.c port)
 
 **Why:** group 4's last file (HANDOFF §3's queue head).  C's `getpos()`

@@ -33,6 +33,7 @@ from core.commands import (
     QuaffCommand,
     QuiverCommand,
     ReadCommand,
+    RideCommand,
     SearchCommand,
     StairsCommand,
     SwapCommand,
@@ -688,6 +689,11 @@ def test_read_command_keymap_table(monkeypatch):
     assert press("#kickl") == KickCommand(1, 0)
     assert press("#kick", "j") == KickCommand(0, 1)
     assert isinstance(press("#kick", ""), WaitCommand)  # ESC cancels
+    # the ride (C: '#ride' -> doride, src/steed.c 177-193; Wave 212):
+    # the same extended-command spelling and getdir as the kick
+    assert press("#ridel") == RideCommand(1, 0)
+    assert press("#ride", "j") == RideCommand(0, 1)
+    assert isinstance(press("#ride", ""), WaitCommand)  # ESC cancels
     # take off everything / two-weapon / swap (C: A / #twoweapon / x)
     assert press("A") == TakeOffAllCommand()
     assert press("X") == TwoWeaponCommand()

@@ -74,7 +74,6 @@ SKIP: minion.c 265-274 — needs artifacts — the u_wield_art(ART_EXCALIBUR | A
 SKIP: minion.c 280-283 — needs movement-multipliers — the nomul(0) / unmul head of demon_talk (no movement multipliers)
 SKIP: minion.c 287-296 — needs invisibility — the is_dprince && minvis "appears before you" arm (no minvis field)
 SKIP: minion.c 298-303 — needs deafness — the !Deaf / Deaf pair of the "Good hunting" lines (the port always speaks)
-SKIP: minion.c 304-305 — needs noteleport — the tele_restrict gate around rloc (no tele_restrict)
 SKIP: minion.c 324-326 — needs deafness — the Deaf disjunct of the mon_has_amulet demand raise
 SKIP: minion.c 328-332 — needs deafness — the Deaf alternative of the "demands N gold" line (always spoken)
 SKIP: minion.c 334-335 — needs deafness — the !Deaf gate around the bribe prompt (the front end always asks)
@@ -773,7 +772,7 @@ def demon_talk(
     """
     from .display import newsym
     from .makemon import set_malign
-    from .teleport import rloc
+    from .teleport import rloc, tele_restrict
 
     mon = world.actors[mon_id]
     hero = world.hero
@@ -809,8 +808,12 @@ def demon_talk(
         sister = "Sister" if hero.female else "Brother"
         # (ledger row) minion.c 298-303 — needs deafness — the !Deaf / Deaf pair of the "Good hunting" lines (the port always speaks)
         events.append(MessageEvent(f'{_amonnam(mon)} says, "Good hunting, {sister}."'))
-        # (ledger row) minion.c 304-305 — needs noteleport — the tele_restrict gate around rloc
-        events += rloc(world, mon, rng, msg=True)
+        # C 304-305: the tele_restrict gate around rloc (teleport.c
+        # 1949-1959; the gate's line rides the events)
+        restricted, restrict_events = tele_restrict(world, mon)
+        events += restrict_events
+        if not restricted:
+            events += rloc(world, mon, rng, msg=True)
         return True, events
 
     cash = _money_count(hero)

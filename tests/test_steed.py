@@ -336,6 +336,24 @@ def test_step_dispatches_ridecommand_and_the_steed_takes_no_monster_turn():
     assert pony.pos == w.hero.pos == (7, 4)
 
 
+def test_the_ride_question_is_a_direction():
+    """ui.prompts: '#ride' is C's getdir (doride, src/steed.c 177-193;
+    the Wave 212 binding) -- the vi keys answer, a non-direction is C's
+    refusal, ESC is Never_mind, and the answer is a RideCommand."""
+    from ui import prompts
+
+    w = _world()
+    q = prompts.ask("#ride")
+    assert q is not None and q.want == prompts.DIRECTION
+    assert prompts.answer(w, q, "l") == RideCommand(1, 0)
+    assert prompts.answer(w, q, "n") == RideCommand(1, 1)  # vi n = SE
+    refusal = prompts.answer(w, q, "x")
+    assert isinstance(refusal, prompts.Refusal)
+    assert refusal.text == prompts.STRANGE_DIRECTION
+    assert prompts.answer(w, q, "Escape") is None
+    assert prompts.reply(w, q, "h").command == RideCommand(-1, 0)
+
+
 # ------------------------------------------------------------
 # exercise_steed
 # ------------------------------------------------------------
@@ -524,6 +542,27 @@ def test_poly_steed_into_an_unridable_shape_dismounts():
     # C: poly_steed falls into dismount_steed(DISMOUNT_FELL)
     assert "You fall off of the pony!" in _texts(events)
     assert you(hero).usteed is None
+
+
+def test_newcham_on_the_steed_rechecks_the_saddle():
+    """C: mon.c 5527-5528 -- a monster that polymorphed while it was the
+    hero's steed calls poly_steed (the Wave 212 wiring): the ridable new
+    shape keeps the saddle, and the adjust line follows the turn-into
+    line (C prints the turn-into message at 5481, poly_steed at 5528)."""
+    from core import polymorph
+
+    pony = _mon("pony", pos=(6, 4), mtame=3)
+    saddle = _saddle(pony)
+    hero = make_hero(pos=(6, 4), usteed=pony.id)
+    w = make_world(hero=hero, monsters=[pony], items=[saddle])
+    events = polymorph.newcham(
+        w, pony.id, _Rng(*([0] * 40)), _row("horse"), show_msg=True
+    )
+    assert pony.mdata is _row("horse")
+    texts = _texts(events)
+    assert "The pony turns into a horse!" in texts
+    assert "You adjust yourself in the saddle on your new horse." in texts
+    assert you(w.hero).usteed == pony.id
 
 
 def test_dismount_poly_says_the_hero_can_no_longer_ride():

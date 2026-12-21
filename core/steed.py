@@ -42,8 +42,9 @@ The live call paths:
   square and ``exercise_steed`` runs (C: hack.c 2879-2884);
 - ``core.step``'s monster loop skips the steed (C: the steed is in fmon
   but NOT on the map -- mon.c 273-275 -- so it never acts on its own);
-- ``core.steed.poly_steed`` / ``dismount_steed`` are callable by the
-  polymorph / death hooks (the standing hooks).
+- ``core.steed.poly_steed`` is called by ``core.polymorph.newcham``
+  (C: mon.c 5527-5528, Wave 212); ``dismount_steed`` is callable by
+  the death hook (the standing hook: DISMOUNT_GENERIC).
 
 Named divergences (the port's standing rules, not ledger rows):
 
