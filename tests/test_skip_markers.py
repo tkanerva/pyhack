@@ -86,13 +86,20 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
+    # Wave 209 (the starting kit -- core/u_init.py: the u_init.c port:
+    # the 13 role trobj tables, INV_SUBS, the 13 skill tables, the 16
+    # inventory functions): 5 rows OPENED in core/u_init.py (4 with
+    # standing tokens: objname / opoisoned / spells / options; 1 NEW
+    # token `newgame` for u_init_misc), and 3 closed in core/attrib.py
+    # (rnd_attr / init_attr_role_redist / init_attr -- the role table
+    # landed in Wave 208): 1816 -> 1818 rows, 428 -> 429 tokens.
     # Wave 204 (the hero teleport half -- core/teleport.py: teleds /
     # safe_teleds / collect_coords / teleok / tele_trap / level_tele_trap
     # / domagicportal / level_tele / dotele / u_teleport_mon / ...):
     # 37 rows OPENED, all in core/teleport.py, one NEW token (`spells`,
     # the dotele teleport-away spell arm) and 36 with standing tokens:
     # 1776 -> 1813 rows, 428 -> 429 tokens.
-    facts = "rows=%d (pinned 1816), tokens=%d (pinned 428), malformed=%d" % (
+    facts = "rows=%d (pinned 1818), tokens=%d (pinned 429), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -457,7 +464,7 @@ def test_the_ledger_size_is_pinned():
     # guardian / nemesis fixes + godgend) and ONE `spells` row (the
     # Cleric SPE_LIGHT oc_skill write).  ONE NEW token: `role-menu` (the
     # selection UI).  1799 - 1 + 18 = 1816 rows, tokens 427 -> 428.
-    assert len(skips) == 1816 and len(tokens) == 428 and bad == [], facts
+    assert len(skips) == 1818 and len(tokens) == 429 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

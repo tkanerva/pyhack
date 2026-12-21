@@ -1766,6 +1766,49 @@ class You:
     # u.ualign.type is World.hero_align).
     ualign_record: int = 0
     ualign_abuse: int = 0
+    # C: u.umoney0 (you.h) -- the starting-gold accumulator
+    # core.u_init's u_init_role writes for the Healer / Rogue /
+    # Tourist, and ini_inv_adjust_obj's COIN_CLASS arm reads (the
+    # coin row of a trobj table gets this quantity).
+    umoney0: int = 0
+    # C: u.uroleplay (struct u_roleplay, you.h) -- the roleplay
+    # conducts core.u_init tests: pauper gets no items, nudist gets no
+    # armor, blind starts permanently blind.
+    uroleplay: "RolePlay" = field(default_factory=lambda: RolePlay())
+
+
+@dataclass
+class RolePlay:
+    """C: struct u_roleplay (include/you.h) -- the roleplay conducts.
+
+    The three flags core.u_init reads (``pauper``: no starting items
+    and no skills above unskilled; ``nudist``: no starting armor;
+    ``blind``: permanent blindness).  C's ``reroll`` /
+    ``numrerolls`` (the SYSCF reroll menu) stay unported -- there is
+    no options system.
+    """
+
+    pauper: bool = False
+    nudist: bool = False
+    blind: bool = False
+
+
+@dataclass
+class UInitState:
+    """C: the four ``gn.nocreate*`` globals (decl.c 229-232) -- the
+    otyp slots core.u_init's ini_inv_mkobj_filter refuses to generate.
+
+    C keeps them as globals; the port keeps them on the World (the
+    all-state-in-the-World rule).  ``u_init_role`` resets all four to
+    STRANGE_OBJECT (0); ``ini_inv`` fills them as the random items
+    come out so the hero never gets a polymorph / polymorph-control
+    pair or two of the same ring or spellbook.
+    """
+
+    nocreate: int = 0
+    nocreate2: int = 0
+    nocreate3: int = 0
+    nocreate4: int = 0
 
 
 @dataclass
@@ -2259,6 +2302,9 @@ class World:
     # scratch (gr.rfilter / role_pa / role_post_attribs): core.role.
     # RoleState (the role.c port, Wave 208).
     role_state: RoleState = field(default_factory=RoleState)
+    # C: the gn.nocreate* globals core.u_init's ini_inv_mkobj_filter
+    # reads (the "don't generate this otyp again" slots): UInitState.
+    u_init: UInitState = field(default_factory=UInitState)
     # C: svc.context.next_attrib_check (allmain.c 793: the "arbitrary
     # first setting" 600L) -- the move number of the next exerchk
     # attribute test; core.attrib.exerchk bumps it by rn1(200, 800).

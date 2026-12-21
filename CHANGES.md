@@ -5,6 +5,73 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 209: the starting kit -- `core/u_init.py` (the u_init.c port) + `attrib`'s init_attr trio
+
+**Why:** group 3's queue head.  Wave 208 landed role.c, so the role
+table `u_init_role` / `u_init_race` / `skills_for_role` read finally
+exists -- and C's `u_init.c` was the file that hard-coded nothing in
+the port: `core/worldgen._starting_kit` builds the demo hero's kit by
+hand.
+
+**What landed:**
+
+- `core/u_init.py` (new, the u_init.c port): the 13 role `TrObj`
+  tables (42-178) + the 12 optional rows (184-219), `INV_SUBS`
+  (225-255) and the 13 `DefSkill` tables (257-572) -- generated from
+  the C source with a brace-matching script (a `# @@TABLES@@` marker
+  in the module) so the 700 lines of table data are C's row for row --
+  plus the 16 inventory-side functions: `knows_object` (574-581),
+  `knows_class` (585-629, the three exceptions + the Knight / Samurai
+  / Ranger / Rogue weapon filters), `u_init_role` (636-788, all 13
+  arms with the optional-extra rn2 gates and the two `u.umoney0`
+  writes), `u_init_race` (791-864: the elf instrument, the orc's
+  extra food, the race's known objects), `pauper_reinit` (869-925),
+  `u_init_carry_attr_boost` (928-940), `skills_for_role` (1039-1090),
+  `restricted_spell_discipline` (1093-1105) + `spell_skilltype`
+  (spell.c 856-859), `trquan` (1108-1114), `ini_inv_mkobj_filter`
+  (1117-1177: the nocreate re-roll loop and the pancake),
+  `ini_inv_obj_substitution` (1181-1203), `ini_inv_adjust_obj`
+  (1207-1250), `ini_inv_use_obj` (1253-1298: wear / wield / discover),
+  `ini_inv` (1300-1366), `u_init_inventory_attrs` (1372-1393) and
+  `u_init_skills_discoveries` (1397-1414).
+- State: `You.umoney0` (C: u.umoney0), `You.uroleplay` (`RolePlay`:
+  pauper / nudist / blind) and `World.u_init` (`UInitState`: the four
+  `gn.nocreate*` slots) -- both You fields filed in the two YOU_FIELDS
+  tripwires (conftest + tests/test_monster_shape.py).
+- `core/attrib.py`: the **`init_attr` trio** -- `rnd_attr` (681-692),
+  `init_attr_role_redist` (698-719) and `init_attr` (722-737), now
+  that `ROLES[i].attrbase` / `attrdist` exist.  THREE `roles` ledger
+  rows CLOSED.
+- **Ledger**: 3 rows closed + 5 opened in core/u_init.py (4 standing
+  tokens: `objname` (the Samurai Japanese names), `opoisoned` (the
+  poisoned-weapon clear), `spells` (initialspell), `options` (the
+  wizard-mode `discover` kit); ONE new token `newgame` for
+  `u_init_misc` (943-1036) -- the hero-state reset the port has no
+  fields for yet) -> 1816 -> **1818 rows**, 428 -> **429 tokens**.
+- **Wiring / divergence (documented at the module):** `core.worldgen.
+  _starting_kit` is still the demo's pinned kit (short sword / chain
+  mail / leather cloak / gloves / ring of protection -- every earlier
+  wave's tests pin those ids), so `u_init_inventory_attrs` is NOT
+  called by the world factory: its C caller is `newgame` (allmain.c
+  812 / 834 / 867), which the port has not ported.  `find_ac()`
+  (1413) is not called (the port computes the effective AC on demand:
+  `core.worn.uac`, PLAN-ARMOR.md decision 2) and `gl.lastinvnr = 51`
+  (1375) has no port counterpart (the letter allocator scans the
+  pack).
+- **Tests**: `tests/test_u_init.py` (33 pins): the tables' shape, the
+  discovery helpers (incl. the pauper gates), the adjust /
+  substitution pass (the knowledge bits, the forced enchantment, the
+  magic marker's `rn2(4)`, the coin quantity), the role / race kits
+  (the Wizard's kit, the Tourist's `rnd(1000)`, the nocreate reset,
+  the elf instrument, the orc's food), `pauper_reinit`, the carry
+  boost, the two entry points end-to-end (a seeded `core.rnd.Rng`:
+  the kit lands, the quarterstaff is wielded, the skills are set), the
+  demo-world divergence and the `attrib` init_attr trio.  2 mutations
+  (the polearm gate, `ini_inv_adjust_obj`'s `stop`), both CAUGHT.
+
+**Full suite measured in one call**: 4473 passed, 64 skipped.  mypy /
+flake8 / black clean.
+
 ## Wave 208: the role system -- `core/role.py` (the role.c port) + the role wiring
 
 **Why:** group 3's queue head (PLAN-SKELETON's dependency graph puts

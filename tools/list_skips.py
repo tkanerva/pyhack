@@ -220,7 +220,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     mon-worn mon-worn-gear monflee monster-blind monster-items monster-ranged
     monster-sight monster-spawn monster-targets move-context move-counter movement-multipliers
     mpickobj mseenres msg-pacing mspeed multi multi-turn multi-turn-stun
-    muse mute new-epri-allocation newsym noise noteleport
+    muse mute new-epri-allocation newgame newsym noise noteleport
     mineralize
     obj-migrating objname occupation occupation-interrupt offmap oid-pricing opoisoned
     option-system options orcus-level paralysis paralyze passive

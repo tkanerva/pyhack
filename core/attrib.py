@@ -23,6 +23,8 @@ C provenance (src/attrib.c, 34 functions).  Ported here: ``adjattrib``
 273-278, ``poisontell`` 293-313, ``change_luck`` 410-418, ``stone_luck``
 422-437, ``set_moreluck`` 440-451, ``restore_attrib`` 454-484,
 ``exercise`` 488-518, ``exerper`` 520-584, ``exerchk`` 597-677,
+``rnd_attr`` 681-692, ``init_attr_role_redist`` 698-719, ``init_attr``
+722-737 (Wave 209: the role table landed in Wave 208),
 ``redist_attr`` 739-760, ``vary_init_attr`` 763-776, ``minuhpmax``
 1146-1152, ``setuhpmax`` 1156-1176, ``adjuhploss`` 1181-1194, ``acurr``
 1199-1241, ``acurrstr`` 1244-1262, ``extremeattr`` 1267-1293,
@@ -72,9 +74,6 @@ Simplifications (documented, not bugs):
 Ledger rows for what src/attrib.c still defers:
 
   SKIP: attrib.c 316-408 — needs poison — poisoned() (the killer-name / shieldeff / done(POISONING) machinery)
-  SKIP: attrib.c 681-692 — needs roles — rnd_attr (reads gu.urole.attrdist)
-  SKIP: attrib.c 698-719 — needs roles — init_attr_role_redist (the role's attr distribution)
-  SKIP: attrib.c 722-737 — needs roles — init_attr (reads gu.urole.attrbase)
   SKIP: attrib.c 778-786 — needs roles — postadjabil (the HWarning / HSee_invisible see_monsters hook)
   SKIP: attrib.c 788-815 — needs roles — role_abil (the per-role innate ability table)
   SKIP: attrib.c 817-851 — needs roles — check_innate_abil (the role / race innate scan)
@@ -101,6 +100,7 @@ from .hacklib import (
 from .monst import PM_NAMES
 from .monst_defs import S_NYMPH
 from .objects import O, Prop, W_ARMG, W_ARMH, W_RING
+from .role import ROLES
 from .types import DamageType, HungerState, Monster, World, you
 
 # the PM anchors resolved from PM_NAMES at import time (the minion /
@@ -797,6 +797,61 @@ def exerchk(world: World, rng) -> List[Event]:
 # ------------------------------------------------------------
 
 
+def rnd_attr(world: World, rng) -> int:
+    """C: rnd_attr() (attrib.c 681-692) -- a random characteristic
+    index, weighted by the role's attr distribution (gu.urole.
+    attrdist); A_MAX when the roll falls past the last bucket."""
+    x = _rn2(rng, 100)
+    dist = ROLES[world.hero_role].attrdist
+    i = 0
+    while i < A_MAX:
+        x -= dist[i]
+        if x < 0:
+            break
+        i += 1
+    return i
+
+
+def init_attr_role_redist(world: World, rng, np: int, addition: bool) -> int:
+    """C: init_attr_role_redist() (attrib.c 698-719) -- add or
+    subtract |np| points from random attributes (the base AND the peak
+    move together).  Returns the left-over points."""
+    hero = world.hero
+    tryct = 0
+    adj = 1 if addition else -1
+    while (np > 0 if addition else np < 0) and tryct < 100:
+        i = rnd_attr(world, rng)
+        if i >= A_MAX or (
+            abase(hero, i) >= ATTRMAX if addition else abase(hero, i) <= ATTRMIN
+        ):
+            tryct += 1
+            continue
+        tryct = 0
+        set_abase(hero, i, abase(hero, i) + adj)
+        set_amax(hero, i, amax(hero, i) + adj)
+        np -= adj
+    return np
+
+
+def init_attr(world: World, rng, np: int) -> None:
+    """C: init_attr(np) (attrib.c 722-737) -- allocate the hero's
+    initial characteristics: every attribute starts at the role's
+    attrbase (base and peak), then the leftover points are
+    distributed (up, then down if we went over)."""
+    hero = world.hero
+    base = ROLES[world.hero_role].attrbase
+    for i in range(A_MAX):
+        set_abase(hero, i, base[i])
+        set_amax(hero, i, base[i])
+        set_atemp(hero, i, 0)
+        set_atime(hero, i, 0)
+        np -= base[i]
+
+    np = init_attr_role_redist(world, rng, np, True)
+    # if we went over, remove points
+    init_attr_role_redist(world, rng, np, False)
+
+
 def redist_attr(world: World, rng) -> None:
     """C: redist_attr() -- the polymorph attribute redistribution: each
     non-Int/Wis peak moves by ``rn2(5) - 2`` (clamped to ATTRMIN..ATTRMAX)
@@ -982,6 +1037,9 @@ __all__ = [
     "exercise",
     "exerper",
     "exerchk",
+    "rnd_attr",
+    "init_attr_role_redist",
+    "init_attr",
     "redist_attr",
     "vary_init_attr",
     "minuhpmax",

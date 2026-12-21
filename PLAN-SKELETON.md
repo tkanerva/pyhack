@@ -102,6 +102,18 @@ bookkeeping, the selection prompt text, `plnamesuffix`, `role_init`,
 skipped, 1816 SKIP rows over 428 tokens.  Group 3's remaining files
 are `u_init.c` and `botl.c` -- see HANDOFF.md §4's groups 3-8 queue.
 
+**Update (Wave 209):** group 3's `u_init.c` LANDED --
+`core/u_init.py` (the 13 role trobj tables + INV_SUBS + the 13
+def_skill tables, the 16 inventory functions, `u_init_role` /
+`u_init_race` / `ini_inv` / `u_init_inventory_attrs` /
+`u_init_skills_discoveries`, `You.umoney0` / `You.uroleplay` /
+`World.u_init`) + `core/attrib.py`'s `init_attr` trio (`rnd_attr` /
+`init_attr_role_redist` / `init_attr`).  `u_init_misc` keeps a ledger
+row (the `newgame` token).  The port is at 4473 green + 64 skipped,
+1818 SKIP rows over 429 tokens.  Group 3's remaining file is
+`core/botl.py`; group 4's remaining file is `core/getpos.py` -- see
+HANDOFF.md's groups 3-8 queue.
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by
@@ -276,7 +288,7 @@ archived — a new plan lives in the repo root).  No code change.
 |---|---|---|---|
 | `core/strutil.py` | `strutil.c` (9 fn) | `pmatch`, `pmatchi`, `pmatch_internal`, `strbuf_*` | pattern matching for prompts / option names / `do_name` / `cmd` — today **zero** occurrences of `pmatch` in the tree |
 | `core/role.py` | `role.c` (47 fn) | the role/race/align/gender tables, `ok_role`/`ok_race`/`ok_align`/`ok_gend`, `pick_*`/`rand*`, `genl_player_selection`, `plnamesuffix` | `World.hero_align` exists but is a constant `A_NEUTRAL` — there is no role/race system at all; `u_init`, prayer, quest, botl, options all need it (**LANDED Wave 208**: the tables, validators, pickers, filters, prompt text, `role_init`, `Hello`/`Goodbye`, `role_if`/`race_if`; the tty selection UI is the `role-menu` rows) |
-| `core/u_init.py` | `u_init.c` (17 fn) | `u_init_role`, `u_init_race`, `u_init_skills_discoveries`, `u_init_misc`, `u_init_inventory_attrs`, `skills_for_role`, `ini_inv*`, `knows_class`/`knows_object`, `pauper_reinit`, `restricted_spell_discipline` | the starting-kit path is hard-coded in `core/worldgen.py` (`_starting_kit`) today |
+| `core/u_init.py` | `u_init.c` (17 fn) | `u_init_role`, `u_init_race`, `u_init_skills_discoveries`, `u_init_misc`, `u_init_inventory_attrs`, `skills_for_role`, `ini_inv*`, `knows_class`/`knows_object`, `pauper_reinit`, `restricted_spell_discipline` | the starting-kit path is hard-coded in `core/worldgen.py` (`_starting_kit`) today (**LANDED Wave 209**: the tables, the 16 inventory functions, `u_init_inventory_attrs` / `u_init_skills_discoveries`; `u_init_misc` is the `newgame` ledger row and `worldgen._starting_kit` stays the demo's pinned kit until `newgame` lands) |
 | `core/version.py` | `version.c` + `date.c` + `mdlib.c` | `VERSION_STRING` etc. | trivial; `date.c` and `mdlib.c` are otherwise homeless |
 | `core/utf8map.py` | `utf8map.c` (6 fn) | the utf8 map | tiny |
 | `core/nhmd4.py` | `nhmd4.c` (4 fn) | md4 hash | tiny (names/locks) |

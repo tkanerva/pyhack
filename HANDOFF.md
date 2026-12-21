@@ -14,6 +14,37 @@ still bind.
 ## 2. Status
 
 
+**Wave 209 (THE STARTING KIT -- `core/u_init.py`, the u_init.c port;
+the `roles` token still stands): LANDED.**  `core/u_init.py` (new):
+the 13 role `TrObj` tables + the 12 optional rows, `INV_SUBS` and the
+13 `DefSkill` tables (generated from the C source, row for row), and
+the 16 inventory-side functions -- `knows_object` / `knows_class`,
+`u_init_role` (all 13 arms, the optional-extra rn2 gates, the two
+umoney0 writes), `u_init_race` (the elf instrument + the race
+knowledge), `pauper_reinit`, `u_init_carry_attr_boost`,
+`skills_for_role` / `restricted_spell_discipline` / `spell_skilltype`,
+`trquan`, `ini_inv_mkobj_filter` (the nocreate re-roll loop + the
+pancake), `ini_inv_obj_substitution`, `ini_inv_adjust_obj`,
+`ini_inv_use_obj`, `ini_inv`, `u_init_inventory_attrs` (the role kit
++ `init_attr(75)` + `vary_init_attr` + the carry boost) and
+`u_init_skills_discoveries` (`skill_init` with the role's table + the
+"one spell means enough Pw" bump).  State: `You.umoney0`,
+`You.uroleplay` (`RolePlay`: pauper / nudist / blind) and
+`World.u_init` (`UInitState`: the four `gn.nocreate*` slots) -- both
+filed in the two YOU_FIELDS tripwires.  `core/attrib.py` gained the
+**`init_attr` trio** (`rnd_attr` / `init_attr_role_redist` /
+`init_attr`, attrib.c 681-737) now that role.c's `attrbase` /
+`attrdist` exist: THREE `roles` rows closed.  Ledger: 3 closed + 5
+opened (4 standing tokens: `objname` / `opoisoned` / `spells` /
+`options`; ONE NEW token `newgame` for `u_init_misc`) -> 1816 ->
+**1818 rows**, 428 -> **429 tokens**.  `tests/test_u_init.py`: 33
+pins; 2 mutations, both CAUGHT.  **Suite: 4473 green + 64 skipped.**
+mypy / flake8 / black clean.  NOT wired: `core.worldgen._starting_kit`
+is still the demo's pinned kit (short sword / chain mail / cloak /
+gloves / ring -- every earlier wave's tests pin it); the caller is
+C's `newgame` (allmain.c 812 / 834 / 867), which the port has not
+ported yet.  See the queue below.
+
 **Wave 208 (THE ROLE SYSTEM -- `core/role.py`, the role.c port; the
 `roles` token still stands): LANDED.**  `core/role.py` (new): the
 four tables (`ROLES` 13 / `RACES` 5 / `GENDERS` 4 / `ALIGNS` 4) +
@@ -42,79 +73,9 @@ round: the previous session died after writing the module with 25
 lowercase `_pm` spellings -- an import-time crash -- and no tests;
 this session finished it.)
 
-**Wave 207 (THE EXERCISE CALL SITES, PART 2 -- core/kick.py; the
-`exercise` token RETIRED): LANDED.**  `exercise(world, A_*, ..., rng)`
-wired at the last 19 rows -- dokick.c 88 (kickdmg's good-kick A_DEX
-TRUE), 866 + 873 (kick_dumb), 887-888 (kick_ouch), 926 / 937 / 943 /
-948 / 962 (`_kick_door`), 985 / 1006 / 1076 / 1095 (`_kick_nondoor`).
-Ledger: rows 1818 -> **1799**; tokens 428 -> **427** (`exercise` moved
-to LANDED_SYSTEMS).  Pins re-grounded for the extra draw (test_kick.py
-25 streams, test_anger.py 1) + 2 new pins (the good kick's DEX
-exercise; kick_ouch's A_DEX / A_STR abuse).  **FULL SUITE MEASURED:
-4388 passed, 64 skipped** (one call, ~30 s).  mypy / flake8 / black
-clean.
-
-**Wave 206 (THE EXERCISE CALL SITES, PART 1 -- lock / ball / steed /
-throw / zap): LANDED.**  `exercise(world, A_*, ..., rng)` wired at the
-five systems' call sites and their rows closed: lock.c 94 + 157
-(`_picklock`'s A_DEX), ball.c 1025 + 1032 (`drag_down`'s A_STR),
-steed.c 79 (`use_saddle`'s A_WIS), dothrow.c 2267 + 2292 / 2296 /
-2306 / 2308 (`thitmonst`'s A_DEX / A_STR), zap.c 4431 + 4533 + 4550
-(`zhitu`'s A_STR / A_CON / A_STR).  Ledger: rows 1825 -> **1818**,
-tokens 428 (the `exercise` token keeps its kick.py rows).  Pins
-re-grounded for the extra draw only: test_lock (10 streams),
-test_ball (1), test_breathe + test_breathhunger (the dragon breath
-zhitu stream), test_throw (7), test_kick (1), test_catchup
-(`_EveryDrawRng`), test_breathc (the acid arm's stream; the suit is
-now PLATE_MAIL so the corrosion lands and the pin asserts `oeroded2`;
-a NEW pin for the lightning arm's `exercise(A_CON, FALSE)`).  A
-22-file targeted chunk (511 tests) green; mypy / flake8 / black clean.
-
-**Wave 205 (THE ATTRIBUTE SYSTEM -- `core/attrib.py`, the attrib.c
-port): LANDED.**  `core/attrib.py` (new): `adjattrib`, `acurr` /
-`acurrstr` / `extremeattr` (ABON + ATEMP + ABASE; gauntlets / dunce
-cap / nymph-CHA special cases), `gainstr`, `losestr`, `poison_strdmg`,
-`poisontell`, `change_luck` / `stone_luck` / `set_moreluck` / `luck`,
-`restore_attrib`, `exercise` / `exerper` / `exerchk`, `redist_attr`,
-`vary_init_attr`, `minuhpmax` / `setuhpmax` / `adjuhploss`, `adjalign`
-+ `alignlim`.  State: `You.amax` / `aexe` / `atemp` / `atime` /
-`uhppeak` / `uluck` / `moreluck` / `ualign_record` / `ualign_abuse` +
-`World.next_attrib_check` (600).  Wiring: `core.step` calls `exerchk`
-in the per-turn block (C allmain.c 357); `rules.current_ability` ->
-`attrib.acurr` (atemp included); `core.hunger`'s WEAK state sets
-`atemp[A_STR] = -1` (C eat.c 3456-3471); `core.mcastu`'s
-`mcast_weaken_you` (losestr) and `_touch_of_death` (minuhpmax /
-setuhpmax / adjuhploss) ported.  Ledger: the `attrib` token RETIRED
-(LANDED_SYSTEMS); 14 new `attrib.c` rows (`roles` x10, `artifacts`
-x2, `alignment`, `poison`); rows 1813 -> 1825, tokens 429 -> 428.
-`tests/test_attrib.py`: 41 pins.  Suite: 4345 -> **4449 green + 64
-skipped**; mypy / flake8 / black clean.
-
-**Wave 204 (THE HERO TELEPORT HALF -- `core/teleport.py`, the
-teleport.c hero port + the rewired callers): LANDED.**  The hero
-teleport functions: `noteleport_level` 30-47, `tele_restrict`
-1949-1959, `tele_jump_ok` 386-417, `teleok` 420-445, `collect_coords`
-578-713, `safe_teleds` 716-770, `teleds` 447-573, `teleport_pet`
-785-810, `tele_to_rnd_pet` 813-838, `tele` 841-845, `scrolltele`
-848-915, `tele_trap` 1491-1535, `level_tele_trap` 1537-1571,
-`domagicportal` 1443-1489, `mtele_trap` 1962-2002,
-`random_teleport_level` 2190-2258, `level_tele` 1164-1441, `dotele`
-1033-1162, `u_teleport_mon` 2261-2292 + the `CC_*` / `TELEDS_*`
-constants.  State: `Map.updest_nogo` / `Map.dndest_nogo` (the
-levregion delarea boxes; written by `splev.fixup_special`).
-Wiring: `rules.teleport_to_floor` = C's `tele()` / `u_teleport_mon`;
-`scrolls._seffect_teleportation` -> `scrolltele`; `traps`'
-`_teleport_effect` / `_level_teleporter_effect` / `_magic_portal_effect`
-(the three types left `MAGICAL_TRAP_TYPES` -> the new
-`WALK_BLAST_TRAPS` set); `commands.TeleportCommand` + `step` dispatch
-+ `#teleport` in ui/console.py + ui/web/server.py.  Re-grounded pins
-(C wins): `test_teleport_trap_does_not_teleport_the_actor` (C's
-trapeffect_selector DOES have a TELEP_TRAP arm, trap.c 2972-2973), the
-two magical-blast trap tests (now ANTI_MAGIC), the scroll / ring /
-wand teleport draw streams.  `tests/test_teleport_hero.py`: 35 pins; 2
-mutations, both CAUGHT.  Ledger: 37 rows OPENED, 1 new token
-(`spells`) -> rows 1776 -> 1813, tokens 428 -> 429.  Suite: 4310 ->
-4345 green + 64 skipped; mypy clean.
+**(Waves 204-208 -- the hero teleport, the attribute system, the
+exercise call sites, the role system -- are archived to
+`done/HANDOFF-status-204-208.md`; their CHANGES.md entries stand.)**
 
 **Wave 203 (the ball & chain -- `core/ball.py`) LANDED** (its status block archived to `done/HANDOFF-status-198-199.md`; the CHANGES.md entry and the §5 follow-ups stand).
 
@@ -218,6 +179,38 @@ are in §3's file list.
 
 ## 4. Key discoveries (lessons that still bind)
 
+**Wave 209 (the starting kit: core/u_init.py + attrib's init_attr) lessons**
+
+- **Generate the big C tables with the sandbox, never by hand**: the
+  C source IS readable from `mypy_check__run_python`
+  (`read_text("NetHack/src/u_init.c")` -- workspace-root relative), so
+  the 26 trobj tables / INV_SUBS / 13 def_skill tables were parsed with
+  a brace-matching script and WRITTEN into the module at an
+  `# @@TABLES@@` marker.  Hand-typing 700 lines of table data across 13
+  roles is how a transcription bug gets in.
+- **The CamelCase -> UPPER_SNAKE conversion doubles underscores**
+  (`Skill_A` -> `SKILL__A`): grep the emitted names against the
+  references afterwards (mypy's "did you mean" catches it at once).
+- **C's `{0,...}` terminator row is dropped in Python** (sequences
+  know their length) -- but `UNDEF_TYP` (also 0) is a REAL trotyp and
+  must not be rewritten into `O.UNDEF_TYP.value` by the generator.
+- **A frozen dataclass does NOT satisfy `weapon.ObjLike`** (it wants
+  settable `otyp` / `oclass` / `spe` / `blessed`): C's local
+  `struct obj odummy` of `knows_class` is a plain (mutable) dataclass
+  `_ObjRef` with those four fields.
+- **`trquan` draws even for a quan of 1** (`1 + rn2(1)`): a SeqRng pin
+  that reaches `ini_inv_adjust_obj` must budget that draw BEFORE the
+  `rn2(4)` of the magic marker's `spe` bump.
+- **`RACES` order is human / elf / dwarf / gnome / orc** (role.c): an
+  orc fixture is `hero_race = 4`, not 3 (the gnome is the no-op arm).
+- **`mksobj(..., init=False)` is the fixture's object builder** (no
+  draws for a plain weapon); the full `mksobj(..., init=True)` path
+  (mkobj_erosions) draws `rn2(100)` -- use a seeded `core.rnd.Rng` for
+  an end-to-end kit pin, SeqRng only for the small unit gates.
+- **A `SKIP:` row's token must already exist or be added in the same
+  commit**: `newgame` (u_init_misc) is the new token; `objname` /
+  `opoisoned` / `spells` / `options` were standing ones.
+
 **Wave 208 (the role system: core/role.py) lessons**
 
 - **`PM_NAMES`'s capitalisation, again**: the quest leaders / nemeses
@@ -256,92 +249,9 @@ are in §3's file list.
   state and a complete argument tuple the four post-attribute slots are
   re-added after the prompt.
 
-**Wave 206-207 (the exercise call sites: lock / ball / steed / throw /
-zap / kick) lessons**
-
-- **`tests/test_monster_shape.py::test_no_bare_hero_field_access_anywhere`
-  rejects a local alias for `you(...)`**: `u = you(mon); u.uluck = 0`
-  is reported as a bare hero-field access -- the detector only accepts
-  `you(mon).field` spelled out (its alias arm looks for the NAME before
-  the `you(` call, not after).  So hero-field writes must repeat
-  `you(...)`; do not "tidy" them into a local.
-- **Every wired `exercise()` call shifts that suite's SeqRng stream by
-  one draw**: `exercise(..., True)` reads `rn2(19)` (`> acurr` gains),
-  `exercise(..., False)` reads `rn2(2)` (subtracts `rn2(2)` from the
-  aexe counter).  The no-op preset is 0 for both (0 > acurr is false;
-  subtracting 0 changes nothing), so re-grounding is usually one extra
-  0 -- but mind the call's POSITION: `kick_door`'s A_DEX exercise is
-  drawn BEFORE the `rnl(35)` (the stream's first preset), not after.
-- **The full suite DOES complete in one call now** (~30 s for 4388
-  passed + 64 skipped): the earlier "the runner times out at 100 s"
-  note is stale.  Run the whole suite (`run_pytest` with no paths)
-  before declaring a wave green; the Wave-205 "4449 green" figure was
-  a miscount from a run that never finished (the real total is 4388).
-
-**Wave 205 (the attribute system: core/attrib.py + the exerchk hook)
-lessons**
-
-- **A new per-turn draw shifts EVERY pinned SeqRng stream.**  Hooking
-  `exerchk` into `step()` adds `rn2(19)` on every 10th move (the
-  hunger exercise), so a long `step` loop with a fixed `SeqRng` runs
-  out (`test_step_regenerates_a_hurt_hero` now uses an every-draw
-  `_LowRng`; the `exercise` call sites' own draws are why the 26
-  `exercise` rows are still open -- each needs its suite re-grounded).
-- **A generator's `yield` of an already-applied `DamageEvent` is
-  applied TWICE** (`run_effects` -> `process_events` -> `apply_damage`):
-  a producer that calls a direct mutator (`losestr` / `apply_damage`)
-  must yield `[e for e in events if not isinstance(e, DamageEvent)]`.
-- **`acurr(A_STR)` has NO 25 clamp** (C returns `max(tmp, 3)` for the
-  3..125 encoding); the other five clamp at 25.
-- **`u.uhppeak` starts at the starting max HP** (C u_init.c 996); the
-  port seeds it in `experience.init_experience` (a fixture that sets
-  `max_hp` by hand must set `uhppeak` too or `setuhpmax` records the
-  NEW value as the peak).
-- **`ALIGNLIM` is `10 + svm.moves / 200` in 5.0** (align.h 17), not
-  the 3.6 `10 + ulevel/3`; the port's `alignlim(world)` reads
-  `world.turn + 1`.
-
-**Wave 204 (the hero teleport half: core/teleport.py + the rewiring)
-lessons**
-
-- **C's `trapeffect_selector` DOES have TELEP_TRAP / LEVEL_TELEP /
-  MAGIC_PORTAL arms** (trap.c 2968-2973).  The port had "no arm for
-  them" pinned in tests/test_traps.py since an old wave (wrongly: the
-  selector lists all three).  Read the selector BEFORE trusting a
-  pinned claim about C.
-- **`goodpos(x, y, &gy.youmonst, 0)` ALLOWS the hero's own square**
-  (goodpos's `mtmp != &gy.youmonst` guard, teleport.c 108): teleok's
-  hero call wants the port's `GP_ALLOW_U`; and C's `m_at` monster test
-  is the port's `_mon_at` (world.monster_at_lev returns the HERO too
-  -- filter `is_hero`).
-- **`u_teleport_mon`'s C boolean is not the event list's truthiness**:
-  `rloc(...)` returns `[]` for a move with no message (can_see false
-  on a bare map) -- judge success by the monster's position, not by
-  `if events`.
-- **`_rn2(rng, n) + 1` is C's `rnd(n)`; SeqRng returns the preset
-  VERBATIM**, so a test preset must be 0-based (2 -> x = 3).  A
-  preset tuple in a safe_teleds test is a TypeError ("can only
-  concatenate tuple") -- the old `choice`-preset shape is gone.
-- **`world.dungeons` is EMPTY on the demo/bare worlds**: any C
-  `depth()` / `dunlevs_in_dungeon()` read needs a fallback (the port's
-  `_depth` answers the plain dlevel, `_dunlevs` `world.max_lev`).
-  `in_endgame` / `in_sokoban` answer False on a bare world (dnum -1).
-- **`world.map.flags.noteleport` IS live** (des sets it) -- the
-  noteleport gate is no longer "constantly FALSE": `noteleport_level`
-  reads it (a covetous mdata bypasses it via `is_covetous`).
-- **A trap effect producer may call a direct mutator** (`tele_trap` /
-  `mtele_trap` / `level_tele_trap` / `domagicportal` return event
-  lists while moving the hero): the purity AST gate only scans the
-  named producer functions' own assignments/calls (the `polyself`
-  precedent), so a new name is not flagged -- document the shape.
-- **The sandbox's `mypy_check__run_python` RESETS globals between
-  calls**: a write-after-edit sequence must re-`read_text` the file in
-  the same call (a stale `orig` variable raised NameError and once
-  left a mutation in the tree -- restore from a fresh read).
-- **`Map.updest` / `dndest` are the inarea 4-tuples only**; C's
-  `tele_jump_ok` reads the `.nlx` box (the levregion delarea) -- the
-  port added `updest_nogo` / `dndest_nogo` beside them (the existing
-  test_splev pin of the 4-tuples stays).
+**The Waves 204-208 lesson blocks are archived to
+`done/HANDOFF-lessons-204-207.md`** -- the waves are DONE; read
+CHANGES.md for the per-wave detail.
 
 **Wave 203 (the ball & chain: core/ball.py + the punishment wiring)
 lessons**
@@ -706,14 +616,12 @@ PLAN-SKELETON gap list, cheapest-first:
    tables, the validators and parsers, the ok_* / pick_* / rand*
    choosers, the filter bookkeeping, the selection prompt text,
    plnamesuffix / role_init / hero_gods / Hello / Goodbye and the
-   Role_if / Race_if macros).  NEXT: `core/u_init.py` (u_init.c, 17
-   fn) -- `u_init_role` / `u_init_race` read the role table that now
-   exists -- then `core/botl.py` (botl.c, 77 fn): the status-line data
-   model.**  `u_init.c`'s starting-kit path is hard-coded in
-   `core/worldgen.py` (`_starting_kit`) today; read
-   `core/worldgen.py`'s `_make_hero` / `_starting_kit` and the
-   `u_init.c` symbol spans in `nethack_index/symbols/u_init.json`
-   before drafting.  `botl.c`'s 77 functions are mostly the
+   Role_if / Race_if macros); `core/u_init.py` DONE (Wave 209: the 13
+   role trobj tables + INV_SUBS + the 13 skill tables, the 16
+   inventory functions, `u_init_inventory_attrs` /
+   `u_init_skills_discoveries`, `You.umoney0` / `You.uroleplay` /
+   `World.u_init`) and `attrib`'s `init_attr` trio DONE (Wave 209).
+   NEXT: `core/botl.py` (botl.c, 77 fn): the status-line data model.**  `botl.c`'s 77 functions are mostly the
    status-hilight / cond-menu display machinery (options-driven); the
    core data model (`init_blstats`, `percentage`, `exp_percentage`,
    `bl_idx_to_fldname`, `conditionbitmask2str` / `parse_condition`,
