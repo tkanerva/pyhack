@@ -25,10 +25,12 @@ C provenance (src/attrib.c, 34 functions).  Ported here: ``adjattrib``
 ``exercise`` 488-518, ``exerper`` 520-584, ``exerchk`` 597-677,
 ``rnd_attr`` 681-692, ``init_attr_role_redist`` 698-719, ``init_attr``
 722-737 (Wave 209: the role table landed in Wave 208),
-``redist_attr`` 739-760, ``vary_init_attr`` 763-776, ``minuhpmax``
-1146-1152, ``setuhpmax`` 1156-1176, ``adjuhploss`` 1181-1194, ``acurr``
-1199-1241, ``acurrstr`` 1244-1262, ``extremeattr`` 1267-1293,
-``adjalign`` 1297-1316.
+``redist_attr`` 739-760, ``vary_init_attr`` 763-776, ``role_abil``
+788-815, ``check_innate_abil`` 817-851, ``adjabil`` 1005-1074 (the
+innate-ability tables 23-105 and the level-up / level-loss grants,
+Wave 213), ``minuhpmax`` 1146-1152, ``setuhpmax`` 1156-1176,
+``adjuhploss`` 1181-1194, ``acurr`` 1199-1241, ``acurrstr`` 1244-1262,
+``extremeattr`` 1267-1293, ``adjalign`` 1297-1316.
 
 Elsewhere / deferred:
 
@@ -38,8 +40,11 @@ Elsewhere / deferred:
 - ``poisoned`` (316-408) waits for the poison system (the ``poison``
   token): it needs the killer-name machinery, ``shieldeff``, the
   ``done(POISONING)`` death and the caller sites;
-- the role / race ability tables and the role-table initialisers wait
-  for role selection (the ``roles`` token);
+- the source classification of an innate ability (``innately`` /
+  ``is_innate`` / ``from_what``) waits for the prop-system's source
+  bits: the port's ``You.intrinsics`` is a plain set of ``Prop`` with no
+  FROM_* mask (core.props), so a prop has no recorded origin to classify
+  or to print in a "because of ..." suffix;
 - ``uchangealign`` (1319-1362) waits for the alignment system (the
   ``alignment`` token).
 
@@ -74,13 +79,10 @@ Simplifications (documented, not bugs):
 Ledger rows for what src/attrib.c still defers:
 
   SKIP: attrib.c 316-408 — needs poison — poisoned() (the killer-name / shieldeff / done(POISONING) machinery)
-  SKIP: attrib.c 778-786 — needs roles — postadjabil (the HWarning / HSee_invisible see_monsters hook)
-  SKIP: attrib.c 788-815 — needs roles — role_abil (the per-role innate ability table)
-  SKIP: attrib.c 817-851 — needs roles — check_innate_abil (the role / race innate scan)
-  SKIP: attrib.c 863-877 — needs roles — innately (the FROM_* source classification)
-  SKIP: attrib.c 879-900 — needs roles — is_innate (the prop source query)
-  SKIP: attrib.c 904-1001 — needs roles — from_what (the "because of ..." suffix)
-  SKIP: attrib.c 1005-1074 — needs roles — adjabil (the level-up / level-loss intrinsic grants)
+  SKIP: attrib.c 778-786 — needs map-display — postadjabil (the HWarning / HSee_invisible see_monsters hook)
+  SKIP: attrib.c 863-877 — needs prop-system — innately (the FROM_* source classification)
+  SKIP: attrib.c 879-900 — needs prop-system — is_innate (the prop source query)
+  SKIP: attrib.c 904-1001 — needs prop-system — from_what (the "because of ..." suffix)
   SKIP: attrib.c 1226-1227 — needs artifacts — acurr's A_CON 25 (u_wield_art(ART_OGRESMASHER))
   SKIP: attrib.c 1281-1282 — needs artifacts — extremeattr's A_CON lolimit (u_wield_art(ART_OGRESMASHER))
   SKIP: attrib.c 1319-1362 — needs alignment — uchangealign (conversion / helm of opposite alignment)
@@ -88,6 +90,7 @@ Ledger rows for what src/attrib.c still defers:
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
 from .events import Event, MessageEvent
@@ -100,7 +103,28 @@ from .hacklib import (
 from .monst import PM_NAMES
 from .monst_defs import S_NYMPH
 from .objects import O, Prop, W_ARMG, W_ARMH, W_RING
-from .role import ROLES
+from .role import (
+    PM_ARCHEOLOGIST,
+    PM_BARBARIAN,
+    PM_CAVE_DWELLER,
+    PM_CLERIC,
+    PM_DWARF,
+    PM_ELF,
+    PM_GNOME,
+    PM_HEALER,
+    PM_HUMAN,
+    PM_KNIGHT,
+    PM_MONK,
+    PM_ORC,
+    PM_RANGER,
+    PM_ROGUE,
+    PM_SAMURAI,
+    PM_TOURIST,
+    PM_VALKYRIE,
+    PM_WIZARD,
+    RACES,
+    ROLES,
+)
 from .types import DamageType, HungerState, Monster, World, you
 
 # the PM anchors resolved from PM_NAMES at import time (the minion /
@@ -973,6 +997,272 @@ def alignlim(world: World) -> int:
 
 
 # ------------------------------------------------------------
+# The innate abilities (C: attrib.c 23-105, 788-815, 817-851, 1005-1074)
+# ------------------------------------------------------------
+
+# C: prop.h 137-138 -- the two ability-source bits the innate scan
+# reads.  The port's property model (core.props) is a plain set of Prop
+# with no per-source bits, so the *classifying* half (innately /
+# is_innate / from_what) stays a ledger row; what is left is the two
+# table selectors check_innate_abil and adjabil pass around.
+FROMEXPER = 0x01000000  # from experience, for the role
+FROMRACE = 0x02000000  # from experience, for the race
+
+
+@dataclass(frozen=True)
+class Innate:
+    """C: struct innate (attrib.c 23-26) -- one row of a role's or a
+    race's innate-ability table: the experience level that grants the
+    ability, the property it grants, and the two words the gain and the
+    loss print ("You feel <gainstr>!" / "You feel <losestr>!")."""
+
+    ulevel: int
+    ability: Prop
+    gainstr: str = ""
+    losestr: str = ""
+
+
+# C: attrib.c 27-88 -- the thirteen role tables, C's order.
+ARC_ABIL: Tuple[Innate, ...] = (
+    Innate(1, Prop.SEARCHING),
+    Innate(5, Prop.STEALTH, "stealthy"),
+    Innate(10, Prop.FAST, "quick", "slow"),
+)
+
+BAR_ABIL: Tuple[Innate, ...] = (
+    Innate(1, Prop.POISON_RES),
+    Innate(7, Prop.FAST, "quick", "slow"),
+    Innate(15, Prop.STEALTH, "stealthy"),
+)
+
+CAV_ABIL: Tuple[Innate, ...] = (
+    Innate(7, Prop.FAST, "quick", "slow"),
+    Innate(15, Prop.WARNING, "sensitive"),
+)
+
+HEA_ABIL: Tuple[Innate, ...] = (
+    Innate(1, Prop.POISON_RES),
+    Innate(15, Prop.WARNING, "sensitive"),
+)
+
+KNI_ABIL: Tuple[Innate, ...] = (Innate(7, Prop.FAST, "quick", "slow"),)
+
+MON_ABIL: Tuple[Innate, ...] = (
+    Innate(1, Prop.FAST),
+    Innate(1, Prop.SLEEP_RES),
+    Innate(1, Prop.SEE_INVIS),
+    Innate(3, Prop.POISON_RES, "healthy"),
+    Innate(5, Prop.STEALTH, "stealthy"),
+    Innate(7, Prop.WARNING, "sensitive"),
+    Innate(9, Prop.SEARCHING, "perceptive", "unaware"),
+    Innate(11, Prop.FIRE_RES, "cool", "warmer"),
+    Innate(13, Prop.COLD_RES, "warm", "cooler"),
+    Innate(15, Prop.SHOCK_RES, "insulated", "conductive"),
+    Innate(17, Prop.TELEPORT_CONTROL, "controlled", "uncontrolled"),
+)
+
+PRI_ABIL: Tuple[Innate, ...] = (
+    Innate(15, Prop.WARNING, "sensitive"),
+    Innate(20, Prop.FIRE_RES, "cool", "warmer"),
+)
+
+RAN_ABIL: Tuple[Innate, ...] = (
+    Innate(1, Prop.SEARCHING),
+    Innate(7, Prop.STEALTH, "stealthy"),
+    Innate(15, Prop.SEE_INVIS),
+)
+
+ROG_ABIL: Tuple[Innate, ...] = (
+    Innate(1, Prop.STEALTH),
+    Innate(10, Prop.SEARCHING, "perceptive"),
+)
+
+SAM_ABIL: Tuple[Innate, ...] = (
+    Innate(1, Prop.FAST),
+    Innate(15, Prop.STEALTH, "stealthy"),
+)
+
+TOU_ABIL: Tuple[Innate, ...] = (
+    Innate(10, Prop.SEARCHING, "perceptive"),
+    Innate(20, Prop.POISON_RES, "hardy"),
+)
+
+VAL_ABIL: Tuple[Innate, ...] = (
+    Innate(1, Prop.COLD_RES),
+    Innate(3, Prop.STEALTH, "stealthy"),
+    Innate(7, Prop.FAST, "quick", "slow"),
+)
+
+WIZ_ABIL: Tuple[Innate, ...] = (
+    Innate(15, Prop.WARNING, "sensitive"),
+    Innate(17, Prop.TELEPORT_CONTROL, "controlled", "uncontrolled"),
+)
+
+# C: attrib.c 91-105 -- the intrinsics conferred by race.
+DWA_ABIL: Tuple[Innate, ...] = (Innate(1, Prop.INFRAVISION),)
+
+ELF_ABIL: Tuple[Innate, ...] = (
+    Innate(1, Prop.INFRAVISION),
+    Innate(4, Prop.SLEEP_RES, "awake", "tired"),
+)
+
+GNO_ABIL: Tuple[Innate, ...] = (Innate(1, Prop.INFRAVISION),)
+
+ORC_ABIL: Tuple[Innate, ...] = (
+    Innate(1, Prop.INFRAVISION),
+    Innate(1, Prop.POISON_RES),
+)
+
+HUM_ABIL: Tuple[Innate, ...] = ()
+
+# C: attrib.c 791-809 -- roleabils[]: the role's monster number -> its
+# table (C's terminating { 0, 0 } row is the empty answer below).
+ROLE_ABILS: Tuple[Tuple[int, Tuple[Innate, ...]], ...] = (
+    (PM_ARCHEOLOGIST, ARC_ABIL),
+    (PM_BARBARIAN, BAR_ABIL),
+    (PM_CAVE_DWELLER, CAV_ABIL),
+    (PM_HEALER, HEA_ABIL),
+    (PM_KNIGHT, KNI_ABIL),
+    (PM_MONK, MON_ABIL),
+    (PM_CLERIC, PRI_ABIL),
+    (PM_RANGER, RAN_ABIL),
+    (PM_ROGUE, ROG_ABIL),
+    (PM_SAMURAI, SAM_ABIL),
+    (PM_TOURIST, TOU_ABIL),
+    (PM_VALKYRIE, VAL_ABIL),
+    (PM_WIZARD, WIZ_ABIL),
+)
+
+# C: attrib.c 825-843 -- check_innate_abil's Race_switch.
+RACE_ABILS: Tuple[Tuple[int, Tuple[Innate, ...]], ...] = (
+    (PM_DWARF, DWA_ABIL),
+    (PM_ELF, ELF_ABIL),
+    (PM_GNOME, GNO_ABIL),
+    (PM_ORC, ORC_ABIL),
+    (PM_HUMAN, HUM_ABIL),
+)
+
+
+def role_abil(role: int) -> Tuple[Innate, ...]:
+    """C: role_abil (attrib.c 788-815) -- the innate-ability table of
+    the role whose monster number is ``role`` (C's ``Role_switch``);
+    anything else gets the empty table (C's terminating ``{ 0, 0 }``
+    row)."""
+    for mnum, table in ROLE_ABILS:
+        if mnum == role:
+            return table
+    return ()
+
+
+def _race_abil_table(mnum: int) -> Tuple[Innate, ...]:
+    """C: check_innate_abil's ``Race_switch`` (attrib.c 825-843)."""
+    for rnum, table in RACE_ABILS:
+        if rnum == mnum:
+            return table
+    return ()
+
+
+def check_innate_abil(world: World, prop: Prop, source: int) -> Optional[Innate]:
+    """C: check_innate_abil (attrib.c 817-851) -- the innate-table row
+    that grants ``prop`` at the hero's level: the role's table for
+    ``source`` FROMEXPER, the race's for FROMRACE.
+
+    C walks the table comparing the ability's address and its own
+    ``u.ulevel >= abil->ulevel`` gate; here the ability is the ``Prop``
+    and the level is the hero's ``ulevel``.  No covering row (or a row
+    above the hero's level) answers None."""
+    if source == FROMEXPER:
+        table = role_abil(ROLES[world.hero_role].mnum)
+    elif source == FROMRACE:
+        table = _race_abil_table(RACES[world.hero_race].mnum)
+    else:
+        table = ()
+    for abil in table:
+        if abil.ability == prop and you(world.hero).ulevel >= abil.ulevel:
+            return abil
+    return None
+
+
+def adjabil(world: World, oldlevel: int, newlevel: int) -> List[Event]:
+    """C: adjabil (attrib.c 1005-1074) -- grant / take away the role's
+    and the race's innate abilities as the hero's level changes.
+
+    C's shape, kept: the role table first (the FROMEXPER mask), then
+    the race table (FROMRACE) -- and only the elf's and the orc's (C
+    1013-1026: the dwarf's, gnome's and human's race rows are handed out
+    at creation by u_init_misc's adjabil(0, 1) and never taken back).  A
+    gain prints "You feel <gainstr>!" when the ability was not already
+    intrinsic; a loss prints "You feel <losestr>!" (or "less
+    <gainstr>!" when the row carries no losestr word) when the ability
+    is gone from every source.  The weapon-skill half runs when the hero
+    has the skill state (``You.skills``).
+
+    The port's property model keeps ONE set of intrinsics (core.props:
+    no FROM_* source bits, one Prop per ability), so C's "is any
+    INTRINSIC bit left?" test is the set membership itself, and C's
+    FROMOUTSIDE rule for a level-1 ability (never lost through level
+    loss) is unreachable: a level-1 row would need ``newlevel < 1`` and
+    losexp stops at level 1.  ``postadjabil``'s see_monsters hook is a
+    ledger row (the display layer)."""
+    events: List[Event] = []
+    hero = world.hero
+    intrinsics = you(hero).intrinsics
+
+    abil = role_abil(ROLES[world.hero_role].mnum)
+    rabil: Tuple[Innate, ...] = ()
+    race = RACES[world.hero_race].mnum
+    if race == PM_ELF:
+        rabil = ELF_ABIL
+    elif race == PM_ORC:
+        rabil = ORC_ABIL
+    tables = (abil, rabil)
+
+    def still_innate(prop: Prop, level: int) -> bool:
+        """Is some row of the two tables still granting ``prop`` at
+        ``level``?  C's "an INTRINSIC bit is left" test (1056) read
+        through the port's one intrinsic set: a second row (a monk's
+        level-1 SLEEP_RES against the elf's level-4 row) keeps it."""
+        for table in tables:
+            for other in table:
+                if other.ability == prop and level >= other.ulevel:
+                    return True
+        return False
+
+    for table in tables:
+        for row in table:
+            if oldlevel < row.ulevel <= newlevel:
+                # C 1046-1053: a level-1 row also sets FROMOUTSIDE; the
+                # gain line prints only when nothing else granted it
+                was_innate = row.ability in intrinsics
+                intrinsics.add(row.ability)
+                if not was_innate and row.gainstr:
+                    events.append(MessageEvent(f"You feel {row.gainstr}!"))
+            elif newlevel < row.ulevel <= oldlevel:
+                if still_innate(row.ability, newlevel):
+                    continue  # C's other-source INTRINSIC bit survives
+                intrinsics.discard(row.ability)
+                # C 1056-1061: the loss line only when no intrinsic
+                # source is left
+                if row.losestr:
+                    events.append(MessageEvent(f"You feel {row.losestr}!"))
+                elif row.gainstr:
+                    events.append(MessageEvent(f"You feel less {row.gainstr}!"))
+
+    if oldlevel > 0:
+        skills = you(hero).skills
+        if skills is not None:
+            from .weapon import add_weapon_skill, lose_weapon_skill
+
+            if newlevel > oldlevel:
+                msg = add_weapon_skill(skills, newlevel - oldlevel)
+                if msg:
+                    events.append(MessageEvent(msg))
+            else:
+                lose_weapon_skill(skills, oldlevel - newlevel)
+    return events
+
+
+# ------------------------------------------------------------
 # RNG adapters (the port's 0-based house rule)
 # ------------------------------------------------------------
 
@@ -1047,4 +1337,30 @@ __all__ = [
     "adjuhploss",
     "adjalign",
     "alignlim",
+    "FROMEXPER",
+    "FROMRACE",
+    "Innate",
+    "ARC_ABIL",
+    "BAR_ABIL",
+    "CAV_ABIL",
+    "HEA_ABIL",
+    "KNI_ABIL",
+    "MON_ABIL",
+    "PRI_ABIL",
+    "RAN_ABIL",
+    "ROG_ABIL",
+    "SAM_ABIL",
+    "TOU_ABIL",
+    "VAL_ABIL",
+    "WIZ_ABIL",
+    "DWA_ABIL",
+    "ELF_ABIL",
+    "GNO_ABIL",
+    "ORC_ABIL",
+    "HUM_ABIL",
+    "ROLE_ABILS",
+    "RACE_ABILS",
+    "role_abil",
+    "check_innate_abil",
+    "adjabil",
 ]

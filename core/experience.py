@@ -68,9 +68,11 @@ Simplifications (documented, not bugs -- PLAN-EXPERIENCE.md §4 / §5):
   enermod formula is deferred.
 - No ``resists_drli`` bail-out (no DRLI-resistance source in the demo
   hero) -- the losexp check is a documented no-op.
-- The ``adjabil`` intrinsic grants (the role/race role_abil / race_abil
-  tables) are skipped on both pluslvl and losexp (no intrinsic system in
-  the demo; the prop-system port, PLAN-ARMOR.md decision 7).
+- The ``adjabil`` intrinsic grants run on both pluslvl and losexp
+  (Wave 213: ``core.attrib.adjabil``, the role/race innate tables).  Its
+  ``postadjabil`` see_monsters hook, the FROM_* source classification
+  and the u_init_misc ``adjabil(0, 1)`` creation call stay ledger rows
+  (attrib.c / u_init.c).
 - The livelog / rank-achievement / SoundAchievement of pluslvl / losexp
   and the C ``flags.beginner`` / status hilites of more_experienced have
   no pyhack machinery -- the demo message is the welcome / goodbye pline
@@ -84,6 +86,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
+from .attrib import adjabil
 from .energy import newpw
 from .events import DeathEvent, Event, MessageEvent
 from .mondata import extra_nasty
@@ -320,9 +323,9 @@ def pluslvl(world: World, incr: bool, rng) -> List[Event]:
     PLAN-EXPERIENCE.md decision 10).
 
     ``newhp()`` and ``newpw()`` are evaluated at the OLD level, as in C.
-    The C ``adjabil`` intrinsic grant and the livelog / rank-achievement
-    are skipped in the demo (no intrinsic system; PLAN-EXPERIENCE.md
-    decision 11).
+    The C ``adjabil`` intrinsic grant runs through core.attrib (Wave
+    213: the role / race innate tables); the livelog / rank-achievement
+    is skipped in the demo (PLAN-EXPERIENCE.md decision 11).
     """
     hero = world.hero
     events: List[Event] = []
@@ -365,8 +368,9 @@ def pluslvl(world: World, incr: bool, rng) -> List[Event]:
         )
         if you(hero).ulevelmax < you(hero).ulevel:
             you(hero).ulevelmax = you(hero).ulevel
-        # C: adjabil(u.ulevel - 1, u.ulevel) -- the intrinsic grants are
-        # skipped in the demo (decision 11)
+        # C: adjabil(u.ulevel - 1, u.ulevel) -- the new intrinsics
+        # (attrib.c 1005-1074); the "You feel ...!" lines ride the events
+        events += adjabil(world, you(hero).ulevel - 1, you(hero).ulevel)
         if you(hero).ulevel > you(hero).ulevelpeak:
             you(hero).ulevelpeak = you(hero).ulevel
     return events
@@ -404,8 +408,9 @@ def losexp(world: World, drainer: Optional[str]) -> List[Event]:
 
     if you(hero).ulevel > 1:
         you(hero).ulevel -= 1
-        # C: adjabil(u.ulevel + 1, u.ulevel) removes intrinsics -- no
-        # intrinsic system in the demo (decision 11)
+        # C: adjabil(u.ulevel + 1, u.ulevel) -- the intrinsics of the
+        # level just lost (attrib.c 1005-1074)
+        events += adjabil(world, you(hero).ulevel + 1, you(hero).ulevel)
         old_uhpmax = hero.max_hp
         # C: minuhpmax(10) -- the same minimum as life-saving
         uhpmin = max(you(hero).ulevel, 10)

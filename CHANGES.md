@@ -5,6 +5,53 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 213: the innate abilities -- the role/race tables + `adjabil`
+
+**Why:** the PLAN-SKELETON groups 3-8 queue's cheap half (HANDOFF §5
+item 3): with `core/role.py` landed (Wave 208), attrib.c's innate-ability
+block was the largest single `needs roles` cluster (7 rows, group 3 --
+player & attributes) and it is what gives a hero intrinsics as it levels
+(a Monk's stealth, a Wizard's warning / teleport control, an elf's sleep
+resistance).  **No test run this session** either: the
+`mypy_check__run_pytest` tool is still down ("XPC connection error:
+Connection invalid ... container system start" on every call); mypy /
+flake8 / black are clean, and the suite run is the next session's step 0.
+
+**What landed:**
+
+- `core/attrib.py`: the `Innate` row type and the eighteen C tables
+  (attrib.c 23-105: the thirteen role tables `ARC_ABIL` .. `WIZ_ABIL`
+  plus the five race tables `DWA_ABIL` .. `HUM_ABIL`), the
+  `ROLE_ABILS` / `RACE_ABILS` mnum lookups, `role_abil` (788-815),
+  `check_innate_abil` (817-851) and `adjabil` (1005-1074): the
+  level-up / level-loss intrinsic grants, the "You feel <word>!"
+  lines, C's "another source still grants it" test (read through the
+  port's one intrinsic set: a monk's level-1 SLEEP_RES against the
+  elf's level-4 row) and the weapon-skill delta
+  (`weapon.add_weapon_skill` / `lose_weapon_skill` when `You.skills`
+  exists).
+- the two C call sites in `core/experience.py`: `pluslvl` calls
+  `adjabil(u.ulevel - 1, u.ulevel)` after the welcome line (exper.c
+  356) and `losexp` calls `adjabil(u.ulevel + 1, u.ulevel)` after the
+  decrement (exper.c 230); the "no intrinsic system" prose retired.
+- **Ledger**: THREE rows CLOSED (attrib.c 788-815, 817-851, 1005-1074)
+  and FOUR re-tokenised -- `innately` / `is_innate` / `from_what` wait
+  for the prop-system's FROM_* source bits, `postadjabil`'s
+  `see_monsters` for the display layer (`map-display`).
+  1834 -> **1831 rows**, 430 tokens (no token moved; `roles` still has
+  25 rows).
+- **Tests**: `tests/test_attrib.py` gained 12 pins (the tables, the
+  role lookup, the gain / loss lines both ways, the second-source
+  keep, `check_innate_abil`'s two tables + level gate, the weapon-slot
+  delta, and the pluslvl / losexp call sites).
+
+**Honest gaps recorded:** the source classification (`innately` /
+`is_innate` / `from_what`) needs per-source bits in `You.intrinsics`
+(the `prop-system` token); `postadjabil`'s `see_monsters` needs the
+display layer; `adjabil(0, 1)` at creation stays inside u_init_misc
+(the `newgame` row); the demo's `u_init` does not build `You.skills`
+yet, so the weapon-skill half is pinned through a hand-set `Skills()`.
+
 ## Wave 212: the reachable ride + the tele_restrict gates
 
 **Why:** the PLAN-SKELETON groups 3-8 queue: two cheap group-4 / group-7

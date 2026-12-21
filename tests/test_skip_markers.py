@@ -488,7 +488,14 @@ def test_the_ledger_size_is_pinned():
     # core/teleport.py docstring row for tele_restrict itself
     # (teleport.c 1950-1959, live since Wave 204).  No token moved
     # (`noteleport` still has 11 rows): 1838 -> 1834 rows, tokens 430.
-    assert len(skips) == 1834 and len(tokens) == 430 and bad == [], facts
+    # Wave 213 (the innate abilities: attrib.c's role_abil /
+    # check_innate_abil / adjabil and the role/race innate tables)
+    # CLOSED THREE `roles` rows (attrib.c 788-815, 817-851, 1005-1074)
+    # and RE-TOKENISED four -- innately / is_innate / from_what need the
+    # prop-system's FROM_* source bits, postadjabil needs the display
+    # layer's see_monsters (map-display).  No token moved (roles still
+    # has 25 rows): 1834 -> 1831 rows, tokens 430.
+    assert len(skips) == 1831 and len(tokens) == 430 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

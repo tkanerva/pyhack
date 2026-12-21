@@ -155,6 +155,17 @@ session's first step.  The queue head is unchanged: the coordinate
 question itself (the getpos prompt loop + the six `needs getpos`
 caller rows).
 
+**Update (Wave 213):** the innate abilities LANDED in
+`core/attrib.py` -- the `Innate` row type, the 13 role + 5 race tables
+(attrib.c 23-105), `role_abil` / `check_innate_abil` / `adjabil`
+(788-815, 817-851, 1005-1074), wired into `core.experience.pluslvl` /
+`losexp` (exper.c 356 / 230).  Three `roles` ledger rows closed, four
+re-tokenised (`prop-system` x3, `map-display` x1); 1834 -> 1831 rows,
+430 tokens.  NB: the pytest tool was DOWN again this session (the
+`mypy_check__run_pytest` XPC error) -- run the suite first next session.
+The queue head is unchanged: the coordinate question (the getpos prompt
+loop in `ui/prompts.py` + the six `needs getpos` caller rows).
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by

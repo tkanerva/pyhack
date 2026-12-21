@@ -14,49 +14,30 @@ still bind.
 ## 2. Status
 
 
-**Wave 212 (THE REACHABLE RIDE + THE tele_restrict GATES): LANDED,
-UNVERIFIED -- the pytest tool was DOWN this session.**  `#ride` now has
-its UI binding: `ui/prompts.py`'s `#ride` DIRECTION question answers
-with a `RideCommand` (the `#kick` spelling), `ui/console.py`'s
-`#ride<dir>` and the web `EXTCMD` list reach it; `core.monmove.mmove`'s
-tengu arm and `core.minion.demon_talk`'s "Good hunting" arm now call
-`core.teleport.tele_restrict` (the gate's line rides the events);
-`core.polymorph.newcham` calls `core.steed.poly_steed` when the
-polymorphed monster is the hero's steed (C: mon.c 5527-5528).  Ledger:
-4 rows CLOSED (monmove's docstring + code rows, minion's docstring row,
-the stale core/teleport.py tele_restrict docstring row) -> 1838 ->
-**1834 rows**, 430 tokens (no token moved).
-`tests/test_steed.py` / `test_console.py` / `test_web.py` gained the
-pins.  mypy / flake8 / black clean.  **THE SUITE HAS NOT BEEN RUN**:
-`mypy_check__run_pytest` answered "XPC connection error: Connection
-invalid ... container system start" on every call (both project_root
-forms, with and without paths/keyword) -- RUN IT FIRST next session
-(`mypy_check__run_pytest` with no paths) and fix anything it finds.
+**Wave 213 (THE INNATE ABILITIES -- attrib.c's role/race tables +
+`adjabil`): LANDED, UNVERIFIED -- the pytest tool was DOWN again this
+session.**  `core/attrib.py` gained the `Innate` row type, the 18 C
+tables (attrib.c 23-105: `ARC_ABIL` .. `WIZ_ABIL` + `DWA_ABIL` ..
+`HUM_ABIL`), `ROLE_ABILS` / `RACE_ABILS`, `role_abil` (788-815),
+`check_innate_abil` (817-851) and `adjabil` (1005-1074: the level-up /
+level-loss intrinsic grants, the "You feel <word>!" lines, the
+"another row still grants it" test, the weapon-skill delta).
+`core.experience.pluslvl` / `losexp` now CALL it (exper.c 356 / 230).
+Ledger: 3 rows CLOSED (attrib.c 788-815, 817-851, 1005-1074) + 4
+re-tokenised (`prop-system` x3 for innately / is_innate / from_what,
+`map-display` for postadjabil) -> 1834 -> **1831 rows**, 430 tokens.
+`tests/test_attrib.py` gained 12 pins (untested: the tool was down).
+**RUN THE SUITE FIRST next session** (`mypy_check__run_pytest`, no
+paths): BOTH Wave 212 and Wave 213 are unverified.
 
-**Wave 211 (THE COORDINATE PROMPT -- `core/getpos.py`, the getpos.c
-port): LANDED; the `getpos` token STILL STANDS (the prompt loop and the
-six `needs getpos` caller rows).**  `core/getpos.py` (new): the data
-model and the pure half -- the six `GLOC_*` classes + `GLOC_DESCR` /
-`GLOC_FILTERTXT`, the three `GFILTER_*` filters, the five `GPCOORDS_*`
-codes, the four look modes, the default key bindings (`PICK_KEYS` /
-`GLOC_KEYS` / the `GETPOS_*_KEY` set), `xytodir` / `directionname`
-(cmd.c 3855 / 4321), `dxdy_to_dist_descr`, `coord_desc`,
-`truncate_to_map`, `cmp_coord_distu`, `gloc_filter_classify_glyph` +
-the `gloc_filter_*` flood fill, `known_vibrating_square_at`,
-`gather_locs_interesting` / `gather_locs`, `mapxy_valid`,
-`getpos_getvalids_selection`, `getpos_sethilite` /
-`getpos_toggle_hilite_state` and `getpos_refresh`.  `core/types.py`
-gained `GetposState` (`World.getpos_state`); `core/glyph.py` gained
-`glyph_to_cmap`, `glyph_is_monster` + the `GLYPH_MONSTER` sentinel and
-the ten `is_cmap_*` predicates (sym.h 98-108, `MAXTCHARS` = 25);
-`core/display.py` gained `glyph_at` (display.c 2519-2523).
-Ledger: 5 rows opened (the prompt loop, 2 `menu`, 2 `map-display`) ->
-1833 -> **1838 rows**, 430 tokens (no new token).
-`tests/test_getpos.py`: 31 pins; 4 mutations, all CAUGHT.
-**Suite: 4538 green + 64 skipped.**  mypy / flake8 / black clean.
-NOW: group 4's file home is CLOSED; the queue head is the coordinate
-question ITSELF (the prompt loop in `ui/prompts.py` + the six
-`needs getpos` caller rows).
+**Wave 212 (the reachable ride + the tele_restrict gates) is in
+CHANGES.md (Wave 212) -- also landed WITHOUT a suite run (the same
+pytest outage); its 4 closed ledger rows stand.**
+
+**Wave 211 (the coordinate prompt: `core/getpos.py`, the getpos.c
+data model + pure half) is in CHANGES.md (Wave 211) -- its suite run
+passed (4538 green); the `getpos` token STILL STANDS (the prompt loop
+and the six `needs getpos` caller rows).**
 
 **Wave 210 (the status line -- `core/botl.py`) is in CHANGES.md
 (Wave 210); group 3 is COMPLETE (Wave 210).**
@@ -170,39 +151,27 @@ are in §3's file list.
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 212 (the reachable ride + the tele_restrict gates) lessons**
+**Wave 213 (the innate abilities) lessons**
 
-- **`mypy_check__run_pytest` can be DOWN for a whole session**: every
-  call answered `Error: interrupted: "XPC connection error: Connection
-  invalid" ... container system start` (an Apple-container problem, not
-  the repo's).  The other tools (mypy, flake8, black, the Monty sandbox)
-  worked.  What to do: keep working carefully, mypy + flake8 + black
-  after every edit (they catch the name / signature / syntax classes),
-  write the tests anyway, record the outage in §2 and §5, and HAVE THE
-  NEXT SESSION RUN THE SUITE FIRST.
-- **The ledger count can be re-derived without pytest**: read every
-  `core/**/*.py` + `ui/**/*.py` + `main.py` with the Monty sandbox's
-  `read_text`, apply `tools/list_skips.py`'s `MAYBE_RE` THEN its
-  `MARKER_RE` (a `- SKIP:` bullet line is NOT a ledger row -- MAYBE_RE
-  requires the line to START with `SKIP:`/`# SKIP:`), and count rows and
-  tokens.  `list_files(dir)` is one level -> walk `core/levels` too.
-  The pin to update is `tests/test_skip_markers.py`'s `assert
-  len(skips) == N and len(tokens) == M` (and the `facts` string).
-- **`ui/prompts.ask()` is the shared home for `#`-extended questions**:
-  a new extended command (like `#ride`) goes in `prompts.ask` (returns
-  the Question), `_direction_answer` (builds the Command), the console's
-  `read_command` (`raw[:5] == "#name"` + `_ask`), `web/server.command_for_key`
-  (returns None, with a comment) and `ui/web/game.js`'s `EXTCMD` array.
-- **A steed hook in `newcham` is guarded by
-  `you(world.hero).usteed == mon.id`** (`usteed` is an id, not a Monster)
-  and sits AFTER the turn-into message (C prints 5481 then calls
-  poly_steed at 5528) and BEFORE the `show_msg` short-circuit.
-- **C's `tele_restrict` is a bool + a line**, so the port's gate is a
-  `(restricted, events)` tuple: add its events, then skip the arm when
-  restricted -- do not fold it into the `and` chain of the `if`
-  (a short-circuit would drop the message).
+- **The port's property model has ONE intrinsic set** (`You.intrinsics`,
+  a set of `Prop`, no FROM_* source bits): C's "does any INTRINSIC bit
+  survive?" test (`adjabil` 1056) has to be re-read as "does another
+  table row still grant the prop at the new level?" -- a plain
+  `discard` would strip an elf monk's SLEEP_RES when level 4 is lost
+  although the monk's level-1 row still grants it.
+- **`world.hero_role` / `world.hero_race` are INDICES** into
+  `core.role.ROLES` / `RACES`; C's `Role_switch` / `Race_switch` are the
+  `mnum` (`ROLES[i].mnum`) -- the innate tables key on the mnum.
+- **The innate tables live in `attrib.c` in NetHack 5.0** (not
+  `role.c`): grep the C source before assuming a table's home.
+- **`you(hero).skills` is None in the demo** (`u_init_skills_discoveries`
+  is the `newgame` row): `adjabil`'s weapon-skill half must be guarded
+  and is pinned through a hand-set `Skills()`.
+- **The demo hero is Wizard / human**, whose innate tables have no
+  level-1 row: wiring `adjabil` at pluslvl / losexp shifts no existing
+  demo draw or message stream (the first Wizard ability is level 15).
 
-**The Wave 211 lesson block is archived to `done/HANDOFF-lessons-211.md`** (Wave 212's compaction).
+**The Wave 212 lesson block is archived to `done/HANDOFF-lessons-212.md`** (Wave 213's compaction: the pytest outage, the ledger-count recipe, the `#`-extended-question shape, the newcham steed hook, the `tele_restrict` tuple).
 
 **The Wave 210 lesson block is archived to `done/HANDOFF-lessons-210.md`** (Wave 211's compaction).
 
@@ -474,7 +443,9 @@ PLAN-SKELETON gap list, cheapest-first:
    condition-name helpers, `botl_score`, `describe_level`,
    `do_statusline1` / `do_statusline2` -- now painted by
    `ui/console.py`; the windowport / hilite half is 13 ledger rows).
-   **GROUP 3 IS COMPLETE.**
+   **GROUP 3 IS COMPLETE** -- and Wave 213 closed attrib.c's last
+   `roles` rows (the innate-ability tables + `role_abil` /
+   `check_innate_abil` / `adjabil`, wired into `pluslvl` / `losexp`).
 2. **Group 4's file home is CLOSED (Wave 211: `core/getpos.py`, the
    getpos.c DATA MODEL + the pure half) -- THE QUEUE HEAD IS NOW THE
    COORDINATE QUESTION ITSELF**: the prompt loop (getpos.c 770-1167,
@@ -714,7 +685,7 @@ in the signature).
   ARCHITECTURE.md's "Definition of done for a wave";
 - `nethack_index/INDEX.md` is regenerated when the wave changed the
   pyhack tree (still open -- see §4's tooling note);
-- this file is ~820 lines: Wave 197 archived the Waves 187-195 lesson
+- this file is ~800 lines: Wave 197 archived the Waves 187-195 lesson
   blocks to `done/HANDOFF-lessons-187-195.md`; Wave 201's compaction
   archived the Quest's (Waves 168-181, 185, 186) to
   `done/HANDOFF-lessons-quest.md`; Wave 202's archived the Waves
@@ -727,25 +698,31 @@ in the signature).
   210 lessons to `done/HANDOFF-lessons-210.md` and the Waves
   196-198 lessons to `done/HANDOFF-lessons-196-198.md`; Wave 212's
   compaction archived the Wave 211 lessons to
-  `done/HANDOFF-lessons-211.md`.
+  `done/HANDOFF-lessons-211.md`; Wave 213's archived the Wave 212
+  lessons to `done/HANDOFF-lessons-212.md`.
+
 ## 5. Next session -- start here
 
-0. **RUN THE SUITE FIRST.**  Wave 212 landed WITHOUT a test run: the
-   `mypy_check__run_pytest` tool was down for the whole session ("XPC
-   connection error: Connection invalid ... container system start").
-   Call it with no paths (`project_root="pyhack"`) before anything
-   else.  If a Wave-212 assert fails, suspect the Wave-212 code:
-   `ui/prompts.py`'s `#ride` rows (`ask` / `_direction_answer`), the
-   console's `#ride` parse, `core/monmove.mmove`'s tengu gate,
-   `core.minion.demon_talk`'s gate, `core.polymorph.newcham`'s steed
-   arm, and the ledger pin in `tests/test_skip_markers.py` (now 1834
-   rows / 430 tokens).
+0. **RUN THE SUITE FIRST.**  BOTH Wave 212 and Wave 213 landed WITHOUT
+   a test run: the `mypy_check__run_pytest` tool was down for both
+   sessions ("XPC connection error: Connection invalid ... container
+   system start" on every call).  Call it with no paths
+   (`project_root="pyhack"`) before anything else.  If a Wave-213
+   assert fails, suspect `core/attrib.py`'s innate block (the tables /
+   `role_abil` / `check_innate_abil` / `adjabil`), the two
+   `core/experience.py` call sites, or the ledger pin in
+   `tests/test_skip_markers.py` (now **1831 rows / 430 tokens**).  If a
+   Wave-212 assert fails, suspect `ui/prompts.py`'s `#ride` rows (`ask`
+   / `_direction_answer`), the console's `#ride` parse,
+   `core.monmove.mmove`'s tengu gate, `core.minion.demon_talk`'s gate
+   and `core.polymorph.newcham`'s steed arm.
 1. **Read first:** `done/HANDOFF-tooling.md` (the field guide), this
-   file's §4 "Wave 212" lessons, and the queue in §3 ("THE GROUPS 3-8
-   QUEUE").  Group 3 is COMPLETE; group 4's file home is CLOSED (Wave
-   211: `core/getpos.py`); the head of the queue is the coordinate
-   question ITSELF.  (Wave 212 closed two group-4/7 follow-ups: the
-   `#ride` UI binding and the `tele_restrict` gates.)
+   file's §4 "Wave 213" and "Wave 212" lessons, and the queue in §3
+   ("THE GROUPS 3-8 QUEUE").  Group 3 is COMPLETE; group 4's file home
+   is CLOSED (Wave 211: `core/getpos.py`); the head of the queue is the
+   coordinate question ITSELF.  (Wave 212 closed two group-4/7
+   follow-ups: the `#ride` UI binding and the `tele_restrict` gates;
+   Wave 213 closed attrib.c's innate-ability rows.)
 2. **The wave to do: the coordinate question.**  `getpos`'s cursor
    loop as a third `want` in `ui/prompts.py` beside ITEM / DIRECTION /
    THROW, then the six `needs getpos` caller rows.
@@ -783,15 +760,14 @@ in the signature).
      closes, add `getpos` to `LANDED_SYSTEMS` AND drop it from
      `KNOWN_NEED_TOKENS` in the SAME commit (the drift tripwire fails
      on either half).
-3. **Cheap closes now open** (the `roles` token still stands, but
-   role.c exists): the remaining `needs roles` rows are unblocked --
-   `core/attrib.py`'s role_abil / check_innate_abil / innately /
-   is_innate / from_what / adjabil (attrib.c 788-1074: the intrinsic
-   ability system), `core/throw.py`'s `multishot_class_bonus` rows
-   (dothrow.c 38-83, 163-230), `core/mthrowu.py`'s 241-250,
+3. **The rest of the `roles` sweep is still open** (25 rows; Wave 213
+   closed attrib.c's seven): `core/throw.py`'s `multishot_class_bonus`
+   rows (dothrow.c 38-83, 163-230), `core/mthrowu.py`'s 241-250,
    `core/lock.py`'s 634 Rogue bonus, `core/invent.py`'s three Cleric
-   `bknown` rows, `core/des.py`'s In_mines your_race re-roll.  A
-   "roles sweep" wave would close ~15 rows (a good half-session).
+   `bknown` rows, `core/des.py`'s In_mines your_race re-roll, `shk`'s
+   DUNCE_CAP / shirt rows, `splev`'s In_quest graveyard flag, `dungeon`'s
+   x- prefix.  The three attrib rows Wave 213 re-tokenised now wait on
+   `prop-system` (the FROM_* source bits) and `map-display` (see_monsters).
 4. **The getpos follow-ups the data model left** (all ledger rows):
    `getpos_menu` (the PICK_ONE candidate menu -- no menu widget yet)
    and the `?` help window need the `menu` token's machinery;

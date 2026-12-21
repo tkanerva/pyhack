@@ -25,18 +25,25 @@ from core.attrib import (
     ATTRMAX,
     ATTRMIN,
     AVAL,
+    FROMEXPER,
+    FROMRACE,
     LUCKADD,
     LUCKMAX,
     LUCKMIN,
+    MON_ABIL,
+    ROG_ABIL,
     STR18,
     STR19,
+    WIZ_ABIL,
     acurr,
     acurrstr,
+    adjabil,
     adjalign,
     adjattrib,
     adjuhploss,
     alignlim,
     change_luck,
+    check_innate_abil,
     exercise,
     exerchk,
     exerper,
@@ -49,14 +56,26 @@ from core.attrib import (
     poisontell,
     redist_attr,
     restore_attrib,
+    role_abil,
     set_moreluck,
     setuhpmax,
     stone_luck,
     vary_init_attr,
 )
 from core.events import MessageEvent
-from core.objects import ObjType, W_ARMG, W_ARMH, W_RING
+from core.experience import losexp, newuexp, pluslvl
+from core.objects import ObjType, Prop, W_ARMG, W_ARMH, W_RING
+from core.role import (
+    PM_ELF,
+    PM_HUMAN,
+    PM_MONK,
+    PM_ROGUE,
+    PM_WIZARD,
+    RACES,
+    ROLES,
+)
 from core.types import HungerState, Item, ObjectType, you
+from core.weapon import Skills
 from conftest import SeqRng, make_hero, make_world
 
 _ids = itertools.count()
@@ -643,3 +662,169 @@ def test_hunger_weak_state_sets_the_atemp_strength_penalty():
     tick_hunger(w, "player", SeqRng(0))
     assert you(hero).atemp[A_STR] == 0
     assert acurr(hero, A_STR) == 12
+
+
+# ------------------------------------------------------------
+# The innate abilities (C: attrib.c 23-105, 788-815, 817-851, 1005-1074)
+# ------------------------------------------------------------
+
+
+def _role_world(role_mnum: int, race_mnum: int = PM_HUMAN):
+    """A world whose hero is of that role / race (the demo hero is the
+    Wizard / human role_init picked)."""
+    w = _world()
+    w.hero_role = [r.mnum for r in ROLES].index(role_mnum)
+    w.hero_race = [r.mnum for r in RACES].index(race_mnum)
+    return w
+
+
+def _texts(ev):
+    return [e.text for e in ev if isinstance(e, MessageEvent)]
+
+
+def test_role_abil_is_the_roles_innate_table():
+    """C: role_abil (attrib.c 788-815) -- the roleabils[] lookup."""
+    assert role_abil(PM_WIZARD) is WIZ_ABIL
+    assert role_abil(PM_ROGUE) is ROG_ABIL
+    assert role_abil(PM_MONK) is MON_ABIL
+    # C's terminating { 0, 0 } row: anything that is no role gets the
+    # empty table (PM_HUMAN is a race, not a role)
+    assert role_abil(PM_HUMAN) == ()
+
+
+def test_the_innate_tables_are_the_c_rows():
+    """C: attrib.c 27-105 -- spot-check the table data both ways."""
+    assert [(r.ulevel, r.ability) for r in WIZ_ABIL] == [
+        (15, Prop.WARNING),
+        (17, Prop.TELEPORT_CONTROL),
+    ]
+    assert WIZ_ABIL[0].gainstr == "sensitive"
+    assert WIZ_ABIL[1].losestr == "uncontrolled"
+    # the monk's long table carries the "perceptive" / "unaware" pair
+    mon = {(r.ulevel, r.ability): (r.gainstr, r.losestr) for r in MON_ABIL}
+    assert mon[(9, Prop.SEARCHING)] == ("perceptive", "unaware")
+    assert mon[(1, Prop.SLEEP_RES)] == ("", "")
+
+
+def test_the_wizard_gains_warning_at_level_15():
+    """C: adjabil (attrib.c 1039-1053) -- the role row at the level the
+    hero reaches; the gain line is the row's gainstr."""
+    w = _role_world(PM_WIZARD)
+    you(w.hero).ulevel = 15
+    ev = adjabil(w, 14, 15)
+    assert Prop.WARNING in you(w.hero).intrinsics
+    assert _texts(ev) == ["You feel sensitive!"]
+
+
+def test_a_level_one_ability_is_granted_silently():
+    """The rogue's STEALTH row (ulevel 1, no gainstr word): the ability
+    lands, nothing is printed (C 1051-1052 prints only a word)."""
+    w = _role_world(PM_ROGUE)
+    you(w.hero).ulevel = 1
+    ev = adjabil(w, 0, 1)
+    assert Prop.STEALTH in you(w.hero).intrinsics
+    assert ev == []
+
+
+def test_adjabil_loss_prints_the_losestr_word():
+    """C: attrib.c 1054-1061 -- the loss clears the ability and prints
+    the row's losestr word; the level-15 row stays."""
+    w = _role_world(PM_WIZARD)
+    you(w.hero).ulevel = 16
+    you(w.hero).intrinsics.update({Prop.WARNING, Prop.TELEPORT_CONTROL})
+    ev = adjabil(w, 17, 16)
+    assert Prop.TELEPORT_CONTROL not in you(w.hero).intrinsics
+    assert Prop.WARNING in you(w.hero).intrinsics
+    assert _texts(ev) == ["You feel uncontrolled!"]
+
+
+def test_adjabil_loss_without_losestr_says_less_gainstr():
+    """C 1059-1060: a row with no losestr word prints "less <gainstr>!"."""
+    w = _role_world(PM_ROGUE)
+    you(w.hero).ulevel = 9
+    you(w.hero).intrinsics.add(Prop.SEARCHING)
+    ev = adjabil(w, 10, 9)
+    assert Prop.SEARCHING not in you(w.hero).intrinsics
+    assert _texts(ev) == ["You feel less perceptive!"]
+
+
+def test_a_second_row_keeps_an_ability_on_level_loss():
+    """C 1056's own INTRINSIC test: an elf monk has SLEEP_RES from the
+    role's level-1 row AND the elf's level-4 row, so losing level 4
+    clears only the race source -- the ability stays and nothing is
+    printed."""
+    w = _role_world(PM_MONK, PM_ELF)
+    you(w.hero).ulevel = 4
+    you(w.hero).intrinsics.add(Prop.SLEEP_RES)
+    ev = adjabil(w, 4, 3)
+    assert Prop.SLEEP_RES in you(w.hero).intrinsics
+    assert ev == []
+
+
+def test_a_second_row_grants_an_already_innate_ability_silently():
+    """The gain side of the same test (C 1050: the message needs NO
+    other intrinsic bit): the elf's level-4 row adds nothing new."""
+    w = _role_world(PM_MONK, PM_ELF)
+    you(w.hero).ulevel = 4
+    you(w.hero).intrinsics.add(Prop.SLEEP_RES)
+    ev = adjabil(w, 3, 4)
+    assert ev == []
+    assert Prop.SLEEP_RES in you(w.hero).intrinsics
+
+
+def test_check_innate_abil_reads_the_heroes_level_and_tables():
+    """C: check_innate_abil (attrib.c 817-851) -- the role table for
+    FROMEXPER, the race table for FROMRACE, gated on u.ulevel."""
+    w = _role_world(PM_WIZARD)
+    you(w.hero).ulevel = 14
+    assert check_innate_abil(w, Prop.WARNING, FROMEXPER) is None
+    you(w.hero).ulevel = 15
+    row = check_innate_abil(w, Prop.WARNING, FROMEXPER)
+    assert row is not None and row.ulevel == 15
+    # a human has no race table row at all (hum_abil is empty)
+    assert check_innate_abil(w, Prop.INFRAVISION, FROMRACE) is None
+    # an elf gets SLEEP_RES from the race table at level 4
+    w2 = _role_world(PM_WIZARD, PM_ELF)
+    you(w2.hero).ulevel = 4
+    elf_row = check_innate_abil(w2, Prop.SLEEP_RES, FROMRACE)
+    assert elf_row is not None and elf_row.ulevel == 4
+    # a source that is neither table reads nothing
+    assert check_innate_abil(w, Prop.WARNING, 0) is None
+
+
+def test_adjabil_feeds_the_weapon_skill_slots():
+    """C 1068-1073: the level delta is the weapon-skill delta when the
+    hero has the skill state."""
+    w = _role_world(PM_WIZARD)
+    you(w.hero).skills = Skills()
+    you(w.hero).ulevel = 15
+    adjabil(w, 14, 15)
+    assert you(w.hero).skills is not None
+    assert you(w.hero).skills.weapon_slots == 2  # the one starting slot + 1
+    adjabil(w, 15, 14)
+    assert you(w.hero).skills.weapon_slots == 1
+
+
+def test_pluslvl_runs_adjabil():
+    """The pluslvl call site (C: exper.c 356) -- the level-up reaches
+    the innate tables."""
+    w = _role_world(PM_WIZARD)
+    you(w.hero).ulevel = 14
+    you(w.hero).uexp = newuexp(14)
+    ev = pluslvl(w, True, SeqRng())
+    assert you(w.hero).ulevel == 15
+    assert Prop.WARNING in you(w.hero).intrinsics
+    assert "You feel sensitive!" in _texts(ev)
+
+
+def test_losexp_runs_adjabil():
+    """The losexp call site (C: exper.c 230) -- the drained level takes
+    its intrinsics."""
+    w = _role_world(PM_WIZARD)
+    you(w.hero).ulevel = 17  # the Wizard's TELEPORT_CONTROL row is 17
+    you(w.hero).intrinsics.update({Prop.WARNING, Prop.TELEPORT_CONTROL})
+    ev = losexp(w, "drained by a wraith")
+    assert you(w.hero).ulevel == 16
+    assert Prop.TELEPORT_CONTROL not in you(w.hero).intrinsics
+    assert Prop.WARNING in you(w.hero).intrinsics  # the level-15 row stays
+    assert "You feel uncontrolled!" in _texts(ev)
