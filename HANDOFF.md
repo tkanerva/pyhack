@@ -768,4 +768,14 @@ in the signature).
    `write_text(rel_path, content)` (use it, not a parallel append_file)
    and `read_text` + `assert t.count(old) == 1` + `replace(old, new, 1)`
    is the safe way to edit this file and CHANGES.md; `list_files`
-   returns ONE directory level.
+   returns ONE directory level.  (Wave 214) the pytest outage is now
+   THREE sessions running (Waves 212-214 all landed unverified) -- the
+   tool answers the XPC error instantly, so one probe call is enough:
+   do not burn calls retrying it with other project_root / paths
+   spellings.  Workflow without it: read the C span, edit via the
+   sandbox script, then mypy (391 files) + `run_pyflakes` (changed
+   files) + `run_black` (it reformats: re-check flake8 after), update
+   the ledger pin in `tests/test_skip_markers.py` by ARITHMETIC from the
+   rows you removed/added (count `SKIP:` occurrences you delete, not
+   sources: a docstring row plus its `# SKIP:` code comment is TWO),
+   and commit with the unverified flag in the message.
