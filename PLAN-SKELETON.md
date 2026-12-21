@@ -91,6 +91,17 @@ over 428 tokens.  Group 3's remaining files are `u_init.c` and
 `botl.c`; the 26 `exercise` call-site rows wait for their suites'
 draw-stream re-grounding -- see HANDOFF.md §4's groups 3-8 queue.
 
+**Update (Wave 208):** group 3's `role.c` LANDED -- `core/role.py`
+(the role / race / gender / align tables, the validators and `str2*`
+parsers, `ok_*` / `pick_*` / `rand*`, `rigid_role_checks`, the filter
+bookkeeping, the selection prompt text, `plnamesuffix`, `role_init`,
+`hero_gods`, `Hello` / `Goodbye`, `character_race`, `role_if` /
+`race_if`) + `World.hero_role` / `hero_race` / `World.role_state`
+(`RoleState`), wired into `core.worldgen` (`_role_init_demo`) and
+`core.steed` (`_role_if_knight`).  The port is at 4440 green + 64
+skipped, 1816 SKIP rows over 428 tokens.  Group 3's remaining files
+are `u_init.c` and `botl.c` -- see HANDOFF.md §4's groups 3-8 queue.
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by
@@ -264,7 +275,7 @@ archived — a new plan lives in the repo root).  No code change.
 | new module | C file | entry points to skeleton | why first |
 |---|---|---|---|
 | `core/strutil.py` | `strutil.c` (9 fn) | `pmatch`, `pmatchi`, `pmatch_internal`, `strbuf_*` | pattern matching for prompts / option names / `do_name` / `cmd` — today **zero** occurrences of `pmatch` in the tree |
-| `core/role.py` | `role.c` (47 fn) | the role/race/align/gender tables, `ok_role`/`ok_race`/`ok_align`/`ok_gend`, `pick_*`/`rand*`, `genl_player_selection`, `plnamesuffix` | `World.hero_align` exists but is a constant `A_NEUTRAL` — there is no role/race system at all; `u_init`, prayer, quest, botl, options all need it |
+| `core/role.py` | `role.c` (47 fn) | the role/race/align/gender tables, `ok_role`/`ok_race`/`ok_align`/`ok_gend`, `pick_*`/`rand*`, `genl_player_selection`, `plnamesuffix` | `World.hero_align` exists but is a constant `A_NEUTRAL` — there is no role/race system at all; `u_init`, prayer, quest, botl, options all need it (**LANDED Wave 208**: the tables, validators, pickers, filters, prompt text, `role_init`, `Hello`/`Goodbye`, `role_if`/`race_if`; the tty selection UI is the `role-menu` rows) |
 | `core/u_init.py` | `u_init.c` (17 fn) | `u_init_role`, `u_init_race`, `u_init_skills_discoveries`, `u_init_misc`, `u_init_inventory_attrs`, `skills_for_role`, `ini_inv*`, `knows_class`/`knows_object`, `pauper_reinit`, `restricted_spell_discipline` | the starting-kit path is hard-coded in `core/worldgen.py` (`_starting_kit`) today |
 | `core/version.py` | `version.c` + `date.c` + `mdlib.c` | `VERSION_STRING` etc. | trivial; `date.c` and `mdlib.c` are otherwise homeless |
 | `core/utf8map.py` | `utf8map.c` (6 fn) | the utf8 map | tiny |

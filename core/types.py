@@ -15,6 +15,7 @@ from .glyph import GLYPH_UNEXPLORED
 from .o_init import ObjTables
 from .mondata import MonState
 from .monst_defs import A_NEUTRAL
+from .role import RACE_HUMAN, ROLE_WIZARD, RoleState
 from .rnd import Rng
 
 if TYPE_CHECKING:  # annotation only -- no runtime import cycle
@@ -2245,6 +2246,19 @@ class World:
     # aligned monster is hostile (PLAN-MAKEMON.md divergence 1);
     # peace_minded() reads it.
     hero_align: int = A_NEUTRAL
+    # the hero's role and race (C: gu.urole / gu.urace): indices into
+    # core.role's ROLES / RACES (the port stores the index; C copies
+    # the struct).  The defaults are the demo hero's fixed Wizard /
+    # human selection (core.role.ROLE_WIZARD / RACE_HUMAN) --
+    # worldgen runs core.role.role_init with that same selection.
+    # Readers: core.role.role_if / race_if, the role's tables.
+    hero_role: int = ROLE_WIZARD
+    hero_race: int = RACE_HUMAN
+    # C: the role-selection state -- flags.initrole / initrace /
+    # initgend / initalign / pantheon, svp.pl_character and the gr.
+    # scratch (gr.rfilter / role_pa / role_post_attribs): core.role.
+    # RoleState (the role.c port, Wave 208).
+    role_state: RoleState = field(default_factory=RoleState)
     # C: svc.context.next_attrib_check (allmain.c 793: the "arbitrary
     # first setting" 600L) -- the move number of the next exerchk
     # attribute test; core.attrib.exerchk bumps it by rn1(200, 800).

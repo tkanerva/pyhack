@@ -5,6 +5,71 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 208: the role system -- `core/role.py` (the role.c port) + the role wiring
+
+**Why:** group 3's queue head (PLAN-SKELETON's dependency graph puts
+role.c before u_init.c: `u_init_role` reads the role table).  The port
+had `World.hero_align = A_NEUTRAL` as a constant and no role / race /
+gender / alignment system at all.
+
+**What landed:**
+
+- `core/role.py` (new, the role.c port): the four tables -- `ROLES`
+  (13: name / rank / gods / filecode / the quest monster numbers /
+  attribute bases + distributions / hp+en advance / the spell stats),
+  `RACES` (5), `GENDERS` (2 permitted + the "group" hallucination row)
+  and `ALIGNS` (3 + the A_NONE "unaligned" row) -- plus the predicates
+  and pickers the selection machinery runs on them: `validrole` /
+  `validrace` / `validgend` / `validalign`, the `str2*` parsers,
+  `ok_role` / `ok_race` / `ok_gend` / `ok_align`, `pick_role` /
+  `pick_race` / `pick_gend` / `pick_align` (PICK_RANDOM / PICK_RIGID),
+  `randrole` / `randrole_filtered` / `randrace` / `randgend` /
+  `randalign`, `rigid_role_checks`, the filter bookkeeping
+  (`setrolefilter` / `gotrolefilter` / `rolefilterstring` /
+  `clearrolefilter`), `promptsep`, `role_gendercount` /
+  `race_alignmentcount`, the selection prompt text
+  (`root_plselection_prompt` / `build_plselection_prompt`),
+  `plnamesuffix`, `role_init`, `hero_gods`, `Hello` / `Goodbye`,
+  `character_race` and the `Role_if` / `Race_if` macros (`role_if` /
+  `race_if`).
+- State: `World.hero_role` / `hero_race` (the demo hero's fixed
+  Wizard / human selection) and `World.role_state` -- C's flags.
+  initrole / initrace / initgend / initalign / pantheon, svp.
+  pl_character, and the gr. scratch (`RoleState`, including the
+  `role_pa` / `role_post_attribs` prompt slots and the `rfilter`).
+- Wiring: `core.worldgen._role_init_demo` runs `role_init` with the
+  fixed Wizard / human / male / neutral selection (draw-free: every
+  facet is valid, so the pinned demo layout draws are untouched);
+  `core.experience.losexp` speaks `Goodbye(world)` (the C role-based
+  farewell); `core.steed`'s `_role_if_knight` is `role_if(world,
+  PM_KNIGHT)` -- the steed.c 308-316 `roles` SKIP row CLOSED.
+- A C-fidelity fix found while writing the pins: C's
+  `strstri(buf, "priest/priestess'")` is case-BLIND (hacklib.c 740);
+  the port's `buf.endswith(...)` was case-sensitive and could never
+  see the capitalised "Priest/Priestess'".  Now `buf.lower().
+  endswith(...)`.
+- **Ledger**: ONE row closed (steed.c 308-316) and 18 opened in the
+  new module (12 `role-menu` tty-selection rows, 1 `plname`, 4
+  `quests`, 1 `spells`) -> 1799 -> 1816 rows; ONE new token
+  `role-menu` (427 -> 428 tokens).
+- **Tests**: `tests/test_role.py` (52 pins: the tables, the
+  validators / parsers / choosers, the pickers' PICK_RIGID ambiguity,
+  the filter bookkeeping, the prompt strings, plnamesuffix / role_init
+  / hero_gods / Hello / Goodbye, the macros, the worldgen + steed
+  wiring).
+
+**Full suite measured in one call**: 4440 passed, 64 skipped.  mypy /
+flake8 / black clean.
+
+**Interrupted-round note:** the wave was started by the previous
+session, which died before committing.  The tree carried
+`core/role.py` + the types / worldgen / experience / steed wiring
+with no tests, no ledger pin and an import-time crash (25 `_pm(...)`
+names spelled lowercase against PM_NAMES's C capitalisation -- e.g.
+"arch priest" for "Arch Priest").  This session fixed the spellings,
+wrote the suite, added the `role-menu` token and the ledger pin, and
+landed the wave.
+
 ## Wave 207: the exercise call sites, part 2 -- `core/kick.py` (the `exercise` token retired)
 
 **Why:** the last 19 `exercise` rows were the dokick.c arms in

@@ -42,6 +42,7 @@ from .mkobj import place_object, weight
 from .mkmap import mkmap
 from .monst import MONS, PM_BAT, PM_GOBLIN, PM_HILL_ORC, PM_HUMAN
 from .objects import ObjClass, ObjType, W_ARM
+from .role import ALIGN_NEUTRAL, RACE_HUMAN, ROLE_WIZARD, role_init
 from .stairs import rebuild_stairs
 from .types import (
     Item,
@@ -395,6 +396,23 @@ def _make_hero(pos: Pos = HERO_POS) -> Monster:
     )
 
 
+def _role_init_demo(world: World, rng) -> None:
+    """Seed the demo hero's role selection and run core.role.role_init.
+
+    C's flags.initrole &c. come from the options / command line; the
+    port has no options system, so the fixed Wizard / human / male /
+    neutral selection stands in -- the same hero ``_make_hero`` builds
+    (its INT 15 / WIS 12 are role.c's Wizard).  Draw-free: every facet
+    is already valid, so role_init takes no random branch and the
+    pinned layout draws are untouched."""
+    state = world.role_state
+    state.initrole = ROLE_WIZARD
+    state.initrace = RACE_HUMAN
+    state.initgend = 0  # C: genders[0] = male
+    state.initalign = ALIGN_NEUTRAL
+    role_init(world, rng)
+
+
 def _stamp_weights(world: World) -> None:
     """Give every hand-built demo item the ``owt`` mksobj would have
     given it (C: mkobj.c's ``obj->owt = weight(obj)`` in mksobj, which
@@ -554,6 +572,10 @@ def _new_world_demo(
     world.moonphase = moonphase
 
     world.actors["player"] = _make_hero()
+
+    # the hero's role selection (C: role_init in newgame) -- draw-free
+    # for the demo's fixed Wizard / human selection
+    _role_init_demo(world, rng)
 
     # C: u_init.c newpw() adds ONE rng draw (level-0 rnd(3) = 6..8 Pw). Layout draws are untouched.
     init_energy(world, rng)
@@ -787,6 +809,9 @@ def _new_world_generated(
 
         hero_pos = somexy(world.map, world.map.rooms[0], rng) or (20, 10)
     world.actors["player"] = _make_hero(pos=hero_pos)
+    # the hero's role selection (C: role_init in newgame) -- draw-free
+    # for the demo's fixed Wizard / human selection
+    _role_init_demo(world, rng)
     init_energy(world, rng)
     init_experience(world)
     _starting_kit(world)

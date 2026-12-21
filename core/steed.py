@@ -80,7 +80,6 @@ The ledger rows this module opens (all standing tokens):
 SKIP: steed.c 67-76 — needs petrification — use_saddle's touch_petrifies / instapetrify arm
 SKIP: steed.c 229-239 — needs wounded-legs — the Wounded_legs heal prompt (legs_in_no_shape / heal_legs)
 SKIP: steed.c 288-295 — needs petrification — mount_steed's touch_petrifies / instapetrify arm
-SKIP: steed.c 308-316 — needs roles — the Role_if(PM_KNIGHT) mount-resistance exemption
 SKIP: steed.c 313-314 — needs leash — the m_unleash on the resisting steed
 SKIP: steed.c 317-321 — needs underwater — the Underwater / is_swimmer mount refusal
 SKIP: steed.c 354 — needs half-damage — Maybe_Half_Phys on the slip damage
@@ -151,6 +150,7 @@ from .objects_defs import (
     Skill,
 )
 from .place import enexto
+from .role import PM_KNIGHT, role_if
 from .teleport import rloc, rloc_to
 from .traps import mintrap, t_at, trapname
 from .types import MAXULEV, DamageType, TrapType, accessible, you
@@ -260,9 +260,8 @@ def _underwater(world: "World") -> bool:
 
 
 def _role_if_knight(world: "World") -> bool:
-    """C: Role_if(PM_KNIGHT) -- the role table is unported (the
-    ``roles`` token), so no hero is a Knight yet."""
-    return False
+    """C: Role_if(PM_KNIGHT) -- the hero is a Knight (core.role.role_if)."""
+    return role_if(world, PM_KNIGHT)
 
 
 def _objdescr_is(item: Optional["Item"], text: str) -> bool:
@@ -607,7 +606,6 @@ def mount_steed(
         ]
 
     if not force and not _role_if_knight(world):
-        # (ledger row) steed.c 308-316 — needs roles — the Role_if(PM_KNIGHT) mount-resistance exemption
         mtmp.mtame -= 1
         if not mtmp.mtame:
             # (ledger row) steed.c 313-314 — needs leash — the m_unleash on the resisting steed

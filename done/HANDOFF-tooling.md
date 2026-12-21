@@ -298,5 +298,23 @@ The tooling / environment lessons of Waves 156-202, kept verbatim.
   `test_skip_markers.py` row/token pin is a manual edit in the same
   commit (`rows=NNNN (pinned NNNN)`).
 
+**Tooling notes (Wave 208):**
+
+- `mypy_check__run_python` has no `ast` and no `subprocess`, and
+  `re.sub(..., <callable>)` raises TypeError -- for bulk renames use
+  `text = text.replace(old, new)` in a loop (and `re.findall` to
+  locate the keys).  Reading the target file with `read_text` at the
+  START of the same call is required (the locals do not persist).
+- `mypy_check__run_mypy(paths=[...])` still prints `annotation-
+  unchecked` notes from unrelated files; the exit code is the
+  verdict (`exit 0 = no issues`).
+- A new module that is imported by `core.types` (as `core.role` is)
+  dies at conftest import time on ANY import-time error: run
+  `run_pytest` on ONE small test file first (that is enough to catch
+  it) before the full run.
+- `filesystem__edit_file` tolerates stray `\r` characters in oldText
+  (a JSON-escaping slip still matched a multi-line block).  Use
+  `dryRun: true` to check a multi-edit block before applying it.
+
 ## 5. Next steps
 

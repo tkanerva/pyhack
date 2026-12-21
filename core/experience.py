@@ -101,6 +101,7 @@ from .monst import (
     PM_MAIL_DAEMON,
     S_EEL,
 )
+from .role import Goodbye
 from .types import (
     MAXULEV,
     Monster,
@@ -399,7 +400,7 @@ def losexp(world: World, drainer: Optional[str]) -> List[Event]:
     # the level-loss message (C: pline("%s level %d.", Goodbye(), u.ulevel));
     # suppressed for the level-1 divine-anger reset (not fatal)
     if you(hero).ulevel > 1 or drainer_eff:
-        events.append(MessageEvent(f"Goodbye level {you(hero).ulevel}."))
+        events.append(MessageEvent(f"{Goodbye(world)} level {you(hero).ulevel}."))
 
     if you(hero).ulevel > 1:
         you(hero).ulevel -= 1

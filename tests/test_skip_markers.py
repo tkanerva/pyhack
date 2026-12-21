@@ -92,7 +92,7 @@ def test_the_ledger_size_is_pinned():
     # 37 rows OPENED, all in core/teleport.py, one NEW token (`spells`,
     # the dotele teleport-away spell arm) and 36 with standing tokens:
     # 1776 -> 1813 rows, 428 -> 429 tokens.
-    facts = "rows=%d (pinned 1825), tokens=%d (pinned 428), malformed=%d" % (
+    facts = "rows=%d (pinned 1816), tokens=%d (pinned 428), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -445,7 +445,19 @@ def test_the_ledger_size_is_pinned():
     # 873 (x2), 887-888, 926, 937, 943, 948, 962, 985 (x2), 1006 (x2),
     # 1076, 1095 -- so the token RETIRED to LANDED_SYSTEMS.
     # 1818 - 19 = 1799 rows, tokens 428 -> 427.
-    assert len(skips) == 1799 and len(tokens) == 427 and bad == [], facts
+    # Wave 208 (the role system: core/role.py, the role.c port) CLOSED ONE
+    # row -- steed.c 308-316 (the Role_if(PM_KNIGHT) mount-resistance
+    # exemption is LIVE: core.steed._role_if_knight) -- and OPENED 18 in
+    # the new module: TWELVE `role-menu` rows (the tty selection UI:
+    # role_selection_prolog / role_menu_extra / genl_player_selection /
+    # genl_player_setup x2 / reset_role_filtering / maybe_skip_seps /
+    # plsel_startmenu / setup_rolemenu / setup_racemenu / setup_gendmenu /
+    # setup_algnmenu), ONE `plname` row (plnamesuffix's genericusers
+    # filter + askname), FOUR `quests` rows (role_init's quest leader /
+    # guardian / nemesis fixes + godgend) and ONE `spells` row (the
+    # Cleric SPE_LIGHT oc_skill write).  ONE NEW token: `role-menu` (the
+    # selection UI).  1799 - 1 + 18 = 1816 rows, tokens 427 -> 428.
+    assert len(skips) == 1816 and len(tokens) == 428 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

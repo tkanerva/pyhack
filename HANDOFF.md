@@ -14,6 +14,34 @@ still bind.
 ## 2. Status
 
 
+**Wave 208 (THE ROLE SYSTEM -- `core/role.py`, the role.c port; the
+`roles` token still stands): LANDED.**  `core/role.py` (new): the
+four tables (`ROLES` 13 / `RACES` 5 / `GENDERS` 4 / `ALIGNS` 4) +
+`validrole` / `validrace` / `validgend` / `validalign`, the `str2*`
+parsers, `ok_role` / `ok_race` / `ok_gend` / `ok_align`, `pick_role`
+/ `pick_race` / `pick_gend` / `pick_align`, `randrole` /
+`randrole_filtered` / `randrace` / `randgend` / `randalign`,
+`rigid_role_checks`, `setrolefilter` / `gotrolefilter` /
+`rolefilterstring` / `clearrolefilter`, `promptsep`,
+`role_gendercount` / `race_alignmentcount`,
+`root_plselection_prompt` / `build_plselection_prompt`,
+`plnamesuffix`, `role_init`, `hero_gods`, `Hello` / `Goodbye`,
+`character_race`, `role_if` / `race_if`.  State: `World.hero_role` /
+`hero_race` / `World.role_state` (`RoleState`: initrole / initrace /
+initgend / initalign / pantheon, pl_character, the rfilter, the
+role_pa slots).  Wiring: `worldgen._role_init_demo` (the fixed
+Wizard / human / male / neutral selection, draw-free),
+`experience.losexp` -> `Goodbye(world)`, `steed._role_if_knight` ->
+`role_if(world, PM_KNIGHT)` (the steed.c 308-316 `roles` SKIP row
+CLOSED).  Fixed a C-fidelity miss: `strstri` is case-blind, so the
+`priest/priestess'` possessive fix must be too.  Ledger: 1 closed +
+18 opened -> **1816 rows**, ONE new token `role-menu` -> **428
+tokens**.  `tests/test_role.py`: 52 pins.  Suite: **4440 green + 64
+skipped**; mypy / flake8 / black clean.  (The wave was an interrupted
+round: the previous session died after writing the module with 25
+lowercase `_pm` spellings -- an import-time crash -- and no tests;
+this session finished it.)
+
 **Wave 207 (THE EXERCISE CALL SITES, PART 2 -- core/kick.py; the
 `exercise` token RETIRED): LANDED.**  `exercise(world, A_*, ..., rng)`
 wired at the last 19 rows -- dokick.c 88 (kickdmg's good-kick A_DEX
@@ -189,6 +217,44 @@ are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 208 (the role system: core/role.py) lessons**
+
+- **`PM_NAMES`'s capitalisation, again**: the quest leaders / nemeses
+  are capitalised ("Arch Priest", "Lord Carnarvon", "King Arthur",
+  "Master of Thieves", ...); a lowercase `_pm("arch priest")` dies at
+  IMPORT time (core.types imports core.role), killing the whole suite
+  at conftest.  Resolve the names from PM_NAMES case-insensitively in
+  one script, not by hand.
+- **C's `strstri` is case-BLIND** (hacklib.c 740): the
+  `priest/priestess'` possessive fix in build_plselection_prompt must
+  be a case-insensitive match (`buf.lower().endswith(...)`) -- the
+  role names are capitalised ("Priest/Priestess"), so the port's
+  case-sensitive test could never fire.
+- **`validalign` / `validgend` intersect the ROLE and the RACE masks**:
+  elf allows only CHAOTIC, dwarf only LAWFUL, gnome only NEUTRAL, orc
+  only CHAOTIC (RACES[i].allow carries the alignment bits).  So
+  "elf + lawful" is impossible for EVERY role -- a pin premise that
+  looks obvious and is wrong (the `_prefix_match` / `pick_*` drafts
+  hit it).  A PICK_RIGID test needs a genuinely unique (race, gender,
+  align) -- filter the other candidates out with `filter_roles`.
+- **`randrace` divides a `rn2(n * 100)` by 100** (C's guard against
+  bad rngs): a SeqRng preset for a 4-race role is 0..399, so preset
+  250 is the FOURTH candidate (index 3), not index 2.
+- **`str2gend` / `str2align` loop only ROLE_GENDERS / ROLE_ALIGNS
+  rows** (C's own loops): "neuter" and "unaligned" never parse (the
+  "group" / A_NONE rows are unreachable from the parsers).
+- **The demo hero's role_init is draw-free** because every facet of
+  the fixed Wizard / human / male / neutral selection is valid (and
+  the Wizard has gods, so the pantheon loop does not draw): a
+  `SeqRng()` (empty) is the tripwire for role_init's explicit path.
+  The random path takes exactly THREE draws: randrole_filtered,
+  randrace, randalign (the gender follows flags.female).
+- **A prompt-pin needs the caller's state**: build_plselection_prompt
+  reads `role_state.initrole` / initrace / initalign / initgend for its
+  mutual-exclusion fallback (role.c 1623-1635); with an all-ROLE_NONE
+  state and a complete argument tuple the four post-attribute slots are
+  re-added after the prompt.
 
 **Wave 206-207 (the exercise call sites: lock / ball / steed / throw /
 zap / kick) lessons**
@@ -635,13 +701,19 @@ PLAN-SKELETON gap list, cheapest-first:
 
 1. **Group 3 -- `core/attrib.py` DONE (Wave 205); the 26 `exercise`
    call-site rows DONE (Wave 206 lock / ball / steed / throw / zap +
-   Wave 207 kick; the `exercise` token retired).  NEXT: `u_init.c` (17)
-   / `botl.c` (77): the status-line data model.**  NOTE: there is no
-   `core/role.py` yet and PLAN-SKELETON's dependency graph puts
-   `role.c` BEFORE `u_init.c` (`u_init_role` reads the role table) --
-   so the next concrete module is `core/role.py` (role / race /
-   align / gender tables + `ok_*` predicates + `pick_*`), then
-   `core/u_init.py`.  `botl.c`'s 77 functions are mostly the
+   Wave 207 kick; the `exercise` token retired); `core/role.py` DONE
+   (Wave 208: the role.c port -- the role / race / gender / align
+   tables, the validators and parsers, the ok_* / pick_* / rand*
+   choosers, the filter bookkeeping, the selection prompt text,
+   plnamesuffix / role_init / hero_gods / Hello / Goodbye and the
+   Role_if / Race_if macros).  NEXT: `core/u_init.py` (u_init.c, 17
+   fn) -- `u_init_role` / `u_init_race` read the role table that now
+   exists -- then `core/botl.py` (botl.c, 77 fn): the status-line data
+   model.**  `u_init.c`'s starting-kit path is hard-coded in
+   `core/worldgen.py` (`_starting_kit`) today; read
+   `core/worldgen.py`'s `_make_hero` / `_starting_kit` and the
+   `u_init.c` symbol spans in `nethack_index/symbols/u_init.json`
+   before drafting.  `botl.c`'s 77 functions are mostly the
    status-hilight / cond-menu display machinery (options-driven); the
    core data model (`init_blstats`, `percentage`, `exp_percentage`,
    `bl_idx_to_fldname`, `conditionbitmask2str` / `parse_condition`,

@@ -231,7 +231,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     pronoun prop-system propellor protection-source punishment-ball quest-artifacts
     quests quiver reachability rebound reflection region
     region-rects repair repo-loc resistances resume-context revisit-stream revival
-    riders rock-throwers rogue-level roles roles+justpicked rolling-boulders
+    riders rock-throwers rogue-level role-menu roles roles+justpicked rolling-boulders
     rotting rust-traps saleable sanctuary sanctum-endgame save-format
     scroll-discovery seduce seduction setvoice shade
     shades shkgone shop shop-billing shop-damage shop-networking
