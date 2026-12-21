@@ -14,6 +14,39 @@ still bind.
 ## 2. Status
 
 
+**Wave 201 (THE LONG-WORM SYSTEM -- `core/worm.py`, the worm.c port +
+the monmove / makemon / rules wiring): LANDED.**  `core/worm.py`
+(NEW): the 28 worm.c functions -- `get_wormno` 95-106, `initworm`
+119-137, `toss_wsegs` 145-167, `_shrink_worm` 174-186, `worm_move`
+195-278 (the grow clock + the segment-count `whplimit` HP model),
+`worm_nomove` 287-297, `wormgone` 307-332, `wormhitu` 343-362 (a
+GENERATOR over `mattacku`), `cutworm` 372-477 (the +10 blade roll, the
+split, `clone_mon`, the two message arms), `see_wsegs` 486-495,
+`detect_wsegs` 502-519 (documented STUB), `place_wsegs` 614-635,
+`remove_worm` 713-726, `place_worm_tail_randomly` 737-792, `size_wseg`
+/ `count_wsegs` 826-846, `_create_worm_tail` 851-875, `worm_known`
+882-893, `worm_cross` 897-942, `wseg_at` 945-965, the two
+`flip_worm_segs_*` 967-987, `redraw_worm` 989-998, plus
+`rnd_nextto_goodpos` (trap.c 4950-4975) and `worm_at` (the port's
+`m_at` of a tail square).  State: `Wseg` + `WormTail` + `World.worms`
+(the 32-slot registry) + `Monster.wormno` (MONSTER_FIELDS tripwire);
+`World.monster_at_lev` falls through to `worm_at`, so a tail square
+answers with the worm.  Wiring: `core.makemon.makemon`'s PM_LONG_WORM
+arm (makemon.c 1405-1409, `MM_NOTAIL` suppresses the tail) +
+`unmakemon`'s `wormgone`; `core.monmove.mmove`'s `wormno` goto
+not_special head (1771-1772), `worm_move` (2059-2060) and `worm_nomove`
+(2072-2073); `_mm_aggression`'s purple-worm-vs-shrieker pair (mon.c
+2445-2447, the first ALLOW_TM producer) + the mfndpos tame-defender
+gate (mon.c 2310-2314) + `ALLOW_TM` in `ALLOW_ALL`;
+`_mm_displacement`'s worm arm (mon.c 2472); `core.rules`'s death choke
+point (`wormgone`, C's m_detach 2791-2792); `core.step._monster_turn`'s
+`wormhitu` after the adjacent attack (C: monmove.c 974-977).
+`tests/test_worm.py`: 35 pins.  Ledger: 8 rows CLOSED / 5 OPENED (all
+standing tokens) -> rows 1746 -> 1743, tokens 427.  Suite: 4201 ->
+4236 green + 64 skipped.  Five level-gen pins re-grounded (C wins):
+`test_gehennom_orcus_asmodeus.py` x2, `test_gehennom_wizard.py` x2,
+`test_medusa_statues.py`'s medusa2 arm.
+
 **Wave 200 (THE MINION SYSTEM -- `core/minion.py`, the minion.c
 port + the mhitu `summonmu` arm): LANDED.**  `core/minion.py` (NEW):
 the 14 minion.c functions -- `newemin` 17-26 / `free_emin` 29-36,
@@ -895,40 +928,27 @@ the per-wave detail).
 
 **THE GROUPS 3-8 QUEUE (Wave 200; the user's directive: work the
 PLAN-SKELETON groups 3-8 to C parity).**  Group 8's missing module
-(Wave 198: `core/mcastu.py`), group 6's `core/were.py` (Wave 199)
-and group 7's `core/minion.py` (Wave 200) are DONE; the rest of the
-group-by-group PLAN-SKELETON gap list, cheapest-first:
+(Wave 198: `core/mcastu.py`), group 6's `core/were.py` (Wave 199),
+group 7's `core/minion.py` (Wave 200) and group 6's `core/worm.py`
+(Wave 201) are DONE; the rest of the group-by-group PLAN-SKELETON gap
+list, cheapest-first:
 
-1. **Group 6 -- `core/worm.py`** (worm.c, 28 fn): the long-worm
-   segments; the `monmove.py` rows `worm_move` / `worm_nomove` are
-   the standing `needs worms` skips.  RECON NOTE (Wave 200, none of
-   it read yet): read `nethack_index/symbols/worm.json` for the
-   spans; C's entry points are `initworm`, `worm_move` /
-   `worm_nomove`, `place_wsegs`, `cutworm`, `shrink_worm`,
-   `wormgone`, `wormhitu`, `toss_wsegs`, `count_wsegs`, `wseg_at`,
-   `detect_wsegs`, `see_wsegs`.  The state is the head monster's
-   `wormno` + the global `wsegs` array; the port's `Monster` has NO
-   `wormno` field yet (a new Monster field is the shape change), and
-   `PM_LONG_WORM` / `PM_LONG_WORM_TAIL` are PM_NAMES anchors
-   ("long worm" / "long worm tail").  `makemon`'s
-   `mndx == PM_LONG_WORM` arm (makemon.c 1405-1409) is the C
-   creation hook.
-2. **Group 7 -- `core/steed.py`** (steed.c, 15 fn) + the `#ride`
+1. **Group 7 -- `core/steed.py`** (steed.c, 15 fn) + the `#ride`
    command; 23 `needs steed` rows wait on it (the `u.usteed` state).
-3. **Group 5 -- `ball.c` (21 fn) + `explode.c` residue**: the
+2. **Group 5 -- `ball.c` (21 fn) + `explode.c` residue**: the
    punishment ball / chain (`needs ball-chain` / `punishment-ball`);
    `explode_fire` / `explode_monster` / `mon_explodes` already live in
    `core/scrolls.py`.
-4. **Group 4 -- the hero teleport half of `teleport.c`** (`tele` /
+3. **Group 4 -- the hero teleport half of `teleport.c`** (`tele` /
    `dotele` / `level_tele`; `core/teleport.py` is the monster
    `rloc` / `mnexto` subset) and `core/getpos.py` (22 fn -- the
    coordinate prompt; many `needs getpos` rows).
-5. **Group 3 -- `core/attrib.py` (34 fn) / `u_init.c` (17) /
+4. **Group 3 -- `core/attrib.py` (34 fn) / `u_init.c` (17) /
    `botl.c` (77)**: the attribute-exercise system (23 `needs
-   exercise` rows + the `needs attrib` rows from Waves 198-200);
+   exercise` rows + the `needs attrib` rows from Waves 198-201);
    `experience.newhp` is already there.  `botl.c` is the status-line
    data model (the console draws it today).
-6. **The deferred mcastu arms** (core/mcastu.py's own ledger rows):
+5. **The deferred mcastu arms** (core/mcastu.py's own ledger rows):
    `mcast_insects` (`needs monster-spawn`), `mcast_weaken_you`
    (`needs attrib`), `mcast_disappear` / the message arms (`needs
    invisibility`), `mcast_summon_mons` (`needs summoning` -- NOTE:
@@ -937,6 +957,32 @@ group-by-group PLAN-SKELETON gap list, cheapest-first:
    `aggravate` / `rndcurse` arms, and the `flashburn` /
    `destroy_items` / `mon_spell_hits_spot` tails (`needs
    item-destruction`).
+
+**Wave 201 left these worm follow-ups** (cheap, in the module's or the
+caller's own ledger rows):
+
+- **the `gn.notonhead` / `gb.bhitpos` rows are still standing**
+  (`monmove.c 1794-1795 / 2097-2098 / 2111-2112` -- `needs worms`,
+  now really `needs bhitpos`): a hit on a worm's TAIL square attacks
+  the worm's head stats until the not-on-head state lands
+  (`mhitm.c 603`, `mhitm.c 246-251`, `mhitm.c 246-251`'s tail
+  re-place).
+- **`cutworm`'s callers are still named skips**: `uhitm.c 642`
+  (`hmon`'s slice-or-chop) and `dothrow.c 2265` (the thrown axe).
+  `core.worm.cutworm` is live and tested but nobody calls it yet.
+- **`wormhitu` is wired only for the ADJACENT head**
+  (`core.step._monster_turn`'s `distmin == 1` head, C's PHASE FOUR);
+  C's "the head is far but a tail segment is next to the hero" case
+  needs the `status != MMOVE_DONE` gate the port's step does not
+  model yet.
+- **`makemon.c 1386-1390`'s mklev sleep arm is partial**: only the
+  ndemon disjunct is ported; C's PM_WUMPUS / PM_LONG_WORM /
+  PM_GIANT_EEL disjuncts and the `!u.uhave.amulet` gate are not (the
+  `_class_fixups` comment says so).  Adding those draws shifts the
+  Quest level pins -- re-ground them in the same wave.
+- **`detect_wsegs` is a STUB** (`map-display`): the port's display has
+  no `show_glyph` / detection-glyph API yet; `save_worm` / `rest_worm`
+  (`save-format`) wait for the per-level round trip.
 
 **Wave 200 left three next-step hooks in the minion system itself**
 (cheap follow-ups, in the module's own ledger rows): `demon_talk`'s

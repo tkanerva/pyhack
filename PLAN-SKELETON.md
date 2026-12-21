@@ -29,6 +29,17 @@ over 427 tokens.  Group 7's remaining missing file is `steed.c`;
 groups 3, 4, 5 and group 6's `worm.c` remain open -- see HANDOFF.md
 §5's groups 3-8 queue.
 
+**Update (Wave 201):** group 6's `worm.c` LANDED -- `core/worm.py`
+(the 28 worm.c functions + `rnd_nextto_goodpos` + `worm_at`) +
+`Wseg` / `WormTail` / `World.worms` / `Monster.wormno` and the
+`World.monster_at_lev` tail fallthrough, the makemon PM_LONG_WORM arm,
+the monmove wiring (`wormno` not_special, `worm_move` / `worm_nomove`,
+the purple-worm-vs-shrieker aggression pair with the ALLOW_TM gate,
+the displacement gate), the `wormgone` death hook and `wormhitu`.
+The port is at 4236 green + 64 skipped, 1743 SKIP rows over 427
+tokens.  Group 6's missing file is CLOSED; groups 3, 4, 5 and group
+7's `steed.c` remain open -- see HANDOFF.md §5's groups 3-8 queue.
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by
@@ -111,7 +122,7 @@ substantial part has none; **MISSING** = no module at all;
 | 3 | Player & attributes | u_init, attrib, invent, objnam, botl, display | 412 | 20.1 | 43.4 | `invent.py`, `objnam.py`, `display.py`, `vision.py`, `energy.py` | PARTIAL — no `u_init` / `attrib` / `botl` |
 | 4 | Movement & navigation | hack, do, stairs, teleport, getpos, detect | 258 | 17.8 | 42.6 | `step.py`, `stairs.py`, `teleport.py`, `detect.py`, `doors.py` | PARTIAL — no hero teleport, no `getpos` |
 | 5 | Combat | uhitm, mhitu, mhitm, weapon, wield, ball, explode | 250 | 42.8 | 89.6 | `uhitm.py`, `mhitu.py`, `mhitm.py`, `weapon.py`, `wield.py` | DEEP — `ball.c`, `explode.c` missing |
-| 6 | Monster system | monst, mon, makemon, monmove, mondata, were, worm | 321 | 28.0 | 59.2 | `monst*.py`, `makemon.py`, `monmove.py`, `mondata.py`, `were.py` | PARTIAL — `were.c` landed (Wave 199); `worm.c` missing |
+| 6 | Monster system | monst, mon, makemon, monmove, mondata, were, worm | 321 | 28.0 | 59.2 | `monst*.py`, `makemon.py`, `monmove.py`, `mondata.py`, `were.py`, `worm.py` | DEEP — `were.c` (Wave 199) and `worm.c` (Wave 201) landed; named skips only |
 | 7 | Special monster AI | dog, dogmove, steed, minion, muse, mplayer | 121 | 20.7 | 43.8 | `dogmove.py`, `tame.py`, `muse.py`, `mplayer.py`, `minion.py` | PARTIAL — `minion.c` landed (Wave 200); `steed.c` missing |
 | 8 | Ranged & spellcasting | mcastu, mthrowu, mplayer | 60 | 35.0 | 60.0 | `mthrowu.py`, `bhit.py`, `zap.py`, `mcastu.py` | DEEP — `mcastu.c` landed (Wave 198); the deferred mcastu arms are ledger rows |
 | 9 | Items & objects | mkobj, o_init, objects, potion, spell, zap, read, write, engrave | 422 | 16.1 | 45.7 | `mkobj.py`, `o_init.py`, `objects*.py`, `zap.py`, `scrolls.py`, `spells.py`, `potions.py`, `engrave.py` | PARTIAL — `write.c` missing; potion/spell thin |

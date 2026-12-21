@@ -5,6 +5,110 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 201: the long-worm system -- `core/worm.py` (the worm.c port) + the monmove wiring (4236 green + 64 skipped)
+
+**Why:** PLAN-SKELETON.md's group 6 ("Monster system") had no `worm`
+module: a long worm was ONE monster with no tail -- no segments, no
+growth, no cutting in half.  `monmove.py` carried four `needs worms`
+rows (the `wormno` goto not_special head, `worm_move`, `worm_nomove`,
+the purple-worm-vs-shrieker aggression pair, the displacement gate),
+and `Monster` had no `wormno` field at all.  This wave ports worm.c
+whole (28 functions) and wires every C call path the port has.
+
+**What landed:**
+
+- **`core/worm.py` (NEW)** -- the worm.c functions: `get_wormno`
+  (95-106), `initworm` (119-137), `toss_wsegs` (145-167),
+  `_shrink_worm` (174-186), `worm_move` (195-278, the grow clock + the
+  segment-count `whplimit` HP model), `worm_nomove` (287-297),
+  `wormgone` (307-332), `wormhitu` (343-362, a GENERATOR over
+  `mattacku`), `cutworm` (372-477, the blade +10, the split, the
+  clone, the two message arms), `see_wsegs` (486-495), `detect_wsegs`
+  (502-519 -- a documented STUB), `place_wsegs` (614-635),
+  `remove_worm` (713-726), `place_worm_tail_randomly` (737-792),
+  `size_wseg` / `count_wsegs` (826-846), `_create_worm_tail`
+  (851-875), `worm_known` (882-893), `worm_cross` (897-942),
+  `wseg_at` (945-965), `flip_worm_segs_vertical` /
+  `flip_worm_segs_horizontal` (967-987), `redraw_worm` (989-998),
+  plus `rnd_nextto_goodpos` (trap.c 4950-4975) and `worm_at` -- the
+  port's answer to C's `m_at()` on a tail square.
+- **State (`core/types.py`)**: the `Wseg` dataclass (C's `struct
+  wseg`: one linked-list node, the `wx == 0` off-map sentinel, the
+  dummy head node), the `WormTail` slot (`tail` / `head` / `growtime`
+  / `mon`), `World.worms` (the 32-slot registry, index 0 unused) and
+  `Monster.wormno` (filed in `tests/test_monster_shape.py`'s
+  MONSTER_FIELDS).  `World.monster_at_lev` now falls through to
+  `core.worm.worm_at`, so a TAIL square answers with the worm's own
+  Monster -- C's `place_worm_seg` writes the worm into
+  `level.monsters[x][y]` (rm.h 520-533).
+- **Wiring**: `core.makemon.makemon`'s PM_LONG_WORM arm (makemon.c
+  1405-1409: `get_wormno` -> `initworm(0..4)` -> `place_worm_tail_
+  randomly`, `MM_NOTAIL` suppresses the tail) and `unmakemon`'s
+  `wormgone`; `core.monmove.mmove`: the `wormno` goto not_special head
+  (1771-1772, every special arm below it is guarded), `worm_move`
+  after the move (2059-2060) and `worm_nomove` when nothing was
+  selected (2072-2073); `_mm_aggression`'s purple-worm-vs-shrieker
+  pair (mon.c 2445-2447) -- which is also the port's first ALLOW_TM
+  producer -- with the mfndpos tame-defender gate (mon.c 2310-2314)
+  and `ALLOW_TM` restored to `ALLOW_ALL` (C's own definition);
+  `_mm_displacement`'s worm arm (mon.c 2472); `core.rules`'s death
+  choke point (`wormgone`, C's m_detach 2791-2792);
+  `core.step._monster_turn`'s `wormhitu` after the adjacent attack
+  (C: monmove.c 974-977).
+- **`tests/test_worm.py`** -- 35 pins: the slot allocator, initworm's
+  chain, count_wsegs, worm_move's grow / no-grow arms, worm_nomove's
+  HP model, wormgone, the monster_at tail lookup, the tail layout,
+  cutworm's six arms (head hit / bad roll / the blade bonus / the tail
+  segment / the split / the failed clone), worm_known, worm_cross,
+  wseg_at, the flips / remove / redraw, the makemon hook (with and
+  without MM_NOTAIL), the aggression pair, the ALLOW_TM gate and the
+  displacement gate.
+- **Re-grounded pins (C wins):** the new C-faithful draws shifted the
+  level-generation stream -- a long worm created by a maze fill now
+  rolls its tail.  Re-measured: `test_gehennom_orcus_asmodeus.py` (the
+  terrain counts, traps 21 -> 31, mons 57 -> 58, the human-zombie
+  companion row now at its dat square (65,18)),
+  `test_gehennom_wizard.py` (the terrain counts, traps 36 -> 9) and
+  `test_medusa_statues.py`'s medusa2 arm.
+- **Ledger:** 8 rows CLOSED (monmove.c 1771-1772 / 2059-2060 /
+  2072-2073; mon.c 2445-2447 twice; mon.c 2310-2314 twice; mon.c
+  2472) and 5 OPENED in core/worm.py (`save-format`,
+  `map-display`, `wizard-debug` x2, `poly`), all STANDING tokens.
+  Rows 1746 -> 1743, tokens 427 (no new token, no retirement).
+- **Suite:** 4201 -> **4236 passed** + 64 skipped.  mypy / flake8 /
+  black clean.
+
+**Lessons:**
+
+- **The port's `m_at` is a scan of `World.actors`; a tail square is
+  not an actor.**  The worm chain itself is the occupancy record, so
+  `monster_at_lev` falls through to `worm_at` -- and `worm_at` MUST
+  skip a segment whose `wx == 0` (C's off-map sentinel): initworm
+  leaves the extra nodes at `(0, 0)`, which otherwise answers as a
+  "monster at (0, 0)".
+- **`distmin` vs `dist2`**: `worm_cross` tests adjacency with
+  `distmin(x1,y1,x2,y2) != 1` (a diagonal step has `dist2 == 2`), while
+  `wormhitu`'s `distu(seg) < 3` is the SQUARED distance.  Getting this
+  backwards silently disables the worm body-block.
+- **`count_wsegs` is the chain length MINUS the tail node** (C starts
+  at `wtails[wnum]->nseg`); create_worm_tail makes `num_segs + 1`
+  nodes so the pair agrees -- and `worm_move` reads the count AFTER
+  appending the new head node.
+- **A C-faithful new draw shifts every "MEASURED" level pin.**  Adding
+  makemon's worm arm re-rolled the maze fill on three levels; each
+  pin was re-measured and its docstring says "Wave 201 re-grounded".
+  The mklev sleep arm's wumpus / long worm / giant eel disjuncts
+  (makemon.c 1386-1390) were deliberately LEFT unported this wave:
+  adding those draws shifts the Quest levels too (the `_class_fixups`
+  comment records the follow-up).
+- **Port monster names are capitalised** (`make_monster`'s
+  `kind.capitalize()` / `MONSTER_STATS`), so the cutworm messages read
+  "You cut the Long worm in half." -- pin the port's spelling, not
+  the C lower-case one.
+- **A local `_Rng` whose `rnd(x)` returns the queued value clipped to
+  `1..x`** makes the rnd-based gates readable (`_Rng(20)` is a cut,
+  `_Rng(16)` is not) where modulo arithmetic would hide the value.
+
 ## Wave 200: the minion system -- `core/minion.py` (the minion.c port) + the mhitu `summonmu` arm (4201 green + 64 skipped)
 
 **Why:** PLAN-SKELETON.md's group 7 ("Special monster AI") had no
