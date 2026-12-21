@@ -924,6 +924,28 @@ the per-wave detail).
   old answer -- the two shapes coexist by design (`rules.
   level_difficulty` delegates on `world.dungeons`).
 
+**Tooling notes (Wave 201):**
+
+- `mypy_check__run_python`'s `list_files(rel_dir)` returns BASENAMES
+  only (no paths) and the sandbox cannot run project code: use
+  `read_text("pyhack/<dir>/<name>.py")` for files and pytest for
+  anything that must EXECUTE the port.
+- The pytest tool truncates its report at ~8000 chars: to read a
+  measured value (the level-pin re-grounding workflow), write a scratch
+  `tests/test_zz_scratch.py` with ONE `assert False, repr(value)` per
+  test function and run it with `paths=` -- then move the file to
+  `/Users/topik/llm_workspace/.trash/` (there is no delete tool).
+- `filesystem__edit_file` is all-or-nothing: if one edit in the list
+  misses, NOTHING is written (re-read the closest lines the error
+  quotes and retry).
+- `simplegit__run_git_diff(project_root, path)` on one file is the cheap
+  way to count the ledger rows a wave closed (count the removed
+  `SKIP:` lines -- a row can sit in a docstring AND as a `# SKIP:`
+  comment, and both are counted by the scanner).
+- The full suite is ~30 s; run it before each commit, and remember the
+  `test_skip_markers.py` row/token pin is a manual edit in the same
+  commit (`rows=NNNN (pinned NNNN)`).
+
 ## 5. Next steps
 
 **THE GROUPS 3-8 QUEUE (Wave 200; the user's directive: work the
