@@ -207,14 +207,17 @@ def test_wizard3_arrival_chamber_secret_door():
 def test_wizard1_terrain_and_walls():
     """The MEASURED ``probe``-seed terrain counts + the four
     non_diggable / non_passwall areas (bbox (25,5)-(52,17), 283
-    squares each)."""
+    squares each).
+
+    Wave 201 re-grounded: the long-worm tail draws (makemon.c
+    1405-1409) shifted the level's draw stream."""
     w, _des = _build(wizard1)
     assert _counts(w) == {
-        "HWALL": 690,
+        "HWALL": 635,
         "LADDER": 1,
-        "LAVAPOOL": 15,
+        "LAVAPOOL": 97,
         "MOAT": 28,
-        "ROOM": 662,
+        "ROOM": 635,
         "SDOOR": 8,
         "STONE": 217,
         "VWALL": 59,
@@ -253,7 +256,8 @@ def test_wizard1_monsters_doors_traps():
     """The Wizard of Yendor asleep at fragment (16,5) -> (41,10), the
     hell hound / vampire lord pair, the 8 SDOOR squares (the 7 'S'
     fragment squares + the morgue secret door at (41,15) with the
-    D_SECRET mask), the 4 board traps and a 36-trap total."""
+    D_SECRET mask), the 4 board traps and a 9-trap total (Wave 201's
+    re-grounding: the long-worm tail draws shifted the fill)."""
     w, _des = _build(wizard1)
     mons = {(m.name, m.pos, m.sleeping) for m in _mons(w)}
     assert ("Wizard of Yendor", (41, 10), 1) in mons
@@ -267,7 +271,7 @@ def test_wizard1_monsters_doors_traps():
         t.pos for t in w.traps.values() if t.trap_type == TrapType.SQKY_BOARD
     )
     assert boards == [(40, 10), (41, 9), (41, 11), (42, 10)]
-    assert len(w.traps) == 36
+    assert len(w.traps) == 9
 
 
 def test_wizard1_book_of_the_dead():

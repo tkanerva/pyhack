@@ -203,7 +203,12 @@ def test_asmodeus_fragment_origins(monkeypatch):
 
 def test_orcus_flags_and_terrain():
     """The flags (mazelevel / shortsighted, no noflip) and the MEASURED
-    ``probe``-seed terrain counts after ``hell_tweaks``."""
+    ``probe``-seed terrain counts after ``hell_tweaks``.
+
+    Wave 201 re-grounded: a long worm created by the maze fill now
+    draws its tail exactly as C does (makemon.c 1405-1409), so the
+    level's own draw stream shifted and the counts are the new
+    measurement."""
     w, des = _build(orcus)
     assert w.map.flags.is_maze_lev is True
     assert w.map.flags.shortsighted is True
@@ -211,10 +216,8 @@ def test_orcus_flags_and_terrain():
     assert _counts(w) == {
         "ALTAR": 1,
         "DOOR": 16,
-        "HWALL": 435,
-        "IRONBARS": 73,
-        "LAVAPOOL": 50,
-        "ROOM": 822,
+        "HWALL": 530,
+        "ROOM": 850,
         "STAIRS": 1,
         "STONE": 217,
         "VWALL": 65,
@@ -271,12 +274,13 @@ def test_orcus_doors():
 
 def test_orcus_traps_monsters():
     """The 8 dat traps + the 13 that the mazewalk's
-    ``fill_empty_maze`` stocks -> 21; the monster crowd: Orcus at
-    fragment (33,15) -> (66,18), the seven named companions, the 23
-    random companions and the five random rows (57 monsters with the
-    fill's own)."""
+    ``fill_empty_maze`` stocks -> 31 (Wave 201's re-grounding: the
+    long-worm tail draws shifted the maze fill); the monster crowd:
+    Orcus at fragment (33,15) -> (66,18), the seven named companions,
+    the 23 random companions and the five random rows (58 monsters
+    with the fill's own)."""
     w, _des = _build(orcus)
-    assert len(w.traps) == 21
+    assert len(w.traps) == 31
     kinds = [t.trap_type for t in w.traps.values()]
     for kind in (
         TrapType.SPIKED_PIT,
@@ -292,10 +296,10 @@ def test_orcus_traps_monsters():
     assert kinds.count(TrapType.MAGIC_TRAP) >= 2
     assert kinds.count(TrapType.SPIKED_PIT) >= 1
     mons = _mons(w)
-    assert len(mons) == 57
+    assert len(mons) == 58
     named = {(m.name, m.pos) for m in mons}
     assert ("Orcus", (66, 18)) in named
-    assert ("human zombie", (55, 19)) in named  # fragment (22,16)
+    assert ("human zombie", (65, 18)) in named  # companion row (32,15)
     assert ("shade", (65, 17)) in named
     assert ("shade", (65, 19)) in named
     assert ("vampire", (68, 19)) in named

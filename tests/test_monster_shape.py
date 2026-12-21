@@ -89,6 +89,7 @@ MONSTER_FIELDS = [
     "eshk",
     "emin",  # the C emin extra (struct emin, mextra.h -- the minion wave)
     "isminion",  # C: mtmp->isminion (the minion wave)
+    "wormno",  # C: mtmp->wormno, a 5-bit bitfield (monst.h 168 -- the worm wave)
     "in_shop",
 ]
 

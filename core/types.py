@@ -1421,6 +1421,51 @@ class Emin:
     renegade: bool = False  # same alignment, but not peaceful
 
 
+MAX_NUM_WORMS = 32  # C: monst.h 167 (the wormno bitfield's width)
+
+
+@dataclass
+class Wseg:
+    """One tail segment of a long worm (C: struct wseg, worm.c 12-15).
+
+    C's segments are a malloc'd singly linked list in the file-level
+    ``wheads[]`` / ``wtails[]`` arrays; the port keeps the same chain
+    shape because the list is SPLIT in place (core.worm.cutworm) and
+    RELINKED in place (place_worm_tail_randomly), so a plain list of
+    positions would not do.  ``wx`` / ``wy`` is the segment's square; 0
+    means "not currently on the map" (C's own sentinel, worm.c 155 /
+    722 / 766).  The LAST node of the chain is C's dummy "head"
+    segment: it is co-located with the worm's own square and is not
+    displayed (worm.c 46-56).
+    """
+
+    wx: int = 0
+    wy: int = 0
+    nseg: Optional["Wseg"] = None
+
+
+@dataclass
+class WormTail:
+    """One wormno slot of C's worm.c registry (worm.c 77-79).
+
+    C keeps three file-level arrays indexed by ``mon->wormno``
+    (1 <= wnum < MAX_NUM_WORMS): ``wheads[wnum]`` (the END of the chain
+    -- the dummy segment sharing the head's square), ``wtails[wnum]``
+    (the START -- the real tail end) and ``wgrowtime[wnum]`` (when the
+    worm next grows a segment).  ``head is None`` is C's NULL
+    ``wheads[]`` slot: the test get_wormno() makes for a free slot.
+    ``mon`` is the port's own addition -- C finds the worm through the
+    level's monster grid (``level.monsters[x][y] == worm``); pyhack's
+    monsters live in ``World.actors`` and a tail square is not an actor
+    position, so the slot remembers whose chain it is.
+    """
+
+    tail: Optional[Wseg] = None  # C: wtails[wnum]
+    head: Optional[Wseg] = None  # C: wheads[wnum]
+    growtime: int = 0  # C: wgrowtime[wnum]
+    mon: Optional["Monster"] = None  # the worm whose chain this is
+
+
 @dataclass
 class BillEntry:
     """One line of a shopkeeper's bill (C: struct bill_x, mextra.h).
@@ -1879,6 +1924,15 @@ class Monster:
     # free_emin; read by the "not a minion" checks of the ported
     # callers (the standing `minions` token's rows).
     isminion: bool = False
+    # C: mtmp->wormno (monst.h 168, a 5-bit bitfield) -- the slot of this
+    # long worm's tail in the worm.c segment registry (World.worms).
+    # 0 = no tail: C's get_wormno() failure, which still means "this is
+    # a long worm", just one that can never grow a tail (worm.c 85-93).
+    # Written by core.worm (get_wormno's callers: makemon's PM_LONG_WORM
+    # arm and cutworm) and cleared by wormgone; read by the monmove
+    # wiring (worm_move / worm_nomove / the not_special gate) and by the
+    # monster_at() tail lookup (core.worm.worm_at).
+    wormno: int = 0
     # the shop room the hero stands in (C: the u.ushops string of shop
     # rooms the hero is in, reduced to ONE int -- the hero occupies one
     # square, hence at most one shop room; PLAN-SPECIAL-ROOMS.md §5.6).
@@ -2115,6 +2169,17 @@ class World:
     # aligned monster is hostile (PLAN-MAKEMON.md divergence 1);
     # peace_minded() reads it.
     hero_align: int = A_NEUTRAL
+    # C: worm.c 77-79's wheads[] / wtails[] / wgrowtime[] -- the
+    # long-worm segment registry, one slot per wormno (index 0 unused,
+    # as in C).  The C arrays are file-level statics the comment at
+    # worm.c 74-76 says need no per-game reinit because a game disposes
+    # of its monsters properly; the port keeps them on the World (the
+    # "all state in the World" rule).  A level change parks the map but
+    # NOT these chains -- C's save/rest round-trip per level stays a
+    # named skip (core.worm.save_worm / rest_worm).
+    worms: List[WormTail] = field(
+        default_factory=lambda: [WormTail() for _ in range(MAX_NUM_WORMS)]
+    )
     # the id allocator (C: next_ident(), mkobj.c): one counter for
     # monsters, objects and traps.  The hand-formatted demo ids
     # ("goblin_2_1", "armor_0") are NOT produced through it -- they are
@@ -2221,11 +2286,21 @@ class World:
         MON_AT).  The one place the level-membership filter lives;
         monster_at() is the current-level form.  The level generators
         need the parameterised form: they place monsters on a level
-        the hero is not standing on (core.place.goodpos)."""
+        the hero is not standing on (core.place.goodpos).
+
+        A long worm's TAIL square answers with the worm's own Monster:
+        C's place_worm_seg() writes the worm's ``struct monst`` into
+        ``level.monsters[x][y]``, so ``m_at()`` on a tail finds the
+        worm (rm.h 520-533, and the reason wseg_at's
+        ``m_at(x, y) == worm`` test works).  core.worm.worm_at is that
+        lookup; the import is local because core.worm imports this
+        module."""
         for m in self.actors.values():
             if m.alive and m.lev == lev and m.pos == pos:
                 return m
-        return None
+        from .worm import worm_at  # local import: worm imports this module
+
+        return worm_at(self, lev, pos)
 
     def items_at(self, pos: Pos) -> List[Item]:
         """Items lying on `pos` on THIS level (C: the

@@ -361,11 +361,20 @@ def test_medusa_arm_measured_medusa4_both_arms_are_mk_tt_object():
 
 
 def test_medusa_arm_measured_medusa2_goodpos_skips_the_loop():
-    """The irregular first room's two random squares are not goodpos, so
-    the loop places nothing and only the trailing pair lands (the
-    measured goodpos skip)."""
+    """The irregular first room's random squares: the rnd(4) count is 5
+    here and the trailing rn2(2) pair is the mkcorpstat arm (spe 0).
+
+    Wave 201 re-grounded: the long-worm tail draws (makemon.c
+    1405-1409) shifted the level's draw stream, so the measured count
+    is no longer the zero-loop case."""
     _w, new = _run_medusa(medusa2)
-    assert [_shape(i) for i in new] == [((75, 7), "soldier ant", 0)]
+    assert [_shape(i) for i in new] == [
+        ((64, 4), "valkyrie", CORPSTAT_MALE),
+        ((74, 10), "healer", CORPSTAT_FEMALE),
+        ((71, 16), "cleric", CORPSTAT_FEMALE),
+        ((74, 12), "cleric", 3),
+        ((69, 6), "samurai", CORPSTAT_MALE),
+    ]
 
 
 def test_medusa_arm_is_the_medusa_levels_only():

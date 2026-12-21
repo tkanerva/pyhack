@@ -601,7 +601,18 @@ def _monster_turn(world: World, mon_id: str, rng) -> List[Event]:
     if hero.alive and distmin(mon.pos, hero.pos) == 1:
         # a monster next to the hero (diagonals included -- C: monsters
         # act on the 8-adjacent ring) attacks instead of moving
-        return _melee_combat(world, mon_id, "player", rng)
+        events = _melee_combat(world, mon_id, "player", rng)
+        if mon.wormno and mon.alive and hero.alive:
+            # C: monmove.c 974-977 -- PHASE FOUR's wormhitu: after the
+            # head's own mattacku a long worm's TAIL segments within
+            # distu < 3 each attack the hero (core.worm.wormhitu, a
+            # generator).  C's gate is `status != MMOVE_DONE`; the
+            # port's adjacent-attack head is that phase.
+            from .worm import wormhitu  # local import: worm imports step nothing
+
+            _, worm_events = run_effects(world, wormhitu(world, mon, rng), rng)
+            events = events + worm_events
+        return events
     if is_stuck(mon):
         return []
     if mon.isshk and hero.alive:

@@ -309,6 +309,14 @@ def apply_damage(
             target.hp = 1
             return events
         target.alive = False
+        if not target.is_hero and target.wormno:
+            # C: mon.c 2791-2792 (m_detach) -- a dead long worm's tail
+            # chain is freed and its wormno cleared (Wave 201, core.worm).
+            # Local import: worm imports display/vision only at module
+            # level, but the cycle guard here is the house rule.
+            from .worm import wormgone
+
+            wormgone(world, target)
         events.append(DeathEvent(target=target_id, by=source))
         events.append(
             MessageEvent(

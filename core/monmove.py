@@ -52,14 +52,13 @@ STUBs / named skips (each with the machinery it waits for):
 
   SKIP: monmove.c 1385 — needs paralysis — C's ``helpless()`` (monst.h 262; the port's sleep stand-in is ``is_asleep``: no paralysis, no unconscious state)
   SKIP: mon.c 2417-2422 — needs zombies — ``mm_2way_aggression``'s zombie-maker-vs-zombie-form pair (no zombie machinery)
-  SKIP: mon.c 2445-2447 — needs worms — ``mm_aggression``'s purple-worm-vs-shrieker pair (no worms)
   - C's `helpless()` is the port's sleep stand-in (`is_asleep`): the
     port has no paralysis, and C's helpless also covers unconscious.
-  - C's `mm_aggression` / `mm_2way_aggression` (mon.c 2392-2452):
-    dead -- the aggression rows are the zombie-maker-vs-zombie-form
-    pair (no zombie machinery) and the purple-worm-vs-shrieker pair
-    (no worms), so `ALLOW_M` is never set by them; the ALLOW_M bit
-    the port produces comes only from the confused flag's ALLOW_ALL
+  - C's `mm_aggression` / `mm_2way_aggression` (mon.c 2392-2452): the
+    purple-worm-vs-shrieker pair LANDED with Wave 201 (the worm
+    system, core.worm), which is also the first ALLOW_TM producer;
+    the zombie-maker pair is still dead (no zombie machinery), so
+    `ALLOW_M` comes from that pair, the confused flag's ALLOW_ALL,
     and the pet (mtame) arm.  `m_move_aggress` / `mattackm` /
     `mdisplacem` LANDED with Wave 62
     (core.mhitm); the return-attack accumulator gate reads
@@ -92,19 +91,20 @@ STUBs / named skips (each with the machinery it waits for):
     noteleport_level).
   - C's worm / boulder / dig / garlic / bars / region / sanctuary arms
     of the selection block (1941-1946, 1955-1967, 2041-2047) and of
-    mfndpos: no worms, no boulders, no digging, no garlic, no iron
+    mfndpos: no boulders, no digging, no garlic, no iron
     bars, no regions.  The unicorn avoid arm reads `noteleport_level`
     (no such level) -- the NOTONL flag it sets is therefore never
     consulted (mfndpos's NOTONL gate is dead).
-  SKIP: monmove.c 1771-1772 — needs worms — the ``wormno`` goto not_special head
+    Wave 201 added the worm arms: the `wormno` goto not_special head
+    (1771-1772), worm_move (2059-2060), worm_nomove (2072-2073) and
+    the purple-worm-vs-shrieker aggression pair with its ALLOW_TM
+    gate.
   SKIP: monmove.c 1913-1916 — needs dig — the ``can_tunnel`` needspick gate
   SKIP: monmove.c 1941-1946 — needs noteleport — the unicorn noteleport-level avoid arm (and the 1950-1951 NOTONL skip)
   SKIP: monmove.c 1955-1956 — needs kicked-location — ``m_avoid_kicked_loc``
   SKIP: monmove.c 1992-1993 — needs dig — ``m_digweapon_check`` (no dig weapons)
   SKIP: monmove.c 2041-2042 — needs region — ``m_in_out_region``
   SKIP: monmove.c 2044-2047 — needs boulders — the ALLOW_ROCK ``m_can_break_boulder`` arm
-  SKIP: monmove.c 2059-2060 — needs worms — ``worm_move``
-  SKIP: monmove.c 2072-2073 — needs worms — ``worm_nomove``
   SKIP: monmove.c 1624-1641 — needs ironbars — the postmov iron-bars arm (eat-through / pass-between)
   SKIP: mon.c 2099-2100 — needs boulders — the ``throws_rocks`` / ``m_can_break_boulder`` ALLOW_ROCK arm of mon_allowflags
   SKIP: mon.c 2101-2102 — needs dig — the ``can_tunnel`` ALLOW_DIG arm of mon_allowflags
@@ -367,6 +367,13 @@ PM_LIZARD = PM_NAMES.index("lizard")
 PM_RUST_MONSTER = PM_NAMES.index("rust monster")
 PM_NURSE = PM_NAMES.index("nurse")
 
+# C: mon.c 2445-2447's mm_aggression pair (the purple worm eats
+# shriekers) -- the same anchor recipe; the three rows are in the PM_NAMES
+# table under these names.
+PM_PURPLE_WORM = PM_NAMES.index("purple worm")
+PM_BABY_PURPLE_WORM = PM_NAMES.index("baby purple worm")
+PM_SHRIEKER = PM_NAMES.index("shrieker")
+
 # C: mon.c's max_mon_load reads weight.h's MAX_CARR_CAP (the same
 # constant core.invent re-exports).
 MAX_CARR_CAP = 1000
@@ -380,13 +387,15 @@ MMOVE_DONE = 3
 MMOVE_NOMOVES = 4
 
 # C: mfndpos.h -- the allowflags bit space (the live subset only; the
-# dead bits -- ALLOW_TM / ALLOW_BARS / ALLOW_DIG / NOGARLIC -- are not
-# set by any ported arm, so they get no constant).
+# dead bits -- ALLOW_BARS / ALLOW_DIG / NOGARLIC -- are not set by any
+# ported arm, so they get no constant).
 ALLOW_MDISP = 0x1000  # can displace a monster out of its way
 ALLOW_TRAPS = 0x20000  # can enter traps
 ALLOW_U = 0x40000  # can attack you
 ALLOW_M = 0x80000  # can attack other monsters
-ALLOW_ALL = ALLOW_U | ALLOW_M | ALLOW_TRAPS  # C: mfndpos.h 15
+ALLOW_TM = 0x100000  # can attack tame monsters (Wave 201: the
+# worm's shrieker pair produces it, mfndpos gates a tame defender on it)
+ALLOW_ALL = ALLOW_U | ALLOW_M | ALLOW_TM | ALLOW_TRAPS  # C: mfndpos.h 15
 NOTONL = 0x200000  # avoids the direct line to you (dead -- no unicorn
 # level flag to set it through)
 OPENDOOR = 0x400000  # opens closed doors
@@ -1720,7 +1729,6 @@ def mfndpos(world: World, mon: Monster, flag: int) -> Tuple[List[Pos], List[int]
     SKIP: mon.c 2261-2264 — needs water — the LAVAWALL / pool / lava gates
     SKIP: mon.c 2273-2280 — needs displacement — the Displaced hero-image square disjunct
     SKIP: mon.c 2283-2286 — needs elbereth — the onscary gate (place.onscary's STUB)
-    SKIP: mon.c 2310-2314 — needs pets — the ALLOW_TM arm of a tame defender (no ALLOW_TM producer)
     SKIP: mon.c 2325-2332 — needs sanctuary — the has_temple ALLOW_SANCT gate
     SKIP: mon.c 2334-2338 — needs garlic — the CLOVE_OF_GARLIC gate
     SKIP: mon.c 2339-2343 — needs boulders — the BOULDER gate
@@ -1780,23 +1788,26 @@ def mfndpos(world: World, mon: Monster, flag: int) -> Tuple[List[Pos], List[int]
                     # C 2304-2321: a monster-occupied square needs
                     # ALLOW_M (attack) or ALLOW_MDISP (displace).
                     # C's mmflag = flag | mm_aggression(...): the
-                    # aggression rows are dead (the zombie_maker pair
-                    # -- no zombie machinery; the purple-worm-vs-
-                    # shrieker pair -- no worms), so ALLOW_M never
-                    # fires from them; the bit comes from the caller's
-                    # flag (the confused ALLOW_ALL / the pet mtame arm)
-                    # alone.  C 2310-2314: a TAMED defender needs
-                    # ALLOW_TM -- dead (no ALLOW_TM producer).
-                    # SKIP: mon.c 2310-2314 — needs pets — the ALLOW_TM arm (no ALLOW_TM producer)
+                    # zombie_maker pair is dead (no zombie machinery),
+                    # the purple-worm-vs-shrieker pair is LIVE (Wave
+                    # 201, core.worm), and the caller's own flag carries
+                    # ALLOW_M for the confused ALLOW_ALL and the pet
+                    # mtame arm.  C 2310-2314: a TAMED defender needs
+                    # ALLOW_TM as well (C's ALLOW_ALL carries the bit,
+                    # the worm pair sets it for the shrieker).
                     mmflag = flag | _mm_aggression(mon, other)
                     if mmflag & ALLOW_M:
+                        if other.mtame and not (mmflag & ALLOW_TM):
+                            continue
                         cinfo |= ALLOW_M
+                        if other.mtame:
+                            cinfo |= ALLOW_TM
                     else:
                         # C 2316: `flag &= ~ALLOW_MDISP` -- the flag
                         # never carries it (mon.c 2115-2118's #if 0),
                         # so the candidate's bit comes from
                         # mm_displacement alone
-                        if _mm_displacement(mon, other):
+                        if _mm_displacement(world, mon, other):
                             cinfo |= ALLOW_MDISP
                         else:
                             continue
@@ -1875,31 +1886,40 @@ def _undesirable_disp(world: World, mon: Monster, pos: Pos) -> bool:
 
 
 def _mm_aggression(magr: Monster, mdef: Monster) -> int:
-    """C: mon.c#mm_aggression (2433-2452) -- DEAD in the port: its
-    live rows are the pet-vs-pet refusal (no pet fights -- returns 0,
-    which the caller's flag-or already covers) and the two aggression
-    pairs (the zombie-maker-vs-zombie-form -- no zombie machinery;
-    the purple-worm-vs-shrieker -- no worms), so the function
-    contributes nothing.  Ported as the empty shape for the completion
-    pass (the mm_2way_aggression tower / stronghold arms are dead with
-    it).
+    """C: mon.c#mm_aggression (2433-2452) -- the special monster-vs-
+    monster aggression pairs.
+
+    The live row (Wave 201): the purple worm (and its baby) attacks a
+    shrieker -- C's "supposedly purple worms are attracted to shrieking
+    because they like to eat shriekers" -- returning ALLOW_M | ALLOW_TM
+    (the ALLOW_TM half lets the pair attack a TAMED shrieker; C 2310).
+    C's pet-vs-pet refusal and the mm_2way_aggression tail (the zombie
+    pair and the tower-level guard) are named skips.
     SKIP: mon.c 2417-2422 — needs zombies — the zombie-maker-vs-zombie-form pair
     SKIP: mon.c 2395-2405 — needs zombies — the ``mm_2way_aggression`` tower-level guard (dead with the zombie row)
-    SKIP: mon.c 2445-2447 — needs worms — the purple-worm-vs-shrieker pair"""
+    """
+    if magr.mdata is None or mdef.mdata is None:
+        return 0
+    if magr.mtame and mdef.mtame:
+        return 0  # C 2440-2441: don't allow pets to fight each other
+    if magr.mdata.pmidx in (PM_PURPLE_WORM, PM_BABY_PURPLE_WORM) and (
+        mdef.mdata.pmidx == PM_SHRIEKER
+    ):
+        return ALLOW_M | ALLOW_TM
     return 0
 
 
-def _mm_displacement(magr: Monster, mdef: Monster) -> int:
+def _mm_displacement(world: World, magr: Monster, mdef: Monster) -> int:
     """C: mon.c#mm_displacement (2456-2477) -- may ``magr`` shove
     ``mdef`` out of its square?  The live subset: the displacer gate
     (the attacker IS a displacer and the defender either is not or is
     weaker by level), the size gate (riders move anything; others,
     same size or smaller), the trapped-defender gate (the port's
-    stuck stand-in -- C's ``mdef->mtrapped``; the worm arm is dead,
-    no worms).  C's NODIAG grid-bug arm is dead (no grid bugs in the
-    port's monster tables).
-    SKIP: mon.c 2469-2470 — needs grid-bugs — the NODIAG diagonal arm
-    SKIP: mon.c 2472 — needs worms — the ``mdef->wormno`` arm"""
+    stuck stand-in -- C's ``mdef->mtrapped``; Wave 201's worm arm: a
+    long worm with segments is not displaced, C's ``!mdef->wormno ||
+    !count_wsegs(mdef)``).  C's NODIAG grid-bug arm is dead (no grid
+    bugs in the port's monster tables).
+    SKIP: mon.c 2469-2470 — needs grid-bugs — the NODIAG diagonal arm"""
     from .mondata import is_displacer  # local import: mondata imports nothing cyclic
 
     pa = magr.mdata
@@ -1912,6 +1932,11 @@ def _mm_displacement(magr: Monster, mdef: Monster) -> int:
         return 0
     if is_stuck(mdef):
         return 0
+    if mdef.wormno:
+        from .worm import count_wsegs  # local import: worm imports monmove lazily
+
+        if count_wsegs(world, mdef):
+            return 0  # C 2472: a multi-location long worm is not displaced
     if not is_rider(pa) and pa.msize < pd.msize:
         return 0
     return ALLOW_MDISP
@@ -2164,13 +2189,18 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     if mon.meating:
         return MMOVE_DONE, []
     hero = world.hero
+    # C 1771-1772: a long worm's `goto not_special` -- it skips EVERY
+    # special treatment below (the pet arm, the covetous intruder
+    # head, the shk / priest move and the tengu teleport) and walks
+    # the generic AI.  (Wave 201: the worm system, core.worm.)
+    nospecial = bool(mon.wormno)
     # C 1774-1777: the PET special treatment (Wave 73) -- a tamed
     # monster runs dog_move (dogmove.c 979-1360) and its result goes
     # through postmov (the port's tail: the door arm + the pickup tail;
     # C's postmov mintrap 1509 IS the port's check_traps inside the
     # walk arms).  C's `after` extra-fast parameter is 0 in the port
     # (the dochug caller's shape).
-    if mon.mtame:
+    if mon.mtame and not nospecial:
         from .dogmove import dog_move  # local import: dogmove imports monmove
 
         return dog_move(world, mon, rng, 0)
@@ -2188,7 +2218,7 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # C 1785's mgoal reads the per-monster goal memory; the head's
     # goal is the hero's actual square at this point of C's order (the
     # search has not run yet, so C's mux/muy IS the hero's square).
-    intruder = _covetous_intruder(world, mon)
+    intruder = None if nospecial else _covetous_intruder(world, mon)
     if intruder is not None:
         from .mhitm import mattackm  # local import: mhitm imports no cycle
         from .mhitu import M_ATTK_AGR_DIED
@@ -2228,7 +2258,7 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # runs ONLY for the MOVED case (C 1472's gate -- the walk-onto
     # trigger); the port's postmov shape for it: check_traps, the door
     # arm, the pickup tail (the covetous / dog_move arms' shape).
-    if mon.isshk or mon.ispriest:
+    if (mon.isshk or mon.ispriest) and not nospecial:
         from .priest import pri_move  # local import: priest imports monmove lazily
         from .shk import shk_move
 
@@ -2281,6 +2311,7 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     if (
         mon.mdata is not None
         and mon.mdata.pmidx == PM_TENGU
+        and not nospecial
         and not _rn2(rng, 5)
         and not mon.mcan
     ):
@@ -2435,9 +2466,14 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
             chi = i  # C 1980
             mmoved = MMOVE_MOVED  # C 1981
     if mmoved == MMOVE_NOTHING:
-        # C 1988-2065: nothing selected (no nearer square for an
-        # approacher): the unicorn teleport arm is dead; MMOVE_NOTHING
+        # C 1988's else arm: the unicorn teleport is dead; a long worm
+        # that failed to move SHRINKS (C 2072-2073: worm_nomove -- the
+        # tail segment is discarded and its HP drops).
         # SKIP: monmove.c 2066-2069 — needs unicorns — the unicorn rloc fallback
+        if mon.wormno:
+            from .worm import worm_nomove  # local import: worm imports monmove lazily
+
+            worm_nomove(world, mon, rng)
         return MMOVE_NOTHING, []
     # C 1989: `!u_at(nix, niy) && itsstuck(mtmp)` -- MMOVE_DONE, no
     # move (the port's stuck stand-in; C's m_digweapon_check arm 1992
@@ -2488,6 +2524,13 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # SKIP: monmove.c 2044-2047 — needs boulders — the ALLOW_ROCK m_can_break_boulder arm
     # SKIP: monmove.c 2055 — needs display — the msg_mon_movement call
     mon.pos = (nix, niy)
+    # C 2059-2060: a long worm's tail follows its head -- the segment
+    # left on the old square, the fresh dummy head on the new one, and
+    # the grow/shrink + HP model of core.worm.worm_move.
+    if mon.wormno:
+        from .worm import worm_move  # local import: worm imports monmove lazily
+
+        worm_move(world, mon, rng)
     # C 2064: the tracking memory -- the square the monster just left
     # goes onto its mtrack (the tracking wave, PLAN-TRACK.md)
     mon_track_add(mon, (omx, omy))

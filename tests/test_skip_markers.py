@@ -86,7 +86,7 @@ def test_the_ledger_size_is_pinned():
     mod = _load()
     skips, bad = mod.iter_markers(ROOT)
     tokens = {s.need for s in skips}
-    facts = "rows=%d (pinned 1746), tokens=%d (pinned 427), malformed=%d" % (
+    facts = "rows=%d (pinned 1743), tokens=%d (pinned 427), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -394,7 +394,19 @@ def test_the_ledger_size_is_pinned():
     # report's growl_sound line -- `sound`; its Deaf disjunct --
     # `deafness`), all STANDING tokens (the TOKEN count stays 427).
     # Rows 1723 - 1 + 24 = 1746.
-    assert len(skips) == 1746 and len(tokens) == 427 and bad == [], facts
+    # Wave 201 (the worm system: core/worm.py, the worm.c port) CLOSED
+    # EIGHT rows -- the four monmove wiring rows (monmove.c 1771-1772
+    # the wormno not_special gate, 2059-2060 worm_move, 2072-2073
+    # worm_nomove), the aggression pair (mon.c 2445-2447, TWICE: the
+    # module docstring row and the _mm_aggression one), the ALLOW_TM
+    # gate (mon.c 2310-2314, TWICE: the mfndpos docstring row and its
+    # in-code SKIP comment) and the displacement gate (mon.c 2472) --
+    # and OPENED FIVE in the new core/worm.py (save_worm / rest_worm --
+    # `save-format`; detect_wsegs -- `map-display`; the two sanity
+    # checks -- `wizard-debug`; the MCORPSENM reset -- `poly`), all
+    # STANDING tokens (the TOKEN count stays 427).
+    # Rows 1746 - 8 + 5 = 1743.
+    assert len(skips) == 1743 and len(tokens) == 427 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

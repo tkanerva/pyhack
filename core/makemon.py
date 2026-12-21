@@ -1122,6 +1122,25 @@ def makemon(
     # --- per-class fixups (C: the switch on ptr->mlet) ---
     _class_fixups(world, rng, mon, ptr, mndx, lev, x, y, in_mklev)
 
+    # C 1405-1409: a long worm gets its tail -- get_wormno(), then
+    # initworm with a 0..4 segment count (MM_NOTAIL suppresses the
+    # tail: C's allowtail), then the tail laid out behind the head.
+    # Wave 201: the worm system (core.worm).
+    if mndx == _pm("long worm"):
+        from .worm import (  # local import: worm imports this module
+            count_wsegs,
+            get_wormno,
+            initworm,
+            place_worm_tail_randomly,
+        )
+
+        mon.wormno = get_wormno(world)
+        if mon.wormno:
+            allowtail = not (mmflags & MmFlags.NOTAIL)
+            initworm(world, mon, rng.rn2(5) if allowtail else 0)
+            if count_wsegs(world, mon):
+                place_worm_tail_randomly(world, mon, x, y, rng)
+
     set_malign(world, mon)
 
     # --- groups (C: `if (anymon && !(mmflags & MM_NOGRP))`, 1430-1439) ---
@@ -1213,8 +1232,13 @@ def _class_fixups(
         pass
 
     if in_mklev:
-        # C: a demon / wumpus / long worm / giant eel in a generated
-        # level sleeps 4 times in 5 (they lie in wait)
+        # C 1386-1390: a demon / wumpus / long worm / giant eel in a
+        # generated level sleeps 4 times in 5 (they lie in wait).
+        # NOTE (Wave 201): only the ndemon disjunct is ported -- C's
+        # PM_WUMPUS / PM_LONG_WORM / PM_GIANT_EEL disjuncts and the
+        # `!u.uhave.amulet` gate are still unported (HANDOFF.md §5's
+        # follow-up hook; a ledger row is due when makemon.c is next
+        # swept -- adding the draws shifts every level-gen pin).
         if _is_ndemon(ptr) and rng.rn2(5):
             mon.sleeping = 1
 
@@ -2404,6 +2428,10 @@ def unmakemon(world: World, mon: Monster, mmflags: MmFlags = NO_MM_FLAGS) -> Non
     # C 1532-1535: discard_minvent(mon, TRUE) -- NAMED DIVERGENCE (no
     # discard_minvent hook; the port has no artifacts)
     mon.alive = False  # C 1537: mongone(mon)
+    if mon.wormno:
+        from .worm import wormgone  # local import: worm imports this module
+
+        wormgone(world, mon)  # C: m_detach's wormgone (mon.c 2791-2792)
     # C 1538: return (struct monst *) 0 -- the port returns None
 
 
