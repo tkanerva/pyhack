@@ -862,10 +862,51 @@ in the signature).
   ARCHITECTURE.md's "Definition of done for a wave";
 - `nethack_index/INDEX.md` is regenerated when the wave changed the
   pyhack tree (still open -- see §4's tooling note);
-- this file is ~720 lines: Wave 197 archived the Waves 187-195 lesson
+- this file is ~870 lines: Wave 197 archived the Waves 187-195 lesson
   blocks to `done/HANDOFF-lessons-187-195.md`; Wave 201's compaction
   archived the Quest's (Waves 168-181, 185, 186) to
   `done/HANDOFF-lessons-quest.md`; Wave 202's archived the Waves
   156-167 level-program block to
   `done/HANDOFF-lessons-levels-156-167.md`; Wave 203's archived the
-  TOOLING block to `done/HANDOFF-tooling.md` (read it first).
+  TOOLING block to `done/HANDOFF-tooling.md` (read it first); Wave
+  209's compaction archived the Waves 204-208 status blocks to
+  `done/HANDOFF-status-204-208.md` and their lesson blocks to
+  `done/HANDOFF-lessons-204-207.md`.
+
+## 5. Next session -- start here
+
+1. **Read first:** `done/HANDOFF-tooling.md` (the field guide), this
+   file's §4 "Wave 209" lessons, and the queue in §3 ("THE GROUPS 3-8
+   QUEUE").
+2. **The wave to do:** group 3's LAST file -- `core/botl.py` (botl.c,
+   77 fn).  Start with the data model, not the display machinery:
+   `init_blstats`, `percentage`, `exp_percentage`, `bl_idx_to_fldname`,
+   `conditionbitmask2str` / `parse_condition`, `botl_score` (the
+   status-line strings are the options-driven half and stay ledger
+   rows).  Read the C spans from
+   `nethack_index/symbols/botl.json` (walk `d["functions"]` for the
+   `span` pair) and the existing status-line code in `ui/console.py`.
+   Then group 4's last file: `core/getpos.py` (getpos.c, 22 fn -- the
+   coordinate prompt; the standing `getpos` ledger rows are its
+   callers).
+3. **Cheap closes now open** (the `roles` token still stands, but
+   role.c exists): the remaining `needs roles` rows are unblocked --
+   `core/attrib.py`'s role_abil / check_innate_abil / innately /
+   is_innate / from_what / adjabil (attrib.c 788-1074: the intrinsic
+   ability system), `core/throw.py`'s `multishot_class_bonus` rows
+   (dothrow.c 38-83, 163-230), `core/mthrowu.py`'s 241-250,
+   `core/lock.py`'s 634 Rogue bonus, `core/invent.py`'s three Cleric
+   `bknown` rows, `core/des.py`'s In_mines your_race re-roll.  A
+   "roles sweep" wave would close ~15 rows.
+4. **The u_init follow-up** (cheap when `newgame` exists): call
+   `core.u_init.u_init_inventory_attrs` +
+   `u_init_skills_discoveries` from the future `core/allmain.newgame`
+   (allmain.c 812 / 834 / 867); then `core.worldgen._starting_kit`
+   (the demo's pinned kit) becomes the explicit demo divergence.  The
+   `newgame` ledger token is the marker.
+5. **Tooling note (Wave 209, new):** `mypy_check__run_python` CAN read
+   the C clone -- `read_text("NetHack/src/u_init.c")` -- so a big C
+   table (trobj rows, def_skill rows, fragment maps) should be parsed
+   there and written into a Python module at an `# @@TABLES@@` marker
+   rather than transcribed by hand.  Confirmed this wave for 26 trobj
+   tables + 13 skill tables + INV_SUBS.
