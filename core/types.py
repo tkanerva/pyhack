@@ -973,6 +973,11 @@ class Map:
         # read by the level-change path.  (0, 0, 0, 0) is C's "none".
         self.updest: Tuple[int, int, int, int] = (0, 0, 0, 0)
         self.dndest: Tuple[int, int, int, int] = (0, 0, 0, 0)
+        # C: the same two boxes' nlx..nhy fields (the levregion delarea):
+        # the teleport region's NO-GO area, read by teleport.tele_jump_ok
+        # (teleport.c 390-415).  (0, 0, 0, 0) is C's nlx == 0 "no box".
+        self.updest_nogo: Tuple[int, int, int, int] = (0, 0, 0, 0)
+        self.dndest_nogo: Tuple[int, int, int, int] = (0, 0, 0, 0)
         # C: svi.inv_pos -- the invocation level's vibrating square
         # (written by core.mkmaze.pick_vibrasquare_location, read by
         # core.mkmaze.invocation_pos).  (0, 0) is C's "not picked yet"

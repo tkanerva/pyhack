@@ -36,6 +36,7 @@ from core.commands import (
     SwapCommand,
     TakeOffAllCommand,
     TalkCommand,
+    TeleportCommand,
     ThrowCommand,
     TwoWeaponCommand,
     WaitCommand,
@@ -557,6 +558,9 @@ def read_command(
         # C: dotal -- the talk moved here with the keymap commit of
         # PLAN-THROW.md phase B (the lone `t` is C's throw key now)
         return TalkCommand()
+    if raw == "#teleport":
+        # C: '^T' / '#teleport' -> dotele (src/teleport.c 1033-1162)
+        return TeleportCommand()
     # the kick (C: '#kick' -> dokick, src/dokick.c; PLAN-KICK.md phase
     # A): C's own extended-command spelling, and the direction is typed
     # ahead of the prompt exactly like every other two-keystroke

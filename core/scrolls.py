@@ -3147,15 +3147,19 @@ def recharge(
 
 def _seffect_teleportation(world: World, mon: Monster, rng) -> List[Event]:
     """C: seffect_teleportation (src/read.c) -> scrolltele (src/
-    teleport.c).  The demo is single-level: the cursed / confused
-    "level teleport" and the blessed scroll's controlled (getpos)
-    destination both collapse to the plain random teleport on the
-    walkable floor-tile set (rules.teleport_to_floor -- the same
-    dungeon tile check the demo's trap / monster placement uses).
+    teleport.c 848-915; Wave 204).
+
+    The hero reads the scroll: C's scrolltele (the noteleport refusal,
+    the disorientation lottery, then safe_teleds).  A monster reader
+    (no C caller) keeps the plain random teleport applier.
 
     SKIP: read.c 2015-2033 -- needs level-system -- the confused / cursed level_tele() arm (the demo is single-level)
-    SKIP: teleport.c 848-915 -- needs scroll-discovery -- scrolltele's learnscroll disclosure half (the port rides rules.teleport_to_floor)
+    SKIP: read.c 2026-2033 -- needs getpos -- the blessed scroll's controlled destination (scrolltele's getpos prompt)
     """
+    from .teleport import scrolltele  # local import: cycle
+
+    if mon.is_hero:
+        return scrolltele(world, rng, None)
     return teleport_to_floor(world, mon.id, rng)
 
 

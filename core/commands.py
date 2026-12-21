@@ -414,6 +414,17 @@ class ContainerCommand:
     put_id: Optional[str] = None
 
 
+@dataclass(frozen=True)
+class TeleportCommand:
+    """The '#teleport' command (C: ^T -> dotele, src/teleport.c
+    1033-1162; Wave 204).
+
+    No argument: C's dotele reads the square under the hero (a
+    teleportation trap) and the Teleportation intrinsic, then teleports
+    through safe_teleds.  The controlled-destination prompt is the
+    port's named skip (ui/ has no getpos)."""
+
+
 Command = Union[
     MoveCommand,
     WaitCommand,
@@ -446,4 +457,5 @@ Command = Union[
     ContainerCommand,
     LookCommand,
     RideCommand,
+    TeleportCommand,
 ]

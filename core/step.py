@@ -38,6 +38,7 @@ from .commands import (
     TakeOffAllCommand,
     TakeOffCommand,
     TalkCommand,
+    TeleportCommand,
     ThrowCommand,
     TwoWeaponCommand,
     WearCommand,
@@ -46,6 +47,7 @@ from .commands import (
 )
 from .detect import autosearch, dosearch
 from .ball import drag_ball, move_bc, punished
+from .teleport import dotele
 from .doors import close_door, open_door
 from .drop import doddrop
 from .energy import tick_energy
@@ -286,6 +288,9 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             # C: '#ride' -> doride (src/steed.c 177-193) -- mount the
             # adjacent monster, or dismount when already riding
             events += doride(world, cmd.dx, cmd.dy, rng)
+        elif isinstance(cmd, TeleportCommand):
+            # C: '#teleport' -> dotele (src/teleport.c 1033-1162)
+            events += dotele(world, rng)
         elif isinstance(cmd, KickCommand):
             # C: '#kick' -> dokick (src/dokick.c; PLAN-KICK.md phase A)
             # -- the producer emits its DamageEvent intents (the

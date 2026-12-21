@@ -1068,8 +1068,10 @@ def fixup_special(world: World, map_: Map, rng: Any) -> None:
     for lreg in map_.lregions:
         if lreg.rtype in (4, 5):  # LR_TELE / LR_UPTELE
             map_.updest = lreg.inarea
+            map_.updest_nogo = lreg.delarea  # C's svu.updest nl* box
         elif lreg.rtype in (4, 6):  # LR_TELE / LR_DOWNTELE
             map_.dndest = lreg.inarea
+            map_.dndest_nogo = lreg.delarea  # C's svd.dndest nl* box (Wave 204)
     # C 643-646: place a dungeon branch if not placed above (phase 8)
     # C 648-696: the level-identity chain -- C's if / else if order.
     if dungeon.is_medusa_level(world):

@@ -104,6 +104,7 @@ from core.commands import (
     SwapCommand,
     TakeOffAllCommand,
     TalkCommand,
+    TeleportCommand,
     TwoWeaponCommand,
     WaitCommand,
 )
@@ -240,6 +241,9 @@ def command_for_key(key: str) -> Optional[Command]:
         # C: do_extcmd -> dotal, src/shk.c (the shopkeeper talk; the
         # lone `t` is C's throw key now)
         return TalkCommand()
+    if key == "#teleport":
+        # C: '^T' / '#teleport' -> dotele (src/teleport.c 1033-1162)
+        return TeleportCommand()
     if key == ">":
         return StairsCommand(up=False)
     if key == "<":

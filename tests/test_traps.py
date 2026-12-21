@@ -223,36 +223,26 @@ def test_sleeping_gas_puts_to_sleep():
     assert w.hero.sleeping == 25
 
 
-def test_teleport_trap_does_not_teleport_the_actor():
-    """C: a TELEP_TRAP has NO walk-onto trapeffect -- trap.c's
-    ``trapeffect_selector`` (2940-2996) has no arm for it, so the hero
-    simply steps on it (the old demo's "30% teleport underfoot" was the
-    port's invention; the fidelity rule re-grounded it).  What C DOES
-    do with the type is EXPLODE it when DESTROYED -- digging it up
-    (``dighole``, dig.c 918-921: ``explode(dig_x, dig_y, 0, 20 +
-    d(3, 6), TRAP_EXPLODE, EXPL_MAGICAL)`` then ``deltrap``) or a
-    cancellation zap (zap.c 3625).  The port keeps that blast as the
-    walk-onto trigger (the named stand-in for C's destruction trigger:
-    the hero standing on the square detonates it and the trap is
-    DELETED, C's deltrap).  The die is ``d(3, 6)`` -- the port's
-    ``roll(rng, 6, 3)`` draws randint per die, so the presets are
-    the presets are the die answers (SeqRng returns them as-is -- the
-    SporeRng 0-based trick does NOT apply here): 3 + 2 + 1 = 6 and the
-    damage is 20 + 6 = 26: the hero at 25 hp dies to it (the death line
-    rides apply_damage's tail; the caught-in line is C's 594-604
-    verbose arm -- the generic caller's olet is TRAP_EXPLODE, so it
-    always prints)."""
+def test_teleport_trap_teleports_the_hero():
+    """C: a TELEP_TRAP DOES have a walk-onto trapeffect -- trap.c's
+    ``trapeffect_selector`` has a TELEP_TRAP arm (2972-2973) ->
+    trapeffect_telep_trap (2072-2088) -> tele_trap (teleport.c
+    1491-1535) -> tele() -> safe_teleds(TELEDS_TELEPORT).
+
+    (Wave 204 re-grounded this: the pre-wave pin read the selector as
+    having no arm for the type and kept the port's magical blast stand-
+    in.  The C arm is there; the blast is C's *destruction* trigger
+    only -- dig.c 918-921.)
+
+    Draws: the 30% walk roll, then safe_teleds' ``rnd(COLNO-1)`` and
+    ``rn2(ROWNO)`` pair (the first random try is accepted on the
+    all-floor map: preset 2 + 1 = 3, preset 1 -> (3, 1))."""
     w = world_on_trap(TrapType.TELEPORTATION)
     ev = _drive(w, "player", SeqRng(3, 2, 1))
-    # the hero did NOT teleport (C has no walk-onto effect)
-    assert w.hero.pos == (6, 4)
-    # the blast: "Boom!" + the caught-in line, the full 26 damage
-    assert "Boom!" in texts(ev)
-    assert "You are caught in the explosion!" in texts(ev)
-    # the form-death rehumanized (decision 6): alive at 1 hp.
-    assert w.hero.alive and w.hero.hp == 1  # 25 - 26 -> 1
-    # C's deltrap: the trap is GONE, not merely triggered
-    assert "trap_0" not in w.traps
+    assert w.hero.pos == (3, 1)
+    assert "You materialize in a different location!" in texts(ev)
+    # C's tele_trap leaves an ordinary trap in place
+    assert "trap_0" in w.traps
 
 
 def test_magical_trap_hero_triggers_the_blast():
@@ -554,7 +544,7 @@ def test_magical_trap_monster_trigger_hero_unharmed():
         make_world(
             hero=make_hero(pos=(2, 2)),
             monsters=[goblin],
-            traps=[make_trap(TrapType.MAGIC_PORTAL, pos=(6, 4))],
+            traps=[make_trap(TrapType.ANTI_MAGIC, pos=(6, 4))],
         )
     )
     ev = _drive(w, "goblin_0", SeqRng(3, 2, 1))
@@ -595,7 +585,7 @@ def test_magical_trap_magic_resistor_takes_no_damage():
             # pinned (PLAN-POLYMORPH.md).
             hero=make_hero_poly(hp=25, pos=(6, 3)),
             monsters=[dragon],
-            traps=[make_trap(TrapType.TELEPORTATION, pos=(6, 4))],
+            traps=[make_trap(TrapType.ANTI_MAGIC, pos=(6, 4))],
         )
     )
     ev = _drive(w, "gray dragon_0", SeqRng(3, 2, 1))

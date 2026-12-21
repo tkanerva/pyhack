@@ -1046,20 +1046,18 @@ def test_remove_curse_cursed_scroll_disintegrates():
 
 def test_teleportation_moves_the_hero():
     """An uncursed, unconfused scroll goes to ``scrolltele`` ->
-    ``safe_teleds(TELEDS_TELEPORT)`` (teleport.c 848-915, 716-770): a
-    random ``teleok`` square (goodpos for the hero's own species and no
-    trap), never the square he is standing on.
+    ``safe_teleds(TELEDS_TELEPORT)`` (teleport.c 848-915, 716-770).
 
-    C's message is teleds' ``You("materialize in a different
-    location!")`` (545-547); the port's line says "teleported".  The
-    port picks the destination with one ``choice`` over the walkable
-    floor, so the preset is the coordinate pair.
+    Wave 204 re-grounded the draws: safe_teleds' first try is
+    ``rnd(COLNO - 1)`` then ``rn2(ROWNO)`` (presets 2 -> x = 3, 1 ->
+    y = 1 on the 12x8 all-floor map), accepted by teleok, and teleds
+    prints C's "You materialize in a different location!" (545-547).
     """
     w = make_world()  # 12x8 all-floor, hero (6,4)
     scr = add_scroll(w, make_scroll(ScrollType.TELEPORTATION))
-    ev = read(w, scr, SeqRng((3, 2)))
-    assert w.hero.pos == (3, 2)
-    assert any("teleported" in t for t in texts(ev))
+    ev = read(w, scr, SeqRng(2, 1))
+    assert w.hero.pos == (3, 1)
+    assert "You materialize in a different location!" in texts(ev)
     assert scr not in w.hero.inventory
 
 
@@ -1255,8 +1253,8 @@ def test_step_wires_read_command():
     world registry once ``useup`` has run."""
     w = make_world()
     scr = add_scroll(w, make_scroll(ScrollType.TELEPORTATION))
-    ev = step(w, ReadCommand(scr.id), SeqRng((3, 2)))
-    assert w.hero.pos == (3, 2)
+    ev = step(w, ReadCommand(scr.id), SeqRng(2, 1))
+    assert w.hero.pos == (3, 1)
     assert scr not in w.hero.inventory
     assert w.items.get(scr.id) is None
     assert w.turn == 1

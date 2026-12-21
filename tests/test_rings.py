@@ -102,7 +102,7 @@ import itertools
 import random
 
 from core import TakeOffCommand, WaitCommand, WearCommand, step
-from core.events import DamageEvent, DiscoveryEvent, MessageEvent, StatusEvent
+from core.events import DamageEvent, DiscoveryEvent, MessageEvent
 from core.monst import MONS, PM_GOBLIN
 from core.o_init import typename
 from core.objects import (
@@ -812,10 +812,16 @@ def test_teleport_tick():
     w = make_world()
     hero = w.hero
     _add(w, hero, _ring(ObjType.RIN_TELEPORTATION, owornmask=W_RINGL))
-    ev = tick_rings(w, "player", SeqRng(1, (9, 6)))
-    assert hero.pos == (9, 6)
-    assert any(isinstance(e, StatusEvent) and e.effect == "teleport" for e in ev)
-    assert any(isinstance(e, MessageEvent) and "teleported" in e.text for e in ev)
+    # Wave 204: teleport_to_floor is C's tele() now (scrolltele ->
+    # safe_teleds): the draws after the 1-in-85 roll are safe_teleds'
+    # rnd(COLNO - 1) and rn2(ROWNO) pair -- presets 2 and 3 land (3, 3).
+    ev = tick_rings(w, "player", SeqRng(1, 2, 3))
+    assert hero.pos == (3, 3)
+    assert any(
+        isinstance(e, MessageEvent)
+        and e.text == "You materialize in a different location!"
+        for e in ev
+    )
     # a miss (C: !rn2(85) failing) -> no move, no event
     w2 = make_world()
     h2 = w2.hero

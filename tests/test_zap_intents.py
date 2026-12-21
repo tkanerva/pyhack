@@ -17,7 +17,7 @@ the appliers in ``core/rules.py`` are exercised end to end.
 """
 
 from core import Direction
-from core.events import MessageEvent, StatusEvent, TeleportEvent
+from core.events import MessageEvent, TeleportEvent
 from core.mondata import M_SEEN_FIRE, m_seenres
 from core.objects_defs import Prop
 from core.rules import run_effects
@@ -76,9 +76,7 @@ def test_polymorph_wand_renames_the_target():
     assert w.actors[mon.id].mnum != mon.mnum or any(
         "turns into" in e.text for e in ev if isinstance(e, MessageEvent)
     ), [e for e in ev if isinstance(e, MessageEvent)]
-    assert any(
-        "turns into" in e.text for e in ev if isinstance(e, MessageEvent)
-    )
+    assert any("turns into" in e.text for e in ev if isinstance(e, MessageEvent))
 
 
 def test_polymorph_refusal_on_a_placeholder():
@@ -137,10 +135,11 @@ def test_teleport_wand_moves_the_target_once():
     destination is the preset tile (3, 3)."""
     mon = make_monster(pos=(8, 4))
     w = _wand_world(WandType.TELEPORTATION, monsters=[mon])
-    # draws: the reduced walk's range, then teleport_to_floor's
-    # destination choice (the preset returned VERBATIM)
-    use_wand(w, "player", WandType.TELEPORTATION, Direction.E, SeqRng(4, (3, 3)))
-    assert w.actors[mon.id].pos == (3, 3)  # moved exactly once
+    # Wave 204: u_teleport_mon -> rloc -- the reduced walk's range, then
+    # rloc's rnd(COLNO - 1) / rn2(ROWNO) pair (presets 2, 1 -> (3, 1)).
+    # A second move would spend a second pair (the SeqRng tripwire).
+    use_wand(w, "player", WandType.TELEPORTATION, Direction.E, SeqRng(4, 2, 1))
+    assert w.actors[mon.id].pos == (3, 1)  # moved exactly once
 
 
 # ------------------------------------------------------------
@@ -202,26 +201,21 @@ def test_zhitu_fire_arm_teaches_a_seeing_monster():
 
 def test_teleport_intent_moves_once_at_the_applier():
     """The applier-level pin of the single-move rule: a driven
-    ``TeleportEvent`` moves the target once and the driver's stream
-    carries the teleport StatusEvent exactly once (the old double-apply
-    emitted the move + line twice)."""
+    ``TeleportEvent`` moves the target once (C: u_teleport_mon -> rloc;
+    Wave 204 -- the pre-wave applier was the port's floor-tile pick, and
+    the old double-apply moved the target twice)."""
     mon = make_monster(pos=(8, 4))
     w = make_world(monsters=[mon])
 
     class _DestRng:
-        """An rng whose ``choice`` always answers the pinned tile (the
-        ``teleport_to_floor`` destination draw)."""
-
-        def choice(self, seq):
-            return (3, 3)
+        """An rng answering rloc's rnd(COLNO - 1) / rn2(ROWNO) pair
+        with 0 (x = 0 + 1 = 1, y = 0 -> the pinned tile (1, 0))."""
 
         def randint(self, a, b):
-            return a
+            return 0
 
     def _gen():
         yield [TeleportEvent(target=mon.id, rng=_DestRng())]
 
     _value, ev = run_effects(w, _gen(), SeqRng())
-    assert w.actors[mon.id].pos == (3, 3)
-    statuses = [e for e in ev if isinstance(e, StatusEvent) and e.effect == "teleport"]
-    assert len(statuses) == 1
+    assert w.actors[mon.id].pos == (1, 0)

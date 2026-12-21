@@ -520,21 +520,22 @@ def apply_hallucination(world: World, target_id: str, duration: int) -> List[Eve
 
 
 def teleport_to_floor(world: World, target_id: str, rng) -> List[Event]:
-    """Teleport to a random floor tile.  Always in bounds and on floor
-    (the old trap.py teleported to a hard-coded 80x22 area regardless of
-    the actual map size)."""
+    """The teleport applier: C's tele() for the hero and u_teleport_mon
+    for a monster.
+
+    The hero's random teleport is teleport.scrolltele -> safe_teleds
+    (teleport.c 848-915 / 716-770); a monster's is u_teleport_mon
+    (teleport.c 2261-2292, the rloc walk).  The two used to be the
+    port's one "pick a random floor tile" stand-in (Wave 204 re-grounds
+    them to C)."""
+    from . import teleport as _teleport  # local import: cycle
+
     t = world.actors[target_id]
-    options = [p for p in world.map.floor_tiles() if p != t.pos]
-    if not options:
-        text = "Nothing happens." if t.is_hero else f"Nothing happens to {t.name}."
-        return [MessageEvent(text)]
-    t.pos = rng.choice(options)
-    events: List[Event] = [StatusEvent(target_id, "teleport", 0)]
-    events.append(
-        MessageEvent(
-            "✨ You are teleported." if t.is_hero else f"✨ {t.name} is teleported."
-        )
-    )
+    if t.is_hero:
+        return _teleport.tele(world, rng)
+    ok, events = _teleport.u_teleport_mon(world, t, True, rng)
+    if not ok and not events:
+        return [MessageEvent("Nothing happens.")]
     return events
 
 

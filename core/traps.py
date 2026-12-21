@@ -219,7 +219,64 @@ def _sleeping_gas_effect(
 def _teleport_effect(
     world: World, trap: Trap, actor_id: str, rng
 ) -> Generator[List[Event], List[Event], None]:
-    yield [StatusEvent(actor_id, "teleport", 0)]
+    """C: trap.c#trapeffect_telep_trap (2072-2088) -- the walk-onto
+    teleportation trap (Wave 204).
+
+    The hero arm: teleport.tele_trap (the "wrenching sensation"
+    refusal, then the random teleport).  The monster arm:
+    teleport.mtele_trap (C's mtele_trap; the port has no trap->teledest
+    / trap->once -- the named skips there).
+
+    (Before Wave 204 this was the demo's StatusEvent("teleport") --
+    the port's magical-trap-blast stand-in; C's trapeffect_selector
+    DOES have a TELEP_TRAP arm (trap.c 2972-2973), so the trap now
+    answers with the C effect.)"""
+    from .teleport import mtele_trap, tele_trap  # local import: cycle
+
+    a = world.actors[actor_id]
+    if a.is_hero:
+        yield list(tele_trap(world, trap, rng))
+    else:
+        from .vision import can_see  # local import: the vision edge
+
+        yield list(mtele_trap(world, a, trap, can_see(world, a.pos), rng))
+
+
+def _level_teleporter_effect(
+    world: World, trap: Trap, actor_id: str, rng
+) -> Generator[List[Event], List[Event], None]:
+    """C: trap.c#trapeffect_level_telep (2090-2106) -- the walk-onto
+    level teleporter (Wave 204).
+
+    The hero arm: teleport.level_tele_trap (the step line, the trap's
+    destruction, level_tele, the confusion tail).  The monster arm is
+    C's mlevel_tele_trap -- the monster level-change through the
+    migration machinery the port has not got.
+
+    SKIP: teleport.c 2004-2098 -- needs migration -- mlevel_tele_trap (the monster level teleport: migrate_to_level / MIGR_RANDOM)
+    """
+    from .teleport import level_tele_trap  # local import: cycle
+
+    a = world.actors[actor_id]
+    if a.is_hero:
+        yield list(level_tele_trap(world, trap, rng))
+
+
+def _magic_portal_effect(
+    world: World, trap: Trap, actor_id: str, rng
+) -> Generator[List[Event], List[Event], None]:
+    """C: trap.c#trapeffect_magic_portal (2712-2725) -- the walk-onto
+    magic portal (Wave 204).
+
+    The hero arm: teleport.domagicportal (the "You activated a magic
+    portal!" line, the 3-turn stun and the jump to the portal's dst).
+    The monster arm is the same mlevel_tele_trap (a named skip -- see
+    _level_teleporter_effect)."""
+    from .teleport import domagicportal  # local import: cycle
+
+    a = world.actors[actor_id]
+    if a.is_hero:
+        yield list(domagicportal(world, trap, rng))
 
 
 def _poly_trap_effect(
@@ -364,6 +421,15 @@ MAGICAL_TRAP_TYPES = frozenset(
     }
 )
 
+# The magical traps the port's WALK-ONTO trigger still answers with
+# the dighole blast (the destruction-trigger stand-in): C's
+# is_magical_trap set minus the three teleport types whose
+# trapeffect_selector arms landed in Wave 204 (their TRAP_EFFECTS rows
+# are now the C effects).
+WALK_BLAST_TRAPS = MAGICAL_TRAP_TYPES - frozenset(
+    {TrapType.TELEPORTATION, TrapType.LEVEL_TELEPORTER, TrapType.MAGIC_PORTAL}
+)
+
 # C: the ttyp bit space (mon_knows_traps / mon_learns_traps' `1 <<
 # (ttyp - 1)`): the port's TrapType members in C's trap.h order, 1-based.
 # Lives HERE (not in monmove) so the trap writers (mons_see_trap /
@@ -436,15 +502,14 @@ def trapname(trap_type: TrapType) -> str:
 
 TRAP_EFFECTS: "dict[TrapType, TrapEffect]" = {
     TrapType.PIT: _pit_effect,
-    # C's magical traps have NO trapeffect_* entry (trap.c's
-    # trapeffect_selector has no arm for them) -- their explosion is
-    # the destruction path's (dighole, dig.c 918-921); the port
-    # answers the walk-onto trigger with the same blast (the
-    # check_traps MAGICAL_TRAP_TYPES arm), so the registry entry IS
-    # that caller.
-    TrapType.TELEPORTATION: _explode_generic,
-    TrapType.LEVEL_TELEPORTER: _explode_generic,
-    TrapType.MAGIC_PORTAL: _explode_generic,
+    # Wave 204: the three teleport traps answer their own
+    # trapeffect_selector arms (trap.c 2968-2973: trapeffect_telep_trap
+    # / trapeffect_level_telep / trapeffect_magic_portal).  ANTI_MAGIC
+    # keeps the port's blast stand-in (C's trapeffect_anti_magic is
+    # a named skip); the blasted-on-walk set is WALK_BLAST_TRAPS.
+    TrapType.TELEPORTATION: _teleport_effect,
+    TrapType.LEVEL_TELEPORTER: _level_teleporter_effect,
+    TrapType.MAGIC_PORTAL: _magic_portal_effect,
     TrapType.ANTI_MAGIC: _explode_generic,
     TrapType.SPIKED_PIT: _spiked_pit_effect,
     TrapType.FIRE_TRAP: _fire_trap_effect,
@@ -515,7 +580,7 @@ def _trigger_trap(
     Yields intent batches: the ``TrapTriggeredEvent`` (the triggered
     flag), the ``TrapKnowledgeEvent`` (the two writers) and whatever
     the registry effect yields."""
-    if trap.trap_type in MAGICAL_TRAP_TYPES:
+    if trap.trap_type in WALK_BLAST_TRAPS:
         # C: dighole's magical-trap arm -- the blast, then deltrap.
         # (``check_traps`` answers the magical types BEFORE this
         # helper, so the arm is the ``mintrap`` head's; the head
@@ -572,7 +637,7 @@ def check_traps(
             continue
         if trap.pos != actor.pos or trap.triggered or trap.disarmed:
             continue
-        if trap.trap_type in MAGICAL_TRAP_TYPES:
+        if trap.trap_type in WALK_BLAST_TRAPS:
             # C: dighole's magical-trap arm -- the blast, then deltrap.
             # BEFORE the 30% roll (the wave-59 order: a magical trap
             # explodes on the walk with NO roll die -- the pinned draw

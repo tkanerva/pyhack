@@ -228,7 +228,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     shop-object shop-replace shop-resident shop-room-tracking shop-sellobj shop-shipobj
     shopkeeper-catch shortsighted silver-haters sink sleep-duration slime
     sling snuff-candle sokoban sound sound-effect sound-effects
-    special-levels special-rooms special-stock speed-system spell-skill splitting
+    special-levels special-rooms special-stock speed-system spell-skill spells splitting
     spot-effects
     stamina stashed-gold statue-trap steed stoning strategy
     stun summoning swallow swallowed-hero swallowed-monster telekinesis
