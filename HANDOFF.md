@@ -14,6 +14,33 @@ still bind.
 ## 2. Status
 
 
+**Wave 203 (THE BALL & CHAIN -- `core/ball.py`, the ball.c port +
+the punish / unpunish / drag / drop wiring): LANDED.**  `core/ball.py`
+(NEW): the ball.c functions -- `ballrelease` 23-39, `ballfall` 43-67,
+`placebc_core` 120-144, `unplacebc_core` 147-177, `check_restriction`
+180-189, `placebc` 193-209, `unplacebc` 212-219,
+`unplacebc_and_covet_placebc` 222-233, `lift_covet_and_placebc`
+236-254, `bc_order` 354-371, `set_bc` 380-424, `move_bc` 437-556,
+`drag_ball` 560-874, `drop_ball` 886-966, `litter` 970-988, `drag_down`
+991-1036 and `bc_sanity_check` 1039-1107 -- plus `punished` /
+`current_ball` / `current_chain` (C's two globals) and the BC_* /
+BCPOS_* / OVERRIDE_RESTRICTION constants.  State: `You.uball` /
+`You.uchain` (ids), `You.bc_order` / `bc_felt` / `bglyph` / `cglyph`
+(YOU_FIELDS + conftest) and `World.bcrestriction`.  THE WHERE-STATE
+CHANGE: `punish` now puts the pair on the FLOOR under the hero (C's
+placebc) instead of in the pack -- `Punished` is `you(hero).uball is
+not None` (C's ``uball != 0``), the W_BALL / W_CHAIN bits still mark
+the slots; three tests/test_scroll.py pins re-grounded (C wins).
+Wiring: `core.scrolls.punish` rewrite + `unpunish` (read.c 3066-3078)
+into `_seffect_remove_curse`; `core.step._do_move`'s `drag_ball` /
+`move_bc(0, ...)` (hack.c 2860-2864 / 2976-2977); `core.stairs.goto_level`'s
+`unplacebc` / `placebc` (do.c 1624 / 1820-1821); `core.drop.dropz`'s
+`drop_ball` (do.c 833-834).  `tests/test_ball.py`: 31 pins; 2
+mutations, both CAUGHT.  Ledger: 15 rows OPENED, 1 new token
+(`spot-effects`); the punish rows narrowed to `punishment-ball` and the
+unpunish rows to `utrap-type` -> rows 1761 -> 1776, tokens 427 -> 428.
+Suite: 4279 -> 4310 green + 64 skipped; mypy clean over 380 files.
+
 **Wave 202 (THE RIDING SYSTEM -- `core/steed.py`, the steed.c port +
 the #ride command + the step wiring): LANDED.**  `core/steed.py` (NEW):
 the 15 steed.c functions -- `rider_cant_reach` 16-20, `can_saddle`
@@ -32,39 +59,6 @@ Wiring: `core.commands.RideCommand` + `core.step`'s dispatch arm
 STRENGTHENED pin (giant spider / long worm), then caught; the second
 caught.  Ledger: 18 rows OPENED (all standing tokens) -> rows 1743 ->
 1761, tokens 427.  Suite: 4236 -> 4279 green + 64 skipped.
-
-**Wave 201 (THE LONG-WORM SYSTEM -- `core/worm.py`, the worm.c port +
-the monmove / makemon / rules wiring): LANDED.**  `core/worm.py`
-(NEW): the 28 worm.c functions -- `get_wormno` 95-106, `initworm`
-119-137, `toss_wsegs` 145-167, `_shrink_worm` 174-186, `worm_move`
-195-278 (the grow clock + the segment-count `whplimit` HP model),
-`worm_nomove` 287-297, `wormgone` 307-332, `wormhitu` 343-362 (a
-GENERATOR over `mattacku`), `cutworm` 372-477 (the +10 blade roll, the
-split, `clone_mon`, the two message arms), `see_wsegs` 486-495,
-`detect_wsegs` 502-519 (documented STUB), `place_wsegs` 614-635,
-`remove_worm` 713-726, `place_worm_tail_randomly` 737-792, `size_wseg`
-/ `count_wsegs` 826-846, `_create_worm_tail` 851-875, `worm_known`
-882-893, `worm_cross` 897-942, `wseg_at` 945-965, the two
-`flip_worm_segs_*` 967-987, `redraw_worm` 989-998, plus
-`rnd_nextto_goodpos` (trap.c 4950-4975) and `worm_at` (the port's
-`m_at` of a tail square).  State: `Wseg` + `WormTail` + `World.worms`
-(the 32-slot registry) + `Monster.wormno` (MONSTER_FIELDS tripwire);
-`World.monster_at_lev` falls through to `worm_at`, so a tail square
-answers with the worm.  Wiring: `core.makemon.makemon`'s PM_LONG_WORM
-arm (makemon.c 1405-1409, `MM_NOTAIL` suppresses the tail) +
-`unmakemon`'s `wormgone`; `core.monmove.mmove`'s `wormno` goto
-not_special head (1771-1772), `worm_move` (2059-2060) and `worm_nomove`
-(2072-2073); `_mm_aggression`'s purple-worm-vs-shrieker pair (mon.c
-2445-2447, the first ALLOW_TM producer) + the mfndpos tame-defender
-gate (mon.c 2310-2314) + `ALLOW_TM` in `ALLOW_ALL`;
-`_mm_displacement`'s worm arm (mon.c 2472); `core.rules`'s death choke
-point (`wormgone`, C's m_detach 2791-2792); `core.step._monster_turn`'s
-`wormhitu` after the adjacent attack (C: monmove.c 974-977).
-`tests/test_worm.py`: 35 pins.  Ledger: 8 rows CLOSED / 5 OPENED (all
-standing tokens) -> rows 1746 -> 1743, tokens 427.  Suite: 4201 ->
-4236 green + 64 skipped.  Five level-gen pins re-grounded (C wins):
-`test_gehennom_orcus_asmodeus.py` x2, `test_gehennom_wizard.py` x2,
-`test_medusa_statues.py`'s medusa2 arm.
 
 **(Waves 198-199 -- `core/mcastu.py` and `core/were.py` -- are archived to
 `done/HANDOFF-status-198-199.md`; their CHANGES.md entries stand.)**
@@ -165,6 +159,34 @@ are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 203 (the ball & chain: core/ball.py + the punishment wiring)
+lessons**
+
+- **A module function whose name IS a `You` field trips the
+  bare-access scanner** (`bc_order` is `You.bc_order` AND
+  `core.ball.bc_order`): the scanner flags any `.bc_order` attribute
+  not on a `you(...)` call, so a test must import the function under a
+  local alias (`from core.ball import bc_order as pile_order`) and
+  never call it as `ball.bc_order(w)`.
+- **`dist2` / `distmin` take Pos tuples** -- `dist2((x, y), ballpos)`,
+  never the four-int C shape.
+- **C's `remove_object` leaves ox/oy readable after the unlink**; the
+  port's where-state IS `Item.pos`, so `_remove_object()` RETURNS the
+  old position (set_bc / move_bc / drop_ball read it back).
+- **`bc_order`'s pile walk is newest-first**: C's level.objects[x][y] is
+  a LIFO chain, the port's `World.items` is insertion-ordered, so the
+  walk is `reversed(list(world.items.values()))` -- the same convention
+  `core.display.object_at` reads the other way.
+- **`inv_weight` is `weight - weight_cap`**: an encumbrance pin needs
+  the pack ABOVE the cap (`2 * weight_cap` -> near_capacity 3), not at it.
+- **drag_ball's first gate is the CHAIN's distance** (`dist2(dest,
+  chain) <= 2` = "nothing moved"): a pin for the chain-only or the drag
+  branch must offset the chain first, else every step takes the no-move
+  arm (control 0, and the encumbrance refusal never fires).
+- **`drop_ball`'s fallback wants `u.dx` / `u.dy`** (the hero's last move
+  direction -- no port state): they are parameters; at (0, 0) the hero
+  stays put rather than being moved onto the ball's square.
 
 **Wave 202 (the riding system: core/steed.py + the #ride command)
 lessons**
@@ -470,325 +492,39 @@ the waves are DONE; read CHANGES.md for the per-wave detail).
   caught by the four-type pin.  Never write a direction-selected code
   from intuition -- read the C arm.
 
-**Tooling (this environment)**
+**Tooling notes (this environment, Waves 156-202) are archived to
+`done/HANDOFF-tooling.md`** -- READ IT before your first tool call:
+it is the field guide to the sandbox (the edit_file all-or-nothing
+rule, the pytest lag, the list_files non-recursion, the truncation
+limits, the mutation-check traps).
 
-- **`black` RE-WRAPS long lines**, so an exact-match edit prepared
-  before a black run can miss afterwards (Wave 196: a mutation
-  restore's `assert t.count(old) == 1` answered 0 because black had
-  split `loc_f = iswall if ... else iswall_or_stone` over three lines).
-  Re-read the region after black before an exact-match edit; the
-  count-assert is what turns the miss into a named failure instead of a
-  silent no-op.
-
-
-- **`mypy_check__run_python`'s `list_files(rel)` is NOT recursive** (it returns only the
-  top-level entries of the directory) and `os` / pathlib are disabled in the sandbox:
-  for a repo-wide "which files mention X" walk use `simplegrep__grep` (it takes a path
-  and returns line numbers), not a Python loop.
-- **A huge pytest `assert False, facts` message is cut from the HEAD**, not the tail
-  (the runner keeps the LAST ~8k chars): print the summary lines LAST, and keep a
-  recording-rng log SHORT (`log[:14]` + a count) -- a full draw log buries the facts.
-- **The flake8 tool is `mypy_check__run_pyflakes`** -- there is no `mypy_check__run_flake8` (a call to it answers "Unknown tool").  It takes `paths` (workspace-relative).
-- **`mypy_check__run_python`'s `write_text` is LIVE immediately**, even when a later line of the SAME script raises (a NameError at the trailing print still left the writes in place) -- re-read to confirm rather than re-running the write.
-- **`mypy_check__run_python` reads and writes workspace files**
-  (`read_text(rel)` / `write_text(rel, s)`, workspace-relative paths):
-  the cheapest way to do a LARGE block replacement in HANDOFF.md / a
-  docstring -- slice by `t.index(anchor)` and write back, no fragile
-  long `oldText`.  There is no top-level `write_text` TOOL (calling it
-  as a tool fails with `KeyError('write_text')`).
-- **A `filesystem__edit_file` miss whose "closest text" looks IDENTICAL is a
-  one-character transcription slip** (Wave 195: the file's
-  `core/mkmaze.makemaz` was in the oldText as `core.mkmaze.makemaz`).  For
-  HANDOFF / doc edits use `mypy_check__run_python` + `assert t.count(old) == 1`
-  + `t.replace(old, new, 1)` + `write_text`: the assert names the broken
-  edit before anything is written (a list of edits that fails writes
-  NOTHING, so nothing is half-applied).
-- **`filesystem__read_text_file` TRUNCATES at ~14k characters** (the
-  1400-line HANDOFF.md came back cut off, "This is all you will get"):
-  for a big file use `mypy_check__run_python`'s `read_text` + slice
-  (print `f"{i+1}: {line}"` for the range you need) -- Wave 188 did
-  that for HANDOFF §2-§5 and the C dat files.
-- **`mypy_check__run_pytest`'s `keyword=` is a pytest -k EXPRESSION**
-  (`keyword="quest_val or fill_levels"` works -- Wave 188 chained two
-  suites in one mutation run).
-- **`filesystem__edit_file` survives `\u2014` escapes** (a JSON edit
-  can carry an em dash as `\u2014`; the written text is the character).
-- `filesystem__edit_file`: the `dryRun` parameter PREVIEWS and writes
-  NOTHING -- a printed diff is not a write (Wave 169 lost two edits
-  that way: the diff looked applied and the file was unchanged; mypy
-  caught it).  Omit `dryRun` (or pass false) on every real edit, and
-  re-read the file when a later edit says "could not find exact
-  match".
-- **Never re-issue an identical query** (even after a non-empty result
-  you already saw); an empty grep result is a fact -- note the
-  port-side source that answers and MOVE ON.  Batch import probes into
-  one alternation grep.  Prefer whole-file `filesystem__read_text_file`
-  for port-side modules under ~700 lines.
-- `mypy_check__run_pytest`: omit `paths` (the runner sandbox root does
-  not match the workspace); select with `keyword=` (a SUBSTRING match
-  across the whole suite -- a throwaway diagnostic also matches, retire
-  it before the final run).  Always finish with the no-paths whole-suite
-  run (~15-20 s).  A long failure message is cut at the HEAD: the
-  runner shows the LAST ~8000 chars ("... showing the last 8000")
-  -- so put the facts you need LAST, or collect them into a small
-  scalar list and `assert not facts, str(facts)` (Wave 191 lost a
-  probe's terrain/monster lines that way).  Keyword runs ~2.5 s.
-- `mypy_check__run_pyflakes`: runs from the workspace root (no project
-  config), ignores E501 only -- pass the CHANGED files.  Pre-existing
-  E203 noise in `core/hacklib_inflection.py`, `core/isaac64.py`,
-  `core/vision.py`, `tests/test_breatha.py` -- do not "fix" (black
-  reverts).  It also catches F811 duplicate imports.
-- `mypy_check__run_black` REFORMATS the files it is given: run flake8
-  and the tests AFTER black.  Black formats a slice whose bound is a
-  CALL as `x[len(p) :]` -> flake8 E203 (only E501 is ignored) -- bind
-  the bound to a name first (`n = len(p)` then `x[n:]`).
-- `filesystem__edit_file`: exact match of the whole line(s) in oldText
-  (copy the tool's "closest text" echo verbatim when it misses); ONE
-  bad edit aborts the WHOLE list (nothing written -- re-send fixed);
-  edits apply in order; an EMPTY oldText inserts at the TOP; `\u2014`
-  escapes work; dryRun previews.  It misses on CASE / wrapping as
-  often as anything; oldText == newText is also a miss; a list mixing
-  two files fails wholesale.
-- `filesystem__read_file` cannot take `head` and `tail` together;
-  `filesystem__append_file` can leak tool markup -- avoid it (use
-  edit_file / write_file); end files with a newline (a `"\n"` append
-  strips it; black adds one).
-- **The pytest sandbox CANNOT see the NetHack clone** (`/work` is the
-  read-only workspace root inside the runner; `NetHack/` is not
-  mounted).  To measure dat-file data, COPY files into
-  `pyhack/tests/_dat_tmp/` and read relative to `__file__`; move them to
-  `.trash` when done.  A probe's assert message is truncated at the
-  HEAD -- print facts in order.
-- **The Monty sandbox's `rename_file` is BROKEN** (Wave 187): it raises
-  `NameError: name 'shutil' is not defined`.  Use the
-  `filesystem__move_file` tool for a whole directory (below), and
-  `read_text` / `write_text` (workspace-relative) to copy files in.
-- **`filesystem__move_file` moves a DIRECTORY too** (Wave 186): the
-  whole 83-file `tests/_dat_tmp/` goes to `.trash/_dat_tmp_wNNN/` in ONE
-  call (no 83 move calls, no leftover empty dir); restore it the same
-  way.  `filesystem__delete_file` refuses (no interactive confirmation).
-- The workspace the tools see is `/Users/topik/llm_workspace` (NOT
-  `/home/topi/...`); `simplegit__run_git_status` wants
-  `project_root="pyhack"`.  No shell-execution tool: `tools/list_skips.py`
-  cannot be run (the validator is `tests/test_skip_markers.py`,
-  `keyword=skip_marker`) and `nethack_index/tools/generate_index.py`
-  cannot be run (`INDEX.md` is stale).  No delete tool: move strays with
-  `filesystem__move_file` to `/Users/topik/llm_workspace/.trash`;
-  `filesystem__delete_directory` cannot get the interactive
-  confirmation, so an empty `tests/_dat_tmp/` dir is left behind
-  after the dat copies are moved (git ignores it; harmless).
-- `simplegrep__grep`: `max_matches` is a hard cap (pass an explicit
-  40 / 60 / 120); no multiline regex; matches inside `__pycache__/*.pyc`;
-  works on the C clone.  C macros live in `NetHack/include/*.h`, not
-  `src/`.
-- `rust__read_source_lines`: workspace-relative paths with
-  `context_before` / `context_after` up to 200 each (over 200 is an
-  ERROR, not a clamp).
-- `simplegit__run_git_log` can go stale right after a commit; trust
-  `.git/refs/heads/main` or `git show <sha>`.
-- **The pytest runner's file view can lag the workspace for minutes** (a
-  just-edited file executes as old bytecode; `inspect.getsource` lies --
-  only `dis.get_instructions` tells the truth).  Recipe: write the code,
-  verify with mypy / flake8, commit, then run the suite.  Wave 166 saw
-  it again: a freshly-added module ran as STALE bytecode (the registry
-  pin failed although the import list carried it) -- when a run
-  contradicts the tree, RE-RUN before debugging.
-- **The shape tripwires are load-bearing**: adding a field to `You`
-  fails `test_monster_shape.py`'s YOU_FIELDS pin and the bare-access
-  scan -- file it in BOTH that list and conftest's YOU_FIELDS.  Every
-  `.<FIELD>` of a You field must sit on a LITERAL `you(...)` call
-  (`you(mon).uedibility`, never an alias).  A new `Monster` field goes in
-  MONSTER_FIELDS.
-- **A `step()` test's rng stream is ORDER-FRAGILE** (per-turn upkeep +
-  monster-turn draws interleave with the command's own): use an
-  EVERY-DRAW stand-in + a CONTROL run, or a `TraceRng` that records
-  every `(a, b, value)`.  A leftover-preset tripwire is NOT a tripwire
-  -- the shape that bites is the DRAW-FREE stream.
-- **Flake8 is a test** (F821 caught a missing import).  Run it on every
-  changed file BEFORE trusting "the suite is green".
-- Counting markers without a shell: a THROWAWAY `tests/test_zz_tmp_*.py`
-  that imports `tools/list_skips.py` and `assert False` with the counts
-  in the message, then move it to `.trash`.
-- **Wave 174's probe lesson:** when a pin fails in a way that
-  contradicts the code you just read, suspect YOUR OWN ASSUMPTIONS
-  before the sandbox -- the Wave-174 round spent a dozen probe runs on
-  a `selection.negate()` that was never a flip (C's no-arg arm is a
-  whole-map `clear(1)`); the dis / bounds / map dumps were all
-  correct, the MODEL was wrong.  A probe that builds the world TWICE
-  in one test (the `_build` helper + a manual `Des`) compares two
-  DIFFERENT rng streams -- keep a probe to ONE build, and replay the
-  program's exact call sequence when you need its intermediate state
-  (a `des._dbg`-style hook on the module, removed before the commit).
-- **The Wave-175 row-index lesson:** counting table rows with a source
-  regex (a `\n    _name(` pattern) MISCOUNTS -- the Wave-175 round read the
-  helm-of-brilliance otyp as 97 (a regex over objects_data.py) and
-  built a whole "unresolvable id" workaround on it; the DIRECT walk of
-  `OBJECTS` answered 96 and the id resolved cleanly.  NEVER derive a
-  table index from a source regex -- walk the table at runtime.
-- **The pytest runner SWALLOWS `print()` output** (Wave 180): a probe
-  that `print`s its dump shows NOTHING in the runner's report -- the
-  working probe shape is `assert False, "\n".join(facts)` (the facts
-  ride the failure message).  One probe test per level (the runner
-  shows the FIRST failure only), keyword-run each.
-
-- **The sandbox's `list_files` / `read_text` read the WORKSPACE
-  ROOT, not the project (Wave 183):** `read_text("nethack_index/
-  symbols/dungeon.json")` works; `read_text("pyhack/...")` is the
-  project-relative form; `../nethack_index/...` is REFUSED ("path
-  outside project root").  The symbol index JSONs are `{"functions":
-  [{name, span, ...}]}` -- walk `d["functions"]` for a name -> span
-  lookup (the cheapest C-span source; grep line numbers are the JSON
-  line, not the C line).
-
-- **`filesystem__edit_file` MANGLED a fragment row TWICE in a row
-  (Wave 180):** an edit whose oldText / newText differ only in a
-  backslash-escape (`r"..."` prefixing) dropped the row's trailing
-  characters and a follow-up fix dropped the NEXT row's too.  When a
-  fragment row must change, do the whole `_MAP_ROWS` block through
-  `mypy_check__run_python` (slice by `t.index("_MAP_ROWS = (")`,
-  rewrite the rows, write back) and re-verify EVERY row's width +
-  byte-comparison against the `tests/_dat_tmp/` copy in the SAME
-  call.  The raw-string form (`r"..."`) is the W605 fix for a
-  backslash-in-fragment row (Tou-strt's `\`, Tou-loca's `\.`).
-
-- **A sandbox edit is live immediately** (Wave-175): the
-  "stale bytecode" lag did NOT reproduce -- an edited module ran its
-  new code on the next pytest run (verified with
-  `inspect.getsource`).  When a probe contradicts an edit, re-run
-  ONCE, then suspect the model (the Wave-174 rule), not the sandbox.
-
-- **A mutation-check RESTORE can silently fail (Wave 181):** a
-  two-edit restore call (restore edit A + apply mutation edit B) left
-  edit B APPLIED and edit A's restore LOOKED applied in the diff --
-  the next full-suite run showed the mutation's failures.  After
-  EVERY mutation restore, re-read the mutated line (`rust__read_source_lines`)
-  before trusting the restore; a failed restore shows up as a
-  full-suite failure that looks like a NEW bug.
-
-- **`filesystem__edit_file` aborts the WHOLE list on one bad edit
-  (re-confirmed Wave 181):** a multi-edit call where one oldText
-  missed wrote NOTHING (the tool's echo showed the closest text);
-  re-send with the echo's exact text.  The same call's earlier
-  edits are NOT applied -- re-check the file state after any miss.
-
-- **The topology's branch end1 / end2 placement runs AFTER the
-  placement walk (Wave 182):** C's `add_branch` is reached through
-  `init_dungeon_set_depth` (the depth computation's caller, dungeon.c
-  966), which runs after `init_dungeon_dungeons`' num_dunlevs roll and
-  after the placement walk -- the branch records' end1 / end2 are
-  complete before the depth computation and the fixup.  The port keeps
-  ONE pass (the module's step 5b); do NOT "fix" it by moving the
-  branch records earlier (the chainlevel reads would then see the
-  unplaced protos).
-
-- **A collision scan whose seed never collides is MASKED (Wave 182):**
-  `parent_dlevel`'s branch-collision do-while (dungeon.c 426-434)
-  survived dropping the whole scan -- the probe seed's branch bases
-  (Mines 3, Sokoban 7, Quest 13, Ludios 18, Gehennom 27, planes 1,
-  Vlad 9) never land on each other, so the scan's first pick is always
-  clean.  A boundary seed (two branches sharing a base) would catch
-  it; record the masked mutation, do not build a synthetic-collision
-  pin (the C data has no such case).
-
-- **A clamp on a field no data record exercises is MASKED (Wave 182):**
-  `_read_entry`'s positive clamp (C 952-953) survived -- every data
-  record's entry is either 0, negative, or within its depth.  Same
-  shape: the mutation is unobservable in the DATA, not in the code.
-
-- **The maze walkers' `flags = 0` half is unobservable (Wave 184):**
-  C's `walkfrom` / `mazewalk` write `levl[x][y].flags = 0` alongside
-  the typ; the port's `Tile` has NO generic `flags` field (C's rm.flags
-  is the altarmask / wall_info overload, split into `Tile.altarmask` /
-  `Tile.wallprop`), so the maze walkers carry the typ write only (the
-  named divergence at `core.mkmaze._write`).  C's `okay()` only admits
-  a move into a STONE square, so a carved square is never re-admitted
-  -- the IS_DOOR guard is belt-and-braces, NOT a loop terminator.
-- **`fill_empty_maze` reads the GLOBAL `gx.x_maze_max` / `gy.y_maze_max`
-  (decl.c 840/853: `(COLNO-1) & ~1` / `(ROWNO-1) & ~1`), NOT the des
-  frame's maze bounds (Wave 184):** `lspo_map`'s fragment placement does
-  NOT touch the globals, so on a small test map the frame's bounds make
-  `mapfact` huge and the stock loops run forever (the port's first draft
-  hung on exactly that).  The port reads `(map_.width - 1) & ~1` /
-  `(map_.height - 1) & ~1` -- the C truth.
-- **`maze1xy` on an all-STONE map ALWAYS gives up (Wave 184):** C's
-  `is_ok_location(x, y, DRY)` needs `space_pos(typ)` (typ > DOOR), and
-  STONE is NOT space_pos -- so a solid level's stock picker exhausts its
-  2000 tries and answers the LAST draw (an even square is possible).
-  A `maze1xy` pin must CARVE ROOM squares first (the real mazewalk
-  callers run on a carved level); a humidity=0 pin on a solid map tests
-  the give-up path, not the picker.
-- **A loose "corridor near the start" pin MASKS the mazewalk parity
-  bump (Wave 184):** walkfrom from an odd/odd start reaches only
-  odd/odd cells (2-square steps), so the parity-bump WRITE square
-  (odd/even, e.g. (35,8) for a west walk from (36,8)) is written ONLY
-  by the bump -- pin THAT square's terrain to catch the bump's
-  direction.  The first draft's `any(|rx-35|<=4 ...)` corridor pin
-  SURVIVED the x-bump direction flip.
-- **The `fill_empty_maze` threshold pin needs a seed ABOVE BOTH
-  thresholds (Wave 184):** the C gate is `mapcount > mapcountmax//10`
-  (140 on an 80x21 map); a `//2` mutation threshold is 702 -- a seed
-  between them (e.g. mapcount 644) survives the mutation.  Unmark a
-  region large enough to sit above BOTH (the port's pin unmarks y<=12,
-  mapcount 988).
-- **The topology is rng-parameterised, never a global (Wave 182):**
-  `init_dungeons(world, rng)` takes C's global seed as a parameter;
-  every draw (chance gates, num_dunlevs rolls, placement picks, the
-  branch walk) rides it in C's order.  The module docstring carries
-  the draw-order notes -- keep them when adding a draw.
-
-- **The demo / mklev worlds keep the linear behaviour on purpose
-  (Wave 182):** dnum 0 IS The Dungeons of Doom; `depth` /
-  `level_difficulty` reduce to `world.lev`; `world.uz` tracks
-  `world.lev` (goto_level keeps the pair in step).  A world that ran
-  `init_dungeons` reads the topology; a world that did not keeps the
-  old answer -- the two shapes coexist by design (`rules.
-  level_difficulty` delegates on `world.dungeons`).
-
-**Tooling notes (Wave 201):**
-
-- `mypy_check__run_python`'s `list_files(rel_dir)` returns BASENAMES
-  only (no paths) and the sandbox cannot run project code: use
-  `read_text("pyhack/<dir>/<name>.py")` for files and pytest for
-  anything that must EXECUTE the port.
-- The pytest tool truncates its report at ~8000 chars: to read a
-  measured value (the level-pin re-grounding workflow), write a scratch
-  `tests/test_zz_scratch.py` with ONE `assert False, repr(value)` per
-  test function and run it with `paths=` -- then move the file to
-  `/Users/topik/llm_workspace/.trash/` (there is no delete tool).
-- `filesystem__edit_file` is all-or-nothing: if one edit in the list
-  misses, NOTHING is written (re-read the closest lines the error
-  quotes and retry).
-- `simplegit__run_git_diff(project_root, path)` on one file is the cheap
-  way to count the ledger rows a wave closed (count the removed
-  `SKIP:` lines -- a row can sit in a docstring AND as a `# SKIP:`
-  comment, and both are counted by the scanner).
-- The full suite is ~30 s; run it before each commit, and remember the
-  `test_skip_markers.py` row/token pin is a manual edit in the same
-  commit (`rows=NNNN (pinned NNNN)`).
-
-## 5. Next steps
+- **Wave 203 note: never regex-rewrite a CALL's arguments** -- a
+  pattern like `\(X\[0\], X\[1\]\)` also eats the parentheses of a
+  real call (`chain_in_middle(oldchain[0], oldchain[1])` became
+  `chain_in_middleoldchain`); mypy caught it, but the structural
+  fixes belong in edit_file.
+- **Wave 203 note: `filesystem__edit_file`'s `dryRun: true`** shows the
+  exact diff before anything is written -- use it when an edit's
+  oldText is a big block.
 
 **THE GROUPS 3-8 QUEUE (Wave 200; the user's directive: work the
 PLAN-SKELETON groups 3-8 to C parity).**  Group 8's missing module
 (Wave 198: `core/mcastu.py`), group 6's `core/were.py` (Wave 199),
 group 7's `core/minion.py` (Wave 200), group 6's `core/worm.py`
-(Wave 201) and group 7's `core/steed.py` (Wave 202) are DONE; the rest
-of the group-by-group PLAN-SKELETON gap list, cheapest-first:
+(Wave 201), group 7's `core/steed.py` (Wave 202) and group 5's
+`core/ball.py` (Wave 203) are DONE; the rest of the group-by-group
+PLAN-SKELETON gap list, cheapest-first:
 
-1. **Group 5 -- `ball.c` (21 fn) + `explode.c` residue**: the
-   punishment ball / chain (`needs ball-chain` / `punishment-ball`);
-   `explode_fire` / `explode_monster` / `mon_explodes` already live in
-   `core/scrolls.py`.
-2. **Group 4 -- the hero teleport half of `teleport.c`** (`tele` /
+1. **Group 4 -- the hero teleport half of `teleport.c`** (`tele` /
    `dotele` / `level_tele`; `core/teleport.py` is the monster
    `rloc` / `mnexto` subset) and `core/getpos.py` (22 fn -- the
    coordinate prompt; many `needs getpos` rows).
-3. **Group 3 -- `core/attrib.py` (34 fn) / `u_init.c` (17) /
+2. **Group 3 -- `core/attrib.py` (34 fn) / `u_init.c` (17) /
    `botl.c` (77)**: the attribute-exercise system (23 `needs
-   exercise` rows + the `needs attrib` rows from Waves 198-201);
+   exercise` rows + the `needs attrib` rows from Waves 198-203);
    `experience.newhp` is already there.  `botl.c` is the status-line
    data model (the console draws it today).
-4. **The deferred mcastu arms** (core/mcastu.py's own ledger rows):
+3. **The deferred mcastu arms** (core/mcastu.py's own ledger rows):
    `mcast_insects` (`needs monster-spawn`), `mcast_weaken_you`
    (`needs attrib`), `mcast_disappear` / the message arms (`needs
    invisibility`), `mcast_summon_mons` (`needs summoning` -- NOTE:
@@ -797,6 +533,40 @@ of the group-by-group PLAN-SKELETON gap list, cheapest-first:
    `aggravate` / `rndcurse` arms, and the `flashburn` /
    `destroy_items` / `mon_spell_hits_spot` tails (`needs
    item-destruction`).
+
+**Wave 203 left these ball & chain follow-ups** (cheap; the ball-chain
+machinery now exists):
+
+- the `needs punishment-ball` rows: `punish`'s `reuse_ball` arm
+  (read.c 3023-3024 / 3043's dropy -- no caller passes a ball yet) and
+  the `u.uswallow` deferral (read.c 3057);
+- the `needs utrap-type` row: `seffect_remove_curse`'s buried-ball
+  clasp tail (read.c 1601-1604, `buried_ball_to_freedom`);
+- the `ball-chain` row still standing: litroom's Punished arms
+  (read.c 2578-2617 -- the two `move_bc` calls are now available;
+  the rogue-level loop / Sunsword spot-light half is the other half);
+- `drop_ball`'s trap arms (ball.c 900-931) and the jerk-back hit
+  (794-829, `needs hmon` / `region`): the `hmon(victim, uball,
+  HMON_DRAGGED, dieroll)` call needs the extra-argument `hmon` the
+  port's `uhitm` does not expose;
+- `drag_ball`'s `cause_delay` `nomul(-2)` (hack.c 2984-2987) and the
+  "cannot drag" `nomul(0)` (ball.c 784-785): both wait on the
+  `movement-multipliers` token;
+- `ballfall` / `drag_down` / `drop_ball`'s `Maybe_Half_Phys` and
+  `drag_down`'s two `exercise(A_STR, FALSE)` calls: the `half-damage`
+  and `exercise` tokens (the exercise half lands with group 3's
+  `core/attrib.py`);
+- the swallowed / hiding arms of `placebc_core`, `unplacebc_core`,
+  `set_bc` and `move_bc` (`needs swallow` / `needs hiding`);
+- `drop_ball`'s `spoteffects(TRUE)` and `in_out_region` gates (the
+  `spot-effects` / `region` tokens) and the `drop_ball` caller in
+  `dothrow.c 1896` (throwing the ball -- the throw wave's hook);
+- `drag_down` / `ballfall`'s C callers are the FALLING arms of do.c's
+  `goto_level` (1787-1817): the port's `goto_level` still prints only
+  the plain "You descend the stairs." line, so both functions are
+  pinned but not yet called from the stairs path;
+- the hero-teleport half of `teleport.c` (group 4's next item) will
+  want `drag_ball` + `unplacebc`/`placebc` (teleport.c 467-528).
 
 **Wave 202 left these steed follow-ups** (cheap; the `needs steed`
 ledger rows are now UNBLOCKED -- the state exists):
@@ -949,10 +719,10 @@ in the signature).
   ARCHITECTURE.md's "Definition of done for a wave";
 - `nethack_index/INDEX.md` is regenerated when the wave changed the
   pyhack tree (still open -- see §4's tooling note);
-- this file is ~950 lines: Wave 197 archived the Waves 187-195 lesson
+- this file is ~720 lines: Wave 197 archived the Waves 187-195 lesson
   blocks to `done/HANDOFF-lessons-187-195.md`; Wave 201's compaction
   archived the Quest's (Waves 168-181, 185, 186) to
   `done/HANDOFF-lessons-quest.md`; Wave 202's archived the Waves
   156-167 level-program block to
-  `done/HANDOFF-lessons-levels-156-167.md`.  The next compaction
-  candidate is the tooling block (§4).
+  `done/HANDOFF-lessons-levels-156-167.md`; Wave 203's archived the
+  TOOLING block to `done/HANDOFF-tooling.md` (read it first).

@@ -5,6 +5,102 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 203: the ball & chain -- `core/ball.py` (the ball.c port) + the punishment wiring (4310 green + 64 skipped)
+
+**Why:** PLAN-SKELETON.md's group 5 ("Combat") still had no `ball`
+module: the punishment ball & chain -- `uball` / `uchain` were
+unrepresentable, and the 8 `ball-chain` ledger rows waited on the
+module (punish's `placebc`, `unpunish`, the litroom arms, the drag).
+This wave ports ball.c whole (17 live functions), adds the state, and
+wires the four C call paths the port has a home for (the hero step's
+drag, the level change's unplace / place, the dropped ball, the
+scroll's punish / unpunish).
+
+**What landed:**
+
+- **`core/ball.py` (NEW)** -- the ball.c functions: `ballrelease`
+  (23-39), `ballfall` (43-67), `placebc_core` (120-144),
+  `unplacebc_core` (147-177), `check_restriction` (180-189), `placebc`
+  (193-209), `unplacebc` (212-219), `unplacebc_and_covet_placebc`
+  (222-233), `lift_covet_and_placebc` (236-254), `bc_order` (354-371),
+  `set_bc` (380-424), `move_bc` (437-556), `drag_ball` (560-874),
+  `drop_ball` (886-966), `litter` (970-988), `drag_down` (991-1036)
+  and `bc_sanity_check` (1039-1107), plus `punished` / `current_ball` /
+  `current_chain` (C's globals) and the `BC_BALL` / `BC_CHAIN` /
+  `BCPOS_*` / `OVERRIDE_RESTRICTION` constants.  C's `#ifdef
+  BREADCRUMBS` wrappers (258-347) are a debug tracing variant of the
+  same four entry points -- not ported (the shipping build has the
+  macro undefined).
+- **State (`core/types.py`)**: `You.uball` / `You.uchain` (C's two
+  GLOBALS: object ids -- `Punished` is `uball != 0`), `You.bc_order`,
+  `You.bc_felt`, `You.bglyph`, `You.cglyph` and `World.bcrestriction`
+  (C's file static); the six `You` fields filed in
+  `tests/test_monster_shape.py`'s YOU_FIELDS + `conftest.py`'s list.
+- **The where-state change**: `punish` (core/scrolls.py) no longer keeps
+  the ball and chain in the pack -- C puts them on the FLOOR under the
+  hero (placebc), and now so does the port (Item.pos set, the W_CHAIN /
+  W_BALL bits still marking the slots, the ids in `You`).  Three
+  `tests/test_scroll.py` pins were re-grounded (C wins): the punished
+  state reads `ball.current_chain(w)` / `current_ball(w)` instead of the
+  W_* slot scan (`worn.which_armor` walks the pack).
+- **`core/scrolls.py`**: `punish` rewritten to C's order (setworn the
+  chain then the ball, record the ids, `placebc`, `set_bc(1)` when
+  blind); `unpunish` (read.c 3066-3078) ported + wired into
+  `_seffect_remove_curse` (read.c 1599-1600).
+- **Wiring**: `core.step._do_move` -- `drag_ball` before the move
+  (hack.c 2860-2864) and `move_bc(0, ...)` after it (2976-2977);
+  `core.stairs.goto_level` -- `unplacebc` before the level is saved
+  (do.c 1624) and `placebc` on arrival (1820-1821); `core.drop.dropz`
+  -- a dropped ball calls `drop_ball` (do.c 833-834).
+- **`tests/test_ball.py`** -- 31 pins: the state readers, placebc /
+  placebc_core / unplacebc / the restriction gate / the covet pin round
+  trip, bc_order's pile walk (both stackings + DIFFER), set_bc's three
+  arms (blind, blind + carried ball, sighted glyph read), move_bc's
+  pick-up / put-down pair, drag_ball's five branches (nothing moved /
+  chain only / the full drag with cause_delay / the rock SKIP_TO_DRAG /
+  the encumbrance refusal / a carried ball), drop_ball's pool pull and
+  the plain-floor no-op, ballrelease (message + the W_WEP clear),
+  ballfall's lottery + damage, litter, drag_down's two arms,
+  bc_sanity_check (clean + a stray ball), the step wiring and unpunish.
+  **2 mutation checks**, both CAUGHT (the drag's `<= 2` early return,
+  and the pile walk's `reversed`).
+- **Ledger**: 15 rows OPENED (14 in core/ball.py + the hack.c 2984-2987
+  nomul(-2) in core/step.py), 1 NEW token (`spot-effects`); the
+  read.c 3019-3063 punish rows narrowed to `punishment-ball` and the
+  read.c 1599-1604 unpunish rows to `utrap-type` -> rows 1761 -> 1776,
+  tokens 427 -> 428.
+- **Suite**: 4279 -> 4310 green + 64 skipped; mypy clean over 380 files.
+
+**Lessons:**
+
+- **The `You` field / `ball.<fn>` name collision trips the bare-access
+  scanner**: the scanner flags any `.bc_order` attribute that is not on
+  a `you(...)` call, so a module function named `bc_order` fails the
+  test suite.  The fix is in the TEST: import the function under a
+  local alias (`from core.ball import bc_order as pile_order`), never as
+  an attribute (`ball.bc_order(w)`).
+- **`dist2` / `distmin` take Pos tuples, not four ints** (the port's
+  signature): `dist2((x, y), ballpos)`, never `dist2(x, y, bx, by)`.
+- **C's `remove_object` keeps ox/oy readable after the unlink**; the
+  port's where-state IS `Item.pos`, so `_remove_object` RETURNS the
+  position for the caller to keep (set_bc, move_bc, drop_ball all read
+  it back).
+- **C's `bc_order` walks a LIFO pile** (place_object links at the
+  head): the port's `World.items` is insertion-ordered, so the pile
+  walk is `reversed(list(world.items.values()))` -- the same convention
+  `core.display.object_at` reads as "the last registered wins".
+- **`inv_weight` is `weight - weight_cap` (negative under the cap)**: an
+  encumbrance pin needs the pack weight ABOVE the cap (`2 * weight_cap`
+  gives near_capacity 3), not equal to it.
+- **The drag branches only fire when the CHAIN is out of reach** (C's
+  first check is `dist2(x, y, uchain) <= 2` -- "nothing moved"): with
+  the chain at the hero's square, every step takes the no-move arm.  A
+  drag_ball pin must offset the chain first.
+- **`drop_ball`'s fallback needs `u.dx` / `u.dy`** (the hero's last move
+  direction -- no port state): the port takes them as parameters and, at
+  (0, 0), leaves the hero where she is rather than teleporting her onto
+  the ball.
+
 ## Wave 202: the riding system -- `core/steed.py` (the steed.c port) + the #ride command (4279 green + 64 skipped)
 
 **Why:** PLAN-SKELETON.md's group 7 ("Special monster AI") still had no
