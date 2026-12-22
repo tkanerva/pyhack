@@ -783,3 +783,14 @@ in the signature).
    needs the FULL old text; for a long block rewrite,
    `mypy_check__run_python` with `t.index(start) / t.index(end)` and
    a slice replace is steadier than a giant oldText.
+   **Wave 233/235 notes:** a `SKIP:` row is only COUNTED when the marker
+   STARTS the line (after the indent and an optional `# `):
+   `iter_markers`'s MAYBE_RE is `^\s*(?:#\s*)?SKIP:`.  A scan with a
+   looser regex over-counts by ~4 rows -- compute the ledger pin from
+   the strict shape.  A mutation RESTORE that searches a generic line
+   (`    return True`) can match a dozen sites and the
+   `assert t.count(old) == 1` guard refuses -- scope the replacement by
+   slicing the function first (`i = t.index("def f"); j = t.index("def g", i)`).
+   `mypy_check__run_python` code is parsed by a restricted interpreter:
+   keep apostrophes out of single-quoted strings (write the docstring
+   text without `'`) or the whole snippet fails to PARSE.
