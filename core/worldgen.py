@@ -521,6 +521,15 @@ def _starting_kit(world: World) -> None:
         )
     )
     addinv(world, "player", ring)
+    # C allmain.c 70: reset_justpicked(gi.invent) just after the starting
+    # gear is worn/added -- C's ini_inv fills the pack through addinv
+    # (u_init.c 1355), which marks the kit just-picked (invent.c 1142),
+    # and the moveloop preamble clears the flags again.  Without it the
+    # whole demo pack would answer the 'P' filter and dotypeinv's
+    # vocabulary on turn 0.
+    from .pickup import reset_justpicked  # local import: cycle via worldgen
+
+    reset_justpicked(hero)
 
 
 # ============================================================

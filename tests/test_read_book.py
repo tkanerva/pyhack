@@ -30,7 +30,7 @@ from core import ReadCommand, step
 from core.events import MessageEvent
 from core.invent import addinv, type_name_known
 from core.objects import ObjClass, ObjType
-from core.scrolls import read_book
+from core.scrolls import read_book, read_scroll
 from core.spells import known_spells
 from core.types import (
     Item,
@@ -211,3 +211,15 @@ def test_the_prompt_letter_routes_a_book_to_read():
     # the cast prompt's callback still offers the same book (the 'Z'
     # menu wave reads the memorised list, not the pack)
     assert prompts.cast_ok(book)
+
+
+def test_the_read_clears_the_just_picked_flag_through_doread():
+    """C read.c 363: ``scroll->pickup_prev = 0`` sits right after getobj
+    and BEFORE the SPBOOK_CLASS arm (609-611), so a book read through
+    doread (the port's read_scroll) is cleared exactly like a scroll --
+    reading it is no longer "just picked up"."""
+    w = make_world()
+    book = _book(w, SpellType.MAGIC_MISSILE)
+    assert book.pickup_prev is True  # addinv marks it (invent.c 1142)
+    read_scroll(w, "player", book.id, SeqRng())
+    assert book.pickup_prev is False

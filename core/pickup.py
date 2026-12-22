@@ -215,6 +215,33 @@ from .types import (
 from .worn import which_armor
 
 
+def reset_justpicked(mon: Monster) -> None:
+    """C: reset_justpicked (src/pickup.c 614-632): clear the just-picked
+    flag on every object of the pack (C walks the ``olist`` chain; the
+    port walks ``mon.inventory``).  Called right before a pickup starts
+    (pickup.c 781 / 814 / 883), at the new-game reset (allmain.c 70) and
+    through addinv's loot-reset flag (invent.c 1077-1080)."""
+    for it in mon.inventory:
+        it.pickup_prev = False
+
+
+def count_justpicked(mon: Monster) -> int:
+    """C: count_justpicked (src/pickup.c 634-645): how many items of the
+    pack still carry the just-picked flag (the 'P' menu filter's count,
+    query_category pickup.c 1287-1289)."""
+    return sum(1 for it in mon.inventory if it.pickup_prev)
+
+
+def find_justpicked(mon: Monster) -> Optional[Item]:
+    """C: find_justpicked (src/pickup.c 647-657): the first just-picked
+    object of the pack, or None (C's NULL) -- the one-item case's
+    ``doname(find_justpicked(olist))`` (pickup.c 1441-1443)."""
+    for it in mon.inventory:
+        if it.pickup_prev:
+            return it
+    return None
+
+
 def pickup(world: World, mon_id: str, rng, what: int = 0) -> List[Event]:
     """C: pickup() (src/pickup.c 671-910) -- take items off the actor's
     tile into the actor's inventory.
@@ -236,6 +263,10 @@ def pickup(world: World, mon_id: str, rng, what: int = 0) -> List[Event]:
     pile = world.items_at(mon.pos)
     if what == 0 and not pile:
         return [MessageEvent("You see nothing here to pick up.")]
+    # C pickup.c 781 / 814 / 883: clear the pack's previous just-picked
+    # flags right before the pickup (the new pickups set their own in
+    # addinv, invent.c 1142)
+    reset_justpicked(mon)
     events: List[Event] = []
     for item in (pile[-1:] if what == 0 else list(pile)):
         # the ALL walk iterates a SNAPSHOT: addinv may merge one object
@@ -924,14 +955,19 @@ def doloot(
     it too (decision 5's console question), so C's two prompts are the
     front-ends' and this is C's own walk.
 
-    C's ``gl.loot_reset_justpicked`` wrapper (2174 / 2176) is a named
-    skip: the flag exists for the "just picked up, don't auto-pick"
-    adjacency reset and no ported path sets it.  Everything else is
-    ``doloot_core`` (below); the multi-container menu (2241-2279)
-    collapses per decision 5 -- the direction's square is looted with
-    ONE ``do_loot_cont`` call, C's single-container arm (2281-2291).
+    C's ``gl.loot_reset_justpicked`` wrapper (2174 / 2176) is live as
+    ``World.loot_reset_justpicked``: doloot arms it around the core and
+    addinv consumes it (invent.c 1077-1080), so the first item added
+    during the loot clears the pack's old just-picked flags.  Everything
+    else is ``doloot_core`` (below); the multi-container menu
+    (2241-2279) collapses per decision 5 -- the direction's square is
+    looted with ONE ``do_loot_cont`` call, C's single-container arm
+    (2281-2291).
     """
-    return doloot_core(world, dx, dy, action, put_id, rng)
+    world.loot_reset_justpicked = True
+    events = doloot_core(world, dx, dy, action, put_id, rng)
+    world.loot_reset_justpicked = False
+    return events
 
 
 def doloot_core(

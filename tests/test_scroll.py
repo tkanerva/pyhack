@@ -285,6 +285,21 @@ def test_untyped_scroll_rejected():
     assert scr in w.hero.inventory
 
 
+def test_reading_a_scroll_clears_pickup_prev():
+    """C read.c 363: ``scroll->pickup_prev = 0`` right after getobj --
+    a scroll that is read is no longer "just picked up" (the 'P'
+    filters read it: dotypeinv's this_type_only, invent.c 3844,
+    allow_category, pickup.c 588-589).  The clear sits before the
+    effect, so blank paper -- which skips only ``useup``, 644-645 -- is
+    cleared too."""
+    w = make_world()
+    scr = add_scroll(w, make_scroll(ScrollType.BLANK_PAPER))
+    scr.pickup_prev = True
+    ev = read(w, scr, SeqRng())
+    assert texts(ev) == ["This scroll seems to be blank."]
+    assert scr.pickup_prev is False
+
+
 # ------------------------------------------------------------
 # SCR_STINKING_CLOUD (Wave 131: seffect_stinking_cloud +
 # do_stinking_cloud + core.region's gas cloud)

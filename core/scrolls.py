@@ -3884,11 +3884,15 @@ def read_scroll(
         # (read_ok offers scrolls AND spellbooks, 315-325)
         book = world.items.get(item_id)
         if book is not None and book.otype == ObjectType.BOOK:
+            book.pickup_prev = False  # C read.c 363 (before the book arm)
             return read_book(world, monster_id, item_id, rng)
         return [MessageEvent("You don't have such a scroll.")]
     st = item.scroll_type
     if st is None:
         return [MessageEvent("You have nothing to read.")]
+    # C read.c 363: scroll->pickup_prev = 0 -- read, so no longer
+    # "just picked up" (set right after getobj, before any effect)
+    item.pickup_prev = False
 
     actor = world.actors[monster_id]
     if st is ScrollType.BLANK_PAPER:

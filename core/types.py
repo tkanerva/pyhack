@@ -1287,6 +1287,20 @@ class Item:
     # (The BUC prefix in core.objnam still reads "always known" -- that
     # gate is the named skip in core.objnam._doname.)
     bknown: bool = False
+    # C: obj->pickup_prev (obj.h 145) -- "was picked up previously": the
+    # just-picked flag the menu filters read (the 'P' filter of
+    # allow_category, pickup.c 588-589; dotypeinv's this_type_only, invent.c
+    # 3844) and that tally_BUCX counts (invent.c 3642-3643, the jcp
+    # out-parameter).  Writers: addinv sets it (invent.c 1142, the `added:`
+    # label -- both the insert and the merge survivor), freeinv clears it
+    # (1406), merged propagates it into a hero-pack survivor (847-848), a
+    # split child is born clear (mkobj.c 478), reading a scroll clears it
+    # (read.c 363) and reset_justpicked clears the whole pack
+    # (pickup.c 616-632, called from the pickup path 781 / 814 / 883, the
+    # new-game reset allmain.c 70 and the loot reset through
+    # World.loot_reset_justpicked).  The default False is C's freshly-made
+    # (mksobj) state.
+    pickup_prev: bool = False
     # erosion-proof knowledge (C: obj->rknown): "the oerodeproof state of
     # this item is known".  Written by the identification system
     # (invent.fully_identify_obj -> core.rules.apply_discovery); read by
@@ -2453,6 +2467,13 @@ class World:
     # clear_splitobjs()); so does this.  None = no split yet.
     split_parent: Optional[str] = None
     split_child: Optional[str] = None
+    # C: gl.loot_reset_justpicked (decl.h 563) -- the #loot wrapper's
+    # "clear the just-picked flags before the next addinv" flag: doloot
+    # sets it TRUE around its core (pickup.c 2174 / 2176) and addinv's head
+    # consumes it (invent.c 1077-1080: reset_justpicked(gi.invent) then
+    # clear).  It is a flag on the World because C's is a global; the
+    # readers are core.pickup.doloot and core.invent.addinv.
+    loot_reset_justpicked: bool = False
     # C: getpos.c's file-level statics (the coordinate prompt's callbacks,
     # hilite state, area-filter selection and cursor square) -- GetposState,
     # the role_state / u_init pattern.  Read and written by core.getpos.

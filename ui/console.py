@@ -805,10 +805,10 @@ def _invent_type_lines(world: World, mon: Monster) -> List[str]:
 
 def _type_choices(world: World, mon: Monster) -> str:
     """The prompt's answer vocabulary (C 3926-3948): the carried
-    classes' glyphs, then the BUC letters whose count is non-zero
-    (the tally is C's tally_BUCX, 3899 -- 'u' / 'x' / 'B' / 'C' / 'P'
-    stay out: no unpaid items, no identification, no just-picked
-    bookkeeping)."""
+    classes' glyphs, then the BUC letters whose count is non-zero, then
+    'P' when the pack holds a just-picked item (C 3946-3947's `if
+    (jcnt)` arm -- the tally is C's tally_BUCX, 3899; 'u' / 'x' stay
+    out: no unpaid items, no bill)."""
     tally = invent.tally_bucx(world, mon)
     choices = invent.collect_obj_classes(mon.inventory)
     if tally.blessed:
@@ -819,6 +819,8 @@ def _type_choices(world: World, mon: Monster) -> str:
         choices += "C"
     if tally.unknown:
         choices += "X"
+    if tally.justpicked:
+        choices += "P"
     return choices
 
 

@@ -5,6 +5,64 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 229: the just-picked state -- C's `obj->pickup_prev` (`justpicked` retires)
+
+**What landed:**
+
+- `core/types.py` `Item.pickup_prev` (C: obj.h 145) -- the just-picked
+  flag, default False (C's mksobj state, mkobj.c 1195).  `World.
+  loot_reset_justpicked` (C: gl.loot_reset_justpicked, decl.h 563) is
+  the #loot wrapper's flag.
+- the WRITERS: `core.invent.addinv` sets it on both arms (invent.c
+  1142, the `added:` label -- the inserted item and the merge
+  survivor) and consumes the loot-reset flag first (1077-1080, gated on
+  the hero: C's addinv_core0 is the gi.invent function); `freeinv`
+  clears it (1406); `merged` hands a just-picked stack's flag to a
+  HERO-pack survivor (`otmp->where == OBJ_INVENT`, 847-848); a split
+  child is born clear (`core.mkobj.splitobj`, mkobj.c 478); reading a
+  scroll clears it (`core.scrolls.read_scroll`, read.c 363 -- before
+  the spellbook arm too).
+- the READERS: `tally_bucx`'s `jcp` count (invent.c 3642-3643 -- every
+  item, coins included, before the coin branch); `allow_category`'s
+  'P' filter (pickup.c 588-589, the last gate of the ladder);
+  `this_type_only`'s 'P' arm (invent.c 3843-3844); `dotypeinv`'s 'P'
+  answer + the " that were just picked up" phrase (4032-4034); the
+  console's `_type_choices` offers 'P' when the tally's `justpicked` is
+  non-zero (3946-3947).
+- the pack trio, C's home: `core.pickup.reset_justpicked` /
+  `count_justpicked` / `find_justpicked` (pickup.c 614-657); the
+  pickup path resets before taking (781 / 814 / 883), `doloot` arms
+  `World.loot_reset_justpicked` around its core (2174 / 2176) and
+  `core.worldgen._starting_kit` runs C's new-game reset (allmain.c 70)
+  after ini_inv's addinv-filled pack.
+- comments: `Item.bknown`'s neighbour field documents the writer /
+  reader list; the `doloot` docstring's old "named skip" note is gone.
+
+**Ledger:** 1764 -> **1760 rows, 422 -> 421 tokens** (the four
+`justpicked` rows closed: the two tally_BUCX jcp rows (invent.c
+3642-3643) and the two allow_category 'P' rows (pickup.c 588-589);
+`justpicked` left KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in the
+same commit).
+
+**Tests:** 12 new pins (tests/test_invent.py: the addinv/freeinv
+writes, the merge arms + the 847-848 hero-pack gate, the splitobj
+clear, the allow_category picked filter, dotypeinv's 'P' arm, the
+new-game kit unmarked; tests/test_pickup.py: the pickup-path reset and
+the trio; tests/test_pickup_loot.py: the loot-reset flag consumed by
+addinv; tests/test_scroll.py + tests/test_read_book.py: the read
+clear on both the scroll and the book path; tests/test_console.py:
+the 'P' vocabulary) + 3 re-grounded pins (the two tally_bucx
+`justpicked` counts and this_type_only's 'P' -- addinv marks what it
+adds, so the old always-0 pins are C-false).
+
+**Verification:** whole suite **4756 passed, 64 skipped**; mypy / flake8
+/ black clean.  Twelve mutation checks, all caught (the jcp count, the
+picked filter, the addinv insert write, the addinv merge write, the
+merged 847-848 hand-over, the splitobj clear, the freeinv clear, the
+pickup reset call, the doloot flag, the read_scroll clears x2, the
+worldgen new-game reset, this_type_only's 'P', dotypeinv's 'P', the
+console 'P').
+
 ## Wave 228: the `roles` sweep's tail -- the Cleric knowledge arms and the role read sites
 
 **What landed:**

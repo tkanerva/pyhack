@@ -621,7 +621,14 @@ def test_the_ledger_size_is_pinned():
     # 1776 - 12 = 1764 rows, tokens 425 - 3 = 422 (`roles`,
     # `roles+justpicked` and `charisma` left KNOWN_NEED_TOKENS; `roles`
     # and `charisma` entered LANDED_SYSTEMS).
-    assert len(skips) == 1764 and len(tokens) == 422 and bad == [], facts
+    # Wave 229 (the justpicked state: Item.pickup_prev): FOUR rows CLOSED
+    # -- the two tally_BUCX jcp rows (invent.c 3642-3643, the module
+    # docstring list + the tally_bucx docstring) and the two
+    # allow_category 'P' filter rows (pickup.c 588-589, the module
+    # docstring list + the allow_category docstring): 1764 - 4 = 1760
+    # rows, tokens 422 - 1 = 421 (`justpicked` left KNOWN_NEED_TOKENS and
+    # entered LANDED_SYSTEMS in the same commit).
+    assert len(skips) == 1760 and len(tokens) == 421 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

@@ -55,7 +55,12 @@ from core import PickupCommand, step
 from core.events import MessageEvent
 from core.mkobj import coarse_otype, weight
 from core.objects import OBJECTS, ObjType
-from core.pickup import pickup
+from core.pickup import (
+    count_justpicked,
+    find_justpicked,
+    pickup,
+    reset_justpicked,
+)
 from core.types import Item, ObjectType
 from conftest import SeqRng, assert_item_locations, make_world
 
@@ -209,3 +214,34 @@ def test_pickup_through_step():
         isinstance(e, MessageEvent) and e.text == "You pick up the elven leather helm."
         for e in ev
     )
+
+
+def test_pickup_sets_pickup_prev_and_clears_the_previous_pickup():
+    """C pickup.c 781 / 814 / 883: ``reset_justpicked(gi.invent)`` just
+    before the pickup -- the pack's OLD 'P' marks go away -- and addinv
+    marks the newly picked item (invent.c 1142)."""
+    w = make_world()
+    first = _floor(w, 1)
+    pickup(w, "player", SeqRng())
+    assert first.pickup_prev is True
+    second = _floor(w, 2)
+    pickup(w, "player", SeqRng())
+    assert first.pickup_prev is False  # the second pickup reset the pack
+    assert second.pickup_prev is True
+    assert count_justpicked(w.hero) == 1
+    assert find_justpicked(w.hero) is second
+    assert_item_locations(w)
+
+
+def test_reset_justpicked_clears_the_whole_pack():
+    """C: reset_justpicked / count_justpicked / find_justpicked
+    (pickup.c 614-657) -- the pack trio the 'P' menu filter rides."""
+    w = make_world()
+    first = _floor(w, 1)
+    pickup(w, "player", SeqRng())
+    assert count_justpicked(w.hero) == 1
+    assert find_justpicked(w.hero) is first
+    reset_justpicked(w.hero)
+    assert first.pickup_prev is False
+    assert count_justpicked(w.hero) == 0
+    assert find_justpicked(w.hero) is None

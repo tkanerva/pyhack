@@ -13,54 +13,31 @@ still bind.
 
 ## 2. Status
 
-**Wave 228 (the `roles` sweep's tail -- the Cleric knowledge arms and
-the role read sites): LANDED AND VERIFIED.**  The `roles` token RETIRED
-to LANDED_SYSTEMS (its last 13 rows closed, 11 of them here plus the
-two `roles+justpicked` re-tokenised).  `core.invent.count_buc` /
-`tally_bucx` / `allow_category` carry C's Cleric bknown writes
-(invent.c 3600-3601 / 3640-3641, pickup.c 538-539) -- the two tallies
-take the `World` now (the role read is C's global `gu.urole`), and the
-write lands BEFORE `count_buc`'s filterfunc test / after
-`allow_category`'s coins' early answer, as in C; `mergable`'s
-`Role_if(PM_CLERIC)` guard closed as a NO-OP (it is a disjunct of the
-Blind||Hallucination term that the sighted branch the port models skips).
-`core.shk.get_cost` gained the visible-gear x4/3 (DUNCE_CAP, else the
-tourist under MAXULEV/2, else a shirt nothing covers) and the
-ACURR(A_CHA) ladder -- the `charisma` token retires with it (the
-attribute system's `acurr` is its reader).  `core.splev.fixup_special`
-sets the quest cleric's graveyard flag through `role_if(world,
-PM_CLERIC) && in_quest` (`_role_is_cleric`'s False stand-in is gone);
-`core.dungeon._fixup_level_locations` rewrites the quest protos to the
-hero role's filecode ("x-strt" -> "Wiz-strt"); `core.levels.tut1`'s
-`u.role` is `ROLES[hero_role].name.m`.  Ledger: **1776 -> 1764 rows,
-425 -> 422 tokens** (`roles`, `roles+justpicked`, `charisma` left
-KNOWN_NEED_TOKENS; `roles` + `charisma` entered LANDED_SYSTEMS; the two
-`roles+justpicked` rows re-tokenised to the standing `justpicked`).
-Suite **4744 passed, 64 skipped** (8 new pins); mypy / flake8 / black
-clean; thirteen mutation checks all caught.
+**Wave 229 (the just-picked state -- C's `obj->pickup_prev`): LANDED
+AND VERIFIED.**  `Item.pickup_prev` (obj.h 145) is the state, with C's
+writers wired: `addinv` marks both arms (invent.c 1142) and consumes
+`World.loot_reset_justpicked` first (1077-1080, hero-gated), `freeinv`
+clears (1406), `merged` hands a just-picked stack's flag to a hero-pack
+survivor (847-848), a `splitobj` child is born clear (mkobj.c 478) and
+`read_scroll` clears on both the scroll and the book path (read.c 363).
+The readers: `tally_bucx`'s `jcp` count (invent.c 3642-3643),
+`allow_category`'s 'P' filter (pickup.c 588-589), `this_type_only`'s
+'P' arm (3843-3844), `dotypeinv`'s 'P' answer and phrase (4032-4034)
+and the console's `_type_choices` 'P' (3946-3947).
+`core.pickup.reset_justpicked` / `count_justpicked` / `find_justpicked`
+(pickup.c 614-657) are live, wired at the pickup path (781/814/883), the
+`doloot` wrapper (2174/2176) and the new-game kit (allmain.c 70).
+Ledger: **1764 -> 1760 rows, 422 -> 421 tokens** (`justpicked` retired
+to LANDED_SYSTEMS).  Suite **4756 passed, 64 skipped** (12 new pins + 3
+re-grounded); mypy / flake8 / black clean; twelve mutation checks all
+caught.
 
-**Wave 227 (the `mspeed` consumer + the `nomul` home -- the review's
-Steps 1-3): LANDED AND VERIFIED.**  `core.monmove.mcalcmove` reads
-`Monster.mspeed` now (mon.c 1138-1146: MSLOW's `(2*m+1)//3` /
-`4 + m//3`, MFAST's `(4*m+2)//3`, the adjustment BEFORE the
-`m_moving` rounding) -- the Wave-221 state has its consumer.
-`core/hack.py` (NEW) is the `hack.c` home: `nomul_zero(world)` (hack.c
-4161-4173), with C's `if (gm.multi < nval) return;` guard read through
-the port's asleep / fainted / paralysed trio; wired at every `nomul(0)`
-site (mthrowu x4, ball, zap x2, teleport; mcastu's two already did it).
-The sweep debt: `minstapetrify` runs `mon_adjust_speed(mon, -3)` +
-the Monnam stone line, `searches_for_item` the invisibility / speed
-arms, `demon_talk` the `is_dprince && minvis` reveal, `_buzz_hero`'s
-docstring is true again.  The pythonic pass: `mon_adjust_speed`,
-`mcast_spell`, `spell_would_be_useless` and `castmu`'s adtyp switch
-are `match` statements; the dead `obj` / `via_lightning` parameters
-are gone; `worn._monnam` frames the speed lines ("The goblin is
-slowing down." -- the review's message bug).  Ledger: **1793 -> 1776
-rows, 427 -> 425 tokens** (`mspeed` + `minvis+mspeed` retired;
-`movement-multipliers` keeps ONE row: hack.c 2984-2987's `nomul(-2)`
-needs the `gm.multi` counter).  Suite **4736 passed, 64 skipped** (14
-new pins + 2 re-grounded to C's guard); mypy / flake8 / black clean;
-five mutation checks all caught.
+**Wave 228 (the `roles` sweep's tail) is DONE** -- its status block was
+archived to `done/HANDOFF-status-227-228.md`; CHANGES.md's Wave 228
+entry stands (the `roles` + `charisma` tokens retired, 1776 -> 1764
+rows, 4744 green).  **Wave 227 (the mspeed consumer + the nomul home)
+is DONE** too -- same archive (the `mspeed` / `minvis+mspeed` tokens
+retired).
 
 **Waves 203-226 are DONE -- their CHANGES.md entries stand**; the
 status paragraphs were archived to `done/HANDOFF-status-203-226.md`
@@ -70,7 +47,7 @@ mcastu systems landed; the `getpos` token retired (its window half is
 the `menu` / `map-display` rows); `core/botl.py` and `core/attrib.py`
 landed; the mcastu arms, the item-destruction and disintegration
 waves, the `mspeed` / `minvis` states and the `nomul` home are in the
-tree; the `invisibility` token keeps 8 rows (the hero-Invis ones and
+tree; the `invisibility` token keeps 7 rows (the hero-Invis ones and
 the mcastu message arms).
 
 ## 3. Files to read first (for the next wave)
@@ -162,86 +139,43 @@ the mcastu message arms).
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 228 (the `roles` sweep's tail) lessons**
+**Wave 229 (the just-picked state) lessons**
 
-- **`count_buc` / `tally_bucx` / `allow_category` take the `World` now**
-  (the role read is C's global `gu.urole`): the port's tallies used to
-  take a bare `Monster`.  A signature that needs a C global goes back to
-  `world` -- the `class_letters` and `ui.console._type_choices` callers
-  pass it through.
-- **C writes the Cleric `bknown` BEFORE the filterfunc test** (invent.c
-  3600-3601 precede 3603-3604) and BEFORE the class filter's rejection
-  (pickup.c 538-539 sits between the coins' early answer 535-536 and
-  the class test 561-562): a pin on the `bknown` flag of an item the
-  filter EXCLUDES (or of a coin with a class filter) is the order trap.
-- **`mergable`'s `Role_if(PM_CLERIC)` guard is a NO-OP in the sighted
-  branch** the port models: the Cleric test is one disjunct of C's
-  `bknown != bknown && !Role_if(PM_CLERIC) && (Blind || Hallucination)`
-  term, and the port skips the whole term when sighted.  A ledger row
-  can name a role it will never need.
-- **`Roles` is an index, not a constant**: the tests derive the ROLES
-  index from the PM_* (`next(i for i, r in enumerate(ROLES) if r.mnum ==
-  PM_CLERIC)`) -- `ROLES` has no `ROLE_CLERIC`; the port only names
-  `ROLE_WIZARD` (12) and `RACE_HUMAN`.
-- **`PM_CLERIC` / `PM_TOURIST` live in `core.role`**, not
-  `core.monst_defs` (which carries the A_* / MZ_* / S_* defines): an
-  import probe guessed `monst_defs` and failed at the test.
-- **The x- quest proto rewrite lands in `_fixup_level_locations`** --
-  AFTER the placement walk (C's own order), so it changes `tl.proto`
-  only: the placement is role-independent, and registry lookups
-  (`LEVELS["Wiz-strt"]`) start working.  A test that still looks up
-  "x-strt" after `init_dungeons` is looking for a name that no longer
-  exists.
-- **`tut-1`'s role gates read `ROLES[hero_role].name.m`** ("Wizard" for
-  the demo): the old `hero.name` stand-in ("Hero") matched neither
-  Knight nor Monk, so the gates were table-dead until the table read
-  landed.  The frame origin (+3,+3) puts the Knight engraving on
-  (15,4) and the Monk armour on (22,17).
-- **`get_cost`'s three price adjustments share one mult / div pair**
-  (the un-ID'd x4/3, the visible-gear x4/3, the charisma ladder): the
-  charisma dead zone 11..15 is what keeps the existing price pins
-  unchanged (the hero's default `ucha` is 12); a ladder pin needs
-  `you(hero).ucha` set per rung and C's round-half-up
-  (`((base * mult * 10) // div + 5) // 10`).
+- **`addinv` is C's `addinv_core0` for the HERO only**: the port uses it
+  for a monster's pack too (`mongets`), which C does with
+  `add_to_minv`.  Both the `pickup_prev` write (invent.c 1142) and the
+  loot-reset (1077-1080) are gated on `mon.is_hero` -- a monster's pack
+  never carries a just-picked flag.
+- **`merged`'s hand-over is gated on `otmp->where == OBJ_INVENT`**
+  (invent.c 847-848), the HERO's pack: read as
+  `world.actors[otmp.carrier].is_hero` (a monster's pack is
+  OBJ_MINVENT).  The `added:` label's write (1142) is unconditional on
+  the hero path, so a merge survivor is marked even when its own flag
+  was clear.
+- **`addinv` marking what it adds re-grounds every old "always 0"
+  pin**: a test that builds a pack with `addinv` now has just-picked
+  items -- `tally_bucx(...).justpicked` counts them,
+  `this_type_only(item, "P")` is True and the console's `_type_choices`
+  offers 'P'.  The Wave-228 pins that read 0 were C-false (C's addinv
+  writes 1 at `added:`).
+- **The new-game path needs C's reset**: `core.worldgen._starting_kit`
+  fills the pack through `addinv` (C's ini_inv, u_init.c 1355), so
+  allmain.c 70's `reset_justpicked(gi.invent)` must run after the kit
+  or the whole demo pack answers the 'P' filter on turn 0.
+- **`loot_reset_justpicked` is a World flag, not a global**: C arms it
+  in the `doloot` wrapper (2174/2176) and `addinv_core0` consumes it
+  (1077-1080).  The port's `World.loot_reset_justpicked` + the `doloot`
+  set/clear pair is the same shape; `addinv` clears the flag as it
+  resets, so the wrapper's trailing clear is defensive.
+- **`dotypeinv`'s 'P' is a filter arm like the BUC letters**: C's
+  `this_type_only` answers `pickup_prev` FIRST (3843-3844, before the
+  coin / BUC arms), the vocabulary adds 'P' only when `tally_BUCX`'s
+  jcnt is non-zero (3946-3947), and the empty line is the switch's
+  after-phrase " that were just picked up" (4032-4034).
 
-**Wave 227 (the `mspeed` consumer + the `nomul` home) lessons**
-
-- **C's `nomul(0)` has a GUARD: `if (gm.multi < nval) return;`
-  (hack.c 4163-4164).**  For `nval == 0` that is `gm.multi < 0` -- a
-  SLEEPING hero is not woken.  Wave 222's `_nomul_zero` docstring
-  claimed the guard "never fires for nomul(0)" and two of its pins
-  asserted the opposite of C; the port's three `gm.multi < 0`
-  stand-ins are asleep / fainted / paralysed (the step's `was_asleep`
-  trio), so the guard is modelled there and the pins were re-grounded.
-  The sleep-breath pin (test_breathe) was the tripwire that caught it.
-- **`u.usleep` is NOT the sleep duration** (`fall_asleep` sets it to
-  `svm.moves`, timeout.c 972; `unconscious()` reads it beside
-  `gm.multi < 0`).  The port fuses both into `Monster.sleeping`, so
-  `nomul`'s `u.usleep = 0` is a no-op for an awake hero -- a
-  documented divergence, not a ledger row.
-- **A `match` on module-level int constants is a CAPTURE PATTERN**
-  (`case ZT_FIRE:` binds the name).  The mcastu switches match on the
-  enum members (`case MCastSpell.DEATH_TOUCH:` / `case DmgType.FIRE:`)
-  -- dotted value patterns.  The ZT_* #defines stay an if/elif ladder
-  for that reason.
-- **A monster fixture's `name` is PascalCase and hides a missing
-  `Monnam` article.**  The conftest `make_monster(kind=...)` capitalises
-  the name, so a substring pin ("moving faster") passed while the text
-  read "goblin is suddenly moving faster" (C: "The goblin is ...").
-  Set `mon.name = "goblin"` and assert the whole sentence.
-- **A ledger row's C SPAN can be wrong even when its prose is right**:
-  mthrowu's `gm.multi` nomul(0) was cited as 642-643 (that is
-  `gm.mesg_given = 0`); the call is 688-689.  ball's refusal row said
-  784-785 (the is_pool test) for the 779 nomul.  Re-read the span
-  before closing a row.
-- **`movement-multipliers` is really TWO things**: the `nomul(0)`
-  cancel (no `gm.multi` state needed -- wake + occupation stop) and
-  the NEGATIVE multiplier (`nomul(-2)` / `nomul(-dmg)`).  Only the
-  latter needs the counter; the token now keeps exactly one row
-  (hack.c 2984-2987).
-- **`mcalcmove`'s mspeed arm lands BEFORE the `m_moving` rounding**
-  (mon.c 1138-1146 then 1155-1166): a hasted goblin's 8 becomes 0 or
-  12, never 8.  A pin on the raw arm passes `m_moving=False` (draw-free).
+**The Waves 227-228 lesson blocks are archived to
+`done/HANDOFF-lessons-227-228.md`** (Wave 229's compaction: those waves
+are DONE -- read CHANGES.md).
 
 **The Wave 221-226 lesson blocks are archived to
 `done/HANDOFF-lessons-221-226.md`** (Wave 228's compaction: those waves
@@ -696,37 +630,35 @@ in the signature).
   compaction archived the Wave 211 lessons to
   `done/HANDOFF-lessons-211.md`; Wave 213's archived the Wave 212
   lessons to `done/HANDOFF-lessons-212.md` and the Waves 200-204
-  follow-up lists to `done/HANDOFF-followups-200-204.md`.
+  follow-up lists to `done/HANDOFF-followups-200-204.md`; Wave 229's
+  archived the Waves 227-228 status + lesson blocks to
+  `done/HANDOFF-status-227-228.md` / `done/HANDOFF-lessons-227-228.md`.
 
 ## 5. Next session -- start here
 
-0. **The suite is GREEN** (Wave 228: **4744 passed, 64 skipped**;
+0. **The suite is GREEN** (Wave 229: **4756 passed, 64 skipped**;
    mypy clean; flake8 clean; black re-checked).  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate --
-   the ledger pin is now **1764 rows / 422 tokens** (Wave 228: 12
-   closed; `roles`, `roles+justpicked` and `charisma` retired).
+   the ledger pin is now **1760 rows / 421 tokens** (Wave 229: 4
+   closed; `justpicked` retired).
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 228's block is the latest), and the queue in §3.
+   lessons (Wave 229's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half;
-   the `roles` sweep is DONE (Wave 228); the deferred mcastu arms
-   are DONE except the `invisibility` message arms (castmu
-   220-225, cursetxt 70-77) -- which are NOT an invisibility job:
-   they need `hero-position-memory` (mux/muy) / `hero-disguise`
-   (Wave 226's finding).
+   the `roles` sweep is DONE (Wave 228) and the `justpicked` state
+   is DONE (Wave 229); the deferred mcastu arms are DONE except the
+   `invisibility` message arms (castmu 220-225, cursetxt 70-77) --
+   which are NOT an invisibility job: they need
+   `hero-position-memory` (mux/muy) / `hero-disguise` (Wave 226's
+   finding).
 2. **The wave to do (pick one, cheapest first):**
-   - **(a) the remaining `invisibility` rows** -- `worn.c 994-1001`
-     (the "Suddenly you cannot see" tail: needs `sawmon` +
-     `makeknown`), the hero-Invis shk / monmove rows (Wave 227
-     closed the minion one).
+   - **(a) the remaining `invisibility` rows** (7 rows: worn.c
+     994-1001, the hero-Invis shk x3 / monmove row, the two mcastu
+     message arms) -- the three shk/monmove rows need a HERO
+     invisibility state the port has not got (`Prop.INVIS` is not
+     modelled), so this is a small state wave; the mcastu pair is
+     `hero-position-memory` / `hero-disguise`.
    - **(b) the getpos / botl / u_init follow-ups** (items 4-6).
-   - **(c) the `justpicked` token** (4 rows): C's `pickup_prev` field
-     and its writers (invent.c 1142 / 1406 / 847-848, pickup.c 631 /
-     641 / 653, read.c 363, potion.c 2320-2352) -- the Cleric half of
-     the old `roles+justpicked` rows landed in Wave 228, leaving the
-     tally_BUCX `jcp` counter (invent.c 3642-3643) and
-     `allow_category`'s picked filter (pickup.c 588-589), plus
-     `this_type_only`'s 'P' arm (3844) which was always False.
-   - **(d) the `gm.multi` counter** (the `movement-multipliers`
+   - **(c) the `gm.multi` counter** (the `movement-multipliers`
      token's LAST row: hack.c 2984-2987's `nomul(-2)` ball-drag
      delay).  The port reads the negative multiplier as the
      `stunned` counter today; a real `You.multi` would let the

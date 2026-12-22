@@ -1215,8 +1215,11 @@ def test_count_buc_is_the_c_count():
 
 def test_tally_bucx_is_the_c_six_out_parameters():
     """C: tally_BUCX (3625-3662): every state at once.  C's ocp is
-    dropped (always 0 in C -- its own comment, 3631-3636) and
-    justpicked reads C's pickup_prev (no field, always 0)."""
+    dropped (always 0 in C -- its own comment, 3631-3636).  justpicked
+    is C's ``jcp``: the ``pickup_prev`` count (3642-3643), counted for
+    EVERY item -- the coin included -- before the coin branch.  addinv
+    marks what it adds (invent.c 1142), so the three items here all
+    read just-picked."""
     w = make_world()
     addinv(
         w,
@@ -1240,7 +1243,12 @@ def test_tally_bucx_is_the_c_six_out_parameters():
     assert tally.cursed == 1  # the sword
     assert tally.unknown == 1  # the dagger (no bknown)
     assert tally.blessed == 0
-    assert tally.justpicked == 0
+    # C 1142: addinv sets pickup_prev on every item it adds -- the jcp
+    # count is 3, the COIN included (3642-3643 sits before the coin arm)
+    assert tally.justpicked == 3
+    # clearing the flag drops the count (C's reset_justpicked arm)
+    w.hero.inventory[0].pickup_prev = False
+    assert tally_bucx(w, w.hero).justpicked == 2
 
 
 def _cleric_role() -> int:
@@ -1313,7 +1321,9 @@ def test_tally_bucx_cleric_forces_bknown():
     tally = tally_bucx(w, w.hero)
     assert (tally.blessed, tally.cursed, tally.unknown) == (1, 1, 0)
     assert tally.uncursed == 1  # the gold
-    assert tally.justpicked == 0
+    # the Cleric write does not touch pickup_prev: the three addinv'd
+    # items stay just-picked (C 1142 / 3642-3643)
+    assert tally.justpicked == 3
 
 
 def test_allow_category_cleric_sets_bknown():
@@ -1744,8 +1754,8 @@ def test_is_worn_by_type_and_this_type_only():
     """C: is_worn_by_type (pickup.c 608-612) = is_worn AND
     allow_category.  this_type_only (invent.c 3839-3869) is
     dotypeinv's callback: the BUC letters with their coin arm, 'P'
-    (pickup_prev -- no port field) always False, every other spec the
-    plain class comparison."""
+    (just picked -- 3843-3844 answers ``pickup_prev``), every other
+    spec the plain class comparison."""
     w = make_world()
     mail = typed(O.CHAIN_MAIL, "t_0", invlet="a", bknown=True, cursed=True)
     addinv(w, "player", mail)
@@ -1763,7 +1773,10 @@ def test_is_worn_by_type_and_this_type_only():
     assert this_type_only(gold, "U")
     assert not this_type_only(gold, "X")
     assert this_type_only(gold, "X", goldx=True)
-    # 'P' never matches (no pickup_prev)
+    # 'P' answers pickup_prev (3843-3844): the addinv'd mail is
+    # just-picked (invent.c 1142), and clearing the flag answers False
+    assert this_type_only(mail, "P")
+    mail.pickup_prev = False
     assert not this_type_only(mail, "P")
     # the class-glyph arm
     assert this_type_only(mail, "[")
@@ -1896,3 +1909,133 @@ def test_selection_refusals_do_not_tick_the_world():
     select_many(w, "player", answer=",", word="drop")
     assert w.turn == turn
     assert len(w.hero.inventory) == 1
+
+
+# ============================================================
+# The just-picked state (Wave 229 -- C's obj->pickup_prev)
+# ============================================================
+
+from core.invent import merged as _merged  # noqa: E402
+from core.mkobj import splitobj  # noqa: E402
+
+
+def test_addinv_and_freeinv_write_pickup_prev():
+    """C: invent.c 1142 -- addinv's `added:` label sets
+    ``obj->pickup_prev = 1`` -- and 1406: freeinv clears it.  A fresh
+    object is born clear (mkobj.c 1195, the mksobj default)."""
+    w = make_world()
+    sword = typed(O.SHORT_SWORD, "t_0")
+    assert sword.pickup_prev is False  # C's mksobj default (1195)
+    addinv(w, "player", sword)
+    assert sword.pickup_prev is True
+    freeinv(w, "player", sword)
+    assert sword.pickup_prev is False
+
+
+def test_the_merge_arms_keep_the_just_picked_flag():
+    """C: 1142 marks the merge SURVIVOR too (C's `obj` is the survivor
+    after ``merged(&otmp, &obj)``), and 847-848: a just-picked stack
+    merged into a HERO-pack survivor (``otmp->where == OBJ_INVENT``)
+    hands its flag over -- a monster's pack (OBJ_MINVENT) does not."""
+    w = make_world()
+    carried = addinv(w, "player", typed(O.DAGGER, "d_0"))
+    carried.pickup_prev = False  # no longer "just picked up"
+    newcomer = typed(O.DAGGER, "d_1")
+    addinv(w, "player", newcomer)  # merges into `carried`
+    assert carried.quan == 2
+    assert carried.pickup_prev is True  # C 1142 on the survivor
+
+    # merged() alone: the 847-848 hand-over, gated on the hero's pack
+    w2 = make_world()
+    survivor = addinv(w2, "player", typed(O.DAGGER, "d_2"))
+    survivor.pickup_prev = False
+    just = typed(O.DAGGER, "d_3")
+    just.pickup_prev = True
+    just.carrier = "player"
+    just.invlet = "b"
+    w2.hero.inventory.append(just)
+    w2.items[just.id] = just
+    assert _merged(w2, survivor, just) is True
+    assert survivor.quan == 2 and survivor.pickup_prev is True
+
+    # a monster's pack: otmp->where is OBJ_MINVENT, so no hand-over
+    from conftest import make_monster
+
+    w3 = make_world(monsters=[make_monster(kind="orc", pos=(8, 4))])
+    orc = w3.actors["orc_0"]
+    monster_survivor = addinv(w3, "orc_0", typed(O.DAGGER, "d_4"))
+    # addinv_core0 is C's HERO function: a monster's pack (add_to_minv)
+    # never writes pickup_prev
+    assert monster_survivor.pickup_prev is False
+    monster_just = typed(O.DAGGER, "d_5")
+    monster_just.pickup_prev = True
+    monster_just.carrier = "orc_0"
+    monster_just.invlet = "b"
+    orc.inventory.append(monster_just)
+    w3.items[monster_just.id] = monster_just
+    assert _merged(w3, monster_survivor, monster_just) is True
+    assert monster_survivor.pickup_prev is False
+
+
+def test_splitobj_child_is_not_just_picked():
+    """C: mkobj.c 478 -- ``otmp->pickup_prev = 0``: the split-off
+    portion is a fresh object and is NOT just-picked; the parent keeps
+    its own flag (C copies the struct, then clears the child)."""
+    w = make_world()
+    stack = addinv(w, "player", typed(O.DAGGER, "d_0", quan=3))
+    assert stack.pickup_prev is True
+    child = splitobj(w, stack, 1)
+    assert stack.pickup_prev is True
+    assert child.pickup_prev is False
+
+
+def test_allow_category_picked_filter_is_the_last_gate():
+    """C: pickup.c 588-589 -- ``if (gp.picked_filter &&
+    !obj->pickup_prev) return FALSE;``: the last gate of the ladder, so
+    the 'P' filter rejects an item that is not just-picked whatever
+    else matched -- and the other gates still reject a just-picked item
+    that fails them."""
+    w = make_world()
+    sword = addinv(w, "player", typed(O.DAGGER, "f_0", invlet="a"))
+    picked = MenuClasses(picked=True)
+    assert parse_menu_classes("P").picked
+    assert allow_category(w, sword, picked)  # addinv marked it (1142)
+    sword.pickup_prev = False
+    assert not allow_category(w, sword, picked)
+    sword.pickup_prev = True
+    armor_only = MenuClasses(classes=frozenset({int(ObjClass.ARMOR)}), picked=True)
+    assert not allow_category(w, sword, armor_only)
+
+
+def test_dotypeinv_P_lists_the_just_picked_letters():
+    """C: dotypeinv's 'P' arm -- the prompt vocabulary offers 'P' only
+    when tally_BUCX's justpicked count is non-zero (3946-3947), the
+    filter is this_type_only's pickup_prev answer (3843-3844) and the
+    empty answer rides the switch's after phrase (4032-4034): the
+    "You have no objects that were just picked up." line."""
+    w = make_world()
+    addinv(w, "player", typed(O.DAGGER, "t_0", invlet="a"))
+    addinv(w, "player", typed(O.CHAIN_MAIL, "t_1", invlet="b"))
+    pick = dotypeinv(w.hero, "P")
+    assert pick is not None and pick.letters == ["a", "b"] and pick.text == ""
+    w.hero.inventory[1].pickup_prev = False
+    pick = dotypeinv(w.hero, "P")
+    assert pick is not None and pick.letters == ["a"]
+    w.hero.inventory[0].pickup_prev = False
+    pick = dotypeinv(w.hero, "P")
+    assert pick is not None and pick.letters == []
+    assert pick.text == "You have no objects that were just picked up."
+
+
+def test_the_new_game_kit_is_not_just_picked():
+    """C allmain.c 70: ``reset_justpicked(gi.invent)`` right after the
+    starting gear -- C's ini_inv fills the pack through addinv
+    (u_init.c 1355), which marks every piece just-picked (invent.c
+    1142), and the moveloop preamble clears the flags again."""
+    import random
+
+    from core.worldgen import new_world
+
+    w = new_world(random.Random(42))
+    assert w.hero.inventory  # the kit is there ...
+    assert all(not it.pickup_prev for it in w.hero.inventory)  # ... unmarked

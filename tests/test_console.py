@@ -475,6 +475,30 @@ def test_the_buc_letters_list_through_prinv():
     assert inventory_lines(w, "B") == ["You have no known to be blessed objects."]
 
 
+def test_type_choices_offers_P_for_a_just_picked_item():
+    """C 3946-3947: the traditional dotypeinv vocabulary adds 'P' only
+    when tally_BUCX's jcnt is non-zero (a just-picked item in the pack,
+    invent.c 3642-3643) -- the same filter dotypeinv's 'P' arm then
+    reads back through this_type_only (3843-3844)."""
+    from core.invent import addinv
+    from ui.console import _type_choices
+
+    w = make_world()
+    addinv(
+        w,
+        "player",
+        Item(
+            id="sword_0",
+            otype=ObjectType.WEAPON,
+            name="elven sword",
+            oclass=ObjClass.WEAPON.value,
+        ),
+    )
+    assert "P" in _type_choices(w, w.hero)
+    w.hero.inventory[0].pickup_prev = False
+    assert "P" not in _type_choices(w, w.hero)
+
+
 def test_read_command_keymap_table(monkeypatch):
     """PLAN-DROP.md decision 4: the keymap is C's, CASE-SENSITIVE in
     the first letter, and this table pins every binding in one place

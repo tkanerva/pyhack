@@ -126,7 +126,6 @@ C source, CHANGES.md Wave 98):
     SKIP: invent.c 2225-2231 — needs menu — ggetobj's take-off / identify ofilter arms
     SKIP: invent.c 2496-2507 — needs menu — askchain's container-explode / unsplitobj arms (the port's caller acts on the snapshot)
     SKIP: invent.c 2527-2528 — needs menu — askchain's per-class re-prompt (nextclass; the port walks one class list)
-    SKIP: invent.c 3642-3643 — needs justpicked — tally_BUCX's pickup_prev (jcp) counter (no Item.pickup_prev field)
     SKIP: invent.c 3680-3688 — needs shop-billing — count_contents' costly_spot shoppy walk
     SKIP: invent.c 3901-3925 — needs menu — dotypeinv's FULL / PARTIAL menustyle branch
     SKIP: invent.c 3989-4003 — needs shop-billing — dotypeinv's 'u' / 'x' unpaid and bill arms
@@ -136,7 +135,6 @@ C source, CHANGES.md Wave 98):
     SKIP: invent.c 4703-4724 — needs menu — doprring's meat-ring use_inuse_mode switch and the Ring/Rings label
     SKIP: invent.c 4606-4624 — needs menu — doprwep's dispinv_with_action menu half
     SKIP: pickup.c 527-529 — needs options — allow_category's ParanoidAutoAll disjunct (options.c is unported)
-    SKIP: pickup.c 588-589 — needs justpicked — allow_category's pickup_prev (just-picked) filter
 """
 
 from __future__ import annotations
@@ -414,6 +412,12 @@ def addinv(world: World, mon_id: str, item: Item) -> Item:
     already in it.  Returns the survivor -- the item itself, or the
     stack it merged into (C: the possibly-merged ``obj``).
 
+    C's just-picked write (1142, the `added:` label) marks the survivor
+    ``pickup_prev`` -- BOTH arms (the inserted item and a merge
+    survivor) -- and addinv_core0's loot-reset (1077-1080) consumes
+    ``World.loot_reset_justpicked`` first, clearing the pack's flags
+    before the item is added.
+
     SKIP: invent.c 1098-1106 — needs quiver — the quiver-preference merge arm (the port merges into the pack; no quiver)
     SKIP: invent.c 1128-1140 — needs quiver — the thrown-ammunition auto-quiver arm (setuqwep)
     """
@@ -426,11 +430,27 @@ def addinv(world: World, mon_id: str, item: Item) -> Item:
     item.pos = None  # C: obj_extract_self(obj)
     item.carrier = mon_id
     item.lev = mon.lev
+    # C: addinv_core0's loot-reset (invent.c 1077-1080) -- the #loot
+    # wrapper (core.pickup.doloot) arms World.loot_reset_justpicked; the
+    # first addinv of the loot run clears the pack's just-picked flags
+    # BEFORE the new item goes in, so the looted item is the only one
+    # marked.  The hero's pack is C's gi.invent (a monster's minvent
+    # does not go through addinv_core0).
+    if mon.is_hero and world.loot_reset_justpicked:
+        world.loot_reset_justpicked = False
+        from .pickup import reset_justpicked  # local import: cycle
+
+        reset_justpicked(mon)
     # C: the merge walk over the chain (add_to_minv does the same for a
     # monster's pack): a compatible stack absorbs the new object
     for other in mon.inventory:
         if merged(world, other, item):
             carry_obj_effects(other)  # C: the `added:` label
+            # C 1142: the survivor is `obj` at the `added:` label -- the
+            # hero path only (addinv_core0 is C's gi.invent function; a
+            # monster's pack is add_to_minv, which never writes it)
+            if mon.is_hero:
+                other.pickup_prev = True
             return other
     if mon.is_hero:
         assigninvlet(world, mon, item)
@@ -438,6 +458,8 @@ def addinv(world: World, mon_id: str, item: Item) -> Item:
     if mon.is_hero:
         reorder_invent(mon)
     world.items[item.id] = item
+    if mon.is_hero:
+        item.pickup_prev = True  # C 1142: `added:` -> obj->pickup_prev = 1
     carry_obj_effects(item)
     return item
 
@@ -450,12 +472,15 @@ def freeinv(world: World, mon_id: str, item: Item) -> None:
     carrier / contents), so the two C steps compose into one.  The
     worn mask is not touched (C: freeinv leaves owornmask; the
     take-off path clears it), and C's freeinv_core side effects are
-    the no-op subset (no amulet / luck / timer bookkeeping)."""
+    the no-op subset (no amulet / luck / timer bookkeeping).  C's
+    ``obj->pickup_prev = 0`` (1406) clears the just-picked flag: an item
+    that leaves the pack is no longer "just picked up"."""
     mon = world.actors[mon_id]
     mon.inventory = [i for i in mon.inventory if i.id != item.id]
     item.carrier = None
     item.pos = mon.pos
     item.lev = mon.lev
+    item.pickup_prev = False  # C 1406
     world.items[item.id] = item
 
 
@@ -750,6 +775,14 @@ def merged(world: World, otmp: Item, obj: Item) -> bool:
 
     if obj.known != otmp.known:
         otmp.known = True
+
+    # C 847-848: a merged-away just-picked stack hands its flag to the
+    # survivor -- gated on `otmp->where == OBJ_INVENT`, i.e. the HERO's
+    # pack (a monster's pack is OBJ_MINVENT), and on the incoming stack
+    # already being just-picked.
+    survivor = world.actors.get(otmp.carrier) if otmp.carrier else None
+    if obj.pickup_prev and survivor is not None and survivor.is_hero:
+        otmp.pickup_prev = True
 
     delobj(world, obj.id)  # C: obj_extract_self(obj) + obfree(obj, otmp)
     return True
@@ -1356,9 +1389,9 @@ class BucTally(NamedTuple):
     """C: tally_BUCX's six out-parameters (invent.c 3625-3662).  C's
     ``ocp`` is dropped: its own comment (3631-3636) says it was a
     skipped-gold counter that is "not skipped anymore" -- C always
-    returns 0 for it.  ``justpicked`` reads C's ``pickup_prev``, which
-    the port's Item does not carry (no just-picked bookkeeping), so it
-    is always 0 -- the C field's default state."""
+    returns 0 for it.  ``justpicked`` is C's ``jcp``: the count of items
+    whose ``pickup_prev`` is set (invent.c 3642-3643, the just-picked
+    state -- Item.pickup_prev)."""
 
     blessed: int
     uncursed: int
@@ -1416,23 +1449,25 @@ def count_buc(
 def tally_bucx(world: World, mon: Monster, goldx: bool = False) -> BucTally:
     """C: tally_BUCX (src/invent.c 3625-3662): all the BUC states at
     once -- C's six out-parameters become the BucTally (``ocp`` dropped,
-    always 0 in C; ``justpicked`` reads C's pickup_prev, no field).
+    always 0 in C; ``justpicked`` is C's ``jcp``, the ``pickup_prev``
+    count, 3642-3643 -- counted for EVERY item, coins included, before
+    the coin branch).
     C's ``by_nexthere`` arm walks a floor pile's chain; the port's
     display group is pack-only (a floor tally would take the items_at
     list -- no caller yet).
 
     C's Cleric arm (3640-3641) forces ``bknown`` on every non-coin item
     before the tally, as in count_buc.
-
-    SKIP: invent.c 3642-3643 — needs justpicked — C's pickup_prev (jcp) counter (no Item.pickup_prev field)
     """
-    blessed = uncursed = cursed = unknown = 0
+    blessed = uncursed = cursed = unknown = justpicked = 0
     cleric = role_if(world, PM_CLERIC)
     for it in mon.inventory:
         if cleric:
             it.bknown = it.oclass != int(ObjClass.COIN)
-        # C 3642-3643: if (list->pickup_prev) ++(*jcp) -- the ledger row
-        # above (the port has no Item.pickup_prev field)
+        # C 3642-3643: if (list->pickup_prev) ++(*jcp) -- every item,
+        # BEFORE the coin branch (a just-picked coin counts too)
+        if it.pickup_prev:
+            justpicked += 1
         if it.oclass == int(ObjClass.COIN):
             if goldx:
                 unknown += 1
@@ -1447,7 +1482,7 @@ def tally_bucx(world: World, mon: Monster, goldx: bool = False) -> BucTally:
             cursed += 1
         else:
             uncursed += 1
-    return BucTally(blessed, uncursed, cursed, unknown, 0)
+    return BucTally(blessed, uncursed, cursed, unknown, justpicked)
 
 
 def count_contents(
@@ -1512,12 +1547,13 @@ def dotypeinv(
 ) -> Optional[TypePick]:
     """C: dotypeinv (src/invent.c 3872-4078) -- the `I` command's class
     prompt, the CORE half (decision 7's split: the front-end asks, the
-    core validates).  ``choice`` is C's ``c``: a class glyph, or one of
-    the BUC letters 'B' 'U' 'C' 'X' (3938-3947, the prompt vocabulary
-    ``collect_obj_classes`` builds); None asks for it (the caller
-    reads ``invent_type_prompt`` and the choices).  The empty-pack
-    answer (3890-3893, C's "You aren't carrying anything." -- the
-    prompt's own you-contraction) is C's own.
+    core validates).  ``choice`` is C's ``c``: a class glyph, one of
+    the BUC letters 'B' 'U' 'C' 'X', or 'P' the just-picked letter
+    (3938-3947, the prompt vocabulary ``collect_obj_classes`` builds --
+    'P' only when ``tally_bucx``'s justpicked count is non-zero); None
+    asks for it (the caller reads ``invent_type_prompt`` and the
+    choices).  The empty-pack answer (3890-3893, C's "You aren't
+    carrying anything." -- the prompt's own you-contraction) is C's own.
 
     The menu arms (the FULL / PARTIAL menustyle branch, 3901-3925,
     and the query_objlist multi-pick) are the menu machinery, not
@@ -1533,18 +1569,26 @@ def dotypeinv(
         return TypePick([], "You aren't carrying anything.")
     if choice is None:
         return None  # the caller must ask (the prompt's vocabulary)
-    if choice in ("B", "U", "C", "X"):
-        # C 4005-4006: the BUC letters are not classes but are
-        # understood by this_type_only (3839-3869) -- the same filter
-        # _buc_letters walks, coin arm included (3845-3849)
-        buc = {"B": BUC_BLESSED, "U": BUC_UNCURSED, "C": BUC_CURSED, "X": BUC_UNKNOWN}[
-            choice
-        ]
-        letters = _buc_letters(mon, buc, goldx)
+    if choice in ("B", "U", "C", "X", "P"):
+        # C 4005-4006: the BUC letters (and 'P', the just-picked
+        # letter, 3843-3844) are not classes but are understood by
+        # this_type_only (3839-3869) -- the same filter _buc_letters
+        # walks, coin arm included (3845-3849)
+        if choice == "P":
+            letters = [it.invlet for it in mon.inventory if it.pickup_prev]
+        else:
+            buc = {
+                "B": BUC_BLESSED,
+                "U": BUC_UNCURSED,
+                "C": BUC_CURSED,
+                "X": BUC_UNKNOWN,
+            }[choice]
+            letters = _buc_letters(mon, buc, goldx)
         if not letters:
             # C 4046-4050: the line rides the switch's before / after
-            # phrases (4019-4031) -- "You have no known to be blessed
-            # objects." and friends
+            # phrases (4019-4034) -- "You have no known to be blessed
+            # objects." and friends, and 'P's " that were just picked
+            # up"
             before, after = BUC_PHRASES[choice]
             return TypePick([], _no_such(before, after))
         return TypePick(letters, "")
@@ -1601,6 +1645,8 @@ BUC_PHRASES = {
     "U": ("known to be uncursed ", ""),
     "C": ("known to be cursed ", ""),
     "X": ("", " whose blessed/uncursed/cursed status is unknown"),
+    # C 4032-4034: the 'P' (just picked up) arm's after phrase
+    "P": ("", " that were just picked up"),
 }
 
 
@@ -1840,8 +1886,8 @@ def allow_category(
     list, the unpaid filter (a container holding unpaid counts --
     ``ckunpaid``), the BUC filter (the object's own bucx letter;
     COINS are 'X' or 'U' by the goldX option, 572-576) and the
-    just-picked filter (C's ``pickup_prev`` -- no port field, so the
-    flag is accepted and never rejects, the C default state).
+    just-picked filter (588-589: the 'P' letter accepts only an item
+    whose ``pickup_prev`` is set).
 
     C's Cleric arm (538-539): a priest(ess) learns the bless/curse state
     of any item whose bknown is still clear -- C's ``set_bknown(obj, 1)``
@@ -1851,7 +1897,6 @@ def allow_category(
     so a coin keeps its bknown and a class-rejected item is still marked.
 
     SKIP: pickup.c 527-529 — needs options — C's ParanoidAutoAll disjunct (options.c is unported)
-    SKIP: pickup.c 588-589 — needs justpicked — C's pickup_prev (just-picked) filter (the port accepts the flag, never rejects)
     """
     if not mc.any():
         return False
@@ -1877,8 +1922,9 @@ def allow_category(
             bucx = "U"
         if bucx not in mc.buc:
             return False
-    # C: if (gp.picked_filter && !obj->pickup_prev) return FALSE; --
-    # no pickup_prev field, so the picked filter never rejects here
+    # C 588-589: if (gp.picked_filter && !obj->pickup_prev) return FALSE;
+    if mc.picked and not item.pickup_prev:
+        return False
     return True
 
 
@@ -1903,12 +1949,12 @@ def this_type_only(item: Item, type_spec: str, goldx: bool = False) -> bool:
     """C: this_type_only (src/invent.c 3839-3869) -- dotypeinv's
     query_objlist callback: does ``item`` match the chosen class
     letter?  ``type_spec`` is C's ``gt.this_type``: a class glyph, one
-    of the BUC letters 'B'/'U'/'C'/'X', or 'P' (just picked -- C reads
-    ``pickup_prev``, no port field, so the arm is always False).
+    of the BUC letters 'B'/'U'/'C'/'X', or 'P' (just picked -- 3843-3844
+    answers ``item.pickup_prev`` directly, before the coin / BUC arms).
     COINS under a BUC letter are 'X' or 'U' by the goldX option
     (3845-3849); every other spec is the plain class comparison."""
     if type_spec == "P":
-        return False
+        return item.pickup_prev
     if type_spec in ("B", "U", "C", "X"):
         if item.oclass == int(ObjClass.COIN):
             return type_spec == ("X" if goldx else "U")

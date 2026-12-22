@@ -877,8 +877,10 @@ def splitobj(world: World, item: Item, num: int) -> Item:
 
     The child is a copy of every field C's ``*otmp = *obj`` copies
     (age, BUC, ``spe``, erosion, corpsenm), with the differences C
-    spells out: a fresh id, no worn mask, and its own quantity and
-    weight.  Two deliberate differences: the child's ``invlet`` is
+    spells out: a fresh id, no worn mask, its own quantity and weight,
+    and ``pickup_prev`` cleared (C mkobj.c 478: ``otmp->pickup_prev =
+    0`` -- the split-off portion is not "just picked up").  Two
+    deliberate differences: the child's ``invlet`` is
     cleared (C leaves the parent's letter on it; the pack here is kept
     unique-and-sorted by letter, so a duplicate would break the display
     -- the next ``addinv`` allocates a real one), and the child is not
@@ -900,6 +902,7 @@ def splitobj(world: World, item: Item, num: int) -> Item:
         invlet="",
         pos=None,
         carrier=None,
+        pickup_prev=False,  # C mkobj.c 478
         quan=num,
     )
     world.items[child.id] = child

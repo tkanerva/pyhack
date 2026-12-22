@@ -220,6 +220,11 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # div ladder -- the token's LAST row closed when the attribute
     # system's acurr (Wave 205) gave it a reader)
     "charisma": "core/attrib.py (acurr) + core.rules.current_ability + core.shk.get_cost",
+    # the just-picked state (Wave 229: Item.pickup_prev -- the 4 remaining
+    # rows closed: tally_BUCX's jcp count (invent.c 3642-3643) and
+    # allow_category's 'P' filter (pickup.c 588-589); so the token left
+    # KNOWN_NEED_TOKENS in the same commit)
+    "justpicked": "core/types.py Item.pickup_prev + core.invent (addinv / freeinv / merged / tally_bucx / allow_category / this_type_only / dotypeinv) + core.pickup (reset_justpicked / count_justpicked / find_justpicked) + core.mkobj.splitobj + core.scrolls.read_scroll",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -257,7 +262,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     helpless hidden-monster hiding hit-inc hmon hole-trap holes
     hunger-goal ice-slide identification in-flight-breakage instruments inventory-redraw
     invisibility invisible-state iron-shoes ironbars item-destruction item-drain itemized-pay
-    justpicked kicked kicked-location kickstr kill-bookkeeping killed knockback
+    kicked kicked-location kickstr kill-bookkeeping killed knockback
     kops lamp-state large-stacks leash leprechauns level-system
     levitation lich-quests lifesaving likes-gems likes_gems lined-up-stand-in
     liquid-namer lit-object livelog lizard loadstone-awareness los-vision

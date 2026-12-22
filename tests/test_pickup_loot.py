@@ -273,11 +273,31 @@ def test_step_carried_letter_still_direct():
 
 
 def test_doloot_core_is_doloot():
-    """The entry wrapper: doloot IS doloot_core (the C entry's
-    loot_reset_justpicked wrapper is a named skip), draw-free."""
+    """The entry wrapper: doloot arms World.loot_reset_justpicked around
+    doloot_core (C pickup.c 2174 / 2176) and the core itself is the
+    same walk, draw-free."""
     w = make_world()
     _box(w, 1, pos=HERO_POS)
     a = doloot(w, 0, 0, "o", rng=SeqRng())
     _box(w, 2, pos=HERO_POS)
     b = doloot_core(w, 0, 0, "o", rng=SeqRng())
     assert [e.text for e in a] == [e.text for e in b] == ["chest is empty."]
+
+
+def test_doloot_arms_the_loot_reset_flag():
+    """C pickup.c 2174 / 2176 -- doloot sets gl.loot_reset_justpicked
+    around its core, and addinv consumes it (invent.c 1077-1080): the
+    first item added during the loot clears the pack's OLD just-picked
+    flags before marking its own item (1142)."""
+    w = make_world()
+    prior = _box(w, 0)  # carried; an earlier pickup left it flagged
+    prior.pickup_prev = True
+    chest = _box(w, 1, pos=HERO_POS)
+    arrow = _arrow(w, 2, pos=HERO_POS)
+    add_to_container(w, chest, arrow)
+    doloot(w, 0, 0, "o", rng=SeqRng())
+    assert arrow.carrier == "player"
+    assert prior.pickup_prev is False  # the loot reset cleared the pack
+    assert arrow.pickup_prev is True  # then addinv marked the looted item
+    assert w.loot_reset_justpicked is False  # the wrapper cleared it back
+    assert_item_locations(w)
