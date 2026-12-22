@@ -45,6 +45,7 @@ from core.objects import (
     OBJECTS,
     ObjClass,
     ObjType,
+    Prop,
     W_AMUL,
     W_ARM,
     W_ARMC,
@@ -373,6 +374,31 @@ def test_m_dowear_wrapping_is_the_only_cloak_above_human_size():
     m_dowear(w, giant, True)
     assert wrap.owornmask == W_ARMC
     assert cloak.owornmask == 0
+
+
+def test_m_dowear_invisible_monster_refuses_the_mummy_wrapping():
+    """C 855-857: `mon->minvis && w_blocks(obj, W_ARMC) == INVIS &&
+    !See_invisible && !creation` -- an invisible monster avoids a mummy
+    wrapping (the macro's mummy-wrapping branch is the only one the
+    W_ARMC mask can hit).  creation=TRUE (the new-mummy arm) still
+    wears it, and a hero with See_invisible sees through the wrapping."""
+    giant = _mon("hill giant", minvis=1)
+    w = _world(monsters=(giant,))
+    wrap = _add(w, giant, _item(ObjType.MUMMY_WRAPPING))
+    m_dowear(w, giant, False)
+    assert wrap.owornmask == 0  # refused: invisible, hero cannot see invisible
+    m_dowear(w, giant, True)  # creation=TRUE: the new-mummy arm wears it
+    assert wrap.owornmask == W_ARMC
+
+    giant2 = _mon("hill giant", minvis=1)
+    w2 = make_world(
+        map=make_map(),
+        hero=make_hero(pos=(2, 2), intrinsics={Prop.SEE_INVIS}),
+        monsters=(giant2,),
+    )
+    wrap2 = _add(w2, giant2, _item(ObjType.MUMMY_WRAPPING))
+    m_dowear(w2, giant2, False)
+    assert wrap2.owornmask == W_ARMC  # See_invisible lifts the gate
 
 
 def test_m_dowear_racial_exception_allows_a_hobbits_elven_armour():

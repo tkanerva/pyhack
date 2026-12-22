@@ -203,6 +203,20 @@ def test_monster_sets_the_attribute_fields():
     assert mon.mstrategy & STRAT_WAITFORU
 
 
+def test_monster_invisible_sets_minvis_and_perminvis():
+    """sp_lev.c 2146-2148: `if (m->invis) mtmp->minvis = mtmp->perminvis = 1;`
+    -- the minvis state Wave 221 added, wired to des.monster's
+    `invisible` attribute (Wave 226)."""
+    d = _des()
+    mon = D.monster(d, id="hill orc", x=3, y=2, invisible=True)
+    assert mon is not None
+    assert mon.minvis == 1 and mon.perminvis == 1
+    # the default stays visible
+    plain = D.monster(d, id="hill orc", x=5, y=2)
+    assert plain is not None
+    assert plain.minvis == 0 and plain.perminvis == 0
+
+
 def test_monster_m_lev_adj_clamps_to_the_c_bounds():
     d = _des()
     hi = D.monster(d, id="hill orc", x=3, y=2, m_lev_adj=100)

@@ -865,6 +865,47 @@ def test_mattackm_gaze_at_a_blind_defender_does_nothing():
     assert "but nothing happens." in msgs
 
 
+def test_mattackm_gaze_from_an_invisible_aggressor_does_nothing():
+    """C 760: `magr->minvis && !perceives(mdef->data)` -- an invisible
+    aggressor the defender cannot perceive refuses the gaze ("but
+    nothing happens." + M_ATTK_MISS).  Wave 226: Monster.minvis landed
+    in Wave 221; the goblin's row has no M1_SEE_INVIS."""
+    w = _world(
+        monsters=[
+            _mon("pyrolisk", pos=(8, 4), minvis=1),
+            _mon("goblin", pos=(7, 4), hp=20, max_hp=20),
+        ]
+    )
+    pyr = w.actors["pyrolisk_0"]
+    goblin = w.actors["goblin_0"]
+    _sight(w)
+    result, events = _attack(w, pyr, goblin, SeqRng(19))
+    assert result == mhitm.M_ATTK_MISS
+    assert goblin.hp == 20  # untouched (the bite missed on the die)
+    msgs = _msgs(events)
+    assert "the Pyrolisk gazes at it..." in msgs
+    assert "but nothing happens." in msgs
+
+
+def test_mattackm_gaze_from_an_invisible_aggressor_lands_on_a_seeing_defender():
+    """C 760's mirror: a defender whose row carries M1_SEE_INVIS (the
+    Angel's row does, and it has no MR_FIRE) PERCEIVES the invisible
+    aggressor -- the gate passes and the fire gaze lands (the d(2,6)
+    presets 3 + 3 = 6)."""
+    w = _world(
+        monsters=[
+            _mon("pyrolisk", pos=(8, 4), minvis=1),
+            _mon("Angel", pos=(7, 4), hp=40, max_hp=40),
+        ]
+    )
+    pyr = w.actors["pyrolisk_0"]
+    angel = w.actors["Angel_0"]
+    _sight(w)
+    result, events = _attack(w, pyr, angel, SeqRng(3, 3, 19))
+    assert result & mhitm.M_ATTK_HIT
+    assert angel.hp == 34  # 40 - 6
+
+
 def test_mattackm_engulf_to_hit_gate_and_gulp_arms():
     """C 510-536 + gulpmm 849-967 (the live subset): the trapper's
     AT_ENGL (the trapper row: Attack(AT_ENGL, AD_WRAP, 1, 6) then

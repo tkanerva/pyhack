@@ -107,7 +107,7 @@ def test_the_ledger_size_is_pinned():
     # 37 rows OPENED, all in core/teleport.py, one NEW token (`spells`,
     # the dotele teleport-away spell arm) and 36 with standing tokens:
     # 1776 -> 1813 rows, 428 -> 429 tokens.
-    facts = "rows=%d (pinned 1797), tokens=%d (pinned 427), malformed=%d" % (
+    facts = "rows=%d (pinned 1793), tokens=%d (pinned 427), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -583,7 +583,18 @@ def test_the_ledger_size_is_pinned():
     # the NEW token `kill-bookkeeping`): 1799 - 4 + 2 = 1797 rows,
     # tokens 426 -> 427 (item-destruction stays live through throw.py
     # 275; `mon-worn-gear` still has seven rows elsewhere).
-    assert len(skips) == 1797 and len(tokens) == 427 and bad == [], facts
+    # Wave 225 (the Wave-220 review fidelity fix -- mcastu.nasty's
+    # msummon(NULL) + the trylimit off-by-one) touched NO SKIP row:
+    # 1797 rows, 427 tokens.
+    # Wave 226 (the minvis rows Wave 221 unblocked): FOUR `invisibility`
+    # rows CLOSED -- des.py 's sp_lev.c 2146-2148 (create_monster's
+    # invisible attribute), shk.py's shk.c 2615 (inherits' minvis
+    # clearing), mhitm.py's mhitm.c 763 (gazemm's minvis && !perceives
+    # gate) and worn.py's worn.c 855-857 (the mummy-wrapping cloak
+    # gate): 1797 - 4 = 1793 rows, tokens UNCHANGED at 427 (the
+    # `invisibility` token still has eight rows: the hero-Invis ones
+    # and the mcastu message arms).
+    assert len(skips) == 1793 and len(tokens) == 427 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

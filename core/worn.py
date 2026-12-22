@@ -700,8 +700,8 @@ def _m_dowear_type(
     (909-910 / 972-973).
 
     The C side effects that ride this function stay named skips, each
-    marked at the site below: the mfrozen guard (813-814), the minvis /
-    isminion disjuncts (855-857 / 866), the m_delay / mfrozen /
+    marked at the site below: the mfrozen guard (813-814), the isminion
+    disjunct (866), the m_delay / mfrozen /
     mcanmove wear time (911-922 / 956-960), the ``update_mon_extrinsics``
     calls (962 / 992 -- the prop-system), the artifact-light arms
     (966-967 / 974-991), the !creation "puts on" message block
@@ -712,6 +712,7 @@ def _m_dowear_type(
     # and the creation call site (makemon) is unfrozen.
     # SKIP: worn.c 813-814 — needs mfrozen — the mfrozen early return of m_dowear_type (no mfrozen / mcanmove pair)
     from .mkobj import curse  # local import: mkobj imports this module
+    from .props import has_property  # local import: props imports weapon
 
     ptr = mon.mdata
     assert ptr is not None  # m_dowear's own gate (C always has mon->data)
@@ -745,9 +746,16 @@ def _m_dowear_type(
             # than human may wear
             if ptr.msize > MZ_HUMAN and _otyp(obj) != O.MUMMY_WRAPPING.value:
                 continue
-            # C 855-857: the invisible-monster cloak gate (an invisible
-            # monster avoids a cloak that would make it visible)
-            # SKIP: worn.c 855-857 — needs invisibility — the minvis && w_blocks(obj, W_ARMC) == INVIS cloak arm (no minvis state)
+            # C 855-857: an invisible monster avoids a cloak that would
+            # un-hide it -- `w_blocks(obj, W_ARMC) == INVIS` is the
+            # macro's mummy-wrapping branch (MUMMY_WRAPPING && W_ARMC)
+            if (
+                mon.minvis
+                and _otyp(obj) == O.MUMMY_WRAPPING.value
+                and not has_property(world, world.hero, Prop.SEE_INVIS)
+                and not creation
+            ):
+                continue
         elif flag == W_ARMH:
             if not is_helmet(obj):
                 continue

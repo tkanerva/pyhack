@@ -13,6 +13,20 @@ still bind.
 
 ## 2. Status
 
+**Wave 226 (the minvis rows Wave 221 unblocked -- the `invisibility`
+sweep): LANDED AND VERIFIED.**  `des.create_monster`'s `invisible`
+attribute now sets `mon.minvis = mon.perminvis = 1` (sp_lev.c
+2146-2148); `shk.inherits` clears the keeper's minvis at its head
+(shk.c 2615); `mhitm._gazemm`'s gate gained the `magr->minvis &&
+!perceives(mdef->data)` disjunct (mhitm.c 760); `worn._m_dowear_type`'s
+cloak arm the invisible-monster mummy-wrapping gate (worn.c 855-857).
+The two mcastu message rows did NOT close: every C disjunct hinges on
+`mux != ux` / `!u_at(mux, muy)` (the `hero-position-memory` stand-in)
+or `u.uundetected` (`hero-disguise`), so they stay.  Ledger: **1797 ->
+1793 rows, 427 tokens** (4 `invisibility` rows closed; the token keeps
+8).  Suite **4722 passed, 64 skipped** (5 new pins); mypy / flake8 /
+black clean; four mutation checks all caught.
+
 **Wave 225 (the Wave-220 review fidelity fix -- `mcastu.nasty`'s
 `msummon(NULL)` + the `trylimit` off-by-one): LANDED AND VERIFIED.**
 `nasty`'s hell arm calls `msummon(world, None, rng)` -- C wizard.c 609
@@ -30,29 +44,9 @@ rows / 427 tokens**.  Suite **4717 passed, 64 skipped** (2 new pins +
 4 re-grounded in `tests/test_mcastu.py`); mypy / flake8 / black clean;
 four mutation checks all caught.
 
-**Wave 224 (the disintegration halves -- `core/destroy.py`
-`disintegrate_mon`, `zhitu`'s DEATH-breath `disintegrate_arm` wiring
-and `_zap_disintegrate`'s monster gear arms): LANDED AND VERIFIED.**
-`destroy.disintegrate_mon` (zap.c 4737-4770) speaks the line and
-wipes the pack behind C's `oresist_disintegration` macro (the new
-`_oresist_disintegration` helper in C's short-circuit order: the
-DISINT_RES row -> `obj_resists(obj, 5, 50)` -> the artifact gate ->
-the worn amulet); the `monkilled` / `xkilled` tail is a named skip
-(NEW token `kill-bookkeeping`).  `zap.zhitu`'s DEATH-breath arm now
-calls `worn.disintegrate_arm(world, hero.id, rng, target=uarmX)` --
-C's TARGETED `disintegrate_arm(uarmX)` (4492 / 4497-4498 /
-4504-4506) -- so the piece is unworn AND removed, and the 4480
-`inventory_resistance_check(AD_DISN)` is drawn BEFORE the
-`Disint_resistance` read.  `zap._zap_disintegrate` is the real gear
-walk now that monster gear is live: shield -> the line + `m_useup`,
-else suit (+ cloak) -> the suit's line + `m_useup`, else the no-suit
-death (cloak + shirt, `disintegrate_mon`, the lethal `DamageEvent`).
-Ledger: **1799 -> 1797 rows, 426 -> 427 tokens** (4 closed: the
-three `mon-worn-gear` rows + zhitu's 4492 `item-destruction` row;
-2 opened: 4315-4321 `riders`, 4766-4769 `kill-bookkeeping`).  Suite
-**4715 passed, 64 skipped** (8 new pins: 4 in `tests/test_destroy.py`,
-4 in `tests/test_breathc.py`); mypy / flake8 / black clean; five
-mutation checks all caught.
+**Wave 224 (the disintegration halves) is DONE -- its CHANGES.md entry
+stands (Ledger 1799 -> 1797 rows, 426 -> 427 tokens, the NEW token
+`kill-bookkeeping`; suite 4715 green).**
 
 **Wave 223 (the item-destruction wave -- `core/destroy.py`) is DONE
 -- its CHANGES.md entry stands (Ledger 1806 -> 1799 rows, 426 tokens;
@@ -195,6 +189,26 @@ are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 226 (the minvis rows Wave 221 unblocked) lessons**
+
+- **A state wave retires the ledger rows that said "no <field>"** --
+  Wave 221 added `Monster.minvis` / `perminvis`, but six `invisibility`
+  rows (des / worn x2 / shk / mhitm / minion) still read "no minvis
+  field".  Sweep the token's rows after a state wave, not just the
+  arms the wave itself names.
+- **`w_blocks(obj, W_ARMC) == INVIS` reduces to `otyp == MUMMY_WRAPPING`**
+  (the macro's only W_ARMC branch) -- the gate needs no w_blocks port.
+- **`perceives(ptr)` is `M1_SEE_INVIS`** (`core.mondata.perceives`) --
+  a defender whose row carries the bit sees an invisible aggressor.
+- **The mcastu `invisibility` message arms are NOT gated on
+  invisibility alone**: every C disjunct also reads `mtmp->mux != u.ux`
+  (or `!u_at(mux, muy)`) -- the monster's remembered hero square, the
+  `hero-position-memory` stand-in -- and `u.uundetected` /
+  `is_obj_mappear` are `hero-disguise`.  They stay open.
+- **The Archon resists fire (MR_FIRE)** -- a pyrolisk's fire gaze
+  does nothing to it; the seeing-defender pin uses the Angel
+  (M1_SEE_INVIS, no MR_FIRE).
 
 **Wave 225 (the Wave-220 review fidelity fix) lessons**
 
@@ -808,29 +822,28 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **The suite is GREEN** (Wave 225: **4717 passed, 64 skipped**;
+0. **The suite is GREEN** (Wave 226: **4722 passed, 64 skipped**;
    mypy clean; flake8 clean; black re-checked).  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate --
-   the ledger pin is **1797 rows / 427 tokens** (unchanged by Wave
-   225; `item-destruction` stays live through throw.py 275).
+   the ledger pin is now **1793 rows / 427 tokens** (Wave 226: 4
+   closed; `item-destruction` stays live through throw.py 275).
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 225's block is the latest), and the queue in §3.
+   lessons (Wave 226's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half;
    the deferred mcastu arms are DONE except the `invisibility`
-   message arms (castmu 220-225, cursetxt 70-77).
+   message arms (castmu 220-225, cursetxt 70-77) -- which are NOT
+   an invisibility job: they need `hero-position-memory` (mux/muy)
+   / `hero-disguise` (Wave 226's finding).
 2. **The wave to do (pick one, cheapest first):**
-   - **(a) the `invisibility` message arms** -- castmu 220-225
-     ("at a spot near you" / "at your displaced image") and
-     cursetxt 70-77 (the Invis / Displaced / undetected ladder).
-     The port has no invisibility state, so this is a documented
-     divergence while the hero has no invisibility state; the
-     cheapest honest version is to gate on the existing
-     `Prop.DISPLACED` / `Prop.INVISIBLE` reads if they exist
-     (grep `has_property` callers), else keep the rows.
-   - **(b) the rest of the `roles` sweep** (13 rows, item 3
+   - **(a) the rest of the `roles` sweep** (13 rows, item 3
      below) -- the Cleric `bknown` block, the `shk.c` charisma
      arm, the quest graveyard flag, the `dungeon.c` x-prefix
      quest substitution.
+   - **(b) the remaining minvis-adjacent `invisibility` rows** --
+     `worn.c 994-1001` (the "Suddenly you cannot see" tail: needs
+     `sawmon` + `makeknown`), `minion.c 287-296` (demon_talk's
+     `is_dprince && minvis`), the hero-Invis shk / monmove rows.
+   - **(c) the getpos / botl / u_init follow-ups** (items 4-6).
 3. **The rest of the `roles` sweep is still open** (13 rows; Wave
    214 closed the volley bonus, the lock Rogue bonus and the
    Mines re-roll): `core/invent.py`'s Cleric `bknown` block (8

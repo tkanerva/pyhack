@@ -1545,6 +1545,19 @@ def test_paybill_inherits_on_death_in_the_shop():
     assert_item_locations(w)
 
 
+def test_paybill_clears_the_keepers_invisibility():
+    """shk.c 2615: `shkp->minvis = shkp->perminvis = 0;` -- the
+    inherits() head makes an invisible keeper visible (Wave 226: the
+    minvis state landed in Wave 221)."""
+    m, room, w, keeper = _stocked_shop()
+    keeper.minvis = 1
+    keeper.perminvis = 1
+    w.hero.pos = _inside_shop_pos(room)
+    w.hero.in_shop = m.room_of(room)
+    shk.paybill(w, 1)
+    assert keeper.minvis == 0 and keeper.perminvis == 0
+
+
 def test_paybill_takes_the_owed_amount():
     """paybill: the hero is not in the shop but owes a debt (robbed) and
     carries enough gold -> the keeper takes the owed amount (money2mon),

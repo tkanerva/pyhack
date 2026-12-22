@@ -2651,7 +2651,6 @@ def _create_monster(des: Des, m: MonsterSpec) -> Optional[Monster]:
     SKIP: sp_lev.c 1983-1984 — needs alignment — mk_roamer (the non-random sp_amask arm)
     SKIP: sp_lev.c 1994-1995 — needs mon-nam — christen_monst (m->name.str; no monster personal-name field)
     SKIP: sp_lev.c 2002-2124 — needs mimic — the appear_as arm (M_AP_*; no m_ap_type / mappearance state)
-    SKIP: sp_lev.c 2146-2148 — needs invisibility — the minvis arm (no minvis / perminvis field)
     SKIP: sp_lev.c 2153-2156 — needs mfrozen — the paralyzed arm (no mcanmove / mfrozen fields)
     SKIP: sp_lev.c 2166-2167 — needs poly — the waiting arm's vampshifter newcham
     """
@@ -2744,7 +2743,7 @@ def _create_monster(des: Des, m: MonsterSpec) -> Optional[Monster]:
     if m.confused:
         mon.confused = 1
     if m.invis:
-        pass  # C: 2146-2148 minvis (named above)
+        mon.minvis = mon.perminvis = 1  # C: 2146-2148
     if m.blinded:
         mon.blind = m.blinded % 127  # C: 2149-2152 -- the blindness timer
     if m.paralyzed:

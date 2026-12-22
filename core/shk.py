@@ -1513,7 +1513,6 @@ def paybill(world: World, croaked: int = 1) -> List[Event]:
 
     SKIP: shk.c 2526-2528 -- needs repo-loc -- the gr.repo reset (no bones repo channel)
     SKIP: shk.c 2541-2542 -- needs shop-resident -- the next_shkp walk (the port scans world.actors)
-    SKIP: shk.c 2615 -- needs invisibility -- the minvis / perminvis clearing (no invisibility)
     """
     if croaked < 0:
         return []  # C: escaped the dungeon, no inheritance
@@ -1578,6 +1577,10 @@ def inherits(world: World, shkp: Monster, numsk: int, croaked: int) -> List[Even
     events: List[Event] = []
     uinshop = hero.in_shop == eshkp.shoproom
     name = shkname(shkp)  # the 4d honorific (4c used the bare name)
+
+    # C 2615: the dead hero's shopkeeper becomes visible (affects the
+    # messages / a next player's bones ambush)
+    shkp.minvis = shkp.perminvis = 0
 
     if numsk > 1:
         return events  # C: the first shopkeeper already took everything

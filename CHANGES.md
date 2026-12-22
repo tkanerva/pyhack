@@ -5,6 +5,48 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 226: the minvis rows Wave 221 unblocked -- the `invisibility` sweep
+
+**What landed:**
+
+- `core/des.py` `create_monster`: the `m->invis` attribute now sets
+  `mon.minvis = mon.perminvis = 1` (sp_lev.c 2146-2148) -- the ledger
+  row still said "no minvis / perminvis field", which Wave 221 retired.
+- `core/shk.py` `inherits`: C 2615's `shkp->minvis = shkp->perminvis
+  = 0` at the function head (the dead hero's shopkeeper becomes
+  visible).
+- `core/mhitm.py` `_gazemm`: the gate's `magr->minvis &&
+  !perceives(mdef->data)` disjunct (mhitm.c 760).
+- `core/worn.py` `_m_dowear_type`: the invisible-monster mummy-wrapping
+  gate (worn.c 855-857: `mon->minvis && w_blocks(obj, W_ARMC) == INVIS
+  && !See_invisible && !creation`) -- the `w_blocks` macro's
+  mummy-wrapping branch is the only one the W_ARMC mask can hit.
+
+**Why the two mcastu message rows did NOT close:** the queue named
+`mcastu.c 70-77` / `220-225` (the "general direction" / "displaced
+image" / "at a spot near you" arms), but every C disjunct hinges on
+`mtmp->mux != u.ux` (or `!u_at(mux, muy)`) -- the monster's REMEMBERED
+hero square, which the port's standing stand-in sets to the hero's
+actual square.  The arms are blocked on `hero-position-memory` (and
+`hero-disguise` for `u.uundetected` / `is_obj_mappear`), not on
+invisibility; the rows stay.
+
+**Ledger:** 1797 -> **1793 rows, 427 tokens** (four `invisibility` rows
+closed; the token stays live -- eight rows remain: the hero-Invis
+monmove/shk rows, minion.c 287-296, worn.c 994-1001 and the two mcastu
+message arms).
+
+**Tests:** 5 new pins (`tests/test_des_monster.py`: `invisible=True` ->
+minvis/perminvis; `tests/test_shop.py`: paybill clears an invisible
+keeper; `tests/test_mhitm.py`: the invisible-aggressor gaze gate + the
+M1_SEE_INVIS mirror on an Angel; `tests/test_dowear.py`: the mummy
+wrapping gate's three arms).
+
+**Verification:** whole suite **4722 passed, 64 skipped**; mypy /
+flake8 / black clean.  Four mutation checks, all caught (the
+`mon.minvis` write dropped; the `inherits` clearing dropped; the
+gazemm minvis disjunct dropped; the cloak gate dropped).
+
 ## Wave 225: the Wave-220 review fidelity fix -- `nasty`'s `msummon(NULL)` + the `trylimit` off-by-one
 
 **What landed:**

@@ -88,7 +88,6 @@ SKIP: mhitm.c 486-487 -- needs grab-unsolid -- the AT_HUGS arms' failed_grab gat
 SKIP: mhitm.c 768-790 -- needs reflection -- gazemm's medusa mon_reflects ladder (no mon_reflects in the port)
 SKIP: mhitm.c 791-797 -- needs archon -- gazemm's archon blinding-radiance arm (no archon row in the demo)
 SKIP: mhitm.c 746-747 -- needs mimic -- gazemm's seemimic head (no M_AP_TYPE disguise)
-SKIP: mhitm.c 763 -- needs invisibility -- gazemm's minvis && !perceives gate arm (no Monster.invisible);
 SKIP: mhitm.c 900-912 -- needs swallow -- the gulpmm swap + gm.mswallower (the display bookkeeping of an internal swallow the port never enters; the port runs C's 912 to-hit + damage + the both-alive restore shape without it)
 SKIP: mhitm.c 513-519 -- needs shade -- the AT_ENGL Shade-futility arm (no shades)
 SKIP: mhitm.c 520-523 -- needs steed -- the AT_ENGL u.usteed arm (no steeds)
@@ -165,6 +164,7 @@ from .mondata import (
     is_rider,
     is_whirly,
     passes_walls,
+    perceives,
     resists_ston,
     touch_petrifies,
     unsolid,
@@ -965,12 +965,12 @@ def _gazemm(
     <defender>..." line (752-758; C's canspotmon(mdef) arm reduces
     to the mon_nam -- the "something" arm is the un-spotted shape
     the port's can_see stand-in does not model), the gate (760-766:
-    ``magr.mcan || !mdef->mcansee || !magr->mcansee || mdef->
-    msleeping`` -- C's archon arm (761) and the minvis-perceives
-    arm (763) are named skips: no archon row, no ``Monster.
-    invisible``) -> "but nothing happens." + M_ATTK_MISS, else the
-    mdamagem tail (802; C's medusa mon_reflects ladder 768-790 and
-    archon arm 791-797 are named skips -- the module docstring).
+    ``magr.mcan || !mdef->mcansee || !magr->mcansee || (magr->minvis
+    && !perceives(mdef->data)) || mdef->msleeping`` -- C's archon arm
+    (761) is the named skip: no archon row) -> "but nothing happens."
+    + M_ATTK_MISS, else the mdamagem tail (802; C's medusa mon_reflects
+    ladder 768-790 and archon arm 791-797 are named skips -- the module
+    docstring).
 
     The port's ``is_blind`` reads each monster's own blind counter
     (the port's per-actor blindness; C's ``mcansee`` is the same
@@ -983,8 +983,14 @@ def _gazemm(
     vis = _gv_vis(world, magr, mdef)
     if vis:
         events.append(MessageEvent(f"{_monnam(magr)} gazes at {_mon_nam(mdef)}..."))
-    if magr.mcan or is_blind(mdef) or is_blind(magr) or _helpless(mdef):
-        # C 760-763's gate, the named-skip arms removed
+    if (
+        magr.mcan
+        or is_blind(mdef)
+        or is_blind(magr)
+        or (magr.minvis and mdef.mdata is not None and not perceives(mdef.mdata))
+        or _helpless(mdef)
+    ):
+        # C 760-763's gate (the archon arm is the named skip)
         if vis:
             events.append(MessageEvent("but nothing happens."))
         yield from _apply_now(events)
