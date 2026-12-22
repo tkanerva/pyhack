@@ -35,8 +35,8 @@ Rogue backstab `rnd(u.ulevel)` + the silver gate), `_weapon_ranged`
 `core/step.py` calls `uhitm` directly (it is already applied).
 Wording: the port's emoji prefix with C's sentence ("You hit the
 goblin." / "!", "You miss the goblin.").  Ledger **1749 -> 1758 rows,
-416 tokens stand** (17 closed, 26 sub-arm rows opened).  Suite **4807
-passed, 64 skipped** (4 new pins); mypy / flake8 / black clean; five
+416 tokens stand** (17 closed, 26 sub-arm rows opened).  Suite **4808
+passed, 64 skipped** (5 new pins); mypy / flake8 / black clean; five
 mutation checks, all caught.
 
 **Waves 233-235 are DONE** -- their status + lesson blocks were
@@ -647,7 +647,7 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **The suite is GREEN** (Wave 236: **4807 passed, 64 skipped**;
+0. **The suite is GREEN** (Wave 236: **4808 passed, 64 skipped**;
    mypy clean; flake8 clean; black re-checked).  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate --
    the ledger pin is now **1758 rows / 416 tokens**.

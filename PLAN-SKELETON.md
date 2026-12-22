@@ -285,7 +285,7 @@ weapon_melee 933-1067, weapon 1069-1092, do_hit 1386-1433, dmg_recalc
 (`dbon`) and weapon-skill (`weapon_dam_bonus`) bonuses, the skill
 training, the Rogue backstab and the below-half flee roll.  Ledger:
 1749 -> 1758 rows, 416 tokens stand (17 closed, 26 sub-arm rows
-opened).  The whole suite is **4807 passed, 64 skipped**.  Group 5's
+opened).  The whole suite is **4808 passed, 64 skipped**.  Group 5's
 `hero-weapon` keeps 26 rows (the sub-arms inside the ported functions
 plus the misc_obj / potion / cleave / passive STUBs); the next
 group-5 lever is `mhitm-ad` (42 rows).

@@ -193,6 +193,7 @@ from typing import Generator, List, Optional
 
 from .attrib import A_DEX, exercise
 from .events import DamageEvent, Event, MessageEvent, StatusEvent
+from .hacklib_inflection import s_suffix
 from .items import wielded_of
 from .mondata import (
     amorphous,
@@ -833,43 +834,49 @@ def _otyp(name: str) -> int:
     return int(OT[name].value)
 
 
+def _sear_whom(world: World, hmd: HitmonData, mon: Monster) -> str:
+    """C: the silver / light message's ``whom``: ``mon_nam(mon)`` (the
+    highc'd "It" when the hero cannot see), with the ``s_suffix(...) +
+    " flesh"`` tail on a corporeal body (uhitm.c 1694-1695 / 1725-1726)."""
+    whom = _mon_nam(mon) if can_see(world, mon.pos) else "It"
+    if hmd.mdat is not None and not noncorporeal(hmd.mdat) and not amorphous(hmd.mdat):
+        whom = s_suffix(whom) + " flesh"
+    return whom
+
+
 def _hmon_hitmon_msg_silver(
     world: World, hmd: HitmonData, mon: Monster, events: List[Event]
 ) -> None:
     """C: hmon_hitmon_msg_silver (1662-1699) -- the silver-sear line."""
+    whom = _sear_whom(world, hmd, mon)
     if can_see(world, mon.pos):
         if hmd.barehand_silver_rings == 1:
-            text = f"⚔️ Your silver ring sears {_mon_nam(mon)}!"
+            text = f"Your silver ring sears {whom}!"
         elif hmd.barehand_silver_rings == 2:
-            text = f"⚔️ Your silver rings sear {_mon_nam(mon)}!"
+            text = f"Your silver rings sear {whom}!"
         elif hmd.silverobj and hmd.saved_oname:
             silver = "" if "silver" in hmd.saved_oname.lower() else "silver "
-            text = f"⚔️ Your {silver}{hmd.saved_oname} sears {_mon_nam(mon)}!"
+            text = f"Your {silver}{hmd.saved_oname} sears {whom}!"
         else:
-            text = f"⚔️ The silver sears {_mon_nam(mon)}!"
+            text = f"The silver sears {whom}!"
     else:
-        text = "⚔️ It is seared!"
-    if hmd.mdat is not None and not noncorporeal(hmd.mdat) and not amorphous(hmd.mdat):
-        text = text[:-1] + " flesh!" if text.endswith("!") else text
-    events.append(MessageEvent(text))
+        text = f"{whom} is seared!"
+    events.append(MessageEvent("⚔️ " + text))
 
 
 def _hmon_hitmon_msg_lightobj(
     world: World, hmd: HitmonData, mon: Monster, events: List[Event]
 ) -> None:
     """C: hmon_hitmon_msg_lightobj (1701-1730) -- the light-sear line."""
+    whom = _sear_whom(world, hmd, mon)
     if can_see(world, mon.pos):
         if hmd.saved_oname:
-            text = (
-                f"⚔️ {hmd.saved_oname}'s radiance penetrates deep into {_mon_nam(mon)}!"
-            )
+            text = f"{s_suffix(hmd.saved_oname)} radiance penetrates deep into {whom}!"
         else:
-            text = f"⚔️ The light sears {_mon_nam(mon)}!"
+            text = f"The light sears {whom}!"
     else:
-        text = "⚔️ It is seared!"
-    if hmd.mdat is not None and not noncorporeal(hmd.mdat) and not amorphous(hmd.mdat):
-        text = text[:-1] + " flesh!" if text.endswith("!") else text
-    events.append(MessageEvent(text))
+        text = f"{whom} is seared!"
+    events.append(MessageEvent("⚔️ " + text))
 
 
 # ------------------------------------------------------------

@@ -397,6 +397,30 @@ def test_uhitm_bare_hand_second_attack_is_the_double_punch():
     assert g.hp == 14
 
 
+def test_hmon_hitmon_msg_silver_wording():
+    """C: hmon_hitmon_msg_silver (1662-1699) -- the sear line reads
+    mon_nam() with the s_suffix(...) + " flesh" tail on a corporeal
+    body (1694-1695)."""
+    from core.uhitm import HitmonData, _hmon_hitmon_msg_silver
+
+    w = make_world()
+    g = _typed(PM_GOBLIN)
+    w.actors[g.id] = g
+    _sight(w)
+    hmd = HitmonData(mdat=g.mdata)
+    events: list = []
+    _hmon_hitmon_msg_silver(w, hmd, g, events)
+    assert events[0].text == "⚔️ The silver sears the goblin's flesh!"
+    # the unseen arm highc's "It"
+    w2 = make_world()
+    g2 = _typed(PM_GOBLIN)
+    w2.actors[g2.id] = g2
+    hmd2 = HitmonData(mdat=g2.mdata)
+    events2: list = []
+    _hmon_hitmon_msg_silver(w2, hmd2, g2, events2)
+    assert events2[0].text == "⚔️ Its flesh is seared!"
+
+
 def test_uhitm_rogue_backstab_bonus():
     """C: hmon_hitmon_weapon_melee 960-965 -- a Rogue's skilled melee hit
     on a backstabbable (fleeing) monster: the "strike from behind" line
