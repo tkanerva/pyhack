@@ -152,7 +152,9 @@ Deliberate divergences (PLAN-THROW.md §5 + phase G's own):
   hero when ``lined_up`` says the line is clear -- the runtime has no
   per-monster sight beyond ``m_can_see_u``.  ``monshoot``'s line is
   therefore always spoken (C gates it on ``canseemon``).
-- **No ``nomul``** (C 1263): pyhack has no movement multipliers.
+- **The ``nomul(0)`` calls are live** (C 688-689, 1058, 1127, 1263):
+  `core.hack.nomul_zero` (the wake intent + the occupation stop +
+  the counter zero; the real `World.multi` landed in Wave 230).
 - **The remembered hero position is the live one** (§3.12 / §5.13):
   ``mux`` / ``muy`` are ``hero.pos``.
   SKIP: mthrowu.c 1255-1259 — needs hero-position-memory — the ``URETREATING`` roll (needs ``u.ux0``, the remembered hero square; a lined-up monster always throws)
@@ -816,7 +818,9 @@ def breamm(
       parameter, C's ``sgn(gt.tbx/tby)`` is the ``sgn(hero - mon)``
       one-liner, and C's ``sayhit`` / ``saymiss`` = ``utarget`` are
       the no-op display gates -- the port's lines are always spoken);
-    - ``nomul(0)`` (1127 -- SKIP: movement-multipliers, no multipliers);
+    - ``nomul(0)`` (1127 -- ``core.hack.nomul_zero``, live since Wave
+      227: the hero's wake intent + occupation stop + the counter
+      zero; the real ``World.multi`` landed in Wave 230);
     - the cooldown (1131-1134): ``if (!utarget || !rn2(3))
       mspec_used = 8 + rn2(18)`` -- C's "don't breathe if the target
       fell asleep" cunning; the ``!utarget`` arm SHORT-CIRCUITS (a

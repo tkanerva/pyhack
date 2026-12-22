@@ -120,8 +120,6 @@ the C clone and `nethack_index/symbols/mhitu.json`):
   SKIP: mhitu.c 263-306 — needs swallow — expels (the STUB: needs u.uswallow / u.ustuck / u.uswldtim)
   SKIP: mhitu.c 309-444 — needs attack-substitution — the getmattk substitution arms beyond the disease pair (energy drain, holder cooldown, barrow-wight weapon, lich cold touch, home-elemental damage)
   SKIP: mhitu.c 447-463 — needs los-vision — calc_mattacku_vars' foundyou / youseeit / ranged halves (the port keeps the range2 test)
-  SKIP: mhitu.c 873-877 — needs multi — nomul(0), C's "breamu takes care of displacement"
-  SKIP: mhitu.c 878-881 — needs multi — nomul(0), C's "spitmu takes care of displacement"
   SKIP: mhitu.c 1032-1043 — needs disease-state — diseasemu (the diseasem / Disease_chk bookkeeping)
   SKIP: mhitu.c 1046-1085 — needs grease-state — u_slip_free's live call site (the port exists; no demo monster hugs / wraps / drains yet)
   SKIP: mhitu.c 1088-1137 — needs protection-source — magic_negation's generic +1 protection increment (no prop-system Protection source beyond the guarding amulet)
@@ -653,8 +651,10 @@ def mattacku(
         if distance_atk_type(aatyp):
             if aatyp == AT_BREA and range2:
                 # C 873-877: the monster breathes at range -- breamu
-                # (mthrowu.c 1274-1278, PLAN-BREATH phase E).
-                # SKIP: mhitu.c 876 — needs multi — nomul(0), C's "breamu takes care of displacement"
+                # (mthrowu.c 1274-1278, PLAN-BREATH phase E).  C's
+                # "Note: breamu takes care of displacement": the
+                # callee's own nomul(0) is mthrowu.breathmm's (C 1127
+                # -> core.hack.nomul_zero, live).
                 # breamu is an effect-yielding generator
                 # (PLAN-MHITM-PURE.md phase 4): the delegated batches
                 # are applied by the driver at the yield point, so the
@@ -668,8 +668,9 @@ def mattacku(
                 continue
             if aatyp == AT_SPIT and range2:
                 # C 878-881: the monster spits at range -- spitmu
-                # (spitmm, the mthrowu.c port, phase H item 1).
-                # SKIP: mhitu.c 881 — needs multi — nomul(0), C's "spitmu takes care of displacement" (no movement multipliers)
+                # (spitmm, the mthrowu.c port, phase H item 1).  The
+                # callee's nomul(0) is mthrowu.spitmm's (C 1058 ->
+                # core.hack.nomul_zero, live).
                 from .mthrowu import spitmu  # local import: the mhitu
 
                 # <-> mthrowu edge stays one-way at import time

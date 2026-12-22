@@ -669,3 +669,86 @@ def test_step_sets_the_hero_moved_flag():
     assert w.hero_moved is True  # this turn's successful step set it...
     step(w, WaitCommand(), SeqRng())
     assert w.hero_moved is False  # ...and the next upkeep cleared it
+
+
+# ------------------------------------------------------------
+# the movement multiplier's countdown (C: allmain.c 380-389)
+# ------------------------------------------------------------
+
+
+def test_immobile_hero_skips_turns_until_the_multiplier_runs_out():
+    """C allmain.c 380-389: while ``gm.multi < 0`` the hero never reaches
+    ``rhack`` -- the turn ticks, ``++gm.multi`` runs and ``unmul`` fires
+    on the turn the counter reaches zero.  C's action gate is
+    ``else if (gm.multi == 0) rhack(0)`` (533-537), so the hero ACTS on
+    that same turn.
+
+    multi = -2: one turn dropped (-2 -> -1), then the second turn
+    unmmuls (-1 -> 0) and the move lands."""
+    w = make_world()
+    w.multi = -2
+    ev = step(w, MoveCommand(1, 0), SeqRng())
+    assert w.hero.pos == (6, 4)  # C 533-537: the command was dropped
+    assert w.multi == -1
+    ev = step(w, MoveCommand(1, 0), SeqRng())
+    assert w.multi == 0
+    assert any(
+        "You can move again." in e.text for e in ev if isinstance(e, MessageEvent)
+    )
+    assert w.hero.pos == (7, 4)  # ...and the hero acts on that turn
+
+
+def test_the_multiplier_countdown_prints_the_stored_nomovemsg():
+    """C 4183-4185: ``unmul`` prints ``gn.nomovemsg`` when it is set (the
+    priest's ghost stores "You regain your composure."), and nothing at
+    all for C's silent empty string."""
+    w = make_world()
+    w.multi = -1
+    w.nomovemsg = "You regain your composure."
+    ev = step(w, WaitCommand(), SeqRng())
+    assert w.multi == 0
+    assert any(
+        "You regain your composure." in e.text
+        for e in ev
+        if isinstance(e, MessageEvent)
+    )
+    w2 = make_world()
+    w2.multi = -1
+    w2.nomovemsg = ""  # the ball drag's silent setting
+    ev = step(w2, WaitCommand(), SeqRng())
+    assert w2.multi == 0
+    assert not any("move again" in e.text for e in ev if isinstance(e, MessageEvent))
+
+
+def test_autosearch_is_gated_on_the_pre_countdown_multiplier():
+    """C allmain.c 343-345: the Searching hook reads ``gm.multi >= 0``
+    BEFORE the per-turn countdown (the hook is at 343, ``++gm.multi``
+    at 381), so the turn the counter reaches zero still skips the
+    search -- the next turn searches."""
+    from core.objects import Prop
+
+    w = make_world(map=make_map(walls=((7, 4),)))
+    w.map.tiles[4][7] = Tile(typ=TerrainType.SDOOR, door_mask=DoorMask.CLOSED)
+    you(w.hero).intrinsics.add(Prop.SEARCHING)
+    w.multi = -1
+    step(w, WaitCommand(), SeqRng())  # -1 -> 0: the hook saw -1
+    assert w.map.tile_at((7, 4)).typ == TerrainType.SDOOR  # no search
+    assert w.multi == 0
+    # the next turn the hook reads 0 -> the search runs (rn2(7) == 0)
+    step(w, WaitCommand(), SeqRng(0))
+    assert w.map.tile_at((7, 4)).typ == TerrainType.DOOR
+
+
+def test_a_paralysed_hero_loses_the_frozen_turns():
+    """C's mcast_paralyze writes ``nomul(-dmg)`` (mcastu.c 764); the port
+    now rides the real counter.  A -3 freeze drops two commands, and
+    the third turn unmuls and the hero acts (multi == 0)."""
+    w = make_world()
+    w.multi = -3
+    step(w, MoveCommand(1, 0), SeqRng())
+    step(w, MoveCommand(1, 0), SeqRng())
+    assert w.hero.pos == (6, 4)
+    assert w.multi == -1
+    step(w, MoveCommand(1, 0), SeqRng())
+    assert w.multi == 0
+    assert w.hero.pos == (7, 4)

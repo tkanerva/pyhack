@@ -225,6 +225,17 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # allow_category's 'P' filter (pickup.c 588-589); so the token left
     # KNOWN_NEED_TOKENS in the same commit)
     "justpicked": "core/types.py Item.pickup_prev + core.invent (addinv / freeinv / merged / tally_bucx / allow_category / this_type_only / dotypeinv) + core.pickup (reset_justpicked / count_justpicked / find_justpicked) + core.mkobj.splitobj + core.scrolls.read_scroll",
+    # the movement multiplier (Wave 230: World.multi / multi_reason /
+    # nomovemsg -- C's gm.multi / gm.multi_reason / gn.nomovemsg): the
+    # last `movement-multipliers` row (the ball drag's nomul(-2)), the
+    # five `multi` rows (mhitu's breamu / spitmu nomul(0) notes -- the
+    # callee's nomul_zero was already live -- and allmain.c 684-685's
+    # reached_full interrupt_multi) and the `multi-turn-stun` row
+    # (priest.c 531-535's frightened-to-death nomul(-3)) closed, so all
+    # three tokens left KNOWN_NEED_TOKENS in the same commit.
+    "movement-multipliers": "core/hack.py (nomul / unmul / nomul_zero) + core/types.py World.multi + core.step.py (the allmain.c 381-388 countdown and the multi == 0 action gate) + core.ball/core.step (drag_ball's nomul(-2))",
+    "multi": "core/hack.py (nomul / nomul_zero / unmul) + World.multi / multi_reason / nomovemsg + core.step.py (the countdown) + core.mcastu.py (_mcast_paralyze's nomul(-dmg))",
+    "multi-turn-stun": "core/hack.py (nomul) + core.priest.py (the untended ghost's nomul(-3) + nomovemsg) + core.step.py (the countdown)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -275,8 +286,8 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     mon-death mon-explodes-typed mon-moving mon-nam mon-state mon-stun
     mondata-big-little
     mon-worn mon-worn-gear monflee monster-blind monster-items monster-ranged
-    monster-sight monster-spawn monster-targets move-context move-counter movement-multipliers
-    mpickobj mseenres msg-pacing multi multi-turn multi-turn-stun
+    monster-sight monster-spawn monster-targets move-context move-counter
+    mpickobj mseenres msg-pacing multi-turn
     muse mute new-epri-allocation newgame newsym noise noteleport
     mineralize
     obj-migrating objname occupation occupation-interrupt offmap oid-pricing opoisoned

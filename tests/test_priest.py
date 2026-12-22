@@ -428,6 +428,12 @@ def test_intemple_untended_temple_is_eerie_and_maybe_ghosted():
         if ghost is not None:
             ghosts += 1
             assert not ghost.mpeaceful
+            # C 531-535: the fright line, then nomul(-3) + the reason
+            # + the "You regain your composure." nomovemsg (Wave 230:
+            # the real World.multi counter).
+            assert w.multi == -3
+            assert w.multi_reason == "being terrified of a ghost"
+            assert w.nomovemsg == "You regain your composure."
             hero = w.hero
             assert (
                 max(abs(ghost.pos[0] - hero.pos[0]), abs(ghost.pos[1] - hero.pos[1]))

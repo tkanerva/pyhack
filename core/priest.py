@@ -38,8 +38,6 @@ What is deliberately thin (each named, PLAN-SPECIAL-ROOMS.md §5):
     intemple() (no special levels, no endgame);
   - the alignment record in the peace / forbidding test (C's
     ``u.ualign.record``: it starts at 0 and never trips either half);
-  - the untended ghost's nomul(-3) "frightened to death" (pyhack has
-    no stun occupation yet);
   - the priest's robe (C: the m_initweap / which_armor(W_ARMC) tail of
     priestini) waits for PLAN-MAKEMON.md phase E, so its rn2(2) roll
     is not taken; the 2-4 spellbooks are real (mkobj's
@@ -75,7 +73,6 @@ the C clone and `nethack_index/symbols/priest.json`):
   SKIP: priest.c 480-482 — needs alignment — the ALGN_DEVOUT "a" / "an unusual" article split of the peace line
   SKIP: priest.c 498-500 — needs mapseen — mapseen_temple(priest) (the Valley / Sanctum recognition once encountered; no mapseen state)
   SKIP: priest.c 514-518 — needs msg-pacing — C's rn2(4) default arm: no eerie message guaranteed on the first visit (no eerie_time either)
-  SKIP: priest.c 531-535 — needs multi-turn-stun — the verbose "frightened to death" line, nomul(-3), gm.multi_reason and gn.nomovemsg
   SKIP: priest.c 544-555 — needs msg-pacing — forget_temple_entry (the epri timer reset; no timers are carried)
   SKIP: priest.c 557-721 — needs priest-talk — priest_talk (the whole service economy; the gnostic conduct count, cheapskate_count, the mflee refusal arm)
   SKIP: priest.c 723-752 — needs minions — mk_roamer (the aligned roamers: EMIN min_align / renegade, MM_EMIN)
@@ -347,8 +344,19 @@ def intemple(world: World, room: Room, rng) -> List[Event]:
                     events.append(MessageEvent("You sense a presence close by!"))
                 ghost.mpeaceful = False
                 set_malign(world, ghost)
-                # C: nomul(-3) -- "frightened to death, and unable to
-                # move"; pyhack has no stun occupation yet
+                # C 531-535: the "frightened to death" line (C gates it
+                # on flags.verbose -- the port has no options system
+                # and speaks it, the detect.py convention), then
+                # nomul(-3) + the reason + the "You regain your
+                # composure." nomovemsg.
+                events.append(
+                    MessageEvent("You are frightened to death, and unable to move.")
+                )
+                from .hack import nomul
+
+                events += nomul(world, -3)
+                world.multi_reason = "being terrified of a ghost"
+                world.nomovemsg = "You regain your composure."
     return events
 
 

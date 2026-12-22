@@ -253,8 +253,8 @@ details live in the PLAN-*.md files and the module docstrings):**
   cleared by `step` after the upkeep).  `core.rings.tick_rings` no
   longer heals — the ring is `regen_hp`'s `U_CAN_REGEN()` arm (one home
   per C function); the `reached_full` -> `interrupt_multi("You are in
-  full health.")` line is a `SKIP:` (no `gm.multi > 0` run/travel
-  state).
+  full health.")` line is live (Wave 230: `World.multi`; the gate stays
+  C's `gm.multi > 0` half — the port has no run / travel repeat).
 - Wands discharge (consume a charge) even when they hit a wall.  The
   beam engine is C's `dobuzz` (PLAN-BREATH.md, waves 28-33): the range
   is `7 + rnd(7)`, the walk rolls `zap_hit` per square, CARRIES THROUGH

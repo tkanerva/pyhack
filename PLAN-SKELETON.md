@@ -256,6 +256,22 @@ What is left of the deferred mcastu arms: the `nomul(0)` rows
 
 **Update (Wave 227):** the review's Steps 1-3 LANDED -- `core/monmove.mcalcmove` reads `Monster.mspeed` (mon.c 1138-1146: MSLOW / MFAST, before the `m_moving` rounding), `core/hack.py` is the new home of `nomul(0)` (`nomul_zero`, hack.c 4161-4173, with C's `if (gm.multi < nval) return;` guard read through the asleep / fainted / paralysed trio) and every `nomul(0)` site calls it (mthrowu x4, ball, zap x2, teleport), and the Wave-221/222 sweep debt closed (`minstapetrify`'s `mon_adjust_speed(-3)`, `searches_for_item`'s invisibility / speed arms, `demon_talk`'s minvis reveal, `_buzz_hero`'s docstring).  Seventeen rows closed, `mspeed` and `minvis+mspeed` retired to LANDED_SYSTEMS: 1793 -> 1776 rows, 427 -> 425 tokens.  Whole suite 4736 green.  `movement-multipliers` keeps one row (hack.c 2984-2987's `nomul(-2)`, the `gm.multi` counter the port still has not got).
 
+**Update (Wave 230):** the movement multiplier (C's `gm.multi`, groups
+3 / 4 / 5's shared turn engine state) LANDED -- `World.multi` /
+`multi_reason` / `nomovemsg`, `core.hack.nomul` / `unmul`
+(hack.c 4160-4173 / 4175-4208), core.step's countdown (allmain.c
+380-389) and `gm.multi == 0` gate (533-537), `core.rules.interrupt_multi`
+(allmain.c 1018-1026), `_mcast_paralyze`'s `nomul(-dmg)`, the priest
+ghost's `nomul(-3)` and the ball drag's `nomul(-2)`.  Seven ledger rows
+closed; `movement-multipliers`, `multi` and `multi-turn-stun` retired
+to LANDED_SYSTEMS: 1760 -> 1753 rows, 421 -> 418 tokens.  The whole
+suite is **4779 passed, 64 skipped**.  The groups 3-8 queue keeps the
+same shape: every group has its home; the work left is the standing
+`SKIP:` ledger (group 3's `menu`/`options` window half, group 4's
+`map-display` rows, group 5's `mhitm-ad` / `hero-weapon`, group 6's
+`mimic`/`dig`/`artifacts`, group 7's `leash`/`deafness`, group 8's
+`vision`/`ironbars`).
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by

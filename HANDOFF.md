@@ -13,31 +13,31 @@ still bind.
 
 ## 2. Status
 
-**Wave 229 (the just-picked state -- C's `obj->pickup_prev`): LANDED
-AND VERIFIED.**  `Item.pickup_prev` (obj.h 145) is the state, with C's
-writers wired: `addinv` marks both arms (invent.c 1142) and consumes
-`World.loot_reset_justpicked` first (1077-1080, hero-gated), `freeinv`
-clears (1406), `merged` hands a just-picked stack's flag to a hero-pack
-survivor (847-848), a `splitobj` child is born clear (mkobj.c 478) and
-`read_scroll` clears on both the scroll and the book path (read.c 363).
-The readers: `tally_bucx`'s `jcp` count (invent.c 3642-3643),
-`allow_category`'s 'P' filter (pickup.c 588-589), `this_type_only`'s
-'P' arm (3843-3844), `dotypeinv`'s 'P' answer and phrase (4032-4034)
-and the console's `_type_choices` 'P' (3946-3947).
-`core.pickup.reset_justpicked` / `count_justpicked` / `find_justpicked`
-(pickup.c 614-657) are live, wired at the pickup path (781/814/883), the
-`doloot` wrapper (2174/2176) and the new-game kit (allmain.c 70).
-Ledger: **1764 -> 1760 rows, 422 -> 421 tokens** (`justpicked` retired
-to LANDED_SYSTEMS).  Suite **4756 passed, 64 skipped** (12 new pins + 3
-re-grounded); mypy / flake8 / black clean; twelve mutation checks all
-caught.
+**Wave 230 (the movement multiplier -- C's `gm.multi`): LANDED AND
+VERIFIED.**  `World.multi` / `multi_reason` / `nomovemsg` (decl.h
+595 / 596 / 661) are the state; `core/hack.py` is the home of `nomul`
+(hack.c 4160-4173), `nomul_zero` (the call-site name for `nomul(0)`)
+and `unmul` (hack.c 4175-4208); `core.step` runs the countdown
+(allmain.c 380-389) and the `gm.multi == 0` action gate (533-537) and
+charges the ball drag's `nomul(-2)` (hack.c 2984-2987);
+`core.rules.interrupt_multi` (allmain.c 1018-1026) hangs off
+`regen_hp`'s reached_full (684-685); `_mcast_paralyze` rides
+`nomul(-dmg)` (mcastu.c 764) with C's `gm.multi >= 0` message gates;
+the priest's untended ghost does its `nomul(-3)` + "You regain your
+composure." (priest.c 531-535); the autosearch hook reads the
+PRE-countdown value (C's gate is at 343, the increment at 381); the
+four stale mhitu `multi` rows are gone (the callee's `nomul_zero` was
+already live).
+Ledger: **1760 -> 1753 rows, 421 -> 418 tokens** (`movement-multipliers`,
+`multi`, `multi-turn-stun` retired to LANDED_SYSTEMS; `multi-turn`
+keeps its one detect.py row -- the crystal ball's gazing delay).
+Suite **4779 passed, 64 skipped** (23 new pins + 3 re-grounded); mypy /
+flake8 / black clean; twelve mutation checks (one MASKED at first,
+then pinned).
 
-**Wave 228 (the `roles` sweep's tail) is DONE** -- its status block was
-archived to `done/HANDOFF-status-227-228.md`; CHANGES.md's Wave 228
-entry stands (the `roles` + `charisma` tokens retired, 1776 -> 1764
-rows, 4744 green).  **Wave 227 (the mspeed consumer + the nomul home)
-is DONE** too -- same archive (the `mspeed` / `minvis+mspeed` tokens
-retired).
+**Wave 229 (the just-picked state) is DONE** -- CHANGES.md's entry
+stands (1760 rows, 4756 green).  **Waves 227-228 are DONE** too -- their
+status blocks were archived to `done/HANDOFF-status-227-228.md`.
 
 **Waves 203-226 are DONE -- their CHANGES.md entries stand**; the
 status paragraphs were archived to `done/HANDOFF-status-203-226.md`
@@ -138,6 +138,47 @@ the mcastu message arms).
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 230 (the movement multiplier -- C's `gm.multi`) lessons**
+
+- **C's nomul GUARD is the whole of `nomul(0)`'s behaviour**: `if
+  (gm.multi < nval) return;` (hack.c 4163-4164) means `nomul(0)`
+  returns at once while `gm.multi < 0` -- so the zero arm's
+  `multi_reason` clear (4170) only fires when the counter is >= 0.  A
+  first draft test asserted the clear after a -2; it is C-false.
+- **The negative counter costs n-1 dropped turns, not n**: the
+  countdown is C's allmain.c 381-388 `if (++gm.multi == 0) unmul()`,
+  and the action gate is the POST-increment `gm.multi == 0` (533-537)
+  -- so `multi = -3` drops two commands and the hero ACTS on the
+  third turn (the same turn unmul speaks).  -2 drops one.
+- **`gm.multi` reads twice in the moveloop at DIFFERENT times**: the
+  autosearch hook (343-345) reads the PRE-countdown value, the
+  occupation block (486) and the rhack gate (517-537) the
+  POST-countdown one.  core.step keeps `multi_before` for the
+  autosearch gate -- the first draft used the post value and the
+  SDOOR pin caught it.
+- **`gn.nomovemsg` is `Optional[str]`**: None is C's NULL (falls back
+  to "You can move again."), "" is C's SILENT setting (the ball drag
+  hack.c 2987, the crystal-ball gaze detect.c 1315).  Do not
+  collapse the two -- `unmul` prints only a non-empty message.
+- **The port's sleep / faint / stun counters did NOT go away**: C's
+  `fall_asleep` is `nomul(-n)` (timeout.c 951-974) but the port keeps
+  the duration in `Monster.sleeping`; the trio stays as the
+  negative-multi stand-ins inside `nomul`'s guard (the existing
+  `test_castmu_nomul_zero_leaves_a_sleeping_hero_asleep` pin is
+  unchanged).  Adding `World.multi` added a SECOND state, it did not
+  replace the first.
+- **The `cause_delay` gate was MASKED until the nothing-moved drag
+  pin**: mutating `if drag.cause_delay:` to `if True:` survived every
+  drag pin (they all drag).  The pin that catches it is the
+  ball.c 588-591 nothing-moved arm -- put the chain ON the
+  destination (`dist2((x,y), chainpos) <= 2`) so `drag_ball` answers
+  `DragResult(True, ..., cause_delay=False)`.
+- **`_mcast_paralyze`'s re-grounding is the `stunned` -> `multi`
+  triple** (tests/test_mcastu.py): the three old pins asserted
+  `hero.stunned == 14 / 7 / 1`; C's spell is `nomul(-dmg)` with the
+  `multi_reason` and the default `nomovemsg`.  The `stunned` counter
+  is still C's HStun (the `_mcast_stun_you` / confuse arms).
 
 **Wave 229 (the just-picked state) lessons**
 
@@ -636,20 +677,21 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **The suite is GREEN** (Wave 229: **4756 passed, 64 skipped**;
+0. **The suite is GREEN** (Wave 230: **4779 passed, 64 skipped**;
    mypy clean; flake8 clean; black re-checked).  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate --
-   the ledger pin is now **1760 rows / 421 tokens** (Wave 229: 4
-   closed; `justpicked` retired).
+   the ledger pin is now **1753 rows / 418 tokens** (Wave 230: 7
+   closed; `movement-multipliers`, `multi`, `multi-turn-stun`
+   retired).
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 229's block is the latest), and the queue in §3.
+   lessons (Wave 230's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half;
-   the `roles` sweep is DONE (Wave 228) and the `justpicked` state
-   is DONE (Wave 229); the deferred mcastu arms are DONE except the
-   `invisibility` message arms (castmu 220-225, cursetxt 70-77) --
-   which are NOT an invisibility job: they need
-   `hero-position-memory` (mux/muy) / `hero-disguise` (Wave 226's
-   finding).
+   the `roles` sweep is DONE (Wave 228), the `justpicked` state is
+   DONE (Wave 229) and the movement multiplier is DONE (Wave 230);
+   the deferred mcastu arms are DONE except the `invisibility`
+   message arms (castmu 220-225, cursetxt 70-77) -- which are NOT an
+   invisibility job: they need `hero-position-memory` (mux/muy) /
+   `hero-disguise` (Wave 226's finding).
 2. **The wave to do (pick one, cheapest first):**
    - **(a) the remaining `invisibility` rows** (7 rows: worn.c
      994-1001, the hero-Invis shk x3 / monmove row, the two mcastu
@@ -658,12 +700,18 @@ in the signature).
      modelled), so this is a small state wave; the mcastu pair is
      `hero-position-memory` / `hero-disguise`.
    - **(b) the getpos / botl / u_init follow-ups** (items 4-6).
-   - **(c) the `gm.multi` counter** (the `movement-multipliers`
-     token's LAST row: hack.c 2984-2987's `nomul(-2)` ball-drag
-     delay).  The port reads the negative multiplier as the
-     `stunned` counter today; a real `You.multi` would let the
-     drag delay and `mcast_paralyze`'s `nomul(-dmg)` stop
-     borrowing it.
+   - **(c) the `multi-turn` token's LAST row** (detect.py 1113,
+     detect.c 1313-1315: the crystal ball's `nomul(-rnd(charged ?
+     10 : 2))` gazing delay).  Wave 230 built the counter it waits
+     for, so the row is now a small wiring job: insert the draw +
+     `multi_reason = "gazing into a crystal ball"` + the silent
+     `nomovemsg = ""` at C's call site (before the look-for ladder)
+     and re-ground the crystals-ball SeqRng streams (the extra
+     `rnd(10)` draw shifts tests/test_crystal_ball.py's `SeqRng(0,
+     1)` / `SeqRng(0, 0)` presets).  NOTE the port's use_crystal_ball
+     merged C's Hallucination arm (1259-1295, `rnd(charged ? 4 :
+     2)`) away and its uncharged arm returns early -- read C
+     1257-1315 before wiring.
 3. **The `roles` sweep is CLOSED** (Wave 228 closed its last 13
    rows and retired the token): the Cleric `bknown` block
    (`count_buc` / `tally_bucx` / `allow_category`), `get_cost`'s

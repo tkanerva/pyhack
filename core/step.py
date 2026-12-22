@@ -46,6 +46,7 @@ from .commands import (
     ZapCommand,
 )
 from .detect import autosearch, dosearch
+from .hack import nomul, unmul
 from .ball import drag_ball, move_bc, punished
 from .attrib import exerchk
 from .teleport import dotele
@@ -160,7 +161,9 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
     # fainted or STUNNED hero takes no action (the fainted half is the
     # hunger port, PLAN-HUNGER.md decision 3; the stunned half is C's
     # nomul(-duration) occupation -- make_stunned, potion.c 106-131 --
-    # which also suspends the autosearch hook below, C allmain.c 343)
+    # which also suspends the autosearch hook below, C allmain.c 343).
+    # The movement multiplier itself (C's ``gm.multi == 0`` action gate,
+    # allmain.c 533-537) is read AFTER the per-turn countdown below.
     was_asleep = is_asleep(hero) or is_fainted(hero) or is_stunned(hero)
     events: List[Event] = []
 
@@ -208,7 +211,21 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
     world.hero_moved = False
     if not world.hero.alive:
         return _finish(world, events)
-    if not was_asleep:
+    # C allmain.c 380-389: when immobile, the count is in turns -- the
+    # movement multiplier runs towards zero in the per-turn block and
+    # ``unmul`` ("You can move again." / the stored nomovemsg) fires on
+    # the turn the counter reaches it.  C's placement is the per-turn
+    # block's tail (after exerchk, 357), and the hero acts that same
+    # turn (allmain.c 533-537's ``else if (gm.multi == 0) rhack(0)``),
+    # which is why the gate below reads the counter AFTER the step.
+    # ``multi_before`` is the value C's autosearch hook sees: that gate
+    # sits at 343-345, ABOVE the countdown.
+    multi_before = world.multi
+    if world.multi < 0:
+        world.multi += 1
+        if world.multi == 0:
+            events += unmul(world)
+    if not was_asleep and world.multi == 0:
         if world.occupation is not None:
             # A long-duration task consumes the whole turn (C: the
             # moveloop's `if (gm.multi >= 0 && go.occupation)` block,
@@ -382,7 +399,7 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
     # meal test's contract is that a meal turn changes nothing else).
     # C runs the hook BEFORE the monster phase, which is where it sits
     # here too.
-    if not was_asleep and world.occupation is None:
+    if not was_asleep and world.occupation is None and multi_before >= 0:
         events += autosearch(world, rng)
 
     # --- monster turns ---
@@ -537,9 +554,13 @@ def _do_move(world: World, actor_id: str, dx: int, dy: int, rng) -> List[Event]:
         if drag is not None:
             # C: hack.c 2976-2977 + 2984-2987 -- put the ball and chain
             # back down (move_bc(0, ...)) and, when the drag cost time,
-            # nomul(-2) "dragging an iron ball" (the ledger row)
-            # SKIP: hack.c 2984-2987 — needs movement-multipliers — the nomul(-2) "dragging an iron ball" delay of a cause_delay drag
+            # nomul(-2) "dragging an iron ball" with C's silent
+            # nomovemsg ("") -- the hero loses the next turn.
             move_bc(world, 0, drag.control, drag.ball, drag.chain)
+            if drag.cause_delay:
+                move_events += nomul(world, -2)
+                world.multi_reason = "dragging an iron ball"
+                world.nomovemsg = ""
     # check_traps is an EFFECT-YIELDING PRODUCER (PLAN-TRAP-PURE.md):
     # the driver applies its batches before the move's hooks read the
     # world

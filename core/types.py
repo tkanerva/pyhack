@@ -2474,6 +2474,28 @@ class World:
     # clear).  It is a flag on the World because C's is a global; the
     # readers are core.pickup.doloot and core.invent.addinv.
     loot_reset_justpicked: bool = False
+    # C: gm.multi (decl.h 595) -- the movement multiplier.  > 0 is the
+    # repeated-command (run / travel / rhack repeat) count the port has
+    # no state for; < 0 is the number of turns the hero is IMMOBILISED,
+    # which is what C's ``nomul(-n)`` callers produce (the ball-drag
+    # delay hack.c 2984-2987, the crystal-ball gaze detect.c 1313, the
+    # terrified-of-a-ghost priest.c 533, the monster paralysis
+    # mcastu.c 764).  The writers go through core.hack.nomul (hack.c
+    # 4160-4173) and its cancel twin core.hack.nomul_zero; the countdown
+    # runs in core.step (C allmain.c 381-388: ``++gm.multi == 0`` ->
+    # unmul) and the "You can move again." line is core.hack.unmul
+    # (hack.c 4175-4208).
+    multi: int = 0
+    # C: gm.multi_reason (decl.h 596) -- WHY the hero is immobile
+    # ("paralyzed by a monster", "dragging an iron ball", ...).  C's
+    # botl.h 173-175 reads it for the status line's parlyz / asleep
+    # verdict; the port keeps the write so the readers can follow.
+    multi_reason: str = ""
+    # C: gn.nomovemsg (decl.h 661) -- the line unmul() prints when the
+    # counter runs out.  None is C's NULL (which falls back to "You can
+    # move again."), "" is C's SILENT setting (the ball drag, hack.c
+    # 2987, and the gaze, detect.c 1315).
+    nomovemsg: Optional[str] = None
     # C: getpos.c's file-level statics (the coordinate prompt's callbacks,
     # hilite state, area-filter selection and cursor square) -- GetposState,
     # the role_state / u_init pattern.  Read and written by core.getpos.

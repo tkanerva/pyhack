@@ -5,6 +5,73 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 230: the movement multiplier -- C's `gm.multi` (`multi`, `movement-multipliers`, `multi-turn-stun` retire)
+
+**What landed:**
+
+- `core/types.py` `World.multi` / `World.multi_reason` / `World.nomovemsg`
+  (C: `gm.multi` decl.h 595, `gm.multi_reason` decl.h 596,
+  `gn.nomovemsg` decl.h 661).  `multi < 0` is the immobilised turn
+  count, `multi > 0` the run/travel repeat the port has no state for;
+  `nomovemsg` None is C's NULL (the default "You can move again."),
+  `""` C's silent setting.
+- `core/hack.py` is the real home now: `nomul(world, nval)` (hack.c
+  4160-4173 -- C's guard `if (gm.multi < nval) return;` first, the
+  sleep/faint/stun stand-ins for C's other negative-multi states, the
+  `u.usleep = 0` wake intent, `multi = nval`, the zero-arm
+  `multi_reason` clear, `end_running(TRUE)` -> `stop_occupation`);
+  `nomul_zero` is the one-line wrapper the call sites use; `unmul`
+  (hack.c 4175-4208 -- `multi = 0`, the override / stored / default
+  message pick, the silent `""`, the clears, the wake).
+- `core/step.py`: the countdown (allmain.c 380-389 --
+  `if (++gm.multi == 0) unmul(...)` in the per-turn block, after
+  exerchk) and the action gate (`gm.multi == 0`, allmain.c 533-537);
+  the autosearch hook reads the PRE-countdown value (C's gate is at
+  343, above the increment); the ball drag charges `nomul(-2)` +
+  "dragging an iron ball" + the silent `nomovemsg = ""` (hack.c
+  2982-2987).
+- `core/rules.py`: `interrupt_multi` (allmain.c 1018-1026 -- the
+  `gm.multi > 0` gate, nomul(0) then the message) and the `regen_hp`
+  reached_full tail (allmain.c 679 / 684-685) calling it with "You
+  are in full health.".
+- `core/mcastu.py`: `_mcast_paralyze` now rides the REAL counter --
+  `nomul(-dmg)`, `multi_reason = "paralyzed by a monster"`, the
+  default `nomovemsg`, and C's `gm.multi >= 0` message gates (753 /
+  757).  The old `stunned` borrow is gone (the stun counter stays for
+  C's HStun, mcastu's `_mcast_stun_you` / `mcast_confuse_you`).
+- `core/priest.py`: the untended temple's ghost -- the "You are
+  frightened to death, and unable to move." line, `nomul(-3)`,
+  "being terrified of a ghost", "You regain your composure."
+  (priest.c 531-535; C's flags.verbose gate is the port's speak-it
+  convention).
+- `core/minion.py`: `demon_talk`'s C 280-283 `if (gm.multi > 0) {
+  nomul(0); unmul(NULL); }` arm is LIVE now (the counter exists).
+- `core/mhitu.py`: the four stale `multi` rows removed -- the
+  breamu / spitmu `nomul(0)` they named is the callee's own
+  (mthrowu.breathmm 1127 / spitmm 1058, already `nomul_zero`).
+
+**Ledger:** 1760 -> **1753 rows, 421 -> 418 tokens** (SEVEN rows
+closed: hack.c 2984-2987, mhitu.c 873-881 x4, allmain.c 684-685,
+priest.c 531-535; `movement-multipliers`, `multi` and
+`multi-turn-stun` left KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in
+the same commit; `multi-turn` keeps its one detect.py row -- the
+crystal ball's gazing delay).
+
+**Tests:** 23 new pins (tests/test_hack.py: the counter write, the
+guard, the reason arms, unmul's default / stored / silent / override;
+tests/test_rules.py: interrupt_multi's gate, the reached_full
+hammer; tests/test_step.py: the countdown, the position-vs-act turn,
+the stored/silent nomovemsg, the pre-countdown autosearch gate, the
+paralysed turn count; tests/test_ball.py: the drag's nomul(-2) and
+the cause_delay-false no-delay; tests/test_mcastu.py: the two
+`gm.multi >= 0` message gates) + 3 re-grounded (the mcast_paralyze
+triple: `stunned` -> `multi`), + the priest ghost assertions.
+Twelve mutation checks, all caught (one was MASKED first -- the
+cause_delay gate needed the nothing-moved drag pin).
+
+**Verification:** whole suite **4779 passed, 64 skipped**; mypy /
+flake8 / black clean.
+
 ## Wave 229: the just-picked state -- C's `obj->pickup_prev` (`justpicked` retires)
 
 **What landed:**

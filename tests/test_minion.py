@@ -477,6 +477,30 @@ def test_demon_talk_a_demon_hero_gets_the_good_hunting_line():
     assert any("Good hunting, Brother." in t for t in _texts(ev))
 
 
+def test_demon_talk_cancels_a_running_multi():
+    """C 280-283: ``if (gm.multi > 0) { nomul(0); unmul(NULL); }`` --
+    the demon's talk cancels a running (repeated-command) action and
+    speaks the default unmul line.  Wave 230 made the arm live."""
+    mon = _mon(_row(PM_ANGEL).pmidx, id="d_0")
+    mon.mpeaceful = True
+    w = _world([mon])
+    w.multi = 3
+    hostile, ev = minion.demon_talk(w, "d_0", SeqRng(0), answer="")
+    assert w.multi == 0
+    assert any("You can move again." in t for t in _texts(ev)), _texts(ev)
+
+
+def test_demon_talk_leaves_an_immobile_heros_counter_alone():
+    """The gate is ``gm.multi > 0``: an immobile hero (multi < 0) is
+    not touched by the 280-283 pair (only stop_occupation runs)."""
+    mon = _mon(_row(PM_ANGEL).pmidx, id="d_0")
+    mon.mpeaceful = True
+    w = _world([mon])
+    w.multi = -2
+    minion.demon_talk(w, "d_0", SeqRng(0), answer="")
+    assert w.multi == -2
+
+
 # ------------------------------------------------------------
 # mk_roamer (priest.c 723-752) + the guardian angel pair
 # ------------------------------------------------------------

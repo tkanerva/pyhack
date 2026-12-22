@@ -1218,7 +1218,12 @@ def test_mcast_paralyze_freezes_the_hero_and_deals_damage():
     w, mon = _world(dict(m_lev=10))
     hero_hp = w.hero.hp
     _, events = _cast(w, mon, mcastu.MCAST_PARALYZE, 5, SeqRng())
-    assert w.hero.stunned == 14  # 4 + m_lev
+    # C 764-766: nomul(-dmg) + multi_reason + the default nomovemsg.
+    # Wave 230 re-grounded this pin from the old `stunned` borrow to
+    # C's own state: the movement multiplier (World.multi == gm.multi).
+    assert w.multi == -14  # 4 + m_lev
+    assert w.multi_reason == "paralyzed by a monster"
+    assert w.nomovemsg is None
     assert any(
         "frozen in place" in e.text for e in events if isinstance(e, MessageEvent)
     )
@@ -1231,7 +1236,7 @@ def test_mcast_paralyze_halves_under_half_spell_damage():
     w, mon = _world(dict(m_lev=10))
     you(w.hero).intrinsics.add(Prop.HALF_SPDAM)
     _, events = _cast(w, mon, mcastu.MCAST_PARALYZE, 5, SeqRng())
-    assert w.hero.stunned == 7  # (14 + 1) // 2
+    assert w.multi == -7  # (14 + 1) // 2
     dmg = [e for e in events if isinstance(e, DamageEvent)]
     assert dmg and dmg[0].amount == 7
 
@@ -1240,12 +1245,37 @@ def test_mcast_paralyze_under_antimagic_only_stiffens_briefly():
     w, mon = _world(dict(m_lev=10))
     you(w.hero).intrinsics.add(Prop.ANTIMAGIC)
     _, events = _cast(w, mon, mcastu.MCAST_PARALYZE, 5, SeqRng())
-    assert w.hero.stunned == 1
+    assert w.multi == -1
     assert any(
         "stiffen briefly" in e.text for e in events if isinstance(e, MessageEvent)
     )
     dmg = [e for e in events if isinstance(e, DamageEvent)]
     assert dmg and dmg[0].amount == 1
+
+
+def test_mcast_paralyze_is_silent_while_the_hero_is_already_immobile():
+    """C 753 / 757: both messages are gated on ``gm.multi >= 0`` -- a
+    hero who is already immobile hears neither line, and nomul(-dmg)'s
+    own guard (hack.c 4163 ``if (gm.multi < nval) return;``) leaves a
+    deeper counter alone."""
+    w, mon = _world(dict(m_lev=10))
+    w.multi = -20  # deeper than the spell's -14
+    _, events = _cast(w, mon, mcastu.MCAST_PARALYZE, 5, SeqRng())
+    texts = [e.text for e in events if isinstance(e, MessageEvent)]
+    assert "You are frozen in place!" not in texts
+    assert w.multi == -20  # C 4163: the deeper counter survives
+
+
+def test_mcast_paralyze_stays_silent_under_antimagic_when_immobile():
+    """The Antimagic arm's ``gm.multi >= 0`` gate (C 753) -- same shape,
+    and the nomul(-1) still lands when the deeper counter allows it."""
+    w, mon = _world(dict(m_lev=10))
+    you(w.hero).intrinsics.add(Prop.ANTIMAGIC)
+    w.multi = -20
+    _, events = _cast(w, mon, mcastu.MCAST_PARALYZE, 5, SeqRng())
+    texts = [e.text for e in events if isinstance(e, MessageEvent)]
+    assert "You stiffen briefly." not in texts
+    assert w.multi == -20
 
 
 # ------------------------------------------------------------

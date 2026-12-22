@@ -513,6 +513,44 @@ def test_do_move_drags_the_ball_and_chain():
     assert_item_locations(w)
 
 
+def test_do_move_drags_the_ball_and_charges_the_nomul_delay():
+    """C: hack.c 2982-2987 -- the drag's ``cause_delay`` gate calls
+    ``nomul(-2)`` with ``gm.multi_reason = "dragging an iron ball"``
+    and the silent ``gn.nomovemsg = ""``.  Wave 230 put the real
+    ``World.multi`` counter behind it."""
+    w, b, c = _punished()
+    c.pos = (5, 4)
+    b.pos = (3, 4)
+    step(w, MoveCommand(1, 0), Rng(b"ball-wiring"))
+    assert w.multi == -2
+    assert w.multi_reason == "dragging an iron ball"
+    assert w.nomovemsg == ""
+
+
+def test_a_drag_that_moves_nothing_charges_no_delay():
+    """The gate is the drag's ``cause_delay`` (hack.c 2982-2987): when
+    the chain is already within reach of the destination (ball.c
+    588-591's nothing-moved arm) drag_ball answers ``cause_delay``
+    FALSE and no nomul(-2) is charged -- the hero keeps the next turn."""
+    w, b, c = _punished()
+    c.pos = (7, 4)  # the chain already sits on the destination
+    step(w, MoveCommand(1, 0), Rng(b"ball-wiring"))
+    assert w.hero.pos == (7, 4)
+    assert w.multi == 0
+    assert w.multi_reason == ""
+
+
+def test_a_plain_step_charges_no_ball_delay():
+    """The gate is ``cause_delay``: a step that does not drag the pair
+    (an unpushed chain) leaves the multiplier at 0 -- no delay, and the
+    hero keeps the next turn."""
+    w = make_world()
+    step(w, MoveCommand(1, 0), Rng(b"ball-wiring"))
+    assert w.hero.pos == (7, 4)
+    assert w.multi == 0
+    assert w.multi_reason == ""
+
+
 def test_unpunish_takes_the_chain_and_leaves_the_ball():
     """C: unpunish (read.c 3066-3078) -- the chain is destroyed, the
     ball persists with its slot bit cleared."""

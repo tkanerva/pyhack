@@ -628,7 +628,20 @@ def test_the_ledger_size_is_pinned():
     # docstring list + the allow_category docstring): 1764 - 4 = 1760
     # rows, tokens 422 - 1 = 421 (`justpicked` left KNOWN_NEED_TOKENS and
     # entered LANDED_SYSTEMS in the same commit).
-    assert len(skips) == 1760 and len(tokens) == 421 and bad == [], facts
+    # Wave 230 (the movement multiplier: World.multi / multi_reason /
+    # nomovemsg -- C's gm.multi / gm.multi_reason / gn.nomovemsg): SEVEN
+    # rows CLOSED -- the LAST `movement-multipliers` row (hack.c
+    # 2984-2987, core/step.py's ball-drag nomul(-2)), the FIVE `multi`
+    # rows (mhitu.c 873-881 x2 docstring + x2 code comment -- the
+    # breamu / spitmu `nomul(0)` the callees already run through
+    # core.hack.nomul_zero -- and allmain.c 684-685's reached_full
+    # interrupt_multi in core/rules.py) and the `multi-turn-stun` row
+    # (priest.c 531-535's frightened-to-death nomul(-3)): 1760 - 7 =
+    # 1753 rows, tokens 421 - 3 = 418 (`movement-multipliers`, `multi`
+    # and `multi-turn-stun` left KNOWN_NEED_TOKENS and entered
+    # LANDED_SYSTEMS in the same commit; `multi-turn` keeps its one
+    # detect.py row -- the crystal ball's gazing delay).
+    assert len(skips) == 1753 and len(tokens) == 418 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

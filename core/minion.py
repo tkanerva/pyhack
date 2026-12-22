@@ -798,18 +798,21 @@ def demon_talk(
         newsym(world, mon.pos)
         return False, events
 
-    # C 276-284: wake a fainted hero, stop an occupation, cancel multi.
-    # The `if (gm.multi > 0) { nomul(0); unmul(NULL); }` pair has no
-    # port state (the port carries no gm.multi counter): gm.multi is
-    # always 0, so the C arm is dead and the live half is C's own
-    # stop_occupation() at 279 (a documented divergence, not a ledger
-    # row -- the Wave 222 _nomul_zero reading).
+    # C 276-284: wake a fainted hero, stop an occupation, and cancel a
+    # running action -- C 280-283 is `if (gm.multi > 0) { nomul(0);
+    # unmul(NULL); }`, which the real World.multi (Wave 230) makes
+    # live.
     if is_fainted(hero):
         you(hero).fainted = 0  # C: reset_faint()
     else:
         from .occupation import stop_occupation
 
         events += stop_occupation(world)
+        if world.multi > 0:
+            from .hack import nomul_zero, unmul
+
+            events += nomul_zero(world)
+            events += unmul(world)
 
     # C 287-296: a hidden demon prince shows itself (Wave 227: the
     # minvis state is live).  C's `wasunseen = !canspotmon(mtmp)` reads

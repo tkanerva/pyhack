@@ -47,18 +47,19 @@ Two shapes to know:
   cooldown is a ``CooldownEvent``, the seen-resistance bookkeeping a
   ``SeenResEvent``, the hero's damage a ``DamageEvent`` and a status a
   ``StatusEvent``.
-- the port has no ``gm.multi`` (no movement multipliers), so
-  ``nomul(0)``'s observable halves ride ``core.hack.nomul_zero`` (the
-  hero's sleep clears, the occupation stops; the one home, Wave 227);
-  the ``multi_reason`` half is a documented divergence.  No
+- the movement multiplier (C's ``gm.multi``) landed in Wave 230, so
+  ``nomul(0)``'s halves ride ``core.hack.nomul_zero`` (the hero's
+  sleep clears, the occupation stops, the counter zeroes) and
+  ``mcast_paralyze``'s ``nomul(-dmg)`` / ``multi_reason`` / the
+  default ``nomovemsg`` are the real ``World.multi`` writes:
+  core.step's per-turn countdown runs the frozen turns down.  No
   invisibility / displacement state for
   the message arms, and no ``iswiz``: those branches carry the ledger
   rows (the standing ``invisibility`` / ``item-destruction`` tokens;
   ``flashburn`` and ``mon_spell_hits_spot`` landed in Wave 222).  The ``minvis`` / ``permspeed`` / ``mspeed``
   state landed in Wave 221 (``core.worn.mon_set_minvis`` /
   ``mon_adjust_speed``), so ``mcast_disappear``, the HASTE_SELF arm
-  and ``mcast_paralyze``'s ``dmg`` are live; the ``nomul`` tail of
-  ``mcast_paralyze`` rides the hero's ``stunned`` counter.
+  and ``mcast_paralyze``'s ``dmg`` are live.
 
 Named divergences (the port's standing rules, not ledger rows): C's
 ``perceives()`` / ``Displaced`` / ``undetected`` message distinctions
@@ -1499,37 +1500,41 @@ def _mcast_paralyze(
     ``dmg`` of 1 (C's comment: "to produce nomul(-1), not actual
     damage"); otherwise "You are frozen in place!" and
     ``dmg = 4 + m_lev`` (halved by Half_spell_damage), with C's
-    ``nomul(-dmg)`` / ``multi_reason`` / ``nomovemsg`` tail.  The
-    port has no movement multipliers: C's nomul occupation is the
-    hero's ``stunned`` counter (the step's was_asleep gate skips the
-    command for the frozen turns, exactly as the stun arm reads it),
-    so the duration rides ``apply_stun`` and ``dmg`` is returned for
-    the dispatch's trailing ``mdamageu`` -- C's return value, the
-    one damage the spell deals.  The ``gm.multi >= 0`` gate (C:
-    no message while already occupied) is dead in the port -- a
-    paralysed hero is stunned, never mid-occupation.
+    ``nomul(-dmg)`` / ``multi_reason`` / ``nomovemsg`` tail.  The two
+    messages are gated on C's ``gm.multi >= 0`` (753 / 757: no line
+    while the hero is already immobile).
 
-    C's ``gm.multi_reason`` / ``gn.nomovemsg`` writes (764-766) have
-    no port state: a documented divergence, not a ledger row (the
-    Wave 222 ``_nomul_zero`` reading -- the multi counter itself is
-    the standing ``gm.multi`` gap).  C's order is the seen-resistance
+    The multiplier is the real one now (Wave 230): ``core.hack.nomul``
+    writes ``World.multi`` and core.step's per-turn countdown runs it
+    down (allmain.c 381-388), so the frozen turns are the port's own
+    ``multi < 0`` state rather than the ``stunned`` borrow.  ``dmg`` is
+    still the return value for the dispatch's trailing ``mdamageu``
+    (C's return value, the one damage the spell deals).
+
+    C's ``gm.multi_reason`` / ``gn.nomovemsg`` writes (765-766) are the
+    World fields (the reason string, and C's NULL nomovemsg = the
+    default "You can move again.").  C's order is the seen-resistance
     bookkeeping (762) BEFORE the nomul (764); the yields follow it.
     """
-    from .rules import apply_stun
+    from .hack import nomul
 
-    hero = world.hero
     if _hero_has(world, Prop.ANTIMAGIC) or _hero_has(world, Prop.FREE_ACTION):
         yield [SeenResEvent(mask=M_SEEN_MAGR, learn=True)]
-        yield [MessageEvent("You stiffen briefly.")]
-        yield apply_stun(world, hero.id, 1)
-        return 1
-    yield [MessageEvent("You are frozen in place!")]
-    dmg = 4 + mon.m_lev
-    if _hero_has(world, Prop.HALF_SPDAM):
-        dmg = (dmg + 1) // 2
-    # C 762 then 764: monstunseesu(M_SEEN_MAGR) BEFORE the nomul(-dmg)
-    yield [SeenResEvent(mask=M_SEEN_MAGR, learn=False)]
-    yield apply_stun(world, hero.id, dmg)
+        if world.multi >= 0:
+            yield [MessageEvent("You stiffen briefly.")]
+        dmg = 1
+    else:
+        if world.multi >= 0:
+            yield [MessageEvent("You are frozen in place!")]
+        dmg = 4 + mon.m_lev
+        if _hero_has(world, Prop.HALF_SPDAM):
+            dmg = (dmg + 1) // 2
+        # C 762: monstunseesu(M_SEEN_MAGR) BEFORE the nomul(-dmg)
+        yield [SeenResEvent(mask=M_SEEN_MAGR, learn=False)]
+    # C 764-766: nomul(-dmg), the reason, and the default nomovemsg.
+    yield nomul(world, -dmg)
+    world.multi_reason = "paralyzed by a monster"
+    world.nomovemsg = None
     return dmg
 
 

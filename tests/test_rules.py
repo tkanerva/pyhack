@@ -36,13 +36,14 @@ Two things a reader must not take away from this file:
 
 import random
 
-from core.events import DamageEvent, DeathEvent
+from core.events import DamageEvent, DeathEvent, MessageEvent
 from core.hacklib import is_blind, is_hallucinating
 from core.objects import Prop
 from core.rules import (
     apply_damage,
     heal,
     hit_chance,
+    interrupt_multi,
     melee_attack,
     regen_hp,
     resists,
@@ -434,3 +435,64 @@ def test_regen_hp_sleepy_and_asleep_adds_a_second_point():
     hero.sleeping = 3
     assert regen_hp(w, SeqRng(99)) == []
     assert hero.hp == 7  # U_CAN_REGEN +1 AND the (Sleepy && usleep) +1
+
+
+# ------------------------------------------------------------
+# interrupt_multi (C: allmain.c 1018-1026) -- the reached_full tail
+# ------------------------------------------------------------
+
+
+def _texts(ev):
+    return [e.text for e in ev if isinstance(e, MessageEvent)]
+
+
+def test_interrupt_multi_stops_a_positive_multiplier_and_speaks():
+    """C 1021-1024: the gate is ``gm.multi > 0`` (a RUNNING action, not
+    an immobile hero) -- nomul(0) then the message."""
+    w = make_world()
+    w.multi = 4
+    events = interrupt_multi(w, "You are in full health.")
+    assert w.multi == 0
+    assert _texts(events) == ["You are in full health."]
+
+
+def test_interrupt_multi_is_a_noop_below_a_positive_multiplier():
+    """The gate: an idle (0) or immobile (< 0) hero is NOT interrupted
+    and hears nothing -- C's ``gm.multi > 0`` disjunct."""
+    w = make_world()
+    assert interrupt_multi(w, "You are in full health.") == []
+    w.multi = -2
+    assert interrupt_multi(w, "You are in full health.") == []
+    assert w.multi == -2
+
+
+def test_regen_hp_reaching_full_interrupts_a_running_multi():
+    """C 679 / 684-685: ``reached_full = (u.uhp == u.uhpmax)`` after the
+    clamped heal, then ``interrupt_multi("You are in full health.")``.
+    The message only comes out for the gm.multi > 0 (running) arm."""
+    w = make_world()
+    hero = w.hero
+    hero.hp = 24
+    hero.max_hp = 25
+    w.multi = 3
+    events = regen_hp(w, SeqRng(0))  # the roll hits: 1 + 12 > 0
+    assert hero.hp == 25
+    assert _texts(events) == ["You are in full health."]
+    assert w.multi == 0
+
+
+def test_regen_hp_reaching_full_is_silent_without_a_running_multi():
+    """The same heal on an idle (or immobile) hero: reached_full is set
+    but interrupt_multi's gate holds, so C prints nothing."""
+    w = make_world()
+    hero = w.hero
+    hero.hp = 24
+    hero.max_hp = 25
+    assert regen_hp(w, SeqRng(0)) == []
+    assert hero.hp == 25
+    assert w.multi == 0
+    hero.hp = 24
+    w.multi = -2
+    assert regen_hp(w, SeqRng(0)) == []
+    assert hero.hp == 25
+    assert w.multi == -2

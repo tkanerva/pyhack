@@ -642,7 +642,9 @@ def regen_hp(world: World, rng) -> List[Event]:
     Silent: C sets only ``disp.botl`` (there is no botl here), so the
     heal rides the ``heal`` choke point with ``message=False``.
 
-    SKIP: allmain.c 684-685 — needs multi — reached_full's interrupt_multi line
+    C's ``reached_full`` tail (679 / 684-685) is live: a heal that
+    fills the hero's hp to the maximum calls ``interrupt_multi``
+    (allmain.c 1018-1026) with the "You are in full health." line.
     """
     hero = world.hero
     if not hero.alive or hero.hp >= hero.max_hp:
@@ -669,7 +671,31 @@ def regen_hp(world: World, rng) -> List[Event]:
         heal_amount += 1  # C 670-671: Sleepy && u.usleep
     if not heal_amount:
         return []
-    return heal(world, hero.id, heal_amount, message=False)
+    events = heal(world, hero.id, heal_amount, message=False)
+    # C 679 / 684-685: reached_full = (u.uhp == u.uhpmax) after the
+    # clamped heal, then the interrupt_multi line.
+    if hero.hp == hero.max_hp:
+        events += interrupt_multi(world, "You are in full health.")
+    return events
+
+
+def interrupt_multi(world: World, msg: Optional[str] = None) -> List[Event]:
+    """C: ``interrupt_multi(const char *msg)`` (allmain.c 1018-1026) --
+    stop the hero's voluntary multi-turn action and say why.
+
+    C's gate is ``gm.multi > 0 && !svc.context.travel &&
+    !svc.context.run``: only a RUNNING (repeated-command) action is
+    interrupted, never an immobile hero's negative counter.  The port
+    has no run / travel state, so the gate is the ``multi > 0`` half
+    and it stays C's shape: ``nomul(0)`` then the message."""
+    from .hack import nomul
+
+    if world.multi > 0:
+        events = nomul(world, 0)
+        if msg:
+            events.append(MessageEvent(msg))
+        return events
+    return []
 
 
 # ------------------------------------------------------------
