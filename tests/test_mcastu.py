@@ -260,6 +260,46 @@ def test_cursetxt_unseen_caster_mumbles_a_curse():
     assert [e.text for e in events] == ["You hear a mumbled curse."]
 
 
+def test_cursetxt_invisible_hero_reads_the_general_direction():
+    """mcastu.c 70-74: an INVISIBLE hero (core.props.hero_invis) that
+    the caster cannot perceive (no M1_SEE_INVIS) and that stands where
+    the caster does NOT think he is (the mux/muy memory, Wave 233)
+    reads "and curses in your general direction".  With the memory ON
+    the hero's square the caster still points "at you" (C's
+    ``(mtmp->mux != u.ux || mtmp->muy != u.uy)`` term)."""
+    w, mon = _world(dict(m_lev=10))
+    you(w.hero).intrinsics.add(Prop.INVIS)
+    mon.mux, mon.muy = w.hero.pos
+    events = mcastu.cursetxt(w, mon, False, SeqRng())
+    assert events[0].text.endswith("points at you, then curses.")
+    # the caster's memory is one square off the hero
+    mon.mux, mon.muy = (w.hero.pos[0] + 1, w.hero.pos[1])
+    events = mcastu.cursetxt(w, mon, False, SeqRng())
+    assert events[0].text.endswith("points and curses in your general direction.")
+    # ... and a hero that is NOT invisible is aimed at as usual
+    you(w.hero).intrinsics.discard(Prop.INVIS)
+    events = mcastu.cursetxt(w, mon, False, SeqRng())
+    assert events[0].text.endswith("points at you, then curses.")
+
+
+def test_castmu_invisible_hero_off_the_memory_spell_near_you():
+    """mcastu.c 220-222: the "casts a spell" suffix for an invisible
+    hero the caster cannot perceive whose mux/muy memory is NOT the
+    hero's square is " at a spot near you" (C's Displaced arm is the
+    hero-disguise row; the else arm is " at you")."""
+    w, mon = _world(dict(m_lev=10))
+    you(w.hero).intrinsics.add(Prop.INVIS)
+    mon.mux, mon.muy = (w.hero.pos[0] + 1, w.hero.pos[1])
+    # rn2(100) = 30 (no fumble), then 6d6 for the damage
+    rng = SeqRng(30, 1, 1, 1, 1, 1, 1)
+    result, events = _drive(
+        w, mcastu.castmu(w, mon, Attack(AT_MAGC, AD_FIRE, 0, 0), True, True, rng), rng
+    )
+    assert result == 1
+    texts = [e.text for e in events if isinstance(e, MessageEvent)]
+    assert any(t.endswith("casts a spell at a spot near you!") for t in texts), texts
+
+
 def test_castmu_cooldown_is_set_for_a_spell_attack():
     w, mon = _world(dict(m_lev=10))
     rng = SeqRng(9, 50, 1, 1, 1, 1, 1, 1)

@@ -13,6 +13,17 @@ still bind.
 
 ## 2. Status
 
+**Wave 234 (the mcastu invisibility message arms): LANDED AND VERIFIED.**
+`core.mcastu._invis_misdirected` is C's Invis disjunct of `cursetxt`
+(mcastu.c 70-71) and `castmu` (220-221): `Invis && !perceives(m->data)
+&& (mux != ux || muy != uy)` over the Wave-233 memory.  `cursetxt`
+points "and curses in your general direction" and `castmu` suffixes
+" at a spot near you" for an invisible hero the caster cannot perceive
+standing off its memory.  Ledger: **1750 rows / 417 tokens stand** (the
+two `invisibility` rows re-tokenised to `hero-disguise`; `invisibility`
+keeps ONE row -- worn.c 994-1001).  Suite **4800 passed, 64 skipped**
+(2 new pins, 2 mutation checks caught).
+
 **Wave 233 (the hero-position memory: `Monster.mux`/`muy` + `set_apparxy`
 + the `should_see` test): LANDED AND VERIFIED.**
 C's `mtmp->mux` / `mtmp->muy` (monst.h 96-97) are `Monster.mux` /
@@ -195,6 +206,19 @@ the mcastu message arms).
   ledger (a scan with a looser regex over-counts by ~4).
 - **`tests/test_monster_shape.py`'s MONSTER_FIELDS** must gain the new
   `Monster` fields (`mux` / `muy` are MONSTER-group, not SHARED).
+
+**Wave 234 (the mcastu invisibility message arms) lessons**
+
+- **Check the token's WHOLE row set before retiring it**: the
+  `invisibility` token looked like it closed with the mcastu pair, but
+  a fourth row (worn.c 994-1001, core/worn.py) also carries it -- the
+  oracle test fails with `added=['invisibility']` when the token is
+  dropped from KNOWN_NEED_TOKENS while a row still uses it.  Grep the
+  token across `core/` + `ui/` + `main.py` FIRST.
+- **`_invis_misdirected` is ONE predicate with two readers**: the same
+  `Invis && !perceives && (mux != ux || muy != uy)` clause is the
+  cursetxt message ladder (mcastu.c 70-71) and the castmu suffix
+  (220-221) -- a shared helper keeps the two from drifting.
 
 **The Waves 227-228 lesson blocks are archived to
 `done/HANDOFF-lessons-227-228.md`** (Wave 229's compaction: those waves
@@ -665,7 +689,7 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **The suite is GREEN** (Wave 233: **4798 passed, 64 skipped**;
+0. **The suite is GREEN** (Wave 234: **4800 passed, 64 skipped**;
    mypy clean; flake8 clean; black re-checked).  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate --
    the ledger pin is now **1750 rows / 417 tokens**.
@@ -687,12 +711,14 @@ in the signature).
      -- the module docstring records the divergence.
      `hero-position-memory` RETIRES when that row closes.
    - **(b) the getpos / botl / u_init follow-ups** (items 4-6).
-   - **(c) the mcastu `invisibility` message arms** (cursetxt 70-77,
-     castmu 220-225) -- they need the hero-disguise / displaced
-     state (the `invisibility` token's last two rows).
-   - the `invisibility` token now carries TWO rows (the mcastu
-     pair); the monmove 1868-1870 row went to `hero-disguise` in
-     Wave 233.
+   - **(c) the `hero-disguise` state** (C's `u.uundetected` /
+     `is_obj_mappear` / `Displaced`): it is now the token behind the
+     mcastu cursetxt / castmu arms (Wave 234), the monmove 1869-1870
+     disjuncts, mthrowu.c 1386-1387, and `mon.c 2273-2280`'s
+     Displaced hero-image square.  ONE state would close ~6 rows.
+   - the `invisibility` token carries ONE row now: worn.c 994-1001
+     (the `sawmon ^ canseemon` "Suddenly you cannot see <mon>" tail --
+     needs a saw-before snapshot and the hero's See_invisible).
 3. **The group 5-8 tokens with the most rows** (a ledger histogram
    over `core/` + `core/levels/` + `ui/` + `main.py`, Wave 233's
    scan): `mhitm-ad` 42 (the mhitm_ad_* family, group 5),

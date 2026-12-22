@@ -323,6 +323,26 @@ def _hero_has(world: "World", prop: Prop) -> bool:
     return has_property(world, world.hero, prop)
 
 
+def _invis_misdirected(world: "World", mon: "Monster") -> bool:
+    """C: the Invis disjunct of cursetxt (mcastu.c 70-71) and castmu
+    (mcastu.c 220-221) --
+
+        Invis && !perceives(mtmp->data) && (mtmp->mux != u.ux || mtmp->muy != u.uy)
+
+    an INVISIBLE hero (core.props.hero_invis) this monster cannot
+    perceive, standing where the monster does NOT think he is (the
+    mux/muy memory, Wave 233 -- set_apparxy's).  Exact equality (C's
+    ``!=`` pair, one term while the memory IS the hero's square)."""  # noqa: E501
+    from .mondata import perceives
+    from .props import hero_invis
+
+    if not hero_invis(world):
+        return False
+    if mon.mdata is not None and perceives(mon.mdata):
+        return False
+    return (mon.mux, mon.muy) != world.hero.pos
+
+
 def _canseemon(world: "World", mon: "Monster") -> bool:
     """C: canseemon(mon) -- the hero can see the monster.
 
@@ -771,12 +791,16 @@ def cursetxt(world: "World", mon: "Monster", undirected: bool, rng) -> List[Even
     ``!(svm.moves % 4) || !rn2(4)`` gate -- the ``rn2(4)`` is spent
     only when the moves test fails (C's short-circuit).
 
-    SKIP: mcastu.c 70-77 — needs invisibility — the Invis / Displaced / undetected "general direction" / "displaced image" arms (the message reads "at you")
+    SKIP: mcastu.c 72-76 — needs hero-disguise — the ``is_obj_mappear`` (STRANGE_OBJECT) / ``u.uundetected`` disjuncts and the Displaced "at your displaced image" arm
     """
     hero = world.hero
     if _canseemon(world, mon):
         if undirected:
             point_msg = "all around, then curses"
+        elif _invis_misdirected(world, mon):
+            # C 70-71 + 74: an invisible hero the monster cannot see,
+            # standing away from the mux/muy memory it aims at
+            point_msg = "and curses in your general direction"
         else:
             point_msg = "at you, then curses"
         return [MessageEvent(f"{_monnam(mon)} points {point_msg}.")]
@@ -813,7 +837,7 @@ def castmu(
     damage-type switch.
 
     SKIP: mcastu.c 202-203 — needs water — the ``is_waterwall`` "empty water" arm (no water-wall terrain)
-    SKIP: mcastu.c 220-225 — needs invisibility — the Invis / Displaced "at a spot near you" / "at your displaced image" message arms (always " at you")
+    SKIP: mcastu.c 223-224 — needs hero-disguise — the Displaced " at your displaced image" suffix arm (the Invis " at a spot near you" arm is live, Wave 234)
     SKIP: mcastu.c 263 — needs slime — ``burn_away_slime()`` of the AD_FIRE arm (the port has no slimed state; timeout.c 448-453 is a no-op here)
     SKIP: mcastu.c 280 — needs water — ``mon_spell_hits_spot(mtmp, AD_COLD, ...)``'s ``zap_over_floor`` terrain half (the water / lava freeze is the ``water`` row in zap_over_floor)
     SKIP: mcastu.c 294 — needs water — ``mon_spell_hits_spot(mtmp, AD_MAGM, ...)``'s ``zap_over_floor`` terrain half (the engraving wipe is ported, Wave 222)
@@ -873,7 +897,13 @@ def castmu(
         return M_ATTK_MISS
 
     if _canseemon(world, mon) or not is_undirected_spell(spellnum):
-        suffix = "" if is_undirected_spell(spellnum) else " at you"
+        if is_undirected_spell(spellnum):
+            suffix = ""
+        elif _invis_misdirected(world, mon):
+            # C 220-222: the invisible hero is not where the caster aims
+            suffix = " at a spot near you"
+        else:
+            suffix = " at you"
         yield [
             MessageEvent(
                 "%s casts a spell%s!"

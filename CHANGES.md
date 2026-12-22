@@ -5,6 +5,34 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 234: the mcastu invisibility message arms (the `should_see` / mux-muy readers, part 2)
+
+**What landed:**
+
+- `core/mcastu.py` `_invis_misdirected(world, mon)` -- C's Invis
+  disjunct of `cursetxt` (mcastu.c 70-71) and `castmu` (220-221):
+  `Invis && !perceives(mtmp->data) && (mtmp->mux != u.ux || mtmp->muy
+  != u.uy)` over the Wave-233 mux/muy memory and `core.props.hero_invis`.
+- `cursetxt`: the caster now points "and curses in your general
+  direction" at an invisible hero it cannot perceive standing off its
+  memory (`hero_disguise`-row remainder: C's `is_obj_mappear`
+  (STRANGE_OBJECT) / `u.uundetected` disjuncts and the Displaced arm).
+- `castmu`: the "casts a spell" suffix is " at a spot near you" for the
+  same case (the Displaced " at your displaced image" arm stays the
+  hero-disguise row).
+
+**Ledger:** 1750 rows / 417 tokens stand -- the two `invisibility` rows
+(mcastu.c 70-77 and 220-225) were re-tokenised to `hero-disguise` (their
+remaining disjuncts).  `invisibility` keeps ONE row: worn.c 994-1001
+(the `sawmon ^ canseemon` "Suddenly you cannot see <mon>" tail, which
+waits on the saw-before state and the hero's See_invisible).
+
+**Tests:** two new pins (tests/test_mcastu.py: cursetxt's general
+direction + the memory-on-the-hero control; castmu's "at a spot near
+you" suffix).  Two mutation checks, both caught (`_invis_misdirected ->
+False`; dropping the mux/muy term).  Suite **4800 passed, 64 skipped**;
+mypy / flake8 / black clean.
+
 ## Wave 233: the hero-position memory (Monster.mux/muy + set_apparxy + the `should_see` test)
 
 **What landed:**
