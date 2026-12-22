@@ -5,6 +5,55 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 231: the crystal-ball parity wave -- use_crystal_ball to C's detect.c shape (`multi-turn` retires)
+
+**What landed:**
+
+- `core/detect.py` `use_crystal_ball` is C's detect.c 1205-1368 now, in
+  C's own order: the blind refusal (`the(xname(...))`); the impairment
+  ladder; the **Hallucination arm** (1259-1295: `nomul(-rnd(charged ? 4
+  : 2))`, `multi_reason = "gazing into a Magic 8-Ball (tm)"`, the silent
+  `nomovemsg = ""`, then the funky-haze line for a !charged ball (the
+  cancelled one implodes) or the rnd(6) psychedelic ladder + one charge
+  for a charged one); the **prompt half** (1298-1306: the flags.verbose
+  line, and the quitchar gate -- C's `quitchars[]` is decl.c 96's
+  " \r\n\033" and a space is exempt: it is `def_monsyms[S_GHOST].sym`);
+  the **peer line + gazing delay** (1312-1315: "You peer into <the>...",
+  `nomul(-rnd(charged ? 10 : 2))`, `multi_reason = "gazing into a crystal
+  ball"`, `nomovemsg = ""`); the **uncharged arm** (1317-1326: "The
+  vision is unclear.", the cancelled ball's implode); the charged ladder
+  and the tail.
+- a shared `_crystal_ball_implode` (C's `implode:` label, 1320-1326 --
+  the goto the Hallucination arm 1267 and the uncharged arm 1320 share).
+- **two C-fidelity fixes** found while reading the C arm:
+  - the impairment gate is C's `rnd(oops) > ACURR(A_INT)`; the port
+    drew `_rnl(rng, oops) > INT` (rn2 > INT == rnd > INT + 1) and so
+    missed the boundary `rnd(oops) == INT + 1`.  Now `>=`.
+  - `crystal_ball_vision`'s tail is C's `if (ret)`; the port had it
+    INVERTED (`if not ret`).  C's detect calls return NON-ZERO for
+    "nothing detected" (monster_detect 821, object_detect 690,
+    trap_detect 1083), so the sighting / unclear tail fires on ret != 0
+    and a detected vision prints nothing.
+
+**Ledger:** 1753 rows stand; **tokens 418 -> 417** -- the `multi-turn`
+row (detect.c 1313-1315) closed and ONE row was added (the poly_gender()
+word of the psychedelic ladder's second case, token `hero-gender`); the
+`multi-turn` token left KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in
+the same commit.
+
+**Tests:** tests/test_crystal_ball.py re-grounded (the blind line gains
+its `the`; the uncharged arm is C's "The vision is unclear." instead of
+the hallucination haze; the draw streams gain the rnd(10) delay and the
+rnd(2) uncharged die; the tail's direction) + 8 new pins (the gate
+boundary rn2(20) == INT, the cursed short-circuit, the hallucination
+ladder's six arms, the quitchar cancel / the ghost space exemption, the
+delay's multi / multi_reason / nomovemsg state).  Five mutation checks,
+all caught (the gate comparison, the tail direction, the ghost-sym
+disjunct, the hallucination charged gate, the gazing nomul).
+
+**Verification:** whole suite **4787 passed, 64 skipped**; mypy /
+flake8 / black clean.
+
 ## Wave 230: the movement multiplier -- C's `gm.multi` (`multi`, `movement-multipliers`, `multi-turn-stun` retire)
 
 **What landed:**
