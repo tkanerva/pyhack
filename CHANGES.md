@@ -5,6 +5,43 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 232: the hero-invisibility state -- core.props.hero_invis + the shk / vision readers
+
+**What landed:**
+
+- `core/props.py` `hero_invis(world)` -- C's `Invis` (youprop.h 198:
+  `(HInvis || EInvis) && !BInvis`).  The state is the QUERY: the
+  intrinsic half is `you(hero).intrinsics` (polymorph.py 264 adds
+  `Prop.INVIS` for an invisible form), the extrinsic half the
+  `worn_properties` scan (the ring / cloak of invisibility's oprop),
+  so `has_property(world, hero, Prop.INVIS)` IS C's Invis.  C's BInvis
+  (the blocked bit) is the unported `UP_BLOCKED` bookkeeping -- the
+  `!BInvis` term is vacuously true (documented).
+- `core/shk.py`: `u_entered_shop`'s Invis head (shk.c 799-809 --
+  "<Shknam> senses your presence." + the verbalize line "Invisible
+  customers are not welcome!"); the Deaf alternate (804-807) stays the
+  `deafness` ledger row.  `block_door`'s C 5838-5839 insert
+  ("<Shknam> senses your motion and blocks your way!").
+- `core/vision.py` `m_can_see_u` is C's `m_canseeu` (vision.h 50-53)
+  now: `(!Invis || perceives(m->data)) && !Underwater && couldsee(...)`.
+  The STUB line ("invisibility / underwater are not ported yet, so the
+  hero is always visible") is gone from the docstring.
+- also: two black/flake8 slice-spacing conflicts in `circle_ptr` /
+  `view_from` were written with named bounds (the repo's flake8 has no
+  E203 ignore at the workspace root).
+
+**Ledger:** 1753 -> **1752 rows, 417 tokens** (block_door's shk.c
+5838-5839 row closed; the two shk.c 799-809 rows re-tokenised
+`invisibility` -> `deafness`; `invisibility` keeps FOUR rows --
+monmove.c 1868-1870 and the two mcastu message arms, which wait on
+`should_see` / `hero-disguise` / `hero-position-memory`).
+
+**Tests:** three new pins (tests/test_shop.py: the presence head and
+the door-block insert; tests/test_vision.py: the invisible hero is
+seen only by a perceiving monster).  One mutation check (hero_invis ->
+False) caught all three.  Suite **4790 passed, 64 skipped**; mypy /
+flake8 / black clean.
+
 ## Wave 231: the crystal-ball parity wave -- use_crystal_ball to C's detect.c shape (`multi-turn` retires)
 
 **What landed:**

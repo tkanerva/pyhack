@@ -13,6 +13,23 @@ still bind.
 
 ## 2. Status
 
+**Wave 232 (the hero-invisibility state): LANDED AND VERIFIED.**
+`core.props.hero_invis(world)` is C's `Invis` (youprop.h 198) -- the
+QUERY is the state (`has_property(hero, Prop.INVIS)`: the intrinsic
+half in `you(hero).intrinsics`, the polymorph.py 264 write, and the
+worn half `worn_properties` derives; the BInvis block bit is the
+unported UP_BLOCKED half).  Its readers: `core.shk`'s u_entered_shop
+Invis head (shk.c 799-809: "senses your presence." + the verbalize
+line; the 804-807 Deaf alternate is a `deafness` row) and block_door's
+C 5838-5839 insert (" senses your motion and"); `core.vision`'s
+`m_can_see_u` is C's `m_canseeu` (vision.h 50-53) now --
+`(!Invis || perceives(m->data)) && !Underwater && couldsee(...)`.
+Ledger: **1753 -> 1752 rows, 417 tokens** (block_door's row closed, the
+two 799-809 rows re-tokenised to `deafness`; `invisibility` keeps four
+rows -- monmove 1868-1870 and the two mcastu message arms).
+Suite **4790 passed, 64 skipped** (3 new pins); mypy / flake8 / black
+clean; the hero_invis -> False mutation caught all three.
+
 **Wave 231 (the crystal-ball parity wave): LANDED AND VERIFIED.**
 `core/detect.py`'s `use_crystal_ball` is C's detect.c 1205-1368 shape
 now: the blind refusal via `the(xname(...))`; the impairment ladder;
@@ -160,6 +177,35 @@ the mcastu message arms).
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 232 (the hero-invisibility state) lessons**
+
+- **The invisibility state is the QUERY, not a counter**: the port
+  already carried both halves (`you(hero).intrinsics` with
+  `Prop.INVIS` from the polymorph, and the worn oprop through
+  `worn_properties`), so `hero_invis(world)` is just
+  `has_property(world, world.hero, Prop.INVIS)` -- no new field.  C's
+  `BInvis` (blocked) is the props.py UP_BLOCKED half the port has not
+  got; say so in the docstring instead of inventing a field.
+- **`m_can_see_u` had a STUB docstring saying the hero is always
+  visible** -- grepping the stub prose ("invisibility ... not ported")
+  is how the second reader was found.  The C macro is vision.h 50-53:
+  `(!Invis || perceives(m->data)) && !Underwater && couldsee(...)`.
+- **A `make_monster` fixture's `mdata` is None** (the flat-stat demo
+  kinds); a `perceives()` gate needs the real row -- `MONS[_pm("master
+  mind flayer")]` (core.mondata._pm) or `MONS[PM_*]`.  The master mind
+  flayer has M1_SEE_INVIS; a goblin does not.
+- **black and flake8 fight over slice spacing** (black writes
+  `CIRCLE_DATA[start + 1 : end]`, flake8 E203 flags it, and the
+  workspace-root flake8 has no E203 ignore): write the bounds as named
+  locals (`lo = start + 1; CIRCLE_DATA[lo:end]`) -- both tools accept
+  it.  This bit `core/vision.py` (lines 252 / 646).
+- **The `invisibility` token does NOT retire**: four rows remain
+  (monmove.c 1868-1870 needs `should_see` + `hero-disguise`;
+  mcastu cursetxt 70-77 / castmu 220-225 need `hero-position-memory`).
+  Two 799-809 rows became `deafness` rows (the Deaf alternate of the
+  ported head) -- re-tokenising is the honest way when only part of an
+  arm closes.
 
 **Wave 231 (the crystal-ball parity wave) lessons**
 
@@ -732,12 +778,12 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **The suite is GREEN** (Wave 231: **4787 passed, 64 skipped**;
+0. **The suite is GREEN** (Wave 232: **4790 passed, 64 skipped**;
    mypy clean; flake8 clean; black re-checked).  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate --
-   the ledger pin is now **1753 rows / 417 tokens** (Wave 231: the
-   `multi-turn` row closed and one `hero-gender` row added;
-   `multi-turn` left KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS).
+   the ledger pin is now **1752 rows / 417 tokens** (Wave 232: one
+   row closed and two re-tokenised; Wave 231 closed `multi-turn` and
+   added `hero-gender`).
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
    lessons (Wave 231's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half;
@@ -747,34 +793,23 @@ in the signature).
    is C's detect.c 1205-1368 shape now, plus the two C-fidelity
    fixes -- the rnd(oops) gate and the crystal_ball_vision tail).
 2. **The wave to do (pick one, cheapest first):**
-   - **(a) the hero-invisibility state** (the `invisibility` token's
-     LAST rows that can close today: shk.c 799-809 x2 -- the
-     `u_entered_shop` "senses your presence" head -- and shk.c
-     5838-5839, block_door's "senses your motion").  The state is
-     ALMOST there: `you(hero).intrinsics` holds `Prop.INVIS` (the
-     polymorph sets it, polymorph.py 264) and a worn ring / cloak of
-     invisibility conveys it through `worn_properties`, so
-     `has_property(world, hero, Prop.INVIS)` IS C's
-     `Invis = (HInvis || EInvis) && !BInvis` (minus BInvis, which is
-     not modelled).  `vision.m_can_see_u` (vision.py 1044-1053) is a
-     STUB whose docstring says "the hero is always visible"; C's
-     `(!Invis || perceives(m->data)) && !Underwater && couldsee(...)`
-     (vision.h 50-53) is the natural second reader.  NOTE the other
-     three `invisibility` rows CANNOT close: monmove 1868-1870 needs
-     the `should_see` test (its own `vision` row, monmove 1863-1865)
-     plus `is_obj_mappear` / `u.uundetected` (`hero-disguise`); the
-     two mcastu rows (cursetxt 70-77, castmu 220-225) need
-     `hero-position-memory` (mux/muy).  So the token does NOT retire
-     -- re-tokenise the four rows that wait on other machinery or
-     leave them on `invisibility` while the token lives.
-   - **(b) the `should_see` test + `m_can_see_u`** (monmove 1863-1865's
-     own `vision` row, vision.h 50-53): `Tile.lit` EXISTS (types.py
-     880-882) and `could_see` exists, so C's
-     `should_see = couldsee(omx, omy) && (levl[ggx][ggy].lit ||
-     !levl[omx][omy].lit) && dist2(omx, omy, ggx, ggy) <= 36` (1863-1865)
-     is computable; `ggx` / `ggy` are the hero's square until
-     `hero-position-memory` lands (monmove 1857-1858's row).
-   - **(c) the getpos / botl / u_init follow-ups** (items 4-6).
+   - **(a) the `should_see` test** (monmove.c 1863-1865's own `vision`
+     row): `Tile.lit` EXISTS (types.py 880-882), `could_see` exists,
+     so C's `should_see = couldsee(omx, omy) && (levl[ggx][ggy].lit ||
+     !levl[omx][omy].lit) && dist2(omx, omy, ggx, ggy) <= 36` is
+     computable (`ggx`/`ggy` are the hero's square until
+     hero-position-memory lands).  With it, the monmove 1868-1870
+     row's `should_see && Invis && !perceives(ptr) && rn2(11)` term
+     becomes live -- the first `invisibility` row that can close
+     (core.props.hero_invis is ready; Wave 232).
+   - **(b) the getpos / botl / u_init follow-ups** (items 4-6).
+   - **(c) the hero-position-memory state** (`u.ux0` / `mtmp->mux` /
+     `muy`) -- the gate on monmove 1857-1858 / 2024 and mthrowu
+     1255-1259 and the gate on the two mcastu `invisibility` message
+     arms (cursetxt 70-77, castmu 220-225).
+   - the `invisibility` token still carries FOUR rows (Wave 232
+     re-tokenised the shk 799-809 pair to `deafness` and closed
+     block_door's): monmove 1868-1870 + the mcastu pair.
 3. **The `roles` sweep is CLOSED** (Wave 228 closed its last 13
    rows and retired the token): the Cleric `bknown` block
    (`count_buc` / `tally_bucx` / `allow_category`), `get_cost`'s
