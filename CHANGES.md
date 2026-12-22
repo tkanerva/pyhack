@@ -5,6 +5,71 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 224: the disintegration halves -- `destroy.disintegrate_mon` + the `zhitu` / `_zap_disintegrate` gear arms
+
+**What landed:**
+
+- `core/destroy.py` `disintegrate_mon(world, mon, rng)` (zap.c
+  4737-4770) + its `_oresist_disintegration` gate (C's macro
+  4752-4754, in C's SHORT-CIRCUIT order: the DISINT_RES row ->
+  `obj_resists(obj, 5, 50)` -> the artifact gate -> the worn amulet):
+  the "is disintegrated!" line and the pack wipe through
+  `invent.delobj`.  The `monkilled` / `xkilled` tail (4766-4769) is
+  a named skip -- the death itself rides the caller's lethal
+  `DamageEvent` (the `apply_damage` kill path), as in zhitu's DEATH
+  arm.  C's `m_amulet` (the worn life-saving amulet) is the port's
+  `mlifesaver` stand-in (any worn AMULET slot occupant).
+- `core/zap.py` `zhitu`'s DEATH-breath arm (C 4479-4506): the 4480
+  `inventory_resistance_check(AD_DISN)` is wired (drawn BEFORE the
+  `Disint_resistance` read, C's order) and the shield / suit (+ cloak)
+  / cloak + shirt arms call `worn.disintegrate_arm(world, hero.id,
+  rng, target=...)` -- C's TARGETED `disintegrate_arm(uarmX)` call
+  shape (4492 / 4497-4498 / 4504-4506), so the breath's own cascade
+  order stays the caller's and the piece is unworn AND removed (C's
+  `wornarm_destroyed` -> `invent.delobj`).  The old `UnwornEvent`
+  intents are gone (the class stays, unemitted: PLAN-ZAP-PURE's
+  table records it).
+- `core/zap.py` `_zap_disintegrate` (C zhitm 4329-4352) is the real
+  gear walk now that monster gear is live (m_dowear): shield -> the
+  "<mon>'s <shield> is disintegrated!" line + `m_useup`, else suit
+  (+ cloak) -> the suit's own line + `m_useup`, else the no-suit
+  death:
+  cloak + shirt consumed, then `destroy.disintegrate_mon`, then the
+  lethal `DamageEvent`.  C's split (zhitm RETURNS the otmp; dobuzz's
+  tail 4952-4957 speaks the line and `m_useup`s it) is folded into
+  the arm -- the registry dispatch has no otmp out-param.
+- `core/worn.py` `disintegrate_arm`'s docstring: the breath call site
+  is live (the span corrected 3199-3272 -> 3199-3256).
+
+**Ledger:** 1799 -> **1797 rows, 426 -> 427 tokens**.  FOUR rows
+closed: the three `mon-worn-gear` rows in `_zap_disintegrate`
+(4334-4336, 4337-4341, 4342-4350) and zhitu's 4492
+`item-destruction` row.  TWO opened: `_zap_disintegrate`'s PM_DEATH
+`healmon` row (zap.c 4315-4321, the standing token `riders`) and
+`disintegrate_mon`'s `monkilled` / `xkilled` tail (zap.c 4766-4769,
+the NEW token `kill-bookkeeping`).
+
+**Re-grounded pins:** three hero-side pins in `tests/test_breathc.py`
+-- the shield is now DESTROYED (not just unworn: `delobj`), the C
+`disintegrate_arm` message ("crumbles away!") replaces the old
+"dust" wording, and the 4482 resistance pin budgets the new 4480
+`rn2(100)` draw (preset 99, unread: C breaks at 4482 first).
+
+**Verification:** whole suite **4715 passed, 64 skipped** (8 new pins:
+4 in `tests/test_destroy.py` for `disintegrate_mon`, 4 in
+`tests/test_breathc.py` for the monster-victim arm); mypy clean;
+flake8 clean; black clean.  Five mutation checks, all caught: the
+DISINT_RES disjunct dropped (the empty-SeqRng pin), the artifact gate
+moved in front of `obj_resists` (the draw-order pin), the suit arm's
+line dropped, the shield arm's `m_useup` dropped, the pack-wipe gate
+dropped.
+
+**Standing divergences (recorded at the site):** the port's `dobuzz`
+appends its `_hit_line` after EVERY hit where C prints the hit line
+only in the non-fatal else arm (4949-4950), so a fatal disintegration
+reads both "is disintegrated!" and the hits line; the `canseemon`
+gate on the disintegrate line is the module's always-speak shape.
+
 ## Wave 223: the item-destruction wave -- `destroy_items` / `maybe_destroy_item` / `ignite_items` / `burn_floor_objects`
 
 **What landed:**

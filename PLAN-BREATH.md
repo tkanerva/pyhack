@@ -638,7 +638,11 @@ Landed as specced, with three documented deltas: (1) the disintegration
 arms have NO inventory-removal mutator yet (C's `disintegrate_arm` →
 `wearnam_destroyed`) — the port emits C's message and clears the worn
 slot through `setnotworn`, the removal landing with the item-destruction
-wave (§5.2's owner); (2) the death / disintegration `done(DIED)` arms
+wave (§5.2's owner) **RESOLVED (Wave 224): the arms call
+`worn.disintegrate_arm(world, hero.id, rng, target=uarmX)` — C's own
+`disintegrate_arm(uarmX)` call shape (4492 / 4497-4498 / 4504-4506) —
+which clears the slot AND removes the item (`invent.delobj`), and the
+4480 `inventory_resistance_check(AD_DISN)` is wired too**; (2) the death / disintegration `done(DIED)` arms
 kill through the `DamageEvent` path with the hero's CURRENT hp as the
 lethal amount (no life-saving exists, so the kill path is exact);
 (3) the port's `monster_at` scans the actor map INCLUDING the hero, so

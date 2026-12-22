@@ -1,5 +1,5 @@
 """Item destruction (C: src/zap.c 5626-6111 + 4611-4670 + 5666-5732,
-src/trap.c 7163-7175).
+src/trap.c 7163-7175, src/do_wear.c 3199-3256).
 
 The pack-burn half of the breath / spell / explosion engine: a fire,
 cold or lightning hit does not only damage the victim, it also chews
@@ -7,8 +7,10 @@ through the victim's inventory -- up to a damage-scaled number of
 stacks, each stack losing a random third of its units, the losses
 sometimes dealing collateral damage back to the carrier.  The worn
 gear half (`burnarmor` / `erode_armor`) already lives in
-`core.worn`; this module owns the *pack* half, and the floor half
-(`burn_floor_objects`) that `zap_over_floor` calls on a fire square.
+`core.worn`; this module owns the *pack* half, the floor half
+(`burn_floor_objects`) that `zap_over_floor` calls on a fire square,
+and -- since Wave 224 -- the black dragon's disintegration kills
+(`disintegrate_mon`, zap.c 4737-4770).
 
 The functions, in C's call order:
 
@@ -29,8 +31,8 @@ The functions, in C's call order:
 - `inventory_resistance_check` (zap.c 5724-5732) + `u_adtyp_resistance_obj`
   (zap.c 5686-5718) -- the worn-resistance percentage that protects
   the hero's whole pack.
-- `obj_resists` (zap.c 5514-5547's neighbour, 5490s) -- the
-  always-immune rows plus the `rn2(100)` lottery.
+- `obj_resists` (zap.c 5490s) -- the always-immune rows plus the
+  `rn2(100)` lottery.
 - `ignite_items` (trap.c 7164-7175) -- the fire sibling: every
   unlit, unused ignitable item catches fire.  The port has no
   `Item.lamplit` and no ignitable rows, so this is a documented
@@ -38,6 +40,16 @@ The functions, in C's call order:
 - `burn_floor_objects` (zap.c 4612-4670) -- the fire beam's floor
   half: scrolls / spellbooks / slime on the square lose a random
   third of their units, then `ignite_items` runs over the chain.
+- `disintegrate_mon` (zap.c 4737-4770, Wave 224) -- the black
+  dragon's disintegration kill: the "is disintegrated!" line, the
+  pack wipe behind the `oresist_disintegration` gate (the DISINT_RES
+  prop row, the `obj_resists(obj, 5, 50)` lottery, artifacts, and
+  C's `mlifesaver` amulet), then `xkilled` (the hero's side) /
+  `monkilled` (a monster's own blast).  C's `monkilled` /
+  `xkilled` kill bookkeeping (the grave / bones / corpse sides) has
+  no port consumer; the death itself rides the lethal
+  `DamageEvent` (the `apply_damage` kill path), as in zhitu's DEATH
+  arm.
 
 Protocol (PLAN-ZAP-PURE): `destroy_items` and `maybe_destroy_item`
 are EFFECT-YIELDING PRODUCERS -- they yield event batches and the
@@ -91,6 +103,16 @@ Adaptations (documented, not bugs; each names its owner):
 - `burn_floor_objects`'s `u_caused` shop-billing half (`useupf`'s
   `costly_spot` / `addtobill`) is a named skip (the `shop-billing`
   token): the port's `_useupf` reduces to `useup` / `delobj`.
+- `disintegrate_mon`'s `mlifesaver(mon)` read (the worn amulet of
+  life saving, the one pack item C preserves so it can operate) has
+  no port amulet state: the stand-in is the worn AMULET slot
+  occupant (any amulet; the port has no life-saving amulet row).
+  The `is_quest_artifact(obj)` gate reads `Item.oartifact` (the port
+  carries artifact rows with it).
+
+C's `disintegrate_arm` (do_wear.c 3199-3256) lives in `core.worn`
+(the destroy-armor scroll and the black dragon's breath both route
+there); this module is the PACK side, `core.worn` the WORN side.
 """
 
 from __future__ import annotations
@@ -102,7 +124,7 @@ from .attrib import A_STR, exercise
 from .events import DamageEvent, Event, MessageEvent
 from .invent import delobj, doname, useup
 from .objects import OBJECTS, ObjClass, ObjType, Prop
-from .objects_defs import W_ARMG, W_ARMC, W_RING
+from .objects_defs import W_AMUL, W_ARMG, W_ARMC, W_RING
 from .props import has_property
 from .types import DamageType, Item, Monster, Pos, World, you
 
@@ -655,3 +677,84 @@ def _useupf(world: World, item: Item, numused: int) -> None:
 
         item.quan -= numused
         item.owt = weight(world, item)
+
+
+# ------------------------------------------------------------
+# disintegrate_mon (C: zap.c 4737-4770)
+# ------------------------------------------------------------
+
+
+def _oresist_disintegration(world: World, item: Item, amulet, rng) -> bool:
+    """C: the `oresist_disintegration` macro (zap.c 4752-4754), in
+    C's SHORT-CIRCUIT order so the draws stay in C's order:
+
+        objects[obj->otyp].oc_oprop == DISINT_RES
+            || obj_resists(obj, 5, 50)
+            || is_quest_artifact(obj)
+            || obj == m_amulet
+
+    Only `obj_resists` draws (`rn2(100)`): the DISINT_RES row answers
+    BEFORE it (no draw at all), while the artifact / amulet gates sit
+    AFTER it (so their roll is already spent).
+    """
+    row = _row(item)
+    if row is not None and row.oprop == int(Prop.DISINT_RES):
+        return True
+    if obj_resists(world, item, 5, 50, rng):
+        return True
+    if item.oartifact:
+        return True  # is_quest_artifact (the port's artifact stand-in)
+    return item is amulet  # C: obj == m_amulet (the mlifesaver stand-in)
+
+
+def disintegrate_mon(
+    world: World, mon: Monster, rng
+) -> Generator[List[Event], List[Event], None]:
+    """C: disintegrate_mon (zap.c 4737-4770) -- the black dragon's
+    disintegration kill.  An EFFECT-YIELDING PRODUCER: the kill line
+    and the pack-wipe batch leave as intents and the driver applies
+    them before the generator resumes, exactly as C completes the
+    `obfree` chain inline before `xkilled` / `monkilled` runs.
+
+    C's shape: `canseemon` gates the "%s is disintegrated!" line --
+    UNLESS the victim wears a life-saving amulet (C's
+    `mlifesaver(mon)`), in which case the caller's `hit(fltxt, mon,
+    "!")` says only "hits" (the port folds both into the one line;
+    the `cansee` gate itself follows the module's always-speak
+    divergence); then every pack item fails the
+    `oresist_disintegration` gate (the DISINT_RES prop row, the
+    `obj_resists(obj, 5, 50)` lottery, a quest artifact, or C's
+    `m_amulet`) or is extracted and freed (`extract_from_minvent` +
+    `obfree` -- the port's `invent.delobj`); finally
+    `type < 0` (a monster's own blast) calls `monkilled(mon, 0,
+    -AD_RBRE)`, else `xkilled(mon, XKILL_NOMSG | XKILL_NOCORPSE)`.
+    Both kill bookkeeping sides (the grave / bones / corpse markers)
+    have no port consumer; the death itself rides the caller's lethal
+    `DamageEvent` (the `apply_damage` kill path), as in zhitu's DEATH
+    arm -- this producer only speaks the line and wipes the pack.
+
+    Draw order: the gate is the macro `_oresist_disintegration` in C's
+    short-circuit order, so ONLY the items that reach the `obj_resists`
+    disjunct spend the `rn2(100)` (a DISINT_RES row item, the artifact
+    and the worn amulet are all decided around it in C's order).
+
+    SKIP: zap.c 4766-4769 — needs kill-bookkeeping — the ``monkilled`` / ``xkilled`` tail (the grave / bones / no-corpse markers; the death rides the caller's DamageEvent)
+    """
+    from .worn import which_armor
+
+    events: List[Event] = []
+    # C: canseemon gates the line; mlifesaver swaps it for the
+    # caller's bare hit line.  The port's lines are always spoken
+    # (the module divergence) and both shapes read the same way, so
+    # the line stays unconditional.
+    events.append(MessageEvent(f"{mon.name} is disintegrated!"))
+    # C's `m_amulet = mlifesaver(mon)` -- the worn life-saving amulet,
+    # preserved so that it can operate (the port's stand-in is the worn
+    # AMULET slot occupant; the module adaptations list).
+    amulet = which_armor(world, mon, W_AMUL)
+    # snapshot the pack ids first (the walk deletes as it goes)
+    pack = [item for item in list(mon.inventory)]
+    for item in pack:
+        if not _oresist_disintegration(world, item, amulet, rng):
+            delobj(world, item.id)
+    yield events

@@ -1607,7 +1607,7 @@ def burnarmor(world: World, mon: Monster, rng) -> Tuple[List[Event], bool]:
 
 
 def disintegrate_arm(world: World, mon_id: str, rng, target=None) -> List[Event]:
-    """C: disintegrate_arm (src/do_wear.c 3199-3272): the
+    """C: disintegrate_arm (src/do_wear.c 3199-3256): the
     destroy-armor scroll and the black dragon's breath disintegrate
     the first armor piece in C's order -- cloak, suit, shirt,
     helmet, gloves, boots, shield -- that fails the resistance check.
@@ -1624,9 +1624,10 @@ def disintegrate_arm(world: World, mon_id: str, rng, target=None) -> List[Event]
     the glove-loss selftouch has no consumer -- no weapon welding).
     Returns the events; an empty list is C's "could not destroy
     anything" 0.  Live call sites: the destroy-armor scroll
-    (core.scrolls.seffect_destroy_armor, Wave 45) and -- when the
-    mcastu wave lands -- the black dragon's breath (C's
-    disintegrate_arm(atmp) call in zap.c's ZT_DEATH arm).
+    (core.scrolls.seffect_destroy_armor, Wave 45) and the black
+    dragon's breath (zap.zhitu's disintegrate_arm(uarmX) calls,
+    zap.c 4492 / 4497-4498 / 4504-4506, Wave 224: the TARGETED
+    atmp shape, so the breath's own cascade order is the caller's).
     """
     mon = world.actors.get(mon_id)
     if mon is None:

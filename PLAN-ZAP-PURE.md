@@ -31,7 +31,10 @@ complete before the walk steps on.
   generators yielding intent batches.
 - `zhitu` is a generator; the disintegration arms yield their
   `UnwornEvent`s (the `setnotworn` writes) as INTENTS, in C's order,
-  BEFORE the lethal `DamageEvent`.
+  BEFORE the lethal `DamageEvent`.  (Wave 224: the arms now call
+  `worn.disintegrate_arm` — which clears the slot AND removes the
+  item inline, C's `wornarm_destroyed` — and yield its message
+  events; `zap.py` no longer emits `UnwornEvent`.)
 - `zap_over_floor` is a generator that RETURNS C's `rangemod` (the
   walk applies it — dropping it is the §6 trap) and yields
   `TrapDestroyedEvent` / `SecretDoorEvent` / `DoorDestroyEvent`.
@@ -49,7 +52,7 @@ complete before the walk steps on.
 | `CancelItemsEvent(target)` | bhitm WAN_CANCELLATION (`cancel_items`) | `apply_cancel_items` |
 | `TeleportEvent(target)` | bhitm WAN_TELEPORTATION (`teleport_to_floor`) | `apply_teleport` (reuses the "teleport" status arm — the move happens EXACTLY ONCE; the old `_zap_teleport` returned `teleport_to_floor`'s list and `process_events` applied its StatusEvent a SECOND time: the pre-existing double-teleport is gone) |
 | `SeenResEvent(mask, learn)` | `monstseesu` / `monstunseesu` (mondata.c 1556-1582) | `apply_seen_res` |
-| `UnwornEvent(target, item_id)` | `setnotworn` (zhitu's disintegration arms, C 4479-4506) | `apply_unworn` |
+| `UnwornEvent(target, item_id)` | `setnotworn` (the Wave-31 zhitu disintegration stand-in, C 4479-4506; unemitted since Wave 224's `worn.disintegrate_arm`) | `apply_unworn` |
 | `TrapDestroyedEvent` (REUSED) | `delfloortrap` (the burning web) | `apply_trap_destroyed` |
 | `SecretDoorEvent(pos)` | `cvt_sdoor_to_door` (C 5412-5423) | `apply_secret_door` |
 | `DoorDestroyEvent(pos, damgtype)` | `destroy_door` (C 5426-5501) | `apply_door_destroy` |
@@ -72,7 +75,9 @@ complete before the walk steps on.
   the whole pinned suite re-greens without re-grounding.
 - `zhitu`'s disintegration arms now apply their `setnotworn` writes
   through the driver before the walk continues: C applies them inline
-  too (the applied-at-yield shape is C's, not a divergence).
+  too (the applied-at-yield shape is C's, not a divergence).  Since
+  Wave 224 the arms call `worn.disintegrate_arm` directly (the slot
+  clear and the pack removal are one `invent.delobj` write).
 
 ## The gate (tests/test_zap_purity.py)
 

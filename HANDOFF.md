@@ -13,6 +13,30 @@ still bind.
 
 ## 2. Status
 
+**Wave 224 (the disintegration halves -- `core/destroy.py`
+`disintegrate_mon`, `zhitu`'s DEATH-breath `disintegrate_arm` wiring
+and `_zap_disintegrate`'s monster gear arms): LANDED AND VERIFIED.**
+`destroy.disintegrate_mon` (zap.c 4737-4770) speaks the line and
+wipes the pack behind C's `oresist_disintegration` macro (the new
+`_oresist_disintegration` helper in C's short-circuit order: the
+DISINT_RES row -> `obj_resists(obj, 5, 50)` -> the artifact gate ->
+the worn amulet); the `monkilled` / `xkilled` tail is a named skip
+(NEW token `kill-bookkeeping`).  `zap.zhitu`'s DEATH-breath arm now
+calls `worn.disintegrate_arm(world, hero.id, rng, target=uarmX)` --
+C's TARGETED `disintegrate_arm(uarmX)` (4492 / 4497-4498 /
+4504-4506) -- so the piece is unworn AND removed, and the 4480
+`inventory_resistance_check(AD_DISN)` is drawn BEFORE the
+`Disint_resistance` read.  `zap._zap_disintegrate` is the real gear
+walk now that monster gear is live: shield -> the line + `m_useup`,
+else suit (+ cloak) -> the suit's line + `m_useup`, else the no-suit
+death (cloak + shirt, `disintegrate_mon`, the lethal `DamageEvent`).
+Ledger: **1799 -> 1797 rows, 426 -> 427 tokens** (4 closed: the
+three `mon-worn-gear` rows + zhitu's 4492 `item-destruction` row;
+2 opened: 4315-4321 `riders`, 4766-4769 `kill-bookkeeping`).  Suite
+**4715 passed, 64 skipped** (8 new pins: 4 in `tests/test_destroy.py`,
+4 in `tests/test_breathc.py`); mypy / flake8 / black clean; five
+mutation checks all caught.
+
 **Wave 223 (the item-destruction wave -- `core/destroy.py`):
 LANDED AND VERIFIED.** `destroyable` / `maybe_destroy_item` /
 `destroy_items` / `inventory_resistance_check` /
@@ -30,33 +54,13 @@ stays `item-destruction`: throw.py 275 (`container_impact_dmg`,
 its own wave) and scrolls.py's explode.c 590-683 hero arm
 (option-system token); `zhitu`'s DEATH `disintegrate_arm`
 destruction half (zap.c 4492) and `dobuzz`'s `disintegrate_mon`
-pack wipe (4927-4928) are separate named rows.
+pack wipe (4927-4928) were the separate named rows Wave 224 closed.
 
 **Wave 222 (the deferred mcastu tails: `nomul(0)`,
-`mon_spell_hits_spot`, `flashburn`): LANDED AND VERIFIED.**
-`core/mcastu.py` gained `_nomul_zero(world)` (hack.c 4161-4173: the
-hero's `sleeping` clears via the `StatusEvent("wake")` intent and the
-occupation stops; wired into `castmu` 207 and `buzzmu` 1001, the
-`canseemon` 1002 row being stale wording), `_mon_spell_hits_spot`
-and the generator-converted `_mcast_fire_pillar` /
-`_mcast_lightning`.  `core/zap.py` gained `mon_spell_hits_spot`
-(zap.c 5514-5547: the AD_MAGM / AD_ACID engraving wipe, then
-`zap_over_floor` with C's `-ZT_SPELL(adtyp - 1)` encoding) and
-`flashburn` (zap.c 3074-3094: `resists_blnd` reduced to blind /
-Unaware / AD_BLND / `Prop.BLINDED`, the blind riding the
-`StatusEvent("blind")` intent; wired into the lightning arm and
-`_buzz_hero`).  `core/engrave.py` gained `wipeout_text` /
-`wipe_engr_at` (engrave.c 121-184 / 272-291).  Ledger: **1809 ->
-1806 rows, 428 -> 426 tokens** (`flashburn` retired to
-LANDED_SYSTEMS; `burn-away-slime` re-tokenised to `slime`).
-Suite **4683 passed, 64 skipped**; mypy / flake8 / black clean;
-four mutation checks (the BURN `rn2(2)` gate is masked under
-`SeqRng`'s verbatim `randint`).
-
-**Wave 221 (the `minvis` / `mspeed` state: `_mcast_disappear` /
-HASTE_SELF / `_mcast_paralyze`, `mon_set_minvis` / `mon_adjust_speed`):
-VERIFIED; its CHANGES.md entry stands.  Ledger 1814 -> 1809 rows,
-428 tokens; suite 4663 green.**
+`mon_spell_hits_spot`, `flashburn`) and Wave 221 (the `minvis` /
+`mspeed` state: `_mcast_disappear` / HASTE_SELF / `_mcast_paralyze`)
+are DONE -- their CHANGES.md entries stand; the standing ledger
+facts are in the table below (`flashburn` retired to LANDED_SYSTEMS).**
 
 **Waves 218-220 (the deferred mcastu arms: `mcast_insects`, `aggravate` + `rndcurse`, `mcast_summon_mons` + `nasty()` / `pick_nasty()`) are archived to `done/HANDOFF-status-218-220.md`; their CHANGES.md entries stand.**
 
@@ -187,6 +191,41 @@ are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 224 (the disintegration halves: `destroy.disintegrate_mon` + the
+`zhitu` / `_zap_disintegrate` gear arms) lessons**
+
+- **C's `oresist_disintegration` macro is a SHORT-CIRCUIT `||` chain**
+  (zap.c 4752-4754): the DISINT_RES row answers BEFORE
+  `obj_resists(obj, 5, 50)` (no draw), while the artifact and amulet
+  gates answer AFTER it (their `rn2(100)` is already spent).  A gate
+  moved across the roll shifts every later item's preset -- the
+  draw-order pin is a trailing item with a preset that only the
+  correct order leaves standing.
+- **`disintegrate_arm(atmp)`'s `atmp` is a FILTER on C's cascade order**
+  (`maybe_destroy_armor`'s `!atmp || atmp == armor`), not a direct
+  slot write: `zhitu`'s four TARGETED calls (4492 / 4497-4498 /
+  4504-4506) still walk cloak -> suit -> ... -> shield and destroy the
+  first piece that IS `atmp` -- which is how C keeps the breath's
+  cascade (shield, else suit + cloak, else cloak + shirt) while the
+  scroll keeps its own.
+- **C's zhitm RETURNS the otmp and dobuzz's tail (4952-4957) speaks
+  the line**: the registry dispatch has no out-param, so the line +
+  `m_useup` are folded into the arm -- for the SUIT as well as the
+  shield (the suit arm is the easy one to leave silent; C prints the
+  same "%s %s is disintegrated!" for both).
+- **A monster's `find_mac` goes NEGATIVE when it wears a suit** -- the
+  same `ac_value` `-rnd` draw trap the hero's `uac` had: raise the
+  victim fixture's `ac` (15 for the mithril coat) or the to-hit spends
+  a draw nobody budgeted.
+- **The port's `dobuzz` appends its `_hit_line` after EVERY hit**;
+  C prints the hit line only in the non-fatal else arm (4949-4950), so
+  a fatal disintegration reads both "is disintegrated!" and the hits
+  line (recorded at `_zap_disintegrate`'s docstring).
+- **`UnwornEvent` is no longer emitted by `zap.py`** (Wave 224 routes
+  the hero's disintegration through `worn.disintegrate_arm`, which
+  removes the item inline via `invent.delobj`); the class and its
+  applier stay (PLAN-ZAP-PURE's table records it).
 
 **Wave 223 (the item-destruction wave: `core/destroy.py`) lessons**
 
@@ -625,7 +664,9 @@ PLAN-SKELETON gap list, cheapest-first:
    `nasty()` / `pick_nasty()` (220), `mcast_disappear` / HASTE_SELF /
    `mcast_paralyze` + the `minvis` / `mspeed` state (221), the
    `nomul(0)` / `mon_spell_hits_spot` / `flashburn` tails (222),
-   the item-destruction wave (223).
+   the item-destruction wave (223) and the disintegration halves
+   (224: `destroy.disintegrate_mon`, `zhitu`'s `disintegrate_arm`
+   wiring, `_zap_disintegrate`'s monster gear arms).
 
 **The Wave 200-204 follow-up lists are archived to
 `done/HANDOFF-followups-200-204.md`** (Wave 213's compaction) -- the
@@ -736,30 +777,19 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **The suite is GREEN** (Wave 223: **4707 passed, 64 skipped**;
+0. **The suite is GREEN** (Wave 224: **4715 passed, 64 skipped**;
    mypy clean; flake8 clean; black re-checked).  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate --
-   the ledger pin is now **1799 rows / 426 tokens** (Wave 223:
-   13 closed, 6 opened in destroy.py; `item-destruction` stays
-   live through throw.py 275).
+   the ledger pin is now **1797 rows / 427 tokens** (Wave 224:
+   4 closed, 2 opened; `item-destruction` stays live through
+   throw.py 275; the new token is `kill-bookkeeping`).
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 223's block is the latest), and the queue in §3.
+   lessons (Wave 224's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half;
    the deferred mcastu arms are DONE except the `invisibility`
-   message arms (castmu 220-225, cursetxt 70-77) and the two
-   disintegration halves below.
+   message arms (castmu 220-225, cursetxt 70-77).
 2. **The wave to do (pick one, cheapest first):**
-   - **(a) the disintegration halves** -- `zap.zhitu`'s DEATH
-     breath arm (zap.c 4492: `disintegrate_arm(uarms)` / the suit
-     + cloak / cloak + shirt arms currently clear slots through
-     `UnwornEvent` only; wire `worn.disintegrate_arm(world,
-     hero.id, rng, target=...)` and close the 4492 row) and
-     `dobuzz`'s `disintegrate_mon` (zap.c 4927-4928: the
-     "is disintegrated!" line + the pack wipe through
-     `m_useupall`, gated by `obj_resists(obj, 5, 50)` /
-     `oresist_disintegration` -- the `core.destroy` module owns
-     the pack walk; `disintegrate_mon` belongs next to it).
-   - **(b) the `invisibility` message arms** -- castmu 220-225
+   - **(a) the `invisibility` message arms** -- castmu 220-225
      ("at a spot near you" / "at your displaced image") and
      cursetxt 70-77 (the Invis / Displaced / undetected ladder).
      The port has no invisibility state, so this is a documented
@@ -767,10 +797,17 @@ in the signature).
      cheapest honest version is to gate on the existing
      `Prop.DISPLACED` / `Prop.INVISIBLE` reads if they exist
      (grep `has_property` callers), else keep the rows.
-   - **(c) the rest of the `roles` sweep** (13 rows, item 3
+   - **(b) the rest of the `roles` sweep** (13 rows, item 3
      below) -- the Cleric `bknown` block, the `shk.c` charisma
      arm, the quest graveyard flag, the `dungeon.c` x-prefix
      quest substitution.
+   - **(c) the Wave-225 fidelity fix carried over from the Wave-220
+     review** -- `mcastu.nasty`'s hell arm calls `msummon` with the
+     CASTER (C: `msummon((struct monst *) 0)`, wizard.c 607-609) and
+     its `trylimit` counts 11 picks, not 10 (C's
+     `trylimit = 10 + 1; do { if (!--trylimit) ... }`); plus the
+     missing juvenile pin (a genocided silver dragon) and a real
+     in-hell assertion.
 3. **The rest of the `roles` sweep is still open** (13 rows; Wave
    214 closed the volley bonus, the lock Rogue bonus and the
    Mines re-roll): `core/invent.py`'s Cleric `bknown` block (8

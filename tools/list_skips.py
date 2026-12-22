@@ -234,7 +234,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     helpless hidden-monster hiding hit-inc hmon hole-trap holes
     hunger-goal ice-slide identification in-flight-breakage instruments inventory-redraw
     invisibility invisible-state iron-shoes ironbars item-destruction item-drain itemized-pay
-    justpicked kicked kicked-location kickstr killed knockback
+    justpicked kicked kicked-location kickstr kill-bookkeeping killed knockback
     kops lamp-state large-stacks leash leprechauns level-system
     levitation lich-quests lifesaving likes-gems likes_gems lined-up-stand-in
     liquid-namer lit-object livelog lizard loadstone-awareness los-vision

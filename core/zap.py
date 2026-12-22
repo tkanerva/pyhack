@@ -208,7 +208,6 @@ from .events import (
     StatusEvent,
     TeleportEvent,
     TrapDestroyedEvent,
-    UnwornEvent,
     ZapEvent,
 )
 from .monst_defs import AD_ACID, AD_BLND, AD_MAGM, AD_SPC2, AT_EXPL
@@ -801,24 +800,74 @@ def _zap_disintegrate(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
 ) -> Generator[List[Event], List[Event], None]:
     """C: zhitm's ZT_DEATH-on-a-BREATH arm (zap.c 4329-4352) -- the
-    MONSTER victim.  C walks the victim's worn armour (shield, else
-    suit + cloak, else the victim dies through MAGIC_COOKIE); no
-    subset monster wears anything (§5.4), so the gear arms are named
-    skips and the arm reduces to: resists_disint -> "unaffected",
-    else the victim takes a LETHAL hit (C's `tmp = mhp + 1` -- the
-    port kills through apply_damage's kill path with the target's
-    current hp, the same shape as zhitu's DEATH arm).
+    MONSTER victim.  C walks the victim's worn armour (shield -> the
+    returned otmp, else suit + cloak -> m_useup, else MAGIC_COOKIE ->
+    the death), then dobuzz's tail (4927-4958) either calls
+    `disintegrate_mon` (the MAGIC_COOKIE / no-suit death, Wave 224)
+    or speaks "%s %s is disintegrated!" + `m_useup(otmp)` for the
+    returned shield / suit (the non-fatal armour destruction; C's
+    distant_name reads the port's item name).
+
+    The gear reads go through `worn.which_armor` over the victim's
+    owornmask scan -- monster gear is live since the m_dowear wave
+    (the §5.4 "no subset monster wears anything" premise is retired).
+    The resistance gate reads `resists_disint` (C's
+    `resists_disint(mon) || defended(mon, AD_DISN)`; the port's
+    `resists(DEATH)` is the resists_disint column, rules.py 144-167).
+
+    C's split (zhitm RETURNS the chosen otmp; dobuzz's tail 4952-4957
+    speaks its line and m_useup's it) is folded into the arm: the
+    registry dispatch has no otmp out-param, so the line and the
+    m_useup leave in C's order -- event first, then the useup.
+
+    Standing divergence: the port's `dobuzz` appends its `_hit_line`
+    after EVERY hit (1983); C prints the hit line only in the
+    non-fatal else arm (4949-4950), so a fatal disintegration reads
+    both "is disintegrated!" and the "hits the <mon>!" line.
 
     The hero victim's blast arm lives in `zhitu` (phase C, C
     4479-4506) -- the two victims keep C's two code paths.
 
-    SKIP: zap.c 4334-4336 — needs mon-worn-gear — the shield arm (``*ootmp = which_armor(mon, W_ARMS)``)
-    SKIP: zap.c 4337-4341 — needs mon-worn-gear — the suit + cloak arm (the ``m_useup`` of the cloak)
-    SKIP: zap.c 4342-4350 — needs mon-worn-gear — the cloak + shirt pre-death destruction (the victim still dies through the port's lethal DamageEvent)
+    SKIP: zap.c 4315-4321 — needs riders — the ``PM_DEATH`` ``healmon`` arm (the ray case; the breath case's PM_DEATH absorb lives at dobuzz 4916-4925, the standing riders row)
     """
+    from .destroy import disintegrate_mon
+    from .mthrowu import m_useup
+
     if resists(target, DamageType.DEATH, world):
         yield [MessageEvent(f"{target.name} is unaffected.")]
         return
+    shield = which_armor(world, target, W_ARMS)
+    suit = which_armor(world, target, W_ARM)
+    if shield is not None:
+        # C 4334-4336: the shield is the returned otmp; dobuzz's tail
+        # (4952-4957) speaks the line and m_useup's it.  The port
+        # folds both here (the same event order C produces).
+        yield [MessageEvent(f"{target.name}'s {shield.name} is disintegrated!")]
+        m_useup(world, target, shield)
+        return
+    if suit is not None:
+        # C 4337-4341: the cloak (if present) is m_useup'd INSIDE
+        # zhitm; the suit is the returned otmp, so dobuzz's tail then
+        # speaks ITS line and m_useups it (C's order: cloak, line,
+        # suit).
+        cloak = which_armor(world, target, W_ARMC)
+        if cloak is not None:
+            m_useup(world, target, cloak)
+        yield [MessageEvent(f"{target.name}'s {suit.name} is disintegrated!")]
+        m_useup(world, target, suit)
+        return
+    # C 4342-4350: no suit -- the victim dies (MAGIC_COOKIE); the
+    # cloak + shirt are consumed first "in case target gets
+    # life-saved", then disintegrate_mon runs (dobuzz 4927-4928) and
+    # the lethal DamageEvent below is C's tmp = mhp + 1 / xkilled
+    # kill.
+    cloak = which_armor(world, target, W_ARMC)
+    if cloak is not None:
+        m_useup(world, target, cloak)
+    shirt = which_armor(world, target, W_ARMU)
+    if shirt is not None:
+        m_useup(world, target, shirt)
+    yield from disintegrate_mon(world, target, rng)
     yield [
         DamageEvent(
             target=target.id,
@@ -993,13 +1042,11 @@ ZAP_EFFECTS: Dict[ZapEffect, EffectFn] = {
     ZapEffect.DEATH: _zap_death,
     ZapEffect.POISON_GAS: _zap_poison_gas,
     ZapEffect.ACID: _zap_acid,
-    # the MONSTER-victim disintegration half (phase E): a black
-    # dragon's breath that bounces back onto a monster (or any future
-    # monster-targeted disintegration beam) must not KeyError -- C's
-    # zhitm disintegration arm (4329-4352) is the armor-destroying
-    # shape, but no subset monster wears anything (§5.4), so the arm
-    # reduces to the no-gear case: resists_disint -> unaffected, else
-    # the victim dies (C's MAGIC_COOKIE, tmp = mhp + 1).
+    # the MONSTER-victim disintegration half (phase E; Wave 224 made
+    # the gear arms real): a black dragon's breath that reaches a
+    # monster runs C's zhitm disintegration arm (4329-4352) -- the
+    # shield, else suit (+ cloak), else the no-suit death -- and
+    # dobuzz's disintegrate_mon tail (4737-4770).
     ZapEffect.DISINTEGRATE: _zap_disintegrate,
     ZapEffect.POLYMORPH: _zap_polymorph,
     ZapEffect.CANCELLATION: _zap_cancellation,
@@ -1458,10 +1505,12 @@ def zhitu(
     """C: zhitu (zap.c 4414-4605) -- the hero is hit by a beam.
 
     An EFFECT-YIELDING PRODUCER (PLAN-ZAP-PURE): the seen-resistance
-    bookkeeping leaves as ``SeenResEvent`` intents, the disintegration
-    arms' ``setnotworn`` writes as ``UnwornEvent`` intents and the acid
-    arm's corrosion as an ``ErodeArmorEvent``; the driver applies each
-    batch before the walk resumes (C applies every write inline too).
+    bookkeeping leaves as ``SeenResEvent`` intents and the acid arm's
+    corrosion as an ``ErodeArmorEvent``; the disintegration arms
+    destroy the armour inline through ``worn.disintegrate_arm``
+    (Wave 224: C's ``disintegrate_arm`` -> ``wornarm_destroyed``).
+    The driver applies each batch before the walk resumes (C applies
+    every write inline too).
 
     The eleven-case switch on `zaptype(type) % 10`, reduced to what
     exists (PLAN-BREATH §5.2/§5.3):
@@ -1487,8 +1536,17 @@ def zhitu(
       **shield, else suit (+ cloak), else cloak + shirt then death**
       -- NOT `worn.disintegrate_arm`'s scroll order (cloak first; the
       plan §4 phase-C item 2's two-orders rule).  C's
-      `inventory_resistance_check(AD_DISN)` (the artifact armour) is a
-      named skip (no artifacts in the subset).  The ray arm's
+      `inventory_resistance_check(AD_DISN)` (4480) IS wired (Wave
+      224: the `core.destroy` module owns it) -- draw order: the
+      Disint_resistance check FIRST (no draw), then the check's
+      `rn2(100)` ONLY when the hero's resistance percentage is
+      non-zero (black dragon scales / an artifact).  Each arm's
+      `disintegrate_arm(uarmX)` is C's TARGETED call: the slot is
+      read from the worn scan (`which_armor`) and passed as `atmp`,
+      so C's own cloak / suit / shirt cascade does NOT run inside
+      it (the breath's order IS the cascade); the item itself is
+      destroyed (the `item-destruction` row 4492 CLOSED, Wave 224).
+      The ray arm's
       nonliving / is_demon immunity (C 4507-4510, "You seem
       unaffected.") reads the hero's form row -- the polymorph
       per-module arm (Wave 135): a form that is undead / a golem /
@@ -1593,69 +1651,49 @@ def zhitu(
         if abstyp == ZT_BREATH(ZT_DEATH):
             # C 4479-4506: the disintegration order -- shield, else
             # suit (+ cloak), else cloak + shirt then death
+            from .destroy import inventory_resistance_check
+            from .worn import disintegrate_arm
+
+            # C 4480: the check is drawn FIRST (its rn2(100) only
+            # when the hero's DISINT_RES percentage is non-zero)
+            disn_prot = inventory_resistance_check(world, 5, rng)
             if has_property(world, hero, Prop.DISINT_RES):
                 events.append(MessageEvent("You are not disintegrated."))
                 events.append(SeenResEvent(mask=M_SEEN_DISINT, learn=True))
                 yield events
                 return
+            if disn_prot:
+                # C 4486-4487: the armor protected; silent break
+                yield events
+                return
             events.append(SeenResEvent(mask=M_SEEN_DISINT, learn=False))
+            yield events
+            events = []
             shield = which_armor(world, hero, W_ARMS)
             suit = which_armor(world, hero, W_ARM)
             cloak = which_armor(world, hero, W_ARMC)
             shirt = which_armor(world, hero, W_ARMU)
             if shield is not None:
-                # SKIP: zap.c 4492 — needs item-destruction — ``disintegrate_arm(uarms)``'s destruction half (the UnwornEvent clears the slot; the item itself is not destroyed)
-                # destroy shield; other possessions are safe (C 4490).
-                # The port has no destroy-armour mutator yet (C's
-                # disintegrate_arm -> wornarm_destroyed); the message
-                # says what happens, the slot clears through the
-                # UnwornEvent intent (the inventory-removal half lands
-                # with the item-destruction wave, PLAN-BREATH §5.2's
-                # owner).
-                events.append(
-                    MessageEvent(
-                        f"Your {shield.name} crumbles away in a cloud of fine dust!"
-                    )
-                )
-                events.append(UnwornEvent(target=hero.id, item_id=shield.id))
-                yield events
+                # destroy shield; other possessions are safe (C
+                # 4490-4493): the TARGETED disintegrate_arm(atmp)
+                # destroys the shield and nothing else
+                yield disintegrate_arm(world, hero.id, rng, target=shield)
                 return
             if suit is not None:
-                # destroy suit; if present, cloak goes too (C 4494)
+                # destroy suit; if present, cloak goes too (C
+                # 4494-4499) -- two TARGETED calls, the cloak first
                 if cloak is not None:
-                    events.append(
-                        MessageEvent(
-                            f"Your {cloak.name} disintegrates in a cloud of "
-                            "fine dust!"
-                        )
-                    )
-                    events.append(UnwornEvent(target=hero.id, item_id=cloak.id))
-                events.append(
-                    MessageEvent(
-                        f"Your {suit.name} crumbles into tiny particles "
-                        "and falls apart!"
-                    )
-                )
-                events.append(UnwornEvent(target=hero.id, item_id=suit.id))
+                    events += disintegrate_arm(world, hero.id, rng, target=cloak)
+                events += disintegrate_arm(world, hero.id, rng, target=suit)
                 yield events
                 return
             # no shield or suit: you're dead; wipe out cloak and/or
             # shirt in case of life-saving (C 4501-4506)
             if cloak is not None:
-                events.append(
-                    MessageEvent(
-                        f"Your {cloak.name} disintegrates in a cloud of fine dust!"
-                    )
-                )
-                events.append(UnwornEvent(target=hero.id, item_id=cloak.id))
+                events += disintegrate_arm(world, hero.id, rng, target=cloak)
             if shirt is not None:
-                events.append(
-                    MessageEvent(
-                        f"Your {shirt.name} crumbles into tiny threads "
-                        "and falls apart!"
-                    )
-                )
-                events.append(UnwornEvent(target=hero.id, item_id=shirt.id))
+                events += disintegrate_arm(world, hero.id, rng, target=shirt)
+            yield events
             # C: done(DIED) -- the blast is LETHAL, not nd damage; the
             # port kills through apply_damage's kill path (no life-saving
             # exists, so the hero's current hp IS the lethal amount)

@@ -107,7 +107,7 @@ def test_the_ledger_size_is_pinned():
     # 37 rows OPENED, all in core/teleport.py, one NEW token (`spells`,
     # the dotele teleport-away spell arm) and 36 with standing tokens:
     # 1776 -> 1813 rows, 428 -> 429 tokens.
-    facts = "rows=%d (pinned 1816), tokens=%d (pinned 430), malformed=%d" % (
+    facts = "rows=%d (pinned 1797), tokens=%d (pinned 427), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -572,7 +572,18 @@ def test_the_ledger_size_is_pinned():
     # mcastu 280/294, re-tokenised to water, and mcastu 594,
     # re-tokenised to ironbars; display / potions / prop-system /
     # shop-billing are all standing tokens).
-    assert len(skips) == 1799 and len(tokens) == 426 and bad == [], facts
+    # Wave 224 (the disintegration halves: core.destroy.disintegrate_mon
+    # (zap.c 4737-4770), zap.zhitu's DEATH-breath disintegrate_arm wiring
+    # (4480-4506) and zap._zap_disintegrate's monster gear arms
+    # (4329-4352)) CLOSED four rows: the three `mon-worn-gear` rows in
+    # _zap_disintegrate (4334-4336, 4337-4341, 4342-4350) and zhitu's
+    # 4492 `item-destruction` row -- and OPENED two: the PM_DEATH
+    # `healmon` row (zap.c 4315-4321, `riders`, standing) and
+    # disintegrate_mon's `monkilled` / `xkilled` tail (zap.c 4766-4769,
+    # the NEW token `kill-bookkeeping`): 1799 - 4 + 2 = 1797 rows,
+    # tokens 426 -> 427 (item-destruction stays live through throw.py
+    # 275; `mon-worn-gear` still has seven rows elsewhere).
+    assert len(skips) == 1797 and len(tokens) == 427 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

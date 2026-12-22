@@ -73,7 +73,7 @@ _COARSE = {
 }
 
 
-def _wear(w, otyp: ObjType, mask: int, id: str) -> Item:
+def _wear(w, otyp: ObjType, mask: int, id: str, carrier: str = "player") -> Item:
     """A runtime Item with the fine identity of table row `otyp`,
     worn in slot `mask` (the props fixture pattern, test_props.py)."""
     o = OBJECTS[otyp.value]
@@ -85,9 +85,9 @@ def _wear(w, otyp: ObjType, mask: int, id: str) -> Item:
         otyp=otyp.value,
         oclass=oclass,
         owornmask=mask,
-        carrier=w.hero.id,
+        carrier=carrier,
     )
-    w.hero.inventory.append(it)
+    w.actors[carrier].inventory.append(it)
     w.items[it.id] = it
     return it
 
@@ -352,11 +352,15 @@ def test_black_dragon_blast_takes_the_shield_first():
         SeqRng(4, 1),
     )
     assert w.hero.hp == 50  # alive: the shield ate the blast
-    # the port clears the worn slot (setnotworn); the inventory
-    # removal lands with the item-destruction wave (§5.2's owner)
+    # Wave 224: the shield is DESTROYED (C's disintegrate_arm ->
+    # wornarm_destroyed): the slot clears AND the item leaves the
+    # pack (invent.delobj).
     assert not shield.owornmask  # no longer worn -- "destroyed"
+    assert shield.id not in w.items  # the item itself is gone
     assert cloak.owornmask  # the cloak is safe
-    assert any("dust" in t for t in _texts(ev))
+    # C's disintegrate_arm message: "Your small shield crumbles
+    # away!" (do_wear.c 3243's shield_simple_name row)
+    assert any("crumbles away" in t for t in _texts(ev))
 
 
 def test_disintegration_takes_the_suit_and_cloak_but_the_hero_lives():
@@ -428,7 +432,13 @@ def test_disintegration_with_no_armour_kills():
 def test_disint_resistance_says_not_disintegrated():
     """C 4482-4485: `Disint_resistance` -> "You are not disintegrated."
     + monstseesu(M_SEEN_DISINT) (the amulet of resistance conveys it
-    in C; the intrinsics set stands in).  Draws: range 4, chance 1."""
+    in C; the intrinsics set stands in).  Draws: range 4, chance 1,
+    then the 4480 `inventory_resistance_check(AD_DISN)`'s `rn2(100)`
+    -- the hero's DISINT_RES percentage is 99 (the intrinsic), so
+    the check DRAWS (zap.c 5724-5732: prob non-zero -> the roll);
+    preset 99 makes the check TRUE, but C tests Disint_resistance
+    FIRST (4482) and breaks -- the check's answer is never read, and
+    the line is C's own."""
     w = make_world(hero=make_hero(hp=50, intrinsics={Prop.DISINT_RES}))
     shield = _wear(w, OE_SHIELD(), W_ARMS, "shield")
     g = _caster(w)
@@ -438,12 +448,117 @@ def test_disint_resistance_says_not_disintegrated():
         bz_m_breath(bz_ofs_ad(AD_DISN)),
         1,
         _disint_spec(),
-        SeqRng(4, 1),
+        SeqRng(4, 1, 99),
     )
     assert w.hero.hp == 50
     assert shield.owornmask  # untouched
     texts = _texts(ev)
     assert any("not disintegrated" in t for t in texts)
+
+
+# ------------------------------------------------------------
+# the monster victim: zhitm's ZT_DEATH-on-a-BREATH arm (C 4329-4352)
+# and dobuzz's tail (C 4927-4958) -- Wave 224
+# ------------------------------------------------------------
+
+
+def _cast_monster_breath(w, caster_id, spec, rng):
+    """A disintegration breath fired EAST from the caster's square (the
+    dobuzz call shape `_cast_at_hero` uses): the caller puts the VICTIM
+    in the beam's path and the hero out of it."""
+    _value, ev = run_effects(
+        w,
+        dobuzz(
+            w,
+            bz_m_breath(bz_ofs_ad(AD_DISN)),
+            1,
+            w.actors[caster_id].pos,
+            Direction.E,
+            spec,
+            rng,
+            caster_id,
+        ),
+        rng,
+    )
+    return ev
+
+
+def _victim_world(kind="orc", **kw):
+    """A goblin caster at (2, 4) aiming east at a victim at (5, 4); the
+    hero is parked at (1, 1), out of the walk's line (a hero on the
+    beam's path would take the blast too -- the walk continues THROUGH a
+    hit monster, C 4965)."""
+    victim = make_monster(kind=kind, pos=(5, 4), hp=8, max_hp=8, **kw)
+    w = make_world(hero=make_hero(pos=(1, 1), hp=50), monsters=[victim])
+    return w, victim, _caster(w)
+
+
+def test_monster_disintegration_takes_the_shield_and_spares_the_victim():
+    """C 4334-4336 + 4952-4957: a monster wearing a shield loses the
+    shield -- "<mon>'s <shield> is disintegrated!" and `m_useup` --
+    and SURVIVES (the breath did no damage).  Draws: range 4 (7 + 4 =
+    11), zap_hit chance 1 (3 - 1 < the orc's find_mac 5: a hit).  The
+    shield arm takes no dice and no rn2."""
+    from core.objects_enum import ObjType as OE
+
+    w, victim, g = _victim_world()
+    shield = _wear(w, OE.SMALL_SHIELD, W_ARMS, "shield", carrier=victim.id)
+    cloak = _wear(w, OE.DWARVISH_CLOAK, W_ARMC, "cloak", carrier=victim.id)
+    ev = _cast_monster_breath(w, g.id, _disint_spec(), SeqRng(4, 1))
+    assert w.actors[victim.id].hp == 8  # alive: the shield ate the blast
+    assert shield.id not in w.items  # m_useup (C 4957)
+    assert cloak.owornmask  # untouched
+    assert "Orc's small shield is disintegrated!" in _texts(ev)
+
+
+def test_monster_disintegration_takes_the_suit_and_cloak_but_the_victim_lives():
+    """C 4337-4341: no shield -> the cloak (if present) is m_useup'd
+    first, then the SUIT is the returned otmp: its line, then its
+    m_useup (4952-4957).  The victim survives.  Draws: range 4, chance
+    1 (as above).  The victim's ac is raised to 15 so the mithril
+    coat's arm_bonus leaves find_mac POSITIVE (a negative find_mac
+    would spend ac_value's -rnd draw -- the PLAN-BREATH §6 trap)."""
+    from core.objects_enum import ObjType as OE
+
+    w, victim, g = _victim_world(ac=15)
+    suit = _wear(w, OE.DWARVISH_MITHRIL_COAT, W_ARM, "suit", carrier=victim.id)
+    cloak = _wear(w, OE.DWARVISH_CLOAK, W_ARMC, "cloak", carrier=victim.id)
+    ev = _cast_monster_breath(w, g.id, _disint_spec(), SeqRng(4, 1))
+    assert w.actors[victim.id].hp == 8
+    assert suit.id not in w.items and cloak.id not in w.items
+    assert "Orc's dwarvish mithril-coat is disintegrated!" in _texts(ev)
+
+
+def test_monster_disintegration_with_no_armour_wipes_the_pack_and_kills():
+    """C 4342-4350 + 4737-4770: no shield, no suit -> the cloak and the
+    shirt are m_useup'd first, then `disintegrate_mon` speaks the line
+    and wipes the pack behind `oresist_disintegration` (each rn2(100)
+    preset 50 is not < 5: destroyed), then the lethal DamageEvent kills
+    the victim.  Draws: range 4, zap_hit chance 1, one rn2(100) per
+    remaining pack item (the two rings)."""
+    from core.objects_enum import ObjType as OE
+
+    w, victim, g = _victim_world()
+    cloak = _wear(w, OE.DWARVISH_CLOAK, W_ARMC, "cloak", carrier=victim.id)
+    shirt = _wear(w, OE.CLOAK_OF_DISPLACEMENT, W_ARMU, "shirt", carrier=victim.id)
+    ring = _wear(w, OE.RIN_TELEPORTATION, 0, "ring", carrier=victim.id)
+    ring2 = _wear(w, OE.RIN_PROTECTION, 0, "ring2", carrier=victim.id)
+    ev = _cast_monster_breath(w, g.id, _disint_spec(), SeqRng(4, 1, 50, 50))
+    assert not w.actors[victim.id].alive
+    assert cloak.id not in w.items and shirt.id not in w.items
+    assert ring.id not in w.items and ring2.id not in w.items
+    assert "Orc is disintegrated!" in _texts(ev)
+
+
+def test_monster_disintegration_is_resisted_by_an_undead():
+    """C 4332-4333: `resists_disint(mon) || defended(mon, AD_DISN)` ->
+    the shield effect (the port's "is unaffected." line, the standing
+    display divergence); the pack is untouched and no dice are rolled.
+    Draws: range 4, zap_hit chance 1 only."""
+    w, victim, g = _victim_world(kind="zombie", is_undead=True, ac=10)
+    ev = _cast_monster_breath(w, g.id, _disint_spec(), SeqRng(4, 1))
+    assert w.actors[victim.id].hp == 8 and w.actors[victim.id].alive
+    assert "Zombie is unaffected." in _texts(ev)
 
 
 def OE_SHIELD():

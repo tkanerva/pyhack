@@ -24,13 +24,14 @@ from core.destroy import (
     burn_floor_objects,
     destroy_items,
     destroyable,
+    disintegrate_mon,
     ignite_items,
     inventory_resistance_check,
     maybe_destroy_item,
     obj_resists,
 )
 from core.events import DamageEvent, MessageEvent
-from core.objects import OBJECTS, ObjClass, ObjType, Prop
+from core.objects import OBJECTS, ObjClass, ObjType, Prop, W_AMUL
 from core.rules import run_effects
 from core.types import Item, ObjectType
 from core.zap import bz_m_wand
@@ -458,3 +459,72 @@ def test_burn_floor_objects_whole_stack_deletes():
     )
     assert val == 1
     assert "f1" not in w.items
+
+
+# ------------------------------------------------------------
+# disintegrate_mon (zap.c 4737-4770, Wave 224)
+# ------------------------------------------------------------
+
+
+def _victim(w):
+    """A goblin carrier with no gear (the pack-walk fixture)."""
+    mon = make_monster(kind="goblin", pos=(8, 4), hp=8, max_hp=8)
+    w.actors[mon.id] = mon
+    return mon
+
+
+def test_disintegrate_mon_speaks_and_wipes_the_pack():
+    """C 4744-4762: the "is disintegrated!" line, then the pack walk
+    over `oresist_disintegration`.  Two ordinary items: each reaches
+    `obj_resists(obj, 5, 50)`, whose rn2(100) preset 50 is not < 5, so
+    both are extracted and freed (`invent.delobj`).  ONE draw per item,
+    in pack order."""
+    w = make_world(hero=make_hero(hp=30))
+    mon = _victim(w)
+    _carry(w, OT.FOOD_RATION, "ration", carrier=mon.id)
+    _carry(w, OT.WAN_FIRE, "wand", carrier=mon.id)
+    _val, ev = run_effects(w, disintegrate_mon(w, mon, SeqRng(50, 50)), SeqRng())
+    assert mon.inventory == []
+    assert "ration" not in w.items and "wand" not in w.items
+    assert _texts(ev) == ["Goblin is disintegrated!"]
+
+
+def test_disintegrate_mon_resists_the_lottery_row():
+    """C's `obj_resists(obj, 5, 50)` disjunct: rn2(100) preset 4 IS
+    < 5, so the item resists and stays (one draw)."""
+    w = make_world(hero=make_hero(hp=30))
+    mon = _victim(w)
+    it = _carry(w, OT.FOOD_RATION, "ration", carrier=mon.id)
+    run_effects(w, disintegrate_mon(w, mon, SeqRng(4)), SeqRng())
+    assert it.id in w.items and mon.inventory == [it]
+
+
+def test_disintegrate_mon_the_disint_res_row_never_draws():
+    """C's FIRST disjunct: `objects[otyp].oc_oprop == DISINT_RES`
+    (black dragon scales / scale mail) answers BEFORE obj_resists -- an
+    EMPTY SeqRng is the tripwire: no rn2(100) is spent."""
+    w = make_world(hero=make_hero(hp=30))
+    mon = _victim(w)
+    it = _carry(w, OT.BLACK_DRAGON_SCALES, "scales", carrier=mon.id)
+    run_effects(w, disintegrate_mon(w, mon, SeqRng()), SeqRng())
+    assert it.id in w.items
+
+
+def test_disintegrate_mon_artifact_and_amulet_resist_after_the_roll():
+    """C's LAST two disjuncts (`is_quest_artifact(obj)`, `obj ==
+    m_amulet`) sit BEHIND obj_resists: both spend the rn2(100) (preset
+    50: not an obj_resist) and are then preserved by their own gate.
+    The trailing ration pins the ORDER -- the presets are [50
+    (artifact), 50 (amulet), 4 (ration: 4 < 5 resists)]; a gate moved
+    in front of obj_resists shifts the stream and destroys the ration.
+    The amulet is the port's `mlifesaver` stand-in: the worn AMULET
+    slot occupant."""
+    w = make_world(hero=make_hero(hp=30))
+    mon = _victim(w)
+    art = _carry(w, OT.FOOD_RATION, "artifact", carrier=mon.id, oartifact=1)
+    amulet = _carry(
+        w, OT.AMULET_OF_LIFE_SAVING, "amulet", carrier=mon.id, owornmask=W_AMUL
+    )
+    ration = _carry(w, OT.FOOD_RATION, "ration", carrier=mon.id)
+    run_effects(w, disintegrate_mon(w, mon, SeqRng(50, 50, 4)), SeqRng())
+    assert art.id in w.items and amulet.id in w.items and ration.id in w.items
