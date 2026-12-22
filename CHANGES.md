@@ -5,6 +5,69 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 228: the `roles` sweep's tail -- the Cleric knowledge arms and the role read sites
+
+**What landed:**
+
+- `core/invent.py` `count_buc` / `tally_bucx` / `allow_category`: the
+  Cleric bknown writes (invent.c 3600-3601, 3640-3641; pickup.c
+  538-539) are live.  A priest(ess) hero always knows the bless/curse
+  state: `count_buc` / `tally_bucx` force `it.bknown = (oclass !=
+  COIN_CLASS)` on every pack item BEFORE their filter / coin tests (C's
+  order -- 3600-3601 precede 3603-3604), and `allow_category` marks an
+  unbknown item (C's `set_bknown(obj, 1)`) after the coins' early
+  answer (535-536) and before the class filter's rejection (561-562).
+  `count_buc` and `tally_bucx` take the `World` now (the role read is
+  C's global `gu.urole`): `invent.class_letters` and
+  `ui.console._type_choices` pass it through.
+- `core/invent.py` `mergable`'s `Role_if(PM_CLERIC)` bknown guard
+  (invent.c 4478-4479) CLOSES as a verified no-op: the guard is one
+  disjunct of C's `bknown != bknown && !Role_if(PM_CLERIC) && (Blind ||
+  Hallucination)` term, and the port models the sighted branch, where
+  the whole term is false.
+- `core/shk.py` `get_cost`: the visible-gear x4/3 (shk.c 2969-2973) --
+  a worn DUNCE_CAP, else the tourist (`Role_if(PM_TOURIST) && u.ulevel
+  < MAXULEV / 2`) or a shirt nothing covers (`uarmu && !uarm && !uarmc`)
+  -- and the ACURR(A_CHA) multiplier ladder (2975-2986) are live.  The
+  `charisma` token retires with the ladder: the attribute system's
+  `acurr` (Wave 205) is its reader.
+- `core/splev.py` `fixup_special`: the quest cleric's graveyard flag
+  (mkmaze.c 686-688) is set through `role_if(world, PM_CLERIC) &&
+  dungeon.in_quest(world)`; the `_role_is_cleric` stand-in (which
+  answered False) is gone.
+- `core/dungeon.py` `_fixup_level_locations`: the x- prefix quest
+  substitution (dungeon.c 1147-1152) rewrites the quest protos to the
+  hero role's filecode + the name's tail ("x-strt" -> "Wiz-strt") --
+  the registry stems the 13 quest level programs register under.
+- `core/levels/tut1.py` `_hero_role`: `u.role` is
+  `ROLES[hero_role].name.m` now (nhlua.c 2006-2008); the Knight / Monk
+  gates read the role table instead of the hero's name.
+- comments: `core/types.py`'s `Item.bknown` note lists the Cleric
+  writers.
+
+**Ledger:** 1776 -> **1764 rows, 425 -> 422 tokens** (12 rows closed;
+`roles`, `roles+justpicked` and `charisma` leave KNOWN_NEED_TOKENS;
+`roles` and `charisma` enter LANDED_SYSTEMS; the two `roles+justpicked`
+rows are re-tokenised to the standing `justpicked` token -- the Cleric
+half landed, C's `pickup_prev` counter has not).
+
+**Tests:** 8 new pins (`tests/test_invent.py`: the count_buc Cleric
+write + its before-the-filter order, the tally_bucx write, the
+allow_category set_bknown; `tests/test_shop.py`: the dunce cap /
+tourist-shirt / shirtless x4/3 and the charisma ladder;
+`tests/test_fixup_special.py`: the quest cleric graveyard;
+`tests/test_dungeon.py`: the x- proto rewrite; `tests/test_tut.py`: the
+Knight / Monk role gates) + 3 re-grounded call sites for the two
+World-carrying signatures.
+
+**Verification:** whole suite **4744 passed, 64 skipped**; mypy / flake8
+/ black clean.  Thirteen mutation checks, all caught (the count_buc
+write dropped and moved after the filter; the tally_bucx write dropped;
+the allow_category write dropped and moved above the coin early answer;
+the DUNCE_CAP arm; the shirt disjunct; the tourist arm; the charisma
+read; the `>= 16` boundary of the ladder; the graveyard write; the x-
+rewrite; the u.role read).
+
 ## Wave 227: the `mspeed` consumer + the `nomul` home -- the review's Steps 1-3
 
 **What landed:**

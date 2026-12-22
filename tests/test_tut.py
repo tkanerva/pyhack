@@ -41,6 +41,15 @@ def _run(seed: bytes, name: str):
     return w, d
 
 
+def _run_as(seed: bytes, name: str, hero_role: int):
+    """The same build with a chosen hero role (C's gu.urole)."""
+    w = _stone_world()
+    w.hero_role = hero_role
+    rng = RND.Rng(seed)
+    d = build_level(w, w.map, rng, name)
+    return w, d
+
+
 def _lua_rows(name: str):
     text = (TMP / name).read_text(encoding="utf-8")
     m = re.search(r"des\.map\(\[\[(.*?)\]\]\)", text, re.S)
@@ -158,6 +167,32 @@ def test_tut1_stair():
     s = w.stairs[0]
     assert s.pos == (61, 13)
     assert s.up is False
+
+
+def test_tut1_role_gates_read_the_role_table():
+    """C: nhlua.c 2006-2008 -- ``u.role`` is ``gu.urole.name.m``.  The
+    Knight gate engraves the jump hint at (12,1) (absolute (15,4)); the
+    Monk gate makes the armor at (19,14) (absolute (22,17)) leather
+    gloves instead of leather armor."""
+    from core.role import PM_KNIGHT, PM_MONK, ROLE_WIZARD, ROLES
+
+    def index(pm: int) -> int:
+        return next(i for i, r in enumerate(ROLES) if r.mnum == pm)
+
+    # the Wizard (the default hero): neither gate fires
+    w, _d = _run(b"tut-role-w", "tut-1")
+    assert w.map.tile_at((15, 4)).engr is None
+    armor = [it for it in w.items.values() if it.pos == (22, 17)]
+    assert armor and armor[0].name == "leather armor"
+    # the Knight: the engraving lands
+    w, _d = _run_as(b"tut-role-k", "tut-1", index(PM_KNIGHT))
+    engr = w.map.tile_at((15, 4)).engr
+    assert engr is not None and engr.text == "Knights can jump with 'j'"
+    # the Monk: leather gloves instead of leather armor
+    w, _d = _run_as(b"tut-role-m", "tut-1", index(PM_MONK))
+    armor = [it for it in w.items.values() if it.pos == (22, 17)]
+    assert armor and armor[0].name == "leather gloves"
+    assert ROLE_WIZARD == 12  # the demo hero's role index (the default)
 
 
 def test_tut1_rock_quantities_in_band():

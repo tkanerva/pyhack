@@ -193,6 +193,27 @@ def test_doom_specials_are_placed():
     assert got == {"rogue": 16, "oracle": 6, "bigrm": 12, "medusa": 26, "castle": 27}
 
 
+def test_fixup_level_locations_rewrites_the_quest_protos():
+    """C: dungeon.c 1147-1152 -- the x- prefixed quest protos take the
+    hero role's filecode: "x-strt" -> "<filecode>-strt" ("Wiz-strt" for
+    the default Wizard) -- the registry stems the quest level programs
+    register under.  The rewrite reads World.hero_role, so a Cleric's
+    topology carries Pri-* instead."""
+    from core.role import PM_CLERIC, ROLES
+
+    w = _topo()
+    protos = {tl.proto for tl in w.sp_levchn}
+    assert {"Wiz-strt", "Wiz-loca", "Wiz-goal"} <= protos
+    assert not [p for p in protos if p.startswith("x-")]
+    w2 = make_world()
+    w2.hero_role = next(i for i, r in enumerate(ROLES) if r.mnum == PM_CLERIC)
+    init_dungeons(w2, RND.Rng(b"topo-probe"))
+    protos2 = {tl.proto for tl in w2.sp_levchn}
+    assert {"Pri-strt", "Pri-loca", "Pri-goal"} <= protos2
+    # the placement is the same (the role is read after the walk)
+    assert len(w2.sp_levchn) == len(w.sp_levchn)
+
+
 # ------------------------------------------------------------
 # the branch records
 # ------------------------------------------------------------

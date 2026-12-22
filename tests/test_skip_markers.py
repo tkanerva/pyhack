@@ -107,7 +107,7 @@ def test_the_ledger_size_is_pinned():
     # 37 rows OPENED, all in core/teleport.py, one NEW token (`spells`,
     # the dotele teleport-away spell arm) and 36 with standing tokens:
     # 1776 -> 1813 rows, 428 -> 429 tokens.
-    facts = "rows=%d (pinned 1793), tokens=%d (pinned 427), malformed=%d" % (
+    facts = "rows=%d (pinned 1764), tokens=%d (pinned 422), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -606,7 +606,22 @@ def test_the_ledger_size_is_pinned():
     # `minvis+mspeed` retired to LANDED_SYSTEMS in the same commit;
     # `movement-multipliers` keeps ONE row -- hack.c 2984-2987's
     # nomul(-2), which needs the gm.multi counter the port has not got).
-    assert len(skips) == 1776 and len(tokens) == 425 and bad == [], facts
+    # Wave 228 (the `roles` sweep's tail: the Cleric knowledge arms and
+    # their four homes): TWELVE rows CLOSED -- the Cleric bknown write
+    # pairs in core/invent.py (invent.c 3600-3601 count_buc, pickup.c
+    # 538-539 allow_category), the mergable bknown guard pair
+    # (invent.c 4478-4479: a no-op in the sighted branch the port
+    # models), the Item.bknown comment row (invent.c 3599-3601), shk's
+    # DUNCE_CAP / tourist-shirt / shirtless x4/3 (shk.c 2969-2973), the
+    # charisma ladder (shk.c 2975-2986), fixup_special's quest-cleric
+    # graveyard flag (mkmaze.c 686-688), the x- quest-proto substitution
+    # (dungeon.c 1147-1152) and tut-1's u.role read (nhlua.c 2006-2008)
+    # -- and the TWO `roles+justpicked` rows RE-TOKENISED to `justpicked`
+    # (the Cleric half landed; C's pickup_prev counter is still open):
+    # 1776 - 12 = 1764 rows, tokens 425 - 3 = 422 (`roles`,
+    # `roles+justpicked` and `charisma` left KNOWN_NEED_TOKENS; `roles`
+    # and `charisma` entered LANDED_SYSTEMS).
+    assert len(skips) == 1764 and len(tokens) == 422 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

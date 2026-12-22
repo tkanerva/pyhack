@@ -23,8 +23,9 @@ Port of src/dungeon.c's topology half (PLAN-SPLEV.md phase 8's
     ``In_endgame`` (dungeon.h 227-231), ``In_V_tower`` 1917-1921,
     ``On_W_tower_level`` 1924-1930, ``In_W_tower`` 1933-1949,
     ``dungeon_branch`` 1880-1897, ``at_dgn_entrance`` 1907-1914,
-  - ``fixup_level_locations`` (1132-1193): the dnum constants + the
-    dummy level's depth_start shift.
+  - ``fixup_level_locations`` (1132-1193): the dnum constants, the
+    quest protos' x- rewrite (the hero role's filecode) and the dummy
+    level's depth_start shift.
 
 WHAT IS NOT HERE (each a named skip at its site):
 
@@ -36,11 +37,7 @@ WHAT IS NOT HERE (each a named skip at its site):
     restore_dungeon 210-263, ledger_to_dnum/dlev 1412-1437) -- the
     SKIP row below;
   - the ``#wizwhere`` / mapseen / overview half (print_dungeon and
-    friends, 2250-3739) -- out of scope (the display wave);
-  - the quest role substitution (fixup_level_locations' x- arm,
-    1147-1152 -- the quest dungeon's protos stay x-strt / x-loca /
-    x-goal; the role filecode rewrite rides the quest-portal wave) --
-    the SKIP row below.
+    friends, 2250-3739) -- out of scope (the display wave).
 
 The branch STAIRS / portals themselves (``place_branch`` mklev.c
 1694-1751 + mklev's branch-stair half 1381-1390 + ``mkportal``
@@ -77,6 +74,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
 
+from .role import ROLES
 from .types import (
     D_ALIGN_CHAOTIC,
     D_ALIGN_LAWFUL,
@@ -732,15 +730,16 @@ def _fixup_level_locations(world: World) -> None:
     the two fixups.
 
     SKIP: dungeon.c 1143-1171 — needs portal — the level_map resolution's knox branch (the floating Knox entrance's mk_knox_portal reposition, mklev.c 2628-2663 -- the knox level program is a phase-9 gap, the reposition lands with it)
-    SKIP: dungeon.c 1147-1152 — needs roles — the x- prefix quest substitution (the quest protos stay x-strt / x-loca / x-goal; the role filecode rewrite rides the quest-portal wave)
 
     The two fixups:
 
       - the x- prefix (C 1147-1152): the quest levels' protos are
-        rewritten to <role filecode><suffix> ("Hea-strt" .. "Wiz-goal")
-        -- NOT ported (the named skip above: the quest dungeon's protos
-        stay x-strt / x-loca / x-goal; the role substitution rides the
-        quest-portal wave);
+        rewritten to <role filecode> + the name's tail ("Hea-strt" ..
+        "Wiz-goal") -- the registry stems the 13 quest level programs
+        register under.  C walks level_map and calls find_level; the
+        port walks the sp_levchn chain it already holds (the same
+        records) and rewrites every proto that still carries the "x-"
+        prefix;
       - the dummy level's depth_start shift (C 1181-1192): the whole
         reason for the dummy level is to make earth read depth -1
         instead of 0.
@@ -754,6 +753,12 @@ def _fixup_level_locations(world: World) -> None:
     world.mines_dnum = _dname_to_dnum(world, MINES_NAME)
     world.tower_dnum = _dname_to_dnum(world, TOWER_NAME)
     world.tutorial_dnum = _dname_to_dnum(world, TUTORIAL_NAME)
+    # C 1147-1152: the quest protos take the hero role's filecode --
+    # "x-strt" -> "Wiz-strt" (gu.urole.filecode + the name's tail)
+    filecode = ROLES[world.hero_role].filecode
+    for tl in world.sp_levchn:
+        if tl.proto.startswith("x-"):
+            tl.proto = filecode + tl.proto[1:]
     # C 1182-1192: the dummy surface level's depth_start shift
     dummy = find_level(world, "dummy")
     if dummy is not None:

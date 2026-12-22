@@ -25,7 +25,17 @@ from core.mklev import add_door, add_room, blank_map, makelevel, topologize
 from core.mkobj import coarse_otype, place_object, weight
 from core.monst import MONS
 from core.monst_defs import PM_SHOPKEEPER, S_MIMIC
-from core.objects import BASES, NUM_OBJECTS, OBJECTS, O, ObjClass, W_ARMC
+from core.objects import (
+    BASES,
+    NUM_OBJECTS,
+    OBJECTS,
+    O,
+    ObjClass,
+    W_ARM,
+    W_ARMC,
+    W_ARMH,
+    W_ARMU,
+)
 from core.rnd import Rng
 from core.shknam_data import (
     FODDER_SHOP,
@@ -943,6 +953,94 @@ def test_get_cost_anger_surcharge():
     keeper.eshk = Eshk()
     keeper.eshk.surcharge = True
     assert shk.get_cost(w, item, keeper) == base + (base + 2) // 3
+
+
+def _role_index(pm: int) -> int:
+    """The ROLES index of the role whose mnum is ``pm`` (C's PM_*)."""
+    from core.role import ROLES
+
+    return next(i for i, r in enumerate(ROLES) if r.mnum == pm)
+
+
+def _scaled(base: int, mult: int, div: int) -> int:
+    """C's round-half-up combine (shk.c 2988-2996): ``tmp *= mult``, then
+    ``((tmp * 10) / div + 5) / 10`` when the divisor is above 1."""
+    tmp = base * mult
+    if div > 1:
+        tmp = ((tmp * 10) // div + 5) // 10
+    return tmp
+
+
+def test_get_cost_dunce_cap_and_the_tourist_shirt():
+    """C: shk.c 2969-2973 -- the visible-gear x4/3.  A worn DUNCE_CAP
+    answers first; else the tourist (below MAXULEV/2) or a shirt nothing
+    covers (``uarmu && !uarm && !uarmc``)."""
+    from core.role import PM_TOURIST
+
+    w = _price_world()
+    otyp = int(O.POT_HEALING)
+    w.obj_tables.name_known.add(otyp)
+    c = OBJECTS[otyp].cost
+    marked = _scaled(c, 4, 3)
+
+    def price() -> int:
+        return shk.get_cost(w, _item(otyp, dknown=True), None)
+
+    assert price() == c  # bare Wizard: no surcharge
+    cap = _item(int(O.DUNCE_CAP))
+    cap.owornmask = W_ARMH
+    w.hero.inventory.append(cap)
+    assert price() == marked
+    # the dunce cap answers first: a shirt underneath changes nothing
+    shirt = _item(int(O.T_SHIRT))
+    shirt.owornmask = W_ARMU
+    w.hero.inventory.append(shirt)
+    assert price() == marked
+    cap.owornmask = 0
+    # the shirt alone is "visible" -> x4/3
+    assert price() == marked
+    # ... until a suit or a cloak covers it
+    suit = _item(int(O.LEATHER_ARMOR))
+    suit.owornmask = W_ARM
+    w.hero.inventory.append(suit)
+    assert price() == c
+    suit.owornmask = W_ARMC
+    assert price() == c
+    suit.owornmask = 0
+    assert price() == marked
+    shirt.owornmask = 0
+    assert price() == c
+    # the tourist's arm: Role_if(PM_TOURIST) && u.ulevel < MAXULEV / 2
+    w.hero_role = _role_index(PM_TOURIST)
+    you(w.hero).ulevel = 14
+    assert price() == marked
+    you(w.hero).ulevel = 15
+    assert price() == c
+
+
+def test_get_cost_charisma_ladder():
+    """C: shk.c 2975-2986 -- the ACURR(A_CHA) multiplier ladder on the
+    same mult / div pair (19+ halves the price; 18 / 16 / 10 / 7 / 5
+    step up to x4/3; 11..15 is the dead zone)."""
+    w = _price_world()
+    otyp = int(O.POT_HEALING)
+    w.obj_tables.name_known.add(otyp)
+    c = OBJECTS[otyp].cost
+    cases = [
+        (19, 1, 2),  # > 18
+        (18, 2, 3),  # == 18
+        (16, 3, 4),  # >= 16
+        (15, 1, 1),  # 11..15: no adjustment
+        (11, 1, 1),
+        (10, 4, 3),  # <= 10
+        (7, 3, 2),  # <= 7
+        (5, 2, 1),  # <= 5
+    ]
+    for cha, mult, div in cases:
+        you(w.hero).ucha = cha
+        expected = _scaled(c, mult, div)
+        got = shk.get_cost(w, _item(otyp, dknown=True), None)
+        assert got == expected, (cha, got, expected)
 
 
 # ------------------------------------------------------------

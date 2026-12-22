@@ -1280,11 +1280,12 @@ class Item:
     # bless/curse knowledge (C: obj->bknown), the display tallies'
     # reading (invent.count_buc / tally_BUCX, PLAN-INVENT phase F):
     # C writes it through the identification system (invent.fully_identify_obj
-    # -> core.rules.apply_discovery, Wave 119) and C's mkgold forces it for
-    # gold (mkobj.c 2026-2027); the default False is C's freshly-made state.
+    # -> core.rules.apply_discovery, Wave 119), C's mkgold forces it for
+    # gold (mkobj.c 2026-2027) and a priest(ess) hero reads it for free
+    # (invent.count_buc / tally_bucx / allow_category, Wave 228); the
+    # default False is C's freshly-made state.
     # (The BUC prefix in core.objnam still reads "always known" -- that
     # gate is the named skip in core.objnam._doname.)
-    # SKIP: invent.c 3599-3601 -- needs roles -- count_buc's Cleric-arm bknown write (no roles in the port)
     bknown: bool = False
     # erosion-proof knowledge (C: obj->rknown): "the oerodeproof state of
     # this item is known".  Written by the identification system

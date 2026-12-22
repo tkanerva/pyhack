@@ -242,8 +242,10 @@ from .mondata import vegetarian
 from .monst import MONS, NON_PM, PerMonst
 from .monst_defs import PM_LICHEN, PM_SHOPKEEPER, S_MIMIC
 from .objects import BASES, NUM_OBJECTS, OBJECTS, O, ObjClass
-from .objects_defs import Material
+from .objects_defs import W_ARM, W_ARMC, W_ARMH, W_ARMU, Material
 from .place import enexto
+from .role import PM_TOURIST, role_if
+from .rules import current_ability
 from .shknam_data import (
     SHKGENERAL,
     SHKRINGS,
@@ -253,6 +255,7 @@ from .shknam_data import (
     VEGETARIAN_CLASS,
 )
 from .types import (
+    MAXULEV,
     NO_MM_FLAGS,
     NO_ROOM,
     ROOMOFFSET,
@@ -272,6 +275,7 @@ from .types import (
     you,
 )
 from .vision import m_can_see_u
+from .worn import which_armor
 
 # C: svp.plname -- pyhack has no player-name system, so the keeper's
 # ``customer`` field (C: char customer[PL_NSIZ]) carries this fixed
@@ -926,17 +930,18 @@ def get_cost(world: World, item: Item, shkp: Optional[Monster]) -> int:
 
         Named skips (the plan's 4b list): the glass-gem re-pricing (pyhack
         has no oc_material, so an un-ID'd glass gem takes the plain
-        surcharge), the DUNCE_CAP / tourist-shirt x4/3 (no role system), the
-        CHA table (no ability scores), and artifacts (oartifact always 0).
+        surcharge), the oid_price_adjustment gate of the surcharge, and
+        artifacts (oartifact always 0).
 
         The un-ID'd surcharge follows the plan's reading of C's
         `!dknown || !oc_name_known` arm (the 0->5 floor already ran, so a
-        fresh, un-ID'd item is billed x4/3).
+        fresh, un-ID'd item is billed x4/3).  The visible-gear x4/3
+        (2969-2973: a dunce cap, or the tourist's shirt below MAXULEV/2,
+        or a shirt with no suit / cloak over it) and the charisma ladder
+        (2975-2986, ACURR(A_CHA)) both shift the same mult / div pair.
 
     SKIP: shk.c 2920-2962 -- needs glass-gem -- the GEM_CLASS + oc_material GLASS pseudorandom re-pricing (no oc_material in pyhack)
     SKIP: shk.c 2963-2967 -- needs oid-pricing -- the oid_price_adjustment(obj, o_id) gate of the x4/3 (the plan's !dknown arm stands in)
-    SKIP: shk.c 2969-2973 -- needs roles -- the DUNCE_CAP / tourist-shirt / shirtless x4/3 (no role system)
-    SKIP: shk.c 2975-2986 -- needs charisma -- the ACURR(A_CHA) multiplier ladder (no ability scores)
     SKIP: shk.c 3002-3003 -- needs artifacts -- the oartifact x4 inflation (oartifact always 0)
     """
     tmp = getprice(world, item, False)
@@ -951,8 +956,41 @@ def get_cost(world: World, item: Item, shkp: Optional[Monster]) -> int:
         # item is always billed up -- see PLAN-SPECIAL-ROOMS.md 4b.)
         mult *= 4
         div *= 3
-    # C: the DUNCE_CAP / tourist x4/3 and the CHA table -- named skips
-    # (no role system, no ability scores)
+    # C 2969-2973: the visible-gear x4/3 -- a dunce cap answers first,
+    # else the tourist's shirt (below MAXULEV/2) or a shirt nothing
+    # covers ("touristy shirt visible": uarmu && !uarm && !uarmc)
+    hero = world.hero
+    uarmh = which_armor(world, hero, W_ARMH)
+    if uarmh is not None and int(uarmh.otyp) == int(O.DUNCE_CAP):
+        mult *= 4
+        div *= 3
+    else:
+        uarm = which_armor(world, hero, W_ARM)
+        uarmc = which_armor(world, hero, W_ARMC)
+        uarmu = which_armor(world, hero, W_ARMU)
+        if (role_if(world, PM_TOURIST) and you(hero).ulevel < MAXULEV // 2) or (
+            uarmu is not None and uarm is None and uarmc is None
+        ):
+            mult *= 4
+            div *= 3
+    # C 2975-2986: the ACURR(A_CHA) ladder -- the same mult / div pair
+    cha = current_ability(hero, "cha")
+    if cha > 18:
+        div *= 2
+    elif cha == 18:
+        mult *= 2
+        div *= 3
+    elif cha >= 16:
+        mult *= 3
+        div *= 4
+    elif cha <= 5:
+        mult *= 2
+    elif cha <= 7:
+        mult *= 3
+        div *= 2
+    elif cha <= 10:
+        mult *= 4
+        div *= 3
     # the combine, C's round-half-up, transcribed statement for
     # statement (a plain floor division disagrees at the .5 cases)
     tmp *= mult

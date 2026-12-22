@@ -13,6 +13,32 @@ still bind.
 
 ## 2. Status
 
+**Wave 228 (the `roles` sweep's tail -- the Cleric knowledge arms and
+the role read sites): LANDED AND VERIFIED.**  The `roles` token RETIRED
+to LANDED_SYSTEMS (its last 13 rows closed, 11 of them here plus the
+two `roles+justpicked` re-tokenised).  `core.invent.count_buc` /
+`tally_bucx` / `allow_category` carry C's Cleric bknown writes
+(invent.c 3600-3601 / 3640-3641, pickup.c 538-539) -- the two tallies
+take the `World` now (the role read is C's global `gu.urole`), and the
+write lands BEFORE `count_buc`'s filterfunc test / after
+`allow_category`'s coins' early answer, as in C; `mergable`'s
+`Role_if(PM_CLERIC)` guard closed as a NO-OP (it is a disjunct of the
+Blind||Hallucination term that the sighted branch the port models skips).
+`core.shk.get_cost` gained the visible-gear x4/3 (DUNCE_CAP, else the
+tourist under MAXULEV/2, else a shirt nothing covers) and the
+ACURR(A_CHA) ladder -- the `charisma` token retires with it (the
+attribute system's `acurr` is its reader).  `core.splev.fixup_special`
+sets the quest cleric's graveyard flag through `role_if(world,
+PM_CLERIC) && in_quest` (`_role_is_cleric`'s False stand-in is gone);
+`core.dungeon._fixup_level_locations` rewrites the quest protos to the
+hero role's filecode ("x-strt" -> "Wiz-strt"); `core.levels.tut1`'s
+`u.role` is `ROLES[hero_role].name.m`.  Ledger: **1776 -> 1764 rows,
+425 -> 422 tokens** (`roles`, `roles+justpicked`, `charisma` left
+KNOWN_NEED_TOKENS; `roles` + `charisma` entered LANDED_SYSTEMS; the two
+`roles+justpicked` rows re-tokenised to the standing `justpicked`).
+Suite **4744 passed, 64 skipped** (8 new pins); mypy / flake8 / black
+clean; thirteen mutation checks all caught.
+
 **Wave 227 (the `mspeed` consumer + the `nomul` home -- the review's
 Steps 1-3): LANDED AND VERIFIED.**  `core.monmove.mcalcmove` reads
 `Monster.mspeed` now (mon.c 1138-1146: MSLOW's `(2*m+1)//3` /
@@ -36,84 +62,16 @@ needs the `gm.multi` counter).  Suite **4736 passed, 64 skipped** (14
 new pins + 2 re-grounded to C's guard); mypy / flake8 / black clean;
 five mutation checks all caught.
 
-**Wave 226 (the minvis rows Wave 221 unblocked -- the `invisibility`
-sweep) is DONE -- its CHANGES.md entry stands** (Ledger 1797 -> 1793
-rows, the `invisibility` token keeps its 8; suite 4722 green; its
-`des` / `shk` / `mhitm` / `worn` arms are live).
-
-**Wave 225 (the Wave-220 review fidelity fix -- `mcastu.nasty`'s
-`msummon(NULL)` + the `trylimit` off-by-one): LANDED AND VERIFIED.**
-`nasty`'s hell arm calls `msummon(world, None, rng)` -- C wizard.c 609
-is ALWAYS a NULL summoner (`msummon((struct monst *) 0)`), and the
-caster's id had been passed instead (no ordinary AT_MAGC caster's
-ladder matches: the 1-in-10 Gehennom arm did nothing).
-`_caster_pick(world, difcap, s_cls, rng)` is C's `trylimit = 10 + 1;
-do { if (!--trylimit) goto nextj; ... }` do-while as a 10-iteration
-loop (the port's countdown spent 11 picks per j); it returns None for
-C's `goto nextj`.  `pick_nasty`'s juvenile test is the
-`endswith((" hatchling", " pup", " cub"))` ladder, the two `.mondata`
-imports are merged, and `MAXNASTIES` / `has_aggravatables` /
-`aggravate` / `rndcurse` are in `__all__`.  Ledger unchanged: **1797
-rows / 427 tokens**.  Suite **4717 passed, 64 skipped** (2 new pins +
-4 re-grounded in `tests/test_mcastu.py`); mypy / flake8 / black clean;
-four mutation checks all caught.
-
-**Wave 224 (the disintegration halves) is DONE -- its CHANGES.md entry
-stands (Ledger 1799 -> 1797 rows, 426 -> 427 tokens, the NEW token
-`kill-bookkeeping`; suite 4715 green).**
-
-**Wave 223 (the item-destruction wave -- `core/destroy.py`) is DONE
--- its CHANGES.md entry stands (Ledger 1806 -> 1799 rows, 426 tokens;
-suite 4707 green).**  What stays `item-destruction`: throw.py 275
-(`container_impact_dmg`, its own wave) and scrolls.py's explode.c
-590-683 hero arm (option-system token).
-
-**Wave 222 (the deferred mcastu tails: `nomul(0)`,
-`mon_spell_hits_spot`, `flashburn`) and Wave 221 (the `minvis` /
-`mspeed` state: `_mcast_disappear` / HASTE_SELF / `_mcast_paralyze`)
-are DONE -- their CHANGES.md entries stand; the standing ledger
-facts are in the table below (`flashburn` retired to LANDED_SYSTEMS).**
-
-**Waves 218-220 (the deferred mcastu arms: `mcast_insects`, `aggravate` + `rndcurse`, `mcast_summon_mons` + `nasty()` / `pick_nasty()`) are archived to `done/HANDOFF-status-218-220.md`; their CHANGES.md entries stand.**
-
-**Wave 217 (the getpos pre-ask wiring) and Wave 216 (the getpos prompt
-loop) are in CHANGES.md -- VERIFIED; their closed ledger rows stand
-(`getpos` retired to LANDED_SYSTEMS, `getlin` the new token).**
-
-**Waves 213-215 are archived to `done/HANDOFF-status-213-215.md`**;
-their CHANGES.md entries stand.
-
-**Wave 212 (the reachable ride + the tele_restrict gates) is in
-CHANGES.md (Wave 212) -- VERIFIED by the Wave-215 whole-suite run; its
-4 closed ledger rows stand.**
-
-**Wave 211 (the coordinate prompt: `core/getpos.py`, the getpos.c
-data model + pure half) is in CHANGES.md (Wave 211) -- its suite run
-passed (4538 green); Waves 216-217 closed the rest of the `getpos`
-token (the prompt loop, then the six caller rows).**
-
-**Wave 210 (the status line -- `core/botl.py`) is in CHANGES.md
-(Wave 210); group 3 is COMPLETE (Wave 210).**
-
-**Waves 208-209 (the role system, the starting kit) are archived to
-`done/HANDOFF-status-208-209.md`; their CHANGES.md entries stand.**
-
-**(Waves 204-208 -- the hero teleport, the attribute system, the
-exercise call sites, the role system -- are archived to
-`done/HANDOFF-status-204-208.md`; their CHANGES.md entries stand.)**
-
-**Wave 203 (the ball & chain -- `core/ball.py`) LANDED** (its status block archived to `done/HANDOFF-status-198-199.md`; the CHANGES.md entry and the §5 follow-ups stand).
-
-**(Waves 198-199 -- `core/mcastu.py` and `core/were.py` -- are archived to
-`done/HANDOFF-status-198-199.md`; their CHANGES.md entries stand.)**
-
-**Waves 149-198 (PLAN-SPLEV phases 1-9 + the Quest's 65 programs and
-their audits + the per-dungeon fillers + Vlad's Tower + the wizard
-tower + the invocation level's vibrating square (195) +
-`fixup_special`'s identity chain (196) + the medusa leaderboard
-statues (197) + the monster spellcasting port (198)):** see
-CHANGES.md's per-wave entries; the level-program templates they left
-are in §3's file list.
+**Waves 203-226 are DONE -- their CHANGES.md entries stand**; the
+status paragraphs were archived to `done/HANDOFF-status-203-226.md`
+(Wave 228's compaction).  The standing facts they carried: the ball &
+chain, the steed, the minion, the worm, the were-creature and the
+mcastu systems landed; the `getpos` token retired (its window half is
+the `menu` / `map-display` rows); `core/botl.py` and `core/attrib.py`
+landed; the mcastu arms, the item-destruction and disintegration
+waves, the `mspeed` / `minvis` states and the `nomul` home are in the
+tree; the `invisibility` token keeps 8 rows (the hero-Invis ones and
+the mcastu message arms).
 
 ## 3. Files to read first (for the next wave)
 
@@ -123,10 +81,11 @@ are in §3's file list.
    (Wave 196: the stronghold graveyard, the baalz arm, the Mine Town
    `has_town`; Wave 197: the medusa level's scoreboard statues --
    `core.topten.py` + `mkobj.mk_tt_object` + `core.splev._medusa_statues`).
-   THREE identity arms keep their SKIP rows: the ransacked Mines'
-   `stolen_booty` (token `towns`), the quest cleric's graveyard flag
-   (token `roles`), the water / air level's `setup_waterlevel` (token
-   `sanctum-endgame`).**  PLAN-SPLEV phase 9 is COMPLETE (Wave 187);
+   TWO identity arms keep their SKIP rows: the ransacked Mines'
+   `stolen_booty` (token `towns`) and the water / air level's
+   `setup_waterlevel` (token `sanctum-endgame`); the quest cleric's
+   graveyard flag landed in Wave 228 (`role_if(world, PM_CLERIC) &&
+   in_quest`).**  PLAN-SPLEV phase 9 is COMPLETE (Wave 187);
    phase 10 (Sokoban / Gehennom / the Quest / the Planes) is not
    started.  THE NEXT WAVE IS A CHOICE (ask, or take the first):
 
@@ -142,12 +101,11 @@ are in §3's file list.
       done; the Quest IS done (Wave 188 closed it), so it is live again
       for a user decision (the last session kept it deferred);
    d) the remaining named gaps a level program can hit: `fixup_special`'s
-      LAST THREE identity arms (the ransacked Mines' `stolen_booty` --
+      LAST TWO identity arms (the ransacked Mines' `stolen_booty` --
       the orc gang / `migr_booty_item` migration, token `towns`; the
-      quest cleric's graveyard flag -- needs a role selection, token
-      `roles`; the water / air level's `setup_waterlevel` -- token
-      `sanctum-endgame`), the makemaz protofile registry, makemaz's
-      production caller, `mkinvokearea`, or the phase-10 leftovers.
+      water / air level's `setup_waterlevel` -- token `sanctum-endgame`),
+      the makemaz protofile registry, makemaz's production caller,
+      `mkinvokearea`, or the phase-10 leftovers.
 
    Read first for (a): ARCHITECTURE.md 742-955 (the queue), and
    `core/priest.py` (`do_pray` / `do_offer`'s refusals; the STANDING
@@ -204,6 +162,48 @@ are in §3's file list.
 
 ## 4. Key discoveries (lessons that still bind)
 
+**Wave 228 (the `roles` sweep's tail) lessons**
+
+- **`count_buc` / `tally_bucx` / `allow_category` take the `World` now**
+  (the role read is C's global `gu.urole`): the port's tallies used to
+  take a bare `Monster`.  A signature that needs a C global goes back to
+  `world` -- the `class_letters` and `ui.console._type_choices` callers
+  pass it through.
+- **C writes the Cleric `bknown` BEFORE the filterfunc test** (invent.c
+  3600-3601 precede 3603-3604) and BEFORE the class filter's rejection
+  (pickup.c 538-539 sits between the coins' early answer 535-536 and
+  the class test 561-562): a pin on the `bknown` flag of an item the
+  filter EXCLUDES (or of a coin with a class filter) is the order trap.
+- **`mergable`'s `Role_if(PM_CLERIC)` guard is a NO-OP in the sighted
+  branch** the port models: the Cleric test is one disjunct of C's
+  `bknown != bknown && !Role_if(PM_CLERIC) && (Blind || Hallucination)`
+  term, and the port skips the whole term when sighted.  A ledger row
+  can name a role it will never need.
+- **`Roles` is an index, not a constant**: the tests derive the ROLES
+  index from the PM_* (`next(i for i, r in enumerate(ROLES) if r.mnum ==
+  PM_CLERIC)`) -- `ROLES` has no `ROLE_CLERIC`; the port only names
+  `ROLE_WIZARD` (12) and `RACE_HUMAN`.
+- **`PM_CLERIC` / `PM_TOURIST` live in `core.role`**, not
+  `core.monst_defs` (which carries the A_* / MZ_* / S_* defines): an
+  import probe guessed `monst_defs` and failed at the test.
+- **The x- quest proto rewrite lands in `_fixup_level_locations`** --
+  AFTER the placement walk (C's own order), so it changes `tl.proto`
+  only: the placement is role-independent, and registry lookups
+  (`LEVELS["Wiz-strt"]`) start working.  A test that still looks up
+  "x-strt" after `init_dungeons` is looking for a name that no longer
+  exists.
+- **`tut-1`'s role gates read `ROLES[hero_role].name.m`** ("Wizard" for
+  the demo): the old `hero.name` stand-in ("Hero") matched neither
+  Knight nor Monk, so the gates were table-dead until the table read
+  landed.  The frame origin (+3,+3) puts the Knight engraving on
+  (15,4) and the Monk armour on (22,17).
+- **`get_cost`'s three price adjustments share one mult / div pair**
+  (the un-ID'd x4/3, the visible-gear x4/3, the charisma ladder): the
+  charisma dead zone 11..15 is what keeps the existing price pins
+  unchanged (the hero's default `ucha` is 12); a ladder pin needs
+  `you(hero).ucha` set per rung and C's round-half-up
+  (`((base * mult * 10) // div + 5) // 10`).
+
 **Wave 227 (the `mspeed` consumer + the `nomul` home) lessons**
 
 - **C's `nomul(0)` has a GUARD: `if (gm.multi < nval) return;`
@@ -243,184 +243,9 @@ are in §3's file list.
   (mon.c 1138-1146 then 1155-1166): a hasted goblin's 8 becomes 0 or
   12, never 8.  A pin on the raw arm passes `m_moving=False` (draw-free).
 
-**Wave 226 (the minvis rows Wave 221 unblocked) lessons**
-
-- **A state wave retires the ledger rows that said "no <field>"** --
-  Wave 221 added `Monster.minvis` / `perminvis`, but six `invisibility`
-  rows (des / worn x2 / shk / mhitm / minion) still read "no minvis
-  field".  Sweep the token's rows after a state wave, not just the
-  arms the wave itself names.
-- **`w_blocks(obj, W_ARMC) == INVIS` reduces to `otyp == MUMMY_WRAPPING`**
-  (the macro's only W_ARMC branch) -- the gate needs no w_blocks port.
-- **`perceives(ptr)` is `M1_SEE_INVIS`** (`core.mondata.perceives`) --
-  a defender whose row carries the bit sees an invisible aggressor.
-- **The mcastu `invisibility` message arms are NOT gated on
-  invisibility alone**: every C disjunct also reads `mtmp->mux != u.ux`
-  (or `!u_at(mux, muy)`) -- the monster's remembered hero square, the
-  `hero-position-memory` stand-in -- and `u.uundetected` /
-  `is_obj_mappear` are `hero-disguise`.  They stay open.
-- **The Archon resists fire (MR_FIRE)** -- a pyrolisk's fire gaze
-  does nothing to it; the seeing-defender pin uses the Angel
-  (M1_SEE_INVIS, no MR_FIRE).
-
-**Wave 225 (the Wave-220 review fidelity fix) lessons**
-
-- **`msummon((struct monst *) 0)` is a NULL summoner, not "the caster"**
-  (wizard.c 609: "summons like WoY").  Passing the caster's id selects
-  the CASTER's minion ladder, which for an ordinary AT_MAGC caster
-  (shaman / lich / vampire) matches NO branch and returns empty -- and
-  a pin that only asserts "the census did not change" hides it.
-- **C's `trylimit = 10 + 1; do { if (!--trylimit) goto nextj; ... }` is a
-  decrement-THEN-test do-while: 10 picks, not 11.**  The Python
-  test-then-decrement spelling is off by one exactly when the
-  rejection chain runs long.  A `for _ in range(10)` loop is both
-  shorter and right; `None` is the `goto nextj`.
-- **A SeqRng of EXACTLY N presets is the tripwire for an extra draw** --
-  the `_caster_pick` pin (ten Aleax rolls against an S_DEMON caster)
-  fails loudly on the 11th (pop from empty).
-- **`_caster_pick` returns the PM index, not the NASTIES slot** --
-  `pick_nasty` answers a PM index (Aleax = 122) though its ROLL_FROM
-  preset is the NASTIES slot (40).
-- **A zero-stream nasty pick can be DEMOTED by difcap** (cockatrice ->
-  chickatrice via `big_to_little`), so "every summoned monster is in
-  NASTIES" is NOT a valid assertion for the nasty path.
-- **A gate pin on top of a seeded stream needs a delegating wrapper**:
-  `_GateRng` intercepts only `randint` (the `_rn2` adapter) and
-  `__getattr__`-delegates rn1/rn2/d to the wrapped `Rng` -- the hell
-  arm's msummon runs makemon's full draw stream (`rn1(5, 4)` and up),
-  which a SeqRng cannot serve.
-
-**Wave 224 (the disintegration halves: `destroy.disintegrate_mon` + the
-`zhitu` / `_zap_disintegrate` gear arms) lessons**
-
-- **C's `oresist_disintegration` macro is a SHORT-CIRCUIT `||` chain**
-  (zap.c 4752-4754): the DISINT_RES row answers BEFORE
-  `obj_resists(obj, 5, 50)` (no draw), while the artifact and amulet
-  gates answer AFTER it (their `rn2(100)` is already spent).  A gate
-  moved across the roll shifts every later item's preset -- the
-  draw-order pin is a trailing item with a preset that only the
-  correct order leaves standing.
-- **`disintegrate_arm(atmp)`'s `atmp` is a FILTER on C's cascade order**
-  (`maybe_destroy_armor`'s `!atmp || atmp == armor`), not a direct
-  slot write: `zhitu`'s four TARGETED calls (4492 / 4497-4498 /
-  4504-4506) still walk cloak -> suit -> ... -> shield and destroy the
-  first piece that IS `atmp` -- which is how C keeps the breath's
-  cascade (shield, else suit + cloak, else cloak + shirt) while the
-  scroll keeps its own.
-- **C's zhitm RETURNS the otmp and dobuzz's tail (4952-4957) speaks
-  the line**: the registry dispatch has no out-param, so the line +
-  `m_useup` are folded into the arm -- for the SUIT as well as the
-  shield (the suit arm is the easy one to leave silent; C prints the
-  same "%s %s is disintegrated!" for both).
-- **A monster's `find_mac` goes NEGATIVE when it wears a suit** -- the
-  same `ac_value` `-rnd` draw trap the hero's `uac` had: raise the
-  victim fixture's `ac` (15 for the mithril coat) or the to-hit spends
-  a draw nobody budgeted.
-- **The port's `dobuzz` appends its `_hit_line` after EVERY hit**;
-  C prints the hit line only in the non-fatal else arm (4949-4950), so
-  a fatal disintegration reads both "is disintegrated!" and the hits
-  line (recorded at `_zap_disintegrate`'s docstring).
-- **`UnwornEvent` is no longer emitted by `zap.py`** (Wave 224 routes
-  the hero's disintegration through `worn.disintegrate_arm`, which
-  removes the item inline via `invent.delobj`); the class and its
-  applier stay (PLAN-ZAP-PURE's table records it).
-
-**Wave 223 (the item-destruction wave: `core/destroy.py`) lessons**
-
-- **AD_* numbers are MAGM=1, FIRE=2, COLD=3, SLEE=4, DISN=5,
-  ELEC=6, DRST=7, ACID=8** (`core.monst_defs.DmgType`) -- a
-  hand-typed mapping guessed FIRE=3 / COLD=2 / ELEC=5 and the
-  first mypy-clean draft silently destroyed the wrong classes.
-  Read the enum, never guess.
-- **`worn.burnarmor`'s C boolean is "torso tier exits TRUE, even
-  gearless"** (trap.c 124-138 falls through to `return TRUE`
-  regardless of whether a piece was worn).  The port's old
-  "non-empty events" reading would have gated `destroy_items`
-  off exactly when C runs it.  The return became `(events,
-  hit)`; every call site unpacks it.
-- **`spec.range > 0` skips the `rn1(7, 7)` range draw** (dobuzz's
-  fixture override) -- a pin that caps the range must not budget
-  a range preset; the same trap bit the lightning pin (the
-  `rnd(10)` preset is 1-based: `_rnd` = `rn2 + 1`, so preset 4
-  is dmg 5).
-- **A `BurnArmorEvent` applied by the driver consumes the rng
-  BEFORE the generator resumes** -- the scroll-fire `FireRng`
-  needed a FOURTH scripted value (damage, destroy remainder,
-  burnarmor's torso case, resist lottery), not three.
-- **The `SKIP:` ledger counts OCCURRENCES**: a deferred-half row
-  written in a docstring AND as a code comment is TWO rows
-  (destroy.py has 6, not 4).  Count them with grep, not memory.
-- **`RIN_FIRE_RESISTANCE` is not `oc_charged`** (charged=0);
-  `RIN_ADORNMENT` is.  The chargeit pin needs a charged row.
-- **The `chargeit` gate is `rn2(3)` NONZERO** (C 5882) -- preset
-  0 falls through to destruction, preset 1 charges.
-- **C's `yname` / `Yname2` 1-of-1 form is the bare name** (no
-  "One of" prefix when `cnt == 1 && quan == 1`); the port's
-  `invent.doname` matches that shape.
-- **`SeqRng.rn2(x)` returns `preset % x`** -- a preset of 5 for
-  `_rn2(7)` is 5 (not 0); the recharge destruction lottery
-  `spe > _rn2(7)` needs a preset ABOVE the spe to spin safely.
-- **The `maybe_destroy_item` `useup` loop must break when the
-  item leaves `world.items`** (quan hit 0 mid-loop) -- C
-  re-reads `obj->quan` the same way, but the port's `useup`
-  deletes the Item object.
-
-**Wave 222 (the deferred mcastu tails: `nomul(0)`, `mon_spell_hits_spot`, `flashburn`) lessons**
-
-- **`SeqRng.randint` returns presets VERBATIM (no `% n`)** -- a
-  `rn2(26)` preset of 1 is truthy and a preset of 0 is falsy, so a
-  gate draw and the `cnt`-collapse draw after it are indistinguishable
-  to a `SeqRng` stream: the BURN `magical && !rn2(2)` gate's mutation
-  is MASKED (a non-zero preset fails the gate AND zeroes the collapse
-  draw in the mutant, so both versions agree).  Record it; do not
-  force a seeded `Rng` to catch it.
-- **castmu's initial damage dice come BEFORE the switch** (mcastu.c
-  240-245, then the AD_MAGM re-roll at 290, then `mon_spell_hits_spot`
-  at 294) -- a `SeqRng` stream for the MAGM arm needs fumble + initial
-  `d(6, 6)` + re-roll `d(6, 6)` + spot `d(6, 6)` + the wipe walk, in
-  that order; the first draft fed the walk into the initial dice and
-  the `use_rubout` draws became 1..4 (rubout branch, index out of
-  range on a verbatim preset).
-- **`burnarmor` loops until something is affected** (worn.c's
-  `_ERODE_WALK_ROLLS` cap, 5): a preset 0 with no worn gear re-rolls,
-  so a pillar pin needs a terminating stream (preset 1 hits the
-  torso tier and always exits).
-- **A `LANDED_SYSTEMS` key can coexist with a live row** (the
-  `growth_tables` precedent): `engrave` got a key for the wipe while
-  throw.py's `u_wipe_engr` row keeps the token in
-  `KNOWN_NEED_TOKENS` -- but a DUPLICATE dict key is an F601, so
-  merge into the one entry, don't add a second.
-- **`nomul(0)`'s observable halves are the wake + the occupation
-  stop** (hack.c 4161-4173): `u.usleep = 0` is the hero's `sleeping`
-  counter (`StatusEvent("wake")` through the rules choke point) and
-  `end_running(TRUE)` is `stop_occupation`; the `gm.multi` /
-  `multi_reason` half has no port state and is a documented
-  divergence, not a ledger row.  The `if (gm.multi < nval) return`
-  guard never fires for `nomul(0)`.
-
-**Wave 221 (mcast_disappear / HASTE_SELF / mcast_paralyze -- the
-`minvis` / `mspeed` state) lessons**
-
-- **C's `+1` speed step goes slow -> NORMAL, not fast** (worn.c 502-507:
-  `if (permspeed == MSLOW) permspeed = 0; else permspeed = MFAST`), and
-  the message still says "suddenly moving faster" (the `adjust > 0`
-  disjunct) -- a pin that expects the message to match the direction
-  fails; pin the STATE, and pin the "much" branch only through the
-  worn-speed-boots override (old 1 + new 2 == 3).
-- **The `nomul` tail of `mcast_paralyze` rides `Monster.stunned`**:
-  C's `nomul(-dmg)` occupation is the step's `was_asleep` gate, so
-  `apply_stun(world, hero.id, dmg)` IS the paralysis -- the row
-  re-opened narrowed to 764-766 (only `multi_reason` /
-  `nomovemsg` stay).  `mcast_spell`'s dispatch takes `dmg = yield
-  from _mcast_paralyze(...)` (the generator RETURNS C's dmg).
-- **`Object`'s property field is `oproperty`** (objects_defs.py 404:
-  o-p-r-o-p) -- an early draft wrote `oproperty` and mypy caught it;
-  the character-level rule plus a byte-exact `read_text` check is
-  the reliable spelling check before writing a field access.
-- **A token is retired only when its LAST row closes** -- `invisibility`
-  and `mspeed` still have rows in monmove / traps / worn / minion /
-  shk / des / mhitm, so Wave 221 retires nothing; the pin moved by
-  arithmetic (1814 - 6 + 1 = 1809), verified by `test_skip_markers`.
+**The Wave 221-226 lesson blocks are archived to
+`done/HANDOFF-lessons-221-226.md`** (Wave 228's compaction: those waves
+are DONE -- read CHANGES.md).
 
 **Wave 220 (mcast_summon_mons + nasty / pick_nasty) lessons**
 
@@ -875,53 +700,47 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **The suite is GREEN** (Wave 227: **4736 passed, 64 skipped**;
+0. **The suite is GREEN** (Wave 228: **4744 passed, 64 skipped**;
    mypy clean; flake8 clean; black re-checked).  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate --
-   the ledger pin is now **1776 rows / 425 tokens** (Wave 227: 17
-   closed; `mspeed` + `minvis+mspeed` retired).
+   the ledger pin is now **1764 rows / 422 tokens** (Wave 228: 12
+   closed; `roles`, `roles+justpicked` and `charisma` retired).
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 227's block is the latest), and the queue in §3.
+   lessons (Wave 228's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half;
-   the deferred mcastu arms are DONE except the `invisibility`
-   message arms (castmu 220-225, cursetxt 70-77) -- which are NOT
-   an invisibility job: they need `hero-position-memory` (mux/muy)
-   / `hero-disguise` (Wave 226's finding).
+   the `roles` sweep is DONE (Wave 228); the deferred mcastu arms
+   are DONE except the `invisibility` message arms (castmu
+   220-225, cursetxt 70-77) -- which are NOT an invisibility job:
+   they need `hero-position-memory` (mux/muy) / `hero-disguise`
+   (Wave 226's finding).
 2. **The wave to do (pick one, cheapest first):**
-   - **(a) the rest of the `roles` sweep** (13 rows, item 3
-     below) -- the Cleric `bknown` block, the `shk.c` charisma
-     arm, the quest graveyard flag, the `dungeon.c` x-prefix
-     quest substitution.
-   - **(b) the remaining `invisibility` rows** -- `worn.c 994-1001`
+   - **(a) the remaining `invisibility` rows** -- `worn.c 994-1001`
      (the "Suddenly you cannot see" tail: needs `sawmon` +
      `makeknown`), the hero-Invis shk / monmove rows (Wave 227
      closed the minion one).
-   - **(c) the getpos / botl / u_init follow-ups** (items 4-6).
+   - **(b) the getpos / botl / u_init follow-ups** (items 4-6).
+   - **(c) the `justpicked` token** (4 rows): C's `pickup_prev` field
+     and its writers (invent.c 1142 / 1406 / 847-848, pickup.c 631 /
+     641 / 653, read.c 363, potion.c 2320-2352) -- the Cleric half of
+     the old `roles+justpicked` rows landed in Wave 228, leaving the
+     tally_BUCX `jcp` counter (invent.c 3642-3643) and
+     `allow_category`'s picked filter (pickup.c 588-589), plus
+     `this_type_only`'s 'P' arm (3844) which was always False.
    - **(d) the `gm.multi` counter** (the `movement-multipliers`
      token's LAST row: hack.c 2984-2987's `nomul(-2)` ball-drag
      delay).  The port reads the negative multiplier as the
      `stunned` counter today; a real `You.multi` would let the
      drag delay and `mcast_paralyze`'s `nomul(-dmg)` stop
      borrowing it.
-3. **The rest of the `roles` sweep is still open** (13 rows; Wave
-   214 closed the volley bonus, the lock Rogue bonus and the
-   Mines re-roll): `core/invent.py`'s Cleric `bknown` block (8
-   rows: the docstring + code-comment pairs for invent.c
-   4478-4479, 3600-3601, pickup.c 538-539, plus the
-   `roles+justpicked` tally_BUCX row at 3640-3643, which also
-   needs the pickup_prev counter), `core/shk.py`'s DUNCE_CAP /
-   tourist-shirt / shirtless x4/3 (shk.c 2969-2973 -- needs the
-   worn-slot scan for uarmh / uarmu / uarm / uarmc AND the
-   charisma table next to it), `core/splev.py`'s In_quest
-   graveyard flag (mkmaze.c 686-688), `core/dungeon.py`'s x-
-   prefix quest substitution (dungeon.c 1147-1152 -- the quest
-   proto filecode rewrite), `core/types.py`'s count_buc Cleric
-   comment and `core/levels/tut1.py`'s nhlua u.role read.  NOTE:
-   the demo hero is a Wizard, so the Cleric-gated arms are all
-   inert for the demo; a `roles` pin has to set the role
-   explicitly.  The three attrib rows Wave 213 re-tokenised now
-   wait on `prop-system` (the FROM_* source bits) and
-   `map-display` (see_monsters).
+3. **The `roles` sweep is CLOSED** (Wave 228 closed its last 13
+   rows and retired the token): the Cleric `bknown` block
+   (`count_buc` / `tally_bucx` / `allow_category`), `get_cost`'s
+   DUNCE_CAP / tourist-shirt / shirtless x4/3 and its charisma
+   ladder (the `charisma` token retired with it),
+   `fixup_special`'s quest graveyard flag, the x- quest-proto
+   rewrite and `tut-1`'s `u.role` are live.  The three attrib rows
+   Wave 213 re-tokenised still wait on `prop-system` (the FROM_*
+   source bits) and `map-display` (see_monsters).
 4. **The getpos follow-ups the data model left** (all ledger
    rows): `getpos_menu` (the PICK_ONE candidate menu -- no menu
    widget yet) and the `?` help window need the `menu` token's

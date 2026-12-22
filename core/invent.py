@@ -114,7 +114,6 @@ C source, CHANGES.md Wave 98):
     SKIP: invent.c 4450-4466 — needs globby — mergable's LOST_EXPLODING / how_lost / globby arms
     SKIP: invent.c 4470 — needs burning — mergable's lamplit term (no lit items in the port)
     SKIP: invent.c 4474 — needs rotting — mergable's orotten term (no rotten food)
-    SKIP: invent.c 4478-4479 — needs roles — mergable's Role_if(PM_CLERIC) bknown guard (the demo hero is human)
     SKIP: invent.c 4495 — needs timers — mergable's hatching-egg (timed) refusal
     SKIP: invent.c 4505-4516 — needs shop-billing — mergable's burning-oil / same_price / omonst / omid arms
     SKIP: invent.c 784-801 — needs shop-billing — merge_choice's shop-floor no_charge juggling (inhishop)
@@ -127,8 +126,7 @@ C source, CHANGES.md Wave 98):
     SKIP: invent.c 2225-2231 — needs menu — ggetobj's take-off / identify ofilter arms
     SKIP: invent.c 2496-2507 — needs menu — askchain's container-explode / unsplitobj arms (the port's caller acts on the snapshot)
     SKIP: invent.c 2527-2528 — needs menu — askchain's per-class re-prompt (nextclass; the port walks one class list)
-    SKIP: invent.c 3600-3601 — needs roles — count_buc's Cleric bknown write
-    SKIP: invent.c 3640-3643 — needs roles+justpicked — tally_BUCX's Cleric bknown write and the pickup_prev (jcp) counter
+    SKIP: invent.c 3642-3643 — needs justpicked — tally_BUCX's pickup_prev (jcp) counter (no Item.pickup_prev field)
     SKIP: invent.c 3680-3688 — needs shop-billing — count_contents' costly_spot shoppy walk
     SKIP: invent.c 3901-3925 — needs menu — dotypeinv's FULL / PARTIAL menustyle branch
     SKIP: invent.c 3989-4003 — needs shop-billing — dotypeinv's 'u' / 'x' unpaid and bill arms
@@ -137,7 +135,6 @@ C source, CHANGES.md Wave 98):
     SKIP: invent.c 4634-4648 — needs uskin — doprarm's noarmor "embedded in your skin" tail
     SKIP: invent.c 4703-4724 — needs menu — doprring's meat-ring use_inuse_mode switch and the Ring/Rings label
     SKIP: invent.c 4606-4624 — needs menu — doprwep's dispinv_with_action menu half
-    SKIP: pickup.c 538-539 — needs roles — allow_category's Cleric set_bknown write
     SKIP: pickup.c 527-529 — needs options — allow_category's ParanoidAutoAll disjunct (options.c is unported)
     SKIP: pickup.c 588-589 — needs justpicked — allow_category's pickup_prev (just-picked) filter
 """
@@ -179,6 +176,7 @@ from .objects import (
     W_WEAPONS,
     W_WEP,
 )
+from .role import PM_CLERIC, role_if
 from .types import (
     Item,
     Monster,
@@ -596,11 +594,13 @@ def mergable(otmp: Item, obj: Item) -> bool:
     everything mksobj builds).  C's ``Blind || Hallucination`` guards
     around the ``bknown`` / ``rknown`` / ``known`` comparisons are the
     property system's; as in C they are only compared when unsighted,
-    so the port skips them (the sighted branch).
+    so the port skips them (the sighted branch).  The Cleric exemption
+    inside the bknown test (4478-4479: ``!Role_if(PM_CLERIC)``) is one
+    of that guard's disjuncts, so it cannot fire in the sighted branch
+    either -- the sighted answer needs no role test.
 
     SKIP: invent.c 4470 — needs burning — the lamplit term (4470; no lit items in the port)
     SKIP: invent.c 4474 — needs rotting — the orotten term (the FOOD arm; no rotten food)
-    SKIP: invent.c 4478-4479 — needs roles — the Role_if(PM_CLERIC) bknown guard (the demo hero is human)
     SKIP: invent.c 4495 — needs timers — the hatching-egg (timed) refusal
     SKIP: invent.c 4505-4516 — needs shop-billing — the burning-oil / same_price / omonst / omid arms
     """
@@ -1368,6 +1368,7 @@ class BucTally(NamedTuple):
 
 
 def count_buc(
+    world: World,
     mon: Monster,
     buc_type: int,
     filter_func: Optional[Callable[[Item], bool]] = None,
@@ -1375,15 +1376,21 @@ def count_buc(
 ) -> int:
     """C: count_buc (src/invent.c 3593-3621): how many of the pack are
     in one BUC state.  ``goldx`` is C's flags.goldX (coins count as
-    UNKNOWN when set, UNCURRED otherwise -- options.c's default is off,
-    so the parameter defaults to C's default).  C's Cleric arm (3600-
-    3601, the per-item bknown write) is a named skip: no roles, and the
-    write belongs to the identification system (PLAN-INVENT §7).
+    UNKNOWN when set, UNCURSED otherwise -- options.c's default is off,
+    so the parameter defaults to C's default).
 
-    SKIP: invent.c 3600-3601 — needs roles — C's Cleric bknown write
+    C's Cleric arm (3600-3601): a priest(ess) always knows the
+    bless/curse state, so every non-coin item is forced ``bknown`` --
+    and C writes it BEFORE the filterfunc test (3600-3601 precede
+    3603-3604), so an item the filter excludes is marked too.  ``cleric``
+    is the loop-invariant ``Role_if(PM_CLERIC)`` (C re-reads the macro
+    per item; the read is pure).
     """
     count = 0
+    cleric = role_if(world, PM_CLERIC)
     for it in mon.inventory:
+        if cleric:
+            it.bknown = it.oclass != int(ObjClass.COIN)
         if filter_func is not None and not filter_func(it):
             continue
         # coins are either uncursed or unknown based upon the option
@@ -1406,7 +1413,7 @@ def count_buc(
     return count
 
 
-def tally_bucx(mon: Monster, goldx: bool = False) -> BucTally:
+def tally_bucx(world: World, mon: Monster, goldx: bool = False) -> BucTally:
     """C: tally_BUCX (src/invent.c 3625-3662): all the BUC states at
     once -- C's six out-parameters become the BucTally (``ocp`` dropped,
     always 0 in C; ``justpicked`` reads C's pickup_prev, no field).
@@ -1414,10 +1421,18 @@ def tally_bucx(mon: Monster, goldx: bool = False) -> BucTally:
     display group is pack-only (a floor tally would take the items_at
     list -- no caller yet).
 
-    SKIP: invent.c 3640-3643 — needs roles+justpicked — C's Cleric bknown write and the pickup_prev (jcp) counter
+    C's Cleric arm (3640-3641) forces ``bknown`` on every non-coin item
+    before the tally, as in count_buc.
+
+    SKIP: invent.c 3642-3643 — needs justpicked — C's pickup_prev (jcp) counter (no Item.pickup_prev field)
     """
     blessed = uncursed = cursed = unknown = 0
+    cleric = role_if(world, PM_CLERIC)
     for it in mon.inventory:
+        if cleric:
+            it.bknown = it.oclass != int(ObjClass.COIN)
+        # C 3642-3643: if (list->pickup_prev) ++(*jcp) -- the ledger row
+        # above (the port has no Item.pickup_prev field)
         if it.oclass == int(ObjClass.COIN):
             if goldx:
                 unknown += 1
@@ -1826,11 +1841,15 @@ def allow_category(
     ``ckunpaid``), the BUC filter (the object's own bucx letter;
     COINS are 'X' or 'U' by the goldX option, 572-576) and the
     just-picked filter (C's ``pickup_prev`` -- no port field, so the
-    flag is accepted and never rejects, the C default state).  C's
-    Cleric ``set_bknown`` write (538-539) is the identification
-    system's, a named skip.
+    flag is accepted and never rejects, the C default state).
 
-    SKIP: pickup.c 538-539 — needs roles — C's Cleric set_bknown write
+    C's Cleric arm (538-539): a priest(ess) learns the bless/curse state
+    of any item whose bknown is still clear -- C's ``set_bknown(obj, 1)``
+    (mkobj.c 1879-1888: the write plus the inventory redraw, which the
+    port's UI does not need).  The write sits AFTER the coins' early
+    answer (535-536) and BEFORE the class filter's rejection (561-562),
+    so a coin keeps its bknown and a class-rejected item is still marked.
+
     SKIP: pickup.c 527-529 — needs options — C's ParanoidAutoAll disjunct (options.c is unported)
     SKIP: pickup.c 588-589 — needs justpicked — C's pickup_prev (just-picked) filter (the port accepts the flag, never rejects)
     """
@@ -1838,6 +1857,9 @@ def allow_category(
         return False
     if item.oclass == int(ObjClass.COIN) and mc.classes:
         return int(ObjClass.COIN) in mc.classes
+    # C 538-539: if (Role_if(PM_CLERIC) && !obj->bknown) set_bknown(obj, 1);
+    if role_if(world, PM_CLERIC) and not item.bknown:
+        item.bknown = True
     if mc.classes and item.oclass not in mc.classes:
         return False
     if mc.unpaid and not ckunpaid(world, item):
@@ -2031,13 +2053,13 @@ def class_letters(world: World, mon: Monster, goldx: bool = False) -> str:
     out += " "
     if count_unpaid(world, mon.inventory):
         out += "u"
-    if count_buc(mon, BUC_BLESSED, goldx=goldx):
+    if count_buc(world, mon, BUC_BLESSED, goldx=goldx):
         out += "B"
-    if count_buc(mon, BUC_UNCURSED, goldx=goldx):
+    if count_buc(world, mon, BUC_UNCURSED, goldx=goldx):
         out += "U"
-    if count_buc(mon, BUC_CURSED, goldx=goldx):
+    if count_buc(world, mon, BUC_CURSED, goldx=goldx):
         out += "C"
-    if count_buc(mon, BUC_UNKNOWN, goldx=goldx):
+    if count_buc(world, mon, BUC_UNKNOWN, goldx=goldx):
         out += "X"
     out += "a"
     out += "i"

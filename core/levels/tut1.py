@@ -24,10 +24,9 @@ Lua -> Python notes:
     after ``des.map`` the string form's centred frame is xstart 3 /
     ystart 3 for this fragment).  The port's ``x=`` / ``y=`` kwargs
     go through the same ``Des._loc`` walk, so the SAME numbers work.
-  - ``u.role`` (nhlua.c 2006-2008, ``gu.urole.name.m``) is the
-    hero's role name; the port has no role system, so the two role
-    gates read the hero's NAME -- "Hero" matches neither, which is
-    the default-hero answer (named divergence at the gates).
+  - ``u.role`` (nhlua.c 2006-2008, ``gu.urole.name.m``) is the hero's
+    role name: ``ROLES[world.hero_role].name.m`` ("Wizard" for the
+    default hero, so both gates below are table-dead for the demo).
   - ``u.uenmax`` is ``you(world.hero).uenmax`` (the You extra).
   - ``tut_key`` / ``nh.eckey`` render the tutorial's command names
     from the DEFAULT key bindings; the port carries the default table
@@ -46,6 +45,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, List, Tuple
 
 from .. import des as D
+from ..role import ROLES
 from ..selection import Selection
 from ..types import you
 from . import register
@@ -195,8 +195,7 @@ def build(des: "Des") -> None:
         degrade=False,
     )
 
-    # C: if (u.role == "Knight") -- the port has no roles; the hero's
-    # name carries the default ("Hero"), so the arm is table-dead.
+    # C: if (u.role == "Knight") -- gu.urole.name.m
     if _hero_role(des) == "Knight":
         D.engraving(
             des,
@@ -760,11 +759,9 @@ def build(des: "Des") -> None:
 
 
 # SKIP: nhlua.c 1637-1651 — needs commands — tut_key / nh.eckey's live key-binding lookup (the frozen _ECKEY_DEFAULTS table stands in for the default bindings)
-# SKIP: nhlua.c 2006-2008 — needs roles — u.role's gu.urole.name.m read (the hero's name carries the default; the Knight / Monk arms are table-dead)
 
 
 def _hero_role(des: "Des") -> str:
-    """C: ``u.role`` (nhlua.c 2006-2008) -- the port's stand-in: the
-    hero's name (the default hero is "Hero", matching neither Knight
-    nor Monk -- the role-system gap above)."""
-    return des.world.hero.name
+    """C: ``u.role`` (nhlua.c 2006-2008) -- ``gu.urole.name.m``: the
+    hero's role name ("Wizard" for the default hero)."""
+    return ROLES[des.world.hero_role].name.m

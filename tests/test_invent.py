@@ -28,6 +28,7 @@ import pytest
 
 from core.invent import (
     BUC_BLESSED,
+    BUC_CURSED,
     BUC_UNKNOWN,
     BUC_UNCURSED,
     CONTAINED_SYM,
@@ -1179,7 +1180,8 @@ def test_count_buc_is_the_c_count():
     """C: count_buc (3593-3621): the per-state count over the pack --
     the coin arm (3606-3611: gold counts as UNCURRED, or UNKNOWN under
     flags.goldX), the bknown arm (3612-3618: unknown when !bknown,
-    then the BUC states).  C's Cleric bknown write is a named skip."""
+    then the BUC states).  The Cleric bknown write (3600-3601) has its
+    own pin below."""
     w = make_world()
     addinv(
         w,
@@ -1201,12 +1203,14 @@ def test_count_buc_is_the_c_count():
         w, "player", thing(id="t_2", name="dagger", oclass=ObjClass.WEAPON.value)
     )
     dagger.blessed = True  # blessed but NOT bknown
-    assert count_buc(w.hero, BUC_BLESSED) == 1  # the sword only
-    assert count_buc(w.hero, BUC_UNCURSED) == 1  # the gold (default)
-    assert count_buc(w.hero, BUC_UNKNOWN) == 1  # the dagger
-    assert count_buc(w.hero, BUC_UNKNOWN, goldx=True) == 2  # gold joins
+    assert count_buc(w, w.hero, BUC_BLESSED) == 1  # the sword only
+    assert count_buc(w, w.hero, BUC_UNCURSED) == 1  # the gold (default)
+    assert count_buc(w, w.hero, BUC_UNKNOWN) == 1  # the dagger
+    assert count_buc(w, w.hero, BUC_UNKNOWN, goldx=True) == 2  # gold joins
     # the filter arm (3602-3604)
-    assert count_buc(w.hero, BUC_UNCURSED, filter_func=lambda it: it.oclass == 2) == 0
+    assert (
+        count_buc(w, w.hero, BUC_UNCURSED, filter_func=lambda it: it.oclass == 2) == 0
+    )
 
 
 def test_tally_bucx_is_the_c_six_out_parameters():
@@ -1231,12 +1235,112 @@ def test_tally_bucx_is_the_c_six_out_parameters():
         ),
     )
     addinv(w, "player", thing(id="t_2", name="dagger", oclass=ObjClass.WEAPON.value))
-    tally = tally_bucx(w.hero)
+    tally = tally_bucx(w, w.hero)
     assert tally.uncursed == 1  # the gold
     assert tally.cursed == 1  # the sword
     assert tally.unknown == 1  # the dagger (no bknown)
     assert tally.blessed == 0
     assert tally.justpicked == 0
+
+
+def _cleric_role() -> int:
+    """The ROLES index of the Priest role (C's PM_CLERIC)."""
+    from core.role import PM_CLERIC, ROLES
+
+    return next(i for i, r in enumerate(ROLES) if r.mnum == PM_CLERIC)
+
+
+def test_count_buc_cleric_forces_bknown_before_the_filter():
+    """C: count_buc 3600-3601 -- ``if (Role_if(PM_CLERIC)) list->bknown
+    = (list->oclass != COIN_CLASS);``.  A priest(ess) reads every
+    non-coin item's BUC state for free, and the write lands BEFORE the
+    filterfunc test (3600-3601 precede 3603-3604), so an item the
+    filter excludes is marked too.  The ``!= COIN_CLASS`` half leaves
+    the coin's bknown alone."""
+    w = make_world()
+    gold = addinv(
+        w,
+        "player",
+        thing(id="t_0", name="gold piece", quan=5, oclass=ObjClass.COIN.value),
+    )
+    sword = addinv(
+        w, "player", thing(id="t_1", name="sword", oclass=ObjClass.WEAPON.value)
+    )
+    sword.blessed = True
+    dagger = addinv(
+        w, "player", thing(id="t_2", name="dagger", oclass=ObjClass.WEAPON.value)
+    )
+    dagger.cursed = True
+    # the Wizard hero: both weapons are unknown (the gold reads uncursed)
+    assert count_buc(w, w.hero, BUC_UNKNOWN) == 2
+    assert count_buc(w, w.hero, BUC_BLESSED) == 0
+    # the Cleric: the write forces bknown, so the states are readable
+    w.hero_role = _cleric_role()
+    assert count_buc(w, w.hero, BUC_BLESSED) == 1
+    assert count_buc(w, w.hero, BUC_CURSED) == 1
+    assert count_buc(w, w.hero, BUC_UNKNOWN) == 0
+    assert sword.bknown is True and dagger.bknown is True
+    assert gold.bknown is False
+    # the write is BEFORE the filterfunc test: a filter that rejects
+    # everything still marks the item
+    club = addinv(
+        w, "player", thing(id="t_3", name="club", oclass=ObjClass.WEAPON.value)
+    )
+    assert count_buc(w, w.hero, BUC_UNKNOWN, filter_func=lambda it: False) == 0
+    assert club.bknown is True
+
+
+def test_tally_bucx_cleric_forces_bknown():
+    """C: tally_BUCX 3640-3641 -- the same Cleric bknown write, before
+    the coin test (so the unknown bucket empties for a priest(ess))."""
+    w = make_world()
+    addinv(
+        w,
+        "player",
+        thing(id="t_0", name="gold piece", quan=5, oclass=ObjClass.COIN.value),
+    )
+    sword = addinv(
+        w, "player", thing(id="t_1", name="sword", oclass=ObjClass.WEAPON.value)
+    )
+    sword.blessed = True
+    dagger = addinv(
+        w, "player", thing(id="t_2", name="dagger", oclass=ObjClass.WEAPON.value)
+    )
+    dagger.cursed = True
+    tally = tally_bucx(w, w.hero)
+    assert (tally.blessed, tally.cursed, tally.unknown) == (0, 0, 2)
+    w.hero_role = _cleric_role()
+    tally = tally_bucx(w, w.hero)
+    assert (tally.blessed, tally.cursed, tally.unknown) == (1, 1, 0)
+    assert tally.uncursed == 1  # the gold
+    assert tally.justpicked == 0
+
+
+def test_allow_category_cleric_sets_bknown():
+    """C: pickup.c 538-539 -- ``if (Role_if(PM_CLERIC) && !obj->bknown)
+    set_bknown(obj, 1);``.  The write sits after the no-filter gate
+    (527-529) and the coin early answer (535-536), and before the class
+    filter's rejection (561-562)."""
+    w = make_world()
+    sword = typed(O.DAGGER, "f_0", invlet="a")
+    gold = typed(O.GOLD_PIECE, "f_1", quan=5, invlet="$")
+    w.hero.inventory.extend([sword, gold])
+    w.hero_role = _cleric_role()
+    # no filter active: the 527-529 gate returns before the write
+    assert not allow_category(w, sword, MenuClasses())
+    assert sword.bknown is False
+    # a class filter: the item is marked even when the class rejects it
+    robes = MenuClasses(classes=frozenset({int(ObjClass.ARMOR)}))
+    assert not allow_category(w, sword, robes)
+    assert sword.bknown is True
+    # the state change is visible through the BUC filter: 'U', not 'X'
+    assert not allow_category(w, sword, MenuClasses(buc=frozenset({"X"})))
+    assert allow_category(w, sword, MenuClasses(buc=frozenset({"U"})))
+    # the coin's early answer (535-536) precedes the write: it keeps
+    # its bknown (the coin arm never sets it)
+    coins = MenuClasses(classes=frozenset({int(ObjClass.COIN)}))
+    assert allow_category(w, gold, coins)
+    assert gold.bknown is False
 
 
 def test_count_contents_counts_the_container():

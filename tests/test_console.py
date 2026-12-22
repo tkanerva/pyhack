@@ -464,8 +464,8 @@ def test_the_buc_letters_list_through_prinv():
             oclass=ObjClass.WEAPON.value,
         ),
     )
-    assert tally_bucx(w.hero).unknown == 1  # the sword only (gold is U)
-    assert count_buc(w.hero, invent.BUC_UNCURSED) == 1
+    assert tally_bucx(w, w.hero).unknown == 1  # the sword only (gold is U)
+    assert count_buc(w, w.hero, invent.BUC_UNCURSED) == 1
     # the core resolves; the console's listing is the prinv form
     assert inventory_lines(w, "X") == ["a - elven sword."]
     assert inventory_lines(w, "U") == ["$ - 5 gold pieces."]

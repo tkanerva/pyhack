@@ -65,10 +65,11 @@ The port's shape (PLAN-SPLEV.md §9 -- "the coder must be a value"):
     the ``Is_stronghold`` graveyard flag, the Baalzebub arm
     (core.mkmaze.baalz_fixup) and the Mine Town ``has_town`` flag are
     LIVE, and Wave 197 added the medusa level's scoreboard statues
-    (``_medusa_statues`` -> ``mkobj.mk_tt_object`` -> ``core.topten``).
+    (``_medusa_statues`` -> ``mkobj.mk_tt_object`` -> ``core.topten``),
+    and Wave 228 the quest cleric's graveyard flag
+    (``role_if(world, PM_CLERIC) && in_quest``).
     The arms that still wait carry SKIP rows: the water / air level's
-    ``setup_waterlevel`` (the Elemental Planes), the quest cleric's
-    graveyard flag (no role selection) and the ransacked Mines'
+    ``setup_waterlevel`` (the Elemental Planes) and the ransacked Mines'
     ``stolen_booty`` (the orc gang).  The ``place_lregion`` /
     ``place_branch`` machinery the LR_BRANCH / LR_PORTAL / LR_UPSTAIR /
     LR_DOWNSTAIR arms call is phase 8 (the branch stairs).
@@ -106,6 +107,7 @@ from typing import Any, List, Tuple
 from .engrave import del_engr_at, engr_at
 from .hacklib import swapbits
 from .mklev import add_door, count_level_features, mktrap
+from .role import PM_CLERIC, role_if
 from .selection import Selection, floodfillchk_match_accessible
 from .types import (
     W_NONDIGGABLE,
@@ -1033,9 +1035,11 @@ def fixup_special(world: World, map_: Map, rng: Any) -> None:
     destinations, the port's ``Map.updest`` / ``Map.dndest``); the
     ``Is_stronghold`` graveyard flag (689-690); the Baalzebub arm
     (691-693 -> core.mkmaze.baalz_fixup); the Mine Town ``has_town``
-    flag (698-699).  PORTED (Wave 197): the medusa level's scoreboard
-    statues (649-685 -> ``_medusa_statues``, through
-    ``mkobj.mk_tt_object`` and ``core.topten.tt_oname``).
+    flag (698-699); the quest cleric's graveyard flag (686-688: the
+    ``Role_if(PM_CLERIC) && In_quest`` arm, Wave 228).  PORTED
+    (Wave 197): the medusa level's scoreboard statues (649-685 ->
+    ``_medusa_statues``, through ``mkobj.mk_tt_object`` and
+    ``core.topten.tt_oname``).
 
     The identity is C's ``u.uz``: ``world.uz`` (the topology's
     (dnum, dlevel) pair), read through core.dungeon's predicates --
@@ -1045,11 +1049,10 @@ def fixup_special(world: World, map_: Map, rng: Any) -> None:
 
     STILL NAMED SKIPS (each carries its ledger row below): the water /
     air level's ``setup_waterlevel`` (the Elemental Planes are out of
-    scope); the quest cleric's graveyard flag (no role selection); the
-    ransacked Mines' ``stolen_booty`` (the orc gang + migration); the
-    ``place_lregion`` / ``place_branch`` machinery the LR_BRANCH /
-    LR_PORTAL / LR_UPSTAIR / LR_DOWNSTAIR arms call is phase 8 (the
-    branch stairs).
+    scope); the ransacked Mines' ``stolen_booty`` (the orc gang +
+    migration); the ``place_lregion`` / ``place_branch`` machinery the
+    LR_BRANCH / LR_PORTAL / LR_UPSTAIR / LR_DOWNSTAIR arms call is
+    phase 8 (the branch stairs).
 
     ``rng`` is C's ``rnd()`` source for the arms that draw (the medusa
     statues; the baalz arm's ``rloc``).
@@ -1078,11 +1081,11 @@ def fixup_special(world: World, map_: Map, rng: Any) -> None:
         # C 649-685: the leaderboard statues in the first room defined
         # on the medusa level (the dat files' own "fixup_special hack")
         _medusa_statues(world, map_, rng)
-    elif _role_is_cleric(world) and dungeon.in_quest(world):
+    elif role_if(world, PM_CLERIC) and dungeon.in_quest(world):
         # C 686-688: less chance for undead corpses (lured from lower
-        # morgues) -- Role_if(PM_CLERIC) && In_quest.
-        # SKIP: mkmaze.c 686-688 — needs roles — the quest cleric's graveyard flag (Role_if(PM_CLERIC) && In_quest; no role selection)
-        pass
+        # morgues) -- Role_if(PM_CLERIC) && In_quest sets the graveyard
+        # flag (create_monster reads it for the undead roll)
+        map_.flags.graveyard = True
     elif dungeon.is_stronghold(world):
         # C 689-690: the castle's graveyard flag
         map_.flags.graveyard = True
@@ -1184,17 +1187,6 @@ def _medusa_statues(world: World, map_: Map, rng: Any) -> None:
         if tryct >= 100 or not _unfit(otmp):
             break
         set_corpsenm(world, otmp, rndmonnum(world, rng))
-
-
-def _role_is_cleric(world: World) -> bool:
-    """C: Role_if(PM_CLERIC) -- the hero's role is the Cleric.
-
-    The port has no role selection yet (the demo hero is a Wizard-
-    flavoured human), so the answer is False -- the named skip at
-    fixup_special's quest-cleric row (mkmaze.c 686-688).  The helper
-    exists so the arm's shape is the C one once the role lands."""
-    del world
-    return False
 
 
 # ------------------------------------------------------------

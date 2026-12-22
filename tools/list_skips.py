@@ -205,6 +205,21 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # commit; `invisibility` still has live rows (the hero-Invis ones).
     "mspeed": "core/worn.py (mon_adjust_speed) + core/monmove.py (mcalcmove's MSLOW / MFAST arms)",
     "minvis+mspeed": "core/monmove.py (searches_for_item's invisibility / speed arms) + core/worn.py (mon_set_minvis / mon_adjust_speed)",
+    # the role system's read sites (Wave 228: the last `roles` rows --
+    # the Cleric bknown writes (invent.count_buc / tally_bucx /
+    # allow_category, the inventory's own `bknown` write), shk.get_cost's
+    # DUNCE_CAP / tourist-shirt / shirtless x4/3, fixup_special's
+    # quest-cleric graveyard flag, the x- quest-proto substitution and
+    # tut-1's u.role read -- closed, so the token left
+    # KNOWN_NEED_TOKENS in the same commit.  The `roles+justpicked` pair
+    # was RE-TOKENISED to the standing `justpicked` token (the Cleric
+    # half landed, C's pickup_prev counter is still open) and left
+    # KNOWN_NEED_TOKENS with no map entry: that machinery did not land.)
+    "roles": "core/role.py (ROLES / role_if) + the read sites (invent.count_buc / tally_bucx / allow_category, shk.get_cost, splev.fixup_special, dungeon._fixup_level_locations, levels.tut1)",
+    # the charisma ladder (Wave 228: shk.get_cost's ACURR(A_CHA) mult /
+    # div ladder -- the token's LAST row closed when the attribute
+    # system's acurr (Wave 205) gave it a reader)
+    "charisma": "core/attrib.py (acurr) + core.rules.current_ability + core.shk.get_cost",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -223,7 +238,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     bear-traps beg beliefs bhit bhitpos bill-sentinel
     blessings blind-feedback blind-variant blood-not-gold bones boomerang
     beginner-option boulders boundary-grace box-knowledge breathing bulky-armor buried-obj burning
-    caitiff cancellation candles ceiling charisma chest-trap
+    caitiff cancellation candles ceiling chest-trap
     cloud cold comes-loose commands command-queue conf-erode-flip
     conflict container-impact containers corpse corpse-look corpses
     credit credit-report cursed-items customer-name
@@ -268,7 +283,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     pronoun prop-system propellor protection-source punishment-ball quest-artifacts
     quests quiver reachability rebound reflection region
     region-rects repair repo-loc resistances resume-context revisit-stream revival
-    riders rock-throwers rogue-level role-menu roles roles+justpicked rolling-boulders
+    riders rock-throwers rogue-level role-menu rolling-boulders
     rotting rust-traps saleable sanctuary sanctum-endgame save-format
     scroll-discovery seduce seduction setvoice shade
     shades shkgone shop shop-billing shop-damage shop-networking

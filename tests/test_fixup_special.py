@@ -144,6 +144,29 @@ def test_fixup_special_sets_has_town_for_the_mine_town():
     assert w.map.flags.graveyard is False
 
 
+def test_fixup_special_sets_the_graveyard_for_the_quest_cleric():
+    """C: mkmaze.c 686-688 -- ``else if (Role_if(PM_CLERIC) &&
+    In_quest(&u.uz))`` sets the level's graveyard flag (less chance for
+    undead corpses lured from the lower morgues).  The arm comes before
+    the stronghold / baalz ones, and reads the hero's role (the port's
+    role_if on World.hero_role)."""
+    from core.role import PM_CLERIC, ROLES
+
+    w = _topo_world()
+    w.uz = _at(w, "Wiz-strt")  # the default Wizard's quest start
+    S.fixup_special(w, w.map, _ZeroRng())
+    assert w.map.flags.graveyard is False  # a Wizard gets none
+    w.hero_role = next(i for i, r in enumerate(ROLES) if r.mnum == PM_CLERIC)
+    S.fixup_special(w, w.map, _ZeroRng())
+    assert w.map.flags.graveyard is True
+    # ... and only inside the Quest: a Cleric on a plain special level
+    # (oracle: no identity arm of its own) gets no graveyard
+    w.map.flags.graveyard = False
+    w.uz = _at(w, "oracle")
+    S.fixup_special(w, w.map, _ZeroRng())
+    assert w.map.flags.graveyard is False
+
+
 def test_fixup_special_has_town_needs_the_town_flag():
     # the mines' END level is a special level TOO, but its record
     # carries no TOWN flag (minetn's does: flags = "town")
