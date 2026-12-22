@@ -236,6 +236,13 @@ LANDED_SYSTEMS: Dict[str, str] = {
     "movement-multipliers": "core/hack.py (nomul / unmul / nomul_zero) + core/types.py World.multi + core.step.py (the allmain.c 381-388 countdown and the multi == 0 action gate) + core.ball/core.step (drag_ball's nomul(-2))",
     "multi": "core/hack.py (nomul / nomul_zero / unmul) + World.multi / multi_reason / nomovemsg + core.step.py (the countdown) + core.mcastu.py (_mcast_paralyze's nomul(-dmg))",
     "multi-turn-stun": "core/hack.py (nomul) + core.priest.py (the untended ghost's nomul(-3) + nomovemsg) + core.step.py (the countdown)",
+    # the crystal-ball gazing delay (Wave 231: use_crystal_ball's
+    # nomul(-rnd(charged ? 10 : 2)) + the Hallucination arm's
+    # nomul(-rnd(charged ? 4 : 2)), with C's multi_reason and the
+    # silent nomovemsg): the LAST `multi-turn` row closed, so the token
+    # left KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in the same
+    # commit.
+    "multi-turn": "core/detect.py (use_crystal_ball: the gazing delay's nomul / multi_reason / nomovemsg)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -287,7 +294,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     mondata-big-little
     mon-worn mon-worn-gear monflee monster-blind monster-items monster-ranged
     monster-sight monster-spawn monster-targets move-context move-counter
-    mpickobj mseenres msg-pacing multi-turn
+    mpickobj mseenres msg-pacing
     muse mute new-epri-allocation newgame newsym noise noteleport
     mineralize
     obj-migrating objname occupation occupation-interrupt offmap oid-pricing opoisoned

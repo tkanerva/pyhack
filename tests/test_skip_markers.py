@@ -641,7 +641,20 @@ def test_the_ledger_size_is_pinned():
     # and `multi-turn-stun` left KNOWN_NEED_TOKENS and entered
     # LANDED_SYSTEMS in the same commit; `multi-turn` keeps its one
     # detect.py row -- the crystal ball's gazing delay).
-    assert len(skips) == 1753 and len(tokens) == 418 and bad == [], facts
+    # Wave 231 (the crystal-ball parity wave: use_crystal_ball restructured
+    # to C's detect.c 1205-1368 shape -- the Hallucination arm's nomul +
+    # psychedelic ladder, the prompt / quitchar gate, the "peer into" line
+    # and the gazing delay's nomul(-rnd(charged ? 10 : 2)) with C's
+    # multi_reason and the silent nomovemsg, the uncharged arm; plus two
+    # C-fidelity fixes: C's rnd(oops) > ACURR(A_INT) gate (the port's
+    # rn2(oops) >= INT -- it was `>`), and crystal_ball_vision's tail,
+    # which fires on C's NON-ZERO ret (nothing detected)).  ONE row
+    # closed -- the `multi-turn` row (detect.c 1313-1315) -- and ONE
+    # added: the poly_gender() word of the psychedelic ladder's second
+    # case (`hero-gender`, detect.c 1274-1275): 1753 rows stand, tokens
+    # 418 - 1 = 417 (`multi-turn` left KNOWN_NEED_TOKENS and entered
+    # LANDED_SYSTEMS in the same commit).
+    assert len(skips) == 1753 and len(tokens) == 417 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():
