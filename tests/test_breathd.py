@@ -214,7 +214,10 @@ def test_bolt_fired_at_a_wall_bounces_back_and_hits_the_caster():
     (3,4) [1->0], (2,4) the caster [-1 -> the while test fails... no:
     the decrement happens at the TOP, so stepping (2,4) costs the
     iteration that had range 1: (2,4) is stepped, chance 1 (hit),
-    six d6 of 2 = 12, range -= 2 -> -1, loop exits.
+    six d6 of 2 = 12, then the Wave-223 fire tail: burnarmor's
+    ``rn2(5)`` preset 1 (torso tier, TRUE on the gearless caster)
+    and the two ``!rn2(3)`` gates preset 1 each.  range -= 2 -> -1,
+    loop exits.
     The "bounces!" line is gated on cansee(lsx, lsy) (5020) -- the
     bare test world has no vision matrix, so the line is suppressed
     (the --range is still spent)."""
@@ -222,7 +225,7 @@ def test_bolt_fired_at_a_wall_bounces_back_and_hits_the_caster():
     g = _caster(w, hp=20)
     set_tile(w, (5, 4), Tile(typ=TerrainType.STONE))
     spec = ZapSpec(effect=ZapEffect.FIRE, power=6)
-    _cast(w, g.id, bz_m_wand(ZT_FIRE), 6, spec, SeqRng(6, 1, 2, 2, 2, 2, 2, 2))
+    _cast(w, g.id, bz_m_wand(ZT_FIRE), 6, spec, SeqRng(6, 1, 2, 2, 2, 2, 2, 2, 1, 1, 1))
     assert w.actors[g.id].hp == 8  # 20 - 12: the bolt came home
 
 

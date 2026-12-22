@@ -5,6 +5,70 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 223: the item-destruction wave -- `destroy_items` / `maybe_destroy_item` / `ignite_items` / `burn_floor_objects`
+
+**What landed:**
+
+- `core/destroy.py` (new): the pack-burn home. `destroyable`
+  (zap.c 5627-5664) -- the eligibility gate (artifacts, the in-use
+  lone item, fire's potion/scroll/spellbook/slime classes, cold's
+  non-oil potions, lightning's rings and wands, the fire-magic and
+  shock-magic immunities); `maybe_destroy_item` (zap.c 5812-5968)
+  -- the per-stack guts (per-type die, the per-unit `!rn2(3)` loss
+  loop, the destruction line, the worn-slot clearing, `useup` /
+  `m_useup`, the hero's collateral damage through `DamageEvent`,
+  the `chargeit` -> `scrolls.recharge` arm); `destroy_items`
+  (zap.c 5979-6111) -- the reservoir-sampling walk (`limit =
+  dmg_in // 5` + the remainder roll, `i = (elig < limit) ? elig :
+  rn2(elig)`, the levitation / flying / POT_WATER deferral to a
+  second pass, the `dmg_out` sum); `inventory_resistance_check` +
+  `u_adtyp_resistance_obj` (zap.c 5666-5732: 99% worn resistance,
+  90% worn dwarvish cloak); `obj_resists` (the always-immune rows
+  + the `rn2(100)` lottery); `ignite_items` (trap.c 7164-7175, a
+  documented no-op -- no `Item.lamplit` / ignitable rows); and
+  `burn_floor_objects` (zap.c 4612-4670, the fire beam's floor
+  half). Both producers are effect-yielding generators returning
+  C's `dmg` / `dmg_out`; the eligibility snapshot is taken before
+  the first yield and re-validated by id (C's `oid` check).
+- Wiring: `zap._zap_fire` / `_zap_cold` / `_zap_lightning`
+  (zhitm 4285-4290 / 4303-4304 / 4377-4378) run the `!rn2(3)`
+  pack burn and fold the collateral damage into the beam's
+  `DamageEvent` (`_emit_damage` now returns `(events, dmg,
+  resisted)`); `zap.zhitu`'s FIRE / COLD / LIGHTNING arms (4447-4452
+  / 4465-4466 / 4536-4537) flush the SeenRes batch first, then run
+  `burnarmor` / `destroy_items` in C's order; `zap_over_floor`'s
+  fire tail (5503-5507) and `mon_spell_hits_spot`'s (5542) ride
+  `burn_floor_objects`; `mcastu._mcast_fire_pillar` (557-561) and
+  `_mcast_lightning` (589) run the pack burn; `scrolls.explode_fire`
+  (511-515 / 617) runs `destroy_items` on the blast monster (the
+  `itemdmg` folds into the DamageEvent) and on the hero.
+- `worn.burnarmor` now returns `(events, hit)` -- C's boolean:
+  TRUE only on the torso-tier exit (even gearless), the other
+  tiers only when a piece was affected. The `hit` half is what
+  gates `destroy_items` / `ignite_items` (the earlier callers read
+  only the events).
+
+**Draw-shift re-grounding:** 19 pre-existing pins moved with the
+newly-live arms (burnarmor `rn2(5)` + the two `!rn2(3)` gates in
+the fire arms, the `!rn2(3)` gate in cold / lightning, the
+destroy remainder draw in the mcastu pillar / lightning pins, the
+`BurnArmorEvent` walk in the scroll-fire pin). Each pin carries a
+per-draw comment; C wins where a pin disagreed (the fire-trap
+`FireRng` needed a fourth scripted value for the burnarmor walk).
+
+**Ledger:** 1806 -> **1799 rows, 426 tokens** (13 closed: zap.py
+5979-6111, trap.c 7164, 4285-4290, 4303-4304, 4377-4378,
+5503-5507, 5542, 4447-4452; mcastu 265, 557-561, 589; scrolls
+511-515; 6 opened in destroy.py: the Book of the Dead glow
+(display), `potionbreathe` (potions), `Ring_gone` (prop-system),
+the `useupf` shop-billing half). `item-destruction` stays live
+through throw.py 275 and the re-tokenised mcastu 280/294
+(water) / 594 (ironbars). **Suite: 4707 passed, 64 skipped**
+(24 new pins in `tests/test_destroy.py`), mypy / flake8 / black
+clean. Four mutation checks, all caught (the `_zap_cold` gate,
+the `limit` early-return, the `SCR_FIRE` immunity arm, the
+`_zap_lightning` damage fold).
+
 ## Wave 222: the deferred mcastu tails -- `nomul(0)`, `mon_spell_hits_spot`, `flashburn`
 
 **What landed:**

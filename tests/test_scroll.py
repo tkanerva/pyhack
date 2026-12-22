@@ -2203,7 +2203,10 @@ def test_fire_magic_resist_halves_and_speaks():
     resists_magm through the attack-type test -- mondata.c 213-244)
     resists: the "resists the tower of flame!" line and HALF damage
     ((dam + 1) // 2).  Presets: the damage die 0 -> dam = 2 (plain),
-    then the resist lottery answers 0 (a win, 0 < mr)."""
+    then destroy_items' remainder draw 0 (dam 2: 2 % 5 = 2 > 0 ->
+    limit 1, the dragon's pack is empty), then burnarmor's rn2(5)
+    preset 1 (torso tier, exits at once), then the resist lottery
+    answers 0 (a win, 0 < mr)."""
     w = _fire_world(
         monsters=[
             make_monster(
@@ -2218,7 +2221,9 @@ def test_fire_magic_resist_halves_and_speaks():
         ]
     )
     scr = add_scroll(w, make_scroll(ScrollType.FIRE))
-    ev = read(w, scr, FireRng(0, 0))  # damage die 0; resist lottery 0
+    # damage die 0; destroy remainder 0; burnarmor rn2(5) preset 1
+    # (torso tier, exits at once); resist lottery 0
+    ev = read(w, scr, FireRng(0, 0, 1, 0))
     assert "Gray dragon resists the tower of flame!" in texts(ev)
     assert w.actors["gray dragon_0"].hp == 29  # 30 - (2+1)//2 = 29
 

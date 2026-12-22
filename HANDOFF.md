@@ -13,6 +13,25 @@ still bind.
 
 ## 2. Status
 
+**Wave 223 (the item-destruction wave -- `core/destroy.py`):
+LANDED AND VERIFIED.** `destroyable` / `maybe_destroy_item` /
+`destroy_items` / `inventory_resistance_check` /
+`u_adtyp_resistance_obj` / `obj_resists` / `ignite_items` /
+`burn_floor_objects` are live and wired into zhitm / zhitu /
+mcastu / `explode_fire` / `zap_over_floor`; `worn.burnarmor`
+returns `(events, hit)` (C's boolean: torso-tier TRUE even
+gearless).  Ledger: **1806 -> 1799 rows, 426 tokens** (13 closed,
+6 opened in destroy.py for the deferred halves: Book of the Dead
+glow `display`, `potionbreathe` `potions`, `Ring_gone`
+`prop-system`, `useupf` `shop-billing`).  Suite **4707 passed,
+64 skipped** (24 new pins in `tests/test_destroy.py`); mypy /
+flake8 / black clean; four mutation checks all caught.  What
+stays `item-destruction`: throw.py 275 (`container_impact_dmg`,
+its own wave) and scrolls.py's explode.c 590-683 hero arm
+(option-system token); `zhitu`'s DEATH `disintegrate_arm`
+destruction half (zap.c 4492) and `dobuzz`'s `disintegrate_mon`
+pack wipe (4927-4928) are separate named rows.
+
 **Wave 222 (the deferred mcastu tails: `nomul(0)`,
 `mon_spell_hits_spot`, `flashburn`): LANDED AND VERIFIED.**
 `core/mcastu.py` gained `_nomul_zero(world)` (hack.c 4161-4173: the
@@ -168,6 +187,46 @@ are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 223 (the item-destruction wave: `core/destroy.py`) lessons**
+
+- **AD_* numbers are MAGM=1, FIRE=2, COLD=3, SLEE=4, DISN=5,
+  ELEC=6, DRST=7, ACID=8** (`core.monst_defs.DmgType`) -- a
+  hand-typed mapping guessed FIRE=3 / COLD=2 / ELEC=5 and the
+  first mypy-clean draft silently destroyed the wrong classes.
+  Read the enum, never guess.
+- **`worn.burnarmor`'s C boolean is "torso tier exits TRUE, even
+  gearless"** (trap.c 124-138 falls through to `return TRUE`
+  regardless of whether a piece was worn).  The port's old
+  "non-empty events" reading would have gated `destroy_items`
+  off exactly when C runs it.  The return became `(events,
+  hit)`; every call site unpacks it.
+- **`spec.range > 0` skips the `rn1(7, 7)` range draw** (dobuzz's
+  fixture override) -- a pin that caps the range must not budget
+  a range preset; the same trap bit the lightning pin (the
+  `rnd(10)` preset is 1-based: `_rnd` = `rn2 + 1`, so preset 4
+  is dmg 5).
+- **A `BurnArmorEvent` applied by the driver consumes the rng
+  BEFORE the generator resumes** -- the scroll-fire `FireRng`
+  needed a FOURTH scripted value (damage, destroy remainder,
+  burnarmor's torso case, resist lottery), not three.
+- **The `SKIP:` ledger counts OCCURRENCES**: a deferred-half row
+  written in a docstring AND as a code comment is TWO rows
+  (destroy.py has 6, not 4).  Count them with grep, not memory.
+- **`RIN_FIRE_RESISTANCE` is not `oc_charged`** (charged=0);
+  `RIN_ADORNMENT` is.  The chargeit pin needs a charged row.
+- **The `chargeit` gate is `rn2(3)` NONZERO** (C 5882) -- preset
+  0 falls through to destruction, preset 1 charges.
+- **C's `yname` / `Yname2` 1-of-1 form is the bare name** (no
+  "One of" prefix when `cnt == 1 && quan == 1`); the port's
+  `invent.doname` matches that shape.
+- **`SeqRng.rn2(x)` returns `preset % x`** -- a preset of 5 for
+  `_rn2(7)` is 5 (not 0); the recharge destruction lottery
+  `spe > _rn2(7)` needs a preset ABOVE the spe to spin safely.
+- **The `maybe_destroy_item` `useup` loop must break when the
+  item leaves `world.items`** (quan hit 0 mid-loop) -- C
+  re-reads `obj->quan` the same way, but the port's `useup`
+  deletes the Item object.
 
 **Wave 222 (the deferred mcastu tails: `nomul(0)`, `mon_spell_hits_spot`, `flashburn`) lessons**
 
@@ -553,17 +612,20 @@ PLAN-SKELETON gap list, cheapest-first:
 3. **The deferred mcastu arms** (core/mcastu.py's own ledger rows):
    the `nomul(0)` rows (castmu 207, buzzmu 1001), buzzmu's
    `canseemon` gate (1002), the `flashburn` / `mon_spell_hits_spot`
-   tails and the `burn_away_slime` rows are DONE (Wave 222:
-   `_nomul_zero`, `zap.mon_spell_hits_spot`, `zap.flashburn`,
-   `engrave.wipe_engr_at` / `wipeout_text`).  What stays is the
-   `destroy_items` / `ignite_items` pack-burn tails (`needs
-   item-destruction`: mcastu.c 557-561 / 589, castmu 265 / 280 /
-   294's `zap_over_floor` terrain halves) and the `invisibility`
-   message arms (castmu 220-225, cursetxt 70-77).  DONE: `mcast_insects`
+   tails, the `burn_away_slime` rows and the `destroy_items` /
+   `ignite_items` pack-burn tails are DONE (Wave 222: `_nomul_zero`,
+   `zap.mon_spell_hits_spot`, `zap.flashburn`,
+   `engrave.wipe_engr_at` / `wipeout_text`; Wave 223:
+   `core.destroy` wired into castmu 265, `_mcast_fire_pillar`
+   557-561 and `_mcast_lightning` 589).  What stays is the
+   `invisibility` message arms (castmu 220-225, cursetxt 70-77)
+   and the `zap_over_floor` terrain halves (mcastu.c 280 / 294,
+   re-tokenised to `water`; 594 to `ironbars`).  DONE: `mcast_insects`
    (218), `aggravate` + `rndcurse` (219), `mcast_summon_mons` +
    `nasty()` / `pick_nasty()` (220), `mcast_disappear` / HASTE_SELF /
    `mcast_paralyze` + the `minvis` / `mspeed` state (221), the
-   `nomul(0)` / `mon_spell_hits_spot` / `flashburn` tails (222).
+   `nomul(0)` / `mon_spell_hits_spot` / `flashburn` tails (222),
+   the item-destruction wave (223).
 
 **The Wave 200-204 follow-up lists are archived to
 `done/HANDOFF-followups-200-204.md`** (Wave 213's compaction) -- the
@@ -674,144 +736,95 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **The suite is GREEN** (Wave 222: **4683 passed, 64 skipped**;
-   mypy clean; flake8 clean; black re-checked): Waves 212-222 are
-   VERIFIED.  Still call `mypy_check__run_pytest` (no paths) first as
-   the cheap gate -- the ledger pin is now **1806 rows / 426 tokens**
-   (Wave 222: the `nomul(0)` / `canseemon` rows closed, `flashburn`
-   retired to LANDED_SYSTEMS, `burn-away-slime` re-tokenised to
-   `slime`).  If the pytest tool is ever down again: one probe call is
-   enough (the XPC error answers instantly); mypy / flake8 / black /
-   the Monty sandbox still work.
-1. **Read first:** `done/HANDOFF-tooling.md` (the field guide), this
-   file's §4 lessons (Wave 222's block is the latest), and the queue
-   in §3 ("THE GROUPS 3-8 QUEUE").  Group 3 is COMPLETE; group 4 is
-   DONE except its window half (the `?` help, the PICK_ONE menu,
-   auto_describe, the hilite selection: `menu` / `map-display` rows).
-   The deferred mcastu arms are DONE except the `item-destruction`
-   pack-burn tails and the `invisibility` message arms.
-2. **The wave to do: the `item-destruction` wave** (group 8's last
-   big gap; the `item-destruction` token, ~15 rows tree-wide).  The
-   home is `zap.c 5978-6111` (`destroy_items`) + `zap.c 5627`
-   (`destroyable`) + `zap.c 5812` (`maybe_destroy_item`) + `trap.c
-   7164` (`ignite_items`) + `zap.c 5503-5507` (`burn_floor_objects`).
-   What landed in Wave 222 that this rides on: `core.zap.
-   mon_spell_hits_spot` (the `zap_over_floor` call site) and the
-   fire pillar / lightning producers' `orig_dmg` halves.  Scope
-   decision first (read PLAN-BREATH.md §5.5 / §7's "No
-   `destroy_items` / `ignite_items`" note, and the Wave-222 CHANGES
-   entry): the reservoir-sampling walk (limit from `dmg_in //
-   DMG_DESTROY_SCALE`, `elig_stacks` / `rn2(elig_stacks)`), the
-   levitation / flying deferral (6077-6088) and `maybe_destroy_item`
-   (the per-item destruction half: the "is destroyed" messages, the
-   `unwield` / `undrop` of worn gear) are the core; the hero's pack
-   is `Monster.inventory`, the monster's is the same field.  The
-   `zhitu` / `zhitm` fire / cold / lightning arms (zap.c 4447-4452 /
-   4465-4466 / 4536-4537) and the `explode.c 511-515` blast arm
-   share the home.  Keep the `item-destruction` token until its
-   LAST row closes; the `slime` rows (4: castmu 263, pillar 555,
-   zap.c 4446, plus `muse.c 1979`'s caller) stay -- no slimed state
-   exists to burn.
-   **Alternative if the session wants a cheap, self-contained wave:
-   the rest of the `roles` sweep (item 3 below, 13 rows), or the
-   `invisibility` message arms (castmu 220-225, cursetxt 70-77) --
-   the Invis / Displaced / undetected ladder is a documented
-   divergence while the hero has no invisibility state.**
-   - **The `getlin` token** is now the marker for a TEXT prompt
-     (level_tele's Teleport_control "To what level do you want to
-     teleport?" -- teleport.c 1190-1291).  The port's prompt ladder
-     (`ui/prompts.py`) has no text-input want yet: a future wave adds
-     one (a `TEXT` want / `getlin`) beside ITEM / DIRECTION / THROW /
-     COORD.
-   - The getpos follow-ups stay (item 4): `getpos_menu` (the PICK_ONE
-     menu -- no menu widget), the `?` help window, `auto_describe`
-     (`do_screen_description`).
-   - **`vtense` / `upstart` landed in Wave 218** (core.hacklib, the
-     hacklib_inflection module): the five `needs vtense` rows in
-     core/scrolls.py (read.c 1937-1949 x3, 3008-3016, 809-810) can now
-     be re-read -- each also wants its own surrounding arm, so expect
-     partial closes rather than a token retirement.
-
-3. **The rest of the `roles` sweep is still open** (13 rows; Wave 214
-   closed the volley bonus, the lock Rogue bonus and the Mines
-   re-roll): `core/invent.py`'s Cleric `bknown` block (8 rows: the
-   docstring + code-comment pairs for invent.c 4478-4479, 3600-3601,
-   pickup.c 538-539, plus the `roles+justpicked` tally_BUCX row at
-   3640-3643, which also needs the pickup_prev counter), `core/shk.py`'s
-   DUNCE_CAP / tourist-shirt / shirtless x4/3 (shk.c 2969-2973 -- needs
-   the worn-slot scan for uarmh / uarmu / uarm / uarmc AND the
-   charisma table next to it), `core/splev.py`'s In_quest graveyard
-   flag (mkmaze.c 686-688), `core/dungeon.py`'s x- prefix quest
-   substitution (dungeon.c 1147-1152 -- the quest proto filecode
-   rewrite), `core/types.py`'s count_buc Cleric comment and
-   `core/levels/tut1.py`'s nhlua u.role read.  NOTE: the demo hero is a
-   Wizard, so the Cleric-gated arms are all inert for the demo; a
-   `roles` pin has to set the role explicitly.  The three attrib rows
-   Wave 213 re-tokenised now wait on `prop-system` (the FROM_* source
-   bits) and `map-display` (see_monsters).
-4. **The getpos follow-ups the data model left** (all ledger rows):
-   `getpos_menu` (the PICK_ONE candidate menu -- no menu widget yet)
-   and the `?` help window need the `menu` token's machinery;
-   `auto_describe` needs `do_screen_description` (the pager's what-is),
-   which the port does not have; `getpos_sethilite`'s selection /
-   map_frame_color half is the window port's highlight.
-5. **The botl follow-ups** (the windowport half, all ledger rows now):
-   `weapon_status` / `armor_status` (botl.c 480-615) are the
-   BL_WEAPON / BL_ARMOR strings the 5.0 windowport status shows and the
-   tty line does not -- they need `weapon_descr` / the worn-slot scan
-   and are cheap once a second status line is wanted; the `blstats`
-   double buffer + the hilite parser wait for the `options` token
-   (`core/options.py`, Wave 7 of PLAN-SKELETON).
+0. **The suite is GREEN** (Wave 223: **4707 passed, 64 skipped**;
+   mypy clean; flake8 clean; black re-checked).  Call
+   `mypy_check__run_pytest` (no paths) first as the cheap gate --
+   the ledger pin is now **1799 rows / 426 tokens** (Wave 223:
+   13 closed, 6 opened in destroy.py; `item-destruction` stays
+   live through throw.py 275).
+1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
+   lessons (Wave 223's block is the latest), and the queue in §3.
+   Group 3 is COMPLETE; group 4 is DONE except its window half;
+   the deferred mcastu arms are DONE except the `invisibility`
+   message arms (castmu 220-225, cursetxt 70-77) and the two
+   disintegration halves below.
+2. **The wave to do (pick one, cheapest first):**
+   - **(a) the disintegration halves** -- `zap.zhitu`'s DEATH
+     breath arm (zap.c 4492: `disintegrate_arm(uarms)` / the suit
+     + cloak / cloak + shirt arms currently clear slots through
+     `UnwornEvent` only; wire `worn.disintegrate_arm(world,
+     hero.id, rng, target=...)` and close the 4492 row) and
+     `dobuzz`'s `disintegrate_mon` (zap.c 4927-4928: the
+     "is disintegrated!" line + the pack wipe through
+     `m_useupall`, gated by `obj_resists(obj, 5, 50)` /
+     `oresist_disintegration` -- the `core.destroy` module owns
+     the pack walk; `disintegrate_mon` belongs next to it).
+   - **(b) the `invisibility` message arms** -- castmu 220-225
+     ("at a spot near you" / "at your displaced image") and
+     cursetxt 70-77 (the Invis / Displaced / undetected ladder).
+     The port has no invisibility state, so this is a documented
+     divergence while the hero has no invisibility state; the
+     cheapest honest version is to gate on the existing
+     `Prop.DISPLACED` / `Prop.INVISIBLE` reads if they exist
+     (grep `has_property` callers), else keep the rows.
+   - **(c) the rest of the `roles` sweep** (13 rows, item 3
+     below) -- the Cleric `bknown` block, the `shk.c` charisma
+     arm, the quest graveyard flag, the `dungeon.c` x-prefix
+     quest substitution.
+3. **The rest of the `roles` sweep is still open** (13 rows; Wave
+   214 closed the volley bonus, the lock Rogue bonus and the
+   Mines re-roll): `core/invent.py`'s Cleric `bknown` block (8
+   rows: the docstring + code-comment pairs for invent.c
+   4478-4479, 3600-3601, pickup.c 538-539, plus the
+   `roles+justpicked` tally_BUCX row at 3640-3643, which also
+   needs the pickup_prev counter), `core/shk.py`'s DUNCE_CAP /
+   tourist-shirt / shirtless x4/3 (shk.c 2969-2973 -- needs the
+   worn-slot scan for uarmh / uarmu / uarm / uarmc AND the
+   charisma table next to it), `core/splev.py`'s In_quest
+   graveyard flag (mkmaze.c 686-688), `core/dungeon.py`'s x-
+   prefix quest substitution (dungeon.c 1147-1152 -- the quest
+   proto filecode rewrite), `core/types.py`'s count_buc Cleric
+   comment and `core/levels/tut1.py`'s nhlua u.role read.  NOTE:
+   the demo hero is a Wizard, so the Cleric-gated arms are all
+   inert for the demo; a `roles` pin has to set the role
+   explicitly.  The three attrib rows Wave 213 re-tokenised now
+   wait on `prop-system` (the FROM_* source bits) and
+   `map-display` (see_monsters).
+4. **The getpos follow-ups the data model left** (all ledger
+   rows): `getpos_menu` (the PICK_ONE candidate menu -- no menu
+   widget yet) and the `?` help window need the `menu` token's
+   machinery; `auto_describe` needs `do_screen_description` (the
+   pager's what-is), which the port does not have;
+   `getpos_sethilite`'s selection / map_frame_color half is the
+   window port's highlight.
+5. **The botl follow-ups** (the windowport half, all ledger rows
+   now): `weapon_status` / `armor_status` (botl.c 480-615) are
+   the BL_WEAPON / BL_ARMOR strings the 5.0 windowport status
+   shows and the tty line does not -- they need `weapon_descr`
+   / the worn-slot scan and are cheap once a second status line
+   is wanted; the `blstats` double buffer + the hilite parser
+   wait for the `options` token (`core/options.py`, Wave 7 of
+   PLAN-SKELETON).
 6. **The u_init follow-up** (cheap when `newgame` exists): call
    `core.u_init.u_init_inventory_attrs` +
    `u_init_skills_discoveries` from the future `core/allmain.newgame`
    (allmain.c 812 / 834 / 867); then `core.worldgen._starting_kit`
-   (the demo's pinned kit) becomes the explicit demo divergence.  The
-   `newgame` ledger token is the marker.
-7. **Tooling notes:** (Wave 213) the flake8 tool is named
-   `mypy_check__run_pyflakes` (there is no `run_flake8`); it and
-   `run_mypy` / `run_black` work while pytest is down.  (Wave 212)
-   `mypy_check__run_pytest` can be DOWN
-   for a whole session -- an "XPC connection error: Connection invalid
-   ... container system start" on EVERY call.  mypy / flake8 / black /
-   the Monty sandbox still work; verify statically, write the tests, and
-   flag the unverified wave in §2 so the next session runs the suite
-   first.  `mypy_check__run_python` CAN read the C clone --
-   `read_text("NetHack/src/getpos.c")` -- so a C span or table is read
-   there rather than transcribed by hand.  The sandbox also has
-   `write_text(rel_path, content)` (use it, not a parallel append_file)
-   and `read_text` + `assert t.count(old) == 1` + `replace(old, new, 1)`
-   is the safe way to edit this file and CHANGES.md; `list_files`
-   returns ONE directory level.  (Wave 214) the pytest outage is now
-   THREE sessions running (Waves 212-214 all landed unverified) -- the
-   tool answers the XPC error instantly, so one probe call is enough:
-   do not burn calls retrying it with other project_root / paths
-   spellings.  Workflow without it: read the C span, edit via the
-   sandbox script, then mypy (391 files) + `run_pyflakes` (changed
-   files) + `run_black` (it reformats: re-check flake8 after), update
-   the ledger pin in `tests/test_skip_markers.py` by ARITHMETIC from the
-   rows you removed/added (count `SKIP:` occurrences you delete, not
-   sources: a docstring row plus its `# SKIP:` code comment is TWO),
-   and commit with the unverified flag in the message.
-   (Wave 216) **the pytest tool is BACK** (one probe answered; the
-   whole suite runs in ~30 s).  `mypy_check__run_python`'s
-   `read_text`/`write_text` is the clean way to do a surgical string
-   edit (assert `t.count(old) == 1` then `replace`): it works for
-   HANDOFF.md / CHANGES.md too, where a long `edit_file` oldText is easy
-   to mistype -- and for the mutation checks (mutate -> `run_pytest`
-   -k -> restore).  `mypy_check__run_black` really REWRITES the files
-   it is given: re-run `run_pyflakes` and the file's tests after it.
-   Parser-jolting note: a `filesystem__edit_file` oldText that spans a
-   numbered list item can silently eat its first line -- re-read the
-   region after any multi-line list edit.
-   (Wave 218) **`run_black` and `run_pyflakes` DISAGREE on slices**:
-   black re-spaces a "complex" slice (`a[spot - 3 : spot + 1]`) and
-   flake8 then reports E203 (no repo config ignores it; two
-   pre-existing E203 lines in hacklib_inflection.py blocked the commit
-   gate until fixed).  Bind the slice bounds to simple names first
-   (`end = start + len(lit)`; `a[start:end]`) -- black leaves those
-   alone.  `run_commit_python` runs flake8 on every .py in `paths`, so
-   a touched file must be E203-clean.  The Monty sandbox has no
-   `next(gen)` (a `for i, l in enumerate(lines)` scan is the idiom) and
-   caps long loops (`suspension limit 1000`) -- read the core files
-   into a dict ONCE rather than re-reading per needle.
+   (the demo's pinned kit) becomes the explicit demo divergence.
+   The `newgame` ledger token is the marker.
+7. **Tooling notes:** the pytest tool is BACK (Wave 216+); the
+   flake8 tool is `mypy_check__run_pyflakes` (no `run_flake8`);
+   `mypy_check__run_python`'s `read_text` / `write_text` is the
+   clean way to do a surgical string edit (assert
+   `t.count(old) == 1` then `replace`); `mypy_check__run_black`
+   really REWRITES the files it is given -- re-run `run_pyflakes`
+   and the file's tests after it.  **The pytest runner's file
+   view can lag the workspace for minutes** (a just-edited file
+   executes as old bytecode -- when a run contradicts the tree,
+   RE-RUN once before debugging).  The ledger pin is a manual
+   edit in `tests/test_skip_markers.py` (count `SKIP:`
+   OCCURRENCES deleted, not sources: a docstring row plus its
+   `# SKIP:` code comment is TWO).  `simplegit__run_git_diff`
+   wants the path RELATIVE to project_root (`core/zap.py`, not
+   `pyhack/core/zap.py`).  A mutation-check RESTORE can silently
+   fail in a parallel call -- restore and verify with a read-back
+   in the SAME script, never in parallel with another tool call.

@@ -446,7 +446,6 @@ SKIP: explode.c 378-381 -- needs invisible-state -- explode's map_invisible / un
 SKIP: explode.c 454-588 -- needs engulf -- explode's monster walk: engulfing_u / u.usteed / inside_engulfer arms, zap_over_floor (zap.c 5154-5511), destroy_items / ignite_items / burnarmor / golemeffects, seemimic, do_hallu name shuffle, shop billing
 SKIP: explode.c 490-501 -- needs hallucination -- explode's per-square do_hallu explosion-name shuffle (rndmonnam)
 SKIP: explode.c 503-504 -- needs engulf -- engulfer_explosion_msg (explode.c 117-179) on an engulfing monster
-SKIP: explode.c 511-515 -- needs item-destruction -- explode's destroy_items (zap.c 5978-6111) / burnarmor / ignite_items (trap.c 7163-7175) on a blast monster
 SKIP: explode.c 555-585 -- needs engulf -- explode's DEADMONSTER xkilled / monkilled arms (the port rides apply_damage's death path); the survivor setmangry (mon.c 4273-4327) is PORTED (Wave 144, monmove.setmangry) -- the explode wiring lands with the monster walk
 SKIP: explode.c 590-683 -- needs option-system -- explode's hero arm: Maybe_Half_Phys life-tube halving (611-612), destroy_items / ugolemeffects (617-619), the grabbing double-damage (620-625) and monstseesu_ad bookkeeping (636-639)
 SKIP: explode.c 641-680 -- needs death-text -- explode's killer-text / "It is fatal." / done() arms (the port rides apply_damage's death path with the source string)
@@ -599,6 +598,7 @@ from .mondata import (
     unsolid,
 )
 from .monst_defs import (
+    AD_FIRE,
     AT_BOOM,
     G_EXTINCT,
     G_GENO,
@@ -1712,9 +1712,8 @@ def explode_fire(
     Named skips (the module docstring lists them): the glyph display
     (``tmp_at`` / ``show_glyph`` / the sparkle shield animation),
     ``zap_over_floor`` (the terrain half -- the fire rows are the
-    named-empty TERRAIN_ZAPS anyway), ``destroy_items`` /
-    ``ignite_items`` / ``burn_away_slime`` (no item-destruction
-    machinery), the engulf / grab / steed arms, the shop billing and
+    named-empty TERRAIN_ZAPS anyway), ``burn_away_slime`` (no slimed
+    state), the engulf / grab / steed arms, the shop billing and
     C's ``monstseesu_ad`` seen-resistance bookkeeping on the hero's
     hurt arm (the port's ``apply_damage`` choke point does not carry
     it; the confused scroll arm above does its own).
@@ -1755,7 +1754,14 @@ def explode_fire(
             if can_see(world, pos):
                 yield [MessageEvent(f"{mtmp.name} is caught in the tower of flame!")]
             # C 511-515: destroy_items / burnarmor / ignite_items --
-            # named skips (no item-destruction machinery)
+            # the pack burn runs BEFORE the EXPL_MON gate (the
+            # itemdmg feeds the DamageEvent below).  The fire-resist
+            # gate still skips the damage, not the pack burn.
+            from .destroy import destroy_items, ignite_items
+
+            itemdmg = yield from destroy_items(world, mtmp, AD_FIRE, dam, rng)
+            yield [BurnArmorEvent(target=mtmp.id)]
+            ignite_items(world, mtmp, rng)
             if mtmp.mdata is not None and resists_fire(mtmp.mdata):
                 # C 517-526: EXPL_MON (explosionmask, 82-84) -- the
                 # blast deals NO damage to a fire resistor (C's
@@ -1772,14 +1778,14 @@ def explode_fire(
             # C 549-550: cold resistance doubles fire damage
             if mtmp.mdata is not None and resists_cold(mtmp.mdata):
                 mdam *= 2
-            # C 553: mhp -= mdam + itemdmg -- itemdmg is 0 (the
-            # destroy_items named skip); the port's choke point
+            # C 553: mhp -= mdam + itemdmg -- the destroy_items
+            # collateral damage folds into the DamageEvent; the port's choke point
             # applies its OWN resist check (rules.apply_damage), which
             # agrees: a fire resistor never reaches this branch
             yield [
                 DamageEvent(
                     target=mtmp.id,
-                    amount=mdam,
+                    amount=mdam + itemdmg,
                     damage_type=DamageType.FIRE,
                     source=hero.id,
                 )
@@ -1788,6 +1794,12 @@ def explode_fire(
     # hero's own square, 465-466)
     if _blast_covers(world, centre, hero.pos):
         yield _hero_fire_intents(world, hero, dam)
+        # C 617: destroy_items(&gy.youmonst, AD_FIRE, dam) -- the
+        # hero's pack burn, after the burnarmor batch above (the
+        # driver applied it before this yield resumes).
+        from .destroy import destroy_items as _destroy_items
+
+        yield from _destroy_items(world, hero, AD_FIRE, dam, rng)
     # C 693-699: explosions are noisy -- wake_nearto(x, y, max(50,
     # dam*dam)) with C's distance in SQUARED units (mon.c 4390:
     # dist2 < distance); the port's stand-in is the sleep clear (the
@@ -1841,8 +1853,9 @@ def _hero_fire_intents(world: World, hero: Monster, dam: int) -> List[Event]:
     done(); the port rides apply_damage's death path with the source
     string).
 
-    C's ``destroy_items`` / ``ugolemeffects`` / ``exercise`` are
-    named skips (the module docstring).
+    C's ``destroy_items`` (617) is live as its own batch in
+    ``explode_fire`` after this one; ``ugolemeffects`` / ``exercise``
+    are named skips (the module docstring).
 
     The INTENT half (PLAN-EXPLODE-PURE.md): the fire-resist gate and
     the Invulnerable arm stay decisions, the burnarmor is a
@@ -1859,8 +1872,9 @@ def _hero_fire_intents(world: World, hero: Monster, dam: int) -> List[Event]:
         events.append(MessageEvent("You are unharmed!"))
         return events
     # C 613-616: the fire arm's burnarmor (the BurnArmorEvent rides to
-    # rules.apply_burn_armor -> worn.burnarmor; ignite_items a named
-    # skip -- no item-destruction machinery)
+    # rules.apply_burn_armor -> worn.burnarmor) and ignite_items (a
+    # no-op -- core.destroy.ignite_items); destroy_items (617) runs
+    # as its own batch in explode_fire, after this one is applied.
     events.append(BurnArmorEvent(target=hero.id))
     # C 628-632: the hero's plain uhp -= damu
     events.append(

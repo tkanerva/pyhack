@@ -119,18 +119,22 @@ def test_second_monster_behind_the_first_is_hit_too():
     corridor.  Range 4 (one draw), two to-hits, two damage rolls: the
     goblin at 7 and the orc at 9 both take the six d6.  The 1-in-20
     duck arm is not taken (chance presets 1 and 1, both non-zero), and
-    both targets are soft (find_mac 7 / 5), so 3 - 1 < ac holds."""
+    both targets are soft (find_mac 7 / 5), so 3 - 1 < ac holds.
+    Wave 223 appends the zhitm fire tail per hit: burnarmor's
+    ``rn2(5)`` preset 1 (torso tier, TRUE) and the two ``!rn2(3)``
+    gates preset 1 each (skip the pack burn)."""
     mon = make_monster(kind="goblin", pos=(7, 4), hp=8, max_hp=8)
     orc = make_monster(kind="orc", pos=(9, 4), hp=15, max_hp=15)
     w = _wand_world(WandType.FIRE, monsters=[mon, orc])
     # range 4 (the orc at distance 3 is inside), chance 1, then six
-    # d6 for the goblin, chance 1, then six d6 for the orc
+    # d6 for the goblin, burnarmor rn2(5) + two !rn2(3) gates, chance
+    # 1, then six d6 for the orc, burnarmor rn2(5) + two !rn2(3) gates
     use_wand(
         w,
         "player",
         WandType.FIRE,
         Direction.E,
-        SeqRng(4, 1, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 2, 2, 2),
+        SeqRng(4, 1, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 1, 1, 1),
     )
     assert w.actors[mon.id].hp < 8  # hit (12 damage: six 2s)
     assert w.actors[orc.id].hp < 15  # hit too
@@ -184,8 +188,16 @@ def test_ray_wand_emits_intents_processed_once():
     once (the goblin loses exactly the rolled damage, not twice)."""
     mon = make_monster(kind="goblin", pos=(8, 4), hp=8, max_hp=8)
     w = _wand_world(WandType.FIRE, monsters=[mon])
-    use_wand(w, "player", WandType.FIRE, Direction.E, SeqRng(2, 1, 3, 1, 1, 1, 1, 1))
-    # range 2, chance 1, six d6 summing to 8 -> hp 0
+    use_wand(
+        w,
+        "player",
+        WandType.FIRE,
+        Direction.E,
+        SeqRng(2, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1),
+    )
+    # range 2, chance 1, six d6 summing to 8 -> hp 0, then the
+    # Wave-223 fire tail: burnarmor rn2(5) preset 1 (torso tier) and
+    # the two !rn2(3) gates preset 1 each
     assert w.actors[mon.id].hp == 0
     assert not w.actors[mon.id].alive
 

@@ -1002,6 +1002,9 @@ def test_mattackm_red_naga_breathes_fire_at_a_distant_monster():
       goblin's ac 10, ``3 - 1 = 2 < 10`` -> HIT (a positive ac
       spends no ``ac_value`` draw);
     - the fire effect ``d(2,6)``: presets 3 + 3 = 6;
+    - the Wave-223 fire tail: burnarmor's ``rn2(5)`` preset 1 (torso
+      tier, TRUE on the gearless goblin) and the two ``!rn2(3)``
+      gates preset 1 each;
     - the beam walks out of bounds east and bounces (C 4848: a
       straight E/W ray reverses with NO draw, bounce_dir 4682) and
       walks home; every remaining square is empty floor (no draws);
@@ -1022,7 +1025,7 @@ def test_mattackm_red_naga_breathes_fire_at_a_distant_monster():
     naga = w.actors["red_naga_0"]
     goblin = w.actors["goblin_0"]
     _sight(w)  # the m_lined_up_mon gate reads clear_path
-    result, _events = _attack(w, naga, goblin, SeqRng(1, 0, 1, 3, 3, 5, 5))
+    result, _events = _attack(w, naga, goblin, SeqRng(1, 0, 1, 3, 3, 1, 1, 1, 5, 5))
     assert result & mhitm.M_ATTK_HIT  # C 552-555: pretend we hit
     assert goblin.hp == 14  # 20 - 6
     assert naga.mspec_used == 0  # the !utarget short-circuit

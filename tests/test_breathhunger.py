@@ -215,14 +215,17 @@ def test_pet_dragon_monster_target_breath_hungers_too():
     # goblin at (11,4): zap_hit's rn2(20) = 1 -> `3 - 1 = 2 < 7` ->
     # HIT (the positive ac spends no ac_value draw); the fire effect
     # d(0,6) = ZERO dice (damn 0 -> roll(6, 0) is empty -- C's d(0,6)
-    # is 0 too); range -2 -> 5; the walk home: (10,4) empty, then the
+    # is 0 too); the Wave-223 fire tail: burnarmor's ``rn2(5)`` preset
+    # 1 (torso tier, TRUE on the gearless goblin) and the two
+    # ``!rn2(3)`` gates preset 1 each; range -2 -> 3; the walk home:
+    # (10,4) empty, then the
     # DRAGON at (9,4) -- dobuzz has NO caster skip (only the hero
     # square does), so the dragon is zap_hit AGAIN: rn2(20) = 1, and
     # its ac -1 DOES draw (`3 - 1 = 2 < ac_value(-1) = 1` -> MISS, the
     # effect never fires -- the miss line is draw-free); range -2 ->
     # 1; (8,4) empty, the loop ends.  The cooldown SHORT-CIRCUITS
     # (!utarget -- no draws)
-    rng = SeqRng(1, 0, 1, 1, 1)
+    rng = SeqRng(1, 0, 1, 1, 1, 1, 1, 1, 1, 1)
     result, ev = _drive(w, rng, breamm(w, d, mattk, rng, mtarg=g))
     assert result == M_ATTK_HIT  # C 1149's tail return
     assert g.hp == 20  # damn 0 -> the fire effect is d(0,6) = 0

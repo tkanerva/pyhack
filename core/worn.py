@@ -1560,17 +1560,23 @@ def erode_armor(world: World, mon: Monster, hurt: int, rng) -> List[Event]:
 _ERODE_WALK_ROLLS = 5
 
 
-def burnarmor(world: World, mon: Monster, rng) -> List[Event]:
+def burnarmor(world: World, mon: Monster, rng) -> Tuple[List[Event], bool]:
     """C: burnarmor (src/trap.c 88-160): hit by fire (fire trap, lava,
     explosion) -- one random worn piece takes burn damage (C's
     burn_dmg macro: ERODE_BURN + EF_GREASE).  The loop exits when
     something is affected; the torso tier (cloak / suit / shirt)
     always exits after its attempt, as in C.  C's wet-towel drying
     prefix is omitted (no towels in the demo; the mechanics exist in
-    weapon.dry_a_towel), and C's torso-hit boolean has no consumer in
-    the subset.  The unbounded re-roll is capped at
-    ``_ERODE_WALK_ROLLS`` (documented divergence).  Returns the
-    message events.
+    weapon.dry_a_towel).  The unbounded re-roll is capped at
+    ``_ERODE_WALK_ROLLS`` (documented divergence).  Returns
+    ``(events, hit)`` where ``hit`` is C's boolean: TRUE only on the
+    torso-tier exit (case 1) -- even when no torso piece was worn,
+    the call returns TRUE (C 124-138 falls through to ``return
+    TRUE`` regardless); the other tiers return TRUE only when a
+    piece was actually affected.  The ``hit`` half is what gates
+    ``destroy_items`` / ``ignite_items`` in zhitm / zhitu / explode
+    (Wave 223); earlier callers ignored it and read only the
+    events.
     """
     events: List[Event] = []
     for _ in range(_ERODE_WALK_ROLLS):
@@ -1585,7 +1591,7 @@ def burnarmor(world: World, mon: Monster, rng) -> List[Event]:
                 events, _ = erode_obj(
                     world, target, target.name, ERODE_BURN, EF_GREASE, rng
                 )
-            return events
+            return events, True
         mask = (
             W_ARMH
             if case == 0
@@ -1595,9 +1601,9 @@ def burnarmor(world: World, mon: Monster, rng) -> List[Event]:
         if target is not None:
             ev, code = erode_obj(world, target, target.name, ERODE_BURN, EF_GREASE, rng)
             if code != ER_NOTHING:
-                return ev
+                return ev, True
         # C: keep rolling while the attempt affected nothing
-    return events  # the capped walk gave up (C would still be rolling)
+    return events, False  # the capped walk gave up (C would still be rolling)
 
 
 def disintegrate_arm(world: World, mon_id: str, rng, target=None) -> List[Event]:

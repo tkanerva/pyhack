@@ -518,7 +518,8 @@ def test_burnarmor_picks_a_worn_piece():
     w = make_world()
     hero = w.hero
     leather = _add(w, hero, _item(ObjType.LEATHER_ARMOR, owornmask=W_ARM))
-    ev = burnarmor(w, hero, SeqRng(1))  # rn2(5) == 1 -> the torso tier
+    ev, hit = burnarmor(w, hero, SeqRng(1))  # rn2(5) == 1 -> the torso tier
+    assert hit  # the torso tier returns TRUE (Wave 223's (events, hit))
     assert _messages(ev) == ["Your leather armor smoulders!"]
     assert leather.oeroded == 1
 

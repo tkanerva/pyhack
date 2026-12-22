@@ -367,7 +367,9 @@ def test_pet_ranged_attk_ranged_target_is_attacked():
     C's order: the fuzz (rnd(5) = 1), the breath gate rn2(3) (1: may
     breathe), the beam range rn1(7,7) (0), the goblin square's
     zap_hit rn2(20) (1: a hit), the fire effect d(2,6) (3 + 3 = 6),
-    then the rn2(4) return-attack coin (0: no counter -- the goblin's
+    the Wave-223 fire tail (burnarmor's rn2(5) preset 1 -- torso
+    tier, TRUE -- and the two !rn2(3) gates preset 1 each), then
+    the rn2(4) return-attack coin (0: no counter -- the goblin's
     mattackm at range is a MISS)."""
     w = _world(hero=make_hero(pos=(8, 1)))
     # C 801-804 ("wasting breath on lichens"): a m_lev-6 naga scores a
@@ -380,7 +382,7 @@ def test_pet_ranged_attk_ranged_target_is_attacked():
     _fill_sight(w)
     _clear_path(w)
     status, events = dogmove.pet_ranged_attk(
-        w, naga, False, SeqRng(1, 1, 0, 1, 3, 3, 5, 5, 0)
+        w, naga, False, SeqRng(1, 1, 0, 1, 3, 3, 1, 1, 1, 5, 5, 0)
     )
     assert status == monmove.MMOVE_DONE
     assert goblin.hp == 20 - 6  # the goblin took the fire
@@ -493,7 +495,7 @@ def test_dog_move_tail_ranged_hit_ends_the_turn():
         naga,
         # 7 loop wander dice + fuzz + breath gate + range + zap_hit
         # + 2 fire dice + return-attack coin
-        SeqRng(0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 3, 3, 0),
+        SeqRng(0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 3, 3, 1, 1, 1, 0),
     )
     assert mmoved == monmove.MMOVE_DONE
     assert naga.pos == (8, 4)  # no move -- the attack ended the turn

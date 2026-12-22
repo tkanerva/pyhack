@@ -821,9 +821,8 @@ def castmu(
     SKIP: mcastu.c 202-203 — needs water — the ``is_waterwall`` "empty water" arm (no water-wall terrain)
     SKIP: mcastu.c 220-225 — needs invisibility — the Invis / Displaced "at a spot near you" / "at your displaced image" message arms (always " at you")
     SKIP: mcastu.c 263 — needs slime — ``burn_away_slime()`` of the AD_FIRE arm (the port has no slimed state; timeout.c 448-453 is a no-op here)
-    SKIP: mcastu.c 265 — needs item-destruction — ``mon_spell_hits_spot(mtmp, AD_FIRE, ...)``'s ``zap_over_floor`` ``burn_floor_objects`` tail (the engraving / terrain half is ported, Wave 222)
-    SKIP: mcastu.c 280 — needs item-destruction — ``mon_spell_hits_spot(mtmp, AD_COLD, ...)``'s ``zap_over_floor`` terrain half (the water / lava freeze is the ``water`` row in zap_over_floor)
-    SKIP: mcastu.c 294 — needs item-destruction — ``mon_spell_hits_spot(mtmp, AD_MAGM, ...)``'s ``zap_over_floor`` terrain half (the engraving wipe is ported, Wave 222)
+    SKIP: mcastu.c 280 — needs water — ``mon_spell_hits_spot(mtmp, AD_COLD, ...)``'s ``zap_over_floor`` terrain half (the water / lava freeze is the ``water`` row in zap_over_floor)
+    SKIP: mcastu.c 294 — needs water — ``mon_spell_hits_spot(mtmp, AD_MAGM, ...)``'s ``zap_over_floor`` terrain half (the engraving wipe is ported, Wave 222)
     """
     ml = mon.m_lev
     spellnum = 0
@@ -1143,14 +1142,14 @@ def _mcast_fire_pillar(world: "World", dmg: int, rng):
     ``mon_spell_hits_spot`` at the hero's square.  The first three
     halves and the ``mon_spell_hits_spot`` (via
     ``_mon_spell_hits_spot``) are live; ``destroy_items`` /
-    ``ignite_items`` (the hero's pack burn, zap.c 5978-6111 /
-    trap.c 7164) stay a named skip -- the item-destruction wave.
+    ``ignite_items`` (the hero's pack burn, ``core.destroy``,
+    Wave 223) run after ``burnarmor`` in C's order (557-561).
     ``burn_away_slime`` stays a ``slime`` row (no slimed state).
     Returns C's ``dmg`` (the generator RETURN, as ``_mcast_paralyze``).
 
     SKIP: mcastu.c 555 — needs slime — ``burn_away_slime()`` (the port has no slimed state; timeout.c 448-453 is a no-op here)
-    SKIP: mcastu.c 557-561 — needs item-destruction — ``destroy_items(AD_FIRE, orig_dmg)`` / ``ignite_items`` (the pack burn; ``mon_spell_hits_spot`` is ported, Wave 222)
     """
+    from .destroy import destroy_items, ignite_items
     from .worn import burnarmor
 
     yield [MessageEvent("A pillar of fire strikes all around you!")]
@@ -1162,8 +1161,10 @@ def _mcast_fire_pillar(world: "World", dmg: int, rng):
         yield [SeenResEvent(mask=M_SEEN_FIRE, learn=False)]
     if _hero_has(world, Prop.HALF_SPDAM):
         dmg = (dmg + 1) // 2
-    yield burnarmor(world, world.hero, rng)
-    _ = orig_dmg
+    _burn_events, _burn_hit = burnarmor(world, world.hero, rng)
+    yield _burn_events
+    yield from destroy_items(world, world.hero, AD_FIRE, orig_dmg, rng)
+    ignite_items(world, world.hero, rng)
     yield from _mon_spell_hits_spot(world, AD_FIRE, rng)
     return dmg
 
@@ -1178,15 +1179,16 @@ def _mcast_lightning(world: "World", dmg: int, rng):
     ``flashburn(rnd(100), TRUE)``.  The resistance / halving halves,
     the ``mon_spell_hits_spot`` and the ``flashburn`` (via
     ``zap.flashburn``, the ``rnd(100)`` draw is the port's
-    ``_rnd(rng, 100)``) are live; ``destroy_items`` (the pack burn)
-    and the ``ureflects`` reflection arm stay named skips.
-    Returns C's ``dmg`` (the generator RETURN, as
+    ``_rnd(rng, 100)``) are live; ``destroy_items`` (the pack burn,
+    ``core.destroy``, Wave 223) runs before the spot call in C's
+    order (589); the ``ureflects`` reflection arm stays a named
+    skip.  Returns C's ``dmg`` (the generator RETURN, as
     ``_mcast_paralyze``).
 
     SKIP: mcastu.c 573-581 — needs reflection — ``ureflects`` / the reflection arm (no reflected bolt in the port)
-    SKIP: mcastu.c 589 — needs item-destruction — ``destroy_items(mon, AD_ELEC, orig_dmg)`` (the pack burn; ``mon_spell_hits_spot`` and ``flashburn`` are ported, Wave 222)
-    SKIP: mcastu.c 594 — needs item-destruction — ``mon_spell_hits_spot(mtmp, AD_ELEC, ...)``'s ``zap_over_floor`` terrain half (the iron-bars melt is the ``ironbars`` row in zap_over_floor)
+    SKIP: mcastu.c 594 — needs ironbars — ``mon_spell_hits_spot(mtmp, AD_ELEC, ...)``'s ``zap_over_floor`` terrain half (the iron-bars melt is the ``ironbars`` row in zap_over_floor)
     """
+    from .destroy import destroy_items
     from .zap import flashburn
 
     yield [MessageEvent("A bolt of lightning strikes down at you from above!")]
@@ -1198,7 +1200,7 @@ def _mcast_lightning(world: "World", dmg: int, rng):
         yield [SeenResEvent(mask=M_SEEN_ELEC, learn=False)]
     if _hero_has(world, Prop.HALF_SPDAM):
         dmg = (dmg + 1) // 2
-    _ = orig_dmg
+    yield from destroy_items(world, world.hero, AD_ELEC, orig_dmg, rng)
     yield from _mon_spell_hits_spot(world, AD_ELEC, rng)
     yield flashburn(world, _rnd(rng, 100))
     return dmg

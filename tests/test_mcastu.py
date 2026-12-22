@@ -1228,8 +1228,10 @@ def test_mcast_spell_fire_pillar_draws_8d6():
     burnarmor and mon_spell_hits_spot at the hero's square.  The
     generator RETURNS the damage (the _mcast_paralyze shape)."""
     w, mon = _world(dict(m_lev=10))
-    # the eight d(8, 6) dice, then burnarmor's _rn2(5) draw
-    rng = SeqRng(1, 1, 1, 1, 1, 1, 1, 1, 1)
+    # the eight d(8, 6) dice, then burnarmor's _rn2(5) draw (preset
+    # 1, torso tier, TRUE), then destroy_items' remainder draw (preset
+    # 0: dmg_in 8, 8 % 5 = 3 > 0 -> limit 2; the pack is empty)
+    rng = SeqRng(1, 1, 1, 1, 1, 1, 1, 1, 1, 0)
     result, events = _cast(w, mon, mcastu.MCAST_FIRE_PILLAR, 10, rng)
     assert any(
         "pillar of fire" in e.text for e in events if isinstance(e, MessageEvent)
@@ -1243,7 +1245,7 @@ def test_mcast_spell_fire_pillar_draws_8d6():
 def test_mcast_spell_fire_pillar_resisted():
     w, mon = _world(dict(m_lev=10))
     you(w.hero).intrinsics.add(Prop.FIRE_RES)
-    rng = SeqRng(1, 1, 1, 1, 1, 1, 1, 1, 1)
+    rng = SeqRng(1, 1, 1, 1, 1, 1, 1, 1, 1, 0)
     result, events = _cast(w, mon, mcastu.MCAST_FIRE_PILLAR, 10, rng)
     assert not [e for e in events if isinstance(e, DamageEvent)]
     assert mon.seen_resistance & mcastu.M_SEEN_FIRE
@@ -1254,7 +1256,9 @@ def test_mcast_spell_lightning_draws_8d6_and_flashburns():
     flashburn(rnd(100), TRUE) -- the rnd(100) draw is spent AFTER the
     eight dice (preset 41 -> duration 42), and the hero is blinded."""
     w, mon = _world(dict(m_lev=10))
-    rng = SeqRng(1, 1, 1, 1, 1, 1, 1, 1, 41)
+    # eight dice, then destroy_items' remainder draw (preset 0:
+    # dmg_in 8 -> limit 2, pack empty), then flashburn's rnd(100)
+    rng = SeqRng(1, 1, 1, 1, 1, 1, 1, 1, 0, 41)
     result, events = _cast(w, mon, mcastu.MCAST_LIGHTNING, 10, rng)
     assert any(
         "bolt of lightning" in e.text for e in events if isinstance(e, MessageEvent)
@@ -1273,7 +1277,7 @@ def test_mcast_spell_lightning_resisted_still_flashburns():
     the blind still lands."""
     w, mon = _world(dict(m_lev=10))
     you(w.hero).intrinsics.add(Prop.SHOCK_RES)
-    rng = SeqRng(1, 1, 1, 1, 1, 1, 1, 1, 41)
+    rng = SeqRng(1, 1, 1, 1, 1, 1, 1, 1, 0, 41)
     result, events = _cast(w, mon, mcastu.MCAST_LIGHTNING, 10, rng)
     assert not [e for e in events if isinstance(e, DamageEvent)]
     assert w.hero.blind == 42
@@ -1284,7 +1288,10 @@ def test_mcast_spell_lightning_half_spell_damage():
     the resistance gate; the flashburn draw still follows."""
     w, mon = _world(dict(m_lev=10))
     you(w.hero).intrinsics.add(Prop.HALF_SPDAM)
-    rng = SeqRng(2, 2, 2, 2, 2, 2, 2, 2, 0)
+    # eight dice, then destroy_items' remainder draw (preset 0:
+    # dmg_in 16, 16 % 5 = 1 > 0 -> limit 4, pack empty), then
+    # flashburn's rnd(100)
+    rng = SeqRng(2, 2, 2, 2, 2, 2, 2, 2, 0, 0)
     result, events = _cast(w, mon, mcastu.MCAST_LIGHTNING, 10, rng)
     dmg = [e for e in events if isinstance(e, DamageEvent)]
     assert dmg and dmg[0].amount == 8  # (16 + 1) // 2

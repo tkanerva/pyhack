@@ -799,7 +799,11 @@ dangerous thing in the dungeon.
    `zap.c` 5978-6111, they need the inventory-destruction machinery, and
    the armour erosion half (`burnarmor`/`erode_armor`) is already ported
    and *is* used. Consequence: a fire breath burns your cloak's
-   enchantment but never destroys your scrolls.
+   enchantment but never destroys your scrolls.  **RESOLVED (Wave 223):
+   `core/destroy.py` ports `destroy_items` / `destroyable` /
+   `maybe_destroy_item` / `ignite_items` / `burn_floor_objects` and
+   wires them into zhitm / zhitu / mcastu / `explode_fire` /
+   `zap_over_floor`.**
 3. **No `ugolemeffects`.** A fire-breathing hero-golem does not heal from
    fire; the hero is never a golem (no polymorph).
 4. **No monster reflection, no `defended(mon, AD_x)`.** `mon_reflects`

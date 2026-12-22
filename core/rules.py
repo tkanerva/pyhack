@@ -1024,7 +1024,8 @@ def apply_burn_armor(world: World, e: BurnArmorEvent, rng) -> List[Event]:
     trap.c 88-160) -- the worn.py choke point is the writer."""
     from .worn import burnarmor  # local import: worn imports this module
 
-    return burnarmor(world, world.actors[e.target], rng)
+    events, _hit = burnarmor(world, world.actors[e.target], rng)
+    return events
 
 
 def apply_meating(world: World, e: MeatingEvent) -> List[Event]:

@@ -557,7 +557,22 @@ def test_the_ledger_size_is_pinned():
     # stay -- the item-destruction wave; the burn_away_slime rows
     # re-tokenised `burn-away-slime` -> `slime` (already a known
     # token), so the token count nets 427 - 1 = 426.)
-    assert len(skips) == 1806 and len(tokens) == 426 and bad == [], facts
+    # Wave 223 (the item-destruction wave -- core/destroy.py:
+    # destroy_items / destroyable / maybe_destroy_item /
+    # inventory_resistance_check / obj_resists / ignite_items /
+    # burn_floor_objects, wired into zhitm / zhitu / mcastu /
+    # explode_fire / zap_over_floor): THIRTEEN rows closed -- zap.py
+    # (5979-6111, trap.c 7164, 4285-4290, 4303-4304, 4377-4378,
+    # 5503-5507, 5542, 4447-4452), mcastu (265, 557-561, 589) and
+    # scrolls (explode.c 511-515) -- and SIX opened in destroy.py
+    # (the Book of the Dead glow, potionbreathe, Ring_gone and the
+    # useupf shop-billing halves, each counted in its docstring and
+    # at its code site): 1806 - 13 + 6 = 1799.  Tokens UNCHANGED at
+    # 426 (item-destruction stays live through throw.py 275 +
+    # mcastu 280/294, re-tokenised to water, and mcastu 594,
+    # re-tokenised to ironbars; display / potions / prop-system /
+    # shop-billing are all standing tokens).
+    assert len(skips) == 1799 and len(tokens) == 426 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

@@ -177,14 +177,16 @@ def test_zhitu_fire_arm_teaches_a_seeing_monster():
     a monster that can see the hero carries the mask after a driven
     ``zhitu`` at a resistant hero, and the forget arm leaves it clear.
     Draws: the fire arm's d(nd,6) -- one die, preset 4 (the resist
-    check does NOT precede the roll in C, 4436)."""
+    check does NOT precede the roll in C, 4436), then the Wave-223
+    fire tail: burnarmor's ``rn2(5)`` preset 1 (torso tier, TRUE) and
+    the two ``!rn2(3)`` gates preset 1 each."""
     # the LEARN arm: a fire-resistant hero + a seeing monster
     w = make_world(hero=make_hero(hp=50, intrinsics={Prop.FIRE_RES}))
     mon = make_monster(pos=(8, 4), sleeping=10)
     w.actors[mon.id] = mon
     vision_recalc(w)  # the could-see matrix m_can_see_u reads
     _value, _ev = run_effects(
-        w, zhitu(w, bz_m_wand(ZT_FIRE), 1, None, SeqRng(4)), SeqRng()
+        w, zhitu(w, bz_m_wand(ZT_FIRE), 1, None, SeqRng(4, 1, 1, 1)), SeqRng()
     )
     assert m_seenres(mon, M_SEEN_FIRE)  # monstseesu wrote through the intent
 
@@ -194,7 +196,7 @@ def test_zhitu_fire_arm_teaches_a_seeing_monster():
     mon2 = make_monster(pos=(8, 4), sleeping=10)
     w2 = make_world(monsters=[mon2])
     _value, _ev2 = run_effects(
-        w2, zhitu(w2, bz_m_wand(ZT_FIRE), 1, None, SeqRng(4)), SeqRng()
+        w2, zhitu(w2, bz_m_wand(ZT_FIRE), 1, None, SeqRng(4, 1, 1, 1)), SeqRng()
     )
     assert not m_seenres(mon2, M_SEEN_FIRE)  # monstunseesu left it clear
 

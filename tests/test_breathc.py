@@ -162,7 +162,11 @@ def test_fire_beam_at_the_hero_hits_and_interrupts_a_meal():
     meal ("You stop eating ...", the port's interruption line).
     Draws: range 4 (the hero is the fourth square: (3,4) / (4,4) /
     (5,4) are empty), zap_hit chance 1 (uac 5: 3 - 1 = 2 < 5 ->
-    hit), then zhitu's fire d(6,6): six dice of preset 2 = 12."""
+    hit), then zhitu's fire d(6,6): six dice of preset 2 = 12, then
+    the Wave-223 pack burn: burnarmor's ``rn2(5)`` preset 1 (the
+    torso tier -- the hero wears nothing, so it exits TRUE), then
+    the two ``!rn2(3)`` gates preset 1 each (skip destroy_items /
+    ignite_items; the ration is not destroyable anyway)."""
     from core.hunger import hunger_state
 
     w = make_world(hero=make_hero(hp=100))
@@ -196,7 +200,7 @@ def test_fire_beam_at_the_hero_hits_and_interrupts_a_meal():
         bz_m_wand(ZT_FIRE),  # -31: a monster's fire bolt
         6,
         spec,
-        SeqRng(4, 1, 2, 2, 2, 2, 2, 2, 2),
+        SeqRng(4, 1, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1),
     )
     assert w.hero.hp == 88  # 100 - 12
     assert w.occupation is None
@@ -211,12 +215,20 @@ def test_fire_resistant_hero_takes_no_damage_and_says_so():
     hot!" and takes nothing (the dice are still SPENT -- C's orig_dam
     draw precedes the check; the empty-SeqRng tripwire pins the
     count).  Draws: range 4, chance 1 (hit), six dice (preset 5s)
-    (the hero is the fourth square -- see the module header)."""
+    (the hero is the fourth square -- see the module header).  The
+    Wave-223 pack burn appends burnarmor's ``rn2(5)`` (preset 1,
+    torso tier, exits TRUE on the gearless hero) and the two
+    ``!rn2(3)`` gates (preset 1 each, skipping the pack burn)."""
     w = make_world(hero=make_hero(hp=30, intrinsics={Prop.FIRE_RES}))
     g = _caster(w)
     spec = ZapSpec(effect=ZapEffect.FIRE, power=6)
     ev = _cast_at_hero(
-        w, g.id, bz_m_wand(ZT_FIRE), 6, spec, SeqRng(4, 1, 5, 5, 5, 5, 5, 5, 5)
+        w,
+        g.id,
+        bz_m_wand(ZT_FIRE),
+        6,
+        spec,
+        SeqRng(4, 1, 5, 5, 5, 5, 5, 5, 5, 1, 1, 1),
     )
     assert w.hero.hp == 30
     texts = _texts(ev)
@@ -235,8 +247,10 @@ def test_reflecting_hero_reverses_the_beam_and_it_hits_the_caster():
     reflection precedes it), `range -= 2` (C 4977), then the reversed
     walk steps (5, 4) [empty] and (4, 4) [empty] and (3, 4) [the
     caster's square, 4 steps back]: chance 1, then its d(6,6): six
-    dice = 12.  The hero takes NOTHING and the caster learns
-    M_SEEN_REFL (0x0100)."""
+    dice = 12, then the Wave-223 zhitm tail: burnarmor's ``rn2(5)``
+    preset 1 (torso tier, TRUE on the gearless caster) and the two
+    ``!rn2(3)`` gates preset 1 each.  The hero takes NOTHING and the
+    caster learns M_SEEN_REFL (0x0100)."""
     w = make_world()
     _wear(w, _shield_of_reflection(), W_ARMS, "shield")
     g = _caster(w, hp=20)
@@ -256,7 +270,7 @@ def test_reflecting_hero_reverses_the_beam_and_it_hits_the_caster():
         bz_m_wand(ZT_FIRE),
         6,
         spec,
-        SeqRng(6, 1, 1, 2, 2, 2, 2, 2, 2, 2),
+        SeqRng(6, 1, 1, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1),
     )
     assert w.hero.hp == 25  # untouched
     texts = _texts(ev)
@@ -532,16 +546,18 @@ def test_half_spell_damage_halves_wand_beams_only():
     the damage ((dam + 1) / 2 -- odd rounds UP); BREATH attacks
     (abstyp >= 20) take FULL damage.  No subset item conveys
     HALF_SPDAM (PLAN-BREATH §5.10), so the test sets the intrinsic.
-    Draws: one d6 (preset 6) per call."""
+    Draws: one d6 (preset 6) per call, then the Wave-223 fire tail:
+    burnarmor's ``rn2(5)`` preset 1 (torso tier, TRUE) and the two
+    ``!rn2(3)`` gates preset 1 each."""
     w = make_world(hero=make_hero(hp=100, intrinsics={Prop.HALF_SPDAM}))
     _value, ev = run_effects(
-        w, zhitu(w, bz_u_wand(ZT_FIRE), 1, None, SeqRng(6)), SeqRng()
+        w, zhitu(w, bz_u_wand(ZT_FIRE), 1, None, SeqRng(6, 1, 1, 1)), SeqRng()
     )
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
     assert dmg and dmg[0].amount == 3  # (6 + 1) // 2, C's integer math
     w2 = make_world(hero=make_hero(hp=100, intrinsics={Prop.HALF_SPDAM}))
     _value, ev2 = run_effects(
-        w2, zhitu(w2, bz_m_breath(ZT_FIRE), 1, None, SeqRng(6)), SeqRng()
+        w2, zhitu(w2, bz_m_breath(ZT_FIRE), 1, None, SeqRng(6, 1, 1, 1)), SeqRng()
     )
     dmg2 = [e for e in ev2 if isinstance(e, DamageEvent)]
     assert dmg2 and dmg2[0].amount == 6  # breath: full damage
@@ -579,12 +595,15 @@ def test_acid_breath_burns_and_the_corrosion_roll_fires():
 def test_lightning_breath_abuses_the_constitution():
     """C 4524-4538: the lightning arm -- Shock_resistance says "You
     aren't affected.", else d(nd, 6) + exercise(A_CON, FALSE) (4533,
-    Wave 206).  Draws: d6 (preset 5), the exercise rn2(2) (preset 1 ->
-    the aexe penalty counts down by one)."""
+    Wave 206), then the Wave-223 ``!rn2(3)`` destroy_items gate
+    (4536-4537).  Draws: d6 (preset 5), the exercise rn2(2) (preset 1
+    -> the aexe penalty counts down by one), then the gate preset 1
+    (skip the pack burn).  The resistant arm still draws the gate
+    (C's destroy_items call is unconditional on the resistance)."""
     from core.attrib import A_CON
 
     w = make_world(hero=make_hero(hp=100))
-    rng = SeqRng(5, 1)
+    rng = SeqRng(5, 1, 1)
     _value, ev = run_effects(w, zhitu(w, bz_u_wand(ZT_LIGHTNING), 1, None, rng), rng)
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
     assert dmg and dmg[0].amount == 5
@@ -592,7 +611,7 @@ def test_lightning_breath_abuses_the_constitution():
     # the resistant arm takes NO exercise draw
     w2 = make_world(hero=make_hero(hp=100, intrinsics={Prop.SHOCK_RES}))
     _value2, ev2 = run_effects(
-        w2, zhitu(w2, bz_u_wand(ZT_LIGHTNING), 1, None, SeqRng(5)), SeqRng()
+        w2, zhitu(w2, bz_u_wand(ZT_LIGHTNING), 1, None, SeqRng(5, 1)), SeqRng()
     )
     assert any("aren't affected" in t for t in _texts(ev2))
     assert you(w2.hero).aexe[A_CON] == 0
@@ -606,14 +625,14 @@ def test_killer_text_carries_the_verb_ladder():
     g = make_monster(pos=(2, 4), hp=12, max_hp=12)
     w = make_world(monsters=[g])
     _value, ev = run_effects(
-        w, zhitu(w, bz_m_breath(ZT_FIRE), 1, g, SeqRng(4)), SeqRng()
+        w, zhitu(w, bz_m_breath(ZT_FIRE), 1, g, SeqRng(4, 1, 1, 1)), SeqRng()
     )
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
     assert dmg and "exhaled by" in dmg[0].source
     # no caster: C's "zapped by yourself" family -- the port keeps
     # the bare flash text (the rebound attribution is phase D's)
     _value, ev2 = run_effects(
-        w, zhitu(w, bz_u_wand(ZT_FIRE), 1, None, SeqRng(4)), SeqRng()
+        w, zhitu(w, bz_u_wand(ZT_FIRE), 1, None, SeqRng(4, 1, 1, 1)), SeqRng()
     )
     dmg2 = [e for e in ev2 if isinstance(e, DamageEvent)]
     assert dmg2 and "zapped by" not in dmg2[0].source

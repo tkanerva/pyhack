@@ -84,10 +84,23 @@ def test_fire_wand_deals_six_d6_damage():
     preset is 2, so the beam reaches the target two squares away; after
     the hit ``range -= 2`` empties it (C 4965), so nothing is drawn
     past the goblin and the eighth preset IS the sixth die.
+
+    Wave 223 (the item-destruction tail, zhitm ZT_FIRE 4285-4290)
+    appends burnarmor's ``rn2(5)``: preset 1 (the torso tier) exits
+    TRUE on the first roll -- the goblin wears nothing, so the two
+    ``!rn2(3)`` gates are still spent (preset 1 each, skipping the
+    destroy_items / ignite_items calls).
     """
     w = world_with_wand(WandType.FIRE)
-    # range rn1(7,7), zap_hit rn2(20), then the six d6
-    use_wand(w, "player", WandType.FIRE, Direction.E, SeqRng(2, 1, 1, 1, 1, 1, 1, 2))
+    # range rn1(7,7), zap_hit rn2(20), then the six d6, then
+    # burnarmor rn2(5) and the two !rn2(3) gates
+    use_wand(
+        w,
+        "player",
+        WandType.FIRE,
+        Direction.E,
+        SeqRng(2, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1),
+    )
     assert w.actors["goblin_0"].hp == 1  # 8 - 7
     # PORT MODEL: the port drops the spent wand; C leaves it at spe 0.
     assert w.items == {}
