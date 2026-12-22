@@ -112,8 +112,12 @@ LANDED_SYSTEMS: Dict[str, str] = {
     "display": "core/display.py",
     # containers (the contents model + #loot)
     "containers": "core/types.py Item.contents + core/pickup.py (use_container / doloot)",
-    # the minimal engraving model (create / look-up / delete; no wipe yet)
-    "engrave": "core/engrave.py (engr_at / make_engr_at / del_engr_at)",
+    # the engraving model (Wave 222 added the wipe: wipe_engr_at /
+    # wipeout_text, engrave.c 272-291 / 121-184, driven by
+    # zap.mon_spell_hits_spot.  The `engrave` token stays in
+    # KNOWN_NEED_TOKENS for the doengrave / read_engr_at player-facing
+    # half; only the wipe rows closed.)
+    "engrave": "core/engrave.py (engr_at / make_engr_at / del_engr_at / wipe_engr_at)",
     # the occupation generators
     "occupation": "core/occupation.py",
     # experience & leveling
@@ -186,6 +190,13 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # `summoning` row closed, so the token left KNOWN_NEED_TOKENS in
     # the same commit
     "summoning": "core/mcastu.py (pick_nasty / nasty) + the MCAST_SUMMON_MONS arm",
+    # flashburn (Wave 222: zap.flashburn, zap.c 3074-3094 -- the
+    # light-induced blindness, the resists_blnd reduction + the blind
+    # StatusEvent intent; the artifact sparkle arm stays a named
+    # `artifact` row).  The LAST `flashburn` rows closed (mcastu.c 596
+    # and zap.c 5002-5003), so the token left KNOWN_NEED_TOKENS in
+    # the same commit
+    "flashburn": "core/zap.py (flashburn) + core/mcastu.py (the lightning arm)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -203,7 +214,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     attack-checks attack-substitution attack-table autounlock b-trapped ball-chain
     bear-traps beg beliefs bhit bhitpos bill-sentinel
     blessings blind-feedback blind-variant blood-not-gold bones boomerang
-    beginner-option boulders boundary-grace box-knowledge breathing bulky-armor buried-obj burn-away-slime burning
+    beginner-option boulders boundary-grace box-knowledge breathing bulky-armor buried-obj burning
     caitiff cancellation candles ceiling charisma chest-trap
     cloud cold comes-loose commands command-queue conf-erode-flip
     conflict container-impact containers corpse corpse-look corpses
@@ -213,7 +224,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     displaced displacement display doff-wear door-block-entry door-stance
     drawbridge eaten-food-tables eating ecmd-fail edog elbereth
     encumber-msg engrave engulf experience exploding-wands
-    feel-map finish_meating flashburn fly-state flying follow-msg
+    feel-map finish_meating fly-state flying follow-msg
     fog-cloud free-epri frozen full-olet fumbling garlic gas-clouds
     gender-state genocide getlin getobj-prompt gift glass-gem
     glob-pricing globby gold-doname gold-drop gold-scatter golem

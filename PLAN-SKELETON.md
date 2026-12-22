@@ -250,6 +250,8 @@ What is left of the deferred mcastu arms: the `nomul(0)` rows
 (castmu 207, buzzmu 1001), the `flashburn` / `destroy_items` /
 `mon_spell_hits_spot` tails and `buzzmu`'s `canseemon` gate.
 
+**Update (Wave 222):** the deferred `mcastu` tails LANDED -- `core.mcastu._nomul_zero` (hack.c 4161-4173: the hero's `sleeping` clears via a `StatusEvent("wake")` intent + `stop_occupation`, wired into `castmu` 207 and `buzzmu` 1001; the `canseemon` 1002 row was stale wording), `core.zap.mon_spell_hits_spot` (zap.c 5514-5547: the AD_MAGM / AD_ACID engraving wipe, then `zap_over_floor` with C's `-ZT_SPELL(adtyp - 1)` encoding), `core.zap.flashburn` (zap.c 3074-3094: `resists_blnd` reduced to blind / Unaware / AD_BLND / `Prop.BLINDED`, the blind riding a `StatusEvent("blind")` intent; wired into the lightning arm and `_buzz_hero`), and `core.engrave.wipeout_text` / `wipe_engr_at` (engrave.c 121-184 / 272-291).  `_mcast_fire_pillar` / `_mcast_lightning` became effect-yielding producers returning `dmg`.  Three rows closed, `flashburn` retired to LANDED_SYSTEMS, `burn-away-slime` re-tokenised to `slime`: 1809 -> 1806 rows, 428 -> 426 tokens.  Whole suite 4683 green.  What is left of the deferred mcastu arms: the `destroy_items` / `ignite_items` pack-burn tails (`item-destruction`, the next wave) and the `invisibility` message arms.
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by

@@ -19,14 +19,23 @@ Included:
   del_engr_at(map_, x, y) -- remove the engraving at the square (the
                  half the swamp pools run over and the shop door sign
                  and the graves use)
+  wipeout_text(...)     -- degrade ``cnt`` characters of a text
+  wipe_engr_at(...)     -- erode the engraving at the square (the
+                 half ``mon_spell_hits_spot`` drives)
+
+Included (Wave 222): ``wipe_engr_at`` + ``wipeout_text`` (engrave.c
+272-291, 121-184) -- the erosion half ``mon_spell_hits_spot`` drives
+when a shower of missiles scuffs an engraving; the ``u_wipe_engr``
+player-facing wrapper stays named (it is ``can_reach_floor``-gated and
+its callers are the movement / kick waves).
 
 Not ported, each named: the three text copies (actual / remembered /
 pristine) collapse to one (the hero never re-reads or repairs an
 engraving in this wave); the time-based wear (engr_time, the "the
 engraving wears away" path) is not ported; the Elbereth special case in
 make_engr_at (C: ``guardobjects`` / exercise(A_WIS)) is not ported; the
-doengrave() / read_engr_at() / wipe_engr_at() player-facing half (the
-``-e`` command, the "You feel a surge of power" path) is not ported.
+doengrave() / read_engr_at() player-facing half (the ``-e`` command,
+the "You feel a surge of power" path) is not ported.
 
 The engraving types (C: engrave.h DUST .. HEADSTONE, the values of the
 ``type`` field) are the E_* constants below.
@@ -97,3 +106,145 @@ def del_engr_at(map_: Map, x: int, y: int) -> None:
     if not map_.in_bounds((x, y)):
         return
     map_.tile_at((x, y)).engr = None
+
+
+# C: engrave.c 67-117 -- the rubout substitution table (``rubouts[]``):
+# ``(wipefrom, wipeto)`` pairs; when a degraded character matches a
+# ``wipefrom`` and the use_rubout roll says so, the character becomes a
+# random character of ``wipeto``.  Order is C's; the lookup is a linear
+# scan in C's order (the first match wins, as there).
+_RUBOUTS = (
+    ("A", "^"),
+    ("B", "Pb["),
+    ("C", "("),
+    ("D", "|)["),
+    ("E", "|FL[_"),
+    ("F", "|-"),
+    ("G", "C("),
+    ("H", "|-"),
+    ("I", "|"),
+    ("K", "|<"),
+    ("L", "|_"),
+    ("M", "|"),
+    ("N", "|\\"),
+    ("O", "C("),
+    ("P", "F"),
+    ("Q", "C("),
+    ("R", "PF"),
+    ("T", "|"),
+    ("U", "J"),
+    ("V", "/\\"),
+    ("W", "V/\\"),
+    ("Z", "/"),
+    ("b", "|"),
+    ("d", "c|"),
+    ("e", "c"),
+    ("g", "c"),
+    ("h", "n"),
+    ("j", "i"),
+    ("k", "|"),
+    ("l", "|"),
+    ("m", "nr"),
+    ("n", "r"),
+    ("o", "c"),
+    ("q", "c"),
+    ("w", "v"),
+    ("y", "v"),
+    (":", "."),
+    (";", ",:"),
+    (",", "."),
+    ("=", "-"),
+    ("+", "-|"),
+    ("*", "+"),
+    ("@", "0"),
+    ("0", "C("),
+    ("1", "|"),
+    ("6", "o"),
+    ("7", "/"),
+    ("8", "3o"),
+)
+
+
+def _rn2(rng, n: int) -> int:
+    """C ``rn2(n)``: a roll in 0..n-1 (the port's 0-based convention)."""
+    return rng.randint(0, n - 1)
+
+
+def wipeout_text(text: str, cnt: int, rng=None) -> str:
+    """C: engrave.c#wipeout_text (121-184) -- degrade ``cnt`` characters
+    of ``text`` (the engraving's ``actual_text`` copy).
+
+    The seeded branch (C's ``seed != 0`` -- ``nxt = seed % lth``, the
+    ``seed *= 31; seed %= BUFSZ - 1`` advance, ``use_rubout = seed & 3``)
+    is dropped: every port caller passes ``seed = 0`` (the random
+    branch), so the port takes the rng instead and the seeded sequence
+    is a named divergence (the only seeded caller, ``random_engraving``,
+    is not ported).  The ``cnt`` loop draws ``rn2(lth)`` then
+    ``rn2(4)`` per pass (C's order), skips spaces (the pass is spent),
+    turns unreadable punctuation (``?.,'`-|_``) into a space, and on a
+    use_rubout hit substitutes a random character of the matching
+    rubout's ``wipeto`` -- otherwise ``?``.  The trailing-space trim
+    (C 182-183) is part of the answer.
+    """
+    chars = list(text)
+    if rng is not None and len(chars) and cnt > 0:
+        for _ in range(cnt):
+            nxt = _rn2(rng, len(chars))
+            use_rubout = _rn2(rng, 4)
+            ch = chars[nxt]
+            if ch == " ":
+                continue
+            if ch in "?.,'`-|_":
+                chars[nxt] = " "
+                continue
+            if use_rubout:
+                for wipefrom, wipeto in _RUBOUTS:
+                    if ch == wipefrom:
+                        chars[nxt] = wipeto[_rn2(rng, len(wipeto))]
+                        break
+                else:
+                    chars[nxt] = "?"
+            else:
+                chars[nxt] = "?"
+    while chars and chars[-1] == " ":
+        chars.pop()
+    return "".join(chars)
+
+
+def wipe_engr_at(
+    map_: Map, x: int, y: int, cnt: int, rng, magical: bool = False
+) -> None:
+    """C: engrave.c#wipe_engr_at (272-291) -- erode the engraving at
+    ``(x, y)`` by up to ``cnt`` characters.
+
+    The port's ``Engraving`` has no ``nowipeout`` bit (the minimal
+    model drops it), so the C ``!ep->nowipeout`` half of the guard is
+    a no-op here; the HEADSTONE indelibility stays.  The BURN gate
+    (``ep->engr_type != BURN || is_ice(x, y) || (magical && !rn2(2))``)
+    keeps only its ``magical`` half -- the port has no ice terrain
+    (``is_ice`` is the standing ``water`` row; C 279's ``is_ice``
+    disjunct is dead here).  For non-DUST / non-ENGR_BLOOD engravings
+    the effective ``cnt`` is collapsed to 0 or 1 by the
+    ``rn2(1 + 50 / (cnt + 1)) ? 0 : 1`` roll (C 281, integer division);
+    the erosion itself is ``wipeout_text`` with ``seed = 0``, then the
+    leading spaces are stripped (C 285-286) and an emptied engraving
+    is deleted.  Out-of-bounds squares are a no-op (the port's
+    tile-grid guard, as in ``engr_at``).
+    """
+    if not map_.in_bounds((x, y)):
+        return
+    tile: Tile = map_.tile_at((x, y))
+    ep = tile.engr
+    if ep is None or ep.type == E_HEADSTONE:
+        return
+    if ep.type == E_BURN and not (magical and not _rn2(rng, 2)):
+        return
+    eff_cnt = cnt
+    if ep.type != E_DUST and ep.type != E_ENGR_BLOOD:
+        eff_cnt = 0 if _rn2(rng, 1 + 50 // (cnt + 1)) else 1
+    wiped = wipeout_text(ep.text, eff_cnt, rng)
+    wiped = wiped.lstrip(" ")
+    if wiped:
+        ep.text = wiped
+    else:
+        tile.engr = None

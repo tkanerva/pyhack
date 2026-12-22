@@ -239,3 +239,101 @@ def test_missing_wand_is_a_message_not_a_crash():
     assert msgs, "a missing wand must give a message, not a crash"
     assert "wand" in msgs[0].lower()
     assert w.actors["goblin_0"].hp == 8  # nothing was zapped
+
+
+# ------------------------------------------------------------
+# flashburn / mon_spell_hits_spot (Wave 222 -- zap.c 3074-3094,
+# 5514-5547)
+# ------------------------------------------------------------
+
+from core import engrave, zap  # noqa: E402
+from core.events import StatusEvent  # noqa: E402
+from core.monst_defs import AD_COLD, AD_ELEC, AD_FIRE, AD_MAGM  # noqa: E402
+from core.objects_defs import Prop  # noqa: E402
+from core.rules import run_effects  # noqa: E402
+from core.types import you  # noqa: E402
+from conftest import make_hero  # noqa: E402
+
+
+def test_flashburn_blinds_with_the_c_line_and_status():
+    """zap.c 3076-3081: not resists_blnd -> "You are blinded by the
+    flash!" + make_blinded(duration, FALSE) (the port's blind
+    StatusEvent intent, duration passed through)."""
+    w = make_world(hero=make_hero())
+    events = zap.flashburn(w, 42)
+    assert events == [
+        MessageEvent("You are blinded by the flash!"),
+        StatusEvent(target="player", effect="blind", duration=42),
+    ]
+    # driven through the choke point the counter lands
+    run_effects(w, _flashburn_gen(events), SeqRng())
+    assert w.hero.blind == 42
+
+
+def _flashburn_gen(events):
+    yield events
+
+
+def test_flashburn_resists_when_already_blind():
+    """zap.c 253 (resists_blnd): Blind -> TRUE, so flashburn is a
+    no-op (no line, no duration change)."""
+    hero = make_hero()
+    hero.blind = 10
+    w = make_world(hero=hero)
+    assert zap.flashburn(w, 42) == []
+    assert w.hero.blind == 10
+
+
+def test_flashburn_resists_a_blinded_hero_via_the_property():
+    """zap.c 267-270 (the Blnd_resist catchall): the port's Prop.BLINDED
+    property (the blindfold / towel carry it) makes resists_blnd TRUE."""
+    hero = make_hero()
+    you(hero).intrinsics.add(Prop.BLINDED)
+    w = make_world(hero=hero)
+    assert zap.flashburn(w, 42) == []
+
+
+def test_flashburn_resists_an_unaware_hero():
+    """zap.c 253: Unaware (sleeping / fainted) -> resists_blnd TRUE."""
+    hero = make_hero()
+    hero.sleeping = 3
+    w = make_world(hero=hero)
+    assert zap.flashburn(w, 42) == []
+
+
+def test_mon_spell_hits_spot_wipes_a_missile_engraving():
+    """zap.c 5523-5528: AD_MAGM wipes ``strlen(etext) + d(6, 6)``
+    characters of the engraving at the spot.  The engraving is DUST,
+    so wipe_engr_at skips the collapse draw and spends exactly two
+    draws per degraded character: the d(6, 6) roll is six 1s (6),
+    cnt = 5 + 6 = 11 -- more than the text length, so every pass
+    degrades something; with index 0 / use_rubout 0 every pass hits
+    '?' (a punctuation hit -> space), and the leading-space strip
+    leaves the engraving empty and deleted."""
+    w = make_world(hero=make_hero(pos=(6, 4)))
+    engrave.make_engr_at(w.map, 6, 4, "Elber", engrave.E_DUST)
+    # d(6, 6) is six 1s -> cnt = 5 + 6 = 11 passes.  The stream walks
+    # indices 0..4 with use_rubout 0: the first five passes degrade
+    # each character to '?', the next five turn each '?' into a space
+    # (the punctuation arm), the last pass hits a space and is spent.
+    # The wipeout trailing trim empties the text, so wipe_engr_at
+    # deletes the engraving (C 287-288).
+    rng = SeqRng(*([1] * 6), *(v for i in range(11) for v in (i % 5, 0)))
+    result, events = run_effects(
+        w, zap.mon_spell_hits_spot(w, (6, 4), AD_MAGM, rng), rng
+    )
+    assert w.map.tile_at((6, 4)).engr is None
+
+
+def test_mon_spell_hits_spot_fire_and_cold_keep_the_engraving():
+    """zap.c 5523: only AD_MAGM / AD_ACID touch the engraving; the
+    fire / cold halves go straight to zap_over_floor, which is a
+    no-op on a plain floor square -- no draw, no change."""
+    w = make_world(hero=make_hero(pos=(6, 4)))
+    engrave.make_engr_at(w.map, 6, 4, "Elber", engrave.E_DUST)
+    for adtyp in (AD_FIRE, AD_COLD, AD_ELEC):
+        result, events = run_effects(
+            w, zap.mon_spell_hits_spot(w, (6, 4), adtyp, SeqRng()), SeqRng()
+        )
+        assert w.map.tile_at((6, 4)).engr.text == "Elber"
+        assert events == []

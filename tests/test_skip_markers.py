@@ -547,7 +547,17 @@ def test_the_ledger_size_is_pinned():
     # the nomul tail rides the stunned counter, so only the
     # multi_reason / nomovemsg half stays): 1814 - 6 + 1 = 1809 rows,
     # tokens unchanged at 428 (invisibility / mspeed still have rows).
-    assert len(skips) == 1809 and len(tokens) == 428 and bad == [], facts
+    # Wave 222 (the deferred mcastu tails: nomul(0) as _nomul_zero,
+    # mon_spell_hits_spot + engrave.wipe_engr_at, flashburn in
+    # core.zap, the fire pillar / lightning producers) CLOSED three
+    # rows: mcastu.c 207 / 1001 / 1002, zap.c 5002-5003 and
+    # mcastu.c 596.  `flashburn` retired to LANDED_SYSTEMS and left
+    # KNOWN_NEED_TOKENS in the same commit: 1809 - 3 = 1806 rows,
+    # tokens 428 - 1 = 427.  (The destroy_items / ignite_items rows
+    # stay -- the item-destruction wave; the burn_away_slime rows
+    # re-tokenised `burn-away-slime` -> `slime` (already a known
+    # token), so the token count nets 427 - 1 = 426.)
+    assert len(skips) == 1806 and len(tokens) == 426 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

@@ -47,11 +47,13 @@ Two shapes to know:
   cooldown is a ``CooldownEvent``, the seen-resistance bookkeeping a
   ``SeenResEvent``, the hero's damage a ``DamageEvent`` and a status a
   ``StatusEvent``.
-- the port has no ``nomul()`` (no movement multipliers), no
-  invisibility / displacement state for the message arms and no
-  ``iswiz``: those branches carry the ledger rows (the standing
-  ``movement-multipliers`` / ``invisibility`` / ``item-destruction`` /
-  ``flashburn`` tokens).  The ``minvis`` / ``permspeed`` / ``mspeed``
+- the port has no ``gm.multi`` (no movement multipliers), so
+  ``nomul(0)``'s observable halves ride ``_nomul_zero`` (the hero's
+  sleep clears, the occupation stops); the ``multi_reason`` half is a
+  documented divergence.  No invisibility / displacement state for
+  the message arms, and no ``iswiz``: those branches carry the ledger
+  rows (the standing ``invisibility`` / ``item-destruction`` tokens;
+  ``flashburn`` and ``mon_spell_hits_spot`` landed in Wave 222).  The ``minvis`` / ``permspeed`` / ``mspeed``
   state landed in Wave 221 (``core.worn.mon_set_minvis`` /
   ``mon_adjust_speed``), so ``mcast_disappear``, the HASTE_SELF arm
   and ``mcast_paralyze``'s ``dmg`` are live; the ``nomul`` tail of
@@ -80,6 +82,7 @@ from .events import (
     Event,
     MessageEvent,
     SeenResEvent,
+    StatusEvent,
 )
 from .hacklib import is_asleep, is_blind, is_fainted, is_hallucinating, sgn
 from .mhitu import M_ATTK_HIT, M_ATTK_MISS
@@ -96,6 +99,7 @@ from .monst import MONS, PM_NAMES
 from .monst_defs import (
     AD_CLRC,
     AD_COLD,
+    AD_ELEC,
     AD_FIRE,
     AD_MAGM,
     AD_SPEL,
@@ -319,6 +323,30 @@ def _canseemon(world: "World", mon: "Monster") -> bool:
     from .vision import can_see as vision_can_see
 
     return vision_can_see(world, mon.pos)
+
+
+def _nomul_zero(world: "World") -> List[Event]:
+    """C: ``nomul(0)`` (hack.c 4161-4173) -- cancel the movement
+    multiplier and end the run.
+
+    The port has no ``gm.multi`` / ``multi_reason`` / canned command
+    queue, so the only observable halves are the ones the port can
+    state: ``u.usleep = 0`` (the hero's ``sleeping`` counter -- a
+    monster's cast wakes a sleeping hero, as C's ``nomul`` does) and
+    ``end_running(TRUE)`` (the port's ``stop_occupation`` -- the
+    hero's mid-task occupation stops).  The ``gm.multi = 0`` /
+    ``multi_reason`` half is a documented divergence, not a ledger
+    row: there is no multiplier state for it to clear.  Both halves
+    run unconditionally, as in C (the ``if (gm.multi < nval) return``
+    guard is ``multi < 0``, which never holds for ``nomul(0)``).
+
+    The wake rides the ``StatusEvent("wake")`` intent (the rules
+    choke point); the occupation stop is a direct call (the
+    ``_buzz_hero`` / ``m_throw`` precedent -- the throw runs at this
+    stream position and its cleanup events ride the returned list)."""
+    from .occupation import stop_occupation
+
+    return [StatusEvent(target=world.hero.id, effect="wake")] + stop_occupation(world)
 
 
 def _unaware(world: "World") -> bool:
@@ -791,12 +819,11 @@ def castmu(
     damage-type switch.
 
     SKIP: mcastu.c 202-203 — needs water — the ``is_waterwall`` "empty water" arm (no water-wall terrain)
-    SKIP: mcastu.c 207 — needs movement-multipliers — ``nomul(0)`` after the fumble gate (pyhack has no movement multipliers)
     SKIP: mcastu.c 220-225 — needs invisibility — the Invis / Displaced "at a spot near you" / "at your displaced image" message arms (always " at you")
-    SKIP: mcastu.c 263 — needs burn-away-slime — ``burn_away_slime()`` of the AD_FIRE arm
-    SKIP: mcastu.c 265 — needs item-destruction — ``mon_spell_hits_spot(mtmp, AD_FIRE, ...)``
-    SKIP: mcastu.c 280 — needs item-destruction — ``mon_spell_hits_spot(mtmp, AD_COLD, ...)``
-    SKIP: mcastu.c 294 — needs item-destruction — ``mon_spell_hits_spot(mtmp, AD_MAGM, ...)``
+    SKIP: mcastu.c 263 — needs slime — ``burn_away_slime()`` of the AD_FIRE arm (the port has no slimed state; timeout.c 448-453 is a no-op here)
+    SKIP: mcastu.c 265 — needs item-destruction — ``mon_spell_hits_spot(mtmp, AD_FIRE, ...)``'s ``zap_over_floor`` ``burn_floor_objects`` tail (the engraving / terrain half is ported, Wave 222)
+    SKIP: mcastu.c 280 — needs item-destruction — ``mon_spell_hits_spot(mtmp, AD_COLD, ...)``'s ``zap_over_floor`` terrain half (the water / lava freeze is the ``water`` row in zap_over_floor)
+    SKIP: mcastu.c 294 — needs item-destruction — ``mon_spell_hits_spot(mtmp, AD_MAGM, ...)``'s ``zap_over_floor`` terrain half (the engraving wipe is ported, Wave 222)
     """
     ml = mon.m_lev
     spellnum = 0
@@ -842,6 +869,9 @@ def castmu(
         ]
         return M_ATTK_MISS
 
+    # C 207: nomul(0) -- the hero's sleep clears and any occupation
+    # stops (the _nomul_zero helper; the gm.multi half has no port state)
+    yield _nomul_zero(world)
     if _rn2(rng, ml * 10) < (100 if mon.confused else 20):
         # the fumbled attack (C 208-215)
         if _canseemon(world, mon):
@@ -882,6 +912,10 @@ def castmu(
             dmg = 0
         else:
             yield [SeenResEvent(mask=M_SEEN_FIRE, learn=False)]
+        # C 263-265: burn_away_slime() (no slimed state in the port,
+        # the docstring row) then mon_spell_hits_spot at the hero's
+        # square -- the engraving / terrain half (Wave 222)
+        yield from _mon_spell_hits_spot(world, mattk.adtyp, rng)
     elif mattk.adtyp == AD_COLD:
         yield [MessageEvent("You're covered in frost.")]
         if _hero_has(world, Prop.COLD_RES):
@@ -890,6 +924,8 @@ def castmu(
             dmg = 0
         else:
             yield [SeenResEvent(mask=M_SEEN_COLD, learn=False)]
+        # C 280: mon_spell_hits_spot at the hero's square (Wave 222)
+        yield from _mon_spell_hits_spot(world, mattk.adtyp, rng)
     elif mattk.adtyp == AD_MAGM:
         yield [MessageEvent("You are hit by a shower of missiles!")]
         if _hero_has(world, Prop.ANTIMAGIC):
@@ -899,12 +935,29 @@ def castmu(
         else:
             dmg = _dice(rng, ml // 2 + 1, 6)
             yield [SeenResEvent(mask=M_SEEN_MAGR, learn=False)]
+        # C 294: mon_spell_hits_spot at the hero's square (Wave 222)
+        yield from _mon_spell_hits_spot(world, mattk.adtyp, rng)
     elif mattk.adtyp in (AD_SPEL, AD_CLRC):
         yield from mcast_spell(world, mon, dmg, spellnum, rng)
         dmg = 0
     if dmg:
         yield [_hero_damage(world, mon, dmg, mattk.adtyp)]
     return M_ATTK_HIT
+
+
+def _mon_spell_hits_spot(world: "World", adtyp, rng):
+    """C: ``mon_spell_hits_spot(mtmp, adtyp, u.ux, u.uy)`` (zap.c
+    5514-5547) -- the hero-square tail of the AD_FIRE / AD_COLD /
+    AD_MAGM arms (mcastu.c 265 / 280 / 294 and the fire pillar's
+    561 / lightning's 594).  The port's home is
+    ``zap.mon_spell_hits_spot`` (the engraving wipe + the
+    ``zap_over_floor`` call); this thin wrapper passes the hero's
+    square and forwards the generator.  The ``zap_over_floor`` call
+    is a no-op on a plain floor square today, so the only observable
+    half is the engraving wipe -- the pins live in test_zap.py."""
+    from .zap import mon_spell_hits_spot
+
+    yield from mon_spell_hits_spot(world, world.hero.pos, adtyp, rng)
 
 
 _AD_DAMAGE_TYPE = {
@@ -990,11 +1043,9 @@ def mcast_spell(
         dmg, events = _mcast_geyser(world, dmg, rng)
         yield events
     elif spellnum == MCAST_FIRE_PILLAR:
-        dmg, events = _mcast_fire_pillar(world, dmg, rng)
-        yield events
+        dmg = yield from _mcast_fire_pillar(world, dmg, rng)
     elif spellnum == MCAST_LIGHTNING:
-        dmg, events = _mcast_lightning(world, dmg, rng)
-        yield events
+        dmg = yield from _mcast_lightning(world, dmg, rng)
     elif spellnum == MCAST_INSECTS:
         yield from _mcast_insects(world, mon, rng)
         dmg = 0
@@ -1085,45 +1136,72 @@ def _mcast_geyser(world: "World", dmg: int, rng):
 def _mcast_fire_pillar(world: "World", dmg: int, rng):
     """C: mcastu.c#mcast_fire_pillar (539-563) -- the pillar of fire.
 
-    SKIP: mcastu.c 555 — needs burn-away-slime — ``burn_away_slime()``
-    SKIP: mcastu.c 557-561 — needs item-destruction — ``destroy_items(AD_FIRE)`` / ``ignite_items`` / ``mon_spell_hits_spot``
+    An EFFECT-YIELDING PRODUCER (Wave 222): the C order is the
+    pillar line, ``d(8, 6)``, the fire-resistance gate, the
+    ``Half_spell_damage`` halving, ``burn_away_slime()``,
+    ``burnarmor``, ``destroy_items`` + ``ignite_items``, then
+    ``mon_spell_hits_spot`` at the hero's square.  The first three
+    halves and the ``mon_spell_hits_spot`` (via
+    ``_mon_spell_hits_spot``) are live; ``destroy_items`` /
+    ``ignite_items`` (the hero's pack burn, zap.c 5978-6111 /
+    trap.c 7164) stay a named skip -- the item-destruction wave.
+    ``burn_away_slime`` stays a ``slime`` row (no slimed state).
+    Returns C's ``dmg`` (the generator RETURN, as ``_mcast_paralyze``).
+
+    SKIP: mcastu.c 555 — needs slime — ``burn_away_slime()`` (the port has no slimed state; timeout.c 448-453 is a no-op here)
+    SKIP: mcastu.c 557-561 — needs item-destruction — ``destroy_items(AD_FIRE, orig_dmg)`` / ``ignite_items`` (the pack burn; ``mon_spell_hits_spot`` is ported, Wave 222)
     """
-    events: List[Event] = [MessageEvent("A pillar of fire strikes all around you!")]
-    orig_dmg = dmg = _dice(rng, 8, 6)
-    if _hero_has(world, Prop.FIRE_RES):
-        events.append(SeenResEvent(mask=M_SEEN_FIRE, learn=True))
-        dmg = 0
-    else:
-        events.append(SeenResEvent(mask=M_SEEN_FIRE, learn=False))
-    if _hero_has(world, Prop.HALF_SPDAM):
-        dmg = (dmg + 1) // 2
     from .worn import burnarmor
 
-    events += burnarmor(world, world.hero, rng)
+    yield [MessageEvent("A pillar of fire strikes all around you!")]
+    orig_dmg = dmg = _dice(rng, 8, 6)
+    if _hero_has(world, Prop.FIRE_RES):
+        yield [SeenResEvent(mask=M_SEEN_FIRE, learn=True)]
+        dmg = 0
+    else:
+        yield [SeenResEvent(mask=M_SEEN_FIRE, learn=False)]
+    if _hero_has(world, Prop.HALF_SPDAM):
+        dmg = (dmg + 1) // 2
+    yield burnarmor(world, world.hero, rng)
     _ = orig_dmg
-    return dmg, events
+    yield from _mon_spell_hits_spot(world, AD_FIRE, rng)
+    return dmg
 
 
 def _mcast_lightning(world: "World", dmg: int, rng):
     """C: mcastu.c#mcast_lightning (565-598) -- the bolt from above.
 
+    An EFFECT-YIELDING PRODUCER (Wave 222): the bolt line,
+    ``d(8, 6)``, the shock-resistance gate, the ``Half_spell_damage``
+    halving, then ``destroy_items(AD_ELEC, orig_dmg)``,
+    ``mon_spell_hits_spot`` at the hero's square and
+    ``flashburn(rnd(100), TRUE)``.  The resistance / halving halves,
+    the ``mon_spell_hits_spot`` and the ``flashburn`` (via
+    ``zap.flashburn``, the ``rnd(100)`` draw is the port's
+    ``_rnd(rng, 100)``) are live; ``destroy_items`` (the pack burn)
+    and the ``ureflects`` reflection arm stay named skips.
+    Returns C's ``dmg`` (the generator RETURN, as
+    ``_mcast_paralyze``).
+
     SKIP: mcastu.c 573-581 — needs reflection — ``ureflects`` / the reflection arm (no reflected bolt in the port)
-    SKIP: mcastu.c 589 — needs item-destruction — ``destroy_items(mon, AD_ELEC, orig_dmg)``
-    SKIP: mcastu.c 594 — needs item-destruction — ``mon_spell_hits_spot(mtmp, AD_ELEC, ...)``
-    SKIP: mcastu.c 596 — needs flashburn — ``flashburn((long) rnd(100), TRUE)``
+    SKIP: mcastu.c 589 — needs item-destruction — ``destroy_items(mon, AD_ELEC, orig_dmg)`` (the pack burn; ``mon_spell_hits_spot`` and ``flashburn`` are ported, Wave 222)
+    SKIP: mcastu.c 594 — needs item-destruction — ``mon_spell_hits_spot(mtmp, AD_ELEC, ...)``'s ``zap_over_floor`` terrain half (the iron-bars melt is the ``ironbars`` row in zap_over_floor)
     """
-    events: List[Event] = [
-        MessageEvent("A bolt of lightning strikes down at you from above!")
-    ]
-    dmg = _dice(rng, 8, 6)
+    from .zap import flashburn
+
+    yield [MessageEvent("A bolt of lightning strikes down at you from above!")]
+    orig_dmg = dmg = _dice(rng, 8, 6)
     if _hero_has(world, Prop.SHOCK_RES):
-        events.append(SeenResEvent(mask=M_SEEN_ELEC, learn=True))
+        yield [SeenResEvent(mask=M_SEEN_ELEC, learn=True)]
         dmg = 0
     else:
-        events.append(SeenResEvent(mask=M_SEEN_ELEC, learn=False))
+        yield [SeenResEvent(mask=M_SEEN_ELEC, learn=False)]
     if _hero_has(world, Prop.HALF_SPDAM):
         dmg = (dmg + 1) // 2
-    return dmg, events
+    _ = orig_dmg
+    yield from _mon_spell_hits_spot(world, AD_ELEC, rng)
+    yield flashburn(world, _rnd(rng, 100))
+    return dmg
 
 
 def _mcast_confuse_you(world: "World", mon: "Monster", rng):
@@ -1579,8 +1657,13 @@ def buzzmu(
     C's ``gb.buzzer`` is the port's ``caster_id``; the direction is
     ``sgn(hero - mon)`` through the mthrowu ``_DIRECTIONS`` map.
 
-    SKIP: mcastu.c 1001 — needs movement-multipliers — ``nomul(0)`` before the beam
-    SKIP: mcastu.c 1002 — needs vision — the ``canseemon`` gate of the "zaps you with a" line (the line is always spoken)
+    C's ``canseemon`` gate (1002) is live: the "zaps you with a" line
+    is only spoken when the hero can see the caster (the
+    ``_canseemon`` check above, the Wave-198 shape).  The
+    ``flash_str(BZ_OFS_AD(adtyp), FALSE)`` name stays folded to the
+    port's "bolt" line (a named divergence: the port's
+    ``zap.flash_str`` is hero-facing, C's buzzmu line is the
+    caster-facing flash name).
     """
     from .mthrowu import _BREATH_EFFECTS, _DIRECTIONS, m_lined_up
     from .zap import ZapSpec, bz_m_spell, bz_ofs_ad, bz_valid_adtyp, dobuzz
@@ -1591,6 +1674,10 @@ def buzzmu(
         yield cursetxt(world, mon, False, rng)
         return M_ATTK_MISS
     if m_lined_up(world, mon, rng) and _rn2(rng, 3):
+        # C 1001: nomul(0) -- the hero's sleep clears and any
+        # occupation stops (the _nomul_zero helper; the gm.multi half
+        # has no port state)
+        yield _nomul_zero(world)
         if _canseemon(world, mon):
             yield [MessageEvent(f"{_monnam(mon)} zaps you with a bolt!")]
         hero = world.hero

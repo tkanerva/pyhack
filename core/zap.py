@@ -211,7 +211,7 @@ from .events import (
     UnwornEvent,
     ZapEvent,
 )
-from .monst_defs import AD_MAGM, AD_SPC2
+from .monst_defs import AD_ACID, AD_BLND, AD_MAGM, AD_SPC2, AT_EXPL
 from .mondata import (
     M_SEEN_ACID,
     M_SEEN_COLD,
@@ -221,6 +221,7 @@ from .mondata import (
     M_SEEN_MAGR,
     M_SEEN_REFL,
     M_SEEN_SLEEP,
+    dmgtype_fromattack,
     is_demon,
     nonliving,
 )
@@ -1147,6 +1148,93 @@ def zap_over_floor(
     return rangemod
 
 
+def flashburn(world: World, duration: int, via_lightning: bool = True) -> List[Event]:
+    """C: zap.c#flashburn (3074-3094) -- light[ning] causes blindness.
+
+    The hero is blinded by ``duration`` turns unless ``resists_blnd``
+    answers TRUE (C's mondata.c 248-272, reduced: the hero is already
+    blind (``Blind``), ``Unaware`` (sleeping / fainted), carries an
+    AD_BLND attack (the Archon / dust vortex / cobra / raven half), or
+    has the ``Prop.BLINDED`` property -- the port's blind-resistance
+    stand-in, the detect.py reading).  The ``resists_blnd_by_arti``
+    (Sunsword) half and its ``!via_lightning`` sparkle arm are a named
+    skip: no artifact state exists yet, and every port call site is a
+    lightning one (``via_lightning=True``), so the sparkle arm is dead
+    here anyway.
+
+    SKIP: zap.c 3089-3092 — needs artifact — ``resists_blnd_by_arti`` / the ``!via_lightning`` sparkle arm (no artifact state)
+
+    On a successful blind the line is C's ``You(are_blinded_by_the_flash)``
+    (zap.c 63: "are blinded by the flash!") and the duration rides a
+    ``StatusEvent("blind")`` intent -- the same choke point
+    ``rules.apply_blind`` owns.  ``make_blinded``'s "Your vision
+    clears." half (potion.c 300-320) only fires when the hero was
+    already blind, and ``resists_blnd`` already short-circuits that
+    case, so it is not reachable here.  Returns the events (empty
+    when resisted); C's boolean is ``bool(events)``.
+    """
+    hero = world.hero
+    if (
+        hacklib.is_blind(hero)
+        or hacklib.is_asleep(hero)
+        or hacklib.is_fainted(hero)
+        or has_property(world, hero, Prop.BLINDED)
+        or (hero.mdata is not None and dmgtype_fromattack(hero.mdata, AD_BLND, AT_EXPL))
+    ):
+        return []
+    return [
+        MessageEvent("You are blinded by the flash!"),
+        StatusEvent(target=hero.id, effect="blind", duration=duration),
+    ]
+
+
+def mon_spell_hits_spot(
+    world: World, pos: Pos, adtyp: int, rng
+) -> Generator[List[Event], List[Event], None]:
+    """C: zap.c#mon_spell_hits_spot (5514-5547) -- a monster has cast
+    flames or frost (or a shower of missiles) at ``pos``; so far only
+    the hero's square is ever passed (mcastu.c 265 / 280 / 294 / 561 /
+    594).  The caster is UNUSED in C and stays out of the signature.
+
+    Two halves, in C's order: the AD_MAGM / AD_ACID engraving wipe --
+    ``wipe_engr_at(x, y, strlen(etext) + d(6, 6), TRUE)`` (the port's
+    single text copy is the ``actual_text``), then the ``zap_over_floor``
+    call with C's exact encoding (``zt_typ = adtyp - 1``,
+    ``zapdmgtyp = -ZT_SPELL(zt_typ)`` -- the negative sign is what
+    makes the walk read it as a monster's spell; ``shopdamage`` and
+    the ``ignoremon`` flag are folded away: the port's
+    ``zap_over_floor`` has no shop-damage record and the hero's own
+    square carries no monster to wake).  The ``adtyp`` range gate
+    (``AD_MAGM <= adtyp <= AD_ACID``) is kept as a guard; C's
+    ``impossible`` arm outside it is a no-op here.
+
+    SKIP: zap.c 5528 — needs water — ``wipe_engr_at``'s ``is_ice`` half (no ice terrain; the magical half is ported)
+    SKIP: zap.c 5542 — needs item-destruction — ``zap_over_floor``'s ``burn_floor_objects`` tail (the fire beam's floor-object burn)
+    """
+    from .engrave import engr_at, wipe_engr_at
+
+    if adtyp in (AD_MAGM, AD_ACID):
+        ep = engr_at(world.map, pos[0], pos[1])
+        if ep is not None and ep.text:
+            wipe_engr_at(
+                world.map,
+                pos[0],
+                pos[1],
+                len(ep.text) + _dice(rng, 6, 6),
+                rng,
+                magical=True,
+            )
+    if AD_MAGM <= adtyp <= AD_ACID:
+        yield from zap_over_floor(world, pos, -ZT_SPELL(adtyp - 1), rng)
+
+
+def _dice(rng, n: int, x: int) -> int:
+    """C ``d(n, x)``: the sum of ``n`` dice of ``x`` sides."""
+    if n <= 0 or x <= 0:
+        return 0
+    return sum(rng.randint(1, x) for _ in range(n))
+
+
 def bounce_dir(
     world: World, sx: int, sy: int, dx: int, dy: int, bounceback: int, rng
 ) -> Tuple[int, int]:
@@ -1331,7 +1419,7 @@ def zhitu(
       types' damage only arrives unresisted.
 
     SKIP: zap.c 4441 — needs ugolemeffects — the fire arm's ``ugolemeffects(AD_FIRE, orig_dam)`` (the cold / lightning arms 4460 / 4530 are the same call)
-    SKIP: zap.c 4446 — needs burn-away-slime — ``burn_away_slime()`` in the fire arm
+    SKIP: zap.c 4446 — needs slime — ``burn_away_slime()`` in the fire arm (the port has no slimed state; timeout.c 448-453 is a no-op here)
     SKIP: zap.c 4426 — needs display — the ``shieldeff(sx, sy)`` flash (the shielded arms 4438, 4457, 4470, 4508, 4512, 4527)
     SKIP: zap.c 4447-4452 — needs item-destruction — the fire arm's ``burnarmor`` + ``destroy_items`` + ``ignite_items`` (the cold arm 4465-4466 and the lightning arm 4536-4537 are the same call)
     SKIP: zap.c 4480 — needs artifacts — ``inventory_resistance_check(AD_DISN)`` (the artifact armour; the 4486-4487 ``disn_prot`` arm dies with it)
@@ -1552,7 +1640,6 @@ def _buzz_hero(
     SKIP: zap.c 4973-4975 — needs steed — the ``u.usteed`` intercept (the steed takes the hit through ``goto buzzmonst``)
     SKIP: zap.c 4972 — needs movement-multipliers — the ``nomul(0)`` of the hero square (5005's closing one is the same call)
     SKIP: zap.c 4984-4985 — needs display — the Blind "For some reason you are not affected." reflection line
-    SKIP: zap.c 5002-5003 — needs flashburn — ``flashburn(d(nd, 50), TRUE)`` (the draw is kept, the blinding is not ported)
     SKIP: zap.c 5004 — needs occupation-interrupt — the ``stop_occupation()`` tail (IS ported: the yield below; C's own line is 5004, the nomul(0) is the 4972 row's other call)
     """
     events: List[Event] = []
@@ -1583,10 +1670,11 @@ def _buzz_hero(
         events.append(MessageEvent("Your arm tingles."))
         yield events
     if btype % 10 == ZT_LIGHTNING:
-        # SKIP: zap.c 5002-5003 — needs flashburn — the blinding half of flashburn (the draw is kept)
-        # C: flashburn((long) d(nd, 50), TRUE) -- the draw is kept,
-        # the blinding is not (the flashburn port is not landed)
-        roll(rng, 50, spec.power if spec.power > 0 else 1)
+        # C: flashburn((long) d(nd, 50), TRUE) -- the draw is kept
+        # (d(nd, 50), the power dice) and flashburn now blinds
+        # (Wave 222); the flashburn home is above, next to
+        # mon_spell_hits_spot.
+        yield flashburn(world, roll(rng, 50, spec.power if spec.power > 0 else 1))
     # C calls stop_occupation() unconditionally on every hero square
     # of the beam (5004); the port call is a no-op with no task (the
     # events ride the stream when something IS running -- the

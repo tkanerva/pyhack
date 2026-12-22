@@ -15,6 +15,7 @@ from core.monst import MONS, PM_KOBOLD_SHAMAN
 from core.monst_defs import (
     AD_CLRC,
     AD_FIRE,
+    AD_MAGM,
     AD_SPEL,
     AT_MAGC,
     S_ANT,
@@ -1172,3 +1173,142 @@ def test_mcast_paralyze_under_antimagic_only_stiffens_briefly():
     )
     dmg = [e for e in events if isinstance(e, DamageEvent)]
     assert dmg and dmg[0].amount == 1
+
+
+# ------------------------------------------------------------
+# Wave 222 -- the deferred mcastu arms: nomul(0), mon_spell_hits_spot,
+# flashburn, the fire pillar / lightning producers
+# ------------------------------------------------------------
+
+
+def test_castmu_nomul_zero_wakes_a_sleeping_hero():
+    """mcastu.c 207: nomul(0) sets u.usleep = 0 (hack.c 4167) -- a
+    castmu that reaches the fumble gate wakes a sleeping hero (the
+    gm.multi / multi_reason half has no port state).  The fumble roll
+    rn2(100) == 50 misses the 20 threshold, so the fire arm runs."""
+    w, mon = _world(dict(m_lev=10))
+    w.hero.sleeping = 3
+    rng = SeqRng(50, 1, 1, 1, 1, 1, 1)
+    result, events = _drive(
+        w, mcastu.castmu(w, mon, Attack(AT_MAGC, AD_FIRE, 0, 0), True, True, rng), rng
+    )
+    assert result == 1
+    assert w.hero.sleeping == 0
+
+
+def test_castmu_magm_arm_wipes_the_hero_engraving():
+    """mcastu.c 294: the AD_MAGM arm calls mon_spell_hits_spot at the
+    hero's square -- a DUST engraving there is scuffed by
+    len(text) + d(6, 6) (six 1s -> 11 passes, the walk stream) and
+    deleted, before the hero's damage lands."""
+    from core import engrave
+
+    w, mon = _world(dict(m_lev=10))
+    engrave.make_engr_at(w.map, 6, 4, "Elber", engrave.E_DUST)
+    rng = SeqRng(
+        50,
+        *([1] * 6),
+        *([1] * 6),
+        *([1] * 6),
+        *(v for i in range(11) for v in (i % 5, 0)),
+    )
+    result, events = _drive(
+        w, mcastu.castmu(w, mon, Attack(AT_MAGC, AD_MAGM, 0, 0), True, True, rng), rng
+    )
+    assert result == 1
+    assert w.map.tile_at((6, 4)).engr is None
+    dmg = [e for e in events if isinstance(e, DamageEvent)]
+    assert (
+        dmg and dmg[0].amount == 6
+    )  # the AD_MAGM re-roll d(ml//2 + 1, 6) = d(6, 6) -> six 1s (the initial roll is overwritten)
+
+
+def test_mcast_spell_fire_pillar_draws_8d6():
+    """mcastu.c 539-563: the pillar is 8d6 (fire-resisted -> 0), then
+    burnarmor and mon_spell_hits_spot at the hero's square.  The
+    generator RETURNS the damage (the _mcast_paralyze shape)."""
+    w, mon = _world(dict(m_lev=10))
+    # the eight d(8, 6) dice, then burnarmor's _rn2(5) draw
+    rng = SeqRng(1, 1, 1, 1, 1, 1, 1, 1, 1)
+    result, events = _cast(w, mon, mcastu.MCAST_FIRE_PILLAR, 10, rng)
+    assert any(
+        "pillar of fire" in e.text for e in events if isinstance(e, MessageEvent)
+    )
+    dmg = [e for e in events if isinstance(e, DamageEvent)]
+    assert (
+        dmg and dmg[0].amount == 8
+    )  # the mcast_spell trailing damage (the type is the None fallback, as for geyser)
+
+
+def test_mcast_spell_fire_pillar_resisted():
+    w, mon = _world(dict(m_lev=10))
+    you(w.hero).intrinsics.add(Prop.FIRE_RES)
+    rng = SeqRng(1, 1, 1, 1, 1, 1, 1, 1, 1)
+    result, events = _cast(w, mon, mcastu.MCAST_FIRE_PILLAR, 10, rng)
+    assert not [e for e in events if isinstance(e, DamageEvent)]
+    assert mon.seen_resistance & mcastu.M_SEEN_FIRE
+
+
+def test_mcast_spell_lightning_draws_8d6_and_flashburns():
+    """mcastu.c 565-598: the bolt is 8d6, then mon_spell_hits_spot and
+    flashburn(rnd(100), TRUE) -- the rnd(100) draw is spent AFTER the
+    eight dice (preset 41 -> duration 42), and the hero is blinded."""
+    w, mon = _world(dict(m_lev=10))
+    rng = SeqRng(1, 1, 1, 1, 1, 1, 1, 1, 41)
+    result, events = _cast(w, mon, mcastu.MCAST_LIGHTNING, 10, rng)
+    assert any(
+        "bolt of lightning" in e.text for e in events if isinstance(e, MessageEvent)
+    )
+    dmg = [e for e in events if isinstance(e, DamageEvent)]
+    assert dmg and dmg[0].amount == 8
+    assert w.hero.blind == 42
+    assert any(
+        "blinded by the flash" in e.text for e in events if isinstance(e, MessageEvent)
+    )
+
+
+def test_mcast_spell_lightning_resisted_still_flashburns():
+    """mcastu.c 596: flashburn runs regardless of the shock-resistance
+    gate (only the reflection arm returns early); the damage is 0 but
+    the blind still lands."""
+    w, mon = _world(dict(m_lev=10))
+    you(w.hero).intrinsics.add(Prop.SHOCK_RES)
+    rng = SeqRng(1, 1, 1, 1, 1, 1, 1, 1, 41)
+    result, events = _cast(w, mon, mcastu.MCAST_LIGHTNING, 10, rng)
+    assert not [e for e in events if isinstance(e, DamageEvent)]
+    assert w.hero.blind == 42
+
+
+def test_mcast_spell_lightning_half_spell_damage():
+    """mcastu.c 587-588: Half_spell_damage halves (dmg + 1) // 2 after
+    the resistance gate; the flashburn draw still follows."""
+    w, mon = _world(dict(m_lev=10))
+    you(w.hero).intrinsics.add(Prop.HALF_SPDAM)
+    rng = SeqRng(2, 2, 2, 2, 2, 2, 2, 2, 0)
+    result, events = _cast(w, mon, mcastu.MCAST_LIGHTNING, 10, rng)
+    dmg = [e for e in events if isinstance(e, DamageEvent)]
+    assert dmg and dmg[0].amount == 8  # (16 + 1) // 2
+    assert w.hero.blind == 1
+
+
+def test_buzzmu_nomul_zero_wakes_a_sleeping_hero():
+    """mcastu.c 1001: nomul(0) before the beam -- a lined-up buzzmu
+    wakes a sleeping hero.  The beam itself is a dobuzz walk from the
+    goblin at (8, 4) west to the hero at (6, 4): the m_lined_up gate
+    and the rn2(3) pass are the first two draws; the rest of the
+    stream is the beam's."""
+    from core.mthrowu import m_lined_up
+
+    w, mon = _world(dict(m_lev=10))
+    w.hero.sleeping = 3
+    # lined up? probe with the same gate (it spends no draw)
+    assert m_lined_up(w, mon, SeqRng())
+    rng = SeqRng(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)
+    result, events = _drive(
+        w, mcastu.buzzmu(w, mon, Attack(AT_MAGC, AD_FIRE, 6, 6), rng), rng
+    )
+    assert result == 1
+    assert w.hero.sleeping == 0
+    assert any(
+        "zaps you with a" in e.text for e in events if isinstance(e, MessageEvent)
+    )

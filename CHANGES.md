@@ -5,6 +5,74 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 222: the deferred mcastu tails -- `nomul(0)`, `mon_spell_hits_spot`, `flashburn`
+
+**What landed:**
+
+- `core/mcastu.py` `_nomul_zero(world)` (hack.c 4161-4173, `nomul(0)`):
+  the port has no `gm.multi` / `multi_reason` / canned queue, so the
+  observable halves ride the port's state -- the hero's `sleeping`
+  counter clears (a `StatusEvent("wake")` intent through the rules
+  choke point) and the hero's occupation stops (`stop_occupation`).
+  Wired into `castmu` (mcastu.c 207, before the fumble gate) and
+  `buzzmu` (mcastu.c 1001, before the beam); the `canseemon` gate
+  (1002) was already live in the Wave-198 shape, so that row was stale
+  wording and closes as such.
+- `core/zap.py` `mon_spell_hits_spot(world, pos, adtyp, rng)`
+  (zap.c 5514-5547): the AD_MAGM / AD_ACID engraving wipe
+  (`wipe_engr_at(x, y, strlen(etext) + d(6, 6), TRUE)`) then the
+  `zap_over_floor` call with C's exact encoding
+  (`zt_typ = adtyp - 1`, `zapdmgtyp = -ZT_SPELL(zt_typ)`), driven
+  from `castmu`'s AD_FIRE / AD_COLD / AD_MAGM arms and the fire
+  pillar / lightning producers (via the `_mon_spell_hits_spot`
+  wrapper).  The `zap_over_floor` terrain half is a no-op on a plain
+  floor square; its water / lava / iron-bars rows stay named in
+  `zap_over_floor`.
+- `core/engrave.py` `wipeout_text` (engrave.c 121-184, the rubouts[]
+  table 67-117) + `wipe_engr_at` (engrave.c 272-291): the HEADSTONE
+  indelibility, the BURN `magical && !rn2(2)` gate (the `is_ice`
+  disjunct is dead -- no ice terrain), the non-DUST / non-ENGR_BLOOD
+  cnt-collapse (`rn2(1 + 50 // (cnt + 1)) ? 0 : 1`), the leading-space
+  strip and the delete-on-empty.  The seeded `wipeout_text` branch
+  and the `nowipeout` bit are dropped (every port caller passes
+  `seed = 0`; the minimal `Engraving` has no `nowipeout` field).
+- `core/zap.py` `flashburn(world, duration, via_lightning)` (zap.c
+  3074-3094): `resists_blnd` reduced to the already-blind / Unaware
+  / AD_BLND-attack / `Prop.BLINDED` halves (the `resists_blnd_by_arti`
+  sparkle arm stays a named `artifact` row -- no artifact state, and
+  every port call site is lightning); the blind rides the
+  `StatusEvent("blind")` intent with C's "You are blinded by the
+  flash!" line.  Wired into `_mcast_lightning` (mcastu.c 596,
+  `rnd(100)` after `mon_spell_hits_spot`) and `_buzz_hero` (zap.c
+  5002-5003, the draw was already kept).
+- `core/mcastu.py` `_mcast_fire_pillar` / `_mcast_lightning` became
+  effect-yielding producers returning `dmg` (the `_mcast_paralyze`
+  shape) so the `mon_spell_hits_spot` / `flashburn` yields run through
+  the driver.  The `destroy_items` / `ignite_items` pack burns stay
+  named (`item-destruction`, the next wave); the `burn_away_slime`
+  rows re-tokenised `burn-away-slime` -> `slime` (no slimed state
+  exists anywhere in the port, so timeout.c 448-453 is a no-op here).
+
+**Ledger:** 1809 -> 1806 rows, 428 -> 426 tokens.  The `nomul(0)`
+rows (mcastu.c 207, 1001) and the stale buzzmu `canseemon` row (1002)
+closed; the mcastu.c 596 and zap.c 5002-5003 `flashburn` rows closed
+against two newly-named rows (the `artifact` sparkle arm in
+`flashburn`'s docstring and the `zap_over_floor` terrain halves in
+`mon_spell_hits_spot`'s).  `flashburn` retired to LANDED_SYSTEMS and
+left KNOWN_NEED_TOKENS; `burn-away-slime`'s last row re-tokenised to
+`slime` (already a known token).  The `destroy_items` / `ignite_items`
+pack-burn rows stay -- the item-destruction wave.
+
+**Tests:** 20 new pins (`wipeout_text` / `wipe_engr_at` in
+test_engrave.py; `flashburn` / `mon_spell_hits_spot` in test_zap.py;
+the `nomul(0)` wake, the MAGM engraving wipe, the fire pillar /
+lightning producers in test_mcastu.py).  Four mutation checks: the
+`_nomul_zero` wake drop and the lightning `flashburn` duration fix
+and the AD_MAGM engraving gate drop were all caught; the BURN
+`rn2(2)` gate is MASKED under `SeqRng`'s verbatim `randint` (a
+non-zero preset fails the gate and zeroes the cnt-collapse draw in
+the mutant, so both versions agree -- recorded, not forced).
+
 ## Wave 221: `mcast_disappear` / HASTE_SELF / `mcast_paralyze` -- the `minvis` / `mspeed` state
 
 **What landed:**

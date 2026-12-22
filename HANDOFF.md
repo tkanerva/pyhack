@@ -13,24 +13,31 @@ still bind.
 
 ## 2. Status
 
-**Wave 221 (`mcast_disappear` / HASTE_SELF / `mcast_paralyze` --
-the `minvis` / `mspeed` state): LANDED AND VERIFIED.**  `core/types.py`
-gained `Monster.minvis` / `perminvis` / `invis_blkd` / `permspeed` /
-`mspeed` (monst.h 114-115, 211-214) + `core.monst_defs` `MSLOW` /
-`MFAST`; `core/worn.py` gained `mon_set_minvis` (worn.c 473-485) and
-`mon_adjust_speed` (worn.c 487-564: the +2/+1/0/-1/-2/-3/-4 switch,
-the worn-speed-boots override, the `mmove` / frozen / asleep /
-`canseemon` message gates) + `extra_pref`'s now-live gate.  `core/mcastu.py`
-gained `_mcast_disappear` (489-501), the HASTE_SELF arm, the
-`spell_would_be_useless` HASTE_SELF (957) and DISAPPEAR (962) gates,
-and `_mcast_paralyze` (745-768: `dmg = 4 + m_lev` / Antimagic `dmg =
-1`; the `nomul` tail rides the hero's `stunned` counter, row re-opened
-narrowed to 764-766).  Ledger: six rows CLOSED, one re-opened
-narrowed -> **1809 rows / 428 tokens** (no retirement: `invisibility`
-/ `mspeed` still have rows elsewhere).  Suite **4663 passed, 64
-skipped**; mypy clean; flake8 clean; black re-checked; three mutation
-checks, all caught.
+**Wave 222 (the deferred mcastu tails: `nomul(0)`,
+`mon_spell_hits_spot`, `flashburn`): LANDED AND VERIFIED.**
+`core/mcastu.py` gained `_nomul_zero(world)` (hack.c 4161-4173: the
+hero's `sleeping` clears via the `StatusEvent("wake")` intent and the
+occupation stops; wired into `castmu` 207 and `buzzmu` 1001, the
+`canseemon` 1002 row being stale wording), `_mon_spell_hits_spot`
+and the generator-converted `_mcast_fire_pillar` /
+`_mcast_lightning`.  `core/zap.py` gained `mon_spell_hits_spot`
+(zap.c 5514-5547: the AD_MAGM / AD_ACID engraving wipe, then
+`zap_over_floor` with C's `-ZT_SPELL(adtyp - 1)` encoding) and
+`flashburn` (zap.c 3074-3094: `resists_blnd` reduced to blind /
+Unaware / AD_BLND / `Prop.BLINDED`, the blind riding the
+`StatusEvent("blind")` intent; wired into the lightning arm and
+`_buzz_hero`).  `core/engrave.py` gained `wipeout_text` /
+`wipe_engr_at` (engrave.c 121-184 / 272-291).  Ledger: **1809 ->
+1806 rows, 428 -> 426 tokens** (`flashburn` retired to
+LANDED_SYSTEMS; `burn-away-slime` re-tokenised to `slime`).
+Suite **4683 passed, 64 skipped**; mypy / flake8 / black clean;
+four mutation checks (the BURN `rn2(2)` gate is masked under
+`SeqRng`'s verbatim `randint`).
 
+**Wave 221 (the `minvis` / `mspeed` state: `_mcast_disappear` /
+HASTE_SELF / `_mcast_paralyze`, `mon_set_minvis` / `mon_adjust_speed`):
+VERIFIED; its CHANGES.md entry stands.  Ledger 1814 -> 1809 rows,
+428 tokens; suite 4663 green.**
 
 **Waves 218-220 (the deferred mcastu arms: `mcast_insects`, `aggravate` + `rndcurse`, `mcast_summon_mons` + `nasty()` / `pick_nasty()`) are archived to `done/HANDOFF-status-218-220.md`; their CHANGES.md entries stand.**
 
@@ -161,6 +168,39 @@ are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 222 (the deferred mcastu tails: `nomul(0)`, `mon_spell_hits_spot`, `flashburn`) lessons**
+
+- **`SeqRng.randint` returns presets VERBATIM (no `% n`)** -- a
+  `rn2(26)` preset of 1 is truthy and a preset of 0 is falsy, so a
+  gate draw and the `cnt`-collapse draw after it are indistinguishable
+  to a `SeqRng` stream: the BURN `magical && !rn2(2)` gate's mutation
+  is MASKED (a non-zero preset fails the gate AND zeroes the collapse
+  draw in the mutant, so both versions agree).  Record it; do not
+  force a seeded `Rng` to catch it.
+- **castmu's initial damage dice come BEFORE the switch** (mcastu.c
+  240-245, then the AD_MAGM re-roll at 290, then `mon_spell_hits_spot`
+  at 294) -- a `SeqRng` stream for the MAGM arm needs fumble + initial
+  `d(6, 6)` + re-roll `d(6, 6)` + spot `d(6, 6)` + the wipe walk, in
+  that order; the first draft fed the walk into the initial dice and
+  the `use_rubout` draws became 1..4 (rubout branch, index out of
+  range on a verbatim preset).
+- **`burnarmor` loops until something is affected** (worn.c's
+  `_ERODE_WALK_ROLLS` cap, 5): a preset 0 with no worn gear re-rolls,
+  so a pillar pin needs a terminating stream (preset 1 hits the
+  torso tier and always exits).
+- **A `LANDED_SYSTEMS` key can coexist with a live row** (the
+  `growth_tables` precedent): `engrave` got a key for the wipe while
+  throw.py's `u_wipe_engr` row keeps the token in
+  `KNOWN_NEED_TOKENS` -- but a DUPLICATE dict key is an F601, so
+  merge into the one entry, don't add a second.
+- **`nomul(0)`'s observable halves are the wake + the occupation
+  stop** (hack.c 4161-4173): `u.usleep = 0` is the hero's `sleeping`
+  counter (`StatusEvent("wake")` through the rules choke point) and
+  `end_running(TRUE)` is `stop_occupation`; the `gm.multi` /
+  `multi_reason` half has no port state and is a documented
+  divergence, not a ledger row.  The `if (gm.multi < nval) return`
+  guard never fires for `nomul(0)`.
 
 **Wave 221 (mcast_disappear / HASTE_SELF / mcast_paralyze -- the
 `minvis` / `mspeed` state) lessons**
@@ -511,13 +551,19 @@ PLAN-SKELETON gap list, cheapest-first:
    half (the `?` help, the PICK_ONE menu, auto_describe, the hilite
    selection: `menu` / `map-display` rows).
 3. **The deferred mcastu arms** (core/mcastu.py's own ledger rows):
-   the `nomul(0)` rows (castmu 207, buzzmu 1001) and buzzmu's
-   `canseemon` gate (1002), and the `flashburn` / `destroy_items` /
-   `mon_spell_hits_spot` tails (`needs item-destruction`).  DONE:
-   `mcast_insects` (218), `aggravate` + `rndcurse` (219),
-   `mcast_summon_mons` + `nasty()` / `pick_nasty()` (220),
-   `mcast_disappear` / HASTE_SELF / `mcast_paralyze` + the `minvis`
-   / `mspeed` state (221).
+   the `nomul(0)` rows (castmu 207, buzzmu 1001), buzzmu's
+   `canseemon` gate (1002), the `flashburn` / `mon_spell_hits_spot`
+   tails and the `burn_away_slime` rows are DONE (Wave 222:
+   `_nomul_zero`, `zap.mon_spell_hits_spot`, `zap.flashburn`,
+   `engrave.wipe_engr_at` / `wipeout_text`).  What stays is the
+   `destroy_items` / `ignite_items` pack-burn tails (`needs
+   item-destruction`: mcastu.c 557-561 / 589, castmu 265 / 280 /
+   294's `zap_over_floor` terrain halves) and the `invisibility`
+   message arms (castmu 220-225, cursetxt 70-77).  DONE: `mcast_insects`
+   (218), `aggravate` + `rndcurse` (219), `mcast_summon_mons` +
+   `nasty()` / `pick_nasty()` (220), `mcast_disappear` / HASTE_SELF /
+   `mcast_paralyze` + the `minvis` / `mspeed` state (221), the
+   `nomul(0)` / `mon_spell_hits_spot` / `flashburn` tails (222).
 
 **The Wave 200-204 follow-up lists are archived to
 `done/HANDOFF-followups-200-204.md`** (Wave 213's compaction) -- the
@@ -628,46 +674,49 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **The suite is GREEN** (Wave 221: **4663 passed, 64 skipped**;
-   mypy clean; flake8 clean; black re-checked): Waves 212-221 are
+0. **The suite is GREEN** (Wave 222: **4683 passed, 64 skipped**;
+   mypy clean; flake8 clean; black re-checked): Waves 212-222 are
    VERIFIED.  Still call `mypy_check__run_pytest` (no paths) first as
-   the cheap gate -- the ledger pin is now **1809 rows / 428 tokens**
-   (Wave 221: six rows closed, one re-opened narrowed to
-   mcastu.c 764-766; no retirement).  If the pytest tool is ever down
-   again: one probe call is enough (the XPC error answers instantly);
-   mypy / flake8 / black / the Monty sandbox still work.
+   the cheap gate -- the ledger pin is now **1806 rows / 426 tokens**
+   (Wave 222: the `nomul(0)` / `canseemon` rows closed, `flashburn`
+   retired to LANDED_SYSTEMS, `burn-away-slime` re-tokenised to
+   `slime`).  If the pytest tool is ever down again: one probe call is
+   enough (the XPC error answers instantly); mypy / flake8 / black /
+   the Monty sandbox still work.
 1. **Read first:** `done/HANDOFF-tooling.md` (the field guide), this
-   file's §4 lessons (Wave 221's block is the latest), and the queue
+   file's §4 lessons (Wave 222's block is the latest), and the queue
    in §3 ("THE GROUPS 3-8 QUEUE").  Group 3 is COMPLETE; group 4 is
    DONE except its window half (the `?` help, the PICK_ONE menu,
    auto_describe, the hilite selection: `menu` / `map-display` rows).
-2. **The wave to do: the rest of the deferred `mcastu` arms** (group
-   8; `core/mcastu.py`'s own `SKIP:` rows).  DONE so far: `mcast_insects`
-   (218), `aggravate` + `rndcurse` + their two arms (219),
-   `mcast_summon_mons` + `nasty()` / `pick_nasty()` (220),
-   `mcast_disappear` / HASTE_SELF / `mcast_paralyze` + the `minvis` /
-   `mspeed` state (221).  What is left, cheapest-first:
-   - `buzzmu`'s `canseemon` gate (mcastu.c 1002 -- the "zaps you with
-     a" line is already gated on `_canseemon` in the port; the row is
-     stale wording, re-read the C arm before closing it) and its
-     `nomul(0)` at 1001, plus castmu's `nomul(0)` at 207 (`needs
-     movement-multipliers` -- the port's `stunned` stand-in is the
-     precedent; the `nomul(0)` arms are turn-end no-ops, so they may
-     be documented divergences rather than state).
-   - the `flashburn` / `destroy_items` / `mon_spell_hits_spot` tails:
-     `_mcast_fire_pillar` 555 / 557-561, `_mcast_lightning` 589 / 594
-     / 596 (the `ureflects` reflection arm 573-581 stays -- no
-     reflection model), and castmu's AD_FIRE / AD_COLD / AD_MAGM
-     `mon_spell_hits_spot` rows (265 / 280 / 294).  `destroy_items`
-     needs an item-destruction home (the `item-destruction` token has
-     many rows; look for an existing destroy helper before writing
-     one) and `flashburn` needs the hero's blindness/blink machinery.
-   - the remaining `invisibility` message arms (castmu 220-225,
-     cursetxt 70-77) -- the Invis / Displaced / undetected ladder is
-     a documented divergence while the hero has no invisibility state.
+   The deferred mcastu arms are DONE except the `item-destruction`
+   pack-burn tails and the `invisibility` message arms.
+2. **The wave to do: the `item-destruction` wave** (group 8's last
+   big gap; the `item-destruction` token, ~15 rows tree-wide).  The
+   home is `zap.c 5978-6111` (`destroy_items`) + `zap.c 5627`
+   (`destroyable`) + `zap.c 5812` (`maybe_destroy_item`) + `trap.c
+   7164` (`ignite_items`) + `zap.c 5503-5507` (`burn_floor_objects`).
+   What landed in Wave 222 that this rides on: `core.zap.
+   mon_spell_hits_spot` (the `zap_over_floor` call site) and the
+   fire pillar / lightning producers' `orig_dmg` halves.  Scope
+   decision first (read PLAN-BREATH.md §5.5 / §7's "No
+   `destroy_items` / `ignite_items`" note, and the Wave-222 CHANGES
+   entry): the reservoir-sampling walk (limit from `dmg_in //
+   DMG_DESTROY_SCALE`, `elig_stacks` / `rn2(elig_stacks)`), the
+   levitation / flying deferral (6077-6088) and `maybe_destroy_item`
+   (the per-item destruction half: the "is destroyed" messages, the
+   `unwield` / `undrop` of worn gear) are the core; the hero's pack
+   is `Monster.inventory`, the monster's is the same field.  The
+   `zhitu` / `zhitm` fire / cold / lightning arms (zap.c 4447-4452 /
+   4465-4466 / 4536-4537) and the `explode.c 511-515` blast arm
+   share the home.  Keep the `item-destruction` token until its
+   LAST row closes; the `slime` rows (4: castmu 263, pillar 555,
+   zap.c 4446, plus `muse.c 1979`'s caller) stay -- no slimed state
+   exists to burn.
    **Alternative if the session wants a cheap, self-contained wave:
    the rest of the `roles` sweep (item 3 below, 13 rows), or the
-   `nomul(0)` documentation pass above.**
+   `invisibility` message arms (castmu 220-225, cursetxt 70-77) --
+   the Invis / Displaced / undetected ladder is a documented
+   divergence while the hero has no invisibility state.**
    - **The `getlin` token** is now the marker for a TEXT prompt
      (level_tele's Teleport_control "To what level do you want to
      teleport?" -- teleport.c 1190-1291).  The port's prompt ladder

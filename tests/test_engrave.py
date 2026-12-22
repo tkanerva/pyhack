@@ -22,6 +22,7 @@ no crash).
 """
 
 from core import engrave
+from conftest import SeqRng
 from core.mklev import blank_map
 from core.types import Engraving
 
@@ -127,4 +128,84 @@ def test_out_of_bounds_is_refused():
     assert engrave.make_engr_at(m, W, 0, "nope") is None
     assert engrave.engr_at(m, W, 0) is None
     engrave.del_engr_at(m, W, 0)  # a no-op, no crash
+    assert m.tile_at((W - 1, 0)).engr is None
+
+
+# ------------------------------------------------------------
+# wipe_engr_at / wipeout_text (Wave 222 -- engrave.c 272-291, 121-184)
+# ------------------------------------------------------------
+
+
+def test_wipe_engr_at_erodes_a_dust_engraving():
+    """C 279: a DUST engraving is not BURN, so the magical gate is
+    bypassed (no rn2(2) draw) and the erosion runs with the full cnt:
+    the SeqRng stream is exactly two draws per degraded character --
+    rn2(lth) then rn2(4).  Preset 0 -> index 0, use_rubout=0 -> '?';
+    the second preset pair repeats at index 0 (already '?', a
+    punctuation hit -> space), and the leading-space strip then
+    removes it, leaving "Elbereth"[1:] == "lbereth"."""
+    m = blank_map(W, H)
+    engrave.make_engr_at(m, 5, 5, "Elbereth", engrave.E_DUST)
+    engrave.wipe_engr_at(m, 5, 5, 2, SeqRng(0, 0, 0, 0))
+    assert m.tile_at((5, 5)).engr.text == "lbereth"
+
+
+def test_wipe_engr_at_headstone_is_indelible():
+    """C 277: HEADSTONE engravings are never wiped (no draw at all)."""
+    m = blank_map(W, H)
+    engrave.make_engr_at(m, 5, 5, "RIP", engrave.E_HEADSTONE)
+    engrave.wipe_engr_at(m, 5, 5, 3, SeqRng())
+    assert m.tile_at((5, 5)).engr.text == "RIP"
+
+
+def test_wipe_engr_at_burn_needs_the_magical_roll():
+    """C 279: a BURN engraving erodes only when ``magical && !rn2(2)``.
+    A non-magical call is a no-op with no draw; a magical call spends
+    one rn2(2) draw and only erodes on 0."""
+    m = blank_map(W, H)
+    engrave.make_engr_at(m, 5, 5, "burned", engrave.E_BURN)
+    engrave.wipe_engr_at(m, 5, 5, 1, SeqRng())  # magical=False
+    assert m.tile_at((5, 5)).engr.text == "burned"
+    # rn2(2) == 1 -> no erosion (a dropped gate would spend the 1 at
+    # the cnt-collapse draw and erode with the following 0s)
+    engrave.wipe_engr_at(m, 5, 5, 1, SeqRng(1, 0, 0, 0), magical=True)
+    assert m.tile_at((5, 5)).engr.text == "burned"
+    # rn2(2) == 0 -> erode; then the BURN cnt-collapse draw
+    # rn2(1 + 50 // 2) == rn2(26) -> 0 -> eff_cnt 1, then the
+    # wipeout_text draws (index 0, use_rubout 0 -> '?') and the
+    # C strips only leading SPACES (engrave.c 285-286), so '?' stays: "?urned".
+    engrave.wipe_engr_at(m, 5, 5, 1, SeqRng(0, 0, 0, 0), magical=True)
+    assert m.tile_at((5, 5)).engr.text == "?urned"
+
+
+def test_wipe_engr_at_non_dust_collapses_the_cnt():
+    """C 281: for ENGRAVE / MARK / ENGR_BLOOD the effective cnt is
+    ``rn2(1 + 50 // (cnt + 1)) ? 0 : 1`` -- a cnt of 5 spends one
+    rn2(11) draw; a non-zero answer means NO erosion at all."""
+    m = blank_map(W, H)
+    engrave.make_engr_at(m, 5, 5, "scratched", engrave.E_ENGRAVE)
+    engrave.wipe_engr_at(m, 5, 5, 5, SeqRng(3))  # rn2(11) == 3 -> cnt 0
+    assert m.tile_at((5, 5)).engr.text == "scratched"
+    engrave.wipe_engr_at(m, 5, 5, 5, SeqRng(0, 0, 0))  # cnt 1, degrade 's' -> '?'
+    assert m.tile_at((5, 5)).engr.text == "?cratched"
+
+
+def test_wipeout_text_rubout_substitutes():
+    """C 155-172: with use_rubout != 0 the character is replaced by a
+    random character of the matching rubout's wipeto (``E`` -> one of
+    ``|FL[_``; the rn2(len(wipeto)) draw picks it), and with
+    use_rubout == 0 it becomes ``?``."""
+    assert engrave.wipeout_text("E", 1, SeqRng(0, 1, 1)) == "F"
+    assert engrave.wipeout_text("E", 1, SeqRng(0, 0)) == "?"
+    # an unmatched character with use_rubout still falls to '?'
+    assert engrave.wipeout_text("S", 1, SeqRng(0, 2)) == "?"
+    # spaces are skipped and the pass is spent (no degradation)
+    assert engrave.wipeout_text("a b", 1, SeqRng(1, 0)) == "a b"
+    # unreadable punctuation becomes a space, then the trailing trim
+    assert engrave.wipeout_text("ab.", 1, SeqRng(2, 0)) == "ab"
+
+
+def test_wipe_engr_at_out_of_bounds_is_a_noop():
+    m = blank_map(W, H)
+    engrave.wipe_engr_at(m, W, 0, 3, SeqRng())
     assert m.tile_at((W - 1, 0)).engr is None
