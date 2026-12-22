@@ -5,6 +5,79 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 227: the `mspeed` consumer + the `nomul` home -- the review's Steps 1-3
+
+**What landed:**
+
+- `core/monmove.py` `mcalcmove`: C's `mspeed` arms (mon.c 1138-1146)
+  are live -- MSLOW loses 1/3 of the base speed below NORMAL_SPEED
+  (`(2*m + 1)//3`) and 2/3 above (`4 + m//3`), MFAST adds a third
+  (`(4*m + 2)//3`), and the adjustment lands BEFORE the `m_moving`
+  rounding, as in C.  `Monster.mspeed` (written by
+  `worn.mon_adjust_speed` since Wave 221, read by nothing) now changes
+  how far a monster walks: the state has its consumer.
+- `core/hack.py` (NEW): the `hack.c` home -- `nomul_zero(world)`, C's
+  `nomul(0)` (hack.c 4161-4173).  `core.mcastu._nomul_zero` was a
+  private helper and mthrowu / ball / zap / teleport / minion each
+  carried a `movement-multipliers` row waiting for the same machinery
+  (ARCHITECTURE item 9, one home per C function).  C's GUARD is
+  modelled -- `if (gm.multi < nval) return;` reads the port's three
+  `gm.multi < 0` stand-ins (asleep / fainted / paralysed, the step's
+  `was_asleep` trio), so a `nomul(0)` does NOT wake a sleeping hero;
+  the two Wave-222 pins that had it wake one are re-grounded to C.
+- wired at every `nomul(0)` site: `mthrowu` breamm (1127), spitmm
+  (1058), `m_throw`'s hero branch (688-689 -- the row had mis-cited
+  it as 642-643), thrwmu (1263); `ball.drag_ball`'s refusal (779 --
+  the row said 784-785); `zap._buzz_hero` (4972 and 5005);
+  `teleport.teleds` (539).  `spitmm` also gained the pet-hunger arm
+  its docstring had claimed since Wave 94 (C 1060-1068: the
+  `EdogEvent` -5).
+- the Wave-221/222 sweep debt: `traps.minstapetrify` calls
+  `mon_adjust_speed(mon, -3)` (trap.c 3872-3874) and speaks the
+  Monnam-framed stone line; `monmove.searches_for_item` gained the
+  invisibility / speed arms (muse.c 2721-2725); `minion.demon_talk`
+  the `is_dprince && minvis` reveal (minion.c 287-296);
+  `zap._buzz_hero`'s docstring no longer claims flashburn is unported.
+- the pythonic pass: `worn.mon_adjust_speed`'s if/elif switch is a
+  `match`; `mcastu.mcast_spell`, `spell_would_be_useless` and
+  `castmu`'s adtyp switch are `match` too (dotted `MCastSpell.*` /
+  `DmgType.*` value patterns -- a bare name would be a capture
+  pattern); C's `mspeed + oldspeed == MFAST + MSLOW` is the set test
+  `{mspeed, oldspeed} == {MSLOW, MFAST}`; `mon_adjust_speed`'s dead
+  `obj` parameter and `flashburn`'s `via_lightning` default are gone;
+  `mon_set_minvis`'s `cursed_potion` is keyword-only; the untyped
+  mcastu generator helpers carry their `Generator[...]` annotations.
+- the message bug: `mon_adjust_speed` framed its lines with a bare
+  `mon.name` where C prints `Monnam(mon)` ("The goblin is slowing
+  down.", worn.c 552).  `worn._monnam` (the steed shape) frames them
+  now, the `minstapetrify` stone line too; the fixtures' PascalCase
+  names had hidden it, and the pins now assert the whole sentence
+  against a lowercase (monname-shaped) name.
+- the event-order fix: `mcast_paralyze` yields `monstunseesu`
+  (SeenResEvent) BEFORE the nomul stand-in (C 762 then 764).
+
+**Ledger:** 1793 -> **1776 rows, 427 -> 425 tokens** (17 rows closed;
+`mspeed` and `minvis+mspeed` retired to LANDED_SYSTEMS in the same
+commit).  `movement-multipliers` keeps ONE row: hack.c 2984-2987's
+`nomul(-2)` ball-drag delay, which needs the `gm.multi` counter the
+port has not got.
+
+**Tests:** 14 new pins (`tests/test_hack.py`: 4 -- the occupation stop,
+the sleeping guard, the fainted / stunned guard, the bare wake intent;
+`tests/test_mhitm.py`: 3 mcalcmove speed arms; `tests/test_monmove.py`:
+2 searches_for_item arms; `tests/test_minion.py`: 2 demon_talk minvis
+pins; `tests/test_traps.py`: the minstapetrify slowing-down line;
+`tests/test_mthrowu.py`: the spitmm pet-hunger + nomul pin;
+`tests/test_mcastu.py`: the castmu nomul stops an occupation) + 2
+re-grounded (the Wave-222 "wakes a sleeping hero" pair -> the C
+guard).
+
+**Verification:** whole suite **4736 passed, 64 skipped**; mypy /
+flake8 / black clean.  Five mutation checks, all caught (the MSLOW arm
+dropped; the `nomul_zero` guard dropped; `searches_for_item`'s
+`mspeed != MFAST` arm dropped; `minstapetrify`'s `mon_adjust_speed`
+dropped; `demon_talk`'s minvis arm dropped).
+
 ## Wave 226: the minvis rows Wave 221 unblocked -- the `invisibility` sweep
 
 **What landed:**

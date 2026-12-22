@@ -65,14 +65,13 @@ functions of PLAN-THROW.md §1.2 name their owning waves):
   ``!mspec_used and rn2(3)`` -> ``BZ_VALID_ADTYP`` -> the "X breathes
   <name>!" line (``canseemon``-gated in C; the module's no-vision-
   gating rule speaks it) -> ``dobuzz(bz_m_breath(...), mattk.damn,
-  ...)`` -> ``nomul(0)`` (named skip) -> ``mspec_used = 8 +
-  rn2(18)``, ``+rnd(20)`` for sleep breath at the hero (C 1131-1134's
-  ``!utarget`` arm short-circuits: a monster-target breath spends NO
-  cooldown draw and sets no cooldown); the pet-hunger arm (1138-1144)
-  is the Wave-94 arm (SKIP_AUDIT §1 #4, now landed) and the
-  ``impossible`` arm (1145) is unreachable (every ``Attack`` the table
-  holds passes ``BZ_VALID_ADTYP``);
-  SKIP: mthrowu.c 1127 — needs movement-multipliers — ``nomul(0)`` after the beam (pyhack has no movement multipliers);
+  ...)`` -> ``nomul(0)`` (``core.hack.nomul_zero``, Wave 227) ->
+  ``mspec_used = 8 + rn2(18)``, ``+rnd(20)`` for sleep breath at the
+  hero (C 1131-1134's ``!utarget`` arm short-circuits: a
+  monster-target breath spends NO cooldown draw and sets no cooldown);
+  the pet-hunger arm (1138-1144) is the Wave-94 arm (SKIP_AUDIT §1 #4,
+  now landed) and the ``impossible`` arm (1145) is unreachable (every
+  ``Attack`` the table holds passes ``BZ_VALID_ADTYP``);
 - ``select_rwep`` (weapon.c 533-676) and ``mon_wield_item``
   (weapon.c 801-934): the two fill-ins of core.weapon's stubs, here
   because their only callers are in this file (PLAN-THROW.md §3.10);
@@ -196,6 +195,7 @@ from .events import (
     StatusEvent,
     WieldEvent,
 )
+from .hack import nomul_zero
 from .hacklib import dist2, distmin, is_blind, sgn
 from .hacklib_inflection import an, makeplural
 from .rules import is_polymorphed  # C: Upolyd (the computed form-row read)
@@ -687,13 +687,12 @@ def spitmm(
     line (1052, the module's vision divergence: always spoken), the
     ``m_throw`` (1055-1056: C's ``sgn(gt.tbx/tby)`` is the
     ``sgn(hero - mon)`` one-liner of the ``thrwmu`` call site),
-    C's ``nomul(0)`` and the
-    pet-hunger arm (1058-1068 -- LANDED in Wave 94: Monster.mtame
-    and the edog hungrytime are live since Waves 68 / 78; see
-    reports/SKIP_AUDIT.md).
+    C's ``nomul(0)`` (1058 -- ``core.hack.nomul_zero``, Wave 227) and
+    the pet-hunger arm (1060-1068 -- ``mtame`` / ``edog().hungrytime``
+    landed in Waves 68 / 78; the ``-5`` rides the ``EdogEvent`` intent
+    exactly as ``breamm``'s ``-10`` does).
     SKIP: mthrowu.c 1019-1030 — needs cancellation — the cancelled-attack dry rattle (no ``mcan`` state on the spit path; C's Deaf / canspotmon gates are the module's vision divergence)
     SKIP: mthrowu.c 1051-1052 — needs vision — the ``canseemon`` gate of the "spits venom!" line (always spoken)
-    SKIP: mthrowu.c 1058 — needs movement-multipliers — ``nomul(0)`` (no movement multipliers)
     """
     # C 1033: ``utarget = (mtarg == &youmonst)`` -- the port reads the
     # None-ness through ``tgt`` so mypy narrows (the breamm pattern)
@@ -727,13 +726,27 @@ def spitmm(
             otmp,
             rng=rng,
         )
+        # C 1058: nomul(0) -- the spit cancels the hero's multi-turn
+        # action (core.hack.nomul_zero: the wake + the occupation stop)
+        yield nomul_zero(world)
+        # C 1060-1068: "If this is a pet, it'll get hungry. Minions and
+        # spell beings won't hunger" -- the -5 the breamm arm's -10
+        # twin; C's gate is `> 1` (a starving pet is left alone) and
+        # the isminion half is the port's always-false (no minion state).
+        from .dogmove import edog, has_edog  # local: dogmove imports mthrowu
+
+        if mon.mtame and has_edog(mon) and edog(mon).hungrytime > 1:
+            yield [
+                EdogEvent(
+                    target=mon.id, field="hungrytime", value=edog(mon).hungrytime - 5
+                )
+            ]
         return
     # C 1071-1074: the miss -- the venom is freed (it was never in a
     # pack: mksobj registered it, delobj unregisters it).  The venom
     # item's creation / deletion is the arm's one REGISTRY write (the
     # module docstring's item-movement channel; named, not eventified).
     invent.delobj(world, otmp.id)
-    # SKIP: mthrowu.c 1058 — needs movement-multipliers — nomul(0) after the flight (no movement multipliers)
     return
 
 
@@ -903,7 +916,9 @@ def breamm(
             rng,
             mon.id,
         )
-        # SKIP: mthrowu.c 1127 — needs movement-multipliers — nomul(0) (no movement multipliers).
+        # C 1127: nomul(0) -- the breath cancels the hero's multi-turn
+        # action (core.hack.nomul_zero: the wake + the occupation stop)
+        yield nomul_zero(world)
         # C 1131-1134: the cooldown -- the ``!utarget`` arm
         # SHORT-CIRCUITS: a monster-target breath spends no draw and
         # sets no cooldown (C's "cunning: don't breathe if the target
@@ -1225,7 +1240,6 @@ def m_throw(
     the flight itself is shared with every other missile.
 
     SKIP: mthrowu.c 620-621 — needs vision — the ``clear_dknown`` head (no dknown state to clear)
-    SKIP: mthrowu.c 642-643 — needs movement-multipliers — the ``gm.multi`` ``nomul(0)`` (no movement multipliers)
     SKIP: mthrowu.c 689-693 — needs poly — the GEM_CLASS ``ucatchgem`` arm (the hero cannot catch; the unicorn polyform gate)
     SKIP: mthrowu.c 695-696 — needs hero-catch — the ``u_catch_thrown_obj`` arm (the hero cannot catch, §5.9)
     SKIP: mthrowu.c 698-701 — needs potions — the POTION_CLASS ``potionhit`` arm (a potion lands intact)
@@ -1351,6 +1365,13 @@ def m_throw(
                 break
         if occupant is not None and occupant.is_hero:
             # C 687-795: the hero branch
+            # C 688-689: `if (gm.multi) nomul(0);` -- the missile
+            # interrupts the hero's multi-turn action.  The port's
+            # multi-turn action IS the occupation, so C's gm.multi gate
+            # reads `world.occupation is not None` (the same gate the
+            # 786 stop_occupation below takes).
+            if world.occupation is not None:
+                yield nomul_zero(world)
             otyp = int(flyer.otyp)
             if otyp in (int(O.EGG), int(O.CREAM_PIE), int(O.BLINDING_VENOM)):
                 # C 704-717: the egg / pie / blinding-venom arm --
@@ -1758,7 +1779,6 @@ def thrwmu(
         return
     mwep = mon_wielded(world, mon)  # C 1261: re-read (the wield may
     # have changed hands above)
-    # SKIP: mthrowu.c 1263 — needs movement-multipliers — the closing nomul(0) (no movement multipliers)
     yield from monshoot(
         world,
         mon,
@@ -1768,6 +1788,9 @@ def thrwmu(
         sgn(hero.pos[1] - mon.pos[1]),
         rng,
     )
+    # C 1263: the closing nomul(0) -- the shot cancels the hero's
+    # multi-turn action (core.hack.nomul_zero)
+    yield nomul_zero(world)
     return
 
 

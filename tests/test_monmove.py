@@ -234,6 +234,42 @@ def test_searches_for_item_scroll_arm():
     assert monmove.searches_for_item(orc, plain) is False
 
 
+def test_searches_for_item_wants_invisibility_only_while_visible():
+    """C 2721-2723 (Wave 227): an invisibility source is wanted only
+    while the monster is visible (no ``minvis``, no blocked
+    invisibility) and has no gaze attack to give the trick away -- the
+    Archon (AT_GAZE, AD_BLND) refuses it."""
+    w = _world()
+    orc = _mon("orc")
+    wand = _typed(w, 1, int(O.WAN_MAKE_INVISIBLE), (8, 4))
+    potion = _typed(w, 2, int(O.POT_INVISIBILITY), (8, 5))
+    assert monmove.searches_for_item(orc, wand) is True
+    assert monmove.searches_for_item(orc, potion) is True
+    orc.minvis = 1
+    assert monmove.searches_for_item(orc, wand) is False
+    orc.minvis = 0
+    orc.invis_blkd = 1
+    assert monmove.searches_for_item(orc, potion) is False
+    archon = _mon("Archon", pos=(8, 6))
+    assert monmove.searches_for_item(archon, wand) is False
+
+
+def test_searches_for_item_wants_speed_only_until_fast():
+    """C 2724-2725: a speed source is wanted until the monster IS fast
+    (``mspeed != MFAST``); a wearing-boots-fast monster drops both."""
+    from core.monst_defs import MFAST
+
+    w = _world()
+    orc = _mon("orc")
+    wand = _typed(w, 1, int(O.WAN_SPEED_MONSTER), (8, 4))
+    potion = _typed(w, 2, int(O.POT_SPEED), (8, 5))
+    assert monmove.searches_for_item(orc, wand) is True
+    assert monmove.searches_for_item(orc, potion) is True
+    orc.mspeed = MFAST
+    assert monmove.searches_for_item(orc, wand) is False
+    assert monmove.searches_for_item(orc, potion) is False
+
+
 # ------------------------------------------------------------
 # mpickstuff (C: mon.c 1851-1915)
 # ------------------------------------------------------------

@@ -197,6 +197,14 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # and zap.c 5002-5003), so the token left KNOWN_NEED_TOKENS in
     # the same commit
     "flashburn": "core/zap.py (flashburn) + core/mcastu.py (the lightning arm)",
+    # the monster speed / invisibility state's last rows (Wave 227:
+    # `mcalcmove`'s MSLOW / MFAST arms went live -- mon.c 1138-1146 --
+    # and the two muse.c searches_for_item arms, the WAN_MAKE_INVISIBLE
+    # / POT_INVISIBILITY / WAN_SPEED_MONSTER / POT_SPEED rows, closed
+    # with them).  Both tokens left KNOWN_NEED_TOKENS in the same
+    # commit; `invisibility` still has live rows (the hero-Invis ones).
+    "mspeed": "core/worn.py (mon_adjust_speed) + core/monmove.py (mcalcmove's MSLOW / MFAST arms)",
+    "minvis+mspeed": "core/monmove.py (searches_for_item's invisibility / speed arms) + core/worn.py (mon_set_minvis / mon_adjust_speed)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -243,12 +251,12 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     proto-registry
     orc-vs-elf role
     meateating menu message-gating mfrozen mhitm-ad migration
-    mimic mind-flayer minions mintrap minvis+mspeed mnexto
+    mimic mind-flayer minions mintrap mnexto
     mon-death mon-explodes-typed mon-moving mon-nam mon-state mon-stun
     mondata-big-little
     mon-worn mon-worn-gear monflee monster-blind monster-items monster-ranged
     monster-sight monster-spawn monster-targets move-context move-counter movement-multipliers
-    mpickobj mseenres msg-pacing mspeed multi multi-turn multi-turn-stun
+    mpickobj mseenres msg-pacing multi multi-turn multi-turn-stun
     muse mute new-epri-allocation newgame newsym noise noteleport
     mineralize
     obj-migrating objname occupation occupation-interrupt offmap oid-pricing opoisoned

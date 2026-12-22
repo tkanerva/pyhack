@@ -1254,11 +1254,14 @@ def test_mcast_paralyze_under_antimagic_only_stiffens_briefly():
 # ------------------------------------------------------------
 
 
-def test_castmu_nomul_zero_wakes_a_sleeping_hero():
-    """mcastu.c 207: nomul(0) sets u.usleep = 0 (hack.c 4167) -- a
-    castmu that reaches the fumble gate wakes a sleeping hero (the
-    gm.multi / multi_reason half has no port state).  The fumble roll
-    rn2(100) == 50 misses the 20 threshold, so the fire arm runs."""
+def test_castmu_nomul_zero_leaves_a_sleeping_hero_asleep():
+    """mcastu.c 207 calls nomul(0), and nomul's own guard comes first:
+    hack.c 4163-4164 ``if (gm.multi < nval) return;``.  A SLEEPING
+    hero's multi is negative, so the call returns at once and the sleep
+    survives -- the Wave 222 pin had the cast wake the hero; re-grounded
+    to C in Wave 227 (the port's ``sleeping`` counter is the gm.multi < 0
+    stand-in).  The fumble roll rn2(100) == 50 misses the 20 threshold,
+    so the fire arm still runs."""
     w, mon = _world(dict(m_lev=10))
     w.hero.sleeping = 3
     rng = SeqRng(50, 1, 1, 1, 1, 1, 1)
@@ -1266,7 +1269,35 @@ def test_castmu_nomul_zero_wakes_a_sleeping_hero():
         w, mcastu.castmu(w, mon, Attack(AT_MAGC, AD_FIRE, 0, 0), True, True, rng), rng
     )
     assert result == 1
-    assert w.hero.sleeping == 0
+    assert w.hero.sleeping == 3  # C 4163: gm.multi < 0 -> the nomul returns
+
+
+def test_castmu_nomul_zero_stops_an_awake_heros_occupation():
+    """mcastu.c 207's live half: for an AWAKE hero C's ``end_running
+    (TRUE)`` (hack.c 4171) is the port's ``stop_occupation`` -- the
+    cast's nomul(0) stops a running task ("You stop eating.")."""
+    from core.occupation import OccupationStopped, start_occupation
+
+    w, mon = _world(dict(m_lev=10))
+
+    def eating():
+        try:
+            while True:
+                yield []
+        except OccupationStopped:
+            return [MessageEvent("cleanup")]
+
+    gen = eating()
+    next(gen)  # the protocol's prime point
+    start_occupation(w, gen, "eating")
+    rng = SeqRng(50, 1, 1, 1, 1, 1, 1)
+    result, events = _drive(
+        w, mcastu.castmu(w, mon, Attack(AT_MAGC, AD_FIRE, 0, 0), True, True, rng), rng
+    )
+    assert result == 1
+    assert w.occupation is None
+    texts = [e.text for e in events if isinstance(e, MessageEvent)]
+    assert "cleanup" in texts and "You stop eating." in texts
 
 
 def test_castmu_magm_arm_wipes_the_hero_engraving():
@@ -1371,12 +1402,14 @@ def test_mcast_spell_lightning_half_spell_damage():
     assert w.hero.blind == 1
 
 
-def test_buzzmu_nomul_zero_wakes_a_sleeping_hero():
-    """mcastu.c 1001: nomul(0) before the beam -- a lined-up buzzmu
-    wakes a sleeping hero.  The beam itself is a dobuzz walk from the
-    goblin at (8, 4) west to the hero at (6, 4): the m_lined_up gate
-    and the rn2(3) pass are the first two draws; the rest of the
-    stream is the beam's."""
+def test_buzzmu_nomul_zero_leaves_a_sleeping_hero_asleep():
+    """mcastu.c 1001: nomul(0) before the beam.  C's guard (hack.c
+    4163-4164 ``if (gm.multi < nval) return;``) sees a SLEEPING hero's
+    negative multi and returns at once, so the sleep survives (the Wave
+    222 pin had the cast wake the hero; re-grounded to C, Wave 227).
+    The beam itself is a dobuzz walk from the goblin at (8, 4) west to
+    the hero at (6, 4): the m_lined_up gate and the rn2(3) pass are the
+    first two draws; the rest of the stream is the beam's."""
     from core.mthrowu import m_lined_up
 
     w, mon = _world(dict(m_lev=10))
@@ -1388,7 +1421,7 @@ def test_buzzmu_nomul_zero_wakes_a_sleeping_hero():
         w, mcastu.buzzmu(w, mon, Attack(AT_MAGC, AD_FIRE, 6, 6), rng), rng
     )
     assert result == 1
-    assert w.hero.sleeping == 0
+    assert w.hero.sleeping == 3  # C 4163: gm.multi < 0 -> the nomul returns
     assert any(
         "zaps you with a" in e.text for e in events if isinstance(e, MessageEvent)
     )

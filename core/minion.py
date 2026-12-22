@@ -71,8 +71,6 @@ SKIP: minion.c 241-245 — needs deafness — the !Deaf half of summon_minion's 
 SKIP: minion.c 242 — needs role — align_gname (the role god names; no role system)
 SKIP: minion.c 246 — needs setvoice — SetVoice(mon, 0, 80, 0) (no voice library)
 SKIP: minion.c 265-274 — needs artifacts — the u_wield_art(ART_EXCALIBUR | ART_DEMONBANE) angry arm of demon_talk
-SKIP: minion.c 280-283 — needs movement-multipliers — the nomul(0) / unmul head of demon_talk (no movement multipliers)
-SKIP: minion.c 287-296 — needs invisibility — the is_dprince && minvis "appears before you" arm (no minvis field)
 SKIP: minion.c 298-303 — needs deafness — the !Deaf / Deaf pair of the "Good hunting" lines (the port always speaks)
 SKIP: minion.c 324-326 — needs deafness — the Deaf disjunct of the mon_has_amulet demand raise
 SKIP: minion.c 328-332 — needs deafness — the Deaf alternative of the "demands N gold" line (always spoken)
@@ -244,6 +242,15 @@ def _canspotmon(world: "World", mon: "Monster") -> bool:
     """C: canspotmon(mon) -- the monster is on the current level and the
     hero can see it (the core.tame._canspotmon stand-in)."""
     return mon.lev == world.lev and _canseemon(world, mon)
+
+
+def _hero_sees_invisible(world: "World") -> bool:
+    """C: the hero's ``See_invisible`` -- the Prop.SEE_INVIS intrinsic
+    (the mcastu HIDE-gate reading of an invisible monster)."""
+    from .objects_defs import Prop
+    from .props import has_property
+
+    return has_property(world, world.hero, Prop.SEE_INVIS)
 
 
 def _wield_art(world: "World", which: int) -> bool:
@@ -791,17 +798,32 @@ def demon_talk(
         newsym(world, mon.pos)
         return False, events
 
-    # C 276-284: wake a fainted hero, stop an occupation, cancel multi
+    # C 276-284: wake a fainted hero, stop an occupation, cancel multi.
+    # The `if (gm.multi > 0) { nomul(0); unmul(NULL); }` pair has no
+    # port state (the port carries no gm.multi counter): gm.multi is
+    # always 0, so the C arm is dead and the live half is C's own
+    # stop_occupation() at 279 (a documented divergence, not a ledger
+    # row -- the Wave 222 _nomul_zero reading).
     if is_fainted(hero):
         you(hero).fainted = 0  # C: reset_faint()
     else:
         from .occupation import stop_occupation
 
         events += stop_occupation(world)
-        # (ledger row) minion.c 280-283 — needs movement-multipliers — the nomul(0) / unmul head (no movement multipliers)
 
-    # C 287-296: a hidden demon prince reveals itself
-    # (ledger row) minion.c 287-296 — needs invisibility — the is_dprince && minvis "appears before you" arm (no minvis field)
+    # C 287-296: a hidden demon prince shows itself (Wave 227: the
+    # minvis state is live).  C's `wasunseen = !canspotmon(mtmp)` reads
+    # through the port's vision model: an invisible monster is spotted
+    # only with the hero's SEE_INVIS (the mcastu HIDE-gate reading).
+    if mon.mdata is not None and is_dprince(mon.mdata) and mon.minvis:
+        from .makemon import STRAT_APPEARMSG
+
+        wasunseen = not (_canspotmon(world, mon) and _hero_sees_invisible(world))
+        mon.minvis = mon.perminvis = 0
+        if wasunseen and _canspotmon(world, mon):
+            events.append(MessageEvent(f"{_amonnam(mon)} appears before you."))
+            mon.mstrategy &= ~STRAT_APPEARMSG
+        newsym(world, mon.pos)
 
     # C 297-307: a demon hero is left alone (they don't blackmail their own)
     if hero.mdata is not None and hero.mdata.mlet == S_DEMON:

@@ -596,3 +596,31 @@ def test_magical_trap_magic_resistor_takes_no_damage():
     # the adjacent hero took the blast and rehumanized (decision 6).
     assert w.hero.alive and w.hero.hp == 1
     assert "trap_0" not in w.traps
+
+
+# ------------------------------------------------------------
+# minstapetrify (C: trap.c 3861-3883, the ohitmon caller's arm)
+# ------------------------------------------------------------
+
+
+def test_minstapetrify_drops_intrinsic_speed_and_says_so():
+    """C 3872-3874 (Wave 227): minstapetrify calls
+    ``mon_adjust_speed(mon, -3)`` -- the petrify arm of worn.c: an
+    intrinsically fast monster drops to normal speed and the hero sees
+    "<Monnam> is slowing down." BEFORE the stone line (C 3876-3877).
+    Both lines are Monnam-framed ("The goblin ..."), C's own shape."""
+    from core.traps import minstapetrify
+    from core.vision import vision_recalc
+
+    mon = make_monster("goblin", pos=(8, 4), lev=1, name="goblin")
+    mon.mdata = _row("goblin")
+    mon.mnum = mon.mdata.pmidx
+    mon.permspeed = mon.mspeed = 2  # MFAST
+    w = make_world(hero=make_hero(pos=(6, 4)), monsters=[mon])
+    vision_recalc(w)
+    w.map.viz_clear = [[True] * w.map.width for _ in range(w.map.height)]
+
+    events = next(minstapetrify(w, mon, True, SeqRng()))
+    msgs = [e.text for e in events if isinstance(e, MessageEvent)]
+    assert msgs == ["The goblin is slowing down.", "The goblin turns to stone."]
+    assert (mon.permspeed, mon.mspeed) == (0, 0)

@@ -779,6 +779,37 @@ def test_spitmm_acid_venom_damages_and_the_miss_gate_frees_it():
     assert w.hero.hp == 100 - 5
 
 
+def test_spitmm_hit_hungers_a_tame_spitter_and_runs_its_nomul():
+    """C 1058-1068 (Wave 227): after a landed spit the monster's
+    ``nomul(0)`` runs (``core.hack.nomul_zero``: the hero's occupation
+    stops -- C's ``end_running(TRUE)``) and a TAME spitter's edog
+    hungrytime drops by 5 (the ``> 1`` gate leaves a starving pet alone
+    -- the breamm arm's -10 twin, C 1066)."""
+    from core.occupation import OccupationStopped, start_occupation
+
+    def eating():
+        try:
+            while True:
+                yield []
+        except OccupationStopped:
+            return [MessageEvent("cleanup")]
+
+    w = make_world(hero=make_hero(pos=(6, 4), hp=100))
+    naga = _spitter(pos=(10, 4), mtame=1, hungrytime=40)
+    w.actors[naga.id] = naga
+    gen = eating()
+    next(gen)  # the protocol's prime point
+    start_occupation(w, gen, "eating")
+    acid = Attack(AT_SPIT, DmgType.ACID, 0, 0)
+    # the same hit stream as the acid test above: gate 0, dmgval 3 + 2,
+    # thitu rnd(20) 5 -- the nomul and the EdogEvent are draw-free
+    rng = SeqRng(0, 3, 2, 5)
+    ev = _drive(w, rng, spitmm(w, naga, acid, rng))
+    assert naga.edog is not None and naga.edog.hungrytime == 35
+    assert w.occupation is None
+    assert "You stop eating." in texts(ev)
+
+
 def test_the_spit_gate_is_a_draw_and_the_line_is_cleared():
     """C: spitmm's m_lined_up (1032): no line, no spit, and NO draw
     (the gate die is only spent once the line is clear -- the empty

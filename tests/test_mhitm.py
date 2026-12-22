@@ -723,6 +723,57 @@ def test_mcalcmove_speed_twelve_is_already_a_multiple():
     assert monmove.mcalcmove(displacer, SeqRng(11)) == 12
 
 
+def test_mcalcmove_mslow_scales_the_base_speed():
+    """C 1138-1144 (Wave 227): a slowed monster loses 1/3 of its speed
+    below NORMAL_SPEED ((2*m + 1) // 3) and 2/3 above (4 + m // 3).
+    ``m_moving=False`` reads the arm alone (no rounding draw)."""
+    from core.monst_defs import MSLOW
+
+    w = _world(monsters=[_mon("goblin", pos=(8, 4))])
+    goblin = w.actors["goblin_0"]
+    assert goblin.mdata.mmove == 6
+    goblin.mspeed = MSLOW
+    assert monmove.mcalcmove(goblin, SeqRng(), m_moving=False) == 4  # (2*6+1)//3
+    w2 = _world(monsters=[_mon("displacer beast", pos=(8, 4))])
+    beast = w2.actors["displacer_beast_0"]
+    assert beast.mdata.mmove == 12
+    beast.mspeed = MSLOW
+    assert monmove.mcalcmove(beast, SeqRng(), m_moving=False) == 8  # 4 + 12//3
+
+
+def test_mcalcmove_mfast_adds_a_third():
+    """C 1145-1146: a hasted monster earns (4*m + 2) // 3 -- the +2 is
+    what keeps a speed-1 monster's haste from being a no-op."""
+    from core.monst_defs import MFAST
+
+    w = _world(monsters=[_mon("goblin", pos=(8, 4))])
+    goblin = w.actors["goblin_0"]
+    goblin.mspeed = MFAST
+    assert monmove.mcalcmove(goblin, SeqRng(), m_moving=False) == 8  # (4*6+2)//3
+    w2 = _world(monsters=[_mon("displacer beast", pos=(8, 4))])
+    beast = w2.actors["displacer_beast_0"]
+    beast.mspeed = MFAST
+    assert monmove.mcalcmove(beast, SeqRng(), m_moving=False) == 16  # (4*12+2)//3
+
+
+def test_mcalcmove_mspeed_lands_before_the_rounding():
+    """C's ORDER: the mspeed arm (1138-1146) runs BEFORE the m_moving
+    rounding (1155-1166).  The hasted goblin's 8 is then rounded to a
+    multiple of NORMAL_SPEED -- 8 % 12 == 8, so a rn2(12) below 8 rounds
+    it UP to 12 and the rest leave the bare 0."""
+    from core.monst_defs import MFAST
+
+    w = _world(monsters=[_mon("goblin", pos=(8, 4))])
+    goblin = w.actors["goblin_0"]
+    goblin.mspeed = MFAST
+    assert monmove.mcalcmove(goblin, SeqRng(7)) == 12  # 7 < 8: up
+    assert monmove.mcalcmove(goblin, SeqRng(8)) == 0  # 8 >= 8: down
+    # the un-hasted goblin's 6 rounds on the 6 threshold (the Wave-63 pin)
+    goblin.mspeed = 0
+    assert monmove.mcalcmove(goblin, SeqRng(5)) == 12
+    assert monmove.mcalcmove(goblin, SeqRng(6)) == 0
+
+
 def test_refill_movement_stocks_and_skips_the_hero_and_flat_monsters():
     """C allmain.c 231-235: every fmon monster earns one ration per
     round; C's fmon NEVER holds the player, and the port's flat-stat

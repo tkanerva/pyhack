@@ -594,7 +594,19 @@ def test_the_ledger_size_is_pinned():
     # gate): 1797 - 4 = 1793 rows, tokens UNCHANGED at 427 (the
     # `invisibility` token still has eight rows: the hero-Invis ones
     # and the mcastu message arms).
-    assert len(skips) == 1793 and len(tokens) == 427 and bad == [], facts
+    # Wave 227 (the mspeed wiring + the nomul home: mcalcmove's MSLOW /
+    # MFAST arms, searches_for_item's invisibility / speed arms,
+    # minstapetrify's mon_adjust_speed(-3), demon_talk's minvis arm,
+    # core.hack.nomul_zero wired at every nomul(0) site): SEVENTEEN
+    # rows CLOSED -- monmove (mon.c 1138-1146, muse.c 2721-2725 x2),
+    # traps (trap.c 3874), minion (minion.c 280-283, 287-296), mthrowu
+    # (1058 x2, 1127 x2, 642-643, 1263), ball (784-785), zap (4972,
+    # 5004), teleport (539) and the mcastu.c 764-766 divergence:
+    # 1793 - 17 = 1776 rows, tokens 427 - 2 = 425 (`mspeed` and
+    # `minvis+mspeed` retired to LANDED_SYSTEMS in the same commit;
+    # `movement-multipliers` keeps ONE row -- hack.c 2984-2987's
+    # nomul(-2), which needs the gm.multi counter the port has not got).
+    assert len(skips) == 1776 and len(tokens) == 425 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

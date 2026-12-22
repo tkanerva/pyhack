@@ -1218,6 +1218,10 @@ def _typed_mon(**kw):
     from core.monst import MONS, PM_GOBLIN
 
     mon = make_monster(kind="goblin", pos=(8, 4), lev=1)
+    # a real makemon monster's name is monname(ptr) -- lowercase; the
+    # conftest fixture capitalises it, which would hide a missing
+    # Monnam article in a message pin (Wave 227's review finding)
+    mon.name = "goblin"
     mon.mdata = MONS[PM_GOBLIN]
     mon.mnum = PM_GOBLIN
     for key, value in kw.items():
@@ -1238,7 +1242,7 @@ def test_mon_set_minvis_makes_the_monster_permanently_invisible():
     from core.worn import mon_set_minvis
 
     mon = _typed_mon()
-    mon_set_minvis(mon, False)
+    mon_set_minvis(mon, cursed_potion=False)
     assert mon.perminvis == 1 and mon.minvis == 1
 
 
@@ -1246,7 +1250,7 @@ def test_mon_set_minvis_cursed_potion_restores_visibility():
     from core.worn import mon_set_minvis
 
     mon = _typed_mon(perminvis=1, minvis=1)
-    mon_set_minvis(mon, True)
+    mon_set_minvis(mon, cursed_potion=True)
     assert mon.perminvis == 0 and mon.minvis == 0
 
 
@@ -1254,7 +1258,7 @@ def test_mon_set_minvis_leaves_minvis_when_blocked():
     from core.worn import mon_set_minvis
 
     mon = _typed_mon(invis_blkd=1)
-    mon_set_minvis(mon, False)
+    mon_set_minvis(mon, cursed_potion=False)
     assert mon.perminvis == 1 and mon.minvis == 0
 
 
@@ -1263,9 +1267,9 @@ def test_mon_adjust_speed_haste_steps_up_and_says_so():
 
     mon = _typed_mon()
     w = _sighted_world(mon)
-    events = mon_adjust_speed(w, mon, 1, None)
+    events = mon_adjust_speed(w, mon, 1)
     assert (mon.permspeed, mon.mspeed) == (MFAST, MFAST)
-    assert events and "moving faster" in events[0].text
+    assert [e.text for e in events] == ["The goblin is suddenly moving faster."]
 
 
 def test_mon_adjust_speed_from_slow_only_reaches_normal_speed():
@@ -1273,7 +1277,7 @@ def test_mon_adjust_speed_from_slow_only_reaches_normal_speed():
 
     mon = _typed_mon(permspeed=1, mspeed=1)
     w = _sighted_world(mon)
-    mon_adjust_speed(w, mon, 1, None)
+    mon_adjust_speed(w, mon, 1)
     assert (mon.permspeed, mon.mspeed) == (0, 0)
 
 
@@ -1282,9 +1286,9 @@ def test_mon_adjust_speed_slow_steps_down_and_says_so():
 
     mon = _typed_mon(permspeed=2, mspeed=2)
     w = _sighted_world(mon)
-    events = mon_adjust_speed(w, mon, -1, None)
+    events = mon_adjust_speed(w, mon, -1)
     assert (mon.permspeed, mon.mspeed) == (0, 0)
-    assert events and "moving slower" in events[0].text
+    assert [e.text for e in events] == ["The goblin seems to be moving slower."]
 
 
 def test_mon_adjust_speed_two_step_jump_says_much():
@@ -1296,9 +1300,9 @@ def test_mon_adjust_speed_two_step_jump_says_much():
     mon = _typed_mon(permspeed=1, mspeed=1)
     mon.inventory.append(_item(ObjType.SPEED_BOOTS, owornmask=W_ARMS))
     w = _sighted_world(mon)
-    events = mon_adjust_speed(w, mon, 1, None)
+    events = mon_adjust_speed(w, mon, 1)
     assert (mon.permspeed, mon.mspeed) == (0, MFAST)
-    assert events and "moving much faster" in events[0].text
+    assert [e.text for e in events] == ["The goblin is suddenly moving much faster."]
 
 
 def test_mon_adjust_speed_is_silent_when_the_change_is_unseen():
@@ -1306,7 +1310,7 @@ def test_mon_adjust_speed_is_silent_when_the_change_is_unseen():
 
     mon = _typed_mon()
     w = make_world(hero=make_hero(pos=(6, 4)), monsters=[mon])
-    events = mon_adjust_speed(w, mon, 1, None)
+    events = mon_adjust_speed(w, mon, 1)
     assert events == []
     assert (mon.permspeed, mon.mspeed) == (2, 2)
 
@@ -1316,7 +1320,7 @@ def test_mon_adjust_speed_is_silent_when_asleep():
 
     mon = _typed_mon(sleeping=3)
     w = _sighted_world(mon)
-    events = mon_adjust_speed(w, mon, 1, None)
+    events = mon_adjust_speed(w, mon, 1)
     assert events == []
     assert (mon.permspeed, mon.mspeed) == (2, 2)
 
@@ -1328,7 +1332,7 @@ def test_mon_adjust_speed_worn_speed_boots_force_fast():
     boots = _item(ObjType.SPEED_BOOTS, owornmask=W_ARMS)
     mon.inventory.append(boots)
     w = _sighted_world(mon)
-    mon_adjust_speed(w, mon, 0, None)
+    mon_adjust_speed(w, mon, 0)
     assert mon.permspeed == 0 and mon.mspeed == MFAST
 
 
@@ -1337,9 +1341,9 @@ def test_mon_adjust_speed_petrify_drops_fast_but_keeps_normal():
 
     mon = _typed_mon(permspeed=2, mspeed=2)
     w = _sighted_world(mon)
-    events = mon_adjust_speed(w, mon, -3, None)
+    events = mon_adjust_speed(w, mon, -3)
     assert (mon.permspeed, mon.mspeed) == (0, 0)
-    assert events and "slowing down" in events[0].text
+    assert [e.text for e in events] == ["The goblin is slowing down."]
 
 
 def test_extra_pref_wants_speed_boots_only_when_not_fast():

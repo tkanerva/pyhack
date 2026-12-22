@@ -64,7 +64,8 @@ STUBs / named skips (each with the machinery it waits for):
     (core.mhitm); the return-attack accumulator gate reads
     `Monster.movement`, which `refill_movement` (Wave 63, this module)
     refills once per round -- `mcalcmove` (mon.c 1126-1168) is ported
-    here, the MSLOW/MFAST/steed arms named-skipped.
+    here: the MSLOW/MFAST arms are live since Wave 227 (Monster.mspeed),
+    the steed gallop arm is named-skipped.
   SKIP: monmove.c 1180-1224 — needs monster-ranged — ``m_balks_at_approaching`` as a whole (``ranged_attk_available`` is a STUB in core.mhitu; the monster-wielded-weapon arms -- launcher+ammo / polearm / autoreturn -- are unported; appr -1 / -2 never produced)
   SKIP: monmove.c 1876-1877 — needs leprechauns — the ``leppie_avoidance`` arm (no leprechauns)
   - C's `m_balks_at_approaching` (monmove.c 1180-1224) is named-skipped
@@ -240,7 +241,6 @@ STUBs / named skips (each with the machinery it waits for):
   SKIP: muse.c 2728-2753 — needs monster-items — the unrepresented wand / potion / scroll rows (the port's enums lack those members; the rows are vacuous, never approximated)
   SKIP: muse.c 2778-2779 — needs stoning — the corpse arm's ``cures_stoning`` half (its gloves half IS live at 2776-2777)
   SKIP: muse.c 2754-2786 — needs monster-items — the AMULET / TOOL / TIN / EGG arms of searches_for_item (unported: the port's subset is the wand / potion / scroll / corpse-gloves rows only)
-  SKIP: muse.c 2721-2725 — needs minvis+mspeed — the WAN_MAKE_INVISIBLE / POT_INVISIBILITY / WAN_SPEED_MONSTER / POT_SPEED arms (no ``minvis`` / ``mspeed`` state)
 
 The C globals this port reads differently (documented divergences):
 
@@ -273,6 +273,7 @@ from .makemon import STRAT_WAITMASK  # C: makemon owns the STRAT_* bits
 from .mondata import (
     acidic,
     amorphous,
+    attacktype,
     corpse_eater,
     flesh_petrifies,
     hates_silver,
@@ -306,6 +307,7 @@ from .mondata import (
 )
 from .monst import (
     AT_ENGL,
+    AT_GAZE,
     M1_NOEYES,
     M1_NOHANDS,
     MR,
@@ -354,7 +356,11 @@ from .worn import is_metallic, is_rustprone  # C: worn imports nothing of ours
 # C: permonst.h 80 -- NORMAL_SPEED (the m_move_aggress return-attack
 # accumulator's spend unit, monmove.c 2105-2117); core.monst_defs owns
 # the constant (the experience.py precedent).
-from .monst_defs import NORMAL_SPEED  # noqa: E402  (import-after-use order)
+from .monst_defs import (
+    MFAST,
+    MSLOW,
+    NORMAL_SPEED,
+)  # noqa: E402  (import-after-use order)
 
 # C: the PM_LIZARD corpse exemption of mpickstuff (mon.c 1883) -- the
 # anchor set stops short of it, so the house idiom resolves it from the
@@ -780,14 +786,16 @@ def searches_for_item(mon: Monster, item: Item) -> bool:
     - the corpse arm's gloves half (C 2776-2779); the cures_stoning
       half needs the stoning machinery (named skip).
 
-    The onscary floor gate (C 2711-2715) rides place.onscary's STUB
-    (constantly False) and the invisibility / speed arms read
-    minvis / mspeed, which the port does not carry -- both dead.
-    Wave 101's C verification also found the AMULET / TOOL / TIN / EGG
-    arms (C 2754-2786) unported (representable types, no subset row).
+    The invisibility / speed arms (C 2721-2725) are live since Wave
+    227 (``Monster.minvis`` / ``invis_blkd`` / ``mspeed``): an
+    invisibility source is wanted only while the monster is visible and
+    has no gaze attack, a speed source until it IS fast.  The onscary
+    floor gate (C 2711-2715) rides place.onscary's STUB (constantly
+    False) -- dead.  Wave 101's C verification also found the AMULET /
+    TOOL / TIN / EGG arms (C 2754-2786) unported (representable types,
+    no subset row).
     SKIP: muse.c 2778-2779 — needs stoning — the corpse arm's ``cures_stoning`` half (the gloves half IS live at 2776-2777)
     SKIP: muse.c 2710-2715 — needs elbereth — the onscary floor gate (place.onscary's STUB)
-    SKIP: muse.c 2721-2725 — needs minvis+mspeed — the WAN_MAKE_INVISIBLE / POT_INVISIBILITY / WAN_SPEED_MONSTER / POT_SPEED arms (no ``minvis`` / ``mspeed`` state)
     SKIP: muse.c 2728-2753 — needs monster-items — the unrepresented wand / potion / scroll rows (the port's enums lack those members; vacuous, never approximated)
     SKIP: muse.c 2754-2786 — needs monster-items — the AMULET / TOOL / TIN / EGG arms (unported: the port's subset is the wand / potion / scroll / corpse-gloves rows only)
     """
@@ -802,6 +810,16 @@ def searches_for_item(mon: Monster, item: Item) -> bool:
     if is_animal(ptr) or mindless(ptr) or ptr.pmidx == PM_GHOST:
         return False
 
+    wtname = _wand_name(item)
+    ptname = _potion_name(item)
+    # C 2721-2723: an invisibility source -- wanted only while the
+    # monster is visible and has no gaze attack to give it away on
+    if wtname == "MAKE_INVISIBLE" or ptname == "INVISIBILITY":
+        return not mon.minvis and not mon.invis_blkd and not attacktype(ptr, AT_GAZE)
+    # C 2724-2725: a speed source -- wanted until the monster IS fast
+    if wtname == "SPEED_MONSTER" or ptname == "SPEED":
+        return mon.mspeed != MFAST
+
     oclass = item.oclass
     if oclass == int(ObjClass.WAND):
         # C 2729's `obj->spe <= 0` is the CHARGES test; the port's
@@ -810,7 +828,6 @@ def searches_for_item(mon: Monster, item: Item) -> bool:
         # charged flag is the live reading.
         if item.spe <= 0 and not (row.charged and item.spe == 0):
             return False
-        wtname = _wand_name(item)
         if wtname == "DIGGING":
             return not is_floater(ptr)
         if wtname == "POLYMORPH":
@@ -819,7 +836,6 @@ def searches_for_item(mon: Monster, item: Item) -> bool:
             return True
         return False
     if oclass == int(ObjClass.POTION):
-        ptname = _potion_name(item)
         return ptname in ("HEALING", "CONFUSION", "POLYMORPH")
     if oclass == int(ObjClass.SCROLL):
         stname = _scroll_name(item)
@@ -2567,14 +2583,15 @@ def mcalcmove(mon: Monster, rng, m_moving: bool = True) -> int:
     """C: mcalcmove (src/mon.c 1126-1168) -- the movement points a
     monster earns for one round.
 
-    The MSLOW / MFAST arms (1138-1146: the slow halving -- 1/3 lost
-    below NORMAL_SPEED, 2/3 above -- and the fast +2/3) are named
-    skips: the port carries no per-monster speed modifier (no
-    Monster.mspeed -- C's mspeed is written only by slow-monster / haste
-    monsters, all unported), so every monster reads its base
-    ``mdata.mmove``.  The steed gallop arm (1148-1153) is dead (no
+    The ``mspeed`` arms (1138-1146, Wave 227) are live: a slowed
+    monster loses 1/3 of its speed below NORMAL_SPEED (``(2*m + 1)//3``
+    -- C's ``+1`` keeps a speed-1 slowster walking) and 2/3 above
+    (``4 + m//3``), a hasted one gains 1/3 (``(4*m + 2)//3`` -- C's
+    ``+2`` keeps a speed-1 haste from being a no-op).  ``Monster.mspeed``
+    is what ``core.worn.mon_adjust_speed`` writes (worn.c 487-564) and
+    ``core.worn.extra_pref`` reads, so the state now changes how far a
+    monster walks.  The steed gallop arm (1148-1153) is dead (no
     steeds -- u.usteed is unrepresentable, the standing note).
-    SKIP: mon.c 1138-1146 — needs mspeed — the MSLOW / MFAST speed modifiers (no per-monster ``mspeed`` field)
     SKIP: mon.c 1148-1153 — needs steed — the steed gallop arm (no steeds)
 
     The ``m_moving`` arm (1155-1166) IS ported: the speed is randomly
@@ -2592,9 +2609,15 @@ def mcalcmove(mon: Monster, rng, m_moving: bool = True) -> int:
         # every monster carries a mons[] row, so C always draws)
         return 0
     mmove = mon.mdata.mmove
+    # C 1138-1146: the mspeed adjustments, BEFORE the m_moving rounding
+    if mon.mspeed == MSLOW:
+        # C 1141-1144: the slow arms -- the +1 keeps a speed-1 monster moving
+        mmove = (2 * mmove + 1) // 3 if mmove < NORMAL_SPEED else 4 + mmove // 3
+    elif mon.mspeed == MFAST:
+        # C 1146: the +2 keeps a speed-1 monster's haste from being a no-op
+        mmove = (4 * mmove + 2) // 3
     if m_moving:
-        # C 1162-1165: the random rounding (the MSLOW/MFAST adjustments
-        # would fold in here once the speed modifier lands)
+        # C 1162-1165: the random rounding
         mmove_adj = mmove % NORMAL_SPEED
         mmove -= mmove_adj
         if _rn2(rng, NORMAL_SPEED) < mmove_adj:

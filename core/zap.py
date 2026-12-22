@@ -210,6 +210,7 @@ from .events import (
     TrapDestroyedEvent,
     ZapEvent,
 )
+from .hack import nomul_zero
 from .monst_defs import AD_ACID, AD_BLND, AD_MAGM, AD_SPC2, AT_EXPL
 from .mondata import (
     M_SEEN_ACID,
@@ -1295,7 +1296,7 @@ def zap_over_floor(
     return rangemod
 
 
-def flashburn(world: World, duration: int, via_lightning: bool = True) -> List[Event]:
+def flashburn(world: World, duration: int) -> List[Event]:
     """C: zap.c#flashburn (3074-3094) -- light[ning] causes blindness.
 
     The hero is blinded by ``duration`` turns unless ``resists_blnd``
@@ -1306,8 +1307,8 @@ def flashburn(world: World, duration: int, via_lightning: bool = True) -> List[E
     stand-in, the detect.py reading).  The ``resists_blnd_by_arti``
     (Sunsword) half and its ``!via_lightning`` sparkle arm are a named
     skip: no artifact state exists yet, and every port call site is a
-    lightning one (``via_lightning=True``), so the sparkle arm is dead
-    here anyway.
+    lightning one (C's ``via_lightning`` is TRUE at all of them), so
+    the parameter is not carried -- it returns with the artifact arm.
 
     SKIP: zap.c 3089-3092 — needs artifact — ``resists_blnd_by_arti`` / the ``!via_lightning`` sparkle arm (no artifact state)
 
@@ -1803,17 +1804,19 @@ def _buzz_hero(
       else the lightning tingle (C 4999-5001);
     - the lightning `flashburn(d(nd, 50))` draw (C 5002-5003, taken
       EVEN ON A MISS) and `stop_occupation` (C 5004) stay unconditional
-      at the end of the square; the draw-order rule holds -- the
-      flashburn die is spent even though flashburn itself is not
-      ported.
+      at the end of the square: the die is rolled at C's call site and
+      handed to `zap.flashburn`, which blinds the hero (Wave 222).
 
     SKIP: zap.c 4973-4975 — needs steed — the ``u.usteed`` intercept (the steed takes the hit through ``goto buzzmonst``)
-    SKIP: zap.c 4972 — needs movement-multipliers — the ``nomul(0)`` of the hero square (5005's closing one is the same call)
     SKIP: zap.c 4984-4985 — needs display — the Blind "For some reason you are not affected." reflection line
-    SKIP: zap.c 5004 — needs occupation-interrupt — the ``stop_occupation()`` tail (IS ported: the yield below; C's own line is 5004, the nomul(0) is the 4972 row's other call)
     """
     events: List[Event] = []
     hero = world.hero
+    # C 4972: nomul(0) -- the beam's hero square cancels the hero's
+    # multi-turn action (core.hack.nomul_zero).  C repeats the call at
+    # 5005 after stop_occupation; the port does both, as C's stream
+    # order has them.
+    yield nomul_zero(world)
     hit = not forcemiss and zap_hit(uac(world, hero), 0, rng)
     if hit:
         events.append(MessageEvent(f"The {flash_str(btype, hero, rng)} hits you!"))
@@ -1856,6 +1859,8 @@ def _buzz_hero(
         # at this stream position, as in C
 
         yield stop_occupation(world)
+    # C 5005: the closing nomul(0) of the hero square
+    yield nomul_zero(world)
     return hit, False
 
 

@@ -54,6 +54,7 @@ from __future__ import annotations
 from typing import List, Optional, Tuple
 
 from .events import Event, MessageEvent
+from .hack import nomul_zero
 from .hacklib import distmin, is_blind, is_confused, is_hallucinating, is_stunned
 from .events import TrapDestroyedEvent
 from .place import GP_ALLOW_U, GP_CHECKSCARY, enexto, goodpos
@@ -541,7 +542,9 @@ def teleds(
     from .vision import vision_recalc
 
     vision_recalc(world)
-    # SKIP: teleport.c 539 -- needs movement-multipliers -- teleds' nomul(0)
+    # C 539: nomul(0) -- the teleport cancels the hero's multi-turn
+    # action (core.hack.nomul_zero)
+    events += nomul_zero(world)
     if is_teleport:
         where = "the same" if (nux, nuy) == oldpos else "a different"
         events.append(MessageEvent(f"You materialize in {where} location!"))

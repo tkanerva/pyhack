@@ -13,19 +13,33 @@ still bind.
 
 ## 2. Status
 
+**Wave 227 (the `mspeed` consumer + the `nomul` home -- the review's
+Steps 1-3): LANDED AND VERIFIED.**  `core.monmove.mcalcmove` reads
+`Monster.mspeed` now (mon.c 1138-1146: MSLOW's `(2*m+1)//3` /
+`4 + m//3`, MFAST's `(4*m+2)//3`, the adjustment BEFORE the
+`m_moving` rounding) -- the Wave-221 state has its consumer.
+`core/hack.py` (NEW) is the `hack.c` home: `nomul_zero(world)` (hack.c
+4161-4173), with C's `if (gm.multi < nval) return;` guard read through
+the port's asleep / fainted / paralysed trio; wired at every `nomul(0)`
+site (mthrowu x4, ball, zap x2, teleport; mcastu's two already did it).
+The sweep debt: `minstapetrify` runs `mon_adjust_speed(mon, -3)` +
+the Monnam stone line, `searches_for_item` the invisibility / speed
+arms, `demon_talk` the `is_dprince && minvis` reveal, `_buzz_hero`'s
+docstring is true again.  The pythonic pass: `mon_adjust_speed`,
+`mcast_spell`, `spell_would_be_useless` and `castmu`'s adtyp switch
+are `match` statements; the dead `obj` / `via_lightning` parameters
+are gone; `worn._monnam` frames the speed lines ("The goblin is
+slowing down." -- the review's message bug).  Ledger: **1793 -> 1776
+rows, 427 -> 425 tokens** (`mspeed` + `minvis+mspeed` retired;
+`movement-multipliers` keeps ONE row: hack.c 2984-2987's `nomul(-2)`
+needs the `gm.multi` counter).  Suite **4736 passed, 64 skipped** (14
+new pins + 2 re-grounded to C's guard); mypy / flake8 / black clean;
+five mutation checks all caught.
+
 **Wave 226 (the minvis rows Wave 221 unblocked -- the `invisibility`
-sweep): LANDED AND VERIFIED.**  `des.create_monster`'s `invisible`
-attribute now sets `mon.minvis = mon.perminvis = 1` (sp_lev.c
-2146-2148); `shk.inherits` clears the keeper's minvis at its head
-(shk.c 2615); `mhitm._gazemm`'s gate gained the `magr->minvis &&
-!perceives(mdef->data)` disjunct (mhitm.c 760); `worn._m_dowear_type`'s
-cloak arm the invisible-monster mummy-wrapping gate (worn.c 855-857).
-The two mcastu message rows did NOT close: every C disjunct hinges on
-`mux != ux` / `!u_at(mux, muy)` (the `hero-position-memory` stand-in)
-or `u.uundetected` (`hero-disguise`), so they stay.  Ledger: **1797 ->
-1793 rows, 427 tokens** (4 `invisibility` rows closed; the token keeps
-8).  Suite **4722 passed, 64 skipped** (5 new pins); mypy / flake8 /
-black clean; four mutation checks all caught.
+sweep) is DONE -- its CHANGES.md entry stands** (Ledger 1797 -> 1793
+rows, the `invisibility` token keeps its 8; suite 4722 green; its
+`des` / `shk` / `mhitm` / `worn` arms are live).
 
 **Wave 225 (the Wave-220 review fidelity fix -- `mcastu.nasty`'s
 `msummon(NULL)` + the `trylimit` off-by-one): LANDED AND VERIFIED.**
@@ -189,6 +203,45 @@ are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 227 (the `mspeed` consumer + the `nomul` home) lessons**
+
+- **C's `nomul(0)` has a GUARD: `if (gm.multi < nval) return;`
+  (hack.c 4163-4164).**  For `nval == 0` that is `gm.multi < 0` -- a
+  SLEEPING hero is not woken.  Wave 222's `_nomul_zero` docstring
+  claimed the guard "never fires for nomul(0)" and two of its pins
+  asserted the opposite of C; the port's three `gm.multi < 0`
+  stand-ins are asleep / fainted / paralysed (the step's `was_asleep`
+  trio), so the guard is modelled there and the pins were re-grounded.
+  The sleep-breath pin (test_breathe) was the tripwire that caught it.
+- **`u.usleep` is NOT the sleep duration** (`fall_asleep` sets it to
+  `svm.moves`, timeout.c 972; `unconscious()` reads it beside
+  `gm.multi < 0`).  The port fuses both into `Monster.sleeping`, so
+  `nomul`'s `u.usleep = 0` is a no-op for an awake hero -- a
+  documented divergence, not a ledger row.
+- **A `match` on module-level int constants is a CAPTURE PATTERN**
+  (`case ZT_FIRE:` binds the name).  The mcastu switches match on the
+  enum members (`case MCastSpell.DEATH_TOUCH:` / `case DmgType.FIRE:`)
+  -- dotted value patterns.  The ZT_* #defines stay an if/elif ladder
+  for that reason.
+- **A monster fixture's `name` is PascalCase and hides a missing
+  `Monnam` article.**  The conftest `make_monster(kind=...)` capitalises
+  the name, so a substring pin ("moving faster") passed while the text
+  read "goblin is suddenly moving faster" (C: "The goblin is ...").
+  Set `mon.name = "goblin"` and assert the whole sentence.
+- **A ledger row's C SPAN can be wrong even when its prose is right**:
+  mthrowu's `gm.multi` nomul(0) was cited as 642-643 (that is
+  `gm.mesg_given = 0`); the call is 688-689.  ball's refusal row said
+  784-785 (the is_pool test) for the 779 nomul.  Re-read the span
+  before closing a row.
+- **`movement-multipliers` is really TWO things**: the `nomul(0)`
+  cancel (no `gm.multi` state needed -- wake + occupation stop) and
+  the NEGATIVE multiplier (`nomul(-2)` / `nomul(-dmg)`).  Only the
+  latter needs the counter; the token now keeps exactly one row
+  (hack.c 2984-2987).
+- **`mcalcmove`'s mspeed arm lands BEFORE the `m_moving` rounding**
+  (mon.c 1138-1146 then 1155-1166): a hasted goblin's 8 becomes 0 or
+  12, never 8.  A pin on the raw arm passes `m_moving=False` (draw-free).
 
 **Wave 226 (the minvis rows Wave 221 unblocked) lessons**
 
@@ -822,13 +875,13 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **The suite is GREEN** (Wave 226: **4722 passed, 64 skipped**;
+0. **The suite is GREEN** (Wave 227: **4736 passed, 64 skipped**;
    mypy clean; flake8 clean; black re-checked).  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate --
-   the ledger pin is now **1793 rows / 427 tokens** (Wave 226: 4
-   closed; `item-destruction` stays live through throw.py 275).
+   the ledger pin is now **1776 rows / 425 tokens** (Wave 227: 17
+   closed; `mspeed` + `minvis+mspeed` retired).
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 226's block is the latest), and the queue in §3.
+   lessons (Wave 227's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half;
    the deferred mcastu arms are DONE except the `invisibility`
    message arms (castmu 220-225, cursetxt 70-77) -- which are NOT
@@ -839,11 +892,17 @@ in the signature).
      below) -- the Cleric `bknown` block, the `shk.c` charisma
      arm, the quest graveyard flag, the `dungeon.c` x-prefix
      quest substitution.
-   - **(b) the remaining minvis-adjacent `invisibility` rows** --
-     `worn.c 994-1001` (the "Suddenly you cannot see" tail: needs
-     `sawmon` + `makeknown`), `minion.c 287-296` (demon_talk's
-     `is_dprince && minvis`), the hero-Invis shk / monmove rows.
+   - **(b) the remaining `invisibility` rows** -- `worn.c 994-1001`
+     (the "Suddenly you cannot see" tail: needs `sawmon` +
+     `makeknown`), the hero-Invis shk / monmove rows (Wave 227
+     closed the minion one).
    - **(c) the getpos / botl / u_init follow-ups** (items 4-6).
+   - **(d) the `gm.multi` counter** (the `movement-multipliers`
+     token's LAST row: hack.c 2984-2987's `nomul(-2)` ball-drag
+     delay).  The port reads the negative multiplier as the
+     `stunned` counter today; a real `You.multi` would let the
+     drag delay and `mcast_paralyze`'s `nomul(-dmg)` stop
+     borrowing it.
 3. **The rest of the `roles` sweep is still open** (13 rows; Wave
    214 closed the volley bonus, the lock Rogue bonus and the
    Mines re-roll): `core/invent.py`'s Cleric `bknown` block (8

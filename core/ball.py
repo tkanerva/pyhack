@@ -95,7 +95,6 @@ SKIP: ball.c 173 — needs hiding — unplacebc_core's maybe_unhide_at on the ch
 SKIP: ball.c 387 — needs swallow — set_bc's u.uswallow disjunct (the glyphs are read from the hero's square instead)
 SKIP: ball.c 529 — needs hiding — move_bc's maybe_unhide_at on the chain square
 SKIP: ball.c 533 — needs hiding — move_bc's maybe_unhide_at on the ball square
-SKIP: ball.c 784-785 — needs movement-multipliers — the nomul(0) of the "cannot drag" refusal
 SKIP: ball.c 794-829 — needs hmon — drag_ball's jerk-back arm: the ball's HMON_DRAGGED hit, the in_out_region relocation and the spoteffects tail
 SKIP: ball.c 900-931 — needs utrap-type — drop_ball's trapped-hero pull-out arm (the TT_* switch, set_wounded_legs, reset_utrap, fill_pit)
 SKIP: ball.c 935-946 — needs region — drop_ball's in_out_region gates on the hero's landing square
@@ -110,6 +109,7 @@ from typing import TYPE_CHECKING, List, Optional, Tuple
 from . import display, invent, mkobj, traps, wield, worn
 from .attrib import A_STR, exercise
 from .events import DamageEvent, Event, MessageEvent
+from .hack import nomul_zero
 from .hacklib import dist2, distmin, is_blind
 from .objects_defs import W_ARMH, W_BALL, W_CHAIN, W_QUIVER, W_SWAPWEP, W_WEP, Prop
 from .types import (
@@ -822,7 +822,9 @@ def drag_ball(
     ):
         carry = "carry all that and also " if hero.inventory else ""
         events.append(MessageEvent(f"You cannot {carry}drag the heavy iron ball."))
-        # C: nomul(0) -- ledger row (movement-multipliers)
+        # C 779: nomul(0) -- the refusal cancels the hero's multi-turn
+        # action (core.hack.nomul_zero)
+        events += nomul_zero(world)
         return events, DragResult(False, control, ballpos, chainpos, cause_delay)
 
     trap = traps.t_at(world, chainpos)

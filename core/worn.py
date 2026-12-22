@@ -558,11 +558,13 @@ def extra_pref(mon: Monster, item) -> int:
 # ------------------------------------------------------------
 
 
-def mon_set_minvis(mon: Monster, cursed_potion: bool) -> None:
+def mon_set_minvis(mon: Monster, *, cursed_potion: bool) -> None:
     """C: worn.c#mon_set_minvis (473-485) -- set the monster's
     permanent invisibility from a cursed / uncursed potion (the
     ``cursed_potion`` flag is C's parameter: a cursed potion of
-    invisibility makes the drinker visible again).
+    invisibility makes the drinker visible again).  Keyword-only: the
+    boolean is a double negative read aloud otherwise
+    (``mon_set_minvis(mon, cursed_potion=True)``).
 
     ``perminvis = !cursed_potion`` and, when invisibility is not
     blocked, ``minvis = perminvis``.  C's ``newsym()`` / ``see_wsegs()``
@@ -584,55 +586,60 @@ def _wears_speed_boots(mon: Monster) -> bool:
     return False
 
 
-def mon_adjust_speed(world: World, mon: Monster, adjust: int, obj=None) -> List[Event]:
+def mon_adjust_speed(world: World, mon: Monster, adjust: int) -> List[Event]:
     """C: worn.c#mon_adjust_speed (487-564) -- raise or lower a
     monster's permanent speed and recompute its effective speed.
 
-    The switch (C 497-531): ``+2`` permanent fast (monster creation),
-    ``+1`` one step up (slow -> normal, else fast), ``0`` a worn-boots
-    recompute only, ``-1`` one step down, ``-2`` permanent slow, ``-3``
-    petrification (drop fast, keep normal), ``-4`` green slime (drop
-    fast).  ``mspeed`` is then the worn-boots override when the monster
-    wears speed boots, else ``permspeed``.
+    C's ``switch (adjust)`` (497-531) is a ``match`` on the same codes:
+    ``2`` permanent fast (monster creation, silent), ``1`` one step up
+    (slow -> normal, else fast), ``0`` a worn-boots recompute only,
+    ``-1`` one step down, ``-2`` permanent slow (silent, unused),
+    ``-3`` petrification (drop intrinsic fast, keep normal), ``-4``
+    green slime (drop fast, silent).  ``mspeed`` is then the worn-boots
+    override when the monster wears speed boots, else ``permspeed``.
 
     The message tail (C 541-563) fires only when the speed actually
     changed (or the petrify arm ran), the monster can move
-    (``data->mmove``), it is neither frozen nor asleep (the port's
-    ``stuck`` / ``sleeping`` stand-ins), and the hero can see it; a
-    two-step jump says "much".  ``gi.in_mklev`` is dead in the port
-    (creation calls this through a separate path) and ``learnwand``
-    rides the unported wand-discovery half, so the message is the only
-    observable.
+    (``mdata->mmove``), it is neither frozen nor asleep (the port's
+    ``stuck`` / ``sleeping`` stand-ins), and the hero can see it; the
+    line is ``Monnam``-framed ("The goblin is slowing down.", C 552 --
+    the port's ``_monnam``).  A two-step jump says "much": C's
+    ``mspeed + oldspeed == MFAST + MSLOW`` read as the SET
+    ``{mspeed, oldspeed} == {MSLOW, MFAST}`` -- the same test without
+    depending on the enum values' arithmetic.
+
+    ``gi.in_mklev`` is dead in the port (creation calls this through a
+    separate path) and ``learnwand`` rides the unported wand-discovery
+    half, so the message is the only observable.  C's ``obj`` parameter
+    exists only for that ``learnwand(obj)`` call, so it is not carried.
     """
     from .hacklib import is_asleep, is_stuck
 
     oldspeed = mon.mspeed
     petrify = False
     give_msg = True
-    if adjust == 2:
-        mon.permspeed = MFAST
-        give_msg = False
-    elif adjust == 1:
-        mon.permspeed = 0 if mon.permspeed == MSLOW else MFAST
-    elif adjust == 0:
-        pass
-    elif adjust == -1:
-        mon.permspeed = 0 if mon.permspeed == MFAST else MSLOW
-    elif adjust == -2:
-        mon.permspeed = MSLOW
-        give_msg = False
-    elif adjust == -3:
-        if mon.permspeed == MFAST:
-            mon.permspeed = 0
-        petrify = True
-    elif adjust == -4:
-        if mon.permspeed == MFAST:
-            mon.permspeed = 0
-        give_msg = False
-    if _wears_speed_boots(mon):
-        mon.mspeed = MFAST
-    else:
-        mon.mspeed = mon.permspeed
+    match adjust:
+        case 2:
+            mon.permspeed = MFAST
+            give_msg = False  # special-case monster creation
+        case 1:
+            mon.permspeed = 0 if mon.permspeed == MSLOW else MFAST
+        case 0:  # just check for worn speed boots
+            pass
+        case -1:
+            mon.permspeed = 0 if mon.permspeed == MFAST else MSLOW
+        case -2:
+            mon.permspeed = MSLOW
+            give_msg = False  # (not currently used)
+        case -3:  # petrification: take away intrinsic speed only
+            if mon.permspeed == MFAST:
+                mon.permspeed = 0
+            petrify = True
+        case -4:  # green slime
+            if mon.permspeed == MFAST:
+                mon.permspeed = 0
+            give_msg = False
+    mon.mspeed = MFAST if _wears_speed_boots(mon) else mon.permspeed
     if not give_msg:
         return []
     if mon.mspeed == oldspeed and not petrify:
@@ -644,12 +651,22 @@ def mon_adjust_speed(world: World, mon: Monster, adjust: int, obj=None) -> List[
         return []
     if not _canseemon(world, mon):
         return []
-    howmuch = "much " if mon.mspeed + oldspeed == MFAST + MSLOW else ""
+    howmuch = "much " if {mon.mspeed, oldspeed} == {MSLOW, MFAST} else ""
     if petrify:
-        return [MessageEvent(f"{mon.name} is slowing down.")]
+        return [MessageEvent(f"{_monnam(mon)} is slowing down.")]
     if adjust > 0 or mon.mspeed == MFAST:
-        return [MessageEvent(f"{mon.name} is suddenly moving {howmuch}faster.")]
-    return [MessageEvent(f"{mon.name} seems to be moving {howmuch}slower.")]
+        return [MessageEvent(f"{_monnam(mon)} is suddenly moving {howmuch}faster.")]
+    return [MessageEvent(f"{_monnam(mon)} seems to be moving {howmuch}slower.")]
+
+
+def _monnam(mon: Monster) -> str:
+    """C: Monnam(m) -- "The <name>" (the plural-free sentence form; the
+    port has no per-monster knowledge state).  The C caller is a pline
+    that starts a sentence, so the article is capitalised (the
+    ``core.steed._monnam`` shape)."""
+    if mon.is_hero:
+        return "You"
+    return f"The {mon.name}"
 
 
 def _canseemon(world: World, mon: Monster) -> bool:

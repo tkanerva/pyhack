@@ -795,9 +795,10 @@ def minstapetrify(
     forced-kill shape -- C's ``gs.stoned`` write is the hero-state
     display, §5.1) and the FALSE arm's ``monstone`` (the
     ``MonsterStoneEvent`` intent -> core.rules.apply_monstone).
-    C's ``mon_adjust_speed(mon, -3, ...)`` head is a
-    NAMED skip (no ``Monster.mspeed`` state -- the same skip as
-    mcalcmove's MSLOW/MFAST arms).
+    C's ``mon_adjust_speed(mon, -3, ...)`` head (3872-3874) is live
+    since Wave 227 -- the -3 petrify arm of core.worn.mon_adjust_speed:
+    an intrinsically fast monster drops to normal speed and the hero
+    sees "<mon> is slowing down." before the stone line.
 
     An EFFECT-YIELDING PRODUCER (the mhitm generator protocol,
     PLAN-MHITM-PURE.md phase 4): it yields one intent batch -- the
@@ -813,9 +814,15 @@ def minstapetrify(
         return
     events: List[Event] = []
     # SKIP: trap.c 3865-3868 — needs poly — the poly_when_stoned arm
-    # SKIP: trap.c 3874 — needs mspeed — mon_adjust_speed(mon, -3)
+    # C 3872-3874: the "<mon> is slowing down." line and the intrinsic
+    # speed drop -- the -3 petrify arm of worn.mon_adjust_speed
+    from .worn import mon_adjust_speed  # local import: cycle-free at call time
+
+    events += mon_adjust_speed(world, mon, -3)
+    # C 3876-3877: pline_mon(mon, "%s turns to stone.", Monnam(mon)) --
+    # the Monnam article is part of the sentence (Wave 227)
     if can_see(world, mon.pos):
-        events.append(MessageEvent(f"{mon.name} turns to stone."))
+        events.append(MessageEvent(f"The {mon.name} turns to stone."))
     if byplayer:
         # C 3878-3880: xkilled(mon, XKILL_NOMSG) -- the port's
         # forced-kill shape (the _explmm / monstone idiom); C's

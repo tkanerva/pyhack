@@ -392,6 +392,41 @@ def test_demon_talk_with_no_gold_gets_angry():
     assert mon.mpeaceful is False
 
 
+def test_demon_talk_an_invisible_demon_prince_appears_before_you():
+    """C 287-296 (Wave 227): a demon prince hidden by ``minvis`` shows
+    itself.  The hero who could NOT see the invisible prince (no
+    SEE_INVIS) sees it now -- "<Amonnam> appears before you." -- and the
+    minvis / perminvis pair clears."""
+    mon = _mon(_row(PM_DEMOGORGON).pmidx, id="d_0")
+    mon.mpeaceful = True
+    mon.minvis = mon.perminvis = 1
+    w = _world([mon])
+    _sight(w)
+    w.hero.inventory.append(_gold(quan=500))
+    hostile, ev = minion.demon_talk(w, "d_0", SeqRng(9), answer="60")
+    assert any("appears before you." in t for t in _texts(ev)), _texts(ev)
+    assert mon.minvis == 0 and mon.perminvis == 0
+
+
+def test_demon_talk_a_seen_prince_says_nothing_and_still_clears_minvis():
+    """C 288-294: ``wasunseen`` is false when the hero could already
+    spot the prince (the SEE_INVIS intrinsic) -- the state still clears
+    (the prince stops hiding), but no line is spoken."""
+    from core.objects_defs import Prop
+    from core.types import you
+
+    mon = _mon(_row(PM_DEMOGORGON).pmidx, id="d_0")
+    mon.mpeaceful = True
+    mon.minvis = mon.perminvis = 1
+    w = _world([mon])
+    _sight(w)
+    you(w.hero).intrinsics.add(Prop.SEE_INVIS)
+    w.hero.inventory.append(_gold(quan=500))
+    hostile, ev = minion.demon_talk(w, "d_0", SeqRng(9), answer="60")
+    assert not any("appears before you." in t for t in _texts(ev))
+    assert mon.minvis == 0 and mon.perminvis == 0
+
+
 def test_demon_talk_paid_off_the_demon_vanishes():
     mon = _mon(_row(PM_ANGEL).pmidx, id="d_0")
     mon.mpeaceful = True
