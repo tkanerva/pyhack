@@ -13,55 +13,26 @@ still bind.
 
 ## 2. Status
 
+**Wave 221 (`mcast_disappear` / HASTE_SELF / `mcast_paralyze` --
+the `minvis` / `mspeed` state): LANDED AND VERIFIED.**  `core/types.py`
+gained `Monster.minvis` / `perminvis` / `invis_blkd` / `permspeed` /
+`mspeed` (monst.h 114-115, 211-214) + `core.monst_defs` `MSLOW` /
+`MFAST`; `core/worn.py` gained `mon_set_minvis` (worn.c 473-485) and
+`mon_adjust_speed` (worn.c 487-564: the +2/+1/0/-1/-2/-3/-4 switch,
+the worn-speed-boots override, the `mmove` / frozen / asleep /
+`canseemon` message gates) + `extra_pref`'s now-live gate.  `core/mcastu.py`
+gained `_mcast_disappear` (489-501), the HASTE_SELF arm, the
+`spell_would_be_useless` HASTE_SELF (957) and DISAPPEAR (962) gates,
+and `_mcast_paralyze` (745-768: `dmg = 4 + m_lev` / Antimagic `dmg =
+1`; the `nomul` tail rides the hero's `stunned` counter, row re-opened
+narrowed to 764-766).  Ledger: six rows CLOSED, one re-opened
+narrowed -> **1809 rows / 428 tokens** (no retirement: `invisibility`
+/ `mspeed` still have rows elsewhere).  Suite **4663 passed, 64
+skipped**; mypy clean; flake8 clean; black re-checked; three mutation
+checks, all caught.
 
-**Wave 220 (`mcast_summon_mons` + `nasty()` / `pick_nasty()` -- the
-SUMMON_MONS arm): LANDED AND VERIFIED.**  `core/mcastu.py` gained the
-`NASTIES` table (wizard.c 31-50, 44 entries via `PM_NAMES` by neutral
-name), `pick_nasty(world, difcap, rng)` (wizard.c 537-581: the
-genocided / too-difficult / out-of-place `big_to_little` substitution,
-the juvenile refusal), `nasty(world, summoner, rng)` (wizard.c
-590-711: returns `(count, events)` -- the census delta, the
-`!rn2(10) && Inhell` `msummon` arm, the `rnd(tmp)` x 20-j loop with
-10 tries per pick, `enexto` + `makemon(MM_NOMSG)`, the genocided
-substitute arm, the arch-lich/Archon difficulty cap, `mspec_used =
-rnd(4)`) and `_mcast_summon_mons` (mcastu.c 420-447: the "A monster /
-Monsters appear from nowhere!" ladder).  Ledger: the one `summoning`
-row CLOSED, one `rogue-level` row OPENED (wizard.c 549-551);
-**`summoning` retired to LANDED_SYSTEMS -> 1814 rows / 428 tokens**
-(pin + `KNOWN_NEED_TOKENS` updated in the same commit).  Suite
-**4637 passed, 64 skipped**; mypy clean; flake8 clean; black
-re-checked; four mutation checks (three caught; the census-delta
-return survived and is recorded as masked).
 
-**Wave 219 (`aggravate` + `rndcurse` -- the AGGRAVATION and CURSE_ITEMS
-arms of mcastu): LANDED AND VERIFIED.**  `core/mcastu.py` gained
-`aggravate(world, rng)` (wizard.c 493-511: the mstrategy clear, the
-wake, the `stuck` stand-in's `!rn2(5)` shake-off; C's `In_W_tower`
-filter is dead -- no tower levels) and `rndcurse(world, rng)` (sit.c
-567-638: the "malignant aura" line, the `cnt = rnd(6 / (!!Antimagic +
-!!Half_spell_damage + 1))` pack draws, the steed-saddle tail with the
-`bknown` write and the hcolor colour word dropped); the two dispatch
-arms speak C's `You_feel` lines then call them.  Ledger: TWO rows
-CLOSED (`mcastu.c 826-830 -- needs aggravate`, `831-835 -- needs
-cursed-items`), FIVE sit.c rows OPENED (2 `artifact`, 3 `display`);
-**`aggravate` retired to LANDED_SYSTEMS -> 1814 rows / 429 tokens**.
-**Suite 4622 passed, 64 skipped; mypy 391 files clean; flake8 clean;
-black re-checked; three mutation checks (two caught, the `otmp->cursed`
-skip survived and is recorded as masked).**
-
-**Wave 218 (`mcast_insects` -- the first deferred mcastu arm): LANDED
-AND VERIFIED.**  `core/mcastu.py` `_mcast_insects(world, mon, rng)`
-(mcastu.c 644-726: the `mkclass(S_ANT)` / snakes fallback, the
-`enexto`+`mkclass`+`makemon(MM_ANGRY|MM_NOMSG)` loop with `i <= quan`
-and the floor at 3, `set_malign`, and C's message ladder), plus the
-two helpers it needed: `_unaware` (C's Unaware stand-in) and
-`_you_hear` (pline.c 436-452 -- the FIRST `You_hear` port: the deaf
-silence, the dream prefix).  `core/hacklib_inflection.py` gained
-`upstart` (hacklib.c 114-119) and `vtense` (objnam.c 2592-2682),
-re-exported through `core.hacklib`.  **Latent bug fixed:** `_highc`
-used `~0x40`; C's mask is OCTAL `~040` == 0x20 ('a' -> ')' instead of
-'A': `makeplural("He")` was "4hey").  Ledger unchanged (1811 / 430:
-one `monster-spawn` row closed, one `hallucination` row opened).
+**Waves 218-220 (the deferred mcastu arms: `mcast_insects`, `aggravate` + `rndcurse`, `mcast_summon_mons` + `nasty()` / `pick_nasty()`) are archived to `done/HANDOFF-status-218-220.md`; their CHANGES.md entries stand.**
 
 **Wave 217 (the getpos pre-ask wiring) and Wave 216 (the getpos prompt
 loop) are in CHANGES.md -- VERIFIED; their closed ledger rows stand
@@ -190,6 +161,30 @@ are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 221 (mcast_disappear / HASTE_SELF / mcast_paralyze -- the
+`minvis` / `mspeed` state) lessons**
+
+- **C's `+1` speed step goes slow -> NORMAL, not fast** (worn.c 502-507:
+  `if (permspeed == MSLOW) permspeed = 0; else permspeed = MFAST`), and
+  the message still says "suddenly moving faster" (the `adjust > 0`
+  disjunct) -- a pin that expects the message to match the direction
+  fails; pin the STATE, and pin the "much" branch only through the
+  worn-speed-boots override (old 1 + new 2 == 3).
+- **The `nomul` tail of `mcast_paralyze` rides `Monster.stunned`**:
+  C's `nomul(-dmg)` occupation is the step's `was_asleep` gate, so
+  `apply_stun(world, hero.id, dmg)` IS the paralysis -- the row
+  re-opened narrowed to 764-766 (only `multi_reason` /
+  `nomovemsg` stay).  `mcast_spell`'s dispatch takes `dmg = yield
+  from _mcast_paralyze(...)` (the generator RETURNS C's dmg).
+- **`Object`'s property field is `oproperty`** (objects_defs.py 404:
+  o-p-r-o-p) -- an early draft wrote `oproperty` and mypy caught it;
+  the character-level rule plus a byte-exact `read_text` check is
+  the reliable spelling check before writing a field access.
+- **A token is retired only when its LAST row closes** -- `invisibility`
+  and `mspeed` still have rows in monmove / traps / worn / minion /
+  shk / des / mhitm, so Wave 221 retires nothing; the pin moved by
+  arithmetic (1814 - 6 + 1 = 1809), verified by `test_skip_markers`.
 
 **Wave 220 (mcast_summon_mons + nasty / pick_nasty) lessons**
 
@@ -516,12 +511,13 @@ PLAN-SKELETON gap list, cheapest-first:
    half (the `?` help, the PICK_ONE menu, auto_describe, the hilite
    selection: `menu` / `map-display` rows).
 3. **The deferred mcastu arms** (core/mcastu.py's own ledger rows):
-   `mcast_disappear` / the message arms (`needs invisibility`),
-   `mcast_paralyze` (`needs movement-multipliers`), and the
-   `flashburn` / `destroy_items` / `mon_spell_hits_spot` tails
-   (`needs item-destruction`).  DONE: `mcast_insects` (218),
-   `aggravate` + `rndcurse` (219), `mcast_summon_mons` +
-   `nasty()` / `pick_nasty()` (220).
+   the `nomul(0)` rows (castmu 207, buzzmu 1001) and buzzmu's
+   `canseemon` gate (1002), and the `flashburn` / `destroy_items` /
+   `mon_spell_hits_spot` tails (`needs item-destruction`).  DONE:
+   `mcast_insects` (218), `aggravate` + `rndcurse` (219),
+   `mcast_summon_mons` + `nasty()` / `pick_nasty()` (220),
+   `mcast_disappear` / HASTE_SELF / `mcast_paralyze` + the `minvis`
+   / `mspeed` state (221).
 
 **The Wave 200-204 follow-up lists are archived to
 `done/HANDOFF-followups-200-204.md`** (Wave 213's compaction) -- the
@@ -632,38 +628,46 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **The suite is GREEN** (Wave 220: **4637 passed, 64 skipped**;
-   mypy clean; flake8 clean): Waves 212-220 are VERIFIED.  Still call
-   `mypy_check__run_pytest` (no paths) first as the cheap gate -- the
-   ledger pin is now **1814 rows / 428 tokens** (Wave 220: the one
-   `summoning` row closed, one `rogue-level` row opened, rows net
-   zero; `summoning` RETIRED to LANDED_SYSTEMS).  If the pytest tool
-   is ever down again: one probe call is enough (the XPC error
-   answers instantly); mypy / flake8 / black / the Monty sandbox
-   still work.
+0. **The suite is GREEN** (Wave 221: **4663 passed, 64 skipped**;
+   mypy clean; flake8 clean; black re-checked): Waves 212-221 are
+   VERIFIED.  Still call `mypy_check__run_pytest` (no paths) first as
+   the cheap gate -- the ledger pin is now **1809 rows / 428 tokens**
+   (Wave 221: six rows closed, one re-opened narrowed to
+   mcastu.c 764-766; no retirement).  If the pytest tool is ever down
+   again: one probe call is enough (the XPC error answers instantly);
+   mypy / flake8 / black / the Monty sandbox still work.
 1. **Read first:** `done/HANDOFF-tooling.md` (the field guide), this
-   file's §4 lessons (Wave 220's block is the latest), and the queue
+   file's §4 lessons (Wave 221's block is the latest), and the queue
    in §3 ("THE GROUPS 3-8 QUEUE").  Group 3 is COMPLETE; group 4 is
    DONE except its window half (the `?` help, the PICK_ONE menu,
    auto_describe, the hilite selection: `menu` / `map-display` rows).
 2. **The wave to do: the rest of the deferred `mcastu` arms** (group
    8; `core/mcastu.py`'s own `SKIP:` rows).  DONE so far: `mcast_insects`
    (218), `aggravate` + `rndcurse` + their two arms (219),
-   `mcast_summon_mons` + `nasty()` / `pick_nasty()` (220).  What is
-   left, in the cheapest-first order:
-   - `mcast_disappear` (489-501, `needs invisibility`): needs a
-     `minvis` field on `Monster` + `mon_set_minvis` + the map_invisible
-     tail (display).
-   - `mcast_paralyze`'s `nomul(-dmg)` (745-768), `nomul(0)` at 207 /
-     1001 (`needs movement-multipliers`) -- no multi-turn movement
-     occupation in the port.
-   - `MCAST_HASTE_SELF` `mon_adjust_speed` (852-855 / 957): no
-     per-monster `mspeed` state.
-   - the `flashburn` / `destroy_items` / `mon_spell_hits_spot` tails
-     (`needs item-destruction` / `flashburn` / `reflection`).
-   - `buzzmu`'s `canseemon` gate (mcastu.c 1002) and its `nomul(0)`.
+   `mcast_summon_mons` + `nasty()` / `pick_nasty()` (220),
+   `mcast_disappear` / HASTE_SELF / `mcast_paralyze` + the `minvis` /
+   `mspeed` state (221).  What is left, cheapest-first:
+   - `buzzmu`'s `canseemon` gate (mcastu.c 1002 -- the "zaps you with
+     a" line is already gated on `_canseemon` in the port; the row is
+     stale wording, re-read the C arm before closing it) and its
+     `nomul(0)` at 1001, plus castmu's `nomul(0)` at 207 (`needs
+     movement-multipliers` -- the port's `stunned` stand-in is the
+     precedent; the `nomul(0)` arms are turn-end no-ops, so they may
+     be documented divergences rather than state).
+   - the `flashburn` / `destroy_items` / `mon_spell_hits_spot` tails:
+     `_mcast_fire_pillar` 555 / 557-561, `_mcast_lightning` 589 / 594
+     / 596 (the `ureflects` reflection arm 573-581 stays -- no
+     reflection model), and castmu's AD_FIRE / AD_COLD / AD_MAGM
+     `mon_spell_hits_spot` rows (265 / 280 / 294).  `destroy_items`
+     needs an item-destruction home (the `item-destruction` token has
+     many rows; look for an existing destroy helper before writing
+     one) and `flashburn` needs the hero's blindness/blink machinery.
+   - the remaining `invisibility` message arms (castmu 220-225,
+     cursetxt 70-77) -- the Invis / Displaced / undetected ladder is
+     a documented divergence while the hero has no invisibility state.
    **Alternative if the session wants a cheap, self-contained wave:
-   the rest of the `roles` sweep (item 3 below, 13 rows).**
+   the rest of the `roles` sweep (item 3 below, 13 rows), or the
+   `nomul(0)` documentation pass above.**
    - **The `getlin` token** is now the marker for a TEXT prompt
      (level_tele's Teleport_control "To what level do you want to
      teleport?" -- teleport.c 1190-1291).  The port's prompt ladder

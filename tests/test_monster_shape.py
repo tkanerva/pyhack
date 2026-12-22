@@ -70,6 +70,11 @@ MONSTER_FIELDS = [
     "mavenge",
     "mrevived",
     "mcan",
+    "minvis",  # C: mtmp->minvis (monst.h 114 -- the mcastu DISAPPEAR wave)
+    "perminvis",  # C: mtmp->perminvis (monst.h 114 -- the mcastu DISAPPEAR wave)
+    "invis_blkd",  # C: mtmp->invis_blkd (monst.h 114 -- the mcastu DISAPPEAR wave)
+    "permspeed",  # C: mtmp->permspeed (monst.h 211 -- the mcastu HASTE_SELF wave)
+    "mspeed",  # C: mtmp->mspeed (monst.h 212 -- the mcastu HASTE_SELF wave)
     "seen_resistance",
     "mspec_used",
     "mstrategy",

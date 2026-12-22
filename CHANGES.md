@@ -5,6 +5,49 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 221: `mcast_disappear` / HASTE_SELF / `mcast_paralyze` -- the `minvis` / `mspeed` state
+
+**What landed:**
+
+- `core/types.py` `Monster.minvis` / `perminvis` / `invis_blkd` /
+  `permspeed` / `mspeed` (monst.h 114-115, 211-214) + `core.monst_defs`
+  `MSLOW` / `MFAST` + `tests/test_monster_shape.py` MONSTER_FIELDS.
+- `core/worn.py` `mon_set_minvis(mon, cursed_potion)` (worn.c 473-485:
+  `perminvis = !cursed_potion`, `minvis = perminvis` unless blocked;
+  the `newsym` / `see_wsegs` tail is display-only) and
+  `mon_adjust_speed(world, mon, adjust, obj)` (worn.c 487-564: the
+  +2 / +1 / 0 / -1 / -2 / -3 / -4 switch, the worn-speed-boots
+  `oproperty == FAST` override, and the message tail gated on an
+  actual change, `data->mmove`, not frozen (the port's `stuck`
+  stand-in) / asleep, and `canseemon`).  `extra_pref`'s `permspeed !=
+  MFAST` gate is live (its `mspeed` row closed).
+- `core/mcastu.py` `_mcast_disappear` (mcastu.c 489-501: the
+  "suddenly disappears!" / "becomes transparent!" line, then
+  `mon_set_minvis(mtmp, FALSE)`; the `map_invisible` tail is
+  display-only), the `spell_would_be_useless` HASTE_SELF (957) and
+  DISAPPEAR (962) gates, the HASTE_SELF dispatch arm (`mon_adjust_speed
+  (mtmp, 1, 0)`) and `_mcast_paralyze` (745-768: Antimagic /
+  Free_action -> "You stiffen briefly." + `dmg = 1`; else "You are
+  frozen in place!" + `dmg = 4 + m_lev`, halved by Half_spell_damage,
+  returned for the dispatch's trailing `mdamageu`).  C's `nomul(-dmg)`
+  / `multi_reason` / `nomovemsg` tail rides the hero's `stunned`
+  counter (the step's `was_asleep` gate), so the row re-opened
+  narrowed to mcastu.c 764-766.
+
+**Ledger:** six rows CLOSED (the two useless-gates, the three arms,
+worn.c 1345), one re-opened narrowed (mcastu.c 764-766):
+1814 -> 1809 rows, 428 tokens (`invisibility` / `mspeed` still have
+rows elsewhere, so no retirement).
+
+**Tests:** 26 new pins (the disappear / haste / paralyze arms and the
+two useless gates in `test_mcastu.py`; `mon_set_minvis` /
+`mon_adjust_speed` / `extra_pref` in `test_worn.py`).  Three mutation
+checks, all caught (the `mon_set_minvis` write dropped; `+1` sending
+slow straight to fast; the `+4` of `4 + m_lev` dropped).
+
+**Verification:** whole suite **4663 passed, 64 skipped**; mypy clean
+over the four touched modules; flake8 clean; black re-checked.
+
 ## Wave 220: `mcast_summon_mons` + `nasty()` / `pick_nasty()` -- the SUMMON_MONS arm
 
 **What landed:**

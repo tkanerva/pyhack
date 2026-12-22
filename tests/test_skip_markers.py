@@ -538,7 +538,16 @@ def test_the_ledger_size_is_pinned():
     # `summoning` retired to LANDED_SYSTEMS and left
     # KNOWN_NEED_TOKENS in the same commit: 1814 - 1 + 1 = 1814 rows
     # (net zero), tokens 429 - 1 = 428.
-    assert len(skips) == 1814 and len(tokens) == 428 and bad == [], facts
+    # Wave 221 (mcast_disappear / HASTE_SELF / mcast_paralyze --
+    # Monster.minvis / perminvis / invis_blkd / permspeed / mspeed,
+    # core.worn.mon_set_minvis / mon_adjust_speed) CLOSED six rows:
+    # the spell_would_be_useless 957 / 962 gates, the mcast_spell
+    # 489-501 / 852-855 / 745-768 arms and worn.c 1345 (extra_pref).
+    # The mcast_paralyze row re-opened narrowed (mcastu.c 764-766 --
+    # the nomul tail rides the stunned counter, so only the
+    # multi_reason / nomovemsg half stays): 1814 - 6 + 1 = 1809 rows,
+    # tokens unchanged at 428 (invisibility / mspeed still have rows).
+    assert len(skips) == 1809 and len(tokens) == 428 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

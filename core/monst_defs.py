@@ -829,6 +829,10 @@ def amask2align(mask: int) -> int:
 
 NORMAL_SPEED = 12
 
+# include/monst.h 214-215 -- the permspeed / mspeed values
+MSLOW = 1  # slowed monster
+MFAST = 2  # speeded monster
+
 
 class MGender(IntEnum):
     """Name gender (C: enum mgender)."""

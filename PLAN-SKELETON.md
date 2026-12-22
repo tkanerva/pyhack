@@ -237,6 +237,19 @@ and `_mcast_summon_mons` (mcastu.c 420-447).  The `summoning` row
 closed, one `rogue-level` row opened (the Is_rogue_level re-roll):
 1814 rows (net zero), 428 tokens.  Whole suite 4637 green.
 
+**Update (Wave 221):** the `minvis` / `mspeed` state LANDED --
+`Monster.minvis` / `perminvis` / `invis_blkd` / `permspeed` / `mspeed`
+(monst.h 114-115, 211-214), `core.monst_defs` `MSLOW` / `MFAST`,
+`core/worn.py`'s `mon_set_minvis` (worn.c 473-485) and
+`mon_adjust_speed` (worn.c 487-564) + `extra_pref`'s gate, and
+`core/mcastu.py`'s `_mcast_disappear`, the HASTE_SELF arm and
+`_mcast_paralyze` plus their two `spell_would_be_useless` gates.
+Six rows closed, one re-opened narrowed (the `nomul` tail rides
+`stunned`): 1814 -> 1809 rows, 428 tokens.  Whole suite 4663 green.
+What is left of the deferred mcastu arms: the `nomul(0)` rows
+(castmu 207, buzzmu 1001), the `flashburn` / `destroy_items` /
+`mon_spell_hits_spot` tails and `buzzmu`'s `canseemon` gate.
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by

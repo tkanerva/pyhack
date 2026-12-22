@@ -1012,3 +1012,163 @@ def test_mcast_spell_summon_mons_is_silent_when_nothing_is_created():
                 row[x] = Tile(typ=TerrainType.STONE)
     result, events = _cast(w, mon, mcastu.MCAST_SUMMON_MONS, 0, Rng(b"nasty-probe"))
     assert events == []
+
+
+# ------------------------------------------------------------
+# mcast_disappear / HASTE_SELF / mcast_paralyze (Wave 221)
+# ------------------------------------------------------------
+
+
+def _typed_world(
+    permspeed=0,
+    mspeed=0,
+    minvis=0,
+    perminvis=0,
+    invis_blkd=0,
+    hero_pos=(6, 4),
+    mon_pos=(8, 4),
+    sight=True,
+    **mon_kw,
+):
+    """A world whose caster is a typed monster (a real PerMonst row,
+    so mon_adjust_speed's mmove gate is live) with the given speed /
+    invisibility state."""
+    from core.monst import MONS
+    from core.monst import PM_GOBLIN
+
+    hero = make_hero(pos=hero_pos)
+    m = make_monster(
+        kind="goblin",
+        pos=mon_pos,
+        lev=1,
+        mdata=MONS[PM_GOBLIN],
+        mnum=PM_GOBLIN,
+        m_lev=10,
+        permspeed=permspeed,
+        mspeed=mspeed,
+        minvis=minvis,
+        perminvis=perminvis,
+        invis_blkd=invis_blkd,
+        **mon_kw,
+    )
+    w = make_world(hero=hero, monsters=[m])
+    if sight:
+        _sight(w)
+    return w, m
+
+
+def test_mcast_disappear_makes_the_caster_invisible_and_says_so():
+    w, mon = _typed_world()
+    _, events = _cast(w, mon, mcastu.MCAST_DISAPPEAR, 0, SeqRng())
+    assert mon.minvis == 1 and mon.perminvis == 1
+    assert any(
+        "suddenly disappears!" in e.text for e in events if isinstance(e, MessageEvent)
+    )
+
+
+def test_mcast_disappear_says_becomes_transparent_with_see_invisible():
+    w, mon = _typed_world()
+    you(w.hero).intrinsics.add(Prop.SEE_INVIS)
+    _, events = _cast(w, mon, mcastu.MCAST_DISAPPEAR, 0, SeqRng())
+    assert any(
+        "becomes transparent!" in e.text for e in events if isinstance(e, MessageEvent)
+    )
+    assert mon.minvis == 1
+
+
+def test_mcast_disappear_is_silent_when_the_caster_is_unseen():
+    w, mon = _typed_world(sight=False)
+    _, events = _cast(w, mon, mcastu.MCAST_DISAPPEAR, 0, SeqRng())
+    assert events == []
+    assert mon.minvis == 1
+
+
+def test_mcast_disappear_is_a_noop_when_already_invisible():
+    w, mon = _typed_world(minvis=1, perminvis=1)
+    _, events = _cast(w, mon, mcastu.MCAST_DISAPPEAR, 0, SeqRng())
+    assert events == []
+    assert mon.minvis == 1
+
+
+def test_mcast_disappear_is_a_noop_when_invisibility_is_blocked():
+    w, mon = _typed_world(invis_blkd=1)
+    _, events = _cast(w, mon, mcastu.MCAST_DISAPPEAR, 0, SeqRng())
+    assert events == []
+    assert mon.minvis == 0 and mon.perminvis == 0
+
+
+def test_haste_self_speeds_the_caster_up_one_step():
+    w, mon = _typed_world()
+    _, events = _cast(w, mon, mcastu.MCAST_HASTE_SELF, 0, SeqRng())
+    assert mon.permspeed == 2 and mon.mspeed == 2
+    assert any(
+        "suddenly moving faster." in e.text
+        for e in events
+        if isinstance(e, MessageEvent)
+    )
+
+
+def test_haste_self_from_slow_only_reaches_normal_speed():
+    w, mon = _typed_world(permspeed=1, mspeed=1)
+    _cast(w, mon, mcastu.MCAST_HASTE_SELF, 0, SeqRng())
+    assert mon.permspeed == 0 and mon.mspeed == 0
+
+
+def test_haste_self_is_useless_when_already_fast():
+    w, mon = _typed_world(permspeed=2, mspeed=2)
+    assert mcastu.spell_would_be_useless(w, mon, mcastu.MCAST_HASTE_SELF, SeqRng())
+
+
+def test_haste_self_is_not_useless_below_fast():
+    w, mon = _typed_world(permspeed=0, mspeed=0)
+    assert not mcastu.spell_would_be_useless(w, mon, mcastu.MCAST_HASTE_SELF, SeqRng())
+
+
+def test_disappear_is_useless_when_already_invisible_or_blocked():
+    w, mon = _typed_world(minvis=1)
+    assert mcastu.spell_would_be_useless(w, mon, mcastu.MCAST_DISAPPEAR, SeqRng())
+    w2, mon2 = _typed_world(invis_blkd=1)
+    assert mcastu.spell_would_be_useless(w2, mon2, mcastu.MCAST_DISAPPEAR, SeqRng())
+    w3, mon3 = _typed_world()
+    assert not mcastu.spell_would_be_useless(w3, mon3, mcastu.MCAST_DISAPPEAR, SeqRng())
+
+
+def test_disappear_is_useless_for_a_peaceful_caster_without_see_invisible():
+    w, mon = _typed_world(mpeaceful=True)
+    assert mcastu.spell_would_be_useless(w, mon, mcastu.MCAST_DISAPPEAR, SeqRng())
+    you(w.hero).intrinsics.add(Prop.SEE_INVIS)
+    assert not mcastu.spell_would_be_useless(w, mon, mcastu.MCAST_DISAPPEAR, SeqRng())
+
+
+def test_mcast_paralyze_freezes_the_hero_and_deals_damage():
+    w, mon = _world(dict(m_lev=10))
+    hero_hp = w.hero.hp
+    _, events = _cast(w, mon, mcastu.MCAST_PARALYZE, 5, SeqRng())
+    assert w.hero.stunned == 14  # 4 + m_lev
+    assert any(
+        "frozen in place" in e.text for e in events if isinstance(e, MessageEvent)
+    )
+    dmg = [e for e in events if isinstance(e, DamageEvent)]
+    assert dmg and dmg[0].amount == 14
+    assert w.hero.hp == hero_hp - 14
+
+
+def test_mcast_paralyze_halves_under_half_spell_damage():
+    w, mon = _world(dict(m_lev=10))
+    you(w.hero).intrinsics.add(Prop.HALF_SPDAM)
+    _, events = _cast(w, mon, mcastu.MCAST_PARALYZE, 5, SeqRng())
+    assert w.hero.stunned == 7  # (14 + 1) // 2
+    dmg = [e for e in events if isinstance(e, DamageEvent)]
+    assert dmg and dmg[0].amount == 7
+
+
+def test_mcast_paralyze_under_antimagic_only_stiffens_briefly():
+    w, mon = _world(dict(m_lev=10))
+    you(w.hero).intrinsics.add(Prop.ANTIMAGIC)
+    _, events = _cast(w, mon, mcastu.MCAST_PARALYZE, 5, SeqRng())
+    assert w.hero.stunned == 1
+    assert any(
+        "stiffen briefly" in e.text for e in events if isinstance(e, MessageEvent)
+    )
+    dmg = [e for e in events if isinstance(e, DamageEvent)]
+    assert dmg and dmg[0].amount == 1

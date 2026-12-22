@@ -1973,6 +1973,31 @@ class Monster:
     mrevived: bool = False
     # C: mtmp->mcan -- cancelled (blocks most special attacks)
     mcan: bool = False
+    # C: mtmp->minvis / mtmp->perminvis (monst.h 114-115) -- the
+    # monster's current invisibility and its PERMANENT (species / potion)
+    # half: minvis is what the hero sees (``minvis = invis_blkd ?
+    # 0 : perminvis``), perminvis is what survives a block.  Written
+    # by core.worn.mon_set_minvis (worn.c 473-485); the live reader is
+    # core.mcastu's DISAPPEAR arm (mcastu.c 489-501) and the
+    # spell_would_be_useless DISAPPEAR gate (mcastu.c 960-963).
+    minvis: int = 0
+    perminvis: int = 0
+    # C: mtmp->invis_blkd (monst.h 114) -- invisibility blocked by
+    # a worn item (the ring of see invisible / the light-dark
+    # pendant): mon_set_minvis leaves minvis at 0 while it is set.
+    # No writer yet (the worn-property half is unported); the
+    # spell_would_be_useless DISAPPEAR gate reads it.
+    invis_blkd: int = 0
+    # C: mtmp->permspeed / mtmp->mspeed (monst.h 211-214) -- the
+    # monster's PERMANENT speed (0 normal, MSLOW 1, MFAST 2) and the
+    # EFFECTIVE speed, which C recomputes from permspeed plus any
+    # worn speed boots.  Written by core.worn.mon_adjust_speed
+    # (worn.c 487-564) and read by core.mcastu's HASTE_SELF arm and
+    # the spell_would_be_useless HASTE_SELF gate.  The movement
+    # budget (mon.c 1138-1146) still reads its own stand-in, so the
+    # speed has no effect on how far the monster walks yet.
+    permspeed: int = 0
+    mspeed: int = 0
     # C: mtmp->seen_resistance (monst.h 126) -- the M_SEEN_* mask of
     # hero resistances this monster has SEEN the hero shrug off; a
     # breather that has watched the hero resist fire does not waste the

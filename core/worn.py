@@ -161,7 +161,7 @@ from .mondata import (
     verysmall,
 )
 from .monst import PM_NAMES
-from .monst_defs import MZ_HUGE, MZ_HUMAN, MZ_SMALL
+from .monst_defs import MFAST, MSLOW, MZ_HUGE, MZ_HUMAN, MZ_SMALL
 from .objects import (
     ARM_BOOTS,
     ARM_CLOAK,
@@ -540,14 +540,125 @@ def extra_pref(mon: Monster, item) -> int:
     gear a monster wants for its side effect -- speed boots (20) for a
     monster that is not already fast; everything else is 0.
 
-    C gates on ``mon->permspeed != MFAST``; the port has no permspeed
-    field (the mspeed skip of core.monmove.mcalcmove), so the gate
-    reads TRUE -- C's answer for a normal-speed monster.
-    SKIP: worn.c 1345 -- needs mspeed -- the permspeed != MFAST gate of extra_pref (no permspeed field; reads TRUE = not fast)
+    C gates on ``mon->permspeed != MFAST`` (the speed state landed
+    with mon_adjust_speed -- Wave 221), so a fast monster no longer
+    wants a second pair of speed boots.
     """
-    if item is not None and _otyp(item) == O.SPEED_BOOTS.value:
+    if (
+        item is not None
+        and _otyp(item) == O.SPEED_BOOTS.value
+        and mon.permspeed != MFAST
+    ):
         return 20
     return 0
+
+
+# ------------------------------------------------------------
+# Monster invisibility / speed (C: src/worn.c 473-564)
+# ------------------------------------------------------------
+
+
+def mon_set_minvis(mon: Monster, cursed_potion: bool) -> None:
+    """C: worn.c#mon_set_minvis (473-485) -- set the monster's
+    permanent invisibility from a cursed / uncursed potion (the
+    ``cursed_potion`` flag is C's parameter: a cursed potion of
+    invisibility makes the drinker visible again).
+
+    ``perminvis = !cursed_potion`` and, when invisibility is not
+    blocked, ``minvis = perminvis``.  C's ``newsym()`` / ``see_wsegs()``
+    tail is display-only: the port's display derives a monster's glyph
+    from its state, so there is nothing to repaint here (the standing
+    ``display`` token's reading).
+    """
+    mon.perminvis = 0 if cursed_potion else 1
+    if not mon.invis_blkd:
+        mon.minvis = mon.perminvis
+
+
+def _wears_speed_boots(mon: Monster) -> bool:
+    """C: worn.c 533-538's minvent scan -- a worn item whose
+    ``oc_oprop`` is FAST (speed boots) forces ``mspeed = MFAST``."""
+    for it in mon.inventory:
+        if it.owornmask and OBJECTS[_otyp(it)].oprop == int(Prop.FAST):
+            return True
+    return False
+
+
+def mon_adjust_speed(world: World, mon: Monster, adjust: int, obj=None) -> List[Event]:
+    """C: worn.c#mon_adjust_speed (487-564) -- raise or lower a
+    monster's permanent speed and recompute its effective speed.
+
+    The switch (C 497-531): ``+2`` permanent fast (monster creation),
+    ``+1`` one step up (slow -> normal, else fast), ``0`` a worn-boots
+    recompute only, ``-1`` one step down, ``-2`` permanent slow, ``-3``
+    petrification (drop fast, keep normal), ``-4`` green slime (drop
+    fast).  ``mspeed`` is then the worn-boots override when the monster
+    wears speed boots, else ``permspeed``.
+
+    The message tail (C 541-563) fires only when the speed actually
+    changed (or the petrify arm ran), the monster can move
+    (``data->mmove``), it is neither frozen nor asleep (the port's
+    ``stuck`` / ``sleeping`` stand-ins), and the hero can see it; a
+    two-step jump says "much".  ``gi.in_mklev`` is dead in the port
+    (creation calls this through a separate path) and ``learnwand``
+    rides the unported wand-discovery half, so the message is the only
+    observable.
+    """
+    from .hacklib import is_asleep, is_stuck
+
+    oldspeed = mon.mspeed
+    petrify = False
+    give_msg = True
+    if adjust == 2:
+        mon.permspeed = MFAST
+        give_msg = False
+    elif adjust == 1:
+        mon.permspeed = 0 if mon.permspeed == MSLOW else MFAST
+    elif adjust == 0:
+        pass
+    elif adjust == -1:
+        mon.permspeed = 0 if mon.permspeed == MFAST else MSLOW
+    elif adjust == -2:
+        mon.permspeed = MSLOW
+        give_msg = False
+    elif adjust == -3:
+        if mon.permspeed == MFAST:
+            mon.permspeed = 0
+        petrify = True
+    elif adjust == -4:
+        if mon.permspeed == MFAST:
+            mon.permspeed = 0
+        give_msg = False
+    if _wears_speed_boots(mon):
+        mon.mspeed = MFAST
+    else:
+        mon.mspeed = mon.permspeed
+    if not give_msg:
+        return []
+    if mon.mspeed == oldspeed and not petrify:
+        return []
+    if mon.mdata is None or mon.mdata.mmove == 0:
+        return []
+    # C's mfrozen is the port's stuck stand-in (the monmove reading)
+    if is_stuck(mon) or is_asleep(mon):
+        return []
+    if not _canseemon(world, mon):
+        return []
+    howmuch = "much " if mon.mspeed + oldspeed == MFAST + MSLOW else ""
+    if petrify:
+        return [MessageEvent(f"{mon.name} is slowing down.")]
+    if adjust > 0 or mon.mspeed == MFAST:
+        return [MessageEvent(f"{mon.name} is suddenly moving {howmuch}faster.")]
+    return [MessageEvent(f"{mon.name} seems to be moving {howmuch}slower.")]
+
+
+def _canseemon(world: World, mon: Monster) -> bool:
+    """C: canseemon(mon) -- the hero can see the monster (the
+    core.mcastu._canseemon reading: core.vision's ``can_see`` of the
+    monster's square)."""
+    from .vision import can_see as vision_can_see
+
+    return vision_can_see(world, mon.pos)
 
 
 def racial_exception(mon: Monster, item) -> int:

@@ -1205,3 +1205,149 @@ def test_can_wear_centaur_form_has_too_many_hooves():
         == "You have too many hooves to wear boots."
     )
     assert can_wear(w, hero, _item(ObjType.HELMET)) is None
+
+
+# ------------------------------------------------------------
+# mon_set_minvis / mon_adjust_speed (Wave 221; worn.c 473-564)
+# ------------------------------------------------------------
+
+
+def _typed_mon(**kw):
+    """A typed monster (a real PerMonst row, so the mmove gate is
+    live) for the speed / invisibility helpers."""
+    from core.monst import MONS, PM_GOBLIN
+
+    mon = make_monster(kind="goblin", pos=(8, 4), lev=1)
+    mon.mdata = MONS[PM_GOBLIN]
+    mon.mnum = PM_GOBLIN
+    for key, value in kw.items():
+        setattr(mon, key, value)
+    return mon
+
+
+def _sighted_world(mon):
+    from core.vision import vision_recalc
+
+    w = make_world(hero=make_hero(pos=(6, 4)), monsters=[mon])
+    vision_recalc(w)
+    w.map.viz_clear = [[True] * w.map.width for _ in range(w.map.height)]
+    return w
+
+
+def test_mon_set_minvis_makes_the_monster_permanently_invisible():
+    from core.worn import mon_set_minvis
+
+    mon = _typed_mon()
+    mon_set_minvis(mon, False)
+    assert mon.perminvis == 1 and mon.minvis == 1
+
+
+def test_mon_set_minvis_cursed_potion_restores_visibility():
+    from core.worn import mon_set_minvis
+
+    mon = _typed_mon(perminvis=1, minvis=1)
+    mon_set_minvis(mon, True)
+    assert mon.perminvis == 0 and mon.minvis == 0
+
+
+def test_mon_set_minvis_leaves_minvis_when_blocked():
+    from core.worn import mon_set_minvis
+
+    mon = _typed_mon(invis_blkd=1)
+    mon_set_minvis(mon, False)
+    assert mon.perminvis == 1 and mon.minvis == 0
+
+
+def test_mon_adjust_speed_haste_steps_up_and_says_so():
+    from core.worn import MFAST, mon_adjust_speed
+
+    mon = _typed_mon()
+    w = _sighted_world(mon)
+    events = mon_adjust_speed(w, mon, 1, None)
+    assert (mon.permspeed, mon.mspeed) == (MFAST, MFAST)
+    assert events and "moving faster" in events[0].text
+
+
+def test_mon_adjust_speed_from_slow_only_reaches_normal_speed():
+    from core.worn import mon_adjust_speed
+
+    mon = _typed_mon(permspeed=1, mspeed=1)
+    w = _sighted_world(mon)
+    mon_adjust_speed(w, mon, 1, None)
+    assert (mon.permspeed, mon.mspeed) == (0, 0)
+
+
+def test_mon_adjust_speed_slow_steps_down_and_says_so():
+    from core.worn import mon_adjust_speed
+
+    mon = _typed_mon(permspeed=2, mspeed=2)
+    w = _sighted_world(mon)
+    events = mon_adjust_speed(w, mon, -1, None)
+    assert (mon.permspeed, mon.mspeed) == (0, 0)
+    assert events and "moving slower" in events[0].text
+
+
+def test_mon_adjust_speed_two_step_jump_says_much():
+    from core.worn import MFAST, mon_adjust_speed
+
+    # worn.c 545-546: "much" when oldspeed + mspeed == MFAST + MSLOW.
+    # A slow (1) monster wearing speed boots: +1 sends permspeed to
+    # normal (0) but the boots force mspeed to fast (2): 1 + 2 == 3.
+    mon = _typed_mon(permspeed=1, mspeed=1)
+    mon.inventory.append(_item(ObjType.SPEED_BOOTS, owornmask=W_ARMS))
+    w = _sighted_world(mon)
+    events = mon_adjust_speed(w, mon, 1, None)
+    assert (mon.permspeed, mon.mspeed) == (0, MFAST)
+    assert events and "moving much faster" in events[0].text
+
+
+def test_mon_adjust_speed_is_silent_when_the_change_is_unseen():
+    from core.worn import mon_adjust_speed
+
+    mon = _typed_mon()
+    w = make_world(hero=make_hero(pos=(6, 4)), monsters=[mon])
+    events = mon_adjust_speed(w, mon, 1, None)
+    assert events == []
+    assert (mon.permspeed, mon.mspeed) == (2, 2)
+
+
+def test_mon_adjust_speed_is_silent_when_asleep():
+    from core.worn import mon_adjust_speed
+
+    mon = _typed_mon(sleeping=3)
+    w = _sighted_world(mon)
+    events = mon_adjust_speed(w, mon, 1, None)
+    assert events == []
+    assert (mon.permspeed, mon.mspeed) == (2, 2)
+
+
+def test_mon_adjust_speed_worn_speed_boots_force_fast():
+    from core.worn import MFAST, mon_adjust_speed
+
+    mon = _typed_mon(permspeed=0, mspeed=0)
+    boots = _item(ObjType.SPEED_BOOTS, owornmask=W_ARMS)
+    mon.inventory.append(boots)
+    w = _sighted_world(mon)
+    mon_adjust_speed(w, mon, 0, None)
+    assert mon.permspeed == 0 and mon.mspeed == MFAST
+
+
+def test_mon_adjust_speed_petrify_drops_fast_but_keeps_normal():
+    from core.worn import mon_adjust_speed
+
+    mon = _typed_mon(permspeed=2, mspeed=2)
+    w = _sighted_world(mon)
+    events = mon_adjust_speed(w, mon, -3, None)
+    assert (mon.permspeed, mon.mspeed) == (0, 0)
+    assert events and "slowing down" in events[0].text
+
+
+def test_extra_pref_wants_speed_boots_only_when_not_fast():
+    from core.worn import MFAST, extra_pref
+
+    boots = _item(ObjType.SPEED_BOOTS)
+    mon = _typed_mon()
+    assert extra_pref(mon, boots) == 20
+    mon.permspeed = MFAST
+    assert extra_pref(mon, boots) == 0
+    assert extra_pref(mon, _item(ObjType.LOW_BOOTS)) == 0

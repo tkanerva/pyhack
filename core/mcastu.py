@@ -48,10 +48,14 @@ Two shapes to know:
   ``SeenResEvent``, the hero's damage a ``DamageEvent`` and a status a
   ``StatusEvent``.
 - the port has no ``nomul()`` (no movement multipliers), no
-  invisibility / displacement state for the message arms, no ``iswiz``
-  and no ``minvis`` field: those branches carry the ledger rows (the
-  standing ``movement-multipliers`` / ``invisibility`` / ``mspeed`` /
-  ``item-destruction`` / ``flashburn`` tokens).
+  invisibility / displacement state for the message arms and no
+  ``iswiz``: those branches carry the ledger rows (the standing
+  ``movement-multipliers`` / ``invisibility`` / ``item-destruction`` /
+  ``flashburn`` tokens).  The ``minvis`` / ``permspeed`` / ``mspeed``
+  state landed in Wave 221 (``core.worn.mon_set_minvis`` /
+  ``mon_adjust_speed``), so ``mcast_disappear``, the HASTE_SELF arm
+  and ``mcast_paralyze``'s ``dmg`` are live; the ``nomul`` tail of
+  ``mcast_paralyze`` rides the hero's ``stunned`` counter.
 
 Named divergences (the port's standing rules, not ledger rows): C's
 ``perceives()`` / ``Displaced`` / ``undetected`` message distinctions
@@ -100,6 +104,7 @@ from .monst_defs import (
     G_GENOD,
     G_HELL,
     G_NOHELL,
+    MFAST,
 )
 from .objects_defs import Prop
 from .types import DamageType
@@ -361,8 +366,6 @@ def spell_would_be_useless(world: "World", mon: "Monster", spellnum: int, rng) -
     then the per-spell tests.  The ``rn2`` draws of the DEATH_TOUCH,
     GEYSER and AGGRAVATION arms are C's and are spent in C's order.
 
-    SKIP: mcastu.c 957 — needs mspeed — the HASTE_SELF ``permspeed == MFAST`` gate (no per-move speed state)
-    SKIP: mcastu.c 962 — needs invisibility — the DISAPPEAR ``minvis || invis_blkd`` gate (no invisibility field)
     """
     flags = MCAST_DATA[spellnum][1]
     if flags & MCF_HOSTILE and mon.mpeaceful:
@@ -393,10 +396,14 @@ def spell_would_be_useless(world: "World", mon: "Monster", spellnum: int, rng) -
         if not has_aggravatables(world, mon):
             return bool(_rn2(rng, 100))
     elif spellnum == MCAST_HASTE_SELF:
-        # the docstring's `needs mspeed` row
-        pass
+        # C 955-959: haste self when already fast (Wave 221: permspeed)
+        if mon.permspeed == MFAST:
+            return True
     elif spellnum == MCAST_DISAPPEAR:
-        # the docstring's `needs invisibility` row
+        # C 960-963: invisibility when already invisible (Wave 221:
+        # the minvis / invis_blkd fields landed)
+        if mon.minvis or mon.invis_blkd:
+            return True
         if mon.mpeaceful and not _hero_has(world, Prop.SEE_INVIS):
             return True
     elif spellnum == MCAST_CURE_SELF:
@@ -934,9 +941,6 @@ def mcast_spell(
     machinery is not in the tree are the SKIP rows below (C's
     ``dmg = 0`` arms yield nothing here).
 
-    SKIP: mcastu.c 489-501 — needs invisibility — ``mcast_disappear`` (no minvis field)
-    SKIP: mcastu.c 852-855 — needs mspeed — ``mon_adjust_speed(mtmp, 1, 0)``
-    SKIP: mcastu.c 745-768 — needs movement-multipliers — ``mcast_paralyze``'s nomul(-dmg)
     """
     if dmg < 0:
         # C: impossible() arm
@@ -968,11 +972,13 @@ def mcast_spell(
         yield from _mcast_weaken_you(world, mon, rng)
         dmg = 0
     elif spellnum == MCAST_DISAPPEAR:
+        yield from _mcast_disappear(world, mon)
         dmg = 0
     elif spellnum == MCAST_STUN_YOU:
         yield from _mcast_stun_you(world, mon, dmg, rng)
         dmg = 0
     elif spellnum == MCAST_HASTE_SELF:
+        yield _mcast_haste_self(world, mon)
         dmg = 0
     elif spellnum == MCAST_CURE_SELF:
         dmg, events = _m_cure_self(world, mon, dmg, rng)
@@ -996,7 +1002,7 @@ def mcast_spell(
         yield from _mcast_blind_you(world, rng)
         dmg = 0
     elif spellnum == MCAST_PARALYZE:
-        dmg = 0
+        dmg = yield from _mcast_paralyze(world, mon)
     elif spellnum == MCAST_CONFUSE_YOU:
         yield from _mcast_confuse_you(world, mon, rng)
         dmg = 0
@@ -1355,6 +1361,79 @@ def _mcast_summon_mons(world: "World", mon: "Monster", rng):
     one = count == 1
     mappear = "A monster appears" if one else "Monsters appear"
     yield [MessageEvent(f"{mappear} from nowhere!")]
+
+
+def _mcast_disappear(world: "World", mon: "Monster"):
+    """C: mcastu.c#mcast_disappear (489-501) -- the caster turns
+    invisible.
+
+    When the caster is neither invisible nor invisibility-blocked,
+    ``mon_set_minvis(mtmp, FALSE)`` makes it permanently invisible
+    (Wave 221); the hero sees it disappear (or, with See_invisible,
+    become transparent) when the caster is visible.  C's
+    ``map_invisible`` tail is display-only: the port derives the
+    glyph from the state, so the write is the only observable.  The
+    else arm is C's ``impossible()`` (a useless spell -- the
+    spell_would_be_useless DISAPPEAR gate now refuses it), so it
+    yields nothing.
+    """
+    if not mon.minvis and not mon.invis_blkd:
+        from .worn import mon_set_minvis
+
+        if _canseemon(world, mon):
+            verb = (
+                "becomes transparent"
+                if _hero_has(world, Prop.SEE_INVIS)
+                else "disappears"
+            )
+            yield [MessageEvent(f"{_monnam(mon)} suddenly {verb}!")]
+        mon_set_minvis(mon, False)
+
+
+def _mcast_haste_self(world: "World", mon: "Monster") -> List[Event]:
+    """C: mcastu.c#mcast_spell 852-855 -- the HASTE_SELF arm is one
+    ``mon_adjust_speed(mtmp, 1, 0)`` call (worn.c 487-564, Wave 221):
+    one step faster (slow -> normal, else fast), with the "suddenly
+    moving faster" line when the hero sees it."""
+    from .worn import mon_adjust_speed
+
+    return mon_adjust_speed(world, mon, 1, None)
+
+
+def _mcast_paralyze(world: "World", mon: "Monster"):
+    """C: mcastu.c#mcast_paralyze (745-768) -- the paralysis spell.
+
+    Antimagic / Free_action shields it: "You stiffen briefly." and a
+    ``dmg`` of 1 (C's comment: "to produce nomul(-1), not actual
+    damage"); otherwise "You are frozen in place!" and
+    ``dmg = 4 + m_lev`` (halved by Half_spell_damage), with C's
+    ``nomul(-dmg)`` / ``multi_reason`` / ``nomovemsg`` tail.  The
+    port has no movement multipliers: C's nomul occupation is the
+    hero's ``stunned`` counter (the step's was_asleep gate skips the
+    command for the frozen turns, exactly as the stun arm reads it),
+    so the duration rides ``apply_stun`` and ``dmg`` is returned for
+    the dispatch's trailing ``mdamageu`` -- C's return value, the
+    one damage the spell deals.  The ``gm.multi >= 0`` gate (C:
+    no message while already occupied) is dead in the port -- a
+    paralysed hero is stunned, never mid-occupation.
+
+    SKIP: mcastu.c 764-766 — needs movement-multipliers — the ``nomul(-dmg)`` / ``multi_reason`` / ``nomovemsg`` tail (the port reads the paralysis as the ``stunned`` counter)
+    """
+    from .rules import apply_stun
+
+    hero = world.hero
+    if _hero_has(world, Prop.ANTIMAGIC) or _hero_has(world, Prop.FREE_ACTION):
+        yield [SeenResEvent(mask=M_SEEN_MAGR, learn=True)]
+        yield [MessageEvent("You stiffen briefly.")]
+        yield apply_stun(world, hero.id, 1)
+        return 1
+    yield [MessageEvent("You are frozen in place!")]
+    dmg = 4 + mon.m_lev
+    if _hero_has(world, Prop.HALF_SPDAM):
+        dmg = (dmg + 1) // 2
+    yield apply_stun(world, hero.id, dmg)
+    yield [SeenResEvent(mask=M_SEEN_MAGR, learn=False)]
+    return dmg
 
 
 def _mcast_destroy_armor(world: "World", rng):
