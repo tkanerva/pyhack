@@ -5,6 +5,34 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 235: `You.ux0`/`uy0` + the mthrowu URETREATING roll (`hero-position-memory` retires)
+
+**What landed:**
+
+- `You.ux0` / `You.uy0` (C: `u.ux0` / `u.uy0`, you.h) -- the hero's
+  PREVIOUS square.  Written by `core.step._do_move` at C's hack.c
+  2780-2781 site (before the attack arm, so a bump-attack records it
+  too); C's zerou default is `(0, 0)`.  Fields filed in
+  `tests/test_monster_shape.py`'s YOU_FIELDS (the ordered list).
+- `core/mthrowu.py` `_uretreating(world, mon)` -- C's macro (mthrowu.c
+  18-19: `distmin(u.ux, u.uy, x, y) > distmin(u.ux0, u.uy0, x, y)`),
+  and the `thrwmu` gate (1255-1259): a goblin only sometimes throws at
+  a hero who is moving AWAY --
+  `rn2(BOLT_LIM - distmin(x, y, mtmp->mux, mtmp->muy))` (the Wave-233
+  mux/muy memory); a non-zero roll returns, a zero roll throws.  The
+  autoreturn arm's `always_toss` (C 1245) short-circuits the whole
+  term.
+
+**Ledger:** 1750 -> **1749 rows, 417 -> 416 tokens**; the
+`hero-position-memory` token RETIRED (out of KNOWN_NEED_TOKENS, into
+LANDED_SYSTEMS in the same commit).
+
+**Tests:** two new pins (tests/test_mthrowu.py: the URETREATING roll's
+two arms; tests/test_step.py: `_do_move` records the previous square
+on every move and re-records it).  Two mutation checks, both caught
+(`_uretreating -> False`; dropping the `_do_move` write).  Suite
+**4802 passed, 64 skipped**; mypy / flake8 / black clean.
+
 ## Wave 234: the mcastu invisibility message arms (the `should_see` / mux-muy readers, part 2)
 
 **What landed:**

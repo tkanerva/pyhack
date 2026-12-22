@@ -681,7 +681,16 @@ def test_the_ledger_size_is_pinned():
     # hero-disguise row: 1752 - 6 + 4 = 1750 rows, tokens 417 stand
     # (`hero-position-memory` keeps the mthrowu.c 1255-1259 URETREATING
     # row -- that one waits on `u.ux0`, the HERO's previous square).
-    assert len(skips) == 1750 and len(tokens) == 417 and bad == [], facts
+    # Wave 234 (the mcastu invisibility message arms: cursetxt 70-71 /
+    # castmu 220-221 over the Wave-233 mux/muy memory -- the shared
+    # _invis_misdirected predicate): TWO rows re-tokenised
+    # `invisibility` -> `hero-disguise` (the Displaced / is_obj_mappear
+    # / u.uundetected remainders); 1750 rows and 417 tokens stand.
+    # Wave 235 (You.ux0 / uy0 + the mthrowu URETREATING roll): ONE row
+    # closed (mthrowu.c 1255-1259) and the `hero-position-memory` token
+    # RETIRED (out of KNOWN_NEED_TOKENS, into LANDED_SYSTEMS in the
+    # same commit): 1750 - 1 = 1749 rows, tokens 417 - 1 = 416.
+    assert len(skips) == 1749 and len(tokens) == 416 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

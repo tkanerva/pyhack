@@ -59,7 +59,7 @@ from core.rules import run_effects
 from core.objects import ObjType, W_WEP
 from core.types import DamageType
 from core.occupation import start_occupation
-from core.types import Item, ObjectType, Tile, TerrainType
+from core.types import Item, ObjectType, Tile, TerrainType, you
 from core.weapon import NEED_RANGED_WEAPON, NEED_WEAPON
 from conftest import (
     SeqRng,
@@ -545,6 +545,41 @@ def test_thrwmu_goblin_throws_the_dagger_at_the_hero():
     assert w2.hero.hp == 25 - 2  # the dmgval die (preset 2) + spe 0
     assert daggers2.quan == 2
     assert_item_locations(w2)
+
+
+def test_thrwmu_uretreating_rolls_before_throwing():
+    """C: mthrowu.c 1255-1259 + ``URETREATING`` (18-19) -- a goblin only
+    SOMETIMES throws at a hero who is moving AWAY:
+    ``rn2(BOLT_LIM - distmin(x, y, mtmp->mux, mtmp->muy))``.  The
+    hero's PREVIOUS square (``You.ux0`` / ``uy0``, C's ``u.ux0``) makes
+    the term fire; a non-zero roll returns (no volley, no further
+    draw), a zero roll throws.
+
+    Hero (7, 4) -> (6, 4) is one step AWAY from the goblin at (10, 4):
+    distmin now 4 > distmin before 3.  The memory (mux/muy, Wave 233)
+    is the hero's square, so the roll is rn2(8 - 4) = rn2(4)."""
+    w = make_world(hero=make_hero(pos=(6, 4)))
+    you(w.hero).ux0, you(w.hero).uy0 = (7, 4)  # the previous square
+    g = _goblin(pos=(10, 4))
+    g.mux, g.muy = (6, 4)  # the monster's memory of the hero
+    w.actors[g.id] = g
+    daggers = equip(w, g, _item(ObjType.DAGGER, quan=3), wield=True)
+    # rn2(4) = 1 -> the goblin keeps its dagger (the only draw)
+    rng = SeqRng(1)
+    ev = _drive(w, rng, thrwmu(w, g, rng))
+    assert not any("throws a dagger" in t for t in texts(ev))
+    assert daggers.quan == 3
+
+    # rn2(4) = 0 -> the volley flies (the ordinary draw stream follows)
+    w2 = make_world(hero=make_hero(pos=(6, 4)))
+    you(w2.hero).ux0, you(w2.hero).uy0 = (7, 4)
+    g2 = _goblin(pos=(10, 4))
+    g2.mux, g2.muy = (6, 4)
+    w2.actors[g2.id] = g2
+    equip(w2, g2, _item(ObjType.DAGGER, quan=3), wield=True)
+    rng = SeqRng(0, 1, 2, 20, 0)
+    ev = _drive(w2, rng, thrwmu(w2, g2, rng))
+    assert any("throws a dagger at you!" in t for t in texts(ev))
 
 
 # ------------------------------------------------------------

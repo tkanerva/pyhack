@@ -1791,6 +1791,12 @@ class You:
     # conducts core.u_init tests: pauper gets no items, nudist gets no
     # armor, blind starts permanently blind.
     uroleplay: "RolePlay" = field(default_factory=lambda: RolePlay())
+    # C: u.ux0 / u.uy0 (you.h) -- the hero's PREVIOUS square, i.e. the
+    # one the last move started from (hack.c 2780's `u.ux0 = u.ux`,
+    # written by domove before the move).  Readers today: core.mthrowu's
+    # URETREATING roll (mthrowu.c 18-19 + 1255-1259).  Wave 235.
+    ux0: int = 0
+    uy0: int = 0
 
 
 @dataclass

@@ -160,6 +160,8 @@ YOU_FIELDS = [
     "ualign_abuse",  # C: u.ualign.abuse -- the abuse counter
     "umoney0",  # C: u.umoney0 -- the starting-gold accumulator (u_init.c, Wave 209)
     "uroleplay",  # C: u.uroleplay -- the pauper / nudist / blind conducts (u_init.c, Wave 209)
+    "ux0",  # C: u.ux0 -- the hero's previous square (Wave 235)
+    "uy0",  # C: u.uy0 -- the hero's previous square (Wave 235)
 ]
 
 GROUPS = {

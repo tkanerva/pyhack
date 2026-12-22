@@ -658,6 +658,23 @@ def test_step_regenerates_a_hurt_hero():
     assert w.hero.hp == 25  # capped at max_hp
 
 
+def test_step_records_the_heros_previous_square():
+    """C: hack.c 2780-2781 -- domove records ``u.ux0 = u.ux; u.uy0 =
+    u.uy`` BEFORE the move (and before the attack arm).  The port's
+    ``You.ux0`` / ``uy0`` (Wave 235) is what core.mthrowu's URETREATING
+    roll reads."""
+    w = make_world()
+    assert (you(w.hero).ux0, you(w.hero).uy0) == (0, 0)  # C's zerou
+    start = w.hero.pos
+    step(w, MoveCommand(1, 0), SeqRng())
+    assert w.hero.pos == (start[0] + 1, start[1])
+    assert (you(w.hero).ux0, you(w.hero).uy0) == start
+    # a second move re-records it (the new previous square)
+    here = w.hero.pos
+    step(w, MoveCommand(1, 0), SeqRng())
+    assert (you(w.hero).ux0, you(w.hero).uy0) == here
+
+
 def test_step_sets_the_hero_moved_flag():
     """C: domove sets ``u.umoved`` when the hero's square changes
     (hack.c 2968) and the moveloop clears it before the next command is

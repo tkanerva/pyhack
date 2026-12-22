@@ -155,9 +155,13 @@ Deliberate divergences (PLAN-THROW.md §5 + phase G's own):
 - **The ``nomul(0)`` calls are live** (C 688-689, 1058, 1127, 1263):
   `core.hack.nomul_zero` (the wake intent + the occupation stop +
   the counter zero; the real `World.multi` landed in Wave 230).
-- **The remembered hero position is the live one** (§3.12 / §5.13):
-  ``mux`` / ``muy`` are ``hero.pos``.
-  SKIP: mthrowu.c 1255-1259 — needs hero-position-memory — the ``URETREATING`` roll (needs ``u.ux0``, the remembered hero square; a lined-up monster always throws)
+- **The remembered hero position**: the monster's ``mux`` / ``muy``
+  (Monster.mux / Monster.muy, Wave 233) is the real memory now, and
+  the URETREATING roll (mthrowu.c 1255-1259, Wave 235) reads it with
+  the hero's previous square (``u.ux0`` / ``u.uy0``).  The other
+  mthrowu ``mux``/``muy`` reads (1242 the autoreturn range, the
+  ``lined_up`` shape) still read ``hero.pos`` -- the standing
+  divergence.
   SKIP: mthrowu.c 1386-1387 — needs hero-disguise — the Upolyd-concealment arm's ``u.uundetected`` / ``U_AP_TYPE`` disjuncts (no hero disguise / undetect state; the polymorphed half landed, Wave 140)
 - **``thitu``'s specials reduce**: the acid-resistance and
   silver-sears lines (no resistances yet -- the damage itself still
@@ -409,6 +413,19 @@ def linedup(world: World, from_pos: Pos, to_pos: Pos) -> bool:
     ) < weapon.BOLT_LIM:
         return clear_path(world, from_pos, to_pos)
     return False
+
+
+def _uretreating(world: World, mon: Monster) -> bool:
+    """C: URETREATING(x, y) (mthrowu.c 18-19) --
+    ``distmin(u.ux, u.uy, x, y) > distmin(u.ux0, u.uy0, x, y)``: the
+    hero is FARTHER from the monster than he was before his last move.
+    ``u.ux0``/``u.uy0`` are the hero's previous square (core.types.You,
+    written by core.step._do_move -- C's hack.c 2780).  DRAW-FREE."""
+    from .types import you
+
+    hero = world.hero
+    prev = (you(hero).ux0, you(hero).uy0)
+    return distmin(hero.pos, mon.pos) > distmin(prev, mon.pos)
 
 
 def m_lined_up(world: World, mon: Monster, rng=None) -> bool:
@@ -1770,6 +1787,7 @@ def thrwmu(
             MessageEvent(f"The {mon.name} thrusts {an(otmp.name)} at you!")
         ] + hit_events
         return
+    always_toss = False
     arw = weapon.autoreturn_weapon(otmp)
     if arw is not None:
         # C 1241-1246: the throw-and-return range gate (dist2 units);
@@ -1777,10 +1795,20 @@ def thrwmu(
         # SKIP: mthrowu.c 1244 — needs vision — the couldsee(mtmp) disjunct of the aklys range gate (no per-monster sight; the dist2 test stands alone)
         if dist2(mon.pos, hero.pos) > arw.range:
             return
+        always_toss = True  # C 1245
     # C 1255's `lined_up(mtmp)` gate spends the Upolyd-concealment
-    # die (Wave 140) -- the URETREATING roll itself stays a named skip
+    # die (Wave 140)
     if not m_lined_up(world, mon, rng):
         return
+    if not always_toss and _uretreating(world, mon):
+        # C 1256-1258: a hero who is moving AWAY from the monster
+        # (URETREATING) is only sometimes worth a shot --
+        # `rn2(BOLT_LIM - distmin(x, y, mtmp->mux, mtmp->muy))`, the
+        # mux/muy memory (Wave 233).  The autoreturn arm's
+        # `always_toss` short-circuits the whole term.
+        roll = weapon.BOLT_LIM - distmin(mon.pos, (mon.mux, mon.muy))
+        if roll > 0 and _rn2(rng, roll):
+            return
     mwep = mon_wielded(world, mon)  # C 1261: re-read (the wield may
     # have changed hands above)
     yield from monshoot(

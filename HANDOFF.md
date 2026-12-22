@@ -13,6 +13,17 @@ still bind.
 
 ## 2. Status
 
+**Wave 235 (`You.ux0`/`uy0` + the mthrowu URETREATING roll):
+LANDED AND VERIFIED.**  `You.ux0` / `uy0` (C's `u.ux0` / `u.uy0`) are
+written by `core.step._do_move` at C's hack.c 2780 site;
+`core.mthrowu._uretreating` is C's macro (mthrowu.c 18-19) and
+`thrwmu`'s 1255-1259 gate is live (a non-zero
+`rn2(BOLT_LIM - distmin(mon, mux/muy))` roll returns; the autoreturn
+arm's `always_toss` short-circuits it).  Ledger: **1750 -> 1749 rows,
+417 -> 416 tokens**; the `hero-position-memory` token RETIRED to
+LANDED_SYSTEMS.  Suite **4802 passed, 64 skipped** (2 new pins, 2
+mutation checks caught).
+
 **Wave 234 (the mcastu invisibility message arms): LANDED AND VERIFIED.**
 `core.mcastu._invis_misdirected` is C's Invis disjunct of `cursetxt`
 (mcastu.c 70-71) and `castmu` (220-221): `Invis && !perceives(m->data)
@@ -663,10 +674,10 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **The suite is GREEN** (Wave 234: **4800 passed, 64 skipped**;
+0. **The suite is GREEN** (Wave 235: **4802 passed, 64 skipped**;
    mypy clean; flake8 clean; black re-checked).  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate --
-   the ledger pin is now **1750 rows / 417 tokens**.
+   the ledger pin is now **1749 rows / 416 tokens**.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
    lessons (Wave 233's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half;
@@ -674,16 +685,12 @@ in the signature).
    multiplier, the crystal-ball parity wave, the hero-invisibility
    state (Wave 232) and the hero-position memory (Wave 233) are DONE.
 2. **The wave to do (pick one, cheapest first):**
-   - **(a) the mthrowu `mux`/`muy` sweep + `You.ux0`/`uy0`**: the
-     last `hero-position-memory` row (mthrowu.c 1255-1259, the
-     URETREATING roll) waits on `u.ux0` (C's previous hero square,
-     set in hack.c 2780 -- the port's `core.step._do_move` is the
-     home) and `URETREATING(x, y)` is
-     `dist2(ux, uy, x, y) > dist2(ux0, uy0, x, y)`.  Two more
-     mthrowu reads (1242 the autoreturn range, and `lined_up`'s
-     shape) still read `hero.pos` where C reads `mtmp->mux`/`muy`
-     -- the module docstring records the divergence.
-     `hero-position-memory` RETIRES when that row closes.
+   - **(a) the mthrowu `mux`/`muy` sweep**: DONE in Wave 235 for the
+     URETREATING roll; what is left is the module docstring's note --
+     two more mthrowu reads (1242 the autoreturn range, `lined_up`'s
+     shape) still read `hero.pos` where C reads `mtmp->mux`/`muy`,
+     plus the `mcastu` / `muse` / `weapon.c` / `mon.c` `mux`/`muy`
+     reads (the greedy grep `mux` over `NetHack/src` lists them).
    - **(b) the getpos / botl / u_init follow-ups** (items 4-6).
    - **(c) the `hero-disguise` state** (C's `u.uundetected` /
      `is_obj_mappear` / `Displaced`): it is now the token behind the

@@ -527,6 +527,12 @@ def _do_move(world: World, actor_id: str, dx: int, dy: int, rng) -> List[Event]:
         # STUB: C's mmove() lets a monster open doors; monsters path
         # around them until the monmove.c port (see core.doors)
         return []
+    if actor.is_hero:
+        # C: hack.c 2780-2781 -- domove records the square the move
+        # STARTED from (u.ux0 / u.uy0); core.mthrowu's URETREATING roll
+        # reads it (mthrowu.c 18-19).  C sets it BEFORE the attack arm
+        # below (2787), so a bump-and-attack records it too.  Wave 235.
+        you(actor).ux0, you(actor).uy0 = oldpos
     target = world.monster_at(dest)
     drag = None
     if actor.is_hero and punished(world):

@@ -205,6 +205,12 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # commit; `invisibility` still has live rows (the hero-Invis ones).
     "mspeed": "core/worn.py (mon_adjust_speed) + core/monmove.py (mcalcmove's MSLOW / MFAST arms)",
     "minvis+mspeed": "core/monmove.py (searches_for_item's invisibility / speed arms) + core/worn.py (mon_set_minvis / mon_adjust_speed)",
+    # the hero-position memory (Wave 233: Monster.mux / Monster.muy +
+    # core.monmove.set_apparxy + the should_see test; Wave 235: the
+    # mthrowu URETREATING roll with You.ux0 / uy0).  The LAST
+    # `hero-position-memory` row closed, so the token left
+    # KNOWN_NEED_TOKENS in the same commit.
+    "hero-position-memory": "core/types.py (Monster.mux / muy, You.ux0 / uy0) + core/monmove.py (set_apparxy / _should_see / _appr_computation) + core/mthrowu.py (_uretreating)",
     # the role system's read sites (Wave 228: the last `roles` rows --
     # the Cleric bknown writes (invent.count_buc / tally_bucx /
     # allow_category, the inventory's own `bknown` write), shk.get_cost's
@@ -276,7 +282,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     glob-pricing globby gold-doname gold-drop gold-scatter golem
     grab grab-hold grab-unsolid grave gravesickness grease-state
     grid-bugs growth_tables guard guards half-damage hallucination
-    hero-breaks hero-catch hero-disguise hero-gender hero-position-memory hero-terrain hero-weapon
+    hero-breaks hero-catch hero-disguise hero-gender hero-terrain hero-weapon
     helpless hidden-monster hiding hit-inc hmon hole-trap holes
     hunger-goal ice-slide identification in-flight-breakage instruments inventory-redraw
     invisibility invisible-state iron-shoes ironbars item-destruction item-drain itemized-pay
