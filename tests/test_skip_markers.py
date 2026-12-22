@@ -664,7 +664,24 @@ def test_the_ledger_size_is_pinned():
     # 804-807 Deaf alternate is deferred): 1753 - 1 = 1752 rows, tokens
     # 417 stand (`invisibility` keeps four rows: monmove's should_see
     # pair and the two mcastu message arms).
-    assert len(skips) == 1752 and len(tokens) == 417 and bad == [], facts
+    # Wave 233 (the hero-position memory: Monster.mux / Monster.muy +
+    # core.monmove.set_apparxy (monmove.c 2199-2268), wired at m_move's
+    # own call site 1763, plus the `should_see` test 1863-1865 that
+    # reads it): SIX rows CLOSED -- the module docstring's mux/muy
+    # divergence row (monmove.c 1857-1858), the `should_see` row
+    # (1863-1865), the TWO `1882-1890` track-rewrite gate rows (the
+    # mmove docstring + the code comment) and the TWO `2024` mux-muy
+    # disjunct rows -- the `invisibility` row 1868-1870 is RE-TOKENISED
+    # to `hero-disguise` (the Invis half is live now; the is_obj_mappear
+    # / u.uundetected disjuncts stay), and FIVE rows added: the two new
+    # set_apparxy rows (2213 `swallow` -- u.ustuck; 2220-2229
+    # `displacement` -- C's Displaced), can_ooze's stuff_prevents_passage
+    # row (`monster-items`, monmove.c 2320-2355) and can_fog's
+    # is_vampshifter row (`poly`, 2369-2370) plus the re-tokenised
+    # hero-disguise row: 1752 - 6 + 4 = 1750 rows, tokens 417 stand
+    # (`hero-position-memory` keeps the mthrowu.c 1255-1259 URETREATING
+    # row -- that one waits on `u.ux0`, the HERO's previous square).
+    assert len(skips) == 1750 and len(tokens) == 417 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

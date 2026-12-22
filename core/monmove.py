@@ -244,13 +244,20 @@ STUBs / named skips (each with the machinery it waits for):
 
 The C globals this port reads differently (documented divergences):
 
-  - `ux/uy` (where the monster thinks the hero is -- `mux/muy`, the
-    remembered position): the port has no per-monster memory, so the
-    hero's ACTUAL position stands in (the house idiom, the mthrowu
-    precedent).  The `distmin(mux, muy) < SQSRCHRADIUS` radius test,
-    the trap gate's goal reset and the finish_search approach tail
-    therefore read the hero's square.
-  SKIP: monmove.c 1857-1858 — needs hero-position-memory — C's ``mux`` / ``muy`` (``set_apparxy`` 1763): the port reads the hero's actual square (the radius test 1347, the trap reset 1395-1397 and the finish tail 1443-1444 with it)
+  - `mux/muy` (where the monster THINKS the hero is) IS port state now
+    (Wave 233: `Monster.mux` / `Monster.muy`, written by `set_apparxy`
+    -- monmove.c 2199-2268 -- at C's `m_move` call site 1763).  The
+    readers follow C: m_search_items' `distmin(mux, muy) <
+    SQSRCHRADIUS` radius test (1347) and trap gate's goal reset
+    (1395-1397), the finish_search approach tail (1444), mfndpos's
+    hero-square flag (2288), the `should_see` test (1863-1865), the
+    track rewrite's gate (1882-1890), the ALLOW_U rewrite (2008-2011)
+    and the `u_at` gate's refresh (2013-2014).  C's OTHER set_apparxy
+    call sites (dochug 778, makemon 1394, mhitu 593, uhitm 5396,
+    teleport 1702, dokick 109, dothrow 1017, mon.c 5535, dogmove 1356)
+    are not wired yet -- m_move's own call is the one the m_move
+    readers need.  mthrowu's `mux`/`muy` reads are the standing
+    divergence (the module docstring there).
   - `Sokoban` (the boulder arm of mon_would_take_item) is constantly
     False; `u.usteed` is unrepresentable (no steeds), so that can_carry
     arm is dead; the huge-stack `LARGEST_INT` clamp of can_carry is
@@ -295,6 +302,7 @@ from .mondata import (
     nohands,
     notake,
     passes_walls,
+    perceives,
     resists_ston,
     slimeproof,
     humanoid,
@@ -347,10 +355,11 @@ from .types import (
     Monster,
     Pos,
     World,
+    accessible,
     is_door,
     you,
 )
-from .vision import can_see, m_can_see, m_can_see_u, recalc_block_point
+from .vision import can_see, could_see, m_can_see, m_can_see_u, recalc_block_point
 from .worn import is_metallic, is_rustprone  # C: worn imports nothing of ours
 
 # C: permonst.h 80 -- NORMAL_SPEED (the m_move_aggress return-attack
@@ -366,6 +375,10 @@ from .monst_defs import (
 # anchor set stops short of it, so the house idiom resolves it from the
 # recorded C ordering (the PM_NAMES table).
 PM_LIZARD = PM_NAMES.index("lizard")
+# C: monmove.c 2227 PM_XORN (the set_apparxy gold-smelling xorn: Xorns
+# can smell quantities of valuable metal like that in solid gold
+# coins, treat as seen).
+PM_XORN = PM_NAMES.index("xorn")
 
 # C: mon.c meatmetal's PM_RUST_MONSTER tests (1482 / 1489) and the
 # mhealup macro's PM_NURSE (obj.h 326) -- the same anchor-set gap (the
@@ -971,15 +984,13 @@ def m_search_items(
     """
     from .traps import t_at  # local import: traps imports nothing of ours
 
-    hero = world.hero
-    # C's mux/muy (the hero's remembered position -- the port's
-    # standing stand-in is the hero's ACTUAL square) and C's *ggx/*ggy
-    # (the walk goal) are SEPARATE: the tracking wave's arm (C
-    # 1882-1890) rewrites ggx BEFORE the gate, and the search reads
-    # mux/muy for the radius test (1347) and the finish rewrite
-    # (1444).  The `goal` parameter is the incoming ggx; hero_pos
-    # stays the hero's square.
-    hero_pos = hero.pos  # C's mux/muy (the standing stand-in)
+    # C's mux/muy (the monster's MEMORY of the hero -- Monster.mux /
+    # Monster.muy, set_apparxy's, Wave 233) and C's *ggx/*ggy (the
+    # walk goal) are SEPARATE: the tracking arm (C 1882-1890) rewrites
+    # ggx BEFORE the gate, and the search reads mux/muy for the radius
+    # test (1347) and the finish rewrite (1444).  The `goal` parameter
+    # is the incoming ggx; hero_pos is C's mux/muy.
+    hero_pos = (mon.mux, mon.muy)  # C's mux/muy (Wave 233)
     ggx = goal if goal is not None else hero_pos  # C's *ggx/*ggy (1877)
     minr = SQSRCHRADIUS
     omx, omy = mon.pos
@@ -1764,8 +1775,7 @@ def mfndpos(world: World, mon: Monster, flag: int) -> Tuple[List[Pos], List[int]
     if is_blind(mon):
         # C 2208: a blind monster ignores scare monsters
         flag |= ALLOW_SSM
-    hero = world.hero
-    hero_pos = hero.pos  # C's mux/muy (no per-monster memory)
+    hero_pos = (mon.mux, mon.muy)  # C 2288: C's mux/muy (Wave 233)
     poss: List[Pos] = []
     info: List[int] = []
     for nx in range(max(0, x - 1), min(world.map.width - 1, x + 1) + 1):
@@ -2000,15 +2010,173 @@ def _mon_harmless_trap(world: World, mon: Monster, trap) -> bool:
     return False
 
 
-def _appr_computation(world: World, mon: Monster, rng) -> int:
-    """C: monmove.c 1859-1874 -- the approach mode: 1 (approach),
-    -1 (flee) or 0 (random / confused).
+def _should_see(world: World, mon: Monster) -> bool:
+    """C: monmove.c 1863-1865 -- ``should_see``: could the monster see
+    the hero's REMEMBERED square?
 
-    - 1859: `mflee ? -1 : 1`;
-    - 1860-1861: confused -> 0 (the whole block is skipped);
-    - 1867: blind -> 0 (the `should_see` arm is dead -- the port has
-      no hero-invisibility / gold-disguise state, so `should_see &&`
-      Invis never fires);
+        should_see = (couldsee(omx, omy)
+                      && (levl[ggx][ggy].lit || !levl[omx][omy].lit)
+                      && (dist2(omx, omy, ggx, ggy) <= 36));
+
+    ``omx/omy`` is the MONSTER's square and ``ggx/ggy`` its memory of
+    the hero (``mon.mux`` / ``mon.muy``, set_apparxy's -- Wave 233).
+    C's ``couldsee`` is the HERO's COULD_SEE matrix (the player's line
+    of sight, however far away the monster is) and ``lit`` is
+    ``Tile.lit`` (types.py: the room generator's light, C's
+    ``levl[x][y].lit``).  The three terms: the hero can see the
+    monster's square at all; the remembered square is LIT or the
+    monster's own square is unlit; and the memory is within 6 squares
+    (36 is C's SQUARED dist2)."""
+    memo = (mon.mux, mon.muy)
+    if not world.map.in_bounds(memo):
+        return False
+    if not could_see(world, mon.pos):
+        return False
+    if not (world.map.tile_at(memo).lit or not world.map.tile_at(mon.pos).lit):
+        return False
+    return dist2(mon.pos, memo) <= 36
+
+
+def can_ooze(mon: Monster) -> bool:
+    """C: monmove.c#can_ooze (2357-2363) -- an amorphous monster with
+    nothing bulky in its pack can squeeze under a closed door.
+    SKIP: monmove.c 2320-2355 — needs monster-items — stuff_prevents_passage's carried-item table (the amorphous half is live)
+    """
+    mdat = mon.mdata
+    if mdat is None or not amorphous(mdat):
+        return False
+    return True
+
+
+def can_fog(mon: Monster) -> bool:
+    """C: monmove.c#can_fog (2366-2373) -- a vampshifter that may become
+    a fog cloud can slip under a closed door.
+    SKIP: monmove.c 2369-2370 — needs poly — the is_vampshifter / fog-cloud form change (no vampshifter in the port)
+    """
+    return False
+
+
+def _apparxy_ok(world: World, mon: Monster, pos: Pos, displ: int) -> bool:
+    """C: set_apparxy's do-while condition (2254-2260), NEGATED --
+    True when ``pos`` is a square the monster's memory may land on."""
+    from .doors import closed_door  # local import: doors imports no cycle
+
+    if not world.map.in_bounds(pos):
+        return False
+    if displ != 2 and pos == mon.pos:
+        return False
+    if pos != world.hero.pos and not (
+        mon.mdata is not None and passes_walls(mon.mdata)
+    ):
+        tile = world.map.tile_at(pos)
+        # C's monmove.c#accessible (2189-2196): ACCESSIBLE(SURFACE_AT)
+        # AND not a closed door
+        reachable = accessible(tile.typ) and not closed_door(world, pos)
+        # a closed door is still a square an ooze / a fog can slip under
+        if not (
+            reachable or (closed_door(world, pos) and (can_ooze(mon) or can_fog(mon)))
+        ):
+            return False
+    return could_see(world, pos)
+
+
+def set_apparxy(world: World, mon: Monster, rng) -> None:
+    """C: monmove.c#set_apparxy (2199-2268) -- decide where the monster
+    THINKS the hero is standing (``mon.mux`` / ``mon.muy``).
+
+    The ladder, in C's order:
+
+    - 2213-2217: a PET knows your smell, a GRABBER still has hold of
+      you, and a monster whose memory already IS your square does not
+      suddenly forget -- the memory re-reads the hero and the function
+      returns (no draw);
+    - 2219-2220: ``notseen`` (blind, or an invisible hero the monster
+      cannot perceive -- core.props.hero_invis is C's Invis) and
+      ``notthere`` (C's Displaced: no hero-displacement state in the
+      port, so the term is False);
+    - 2222-2232: ``displ`` -- 1 when not seen (a XORN that smells the
+      hero's gold is the exception: treat as seen, 0), 1 or 2 when
+      displaced (2 when the remembered square can be seen), else 0 --
+      and a 0 stores the hero's square and returns;
+    - 2241: ``gotu`` -- the 1-in-3 (not seen) / 1-in-4 (displaced)
+      chance of keeping the true square;
+    - 2246-2260: otherwise a do-while that DRAWS ``rn2(2 * displ + 1)``
+      twice per attempt until the candidate square is sane
+      (``_apparxy_ok``; C's 200-attempt punt falls back to the hero);
+    - 2266-2267: the memory is stored.
+    SKIP: monmove.c 2213 — needs swallow — the ``mtmp == u.ustuck`` disjunct of the pet/grabber head
+    SKIP: monmove.c 2220-2229 — needs displacement — the ``Displaced`` term of notthere (no hero-displacement state, so the displ == 2 arm is dead)
+    """
+    from .invent import money_cnt  # local import: invent imports no cycle
+    from .props import hero_invis  # local import: props imports no cycle
+
+    hero = world.hero
+    mx, my = mon.mux, mon.muy
+    if mon.mtame or (mx, my) == hero.pos:
+        # C 2213-2217
+        mon.mux, mon.muy = hero.pos
+        return
+    mdat = mon.mdata
+    # C 2219: blind, or an invisible hero this monster cannot perceive
+    notseen = is_blind(mon) or (
+        hero_invis(world) and not (mdat is not None and perceives(mdat))
+    )
+    # C 2220: C's Displaced (the hero-displacement state is unported)
+    notthere = False
+    if notseen:
+        # C 2226-2227: a xorn smells quantities of gold -- as seen
+        displ = (
+            0 if (mdat is not None and mdat.pmidx == PM_XORN and money_cnt(hero)) else 1
+        )
+    elif notthere:
+        displ = 2 if could_see(world, (mx, my)) else 1
+    else:
+        displ = 0
+    if not displ:
+        # C 2233-2237
+        mon.mux, mon.muy = hero.pos
+        return
+    # C 2241: without this invisible (and displacement) is too powerful
+    gotu = (
+        (not _rn2(rng, 3)) if notseen else ((not _rn2(rng, 4)) if notthere else False)
+    )
+    if not gotu:
+        try_cnt = 0
+        while True:
+            try_cnt += 1
+            if try_cnt > 200:
+                # C 2247-2251: punt
+                mx, my = hero.pos
+                break
+            mx = hero.pos[0] - displ + _rn2(rng, 2 * displ + 1)
+            my = hero.pos[1] - displ + _rn2(rng, 2 * displ + 1)
+            if _apparxy_ok(world, mon, (mx, my), displ):
+                break
+    else:
+        # C 2261-2264
+        mx, my = hero.pos
+    mon.mux, mon.muy = mx, my
+
+
+def _appr_computation(world: World, mon: Monster, rng) -> Tuple[int, bool]:
+    """C: monmove.c 1859-1874 -- the approach mode: 1 (approach),
+    -1 (flee) or 0 (random / confused), and C's ``should_see`` (its
+    caller's track-rewrite gate, 1882).
+
+    - 1859: `appr = mflee ? -1 : 1` -- and C's else-block below STILL
+      runs for a fleeing monster (a blind / peaceful / bat fleer is
+      reset to 0).  Wave 233: the port returned -1 here and skipped
+      the block;
+    - 1860-1861: confused -> 0 with the WHOLE block skipped (no
+      should_see, no draw, no track rewrite);
+    - 1863-1865: ``should_see`` (``_should_see`` -- the mux/muy state);
+    - 1867: blind -> 0;
+    - 1868: `should_see && Invis && !perceives(ptr) && rn2(11)` -- the
+      rn2(11) is TRUTHY in ten of eleven, so a monster that cannot
+      perceive an invisible hero loses track of it (appr 0) ten times
+      in eleven; the one-in-eleven roll keeps it tracking;
+    - 1869-1870: the ``is_obj_mappear`` / ``u.uundetected`` disjuncts
+      (the hero-disguise row);
     - 1871: a peaceful non-shopkeeper -> 0;
     - 1872-1873: a stalker / bat / light DRAWS rn2(3) -- the draw
       order fact: the peaceable arm SHORT-CIRCUITS first (a peaceful
@@ -2018,28 +2186,38 @@ def _appr_computation(world: World, mon: Monster, rng) -> int:
     C's 1876-1880 tail (leppie_avoidance, m_balks_at_approaching) is
     the named skip (module docstring); appr keeps its value above.
     SKIP: monmove.c 1860 — needs swallow — the ``engulfing_u`` disjunct of the confused arm
-    SKIP: monmove.c 1863-1865 — needs vision — the ``should_see`` test (no lit-radius / illusion state in the port -- the port has no should_see)
-    SKIP: monmove.c 1868-1870 — needs invisibility — the Invis / ``is_obj_mappear`` (STRANGE_OBJECT / GOLD_PIECE) disjuncts
+    SKIP: monmove.c 1869-1870 — needs hero-disguise — the ``is_obj_mappear`` (STRANGE_OBJECT / GOLD_PIECE) and ``u.uundetected`` disjuncts
     SKIP: monmove.c 1876-1877 — needs leprechauns — the ``leppie_avoidance`` arm
     SKIP: monmove.c 1880 — needs monster-ranged — the ``m_balks_at_approaching`` call (appr -1 / -2 never produced)
     """
-    if mon.mflee:
-        # C 1859's appr = -1; the flee walk runs through the same
-        # selection loop with appr == -1 (the !nearer arm, 1971)
-        return -1
+    from .props import hero_invis  # local import: props imports no cycle
+
+    appr = -1 if mon.mflee else 1
     if mon.confused:
-        return 0
-    if is_blind(mon):
-        return 0
-    if mon.mpeaceful and not mon.isshk:
-        return 0
+        # C 1860-1861: appr 0 and the whole block (should_see, draws,
+        # the track rewrite) is skipped
+        return 0, False
+    should_see = _should_see(world, mon)
     if (
-        (mon.mdata is not None and mon.mdata.pmidx == PM_STALKER)
-        or (mon.mdata is not None and mon.mdata.mlet == S_BAT)
-        or (mon.mdata is not None and mon.mdata.mlet == S_LIGHT)
-    ) and not _rn2(rng, 3):
-        return 0
-    return 1
+        is_blind(mon)  # C 1867
+        or (
+            should_see
+            and hero_invis(world)
+            and not (mon.mdata is not None and perceives(mon.mdata))
+            and _rn2(rng, 11)
+        )  # C 1868: rn2(11) TRUTHY -> appr 0 (ten in eleven)
+        or (mon.mpeaceful and not mon.isshk)  # C 1871
+        or (
+            (
+                (mon.mdata is not None and mon.mdata.pmidx == PM_STALKER)
+                or (mon.mdata is not None and mon.mdata.mlet == S_BAT)
+                or (mon.mdata is not None and mon.mdata.mlet == S_LIGHT)
+            )
+            and not _rn2(rng, 3)
+        )  # C 1872-1873
+    ):
+        appr = 0
+    return appr, should_see
 
 
 def wake_nearto_core(
@@ -2157,11 +2335,9 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     SKIP: monmove.c 1747-1752 — needs finish_meating — the ``meating`` head's own ``meating--`` / ``finish_meating`` (the port ticks in core.step's digest arm instead)
     SKIP: monmove.c 1794-1795 — needs worms — the ``gb.bhitpos`` / ``gn.notonhead`` writes of the covetous arm (the long-worm head case)
     SKIP: monmove.c 1831-1840 — needs mail — the MAIL_DAEMON arm (MAIL_STRUCTURES off)
-    SKIP: monmove.c 1882-1890 — needs vision — the ``should_see`` gate of the track rewrite (the arm itself is live: no should_see state in the port)
     SKIP: monmove.c 1928-1930 — needs monster-items — the ``find_defensive`` / ``use_defensive`` arms (no monster use-item machinery)
     SKIP: monmove.c 1938-1940 — needs shortsighted — the ``svl.level.flags.shortsighted`` appr==0 arm
     SKIP: monmove.c 1950-1951 — needs noteleport — the ``avoid && NOTONL`` skip (with the unicorn arm)
-    SKIP: monmove.c 2024 — needs hero-position-memory — the mux-muy disjunct of the ALLOW_M attack arm
     SKIP: monmove.c 2049 — needs gas-clouds — the ``m_postmove_effect`` call (hezrou / steam-vortex stench clouds)
     SKIP: monmove.c 2062 — needs hiding — the ``maybe_unhide_at`` call (no hide-under state)
     SKIP: monmove.c 2066-2069 — needs unicorns — the unicorn ``rloc`` fallback of the no-move branch
@@ -2203,6 +2379,13 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # port ticks once, in the step, and reads the arm here)
     if mon.meating:
         return MMOVE_DONE, []
+    # C 1763: where does the monster THINK the hero is standing?
+    # set_apparxy writes mon.mux / mon.muy -- the memory the movement
+    # arms below (should_see 1863-1865, the track gate 1882-1890, the
+    # ALLOW_U rewrite 2008-2011) read.  C's comment: "Not necessary if
+    # m_move() called from this file, but needed for other calls of
+    # m_move()".  Wave 233.
+    set_apparxy(world, mon, rng)
     hero = world.hero
     # C 1771-1772: a long worm's `goto not_special` -- it skips EVERY
     # special treatment below (the pet arm, the covetous intruder
@@ -2363,12 +2546,10 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # (C's order: appr is computed at 1859-1880, the search runs at
     # 1893-1910 and may REWRITE appr through m_search_items' finish
     # tail, C 1441-1449).
-    appr = _appr_computation(world, mon, rng)
+    appr, should_see = _appr_computation(world, mon, rng)
     # C 1882-1890: the tracking goal rewrite -- a monster that did
-    # NOT see the hero (C's should_see: dead in the port, no
-    # light-source state, so the arm is always live for a tracker)
-    # SKIP: monmove.c 1882-1890 — needs vision — the should_see gate of the track rewrite
-    # walks toward the hero's last FOOTPRINT instead of the hero.  C's
+    # NOT see the hero (C's `!should_see`) walks toward the hero's
+    # last FOOTPRINT instead of the hero.  C's
     # arm sits BEFORE the search gate (1908) and rewrites the SAME
     # ggx/ggy the search reads, so the port threads the track goal
     # through monster_search_hook's goal parameter (C's *ggx
@@ -2378,7 +2559,7 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     from .track import gettrack  # local import: track reads no cycle
 
     track_goal: Optional[Pos] = None
-    if can_track(mon.mdata):
+    if not should_see and can_track(mon.mdata):
         track_goal = gettrack(world, mon.pos[0], mon.pos[1])
     # C 1893-1910: the item search hook (the caller gate) -- the
     # peaceful side's rn2(10) draw, then m_search_items; a found item
@@ -2386,7 +2567,11 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # and goes straight to the pickup tail.  C's ggx/ggy at the gate
     # are the track-rewritten goal when one exists.
     search = monster_search_hook(
-        world, mon, rng, appr, track_goal if track_goal is not None else hero.pos
+        world,
+        mon,
+        rng,
+        appr,
+        track_goal if track_goal is not None else (mon.mux, mon.muy),
     )
     if search is not None and search[0]:
         # C 1430's MMOVE_DONE caller: postmov runs from the search hit
@@ -2399,7 +2584,7 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     elif track_goal is not None:
         goal = track_goal
     else:
-        goal = hero.pos  # C 1877: the caller's mux/muy init
+        goal = (mon.mux, mon.muy)  # C 1857-1858: the mux/muy init
     # C 1920: the candidate flag set
     flag = mon_allowflags(world, mon)
     poss, info = mfndpos(world, mon, flag)
@@ -2500,29 +2685,30 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
         return MMOVE_NOTHING, []
     # C 1989: `!u_at(nix, niy) && itsstuck(mtmp)` -- MMOVE_DONE, no
     # move (the port's stuck stand-in; C's m_digweapon_check arm 1992
-    # is dead: no dig weapons).  The !u_at guard reads the mux/muy
-    # stand-in (the hero's actual square).
+    # is dead: no dig weapons).  The !u_at guard reads the hero's
+    # SQUARE (C's u_at, not the mux/muy memory).
     # SKIP: monmove.c 1992-1993 — needs dig — the m_digweapon_check arm (no dig weapons)
     if (nix, niy) != hero.pos and is_stuck(mon):
         return MMOVE_DONE, []
-    # C 2008-2011: an ALLOW_U candidate attacks the HERO's square --
-    # the target becomes the hero (the mux/muy stand-in)
+    # C 2008-2011: an ALLOW_U candidate is a candidate AT the hero's
+    # remembered square -- the target becomes that memory (mux/muy)
     if info[chi] & ALLOW_U:
-        nix, niy = hero.pos
-    # C 2012-2015: the hero's square -- NO MOVE (MMOVE_NOTHING; the
-    # melee is the step's adjacent-attack arm's business)
+        nix, niy = mon.mux, mon.muy  # C 2008-2011
+    # C 2012-2015: the target IS the hero's square -- the memory is
+    # refreshed and there is NO MOVE (MMOVE_NOTHING; the melee is the
+    # step's adjacent-attack arm's business)
     if (nix, niy) == hero.pos:
+        mon.mux, mon.muy = hero.pos  # C 2013-2014
         return MMOVE_NOTHING, []
     # C 2023-2025: the ALLOW_M / mux-muy attack arms -- m_move_aggress
-    # (the confused-monster or displaced-image attack; the mux/muy
-    # stand-in is the hero's actual square -- C's per-monster mux/muy
-    # memory has no port state, so the mux-muy disjunct is dead).  The
-    # SKIP: monmove.c 2024 — needs hero-position-memory — the mux-muy disjunct
+    # (the confused-monster or displaced-image attack: the monster
+    # attacks the square it THINKS the hero is on -- the mux/muy
+    # memory, Wave 233).  The
     # ALLOW_M bit is set only by the confused flag's ALLOW_ALL and by
     # pets (mtame) -- the aggression pairs (zombie maker, purple worm)
     # are dead (no zombies, no worms), so in practice a confused
     # monster attacks the monster in its target square here.
-    if info[chi] & ALLOW_M:
+    if (info[chi] & ALLOW_M) or (nix, niy) == (mon.mux, mon.muy):
         return m_move_aggress(world, mon, (nix, niy), rng)  # C 2023-2025
     # C 2027-2039: the ALLOW_MDISP arm -- the displacement swap
     if info[chi] & ALLOW_MDISP:
@@ -2906,7 +3092,7 @@ def monster_search_hook(
     # C's *ggx/*ggy at the gate (the track-rewritten goal when one
     # exists -- the tracking wave); the hero's square is the mux/muy
     # stand-in
-    gate_goal = goal if goal is not None else world.hero.pos
+    gate_goal = goal if goal is not None else (mon.mux, mon.muy)
     done, goal, appr = m_search_items(world, rng, mon, gate_goal, appr)
     return (done, goal, appr)
 

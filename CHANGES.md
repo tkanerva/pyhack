@@ -5,6 +5,72 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 233: the hero-position memory (Monster.mux/muy + set_apparxy + the `should_see` test)
+
+**What landed:**
+
+- `Monster.mux` / `Monster.muy` (C: `mtmp->mux` / `mtmp->muy`, monst.h
+  96-97, coordxy; C's zeromonst default is `(0, 0)`): where the monster
+  THINKS the hero is standing.  Every C reader now reads it instead of
+  the hero's actual square -- `m_search_items`' radius test (1347) and
+  its trap gate's goal reset (1395-1397), `_finish_search`'s approach
+  tail (1444), `mfndpos`'s hero-square flag (2288) and `monster_search_hook`'s
+  *ggx/*ggy default (1877).
+- `core/monmove.py` `set_apparxy(world, mon, rng)` -- monmove.c
+  2199-2268, C's order: the pet / grabber / already-there head
+  (2213-2217); `notseen` (blind, or `core.props.hero_invis` with no
+  `perceives`) and `notthere` (C's Displaced -- the unported
+  hero-displacement state, so False); the `displ` ladder with the
+  XORN's gold-smell exception (2226-2227); the `gotu = !rn2(3)` /
+  `!rn2(4)` lottery (2241); the `rn2(2 * displ + 1)` x2 wander do-while
+  (2246-2260, `_apparxy_ok` is the condition NEGATED: in bounds, not
+  the monster's own square, reachable / wall-passing / an ooze-or-fog
+  closed door, and `couldsee`), the 200-attempt punt.  Wired at C's
+  own `m_move` call site (1763).
+- `_should_see(world, mon)` -- monmove.c 1863-1865:
+  `couldsee(omx, omy) && (levl[ggx][ggy].lit || !levl[omx][omy].lit) &&
+  dist2(omx, omy, ggx, ggy) <= 36` over the mux/muy memory.  It gates
+  C's track rewrite (1882-1890) now (`if not should_see and
+  can_track`), so a tracker that CAN see the hero walks at the hero
+  again.
+- `_appr_computation` returns `(appr, should_see)` and follows C
+  1859-1874 exactly: **the invisible-hero arm is live** (`should_see &&
+  Invis && !perceives(ptr) && rn2(11)` -- the die is TRUTHY in ten of
+  eleven, so an invisible hero is lost ten times in eleven), and the
+  **fleeing-monster fix**: C sets `appr = mflee ? -1 : 1` and then
+  STILL runs the else-block, so a blind / peaceful / bat FLEER is
+  reset to 0; the port returned -1 early and skipped the block (and
+  its draws).
+- the m_move ALLOW_U rewrite reads `mon.mux, mon.muy` (C 2008-2011),
+  the `u_at` gate refreshes the memory before returning (2013-2014)
+  and the ALLOW_M attack arm gained C's `(nix == mux && niy == muy)`
+  disjunct (2024).
+- `can_ooze` / `can_fog` (monmove.c 2357-2363 / 2366-2373) for the
+  apparxy wander's closed-door term: `can_ooze` is the amorphous half
+  (the `stuff_prevents_passage` pack table is a `monster-items` row),
+  `can_fog` is False (the vampshifter is unported -- a `poly` row).
+
+**Ledger:** 1752 -> **1750 rows, 417 tokens**.  SIX rows closed: the
+module docstring's mux/muy divergence row (1857-1858), the `should_see`
+row (1863-1865), the two `1882-1890` track-gate rows and the two `2024`
+mux-muy disjunct rows.  The `invisibility` row 1868-1870 was
+re-tokenised to `hero-disguise` (the Invis half is live; the
+`is_obj_mappear` / `u.uundetected` disjuncts stay); four rows added
+(set_apparxy's `swallow` and `displacement` rows, can_ooze's
+`monster-items` row, can_fog's `poly` row).  `hero-position-memory`
+keeps ONE row: mthrowu.c 1255-1259, the URETREATING roll -- that one
+waits on `u.ux0`, the HERO's previous square.
+
+**Tests:** 8 new pins (tests/test_monmove.py: set_apparxy's five arms --
+the see arm, the pet arm, the invisible-hero gotu/wander loop with the
+own-square refusal, the xorn's gold smell; `_should_see`'s dist2 36
+boundary and the lit term; the rn2(11) arm with the perceiving master
+mind flayer; the fleeing-blind fix -- plus tests/test_track.py's
+should_see gate).  Six mutation checks, all caught (`<= 36` -> `<`,
+`rn2(11)` inverted, the mflee early return, the notseen invisibility
+half, the `set_apparxy` call, the `not should_see` gate).  Suite
+**4798 passed, 64 skipped**; mypy / flake8 / black clean.
+
 ## Wave 232: the hero-invisibility state -- core.props.hero_invis + the shk / vision readers
 
 **What landed:**

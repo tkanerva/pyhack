@@ -2051,6 +2051,20 @@ class Monster:
     # mux/muy stand-in, the mmove module docstring's divergence note).
     # No writer yet (the gold-search memory is a later wave).
     mgoal: Optional[Pos] = None
+    # C: mtmp->mux / mtmp->muy (monst.h 96-97, coordxy) -- where the
+    # monster THINKS the hero is standing.  The single writer is
+    # core.monmove.set_apparxy (monmove.c 2199-2268, called from m_move
+    # 1763): a pet / a grabber / a monster whose remembered square IS
+    # the hero's square re-reads the hero, and an invisible (or
+    # displaced) hero is only tracked with a 1-in-3 (1-in-4) chance --
+    # otherwise the memory wanders to a near square the hero could not
+    # be seen at.  The readers: m_move's `should_see` test (1863-1865),
+    # its track rewrite (1882-1890), the ALLOW_U rewrite (2008-2011)
+    # and the u_at gate's refresh (2013-2014).  C's zeromonst default
+    # is (0, 0); set_apparxy runs BEFORE any of the readers in m_move,
+    # so no port reader sees the default.
+    mux: int = 0
+    muy: int = 0
     # C: mtmp->mundetected -- a hider / hides-under monster / eel that is
     # currently NOT displaying (concealed).  restrap (mon.c 4670-4702,
     # the ROOM arm ported in core.step._monster_turn) is the only writer

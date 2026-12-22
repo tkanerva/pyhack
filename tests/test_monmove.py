@@ -34,6 +34,7 @@ from core.types import (
     Tile,
     Trap,
     TrapType,
+    you,
 )
 
 PM_ORC = PM_NAMES.index("orc")
@@ -373,6 +374,7 @@ def test_m_search_items_finds_gold_within_radius():
     orc = _mon("orc", pos=(8, 4))
     _typed(w, 1, int(O.GOLD_PIECE), (9, 4))
     _fill_sight(w)
+    monmove.set_apparxy(w, orc, SeqRng())  # C's mux/muy: the hero (Wave 233)
     done, goal, appr = monmove.m_search_items(w, SeqRng(), orc)
     assert done is False
     assert goal == (9, 4)
@@ -415,6 +417,7 @@ def test_m_search_items_hostile_near_hero_shrinks_radius():
     orc = _mon("orc", pos=(8, 4))  # distmin(hero, orc) = 4 < 5 -> minr 4
     _typed(w, 1, int(O.GOLD_PIECE), (3, 4))  # distmin(orc) = 5 > 4
     _fill_sight(w)
+    orc.mux, orc.muy = (4, 4)  # C's mux/muy: set_apparxy ran (Wave 233)
     done, goal, appr = monmove.m_search_items(w, SeqRng(), orc)
     assert done is False
     assert goal == (4, 4)  # the hero's square, not the gold's
@@ -427,6 +430,7 @@ def test_m_search_items_trap_gate_through_mtrapseen():
     field); the ttyp bit is TRAP_TTYPS[trap type]."""
     w = _world()
     orc = _mon("orc", pos=(8, 4))
+    orc.mux, orc.muy = w.hero.pos  # C's mux/muy: set_apparxy ran (Wave 233)
     _typed(w, 1, int(O.GOLD_PIECE), (9, 4))
     trap = Trap(id="trap_0", trap_type=TrapType.PIT, pos=(9, 4), lev=1)
     w.traps[trap.id] = trap
@@ -447,6 +451,7 @@ def test_m_search_items_mercenary_radius_one():
     though the hero is far (the soldier row carries M2_MERC)."""
     w = _world(hero=make_hero(pos=(2, 2)))
     merc = _mon("soldier", pos=(8, 4))
+    merc.mux, merc.muy = (2, 2)  # C's mux/muy: set_apparxy ran (Wave 233)
     _typed(w, 1, int(O.GOLD_PIECE), (10, 4))  # distmin 2 > 1
     _fill_sight(w)
     done, goal, _ = monmove.m_search_items(w, SeqRng(), merc)
@@ -481,6 +486,7 @@ def test_search_hook_peaceful_draws_one():
     (mtame, the port's new field) finds the gold."""
     w = _world()
     orc = _mon("orc", pos=(8, 4), mpeaceful=True)
+    orc.mux, orc.muy = w.hero.pos  # C's mux/muy: set_apparxy ran (Wave 233)
     _typed(w, 1, int(O.GOLD_PIECE), (9, 4))
     _fill_sight(w)
     # roll 3 of 10: the search is skipped, no result at all
@@ -1401,9 +1407,172 @@ def test_m_search_items_pet_consumes_a_meatball():
     (preset 99: no resist)."""
     w = _world(hero=make_hero(pos=(2, 2)))
     dog = _mon("dog", pos=(8, 4), mtame=1, mpeaceful=True)
+    dog.mux, dog.muy = (2, 2)  # C's mux/muy: set_apparxy ran (Wave 233)
     _typed(w, 1, int(O.MEATBALL), (9, 4))
     _fill_sight(w)
     done, goal, appr = monmove.m_search_items(w, SeqRng(99), dog)
     assert done is False
     assert goal == (9, 4)  # the meatball's square, not the hero's
     assert appr == 1  # the finish tail: minr shrank, hero > 3 away
+
+
+# ------------------------------------------------------------
+# the hero-position memory (C: monmove.c 2199-2268; Wave 233)
+# ------------------------------------------------------------
+
+
+def _invisible(w) -> None:
+    """Make the hero invisible the way the polymorph / the ring does:
+    the intrinsic ``Prop.INVIS`` (core.props.hero_invis is C's Invis)."""
+    from core.objects import Prop
+
+    you(w.hero).intrinsics.add(Prop.INVIS)
+
+
+def _hero_gold(w, quan: int = 10) -> None:
+    """Put a gold pile in the hero's pack (C's ``money_cnt(gi.invent)``
+    -- the xorn's smell arm of set_apparxy)."""
+    it = _typed(w, 9, int(O.GOLD_PIECE), (1, 1), quan=quan)
+    del w.items[it.id]
+    it.pos = None
+    w.hero.inventory.append(it)
+
+
+def test_set_apparxy_a_seeing_monster_reads_the_hero():
+    """C 2219-2237: a monster that SEES the hero has ``displ == 0`` --
+    the memory becomes the hero's square and NO die is spent (the
+    empty SeqRng is the tripwire).  C's zeromonst default is (0, 0)."""
+    w = _world(hero=make_hero(pos=(2, 2)))
+    orc = _mon("orc", pos=(8, 4))
+    w.actors[orc.id] = orc
+    assert (orc.mux, orc.muy) == (0, 0)  # C's zeromonst
+    monmove.set_apparxy(w, orc, SeqRng())
+    assert (orc.mux, orc.muy) == (2, 2)
+
+
+def test_set_apparxy_a_pet_knows_your_smell():
+    """C 2213-2217: a PET re-reads the hero whatever the stealth state
+    -- no die even when the hero is INVISIBLE (the empty SeqRng
+    tripwire)."""
+    w = _world(hero=make_hero(pos=(2, 2)))
+    dog = _mon("dog", pos=(8, 4), mtame=1)
+    w.actors[dog.id] = dog
+    _invisible(w)
+    monmove.set_apparxy(w, dog, SeqRng())
+    assert (dog.mux, dog.muy) == (2, 2)
+
+
+def test_set_apparxy_an_invisible_hero_is_only_tracked_one_in_three():
+    """C 2219-2267: a hero the monster cannot perceive is NOT SEEN --
+    ``displ`` is 1 and C's ``gotu = !rn2(3)`` lottery decides.
+
+    - roll 0: gotu -- the memory is the TRUE square, ONE die;
+    - roll 1: the wander loop -- ``rn2(3)`` twice (mx, my) per attempt
+      around the hero, and the candidate must be sane: C's do-while
+      refuses the monster's OWN square (2255), so a draw landing there
+      is redrawn."""
+    w = _world(hero=make_hero(pos=(4, 4)))
+    orc = _mon("orc", pos=(4, 5))  # adjacent: its own square IS in the window
+    w.actors[orc.id] = orc
+    _invisible(w)
+    _fill_sight(w)
+    monmove.set_apparxy(w, orc, SeqRng(0))
+    assert (orc.mux, orc.muy) == (4, 4)  # gotu: the true square
+
+    # a fresh monster: the wander loop.  rn2(3) = 1 -> gotu False;
+    # (dx, dy) = (1, 2) -> (4, 5) is the monster's own square -> the
+    # do-while draws again; (0, 0) -> (3, 3) is accepted.
+    orc2 = _mon("orc", pos=(4, 5))
+    w.actors[orc2.id] = orc2
+    monmove.set_apparxy(w, orc2, SeqRng(1, 1, 2, 0, 0))
+    assert (orc2.mux, orc2.muy) == (3, 3)
+
+
+def test_set_apparxy_a_xorn_smells_the_gold():
+    """C 2226-2227: an invisible hero is "seen" (``displ`` 0, no die)
+    by a XORN whose pack... rather: when the HERO's pack carries coin
+    -- "Xorns can smell quantities of valuable metal like that in solid
+    gold coins, treat as seen".  Without coin the same xorn wanders
+    (the gotu die)."""
+    w = _world(hero=make_hero(pos=(4, 4)))
+    xorn = _mon("xorn", pos=(4, 6))
+    w.actors[xorn.id] = xorn
+    _invisible(w)
+    _fill_sight(w)
+    # no coin: the wander loop runs (gotu roll 1, then a candidate)
+    monmove.set_apparxy(w, xorn, SeqRng(1, 1, 1))
+    assert (xorn.mux, xorn.muy) == (4, 4)  # the loop's candidate, not gotu
+    # with gold in the pack: displ 0 -- the true square, NO die
+    xorn2 = _mon("xorn", pos=(4, 6))
+    w.actors[xorn2.id] = xorn2
+    _hero_gold(w)
+    monmove.set_apparxy(w, xorn2, SeqRng())
+    assert (xorn2.mux, xorn2.muy) == (4, 4)
+
+
+def test_should_see_is_the_lit_and_six_square_test():
+    """C 1863-1865: ``couldsee(omx, omy) && (levl[ggx][ggy].lit ||
+    !levl[omx][omy].lit) && dist2(omx, omy, ggx, ggy) <= 36``.
+
+    - the memory at dist2 36 (6 squares) is the boundary: 36 admits,
+      49 refuses;
+    - the lit term: a monster standing in a LIT square cannot make out
+      an UNLIT remembered square."""
+    w = _world(hero=make_hero(pos=(4, 4)))
+    orc = _mon("orc", pos=(10, 4))  # dist2 36: the boundary
+    w.actors[orc.id] = orc
+    _fill_sight(w)
+    orc.mux, orc.muy = (4, 4)
+    assert monmove._should_see(w, orc) is True
+    orc2 = _mon("orc", pos=(11, 4))  # dist2 49
+    w.actors[orc2.id] = orc2
+    orc2.mux, orc2.muy = (4, 4)
+    assert monmove._should_see(w, orc2) is False
+    # the lit term: the monster's own square is lit, the memory is not
+    w.map.tiles[4][10].lit = True
+    assert monmove._should_see(w, orc) is False
+    # ... and a lit memory passes again
+    w.map.tiles[4][4].lit = True
+    assert monmove._should_see(w, orc) is True
+
+
+def test_appr_an_invisible_hero_is_lost_ten_in_eleven():
+    """C 1868: ``should_see && Invis && !perceives(ptr) && rn2(11)`` --
+    the rn2(11) is TRUTHY in ten of eleven, so a monster that cannot
+    perceive an invisible hero loses it (appr 0) ten times in eleven.
+
+    - the orc (no M1_SEE_INVIS) draws the rn2(11): 1 -> appr 0;
+    - a roll of 0 keeps appr 1 (the one-in-eleven tracking roll);
+    - the master mind flayer PERCEIVES the invisible -- no rn2(11) die
+      at all (the empty SeqRng tripwire)."""
+    w = _world(hero=make_hero(pos=(4, 4)))
+    _invisible(w)
+    _fill_sight(w)
+    orc = _mon("orc", pos=(8, 4))
+    orc.mux, orc.muy = (4, 4)
+    appr, should_see = monmove._appr_computation(w, orc, SeqRng(1))
+    assert should_see is True and appr == 0
+    appr, _ = monmove._appr_computation(w, orc, SeqRng(0))
+    assert appr == 1  # the one-in-eleven tracking roll
+    flayer = _mon("master mind flayer", pos=(8, 4))
+    flayer.mux, flayer.muy = (4, 4)
+    appr, _ = monmove._appr_computation(w, flayer, SeqRng())
+    assert appr == 1  # perceives(): no die, the monster keeps tracking
+
+
+def test_appr_a_fleeing_blind_monster_is_reset_to_zero():
+    """C 1859-1874: ``appr = mflee ? -1 : 1`` and the else-block STILL
+    runs -- a fleeing BLIND monster is reset to 0 (the random walk).
+    Wave 233 fixed the port's early ``return -1`` that skipped the
+    block (and its draws)."""
+    w = _world(hero=make_hero(pos=(4, 4)))
+    _fill_sight(w)
+    orc = _mon("orc", pos=(8, 4), mflee=1, blind=True)
+    orc.mux, orc.muy = (4, 4)
+    appr, _ = monmove._appr_computation(w, orc, SeqRng())
+    assert appr == 0
+    # a SEEING fleer keeps fleeing (appr -1)
+    orc2 = _mon("orc", pos=(8, 4), mflee=1)
+    orc2.mux, orc2.muy = (4, 4)
+    appr, _ = monmove._appr_computation(w, orc2, SeqRng())
+    assert appr == -1

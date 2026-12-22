@@ -255,6 +255,27 @@ def test_mmove_goal_rewrite_toward_the_track():
     assert goblin.pos == (11, 4)
 
 
+def test_mmove_goal_rewrite_is_gated_on_should_see():
+    """C 1882: the track rewrite runs ONLY when the monster did NOT
+    see the hero (`!should_see` -- the monmove.c 1863-1865 test that
+    reads the mux/muy memory, Wave 233).  The goblin at (10, 4) with
+    the hero at (6, 4): within the 6-square radius, the level dark (the
+    lit term passes), the hero has a line of sight to the goblin --
+    should_see is TRUE, so the footprint at (11, 4) is IGNORED and the
+    goblin walks toward the HERO (left) instead of the track (right).
+    DRAW-FREE: set_apparxy reads the hero (the goblin sees him), the
+    search gate short-circuits (hostile) and the walk spends nothing."""
+    hero = make_hero(pos=(6, 4))
+    w = _world(monsters=(_mon("goblin", pos=(10, 4)),), hero=hero)
+    _fill_sight(w)
+    w.utrack = [(11, 4)]  # adjacent -- the answer when the rewrite fires
+    status, events = mmove(w, w.actors["goblin_0"], SeqRng())
+    assert status == monmove.MMOVE_MOVED, events
+    goblin = w.actors["goblin_0"]
+    assert goblin.pos == (9, 4)  # toward the hero, not the footprint
+    assert (goblin.mux, goblin.muy) == (6, 4)  # the memory is the hero
+
+
 def test_mmove_goal_rewrite_skips_when_hero_is_on_a_footprint():
     """C 1882-1890 + track.c 54-55: the hero standing ON a recent
     footprint answers gettrack NULL (adjacent == the hero is there),
