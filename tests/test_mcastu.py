@@ -907,16 +907,62 @@ def test_pick_nasty_demotes_a_too_difficult_pick():
 
 def test_pick_nasty_refuses_a_juvenile_substitute():
     """wizard.c 571-577: only non-juveniles can become the alternate
-    choice -- a 'baby ...' / '... hatchling' substitute is refused."""
+    choice -- a 'baby ...' / '... hatchling' / '... pup' / '... cub'
+    substitute is refused and the ORIGINAL roll stands.  Two arms: the
+    juvenile arm (a genocided silver dragon's substitute is a 'baby ...',
+    so the roll is KEPT) and the control (ogre tyrant -> ogre leader is
+    not a juvenile, so the demotion lands)."""
     from core.mondata import big_to_little
 
     w, mon = _nasty_world()
-    # ogre tyrant's little form is ogre leader (not a juvenile), so the
-    # demotion lands; the juvenile arm is exercised by the arch-lich
-    # path being a non-juvenile too -- pin the demotion itself here.
+    # the 'baby ...' arm: NASTIES[34] is the silver dragon
+    baby = big_to_little(mcastu.NASTIES[34])
+    assert baby != mcastu.NASTIES[34]
+    assert mcastu.PM_NAMES[baby] == "baby silver dragon"
+    _genocide(w, mcastu.NASTIES[34])
+    assert _pick_preset(w, mcastu.NASTIES[34]) == mcastu.NASTIES[34]
+    # the control: ogre tyrant's little form is ogre leader (not a
+    # juvenile), so the demotion lands
     assert big_to_little(mcastu.NASTIES[31]) == mcastu.PM_NAMES.index("ogre leader")
     _genocide(w, mcastu.NASTIES[31])
     assert _pick_preset(w, mcastu.NASTIES[31]) == mcastu.PM_NAMES.index("ogre leader")
+
+
+def test_pick_nasty_refuses_an_hatchling_substitute():
+    """wizard.c 573-576: the `strrchr` last-word ladder -- a
+    '... hatchling' substitute is refused too (guardian naga ->
+    guardian naga hatchling, NASTIES[38]): the roll is kept."""
+    from core.mondata import big_to_little
+
+    w, mon = _nasty_world()
+    little = big_to_little(mcastu.NASTIES[38])
+    assert little != mcastu.NASTIES[38]
+    assert mcastu.PM_NAMES[little] == "guardian naga hatchling"
+    _genocide(w, mcastu.NASTIES[38])
+    assert _pick_preset(w, mcastu.NASTIES[38]) == mcastu.NASTIES[38]
+
+
+def test_caster_pick_spends_ten_tries_not_eleven():
+    """wizard.c 643-652: ``trylimit = 10 + 1`` with C's decrement-THEN-
+    -test do-while = EXACTLY 10 ``pick_nasty`` draws, then the
+    ``goto nextj`` (None here).  Every roll is the Aleax (NASTIES[40],
+    S_ANGEL) against an S_DEMON caster, so all ten are rejected; a
+    SeqRng of exactly ten presets is the tripwire for an eleventh draw
+    (the old off-by-one) -- and the same pick against a neutral caster
+    is accepted on the first roll."""
+    from core.monst_defs import S_DEMON, S_HUMAN
+
+    w, mon = _nasty_world()
+    aleax = mcastu.NASTIES.index(mcastu.PM_NAMES.index("Aleax"))
+    assert aleax == 40
+    assert mcastu._caster_pick(w, 0, S_DEMON, SeqRng(*([aleax] * 10))) is None
+    # the accepted shape: a cockatrice (NASTIES[0]) is not an angel
+    assert mcastu._caster_pick(w, 0, S_DEMON, SeqRng(0)) == mcastu.NASTIES[0]
+    # a human caster takes the Aleax (no angel/demon clash to reject);
+    # `_caster_pick` returns the PM index, not the NASTIES slot
+    assert mcastu._caster_pick(w, 0, S_HUMAN, SeqRng(aleax)) == mcastu.PM_NAMES.index(
+        "Aleax"
+    )
 
 
 def test_nasty_summons_hostile_awake_untamed_nasties():
@@ -949,35 +995,62 @@ def test_nasty_without_a_summoner_places_the_nasties_at_the_hero():
     assert summoned[0].pos[0] in (5, 6, 7) and summoned[0].pos[1] in (3, 4, 5)
 
 
+class _GateRng:
+    """The FIRST `randint` answer is forced (the hell arm's rn2(10)
+    gate); every later draw delegates to the seeded `Rng` it wraps."""
+
+    def __init__(self, rng, first):
+        self._rng = rng
+        self._first = first
+
+    def randint(self, a, b):
+        value = self._first
+        if value is not None:
+            self._first = None
+            return value
+        return self._rng.randint(a, b)
+
+    def __getattr__(self, name):
+        return getattr(self._rng, name)
+
+
 def test_nasty_in_hell_summons_through_msummon():
-    """wizard.c 607-609: !rn2(10) && Inhell -> msummon((struct monst *) 0).
-    The gate is the first draw, so a SeqRng whose first preset is 0 and
-    whose world is Gehennom takes the hell arm."""
+    """wizard.c 607-609: `!rn2(10) && Inhell` -> `msummon((struct
+    monst *) 0)` -- ALWAYS a NULL summoner ("summons like WoY"), never
+    the caster.  The gate is the first draw, so a `_GateRng` whose first
+    presets is 0 on top of a seeded stream takes the hell arm and
+    msummon really SUMMONS: the census grows (the count is that delta)."""
     from core.dungeon import init_dungeons
     from core.types import DLevel
 
     w, mon = _nasty_world()
     init_dungeons(w, Rng(b"nasty-hell"))
     w.uz = DLevel(next(i for i, d in enumerate(w.dungeons) if d.name == "Gehennom"), 1)
+    before = set(w.actors)
     census0 = monster_census(w)
-    # a draw stream that fails every makemon placement keeps msummon
-    # from creating anything but still exercises the arm (no crash,
-    # no nasties-table draw)
-    count, events = mcastu.nasty(w, mon, SeqRng(0, 0, 0, 0, 0, 0, 0, 0))
+    count, events = mcastu.nasty(w, mon, _GateRng(Rng(b"nasty-hell-arm"), 0))
+    summoned = _new_actors(w, before)
     assert count == monster_census(w) - census0
-    assert monster_census(w) == census0
+    assert count >= 1 and len(summoned) == count
+    # C's msummon line (minion.c's "appears in a <cloud> of <what>!")
+    assert any("appears" in e.text for e in events if isinstance(e, MessageEvent))
 
 
 def test_nasty_outside_hell_never_takes_the_msummon_arm():
-    """wizard.c 607: the hell arm needs BOTH rn2(10) == 0 and Inhell."""
+    """wizard.c 607: the hell arm needs BOTH rn2(10) == 0 and Inhell.
+    Outside Gehennom the same zero draw falls through to the nasties
+    path -- which returns NO events (the hell arm's msummon is the only
+    event-producing arm) and summons nasties inside the table."""
     w, mon = _nasty_world()
-    # a long zero stream: the nasties path consumes rn2(10), rnd(tmp)
+    # a long zero stream: the nasty path consumes rn2(10), rnd(tmp)
     # and a pick_nasty roll per j, plus makemon / enexto draws; a
     # SeqRng that runs dry proves the hell arm was NOT taken (it would
     # return before the nasties loop), so use a generous zero stream
+    before = set(w.actors)
     count, events = mcastu.nasty(w, mon, SeqRng(*([0] * 200)))
     assert events == []  # the nasties path returns no events
-    assert count >= 0
+    assert count >= 1  # the nasties path did summon (not the hell arm)
+    assert _new_actors(w, before)
 
 
 def test_mcast_spell_summon_mons_speaks_the_plural_line():
@@ -989,15 +1062,15 @@ def test_mcast_spell_summon_mons_speaks_the_plural_line():
 
 def test_mcast_spell_summon_mons_speaks_the_singular_line():
     """mcastu.c 431-434: count == 1 -> "A monster appears from nowhere!".
-    Driven through nasty()'s no-summoner shape (the wizgenesis case)."""
+    Driven through nasty()'s no-summoner shape (the wizgenesis case).
+    ONE rng instance serves both the producer and the driver (the
+    applier draws nothing here; two same-seed objects would hide a
+    draw that moved)."""
     w, _ = _nasty_world(summoner=False)
     # _mcast_summon_mons is a generator yielding event batches; drive it
     # through the driver (the mcast_spell SUMMON_MONS arm's shape)
-    _, events = _drive(
-        w,
-        mcastu._mcast_summon_mons(w, None, Rng(b"nasty-probe-none")),
-        Rng(b"nasty-probe-none"),
-    )
+    rng = Rng(b"nasty-probe-none")
+    _, events = _drive(w, mcastu._mcast_summon_mons(w, None, rng), rng)
     assert [e.text for e in events] == ["A monster appears from nowhere!"]
 
 

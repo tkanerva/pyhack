@@ -91,10 +91,11 @@ from .mondata import (
     M_SEEN_ELEC,
     M_SEEN_FIRE,
     M_SEEN_MAGR,
+    attacktype,
+    big_to_little,
     cvt_adtyp_to_mseenres,
     m_seenres,
 )
-from .mondata import attacktype, big_to_little
 from .monst import MONS, PM_NAMES
 from .monst_defs import (
     AD_CLRC,
@@ -103,12 +104,15 @@ from .monst_defs import (
     AD_FIRE,
     AD_MAGM,
     AD_SPEL,
+    AT_MAGC,
     Attack,
     DmgType,
     G_GENOD,
     G_HELL,
     G_NOHELL,
     MFAST,
+    S_ANGEL,
+    S_DEMON,
 )
 from .objects_defs import Prop
 from .types import DamageType
@@ -153,8 +157,12 @@ __all__ = [
     "mcast_spell",
     "buzzmu",
     "NASTIES",
+    "MAXNASTIES",
     "pick_nasty",
     "nasty",
+    "has_aggravatables",
+    "aggravate",
+    "rndcurse",
 ]
 
 
@@ -577,12 +585,36 @@ def pick_nasty(world: "World", difcap: int, rng) -> int:
         alt_row = MONS[alt]
         assert alt_row is not None
         mnam = alt_row.pmnames[2]  # C: pmnames[NEUTRAL] (the neutral name)
-        lastspace = mnam.rfind(" ")
-        if not mnam.startswith("baby ") and (
-            lastspace < 0 or mnam[lastspace:] not in (" hatchling", " pup", " cub")
+        # C 572-577: only non-juveniles can become the alternate choice --
+        # `strncmp(mnam, "baby ", 5)` and the `strrchr` last-word
+        # `strcmp(lastspace, " hatchling")` / " pup" / " cub" ladder
+        # (a name with no space passes: `!lastspace` is TRUE in C)
+        if not mnam.startswith("baby ") and not mnam.endswith(
+            (" hatchling", " pup", " cub")
         ):
             res = alt
     return res
+
+
+def _caster_pick(world: "World", difcap: int, s_cls: int, rng) -> Optional[int]:
+    """C: nasty()'s do-while pick (wizard.c 643-652) -- at most 10
+    ``pick_nasty`` draws (``trylimit = 10 + 1`` with C's
+    decrement-THEN-test: the 11th test is the ``goto nextj``) until one
+    is not rejected as a too-difficult spellcaster or a demon<->angel
+    clash.  None is C's ``goto nextj`` (the ``continue`` of the j loop).
+    """
+    for _ in range(10):
+        makeindex = pick_nasty(world, difcap, rng)
+        prow = MONS[makeindex]
+        assert prow is not None  # pick_nasty answers a NASTIES index
+        m_cls: int = prow.mlet
+        if not (
+            (difcap > 0 and prow.difficulty >= difcap and attacktype(prow, AT_MAGC))
+            or (s_cls == S_DEMON and m_cls == S_ANGEL)
+            or (s_cls == S_ANGEL and m_cls == S_DEMON)
+        ):
+            return makeindex
+    return None
 
 
 def nasty(
@@ -621,13 +653,16 @@ def nasty(
     from .dungeon import in_endgame, in_hell
     from .makemon import NO_MM_FLAGS, makemon, set_malign, unmakemon
     from .minion import monster_census, msummon
-    from .monst_defs import AT_MAGC, S_ANGEL, S_DEMON
     from .place import enexto
     from .types import MmFlags
 
     census = monster_census(world)
     if not _rn2(rng, 10) and in_hell(world):
-        events = msummon(world, None if summoner is None else summoner.id, rng)
+        # C 609: `count = msummon((struct monst *) 0)` -- ALWAYS a NULL
+        # summoner (`summons like WoY`); the caster's own ladder is not
+        # consulted.  Passing the caster here would select the caster's
+        # minion ladder and do nothing for an ordinary AT_MAGC caster.
+        events = msummon(world, None, rng)
         count = monster_census(world) - census
         return count, events
 
@@ -646,30 +681,9 @@ def nasty(
         if count >= MAXNASTIES:
             break
         for _j in range(20):
-            trylimit = 11  # C: 10 + 1 ("10 tries")
-            makeindex = 0
-            while True:
-                if not trylimit:
-                    # C's `goto nextj` -- the next j iteration
-                    makeindex = -1
-                    break
-                trylimit -= 1
-                makeindex = pick_nasty(world, difcap, rng)
-                prow = MONS[makeindex]
-                assert prow is not None  # pick_nasty answers a NASTIES index
-                m_cls: int = prow.mlet
-                if not (
-                    (
-                        difcap > 0
-                        and prow.difficulty >= difcap
-                        and attacktype(prow, AT_MAGC)
-                    )
-                    or (s_cls == S_DEMON and m_cls == S_ANGEL)
-                    or (s_cls == S_ANGEL and m_cls == S_DEMON)
-                ):
-                    break
-            if makeindex < 0:
-                continue
+            makeindex = _caster_pick(world, difcap, s_cls, rng)
+            if makeindex is None:
+                continue  # C's `goto nextj` -- the next j iteration
             if summoner is not None:
                 bypos = enexto(
                     world, rng, world.map, world.lev, summoner.pos, MONS[makeindex]

@@ -13,6 +13,23 @@ still bind.
 
 ## 2. Status
 
+**Wave 225 (the Wave-220 review fidelity fix -- `mcastu.nasty`'s
+`msummon(NULL)` + the `trylimit` off-by-one): LANDED AND VERIFIED.**
+`nasty`'s hell arm calls `msummon(world, None, rng)` -- C wizard.c 609
+is ALWAYS a NULL summoner (`msummon((struct monst *) 0)`), and the
+caster's id had been passed instead (no ordinary AT_MAGC caster's
+ladder matches: the 1-in-10 Gehennom arm did nothing).
+`_caster_pick(world, difcap, s_cls, rng)` is C's `trylimit = 10 + 1;
+do { if (!--trylimit) goto nextj; ... }` do-while as a 10-iteration
+loop (the port's countdown spent 11 picks per j); it returns None for
+C's `goto nextj`.  `pick_nasty`'s juvenile test is the
+`endswith((" hatchling", " pup", " cub"))` ladder, the two `.mondata`
+imports are merged, and `MAXNASTIES` / `has_aggravatables` /
+`aggravate` / `rndcurse` are in `__all__`.  Ledger unchanged: **1797
+rows / 427 tokens**.  Suite **4717 passed, 64 skipped** (2 new pins +
+4 re-grounded in `tests/test_mcastu.py`); mypy / flake8 / black clean;
+four mutation checks all caught.
+
 **Wave 224 (the disintegration halves -- `core/destroy.py`
 `disintegrate_mon`, `zhitu`'s DEATH-breath `disintegrate_arm` wiring
 and `_zap_disintegrate`'s monster gear arms): LANDED AND VERIFIED.**
@@ -37,24 +54,11 @@ three `mon-worn-gear` rows + zhitu's 4492 `item-destruction` row;
 4 in `tests/test_breathc.py`); mypy / flake8 / black clean; five
 mutation checks all caught.
 
-**Wave 223 (the item-destruction wave -- `core/destroy.py`):
-LANDED AND VERIFIED.** `destroyable` / `maybe_destroy_item` /
-`destroy_items` / `inventory_resistance_check` /
-`u_adtyp_resistance_obj` / `obj_resists` / `ignite_items` /
-`burn_floor_objects` are live and wired into zhitm / zhitu /
-mcastu / `explode_fire` / `zap_over_floor`; `worn.burnarmor`
-returns `(events, hit)` (C's boolean: torso-tier TRUE even
-gearless).  Ledger: **1806 -> 1799 rows, 426 tokens** (13 closed,
-6 opened in destroy.py for the deferred halves: Book of the Dead
-glow `display`, `potionbreathe` `potions`, `Ring_gone`
-`prop-system`, `useupf` `shop-billing`).  Suite **4707 passed,
-64 skipped** (24 new pins in `tests/test_destroy.py`); mypy /
-flake8 / black clean; four mutation checks all caught.  What
-stays `item-destruction`: throw.py 275 (`container_impact_dmg`,
-its own wave) and scrolls.py's explode.c 590-683 hero arm
-(option-system token); `zhitu`'s DEATH `disintegrate_arm`
-destruction half (zap.c 4492) and `dobuzz`'s `disintegrate_mon`
-pack wipe (4927-4928) were the separate named rows Wave 224 closed.
+**Wave 223 (the item-destruction wave -- `core/destroy.py`) is DONE
+-- its CHANGES.md entry stands (Ledger 1806 -> 1799 rows, 426 tokens;
+suite 4707 green).**  What stays `item-destruction`: throw.py 275
+(`container_impact_dmg`, its own wave) and scrolls.py's explode.c
+590-683 hero arm (option-system token).
 
 **Wave 222 (the deferred mcastu tails: `nomul(0)`,
 `mon_spell_hits_spot`, `flashburn`) and Wave 221 (the `minvis` /
@@ -191,6 +195,33 @@ are in §3's file list.
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 225 (the Wave-220 review fidelity fix) lessons**
+
+- **`msummon((struct monst *) 0)` is a NULL summoner, not "the caster"**
+  (wizard.c 609: "summons like WoY").  Passing the caster's id selects
+  the CASTER's minion ladder, which for an ordinary AT_MAGC caster
+  (shaman / lich / vampire) matches NO branch and returns empty -- and
+  a pin that only asserts "the census did not change" hides it.
+- **C's `trylimit = 10 + 1; do { if (!--trylimit) goto nextj; ... }` is a
+  decrement-THEN-test do-while: 10 picks, not 11.**  The Python
+  test-then-decrement spelling is off by one exactly when the
+  rejection chain runs long.  A `for _ in range(10)` loop is both
+  shorter and right; `None` is the `goto nextj`.
+- **A SeqRng of EXACTLY N presets is the tripwire for an extra draw** --
+  the `_caster_pick` pin (ten Aleax rolls against an S_DEMON caster)
+  fails loudly on the 11th (pop from empty).
+- **`_caster_pick` returns the PM index, not the NASTIES slot** --
+  `pick_nasty` answers a PM index (Aleax = 122) though its ROLL_FROM
+  preset is the NASTIES slot (40).
+- **A zero-stream nasty pick can be DEMOTED by difcap** (cockatrice ->
+  chickatrice via `big_to_little`), so "every summoned monster is in
+  NASTIES" is NOT a valid assertion for the nasty path.
+- **A gate pin on top of a seeded stream needs a delegating wrapper**:
+  `_GateRng` intercepts only `randint` (the `_rn2` adapter) and
+  `__getattr__`-delegates rn1/rn2/d to the wrapped `Rng` -- the hell
+  arm's msummon runs makemon's full draw stream (`rn1(5, 4)` and up),
+  which a SeqRng cannot serve.
 
 **Wave 224 (the disintegration halves: `destroy.disintegrate_mon` + the
 `zhitu` / `_zap_disintegrate` gear arms) lessons**
@@ -777,14 +808,13 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **The suite is GREEN** (Wave 224: **4715 passed, 64 skipped**;
+0. **The suite is GREEN** (Wave 225: **4717 passed, 64 skipped**;
    mypy clean; flake8 clean; black re-checked).  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate --
-   the ledger pin is now **1797 rows / 427 tokens** (Wave 224:
-   4 closed, 2 opened; `item-destruction` stays live through
-   throw.py 275; the new token is `kill-bookkeeping`).
+   the ledger pin is **1797 rows / 427 tokens** (unchanged by Wave
+   225; `item-destruction` stays live through throw.py 275).
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 224's block is the latest), and the queue in §3.
+   lessons (Wave 225's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half;
    the deferred mcastu arms are DONE except the `invisibility`
    message arms (castmu 220-225, cursetxt 70-77).
@@ -801,13 +831,6 @@ in the signature).
      below) -- the Cleric `bknown` block, the `shk.c` charisma
      arm, the quest graveyard flag, the `dungeon.c` x-prefix
      quest substitution.
-   - **(c) the Wave-225 fidelity fix carried over from the Wave-220
-     review** -- `mcastu.nasty`'s hell arm calls `msummon` with the
-     CASTER (C: `msummon((struct monst *) 0)`, wizard.c 607-609) and
-     its `trylimit` counts 11 picks, not 10 (C's
-     `trylimit = 10 + 1; do { if (!--trylimit) ... }`); plus the
-     missing juvenile pin (a genocided silver dragon) and a real
-     in-hell assertion.
 3. **The rest of the `roles` sweep is still open** (13 rows; Wave
    214 closed the volley bonus, the lock Rogue bonus and the
    Mines re-roll): `core/invent.py`'s Cleric `bknown` block (8

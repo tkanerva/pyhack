@@ -5,6 +5,47 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 225: the Wave-220 review fidelity fix -- `nasty`'s `msummon(NULL)` + the `trylimit` off-by-one
+
+**What landed:**
+
+- `core/mcastu.py` `nasty`: the hell arm calls `msummon(world, None,
+  rng)` -- C's `msummon((struct monst *) 0)` (wizard.c 609) is ALWAYS a
+  NULL summoner ("summons like WoY").  The port had been passing the
+  CASTER, whose minion ladder matches no ordinary AT_MAGC caster, so
+  the 1-in-10 Gehennom arm silently did nothing (the Wave-220 CHANGES
+  entry had described the NULL call all along).
+- `core/mcastu.py` `_caster_pick(world, difcap, s_cls, rng)` -- C's
+  `trylimit = 10 + 1; do { if (!--trylimit) goto nextj; ... }`
+  (wizard.c 643-652) as a 10-iteration loop: the port's hand-rolled
+  countdown spent 11 picks per `j`.  Returns None for C's `goto
+  nextj`; the `makeindex = -1` sentinel is gone.
+- `core/mcastu.py` `pick_nasty`: the juvenile test is `not
+  mnam.endswith((" hatchling", " pup", " cub"))` instead of the
+  hand-spelled `strrchr` + slice; the two `.mondata` imports merged;
+  `MAXNASTIES` / `has_aggravatables` / `aggravate` / `rndcurse` added
+  to `__all__`.
+
+**Ledger:** unchanged -- **1797 rows / 427 tokens** (no SKIP row
+moved).
+
+**Tests:** 2 new pins + 4 re-grounded (`tests/test_mcastu.py`): the
+juvenile pin now really exercises the `baby ...` arm (a genocided
+silver dragon's substitute is refused -- the roll is KEPT) with the
+ogre-tyrant demotion as the control; a new `... hatchling` pin
+(guardian naga); a new `_caster_pick` 10-try pin (an S_DEMON caster
+against ten Aleax picks -- a ten-preset SeqRng is the tripwire for an
+11th draw); the in-hell pin asserts the summon really happens (count
+>= 1, the msummon line); the outside-hell pin asserts the summons
+exist and the events list is empty; the singular-line pin shares ONE
+rng between the producer and the driver.
+
+**Verification:** whole suite **4717 passed, 64 skipped**; mypy /
+flake8 / black clean.  Four mutation checks, all caught (the
+`startswith("baby ")` guard dropped; the `endswith` hatchling ladder
+dropped; `msummon` passed the caster again; `range(10)` ->
+`range(11)`).
+
 ## Wave 224: the disintegration halves -- `destroy.disintegrate_mon` + the `zhitu` / `_zap_disintegrate` gear arms
 
 **What landed:**
