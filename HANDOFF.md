@@ -696,7 +696,7 @@ in the signature).
    row closed and two re-tokenised; Wave 231 closed `multi-turn` and
    added `hero-gender`).
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 231's block is the latest), and the queue in §3.
+   lessons (Wave 232's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half;
    the `roles` sweep is DONE (Wave 228), the `justpicked` state is
    DONE (Wave 229), the movement multiplier is DONE (Wave 230) and
