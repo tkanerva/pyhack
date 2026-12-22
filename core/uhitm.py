@@ -1,80 +1,71 @@
 """The hero hits a monster (port of src/uhitm.c).
 
-The mirror of ``core.mhitu`` (monster hits hero): the pipeline that runs
-when the *hero* attacks a monster.  Written to the same pyhack event
-model -- the functions here are **producers**: they decide what happened
-and emit ``DamageEvent`` / ``MessageEvent`` *intents* without mutating
-hit points.  ``rules.process_events`` (the pure functional core) applies
-those intents through the state-mutation choke points (``apply_damage``
-is the only place an actor loses HP).
+The mirror of ``core.mhitu`` (monster hits hero): the hero's attack
+pipeline.  Written to the port's effect-yielding producer pattern
+(PLAN-MHITM-PURE.md 4, the mhitu / mhitm idiom): ``core.rules.
+run_effects`` drives the generator and pumps every intent batch through
+``process_events`` (the state-mutation choke points) BEFORE the
+producer resumes -- the producer reads the applied world and never
+writes it.
 
-Design notes (per the porting guidelines + architecture):
+C provenance (src/uhitm.c): hitum 757-815, known_hitum 586-646, hmon
+818-834, hmon_hitmon 1753-1935 and its family (below), double_punch
+735-754, backstabbable 920-931, missum 5197-5214, shade_aware
+1991-2011, first_weapon_hit 1962-1989.
 
-- The target is a runtime ``Monster`` that carries a ``PerMonst``
-  (``mon.mdata``) -- its AC and special-attack data come from the
-  ``core.monst`` / ``core.mondata`` port.  The hero is ``world.hero``
-  (a ``Monster`` with ``is_hero=True``).  The hero attacks bare-handed
-  (``damage`` = 1d``damage``), or -- when it wields a weapon -- with the
-  demo's melee-weapon subset built on the committed ``core.weapon``
-  functions (``hitval`` / ``weapon_hit_bonus`` / ``abon`` for to-hit,
-  ``dmgval`` for damage).
-- ``step`` routes a hero->monster hit here only when the *defender* has
-  ``mdata is not None``; flat-stat demo monsters keep the simple
-  ``rules.melee_attack`` path.  Symmetric with the mhitu hook.
-- RNG: C's ``rnd(n)`` / ``d(n, x)`` are rolled via the runtime
-  ``rng.randint`` duck-type (``_rnd`` / ``_dice``), keeping the module
-  deterministic under the existing seeds.  The weapon path reaches
-  ``core.weapon`` through the ``_RngLike`` adapter, which rolls over the
-  same ``randint`` stream -- determinism is preserved.
+The to-hit is the PORT MODEL of ``tests/test_uhitm.py``: the threshold
+``known_hitum(mdat, hero)`` (``20 - AC``) plus ``_weapon_hit_bonus``
+(weapon hitval + skill + abon -- C's find_roll_to_hit tail) compared
+with ``rnd(20) <= threshold``.  C's find_roll_to_hit + ``tmp >
+rnd(20)`` is the standing weapon-skill / attack-table ledger.
 
 Included (implemented and tested):
 
-- ``uhitm`` -- the main entry: with a wielded weapon, the melee-weapon
-  attack (below); otherwise the bare-hand attack (roll the to-hit and,
-  on a hit, deal the hero's 1d``damage`` as a ``DamageEvent``); on a
-  miss, a "You miss." message;
-- ``known_hitum`` -- the bare-hand to-hit base (``20 - monster AC``;
-  the weapon / skill / ability bonus is added on top by the weapon
-  path);
-- ``_weapon_attack`` / ``_weapon_hit_bonus`` -- the demo's
-  melee-weapon subset: to-hit keeps the repo convention and direction
-  (``threshold = 20 - ac + bonus``, hit if ``d20 <= threshold``; a
-  positive bonus is easier to hit, as in C's ``find_roll_to_hit`` +
-  ``tmp > dieroll`` in uhitm.c), damage is ``weapon.dmgval``;
-- ``backstabbable`` -- the pure "can this monster be backstabbed?"
-  predicate (the backstab *bonus* is not applied -- subset, below);
-- ``hmonas`` -- "is the hero, as a monster, the same type as the
-  target?" (always False until the hero can be polymorphed).
+- ``hitum`` -- the hero's attack on one monster: the to-hit roll, the
+  ``exercise(A_DEX)``, ``known_hitum`` (miss -> ``missum``; hit ->
+  ``hmon``), the two-weapon / double-punch second attack;
+- ``known_hitum`` -- the port's to-hit threshold (C: find_roll_to_hit's
+  abon/find_mac base; the port folds the 20-AC arithmetic into a
+  threshold);
+- ``hmon`` / ``hmon_hitmon`` -- the damage pipeline: ``do_hit`` (the
+  bare-hand / weapon / potion / misc-object dispatch), ``dmg_recalc``
+  (the strength + weapon-skill damage bonus and the skill training),
+  ``stagger`` (the bare-hand stun roll), the hit and silver / light
+  message tails, the damage intent and the wake;
+- ``hmon_hitmon_barehands`` / ``hmon_hitmon_weapon_ranged`` /
+  ``hmon_hitmon_weapon_melee`` / ``hmon_hitmon_weapon`` -- the per-form
+  damage rolls (the backstab bonus, the silver / light / artifact
+  gates, the ranged-weapon 1d2);
+- ``double_punch`` -- the bare-hand second attack roll;
+- ``backstabbable`` / ``shade_aware`` -- the pure predicates;
+- ``hmonas`` -- the polymorphed-hero predicate (pmidx equality only).
 
 STUBs (raise ``NotImplementedError``; the fill-in replaces a stub, not a
 call site -- the C API surface stays visible):
 
-- ``hitum`` / ``hmon_hitmon`` and the ``hmon_hitmon_*`` family -- the
-  full hit handler beyond the demo's melee-weapon subset (poison,
-  silver, jousting, stagger, cleave, ...); the basic weapon hit now
-  lives in ``_weapon_attack``;
-- ``hitum_cleave`` -- cleaving to adjacent monsters; needs a weapon;
-- ``double_punch`` -- two-weapon combat; needs the hero weapon slots;
-- ``mhitm_really_poison`` / ``theft_petrifies`` -- poisoned /
-  theft-petrify weapons; need the hero weapon;
+- ``hitum_cleave`` -- cleaving to adjacent monsters (the Cleaver);
+- ``hmon_hitmon_potion`` / ``hmon_hitmon_misc_obj``'s per-object arms --
+  the applied-potion and per-object-type hit effects;
+- ``hmon_hitmon_jousting`` -- the lance joust (needs the steed);
+- ``mhitm_really_poison`` / ``theft_petrifies`` -- the poisoned /
+  theft-petrifying weapon tests (no opoisoned state);
 - ``steal_it`` -- the hero's theft attack against a monster (uhitm.c
   2173-2278; NOT a monster stealing gold -- that is ``stealgold``,
-  steal.c, with no port call site yet); needs the theft machinery;
+  steal.c, with no port call site yet);
 - ``mhitm_mgc_atk_negated`` -- magical-attack negation by the target's
-  armor; needs the equipment / ``magic_negation`` machinery;
-- ``gulpum`` -- the monster swallows the hero (the hero-side of the
-  swallow); needs the swallow machinery (paired with ``mhitu.gulpmu``);
+  armor;
+- ``gulpum`` -- the monster swallows the hero (paired with ``mhitu.gulpmu``);
 - ``joust`` / ``start_engulf`` / ``end_engulf`` -- riding / engulfment;
-  need the steed machinery;
-- ``demonpet`` -- a demon pet is summoned; needs the pet machinery;
-- ``nohandglow`` / ``mhurtle_to_doom`` / ``first_weapon_hit`` /
-  ``shade_aware`` -- the per-instance monster / artifact hooks;
-- ``dynamic_multi_reason`` -- the multi-strike reason string; needs the
-  xN-attack system.
+- ``demonpet`` -- a demon pet is summoned;
+- ``nohandglow`` / ``mhurtle_to_doom`` / ``first_weapon_hit`` -- the
+  per-instance monster / artifact hooks;
+- ``dynamic_multi_reason`` -- the multi-strike reason string;
+- ``damageum`` / ``explum`` / ``passive`` / ``passive_obj`` -- the
+  monster-hits-you side and the hero's passive defences.
 
-Named skips -- the deferred surface of the STUBs above (every span
-verified against nethack_index/symbols/uhitm.json; the machinery a row
-names lands in the wave that fills it, and the row goes with it):
+Named skips -- the deferred surface (every span verified against
+nethack_index/symbols/uhitm.json; the machinery a row names lands in
+the wave that fills it, and the row goes with it):
 
 SKIP: uhitm.c 125-185 -- needs prop-system -- erode_armor's full 5-way pick (the port lives in core.worn)
 SKIP: uhitm.c 188-327 -- needs weapon-skill -- attack_checks' attack-type filters (the hero-side do_attack) and the two-weapon penalty
@@ -83,31 +74,41 @@ SKIP: uhitm.c 350-359 -- needs paralysis -- mon_maybe_unparalyze's armor-eroded 
 SKIP: uhitm.c 364-427 -- needs weapon-skill -- find_roll_to_hit's weapon-skill roll penalty (the port's _weapon_hit_bonus is the bonus-only subset)
 SKIP: uhitm.c 431-443 -- needs pet -- force_attack's hostile-pet attack override
 SKIP: uhitm.c 447-583 -- needs attack-table -- do_attack's full attack-form loop (the port's step routes one attack form)
-SKIP: uhitm.c 586-646 -- needs attack-table -- known_hitum's skill / weapon / shield roll adjustments (the port returns the 20-AC base only)
 SKIP: uhitm.c 650-731 -- needs hero-weapon -- hitum_cleave's cleave damage roll and the adjacent-monster scan
-SKIP: uhitm.c 735-754 -- needs hero-weapon -- double_punch's off-hand weapon pick and its hit roll
-SKIP: uhitm.c 757-815 -- needs hero-weapon -- hitum's per-attack-form dispatch (the hero weapon port)
-SKIP: uhitm.c 818-834 -- needs hero-weapon -- hmon's thrown / applied attack entry (the hero weapon port)
-SKIP: uhitm.c 837-882 -- needs hero-weapon -- hmon_hitmon_barehands' damage and the silver-hands roll
-SKIP: uhitm.c 884-917 -- needs hero-weapon -- hmon_hitmon_weapon_ranged's thrown-weapon damage
-SKIP: uhitm.c 933-1067 -- needs hero-weapon -- hmon_hitmon_weapon_melee's backstab bonus / multi-strike / skill-training tails (the port's _weapon_attack is the subset)
-SKIP: uhitm.c 1069-1092 -- needs hero-weapon -- hmon_hitmon_weapon's weapon / handedness dispatch
+SKIP: uhitm.c 769-771 -- needs artifact -- hitum's Cleaver cleave dispatch
+SKIP: uhitm.c 789 -- needs passive -- hitum's passive(mon, uwep, ...) counter-attack
+SKIP: uhitm.c 797-799 -- needs hero-weapon -- hitum's second-attack gates (override_confirmation / gm.multi / u.umortality)
+SKIP: uhitm.c 826-832 -- needs hero-weapon -- hmon's priest / shopkeeper / guard anger arm (ghod_hitsu, angry_guards)
+SKIP: uhitm.c 858-881 -- needs prop-system -- hmon_hitmon_barehands' gloves / silver-ring special_dmgval and the barehand_silver_rings mask
+SKIP: uhitm.c 901-916 -- needs boomerang -- hmon_hitmon_weapon_ranged's BOOMERANG splinter arm
+SKIP: uhitm.c 949-952 -- needs hero-weapon -- hmon_hitmon_weapon_melee's Healer anatomy bonus (svm.mvitals died count)
+SKIP: uhitm.c 955-958 -- needs hero-weapon -- hmon_hitmon_weapon_melee's ustuck / twoweap / ART_CLEAVER special-attack gates
+SKIP: uhitm.c 966-1013 -- needs mon-worn-gear -- hmon_hitmon_weapon_melee's two-handed weapon-shatter arm
+SKIP: uhitm.c 1015-1034 -- needs artifact -- hmon_hitmon_weapon_melee's artifact_hit arm
+SKIP: uhitm.c 1038-1040 -- needs artifact -- hmon_hitmon_weapon_melee's artifact_light mon_hates_light gate
+SKIP: uhitm.c 1041-1047 -- needs steed -- hmon_hitmon_weapon_melee's joust gate (u.usteed + P_LANCE)
+SKIP: uhitm.c 1048-1063 -- needs hero-weapon -- hmon_hitmon_weapon_melee's thrown ammo / launcher race bonus and its poison gate
+SKIP: uhitm.c 1064-1066 -- needs hero-weapon -- hmon_hitmon_weapon_melee's permapoisoned(obj) poison gate
 SKIP: uhitm.c 1094-1116 -- needs hero-weapon -- hmon_hitmon_potion's applied-potion effect
 SKIP: uhitm.c 1118-1383 -- needs hero-weapon -- hmon_hitmon_misc_obj's per-object-type hit effects (the biggest single block of the family)
-SKIP: uhitm.c 1386-1433 -- needs hero-weapon -- hmon_hitmon_do_hit's damage application and the monster death handling
-SKIP: uhitm.c 1435-1507 -- needs hero-weapon -- hmon_hitmon_dmg_recalc's damage recomputation (the enrage / warning / no-damage branches)
+SKIP: uhitm.c 1399-1407 -- needs hero-weapon -- hmon_hitmon_do_hit's stone-missile passes_rocks arm
+SKIP: uhitm.c 1450 -- needs udaminc -- hmon_hitmon_dmg_recalc's u.udaminc ring-of-increase-damage bonus
 SKIP: uhitm.c 1509-1538 -- needs hero-weapon -- hmon_hitmon_poison's poisoned-weapon application
 SKIP: uhitm.c 1540-1567 -- needs hero-weapon -- hmon_hitmon_jousting's lance / piercing damage
-SKIP: uhitm.c 1569-1585 -- needs hero-weapon -- hmon_hitmon_stagger's target stagger roll
+SKIP: uhitm.c 1578-1580 -- needs hero-weapon -- hmon_hitmon_stagger's stagger(mon->data, "stagger") verb flavour
+SKIP: uhitm.c 1581-1582 -- needs hero-weapon -- hmon_hitmon_stagger's mhurtle_to_doom tail
 SKIP: uhitm.c 1587-1601 -- needs pet -- hmon_hitmon_pet's hitting-a-pet branch
 SKIP: uhitm.c 1603-1634 -- needs splitting -- hmon_hitmon_splitmon's hit-forks-the-monster branch
-SKIP: uhitm.c 1636-1660 -- needs hero-weapon -- hmon_hitmon_msg_hit's per-attack-form hit message lines
-SKIP: uhitm.c 1662-1699 -- needs hero-weapon -- hmon_hitmon_msg_silver's silver-hit / silver-hands message lines
-SKIP: uhitm.c 1701-1730 -- needs hero-weapon -- hmon_hitmon_msg_lightobj's light-fountain / light-em branch
-SKIP: uhitm.c 1753-1935 -- needs hero-weapon -- hmon_hitmon's guts: the hitmon-data setup and the whole hmon_hitmon_* family dispatch
+SKIP: uhitm.c 1818-1822 -- needs shade -- hmon_hitmon's shade_miss feedback
+SKIP: uhitm.c 1825-1826 -- needs hero-weapon -- hmon_hitmon's jousting tail
+SKIP: uhitm.c 1829-1832 -- needs knockback -- hmon_hitmon's maybe_knockback gate
+SKIP: uhitm.c 1834-1844 -- needs hero-weapon -- hmon_hitmon's first_weapon_hit call (the conduct counter)
+SKIP: uhitm.c 1872-1875 -- needs hero-weapon -- hmon_hitmon's dryit (wet towel) tail
+SKIP: uhitm.c 1899-1910 -- needs hero-weapon -- hmon_hitmon's poiskilled / killed message tails (the port's apply_damage speaks the death)
+SKIP: uhitm.c 1911-1918 -- needs hero-weapon -- hmon_hitmon's u.umconf nohandglow / confusion arm
+SKIP: uhitm.c 1923-1932 -- needs knockback -- hmon_hitmon's mhitm_knockback tail
 SKIP: uhitm.c 1941-1958 -- needs per-instance-monster -- mhurtle_to_doom's hurl-to-doom roll
 SKIP: uhitm.c 1962-1989 -- needs hero-weapon -- first_weapon_hit's first-hit bookkeeping (the skill-training flags)
-SKIP: uhitm.c 1991-2011 -- needs corpse -- shade_aware's shade item-recognition test
 SKIP: uhitm.c 2055-2093 -- needs mdefend -- m_slips_free's slip-free roll (the monster defensive reactions)
 SKIP: uhitm.c 2097-2129 -- needs steed -- joust's mounted attack bonus and lance drop
 SKIP: uhitm.c 2132-2145 -- needs pet -- demonpet's demon-pet summoning
@@ -160,7 +161,6 @@ SKIP: uhitm.c 4890-4928 -- needs hero-weapon -- explum's explosion-on-hit effect
 SKIP: uhitm.c 4930-4946 -- needs steed -- start_engulf's engulf start (paired with end_engulf)
 SKIP: uhitm.c 4948-4955 -- needs steed -- end_engulf's engulf end
 SKIP: uhitm.c 4957-5195 -- needs swallow -- gulpum's swallow-the-hero machinery (the biggest of the uhitm.c STUBs, paired with core.mhitu.gulpmu)
-SKIP: uhitm.c 5197-5214 -- needs hero-weapon -- missum's miss-handling (the missum message lines)
 SKIP: uhitm.c 5217-5243 -- needs mdefend -- m_is_steadfast' steadfastness test (the knockback guard)
 SKIP: uhitm.c 5246-5420 -- needs knockback -- mhitm_knockback's hero knockback from a monster hit
 SKIP: uhitm.c 5423-5860 -- needs polymorph -- hmonas' full per-type hero-as-monster table (the port returns the pmidx equality only)
@@ -174,46 +174,101 @@ SKIP: uhitm.c 6424-6445 -- needs per-instance-monster -- light_hits_gremlin' the
 
 Simplifications (documented, not bugs):
 
-- The hero attacks once, bare-handed or with the wielded weapon; the
-  weapon path is the demo's subset: no backstab bonus, no multi-strike,
-  cleave, double-punch, or weapon special effects (poison, silver,
-  jousting, ... -- all deferred, above).
+- The hero attacks ONCE (plus C's second two-weapon / double-punch
+  attack); the weapon path has no cleave, backstab (the Rogue bonus
+  IS ported -- hmon_hitmon_weapon_melee), or the object-type special
+  effects (deferred above).
 - The monster's defensive reactions (``mdefend``: resist, counter-attack,
-  slip free) are not modelled here -- a hit simply deals damage.  Those
-  come with the per-instance monster model (the mon.c port).
-- Because damage is applied by the core *after* the turn's events are
-  produced, the hero cannot react to the target dying mid-sequence the
-  way C does; a single hero attack has no such sequence, so this is
-  unobservable.
+  slip free) are not modelled here -- a hit simply deals damage.
+- The wording keeps the port's emoji prefix (the repo's message
+  convention) with C's sentence: "You hit the goblin." / "!" (C's
+  exclam(): the damage <= 4 tail is "."), and the verb switch
+  (bash / lash / smite / hit).
 """
 
 from __future__ import annotations
 
-from typing import List, Optional
+from dataclasses import dataclass
+from typing import Generator, List, Optional
 
-from .events import DamageEvent, Event, MessageEvent
+from .attrib import A_DEX, exercise
+from .events import DamageEvent, Event, MessageEvent, StatusEvent
 from .items import wielded_of
-from .mondata import is_flyer
+from .mondata import (
+    amorphous,
+    bigmonst,
+    hates_blessings,
+    hates_light,
+    hates_silver,
+    is_whirly,
+    noncorporeal,
+    thick_skinned,
+)
+from .monmove import monflee
 from .monst import (
     Attack,
-    MZ_LARGE,
     PerMonst,
+    PM_NAMES,
     S_BLOB,
-    S_ELEMENTAL,
     S_EYE,
     S_FUNGUS,
-    S_JELLY,
-    S_LIGHT,
-    S_VORTEX,
 )
-from .rules import current_ability
-from .types import (
-    DamageType,
-    Monster,
-    World,
-    you,
+from .objects import OBJECTS, Material, ObjClass
+from .objnam import cxname
+from .rules import current_ability, run_effects
+from .types import DamageType, Monster, World, you
+from .vision import can_see
+from .weapon import (
+    P_BASIC,
+    Skill,
+    Skills,
+    _shade_glare,
+    abon,
+    ammo_and_launcher,
+    bimanual,
+    dbon,
+    dmgval,
+    hitval,
+    is_ammo,
+    is_axe,
+    is_blade,
+    is_launcher,
+    is_missile,
+    is_pole,
+    is_wet_towel,
+    is_weptool,
+    use_skill,
+    uwep_skill_type,
+    weapon_dam_bonus,
+    weapon_hit_bonus,
+    weapon_type,
 )
-from .weapon import Skills, abon, dmgval, hitval, weapon_hit_bonus
+from .role import role_if
+from .worn import is_shield, which_armor
+
+# ------------------------------------------------------------
+# C's attack-mode constants (hack.h 556-560)
+# ------------------------------------------------------------
+
+HMON_MELEE = 0  # hand-to-hand
+HMON_THROWN = 1  # normal ranged (or spitting while poly'd)
+HMON_KICKED = 2  # alternate ranged
+HMON_APPLIED = 3  # polearm, treated as ranged
+HMON_DRAGGED = 4  # attached iron ball, pulled into mon
+
+# C: enum monnums anchors (PM_NAMES indices -- the house idiom)
+PM_SHADE = PM_NAMES.index("shade")
+PM_HEALER = PM_NAMES.index("healer")
+PM_ROGUE = PM_NAMES.index("rogue")
+PM_SAMURAI = PM_NAMES.index("samurai")
+PM_BARBARIAN = PM_NAMES.index("barbarian")
+PM_MONK = PM_NAMES.index("monk")
+
+# C: the W_* masks the hero's equipment reads
+W_ARM = 0x00000001
+W_ARMS = 0x00000008
+W_SWAPWEP = 0x00000400
+
 
 # ------------------------------------------------------------
 # RNG adapters (C rnd/d over the runtime rng.randint duck-type)
@@ -225,6 +280,11 @@ def _rnd(rng, n: int) -> int:
     return rng.randint(1, n)
 
 
+def _rn2(rng, n: int) -> int:
+    """C ``rn2(n)``: a roll in 0..n-1."""
+    return rng.randint(0, n - 1)
+
+
 def _dice(rng, n: int, x: int) -> int:
     """C ``d(n, x)``: the sum of ``n`` dice of ``x`` sides (1..x each)."""
     if n <= 0 or x <= 0:
@@ -234,13 +294,7 @@ def _dice(rng, n: int, x: int) -> int:
 
 class _RngLike:
     """Adapt the runtime ``randint``/``choice`` rng to ``core.weapon``'s
-    ``RngLike`` protocol.
-
-    Every draw falls through to the same underlying ``randint`` stream
-    this module already rolls through (``rnd(n)`` = ``randint(1, n)``,
-    ``d(n, x)`` = n draws of ``randint(1, x)`` -- the same as ``_dice``),
-    so determinism under the existing seeds is preserved.
-    """
+    ``RngLike`` protocol."""
 
     def __init__(self, rng):
         self._r = rng
@@ -257,9 +311,58 @@ class _RngLike:
         return sum(self._r.randint(1, x) for _ in range(n))
 
 
+def _apply_now(events: List[Event]) -> Generator[List[Event], List[Event], None]:
+    """Flush the pending intent batch to the driver (the mhitm idiom).
+
+    Yields the batch (the ``events`` scratch list, cleared) and resumes
+    only after ``core.rules.run_effects`` has pumped it through
+    ``process_events`` -- so the read that follows a ``yield from
+    _apply_now(events)`` sees the applied world.  An empty scratch list
+    yields nothing.
+    """
+    if not events:
+        return
+    batch = list(events)
+    events.clear()
+    yield batch
+
+
 # ------------------------------------------------------------
-# To-hit (C: known_hitum)
+# The naming / punctuation helpers (C: mon_nam / Monnam / exclam)
 # ------------------------------------------------------------
+
+
+def _mon_nam(mon: Monster) -> str:
+    """C: mon_nam(mon) -- "the goblin" (C's ARTICLE_THE form).  The port
+    has no per-monster invisibility knowledge state, so C's "it"
+    reduction does not arise (the mhitm / mthrowu precedent)."""
+    return f"the {mon.name}"
+
+
+def _Monnam(mon: Monster) -> str:
+    """C: Monnam(mon) -- the capitalised "The goblin"."""
+    return f"The {mon.name}"
+
+
+def _exclam(force: int) -> str:
+    """C: exclam (zap.c 3560-3567) -- the hit punctuation: "?" for a
+    negative force, "." up to 4, "!" above."""
+    if force < 0:
+        return "?"
+    return "." if force <= 4 else "!"
+
+
+# ------------------------------------------------------------
+# To-hit (C: known_hitum's base + find_roll_to_hit's bonus tail)
+# ------------------------------------------------------------
+
+
+def martial_bonus(world: World) -> bool:
+    """C: martial_bonus() (skills.h 81) -- the Samurai / Monk
+    unarmed-damage bonus."""
+    from .role import role_if
+
+    return role_if(world, PM_SAMURAI) or role_if(world, PM_MONK)
 
 
 def known_hitum(mdat: PerMonst, hero: Monster) -> int:
@@ -270,10 +373,36 @@ def known_hitum(mdat: PerMonst, hero: Monster) -> int:
 
     This is ``20 - monster AC`` -- the same convention the simple
     ``rules.melee_attack`` path uses.  When the hero wields a weapon,
-    ``uhitm`` adds the weapon / skill / ability bonus on top (see
+    ``hitum`` adds the weapon / skill / ability bonus on top (see
     ``_weapon_hit_bonus``).
     """
     return 20 - mdat.ac
+
+
+def _weapon_hit_bonus(world: World, hero: Monster, weapon, mdat: PerMonst) -> int:
+    """The hero's total to-hit bonus against the monster of type ``mdat``
+    (C: find_roll_to_hit's weapon / skill / ability tail, uhitm.c
+    418-424 + abon).
+
+    ``weapon`` may be None (bare hands): C adds ``weapon_hit_bonus(NULL)``
+    (the bare-hand skill bonus) and skips ``hitval``.
+    """
+    hero_skills = you(hero).skills
+    skills = hero_skills if hero_skills is not None else Skills()
+    bonus = weapon_hit_bonus(
+        skills,
+        weapon,
+        twoweap=you(hero).twoweap,
+        in_hands=weapon is not None,
+        mounted=you(hero).usteed is not None,
+        martial=martial_bonus(world),
+    )
+    bonus += abon(
+        current_ability(hero, "str"), current_ability(hero, "dex"), you(hero).ulevel
+    )
+    if weapon is not None:
+        bonus += hitval(weapon, mdat, in_pool=False)
+    return bonus
 
 
 # ------------------------------------------------------------
@@ -281,37 +410,31 @@ def known_hitum(mdat: PerMonst, hero: Monster) -> int:
 # ------------------------------------------------------------
 
 
-def backstabbable(mon: Monster) -> bool:
-    """True if the monster can be backstabbed (C: backstabbable, uhitm.c 920-931): it does
-    not fly, is not large or bigger, and has a normal body (not an
-    amorphous / eye / light / vortex form).
+def backstabbable(mon: Monster, world: Optional[World] = None) -> bool:
+    """True if the monster can be backstabbed (C: backstabbable,
+    uhitm.c 920-931): not amorphous, not whirly, not noncorporeal, not
+    a blob / eye / fungus, the hero can see it, and it is fleeing or
+    helpless.
 
-    The backstab *bonus* is not applied (demo subset); this predicate is
-    provided for the full hero weapon port.
+    ``world`` feeds the canseemon() test (the hero's IN_SIGHT array);
+    without one the visibility term is FALSE (the C canseemon).
     """
     mdat: Optional[PerMonst] = mon.mdata
     if mdat is None:
         return False
-    if is_flyer(mdat):
+    if amorphous(mdat) or is_whirly(mdat) or noncorporeal(mdat):
         return False
-    if mdat.msize >= MZ_LARGE:
+    if mdat.mlet in (S_BLOB, S_EYE, S_FUNGUS):
         return False
-    if mdat.mlet in (S_BLOB, S_EYE, S_LIGHT, S_VORTEX, S_JELLY, S_FUNGUS, S_ELEMENTAL):
+    if world is None or not can_see(world, mon.pos):
         return False
-    return True
+    return bool(mon.mflee or mon.sleeping)
 
 
 def hmonas(mon: Monster, hero: Monster) -> bool:
     """True if the hero, as a monster, is the same type as ``mon``
     (C: hmonas, uhitm.c 5423-5860; the port is the pmidx equality only
-    -- C's full per-type table is a ledger row).
-
-    The hero's type is `MONS[PM_HUMAN]` (worldgen._make_hero), so this
-    is True only for a monster that is itself a human -- and the human
-    row is G_NOGEN, so no generated monster ever is one.  It becomes
-    interesting the day the hero can be polymorphed into something a
-    monster already is.
-    """
+    -- C's full per-type table is a ledger row)."""
     return (
         hero.mdata is not None
         and mon.mdata is not None
@@ -319,126 +442,755 @@ def hmonas(mon: Monster, hero: Monster) -> bool:
     )
 
 
+def shade_aware(obj) -> bool:
+    """C: shade_aware (uhitm.c 1991-2011) -- the objects that either
+    affect a shade or are dealt with properly by the other routines."""
+    if obj is None:
+        return False
+    otyp = int(obj.otyp)
+    from .objects_enum import ObjType as OT
+
+    if otyp in (
+        OT.BOULDER.value,
+        OT.HEAVY_IRON_BALL.value,
+        OT.IRON_CHAIN.value,
+        OT.MIRROR.value,
+        OT.CLOVE_OF_GARLIC.value,
+    ):
+        return True
+    return int(OBJECTS[otyp].material) == int(Material.SILVER)
+
+
 # ------------------------------------------------------------
-# The melee-weapon path (the demo's weapon subset)
+# The hitmon-data scratch (C: struct _hitmon_data, you.h)
 # ------------------------------------------------------------
 
 
-def _weapon_hit_bonus(hero: Monster, weapon, mdat: PerMonst) -> int:
-    """The hero's total to-hit bonus with ``weapon`` against the
-    monster of type ``mdat``.
+@dataclass
+class HitmonData:
+    """C: struct _hitmon_data -- the hero-hit scratch passed through the
+    hmon_hitmon_* family."""
 
-    The demo's subset of C's ``find_roll_to_hit``, as a sum of the
-    committed ``core.weapon`` sources (all pure, no rng draws):
+    dmg: int = 0
+    thrown: int = HMON_MELEE
+    twohits: int = 0  # 0: 1 of 1; 1: 1 of 2; 2: 2 of 2
+    dieroll: int = 0
+    mdat: Optional[PerMonst] = None
+    use_weapon_skill: bool = False
+    train_weapon_skill: bool = False
+    barehand_silver_rings: int = 0
+    silvermsg: bool = False
+    silverobj: bool = False
+    lightobj: bool = False
+    material: int = int(Material.NO_MATERIAL)
+    jousting: int = 0
+    hittxt: bool = False
+    get_dmg_bonus: bool = True
+    unarmed: bool = False
+    hand_to_hand: bool = False
+    ispoisoned: bool = False
+    unpoisonmsg: bool = False
+    needpoismsg: bool = False
+    poiskilled: bool = False
+    already_killed: bool = False
+    offmap: bool = False
+    destroyed: bool = False
+    dryit: bool = False
+    doreturn: bool = False
+    retval: bool = False
+    saved_oname: str = ""
 
-    - the weapon's own bonus (``hitval``: enchantment + the table's
-      hitbon + the special weapon-vs-monster sources; 0 for the demo's
-      plain short sword);
-    - the skill bonus (``weapon_hit_bonus`` over ``you(hero).skills``);
-    - the strength / dexterity / level bonus (``abon`` over the hero's
-      fixed ``ustr`` / ``udex`` / ``ulevel``).
 
-    The backstab bonus is NOT applied (subset; see the module
-    docstring).
+# ------------------------------------------------------------
+# The hmon_hitmon_* family (C: uhitm.c 837-1730)
+# ------------------------------------------------------------
+
+
+def _hmon_hitmon_barehands(
+    world: World, hero: Monster, hmd: HitmonData, mon: Monster, rng
+) -> None:
+    """C: hmon_hitmon_barehands (837-882) -- the bare-hand damage roll.
+
+    The base is ``rnd(!martial_bonus() ? 2 : 4)``; a minimal hit does
+    not train the skill.  The gloves / silver-ring
+    ``special_dmgval`` arm is the prop-system ledger row.
     """
-    hero_skills = you(hero).skills
-    skills = hero_skills if hero_skills is not None else Skills()
-    # the strength / dexterity are the COMPUTED values (base + the spe of
-    # any worn RIN_GAIN_STRENGTH / dexterity ring -- core.rules.
-    # current_ability), not the raw base fields: a worn ability ring
-    # feeds the to-hit bonus (C: abon(ACURR(A_STR), ACURR(A_DEX), ulev)).
-    # A ring-less hero reads back its base, so the demo is unchanged.
-    return (
-        weapon_hit_bonus(skills, weapon)
-        + abon(
-            current_ability(hero, "str"), current_ability(hero, "dex"), you(hero).ulevel
+    if hmd.mdat is not None and hmd.mdat.pmidx == PM_SHADE:
+        hmd.dmg = 0
+    else:
+        hmd.dmg = _rnd(rng, 4 if martial_bonus(world) else 2)
+        hmd.use_weapon_skill = True
+        hmd.train_weapon_skill = hmd.dmg > 1
+    # (ledger row) uhitm.c 858-881 -- needs prop-system -- hmon_hitmon_barehands' gloves / silver-ring special_dmgval and the barehand_silver_rings mask
+
+
+def _hmon_hitmon_weapon_ranged(
+    world: World, hero: Monster, hmd: HitmonData, mon: Monster, obj, rng
+) -> None:
+    """C: hmon_hitmon_weapon_ranged (884-917) -- a non-melee weapon hit
+    (1d2, no skill use; silver and the boomerang splinter)."""
+    if hmd.mdat is not None and hmd.mdat.pmidx == PM_SHADE and not _shade_glare(obj):
+        hmd.dmg = 0
+    else:
+        hmd.dmg = _rnd(rng, 2)
+    if hmd.material == int(Material.SILVER) and _mon_hates_silver(mon):
+        hmd.silvermsg = hmd.silverobj = True
+        # if it will already inflict dmg, make it worse
+        hmd.dmg += _rnd(rng, 20 if hmd.dmg else 10)
+    # (ledger row) uhitm.c 901-916 -- needs boomerang -- hmon_hitmon_weapon_ranged's BOOMERANG splinter arm
+
+
+def _mon_hates_silver(mon: Monster) -> bool:
+    """C: mon_hates_silver(mon) -- the species silver-hating bit."""
+    return mon.mdata is not None and hates_silver(mon.mdata)
+
+
+def _mon_hates_light(mon: Monster) -> bool:
+    """C: mon_hates_light(mon) -- the species light-hating bit."""
+    return mon.mdata is not None and hates_light(mon.mdata)
+
+
+def _hmon_hitmon_weapon_melee(
+    world: World,
+    hero: Monster,
+    hmd: HitmonData,
+    mon: Monster,
+    obj,
+    rng,
+    events: List[Event],
+) -> None:
+    """C: hmon_hitmon_weapon_melee (933-1067) -- the melee weapon hit:
+    ``dmgval``, the backstab bonus, the silver / light gates and the
+    skill-training flag."""
+    hmd.use_weapon_skill = True
+    mdat = hmd.mdat
+    assert mdat is not None
+    hmd.dmg = dmgval(obj, mdat, _RngLike(rng))
+    hmd.train_weapon_skill = hmd.dmg > 1
+
+    # (ledger row) uhitm.c 949-952 -- needs hero-weapon -- the Healer anatomy bonus (svm.mvitals died count)
+    # (ledger row) uhitm.c 955-958 -- needs hero-weapon -- the ustuck / twoweap / ART_CLEAVER special-attack gates
+
+    # special attack actions
+    if (
+        hmd.train_weapon_skill
+        and not you(hero).twoweap
+        and role_if(world, PM_ROGUE)
+        and hmd.hand_to_hand
+        and backstabbable(mon, world)
+        and not _upolyd(hero)
+    ):
+        # C: 960-965 -- the rogue backstab: the line, the level-dice bonus
+        events.append(MessageEvent(f"You strike {_mon_nam(mon)} from behind!"))
+        hmd.dmg += _rnd(rng, you(hero).ulevel)
+        hmd.hittxt = True
+
+    # (ledger row) uhitm.c 966-1013 -- needs mon-worn-gear -- the two-handed weapon-shatter arm
+    # (ledger row) uhitm.c 1015-1034 -- needs artifact -- the artifact_hit arm
+    if hmd.material == int(Material.SILVER) and _mon_hates_silver(mon):
+        hmd.silvermsg = hmd.silverobj = True
+    # (ledger row) uhitm.c 1038-1040 -- needs artifact -- the artifact_light mon_hates_light gate
+    # (ledger row) uhitm.c 1041-1047 -- needs steed -- the joust gate (u.usteed + P_LANCE)
+    # (ledger row) uhitm.c 1048-1063 -- needs hero-weapon -- the thrown ammo / launcher race bonus and its poison gate
+    # (ledger row) uhitm.c 1064-1066 -- needs hero-weapon -- the permapoisoned(obj) poison gate
+
+
+def _upolyd(hero: Monster) -> bool:
+    """C: Upolyd -- the hero is in a polymorph form (the port's rule is
+    the mdata/pmidx read, core.rules.is_polymorphed)."""
+    from .rules import is_polymorphed
+
+    return is_polymorphed(hero)
+
+
+def _hmon_hitmon_weapon(
+    world: World,
+    hero: Monster,
+    hmd: HitmonData,
+    mon: Monster,
+    obj,
+    rng,
+    events: List[Event],
+) -> None:
+    """C: hmon_hitmon_weapon (1069-1092) -- the melee-or-ranged weapon
+    dispatch: a launcher, a hand-held missile / ammo, or a pole at short
+    range is a ``weapon_ranged`` hit, everything else is melee."""
+    uwep = wielded_of(world, hero.id)
+    if (
+        is_launcher(obj)
+        or (not hmd.thrown and (is_missile(obj) or is_ammo(obj)))
+        or (not hmd.thrown and you(hero).usteed is None and is_pole(obj))
+        or (
+            is_ammo(obj)
+            and (hmd.thrown != HMON_THROWN or not ammo_and_launcher(obj, uwep))
         )
-        + hitval(weapon, mdat, in_pool=False)
+    ):
+        _hmon_hitmon_weapon_ranged(world, hero, hmd, mon, obj, rng)
+    else:
+        _hmon_hitmon_weapon_melee(world, hero, hmd, mon, obj, rng, events)
+
+
+def _hmon_hitmon_misc_obj(
+    world: World, hero: Monster, hmd: HitmonData, mon: Monster, obj, rng
+) -> None:
+    """C: hmon_hitmon_misc_obj (1118-1383) -- the non-weapon object hit.
+
+    The port keeps the three ``dmgval`` cases (a boulder / heavy iron
+    ball / iron chain) and the DEFAULT weight-based arm (1341-1382);
+    the per-object-type arms are the ledger row.
+    """
+    from .objects_enum import ObjType as OT
+
+    otyp = int(obj.otyp)
+    mdat = hmd.mdat
+    assert mdat is not None
+    if otyp in (OT.BOULDER.value, OT.HEAVY_IRON_BALL.value, OT.IRON_CHAIN.value):
+        hmd.dmg = dmgval(obj, mdat, _RngLike(rng))
+        return
+    # (ledger row) uhitm.c 1130-1340 -- needs hero-weapon -- hmon_hitmon_misc_obj's per-object-type arms (mirror / camera / corpse / egg / garlic / pie / venom)
+    material = int(OBJECTS[otyp].material)
+    oclass = int(obj.oclass)
+    if material in (int(Material.VEGGY), int(Material.PAPER)) and oclass != int(
+        ObjClass.SPBOOK
+    ):
+        # vegetables (and paper except books) do no damage
+        hmd.dmg = 0
+        hmd.get_dmg_bonus = False
+        return
+    # non-weapons can damage because of their weight (but not too much)
+    hmd.dmg = (int(obj.owt) + 99) // 100
+    hmd.dmg = 1 if hmd.dmg <= 1 else _rnd(rng, hmd.dmg)
+    if hmd.dmg > 6:
+        hmd.dmg = 6
+    if hmd.material == int(Material.SILVER) and _mon_hates_silver(mon):
+        hmd.dmg += _rnd(rng, 20)
+        hmd.silvermsg = hmd.silverobj = True
+    if obj.blessed and mon.mdata is not None and hates_blessings(mon.mdata):
+        hmd.dmg += _rnd(rng, 4)
+
+
+def _hmon_hitmon_do_hit(
+    world: World,
+    hero: Monster,
+    hmd: HitmonData,
+    mon: Monster,
+    obj,
+    rng,
+    events: List[Event],
+) -> None:
+    """C: hmon_hitmon_do_hit (1386-1433) -- the attack-form dispatch."""
+    if obj is None:  # attack with bare hands
+        _hmon_hitmon_barehands(world, hero, hmd, mon, rng)
+        return
+    # (ledger row) uhitm.c 1399-1407 -- needs hero-weapon -- the stone-missile passes_rocks arm
+    hmd.saved_oname = cxname(obj)
+    oclass = int(obj.oclass)
+    if oclass == int(ObjClass.WEAPON) or is_weptool(obj) or oclass == int(ObjClass.GEM):
+        _hmon_hitmon_weapon(world, hero, hmd, mon, obj, rng, events)
+    elif oclass == int(ObjClass.POTION):
+        _hmon_hitmon_potion(world, hero, hmd, mon, obj, rng)
+    else:
+        if hmd.mdat is not None and hmd.mdat.pmidx == PM_SHADE and not shade_aware(obj):
+            hmd.dmg = 0
+        else:
+            _hmon_hitmon_misc_obj(world, hero, hmd, mon, obj, rng)
+
+
+def _hmon_hitmon_dmg_recalc(
+    world: World, hero: Monster, hmd: HitmonData, obj, rng, events: List[Event]
+) -> None:
+    """C: hmon_hitmon_dmg_recalc (1435-1507) -- the strength (dbon) and
+    weapon-skill (weapon_dam_bonus) damage bonuses, and the skill
+    training (``use_skill``)."""
+    dmgbonus = 0
+    uwep = wielded_of(world, hero.id)
+    if hmd.get_dmg_bonus:
+        # (ledger row) uhitm.c 1450 -- needs udaminc -- the u.udaminc ring-of-increase-damage bonus
+        if (
+            hmd.thrown != HMON_THROWN
+            or obj is None
+            or uwep is None
+            or not ammo_and_launcher(obj, uwep)
+        ):
+            strbonus = dbon(current_ability(hero, "str"))
+            absbonus = abs(strbonus)
+            sign = (strbonus > 0) - (strbonus < 0)
+            if hmd.twohits:
+                strbonus = ((3 * absbonus + 2) // 4) * sign
+            elif hmd.thrown == HMON_MELEE and uwep is not None and bimanual(uwep):
+                strbonus = ((3 * absbonus + 1) // 2) * sign
+            dmgbonus += strbonus
+
+    if hmd.use_weapon_skill:
+        skillwep = obj
+        if obj is not None and _projectile(obj) and ammo_and_launcher(obj, uwep):
+            skillwep = uwep
+        skills = you(hero).skills
+        if skills is None:
+            skills = Skills()
+        dmgbonus += weapon_dam_bonus(
+            skills,
+            skillwep,
+            twoweap=you(hero).twoweap,
+            in_hands=skillwep is not None,
+            mounted=you(hero).usteed is not None,
+            martial=martial_bonus(world),
+        )
+        if hmd.train_weapon_skill:
+            if hmd.thrown:
+                wtype = weapon_type(skillwep)
+            else:
+                wtype = uwep_skill_type(you(hero).twoweap, uwep)
+            if wtype != int(Skill.P_NONE):
+                msg = use_skill(skills, wtype, 1)
+                if msg:
+                    events.append(MessageEvent(msg))
+
+    hmd.dmg += dmgbonus
+    if hmd.dmg < 1:
+        hmd.dmg = 1
+
+
+def _projectile(obj) -> bool:
+    """C: PROJECTILE(obj) -- is_ammo || is_missile."""
+    return is_ammo(obj) or is_missile(obj)
+
+
+def _hmon_hitmon_poison(
+    world: World, hero: Monster, hmd: HitmonData, mon: Monster, obj, rng, events
+) -> None:
+    """C: hmon_hitmon_poison (1509-1538) -- the poisoned-weapon
+    application.  Needs the object's ``opoisoned`` state (the Item has
+    no poison flag yet), so the caller never sets ``ispoisoned``.
+    """
+    raise NotImplementedError("hmon_hitmon_poison: the poison state is not ported yet")
+
+
+def _hmon_hitmon_stagger(
+    world: World, hero: Monster, hmd: HitmonData, mon: Monster, rng, events
+) -> None:
+    """C: hmon_hitmon_stagger (1569-1585) -- the bare-hand stagger roll.
+
+    ``rnd(100) < P_SKILL(P_BARE_HANDED_COMBAT)`` on a not-big,
+    not-thick-skinned target.  The stagger() verb flavour and the
+    mhurtle_to_doom tail are the ledger rows.
+    """
+    skills = you(hero).skills
+    if skills is None:
+        skills = Skills()
+    skl = skills.skill[int(Skill.P_BARE_HANDED_COMBAT)]
+    if _rnd(rng, 100) < skl and hmd.mdat is not None and not bigmonst(hmd.mdat):
+        if thick_skinned(hmd.mdat):
+            return
+        if can_see(world, mon.pos):
+            # (ledger row) uhitm.c 1578-1580 -- needs hero-weapon -- the stagger() verb flavour
+            events.append(
+                MessageEvent(f"{_Monnam(mon)} staggers from your powerful strike!")
+            )
+        # (ledger row) uhitm.c 1581-1582 -- needs hero-weapon -- the mhurtle_to_doom tail
+        hmd.hittxt = True
+
+
+# ------------------------------------------------------------
+# The message tails (C: uhitm.c 1636-1730)
+# ------------------------------------------------------------
+
+
+def _hmon_hitmon_msg_hit(
+    world: World, hmd: HitmonData, mon: Monster, obj, events: List[Event]
+) -> None:
+    """C: hmon_hitmon_msg_hit (1636-1660) -- the hit line.
+
+    The verb switch is C's (bash for a shield or heavy iron ball, lash
+    for a whip or wet towel, smite for a Barbarian, else hit); the
+    sentence is C's ``You <verb> <mon_nam><exclam>`` under the port's
+    emoji prefix.
+    """
+    if hmd.hittxt:
+        return
+    if hmd.thrown:
+        verb = "hit"
+    elif obj is not None and (
+        is_shield(obj) or int(obj.otyp) == _otyp("HEAVY_IRON_BALL")
+    ):
+        verb = "bash"
+    elif obj is not None and (
+        OBJECTS[int(obj.otyp)].subtyp == int(Skill.P_WHIP) or is_wet_towel(obj)
+    ):
+        verb = "lash"
+    elif role_if(world, PM_BARBARIAN):
+        verb = "smite"
+    else:
+        verb = "hit"
+    tail = _exclam(hmd.dmg) if can_see(world, mon.pos) else "."
+    events.append(MessageEvent(f"⚔️ You {verb} {_mon_nam(mon)}{tail}"))
+
+
+def _otyp(name: str) -> int:
+    """The ObjType value by name (the enum lookup helper)."""
+    from .objects_enum import ObjType as OT
+
+    return int(OT[name].value)
+
+
+def _hmon_hitmon_msg_silver(
+    world: World, hmd: HitmonData, mon: Monster, events: List[Event]
+) -> None:
+    """C: hmon_hitmon_msg_silver (1662-1699) -- the silver-sear line."""
+    if can_see(world, mon.pos):
+        if hmd.barehand_silver_rings == 1:
+            text = f"⚔️ Your silver ring sears {_mon_nam(mon)}!"
+        elif hmd.barehand_silver_rings == 2:
+            text = f"⚔️ Your silver rings sear {_mon_nam(mon)}!"
+        elif hmd.silverobj and hmd.saved_oname:
+            silver = "" if "silver" in hmd.saved_oname.lower() else "silver "
+            text = f"⚔️ Your {silver}{hmd.saved_oname} sears {_mon_nam(mon)}!"
+        else:
+            text = f"⚔️ The silver sears {_mon_nam(mon)}!"
+    else:
+        text = "⚔️ It is seared!"
+    if hmd.mdat is not None and not noncorporeal(hmd.mdat) and not amorphous(hmd.mdat):
+        text = text[:-1] + " flesh!" if text.endswith("!") else text
+    events.append(MessageEvent(text))
+
+
+def _hmon_hitmon_msg_lightobj(
+    world: World, hmd: HitmonData, mon: Monster, events: List[Event]
+) -> None:
+    """C: hmon_hitmon_msg_lightobj (1701-1730) -- the light-sear line."""
+    if can_see(world, mon.pos):
+        if hmd.saved_oname:
+            text = (
+                f"⚔️ {hmd.saved_oname}'s radiance penetrates deep into {_mon_nam(mon)}!"
+            )
+        else:
+            text = f"⚔️ The light sears {_mon_nam(mon)}!"
+    else:
+        text = "⚔️ It is seared!"
+    if hmd.mdat is not None and not noncorporeal(hmd.mdat) and not amorphous(hmd.mdat):
+        text = text[:-1] + " flesh!" if text.endswith("!") else text
+    events.append(MessageEvent(text))
+
+
+# ------------------------------------------------------------
+# hmon_hitmon (C: uhitm.c 1753-1935) -- the guts
+# ------------------------------------------------------------
+
+
+def _hmon_hitmon(
+    world: World,
+    hero: Monster,
+    mon: Monster,
+    obj,
+    thrown: int,
+    dieroll: int,
+    twohits: int,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], bool]:
+    """C: hmon_hitmon (1753-1935) -- the hero's damage pipeline.
+
+    The generator yields the pending intents (the hit message first, then
+    the DamageEvent intent) and resumes with the applied world: the
+    target's ``alive`` is the ``DEADMONSTER(mon)`` the C body reads.
+    Returns C's boolean (does the monster survive?).
+    """
+    hmd = HitmonData()
+    hmd.thrown = thrown
+    hmd.twohits = 0 if thrown else twohits
+    hmd.dieroll = dieroll
+    hmd.mdat = mon.mdata
+    hmd.material = (
+        int(OBJECTS[int(obj.otyp)].material)
+        if obj is not None
+        else int(Material.NO_MATERIAL)
+    )
+    hmd.get_dmg_bonus = True
+    uwep = wielded_of(world, hero.id)
+    hmd.unarmed = (
+        uwep is None
+        and which_armor(world, hero, W_ARM) is None
+        and which_armor(world, hero, W_ARMS) is None
+    )
+    hmd.hand_to_hand = thrown == HMON_MELEE or (
+        thrown == HMON_APPLIED and uwep is not None and is_pole(uwep)
+    )
+
+    _hmon_hitmon_do_hit(world, hero, hmd, mon, obj, rng, events)
+    if hmd.doreturn:
+        yield from _apply_now(events)
+        return hmd.retval
+
+    if hmd.dmg > 0:
+        _hmon_hitmon_dmg_recalc(world, hero, hmd, obj, rng, events)
+
+    if hmd.ispoisoned:
+        _hmon_hitmon_poison(world, hero, hmd, mon, obj, rng, events)
+
+    if hmd.dmg < 1:
+        mon_is_shade = hmd.mdat is not None and hmd.mdat.pmidx == PM_SHADE
+        # a negative damage adjustment must not boost the victim's hp
+        hmd.dmg = 1 if (hmd.get_dmg_bonus and not mon_is_shade) else 0
+        # (ledger row) uhitm.c 1818-1822 -- needs shade -- the shade_miss feedback (core.bhit.shade_miss is not ported)
+
+    # (ledger row) uhitm.c 1825-1826 -- needs hero-weapon -- the jousting tail
+    if hmd.unarmed and hmd.dmg > 1 and not thrown and obj is None and not _upolyd(hero):
+        _hmon_hitmon_stagger(world, hero, hmd, mon, rng, events)
+    elif (
+        not hmd.unarmed
+        and hmd.dmg > 1
+        and not thrown
+        and not _upolyd(hero)
+        and not you(hero).twoweap
+        and uwep is not None
+    ):
+        # (ledger row) uhitm.c 1829-1832 -- needs knockback -- the maybe_knockback gate
+        pass
+
+    # (ledger row) uhitm.c 1834-1844 -- needs hero-weapon -- the first_weapon_hit call (the conduct counter)
+
+    # the hit message (C prints it after the hp subtraction but before
+    # killed()); the damage intent follows so the death line lands after
+    # the hit line (the event stream is applied in order)
+    _hmon_hitmon_msg_hit(world, hmd, mon, obj, events)
+    # (ledger row) uhitm.c 1872-1875 -- needs hero-weapon -- the dryit (wet towel) tail
+    if hmd.silvermsg:
+        _hmon_hitmon_msg_silver(world, hmd, mon, events)
+    if hmd.lightobj:
+        _hmon_hitmon_msg_lightobj(world, hmd, mon, events)
+
+    if hmd.dmg > 0:
+        events.append(
+            DamageEvent(
+                target=mon.id,
+                amount=hmd.dmg,
+                damage_type=DamageType.MELEE,
+                source=hero.id,
+            )
+        )
+    yield from _apply_now(events)
+
+    hmd.destroyed = not mon.alive
+    # (ledger row) uhitm.c 1899-1910 -- needs hero-weapon -- the poiskilled / killed message tails (the port's apply_damage speaks the death)
+    # (ledger row) uhitm.c 1911-1918 -- needs hero-weapon -- the u.umconf nohandglow / confusion arm
+
+    if hmd.destroyed or hmd.offmap:
+        return False
+
+    # C: 1923-1932 -- the wakeup(mon, TRUE) tail
+    events.append(StatusEvent(target=mon.id, effect="wake", duration=0))
+    # (ledger row) uhitm.c 1927-1932 -- needs knockback -- the mhitm_knockback tail
+    yield from _apply_now(events)
+    return True
+
+
+# ------------------------------------------------------------
+# hmon (C: uhitm.c 818-834) -- the entry with the anger hooks
+# ------------------------------------------------------------
+
+
+def _hmon(
+    world: World,
+    hero: Monster,
+    mon: Monster,
+    obj,
+    thrown: int,
+    dieroll: int,
+    twohits: int,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], bool]:
+    """C: hmon (818-834) -- the ``hmon_hitmon`` entry plus the priest /
+    shopkeeper / guard anger hooks."""
+    # (ledger row) uhitm.c 826-832 -- needs hero-weapon -- the priest / shopkeeper / guard anger arm (ghod_hitsu, angry_guards)
+    return (
+        yield from _hmon_hitmon(
+            world, hero, mon, obj, thrown, dieroll, twohits, rng, events
+        )
     )
 
 
-def _weapon_attack(
-    mdat: PerMonst, mon: Monster, hero: Monster, weapon, rng
-) -> List[Event]:
-    """The hero's melee weapon attack (C: the ``hmon_hitmon_weapon_melee``
-    subset).
+# ------------------------------------------------------------
+# missum (C: uhitm.c 5197-5214)
+# ------------------------------------------------------------
 
-    To-hit keeps the repo convention and direction (cross-checked
-    against NetHack's ``find_roll_to_hit`` + the ``tmp > dieroll`` test
-    in uhitm.c: a positive bonus is easier to hit):
-    ``threshold = 20 - mon.mdata.ac + bonus``, hit if ``d20 <=
-    threshold``.  Damage is ``weapon.dmgval`` (one d``wsdam`` roll for
-    the demo's short sword; its special-effect bonus sources do not
-    apply to the plain starting weapon).  No backstab bonus and no
-    weapon special effects (subset; see the module docstring).
 
-    Like ``uhitm`` this is a producer: it returns the event *intents*
-    and mutates nothing.
+def _missum(world: World, mon: Monster) -> List[Event]:
+    """C: missum (5197-5214) -- the miss line plus the wake.
+
+    The could_seduce "pretend to be friendly" arm and the monk's
+    cumbersome-armor line (wouldhavehit) are the ledger rows; the line
+    is C's ``You miss <mon_nam>.``.
     """
-    threshold = known_hitum(mdat, hero) + _weapon_hit_bonus(hero, weapon, mdat)
-    roll = _rnd(rng, 20)
-    if roll <= threshold:
-        dmg = dmgval(weapon, mdat, _RngLike(rng))
-        events: List[Event] = [
-            MessageEvent(
-                f"⚔️ You hit {mon.name} for {dmg} damage with " f"your {weapon.name}."
-            )
-        ]
-        if dmg > 0:
-            events.append(
-                DamageEvent(
-                    target=mon.id,
-                    amount=dmg,
-                    damage_type=DamageType.MELEE,
-                    source="player",
-                )
-            )
-        return events
-    return [MessageEvent("🛡️ You miss.")]
+    # (ledger row) uhitm.c 5206-5207 -- needs seduce -- the could_seduce "pretend to be friendly" arm
+    if can_see(world, mon.pos):
+        text = f"🛡️ You miss {_mon_nam(mon)}."
+    else:
+        text = "🛡️ You miss it."
+    events: List[Event] = [MessageEvent(text)]
+    if mon.sleeping > 0:
+        events.append(StatusEvent(target=mon.id, effect="wake", duration=0))
+    return events
 
 
 # ------------------------------------------------------------
-# The main entry point (C: uhitm)
+# known_hitum (C: uhitm.c 586-646) -- the hit / miss resolution
+# ------------------------------------------------------------
+
+
+def _known_hitum(
+    world: World,
+    hero: Monster,
+    mon: Monster,
+    weapon,
+    mhit: bool,
+    dieroll: int,
+    twohits: int,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], bool]:
+    """C: known_hitum (586-646) -- resolve the rolled attack.
+
+    On a miss: ``missum``.  On a hit: ``hmon``; a surviving monster
+    gets C's 1-in-25 flee roll on a badly hurt target, an unchanged hp
+    turns the hit into a miss (the Vorpal Blade arm) and a long worm's
+    tail is cut.  Returns C's ``malive``.
+    """
+    if not mhit:
+        events += _missum(world, mon)
+        yield from _apply_now(events)
+        return mon.alive
+
+    old_hp = mon.hp
+    # (ledger row) uhitm.c 616-617 -- needs hero-weapon -- the u.uconduct.weaphit conduct counter
+    slice_or_chop = weapon is not None and (is_blade(weapon) or is_axe(weapon))
+    malive = yield from _hmon(
+        world, hero, mon, weapon, HMON_MELEE, dieroll, twohits, rng, events
+    )
+    if malive and mon.alive:
+        # C: 625-633 -- the maybe-flee roll (the draw comes first)
+        if _rn2(rng, 25) == 0 and mon.hp < mon.max_hp // 2:
+            monflee(mon, _rnd(rng, 100) if _rn2(rng, 3) == 0 else 0, False, True)
+        # C: 636-640 -- a hit that left the monster's hp unchanged is a miss
+        if mon.hp == old_hp:
+            mhit = False
+        if mon.wormno and mhit:
+            events += _cutworm(world, mon, slice_or_chop, rng)
+            yield from _apply_now(events)
+    return malive
+
+
+def _cutworm(world: World, mon: Monster, slice_or_chop: bool, rng) -> List[Event]:
+    """C: cutworm (worm.c 372-477) at the hero's hit site."""
+    from .worm import cutworm
+
+    return cutworm(world, mon, mon.pos[0], mon.pos[1], slice_or_chop, rng)
+
+
+# ------------------------------------------------------------
+# double_punch (C: uhitm.c 735-754)
+# ------------------------------------------------------------
+
+
+def double_punch(world: World, hero: Monster, rng) -> bool:
+    """C: double_punch (735-754) -- does the bare-handed hero get a
+    second attack?  Only with no weapon and no shield and a skill level
+    above basic: ``(skl_lvl - P_BASIC) > rn2(5)``."""
+    skills = you(hero).skills
+    if skills is None:
+        skills = Skills()
+    skl_lvl = skills.skill[int(Skill.P_BARE_HANDED_COMBAT)]
+    if (
+        wielded_of(world, hero.id) is None
+        and which_armor(world, hero, W_ARMS) is None
+        and skl_lvl > P_BASIC
+    ):
+        return (skl_lvl - P_BASIC) > _rn2(rng, 5)
+    return False
+
+
+# ------------------------------------------------------------
+# hitum (C: uhitm.c 757-815) -- the hero's attack on one monster
+# ------------------------------------------------------------
+
+
+def _hitum(
+    world: World,
+    hero: Monster,
+    mon: Monster,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], bool]:
+    """C: hitum (757-815) -- the hero's attack on ``mon``.
+
+    The to-hit is the port's ``known_hitum`` threshold model (see the
+    module docstring); the hit then resolves through ``_known_hitum``.
+    The two-weapon / double-punch second attack rides C's ``twohits``
+    flag.
+    """
+    mdat = mon.mdata
+    assert mdat is not None
+    weapon = wielded_of(world, hero.id)
+    twoweap = you(hero).twoweap
+    secondwep = which_armor(world, hero, W_SWAPWEP) if twoweap else None
+
+    # (ledger row) uhitm.c 769-771 -- needs artifact -- the Cleaver cleave dispatch (hitum_cleave)
+    if weapon is not None:
+        twohits = 1 if twoweap else 0
+    else:
+        twohits = 1 if double_punch(world, hero, rng) else 0
+
+    threshold = known_hitum(mdat, hero) + _weapon_hit_bonus(world, hero, weapon, mdat)
+    dieroll = _rnd(rng, 20)
+    mhit = dieroll <= threshold
+    if mhit:
+        events += exercise(world, A_DEX, True, rng)
+
+    malive = yield from _known_hitum(
+        world, hero, mon, weapon, mhit, dieroll, twohits, rng, events
+    )
+    # (ledger row) uhitm.c 789 -- needs passive -- the passive(mon, uwep, ...) counter-attack
+
+    # C: 797-812 -- the second attack (two-weapon combat or double punch)
+    if twohits and malive and mon.alive:
+        # (ledger row) uhitm.c 797-799 -- needs hero-weapon -- the second-attack gates (override_confirmation / gm.multi / u.umortality)
+        threshold2 = known_hitum(mdat, hero) + _weapon_hit_bonus(
+            world, hero, secondwep, mdat
+        )
+        dieroll2 = _rnd(rng, 20)
+        mhit2 = dieroll2 <= threshold2
+        if mhit2:
+            events += exercise(world, A_DEX, True, rng)
+        malive = yield from _known_hitum(
+            world, hero, mon, secondwep, mhit2, dieroll2, 2, rng, events
+        )
+
+    return malive
+
+
+# ------------------------------------------------------------
+# The main entry point (C: do_attack's hero attack tail + hitum)
 # ------------------------------------------------------------
 
 
 def uhitm(world: World, mon_id: str, rng) -> List[Event]:
-    """The hero attacks the monster at ``mon_id`` (C: uhitm).
+    """The hero attacks the monster at ``mon_id`` (C: do_attack's hero
+    attack tail, uhitm.c 564-582 -> hitum 757-815).
 
-    With a wielded weapon the hero makes the melee-weapon attack
-    (``_weapon_attack``); otherwise it rolls the bare-hand to-hit
-    (``known_hitum``) and, on a hit, deals 1d``damage`` as a
-    ``DamageEvent``.  On a miss, a "You miss." message.  Returns the
-    list of event *intents* -- it does NOT mutate any state;
-    ``rules.process_events`` applies them.  Targets without a
-    ``PerMonst`` type (``mon.mdata is None``) are not handled here; they
-    use the simple melee path in ``step``.
+    The effect-yielding producer (``_hitum``) is driven here through
+    ``core.rules.run_effects``: every emitted intent batch is applied
+    through the choke points before the producer resumes.  Returns the
+    applied event stream.  Targets without a ``PerMonst`` type
+    (``mon.mdata is None``) are not handled here; they use the simple
+    melee path in ``step``.
     """
     mon = world.actors[mon_id]
     hero = world.hero
     if mon.mdata is None or not mon.alive or not hero.alive:
         return []
-    mdat = mon.mdata  # narrowed: the guard above guarantees it is set
-    weapon = wielded_of(world, hero.id)
-    if weapon is not None:
-        return _weapon_attack(mdat, mon, hero, weapon, rng)
-
-    threshold = known_hitum(mdat, hero)
-    roll = _rnd(rng, 20)
-    if roll <= threshold:
-        dmg = _dice(rng, 1, hero.damage)
-        events: List[Event] = [MessageEvent(f"⚔️ You hit {mon.name} for {dmg} damage.")]
-        if dmg > 0:
-            events.append(
-                DamageEvent(
-                    target=mon_id,
-                    amount=dmg,
-                    damage_type=DamageType.MELEE,
-                    source="player",
-                )
-            )
-        return events
-    return [MessageEvent("🛡️ You miss.")]
+    events: List[Event] = []
+    _value, applied = run_effects(world, _hitum(world, hero, mon, rng, events), rng)
+    return applied
 
 
 # ------------------------------------------------------------
@@ -448,19 +1200,17 @@ def uhitm(world: World, mon_id: str, rng) -> List[Event]:
 
 def hitum(mon: Monster, mattk: Attack) -> bool:
     """STUB (C: hitum, uhitm.c 757-815): the hero's full hit handler for one of the
-    monster's attack forms.  Needs the hero weapon / equipment machinery
-    -- the hero weapon port."""
-    raise NotImplementedError("hitum: the hero weapon path is not ported yet")
+    monster's attack forms.  The live port is the ``uhitm`` entry point
+    (the ``_hitum`` generator); this C-shaped signature is the stub the
+    remaining attack-form callers will use."""
+    raise NotImplementedError("hitum: the C-shaped entry is not ported yet")
 
 
 def hmon_hitmon(mon: Monster, obj, hitbonus: int, dambonus: int) -> bool:
-    """STUB (C: hmon_hitmon, uhitm.c 1753-1935): the hero hits a monster with ``obj`` (a
-    weapon or thrown object).  The whole ``hmon_hitmon_*`` family
-    (barehands / weapon_melee / weapon_ranged / potion / misc_obj /
-    poison / jousting / stagger / cleave / silver / light) hangs off this
-    and needs the hero weapon / equipment machinery -- the hero weapon
-    port."""
-    raise NotImplementedError("hmon_hitmon: the hero weapon path is not ported yet")
+    """STUB (C: hmon_hitmon, uhitm.c 1753-1935): the C-shaped
+    ``hmon_hitmon(mon, obj, thrown, dieroll)`` entry.  The live port is
+    the ``_hmon_hitmon`` generator."""
+    raise NotImplementedError("hmon_hitmon: the C-shaped entry is not ported yet")
 
 
 def hitum_cleave(mon: Monster, mattk: Attack) -> bool:
@@ -470,10 +1220,12 @@ def hitum_cleave(mon: Monster, mattk: Attack) -> bool:
     raise NotImplementedError("hitum_cleave: cleaving is not ported yet")
 
 
-def double_punch() -> bool:
-    """STUB (C: double_punch, uhitm.c 735-754): the hero's two-weapon second attack.
-    Needs the hero weapon slots -- the hero weapon port."""
-    raise NotImplementedError("double_punch: two-weapon combat is not ported yet")
+def _hmon_hitmon_potion(world, hero, hmd, mon, obj, rng) -> None:
+    """STUB (C: hmon_hitmon_potion, uhitm.c 1094-1116): the applied-potion
+    arm of hmon_hitmon_do_hit.  Needs potionhit (the potion system)."""
+    raise NotImplementedError(
+        "hmon_hitmon_potion: the applied-pot hit is not ported yet"
+    )
 
 
 def mhitm_really_poison(mon: Monster, mattk: Attack, hero: Monster, mhm) -> None:
@@ -491,12 +1243,7 @@ def theft_petrifies(obj) -> bool:
 def steal_it(mon: Monster, mattk: Attack) -> None:
     """STUB (C: steal_it, uhitm.c 2173-2278): the HERO uses its theft
     (seduction) attack against a monster and takes one of its carried
-    objects -- all of them when the target wears body armor.  (An earlier
-    docstring called this "a leprechaun steals your gold"; C's
-    direction is reversed -- that path is ``stealgold``, steal.c 57-116,
-    reached through mhitm's AD_SGLD attack, which has no port call site
-    yet.)  Stays a stub: it needs hold_another_object /
-    extract_from_minvent / possibly_unwield / mselftouch -- none ported."""
+    objects -- all of them when the target wears body armor."""
     raise NotImplementedError("steal_it: the theft machinery is not ported yet")
 
 
@@ -556,13 +1303,29 @@ def first_weapon_hit(obj) -> None:
     raise NotImplementedError("first_weapon_hit: the hero weapon is not ported yet")
 
 
-def shade_aware(obj) -> bool:
-    """STUB (C: shade_aware, uhitm.c 1991-2011): whether the hero is aware they are holding a
-    shade's item.  Needs the hero inventory / corpse machinery."""
-    raise NotImplementedError("shade_aware: not ported yet")
-
-
 def dynamic_multi_reason(mon: Monster, verb: str, by_gaze: bool) -> str:
     """STUB (C: dynamic_multi_reason, uhitm.c 103-123): build the multi-strike reason
     string.  Needs the xN-attack system -- the multi port."""
     raise NotImplementedError("dynamic_multi_reason: multi-strike is not ported yet")
+
+
+def damageum(mon: Monster, mattk: Attack) -> None:
+    """STUB (C: damageum, uhitm.c 4834-4884): the hero's damage application."""
+    raise NotImplementedError("damageum: not ported yet")
+
+
+def explum(mon: Monster, mattk: Attack) -> None:
+    """STUB (C: explum, uhitm.c 4890-4928): the explosion-on-hit effect."""
+    raise NotImplementedError("explum: not ported yet")
+
+
+def passive(
+    mon: Monster, obj, mhit: bool, malive: bool, aatyp: int, wep_was_destroyed: bool
+) -> None:
+    """STUB (C: passive, uhitm.c 5864-6120): the hero's passive defence."""
+    raise NotImplementedError("passive: not ported yet")
+
+
+def passive_obj(mon: Monster, obj, mattk: Attack) -> None:
+    """STUB (C: passive_obj, uhitm.c 6126-6195): the object-side passive defences."""
+    raise NotImplementedError("passive_obj: not ported yet")

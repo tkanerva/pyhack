@@ -272,6 +272,24 @@ same shape: every group has its home; the work left is the standing
 `mimic`/`dig`/`artifacts`, group 7's `leash`/`deafness`, group 8's
 `vision`/`ironbars`).
 
+**Update (Wave 236):** the hero-weapon damage pipeline LANDED --
+`core/uhitm.py` rewritten to C's hero attack pipeline (an
+effect-yielding producer driven by `core.rules.run_effects`): `hitum`
+757-815, `known_hitum` 586-646, `hmon` 818-834, `hmon_hitmon`
+1753-1935 and its family (barehands 837-882, weapon_ranged 884-917,
+weapon_melee 933-1067, weapon 1069-1092, do_hit 1386-1433, dmg_recalc
+1435-1507, stagger 1569-1585, msg_hit / msg_silver / msg_lightobj
+1636-1730, misc_obj's weight arm 1341-1382), `double_punch` 735-754,
+`missum` 5197-5214, `shade_aware` 1991-2011 and the C-shaped
+`backstabbable` 920-931.  The hero's damage is C's now: the strength
+(`dbon`) and weapon-skill (`weapon_dam_bonus`) bonuses, the skill
+training, the Rogue backstab and the below-half flee roll.  Ledger:
+1749 -> 1758 rows, 416 tokens stand (17 closed, 26 sub-arm rows
+opened).  The whole suite is **4807 passed, 64 skipped**.  Group 5's
+`hero-weapon` keeps 26 rows (the sub-arms inside the ported functions
+plus the misc_obj / potion / cleave / passive STUBs); the next
+group-5 lever is `mhitm-ad` (42 rows).
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by

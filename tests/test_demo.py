@@ -77,20 +77,23 @@ def test_demo_turn_sword_hero_hits_goblin_and_goblin_hits_back():
     g = _typed(PM_GOBLIN)
     w = make_world(hero=hero, monsters=[g])
     w.items[sword.id] = sword
-    # hero weapon attack: d20=5 <= 20-10+3=13 -> hit, 1d6=3 (goblin 8->5)
+    # hero weapon attack: d20=5 <= 20-10+3=13 -> hit; exercise(A_DEX)'s
+    # rn2(19); 1d6=3 plus hmon_hitmon_dmg_recalc's P_SKILLED
+    # weapon_dam_bonus +1 -> 4 (goblin 8->4); the known_hitum flee
+    # rn2(25) does not fire.
     # goblin counterattack (mhitu): tmp=5+10+0=15 > rnd(20)=1 -> hit,
     #   1d4=2 (hero 25->23)
     # Wave 63: the turn ends with the movement ration (allmain.c
     # 231-235): the goblin's speed-6 row rounds up on a rn2(12) == 0
     # draw -- the LAST preset, after the combat.
-    ev = step(w, MoveCommand(1, 0), SeqRng(5, 3, 1, 2, 0))
+    ev = step(w, MoveCommand(1, 0), SeqRng(5, 0, 3, 1, 1, 2, 0))
     assert w.hero.pos == (6, 4)  # bumping does not move the hero
-    assert g.hp == 5 and w.hero.hp == 23
+    assert g.hp == 4 and w.hero.hp == 23
     texts = [e.text for e in ev if isinstance(e, MessageEvent)]
-    assert "⚔️ You hit goblin for 3 damage with your short sword." in texts
+    assert "⚔️ You hit the goblin." in texts
     assert "goblin hits!" in texts
     assert any(
-        isinstance(e, DamageEvent) and e.target == g.id and e.amount == 3 for e in ev
+        isinstance(e, DamageEvent) and e.target == g.id and e.amount == 4 for e in ev
     )
     assert any(
         isinstance(e, DamageEvent) and e.target == "player" and e.amount == 2
@@ -120,11 +123,11 @@ def test_demo_weapon_kill_is_not_the_ending():
     g = _typed(PM_GOBLIN, hp=1, max_hp=1)
     w = make_world(hero=hero, monsters=[g])
     w.items[sword.id] = sword
-    # d20=1 -> hit (threshold 13); 1d6=6 kills the 1-hp goblin; no
-    # counterattack (the monster is dead before its turn)
-    # d20=1, 1d6=6 kill the goblin; the trailing 0 is the dead goblin's
-    # ration die (C refills even dead monsters -- allmain.c 234)
-    ev = step(w, MoveCommand(1, 0), SeqRng(1, 6, 0))
+    # d20=1 -> hit (threshold 13); exercise(A_DEX) rn2(19); 1d6=6 plus
+    # the P_SKILLED +1 kills the 1-hp goblin; no counterattack (the
+    # monster is dead before its turn).  The trailing 0 is the dead
+    # goblin's ration die (C refills even dead monsters -- allmain.c 234)
+    ev = step(w, MoveCommand(1, 0), SeqRng(1, 0, 6, 0))
     assert not g.alive
     assert not w.over
     assert any(

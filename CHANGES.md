@@ -5,6 +5,67 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 236: the hero-weapon damage pipeline (hitum -> hmon -> hmon_hitmon)
+
+**What landed** -- `core/uhitm.py` rewritten to C's hero attack pipeline
+as an effect-yielding producer (the mhitm/mhitu idiom: `core.rules.
+run_effects` pumps every intent batch through `process_events` before
+the generator resumes, so the producer reads the applied world):
+
+- `HitmonData` (C: `struct _hitmon_data`, you.h), the `HMON_*` attack
+  modes (hack.h 556-560) and the `PM_*` anchors;
+- `_hitum` (757-815): the to-hit roll (the PORT MODEL threshold:
+  `known_hitum(mdat, hero)` + `_weapon_hit_bonus` = weapon hitval +
+  `weapon_hit_bonus` + `abon`, now applied bare-handed as well -- C's
+  `weapon_hit_bonus(NULL)` is the bare-hand skill bonus), the
+  `exercise(A_DEX)` on a hit, the `twohits` flag (`u.twoweap`, else
+  `double_punch`'s `(skl - P_BASIC) > rn2(5)`) and the second attack;
+- `_known_hitum` (586-646): miss -> `_missum` (5197-5214, the line plus
+  the wake intent), hit -> `_hmon` -> `_hmon_hitmon`; a surviving
+  monster gets C's `rn2(25)` flee roll (below half hp: `monflee` with
+  the `rnd(100)` timer on the `rn2(3)`), an unchanged hp turns the hit
+  into a miss, and a worm tail is cut (`core.worm.cutworm`);
+- `_hmon_hitmon` (1753-1935) and its family: `_hmon_hitmon_do_hit`
+  (1386-1433, the barehand / weapon / potion / misc-object dispatch),
+  `_hmon_hitmon_barehands` (837-882, `rnd(!martial_bonus() ? 2 : 4)` +
+  the skill-training flag), `_hmon_hitmon_weapon` (1069-1092, the
+  melee-or-ranged pick), `_hmon_hitmon_weapon_melee` (933-1067:
+  `dmgval`, the Rogue backstab `rnd(u.ulevel)`, the silver gate),
+  `_hmon_hitmon_weapon_ranged` (884-917, the 1d2 + silver),
+  `_hmon_hitmon_misc_obj`'s weight arm (1341-1382), the
+  `_hmon_hitmon_dmg_recalc` strength (`dbon`) + weapon-skill
+  (`weapon_dam_bonus`) bonuses and the `use_skill` training,
+  `_hmon_hitmon_stagger` (1569-1585), `_hmon_hitmon_msg_hit` /
+  `_msg_silver` / `_msg_lightobj` (C's verb switch + `exclam`), the
+  damage intent and the `wakeup` tail;
+- `backstabbable` re-grounded to C's shape (920-931: the amorphous /
+  whirly / noncorporeal / blob-eye-fungus filters, canseemon, and
+  `mflee || helpless` -- NOT the old size/fly model), `shade_aware`
+  (1991-2011) and `double_punch` (735-754) implemented;
+- `core/step.py`: the hero->monster arm now calls `uhitm` directly (it
+  is already applied); a `Monster.mdata is None` target keeps the
+  simple `rules.melee_attack` path.
+
+**Wording (documented PORT MODEL):** the port's emoji prefix with C's
+sentence -- `⚔️ You hit the goblin.` / `!` (C's `exclam`: `.` up to 4
+damage), the verb switch (bash / lash / smite / hit) and
+`🛡️ You miss the goblin.` / `You miss it.` (the `can_see` gate).
+
+**Ledger:** 1749 -> **1758 rows, 416 tokens stand** (17 closed: hitum,
+known_hitum, hmon, hmon_hitmon + 12 family members, double_punch,
+missum, shade_aware; 26 sub-arm rows opened inside the ported
+functions, all standing tokens).
+
+**Tests:** tests/test_uhitm.py re-grounded (draw streams, the C
+wording, the applied-world protocol) + four new pins (the kill's
+ordering, the exclam punctuation, the below-half flee roll, the Rogue
+backstab); tests/test_rings.py + tests/test_demo.py re-grounded for
+the skill damage bonus (+1) and the new draw order.  Five mutation
+checks, all caught (`dmgbonus -> 0`, `double_punch -> False`,
+`exclam -> "."`, the flee gate's `rn2(25)` dropped, the Rogue role
+gate dropped).  Suite **4807 passed, 64 skipped**; mypy / flake8 /
+black clean.
+
 ## Wave 235: `You.ux0`/`uy0` + the mthrowu URETREATING roll (`hero-position-memory` retires)
 
 **What landed:**

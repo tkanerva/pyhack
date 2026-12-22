@@ -13,50 +13,38 @@ still bind.
 
 ## 2. Status
 
-**Wave 235 (`You.ux0`/`uy0` + the mthrowu URETREATING roll):
-LANDED AND VERIFIED.**  `You.ux0` / `uy0` (C's `u.ux0` / `u.uy0`) are
-written by `core.step._do_move` at C's hack.c 2780 site;
-`core.mthrowu._uretreating` is C's macro (mthrowu.c 18-19) and
-`thrwmu`'s 1255-1259 gate is live (a non-zero
-`rn2(BOLT_LIM - distmin(mon, mux/muy))` roll returns; the autoreturn
-arm's `always_toss` short-circuits it).  Ledger: **1750 -> 1749 rows,
-417 -> 416 tokens**; the `hero-position-memory` token RETIRED to
-LANDED_SYSTEMS.  Suite **4802 passed, 64 skipped** (2 new pins, 2
-mutation checks caught).
+**Wave 236 (the hero-weapon damage pipeline: hitum -> known_hitum ->
+hmon -> hmon_hitmon): LANDED AND VERIFIED.**  `core/uhitm.py` is now C's
+hero attack pipeline as an effect-yielding producer (the mhitm / mhitu
+idiom): `core.rules.run_effects` pumps every intent batch through
+`process_events` before the generator resumes.  `_hitum` (uhitm.c
+757-815) rolls the PORT MODEL threshold (`known_hitum` + the new
+`_weapon_hit_bonus`, applied bare-handed too), exercises A_DEX on a hit
+and runs the two-weapon / `double_punch` second attack; `_known_hitum`
+(586-646) resolves the miss (`_missum`, 5197-5214) or the hit
+(`_hmon` -> `_hmon_hitmon`, 1753-1935) with C's `rn2(25)` below-half
+flee roll, the unchanged-hp miss and the worm-tail cut; the family is
+in: `hmon_hitmon_barehands` (837-882), `_weapon_melee` (933-1067, the
+Rogue backstab `rnd(u.ulevel)` + the silver gate), `_weapon_ranged`
+(884-917), `_weapon` (1069-1092), `_do_hit` (1386-1433),
+`_dmg_recalc` (1435-1507: `dbon` + `weapon_dam_bonus` + `use_skill`),
+`_stagger` (1569-1585), `_msg_hit` / `_msg_silver` / `_msg_lightobj`
+(1636-1730, C's verb switch + `exclam`), `_misc_obj`'s weight arm
+(1341-1382); `backstabbable` re-grounded to C's shape (920-931),
+`shade_aware` (1991-2011) and `double_punch` (735-754) implemented.
+`core/step.py` calls `uhitm` directly (it is already applied).
+Wording: the port's emoji prefix with C's sentence ("You hit the
+goblin." / "!", "You miss the goblin.").  Ledger **1749 -> 1758 rows,
+416 tokens stand** (17 closed, 26 sub-arm rows opened).  Suite **4807
+passed, 64 skipped** (4 new pins); mypy / flake8 / black clean; five
+mutation checks, all caught.
 
-**Wave 234 (the mcastu invisibility message arms): LANDED AND VERIFIED.**
-`core.mcastu._invis_misdirected` is C's Invis disjunct of `cursetxt`
-(mcastu.c 70-71) and `castmu` (220-221): `Invis && !perceives(m->data)
-&& (mux != ux || muy != uy)` over the Wave-233 memory.  `cursetxt`
-points "and curses in your general direction" and `castmu` suffixes
-" at a spot near you" for an invisible hero the caster cannot perceive
-standing off its memory.  Ledger: **1750 rows / 417 tokens stand** (the
-two `invisibility` rows re-tokenised to `hero-disguise`; `invisibility`
-keeps ONE row -- worn.c 994-1001).  Suite **4800 passed, 64 skipped**
-(2 new pins, 2 mutation checks caught).
-
-**Wave 233 (the hero-position memory: `Monster.mux`/`muy` + `set_apparxy`
-+ the `should_see` test): LANDED AND VERIFIED.**
-C's `mtmp->mux` / `mtmp->muy` (monst.h 96-97) are `Monster.mux` /
-`Monster.muy` now, written by `core.monmove.set_apparxy` (monmove.c
-2199-2268, at C's own `m_move` call site 1763) and read at every C
-reader that used to read the hero's actual square (`m_search_items`
-1347 / 1395-1397, `_finish_search` 1444, `mfndpos` 2288,
-`monster_search_hook` 1877).  `_should_see` (monmove.c 1863-1865) is
-live and gates C's track rewrite (1882-1890); `_appr_computation`
-returns `(appr, should_see)` and now follows C 1859-1874: the
-INVISIBLE-HERO arm is live (`should_see && Invis && !perceives(ptr) &&
-rn2(11)` -- ten in eleven), and a fleeing blind / peaceful / bat
-monster is reset to 0 (the port used to `return -1` early and skip the
-block).  The m_move ALLOW_U rewrite reads the memory (2008-2011), the
-`u_at` gate refreshes it (2013-2014) and the ALLOW_M arm gained C's
-mux-muy disjunct (2024).  Ledger: **1752 -> 1750 rows, 417 tokens**
-(six rows closed, the `invisibility` row 1868-1870 re-tokenised to
-`hero-disguise`, four rows added: set_apparxy's `swallow` /
-`displacement` pair and can_ooze / can_fog's `monster-items` / `poly`
-pair; `hero-position-memory` keeps ONE row -- mthrowu.c 1255-1259,
-which waits on `u.ux0`).  Suite **4798 passed, 64 skipped** (9 new
-pins); mypy / flake8 / black clean; six mutation checks, all caught.
+**Waves 233-235 are DONE** -- their status + lesson blocks were
+archived to `done/HANDOFF-status-and-lessons-233-235.md` (Wave 236's
+compaction).  The standing facts they carried: the hero-position
+memory (`Monster.mux` / `muy` + `set_apparxy` + `should_see`), the
+mcastu invisibility message arms (`_invis_misdirected`), and
+`You.ux0` / `uy0` + the mthrowu URETREATING roll.
 
 **Waves 231-232 are DONE** -- their status blocks were archived to
 `done/HANDOFF-status-and-lessons-231-232.md` (Wave 233's compaction).
@@ -173,63 +161,48 @@ the mcastu message arms).
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 233 (the hero-position memory) lessons**
+**Wave 236 (the hero-weapon damage pipeline) lessons**
 
-- **C's `mux`/`muy` is a MEMORY, not a copy of the hero**: a pet / a
-  grabber / a monster whose memory already IS the hero's square
-  re-reads the hero (no draw); a monster that cannot see (blind, or an
-  invisible hero it cannot perceive) has `displ = 1` and only a
-  1-in-3 `gotu` chance of the true square -- otherwise the memory
-  wanders over `rn2(2 * displ + 1)` x2 per attempt until
-  `_apparxy_ok` accepts a square (in bounds, not the monster's own
-  unless displ == 2, reachable / wall-passing / an ooze-or-fog closed
-  door, and `couldsee`).  C's do-while condition is the NEGATION of
-  the accept predicate -- write it as an `_ok()` helper and read C.
-- **`rn2(11)` is TRUTHY in ten of eleven**: `should_see && Invis &&
-  !perceives(ptr) && rn2(11)` sets appr 0 when the roll is NON-ZERO.
-  Contrast the stalker / bat arm, which is `!rn2(3)` (ZERO ->
-  appr 0).  Reading the two neighbours carelessly inverts the gate (a
-  mutation check caught exactly that).
-- **C's `appr` block is an `if/else` on the CONFUSED arm only**: `appr
-  = mflee ? -1 : 1` is set FIRST and the else-block (blind / invis /
-  peaceful / bat) STILL runs, so a fleeing blind monster becomes a
-  random walker.  The port's early `return -1` on `mflee` was a
-  divergence that also skipped the draws.
-- **A test that calls `m_search_items` / `monster_search_hook` /
-  `mfndpos` directly must set `mon.mux, mon.muy` first** -- those
-  functions read the memory (C's zeromonst default is `(0, 0)`, not
-  the hero's square).  The mmove path sets it via `set_apparxy`
-  (C 1763), so only the direct-call fixtures need the poke.
-- **`_should_see` reads three things that all exist**: `could_see`
-  (the hero's COULD_SEE matrix -- `vision_recalc` fills it; a bare
-  `make_map` fixture needs `_fill_sight`), `Tile.lit` (default False)
-  and `dist2 <= 36` (6 squares, SQUARED).  With every tile unlit the
-  lit term is vacuously true, which is why the default fixtures work.
-- **C's other `set_apparxy` call sites are NOT wired** (dochug 778,
-  makemon 1394, mhitu 593, uhitm 5396, teleport 1702, dokick 109,
-  dothrow 1017, mon.c 5535, dogmove 1356) -- m_move's own call is the
-  one the m_move readers need.  mthrowu's `mux`/`muy` reads (1242,
-  1255-1259) are the standing divergence; 1255-1259 also needs
-  `u.ux0`.
-- **A ledger row is only COUNTED when `SKIP:` starts the line** (after
-  the indent and an optional `# `): `iter_markers`'s MAYBE_RE is
-  `^\s*(?:#\s*)?SKIP:`.  A marker quoted mid-line is invisible to the
-  ledger (a scan with a looser regex over-counts by ~4).
-- **`tests/test_monster_shape.py`'s MONSTER_FIELDS** must gain the new
-  `Monster` fields (`mux` / `muy` are MONSTER-group, not SHARED).
+- **The hero attack is now an effect-yielding producer, and the
+  CALLER changes with it**: `uhitm(world, mon_id, rng)` drives
+  `_hitum` through `core.rules.run_effects` itself and returns the
+  APPLIED event list -- a caller that still wraps it in
+  `process_events` DOUBLE-APPLIES the DamageEvent.  `core/step.py` was
+  the only production caller.
+- **The C draw order of a hero hit** (each test's SeqRng depends on
+  it): `double_punch`'s `rn2(5)` (only when no weapon) -> the d20 ->
+  `exercise(A_DEX)`'s `rn2(19)` (on a hit) -> the damage die
+  (`dmgval`'s rnd(6) or the bare-hand rnd(2)) -> the Rogue backstab
+  `rnd(ulevel)` -> `hmon_hitmon_stagger`'s `rnd(100)` (unarmed and
+  dmg > 1) -> `known_hitum`'s `rn2(25)` flee roll (only if the target
+  survives).  A killing blow spends no flee roll.
+- **C's `mon->mhp -= hmd.dmg` happens AFTER the hit message is
+  decided but BEFORE killed()**: in the port the message batch is
+  emitted first and the DamageEvent intent second, so
+  "You hit the goblin." lands before the choke point's "dies" line.
+- **`weapon_hit_bonus(NULL)` is NOT zero**: an unskilled bare-hand hero
+  gets +1 (weapon.c 1595-1614), so the bare-hand threshold is
+  `20 - AC + 1 + abon` (12 against the goblin), not `20 - AC`.
+  `_weapon_hit_bonus` now runs for bare hands too.
+- **The skill damage bonus is real**: `weapon_dam_bonus` adds +1 at
+  P_SKILLED (and +2 at P_EXPERT), and `dbon` adds the strength term --
+  the old demo dealt the bare `dmgval` die, so the pinned amounts rose
+  by 1 (and test_rings' STR 17 hero by 2: `dbon(17) == 1`).
+- **The message wording moved to C's**: `You hit the goblin.` /
+  `!` (C's `exclam`: `.` up to 4 damage, `!` above) with the port's
+  emoji prefix, the verb switch (bash / lash / smite / hit) and
+  `You miss the goblin.` / `You miss it.` -- the `can_see` gate means
+  a bare fixture (no `vision_recalc`) reads "it": the tests use the
+  `_sight` helper (the test_mhitm / test_monmove `_fill_sight` shape).
+- **`backstabbable` was a PORT MODEL that disagreed with C**: C's
+  test (920-931) is `!amorphous && !is_whirly && !noncorporeal &&
+  mlet not BLOB/EYE/FUNGUS && canseemon && (mflee || helpless)` -- a
+  fleeing bat or ogre IS backstabbable, a standing goblin is NOT.
+  It now takes the optional `world` (the canseemon read).
 
-**Wave 234 (the mcastu invisibility message arms) lessons**
-
-- **Check the token's WHOLE row set before retiring it**: the
-  `invisibility` token looked like it closed with the mcastu pair, but
-  a fourth row (worn.c 994-1001, core/worn.py) also carries it -- the
-  oracle test fails with `added=['invisibility']` when the token is
-  dropped from KNOWN_NEED_TOKENS while a row still uses it.  Grep the
-  token across `core/` + `ui/` + `main.py` FIRST.
-- **`_invis_misdirected` is ONE predicate with two readers**: the same
-  `Invis && !perceives && (mux != ux || muy != uy)` clause is the
-  cursetxt message ladder (mcastu.c 70-71) and the castmu suffix
-  (220-221) -- a shared helper keeps the two from drifting.
+**The Waves 233-235 lesson blocks are archived to
+`done/HANDOFF-status-and-lessons-233-235.md`** (Wave 236's
+compaction: those waves are DONE -- read CHANGES.md).
 
 **The Waves 227-228 lesson blocks are archived to
 `done/HANDOFF-lessons-227-228.md`** (Wave 229's compaction: those waves
@@ -674,25 +647,31 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **The suite is GREEN** (Wave 235: **4802 passed, 64 skipped**;
+0. **The suite is GREEN** (Wave 236: **4807 passed, 64 skipped**;
    mypy clean; flake8 clean; black re-checked).  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate --
-   the ledger pin is now **1749 rows / 416 tokens**.
+   the ledger pin is now **1758 rows / 416 tokens**.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 233's block is the latest), and the queue in §3.
+   lessons (Wave 236's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half;
    the `roles` sweep, the `justpicked` state, the movement
    multiplier, the crystal-ball parity wave, the hero-invisibility
    state (Wave 232) and the hero-position memory (Wave 233) are DONE.
 2. **The wave to do (pick one, cheapest first):**
-   - **(a) the mthrowu `mux`/`muy` sweep**: DONE in Wave 235 for the
-     URETREATING roll; what is left is the module docstring's note --
-     two more mthrowu reads (1242 the autoreturn range, `lined_up`'s
-     shape) still read `hero.pos` where C reads `mtmp->mux`/`muy`,
-     plus the `mcastu` / `muse` / `weapon.c` / `mon.c` `mux`/`muy`
-     reads (the greedy grep `mux` over `NetHack/src` lists them).
-   - **(b) the getpos / botl / u_init follow-ups** (items 4-6).
-   - **(c) the `hero-disguise` state** (C's `u.uundetected` /
+   - **(a) the rest of `hero-weapon`** (Wave 236 landed the melee /
+     bare-hand damage pipeline; 26 rows stand): the `hero-weapon`
+     sub-arm rows inside the ported functions (the Healer bonus, the
+     shatter arm, the ammo race bonus, the poison gate, the first-hit
+     bookkeeping), plus the STUBs: `hmon_hitmon_misc_obj`'s
+     per-object-type arms (1118-1383), `hmon_hitmon_potion`
+     (1094-1116), `hitum_cleave` (650-731), `passive` (5864-6120) /
+     `passive_obj` (6126-6195), `damageum` (4834-4884) / `explum`
+     (4890-4928), `theft_petrifies` / `mhitm_really_poison`.
+   - **(b) `mhitm-ad`** (42 rows, group 5): the mhitm_ad_* family
+     (the monster-vs-monster attack damage types in uhitm.c
+     2280-4832) -- the biggest remaining group-5 system.
+   - **(c) the getpos / botl / u_init follow-ups** (items 4-6).
+   - **(d) the `hero-disguise` state** (C's `u.uundetected` /
      `is_obj_mappear` / `Displaced`): it is now the token behind the
      mcastu cursetxt / castmu arms (Wave 234), the monmove 1869-1870
      disjuncts, mthrowu.c 1386-1387, and `mon.c 2273-2280`'s
@@ -701,15 +680,18 @@ in the signature).
      (the `sawmon ^ canseemon` "Suddenly you cannot see <mon>" tail --
      needs a saw-before snapshot and the hero's See_invisible).
 3. **The group 5-8 tokens with the most rows** (a ledger histogram
-   over `core/` + `core/levels/` + `ui/` + `main.py`, Wave 233's
-   scan): `mhitm-ad` 42 (the mhitm_ad_* family, group 5),
-   `hero-weapon` 27 (the uhitm hmon_hitmon_* family), `menu` 29,
-   `shop-billing` 18, `leash` 17, `vision` ~28, `mimic` ~23,
-   `artifacts` ~20, `display` ~14, `sokoban` ~11, `dig` ~9 -- the
-   CHEAPEST token is `dig` (9 rows, all one monster-dig family).
-   The biggest PLAYABILITY lever is `hero-weapon`: the hero's melee
-   attack is still the demo subset (a "You hit X for N damage"
-   message, not C's hmon_hitmon ladder).
+   over `core/` + `core/levels/` + `ui/` + `ui/web` + `main.py`,
+   Wave 236's scan, 1758 rows / 416 tokens): `shop-billing` 46,
+   `artifacts` 44, `swallow` 43, `mhitm-ad` 42, `display` 41,
+   `menu` 32, `levitation` 32, `deafness` 31, `vision` 30, `mimic`
+   28, `hero-weapon` 26, `steed` 24, `martial` 21, `water` 20,
+   `prop-system` 19, `scroll-discovery` 19, `poly` 18, `leash` 17,
+   `options` 16, `containers` 16, `sokoban` 15, `ironbars` 14.
+   THE PLAYABILITY QUEUE: the hero's melee damage pipeline is C's now
+   (Wave 236) -- the next most visible pieces for the player are
+   `mhitm-ad` (monsters hurting each other), `mimic` (the mimics
+   that disguise themselves), `swallow` (the engulfer) and `martial`
+   (the Samurai / Monk unarmed bonus).
 4. **The `roles` sweep is CLOSED** (Wave 228 closed its last 13
    rows and retired the token): the Cleric `bknown` block
    (`count_buc` / `tally_bucx` / `allow_category`), `get_cost`'s
@@ -794,3 +776,15 @@ in the signature).
    `mypy_check__run_python` code is parsed by a restricted interpreter:
    keep apostrophes out of single-quoted strings (write the docstring
    text without `'`) or the whole snippet fails to PARSE.
+   **Wave 236 notes:** the ledger histogram must also include
+   `ui/web/*.py` (this session's first scan was one token short until
+   it did).  `mypy_check__run_python` has no `subprocess` / `json` is
+   fine but the git tools live in `simplegit__*`.  A wholesale module
+   rewrite is steadier as ONE `write_text` of the assembled text than
+   a chain of `edit_file` calls; write the parts to
+   `core/<mod>.py.part<N>` and merge in one `read_text`/`write_text`
+   pass (drop the parts into `/Users/topik/llm_workspace/.trash`
+   afterwards).  When a draw-stream change re-grounds a suite, run the
+   file's tests, read the failing SeqRng index from the traceback, and
+   count C's draws from the source -- the new sequence is usually the
+   old one plus the new `exercise` / flee draw.

@@ -107,7 +107,7 @@ def test_the_ledger_size_is_pinned():
     # 37 rows OPENED, all in core/teleport.py, one NEW token (`spells`,
     # the dotele teleport-away spell arm) and 36 with standing tokens:
     # 1776 -> 1813 rows, 428 -> 429 tokens.
-    facts = "rows=%d (pinned 1764), tokens=%d (pinned 422), malformed=%d" % (
+    facts = "rows=%d (pinned 1758), tokens=%d (pinned 416), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -690,7 +690,20 @@ def test_the_ledger_size_is_pinned():
     # closed (mthrowu.c 1255-1259) and the `hero-position-memory` token
     # RETIRED (out of KNOWN_NEED_TOKENS, into LANDED_SYSTEMS in the
     # same commit): 1750 - 1 = 1749 rows, tokens 417 - 1 = 416.
-    assert len(skips) == 1749 and len(tokens) == 416 and bad == [], facts
+    # Wave 236 (the hero-weapon damage pipeline -- core/uhitm.py's
+    # hitum -> known_hitum -> hmon -> hmon_hitmon family, an
+    # effect-yielding producer under core.rules.run_effects): 17 rows
+    # CLOSED (hitum 757-815, known_hitum 586-646, hmon 818-834,
+    # hmon_hitmon_barehands 837-882, hmon_hitmon_weapon_ranged 884-917,
+    # hmon_hitmon_weapon_melee 933-1067, hmon_hitmon_weapon 1069-1092,
+    # hmon_hitmon_do_hit 1386-1433, hmon_hitmon_dmg_recalc 1435-1507,
+    # hmon_hitmon_stagger 1569-1585, hmon_hitmon_msg_hit 1636-1660,
+    # hmon_hitmon_msg_silver 1662-1699, hmon_hitmon_msg_lightobj
+    # 1701-1730, hmon_hitmon 1753-1935, double_punch 735-754, missum
+    # 5197-5214, shade_aware 1991-2011) and 26 rows OPENED (the
+    # sub-arms that stay deferred inside the ported functions -- all
+    # standing tokens): 1749 - 17 + 26 = 1758 rows, tokens 416 stand.
+    assert len(skips) == 1758 and len(tokens) == 416 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

@@ -644,8 +644,10 @@ def _melee_combat(world: World, attacker_id: str, defender_id: str, rng) -> List
         )
         return attack_events
     if attacker.is_hero and defender.mdata is not None:
-        # hero hits monster (port of src/uhitm.c): producer + processor
-        return process_events(world, uhitm(world, defender_id, rng), rng)
+        # hero hits monster (port of src/uhitm.c): the effect-yielding
+        # producer (hitum -> hmon -> hmon_hitmon), driven inside uhitm
+        # (core.rules.run_effects) -- the result is already applied
+        return uhitm(world, defender_id, rng)
     dmg = melee_attack(rng, attacker, defender)
     if dmg <= 0:
         if defender.is_hero:
