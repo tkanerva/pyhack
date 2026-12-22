@@ -759,3 +759,17 @@ in the signature).
    `pyhack/core/zap.py`).  A mutation-check RESTORE can silently
    fail in a parallel call -- restore and verify with a read-back
    in the SAME script, never in parallel with another tool call.
+   **Wave 230 notes:** `mypy_check__run_python` has NO `glob` (nor
+   `os` / `pathlib`) -- to scan the ledger across `core/*.py`,
+   enumerate the module names explicitly (a plain string list; the
+   dir listing is `filesystem__list_directory`), read each with
+   `read_text` and apply the `SKIP:` regex; grouping by the
+   cfile->group table from PLAN-SKELETON §3 gives the per-group
+   histogram in ONE call (the fastest way to pick the next wave).
+   `filesystem__edit_file` silently ACCEPTS a no-op edit
+   (`oldText == newText`) inside a multi-edit call -- never use it
+   as a read-back check; use `mypy_check__run_python`'s
+   `read_text(...).count(...)`.  A mutation that SURVIVES is a pin
+   gap, not a tool failure: this wave's `if drag.cause_delay:`
+   mutant needed a new pin (the nothing-moved drag) to catch.
+   The ledger pin is `tests/test_skip_markers.py:631`.
