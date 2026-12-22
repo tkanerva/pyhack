@@ -373,6 +373,37 @@ def test_a_blind_hero_could_still_see_but_sees_nothing():
     assert m_can_see_u(w, w.actors["goblin_0"])
 
 
+def test_an_invisible_hero_is_seen_only_by_a_perceiving_monster():
+    """C: m_canseeu(m) (vision.h 50-53) -- ``(!Invis || perceives(m->data))``.
+    core.props.hero_invis is C's Invis (the intrinsic Prop.INVIS or a
+    worn item's oprop); perceives() is the monster's M1_SEE_INVIS."""
+    from core.objects_defs import Prop
+    from core.types import you
+
+    w = make_world(monsters=[make_monster(pos=(8, 4))])
+    vision_recalc(w)
+    goblin = w.actors["goblin_0"]
+    assert m_can_see_u(w, goblin)
+    you(w.hero).intrinsics.add(Prop.INVIS)
+    assert not m_can_see_u(w, goblin)
+
+    from core.mondata import _pm
+    from core.monst import MONS
+
+    seer = make_monster(
+        kind="master mind flayer",
+        pos=(8, 4),
+        hp=30,
+        max_hp=30,
+        ac=5,
+        mdata=MONS[_pm("master mind flayer")],
+    )
+    w2 = make_world(monsters=[seer])
+    vision_recalc(w2)
+    you(w2.hero).intrinsics.add(Prop.INVIS)
+    assert m_can_see_u(w2, w2.actors["master mind flayer_0"])
+
+
 # ------------------------------------------------------------
 # do_clear_area (the area-of-effect engine)
 # ------------------------------------------------------------

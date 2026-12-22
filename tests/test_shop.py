@@ -36,6 +36,7 @@ from core.objects import (
     W_ARMH,
     W_ARMU,
 )
+from core.objects_defs import Prop
 from core.rnd import Rng
 from core.shknam_data import (
     FODDER_SHOP,
@@ -2234,3 +2235,40 @@ def test_a_new_customer_resets_the_keeper():
     assert keeper.mpeaceful is True
     # the ladder lands on the robbed line (the welcome is later)
     assert any("mutters imprecations against shoplifters" in x for x in _msgs(events))
+
+
+# ------------------------------------------------------------
+# the invisible hero (C: Invis -- core.props.hero_invis)
+# ------------------------------------------------------------
+
+
+def test_shk_entered_senses_an_invisible_hero():
+    """C: u_entered_shop 799-809 -- an invisible hero is only SENSED:
+    "<Shknam> senses your presence." then the verbalize line.  The
+    port has no Deaf state, so C's 804-807 "stands firm" alternate is
+    the deafness ledger row.  core.props.hero_invis is C's Invis."""
+    m, room, w, keeper = _stocked_shop()
+    w.hero.pos = _inside_shop_pos(room)
+    you(w.hero).intrinsics.add(Prop.INVIS)
+    msgs = _msgs(shk.shk_entered(w, keeper))
+    assert msgs == [
+        f"{shk.shkname(keeper)} senses your presence.",
+        "Invisible customers are not welcome!",
+    ]
+
+
+def test_block_door_inserts_senses_your_motion_for_an_invisible_hero():
+    """C: block_door 5838-5839 -- the Invis insert in the door-block
+    line ("<Shknam> senses your motion and blocks your way!")."""
+    m, room, w, keeper = _stocked_shop()
+    eshk = keeper.eshk
+    item = _item(int(O.APPLE), dknown=True, id="blk4")
+    w.obj_tables.name_known.add(int(O.APPLE))
+    _bill_item(w, keeper, item)
+    w.hero.pos = _inside_shop_pos(room)
+    w.hero.in_shop = m.room_of(room)
+    door = eshk.shd
+    you(w.hero).intrinsics.add(Prop.INVIS)
+    block = shk.block_door(w, door[0], door[1])
+    assert block is not None
+    assert block.text.endswith("senses your motion and blocks your way!")

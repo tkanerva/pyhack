@@ -111,7 +111,7 @@ SKIP: shk.c 234-269 -- needs shkgone -- shkgone (the dead-keeper shop cleanup; t
 SKIP: shk.c 271-286 -- needs shop-replace -- set_residency / replshk (the residency swap of a replaced keeper)
 SKIP: shk.c 289-305 -- needs bones -- restshk (the save/restore munging; no bones)
 SKIP: shk.c 783 -- needs achievement -- u_entered_shop's record_achievement(ACH_SHOP)
-SKIP: shk.c 799-809 -- needs invisibility -- u_entered_shop's "senses your presence" Invis head
+SKIP: shk.c 804-807 -- needs deafness -- the Invis "stands firm as if he knows you are there" Deaf alternate
 SKIP: shk.c 819-822 -- needs deafness -- u_entered_shop's angry Deaf/muteshk alternate (the ROLL_FROM(angrytexts) roll)
 SKIP: shk.c 838-840 -- needs deafness -- u_entered_shop's robbed Deaf alternate (the inventory-list line)
 SKIP: shk.c 855-915 -- needs pick-axe -- u_entered_shop's teleport-entry pick-axe / steed block + the dochug extra move
@@ -123,7 +123,6 @@ SKIP: shk.c 4982-5004 -- needs door-stance -- shk_move's uondoor / badinv / satd
 SKIP: shk.c 5011-5012 -- needs after-shk-move -- after_shk_move's bill_p sentinel reset (no bill_p in the dict bill)
 SKIP: shk.c 5616-5618 -- needs towns -- shk_chat's is_izchak line (no towns)
 SKIP: shk.c 5567-5584 -- needs customer-name -- shk_chat's looking-for-a-DIFFERENT-customer arm (one hero: always the hero)
-SKIP: shk.c 5838-5839 -- needs invisibility -- block_door's "senses your motion" Invis half
 SKIP: shk.c 2587-2590 -- needs bones -- paybill's non-local keeper mongone (a dead hero's game is over)
 SKIP: shk.c 2619-2631 -- needs corpse-look -- inherits' numsk>1 corpse-look line (no bones viewer)
 SKIP: shk.c 2689-2694 -- needs repo-loc -- inherits' rouse / home_shk / set_repo_loc tail (no bones repo)
@@ -1458,7 +1457,8 @@ def block_door(world: World, x: int, y: int) -> Optional[MessageEvent]:
         your way" and the move is refused.
 
         A closed shop (no keeper at home, or a dead keeper) does not block;
-        the Invis half of C's message is a named skip (no invisibility).
+        an INVISIBLE hero draws C's "senses your motion and" insert
+        (core.props.hero_invis is C's Invis).
 
     SKIP: shk.c 5836 -- needs paralysis -- the !helpless(shkp) disjunct (the port's alive check stands in; no paralysis)
     """
@@ -1487,7 +1487,12 @@ def block_door(world: World, x: int, y: int) -> Optional[MessageEvent]:
         return None  # not the shop's door
     if not (eshkp.debit or eshkp.billct or eshkp.robbed):
         return None  # nothing owed, the way is open
-    return MessageEvent(f"{shkname(shkp)} blocks your way!")
+    from .props import hero_invis
+
+    # C 5838-5839: "%s%s blocks your way!", Shknam(shkp), Invis ?
+    # " senses your motion and" : ""
+    glimpsed = " senses your motion and" if hero_invis(world) else ""
+    return MessageEvent(f"{shkname(shkp)}{glimpsed} blocks your way!")
 
 
 def alter_cost(world: World, item: Item, amt: int = 0) -> None:
@@ -1834,13 +1839,14 @@ def shk_entered(world: World, shkp: Optional[Monster]) -> List[Event]:
         fixed stand-in customer, see the module docstring), then no dialogue
         while the keeper is asleep or following (the C muteshk / following
         guard), then the anger / surcharge / robbed / welcome lines by the
-        keeper's state (the welcome carries the visitct " again").  The C
-        Invis half and the pick-axe / mount "leave it outside" blocking are
-        named skips.
+        keeper's state (the welcome carries the visitct " again").  C's
+        Invis head (799-809: the keeper "senses your presence") is LIVE
+        through core.props.hero_invis; the pick-axe / mount "leave it
+        outside" blocking is a named skip.
 
     SKIP: shk.c 787-794 -- needs customer-name -- the strncmpi(customer, plname) new-customer comparison (the port's fixed stand-in: first entry only)
     SKIP: shk.c 796 -- needs mute -- the muteshk half of the no-dialog guard (the port's sleep / following guards only)
-    SKIP: shk.c 799-809 -- needs invisibility -- the "senses your presence" Invis head
+    SKIP: shk.c 804-807 -- needs deafness -- the Invis "stands firm as if he knows you are there" Deaf alternate
     SKIP: shk.c 814-822 -- needs deafness -- the angry Deaf/muteshk alternates (the ROLL_FROM(angrytexts) roll)
     SKIP: shk.c 824-831 -- needs deafness -- the surcharge Deaf/muteshk alternates (the verbalize / atmosphere pair)
     SKIP: shk.c 833-840 -- needs deafness -- the robbed Deaf alternate (the inventory-list line)
@@ -1863,6 +1869,16 @@ def shk_entered(world: World, shkp: Optional[Monster]) -> List[Event]:
         pacify_shk(shkp, True)
     if shkp.sleeping or eshkp.following:
         return []  # C: no dialog (muteshk / following)
+    # C 799-809: the invisible customer -- the keeper senses the
+    # presence rather than the hero (core.props.hero_invis is C's
+    # Invis); the Deaf alternate (804-807) is the deafness row above.
+    from .props import hero_invis
+
+    if hero_invis(world):
+        return [
+            MessageEvent(f"{shkname(shkp)} senses your presence."),
+            MessageEvent("Invisible customers are not welcome!"),
+        ]
     shop = _shop_name(eshkp)
     possessive = s_suffix(shkname(shkp))  # C: s_suffix(shkname(shkp))
     if not shkp.mpeaceful:

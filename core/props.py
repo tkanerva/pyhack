@@ -141,6 +141,26 @@ def worn_properties(mon: Monster) -> Set[Prop]:
     return props
 
 
+def hero_invis(world: World) -> bool:
+    """C: Invis (include/youprop.h 198) -- ``(HInvis || EInvis) &&
+    !BInvis``: the hero is invisible when an INTRINSIC (the polymorph
+    into an invisible form, polymorph.py 264; a potion) or a WORN item
+    (the ring / cloak of invisibility -- the OBJECTS row's oprop)
+    conveys ``Prop.INVIS``.
+
+    The state IS this query -- the port stores no invisibility
+    counter: ``you(hero).intrinsics`` carries the intrinsic half and
+    ``worn_properties`` the extrinsic one (the computed-not-cached
+    style of has_property).  C's BInvis (the blocked bit) is the
+    UP_BLOCKED bookkeeping the port has not got, so the !BInvis term
+    is vacuously true.
+
+    The readers: core.shk's u_entered_shop "senses your presence" head
+    and block_door's "senses your motion", and core.vision's
+    m_can_see_u (C's ``!Invis || perceives(m->data)``)."""
+    return has_property(world, world.hero, Prop.INVIS)
+
+
 def has_property(world: World, mon: Monster, prop: Prop) -> bool:
     """C: hasprop() -- whether ``mon`` has the property ``prop``: in
     ``you(mon).intrinsics`` (the hero's You extra -- the inherent /
@@ -155,4 +175,4 @@ def has_property(world: World, mon: Monster, prop: Prop) -> bool:
     return prop in you(mon).intrinsics or prop in worn_properties(mon)
 
 
-__all__ = ["has_property", "worn_properties"]
+__all__ = ["has_property", "hero_invis", "worn_properties"]

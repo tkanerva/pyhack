@@ -249,7 +249,8 @@ def circle_ptr(radius: int) -> tuple:
     if not 1 <= radius <= MAX_RADIUS:
         raise ValueError(f"circle_ptr: illegal range {radius}")
     start = CIRCLE_START[radius]
-    return CIRCLE_DATA[start : start + radius + 1]
+    end = start + radius + 1
+    return CIRCLE_DATA[start:end]
 
 
 # ============================================================
@@ -643,7 +644,9 @@ class _VisionC:
             # handled by run() itself; the slice keeps the terminator
             # the `deeper` test peeks at.
             start = CIRCLE_START[range_]
-            self.limits = CIRCLE_DATA[start + 1 : start + range_ + 2]
+            lo = start + 1
+            end = start + range_ + 2
+            self.limits = CIRCLE_DATA[lo:end]
 
     def run(self) -> None:
         """C: view_from -- mark all locations visible from the start.
@@ -1042,14 +1045,24 @@ def m_can_see(world: World, mon: Monster, pos: Pos) -> bool:
 
 
 def m_can_see_u(world: World, mon: Monster) -> bool:
-    """C: m_canseeu(m).  Could the monster see the hero?  C's
-    assumption: if the hero has a clear line of sight to the monster's
-    location and the hero is visible, then the monster can see the hero
-    -- hence the couldsee() on the MONSTER's tile.  STUB:
-    invisibility / underwater are not ported yet, so the hero is
-    always visible."""
+    """C: m_canseeu(m) (vision.h 50-53) --
+    ``(!Invis || perceives(m->data)) && !Underwater && couldsee(m->mx,
+    m->my)``.  An INVISIBLE hero is seen only by a monster that
+    perceives the invisible (perceives(): see invisible / telepathy /
+    the undead senses); core.props.hero_invis is C's Invis.
+
+    The port ALSO checks C's ``mcansee`` (the blindness) at this choke
+    point -- C leaves that to its callers.  ``Underwater`` has no port
+    state (the underwater token), so that term is vacuously true."""
     if is_blind(mon):
         return False
+    from .mondata import perceives
+    from .props import hero_invis
+
+    if hero_invis(world):
+        ptr = mon.mdata
+        if ptr is None or not perceives(ptr):
+            return False
     return could_see(world, mon.pos)
 
 

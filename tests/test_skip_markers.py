@@ -654,7 +654,17 @@ def test_the_ledger_size_is_pinned():
     # case (`hero-gender`, detect.c 1274-1275): 1753 rows stand, tokens
     # 418 - 1 = 417 (`multi-turn` left KNOWN_NEED_TOKENS and entered
     # LANDED_SYSTEMS in the same commit).
-    assert len(skips) == 1753 and len(tokens) == 417 and bad == [], facts
+    # Wave 232 (the hero-invisibility state: core.props.hero_invis --
+    # has_property(hero, Prop.INVIS), the intrinsic / worn half -- wired
+    # into shk's u_entered_shop "senses your presence" head and
+    # block_door's "senses your motion", plus vision.m_can_see_u's
+    # C's (!Invis || perceives(m->data))): ONE row closed (shk.c
+    # 5838-5839) and the two shk.c 799-809 rows re-tokenised from
+    # `invisibility` to `deafness` (the port's head is live; only the
+    # 804-807 Deaf alternate is deferred): 1753 - 1 = 1752 rows, tokens
+    # 417 stand (`invisibility` keeps four rows: monmove's should_see
+    # pair and the two mcastu message arms).
+    assert len(skips) == 1752 and len(tokens) == 417 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():
