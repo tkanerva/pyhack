@@ -737,7 +737,17 @@ def test_the_ledger_size_is_pinned():
     # tokens: `deafness` for the !Deaf gate around the laughter lines,
     # `pet-sadness` for the mtame gloom line): 1728 - 1 + 2 = 1729
     # rows, tokens 415 stand.
-    assert len(skips) == 1729 and len(tokens) == 415 and bad == [], facts
+    # Wave 241 (the polymorph arm -- core/adarms.py's _ad_poly +
+    # _mon_poly, uhitm.c 3728-3774's mhitm half with mon_poly,
+    # mhitm.c 1121-1207): ONE `mhitm-ad` row CLOSED (the poly row in
+    # core/uhitm.py) and FOUR rows OPENED in core/adarms.py's docstring
+    # for the disjuncts the port still defers: `display` (the
+    # resists_magm shieldeff flash, mhitm.c 1152-1153), `resistances`
+    # (the resist(WAND_CLASS, TELL) lottery, 1154-1156), the NEW token
+    # `cham` (the mdef->cham == NON_PM / pm_to_cham system-shock gate,
+    # 1157-1158) and `hero-weapon` (the arm's uhitm / mhitu halves,
+    # 3736-3763): 1729 - 1 + 4 = 1732 rows, tokens 415 + 1 = 416.
+    assert len(skips) == 1732 and len(tokens) == 416 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

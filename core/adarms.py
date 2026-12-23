@@ -31,12 +31,14 @@ helpers -- mondata.on_fire (1411-1445) and monmove.golemeffects
 and tlpt (2858-2955) plus ``mgc_atk_negated``'s ``verbosely`` third
 parameter ("avoids harm.", C 90-95): the five ported call sites that
 pass TRUE in C (plys 3466, drli 2496, fire 2589, cold 2666, elec 2724)
-now speak it.  Wave 240 added the curse arm curs (3014-3096).
+now speak it.  Wave 240 added the curse arm curs (3014-3096); Wave 241 the polymorph
+arm poly (3728-3774, the mhitm half) with ``mon_poly`` (mhitm.c
+1121-1207) as ``_mon_poly``.
 The arms that need machinery the port does not have
 yet stay NAMED SKIPS (each a ``SKIP:`` ledger row in ``core/uhitm.py``):
 drin (eat_brains), dren (the energy system), slim (slime / newcham),
-poly (mon_poly), ssex / sedu / sitm (the steal machinery), sgld (item
-extraction), dgst (the digestion arms).
+ssex / sedu / sitm (the steal machinery), sgld (item extraction), dgst
+(the digestion arms).
 
 Wave 238's two deferred disjuncts (inside the ported elemental arms):
 SKIP: uhitm.c 2613 — needs resistances — the ``defended(mdef, AD_FIRE)`` disjunct (the dragon-scales / artifact defends() machinery; the cold 2672 / elec 2730 arms are the same test)
@@ -48,6 +50,12 @@ SKIP: uhitm.c 3659 — needs resistances — the ``defended(mdef, AD_SLOW)`` gat
 Wave 240's deferred disjuncts (inside the ported curs arm):
 SKIP: uhitm.c 3088 — needs deafness — the ``!Deaf`` gate around the laughter lines (no deaf state in the port)
 SKIP: uhitm.c 3079-3080 — needs pet-sadness — the ``mdef->mtame && !gv.vis`` You(brief_feeling, "strangely sad") line
+
+Wave 241's deferred disjuncts (inside the ported poly arm / ``_mon_poly``):
+SKIP: mhitm.c 1152-1153 — needs display — the resists_magm shieldeff_mon flash (the standing ``display`` token; the cold 2675 / elec 2733 arms are the same call)
+SKIP: mhitm.c 1154-1156 — needs resistances — the ``resist(mdef, WAND_CLASS, 0, TELL)`` general-magic-resistance lottery (the mr table read + the TELL flash)
+SKIP: mhitm.c 1157-1158 — needs cham — the ``mdef->cham == NON_PM`` / ``pm_to_cham`` system-shock gate (the port carries no per-monster ``cham`` field; the gate rides the row's shapeshifter flag instead)
+SKIP: mhitm.c 3736-3763 — needs hero-weapon — the arm's uhitm / mhitu halves (the ported arms are the mhitm family; the hero-hit dispatches live in core/uhitm.py's hitum and core/mhitu.py)
 """
 
 from __future__ import annotations
@@ -108,6 +116,7 @@ from .monst import (
     AD_PEST,
     AD_PHYS,
     AD_PLYS,
+    AD_POLY,
     AD_RUST,
     AD_SAMU,
     AD_SLEE,
@@ -1182,6 +1191,160 @@ def _ad_curs(
         events.append(MessageEvent(f"{_monnam(magr)} chuckles."))  # C 3092
 
 
+def _mon_poly(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    dmg: int,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], int]:
+    """C: mon_poly (mhitm.c 1121-1207), the MONSTER-vs-MONSTER half --
+    the wave-241 port.  C's order: ``resists_magm(mdef)`` (the shield
+    flash is the standing ``display`` row) -> ``resist(mdef, WAND_CLASS,
+    0, TELL)`` (the general magic-resistance lottery is the standing
+    ``resistances`` row) -> the ``!rn2(25)`` system shock: the "shudders!"
+    line, ``dmg += (mhpmax + 1) / 2`` and the whole of it lands on the
+    defender (C's own ``mhp -= dmg`` -- the lethal DamageEvent idiom of
+    the rust / decay kill arms; C's monkilled / xkilled tail rides
+    ``done(DIED)`` with no line, the port's death tail) -> else
+    ``newcham(mdef, NULL, NO_NC_FLAGS)": on success the "turns into" /
+    "freakish metamorphosis" line (the port's ``was_seen`` / ``verbosely``
+    reduction: the name prefix is ``_monnam``) and, when the ATTACKER can
+    teleport, its ``rloc(magr, RLOC_MSG)`` (C's ``tele_restrict`` / hero
+    ``tele()`` halves are dead -- the attacker is always a monster);
+    else the ``nothing_happens`` tail (verbose-gated -- C's
+    ``flags.verbose`` reads FALSE in the port).  The system-shock arm's
+    ``mdef->cham`` gate (1157-1158) is the standing ``cham`` row: the
+    port has no per-monster cham field, so ``pm_to_cham(monsndx(data))``
+    (the row's shapeshifter flag) carries the gate.  C's 1127-1145 hero
+    (youmonst) arm is the ``hero-weapon`` row (the mhitu / uhitm callers
+    never reach this module)."""
+    from .mondata import can_teleport, resists_magm
+    from .mhitm import _gv_vis  # local import: mhitm imports us
+
+    pd = mdef.mdata
+    if pd is not None and resists_magm(pd):
+        # C 1150-1153: magic resistance -- the shieldeff flash is the
+        # named skip (the display token); C falls through to the tail
+        # and returns the dice UNTOUCHED (the blow rides).
+        return dmg
+    before = _monnam(mdef)  # C 1149: Strcpy(Before, Monnam(mdef))
+    if _rn2(rng, 25) == 0 and pm_to_cham_gate(mdef):  # C 1157-1159
+        # the cham gate (C 1157-1159): no cham field in the port, so the
+        # row's shapeshifter flag carries ``pm_to_cham != NON_PM``.
+        if _gv_vis(world, magr, mdef):
+            events.append(MessageEvent(f"{before} shudders!"))  # C 1162-1163
+        dmg += (mdef.max_hp + 1) // 2  # C 1165: system shock
+        # C 1166-1167: the shock damage lands on the defender NOW
+        # (mhp -= dmg -- the dice PLUS the shock half, NOT a forced
+        # kill) and the attack's own dice are zeroed; C's DEADMONSTER
+        # -> monkilled(mdef, "", AD_RBRE) tail (1168-1173) kills with
+        # no line -- the port rides the DamageEvent (apply_damage's
+        # death tail speaks when it IS lethal).
+        events.append(
+            DamageEvent(
+                target=mdef.id,
+                amount=dmg,
+                damage_type=DamageType.MELEE,
+                source=magr.id,
+            )
+        )
+        yield from _apply_now(events)
+        return 0
+    from .polymorph import newcham  # local import: polymorph imports us
+    from .vision import can_see  # local import
+
+    was_seen = can_see(world, mdef.pos)  # C 1176 (the port's knowledge stand-in)
+    # C 1174: newcham(mdef, NULL, NO_NC_FLAGS) -- the random-shape
+    # monster polymorph; the port's show_msg is FALSE (C's arm speaks
+    # its own line below, 1175-1188).
+    events += newcham(world, mdef.id, rng, show_msg=False)
+    changed = mdef.mdata is not pd  # C's newcham-returned-true test
+    if changed:
+        # C 1177: verbosely = flags.verbose || !was_seen -- the port's
+        # flags.verbose is ALWAYS on (the standing no-options rule), so
+        # verbosely is TRUE and the freakish wording always runs.
+        verbosely = True
+        freaky = " undergoes a freakish metamorphosis"
+        if was_seen:  # C 1179: canspotmon(mdef)
+            events.append(  # C 1180-1184
+                MessageEvent(
+                    f"{before}{freaky if verbosely else ''}"
+                    f"{' and' if verbosely else ''} turns into {_indef(mdef)}."
+                )
+            )
+        elif magr.is_hero:  # C 1185-1187 (was_seen || magr == youmonst)
+            events.append(
+                MessageEvent(
+                    f"{before}{freaky}{' and disappears' if was_seen else ''}."
+                )
+            )
+        dmg = 0  # C 1189: the transformation absorbs the blow
+        pa = magr.mdata
+        if pa is not None and can_teleport(pa):  # C 1190-1195
+            from .teleport import rloc  # local import
+
+            events += rloc(world, magr, rng, msg=True)  # C: RLOC_MSG
+    # C 1196-1199: the nothing_happens tail -- C gates it on
+    # flags.verbose, FALSE in the port (the module's no-flag rule).
+    return dmg
+
+
+def pm_to_cham_gate(mdef: Monster) -> bool:
+    """C's system-shock cham gate (mhitm.c 1157-1159): ``mdef->cham ==
+    NON_PM && (mdef->mcan || pm_to_cham(monsndx(mdef->data)) != NON_PM)``
+    -- the port carries no per-monster ``cham`` field (the standing
+    ``cham`` row), so the row's shapeshifter flag carries the gate; the
+    ``mcan`` disjunct rides ``mdef.mcan``."""
+    from .mondata import pm_to_cham  # local import
+
+    pd = mdef.mdata
+    if pd is None:
+        return False
+    return mdef.mcan or pm_to_cham(pd.pmidx) != -1
+
+
+def _indef(m: Monster) -> str:
+    """C: x_monnam(mdef, ARTICLE_A, ...) with SUPPRESS_NAME | IT |
+    INVISIBLE -- "a <name>" (the port's monname + the an() helper; an()
+    already carries the article, so NO extra name)."""
+    from .hacklib_inflection import an
+
+    return an(m.name)
+
+
+def _ad_poly(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], None]:
+    """C: mhitm_ad_poly (3728-3774), the mhitm half: ``negated =
+    mhitm_mgc_atk_negated(magr, mdef, FALSE) || magr->mspec_used`` (C
+    3733-3734 -- the negation roll is ALWAYS spent, mspec_used ORs in
+    after); else when ``damage < mhp`` (3766) the attack is the
+    polymorph itself: ``mon_poly``'s return value becomes the damage
+    (0 on a transformation / shock -- the blow is absorbed) and the arm
+    sets ``done`` + hitflags (M_ATTK_HIT, plus M_ATTK_DEF_DIED when the
+    shock killed).  C's uhitm (3736-3750) / mhitu (3751-3763) halves are
+    the standing ``hero-weapon`` row (this module is the monster-vs-
+    monster family)."""
+    negated = mgc_atk_negated(world, magr, mdef, rng, False) or bool(
+        magr.mspec_used
+    )  # C 3733-3734
+    if mhm.damage < mdef.hp and not negated:  # C 3766
+        dmg = yield from _mon_poly(world, magr, mdef, mhm.damage, rng, events)
+        mhm.damage = dmg  # C 3767: mon_poly's return IS the damage
+        if not mdef.alive:  # C 3768-3769: DEADMONSTER -> DEF_DIED
+            mhm.hitflags |= 4  # M_ATTK_DEF_DIED
+        mhm.hitflags |= 1  # C 3770: M_ATTK_HIT
+        mhm.done = True  # C 3771
+
+
 # ------------------------------------------------------------
 # the dispatch (C: mhitm_adtyping, uhitm.c 4781-4832)
 # ------------------------------------------------------------
@@ -1264,9 +1427,11 @@ def mhitm_adtyping(
         _ad_tlpt(world, magr, mdef, mattk, mhm, rng, events)
     elif adtyp == AD_CURS:
         yield from _ad_curs(world, magr, mdef, mattk, mhm, rng, events)
+    elif adtyp == AD_POLY:
+        yield from _ad_poly(world, magr, mdef, mattk, mhm, rng, events)
     # the named-skip arms (C dispatches them; the port leaves the dice):
     #   AD_DREN (the energy system), AD_SLIM (slime / newcham),
-    #   AD_POLY (mon_poly), AD_SSEX / AD_SEDU / AD_SITM (the steal
+    #   AD_SSEX / AD_SEDU / AD_SITM (the steal
     #   machinery), AD_SGLD (item extraction), AD_DGST (the digestion
     #   arms), AD_DRIN (eat_brains),
     #   AD_MAGM / AD_DISN / AD_SPC* (no arms).

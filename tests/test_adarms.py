@@ -5,12 +5,14 @@
 Every arm is pinned through the real ``mattackm`` pipeline (the
 test_mhitm ``_attack`` / ``_sight`` fixture shape) so the C draw order
 is what the SeqRng sees.  Arms the port keeps as NAMED SKIPS
-(dren / slim / poly / ssex / sedu / sitm / curs / sgld / dgst / drin)
+(dren / slim / ssex / sedu / sitm / curs / sgld / dgst / drin)
 are not pinned here -- their ledger rows stay open in
 ``core/uhitm.py``'s docstring.  Wave 238 added the elemental trio
 (fire / cold / elec) with ``mondata.on_fire`` and
 ``monmove.golemeffects``; Wave 239 the slow / tlpt pair and
-``mgc_atk_negated``'s ``verbosely`` "avoids harm." message.
+``mgc_atk_negated``'s ``verbosely`` "avoids harm." message; Wave 240
+the curse arm; Wave 241 the polymorph arm (``_ad_poly`` +
+``_mon_poly``, with ``mon_poly``'s mhitm half).
 
 The ``_adtyping`` pins drive ``mhitm_adtyping`` through a bare
 generator (no mattackm loop): the draw stream is then exactly the arm's
@@ -1166,3 +1168,245 @@ def test_ad_curs_unseen_attacker_laughs():
     mhm, events = _adtyping(w, orc, Attack(0, AD_CURS, 0, 0), gob, 0, SeqRng(0))
     assert gob.mcan
     assert "You hear laughter." in _msgs(events)
+
+
+# ------------------------------------------------------------
+# Wave 241: AD_POLY -- the polymorph arm (C: mhitm_ad_poly
+# 3728-3774 + mon_poly, mhitm.c 1121-1207)
+# ------------------------------------------------------------
+
+
+def test_ad_poly_transforms_a_seen_defender():
+    """C 3733-3734 + 3766 + mon_poly 1157-1189: the negation rn2(10)=9
+    (ALWAYS spent -- C 3733 runs before the 3766 gate; armpro 0, never
+    negates) and mspec_used 0, then damage < mhp -> mon_poly: the shock
+    rn2(25)=9 (no shock), newcham's form pick rn1(330, 0) = 59 (the
+    kobold, polyok, not a placeholder) + its newmonhp rnd(4)=2 -> the
+    defender turns into "a kobold" with C's 1180-1184 line (the
+    verbosely form: the port's name prefix is not "It", so
+    was_seen = True -> the freakish-metamorphosis wording), the blow is
+    absorbed (dmg 0) and the arm sets done + M_ATTK_HIT.  The attacker
+    is a goblin (no M1_TPORT) -- no rloc tail."""
+    w = _world(
+        monsters=[
+            _mon("goblin", pos=(8, 4), hp=30, max_hp=30),
+            _mon("orc", pos=(7, 4), hp=30, max_hp=30),
+        ]
+    )
+    gob = w.actors["goblin_0"]
+    orc = w.actors["orc_0"]
+    _sight(w)
+    from core.monst import AD_POLY
+
+    mhm, events = _adtyping(
+        w, gob, Attack(0, AD_POLY, 1, 6), orc, 3, SeqRng(9, 9, 59, 2)
+    )
+    assert mhm.done
+    assert mhm.damage == 0  # the transformation absorbs the blow
+    assert orc.name == "kobold"
+    msgs = _msgs(events)
+    assert "the Orc undergoes a freakish metamorphosis and turns into a kobold." in msgs
+    assert gob.pos == (8, 4)  # no teleport (a goblin cannot)
+
+
+def test_ad_poly_lethal_damage_skips_the_arm():
+    """C 3733-3734 + 3766: the negation rn2(10) is ALWAYS spent (C 3733
+    runs before the gate), but ``mhm->damage < mdef->mhp`` then
+    short-circuits -- a lethal blow never reaches mon_poly (no shock /
+    form pick), and the attack's own dice ride to the caller's choke
+    point (C: the arm leaves the damage alone)."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=2, max_hp=2)])
+    att = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_POLY
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_POLY, 1, 6), att, 5, SeqRng(9))
+    assert not mhm.done
+    assert mhm.damage == 5
+    assert att.name == "Goblin"  # not polymorphed
+
+
+def test_ad_poly_negated_by_magic_resistance():
+    """C 3733-3734 + 86-87: a magic-negating defender (the cloak's
+    a_can 1) turns rn2(10)=0 into a negation -- the helper speaks
+    "avoids harm." (verbosely FALSE in C 3733: the port passes False --
+    NO "avoids harm." line here) and the arm leaves the dice alone;
+    the shock / form picks are never drawn (empty tail tripwire)."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    _worn_cloak(att)
+    _sight(w)
+    from core.monst import AD_POLY
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_POLY, 1, 6), att, 3, SeqRng(0))
+    assert not mhm.done
+    assert mhm.damage == 3
+    assert att.name == "Goblin"
+    assert _msgs(events) == []  # verbosely FALSE: no "avoids harm." line
+
+
+def test_ad_poly_system_shock_on_a_shapeshifter():
+    """C 1157-1173 + 3767-3771: the negation rn2(10)=9 then the shock
+    rn2(25)=0 on a shapeshifter (the chameleon's row carries
+    M2_SHAPESHIFTER, the port's stand-in for C's cham field) -> the
+    "shudders!" line, dmg += (mhpmax+1)//2 = 15 lands on the defender
+    NOW (C's mhp -= dmg -- the chameleon at 30 hp survives at 15), the
+    arm zeroes the attack's own dice and sets done + M_ATTK_HIT.  The
+    form pick is never drawn (the shock arm returns first)."""
+    w = _world(
+        monsters=[
+            _mon("goblin", pos=(8, 4), hp=30, max_hp=30),
+            _mon("chameleon", pos=(7, 4), hp=30, max_hp=30),
+        ]
+    )
+    gob = w.actors["goblin_0"]
+    cham = w.actors["chameleon_0"]
+    _sight(w)
+    from core.monst import AD_POLY
+
+    mhm, events = _adtyping(w, gob, Attack(0, AD_POLY, 1, 6), cham, 3, SeqRng(9, 0))
+    assert mhm.done
+    assert mhm.damage == 0
+    assert cham.alive  # 30 - (3 dice + 15 shock half) = 12
+    assert cham.hp == 12
+    msgs = _msgs(events)
+    assert "the Chameleon shudders!" in msgs
+    assert gob.pos == (8, 4)  # no transformation -> no attacker rloc
+
+
+def test_ad_poly_shock_needs_a_shapeshifter_defender():
+    """C 1157-1159: the shock gate is ``!rn2(25) && (mcan ||
+    pm_to_cham != NON_PM)`` -- a NON-shapeshifter defender (the goblin,
+    no M2_SHAPESHIFTER) with rn2(25)=0 skips the shock entirely and
+    falls through to newcham (the form pick + its newmonhp roll are
+    drawn).  The pin catches the cham-gate mutation (an always-true
+    gate would shock the goblin instead)."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_POLY
+
+    mhm, events = _adtyping(
+        w, att, Attack(0, AD_POLY, 1, 6), att, 3, SeqRng(9, 0, 59, 2)
+    )
+    assert mhm.done
+    assert mhm.damage == 0  # the transformation absorbed the blow
+    assert att.name == "kobold"  # newcham ran (the shock did NOT)
+    assert not any("shudders" in m for m in _msgs(events))  # no shock line
+
+
+def test_ad_poly_magic_resistant_defender_is_unaffected():
+    """C 1150-1153: a resists_magm defender (the Oracle's row carries
+    an AD_MAGM attack) returns BEFORE the shock / form rolls (the empty
+    tail is the tripwire) -- C falls through to the tail and returns
+    the dice UNTOUCHED, so mon_poly's caller assigns the rolled damage
+    back (C 3767) and the blow rides to the choke point."""
+    w = _world(monsters=[_mon("Oracle", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["Oracle_0"]
+    _sight(w)
+    from core.monst import AD_POLY
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_POLY, 1, 6), att, 3, SeqRng(9))
+    assert mhm.done
+    assert mhm.damage == 3  # mon_poly returned the dice untouched
+    assert att.name == "Oracle"
+
+
+def test_ad_poly_rider_defender_refuses_the_change():
+    """C 1174 + 1196-1199: a newcham that REFUSES (a rider target --
+    the port's newcham returns [] for a rider) leaves the defender
+    unchanged; C's nothing_happens tail is verbose-gated (FALSE in the
+    port), so no line, and mon_poly returns the dice untouched -- the
+    blow rides to the caller's choke point.  C still sets done +
+    M_ATTK_HIT (the arm ran; 3768-3771).  Draws: the negation
+    rn2(10)=9, the shock rn2(25)=9, the form pick rn1(330,0)=59 +
+    newmonhp rnd(4)=2 (the pick succeeds; newcham refuses the TARGET,
+    not the pick)."""
+    from core.monst import MONS, PM_NAMES
+
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    # a rider row (the only newcham-refusing rows in the port's subset)
+    rider_idx = PM_NAMES.index("Death")
+    att.mdata = MONS[rider_idx]
+    att.mnum = rider_idx
+    att.name = "Death"
+    _sight(w)
+    from core.monst import AD_POLY
+
+    mhm, events = _adtyping(
+        w, att, Attack(0, AD_POLY, 1, 6), att, 3, SeqRng(9, 9, 59, 2)
+    )
+    assert mhm.done  # the arm ran (C 3770-3771)
+    assert mhm.damage == 3  # mon_poly returned the dice (no change)
+    assert att.name == "Death"  # unchanged
+
+
+def test_ad_poly_teleporting_attacker_rlocs_after_the_change():
+    """C 1190-1195: after a successful newcham, an attacker that can
+    teleport (the quantum mechanic's row carries M1_TPORT) is rloc'd
+    with RLOC_MSG.  Draws: the negation rn2(10)=9, the shock
+    rn2(25)=9, the form pick rn1(330,0)=59 + newmonhp rnd(4)=2 (the
+    kobold), then the rloc's first candidate x=rn2(11)+1=1, y=rn2(8)=0
+    -> (1, 0); goodpos accepts it (a plain floor square, no hero, no
+    monster)."""
+    w = _world(
+        monsters=[
+            _mon("quantum mechanic", pos=(8, 4), hp=30, max_hp=30),
+            _mon("orc", pos=(7, 4), hp=30, max_hp=30),
+        ]
+    )
+    qm = w.actors["quantum_mechanic_0"]
+    orc = w.actors["orc_0"]
+    _sight(w)
+    from core.monst import AD_POLY
+
+    mhm, events = _adtyping(
+        w, qm, Attack(0, AD_POLY, 1, 6), orc, 3, SeqRng(9, 9, 59, 2, 0, 0)
+    )
+    assert mhm.done
+    assert orc.name == "kobold"
+    assert qm.pos == (1, 0)  # the attacker teleported away
+
+
+def test_ad_poly_mspec_used_negates():
+    """C 3733-3734: ``negated = mgc_atk_negated(...) || magr->mspec_used``
+    -- the negation rn2(10) is STILL spent (C evaluates the helper
+    first), then mspec_used > 0 negates even with no armour: the arm
+    leaves the dice alone and never draws further (the shock / form
+    picks are the tripwire)."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    att.mspec_used = 3
+    _sight(w)
+    from core.monst import AD_POLY
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_POLY, 1, 6), att, 3, SeqRng(9))
+    assert not mhm.done
+    assert mhm.damage == 3
+    assert att.name == "Goblin"
+
+
+def test_ad_poly_unseen_defender_gets_the_freakish_line():
+    """C 1175-1188: an unseen defender (the bare world's view sees
+    nothing) -- C's was_seen reads FALSE, so verbosely is TRUE and the
+    1185-1187 arm runs ONLY when magr == youmonst (the port's reduction:
+    the hero-attacker branch is the hero-weapon row, so a monster
+    attacker against an unseen defender speaks NOTHING here).  The
+    transformation still happens (the row swapped)."""
+    w = _world(
+        monsters=[
+            _mon("goblin", pos=(8, 4), hp=30, max_hp=30),
+            _mon("orc", pos=(7, 4), hp=30, max_hp=30),
+        ]
+    )
+    gob = w.actors["goblin_0"]
+    orc = w.actors["orc_0"]
+    from core.monst import AD_POLY
+
+    mhm, events = _adtyping(
+        w, gob, Attack(0, AD_POLY, 1, 6), orc, 3, SeqRng(9, 9, 59, 2)
+    )
+    assert mhm.done
+    assert orc.name == "kobold"
+    assert _msgs(events) == []  # the monster attacker stays silent

@@ -339,6 +339,18 @@ skipped**; mypy / flake8 / black clean.  The `mhitm-ad` queue keeps 9
 rows: dren / sgld / drin / slim / poly / do_stone_u / dgst / sedu /
 ssex.
 
+**Update (Wave 241):** the polymorph arm LANDED -- `core/adarms.py`'s
+`_ad_poly` (uhitm.c 3728-3774's mhitm half) + `_mon_poly` (mhitm.c
+1121-1207, the monster-vs-monster half of `mon_poly`) + the `AD_POLY`
+dispatch entry.  ONE `mhitm-ad` row CLOSED (the poly row in
+`core/uhitm.py`) and FOUR rows opened in `core/adarms.py`'s docstring
+(`display` / `resistances` / the NEW `cham` / `hero-weapon`): **1729 ->
+1732 rows, 415 -> 416 tokens**.  10 new pins in `tests/test_adarms.py`;
+the cham-gate mutation SURVIVED once (a chameleon is a shapeshifter) ->
+a strengthened pin caught it.  Whole suite **4870 passed, 64 skipped**;
+mypy / flake8 / black clean.  The `mhitm-ad` queue keeps 8 rows: dren /
+sgld / drin / slim / do_stone_u / dgst / sedu / ssex.
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by

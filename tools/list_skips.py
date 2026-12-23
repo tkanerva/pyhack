@@ -267,7 +267,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     bear-traps beg beliefs bhit bhitpos bill-sentinel
     blessings blind-feedback blind-variant blood-not-gold bones boomerang
     beginner-option boulders boundary-grace box-knowledge breathing bulky-armor buried-obj burning
-    caitiff cancellation candles ceiling chest-trap
+    caitiff cancellation candles ceiling cham chest-trap
     cloud cold comes-loose commands command-queue conf-erode-flip
     conflict container-impact containers corpse corpse-look corpses
     credit credit-report cursed-items customer-name

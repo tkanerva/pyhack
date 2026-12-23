@@ -5,6 +5,47 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 241: the polymorph arm (AD_POLY / mon_poly)
+
+**What landed** -- `core/adarms.py`: `_ad_poly` (uhitm.c 3728-3774,
+the *mhitm* half) + `_mon_poly` (mhitm.c 1121-1207, the
+monster-vs-monster half of `mon_poly`) + the `AD_POLY` dispatch entry.
+C's order: `negated = mhitm_mgc_atk_negated(magr, mdef, FALSE) ||
+magr->mspec_used` (3733-3734 -- the negation `rn2(10)` is ALWAYS spent,
+BEFORE the gate); else when `damage < mhp` (3766) the attack IS the
+polymorph: `mon_poly` -- `resists_magm` returns the dice untouched (the
+blow rides); the `!rn2(25)` system shock on a shapeshifter (the port's
+`pm_to_cham` row flag stands in for C's `cham` field) speaks
+"<X> shudders!", adds `(mhpmax+1)/2` to the dice and lands the WHOLE on
+defender NOW (`mhp -= dmg`, a DamageEvent -- NOT a forced kill);
+else `newcham(mdef, NULL, NO_NC_FLAGS)` -- on success the "turns into
+a <form>" line (the port's `flags.verbose` is always on, so the
+freakish-metamorphosis wording always runs) and, when the ATTACKER can
+teleport, its `rloc(magr, RLOC_MSG)`; else the nothing-happens tail
+(verbose-gated -- FALSE in the port, so silent).  `mon_poly`'s return
+value becomes the damage (0 on a transformation / shock) and the arm
+sets `done` + hitflags (M_ATTK_HIT, plus M_ATTK_DEF_DIED when the
+shock killed).  ONE `mhitm-ad` row CLOSED (the poly row in
+`core/uhitm.py`); FOUR rows OPENED in `core/adarms.py`'s docstring
+(`display` / `resistances` / the NEW `cham` / `hero-weapon`): ledger
+**1729 -> 1732 rows / 415 -> 416 tokens** (8 `mhitm-ad` rows remain:
+dren / sgld / drin / slim / do_stone_u / dgst / sedu / ssex).
+
+**Tests** -- 10 new pins in `tests/test_adarms.py` (the transformation
++ its line, the lethal short-circuit, the magic-resistance negation,
+the system shock on a shapeshifter, the shock-gate cham requirement --
+the STRENGTHENED pin after the cham-gate mutation survived, the magic-
+resistant defender, the rider refusal, the teleporting-attacker rloc,
+the mspec_used negation, the unseen-defender silence).  Whole suite
+**4870 passed, 64 skipped**; mypy / flake8 / black clean.
+
+**Mutation checks** -- five gates run (resists_magm, the shock
+rn2(25), the cham gate, the damage<hp gate, the attacker can_teleport,
+the mspec_used disjunct): four caught first try; the cham gate SURVIVED
+(a chameleon is a shapeshifter, so the gate passed either way) -> the
+`test_ad_poly_shock_needs_a_shapeshifter_defender` pin was added and
+the mutation then caught.
+
 ## Wave 240: the curs arm + the owed suite run and the Wave 239 mutation checks
 
 **What landed** -- `core/adarms.py`: `_ad_curs` (uhitm.c 3014-3096,
