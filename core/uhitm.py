@@ -117,11 +117,11 @@ SKIP: uhitm.c 2147-2165 -- needs hero-weapon -- theft_petrifies' theft-petrifyin
   elemental trio fire / cold / elec; Wave 239 the status pair
   tlpt / slow plus mgc_atk_negated's verbosely "avoids harm." line;
   Wave 240 the curse arm curs; Wave 241 the polymorph arm poly (with
-  mon_poly, mhitm.c 1121-1207); Wave 242 the slime arm slim.  The rows
-  below are the arms that stay deferred -- dren / sgld / drin /
+  mon_poly, mhitm.c 1121-1207); Wave 242 the slime arm slim; Wave 243
+  the energy-drain arm dren (with xdrainenergym, mhitm.c 1459-1470).
+  The rows below are the arms that stay deferred -- sgld / drin /
   do_stone_u / dgst / sedu / ssex.  The pinned test is
   tests/test_adarms.py.)
-SKIP: uhitm.c 2417-2442 -- needs mhitm-ad -- mhitm_ad_dren's energy-drain attack
 SKIP: uhitm.c 2789-2855 -- needs mhitm-ad -- mhitm_ad_sgld's gold-stealing attack (the stealgold path, steal.c)
 SKIP: uhitm.c 3103-3119 -- needs hero-weapon -- mhitm_really_poison's poisoned-weapon application (paired with hmon_hitmon_poison)
 SKIP: uhitm.c 3167-3303 -- needs mhitm-ad -- mhitm_ad_drin's life-force drain attack

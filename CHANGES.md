@@ -5,6 +5,39 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 243: the energy-drain arm (AD_DREN / mhitm_ad_dren)
+
+**What landed** -- `core/adarms.py`: `_ad_dren` (uhitm.c 2417-2442,
+the *mhitm* half) + its helper `_xdrainenergym` (mhitm.c 1459-1470)
++ the `AD_DREN` dispatch entry.  C's order: `negated =
+mhitm_mgc_atk_negated(magr, mdef, FALSE)` (2422 -- the negation
+`rn2(10)` is ALWAYS spent); then `!negated && !rn2(4)` (2437 -- the
+gate roll is SPENT ONLY when the attacker is NOT negated: C evaluates
+left to right and short-circuits, unlike the slim arm's always-spent
+gate); the gate runs `xdrainenergym(mdef, gv.vis && canspotmon(mdef)
+&& aatyp != AT_ENGL)` (2438-2439).  The helper: while `mspec_used < 20`
+(the drain limit, 1463) and the defender carries a magic or breath
+attack (`attacktype(pd, AT_MAGC) || attacktype(pd, AT_BREA)`,
+1464-1465), `mspec_used += d(2, 2)` (1466) and (when `givemsg`) the
+"<mon> seems lethargic." line (1468, the port's `can_see` stand-in for
+C's `gv.vis && canspotmon`).  The damage is ALWAYS zeroed (2440, even
+when the drain fails or the attacker is negated).  C's uhitm
+(2424-2428) / mhitu (2429-2434) halves stay the standing `hero-weapon`
+row; the helper's Pw / spellbook side is the hero `energy` system
+(also standing).  ONE `mhitm-ad` row CLOSED (the dren row in
+`core/uhitm.py`); NO rows opened: ledger **1733 -> 1732 rows / 416
+tokens stand** (6 `mhitm-ad` rows remain: sgld / drin / do_stone_u /
+dgst / sedu / ssex).
+
+**Tests** -- 6 new pins in `tests/test_adarms.py` (the seen magic
+attacker's drain + its line, the gate failure still zeroing the
+damage, the cancelled attacker spending NO gate roll, the non-magic
+attacker not drained, the 20-drain limit, the unseen-defender
+silence).  **Five mutation gates run, ALL caught** (the magic/breath
+attack gate, the drain limit, the negation short-circuit, the damage
+zeroing, the `can_see` message gate).  Whole suite **4882 passed, 64
+skipped**; mypy / flake8 / black clean.
+
 ## Wave 242: the slime arm (AD_SLIM / mhitm_ad_slim)
 
 **What landed** -- `core/adarms.py`: `_ad_slim` (uhitm.c 3525-3600,

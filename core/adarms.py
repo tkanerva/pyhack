@@ -11,7 +11,9 @@ add to the damage and emit the status / message intents C's arms speak.
 
 Wave 242 added the slime arm slim (3525-3600, the mhitm half) over the
 newcham machinery (the forced PM_GREEN_SLIME shape, C's ncflags
-reduction).
+reduction); Wave 243 the energy-drain arm dren (2417-2442, the mhitm
+half) with its helper xdrainenergym (mhitm.c 1459-1470, the
+mspec_used drain limit + the magic / breath attack gate).
 
 The porting contract (the mhitm EFFECT-YIELDING PRODUCER):
 ``mhitm_adtyping`` is a GENERATOR.  The arms are PLAIN functions: they
@@ -40,8 +42,8 @@ arm poly (3728-3774, the mhitm half) with ``mon_poly`` (mhitm.c
 1121-1207) as ``_mon_poly``.
 The arms that need machinery the port does not have
 yet stay NAMED SKIPS (each a ``SKIP:`` ledger row in ``core/uhitm.py``):
-drin (eat_brains), dren (the energy system), ssex / sedu / sitm (the
-steal machinery), sgld (item extraction), dgst (the digestion arms).
+drin (eat_brains), ssex / sedu / sitm (the steal machinery), sgld (item
+extraction), dgst (the digestion arms).
 
 Wave 238's two deferred disjuncts (inside the ported elemental arms):
 SKIP: uhitm.c 2613 — needs resistances — the ``defended(mdef, AD_FIRE)`` disjunct (the dragon-scales / artifact defends() machinery; the cold 2672 / elec 2730 arms are the same test)
@@ -85,6 +87,7 @@ from .mondata import (
     PM_CLAY_GOLEM,
     PM_GREMLIN,
     PM_GHOUL,
+    attacktype,
     completelyburns,
     completelyrots,
     completelyrusts,
@@ -116,6 +119,7 @@ from .monst import (
     AD_DRDX,
     AD_DRST,
     AD_DRLI,
+    AD_DREN,
     AD_ENCH,
     AD_FAMN,
     AD_HEAL,
@@ -138,8 +142,11 @@ from .monst import (
     AD_WERE,
     MONS,
     PM_NAMES,
+    AT_BREA,
     AT_CLAW,
+    AT_ENGL,
     AT_KICK,
+    AT_MAGC,
     AT_WEAP,
     Attack,
     S_FUNGUS,
@@ -1382,6 +1389,59 @@ def _ad_slim(
     mhm.damage = 0  # C 3596
 
 
+def _xdrainenergym(
+    world: World, mdef: Monster, givemsg: bool, rng, events: List[Event]
+) -> None:
+    """C: xdrainenergym (mhitm.c 1459-1470) -- the energy drain applied
+    to a MONSTER target: while ``mspec_used < 20`` (the drain limit) and
+    the defender carries a magic or breath attack, ``mspec_used +=
+    d(2, 2)`` and (when ``givemsg``) the "seems lethargic." line.  The
+    port writes ``mspec_used`` directly (the monmove idiom: a plain
+    field, not a choke point) -- C's Pw / spellbook side of the drain
+    is the hero's ``energy`` system (the named ``energy`` row)."""
+    pd = mdef.mdata
+    if pd is None or mdef.mspec_used >= 20:
+        return  # C 1463: the drain limit
+    if not (attacktype(pd, AT_MAGC) or attacktype(pd, AT_BREA)):
+        return  # C 1464-1465: only magic / breath attackers drain
+    mdef.mspec_used += _dice(rng, 2, 2)  # C 1466: d(2, 2)
+    if givemsg:
+        from .vision import can_see  # local import
+
+        if can_see(world, mdef.pos):
+            events.append(MessageEvent(f"{_monnam(mdef)} seems lethargic."))  # C 1468
+
+
+def _ad_dren(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> None:
+    """C: mhitm_ad_dren (2417-2442), the mhitm half: ``negated =
+    mhitm_mgc_atk_negated(magr, mdef, FALSE)`` (the negation rn2(10) is
+    ALWAYS spent, C 2422); then ``!negated && !rn2(4)`` (2437 -- the
+    gate roll is SPENT ONLY when the attacker is NOT negated,
+    C evaluates left to right and short-circuits) runs
+    ``xdrainenergym(mdef, gv.vis && canspotmon(mdef) && aatyp !=
+    AT_ENGL)`` (2438-2439); the damage is ALWAYS zeroed (2440).  C's
+    uhitm (2424-2428) and mhitu (2429-2434) halves are the standing
+    ``hero-weapon`` row (this module is the monster-vs-monster family)."""
+    negated = mgc_atk_negated(world, magr, mdef, rng, False)  # C 2422
+    if not negated and _rn2(rng, 4) == 0:  # C 2437: the !rn2(4) gate
+        _xdrainenergym(
+            world,
+            mdef,
+            mattk.aatyp != AT_ENGL,  # C 2438-2439: the givemsg gate
+            rng,
+            events,
+        )
+    mhm.damage = 0  # C 2440: the damage is ALWAYS zeroed
+
+
 def _ad_poly(
     world: World,
     magr: Monster,
@@ -1499,8 +1559,9 @@ def mhitm_adtyping(
         yield from _ad_poly(world, magr, mdef, mattk, mhm, rng, events)
     elif adtyp == AD_SLIM:
         yield from _ad_slim(world, magr, mdef, mattk, mhm, rng, events)
+    elif adtyp == AD_DREN:
+        _ad_dren(world, magr, mdef, mattk, mhm, rng, events)
     # the named-skip arms (C dispatches them; the port leaves the dice):
-    #   AD_DREN (the energy system),
     #   AD_SSEX / AD_SEDU / AD_SITM (the steal
     #   machinery), AD_SGLD (item extraction), AD_DGST (the digestion
     #   arms), AD_DRIN (eat_brains),

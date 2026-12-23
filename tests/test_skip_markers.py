@@ -754,7 +754,13 @@ def test_the_ledger_size_is_pinned():
     # (both standing tokens: `hero-weapon` for the arm's mhitu half,
     # 3553-3574, `vision` for the ncflags canseemon half, 3583): 1732 -
     # 1 + 2 = 1733 rows, tokens 416 stand.
-    assert len(skips) == 1733 and len(tokens) == 416 and bad == [], facts
+    # Wave 243 (the energy-drain arm -- core/adarms.py's _ad_dren over
+    # xdrainenergym, mhitm.c 1459-1470): ONE `mhitm-ad` row CLOSED (the
+    # dren row in core/uhitm.py); NO rows opened (the arm's uhitm / mhitu
+    # halves ride the standing `hero-weapon` rows, and the helper's Pw /
+    # spellbook side is the hero `energy` system, also standing):
+    # 1733 - 1 = 1732 rows, tokens 416 stand.
+    assert len(skips) == 1732 and len(tokens) == 416 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

@@ -5,11 +5,13 @@
 Every arm is pinned through the real ``mattackm`` pipeline (the
 test_mhitm ``_attack`` / ``_sight`` fixture shape) so the C draw order
 is what the SeqRng sees.  Arms the port keeps as NAMED SKIPS
-(dren / slim / ssex / sedu / sitm / curs / sgld / dgst / drin)
+(ssex / sedu / sitm / sgld / dgst / drin)
 are not pinned here -- their ledger rows stay open in
 ``core/uhitm.py``'s docstring.  Wave 242 added the slime arm
 (``_ad_slim``, uhitm.c 3525-3600's mhitm half over the newcham
-machinery).  Wave 238 added the elemental trio
+machinery); Wave 243 the energy-drain arm (``_ad_dren`` +
+``xdrainenergym``, uhitm.c 2417-2442's mhitm half over
+mhitm.c 1459-1470).  Wave 238 added the elemental trio
 (fire / cold / elec) with ``mondata.on_fire`` and
 ``monmove.golemeffects``; Wave 239 the slow / tlpt pair and
 ``mgc_atk_negated``'s ``verbosely`` "avoids harm." message; Wave 240
@@ -1539,3 +1541,115 @@ def test_ad_poly_unseen_defender_gets_the_freakish_line():
     assert mhm.done
     assert orc.name == "kobold"
     assert _msgs(events) == []  # the monster attacker stays silent
+
+
+# ------------------------------------------------------------
+# Wave 243: AD_DREN -- the energy-drain arm (C: mhitm_ad_dren 2417-2442)
+# ------------------------------------------------------------
+
+
+def test_ad_dren_drains_a_seen_magic_attacker():
+    """C 2422 + 2437-2440: the negation rn2(10)=9 (ALWAYS spent, C 2422)
+    then the gate rn2(4)=0: the kobold shaman (an AT_MAGC defender) is
+    drained -- xdrainenergym runs with givemsg (aatyp != AT_ENGL), the
+    "the Kobold shaman seems lethargic." line rides the port's can_see
+    stand-in (sight forced on), mspec_used += d(2, 2) (two presets,
+    both 1 -> 1+1 = 2) and the damage is ALWAYS zeroed (C 2440, even
+    when the drain fails)."""
+    w = _world(
+        monsters=[
+            _mon("kobold shaman", pos=(8, 4), hp=30, max_hp=30),
+            _mon("orc", pos=(7, 4), hp=30, max_hp=30),
+        ]
+    )
+    orc = w.actors["orc_0"]
+    ks = w.actors["kobold_shaman_0"]
+    _sight(w)
+    from core.monst import AD_DREN
+
+    mhm, events = _adtyping(w, orc, Attack(0, AD_DREN, 1, 4), ks, 3, SeqRng(9, 0, 1, 1))
+    msgs = _msgs(events)
+    assert "the Kobold shaman seems lethargic." in msgs
+    assert ks.mspec_used == 2
+    assert mhm.damage == 0
+
+
+def test_ad_dren_gate_failure_still_zeroes_the_damage():
+    """C 2437 + 2440: rn2(4)=1 -- the drain gate fails, but the damage
+    is STILL zeroed (C 2440 runs unconditionally): the dice do not ride
+    and no further draw is spent (the empty-tail tripwire)."""
+    w = _world(monsters=[_mon("kobold shaman", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["kobold_shaman_0"]
+    _sight(w)
+    from core.monst import AD_DREN
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_DREN, 1, 4), att, 3, SeqRng(9, 1))
+    assert mhm.damage == 0
+    assert att.mspec_used == 0
+    assert _msgs(events) == []
+
+
+def test_ad_dren_negated_attacker_spends_no_gate_roll():
+    """C 2422 + 2437: a cancelled attacker negates with NO draw (C 83-84)
+    and the ``!negated &&`` short-circuit means the rn2(4) gate roll is
+    NEVER spent -- the empty-SeqRng tail is the pin.  The damage is still
+    zeroed (C 2440) and no line is spoken."""
+    w = _world(monsters=[_mon("kobold shaman", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["kobold_shaman_0"]
+    att.mcan = True  # C 83-84: a cancelled attacker negates (no draw)
+    _sight(w)
+    from core.monst import AD_DREN
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_DREN, 1, 4), att, 3, SeqRng())
+    assert mhm.damage == 0
+    assert att.mspec_used == 0
+    assert _msgs(events) == []
+
+
+def test_ad_dren_non_magic_attacker_is_not_drained():
+    """C 1464-1465 (xdrainenergym's gate): the drain only lands on a
+    defender carrying a magic or breath attack -- an orc (plain claws)
+    is untouched even when the gate passes: the d(2, 2) draw is NOT
+    spent (the empty-tail tripwire past the gate)."""
+    w = _world(monsters=[_mon("orc", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["orc_0"]
+    _sight(w)
+    from core.monst import AD_DREN
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_DREN, 1, 4), att, 3, SeqRng(9, 0))
+    assert mhm.damage == 0
+    assert att.mspec_used == 0
+    assert _msgs(events) == []
+
+
+def test_ad_dren_drain_limit_is_respected():
+    """C 1463 (xdrainenergym's head): a defender already at the 20-drain
+    limit is NOT drained again -- the d(2, 2) draw is NOT spent (the
+    empty-tail tripwire), the damage still zeroes and no line runs."""
+    w = _world(monsters=[_mon("kobold shaman", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["kobold_shaman_0"]
+    att.mspec_used = 20  # C 1463: the drain limit
+    _sight(w)
+    from core.monst import AD_DREN
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_DREN, 1, 4), att, 3, SeqRng(9, 0))
+    assert mhm.damage == 0
+    assert att.mspec_used == 20
+    assert _msgs(events) == []
+
+
+def test_ad_dren_unseen_defender_gets_no_message():
+    """C 1467-1468: without the sight fixture the port's can_see reads
+    FALSE, so the "seems lethargic." line is dropped -- C's givemsg
+    half is gv.vis && canspotmon (the port's vision stand-in); the
+    drain itself still lands (mspec_used grows)."""
+    w = _world(monsters=[_mon("kobold shaman", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["kobold_shaman_0"]
+    from core.monst import AD_DREN
+
+    mhm, events = _adtyping(
+        w, att, Attack(0, AD_DREN, 1, 4), att, 3, SeqRng(9, 0, 1, 1)
+    )
+    assert att.mspec_used == 2
+    assert mhm.damage == 0
+    assert _msgs(events) == []
