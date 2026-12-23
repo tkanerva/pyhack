@@ -760,7 +760,16 @@ def test_the_ledger_size_is_pinned():
     # halves ride the standing `hero-weapon` rows, and the helper's Pw /
     # spellbook side is the hero `energy` system, also standing):
     # 1733 - 1 = 1732 rows, tokens 416 stand.
-    assert len(skips) == 1732 and len(tokens) == 416 and bad == [], facts
+    # Wave 244 (the stoning arm's mhitu half + do_stone_u --
+    # core/adarms.py's _ad_ston mdef.is_hero branch over core/uhitm.py's
+    # do_stone_u, uhitm.c 4212-4253 / 3923-3942, with the Stoned state
+    # (Monster.stoned + rules.apply_stoned / _tick_stoned)):
+    # ONE `mhitm-ad` row CLOSED (the do_stone_u row in core/uhitm.py);
+    # NO rows opened (the !Deaf gates around the cough / hiss lines are
+    # inert -- the port has no deaf state, the same reduction as the
+    # curs arm's; the new moon / glare arms are live):
+    # 1732 - 1 = 1731 rows, tokens 416 stand.
+    assert len(skips) == 1731 and len(tokens) == 416 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

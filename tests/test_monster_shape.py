@@ -55,6 +55,8 @@ SHARED_FIELDS = [
     "blind",
     "hallucinating",
     "stunned",
+    "stoned",  # C: Stoned (the petrification timeout, Wave 244)
+    "stoned_killer",  # C: the delayed_killer(STONED) record (Wave 244)
     "mflee",
     "mfleetim",
     "meating",

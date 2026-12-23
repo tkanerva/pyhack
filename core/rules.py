@@ -50,6 +50,7 @@ from .hacklib import (
     is_poisoned,
     is_stuck,
     is_stunned,
+    is_stoned,
 )
 from .objects import FIRST_OBJECT
 from .types import (
@@ -496,6 +497,40 @@ def apply_stun(world: World, target_id: str, duration: int) -> List[Event]:
     return events
 
 
+def apply_stoned(
+    world: World,
+    target_id: str,
+    duration: int,
+    killer_name: Optional[str] = None,
+) -> List[Event]:
+    """Start or stop petrification (C: make_stoned, potion.c 222-240).
+
+    C's order: ``set_itimeout(&Stoned, xtime)``; on a 0<->nonzero flip
+    the status line prints (the port's ``killer_name`` IS C's ``msg``
+    argument -- ``do_stone_u`` passes 0 today, so the flip is silent,
+    the same as C's live call sites); and the delayed-killer
+    bookkeeping (C's ``delayed_killer(STONED, killedby, killername)`` /
+    ``dealloc_killer``) rides the port's death record instead: the killer
+    name is read back by the expiry death in ``tick_actor`` (C's
+    timeout.c 671-685 done_timeout(STONING) arm) and stored here, so
+    ``do_stone_u``'s ``kname`` needs a home between the two.
+    """
+    t = world.actors[target_id]
+    old = t.stoned
+    t.stoned = max(old, duration)
+    if killer_name is not None:
+        t.stoned_killer = killer_name
+    # the killer name rides the intent's ``message`` field (a str
+    # where the flag is a bool -- the carrier the router reads back);
+    # C's pline(msg) on the XOR flip prints C's ``msg`` ARGUMENT (C
+    # 3937 passes 0 -- the flip is silent), which the port's carrier
+    # does not duplicate (documented divergence)
+    intent = StatusEvent(target_id, "stone", duration)
+    if killer_name is not None:
+        object.__setattr__(intent, "message", killer_name)  # type: ignore
+    return [intent]
+
+
 def apply_blind(world: World, target_id: str, duration: int) -> List[Event]:
     t = world.actors[target_id]
     t.blind = max(t.blind, duration)
@@ -571,6 +606,8 @@ def tick_actor(world: World, actor_id: str, rng) -> List[Event]:
         a.stuck -= 1
     if is_stunned(a):
         a.stunned -= 1
+    if is_stoned(a):
+        events += _tick_stoned(world, a, rng)
     if is_confused(a):
         a.confused -= 1
     if is_blind(a):
@@ -596,6 +633,87 @@ def tick_actor(world: World, actor_id: str, rng) -> List[Event]:
                 "☣️ You feel poisoned." if a.is_hero else f"☣️ {a.name} is poisoned."
             )
         )
+    return events
+
+
+def _tick_stoned(world: World, a: Monster, rng) -> List[Event]:
+    """The per-turn petrification upkeep (C: stoned_dialogue, timeout.c
+    128-185, + the nh_timeout expiry arm 671-685), hero-only (the port
+    has no monster Stoned state).
+
+    C's order: the petrification dialogue ladder (``stoned_texts``
+    indexed by ``5 - (Stoned & TIMEOUT)``, the limbs -> extremities
+    substitution for a limbless form), the per-level switch (case 5
+    clears Fast + cancels a positive multi; case 4 cancels one; case 3
+    occupies the hero with ``nomul(-3)`` -- "getting stoned" /
+    "You can move again."), then the ``exercise(A_DEX, FALSE)`` abuse
+    draw.  When the counter runs out the hero DIES (C's done_timeout
+    arm: the delayed killer's name when there is one, else
+    "killed by petrification").
+
+    Divergences (documented, not bugs): the port has no HFast state
+    (case 5's ``HFast = 0`` is inert) and no Wounded_legs (case 3's
+    heal_legs(2) arm is inert); the dialogue lines are C's verbatim
+    (no urgent_pline urgency flag in the port).
+    """
+    from .attrib import A_DEX, exercise  # local import: cycle guard
+    from .hack import nomul, nomul_zero
+    from .monst import MONS, PM_NAMES
+    from .occupation import stop_occupation
+
+    i = a.stoned
+    texts = (
+        "You are slowing down.",
+        "Your limbs are stiffening.",
+        "Your limbs have turned to stone.",
+        "You have turned to stone.",
+        "You are a statue.",
+    )
+    events: List[Event] = []
+    if 0 < i <= len(texts):
+        line = texts[len(texts) - i]
+        pd = a.mdata
+        if "limbs" in line and pd is not None and MONS[PM_NAMES.index("lizard")] is pd:
+            # C 145-146: the strstri/strsubst -- the port has no
+            # generic nolimbs() yet; the subset's limbless row that
+            # carries the "limbs" texts is the lizard (C's own
+            # poly_when_stoned form)
+            line = line.replace("limbs", "extremities")
+        events.append(MessageEvent(line))
+    if i == 5:
+        # C 150-154: HFast = 0 (no Fast state in the port) + the
+        # positive-multi cancel
+        if world.multi > 0:
+            events += nomul_zero(world)
+    elif i == 4:
+        # C 155-162: stop_occupation (the port's occupation stop)
+        # + the positive-multi cancel
+        events += stop_occupation(world)
+        if world.multi > 0:
+            events += nomul_zero(world)
+    elif i == 3:
+        # C 163-171: nomul(-3) + the reason + the nomovemsg
+        events += stop_occupation(world)
+        events += nomul(world, -3)
+        world.multi_reason = "getting stoned"
+        world.nomovemsg = "You can move again."
+    elif i == 2:
+        # C 172-180: the HDeaf tail is inert (no deaf state); the port
+        # has no Vomiting / Slimed states to stop
+        pass
+    else:
+        # C 184: exercise(A_DEX, FALSE) -- one abuse draw per stoned
+        # turn (the timeout loop calls stoned_dialogue every turn while
+        # Stoned & TIMEOUT)
+        events += exercise(world, A_DEX, False, rng)
+    a.stoned -= 1
+    if a.stoned <= 0:
+        # C 671-685: the Stoned timeout hits 0 -- done_timeout(STONING)
+        # with the delayed killer's name, else petrification
+        a.alive = False
+        killer = a.stoned_killer or "killed by petrification"
+        events.append(DeathEvent(target=a.id, by=killer))
+        events.append(MessageEvent("💀 You are dead!"))
     return events
 
 
@@ -977,6 +1095,12 @@ def _apply_status_event(world: World, e: StatusEvent, rng) -> List[Event]:
         return apply_stuck(world, e.target, e.duration, message=e.message)
     if e.effect == "stun":
         return apply_stun(world, e.target, e.duration)
+    if e.effect == "stone":
+        # the delayed-killer name rides the intent's ``message`` field
+        # (a str where the flag is a bool -- the applier reads it as C's
+        # make_stoned ``msg`` / killername pair)
+        name = e.message if isinstance(e.message, str) else None
+        return apply_stoned(world, e.target, e.duration, killer_name=name)
     if e.effect == "poison":
         return apply_poison(world, e.target, e.duration)
     if e.effect == "confusion":

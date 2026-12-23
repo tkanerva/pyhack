@@ -13,29 +13,34 @@ still bind.
 
 ## 2. Status
 
-**Wave 243 (the `dren` arm / `mhitm_ad_dren`) LANDED AND VERIFIED.**
-`core/adarms.py`: `_ad_dren` (uhitm.c 2417-2442, the *mhitm* half)
-+ its helper `_xdrainenergym` (mhitm.c 1459-1470) + the `AD_DREN`
-dispatch entry.  C's order: `negated = mhitm_mgc_atk_negated(magr,
-mdef, FALSE)` (2422 -- the negation `rn2(10)` is ALWAYS spent); then
-`!negated && !rn2(4)` (2437 -- the gate roll is SPENT ONLY when the
-attacker is NOT negated: C evaluates left to right and short-circuits,
-UNLIKE the slim arm's always-spent gate); the gate runs
-`xdrainenergym(mdef, gv.vis && canspotmon(mdef) && aatyp != AT_ENGL)`
-(2438-2439).  The helper: while `mspec_used < 20` (the drain limit,
-1463) and the defender carries a magic or breath attack (`attacktype(pd,
-AT_MAGC) || attacktype(pd, AT_BREA)`, 1464-1465), `mspec_used +=
-d(2, 2)` (1466) and (when `givemsg`) the "<mon> seems lethargic."
-line (1468, the port's `can_see` stand-in for C's `gv.vis &&
-canspotmon`).  The damage is ALWAYS zeroed (2440, even when the drain
-fails or the attacker is negated).  C's uhitm (2424-2428) / mhitu
-(2429-2434) halves stay the standing `hero-weapon` row; the helper's
-Pw / spellbook side is the hero `energy` system (also standing).  ONE
-`mhitm-ad` row CLOSED (the dren row in `core/uhitm.py`); NO rows
-opened: ledger **1733 -> 1732 rows / 416 tokens stand** (6 `mhitm-ad`
-rows remain: sgld / drin / do_stone_u / dgst / sedu / ssex).  6 new
-pins; FIVE mutation gates run, ALL caught.  Suite **4882 passed, 64
-skipped**; mypy / flake8 / black clean.
+**Wave 244 (the stoning arm's mhitu half + `do_stone_u` + the Stoned
+state) LANDED AND VERIFIED.**  The cockatrice glare is LIVE: a
+cockatrice hitting the hero can petrify him.  `Monster.stoned` +
+`Monster.stoned_killer` + `hacklib.is_stoned` + `rules.apply_stoned`
+(C's `make_stoned`, potion.c 222-240) + `rules._tick_stoned` (C's
+`stoned_dialogue`, timeout.c 128-185, + the expiry arm 671-685: the
+petrification ladder, the case-3 `nomul(-3)` occupation, the
+`exercise(A_DEX, FALSE)` abuse draw and the expiry death with the
+delayed killer's name, else "killed by petrification"); the step's
+`was_asleep` gate reads `is_stoned`.  `do_stone_u` (uhitm.c
+3923-3942) lives in `core/uhitm.py` (the gate `!Stoned &&
+!Stone_resistance && !(poly_when_stoned && polymon(PM_STONE_GOLEM))`;
+the killer name `pmname(mtmp->data, Mgender(mtmp))` -- the port reads
+`Monster.female`; `the(...)` for a `G_UNIQ` non-pname).  The mhitu
+half of `_ad_ston` (uhitm.c 4212-4253) is the `mdef.is_hero` branch:
+the `hitmsg` line, the `!rn2(3)` hiss ladder (the cancelled-attacker
+cough / the hallucination kiss / the "<mon>'s hissing!" line -- the
+!Deaf gates are inert, no deaf state) and the `!rn2(10) || moonphase
+== NEW_MOON` glare roll -- **C's `||` evaluates the rn2(10) draw
+FIRST even on a new moon** (the new moon decides the OUTCOME, not
+the draw; the first draft skipped the draw and the pin caught it).  A
+successful glare sets `M_ATTK_HIT` + `done`.  ONE `mhitm-ad` row
+CLOSED (the `do_stone_u` row); NO rows opened: ledger **1732 -> 1731
+rows / 416 tokens stand** (5 `mhitm-ad` rows remain: sgld / drin /
+dgst / sedu / ssex).  12 new pins; FOUR mutation gates run, ALL
+caught (the step gate's FIRST run SURVIVED -- a new step pin was
+added and the mutation re-run).  Suite **4894 passed, 64 skipped**;
+mypy / flake8 / black clean.
 
 **Waves 203-242 are DONE** -- their status + lesson blocks were
 archived to `done/HANDOFF-status-*.md` / `done/HANDOFF-lessons-*.md`
@@ -142,42 +147,46 @@ arms, the item-destruction and disintegration waves, the `mspeed` /
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 243 (the dren arm / mhitm_ad_dren) lessons**
+**Wave 244 (the stoning arm / do_stone_u / the Stoned state) lessons**
 
-- **The dren gate roll is SPENT ONLY when the attacker is NOT
-  negated** (C 2437's `!negated && !rn2(4)` -- C evaluates left to
-  right and short-circuits, UNLIKE the slim arm's always-spent gate):
-  the negated-attacker pin budgets an EMPTY `SeqRng` (the negation
-  `rn2(10)` is the only draw; the `rn2(4)` is never drawn) and the
-  mutation check (spending the roll always) is caught by that pin.
-  Read the C arm's short-circuit order before budgeting the draws --
-  the two arms (slim 3579 / dren 2437) have OPPOSITE gate-roll
-  semantics.
-- **A `d(2, 2)` dice budget needs 1-BASED presets**: `conftest.SeqRng`
-  returns presets VERBATIM, so `SeqRng(9, 0, 0, 0)` feeds `_dice(rng,
-  2, 2)` two presets of 0 -> the sum is 0, not 2.  Write `SeqRng(9, 0,
-  1, 1)` (the two die presets are 1..2).  The house rule "a 1-based
-  caller is fed the 1-based value" applies to EVERY dice roll, not
-  just `rnd(n)`.
-- **`xdrainenergym`'s gate is the DEFENDER's attack table, not the
-  attacker's** (C 1464-1465: `attacktype(mon->data, AT_MAGC) ||
-  attacktype(mon->data, AT_BREA)` -- the monster being drained must
-  carry a magic or breath attack): the fixture is a kobold shaman (an
-  AT_MAGC defender), and the non-magic pin (an orc) proves the gate.
-  The port's `attacktype` is `core.mondata.attacktype` (the row's
-  mattk scan).
-- **The drain limit is `mspec_used < 20`** (C 1463): a defender at the
-  limit is NOT drained again (the `d(2, 2)` draw is not spent) -- the
-  limit pin budgets `SeqRng(9, 0)` (the negation, the gate) and the
-  mutation check (limit 99) is caught.
-- **The damage zeroing (C 2440) is UNCONDITIONAL**: it runs even when
-  the drain fails, the defender is non-magic, the attacker is negated
-  or the drain limit is hit -- all 6 pins assert `mhm.damage == 0` and
-  the mutation check (dropping the zeroing) is caught by ALL of them.
+- **C's `||` evaluates BOTH sides' draws in order -- the left draw is
+  spent even when the right disjunct would decide the outcome** (C
+  4245's `!rn2(10) || flags.moonphase == NEW_MOON`: the rn2(10) is
+  drawn FIRST even on a new moon; the new moon decides the OUTCOME,
+  not the draw).  The first draft skipped the draw on a new moon and
+  the new-moon pin (which budgets the glare roll and MISSES it) caught
+  it.  Read a C `a || b` as "draw a, then decide" -- never as a
+  short-circuit that skips a draw the pin's draw stream expects.
+- **A frozen dataclass intent can carry a payload in a MISNAMED
+  field**: the delayed-killer name rides `StatusEvent.message` (a str
+  where the flag is a bool) via `object.__setattr__` -- the applier
+  reads it back with `isinstance(e.message, str)`.  The carrier is
+  DOCUMENTED at both sites (the producer + the router); a future wave
+  that adds a real payload field to `StatusEvent` must re-check both.
+- **A mutation that SURVIVES the first run is a pin gap, not a pass**
+  (the step's `is_stoned` gate: no pin read the gate, so neutering it
+  changed nothing; the new `test_step_stoned_hero_takes_no_action`
+  pin caught the re-run).  Run the mutation, and when it survives ADD
+  the pin before moving on.
+- **The petrification ladder is keyed by `5 - Stoned`** (C 144's
+  `SIZE(stoned_texts) - i`): the FIRST stoned turn (i == 5) speaks
+  "You are slowing down.", the LAST (i == 1) "You are a statue.";
+  the case switch reads the SAME `i` (case 3 = the `nomul(-3)`
+  occupation turn).  The expiry death is the counter hitting 0 AFTER
+  the dialogue (C's nh_timeout loop runs stoned_dialogue every turn
+  while Stoned & TIMEOUT, then the 671-685 expiry arm kills).
+- **`Monster` field additions must be registered in
+  `tests/test_monster_shape.py`'s frozen lists IN THE SAME WAVE**
+  (`SHARED_FIELDS` for the shared fields) -- the shape pin fails the
+  suite otherwise (this wave: `stoned` / `stoned_killer`).
+- **The port has no `Mgender` field and no deaf state**: `do_stone_u`
+  reads `Monster.female` (the name only rides the death record) and
+  the !Deaf gates around the cough / hiss lines are inert (the
+  curs-arm reduction, Wave 240) -- no ledger rows opened.
 
-**The Wave 242 lesson block is archived to
-`done/HANDOFF-242.md`** (Wave 243's compaction: the wave is DONE and
-verified -- read CHANGES.md).
+**The Wave 243 lesson block is archived to `done/HANDOFF-243.md`**
+(Wave 244's compaction: the wave is DONE and verified -- read
+CHANGES.md).
 
 **The Wave 241 lesson block is archived to
 `done/HANDOFF-241.md`** (Wave 242's compaction: the wave is DONE
@@ -267,8 +276,10 @@ the per-wave detail).
   (`random.Random`): new code that can run on the demo map draws
   duck-typed through `randint(0, n - 1)` (`core.detect._rnl`,
   `core.throw._rnd`, `core.kick._rnl` precedent).
-- **An empty grep result is a fact; never re-issue the same query.**
-  There is no `is_hero()` function -- the hero is a `Monster` with the
+- **An empty grep result is a fact; re-issuing the same query with
+  CHANGED parameters (`after`, `max_matches`, path variants) is still
+  re-issuing** (Wave 244's post-mortem: two sessions burned their whole
+  tool budget in this loop).  There is no `is_hero()` function -- the hero is a `Monster` with the
   `is_hero` FIELD; the hp fields are `hp` / `max_hp`, the meal counter
   is `meating`.
 - **Docs are not evidence -- grep the tree.**  A dead round's docs are
@@ -567,22 +578,35 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **THE SUITE IS GREEN** -- Wave 243 landed the `dren` arm and ran
-   the whole suite + its mutation checks: **4882 passed, 64
-   skipped**; mypy / flake8 / black clean; the ledger pin is
-   **1732 rows / 416 tokens**.
+0. **THE SUITE IS GREEN** -- Wave 244 landed the stoning arm's mhitu
+   half + `do_stone_u` + the Stoned state and ran the whole suite +
+   its mutation checks: **4894 passed, 64 skipped**; mypy / flake8 /
+   black clean; the ledger pin is **1731 rows / 416 tokens**.
    Call `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 243's block is the latest), and the queue in §3.
+   lessons (Wave 244's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half; the
    `roles` sweep, the `justpicked` state, the movement multiplier,
    the crystal-ball parity wave, the hero-invisibility state (Wave
    232), the hero-position memory (Wave 233), the mhitm elemental
    trio (Wave 238), the mhitm slow / tlpt pair + the "avoids harm."
    message (Wave 239), the curs arm (Wave 240), the poly arm /
-   mon_poly (Wave 241), the slim arm (Wave 242) and the dren arm
-   (Wave 243) are DONE.
-2. **The wave to do (pick one, cheapest first):**
+   mon_poly (Wave 241), the slim arm (Wave 242), the dren arm
+   (Wave 243) and the stoning arm's mhitu half + `do_stone_u` + the
+   Stoned state (Wave 244) are DONE.
+2. **THE WAVE TO DO IS PICKED: WAVE 245 = the next `mhitm-ad` arm.**
+   Wave 244 landed `do_stone_u` + the mhitu half of `_ad_ston` + the
+   Stoned state (see §2).  The remaining `mhitm-ad` rows (5): sgld /
+   drin / dgst / sedu / ssex.  The cheapest next candidate is
+   **`_ad_drin`** (uhitm.c 3167-3303, eat_brains -- the mind-flayer
+   life drain; read C's arm + the port's `apply_damage` /
+   `DrainLifeEvent` shapes first; the `_adtyping` test-driver idiom in
+   tests/test_adarms.py is the template, with the Wave-243/244
+   draw-budget lessons).  The others (sgld 2789-2855 / dgst
+   4491-4567 / sedu 4622-4748 / ssex 4750-4779) are bigger (the steal
+   machinery / the digestion arms).  Alternatives (only if 245 hits a
+   wall): (a)/(b)/(c)/(d) below.
+2b. **The wave to do (pick one, cheapest first):**
    - **(a) the rest of `hero-weapon`** (Wave 236 landed the melee /
      bare-hand damage pipeline; 28 rows stand): the `hero-weapon`
      sub-arm rows inside the ported functions (the Healer bonus, the
@@ -592,22 +616,20 @@ in the signature).
      (1094-1116), `hitum_cleave` (650-731), `passive` (5864-6120) /
      `passive_obj` (6126-6195), `damageum` (4834-4884) / `explum`
      (4890-4928), `theft_petrifies` / `mhitm_really_poison`.
-   - **(b) the 6 remaining deferred `mhitm-ad` arms** (Wave 237
+   - **(b) the 5 remaining deferred `mhitm-ad` arms** (Wave 237
      landed 25 of 40, Wave 238 the fire / cold / elec trio, Wave
      239 slow / tlpt, Wave 240 curs, Wave 241 poly, Wave 242 slim,
-     Wave 243 dren; the rows stand in `core/uhitm.py`): sgld /
-     drin / do_stone_u / dgst / sedu / ssex.  The cheapest next
-     candidate: `do_stone_u` (C 3923-3942 -- a short hero-half
-     arm; NOTE it is a UARM (the hero is stoned), so it may belong
-     with the `hero-weapon` queue rather than adarms -- check the
-     C dispatch before starting); `_ad_drin` (3167-3303, eat_brains)
-     and `_ad_dgst` / `_ad_sedu` / `_ad_ssex` are bigger.  The
-     `_adtyping` test-driver idiom (tests/test_adarms.py) is the
-     template -- remember the ALWAYS-spent negation roll, the
-     SHORT-CIRCUIT gate roll (dren 2437: spent only when not
-     negated -- Wave 243's lesson), the 1-based dice presets (Wave
-     243's lesson), the newcham HP-roll budget (read the FORM row's
-     mlevel -- Wave 242's lesson) and §4's Wave 243 block.
+     Wave 243 dren, Wave 244 the stoning arm's mhitu half +
+     `do_stone_u`; the rows stand in `core/uhitm.py`): sgld / drin /
+     dgst / sedu / ssex.  The cheapest next candidate is `_ad_drin`
+     (3167-3303, eat_brains); `_ad_dgst` / `_ad_sedu` / `_ad_ssex` /
+     `_ad_sgld` are bigger.  The `_adtyping` test-driver idiom
+     (tests/test_adarms.py) is the template -- remember the
+     ALWAYS-spent negation roll, the SHORT-CIRCUIT gate roll (dren
+     2437: spent only when not negated -- Wave 243's lesson), the
+     1-based dice presets (Wave 243's lesson), the C `||` draw order
+     (Wave 244's lesson), the newcham HP-roll budget (read the FORM
+     row's mlevel -- Wave 242's lesson) and §4's Wave 244 block.
    - **(c) the getpos / botl / u_init follow-ups** (items 4-6).
    - **(d) the `hero-disguise` state** (C's `u.uundetected` /
      `is_obj_mappear` / `Displaced`): it is now the token behind the

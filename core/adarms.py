@@ -81,7 +81,7 @@ from .events import (
     MonsterStoneEvent,
     StatusEvent,
 )
-from .hacklib import is_asleep
+from .hacklib import is_asleep, is_blind, is_hallucinating
 from .makemon import STRAT_WAITFORU  # noqa: E402
 from .mondata import (
     PM_CLAY_GOLEM,
@@ -981,9 +981,53 @@ def _ad_ston(
     rng,
     events: List[Event],
 ) -> Generator[List[Event], List[Event], None]:
-    """C: mhitm_ad_ston (4202-4262), the mhitm half: do_stone_mon -- a
-    non-stone-resistant defender turns to stone (MonsterStoneEvent) and
-    dies; the attack is resolved (done)."""
+    """C: mhitm_ad_ston (4202-4262).  The mhitu half (``mdef.is_hero``,
+    4212-4253): the hit line, the 1/3 hiss ladder (the cancelled-attacker
+    cough / the hallucination kiss / the "hissing!" / "seems to grimace."
+    lines) and the ``!rn2(10) || moonphase == NEW_MOON`` glare roll that
+    runs ``do_stone_u`` (uhitm.c 3923-3942 -- the port's, Wave 244); a
+    successful glare sets ``M_ATTK_HIT`` + ``done``.  The mhitm half:
+    do_stone_mon -- a non-stone-resistant defender turns to stone
+    (MonsterStoneEvent) and dies; the attack is resolved (done)."""
+    if mdef.is_hero:
+        from .mhitu import hitmsg  # local import: mhitu imports us
+
+        events.append(hitmsg(magr, mattk))  # C 4214
+        if _rn2(rng, 3) == 0:  # C 4215: the !rn2(3) hiss roll
+            if magr.mcan:  # C 4216-4218: the cancelled-attacker cough
+                events.append(
+                    MessageEvent(f"a cough from {_mon_nam(magr)}!")
+                )  # C 4217-4218 (the !Deaf gate: no deaf state)
+            else:
+                if is_hallucinating(world.hero) and not is_blind(world.hero):
+                    # C 4220-4224: the hallucination kiss (the
+                    # se_cockatrice_hiss soundeffect is the display
+                    # no-op; You_hear handles Deaf)
+                    events.append(MessageEvent("hissing."))
+                    events.append(
+                        MessageEvent(
+                            f"{_monnam(magr)} appears to be blowing you a kiss..."
+                        )
+                    )
+                else:
+                    events.append(
+                        MessageEvent(f"{_s_suffix(magr.name)} hissing!")
+                    )  # C 4225-4226 (the !Deaf gate: no deaf state)
+                # C 4245-4250: the glare roll -- C's `||` evaluates
+                # the rn2(10) draw FIRST even on a new moon (the new
+                # moon only decides the OUTCOME, not the draw);
+                # a cancelled attacker never reaches here
+                if _rn2(rng, 10) == 0 or world.moonphase == 0:
+                    from .uhitm import do_stone_u  # local import
+
+                    if do_stone_u(world, magr, events, rng):
+                        from .mhitu import M_ATTK_HIT  # local import
+
+                        mhm.hitflags = M_ATTK_HIT  # C 4247
+                        mhm.done = True
+                        yield from _apply_now(events)
+                        return
+        return
     if magr.mcan:
         return
     pd = mdef.mdata

@@ -119,13 +119,12 @@ SKIP: uhitm.c 2147-2165 -- needs hero-weapon -- theft_petrifies' theft-petrifyin
   Wave 240 the curse arm curs; Wave 241 the polymorph arm poly (with
   mon_poly, mhitm.c 1121-1207); Wave 242 the slime arm slim; Wave 243
   the energy-drain arm dren (with xdrainenergym, mhitm.c 1459-1470).
+  Wave 244 landed do_stone_u (3923-3942, below) and closed its row.
   The rows below are the arms that stay deferred -- sgld / drin /
-  do_stone_u / dgst / sedu / ssex.  The pinned test is
-  tests/test_adarms.py.)
+  dgst / sedu / ssex.  The pinned test is tests/test_adarms.py.)
 SKIP: uhitm.c 2789-2855 -- needs mhitm-ad -- mhitm_ad_sgld's gold-stealing attack (the stealgold path, steal.c)
 SKIP: uhitm.c 3103-3119 -- needs hero-weapon -- mhitm_really_poison's poisoned-weapon application (paired with hmon_hitmon_poison)
 SKIP: uhitm.c 3167-3303 -- needs mhitm-ad -- mhitm_ad_drin's life-force drain attack
-SKIP: uhitm.c 3923-3942 -- needs mhitm-ad -- do_stone_u's hero stoneing (the medusa / gorgon glare)
 SKIP: uhitm.c 4491-4567 -- needs mhitm-ad -- mhitm_ad_dgst' digestion attack
 SKIP: uhitm.c 4622-4748 -- needs mhitm-ad -- mhitm_ad_sedu' seduction attack
 SKIP: uhitm.c 4750-4779 -- needs mhitm-ad -- mhitm_ad_ssex' sex-change attack
@@ -176,19 +175,28 @@ from .mondata import (
     hates_silver,
     is_whirly,
     noncorporeal,
+    poly_when_stoned,
     thick_skinned,
+    type_is_pname,
 )
 from .monmove import monflee
 from .monst import (
     Attack,
+    FEMALE,
+    G_UNIQ,
+    MONS,
+    NEUTRAL,
     PerMonst,
     PM_NAMES,
+    PM_STONE_GOLEM,
     S_BLOB,
     S_EYE,
     S_FUNGUS,
+    monname,
 )
+from .hacklib import is_stoned
 from .objects import OBJECTS, Material, ObjClass
-from .objnam import cxname
+from .objnam import cxname, the
 from .rules import current_ability, run_effects
 from .types import DamageType, Monster, World, you
 from .vision import can_see
@@ -219,6 +227,67 @@ from .weapon import (
 )
 from .role import role_if
 from .worn import is_shield, which_armor
+
+# ------------------------------------------------------------
+# do_stone_u (C: uhitm.c 3923-3942) -- the hero's petrification
+# ------------------------------------------------------------
+
+
+def _mgender(m: Monster):
+    """C: Mgender(m) -- the monster's gender bit; the port reads the
+    ``Monster.female`` flag (the name only rides the death record)."""
+    return FEMALE if m.female else NEUTRAL
+
+
+def do_stone_u(world: World, mtmp: Monster, events: List[Event], rng=None) -> bool:
+    """C: do_stone_u (3923-3942) -- the medusa / gorgon glare lands:
+    unless the hero is already Stoned, stone-resistant, or polymorphed
+    into a poly_when_stoned form that becomes a stone golem, start the
+    5-turn petrification (make_stoned, potion.c 222-240 -- the state
+    and the delayed-killer bookkeeping ride the ``StatusEvent`` /
+    ``DeathEvent`` appliers in core.rules).  Returns C's 1/0.
+
+    C's gate reads ``gy.youmonst.data``; the port reads ``hero.mdata``
+    (the same row).  C's ``Mgender(mtmp)`` reads the attacker's gender
+    bit; the port's ``Monster.female`` is the stand-in (the name only
+    rides the death record)."""
+    from .polymorph import polymon
+    from .props import Prop, has_property
+    from .rules import is_polymorphed
+
+    hero = world.hero
+    # C 3926: !Stoned && !Stone_resistance
+    if is_stoned(hero) or has_property(world, hero, Prop.STONE_RES):
+        return False
+    pd = hero.mdata
+    # C 3927-3928: a poly_when_stoned form CONVERTS to a stone golem
+    # instead of petrifying (the port's polymon; the human row never
+    # carries the bit, so is_polymorphed guards the read)
+    if (
+        pd is not None
+        and is_polymorphed(hero)
+        and poly_when_stoned(pd, world.mon_state)
+    ):
+        golem = MONS[PM_STONE_GOLEM]
+        assert golem is not None
+        events += polymon(world, hero.id, golem, rng)
+        return False
+    mdat = mtmp.mdata
+    assert mdat is not None
+    # C 3929-3936: the killer name + the G_UNIQ article / format pair
+    kname = monname(mdat, _mgender(mtmp))
+    if mdat.geno & G_UNIQ and not type_is_pname(mdat):
+        kname = the(kname)
+    # C 3937: make_stoned(5L, (char *)0, kformat, kname) -- the msg
+    # argument is 0 (the flip is silent); the kname rides as the
+    # delayed killer the expiry death reads back
+    # the killer name rides the intent's ``message`` field (a str
+    # where the flag is a bool -- apply_stoned's documented carrier)
+    intent = StatusEvent(hero.id, "stone", 5)
+    object.__setattr__(intent, "message", kname)  # type: ignore[attr-defined]
+    events.append(intent)
+    return True
+
 
 # ------------------------------------------------------------
 # C's attack-mode constants (hack.h 556-560)

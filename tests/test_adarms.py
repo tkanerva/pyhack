@@ -11,7 +11,11 @@ are not pinned here -- their ledger rows stay open in
 (``_ad_slim``, uhitm.c 3525-3600's mhitm half over the newcham
 machinery); Wave 243 the energy-drain arm (``_ad_dren`` +
 ``xdrainenergym``, uhitm.c 2417-2442's mhitm half over
-mhitm.c 1459-1470).  Wave 238 added the elemental trio
+mhitm.c 1459-1470); Wave 244 the stoning arm's mhitu half
+(``_ad_ston``'s ``mdef.is_hero`` branch over ``do_stone_u``,
+uhitm.c 3923-3942 / 4202-4262) and the Stoned state itself
+(``Monster.stoned`` + ``rules.apply_stoned`` / ``_tick_stoned``).
+Wave 238 added the elemental trio
 (fire / cold / elec) with ``mondata.on_fire`` and
 ``monmove.golemeffects``; Wave 239 the slow / tlpt pair and
 ``mgc_atk_negated``'s ``verbosely`` "avoids harm." message; Wave 240
@@ -30,6 +34,31 @@ from core.adarms import HitmonData, mhitm_adtyping
 from core.events import DamageEvent, ErodeArmorEvent, MessageEvent
 from core.monst import AD_BLND, AD_PHYS, AT_TUCH, Attack
 from core.types import Monster
+
+
+def _hero_mon(pos=(8, 4), **kw) -> Monster:
+    """A hero-shaped ``Monster`` for the AD_STON mhitu pins (the
+    ``mdef.is_hero`` branch needs the hero flag, a type row and the
+    You extra)."""
+    hero = make_hero(pos=pos, name="Hero")
+    for key, value in kw.items():
+        setattr(hero, key, value)
+    return hero
+
+
+def _adtyping_hero(w, magr, mattk, hero, damage, rng):
+    """The ``_adtyping`` driver with a hero defender (the mhitu half)."""
+    from core import rules
+
+    mhm = HitmonData(damage=damage)
+    events: list = []
+
+    def gen():
+        yield from mhitm_adtyping(w, magr, mattk, hero, mhm, rng, events)
+
+    _result, applied = rules.run_effects(w, gen(), rng)
+    applied += rules.process_events(w, events, rng)
+    return mhm, applied
 
 
 def _row(kind: str):
@@ -399,6 +428,168 @@ def test_ad_ston_stone_resistant_takes_no_damage():
     assert vic.alive
     assert mhm.damage == 0
     assert not any("turns to stone" in m for m in _msgs(events))
+
+
+# ------------------------------------------------------------
+# AD_STON mhitu half -- the cockatrice glare (Wave 244:
+# mhitm_ad_ston 4212-4253 over do_stone_u, uhitm.c 3923-3942)
+# ------------------------------------------------------------
+
+
+def _ston_world(moonphase=1, **hero_kw):
+    """A world with a cockatrice attacker at (7, 4) and a hero at
+    (8, 4) (moonphase defaults to NOT-new so the glare roll is the
+    only stone gate)."""
+    w = _world(
+        monsters=[_mon("cockatrice", pos=(7, 4), hp=30, max_hp=30)],
+        hero=_hero_mon(**hero_kw),
+    )
+    w.moonphase = moonphase
+    return w
+
+
+def test_ad_ston_mhitu_hiss_ladder_and_glare_stones():
+    """C 4214-4250: the hit line, the 1/3 hiss roll, the "hissing!"
+    line and the glare roll -- a rolled 1/10 glare starts the 5-turn
+    Stoned state with the cockatrice as the delayed killer, and the
+    arm sets M_ATTK_HIT + done.  Draws: the hiss roll (0 = in), the
+    glare roll (0 = stone)."""
+    w = _ston_world()
+    att = w.actors["cockatrice_0"]
+    hero = w.hero
+    _sight(w)
+    from core.monst import AD_STON
+
+    mhm, events = _adtyping_hero(
+        w, att, Attack(AT_TUCH, AD_STON, 0, 0), hero, 0, SeqRng(0, 0)
+    )
+    msgs = _msgs(events)
+    assert "Cockatrice touches you!" in msgs  # C 4214's hitmsg
+    assert "Cockatrice's hissing!" in msgs  # C 4226 (s_suffix)
+    assert hero.stoned == 5
+    assert hero.stoned_killer == "cockatrice"
+    assert mhm.hitflags & mhitm.M_ATTK_HIT
+    assert mhm.done
+
+
+def test_ad_ston_mhitu_hiss_roll_missed_is_silent():
+    """C 4215: the !rn2(3) roll OUTSIDE the third -- no line, no
+    glare roll (the draw stream carries ONLY the hiss roll), no
+    Stoned state."""
+    w = _ston_world()
+    att = w.actors["cockatrice_0"]
+    hero = w.hero
+    _sight(w)
+    from core.monst import AD_STON
+
+    mhm, events = _adtyping_hero(
+        w, att, Attack(AT_TUCH, AD_STON, 0, 0), hero, 0, SeqRng(1)
+    )
+    msgs = _msgs(events)
+    assert "Cockatrice touches you!" in msgs
+    assert not any("hiss" in m for m in msgs)
+    assert hero.stoned == 0
+    assert not mhm.done
+
+
+def test_ad_ston_mhitu_glare_roll_missed_does_not_stone():
+    """C 4245: the hiss ladder ran but the glare roll (rn2(10)) is
+    NOT 0 -- no Stoned state, no done."""
+    w = _ston_world()
+    att = w.actors["cockatrice_0"]
+    hero = w.hero
+    _sight(w)
+    from core.monst import AD_STON
+
+    mhm, events = _adtyping_hero(
+        w, att, Attack(AT_TUCH, AD_STON, 0, 0), hero, 0, SeqRng(0, 5)
+    )
+    msgs = _msgs(events)
+    assert "Cockatrice's hissing!" in msgs
+    assert hero.stoned == 0
+    assert not mhm.done
+
+
+def test_ad_ston_mhitu_new_moon_stones_without_glare_roll():
+    """C 4245: ``!rn2(10) || flags.moonphase == NEW_MOON`` -- C's
+    `||` evaluates the rn2(10) draw FIRST even on a new moon (the
+    new moon decides the OUTCOME, not the draw), so the glare roll
+    IS spent; a missed roll still stones on a new moon."""
+    w = _ston_world(moonphase=0)
+    att = w.actors["cockatrice_0"]
+    hero = w.hero
+    _sight(w)
+    from core.monst import AD_STON
+
+    mhm, events = _adtyping_hero(
+        w, att, Attack(AT_TUCH, AD_STON, 0, 0), hero, 0, SeqRng(0, 5)
+    )
+    assert hero.stoned == 5
+    assert mhm.done
+
+
+def test_ad_ston_mhitu_cancelled_attacker_coughs():
+    """C 4216-4218: a cancelled attacker (magr->mcan) speaks "a cough
+    from <mon>!" instead -- and never reaches the glare roll (the
+    draw stream carries ONLY the hiss roll)."""
+    w = _ston_world()
+    att = w.actors["cockatrice_0"]
+    att.mcan = 1
+    hero = w.hero
+    _sight(w)
+    from core.monst import AD_STON
+
+    mhm, events = _adtyping_hero(
+        w, att, Attack(AT_TUCH, AD_STON, 0, 0), hero, 0, SeqRng(0)
+    )
+    msgs = _msgs(events)
+    assert "a cough from it!" in msgs  # C 4218 (mon_nam(magr))
+    assert not any("hiss" in m for m in msgs)
+    assert hero.stoned == 0
+    assert not mhm.done
+
+
+def test_ad_ston_mhitu_hallucination_kiss_line():
+    """C 4220-4224: a hallucinating (and seeing) hero gets the
+    "hissing." + "blowing you a kiss" pair instead of the plain
+    hiss line; the glare still rolls (the SeqRng's 5 misses it)."""
+    w = _ston_world(hallucinating=3)
+    att = w.actors["cockatrice_0"]
+    hero = w.hero
+    _sight(w)
+    from core.monst import AD_STON
+
+    mhm, events = _adtyping_hero(
+        w, att, Attack(AT_TUCH, AD_STON, 0, 0), hero, 0, SeqRng(0, 5)
+    )
+    msgs = _msgs(events)
+    assert "hissing." in msgs
+    assert "the Cockatrice appears to be blowing you a kiss..." in msgs
+    assert not any("hissing!" in m for m in msgs)
+    assert hero.stoned == 0
+
+
+def test_ad_ston_mhitu_stone_resistant_hero_is_not_stoned():
+    """C 3926: do_stone_u's ``!Stone_resistance`` gate -- a
+    stone-resistant hero hears the hiss but is NEVER stoned (the
+    glare roll is spent and returns False)."""
+    from core.props import Prop
+    from core.types import you
+
+    w = _ston_world()
+    att = w.actors["cockatrice_0"]
+    hero = w.hero
+    you(hero).intrinsics.add(Prop.STONE_RES)
+    _sight(w)
+    from core.monst import AD_STON
+
+    mhm, events = _adtyping_hero(
+        w, att, Attack(AT_TUCH, AD_STON, 0, 0), hero, 0, SeqRng(0, 0)
+    )
+    msgs = _msgs(events)
+    assert "Cockatrice's hissing!" in msgs
+    assert hero.stoned == 0
+    assert not mhm.done
 
 
 # ------------------------------------------------------------

@@ -276,6 +276,13 @@ def is_stunned(m: Monster) -> bool:
     return m.stunned > 0
 
 
+def is_stoned(m: Monster) -> bool:
+    """True while the actor is petrifying (C: Stoned -- the timeout
+    make_stoned, potion.c 222-240, sets; a stoned hero takes no action
+    and dies when the counter runs out, timeout.c 671-685)."""
+    return m.stoned > 0
+
+
 def is_poisoned(m: Monster) -> bool:
     """True while the actor is poisoned (C: poisoned())."""
     return m.poisoned > 0

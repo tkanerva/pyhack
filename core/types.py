@@ -1931,6 +1931,21 @@ class Monster:
     # monster side (mstun) does not exist yet -- the subset's
     # monsters are never stunned.
     stunned: int = 0
+    # C: Stoned -- the hero's petrification timeout (make_stoned,
+    # potion.c 222-240).  A stoned hero cannot act (C's nomul(-3)
+    # occupation from stoned_dialogue case 3, timeout.c 163-171; the
+    # port reads it through the step's was_asleep gate like stunned) and
+    # when the counter runs out the nh_timeout loop kills (timeout.c
+    # 671-685 -- the delayed killer's name, else petrification).  The
+    # live writer is core.rules.apply_stoned (the AD_STON mhitu arm's
+    # do_stone_u); the per-turn upkeep (the stoned_dialogue ladder,
+    # the exercise(A_DEX) abuse and the expiry death) is tick_actor.
+    stoned: int = 0
+    # C: the delayed_killer(STONED) record (potion.c 239) -- the killer
+    # name the expiry death (rules._tick_stoned, timeout.c 671-685)
+    # reads back; C stores the killer FORMAT + name pair, the port the
+    # rendered name only (the death record's stand-in)
+    stoned_killer: str = ""
     # C: mtmp->mflee / mtmp->mfleetim (monst.h 112-113): the flee flag
     # and its turn counter -- 0 fleetime is C's UNTIMED flee (the
     # scroll of scare monster's monflee(mtmp, 0, FALSE, FALSE); an

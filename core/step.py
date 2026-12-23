@@ -62,6 +62,7 @@ from .hacklib import (
     is_fainted,
     is_stuck,
     is_stunned,
+    is_stoned,
 )
 from .hunger import eat_food, tick_hunger
 from .kick import dokick
@@ -164,7 +165,12 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
     # which also suspends the autosearch hook below, C allmain.c 343).
     # The movement multiplier itself (C's ``gm.multi == 0`` action gate,
     # allmain.c 533-537) is read AFTER the per-turn countdown below.
-    was_asleep = is_asleep(hero) or is_fainted(hero) or is_stunned(hero)
+    # (the petrifying hero is the same gate: C's stoned_dialogue case 3
+    # nomul(-3) occupation, timeout.c 163-171 -- a stoned hero cannot
+    # act either)
+    was_asleep = (
+        is_asleep(hero) or is_fainted(hero) or is_stunned(hero) or is_stoned(hero)
+    )
     events: List[Event] = []
 
     # --- player turn ---

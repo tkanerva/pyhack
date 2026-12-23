@@ -321,6 +321,102 @@ def test_tick_actor_blindness_and_hallucination_decrement():
 
 
 # ------------------------------------------------------------
+# the Stoned state (Wave 244: C stoned_dialogue, timeout.c 128-185,
+# + the expiry arm 671-685; the applier is rules.apply_stoned,
+# potion.c 222-240)
+# ------------------------------------------------------------
+
+
+def test_tick_actor_stoned_dialogue_ladder_and_nomul():
+    """C 128-185: every stoned turn speaks its petrification line
+    (the ``stoned_texts`` ladder, index ``5 - Stoned``) and case 3
+    occupies the hero with ``nomul(-3)`` + the reason + the nomovemsg;
+    the counter runs down once per turn."""
+    w = make_world()
+    w.hero.stoned = 5
+    ev = tick_actor(w, "player", SeqRng(0, 0, 0, 0, 0))
+    assert w.hero.stoned == 4
+    msgs = [e.text for e in ev if isinstance(e, MessageEvent)]
+    assert "You are slowing down." in msgs
+    # C 150-154: case 5 cancels a positive multi (none here)
+    assert w.multi == 0
+    # turn 2 (i == 4): the stiffening line
+    tick_actor(w, "player", SeqRng(0))
+    assert w.hero.stoned == 3
+    # turn 3 (i == 3): the limbs line + the nomul(-3) occupation
+    ev = tick_actor(w, "player", SeqRng(0))
+    msgs = [e.text for e in ev if isinstance(e, MessageEvent)]
+    assert "Your limbs have turned to stone." in msgs
+    assert w.multi == -3
+    assert w.multi_reason == "getting stoned"
+    assert w.nomovemsg == "You can move again."
+    assert w.hero.stoned == 2
+
+
+def test_tick_actor_stoned_expiry_kills_with_the_delayed_killer():
+    """C 671-685: when the Stoned counter runs out the hero DIES --
+    the delayed killer's name (make_stoned's bookkeeping, potion.c
+    239) when there is one, else "killed by petrification"."""
+    w = make_world()
+    w.hero.stoned = 1
+    w.hero.stoned_killer = "Medusa"
+    ev = tick_actor(w, "player", SeqRng(0))
+    assert not w.hero.alive
+    deaths = [e for e in ev if isinstance(e, DeathEvent)]
+    assert len(deaths) == 1
+    assert deaths[0].by == "Medusa"
+    assert any("You are a statue." in e.text for e in ev if isinstance(e, MessageEvent))
+
+
+def test_tick_actor_stoned_expiry_without_a_killer_is_petrification():
+    """C 680: no delayed killer -> "killed by petrification"."""
+    w = make_world()
+    w.hero.stoned = 1
+    ev = tick_actor(w, "player", SeqRng(0))
+    assert not w.hero.alive
+    deaths = [e for e in ev if isinstance(e, DeathEvent)]
+    assert deaths[0].by == "killed by petrification"
+
+
+def test_step_stoned_hero_takes_no_action():
+    """The step gate: a petrifying hero is immobile (C's stoned_
+    dialogue case 3 nomul(-3) occupation, timeout.c 163-171 -- the
+    port reads it through the was_asleep gate like sleep / faint /
+    stun)."""
+    from core import MoveCommand, step
+
+    w = make_world()
+    w.hero.stoned = 5
+    # the move command is IGNORED: the hero stays put while the
+    # petrification counter ticks down
+    step(w, MoveCommand(1, 0), SeqRng(0))
+    assert w.hero.pos == (6, 4)
+    assert w.hero.stoned == 4
+
+
+def test_apply_stoned_sets_the_state_and_the_killer_record():
+    """C 222-240 (make_stoned): the counter is set (max of old and
+    the new duration), the killer name rides the death record, and
+    the flip is SILENT when the msg argument is 0 (do_stone_u's
+    live call -- C 3937 passes (char *)0)."""
+    from core.events import StatusEvent
+    from core.rules import apply_stoned
+
+    w = make_world()
+    ev = apply_stoned(w, "player", 5, killer_name="Medusa")
+    assert w.hero.stoned == 5
+    assert w.hero.stoned_killer == "Medusa"
+    # C 3937 passes msg = 0: the flip is SILENT (the carrier str is
+    # the killer record, not a message -- no MessageEvent)
+    assert not any(isinstance(e, MessageEvent) for e in ev)
+    assert any(isinstance(e, StatusEvent) for e in ev)
+    # a refresh (old > 0) is silent too (C 231's XOR flip)
+    ev = apply_stoned(w, "player", 3, killer_name="Medusa")
+    assert w.hero.stoned == 5
+    assert not any(isinstance(e, MessageEvent) for e in ev)
+
+
+# ------------------------------------------------------------
 # regen_hp (C: allmain.c regen_hp -- the hero's per-turn healing)
 # ------------------------------------------------------------
 

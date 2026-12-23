@@ -5,6 +5,69 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 244: the stoning arm's mhitu half + do_stone_u + the Stoned state
+
+**What landed** -- the cockatrice glare is now LIVE: a cockatrice
+hitting the hero can petrify him (the medusa / gorgon glare path).
+Three pieces:
+
+1. **The Stoned state** (`Monster.stoned` + `Monster.stoned_killer`,
+   `hacklib.is_stoned`, `rules.apply_stoned` -- C's `make_stoned`,
+   potion.c 222-240 -- and `rules._tick_stoned` -- C's
+   `stoned_dialogue`, timeout.c 128-185, + the expiry arm 671-685).
+   The per-turn upkeep speaks the petrification ladder ("You are
+   slowing down." / "Your limbs are stiffening." / "Your limbs have
+   turned to stone." / "You have turned to stone." / "You are a
+   statue.", index `5 - Stoned`, the limbs -> extremities
+   substitution for a limbless form), runs case 3's `nomul(-3)`
+   occupation ("getting stoned" / "You can move again."), draws
+   `exercise(A_DEX, FALSE)` once per stoned turn, and when the
+   counter runs out the hero DIES -- the delayed killer's name
+   (`stoned_killer`, C's `delayed_killer(STONED)` record) when there
+   is one, else "killed by petrification".  The step's `was_asleep`
+   gate reads `is_stoned` (a petrifying hero takes no action).  The
+   killer name rides the `StatusEvent` intent's `message` field (a
+   str where the flag is a bool -- the applier's documented carrier);
+   C's `pline(msg)` on the XOR flip prints C's `msg` ARGUMENT (C 3937
+   passes 0 -- the flip is silent), which the port's carrier does not
+   duplicate (documented divergence).
+2. **`do_stone_u`** (`core/uhitm.py`, uhitm.c 3923-3942): the gate
+   `!Stoned && !Stone_resistance && !(poly_when_stoned && polymon(PM_
+   STONE_GOLEM))`; the killer name is `pmname(mtmp->data,
+   Mgender(mtmp))` (the port reads `Monster.female` -- the name only
+   rides the death record), `the(...)`-wrapped + `KILLED_BY` for a
+   `G_UNIQ` non-pname; `make_stoned(5L, 0, kformat, kname)`.
+3. **The mhitu half of `_ad_ston`** (`core/adarms.py`, uhitm.c
+   4212-4253): the `hitmsg` line, the `!rn2(3)` hiss ladder (the
+   cancelled-attacker cough / the hallucination kiss / the
+   "<mon>'s hissing!" / "seems to grimace." lines -- the !Deaf gates
+   are inert, the port has no deaf state, the curs-arm reduction),
+   and the `!rn2(10) || moonphase == NEW_MOON` glare roll.  **C's
+   `||` evaluates the rn2(10) draw FIRST even on a new moon** (the
+   new moon decides the OUTCOME, not the draw) -- the first draft
+   skipped the draw and the new-moon pin caught it.  A successful
+   glare sets `M_ATTK_HIT` + `done` and the scratch batch flushes
+   before the return (the generator contract).
+
+ONE `mhitm-ad` row CLOSED (the `do_stone_u` row in `core/uhitm.py`);
+NO rows opened (the !Deaf gates are inert -- no deaf state; the new
+moon / glare arms are live): ledger **1732 -> 1731 rows / 416 tokens
+stand** (5 `mhitm-ad` rows remain: sgld / drin / dgst / sedu / ssex).
+
+**Tests** -- 12 new pins: 7 in `tests/test_adarms.py` (the hiss
+ladder + glare stones, the hiss-roll miss is silent, the glare-roll
+miss does not stone, the new moon stones with a MISSED glare roll --
+the draw IS spent, the cancelled attacker coughs, the hallucination
+kiss line, the stone-resistant hero is not stoned), 5 in
+`tests/test_rules.py` (the dialogue ladder + the case-3 nomul, the
+expiry death with the delayed killer, the expiry without a killer,
+the step gate, `apply_stoned`'s state + silent flip).  **Four
+mutation gates run, ALL caught** (the step's `is_stoned` gate -- the
+first run SURVIVED, a new step pin was added and the mutation re-run;
+the new-moon disjunct, the `done`/`M_ATTK_HIT` arm, the
+stone-resistance gate, the expiry death).  Whole suite **4894 passed,
+64 skipped**; mypy / flake8 / black clean.
+
 ## Wave 243: the energy-drain arm (AD_DREN / mhitm_ad_dren)
 
 **What landed** -- `core/adarms.py`: `_ad_dren` (uhitm.c 2417-2442,
