@@ -27,16 +27,23 @@ dcay / acid / dise / pest / famn / samu / heal / were / legs / ston /
 blnd / drst / drli / deth / ench.  Wave 238 added the elemental trio
 fire / cold / elec (uhitm.c 2520-2739's mhitm half) with their two
 helpers -- mondata.on_fire (1411-1445) and monmove.golemeffects
-(mon.c 5753-5780).  The arms that need machinery the port does not have
+(mon.c 5753-5780).  Wave 239 added the two status arms slow (3651-3687)
+and tlpt (2858-2955) plus ``mgc_atk_negated``'s ``verbosely`` third
+parameter ("avoids harm.", C 90-95): the five ported call sites that
+pass TRUE in C (plys 3466, drli 2496, fire 2589, cold 2666, elec 2724)
+now speak it.  The arms that need machinery the port does not have
 yet stay NAMED SKIPS (each a ``SKIP:`` ledger row in ``core/uhitm.py``):
 drin (eat_brains), dren (the energy system), slim (slime / newcham),
 poly (mon_poly), ssex / sedu / sitm (the steal machinery), curs (the
-night / clay-golem arms), tlpt / sgld (rloc + item extraction), dgst
-(the digestion arms), slow (mhitm_ad_slow, uhitm.c 3651-3687).
+night / clay-golem arms), sgld (item extraction), dgst (the digestion
+arms).
 
 Wave 238's two deferred disjuncts (inside the ported elemental arms):
 SKIP: uhitm.c 2613 — needs resistances — the ``defended(mdef, AD_FIRE)`` disjunct (the dragon-scales / artifact defends() machinery; the cold 2672 / elec 2730 arms are the same test)
 SKIP: uhitm.c 2616 — needs display — the ``shieldeff(mdef->mx, mdef->my)`` flash (the cold 2675 / elec 2733 arms are the same call)
+
+Wave 239's deferred disjunct (inside the ported slow arm):
+SKIP: uhitm.c 3659 — needs resistances — the ``defended(mdef, AD_SLOW)`` gate (the dragon-scales / artifact defends() machinery)
 """
 
 from __future__ import annotations
@@ -96,9 +103,11 @@ from .monst import (
     AD_RUST,
     AD_SAMU,
     AD_SLEE,
+    AD_SLOW,
     AD_STCK,
     AD_STON,
     AD_STUN,
+    AD_TLPT,
     AD_WRAP,
     AD_WERE,
     AT_CLAW,
@@ -107,7 +116,8 @@ from .monst import (
     Attack,
     S_FUNGUS,
 )
-from .types import DamageType, Monster, World
+from .monst_defs import MSLOW
+from .types import DamageType, Monster, World, you
 
 if TYPE_CHECKING:
     from .types import Item
@@ -181,19 +191,43 @@ def _waitforu_clear(mdef: Monster) -> None:
     mdef.mstrategy &= ~STRAT_WAITFORU
 
 
-def mgc_atk_negated(world: World, magr: Monster, mdef: Monster, rng) -> bool:
+def mgc_atk_negated(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    rng,
+    verbosely: bool = False,
+    events: Optional[List[Event]] = None,
+) -> bool:
     """C: mhitm_mgc_atk_negated (uhitm.c 74-99), the monster-vs-monster
     half: a cancelled attacker negates; else the target's magic_negation
     armour protection rolls ``rn2(10) >= 3 * armpro``.  The port's
     ``magic_negation`` (mhitu.py) reads the worn-slot a_can; monsters
     wear nothing in the subset, so armpro is 0 and C's roll never
-    negates -- the roll is still spent (C's draw order)."""
+    negates -- the roll is still spent (C's draw order).
+
+    ``verbosely`` is C's third parameter (Wave 239): a NEGATED attack
+    then speaks "avoids harm." (C 90-95) -- "You avoid harm." when the
+    defender is the hero, else the ``gv.vis && canseemon(mdef)`` line
+    (the port's ``can_see`` of the defender's square).  The message
+    lands in the caller's ``events`` scratch batch.  C's mcan arm
+    (83-84) returns BEFORE the message, so a cancelled attacker never
+    speaks it."""
     from .mhitu import magic_negation  # local import: mhitu imports us
 
     if not magr.is_hero and magr.mcan:
         return True  # C 83-84: a cancelled attacker negates (no draw)
     armpro = magic_negation(mdef)
-    return not (_rn2(rng, 10) >= 3 * armpro)  # C 86-87
+    negated = not (_rn2(rng, 10) >= 3 * armpro)  # C 86-87
+    if negated and verbosely and events is not None:
+        if mdef.is_hero:
+            events.append(MessageEvent("You avoid harm."))  # C 91-92
+        else:
+            from .vision import can_see  # local import
+
+            if can_see(world, mdef.pos):
+                events.append(MessageEvent(f"{_monnam(mdef)} avoids harm."))  # C 93-94
+    return negated
 
 
 # ------------------------------------------------------------
@@ -290,7 +324,7 @@ def _ad_plys(
     a mobile defender -- the "is frozen by" line + paralyze_monst (the
     port's frozen stand-in is the ``stuck`` counter)."""
     if not is_asleep(mdef) and not _rn2(rng, 3):
-        if not mgc_atk_negated(world, magr, mdef, rng):
+        if not mgc_atk_negated(world, magr, mdef, rng, True, events):
             from .vision import can_see  # local import
 
             if can_see(world, mdef.pos):
@@ -332,6 +366,82 @@ def _ad_slee(
                 StatusEvent(target=mdef.id, effect="sleep", duration=_rnd(rng, 10))
             )  # C: sleep_monst(mdef, rnd(10), -1)
             _waitforu_clear(mdef)
+
+
+def _ad_tlpt(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> None:
+    """C: mhitm_ad_tlpt (2858-2955), the mhitm half: a cancelled
+    attacker, a lethal blow or a teleport-restricted level says
+    nothing (C's short-circuit order); else a negated attack speaks the
+    helper's "avoids harm." and the arm's "is not affected."; else the
+    defender is teleported (rloc, no message) and the "suddenly
+    disappears!" line is spoken when it was in sight before and is not
+    after.  C's ``mhm->damage >= mdef->mhp`` tail (2948-2952) keeps the
+    teleport from being fatal."""
+    if magr.mcan or mhm.damage >= mdef.hp:
+        return  # C 2930-2931: no negation message
+    from .teleport import rloc, tele_restrict  # local import
+    from .vision import can_see  # local import
+
+    restricted, restr_events = tele_restrict(world, mdef)
+    if restricted:
+        events += restr_events  # C's tele_restrict "mysterious force" line
+        return
+    if mgc_atk_negated(world, magr, mdef, rng, True, events):  # C 2932
+        if can_see(world, mdef.pos):
+            events.append(
+                MessageEvent(f"{_monnam(mdef)} is not affected.")
+            )  # C 2933-2934
+        return
+    was_seen = can_see(world, mdef.pos)  # C 2937 (canspotmon)
+    name = _monnam(mdef)  # C 2941-2942: the name before the move
+    _waitforu_clear(mdef)  # C 2943
+    events += rloc(world, mdef, rng, msg=False)  # C 2944 (RLOC_NOMSG)
+    if was_seen and not can_see(world, mdef.pos) and mdef.id != you(world.hero).usteed:
+        events.append(MessageEvent(f"{name} suddenly disappears!"))  # C 2946-2947
+    if mhm.damage >= mdef.hp:  # C 2948-2952
+        if mdef.hp == 1:
+            mdef.hp += 1
+        mhm.damage = mdef.hp - 1
+
+
+def _ad_slow(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> None:
+    """C: mhitm_ad_slow (3651-3687), the mhitm half: a non-negated slow
+    attack drops the defender one speed step (mon_adjust_speed(-1)),
+    clears its STRAT_WAITFORU strategy bit and -- when the speed really
+    changed and the defender is in sight -- speaks the "slows down."
+    line.  C's ``defended(mdef, AD_SLOW)`` gate (3659) is the deferred
+    ``resistances`` machinery (the module docstring row); the negation
+    roll is spent BEFORE it (C's draw order).  The damage rides (C's
+    mhm is UNUSED)."""
+    negated = mgc_atk_negated(world, magr, mdef, rng)  # C 3657 (FALSE)
+    if negated or mdef.mspeed == MSLOW:
+        return  # C 3678
+    oldspeed = mdef.mspeed
+    from .worn import mon_adjust_speed  # local import
+
+    events += mon_adjust_speed(world, mdef, -1)  # C 3681
+    _waitforu_clear(mdef)  # C 3682
+    if mdef.mspeed != oldspeed:
+        from .vision import can_see  # local import
+
+        if can_see(world, mdef.pos):
+            events.append(MessageEvent(f"{_monnam(mdef)} slows down."))  # C 3683-3684
 
 
 def _ad_conf(
@@ -567,7 +677,7 @@ def _ad_fire(
     dragon-scales / artifact machinery -- and the ``shieldeff`` display
     flash) are the module docstring's ledger rows."""
     orig_dmg = mhm.damage
-    if mgc_atk_negated(world, magr, mdef, rng):
+    if mgc_atk_negated(world, magr, mdef, rng, True, events):
         mhm.damage = 0  # C 2590-2591
         return
     pd = mdef.mdata
@@ -638,7 +748,7 @@ def _ad_cold(
     ``destroy_items``.  The ``defended`` / ``shieldeff`` disjuncts are
     the module docstring's ledger rows."""
     orig_dmg = mhm.damage
-    if mgc_atk_negated(world, magr, mdef, rng):
+    if mgc_atk_negated(world, magr, mdef, rng, True, events):
         mhm.damage = 0  # C 2666-2667
         return
     pd = mdef.mdata
@@ -681,7 +791,7 @@ def _ad_elec(
     ``defended`` / ``shieldeff`` disjuncts are the module docstring's
     ledger rows."""
     orig_dmg = mhm.damage
-    if mgc_atk_negated(world, magr, mdef, rng):
+    if mgc_atk_negated(world, magr, mdef, rng, True, events):
         mhm.damage = 0  # C 2724-2725
         return
     pd = mdef.mdata
@@ -937,7 +1047,7 @@ def _ad_drli(
     if is_death or (
         not _rn2(rng, 3)
         and not _drli_resisted(mdef)
-        and not mgc_atk_negated(world, magr, mdef, rng)
+        and not mgc_atk_negated(world, magr, mdef, rng, True, events)
     ):
         if not is_death:
             mhm.damage = _dice(rng, 2, 6)  # C 2498
@@ -1071,13 +1181,16 @@ def mhitm_adtyping(
         _ad_ench(world, magr, mdef, mattk, mhm, rng, events)
     elif adtyp == AD_WERE:
         _ad_were(world, magr, mdef, mattk, mhm, rng, events)
+    elif adtyp == AD_SLOW:
+        _ad_slow(world, magr, mdef, mattk, mhm, rng, events)
+    elif adtyp == AD_TLPT:
+        _ad_tlpt(world, magr, mdef, mattk, mhm, rng, events)
     # the named-skip arms (C dispatches them; the port leaves the dice):
     #   AD_DREN (the energy system), AD_SLIM (slime / newcham),
     #   AD_POLY (mon_poly), AD_SSEX / AD_SEDU / AD_SITM (the steal
-    #   machinery), AD_CURS (the night / clay-golem arms), AD_TLPT /
-    #   AD_SGLD (rloc + item extraction), AD_DGST (the digestion arms),
-    #   AD_SLOW (mhitm_ad_slow, uhitm.c 3651-3687 -- C dispatches it at
-    #   4819), AD_DRIN (eat_brains),
+    #   machinery), AD_CURS (the night / clay-golem arms),
+    #   AD_SGLD (item extraction), AD_DGST (the digestion arms),
+    #   AD_DRIN (eat_brains),
     #   AD_MAGM / AD_DISN / AD_SPC* (no arms).
     # Each stays a ``SKIP:`` ledger row in core/uhitm.py's docstring.
 

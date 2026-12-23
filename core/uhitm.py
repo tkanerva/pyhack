@@ -114,18 +114,17 @@ SKIP: uhitm.c 2147-2165 -- needs hero-weapon -- theft_petrifies' theft-petrifyin
   (Wave 237 landed the mhitm-ad family -- core/adarms.py: the 25
   ported mhitm_ad_* arms + the mhitm_adtyping dispatch +
   mhitm_mgc_atk_negated, spans 2280-4832; Wave 238 added the
-  elemental trio fire / cold / elec.  The rows below are the arms
-  that stay deferred -- dren / sgld / tlpt / curs / drin / slim /
-  slow / poly / do_stone_u / dgst / sedu / ssex.  The pinned test is
-  tests/test_adarms.py.)
+  elemental trio fire / cold / elec; Wave 239 the status pair
+  tlpt / slow plus mgc_atk_negated's verbosely "avoids harm." line.
+  The rows below are the arms that stay deferred -- dren / sgld /
+  curs / drin / slim / poly / do_stone_u / dgst / sedu / ssex.  The
+  pinned test is tests/test_adarms.py.)
 SKIP: uhitm.c 2417-2442 -- needs mhitm-ad -- mhitm_ad_dren's energy-drain attack
 SKIP: uhitm.c 2789-2855 -- needs mhitm-ad -- mhitm_ad_sgld's gold-stealing attack (the stealgold path, steal.c)
-SKIP: uhitm.c 2858-2955 -- needs mhitm-ad -- mhitm_ad_tlpt's telepor-ation attack
 SKIP: uhitm.c 3014-3096 -- needs mhitm-ad -- mhitm_ad_curs' curse attack
 SKIP: uhitm.c 3103-3119 -- needs hero-weapon -- mhitm_really_poison's poisoned-weapon application (paired with hmon_hitmon_poison)
 SKIP: uhitm.c 3167-3303 -- needs mhitm-ad -- mhitm_ad_drin's life-force drain attack
 SKIP: uhitm.c 3525-3600 -- needs mhitm-ad -- mhitm_ad_slim' slime attack
-SKIP: uhitm.c 3651-3687 -- needs mhitm-ad -- mhitm_ad_slow' slow attack
 SKIP: uhitm.c 3728-3774 -- needs mhitm-ad -- mhitm_ad_poly' polymorph attack
 SKIP: uhitm.c 3923-3942 -- needs mhitm-ad -- do_stone_u's hero stoneing (the medusa / gorgon glare)
 SKIP: uhitm.c 4491-4567 -- needs mhitm-ad -- mhitm_ad_dgst' digestion attack

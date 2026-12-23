@@ -13,38 +13,30 @@ still bind.
 
 ## 2. Status
 
-**Wave 238 (the elemental mhitm arms: fire / cold / elec)
-LANDED -- SUITE RUN PENDING.**  `core/adarms.py`'s `_ad_fire` /
-`_ad_cold` / `_ad_elec` (uhitm.c 2520-2739's *mhitm* halves) + the two
-helpers: `mondata.on_fire` (mondata.c 1411-1445, the fire-phrase
-switch, with the ten `PM_` anchors in `core/mondata_data.py`) and
-`monmove.golemeffects` (mon.c 5753-5780, the flesh / iron golem
-reaction).  Each arm: the `mhitm_mgc_atk_negated` gate -> the phrase
-line -> the `completelyburns` kill (`M_ATTK_DEF_DIED` + `done`) -> the
-`resists_*` arm (`golemeffects`, damage zeroed) -> `destroy_items`
-(added to the damage) -> `ignite_items` (fire only).  THREE `mhitm-ad`
-rows CLOSED (fire / cold / elec in `core/uhitm.py`) and TWO rows OPENED
-in `core/adarms.py`'s docstring for the deferred disjuncts (`resistances`
-= the `defended()` test, `display` = the `shieldeff` flash; both
-standing tokens): ledger **1730 -> 1729 rows / 415 tokens stand** (I
-recounted it statically the strict way -- it matches the pin).  14 new
+**Wave 239 (the mhitm status pair `slow` / `tlpt` + the negation
+message) LANDED -- SUITE RUN PENDING.**  `core/adarms.py`: `_ad_slow`
+(uhitm.c 3651-3687) and `_ad_tlpt` (2858-2955), the *mhitm* halves,
+plus `mgc_atk_negated`'s C third parameter `verbosely` (the "avoids
+harm." line, C 90-95) wired at the five ported C-TRUE call sites (plys
+3466, drli 2496, fire 2589, cold 2666, elec 2724).  `_ad_slow`:
+negation -> the `mspeed != MSLOW` gate -> `worn.mon_adjust_speed(-1)`
+-> the `STRAT_WAITFORU` clear -> the "slows down." line (the damage
+rides -- C's `mhm` is UNUSED).  `_ad_tlpt`: C's short-circuit order
+(`magr.mcan` / lethal damage -> no message; `tele_restrict` + its
+"mysterious force" line) -> negated ("avoids harm." + "is not
+affected.") -> `teleport.rloc` (RLOC_NOMSG) + the "suddenly
+disappears!" line -> C's `mhm->damage >= mdef->mhp` clamp (the hp-1
+bump first).  TWO `mhitm-ad` rows CLOSED (slow / tlpt in
+`core/uhitm.py`), ONE row OPENED in `core/adarms.py`'s docstring for
+slow's deferred `defended(mdef, AD_SLOW)` gate (standing token
+`resistances`): ledger **1729 -> 1728 rows / 415 tokens stand**.  9 new
 pins in `tests/test_adarms.py`; mypy / flake8 / black clean.  **The
-whole-suite run was NOT done: `mypy_check__run_pytest` died with the
-XPC connection error all session.**  Run it FIRST next session.
+whole-suite run was NOT done: `mypy_check__run_pytest` was DOWN all
+session (XPC "Connection invalid").**  Run it FIRST next session.
 
-**Wave 237 (the monster-vs-monster attack-type family: core/adarms.py)
-LANDED AND VERIFIED.**  The `mhitm-ad` family (uhitm.c 2280-4832) is
-ported: `HitmonData` + `mhitm_adtyping` (the adtyp switch) +
-`mgc_atk_negated` + 25 arms (phys / stck / wrap / plys / slee / conf /
-halu / stun / rust / corr / dcay / acid / dise / pest / famn / samu /
-heal / were / legs / ston / blnd / drst / drli / deth / ench).  New
-`DrainLifeEvent` + `rules.apply_drain_life` (C 2501-2512); `_mdamagem`
-drives the dispatch and honours `mhm.done` / `damage <= 0`.  The 15
-arms needing missing machinery keep `mhitm-ad` SKIP rows (dren / fire /
-cold / elec / sgld / tlpt / curs / drin / slim / slow / poly /
-do_stone_u / dgst / sedu / ssex); the `adtyp-arms` token retired.
-Suite **4827 passed, 64 skipped**; ledger **1730 rows / 415 tokens**;
-four mutation checks, all caught.  Per-wave detail: CHANGES.md.
+**Wave 238 (the elemental mhitm arms) is DONE** -- its status block is
+archived to `done/HANDOFF-status-236-237.md` (Wave 239's compaction:
+read CHANGES.md).
 
 **Wave 236 (the hero-weapon damage pipeline: hitum -> known_hitum ->
 hmon -> hmon_hitmon): DONE** (see CHANGES.md).  `core/uhitm.py` is now C's
@@ -194,81 +186,52 @@ the mcastu message arms).
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 238 (the elemental mhitm arms) lessons**
+**Wave 239 (the mhitm status pair + the negation message) lessons**
 
-- **C's `mhitm_ad_fire` / `_cold` / `_elec` have THREE branches**: the
-  `magr == &youmonst` (uhitm: the HIPPO's attack on a monster), the
-  `mdef == &youmonst` (mhitu: a monster's breath on the HERO) and the
-  `else` (mhitm: monster vs monster).  Wave 238 ported ONLY the mhitm
-  else-branch; the hero halves are still unported (the hero's typed
-  melee rides `core/uhitm.py`'s own pipeline).
-- **`destroy_items` is NOT gated by resistance** and its return is
-  ADDED to `mhm.damage`; the `orig_dmg` C passes is the damage that
-  came INTO the arm (captured before the resists branch zeroes
-  `mhm.damage`).  Its `limit` early-return is the draw-free path:
-  `dmg_in // 5` stacks plus one if `dmg_in % 5 > rn2(5)` -- damage 3
-  spends exactly ONE `rn2(5)` and returns 0 (so a pin at 3 needs one
-  preset, not two).
-- **`golemeffects` runs BEFORE `mhm.damage = 0`** (C passes the
-  incoming damage: the iron golem's fire heal is that full amount; the
-  flesh golem's elec heal is `(dam + 5) / 6`).
-- **`healmon`'s truthiness** is the port's `mon.hp > before` after
-  `rules.heal(world, mon.id, amt, message=False)` (the heal itself
-  mutates the world directly -- golemeffects is NOT a pure producer;
-  it returns only the message events).
-- **`mon_adjust_speed(mon, -1)`** speaks only when the speed actually
-  changed, the monster can move, is neither stuck nor asleep and
-  `can_see` -- so a golem pin needs `_sight(w)` (as always).
-- **The arm's flush points** are C's own: `yield from _apply_now(events)`
-  after the resists gate and again after `ignite_items`; the message
-  batch and the kill ride that same flush.
-- **A `PM_` leaf anchor is looked up by PM_NAMES's NEUTRAL name**
-  (`_pm("water elemental")`, `_pm("fog cloud")`, ...) -- a wrong
-  spelling raises at import and kills the whole suite.
-- **The pytest tool can be DOWN for a whole session** (the XPC
-  `Connection invalid` error, Waves 212-214 and 238).  When it is:
-  verify statically (mypy, flake8, black, a sandbox ledger recount
-  with the STRICT `MAYBE_RE` / `MARKER_RE`), commit with the NB in
-  CHANGES.md, and make the whole-suite run the NEXT session's step 0.
-
-**Wave 237 (the mhitm-ad family) lessons**
-
-- **The bare-dispatch test driver must FLUSH the scratch list**:
-  `mhitm_adtyping`'s plain arms append intents to the caller's scratch
-  `events` and never yield (only the kill / state-read-back arms
-  `yield from _apply_now(events)`).  In production `_mdamagem` flushes
-  the same list; a bare test generator that drives the dispatch WITHOUT
-  flushing sees an empty applied stream and the world is untouched.
-  The fix: after driving, `applied += rules.process_events(w, events,
-  rng)` (or make the test generator flush).  A test that calls the
-  dispatch and asserts on `mhm` / the scratch list must also EXHAUST
-  the generator (`list(mhitm_adtyping(...))`) -- calling a generator
-  function runs NOTHING until driven.
-- **C's `mhitm_mgc_atk_negated` draw order (74-99)**: the mcan test
-  (83-84) comes FIRST and returns WITHOUT the roll; the
-  `rn2(10) >= 3 * armpro` negation roll is spent only for a non-
-  cancelled attacker.  And C 2495's `&&` order in the drli arm is the
-  negation call inside the condition -- the rn2(3) gate is evaluated
-  FIRST (short-circuit), so a failed gate spends NO negation roll.
-- **A level-0 monster drained by AD_DRLI dies outright (C 2509-2510)**:
-  the "loses hp + max_hp" pin needs `m_lev >= 1`; the level-0 arm has
-  its own pin.  `Monster.m_lev` defaults to 0 in fixtures.
-- **The statue-making arms spend a rndmonnum reservoir**: any pin that
-  reaches `apply_monstone` (the MonsterStoneEvent) needs the
-  `_StatRng` shape (presets ride `randint`; the `rn2(n) = 0` reservoir
-  tail) -- a bare SeqRng dies with IndexError mid-statue.
-- **The ported AD_SAMU zeroes the damage (C 4585-4587)** -- the
-  covetous wizard's AT_CLAW now does NOTHING to its target; the old
-  "AD_SAMU is a named skip, the damage rides" premise is false.
-- **A stoning touch returns `M_ATTK_DEF_DIED` (bit 4), NOT
-  `M_ATTK_HIT`** -- the arm sets the hitflags C sets (3972-3974).
-- **`_ad_phys`'s wielded-weapon `dmgval` die lands ON TOP of the
-  rolled attack dice** -- every armed-monster pin's draw budget grows
-  by one `rnd(6)` (the silver-sear and dagger-boundary pins).
+- **C's `mhitm_mgc_atk_negated(magr, mdef, verbosely)` is a MESSAGE
+  switch too** (74-99): the mcan arm (83-84) returns TRUE with NO
+  message; a real negation speaks "avoids harm." when `verbosely`
+  ("You avoid harm." for the hero defender, else `gv.vis &&
+  canseemon(mdef)`) and returns TRUE.  The port's helper now takes
+  `verbosely=False, events=None`; the five ported mhitm call sites C
+  passes TRUE at are plys 3466 / drli 2496 / fire 2589 / cold 2666 /
+  elec 2724 (the mhitu-branch TRUE calls -- ench 3613 / were 4281 --
+  are the unported hero halves, NOT a gap).  `_ad_stck` 3310 and
+  `_ad_drst` 3126 pass FALSE -- leave them.
+- **The verbosely pin needs a magic-negation defender**: `armpro` is
+  `magic_negation(mdef)` = the max `oc2` (a_can) of the worn armour
+  slots.  With no armour armpro is 0 and `rn2(10) >= 0` is always true,
+  so negation NEVER happens (the roll is still spent).  The fixture:
+  a `Item(otype=ObjectType.ARMOR, otyp=int(ObjType.CLOAK_OF_MAGIC_RESISTANCE),
+  oclass=int(ObjClass.ARMOR), owornmask=int(W_ARMC))` in
+  `mon.inventory` gives a_can 1 -> `rn2(10) < 3` negates (preset 0).
+- **`_ad_tlpt`'s rloc draws**: after the negation `rn2(10)`, `rloc`
+  spends `rn2(width-1)+1` then `rn2(height)` per candidate (the
+  default `make_map()` is 12x8, so presets `0,0` land (1,0));
+  `rloc_to` mutates `mon.pos` directly, so the following `can_see`
+  reads the NEW square (with `_sight(w)` forcing every square
+  IN_SIGHT the "suddenly disappears!" line cannot fire).
+- **C's `tele_restrict` returns (bool, events) in the port** -- append
+  its events (the "mysterious force" line) before returning; and keep
+  C's SHORT-CIRCUIT order: `magr.mcan` and `mhm.damage >= mdef.hp` are
+  checked BEFORE `tele_restrict` (so a lethal blow spends no draw).
+- **`_ad_slow`'s `defended(mdef, AD_SLOW)` check comes AFTER the
+  negation roll** (C 3657 then 3659) -- so the roll is spent even when
+  the defended() gate would return; the port's row is the `resistances`
+  token.
+- **`mon_adjust_speed(-1)` speaks its own line** ("The goblin seems to
+  be moving slower.", worn._monnam capitalises) and the arm adds "the
+  goblin slows down." (adarms._monnam) -- a pin asserts BOTH; it is
+  silent when the monster is stuck / asleep / out of sight or
+  `mmove == 0`, and when the speed did not change.
+- **A `defended()` / `resistances` test is `resists_*`'s sibling**: the
+  deferred rows use the standing token and ONE row per deferred gate
+  (Wave 238 did the same at 2613 / 2616).
 
 **The Wave 236 lesson block is archived to
 `done/HANDOFF-lessons-236.md`** (Wave 238's compaction: the wave is DONE -- read
-CHANGES.md).
+CHANGES.md).  **The Wave 237/238 lesson blocks are archived to
+`done/HANDOFF-lessons-237-238.md`** (Wave 239's compaction).
 
 **The Waves 233-235 lesson blocks are archived to
 `done/HANDOFF-status-and-lessons-233-235.md`** (Wave 236's
@@ -631,26 +594,30 @@ in the signature).
   current and previous waves); Wave 233's compaction archived the
   Waves 231-232 status + lesson blocks to
   `done/HANDOFF-status-and-lessons-231-232.md`; Wave 234's compaction
-  archived the Wave 220 lesson block to `done/HANDOFF-lessons-220.md`.
+  archived the Wave 220 lesson block to `done/HANDOFF-lessons-220.md`;
+  Wave 239's compaction archived the Wave 237/238 lesson blocks to
+  `done/HANDOFF-lessons-237-238.md` and the Wave 236/237 status blocks
+  to `done/HANDOFF-status-236-237.md`.
 
 ## 5. Next session -- start here
 
-0. **RUN THE WHOLE SUITE FIRST** -- Wave 238's suite run never
-   happened (`mypy_check__run_pytest` was down all session; the wave
-   was committed after static verification only).  Call
-   `mypy_check__run_pytest` (no paths) first: expect **4841 passed, 64
-   skipped** (Wave 237's 4827 + the 14 new pins -- minus any pin the
-   formatting disturbed).  If a pin fails, read the failing SeqRng
-   index and count C's draws (§4's Wave 238 block is the map).  The
-   ledger pin is now **1729 rows / 415 tokens** (verified statically
-   with the strict marker grammar).
+0. **RUN THE WHOLE SUITE FIRST** -- Wave 239's suite run never
+   happened (`mypy_check__run_pytest` was down all session -- the XPC
+   "Connection invalid" error; Wave 238's run is also still pending).
+   Call `mypy_check__run_pytest` (no paths) first: expect **4850
+   passed, 64 skipped** (Wave 237's 4827 + Wave 238's 14 pins + Wave
+   239's 9).  If a pin fails, read the failing SeqRng index and count
+   C's draws (§4's Wave 239 / the archived Wave 237-238 blocks are the
+   map).  The ledger pin is now **1728 rows / 415 tokens** (verified
+   statically with the strict marker grammar).
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 238's block is the latest), and the queue in §3.
-   Group 3 is COMPLETE; group 4 is DONE except its window half;
-   the `roles` sweep, the `justpicked` state, the movement
-   multiplier, the crystal-ball parity wave, the hero-invisibility
-   state (Wave 232), the hero-position memory (Wave 233) and the
-   mhitm elemental trio (Wave 238) are DONE.
+   lessons (Wave 239's block is the latest), and the queue in §3.
+   Group 3 is COMPLETE; group 4 is DONE except its window half; the
+   `roles` sweep, the `justpicked` state, the movement multiplier, the
+   crystal-ball parity wave, the hero-invisibility state (Wave 232),
+   the hero-position memory (Wave 233), the mhitm elemental trio (Wave
+   238), the mhitm slow / tlpt pair and the negation "avoids harm."
+   message (Wave 239) are DONE.
 2. **The wave to do (pick one, cheapest first):**
    - **(a) the rest of `hero-weapon`** (Wave 236 landed the melee /
      bare-hand damage pipeline; 26 rows stand): the `hero-weapon`
@@ -661,50 +628,36 @@ in the signature).
      (1094-1116), `hitum_cleave` (650-731), `passive` (5864-6120) /
      `passive_obj` (6126-6195), `damageum` (4834-4884) / `explum`
      (4890-4928), `theft_petrifies` / `mhitm_really_poison`.
-   - **(b) the 12 remaining deferred `mhitm-ad` arms** (Wave 237
-     landed 25 of 40, Wave 238 the fire / cold / elec trio; the rows
-     stand in `core/uhitm.py`): dren (the energy system) / slim /
-     poly / ssex / sedu / curs / tlpt / sgld / dgst / drin / slow /
-     do_stone_u.  Cheapest first: `slow` (C's switch does not
-     dispatch it -- a stale row?) and `drin` (eat_brains).  The
-     `_adtyping` test-driver idiom (tests/test_adarms.py) is the
-     template -- remember the FLUSH fix and the `_StatRng` reservoir.
+   - **(b) the 10 remaining deferred `mhitm-ad` arms** (Wave 237
+     landed 25 of 40, Wave 238 the fire / cold / elec trio, Wave 239
+     slow / tlpt; the rows stand in `core/uhitm.py`): dren (the energy
+     system) / slim / poly / ssex / sedu / curs / sgld / dgst / drin
+     / do_stone_u.  Cheapest next: `_ad_curs` (C 3014-3096 -- needs
+     `world.night`, `were_change`, `grow_up`, a `DamageEvent` kill for
+     the clay golem, `Prop.DEAF` via `props.has_property` and the
+     "You hear laughter." / "chuckles." pair; the clay-golem branch's
+     `grow_up` draws are the only real risk).  The `_adtyping`
+     test-driver idiom (tests/test_adarms.py) is the template --
+     remember the FLUSH fix, the `_StatRng` reservoir and §4's Wave
+     239 block (the cloak fixture, the rloc presets).
    - **(c) the getpos / botl / u_init follow-ups** (items 4-6).
    - **(d) the `hero-disguise` state** (C's `u.uundetected` /
      `is_obj_mappear` / `Displaced`): it is now the token behind the
      mcastu cursetxt / castmu arms (Wave 234), the monmove 1869-1870
      disjuncts, mthrowu.c 1386-1387, and `mon.c 2273-2280`'s
      Displaced hero-image square.  ONE state would close ~6 rows.
-   - **(e) the mhitm-attack negation-message sweep (NEW, found while
-     reviewing Wave 238 against C; no ledger row yet).**  C's
-     `mhitm_mgc_atk_negated(magr, mdef, verbosely)` (uhitm.c 74-99)
-     prints "avoids harm." when `verbosely` and the attack was negated
-     by magic negation; the port's `core.adarms.mgc_atk_negated` drops
-     the third parameter and speaks NOTHING.  C's `verbosely=TRUE`
-     call sites among the PORTED arms: fire 2589 / cold 2666 / elec
-     2724 (Wave 238), drli 2452 / 2483 / 2496, plys 3438 / 3447 / 3466
-     / 3496, were 4281 (plus tlpt -- deferred).  Two ported arms never
-     call the helper at all where C does: `_ad_ench` (C 3613,
-     verbosely FALSE) and `_ad_were` (C 4281, TRUE).  One wave: add
-     `verbosely` + the `events` batch to `mgc_atk_negated`, wire the
-     seven call sites, and pin the "avoids harm." line (a
-     `can_see`-gated `MessageEvent`; the hero target reads
-     "You avoid harm.").  NB the `mcan` arm of the helper returns TRUE
-     WITHOUT a message (C 83-84) -- the Wave 238 pin
-     `test_ad_fire_negated_attacker_does_no_damage` (mcan=True, no
-     message) stays valid.
    - the `invisibility` token carries ONE row now: worn.c 994-1001
      (the `sawmon ^ canseemon` "Suddenly you cannot see <mon>" tail --
      needs a saw-before snapshot and the hero's See_invisible).
 3. **The group 5-8 tokens with the most rows** (a ledger histogram
    over `core/` + `core/levels/` + `ui/` + `ui/web` + `main.py`,
-   Wave 237's scan, 1730 rows / 415 tokens): `shop-billing` 46,
-   `artifacts` 44, `swallow` 43, `display` 41,
+   Wave 239's scan, 1728 rows / 415 tokens): `shop-billing` 46,
+   `artifacts` 44, `swallow` 43, `display` 42,
    `menu` 32, `levitation` 32, `deafness` 31, `vision` 30, `mimic`
    28, `hero-weapon` 26, `steed` 24, `martial` 21, `water` 20,
    `prop-system` 19, `scroll-discovery` 19, `poly` 18, `leash` 17,
-   `options` 16, `containers` 16, `mhitm-ad` 15, `sokoban` 15,
-   `ironbars` 14.
+   `feel-map` 17, `options` 16, `containers` 16, `sokoban` 15,
+   `ironbars` 14, `mhitm-ad` 10.
    THE PLAYABILITY QUEUE: the hero's melee damage pipeline is C's now
    (Wave 236) and monsters now hurt each other with typed damage
    (Wave 237) -- the next most visible pieces for the player are

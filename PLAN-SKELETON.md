@@ -310,6 +310,19 @@ new pins in `tests/test_adarms.py`; mypy / flake8 / black clean.  The
 `mypy_check__run_pytest` tool was DOWN that session, so the whole-suite
 run is the next session's step 0.
 
+**Update (Wave 239):** the mhitm status pair + the negation message
+LANDED -- `core/adarms.py`'s `_ad_slow` (uhitm.c 3651-3687) and
+`_ad_tlpt` (2858-2955) (the mhitm halves) plus `mgc_atk_negated`'s
+`verbosely` third parameter ("avoids harm.", C 90-95) wired at the five
+C-TRUE call sites (plys / drli / fire / cold / elec).  Two `mhitm-ad`
+rows CLOSED (slow / tlpt) and ONE row opened in `core/adarms.py`'s
+docstring for the slow arm's deferred `defended(mdef, AD_SLOW)` gate
+(the standing `resistances` token): **1729 -> 1728 rows, 415 tokens
+stand**.  9 new pins in `tests/test_adarms.py`; mypy / flake8 / black
+clean.  The `mypy_check__run_pytest` tool was DOWN again, so the
+whole-suite run is the next session's step 0 (expect 4841 + 9 = 4850
+passed, 64 skipped).
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by

@@ -5,11 +5,12 @@
 Every arm is pinned through the real ``mattackm`` pipeline (the
 test_mhitm ``_attack`` / ``_sight`` fixture shape) so the C draw order
 is what the SeqRng sees.  Arms the port keeps as NAMED SKIPS
-(dren / slim / poly / ssex / sedu / sitm / curs / tlpt / sgld / dgst /
-drin) are not pinned here -- their ledger rows stay open in
+(dren / slim / poly / ssex / sedu / sitm / curs / sgld / dgst / drin)
+are not pinned here -- their ledger rows stay open in
 ``core/uhitm.py``'s docstring.  Wave 238 added the elemental trio
 (fire / cold / elec) with ``mondata.on_fire`` and
-``monmove.golemeffects``.
+``monmove.golemeffects``; Wave 239 the slow / tlpt pair and
+``mgc_atk_negated``'s ``verbosely`` "avoids harm." message.
 
 The ``_adtyping`` pins drive ``mhitm_adtyping`` through a bare
 generator (no mattackm loop): the draw stream is then exactly the arm's
@@ -765,3 +766,176 @@ def test_on_fire_phrases():
     assert on_fire(_row("energy vortex"), plain) == "heating up"
     assert on_fire(_row("goblin"), plain) == "on fire"
     assert on_fire(_row("goblin"), Attack(AT_HUGS, AD_FIRE, 1, 6)) == "being roasted"
+
+
+# ------------------------------------------------------------
+# AD_SLOW / AD_TLPT -- the Wave 239 status pair (C: mhitm_ad_slow
+# 3651-3687, mhitm_ad_tlpt 2858-2955 -- the mhitm halves) and
+# mgc_atk_negated's verbosely "avoids harm." line (C 90-95)
+# ------------------------------------------------------------
+
+
+def _worn_cloak(mon):
+    """A worn cloak of magic resistance (a_can 1) on ``mon`` -- the
+    magic-negation fixture."""
+    from core.objects import ObjClass, ObjType, W_ARMC
+    from core.types import Item, ObjectType
+
+    it = Item(
+        id="cloak_0",
+        otype=ObjectType.ARMOR,
+        name="cloak of magic resistance",
+        otyp=int(ObjType.CLOAK_OF_MAGIC_RESISTANCE),
+        oclass=int(ObjClass.ARMOR),
+        quan=1,
+        carrier=mon.id,
+        owornmask=int(W_ARMC),
+    )
+    mon.inventory.append(it)
+    return it
+
+
+def test_ad_slow_slows_a_normal_defender():
+    """C 3678-3684: the defender drops a speed step -- mon_adjust_speed
+    speaks its own "seems to be moving slower." line and the arm adds
+    "slows down."; the damage rides (C's mhm is UNUSED).  Draws: the
+    magic-negation rn2(10)=9 (armpro 0)."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_SLOW
+    from core.monst_defs import MSLOW
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_SLOW, 1, 6), att, 3, SeqRng(9))
+    assert att.mspeed == MSLOW
+    msgs = _msgs(events)
+    assert "The Goblin seems to be moving slower." in msgs
+    assert "the Goblin slows down." in msgs
+    assert mhm.damage == 3
+
+
+def test_ad_slow_cancelled_attacker_does_nothing():
+    """C 83-84: a cancelled attacker (mcan) negates with NO draw and no
+    line -- the defender keeps its speed."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    att.mcan = True
+    _sight(w)
+    from core.monst import AD_SLOW
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_SLOW, 1, 6), att, 3, SeqRng())
+    assert att.mspeed == 0
+    assert _msgs(events) == []
+    assert mhm.damage == 3
+
+
+def test_ad_slow_already_slow_defender_is_untouched():
+    """C 3678: the ``mdef->mspeed != MSLOW`` gate -- an already-slowed
+    defender spends the negation roll and stays put with no line."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_SLOW
+    from core.monst_defs import MSLOW
+
+    att.mspeed = MSLOW
+    mhm, events = _adtyping(w, att, Attack(0, AD_SLOW, 1, 6), att, 3, SeqRng(9))
+    assert att.mspeed == MSLOW
+    assert _msgs(events) == []
+    assert mhm.damage == 3
+
+
+def test_ad_tlpt_teleports_the_defender():
+    """C 2935-2947: the defender is rloc'd (RLOC_NOMSG -- no message).
+    Draws: the negation rn2(10)=9 (armpro 0), then the first rloc
+    candidate x=rn2(11)+1=1, y=rn2(8)=0 -> (1, 0)."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_TLPT
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_TLPT, 1, 6), att, 3, SeqRng(9, 0, 0))
+    assert att.pos == (1, 0)
+    assert mhm.damage == 3
+    assert _msgs(events) == []
+
+
+def test_ad_tlpt_out_of_sight_reports_suddenly_disappears():
+    """C 2946-2947: the defender was in sight and is NOT after the
+    teleport -- the "suddenly disappears!" line (the rloc destination
+    (1, 0) has its IN_SIGHT bit cleared)."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    _sight(w)
+    from core.vision import IN_SIGHT
+
+    w.vision.could_see[0][1] &= ~IN_SIGHT
+    from core.monst import AD_TLPT
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_TLPT, 1, 6), att, 3, SeqRng(9, 0, 0))
+    assert att.pos == (1, 0)
+    assert "the Goblin suddenly disappears!" in _msgs(events)
+    assert mhm.damage == 3
+
+
+def test_ad_tlpt_lethal_damage_is_clamped():
+    """C 2948-2952: the teleport is never fatal -- damage >= mdef->mhp
+    becomes mdef->mhp - 1, and an mhp of 1 is first bumped to 2."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=1, max_hp=1)])
+    att = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_TLPT
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_TLPT, 1, 6), att, 3, SeqRng(9, 0, 0))
+    assert att.hp == 2
+    assert mhm.damage == 1
+
+
+def test_ad_tlpt_noteleport_level_refuses():
+    """C 2930-2931: the level's noteleport flag makes tele_restrict
+    answer TRUE -- the arm returns with tele_restrict's own line and no
+    negation roll."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    w.map.flags.noteleport = True
+    att = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_TLPT
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_TLPT, 1, 6), att, 3, SeqRng())
+    assert att.pos == (7, 4)
+    assert mhm.damage == 3
+    assert any("mysterious force" in m for m in _msgs(events))
+
+
+def test_ad_tlpt_negated_by_magic_resistance():
+    """C 2932-2934 + 90-94: a magic-negating defender (the cloak's
+    a_can 1) turns rn2(10)=0 into a negation -- the helper speaks
+    "avoids harm." and the arm "is not affected."; the defender does
+    not move."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    _worn_cloak(att)
+    _sight(w)
+    from core.monst import AD_TLPT
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_TLPT, 1, 6), att, 3, SeqRng(0))
+    msgs = _msgs(events)
+    assert "the Goblin avoids harm." in msgs
+    assert "the Goblin is not affected." in msgs
+    assert att.pos == (7, 4)
+    assert mhm.damage == 3
+
+
+def test_ad_fire_negated_speaks_avoids_harm():
+    """C 2589 + 90-94: the elemental arms' verbosely negation (the
+    Wave 239 sweep) -- the helper speaks "avoids harm." and the fire
+    arm zeroes the damage."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    _worn_cloak(att)
+    _sight(w)
+    from core.monst import AD_FIRE
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_FIRE, 1, 6), att, 3, SeqRng(0))
+    assert mhm.damage == 0
+    assert "the Goblin avoids harm." in _msgs(events)

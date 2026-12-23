@@ -721,7 +721,16 @@ def test_the_ledger_size_is_pinned():
     # still defers (both standing tokens: `resistances` for the
     # defended() dragon-scales / artifact test, `display` for the
     # shieldeff flash): 1730 - 3 + 2 = 1729 rows, tokens 415 stand.
-    assert len(skips) == 1729 and len(tokens) == 415 and bad == [], facts
+    # Wave 239 (the mhitm-ad status pair + the negation message --
+    # core/adarms.py's _ad_slow / _ad_tlpt, uhitm.c 3651-3687 / 2858-2955
+    # mhitm halves, and mgc_atk_negated's `verbosely` "avoids harm."
+    # line, C 90-95, wired at the five C-TRUE call sites plys / drli /
+    # fire / cold / elec): TWO rows CLOSED (the slow / tlpt `mhitm-ad`
+    # rows in core/uhitm.py) and ONE row OPENED in core/adarms.py's
+    # docstring for the slow arm's deferred ``defended(mdef, AD_SLOW)``
+    # gate (a standing token, `resistances`): 1729 - 2 + 1 = 1728 rows,
+    # tokens 415 stand.
+    assert len(skips) == 1728 and len(tokens) == 415 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

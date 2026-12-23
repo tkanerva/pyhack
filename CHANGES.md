@@ -5,6 +5,52 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 239: the mhitm status pair (slow / tlpt) and the negation message
+
+**What landed** -- `core/adarms.py`:
+
+- `mgc_atk_negated` gained C's third parameter: `verbosely` (uhitm.c
+  74-99, the 88-95 tail) -- a NEGATED attack then speaks "avoids harm."
+  ("You avoid harm." when the defender is the hero; else the
+  `gv.vis && canseemon(mdef)` line, the port's `can_see` of the
+  defender's square).  The message lands in the caller's `events`
+  scratch batch.  The five ported call sites where C passes TRUE now
+  pass it: plys 3466, drli 2496, fire 2589, cold 2666, elec 2724 (the
+  mcan arm at 83-84 still returns BEFORE the message -- the Wave-238
+  pin stays valid);
+- `_ad_slow` (uhitm.c 3651-3687, the mhitm half): the negation roll ->
+  the `mspeed != MSLOW` gate -> `worn.mon_adjust_speed(-1)` -> the
+  `STRAT_WAITFORU` clear -> the "slows down." line when the speed
+  really changed and the defender is in sight; the damage rides (C's
+  `mhm` is UNUSED);
+- `_ad_tlpt` (uhitm.c 2858-2955, the mhitm half): C's short-circuit
+  order (`magr->mcan` / lethal damage -> no message; then
+  `tele_restrict` and its "mysterious force" line) -> the negated arm
+  ("avoids harm." from the helper + "is not affected.") -> else
+  `teleport.rloc` (RLOC_NOMSG) with the "suddenly disappears!" line
+  when the defender was in sight before and is not after -> C's
+  `mhm->damage >= mdef->mhp` clamp (the hp-1 bump first);
+- the dispatch gained the two `AD_SLOW` / `AD_TLPT` entries.
+
+ONE disjunct inside the ported slow arm stays deferred and opens a NEW
+ledger row in `core/adarms.py`'s module docstring (a standing token):
+the `defended(mdef, AD_SLOW)` gate (`resistances`, C 3659 -- the
+negation roll is spent BEFORE it, C's draw order).  TWO `mhitm-ad` rows
+CLOSED (the slow / tlpt rows in `core/uhitm.py`); ledger **1729 -> 1728
+rows, 415 tokens stand** (10 `mhitm-ad` rows remain in `core/uhitm.py`:
+dren / sgld / curs / drin / slim / poly / do_stone_u / dgst / sedu /
+ssex, plus the two deferred disjunct rows in `core/adarms.py`).
+
+**Tests** -- `tests/test_adarms.py` (nine new pins: three for `_ad_slow`
+-- the normal slow, the cancelled attacker, the already-slow defender
+--, five for `_ad_tlpt` -- the teleport, the lethal clamp, the
+noteleport refusal, the magic-resistance negation, and the fire arm's
+"avoids harm." sweep pin).  mypy / flake8 / black clean.
+
+**NB** -- the `mypy_check__run_pytest` tool was DOWN this session too
+(the XPC connection error); the suite run is the NEXT session's first
+step (expect 4841 + 9 = **4850 passed**, 64 skipped).
+
 ## Wave 238: the elemental mhitm arms (fire / cold / elec)
 
 **What landed** -- `core/adarms.py`'s `_ad_fire` / `_ad_cold` /
