@@ -7,7 +7,9 @@ test_mhitm ``_attack`` / ``_sight`` fixture shape) so the C draw order
 is what the SeqRng sees.  Arms the port keeps as NAMED SKIPS
 (dren / slim / ssex / sedu / sitm / curs / sgld / dgst / drin)
 are not pinned here -- their ledger rows stay open in
-``core/uhitm.py``'s docstring.  Wave 238 added the elemental trio
+``core/uhitm.py``'s docstring.  Wave 242 added the slime arm
+(``_ad_slim``, uhitm.c 3525-3600's mhitm half over the newcham
+machinery).  Wave 238 added the elemental trio
 (fire / cold / elec) with ``mondata.on_fire`` and
 ``monmove.golemeffects``; Wave 239 the slow / tlpt pair and
 ``mgc_atk_negated``'s ``verbosely`` "avoids harm." message; Wave 240
@@ -1367,6 +1369,133 @@ def test_ad_poly_teleporting_attacker_rlocs_after_the_change():
     assert mhm.done
     assert orc.name == "kobold"
     assert qm.pos == (1, 0)  # the attacker teleported away
+
+
+# ------------------------------------------------------------
+# Wave 242: AD_SLIM -- the slime arm (C: mhitm_ad_slim 3525-3600)
+# ------------------------------------------------------------
+
+
+def test_ad_slim_turns_a_seen_defender_into_a_green_slime():
+    """C 3530 + 3579-3596: the negation rn2(10)=9 (ALWAYS spent, C 3530)
+    then the slime gate rn2(4)=0 with a non-slimeproof orc: the forced
+    newcham to &mons[PM_GREEN_SLIME] -- the ncflags visibility test rides
+    the port's can_see stand-in (sight forced on) so the
+    "The Orc turns into a green slime!" line runs (C's NC_SHOW_MSG arm),
+    the WAITFORU bit clears, the damage is zeroed and the arm sets
+    M_ATTK_HIT.  Budget: the negation, the gate, then newmonhp's HP roll
+    (the green slime is a level-6 row, adj_lev 6 on a depth-1 world ->
+    d(6,8): six presets, all 0 -> the all-ones boost makes 7, and the
+    fraction recompute keeps the orc's 30/30)."""
+    w = _world(
+        monsters=[
+            _mon("goblin", pos=(8, 4), hp=30, max_hp=30),
+            _mon("orc", pos=(7, 4), hp=30, max_hp=30),
+        ]
+    )
+    gob = w.actors["goblin_0"]
+    orc = w.actors["orc_0"]
+    _sight(w)
+    from core.monst import AD_SLIM
+
+    mhm, events = _adtyping(
+        w, gob, Attack(0, AD_SLIM, 1, 4), orc, 3, SeqRng(9, 0, 0, 0, 0, 0, 0)
+    )
+    msgs = _msgs(events)
+    assert "The Orc turns into a green slime!" in msgs
+    assert orc.name == "green slime"
+    assert mhm.damage == 0
+    assert mhm.hitflags & mhitm.M_ATTK_HIT
+
+
+def test_ad_slim_slime_gate_failure_keeps_the_damage():
+    """C 3579: rn2(4)=1 -- the slime attack fails, the dice ride
+    untouched and nothing else is drawn (the empty-tail tripwire)."""
+    w = _world(monsters=[_mon("orc", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["orc_0"]
+    _sight(w)
+    from core.monst import AD_SLIM
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_SLIM, 1, 4), att, 3, SeqRng(9, 1))
+    assert mhm.damage == 3
+    assert not mhm.hitflags
+    assert att.name == "Orc"
+    assert _msgs(events) == []
+
+
+def test_ad_slim_negated_by_magic_resistance():
+    """C 3530 + 3577-3578: the negation rn2(10)=0 < 3*armpro... the
+    port's armpro is 0 for a monster target, so the negation only fires
+    through a cancelled attacker (C 83-84, no draw): the arm returns
+    BEFORE the slime gate (the empty-SeqRng tripwire past the negation
+    is the pin -- mspec_used is the port's negation carrier)."""
+    w = _world(monsters=[_mon("orc", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["orc_0"]
+    att.mspec_used = 0  # the negation carrier rides mgc_atk_negated
+    att.mcan = True  # C 83-84: a cancelled attacker negates (no draw)
+    _sight(w)
+    from core.monst import AD_SLIM
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_SLIM, 1, 4), att, 3, SeqRng())
+    assert mhm.damage == 3
+    assert att.name == "Orc"
+    assert _msgs(events) == []
+
+
+def test_ad_slim_slimeproof_defender_is_immune():
+    """C 3579: a slimeproof defender (the flaming sphere -- C's slimeproof
+    is green slime / flaming / noncorporeal) fails the gate: rn2(4) is
+    STILL spent (C evaluates it first), the dice ride and the form never
+    changes."""
+    w = _world(monsters=[_mon("flaming sphere", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["flaming_sphere_0"]
+    _sight(w)
+    from core.monst import AD_SLIM
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_SLIM, 1, 4), att, 3, SeqRng(9, 0))
+    assert mhm.damage == 3
+    assert att.name == "Flaming sphere"
+    assert _msgs(events) == []
+
+
+def test_ad_slim_rider_defender_refuses_the_change():
+    """C 5302-5304 (newcham's rider gate): a rider defender (the death)
+    keeps its form -- the arm still zeroes the damage and sets
+    M_ATTK_HIT (C 3596 sets them unconditionally inside the gate), but
+    no line and no row swap.  Budget: the negation, the gate only --
+    newmonhp never runs (the refusal is BEFORE the HP roll)."""
+    w = _world(monsters=[_mon("Death", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["Death_0"]
+    _sight(w)
+    from core.monst import AD_SLIM
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_SLIM, 1, 4), att, 3, SeqRng(9, 0))
+    assert att.name == "Death"
+    assert mhm.damage == 0
+    assert mhm.hitflags & mhitm.M_ATTK_HIT
+    assert _msgs(events) == []
+
+
+def test_ad_slim_unseen_defender_gets_no_message():
+    """C 3583-3585: without the sight fixture the port's can_see reads
+    FALSE, so newcham runs with show_msg=False -- C's NO_NC_FLAGS arm:
+    the transformation happens SILENTLY (the row swaps, no line)."""
+    w = _world(
+        monsters=[
+            _mon("goblin", pos=(8, 4), hp=30, max_hp=30),
+            _mon("orc", pos=(7, 4), hp=30, max_hp=30),
+        ]
+    )
+    gob = w.actors["goblin_0"]
+    orc = w.actors["orc_0"]
+    from core.monst import AD_SLIM
+
+    mhm, events = _adtyping(
+        w, gob, Attack(0, AD_SLIM, 1, 4), orc, 3, SeqRng(9, 0, 0, 0, 0, 0, 0)
+    )
+    assert orc.name == "green slime"
+    assert mhm.damage == 0
+    assert _msgs(events) == []
 
 
 def test_ad_poly_mspec_used_negates():

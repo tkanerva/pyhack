@@ -13,33 +13,31 @@ still bind.
 
 ## 2. Status
 
-**Wave 241 (the `poly` arm / `mon_poly`) LANDED AND VERIFIED.**
-`core/adarms.py`: `_ad_poly` (uhitm.c 3728-3774, the *mhitm* half) +
-`_mon_poly` (mhitm.c 1121-1207, the monster-vs-monster half of
-`mon_poly`) + the `AD_POLY` dispatch entry.  C's order: `negated =
-mhitm_mgc_atk_negated(magr, mdef, FALSE) || magr->mspec_used`
-(3733-3734 -- the negation `rn2(10)` is ALWAYS spent, BEFORE the
-gate); else when `damage < mhp` (3766) the attack IS the polymorph:
-`mon_poly` -- `resists_magm` returns the dice untouched; the `!rn2(25)`
-system shock on a shapeshifter (the port's `pm_to_cham` row flag stands
-in for C's `cham` field) speaks "<X> shudders!", adds `(mhpmax+1)/2`
-to the dice and lands the WHOLE on defender NOW (`mhp -= dmg`, a
-DamageEvent -- NOT a forced kill); else `newcham(mdef, NULL,
-NO_NC_FLAGS)` -- on success the "turns into a <form>" line (the port's
-`flags.verbose` is always on, so the freakish wording always runs) and,
-when the ATTACKER can teleport, its `rloc(magr, RLOC_MSG)`; else the
-nothing-happens tail (verbose-gated -- FALSE in the port, silent).
-`mon_poly`'s return value becomes the damage and the arm sets `done` +
-hitflags.  ONE `mhitm-ad` row CLOSED (the poly row in `core/uhitm.py`);
-FOUR rows OPENED in `core/adarms.py`'s docstring (`display` /
-`resistances` / the NEW `cham` / `hero-weapon`): ledger **1729 -> 1732
-rows / 415 -> 416 tokens** (8 `mhitm-ad` rows remain: dren / sgld /
-drin / slim / do_stone_u / dgst / sedu / ssex).  10 new pins; the
-cham-gate mutation SURVIVED once (a chameleon is a shapeshifter) ->
-`test_ad_poly_shock_needs_a_shapeshifter_defender` strengthened it.
-Suite **4870 passed, 64 skipped**; mypy / flake8 / black clean.
+**Wave 242 (the `slim` arm / `mhitm_ad_slim`) LANDED AND VERIFIED.**
+`core/adarms.py`: `_ad_slim` (uhitm.c 3525-3600, the *mhitm* half)
++ the `AD_SLIM` dispatch entry.  C's order: `negated =
+mhitm_mgc_atk_negated(magr, mdef, FALSE)` (3530 -- the negation
+`rn2(10)` is ALWAYS spent); then `!rn2(4) && !slimeproof(pd)`
+(3579 -- the gate roll is spent EVEN on a slimeproof defender);
+C's `munslime(mdef, FALSE)` is a no-op in the port (no slime
+state), so the forced `newcham(mdef, &mons[PM_GREEN_SLIME],
+ncflags)` runs -- C's `gv.vis && canseemon(mdef)` NC_SHOW_MSG flag
+rides the port's `can_see`-of-the-defender stand-in (the named
+`vision` row) -- then the WAITFORU clear (3587), the death re-reads
+(3592-3595: impossible here but C tests the world after the change,
+so the arm YIELDS through `_apply_now` first), M_ATTK_HIT (3588)
+and the zeroed damage (3596 -- the transformation ABSORBS the blow,
+like the poly arm's).  C's uhitm / mhitu halves stay the standing
+`hero-weapon` row.  ONE `mhitm-ad` row CLOSED (the slim row in
+`core/uhitm.py`); TWO rows OPENED in `core/adarms.py`'s docstring
+(both standing tokens: `hero-weapon` for the mhitu half 3553-3574,
+`vision` for the canseemon half 3583): ledger **1732 -> 1733 rows /
+416 tokens stand** (7 `mhitm-ad` rows remain: dren / sgld / drin /
+do_stone_u / dgst / sedu / ssex).  6 new pins; FIVE mutation gates
+run, ALL caught.  Suite **4876 passed, 64 skipped**; mypy / flake8 /
+black clean.
 
-**Waves 203-240 are DONE** -- their status + lesson blocks were
+**Waves 203-241 are DONE** -- their status + lesson blocks were
 archived to `done/HANDOFF-status-*.md` / `done/HANDOFF-lessons-*.md`
 (read CHANGES.md for the per-wave detail).  The standing facts they
 carried: the hero-position memory (`Monster.mux` / `muy` +
@@ -52,8 +50,8 @@ the `getpos` token retired (its window half is the `menu` /
 `map-display` rows), `core/botl.py` / `core/attrib.py`, the mcastu
 arms, the item-destruction and disintegration waves, the `mspeed` /
 `minvis` states and the `nomul` home, the hero-weapon damage pipeline
-(Wave 236) and the mhitm elemental / slow / tlpt / curs arms
-(Waves 238-240).
+(Wave 236), the mhitm elemental / slow / tlpt / curs arms
+(Waves 238-240) and the poly arm / mon_poly (Wave 241).
 
 ## 3. Files to read first (for the next wave)
 
@@ -144,44 +142,42 @@ arms, the item-destruction and disintegration waves, the `mspeed` /
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 241 (the poly arm / mon_poly) lessons**
+**Wave 242 (the slim arm / mhitm_ad_slim) lessons**
 
-- **C's `mhitm_ad_poly` negation roll is ALWAYS spent**: C 3733
-  evaluates `mhitm_mgc_atk_negated(magr, mdef, FALSE)` BEFORE the 3766
-  `damage < mhp` gate, so EVERY poly pin budgets the `rn2(10)` first
-  (even the lethal short-circuit and the mspec_used pins -- their
-  empty-tail tripwire starts AFTER it).
-- **`newcham` -> `newmonhp` draws AFTER the form pick**: a successful
-  transformation's budget is the negation, the shock `rn2(25)`, the
-  `rn1(SPECIAL_PM - LOW_PM, LOW_PM)` pick, then `newmonhp`'s HP roll
-  (`rnd(4)` for a level-0 form -- the kobold).  Budget the HP roll or
-  the SeqRng runs dry mid-arm.
-- **C's `mon_poly` system shock is NOT a forced kill**: C 1166 does
-  `mhp -= dmg` (the dice PLUS the `(mhpmax+1)/2` half) and only kills
-  via DEADMONSTER.  The port rides a `DamageEvent(amount=dmg)` -- NOT
-  the full-hp lethal idiom of the rust / decay kill arms.  A 30-hp
-  chameleon shocked with d(1,6)=3 survives at 12.
-- **The port's `flags.verbose` is ALWAYS on** (the standing no-options
-  rule), so C's `verbosely = flags.verbose || !was_seen` (mon_poly
-  1177) is TRUE and the freakish-metamorphosis wording always runs;
-  the `was_seen` test only picks WHICH line (the 1180 "turns into" vs
-  the 1185 "freakish metamorphosis" tail).
-- **A mutation on a gate whose fixture SATISFIES the gate survives**:
-  the cham-gate mutation (`return True`) passed because the chameleon
-  IS a shapeshifter.  The strengthening pin uses a NON-shapeshifter
-  (the goblin) with `rn2(25)=0` and asserts the shock did NOT fire (no
-  "shudders!" line, the form pick still drawn).  Never pin a gate with
-  a fixture that passes it either way.
-- **`an()` already carries the article** -- `_indef` returns `an(name)`,
-  NOT `f"{an(name)} {name}"` (that doubled the name: "a kobold
-  kobold").
-- **The port's `resists_magm` is the attack-type test** (a row that
-  BREATHES / hits with AD_MAGM / AD_RBRE, the baby gray dragon) -- the
-  Oracle's row (an AD_MAGM attack) is the magic-resistance fixture; a
-  plain MR bit row does NOT resist magic.
-- **The quantum mechanic's fixture id is `quantum_mechanic_0`** (the
-  underscored kind) -- `make_monster` derives the id from the kind with
-  `replace(' ', '_')`.
+- **The slime gate roll is spent BEFORE the slimeproof test** (C
+  3579's `!rn2(4) && !slimeproof(pd)` -- C evaluates left to right,
+  so the `rn2(4)` is drawn even on a slimeproof defender): the
+  slimeproof pin budgets `SeqRng(9, 0)` (the negation, the gate) and
+  the mutation check confirmed the pin catches a neutered gate.
+- **A newcham refusal (the rider gate, C 5302-5304) is BEFORE
+  newmonhp**: the rider pin budgets ONLY the negation + the gate
+  (no HP roll) -- but the arm STILL zeroes the damage and sets
+  M_ATTK_HIT (C 3588/3596 run unconditionally inside the `rn2(4)`
+  gate; C's own `if (newcham(...)) pd = mdef->data;` only guards
+  the name refresh).  A refusal is NOT a no-op.
+- **The green-slime HP budget is `d(6,8)`, not `rnd(4)`**: the form
+  is a level-6 row, so `adj_lev` on a depth-1 world keeps 6 and
+  `newmonhp` rolls N*d8 -- six presets (all 0 -> the all-ones
+  boost makes 7), then the fraction recompute keeps the defender's
+  current hp ratio.  Read the FORM row's mlevel before budgeting
+  (the Wave-241 lesson said `rnd(4)` because the kobold is level 0).
+- **The port's `slimeproof` is the row test** (green slime /
+  flaming / noncorporeal -- `mlet == S_GHOST`); a WRAITH is NOT
+  slimeproof in the port (S_WRAITH, not S_GHOST) -- the flaming
+  sphere is the immune fixture.  Check the predicate's actual test
+  before picking the fixture (the first draft's wraith pin drew a
+  phantom HP roll and failed).
+- **C's `mhitm_ad_slim` mhitm half never touches `done`**: unlike
+  the poly arm, C sets `mhm->hitflags` + `mhm->damage = 0` but
+  leaves `done` FALSE -- the death re-reads (3592-3595) feed the
+  CALLER's death handling, not a done flag.  The port matches.
+- **`MONS[PM_NAMES.index("green slime")]` is the PM-anchor recipe**
+  (the standing lesson): there is no exported PM_GREEN_SLIME
+  constant; monmove's polyfood arm (1319) is the precedent.
+
+**The Wave 241 lesson block is archived to
+`done/HANDOFF-241.md`** (Wave 242's compaction: the wave is DONE
+and verified -- read CHANGES.md).
 
 **The Wave 240 lesson block is archived to
 `done/HANDOFF-lessons-240.md`** (Wave 241's compaction: the wave is
@@ -533,7 +529,7 @@ in the signature).
   ARCHITECTURE.md's "Definition of done for a wave";
 - `nethack_index/INDEX.md` is regenerated when the wave changed the
   pyhack tree (still open -- see §4's tooling note);
-- this file is ~790 lines: Wave 241 archived the Wave 239 status block
+- this file is ~770 lines: Wave 242 archived the Wave 241 status + lesson blocks to `done/HANDOFF-241.md`; Wave 241 archived the Wave 239 status block
   to `done/HANDOFF-status-239.md`, the Wave 240 status block to
   `done/HANDOFF-status-240.md` and the Wave 240 lessons to
   `done/HANDOFF-lessons-240.md`.  Wave 197 archived the Waves 187-195 lesson
@@ -567,22 +563,23 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **THE SUITE IS GREEN** -- Wave 241 landed the `poly` arm and ran the
-   whole suite + its mutation checks: **4870 passed, 64 skipped**; mypy /
-   flake8 / black clean; the ledger pin is **1732 rows / 416 tokens**.
+0. **THE SUITE IS GREEN** -- Wave 242 landed the `slim` arm and ran
+   the whole suite + its mutation checks: **4876 passed, 64
+   skipped**; mypy / flake8 / black clean; the ledger pin is
+   **1733 rows / 416 tokens**.
    Call `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 241's block is the latest), and the queue in §3.
+   lessons (Wave 242's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half; the
-   `roles` sweep, the `justpicked` state, the movement multiplier, the
-   crystal-ball parity wave, the hero-invisibility state (Wave 232),
-   the hero-position memory (Wave 233), the mhitm elemental trio (Wave
-   238), the mhitm slow / tlpt pair + the "avoids harm." message (Wave
-   239), the curs arm (Wave 240) and the poly arm / mon_poly (Wave
-   241) are DONE.
+   `roles` sweep, the `justpicked` state, the movement multiplier,
+   the crystal-ball parity wave, the hero-invisibility state (Wave
+   232), the hero-position memory (Wave 233), the mhitm elemental
+   trio (Wave 238), the mhitm slow / tlpt pair + the "avoids harm."
+   message (Wave 239), the curs arm (Wave 240), the poly arm /
+   mon_poly (Wave 241) and the slim arm (Wave 242) are DONE.
 2. **The wave to do (pick one, cheapest first):**
    - **(a) the rest of `hero-weapon`** (Wave 236 landed the melee /
-     bare-hand damage pipeline; 26 rows stand): the `hero-weapon`
+     bare-hand damage pipeline; 28 rows stand): the `hero-weapon`
      sub-arm rows inside the ported functions (the Healer bonus, the
      shatter arm, the ammo race bonus, the poison gate, the first-hit
      bookkeeping), plus the STUBs: `hmon_hitmon_misc_obj`'s
@@ -590,19 +587,28 @@ in the signature).
      (1094-1116), `hitum_cleave` (650-731), `passive` (5864-6120) /
      `passive_obj` (6126-6195), `damageum` (4834-4884) / `explum`
      (4890-4928), `theft_petrifies` / `mhitm_really_poison`.
-   - **(b) the 8 remaining deferred `mhitm-ad` arms** (Wave 237 landed
-     25 of 40, Wave 238 the fire / cold / elec trio, Wave 239 slow /
-     tlpt, Wave 240 curs, Wave 241 poly; the rows stand in
-     `core/uhitm.py`): dren (the energy system) / slim / ssex / sedu /
-     sgld / dgst / drin / do_stone_u.  The cheap-ish next candidate:
-     `_ad_slim` (C 3525-3600 -- `newcham` slime, the polymorph
-     machinery Wave 241 just exercised); `_ad_drin` (3167-3303,
-     eat_brains) and `_ad_dgst` / `_ad_sedu` / `_ad_ssex` are bigger.
-     The `_adtyping` test-driver idiom (tests/test_adarms.py) is the
-     template -- remember the FLUSH fix, the `_StatRng` reservoir, the
-     ALWAYS-spent negation roll and §4's Wave 241 block (the newcham
-     HP roll budget, the shapeshifter / non-shapeshifter gate pins).
+   - **(b) the 7 remaining deferred `mhitm-ad` arms** (Wave 237
+     landed 25 of 40, Wave 238 the fire / cold / elec trio, Wave
+     239 slow / tlpt, Wave 240 curs, Wave 241 poly, Wave 242 slim;
+     the rows stand in `core/uhitm.py`): dren (the energy system) /
+     ssex / sedu / sgld / dgst / drin / do_stone_u.  The cheapest
+     next candidate: `do_stone_u` (C 3923-3942 -- a short hero-half
+     arm; NOTE it is a UARM (the hero is stoned), so it may belong
+     with the `hero-weapon` queue rather than adarms -- check the
+     C dispatch before starting); `_ad_drin` (3167-3303, eat_brains)
+     and `_ad_dgst` / `_ad_sedu` / `_ad_ssex` are bigger.  The
+     `_adtyping` test-driver idiom (tests/test_adarms.py) is the
+     template -- remember the ALWAYS-spent negation roll, the
+     newcham HP-roll budget (read the FORM row's mlevel -- Wave
+     242's lesson), the rider refusal (no HP roll, but the damage
+     still zeroes) and §4's Wave 242 block.
    - **(c) the getpos / botl / u_init follow-ups** (items 4-6).
+   - **(d) the `hero-disguise` state** (C's `u.uundetected` /
+     `is_obj_mappear` / `Displaced`): it is now the token behind the
+     mcastu cursetxt / castmu arms (Wave 234), the monmove 1869-1870
+     disjuncts, mthrowu.c 1386-1387, and `mon.c 2273-2280`'s
+     Displaced hero-image square.  ONE state would close ~6 rows.
+- **(c) the getpos / botl / u_init follow-ups** (items 4-6).
    - **(d) the `hero-disguise` state** (C's `u.uundetected` /
      `is_obj_mappear` / `Displaced`): it is now the token behind the
      mcastu cursetxt / castmu arms (Wave 234), the monmove 1869-1870
@@ -613,18 +619,19 @@ in the signature).
      needs a saw-before snapshot and the hero's See_invisible).
 3. **The group 5-8 tokens with the most rows** (a ledger histogram
    over `core/` + `core/levels/` + `ui/` + `ui/web` + `main.py`,
-   Wave 241's scan, 1732 rows / 416 tokens): `shop-billing` 46,
+   Wave 242's scan, 1733 rows / 416 tokens): `shop-billing` 46,
    `artifacts` 44, `swallow` 43, `display` 43,
-   `menu` 32, `levitation` 32, `deafness` 32, `vision` 30, `mimic`
-   28, `hero-weapon` 27, `steed` 24, `martial` 21, `water` 20,
+   `menu` 32, `levitation` 32, `deafness` 32, `vision` 31, `mimic`
+   28, `hero-weapon` 28, `steed` 24, `martial` 21, `water` 20,
    `prop-system` 19, `scroll-discovery` 19, `poly` 18, `leash` 17,
    `feel-map` 17, `options` 16, `containers` 16, `sokoban` 15,
-   `ironbars` 14, `mhitm-ad` 8.
+   `ironbars` 14, `mhitm-ad` 7.
    THE PLAYABILITY QUEUE: the hero's melee damage pipeline is C's now
-   (Wave 236) and monsters now hurt each other with typed damage
-   (Wave 237) -- the next most visible pieces for the player are
-   `mimic` (the mimics that disguise themselves), `swallow` (the
-   engulfer) and `martial` (the Samurai / Monk unarmed bonus).
+   (Wave 236), monsters now hurt each other with typed damage (Wave
+   237) and green slimes now melt their victims into puddings (Wave
+   242) -- the next most visible pieces for the player are `mimic`
+   (the mimics that disguise themselves), `swallow` (the engulfer)
+   and `martial` (the Samurai / Monk unarmed bonus).
 4. **The `roles` sweep is CLOSED** (Wave 228 closed its last 13
    rows and retired the token): the Cleric `bknown` block
    (`count_buc` / `tally_bucx` / `allow_category`), `get_cost`'s

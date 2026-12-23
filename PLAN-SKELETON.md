@@ -351,6 +351,21 @@ a strengthened pin caught it.  Whole suite **4870 passed, 64 skipped**;
 mypy / flake8 / black clean.  The `mhitm-ad` queue keeps 8 rows: dren /
 sgld / drin / slim / do_stone_u / dgst / sedu / ssex.
 
+**Update (Wave 242):** the slime arm LANDED -- `core/adarms.py`'s
+ `_ad_slim` (uhitm.c 3525-3600's mhitm half: the always-spent negation
+ `rn2(10)`, the `!rn2(4) && !slimeproof` gate, the forced
+ `newcham(mdef, &mons[PM_GREEN_SLIME])` with C's `gv.vis && canseemon`
+ ncflags reduced to the port's `can_see` stand-in, the WAITFORU clear,
+ the death re-reads, M_ATTK_HIT and the zeroed damage) + the `AD_SLIM`
+ dispatch entry.  ONE `mhitm-ad` row CLOSED (the slim row in
+ `core/uhitm.py`) and TWO rows opened in `core/adarms.py`'s docstring
+ (both standing tokens: `hero-weapon` for the arm's mhitu half 3553-3574,
+ `vision` for the ncflags canseemon half 3583): **1732 -> 1733 rows, 416
+ tokens stand**.  6 new pins in `tests/test_adarms.py`; five mutation
+ gates run, ALL caught.  Whole suite **4876 passed, 64 skipped**; mypy /
+ flake8 / black clean.  The `mhitm-ad` queue keeps 7 rows: dren /
+ sgld / drin / do_stone_u / dgst / sedu / ssex.
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by

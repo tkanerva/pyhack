@@ -5,6 +5,39 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 242: the slime arm (AD_SLIM / mhitm_ad_slim)
+
+**What landed** -- `core/adarms.py`: `_ad_slim` (uhitm.c 3525-3600,
+the *mhitm* half) + the `AD_SLIM` dispatch entry.  C's order: `negated =
+mhitm_mgc_atk_negated(magr, mdef, FALSE)` (3530 -- the negation
+`rn2(10)` is ALWAYS spent, BEFORE the gate); then `!rn2(4) &&
+!slimeproof(pd)` (3579 -- the gate roll is spent even on a slimeproof
+defender); C's `munslime(mdef, FALSE)` is a no-op in the port (no slime
+state), so the forced `newcham(mdef, &mons[PM_GREEN_SLIME], ncflags)`
+runs -- C's `gv.vis && canseemon(mdef)` NC_SHOW_MSG flag rides the port's
+`can_see`-of-the-defender stand-in (the named `vision` row) -- then the
+WAITFORU clear (3587), the death re-reads (3592-3595: impossible here
+but C tests the world after the change, so the arm YIELDS through
+`_apply_now` first), M_ATTK_HIT (3588) and the zeroed damage (3596 --
+the transformation ABSORBS the blow, like the poly arm's).  C's uhitm
+(3533-3552) / mhitu (3553-3574) halves stay the standing `hero-weapon`
+row.  ONE `mhitm-ad` row CLOSED (the slim row in `core/uhitm.py`);
+TWO rows OPENED in `core/adarms.py`'s docstring (both standing tokens:
+`hero-weapon` for the mhitu half, `vision` for the canseemon half):
+ledger **1732 -> 1733 rows / 416 tokens stand** (7 `mhitm-ad` rows
+remain: dren / sgld / drin / do_stone_u / dgst / sedu / ssex).
+
+**Tests** -- 6 new pins in `tests/test_adarms.py` (the seen-defender
+green-slime transformation + its line, the `rn2(4)` gate failure, the
+cancelled-attacker negation, the slimeproof immunity, the rider refusal
+-- newcham's gate, no HP roll -- and the unseen-defender silence).
+The green-slime HP budget is `d(6,8)` (the level-6 row's `adj_lev` on a
+depth-1 world) -- six presets, the all-ones boost.  **Five mutation
+gates run, ALL caught** (the slimeproof gate, the `rn2(4)` gate, the
+negation early-return, the `show_msg` visibility test, the damage
+zeroing).  Whole suite **4876 passed, 64 skipped**; mypy / flake8 /
+black clean.
+
 ## Wave 241: the polymorph arm (AD_POLY / mon_poly)
 
 **What landed** -- `core/adarms.py`: `_ad_poly` (uhitm.c 3728-3774,

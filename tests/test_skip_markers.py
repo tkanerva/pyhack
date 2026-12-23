@@ -747,7 +747,14 @@ def test_the_ledger_size_is_pinned():
     # `cham` (the mdef->cham == NON_PM / pm_to_cham system-shock gate,
     # 1157-1158) and `hero-weapon` (the arm's uhitm / mhitu halves,
     # 3736-3763): 1729 - 1 + 4 = 1732 rows, tokens 415 + 1 = 416.
-    assert len(skips) == 1732 and len(tokens) == 416 and bad == [], facts
+    # Wave 242 (the slime arm -- core/adarms.py's _ad_slim, uhitm.c
+    # 3525-3600's mhitm half over the newcham machinery): ONE `mhitm-ad`
+    # row CLOSED (the slim row in core/uhitm.py) and TWO rows OPENED in
+    # core/adarms.py's docstring for the disjuncts the port still defers
+    # (both standing tokens: `hero-weapon` for the arm's mhitu half,
+    # 3553-3574, `vision` for the ncflags canseemon half, 3583): 1732 -
+    # 1 + 2 = 1733 rows, tokens 416 stand.
+    assert len(skips) == 1733 and len(tokens) == 416 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():
