@@ -32,7 +32,7 @@ yet stay NAMED SKIPS (each a ``SKIP:`` ledger row in ``core/uhitm.py``):
 drin (eat_brains), dren (the energy system), slim (slime / newcham),
 poly (mon_poly), ssex / sedu / sitm (the steal machinery), curs (the
 night / clay-golem arms), tlpt / sgld (rloc + item extraction), dgst
-(the digestion arms), slow (not dispatched by C's switch).
+(the digestion arms), slow (mhitm_ad_slow, uhitm.c 3651-3687).
 
 Wave 238's two deferred disjuncts (inside the ported elemental arms):
 SKIP: uhitm.c 2613 — needs resistances — the ``defended(mdef, AD_FIRE)`` disjunct (the dragon-scales / artifact defends() machinery; the cold 2672 / elec 2730 arms are the same test)
@@ -1076,7 +1076,8 @@ def mhitm_adtyping(
     #   AD_POLY (mon_poly), AD_SSEX / AD_SEDU / AD_SITM (the steal
     #   machinery), AD_CURS (the night / clay-golem arms), AD_TLPT /
     #   AD_SGLD (rloc + item extraction), AD_DGST (the digestion arms),
-    #   AD_SLOW (not in C's switch), AD_DRIN (eat_brains),
+    #   AD_SLOW (mhitm_ad_slow, uhitm.c 3651-3687 -- C dispatches it at
+    #   4819), AD_DRIN (eat_brains),
     #   AD_MAGM / AD_DISN / AD_SPC* (no arms).
     # Each stays a ``SKIP:`` ledger row in core/uhitm.py's docstring.
 

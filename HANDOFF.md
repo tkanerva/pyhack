@@ -675,6 +675,24 @@ in the signature).
      mcastu cursetxt / castmu arms (Wave 234), the monmove 1869-1870
      disjuncts, mthrowu.c 1386-1387, and `mon.c 2273-2280`'s
      Displaced hero-image square.  ONE state would close ~6 rows.
+   - **(e) the mhitm-attack negation-message sweep (NEW, found while
+     reviewing Wave 238 against C; no ledger row yet).**  C's
+     `mhitm_mgc_atk_negated(magr, mdef, verbosely)` (uhitm.c 74-99)
+     prints "avoids harm." when `verbosely` and the attack was negated
+     by magic negation; the port's `core.adarms.mgc_atk_negated` drops
+     the third parameter and speaks NOTHING.  C's `verbosely=TRUE`
+     call sites among the PORTED arms: fire 2589 / cold 2666 / elec
+     2724 (Wave 238), drli 2452 / 2483 / 2496, plys 3438 / 3447 / 3466
+     / 3496, were 4281 (plus tlpt -- deferred).  Two ported arms never
+     call the helper at all where C does: `_ad_ench` (C 3613,
+     verbosely FALSE) and `_ad_were` (C 4281, TRUE).  One wave: add
+     `verbosely` + the `events` batch to `mgc_atk_negated`, wire the
+     seven call sites, and pin the "avoids harm." line (a
+     `can_see`-gated `MessageEvent`; the hero target reads
+     "You avoid harm.").  NB the `mcan` arm of the helper returns TRUE
+     WITHOUT a message (C 83-84) -- the Wave 238 pin
+     `test_ad_fire_negated_attacker_does_no_damage` (mcan=True, no
+     message) stays valid.
    - the `invisibility` token carries ONE row now: worn.c 994-1001
      (the `sawmon ^ canseemon` "Suddenly you cannot see <mon>" tail --
      needs a saw-before snapshot and the hero's See_invisible).
