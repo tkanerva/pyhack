@@ -323,6 +323,22 @@ clean.  The `mypy_check__run_pytest` tool was DOWN again, so the
 whole-suite run is the next session's step 0 (expect 4841 + 9 = 4850
 passed, 64 skipped).
 
+**Update (Wave 240):** the curse arm LANDED -- `core/adarms.py`'s
+`_ad_curs` (uhitm.c 3014-3096's mhitm half: the gremlin daylight gate,
+the `rn2(10)` cancel + `mdef.mcan` + STRAT_WAITFORU clear, the
+`were_change` delegation, the clay-golem kill, the laughter / chuckles
+line) + the `AD_CURS` dispatch entry.  ONE `mhitm-ad` row CLOSED (the
+curs row in `core/uhitm.py`) and TWO rows opened in `core/adarms.py`'s
+docstring (`deafness` for the !Deaf gate, `pet-sadness` for the mtame
+gloom line -- both standing tokens): **1728 -> 1729 rows, 415 tokens
+stand**.  The owed Wave 238/239 suite run found 3 failures, all
+re-grounded to C (the two pyrolisk gaze draw budgets and the dead
+`_ad_tlpt` clamp), and the owed Wave 239 mutation checks ran (5 gates;
+2 survived -> 3 pins strengthened).  Whole suite **4860 passed, 64
+skipped**; mypy / flake8 / black clean.  The `mhitm-ad` queue keeps 9
+rows: dren / sgld / drin / slim / poly / do_stone_u / dgst / sedu /
+ssex.
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by

@@ -730,7 +730,14 @@ def test_the_ledger_size_is_pinned():
     # docstring for the slow arm's deferred ``defended(mdef, AD_SLOW)``
     # gate (a standing token, `resistances`): 1729 - 2 + 1 = 1728 rows,
     # tokens 415 stand.
-    assert len(skips) == 1728 and len(tokens) == 415 and bad == [], facts
+    # Wave 240 (the curse arm -- core/adarms.py's _ad_curs, uhitm.c
+    # 3014-3096's mhitm half): ONE `mhitm-ad` row CLOSED (the curs row
+    # in core/uhitm.py) and TWO rows OPENED in core/adarms.py's
+    # docstring for the disjuncts the port still defers (both standing
+    # tokens: `deafness` for the !Deaf gate around the laughter lines,
+    # `pet-sadness` for the mtame gloom line): 1728 - 1 + 2 = 1729
+    # rows, tokens 415 stand.
+    assert len(skips) == 1729 and len(tokens) == 415 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

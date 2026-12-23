@@ -799,15 +799,20 @@ def test_ad_slow_slows_a_normal_defender():
     """C 3678-3684: the defender drops a speed step -- mon_adjust_speed
     speaks its own "seems to be moving slower." line and the arm adds
     "slows down."; the damage rides (C's mhm is UNUSED).  Draws: the
-    magic-negation rn2(10)=9 (armpro 0)."""
+    magic-negation rn2(10)=9 (armpro 0).  C 3682's STRAT_WAITFORU
+    clear is inside the gate (pinned: a waiting defender is woken)."""
+    from core.makemon import STRAT_WAITFORU
+
     w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
     att = w.actors["goblin_0"]
+    att.mstrategy = STRAT_WAITFORU
     _sight(w)
     from core.monst import AD_SLOW
     from core.monst_defs import MSLOW
 
     mhm, events = _adtyping(w, att, Attack(0, AD_SLOW, 1, 6), att, 3, SeqRng(9))
     assert att.mspeed == MSLOW
+    assert att.mstrategy & STRAT_WAITFORU == 0  # C 3682
     msgs = _msgs(events)
     assert "The Goblin seems to be moving slower." in msgs
     assert "the Goblin slows down." in msgs
@@ -831,7 +836,12 @@ def test_ad_slow_cancelled_attacker_does_nothing():
 
 def test_ad_slow_already_slow_defender_is_untouched():
     """C 3678: the ``mdef->mspeed != MSLOW`` gate -- an already-slowed
-    defender spends the negation roll and stays put with no line."""
+    defender spends the negation roll and stays put with no line.  The
+    gate WRAPS C 3682's STRAT_WAITFORU clear, so a waiting already-slow
+    defender keeps its strategy bit (the observable that catches the
+    gate being dropped -- mon_adjust_speed itself no-ops at MSLOW)."""
+    from core.makemon import STRAT_WAITFORU
+
     w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
     att = w.actors["goblin_0"]
     _sight(w)
@@ -839,8 +849,10 @@ def test_ad_slow_already_slow_defender_is_untouched():
     from core.monst_defs import MSLOW
 
     att.mspeed = MSLOW
+    att.mstrategy = STRAT_WAITFORU
     mhm, events = _adtyping(w, att, Attack(0, AD_SLOW, 1, 6), att, 3, SeqRng(9))
     assert att.mspeed == MSLOW
+    assert att.mstrategy & STRAT_WAITFORU  # C 3682 is inside the gate
     assert _msgs(events) == []
     assert mhm.damage == 3
 
@@ -878,17 +890,44 @@ def test_ad_tlpt_out_of_sight_reports_suddenly_disappears():
     assert mhm.damage == 3
 
 
-def test_ad_tlpt_lethal_damage_is_clamped():
-    """C 2948-2952: the teleport is never fatal -- damage >= mdef->mhp
-    becomes mdef->mhp - 1, and an mhp of 1 is first bumped to 2."""
+def test_ad_tlpt_unseen_defender_does_not_report():
+    """C 2937 / 2941-2947: ``wasseen = canspotmon(mdef)`` gates both the
+    saved name and the line -- a defender the hero could NOT see before
+    the teleport stays silent even though it is not seen after either
+    (the destination's IN_SIGHT bit is cleared too; the teleport still
+    happens)."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    _sight(w)
+    from core.vision import IN_SIGHT
+
+    w.vision.could_see[4][7] &= ~IN_SIGHT  # the origin is unseen
+    w.vision.could_see[0][1] &= ~IN_SIGHT  # so is the destination
+    from core.monst import AD_TLPT
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_TLPT, 1, 6), att, 3, SeqRng(9, 0, 0))
+    assert att.pos == (1, 0)
+    assert _msgs(events) == []
+    assert mhm.damage == 3
+
+
+def test_ad_tlpt_lethal_damage_short_circuits():
+    """C 2930-2931: `mhm->damage >= mdef->mhp` is the FIRST disjunct, so
+    a lethal blow short-circuits the whole arm -- no negation roll (an
+    empty SeqRng is the tripwire), no teleport, no message; the damage
+    rides on to the caller's choke point.  C's 2948-2952 clamp sits in
+    the else-branch BEHIND this same test and is therefore dead code
+    (re-grounded in Wave 240 against C)."""
     w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=1, max_hp=1)])
     att = w.actors["goblin_0"]
     _sight(w)
     from core.monst import AD_TLPT
 
-    mhm, events = _adtyping(w, att, Attack(0, AD_TLPT, 1, 6), att, 3, SeqRng(9, 0, 0))
-    assert att.hp == 2
-    assert mhm.damage == 1
+    mhm, events = _adtyping(w, att, Attack(0, AD_TLPT, 1, 6), att, 3, SeqRng())
+    assert att.pos == (7, 4)  # not teleported
+    assert att.hp == 1  # the dead clamp never bumps mhp
+    assert mhm.damage == 3  # the blow lands
+    assert _msgs(events) == []
 
 
 def test_ad_tlpt_noteleport_level_refuses():
@@ -939,3 +978,191 @@ def test_ad_fire_negated_speaks_avoids_harm():
     mhm, events = _adtyping(w, att, Attack(0, AD_FIRE, 1, 6), att, 3, SeqRng(0))
     assert mhm.damage == 0
     assert "the Goblin avoids harm." in _msgs(events)
+
+
+def test_mgc_atk_negated_verbosely_gate():
+    """C 74-99: the helper's third parameter -- a negated attack speaks
+    the "avoids harm." line only when ``verbosely`` (C 88-95); a FALSE
+    caller stays silent even when an events list is supplied (the
+    ad_slow 3657 / ad_stck / ad_drst sites pass FALSE)."""
+    from core.adarms import mgc_atk_negated
+
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    _worn_cloak(att)
+    _sight(w)
+
+    events: list = []
+    assert mgc_atk_negated(w, att, att, SeqRng(0), False, events) is True
+    assert events == []
+    events = []
+    assert mgc_atk_negated(w, att, att, SeqRng(0), True, events) is True
+    assert [e.text for e in events] == ["the Goblin avoids harm."]
+
+
+# ------------------------------------------------------------
+# Wave 240: AD_CURS -- the curse arm (C: mhitm_ad_curs 3014-3096)
+# ------------------------------------------------------------
+
+
+def test_ad_curs_cancels_the_defender_and_chuckles():
+    """C 3063-3065 + 3091-3092: rn2(10)=0 with a live attacker cancels
+    the defender (mcan = 1) and clears its STRAT_WAITFORU bit; a seen
+    attacker in sight chuckles.  Draws: the one rn2(10)."""
+    from core.makemon import STRAT_WAITFORU
+
+    w = _world(
+        monsters=[
+            _mon("orc", pos=(8, 4)),
+            _mon("goblin", pos=(7, 4), hp=20, max_hp=20),
+        ]
+    )
+    orc = w.actors["orc_0"]
+    gob = w.actors["goblin_0"]
+    gob.mstrategy = STRAT_WAITFORU
+    _sight(w)
+    from core.monst import AD_CURS
+
+    mhm, events = _adtyping(w, orc, Attack(0, AD_CURS, 0, 0), gob, 0, SeqRng(0))
+    assert gob.mcan
+    assert gob.mstrategy & STRAT_WAITFORU == 0
+    assert "the Orc chuckles." in _msgs(events)
+
+
+def test_ad_curs_rn2_does_not_fire():
+    """C 3063: a nonzero rn2(10) leaves the defender alone -- no cancel,
+    no line."""
+    w = _world(
+        monsters=[
+            _mon("orc", pos=(8, 4)),
+            _mon("goblin", pos=(7, 4), hp=20, max_hp=20),
+        ]
+    )
+    orc = w.actors["orc_0"]
+    gob = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_CURS
+
+    mhm, events = _adtyping(w, orc, Attack(0, AD_CURS, 0, 0), gob, 0, SeqRng(9))
+    assert not gob.mcan
+    assert _msgs(events) == []
+
+
+def test_ad_curs_cancelled_attacker_does_nothing():
+    """C 3063: a cancelled attacker short-circuits before the rn2(10)
+    (an empty SeqRng is the tripwire)."""
+    w = _world(
+        monsters=[
+            _mon("orc", pos=(8, 4)),
+            _mon("goblin", pos=(7, 4), hp=20, max_hp=20),
+        ]
+    )
+    orc = w.actors["orc_0"]
+    orc.mcan = True
+    gob = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_CURS
+
+    mhm, events = _adtyping(w, orc, Attack(0, AD_CURS, 0, 0), gob, 0, SeqRng())
+    assert not gob.mcan
+    assert _msgs(events) == []
+
+
+def test_ad_curs_gremlin_in_daylight_does_nothing():
+    """C 3061-3062: a gremlin's curse needs the night -- in daylight it
+    returns before any roll (the empty-SeqRng tripwire)."""
+    w = _world(
+        monsters=[
+            _mon("gremlin", pos=(8, 4)),
+            _mon("goblin", pos=(7, 4), hp=20, max_hp=20),
+        ]
+    )
+    grem = w.actors["gremlin_0"]
+    gob = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_CURS
+
+    mhm, events = _adtyping(w, grem, Attack(0, AD_CURS, 0, 0), gob, 0, SeqRng())
+    assert not gob.mcan
+    assert _msgs(events) == []
+
+
+def test_ad_curs_gremlin_at_night_curses():
+    """C 3061: at night the gremlin's curse runs (rn2(10)=0 cancels)."""
+    w = _world(
+        monsters=[
+            _mon("gremlin", pos=(8, 4)),
+            _mon("goblin", pos=(7, 4), hp=20, max_hp=20),
+        ]
+    )
+    w.night = True
+    grem = w.actors["gremlin_0"]
+    gob = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_CURS
+
+    mhm, events = _adtyping(w, grem, Attack(0, AD_CURS, 0, 0), gob, 0, SeqRng(0))
+    assert gob.mcan
+    assert "the Gremlin chuckles." in _msgs(events)
+
+
+def test_ad_curs_clay_golem_is_destroyed():
+    """C 3068-3086: a clay golem defender is destroyed -- the writing
+    line, the "is destroyed!" line, the kill (not alive) and C's
+    DEF_DIED hitflags + done."""
+    w = _world(
+        monsters=[
+            _mon("orc", pos=(8, 4)),
+            _mon("clay golem", pos=(7, 4), hp=20, max_hp=20),
+        ]
+    )
+    orc = w.actors["orc_0"]
+    golem = w.actors["clay_golem_0"]
+    _sight(w)
+    from core.monst import AD_CURS
+
+    mhm, events = _adtyping(w, orc, Attack(0, AD_CURS, 0, 0), golem, 0, SeqRng(0))
+    msgs = _msgs(events)
+    assert "Some writing vanishes from the Clay golem's head!" in msgs
+    assert "the Clay golem is destroyed!" in msgs
+    assert not golem.alive
+    assert mhm.done and mhm.hitflags == 4
+
+
+def test_ad_curs_werewolf_defender_turns():
+    """C 3066-3067: a werecreature defender (werewolf, M2_WERE and not
+    S_HUMAN) runs were_change -- the beast arm's rn2(30) is spent after
+    the rn2(10)=0 curse; the preset 0 lands the change (were_changes)."""
+    w = _world(
+        monsters=[
+            _mon("orc", pos=(8, 4)),
+            _mon("werewolf", pos=(7, 4), hp=20, max_hp=20),
+        ]
+    )
+    orc = w.actors["orc_0"]
+    wolf = w.actors["werewolf_0"]
+    _sight(w)
+    from core.monst import AD_CURS
+
+    mhm, events = _adtyping(w, orc, Attack(0, AD_CURS, 0, 0), wolf, 0, SeqRng(0, 0))
+    assert wolf.mcan
+    assert w.were_changes == 1  # the rn2(30)=0 change fired
+    assert "the Orc chuckles." in _msgs(events)
+
+
+def test_ad_curs_unseen_attacker_laughs():
+    """C 3089-3090: with no gv.vis the hero only hears the laughter (no
+    sight set up -> a bare world's view sees nothing)."""
+    w = _world(
+        monsters=[
+            _mon("orc", pos=(8, 4)),
+            _mon("goblin", pos=(7, 4), hp=20, max_hp=20),
+        ]
+    )
+    orc = w.actors["orc_0"]
+    gob = w.actors["goblin_0"]
+    from core.monst import AD_CURS
+
+    mhm, events = _adtyping(w, orc, Attack(0, AD_CURS, 0, 0), gob, 0, SeqRng(0))
+    assert gob.mcan
+    assert "You hear laughter." in _msgs(events)

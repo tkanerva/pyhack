@@ -5,6 +5,58 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 240: the curs arm + the owed suite run and the Wave 239 mutation checks
+
+**What landed** -- `core/adarms.py`: `_ad_curs` (uhitm.c 3014-3096,
+the *mhitm* half) + the `AD_CURS` dispatch entry.  C's order: a
+gremlin's curse needs the night (3061-3062); else when `!magr->mcan
+&& !rn2(10)` (3063) the defender is cancelled (`mdef.mcan = True`,
+3064), its STRAT_WAITFORU bit cleared (3065), a werecreature turns
+(`core.were.were_change`, 3066-3067), a clay golem is destroyed (the
+"Some writing vanishes from <its> head!" + "<X> is destroyed!" lines,
+3070-3073, then C's `mondied` as a lethal DamageEvent, `done` +
+hitflags 4) and anything else draws the unseen `You hear laughter.` /
+"<X> chuckles." line (3089-3093).  Two new ledger rows in the module
+docstring (both standing tokens): `deafness` for C 3088's `!Deaf` gate
+around the laughter lines and `pet-sadness` for C 3079-3080's mtame
+gloom line; C's `!DEADMONSTER` lifesave arm (3075-3078) is dead in the
+port (the standing `lifesaving` token).  ONE `mhitm-ad` row CLOSED
+(the curs row in `core/uhitm.py`): ledger **1728 -> 1729 rows / 415
+tokens stand** (9 `mhitm-ad` rows remain: dren / sgld / drin / slim /
+poly / do_stone_u / dgst / sedu / ssex).
+
+**The owed suite run (Waves 238-239 were committed static-only)** --
+three failures, all fixed by re-grounding to C:
+- `tests/test_mhitm.py`'s two pyrolisk gaze pins (Wave 64) did not
+  budget the two draws Wave 237/238 inserted between the gaze's dice
+  and slot 1's dieroll: the negation `rn2(10)` (mhitm_mgc_atk_negated,
+  C 2589) and `destroy_items`' limit `rn2(5)` (C 2620).  The SeqRng
+  is now `SeqRng(3, 3, 9, 4, 19)`;
+- `test_ad_tlpt_lethal_damage_is_clamped` (Wave 239) pinned C's
+  2948-2952 clamp, which is DEAD CODE: the 2930 disjunct
+  (`mhm->damage >= mdef->mhp`) tests the same condition first.  The
+  pin is re-grounded as `test_ad_tlpt_lethal_damage_short_circuits`
+  (an empty SeqRng tripwire: no roll, no teleport, no message) and the
+  unreachable clamp is dropped from `_ad_tlpt` (documented there).
+
+**The owed Wave 239 mutation checks** -- five run (the adarms gates), two
+SURVIVED and were strengthened: `_ad_slow`'s `mspeed == MSLOW` gate
+(the clear it wraps is the only observable -- the already-slow pin now
+sets STRAT_WAITFORU and asserts it survives, and the normal pin
+asserts the clear), `_ad_tlpt`'s `was_seen` disjunct (new pin: an
+unseen defender does not report the disappearance) and
+`mgc_atk_negated`'s `verbosely` gate (new direct-helper pin, since no
+FALSE caller supplies `events`).  Caught on the first try: the tlpt
+lethal short-circuit, the tlpt `verbosely=True` argument, and the
+tlpt negation gate.  Wave 240's own four mutations (gremlin daylight,
+were_change, attacker-cancelled, clay-golem) all caught.
+
+**Tests** -- 8 new pins in `tests/test_adarms.py` (the curse, the
+rn2 miss, the cancelled attacker, the gremlin daylight / night pair,
+the clay-golem kill, the werewolf turn, the unseen laugh) + the three
+re-grounded pins above.  Whole suite **4860 passed, 64 skipped**;
+mypy / flake8 / black clean.
+
 ## Wave 239: the mhitm status pair (slow / tlpt) and the negation message
 
 **What landed** -- `core/adarms.py`:

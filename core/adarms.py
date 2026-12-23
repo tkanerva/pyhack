@@ -31,12 +31,12 @@ helpers -- mondata.on_fire (1411-1445) and monmove.golemeffects
 and tlpt (2858-2955) plus ``mgc_atk_negated``'s ``verbosely`` third
 parameter ("avoids harm.", C 90-95): the five ported call sites that
 pass TRUE in C (plys 3466, drli 2496, fire 2589, cold 2666, elec 2724)
-now speak it.  The arms that need machinery the port does not have
+now speak it.  Wave 240 added the curse arm curs (3014-3096).
+The arms that need machinery the port does not have
 yet stay NAMED SKIPS (each a ``SKIP:`` ledger row in ``core/uhitm.py``):
 drin (eat_brains), dren (the energy system), slim (slime / newcham),
-poly (mon_poly), ssex / sedu / sitm (the steal machinery), curs (the
-night / clay-golem arms), sgld (item extraction), dgst (the digestion
-arms).
+poly (mon_poly), ssex / sedu / sitm (the steal machinery), sgld (item
+extraction), dgst (the digestion arms).
 
 Wave 238's two deferred disjuncts (inside the ported elemental arms):
 SKIP: uhitm.c 2613 — needs resistances — the ``defended(mdef, AD_FIRE)`` disjunct (the dragon-scales / artifact defends() machinery; the cold 2672 / elec 2730 arms are the same test)
@@ -44,6 +44,10 @@ SKIP: uhitm.c 2616 — needs display — the ``shieldeff(mdef->mx, mdef->my)`` f
 
 Wave 239's deferred disjunct (inside the ported slow arm):
 SKIP: uhitm.c 3659 — needs resistances — the ``defended(mdef, AD_SLOW)`` gate (the dragon-scales / artifact defends() machinery)
+
+Wave 240's deferred disjuncts (inside the ported curs arm):
+SKIP: uhitm.c 3088 — needs deafness — the ``!Deaf`` gate around the laughter lines (no deaf state in the port)
+SKIP: uhitm.c 3079-3080 — needs pet-sadness — the ``mdef->mtame && !gv.vis`` You(brief_feeling, "strangely sad") line
 """
 
 from __future__ import annotations
@@ -63,12 +67,15 @@ from .events import (
 from .hacklib import is_asleep
 from .makemon import STRAT_WAITFORU  # noqa: E402
 from .mondata import (
+    PM_CLAY_GOLEM,
+    PM_GREMLIN,
     PM_GHOUL,
     completelyburns,
     completelyrots,
     completelyrusts,
     haseyes,
     is_undead,
+    is_were,
     on_fire,
     resists_acid,
     resists_cold,
@@ -83,6 +90,7 @@ from .monst import (
     AD_COLD,
     AD_CONF,
     AD_CORR,
+    AD_CURS,
     AD_DCAY,
     AD_ELEC,
     AD_FIRE,
@@ -115,6 +123,7 @@ from .monst import (
     AT_WEAP,
     Attack,
     S_FUNGUS,
+    S_HUMAN,
 )
 from .monst_defs import MSLOW
 from .types import DamageType, Monster, World, you
@@ -383,8 +392,11 @@ def _ad_tlpt(
     helper's "avoids harm." and the arm's "is not affected."; else the
     defender is teleported (rloc, no message) and the "suddenly
     disappears!" line is spoken when it was in sight before and is not
-    after.  C's ``mhm->damage >= mdef->mhp`` tail (2948-2952) keeps the
-    teleport from being fatal."""
+    after.  C's ``mhm->damage >= mdef->mhp`` tail (2948-2952) is DEAD
+    code: the 2930 disjunct tests the same condition first, so the
+    else-branch can only be reached with damage < mhp -- the port does
+    not carry the unreachable clamp (a lethal blow short-circuits the
+    arm whole: no roll, no teleport, no message)."""
     if magr.mcan or mhm.damage >= mdef.hp:
         return  # C 2930-2931: no negation message
     from .teleport import rloc, tele_restrict  # local import
@@ -406,10 +418,8 @@ def _ad_tlpt(
     events += rloc(world, mdef, rng, msg=False)  # C 2944 (RLOC_NOMSG)
     if was_seen and not can_see(world, mdef.pos) and mdef.id != you(world.hero).usteed:
         events.append(MessageEvent(f"{name} suddenly disappears!"))  # C 2946-2947
-    if mhm.damage >= mdef.hp:  # C 2948-2952
-        if mdef.hp == 1:
-            mdef.hp += 1
-        mhm.damage = mdef.hp - 1
+    # C 2948-2952's clamp is unreachable (the 2930 disjunct already
+    # returned for damage >= mhp) -- documented, not ported.
 
 
 def _ad_slow(
@@ -1105,6 +1115,73 @@ def _ad_ench(
     (the disenchanter's drain_item arm is a named skip)."""
 
 
+def _ad_curs(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], None]:
+    """C: mhitm_ad_curs (3014-3096), the mhitm half: a gremlin's curse
+    does nothing in daylight (3061-3062); else, when the attacker is
+    not cancelled and ``rn2(10)`` fires, the defender is cancelled
+    (``mdef.mcan = True``), its STRAT_WAITFORU bit is cleared (3065), a
+    werecreature turns (``were_change``, 3066-3067), a clay golem is
+    destroyed (the "Some writing vanishes..." + "is destroyed!" lines,
+    3070-3073, then C's ``mondied``) and anything else draws the unseen
+    laugh / "<X> chuckles." line (3088-3093).  C's ``!Deaf`` gate
+    (3088) is the standing ``deafness`` token, the ``mtame`` gloom line
+    (3079-3080) the standing ``pet-sadness`` token, and C's
+    ``!DEADMONSTER`` lifesave arm (3075-3078) is dead in the port (the
+    standing ``lifesaving`` token)."""
+    pd = mdef.mdata
+    pa = magr.mdata
+    if pa is not None and pa.pmidx == PM_GREMLIN and not world.night:
+        return  # C 3061-3062
+    if magr.mcan or _rn2(rng, 10):
+        return  # C 3063
+    mdef.mcan = True  # C 3064: cancelled regardless of lifesave
+    _waitforu_clear(mdef)  # C 3065
+    if pd is not None and is_were(pd) and pd.mlet != S_HUMAN:
+        from .were import were_change  # local import
+
+        events += were_change(world, mdef.id, rng)  # C 3066-3067
+    if pd is not None and pd.pmidx == PM_CLAY_GOLEM:
+        from .vision import can_see  # local import
+
+        if can_see(world, mdef.pos):  # C 3069 (gv.vis && canseemon)
+            events.append(
+                MessageEvent(
+                    f"Some writing vanishes from {_s_suffix(_monnam(mdef))} head!"
+                )
+            )  # C 3070-3071
+            events.append(MessageEvent(f"{_monnam(mdef)} is destroyed!"))  # C 3072
+        events.append(
+            DamageEvent(
+                target=mdef.id,
+                amount=mdef.hp,
+                damage_type=DamageType.MELEE,
+                source=magr.id,
+            )
+        )  # C 3074: mondied(mdef)
+        yield from _apply_now(events)
+        # C 3075-3078's !DEADMONSTER lifesave arm is dead in the port
+        # (the standing `lifesaving` token); C 3079-3080's mtame gloom
+        # line is the pet-sadness ledger row.
+        mhm.hitflags = 4  # M_ATTK_DEF_DIED | (grow_up ? 0 : M_ATTK_AGR_DIED)
+        mhm.done = True
+        return
+    from .mhitm import _gv_vis  # local import
+    from .vision import can_see  # local import
+
+    if not _gv_vis(world, magr, mdef):  # C 3089 (the !Deaf gate is the row)
+        events.append(MessageEvent("You hear laughter."))  # C 3090
+    elif can_see(world, magr.pos):
+        events.append(MessageEvent(f"{_monnam(magr)} chuckles."))  # C 3092
+
+
 # ------------------------------------------------------------
 # the dispatch (C: mhitm_adtyping, uhitm.c 4781-4832)
 # ------------------------------------------------------------
@@ -1185,12 +1262,13 @@ def mhitm_adtyping(
         _ad_slow(world, magr, mdef, mattk, mhm, rng, events)
     elif adtyp == AD_TLPT:
         _ad_tlpt(world, magr, mdef, mattk, mhm, rng, events)
+    elif adtyp == AD_CURS:
+        yield from _ad_curs(world, magr, mdef, mattk, mhm, rng, events)
     # the named-skip arms (C dispatches them; the port leaves the dice):
     #   AD_DREN (the energy system), AD_SLIM (slime / newcham),
     #   AD_POLY (mon_poly), AD_SSEX / AD_SEDU / AD_SITM (the steal
-    #   machinery), AD_CURS (the night / clay-golem arms),
-    #   AD_SGLD (item extraction), AD_DGST (the digestion arms),
-    #   AD_DRIN (eat_brains),
+    #   machinery), AD_SGLD (item extraction), AD_DGST (the digestion
+    #   arms), AD_DRIN (eat_brains),
     #   AD_MAGM / AD_DISN / AD_SPC* (no arms).
     # Each stays a ``SKIP:`` ledger row in core/uhitm.py's docstring.
 

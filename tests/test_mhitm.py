@@ -872,11 +872,14 @@ def test_mattackm_pyrolisk_gazes_and_burns_the_goblin():
     """C 492-495 + gazemm 736-803: the pyrolisk's gaze (the pyrolisk
     row: Attack(AT_GAZE, AD_FIRE, 2, 6) then the bite).  The draws,
     in C's order: the gaze's mdamagem d(2,6) (1024: presets 3 + 3 = 6,
-    the fire damage through the choke point), then slot 1's melee
-    dieroll rnd(20) (C 441: preset 19 vs tmp 10 -- a MISS, so the
-    second slot adds no line).  The gaze line is C 750-756's (the
-    mon_nam "it" reduction) and mdamagem prints no damage line of its
-    own."""
+    the fire damage through the choke point); then the Wave 238
+    `mhitm_ad_fire` pair -- the negation rn2(10) (preset 9; no armour
+    -> armpro 0 -> never negates) and `destroy_items`' limit roll
+    rn2(5) (preset 4; 6 % 5 = 1 is not > 4 -> limit 1, empty pack ->
+    0); then slot 1's melee dieroll rnd(20) (C 441: preset 19 vs
+    tmp 10 -- a MISS, so the second slot adds no line).  The gaze line
+    is C 750-756's (the mon_nam "it" reduction) and mdamagem prints no
+    damage line of its own."""
     w = _world(
         monsters=[
             _mon("pyrolisk", pos=(8, 4)),
@@ -886,7 +889,7 @@ def test_mattackm_pyrolisk_gazes_and_burns_the_goblin():
     pyr = w.actors["pyrolisk_0"]
     goblin = w.actors["goblin_0"]
     _sight(w)
-    result, events = _attack(w, pyr, goblin, SeqRng(3, 3, 19))
+    result, events = _attack(w, pyr, goblin, SeqRng(3, 3, 9, 4, 19))
     assert result & mhitm.M_ATTK_HIT  # the gaze hit
     assert goblin.hp == 14  # 20 - 6
     msgs = _msgs(events)
@@ -948,7 +951,9 @@ def test_mattackm_gaze_from_an_invisible_aggressor_lands_on_a_seeing_defender():
     """C 760's mirror: a defender whose row carries M1_SEE_INVIS (the
     Angel's row does, and it has no MR_FIRE) PERCEIVES the invisible
     aggressor -- the gate passes and the fire gaze lands (the d(2,6)
-    presets 3 + 3 = 6)."""
+    presets 3 + 3 = 6, then the negation rn2(10) and the
+    `destroy_items` rn2(5) -- the Angel is fire-vulnerable, so
+    `resists_fire` is false and the damage rides)."""
     w = _world(
         monsters=[
             _mon("pyrolisk", pos=(8, 4), minvis=1),
@@ -958,7 +963,7 @@ def test_mattackm_gaze_from_an_invisible_aggressor_lands_on_a_seeing_defender():
     pyr = w.actors["pyrolisk_0"]
     angel = w.actors["Angel_0"]
     _sight(w)
-    result, events = _attack(w, pyr, angel, SeqRng(3, 3, 19))
+    result, events = _attack(w, pyr, angel, SeqRng(3, 3, 9, 4, 19))
     assert result & mhitm.M_ATTK_HIT
     assert angel.hp == 34  # 40 - 6
 
