@@ -40,9 +40,18 @@ pass TRUE in C (plys 3466, drli 2496, fire 2589, cold 2666, elec 2724)
 now speak it.  Wave 240 added the curse arm curs (3014-3096); Wave 241 the polymorph
 arm poly (3728-3774, the mhitm half) with ``mon_poly`` (mhitm.c
 1121-1207) as ``_mon_poly``.
+Wave 245 added the brain-eating arm drin (3167-3303, ALL THREE halves:
+the uhitm hero-eats half over the new ``core/eat.py`` ``eat_brains``,
+eat.c 606-759; the mhitu half with its helmet ``rn2(8)`` block, the
+Half-physical halving + ``mdamageu``, the DUNCE_CAP-gated
+``eat_brains``, ``adjattrib(A_INT, -rnd(2))`` and the two ``!rn2(5)``
+tails; the mhitm half over ``eat_brains``' mhitm arm) with the
+``HitmonData.skipdrin`` field (C's ``gs.skipdrin``, read by
+mattackm's loop gate at mhitm.c 387-388).
+
 The arms that need machinery the port does not have
 yet stay NAMED SKIPS (each a ``SKIP:`` ledger row in ``core/uhitm.py``):
-drin (eat_brains), ssex / sedu / sitm (the steal machinery), sgld (item
+ssex / sedu / sitm (the steal machinery), sgld (item
 extraction), dgst (the digestion arms).
 
 Wave 238's two deferred disjuncts (inside the ported elemental arms):
@@ -65,6 +74,13 @@ SKIP: mhitm.c 3736-3763 — needs hero-weapon — the arm's uhitm / mhitu halves
 Wave 242's deferred disjuncts (inside the ported slim arm):
 SKIP: uhitm.c 3553-3574 — needs hero-weapon — the arm's mhitu half (a slime attacker hitting the hero; the mdef == youmonst dispatches live in core/mhitu.py)
 SKIP: uhitm.c 3583 — needs vision — the ncflags canseemon(mdef) half of the visibility test (C's gv.vision_full_recalc && mcansee; the port stands on the hero IN_SIGHT can_see alone -- no per-monster knowledge state)
+
+Wave 245's deferred disjuncts (inside the ported drin arm):
+SKIP: uhitm.c 3204-3212 — needs mdefend — the uhitm half's m_slips_free roll and the defender-helmet rn2(8) block (the standing mdefend row, uhitm.c 2055-2093)
+SKIP: uhitm.c 3213-3220 — needs lifesaving — the uhitm half's lifsav amulet read + the consumed-amulet skipdrin tail (the port has no lifesaving state; the amulet can never disappear)
+SKIP: uhitm.c 3225 — needs resistances — the mhitu half's defends(AD_DRIN, uwep) disjunct (the dragon-scales / artifact defends() machinery; the standing resistances token)
+SKIP: uhitm.c 3265 — needs spells — the mhitu half's losespells() call (the spellbook / spell-loss system; the standing `spells` token)
+SKIP: uhitm.c 3299-3301 — needs lifesaving — the mhitm half's lifsav amulet read + the consumed-amulet skipdrin tail (same as the uhitm half's)
 """
 
 from __future__ import annotations
@@ -91,6 +107,7 @@ from .mondata import (
     completelyburns,
     completelyrots,
     completelyrusts,
+    has_head,
     haseyes,
     is_undead,
     is_were,
@@ -103,6 +120,7 @@ from .mondata import (
     resists_ston,
     slimeproof,
 )
+from .objects import Prop
 from .monst import (
     AD_ACID,
     AD_BLND,
@@ -120,6 +138,7 @@ from .monst import (
     AD_DRST,
     AD_DRLI,
     AD_DREN,
+    AD_DRIN,
     AD_ENCH,
     AD_FAMN,
     AD_HEAL,
@@ -172,6 +191,12 @@ class HitmonData:
     damage: int = 0
     hitflags: int = 0
     done: bool = False
+    # C: gs.skipdrin -- the mind-flayer verbosity / death control
+    # (uhitm.c 3194 / 3228 / 3253 / 3283; read by mattackm's loop at
+    # mhitm.c 387-388).  C keeps it in the global game state; the port
+    # carries it on the per-attack scratch (the mattackm loop resets it
+    # per attack, C's gs.skipdrin = FALSE at 372).
+    skipdrin: bool = False
 
 
 def _rn2(rng, n: int) -> int:
@@ -1486,6 +1511,244 @@ def _ad_dren(
     mhm.damage = 0  # C 2440: the damage is ALWAYS zeroed
 
 
+def _ad_drin(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], None]:
+    """C: mhitm_ad_drin (3167-3303) -- the mind flayer's brain-eating
+    arm, ALL THREE halves (Wave 245: this is the last arm whose
+    machinery the port has -- eat_brains, eat.c 606-759, lives in
+    ``core.eat``).
+
+    The uhitm half (3185-3221, the hero flayer eats a monster):
+    ``!has_head`` -> "doesn't seem harmed." + ``skipdrin`` + the
+    green-slime "suck in some slime" arm (dead: no slime state);
+    the ``m_slips_free`` / helmet ``rn2(8)`` block arms are the
+    standing ``mdefend`` row (2055-2093) and the ``lifsav`` re-read
+    the standing ``lifesaving`` token; then ``eat_brains`` runs and
+    the amulet-consumed ``skipdrin`` tail is dead (no lifesaving).
+
+    The mhitu half (3222-3271, a flayer hits the hero): hitmsg, the
+    ``defends || !has_head`` "don't seem harmed." (the port's
+    ``defends`` does not exist -- the standing ``resistances`` row;
+    ``u_slip_free`` IS ported, no draw when ungreased), the helmet
+    ``rn2(8)`` block (drawn ONLY when a helm is worn -- C's
+    ``uarmh && rn2(8)``), the Half-physical halving + ``mdamageu``
+    (the port's apply_damage; the damage is zeroed so the dice do not
+    ride twice), then the DUNCE_CAP-gated ``eat_brains`` (the
+    mortality skipdrin is dead -- no mortality counter),
+    ``adjattrib(A_INT, -rnd(2), FALSE)`` and the two ``!rn2(5)``
+    tails (``losespells`` is the standing spellbook row; the port's
+    ``drain_weapon_skill`` is ``weapon.drain_weapon_skill``).  C's
+    ``has_head(pd)`` reads the HERO's row (C's ``pd = mdef->data``).
+
+    The mhitm half (3272-3302): ``!has_head`` -> "doesn't seem
+    harmed." + ``skipdrin`` + the zeroed damage; the helmet block
+    (the ``misc_worn_check`` stand-in is ``which_armor``); then
+    ``eat_brains(magr, mdef, gv.vis, &mhm->damage)`` with its
+    result into ``mhm.hitflags`` and the amulet ``skipdrin`` tail
+    (dead -- no lifesaving)."""
+    if magr.is_hero:
+        yield from _ad_drin_uhitm(world, magr, mdef, mattk, mhm, rng, events)
+    elif mdef.is_hero:
+        yield from _ad_drin_mhitu(world, magr, mdef, mattk, mhm, rng, events)
+    else:
+        yield from _ad_drin_mhitm(world, magr, mdef, mattk, mhm, rng, events)
+
+
+def _ad_drin_uhitm(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], None]:
+    """C 3185-3221: the hero mind flayer eats a monster's brain."""
+    if mdef.mdata is not None and not has_head(mdef.mdata):
+        # C 3189-3202: "doesn't seem harmed." + the skipdrin + the
+        # green-slime arm (dead: no slime state -- the named divergence)
+        events.append(MessageEvent(f"{mdef.name} doesn't seem harmed."))
+        mhm.skipdrin = True  # C 3194
+        mhm.damage = 0  # C 3195
+        return
+    # C 3204-3205: m_slips_free -- the standing mdefend row (2055-2093)
+    # C 3207-3212: the helmet rn2(8) block -- the standing mdefend row
+    # C 3213-3214: the lifsav read -- dead (no lifesaving state)
+    from .eat import eat_brains  # local import: eat imports nothing cyclic
+
+    yield from eat_brains(world, magr, mdef, True, rng, mhm, events)
+    # C 3218-3220: the amulet-consumed skipdrin tail is dead (the port
+    # has no lifesaving -- which_armor's amulet can never disappear)
+
+
+def _ad_drin_mhitu(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], None]:
+    """C 3222-3271: a mind flayer tentacles the hero's brain.  C's
+    draw order: the slip-free roll (ungreased: NO draw), the helmet
+    ``rn2(8)`` (spent ONLY when a helm is worn -- ``uarmh && rn2(8)``),
+    then the DUNCE_CAP-gated eat_brains (its rnd(10) + tails), then
+    ``adjattrib(A_INT, -rnd(2))``, then the two ``!rn2(5)`` rolls.
+    The mdamageu (C 3244) applies the rolled dice HERE in the port --
+    the apply_damage choke point -- and the damage is zeroed so the
+    dice do not ride mdamagem's apply below (C 3245)."""
+    from .mhitu import hitmsg, u_slip_free
+
+    events.append(hitmsg(magr, mattk))  # C 3224
+    pd = mdef.mdata
+    if (pd is not None and not has_head(pd)) or _drin_defended(world, mdef, mattk):
+        # C 3225-3231: "don't seem harmed." + the attacker skipdrin
+        events.append(MessageEvent("You don't seem harmed."))
+        mhm.skipdrin = True  # C 3228
+        mhm.damage = 0  # the dice do not ride (the arm resolved itself)
+        return
+    slipped, slip_events = u_slip_free(world, magr, mattk, rng)  # C 3232
+    events += slip_events
+    if slipped:
+        mhm.damage = 0
+        yield from _flush_scratch(events)
+        return
+    from .objects import O, W_ARMH
+    from .worn import which_armor
+
+    uarmh = which_armor(world, world.hero, W_ARMH)
+    if uarmh is not None and _rn2(rng, 8) == 0:
+        # C 3235-3240: the helmet blocks (the draw is spent ONLY when a
+        # helm is worn -- C's ``uarmh && rn2(8)``)
+        events.append(
+            MessageEvent(f"Your {uarmh.name} blocks the attack to your head.")
+        )
+        mhm.damage = 0
+        yield from _flush_scratch(events)
+        return
+    # C 3241-3245: the Half-physical halving + mdamageu.  C's mdamageu
+    # (mhitu.c 4834-4884) is the hero damage application -- the port's
+    # damageum / apply_damage machinery is NOT ported for the mhitu
+    # arms yet (the standing `damageum` row), so the port DEFERS the
+    # application: the dice ride the scratch (mhm.damage) and the
+    # production _mdamagem applies them through the choke point below
+    # the dispatch (the C 3245 zeroing is dropped -- the dice are the
+    # only dose).  message=False: the hitmsg line already spoke.
+    from .props import has_property
+
+    if has_property(world, world.hero, Prop.HALF_PHDAM):
+        mhm.damage = (mhm.damage + 1) // 2  # C 3242-3243
+    if uarmh is None or int(uarmh.otyp) != int(O.DUNCE_CAP):
+        # C 3247-3261: the DUNCE_CAP gate around eat_brains.  C passes
+        # dmg_p = NULL -- the extra damage is drawn but DISCARDED (the
+        # port threads a THROWAWAY scratch); the mortality skipdrin
+        # tail is dead (no mortality counter); the M_ATTK_MISS early
+        # return (3259-3260) skips the Int drain + the tails -- the
+        # port's eat_brains speaks it through hitflags (MISS == 0)
+        throwaway = HitmonData()
+        from .eat import eat_brains  # local import: eat imports nothing cyclic
+
+        yield from eat_brains(world, magr, mdef, True, rng, throwaway, events)
+        if throwaway.hitflags == 0:
+            # C 3259-3260: the M_ATTK_MISS early return (the mindless /
+            # noncorporeal case -- the hero is never mindless, but the
+            # port's eat_brains speaks the result through hitflags)
+            yield from _flush_scratch(events)
+            return
+    # C 3262-3263: the Int drain (adjattrib speaks its own line)
+    from .attrib import A_INT, adjattrib
+
+    _ok, adj_events = adjattrib(world, A_INT, -_rnd(rng, 2), 0, rng)
+    events += adj_events
+    if not _rn2(rng, 5):
+        # C 3264-3267: losespells -- the standing spellbook row (the
+        # skipdrin still rides: C sets it inside the arm)
+        mhm.skipdrin = True
+    if not _rn2(rng, 5):
+        # C 3268-3271: drain_weapon_skill(rnd(2))
+        mhm.skipdrin = True
+        from .weapon import drain_weapon_skill
+
+        skills = you(world.hero).skills
+        if skills is not None:
+            for msg in drain_weapon_skill(skills, _rnd(rng, 2), rng):
+                events.append(MessageEvent(msg))
+    yield from _flush_scratch(events)
+
+
+def _ad_drin_mhitm(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], None]:
+    """C 3272-3302: a monster flayer eats another monster's brain."""
+    pd = mdef.mdata
+    if pd is not None and not has_head(pd):
+        # C 3276-3285: "doesn't seem harmed." + the skipdrin + the
+        # zeroed damage (the green-slime arm is the named divergence)
+        from .vision import can_see  # local import
+
+        if can_see(world, mdef.pos):
+            events.append(MessageEvent(f"{mdef.name} doesn't seem harmed."))
+        mhm.damage = 0  # C 3280
+        mhm.skipdrin = True  # C 3283
+        return
+    from .objects import W_ARMH
+    from .worn import which_armor
+
+    helm = which_armor(world, mdef, W_ARMH)
+    if helm is not None and _rn2(rng, 8) == 0:
+        # C 3286-3293: the "helmet blocks" line (the gv.vis &&
+        # canspotmon gate -- the port's can_see stand-in)
+        from .vision import can_see  # local import
+
+        if can_see(world, magr.pos) and can_see(world, mdef.pos):
+            events.append(
+                MessageEvent(
+                    f"{mdef.name}'s helmet blocks {magr.name}'s attack "
+                    f"to {mdef.name} head."
+                )
+            )
+        mhm.damage = 0  # C: the attack lands no damage
+        yield from _flush_scratch(events)
+        return
+    # C 3294-3295: the lifsav read -- dead (no lifesaving state)
+    from .eat import eat_brains  # local import
+    from .mhitm import _gv_vis  # local import: the gv.vis stand-in
+
+    yield from eat_brains(
+        world, magr, mdef, _gv_vis(world, magr, mdef), rng, mhm, events
+    )
+    # C 3299-3301: the amulet-consumed skipdrin tail is dead (no
+    # lifesaving -- the standing token)
+
+
+def _drin_defended(world: World, mdef: Monster, mattk: Attack) -> bool:
+    """C: defends(AD_DRIN, uwep) -- the dragon-scales / artifact
+    defends() machinery the port does not have (the standing
+    ``resistances`` row); always False here."""
+    del world, mdef, mattk
+    return False
+
+
+def _flush_scratch(events: List[Event]) -> Generator[List[Event], List[Event], None]:
+    """Yield the pending batch to the driver (the mhitm idiom)."""
+    yield events
+    events.clear()
+
+
 def _ad_poly(
     world: World,
     magr: Monster,
@@ -1605,10 +1868,12 @@ def mhitm_adtyping(
         yield from _ad_slim(world, magr, mdef, mattk, mhm, rng, events)
     elif adtyp == AD_DREN:
         _ad_dren(world, magr, mdef, mattk, mhm, rng, events)
+    elif adtyp == AD_DRIN:
+        yield from _ad_drin(world, magr, mdef, mattk, mhm, rng, events)
     # the named-skip arms (C dispatches them; the port leaves the dice):
     #   AD_SSEX / AD_SEDU / AD_SITM (the steal
     #   machinery), AD_SGLD (item extraction), AD_DGST (the digestion
-    #   arms), AD_DRIN (eat_brains),
+    #   arms),
     #   AD_MAGM / AD_DISN / AD_SPC* (no arms).
     # Each stays a ``SKIP:`` ledger row in core/uhitm.py's docstring.
 

@@ -105,7 +105,6 @@ SKIP: mhitm.c 1104-1105 -- needs lifesaving -- mdamagem's defender-lifesaved re-
   mcanmove/mfrozen; the port's is is_asleep, the monmove
   docstring's rule -- not a deferred arm);
 SKIP: mhitm.c 366 -- needs move-counter -- the magr->mlstmv = svm.moves line (a monster that attacks out of sequence may act twice)
-SKIP: mhitm.c 372 -- needs mind-flayer -- the gs.skipdrin verbosity control (372, 387-388; no flayers in the subset)
 SKIP: mhitm.c 41-72 -- needs mimic -- the pre_mm_attack mimic/unhide display (no M_AP_TYPE disguise)
 SKIP: mhitm.c 663-664 -- needs shade -- the shade_miss gate of hitmm (uhitm.c 2015-2051; no shade state)
 SKIP: mhitm.c 666-676 -- needs seduce -- the could_seduce compat arms of hitmm's message (doseduce is a STUB; the seducer rows are not in the demo subset);
@@ -173,6 +172,7 @@ from .mondata_data import PM_MEDUSA
 from .monst import (
     AD_ACID,
     AD_COLD,
+    AD_DRIN,
     AD_DGST,
     AD_ELEC,
     AD_ENCH,
@@ -387,7 +387,8 @@ def _mdamagem(
     dieroll: int,
     rng,
     events: List[Event],
-) -> Generator[List[Event], List[Event], int]:
+    skipdrin: bool = False,
+) -> Generator[List[Event], List[Event], "tuple[int, bool]"]:
     """C: mdamagem (1016-1119) -- the damage half of hitmm: roll the
     attack's dice, YIELD the damage intent to the driver (which applies
     it through the choke point), then react to the death it reads back
@@ -461,22 +462,29 @@ def _mdamagem(
             # state) -- the aggressor is ALWAYS dead here; C's
             # ``magr->mtame && !gv.vis`` "peculiarly sad" You() is
             # hero-addressed (the pet-sadness wave reads it)
-            return M_ATTK_AGR_DIED
+            return M_ATTK_AGR_DIED, skipdrin
     # C 1059: the typed attack arms (core.adarms.mhitm_adtyping) run on
     # the rolled dice -- they may zero, modify or add to the damage and
     # emit the status / message intents C's arms speak.  The mhm scratch
     # carries C's struct mhitm_data (damage / hitflags / done).
     from .adarms import HitmonData, mhitm_adtyping  # local import
 
+    # C 1024-1030: the scratch is INITIALISED PER ATTACK (hitflags =
+    # MISS) -- the skipdrin flag C keeps in gs is reset here (C 372's
+    # gs.skipdrin = FALSE lives in mattackm, which re-uses this scratch
+    # across the attack loop; Wave 245)
     mhm = HitmonData(damage=damage)
     yield from mhitm_adtyping(world, magr, mattk, mdef, mhm, rng, events)
+    # C 1067-1068: an arm that resolved the attack returns its flags
     if mhm.done:
-        # C 1067-1068: an arm that resolved the attack (the stoning /
-        # rust / rot kill arms) returns the hitflags it set
-        return mhm.hitflags or M_ATTK_HIT
+        return mhm.hitflags or M_ATTK_HIT, skipdrin
     if mhm.damage <= 0:
+        # C 1070-1071: the zero-damage arms (the DRIN MISS / the
+        # noncorporeal / mindless exits) -- C returns mhm.hitflags
+        # (MISS for those arms, C 3297's eat_brains result); the
+        # skipdrin the arm set rides back to the loop (C 387-388)
         yield from _apply_now(events)  # the hit line still rides
-        return M_ATTK_HIT
+        return mhm.hitflags or M_ATTK_HIT, mhm.skipdrin
     dmg_type = adtyp_to_damage(mattk.adtyp)
     # C 1073: the damage is an INTENT -- the driver's process_events
     # applies it through apply_damage (message=False: C's mdamagem
@@ -489,9 +497,17 @@ def _mdamagem(
     )
     yield from _apply_now(events)
     if not mdef.alive:
-        # C's monkilled / DEF_DIED early exit
-        return M_ATTK_DEF_DIED
-    return M_ATTK_HIT
+        # C's monkilled / DEF_DIED early exit (C 1091-1094: a
+        # lifesaved defender returns hitflags; the port has no
+        # lifesaving, and an AGR_DIED flag combines with DEF_DIED)
+        if mhm.hitflags == 2:  # M_ATTK_AGR_DIED
+            return M_ATTK_DEF_DIED | M_ATTK_AGR_DIED, mhm.skipdrin
+        return M_ATTK_DEF_DIED, mhm.skipdrin
+    # C 1118: the AGR_DIED flag survives the non-kill (the Rider
+    # extra-damage arm, eat.c 743)
+    if mhm.hitflags == 2:  # M_ATTK_AGR_DIED
+        return M_ATTK_AGR_DIED, mhm.skipdrin
+    return M_ATTK_HIT, mhm.skipdrin
 
 
 # ------------------------------------------------------------
@@ -508,13 +524,15 @@ def _hitmm(
     dieroll: int,
     rng,
     events: List[Event],
-) -> Generator[List[Event], List[Event], int]:
+    skipdrin: bool = False,
+) -> Generator[List[Event], List[Event], "tuple[int, bool]"]:
     """C: hitmm (644-732) -- the landed-attack message arm + mdamagem.
 
     The live subset: the verb switch (bites / stings / butts /
     touches / tentacles suck / squeezes / hits), the silver-sear
     line (707-727), the ``noises`` arm when the action is unseen,
-    then mdamagem.
+    then mdamagem.  Returns ``(result, skipdrin)`` -- C's
+    ``gs.skipdrin`` rides back to the mattackm loop (Wave 245).
     SKIP: mhitm.c 655 -- needs mimic -- the pre_mm_attack call (the port clears mundetected in mattackm's head instead)
     SKIP: mhitm.c 663-664 -- needs shade -- the shade_miss gate (uhitm.c 2015-2051)
     SKIP: mhitm.c 666-676 -- needs seduce -- the could_seduce compat arms (doseduce is a STUB)
@@ -559,7 +577,11 @@ def _hitmm(
                 )
     else:
         _noises(world, magr, mattk, events)
-    return (yield from _mdamagem(world, magr, mdef, mattk, mwep, dieroll, rng, events))
+    return (
+        yield from _mdamagem(
+            world, magr, mdef, mattk, mwep, dieroll, rng, events, skipdrin
+        )
+    )
 
 
 def _is_silver(item: "Item") -> bool:
@@ -623,7 +645,9 @@ def _explmm(
     # skip -- every adtyp rides mdamagem's plain-damage path (the
     # defender takes the attack's dice; the attacker's own blast does
     # not fire).
-    result = yield from _mdamagem(world, magr, mdef, mattk, None, 0, rng, events)
+    result, _skipdrin = yield from _mdamagem(
+        world, magr, mdef, mattk, None, 0, rng, events
+    )
     # C 992-1005: kill off the aggressor if the damage did not (C's
     # mondead(); the port's forced kill is a DamageEvent of its full hp
     # -- the life-saved arm is dead, no lifesaving state).
@@ -1011,7 +1035,10 @@ def _gazemm(
             events.append(MessageEvent("but nothing happens."))
         yield from _apply_now(events)
         return M_ATTK_MISS
-    return (yield from _mdamagem(world, magr, mdef, mattk, None, 0, rng, events))
+    result, _skipdrin = yield from _mdamagem(
+        world, magr, mdef, mattk, None, 0, rng, events
+    )
+    return result
 
 
 # ------------------------------------------------------------
@@ -1099,7 +1126,9 @@ def _gulpmm(
     # C 868-890: the snuff loop + the vampirshifter arm -- named
     # skips (no lit objects in packs, no polymorph)
     # C 894-912: the swap + mswallower -- named skip (the module docstring)
-    status = yield from _mdamagem(world, magr, mdef, mattk, None, 0, rng, events)
+    status, _skipdrin = yield from _mdamagem(
+        world, magr, mdef, mattk, None, 0, rng, events
+    )
     if status & (M_ATTK_AGR_DIED | M_ATTK_DEF_DIED):
         # C 915-950: both-died / defender-died / aggressor-died --
         # the fixups are the swap's; named skips (the docstring)
@@ -1193,9 +1222,16 @@ def mattackm(
         tmp += 1
     # C 358-359: the visibility of the action (gv.vis)
     # C 366: magr->mlstmv = svm.moves -- named skip (no move counter)
-    # C 372: gs.skipdrin -- named skip (no mind flayers)
+    # C 372: gs.skipdrin = FALSE -- the mind-flayer verbosity control.
+    # C keeps it in the global game state (gs); the port carries it on
+    # the per-attack scratch (the adarms HitmonData.skipdrin field --
+    # one home per C variable, ARCHITECTURE.md item 9).  C's arms SET
+    # it (uhitm.c 3194 / 3228 / 3283) and the loop gate at 387-388
+    # reads it; C's per-attack reset (1024-1030 initialises the scratch
+    # fresh) is the port's ``skipdrin = False`` below.
     struck = False
     res = [M_ATTK_MISS] * NATTK
+    skipdrin = False
     for i in range(NATTK):
         # C 379-381: the target might no longer be there
         if i > 0 and (
@@ -1203,6 +1239,13 @@ def mattackm(
         ):
             continue
         mattk = getmattk(pa, i, res)
+        # C 387-388: the skipdrin verbosity control -- once a mind
+        # flayer's DRIN attack has been deflected (a headless target),
+        # the remaining tentacle-for-DRIN slots are skipped (the line
+        # would repeat; the flayer would look stupid)
+        if skipdrin and mattk.aatyp == AT_TENT and mattk.adtyp == AD_DRIN:
+            continue
+        skipdrin = False  # C 372's per-attack reset (the arms may set it)
         mwep: Optional["Item"] = None
         attk = True
         res[i] = M_ATTK_MISS
@@ -1246,19 +1289,19 @@ def mattackm(
             if mwep is not None:
                 tmp += _hitval(mwep, pd)
             # C 417-419: FALLTHROUGH into the melee arms
-            res[i] = yield from _melee_arm(
-                world, magr, mdef, mattk, mwep, tmp, i, rng, events
+            res[i], skipdrin = yield from _melee_arm(
+                world, magr, mdef, mattk, mwep, tmp, i, rng, events, skipdrin
             )
         elif aatyp in (AT_CLAW, AT_KICK, AT_BITE, AT_STNG, AT_TUCH, AT_BUTT, AT_TENT):
-            res[i] = yield from _melee_arm(
-                world, magr, mdef, mattk, mwep, tmp, i, rng, events
+            res[i], skipdrin = yield from _melee_arm(
+                world, magr, mdef, mattk, mwep, tmp, i, rng, events, skipdrin
             )
         elif aatyp == AT_HUGS:
             # C 476-490: automatic if the previous two attacks hit
             strike = i >= 2 and res[i - 1] == M_ATTK_HIT and res[i - 2] == M_ATTK_HIT
             if strike:
-                res[i] = yield from _hitmm(
-                    world, magr, mdef, mattk, None, 0, rng, events
+                res[i], skipdrin = yield from _hitmm(
+                    world, magr, mdef, mattk, None, 0, rng, events, skipdrin
                 )
         elif aatyp == AT_EXPL:
             # C 498-509: the exploder detonates at melee only
@@ -1372,22 +1415,27 @@ def _melee_arm(
     i: int,
     rng,
     events: List[Event],
-) -> Generator[List[Event], List[Event], int]:
+    skipdrin: bool = False,
+) -> Generator[List[Event], List[Event], "tuple[int, bool]"]:
     """C 419-474: the melee arms (AT_CLAW / KICK / BITE / STNG /
     TUCH / BUTT / TENT, and the AT_WEAP fall-through) -- the pit-kick
     and distmin gates, the cockatrice-physical skip, the dieroll, the
-    hitval add-then-subtract, the hitmm / missmm dispatch.
+    hitval add-then-subtract, the hitmm / missmm dispatch.  Returns
+    ``(result, skipdrin)`` -- C's ``gs.skipdrin`` rides back to the
+    mattackm loop (Wave 245; the DRIN arm sets it, C 3194 / 3228 /
+    3283).  C's ``gs`` is a global; the port threads the flag
+    explicitly (no global state, ARCHITECTURE.md item 9).
     SKIP: mhitm.c 438 -- needs conflict -- C's ``!Conflict`` disjunct of the cockatrice-physical gate (the port has no conflict state -- the confused disjunct is ported)
     SKIP: mhitm.c 452-456 -- needs grab-unsolid -- the unsolid && failed_grab strike gate (the module docstring's row; dead in the demo subset)
     """
     if mattk.aatyp == AT_KICK and mtrapped_in_pit(magr):
         # C 426-427: continue (no attack this slot)
         yield from _apply_now(events)
-        return M_ATTK_MISS
+        return M_ATTK_MISS, skipdrin
     # C 429-431: the nymph-teleported-away gate
     if distmin(magr.pos, mdef.pos) > 1:
         yield from _apply_now(events)
-        return M_ATTK_MISS
+        return M_ATTK_MISS, skipdrin
     # C 436-440: the cockatrice-physical skip (a monster with a
     # weapon will not attack a petrifying defender physically)
     pd = mdef.mdata
@@ -1399,7 +1447,7 @@ def _melee_arm(
         and touch_petrifies(pd)
     ):
         yield from _apply_now(events)
-        return M_ATTK_MISS
+        return M_ATTK_MISS, skipdrin
     dieroll = _rnd(rng, 20 + i)  # C 441
     strike = tmp > dieroll
     if mwep is not None:
@@ -1410,10 +1458,13 @@ def _melee_arm(
         # wielded through the AT_WEAP fall-through)
         tmp -= _hitval(mwep, pd) if pd is not None else 0
     if strike:
-        return (yield from _hitmm(world, magr, mdef, mattk, mwep, dieroll, rng, events))
+        result, skipdrin = yield from _hitmm(
+            world, magr, mdef, mattk, mwep, dieroll, rng, events, skipdrin
+        )
+        return result, skipdrin
     _missmm(world, magr, mdef, mattk, events)
     yield from _apply_now(events)
-    return M_ATTK_MISS
+    return M_ATTK_MISS, skipdrin
 
 
 def _hitval(mwep: "Item", pm: PerMonst) -> int:

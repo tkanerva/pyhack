@@ -295,7 +295,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     proto-registry
     orc-vs-elf role
     meateating menu message-gating mfrozen mhitm-ad migration
-    mimic mind-flayer minions mintrap mnexto
+    mimic minions mintrap mnexto
     mon-death mon-explodes-typed mon-moving mon-nam mon-state mon-stun
     mondata-big-little
     mon-worn mon-worn-gear monflee monster-blind monster-items monster-ranged

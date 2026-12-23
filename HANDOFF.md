@@ -13,6 +13,36 @@ still bind.
 
 ## 2. Status
 
+**Wave 245 (the brain-eating arm -- `_ad_drin` + the NEW
+`core/eat.py`'s `eat_brains`) LANDED AND VERIFIED.**  The mind flayer
+is now LETHAL (group 8's special-monster AI): ALL THREE C halves of
+`mhitm_ad_drin` (uhitm.c 3167-3303) are ported -- the uhitm hero-eats
+half (the `morehungry(-rnd(30))` + Int recovery + WIS exercise over
+the new `eat_brains`), the mhitu half (the helmet `rn2(8)` block --
+spent ONLY when a helm is worn; the Half-physical halving; the
+DUNCE_CAP-gated `eat_brains` through a THROWAWAY scratch, C's
+`(int *) 0` dmg_p; `adjattrib(A_INT, -rnd(2), FALSE)`; the two
+`!rn2(5)` tails -- `losespells` is the standing `spells` row, the
+port's `drain_weapon_skill` is live) and the mhitm half.  The NEW
+`core/eat.py`'s `eat_brains` (eat.c 606-759) is an effect-yielding
+generator producer: C's `rnd(10)` extra-damage draw is spent AT ENTRY
+BEFORE every branch (every path pays it); the flesh-petrifies arm
+(the hero petrifies through the Wave-244 `StatusEvent` "stone"
+carrier; a monster attacker turns to stone + the AGR_DIED / MISS
+re-reads); the pet-nutrition tail (`EdogEvent` hungrytime += rnd(60),
+the confusion cleared).  `HitmonData.skipdrin` carries C's
+`gs.skipdrin` and threads through `_melee_arm` / `_hitmm` /
+`_mdamagem` as an explicit return value (no global state); the
+mattackm loop gate (mhitm.c 387-388) is LIVE -- a flayer attacking a
+headless monster speaks ONE line, not three.  TWO ledger rows CLOSED
+(the drin row + the `mhitm.c 372` gs.skipdrin row -- the `mind-flayer`
+token RETIRED in the same commit); FIVE opened (all standing tokens:
+`mdefend` / `lifesaving` x2 / `resistances` / `spells`): ledger
+**1731 -> 1734 rows, 416 -> 415 tokens**.  9 new pins; THREE mutation
+gates run, ALL caught (the loop gate's FIRST run SURVIVED -- the new
+one-line pin caught the re-run).  Suite **4903 passed, 64 skipped**;
+mypy / flake8 / black clean.
+
 **Wave 244 (the stoning arm's mhitu half + `do_stone_u` + the Stoned
 state) LANDED AND VERIFIED.**  The cockatrice glare is LIVE: a
 cockatrice hitting the hero can petrify him.  `Monster.stoned` +
@@ -146,6 +176,44 @@ arms, the item-destruction and disintegration waves, the `mspeed` /
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 245 (the brain-eating arm / eat_brains / skipdrin) lessons**
+
+- **C's entry draw is spent BEFORE every branch -- the mindless /
+  noncorporeal exits do NOT refund it** (eat.c 616's `rnd(10)` is
+  drawn at function entry, before the `noncorporeal` / `mindless` /
+  `is_rider` checks).  The pin's draw stream must budget it on EVERY
+  path, including the MISS arms (the Wave-244 `||` lesson's sibling).
+- **A C global that the port threads as a parameter must ride the
+  PRODUCER's return value, not a fresh scratch**: `gs.skipdrin` is
+  C's global; the port's `HitmonData.skipdrin` only reaches the
+  mattackm loop gate (mhitm.c 387-388) because `_melee_arm` /
+  `_hitmm` / `_mdamagem` return `(result, skipdrin)` tuples.  The
+  first draft built a FRESH `HitmonData` inside the loop and the flag
+  never reached the gate -- the mutation check (neutering the gate)
+  SURVIVED the first run because no pin read it; the new one-line pin
+  (`test_mattackm_flayer_headless_defender_speaks_one_line`) caught
+  the re-run.  A loop-level gate needs a LOOP-level pin.
+- **`eat_brains`'s success path must SET `hitflags = M_ATTK_HIT`**
+  (C 616's `result = M_ATTK_HIT`): the mhitu call site's
+  `M_ATTK_MISS` early-return check (C 3259) reads the result, and the
+  port's throwaway-scratch gate reads `hitflags == 0` as MISS.  A
+  producer that leaves its result field at the dataclass default
+  silently reads as the MISS value.
+- **The bare `_adtyping` driver does NOT apply `mhm.damage`**
+  (production's `_mdamagem` does, C 1070-1073) -- the mhitu pins must
+  budget the scratch value, not the defender's hp, and the mhitu
+  driver's hero hp stays at max (the arm's `mdamageu` application is
+  the standing `damageum` row -- the dice ride the scratch for the
+  production apply).  Do NOT "fix" the driver by applying the damage
+  (that double-applies the production path and breaks the drli /
+  fire / tlpt pins).
+- **A mutation that SURVIVES the first run is a pin gap** (the
+  loop-gate case above): run the mutation, and when it survives ADD
+  the pin before moving on.  The loop-gate mutation needed an
+  11-draw budget so the mutated run COMPLETES and fails on the line
+  count (a 5-draw budget fails with an IndexError instead -- weaker
+  signal).
 
 **Wave 244 (the stoning arm / do_stone_u / the Stoned state) lessons**
 
@@ -578,13 +646,15 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **THE SUITE IS GREEN** -- Wave 244 landed the stoning arm's mhitu
-   half + `do_stone_u` + the Stoned state and ran the whole suite +
-   its mutation checks: **4894 passed, 64 skipped**; mypy / flake8 /
-   black clean; the ledger pin is **1731 rows / 416 tokens**.
+0. **THE SUITE IS GREEN** -- Wave 245 landed the brain-eating arm
+   (`_ad_drin`, ALL THREE halves, over the NEW `core/eat.py`'s
+   `eat_brains`) + the `HitmonData.skipdrin` field + the mattackm
+   loop gate, and ran the whole suite + its mutation checks: **4903
+   passed, 64 skipped**; mypy / flake8 / black clean; the ledger pin
+   is **1734 rows / 415 tokens**.
    Call `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 244's block is the latest), and the queue in §3.
+   lessons (Wave 245's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half; the
    `roles` sweep, the `justpicked` state, the movement multiplier,
    the crystal-ball parity wave, the hero-invisibility state (Wave
@@ -592,20 +662,24 @@ in the signature).
    trio (Wave 238), the mhitm slow / tlpt pair + the "avoids harm."
    message (Wave 239), the curs arm (Wave 240), the poly arm /
    mon_poly (Wave 241), the slim arm (Wave 242), the dren arm
-   (Wave 243) and the stoning arm's mhitu half + `do_stone_u` + the
-   Stoned state (Wave 244) are DONE.
-2. **THE WAVE TO DO IS PICKED: WAVE 245 = the next `mhitm-ad` arm.**
-   Wave 244 landed `do_stone_u` + the mhitu half of `_ad_ston` + the
-   Stoned state (see §2).  The remaining `mhitm-ad` rows (5): sgld /
-   drin / dgst / sedu / ssex.  The cheapest next candidate is
-   **`_ad_drin`** (uhitm.c 3167-3303, eat_brains -- the mind-flayer
-   life drain; read C's arm + the port's `apply_damage` /
-   `DrainLifeEvent` shapes first; the `_adtyping` test-driver idiom in
-   tests/test_adarms.py is the template, with the Wave-243/244
-   draw-budget lessons).  The others (sgld 2789-2855 / dgst
-   4491-4567 / sedu 4622-4748 / ssex 4750-4779) are bigger (the steal
-   machinery / the digestion arms).  Alternatives (only if 245 hits a
-   wall): (a)/(b)/(c)/(d) below.
+   (Wave 243), the stoning arm's mhitu half + `do_stone_u` + the
+   Stoned state (Wave 244) and the brain-eating arm (Wave 245) are
+   DONE.
+2. **THE WAVE TO DO IS PICKED: WAVE 246 = the next `mhitm-ad` arm.**
+   Wave 245 landed `_ad_drin` (see §2).  The remaining `mhitm-ad`
+   rows (4): sgld / dgst / sedu / ssex.  All four are bigger than the
+   arms just landed (the steal machinery / the digestion arms):
+   **`_ad_sgld`** (uhitm.c 2789-2855, the gold-stealing attack --
+   `stealgold`, steal.c) is the cheapest next candidate; `_ad_dgst`
+   (4491-4567) / `_ad_sedu` (4622-4748) / `_ad_ssex` (4750-4779) ride
+   the steal / digestion systems.  The `_adtyping` test-driver idiom
+   (tests/test_adarms.py) is the template -- remember the
+   ALWAYS-spent negation roll, the SHORT-CIRCUIT gate roll (dren
+   2437), the 1-based dice presets, the C `||` draw order (Wave 244),
+   the newcham HP-roll budget (Wave 242), the ENTRY-draw order (Wave
+   245: eat_brains' rnd(10) is spent BEFORE every branch) and §4's
+   Wave 245 block.  Alternatives (only if 246 hits a wall):
+   (a)/(b)/(c)/(d) below.
 2b. **The wave to do (pick one, cheapest first):**
    - **(a) the rest of `hero-weapon`** (Wave 236 landed the melee /
      bare-hand damage pipeline; 28 rows stand): the `hero-weapon`
@@ -616,20 +690,12 @@ in the signature).
      (1094-1116), `hitum_cleave` (650-731), `passive` (5864-6120) /
      `passive_obj` (6126-6195), `damageum` (4834-4884) / `explum`
      (4890-4928), `theft_petrifies` / `mhitm_really_poison`.
-   - **(b) the 5 remaining deferred `mhitm-ad` arms** (Wave 237
+   - **(b) the 4 remaining deferred `mhitm-ad` arms** (Wave 237
      landed 25 of 40, Wave 238 the fire / cold / elec trio, Wave
      239 slow / tlpt, Wave 240 curs, Wave 241 poly, Wave 242 slim,
      Wave 243 dren, Wave 244 the stoning arm's mhitu half +
-     `do_stone_u`; the rows stand in `core/uhitm.py`): sgld / drin /
-     dgst / sedu / ssex.  The cheapest next candidate is `_ad_drin`
-     (3167-3303, eat_brains); `_ad_dgst` / `_ad_sedu` / `_ad_ssex` /
-     `_ad_sgld` are bigger.  The `_adtyping` test-driver idiom
-     (tests/test_adarms.py) is the template -- remember the
-     ALWAYS-spent negation roll, the SHORT-CIRCUIT gate roll (dren
-     2437: spent only when not negated -- Wave 243's lesson), the
-     1-based dice presets (Wave 243's lesson), the C `||` draw order
-     (Wave 244's lesson), the newcham HP-roll budget (read the FORM
-     row's mlevel -- Wave 242's lesson) and §4's Wave 244 block.
+     `do_stone_u`, Wave 245 the brain-eating arm; the rows stand in
+     `core/uhitm.py`): sgld / dgst / sedu / ssex.
    - **(c) the getpos / botl / u_init follow-ups** (items 4-6).
    - **(d) the `hero-disguise` state** (C's `u.uundetected` /
      `is_obj_mappear` / `Displaced`): it is now the token behind the
@@ -647,12 +713,14 @@ in the signature).
    28, `hero-weapon` 28, `steed` 24, `martial` 21, `water` 20,
    `prop-system` 19, `scroll-discovery` 19, `poly` 18, `leash` 17,
    `feel-map` 17, `options` 16, `containers` 16, `sokoban` 15,
-   `ironbars` 14, `mhitm-ad` 6.
+   `ironbars` 14, `mhitm-ad` 5 (Wave 245 closed the drin row).
    THE PLAYABILITY QUEUE: the hero's melee damage pipeline is C's now
    (Wave 236), monsters now hurt each other with typed damage (Wave
    237), green slimes now melt their victims into puddings (Wave
-   242) and magic-using monsters now go lethargic when drained (Wave
-   243) -- the next most visible pieces for the player are `mimic`
+   242), magic-using monsters now go lethargic when drained (Wave
+   243), the cockatrice glare petrifies the hero (Wave 244) and mind
+   flayers now eat brains (Wave 245) -- the next most visible pieces
+   for the player are `mimic`
    (the mimics that disguise themselves), `swallow` (the engulfer)
    and `martial` (the Samurai / Monk unarmed bonus).
 4. **The `roles` sweep is CLOSED** (Wave 228 closed its last 13
@@ -784,6 +852,19 @@ in the signature).
    (calling `head=470` then `head=721` reads the file TWICE) -- use
    `rust__read_source_lines` with `context_before`/`context_after` for a
    mid-file span and read a doc file once.
+   **Wave 245 notes:** the bare `_adtyping` test driver does NOT apply
+   `mhm.damage` (production's `_mdamagem` does) -- do not "fix" it by
+   applying the damage (that double-applies and breaks the drli /
+   fire / tlpt pins); pin the scratch value instead.  A C global
+   threaded as a parameter (`gs.skipdrin`) must ride the PRODUCER's
+   return tuple (`(result, skipdrin)`), not a fresh scratch -- and a
+   loop-level gate needs a LOOP-level pin (the first mutation run
+   survived with no pin reading it).  A ledger recount MUST use the
+   strict MARKER_RE (the `SEP` regex accepts BOTH the em dash and the
+   ASCII `--`; a looser regex over-counts) -- the sandbox recount
+   (1734 / 415) matched the pin exactly.  `mypy_check__run_python`'s
+   `list_files` wants the WORKSPACE-relative path (`pyhack/core`, not
+   `core`) and returns names only (no recursion).
    **Wave 241 notes:** the pytest tool is UP and the whole suite runs in
    ~30 s -- the mutation-check loop (neuter -> keyword-run -> restore ->
    re-run) is cheap again.  A `SeqRng` that runs dry mid-arm raises

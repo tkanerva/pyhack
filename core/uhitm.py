@@ -120,11 +120,12 @@ SKIP: uhitm.c 2147-2165 -- needs hero-weapon -- theft_petrifies' theft-petrifyin
   mon_poly, mhitm.c 1121-1207); Wave 242 the slime arm slim; Wave 243
   the energy-drain arm dren (with xdrainenergym, mhitm.c 1459-1470).
   Wave 244 landed do_stone_u (3923-3942, below) and closed its row.
-  The rows below are the arms that stay deferred -- sgld / drin /
-  dgst / sedu / ssex.  The pinned test is tests/test_adarms.py.)
+  Wave 245 landed the drin arm (3167-3303, ALL THREE halves, over the
+  new core/eat.py eat_brains, eat.c 606-759) and closed its row.
+  The rows below are the arms that stay deferred -- sgld / dgst /
+  sedu / ssex.  The pinned test is tests/test_adarms.py.)
 SKIP: uhitm.c 2789-2855 -- needs mhitm-ad -- mhitm_ad_sgld's gold-stealing attack (the stealgold path, steal.c)
 SKIP: uhitm.c 3103-3119 -- needs hero-weapon -- mhitm_really_poison's poisoned-weapon application (paired with hmon_hitmon_poison)
-SKIP: uhitm.c 3167-3303 -- needs mhitm-ad -- mhitm_ad_drin's life-force drain attack
 SKIP: uhitm.c 4491-4567 -- needs mhitm-ad -- mhitm_ad_dgst' digestion attack
 SKIP: uhitm.c 4622-4748 -- needs mhitm-ad -- mhitm_ad_sedu' seduction attack
 SKIP: uhitm.c 4750-4779 -- needs mhitm-ad -- mhitm_ad_ssex' sex-change attack

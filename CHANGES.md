@@ -5,6 +5,72 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 245: the brain-eating arm -- _ad_drin + core/eat.py (eat_brains)
+
+**What landed** -- the mind flayer is now a LETHAL threat to the hero
+and to other monsters (group 8's special-monster AI): a mind flayer's
+tentacle attack eats brains, with all three C halves ported.
+
+1. **`core/eat.py` (NEW): `eat_brains`** (eat.c 606-759) -- an
+effect-yielding generator producer.  C's draw order is preserved:
+`rnd(10)` (the extra damage) is drawn AT ENTRY, BEFORE every branch
+(every path spends it -- the mindless / noncorporeal exits do not
+refund it).  The arms: the noncorporeal "brain is unharmed." MISS;
+the three message arms ("You eat X's brain!" / "Your brain is
+eaten!" / "X's brain is eaten!"); the flesh-petrifies arm (the hero
+petrifies through the Wave-244 `StatusEvent` "stone" carrier with
+the medusa's name as the delayed killer; a MONSTER attacker turns to
+stone -- `MonsterStoneEvent` + the AGR_DIED / MISS re-reads, the
+pet-sadness line); the hero-eats arm (the mindless MISS, the Rider
+forced kill, the `morehungry(-rnd(30))` + Int recovery + WIS
+exercise); the monster-eats-hero arm (the INT<=3 brainlessness forced
+kill, the WIS abuse); the mhitm arm (the mindless MISS, the Rider
+`mondied` forced kill + the extra damage regardless, the plain extra
+damage + the "last thought fades away..." killing line); and the pet-
+nutrition tail (`hungrytime += rnd(60)` through `EdogEvent`, the
+confusion cleared).  The reductions are documented at each site (the
+dead DEADMONSTER head, the conduct bookkeeping, the lifesaving arms).
+2. **`_ad_drin`** (`core/adarms.py`, uhitm.c 3167-3303) -- ALL THREE
+   halves (the first arm to port all three): the uhitm half (the hero
+flayer; the `!has_head` "doesn't seem harmed." + skipdrin; the
+`m_slips_free` / helmet-block / lifsav disjuncts are the standing
+`mdefend` / `lifesaving` rows); the mhitu half (hitmsg, the
+`defends || !has_head` "don't seem harmed.", `u_slip_free` (no draw
+ungreased), the helmet `rn2(8)` block -- spent ONLY when a helm is
+worn, the Half-physical halving on the scratch, the DUNCE_CAP-gated
+`eat_brains` through a THROWAWAY scratch (C's `(int *) 0` dmg_p),
+`adjattrib(A_INT, -rnd(2), FALSE)`, the two `!rn2(5)` tails --
+`losespells` is the standing `spells` row, `drain_weapon_skill` is
+`weapon.drain_weapon_skill`); the mhitm half (the `!has_head` gate,
+the defender-helmet block, `eat_brains` with gv.vis).
+3. **`HitmonData.skipdrin`** (C's `gs.skipdrin`) + the **mattackm
+   loop gate** (mhitm.c 387-388): the flag threads through
+   `_melee_arm` / `_hitmm` / `_mdamagem` as an explicit return value
+   (no global state -- ARCHITECTURE.md item 9); C's `gs.skipdrin =
+   FALSE` at 372 is the loop's per-attack reset.  The `mdamagem`
+   zero-damage arm now returns C's `mhm.hitflags` (the DRIN MISS /
+   the AGR_DIED flags survive to the loop); the `mhitm_adtyping`
+   dispatch gained the `AD_DRIN` entry.
+4. **Ledger**: TWO rows CLOSED (the `uhitm.c 3167-3303` drin row +
+   the `mhitm.c 372` gs.skipdrin row -- the `mind-flayer` token's
+   LAST row, retired from `KNOWN_NEED_TOKENS` in the same commit);
+   FIVE rows OPENED in `core/adarms.py`'s docstring (all standing
+   tokens: `mdefend` 3204-3212, `lifesaving` 3213-3220 / 3299-3301,
+   `resistances` 3225, `spells` 3265): 1731 -> 1734 rows, 416 -> 415
+   tokens.  The `test_adtyping_leaves_unmapped_types_plain` tripwire
+   re-grounded to AD_SITM (AD_DRIN left it).
+5. **Pins** (tests/test_adarms.py): the plain eat (the dice + the
+   extra + the killing line), the mindless MISS (the entry draw IS
+   spent), the headless skip (the arm + the LOOP gate -- the
+   one-line-not-three mattackm pin, the strongest playability pin),
+   the pet-nutrition tail, the mhitu helmet block, the mhitu Int
+   drain + the rn2(5) tails, the uhitm hero-eats arm, the medusa
+   head (the attacker turns to stone + AGR_DIED).  THREE mutation
+   checks run, ALL caught (the loop gate -- the first run SURVIVED:
+   no pin read it, the new one-line pin was added and the mutation
+   re-run; the `!has_head` gate; the entry `rnd(10)` draw).
+   Suite **4903 passed, 64 skipped**; mypy / flake8 / black clean.
+
 ## Wave 244: the stoning arm's mhitu half + do_stone_u + the Stoned state
 
 **What landed** -- the cockatrice glare is now LIVE: a cockatrice

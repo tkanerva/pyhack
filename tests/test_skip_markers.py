@@ -769,7 +769,22 @@ def test_the_ledger_size_is_pinned():
     # inert -- the port has no deaf state, the same reduction as the
     # curs arm's; the new moon / glare arms are live):
     # 1732 - 1 = 1731 rows, tokens 416 stand.
-    assert len(skips) == 1731 and len(tokens) == 416 and bad == [], facts
+    # Wave 245 (the brain-eating arm -- core/adarms.py's _ad_drin, ALL
+    # THREE halves (uhitm.c 3167-3303) over the new core/eat.py
+    # eat_brains (eat.c 606-759), with the HitmonData.skipdrin field
+    # (C's gs.skipdrin) and the mattackm loop gate (mhitm.c 387-388)):
+    # TWO rows CLOSED (the drin row in core/uhitm.py + the mhitm.c 372
+    # gs.skipdrin row -- the `mind-flayer` token's LAST row, so the
+    # token leaves KNOWN_NEED_TOKENS in the same commit) and FIVE rows
+    # OPENED in core/adarms.py's docstring for the disjuncts the port
+    # still defers (all standing tokens: `mdefend` for the uhitm
+    # half's m_slips_free + defender-helmet block, 3204-3212;
+    # `lifesaving` for the uhitm / mhitm halves' lifsav amulet reads +
+    # consumed-amulet skipdrin tails, 3213-3220 / 3299-3301;
+    # `resistances` for the mhitu half's defends disjunct, 3225;
+    # `spells` for the mhitu half's losespells, 3265): 1731 - 2 + 5 =
+    # 1734 rows, tokens 416 - 1 = 415.
+    assert len(skips) == 1734 and len(tokens) == 415 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

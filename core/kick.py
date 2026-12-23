@@ -684,7 +684,7 @@ def _poly_kick_monster(
             # C 210-216: the hit arm -- the line, then damageum's dice
             events = [MessageEvent(f"You kick the {mon.name}.")]
             yield from _apply_now(events)
-            result = yield from _mdamagem(
+            result, _skipdrin = yield from _mdamagem(
                 world, hero, mon, uattk, None, kickdieroll, rng, []
             )
             # SKIP: dokick.c 213-214 -- needs passive -- the hit's passive(mon, uarmf, sum != MISS, ...)

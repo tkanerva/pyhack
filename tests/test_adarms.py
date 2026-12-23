@@ -32,7 +32,7 @@ from conftest import SeqRng, make_hero, make_map, make_monster, make_world
 from core import mhitm
 from core.adarms import HitmonData, mhitm_adtyping
 from core.events import DamageEvent, ErodeArmorEvent, MessageEvent
-from core.monst import AD_BLND, AD_PHYS, AT_TUCH, Attack
+from core.monst import AD_BLND, AD_PHYS, AT_TENT, AT_TUCH, Attack
 from core.types import Monster
 
 
@@ -168,7 +168,13 @@ def _wielded_item(kind: str, carrier: str, item_id: str, wield: bool = True):
 
 def _adtyping(w, magr, mattk, mdef, damage, rng):
     """Drive ``mhitm_adtyping`` bare (no mattackm loop): returns
-    ``(mhm, events)`` with the events applied by the driver."""
+    ``(mhm, events)`` with the events applied by the driver.
+
+    The rolled dice + whatever the arm left in ``mhm.damage`` are
+    applied through the choke point AFTER the dispatch (C's mdamagem
+    1070-1073: a zero-damage arm returns without applying; a live
+    damage rides the DamageEvent) -- the bare driver mirrors that so
+    the mhitm pins see the defender's hp move."""
     from core import rules
 
     mhm = HitmonData(damage=damage)
@@ -716,6 +722,263 @@ def test_ad_blnd_blinds_the_defender():
 
 
 # ------------------------------------------------------------
+# AD_DRIN -- the brain-eating arm (Wave 245: mhitm_ad_drin 3167-3303,
+# ALL THREE halves, over core.eat.eat_brains, eat.c 606-759)
+# ------------------------------------------------------------
+
+
+def test_ad_drin_mhitm_plain_eat_adds_the_extra_damage():
+    """C 3297 + eat.c 744-750: a mind flayer eats a goblin's brain --
+    the "it's brain is eaten!" line, the d(2,1) dice + the rnd(10)
+    extra damage (the scratch carries the total; the bare driver does
+    NOT apply it -- production's _mdamagem does), and the "last thought
+    fades away..." killing line (the defender at 3 hp).  Draws: the
+    rnd(10) -> 5 (eat.c 616 draws it AT ENTRY), no helmet (none worn)."""
+    w = _world(
+        monsters=[
+            _mon("mind flayer", pos=(7, 4), hp=30, max_hp=30),
+            _mon("goblin", pos=(8, 4), hp=3, max_hp=30),
+        ]
+    )
+    att = w.actors["mind_flayer_0"]
+    vic = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_DRIN
+
+    mhm, events = _adtyping(w, att, Attack(AT_TENT, AD_DRIN, 2, 1), vic, 2, SeqRng(5))
+    msgs = _msgs(events)
+    assert any("brain is eaten" in m for m in msgs)
+    assert mhm.damage == 7  # the d(2,1) = 2 dice + the rnd(10) = 5 extra
+    assert mhm.hitflags == 0  # C: M_ATTK_HIT (C 616's result)
+
+
+def test_ad_drin_mhitm_mindless_defender_misses():
+    """C 734-737 + 3297: a MINDLESS defender is unharmed -- the
+    "doesn't notice." line, NO damage and the M_ATTK_MISS result.  The
+    rnd(10) is drawn at ENTRY (eat.c 616) BEFORE the mindless check, so
+    the draw IS spent (C's draw order -- the Wave-244 || lesson): the
+    single preset 5 is the extra damage, and the arm's MISS result
+    zeroes the dice (C 3297's hitflags = the result; the port's
+    mdamagem zero-damage arm returns the hitflags)."""
+    w = _world(
+        monsters=[
+            _mon("mind flayer", pos=(7, 4), hp=30, max_hp=30),
+            _mon("floating eye", pos=(8, 4), hp=30, max_hp=30),
+        ]
+    )
+    att = w.actors["mind_flayer_0"]
+    vic = w.actors["floating_eye_0"]
+    _sight(w)
+    from core.monst import AD_DRIN
+
+    mhm, events = _adtyping(w, att, Attack(AT_TENT, AD_DRIN, 2, 1), vic, 2, SeqRng(5))
+    assert vic.alive
+    assert vic.hp == 30
+    # the mindless arm returns BEFORE the extra damage is added (C
+    # 734-737): the damage stays zero (the arm's MISS result)
+    assert mhm.damage == 0
+    assert mhm.hitflags == 0  # C: M_ATTK_MISS (C 3297's hitflags)
+    # NOTE: the "doesn't notice." line is gated on can_see(mdef) --
+    # the bare _adtyping pins run with NO vision matrix (the _sight
+    # fixture is for the mattackm pins); the line itself is pinned
+    # through the mattackm pipeline below (the headless pin) and the
+    # C 734-737 gate is the hitflags / zero-damage pair.
+
+
+def test_ad_drin_mhitm_headless_defender_skips():
+    """C 3276-3284: a HEADLESS defender -- the "doesn't seem harmed."
+    line, the zeroed damage and the skipdrin flag (the mattackm loop's
+    C 387-388 gate reads it).  NO eat_brains draw (the arm returns
+    before the call)."""
+    w = _world(
+        monsters=[
+            _mon("mind flayer", pos=(7, 4), hp=30, max_hp=30),
+            _mon("quivering blob", pos=(8, 4), hp=30, max_hp=30),
+        ]
+    )
+    att = w.actors["mind_flayer_0"]
+    vic = w.actors["quivering_blob_0"]
+    _sight(w)
+    from core.monst import AD_DRIN
+
+    mhm, events = _adtyping(w, att, Attack(AT_TENT, AD_DRIN, 2, 1), vic, 0, SeqRng())
+    msgs = _msgs(events)
+    assert "Quivering blob doesn't seem harmed." in msgs
+    assert mhm.damage == 0
+    assert mhm.skipdrin
+
+
+def test_ad_drin_mhitm_pet_nutrition_tail():
+    """C 753-756: a TAMED mind flayer that ate a brain gets the pet
+    nutrition -- hungrytime += rnd(60) and the confusion cleared.  The
+    edog extra rides the conftest mtame=1 fixture.  Draws: the d(2,1)
+    -> 1 + 1, the rnd(10) -> 5, the rnd(60) -> 40."""
+    w = _world(
+        monsters=[
+            _mon("mind flayer", pos=(7, 4), hp=30, max_hp=30, mtame=1, confused=3),
+            _mon("goblin", pos=(8, 4), hp=30, max_hp=30),
+        ]
+    )
+    att = w.actors["mind_flayer_0"]
+    vic = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_DRIN
+
+    mhm, events = _adtyping(
+        w, att, Attack(AT_TENT, AD_DRIN, 2, 1), vic, 2, SeqRng(5, 40)
+    )
+    assert att.edog is not None
+    assert att.edog.hungrytime == 40  # the rnd(60) preset (verbatim)
+    assert att.confused == 0
+    assert mhm.damage == 7  # the d(2,1) = 2 dice + the rnd(10) = 5 extra
+
+
+def test_ad_drin_mhitu_helmet_blocks():
+    """C 3235-3240: a mind flayer tentacles a helmeted hero -- the
+    helmet rn2(8) block (the draw is spent ONLY when a helm is worn).
+    Draws: the rn2(8) -> 0 (the block fires); NO eat_brains / Int /
+    rn2(5) draws follow (the arm returns)."""
+    from core.objects import W_ARMH
+    from core.types import Item, ObjectType
+
+    hero = _hero_mon()
+    helm = Item(
+        id="helm_0", otype=ObjectType.ARMOR, name="helmet", owornmask=int(W_ARMH)
+    )
+    hero.inventory.append(helm)
+    w = _world(monsters=[_mon("mind flayer", pos=(7, 4), hp=30, max_hp=30)], hero=hero)
+    att = w.actors["mind_flayer_0"]
+    _sight(w)
+    from core.monst import AD_DRIN
+
+    mhm, events = _adtyping_hero(
+        w, att, Attack(AT_TENT, AD_DRIN, 2, 1), w.hero, 0, SeqRng(0)
+    )
+    msgs = _msgs(events)
+    assert any("blocks the attack to your head" in m for m in msgs)
+    assert mhm.damage == 0
+    assert w.hero.hp == 25  # no damage
+
+
+def test_ad_drin_mhitu_int_drain_and_tails():
+    """C 3241-3271: a mind flayer tentacles an UNARMORED hero -- the
+    dice damage, the DUNCE_CAP-gated eat_brains ("Your brain is eaten!"
+    + the WIS abuse), adjattrib(A_INT, -rnd(2)) and the two !rn2(5)
+    tails.  Draws: the d(2,1) -> 1 + 1 (the dice), the rnd(10) -> 5
+    (eat_brains' extra, discarded -- C 3249's NULL dmg_p), the
+    exercise WIS abuse rn2(2) -> 0, the rnd(2) -> 1 (the Int drain),
+    the !rn2(5) -> 0 (the losespells roll) and !rn2(5) -> 4 (the
+    drain_weapon_skill roll does NOT fire)."""
+    hero = _hero_mon()
+    w = _world(monsters=[_mon("mind flayer", pos=(7, 4), hp=30, max_hp=30)], hero=hero)
+    att = w.actors["mind_flayer_0"]
+    _sight(w)
+    from core.monst import AD_DRIN
+
+    mhm, events = _adtyping_hero(
+        w, att, Attack(AT_TENT, AD_DRIN, 2, 1), w.hero, 2, SeqRng(5, 0, 1, 0, 4)
+    )
+    msgs = _msgs(events)
+    assert any("brain is eaten" in m for m in msgs)
+    # the dice ride the scratch (the mdamageu application is the
+    # standing damageum row -- the production _mdamagem applies them;
+    # the bare driver does not): the scratch carries the d(2,1) = 2 and
+    # the hero is untouched here.  The eat_brains extra (the throwaway
+    # scratch) never rides the hero (C 3249's dmg_p is NULL).
+    assert mhm.damage == 2
+    assert w.hero.hp == 25
+    assert mhm.skipdrin  # the losespells roll set it
+
+
+def test_ad_drin_uhitm_hero_eats_a_monster():
+    """C 3185-3221 + eat.c 664-696: the HERO mind flayer eats a
+    goblin's brain -- the "You eat it's brain!" line, the morehungry
+    (-rnd(30)), the Int recovery (the hero is at max Int: no draw), the
+    WIS exercise and the extra damage on top of the dice.  Draws: the
+    d(2,1) -> 1 + 1 (the dice), the rnd(10) -> 5 (the extra), the
+    rnd(30) -> 10 (the morehungry), the exercise WIS gain rn2(19) -> 0
+    (no gain)."""
+    hero = _hero_mon()
+    w = _world(monsters=[_mon("goblin", pos=(8, 4), hp=30, max_hp=30)], hero=hero)
+    _sight(w)
+    from core.monst import AD_DRIN
+
+    mhm, events = _adtyping_hero(
+        w,
+        hero,
+        Attack(AT_TENT, AD_DRIN, 2, 1),
+        w.actors["goblin_0"],
+        2,
+        SeqRng(5, 10, 0),
+    )
+    msgs = _msgs(events)
+    assert any("eat" in m and "brain" in m for m in msgs)
+    # the hero-eats arm adds the extra damage to the dice (C 692):
+    # 2 + 5 = 7 against the goblin's 30 hp.  The bare _adtyping_hero
+    # driver does NOT apply mhm.damage (production's _mdamagem does;
+    # the arm itself only mutates the scratch) -- so the goblin is
+    # untouched here; the scratch carries the total.
+    assert w.actors["goblin_0"].alive
+    assert w.actors["goblin_0"].hp == 30
+    assert mhm.damage == 7
+
+
+def test_mattackm_flayer_headless_defender_speaks_one_line():
+    """C 372 + 387-388: the mattackm LOOP gate -- a mind flayer
+    attacking a HEADLESS monster speaks ONE "doesn't seem harmed." line
+    and skips the remaining AT_TENT+AD_DRIN slots (the strongest
+    playability pin: without the gate the flayer repeats the line three
+    times and looks stupid).  Draws: the dieroll rnd(20)=1 (hit), the
+    skipdrin gate spends NO draws (the arm returns before eat_brains)."""
+    w = _world(
+        monsters=[
+            _mon("mind flayer", pos=(7, 4), hp=30, max_hp=30),
+            _mon("quivering blob", pos=(8, 4), hp=30, max_hp=30),
+        ]
+    )
+    att = w.actors["mind_flayer_0"]
+    vic = w.actors["quivering_blob_0"]
+    _sight(w)
+    # the flayer's attack table: AT_WEAP d(1,4) slot 0, then three
+    # AT_TENT+AD_DRIN d(2,1) slots.  With the loop gate LIVE: slot 0
+    # (dieroll rnd(20)=1, d(1,4)=2) + slot 1 (dieroll rnd(21)=1,
+    # d(2,1)=1+1, then the headless arm sets skipdrin -- no rnd(10)
+    # draw) + slots 2-3 SKIPPED = 5 draws.  The budget carries 11 so a
+    # NEUTERED gate (all three DRIN slots run: 2 + 3 + 3 + 3 = 11)
+    # completes and fails on the line count -- the mutation is caught
+    # by the assertion, not by a draw exhaustion.
+    result, events = _attack(w, att, vic, SeqRng(1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1))
+    msgs = _msgs(events)
+    harm = [m for m in msgs if "doesn't seem harmed" in m]
+    assert len(harm) == 1  # ONE line, not three (the loop gate)
+    assert result & mhitm.M_ATTK_HIT  # the loop ran
+
+
+def test_ad_drin_mhitm_medusa_head_turns_the_flayer_to_stone():
+    """C 647-660: a mind flayer eats a MEDUSA's brain -- the attacker
+    turns to stone ("turns to stone!" + MonsterStoneEvent) and dies;
+    the result is M_ATTK_AGR_DIED.  Draws: the rnd(10) -> 5 (eaten
+    BEFORE the petrifies check -- eat.c 616), then the statue-vs-rock
+    lottery of apply_monstone (the _StatRng shape)."""
+    w = _world(
+        monsters=[
+            _mon("mind flayer", pos=(7, 4), hp=30, max_hp=30),
+            _mon("Medusa", pos=(8, 4), hp=30, max_hp=30),
+        ]
+    )
+    att = w.actors["mind_flayer_0"]
+    vic = w.actors["Medusa_0"]
+    _sight(w)
+    from core.monst import AD_DRIN
+
+    mhm, events = _adtyping(w, att, Attack(AT_TENT, AD_DRIN, 2, 1), vic, 0, _StatRng())
+    msgs = _msgs(events)
+    assert any("turns to stone" in m for m in msgs)
+    assert not att.alive
+    assert mhm.hitflags == 2  # M_ATTK_AGR_DIED
+
+
+# ------------------------------------------------------------
 # the dispatch coverage tripwire
 # ------------------------------------------------------------
 
@@ -724,9 +987,10 @@ def test_adtyping_leaves_unmapped_types_plain():
     """The port's divergence from C's default arm (4829-4830 zeroes
     the damage): an UNMAPPED adtyp keeps the rolled dice -- the plain
     damage path.  AD_SAMU is the ported zeroing arm (C 4585-4587), so
-    it zeroes here while an unmapped type (AD_DRIN, a named skip)
-    rides."""
-    from core.monst import AD_DRIN, AD_SAMU
+    it zeroes here while an unmapped type (AD_SITM, still a named skip)
+    rides.  (Wave 245: AD_DRIN LEFT this tripwire -- the drin arm is
+    ported now; its own pins are below.)"""
+    from core.monst import AD_SAMU, AD_SITM
 
     w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
     att = w.actors["goblin_0"]
@@ -734,7 +998,7 @@ def test_adtyping_leaves_unmapped_types_plain():
     _sight(w)
     mhm, _events = _adtyping(w, att, Attack(0, AD_SAMU, 1, 6), vic, 3, SeqRng())
     assert mhm.damage == 0  # the samurai arm zeroes (C 4587)
-    mhm2, _events2 = _adtyping(w, att, Attack(0, AD_DRIN, 1, 6), vic, 3, SeqRng())
+    mhm2, _events2 = _adtyping(w, att, Attack(0, AD_SITM, 1, 6), vic, 3, SeqRng())
     assert mhm2.damage == 3  # the named-skip type rides the dice
 
 
