@@ -286,6 +286,16 @@ from .monst import (  # noqa: F401 -- the header's constant set, kept
 # renumbering would break loudly.
 from .mondata_data import (  # noqa: E402,F401 -- the PM_ anchor set
     PM_AIR_ELEMENTAL,
+    PM_WATER_ELEMENTAL,
+    PM_FOG_CLOUD,
+    PM_STEAM_VORTEX,
+    PM_ICE_VORTEX,
+    PM_GLASS_GOLEM,
+    PM_STONE_GOLEM,
+    PM_CLAY_GOLEM,
+    PM_EARTH_ELEMENTAL,
+    PM_DUST_VORTEX,
+    PM_ENERGY_VORTEX,
     PM_BABY_GOLD_DRAGON,
     PM_BABY_LONG_WORM,
     PM_BABY_PURPLE_WORM,
@@ -1417,6 +1427,37 @@ def completelyburns(ptr: PerMonst) -> bool:
     return ptr.pmidx in (PM_PAPER_GOLEM, PM_STRAW_GOLEM)
 
 
+def on_fire(ptr: PerMonst, mattk: Attack) -> str:
+    """C: on_fire (mondata.c 1411-1445) -- the phrase for a monster
+    caught by a fire attack: the fire forms are already burning, the
+    water / steam forms boil, ice / glass melts, stone / clay / gold /
+    earth heats up; a hug attack is "being roasted", else "on fire"."""
+    if ptr.pmidx in (
+        PM_FLAMING_SPHERE,
+        PM_FIRE_VORTEX,
+        PM_FIRE_ELEMENTAL,
+        PM_SALAMANDER,
+    ):
+        return "already on fire"
+    if ptr.pmidx in (PM_WATER_ELEMENTAL, PM_FOG_CLOUD, PM_STEAM_VORTEX):
+        return "boiling"
+    if ptr.pmidx in (PM_ICE_VORTEX, PM_GLASS_GOLEM):
+        return "melting"
+    if ptr.pmidx in (
+        PM_STONE_GOLEM,
+        PM_CLAY_GOLEM,
+        PM_GOLD_GOLEM,
+        PM_AIR_ELEMENTAL,
+        PM_EARTH_ELEMENTAL,
+        PM_DUST_VORTEX,
+        PM_ENERGY_VORTEX,
+    ):
+        return "heating up"
+    if mattk.aatyp == AT_HUGS:
+        return "being roasted"
+    return "on fire"
+
+
 def completelyrots(ptr: PerMonst) -> bool:
     return ptr.pmidx in (PM_WOOD_GOLEM, PM_LEATHER_GOLEM)
 
@@ -2332,6 +2373,7 @@ __all__ = [
     "weirdnonliving",
     "nonliving",
     "completelyburns",
+    "on_fire",
     "completelyrots",
     "completelyrusts",
     "vegan",

@@ -314,6 +314,9 @@ from .mondata import (
     verysmall,
 )
 from .monst import (
+    AD_COLD,
+    AD_ELEC,
+    AD_FIRE,
     AT_ENGL,
     AT_GAZE,
     M1_NOEYES,
@@ -336,7 +339,7 @@ from .monst import (
 
 # C: monmove.c 1843's PM_TENGU -- the anchor lives in core.mondata_data
 # (the standing PM-anchor lesson: not every PM_ is re-exported by core.monst)
-from .mondata_data import PM_TENGU  # noqa: E402
+from .mondata_data import PM_FLESH_GOLEM, PM_IRON_GOLEM, PM_TENGU  # noqa: E402
 
 from .objects import (
     O,
@@ -3395,6 +3398,53 @@ def mon_catchup_elapsed_time(world: World, mon: Monster, nmv: int, rng) -> None:
     set_mon_lastmove(mon, world.turn)
 
 
+def golemeffects(world: World, mon: Monster, damtype: int, dam: int) -> List[Event]:
+    """C: golemeffects (mon.c 5753-5780) -- the flesh / iron golem
+    reaction to elemental damage: the flesh golem heals ``(dam + 5) / 6``
+    from electricity and is slowed by fire / cold; the iron golem heals
+    ``dam`` from fire and is slowed by electricity.  Any other monster
+    (or damage type) is untouched.
+
+    The slow rides ``worn.mon_adjust_speed(mon, -1)`` (C's call with the
+    ``mspeed != MSLOW`` gate); the heal is ``rules.heal`` (the port's
+    healmon) with C's ``healmon(...)`` truthiness -- a heal that reaches
+    the world prints the "seems healthier." line when ``can_see``.
+    The ``mon->mspeed != MSLOW`` guard is C's, so a slowed golem is not
+    double-slowed."""
+    heal_amt = 0
+    slow = 0
+    pd = mon.mdata
+    if pd is None:
+        return []
+    if pd.pmidx == PM_FLESH_GOLEM:
+        if damtype == AD_ELEC:
+            heal_amt = (dam + 5) // 6  # C 5759
+        elif damtype in (AD_FIRE, AD_COLD):
+            slow = 1  # C 5760-5761
+    elif pd.pmidx == PM_IRON_GOLEM:
+        if damtype == AD_ELEC:
+            slow = 1  # C 5763-5764
+        elif damtype == AD_FIRE:
+            heal_amt = dam  # C 5765-5766
+    else:
+        return []
+    events: List[Event] = []
+    if slow and mon.mspeed != MSLOW:
+        from .worn import mon_adjust_speed  # local import: cycle-free at call time
+
+        events += mon_adjust_speed(world, mon, -1)  # C 5772
+    if heal_amt:
+        from .rules import heal  # local import: rules reads no cycle here
+
+        before = mon.hp
+        heal(world, mon.id, heal_amt, message=False)  # C 5775: healmon(mon, heal, 0)
+        if mon.hp > before and can_see(world, mon.pos):
+            events.append(
+                MessageEvent(f"{_monnam(mon)} seems healthier.")
+            )  # C 5776-5777
+    return events
+
+
 def _monnam(m: Monster) -> str:
     """C: Monnam(m) -- "the <name>" for a wild monster (the port has
     no per-monster knowledge state; the mhitm / mthrowu precedent).
@@ -3683,6 +3733,7 @@ __all__ = [
     "meatcorpse",
     "meatmetal",
     "meatobj",
+    "golemeffects",
     "monster_pickup_hook",
     "monster_search_hook",
     "mpickstuff",

@@ -713,7 +713,15 @@ def test_the_ledger_size_is_pinned():
     # 5197-5214, shade_aware 1991-2011) and 26 rows OPENED (the
     # sub-arms that stay deferred inside the ported functions -- all
     # standing tokens): 1749 - 17 + 26 = 1758 rows, tokens 416 stand.
-    assert len(skips) == 1730 and len(tokens) == 415 and bad == [], facts
+    # Wave 238 (the elemental mhitm arms -- core/adarms.py's _ad_fire /
+    # _ad_cold / _ad_elec, uhitm.c 2520-2739's mhitm half, plus
+    # mondata.on_fire and monmove.golemeffects): THREE rows CLOSED (the
+    # fire / cold / elec `mhitm-ad` rows in core/uhitm.py) and TWO rows
+    # OPENED in core/adarms.py's docstring for the disjuncts the port
+    # still defers (both standing tokens: `resistances` for the
+    # defended() dragon-scales / artifact test, `display` for the
+    # shieldeff flash): 1730 - 3 + 2 = 1729 rows, tokens 415 stand.
+    assert len(skips) == 1729 and len(tokens) == 415 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

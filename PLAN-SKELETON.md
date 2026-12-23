@@ -290,6 +290,26 @@ opened).  The whole suite is **4808 passed, 64 skipped**.  Group 5's
 plus the misc_obj / potion / cleave / passive STUBs); the next
 group-5 lever is `mhitm-ad` (42 rows).
 
+**Update (Wave 237):** the monster-vs-monster attack-type family LANDED
+-- `core/adarms.py` (the uhitm.c 2280-4832 `mhitm_ad_*` arms: 25 arms +
+`HitmonData` + `mhitm_adtyping` + `mgc_atk_negated` + the new
+`DrainLifeEvent` / `rules.apply_drain_life`), wired through `mhitm.py`'s
+`_mdamagem`.  The 15 arms needing machinery the port has not got keep
+their `mhitm-ad` rows in `core/uhitm.py`; the `adtyp-arms` token retired.
+Ledger **1749 -> 1730 rows, 415 tokens**; suite **4827 passed, 64
+skipped**.
+
+**Update (Wave 238):** the elemental mhitm trio LANDED --
+`core/adarms.py`'s `_ad_fire` / `_ad_cold` / `_ad_elec` (uhitm.c
+2520-2739's mhitm halves) plus `mondata.on_fire` (mondata.c 1411-1445)
+and `monmove.golemeffects` (mon.c 5753-5780).  Three `mhitm-ad` rows
+CLOSED (fire / cold / elec) and TWO rows opened in `core/adarms.py`'s
+docstring for the deferred disjuncts (`resistances` = `defended()`,
+`display` = `shieldeff`): **1730 -> 1729 rows, 415 tokens stand**.  14
+new pins in `tests/test_adarms.py`; mypy / flake8 / black clean.  The
+`mypy_check__run_pytest` tool was DOWN that session, so the whole-suite
+run is the next session's step 0.
+
 **Why this plan exists.**  The per-system `PLAN-*.md` files are deep
 where the port has been deep (`PLAN-SPLEV.md`, `PLAN-THROW.md`,
 `PLAN-BREATH.md`, ...), but the *surface* measured by

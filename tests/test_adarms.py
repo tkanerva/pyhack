@@ -6,8 +6,10 @@ Every arm is pinned through the real ``mattackm`` pipeline (the
 test_mhitm ``_attack`` / ``_sight`` fixture shape) so the C draw order
 is what the SeqRng sees.  Arms the port keeps as NAMED SKIPS
 (dren / slim / poly / ssex / sedu / sitm / curs / tlpt / sgld / dgst /
-fire / cold / elec / drin) are not pinned here -- their ledger rows
-stay open in ``core/uhitm.py``'s docstring.
+drin) are not pinned here -- their ledger rows stay open in
+``core/uhitm.py``'s docstring.  Wave 238 added the elemental trio
+(fire / cold / elec) with ``mondata.on_fire`` and
+``monmove.golemeffects``.
 
 The ``_adtyping`` pins drive ``mhitm_adtyping`` through a bare
 generator (no mattackm loop): the draw stream is then exactly the arm's
@@ -536,3 +538,230 @@ def test_adtyping_leaves_unmapped_types_plain():
     assert mhm.damage == 0  # the samurai arm zeroes (C 4587)
     mhm2, _events2 = _adtyping(w, att, Attack(0, AD_DRIN, 1, 6), vic, 3, SeqRng())
     assert mhm2.damage == 3  # the named-skip type rides the dice
+
+
+# ------------------------------------------------------------
+# AD_FIRE / AD_COLD / AD_ELEC -- the elemental trio (Wave 238:
+# C: mhitm_ad_fire 2520-2623, mhitm_ad_cold 2625-2681, mhitm_ad_elec
+# 2683-2739 -- the mhitm halves; the helpers on_fire / golemeffects)
+# ------------------------------------------------------------
+
+
+def test_ad_fire_burns_a_normal_defender():
+    """C 2593-2594 + 2620: the seen defender "is on fire!" and the
+    plain damage rides.  Draws: the magic-negation rn2(10)=9 (armpro 0
+    -- not negated), then destroy_items' remainder rn2(5)=4 (orig_dmg 3
+    is below one stack: limit stays 0, the pack is empty)."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    vic = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_FIRE
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_FIRE, 1, 6), vic, 3, SeqRng(9, 4))
+    assert "the Goblin is on fire!" in _msgs(events)
+    assert mhm.damage == 3
+    assert vic.hp == 30  # the bare driver leaves the DamageEvent to _mdamagem
+
+
+def test_ad_fire_negated_attacker_does_no_damage():
+    """C 2589-2592: a cancelled attacker (mcan) negates outright -- the
+    helper reads magr.mcan FIRST, so no draw is spent and no line
+    spoken."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    vic = w.actors["goblin_0"]
+    att.mcan = True
+    _sight(w)
+    from core.monst import AD_FIRE
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_FIRE, 1, 6), vic, 3, SeqRng())
+    assert mhm.damage == 0
+    assert _msgs(events) == []
+
+
+def test_ad_fire_fire_vortex_is_already_on_fire_and_resistant():
+    """C 2593-2594 + 2614-2618: the fire vortex "is already on fire"
+    (on_fire) and a fire-resistant defender "doesn't seem to burn" --
+    no damage (golemeffects is a no-op for a vortex)."""
+    w = _world(monsters=[_mon("fire vortex", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["fire_vortex_0"]
+    vic = w.actors["fire_vortex_0"]
+    _sight(w)
+    from core.monst import AD_FIRE
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_FIRE, 1, 6), vic, 3, SeqRng(9, 4))
+    msgs = _msgs(events)
+    assert "the Fire vortex is already on fire!" in msgs
+    assert "The fire doesn't seem to burn it!" in msgs
+    assert mhm.damage == 0
+    assert vic.hp == 30
+
+
+def test_ad_fire_paper_golem_burns_completely():
+    """C 2595-2611: a paper golem burns completely (C's monkilled) --
+    the done scratch and the DEF_DIED hitflags (4)."""
+    w = _world(monsters=[_mon("paper golem", pos=(7, 4), hp=20, max_hp=20)])
+    att = w.actors["paper_golem_0"]
+    vic = w.actors["paper_golem_0"]
+    _sight(w)
+    from core.monst import AD_FIRE
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_FIRE, 1, 6), vic, 3, SeqRng(9))
+    msgs = _msgs(events)
+    assert "the Paper golem is on fire!" in msgs
+    assert "the Paper golem burns completely!" in msgs
+    assert not vic.alive
+    assert mhm.done and mhm.hitflags == 4
+
+
+def test_ad_cold_freezes_a_normal_defender():
+    """C 2670-2671: "is covered in frost!" and the plain damage rides.
+    Draws: the negation rn2(10)=9, then destroy_items' rn2(5)=4."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    vic = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_COLD
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_COLD, 1, 6), vic, 3, SeqRng(9, 4))
+    assert "the Goblin is covered in frost!" in _msgs(events)
+    assert mhm.damage == 3
+
+
+def test_ad_cold_ice_vortex_does_not_chill():
+    """C 2672-2677: an ice vortex resists the cold -- "doesn't seem to
+    chill" and no damage."""
+    w = _world(monsters=[_mon("ice vortex", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["ice_vortex_0"]
+    vic = w.actors["ice_vortex_0"]
+    _sight(w)
+    from core.monst import AD_COLD
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_COLD, 1, 6), vic, 3, SeqRng(9, 4))
+    msgs = _msgs(events)
+    assert "the Ice vortex is covered in frost!" in msgs
+    assert "The frost doesn't seem to chill it!" in msgs
+    assert mhm.damage == 0
+
+
+def test_ad_elec_zaps_a_normal_defender():
+    """C 2728-2729: "gets zapped!" and the plain damage rides."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    vic = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_ELEC
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_ELEC, 1, 6), vic, 3, SeqRng(9, 4))
+    assert "the Goblin gets zapped!" in _msgs(events)
+    assert mhm.damage == 3
+
+
+def test_ad_elec_shocking_sphere_does_not_shock():
+    """C 2730-2736: a shocking sphere resists electricity -- "doesn't
+    shock" and no damage."""
+    w = _world(monsters=[_mon("shocking sphere", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["shocking_sphere_0"]
+    vic = w.actors["shocking_sphere_0"]
+    _sight(w)
+    from core.monst import AD_ELEC
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_ELEC, 1, 6), vic, 3, SeqRng(9, 4))
+    msgs = _msgs(events)
+    assert "the Shocking sphere gets zapped!" in msgs
+    assert "The zap doesn't shock it!" in msgs
+    assert mhm.damage == 0
+
+
+# ------------------------------------------------------------
+# golemeffects (C: mon.c 5753-5780) and on_fire (mondata.c 1411-1445)
+# ------------------------------------------------------------
+
+
+def test_golemeffects_iron_golem_heals_from_fire():
+    """C 5762-5779: the iron golem heals ``dam`` from fire -- the
+    "seems healthier." line."""
+    w = _world(monsters=[_mon("iron golem", pos=(7, 4), hp=50, max_hp=60)])
+    mon = w.actors["iron_golem_0"]
+    _sight(w)
+    from core.monst import AD_FIRE
+    from core.monmove import golemeffects
+
+    events = golemeffects(w, mon, AD_FIRE, 7)
+    assert mon.hp == 57
+    assert any("seems healthier." in m for m in _msgs(events))
+
+
+def test_golemeffects_iron_golem_slowed_by_elec():
+    """C 5763-5773: the iron golem is slowed by electricity (C's
+    ``mspeed != MSLOW`` gate, mon_adjust_speed(-1)): permspeed MSLOW
+    and the slowing line."""
+    w = _world(monsters=[_mon("iron golem", pos=(7, 4), hp=50, max_hp=60)])
+    mon = w.actors["iron_golem_0"]
+    _sight(w)
+    from core.monst import AD_ELEC
+    from core.monmove import golemeffects
+    from core.monst_defs import MSLOW
+
+    events = golemeffects(w, mon, AD_ELEC, 3)
+    assert mon.mspeed == MSLOW
+    assert any("slower" in m for m in _msgs(events))
+
+
+def test_golemeffects_flesh_golem_heals_from_elec():
+    """C 5758-5759: the flesh golem's electric heal is
+    ``(dam + 5) / 6`` -- 7 -> 2."""
+    w = _world(monsters=[_mon("flesh golem", pos=(7, 4), hp=50, max_hp=60)])
+    mon = w.actors["flesh_golem_0"]
+    _sight(w)
+    from core.monst import AD_ELEC
+    from core.monmove import golemeffects
+
+    events = golemeffects(w, mon, AD_ELEC, 7)
+    assert mon.hp == 52
+    assert any("seems healthier." in m for m in _msgs(events))
+
+
+def test_golemeffects_flesh_golem_slowed_by_fire_and_cold():
+    """C 5760-5761: the flesh golem is slowed by fire or cold."""
+    from core.monst import AD_COLD, AD_FIRE
+    from core.monmove import golemeffects
+    from core.monst_defs import MSLOW
+
+    for adtyp in (AD_FIRE, AD_COLD):
+        w = _world(monsters=[_mon("flesh golem", pos=(7, 4), hp=50, max_hp=60)])
+        mon = w.actors["flesh_golem_0"]
+        _sight(w)
+        golemeffects(w, mon, adtyp, 3)
+        assert mon.mspeed == MSLOW
+
+
+def test_golemeffects_other_monsters_are_untouched():
+    """C 5767-5768: any other monster (or damage type) is a no-op."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    mon = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_FIRE
+    from core.monmove import golemeffects
+
+    assert golemeffects(w, mon, AD_FIRE, 9) == []
+    assert mon.hp == 30
+
+
+def test_on_fire_phrases():
+    """C: on_fire (mondata.c 1411-1445) -- the phrase switch."""
+    from core.mondata import on_fire
+    from core.monst import AD_FIRE, AT_HUGS
+
+    plain = Attack(0, AD_FIRE, 1, 6)
+    assert on_fire(_row("fire elemental"), plain) == "already on fire"
+    assert on_fire(_row("salamander"), plain) == "already on fire"
+    assert on_fire(_row("water elemental"), plain) == "boiling"
+    assert on_fire(_row("steam vortex"), plain) == "boiling"
+    assert on_fire(_row("ice vortex"), plain) == "melting"
+    assert on_fire(_row("glass golem"), plain) == "melting"
+    assert on_fire(_row("stone golem"), plain) == "heating up"
+    assert on_fire(_row("energy vortex"), plain) == "heating up"
+    assert on_fire(_row("goblin"), plain) == "on fire"
+    assert on_fire(_row("goblin"), Attack(AT_HUGS, AD_FIRE, 1, 6)) == "being roasted"

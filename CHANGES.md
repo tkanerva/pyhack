@@ -5,6 +5,47 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 238: the elemental mhitm arms (fire / cold / elec)
+
+**What landed** -- `core/adarms.py`'s `_ad_fire` / `_ad_cold` /
+`_ad_elec` (uhitm.c 2520-2739, the *mhitm* halves -- the case C's
+dispatcher reaches when monster hits monster) plus the two helpers the
+trio needs:
+
+- `mondata.on_fire` (mondata.c 1411-1445: the fire-phrase switch --
+  "already on fire" / "boiling" / "melting" / "heating up" /
+  "being roasted" / "on fire") and the ten `PM_` anchors it names
+  (`core/mondata_data.py`: PM_WATER_ELEMENTAL .. PM_ENERGY_VORTEX);
+- `monmove.golemeffects` (mon.c 5753-5780: the flesh / iron golem
+  reaction -- the flesh golem heals `(dam + 5) / 6` from electricity
+  and is slowed by fire / cold; the iron golem heals `dam` from fire
+  and is slowed by electricity; C's `mspeed != MSLOW` guard and the
+  `healmon` truthiness -> the "seems healthier." line);
+- the three arms: the `mhitm_mgc_atk_negated` gate, the
+  `on_fire` / "covered in frost!" / "gets zapped!" line, the
+  `completelyburns` (paper / straw golem -> the kill, `M_ATTK_DEF_DIED`
+  + `done`), the `resists_*` arm ("doesn't seem to burn / chill /
+  shock", `golemeffects`, damage zeroed), then `destroy_items` (the
+  pack collateral, ADDED to the damage) and -- fire only --
+  `ignite_items`.
+
+Two disjuncts inside the ported arms stay deferred and open NEW ledger
+rows in `core/adarms.py`'s module docstring (both standing tokens): the
+`defended(mdef, AD_FIRE)` dragon-scales / artifact test (`resistances`,
+C 2613 / 2672 / 2730) and the `shieldeff` display flash (`display`,
+C 2616 / 2675 / 2733).  THREE `mhitm-ad` rows CLOSED (the fire / cold /
+elec rows in `core/uhitm.py`); ledger **1730 -> 1729 rows, 415 tokens
+stand** (12 `mhitm-ad` rows remain: dren / sgld / tlpt / curs / drin /
+slim / slow / poly / do_stone_u / dgst / sedu / ssex).
+
+**Tests** -- `tests/test_adarms.py` (14 new pins: eight for the three
+arms through the bare `_adtyping` driver -- negated, normal, resistant
+and the `completelyburns` kill --, five for `golemeffects` and one for
+`on_fire`'s phrase table).  mypy / flake8 / black clean.
+
+**NB** -- the `mypy_check__run_pytest` tool was DOWN this session (the
+XPC connection error); the suite run is the NEXT session's first step.
+
 ## Wave 237: the monster-vs-monster attack-type family (core/adarms.py)
 
 **What landed** -- `core/adarms.py`: the port of uhitm.c's

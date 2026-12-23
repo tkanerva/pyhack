@@ -21,17 +21,22 @@ kill arms, the poison's resistance re-read).  The driver
 (``core.rules.run_effects``) applies each batch through
 ``process_events`` before the generator resumes.
 
-Scope (this wave): the arms that map onto EXISTING event intents --
+Scope (Wave 237): the arms that map onto EXISTING event intents --
 phys / stck / wrap / plys / slee / conf / halu / stun / rust / corr /
 dcay / acid / dise / pest / famn / samu / heal / were / legs / ston /
-blnd / drst / drli / deth / ench.  The arms that need machinery the port
-does not have yet stay NAMED SKIPS (each a ``SKIP:`` ledger row in
-``core/mhitm.py``'s ``_mdamagem``): drin (eat_brains), dren (the energy
-system), slim (slime / newcham), poly (mon_poly), ssex / sedu / sitm
-(the steal machinery), curs (the night / clay-golem arms), tlpt / sgld
-(rloc + item extraction), dgst (the digestion arms), slow (not
-dispatched by C's switch), fire / cold / elec (the destroy_items /
-golimeffects arms -- a later wave).
+blnd / drst / drli / deth / ench.  Wave 238 added the elemental trio
+fire / cold / elec (uhitm.c 2520-2739's mhitm half) with their two
+helpers -- mondata.on_fire (1411-1445) and monmove.golemeffects
+(mon.c 5753-5780).  The arms that need machinery the port does not have
+yet stay NAMED SKIPS (each a ``SKIP:`` ledger row in ``core/uhitm.py``):
+drin (eat_brains), dren (the energy system), slim (slime / newcham),
+poly (mon_poly), ssex / sedu / sitm (the steal machinery), curs (the
+night / clay-golem arms), tlpt / sgld (rloc + item extraction), dgst
+(the digestion arms), slow (not dispatched by C's switch).
+
+Wave 238's two deferred disjuncts (inside the ported elemental arms):
+SKIP: uhitm.c 2613 — needs resistances — the ``defended(mdef, AD_FIRE)`` disjunct (the dragon-scales / artifact defends() machinery; the cold 2672 / elec 2730 arms are the same test)
+SKIP: uhitm.c 2616 — needs display — the ``shieldeff(mdef->mx, mdef->my)`` flash (the cold 2675 / elec 2733 arms are the same call)
 """
 
 from __future__ import annotations
@@ -52,20 +57,28 @@ from .hacklib import is_asleep
 from .makemon import STRAT_WAITFORU  # noqa: E402
 from .mondata import (
     PM_GHOUL,
+    completelyburns,
     completelyrots,
     completelyrusts,
     haseyes,
     is_undead,
+    on_fire,
     resists_acid,
+    resists_cold,
+    resists_elec,
+    resists_fire,
     resists_poison,
     resists_ston,
 )
 from .monst import (
     AD_ACID,
     AD_BLND,
+    AD_COLD,
     AD_CONF,
     AD_CORR,
     AD_DCAY,
+    AD_ELEC,
+    AD_FIRE,
     AD_DETH,
     AD_DISE,
     AD_DRCO,
@@ -532,6 +545,167 @@ def _ad_acid(
     # C 2783-2784: the acid_damage(MON_WEP(mdef)) arm is a named skip
 
 
+def _ad_fire(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], None]:
+    """C: mhitm_ad_fire (2520-2623), the mhitm half: a negated magic
+    attack does no damage; a paper / straw golem burns completely
+    (monkilled -- the attack resolves, done); a fire-resistant defender
+    is "doesn't seem to burn" and takes no damage (golemeffects still
+    runs); else the "is on fire!" line (on_fire's phrase).  The
+    pack-destroying collateral rides ``destroy_items`` (added to the
+    attack's own damage) and the pack is ignited (``ignite_items`` --
+    a documented no-op in the port).
+
+    The two deferred disjuncts (``defended(mdef, AD_FIRE)`` -- the
+    dragon-scales / artifact machinery -- and the ``shieldeff`` display
+    flash) are the module docstring's ledger rows."""
+    orig_dmg = mhm.damage
+    if mgc_atk_negated(world, magr, mdef, rng):
+        mhm.damage = 0  # C 2590-2591
+        return
+    pd = mdef.mdata
+    from .vision import can_see  # local import
+
+    if pd is not None and can_see(world, mdef.pos):
+        events.append(
+            MessageEvent(f"{_monnam(mdef)} is {on_fire(pd, mattk)}!")
+        )  # C 2593-2594
+    if pd is not None and completelyburns(pd):
+        if can_see(world, mdef.pos):
+            events.append(
+                MessageEvent(f"{_monnam(mdef)} burns completely!")
+            )  # C 2598-2601
+        events.append(
+            DamageEvent(
+                target=mdef.id,
+                amount=mdef.hp,
+                damage_type=DamageType.FIRE,
+                source=magr.id,
+            )
+        )  # C 2602: monkilled(mdef, (char *) 0, AD_FIRE)
+        yield from _apply_now(events)
+        if mdef.alive:
+            # C 2603-2607: the lifesaved defender -- the port has no
+            # lifesaving (the standing `lifesaving` token), so this
+            # branch is dead; the shape is kept
+            mhm.hitflags = 0  # M_ATTK_MISS
+            mhm.done = True
+            return
+        # C 2608-2609: M_ATTK_DEF_DIED | (grow_up(...) ? 0 : AGR_DIED)
+        mhm.hitflags = 4
+        mhm.done = True
+        return
+    if pd is not None and resists_fire(pd):
+        if can_see(world, mdef.pos):
+            events.append(
+                MessageEvent(f"The fire doesn't seem to burn {_mon_nam(mdef)}!")
+            )  # C 2614-2615
+        # C 2616: shieldeff(mdef->mx, mdef->my) -- the display flash is
+        # the module docstring's `display` ledger row
+        from .monmove import golemeffects  # local import: cycle-free at call time
+
+        events += golemeffects(world, mdef, AD_FIRE, mhm.damage)  # C 2617
+        mhm.damage = 0  # C 2618
+    yield from _apply_now(events)
+    from .destroy import destroy_items, ignite_items  # local import
+
+    extra = yield from destroy_items(world, mdef, AD_FIRE, orig_dmg, rng)  # C 2620
+    mhm.damage += extra
+    events += ignite_items(world, mdef, rng)  # C 2621
+    yield from _apply_now(events)
+
+
+def _ad_cold(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], None]:
+    """C: mhitm_ad_cold (2625-2681), the mhitm half: a negated magic
+    attack does no damage; the "is covered in frost!" line; a
+    cold-resistant defender is "doesn't seem to chill" and takes no
+    damage (golemeffects runs); the pack-destroying collateral rides
+    ``destroy_items``.  The ``defended`` / ``shieldeff`` disjuncts are
+    the module docstring's ledger rows."""
+    orig_dmg = mhm.damage
+    if mgc_atk_negated(world, magr, mdef, rng):
+        mhm.damage = 0  # C 2666-2667
+        return
+    pd = mdef.mdata
+    from .vision import can_see  # local import
+
+    if can_see(world, mdef.pos):
+        events.append(
+            MessageEvent(f"{_monnam(mdef)} is covered in frost!")
+        )  # C 2670-2671
+    if pd is not None and resists_cold(pd):
+        if can_see(world, mdef.pos):
+            events.append(
+                MessageEvent(f"The frost doesn't seem to chill {_mon_nam(mdef)}!")
+            )  # C 2673-2674
+        # C 2675: shieldeff -- the display flash (the `display` row)
+        from .monmove import golemeffects  # local import: cycle-free at call time
+
+        events += golemeffects(world, mdef, AD_COLD, mhm.damage)  # C 2676
+        mhm.damage = 0  # C 2677
+    yield from _apply_now(events)
+    from .destroy import destroy_items  # local import
+
+    extra = yield from destroy_items(world, mdef, AD_COLD, orig_dmg, rng)  # C 2679
+    mhm.damage += extra
+
+
+def _ad_elec(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], None]:
+    """C: mhitm_ad_elec (2683-2739), the mhitm half: a negated magic
+    attack does no damage; the "gets zapped!" line; a shock-resistant
+    defender is "zap doesn't shock" and takes no damage (golemeffects
+    runs); the pack-destroying collateral rides ``destroy_items``.  The
+    ``defended`` / ``shieldeff`` disjuncts are the module docstring's
+    ledger rows."""
+    orig_dmg = mhm.damage
+    if mgc_atk_negated(world, magr, mdef, rng):
+        mhm.damage = 0  # C 2724-2725
+        return
+    pd = mdef.mdata
+    from .vision import can_see  # local import
+
+    if can_see(world, mdef.pos):
+        events.append(MessageEvent(f"{_monnam(mdef)} gets zapped!"))  # C 2728-2729
+    if pd is not None and resists_elec(pd):
+        if can_see(world, mdef.pos):
+            events.append(
+                MessageEvent(f"The zap doesn't shock {_mon_nam(mdef)}!")
+            )  # C 2731-2732
+        # C 2733: shieldeff -- the display flash (the `display` row)
+        from .monmove import golemeffects  # local import: cycle-free at call time
+
+        events += golemeffects(world, mdef, AD_ELEC, mhm.damage)  # C 2734
+        mhm.damage = 0  # C 2735
+    yield from _apply_now(events)
+    from .destroy import destroy_items  # local import
+
+    extra = yield from destroy_items(world, mdef, AD_ELEC, orig_dmg, rng)  # C 2737
+    mhm.damage += extra
+
+
 def _ad_dise(
     world: World,
     magr: Monster,
@@ -865,6 +1039,12 @@ def mhitm_adtyping(
         yield from _ad_dcay(world, magr, mdef, mattk, mhm, rng, events)
     elif adtyp == AD_ACID:
         yield from _ad_acid(world, magr, mdef, mattk, mhm, rng, events)
+    elif adtyp == AD_FIRE:
+        yield from _ad_fire(world, magr, mdef, mattk, mhm, rng, events)
+    elif adtyp == AD_COLD:
+        yield from _ad_cold(world, magr, mdef, mattk, mhm, rng, events)
+    elif adtyp == AD_ELEC:
+        yield from _ad_elec(world, magr, mdef, mattk, mhm, rng, events)
     elif adtyp == AD_DISE:
         _ad_dise(world, magr, mdef, mattk, mhm, rng, events)
     elif adtyp == AD_PEST:
@@ -896,10 +1076,9 @@ def mhitm_adtyping(
     #   AD_POLY (mon_poly), AD_SSEX / AD_SEDU / AD_SITM (the steal
     #   machinery), AD_CURS (the night / clay-golem arms), AD_TLPT /
     #   AD_SGLD (rloc + item extraction), AD_DGST (the digestion arms),
-    #   AD_SLOW (not in C's switch), AD_FIRE / AD_COLD / AD_ELEC
-    #   (the destroy_items / golemeffects arms -- a later wave),
-    #   AD_DRIN (eat_brains), AD_MAGM / AD_DISN / AD_SPC* (no arms).
-    # Each stays a ``SKIP:`` ledger row in mhitm.py's _mdamagem.
+    #   AD_SLOW (not in C's switch), AD_DRIN (eat_brains),
+    #   AD_MAGM / AD_DISN / AD_SPC* (no arms).
+    # Each stays a ``SKIP:`` ledger row in core/uhitm.py's docstring.
 
 
 __all__ = [

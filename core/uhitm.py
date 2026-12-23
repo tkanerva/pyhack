@@ -113,14 +113,12 @@ SKIP: uhitm.c 2132-2145 -- needs pet -- demonpet's demon-pet summoning
 SKIP: uhitm.c 2147-2165 -- needs hero-weapon -- theft_petrifies' theft-petrifying weapon test
   (Wave 237 landed the mhitm-ad family -- core/adarms.py: the 25
   ported mhitm_ad_* arms + the mhitm_adtyping dispatch +
-  mhitm_mgc_atk_negated, spans 2280-4832; the rows below are the
-  arms that stay deferred -- dren / fire / cold / elec / sgld /
-  tlpt / curs / drin / slim / slow / poly / do_stone_u / dgst /
-  sedu / ssex.  The pinned test is tests/test_adarms.py.)
+  mhitm_mgc_atk_negated, spans 2280-4832; Wave 238 added the
+  elemental trio fire / cold / elec.  The rows below are the arms
+  that stay deferred -- dren / sgld / tlpt / curs / drin / slim /
+  slow / poly / do_stone_u / dgst / sedu / ssex.  The pinned test is
+  tests/test_adarms.py.)
 SKIP: uhitm.c 2417-2442 -- needs mhitm-ad -- mhitm_ad_dren's energy-drain attack
-SKIP: uhitm.c 2520-2623 -- needs mhitm-ad -- mhitm_ad_fire's fire attack (the biggest of the breath / touch family)
-SKIP: uhitm.c 2625-2681 -- needs mhitm-ad -- mhitm_ad_cold's cold attack
-SKIP: uhitm.c 2683-2739 -- needs mhitm-ad -- mhitm_ad_elec's lightning attack
 SKIP: uhitm.c 2789-2855 -- needs mhitm-ad -- mhitm_ad_sgld's gold-stealing attack (the stealgold path, steal.c)
 SKIP: uhitm.c 2858-2955 -- needs mhitm-ad -- mhitm_ad_tlpt's telepor-ation attack
 SKIP: uhitm.c 3014-3096 -- needs mhitm-ad -- mhitm_ad_curs' curse attack

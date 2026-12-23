@@ -13,6 +13,25 @@ still bind.
 
 ## 2. Status
 
+**Wave 238 (the elemental mhitm arms: fire / cold / elec)
+LANDED -- SUITE RUN PENDING.**  `core/adarms.py`'s `_ad_fire` /
+`_ad_cold` / `_ad_elec` (uhitm.c 2520-2739's *mhitm* halves) + the two
+helpers: `mondata.on_fire` (mondata.c 1411-1445, the fire-phrase
+switch, with the ten `PM_` anchors in `core/mondata_data.py`) and
+`monmove.golemeffects` (mon.c 5753-5780, the flesh / iron golem
+reaction).  Each arm: the `mhitm_mgc_atk_negated` gate -> the phrase
+line -> the `completelyburns` kill (`M_ATTK_DEF_DIED` + `done`) -> the
+`resists_*` arm (`golemeffects`, damage zeroed) -> `destroy_items`
+(added to the damage) -> `ignite_items` (fire only).  THREE `mhitm-ad`
+rows CLOSED (fire / cold / elec in `core/uhitm.py`) and TWO rows OPENED
+in `core/adarms.py`'s docstring for the deferred disjuncts (`resistances`
+= the `defended()` test, `display` = the `shieldeff` flash; both
+standing tokens): ledger **1730 -> 1729 rows / 415 tokens stand** (I
+recounted it statically the strict way -- it matches the pin).  14 new
+pins in `tests/test_adarms.py`; mypy / flake8 / black clean.  **The
+whole-suite run was NOT done: `mypy_check__run_pytest` died with the
+XPC connection error all session.**  Run it FIRST next session.
+
 **Wave 237 (the monster-vs-monster attack-type family: core/adarms.py)
 LANDED AND VERIFIED.**  The `mhitm-ad` family (uhitm.c 2280-4832) is
 ported: `HitmonData` + `mhitm_adtyping` (the adtyp switch) +
@@ -175,6 +194,43 @@ the mcastu message arms).
 
 ## 4. Key discoveries (lessons that still bind)
 
+**Wave 238 (the elemental mhitm arms) lessons**
+
+- **C's `mhitm_ad_fire` / `_cold` / `_elec` have THREE branches**: the
+  `magr == &youmonst` (uhitm: the HIPPO's attack on a monster), the
+  `mdef == &youmonst` (mhitu: a monster's breath on the HERO) and the
+  `else` (mhitm: monster vs monster).  Wave 238 ported ONLY the mhitm
+  else-branch; the hero halves are still unported (the hero's typed
+  melee rides `core/uhitm.py`'s own pipeline).
+- **`destroy_items` is NOT gated by resistance** and its return is
+  ADDED to `mhm.damage`; the `orig_dmg` C passes is the damage that
+  came INTO the arm (captured before the resists branch zeroes
+  `mhm.damage`).  Its `limit` early-return is the draw-free path:
+  `dmg_in // 5` stacks plus one if `dmg_in % 5 > rn2(5)` -- damage 3
+  spends exactly ONE `rn2(5)` and returns 0 (so a pin at 3 needs one
+  preset, not two).
+- **`golemeffects` runs BEFORE `mhm.damage = 0`** (C passes the
+  incoming damage: the iron golem's fire heal is that full amount; the
+  flesh golem's elec heal is `(dam + 5) / 6`).
+- **`healmon`'s truthiness** is the port's `mon.hp > before` after
+  `rules.heal(world, mon.id, amt, message=False)` (the heal itself
+  mutates the world directly -- golemeffects is NOT a pure producer;
+  it returns only the message events).
+- **`mon_adjust_speed(mon, -1)`** speaks only when the speed actually
+  changed, the monster can move, is neither stuck nor asleep and
+  `can_see` -- so a golem pin needs `_sight(w)` (as always).
+- **The arm's flush points** are C's own: `yield from _apply_now(events)`
+  after the resists gate and again after `ignite_items`; the message
+  batch and the kill ride that same flush.
+- **A `PM_` leaf anchor is looked up by PM_NAMES's NEUTRAL name**
+  (`_pm("water elemental")`, `_pm("fog cloud")`, ...) -- a wrong
+  spelling raises at import and kills the whole suite.
+- **The pytest tool can be DOWN for a whole session** (the XPC
+  `Connection invalid` error, Waves 212-214 and 238).  When it is:
+  verify statically (mypy, flake8, black, a sandbox ledger recount
+  with the STRICT `MAYBE_RE` / `MARKER_RE`), commit with the NB in
+  CHANGES.md, and make the whole-suite run the NEXT session's step 0.
+
 **Wave 237 (the mhitm-ad family) lessons**
 
 - **The bare-dispatch test driver must FLUSH the scratch list**:
@@ -210,44 +266,9 @@ the mcastu message arms).
   rolled attack dice** -- every armed-monster pin's draw budget grows
   by one `rnd(6)` (the silver-sear and dagger-boundary pins).
 
-**Wave 236 (the hero-weapon damage pipeline) lessons**
-
-- **The hero attack is now an effect-yielding producer, and the
-  CALLER changes with it**: `uhitm(world, mon_id, rng)` drives
-  `_hitum` through `core.rules.run_effects` itself and returns the
-  APPLIED event list -- a caller that still wraps it in
-  `process_events` DOUBLE-APPLIES the DamageEvent.  `core/step.py` was
-  the only production caller.
-- **The C draw order of a hero hit** (each test's SeqRng depends on
-  it): `double_punch`'s `rn2(5)` (only when no weapon) -> the d20 ->
-  `exercise(A_DEX)`'s `rn2(19)` (on a hit) -> the damage die
-  (`dmgval`'s rnd(6) or the bare-hand rnd(2)) -> the Rogue backstab
-  `rnd(ulevel)` -> `hmon_hitmon_stagger`'s `rnd(100)` (unarmed and
-  dmg > 1) -> `known_hitum`'s `rn2(25)` flee roll (only if the target
-  survives).  A killing blow spends no flee roll.
-- **C's `mon->mhp -= hmd.dmg` happens AFTER the hit message is
-  decided but BEFORE killed()**: in the port the message batch is
-  emitted first and the DamageEvent intent second, so
-  "You hit the goblin." lands before the choke point's "dies" line.
-- **`weapon_hit_bonus(NULL)` is NOT zero**: an unskilled bare-hand hero
-  gets +1 (weapon.c 1595-1614), so the bare-hand threshold is
-  `20 - AC + 1 + abon` (12 against the goblin), not `20 - AC`.
-  `_weapon_hit_bonus` now runs for bare hands too.
-- **The skill damage bonus is real**: `weapon_dam_bonus` adds +1 at
-  P_SKILLED (and +2 at P_EXPERT), and `dbon` adds the strength term --
-  the old demo dealt the bare `dmgval` die, so the pinned amounts rose
-  by 1 (and test_rings' STR 17 hero by 2: `dbon(17) == 1`).
-- **The message wording moved to C's**: `You hit the goblin.` /
-  `!` (C's `exclam`: `.` up to 4 damage, `!` above) with the port's
-  emoji prefix, the verb switch (bash / lash / smite / hit) and
-  `You miss the goblin.` / `You miss it.` -- the `can_see` gate means
-  a bare fixture (no `vision_recalc`) reads "it": the tests use the
-  `_sight` helper (the test_mhitm / test_monmove `_fill_sight` shape).
-- **`backstabbable` was a PORT MODEL that disagreed with C**: C's
-  test (920-931) is `!amorphous && !is_whirly && !noncorporeal &&
-  mlet not BLOB/EYE/FUNGUS && canseemon && (mflee || helpless)` -- a
-  fleeing bat or ogre IS backstabbable, a standing goblin is NOT.
-  It now takes the optional `world` (the canseemon read).
+**The Wave 236 lesson block is archived to
+`done/HANDOFF-lessons-236.md`** (Wave 238's compaction: the wave is DONE -- read
+CHANGES.md).
 
 **The Waves 233-235 lesson blocks are archived to
 `done/HANDOFF-status-and-lessons-233-235.md`** (Wave 236's
@@ -280,91 +301,9 @@ waves are DONE -- read CHANGES.md).
 `done/HANDOFF-lessons-208-209.md`** -- the waves are DONE; read
 CHANGES.md for the per-wave detail.
 
-**Wave 203 (the ball & chain: core/ball.py + the punishment wiring)
-lessons**
-
-- **A module function whose name IS a `You` field trips the
-  bare-access scanner** (`bc_order` is `You.bc_order` AND
-  `core.ball.bc_order`): the scanner flags any `.bc_order` attribute
-  not on a `you(...)` call, so a test must import the function under a
-  local alias (`from core.ball import bc_order as pile_order`) and
-  never call it as `ball.bc_order(w)`.
-- **`dist2` / `distmin` take Pos tuples** -- `dist2((x, y), ballpos)`,
-  never the four-int C shape.
-- **C's `remove_object` leaves ox/oy readable after the unlink**; the
-  port's where-state IS `Item.pos`, so `_remove_object()` RETURNS the
-  old position (set_bc / move_bc / drop_ball read it back).
-- **`bc_order`'s pile walk is newest-first**: C's level.objects[x][y] is
-  a LIFO chain, the port's `World.items` is insertion-ordered, so the
-  walk is `reversed(list(world.items.values()))` -- the same convention
-  `core.display.object_at` reads the other way.
-- **`inv_weight` is `weight - weight_cap`**: an encumbrance pin needs
-  the pack ABOVE the cap (`2 * weight_cap` -> near_capacity 3), not at it.
-- **drag_ball's first gate is the CHAIN's distance** (`dist2(dest,
-  chain) <= 2` = "nothing moved"): a pin for the chain-only or the drag
-  branch must offset the chain first, else every step takes the no-move
-  arm (control 0, and the encumbrance refusal never fires).
-- **`drop_ball`'s fallback wants `u.dx` / `u.dy`** (the hero's last move
-  direction -- no port state): they are parameters; at (0, 0) the hero
-  stays put rather than being moved onto the ball's square.
-
-**Wave 202 (the riding system: core/steed.py + the #ride command)
-lessons**
-
-- **`u.usteed` is an id, and the steed IS a `World.actors` entry parked
-  on the hero's square** (C removes the steed from `level.monsters` but
-  keeps it in fmon).  Two consequences: `core.step`'s monster loop must
-  skip it (mon.c 273-275), and every C `m_at(u.ux, u.uy)` test must
-  filter the hero AND the steed out of `world.monster_at`.
-- **`h = you(hero)` is NOT accepted by the bare-access scanner** (its
-  alias detector looks for a NAME right before `you`, not `=`): write
-  `you(hero).field` at every read (the hunger.py idiom).  And `mypy`
-  will not narrow `you(hero).skills is not None` across two calls --
-  bind `skills = you(hero).skills` first.
-- **`landing_spot`'s `distance` is `dist2`** (C's `distu` == dist2):
-  orthogonal is 1, diagonal is 2, so C's `distance == min_distance`
-  tie-break only fires between orthogonals -- an all-zero
-  `rn2(viable)` stream ends on S (6,5), not the last of the eight.
-- **A masked mutation needs a stronger pin**: dropping `mlet in STEEDS`
-  SURVIVED the first `can_saddle` pin (kobold is rejected by
-  `humanoid`, giant ant by the size term); the pin that catches it is a
-  big solid non-humanoid non-steed (giant spider, long worm).
-- **C's `landing_spot` NODIAG gate is dead code** (`(j % 1) != 0` is
-  always false); the port keeps the shape with a comment.
-- **The port's rng adapters call `rng.randint(0, n - 1)`**, so a test
-  stand-in needs `randint(a, b)` (not `rn2`); a queued v answers
-  `rn2(n)` as v and `rnd(n)` as v + 1 (the worm `_Rng` shape, plus
-  `randint`).
-- **`_helpless(mon)` is `is_asleep(mon) or mon.stuck > 0`** (the
-  mcanmove stand-in; C's mfrozen half stays the `frozen` token).
-- **A dismount's landing_spot consumes rng draws BEFORE the damage
-  roll** -- a dismount pin must not expect the first queued answer to
-  be the losehp die (assert the range, or count the draws).
-
-**Wave 200 (the minion system: core/minion.py + the mhitu summonmu arm)
-lessons**
-
-- **A ledger row written in BOTH the docstring list and a `# SKIP:`
-  code comment DOUBLE-COUNTS** (the scanner counts occurrences, not
-  spans).  List each row once (the module docstring) and write
-  `# (ledger row) ...` at the code site.
-- **`PM_NAMES` is case-sensitive and not always the obvious
-  spelling** ("Angel", "Archon", "Juiblex", "Wizard of Yendor" are
-  capitalised; "guard" / "air elemental" are not).  A wrong
-  `PM_NAMES.index` raises at IMPORT time -- `core.types` is imported
-  by conftest, so the whole suite dies.  `core.mondata._pm(name)` is
-  the local anchor helper.
-- **`makemon`'s `byyou` is `pos == hero.pos`**: passing the hero's
-  square IS C's "near the hero" (enexto's ring walk), so the summon
-  tests need a real map (a bare fixture world has no goodpos squares)
-  and a seeded `Rng`, not a `SeqRng`.
-- **`_ThenRng(rng, first)` (first draw forced, the rest seeded)** is
-  the cheap way to pin a gate on top of a full makemon draw stream.
-- **An Item's coarse `otype` is `core.types.ObjectType`** (the fine
-  enum is `core.objects.ObjType`); `ObjClass.COIN` is the coin class.
-- **A new Monster field must be filed in the frozen MONSTER_FIELDS
-  list of `tests/test_monster_shape.py`** (the emin / isminion pair
-  landed there).
+**The Waves 200, 202 and 203 lesson blocks are archived to
+`done/HANDOFF-lessons-200-203.md`** (Wave 238's compaction: the waves are
+DONE -- read CHANGES.md).
 
 **The Waves 196-198 lesson blocks are archived to `done/HANDOFF-lessons-196-198.md`** (Wave 211's compaction).
 
@@ -696,16 +635,22 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **The suite is GREEN** (Wave 237: **4827 passed, 64 skipped**;
-   mypy clean; flake8 clean; black re-checked).  Call
-   `mypy_check__run_pytest` (no paths) first as the cheap gate --
-   the ledger pin is now **1730 rows / 415 tokens**.
+0. **RUN THE WHOLE SUITE FIRST** -- Wave 238's suite run never
+   happened (`mypy_check__run_pytest` was down all session; the wave
+   was committed after static verification only).  Call
+   `mypy_check__run_pytest` (no paths) first: expect **4841 passed, 64
+   skipped** (Wave 237's 4827 + the 14 new pins -- minus any pin the
+   formatting disturbed).  If a pin fails, read the failing SeqRng
+   index and count C's draws (§4's Wave 238 block is the map).  The
+   ledger pin is now **1729 rows / 415 tokens** (verified statically
+   with the strict marker grammar).
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 236's block is the latest), and the queue in §3.
+   lessons (Wave 238's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half;
    the `roles` sweep, the `justpicked` state, the movement
    multiplier, the crystal-ball parity wave, the hero-invisibility
-   state (Wave 232) and the hero-position memory (Wave 233) are DONE.
+   state (Wave 232), the hero-position memory (Wave 233) and the
+   mhitm elemental trio (Wave 238) are DONE.
 2. **The wave to do (pick one, cheapest first):**
    - **(a) the rest of `hero-weapon`** (Wave 236 landed the melee /
      bare-hand damage pipeline; 26 rows stand): the `hero-weapon`
@@ -716,13 +661,13 @@ in the signature).
      (1094-1116), `hitum_cleave` (650-731), `passive` (5864-6120) /
      `passive_obj` (6126-6195), `damageum` (4834-4884) / `explum`
      (4890-4928), `theft_petrifies` / `mhitm_really_poison`.
-   - **(b) the 15 deferred `mhitm-ad` arms** (Wave 237 landed 25 of
-     40; the rows stand in `core/uhitm.py`): dren (the energy system)
-     / slim / poly / ssex / sedu / curs / tlpt / sgld / dgst / fire /
-     cold / elec / drin / slow / do_stone_u.  The fire / cold / elec
-     trio is the most visible for playability (the breath attacks);
-     each needs `core.destroy` / `golemeffects` / the steal machinery.
-     The `_adtyping` test-driver idiom (tests/test_adarms.py) is the
+   - **(b) the 12 remaining deferred `mhitm-ad` arms** (Wave 237
+     landed 25 of 40, Wave 238 the fire / cold / elec trio; the rows
+     stand in `core/uhitm.py`): dren (the energy system) / slim /
+     poly / ssex / sedu / curs / tlpt / sgld / dgst / drin / slow /
+     do_stone_u.  Cheapest first: `slow` (C's switch does not
+     dispatch it -- a stale row?) and `drin` (eat_brains).  The
+     `_adtyping` test-driver idiom (tests/test_adarms.py) is the
      template -- remember the FLUSH fix and the `_StatRng` reservoir.
    - **(c) the getpos / botl / u_init follow-ups** (items 4-6).
    - **(d) the `hero-disguise` state** (C's `u.uundetected` /
@@ -852,3 +797,14 @@ in the signature).
    `filesystem__read_file` cannot take `head` AND `tail` together;
    use `simplegrep__grep` with before/after context for mid-file
    spans.
+   **Wave 238 note:** `mypy_check__run_pytest` was DOWN the whole
+   session ("XPC connection error: Connection invalid") while
+   `run_mypy`, `run_pyflakes`, `run_black` and `run_python` all
+   worked -- so a session can still verify statically: the ledger
+   recount runs in the sandbox (`read_text` over a list built by
+   walking `list_files`, with the strict MAYBE_RE / MARKER_RE), and
+   `run_black` on the changed files doubles as the formatting gate
+   (re-run `run_pyflakes` after it).  `mypy_check__run_python`'s
+   `list_files` wants the WORKSPACE-relative path
+   (`pyhack/core`, not `core`) and returns names only (no
+   recursion).
