@@ -609,7 +609,9 @@ in the signature).
    239's 9).  If a pin fails, read the failing SeqRng index and count
    C's draws (§4's Wave 239 / the archived Wave 237-238 blocks are the
    map).  The ledger pin is now **1728 rows / 415 tokens** (verified
-   statically with the strict marker grammar).
+   statically with the strict marker grammar).  Wave 239's mutation
+   checks are ALSO owed (the wave was static-only) -- run them on the
+   new `_ad_slow` / `_ad_tlpt` / `verbosely` gates after the suite.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
    lessons (Wave 239's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half; the
@@ -779,3 +781,16 @@ in the signature).
    `list_files` wants the WORKSPACE-relative path
    (`pyhack/core`, not `core`) and returns names only (no
    recursion).
+   **Wave 239 notes:** `mypy_check__run_pytest` was DOWN again (the
+   same XPC error) -- the session was static-only (mypy + flake8 +
+   black + a sandbox ledger recount) and the mutation checks could NOT
+   run, so they are owed by the next session.  A sandbox loop that
+   `read_text`s ~230 modules and regexes every line hits `Monty
+   RuntimeError: suspension limit 1000 exceeded` -- the ledger recount
+   (a plain `MAYBE_RE.match` per line, ~229 files) does NOT; but a
+   nested per-line `re.search` over all modules does.  Use
+   `simplegrep__grep` for cross-module identifier scans instead.
+   `filesystem__read_text_file`'s `head=N` re-reads a file from line 1
+   (calling `head=470` then `head=721` reads the file TWICE) -- use
+   `rust__read_source_lines` with `context_before`/`context_after` for a
+   mid-file span and read a doc file once.
