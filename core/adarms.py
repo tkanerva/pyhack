@@ -151,6 +151,7 @@ from .monst import (
     AD_RUST,
     AD_SAMU,
     AD_SLEE,
+    AD_SGLD,
     AD_SLIM,
     AD_SLOW,
     AD_STCK,
@@ -1749,6 +1750,159 @@ def _flush_scratch(events: List[Event]) -> Generator[List[Event], List[Event], N
     events.clear()
 
 
+def _ad_sgld(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], None]:
+    """C: mhitm_ad_sgld (2789-2855) -- the gold-stealing arm (the
+    leprechaun; Wave 246), ALL THREE halves over the new ``core.steal``
+    (steal.c's gold half).
+
+    The uhitm half (2797-2814, the hero steals a monster's gold):
+    ``findgold(mdef->minvent)``; a found pile is extracted and goes in
+    through ``merge_choice`` / the ``inv_cnt(FALSE) < invlet_basic``
+    room test (the knapsack-full refusal drops it on the floor); then
+    ``exercise(A_DEX, TRUE)`` ALWAYS (even with no gold) and the damage
+    is zeroed.
+
+    The mhitu half (2815-2821, a leprechaun hits the hero): ``hitmsg``,
+    the same-mlet guard (no draw, no theft), then the ``!mcan``
+    ``stealgold``.
+
+    The mhitm half (2822-2854): ``damage = 0`` FIRST; the ``mcan``
+    return; ``findgold(mdef->minvent)`` -- no gold, plain return;
+    extract + ``addinv(magr)``; the ``STRAT_WAITFORU`` clear; the name
+    snapshot BEFORE the move; the ``gv.vis && canseemon(mdef)`` "steals
+    some gold from it." line; then the ``!tele_restrict`` tail: the
+    ``couldspot`` snapshot, ``M_ATTK_AGR_DONE``, ``rloc(RLOC_NOMSG)``
+    and the "suddenly disappears!" line.  C sets ONLY hitflags (not
+    ``done``) -- the port does the same: the arm zeroes the damage, so
+    ``_mdamagem``'s zero-damage path returns ``hitflags or
+    M_ATTK_HIT``, which carries the AGR_DONE bit (mattackm's loop gate
+    reads it)."""
+    if magr.is_hero:
+        yield from _ad_sgld_uhitm(world, magr, mdef, mattk, mhm, rng, events)
+    elif mdef.is_hero:
+        yield from _ad_sgld_mhitu(world, magr, mdef, mattk, mhm, rng, events)
+    else:
+        yield from _ad_sgld_mhitm(world, magr, mdef, mattk, mhm, rng, events)
+
+
+def _ad_sgld_uhitm(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], None]:
+    """C 2797-2814: the hero grabs a monster's gold."""
+    from .attrib import A_DEX, exercise
+    from .drop import dropy
+    from .invent import addinv, findgold, invlet_basic, merge_choice
+    from .pickup import inv_cnt
+
+    mongold = findgold(mdef.inventory)  # C 2799
+    if mongold is not None:
+        mongold.carrier = None  # C 2802: obj_extract_self
+        mongold.pos = None
+        mdef.inventory.remove(mongold)  # C: the extract unlinks the chain
+        if (
+            merge_choice(magr.inventory, mongold) is not None  # C 2803
+            or inv_cnt(magr) < invlet_basic  # C 2804
+        ):
+            addinv(world, magr.id, mongold)  # C 2805
+            events.append(MessageEvent("Your purse feels heavier."))  # C 2806
+        else:
+            # C 2808-2810: the knapsack-full refusal
+            events.append(
+                MessageEvent(
+                    f"You grab {mdef.name}'s gold, but find no room in "
+                    "your knapsack."
+                )
+            )
+            events += dropy(world, magr, mongold, rng)  # C 2810
+    events += exercise(world, A_DEX, True, rng)  # C 2813: ALWAYS
+    mhm.damage = 0  # C 2814
+    yield from _flush_scratch(events)
+
+
+def _ad_sgld_mhitu(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], None]:
+    """C 2815-2821: a leprechaun hits the hero and may steal gold."""
+    from .mhitu import hitmsg
+    from .steal import stealgold
+
+    events.append(hitmsg(magr, mattk))  # C 2817
+    pd = mdef.mdata
+    pa = magr.mdata
+    if pd is not None and pa is not None and pd.mlet == pa.mlet:
+        yield from _flush_scratch(events)
+        return  # C 2818-2819: the same-mlet guard (no theft)
+    if not magr.mcan:  # C 2820
+        events += stealgold(world, magr, rng)
+    yield from _flush_scratch(events)
+
+
+def _ad_sgld_mhitm(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], None]:
+    """C 2822-2854: one leprechaun steals another's gold -- the
+    mhitm-tail template (the ``_ad_tlpt`` shape: direct rloc, no
+    scratch flush; C's arm never reads state back through a yield)."""
+    from .invent import addinv, findgold
+    from .teleport import rloc, tele_restrict
+
+    mhm.damage = 0  # C 2826: FIRST
+    if magr.mcan:  # C 2827-2828
+        return
+    gold = findgold(mdef.inventory)  # C 2833
+    if gold is None:
+        return  # C 2835-2836: no gold, plain return
+    gold.carrier = None  # C 2837: obj_extract_self
+    gold.pos = None
+    mdef.inventory.remove(gold)  # C: the extract unlinks the chain
+    addinv(world, magr.id, gold)  # C 2838: add_to_minv
+    _waitforu_clear(mdef)  # C 2840
+    buf = _monnam(magr)  # C 2841: the name BEFORE the move
+    from .mhitm import _gv_vis
+    from .vision import can_see
+
+    if _gv_vis(world, magr, mdef) and can_see(world, mdef.pos):
+        events.append(  # C 2842-2844
+            MessageEvent(f"{buf} steals some gold from {mdef.name}.")
+        )
+    restricted, restr_events = tele_restrict(world, magr)  # C 2845
+    if restricted:
+        events += restr_events
+        return
+    couldspot = can_see(world, magr.pos)  # C 2846 (canspotmon)
+    mhm.hitflags |= 8  # C 2848: M_ATTK_AGR_DONE
+    events += rloc(world, magr, rng, msg=False)  # C 2849 (RLOC_NOMSG)
+    if couldspot and not can_see(world, magr.pos):  # C 2851-2852
+        events.append(MessageEvent(f"{buf} suddenly disappears!"))
+    yield from _flush_scratch(events)
+
+
 def _ad_poly(
     world: World,
     magr: Monster,
@@ -1870,9 +2024,11 @@ def mhitm_adtyping(
         _ad_dren(world, magr, mdef, mattk, mhm, rng, events)
     elif adtyp == AD_DRIN:
         yield from _ad_drin(world, magr, mdef, mattk, mhm, rng, events)
+    elif adtyp == AD_SGLD:
+        yield from _ad_sgld(world, magr, mdef, mattk, mhm, rng, events)
     # the named-skip arms (C dispatches them; the port leaves the dice):
     #   AD_SSEX / AD_SEDU / AD_SITM (the steal
-    #   machinery), AD_SGLD (item extraction), AD_DGST (the digestion
+    #   machinery), AD_DGST (the digestion
     #   arms),
     #   AD_MAGM / AD_DISN / AD_SPC* (no arms).
     # Each stays a ``SKIP:`` ledger row in core/uhitm.py's docstring.

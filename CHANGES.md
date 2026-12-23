@@ -5,6 +5,61 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 246: the gold-stealing arm -- _ad_sgld + core/steal.py (stealgold / somegold)
+
+**What landed** -- the leprechaun is now a LIVE thief (groups 5-8:
+the mhitm-ad family + the steal machinery): a leprechaun's claw attack
+steals gold, with all three C halves of `mhitm_ad_sgld` ported.
+
+1. **`core/steal.py` (NEW): `somegold` + `stealgold`** (steal.c
+   13-116).  `somegold` is the six-bucket `rn1` ladder (ONE draw per
+   purse -- the bucket is decided by the amount; C's `rn1(x+1, y)` is
+   `rng.randint(y, x + y)`).  `stealgold` is a plain EVENT-RETURNING
+   function (C never yields; the `rloc` draws ride the same rng):
+   the floor-pile arm (the first gold pile at the hero's square, when
+   it beats the purse in quantity or the `!rn2(5)` coin flip lands --
+   C's `||` short-circuit: the flip is spent ONLY when a purse exists
+   and the pile is NOT bigger) or the proportional arm (a `somegold`
+   subset of the purse, `splitobj` / `setnotworn` / `freeinv` /
+   `addinv`, "Your purse feels lighter."); both arms end with the
+   `!tele_restrict -> rloc(RLOC_MSG)` + `monflee` tail (the purse-less
+   thief's `!ygold || !rn2(5)` gate spends its draw only with a purse).
+   The snatch line's `(Levitation || Flying)` reads the HERO; the
+   steed arm (`u.usteed` -> "your <steed>'s" + the plural foot part);
+   the slithy "coils" override reads the WHO.  Named divergences:
+   C's `mbodypart(FOOT)` has no port namer -- "feet"; the "rear "
+   strip is dead with it; C's `disp.botl = TRUE` is the status-line
+   redraw (no port state).
+2. **`_ad_sgld`** (`core/adarms.py`, uhitm.c 2789-2855) -- ALL THREE
+   halves: the uhitm half (the hero grabs a monster's gold: `findgold`,
+   `merge_choice` / the `inv_cnt(FALSE) < invlet_basic` room test, the
+   knapsack-full refusal drops it on the floor through `dropy`; the
+   `exercise(A_DEX, TRUE)` runs ALWAYS, even with no gold; the damage
+   is zeroed); the mhitu half (hitmsg, the same-mlet guard -- no draw,
+   no theft; the `!mcan` `stealgold`); the mhitm half (the damage
+   zeroed FIRST, the `mcan` return, `findgold` -- no gold, plain
+   return; the extract + `addinv(magr)`; the `STRAT_WAITFORU` clear;
+   the name snapshot BEFORE the move; the `gv.vis && canseemon(mdef)`
+   "steals some gold from it." line; the `!tele_restrict` tail: the
+   `couldspot` snapshot, `M_ATTK_AGR_DONE` (hitflags ONLY -- C sets no
+   `done`, and the arm's zeroed damage rides `_mdamagem`'s zero-damage
+   path which returns `hitflags or M_ATTK_HIT`), `rloc(RLOC_NOMSG)`
+   and the "suddenly disappears!" tail).
+3. **The extract idiom** (both halves that pull gold out of a pack):
+   `obj_extract_self` in the port is `carrier = None` + `pos = None`
+   PLUS the explicit `inventory.remove(item)` -- C's minvent is a
+   plain linked list the extract unlinks; the port's inventory IS the
+   carrier list, so the unlink must be spelled (the pin caught the
+   missing remove: the defender kept the stolen stack).
+4. **Ledger**: ONE `mhitm-ad` row CLOSED (the uhitm.c 2789-2855 row);
+   NO rows opened (the arm's halves are complete): 1734 -> 1733 rows,
+   415 tokens stand.  The `mhitm-ad` token stays (dgst / sedu / ssex
+   remain).  11 new pins (`tests/test_sgld_pins.py`); FIVE mutation
+   gates run, ALL caught (the uhitm damage-zero, the mhitu mcan gate,
+   the same-mlet guard, the steal.c floor-pile arm and the
+   `!ygold || rn2(5)` tail gate).  Suite **4914 passed, 64 skipped**;
+   mypy / flake8 / black clean.
+
 ## Wave 245: the brain-eating arm -- _ad_drin + core/eat.py (eat_brains)
 
 **What landed** -- the mind flayer is now a LETHAL threat to the hero

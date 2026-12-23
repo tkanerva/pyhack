@@ -122,9 +122,10 @@ SKIP: uhitm.c 2147-2165 -- needs hero-weapon -- theft_petrifies' theft-petrifyin
   Wave 244 landed do_stone_u (3923-3942, below) and closed its row.
   Wave 245 landed the drin arm (3167-3303, ALL THREE halves, over the
   new core/eat.py eat_brains, eat.c 606-759) and closed its row.
-  The rows below are the arms that stay deferred -- sgld / dgst /
+  Wave 246 landed the sgld arm (2789-2855, ALL THREE halves, over the
+  new core/steal.py stealgold / somegold, steal.c 13-116) and closed
+  its row.  The rows below are the arms that stay deferred -- dgst /
   sedu / ssex.  The pinned test is tests/test_adarms.py.)
-SKIP: uhitm.c 2789-2855 -- needs mhitm-ad -- mhitm_ad_sgld's gold-stealing attack (the stealgold path, steal.c)
 SKIP: uhitm.c 3103-3119 -- needs hero-weapon -- mhitm_really_poison's poisoned-weapon application (paired with hmon_hitmon_poison)
 SKIP: uhitm.c 4491-4567 -- needs mhitm-ad -- mhitm_ad_dgst' digestion attack
 SKIP: uhitm.c 4622-4748 -- needs mhitm-ad -- mhitm_ad_sedu' seduction attack

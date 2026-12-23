@@ -784,7 +784,14 @@ def test_the_ledger_size_is_pinned():
     # `resistances` for the mhitu half's defends disjunct, 3225;
     # `spells` for the mhitu half's losespells, 3265): 1731 - 2 + 5 =
     # 1734 rows, tokens 416 - 1 = 415.
-    assert len(skips) == 1734 and len(tokens) == 415 and bad == [], facts
+    # Wave 246 (the gold-stealing arm -- core/adarms.py's _ad_sgld, ALL
+    # THREE halves (uhitm.c 2789-2855) over the new core/steal.py
+    # stealgold / somegold, steal.c 13-116): ONE `mhitm-ad` row CLOSED
+    # (the sgld row in core/uhitm.py); NO rows opened (the arm's halves
+    # are complete -- C's disp.botl redraw and body_part table are the
+    # module docstring's named divergences, not ledger rows): 1734 - 1 =
+    # 1733 rows, tokens 415 stand.
+    assert len(skips) == 1733 and len(tokens) == 415 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():
