@@ -402,11 +402,13 @@ def _mdamagem(
     prints no damage line; the death rides apply_damage's DeathEvent +
     "☠️" tail), the death detection.
     SKIP: mhitm.c 1046-1049 -- needs poly -- the stoning head's poly_when_stoned arm (the mon_to_stone golem-conversion return)
-    The ``mhitm_adtyping`` dispatch (1061) runs through the mhitu
-    ``adtyp_to_damage`` map + the choke point's ``resists()``
+    The ``mhitm_adtyping`` dispatch (1061) runs through
+    ``core.adarms.mhitm_adtyping`` (Wave 237 -- the ported mhitm_ad_*
+    arms zero / modify / add to the rolled dice and emit C's status /
+    message intents); the arms C does not dispatch yet keep their
+    ``mhitm-ad`` SKIP rows in ``core/uhitm.py's`` ledger
     (C's mdamagem has no resistance arm of its own -- the
     mhitm_adtyping arms carry them);
-    SKIP: uhitm.c 4781-4832 -- needs adtyp-arms -- mhitm_adtyping's special arms (the port routes every adtyp through the plain DamageEvent)
     SKIP: mhitm.c 1061-1067 -- needs knockback -- the mhitm_knockback arm (uhitm.c 5246-5420)
     SKIP: mhitm.c 1083-1084 -- needs corpse -- the troll-bane corpse flag (gm.mkcorpstat_norevive)
     SKIP: mhitm.c 1085-1096 -- needs zombie -- the zombie_maker zombify bookkeeping
@@ -460,16 +462,30 @@ def _mdamagem(
             # ``magr->mtame && !gv.vis`` "peculiarly sad" You() is
             # hero-addressed (the pet-sadness wave reads it)
             return M_ATTK_AGR_DIED
-    if damage <= 0:
+    # C 1059: the typed attack arms (core.adarms.mhitm_adtyping) run on
+    # the rolled dice -- they may zero, modify or add to the damage and
+    # emit the status / message intents C's arms speak.  The mhm scratch
+    # carries C's struct mhitm_data (damage / hitflags / done).
+    from .adarms import HitmonData, mhitm_adtyping  # local import
+
+    mhm = HitmonData(damage=damage)
+    yield from mhitm_adtyping(world, magr, mattk, mdef, mhm, rng, events)
+    if mhm.done:
+        # C 1067-1068: an arm that resolved the attack (the stoning /
+        # rust / rot kill arms) returns the hitflags it set
+        return mhm.hitflags or M_ATTK_HIT
+    if mhm.damage <= 0:
         yield from _apply_now(events)  # the hit line still rides
         return M_ATTK_HIT
     dmg_type = adtyp_to_damage(mattk.adtyp)
-    # C 1059: the damage is an INTENT -- the driver's process_events
+    # C 1073: the damage is an INTENT -- the driver's process_events
     # applies it through apply_damage (message=False: C's mdamagem
     # prints no damage line; the death lines ride its DeathEvent + the
     # "☠️ <name> dies!" tail, which the driver collects at the yield)
     events.append(
-        DamageEvent(target=mdef.id, amount=damage, damage_type=dmg_type, source=magr.id)
+        DamageEvent(
+            target=mdef.id, amount=mhm.damage, damage_type=dmg_type, source=magr.id
+        )
     )
     yield from _apply_now(events)
     if not mdef.alive:

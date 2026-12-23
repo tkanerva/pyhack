@@ -5,6 +5,56 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 237: the monster-vs-monster attack-type family (core/adarms.py)
+
+**What landed** -- `core/adarms.py`: the port of uhitm.c's
+`mhitm_ad_*` family (2280-4832) -- what an attack's damage TYPE does
+when a monster hits another monster (group 5's biggest remaining
+system, the `mhitm-ad` token).  25 arms + the dispatch:
+
+- `HitmonData` (C: `struct mhitm_data` -- the `damage` / `hitflags` /
+  `done` scratch) and `mhitm_adtyping` (4781-4832, the adtyp switch);
+- `mgc_atk_negated` (74-99, the mhitm half of
+  `mhitm_mgc_atk_negated` -- C's draw order: the mcan test at 83-84
+  first, THEN the `rn2(10) >= 3 * armpro` negation roll);
+- the arms that map onto EXISTING event intents: `phys` (the wielded
+  weapon's `dmgval` die ON TOP of the rolled dice, the kick-at-thick-
+  skin negation), `stck` / `wrap` (the spear / eel arms), `plys` (the
+  1-in-3 freeze), `slee` (the sleep touch), `conf` (the confusion
+  look), `halu`, `stun`, `rust` (the iron golem falls to pieces; else
+  ERODE_RUST and `damage = 0` -- C 2333), `corr` (ERODE_CORRODE, no
+  damage), `dcay` (the wood golem rots), `acid` (the 1-in-30 armour
+  corrosion; the weapon-corrosion arm a named skip), `dise`, `pest`,
+  `famn`, `samu` (the samurai strike zeroes the damage -- C
+  4585-4587), `heal`, `were`, `legs`, `ston` (`do_stone_mon`
+  3944-3978: the MonsterStoneEvent, `done`), `blnd`, `drst`, `drli`
+  (the 1-in-3 life drain -> the new `DrainLifeEvent`), `deth` (the
+  halved-damage head + the drli delegation), `ench` (the plain
+  damage -- C's "no msomearmor, just do damage");
+- `core/events.py`: `DrainLifeEvent`; `core/rules.py`:
+  `apply_drain_life` (C 2501-2512: the max-hp reduction floored at
+  `m_lev + 1`, the `m_lev` decrement, the level-0 outright kill) +
+  its dispatch; `core/mhitm.py`'s `_mdamagem` now drives
+  `mhitm_adtyping` on the rolled dice and honours `mhm.done` /
+  `damage <= 0`.
+
+The 15 arms that need machinery the port does not have keep their
+`mhitm-ad` SKIP rows in `core/uhitm.py` (dren / fire / cold / elec /
+sgld / tlpt / curs / drin / slim / slow / poly / do_stone_u / dgst /
+sedu / ssex); `core/mhitm.py`'s one `adtyp-arms` row CLOSED and the
+token left `KNOWN_NEED_TOKENS` in the same commit.
+
+**Tests** -- `tests/test_adarms.py` (19 pins, the bare-dispatch
+`_adtyping` driver + the real-pipeline `_attack` pins); `test_covetous`
+re-grounded (the wizard's AT_CLAW is AD_SAMU -- the goblin now takes
+**0**, C wins); `test_mhitm`'s silver-sear draw budget re-grounded
+(the `_ad_phys -> dmgval` die) and the zero-dice touch re-grounded
+(the petrifying touch kills -- `_StatRng`, `M_ATTK_DEF_DIED`).
+Ledger **1758 -> 1730 rows, 416 -> 415 tokens**.  Suite **4827
+passed, 64 skipped**; mypy / flake8 / black clean; four mutation
+checks (the conf dispatch, the samu zeroing, the drain-life
+level-decrement branch, the rust damage zero), all caught.
+
 ## Wave 236: the hero-weapon damage pipeline (hitum -> hmon -> hmon_hitmon)
 
 **What landed** -- `core/uhitm.py` rewritten to C's hero attack pipeline

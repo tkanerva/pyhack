@@ -260,7 +260,7 @@ LANDED_SYSTEMS: Dict[str, str] = {
 # record of what the tree waits for.
 KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     abuse-dog achievement achievements acid-damage acid-weapon-damage addinv-before
-    adtyp-arms after-shk-move air-levels airlevel+steed alignment altar-wrath
+    after-shk-move air-levels airlevel+steed alignment altar-wrath
     altars amnesia annoyance-throttle appearance appeasement
     apply-branches archon artifact artifact-dmgval artifact-immovable artifacts
     attack-checks attack-substitution attack-table autounlock b-trapped ball-chain

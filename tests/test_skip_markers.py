@@ -107,7 +107,17 @@ def test_the_ledger_size_is_pinned():
     # 37 rows OPENED, all in core/teleport.py, one NEW token (`spells`,
     # the dotele teleport-away spell arm) and 36 with standing tokens:
     # 1776 -> 1813 rows, 428 -> 429 tokens.
-    facts = "rows=%d (pinned 1758), tokens=%d (pinned 416), malformed=%d" % (
+    # Wave 237 (the monster-vs-monster attack-type family --
+    # core/adarms.py: the 25 ported mhitm_ad_* arms + the
+    # mhitm_adtyping dispatch + mhitm_mgc_atk_negated, uhitm.c
+    # 2280-4832): 28 rows CLOSED -- the 27 `mhitm-ad` rows of
+    # core/uhitm.py whose arms landed (the 15 deferred arms keep the
+    # standing token: dren / fire / cold / elec / sgld / tlpt / curs /
+    # drin / slim / slow / poly / do_stone_u / dgst / sedu / ssex) plus
+    # core/mhitm.py's one `adtyp-arms` row (its LAST row -- the token
+    # leaves KNOWN_NEED_TOKENS in the same commit): 1758 -> 1730 rows,
+    # 416 -> 415 tokens.
+    facts = "rows=%d (pinned 1730), tokens=%d (pinned 415), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -703,7 +713,7 @@ def test_the_ledger_size_is_pinned():
     # 5197-5214, shade_aware 1991-2011) and 26 rows OPENED (the
     # sub-arms that stay deferred inside the ported functions -- all
     # standing tokens): 1749 - 17 + 26 = 1758 rows, tokens 416 stand.
-    assert len(skips) == 1758 and len(tokens) == 416 and bad == [], facts
+    assert len(skips) == 1730 and len(tokens) == 415 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

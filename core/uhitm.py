@@ -52,8 +52,6 @@ call site -- the C API surface stays visible):
 - ``steal_it`` -- the hero's theft attack against a monster (uhitm.c
   2173-2278; NOT a monster stealing gold -- that is ``stealgold``,
   steal.c, with no port call site yet);
-- ``mhitm_mgc_atk_negated`` -- magical-attack negation by the target's
-  armor;
 - ``gulpum`` -- the monster swallows the hero (paired with ``mhitu.gulpmu``);
 - ``joust`` / ``start_engulf`` / ``end_engulf`` -- riding / engulfment;
 - ``demonpet`` -- a demon pet is summoned;
@@ -113,49 +111,28 @@ SKIP: uhitm.c 2055-2093 -- needs mdefend -- m_slips_free's slip-free roll (the m
 SKIP: uhitm.c 2097-2129 -- needs steed -- joust's mounted attack bonus and lance drop
 SKIP: uhitm.c 2132-2145 -- needs pet -- demonpet's demon-pet summoning
 SKIP: uhitm.c 2147-2165 -- needs hero-weapon -- theft_petrifies' theft-petrifying weapon test
-SKIP: uhitm.c 2280-2335 -- needs mhitm-ad -- mhitm_ad_rust's armor-eroding attack
-SKIP: uhitm.c 2337-2360 -- needs mhitm-ad -- mhitm_ad_corr's correlation-attack effect
-SKIP: uhitm.c 2362-2415 -- needs mhitm-ad -- mhitm_ad_dcay's object-decaying attack
+  (Wave 237 landed the mhitm-ad family -- core/adarms.py: the 25
+  ported mhitm_ad_* arms + the mhitm_adtyping dispatch +
+  mhitm_mgc_atk_negated, spans 2280-4832; the rows below are the
+  arms that stay deferred -- dren / fire / cold / elec / sgld /
+  tlpt / curs / drin / slim / slow / poly / do_stone_u / dgst /
+  sedu / ssex.  The pinned test is tests/test_adarms.py.)
 SKIP: uhitm.c 2417-2442 -- needs mhitm-ad -- mhitm_ad_dren's energy-drain attack
-SKIP: uhitm.c 2444-2518 -- needs mhitm-ad -- mhitm_ad_drli's life-drain attack
 SKIP: uhitm.c 2520-2623 -- needs mhitm-ad -- mhitm_ad_fire's fire attack (the biggest of the breath / touch family)
 SKIP: uhitm.c 2625-2681 -- needs mhitm-ad -- mhitm_ad_cold's cold attack
 SKIP: uhitm.c 2683-2739 -- needs mhitm-ad -- mhitm_ad_elec's lightning attack
-SKIP: uhitm.c 2741-2786 -- needs mhitm-ad -- mhitm_ad_acid's acid attack
 SKIP: uhitm.c 2789-2855 -- needs mhitm-ad -- mhitm_ad_sgld's gold-stealing attack (the stealgold path, steal.c)
 SKIP: uhitm.c 2858-2955 -- needs mhitm-ad -- mhitm_ad_tlpt's telepor-ation attack
-SKIP: uhitm.c 2957-3012 -- needs mhitm-ad -- mhitm_ad_blnd's blinding attack
 SKIP: uhitm.c 3014-3096 -- needs mhitm-ad -- mhitm_ad_curs' curse attack
 SKIP: uhitm.c 3103-3119 -- needs hero-weapon -- mhitm_really_poison's poisoned-weapon application (paired with hmon_hitmon_poison)
-SKIP: uhitm.c 3121-3165 -- needs mhitm-ad -- mhitm_ad_drst's disintegration attack
 SKIP: uhitm.c 3167-3303 -- needs mhitm-ad -- mhitm_ad_drin's life-force drain attack
-SKIP: uhitm.c 3305-3334 -- needs mhitm-ad -- mhitm_ad_stck's striking attack
-SKIP: uhitm.c 3336-3428 -- needs mhitm-ad -- mhitm_ad_wrap's entangling attack
-SKIP: uhitm.c 3430-3476 -- needs mhitm-ad -- mhitm_ad_plys' paralysis attack
-SKIP: uhitm.c 3478-3522 -- needs mhitm-ad -- mhitm_ad_slee' sleep attack
 SKIP: uhitm.c 3525-3600 -- needs mhitm-ad -- mhitm_ad_slim' slime attack
-SKIP: uhitm.c 3602-3649 -- needs mhitm-ad -- mhitm_ad_ench' enchantment attack
 SKIP: uhitm.c 3651-3687 -- needs mhitm-ad -- mhitm_ad_slow' slow attack
-SKIP: uhitm.c 3689-3726 -- needs mhitm-ad -- mhitm_ad_conf' confusion attack
 SKIP: uhitm.c 3728-3774 -- needs mhitm-ad -- mhitm_ad_poly' polymorph attack
-SKIP: uhitm.c 3776-3805 -- needs mhitm-ad -- mhitm_ad_famn' famine attack
-SKIP: uhitm.c 3807-3834 -- needs mhitm-ad -- mhitm_ad_pest' pest attack
-SKIP: uhitm.c 3836-3894 -- needs mhitm-ad -- mhitm_ad_deth' death attack
-SKIP: uhitm.c 3896-3921 -- needs mhitm-ad -- mhitm_ad_halu' hallucination attack
 SKIP: uhitm.c 3923-3942 -- needs mhitm-ad -- do_stone_u's hero stoneing (the medusa / gorgon glare)
-SKIP: uhitm.c 3944-3978 -- needs mhitm-ad -- do_stone_mon's monster-side stoneing
-SKIP: uhitm.c 3980-4200 -- needs mhitm-ad -- mhitm_ad_phys' physical damage (the biggest of the mhitm_ad_* family: the shade / kick / claw / hug / headbutt arms)
-SKIP: uhitm.c 4202-4262 -- needs mhitm-ad -- mhitm_ad_ston' stoning attack
-SKIP: uhitm.c 4264-4293 -- needs mhitm-ad -- mhitm_ad_were' wereblood / lycanthrope bite
-SKIP: uhitm.c 4295-4385 -- needs mhitm-ad -- mhitm_ad_heal' monster healing attack
-SKIP: uhitm.c 4387-4422 -- needs mhitm-ad -- mhitm_ad_stun' stunning attack
-SKIP: uhitm.c 4424-4489 -- needs mhitm-ad -- mhitm_ad_legs' leg-wounding attack
 SKIP: uhitm.c 4491-4567 -- needs mhitm-ad -- mhitm_ad_dgst' digestion attack
-SKIP: uhitm.c 4569-4589 -- needs mhitm-ad -- mhitm_ad_samu' samurai-attack effect
-SKIP: uhitm.c 4592-4619 -- needs mhitm-ad -- mhitm_ad_dise' disease attack
 SKIP: uhitm.c 4622-4748 -- needs mhitm-ad -- mhitm_ad_sedu' seduction attack
 SKIP: uhitm.c 4750-4779 -- needs mhitm-ad -- mhitm_ad_ssex' sex-change attack
-SKIP: uhitm.c 4781-4832 -- needs mhitm-ad -- mhitm_adtyping' the attack-type dispatch table
 SKIP: uhitm.c 4834-4884 -- needs hero-weapon -- damageum's hero damage application (the monster-hits-you side lives in core.mhitu)
 SKIP: uhitm.c 4890-4928 -- needs hero-weapon -- explum's explosion-on-hit effect
 SKIP: uhitm.c 4930-4946 -- needs steed -- start_engulf's engulf start (paired with end_engulf)

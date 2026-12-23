@@ -88,6 +88,20 @@ class ErodeArmorEvent(Event):
 
 
 @dataclass(frozen=True)
+class DrainLifeEvent(Event):
+    """Intent: the life-drain attack (C: mhitm_ad_drli, uhitm.c
+    2444-2518) -- the target loses hit points AND monster level / max
+    hit points.  ``damage`` is the drained amount (C's ``mhm->damage``,
+    the ``d(2, 6)`` roll).  Applied by ``core.rules.apply_drain_life``
+    (the max-hp reduction floored at ``m_lev + 1``, the ``m_lev``
+    decrement, and the level-0 outright kill)."""
+
+    target: str
+    damage: int
+    source: str
+
+
+@dataclass(frozen=True)
 class DisplaceEvent(Event):
     """Intent: the displacement swap (C: mhitm.c 246-257) -- the two
     actors exchange squares.  Applied by ``core.rules.apply_displace``."""

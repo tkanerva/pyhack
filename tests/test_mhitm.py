@@ -380,7 +380,10 @@ def test_hitmm_silver_sear_line():
     )
     att.inventory.append(wep)
     _sight(w)
-    result, events = _attack(w, att, vic, SeqRng(1, 2))
+    # draws: dieroll rnd(20)=1 (hit), then _ad_phys -> dmgval: the
+    # silver arrow's base rnd(5)=2, then the silver-vs-wererat
+    # _silver_dmg rnd(20)=3 (the Wave-237 weapon-damage arm).
+    result, events = _attack(w, att, vic, SeqRng(1, 2, 3))
     assert result & mhitm.M_ATTK_HIT
     msgs = _msgs(events)
     assert any("swings" in m and "silver blade" in m for m in msgs)
@@ -543,9 +546,12 @@ def test_mattackm_wielded_dagger_moves_the_dieroll_boundary():
     orc.inventory.append(dagger)
     _sight(w)
     hp_before = goblin.hp
-    result, events = _attack(w, orc, goblin, SeqRng(11, 8))
+    # draws (Wave 237): dieroll rnd(20)=11 (hit), the d(1,8) die = 8,
+    # then _ad_phys -> dmgval: the wielded dagger adds its rnd(6) die
+    # (preset 4 -> 12 total)
+    result, events = _attack(w, orc, goblin, SeqRng(11, 8, 4))
     assert result & mhitm.M_ATTK_HIT
-    assert goblin.hp == hp_before - 8
+    assert goblin.hp == hp_before - 12  # the d(1,8)=8 + the dagger die 4
     msgs = _msgs(events)
     assert any("swings" in m and "dagger" in m for m in msgs)
     # the boundary: 12 misses (11 hit above; the weapon moved it by one)
@@ -1455,10 +1461,10 @@ def test_mattackm_loop_stops_at_a_defender_death():
 
 
 def test_zero_dice_touch_still_emits_its_hit_line():
-    """C 1025: the cockatrice's AT_TUCH (AD_STON, d(0,0)) lands with
-    ZERO damage -- the hit line is still emitted: the mdamagem
-    ``damage <= 0`` return must flush the pending batch, or the
-    generator would drop the line."""
+    """C 1025 + mhitm_ad_ston (uhitm.c 4202-4262): the cockatrice's
+    AT_TUCH (AD_STON, d(0,0)) lands with ZERO damage -- but the touch
+    PETRIFIES: the goblin turns to stone and dies (the Wave-237
+    mhitm-ad arm).  The bite's hit line is still emitted first."""
     w = _world(
         monsters=[
             _mon("cockatrice", pos=(8, 4)),
@@ -1469,13 +1475,17 @@ def test_zero_dice_touch_still_emits_its_hit_line():
     vic = w.actors["goblin_0"]
     _sight(w)
     # slot 0: AT_BITE -- dieroll rnd(20) = 1 (hit), d(1,3) = 1
-    # slot 1: AT_TUCH -- dieroll rnd(21) = 1 (hit), d(0,0) = 0
-    result, events = _attack(w, att, vic, SeqRng(1, 1, 1))
-    assert result & mhitm.M_ATTK_HIT
+    # slot 1: AT_TUCH -- dieroll rnd(21) = 1 (hit), d(0,0) = 0 -> stone
+    # (the mkcorpstat STATUE fixup rides the _StatRng reservoir tail)
+    result, events = _attack(w, att, vic, _StatRng(1, 1, 1))
+    # C 3972-3974: the stoning arm resolves the attack -- the hitflags
+    # it sets ride the result (the port sets M_ATTK_DEF_DIED)
+    assert result & mhitm.M_ATTK_DEF_DIED
     msgs = _msgs(events)
     assert "the Cockatrice bites it." in msgs
     assert "the Cockatrice touches it." in msgs
-    assert vic.hp == 19  # the bite's 1 only; the touch's 0 dice
+    assert "the Goblin turns to stone!" in msgs
+    assert not vic.alive  # the stone conversion kills
 
 
 def test_event_stream_non_lethal_hit_carries_the_damage_event():

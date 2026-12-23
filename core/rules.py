@@ -21,6 +21,7 @@ from .events import (
     DisplaceEvent,
     DiscoveryEvent,
     DoorDestroyEvent,
+    DrainLifeEvent,
     EdogEvent,
     ErodeArmorEvent,
     Event,
@@ -895,6 +896,34 @@ def apply_erode_armor(world: World, target_id: str, kind: int, rng) -> List[Even
     return erode_armor(world, world.actors[target_id], kind, rng)
 
 
+def apply_drain_life(world: World, e: DrainLifeEvent, rng) -> List[Event]:
+    """Apply a ``DrainLifeEvent`` (C: mhitm_ad_drli, uhitm.c 2444-2518):
+    the target loses hit points (the ``apply_damage`` choke point) AND
+    monster level / max hit points -- C's max-hp reduction floored at
+    ``m_lev + 1``, the ``m_lev`` decrement, and the level-0 outright
+    kill (``mhm->damage = mdef->mhp``).  The producer emits the
+    "becomes weaker!" line; the death rides ``apply_damage``'s
+    DeathEvent + the "dies" tail."""
+    target = world.actors[e.target]
+    events: List[Event] = []
+    # C 2501-2508: the max-hp reduction, floored at m_lev + 1
+    if target.max_hp - e.damage > target.m_lev:
+        target.max_hp -= e.damage
+    elif target.max_hp > target.m_lev:
+        target.max_hp = target.m_lev + 1
+    # C 2509-2512: the level drain (a level-0 defender dies outright)
+    if target.m_lev == 0:
+        events += apply_damage(
+            world, e.target, target.hp, DamageType.MELEE, e.source, rng=rng
+        )
+    else:
+        target.m_lev -= 1
+        events += apply_damage(
+            world, e.target, e.damage, DamageType.MELEE, e.source, rng=rng
+        )
+    return events
+
+
 def apply_displace(world: World, e: DisplaceEvent) -> List[Event]:
     """Apply a ``DisplaceEvent`` (C: mhitm.c 246-257) -- the two actors
     exchange squares (the port's actor.pos assignments; the map query
@@ -1211,6 +1240,8 @@ def process_events(world: World, events: List[Event], rng) -> List[Event]:
             out += apply_monstone(world, e.target, rng)
         elif isinstance(e, ErodeArmorEvent):
             out += apply_erode_armor(world, e.target, e.kind, rng)
+        elif isinstance(e, DrainLifeEvent):
+            out += apply_drain_life(world, e, rng)
         elif isinstance(e, DisplaceEvent):
             out += apply_displace(world, e)
         elif isinstance(e, WieldEvent):

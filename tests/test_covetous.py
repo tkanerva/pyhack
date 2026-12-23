@@ -174,10 +174,11 @@ def test_mmove_covetous_attacks_the_intruder_instead_of_walking():
     its goal square (2, 4) within dist2 2 -- it attacks through
     mattackm and does NOT walk.  The differential is
     find_mac(goblin) + m_lev = -8 + 34 = 26; the dieroll rnd(20) -> 1
-    lands the hit, the damage d(2, 12) -> 24 (two dice at 12 -- the
-    AD_SAMU gold-steal special is a named skip inside the melee arm,
-    the damage still applies).  The postmov tail spends NO draw (no
-    trap, no door, no item on the square)."""
+    lands the hit, the d(2, 12) dice are rolled but the ported AD_SAMU
+    arm (uhitm.c 4585-4587) ZEROES the damage -- the Wizard of Yendor
+    strikes without harm (the gold-steal machinery itself stays a named
+    skip).  The postmov tail spends NO draw (no trap, no door, no item
+    on the square)."""
     w = _world(monsters=[_mon("goblin", pos=(2, 4), hp=40, max_hp=40)])
     wiz = _covetous(pos=(3, 3))
     wiz.mgoal = (2, 4)  # C's mgoal: the goblin's square IS the goal
@@ -186,7 +187,7 @@ def test_mmove_covetous_attacks_the_intruder_instead_of_walking():
     mmoved, events = monmove.mmove(w, wiz, SeqRng(1, 12, 12))
     assert mmoved == monmove.MMOVE_MOVED
     assert wiz.pos == (3, 3)  # it attacked -- it did not move
-    assert w.actors["goblin_0"].hp == 40 - 24
+    assert w.actors["goblin_0"].hp == 40  # AD_SAMU zeroed the damage
     assert any("hits" in t for t in _msgs(events))
 
 
@@ -239,8 +240,9 @@ def test_mmove_covetous_arm_runs_the_postmov_tail():
     searches_for_item wants NOTHING on the floor and the pickup tail
     correctly refuses the dagger (the interest gate is load-bearing).
     The draws: the dieroll rnd(20) -> 20 (a hit, differential 26), the
-    damage d(2, 12) -> 24 (the goblin survives at 16) -- and NOTHING
-    else (the door arm's open is draw-free; the postmov pickup tail is
+    damage d(2, 12) -> zeroed by the AD_SAMU arm (the goblin survives
+    at 40) -- and NOTHING else (the door arm's open is draw-free; the
+    postmov pickup tail is
     draw-free on a non-shop square with no item; the SeqRng is the
     tripwire)."""
     from core.types import DoorMask, TerrainType, Tile

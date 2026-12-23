@@ -13,8 +13,22 @@ still bind.
 
 ## 2. Status
 
+**Wave 237 (the monster-vs-monster attack-type family: core/adarms.py)
+LANDED AND VERIFIED.**  The `mhitm-ad` family (uhitm.c 2280-4832) is
+ported: `HitmonData` + `mhitm_adtyping` (the adtyp switch) +
+`mgc_atk_negated` + 25 arms (phys / stck / wrap / plys / slee / conf /
+halu / stun / rust / corr / dcay / acid / dise / pest / famn / samu /
+heal / were / legs / ston / blnd / drst / drli / deth / ench).  New
+`DrainLifeEvent` + `rules.apply_drain_life` (C 2501-2512); `_mdamagem`
+drives the dispatch and honours `mhm.done` / `damage <= 0`.  The 15
+arms needing missing machinery keep `mhitm-ad` SKIP rows (dren / fire /
+cold / elec / sgld / tlpt / curs / drin / slim / slow / poly /
+do_stone_u / dgst / sedu / ssex); the `adtyp-arms` token retired.
+Suite **4827 passed, 64 skipped**; ledger **1730 rows / 415 tokens**;
+four mutation checks, all caught.  Per-wave detail: CHANGES.md.
+
 **Wave 236 (the hero-weapon damage pipeline: hitum -> known_hitum ->
-hmon -> hmon_hitmon): LANDED AND VERIFIED.**  `core/uhitm.py` is now C's
+hmon -> hmon_hitmon): DONE** (see CHANGES.md).  `core/uhitm.py` is now C's
 hero attack pipeline as an effect-yielding producer (the mhitm / mhitu
 idiom): `core.rules.run_effects` pumps every intent batch through
 `process_events` before the generator resumes.  `_hitum` (uhitm.c
@@ -160,6 +174,41 @@ the mcastu message arms).
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 237 (the mhitm-ad family) lessons**
+
+- **The bare-dispatch test driver must FLUSH the scratch list**:
+  `mhitm_adtyping`'s plain arms append intents to the caller's scratch
+  `events` and never yield (only the kill / state-read-back arms
+  `yield from _apply_now(events)`).  In production `_mdamagem` flushes
+  the same list; a bare test generator that drives the dispatch WITHOUT
+  flushing sees an empty applied stream and the world is untouched.
+  The fix: after driving, `applied += rules.process_events(w, events,
+  rng)` (or make the test generator flush).  A test that calls the
+  dispatch and asserts on `mhm` / the scratch list must also EXHAUST
+  the generator (`list(mhitm_adtyping(...))`) -- calling a generator
+  function runs NOTHING until driven.
+- **C's `mhitm_mgc_atk_negated` draw order (74-99)**: the mcan test
+  (83-84) comes FIRST and returns WITHOUT the roll; the
+  `rn2(10) >= 3 * armpro` negation roll is spent only for a non-
+  cancelled attacker.  And C 2495's `&&` order in the drli arm is the
+  negation call inside the condition -- the rn2(3) gate is evaluated
+  FIRST (short-circuit), so a failed gate spends NO negation roll.
+- **A level-0 monster drained by AD_DRLI dies outright (C 2509-2510)**:
+  the "loses hp + max_hp" pin needs `m_lev >= 1`; the level-0 arm has
+  its own pin.  `Monster.m_lev` defaults to 0 in fixtures.
+- **The statue-making arms spend a rndmonnum reservoir**: any pin that
+  reaches `apply_monstone` (the MonsterStoneEvent) needs the
+  `_StatRng` shape (presets ride `randint`; the `rn2(n) = 0` reservoir
+  tail) -- a bare SeqRng dies with IndexError mid-statue.
+- **The ported AD_SAMU zeroes the damage (C 4585-4587)** -- the
+  covetous wizard's AT_CLAW now does NOTHING to its target; the old
+  "AD_SAMU is a named skip, the damage rides" premise is false.
+- **A stoning touch returns `M_ATTK_DEF_DIED` (bit 4), NOT
+  `M_ATTK_HIT`** -- the arm sets the hitflags C sets (3972-3974).
+- **`_ad_phys`'s wielded-weapon `dmgval` die lands ON TOP of the
+  rolled attack dice** -- every armed-monster pin's draw budget grows
+  by one `rnd(6)` (the silver-sear and dagger-boundary pins).
 
 **Wave 236 (the hero-weapon damage pipeline) lessons**
 
@@ -647,10 +696,10 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **The suite is GREEN** (Wave 236: **4808 passed, 64 skipped**;
+0. **The suite is GREEN** (Wave 237: **4827 passed, 64 skipped**;
    mypy clean; flake8 clean; black re-checked).  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate --
-   the ledger pin is now **1758 rows / 416 tokens**.
+   the ledger pin is now **1730 rows / 415 tokens**.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
    lessons (Wave 236's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half;
@@ -667,9 +716,14 @@ in the signature).
      (1094-1116), `hitum_cleave` (650-731), `passive` (5864-6120) /
      `passive_obj` (6126-6195), `damageum` (4834-4884) / `explum`
      (4890-4928), `theft_petrifies` / `mhitm_really_poison`.
-   - **(b) `mhitm-ad`** (42 rows, group 5): the mhitm_ad_* family
-     (the monster-vs-monster attack damage types in uhitm.c
-     2280-4832) -- the biggest remaining group-5 system.
+   - **(b) the 15 deferred `mhitm-ad` arms** (Wave 237 landed 25 of
+     40; the rows stand in `core/uhitm.py`): dren (the energy system)
+     / slim / poly / ssex / sedu / curs / tlpt / sgld / dgst / fire /
+     cold / elec / drin / slow / do_stone_u.  The fire / cold / elec
+     trio is the most visible for playability (the breath attacks);
+     each needs `core.destroy` / `golemeffects` / the steal machinery.
+     The `_adtyping` test-driver idiom (tests/test_adarms.py) is the
+     template -- remember the FLUSH fix and the `_StatRng` reservoir.
    - **(c) the getpos / botl / u_init follow-ups** (items 4-6).
    - **(d) the `hero-disguise` state** (C's `u.uundetected` /
      `is_obj_mappear` / `Displaced`): it is now the token behind the
@@ -681,17 +735,18 @@ in the signature).
      needs a saw-before snapshot and the hero's See_invisible).
 3. **The group 5-8 tokens with the most rows** (a ledger histogram
    over `core/` + `core/levels/` + `ui/` + `ui/web` + `main.py`,
-   Wave 236's scan, 1758 rows / 416 tokens): `shop-billing` 46,
-   `artifacts` 44, `swallow` 43, `mhitm-ad` 42, `display` 41,
+   Wave 237's scan, 1730 rows / 415 tokens): `shop-billing` 46,
+   `artifacts` 44, `swallow` 43, `display` 41,
    `menu` 32, `levitation` 32, `deafness` 31, `vision` 30, `mimic`
    28, `hero-weapon` 26, `steed` 24, `martial` 21, `water` 20,
    `prop-system` 19, `scroll-discovery` 19, `poly` 18, `leash` 17,
-   `options` 16, `containers` 16, `sokoban` 15, `ironbars` 14.
+   `options` 16, `containers` 16, `mhitm-ad` 15, `sokoban` 15,
+   `ironbars` 14.
    THE PLAYABILITY QUEUE: the hero's melee damage pipeline is C's now
-   (Wave 236) -- the next most visible pieces for the player are
-   `mhitm-ad` (monsters hurting each other), `mimic` (the mimics
-   that disguise themselves), `swallow` (the engulfer) and `martial`
-   (the Samurai / Monk unarmed bonus).
+   (Wave 236) and monsters now hurt each other with typed damage
+   (Wave 237) -- the next most visible pieces for the player are
+   `mimic` (the mimics that disguise themselves), `swallow` (the
+   engulfer) and `martial` (the Samurai / Monk unarmed bonus).
 4. **The `roles` sweep is CLOSED** (Wave 228 closed its last 13
    rows and retired the token): the Cleric `bknown` block
    (`count_buc` / `tally_bucx` / `allow_category`), `get_cost`'s
@@ -788,3 +843,12 @@ in the signature).
    file's tests, read the failing SeqRng index from the traceback, and
    count C's draws from the source -- the new sequence is usually the
    old one plus the new `exercise` / flee draw.
+   **Wave 237 notes:** `mypy_check__run_python` also has NO
+   `importlib` -- to inspect a module's data (e.g. a token tuple) use
+   `read_text` + a string scan, or run the real gate with the
+   `keyword` filter.  A ledger recount must use the STRICT marker
+   grammar (`tools/list_skips.py`'s MARKER_RE, both dash spellings)
+   over `core/**` + `ui/**` + `main.py` -- a looser regex over-counts.
+   `filesystem__read_file` cannot take `head` AND `tail` together;
+   use `simplegrep__grep` with before/after context for mid-file
+   spans.

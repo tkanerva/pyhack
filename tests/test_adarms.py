@@ -1,0 +1,538 @@
+"""Wave 237: the monster-vs-monster attack-type family
+(``core.adarms`` -- the port of uhitm.c's ``mhitm_ad_*`` arms and the
+``mhitm_adtyping`` dispatch, 2280-4832).
+
+Every arm is pinned through the real ``mattackm`` pipeline (the
+test_mhitm ``_attack`` / ``_sight`` fixture shape) so the C draw order
+is what the SeqRng sees.  Arms the port keeps as NAMED SKIPS
+(dren / slim / poly / ssex / sedu / sitm / curs / tlpt / sgld / dgst /
+fire / cold / elec / drin) are not pinned here -- their ledger rows
+stay open in ``core/uhitm.py``'s docstring.
+
+The ``_adtyping`` pins drive ``mhitm_adtyping`` through a bare
+generator (no mattackm loop): the draw stream is then exactly the arm's
+own, which is the cheapest way to pin a single arm's dice.
+"""
+
+from conftest import SeqRng, make_hero, make_map, make_monster, make_world
+
+from core import mhitm
+from core.adarms import HitmonData, mhitm_adtyping
+from core.events import DamageEvent, ErodeArmorEvent, MessageEvent
+from core.monst import AD_BLND, AD_PHYS, AT_TUCH, Attack
+from core.types import Monster
+
+
+def _row(kind: str):
+    from core.monst import MONS, PM_NAMES
+
+    ptr = MONS[PM_NAMES.index(kind)]
+    assert ptr is not None
+    return ptr
+
+
+def _mon(kind: str, pos=(8, 4), **kw) -> Monster:
+    """The test_covetous ``_mon`` shape (the table row, explicit
+    vitals, lev 1 so ``monster_at`` sees it)."""
+    ptr = _row(kind)
+    name = kw.pop("name", kind.capitalize())
+    kw.setdefault("hp", max(ptr.cwt // 100, 8))
+    if "max_hp" not in kw:
+        kw["max_hp"] = kw["hp"]
+    kw.setdefault("ac", ptr.ac or 10)
+    kw.setdefault("id", f"{kind.replace(' ', '_')}_0")
+    kw.setdefault("lev", 1)
+    return make_monster(
+        kind=kind,
+        pos=pos,
+        name=name,
+        mdata=ptr,
+        mnum=ptr.pmidx,
+        **kw,
+    )
+
+
+def _world(monsters=(), hero=None):
+    w = make_world(
+        map=make_map(),
+        hero=hero or make_hero(pos=(2, 2)),
+        monsters=monsters,
+    )
+    w.lev = 1
+    return w
+
+
+def _msgs(events):
+    return [e.text for e in events if isinstance(e, MessageEvent)]
+
+
+def _attack(w, magr, mdef, rng):
+    """The test_mhitm ``_attack`` shape: the real pipeline through the
+    driver."""
+    from core import rules
+
+    return rules.run_effects(w, mhitm.mattackm(w, magr, mdef, rng), rng)
+
+
+def _sight(w):
+    from core.vision import IN_SIGHT, vision_recalc
+
+    vision_recalc(w)
+    m = w.map
+    m.viz_clear = [[True] * m.width for _ in range(m.height)]
+    # the bare-adtyping pins run with NO monster loop: vision_recalc
+    # only marks the squares the hero's own walk-of-sight reaches, so
+    # force every square IN_SIGHT on the stored view (the can_see
+    # reads world.vision.could_see)
+    hv = w.vision
+    for row in hv.could_see:
+        for x in range(m.width):
+            row[x] |= IN_SIGHT
+
+
+class _StatRng:
+    """The statue-path rng (the test_mhitm ``_StatRng`` shape): the
+    mkcorpstat STATUE fixup of mksobj() spends hundreds of reservoir
+    draws (rndmonnum_adj's weighted sample -- ``rn2`` per eligible
+    species) BEFORE the caller overrides corpsenm -- C draws the same
+    (mkobj.c 1200-1223).  The presets ride the arm's own draws
+    (``randint``); the reservoir tail answers ``rn2(n) = 0``."""
+
+    def __init__(self, *values):
+        self._values = list(values)
+
+    def randint(self, a, b):
+        if self._values:
+            return self._values.pop(0)
+        return a
+
+    def rn2(self, n):
+        return 0
+
+
+def _wielded_item(kind: str, carrier: str, item_id: str, wield: bool = True):
+    """The test_mhitm ``_wielded_item`` shape (a real-otyp fixture)."""
+    from core.objects import ObjClass, ObjType, W_WEP
+    from core.types import Item, ObjectType
+
+    otyp = int(ObjType[kind.upper().replace(" ", "_").replace("-", "_")])
+    return Item(
+        id=item_id,
+        otype=ObjectType.WEAPON,
+        name=kind,
+        otyp=otyp,
+        oclass=int(ObjClass.WEAPON),
+        quan=1,
+        carrier=carrier,
+        owornmask=int(W_WEP) if wield else 0,
+    )
+
+
+def _adtyping(w, magr, mattk, mdef, damage, rng):
+    """Drive ``mhitm_adtyping`` bare (no mattackm loop): returns
+    ``(mhm, events)`` with the events applied by the driver."""
+    from core import rules
+
+    mhm = HitmonData(damage=damage)
+    events: list = []
+
+    def gen():
+        yield from mhitm_adtyping(w, magr, mattk, mdef, mhm, rng, events)
+
+    _result, applied = rules.run_effects(w, gen(), rng)
+    # the plain arms (phys / plys / conf / stun / blnd / ...) append
+    # their intents to the scratch list and never yield -- in
+    # production _mdamagem flushes the same list after the dispatch, so
+    # the bare driver must too (mhitm_adtyping only yields where C reads
+    # state back)
+    applied += rules.process_events(w, events, rng)
+    return mhm, applied
+
+
+# ------------------------------------------------------------
+# AD_PHYS -- the weapon-damage arm (C: mhitm_ad_phys 4128-4190)
+# ------------------------------------------------------------
+
+
+def test_ad_phys_wielded_dagger_adds_dmgval():
+    """C 4152: ``mhm->damage += dmgval(mwep, mdef)`` -- the wielded
+    dagger's die lands ON TOP of the rolled attack dice.  The bare
+    pipeline: the dieroll rnd(20)=1 (hit), the AT_CLAW d(1,3)=2, then
+    dmgval's die rnd(6)=4 -- 6 total."""
+    w = _world(
+        monsters=[
+            _mon("orc", pos=(8, 4)),
+            _mon("goblin", pos=(7, 4), hp=30, max_hp=30),
+        ]
+    )
+    orc = w.actors["orc_0"]
+    goblin = w.actors["goblin_0"]
+    orc.inventory.append(_wielded_item("dagger", "orc_0", "w_dagger"))
+    _sight(w)
+    result, events = _attack(w, orc, goblin, SeqRng(1, 2, 4))
+    assert result & mhitm.M_ATTK_HIT
+    dmg = [e for e in events if isinstance(e, DamageEvent)]
+    assert len(dmg) == 1
+    assert dmg[0].amount == 6  # the d(1,3)=2 + the dagger die 4
+    assert goblin.hp == 24
+
+
+def test_ad_phys_kick_at_thick_skinned_does_no_damage():
+    """C 4138-4141: a kick at a thick-skinned defender is negated --
+    the bare dispatch pin (the subset tables carry no kicking row)."""
+    w = _world(monsters=[_mon("gargoyle", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["gargoyle_0"]
+    vic = w.actors["gargoyle_0"]
+    _sight(w)
+    from core.monst import AT_KICK
+
+    mhm, _events = _adtyping(w, att, Attack(AT_KICK, AD_PHYS, 1, 8), vic, 8, SeqRng())
+    assert mhm.damage == 0  # the kick is negated (AT_KICK == 2)
+
+
+# ------------------------------------------------------------
+# AD_PLYS -- the freeze arm (C: mhitm_ad_plys 3463-3476)
+# ------------------------------------------------------------
+
+
+def test_ad_plys_freezes_the_defender():
+    """C 3465-3473: a 1-in-3 freeze of a mobile defender -- the
+    "<def> is frozen by <agr>." line and the stuck status
+    (paralyze_monst's port stand-in).  Draws: rn2(10)=0 (the gate
+    passes), the magic-negation rn2(10)=9 (armpro 0: 9 >= 0 -- NOT
+    negated), rnd(10)=5 (the duration)."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    vic = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_PLYS
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_PLYS, 1, 6), vic, 3, SeqRng(0, 9, 5))
+    msgs = _msgs(events)
+    assert any("is frozen by the Goblin." in m for m in msgs)
+    assert vic.stuck == 5  # the paralyze duration
+
+
+def test_ad_plys_two_in_three_no_freeze():
+    """C 3465: rn2(3) != 0 -- no freeze, no draws past the gate."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    vic = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_PLYS
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_PLYS, 1, 6), vic, 3, SeqRng(1))
+    assert not any("frozen" in m for m in _msgs(events))
+    assert vic.stuck == 0
+
+
+# ------------------------------------------------------------
+# AD_SLEE -- the sleep arm (C: mhitm_ad_slee 3508-3521)
+# ------------------------------------------------------------
+
+
+def test_ad_slee_puts_the_defender_to_sleep():
+    """C 3510-3518: an awake defender is put to sleep -- the "is put
+    to sleep by" line + the sleep status.  Draws: rnd(10)=4 (the
+    duration; the port rolls once, C's doubled sleep_monst roll is a
+    documented no-op on the result)."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    vic = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_SLEE
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_SLEE, 1, 6), vic, 3, SeqRng(4))
+    msgs = _msgs(events)
+    assert any("is put to sleep by the Goblin." in m for m in msgs)
+    assert vic.sleeping == 4
+
+
+# ------------------------------------------------------------
+# AD_CONF -- the confusion arm (C: mhitm_ad_conf 3713-3725)
+# ------------------------------------------------------------
+
+
+def test_ad_conf_confuses_the_defender():
+    """C 3719-3723: an unconfused defender of an uncancelled attacker
+    looks confused -- the "is confused by" line + the confusion status.
+    Draw-free."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    vic = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_CONF
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_CONF, 1, 6), vic, 3, SeqRng())
+    msgs = _msgs(events)
+    assert any("looks confused." in m for m in msgs)
+    assert vic.confused > 0
+
+
+# ------------------------------------------------------------
+# AD_STUN -- the stun arm (C: mhitm_ad_stun 4410-4421)
+# ------------------------------------------------------------
+
+
+def test_ad_stun_staggers_and_keeps_the_damage():
+    """C 4412-4418: a cancelled attacker does nothing; else the
+    "staggers for a moment." line + the stun status, then the plain
+    physical damage (mhitm_ad_phys with no weapon).  The AT_STUN
+    mattk here is AT_KICK-free (aatyp 0), so the dice ride."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    vic = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_STUN
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_STUN, 1, 6), vic, 3, SeqRng())
+    msgs = _msgs(events)
+    assert any("staggers for a moment." in m for m in msgs)
+    assert mhm.damage == 3  # the plain damage rides
+
+
+# ------------------------------------------------------------
+# AD_DRLI -- the life-drain arm (C: mhitm_ad_drli 2489-2517)
+# ------------------------------------------------------------
+
+
+def test_ad_drli_drains_life_and_max_hp():
+    """C 2494-2512: a 1-in-3 life drain -- the "becomes weaker!"
+    line, the d(2,6) damage AND the max-hp reduction.  C 2495's &&
+    order: the rn2(3) gate FIRST (0: drains), THEN the negation roll
+    (mgc_atk_negated 86-87: rn2(10)=9, armpro 0 -- NOT negated), then
+    the d(2,6) -> 6 + 5 = 11: the goblin (m_lev 1, so
+    C 2512 decrements instead of C 2509 killing) loses 11 hp AND 11
+    max hp."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30, m_lev=1)])
+    att = w.actors["goblin_0"]
+    vic = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_DRLI
+
+    mhm, events = _adtyping(
+        w, att, Attack(0, AD_DRLI, 1, 6), vic, 2, SeqRng(0, 9, 6, 5)
+    )
+    msgs = _msgs(events)
+    assert any("becomes weaker" in m for m in msgs)
+    assert vic.alive
+    assert vic.hp == 30 - 11
+    assert vic.max_hp == 30 - 11
+    assert vic.m_lev == 0  # C 2512: the level decrement
+    assert mhm.damage == 0  # C 2474/2512: already inflicted
+
+
+def test_ad_drli_two_in_three_no_drain():
+    """C 2495: rn2(3) != 0 -- no drain (the gate fails FIRST, so the
+    negation roll is NEVER spent), the dice ride untouched."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    vic = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_DRLI
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_DRLI, 1, 6), vic, 2, SeqRng(1))
+    assert not any("weaker" in m for m in _msgs(events))
+    assert vic.hp == 30
+    assert mhm.damage == 2
+
+
+def test_ad_drli_level_zero_target_dies():
+    """C 2509-2510: a level-0 defender drained past 0 dies outright --
+    the DrainLifeEvent's level-0 arm (apply_damage of the full hp).
+    The goblin's m_lev is 0 by default in the port.  Draws: the gate
+    rn2(3)=0, the negation rn2(10)=9, the d(2,6) -> 6 + 5."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=5, max_hp=30)])
+    att = w.actors["goblin_0"]
+    vic = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_DRLI
+
+    mhm, events = _adtyping(
+        w, att, Attack(0, AD_DRLI, 1, 6), vic, 2, SeqRng(0, 9, 6, 5)
+    )
+    assert not vic.alive
+    assert vic.hp == 0
+
+
+# ------------------------------------------------------------
+# AD_STON -- the stoning arm (C: mhitm_ad_ston / do_stone_mon 3944-3978)
+# ------------------------------------------------------------
+
+
+def test_ad_ston_touch_petrefies():
+    """C 3960-3975 (do_stone_mon): a non-stone-resistant defender
+    turns to stone and dies -- the "turns to stone!" line and the
+    MonsterStoneEvent (apply_monstone kills)."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    vic = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_STON
+
+    mhm, events = _adtyping(w, att, Attack(AT_TUCH, AD_STON, 0, 0), vic, 0, _StatRng())
+    msgs = _msgs(events)
+    assert "the Goblin turns to stone!" in msgs
+    assert not vic.alive
+    assert mhm.done
+
+
+def test_ad_ston_stone_resistant_takes_no_damage():
+    """C 3977: a stone-resistant defender takes the AD_STON arm's
+    ``damage = 0`` -- no conversion, no line."""
+    w = _world(monsters=[_mon("stone golem", pos=(7, 4), hp=40, max_hp=40)])
+    att = w.actors["stone_golem_0"]
+    vic = w.actors["stone_golem_0"]
+    _sight(w)
+    from core.monst import AD_STON
+
+    mhm, events = _adtyping(w, att, Attack(AT_TUCH, AD_STON, 0, 0), vic, 0, SeqRng())
+    assert vic.alive
+    assert mhm.damage == 0
+    assert not any("turns to stone" in m for m in _msgs(events))
+
+
+# ------------------------------------------------------------
+# AD_RUST -- the golem-destroyer arm (C: mhitm_ad_rust 2312-2334)
+# ------------------------------------------------------------
+
+
+def test_ad_rust_iron_golem_falls_to_pieces():
+    """C 2316-2329: an iron golem hit with AD_RUST falls to pieces and
+    dies -- the "falls to pieces!" line, the full-hp kill and the
+    done scratch."""
+    w = _world(monsters=[_mon("iron golem", pos=(7, 4), hp=60, max_hp=60)])
+    att = w.actors["iron_golem_0"]
+    vic = w.actors["iron_golem_0"]
+    _sight(w)
+    from core.monst import AD_RUST
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_RUST, 1, 6), vic, 3, SeqRng())
+    assert any("falls to pieces" in m for m in _msgs(events))
+    assert not vic.alive
+    assert mhm.done
+
+
+def test_ad_rust_plain_defender_erodes():
+    """C 2331-2333: a non-rusting defender's armour erodes (ERODE_RUST)
+    and the attack does no damage.  The goblin wears NO armour, so the
+    applied stream carries nothing (C's erode_armor slot loop finds no
+    piece -- worn.erode_armor's guard) and the intent lives in the
+    scratch list the bare driver flushes; the pin reads both the no-
+    damage zero and the emitted intent."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    vic = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_RUST
+
+    mhm = HitmonData(damage=3)
+    ev: list = []
+    # mhitm_adtyping is a generator: exhaust it so the plain
+    # (non-yielding) arm actually runs
+    list(mhitm_adtyping(w, att, Attack(0, AD_RUST, 1, 6), vic, mhm, SeqRng(), ev))
+    assert mhm.damage == 0  # C 2333: the rust attack does no damage
+    assert vic.hp == 30
+    assert any(isinstance(e, ErodeArmorEvent) for e in ev)
+
+
+# ------------------------------------------------------------
+# AD_DCAY -- the rot arm (C: mhitm_ad_dcay 2390-2414)
+# ------------------------------------------------------------
+
+
+def test_ad_dcay_wood_golem_falls_to_pieces():
+    """C 2394-2409: a wood golem hit with AD_DCAY rots to pieces."""
+    w = _world(monsters=[_mon("wood golem", pos=(7, 4), hp=60, max_hp=60)])
+    att = w.actors["wood_golem_0"]
+    vic = w.actors["wood_golem_0"]
+    _sight(w)
+    from core.monst import AD_DCAY
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_DCAY, 1, 6), vic, 3, SeqRng())
+    assert any("falls to pieces" in m for m in _msgs(events))
+    assert not vic.alive
+    assert mhm.done
+
+
+# ------------------------------------------------------------
+# AD_ACID -- the acid arm (C: mhitm_ad_acid 2766-2785)
+# ------------------------------------------------------------
+
+
+def test_ad_acid_burns_a_normal_defender():
+    """C 2777-2779: a non-acid-resistant defender seen "is covered in
+    acid! It burns it!" -- and the plain damage rides.  The 1-in-30
+    corrosion draw (rn2(30)=1: no corrode) and the 1-in-6 weapon
+    draw stay behind the named skip (no wielded-weapon corrosion -- the
+    port spends the corrosion roll ONLY, one draw)."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    vic = w.actors["goblin_0"]
+    _sight(w)
+    from core.monst import AD_ACID
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_ACID, 1, 6), vic, 3, SeqRng(1))
+    msgs = _msgs(events)
+    assert "the Goblin is covered in acid!" in msgs
+    assert "It burns it!" in msgs
+    assert mhm.damage == 3  # the plain damage rides
+
+
+def test_ad_acid_resistant_defender_is_harmless():
+    """C 2772-2776: an acid-resistant defender (the green slime) sees
+    "covered in acid, but it seems harmless" and takes NO damage."""
+    w = _world(monsters=[_mon("green slime", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["green_slime_0"]
+    vic = w.actors["green_slime_0"]
+    _sight(w)
+    from core.monst import AD_ACID
+
+    mhm, events = _adtyping(w, att, Attack(0, AD_ACID, 1, 6), vic, 3, SeqRng(1))
+    msgs = _msgs(events)
+    assert any("seems harmless" in m for m in msgs)
+    assert mhm.damage == 0
+    assert vic.hp == 30
+
+
+# ------------------------------------------------------------
+# AD_BLND -- the blinding arm (C: mhitm_ad_blnd 2986-3011)
+# ------------------------------------------------------------
+
+
+def test_ad_blnd_blinds_the_defender():
+    """C 2992-3007: an eyed defender is blinded -- the "is blinded."
+    line, the blind status (d(damn, damd) capped at 127) and the
+    zeroed damage.  Draws: the d(damn=1, damd=6) -> 5."""
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    vic = w.actors["goblin_0"]
+    _sight(w)
+    mhm, events = _adtyping(w, att, Attack(0, AD_BLND, 1, 6), vic, 3, SeqRng(5))
+    msgs = _msgs(events)
+    assert any("is blinded." in m for m in msgs)
+    assert vic.blind == 5
+    assert mhm.damage == 0  # C 3009-3010
+
+
+# ------------------------------------------------------------
+# the dispatch coverage tripwire
+# ------------------------------------------------------------
+
+
+def test_adtyping_leaves_unmapped_types_plain():
+    """The port's divergence from C's default arm (4829-4830 zeroes
+    the damage): an UNMAPPED adtyp keeps the rolled dice -- the plain
+    damage path.  AD_SAMU is the ported zeroing arm (C 4585-4587), so
+    it zeroes here while an unmapped type (AD_DRIN, a named skip)
+    rides."""
+    from core.monst import AD_DRIN, AD_SAMU
+
+    w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
+    att = w.actors["goblin_0"]
+    vic = w.actors["goblin_0"]
+    _sight(w)
+    mhm, _events = _adtyping(w, att, Attack(0, AD_SAMU, 1, 6), vic, 3, SeqRng())
+    assert mhm.damage == 0  # the samurai arm zeroes (C 4587)
+    mhm2, _events2 = _adtyping(w, att, Attack(0, AD_DRIN, 1, 6), vic, 3, SeqRng())
+    assert mhm2.damage == 3  # the named-skip type rides the dice
