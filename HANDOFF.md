@@ -858,6 +858,11 @@ in the signature).
    `run_pyflakes` + the file's tests after it (the standing rule), and
    re-run `run_mypy` before committing when black touched a file
    AFTER the mypy run.
-   **The pytest runner lag** recurred once (a just-edited test file
+   **Wave 252 note:** `mypy_check__run_python`'s `read_text` / `write_text`
+are WORKSPACE-relative -- a project file is `pyhack/done/x.md`, NOT
+`done/x.md` (a project-relative path silently writes OUTSIDE the repo,
+at the workspace root).  Always prefix project files with `pyhack/`.
+
+**The pytest runner lag** recurred once (a just-edited test file
    ran as the old version): the standing rule held -- re-run once
    before debugging.
